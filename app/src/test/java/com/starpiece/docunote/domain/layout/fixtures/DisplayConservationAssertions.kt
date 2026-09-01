@@ -26,7 +26,11 @@ import com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry
  *    만난 첫 비-EMPTY entry 사이의 관계. 같은 문단이면 부모 마지막 line + 1 == 자식 첫 line,
  *    다른 문단이면 부모 entry 가 그 문단의 마지막 line 까지 표시하고 자식 entry 는 다음
  *    비-빈 문단의 line 0 부터 시작하며 그 사이 문단은 전부 line 이 없다. 전량 EMPTY 자식
- *    (예: char-공집합 tail 자식)은 첫 비-EMPTY entry 후보에서 자연 제외된다.
+ *    (예: char-공집합 tail 자식)은 첫 비-EMPTY entry 후보에서 자연 제외된다 — 전 자식이
+ *    전량 EMPTY 인 경우(첫 비-EMPTY entry 후보 자체가 없음)는 이음매를 논할 대상이 없으므로
+ *    명제 3 을 조용히 건너뛴다(이 helper 가 승인하는 유일한 skip 전제). 부모가 표시하는
+ *    line 이 0 인 경우는 이 전제에 해당하지 않는다 — 자식 chain 이 비공집합인데 부모가
+ *    아무 line 도 표시하지 않는 것은 그 자체로 결함이므로 loud 하게 실패시킨다.
  *
  * # 회귀 가드
  *
@@ -85,13 +89,17 @@ internal fun assertDisplayConservation(layoutEngine: LayoutEngine, document: Doc
                 "중복이 있다 (expected=$expected, covered=${coveredLines[paraIndex]})"
         ).that(coveredLines[paraIndex] ?: emptySet<Int>()).isEqualTo(expected)
     }
+    assertWithMessage("슬라이스가 문단 범위 밖 paraIndex 를 냈다: ${coveredLines.keys}")
+        .that(coveredLines.keys.all { it in parent.flow.paragraphs.indices }).isTrue()
 
     // 3. 이음매 연속 — 부모의 마지막 비-EMPTY entry 와 자식 chain 의 첫 비-EMPTY entry.
-    val parentLastEntry = nonEmptyEntriesByPage[parent.id]?.lastOrNull()
-        ?: return // 부모가 표시하는 line 이 하나도 없으면 이음매를 논할 대상이 없다.
+    val nonEmptyParentEntries = nonEmptyEntriesByPage[parent.id]
+    assertWithMessage("부모가 표시하는 line 이 0 이다 — 이음매 검사가 공허해진다")
+        .that(nonEmptyParentEntries).isNotEmpty()
+    val parentLastEntry = nonEmptyParentEntries!!.last()
     val firstChildEntry = parent.ephemeralPageIds
         .firstNotNullOfOrNull { childId -> nonEmptyEntriesByPage[childId]?.firstOrNull() }
-        ?: return // 전 자식이 전량 EMPTY(char-공집합 tail chain) — 이음매 대상이 없다.
+        ?: return // 전 자식이 전량 EMPTY(char-공집합 tail chain) — 이음매 대상이 없다(§ 검사 명제 3 의 승인된 skip 전제).
 
     val eP = parentLastEntry.visibleLines.last
     val pP = parentLastEntry.paraIndex

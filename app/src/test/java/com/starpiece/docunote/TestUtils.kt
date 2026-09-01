@@ -122,8 +122,9 @@ fun createMockTextMeasurement(): ITextMeasurement {
  * ```
  */
 fun createFormatSensitiveMockTextMeasurement(): ITextMeasurement {
-    return mockk<ITextMeasurement>().apply {
-        // 글자당 폭: fontSize(half-point) * 4,000L EMU.
+    return createMockTextMeasurement().apply {
+        // 글자당 폭: fontSize(half-point) * 4,000L EMU 로 덮어쓴다 — getTextHeight /
+        // getBaselineOffset 은 기저 mock 을 그대로 상속해 SSoT 를 유지한다.
         every { measureTextWidth(any(), any<String>()) } answers {
             val format = it.invocation.args[0] as TextFormat
             val text = it.invocation.args[1] as String
@@ -136,18 +137,6 @@ fun createFormatSensitiveMockTextMeasurement(): ITextMeasurement {
             val start = it.invocation.args[2] as Int
             val end = it.invocation.args[3] as Int
             (end - start) * format.fontSize.toLong() * FORMAT_SENSITIVE_CHAR_WIDTH_EMU_PER_HALF_POINT
-        }
-
-        // 텍스트 높이: fontSize 기반 (half-points * 1.2 * EMU_PER_PT / 2) — createMockTextMeasurement 와 동일.
-        every { getTextHeight(any()) } answers {
-            val format = it.invocation.args[0] as TextFormat
-            (format.fontSize * 1.2f * com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_PT / 2).toLong()
-        }
-
-        // baseline offset: 높이의 80% — createMockTextMeasurement 와 동일.
-        every { getBaselineOffset(any()) } answers {
-            val format = it.invocation.args[0] as TextFormat
-            (format.fontSize * 1.2f * com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_PT / 2 * 0.8).toLong()
         }
 
         // breakText: EMU 기반 maxWidth / 글자당 폭(fontSize 비례).

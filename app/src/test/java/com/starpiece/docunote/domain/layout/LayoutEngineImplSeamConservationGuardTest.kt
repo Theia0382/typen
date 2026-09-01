@@ -31,6 +31,9 @@ import org.junit.Test
  *   [EditorEngineImpl.execute] 서식 변경 dispatch 가 이음매를 실제로 움직인 뒤에도 보존이
  *   유지됨을 검사한다. 비공허성 선행 단언(이음매가 실제로 이동했는가)이 성립하지 않으면 이
  *   축은 공허하게 GREEN 이 되므로, 먼저 그 이동 자체를 단정한다.
+ *
+ * 두 시나리오 모두 합성 격자(`RegistryLineBreaker` / fontSize 비례 mock) 위의 구조 가드이며,
+ * 실기기 문자 미표시 증상의 재현이 아니다(실기기 축은 AC5 ⓑ 소관).
  */
 class LayoutEngineImplSeamConservationGuardTest {
 
@@ -76,6 +79,32 @@ class LayoutEngineImplSeamConservationGuardTest {
         // 선행 단언 — 첫 자식이 char-level 분할(문단 중간)에서 시작한다(정렬 경계가 아니다).
         assertWithMessage("fixture precondition: 첫 자식은 char-level 분할이어야 한다")
             .that(firstChild.flowRange.startCharInPara).isGreaterThan(0)
+
+        // 손계산 pin — 위 KDoc 산식의 실제 관측(부모 fit `(1, 2)`).
+        val metric = engine.getBoundaryMetric(parent.id)
+        assertWithMessage("fixture precondition: 부모 boundary metric 이 캐시돼 있어야 한다")
+            .that(metric).isNotNull()
+        assertWithMessage("fixture precondition: 부모 boundary 는 (1, 2) 여야 한다")
+            .that(metric!!.lastFitParaIndex to metric.lastFitCharInPara).isEqualTo(1 to 2)
+        assertWithMessage("fixture precondition: 첫 자식은 (1, 2) 에서 시작해야 한다")
+            .that(firstChild.flowRange.startParaIndex to firstChild.flowRange.startCharInPara)
+            .isEqualTo(1 to 2)
+
+        // 손계산 pin — 부모는 p0 전체(line 0..2) + p1 line0(0..0) 만 표시한다.
+        val parentSlice = engine.computePageTextSlice(result, parent.id)
+        assertWithMessage("fixture precondition: 부모 슬라이스가 null 이 아니어야 한다")
+            .that(parentSlice).isNotNull()
+        assertWithMessage("손계산 pin — 부모 슬라이스가 예상 문단별 line 범위와 달라졌다")
+            .that(parentSlice!!.entries.map { it.paraIndex to it.visibleLines })
+            .isEqualTo(listOf(0 to 0..2, 1 to 0..0))
+
+        // 손계산 pin — 첫 자식은 p1 line1..2 + p2 line0..1 을 표시한다.
+        val firstChildSlice = engine.computePageTextSlice(result, firstChild.id)
+        assertWithMessage("fixture precondition: 첫 자식 슬라이스가 null 이 아니어야 한다")
+            .that(firstChildSlice).isNotNull()
+        assertWithMessage("손계산 pin — 첫 자식 슬라이스가 예상 문단별 line 범위와 달라졌다")
+            .that(firstChildSlice!!.entries.map { it.paraIndex to it.visibleLines })
+            .isEqualTo(listOf(1 to 1..2, 2 to 0..1))
 
         assertDisplayConservation(engine, result, parent)
     }
@@ -128,6 +157,13 @@ class LayoutEngineImplSeamConservationGuardTest {
         assertWithMessage("fixture precondition: 서식 변경 전 부모 boundary 는 (1, 6) 이어야 한다")
             .that(preTuple).isEqualTo(1 to 6)
 
+        val parentSliceBefore = engine.computePageTextSlice(laidOut, parentBefore.id)
+        assertWithMessage("fixture precondition: 서식 변경 전 부모 슬라이스가 null 이 아니어야 한다")
+            .that(parentSliceBefore).isNotNull()
+        val p1EntryBefore = parentSliceBefore!!.entries.first { it.paraIndex == 1 }
+        assertWithMessage("손계산 pin — 서식 변경 전 p1 은 line 0..1 을 표시해야 한다")
+            .that(p1EntryBefore.visibleLines).isEqualTo(0..1)
+
         val p1TextLength = p1.runs.sumOf { it.text.length }
         val selection = Selection(
             anchor = Cursor(p1.id, 0),
@@ -163,6 +199,13 @@ class LayoutEngineImplSeamConservationGuardTest {
         // 손계산 pin — 위 KDoc 산식의 실제 관측.
         assertWithMessage("fixture precondition: 서식 변경 후 부모 boundary 는 (1, 2) 여야 한다")
             .that(postTuple).isEqualTo(1 to 2)
+
+        val parentSliceAfter = engine.computePageTextSlice(result.document, parentAfter.id)
+        assertWithMessage("fixture precondition: 서식 변경 후 부모 슬라이스가 null 이 아니어야 한다")
+            .that(parentSliceAfter).isNotNull()
+        val p1EntryAfter = parentSliceAfter!!.entries.first { it.paraIndex == 1 }
+        assertWithMessage("손계산 pin — 서식 변경 후 p1 은 line 0..0 을 표시해야 한다")
+            .that(p1EntryAfter.visibleLines).isEqualTo(0..0)
 
         assertDisplayConservation(engine, result.document, parentAfter)
     }
