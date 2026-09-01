@@ -897,10 +897,11 @@ class LayoutEngineImpl(
      *      accumulatedHeight += fmt.spaceBefore  // paragraph 진입 시 즉시 소비
      *      if lineLayout.lines.isEmpty():
      *          → accumulatedHeight += fmt.spaceAfter; 다음 paragraph 로 무조건 전진
-     *      // paragraph 안 시작 line 검색 — paraIndex == startPara 이면 startChar 가 속한 line 부터
-     *      startLineIdx = if paraIndex == startPara
-     *          → lineLayout.findLineIndexForOffset(startChar) (startChar > 0 일 때) 또는 0
-     *        else 0
+     *      // paragraph 안 시작 line 검색 — paraIndex == startPara 이면 startChar 를 line 경계로 스냅
+     *      startLineIdx = if paraIndex == startPara && startChar > 0
+     *          → lineLayout 의 findLineBoundaryIndex 로 startChar 스냅 또는 0
+     *      if startLineIdx == lineLayout.lines.size:  // 말미 경계
+     *          → accumulatedHeight -= fmt.spaceBefore; 다음 paragraph 로 전진 (기여 0)
      *      for lineIdx in startLineIdx until lineLayout.lines.size:
      *          if accumulatedHeight + line.lineHeight > contentArea.height
      *              → return (paraIndex, lineLayout.lines[lineIdx-1 또는 startLineIdx-1].endCharOffset)
@@ -975,12 +976,23 @@ class LayoutEngineImpl(
 
             // paragraph 안 시작 line 검색
             // paraIndex == startPara && charInParaCursor > 0 인 경우만 lookup 필요.
+            // 표시 슬라이스 소비측(buildParagraphSliceEntries)과 동일한 char→line 경계 변환을
+            // 써서 스냅한다 — LayoutEngine Spec §3.4.2 규칙 1.
             val startLineIdx = if (paraIndex == startPara && charInParaCursor > 0) {
-                // startChar 가 속한 line 의 index (해당 line 의 endCharOffset 이 startChar 보다 큰 첫 line)
-                lines.indexOfFirst { it.endCharOffset > charInParaCursor }
-                    .let { if (it < 0) lines.size - 1 else it }
+                lineLayout.findLineBoundaryIndex(charInParaCursor)
             } else {
                 0
+            }
+
+            if (startLineIdx >= lines.size) {
+                // 말미 경계 — 이 문단은 이 viewport 에 기여 0. 표시 슬라이스의 EMPTY entry
+                // 계약(§3.4.1·§13.5)과 대칭으로 spacing 을 소비하지 않는다: 진입 시 가산한
+                // spaceBefore 를 되돌리고 다음 문단 선두로 전진한다 (LayoutEngine Spec §3.4.2
+                // 규칙 1). 전진 후 튜플은 직전 튜플보다 사전적으로 크므로 I-LE1 을 해치지 않는다.
+                accumulatedHeight -= fmt.spaceBefore
+                paraIndex++
+                charInParaCursor = 0
+                continue
             }
 
             // line 단위 분배 — startLineIdx 부터 시작
@@ -3899,7 +3911,7 @@ class LayoutEngineImpl(
             } else {
                 lineLayout.lines.lastIndex
             }
-            if (lineStart > lineEnd || lineStart > lineLayout.lines.lastIndex) {
+            if (lineStart > lineEnd) {
                 entries += ParagraphSliceEntry(
                     paraIndex = i,
                     paragraphId = paragraph.id,
@@ -4394,10 +4406,6 @@ class LayoutEngineImpl(
      * 3. caret.pageId != pageId → null 반환 (cursor 가 다른 displayPage 에 표시)
      * 4. PointEMU(x = caret.rect.left, y = caret.rect.top) 반환
      * ```
-     *
-     * # PositionCalculator 연계
-     *
-     * PositionCalculatorImpl.calculateCursorRect 가 본 메서드를 활용한다.
      *
      * @param document 입력 Document
      * @param pageId cursor 가 표시될 것으로 예상되는 Page 의 PageId
