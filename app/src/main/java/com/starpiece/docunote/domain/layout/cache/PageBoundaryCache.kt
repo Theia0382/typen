@@ -38,7 +38,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * |--------|-----------|
  * | pageSettings 변경 | [invalidateForPages] (해당 PageId + 자식 EphemeralPage Ids 전달 — 선택적 조기 evict) |
  * | flow.paragraphs 변경 (PermanentPage) | [getFresh] 의 조회 시 자기 검증이 정합을 보장([invalidateForPages] 은 선택적 조기 evict) |
- * | flowRange 변경 (EphemeralPage) | [invalidateForPages] (해당 EphemeralPageId) |
+ * | flowRange 변경 (EphemeralPage) | 무효화 대상 없음 — [invalidateForPages] 호출은 실질 no-op(EphemeralPage 는 entry 를 갖지 않음). 표시 경계 정합은 조회 시 경계 스냅(spec §3.4.2 규칙 1·2)이 성립 |
  * | ITextMeasurement 변경 / 폰트 변경 | [clear] (전체 evict) |
  *
  * # cascading reflow 트리거 적용

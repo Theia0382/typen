@@ -192,7 +192,7 @@ class LayoutEngineImpl(
      * |--------|------|
      * | pageSettings 변경 | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PageId + 자식) |
      * | flow.paragraphs 변경 (PermanentPage) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PermanentPageId + 자식) |
-     * | flowRange 변경 (EphemeralPage) | [invalidatePageBoundaryFor] (해당 EphemeralPageId) |
+     * | flowRange 변경 (EphemeralPage) | 무효화 대상 없음 — [invalidatePageBoundaryFor] 호출은 실질 no-op(EphemeralPage 는 Tier 3 entry 를 갖지 않음). 표시 경계 정합은 조회 시 경계 스냅(spec §3.4.2 규칙 1·2)이 성립 |
      * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] (전체 evict) |
      */
     private val boundaryMetricCache: PageBoundaryCache = PageBoundaryCache(

@@ -98,8 +98,6 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         // gen-2 도 같은(이미 settled 된) v0 를 layoutDocument — 재생성 install 의 도메인 대응.
         engineB.layoutDocument(v0)
 
-        val parent0 = v0.pages.first { it.id == parentId } as PermanentPage
-
         // 비공허성 선행 단언 — B 가 부모 boundary metric 을 실제로 캐시했음을 pin.
         val bMetricBeforeEdit = engineB.getBoundaryMetric(parentId)
         assertWithMessage("gen-2 의 layoutDocument(v0) 직후 부모 boundary metric 캐시가 비어 있다")

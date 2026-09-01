@@ -24,6 +24,7 @@ import org.junit.Test
  * | `getFresh` — flow 불일치 → null | 산출 원본 identity 대조 |
  * | `getFresh` — contentArea 불일치 → null | 산출 원본 contentArea 대조 |
  * | `getFresh` — flow·contentArea 모두 일치 → metric | fresh hit |
+ * | `getFresh` — entry 부재 → null | 미보관 `PageId` 조회 계약 |
  * | `get` peek — 세 경우 모두 metric (무검증) | 사용 금지 범위와 대비되는 peek 계약 |
  * | `getFresh` 도 LRU access 로 인정 | LRU 정합 |
  * | provenance 덮어쓰기 — 새 `sourceFlow` 로 `put` 하면 새 flow 로 hit / 구 flow 로 miss | 재-put 계약 |
