@@ -98,11 +98,11 @@ data class ParagraphLineLayout(
      * [findLineBoundaryIndex] 결과의 말미 경계 정규화 — 반환값이 [lines].size(이 문단은 이
      * 격자에서 시작할 line 이 없는 말미 경계)면 `null`.
      *
-     * 말미 경계 판별("경계 index 가 `lines.size` 다")은 [lines] 를 소유한 본 클래스의 지식이다
-     * — 이 판별이 필요한 모든 호출자(예:
-     * [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 의 이음매 불일치 감지)가 판별
-     * 로직을 각자 재구현하지 않고 이 메서드 하나를 공유해, 말미 경계의 정의가 모델 클래스 1곳에
-     * 남는다.
+     * 말미 경계 판별("경계 index 가 `lines.size` 다")은 [lines] 를 소유한 본 클래스의 지식이다.
+     * 감지 경로([com.starpiece.docunote.domain.layout.LayoutEngineImpl] 의 이음매 불일치 감지)가
+     * 이 메서드를 쓰고, fit arm(`computeFitRangeForViewport`)은 비지역 continue 가 필요해 raw
+     * [findLineBoundaryIndex] + `>= lines.size` 검사를 직접 수행한다 — 정규화(말미면 다음 문단
+     * 선두)의 정의만 이 메서드가 소유한다.
      *
      * @param charOffset paragraph 안 0-based char offset
      * @return charOffset 이전(포함)에서 완결되는 line 수 (`0..`[lines]`.size - 1`), 말미

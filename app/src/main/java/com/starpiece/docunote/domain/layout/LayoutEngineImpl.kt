@@ -109,7 +109,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * |--------|:------:|:------:|:------:|
  * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] | (위임) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor]) |
  * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraph) | (위임) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PageId + 자식) |
- * | flowRange 변경 (EphemeralPage) | - | - | [invalidatePageBoundaryFor] (해당 EphemeralPageId — EphemeralPage 는 Tier 3 entry 자체가 없어 자기 검증 대상이 아니다) |
+ * | flowRange 변경 (EphemeralPage) | - | - | [invalidatePageBoundaryFor] 호출은 실질 no-op(EphemeralPage 는 Tier 3 entry 를 갖지 않음) — 표시 경계 정합은 조회 시 경계 스냅(spec §3.4.2 규칙 1·2)이 성립 |
  * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] | (위임 측 정책) | [invalidateAllCaches] |
  *
  * # Domain Layer 순수성
@@ -122,8 +122,10 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: LayoutEngine Spec §13.2 — Tier 1
  *                      2,000 / Tier 2 200 (정보적 — PaintPool 위임) / Tier 3 500).
  * @property logger 이음매 불일치([detectSeamMismatch] — spec §3.4.2 규칙 3, I-LE3) 관측 채널.
- *                  default [NoOpLogger] — 기존 조립 지점(테스트 62 파일)은 명명 인자만 써서
- *                  무접촉이고, 화면 조립(Presentation DI) 만 실 [Logger] 를 주입한다.
+ *                  default [NoOpLogger] — 기존 조립 지점(테스트 전량 + PDF·썸네일 렌더 스택 조립)은
+ *                  명명 인자만 써서 기본 [NoOpLogger] 로 남고, 화면 조립(Presentation DI —
+ *                  ViewModelModule.kt:211)만 실 [Logger] 를 주입한다 — PDF·썸네일 경로의 감지는
+ *                  의도적으로 무음이다.
  *
  * @see LayoutEngine
  * @see ITextMeasurement
@@ -176,9 +178,10 @@ class LayoutEngineImpl(
      *
      * # 산출 원본 자기 검증
      *
-     * [ensurePageBoundaryMetric] 이 유일한 production 소비 조회 경로 — `boundaryMetricCache.getFresh`
+     * [ensurePageBoundaryMetric] 이 유일한 **재산출 유발** 소비 경로다 — `boundaryMetricCache.getFresh`
      * 로 질의 페이지의 `flow` identity + `contentArea` 를 대조해 일치할 때만 캐시 값을 신뢰하고,
-     * 그 외에는 [computeAndCachePermanentPageLayout] 으로 동기 재산출한다. 이 자기 검증이
+     * 그 외에는 [computeAndCachePermanentPageLayout] 으로 동기 재산출한다. [detectSeamMismatch] 도
+     * `getFresh` 를 조회하지만 재산출을 유발하지 않는 비강제 peek(miss 시 즉시 skip)이다. 이 자기 검증이
      * 무효화 규율에 기대지 않고 정합을 보장하므로, 아래 트리거의 [invalidatePageBoundaryFor] 는
      * 재산출 시점을 앞당기는 선택적 조기 evict 다(flowRange 변경 트리거만 예외 — EphemeralPage 는
      * Tier 3 entry 자체가 없다).
@@ -564,10 +567,11 @@ class LayoutEngineImpl(
     }
 
     /**
-     * PageId 의 boundary metric 조회 (Tier 3 캐시 hit / miss).
+     * PageId 의 boundary metric 무검증 조회 — 테스트 seam.
      *
-     * Auto-Creation / Reflow 가 본 메서드를 통해 boundary metric 을 조회한다. 외부 노출
-     * 인터페이스에는 없으므로 internal 로 둔다.
+     * production 소비 조회는 [ensurePageBoundaryMetric](`getFresh`) 하나다. 본 메서드는
+     * [PageBoundaryCache.get] 무검증 peek 위임이라 산출 원본 정합을 보장하지 않으며, 세대 간
+     * stale 관측 가드가 그 성질을 이용한다. 외부 노출 인터페이스에는 없으므로 internal 로 둔다.
      *
      * @param pageId 조회 대상 PageId
      * @return [PageBoundaryMetric] (캐시 hit) 또는 null (캐시 miss — [layoutDocument] 미호출)
@@ -934,7 +938,7 @@ class LayoutEngineImpl(
      *      // paragraph 안 시작 line 검색 — paraIndex == startPara 이면 startChar 를 line 경계로 스냅
      *      startLineIdx = if paraIndex == startPara && startChar > 0
      *          → lineLayout 의 findLineBoundaryIndex 로 startChar 스냅 또는 0
-     *      if startLineIdx == lineLayout.lines.size:  // 말미 경계
+     *      if startLineIdx >= lineLayout.lines.size:  // 말미 경계
      *          → accumulatedHeight -= fmt.spaceBefore; 다음 paragraph 로 전진 (기여 0)
      *      for lineIdx in startLineIdx until lineLayout.lines.size:
      *          if accumulatedHeight + line.lineHeight > contentArea.height
@@ -948,9 +952,10 @@ class LayoutEngineImpl(
      *
      * # paragraph 안 시작 line 처리
      *
-     * `paraIndex == startPara && startChar > 0` 인 경우, paragraph 의 첫 line 부터가 아니라
-     * `startChar` 가 속한 line 부터 viewport 에 분배. [LineInfo.endCharOffset] (
-     * 신규 필드) 으로 paragraph-안 char offset 직접 매핑.
+     * `paraIndex == startPara && startChar > 0` 인 경우, `startChar` 를
+     * [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout.findLineBoundaryIndex] 로
+     * 이 격자의 line 경계에 스냅한 index 부터 분배한다. 스냅 결과가 `lines.size`(말미 경계)이면
+     * 이 문단은 이 viewport 에 기여 0 이다.
      *
      * # ParagraphFormat.spaceBefore / spaceAfter
      *
@@ -958,7 +963,9 @@ class LayoutEngineImpl(
      * 한 번에 산출하지 않고 진행 중 분할 소비한다 — spaceBefore 는 paragraph 진입 즉시 예산에
      * 가산, spaceAfter 는 paragraph 의 line 전부가 fit(whole fit)했을 때만 가산. 빈 lines
      * 문단은 spaceBefore + spaceAfter 만 가산하고 예산 초과 여부와 무관하게 다음 paragraph 로
-     * 전진한다.
+     * 전진한다. 말미 경계 문단(시작 line 스냅 결과가 `lines.size`)은 진입 시 가산한 `spaceBefore`
+     * 를 되돌려 spacing 을 전혀 소비하지 않고 전진한다 — 표시 슬라이스의 EMPTY entry 가 spacing
+     * 을 가산하지 않는 것과 대칭이다.
      *
      * @param paragraphs 부모 PermanentPage 의 `flow.paragraphs`
      * @param startPara viewport 시작 paragraph index (inclusive)
@@ -1251,9 +1258,11 @@ class LayoutEngineImpl(
      * 조회마다 산출 원본(`flow` identity + `contentArea`)을 대조해 stale entry 를 스스로
      * 재산출하므로(spec §3.4.2 규칙 3), 이 두 트리거에서 본 메서드는 그 재산출 시점을 앞당기는
      * **선택적 조기 evict** 다 — production 호출자는 0(ADR-0051 조건 1 대조상, 오검증 조기
-     * 최적화 hook 으로 존치). EphemeralPage 의 `flowRange` 변경은 다르다 — EphemeralPage 는
-     * Tier 3 entry 자체를 갖지 않으므로([PageBoundaryCache] 는 PermanentPage 만 entry 를 보유)
-     * 자기 검증 대상이 아니며, 본 메서드가 유일한 정합 경로다.
+     * 최적화 hook 으로 존치). EphemeralPage 의 `flowRange` 변경도 마찬가지다 — EphemeralPage 는
+     * Tier 3 entry 를 갖지 않으므로(put 은 [computeAndCachePermanentPageLayout] 단일 지점 —
+     * PermanentPage 만) 해당 PageId evict 는 실질 no-op 이며, 본 메서드는 Tier 3 에 대해 어느
+     * 트리거에서도 정합의 필요조건이 아니다. EphemeralPage 의 표시 경계 정합은 조회 시 경계
+     * 스냅(spec §3.4.2 규칙 1·2)이 성립시킨다.
      *
      * # 위임
      *
@@ -3711,7 +3720,8 @@ class LayoutEngineImpl(
      * - **Tier 1** ([lineLayoutCache]): paragraph 별 [ParagraphLineLayout] 조회 — 캐시 hit /
      *   miss 분기는 [getOrComputeLineLayout] 위임 (자동).
      * - **Tier 3** ([boundaryMetricCache]): [computePageTextSlice] 가 PermanentPage 분기에서
-     *   경유하는 [ensurePageBoundaryMetric] 이 캐시 miss 시 즉시 산출 + store.
+     *   경유하는 [ensurePageBoundaryMetric] 이 fresh miss(부재 또는 산출 원본 불일치) 시 즉시
+     *   산출 + store.
      *
      * # Domain Layer 순수성
      *
@@ -3906,6 +3916,11 @@ class LayoutEngineImpl(
      * `(paraIndex, textLength(paraIndex))` 와 `(paraIndex+1, 0)` 은 둘 다 유효한 같은 위치의
      * 표현(I-EP4)이라 char 값 raw 비교는 정상 상태에서 오탐한다. [snapToLineBoundaryTuple] 로
      * 두 경계를 같은 line 격자의 (paraIndex, lineBoundaryIndex) 로 정규화한 뒤 비교한다.
+     *
+     * # 같은 격자 근거
+     *
+     * 두 경계를 모두 부모 `contentArea` 로 스냅한다. 자식 `pageSettings` 는 부모 사본(I-EP2)이라
+     * 소비 페이지 격자와 동일하며, 서로 다른 격자로 스냅하면 비교 자체가 무의미해진다.
      *
      * # 채록 억제
      *
@@ -4758,7 +4773,8 @@ class LayoutEngineImpl(
      *
      * # 캐시 활용
      *
-     * Tier 3 [boundaryMetricCache] 활용 — [ensurePageBoundaryMetric] 으로 cache hit 보장.
+     * Tier 3 [boundaryMetricCache] 활용 — [ensurePageBoundaryMetric] 으로 fresh hit 보장(산출
+     * 원본 자기 검증).
      *
      * @param document 입력 Document
      * @param paragraphId 검색 대상 paragraph 식별자

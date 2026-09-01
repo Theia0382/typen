@@ -3332,10 +3332,11 @@ class EditorEngineImpl(
      * [EphemeralPage] 대상 분기 [executeDeletePageEphemeral] 이 삭제하는 범위는
      * [EphemeralPage.flowRange] — 모델이 보유한 raw char 범위이며, 화면이 그리는 표시 슬라이스
      * (`LayoutEngine.computePageTextSlice` 의 스냅 산출)가 아니다. 이 스냅이 적용되지 않으므로
-     * 삭제 범위와 표시 범위의 일치는 정렬 입력(fit 이 만든 `(P, textLength)` 를 정규화하지 않는
-     * 생산측 형상이 없는 production 유일 형상)에서만 성립하며, 말미 경계 자식([EphemeralPage]
-     * 의 `flowRange` 가 이전 문단의 말미 char 를 가리키는 경우)은 문자 0 개와 문단 구분 1 개만
-     * 덮어 삭제 결과가 실질적으로 문단 병합이 된다 (layout-engine Spec §3.4.2 소비자 절).
+     * 삭제 범위와 표시 범위의 일치는 정렬 입력(production 의 fit 사슬은 line 경계로 정규화된
+     * `(P, e_k)` 또는 `(P+1, 0)` 만 산출한다 — layout-engine Spec §3.4.2 규칙 1)에서만 성립하며,
+     * 말미 경계 자식(`flowRange` 가 이전 문단의 말미 char 를 가리키는 계약 방어선 형상 — 현행
+     * production fit 은 산출하지 않는다)은 문자 0 개와 문단 구분 1 개만 덮어 삭제 결과가 실질적으로
+     * 문단 병합이 된다 (layout-engine Spec §3.4.2 소비자 절).
      *
      * # atomic 보장
      *

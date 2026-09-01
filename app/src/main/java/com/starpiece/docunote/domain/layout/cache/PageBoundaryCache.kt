@@ -73,8 +73,8 @@ internal class PageBoundaryCache(private val maxEntries: Int) {
     }
 
     /**
-     * entry 값 — [metric] 과 그것을 산출한 원본 [sourceFlow] 참조(identity 대조용) + 산출
-     * 시점의 `contentArea`([PageBoundaryMetric.contentArea] 그대로) 쌍.
+     * entry 값 — [metric] 과 그것을 산출한 원본 [sourceFlow] 참조(identity 대조용). 산출
+     * 시점의 `contentArea` 는 [PageBoundaryMetric.contentArea] 가 그대로 보유한다.
      */
     private class Entry(val metric: PageBoundaryMetric, val sourceFlow: TextFlow)
 
@@ -108,7 +108,7 @@ internal class PageBoundaryCache(private val maxEntries: Int) {
     /**
      * 산출 원본 자기 검증 조회 — spec §3.4.2 규칙 3.
      *
-     * entry 가 있고 그 [Entry.sourceFlow] 가 [currentFlow] 와 같은 인스턴스([sourceFlow] 는
+     * entry 가 있고 그 [Entry.sourceFlow] 가 [currentFlow] 와 같은 인스턴스([Entry.sourceFlow] 는
      * identity 대조 — `TextFlow` 는 `data class` 가 아니므로 `===`)이며 저장된 metric 의
      * `contentArea` 가 [contentArea] 와 같을 때만 metric 을 반환한다. 그 외(entry 부재 · flow
      * 불일치 · contentArea 불일치)에는 `null` — 호출자가 동기 재산출 후 [put] 으로 갱신할 신호다.
