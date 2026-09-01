@@ -27,8 +27,10 @@ import org.junit.Test
  * | Case B 단일 paragraph 안 분할 (3-way) | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
  * | Run 가로지름 시 새 RunId 발급 (D2) | [LayoutEngineImpl.splitRunsAtCharOffset] |
  * | Run 경계 정렬 시 RunId 보존  | [LayoutEngineImpl.splitRunsAtCharOffset] |
- * | charOffset == 0 (좌측 빈 list) | [LayoutEngineImpl.splitRunsAtCharOffset] |
- * | charOffset == totalTextLength (우측 빈 list) | [LayoutEngineImpl.splitRunsAtCharOffset] |
+ * | charOffset == 0 (좌측 빈 list — 길이 > 0 인 Run 한정) | [LayoutEngineImpl.splitRunsAtCharOffset] |
+ * | charOffset == totalTextLength (우측 빈 list — zero-length Run 포함 항상 성립) | [LayoutEngineImpl.splitRunsAtCharOffset] |
+ * | 선두 zero-length Run + charOffset == 0 (좌측 귀속) | [LayoutEngineImpl.splitRunsAtCharOffset] |
+ * | 말미 zero-length Run + charOffset == totalTextLength (좌측 귀속) | [LayoutEngineImpl.splitRunsAtCharOffset] |
  * | ParagraphFormat 인스턴스 그대로 복제  | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
  * | surrogate pair 안전 후퇴  | [LayoutEngineImpl.adjustForSurrogatePair] |
  * | surrogate pair 비대상 splitChar 그대로 | [LayoutEngineImpl.adjustForSurrogatePair] |
@@ -387,6 +389,42 @@ class LayoutEngineImplParagraphSplitTest {
         assertThat(leftRuns).hasSize(2)
         assertThat(leftRuns[0]).isSameInstanceAs(firstRun)
         assertThat(leftRuns[1]).isSameInstanceAs(secondRun)
+        assertThat(rightRuns).isEmpty()
+    }
+
+    // ============================================================
+    // splitRunsAtCharOffset — zero-length Run 귀속 pinning (D3)
+    //
+    // 선두 / 말미 zero-length Run 이 첫 arm `runEnd <= charOffset` 로 좌측에 귀속됨을
+    // 값으로 고정한다 — KDoc 의 "charOffset == 0 → 좌측 빈 list" 서술이 zero-length Run
+    // 앞에서는 성립하지 않는다는 사실(kt:1513 인근)의 회귀 가드.
+    // ============================================================
+
+    @Test
+    fun `splitRunsAtCharOffset assigns leading zero-length Run to left at charOffset 0`() {
+        val engine = newEngine()
+        val emptyRun = runWith("")
+        val helloRun = runWith("Hello")
+        val runs = listOf(emptyRun, helloRun)
+        val (leftRuns, rightRuns) = engine.splitRunsAtCharOffset(runs, 0)
+
+        assertThat(leftRuns).hasSize(1)
+        assertThat(leftRuns[0]).isSameInstanceAs(emptyRun)
+        assertThat(rightRuns).hasSize(1)
+        assertThat(rightRuns[0]).isSameInstanceAs(helloRun)
+    }
+
+    @Test
+    fun `splitRunsAtCharOffset assigns trailing zero-length Run to left at charOffset equal to total length`() {
+        val engine = newEngine()
+        val helloRun = runWith("Hello")
+        val emptyRun = runWith("")
+        val runs = listOf(helloRun, emptyRun)
+        val (leftRuns, rightRuns) = engine.splitRunsAtCharOffset(runs, 5)
+
+        assertThat(leftRuns).hasSize(2)
+        assertThat(leftRuns[0]).isSameInstanceAs(helloRun)
+        assertThat(leftRuns[1]).isSameInstanceAs(emptyRun)
         assertThat(rightRuns).isEmpty()
     }
 

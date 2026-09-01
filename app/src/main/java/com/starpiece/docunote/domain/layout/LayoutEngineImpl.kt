@@ -1510,9 +1510,10 @@ class LayoutEngineImpl(
      *
      * # 경계 케이스
      *
-     * - `charOffset == 0` → 모든 Run 은 `runStart >= 0` 만족 → 좌측 빈 list, 우측 전체 (RunId 보존)
-     * - `charOffset == totalTextLength` → 모든 Run 은 `runEnd <= totalTextLength` 만족 → 좌측 전체,
-     *   우측 빈 list (RunId 보존)
+     * - `charOffset == 0` → 길이 > 0 인 Run 은 전부 우측 (`runStart >= 0`); **선두 zero-length
+     *   Run 은 첫 arm `runEnd <= charOffset` (`0 <= 0`) 으로 좌측**에 귀속된다 (RunId 보존).
+     * - `charOffset == totalTextLength` → 모든 Run 은 `runEnd <= totalTextLength` 만족 → 좌측 전체
+     *   (말미 zero-length Run 도 같은 첫 arm 으로 좌측에 귀속), 우측 빈 list (RunId 보존)
      *
      * # 본 helper 의 invariant 보존
      *

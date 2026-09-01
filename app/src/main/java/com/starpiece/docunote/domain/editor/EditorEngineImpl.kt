@@ -3067,7 +3067,8 @@ class EditorEngineImpl(
      *   또는 rightPart 중 한 쪽에 통째로 배치 — Run.id 보존, 새 RunId 발급 0.
      * - charOffset 이 Run 중간이면 그 Run 을 두 Run 으로 split — leftRun / rightRun 모두 새
      *   [com.starpiece.docunote.domain.document.model.RunId] 발급 (Paragraph.init 의 I-PA2
-     *   유일성 강제 + 직관적 식별자 정책 — `LayoutEngineImpl.splitRunsAtCharOffset` 와 정합).
+     *   유일성 강제 + 직관적 식별자 정책 — `LayoutEngineImpl.splitRunsAtCharOffset` 와 arm 순서
+     *   (`runEnd <= charOffset` 우선)까지 동형).
      *
      * # 빈 paragraph 분할
      *
@@ -3077,8 +3078,10 @@ class EditorEngineImpl(
      *
      * # paragraph boundary 케이스 (charOffset == 0 / charOffset == paragraphLength)
      *
-     * - charOffset == 0 → leftPart 의 runs = empty, rightPart 의 runs = 원본 runs 전체.
-     * - charOffset == paragraphLength → leftPart 의 runs = 원본 runs 전체, rightPart 의 runs = empty.
+     * - charOffset == 0 → 길이 > 0 인 Run 은 전부 rightPart 로 (`runStart >= 0`); **선두
+     *   zero-length Run 은 첫 arm `runEnd <= charOffset` (`0 <= 0`) 으로 leftPart 에 귀속**된다.
+     * - charOffset == paragraphLength → leftPart 의 runs = 원본 runs 전체 (말미 zero-length Run
+     *   도 같은 첫 arm 으로 leftPart 귀속), rightPart 의 runs = empty.
      *
      * @param paragraph 분할 대상 [Paragraph].
      * @param charOffset paragraph 안 split 위치 (`0 <= charOffset <= paragraphLength`).
@@ -3323,6 +3326,16 @@ class EditorEngineImpl(
      *
      * - [PermanentPage] → [executeDeletePagePermanent] ((b) 자식 승계 / 무자식 단순 제거).
      * - [EphemeralPage] → (c) promotion 없는 owner flow 범위 삭제.
+     *
+     * # 삭제 범위와 표시 슬라이스 (EphemeralPage 대상)
+     *
+     * [EphemeralPage] 대상 분기 [executeDeletePageEphemeral] 이 삭제하는 범위는
+     * [EphemeralPage.flowRange] — 모델이 보유한 raw char 범위이며, 화면이 그리는 표시 슬라이스
+     * (`LayoutEngine.computePageTextSlice` 의 스냅 산출)가 아니다. 이 스냅이 적용되지 않으므로
+     * 삭제 범위와 표시 범위의 일치는 정렬 입력(fit 이 만든 `(P, textLength)` 를 정규화하지 않는
+     * 생산측 형상이 없는 production 유일 형상)에서만 성립하며, 말미 경계 자식([EphemeralPage]
+     * 의 `flowRange` 가 이전 문단의 말미 char 를 가리키는 경우)은 문자 0 개와 문단 구분 1 개만
+     * 덮어 삭제 결과가 실질적으로 문단 병합이 된다 (layout-engine Spec §3.4.2 소비자 절).
      *
      * # atomic 보장
      *
