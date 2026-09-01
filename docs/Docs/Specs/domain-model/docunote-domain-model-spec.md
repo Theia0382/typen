@@ -1055,6 +1055,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
 | [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) | 오버플로 페이지 cover 불변식의 합집합 모델 확정 | §5.3 I-PP3 이 "첫 자식 start == (0,0) 강제" 가 아니라 합집합 모델(부모 표시 구간 + 자식 union = 전체 cover)로 정의되는 근거 |
+| [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §5.3 I-PP3 (c) 가 LayoutEngine 으로 위임한 첫 자식 start 접합의 line 수준 보존을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2(I-LE3)가 규정하고, boundary metric 의 산출 원본 자기 검증이 엔진 세대가 갈리는 구간에서도 그 접합을 성립시키는 근거 |
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §4.3 의 EphemeralPage `id` 발급 규칙(신규 발급 → chain 순번 재사용)의 근거 |
 | [ADR-0030](/Docs/Decisions/ADR-0030-격상산출물의배치와읽기순서보존계약) | 격상 산출물의 배치·읽기 순서 보존 계약 (split 동형 동반 이관) | §4.2 의 following 자식 전량 재귀속 모델(I-FP2)과, 절차 알고리즘의 소유 층을 layout-engine Spec 하나로 좁힌 §4.2 서술 범위 축소의 근거 |
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §3.4/§3.6 이 규정하는 `flowRange` 와, 렌더 / hit-test / caret·selection 이 공유하는 단일 생산자(`LayoutEngine.computePageTextSlice`)의 관계 근거 — `flowRange` 는 그 생산자의 입력이지 표시 결과 자체가 아니다 |
