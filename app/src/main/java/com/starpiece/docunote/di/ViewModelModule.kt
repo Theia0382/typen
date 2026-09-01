@@ -206,11 +206,12 @@ val viewModelModule = module {
  * @param lineBreaker ILineBreaker 인스턴스
  */
  factory<LayoutEngine> { (textMeasurement: ITextMeasurement, lineBreaker: ILineBreaker) ->
- // LayoutEngineImpl 시그니처 = (textMeasurement, lineBreaker, cacheConfig).
- // cacheConfig 는 spec v0.3 §13.2 default (Tier 1: 2,000 / Tier 2: 200 정보적 / Tier 3: 500).
+ // LayoutEngineImpl 시그니처 = (textMeasurement, lineBreaker, cacheConfig, logger).
+ // cacheConfig 는 layout-engine Spec §13.2 default (Tier 1: 2,000 / Tier 2: 200 정보적 / Tier 3: 500).
  LayoutEngineImpl(
  textMeasurement = textMeasurement,
- lineBreaker = lineBreaker
+ lineBreaker = lineBreaker,
+ logger = get<Logger>()
  )
  }
 
@@ -437,7 +438,10 @@ val viewModelModule = module {
  * EditorDependencies (scoped)
  *
  * Document를 parametersOf로 전달받아 12개 의존성 그래프를 구축합니다.
- * scope close 시 EditorDependencies 참조가 끊어지면 12개 객체도 GC 대상이 됩니다.
+ * scope close 는 EditorDependencies 의 참조만 끊습니다. layoutEngine 은 EditorViewModel 이
+ * 보유한 EditorEngine 이 계속 참조하므로, Activity 재생성 세션에서는 구세대 인스턴스가
+ * EditorViewModel 수명까지 생존합니다 — 그 세대 간 표시 경계 정합은 LayoutEngine 의
+ * boundary metric 자기 검증(layout-engine Spec §3.4.2 규칙 3)이 보장합니다.
  *
  * @param document Document 인스턴스
  */

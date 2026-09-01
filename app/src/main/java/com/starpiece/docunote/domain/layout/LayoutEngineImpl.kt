@@ -1,5 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
@@ -119,6 +121,9 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * @property lineBreaker 줄 바꿈 계산 interface
  * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: LayoutEngine Spec §13.2 — Tier 1
  *                      2,000 / Tier 2 200 (정보적 — PaintPool 위임) / Tier 3 500).
+ * @property logger 이음매 불일치([detectSeamMismatch] — spec §3.4.2 규칙 3, I-LE3) 관측 채널.
+ *                  default [NoOpLogger] — 기존 조립 지점(테스트 62 파일)은 명명 인자만 써서
+ *                  무접촉이고, 화면 조립(Presentation DI) 만 실 [Logger] 를 주입한다.
  *
  * @see LayoutEngine
  * @see ITextMeasurement
@@ -131,7 +136,8 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
 class LayoutEngineImpl(
     private val textMeasurement: ITextMeasurement,
     private val lineBreaker: ILineBreaker,
-    private val cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default()
+    private val cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default(),
+    private val logger: Logger = NoOpLogger
 ) : LayoutEngine {
 
     // ===== 3-tier LRU 캐시 (책임 K) =====
@@ -189,6 +195,18 @@ class LayoutEngineImpl(
     private val boundaryMetricCache: PageBoundaryCache = PageBoundaryCache(
         maxEntries = cacheConfig.maxBoundaryMetricEntries
     )
+
+    /**
+     * [detectSeamMismatch] 채록 억제(R16) — 부모 [PageId] 별 마지막으로 채록한
+     * `(parentEnd, childStart)` 스냅 튜플 조합.
+     *
+     * 감지 지점은 프레임마다·부모마다 지나는 경로라, 격자 발산이 지속되면 같은 불일치가 매
+     * 프레임 재채록돼 프레임 예산을 해친다. 조합이 이전 채록과 같으면 재채록하지 않는다 — 튜플
+     * 조합이 바뀔 때만(상태 변화 시점마다) 다시 1건 남긴다. [invalidateAllCaches] /
+     * [invalidatePageBoundaryFor] 가 대응 항목을 함께 초기화한다.
+     */
+    private val seamMismatchLastLogged: MutableMap<PageId, Pair<Pair<Int, Int>, Pair<Int, Int>>> =
+        mutableMapOf()
 
     // ===== Tier 2 (Run baseline) — 본 클래스 자체 캐시 보유 X =====
 
@@ -360,6 +378,7 @@ class LayoutEngineImpl(
     override fun invalidateAllCaches() {
         lineLayoutCache.clear()
         boundaryMetricCache.clear()
+        seamMismatchLastLogged.clear()
     }
 
     // ===== helper — 책임 A =====
@@ -1248,6 +1267,7 @@ class LayoutEngineImpl(
      */
     internal fun invalidatePageBoundaryFor(pageIds: Set<PageId>) {
         boundaryMetricCache.invalidateForPages(pageIds)
+        seamMismatchLastLogged.keys.removeAll(pageIds)
     }
 
     // ===== paragraph split helper (E 격상 6-step 의 Step 1) =====
@@ -3856,7 +3876,99 @@ class LayoutEngineImpl(
             endCharInPara = endCharInPara,
             contentWidthEmu = contentArea.width
         )
+        if (page is EphemeralPage) {
+            detectSeamMismatch(child = page, parentPermanent = owner)
+        }
         return PageTextSlice(pageId = page.id, ownerPermanentPageId = owner.id, entries = entries)
+    }
+
+    /**
+     * layout-engine Spec §3.4.2 규칙 3(I-LE3) 이음매 불일치 감지 — 부모 Tier-3 metric 이 스냅한
+     * 표시 경계와 [child] (부모의 첫 자식 한정) [EphemeralPage.flowRange] 가 스냅한 표시 경계를
+     * O(1) 비교하고, 불일치 시 [logger] 로 관측을 남긴다.
+     *
+     * # 대상 한정 — 첫 자식만
+     *
+     * [parentPermanent].[PermanentPage.ephemeralPageIds] 의 첫 원소가 [child] 일 때만 발동한다.
+     * 두 번째 이후 자식은 그 앞 형제 자식과의 이음매를 검사해야 하므로 같은 비교식(부모 Tier-3
+     * metric ↔ 자식 flowRange)이 성립하지 않는다 — 전량(entries 전부 EMPTY) 검사는 정당한
+     * tail 자식·빈 문단 자식에서도 상시 발화해 채택하지 않았다.
+     *
+     * # 비강제 peek — 자식 프레임이 부모 fit 을 유발하지 않는다
+     *
+     * [PageBoundaryCache.getFresh] 로 부모 metric 을 조회하되, 미캐시 또는 stale 이면(`null`)
+     * 즉시 반환한다 — [ensurePageBoundaryMetric] 을 호출하지 않는다. 부모 자신의 다음 조회가
+     * 스스로 재산출한다.
+     *
+     * # 스냅 비교 — 튜플 정규화가 필요한 이유
+     *
+     * `(paraIndex, textLength(paraIndex))` 와 `(paraIndex+1, 0)` 은 둘 다 유효한 같은 위치의
+     * 표현(I-EP4)이라 char 값 raw 비교는 정상 상태에서 오탐한다. [snapToLineBoundaryTuple] 로
+     * 두 경계를 같은 line 격자의 (paraIndex, lineBoundaryIndex) 로 정규화한 뒤 비교한다.
+     *
+     * # 채록 억제
+     *
+     * [seamMismatchLastLogged] 가 부모 [PageId] 별 마지막 채록 튜플 조합을 보관 — 같은 조합이면
+     * 재채록하지 않는다.
+     *
+     * @param child 검사 대상 [EphemeralPage] (첫 자식이 아니면 즉시 반환)
+     * @param parentPermanent 소유 [PermanentPage]
+     */
+    private fun detectSeamMismatch(child: EphemeralPage, parentPermanent: PermanentPage) {
+        if (parentPermanent.ephemeralPageIds.firstOrNull() != child.id) return
+        val contentArea = computeContentArea(parentPermanent.pageSettings)
+        val metric = boundaryMetricCache.getFresh(parentPermanent.id, parentPermanent.flow, contentArea)
+            ?: return
+        val parentEnd = snapToLineBoundaryTuple(
+            paragraphs = parentPermanent.flow.paragraphs,
+            paraIndex = metric.lastFitParaIndex,
+            charInPara = metric.lastFitCharInPara,
+            contentWidthEmu = contentArea.width
+        )
+        val childStart = snapToLineBoundaryTuple(
+            paragraphs = parentPermanent.flow.paragraphs,
+            paraIndex = child.flowRange.startParaIndex,
+            charInPara = child.flowRange.startCharInPara,
+            contentWidthEmu = contentArea.width
+        )
+        val comparison = compareValuesBy(parentEnd, childStart, { it.first }, { it.second })
+        if (comparison == 0) return
+        val lastLogged = seamMismatchLastLogged[parentPermanent.id]
+        if (lastLogged != null && lastLogged.first == parentEnd && lastLogged.second == childStart) return
+        seamMismatchLastLogged[parentPermanent.id] = parentEnd to childStart
+        val kind = if (comparison < 0) "loss" else "dup"
+        logger.warning(
+            TAG,
+            "I-LE3 seam mismatch: parent=${parentPermanent.id.raw} child=${child.id.raw} " +
+                "parentEnd=$parentEnd childStart=$childStart kind=$kind"
+        )
+    }
+
+    /**
+     * char-level 경계 `(paraIndex, charInPara)` 를 line 격자 경계 `(paraIndex, lineBoundaryIndex)`
+     * 로 정규화한다 — [detectSeamMismatch] 의 스냅 비교 전용.
+     *
+     * `charInPara == 0` (또는 [paraIndex] 가 이미 paragraph 범위를 벗어남)이면 정규화가
+     * 불필요하므로 그대로 반환한다. 그 외에는 [paraIndex] 문단의 [ParagraphLineLayout]
+     * 에서 [ParagraphLineLayout.findLineBoundaryIndexOrNull] 로 경계 index 를 구하고, 말미
+     * 경계(`null`)면 다음 문단의 시작(`(paraIndex + 1, 0)`)으로 넘긴다.
+     *
+     * @param paragraphs 소유 PermanentPage 의 `flow.paragraphs` 전체
+     * @param paraIndex char-level 경계의 문단 index
+     * @param charInPara 문단 안 char offset
+     * @param contentWidthEmu line 분할 기준 너비 (EMU)
+     * @return `(paraIndex, lineBoundaryIndex)` 정규화 튜플
+     */
+    private fun snapToLineBoundaryTuple(
+        paragraphs: List<Paragraph>,
+        paraIndex: Int,
+        charInPara: Int,
+        contentWidthEmu: Long
+    ): Pair<Int, Int> {
+        if (paraIndex >= paragraphs.size || charInPara == 0) return paraIndex to 0
+        val layout = getOrComputeLineLayout(paragraphs[paraIndex], contentWidthEmu)
+        val boundary = layout.findLineBoundaryIndexOrNull(charInPara) ?: return (paraIndex + 1) to 0
+        return paraIndex to boundary
     }
 
     /**
@@ -5165,6 +5277,9 @@ class LayoutEngineImpl(
      */
     private companion object {
         const val CARET_WIDTH_EMU: Int = 1
+
+        /** [logger] 관측 태그(선례: `EditorEngineImpl.TAG`) — [detectSeamMismatch] 가 사용. */
+        const val TAG = "LayoutEngineImpl"
     }
 }
 
