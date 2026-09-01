@@ -113,7 +113,14 @@ class LayoutEngineImplSeamMismatchLoggingTest {
         coldEngine.computePageTextSlice(fixture.document, fixture.firstChild.id)
 
         assertThat(logger.warnings).hasSize(1)
-        assertThat(logger.warnings.single().message).contains("I-LE3")
+        val message = logger.warnings.single().message
+        assertThat(message).contains("I-LE3")
+        // cold 격자 [4,3,2] 의 endCharOffset 4/7/9 — 부모 fit char 7 은 boundary index 2
+        // (line0.end=4<=7, line1.end=7<=7) 로, 자식 flowRange char 6 은 boundary index 1
+        // (line0.end=4<=6, line1.end=7>6) 로 스냅한다. parentEnd > childStart 이므로 kind=dup.
+        assertThat(message).contains("parentEnd=(0, 2)")
+        assertThat(message).contains("childStart=(0, 1)")
+        assertThat(message).contains("kind=dup")
     }
 
     @Test
@@ -155,5 +162,39 @@ class LayoutEngineImplSeamMismatchLoggingTest {
         repeat(3) { coldEngine.computePageTextSlice(fixture.document, fixture.firstChild.id) }
 
         assertThat(logger.warnings).hasSize(1)
+    }
+
+    /**
+     * 억제는 관측 손실이 아니다 — 같은 부모에 대해 튜플 조합이 바뀌면 다시 채록된다
+     * (`seamMismatchLastLogged` 는 부모당 영구 억제가 아니라 "마지막 채록 조합" 대조다).
+     * 첫 불일치를 채록한 뒤 첫 자식의 `flowRange` 만 다른 시작 위치로 바꿔 다시 질의하면,
+     * 스냅 튜플 조합이 달라져 두 번째 warning 이 남아야 한다.
+     */
+    @Test
+    fun `a changed seam tuple logs again even though the parent was already logged once`() {
+        val fixture = buildSeamChain()
+        val logger = RecordingLogger()
+        val coldEngine = coldDivergentEngine(fixture, logger)
+
+        coldEngine.computePageTextSlice(fixture.document, fixture.parent.id)
+        assertThat(coldEngine.getBoundaryMetric(fixture.parent.id)).isNotNull()
+        coldEngine.computePageTextSlice(fixture.document, fixture.firstChild.id)
+        assertThat(logger.warnings).hasSize(1)
+
+        val movedChild = EphemeralPage(
+            id = fixture.firstChild.id,
+            pageSettings = fixture.firstChild.pageSettings,
+            overlays = emptyList(),
+            flowRange = fixture.firstChild.flowRange.copy(startCharInPara = 3)
+        )
+        val v2 = Document(
+            id = fixture.document.id,
+            pages = fixture.document.pages.map { if (it.id == movedChild.id) movedChild else it },
+            metadata = fixture.document.metadata
+        )
+
+        coldEngine.computePageTextSlice(v2, movedChild.id)
+
+        assertThat(logger.warnings).hasSize(2)
     }
 }

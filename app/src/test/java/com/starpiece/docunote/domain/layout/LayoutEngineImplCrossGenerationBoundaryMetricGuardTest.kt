@@ -104,6 +104,9 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         val bMetricBeforeEdit = engineB.getBoundaryMetric(parentId)
         assertWithMessage("gen-2 의 layoutDocument(v0) 직후 부모 boundary metric 캐시가 비어 있다")
             .that(bMetricBeforeEdit).isNotNull()
+        assertWithMessage("gen-2 의 v0 부모 boundary metric (lastFitParaIndex, lastFitCharInPara) 이 손계산과 다르다")
+            .that(bMetricBeforeEdit!!.lastFitParaIndex to bMetricBeforeEdit.lastFitCharInPara)
+            .isEqualTo(1 to 6)
 
         // gen-1 편집 — p1("ghijklmno") offset 3 에서 Enter: p1="ghi", pNew="jklmno".
         val editResult = EditorEngineImpl(layoutEngine = engineA).execute(
@@ -123,6 +126,9 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         val aMetricAfterEdit = engineA.getBoundaryMetric(parentId)
         assertWithMessage("gen-1 의 편집 뒤 부모 boundary metric 캐시가 비어 있다")
             .that(aMetricAfterEdit).isNotNull()
+        assertWithMessage("gen-1 의 편집 뒤 부모 boundary metric (lastFitParaIndex, lastFitCharInPara) 이 손계산과 다르다")
+            .that(aMetricAfterEdit!!.lastFitParaIndex to aMetricAfterEdit.lastFitCharInPara)
+            .isEqualTo(2 to 3)
         val bMetricAfterEdit = engineB.getBoundaryMetric(parentId)
         assertWithMessage(
             "gen-1 편집이 gen-2 의 캐시된 부모 boundary metric 을 앞당겨 바꿨다 — " +
@@ -137,6 +143,28 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         // pre-fix: B 가 stale 부모 metric 을 무검증으로 신뢰해 pNew 의 line 0 이 어느 페이지에도
         // 배정되지 않는다 (union 결락). post-fix: getFresh miss 로 B 가 재산출해 GREEN.
         assertDisplayConservation(engineB, v1, parent1)
+    }
+
+    /**
+     * leg ⑴ 재생성 직후(§2.3.4) — gen-1 편집 없이, gen-2 가 gen-1 이 이미 settle 한 `v0` 를
+     * `layoutDocument` 한 직후 곧바로 질의해도 표시 보존(I-LE3)이 성립함을 pin 한다.
+     * 실기기의 251 M2("재생성 직후 화면이 빈다") 국면의 도메인 대응 — 회귀 가드다.
+     */
+    @Test
+    fun `AC5a 부속 - 편집 없이 재생성만 거친 gen-2 도 표시 보존을 만족한다`() {
+        val engineA = newEngine()
+        val engineB = newEngine()
+        val (doc0, parentId, _) = buildDocument()
+
+        val v0 = engineA.layoutDocument(doc0)
+        val v0AfterB = engineB.layoutDocument(v0)
+        val parent0 = v0AfterB.pages.first { it.id == parentId } as PermanentPage
+
+        // 비공허성 선행 단언 — B 가 부모 boundary metric 을 실제로 캐시했음을 pin.
+        assertWithMessage("gen-2 의 layoutDocument(v0) 직후 부모 boundary metric 캐시가 비어 있다")
+            .that(engineB.getBoundaryMetric(parentId)).isNotNull()
+
+        assertDisplayConservation(engineB, v0AfterB, parent0)
     }
 
     /**

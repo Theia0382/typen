@@ -144,7 +144,10 @@ class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
     }
 
     private companion object {
-        /** 46 line/page 개연 추정치의 3배 이상 — 어떤 실 측정에서도 2페이지를 넘는다. */
+        /**
+         * 문단당 2~4 line(`unit.repeat((i % 3) + 2)`) × 150 문단 ≈ 450 line — 46 line/page
+         * 개연 추정치로 10페이지 안팎이라 어떤 실 측정에서도 2페이지를 넘는다.
+         */
         private const val PARAGRAPH_COUNT = 150
     }
 }

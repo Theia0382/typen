@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- *   — paragraph split helper 단위 테스트.
+ * [LayoutEngineImpl] — paragraph split helper 단위 테스트.
  *
  * # 검증 매트릭스
  *
@@ -38,8 +38,8 @@ import org.junit.Test
  *
  * # 본 영역 외
  *
- * - promote 본문 통합 —  영역 (`PromotionAndQueryIntegrationTest`)
- * - I-FP3 invariant 검증 —  / 6 영역
+ * - promote 본문 통합은 본 테스트 밖 (`PromotionAndQueryIntegrationTest`)
+ * - I-FP3 invariant 검증은 본 테스트 밖
  *
  * # Domain Layer 순수성
  *

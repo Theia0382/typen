@@ -95,11 +95,16 @@ class PageBoundaryCacheFreshnessTest {
     fun `get peek 은 flow 나 contentArea 가 달라도 무검증으로 metric 을 반환한다`() {
         val cache = PageBoundaryCache(maxEntries = 10)
         val pageId = PageId.generate()
+        val storedFlow = flow()
         val m = metric(pageId, area(right = 1_000_000L))
-        cache.put(pageId, m, flow())
+        cache.put(pageId, m, storedFlow)
 
         // flow 불일치 상황에서도 get 은 peek 이므로 그대로 반환한다.
         assertThat(cache.getFresh(pageId, flow(), area(right = 1_000_000L))).isNull()
+        assertThat(cache.get(pageId)).isSameInstanceAs(m)
+
+        // contentArea 불일치 상황에서도 get 은 peek 이므로 그대로 반환한다.
+        assertThat(cache.getFresh(pageId, storedFlow, area(right = 2_000_000L))).isNull()
         assertThat(cache.get(pageId)).isSameInstanceAs(m)
     }
 

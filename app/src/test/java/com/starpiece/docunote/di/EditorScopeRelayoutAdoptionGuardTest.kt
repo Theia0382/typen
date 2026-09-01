@@ -283,7 +283,11 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
     private companion object {
         private const val ITEM_ID = "00000000-0000-4000-8000-000000000251"
 
-        /** 46 line/page 개연 추정치의 3배 이상 (160dpi Editor 경로 실측으로 재확인). */
+        /**
+         * 문단당 2~4 line(`unit.repeat((i % 3) + 2)`) × 150 문단 ≈ 450 line — 46 line/page
+         * 개연 추정치로 10페이지 안팎이라 어떤 실 측정에서도 2페이지를 넘는다
+         * (160dpi Editor 경로 실측 pages=11 로 재확인).
+         */
         private const val PARAGRAPH_COUNT = 150
     }
 }
