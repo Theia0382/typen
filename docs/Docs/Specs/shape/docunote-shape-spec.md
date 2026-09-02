@@ -1,21 +1,34 @@
-# Docunote Shape Module Spec v0.2
+# Docunote Shape Spec
 
-## 목차
+## 메타데이터
 
-1. [Overview](#1-overview)
-2. [Domain Model](#2-domain-model)
-3. [ShapeEngine Interface + Impl](#3-shapeengine-interface--impl)
-4. [ShapeViewModel](#4-shapeviewmodel)
-5. [Rendering](#5-rendering)
-6. [Coordinate System](#6-coordinate-system)
-7. [DI Configuration](#7-di-configuration)
-8. [Related Specs](#8-related-specs)
+| 항목 | 내용 |
+|------|------|
+| Date | 2026-09-02 |
+| Status | Draft |
+| Scope | 도형(Shape) 모듈 — 6종 도형 생성 · 선택/이동/크기조절/회전 · 스타일(선/채우기) · 렌더링(완성 도형 · 실시간 프리뷰 · 편집 핸들) |
+| Bounded Context | 도형의 생성 · 변형 · 렌더 담당 (`domain/shape`, `presentation/shape`) |
+| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) |
 
 ---
 
-## 1. Overview
+## 0. 표기 규약
 
-### 1.1 Module 책임
+- 본 문서의 의사코드·타입 표기는 추상 표기이며, 실제 Kotlin 시그니처·문법을 전제하지 않는다. 실 시그니처의 정본은 각 절의 코드 대응 앵커가 가리키는 코드다.
+- 모든 절 제목에는 등급을 표기한다. 무표기 절은 금지된다.
+  - **[계약]** — 코드와의 일치가 실측 검증된 규범. 코드 대응 앵커 필수. 문서-코드 게이트의 강제 검사 대상이며, 구현·재구현의 근거로 인용할 수 있다.
+  - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
+  - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
+- 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Shape Spec §N" 이 성립하기 위한 전제)
+- `PageElement` 공통 invariant(I-PE1)는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Shape 자체 invariant 는 I-SE1(§2.1) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §3.4 Outbound 로만 표현한다.
+- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
+
+---
+
+## 1. Overview [목표 설계]
+
+### 1.1 Module 책임 [목표 설계]
 
 Shape Module은 도형의 생성, 편집, 렌더링을 담당합니다.
 
@@ -28,18 +41,9 @@ Shape Module은 도형의 생성, 편집, 렌더링을 담당합니다.
 - 선택된 도형의 편집 핸들 (resize + rotation) 렌더링
 - bounds-geometry 정합 invariant (I-SE1) 보장
 
-**책임 외 영역** (다른 모듈이 담당):
+타 모듈에 대한 의존 관계는 본 절이 재서술하지 않는다 — 정본은 §3.4 Outbound 다.
 
-| 영역 | 담당 모듈 |
-|------|-----------|
-| 좌표 변환 (EMU <-> pixel) | Layout Module (`CoordinateSystem`) |
-| 직렬화 / .dnote 영속화 | Document Management Module (`DnoteDocumentSerializer`) |
-| 텍스트 / 손글씨 / 이미지 렌더링 | Rendering Module (개별 sub-renderer) |
-| 사용자 pointer event 추적 | UI Module (`EditorInputLayer`) |
-| Document mutation (Page.overlays 추가/제거) | Editor Module (`EditorEngine`, `EditorCommand`) |
-| 페이지 간 좌표계 변환 (Split/Merge) | Layout Module (`LayoutEngine`) |
-
-### 1.2 아키텍처 개요
+### 1.2 아키텍처 개요 [목표 설계]
 
 ```mermaid
 graph TB
@@ -98,7 +102,7 @@ graph TB
     ShapeLayerComposable -->|calls| ShapeRendererInterface
 ```
 
-### 1.3 데이터 흐름
+### 1.3 데이터 흐름 [목표 설계]
 
 ```mermaid
 sequenceDiagram
@@ -143,9 +147,9 @@ sequenceDiagram
 
 ---
 
-## 2. Domain Model
+## 2. Domain Model [목표 설계]
 
-### 2.1 ShapeElement
+### 2.1 ShapeElement [목표 설계]
 
 **파일**: `domain/document/model/ShapeElement.kt`
 
@@ -203,7 +207,7 @@ init {
 
 **translatedY(deltaY: Long)**: LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용됩니다. `bounds`의 top/bottom과 `geometry`의 모든 점을 동일 deltaY로 병행 이동하여 I-SE1을 자동 보존합니다.
 
-### 2.2 ShapeGeometry
+### 2.2 ShapeGeometry [목표 설계]
 
 **파일**: `domain/shape/model/ShapeGeometry.kt`
 
@@ -237,7 +241,7 @@ data class ShapeGeometry(
 
 **calculateBounds() 알고리즘**: 모든 꼭짓점의 min/max X/Y를 산출합니다. 내부 산술은 `Long` 타입으로 수행되며 (`RectEMU` Long cascade 정합), 꼭짓점이 없으면 `RectEMU.empty()` 반환.
 
-### 2.3 ShapeStyle / LineStyle / FillStyle
+### 2.3 ShapeStyle / LineStyle / FillStyle [목표 설계]
 
 **파일**: `domain/shape/model/ShapeStyle.kt`
 
@@ -279,7 +283,7 @@ data class FillStyle(
 
 **Android Framework 독립성**: `LineStyle.DEFAULT_BLACK` / `FillStyle.DEFAULT_WHITE` 상수를 Domain Layer 내에서 정의하여 `android.graphics.Color` 의존을 제거.
 
-### 2.4 Enum 타입
+### 2.4 Enum 타입 [목표 설계]
 
 **LineDash**: `SOLID` / `DASH` / `DOT` / `DASH_DOT`
 
@@ -291,7 +295,7 @@ data class FillStyle(
 
 모든 enum은 `@Serializable`이며 `@SerialName` discriminator로 직렬화됩니다.
 
-### 2.5 ShapeType
+### 2.5 ShapeType [목표 설계]
 
 **파일**: `domain/shape/model/ShapeType.kt`
 
@@ -317,7 +321,7 @@ enum class ShapeType(
 - 2-vertex 도형 (LINE / RECTANGLE / ELLIPSE / ARROW / TEXT_BOX): `vertices = [start, end]`
 - POLYGON: `vertices = [start, end, PointEMU(start.x, end.y)]` (기본 삼각형)
 
-### 2.6 ElementTransform
+### 2.6 ElementTransform [목표 설계]
 
 **파일**: `domain/layout/model/ElementTransform.kt`
 
@@ -348,7 +352,7 @@ data class ElementTransform(
 
 **`IDENTITY`**: 항등 변환 상수 (모든 값 기본값).
 
-### 2.7 RectEMU.ensurePositive()
+### 2.7 RectEMU.ensurePositive() [목표 설계]
 
 **파일**: `domain/layout/model/RectEMU.kt`
 
@@ -367,13 +371,13 @@ fun ensurePositive(): RectEMU {
 }
 ```
 
-`ensurePositive()`는 `RectEMU`의 public 메서드로 추출되어 `ShapeEngineImpl`, `ShapeViewModel.resizeSelectedShape`, `StrokeElement`, `ImageElement` 등에서 DRY 재사용됩니다.
+`ensurePositive()`는 `RectEMU`의 public 메서드로 추출되어 `ShapeEngineImpl`, `ShapeElementRebuilder`, `StrokeElement`, `ImageElement` 등에서 DRY 재사용됩니다.
 
 ---
 
-## 3. ShapeEngine Interface + Impl
+## 3. ShapeEngine Interface + Impl [목표 설계]
 
-### 3.1 ShapeEngine interface
+### 3.1 ShapeEngine interface [계약]
 
 **파일**: `domain/shape/ShapeEngine.kt`
 
@@ -391,17 +395,11 @@ interface ShapeEngine {
 
 **책임 범위**: **builder-only**. 사용자 도형 그리기 입력(시작점 + 끝점 + 도형 타입 + 스타일)을 받아 immutable `ShapeElement`를 산출합니다. Document mutation(Page.overlays 추가)은 호출자(`ShapeViewModel`)가 `EditorCommand.AddOverlay`로 dispatch합니다.
 
-**builder-only 정책 (legacy 폐기)**:
+`buildShape` 는 4-step 으로 동작합니다: ① `ShapeType.createGeometry(start, end)` 로 geometry 산출 ② `geometry.calculateBounds()` 로 bounds 산출 ③ `RectEMU.ensurePositive()` 로 I-PE1 보장 ④ `ElementId.generate()` 로 새 식별자를 발급해 immutable `ShapeElement` 반환 (구현 상세는 §3.2).
 
-| Legacy 책임 | 현재 | 담당 |
-|-------------|------|------|
-| `Paragraph.addElement` 직접 호출 | 폐기 | `EditorEngine` 4-step atomic transaction |
-| `getShape` / `getAllShapes` / `getShapesInParagraph` | 폐기 | `Document.pages` traversal (ViewModel 직접) |
-| `updateGeometry` / `updateStyle` / `applyTransform` | 폐기 | ViewModel 내 immutable copy-on-write |
-| `deleteShape` | 폐기 | `EditorCommand.RemoveOverlay` dispatch |
-| `findShapeAt` | 폐기 | `ShapeViewModel.hitTest` (bounds 기반) |
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt:ShapeEngine`.
 
-### 3.2 ShapeEngineImpl
+### 3.2 ShapeEngineImpl [목표 설계]
 
 **파일**: `domain/shape/ShapeEngineImpl.kt`
 
@@ -442,23 +440,45 @@ class ShapeEngineImpl : ShapeEngine {
 
 **무상태 (stateless)**: `ShapeEngineImpl`은 어떤 상태도 보유하지 않습니다. Document 의존성 없이 순수 builder 역할만 수행합니다.
 
+### 3.3 Inbound — 제공하는 API [계약]
+
+Shape Module 이 제공하는 공개 API는 builder 메서드 1개뿐입니다 (§3.1).
+
+| API | 계약 요약 | 코드 대응 |
+|---|---|---|
+| `buildShape(type, startEMU, endEMU, style, zOrder)` | 시작점 · 끝점 · 도형 타입 · 스타일로부터 immutable `ShapeElement` 산출. geometry → bounds 파생 후 `ensurePositive()` 로 I-PE1 보장, 새 `ElementId` 발급. Document mutation(Page.overlays 추가)은 호출자(`ShapeViewModel.commitShape`, §4.4)가 `EditorCommand.AddOverlay` 로 dispatch 한다 | `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt:buildShape` |
+
+### 3.4 Outbound — 의존하는 타 모듈 API [계약]
+
+Shape Module 이 의존하는 타 모듈 API입니다. §1.1 이 열거하던 "책임 외 영역"의 현재 계약 표현입니다.
+
+| 의존 API | 소유 | 코드 대응 |
+|---|---|---|
+| `CoordinateSystem.emuToPixel` / `pointToPixel` (EMU ↔ pixel 변환) | [Layout Engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
+| `DnoteDocumentSerializer` (.dnote 직렬화 / 영속화) | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:DnoteDocumentSerializer` |
+| `DefaultPageRenderer` (텍스트 / 손글씨 / 이미지 sub-renderer 합성) | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
+| `EditorInputLayer` (사용자 pointer event 추적 · 라우팅) | 전담 Spec 없음 — [Overview](/Docs/Overview) §4.1 모듈 지도 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
+| `EditorEngine` / `EditorCommand` (Document mutation — Page.overlays 추가 / 교체 / 제거) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:EditorEngine` |
+| `LayoutEngine` (페이지 나누기 / 합치기 시 overlay 좌표계 변환, hit test) | [Layout Engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` |
+
+Shape Module 이 제공하는 API(Inbound)는 §3.3 입니다.
+
 ---
 
-## 4. ShapeViewModel
+## 4. ShapeViewModel [목표 설계]
 
-### 4.1 책임
+### 4.1 책임 [계약]
 
 **파일**: `application/viewmodel/ShapeViewModel.kt`
 
-`ShapeViewModel`은 도형 모듈의 Application Layer 컴포넌트로, 다음을 담당합니다:
+`ShapeViewModel` 은 도형 모듈의 Application Layer 컴포넌트입니다. 선택 / 이동 / 크기 조절 / 회전 / 삭제 등 element 공통 조작은 멤버로 보유하는 `ElementTransformController<ShapeElement>` 가 단일 소유(SSoT)하며, 본 ViewModel 은 그 표면을 read-only forward 합니다. ViewModel 잔존 책임은 도형 *고유* 영역입니다:
 
-- **상태 머신** (`ShapeMode`) 관리
-- **도형 그리기** (startDrawing -> updateDrawing -> commitShape)
-- **도형 선택/해제** (selectShape / deselectShape)
-- **도형 편집** (moveSelectedShape / resizeSelectedShape / rotateSelectedShape / updateSelectedStyle)
-- **도형 삭제** (deleteSelectedShape)
-- **히트 테스트** (hitTest -- bounds 기반)
-- **실시간 프리뷰 상태** (`LiveShapeState`) 관리
+- **도형 타입 / 스타일 선택** (`setShapeType` / `setStyle`)
+- **도형 그리기 (생성)** — draw-drag 라이프사이클 (`startDrawing` → `updateDrawing` → `commitShape` / `cancelDrawing`, §4.4) + 실시간 프리뷰(`liveShapeState`) + `ShapeEngine.buildShape` builder 호출 + `EditorCommand.AddOverlay` dispatch
+- **선택 / 해제 wrap** (`selectShape` / `deselectShape`) — controller 의 선택/해제를 도형 고유 스타일 백업/복원으로 감쌉니다
+- **선택 element 스타일 변경** (`updateSelectedStyle`) — 도형 고유 액션, 내용-동일 dirty-guard 포함 (§4.5)
+
+히트 테스트는 본 ViewModel 이 소유하지 않습니다 — Outbound 의존 `LayoutEngine.hitTestOverlay`(§3.4)를 `ElementControllerSet.resolve` 가 소비합니다 (§4.6). 이동 / 크기 조절 / 회전 / 삭제는 controller 표면(§4.5)을 그대로 forward 하며 도형 고유 로직을 추가하지 않습니다.
 
 **생성자 의존성**:
 
@@ -469,49 +489,57 @@ class ShapeViewModel(
 ) : ViewModel()
 ```
 
-### 4.2 상태 머신
+Koin 이 주입하는 것은 위 2개 의존성뿐입니다 — `ShapeViewModel` 은 생성자 본문에서 `ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, viewModelScope)` 를 VM-local 로 구성해 보유합니다.
 
-```mermaid
-stateDiagram-v2
-    [*] --> IDLE
-    IDLE --> DRAWING : startDrawing()
-    DRAWING --> IDLE : commitShape() / cancelDrawing()
-    IDLE --> SELECTED : selectShape()
-    SELECTED --> IDLE : deselectShape() / deleteSelectedShape()
-    SELECTED --> MOVING : moveSelectedShape() 시작
-    SELECTED --> RESIZING : resizeSelectedShape() 시작
-    SELECTED --> ROTATING : rotateSelectedShape() 시작
-    MOVING --> SELECTED : 이동 완료
-    RESIZING --> SELECTED : 크기 조절 완료
-    ROTATING --> SELECTED : 회전 완료
-```
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel`.
 
-**ShapeMode enum**:
+### 4.2 상태 머신 [계약]
+
+도형 조작(선택 + 공통 이동/크기조절/회전)과 도형 생성(draw-drag)은 서로 다른 두 상태 머신으로 분리되어 있습니다.
+
+**생성 상태 — `ShapeDrawingMode`** (`ShapeViewModel` VM-local 소유):
 
 | 값 | 설명 |
 |----|------|
-| `IDLE` | 초기 상태, 도형 조작 없음 |
-| `DRAWING` | 도형 그리기 중 (Touch Down -> Move -> Up) |
+| `IDLE` | 그리기 없음 |
+| `DRAWING` | 도형 그리기 중 (Touch Down → Move → Up) |
+
+전이: `startDrawing()` 이 IDLE → DRAWING, `commitShape()` / `cancelDrawing()` 이 DRAWING → IDLE.
+
+**조작 상태 — `ElementTransformMode`** (`ElementTransformController` 소유, `shapeMode: StateFlow<ElementTransformMode>` 로 forward — §4.3):
+
+| 값 | 설명 |
+|----|------|
+| `IDLE` | 선택 없음 |
 | `SELECTED` | 도형 선택됨 (핸들 표시) |
-| `MOVING` | 선택된 도형 이동 중 |
-| `RESIZING` | 선택된 도형 크기 조절 중 |
-| `ROTATING` | 선택된 도형 회전 중 |
+| `MOVING` | 선택 도형 이동 중 |
+| `RESIZING` | 선택 도형 크기 조절 중 |
+| `ROTATING` | 선택 도형 회전 중 |
 
-### 4.3 StateFlow 정의
+`ElementTransformMode` 는 Shape / Image 공통 계약이며 `CROPPING` variant 도 갖지만, Shape 는 crop 기능이 없어 그 variant 로 전이하지 않습니다(Image 전용). 전이는 `ElementTransformController` 의 `select` / `deselect` / `delete` / `move` / `resize` / `rotate` / `finishTransform` / `cancelTransform` 이 구동합니다.
 
-| StateFlow | 타입 | 초기값 | 설명 |
-|-----------|------|--------|------|
-| `shapeMode` | `ShapeMode` | `IDLE` | 현재 도형 모드 |
-| `selectedShapeType` | `ShapeType` | `RECTANGLE` | 선택된 도형 타입 (그리기용) |
-| `currentStyle` | `ShapeStyle` | `ShapeStyle.DEFAULT` | 현재 적용 스타일 |
-| `selectedShapeId` | `ElementId?` | `null` | 선택된 도형 ID |
-| `liveShapeState` | `LiveShapeState?` | `null` | 실시간 프리뷰 상태 |
-| `selectedShapeElement` | `ShapeElement?` | `null` | 선택된 도형 전체 데이터 |
-| `allShapeElements` | `List<ShapeElement>` | `[]` | Document 전체 ShapeElement 집계 |
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeDrawingMode`, `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode`.
 
-`allShapeElements`는 `editorViewModel.document`에서 `map { collectAllShapeElements(it) }`로 파생되며, `SharingStarted.Eagerly` + `stateIn`으로 구독됩니다.
+### 4.3 StateFlow 정의 [계약]
 
-### 4.4 도형 그리기 (Drawing)
+| StateFlow | 타입 | 초기값 | 소유 | 설명 |
+|-----------|------|--------|------|------|
+| `drawingMode` | `ShapeDrawingMode` | `IDLE` | VM-local | 도형 *생성* 상태 (§4.2) |
+| `selectedShapeType` | `ShapeType` | `RECTANGLE` | VM-local | 선택된 도형 타입 (그리기용) |
+| `currentStyle` | `ShapeStyle` | `ShapeStyle.DEFAULT` | VM-local | 현재 적용 스타일 |
+| `liveShapeState` | `LiveShapeState?` | `null` | VM-local | 실시간 프리뷰 상태 |
+| `selectedShapeId` | `ElementId?` | `null` | controller (`selectedId` forward) | 선택된 도형 ID |
+| `selectedShapeElement` | `ShapeElement?` | `null` | controller (`selectedElement` forward) | 선택된 도형 전체 데이터 (핸들 SSoT) |
+| `allShapeElements` | `List<ShapeElement>` | `[]` | controller (`allElements` forward) | Document 전체 `ShapeElement` 집계 |
+| `shapeMode` | `ElementTransformMode` | `IDLE` | controller (`mode` forward) | 공통 조작 상태 머신 (§4.2) |
+| `shapeEphemeralOwnerPageId` | `PageId?` | `null` | controller (`ephemeralOwnerPageId` forward) | 선택 도형의 ephemeral owner page (cross-page 재귀속) |
+| `contextMenuRequest` | `ContextMenuRequest?` | `null` | controller (`contextMenuRequest` forward) | longpress context menu 신호 |
+
+`allShapeElements` 는 controller 가 `editorViewModel.document` 를 자기 element 타입(`ShapeElement`)으로 narrowing 하여 파생하고, `SharingStarted.Eagerly` + `stateIn` 으로 구독합니다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel`, `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:allElements`.
+
+### 4.4 도형 그리기 (Drawing) [목표 설계]
 
 **LiveShapeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 를 포함해 도형 그리기 진행 중 상태 전체를 원자 결합한다.
 
@@ -537,41 +565,35 @@ data class LiveShapeState(
 
 **cancelDrawing()**: liveShapeState = null, mode = IDLE (예외 발생 시 안전 복귀).
 
-### 4.5 도형 선택/편집
+### 4.5 도형 선택/편집 [목표 설계]
 
-**Document mutation 패턴**: 도형 편집 (이동 / 크기 조절 / 회전 / 스타일 변경) 은 immutable copy-on-write 로 완성된 `ShapeElement` 를 산출한 후 `editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updatedElement))` 단일 경로로 교체하고, 삭제는 `editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, elementId))` 로 제거합니다. `setDocument()` 직접 호출로 Document 를 치환하는 우회는 SSoT 위반으로 금지됩니다 (Undo / Redo / snapshot / Auto-save 통합 손실).
+공통 조작(이동 / 크기 조절 / 회전 / 삭제)은 `ElementTransformController` 의 `beginTransform` → 조작(`move`/`resize`/`rotate`) → `finishTransform` 라이프사이클을 단발 호출로 수행해 단일 `EditorCommand.ReplaceOverlay` dispatch 로 정합됩니다(삭제는 `RemoveOverlay`). dispatch 규범 자체는 [Overview](/Docs/Overview) §5.4 · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11 이 소유하며 본 절은 재선언하지 않습니다. `setDocument()` 직접 호출로 Document 를 치환하는 우회는 SSoT 위반으로 금지됩니다 (Undo / Redo / snapshot / Auto-save 통합 손실).
 
-**스타일 변경** (`updateSelectedStyle`): 선택된 도형의 style만 교체한 새 `ShapeElement` 생성.
+**스타일 변경** (`updateSelectedStyle`, 도형 고유 액션): 선택 도형의 style만 교체한 새 `ShapeElement` 를 산출해 `controller.replace()` 로 교체합니다. 현재 style 과 내용 동일이면 dispatch 를 생략합니다(내용-동일 dirty-guard).
 
-**이동** (`moveSelectedShape`): `ElementTransform(offsetX, offsetY)` 결합 (`combine`).
+**이동 / 크기 조절 / 회전**: geometry 산술은 `ShapeElementRebuilder`(`rebuildMoved` / `rebuildResized` / `rebuildRotated`) 가 전담합니다 — `ShapeViewModel` 은 산식을 갖지 않습니다. `rebuildResized` 는 `HandlePosition` 기반으로 geometry 를 재계산하고(POLYGON 전용 비례 리사이즈), `newGeometry.calculateBounds().ensurePositive()` 로 새 bounds 를 산출하며, 회전된 도형은 `ElementTransform.compensatedForCenterShift` 로 시각적 밀림을 보정합니다(Image resize/crop 과 공유하는 산식 — SSoT).
 
-**크기 조절** (`resizeSelectedShape`):
-- `HandlePosition` 기반 geometry 재계산 (`calculateResizedGeometry`)
-- POLYGON 전용 비례 리사이즈 (`resizePolygonGeometry`)
-- 회전된 도형: delta를 local 좌표계로 역회전 변환 후 적용
-- 회전 보정: `geometry 중심 이동 * (R(theta) - I)` 계산으로 시각적 밀림 방지
-- `newBounds = newGeometry.calculateBounds().ensurePositive()` (I-PE1 보장)
+**선택 / 해제**: `selectShape` / `deselectShape` 가 controller 의 선택/해제를 도형 고유 스타일 백업/복원으로 wrap 합니다 (§4.1).
 
-**회전** (`rotateSelectedShape`): `ElementTransform(rotation = angleDelta)` 결합.
+**삭제** (`deleteSelectedShape`): `controller.delete()` 위임 — 단일 `RemoveOverlay` dispatch + deselect.
 
-**삭제** (`deleteSelectedShape`): owner `PageId`를 traversal로 식별 후 `EditorCommand.RemoveOverlay(pageId, elementId)` dispatch.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ShapeElementRebuilder.kt:ShapeElementRebuilder`.
 
-### 4.6 히트 테스트
+### 4.6 히트 테스트 [계약]
 
-```kotlin
-fun hitTest(x: Long, y: Long): ElementId?
-```
+`ShapeViewModel` 은 히트 테스트를 자체 구현하지 않습니다 — 과거 보유했던 bounds 비교 기반 자체 구현은 폐기되었습니다. 현재 계약:
 
-- Document의 모든 `Page.overlays`를 **역순 traversal** (Z-order 상위 우선)
-- `ShapeElement` 타입만 필터링
-- `bounds.left..bounds.right`, `bounds.top..bounds.bottom` 범위 포함 검사
-- bounds 단위 hit test만 보장 (transform/geometry 정밀 hit는 미구현)
+1. Outbound 의존 `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal)`(§3.4)가 Page-local 좌표에서 zOrder 최상위 `PageElement` 1개를 반환한다.
+2. `ElementControllerSet.resolve(pageId, point)` 가 이 콜백을 **단 1회** 호출해, 반환된 element 의 타입(`ShapeElement` / `ImageElement`)으로 담당 controller 를 선택한다 — controller 별 narrowing hit test 를 두면 zOrder 정합이 깨지므로(예: Image 가 Shape 위에 겹친 지점에서 ShapeController 가 hit 을 가로챔), 판정은 이 set 1곳에 캡슐화된다.
+3. 선택된 controller 의 선택 콜백(Shape 는 `ShapeViewModel.selectShape` wrap, §4.1)이 호출된다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay`, `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve`.
 
 ---
 
-## 5. Rendering
+## 5. Rendering [목표 설계]
 
-### 5.1 ShapeRenderer interface
+### 5.1 ShapeRenderer interface [계약]
 
 **파일**: `presentation/rendering/ShapeRenderer.kt`
 
@@ -580,6 +602,7 @@ interface ShapeRenderer {
     fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext)
     fun renderLiveShape(canvas: Canvas, type: ShapeType, start: PointEMU, end: PointEMU, style: ShapeStyle)
     fun renderHandles(canvas: Canvas, element: ShapeElement)
+    fun invalidatePath(id: ElementId)
 }
 ```
 
@@ -588,12 +611,15 @@ interface ShapeRenderer {
 | `render` | `DefaultPageRenderer` (RenderingPipeline) | 완성된 도형 렌더링 (Path 캐시 사용) |
 | `renderLiveShape` | `ShapeLayer` Composable | 그리기 중 실시간 프리뷰 (캐시 미사용, 채우기 50% 투명) |
 | `renderHandles` | `ShapeLayer` Composable | 선택 도형의 편집 핸들 (8 resize + 1 rotation) |
+| `invalidatePath` | 현재 production callsite 0 (API 표면) | 지정 `ElementId` 의 Path 캐시 항목을 능동 무효화(멱등). geometry 변화는 합성 key 불일치로 이미 구조적 auto-miss 이므로, 그와 무관하게 능동 무효화가 필요한 경우를 위한 표면 |
 
 **좌표 계약**: element의 모든 vertex/control point는 **page-local EMU** 기준. 호출자가 상위 multi-page 변환 담당. pixel 변환은 `RenderMediaContext.dpi`를 통해 구현체 내부에서 수행.
 
 **매체 시각 동등성**: Editor / Thumbnail / PDF 모두 동일 `ShapeElement` 입력에 대해 시각 동등 결과 보장.
 
-### 5.2 ShapeRendererImpl
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:ShapeRenderer`.
+
+### 5.2 ShapeRendererImpl [계약]
 
 **파일**: `presentation/shape/rendering/ShapeRendererImpl.kt`
 
@@ -605,9 +631,8 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 
 | 기법 | 구현 | 효과 |
 |------|------|------|
-| **Path LRU 캐시** | `LruCache<String, WeakReference<Path>>(100)` | 동일 도형 Path 재생성 방지 |
+| **Path 캐시** | `id` + geometry 서명 합성 key 의 LRU 캐시(상한 100). 값은 약한 참조로 보관해 메모리 압박 시 GC 회수를 허용(`getOrCreatePath`) | 동일 geometry Path 재생성 방지 — geometry 가 바뀌면(리사이즈) key 가 달라져 구조적 auto-miss |
 | **Paint 풀링** | `linePaint` / `fillPaint` 재사용 | GC 압력 제거 |
-| **WeakReference** | Path 캐시 값 | 메모리 압박 시 GC 회수 허용 |
 
 **렌더링 순서** (renderShapeElement):
 
@@ -630,28 +655,21 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 
 **EMU -> Pixel 변환**: 모든 좌표 변환은 `CoordinateSystem.emuToPixel(emu, dpi)` 사용. 선 두께는 `CoordinateSystem.pointToPixel(pt, dpi)` 사용 (Points -> Pixel).
 
-**LineDash -> DashPathEffect 변환**: Presentation Layer 내부에서 처리 (Domain Layer `LineDash` enum은 Android 의존성 없음).
-
-| LineDash | DashPathEffect intervals |
-|----------|--------------------------|
-| SOLID | `null` (pathEffect 해제) |
-| DASH | `[sw*4, sw*2]` |
-| DOT | `[sw, sw*2]` |
-| DASH_DOT | `[sw*4, sw*2, sw, sw*2]` |
-
-(`sw` = `linePaint.strokeWidth`, pixel 단위)
+**LineStyle → Paint 변환**: `LinePaintConfigurator.configure` 에 위임합니다(Image 테두리와 공유하는 SSoT). dash 간격 산식(`LineDash` → 간격 배열)의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §5.6 이며 본 문서는 재서술하지 않습니다.
 
 **화살표 머리 렌더링** (ARROW 타입):
 - `atan2`로 시작점 -> 끝점 방향 각도 산출
 - 화살표 머리 길이 = `lineStyle.width * 4` (Points -> Pixel 변환)
 - 각도 +/- 30도 (PI/6 라디안) 방향으로 V자 형태
-- DashPathEffect 미적용 (항상 실선)
+- dash 패턴 미적용 (항상 실선)
 
 **renderLiveShape**: 캐시 미사용, 채우기 alpha 50% 감소 (`alpha * 0.5`).
 
 **renderHandles**: `HandleRenderer.renderHandles(canvas, bounds, transform, dpi)` 위임. 핸들 좌표는 `HandlePosition.boundsHandlePositions`에서 EMU로 계산.
 
-### 5.3 ShapeLayer Composable
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/shape/rendering/ShapeRendererImpl.kt:ShapeRendererImpl`.
+
+### 5.3 ShapeLayer Composable [목표 설계]
 
 **파일**: `presentation/compose/screens/layers/ShapeLayer.kt`
 
@@ -670,7 +688,7 @@ fun ShapeLayer(
 )
 ```
 
-`liveShapeOwnerPageTopContentPx` 는 `liveShapeState.ownerPageId` 의 owner pageTop(content pixel) 이고, `ownerPageTopContentPx` 는 선택 도형 owner page 의 pageTop 이다 — 두 owner 는 서로 다를 수 있어(선택 도형을 유지한 채 다른 band 에 새 도형을 그리는 경우) 항을 분리한다. 둘 다 `Float?` 이며 `null`(owner 미해결) 이면 그 항이 속한 블록만 그 프레임 그려지지 않는다(`0f` fallback 금지). `shapeEphemeralActive` 는 조작 중(release-commit 반영 전) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
+`liveShapeOwnerPageTopContentPx` / `ownerPageTopContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner page pageTop(content pixel) 이다. owner 귀속 판정 · null(owner 미해결) 처리(`0f` fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(release-commit 반영 전) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
 
 **Z-Order**: `zIndex(2.5f)` -- InkLayer(Z=2) 위, CursorLayer(Z=3) 아래.
 
@@ -685,11 +703,11 @@ fun ShapeLayer(
 
 **Canvas Transform**: `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 사용. Content EMU -> Screen Pixel 좌표 변환.
 
-**Compose 최적화**: 각 블록은 자기 상태(`liveShapeState` / `selectedShapeElement`)가 null 이거나 자기 owner pageTop 항이 null 이면 그리기 연산을 스킵한다 — 두 조건이 결합(conjunctive) 진입 조건이며, owner 미해결을 `0f` 로 대체하는 경로는 존재하지 않는다.
+**Compose 최적화**: 각 블록은 자기 상태(`liveShapeState` / `selectedShapeElement`)가 null 이거나 자기 owner pageTop 항이 null 이면 그리기를 스킵한다 — 두 조건이 결합(conjunctive) 진입 조건이며, 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 이다.
 
 **패턴**: `InkPreviewLayer` 패턴 참조 (Canvas.nativeCanvas + TransformState + Box + fillMaxSize).
 
-### 5.4 RenderingPipeline 통합
+### 5.4 RenderingPipeline 통합 [목표 설계]
 
 완성된 `ShapeElement`는 `DefaultPageRenderer.renderOverlay()`에서 `ShapeRenderer.render()` 호출로 렌더링됩니다.
 
@@ -705,9 +723,9 @@ RenderingPipelineImpl
 
 ---
 
-## 6. Coordinate System
+## 6. Coordinate System [목표 설계]
 
-### 6.1 좌표계
+### 6.1 좌표계 [목표 설계]
 
 Shape Module의 모든 좌표는 **Page-local EMU** (English Metric Unit) 기준입니다.
 
@@ -715,7 +733,7 @@ Shape Module의 모든 좌표는 **Page-local EMU** (English Metric Unit) 기준
 - **EMU**: 1 inch = 914,400 EMU (ISO/IEC 29500)
 - **좌표 타입**: `Long` -- multi-page 누적 좌표 + extreme zoom 안전 보장
 
-### 6.2 bounds <-> geometry 정합
+### 6.2 bounds <-> geometry 정합 [목표 설계]
 
 `ShapeElement`의 `bounds`는 `geometry`에서 파생된 캐시 값입니다.
 
@@ -738,10 +756,10 @@ geometry (SSoT)
 - **생성 시**: `ShapeEngineImpl.buildShape()`가 `geometry.calculateBounds().ensurePositive()`로 bounds 산출
 - **이동 시**: `ElementTransform.offsetX/Y`로 처리 (geometry/bounds 불변)
 - **Y 평행 이동 시**: `translatedY()`가 bounds와 geometry 모두 동일 deltaY 적용 (자동 보존)
-- **크기 조절 시**: `ShapeViewModel.resizeSelectedShape()`가 newGeometry 산출 후 `newGeometry.calculateBounds().ensurePositive()`로 newBounds 산출
+- **크기 조절 시**: `ShapeElementRebuilder.rebuildResized()`(§4.5)가 `calculateResizedGeometry()`로 newGeometry 산출 후 `newGeometry.calculateBounds().ensurePositive()`로 newBounds 산출
 - **회전 시**: `ElementTransform.rotation`으로 처리 (geometry/bounds 불변)
 
-### 6.3 EMU -> Pixel 변환
+### 6.3 EMU -> Pixel 변환 [목표 설계]
 
 렌더링 시 `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float` 사용.
 
@@ -749,7 +767,7 @@ geometry (SSoT)
 
 ---
 
-## 7. DI Configuration
+## 7. DI Configuration [목표 설계]
 
 **파일**: `di/ViewModelModule.kt`, `di/EditorDependencies.kt`
 
@@ -810,12 +828,53 @@ class EditorDependencies(
 
 ---
 
-## 8. Related Specs
+## 8. Related Specs [위임]
 
 | Spec | 관계 |
 |------|------|
-| [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) | ShapeElement / PageElement sealed 계층, I-PE1 / I-SE1 invariant |
-| [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec-v0.7) | ShapeRenderer interface, DefaultPageRenderer 통합, RenderMediaContext |
-| [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | EditorCommand.AddOverlay / RemoveOverlay, EditorEngine 4-step atomic |
-| [Layout Engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3) | translatedY (Split/Merge), CoordinateSystem, PointEMU / RectEMU |
+| [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | ShapeElement / PageElement sealed 계층, I-PE1 / I-SE1 invariant |
+| [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | ShapeRenderer interface, DefaultPageRenderer 통합, RenderMediaContext |
+| [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | EditorCommand.AddOverlay / RemoveOverlay / ReplaceOverlay, EditorEngine 4-step atomic |
+| [Layout Engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | translatedY (Split/Merge), CoordinateSystem, PointEMU / RectEMU, hitTestOverlay |
 | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | 동일 PageElement 패턴 (StrokeElement), HandwritingViewModel copy-on-write 패턴 |
+
+---
+
+## 9. 모듈 용어 [계약]
+
+| 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
+|------|------|------|
+| `ShapeGeometry` | 도형의 SSoT — 꼭짓점(`vertices`)과 제어점(`controlPoints`)을 보유하며 `ShapeElement.bounds` 는 이로부터 파생되는 캐시 값이다 (§2.2, I-SE1) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt:ShapeGeometry` |
+| builder-only | `ShapeEngine` 이 element 산출만 담당하고 Document mutation(overlay 추가/교체/제거)은 하지 않는다는 책임 경계 — mutation 은 호출자가 `EditorCommand` 로 dispatch 한다 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt:ShapeEngine` |
+| liveShape | 그리기(draw-drag) 진행 중 상태 전체를 원자 결합한 프리뷰 payload — `LiveShapeState`. 시작 owner page(`ownerPageId`)를 1회 각인해 진행 중 프리뷰 owner 해석과 커밋 dispatch target 이 같은 값을 소비하게 한다 (§4.4) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:LiveShapeState` |
+| `ensurePositive()` | 단일 점/정지 도형처럼 폭 또는 높이가 0인 `RectEMU` 에 `EPSILON`(1 EMU) padding 을 적용해 I-PE1(`width > 0 && height > 0`) 을 보장하는 `RectEMU` public 메서드 — `ShapeEngineImpl`·`ShapeElementRebuilder`·`StrokeElement`·`ImageElement` 가 공유(DRY) (§2.7) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:ensurePositive` |
+
+---
+
+## 10. 관련 ADR [위임]
+
+| ADR | 제목 | 본 문서와의 관계 |
+|---|---|---|
+| [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택) | EMU 정수 좌표 단위 채택 (ISO/IEC 29500) | §2.1·§6.1 의 EMU 좌표(`bounds`/`geometry` 의 `PointEMU`/`RectEMU`) 채택의 직접 근거 |
+| [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | `ShapeElement` 가 `PageElement` 를 구현해 element 귀속 계약을 경유해 따르는 근거 — 본 문서는 이 계약을 직접 규정하지 않고 상속만 한다 |
+| [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | `ShapeViewModel`/controller 가 `EditorCommand` dispatch 를 소비하는 근거 — 본 문서는 `ShapeViewModel` 의 dispatch 소비 경유로만 관계한다 (§4.4·§4.5) |
+
+Shape 모듈을 직접 규정하는 ADR 은 없다.
+
+---
+
+## 11. 관련 코드 위치 [계약]
+
+| 목적 | 경로 |
+|------|------|
+| ShapeEngine 인터페이스 | `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt` |
+| ShapeEngineImpl 구현체 | `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngineImpl.kt` |
+| ShapeType / ShapeGeometry / ShapeStyle 모델 | `app/src/main/java/com/starpiece/docunote/domain/shape/model/` |
+| ShapeElement (PageElement 자식) | `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt` |
+| ShapeViewModel | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt` |
+| ElementTransformController / ElementTransformMode / ElementControllerSet (공통 조작 controller) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/` |
+| ShapeElementRebuilder (변형 산술) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ShapeElementRebuilder.kt` |
+| ShapeRenderer 인터페이스 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt` |
+| ShapeRendererImpl 구현체 | `app/src/main/java/com/starpiece/docunote/presentation/shape/rendering/ShapeRendererImpl.kt` |
+| LinePaintConfigurator (LineStyle → Paint 변환 SSoT) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt` |
+| ShapeLayer Composable | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt` |
