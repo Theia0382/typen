@@ -76,8 +76,8 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  *     EphemeralPage 대상 시 [LayoutEngine.promote] 호출 (atomic 6-step transaction) +
  *     [PromotionFailureException] catch.
  *
- * spec §6 + §22 + §3.3 / §10 / §11 (identifier-based lookup):
- *   - §22 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
+ * spec §6 + §23 + §3.3 / §10 / §11 (identifier-based lookup):
+ *   - §23 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
  *   - §6.1 reflow 후 cursor / selection 은 [Cursor.paragraphId] 로 그대로 안정 추적됩니다 —
  *     페이지 정체는 소비 시점에 [findOwningPermanentPage] 또는 [LayoutEngine.resolveCaretPosition]
  *     으로 산출합니다 (ADR-0031, ADR-0037).
@@ -3900,11 +3900,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §6 — cursor / selection 위치 보존 + §22 — MoveCursor / ExtendSelection
+    // §6 — cursor / selection 위치 보존 + §23 — MoveCursor / ExtendSelection
     // =================================================================================
 
     /**
-     * spec §22 — cursor 이동 명령 본문.
+     * spec §23.1 — cursor 이동 명령 본문.
      *
      * [target] 으로 cursor 를 이동시키고 selection 을 collapse. target 이 매핑 불가능한
      * 경우 (예: empty Document / out-of-bounds 좌표) 모델 / cursor / selection 무변동 +
@@ -3943,7 +3943,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * spec §22 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
+     * spec §23.6 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
      *
      * anchor 는 보존하고 focus 만 [target] 으로 이동. 이동 결과 selection 이 cross-PermanentPage
      * 가 되면 (§6.3 정책) focus 를 anchor 의 owner PermanentPage 안 boundary 까지로 clamp +
@@ -4090,7 +4090,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * spec §22 — 시각 라인(wrap 라인) 단위 상하 이동. [MoveGranularity.Line] 만 열려 있다(다른
+     * spec §23.1 — 시각 라인(wrap 라인) 단위 상하 이동. [MoveGranularity.Line] 만 열려 있다(다른
      * granularity 는 null → NoOp — Word/Paragraph/Page 단위 상하 이동은 현재 미지원).
      *
      * 1. [LayoutEngine.locateVisualLine] 으로 현재 커서가 놓인 시각 라인을 구한다 — 문단이

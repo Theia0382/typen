@@ -359,7 +359,7 @@ class EditorViewModel(
  *
  * 커서 값이 원위치로 복귀하는 왕복(Left→Right, 같은 offset 탭)과 커서 값이 아예 바뀌지
  * 않는 조작(이미 라인 시작/끝에서의 bare Home/End)에서 이전 goal X 가 유지되는 것은
- * 수용된 이탈이다([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §22.2).
+ * 수용된 이탈이다([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.2).
  */
  private var verticalGoal: VerticalGoal? = null
 
