@@ -601,14 +601,14 @@ internal class StubLayoutEngine : LayoutEngine {
      * `resolveCaretPosition` 호출 기록 — 단위 테스트가 verify 시 사용 (
      * AC4 검증 영역). identifier-based lookup (paragraphId / charOffset) 의 호출 인자 검증.
      */
-    val resolveCaretPositionCalls: MutableList<ResolveCaretPositionCall> = mutableListOf()
+    val resolveCaretPositionCalls: MutableList<ParagraphOffsetCall> = mutableListOf()
 
     /**
      * `locateVisualLine` 호출 기록 — 단위 테스트가 verify 시 사용. 본 stub 은 실 line layout 을
      * 보유하지 않아 항상 null 을 반환하므로, stub 위에서는 수직 이동·bare Home/End 가 NoOp 으로
      * 강등된다 — 호출이 실제로 일어났는지의 검증에 이 기록을 쓴다.
      */
-    val locateVisualLineCalls: MutableList<ResolveCaretPositionCall> = mutableListOf()
+    val locateVisualLineCalls: MutableList<ParagraphOffsetCall> = mutableListOf()
 
     /**
      * `resolveVerticalNeighbor` 호출 기록 — 단위 테스트가 verify 시 사용. 본 stub 은 항상 null 을
@@ -754,18 +754,19 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * `resolveCaretPosition` 한 번의 호출 정보 — 영역 (AC4 검증).
+     * (paragraphId, charOffset) 2 필드 호출 정보 — [resolveCaretPositionCalls] (AC4 검증) 와
+     * [locateVisualLineCalls] 가 공유하는 중립 기록 타입이다.
      *
      * @property paragraphId 호출 시점의 paragraphId 인자 (identifier-based lookup SSoT).
      * @property charOffset 호출 시점의 charOffset 인자.
      */
-    data class ResolveCaretPositionCall(
+    data class ParagraphOffsetCall(
         val paragraphId: ParagraphIdAlias,
         val charOffset: Int
     )
 
     /**
-     * `resolveVerticalNeighbor` 한 번의 호출 정보 — 영역.
+     * `resolveVerticalNeighbor` 한 번의 호출 정보.
      *
      * @property paragraphId 호출 시점의 paragraphId 인자.
      * @property charOffset 호출 시점의 charOffset 인자.
@@ -1164,7 +1165,7 @@ internal class StubLayoutEngine : LayoutEngine {
         charOffset: Int
     ): CaretPosition? {
         resolveCaretPositionCalls.add(
-            ResolveCaretPositionCall(paragraphId = paragraphId, charOffset = charOffset)
+            ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset)
         )
         return stubCaretPosition
     }
@@ -1222,7 +1223,7 @@ internal class StubLayoutEngine : LayoutEngine {
     ): PageElement? = null
 
     /**
-     * 영역 — 호출 인자 기록 + 항상 null 반환.
+     * 호출 인자를 기록하고 항상 null 을 반환한다.
      *
      * # 단순화 정책
      *
@@ -1236,12 +1237,12 @@ internal class StubLayoutEngine : LayoutEngine {
         paragraphId: ParagraphIdAlias,
         charOffset: Int
     ): VisualLineLocation? {
-        locateVisualLineCalls.add(ResolveCaretPositionCall(paragraphId = paragraphId, charOffset = charOffset))
+        locateVisualLineCalls.add(ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset))
         return null
     }
 
     /**
-     * 영역 — 호출 인자 기록 + 항상 null 반환 ([locateVisualLine] 와 같은 단순화 정책).
+     * 호출 인자를 기록하고 항상 null 을 반환한다 ([locateVisualLine] 와 같은 단순화 정책).
      */
     override fun resolveVerticalNeighbor(
         document: Document,

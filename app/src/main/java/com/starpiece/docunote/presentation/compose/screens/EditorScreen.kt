@@ -2114,7 +2114,7 @@ private val navigationOrControlKeys = setOf(
 )
 
 /**
- * bare 상태([keyEvent.isCtrlPressed] 가 거짓)에서만 composing 을 확정하는 키 집합.
+ * bare 상태(`isCtrlPressed` 가 거짓)에서만 composing 을 확정하는 키 집합.
  *
  * [navigationOrControlKeys] 와 달리 Ctrl 눌림 여부를 함께 판정해야 한다 — Ctrl+Home/End 는
  * 뷰포트 전용 페이지 전환([CtrlShortcutAction.JumpFirstPage]/[CtrlShortcutAction.JumpLastPage])

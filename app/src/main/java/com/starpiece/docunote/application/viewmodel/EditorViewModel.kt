@@ -359,7 +359,9 @@ class EditorViewModel(
  *
  * 커서 값이 원위치로 복귀하는 왕복(Left→Right, 같은 offset 탭)과 커서 값이 아예 바뀌지
  * 않는 조작(이미 라인 시작/끝에서의 bare Home/End)에서 이전 goal X 가 유지되는 것은
- * 수용된 이탈이다([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.2).
+ * 수용된 이탈이다([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.2). Undo 가 직전
+ * [Document] 인스턴스와 직전 [Cursor] 를 함께 복원하면 무효화됐던 쌍이 되살아나 이전 goal X 가
+ * 부활하는 것도 같은 부류의 수용 이탈이다 — 상태를 완전히 되돌린다는 Undo 의 정의와 정합한다.
  */
  private var verticalGoal: VerticalGoal? = null
 
@@ -715,7 +717,9 @@ class EditorViewModel(
  command
  }
 
- // Phase 2b: MoveCursor(Up/Down, Line) 에 유효 goal X 주입 — (document, cursor) 쌍 결합.
+ // Phase 2b: MoveCursor(Up/Down) 에 유효 goal X 주입 — (document, cursor) 쌍 결합.
+ // granularity 는 여기서 게이트하지 않는다 — Line 이외 granularity 에도 주입되지만
+ // EditorEngine 이 그 값을 사용하지 않으므로 무해하다.
  val validGoalX: Long? = verticalGoal
  ?.takeIf { it.document === _document.value && it.cursor == _cursor.value }
  ?.goalXInContent

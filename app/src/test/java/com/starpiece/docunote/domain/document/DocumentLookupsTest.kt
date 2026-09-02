@@ -34,6 +34,8 @@ import org.junit.Test
  * - [findParagraph] : happy / not-found
  * - [findOwningPermanentPage] : happy (index 정확성) / not-found
  * - [findOwnerPageId] : overlay 소유 page / 다중 page 중 정확한 owner / not-found / EphemeralPage 무매칭
+ * - [findNextNonEmptyFlowPermanentPage] / [findPreviousNonEmptyFlowPermanentPage] : 연속된 빈 flow
+ *   PermanentPage 2 장 건너뛰기 (양방향)
  *
  * 픽스처 전략: 도메인 인스턴스 직접 생성 (별도 fixture 빌더 도입 없음 — lookup extension
  * 의 단순 동작 검증 영역). overlay 검증은 [ShapeElement] 를 사용한다 (도메인 [PageElement]
@@ -263,6 +265,60 @@ class DocumentLookupsTest {
         val result = document.findPreviousPermanentPage(PageId("page-not-in-document"))
 
         assertThat(result).isNull()
+    }
+
+    // === findNextNonEmptyFlowPermanentPage / findPreviousNonEmptyFlowPermanentPage ===
+
+    private val nonEmptyPageBeforeGap = PermanentPage(
+        id = PageId("page-permanent-before-gap"),
+        pageSettings = PageSettings.DEFAULT,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs = listOf(paragraphAlpha)),
+        ephemeralPageIds = emptyList()
+    )
+
+    private val emptyFlowPageOne = PermanentPage(
+        id = PageId("page-permanent-empty-1"),
+        pageSettings = PageSettings.DEFAULT,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs = emptyList()),
+        ephemeralPageIds = emptyList()
+    )
+
+    private val emptyFlowPageTwo = PermanentPage(
+        id = PageId("page-permanent-empty-2"),
+        pageSettings = PageSettings.DEFAULT,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs = emptyList()),
+        ephemeralPageIds = emptyList()
+    )
+
+    private val nonEmptyPageAfterGap = PermanentPage(
+        id = PageId("page-permanent-after-gap"),
+        pageSettings = PageSettings.DEFAULT,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs = listOf(paragraphCharlie)),
+        ephemeralPageIds = emptyList()
+    )
+
+    private val documentWithConsecutiveEmptyFlowPages = Document(
+        id = DocumentId("doc-empty-flow-skip"),
+        pages = listOf(nonEmptyPageBeforeGap, emptyFlowPageOne, emptyFlowPageTwo, nonEmptyPageAfterGap),
+        metadata = null
+    )
+
+    @Test
+    fun `findNextNonEmptyFlowPermanentPage - 연속된 빈 flow PermanentPage 2 장을 건너뛴다`() {
+        val result = documentWithConsecutiveEmptyFlowPages.findNextNonEmptyFlowPermanentPage(nonEmptyPageBeforeGap.id)
+
+        assertThat(result).isSameInstanceAs(nonEmptyPageAfterGap)
+    }
+
+    @Test
+    fun `findPreviousNonEmptyFlowPermanentPage - 연속된 빈 flow PermanentPage 2 장을 건너뛴다`() {
+        val result = documentWithConsecutiveEmptyFlowPages.findPreviousNonEmptyFlowPermanentPage(nonEmptyPageAfterGap.id)
+
+        assertThat(result).isSameInstanceAs(nonEmptyPageBeforeGap)
     }
 
     // === canDeletePage (T19 경계) ===

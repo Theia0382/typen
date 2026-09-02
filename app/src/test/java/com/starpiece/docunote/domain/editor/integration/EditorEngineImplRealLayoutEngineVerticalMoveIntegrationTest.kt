@@ -114,12 +114,14 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         val engine = newEngine(breaker)
         val cursor = Cursor(para.id, 5)
 
+        val beforePageId = engine.queryCaretScreenPosition(document, cursor)!!.pageId
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Up))
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(1)
         val caret = engine.queryCaretScreenPosition(result.document, result.cursor)!!
         assertThat(caret.rect.top).isEqualTo(0L)
+        assertThat(caret.pageId).isEqualTo(beforePageId)
     }
 
     @Test
@@ -129,12 +131,14 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         val engine = newEngine(breaker)
         val cursor = Cursor(para.id, 5)
 
+        val beforePageId = engine.queryCaretScreenPosition(document, cursor)!!.pageId
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(9)
         val caret = engine.queryCaretScreenPosition(result.document, result.cursor)!!
         assertThat(caret.rect.top).isEqualTo(100_000L)
+        assertThat(caret.pageId).isEqualTo(beforePageId)
     }
 
     @Test
@@ -190,6 +194,10 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.paragraphId).isEqualTo(p2.id)
         assertThat(result.cursor.charOffset).isEqualTo(2)
+        // p1 1 line(50,000) + p2.spaceBefore(20,000) = 70,000 — spaceBefore 가 실제로 레이아웃에
+        // 반영되지 않으면(누락) 50,000 이 되어 이 단언이 RED 가 된다.
+        val caret = engine.queryCaretScreenPosition(result.document, result.cursor)!!
+        assertThat(caret.rect.top).isEqualTo(70_000L)
     }
 
     // =================================================================================
@@ -244,11 +252,15 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
 
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.paragraphId).isEqualTo(p2.id)
+        // p1 offset 1 → x = 1,000 EMU(W=1,000/글자). goal X 1,000 을 p2(10 자, width 10,000) 에
+        // 역매핑하면 offset 1 — goal X 역매핑이 무너지면 offset 0 등 다른 값이 나와 이 단언이 잡는다.
+        assertThat(down.cursor.charOffset).isEqualTo(1)
 
         val up = engine.execute(down.document, down.cursor, Selection.collapsed(down.cursor), moveCursor(MoveDirection.Up))
 
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.paragraphId).isEqualTo(p1.id)
+        assertThat(up.cursor.charOffset).isEqualTo(1)
     }
 
     @Test
@@ -344,6 +356,38 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         )
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.charOffset).isEqualTo(5)
+    }
+
+    @Test
+    fun `T-V3 d - Up already at offset 0 of the top-most line is idempotent Success (P18)`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val engine = newEngine(breaker)
+        val cursor = Cursor(para.id, 0)
+
+        val up = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Up))
+
+        // 커서 값이 이동 전후로 같아도(0 → 0) NoOp 이 아니라 Success 로 돌려 goal X 슬롯을
+        // 유지한다 — clamp 성공을 커서 불변과 혼동해 NoOp 으로 강등하면 이 단언이 잡는다.
+        assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(up.cursor.charOffset).isEqualTo(0)
+        assertThat(up.goalXInContent).isEqualTo(0L)
+    }
+
+    @Test
+    fun `T-V3 d - Down already at the terminal offset of the bottom-most line is idempotent Success (P18)`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val engine = newEngine(breaker)
+        val cursor = Cursor(para.id, 11)
+
+        val down = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
+
+        // 커서 값이 이동 전후로 같아도(11 → 11) NoOp 이 아니라 Success 로 돌려 goal X 슬롯을
+        // 유지한다.
+        assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(down.cursor.charOffset).isEqualTo(11)
+        assertThat(down.goalXInContent).isEqualTo(3_000L)
     }
 
     // =================================================================================

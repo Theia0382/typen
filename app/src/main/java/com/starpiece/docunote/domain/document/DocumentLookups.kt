@@ -159,7 +159,7 @@ fun Document.findOwnerPageId(elementId: ElementId): PageId? =
  * §8.5) 의 앞쪽 대상 조회 SSoT. 명령 dispatch 가 [pageId] 로 [findOwningPermanentPage] 의
  * owner PermanentPage id 를 전달해 그 앞의 병합 anchor 를 구한다.
  *
- * 소비자: Left 방향 흐름 횡단(editor Spec §23) — 본 이슈가 첫 프로덕션 소비자다.
+ * 소비자: Left 방향 흐름 횡단(editor Spec §23.3) — 본 이슈가 첫 프로덕션 소비자다.
  * `MergeAdjacentPages` anchor 해상(editor Spec §8.5)은 의도된 용도이나, 그 명령을 발행하는
  * UI 진입점이 없어 이 함수를 호출하는 발행 경로는 아직 없다.
  *
@@ -210,6 +210,38 @@ fun Document.findNextPermanentPage(pageId: PageId): PermanentPage? {
     val index = pages.indexOfFirst { it.id == pageId }
     if (index < 0) return null
     return pages.subList(index + 1, pages.size).filterIsInstance<PermanentPage>().firstOrNull()
+}
+
+/**
+ * [pageId] 앞에서 `flow.paragraphs` 가 비어 있지 않은 첫 [PermanentPage] 를 찾는다 —
+ * [findPreviousPermanentPage] 를 반복 적용해 빈 flow [PermanentPage] (`TextFlow` 는 빈 리스트를
+ * 허용한다)를 건너뛴다. 커서 Left 방향 흐름 횡단(D3=C, editor Spec §23.3) 의 전용 helper.
+ *
+ * @param pageId 탐색 기준 [PermanentPage] 의 [PageId].
+ * @return 빈 flow 를 모두 건너뛴 뒤 만나는 첫 [PermanentPage], 없으면 `null`.
+ */
+fun Document.findPreviousNonEmptyFlowPermanentPage(pageId: PageId): PermanentPage? {
+    var candidate = findPreviousPermanentPage(pageId)
+    while (candidate != null && candidate.flow.paragraphs.isEmpty()) {
+        candidate = findPreviousPermanentPage(candidate.id)
+    }
+    return candidate
+}
+
+/**
+ * [pageId] 뒤에서 `flow.paragraphs` 가 비어 있지 않은 첫 [PermanentPage] 를 찾는다 —
+ * [findPreviousNonEmptyFlowPermanentPage] 의 거울상. 커서 Right 방향 흐름 횡단(D3=C, editor Spec
+ * §23.3) 의 전용 helper.
+ *
+ * @param pageId 탐색 기준 [PermanentPage] 의 [PageId].
+ * @return 빈 flow 를 모두 건너뛴 뒤 만나는 첫 [PermanentPage], 없으면 `null`.
+ */
+fun Document.findNextNonEmptyFlowPermanentPage(pageId: PageId): PermanentPage? {
+    var candidate = findNextPermanentPage(pageId)
+    while (candidate != null && candidate.flow.paragraphs.isEmpty()) {
+        candidate = findNextPermanentPage(candidate.id)
+    }
+    return candidate
 }
 
 /**

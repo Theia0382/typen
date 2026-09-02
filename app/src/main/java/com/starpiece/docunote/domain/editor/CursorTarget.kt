@@ -60,10 +60,15 @@ enum class MoveDirection {
     /** 오른쪽 (다음 char / word / line / paragraph / page). */
     Right,
 
-    /** 현재 라인의 시작 (Home). */
+    /**
+     * 현재 시각 라인(wrap 라인)의 시작 — bare Home 결선(editor Spec §23.5).
+     */
     LineStart,
 
-    /** 현재 라인의 끝 (End). */
+    /**
+     * 현재 시각 라인(wrap 라인)의 끝 — bare End 결선(editor Spec §23.5). 말단 라인은
+     * `endCharOffset`, 비말단 라인은 `endCharOffset - 1` (editor Spec §23.4).
+     */
     LineEnd,
 
     /** 현재 paragraph 의 시작. */
@@ -72,10 +77,18 @@ enum class MoveDirection {
     /** 현재 paragraph 의 끝. */
     ParagraphEnd,
 
-    /** 문서 전체의 시작 (Ctrl+Home). */
+    /**
+     * 문서 전체의 시작. 현재 이 값으로 귀착하는 프로덕션 키 바인딩은 없다 — Ctrl+Home 은
+     * 뷰포트 전용 첫 페이지 이동([com.starpiece.docunote.presentation.compose.screens.CtrlShortcutAction.JumpFirstPage])
+     * 으로만 처리된다.
+     */
     DocumentStart,
 
-    /** 문서 전체의 끝 (Ctrl+End). */
+    /**
+     * 문서 전체의 끝. 현재 이 값으로 귀착하는 프로덕션 키 바인딩은 없다 — Ctrl+End 는
+     * 뷰포트 전용 마지막 페이지 이동([com.starpiece.docunote.presentation.compose.screens.CtrlShortcutAction.JumpLastPage])
+     * 으로만 처리된다.
+     */
     DocumentEnd
 }
 

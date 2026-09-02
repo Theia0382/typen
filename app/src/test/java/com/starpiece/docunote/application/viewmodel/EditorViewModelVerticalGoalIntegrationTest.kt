@@ -35,7 +35,9 @@ import org.junit.Test
 
 /**
  * [EditorViewModel] 이 실 [EditorEngineImpl] + 실 [LayoutEngineImpl] 을 관통해 수직 이동
- * (Up/Down) 의 goal X 를 dispatch 경계 너머로 보존하는지 검증한다(T-V2·T-V4 VM 축, AC2·AC5).
+ * (Up/Down) 의 goal X 를 dispatch 경계 너머로 보존하는지, 그리고 흐름 횡단(D3=C) 뒤
+ * [EditorViewModel.currentPageSettings] / [EditorViewModel.isCurrentPageContentEmpty] 가 새
+ * 표시 페이지 기준으로 재산출되는지 검증한다(T-V2·T-V4 VM 축, AC2·AC5).
  *
  * # 검증 전략
  *
@@ -88,6 +90,27 @@ class EditorViewModelVerticalGoalIntegrationTest {
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(para))
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
         return document to para
+    }
+
+    /**
+     * 2 PermanentPage 문서 — P1(margins 0, 비어있지 않은 3 자 문단) / P2(left margin
+     * 500,000 EMU, 빈 문단). Down 흐름 횡단(D3=C) 이 `currentPageSettings` /
+     * `isCurrentPageContentEmpty` 를 P2 기준으로 재산출하는지 검증하는 전용 조립.
+     */
+    private fun twoPagesWithDistinctMarginsDocument(breaker: RegistryLineBreaker):
+        Triple<com.starpiece.docunote.domain.document.model.Document, Paragraph, Paragraph> {
+        val p1 = paragraph(charText(3))
+        val p2 = paragraph("")
+        breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L)))
+        breaker.register(p2, segmentedLineLayout(p2, listOf(50_000L), charSplits = listOf(0)))
+        val page1 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1))
+        val page2Settings = PageSettings(
+            pageSize = PageSize(widthEmu = 1_000_000L, heightEmu = 400_000L),
+            margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 500_000L)
+        )
+        val page2 = LayoutEngineV2Fixtures.permanentPage(pageSettings = page2Settings, paragraphs = listOf(p2))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page1, page2))
+        return Triple(document, p1, p2)
     }
 
     private fun newViewModel(
@@ -251,5 +274,37 @@ class EditorViewModelVerticalGoalIntegrationTest {
         viewModel.dispatch(moveCursor(MoveDirection.Up))
 
         assertThat(viewModel.cursor.value.charOffset).isEqualTo(12)
+    }
+
+    // =================================================================================
+    // 흐름 횡단 (D3=C) — currentPageSettings / isCurrentPageContentEmpty 재산출 (T-V4 VM 축)
+    // =================================================================================
+
+    /**
+     * P1(margins 0, 3 자 문단) → Down → P2(left margin 500,000, 빈 문단)로 흐름 횡단.
+     *
+     * `currentPageSettings` 는 커서 소유 [com.starpiece.docunote.domain.document.model.PermanentPage]
+     * 파생이므로 소유가 P1 → P2 로 바뀌면 즉시 P2 의 margins 로 재산출돼야 하고,
+     * `isCurrentPageContentEmpty` 도 표시 페이지가 P2 로 바뀌면서 "빈 문단만 보유" 판정으로
+     * 재산출돼야 한다(P1 은 비어있지 않아 false, P2 는 비어있어 true).
+     */
+    @Test
+    fun `Down 흐름 횡단 — currentPageSettings 와 isCurrentPageContentEmpty 가 P2 기준으로 재산출된다`() = runTest {
+        val breaker = RegistryLineBreaker()
+        val (document, p1, p2) = twoPagesWithDistinctMarginsDocument(breaker)
+        val viewModel = newViewModel(document, breaker)
+        val startCursor = Cursor(p1.id, 1)
+        viewModel.setDocument(document, startCursor, Selection.collapsed(startCursor))
+
+        assertThat(viewModel.currentPageSettings.value.ownerPageId).isEqualTo(document.pages[0].id)
+        assertThat(viewModel.currentPageSettings.value.pageSettings.margins.left).isEqualTo(0L)
+        assertThat(viewModel.isCurrentPageContentEmpty.value).isFalse()
+
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+
+        assertThat(viewModel.cursor.value.paragraphId).isEqualTo(p2.id)
+        assertThat(viewModel.currentPageSettings.value.ownerPageId).isEqualTo(document.pages[1].id)
+        assertThat(viewModel.currentPageSettings.value.pageSettings.margins.left).isEqualTo(500_000L)
+        assertThat(viewModel.isCurrentPageContentEmpty.value).isTrue()
     }
 }

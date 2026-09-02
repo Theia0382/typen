@@ -4,12 +4,12 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
-import com.starpiece.docunote.domain.document.findNextPermanentPage
+import com.starpiece.docunote.domain.document.findNextNonEmptyFlowPermanentPage
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
-import com.starpiece.docunote.domain.document.findPreviousPermanentPage
+import com.starpiece.docunote.domain.document.findPreviousNonEmptyFlowPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -4061,9 +4061,13 @@ class EditorEngineImpl(
      *
      * # 현재 미지원 케이스
      *
-     * - [MoveGranularity.Word] : whitespace 기반 word boundary 검출. 현재 미지원.
-     * - [MoveGranularity.Paragraph] / [MoveGranularity.Page] : 모든 방향 조합에서 현재 미지원
-     *   (수직 이동은 [MoveGranularity.Line] 만 열려 있다 — 위 지원 케이스 참고).
+     * granularity 를 실제로 게이트하는 방향은 두 곳뿐이다 — 나머지 방향(LineStart/LineEnd,
+     * ParagraphStart/ParagraphEnd, DocumentStart/DocumentEnd)은 granularity 를 소비하지 않는다.
+     *
+     * - [MoveDirection.Left] / [MoveDirection.Right] : [MoveGranularity.Character] 이외
+     *   granularity 는 모두 null (Word 단위 word boundary 검출 등은 현재 미지원).
+     * - [MoveDirection.Up] / [MoveDirection.Down] : [MoveGranularity.Line] 이외 granularity 는
+     *   모두 null (Paragraph/Page 단위 수직 이동은 현재 미지원).
      *
      * 위 미지원 케이스는 모두 null 반환 — [executeMoveCursor] / [executeExtendSelection] 가
      * [ExecutionOutcome.NoOp] 으로 보고합니다 (사용자 입력 유실 방지 — 모델 무변동).
@@ -4137,9 +4141,10 @@ class EditorEngineImpl(
      *
      * - cursor.charOffset > 0 → charOffset 1 감소 (paragraph 안 단순 이동).
      * - cursor.charOffset == 0 + 직전 paragraph 존재 (같은 PermanentPage 안) → 그 끝 (charOffset == previousLength).
-     * - cursor.charOffset == 0 + owner PermanentPage 의 첫 paragraph → [findPreviousPermanentPage] 를
-     *   반복 적용해 `flow.paragraphs` 가 비어 있지 않은 첫 PermanentPage 를 찾아 그 마지막
-     *   paragraph 의 끝으로 이동한다(빈 flow PermanentPage 는 건너뜀). Document 처음까지 없으면 null.
+     * - cursor.charOffset == 0 + owner PermanentPage 의 첫 paragraph →
+     *   [com.starpiece.docunote.domain.document.findPreviousNonEmptyFlowPermanentPage] 로 빈 flow
+     *   PermanentPage 를 건너뛴 첫 PermanentPage 를 찾아 그 마지막 paragraph 의 끝으로 이동한다.
+     *   Document 처음까지 없으면 null.
      * - granularity != Character → null (향후 보강 영역).
      */
     private fun resolveLeftDirectionalCursor(
@@ -4165,7 +4170,7 @@ class EditorEngineImpl(
         }
 
         // owner PermanentPage 의 첫 paragraph — 인접 PermanentPage 로 흐름 횡단 (빈 flow 건너뜀).
-        val previousPage = findPreviousNonEmptyFlowPermanentPage(document, ownerLookup.first.id) ?: return null
+        val previousPage = document.findPreviousNonEmptyFlowPermanentPage(ownerLookup.first.id) ?: return null
         val previousParagraph = previousPage.flow.paragraphs.last()
         return Cursor(
             paragraphId = previousParagraph.id,
@@ -4179,9 +4184,9 @@ class EditorEngineImpl(
      * - cursor.charOffset < paragraphLength → charOffset 1 증가.
      * - cursor.charOffset == paragraphLength + 다음 paragraph 존재 (같은 PermanentPage 안) → 그 시작.
      * - cursor.charOffset == paragraphLength + owner PermanentPage 의 마지막 paragraph →
-     *   [findNextPermanentPage] 를 반복 적용해 `flow.paragraphs` 가 비어 있지 않은 다음
-     *   PermanentPage 를 찾아 그 첫 paragraph 의 시작으로 이동한다(빈 flow PermanentPage 는
-     *   건너뜀). Document 끝까지 없으면 null.
+     *   [com.starpiece.docunote.domain.document.findNextNonEmptyFlowPermanentPage] 로 빈 flow
+     *   PermanentPage 를 건너뛴 다음 PermanentPage 를 찾아 그 첫 paragraph 의 시작으로 이동한다.
+     *   Document 끝까지 없으면 null.
      * - granularity != Character → null (향후 보강 영역).
      */
     private fun resolveRightDirectionalCursor(
@@ -4207,34 +4212,9 @@ class EditorEngineImpl(
         }
 
         // owner PermanentPage 의 마지막 paragraph — 인접 PermanentPage 로 흐름 횡단 (빈 flow 건너뜀).
-        val nextPage = findNextNonEmptyFlowPermanentPage(document, ownerLookup.first.id) ?: return null
+        val nextPage = document.findNextNonEmptyFlowPermanentPage(ownerLookup.first.id) ?: return null
         val nextParagraph = nextPage.flow.paragraphs.first()
         return Cursor(paragraphId = nextParagraph.id, charOffset = 0)
-    }
-
-    /**
-     * [pageId] 앞에서 `flow.paragraphs` 가 비어 있지 않은 첫 [PermanentPage] 를 찾는다 —
-     * [findPreviousPermanentPage] 를 반복 적용해 빈 flow PermanentPage(`TextFlow` 는 빈 리스트를
-     * 허용한다)를 건너뛴다. Left 방향 흐름 횡단(D3=C) 의 전용 helper.
-     */
-    private fun findPreviousNonEmptyFlowPermanentPage(document: Document, pageId: PageId): PermanentPage? {
-        var candidate = document.findPreviousPermanentPage(pageId)
-        while (candidate != null && candidate.flow.paragraphs.isEmpty()) {
-            candidate = document.findPreviousPermanentPage(candidate.id)
-        }
-        return candidate
-    }
-
-    /**
-     * [pageId] 뒤에서 `flow.paragraphs` 가 비어 있지 않은 첫 [PermanentPage] 를 찾는다 —
-     * [findPreviousNonEmptyFlowPermanentPage] 의 거울상. Right 방향 흐름 횡단(D3=C) 의 전용 helper.
-     */
-    private fun findNextNonEmptyFlowPermanentPage(document: Document, pageId: PageId): PermanentPage? {
-        var candidate = document.findNextPermanentPage(pageId)
-        while (candidate != null && candidate.flow.paragraphs.isEmpty()) {
-            candidate = document.findNextPermanentPage(candidate.id)
-        }
-        return candidate
     }
 
     /**
