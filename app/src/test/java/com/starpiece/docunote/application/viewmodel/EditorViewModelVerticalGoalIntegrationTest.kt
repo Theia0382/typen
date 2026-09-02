@@ -1,0 +1,255 @@
+package com.starpiece.docunote.application.viewmodel
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.EditorEngineImpl
+import com.starpiece.docunote.domain.editor.MoveDirection
+import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * [EditorViewModel] 이 실 [EditorEngineImpl] + 실 [LayoutEngineImpl] 을 관통해 수직 이동
+ * (Up/Down) 의 goal X 를 dispatch 경계 너머로 보존하는지 검증한다(T-V2·T-V4 VM 축, AC2·AC5).
+ *
+ * # 검증 전략
+ *
+ * 선례 `EditorViewModelUndoAvailabilityTest` 와 같이 mockk 를 쓰지 않고 실 엔진 스택을
+ * 관통시킨다 — VM 의 `verticalGoal` 슬롯이 실 [LayoutEngineImpl] 이 산출하는 진짜 goal X 를
+ * dispatch 사이로 정확히 물려주는지(연속 Down/Up 의 열 보존), 그리고 슬롯이 (Document 인스턴스,
+ * Cursor 값) 쌍 불일치로 정확히 무효화되는지(커서 축 / document 축) 를 함께 겨눈다.
+ *
+ * # 문서 조립
+ *
+ * "ABCDEFGHIJKLMNOPQRSTUVWXYZABC"(29자)를 12/5/12 3-line 으로 나눈 단일 문단 + 단일
+ * PermanentPage, margins 0(page-local == contentArea-local), W = 1,000 EMU/글자, lineHeight
+ * 50,000 EMU — 이슈 공통 조립(§2.5)의 최소 변형이다. 손계산 근거는 각 테스트 KDoc 참조.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class EditorViewModelVerticalGoalIntegrationTest {
+
+    private fun zeroMarginSettings(
+        heightEmu: Long = 400_000L,
+        widthEmu: Long = 400_000L
+    ): PageSettings = PageSettings(
+        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
+        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+    )
+
+    private fun charText(length: Int): String =
+        (0 until length).joinToString("") { ('A' + it % 26).toString() }
+
+    private fun paragraph(text: String): Paragraph = Paragraph(
+        id = ParagraphId.generate(),
+        format = ParagraphFormat(),
+        runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
+    )
+
+    /** 29자(12/5/12) 단일 문단 + 단일 PermanentPage 문서. */
+    private fun twelveFiveTwelveDocument(breaker: RegistryLineBreaker):
+        Pair<com.starpiece.docunote.domain.document.model.Document, Paragraph> {
+        val para = paragraph(charText(29))
+        breaker.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(12, 5, 12)))
+        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(para))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        return document to para
+    }
+
+    /** 17자(12/5, 말단) 단일 문단 + 단일 PermanentPage 문서. */
+    private fun twelveFiveDocument(breaker: RegistryLineBreaker):
+        Pair<com.starpiece.docunote.domain.document.model.Document, Paragraph> {
+        val para = paragraph(charText(17))
+        breaker.register(para, segmentedLineLayout(para, listOf(50_000L, 50_000L), charSplits = listOf(12, 5)))
+        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(para))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        return document to para
+    }
+
+    private fun newViewModel(
+        document: com.starpiece.docunote.domain.document.model.Document,
+        breaker: RegistryLineBreaker
+    ): EditorViewModel {
+        val engine = EditorEngineImpl(
+            layoutEngine = LayoutEngineImpl(
+                textMeasurement = MockTextMeasurement(),
+                lineBreaker = breaker,
+                cacheConfig = LayoutCacheConfig.default()
+            )
+        )
+        return EditorViewModel(editorEngine = engine, initialDocument = document)
+    }
+
+    private fun moveCursor(direction: MoveDirection, granularity: MoveGranularity = MoveGranularity.Line) =
+        EditorCommand.MoveCursor(CursorTarget.Direction(direction = direction, granularity = granularity))
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    // =================================================================================
+    // 정상 경로 — Down Down Up Up 라운드트립 (goal X 열 보존, AC2)
+    // =================================================================================
+
+    /**
+     * 12/5/12 문서, offset 10(line 0, col 10 → x=10,000) 에서 시작.
+     *
+     * - Down 1: line 0 → line 1(5 chars, width 5,000). goalX(10,000) >= width → 비말단 상한
+     *   `caretOffsetAtLineEnd(1) = max(12, 17-1) = 16`. → **offset 16**.
+     * - Down 2: line 1 → line 2(12 chars, width 12,000, 말단). goalX(10,000) < width → offset =
+     *   lineStart(2)=17 + floor(10,000/1,000)=10 = **27**.
+     * - Up 1: line 2 → line 1. goalX(10,000) >= width(5,000) → 상한 **16**.
+     * - Up 2: line 1 → line 0. goalX(10,000) < width(12,000) → offset = 0 + 10 = **10**(원래 열
+     *   복귀).
+     *
+     * 무회귀: 이 4 회 dispatch 동안 `documentVersion` 은 MoveCursor 가 Document 인스턴스를
+     * 바꾸지 않으므로 불변, `selection` 은 매번 collapsed, `canUndo`/`canRedo` 는 MoveCursor 가
+     * UndoStack 을 건드리지 않으므로 초기 false 유지 (AC5 "UndoStack 무영향").
+     */
+    @Test
+    fun `Down Down Up Up 라운드트립 — goal X 가 보존되어 원래 열로 복귀한다`() = runTest {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = twelveFiveTwelveDocument(breaker)
+        val viewModel = newViewModel(document, breaker)
+        val startCursor = Cursor(para.id, 10)
+        viewModel.setDocument(document, startCursor, Selection.collapsed(startCursor))
+        val versionAfterSetup = viewModel.documentVersion.value
+
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(16)
+
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(27)
+
+        viewModel.dispatch(moveCursor(MoveDirection.Up))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(16)
+
+        viewModel.dispatch(moveCursor(MoveDirection.Up))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(10)
+
+        assertThat(viewModel.documentVersion.value).isEqualTo(versionAfterSetup)
+        assertThat(viewModel.selection.value.isCollapsed).isTrue()
+        assertThat(viewModel.canUndo.value).isFalse()
+        assertThat(viewModel.canRedo.value).isFalse()
+    }
+
+    /**
+     * 12/5(17자, 말단) 문서, offset 10(line 0, x=10,000) 에서 Down 1회.
+     *
+     * line 1 은 5 chars(width 5,000)이고 **말단**이라 `caretOffsetAtLineEnd(1) = endCharOffset =
+     * 17`. goalX(10,000) >= width → 상한 **17**.
+     */
+    @Test
+    fun `Down 1회 — 말단 라인은 caretOffsetAtLineEnd 로 clamp 된다`() = runTest {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = twelveFiveDocument(breaker)
+        val viewModel = newViewModel(document, breaker)
+        val startCursor = Cursor(para.id, 10)
+        viewModel.setDocument(document, startCursor, Selection.collapsed(startCursor))
+
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(17)
+    }
+
+    // =================================================================================
+    // 무효화 ⑴ — 커서 축 (Left 가 슬롯의 cursor 와 다른 값으로 귀결)
+    // =================================================================================
+
+    /**
+     * offset 10 → Down → 16(goalX 10,000 슬롯 저장) → Left(char) → 15(document 동일 인스턴스,
+     * cursor 만 slot 의 16 과 달라짐) → Up.
+     *
+     * 슬롯은 (document, cursor=16, goalX=10,000) 인데 현재 cursor 는 15 라 쌍이 불일치 —
+     * 주입되지 않고 엔진이 offset 15(line 1, lineStart 12, x=(15-12)*1,000=3,000) 를 새로
+     * 캡처한다. Up 이동: line 1 → line 0, goalX(3,000) < width(12,000) → offset = 0 +
+     * floor(3,000/1,000) = **3**(이전 goal X 10,000 을 물려받았다면 10 이 나왔을 값과 다르다).
+     */
+    @Test
+    fun `Left 이후 Up — 커서 축 불일치로 goal X 가 재캡처된다`() = runTest {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = twelveFiveTwelveDocument(breaker)
+        val viewModel = newViewModel(document, breaker)
+        val startCursor = Cursor(para.id, 10)
+        viewModel.setDocument(document, startCursor, Selection.collapsed(startCursor))
+
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(16)
+
+        viewModel.dispatch(EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Left, MoveGranularity.Character)))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(15)
+
+        viewModel.dispatch(moveCursor(MoveDirection.Up))
+
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(3)
+    }
+
+    // =================================================================================
+    // 무효화 ⑵ — document 축 (InsertText 가 새 Document 인스턴스를 산출, 실엔진 관통)
+    // =================================================================================
+
+    /**
+     * offset 10 → Down → 16(goalX 10,000 슬롯 저장, document 인스턴스 D1) → `InsertText("X")`
+     * → cursor 17, document 인스턴스 D2(D1 !== D2) → Up.
+     *
+     * `RegistryLineBreaker` 는 paragraph id 로만 등록 조회하므로 삽입 후에도 같은 12/5/12
+     * 격자를 그대로 돌려준다 — offset 17 은 line 1 의 `endCharOffset`(17) 과 정확히 겹치는
+     * 경계 offset 이라 `findLineIndexForOffset` 의 "경계는 다음 line 귀속" 규칙으로 **line
+     * 2**(lineStart 17)에 귀속되고 x = (17-17)*1,000 = **0**.
+     *
+     * 슬롯은 (D1, cursor=16, goalX=10,000) 인데 현재 document 는 D2(D1 !== D2) 라 쌍이
+     * 불일치 — 주입되지 않고 엔진이 offset 17(line 2, x=0)을 새로 캡처한다. Up 이동: line 2 →
+     * line 1, goalX(0) < width(line 1 = 5,000) → offset = lineStart(1)=12 + floor(0/1,000) =
+     * **12**(이전 goal X 10,000 을 물려받았다면 16 이 나왔을 값, 삽입 전 원래 열 10 과도 다르다).
+     */
+    @Test
+    fun `InsertText 이후 Up — document 축 불일치로 goal X 가 재캡처된다`() = runTest {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = twelveFiveTwelveDocument(breaker)
+        val viewModel = newViewModel(document, breaker)
+        val startCursor = Cursor(para.id, 10)
+        viewModel.setDocument(document, startCursor, Selection.collapsed(startCursor))
+
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(16)
+        val documentAfterDown = viewModel.document.value
+
+        viewModel.dispatch(EditorCommand.InsertText("X"))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(17)
+        assertThat(viewModel.document.value).isNotSameInstanceAs(documentAfterDown)
+
+        viewModel.dispatch(moveCursor(MoveDirection.Up))
+
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(12)
+    }
+}
