@@ -143,7 +143,7 @@ sequenceDiagram
 
 ### 2.1 ImageEngine (interface) [목표 설계]
 
-**패키지**: `com.starpiece.docunote.domain.image`
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/`
 
 **책임**: referenceKey + MIME + 픽셀 크기 + DPI 입력으로부터 immutable `ImageElement`를 산출하는 builder-only 엔진. Document mutation 책임은 보유하지 않는다.
 
@@ -177,7 +177,7 @@ interface ImageEngine {
 
 ### 2.2 ImageEngineImpl [목표 설계]
 
-**패키지**: `com.starpiece.docunote.domain.image`
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/`
 
 `ImageEngine` 의 표준 구현.
 
@@ -199,7 +199,7 @@ bounds    = RectEMU(left=0, top=0, right=widthEMU, bottom=heightEMU)
 
 ### 2.3 ImageElement [목표 설계]
 
-**패키지**: `com.starpiece.docunote.domain.document.model`
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/document/model/`
 
 **sealed 분기**: `PageElement` (sealed interface) 의 자식 3/3.
 
@@ -247,7 +247,7 @@ class ImageElement(
 
 ### 2.4 ImageStyle / ImageCrop [계약]
 
-**패키지**: `com.starpiece.docunote.domain.image.model` (Android 비의존 — Domain Layer)
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/model/` (Android 비의존 — Domain Layer)
 
 **책임**: 이미지 시각 스타일 (영구 테두리 + crop 영역). 불변 데이터 + with* builder.
 
@@ -303,7 +303,7 @@ data class ImageCrop(
 
 ### 2.5 ImageByteSourceResolver (interface) [목표 설계]
 
-**패키지**: `com.starpiece.docunote.domain.image`
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/`
 
 **책임**: `referenceKey` -> raw byte payload (PNG/JPEG/WebP) 의 read-only 조회를 추상화. Domain Layer에 interface만 위치하며 구현은 Data Layer에서 wire (DIP).
 
@@ -335,7 +335,7 @@ interface ImageByteSourceResolver {
 
 ### 2.6 ImageByteSink (interface) [목표 설계]
 
-**패키지**: `com.starpiece.docunote.domain.image`
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/image/`
 
 **책임**: `referenceKey` -> raw byte payload write를 추상화. `.dnote` deserialize 시점에 `DnoteDocumentSerializer.deserialize`가 ZIP `media/` entry의 byte를 본 sink로 위임 등록.
 
@@ -388,7 +388,7 @@ interface ImageByteSink {
 
 ### 3.1 MediaBytesStore [목표 설계]
 
-**패키지**: `com.starpiece.docunote.data.image`
+**패키지**: `app/src/main/java/com/starpiece/docunote/data/image/`
 
 **책임**: `referenceKey` -> raw byte payload 매핑의 process-level 단일 in-memory store. `ImageByteSourceResolver`와 `ImageByteSink` 양쪽을 구현.
 
@@ -456,7 +456,7 @@ class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
 
 ### 4.1 ImageViewModel [목표 설계]
 
-**패키지**: `com.starpiece.docunote.application.viewmodel`
+**패키지**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/`
 
 **책임 분리**: 공통 조작(선택/이동/크기 조절/회전/crop/삭제 + dispatch 환류 + 선택 상태)은 `ElementTransformController<ImageElement>` 가 단일 소유(SSoT)하며, `ImageViewModel` 은 controller 를 멤버로 보유하고 공통 표면을 forwarding 한다. ViewModel 잔존 책임은 이미지 *고유* 영역이다 — 이미지 삽입(생성)과 선택 이미지 스타일 변경.
 
@@ -557,6 +557,8 @@ stateDiagram-v2
 ### 4.4 공개 API [계약]
 
 **변형 dispatch 규범**: 이동/크기 조절/회전/crop 커밋 등 모든 element 변형은 `ElementTransformController` 의 begin → op → finish 라이프사이클을 거쳐 단일 `EditorCommand.ReplaceOverlay` dispatch 로 정합된다. dispatch 자체의 규범(4-step atomic transaction, Undo/Redo/autoSave/version 통합)은 [Overview](/Docs/Overview) §5.4 · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11 이 소유하며, 본 절은 재선언하지 않는다.
+
+코드 대응(대표 앵커 — 하위 절 공개 API 의 소유 ViewModel): `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel`.
 
 #### insertImage [계약]
 
@@ -682,7 +684,7 @@ fun updateSelectedImageStyle(style: ImageStyle)
 
 ### 5.1 ImageRenderer (interface) [계약]
 
-**패키지**: `com.starpiece.docunote.presentation.rendering`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/`
 
 **책임**: Page-local 좌표계에서 `ImageElement` 단일 인스턴스를 렌더링. 좌표 변환, Bitmap 캐싱/디코딩, 텍스트/손글씨/도형/배경 렌더링은 책임 외 (SRP).
 
@@ -706,7 +708,7 @@ interface ImageRenderer {
 
 ### 5.2 ImageRendererImpl [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.image.rendering`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/`
 
 ```kotlin
 class ImageRendererImpl(
@@ -781,7 +783,7 @@ Bitmap 디코딩 실패 시 시각적 fallback.
 
 ### 5.3 ImageBitmapCache [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.image.cache`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/`
 
 **책임**: `referenceKey` -> Bitmap 디코딩 + LRU 캐시. 동일 이미지의 반복 디코딩 방지.
 
@@ -824,7 +826,7 @@ class ImageBitmapCache {
 
 ### 5.4 ImageLayer (Composable) [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.compose.screens.layers`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/`
 
 **Z-Index**: 2.7f (ShapeLayer Z=2.5 위, CursorLayer Z=3 아래).
 
@@ -877,7 +879,7 @@ fun ImageLayer(
 
 #### CanvasTransformHelper [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.rendering.util`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/`
 
 `object`로 선언. 두 가지 transform 유틸리티 제공:
 
@@ -892,7 +894,7 @@ Shape/Image 모듈이 공유.
 
 #### HandleRenderer [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.rendering.util`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/`
 
 **책임**: 선택된 요소의 편집 핸들을 동일 스타일로 렌더링하는 공유 유틸리티 (DRY).
 
@@ -918,7 +920,7 @@ Paint 풀링으로 GC 압력 제거. ShapeRendererImpl + ImageRendererImpl이 �
 
 #### LinePaintConfigurator [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.rendering.util`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/`
 
 **책임**: `LineStyle` -> `Paint` 변환 SSoT — Shape 외곽선 (ShapeRendererImpl 위임) 과 Image 테두리 (ImageRendererImpl `borderPaint`) 가 동일 `LineStyle` 입력에 대해 동일 Paint 구성을 얻습니다.
 
