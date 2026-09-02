@@ -2,12 +2,13 @@ package com.starpiece.docunote.domain.layout.model
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.cumulativeSegmentChars
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import org.junit.Test
 
 /**
  * [ParagraphLineLayout.lineStartCharOffset] / [ParagraphLineLayout.caretOffsetAtLineEnd] 단위
- * 가드 — 수직 이동 wrap 경계 caret 상한의 유일한 정의.
+ * 가드 — 수직 이동 wrap 경계 caret 상한(D5)의 유일한 정의.
  *
  * # 전제 동치 오라클 — 픽스처 자기검증
  *
@@ -21,10 +22,6 @@ import org.junit.Test
  * 가 담당한다.
  */
 class ParagraphLineLayoutLineBoundsTest {
-
-    private fun cumulativeSegmentChars(layout: ParagraphLineLayout, uptoLineInclusive: Int): Int =
-        layout.lines.subList(0, uptoLineInclusive + 1)
-            .sumOf { line -> line.segments.sumOf { it.endOffset - it.startOffset } }
 
     // ==================== 4/4/3 분할 (11자 "ABCDEFGHIJK") ====================
 
@@ -55,7 +52,7 @@ class ParagraphLineLayoutLineBoundsTest {
 
         for (lineIndex in layout.lines.indices) {
             assertThat(layout.lines[lineIndex].endCharOffset)
-                .isEqualTo(cumulativeSegmentChars(layout, lineIndex))
+                .isEqualTo(layout.cumulativeSegmentChars(lineIndex))
         }
     }
 
@@ -103,7 +100,7 @@ class ParagraphLineLayoutLineBoundsTest {
 
         for (lineIndex in layout.lines.indices) {
             assertThat(layout.lines[lineIndex].endCharOffset)
-                .isEqualTo(cumulativeSegmentChars(layout, lineIndex))
+                .isEqualTo(layout.cumulativeSegmentChars(lineIndex))
         }
     }
 }

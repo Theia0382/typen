@@ -2,16 +2,8 @@ package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.EphemeralPage
-import com.starpiece.docunote.domain.document.model.PageMargins
-import com.starpiece.docunote.domain.document.model.PageSettings
-import com.starpiece.docunote.domain.document.model.PageSize
-import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.CountingLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
-import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
-import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.docunote.domain.layout.model.VerticalDirection
 import org.junit.Test
 
@@ -26,34 +18,22 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
 
     /**
      * 정상 형상(부모 + 자식 1, `heightEmu 120_000`) — `LayoutEngineImplVerticalNeighborTest`
-     * `g`(오버플로 착지) 와 같은 조립. 첫 재확인이 즉시 정합해 보정 분기를 타지 않는다.
+     * `g`(오버플로 착지) 와 같은 [LayoutEngineV2Fixtures.elevenCharOverflowChain] 조립(복제
+     * 재생성 방지). 첫 재확인이 즉시 정합해 보정 분기를 타지 않는다.
      */
     @Test
     fun `a - warm engine repeats parent-to-child Down and child-to-parent Up without new line layout`() {
-        val delegate = RegistryLineBreaker()
-        val para = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
-        delegate.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
-        val counter = CountingLineBreaker(delegate)
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = PageSettings(
-                pageSize = PageSize(widthEmu = 400_000L, heightEmu = 120_000L),
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
-            ),
-            paragraphs = listOf(para)
+        lateinit var counter: CountingLineBreaker
+        val fixture = LayoutEngineV2Fixtures.elevenCharOverflowChain(
+            breakerDecorator = { delegate -> CountingLineBreaker(delegate).also { counter = it } }
         )
-        val engine = LayoutEngineImpl(
-            textMeasurement = MockTextMeasurement(),
-            lineBreaker = counter,
-            cacheConfig = LayoutCacheConfig.default()
-        )
-
-        val laidOut = engine.layoutDocument(LayoutEngineV2Fixtures.document(pages = listOf(page)))
-        val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
-        require(parent.ephemeralPageIds.size == 1) {
-            "fixture precondition: expected 1 ephemeral child, got ${parent.ephemeralPageIds.size}"
-        }
-        val child = laidOut.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
+        val engine = fixture.engine
+        val laidOut = fixture.document
+        val para = fixture.paragraph
+        val parent = fixture.parent
+        val child = fixture.child
         val warmCount = counter.callCount
+        assertThat(warmCount).isGreaterThan(0)
 
         // 부모 마지막 line(line 1, offset [4,8)) 에서 Down → 자식 line(line 2) 진입.
         val down = engine.resolveVerticalNeighbor(laidOut, para.id, 5, VerticalDirection.Down, 1_000L)!!
@@ -73,9 +53,11 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
     /**
      * 발산 형상 — `crossGridEmptyEntryChain`(P41 기본값 인자, `breakerBDecorator` 로
      * [CountingLineBreaker] 주입) 의 Σ1 질의(`h`/AC7 착지 조립과 동일 조립·질의, 복제 재생성
-     * 방지). 첫 질의가 표시 페이지 재확인 불일치 → 보정 경로(`rawCharRangeOnDisplayPage` →
-     * `ensurePageBoundaryMetric` Tier-3 hit)를 태우고 `charOffset == 7` 로 착지한 뒤, 같은 질의를
-     * 반복해도 line layout 을 새로 산출하지 않음을 확인한다.
+     * 방지). 후보 표시 페이지가 [EphemeralPage] 라 `rawCharRangeOnDisplayPage` 는
+     * `ensurePageBoundaryMetric` 을 부르지 않는 순수 `flowRange` 산식 arm 을 타고, 재확인 술어
+     * (`isAttributedToDisplayPage` → `findParagraphLocation`)가 Tier-3 `PageBoundaryMetric`
+     * 캐시를 만진다. 첫 질의가 표시 페이지 재확인 불일치 → 보정 경로를 태우고 `charOffset == 7`
+     * 로 착지한 뒤, 같은 질의를 반복해도 line layout 을 새로 산출하지 않음을 확인한다.
      */
     @Test
     fun `b - warm engine repeats the seam reconciliation Down query without new line layout`() {
@@ -93,6 +75,7 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
         )!!
         assertThat(warm.charOffset).isEqualTo(7)
         val warmCount = counter.callCount
+        assertThat(warmCount).isGreaterThan(0)
 
         val repeat = fixture.engineB.resolveVerticalNeighbor(
             fixture.document,

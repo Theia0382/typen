@@ -9,7 +9,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.fixtures.cumulativeSegmentChars
 import org.junit.Test
 
 /**
@@ -27,14 +27,14 @@ import org.junit.Test
  * `[4, 8, 11]`)에만 있다 — 동치 단언 축(`endCharOffset == Σ segment 문자수`) 자체는
  * [AndroidLineBreaker] 의 `finishLine` 누적 산식과 형태가 같아 그것만으로는 항진에 가깝다.
  *
+ * 세 번째 케이스(`firstLineIndent >= contentWidth`)는 다른 축을 겨눈다 — [AndroidLineBreaker]
+ * 는 `firstLineIndent` 를 clamp 하지 않아, indent 가 폭을 다 먹으면 line 0 이 `segments` 빈
+ * 채로 완결되는 비말단 0자 줄이 실제로 산출됨을 봉인한다.
+ *
  * @see com.starpiece.docunote.domain.layout.model.ParagraphLineLayoutLineBoundsTest
  * @see com.starpiece.docunote.domain.layout.model.ParagraphLineLayout.caretOffsetAtLineEnd
  */
 class AndroidLineBreakerEndCharOffsetPremiseTest : BaseTest() {
-
-    private fun cumulativeSegmentChars(layout: ParagraphLineLayout, uptoLineInclusive: Int): Int =
-        layout.lines.subList(0, uptoLineInclusive + 1)
-            .sumOf { line -> line.segments.sumOf { it.endOffset - it.startOffset } }
 
     @Test
     fun `단일 run 11자 문단은 4-4-3 로 갈리고 line 마다 endCharOffset 이 segment 문자수 누적과 같다`() {
@@ -56,7 +56,7 @@ class AndroidLineBreakerEndCharOffsetPremiseTest : BaseTest() {
         // 전제: 각 line 의 endCharOffset 이 그 line 까지 segment 문자수 누적과 같다.
         for (lineIndex in layout.lines.indices) {
             assertThat(layout.lines[lineIndex].endCharOffset)
-                .isEqualTo(cumulativeSegmentChars(layout, lineIndex))
+                .isEqualTo(layout.cumulativeSegmentChars(lineIndex))
         }
     }
 
@@ -88,7 +88,43 @@ class AndroidLineBreakerEndCharOffsetPremiseTest : BaseTest() {
 
         for (lineIndex in layout.lines.indices) {
             assertThat(layout.lines[lineIndex].endCharOffset)
-                .isEqualTo(cumulativeSegmentChars(layout, lineIndex))
+                .isEqualTo(layout.cumulativeSegmentChars(lineIndex))
+        }
+    }
+
+    /**
+     * `firstLineIndentEmu = 400,000` == `contentWidthEmu` 이면 첫 줄에 남는 폭이 0 이 되어,
+     * [AndroidLineBreaker.calculateLineLayout] 의 첫 while 진입이 즉시 `finishLine(segments =
+     * emptyList())` 를 태운다 — line 0 이 `segments` 빈 채로 완결되는 비말단 0자 줄이다. 이후
+     * 줄부터는 `firstLineIndent` 가 미적용(폭 400,000 그대로)이라 11자가 4/4/3 으로 갈려 총 4개
+     * line 이 나온다.
+     *
+     * 기대 리터럴은 실 산식(줄당 4자 = 400,000 / 100,000, `finishLine` 의 누적 `endCharOffset`)을
+     * 손으로 추적한 값이다 — line 0 은 `segments` 비고 `endCharOffset == 0`, 이어지는 3개
+     * line 이 [4, 8, 11].
+     */
+    @Test
+    fun `firstLineIndent 가 contentWidth 를 다 먹으면 line 0 이 비말단 0자 줄로 완결된다`() {
+        // Given: "ABCDEFGHIJK" 단일 Run, firstLineIndent == contentWidthEmu = 400,000.
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(firstLineIndent = 400_000L),
+            runs = listOf(Run(id = RunId.generate(), text = "ABCDEFGHIJK", format = TextFormat()))
+        )
+        val lineBreaker = AndroidLineBreaker(createMockTextMeasurement())
+
+        // When
+        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu = 400_000L)
+
+        // Then: line 0 은 비말단 0자 줄, 이어지는 3개 line 이 4/4/3 — 독립 리터럴.
+        assertThat(layout.lines).hasSize(4)
+        assertThat(layout.lines[0].segments).isEmpty()
+        assertThat(layout.lines[0].endCharOffset).isEqualTo(0)
+        assertThat(layout.lines.map { it.endCharOffset }).containsExactly(0, 4, 8, 11).inOrder()
+
+        for (lineIndex in layout.lines.indices) {
+            assertThat(layout.lines[lineIndex].endCharOffset)
+                .isEqualTo(layout.cumulativeSegmentChars(lineIndex))
         }
     }
 }

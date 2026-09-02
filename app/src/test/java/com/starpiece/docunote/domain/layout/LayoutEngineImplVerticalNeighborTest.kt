@@ -261,20 +261,12 @@ class LayoutEngineImplVerticalNeighborTest {
 
     @Test
     fun `g - overflow into child EphemeralPage lands there, reciprocal Up returns to the parent`() {
-        val breaker = RegistryLineBreaker()
-        val para = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
-        breaker.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = zeroMarginSettings(heightEmu = 120_000L),
-            paragraphs = listOf(para)
-        )
-        val engine = newEngine(breaker)
-        val laidOut = engine.layoutDocument(LayoutEngineV2Fixtures.document(pages = listOf(page)))
-        val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
-        require(parent.ephemeralPageIds.size == 1) {
-            "fixture precondition: expected 1 ephemeral child, got ${parent.ephemeralPageIds.size}"
-        }
-        val child = laidOut.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
+        val fixture = LayoutEngineV2Fixtures.elevenCharOverflowChain()
+        val engine = fixture.engine
+        val laidOut = fixture.document
+        val para = fixture.paragraph
+        val parent = fixture.parent
+        val child = fixture.child
 
         val down = engine.resolveVerticalNeighbor(laidOut, para.id, 5, VerticalDirection.Down, 1_000L)!!
         assertThat(down.lineIndex).isEqualTo(2)

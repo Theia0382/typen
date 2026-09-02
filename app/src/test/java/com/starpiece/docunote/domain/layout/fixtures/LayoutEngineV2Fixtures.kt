@@ -403,6 +403,50 @@ internal object LayoutEngineV2Fixtures {
             trailingPage = laidOutTrailingPage
         )
     }
+
+    /**
+     * 11자 문단("ABCDEFGHIJK", `[4,4,3]` 분할) + `heightEmu 120,000` 오버플로 — 부모
+     * [PermanentPage] + 단일 자식 [EphemeralPage] 를 형성하는 조립. `LayoutEngineImplVerticalNeighborTest`
+     * ⓖ(오버플로 착지)와 `LayoutEngineImplVerticalNeighborCostGuardTest`(a)(정상 형상 비용
+     * 가드)가 이 조립을 공유한다 (복제 재생성 방지).
+     *
+     * @param breakerDecorator 조립에 쓰이는 [ILineBreaker] 를 감싼다 (기본값 항등) — 호출 횟수
+     *        계측이 필요하면 [CountingLineBreaker] 로 감싸 캡처한다.
+     * @return laid-out [Document] · 그 위에서 구동한 [engine] · 부모 [PermanentPage] · 단일 자식
+     *         [EphemeralPage] · 대상 [Paragraph] 를 담은 조립 결과.
+     */
+    fun elevenCharOverflowChain(
+        breakerDecorator: (ILineBreaker) -> ILineBreaker = { it }
+    ): ElevenCharOverflowChain {
+        val delegate = RegistryLineBreaker()
+        val para = paragraph(text = "ABCDEFGHIJK")
+        delegate.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
+        val page = permanentPage(
+            pageSettings = PageSettings(
+                pageSize = PageSize(widthEmu = 400_000L, heightEmu = 120_000L),
+                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            ),
+            paragraphs = listOf(para)
+        )
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breakerDecorator(delegate),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val laidOut = engine.layoutDocument(document(pages = listOf(page)))
+        val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
+        require(parent.ephemeralPageIds.size == 1) {
+            "fixture precondition: expected 1 ephemeral child, got ${parent.ephemeralPageIds.size}"
+        }
+        val child = laidOut.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
+        return ElevenCharOverflowChain(
+            document = laidOut,
+            engine = engine,
+            parent = parent,
+            child = child,
+            paragraph = para
+        )
+    }
 }
 
 /**
@@ -428,6 +472,24 @@ internal data class CrossGridEmptyEntryChain(
     val p1: Paragraph,
     val p2: Paragraph,
     val trailingPage: PermanentPage? = null
+)
+
+/**
+ * [LayoutEngineV2Fixtures.elevenCharOverflowChain] 의 조립 결과.
+ *
+ * @property document 오버플로가 이미 반영된 [Document] (부모 [PermanentPage] + 단일 자식
+ *           [EphemeralPage]).
+ * @property engine [document] 를 구동한 [LayoutEngineImpl] (`breakerDecorator` 반영).
+ * @property parent 부모 [PermanentPage].
+ * @property child 단일 자식 [EphemeralPage].
+ * @property paragraph 11자 대상 [Paragraph].
+ */
+internal data class ElevenCharOverflowChain(
+    val document: Document,
+    val engine: LayoutEngineImpl,
+    val parent: PermanentPage,
+    val child: EphemeralPage,
+    val paragraph: Paragraph
 )
 
 // =============================================================
@@ -742,3 +804,21 @@ internal fun segmentedLineLayout(
         totalHeight = lineHeights.sum()
     )
 }
+
+/**
+ * 이 [ParagraphLineLayout] 의 line `0..uptoLineInclusive` 까지 `segments` 문자수
+ * (`endOffset - startOffset`) 누적 합.
+ *
+ * `endCharOffset == 이 함수의 반환값`(전제: [LineInfo.endCharOffset] 이 그 line 까지 segment
+ * 문자수 누적과 같다)을 검증하는 오라클 helper — [segmentedLineLayout] 픽스처의 자기검증
+ * ([com.starpiece.docunote.domain.layout.model.ParagraphLineLayoutLineBoundsTest])과 실
+ * [com.starpiece.docunote.presentation.layout.AndroidLineBreaker] 산출에 대한 증명
+ * ([com.starpiece.docunote.presentation.layout.AndroidLineBreakerEndCharOffsetPremiseTest])
+ * 양쪽이 공유한다 — Σ 정의가 두 곳에서 갈리면 같은 전제를 서로 다른 산식으로 재는 결과가 된다.
+ *
+ * @param uptoLineInclusive 누적 상한 line index (포함)
+ * @return `0..uptoLineInclusive` line 의 segments 문자수 합
+ */
+internal fun ParagraphLineLayout.cumulativeSegmentChars(uptoLineInclusive: Int): Int =
+    lines.subList(0, uptoLineInclusive + 1)
+        .sumOf { line -> line.segments.sumOf { it.endOffset - it.startOffset } }
