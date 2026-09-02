@@ -165,14 +165,17 @@ interface LayoutEngine {
 
     /**
      * (paragraphId, charOffset) 이 놓인 시각 라인 (wrap 라인) 의 사실 — 시작 offset · 그 라인 위 마지막 caret offset ·
-     * contentArea-local caret X. 문단이 Document 안에 없으면 null. 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위).
-     * 경계 offset (비말단 라인의 endCharOffset) 은 [ParagraphLineLayout.findLineIndexForOffset] 과 같이 다음
-     * 라인에 귀속된다.
+     * contentArea-local caret X ([xInContent][VisualLineLocation.xInContent] 좌표계 성립 전제는
+     * [VisualLineLocation] 참조). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위). 경계 offset (비말단
+     * 라인의 endCharOffset) 은 [ParagraphLineLayout.findLineIndexForOffset] 과 같이 다음 라인에
+     * 귀속된다.
      *
      * @param document 입력 Document (paragraphId 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
      * @param charOffset paragraph 안 0-based char offset
-     * @return [VisualLineLocation], 또는 null (paragraph 가 Document 안에 없음)
+     * @return [VisualLineLocation], 또는 null — 문단이 Document 안에 없거나, charOffset 이 속한 라인
+     *         격자가 비어 lineIndex 가 [ParagraphLineLayout.lines] 밖인 경우 (방어 경로 — 현행
+     *         [ILineBreaker] 는 빈 문단에도 1행을 내므로 production 도달 불가)
      */
     fun locateVisualLine(
         document: Document,
@@ -187,7 +190,8 @@ interface LayoutEngine {
      * 전진한다 — 부모↔자식 EphemeralPage 경계와 PermanentPage (흐름) 경계를 모두 넘는다. 문서 끝까지
      * 후보가 없을 때만 null (그 방향으로 시각 라인 없음).
      *
-     * goalXInContent 는 contentArea-local EMU 이며 페이지가 바뀌어도 그대로 적용된다. 산출
+     * goalXInContent 는 contentArea-local EMU 이며 페이지가 바뀌어도 그대로 적용된다 (좌표계 성립
+     * 전제는 [VisualLineLocation] 참조). 산출
      * charOffset 은 `[lineStartCharOffset, caretOffsetAtLineEnd]` 안이다 — goalXInContent 가 대상
      * 라인 width 이상이면 `caretOffsetAtLineEnd`(비말단 라인은 `endCharOffset - 1`), 아니면
      * [hitTestText] 와 같은 X→offset 산식 (floor).
@@ -195,6 +199,11 @@ interface LayoutEngine {
      * 입력 문단이 Document 안에 없거나, 입력 커서가 놓인 표시 페이지의 슬라이스에서 그 문단 entry 가
      * 없거나 EMPTY 이면 [resolveCaretPosition] 과 같은 불변식 위반이므로 fail-loud
      * ([IllegalStateException]) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다.
+     *
+     * 산출 커서의 표시 페이지 정합은 이 질의가 보장하지 않는다. 후보 탐색은 표시 슬라이스(렌더
+     * 귀속)를 순회하는 반면 [resolveCaretPosition] 의 findParagraphLocation 은 flowRange(구조적
+     * 귀속)를 쓰므로, 두 귀속이 갈리는 교차 세대 이음매 형상에서는 산출 커서가 그 문단의 EMPTY
+     * entry 페이지로 해상돼 fail-loud 가 될 수 있다.
      *
      * @param document 입력 Document
      * @param paragraphId 현재 커서가 놓인 paragraph 식별자

@@ -80,6 +80,18 @@ class ParagraphLineLayoutLineBoundsTest {
         assertThat(layout.caretOffsetAtLineEnd(0)).isEqualTo(0)
     }
 
+    // ==================== 비말단 0자 라인 ([0,4] 분할, 4자) ====================
+
+    @Test
+    fun `caretOffsetAtLineEnd clamps to lineStart for a non-terminal empty line`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCD")
+        val layout = segmentedLineLayout(paragraph, List(2) { 50_000L }, charSplits = listOf(0, 4))
+
+        // line 0 은 endCharOffset == lineStart(0) == 0 인 비말단 0자 줄 — 하한 clamp 가 실제로
+        // 구속되는 유일한 형상이다. clamp 없으면 endCharOffset(0) - 1 = -1 이 나온다.
+        assertThat(layout.caretOffsetAtLineEnd(0)).isEqualTo(0)
+    }
+
     // ==================== 전제 동치 오라클 — 두 번째 비균등 분할 ([1,4]) ====================
 
     @Test

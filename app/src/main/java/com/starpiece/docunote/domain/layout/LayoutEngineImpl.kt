@@ -4250,9 +4250,9 @@ class LayoutEngineImpl(
      * **segment / charOffsetInSegment 결정**: [lineIndex] 줄의 segments 순회 + 누적 X 검사.
      * `xInContent` 가 segment 의 누적 X + widthEMU 를 초과하지 않는 첫 segment 가 hit. segment 안
      * char offset 은 [textMeasurement.breakText] 위임으로 산출 (segment 의 Run.text 의
-     * [LineSegment.startOffset] ~ [LineSegment.endOffset] 범위, 최대 폭 = xInSeg EMU). segments 가
-     * 비어있거나(빈 paragraph) X 가 모든 segment 너비 합을 초과하면 마지막 segment 의 끝으로
-     * fallthrough.
+     * [LineSegment.startOffset] ~ [LineSegment.endOffset] 범위, 최대 폭 = xInSeg EMU). 두 fallthrough
+     * arm 은 결과가 다르다 — segments 가 비어있으면(빈 paragraph) segmentIndex 0 / offset 0, X 가
+     * 모든 segment 너비 합을 초과하면 마지막 segment 의 끝으로 clamp.
      *
      * **paragraph-안 absolute char offset 산출**: [ParagraphLineLayout.lineStartCharOffset] +
      * hit line 안 이전 segments 의 length 합 + segment 안 char offset.
@@ -4655,6 +4655,16 @@ class LayoutEngineImpl(
         }
         val effectiveLine = lineIndex.coerceIn(entry.visibleLines.first, entry.visibleLines.last)
 
+        // 정상 경로에서는 displayPage 가 findParagraphLocation 산출로 document.pages 에서
+        // 얻어진 값이므로 여기서 반드시 발견된다 — 발견 실패는 다른 슬라이스 불변식 위반
+        // 3 지점과 같은 등급의 내부 모순으로 fail-loud 한다 (조용한 오답 순회 방지).
+        val displayPageIndex = document.pages.indexOfFirst { it.id == displayPage.id }
+        if (displayPageIndex < 0) {
+            throw IllegalStateException(
+                "Internal: displayPage not found in document.pages (displayPage id=${displayPage.id.raw})"
+            )
+        }
+
         val candidate: VerticalLineCandidate = when (direction) {
             VerticalDirection.Up -> if (effectiveLine > entry.visibleLines.first) {
                 VerticalLineCandidate(slice.ownerPermanentPageId, paraIndex, effectiveLine - 1, contentArea)
@@ -4662,7 +4672,7 @@ class LayoutEngineImpl(
                 findVerticalNeighborInSlice(slice, entryIdx - 1 downTo 0, contentArea)
                     ?: findVerticalNeighborAcrossPages(
                         document,
-                        (document.pages.indexOfFirst { it.id == displayPage.id } - 1) downTo 0,
+                        (displayPageIndex - 1) downTo 0,
                         fromLast = true
                     )
                     ?: return null
@@ -4673,14 +4683,18 @@ class LayoutEngineImpl(
                 findVerticalNeighborInSlice(slice, (entryIdx + 1) until slice.entries.size, contentArea)
                     ?: findVerticalNeighborAcrossPages(
                         document,
-                        (document.pages.indexOfFirst { it.id == displayPage.id } + 1) until document.pages.size,
+                        (displayPageIndex + 1) until document.pages.size,
                         fromLast = false
                     )
                     ?: return null
             }
         }
 
-        val targetOwner = document.pages.first { it.id == candidate.ownerPermanentPageId } as PermanentPage
+        val targetOwner = document.pages.firstOrNull { it.id == candidate.ownerPermanentPageId } as? PermanentPage
+            ?: throw IllegalStateException(
+                "Internal: owner PermanentPage not found (ownerPermanentPageId=" +
+                    "${candidate.ownerPermanentPageId.raw})"
+            )
         val targetParagraph = targetOwner.flow.paragraphs[candidate.paraIndex]
         val targetLayout = getOrComputeLineLayout(targetParagraph, candidate.contentArea.width)
         val targetLine = targetLayout.lines[candidate.lineIndex]
@@ -5302,11 +5316,7 @@ class LayoutEngineImpl(
         val safeEnd = viewportEndLine.coerceIn(safeStart, lineLayout.lines.lastIndex)
 
         // viewport 시작 line 의 paragraph-안 char start offset 산출
-        var lineStartCharOffset = if (safeStart == 0) {
-            0
-        } else {
-            lineLayout.lines[safeStart - 1].endCharOffset
-        }
+        var lineStartCharOffset = lineLayout.lineStartCharOffset(safeStart)
         // viewport-local Y 누적 (viewport 첫 line 의 Y = 0 기준)
         var accumulatedYInViewport = 0L
 
