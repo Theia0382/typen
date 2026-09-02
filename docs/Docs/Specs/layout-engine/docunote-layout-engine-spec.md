@@ -1630,14 +1630,48 @@ interface LayoutEngine {
         contentWidthEmu: Long
     ): ParagraphLineLayout?
 
+    /**
+     * (paragraphId, charOffset) 이 놓인 시각 라인 (wrap 라인) 의 사실 — 시작 offset · 그 라인 위
+     * 마지막 caret offset · contentArea-local caret X. 문단이 Document 안에 없으면 null. 표시
+     * 페이지 정체는 싣지 않는다 (§10.1 이 권위). 경계 offset (비말단 라인의 endCharOffset) 은
+     * `ParagraphLineLayout.findLineIndexForOffset` 과 같이 다음 라인에 귀속된다.
+     */
+    fun locateVisualLine(
+        document: Document,
+        paragraphId: ParagraphId,
+        charOffset: Int
+    ): VisualLineLocation?
+
+    /**
+     * (paragraphId, charOffset) 이 놓인 시각 라인의 위/아래 인접 시각 라인을 찾아 goalXInContent 를
+     * 그 라인의 charOffset 으로 역매핑한다. 후보는 표시 슬라이스 (computePageTextSlice) 의
+     * non-EMPTY entry 의 visibleLines 이며, 현재 표시 페이지 안에서 찾지 못하면 Document.pages
+     * 순서로 표시 페이지를 ±1 전진한다 — 부모↔자식 EphemeralPage 경계와 PermanentPage (흐름)
+     * 경계를 모두 넘는다. 문서 끝까지 후보가 없을 때만 null (그 방향으로 시각 라인 없음).
+     * goalXInContent 는 contentArea-local EMU 이며 페이지가 바뀌어도 그대로 적용된다. 산출
+     * charOffset 은 [lineStartCharOffset, caretOffsetAtLineEnd] 안이다 — goalXInContent 가 대상
+     * 라인 width 이상이면 caretOffsetAtLineEnd (비말단 라인은 endCharOffset - 1), 아니면
+     * hitTestText 와 같은 X→offset 산식 (floor). 입력 문단이 Document 안에 없거나, 입력 커서가
+     * 놓인 표시 페이지의 슬라이스에서 그 문단 entry 가 없거나 EMPTY 이면 resolveCaretPosition 과
+     * 같은 불변식 위반이므로 fail-loud (IllegalStateException) — 이 질의의 null 은 "문서 끝" 한
+     * 가지 뜻만 가진다.
+     */
+    fun resolveVerticalNeighbor(
+        document: Document,
+        paragraphId: ParagraphId,
+        charOffset: Int,
+        direction: VerticalDirection,
+        goalXInContent: Long
+    ): VerticalNeighbor?
+
     /** 캐시 전체 무효화. ITextMeasurement 구현 변경 / 폰트 변경 시 호출. */
     fun invalidateAllCaches()
 }
 ```
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice`.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineLocation.kt:VisualLineLocation` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VerticalNeighbor.kt:VerticalNeighbor`.
 
-**default body 정책**: 격상 / 페이지 나누기 / 페이지 합치기 / cursor·selection query / hit test / 페이지 표시 슬라이스 query 의 9 메서드는 인터페이스에 default body 를 갖습니다. 부분 구현체 (테스트 stub 등) 가 override 를 누락해도 `kotlin.NotImplementedError` 가 발생하지 않도록 하는 장치이며, fallback 은 반환 타입별로 다릅니다 — nullable query 는 `null`, list query 는 `emptyList()`, 문서 mutation (`promote`(`PromotionResult`) / `split` / `merge`(`Document`)) 은 `error(...)` throw (silent no-op 오인 차단). production 경로는 전부 `LayoutEngineImpl` 의 override 본문으로 진입합니다.
+**default body 정책**: 격상 / 페이지 나누기 / 페이지 합치기 / cursor·selection query / hit test / 페이지 표시 슬라이스 query 의 9 메서드는 인터페이스에 default body 를 갖습니다. 부분 구현체 (테스트 stub 등) 가 override 를 누락해도 `kotlin.NotImplementedError` 가 발생하지 않도록 하는 장치이며, fallback 은 반환 타입별로 다릅니다 — nullable query 는 `null`, list query 는 `emptyList()`, 문서 mutation (`promote`(`PromotionResult`) / `split` / `merge`(`Document`)) 은 `error(...)` throw (silent no-op 오인 차단). production 경로는 전부 `LayoutEngineImpl` 의 override 본문으로 진입합니다. `locateVisualLine`/`resolveVerticalNeighbor` 두 질의는 완전 본문 — default body 를 두지 않으므로 부분 구현체는 명시 override 의무를 진다 (상하 이동의 null 이 부분 구현 위에서 무음 NoOp 으로 퇴화하는 것을 막는다).
 
 **보조 데이터 타입**:
 
@@ -1675,6 +1709,36 @@ data class TextHitResult(
     val lineIndex: Int,
     val segmentIndex: Int,
     val charOffset: Int          // paragraph 안 charOffset (run 경계 무관)
+)
+
+/** 수직 방향(위/아래) 시각 라인 탐색 방향 — layout-local 열거형 (domain/editor 의 MoveDirection 을 domain/layout 이 import 하지 않기 위함, 의존 방향 editor → layout 단방향 유지). */
+enum class VerticalDirection { Up, Down }
+
+/**
+ * (paragraphId, charOffset) 이 놓인 시각 라인 (wrap 라인) 의 사실 — locateVisualLine 의 반환 타입.
+ * 표시 페이지 식별자를 싣지 않는다 — 페이지 정체의 권위는 resolveCaretPosition 하나다.
+ * xInContent 는 contentArea-local EMU 다 — 현행 렌더가 모든 문단·라인을 contentArea 왼쪽 끝에서
+ * 시작하기 때문에 line 시작 기준 X 가 곧 contentArea-local X 다 (정렬(JUSTIFY 등)·첫 줄 들여쓰기가
+ * X 오프셋으로 렌더되는 기능이 도입되면 이 전제와 resolveVerticalNeighbor 의 goal X 역매핑을 함께
+ * 재검토해야 한다).
+ */
+data class VisualLineLocation(
+    val paragraphId: ParagraphId,
+    val lineIndex: Int,               // ParagraphLineLayout.lines 안 0-based 인덱스 (findLineIndexForOffset 결과)
+    val lineStartCharOffset: Int,     // 이 라인의 시작 offset (lineStartCharOffset 결과)
+    val lineEndCaretOffset: Int,      // 이 라인 위에 그려지는 마지막 caret offset (caretOffsetAtLineEnd 결과)
+    val xInContent: Long              // 입력 charOffset 의 caret X — contentArea-local EMU
+)
+
+/**
+ * 수직 이동(Up/Down)이 착지하는 시각 라인 — resolveVerticalNeighbor 의 반환 타입. 착지 X 를
+ * 싣지 않는다 — goal X 는 입력값이 그대로 보존되는 것이지 착지 X 로 갱신되지 않는다. 표시 페이지
+ * 식별자도 싣지 않는다 — 페이지 정체는 소비 시점에 resolveCaretPosition 이 산출한다.
+ */
+data class VerticalNeighbor(
+    val paragraphId: ParagraphId,     // 착지한 시각 라인이 속한 paragraph 식별자
+    val lineIndex: Int,               // 착지한 문단 격자 안 0-based 라인 인덱스
+    val charOffset: Int               // 착지 offset — [lineStartCharOffset, caretOffsetAtLineEnd] 안으로 clamp 됨
 )
 
 /** 한 Page 가 표시하는 텍스트의 문단별 line 슬라이스 — "페이지 표시 슬라이스" 의 유일 표현. */
@@ -1787,6 +1851,8 @@ interface ILineBreaker {
 | `hitTestOverlay(document, pageId, pointPageLocal)` | Page-local 좌표 → 최상위 overlay element (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `computeContentArea(pageSettings)` | margins 적용 후 텍스트 영역 산출 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | paragraph line layout 조회 (캐시 우선, §12.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |
+| `locateVisualLine(document, paragraphId, charOffset)` | (paragraphId, charOffset) 이 놓인 시각 라인의 시작/끝 caret offset·contentArea-local caret X 사실. 문단 미발견은 null. 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` |
+| `resolveVerticalNeighbor(document, paragraphId, charOffset, direction, goalXInContent)` | 시각 라인의 위/아래 인접 라인을 표시 슬라이스 순회로 찾아 goalXInContent 를 역매핑 — 부모↔자식 EphemeralPage 경계와 PermanentPage 흐름 경계를 모두 내부 횡단. 문서 끝만 null, 착지 offset 은 [lineStartCharOffset, caretOffsetAtLineEnd] 로 clamp(wrap 경계 caret 상한 — `ParagraphLineLayout.caretOffsetAtLineEnd` 가 유일한 정의). 문단 미발견 / entry 부재 / EMPTY 는 `resolveCaretPosition` 과 같은 불변식 위반이므로 fail-loud(`IllegalStateException`) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `invalidateAllCaches()` | Tier 1 + Tier 3 캐시 전체 무효화 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:invalidateAllCaches` |
 
 ---
@@ -1861,6 +1927,9 @@ interface ILineBreaker {
 | 말미 경계 | 시작 line lookup(`findLineBoundaryIndex(startChar)`) 결과가 `lines.size` 인 경계 — 이 격자에서 그 문단이 시작할 line 이 없는 상태. viewport 에 기여 0 으로 전진하며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 (§3.4.2 규칙 1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndexOrNull` |
 | I-LE2 | merge staged 트랜잭션 자체 사후조건(combined anchor 존재 + `PermanentPage` 타입 + merged 인스턴스 제거) 위반의 공통 ID — Document 관계 invariant(`DocumentValidator` 소유)가 아니라 LayoutEngine 자체 invariant (§9.7) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:validateMergeInvariants` |
 | I-LE3 | 표시 경계 보존 불변식 — 부모 PermanentPage 슬라이스와 첫 자식 EphemeralPage 슬라이스의 이음매는 line 수준에서 연속이다. boundary metric 의 산출 원본 자기 검증이 엔진 세대가 갈리는 구간에서도 이 보존을 성립시킨다 (§3.4.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:ensurePageBoundaryMetric` |
+| 시각 라인 (wrap 라인) | 한 paragraph 가 줄 바꿈으로 나뉜 표시 단위 하나 — `ParagraphLineLayout.lines` 의 원소 1개. 커서 상하 이동이 다루는 이동 단위이며 텍스트 문단 그 자체와는 다른 층위다 (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineInfo` |
+| 시각 라인 이웃 | `resolveVerticalNeighbor` 가 찾는, 현재 시각 라인의 위/아래에 인접한 시각 라인 — 표시 슬라이스 순회로 문단 경계·페이지 경계(부모↔자식 EphemeralPage·PermanentPage 흐름)를 모두 내부 횡단해 찾는다. 문서 끝에서만 이웃이 없다 (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
+| wrap 경계 caret 상한 | 시각 라인 위에 그려지는 마지막 caret offset — 말단 라인은 `endCharOffset` 그대로, 비말단 라인은 `endCharOffset - 1`(하한 `lineStartCharOffset`). 수직 이동 착지 offset 이 이 상한을 넘지 않도록 clamp 하는 유일한 정의다 (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:caretOffsetAtLineEnd` |
 
 컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않습니다.
 
@@ -1888,6 +1957,9 @@ interface ILineBreaker {
 | [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §3.2.1 의 빈 paragraph 측정 기준이 고정 기본 서식이 아니라 그 문단이 보유한 carrier Run 의 서식이 되는 근거 — 승계 서식이 빈 줄의 표시 높이·baseline 에도 반영된다. carrier 자체의 시드·정리 계약은 editor Spec §20 이 소유하고 본 명세는 측정 소비측이다 |
 | [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §3.4.2 의 규칙 1~4(생산측 시작 line 과 말미 경계 · I-LE3 표시 경계 보존 · boundary metric 산출 원본 자기 검증 · 이음매 불일치 관측)와 §2.3 의 `Logger` outbound 의존 신설의 결정 근거 — ADR-0038 규정 1(진입점 재-layout 이 담당하는 이음매)의 보장 범위를 진입 이후 편집·렌더 엔진 세대가 갈리는 구간까지 보완하고, ADR-0055 가 열거한 잔여 재생성 경로 보장 목록에 신세대 렌더 엔진의 부모 boundary metric 정합을 편입한다 |
 | [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 (ADR-0036 보완) | §1.4 의 TextBlock-local ↔ Page-local 가산 규칙 행이 본 문서를 정본으로 확정하는 근거 — 생산자는 `LayoutEngine.computePageTextSlice`(배치 Y)·`computeContentArea`(원점), Renderer Spec §1.5·§8.5 체인 표는 이 권위를 지정만 한다 |
+| [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) | 시각 라인 이웃 해상의 LayoutEngine 소유 | §13.1 의 `locateVisualLine`/`resolveVerticalNeighbor` 완전 본문 질의 2종 신설과, 흐름을 항상 내부 횡단하고 표시 페이지 식별자를 반환에 싣지 않는 설계(ADR-0037 정합)의 결정 근거 |
+| [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) | 목표 X 의 Application 보유와 도메인 표면 왕복 | `resolveVerticalNeighbor` 의 `goalXInContent` 입력과 `VisualLineLocation.xInContent` 출력이 도메인 표면에 왕복하는 근거 — 목표 X 의 보유처 자체(Application 1-slot)는 이 문서의 권위가 아니라 editor Spec §22.2 가 소유한다 |
+| [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) | 커서 방향 이동의 PermanentPage 흐름 횡단 | `resolveVerticalNeighbor` 가 표시 페이지를 ±1 전진해 PermanentPage 흐름 경계를 넘는 근거 — 비변이 커서 이동이 PermanentPage 경계에서 멈추지 않는다는 정책 자체는 editor Spec §22.3 이 소유한다 |
 
 ---
 
