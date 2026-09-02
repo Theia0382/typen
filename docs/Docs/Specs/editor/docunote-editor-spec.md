@@ -2728,7 +2728,9 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 
 ---
 
-## 19. 툴바 탭 패널 스크롤 계약 [목표 설계]
+## 19. 툴바 탭 패널 스크롤 계약 [계약]
+
+코드 대응(대표 앵커 — 4탭을 호스팅하는 패널): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`.
 
 ### 19.1 계약 [계약]
 
@@ -3016,15 +3018,15 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
 |------|------|------|
 | IME 기본 focus 소유자 | invisible BasicTextField — 화면 진입 시 최초 점유하고, §18.1 조건 하에 조건부로 focus 를 되찾는 (reclaim) 대상. "화면 안 유일한 focusable 노드" 를 의미하지 않는다 — 편집형 필드 등 다른 focusable 노드가 공존할 수 있다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt` — invisible BasicTextField + `imeFocusRequester` |
-| 재획득 (reclaim) | IME 기본 focus 소유자가 focus 상실 후 §18.1 조건 하에 focus 를 자동으로 되찾는 동작. 무조건이 아니라 편집형 양보 신호가 없을 때만 발화한다 | `shouldReclaimImeFocus` / `ImeFocusReclaimEffect` |
-| 편집형 양보 (claim) | 편집형 입력 필드가 focus 를 쥔 동안 §18.1 재획득을 억제하기 위해 올리는 신호. 카운터로 집계되며 필드 이탈 시 release 가 보증된다 | `EditableFocusClaimState` / `applyEditableFocusClaimDelta` / `onFocusClaimChanged` 콜백 체인 |
+| 재획득 (reclaim) | IME 기본 focus 소유자가 focus 상실 후 §18.1 조건 하에 focus 를 자동으로 되찾는 동작. 무조건이 아니라 편집형 양보 신호가 없을 때만 발화한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReclaimImeFocus` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:ImeFocusReclaimEffect` |
+| 편집형 양보 (claim) | 편집형 입력 필드가 focus 를 쥔 동안 §18.1 재획득을 억제하기 위해 올리는 신호. 카운터로 집계되며 필드 이탈 시 release 가 보증된다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditableFocusClaimState` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:applyEditableFocusClaimDelta` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onClaimChanged`(호출측은 이 참조를 onFocusClaimChanged 콜백 파라미터로 전달한다) |
 | 스크롤 보유 탭 | §19.1 계약을 만족하는 탭 — 콘텐츠 루트 `Column` 이 `verticalScroll` 조상을 보유한다. 현행 4탭 전건이 이에 해당하고, 신설 탭의 기본값도 이 쪽이다 | §19.4 정의처의 스크롤 보유 탭 소스 집합 |
 | 무스크롤 탭 | 위 계약을 만족하지 않는 탭 — 우주에서 스크롤 보유 탭을 뺀 여집합이며 현재 공집합이다. 콘텐츠가 패널 세로 예산을 넘으면 압착·클립되므로, 이 탭에만 성립하는 판정(세로 예산 초과 부기 등)은 대상이 비어 도달 불가 상태다 | §19.4 정의처의 무스크롤 탭 소스 집합 |
 | carrier (Run) | `text = ""` 인 `Run` 으로서 빈 문단의 문자 서식 운반체. Domain Model 상 특별 타입이 아니다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt` |
 | 승계 기준 F | 분리 지점의 실효 서식 조회 산식 — `findRunAtOffset` 경계 정책의 재사용 | `app/src/main/java/com/starpiece/docunote/domain/document/ParagraphLookups.kt:findRunAtOffset` |
 | 복구 스냅샷 (사이드카) | 저장 실패 시점의 편집 문서 본문을 본 `.dnote` 와 분리 보존한 사본 — 도메인 검증을 통과했다는 보장이 없는 상태 그대로 담긴다 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt` |
 | 진입 전 게이트 | `EditorContent` composition 이전에 강제되는 필수 선택 modal — 미선택 상태에서는 자동 저장이 기동하지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog` |
-| 세대 (generation) | 사이드카 기록 시점의 본 `.dnote` 상태(mtime 기준선)와 현재 상태의 대조 단위 — 계보가 끊기면 제시하지 않는다 | `RecoverySnapshotStore.findProposable` |
+| 세대 (generation) | 사이드카 기록 시점의 본 `.dnote` 상태(mtime 기준선)와 현재 상태의 대조 단위 — 계보가 끊기면 제시하지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:findProposable` |
 | 억제 해제 identity (`failedVersion`) | dismiss 억제를 해제하는 편집 단위 판별자 — 표출 개시 시점의 확정 판별자에서 출발해, 표출이 떠 있는 동안 착지하는 최신 확정 판별자로 전진한다(억제 기준선, §21.6 ②). 표출 정체성(`Show` 값 동등성, 자동 재방출 접기 소유)과는 분리된 축이다. 필드는 1 차 전이부터 값을 갖고, 억제 판정에 쓰이는 투영 산출(`saveFailureSuppressionIdentity`)만 확정 실패에서 값을 갖는다(미확정·`Idle`·`Saving` 은 `null`) | `SavingState.Error.failedVersion`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailurePresentation.kt:saveFailureSuppressionIdentity` |
 | 상주 표출 | 세션 내 실패 Snackbar 가 action 실행에 소거·재생성되지 않고, (dismiss 억제가 걸리지 않은 표출 기간 동안) 투영 값(`Show` 동등성)의 교체로만 갱신되는 표출 방식(§21.6 ②) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarHost.kt:SaveFailureSnackbarHost`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:toSnackbarVisuals` |
 | 표출 descriptor | seam 이 투영 `Show` 로부터 만들어 host 에 넘기는 커스텀 SnackbarVisuals — 문면·actionLabel·duration·dismissAction 을 싣는다. host content 는 이 유형으로 분기해 렌더하며 문면을 재조립하지 않는다(§21.6 ②) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:SaveFailureSnackbarVisuals`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:toSnackbarVisuals` |
