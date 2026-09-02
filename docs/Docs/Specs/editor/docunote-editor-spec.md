@@ -1576,7 +1576,7 @@ if (!editableFieldFocused &&
 | Enter (IME / NumPad) | `EditorCommand.InsertParagraphBreak` dispatch |
 | 화살표 (Left/Right — Character, Up/Down — 시각 라인) | `EditorCommand.MoveCursor(direction)` dispatch — cursor 이동 (모델 변경 없음). Up/Down 은 목표 X(goal X) 를 보존한다(§23) |
 | Home / End (bare — Ctrl 미눌림) | `EditorCommand.MoveCursor(LineStart/LineEnd)` dispatch — 현재 시각 라인의 시작/끝으로 이동(§23.5). Shift+Home/End 도 아래 행과 같은 이유로 이 bare 경로에 낙하해 같은 plain `MoveCursor` 를 dispatch 한다 |
-| Shift + 화살표 | `EditorCommand.ExtendSelection(direction)` — plain `MoveCursor` 와 같은 `resolveCursorTarget` 을 공유하므로 Up/Down 포함 도메인 해상은 이미 가능하나(§23.6), 이 키 결선 자체(Shift+방향키 → `ExtendSelection` dispatch)와 selection 렌더는 아직 존재하지 않는다 — DOCUNOTE-268 범위. §6.3 의 cross-PermanentPage 차단은 결선 이후 적용 대상. 현재는 Shift 수식자가 라우팅 판정에 들어가지 않으므로(`resolveBareKeyRoute` 가 shift 를 인자로 받지 않는다) Shift+방향키는 bare 경로로 낙하해 plain `MoveCursor` 를 dispatch 하며, selection 은 collapse 된다 |
+| Shift + 화살표 | `EditorCommand.ExtendSelection(direction)` — plain `MoveCursor` 와 같은 `resolveCursorTarget` 을 공유하므로 Up/Down 포함 도메인 해상은 이미 가능하나(§23.6), 이 키 결선 자체(Shift+방향키 → `ExtendSelection` dispatch)와 selection 렌더는 아직 존재하지 않는다. §6.3 의 cross-PermanentPage 차단은 결선 이후 적용 대상. 현재는 Shift 수식자가 라우팅 판정에 들어가지 않으므로(`resolveBareKeyRoute` 가 shift 를 인자로 받지 않는다) Shift+방향키는 bare 경로로 낙하해 plain `MoveCursor` 를 dispatch 하며, selection 은 collapse 된다 |
 | Tab / Shift+Tab | indent / outdent (paragraph format 변경 — §4.3) |
 | Ctrl+B / Ctrl+I / Ctrl+U | TextFormat 토글 (§4.3) |
 | Ctrl+Z / Ctrl+Y | Undo / Redo (§10) |
@@ -3090,13 +3090,13 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ### 23.5 LineStart / LineEnd — bare Home / End [계약]
 
-`MoveDirection.LineStart`/`MoveDirection.LineEnd` 는 granularity 를 보지 않고 `locateVisualLine` 의 시각 라인 시작/끝 caret 상한(§23.4)으로 해상한다 — 문단 시작/끝이 아니라 **시각 라인** 시작/끝이다(문단이 wrap 되어 있으면 `MoveDirection.ParagraphStart`/`MoveDirection.ParagraphEnd` 와 다른 결과). Presentation 은 bare(Ctrl 미눌림) Home/End 키를 `EditorCommand.MoveCursor(LineStart/LineEnd, Line)` 로 결선한다(§9.4) — Ctrl+Home/End 는 뷰포트 페이지 전환(첫/마지막 page)이며 이 결선과 무관하다(D6 — DOCUNOTE-252 비관여, 뷰포트·`pageJumpRequest`·`CursorLayer` 무접촉). 라우팅 판정(`resolveBareKeyRoute`)은 Shift 수식자를 인자로 받지 않으므로 Shift+Home/End 도 같은 bare 경로로 낙하해 같은 plain `MoveCursor` 를 dispatch 한다 — selection 은 collapse 된다. composing commit guard 는 Home/End 를 bare 전용 집합으로만 확정 대상에 넣어(§9.3), Ctrl+Home/End 를 포함한 기존 8 키(`navigationOrControlKeys`)의 판정을 바꾸지 않는다.
+`MoveDirection.LineStart`/`MoveDirection.LineEnd` 는 granularity 를 보지 않고 `locateVisualLine` 의 시각 라인 시작/끝 caret 상한(§23.4)으로 해상한다 — 문단 시작/끝이 아니라 **시각 라인** 시작/끝이다(문단이 wrap 되어 있으면 `MoveDirection.ParagraphStart`/`MoveDirection.ParagraphEnd` 와 다른 결과). Presentation 은 bare(Ctrl 미눌림) Home/End 키를 `EditorCommand.MoveCursor(LineStart/LineEnd, Line)` 로 결선한다(§9.4) — Ctrl+Home/End 는 뷰포트 페이지 전환(첫/마지막 page)이며 이 결선과 무관하다 — 시각 라인 해상은 뷰포트·`pageJumpRequest`·`CursorLayer` 어느 쪽에도 관여하지 않는다. 라우팅 판정(`resolveBareKeyRoute`)은 Shift 수식자를 인자로 받지 않으므로 Shift+Home/End 도 같은 bare 경로로 낙하해 같은 plain `MoveCursor` 를 dispatch 한다 — selection 은 collapse 된다. composing commit guard 는 Home/End 를 bare 전용 집합으로만 확정 대상에 넣어(§9.3), Ctrl+Home/End 를 포함한 기존 8 키(`navigationOrControlKeys`)의 판정을 바꾸지 않는다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveBareKeyRoute` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:bareOnlyComposingGuardKeys` · `app/src/main/java/com/starpiece/docunote/domain/editor/CursorTarget.kt:MoveDirection`
 
-### 23.6 ExtendSelection 공유 사실과 DOCUNOTE-268 경계 [계약]
+### 23.6 ExtendSelection 과의 해상 공유와 미결선 경계 [계약]
 
-`executeMoveCursor` 와 `executeExtendSelection` 은 같은 `resolveCursorTarget`(따라서 §23.1~§23.5 의 Up/Down·LineStart/LineEnd 해상 전부)을 공유한다 — 도메인 계층에서는 `ExtendSelection(Direction(Up/Down))` 도 이미 동작 가능하다. 그러나 `EditorViewModel.dispatch` 의 Phase 2 goal X 주입은 `MoveCursor` 에만 걸려 있다(§11.2) — `ExtendSelection` 은 프로덕션 dispatch 지점이 없어(Shift+방향키 키 결선 자체가 아직 없다, §9.4) 주입 대상으로 삼지 않는다. Shift+방향키의 실제 키 결선과 selection 렌더링은 본 이슈 범위 밖 — **DOCUNOTE-268** 범위다. `executeExtendSelection` 의 `SelectionClamped` 갈래는 focus 를 다른 라인으로 끌어당길 수 있으므로 `goalXInContent` 를 항상 `null` 로 돌린다 — clamp 이전 라인 기준의 goal X 를 실으면 열이 어긋난 값이 슬롯에 남기 때문이다.
+`executeMoveCursor` 와 `executeExtendSelection` 은 같은 `resolveCursorTarget`(따라서 §23.1~§23.5 의 Up/Down·LineStart/LineEnd 해상 전부)을 공유한다 — 도메인 계층에서는 `ExtendSelection(Direction(Up/Down))` 도 이미 동작 가능하다. 그러나 `EditorViewModel.dispatch` 의 Phase 2 goal X 주입은 `MoveCursor` 에만 걸려 있다(§11.2) — `ExtendSelection` 은 프로덕션 dispatch 지점이 없어(Shift+방향키의 키 결선과 selection 렌더링이 아직 존재하지 않는다, §9.4) 주입 대상으로 삼지 않는다. `executeExtendSelection` 의 `SelectionClamped` 갈래는 focus 를 다른 라인으로 끌어당길 수 있으므로 `goalXInContent` 를 항상 `null` 로 돌린다 — clamp 이전 라인 기준의 goal X 를 실으면 열이 어긋난 값이 슬롯에 남기 때문이다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeExtendSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveCursorTarget`
 
