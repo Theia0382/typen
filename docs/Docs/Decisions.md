@@ -29,7 +29,7 @@
 | [ADR-0013](/Docs/Decisions/ADR-0013-ViewportCenterPivot채택) | Viewport center-pivot 채택 (origin=0 봉인 폐기) | Accepted | 2026-06-04 | Layout, Rendering, Gesture | 소급 — 역전 + 실제 오답 권고 사례 보유(재발 방지 실익 최대) |
 | [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속) | 제스처 엔진 presentation 귀속 (3단 분리) | Accepted | 2026-06-01 | Gesture, Element Control | 소급 — 대안 명기(InputMode 도메인화) + 무문서 모듈 결정 선등재 |
 | [ADR-0015](/Docs/Decisions/ADR-0015-3층문서위계채택HLD폐기) | 3층 문서 위계 채택 + HLD 폐기 (2층 명칭 "Spec" 유지) | Accepted | 2026-08-09 | 문서 체계 | 대안 2 + 문서군 전체 재편 (D1 흡수) |
-| [ADR-0016](/Docs/Decisions/ADR-0016-설계문서무버전단일파일체제) | 설계 문서의 무버전 단일 파일 + git 이력 체제 | Accepted | 2026-08-09 | 문서 체계 | 대안 3 + 워크스페이스 규약 파기 (전 위계 횡단) |
+| [ADR-0016](/Docs/Decisions/ADR-0016-설계문서무버전단일파일체제) | 설계 문서의 무버전 단일 파일 + git 이력 체제 | Accepted (Decision Outcome 3항 코드 KDoc 부분 — [ADR-0060](/Docs/Decisions/ADR-0060-코드KDoc의Spec인용무버전화) 로 부분 대체) | 2026-08-09 | 문서 체계 | 대안 3 + 워크스페이스 규약 파기 (전 위계 횡단) |
 | [ADR-0017](/Docs/Decisions/ADR-0017-신설문서군버전계보미도입) | 신설 문서군에 버전 계보를 도입하지 않음 | Accepted | 2026-08-09 | 문서 체계 | 대안 2 + 신설 문서군 전체의 관리 방식 규정 |
 | [ADR-0018](/Docs/Decisions/ADR-0018-결정근거의소유자는ADR) | 결정 근거의 소유자는 ADR (Spec 은 링크 절만) | Accepted | 2026-08-09 | 문서 체계 | 대안 3 + 2층 템플릿 필수 절 구성을 좌우 |
 | [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 (도메인 preset 필드 비영속) | Accepted | 2026-08-02 | Layout, Text Editor, UI | 소급 — 실질 대안 3개 + 되돌리기 비쌈(v2 최소 시그니처·.dnote 스키마) + 역전 오판이 실제 버그(DOCUNOTE-219)로 발현 |
@@ -72,6 +72,8 @@
 | [ADR-0056](/Docs/Decisions/ADR-0056-저장실패Snackbar의상주표출계약) | 저장 실패 Snackbar 의 상주 표출 계약 (action 은 continuation 을 재개하지 않는다) | Accepted | 2026-08-31 | UI 조립 (Editor) | 실질 대안 4개(상주형 / dismiss 제거 / 등장 구간 게이트 / 수용) + 투영 — seam — host content — hoist 위임 4 지점의 책임 분담 계약(모듈 횡단) + 게이트·하네스·Spec·AC 재범위를 동반해 되돌리기 비쌈 + 라이브러리 기본 배치의 인접 오탭을 수용 잔여로 확정한 UX 정책 + "왜 Snackbar 가 탭해도 안 사라지나" 는 6개월 뒤 반드시 다시 제기될 질문 |
 | [ADR-0057](/Docs/Decisions/ADR-0057-억제기준선의표출기간추적) | 억제 기준선의 표출 기간 추적 (ADR-0053 3항 캡처 시점 부분 대체) | Accepted | 2026-08-31 | UI 조립 (Editor) | ADR-0053 Decision Outcome 3항 "표출 개시 시점 캡처" 의 실질 변경이라 원장 등재 필수(결정 역전 행 — 부분 대체) + 실질 대안 2개(기간 추적 / 동결 명시화) + 판별자 축·재무장 기구 무역전 + "왜 X 를 눌렀는데 다시 뜨나 / 안 뜨나" 는 6개월 뒤 다시 제기될 질문 |
 | [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | Accepted | 2026-09-01 | Layout, Text Editor, UI 조립 (Editor), DI / Logging | 실질 대안 4개(규범 없음 / 도메인 자기 검증 / 편집 엔진 세대 통일 / 내용 해시 키) + 모듈 횡단 규약(fit 생산 · 표시 슬라이스 소비 · 엔진 세대 · 관측이 공유하는 이음매 보존 계약) + ADR-0038 규정 1 의 보장 범위 보완과 ADR-0055 잔여 재생성 경로 열거의 공백 보완(둘 다 본문 무수정 — 보완 선례 ADR-0050/0054) + 캐시 정합의 책임을 호출자 규율에서 구조로 옮기는 기준점 이동이라 되돌리기 비쌈 + "왜 렌더 엔진이 자기 캐시를 믿지 않는가 · 왜 재생성 뒤 편집 엔진을 갈아끼우지 않았는가" 는 6개월 뒤 반드시 다시 제기될 질문 |
+| [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 (ADR-0036 보완) | Accepted | 2026-09-02 | 렌더 파이프라인, Layout, Document Model, 문서 체계 | 실질 대안 2개(체인 행 추가 + 생산자 규칙 소유 / 하위 공간까지 렌더 명세에 명시) + keystone 좌표 규약이자 4문서 횡단(렌더 · Layout · Document Model · 조망) + 부재 필드에 얹힌 정의를 실존 심볼로 옮기는 기준점 이동 + "왜 체인 표에는 산식이 없고 레이아웃 명세에 있나" 는 6개월 뒤 다시 제기될 질문 |
+| [ADR-0060](/Docs/Decisions/ADR-0060-코드KDoc의Spec인용무버전화) | 코드 KDoc 의 Spec 인용 무버전화 (ADR-0016 Decision Outcome 3항 코드 KDoc 부분 대체) | Accepted | 2026-09-02 | 전 모듈 (코드 KDoc), 문서 체계 | 실질 대안 3개(무수정 / 오도 2파일만 / 전량) + ADR-0016 Decision Outcome 3항의 실질 변경이라 원장 등재 필수(부분 대체 행) + 전 모듈 횡단 인용 규약 + 절 번호 보존 부하를 1.47배로 올리는 귀결 |
 
 ## 번호 부여에 관한 기록
 
