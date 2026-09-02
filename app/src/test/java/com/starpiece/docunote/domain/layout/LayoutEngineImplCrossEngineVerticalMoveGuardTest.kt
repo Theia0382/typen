@@ -21,10 +21,8 @@ import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import org.junit.Test
 
 /**
- * 상하 이동의 세대 교차 가드(R2) + AC3(b) EMPTY entry 교차 격자 형상의 엔진 종단(`execute`) 판정.
- *
- * 두 축 모두 신 동작의 봉인이다 — pre-fix 트리에는 `resolveVerticalNeighbor`/`locateVisualLine`
- * 자체가 없어 RED 개념이 성립하지 않는다(구현 후 신설 API 위에서만 컴파일된다).
+ * 상하 이동의 세대 교차 가드(R2) + AC3(b) EMPTY entry 교차 격자 전진 종단 + 이음매 정합 종단
+ * (D8=B) — [EditorEngineImpl.execute] 관통 3 축 판정.
  *
  * # R2 — 세대 교차
  *
@@ -42,7 +40,17 @@ import org.junit.Test
  * 다른 격자로 등록해 middleChild 관점 `p2` entry 가 EMPTY 가 되는 형상)을 그대로 재사용해,
  * `LayoutEngine.resolveVerticalNeighbor` 단위 호출이 아니라 [EditorEngineImpl.execute] 관통
  * 호출로 같은 형상을 검증한다 — 전진이 EMPTY entry 에서 멈추지 않고(fail-loud 0) `middleChild`
- * 에서 `lastChild` 로 표시 페이지가 전이됨(`resolveCaretPosition` 권위)을 판정한다.
+ * 에서 `lastChild` 로 표시 페이지가 전이됨(`resolveCaretPosition` 권위)을 판정한다. 착지 offset
+ * 이 lastChild 의 raw 귀속 구간 안(경계 char 8)이라 재확인이 정합해 보정이 개입하지 않는 축이다.
+ *
+ * # 이음매 정합 종단 — execute 관통 보정 (D8=B)
+ *
+ * AC3(b) 와 같은 EMPTY entry 교차 격자 조립을 goalX 3,000 으로 질의해, 착지 offset 이 lastChild
+ * 의 raw 귀속 구간 밖(구조적으로는 middleChild 로 귀속)이라 **보정이 실제로 개입하는** 축을
+ * [EditorEngineImpl.execute] 관통으로 재확인한다 — 단위 축은
+ * [LayoutEngineImplVerticalNeighborTest] `h`·`AC7a`가 담당하고, 여기서는 `MoveCursor` 명령이
+ * 실제로 만드는 커서가 [EditorEngineImpl.queryCaretScreenPosition](Editor 소비 표면)으로
+ * 해상됨을 검증해 커맨드 dispatch 층의 배선 누락을 배제한다.
  */
 class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
 
@@ -160,11 +168,9 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         // 슬라이스의 다음 entry(p2, EMPTY)를 만나 건너뛰고 (c) 로 다음 페이지(lastChild)까지
         // 전진해 그 p2 entry(line0)에 착지한다. goalX 8,000 은 B 의 단일 9자 line 안에서
         // charOffset 8 로 역매핑되며(floor(8,000/1,000)=8), 이는 middleChild 의 flowRange
-        // 상한(char 7, 이음매)보다 크므로 lastChild 의 flowRange 안에 온전히 귀속된다 —
-        // [LayoutEngineImplVerticalNeighborTest.h] 의 리터럴(goalX 3,000 → offset 3)은
-        // middleChild flowRange 안(0 이상 7 미만)에 착지해 이 execute 판의 후행
-        // `resolveCaretPosition` 단언(구조적 flowRange 귀속과 traversal 의 렌더 귀속이 갈리는
-        // 이음매 경계 형상)과 충돌하므로 여기서는 채택하지 않는다.
+        // 상한(char 7, 이음매)보다 크므로 lastChild 의 flowRange 안에 온전히 귀속된다 — 재확인이
+        // 정합해 보정이 개입하지 않는 무보정 대조군이다. 역매핑이 middleChild flowRange 안(0 이상
+        // 7 미만)에 착지해 재확인이 불일치하는 예외 구간 레그는 아래 `AC7 seam` 이 담당한다.
         val cursor = Cursor(fixture.p1.id, 7)
         val down = fixture.editorB.execute(
             fixture.document,
@@ -179,6 +185,37 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         assertThat(down.goalXInContent).isEqualTo(8_000L)
 
         val caret = fixture.engineB.resolveCaretPosition(down.document, down.cursor.paragraphId, down.cursor.charOffset)
+        assertThat(caret).isNotNull()
+        assertThat(caret!!.pageId).isEqualTo(fixture.lastChild.id)
+    }
+
+    // ==================== 이음매 정합 종단 — execute 관통 보정 (D8=B) ====================
+
+    /**
+     * [LayoutEngineImplVerticalNeighborTest] `AC7a` 의 단위 축(goalX 3,000 스윕 점 하나)을
+     * [EditorEngineImpl.execute] 관통으로 재확인한다 — `resolveVerticalNeighbor` 산출이 아니라
+     * `MoveCursor` 명령이 실제로 만드는 커서가 [EditorEngineImpl.queryCaretScreenPosition]
+     * (Editor 소비 표면)으로 해상됨을 검증해, 단위 가드가 잡지 않는 커맨드 dispatch 층의 배선
+     * 누락을 배제한다.
+     */
+    @Test
+    fun `AC7 seam - execute Down through the seam mismatch corrects the raw offset before caret query`() {
+        val fixture = buildEmptyEntryChainFixture()
+
+        val cursor = Cursor(fixture.p1.id, 7)
+        val down = fixture.editorB.execute(
+            fixture.document,
+            cursor,
+            Selection.collapsed(cursor),
+            moveCursor(goalXInContent = 3_000L)
+        )
+
+        assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(down.cursor.paragraphId).isEqualTo(fixture.p2.id)
+        assertThat(down.cursor.charOffset).isEqualTo(7)
+        assertThat(down.goalXInContent).isEqualTo(3_000L)
+
+        val caret = fixture.editorB.queryCaretScreenPosition(down.document, down.cursor)
         assertThat(caret).isNotNull()
         assertThat(caret!!.pageId).isEqualTo(fixture.lastChild.id)
     }

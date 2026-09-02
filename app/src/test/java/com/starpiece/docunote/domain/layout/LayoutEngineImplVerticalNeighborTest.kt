@@ -296,9 +296,12 @@ class LayoutEngineImplVerticalNeighborTest {
      * 다음 entry(p2, EMPTY)를 만나 건너뛰고, (c) 로 다음 페이지(lastChild)까지 전진해 그 p2
      * entry(line 0)에 착지한다.
      *
-     * 기대 리터럴(goalX 3,000 → charOffset 3)은 구현 실행 결과가 아니라 독립 손계산이다 — B 의
+     * 기대 리터럴(goalX 3,000 → charOffset 7)은 구현 실행 결과가 아니라 독립 손계산이다 — B 의
      * p2 line 0 은 폭 9,000 EMU 단일 line(9자, W = 1,000 EMU/글자)이고 lineStart charOffset 은
-     * 0 이므로 `floor(3,000 / 1,000) = 3`.
+     * 0 이므로 역매핑은 `floor(3,000 / 1,000) = 3`. 이 3 은 구조적 귀속(`findParagraphLocation`)
+     * 으로는 middleChild(rawRange `[0,7)`)에 속해 후보 표시 페이지(lastChild)와 불일치하므로,
+     * lastChild 의 raw 구간 `[7, MAX)` 과의 교집합 `[3,9] ∩ [7,MAX) = [7,9]` 로 보정돼 7 이
+     * 된다.
      */
     @Test
     fun `h - a boundary-snap EMPTY entry under the querying engine's own grid is skipped`() {
@@ -322,12 +325,144 @@ class LayoutEngineImplVerticalNeighborTest {
 
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
         assertThat(neighbor.lineIndex).isEqualTo(0)
-        assertThat(neighbor.charOffset).isEqualTo(3)
+        assertThat(neighbor.charOffset).isEqualTo(7)
 
-        // 현행 거동 봉인 — 이 산출 커서(fixture.p2.id, offset 3)를 resolveCaretPosition 으로
-        // 재질의하면 middleChild 의 p2 entry 가 B 관점 EMPTY 라 IllegalStateException 이 된다
-        // (이 가드는 resolveVerticalNeighbor 반환값만 단언하고 표시 페이지는 재질의하지 않는다
-        // — 동작 변경·assertThrows 승격은 처분 확정 전이라 하지 않는다).
+        val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset)!!
+        assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
+        assertThat(caret.rect.top).isEqualTo(0L)
+    }
+
+    // ==================== AC7 이음매 정합 보정 — 후보 표시 페이지 재확인 + 귀속 구간 보정 (D8=B) ====================
+
+    /**
+     * 후보 라인 전체(goalX 0~6,000 EMU 7 점 스윕)가 산출 offset 을 lastChild 의 raw 귀속 구간
+     * `[7, MAX)` 과 교집합해 7 로 보정됨을 확인한다. 무보정 경계(goalX 7,000/8,000)는 역매핑
+     * 자체가 이미 raw 구간 안이라 보정이 개입하지 않음을 대조군으로 확인한다.
+     */
+    @Test
+    fun `AC7a - a sweep of goal X within the candidate line all corrects to the display page's raw range`() {
+        val fixture = LayoutEngineV2Fixtures.crossGridEmptyEntryChain()
+
+        for (goalX in 0L..6_000L step 1_000L) {
+            val neighbor = fixture.engineB.resolveVerticalNeighbor(
+                fixture.document, fixture.p1.id, 7, VerticalDirection.Down, goalX
+            )!!
+            assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
+            assertThat(neighbor.lineIndex).isEqualTo(0)
+            assertThat(neighbor.charOffset).isEqualTo(7)
+            val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset)!!
+            assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
+            assertThat(caret.rect.top).isEqualTo(0L)
+        }
+
+        // 무보정 경계 — 역매핑 자체가 이미 lastChild 의 raw 구간 [7, MAX) 안이면 보정이
+        // 개입하지 않는다 (기존 ⓗ AC3(b) 대조군과 같은 축).
+        val atSeven = fixture.engineB.resolveVerticalNeighbor(
+            fixture.document, fixture.p1.id, 7, VerticalDirection.Down, 7_000L
+        )!!
+        assertThat(atSeven.charOffset).isEqualTo(7)
+        val atEight = fixture.engineB.resolveVerticalNeighbor(
+            fixture.document, fixture.p1.id, 7, VerticalDirection.Down, 8_000L
+        )!!
+        assertThat(atEight.charOffset).isEqualTo(8)
+    }
+
+    /**
+     * 비말단 경계가 char 5 인 형상([5,4]) — 역매핑 c=5 는 lastChild 의 line 1 안(`[5,9]`)이라
+     * 교집합 clamp 전에는 이미 그 line 범위 안에 있어 보이지만, 구조적 귀속(`findParagraphLocation`)
+     * 은 여전히 middleChild 를 골라 재확인이 불일치한다 — 보정 없이는 caret 이 middleChild 로
+     * 조용히 오배치된다(예외 없는 무음 오답).
+     */
+    @Test
+    fun `AC7b - a non-terminal boundary at char 5 is corrected instead of silently landing on the wrong child`() {
+        val fixture = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
+            p2LayoutUnderB = { segmentedLineLayout(it, List(2) { 50_000L }, charSplits = listOf(5, 4)) }
+        )
+
+        val neighbor = fixture.engineB.resolveVerticalNeighbor(
+            fixture.document, fixture.p2.id, 0, VerticalDirection.Down, 0L
+        )!!
+
+        assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
+        assertThat(neighbor.lineIndex).isEqualTo(1)
+        assertThat(neighbor.charOffset).isEqualTo(7)
+        val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset)!!
+        assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
+        assertThat(caret.rect.top).isEqualTo(0L)
+    }
+
+    /**
+     * 말단 line 이 1자([8,1]) — 역매핑 c=3 은 middleChild 로 귀속돼 불일치하고, 보정 교집합은
+     * line 0 이 비말단이라 `caretOffsetAtLineEnd = 8-1 = 7` 로 clamp 돼 `[0,7] ∩ [7,MAX) = [7,7]`
+     * 한 점으로 좁혀진다 — Option A(2 칸 점프) 없이 정확히 7 로 보정된다.
+     */
+    @Test
+    fun `AC7c - a 1-char terminal line boundary corrects without a 2-slot jump`() {
+        val fixture = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
+            p2LayoutUnderB = { segmentedLineLayout(it, List(2) { 50_000L }, charSplits = listOf(8, 1)) }
+        )
+
+        val neighbor = fixture.engineB.resolveVerticalNeighbor(
+            fixture.document, fixture.p1.id, 7, VerticalDirection.Down, 3_000L
+        )!!
+
+        assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
+        assertThat(neighbor.lineIndex).isEqualTo(0)
+        assertThat(neighbor.charOffset).isEqualTo(7)
+        val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset)!!
+        assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
+    }
+
+    /**
+     * chain 뒤에 이어붙은 4번째 [com.starpiece.docunote.domain.document.model.PermanentPage] 의
+     * 첫 문단에서 Up 으로 진입해도 같은 보정이 성립함을 확인한다 — 후보 탐색이 (c) 로 lastChild
+     * 까지 전진(fromLast)하는 경로도 (a-Up)/(a-Down) 과 같은 `displayPageId` 공급을 받는다.
+     */
+    @Test
+    fun `AC7f - Up crossing from a trailing page into the chain also corrects via the same raw range`() {
+        val fixture = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
+            trailingPageParagraphTexts = listOf("XYZ")
+        )
+        val trailingPage = fixture.trailingPage!!
+        val trailingParagraph = trailingPage.flow.paragraphs.first()
+
+        assertThat(fixture.document.pages.size).isEqualTo(4)
+        assertThat(fixture.document.pages[3].id).isEqualTo(trailingPage.id)
+
+        for (goalX in 0L..6_000L step 1_000L) {
+            val neighbor = fixture.engineB.resolveVerticalNeighbor(
+                fixture.document, trailingParagraph.id, 0, VerticalDirection.Up, goalX
+            )!!
+            assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
+            assertThat(neighbor.lineIndex).isEqualTo(0)
+            assertThat(neighbor.charOffset).isEqualTo(7)
+            val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset)!!
+            assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
+            assertThat(caret.rect.top).isEqualTo(0L)
+        }
+    }
+
+    /**
+     * (방어 분기, R1) 비말단 0 자 줄에서 보정 교집합이 공집합이 되는 경로 — B 의 p2 격자를
+     * `[7,0,2]`(line 1 이 char 7 에서 시작·종료하는 비말단 0 자 줄)로 등록하면, middleChild 관점
+     * p2 line 1 의 `[lineStartCharOffset, caretOffsetAtLineEnd] = [7,7]` 이 middleChild 의 raw
+     * 구간 `[0,7)`(`last = 6`)과 겹치지 않는다 — `lo(7) > hi(6)`. 이 경로는 예외를 던지지 않고
+     * 역매핑값을 그대로 반환한다(보정 미개입) — 그 값을 소비 시점에 재질의하면 여전히 fail-loud
+     * 할 수 있음이 현행 거동으로 남는다(D8=B 의 범위 밖, layout-engine spec §10.1).
+     */
+    @Test
+    fun `AC7d - a non-terminal zero-char line reaches the empty-intersection guard and returns the raw offset unchanged`() {
+        val fixture = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
+            p2LayoutUnderB = { segmentedLineLayout(it, List(3) { 50_000L }, charSplits = listOf(7, 0, 2)) }
+        )
+
+        val neighbor = fixture.engineB.resolveVerticalNeighbor(
+            fixture.document, fixture.p2.id, 3, VerticalDirection.Down, 0L
+        )!!
+
+        assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
+        assertThat(neighbor.lineIndex).isEqualTo(1)
+        assertThat(neighbor.charOffset).isEqualTo(7)
     }
 
     // ==================== ⓘ 문단 미발견 — fail-loud (P22, null 이 아니다) ====================

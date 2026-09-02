@@ -194,16 +194,24 @@ interface LayoutEngine {
      * 전제는 [VisualLineBounds] 참조). 산출
      * charOffset 은 `[lineStartCharOffset, caretOffsetAtLineEnd]` 안이다 — goalXInContent 가 대상
      * 라인 width 이상이면 `caretOffsetAtLineEnd`(비말단 라인은 `endCharOffset - 1`), 아니면
-     * [hitTestText] 와 같은 X→offset 산식 (floor).
+     * [hitTestText] 와 같은 X→offset 산식 (floor). 산출 offset 이 후보 라인의 표시 페이지로
+     * 귀속되지 않으면([resolveCaretPosition] 의 문단 위치 해상이 다른 표시 페이지를 고르는 교차
+     * 세대 이음매 형상) 같은 라인 안에서 그 페이지의 raw 귀속 구간과의 교집합 중 가장 가까운
+     * offset 으로 보정한다 — 착지 라인은 바뀌지 않고 X 만 이동하며, goal X 는 입력값 그대로
+     * 보존된다.
      *
      * 입력 문단이 Document 안에 없거나, 입력 커서가 놓인 표시 페이지의 슬라이스에서 그 문단 entry 가
      * 없거나 EMPTY 이면 [resolveCaretPosition] 과 같은 불변식 위반이므로 fail-loud
      * ([IllegalStateException]) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다.
      *
-     * 산출 커서의 표시 페이지 정합은 이 질의가 보장하지 않는다. 후보 탐색은 표시 슬라이스(렌더
-     * 귀속)를 순회하는 반면 [resolveCaretPosition] 의 findParagraphLocation 은 flowRange(구조적
-     * 귀속)를 쓰므로, 두 귀속이 갈리는 교차 세대 이음매 형상에서는 산출 커서가 그 문단의 EMPTY
-     * entry 페이지로 해상돼 fail-loud 가 될 수 있다.
+     * **산출 커서의 표시 페이지 정합**: 산출 커서는 **같은 [LayoutEngine] 인스턴스**(같은 line
+     * 격자)의 [resolveCaretPosition] 이 고르는 표시 페이지와 정합한다 — 후보 라인이 발견된 표시
+     * 페이지와 산출 offset 의 귀속 페이지가 같음을 질의 안에서 재확인하고, 어긋나면 위 보정으로
+     * 맞춘다. 이 보장은 후보 라인의 char 구간과 그 표시 페이지의 귀속 구간이 겹치는 형상(경계
+     * 스냅이 EMPTY entry 를 만드는 교차 세대 축)에서 성립하며, 한 line 이 두 페이지에 중복/결락
+     * 배정되는 격자 발산(dup/loss)은 범위 밖이다 — 그 축에서는 보정 없이 역매핑값을 그대로
+     * 돌려주고 크래시는 없다. 다른 인스턴스(재생성으로 line 격자가 갈린 렌더 엔진)가 같은 커서를
+     * 해상할 때 고르는 표시 페이지는 이 보장의 범위 밖이다.
      *
      * @param document 입력 Document
      * @param paragraphId 현재 커서가 놓인 paragraph 식별자
@@ -212,7 +220,8 @@ interface LayoutEngine {
      * @param goalXInContent 보존할 목표 X 좌표 (contentArea-local EMU)
      * @return [VisualLineNeighbor], 또는 null (그 방향으로 더 이상 시각 라인이 없음 — 문서 끝)
      * @throws IllegalStateException 입력 (document, paragraphId, charOffset) 이 표시 슬라이스
-     *         불변식을 위반한 경우 (문단 미발견 / entry 부재 / EMPTY)
+     *         불변식을 위반한 경우 (문단 미발견 / entry 부재 / EMPTY), 또는 질의 안에서 얻은
+     *         표시 페이지 식별자가 `document.pages` 에서 사라진 내부 모순
      */
     fun resolveVerticalNeighbor(
         document: Document,

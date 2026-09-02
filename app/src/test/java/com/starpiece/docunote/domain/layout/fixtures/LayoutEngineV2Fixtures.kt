@@ -324,11 +324,21 @@ internal object LayoutEngineV2Fixtures {
      * `h` 와 `LayoutEngineImplCrossEngineVerticalMoveGuardTest` AC3(b) 가 이 조립을 공유한다
      * (복제 재생성 방지).
      *
+     * @param p2LayoutUnderB `p2` 를 B 관점 격자에 등록할 [ParagraphLineLayout] (default: 단일
+     *        9자 line — A 의 `[4,3,2]` 와 발산하는 현행 형상)
+     * @param trailingPageParagraphTexts 비어있지 않으면 chain 뒤에 각 텍스트를 단일 line 으로
+     *        가진 [PermanentPage] 1개를 추가한다 (breakerA·breakerB 양쪽에 등록)
+     * @param breakerBDecorator `engineB` 의 [ILineBreaker] 를 감싼다 (기본값 항등)
      * @return chain 조립 결과 — [CrossGridEmptyEntryChain.engineB] 는 발산 격자로 조회하는 냉
      *         엔진, [CrossGridEmptyEntryChain.middleChild] / [CrossGridEmptyEntryChain.lastChild]
-     *         는 그 위에서 관측된 자식 [EphemeralPage] 2개.
+     *         는 그 위에서 관측된 자식 [EphemeralPage] 2개, [CrossGridEmptyEntryChain.trailingPage]
+     *         는 [trailingPageParagraphTexts] 가 비어있지 않을 때만 채워지는 후속 [PermanentPage].
      */
-    fun crossGridEmptyEntryChain(): CrossGridEmptyEntryChain {
+    fun crossGridEmptyEntryChain(
+        p2LayoutUnderB: (Paragraph) -> ParagraphLineLayout = { segmentedLineLayout(it, listOf(50_000L)) },
+        trailingPageParagraphTexts: List<String> = emptyList(),
+        breakerBDecorator: (ILineBreaker) -> ILineBreaker = { it }
+    ): CrossGridEmptyEntryChain {
         val chainHeight = 220_000L
         fun threeLineUniform(p: Paragraph) = segmentedLineLayout(p, List(3) { 50_000L })
 
@@ -343,26 +353,42 @@ internal object LayoutEngineV2Fixtures {
             pageSettings = smallPageSettings(heightEmu = chainHeight),
             paragraphs = listOf(p0, p1, p2)
         )
+
+        val breakerB = RegistryLineBreaker()
+        breakerB.register(p0, threeLineUniform(p0))
+        breakerB.register(p1, threeLineUniform(p1))
+        breakerB.register(p2, p2LayoutUnderB(p2)) // 단일 9자 line(default) — A 의 [4,3,2] 와 발산
+
+        val trailingParagraphs = trailingPageParagraphTexts.map { paragraph(text = it) }
+        trailingParagraphs.forEach { tp ->
+            val singleLine = segmentedLineLayout(tp, listOf(50_000L))
+            breakerA.register(tp, singleLine)
+            breakerB.register(tp, singleLine)
+        }
+        val trailingPage = if (trailingParagraphs.isNotEmpty()) {
+            permanentPage(pageSettings = smallPageSettings(heightEmu = chainHeight), paragraphs = trailingParagraphs)
+        } else {
+            null
+        }
+        val pages = if (trailingPage != null) listOf(page, trailingPage) else listOf(page)
+
         val engineA = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = breakerA,
             cacheConfig = LayoutCacheConfig.default()
         )
-        val laidOut = engineA.layoutDocument(document(pages = listOf(page)))
+        val laidOut = engineA.layoutDocument(document(pages = pages))
         val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
         require(parent.ephemeralPageIds.size == 2) {
             "fixture precondition: expected 2 ephemeral children, got ${parent.ephemeralPageIds.size}"
         }
         val middleChild = laidOut.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
         val lastChild = laidOut.pages.first { it.id == parent.ephemeralPageIds[1] } as EphemeralPage
+        val laidOutTrailingPage = trailingPage?.let { tp -> laidOut.pages.first { it.id == tp.id } as PermanentPage }
 
-        val breakerB = RegistryLineBreaker()
-        breakerB.register(p0, threeLineUniform(p0))
-        breakerB.register(p1, threeLineUniform(p1))
-        breakerB.register(p2, segmentedLineLayout(p2, listOf(50_000L))) // 단일 9자 line — A 의 [4,3,2] 와 발산
         val engineB = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
-            lineBreaker = breakerB,
+            lineBreaker = breakerBDecorator(breakerB),
             cacheConfig = LayoutCacheConfig.default()
         )
 
@@ -373,7 +399,8 @@ internal object LayoutEngineV2Fixtures {
             lastChild = lastChild,
             p0 = p0,
             p1 = p1,
-            p2 = p2
+            p2 = p2,
+            trailingPage = laidOutTrailingPage
         )
     }
 }
@@ -381,12 +408,16 @@ internal object LayoutEngineV2Fixtures {
 /**
  * [LayoutEngineV2Fixtures.crossGridEmptyEntryChain] 의 조립 결과.
  *
- * @property document 오버플로가 이미 반영된 [Document] (parent + middleChild + lastChild).
- * @property engineB `p2` 를 단일 9자 line 으로 등록한 발산 격자 조회용 냉 엔진.
+ * @property document 오버플로가 이미 반영된 [Document] (parent + middleChild + lastChild, 필요 시
+ *           [trailingPage] 포함).
+ * @property engineB `p2` 를 발산 격자로 등록한 조회용 냉 엔진 (`p2LayoutUnderB`·`breakerBDecorator`
+ *           반영).
  * @property middleChild 이음매 경계 char 7 이전 자식 [EphemeralPage] — `p2` entry 가 [engineB]
- *           관점에서 EMPTY.
+ *           관점에서 EMPTY(default 격자 한정 — 다른 `p2LayoutUnderB` 로는 달라질 수 있다).
  * @property lastChild 이음매 경계 char 7 이후 자식 [EphemeralPage] — `p2` entry 가 [engineB]
- *           관점에서 non-EMPTY.
+ *           관점에서 non-EMPTY(default 격자 한정).
+ * @property trailingPage `trailingPageParagraphTexts` 가 비어있지 않을 때만 채워지는 chain 뒤
+ *           [PermanentPage], 그 외 null.
  */
 internal data class CrossGridEmptyEntryChain(
     val document: Document,
@@ -395,7 +426,8 @@ internal data class CrossGridEmptyEntryChain(
     val lastChild: EphemeralPage,
     val p0: Paragraph,
     val p1: Paragraph,
-    val p2: Paragraph
+    val p2: Paragraph,
+    val trailingPage: PermanentPage? = null
 )
 
 // =============================================================
