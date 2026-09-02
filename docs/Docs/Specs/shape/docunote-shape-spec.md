@@ -21,7 +21,7 @@
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Shape Spec §N" 이 성립하기 위한 전제)
 - `PageElement` 공통 invariant(I-PE1)는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Shape 자체 invariant 는 I-SE1(§2.1) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
-- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §3.4 Outbound 로만 표현한다.
+- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) §4.2 모듈 표이며, 본 문서는 자기 모듈의 의존 관계를 §3.4 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
 ---
@@ -151,7 +151,7 @@ sequenceDiagram
 
 ### 2.1 ShapeElement [목표 설계]
 
-**파일**: `domain/document/model/ShapeElement.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt`
 
 `ShapeElement`는 `PageElement` sealed interface의 자식 (3종 중 2번째: StrokeElement / **ShapeElement** / ImageElement)이며, `Page.overlays` 리스트에 보관됩니다.
 
@@ -209,7 +209,7 @@ init {
 
 ### 2.2 ShapeGeometry [목표 설계]
 
-**파일**: `domain/shape/model/ShapeGeometry.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt`
 
 ```kotlin
 @Serializable
@@ -243,7 +243,7 @@ data class ShapeGeometry(
 
 ### 2.3 ShapeStyle / LineStyle / FillStyle [목표 설계]
 
-**파일**: `domain/shape/model/ShapeStyle.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt`
 
 ```kotlin
 @Serializable
@@ -297,7 +297,7 @@ data class FillStyle(
 
 ### 2.5 ShapeType [목표 설계]
 
-**파일**: `domain/shape/model/ShapeType.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt`
 
 ```kotlin
 @Serializable
@@ -323,7 +323,7 @@ enum class ShapeType(
 
 ### 2.6 ElementTransform [목표 설계]
 
-**파일**: `domain/layout/model/ElementTransform.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt`
 
 Shape / Image 등 다양한 요소 타입에서 공통으로 사용하는 아핀 변환 데이터 클래스입니다. Shape Module 전용이 아닌 **Layout Module 공유 인프라**입니다.
 
@@ -354,7 +354,7 @@ data class ElementTransform(
 
 ### 2.7 RectEMU.ensurePositive() [목표 설계]
 
-**파일**: `domain/layout/model/RectEMU.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt`
 
 단일 점 도형이나 동일 좌표 시작점/끝점의 경우 `calculateBounds()`가 `width = 0` 또는 `height = 0`인 `RectEMU`를 산출할 수 있습니다. `ensurePositive()`는 I-PE1 invariant (`bounds.width > 0 && bounds.height > 0`)를 보장하기 위해 `RectEMU.EPSILON` (1 EMU = 1/914400 inch, 시각적 영향 0) padding을 적용합니다.
 
@@ -379,7 +379,7 @@ fun ensurePositive(): RectEMU {
 
 ### 3.1 ShapeEngine interface [계약]
 
-**파일**: `domain/shape/ShapeEngine.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt`
 
 ```kotlin
 interface ShapeEngine {
@@ -401,7 +401,7 @@ interface ShapeEngine {
 
 ### 3.2 ShapeEngineImpl [목표 설계]
 
-**파일**: `domain/shape/ShapeEngineImpl.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngineImpl.kt`
 
 ```kotlin
 class ShapeEngineImpl : ShapeEngine {
@@ -457,7 +457,7 @@ Shape Module 이 의존하는 타 모듈 API입니다. §1.1 이 열거하던 "�
 | `CoordinateSystem.emuToPixel` / `pointToPixel` (EMU ↔ pixel 변환) | [Layout Engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | `DnoteDocumentSerializer` (.dnote 직렬화 / 영속화) | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:DnoteDocumentSerializer` |
 | `DefaultPageRenderer` (텍스트 / 손글씨 / 이미지 sub-renderer 합성) | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
-| `EditorInputLayer` (사용자 pointer event 추적 · 라우팅) | 전담 Spec 없음 — [Overview](/Docs/Overview) §4.1 모듈 지도 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
+| `EditorInputLayer` (사용자 pointer event 추적 · 라우팅) | 전담 Spec 없음 — [Overview](/Docs/Overview) §4.2 모듈 표 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
 | `EditorEngine` / `EditorCommand` (Document mutation — Page.overlays 추가 / 교체 / 제거) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:EditorEngine` |
 | `LayoutEngine` (페이지 나누기 / 합치기 시 overlay 좌표계 변환, hit test) | [Layout Engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` |
 
@@ -469,7 +469,7 @@ Shape Module 이 제공하는 API(Inbound)는 §3.3 입니다.
 
 ### 4.1 책임 [계약]
 
-**파일**: `application/viewmodel/ShapeViewModel.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt`
 
 `ShapeViewModel` 은 도형 모듈의 Application Layer 컴포넌트입니다. 선택 / 이동 / 크기 조절 / 회전 / 삭제 등 element 공통 조작은 멤버로 보유하는 `ElementTransformController<ShapeElement>` 가 단일 소유(SSoT)하며, 본 ViewModel 은 그 표면을 read-only forward 합니다. ViewModel 잔존 책임은 도형 *고유* 영역입니다:
 
@@ -595,7 +595,7 @@ data class LiveShapeState(
 
 ### 5.1 ShapeRenderer interface [계약]
 
-**파일**: `presentation/rendering/ShapeRenderer.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt`
 
 ```kotlin
 interface ShapeRenderer {
@@ -621,7 +621,7 @@ interface ShapeRenderer {
 
 ### 5.2 ShapeRendererImpl [계약]
 
-**파일**: `presentation/shape/rendering/ShapeRendererImpl.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/presentation/shape/rendering/ShapeRendererImpl.kt`
 
 ```kotlin
 class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
@@ -671,7 +671,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 
 ### 5.3 ShapeLayer Composable [목표 설계]
 
-**파일**: `presentation/compose/screens/layers/ShapeLayer.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt`
 
 ```kotlin
 @Composable
@@ -769,7 +769,7 @@ geometry (SSoT)
 
 ## 7. DI Configuration [목표 설계]
 
-**파일**: `di/ViewModelModule.kt`, `di/EditorDependencies.kt`
+**파일**: `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt`, `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt`
 
 ```mermaid
 graph TB

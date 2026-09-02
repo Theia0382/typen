@@ -103,7 +103,7 @@ flowchart TD
 
 `StrokeElement`는 `PageElement` sealed interface의 자식으로, 손글씨 스트로크를 나타냅니다.
 
-**패키지**: `com.starpiece.docunote.domain.document.model`
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/document/model/`
 
 ```kotlin
 @Serializable
@@ -146,7 +146,7 @@ StrokeElement.create(
 
 터치/스타일러스 이벤트에서 하나의 포인트를 나타냅니다.
 
-**패키지**: `com.starpiece.docunote.domain.handwriting.model`
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/`
 
 ```kotlin
 @Serializable
@@ -301,7 +301,7 @@ enum class EraserMode {
 
 ### 3.2 DeterministicBrush object [계약]
 
-**패키지**: `com.starpiece.docunote.domain.handwriting.brush`
+**패키지**: `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/`
 
 `DeterministicBrush`는 Kotlin `object` (싱글톤)로, PenType별 BrushProfile 캐시를 유지하고 결정론적 선 굵기를 계산합니다.
 
@@ -359,7 +359,7 @@ effectiveWidth = 10.0 * 1.0 * 3.0 = 30.0 pt
 
 ### 4.1 책임 [목표 설계]
 
-**패키지**: `com.starpiece.docunote.application.viewmodel`
+**패키지**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/`
 
 | 책임 | 설명 |
 |------|------|
@@ -478,7 +478,7 @@ discriminant = b^2 - 4ac
 
 ### 5.1 StrokeRenderer Interface [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.rendering`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/`
 
 ```kotlin
 interface StrokeRenderer {
@@ -492,7 +492,7 @@ interface StrokeRenderer {
 
 ### 5.2 HandwritingRenderer [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.handwriting.rendering`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/handwriting/rendering/`
 
 `StrokeRenderer` interface의 표준 구현체.
 
@@ -517,7 +517,7 @@ class HandwritingRenderer(private val dpi: Float) : StrokeRenderer
 
 ### 5.3 StrokePathGenerator [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.rendering`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/`
 
 StrokePoint 리스트를 Android Path로 변환합니다. 두 가지 Path 생성 경로를 제공합니다.
 
@@ -598,7 +598,7 @@ cubicTo(CP1, CP2, to)
 
 ### 5.4 BrushPathBuilder [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.compose.screens.layers`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/`
 
 실시간 preview (InkPreviewLayer)와 영구 stroke (HandwritingRenderer)의 Path/Paint 산출 **단일 SSoT**.
 
@@ -629,7 +629,7 @@ internal object BrushPathBuilder
 |---------|-------|----------|-------|-------|
 | PEN | STROKE | ROUND/ROUND | `calculateWidth(pressure=0f)` → `pointToPixel` | 255 |
 | PRESSURE_PEN | FILL | (불필요) | (path 안 인코딩) | 255 |
-| HIGHLIGHTER | STROKE | ROUND/ROUND | `calculateWidth(pressure=0f)` × 3.0x → `pointToPixel` | 128 |
+| HIGHLIGHTER | STROKE | ROUND/ROUND | `calculateWidth(pressure=0f)` → `pointToPixel` (3.0 배는 `calculateWidth` 안 `widthMultiplier` 에 이미 포함 — §2.5 표·§3.3) | 128 |
 | ERASER | (false return) | - | - | - |
 
 alpha 값 정의: §2.5 표.
@@ -638,7 +638,7 @@ alpha 값 정의: §2.5 표.
 
 ### 5.5 InkPreviewLayer [목표 설계]
 
-**패키지**: `com.starpiece.docunote.presentation.compose.screens.layers`
+**패키지**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/`
 
 Compose `@Composable` 함수로, 사용자 펜 입력 중 실시간 stroke preview를 시각화합니다.
 
@@ -827,7 +827,7 @@ graph TD
 
 | Spec | 관련 내용 |
 |------|-----------|
-| [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9.1·§3.9 | StrokeElement, PageElement |
+| [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9.1·§3.9·§3.13.3 | StrokeElement, PageElement, StrokePoint |
 | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §6.6 | StrokeElement wire format (`@SerialName("stroke")` discriminator) |
 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.3 | StrokeRenderer interface, sub-renderer 계약 |
 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.1 | `EditorCommand.AddOverlay` / `RemoveOverlay` dispatch 정책 |
@@ -843,7 +843,8 @@ graph TD
 | `BrushProfile` | PenType 별 결정론적 렌더링 파라미터 값 타입(`minWidthFactor`/`maxWidthFactor`/`widthMultiplier`/`alpha`/`usePressure`) — `DeterministicBrush` 가 캐시하는 SSoT (§2.5·§3) |
 | tangent-continuous cap | 외곽선 끝에서 접선 방향을 따라가는 `cubicTo` 캡(`k = distance * 0.75`) — variable-width outline path 양 끝의 G1 연속(접선 연속)을 보장한다 (§5.3.4) |
 | `EraserMode` | 지우개 삭제 단위 식별자 — `STROKE_GROUP`(획 단위, 구현됨) / `PARTIAL`(개별 Stroke 단위, 미구현) (§2.7) |
-| 결정론적 브러시 | 동일 입력(baseWidth, pressure, PenType)에 항상 동일한 선 굵기를 산출하는 알고리즘 정책 — IEEE 754 기본 산술만 사용해 크로스 플랫폼 결과 일관성을 보장한다. 횡단 정의는 [Overview](/Docs/Overview) §5.6 참고 (§3) |
+
+컨텍스트 횡단 용어(결정론적 브러시 등)의 정의는 [Overview](/Docs/Overview) §5.6 이 소유하며 여기서 중복 정의하지 않는다 — 본 표는 모듈 고유 용어만 싣는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:LiveStrokeState` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/BrushProfile.kt:BrushProfile` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokePathGenerator.kt:StrokePathGenerator` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserMode.kt:EraserMode` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/DeterministicBrush.kt:DeterministicBrush`
 

@@ -56,7 +56,7 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 | **H. Hit Test** | (PageId, PointEMU) → (paragraph, run, charOffset) 또는 (PageElement) 매핑 |
 | **I. cursor / selection 위치 query** | Editor 가 (paragraphId, charOffset) 으로 실 좌표 조회 |
 | **J. PermanentPage 사이의 흐름 격리** | 한 PermanentPage 의 reflow 가 다른 PermanentPage 의 layout 호출 안 함 |
-| **K. 캐싱** | 문단 lineLayout(`ParagraphLineLayout`) / Page boundary metric 캐시 + 무효화. baseline·텍스트 높이는 `ITextMeasurement` 위임(§12.2) |
+| **K. 캐싱** | 문단 lineLayout(`ParagraphLineLayout`) / Page boundary metric 캐시 + 무효화. baseline·텍스트 높이는 `ITextMeasurement` 위임(§12.2). 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/cache/LineLayoutCache.kt:LineLayoutCache` · `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` |
 
 ### 1.3 핵심 설계 원칙 [계약]
 
@@ -75,7 +75,7 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 | 항목 | 단위 | 비고 |
 |------|------|------|
 | Page-local 좌표 원점 | EMU | Page 좌상단 = `(0, 0)` |
-| TextBlock-local 좌표 원점 | EMU | PermanentPage 의 contentArea 좌상단 = `(0, 0)` — 코드 용어 contentArea-local EMU (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice`) |
+| TextBlock-local 좌표 원점 | EMU | 정의 정본은 [Overview](/Docs/Overview) §5.6 — 코드 용어 contentArea-local EMU (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice`) |
 | `contentArea` | RectEMU | `RectEMU(left=margins.left, top=margins.top, right=pageSize.widthEmu-margins.right, bottom=pageSize.heightEmu-margins.bottom)` |
 | 문단 배치 Y (TextBlock-local) | EMU | `PageTextSlice.topYInContent` — spaceBefore 가산 후 첫 표시 line 상단 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:topYInContent`) |
 | line 내 baseline | EMU (line-local) | `ParagraphLineLayout.baselineOffset` — line.top 상대 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout`) |
@@ -417,7 +417,7 @@ PermanentPage `P` 의 `flow.paragraphs` 가 contentArea.height 를 초과하면 
 
 자동 생성 알고리즘은 char-level FlowRange 를 인자로 다룹니다 — `FlowRange(startParaIndex, startCharInPara, endParaIndex, endCharInPara)` 의 4 필드 모두를 분배 산출에 사용합니다. `textLength` 가 0 인 paragraph (Run 0 개, 또는 zero-length carrier Run 1 개) 의 char range 는 `(i, 0) → (i+1, 0)` 으로 표현됩니다 (paragraph 자체의 boundary 는 paragraph 인덱스 +1, char offset 0).
 
-코드 대응: `domain/layout/LayoutEngineImpl.kt:autoCreateForPermanentPage`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:autoCreateForPermanentPage`
 
 **의사코드**:
 
