@@ -38,8 +38,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import com.starpiece.docunote.domain.layout.model.VerticalDirection
-import com.starpiece.docunote.domain.layout.model.VerticalNeighbor
-import com.starpiece.docunote.domain.layout.model.VisualLineLocation
+import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
+import com.starpiece.docunote.domain.layout.model.VisualLineBounds
 
 /**
  * Page-First Domain Model 의 LayoutEngine 표준 구현.
@@ -4581,7 +4581,7 @@ class LayoutEngineImpl(
         document: Document,
         paragraphId: ParagraphId,
         charOffset: Int
-    ): VisualLineLocation? {
+    ): VisualLineBounds? {
         val location = findParagraphLocation(document, paragraphId, charOffset) ?: return null
         val paragraph = location.containingPermanentPage.flow.paragraphs[location.paraIndexInPermanentPage]
         val contentArea = computeContentArea(location.displayPage.pageSettings)
@@ -4590,7 +4590,7 @@ class LayoutEngineImpl(
         val line = lineLayout.lines.getOrNull(lineIndex) ?: return null
         val lineStart = lineLayout.lineStartCharOffset(lineIndex)
         val x = computeXOffsetInLine(line, (charOffset - lineStart).coerceAtLeast(0))
-        return VisualLineLocation(
+        return VisualLineBounds(
             paragraphId = paragraphId,
             lineIndex = lineIndex,
             lineStartCharOffset = lineStart,
@@ -4622,7 +4622,7 @@ class LayoutEngineImpl(
         charOffset: Int,
         direction: VerticalDirection,
         goalXInContent: Long
-    ): VerticalNeighbor? {
+    ): VisualLineNeighbor? {
         val location = findParagraphLocation(document, paragraphId, charOffset)
             ?: error(
                 "resolveVerticalNeighbor: paragraph not found (paragraphId=${paragraphId.raw}, " +
@@ -4707,7 +4707,7 @@ class LayoutEngineImpl(
                     targetLayout.caretOffsetAtLineEnd(candidate.lineIndex)
                 )
         }
-        return VerticalNeighbor(targetParagraph.id, candidate.lineIndex, resolvedCharOffset)
+        return VisualLineNeighbor(targetParagraph.id, candidate.lineIndex, resolvedCharOffset)
     }
 
     /**

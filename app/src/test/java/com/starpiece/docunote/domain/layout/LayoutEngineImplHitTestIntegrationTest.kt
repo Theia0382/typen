@@ -609,7 +609,7 @@ class LayoutEngineImplHitTestIntegrationTest {
             document: Document,
             paragraphId: ParagraphId,
             charOffset: Int
-        ): com.starpiece.docunote.domain.layout.model.VisualLineLocation? = null
+        ): com.starpiece.docunote.domain.layout.model.VisualLineBounds? = null
 
         override fun resolveVerticalNeighbor(
             document: Document,
@@ -617,7 +617,7 @@ class LayoutEngineImplHitTestIntegrationTest {
             charOffset: Int,
             direction: com.starpiece.docunote.domain.layout.model.VerticalDirection,
             goalXInContent: Long
-        ): com.starpiece.docunote.domain.layout.model.VerticalNeighbor? = null
+        ): com.starpiece.docunote.domain.layout.model.VisualLineNeighbor? = null
 
         override fun invalidateAllCaches() {
             // no-op

@@ -38,8 +38,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import com.starpiece.docunote.domain.layout.model.VerticalDirection
-import com.starpiece.docunote.domain.layout.model.VerticalNeighbor
-import com.starpiece.docunote.domain.layout.model.VisualLineLocation
+import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
+import com.starpiece.docunote.domain.layout.model.VisualLineBounds
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
@@ -1236,7 +1236,7 @@ internal class StubLayoutEngine : LayoutEngine {
         document: Document,
         paragraphId: ParagraphIdAlias,
         charOffset: Int
-    ): VisualLineLocation? {
+    ): VisualLineBounds? {
         locateVisualLineCalls.add(ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset))
         return null
     }
@@ -1250,7 +1250,7 @@ internal class StubLayoutEngine : LayoutEngine {
         charOffset: Int,
         direction: VerticalDirection,
         goalXInContent: Long
-    ): VerticalNeighbor? {
+    ): VisualLineNeighbor? {
         resolveVerticalNeighborCalls.add(
             ResolveVerticalNeighborCall(
                 paragraphId = paragraphId,

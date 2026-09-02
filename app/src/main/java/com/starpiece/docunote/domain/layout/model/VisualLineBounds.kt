@@ -32,9 +32,13 @@ enum class VerticalDirection { Up, Down }
  * @property lineEndCaretOffset 이 라인 위에 그려지는 마지막 caret offset ([ParagraphLineLayout.caretOffsetAtLineEnd] 결과)
  * @property xInContent 입력 charOffset 의 caret X — contentArea-local EMU
  *
+ * layout-engine Spec §17 등재 용어 "시각 라인 이웃" 과 짝을 이루는 VisualLine 접두 계열로,
+ * 내용(라인 경계 + X)에 맞춰 Location(좌표·private `ParagraphLocation` 과 혼동 소지)에서
+ * Bounds 로 개명했다.
+ *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine.locateVisualLine
  */
-data class VisualLineLocation(
+data class VisualLineBounds(
     val paragraphId: ParagraphId,
     val lineIndex: Int,
     val lineStartCharOffset: Int,

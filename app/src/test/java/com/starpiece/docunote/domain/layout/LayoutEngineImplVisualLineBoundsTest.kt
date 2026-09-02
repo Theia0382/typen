@@ -17,7 +17,7 @@ import org.junit.Test
  * + 단일 PermanentPage(margins 0, 3-line fit 안) — 이 이슈 공통 조립(§2.5)의 최소형. W = 1,000
  * EMU/글자 (Stage 1 폭 인지화).
  */
-class LayoutEngineImplVisualLineLocationTest {
+class LayoutEngineImplVisualLineBoundsTest {
 
     private fun newEngine(breaker: RegistryLineBreaker): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),

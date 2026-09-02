@@ -14,9 +14,12 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  * @property lineIndex 착지한 문단 격자 안 0-based 라인 인덱스
  * @property charOffset 착지 offset — `[lineStartCharOffset, caretOffsetAtLineEnd]` 안으로 clamp 됨
  *
+ * layout-engine Spec §17 등재 용어 "시각 라인 이웃" 과 1:1 정합하도록, 짝 타입 `VisualLineBounds`
+ * 와 통일된 VisualLine 접두로 개명했다.
+ *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine.resolveVerticalNeighbor
  */
-data class VerticalNeighbor(
+data class VisualLineNeighbor(
     val paragraphId: ParagraphId,
     val lineIndex: Int,
     val charOffset: Int

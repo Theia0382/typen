@@ -20,8 +20,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import com.starpiece.docunote.domain.layout.model.VerticalDirection
-import com.starpiece.docunote.domain.layout.model.VerticalNeighbor
-import com.starpiece.docunote.domain.layout.model.VisualLineLocation
+import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
+import com.starpiece.docunote.domain.layout.model.VisualLineBounds
 
 /**
  * Page-First Domain Model 의 LayoutEngine 인터페이스.
@@ -75,7 +75,7 @@ import com.starpiece.docunote.domain.layout.model.VisualLineLocation
  * / `RectEMU` / `PointEMU` / `ParagraphLineLayout` / `CaretPosition` / `SelectionFragment` /
  * `TextHitResult` / `PageBoundaryMetric` / `LayoutCacheConfig` / `PageTextSlice` /
  * `ParagraphSliceEntry` / `PromotionFailureException` / `SplitFailureException` /
- * `MergeFailureException` / `VerticalDirection` / `VisualLineLocation` / `VerticalNeighbor`)
+ * `MergeFailureException` / `VerticalDirection` / `VisualLineBounds` / `VisualLineNeighbor`)
  * 은 Domain Layer 위치 — `android.*` / `androidx.*` 의존 0.
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
@@ -165,15 +165,15 @@ interface LayoutEngine {
 
     /**
      * (paragraphId, charOffset) 이 놓인 시각 라인 (wrap 라인) 의 사실 — 시작 offset · 그 라인 위 마지막 caret offset ·
-     * contentArea-local caret X ([xInContent][VisualLineLocation.xInContent] 좌표계 성립 전제는
-     * [VisualLineLocation] 참조). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위). 경계 offset (비말단
+     * contentArea-local caret X ([xInContent][VisualLineBounds.xInContent] 좌표계 성립 전제는
+     * [VisualLineBounds] 참조). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위). 경계 offset (비말단
      * 라인의 endCharOffset) 은 [ParagraphLineLayout.findLineIndexForOffset] 과 같이 다음 라인에
      * 귀속된다.
      *
      * @param document 입력 Document (paragraphId 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
      * @param charOffset paragraph 안 0-based char offset
-     * @return [VisualLineLocation], 또는 null — 문단이 Document 안에 없거나, charOffset 이 속한 라인
+     * @return [VisualLineBounds], 또는 null — 문단이 Document 안에 없거나, charOffset 이 속한 라인
      *         격자가 비어 lineIndex 가 [ParagraphLineLayout.lines] 밖인 경우 (방어 경로 — 현행
      *         [ILineBreaker] 는 빈 문단에도 1행을 내므로 production 도달 불가)
      */
@@ -181,7 +181,7 @@ interface LayoutEngine {
         document: Document,
         paragraphId: ParagraphId,
         charOffset: Int
-    ): VisualLineLocation?
+    ): VisualLineBounds?
 
     /**
      * (paragraphId, charOffset) 이 놓인 시각 라인의 위/아래 인접 시각 라인을 찾아 goalXInContent 를 그 라인의
@@ -191,7 +191,7 @@ interface LayoutEngine {
      * 후보가 없을 때만 null (그 방향으로 시각 라인 없음).
      *
      * goalXInContent 는 contentArea-local EMU 이며 페이지가 바뀌어도 그대로 적용된다 (좌표계 성립
-     * 전제는 [VisualLineLocation] 참조). 산출
+     * 전제는 [VisualLineBounds] 참조). 산출
      * charOffset 은 `[lineStartCharOffset, caretOffsetAtLineEnd]` 안이다 — goalXInContent 가 대상
      * 라인 width 이상이면 `caretOffsetAtLineEnd`(비말단 라인은 `endCharOffset - 1`), 아니면
      * [hitTestText] 와 같은 X→offset 산식 (floor).
@@ -210,7 +210,7 @@ interface LayoutEngine {
      * @param charOffset paragraph 안 0-based char offset (현재 커서 위치)
      * @param direction 탐색 방향
      * @param goalXInContent 보존할 목표 X 좌표 (contentArea-local EMU)
-     * @return [VerticalNeighbor], 또는 null (그 방향으로 더 이상 시각 라인이 없음 — 문서 끝)
+     * @return [VisualLineNeighbor], 또는 null (그 방향으로 더 이상 시각 라인이 없음 — 문서 끝)
      * @throws IllegalStateException 입력 (document, paragraphId, charOffset) 이 표시 슬라이스
      *         불변식을 위반한 경우 (문단 미발견 / entry 부재 / EMPTY)
      */
@@ -220,7 +220,7 @@ interface LayoutEngine {
         charOffset: Int,
         direction: VerticalDirection,
         goalXInContent: Long
-    ): VerticalNeighbor?
+    ): VisualLineNeighbor?
 
     /**
      * 캐시 전체 무효화 (Tier 1 + Tier 3).
