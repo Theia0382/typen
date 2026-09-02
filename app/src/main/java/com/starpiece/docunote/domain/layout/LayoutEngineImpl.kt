@@ -4761,7 +4761,9 @@ class LayoutEngineImpl(
      * ⑴ [resolvedCharOffset] 이 표시 페이지로 귀속되면 그대로 반환(재확인 1회) — 격자 일치
      * 형상의 유일 경로. ⑵ 아니면 `[lineStartCharOffset(lineIndex), caretOffsetAtLineEnd(lineIndex)]
      * ∩ rawCharRangeOnDisplayPage` 로 clamp 한 값(교집합 안 최근접값)으로 재확인한다:
-     * 교집합이 비면(비말단 0자 줄 — [ILineBreaker] 계약 방어선) [resolvedCharOffset] 그대로.
+     * 교집합이 비면(비말단 0자 줄 — [ILineBreaker] 계약이 금지하지 않으며 `AndroidLineBreaker`
+     * 는 firstLineIndent 가 contentWidth 이상일 때 실제로 산출한다, AC7d 가드) [resolvedCharOffset]
+     * 그대로.
      * clamp 결과가 [resolvedCharOffset] 과 같으면(교집합 안에 있었으나 표시 페이지로 귀속되지
      * 않음 — 부모 fit 경계 중복 배정 축) 재확인 추가 없이 그대로. 그 외에는 clamp 값을 다시
      * 재확인해(재확인 총 2회) 귀속되면 그 값을, 아니면 [resolvedCharOffset] 을 반환한다.
