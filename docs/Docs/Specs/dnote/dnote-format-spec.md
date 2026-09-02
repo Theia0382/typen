@@ -305,7 +305,7 @@ reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키
 
 ## 6. document.json [목표 설계]
 
-### 6.1 최상위 구조 (Document) [목표 설계]
+### 6.1 최상위 구조 (Document) [계약]
 
 ```kotlin
 @Serializable
@@ -344,17 +344,23 @@ JSON 형식:
 
 `pages` 는 PermanentPage 다음에 그 자식 EphemeralPage 들이 자연 순서로 평탄 배치됩니다 (Domain Model invariant I-D4).
 
-### 6.2 Page (sealed class) — Polymorphic [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document`
 
-#### 6.2.1 Polymorphic Discriminator 정책 [목표 설계]
+### 6.2 Page (sealed class) — Polymorphic [계약]
 
-`Page` 는 `sealed class` 이며, `kotlinx.serialization` 의 sealed polymorphism 으로 직렬화됩니다. discriminator 키와 자식 식별자는 다음과 같이 명시 고정합니다.
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/Page.kt:Page`
+
+#### 6.2.1 Polymorphic Discriminator 정책 [계약]
+
+`Page` 는 `sealed class` 이며, `kotlinx.serialization` 의 sealed polymorphism 으로 직렬화됩니다. discriminator 키와 자식 식별자는 writer/reader 공용 `Json` 인스턴스(§8.2)로 다음과 같이 명시 고정합니다.
 
 ```kotlin
-val json = Json {
-    classDiscriminator = "type"   // 명시 고정 (default "class" 대체)
-    ignoreUnknownKeys = true      // forward compatibility
+fun createDefaultJson(): Json = Json {
+    prettyPrint = false
+    ignoreUnknownKeys = true                                  // forward compatibility
     encodeDefaults = true
+    classDiscriminator = "type"                                // 명시 고정 (default "class" 대체)
+    classDiscriminatorMode = ClassDiscriminatorMode.POLYMORPHIC // sealed type 만 discriminator 추가
 }
 ```
 
@@ -363,7 +369,9 @@ val json = Json {
 | `PermanentPage` | `@SerialName("permanent")` | `"permanent"` |
 | `EphemeralPage` | `@SerialName("ephemeral")` | `"ephemeral"` |
 
-#### 6.2.2 PermanentPage [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:createDefaultJson` (§8.2 와 동일 설정 — 본 절은 `Page` sealed 자식 discriminator 에 한정 서술)
+
+#### 6.2.2 PermanentPage [계약]
 
 ```kotlin
 @Serializable
@@ -407,9 +415,11 @@ JSON 예시:
 | `pageSettings` | object | O | §6.7 |
 | `flow` | object | O | §6.3 — 자기 텍스트 흐름. **항상 존재** (빈 흐름이라도 보유, nullable 아님) |
 | `ephemeralPageIds` | array<string> | X (기본 `[]`) | 자식 EphemeralPage 의 PageId 들. 흐름 sequence 순서로 정렬 |
-| `overlays` | array | X (기본 `[]`) | `List<PageElement>` polymorphic (§6.6) |
+| `overlays` | array | O | `List<PageElement>` polymorphic (§6.6). 생성자 기본값 없음 — writer 는 빈 배열이라도 명시 기록 |
 
-#### 6.2.3 EphemeralPage [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage`
+
+#### 6.2.3 EphemeralPage [계약]
 
 ```kotlin
 @Serializable
@@ -448,7 +458,9 @@ JSON 예시:
 
 EphemeralPage 는 자기 흐름 (`flow`) 을 보유하지 않습니다 (`flow` 필드 없음 — 직렬화 형태에 존재 자체가 없음).
 
-### 6.3 TextFlow [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/EphemeralPage.kt:EphemeralPage`
+
+### 6.3 TextFlow [계약]
 
 ```kotlin
 @Serializable
@@ -472,9 +484,11 @@ JSON:
 |------|------|:---:|------|
 | `paragraphs` | array | O | 빈 배열 허용 (빈 흐름) |
 
-`TextFlow` 는 `PermanentPage.flow` 안에 nested 직렬화됩니다. 별도의 `TextFlowId` 는 존재하지 않으며 (Domain Model spec §3.5), PermanentPage.id 가 흐름의 owner 식별 역할을 합니다.
+`TextFlow` 는 `PermanentPage.flow` 안에 nested 직렬화됩니다. 별도의 TextFlowId 타입은 존재하지 않으며 (Domain Model spec §3.5), PermanentPage.id 가 흐름의 owner 식별 역할을 합니다.
 
-### 6.4 FlowRange [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFlow.kt:TextFlow`
+
+### 6.4 FlowRange [계약]
 
 ```kotlin
 @Serializable
@@ -505,9 +519,13 @@ paragraph 가 단일 페이지 안에 들어가는 정상 케이스에서는 `fl
 
 **지위 — wire 필드와 표시 권위의 분리**: `flowRange` 는 그것을 직렬화한 엔진의 line 격자를 기준으로 절단된 값입니다. 이 필드 자체·wire 포맷·`DnoteFormatVersion` 은 이 절이 규정하는 그대로이고, **소비 시점의 표시 권위**는 별도 층이 갖습니다: reader 가 열어들인 `flowRange` 는 표시 시 그대로 쓰이지 않고, 매체 export·화면 로드가 자기 엔진으로 재-layout 한 산출로 대체되거나([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.6, [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)), 재-layout 을 거치지 않은 경로에서는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 의 `computePageTextSlice` 경계 스냅이 소비 격자 기준으로 재해석합니다. §9.1 의 W-7~W-9 wellformedness 검증(사전적 비교·부모 char range 유효성·인접 자식 정렬)은 이 필드 자신의 내부 정합만 다루는 저장 시점 규정이라 표시 권위와 층이 다르며, 검증 결정론은 그 층 안에서 닫혀 있습니다.
 
-### 6.5 Paragraph + Run [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/FlowRange.kt:FlowRange`
 
-#### 6.5.1 Paragraph [목표 설계]
+### 6.5 Paragraph + Run [계약]
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run`
+
+#### 6.5.1 Paragraph [계약]
 
 ```kotlin
 @Serializable
@@ -547,7 +565,9 @@ JSON:
 
 `Paragraph` 는 `TextFlow.paragraphs` 안에서 사용되는 텍스트 흐름의 단위입니다.
 
-#### 6.5.2 Run [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph`
+
+#### 6.5.2 Run [계약]
 
 ```kotlin
 @Serializable
@@ -582,7 +602,9 @@ JSON:
 | `text` | string | O | 빈 문자열 허용 |
 | `format` | object | O | §6.5.4 |
 
-#### 6.5.3 ParagraphFormat [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run`
+
+#### 6.5.3 ParagraphFormat [계약]
 
 ```kotlin
 @Serializable
@@ -619,7 +641,9 @@ JSON:
 }
 ```
 
-#### 6.5.4 TextFormat [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFormat.kt:ParagraphFormat`(`ParagraphFormat`/`TextAlignment` 동일 파일)
+
+#### 6.5.4 TextFormat [계약]
 
 ```kotlin
 @Serializable
@@ -636,11 +660,11 @@ data class TextFormat(
 
 @Serializable
 enum class FontFamily {
-    @SerialName("SANS_SERIF") SANS_SERIF,
-    @SerialName("SERIF") SERIF,
-    @SerialName("MONOSPACE") MONOSPACE
+    SANS_SERIF, SERIF, MONOSPACE
 }
 ```
+
+`FontFamily` 자체는 `@SerialName` 을 갖지 않습니다 — wire 문자열은 `fontFamily` 프로퍼티에 부착된 `FontFamilySerializer`(enum name 을 String 으로 그대로 왕복)가 산출하며, 결과 값은 `@SerialName` 을 붙였을 때와 동일(`"SANS_SERIF"`/`"SERIF"`/`"MONOSPACE"`)합니다.
 
 JSON:
 
@@ -658,9 +682,13 @@ JSON:
 
 `fontFamily` 는 `FontFamilySerializer` 가 String enum name 으로 직렬화합니다. `fontSize` 는 ISO/IEC 29500 관례에 따라 half-points 단위 (22 = 11pt).
 
-### 6.6 PageElement (sealed interface) — Polymorphic [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFormat.kt:TextFormat` · `app/src/main/java/com/starpiece/docunote/data/serializer/FontFamilySerializer.kt:FontFamilySerializer`
 
-#### 6.6.1 Polymorphic Discriminator 정책 [목표 설계]
+### 6.6 PageElement (sealed interface) — Polymorphic [계약]
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement`
+
+#### 6.6.1 Polymorphic Discriminator 정책 [계약]
 
 `PageElement` 는 `sealed interface` 이며, `Page.overlays` 안에서 polymorphic JSON array 로 직렬화됩니다. discriminator 정책은 `Page` 와 동일한 `"type"` 키를 공유합니다.
 
@@ -687,7 +715,9 @@ sealed interface PageElement {
 | `bounds` | object | O | §6.10 (RectEMU) |
 | `zOrder` | integer | O | 같은 Page overlay 안 렌더 순서 (작을수록 아래) |
 
-#### 6.6.2 StrokeElement [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement`
+
+#### 6.6.2 StrokeElement [계약]
 
 손글씨 스트로크 element. 결정론적 Brush 기반 벡터 데이터를 인라인 직렬화합니다.
 
@@ -741,7 +771,9 @@ JSON:
 
 `BrushProfile` 은 `PenType` 으로부터 결정론적으로 도출 가능한 SSoT 이므로 직렬화에 포함하지 않습니다 — reader 가 `PenType` 만 읽고 BrushProfile 을 복원합니다.
 
-#### 6.6.3 ShapeElement [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/StrokePoint.kt:StrokePoint` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenType.kt:PenType`
+
+#### 6.6.3 ShapeElement [계약]
 
 기하 도형 element (선 / 사각형 / 타원 / 다각형 / 화살표 등).
 
@@ -862,7 +894,9 @@ JSON 예시 (사각형):
 }
 ```
 
-#### 6.6.4 ImageElement [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:ShapeElement` · `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt:ShapeType` · `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt:ShapeGeometry` · `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:ShapeStyle` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:ElementTransform`
+
+#### 6.6.4 ImageElement [계약]
 
 이미지 element. 이미지 바이너리는 `media/` 파트로 분리되며, 모델은 `referenceKey` 만 보유합니다 (인라인 data 없음). 실 이미지 픽셀 크기는 `referenceKey` 가 가리키는 media 파트에서 디코딩 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
 
@@ -882,7 +916,7 @@ class ImageElement(
 @Serializable
 data class ImageStyle(
     val border: LineStyle? = null,   // null = 테두리 없음
-    val crop: ImageCrop? = null      // null = crop 없음 (예약 필드)
+    val crop: ImageCrop? = null      // null = crop 없음
 ) {
     companion object {
         val DEFAULT = ImageStyle()   // 테두리 없음, crop 없음
@@ -899,7 +933,7 @@ data class ImageCrop(
 ```
 
 - **`style.border`** ([LineStyle](#663-shapeelement) 재사용 — ShapeElement 외곽선과 동일 wire 형상): 이미지 영구 테두리. `null` = 테두리 없음. `width` 는 Points 단위 (렌더링 시 매체 DPI 변환).
-- **`style.crop`**: 소스 이미지 crop 영역 — **wire 자리만 정의된 예약 필드**. reader / writer 는 값을 보존하되 렌더링 · 편집은 미적용. `null` = crop 없음. 좌표는 정규화 분율 (0.0 ~ 1.0, 전체 이미지 = `(0, 0, 1, 1)`) 로, 소스 픽셀 해상도와 무관. 의미 계약 (적용 시점 기준): `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`.
+- **`style.crop`**: 소스 이미지 crop 영역 — 렌더·편집·모델 builder 로 구현되어 있습니다(정본: [Image Spec](/Docs/Specs/image/docunote-image-spec) §2.4·§5.4). `null` = crop 없음. 좌표는 정규화 분율 (0.0 ~ 1.0, 전체 이미지 = `(0, 0, 1, 1)`) 로, 소스 픽셀 해상도와 무관. 의미 계약 (적용 시점 기준): `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0` — reader/writer 는 이 범위 밖 값도 non-throw 로 보존하며, 계약 위반 진단은 advisory 로만 수행됩니다(`DocumentValidator.adviseImageCrop`).
 - **`style` 기본값 (`ImageStyle.DEFAULT`) 은 backward 호환의 필수 장치**: `style` 키가 없는 구버전 .dnote 디코드 시 기본값 (테두리 없음 / crop 없음) 이 적용됩니다.
 
 JSON (writer 는 `encodeDefaults` + `explicitNulls` 로 `style` 키를 항상 기록하며, `border` / `crop` 부재는 명시적 `null` 로 직렬화):
@@ -937,13 +971,15 @@ JSON (writer 는 `encodeDefaults` + `explicitNulls` 로 `style` 키를 항상 �
 
 `referenceKey` 는 `media/` 디렉토리 안 ZIP entry name 과 정확히 일치합니다 (§7).
 
-### 6.7 PageSettings [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageStyle` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop`
+
+### 6.7 PageSettings [계약]
 
 ```kotlin
 @Serializable
 data class PageSettings(
-    val pageSize: PageSize,
-    val margins: PageMargins,
+    val pageSize: PageSize = PageSize.A4,
+    val margins: PageMargins = PageMargins.DEFAULT_40MM,
     val orientation: Orientation = Orientation.Portrait
 )
 
@@ -980,14 +1016,18 @@ JSON (A4 / 40mm 사방 / portrait):
 
 ISO 216 (A4 / A5 / B5 등) 표준과 사용자 정의 모두 EMU 값으로 직렬화됩니다 (preset 정보는 별도 필드 없이 EMU 값 자체로 표현). EphemeralPage 의 `pageSettings` 는 부모 PermanentPage `pageSettings` 의 사본이므로 동일 값으로 직렬화됩니다.
 
-### 6.8 DocumentMetadata [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings`
+
+### 6.8 DocumentMetadata [계약]
 
 ```kotlin
 @Serializable
 data class DocumentMetadata(
     val displayName: String? = null,
-    val createdAt: Instant? = null,
-    val modifiedAt: Instant? = null
+    @Serializable(with = InstantIso8601Serializer::class)
+    val createdAt: java.time.Instant? = null,
+    @Serializable(with = InstantIso8601Serializer::class)
+    val modifiedAt: java.time.Instant? = null
 )
 ```
 
@@ -1004,12 +1044,14 @@ JSON:
 | 필드 | 타입 | 필수 | 비고 |
 |------|------|:---:|------|
 | `displayName` | string \| null | X | nullable. 라이브러리 표시 이름 |
-| `createdAt` | string \| null | X | ISO-8601 (`kotlinx.datetime.Instant`). nullable |
-| `modifiedAt` | string \| null | X | ISO-8601 (`kotlinx.datetime.Instant`). nullable |
+| `createdAt` | string \| null | X | ISO-8601 (`java.time.Instant`, `InstantIso8601Serializer` round-trip). nullable |
+| `modifiedAt` | string \| null | X | ISO-8601 (`java.time.Instant`, 동일 serializer). nullable |
 
-`Document.metadata` 자체가 nullable 입니다 — `null` 이면 JSON 에서 `"metadata": null` 또는 키 부재.
+`Document.metadata` 자체가 nullable 입니다 — `null` 이면 JSON 에서 `"metadata": null` 또는 키 부재. `kotlinx.datetime` 은 사용하지 않습니다 — `libs.versions.toml` 에 미의존이며, `java.time.Instant` 는 JVM 표준 라이브러리로 minSdk 31 에서 desugaring 없이 지원됩니다.
 
-### 6.9 식별자 (value class) [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/DocumentMetadata.kt:DocumentMetadata` · `app/src/main/java/com/starpiece/docunote/domain/document/model/DocumentMetadata.kt:InstantIso8601Serializer`
+
+### 6.9 식별자 (value class) [계약]
 
 모든 식별자는 `@JvmInline value class` 로 정의되며, 직렬화는 underlying `String` 으로 inline 처리됩니다.
 
@@ -1043,15 +1085,11 @@ JSON 표현은 단순 string (객체 wrapping 없음):
 
 `raw` 의 권장 값 형식은 RFC 4122 UUID v4 문자열입니다. 단, reader 는 임의의 비어있지 않은 string 을 허용합니다 (writer 는 UUID v4 권장).
 
-| 식별자 | 유일 범위 |
-|--------|----------|
-| `DocumentId` | 앱 전역 (라이브러리 차원) |
-| `PageId` | Document 안 |
-| `ElementId` | Document 안 |
-| `ParagraphId` | TextFlow 안 |
-| `RunId` | Paragraph 안 |
+5 종 식별자의 유일 범위 정본은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.12 입니다 — `DocumentId`(앱 전역) / `PageId`·`ElementId`(Document 안, I-D6) / `ParagraphId`·`RunId`(Document 안, I-D7·I-D8 — 좁은 범위 TextFlow 안·Paragraph 안 (I-TF3·I-PA2) 은 각 모델의 `init` 이 별도로 강제).
 
-### 6.10 좌표 / 기하 타입 (RectEMU / PointEMU) [목표 설계]
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:DocumentId`
+
+### 6.10 좌표 / 기하 타입 (RectEMU / PointEMU) [계약]
 
 Domain Layer 의 `RectEMU` / `PointEMU` 는 `@Serializable data class` 로 정의되며, 직렬화 / 역직렬화는 다음 wire format 으로 수행됩니다.
 
@@ -1083,10 +1121,12 @@ JSON:
 
 | 타입 | 필드 | 의미 |
 |------|------|------|
-| `RectEMU` | `left` / `top` / `right` / `bottom` | EMU 단위 (`Long`). Page 좌상단 = `(0, 0)` 기준 절대 좌표. `right >= left && bottom >= top` 보장 |
+| `RectEMU` | `left` / `top` / `right` / `bottom` | EMU 단위 (`Long`). Page 좌상단 = `(0, 0)` 기준 절대 좌표. 생성자 자체는 `right >= left && bottom >= top` 를 강제하지 않으며(opt-in `validate()`/`isValid()` 로만 검사), 실사용 산출 경로(`StrokeElement.create` 등 min/max 기반 factory)가 이를 자연 만족시킵니다 |
 | `PointEMU` | `x` / `y` | EMU 단위 (`Long`) |
 
 좌표 단위는 EMU (`Long`). `width` / `height` / `centerX` / `centerY` 는 `RectEMU` 의 파생 속성으로, 직렬화에는 포함되지 않습니다 (`right - left` 등으로 reader 가 도출).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointEMU.kt:PointEMU`
 
 ---
 
