@@ -28,9 +28,13 @@
 
 ## 1. Overview [계약]
 
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` — 본 절의 하위 절 §1.1~§1.4 가 이 인터페이스의 범위·경계·용어를 규정합니다.
+
 ### 1.1 목적 [계약]
 
 Docunote 의 **LayoutEngine 동적 알고리즘**을 정의합니다. 본 명세는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조 위에서 LayoutEngine 이 책임지는 동작 — Layout 계산, EphemeralPage 자동 생성·소멸, Reflow, 격상 (Promotion) atomicity, 페이지 나누기·합치기, Hit Test, 캐싱 정책 — 을 다룹니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:LayoutEngineImpl`
 
 본 명세는 LayoutEngine 의 알고리즘과 인터페이스 시그니처에 한정합니다. 다음은 별도 명세 영역입니다 (§15 참조).
 
@@ -88,9 +92,13 @@ LayoutEngine 자체는 EMU 만 다룹니다. 픽셀 변환 (DPI 적용) 은 Rend
 
 ## 2. 의존 인터페이스 [계약]
 
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt:ITextMeasurement` · `app/src/main/java/com/starpiece/docunote/domain/layout/ILineBreaker.kt:ILineBreaker` — 하위 절 §2.1~§2.3 이 각 abstraction 의 계약을 규정합니다.
+
 ### 2.1 ITextMeasurement (텍스트 측정 abstraction) [계약]
 
 LayoutEngine 은 텍스트 폭 / 높이 / line-break 위치 측정을 `ITextMeasurement` 인터페이스로 위임합니다. Presentation Layer 가 Android Paint 기반으로 구현 (`AndroidTextMeasurement`), 테스트 시 Mock 구현 사용.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt:ITextMeasurement` · `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement`
 
 ```kotlin
 interface ITextMeasurement {
@@ -152,9 +160,13 @@ LayoutEngine 이 제공하는 API (Inbound) 는 §13.5 입니다.
 
 ## 3. Layout 계산 (TextFlow → Page Layout) [계약]
 
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:LayoutEngineImpl` — 하위 절 §3.1~§3.4 가 contentArea 산출부터 문단 간 간격까지의 배치 산식을 규정합니다.
+
 ### 3.1 contentArea 산출 [계약]
 
 각 PermanentPage `P` 의 텍스트 콘텐츠가 들어갈 `contentArea` 는 `pageSettings` 로부터 다음과 같이 산출합니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeContentArea`
 
 ```
 contentArea.left    = pageSettings.margins.left
@@ -169,6 +181,8 @@ EphemeralPage `E` 의 contentArea 는 `E.pageSettings` 가 부모 PermanentPage 
 ### 3.2 Paragraph layout 알고리즘 [계약]
 
 `P.flow.paragraphs` 의 각 paragraph 를 contentArea 안에 순차 배치합니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/ILineBreaker.kt:ILineBreaker` · `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:AndroidLineBreaker`
 
 #### 3.2.1 Line break [계약]
 
@@ -361,6 +375,8 @@ viewport 형에서 `startChar > 0` 인 첫 문단의 시작 line 과 말미 경�
 #### 3.4.1 `spaceBefore` 재적용 규약 [계약]
 
 **재적용 규약**: `spaceBefore` 는 문단이 등장하는 **페이지마다 그 페이지에서 다시 소비**됩니다. 소비 지점은 둘이며 둘 다 "문단이 그 페이지에 처음 등장하는 지점" 입니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeFitRangeForViewport` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computePageTextSlice`
 
 | 산출 | 소비 지점 | 반영 대상 |
 |---|---|---|
@@ -650,6 +666,8 @@ fun reflowDocument(
 ---
 
 ## 7. 격상 (Promotion) [계약]
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` — 하위 절 §7.1~§7.4 가 트리거·atomic 알고리즘·invariant 를 규정합니다.
 
 ### 7.1 트리거 (Editor 호출) [계약]
 
@@ -1068,9 +1086,13 @@ cursor 자체는 세 국면 모두 P' 의 첫 paragraph 의 charOffset 0 으로 
 
 ## 9. 페이지 합치기 (Page Merge) [계약]
 
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:merge` — 하위 절 §9.1~§9.8 이 트리거·사전 조건·atomic 알고리즘·cascading reflow 를 규정합니다.
+
 ### 9.1 트리거 (Editor 호출) [계약]
 
 Editor 가 `EditorCommand.MergeAdjacentPages` dispatch 를 받아 `LayoutEngine.merge(document, anchorPermanentPageId, mergedPermanentPageId)` 를 호출합니다. 이 명령에는 노출된 UI 진입점이 없습니다. `merge` 의 atomic 알고리즘·사전 조건·cascading reflow 계약은 §9.2 ~ §9.7 이 정의합니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:merge`
 
 **입력 파라미터**:
 
@@ -1191,6 +1213,8 @@ fun computeCumulativeContentHeight(document: Document, anchor: PermanentPage): L
 ### 9.5 PageSettings 충돌 정책 [계약]
 
 anchor 와 merged 의 PageSettings 가 다를 경우 **anchor 의 PageSettings 가 우선**되며 merged 의 PageSettings 는 합치기 결과에서 유실됩니다. 이는 사용자 의도가 "anchor 에 merged 의 흐름을 합친다" 이므로, 합쳐진 페이지가 anchor 의 시각 정체성을 유지하는 것이 자연스러운 해석입니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:merge`
 
 PageSettings 차이로 인해 merged 의 paragraph 가 anchor 의 contentArea 안에 다른 방식으로 분배될 수 있습니다 (예: anchor 가 A4, merged 가 A5 였다면 합쳐진 anchor 의 A4 contentArea 에 모든 paragraph 가 다시 분배). merged 의 자식 EphemeralPage 는 staged 단계에서 anchor 의 pageSettings 사본으로 교체되고 (§9.3 Step 6), 이어지는 cascading reflow (§9.3 Step 9) 가 재분배를 완료합니다.
 
@@ -1478,6 +1502,8 @@ Editor 의 일반적인 호출 패턴 (참고용):
 ---
 
 ## 13. 인터페이스 (Kotlin 시그니처) [계약]
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` — 하위 절 §13.1~§13.5 가 공개 시그니처를 규정합니다.
 
 ### 13.1 LayoutEngine interface [계약]
 
