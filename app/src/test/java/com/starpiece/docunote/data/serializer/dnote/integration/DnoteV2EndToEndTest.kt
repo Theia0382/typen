@@ -42,7 +42,7 @@ import java.util.zip.ZipInputStream
  * | SHA-256 누적 일치 (writer ↔ reader) | manifest.parts.checksum = 실 SHA-256 (atomic write integrity) | #5 |
  * | 동일 Document 여러 번 serialize 시 일관성 | document.json 의 SHA-256 일치 (deterministic encode) | #5 |
  *
- * # 비검증 영역 (다른 영역)
+ * # 비검증 영역
  *
  * - sealed Page / PageElement wire format — 다른 테스트 영역
  * - Identifier inline — 다른 테스트 영역
