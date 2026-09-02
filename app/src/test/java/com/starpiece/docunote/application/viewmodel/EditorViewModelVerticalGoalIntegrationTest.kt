@@ -37,14 +37,14 @@ import org.junit.Test
  * [EditorViewModel] 이 실 [EditorEngineImpl] + 실 [LayoutEngineImpl] 을 관통해 수직 이동
  * (Up/Down) 의 goal X 를 dispatch 경계 너머로 보존하는지, 그리고 흐름 횡단(D3=C) 뒤
  * [EditorViewModel.currentPageSettings] / [EditorViewModel.isCurrentPageContentEmpty] 가 새
- * 표시 페이지 기준으로 재산출되는지 검증한다(T-V2·T-V4 VM 축, AC2·AC5).
+ * 표시 페이지 기준으로 재산출되는지 검증한다(T-V2·T-V4 VM 축, AC2·AC5·AC6·AC9 ⓐ).
  *
  * # 검증 전략
  *
  * 선례 `EditorViewModelUndoAvailabilityTest` 와 같이 mockk 를 쓰지 않고 실 엔진 스택을
  * 관통시킨다 — VM 의 `verticalGoal` 슬롯이 실 [LayoutEngineImpl] 이 산출하는 진짜 goal X 를
  * dispatch 사이로 정확히 물려주는지(연속 Down/Up 의 열 보존), 그리고 슬롯이 (Document 인스턴스,
- * Cursor 값) 쌍 불일치로 정확히 무효화되는지(커서 축 / document 축) 를 함께 겨눈다.
+ * Cursor 값) 쌍 불일치로 정확히 무효화되는지(커서 축 / document 축 / Home·End 축) 를 함께 겨눈다.
  *
  * # 문서 조립
  *

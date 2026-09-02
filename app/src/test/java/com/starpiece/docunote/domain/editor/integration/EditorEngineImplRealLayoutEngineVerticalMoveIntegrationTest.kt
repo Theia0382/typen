@@ -89,7 +89,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
     )
 
     /**
-     * "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 + 단일 PermanentPage 문서.
+     * "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 문서. 기본값은 단일 PermanentPage 다.
      *
      * [withTrailingPage] 가 `true` 면 빈 flow PermanentPage 를 두 번째 페이지로 덧붙인다 —
      * 후보 pageId 가 둘 이상이라야 caret 의 pageId 단언에 판별력이 생긴다(단일 페이지 문서에서는
