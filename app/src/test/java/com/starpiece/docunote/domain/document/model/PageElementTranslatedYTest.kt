@@ -17,7 +17,7 @@ import org.junit.Test
 /**
  * [PageElement.translatedY] 자체 검증 단위 테스트 (산출).
  *
- * Spec v0.3 §8.3 Step 4 (Split overlay 분배 — `translatedY(-splitLineY)`) / §9.3 Step 4
+ * Spec §8.3 Step 4 (Split overlay 분배 — `translatedY(-splitLineY)`) / §9.3 Step 4
  * (Merge overlay 결합 — `translatedY(deltaY)`) 의 좌표 변환 contract 를 자식 3 종에 대해
  * exhaustive 하게 검증합니다.
  *

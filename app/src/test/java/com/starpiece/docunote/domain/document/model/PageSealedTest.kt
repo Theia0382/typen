@@ -6,7 +6,7 @@ import org.junit.Test
 /**
  * [Page] sealed class 분기 covering 단위 테스트.
  *
- * spec v0.2 §3.2 의 sealed 분기 (PermanentPage / EphemeralPage) 가 컴파일 타임에 exhaustive
+ * spec §3.2 의 sealed 분기 (PermanentPage / EphemeralPage) 가 컴파일 타임에 exhaustive
  * 함을 검증합니다. `else` branch 가 없는 `when` 문이 컴파일되어야 합니다.
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.

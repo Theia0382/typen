@@ -13,7 +13,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * LayoutEngineImpl 책임 B (EphemeralPage 자동 생성 — spec v0.3 §4) 단위 테스트.
+ * LayoutEngineImpl 책임 B (EphemeralPage 자동 생성 — spec §4) 단위 테스트.
  *
  * # 검증 매트릭스
  *

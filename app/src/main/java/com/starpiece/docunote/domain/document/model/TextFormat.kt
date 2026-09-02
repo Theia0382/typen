@@ -91,8 +91,8 @@ data class TextFormat(
  * @property rightIndent 오른쪽 들여쓰기 (EMU 단위)
  * @property firstLineIndent 첫 줄 들여쓰기 (EMU 단위, 음수 가능)
  * @property lineSpacing 줄 간격 배수 (1.0 = 100%, 1.5 = 150%)
- * @property spaceBefore 단락 앞 간격 (EMU 단위, 0 이상). spec v0.3 section 3.3 paraHeightTotal 산출에 사용.
- * @property spaceAfter 단락 뒤 간격 (EMU 단위, 0 이상). spec v0.3 section 3.3 paraHeightTotal 산출에 사용.
+ * @property spaceBefore 단락 앞 간격 (EMU 단위, 0 이상). spec section 3.3 paraHeightTotal 산출에 사용.
+ * @property spaceAfter 단락 뒤 간격 (EMU 단위, 0 이상). spec section 3.3 paraHeightTotal 산출에 사용.
  *
  * @see <a href="https://docs.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.paragraphproperties">Office Open XML w:pPr</a>
  */

@@ -28,7 +28,7 @@ import java.util.zip.ZipOutputStream
  *
  * # 검증 정책
  *
- * .dnote spec v2.2 §8.4 의 두 갈래 정책을 봉인합니다:
+ * .dnote spec §8.4 의 두 갈래 정책을 봉인합니다:
  *
  * 1. **ignoreUnknownKeys 흡수** (필드 추가 — backward / forward compat 양방향):
  * `document.json` / `manifest.json` 에 미정의 최상위 필드 (예: 향후 도입될
@@ -244,7 +244,7 @@ class ForwardCompatTest {
 
  @Test
  fun `document_json 에 schemaVersion 필드를 추가해도 ignoreUnknownKeys 로 정상 로드 (informational)`() {
- // Given: spec v2.3 §8.3 — schemaVersion 은 informational, 검증은 manifest.formatVersion 만.
+ // Given: spec §8.3 — schemaVersion 은 informational, 검증은 manifest.formatVersion 만.
  // 값 "2.1" 은 임의 (informational 무시 정책 검증 — 다른 minor 값이라도 동일).
  val original = buildSampleDnote()
  val tampered = rewriteDocumentJson(original) { doc ->

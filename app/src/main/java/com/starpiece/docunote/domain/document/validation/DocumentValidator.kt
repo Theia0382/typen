@@ -15,9 +15,9 @@ import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.image.model.ImageCrop
 
 /**
- * Document level 관계 invariant 외부 검증기 — Page-First Domain Model v0.4.
+ * Document level 관계 invariant 외부 검증기 — Page-First Domain Model.
  *
- * Page-First Domain Model v0.4 의 invariant 검증은 두 layer 로 분배됩니다:
+ * Page-First Domain Model 의 invariant 검증은 두 layer 로 분배됩니다:
  *
  * 1. **단일 인스턴스 invariant** (12 종): 각 모델 클래스의 `init` 블록에서 검증
  *    (예: I-EP1, I-EP3, I-PE1, I-TF3, I-PA2, I-D5, I-P3, I-P2 등)
@@ -70,10 +70,10 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  * # 본 클래스 영역 외
  *
  * - I-D1 (`pages` 비어있을 수 있음): 검증 0 또는 단순 — `Document.pages` 가 nullable
- *   아닌 [List] 이므로 컴파일 타임 보장. 빈 List 도 허용 (spec v0.4 §5.1 I-D1).
+ *   아닌 [List] 이므로 컴파일 타임 보장. 빈 List 도 허용 (spec §5.1 I-D1).
  * - I-PP1 (`flow` not-null): 컴파일 타임 강제 ([PermanentPage.flow] 가 nullable 아님).
  * - I-FP1~5 (격상 algorithm): 144-D 책임.
- * - I-PE2 (`zOrder` 모델 비강제): 모델 차원 강제 0 (spec v0.4 §5.8 명시).
+ * - I-PE2 (`zOrder` 모델 비강제): 모델 차원 강제 0 (spec §5.8 명시).
  *
  * # Domain Layer 순수성
  *
@@ -223,7 +223,7 @@ object DocumentValidator {
 
     /**
      * I-D7: Document 안 모든 [ParagraphId] 가 유일 (모든 [PermanentPage.flow] 의
-     * [TextFlow.paragraphs] 합집합 차원, spec v0.4 §5.1).
+     * [TextFlow.paragraphs] 합집합 차원, spec §5.1).
      *
      * UUID v4 발급 시점 자연 만족이지만, 외부 입력 (`.dnote` / Import) 수용 케이스를 위해
      * 명시 검증합니다 (PageId / ElementId 와 동일한 Document-level 유일성 패턴, I-D6 와 일관).
@@ -249,7 +249,7 @@ object DocumentValidator {
 
     /**
      * I-D8: Document 안 모든 [RunId] 가 유일 (모든 [Paragraph.runs] 합집합 차원,
-     * spec v0.4 §5.1).
+     * spec §5.1).
      *
      * UUID v4 발급 시점 자연 만족이지만, 외부 입력 (`.dnote` / Import) 수용 케이스를 위해
      * 명시 검증합니다 (ParagraphId / PageId / ElementId 와 동일한 Document-level 유일성
@@ -603,7 +603,7 @@ object DocumentValidator {
 
     /**
      * I-TF4: 각 [Paragraph] 인스턴스가 정확히 1 개의 [TextFlow.paragraphs] 안에만 등장
-     * (spec v0.4 §5.5).
+     * (spec §5.5).
      *
      * 인스턴스 identity (`===`) 기반 검증 — [java.util.IdentityHashMap] 으로 Paragraph 객체
      * 동일성 (`==` 의 referential equality) 만 비교. 동일 [ParagraphId] 인 다른 인스턴스는

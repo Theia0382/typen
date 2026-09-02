@@ -26,8 +26,8 @@ import org.junit.Test
  *
  * # AC2 핵심
  *
- * EphemeralPage 위에 overlay 추가 시 격상 트리거가 누락 없이 발화되어야 합니다 (Editor spec
- * v0.3 §5). 본 테스트는 StubLayoutEngine 의 spy 카운트로 격상 트리거 발화를 검증합니다.
+ * EphemeralPage 위에 overlay 추가 시 격상 트리거가 누락 없이 발화되어야 합니다 (Editor Spec
+ * §5). 본 테스트는 StubLayoutEngine 의 spy 카운트로 격상 트리거 발화를 검증합니다.
  */
 class EditorEngineImplPromotionTriggerTest {
 

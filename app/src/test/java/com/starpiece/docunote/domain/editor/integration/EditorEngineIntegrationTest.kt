@@ -93,7 +93,7 @@ class EditorEngineIntegrationTest {
      * - InsertText 후 Document 인스턴스가 새 인스턴스 (immutable copy) 임을 referential
      *   inequality (`!==`) 로 검증.
      * - UndoStack 에 1 entry push 됨 (`canUndo == true`, `canRedo == false`).
-     * - Undo 후 layoutDocument 호출 1 회 (전체 재계산 위임 — Editor spec v0.3 §10).
+     * - Undo 후 layoutDocument 호출 1 회 (전체 재계산 위임 — Editor spec §10).
      * - cursor / selection 도 dispatch 직전 상태로 복원.
      */
     @Test

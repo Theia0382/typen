@@ -78,7 +78,7 @@ data class ShapeGeometry(
      * 시 모든 점을 함께 이동시켜야 합니다.
      *
      * **사용처**: [com.starpiece.docunote.domain.document.model.ShapeElement.translatedY]
-     * 의 내부 helper. LayoutEngine 의 Split / Merge atomic 알고리즘 (spec v0.3 §8.3 Step 4
+     * 의 내부 helper. LayoutEngine 의 Split / Merge atomic 알고리즘 (spec §8.3 Step 4
      * / §9.3 Step 4) 에서 overlay 좌표계 변환에 간접 사용됩니다.
      *
      * [PointEMU] x/y 가 Long 격상되

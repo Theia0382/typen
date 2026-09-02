@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * [PageSettings] init 블록 invariant 단위 테스트.
  *
- * spec v0.2 §5.2 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
+ * spec §5.2 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
  * - **I-P2** (`margins` 의 합이 `pageSize` 안에 fit)
  *   - 조건: `margins.top + margins.bottom < pageSize.heightEmu &&
  *           margins.left + margins.right < pageSize.widthEmu`

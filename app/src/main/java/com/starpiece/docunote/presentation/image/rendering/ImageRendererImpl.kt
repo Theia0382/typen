@@ -71,7 +71,7 @@ class ImageRendererImpl(
     /**
      * [ImageRenderer] interface method.
      *
-     * # 책임 (Renderer spec v0.11 §11.3)
+     * # 책임 (Renderer spec §11.3)
      *
      * Page-First Domain Model 의 [ImageElement] 를 page-local 좌표계 안에서 단일 책임으로
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])
@@ -82,7 +82,7 @@ class ImageRendererImpl(
      * 본 메서드는 기존 [renderImageElement] 의 알고리즘 (Bitmap 디코딩 + Transform 적용 +
      * placeholder fallback) 을 그대로 위임 호출한다.
      *
-     * # mediaContext 흡수 (Renderer spec v0.11 §3.2 / §11.4)
+     * # mediaContext 흡수 (Renderer spec §3.2 / §11.4)
      *
      * 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
      * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.
@@ -341,7 +341,7 @@ class ImageRendererImpl(
         }
 
     private fun renderImageElement(canvas: Canvas, element: ImageElement) {
-        // [ImageElement] 의 `referenceKey` (`.dnote` v2.7 §6.6.4 의 `media/img-{uuid}.{ext}`)
+        // [ImageElement] 의 `referenceKey` (`.dnote` 형식 Spec §6.6.4 의 `media/img-{uuid}.{ext}`)
         //   를 [imageBitmapCache] 에 query — cache miss 시 byteSource lambda 가
         //   [imageByteSourceResolver] 를 통해 raw byte 를 lookup. byte null 시 placeholder
         //   fallback (호환 영역).

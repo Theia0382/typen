@@ -30,7 +30,7 @@ import org.junit.Test
 /**
  * 단위 테스트 — EditorEngineImpl 의 §5.5 ReplaceOverlay 본문 (격상 트리거 0).
  *
- * # 검증 영역 (Editor spec v0.11 §5.5)
+ * # 검증 영역 (Editor spec §5.5)
  *
  * - PermanentPage 의 overlays 안 id 일치 element copy-on-write swap (Success outcome) —
  *   id 보존 + 교체 element 반영 + 다른 overlay 불변.

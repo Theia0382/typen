@@ -6,7 +6,7 @@ package com.starpiece.docunote.domain.image
  * # 책임 (DIP 정합)
  *
  * [com.starpiece.docunote.domain.document.model.ImageElement] 의
- * `referenceKey: String` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙) 에
+ * `referenceKey: String` (`.dnote` 형식 Spec §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙) 에
  * 대응하는 raw byte payload (PNG / JPEG / WebP 인코딩된 binary) 의 read-only 조회를
  * 추상화한다. Domain Layer 안 *interface 만* 위치하며, 구현은 Data / Presentation Layer
  * 영역에서 wire 된다.
@@ -54,7 +54,7 @@ interface ImageByteSourceResolver {
      * [referenceKey] 의 raw byte payload 를 조회한다.
      *
      * @param referenceKey [com.starpiece.docunote.domain.document.model.ImageElement.referenceKey]
-     *   (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙).
+     *   (`.dnote` 형식 Spec §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙).
      * @return raw byte payload (PNG / JPEG / WebP 인코딩) 또는 store 에 없으면 `null`.
      */
     fun resolveBytes(referenceKey: String): ByteArray?
@@ -82,7 +82,7 @@ interface ImageByteSourceResolver {
  *
  * # 책임 (DIP 정합)
  *
- * `referenceKey: String` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙) → raw
+ * `referenceKey: String` (`.dnote` 형식 Spec §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙) → raw
  * byte payload (PNG / JPEG / WebP encoding) write 를 추상화한다. `.dnote` deserialize 시점
  * 안 [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.deserialize] 가
  * ZIP `media/` entry 의 byte 를 본 sink 로 위임 등록한다.
@@ -105,7 +105,7 @@ interface ImageByteSink {
     /**
      * [referenceKey] → [bytes] 매핑을 sink 에 등록 (덮어쓰기 허용).
      *
-     * @param referenceKey `.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙.
+     * @param referenceKey `.dnote` 형식 Spec §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙.
      * @param bytes raw byte payload (PNG / JPEG / WebP encoding).
      */
     fun storeBytes(referenceKey: String, bytes: ByteArray)

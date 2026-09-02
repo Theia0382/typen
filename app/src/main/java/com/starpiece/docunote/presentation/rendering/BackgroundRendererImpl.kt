@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.PageSurfaceGeometry
 /**
  * [BackgroundRenderer] 의 표준 구현.
  *
- * # 책임 (Renderer spec v0.11 §5.5 / §11.3)
+ * # 책임 (Renderer spec §5.5 / §11.3)
  *
  * 본 클래스는 page-local 단일 페이지 진입점의 표준 구현이다. multi-page 격자 / 페이지 간
  * vertical advance / 페이지 번호 합성은 본 클래스의 책임 영역이 아니며, 호출자
@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.layout.PageSurfaceGeometry
  *    를 결정 ([com.starpiece.docunote.domain.layout.PageSurfaceGeometry.orientedPageSize] 위임).
  *    `Portrait` 는 정의 그대로, `Landscape` 는 width ↔ height 교환.
  * 3. **EMU → pixel 변환** — [CoordinateSystem.emuToPixel] 사용. mediaContext.dpi 가 좌표
- *    변환의 단일 스칼라 (Renderer spec v0.11 §3.2 / §11.4).
+ *    변환의 단일 스칼라 (Renderer spec §3.2 / §11.4).
  * 4. **그림자** — `(SHADOW_OFFSET_PX, SHADOW_OFFSET_PX) ~ (pageWidth + offset, pageHeight + offset)`
  *    영역에 [SHADOW_COLOR_HEX] 채우기.
  * 5. **흰색 용지** — `(0, 0) ~ (pageWidth, pageHeight)` 영역에 흰색 채우기.
@@ -53,7 +53,7 @@ import com.starpiece.docunote.domain.layout.PageSurfaceGeometry
  *
  * # 도메인 명명 — `BackgroundRendererImpl`
  *
- * 약식 식별자 (`BR`, `Renderer`) 사용 금지. Renderer spec v0.11 §11.3 의 도메인 명명 강제.
+ * 약식 식별자 (`BR`, `Renderer`) 사용 금지. Renderer spec §11.3 의 도메인 명명 강제.
  *
  * @see BackgroundRenderer
  * @see DefaultPageRenderer

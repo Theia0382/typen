@@ -56,7 +56,7 @@ import kotlinx.serialization.Serializable
  * @see ShapeStyle
  * @see ElementTransform
  * @see RectEMU.EPSILON
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.9.2 / §5.8</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.2 / §5.8</a>
  */
 @Serializable
 @SerialName("shape")

@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.document.model.Page
 /**
  * Renderer Pipeline public API.
  *
- * # 책임 (Renderer spec v0.11 §11.1)
+ * # 책임 (Renderer spec §11.1)
  *
  * ViewModel / [com.starpiece.docunote.domain.export.PdfExporter] /
  * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 가
@@ -27,7 +27,7 @@ import com.starpiece.docunote.domain.document.model.Page
  *   [ImageRenderer] / [BackgroundRenderer] 책임
  * - 줄 바꿈 / 페이지 분리 — [com.starpiece.docunote.domain.layout.LayoutEngine] 책임
  *
- * # 합성 순서 (Renderer spec v0.11 §11.1)
+ * # 합성 순서 (Renderer spec §11.1)
  *
  * [renderPage] 는 `PermanentPage` / `EphemeralPage` 분기 후 다음 결정론적 합성 순서를 강제한다:
  *
@@ -46,7 +46,7 @@ import com.starpiece.docunote.domain.document.model.Page
  *
  * # 도메인 명명 — `RenderingPipeline`
  *
- * 약식 식별자 (`RP`, `Pipeline`) 사용 금지. Renderer spec v0.11 §11.1 의 도메인 명명 강제.
+ * 약식 식별자 (`RP`, `Pipeline`) 사용 금지. Renderer spec §11.1 의 도메인 명명 강제.
  *
  * @see PageRenderer
  * @see RenderMediaContext

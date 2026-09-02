@@ -150,7 +150,7 @@ class ImageViewModelTest : BaseTest() {
  * **R10 primary 2/3 검증** — 선택된 image 의 deleteSelectedImage → 단일 RemoveOverlay dispatch.
  *
  * `editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, imageId))` 단일 dispatch
- * — Editor spec v0.6 §5.4 dispatch 정책 + §11.1 ESC-1 undo/redo 자연 통합.
+ * — Editor spec §5.4 dispatch 정책 + §11.1 ESC-1 undo/redo 자연 통합.
  */
  @Test
  fun `deleteSelectedImage — 선택된 image 는 단일 RemoveOverlay dispatch`() = runTest {

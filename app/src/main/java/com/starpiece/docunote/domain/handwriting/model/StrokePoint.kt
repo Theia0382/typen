@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
  * 각 터치 이벤트에서 하나의 StrokePoint가 생성됩니다.
  * Page-local EMU 좌표계로 저장되며, 필압 정보를 포함합니다.
  *
- * dnote-format-spec v2.4 §6.6.2 정합 — x / y 는 Long EMU.
+ * dnote-format-spec §6.6.2 정합 — x / y 는 Long EMU.
  *
  * 향후 확장 예정:
  * - 속도 정보 추가 (velocity)

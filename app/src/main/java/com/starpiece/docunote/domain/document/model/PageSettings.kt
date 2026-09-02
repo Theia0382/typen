@@ -9,14 +9,14 @@ import kotlinx.serialization.Serializable
  * 페이지 설정 (PageSettings) — Page-First Domain Model.
  *
  * [Page] (PermanentPage / EphemeralPage) 의 페이지 레이아웃 속성을 정의합니다.
- * Domain Model spec v0.2 §3.10 의 최소 시그니처를 따릅니다. 페이지 helper API
+ * Domain Model spec §3.10 의 최소 시그니처를 따릅니다. 페이지 helper API
  * (`withPreset` / `withOrientation` / `withMarginPreset` / `withMargins` / `withCustomSize`
  * 등) 는 본 모델에 없으며 UI / Editor / Layout helper 가 담당합니다.
  *
  * # 구조
  *
  * - 필드: `pageSize / margins / orientation` (3 종 sub-data class 통합).
- * - EMU 타입: `Long` (spec v0.2 §3.10) — 매우 큰 페이지 (Custom A0+ 포함) 표현 여유.
+ * - EMU 타입: `Long` (spec §3.10) — 매우 큰 페이지 (Custom A0+ 포함) 표현 여유.
  * - preset 필드: 본 모델 시그니처에 없음. UI label 용
  *   [com.starpiece.docunote.domain.layout.model.PageSizePreset] /
  *   [com.starpiece.docunote.domain.layout.model.MarginPreset] 는 별도 위치에 존재한다.
@@ -50,7 +50,7 @@ import kotlinx.serialization.Serializable
  * @see PageSize
  * @see PageMargins
  * @see Orientation
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.10 / §5.10</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.10 / §5.10</a>
  */
 @Serializable
 data class PageSettings(
@@ -92,7 +92,7 @@ data class PageSettings(
 /**
  * 페이지 크기 (EMU 단위).
  *
- * Domain Model spec v0.2 §3.10 의 sub-data class. EMU 는 ISO/IEC 29500 표준
+ * Domain Model spec §3.10 의 sub-data class. EMU 는 ISO/IEC 29500 표준
  * (1 inch = 914,400 EMU, 1 mm = 36,000 EMU) 이며, 본 현재는 [Long] 으로 표현하여
  * 매우 큰 페이지 (Custom A0+ 등) 표현 여유를 확보합니다.
  *
@@ -105,7 +105,7 @@ data class PageSettings(
  * @property heightEmu Portrait 기준 높이 (EMU, > 0)
  *
  * @see com.starpiece.docunote.domain.layout.model.PageSizePreset
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.10</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.10</a>
  */
 @Serializable
 data class PageSize(
@@ -146,7 +146,7 @@ data class PageSize(
 /**
  * 페이지 여백 (EMU 단위).
  *
- * Domain Model spec v0.2 §3.10 의 sub-data class. 4 면 여백을 EMU [Long] 으로 표현합니다.
+ * Domain Model spec §3.10 의 sub-data class. 4 면 여백을 EMU [Long] 으로 표현합니다.
  *
  * [com.starpiece.docunote.domain.layout.model.MarginPreset] enum 은 보존되며,
  * UI label / preset 자동 감지 (`fromMargins`) 에서 사용됩니다. 본 클래스
@@ -164,7 +164,7 @@ data class PageSize(
  * @property bottom 하단 여백 (EMU, >= 0)
  *
  * @see com.starpiece.docunote.domain.layout.model.MarginPreset
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.10</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.10</a>
  */
 @Serializable
 data class PageMargins(
@@ -192,10 +192,10 @@ data class PageMargins(
 /**
  * 페이지 방향.
  *
- * Domain Model spec v0.2 §3.10 의 enum.
+ * Domain Model spec §3.10 의 enum.
  *
  * 본 [Orientation] 은
- * spec v0.2 §3.10 명명 (`Portrait` / `Landscape`) 을 따르며, SerialName 도 동일합니다.
+ * spec §3.10 명명 (`Portrait` / `Landscape`) 을 따르며, SerialName 도 동일합니다.
  */
 @Serializable
 enum class Orientation {

@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * [CursorPolicy] 의 default 값 / data class equality / copy 동작 단위 테스트.
  *
- * Editor v0.3 spec §13.4 의 default 정책 값을 검증합니다.
+ * Editor spec §13.4 의 default 정책 값을 검증합니다.
  */
 class CursorPolicyTest {
 

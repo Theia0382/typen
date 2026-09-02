@@ -4,7 +4,7 @@ package com.starpiece.docunote.domain.editor
  * [EditorEngine] 의 동작 정책 — Undo buffering window / cross-PermanentPage selection 허용
  * 여부 등 Editor 의 사용자 입력 처리 정책을 단일 데이터 클래스로 모음.
  *
- * Editor v0.3 spec §13.4 정합. EditorEngineImpl 의 생성자 인자로 주입되어 동작을 결정합니다.
+ * Editor spec §13.4 정합. EditorEngineImpl 의 생성자 인자로 주입되어 동작을 결정합니다.
  *
  * # buffering window 의미
  *
@@ -15,7 +15,7 @@ package com.starpiece.docunote.domain.editor
  *
  * # cross-PermanentPage selection 정책
  *
- * Editor v0.3 spec §6.3 의 cross-PermanentPage selection 차단 정책입니다.
+ * Editor spec §6.3 의 cross-PermanentPage selection 차단 정책입니다.
  *   - false (default): 사용자가 다른 PermanentPage 의 영역으로 selection 을 확장하려 하면
  *     Editor 가 selection 을 owner PermanentPage 안으로 clamp 하고
  *     [ExecutionOutcome.SelectionClamped] 로 ViewModel 에 보고합니다.
@@ -34,7 +34,7 @@ package com.starpiece.docunote.domain.editor
  *                                §6.3 의 차단 정책 적용. default false.
  *
  * @see EditorEngine
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §13.4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.4</a>
  */
 data class CursorPolicy(
     val insertBufferWindowMs: Long,
@@ -43,7 +43,7 @@ data class CursorPolicy(
 ) {
     companion object {
         /**
-         * 기본 [CursorPolicy] 인스턴스 — Editor v0.3 spec §13.4 의 default 값.
+         * 기본 [CursorPolicy] 인스턴스 — Editor spec §13.4 의 default 값.
          *
          *   - [insertBufferWindowMs] = 800L (ms) — Insert 입력 buffering window.
          *   - [deleteBufferWindowMs] = 400L (ms) — Delete / Backspace buffering window.

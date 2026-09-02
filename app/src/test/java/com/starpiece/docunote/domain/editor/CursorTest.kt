@@ -8,7 +8,7 @@ import org.junit.Assert.assertThrows
 /**
  * [Cursor] 의 invariant / equality / copy 동작 단위 테스트.
  *
- * Editor v0.3 spec §3.1 의 invariant 를 검증합니다.
+ * Editor spec §3.1 의 invariant 를 검증합니다.
  */
 class CursorTest {
 

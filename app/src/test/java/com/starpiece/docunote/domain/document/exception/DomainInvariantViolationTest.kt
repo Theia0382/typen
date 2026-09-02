@@ -6,7 +6,7 @@ import org.junit.Test
 /**
  * [DomainInvariantViolation] 단위 테스트.
  *
- * spec v0.2 §5 의 invariant ID 매핑 검증:
+ * spec §5 의 invariant ID 매핑 검증:
  * - [DomainInvariantViolation.invariantId] read-only 노출
  * - [DomainInvariantViolation.message] 형식
  * - [RuntimeException] 계층 확인 (Domain Layer 순수성)

@@ -25,7 +25,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**
- * LayoutEngineImpl 책임 K (3-tier LRU 캐시 — spec v0.3 §12 / §13.2) 단위 테스트.
+ * LayoutEngineImpl 책임 K (3-tier LRU 캐시 — spec §12 / §13.2) 단위 테스트.
  *
  * # 검증 매트릭스
  *

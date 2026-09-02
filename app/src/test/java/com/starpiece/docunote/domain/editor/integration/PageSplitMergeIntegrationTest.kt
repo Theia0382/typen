@@ -70,7 +70,7 @@ import org.junit.Test
  * @see EditorEngineImpl
  * @see DefaultUndoStack
  * @see StubLayoutEngine
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.4">Editor spec v0.4 §8.4 / §8.5</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §8.4 / §8.5</a>
  */
 class PageSplitMergeIntegrationTest {
 
@@ -108,7 +108,7 @@ class PageSplitMergeIntegrationTest {
      *
      * - **paragraph sequence 복원** : split 전후의 paragraph text 시퀀스가 merge 후 동일.
      * - **ParagraphId 보존** : 각 paragraph 의 [ParagraphId] 가 split / merge 사이클 동안
-     *   보존됨 (도메인 식별자 안정성 — Editor spec v0.4 §6.1 정합).
+     *   보존됨 (도메인 식별자 안정성 — Editor spec §6.1 정합).
      * - **anchor PageId 보존** : merge 후 원본 PermanentPage 의 [PageId] 가 보존됨 (I-FP3 — D3
      *   = A cursor 추적 정합).
      * - **UndoStack push 2** (Split + Merge 각 1).

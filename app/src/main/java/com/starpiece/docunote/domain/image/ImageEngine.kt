@@ -15,7 +15,7 @@ import com.starpiece.docunote.domain.document.model.ImageElement
  * # 도메인 모델
  *
  * - 이미지 바이너리는 [ImageElement.referenceKey]
- *   (`.dnote` media/ 파트 entry key) 로 단일화한다 (.dnote v2.1 §6.6.4).
+ *   (`.dnote` media/ 파트 entry key) 로 단일화한다 (.dnote 형식 Spec §6.6.4).
  * - [ImageElement] 는 page-local EMU bounds 만 보유한다 (실 이미지 크기는 referenceKey 가
  *   가리키는 media 파트 디코딩 단계에서 결정).
  * - Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step

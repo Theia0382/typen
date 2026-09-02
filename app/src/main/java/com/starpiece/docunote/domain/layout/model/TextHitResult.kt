@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.layout.model
 import com.starpiece.docunote.domain.document.model.ParagraphId
 
 /**
- * 텍스트 hit test 결과 — LayoutEngine spec v0.3 §11.1 의 `hitTestText` 반환 타입.
+ * 텍스트 hit test 결과 — LayoutEngine spec §11.1 의 `hitTestText` 반환 타입.
  *
  * Page-local EMU 좌표가 가리키는 텍스트 위치를 paragraph / line / segment / char-offset
  * 4 단계로 표현한다. Page-First 모델 정합으로 paragraph 단위로 직접 식별한다.

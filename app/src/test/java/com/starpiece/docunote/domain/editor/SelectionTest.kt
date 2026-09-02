@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 /**
  * [Selection] 의 isCollapsed / start / end / collapsed factory 단위 테스트.
  *
- * Editor v0.3 spec §3.2 의 정책을 검증합니다.
+ * Editor spec §3.2 의 정책을 검증합니다.
  */
 class SelectionTest {
 

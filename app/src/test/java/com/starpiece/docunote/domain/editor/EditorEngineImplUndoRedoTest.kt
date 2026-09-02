@@ -114,7 +114,7 @@ class EditorEngineImplUndoRedoTest {
     // =================================================================================
 
     /**
-     * Editor spec v0.6 §10 — ESC-1 옵션 B 정합 후 Redo round-trip 검증.
+     * Editor spec §10 — ESC-1 옵션 B 정합 후 Redo round-trip 검증.
      *
      * v0.6 path (옵션 B — currentSnapshot 외부 주입):
      *  - InsertText("Y") → undoStack.push(snapshot("X")) — mutation 직전 state
@@ -127,7 +127,7 @@ class EditorEngineImplUndoRedoTest {
      * 결과를 [EditorResult.document] 로 반환하며, snapshot.document 는 Undo 시점에 redoStack
      * 으로 push 된 currentSnapshot 의 document (= [documentAfterInsert]) 와 동일 reference.
      *
-     * Editor spec v0.6 §10.3 의 "Redo 정합 검증" 표 (a)~(d) 의 round-trip 항등성을 단위 test
+     * Editor spec §10.3 의 "Redo 정합 검증" 표 (a)~(d) 의 round-trip 항등성을 단위 test
      * 차원에서 확인.
      */
     @Test

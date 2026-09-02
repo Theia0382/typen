@@ -375,7 +375,7 @@ val viewModelModule = module {
  /**
  * EditorEngine Factory
  *
- * Editor v0.3 의 [EditorCommand] dispatch 진입점 [EditorEngine] 표준 구현체
+ * Editor Spec 의 [EditorCommand] dispatch 진입점 [EditorEngine] 표준 구현체
  * [EditorEngineImpl] 을 등록합니다.
  *
  * # 의존성
@@ -525,7 +525,7 @@ val viewModelModule = module {
  /**
  * EditorViewModel (viewModel scope, EditorDependencies 기반).
  *
- * Editor v0.3 spec §11.2 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
+ * Editor spec §11.2 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
  *
  * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
  *

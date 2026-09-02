@@ -12,7 +12,7 @@ import org.junit.Test
 /**
  * [PageElement] sealed interface 분기 covering 단위 테스트.
  *
- * spec v0.2 §3.9 의 sealed 분기 (StrokeElement / ShapeElement / ImageElement) 가 컴파일
+ * spec §3.9 의 sealed 분기 (StrokeElement / ShapeElement / ImageElement) 가 컴파일
  * 타임에 exhaustive 함을 검증합니다.
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0. (단, ShapeGeometry 의 자식

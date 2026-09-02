@@ -95,7 +95,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
  * **UDQ-179-2 primary 검증** — 3 stroke 동시 교차 → 각 stroke 별 단일 RemoveOverlay dispatch.
  *
  * fine-grained undo 정합: 단일 사용자 gesture 가 여러 stroke 를 제거하더라도 각 stroke 가
- * 단일 Undo entry 로 등록 가능 (Editor spec v0.6 §5.4 dispatch 정책 정합).
+ * 단일 Undo entry 로 등록 가능 (Editor spec §5.4 dispatch 정책 정합).
  */
  @Test
  fun `eraseStrokeElementsAt — 다중 교차 stroke 는 각각 RemoveOverlay 개별 dispatch`() = runTest {

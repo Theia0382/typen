@@ -11,7 +11,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 /**
  * [TextRenderer] 의 표준 구현.
  *
- * # 책임 (Renderer spec v0.11 §5.1 / §11.3)
+ * # 책임 (Renderer spec §5.1 / §11.3)
  *
  * 본 클래스는 paragraph 단위 진입점의 표준 구현이다. multi-line / segment 단위 알고리즘을
  * [renderParagraph] 안에 응집하여, [DefaultPageRenderer]
@@ -68,7 +68,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *
  * # 도메인 명명 — `TextRendererImpl`
  *
- * 약식 식별자 (`TR`, `Renderer`) 사용 금지. Renderer spec v0.11 §11.3 의 도메인 명명 강제.
+ * 약식 식별자 (`TR`, `Renderer`) 사용 금지. Renderer spec §11.3 의 도메인 명명 강제.
  *
  * @property paintPool [Paint] / Typeface / FontMetric 풀링 위임 — 이미 fake italic /
  *                     underline / strikethrough / color 처리를 단일 책임으로 흡수한다.

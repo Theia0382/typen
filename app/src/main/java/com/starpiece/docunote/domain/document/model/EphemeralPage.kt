@@ -28,7 +28,7 @@ import kotlinx.serialization.Serializable
  * - **I-EP4** (char-level 상한): `flowRange.endParaIndex <= 부모 paragraphs.size` 이며,
  *   `endParaIndex < paragraphs.size` 인 경우 `endCharInPara <= paragraphs[endParaIndex].textLength`,
  *   `endParaIndex == paragraphs.size` 인 경우 `endCharInPara == 0`. 동일 패턴이 start
- *   에도 적용됩니다 (spec v0.4 §5.4). 본 클래스 단독으로 상한 검증 불가 ([flowRange] 자체는
+ *   에도 적용됩니다 (spec §5.4). 본 클래스 단독으로 상한 검증 불가 ([flowRange] 자체는
  *   사전적 비교 I-EP3 만 검증). 부모 reference 가 있어야 가능 →
  *   [com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임.
  *

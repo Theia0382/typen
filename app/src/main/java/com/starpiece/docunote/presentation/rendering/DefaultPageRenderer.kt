@@ -20,7 +20,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * [PageRenderer] 의 표준 구현 — Renderer spec v0.11 §3.3 / §11.2 정합.
+ * [PageRenderer] 의 표준 구현 — Renderer spec §3.3 / §11.2 정합.
  *
  * # 책임
  *
@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 안 함). sub-renderer 5 종 ([TextRenderer] / [StrokeRenderer] / [ShapeRenderer] /
  * [ImageRenderer] / [BackgroundRenderer]) 은 constructor injection 으로 주입된다.
  *
- * # 합성 순서 (결정론, Renderer spec v0.11 §3.3 / §11.2)
+ * # 합성 순서 (결정론, Renderer spec §3.3 / §11.2)
  *
  * 1. **Background** — [BackgroundRenderer.render] 호출 (Plain 흰색 fallback).
  * 2. **TextFlow** — [LayoutEngine.computePageTextSlice] 로 [page] 의 표시 슬라이스를
@@ -99,7 +99,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 도메인 명명 — `DefaultPageRenderer`
  *
- * 약식 식별자 (`DPR`, `Renderer`) 사용 금지. Renderer spec v0.11 §11.2 의 도메인 명명 강제.
+ * 약식 식별자 (`DPR`, `Renderer`) 사용 금지. Renderer spec §11.2 의 도메인 명명 강제.
  *
  * @property layoutEngine [LayoutEngine] 의존성. [LayoutEngine.computeContentArea] /
  *                        [LayoutEngine.getLineLayout] / [LayoutEngine.computePageTextSlice]
@@ -286,7 +286,7 @@ class DefaultPageRenderer(
      * # zOrder 정렬 안정 tiebreaker
      *
      * Kotlin 의 [sortedBy] 는 stable sort 이므로 같은 zOrder 의 element 들은 입력 list
-     * 순서를 그대로 보존한다 (Renderer spec v0.11 §11.2 의 안정 tiebreaker 정합).
+     * 순서를 그대로 보존한다 (Renderer spec §11.2 의 안정 tiebreaker 정합).
      *
      * # dirtyRect culling
      *

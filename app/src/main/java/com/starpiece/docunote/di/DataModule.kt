@@ -114,7 +114,7 @@ val dataModule = module {
  *
  * # 책임
  *
- * `referenceKey: String` (`.dnote` v2.1 §6.6.4) → raw byte payload (PNG / JPEG / WebP) 의
+ * `referenceKey: String` (`.dnote` 형식 Spec §6.6.4) → raw byte payload (PNG / JPEG / WebP) 의
  * process-level 단일 store.
  *
  * # wire site
