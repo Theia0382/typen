@@ -75,7 +75,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 본 명세는 다음 두 spec 의 정의를 1차 참조합니다. 본 명세 안에서 두 spec 의 정의를 재명세하지 않으며, 시그니처만 사용합니다.
 
 - [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement`, 식별자 (`PageId` / `ParagraphId` / `RunId` / `ElementId`), invariant (I-D / I-P / I-PP / I-EP / I-TF / I-PA / I-R / I-PE / I-FP) 정의
-- [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine` 인터페이스 (`layoutDocument`, `applyTextFlowChange`, `promote`, `split`, `merge`, `resolveCaretPosition`, `resolveSelectionBounds`, `queryCursorPageLocalPosition`, `hitTestText`, `hitTestOverlay`, `getLineLayout`, `computeContentArea`, `invalidateAllCaches`), `CaretPosition`, `SelectionFragment`, `TextHitResult`, `PromotionFailureException` 정의
+- [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine` 인터페이스 (`layoutDocument`, `applyTextFlowChange`, `promote`, `split`, `merge`, `resolveCaretPosition`, `resolveSelectionBounds`, `queryCursorPageLocalPosition`, `hitTestText`, `hitTestOverlay`, `getLineLayout`, `computeContentArea`, `locateVisualLine`, `resolveVerticalNeighbor`, `invalidateAllCaches`), `CaretPosition`, `SelectionFragment`, `TextHitResult`, `PromotionFailureException` 정의
 
 ### 1.5 표기 규약 [위임]
 
@@ -2653,6 +2653,7 @@ data class CursorPolicy(
 | [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) | 시각 라인 이웃 해상의 LayoutEngine 소유 — 복합 질의 계약과 wrap 경계 caret 상한 | §2.2 가 호출하는 `LayoutEngine.locateVisualLine`/`resolveVerticalNeighbor` 신설과, §23 전체(시각 라인 이동·wrap 경계 caret 상한 `I-EE2`·경계 정책)가 그 질의를 소비하는 근거 — 시각 라인 식별·이웃 열거·X↔offset 역매핑은 Layout 이 소유하고 Editor 는 line/Y 를 직접 산출하지 않는다(ADR-0036 정합) |
 | [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) | 목표 X(goal X)의 Application 보유와 도메인 표면 왕복 | §11.1 `CursorTarget.Direction.goalXInContent` · §13.1 `EditorResult.goalXInContent` · §11.2 `EditorViewModel.verticalGoal` 슬롯과 dispatch Phase 2/5 결선의 결정 근거 — 무효화는 명령 표가 아니라 (Document 인스턴스, Cursor 값) 쌍 결합(`I-EE3`, §23.2)이다 |
 | [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) | 커서 방향 이동의 PermanentPage 흐름 횡단 — Up/Down·Left/Right 대칭 | §23.3 이 규정하는 비변이 커서 이동의 흐름 경계 횡단 정책(Up/Down 은 `resolveVerticalNeighbor` 내부 횡단, Left/Right 는 `Document.findPreviousPermanentPage`/`findNextPermanentPage` 반복 적용)의 결정 근거 — I-FP5(reflow 격리·Backspace 병합 차단)는 변이 명령 전용이며 비변이 이동을 제약하지 않는다는 해석을 확정한다 |
+| [ADR-0064](/Docs/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) | 시각 라인 이웃 산출 커서의 표시 페이지 정합 — 후보 라인 안 귀속 구간 보정 | §23.3 의 산출 커서 정합 문단이 LayoutEngine 내부 보정에 기대는 근거 — Editor 는 표시 페이지 재확인을 하지 않는다 |
 
 ---
 
@@ -3076,7 +3077,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 **fail-loud 예외**: `resolveVerticalNeighbor` 가 조회하는 표시 슬라이스가 불변식을 위반한 경우(대상 문단 entry 부재 / 시각 라인 `EMPTY`)는 위 표의 강등 대상이 아니라 `LayoutEngine.resolveCaretPosition` 과 같은 fail-loud(예외 전파)다 — `EditorEngine.execute` 의 4 단계 atomic 실패 보고 계약(§13.1)의 명시 예외다. 정상 경로에서는 `locateVisualLine` 이 같은 `(document, paragraphId, charOffset)` 으로 이미 그 문단의 존재를 확인했으므로 이 예외에 도달하지 않는다.
 
-**산출 커서의 표시 페이지 정합 한계**: 산출 커서가 실제로 그려지는 표시 페이지에 정합한다는 보장은 `resolveVerticalNeighbor` 가 하지 않는다. 후보 탐색은 표시 슬라이스(렌더 귀속)를 순회하는 반면 `LayoutEngine.resolveCaretPosition` 의 문단 위치 해상은 `flowRange`(구조적 귀속)를 쓰므로, 두 귀속이 갈리는 교차 세대 이음매 형상에서는 산출 커서가 EMPTY entry 페이지로 해상돼 위 fail-loud 에 걸릴 수 있다.
+**산출 커서의 표시 페이지 정합**: `resolveVerticalNeighbor` 의 산출 커서는 **같은 LayoutEngine 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지(렌더 귀속)와 산출 offset 의 구조 귀속이 갈리는 교차 세대 이음매 형상에서는 LayoutEngine 이 같은 라인 안에서 offset 을 보정해 정합시키며(착지 라인 불변, X 만 이동, goal X 는 슬롯에 보존), Editor 는 관여하지 않는다. 보정은 위 fail-loud 예외의 범위를 넓히지 않는다 — 산출측 예외는 없고, 격자 발산(한 line 의 중복/결락 배정) 축과 다른 엔진 인스턴스가 해상하는 표시 페이지는 이 보장의 범위 밖이다.
 
 **I-FP5 와의 관계**: 흐름 격리·Backspace 문단 병합 차단(I-FP5, [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec))은 변이 명령(Backspace)에만 적용되는 제약이며, 비변이 커서 이동(Up/Down/Left/Right)의 흐름 횡단을 제약하지 않는다(ADR-0063).
 
