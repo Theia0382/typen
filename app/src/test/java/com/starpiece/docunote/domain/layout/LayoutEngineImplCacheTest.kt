@@ -67,7 +67,7 @@ class LayoutEngineImplCacheTest {
     // ============================================================
 
     @Test
-    fun `LayoutCacheConfig default values match spec v0_3 section 13_2`() {
+    fun `LayoutCacheConfig default values match spec section 13_2`() {
         val config = LayoutCacheConfig.default()
 
         assertThat(config.maxLineLayoutEntries).isEqualTo(2_000)

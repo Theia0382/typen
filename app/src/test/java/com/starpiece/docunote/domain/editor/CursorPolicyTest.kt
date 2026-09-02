@@ -13,7 +13,7 @@ import org.junit.Test
 class CursorPolicyTest {
 
     @Test
-    fun `default policy holds spec v0_3 standard values`() {
+    fun `default policy holds spec standard values`() {
         val policy = CursorPolicy.default()
 
         assertEquals(

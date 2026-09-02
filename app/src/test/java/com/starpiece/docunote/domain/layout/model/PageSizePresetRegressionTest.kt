@@ -60,7 +60,7 @@ class PageSizePresetRegressionTest : BaseTest() {
      * **PSP-1 보강**: 보정 전 EMU 값과 명확히 다름을 확인
      */
     @Test
-    fun `PSP-1 A4 and A5 must NOT use legacy v0_x EMU`() {
+    fun `PSP-1 A4 and A5 must NOT use uncorrected legacy EMU`() {
         assertNotEquals(
             "PSP-1: A4.widthEMU must NOT be legacy 11,906,000",
             11_906_000,
