@@ -56,7 +56,7 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 | **H. Hit Test** | (PageId, PointEMU) → (paragraph, run, charOffset) 또는 (PageElement) 매핑 |
 | **I. cursor / selection 위치 query** | Editor 가 (paragraphId, charOffset) 으로 실 좌표 조회 |
 | **J. PermanentPage 사이의 흐름 격리** | 한 PermanentPage 의 reflow 가 다른 PermanentPage 의 layout 호출 안 함 |
-| **K. 캐싱** | Paragraph.bounds / Run baseline / Page boundary metric 캐시 + 무효화 |
+| **K. 캐싱** | 문단 lineLayout(`ParagraphLineLayout`) / Page boundary metric 캐시 + 무효화. baseline·텍스트 높이는 `ITextMeasurement` 위임(§12.2) |
 
 ### 1.3 핵심 설계 원칙 [계약]
 
@@ -75,11 +75,12 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 | 항목 | 단위 | 비고 |
 |------|------|------|
 | Page-local 좌표 원점 | EMU | Page 좌상단 = `(0, 0)` |
-| TextBlock-local 좌표 원점 | EMU | PermanentPage 의 contentArea 좌상단 = `(0, 0)` |
+| TextBlock-local 좌표 원점 | EMU | PermanentPage 의 contentArea 좌상단 = `(0, 0)` — 코드 용어 contentArea-local EMU (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice`) |
 | `contentArea` | RectEMU | `RectEMU(left=margins.left, top=margins.top, right=pageSize.widthEmu-margins.right, bottom=pageSize.heightEmu-margins.bottom)` |
-| `Paragraph.bounds` (cached) | EMU (TextBlock-local) | LayoutEngine 캐시 영역 |
-| `Run` baseline (cached) | EMU (TextBlock-local) | LayoutEngine 캐시 영역 |
-| 변환 상수 SSoT | `domain/layout/CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_PT = 12,700`, `EMU_PER_CM = 360,000` |
+| 문단 배치 Y (TextBlock-local) | EMU | `PageTextSlice.topYInContent` — spaceBefore 가산 후 첫 표시 line 상단 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:topYInContent`) |
+| line 내 baseline | EMU (line-local) | `ParagraphLineLayout.baselineOffset` — line.top 상대 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout`) |
+| TextBlock-local ↔ Page-local 가산 규칙 | EMU | `pageLocal.y = contentArea.top + topYInContent`(역: `topYInContent = pageLocal.y − contentArea.top`). 정변환 소비자 = 렌더(DefaultPageRenderer)·분할선·caret·selection 산출, 역변환 = `hitTestText`. 권위 = `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` + `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` — **본 행이 가산 규칙의 유일 정본** |
+| 변환 상수 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_PT = 12,700`, `EMU_PER_CM = 360,000` |
 
 LayoutEngine 자체는 EMU 만 다룹니다. 픽셀 변환 (DPI 적용) 은 Renderer 호출 측 책임이며, LayoutEngine 은 EMU 결과만 제공합니다.
 
@@ -269,22 +270,20 @@ data class LineSegment(
 
 #### 3.2.3 Run baseline / glyph bounds 계산 [목표 설계]
 
-각 line 의 baseline = line.top + line.baselineOffset (TextBlock-local EMU). Run 의 glyph bounds 는 segment 단위로 (line.x + segment 누적 width, line.top, segWidthEmu, lineHeight) 형태로 캐시합니다 (§12.2).
+line-local baseline = `line.top + baselineOffset` — 여기서 line.top 은 TextBlock-local 문단 블록 top(§3.3) 기준입니다. Run 의 glyph bounds 는 segment 단위로 (line.x + segment 누적 width, line.top, segWidthEmu, lineHeight) 형태로 캐시합니다 (§12.2).
 
 cursor 좌표 query 시 (§10) baseline 은 caret rendering 의 anchor 점이 됩니다.
 
-### 3.3 Paragraph.bounds 산출 (TextBlock-local EMU) [목표 설계]
+### 3.3 문단 블록 오프셋 산출 (TextBlock-local EMU) [목표 설계]
 
-paragraph 의 bounds 는 모든 line 을 포함하는 직사각형으로 산출합니다.
+각 paragraph 가 차지하는 TextBlock-local 세로 구간은 이전 paragraph 들의 오프셋 누적으로 산출합니다.
 
 ```
-bounds.left   = 0
-bounds.top    = paragraphTopOffsetEmu  // 이전 paragraph 들의 totalHeight + spaceBefore 합산
-bounds.right  = contentArea.width
-bounds.bottom = paragraphTopOffsetEmu + paragraph.format.spaceBefore + lineLayout.totalHeight + paragraph.format.spaceAfter
+paragraphTopOffsetEmu = 이전 paragraph 들의 paraHeightTotal 누적 합산  // 첫 paragraph 는 0
+paraHeightTotal       = paragraph.format.spaceBefore + lineLayout.totalHeight + paragraph.format.spaceAfter
 ```
 
-`paragraphTopOffsetEmu` 는 PermanentPage 의 첫 paragraph 부터 누적 합산한 값이며, contentArea.top 에 의존하지 않는 TextBlock-local 좌표입니다 (Page-local 좌표는 `contentArea.top + bounds.top` 으로 산출).
+`paragraphTopOffsetEmu` 는 PermanentPage 의 첫 paragraph 부터 누적 합산한 값이며, contentArea.top 에 의존하지 않는 TextBlock-local 좌표입니다. Page-local 변환 규칙은 §1.4 다 (`topYInContent` 는 이 오프셋을 표시 슬라이스 관점으로 노출한 값).
 
 ### 3.4 boundary 초과 검출 [계약]
 
@@ -1421,7 +1420,7 @@ Editor 의 일반적인 호출 패턴 (참고용):
 
 ## 12. 캐싱 정책 [목표 설계]
 
-### 12.1 Paragraph.bounds / lineLayout 캐시 [목표 설계]
+### 12.1 문단 블록 오프셋 / lineLayout 캐시 [목표 설계]
 
 **키**: `ParagraphId` × `contentWidthEmu` (paragraph format / runs 변경 시 contentWidthEmu 가 같아도 무효화 필요 → 키에 paragraph 의 immutable hash 포함 권장).
 
@@ -1638,7 +1637,7 @@ interface LayoutEngine {
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice`.
 
-**default body 정책**: 격상 / 페이지 나누기 / 페이지 합치기 / cursor·selection query / hit test / 페이지 표시 슬라이스 query 의 9 메서드는 인터페이스에 default body 를 갖습니다. 부분 구현체 (테스트 stub 등) 가 override 를 누락해도 `NotImplementedError` 가 발생하지 않도록 하는 장치이며, fallback 은 반환 타입별로 다릅니다 — nullable query 는 `null`, list query 는 `emptyList()`, 문서 mutation (`promote`(`PromotionResult`) / `split` / `merge`(`Document`)) 은 `error(...)` throw (silent no-op 오인 차단). production 경로는 전부 `LayoutEngineImpl` 의 override 본문으로 진입합니다.
+**default body 정책**: 격상 / 페이지 나누기 / 페이지 합치기 / cursor·selection query / hit test / 페이지 표시 슬라이스 query 의 9 메서드는 인터페이스에 default body 를 갖습니다. 부분 구현체 (테스트 stub 등) 가 override 를 누락해도 `kotlin.NotImplementedError` 가 발생하지 않도록 하는 장치이며, fallback 은 반환 타입별로 다릅니다 — nullable query 는 `null`, list query 는 `emptyList()`, 문서 mutation (`promote`(`PromotionResult`) / `split` / `merge`(`Document`)) 은 `error(...)` throw (silent no-op 오인 차단). production 경로는 전부 `LayoutEngineImpl` 의 override 본문으로 진입합니다.
 
 **보조 데이터 타입**:
 
@@ -1856,7 +1855,6 @@ interface ILineBreaker {
 | lineLayout | 한 paragraph 의 줄 분할 결과 (`lines` + `totalHeight`) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout` |
 | segment | 한 줄 안의 Run 조각. Run 이 줄 경계에서 분할될 수 있으므로 `(run, startOffset, endOffset, widthEMU)` 로 표현한다 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineSegment` |
 | boundary metric | PageId 별 캐시 값 — 산출 원본 flow 참조로 자기 검증 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric` |
-| TextBlock-local EMU | contentArea 좌상단을 원점으로 하는 EMU 좌표. `Paragraph.bounds` / Run baseline 캐시가 쓰는 공간이며, Page-local 좌표는 `contentArea.top + bounds.top` 으로 얻는다 (§1.4 / §3.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt` |
 | 페이지 표시 슬라이스 | 한 Page 가 표시하는 텍스트의 문단별 line 범위·배치 Y·부분 높이 — 렌더 / hit-test / caret·selection 이 공유하는 단일 생산자의 반환값 (§13.5) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice` |
 | 경계 스냅 | fit 생산·슬라이스 소비 양측이 공유하는 char 경계 → line 경계 변환. 부모 end 는 그 경계 이전에 완결된 마지막 line, 자식 start 는 그 다음 line 으로 맞춰 서로소+합집합을 구성상 성립시킨다 (§3.4.1 · §3.4.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndex` |
 | EMPTY entry | `visibleLines = IntRange.EMPTY` · `partialHeight = 0` 인 정당 슬라이스 entry — 원인은 `lines.isEmpty()` 문단 / 경계 스냅 절단 2종이며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 (§3.4.1 / §13.5) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computePageTextSlice` |
@@ -1889,6 +1887,7 @@ interface ILineBreaker {
 | [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §1.4 가 규정하는 "픽셀 변환(DPI 적용)은 Renderer 호출 측 책임" 과 §13.3 `ITextMeasurement` 구현체(매체별 DPI 로 line 분할을 측정)가 만드는 근본 불일치를 본 ADR 이 별도 이슈로 이연했음을 명시하는 근거 — ADR-0038 의 스냅(§3.4.1)은 그 불일치가 만드는 이중 렌더·결락 **증상**만 구조로 소거하고, 격자 자체의 기기·매체 간 불일치라는 **원인**은 본 명세의 범위 밖으로 남는다 |
 | [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §3.2.1 의 빈 paragraph 측정 기준이 고정 기본 서식이 아니라 그 문단이 보유한 carrier Run 의 서식이 되는 근거 — 승계 서식이 빈 줄의 표시 높이·baseline 에도 반영된다. carrier 자체의 시드·정리 계약은 editor Spec §20 이 소유하고 본 명세는 측정 소비측이다 |
 | [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §3.4.2 의 규칙 1~4(생산측 시작 line 과 말미 경계 · I-LE3 표시 경계 보존 · boundary metric 산출 원본 자기 검증 · 이음매 불일치 관측)와 §2.3 의 `Logger` outbound 의존 신설의 결정 근거 — ADR-0038 규정 1(진입점 재-layout 이 담당하는 이음매)의 보장 범위를 진입 이후 편집·렌더 엔진 세대가 갈리는 구간까지 보완하고, ADR-0055 가 열거한 잔여 재생성 경로 보장 목록에 신세대 렌더 엔진의 부모 boundary metric 정합을 편입한다 |
+| [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 (ADR-0036 보완) | §1.4 의 TextBlock-local ↔ Page-local 가산 규칙 행이 본 문서를 정본으로 확정하는 근거 — 생산자는 `LayoutEngine.computePageTextSlice`(배치 Y)·`computeContentArea`(원점), Renderer Spec §1.5·§8.5 체인 표는 이 권위를 지정만 한다 |
 
 ---
 

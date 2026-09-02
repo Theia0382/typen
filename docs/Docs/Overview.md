@@ -199,6 +199,8 @@ flowchart TB
 
 "문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 해당 모듈의 현재 유일한 정본은 코드와 KDoc 이며, Spec 신설은 [Specs 인덱스](/Docs/Specs)가 관리하는 후속 대상이다.
 
+좌표 값 타입(`PointEMU`·`RectEMU`·`PointPx`·`RectPx`)의 정의 정본은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.13 이며 코드는 `domain/layout` 에 있다 — 문서 소유와 코드 패키지가 갈리는 사례 중 하나다(그 밖에 Renderer Spec §9.1·§9.2 가 `presentation/layout` 의 `PaintPool`·`FontResolver` 를, Shape Spec §2.6·§2.7 이 `domain/layout/model` 의 `ElementTransform`·`RectEMU` 확장을 규정한다).
+
 ---
 
 ## 5. 횡단 개념
@@ -207,13 +209,13 @@ flowchart TB
 
 전 모듈은 **정수 EMU** 하나를 좌표 단위로 쓴다 (ISO/IEC 29500). 기준 상수는 1 inch = 914,400 · 1 cm = 360,000 · 1 mm = 36,000 · 1 pt = 12,700 EMU 이며, 이 값들과 EMU ↔ 픽셀 / 포인트 변환의 유일 권위는 §5.2 표가 지정한다. 매체(화면 · PDF · 썸네일)의 차이는 변환에 들어가는 DPI 스칼라 하나로만 나타난다.
 
-문서 좌표는 여러 공간을 거친다(Domain EMU ↔ page-local EMU ↔ content px ↔ screen px). **공간 체인의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5 · §8.5 이며 여기서 중복 정의하지 않는다.**
+문서 좌표는 여러 공간을 거친다(Domain EMU ↔ TextBlock-local EMU ↔ page-local EMU ↔ content px ↔ screen px). **공간 체인의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5 · §8.5 이며 여기서 중복 정의하지 않는다.**
 
 **element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)).
 
 조작 중(커밋 전) 프리뷰 렌더도 같은 공간 규약을 따른다 — 진행 중 stroke·도형 프리뷰와 ERASER 시각 커서의 geometry 는 owner page-local 절대 EMU 이고, owner pageTop 은 렌더 시점에 §5.2 가 지정한 산출원에서 별도 주입된다 (정본: Renderer Spec §18).
 
-**알려진 공백**: TextBlock-local EMU ↔ page-local EMU 변환의 권위는 현재 미지정이다 — Renderer Spec §1.5 · §8.5 의 5단계 체인 표에 이 공간의 행이 없고 변환은 산문에만 있다. 체인 표 자신이 선언한 "각 인접 변환의 권위는 단 하나" 와 모순이며 개정 대기 상태다.
+**TextBlock-local EMU ↔ page-local EMU 변환의 권위**는 `LayoutEngine.computePageTextSlice`(배치 Y)·`computeContentArea`(원점)이고, 가산 규칙의 정본은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 다 — Renderer Spec §1.5 · §8.5 체인 표는 이 권위를 지정만 한다 ([ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유)).
 
 **커서 위치의 권위는 `Cursor.paragraphId`(+`charOffset`) 하나다** — 커서는 페이지 정체를 보유하지 않는다(2-tuple). 페이지 정체는 소비 시점에 산출된다. 페이지 정체가 필요한 소비자는 fail-loud 로 필드를 직접 조회하지 않고 **소비 시점에 paragraphId 로 재해석**한다 — 소유 페이지는 `Document.findOwningPermanentPage`, 표시 페이지는 §5.2 가 지정한 `LayoutEngine.resolveCaretPosition` 이 각각의 산출 권위다. 계약의 정본은 [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석)·[ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 이며 여기서 중복 정의하지 않는다.
 
@@ -238,13 +240,13 @@ flowchart TB
 | EphemeralPage 식별자 수명 (reflow 간 안정성) | `LayoutEngineImpl.autoCreateForPermanentPage` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:autoCreateForPermanentPage` |
 | 시각 페이지 순서 (화면 · PDF · 썸네일 · 페이지 번호) | `Document.pages` 리스트 인덱스 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:pages` |
 | cursor 표시 페이지 권위 산출 (paragraphId → 표시 페이지 사상 — caret 렌더 · 소비 시점 산출. 커서는 페이지 필드를 보유하지 않는다(2-tuple). 문서 좌표 산출은 위 `PositionCalculator` 행 소관) | `LayoutEngine.resolveCaretPosition` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
-| 페이지 표시 슬라이스 산출 (page → 표시 문단의 line 범위 · 배치 Y · 부분 높이 — 렌더 · hit test · caret/selection 이 공유하는 생산자. 위 `resolveCaretPosition` 행이 소비하는 배치 Y 자체가 이 행의 산출물이며, `PositionCalculator` 행의 위치 계산과는 층위가 다르다) | `LayoutEngine.computePageTextSlice` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
+| 페이지 표시 슬라이스 산출 (page → 표시 문단의 line 범위 · 배치 Y · 부분 높이 — 렌더 · hit test · caret/selection 이 공유하는 생산자. 위 `resolveCaretPosition` 행이 소비하는 배치 Y 자체가 이 행의 산출물이며, `PositionCalculator` 행의 위치 계산과는 층위가 다르다. TextBlock-local → page-local 가산의 권위(§5.1)) | `LayoutEngine.computePageTextSlice` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 | char 경계 → line 경계 변환 (fit 생산 · 표시 슬라이스 소비 · 이음매 감지가 공유) | `ParagraphLineLayout.findLineBoundaryIndex` | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndex` |
 | 렌더·install 대상 문서 산출 (매체 export·화면 로드 진입점이 재-layout 산출을 폐기하지 않고 그대로 렌더·hold·install 대상으로 채택 — 진입점마다 다른 엔진이 만든 `flowRange` chain 을 그대로 그려 생기는 교차 엔진 이중 렌더·결락을 구조로 배제한다. 재생성 직후 재-layout 채택 시점의 정합을 세우고, 그 뒤 편집·렌더 엔진 세대가 갈리는 구간의 정합은 LayoutEngine 의 boundary metric 자기 검증([layout-engine Spec §3.4.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec))이 보장한다) | 각 매체 스택 팩토리 `create` · Editor scope 의 두 경로 — 로드(`EditorDependencies` factory 산출을 install 대상으로 채택) 와 재생성(같은 scope 재진입 시 `EditorScreenHost` 가 신규 scope 엔진으로 재-layout 한 산출을 `adoptRelayout` 으로 채택) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` (조립은 `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt` 의 scoped factory) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` → `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` |
 | import 수용 / 거부(형식) 판정 권위 (SAF · ACTION_VIEW 두 진입 채널 공통 — magic → manifest → 본문 3단 게이트를 파일 복사 이전에 통과한 것만 라이브러리에 등재된다. 진입 채널의 MIME allowlist · 확장자 선언은 안내이지 판정이 아니다) | `LocalLibraryRepository.importFromStream` | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` |
 | 문서 기본 문자 서식 (12pt) | `TextFormat.DOCUMENT_DEFAULT` | `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFormat.kt:DOCUMENT_DEFAULT` |
 
-**우선순위 규칙**: 이 표의 지정이 현행 Spec 의 지목과 어긋나면 **이 표가 우선**하며, 해당 Spec 은 개정 대기 상태로 본다. (예: 썸네일 DPI 는 Renderer Spec 안에서 서술이 갈린다 — 코드는 고정 상수 하나를 권위로 둔다.)
+**우선순위 규칙**: 이 표의 지정이 현행 Spec 의 지목과 어긋나면 **이 표가 우선**하며, 해당 Spec 은 개정 대기 상태로 본다.
 
 Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는 [ADR-0040](/Docs/Decisions/ADR-0040-Import필터하이브리드정책) 이 소유한다.
 
@@ -283,6 +285,7 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 |---|---|---|
 | EMU | 전 모듈 공통 정수 좌표 단위 (1 inch = 914,400) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | page-local 좌표 | 소유 페이지의 좌상단을 원점으로 하는 절대 EMU 좌표 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` |
+| TextBlock-local EMU | PermanentPage contentArea 좌상단을 원점으로 하는 EMU 좌표 — 문단 배치 Y 의 공간 (코드 용어 contentArea-local). page-local 과의 가산 규칙 정본은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:topYInContent` |
 | owner page | element 가 귀속된 페이지 — 기하의 원점을 정의한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
 | PageElement | 페이지 오버레이 요소의 공통 타입 (스트로크 · 도형 · 이미지) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
 | PermanentPage | 사용자가 만든 페이지 — 문서 구조에 영속한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage` |
