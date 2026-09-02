@@ -12,7 +12,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * - `TextFormatPatch(fontSize = 24, color = 0xFFFF0000.toInt())` → fontSize 와 color 만 변경.
  * - 모든 field 가 null 이면 no-op 패치 (의미 없는 변경).
  *
- * **적용 정책** — Editor spec §4.3.2:
+ * **적용 정책** — Editor spec §4.3.1:
  * - selection 안의 Run 들에 charOffset 위치에서 split / merge 적용.
  * - 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합.
  * - patch 의 nullable field 만 변경되며, null field 는 기존 값 보존.

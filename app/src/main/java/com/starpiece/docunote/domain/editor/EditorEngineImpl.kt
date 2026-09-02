@@ -1591,7 +1591,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합 (spec §4.3.2).
+     * 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합 (spec §4.3.1).
      *
      * 병합된 Run 의 id 는 head Run 의 id 를 보존합니다.
      */
@@ -3648,7 +3648,7 @@ class EditorEngineImpl(
      * paragraph 의 id / format 은 head 의 값을 승계한다 (신규 run 수술 0 — 기성 helper
      * 재사용, [splitParagraphAtCharOffset] 이 이미 leftPart 에서 원본 id 를 보존한다).
      *
-     * # 경계 케이스 (spec §2.1.4 / 가드 T18)
+     * # 경계 케이스
      *
      * 1. `startCharInPara > 0 ∧ endCharInPara > 0` — 양측 mid-paragraph split.
      * 2. `startCharInPara == 0` — head 잔여가 빈 runs (시작 paragraph 전체가 삭제 범위에 포함).

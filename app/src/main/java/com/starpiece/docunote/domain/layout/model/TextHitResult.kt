@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  *
  * 실 산출 책임은 LayoutEngineImpl 의 Hit Test 구현이 수행한다.
  *
- * @property paragraphId hit 한 [Paragraph] 의 식별자 (TextFlow 안 유일 — I-TF3)
+ * @property paragraphId hit 한 [Paragraph] 의 식별자 (Document 안 유일 — I-D7, TextFlow 안 유일 — I-TF3)
  * @property paragraphIndex hit 한 paragraph 가 PermanentPage.flow.paragraphs 안 0-based index
  * @property lineIndex hit 한 line 의 0-based index (해당 paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout.lines] 안)
  * @property segmentIndex hit 한 [com.starpiece.docunote.domain.layout.model.LineSegment] 의 0-based index (해당 line 의 segments 안)
