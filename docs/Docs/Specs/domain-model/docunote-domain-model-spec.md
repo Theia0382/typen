@@ -1,21 +1,34 @@
-# Docunote Domain Model Specification v0.8
+# Docunote Domain Model Spec
 
 ## 메타데이터
 
 | 항목 | 내용 |
 |------|------|
-| Version | 0.8 |
-| Date | 2026-06-11 |
+| Date | 2026-09-02 |
 | Status | Stable |
-| Editor | android-developer (Claude) |
 | Scope | Domain Model 정적 구조 (클래스 / 시그니처 / invariant / 책임 분배) |
-| Related Specs | [.dnote v2.7](/Docs/Specs/dnote/dnote-format-spec) |
+| Bounded Context | 문서 모델의 정적 구조·invariant 를 정의하는 경계 (`domain/document`) |
+| Related | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) |
 
 ---
 
-## 1. Overview
+## 0. 표기 규약
 
-### 1.1 목적
+- 본 문서의 의사코드·타입 표기는 추상 표기이며, 실제 Kotlin 시그니처·문법을 전제하지 않는다. 실 시그니처의 정본은 각 절의 코드 대응 앵커가 가리키는 코드다.
+- 모든 절 제목에는 등급을 표기한다. 무표기 절은 금지된다.
+  - **[계약]** — 코드와의 일치가 실측 검증된 규범. 코드 대응 앵커 필수. 문서-코드 게이트의 강제 검사 대상이며, 구현·재구현의 근거로 인용할 수 있다.
+  - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
+  - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
+- 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Domain Model Spec §N" 이 성립하기 위한 전제)
+- 본 문서가 정의하는 모델 invariant ID(`I-D…` / `I-P…` / `I-PP…` / `I-EP…` / `I-TF…` / `I-PA…` / `I-R…` / `I-PE…` / `I-FP…`, §5)는 문서 이력 전체에서 전역 유일하다. 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §10.2 Outbound 로만 표현한다.
+- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
+
+---
+
+## 1. Overview [목표 설계]
+
+### 1.1 목적 [목표 설계]
 
 Docunote 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Domain Layer 의 클래스 / 인터페이스 시그니처, 식별자 / 좌표 / 기하 타입, 모델 invariant, 그리고 모델이 LayoutEngine / Editor / Renderer / Serializer 에 위임하는 책임 경계를 다룹니다.
 
@@ -27,36 +40,35 @@ Docunote 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Do
 - `.dnote` 직렬화 형식 (스키마 + `@SerialName` discriminator 정책)
 - 테스트 전략
 
-### 1.2 1차 시민 (First-Class Citizens)
+### 1.2 1차 시민 (First-Class Citizens) [목표 설계]
 
 - **Page**: 문서 조직의 1차 단위. PermanentPage 와 EphemeralPage 의 sealed class 분기로 정적 분류.
 - **PermanentPage**: 자기 텍스트 흐름 (`TextFlow`) 과 자유 배치 overlay 를 모두 보유하는 문서의 anchor 페이지.
 - **EphemeralPage**: 자기 흐름을 보유하지 않고, 부모 PermanentPage 의 흐름의 paragraph 범위 viewport 만 가리키는 자동 생성 페이지.
 - **TextFlow**: 단일 PermanentPage 에 종속되는 텍스트 흐름. PermanentPage 들 간 흐름은 격리됨 (Permanent-scoped TextFlow).
 
-### 1.3 핵심 설계 원칙
+### 1.3 핵심 설계 원칙 [목표 설계]
 
 - **Permanent-scoped TextFlow**: 텍스트 흐름은 PermanentPage 단위로 격리. PermanentPage 간 텍스트 영향 없음. EphemeralPage 는 부모 흐름의 viewport.
 - **Sealed class 분기**: Page 의 분류는 `sealed class Page` + `PermanentPage` / `EphemeralPage` 로 표현. **enum 으로 분류 표현하지 않음**. 직렬화 discriminator 는 `@Serializable` + `@SerialName("permanent")` / `@SerialName("ephemeral")` 자동 생성.
 - **단방향 부모→자식 참조**: Page → 자식 EphemeralPage 는 `PageId` 기반 단방향. 자식 → 부모 참조 미보유. 부모 도출이 필요하면 호출자가 컨텍스트 명시 인자로 전달.
-- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`Rectangle2D` / `Point2D`, §3.13.4 / §3.13.5) 만 사용. EMU ↔ Pixel 변환 책임은 Presentation Layer 의 `PositionCalculator` 와 `presentation/layout/AndroidGeometryConversions.kt` 에 위임.
+- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`, §3.13.1 / §3.13.2 / §3.13.3) 과 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5 — 코드 소재는 Layout 모듈 패키지) 만 사용. EMU ↔ Pixel 변환 책임은 Layout 모듈의 `PositionCalculator` 와 `presentation/layout/AndroidGeometryConversions.kt` 에 위임.
 - **EMU 단위**: 모든 좌표 / 기하 값은 ISO/IEC 29500 EMU 단위 (`914,400 EMU = 1 inch`).
 - **식별자 = value class**: 모든 ID 는 `@JvmInline value class` 로 컴파일 타임 typing 강화 + 런타임 box 비용 0.
 
-### 1.4 좌표계 / 단위
+### 1.4 좌표계 / 단위 [계약]
 
 | 항목 | 단위 | 비고 |
 |------|------|------|
 | Page-local 좌표 원점 | EMU (`Long`) | Page 좌상단 = `(0L, 0L)` (§3.13.1 RectEMU / §3.13.2 PointEMU / §3.13.3 StrokePoint) |
 | `PageElement.bounds` | EMU (Page-local, `Long`) | Page 좌상단 기준 절대 좌표 |
-| `Paragraph.bounds` (TextFlow 내부) | EMU (TextBlock-local, `Long`) | LayoutEngine 캐시 영역 (모델 외부) |
-| `Run` baseline | EMU (TextBlock-local, `Long`) | LayoutEngine 캐시 영역 (모델 외부) |
-| Screen 픽셀 좌표 (`Rectangle2D` / `Point2D`) | Pixel (`Float`) | Screen 좌상단 = `(0f, 0f)` — Presentation Layer 변환 결과 (§3.13.4 / §3.13.5) |
-| 변환 상수 SSoT | `domain/layout/CoordinateSystem` | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000` (§3.13.6) |
+| TextBlock-local EMU (LayoutEngine 산출) | EMU (`Long`) | `PageTextSlice.topYInContent` — contentArea 좌상단 원점, 정의·가산 규칙 정본은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice`) |
+| Screen 픽셀 좌표 (`RectPx` / `PointPx`) | Pixel (`Float`) | Screen 좌상단 = `(0f, 0f)` — Layout 모듈 패키지 소재, §3.13.4 / §3.13.5 가 정의 정본 |
+| 변환 상수 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (§3.13.6) |
 
 ---
 
-## 2. Class Diagram
+## 2. Class Diagram [목표 설계]
 
 ```mermaid
 classDiagram
@@ -138,9 +150,9 @@ classDiagram
 
 ---
 
-## 3. Class Specifications
+## 3. Class Specifications [위임]
 
-### 3.1 Document
+### 3.1 Document [계약]
 
 문서 최상위 객체. PermanentPage 와 EphemeralPage 가 평탄 (flat) sequence 로 나열된 `pages` 를 보유합니다.
 
@@ -160,7 +172,9 @@ class Document(
 
 `pages` 는 PermanentPage 다음에 그 자식 EphemeralPage 들이 ephemeralPageIds 순서대로 연속 배치됩니다 (I-D4).
 
-### 3.2 Page (sealed class)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document`
+
+### 3.2 Page (sealed class) [계약]
 
 Page 분류를 표현하는 sealed class. PermanentPage 와 EphemeralPage 의 두 자식만 존재합니다.
 
@@ -180,7 +194,9 @@ sealed class Page {
 
 **분류 분기**는 `is PermanentPage` / `is EphemeralPage` 로 처리합니다. **PageKind enum 은 존재하지 않습니다**. 직렬화 discriminator 는 `@Serializable` + `@SerialName("permanent")` / `@SerialName("ephemeral")` 로 자동 생성합니다.
 
-### 3.3 PermanentPage
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Page.kt:Page`
+
+### 3.3 PermanentPage [계약]
 
 자기 `TextFlow` 와 자유 배치 overlay 를 모두 보유하는 문서의 anchor 페이지.
 
@@ -203,7 +219,9 @@ class PermanentPage(
 
 `flow.paragraphs` 가 PermanentPage 의 boundary 를 초과하면 LayoutEngine 이 EphemeralPage 를 자동 생성하고 `ephemeralPageIds` 에 등록합니다 (§4.3).
 
-### 3.4 EphemeralPage
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage`
+
+### 3.4 EphemeralPage [계약]
 
 자기 흐름을 보유하지 않고, 부모 PermanentPage 의 흐름의 paragraph 범위 viewport 만 가리키는 자동 생성 페이지.
 
@@ -227,7 +245,9 @@ EphemeralPage 는 자기 흐름 (`TextFlow`) 을 보유하지 않습니다. `flo
 
 paragraph 가 단일 페이지 안에 들어가는 정상 케이스에서는 `flowRange` 가 paragraph 경계 (`startCharInPara == 0`, `endCharInPara == 0`, `endParaIndex` 가 paragraph 의 시작) 로 자연 정렬되어 paragraph 통째 단위 viewport 로 동작합니다. paragraph 한 페이지 초과 케이스에서는 `flowRange` 가 paragraph 안의 줄 단위 char 위치를 가리켜 paragraph 의 일부 char range 만 viewport 로 노출합니다 (paragraph split 은 §6 의 격상 시점에 LayoutEngine 이 발급).
 
-### 3.5 TextFlow
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/EphemeralPage.kt:EphemeralPage`
+
+### 3.5 TextFlow [계약]
 
 PermanentPage 에 종속되는 텍스트 흐름. 각 PermanentPage 가 자기 흐름을 직접 소유합니다.
 
@@ -247,7 +267,9 @@ class TextFlow(
 
 EphemeralPage 는 자기 TextFlow 를 보유하지 않습니다. 부모 PermanentPage.flow 의 paragraph 안에서 char-level 범위를 `flowRange` 로 가리키는 viewport 이며, 실제 표시 line 범위는 소비 시점에 `computePageTextSlice` 가 이 격자를 소비 엔진의 line 경계로 스냅해 산출합니다 (§3.6).
 
-### 3.6 FlowRange
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFlow.kt:TextFlow`
+
+### 3.6 FlowRange [계약]
 
 부모 PermanentPage.flow.paragraphs 의 char-level `[(startParaIndex, startCharInPara), (endParaIndex, endCharInPara))` 범위.
 
@@ -281,7 +303,9 @@ data class FlowRange(
 
 **지위 — 표시 경계의 정본이 아니라 파생 힌트**: `flowRange` 는 그것을 만든 엔진의 line 격자를 기준으로 절단된 측정 산출물입니다. 매체 export(PDF·썸네일)와 화면 로드 진입점은 소비 시점에 자기 엔진으로 문서를 재-layout 해 그 산출을 렌더·install 대상으로 채택하며(각 진입점의 결선은 export/library/UI 조립 모듈 소관 — 본 명세 범위 밖), 저장된 `flowRange` 를 그대로 들고 있는 경로(외래 격자로 절단된 문서, 또는 재-layout 을 아직 거치지 않은 상태)에서도 실제 표시 line 범위는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 의 `computePageTextSlice` 가 `flowRange` 를 소비 엔진의 line 경계로 스냅해 산출합니다. 즉 `flowRange` 는 **cold 매체·로드 경로에서 재-layout 으로 대체되는 파생 힌트**이며, 표시 경계의 정본이 아닙니다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). wire 직렬화 형식과 `(startParaIndex, startCharInPara, endParaIndex, endCharInPara)` 필드 자체는 이 지위와 독립이며, [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) W-7~W-9 의 wellformedness 검증(사전적 비교·부모 char range 유효성·인접 자식 간 정렬)은 저장 시점의 내부 정합만 다룹니다.
 
-### 3.7 Paragraph
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/FlowRange.kt:FlowRange`
+
+### 3.7 Paragraph [계약]
 
 텍스트 흐름의 단락 단위. `Run` 들의 sequence 와 단락 서식을 가집니다.
 
@@ -303,7 +327,9 @@ class Paragraph(
 
 `runs[i].text` 의 길이 합 (`runs.sumOf { it.text.length }`) 을 paragraph 의 **textLength** 라 합니다. EphemeralPage 의 `flowRange.startCharInPara` / `endCharInPara` 가 가리킬 수 있는 char offset 의 상한은 textLength 입니다 (§5.4 I-EP4).
 
-### 3.8 Run
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph`
+
+### 3.8 Run [계약]
 
 단일 서식 (`TextFormat`) 으로 일관된 텍스트 조각.
 
@@ -325,9 +351,11 @@ RunId 는 Document 차원에서 유일하므로 (I-D8) 어느 paragraph 의 어�
 
 carrier 용도(빈 문단의 문자 서식 운반체)와 그 승계·정리 규칙의 계약은 [editor Spec §20](/Docs/Specs/editor/docunote-editor-spec) 이 소유하며, 여기서는 `text` 필드가 그 용도를 수용한다는 사실만 명시한다.
 
-### 3.9 PageElement (sealed interface)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run`
 
-자유 배치 element 의 공통 타입. Page 의 `overlays` 에서 사용되는 element 들의 공통 super type 입니다. v0.x 에서는 `StrokeElement` / `ShapeElement` / `ImageElement` 의 3 종 자식이 정의됩니다.
+### 3.9 PageElement (sealed interface) [계약]
+
+자유 배치 element 의 공통 타입. Page 의 `overlays` 에서 사용되는 element 들의 공통 super type 입니다. 현재 `StrokeElement` / `ShapeElement` / `ImageElement` 의 3 종 자식이 정의됩니다.
 
 ```kotlin
 sealed interface PageElement {
@@ -345,7 +373,9 @@ sealed interface PageElement {
 
 **단일 list + 명시 zOrder** 정책: `Page.overlays: List<PageElement>` 단일 리스트에 모든 element 를 보관하고, 렌더 순서는 `zOrder` 필드로 명시합니다.
 
-#### 3.9.1 StrokeElement
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement`
+
+#### 3.9.1 StrokeElement [계약]
 
 손글씨 스트로크 element.
 
@@ -361,7 +391,9 @@ class StrokeElement(
 ) : PageElement
 ```
 
-#### 3.9.2 ShapeElement
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement`
+
+#### 3.9.2 ShapeElement [계약]
 
 기하 도형 element (선 / 사각형 / 원 / 다각형 / 화살표 등).
 
@@ -384,9 +416,11 @@ class ShapeElement(
 | `style` | `ShapeStyle` | 선 스타일 (`LineStyle` — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle) + 채우기 스타일 (`FillStyle`). 기본값: `ShapeStyle.DEFAULT` |
 | `transform` | `ElementTransform` | 보조 affine 변환 (Scale → Rotate → Translate). 기본값: `ElementTransform.IDENTITY` |
 
-`ShapeType` / `ShapeGeometry` / `ShapeStyle` / `LineStyle` / `FillStyle` 는 `domain/shape/model` 패키지에 정의되며, wire 형상은 [dnote v2.7 §6.6.3](/Docs/Specs/dnote/dnote-format-spec) 을 따릅니다.
+`ShapeType` / `ShapeGeometry` / `ShapeStyle` / `LineStyle` / `FillStyle` 는 `domain/shape/model` 패키지에 정의되며, wire 형상은 [.dnote 형식 Spec §6.6.3](/Docs/Specs/dnote/dnote-format-spec) 을 따릅니다.
 
-#### 3.9.3 ImageElement
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:ShapeElement`
+
+#### 3.9.3 ImageElement [계약]
 
 이미지 element. 이미지 바이너리는 `.dnote` media 파트로 분리되며, 모델은 `referenceKey` 만 보유합니다. 실 이미지 픽셀 크기는 media 파트 디코딩 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
 
@@ -435,16 +469,18 @@ data class ImageCrop(
 - `crop` 은 소스 이미지 crop 영역의 **예약 필드** 입니다 — 모델 / wire 자리만 정의되며 렌더링 · 편집 · 검증은 미적용. 좌표는 정규화 분율 (0.0 ~ 1.0, 전체 이미지 = `(0, 0, 1, 1)`) 로 소스 픽셀 해상도와 무관합니다. 의미 계약 (적용 시점 기준): `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`.
 - `ImageStyle` 은 불변 패턴이며 `withBorder` / `withBorderColor` / `withBorderWidth` / `withBorderDash` builder 로 복사본을 생성합니다 (color / width / dash builder 는 테두리 없음 상태에서 기본 `LineStyle` 로 활성 후 적용).
 
-`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.7 §7](/Docs/Specs/dnote/dnote-format-spec)). wire 형상 (`style` 키 항상 기록 + `border` / `crop` 부재의 명시적 `null` 직렬화) 은 [dnote v2.7 §6.6.4](/Docs/Specs/dnote/dnote-format-spec) 를 따릅니다.
+`referenceKey` 형식은 [.dnote 형식 Spec §7](/Docs/Specs/dnote/dnote-format-spec) 의 명명 규칙을 따릅니다. wire 형상 (`style` 키 항상 기록 + `border` / `crop` 부재의 명시적 `null` 직렬화) 은 [.dnote 형식 Spec §6.6.4](/Docs/Specs/dnote/dnote-format-spec) 를 따릅니다.
 
-### 3.10 PageSettings
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement`
+
+### 3.10 PageSettings [계약]
 
 Page 단위로 보유하는 페이지 레이아웃 속성.
 
 ```kotlin
 data class PageSettings(
-    val pageSize: PageSize,
-    val margins: PageMargins,
+    val pageSize: PageSize = PageSize.A4,
+    val margins: PageMargins = PageMargins.DEFAULT_40MM,
     val orientation: Orientation = Orientation.Portrait
     // 향후 추가 속성 (예: 머리글 / 바닥글 영역) 확장 여지
 )
@@ -466,28 +502,34 @@ data class PageMargins(
 
 | 속성 | 타입 | 의미 |
 |------|------|------|
-| `pageSize` | `PageSize` | 페이지 너비 / 높이 (EMU). ISO 216 (A4 / A5 / B5 등) 또는 ANSI A (Letter / Legal) 등 표준 값 또는 사용자 정의 |
-| `margins` | `PageMargins` | left / top / right / bottom 여백 (EMU) |
+| `pageSize` | `PageSize` | 페이지 너비 / 높이 (EMU). ISO 216 (A4 / A5 / B5 등) 또는 ANSI A (Letter / Legal) 등 표준 값 또는 사용자 정의. 기본값 `PageSize.A4`(7,560,000 × 10,692,000 EMU) |
+| `margins` | `PageMargins` | left / top / right / bottom 여백 (EMU). 기본값 `PageMargins.DEFAULT_40MM`(사방 1,440,000 EMU) |
 | `orientation` | `Orientation` | Portrait (기본) / Landscape |
 
 **Page 단위 보유**: PermanentPage 와 EphemeralPage 모두 자기 `PageSettings` 를 직접 보유합니다. EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본으로 불변입니다 (I-EP2).
 
-### 3.11 DocumentMetadata
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings`
+
+### 3.11 DocumentMetadata [계약]
 
 선택적 (nullable) 문서 메타데이터.
 
 ```kotlin
 data class DocumentMetadata(
     val displayName: String? = null,
-    val createdAt: Instant? = null,
-    val modifiedAt: Instant? = null
+    @Serializable(with = InstantIso8601Serializer::class)
+    val createdAt: java.time.Instant? = null,
+    @Serializable(with = InstantIso8601Serializer::class)
+    val modifiedAt: java.time.Instant? = null
     // 향후 작성자 / 태그 등 확장 여지
 )
 ```
 
-v0.x 에서는 위 3 개 필드만 정의합니다. 모든 필드 nullable.
+`createdAt` / `modifiedAt` 은 `kotlinx.datetime.Instant` 가 아니라 `java.time.Instant` 이며, `InstantIso8601Serializer`(같은 파일 소재 custom `KSerializer`)로 ISO-8601 UTC 문자열 직렬화합니다. 현재 위 3 개 필드만 정의합니다. 모든 필드 nullable.
 
-### 3.12 식별자 (value class)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/DocumentMetadata.kt:DocumentMetadata`
+
+### 3.12 식별자 (value class) [계약]
 
 모든 식별자는 `@JvmInline value class` 로 정의합니다. 컴파일 타임 typing 강화 + 런타임 box 비용 0. 각 식별자는 직렬화 가능 (`@Serializable`) 하며, 신규 식별자 발급은 `companion object` factory method `generate()` 로 표준화됩니다.
 
@@ -541,7 +583,9 @@ value class RunId(val raw: String) {
 | `ParagraphId` | Document 안 | I-D7 |
 | `RunId` | Document 안 | I-D8 |
 
-#### 3.12.1 신규 식별자 발급 정책 — UUID v4
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:ParagraphId` (`DocumentId`/`PageId`/`ElementId`/`ParagraphId`/`RunId` 5종 동일 파일) · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validateD7ParagraphIdUnique` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validateD8RunIdUnique`
+
+#### 3.12.1 신규 식별자 발급 정책 — UUID v4 [계약]
 
 신규 식별자는 **UUID v4** (`java.util.UUID.randomUUID()`) 로 발급합니다. 본 정책의 근거:
 
@@ -566,7 +610,9 @@ val newParagraph: Paragraph = Paragraph(
 
 `generate()` 호출 외 경로 (예: 사용자 정의 raw String) 로 식별자를 구성하는 것은 **외부 입력 (.dnote / Import) 수용 시에만** 허용합니다 (§3.12.2).
 
-#### 3.12.2 외부 입력 수용 정책
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:PageId` (`generate()` factory — 5종 value class 공통 패턴)
+
+#### 3.12.2 외부 입력 수용 정책 [계약]
 
 `.dnote` 파일 / 외부 Import 등 외부에서 들어오는 식별자의 raw 값은 **UUID 형식 강제 없이 그대로 수용**합니다. 타 시스템 / 이전 버전 / 사용자 정의 도구가 생성한 식별자와의 호환성을 유지하기 위함입니다.
 
@@ -576,13 +622,15 @@ val newParagraph: Paragraph = Paragraph(
 
 신규 발급 (앱 안에서 새 페이지 / 새 paragraph 추가 등) 은 항상 `generate()` 를 사용하여 UUID v4 일관성을 유지합니다.
 
-### 3.13 좌표 / 기하 타입
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:PageId` (primary constructor 직접 wrap) · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validateD6IdsUnique`
 
-Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`) 과 Pixel 좌표 타입 (`Rectangle2D` / `Point2D`) 만 사용하며, Pixel 좌표의 `android.graphics.*` 변환 책임은 Presentation Layer (`presentation/layout/AndroidGeometryConversions.kt`) 에 있습니다.
+### 3.13 좌표 / 기하 타입 [목표 설계]
+
+Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint`) 과 Layout 모듈 패키지의 Pixel 좌표 타입 (`RectPx` / `PointPx`, §3.13.4 / §3.13.5) 만 사용하며, Pixel 좌표의 `android.graphics.*` 변환 책임은 `presentation/layout/AndroidGeometryConversions.kt` 에 있습니다.
 
 본 절의 sub-section 은 단위 그룹 순으로 배치됩니다 — EMU (§3.13.1~§3.13.3) → Pixel (§3.13.4~§3.13.5) → Meta (§3.13.6).
 
-#### 3.13.1 RectEMU
+#### 3.13.1 RectEMU [목표 설계]
 
 EMU 좌표계 기반 직사각형 영역. `PageElement.bounds` 등 모델의 모든 직사각형 영역 표현에 사용됩니다.
 
@@ -630,7 +678,7 @@ data class RectEMU(
 
 **좌표계**: Page-local EMU (Page 좌상단 = `(0L, 0L)` 기준).
 
-**책임**: Page-local 사각형 표현 + **hit test SSoT** (EMU 도메인의 `RectEMU.contains` 가 단일 진입점. Pixel 도메인의 `Rectangle2D.contains` 는 제공하지 않음).
+**책임**: Page-local 사각형 표현 + **hit test SSoT** (EMU 도메인의 `RectEMU.contains` 가 단일 진입점. Pixel 도메인의 `RectPx` 는 `contains` 를 제공하지 않음 — §3.13.4).
 
 **유효성 검증**: `validate()` 는 다음 항목을 모두 검증합니다 — 위반 시 `IllegalArgumentException` 을 throw 하는 Fail-Fast 정책. `isValid()` 는 동일 검증을 boolean 으로 반환합니다 (복구 가능 경로용).
 
@@ -650,7 +698,7 @@ data class RectEMU(
 
 **상세 구현 위치**: `domain/layout/model/RectEMU.kt`.
 
-#### 3.13.2 PointEMU
+#### 3.13.2 PointEMU [목표 설계]
 
 EMU 좌표계의 점.
 
@@ -688,14 +736,14 @@ data class PointEMU(
 
 **상세 구현 위치**: `domain/layout/model/PointEMU.kt`.
 
-#### 3.13.3 StrokePoint
+#### 3.13.3 StrokePoint [목표 설계]
 
 손글씨 스트로크 점 (필압 정보 포함). 각 터치 이벤트에서 하나의 `StrokePoint` 가 생성됩니다. Page-local EMU 좌표 + Float 필압 + Long 밀리초 timestamp 로 구성됩니다.
 
 ```kotlin
 /**
  * 스트로크 포인트 (필압 정보 포함). 각 터치 이벤트에서 하나의 StrokePoint 가 생성.
- * Page-local EMU 좌표계로 저장. dnote-format-spec v2.5 §6.6.2 정합 — x / y 는 Long EMU.
+ * Page-local EMU 좌표계로 저장. dnote-format-spec §6.6.2 정합 — x / y 는 Long EMU.
  */
 @Serializable
 data class StrokePoint(
@@ -726,16 +774,12 @@ data class StrokePoint(
 
 **상세 구현 위치**: `domain/handwriting/model/StrokePoint.kt`.
 
-#### 3.13.4 Rectangle2D
+#### 3.13.4 RectPx [계약]
 
-2D 화면 픽셀 좌표 직사각형 (Platform-independent). Presentation/Compose Layer 의 픽셀 표현 전용. Hit test 는 제공하지 않음 — Hit test SSoT 는 `RectEMU.contains` (EMU 도메인) 입니다.
+픽셀 직사각형 값 타입. 코드 소재는 **Layout 모듈 패키지**(`app/src/main/java/com/starpiece/docunote/domain/layout/model/RectPx.kt:RectPx`)이며 본 절이 정의 정본이다 ([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 가 본 절을 참조한다). Hit test 는 제공하지 않음 — Hit test SSoT 는 `RectEMU.contains` (EMU 도메인) 입니다.
 
 ```kotlin
-/**
- * 2D 사각형 (Platform-independent). Domain Layer 픽셀 사각형 SSoT.
- * 변환 책임은 Presentation Layer (presentation/layout/AndroidGeometryConversions.kt).
- */
-data class Rectangle2D(
+data class RectPx(
     val left: Float,
     val top: Float,
     val right: Float,
@@ -745,17 +789,17 @@ data class Rectangle2D(
     val height: Float      // bottom - top
     val centerX: Float     // (left + right) / 2f
     val centerY: Float     // (top + bottom) / 2f
-    val center: Point2D    // Point2D(centerX, centerY)
+    val center: PointPx    // PointPx(centerX, centerY)
 
     fun isEmpty(): Boolean // width <= 0f || height <= 0f
-    fun offset(dx: Float, dy: Float): Rectangle2D
-    fun inset(dx: Float, dy: Float): Rectangle2D
+    fun offset(dx: Float, dy: Float): RectPx
+    fun inset(dx: Float, dy: Float): RectPx
 
-    // contains 미제공 — Hit test SSoT 는 RectEMU.contains
+    // contains(Float,Float) / contains(PointPx) 폐기 — 호출처 0 (dead method).
+    // Hit test SSoT 는 RectEMU.contains (EMU 도메인) — RectPx 는 Pixel 표현 전용
 
     companion object {
-        val EMPTY = Rectangle2D(0f, 0f, 0f, 0f)
-        // from(RectF / Rect) 미제공 — Presentation extension 으로 이관
+        val EMPTY = RectPx(0f, 0f, 0f, 0f)
     }
 }
 ```
@@ -770,47 +814,43 @@ data class Rectangle2D(
 | `height` (파생) | `Float` | Pixel | `bottom - top` |
 | `centerX` (파생) | `Float` | Pixel | `(left + right) / 2f` |
 | `centerY` (파생) | `Float` | Pixel | `(top + bottom) / 2f` |
-| `center` (파생) | `Point2D` | Pixel | `Point2D(centerX, centerY)` |
+| `center` (파생) | `PointPx` | Pixel | `PointPx(centerX, centerY)` |
 
-**좌표계**: Screen pixel space (DPI 변환 후). Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose / SelectionState 등) 에서 `Rectangle2D` 사용.
+**좌표계**: Screen pixel space (DPI 변환 후). Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose / SelectionState 등) 에서 `RectPx` 사용.
 
-**책임**: Presentation/Compose Layer 픽셀 사각형 표현 전용. Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
+**책임**: 픽셀 사각형 표현 — `PositionCalculator.documentToScreenRect` 의 반환 SSoT(`app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:documentToScreenRect`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
 
-**Platform-agnostic**: Domain Layer 위치 (`android.graphics.*` 의존 0). `android.graphics.RectF` / `Rect` 변환은 Presentation Layer extension 이 담당.
+**Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.RectF` / `Rect` 변환은 Presentation Layer extension 이 담당.
 
-**변환 (Presentation Layer 책임)**: `presentation/layout/AndroidGeometryConversions.kt` 의 extension —
-- `Rectangle2D.toAndroidRectF(): RectF`
-- `RectF.toRectangle2D(): Rectangle2D`
-- `Rect.toRectangle2D(): Rectangle2D`
+**변환 (Presentation Layer 책임)**: `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidGeometryConversions.kt` 의 extension —
+- `RectPx.toAndroidRectF(): RectF`
+- `RectF.toRectPx(): RectPx`
+- `Rect.toRectPx(): RectPx`
 
 **기하 연산**:
 - `isEmpty()`: `width <= 0f || height <= 0f`
 - `offset(dx, dy)`: 이동된 사각형
 - `inset(dx, dy)`: 확장/축소된 사각형
 
-**Companion factory**: `EMPTY` 만 제공 (`from(RectF / Rect)` 는 Presentation extension 으로 이관).
+**Companion factory**: `EMPTY` 만 제공.
 
-**상세 구현 위치**: `domain/layout/model/Rectangle2D.kt`.
+#### 3.13.5 PointPx [계약]
 
-#### 3.13.5 Point2D
-
-2D 화면 픽셀 좌표 점 (Platform-independent). `PositionCalculator` 의 화면 픽셀 좌표 반환 SSoT.
+픽셀 점 값 타입. 코드 소재는 **Layout 모듈 패키지**(`app/src/main/java/com/starpiece/docunote/domain/layout/model/PointPx.kt:PointPx`)이며 본 절이 정의 정본이다.
 
 ```kotlin
-/**
- * 2D 좌표 (Platform-independent). Domain Layer 픽셀 좌표 SSoT.
- * 변환 책임은 Presentation Layer (presentation/layout/AndroidGeometryConversions.kt).
- */
-data class Point2D(
+data class PointPx(
     val x: Float,
     val y: Float
 ) {
-    fun distanceTo(other: Point2D): Float
-    fun offset(dx: Float, dy: Float): Point2D
+    fun distanceTo(other: PointPx): Float
+    fun offset(dx: Float, dy: Float): PointPx
+
+    // 두 점의 차분(증분 벡터) — 프레임 간 pan 증분(current - previous) 등에 사용
+    operator fun minus(other: PointPx): PointPx
 
     companion object {
-        val ORIGIN = Point2D(0f, 0f)
-        // from(PointF) 미제공 — Presentation extension 으로 이관
+        val ORIGIN = PointPx(0f, 0f)
     }
 }
 ```
@@ -822,62 +862,61 @@ data class Point2D(
 
 **좌표계**: Screen pixel space (DPI 변환 후).
 
-**책임**: `PositionCalculator` 의 픽셀 좌표 반환 SSoT — `screenToContent` / `contentToScreen` / `documentToScreenPixel` / `screenToDocumentPixel` 등. `Rectangle2D.center` 반환 타입.
+**책임**: `PositionCalculator.documentToScreenPixel` 의 반환 SSoT(`app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:documentToScreenPixel`). content↔screen 변환은 `TransformState.contentToScreen` / `screenToContent`(`app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`) 가 `Float` 쌍으로 다루며 `PointPx` 를 반환하지 않는다. `screenToDocumentPixel` 은 없다. `RectPx.center` 반환 타입.
 
-**Platform-agnostic**: Domain Layer 위치 (`android.graphics.*` 의존 0). `android.graphics.PointF` 변환은 Presentation Layer extension 이 담당.
+**Platform-agnostic**: `android.graphics.*` 의존 0. `android.graphics.PointF` 변환은 Presentation Layer extension 이 담당.
 
-**변환 (Presentation Layer 책임)**: `presentation/layout/AndroidGeometryConversions.kt` 의 extension —
-- `Point2D.toAndroidPointF(): PointF`
-- `PointF.toPoint2D(): Point2D`
+**변환 (Presentation Layer 책임)**: `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidGeometryConversions.kt` 의 extension —
+- `PointPx.toAndroidPointF(): PointF`
+- `PointF.toPointPx(): PointPx`
 
 **기하 연산**:
 - `distanceTo(other)`: 두 점 사이의 거리 (Float, 픽셀)
 - `offset(dx, dy)`: 이동된 점
+- `minus(other)`: 두 점의 차분(증분 벡터)
 
-**Companion factory**: `ORIGIN` (0, 0) 만 제공 (`from(PointF)` 는 Presentation extension 으로 이관).
+**Companion factory**: `ORIGIN` (0, 0) 만 제공.
 
-**상세 구현 위치**: `domain/layout/model/Point2D.kt`.
+#### 3.13.6 좌표 단위 / 범위 [계약]
 
-#### 3.13.6 좌표 단위 / 범위
-
-본 절은 §3.13.1~§3.13.5 의 좌표 타입을 단위 / 범위 / 변환 / 좌표 원점 관점에서 단일 표로 정리합니다.
+본 절이 다루는 픽셀 좌표 값 타입(§3.13.4 / §3.13.5)의 코드 소재는 **Layout 모듈 패키지**(`app/src/main/java/com/starpiece/docunote/domain/layout/model/`)이며 본 절이 정의 정본이다. 본 절은 §3.13.1~§3.13.5 의 좌표 타입을 단위 / 범위 / 변환 / 좌표 원점 관점에서 단일 표로 정리합니다.
 
 | 항목 | 값 |
 |------|-----|
 | 좌표 타입 (EMU) | **`Long`** — `RectEMU` / `PointEMU` / `StrokePoint` |
-| 좌표 타입 (Pixel) | `Float` — `Rectangle2D` / `Point2D` |
+| 좌표 타입 (Pixel) | `Float` — `RectPx` / `PointPx` |
 | 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (StrokePoint 전 범위 허용. `RectEMU` 는 `validate()` 로 `[0, MAX_EMU_COORDINATE]` 제한) |
 | 좌표 범위 (Float) | `Float.MIN_VALUE` ~ `Float.MAX_VALUE` (Screen pixel space — 비음수 권장, 강제 검증 없음) |
-| 변환 상수 | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000` (`domain/layout/CoordinateSystem`) |
+| 변환 상수 | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (`app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`) |
 | 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long` 등 |
-| 최대 좌표 (EMU) | `MAX_EMU_COORDINATE` (`domain/layout/CoordinateValidator`, Long 정합) |
+| 최대 좌표 (EMU) | `MAX_EMU_COORDINATE` (`app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:MAX_EMU_COORDINATE`, `Long`) |
 | 좌표 원점 (Page-local EMU) | Page 좌상단 = `(0L, 0L)` — `RectEMU` / `PointEMU` / `StrokePoint` |
-| 좌표 원점 (Screen Pixel) | Screen 좌상단 = `(0f, 0f)` — `Rectangle2D` / `Point2D` |
+| 좌표 원점 (Screen Pixel) | Screen 좌상단 = `(0f, 0f)` — `RectPx` / `PointPx` |
 
-**2 좌표계 요약**:
+**2 좌표계 요약** (본 절은 타입 관점만 다룬다 — page-local ↔ TextBlock-local ↔ … 의 전체 좌표 공간 체인 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5):
 
 1. **Page-local EMU** (`Long`) — `RectEMU` / `PointEMU` / `StrokePoint` — Page 좌상단 = `(0L, 0L)`
-2. **Screen Pixel** (`Float`) — `Rectangle2D` / `Point2D` — Screen 좌상단 = `(0f, 0f)`, DPI 변환 후
+2. **Screen Pixel** (`Float`) — `RectPx` / `PointPx` — Screen 좌상단 = `(0f, 0f)`, DPI 변환 후
 
 **상세 구현 위치**:
 
-- EMU (Page-local): `domain/layout/model/RectEMU.kt`, `domain/layout/model/PointEMU.kt`, `domain/handwriting/model/StrokePoint.kt`
-- Pixel: `domain/layout/model/Rectangle2D.kt`, `domain/layout/model/Point2D.kt`
-- 변환 상수 SSoT: `domain/layout/CoordinateSystem`
-- 검증: `domain/layout/CoordinateValidator`
-- Presentation 변환: `presentation/layout/AndroidGeometryConversions.kt`
+- EMU (Page-local): `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU`, `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointEMU.kt:PointEMU`, `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/StrokePoint.kt:StrokePoint`
+- Pixel: `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectPx.kt:RectPx`, `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointPx.kt:PointPx`
+- 변환 상수 SSoT: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem`
+- 검증: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateValidator.kt:CoordinateValidator`
+- Presentation 변환: `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidGeometryConversions.kt`
 
 ---
 
-## 4. Permanent-scoped TextFlow
+## 4. Permanent-scoped TextFlow [목표 설계]
 
-### 4.1 개념
+### 4.1 개념 [목표 설계]
 
 - **TextFlow 는 PermanentPage 에 종속**합니다. 각 PermanentPage 가 자기 흐름을 직접 소유합니다.
 - **EphemeralPage 는 부모 PermanentPage 의 흐름의 viewport** 입니다. 자기 흐름을 보유하지 않으며, `flowRange` 로 부모 흐름의 paragraph 인덱스 범위를 가리킵니다.
 - **PermanentPage 들 간 텍스트 흐름은 격리**됩니다. 한 PermanentPage 안의 Backspace / Delete / Insert / 서식 변경 등 편집 작업의 영향 범위는 그 PermanentPage 의 `flow` 와 자식 EphemeralPage 들로 한정됩니다.
 
-### 4.2 격상 (Promotion) — EphemeralPage → PermanentPage
+### 4.2 격상 (Promotion) — EphemeralPage → PermanentPage [목표 설계]
 
 EphemeralPage `E` 의 `overlays` 에 비텍스트 PageElement (StrokeElement / ShapeElement / ImageElement) 가 추가되면 격상 트리거가 발동합니다. EphemeralPage 의 `overlays.isEmpty()` invariant (I-EP1) 를 유지하기 위해 EphemeralPage 를 새 PermanentPage `E'` 로 전환합니다 (`id = E.id` — 참조 안정성, PageId 승계).
 
@@ -892,7 +931,7 @@ EphemeralPage `E` 의 `overlays` 에 비텍스트 PageElement (StrokeElement / S
 
 격상 결과: `P` 와 `E'` 는 paragraph 인스턴스를 공유하지 않으며 (I-FP1), 두 PermanentPage 의 흐름은 완전히 격리됩니다(§4.1).
 
-### 4.3 자동 생성 (Auto-Creation) — EphemeralPage 생성
+### 4.3 자동 생성 (Auto-Creation) — EphemeralPage 생성 [목표 설계]
 
 PermanentPage `P` 의 `flow.paragraphs` 가 `P` 의 boundary (페이지 콘텐츠 영역) 를 초과하면, LayoutEngine 이 EphemeralPage 를 자동 생성합니다. 새 EphemeralPage `E` 는:
 
@@ -907,7 +946,7 @@ paragraph 가 단일 페이지 안에 들어가는 정상 케이스에서는 `fl
 
 LayoutEngine 의 boundary 검출 / 생성 시점 / 분할 정책은 별도 명세 영역입니다.
 
-### 4.4 자동 소멸 (Auto-Disposal) — EphemeralPage 제거
+### 4.4 자동 소멸 (Auto-Disposal) — EphemeralPage 제거 [목표 설계]
 
 EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInPara) == (endParaIndex, endCharInPara)`) 가 되어 더 이상 char range 를 보유하지 않으면, LayoutEngine 이 `E` 를 자동 제거합니다.
 
@@ -919,11 +958,11 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 
 ---
 
-## 5. Invariants
+## 5. Invariants [목표 설계]
 
 본 절은 모델이 정적으로 보장해야 하는 invariant 를 정의합니다. 위반 시 모델 상태는 illegal 입니다.
 
-### 5.1 Document level
+### 5.1 Document level [계약]
 
 | ID | Invariant |
 |----|-----------|
@@ -936,16 +975,22 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | **I-D7** | Document 안 모든 ParagraphId 유일 (어느 PermanentPage 의 어느 paragraph 인지 식별자만으로 결정) |
 | **I-D8** | Document 안 모든 RunId 유일 (어느 paragraph 의 어느 run 인지 식별자만으로 결정) |
 
-### 5.2 Page level (공통)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` (진입점) · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validateD6IdsUnique` (I-D6) · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validateD7ParagraphIdUnique` (I-D7) · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validateD8RunIdUnique` (I-D8)
+
+### 5.2 Page level (공통) [계약]
 
 | ID | Invariant |
 |----|-----------|
 | **I-P1** | `id` 유일 |
 | **I-P2** | `pageSettings` 유효 (`margins` 의 합이 `pageSize` 안에 fit) |
 | **I-P3** | `overlays` 의 element id 유일 + `zOrder` 정의됨 |
-| **I-P4** | `overlays` 의 `bounds` 는 페이지 boundary 와 부분 교차 또는 포함 |
+| **I-P4** | `overlays` 의 `bounds` 는 페이지 boundary 와 부분 교차 또는 포함 (**현재 코드 검증 미적용** — 아래 비고) |
 
-### 5.3 PermanentPage 전용
+I-P1 은 코드 ID 문자열 없음 — `Document`/`PageElement` 등의 컴파일 타임 `PageId` 타입 사용과 I-D6 (PageId 유일) 조합으로 성립한다. I-P4 는 `PermanentPage` KDoc 이 "현재 교차 검증 미적용 — `DocumentValidator` 책임" 이라 명시하는 설계 invariant 로, `DocumentValidator` 는 아직 이를 검증하지 않는다 (미검증 상태 자체가 코드로 확인된 사실).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage` (I-P3 `init` 블록 + I-P4 미검증 명시 KDoc) · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings` (I-P2, `init` 블록)
+
+### 5.3 PermanentPage 전용 [계약]
 
 | ID | Invariant |
 |----|-----------|
@@ -954,7 +999,9 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | **I-PP3** | 자기 `flow.paragraphs` 중 부모가 직접 표시하는 선두 구간과 자식 EphemeralPage 들의 `flowRange` 가 합쳐져 `[(0,0), (paragraphs.size, 0))` 전체를 cover. 자식이 존재하면 (a) 자식 chain 은 사전순 연속 (I-PP4), (b) 마지막 자식의 `(endParaIndex, endCharInPara) == (paragraphs.size, 0)`, (c) 첫 자식의 start 는 부모가 직접 표시하는 구간의 끝(fit 경계) — fit 경계는 측정 산출물로 모델에 저장되지 않으므로 (c) 의 접합 정확성은 LayoutEngine 이 보장하며([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §4.4), 모델 차원 검증은 (a)(b) 와 기존 불변식(I-EP3/I-EP4)의 결합으로 첫 자식 start 의 유효 구간만 강제한다 |
 | **I-PP4** | 자식 EphemeralPage 들의 `flowRange` 는 char-level 순서대로 정렬, 겹침 없음, gap 없음 — 인접 EphemeralPage 의 `(endParaIndex, endCharInPara)` == 다음 EphemeralPage 의 `(startParaIndex, startCharInPara)` |
 
-### 5.4 EphemeralPage 전용
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validatePermanentPageRelations`
+
+### 5.4 EphemeralPage 전용 [계약]
 
 | ID | Invariant |
 |----|-----------|
@@ -963,7 +1010,9 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | **I-EP3** | `flowRange` 의 `(startParaIndex, startCharInPara) <= (endParaIndex, endCharInPara)` 사전적 비교. 빈 범위 (`==`) 허용. primary constructor 의 `init` 블록에서 검증 |
 | **I-EP4** | `flowRange` 의 char range 가 부모 `PermanentPage.flow.paragraphs` 안 유효 — `endParaIndex <= flow.paragraphs.size` 이며, `endParaIndex < flow.paragraphs.size` 인 경우 `endCharInPara <= flow.paragraphs[endParaIndex].textLength`, `endParaIndex == flow.paragraphs.size` 인 경우 `endCharInPara == 0`. 동일 패턴 start (`startParaIndex < flow.paragraphs.size` 인 경우 `startCharInPara <= flow.paragraphs[startParaIndex].textLength`, `startParaIndex == flow.paragraphs.size` 인 경우 `startCharInPara == 0`) |
 
-### 5.5 TextFlow 전용
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/EphemeralPage.kt:EphemeralPage` (`init` 블록 — I-EP1/I-EP2/I-EP3/I-EP4)
+
+### 5.5 TextFlow 전용 [계약]
 
 | ID | Invariant |
 |----|-----------|
@@ -972,7 +1021,9 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | **I-TF3** | `paragraphs` 안 ParagraphId 유일 |
 | **I-TF4** | 각 Paragraph 인스턴스는 정확히 하나의 TextFlow 의 `paragraphs` 안에만 등장 (객체 동일성 — IdentityHashMap 기반 검증). 동일 paragraph 인스턴스가 두 TextFlow 또는 동일 TextFlow 의 다른 위치에 동시 등장 금지 |
 
-### 5.6 Paragraph 전용
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validateTF1TextFlowSingleOwner` (I-TF1) · `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFlow.kt:TextFlow` (`init` 블록, I-TF3) · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validateTF4ParagraphSingleOwner` (I-TF4)
+
+### 5.6 Paragraph 전용 [계약]
 
 | ID | Invariant |
 |----|-----------|
@@ -980,21 +1031,29 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | **I-PA2** | `runs` 안 RunId 유일 |
 | **I-PA3** | `format` 유효 (alignment 값 enum 안 등) |
 
-### 5.7 Run 전용
+I-PA1 / I-PA3 은 코드 ID 문자열 없음 — `Paragraph` 의 `runs: List<Run>` 타입(빈 리스트 허용)과 `ParagraphFormat` 의 모델 정의로 성립한다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph` (I-PA2, `init` 블록)
+
+### 5.7 Run 전용 [계약]
 
 | ID | Invariant |
 |----|-----------|
 | **I-R1** | `text` 는 빈 문자열 가능 — 빈 문단의 문자 서식 carrier 로 쓰이며 `.dnote` 에 그대로 실린다(문단당 최대 1개). carrier 를 유지·시드·정리하는 절차 불변식은 [editor Spec I-EE1 (§20)](/Docs/Specs/editor/docunote-editor-spec) 이 소유한다 — 본 항은 값 허용 범위만 규정한다 |
 | **I-R2** | `format` 유효 |
 
-### 5.8 PageElement 전용
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run`
+
+### 5.8 PageElement 전용 [계약]
 
 | ID | Invariant |
 |----|-----------|
 | **I-PE1** | `bounds.width > 0 && bounds.height > 0` |
 | **I-PE2** | `zOrder` 는 동일 Page overlay 안 unique 또는 stable tiebreaker 정책 (모델 차원에서 unique 강제는 아님 — 렌더 결정성은 Renderer 책임) |
 
-### 5.9 Promotion / Flow Separation
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:ShapeElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement` (자식 3 종 공통 `init` 블록, I-PE1)
+
+### 5.9 Promotion / Flow Separation [계약]
 
 | ID | Invariant |
 |----|-----------|
@@ -1004,53 +1063,49 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | **I-FP4** | 격상 시 PageSettings 사본 (snapshot, 부모와 분리 — 격상 후 부모의 PageSettings 변경이 `E'` 에 전파되지 않음) |
 | **I-FP5** | PermanentPage 들 간 흐름 격리 (I-TF1 로 자연 보장) |
 
----
+I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec §7.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 위임(I-FP2), PageSettings 사본 승계는 §4.2 모델 전이 서술로 성립한다(I-FP4).
 
-## 6. 책임 분배
-
-본 명세가 정의하는 모델은 정적 구조와 invariant 의미만 책임집니다. 동적 동작은 다음 모듈로 위임됩니다.
-
-| 모듈 | 책임 | 본 명세 범위 |
-|------|------|:---:|
-| **모델 (Domain Model)** | 정적 클래스 구조 / 식별자 / 좌표 타입 / invariant 정적 검증 / 격상 알고리즘의 의미 명세 | O |
-| **LayoutEngine** | TextFlow boundary 검출 (줄 단위) / EphemeralPage 자동 생성 (§4.3) / `flowRange` 갱신 / Reflow / 격상 시 char range 단위 paragraph split (paragraph A → A1 + A2, 새 ParagraphId 발급) / 자식 재인덱싱 atomicity | X |
-| **Editor** | 격상 트리거 detection / 격상 호출 (인스턴스 교체) / Backspace 영향 범위 강제 / cursor / selection 위치 보존 | X |
-| **Renderer** | PermanentPage.flow + EphemeralPage.flowRange 결합 시각화 / `overlays` 합성 (zOrder 적용) | X |
-| **Serializer** | sealed class `@Serializable` 직렬화 + `@SerialName("permanent")` / `@SerialName("ephemeral")` discriminator | X |
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/EphemeralPage.kt:EphemeralPage` (I-FP3, `init` 블록 주석)
 
 ---
 
-## 7. 본 명세의 범위
+## 6. 책임 분배 [위임]
+
+모듈 사이의 책임 분배는 본 문서가 정의하지 않습니다. 정본은 [Overview](/Docs/Overview) 의 모듈 지도입니다.
+
+본 문서는 자기 모델이 **의존하는** 타 모듈 API 를 §10.2 Outbound 로, **제공하는** 타입을 §10.1 Inbound 로만 표현합니다.
+
+---
+
+## 7. 본 명세의 범위 [위임]
 
 본 문서는 **Domain Model 정적 구조**만 명세합니다. 다음은 별도 명세 영역입니다.
 
 - **LayoutEngine 알고리즘 명세**: boundary 검출 / EphemeralPage 자동 생성 정책 / Reflow 알고리즘 / 격상 시 자식 재인덱싱 atomicity 보장
 - **Editor 호출 패턴 명세**: 격상 트리거 detection 시점 / 인스턴스 교체 프로토콜 / cursor 위치 보존 / Backspace 영향 범위 강제
 - **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays zOrder 합성
-- **`.dnote` schema 직렬화 형식 명세**: sealed class discriminator 정책 / 식별자 raw 값 형식 / forward compatibility 정책 — `.dnote` v1.x 와의 호환성은 별도 spec
+- **`.dnote` schema 직렬화 형식 명세**: sealed class discriminator 정책 / 식별자 raw 값 형식 / forward compatibility 정책
 - **테스트 전략 명세**: invariant 정적 검증 / 격상 알고리즘 단위 테스트 / 시각 회귀
 
 ---
 
-## 8. 참고
+## 8. 참고 [위임]
 
-### 8.1 관련 코드 위치
+### 8.1 관련 코드 위치 [계약]
 
-| 모듈 | 절대 경로 |
+| 모듈 | 경로 |
 |------|-----------|
-| Domain document model | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/document/model/` |
-| Domain layout model (좌표 / PageSettings 컴포넌트) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/model/` |
-| 좌표 변환 SSoT | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
+| Domain document model | `app/src/main/java/com/starpiece/docunote/domain/document/model/` |
+| Domain layout model (좌표 / PageSettings 컴포넌트) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/` |
+| 좌표 변환 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 
-본 명세의 클래스 시그니처는 Page-First 도메인 모델의 목표 설계입니다.
+### 8.2 관련 명세 [위임]
 
-### 8.2 관련 명세
-
-- [`.dnote` File Format Specification v2.7](/Docs/Specs/dnote/dnote-format-spec) — `referenceKey` 형식, media 파트 명명 규칙
+- [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) — `referenceKey` 형식, media 파트 명명 규칙
 
 ---
 
-## 9. 관련 ADR
+## 9. 관련 ADR [위임]
 
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
@@ -1062,6 +1117,52 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §3.6 이 규정하는 `flowRange` 의 char-level 정의 자체(매체별 측정 DPI 로 인한 격자 발산)는 본 이슈가 손대지 않고 별도 이슈로 이연했음을 명시하는 근거 |
 | [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §3.8 `text` 행과 §5.7 I-R1 이 빈 `text` 를 빈 문단의 문자 서식 carrier 용도로 수용하고 그 형상이 `.dnote` 에 그대로 실린다고 규정하는 근거 — 값 허용 범위만 본 명세가 규정하고 carrier 의 시드·정리 절차 불변식은 editor Spec §20 에 위임한 소유 경계도 이 결정에서 나온다 |
 | [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §5.3 I-PP3 (c) 가 LayoutEngine 으로 위임한 첫 자식 start 접합의 line 수준 보존을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2(I-LE3)가 규정하고, boundary metric 의 산출 원본 자기 검증이 엔진 세대가 갈리는 구간에서도 그 접합을 성립시키는 근거 |
+| [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 | §1.4 의 TextBlock-local EMU 행이 정의·가산 규칙 정본을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 로 두는 근거 — 모델에 없는 유령 필드 대신 실존 심볼(`PageTextSlice.topYInContent`)로 교체한 결정과 동일 뿌리 |
+
+---
+
+## 10. 공개 인터페이스 [목표 설계]
+
+### 10.1 Inbound — 제공하는 타입 [계약]
+
+본 모델이 타 모듈에 제공하는 공개 타입.
+
+| 타입 | 절 | 코드 대응 |
+|---|---|---|
+| `Document` | §3.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
+| `Page` / `PermanentPage` / `EphemeralPage` | §3.2 / §3.3 / §3.4 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Page.kt:Page` |
+| `TextFlow` / `FlowRange` | §3.5 / §3.6 | `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFlow.kt:TextFlow` |
+| `Paragraph` / `Run` | §3.7 / §3.8 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph` |
+| `PageElement` (+ `StrokeElement` / `ShapeElement` / `ImageElement`) | §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
+| `PageSettings` / `DocumentMetadata` | §3.10 / §3.11 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings` |
+| `DocumentId` / `PageId` / `ElementId` / `ParagraphId` / `RunId` | §3.12 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:ParagraphId` |
+| `RectEMU` / `PointEMU` / `StrokePoint` | §3.13.1 / §3.13.2 / §3.13.3 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` |
+| `DocumentValidator` (invariant 검증 진입점) | §5 | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
+
+### 10.2 Outbound — 의존하는 타 모듈 API [계약]
+
+본 모델이 참조하되 소유하지 않는 Layout 모듈의 타입. 정의 정본은 각 타입 자신의 절(§3.13.4~§3.13.6)이며, 코드 소재는 `domain/layout` 패키지다.
+
+| 타입 | 코드 대응 |
+|---|---|
+| `RectPx` | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectPx.kt:RectPx` |
+| `PointPx` | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PointPx.kt:PointPx` |
+| `PositionCalculator` | `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` |
+| `TransformState` | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
+| `ElementTransform` | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:ElementTransform` |
+
+`Logger` 등 로깅 추상에 대한 의존은 없다 (`domain/document` 는 로깅을 호출하지 않는다).
+
+---
+
+## 11. 모듈 용어 [계약]
+
+| 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
+|---|---|---|
+| Permanent-scoped TextFlow | 텍스트 흐름이 PermanentPage 단위로 격리되는 설계 원칙(§1.3) — PermanentPage 간 텍스트 영향이 전파되지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFlow.kt:TextFlow` |
+| flowRange | EphemeralPage 가 부모 PermanentPage 의 `flow.paragraphs` 안에서 가리키는 char-level 범위(§3.6) — 표시 경계의 정본이 아니라 cold·로드 경로에서 재-layout 으로 대체되는 파생 힌트다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)) | `app/src/main/java/com/starpiece/docunote/domain/document/model/FlowRange.kt:FlowRange` |
+| carrier Run | 빈 문단의 문자 서식을 운반하는 빈 `text` Run(§3.8 · §5.7 I-R1) — 문단당 최대 1개, 시드·정리 절차는 [editor Spec §20](/Docs/Specs/editor/docunote-editor-spec) 소유 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run` |
+| invariant ID 체계 | `I-{접두}{번호}` 형식의 모델 불변식 식별자(§5) — 접두는 소속 클래스를 가리키며(`I-D` Document / `I-P` Page 공통 / `I-PP` PermanentPage / `I-EP` EphemeralPage / `I-TF` TextFlow / `I-PA` Paragraph / `I-R` Run / `I-PE` PageElement / `I-FP` Promotion), 문서 이력 전체에서 전역 유일하다(§0) | `app/src/main/java/com/starpiece/docunote/domain/document/exception/DomainInvariantViolation.kt:DomainInvariantViolation` |
 
 ---
 
