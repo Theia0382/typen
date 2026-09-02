@@ -159,9 +159,9 @@ fun Document.findOwnerPageId(elementId: ElementId): PageId? =
  * §8.5) 의 앞쪽 대상 조회 SSoT. 명령 dispatch 가 [pageId] 로 [findOwningPermanentPage] 의
  * owner PermanentPage id 를 전달해 그 앞의 병합 anchor 를 구한다.
  *
- * 프로덕션 소비자는 현재 없다 — `EditorCommand.MergeAdjacentPages` 를 발행하는 UI 진입점이
- * 없어 도메인 계약과 테스트만 본 함수를 호출한다. 명령 계약 자체는 존치되므로 본 함수도
- * 함께 존치하며, 처분은 도메인 정리 후속 이슈에서 일괄 검토한다.
+ * 소비자: Left 방향 흐름 횡단(editor Spec §22) — 본 이슈가 첫 프로덕션 소비자다.
+ * `MergeAdjacentPages` anchor 해상(editor Spec §8.5)은 의도된 용도이나, 그 명령을 발행하는
+ * UI 진입점이 없어 이 함수를 호출하는 발행 경로는 아직 없다.
  *
  * # 알고리즘
  *
@@ -185,6 +185,31 @@ fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage? {
     val index = pages.indexOfFirst { it.id == pageId }
     if (index <= 0) return null
     return pages.subList(0, index).filterIsInstance<PermanentPage>().lastOrNull()
+}
+
+/**
+ * [pageId] 뒤에 위치한 가장 가까운 [PermanentPage] 를 조회한다 — [findPreviousPermanentPage] 의
+ * 거울상.
+ *
+ * # 용도
+ *
+ * "다음 페이지와 합치기"(editor Spec §8.5)의 뒤쪽 대상 조회, 그리고 커서 Right 방향 흐름
+ * 횡단(editor Spec §22)의 다음 문단 탐색 SSoT.
+ *
+ * # 알고리즘
+ *
+ * [Document.pages] 순서에서 [pageId] 의 index 를 찾고, 그 뒤 구간(`(index, size)`) 을
+ * [PermanentPage] 로 필터링한 첫 원소를 반환한다. `Document.pages` 사이에 [EphemeralPage] 가
+ * 끼어 있어도(정상 상태) 반환값은 항상 인접 PermanentPage 다.
+ *
+ * @param pageId 기준 [PermanentPage] 의 [PageId].
+ * @return [pageId] 바로 뒤의 [PermanentPage], 없으면 `null` ([pageId] 가 Document 의 마지막
+ *   [PermanentPage] 이거나 Document 안에 없는 경우).
+ */
+fun Document.findNextPermanentPage(pageId: PageId): PermanentPage? {
+    val index = pages.indexOfFirst { it.id == pageId }
+    if (index < 0) return null
+    return pages.subList(index + 1, pages.size).filterIsInstance<PermanentPage>().firstOrNull()
 }
 
 /**

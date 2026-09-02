@@ -221,6 +221,50 @@ class DocumentLookupsTest {
         assertThat(result).isNull()
     }
 
+    // === findNextPermanentPage / findPreviousPermanentPage ===
+
+    @Test
+    fun `findNextPermanentPage - EphemeralPage 개재 시에도 인접 PermanentPage 반환`() {
+        val result = document.findNextPermanentPage(firstPermanentPage.id)
+
+        assertThat(result).isSameInstanceAs(secondPermanentPage)
+    }
+
+    @Test
+    fun `findNextPermanentPage - 마지막 PermanentPage 면 null 반환`() {
+        val result = document.findNextPermanentPage(secondPermanentPage.id)
+
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `findNextPermanentPage - Document 안에 없는 PageId 면 null 반환`() {
+        val result = document.findNextPermanentPage(PageId("page-not-in-document"))
+
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `findPreviousPermanentPage - EphemeralPage 개재 시에도 인접 PermanentPage 반환`() {
+        val result = document.findPreviousPermanentPage(secondPermanentPage.id)
+
+        assertThat(result).isSameInstanceAs(firstPermanentPage)
+    }
+
+    @Test
+    fun `findPreviousPermanentPage - 첫 PermanentPage 면 null 반환`() {
+        val result = document.findPreviousPermanentPage(firstPermanentPage.id)
+
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `findPreviousPermanentPage - Document 안에 없는 PageId 면 null 반환`() {
+        val result = document.findPreviousPermanentPage(PageId("page-not-in-document"))
+
+        assertThat(result).isNull()
+    }
+
     // === canDeletePage (T19 경계) ===
 
     /**

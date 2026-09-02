@@ -31,8 +31,15 @@ sealed interface CursorTarget {
      *
      * @property direction 이동 방향 [MoveDirection].
      * @property granularity 이동 단위 [MoveGranularity].
+     * @property goalXInContent 수직 이동([MoveDirection.Up] / [MoveDirection.Down] + [MoveGranularity.Line])의
+     *   목표 X 좌표 — contentArea-local EMU. `null` 이면 엔진이 현재 caret 위치의 X 를 새로
+     *   캡처한다. 그 외 방향 조합에서는 무시된다.
      */
-    data class Direction(val direction: MoveDirection, val granularity: MoveGranularity) : CursorTarget
+    data class Direction(
+        val direction: MoveDirection,
+        val granularity: MoveGranularity,
+        val goalXInContent: Long? = null
+    ) : CursorTarget
 }
 
 /**

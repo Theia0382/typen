@@ -64,6 +64,10 @@ interface EditorEngine {
      * 인스턴스로 롤백되며, [EditorResult.outcome] 의 [ExecutionOutcome.PromotionFailed] /
      * [ExecutionOutcome.BackspaceNoOp] / [ExecutionOutcome.NoOp] 등으로 사유를 보고합니다.
      *
+     * 예외 — 커서 상하 이동([CursorTarget.Direction]의 Up/Down)이 조회하는 표시 슬라이스가
+     * 불변식을 위반한 경우(문단 미발견 / entry 부재 / 시각 라인 EMPTY)는 이 outcome 강등
+     * 대상이 아니라 [LayoutEngine.resolveCaretPosition] 과 같은 fail-loud(예외 전파)입니다.
+     *
      * @param document dispatch 직전 [Document] 인스턴스.
      * @param cursor dispatch 직전 [Cursor].
      * @param selection dispatch 직전 [Selection].

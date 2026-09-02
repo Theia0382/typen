@@ -1,0 +1,451 @@
+package com.starpiece.docunote.domain.editor.integration
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.EditorEngineImpl
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
+import com.starpiece.docunote.domain.editor.MoveDirection
+import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.layout.ILineBreaker
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import org.junit.Test
+
+/**
+ * `EditorEngineImpl` 의 커서 상하 이동(Up/Down) + 시각 라인 의미의 `LineStart`/`LineEnd` +
+ * `PermanentPage` 흐름 횡단(Up/Down·Left/Right)을 실 [LayoutEngineImpl] 위에서 관통 검증한다.
+ *
+ * 공통 조립은 이 이슈의 §2.5 조립(`LayoutEngineImpl(MockTextMeasurement, RegistryLineBreaker,
+ * LayoutCacheConfig.default())`, margins 0 이면 page-local = contentArea-local, W = 1,000
+ * EMU/글자, lineHeight 50,000 EMU)의 케이스별 최소 변형이다.
+ *
+ * # T-V1 — AC1·P1
+ *
+ * 시각 라인 단위 Up/Down 이 wrap 경계 안에서 정확한 charOffset 과 caret 화면 좌표로 착지하는지,
+ * `Line` 이외의 granularity 로 열린 Up/Down 은 `NoOp` 으로 강등되는지(P1) 검증한다.
+ *
+ * # T-V3 — AC3 (a)(b)(c)(d)(e)
+ *
+ * 문단 간격 경계 / 부모↔자식 EphemeralPage 경계 / `PermanentPage` 흐름 경계(Up·Down·Left·Right)
+ * / 문서 최상단·최하단 clamp / 빈 문단 진입을 검증한다.
+ *
+ * # T-V6 — AC6 (도메인)
+ *
+ * bare `LineStart`/`LineEnd` 가 문단 시작/끝이 아니라 시각 라인의 시작/끝 caret 상한으로
+ * 정정되었는지 검증한다.
+ */
+class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
+
+    private fun newEngine(breaker: ILineBreaker): EditorEngineImpl = EditorEngineImpl(
+        layoutEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+    )
+
+    private fun rawEngine(breaker: ILineBreaker): LayoutEngineImpl = LayoutEngineImpl(
+        textMeasurement = MockTextMeasurement(),
+        lineBreaker = breaker,
+        cacheConfig = LayoutCacheConfig.default()
+    )
+
+    /** margins = 0 — page-local = contentArea-local (손계산 리터럴 단순화). */
+    private fun zeroMarginSettings(
+        heightEmu: Long = 400_000L,
+        widthEmu: Long = 400_000L
+    ): PageSettings = PageSettings(
+        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
+        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+    )
+
+    /** 길이 [length] 의 결정론적 텍스트 (A..Z 순환). */
+    private fun charText(length: Int): String =
+        (0 until length).joinToString("") { ('A' + it % 26).toString() }
+
+    private fun paragraph(text: String, format: ParagraphFormat = ParagraphFormat()): Paragraph = Paragraph(
+        id = ParagraphId.generate(),
+        format = format,
+        runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
+    )
+
+    /** "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 + 단일 PermanentPage 문서. */
+    private fun elevenCharThreeLineDocument(
+        breaker: RegistryLineBreaker,
+        heightEmu: Long = 400_000L
+    ): Pair<com.starpiece.docunote.domain.document.model.Document, Paragraph> {
+        val para = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
+        breaker.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
+        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(heightEmu = heightEmu), paragraphs = listOf(para))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        return document to para
+    }
+
+    private fun moveCursor(direction: MoveDirection, granularity: MoveGranularity = MoveGranularity.Line) =
+        EditorCommand.MoveCursor(CursorTarget.Direction(direction = direction, granularity = granularity))
+
+    // =================================================================================
+    // T-V1 — AC1·P1 (Line 단위 Up/Down + granularity 게이트)
+    // =================================================================================
+
+    @Test
+    fun `T-V1 - Up from a mid-document line moves to the previous visual line preserving column`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val engine = newEngine(breaker)
+        val cursor = Cursor(para.id, 5)
+
+        val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Up))
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.cursor.charOffset).isEqualTo(1)
+        val caret = engine.queryCaretScreenPosition(result.document, result.cursor)!!
+        assertThat(caret.rect.top).isEqualTo(0L)
+    }
+
+    @Test
+    fun `T-V1 - Down from a mid-document line moves to the next visual line preserving column`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val engine = newEngine(breaker)
+        val cursor = Cursor(para.id, 5)
+
+        val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.cursor.charOffset).isEqualTo(9)
+        val caret = engine.queryCaretScreenPosition(result.document, result.cursor)!!
+        assertThat(caret.rect.top).isEqualTo(100_000L)
+    }
+
+    @Test
+    fun `T-V1 - Up with Paragraph granularity is a NoOp (only Line opens vertical movement)`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val engine = newEngine(breaker)
+        val cursor = Cursor(para.id, 5)
+
+        val result = engine.execute(
+            document, cursor, Selection.collapsed(cursor),
+            moveCursor(MoveDirection.Up, MoveGranularity.Paragraph)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.NoOp(MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON))
+        assertThat(result.cursor).isEqualTo(cursor)
+    }
+
+    @Test
+    fun `T-V1 - Down with Character granularity is a NoOp (only Line opens vertical movement)`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val engine = newEngine(breaker)
+        val cursor = Cursor(para.id, 5)
+
+        val result = engine.execute(
+            document, cursor, Selection.collapsed(cursor),
+            moveCursor(MoveDirection.Down, MoveGranularity.Character)
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.NoOp(MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON))
+        assertThat(result.cursor).isEqualTo(cursor)
+    }
+
+    // =================================================================================
+    // T-V3 (a) — 문단 간격 경계, Y 무관
+    // =================================================================================
+
+    @Test
+    fun `T-V3 a - Down across a paragraph boundary with spacing lands at the same column`() {
+        val breaker = RegistryLineBreaker()
+        val p1 = LayoutEngineV2Fixtures.paragraph(text = charText(4))
+        val p2 = paragraph(charText(5), format = ParagraphFormat(spaceBefore = 20_000L))
+        breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L)))
+        breaker.register(p2, segmentedLineLayout(p2, listOf(50_000L)))
+        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1, p2))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engine = newEngine(breaker)
+        val cursor = Cursor(p1.id, 2)
+
+        val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.cursor.paragraphId).isEqualTo(p2.id)
+        assertThat(result.cursor.charOffset).isEqualTo(2)
+    }
+
+    // =================================================================================
+    // T-V3 (b) — 부모 PermanentPage ↔ 자식 EphemeralPage 경계
+    // =================================================================================
+
+    @Test
+    fun `T-V3 b - Down crosses into the child EphemeralPage and Up returns to the parent`() {
+        val breaker = RegistryLineBreaker()
+        val (unlaidDocument, para) = elevenCharThreeLineDocument(breaker, heightEmu = 120_000L)
+        val engine = newEngine(breaker)
+        val rawLayoutEngine = rawEngine(breaker)
+        val laidOut = rawLayoutEngine.layoutDocument(unlaidDocument)
+        val parent = laidOut.pages.first { it.id == unlaidDocument.pages[0].id } as PermanentPage
+        require(parent.ephemeralPageIds.size == 1) {
+            "fixture precondition: expected 1 ephemeral child, got ${parent.ephemeralPageIds.size}"
+        }
+        val child = laidOut.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
+        val cursor = Cursor(para.id, 5)
+
+        val down = engine.execute(laidOut, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
+
+        assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(down.cursor.charOffset).isEqualTo(9)
+        assertThat(engine.queryCaretScreenPosition(down.document, down.cursor)!!.pageId).isEqualTo(child.id)
+
+        val up = engine.execute(down.document, down.cursor, Selection.collapsed(down.cursor), moveCursor(MoveDirection.Up))
+
+        assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(up.cursor.charOffset).isEqualTo(5)
+        assertThat(engine.queryCaretScreenPosition(up.document, up.cursor)!!.pageId).isEqualTo(parent.id)
+    }
+
+    // =================================================================================
+    // T-V3 (c) — PermanentPage 흐름 경계 (Up/Down·Left/Right) + 빈 flow 건너뛰기
+    // =================================================================================
+
+    @Test
+    fun `T-V3 c - Down and Up cross a PermanentPage flow boundary`() {
+        val breaker = RegistryLineBreaker()
+        val p1 = LayoutEngineV2Fixtures.paragraph(text = charText(3))
+        val p2 = LayoutEngineV2Fixtures.paragraph(text = charText(10))
+        breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L)))
+        breaker.register(p2, segmentedLineLayout(p2, listOf(50_000L)))
+        val page1 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1))
+        val page2 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p2))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page1, page2))
+        val engine = newEngine(breaker)
+        val cursor = Cursor(p1.id, 1)
+
+        val down = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
+
+        assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(down.cursor.paragraphId).isEqualTo(p2.id)
+
+        val up = engine.execute(down.document, down.cursor, Selection.collapsed(down.cursor), moveCursor(MoveDirection.Up))
+
+        assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(up.cursor.paragraphId).isEqualTo(p1.id)
+    }
+
+    @Test
+    fun `T-V3 c - Right and Left round trip across a PermanentPage boundary`() {
+        val p1 = paragraph(charText(10))
+        val p2 = paragraph(charText(5))
+        val page1 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1))
+        val page2 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p2))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page1, page2))
+        val engine = newEngine(RegistryLineBreaker())
+        val cursor = Cursor(p1.id, 10)
+
+        val right = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Right, MoveGranularity.Character))
+
+        assertThat(right.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(right.cursor.paragraphId).isEqualTo(p2.id)
+        assertThat(right.cursor.charOffset).isEqualTo(0)
+
+        val left = engine.execute(right.document, right.cursor, Selection.collapsed(right.cursor), moveCursor(MoveDirection.Left, MoveGranularity.Character))
+
+        assertThat(left.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(left.cursor.paragraphId).isEqualTo(p1.id)
+        assertThat(left.cursor.charOffset).isEqualTo(10)
+    }
+
+    @Test
+    fun `T-V3 c - Left and Right skip a PermanentPage with an empty flow`() {
+        val p1 = paragraph(charText(4))
+        val p3 = paragraph(charText(6))
+        val page1 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1))
+        val page2 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings()) // flow.paragraphs 빈 리스트
+        val page3 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p3))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page1, page2, page3))
+        val engine = newEngine(RegistryLineBreaker())
+        val cursor = Cursor(p3.id, 0)
+
+        val left = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Left, MoveGranularity.Character))
+
+        assertThat(left.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(left.cursor.paragraphId).isEqualTo(p1.id)
+        assertThat(left.cursor.charOffset).isEqualTo(4)
+
+        val right = engine.execute(left.document, left.cursor, Selection.collapsed(left.cursor), moveCursor(MoveDirection.Right, MoveGranularity.Character))
+
+        assertThat(right.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(right.cursor.paragraphId).isEqualTo(p3.id)
+        assertThat(right.cursor.charOffset).isEqualTo(0)
+    }
+
+    // =================================================================================
+    // T-V3 (d) — 문서 최상단/최하단 clamp (goal X 보존 레그는 구현 후 이어 추가)
+    // =================================================================================
+
+    @Test
+    fun `T-V3 d - Up at the top-most visual line clamps to the line start and preserves goal X for the next Down`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val engine = newEngine(breaker)
+        val cursor = Cursor(para.id, 2)
+
+        val up = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Up))
+
+        assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(up.cursor.charOffset).isEqualTo(0)
+        assertThat(up.goalXInContent).isEqualTo(2_000L)
+
+        // goal X 보존 레그 — clamp 로 얻은 goal X 를 다음 Down 에 그대로 넘기면 원래 열(2)로 복귀한다.
+        val down = engine.execute(
+            up.document, up.cursor, Selection.collapsed(up.cursor),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line, up.goalXInContent))
+        )
+        assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(down.cursor.charOffset).isEqualTo(6)
+    }
+
+    @Test
+    fun `T-V3 d - Down at the bottom-most visual line clamps to the line end and preserves goal X for the next Up`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val engine = newEngine(breaker)
+        val cursor = Cursor(para.id, 9)
+
+        val down = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
+
+        assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(down.cursor.charOffset).isEqualTo(11)
+        assertThat(down.goalXInContent).isEqualTo(1_000L)
+
+        // goal X 보존 레그 — clamp 로 얻은 goal X 를 다음 Up 에 그대로 넘기면 원래 열(1)로 복귀한다.
+        val up = engine.execute(
+            down.document, down.cursor, Selection.collapsed(down.cursor),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line, down.goalXInContent))
+        )
+        assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(up.cursor.charOffset).isEqualTo(5)
+    }
+
+    // =================================================================================
+    // T-V3 (e) — 빈 문단 진입 (원래 열 복귀 레그는 구현 후 이어 추가)
+    // =================================================================================
+
+    @Test
+    fun `T-V3 e - Down into an empty paragraph lands at offset 0 regardless of the goal column`() {
+        val breaker = RegistryLineBreaker()
+        val top = LayoutEngineV2Fixtures.paragraph(text = charText(4))
+        val empty = LayoutEngineV2Fixtures.paragraph(text = "")
+        val bottom = LayoutEngineV2Fixtures.paragraph(text = charText(4))
+        breaker.register(top, segmentedLineLayout(top, listOf(50_000L)))
+        breaker.register(empty, segmentedLineLayout(empty, listOf(50_000L), charSplits = listOf(0)))
+        breaker.register(bottom, segmentedLineLayout(bottom, listOf(50_000L)))
+        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(top, empty, bottom))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engine = newEngine(breaker)
+        val cursor = Cursor(top.id, 1)
+
+        val down = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
+
+        assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(down.cursor.paragraphId).isEqualTo(empty.id)
+        assertThat(down.cursor.charOffset).isEqualTo(0)
+        assertThat(down.goalXInContent).isEqualTo(1_000L)
+
+        // 원래 열 복귀 — 빈 문단에서 보존된 goal X(1,000, 원 col 1)를 다음 Down 에 넘기면
+        // 다음 non-empty 문단에서 같은 열로 복귀한다.
+        val nextDown = engine.execute(
+            down.document, down.cursor, Selection.collapsed(down.cursor),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line, down.goalXInContent))
+        )
+        assertThat(nextDown.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(nextDown.cursor.paragraphId).isEqualTo(bottom.id)
+        assertThat(nextDown.cursor.charOffset).isEqualTo(1)
+    }
+
+    // =================================================================================
+    // T-V6 — AC6 (도메인) bare LineStart/LineEnd 는 시각 라인 경계 (R21 은 구현 후 이어 추가)
+    // =================================================================================
+
+    @Test
+    fun `T-V6 - bare LineStart and LineEnd resolve to the visual line boundary caret offsets`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val engine = newEngine(breaker)
+
+        val lineStart = engine.execute(
+            document, Cursor(para.id, 5), Selection.collapsed(Cursor(para.id, 5)),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineStart, MoveGranularity.Line))
+        )
+        assertThat(lineStart.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(lineStart.cursor.charOffset).isEqualTo(4)
+
+        val lineEnd = engine.execute(
+            document, Cursor(para.id, 5), Selection.collapsed(Cursor(para.id, 5)),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineEnd, MoveGranularity.Line))
+        )
+        assertThat(lineEnd.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(lineEnd.cursor.charOffset).isEqualTo(7)
+
+        val lineEndTerminal = engine.execute(
+            document, Cursor(para.id, 9), Selection.collapsed(Cursor(para.id, 9)),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineEnd, MoveGranularity.Line))
+        )
+        assertThat(lineEndTerminal.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(lineEndTerminal.cursor.charOffset).isEqualTo(11)
+
+        val lineStartBoundary = engine.execute(
+            document, Cursor(para.id, 4), Selection.collapsed(Cursor(para.id, 4)),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineStart, MoveGranularity.Line))
+        )
+        assertThat(lineStartBoundary.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(lineStartBoundary.cursor.charOffset).isEqualTo(4)
+    }
+
+    /**
+     * R21 봉인 — `ExtendSelection(Direction(Down, Line))` 이 cross-PermanentPage 로
+     * [ExecutionOutcome.SelectionClamped] 를 내는 형상에서 `goalXInContent` 가 `null` 이어야
+     * 한다(P23). 그 갈래는 focus 를 clamp 로 다른 라인까지 끌어당기므로, clamp 이전 라인 기준의
+     * goal X 를 그대로 실으면 다음 수직 이동이 어긋난 열을 물려받는다.
+     */
+    @Test
+    fun `T-V6 - ExtendSelection Down that clamps across a PermanentPage boundary carries a null goal X`() {
+        val breaker = RegistryLineBreaker()
+        val p1 = LayoutEngineV2Fixtures.paragraph(text = charText(4))
+        val p2 = LayoutEngineV2Fixtures.paragraph(text = charText(5))
+        breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L)))
+        breaker.register(p2, segmentedLineLayout(p2, listOf(50_000L)))
+        val page1 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1))
+        val page2 = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p2))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page1, page2))
+        val engine = newEngine(breaker)
+        val cursor = Cursor(p1.id, 2)
+
+        val result = engine.execute(
+            document, cursor, Selection.collapsed(cursor),
+            EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
+        )
+
+        assertThat(result.outcome).isInstanceOf(ExecutionOutcome.SelectionClamped::class.java)
+        assertThat(result.goalXInContent).isNull()
+    }
+}

@@ -433,10 +433,14 @@ class EditorEngineImplCursorTest {
     }
 
     /**
-     * MoveCursor (Direction Up — 본 Stage 영역 외) → null → NoOp outcome.
+     * MoveCursor (Direction Up) — [StubLayoutEngine.locateVisualLine] 이 시각 라인을 해상하지
+     * 못하면(null 고정 반환) `resolveVerticalCursor` 가 그 즉시 NoOp 으로 강등된다. stub 위에서는
+     * Up/Down 성공 경로를 증명할 수 없다는 사실 자체를 [locateVisualLineCalls] 호출 발생으로
+     * 확인한다 — 성공 경로 가드는 실 `LayoutEngineImpl` 통합 테스트
+     * (`EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest`) 가 담당한다.
      */
     @Test
-    fun `moveCursor with Direction Up returns NoOp outcome (not yet supported)`() {
+    fun `moveCursor with Direction Up degrades to NoOp when LayoutEngine cannot locate the visual line (stub null)`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 3)
         val selection = Selection.collapsed(cursor)
@@ -454,10 +458,11 @@ class EditorEngineImplCursorTest {
         )
 
         assertTrue(
-            "Outcome must be NoOp for unsupported direction (향후 보강 영역)",
+            "Outcome must be NoOp when LayoutEngine.locateVisualLine cannot resolve the current position",
             result.outcome is ExecutionOutcome.NoOp
         )
         assertEquals(cursor, result.cursor)
+        assertEquals(1, stubLayoutEngine.locateVisualLineCalls.size)
     }
 
     // =================================================================================
