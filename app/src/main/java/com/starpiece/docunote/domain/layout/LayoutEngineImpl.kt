@@ -5103,7 +5103,7 @@ class LayoutEngineImpl(
      *
      * 이 부모 fit 경계 술어(1·2 의 `< lastFitParaIndex` / `lastFitCharInPara > 0` 분기)의 range 형
      * 정의는 [parentFitCharRange] 가 SSoT 다 — 이 메서드 본문은 charOffset 을 포함한 술어라
-     * 동치가 `charOffset ≥ 0`(I-CUR1, [com.starpiece.docunote.domain.editor.Cursor]) 위에서만
+     * 동치가 `charOffset ≥ 0`(I-CUR1, `com.starpiece.docunote.domain.editor.Cursor`) 위에서만
      * 성립해 그대로 유지한다.
      *
      * # viewport 안 paragraph 시작 line 산출
@@ -5677,6 +5677,16 @@ internal data class ParagraphSplitInfo(
  * @see LayoutEngineImpl.resolveSelectionBounds
  */
 
+private data class ParagraphLocation(
+    val containingPermanentPage: PermanentPage,
+    val paraIndexInPermanentPage: Int,
+    val displayPage: Page
+)
+
+// ============================================================================
+// raw 귀속 구간 helper
+// ============================================================================
+
 /**
  * [paraIndex] 가 이 [FlowRange] 의 char-level 구간 안에 있는지 — [LayoutEngineImpl] 의 자식
  * cover 가드(`findChildEphemeralForParaIndexAndCharOffset`·`findDisplayPagesForParaIndex`)가
@@ -5717,12 +5727,6 @@ private fun parentFitCharRange(metric: PageBoundaryMetric, paraIndex: Int): IntR
     paraIndex == metric.lastFitParaIndex && metric.lastFitCharInPara > 0 -> 0 until metric.lastFitCharInPara
     else -> null
 }
-
-private data class ParagraphLocation(
-    val containingPermanentPage: PermanentPage,
-    val paraIndexInPermanentPage: Int,
-    val displayPage: Page
-)
 
 /**
  * [LayoutEngineImpl.resolveVerticalNeighbor] 이 후보 탐색 중 찾은 착지 시각 라인 — owner
