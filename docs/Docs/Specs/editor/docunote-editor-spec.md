@@ -99,7 +99,7 @@ Editor 는 모델 mutation 결과를 새 `Document` 인스턴스로 반환합니
 
 ### 2.2 LayoutEngine 호출 [목표 설계]
 
-Editor 는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 다음 API 만 호출합니다.
+본 절은 Editor 가 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) API 를 **어느 시점에** 호출하는지를 서술합니다. 의존 API 집합 자체의 정본은 §2.5 Outbound 표입니다.
 
 | API | 호출 시점 |
 |-----|----------|
@@ -142,7 +142,7 @@ Editor 는 IME (Input Method Editor) 와 직접 통신하지 않습니다. IME �
 
 #### 2.3.2 ImeTextDiff (suffix-stripping diff 알고리즘) [목표 설계]
 
-`app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeTextDiff.kt` (`presentation/compose/util/`) 는 `BasicTextField` 의 `onValueChange` 에서 oldText / newText 를 비교하여 `EditorCommand` 리스트로 매핑하는 단일 책임 helper 입니다.
+`app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeTextDiff.kt` 는 `BasicTextField` 의 `onValueChange` 에서 oldText / newText 를 비교하여 `EditorCommand` 리스트로 매핑하는 단일 책임 helper 입니다.
 
 ```kotlin
 sealed interface ImeTextDiff {
@@ -197,7 +197,7 @@ Editor (Domain Layer) 는 `EditorCommand` sealed interface 만 수신하며, IME
 
 #### 2.3.4 composing Undo group flow (composition 상태 연동) [목표 설계]
 
-한글 IME composing 의 자모 단위 diff 가 매 `onValueChange` 마다 개별 EditorCommand 로 dispatch 되므로, composing 시작 ~ commit 사이를 단일 Undo entry 로 묶어야 합니다. 이 묶기는 composing buffer(`TextFieldValue`)를 소유하는 `ImeInputCoordinator` (`presentation/compose/util/`) 의 단일 private mutator `updateBuffer(newValue)` 가 buffer 대입 자체에서 `composition` non-null / null 전이를 동기 감지하여 `EditorViewModel.notifyComposingStateChanged(Boolean)` 을 명시 호출하는 것으로 구현됩니다.
+한글 IME composing 의 자모 단위 diff 가 매 `onValueChange` 마다 개별 EditorCommand 로 dispatch 되므로, composing 시작 ~ commit 사이를 단일 Undo entry 로 묶어야 합니다. 이 묶기는 composing buffer(`TextFieldValue`)를 소유하는 `ImeInputCoordinator` (`app/src/main/java/com/starpiece/docunote/presentation/compose/util/`) 의 단일 private mutator `updateBuffer(newValue)` 가 buffer 대입 자체에서 `composition` non-null / null 전이를 동기 감지하여 `EditorViewModel.notifyComposingStateChanged(Boolean)` 을 명시 호출하는 것으로 구현됩니다.
 
 ```
                           [ImeInputCoordinator.updateBuffer(newValue)]
@@ -238,7 +238,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
-| `layoutDocument` / `applyTextFlowChange` / `promote` / `split` / `merge` / `hitTestText` / `resolveCaretPosition` / `computePageTextSlice` / `locateVisualLine` / `resolveVerticalNeighbor` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` |
+| `layoutDocument` / `applyTextFlowChange` / `promote` / `split` / `merge` / `hitTestText` / `resolveCaretPosition` / `resolveSelectionBounds` / `locateVisualLine` / `resolveVerticalNeighbor` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
 | `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / 식별자 타입 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
 | `DocumentValidator.validate(document)` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
@@ -313,13 +313,12 @@ isCollapsed selection 은 단순 cursor 와 동치 (시각적으로 selection re
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/Selection.kt:Selection`.
 
-### 3.3 LayoutEngine.queryCursorScreenPosition [목표 설계]
+### 3.3 cursor 화면 좌표 query — `EditorEngine.queryCaretScreenPosition` [목표 설계]
 
-cursor 의 화면 좌표는 LayoutEngine 의 `resolveCaretPosition` 으로 조회합니다.
+cursor 의 화면 좌표는 LayoutEngine 의 `resolveCaretPosition` 으로 조회합니다. Editor 는 이 위임만 수행하며 paragraph → Page 매핑을 직접 구현하지 않습니다.
 
 ```kotlin
-fun queryCursorScreenPosition(
-    layoutEngine: LayoutEngine,
+override fun queryCaretScreenPosition(
     document: Document,
     cursor: Cursor
 ): CaretPosition? = layoutEngine.resolveCaretPosition(
@@ -1498,7 +1497,7 @@ Editor 의 IME 처리는 다음 3 컴포넌트로 구성됩니다.
 
 | 컴포넌트 | 위치 | 책임 |
 |----------|------|------|
-| invisible `BasicTextField` | `EditorScreen` (`presentation/compose/screens/`) | IME 의 `InputConnection` 생성 대상. `Modifier.size(1.dp).alpha(0f)` 로 화면 비표시. |
+| invisible `BasicTextField` | `EditorScreen` (`app/src/main/java/com/starpiece/docunote/presentation/compose/screens/`) | IME 의 `InputConnection` 생성 대상. `Modifier.size(1.dp).alpha(0f)` 로 화면 비표시. |
 | `ImeTextDiff` + `computeImeTextDiff` | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeTextDiff.kt` | suffix-stripping diff 알고리즘으로 oldText / newText 비교 → `EditorCommand` 리스트 매핑. |
 | `ImeInputCoordinator` | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt` | composing/commit buffer(`TextFieldValue`) 소유. `onValueChange` 를 위임받아 diff 선계산 → `updateBuffer`(composition 전이 감지 + notify + buffer 대입) → `dispatch`. buffer 대입 단일 지점(§2.3.4). |
 
@@ -2543,8 +2542,9 @@ data class CursorPolicy(
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
 | `EditorEngine.execute(document, cursor, selection, command)` | `EditorCommand` 실행 — 단일 사용자 액션 = 단일 transaction (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:execute` |
-| `EditorEngine.undo` / `EditorEngine.redo` | Undo / Redo 적용 (§10) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:EditorEngine` |
-| `EditorEngine.queryCaretScreenPosition` / `EditorEngine.querySelectionBounds` | caret / selection 화면 좌표 query (§3.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:EditorEngine` |
+| `EditorEngine.undo` / `EditorEngine.redo` | Undo / Redo 적용 (§10) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:undo` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:redo` |
+| `EditorEngine.beginUndoGroup` / `EditorEngine.commitUndoGroup` / `EditorEngine.cancelUndoGroup` / `EditorEngine.isUndoGroupActive` | IME composing 을 단일 Undo entry 로 묶는 group 위임 API — 시작 / 확정(단일 entry push) / 취소(첫 snapshot 반환, UndoStack 무변동) / 활성 여부 (§10.2.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:beginUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:commitUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:cancelUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:isUndoGroupActive` |
+| `EditorEngine.queryCaretScreenPosition` / `EditorEngine.querySelectionBounds` | caret / selection 화면 좌표 query (§3.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:queryCaretScreenPosition` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:querySelectionBounds` |
 | `EditorEngine.resolveCursorAtPoint` | 사용자 좌표 → cursor 매핑 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveCursorAtPoint` |
 | `EditorCommand` sealed interface — Insert / Delete / Format / AddOverlay / RemoveOverlay / ReplaceOverlay / 페이지 나누기·합치기·삭제·설정 변경 등 사용자 의도의 전 변형 | 모든 모델 mutation 의 유일한 입력 표면 (§1.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
 | `EditorViewModel.dispatch(command)` | 단일 명령 dispatch 진입점 — 모든 사용자 mutation 이 경유하는 SSoT (§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
@@ -2580,7 +2580,7 @@ data class CursorPolicy(
 
 ## 16. 참고 [위임]
 
-### 16.1 관련 코드 위치 [위임]
+### 16.1 관련 코드 위치 [계약]
 
 | 모듈 | 경로 |
 |------|------|
@@ -2630,7 +2630,7 @@ data class CursorPolicy(
 | [ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §8.7 전체(대상 해상 · D1 (a)~(d) 의미론 · 자식 승계 · 마지막 페이지 가드)와 §11.1 `EditorCommand.DeletePage`, §13.1.1 `DeletePageFailed` Snackbar 행의 결정 근거 — 신규 파괴적 `DeletePage` 명령 도입과, 병합(§8.5)과의 역할 분담(삭제=파괴·자식 승계·마지막 페이지 보호 / 병합=이전 페이지 흡수)을 규정한다 |
 | [ADR-0033](/Docs/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약) | 분할 overlay 분배의 분할선과 좌표계 규약 | §2.2 의 `LayoutEngine.split` 호출과 §8.4.1 의 문단 경계 정렬 3분기가 실어 보내는 인자의 의미 근거 — 좌표 해석과 분할선 산출은 전부 LayoutEngine 이 소유하고 Editor 는 좌표를 산출하지 않으며, 문단 끝 분할과 문단 중간 분할이 엔진 수신 인자로 동형이므로 anchor 표시 국면의 문단 끝 분할만 경계 분할 정규형(`cursorCharOffset = 0`)으로 인코딩해 두 국면을 분리한다 |
 | [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | §11.2 `currentPageSettings` 가 커서 소유 PermanentPage 를 따르게 되면서 여백 프리셋 명시 의도(`selectedMarginPreset`, Presentation 상태 — ADR-0019)가 owner 전환 시 대상 페이지 margins 로 재-seed 되는 근거 — 재-seed 트리거는 owner PageId 전환으로만 한정되고, 같은 페이지 안 값 변화(mm 편집·Undo)로는 발화하지 않는다 |
-| [ADR-0035](/Docs/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.4/§8.5 의 트리거가 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유, §11.2 파생 StateFlow 표에서 `canMergeWithPreviousPage` 가 빠진 이유, §14 책임 분배 표의 분할·합치기 명령 dispatch 행이 UI 진입점 없음을 명시하는 이유의 결정 근거 — ADR-0032 Decision Outcome 5항(합치기·삭제 병존 서술)을 부분 대체한다 |
+| [ADR-0035](/Docs/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.4/§8.5 의 트리거가 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유, §11.2 파생 StateFlow 표에서 `canMergeWithPreviousPage` 가 빠진 이유의 결정 근거 — ADR-0032 Decision Outcome 5항(합치기·삭제 병존 서술)을 부분 대체한다 |
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §2.2 가 위임하는 `LayoutEngine.computePageTextSlice` 소비 계약(렌더/hit-test/caret·selection 공유 생산자)의 상위 근거 — Editor 자신은 line 산출을 직접 하지 않고 이 단일 생산자를 소비한다 |
 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §3.1 의 `Cursor` 2-tuple 정의, §5.2 의 `AddOverlay.Target` 공급형/해상형 이원화, §5.3·§6.1·§6.2 의 cursor 유지/재매핑 정책의 결정 근거 — ADR-0031 을 보완(비역전)하며, 필드 제거는 ADR-0031 의 대안 A/B/C 밖의 제4안이다 |
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | 본 ADR 이 규정한 범위는 외부 install 진입점 2 종화(`installDocument` + `adoptRelayout`)이며, dispatch 는 여전히 유일한 mutation 진입점이고 이 둘은 그 예외가 아니라 바깥 범주(외부 문서 설치)임을 §1.3·§11.2 가 함께 구별한다. 현행 진입점 열거는 `installRecoveredDocument` 를 포함한 3 종이며(§21.4), 그 열거의 정본은 §11.2 다 |
@@ -2645,11 +2645,11 @@ data class CursorPolicy(
 | [ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약) | 사용자 개시 저장의 장수명 scope 실행 계약 (사용자 의사가 확인된 저장은 시작되면 완주한다) | §21.6 ② 의 `onManualSave` 실행 컨텍스트(`applicationScope`, 표출 effect 의 취소·composition 폐기에 면역)의 결정 근거 — ADR-0048 의 보완이며 supersede 가 아니다(신규 저장 진입점을 늘리지 않고 기존 `flushNow()` 의 호출 컨텍스트만 옮긴다) |
 | [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) | 테스트가 요구하는 프로덕션 seam 의 허용 원칙 (존재를 재는 소스 게이트는 실행 의미에 눈이 멀다) | §21.6 ② 의 표출 로직이 `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt` 내부 private composable 이 아니라 별도 파일의 internal seam(`SaveFailureSnackbarEffect`)으로 분리된 이유의 결정 근거 — 실행 하네스가 취소 재현을 위해 그 가시성을 요구했다 |
 | [ADR-0052](/Docs/Decisions/ADR-0052-저장경로의취소면역구간) | 저장 경로의 취소 면역 구간 (성공 소거 사슬 · 실패 기록에서 확정 재전이까지) | §21.3 3-4 항의 `withContext(NonCancellable)` 구간과 그것이 세우는 **불변식 I-8**(§12.1 등재 · §21.3 정의), §21.5 "저장 성공" 행의 소거 취소 면역, §12.3 해소 문단의 결정 근거 — 컨트롤러 전역의 `CancellationException` rethrow 정책에 이 구간을 명시 예외로 낸 이유와 그 예외 2 종의 범위를 소유한다 |
-| [ADR-0053](/Docs/Decisions/ADR-0053-표출정체성과억제해제정체성의분리계약) | 표출 정체성과 억제 해제 정체성의 분리 계약 (저장 실패 Snackbar) | §21.3.1 의 `failedVersion` 축 신설과 §21.6 ②의 dismiss 재무장(억제 해제 정체성이 표출 정체성과 분리된 별도 축임) 및 §21.8 "억제 해제 identity" 용어의 결정 근거 — 표출 정체성(안정 상주)과 dismiss 억제 해제(dismiss 후 재무장)가 값이 다른 별도 축이라는 계약을 세운다. Decision Outcome 3항의 캡처 시점 축은 [ADR-0057](/Docs/Decisions/ADR-0057-억제기준선의표출기간추적) 가 부분 대체한다(두 정체성 축의 분리·판별자 축·재무장 기구는 무역전) |
+| [ADR-0053](/Docs/Decisions/ADR-0053-표출정체성과억제해제정체성의분리계약) | 표출 정체성과 억제 해제 정체성의 분리 계약 (저장 실패 Snackbar) | §21.3.1 의 `failedVersion` 축 신설과 §21.6 ②의 dismiss 재무장(억제 해제 정체성이 표출 정체성과 분리된 별도 축임) 및 §22 "억제 해제 identity" 용어의 결정 근거 — 표출 정체성(안정 상주)과 dismiss 억제 해제(dismiss 후 재무장)가 값이 다른 별도 축이라는 계약을 세운다. Decision Outcome 3항의 캡처 시점 축은 [ADR-0057](/Docs/Decisions/ADR-0057-억제기준선의표출기간추적) 가 부분 대체한다(두 정체성 축의 분리·판별자 축·재무장 기구는 무역전) |
 | [ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개) | 저장 실패 재시도 표면의 이중화 — AppBar Error 팝업 중개 (ADR-0048 보완) | §21.6 ②의 "저장 개시 표면 — 둘"(Snackbar action + AppBar Error 팝업)과 §21.3.1·§12.3 의 AppBar 아이콘·팝업·전문 다이얼로그 서술의 결정 근거 — ADR-0048 의 "표출 위치 = Snackbar 액션" 확정 문면을 두 표면으로 확장하는 보완이며 supersede 가 아니다 |
 | [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) | Activity 구성 변경 처리 정책 — HW 키보드 축 자체 처리와 잔여 재생성 경로의 보장 범위 | §11.2 의 `installDocument` 멱등 가드와 `adoptRelayout` 진입로가 대응하는 "Activity 재생성" 을 어느 구성 변경 축에서 발생시킬지, 그리고 발생한 재생성에서 무엇을 보장하고 무엇을 리셋되는 성질로 수용할지를 함께 정한 결정 — 하드웨어 키보드 연결/해제 축을 Activity 자체 처리로 옮기고, 잔여 경로의 보장 범위를 ViewModel 보유 상태와 `rememberSaveable` 상태·백스택으로 한정하며, composition 이탈 시 열린 composing Undo group(§10.2.3) 의 종결을 그 보장에 포함시킨다. 뷰포트·조합 버퍼의 시각 상태 등은 그 경로에서 리셋되는 수용된 성질로 남긴다 |
-| [ADR-0056](/Docs/Decisions/ADR-0056-저장실패Snackbar의상주표출계약) | 저장 실패 Snackbar 의 상주 표출 계약 (action 은 continuation 을 재개하지 않는다) | §21.6 ②의 "표출 구조"·"상주 표출"·action 부착 조건과 §21.8 "상주 표출" 용어의 결정 근거 — 표출 descriptor(seam)·공유 host content(렌더)·투영 값 교체(재시도 결과 반영) 3자 분담으로 재시도·동일 확정값에서의 재생성을 없앤다. 문면·action 가용성이 바뀌는 교체와 dismiss 후 재무장 재표출에는 등장 창이 계약상 남는다 |
-| [ADR-0057](/Docs/Decisions/ADR-0057-억제기준선의표출기간추적) | 억제 기준선의 표출 기간 추적 (ADR-0053 3항 캡처 시점 부분 대체) | §21.6 ②의 dismiss 억제 기준선 서술(표출 개시 캡처 + 표출 기간 중 전진)과 §21.8 "억제 해제 identity" 용어 갱신의 결정 근거 — dismiss 는 그때까지 통지된 편집분 전부를 억제하고 그 뒤 새 편집분의 확정 실패에서만 재무장한다(D22) |
+| [ADR-0056](/Docs/Decisions/ADR-0056-저장실패Snackbar의상주표출계약) | 저장 실패 Snackbar 의 상주 표출 계약 (action 은 continuation 을 재개하지 않는다) | §21.6 ②의 "표출 구조"·"상주 표출"·action 부착 조건과 §22 "상주 표출" 용어의 결정 근거 — 표출 descriptor(seam)·공유 host content(렌더)·투영 값 교체(재시도 결과 반영) 3자 분담으로 재시도·동일 확정값에서의 재생성을 없앤다. 문면·action 가용성이 바뀌는 교체와 dismiss 후 재무장 재표출에는 등장 창이 계약상 남는다 |
+| [ADR-0057](/Docs/Decisions/ADR-0057-억제기준선의표출기간추적) | 억제 기준선의 표출 기간 추적 (ADR-0053 3항 캡처 시점 부분 대체) | §21.6 ②의 dismiss 억제 기준선 서술(표출 개시 캡처 + 표출 기간 중 전진)과 §22 "억제 해제 identity" 용어 갱신의 결정 근거 — dismiss 는 그때까지 통지된 편집분 전부를 억제하고 그 뒤 새 편집분의 확정 실패에서만 재무장한다(D22) |
 | [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) | 시각 라인 이웃 해상의 LayoutEngine 소유 — 복합 질의 계약과 wrap 경계 caret 상한 | §2.2 가 호출하는 `LayoutEngine.locateVisualLine`/`resolveVerticalNeighbor` 신설과, §23 전체(시각 라인 이동·wrap 경계 caret 상한 `I-EE2`·경계 정책)가 그 질의를 소비하는 근거 — 시각 라인 식별·이웃 열거·X↔offset 역매핑은 Layout 이 소유하고 Editor 는 line/Y 를 직접 산출하지 않는다(ADR-0036 정합) |
 | [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) | 목표 X(goal X)의 Application 보유와 도메인 표면 왕복 | §11.1 `CursorTarget.Direction.goalXInContent` · §13.1 `EditorResult.goalXInContent` · §11.2 `EditorViewModel.verticalGoal` 슬롯과 dispatch Phase 2/5 결선의 결정 근거 — 무효화는 명령 표가 아니라 (Document 인스턴스, Cursor 값) 쌍 결합(`I-EE3`, §23.2)이다 |
 | [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) | 커서 방향 이동의 PermanentPage 흐름 횡단 — Up/Down·Left/Right 대칭 | §23.3 이 규정하는 비변이 커서 이동의 흐름 경계 횡단 정책(Up/Down 은 `resolveVerticalNeighbor` 내부 횡단, Left/Right 는 `Document.findPreviousPermanentPage`/`findNextPermanentPage` 반복 적용)의 결정 근거 — I-FP5(reflow 격리·Backspace 병합 차단)는 변이 명령 전용이며 비변이 이동을 제약하지 않는다는 해석을 확정한다 |
@@ -2734,7 +2734,7 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 
 4탭(HOME/DRAW/INSERT/LAYOUT) 콘텐츠 루트 `Column` 은 `verticalScroll` 조상을 보유한다. 콘텐츠 패딩은 스크롤 뷰포트 **밖** 고정 프레임이다 — modifier 체인 순서가 `padding` → `verticalScroll` 이며, 그 역순(패딩이 스크롤 뷰포트 안)은 계약 위반이다. 신설 탭의 기본값도 이 보유를 따른다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt`(§19.4 SSoT 표의 생산 소스 4탭 중 1).
+코드 대응(§19.4 SSoT 표의 생산 소스 4탭 전건): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt:HomeTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt:DrawTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt:InsertTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:LayoutTab`.
 
 ### 19.2 호스트 책임 분리 [계약]
 
@@ -2764,7 +2764,7 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 
 §19.3 유계 높이 의무의 자동 집행도 4탭 소스 파일과 그 호스트 파일 안의 프리뷰에 한정된다 — 테스트 fixture 와 다른 파일에서 탭/패널을 호스팅하는 프리뷰는 수동 준수에 의존한다.
 
-코드 대응: `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ToolbarTabVerticalScrollGateTest.kt`.
+코드 대응 — 본 절이 공시하는 공백의 경계는 자동 집행 게이트의 검사 우주가 정의한다(본 절의 앵커가 `app/src/test` 소스셋인 이유이며, 그 우주 밖 몫이 여기서 공시하는 수동 준수분이다): `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ToolbarTabVerticalScrollGateTest.kt:ToolbarTabVerticalScrollGateTest`.
 
 ### 19.6 모듈 용어 [위임]
 
@@ -2776,7 +2776,7 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 
 문자 서식이 영속되는 자리는 `Run.format` 뿐이다([Domain Model §3.8](/Docs/Specs/domain-model/docunote-domain-model-spec)) — `Paragraph` 에는 문자 서식을 담을 필드가 없다. 문단의 `runs` 가 빈 리스트가 되는 순간 그 문단의 문자 서식은 구조적으로 소실된다. 본 절은 `EditorEngine` 이 이 소실을 막기 위해 유지하는 불변식과, 그 불변식이 기대는 승계 산식·정리 규칙을 규정한다. 결정 근거는 [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) 이 소유하며 본 절은 계약 서술만 담는다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt`.
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:format` (문자 서식이 영속되는 유일한 자리) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` (carrier 규범 주체).
 
 ### 20.1 불변식 (I-EE1) [계약]
 
@@ -2788,7 +2788,7 @@ carrier 는 [Domain Model I-R1](/Docs/Specs/domain-model/docunote-domain-model-s
 
 carrier 는 **문서 서식의 운반체**이지 서식 토글 의도의 보관소가 아니다 — 토글 의도는 §4.3.3 의 `pendingFormat`(Application transient)에 남는다. 이 분리가 [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) 와 정합한다: 0019 는 프리셋 **의도** 채널의 도메인 필드화를 기각했고, carrier 는 의도 채널이 아니라 이미 확정된 문서 상태의 운반체다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt`.
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:EditorEngineImpl` (I-EE1 의 규범 주체 — 시드 지점 목록은 §20.3).
 
 ### 20.2 승계 기준 F [계약]
 
@@ -2824,7 +2824,7 @@ carrier 의 format 은 새 산식이 아니라 커서 위치 실효 서식 조�
 
 paragraph 분할 알고리즘 자체(§4.1·§8.4)는 변경되지 않는다 — 시드는 각 소비처(위 표의 경로) 수준에서 수행된다. §8.4 페이지 나누기(Page Split)는 좌우 part 가 모두 비어있지 않은 형상만 만들므로 이 표의 시드 대상이 아니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt`.
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeInsertParagraphBreak` (분할 경로 시드) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:deleteCharAtOffset` (마지막 글자 삭제 경로 시드).
 
 ### 20.4 정리(흡수) 규칙 — zero-length garbage 봉쇄 [계약]
 
@@ -2846,7 +2846,7 @@ collapsed `ApplyTextFormat` 은 도메인 NoOp 을 유지한다 — 빈 문단�
 
 `ParagraphId` 와 `ParagraphFormat` 은 세 분기 모두에서 head 를 보존한다. 이 정규화로 병합 결과 문단의 carrier 는 최대 1개이며, 실 텍스트가 있으면 0개다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt`.
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:insertWithOverrideFormat` (삽입 시 빈 Run 전량 제거 — `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:mergeAdjacentSameFormatRuns` 보다 선행) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:mergeParagraphContent` (문단 병합 3분기 정규화).
 
 ### 20.5 기본 서식 SSoT 상수 [계약]
 

@@ -172,7 +172,7 @@ flowchart TB
 - **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 26쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
 - **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps` 가 `LibraryRepository`·`SaveFailureStore`·`RecoverySnapshotStore`(저장 실패 시점 편집 스냅샷의 격리 보존 포트)·`LibraryItem` 을 import 한다(11건).
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
-- **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (좌표 값 타입의 정의 정본은 §4.2 하단 참조, 변형 표현의 정본은 §5.6 용어 표의 앵커).
+- **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (좌표 값 타입·변형 표현의 정의 정본은 §4.2 하단 참조 — 각각 Domain Model Spec §3.13 · Shape Spec §2.6).
 - **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
 - 모듈 내부 구조(클래스 · 협력 관계)는 그리지 않는다. 그 지식은 모듈 Spec 과 코드가 소유한다.
 
@@ -182,7 +182,7 @@ flowchart TB
 
 | 모듈 | 책임 요약 | 코드 패키지 경로 | 문서 |
 |---|---|---|---|
-| UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 | `presentation/compose`, `presentation/view`, `presentation/util` | 탭 패널 정적 구조·Editor 화면 focus 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18·§19 가 규정 — 그 외 문서 없음 |
+| UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 | `presentation/compose`, `presentation/view`, `presentation/util` | 탭 패널 정적 구조·Editor 화면 focus 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18·§19 가, 저장 실패 스냅샷 복구의 재진입 게이트·표출 계약은 §21 이 규정 — 그 외 문서 없음 |
 | 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 충돌 해소). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input` | 문서 없음 |
 | 렌더 파이프라인 | 텍스트 · 손글씨 · 도형 · 이미지의 z-order 합성, viewport / 페이지 / 문서 단위 렌더, 뷰포트 변환 소비 | `presentation/rendering` | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) |
 | Export | 문서를 PDF 로 출력 — 격리된 렌더 스택으로 화면과 시각 동등성 유지 | `domain/export`, `presentation/export` | 문서 없음 |
@@ -209,7 +209,7 @@ flowchart TB
 
 전 모듈은 **정수 EMU** 하나를 좌표 단위로 쓴다 (ISO/IEC 29500). 기준 상수는 1 inch = 914,400 · 1 cm = 360,000 · 1 mm = 36,000 · 1 pt = 12,700 EMU 이며, 이 값들과 EMU ↔ 픽셀 / 포인트 변환의 유일 권위는 §5.2 표가 지정한다. 매체(화면 · PDF · 썸네일)의 차이는 변환에 들어가는 DPI 스칼라 하나로만 나타난다.
 
-문서 좌표는 여러 공간을 거친다(Domain EMU ↔ TextBlock-local EMU ↔ page-local EMU ↔ content px ↔ screen px). **공간 체인의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5 · §8.5 이며 여기서 중복 정의하지 않는다.**
+문서 좌표는 여러 공간을 거친다(Domain EMU ↔ TextBlock-local EMU ↔ page-local EMU ↔ content px ↔ screen px ↔ Compose Offset). **공간 체인의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5 · §8.5 이며 여기서 중복 정의하지 않는다.**
 
 **element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)).
 

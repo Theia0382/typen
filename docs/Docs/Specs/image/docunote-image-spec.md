@@ -22,7 +22,7 @@
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Image Spec §N" 이 성립하기 위한 전제)
 - 모델 계층의 invariant ID (`I-PE1` 등) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.8 Outbound 로만 표현한다.
-- 코드 대응 앵커는 `app/src/main/java/com/starpiece/docunote/…kt:심볼` 형식으로 적는다.
+- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
 ---
 
@@ -282,7 +282,7 @@ data class ImageCrop(
 | 프로퍼티 | 타입 | 설명 |
 |---------|------|------|
 | `border` | `LineStyle?` | 영구 테두리 선 스타일. `null` = 테두리 없음 (기본). `domain/shape/model` 의 `LineStyle` 재사용 — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle ([Shape Spec](/Docs/Specs/shape/docunote-shape-spec) 참조) |
-| `crop` | `ImageCrop?` | 소스 이미지 crop 영역 — 렌더링(§5.2.1)·crop 편집 UI(§4.2·§5.1)·비-throw advisory 검증(`DocumentValidator.adviseImageCrop`) 전부 적용됨. `null` = crop 없음 (기본) |
+| `crop` | `ImageCrop?` | 소스 이미지 crop 영역 — 렌더링(알고리즘 상세 §5.2.1)·crop 편집 UI(§4.2·§5.1)·비-throw advisory 검증(`DocumentValidator.adviseImageCrop`) 전부 적용됨. `null` = crop 없음 (기본) |
 
 **with* builder 계약**: `withBorderColor` / `withBorderWidth` / `withBorderDash` 는 테두리 없음 (`border == null`) 상태에서 기본 `LineStyle` 로 활성 후 해당 속성을 적용합니다. `withBorder(null)` 이 테두리 해제입니다. `withCrop` 은 `crop` 만 교체하며 `border` 는 `copy()` 로 보존합니다.
 
@@ -294,7 +294,7 @@ data class ImageCrop(
 
 | 소비 지점 | 동작 |
 |---|---|
-| 렌더링 (committed) | `ImageRendererImpl.render` 가 `style.crop` 을 소스 픽셀 `Rect` 로 사상해 `drawBitmap` 의 `src` 인자로 부분영역만 그린다 (§5.2.1) |
+| 렌더링 (committed) | `ImageRendererImpl.render` 가 `style.crop` 을 소스 픽셀 `Rect` 로 사상해 `drawBitmap` 의 `src` 인자로 부분영역만 그린다 (렌더 계약은 §5.1, 알고리즘 상세 §5.2.1) |
 | 렌더링 (편집-중 프리뷰) | `ImageRendererImpl.renderCropPreview` 가 `ImageCropGeometry.uncrop` 으로 full-source frame 을 역산해 전체 소스 + dim overlay + crop 창을 그린다 (§5.1) |
 | 편집 | `ElementTransformController.enterCropMode` / `.crop` / `.commitCrop` / `.cancelCrop` 이 crop 세션 상태 전이 + 커밋 시 `ImageCropGeometry` 산식으로 `bounds`/`style.crop` 을 갱신한다 (§4.2·§4.4) |
 | 모델 builder | `ImageStyle.withCrop` |
@@ -364,9 +364,10 @@ interface ImageByteSink {
 | `ImageEngine.buildImage` | referenceKey/MIME/픽셀크기/DPI → immutable `ImageElement` builder (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:buildImage` |
 | `ImageByteSourceResolver.resolveBytes` | referenceKey → raw byte read-only 조회 (§2.5) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:resolveBytes` |
 | `ImageByteSink.storeBytes` | referenceKey → raw byte 등록 (§2.6) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:storeBytes` |
-| `MediaBytesStore` 공개 API | in-memory byte store (resolveBytes/storeBytes/removeBytes/clear/keys/size) — §3.1 이 계약 표 소유 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` |
+| `MediaBytesStore` 공개 API | in-memory byte store (resolveBytes/storeBytes/removeBytes/clear/keys/size) — 공개 메서드 목록은 §3.1 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` |
 | `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
-| `ImageViewModel` 공개 API | 삽입/선택/변환/crop/스타일 편집 — §4.4 가 계약 표 소유 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
+| `ImageViewModel` 공개 API | 삽입/선택/변환/crop/스타일 편집 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
+| `ImageViewModel.transformController` | 입력 레이어의 drag-loop 직접 구동 + `ElementControllerSet` 조립용 controller 노출 (§4.1) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:transformController` |
 
 ### 2.8 Outbound — 의존하는 타 모듈 API [계약]
 
@@ -541,8 +542,8 @@ stateDiagram-v2
 
 | StateFlow | 타입 | 소유 | 설명 |
 |-----------|------|------|------|
-| `insertMode` | `StateFlow<ImageInsertMode>` | ImageViewModel (VM-local) | 삽입 상태 (§4.2.1) |
-| `imageMode` | `StateFlow<ElementTransformMode>` | ElementTransformController (forward) | 조작 상태 (§4.2.2) |
+| `insertMode` | `StateFlow<ImageInsertMode>` | ImageViewModel (VM-local) | 삽입 상태 (§4.2) |
+| `imageMode` | `StateFlow<ElementTransformMode>` | ElementTransformController (forward) | 조작 상태 (§4.2) |
 | `selectedImageId` | `StateFlow<ElementId?>` | ElementTransformController (forward) | 선택된 이미지 ID |
 | `selectedImageElement` | `StateFlow<ImageElement?>` | ElementTransformController (forward) | 선택된 이미지 element (핸들 SSoT) |
 | `allImageElements` | `StateFlow<List<ImageElement>>` | ElementTransformController (forward) | Document 내 모든 ImageElement 집계 (UI 렌더링 source) |
@@ -1047,8 +1048,8 @@ graph LR
 | referenceKey | `.dnote` media/ 파트 entry key(`media/img-{uuid}.{ext}`) — 이미지 바이너리를 가리키는 참조 문자열 (§3.2) |
 | crop 정규화 분율 | 소스 비트맵 픽셀 해상도와 무관한 (0..1) 좌표계로 표현된 crop 영역 — `ImageCrop` (§2.4) |
 | full-source frame (F) | committed crop 상태의 `bounds`(잘린 부분영역)로부터 역산한, 소스 이미지 전체가 놓일 가상 프레임 — crop 재편집 프리뷰의 기준 (§5.1, `ImageCropGeometry.uncrop`) |
-| `ImageInsertMode` | 이미지 *삽입* 라이프사이클 전용 2상태(IDLE/INSERTING) — 조작 상태(`ElementTransformMode`)와 분리 보유 (§4.2.1) |
-| `ElementTransformMode` | Image/Shape 공통 조작 상태 머신(IDLE/SELECTED/MOVING/RESIZING/ROTATING/CROPPING) — [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) 과 공유. `CROPPING` 은 Image 전용 (§4.2.2) |
+| `ImageInsertMode` | 이미지 *삽입* 라이프사이클 전용 2상태(IDLE/INSERTING) — 조작 상태(`ElementTransformMode`)와 분리 보유 (§4.2) |
+| `ElementTransformMode` | Image/Shape 공통 조작 상태 머신(IDLE/SELECTED/MOVING/RESIZING/ROTATING/CROPPING) — [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) 과 공유. `CROPPING` 은 Image 전용 (§4.2) |
 | owner pageTop | 선택 element 가 귀속된 page 의 content-pixel Y 오프셋 — 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 (§5.4) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode`
@@ -1068,12 +1069,11 @@ graph LR
 | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngineImpl.kt` | `ImageEngine` 표준 구현 (§2.2) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt` | `PageElement` sealed 자식, immutable element 모델 (§2.3) |
 | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt` | `ImageStyle` / `ImageCrop` — 테두리 + crop 스타일 모델 (§2.4) |
-| `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt` | referenceKey → byte read-only 조회 interface (§2.5) |
-| `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt` | referenceKey → byte write interface (§2.6) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt` | `ImageByteSourceResolver`(read, §2.5) / `ImageByteSink`(write, §2.6) — 동일 파일 선언 |
 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt` | in-memory byte store 구현 (§3.1) |
-| `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt` | 이미지 삽입 + 스타일 편집 ViewModel + `ImageInsertMode` (§4.1·§4.2.1·§4.4) |
-| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` | 선택/이동/크기/회전/crop/삭제 공통 조작 SSoT — Shape 와 공유 (§4.2.2·§4.3·§4.4) |
-| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt` | 공통 조작 상태 머신 enum (§4.2.2) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt` | 이미지 삽입 + 스타일 편집 ViewModel + `ImageInsertMode` (§4.1·§4.2·§4.4) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` | 선택/이동/크기/회전/crop/삭제 공통 조작 SSoT — Shape 와 공유 (§4.2·§4.3·§4.4) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt` | 공통 조작 상태 머신 enum (§4.2) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageElementRebuilder.kt` | Image 전용 변형 geometry 재구성 |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt` | crop geometry 산식 SSoT (§2.4) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt` | Shape/Image 공용 hit test 합성 (`resolve`, §4.4) |

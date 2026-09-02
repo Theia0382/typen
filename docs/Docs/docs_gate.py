@@ -850,6 +850,9 @@ SELF_TEST_FILES = {
 |---|---|
 | Alpha | `domain/alpha` |
 | Ghost | `domain/ghost` |
+
+버전 라벨(비-`Docs/Specs/` 문서에서도 검출 — G8 검사 범위는 집합 S 전역):
+[Alpha Spec v1.2](/Docs/Specs/alpha/alpha-spec).
 """,
     # 2층 — 신 템플릿 적용 (비-legacy) ---------------------------------------
     "Docs/Specs/alpha/alpha-spec.md": """# Alpha Spec
@@ -873,6 +876,7 @@ SELF_TEST_FILES = {
 동결 직링크: [구판](/Docs/Archives/Specs/alpha/alpha-spec-v0.1).
 버전 라벨: [Overview v1.2](/Docs/Overview).
 wire 세대 라벨: [wire v2.6 형상](/Docs/Overview).
+식별자 내부 오탐 금지: [Nav0.8 화면](/Docs/Overview).
 
 ## 2. 목표 [목표 설계]
 
@@ -941,6 +945,7 @@ SELF_TEST_EXPECT = {
     ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:wire v2.6 형상"),         # ⑤ wire 세대는 라벨 밖에서만 보존
     ("G8", "Docs/Specs/beta/beta-spec-v0.3.md", "h1:Beta Spec v0.3"),         # ⑧ D8 H1
     ("G8", "Docs/Specs/alpha/alpha-spec.md", "meta:Version"),                 # ⑧ D8 메타 행
+    ("G8", "Docs/Overview.md", "label:Alpha Spec v1.2"),                      # 검사 범위 = 집합 S 전역
 }
 
 # 픽스처에서 절대 검출되면 안 되는 것 (과검출 방지 — 게이트 정직성의 반대편)
@@ -961,6 +966,7 @@ SELF_TEST_FORBID = {
     ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:Planning Worklog v0.1"),  # ⑥ Worklogs 대상 면제
     ("G8", "Docs/Archives.md", "label:사료 v0.1"),                            # ⑦ Archives 문서 자체 면제
     ("G8", "Docs/Specs/alpha/alpha-spec.md", "h1:Alpha Spec"),                # ⑧ 무버전 H1 은 미검출
+    ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:Nav0.8 화면"),            # 식별자 내부 오탐 차단(lookbehind)
 }
 
 # 등급 강등이 실제로 일어나야 하는 항목 (error 로 올라오면 실패)
