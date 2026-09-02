@@ -108,6 +108,8 @@ Editor 는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-
 | `split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` | 페이지 나누기 (§8.4) — cursor 위치에서 PermanentPage 분할 |
 | `merge(document, anchorPermanentPageId, mergedPermanentPageId)` | 페이지 합치기 (§8.5) — 인접 두 PermanentPage 결합 |
 | `resolveCaretPosition(document, paragraphId, charOffset)` | cursor 화면 좌표 조회 (caret rendering / scroll-to-cursor) |
+| `locateVisualLine(document, paragraphId, charOffset)` | 커서가 놓인 시각 라인(wrap 라인)의 시작/끝 caret 상한과 contentArea-local caret X 조회 — 수직 이동(Up/Down)의 목표 X 캡처 + `LineStart`/`LineEnd` 이동(§23)의 공급원 |
+| `resolveVerticalNeighbor(document, paragraphId, charOffset, direction, goalXInContent)` | 시각 라인 상하 이동(Up/Down) — 목표 X(goal X) 를 보존하며 위/아래 인접 시각 라인을 탐색. `PermanentPage` 흐름 경계를 내부에서 횡단하고 문서 끝에서만 null 반환(§23) |
 | `resolveSelectionBounds(document, ...)` | selection 영역 화면 좌표 조회 (selection rendering) |
 | `hitTestText(document, pageId, pointPageLocal)` | 사용자 좌표 → (paragraphId, charOffset) 매핑 (탭 / 클릭으로 cursor 이동) |
 | `hitTestOverlay(document, pageId, pointPageLocal)` | 사용자 좌표 → overlay element 매핑 (element 선택) |
@@ -1531,10 +1533,17 @@ composing 취소 (ESC / IME dismiss 등) 시 IME 가 composing text 를 제거�
 **구현** (조상 preview 키 결선 본문 `handleEditorPreviewKey` — navigation/control 키 처리 직전):
 
 ```kotlin
-if (!editableFieldFocused && keyEvent.key in navigationOrControlKeys) {
+if (!editableFieldFocused &&
+    (
+        keyEvent.key in navigationOrControlKeys ||
+        (!keyEvent.isCtrlPressed && keyEvent.key in bareOnlyComposingGuardKeys)
+    )
+) {
     onFinalizeComposing()  // 문서 편집 상태 + composing 활성 시에만 강제 commit
 }
 ```
+
+`navigationOrControlKeys`(방향키 4종·Backspace·Delete·Enter·NumPadEnter 8 원소)는 Ctrl 눌림 여부와 무관하게 무조건 confirm 대상이다 — 그 8 키의 Ctrl 조합(Ctrl+방향키 뷰포트 페이지 전환 등)도 기존과 동일하게 composing 을 확정한다(무변경). Home/End 는 별도 집합 `bareOnlyComposingGuardKeys`(Home/End 2 원소)로 **Ctrl 미눌림(bare) 인 경우에만** confirm 대상에 든다 — Ctrl+Home/End(뷰포트 첫/마지막 page 로 전환, §9.4)는 이 guard 밖으로 남아 조합을 건드리지 않는다.
 
 `finalizeComposingIfActive()` 는 composition 이 활성이면 `text` 를 보존한 채 `composition` 만 null 로 하는 **프로그래밍적** buffer 대입을 수행합니다(§2.3.4). 이 대입은 `BasicTextField.onValueChange` 를 트리거하지 않으며, `ImeInputCoordinator.updateBuffer` 가 대입 자체에서 composition 전이를 동기 감지해 `notifyComposingStateChanged(false)` 를 명시 호출함으로써 composing Undo group 을 확정합니다 — IME 의 `finishComposingText()` 재진입에 의존하지 않습니다. `text` 를 보존하므로 이미 모델에 반영된 composing text 소실은 발생하지 않습니다.
 
@@ -1546,6 +1555,7 @@ if (!editableFieldFocused && keyEvent.key in navigationOrControlKeys) {
 | Backspace | composing commit → `EditorCommand.DeleteBackward` |
 | Delete | composing commit → `EditorCommand.DeleteForward` |
 | Enter | composing commit → `EditorCommand.InsertParagraphBreak` |
+| Home / End (bare — Ctrl 미눌림) | composing commit → `EditorCommand.MoveCursor(LineStart/LineEnd)` (§23.5). Ctrl+Home/End 는 대상 밖(뷰포트 전용, §9.4) |
 
 ### 9.4 하드웨어 키보드 [목표 설계]
 
@@ -1557,16 +1567,17 @@ if (!editableFieldFocused && keyEvent.key in navigationOrControlKeys) {
 | Backspace | `EditorCommand.DeleteBackward` dispatch (§4.2) |
 | Delete | `EditorCommand.DeleteForward` dispatch (§4.2) |
 | Enter (IME / NumPad) | `EditorCommand.InsertParagraphBreak` dispatch |
-| 화살표 | `EditorCommand.MoveCursor(direction)` dispatch — cursor 이동 (모델 변경 없음) |
-| Shift + 화살표 | selection 확장 — §6.3 의 cross-PermanentPage 차단 적용 |
+| 화살표 (Left/Right — Character, Up/Down — 시각 라인) | `EditorCommand.MoveCursor(direction)` dispatch — cursor 이동 (모델 변경 없음). Up/Down 은 목표 X(goal X) 를 보존한다(§23) |
+| Home / End (bare — Ctrl 미눌림) | `EditorCommand.MoveCursor(LineStart/LineEnd)` dispatch — 현재 시각 라인의 시작/끝으로 이동(§23.5) |
+| Shift + 화살표 | `EditorCommand.ExtendSelection(direction)` — plain `MoveCursor` 와 같은 `resolveCursorTarget` 을 공유하므로 Up/Down 포함 도메인 해상은 이미 가능하나(§23.6), 이 키 결선 자체(Shift+방향키 → `ExtendSelection` dispatch)와 selection 렌더는 아직 존재하지 않는다 — DOCUNOTE-268 범위. §6.3 의 cross-PermanentPage 차단은 결선 이후 적용 대상 |
 | Tab / Shift+Tab | indent / outdent (paragraph format 변경 — §4.3) |
 | Ctrl+B / Ctrl+I / Ctrl+U | TextFormat 토글 (§4.3) |
 | Ctrl+Z / Ctrl+Y | Undo / Redo (§10) |
 | Ctrl+A | selection = 현재 PermanentPage 의 흐름 전체 (cross-PermanentPage 확장 안 함, §6.3) |
 | Page Up / Page Down | 뷰포트 페이지 전환 — 이전/다음 page 로 이동 ([renderer Spec §16](/Docs/Specs/renderer/docunote-renderer-spec) 동일 배치 정책). **`EditorCommand` 를 생성하지 않는다** — 문서 모델은 불변이며 뷰포트만 이동한다. 연속 hold/연타 시 대상이 순차 전진한다 (§18.4) |
-| Ctrl+Home / Ctrl+End | 뷰포트 페이지 전환 — 첫/마지막 page 로 이동 (동일 배치 정책, 동일 command 비생성). bare Home/End (Ctrl 없음)는 이 표의 범위 밖 — 아래 "비-ASCII / 미 처리 Key" 로 낙하한다 |
+| Ctrl+Home / Ctrl+End | 뷰포트 페이지 전환 — 첫/마지막 page 로 이동 (동일 배치 정책, 동일 command 비생성) |
 | Modifier 단독 (Shift / Ctrl / Alt / Meta) | `false` return → `BasicTextField` 위임 |
-| 비-ASCII / 미 처리 Key (bare Home/End 포함) | `false` return → `BasicTextField` 위임 |
+| 비-ASCII / 미 처리 Key | `false` return → `BasicTextField` 위임 |
 
 한글 입력은 시스템 IME 가 capture 하여 `BasicTextField` 의 `onValueChange` path (§9.2) 로 전달합니다. `onPreviewKeyEvent` 에서 `true` return 한 키는 `BasicTextField` 의 `InputConnection` 에 도달하지 않습니다 (중복 dispatch 회피). 한글 IME composing / commit 등은 `BasicTextField` 의 `onValueChange` path 가 흡수합니다. Page Up/Down·Ctrl+Home/End 는 `true` 를 반환하되 `EditorCommand` dispatch 를 수반하지 않습니다 (뷰포트 전용) — §18.4 가 그 인자 계약과 순차 전진 계약을 규정합니다.
 
@@ -1906,7 +1917,12 @@ sealed interface EditorCommand {
 
 sealed interface CursorTarget {
     data class Coordinate(val pageId: PageId, val pointPageLocal: PointEMU) : CursorTarget
-    data class Direction(val direction: MoveDirection, val granularity: MoveGranularity) : CursorTarget
+    data class Direction(
+        val direction: MoveDirection,
+        val granularity: MoveGranularity,
+        val goalXInContent: Long? = null   // 수직 이동(Up/Down + Line)의 목표 X — contentArea-local EMU.
+                                            //   null 이면 엔진이 현재 caret X 를 새로 캡처한다(§23.2)
+    ) : CursorTarget
 }
 
 enum class MoveDirection { Up, Down, Left, Right, LineStart, LineEnd, ParagraphStart, ParagraphEnd, DocumentStart, DocumentEnd }
@@ -1951,6 +1967,11 @@ class EditorViewModel(
     private val _lastOutcome     = MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success)
     private val _pendingFormat   = MutableStateFlow<TextFormatPatch?>(null)
 
+    // 수직 이동(Up/Down) 목표 X — pendingFormat 과 같은 transient 세션 상태. UI 소비자가 없어
+    // StateFlow 로 노출하지 않는다. 유효 조건은 (document 인스턴스, cursor 값) 쌍 결합(§23.2).
+    private data class VerticalGoal(val document: Document, val cursor: Cursor, val goalXInContent: Long)
+    private var verticalGoal: VerticalGoal? = null
+
     val document:        StateFlow<Document>          = _document.asStateFlow()
     val cursor:          StateFlow<Cursor>            = _cursor.asStateFlow()
     val selection:       StateFlow<Selection>         = _selection.asStateFlow()
@@ -1993,12 +2014,26 @@ class EditorViewModel(
                 EditorCommand.InsertText(text = command.text, overrideFormat = consumedFormat)
             } else command
 
+            // Phase 2 (계속): MoveCursor(Up/Down, Line) 에 유효 goal X 주입 — (document, cursor) 쌍 결합.
+            // 쌍이 불일치하거나 슬롯이 없으면 재작성하지 않는다 — 엔진이 현재 caret X 를 새로 캡처한다.
+            // ExtendSelection 은 주입 대상이 아니다(§23.6 — 프로덕션 dispatch 지점 0).
+            val validGoalX: Long? = verticalGoal
+                ?.takeIf { it.document === _document.value && it.cursor == _cursor.value }
+                ?.goalXInContent
+            val directionTarget = (effectiveCommand as? EditorCommand.MoveCursor)?.target as? CursorTarget.Direction
+            val finalCommand = if (
+                validGoalX != null && directionTarget != null &&
+                directionTarget.direction in setOf(MoveDirection.Up, MoveDirection.Down)
+            ) {
+                EditorCommand.MoveCursor(directionTarget.copy(goalXInContent = validGoalX))
+            } else effectiveCommand
+
             // Phase 3: EditorEngine 실행
             val result: EditorResult = editorEngine.execute(
                 document  = _document.value,
                 cursor    = _cursor.value,
                 selection = _selection.value,
-                command   = effectiveCommand)
+                command   = finalCommand)
 
             // Phase 4: collapsed ApplyTextFormat NoOp → pending 설정
             if (
@@ -2013,6 +2048,12 @@ class EditorViewModel(
 
             // Phase 5: 5 StateFlow 갱신
             applyResult(result)
+
+            // Phase 5 (계속): 수직 이동 결과의 goal X 를 슬롯에 반영 — null 인 결과(InsertText / NoOp
+            // 등)는 슬롯을 건드리지 않는다(§23.2).
+            result.goalXInContent?.let { goalX ->
+                verticalGoal = VerticalGoal(result.document, result.cursor, goalX)
+            }
         }
     }
 
@@ -2339,7 +2380,9 @@ data class EditorResult(
     val document:  Document,
     val cursor:    Cursor,
     val selection: Selection,
-    val outcome:   ExecutionOutcome
+    val outcome:   ExecutionOutcome,
+    val goalXInContent: Long? = null   // 수직 이동(Up/Down) 결과의 실효 목표 X (캡처 또는 clamp 보존값).
+                                        //   그 외 명령·NoOp 은 null (§23.2)
 )
 
 /**
@@ -2558,6 +2601,9 @@ data class CursorPolicy(
 | [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) | Activity 구성 변경 처리 정책 — HW 키보드 축 자체 처리와 잔여 재생성 경로의 보장 범위 | §11.2 의 `installDocument` 멱등 가드와 `adoptRelayout` 진입로가 대응하는 "Activity 재생성" 을 어느 구성 변경 축에서 발생시킬지, 그리고 발생한 재생성에서 무엇을 보장하고 무엇을 리셋되는 성질로 수용할지를 함께 정한 결정 — 하드웨어 키보드 연결/해제 축을 Activity 자체 처리로 옮기고, 잔여 경로의 보장 범위를 ViewModel 보유 상태와 `rememberSaveable` 상태·백스택으로 한정하며, composition 이탈 시 열린 composing Undo group(§10.2.3) 의 종결을 그 보장에 포함시킨다. 뷰포트·조합 버퍼의 시각 상태 등은 그 경로에서 리셋되는 수용된 성질로 남긴다 |
 | [ADR-0056](/Docs/Decisions/ADR-0056-저장실패Snackbar의상주표출계약) | 저장 실패 Snackbar 의 상주 표출 계약 (action 은 continuation 을 재개하지 않는다) | §21.6 ②의 "표출 구조"·"상주 표출"·action 부착 조건과 §21.8 "상주 표출" 용어의 결정 근거 — 표출 descriptor(seam)·공유 host content(렌더)·투영 값 교체(재시도 결과 반영) 3자 분담으로 재시도·동일 확정값에서의 재생성을 없앤다. 문면·action 가용성이 바뀌는 교체와 dismiss 후 재무장 재표출에는 등장 창이 계약상 남는다 |
 | [ADR-0057](/Docs/Decisions/ADR-0057-억제기준선의표출기간추적) | 억제 기준선의 표출 기간 추적 (ADR-0053 3항 캡처 시점 부분 대체) | §21.6 ②의 dismiss 억제 기준선 서술(표출 개시 캡처 + 표출 기간 중 전진)과 §21.8 "억제 해제 identity" 용어 갱신의 결정 근거 — dismiss 는 그때까지 통지된 편집분 전부를 억제하고 그 뒤 새 편집분의 확정 실패에서만 재무장한다(D22) |
+| [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) | 시각 라인 이웃 해상의 LayoutEngine 소유 — 복합 질의 계약과 wrap 경계 caret 상한 | §2.2 가 호출하는 `LayoutEngine.locateVisualLine`/`resolveVerticalNeighbor` 신설과, §23 전체(시각 라인 이동·wrap 경계 caret 상한 `I-EE2`·경계 정책)가 그 질의를 소비하는 근거 — 시각 라인 식별·이웃 열거·X↔offset 역매핑은 Layout 이 소유하고 Editor 는 line/Y 를 직접 산출하지 않는다(ADR-0036 정합) |
+| [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) | 목표 X(goal X)의 Application 보유와 도메인 표면 왕복 | §11.1 `CursorTarget.Direction.goalXInContent` · §13.1 `EditorResult.goalXInContent` · §11.2 `EditorViewModel.verticalGoal` 슬롯과 dispatch Phase 2/5 결선의 결정 근거 — 무효화는 명령 표가 아니라 (Document 인스턴스, Cursor 값) 쌍 결합(`I-EE3`, §23.2)이다 |
+| [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) | 커서 방향 이동의 PermanentPage 흐름 횡단 — Up/Down·Left/Right 대칭 | §23.3 이 규정하는 비변이 커서 이동의 흐름 경계 횡단 정책(Up/Down 은 `resolveVerticalNeighbor` 내부 횡단, Left/Right 는 `Document.findPreviousPermanentPage`/`findNextPermanentPage` 반복 적용)의 결정 근거 — I-FP5(reflow 격리·Backspace 병합 차단)는 변이 명령 전용이며 비변이 이동을 제약하지 않는다는 해석을 확정한다 |
 
 ---
 
@@ -2872,7 +2918,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ## 22. 모듈 용어 [계약]
 
-§18.6·§19.6·§20.7·§21.8 이 담던 용어를 이 절로 통합한다.
+§18.6·§19.6·§20.7·§21.8·§23.7 이 담던 용어를 이 절로 통합한다.
 
 | 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
 |------|------|------|
@@ -2889,8 +2935,65 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 억제 해제 identity (`failedVersion`) | dismiss 억제를 해제하는 편집 단위 판별자 — 표출 개시 시점의 확정 판별자에서 출발해, 표출이 떠 있는 동안 착지하는 최신 확정 판별자로 전진한다(억제 기준선, §21.6 ②). 표출 정체성(`Show` 값 동등성, 자동 재방출 접기 소유)과는 분리된 축이다. 필드는 1 차 전이부터 값을 갖고, 억제 판정에 쓰이는 투영 산출(`saveFailureSuppressionIdentity`)만 확정 실패에서 값을 갖는다(미확정·`Idle`·`Saving` 은 `null`) | `SavingState.Error.failedVersion`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailurePresentation.kt:saveFailureSuppressionIdentity` |
 | 상주 표출 | 세션 내 실패 Snackbar 가 action 실행에 소거·재생성되지 않고, (dismiss 억제가 걸리지 않은 표출 기간 동안) 투영 값(`Show` 동등성)의 교체로만 갱신되는 표출 방식(§21.6 ②) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarHost.kt:SaveFailureSnackbarHost`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:toSnackbarVisuals` |
 | 표출 descriptor | seam 이 투영 `Show` 로부터 만들어 host 에 넘기는 커스텀 SnackbarVisuals — 문면·actionLabel·duration·dismissAction 을 싣는다. host content 는 이 유형으로 분기해 렌더하며 문면을 재조립하지 않는다(§21.6 ②) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:SaveFailureSnackbarVisuals`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:toSnackbarVisuals` |
+| 시각 라인 (wrap 라인) | 한 문단이 줄바꿈으로 나뉘어 화면에 그려지는 단위 한 줄 — `ParagraphLineLayout.lines` 의 한 원소. Up/Down 이동과 bare Home/End 가 다루는 단위(§23.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` |
+| 목표 X (goal X) | 연속된 수직 이동(Up/Down) 동안 유지되는 contentArea-local caret X 좌표 — 워드프로세서의 "caret이 기억하는 가로 위치" 관용을 구현한다. `EditorViewModel.verticalGoal` 이 보유하고 (Document 인스턴스, Cursor 값) 쌍 결합(`I-EE3`)으로 무효화한다(§23.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:verticalGoal`, `app/src/main/java/com/starpiece/docunote/domain/editor/CursorTarget.kt:goalXInContent` |
+| wrap 경계 caret 상한 (`I-EE2`) | 시각 라인 위에 실제로 그려지는 마지막 caret offset — 말단 라인은 `endCharOffset`, 비말단 라인은 `endCharOffset - 1`. 수직 이동 착지·`LineEnd`·문서 최하단 clamp 가 공유하는 단일 정의(§23.4) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:caretOffsetAtLineEnd` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
+
+---
+
+## 23. 커서 상하 이동과 목표 X 보존 [목표 설계]
+
+키보드 방향키 Up/Down 에 의한 시각 라인(wrap 라인) 단위 커서 이동과, 연속 이동 동안 caret 의 가로 위치(목표 X, goal X)를 보존하는 계약을 규정한다. Left/Right 의 `PermanentPage` 흐름 횡단, `LineStart`/`LineEnd`(bare Home/End)의 시각 라인 의미도 이 절이 함께 규정한다 — 넷 다 "비변이 커서 이동" 이라는 같은 범주이기 때문이다. 결정 근거는 [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유)(시각 라인 이웃 해상의 Layout 소유) · [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복)(목표 X 의 Application 보유) · [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단)(PermanentPage 흐름 횡단)이 소유하며 본 절은 계약 서술만 담는다.
+
+### 23.1 시각 라인 이동 [목표 설계]
+
+`MoveDirection.Up`/`Down` 은 `MoveGranularity.Line` 조합에서만 동작한다 — 그 외 granularity(Word/Paragraph/Page)는 null 반환으로 `ExecutionOutcome.NoOp` 강등된다(§11.1 · §13.1.1). 이동은 [LayoutEngine.locateVisualLine](/Docs/Specs/layout-engine/docunote-layout-engine-spec)(현재 커서가 놓인 시각 라인의 사실 조회) → [LayoutEngine.resolveVerticalNeighbor](/Docs/Specs/layout-engine/docunote-layout-engine-spec)(그 방향의 이웃 시각 라인 탐색, 목표 X 역매핑) 순으로 진행한다 — Editor 자신은 line 격자나 Y 좌표를 산출하지 않는다(ADR-0036 재유도 금지 정합). `locateVisualLine` 이 null(대상 문단이 Document 안에 없음)이면 그 시점에서 `NoOp` 이다.
+
+### 23.2 목표 X(goal X)의 보존과 무효화 (`I-EE3`) [목표 설계]
+
+> **I-EE3**: 슬롯 `EditorViewModel.verticalGoal` 이 실은 목표 X 는, 그 값을 산출한 시점의 (Document 인스턴스, Cursor 값) 쌍이 dispatch 시점 현재 상태와 (인스턴스 `===`, 값 `==`) 로 **둘 다** 일치할 때만 다음 수직 이동에 주입된다. 쌍이 하나라도 불일치하면 슬롯은 무시되고, 엔진이 현재 caret 위치의 X 를 새로 캡처한다.
+
+별도 리셋 표를 두지 않는다 — 문서를 바꾸는 모든 조작(`applyResult` 의 새 `Document` 인스턴스 대입, `setDocument` 의 3 진입점)과 커서를 옮기는 모든 조작이 쌍 불일치로 자동 무효화한다(§11.2). 슬롯은 `EditorResult.goalXInContent` 가 non-null 인 결과(수직 이동의 성공·clamp)에서만 갱신되고, 그 외 명령(`InsertText`/`NoOp` 등)은 슬롯을 건드리지 않는다.
+
+**수용된 이탈**: 다음 두 국면은 쌍이 계속 일치해 이전 goal X 가 유지된다 — 실질 피해가 없는 값 동등성 국면이라 별도 처분을 두지 않는다.
+- 커서 값이 원위치로 돌아오는 왕복(예: Left→Right, 같은 offset 을 다시 탭).
+- 커서 값이 아예 바뀌지 않는 조작(예: 이미 라인 시작에 있는 커서에서 bare Home) — 결과 `EditorResult.goalXInContent` 가 null 이므로 슬롯도 갱신되지 않을 뿐, 무효화되지도 않는다.
+
+이 수용 이탈 때문에 §9.4/§23.5 의 "Home/End 는 goal X 를 무효화한다" 는 서술은 **커서 값이 실제로 바뀌는 경우**로 한정된다.
+
+### 23.3 경계 정책 [목표 설계]
+
+| 경계 | 처분 |
+|---|---|
+| 대상 문단이 Document 안에 없음 | `locateVisualLine` null → `NoOp`(ADR-0031 소비 시점 재해석 강등과 동형) |
+| 문서 최상단에서 Up / 최하단에서 Down | `resolveVerticalNeighbor` null("그 방향으로 시각 라인 없음", 문서 끝 한 가지 뜻) → 현재 시각 라인의 시작(Up)/끝(Down) 으로 clamp. 결과가 현재 커서와 같아도 `Success` + 같은 goal X 로 돌려 슬롯이 유지된다 |
+| 표시 페이지 경계 (부모↔자식 EphemeralPage) | `resolveVerticalNeighbor` 내부에서 횡단 — Editor 는 관여하지 않는다 |
+| `PermanentPage` 흐름 경계 (Up/Down) | `resolveVerticalNeighbor` 가 `Document.pages` 순서로 표시 페이지를 ±1 전진하며 내부에서 횡단한다(ADR-0063) — 흐름이 바뀌어도 이동이 멈추지 않는다 |
+| `PermanentPage` 흐름 경계 (Left/Right) | 소유 `PermanentPage` 의 첫/마지막 문단에서 `Document.findPreviousPermanentPage`/`findNextPermanentPage` 를 반복 적용해 인접 `PermanentPage`(빈 flow 는 건너뜀)의 마지막/첫 문단으로 이동한다(ADR-0063). `DocumentStart`/`DocumentEnd` 와 같은 방향 정렬. Document 처음/끝까지 없으면 `NoOp` |
+
+**fail-loud 예외**: `resolveVerticalNeighbor` 가 조회하는 표시 슬라이스가 불변식을 위반한 경우(대상 문단 entry 부재 / 시각 라인 `EMPTY`)는 위 표의 강등 대상이 아니라 `LayoutEngine.resolveCaretPosition` 과 같은 fail-loud(예외 전파)다 — `EditorEngine.execute` 의 4 단계 atomic 실패 보고 계약(§13.1)의 명시 예외다. 정상 경로에서는 `locateVisualLine` 이 같은 `(document, paragraphId, charOffset)` 으로 이미 그 문단의 존재를 확인했으므로 이 예외에 도달하지 않는다.
+
+**I-FP5 와의 관계**: 흐름 격리·Backspace 문단 병합 차단(I-FP5, [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec))은 변이 명령(Backspace)에만 적용되는 제약이며, 비변이 커서 이동(Up/Down/Left/Right)의 흐름 횡단을 제약하지 않는다(ADR-0063).
+
+### 23.4 wrap 경계 caret 상한 (`I-EE2`) [목표 설계]
+
+> **I-EE2**: 시각 라인 위에 실제로 그려지는 마지막 caret offset 은, 그 라인이 문단의 말단 라인이면 `endCharOffset`, 비말단 라인이면 `endCharOffset - 1` 이다. 이 규칙의 정의는 `ParagraphLineLayout.caretOffsetAtLineEnd` 한 곳뿐이며, 수직 이동 착지(`resolveVerticalNeighbor`) · `LineEnd`(§23.5) · 문서 최하단 Down clamp(§23.3) 가 모두 이 정의를 소비한다.
+
+비말단 라인에서 `endCharOffset` 자체를 caret 상한으로 두지 않는 이유는 `findLineIndexForOffset` 이 경계 offset(비말단 라인의 `endCharOffset`)을 다음 라인에 귀속시키기 때문이다(affinity 부재) — `I-EE2` 는 이 사실의 쌍대 정의다. 빈 라인과 1 자 라인에서는 하한 `lineStart` 가 유지된다.
+
+### 23.5 LineStart / LineEnd — bare Home / End [목표 설계]
+
+`MoveDirection.LineStart`/`LineEnd` 는 granularity 를 보지 않고 `locateVisualLine` 의 시각 라인 시작/끝 caret 상한(§23.4)으로 해상한다 — 문단 시작/끝이 아니라 **시각 라인** 시작/끝이다(문단이 wrap 되어 있으면 `ParagraphStart`/`ParagraphEnd` 와 다른 결과). Presentation 은 bare(Ctrl 미눌림) Home/End 키를 `EditorCommand.MoveCursor(LineStart/LineEnd, Line)` 로 결선한다(§9.4) — Ctrl+Home/End 는 뷰포트 페이지 전환(첫/마지막 page)이며 이 결선과 무관하다(D6 — DOCUNOTE-252 비관여, 뷰포트·`pageJumpRequest`·`CursorLayer` 무접촉). composing commit guard 는 Home/End 를 bare 전용 집합으로만 확정 대상에 넣어(§9.3), Ctrl+Home/End 를 포함한 기존 8 키(`navigationOrControlKeys`)의 판정을 바꾸지 않는다.
+
+### 23.6 ExtendSelection 공유 사실과 DOCUNOTE-268 경계 [목표 설계]
+
+`executeMoveCursor` 와 `executeExtendSelection` 은 같은 `resolveCursorTarget`(따라서 §23.1~§23.5 의 Up/Down·LineStart/LineEnd 해상 전부)을 공유한다 — 도메인 계층에서는 `ExtendSelection(Direction(Up/Down))` 도 이미 동작 가능하다. 그러나 `EditorViewModel.dispatch` 의 Phase 2 goal X 주입은 `MoveCursor` 에만 걸려 있다(§11.2) — `ExtendSelection` 은 프로덕션 dispatch 지점이 없어(Shift+방향키 키 결선 자체가 아직 없다, §9.4) 주입 대상으로 삼지 않는다. Shift+방향키의 실제 키 결선과 selection 렌더링은 본 이슈 범위 밖 — **DOCUNOTE-268** 범위다. `executeExtendSelection` 의 `SelectionClamped` 갈래는 focus 를 다른 라인으로 끌어당길 수 있으므로 `goalXInContent` 를 항상 `null` 로 돌린다 — clamp 이전 라인 기준의 goal X 를 실으면 열이 어긋난 값이 슬롯에 남기 때문이다.
+
+### 23.7 모듈 용어 [위임]
+
+→ §22.
 
 ---
 
