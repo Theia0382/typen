@@ -1,7 +1,9 @@
 package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
@@ -26,7 +28,7 @@ import org.junit.Test
  *
  * # R2 — 세대 교차
  *
- * 재생성 뒤 구세대 [LayoutEngineImpl](gen-1, 편집 엔진)이 산출한 커서를 신세대(gen-2, 렌더 엔진)
+ * 재생성 뒤 구세대 [LayoutEngineImpl] (gen-1, 편집 엔진)이 산출한 커서를 신세대(gen-2, 렌더 엔진)
  * 가 자신의 line 격자로 올바르게 해상해야 한다. 같은 breaker 를 두 엔진에 물리면 단언이 구현과
  * 무관하게 항상 성립해 공허해지므로, 선례 [LayoutEngineImplCrossEngineSliceGuardTest]·
  * [LayoutEngineImplCrossGenerationBoundaryMetricGuardTest] 와 같이 `charSplits` 2벌을
@@ -106,67 +108,42 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
 
         val caretUnderB = engineB.resolveCaretPosition(down.document, paragraph.id, down.cursor.charOffset)!!
         assertThat(caretUnderB.rect.top).isEqualTo(100_000L)
+        // pageId 축은 이 픽스처에서 판별력이 없다 — 단일 PermanentPage(자식 0, 위 require 로
+        // 확정)라 non-null 인 한 parent.id 외의 값을 가질 수 없다(non-null 확인용). pageId 축의
+        // 실질 판별은 AC3(b) 픽스처(자식 EphemeralPage 위에서 표시 페이지 전이를 직접 단언)가
+        // 담당한다.
         assertThat(caretUnderB.pageId).isEqualTo(parent.id)
     }
 
     // ==================== AC3(b) — EMPTY entry 교차 격자 전진 종단 ====================
 
     private class EmptyEntryChainFixture(
-        val document: com.starpiece.docunote.domain.document.model.Document,
+        val document: Document,
         val editorB: EditorEngineImpl,
         val engineB: LayoutEngineImpl,
         val middleChild: EphemeralPage,
         val lastChild: EphemeralPage,
-        val p1: com.starpiece.docunote.domain.document.model.Paragraph,
-        val p2: com.starpiece.docunote.domain.document.model.Paragraph
+        val p1: Paragraph,
+        val p2: Paragraph
     )
 
     /**
-     * [LayoutEngineImplVerticalNeighborTest] `h` 와 동형 조립 — 엔진 A(생산 격자)로
-     * `layoutDocument` 를 구동해 parent + middleChild + lastChild 3-페이지 chain 을 만들고,
-     * 질의는 다른 격자(엔진 B)로 한다. `p2` 를 A 는 `[4,3,2]`(이음매 char 7), B 는 단일 9자
-     * line 으로 등록하면 middleChild 의 char 구간 `[0,7)` 이 B 의 유일한 line(`[0,9)`) 을 하나도
-     * 완결시키지 못해 middleChild 의 `p2` entry 가 B 관점에서 EMPTY 가 된다.
+     * [LayoutEngineImplVerticalNeighborTest] `h` 와 chain 조립을 공유한다 —
+     * [LayoutEngineV2Fixtures.crossGridEmptyEntryChain] 소관(복제 재생성 방지). 여기서는 그
+     * `engineB` 를 [EditorEngineImpl] 로 감싸 `execute` 관통 호출로 같은 EMPTY entry 형상을
+     * 검증한다.
      */
     private fun buildEmptyEntryChainFixture(): EmptyEntryChainFixture {
-        val chainHeight = 220_000L
-        fun threeLineUniform(p: com.starpiece.docunote.domain.document.model.Paragraph) =
-            segmentedLineLayout(p, List(3) { 50_000L })
-
-        val breakerA = RegistryLineBreaker()
-        val p0 = LayoutEngineV2Fixtures.paragraph(text = "AAABBBCCC")
-        val p1 = LayoutEngineV2Fixtures.paragraph(text = "DDDEEEFFF")
-        val p2 = LayoutEngineV2Fixtures.paragraph(text = "GGGHHHIII")
-        breakerA.register(p0, threeLineUniform(p0))
-        breakerA.register(p1, threeLineUniform(p1))
-        breakerA.register(p2, segmentedLineLayout(p2, List(3) { 50_000L }, charSplits = listOf(4, 3, 2)))
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = chainHeight),
-            paragraphs = listOf(p0, p1, p2)
-        )
-        val engineA = newLayoutEngine(breakerA)
-        val laidOut = engineA.layoutDocument(LayoutEngineV2Fixtures.document(pages = listOf(page)))
-        val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
-        require(parent.ephemeralPageIds.size == 2) {
-            "fixture precondition: expected 2 ephemeral children, got ${parent.ephemeralPageIds.size}"
-        }
-        val middleChild = laidOut.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
-        val lastChild = laidOut.pages.first { it.id == parent.ephemeralPageIds[1] } as EphemeralPage
-
-        val breakerB = RegistryLineBreaker()
-        breakerB.register(p0, threeLineUniform(p0))
-        breakerB.register(p1, threeLineUniform(p1))
-        breakerB.register(p2, segmentedLineLayout(p2, listOf(50_000L))) // 단일 9자 line — A 의 [4,3,2] 와 발산
-        val engineB = newLayoutEngine(breakerB)
+        val chain = LayoutEngineV2Fixtures.crossGridEmptyEntryChain()
 
         return EmptyEntryChainFixture(
-            document = laidOut,
-            editorB = EditorEngineImpl(layoutEngine = engineB),
-            engineB = engineB,
-            middleChild = middleChild,
-            lastChild = lastChild,
-            p1 = p1,
-            p2 = p2
+            document = chain.document,
+            editorB = EditorEngineImpl(layoutEngine = chain.engineB),
+            engineB = chain.engineB,
+            middleChild = chain.middleChild,
+            lastChild = chain.lastChild,
+            p1 = chain.p1,
+            p2 = chain.p2
         )
     }
 
@@ -199,6 +176,7 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.paragraphId).isEqualTo(fixture.p2.id)
         assertThat(down.cursor.charOffset).isEqualTo(8)
+        assertThat(down.goalXInContent).isEqualTo(8_000L)
 
         val caret = fixture.engineB.resolveCaretPosition(down.document, down.cursor.paragraphId, down.cursor.charOffset)
         assertThat(caret).isNotNull()

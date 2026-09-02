@@ -20,6 +20,8 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.ILineBreaker
 import com.starpiece.docunote.domain.layout.ITextMeasurement
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.model.LineInfo
 import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
@@ -309,7 +311,92 @@ internal object LayoutEngineV2Fixtures {
             metadata = document.metadata
         )
     }
+
+    /**
+     * 이음매 경계 EMPTY entry 교차 격자 3-페이지 chain — parent + middleChild + lastChild.
+     *
+     * 엔진 A(생산 격자)로 [LayoutEngineImpl.layoutDocument] 를 구동해 `p0`(3-line 균등) ·
+     * `p1`(3-line 균등) · `p2`(`[4,3,2]`, 이음매 char 7) 3-paragraph 문서를 오버플로시켜
+     * parent + middleChild + lastChild 를 만들고, 조회용 [CrossGridEmptyEntryChain.engineB] 는
+     * `p2` 를 단일 9자 line 으로 등록한 별도 breaker 로 구성한다 — middleChild 의 char 구간
+     * `[0,7)` 이 B 의 유일한 line(`[0,9)`) 을 하나도 완결시키지 못해 middleChild 의 `p2` entry 가
+     * B 관점에서 EMPTY(`visibleLines.isEmpty()`) 가 되는 형상. `LayoutEngineImplVerticalNeighborTest`
+     * `h` 와 `LayoutEngineImplCrossEngineVerticalMoveGuardTest` AC3(b) 가 이 조립을 공유한다
+     * (복제 재생성 방지).
+     *
+     * @return chain 조립 결과 — [CrossGridEmptyEntryChain.engineB] 는 발산 격자로 조회하는 냉
+     *         엔진, [CrossGridEmptyEntryChain.middleChild] / [CrossGridEmptyEntryChain.lastChild]
+     *         는 그 위에서 관측된 자식 [EphemeralPage] 2개.
+     */
+    fun crossGridEmptyEntryChain(): CrossGridEmptyEntryChain {
+        val chainHeight = 220_000L
+        fun threeLineUniform(p: Paragraph) = segmentedLineLayout(p, List(3) { 50_000L })
+
+        val breakerA = RegistryLineBreaker()
+        val p0 = paragraph(text = "AAABBBCCC")
+        val p1 = paragraph(text = "DDDEEEFFF")
+        val p2 = paragraph(text = "GGGHHHIII")
+        breakerA.register(p0, threeLineUniform(p0))
+        breakerA.register(p1, threeLineUniform(p1))
+        breakerA.register(p2, segmentedLineLayout(p2, List(3) { 50_000L }, charSplits = listOf(4, 3, 2)))
+        val page = permanentPage(
+            pageSettings = smallPageSettings(heightEmu = chainHeight),
+            paragraphs = listOf(p0, p1, p2)
+        )
+        val engineA = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breakerA,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val laidOut = engineA.layoutDocument(document(pages = listOf(page)))
+        val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
+        require(parent.ephemeralPageIds.size == 2) {
+            "fixture precondition: expected 2 ephemeral children, got ${parent.ephemeralPageIds.size}"
+        }
+        val middleChild = laidOut.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
+        val lastChild = laidOut.pages.first { it.id == parent.ephemeralPageIds[1] } as EphemeralPage
+
+        val breakerB = RegistryLineBreaker()
+        breakerB.register(p0, threeLineUniform(p0))
+        breakerB.register(p1, threeLineUniform(p1))
+        breakerB.register(p2, segmentedLineLayout(p2, listOf(50_000L))) // 단일 9자 line — A 의 [4,3,2] 와 발산
+        val engineB = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breakerB,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+
+        return CrossGridEmptyEntryChain(
+            document = laidOut,
+            engineB = engineB,
+            middleChild = middleChild,
+            lastChild = lastChild,
+            p0 = p0,
+            p1 = p1,
+            p2 = p2
+        )
+    }
 }
+
+/**
+ * [LayoutEngineV2Fixtures.crossGridEmptyEntryChain] 의 조립 결과.
+ *
+ * @property document 오버플로가 이미 반영된 [Document] (parent + middleChild + lastChild).
+ * @property engineB `p2` 를 단일 9자 line 으로 등록한 발산 격자 조회용 냉 엔진.
+ * @property middleChild 이음매 경계 char 7 이전 자식 [EphemeralPage] — `p2` entry 가 [engineB]
+ *           관점에서 EMPTY.
+ * @property lastChild 이음매 경계 char 7 이후 자식 [EphemeralPage] — `p2` entry 가 [engineB]
+ *           관점에서 non-EMPTY.
+ */
+internal data class CrossGridEmptyEntryChain(
+    val document: Document,
+    val engineB: LayoutEngineImpl,
+    val middleChild: EphemeralPage,
+    val lastChild: EphemeralPage,
+    val p0: Paragraph,
+    val p1: Paragraph,
+    val p2: Paragraph
+)
 
 // =============================================================
 // Mock ILineBreaker — fixed line height + segments per paragraph

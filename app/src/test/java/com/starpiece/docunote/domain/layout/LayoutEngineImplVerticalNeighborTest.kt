@@ -141,6 +141,42 @@ class LayoutEngineImplVerticalNeighborTest {
         assertThat(neighbor.paragraphId).isEqualTo(p2.id)
         assertThat(neighbor.lineIndex).isEqualTo(0)
         assertThat(neighbor.charOffset).isEqualTo(2)
+
+        // Up 대칭 — spacing 은 여전히 Y 산식에 무관, 같은 픽스처에서 p2 offset 2 Up → p1 line 0.
+        val up = engine.resolveVerticalNeighbor(document, p2.id, 2, VerticalDirection.Up, 2_000L)!!
+
+        assertThat(up.paragraphId).isEqualTo(p1.id)
+        assertThat(up.lineIndex).isEqualTo(0)
+        assertThat(up.charOffset).isEqualTo(2)
+    }
+
+    /**
+     * `findVerticalNeighborInSlice` 의 Up 경로 전용 가드 — 이전 문단이 다중 라인일 때 Up 이 그
+     * 문단의 **마지막** 라인(`visibleLines.last`)으로 착지함을 독립 리터럴로 확인한다. p1 을
+     * 단일 라인으로 둔 위 `c` 테스트는 `.first`·`.last` 가 같은 라인을 가리켜 이 분기를
+     * 판별하지 못한다 — p1 을 3-line 균등 분할(`[3,3,3]`)로 바꿔 `.first`(line 0) 와
+     * `.last`(line 2) 가 실제로 발산하게 한다.
+     *
+     * 기대 리터럴은 독립 손계산이다 — p1 line 2 는 char 구간 `[6,9)`(lineStart 6). goalX
+     * 2,500 EMU, W = 1,000 EMU/글자 → `floor(2,500 / 1,000) = 2`, charOffset = lineStart(6) + 2
+     * = 8. `.first`(line 0, lineStart 0) 였다면 charOffset 은 2 가 되어 판별 가능하게 발산한다.
+     */
+    @Test
+    fun `c2 - within-paragraph boundary Up crossing lands on the previous paragraph's last line, not its first`() {
+        val breaker = RegistryLineBreaker()
+        val p1 = LayoutEngineV2Fixtures.paragraph(text = charText(9))
+        val p2 = LayoutEngineV2Fixtures.paragraph(text = charText(3))
+        breaker.register(p1, segmentedLineLayout(p1, List(3) { 50_000L }, charSplits = listOf(3, 3, 3)))
+        breaker.register(p2, segmentedLineLayout(p2, listOf(50_000L)))
+        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(p1, p2))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engine = newEngine(breaker)
+
+        val neighbor = engine.resolveVerticalNeighbor(document, p2.id, 1, VerticalDirection.Up, 2_500L)!!
+
+        assertThat(neighbor.paragraphId).isEqualTo(p1.id)
+        assertThat(neighbor.lineIndex).isEqualTo(2)
+        assertThat(neighbor.charOffset).isEqualTo(8)
     }
 
     // ==================== ⓓ 빈 문단 진입 — width 0 이라 항상 offset 0 ====================
@@ -160,6 +196,14 @@ class LayoutEngineImplVerticalNeighborTest {
 
         assertThat(neighbor.paragraphId).isEqualTo(empty.id)
         assertThat(neighbor.charOffset).isEqualTo(0)
+
+        // Up 대칭 — empty 에서 Up 하면 nonEmpty (4 char, W = 1,000 EMU/글자) 로 진입. goalX
+        // 1,500 → floor(1,500 / 1,000) = 1.
+        val up = engine.resolveVerticalNeighbor(document, empty.id, 0, VerticalDirection.Up, 1_500L)!!
+
+        assertThat(up.paragraphId).isEqualTo(nonEmpty.id)
+        assertThat(up.lineIndex).isEqualTo(0)
+        assertThat(up.charOffset).isEqualTo(1)
     }
 
     // ==================== ⓔ 문서 끝 — null (한 가지 뜻) ====================
@@ -179,6 +223,12 @@ class LayoutEngineImplVerticalNeighborTest {
 
     // ==================== ⓕ 흐름 횡단 — contentArea-local goal X 가 다른 margin 페이지에서도 보존 ====================
 
+    /**
+     * 한계 — [RegistryLineBreaker] 는 `contentWidthEmu` 를 무시하고 등록된 [ParagraphLineLayout]
+     * 을 그대로 반환하므로, 이 오라클은 goal X 의 contentArea-local 성질(서로 다른 margin 을 가진
+     * 페이지 사이에서도 같은 값으로 보존됨)만 판별한다 — 대상 격자의 폭 선택(폭에 따라 어느
+     * line-break 격자를 골라 쓰는지) 은 이 테스트로 판별되지 않는다.
+     */
     @Test
     fun `f - crossing a PermanentPage flow boundary preserves contentArea-local goal X`() {
         val breaker = RegistryLineBreaker()
@@ -240,62 +290,44 @@ class LayoutEngineImplVerticalNeighborTest {
     // ==================== ⓗ EMPTY entry 건너뛰기 (교차 격자) ====================
 
     /**
-     * 엔진 A 로 [LayoutEngineImpl.layoutDocument] 를 구동해 parent + middleChild + lastChild
-     * 3-페이지 chain 을 만든다(p0·p1 균등 3-line, p2 는 A 격자 `[4,3,2]`, 이음매 char 7).
-     * 질의는 다른 격자(엔진 B)로 한다 — p2 를 A 와 다른 단일-line 격자(전체 9자 1줄)로 등록하면,
-     * middleChild 의 char 구간 `[0,7)` 은 B 의 유일한 line(`[0,9)`) 을 하나도 완결시키지 못해
-     * B 관점 middleChild 의 p2 entry 가 EMPTY([IntRange.isEmpty]) 가 된다 — "자식(middleChild)
-     * 의 char 구간 끝이 B 의 line 0 내부에서 끝난다"는 사실의 직접 귀결이다. lastChild 의 구간
-     * `[7,9)` 는 그 line 전체를 포함해 non-EMPTY(0..0) 로 남는다.
-     *
+     * 조립은 [LayoutEngineV2Fixtures.crossGridEmptyEntryChain] 공유 helper 소관(복제 재생성
+     * 방지 — `LayoutEngineImplCrossEngineVerticalMoveGuardTest` AC3(b) 와 동일 chain 을 쓴다).
      * middleChild 안에서 p1 의 이어지는 마지막 라인(line 2)에서 Down 하면 (b) 로 같은 슬라이스의
      * 다음 entry(p2, EMPTY)를 만나 건너뛰고, (c) 로 다음 페이지(lastChild)까지 전진해 그 p2
      * entry(line 0)에 착지한다.
+     *
+     * 기대 리터럴(goalX 3,000 → charOffset 3)은 구현 실행 결과가 아니라 독립 손계산이다 — B 의
+     * p2 line 0 은 폭 9,000 EMU 단일 line(9자, W = 1,000 EMU/글자)이고 lineStart charOffset 은
+     * 0 이므로 `floor(3,000 / 1,000) = 3`.
      */
     @Test
     fun `h - a boundary-snap EMPTY entry under the querying engine's own grid is skipped`() {
-        val chainHeight = 220_000L
-        fun threeLineUniform(p: Paragraph) = segmentedLineLayout(p, List(3) { 50_000L })
-
-        val breakerA = RegistryLineBreaker()
-        val p0 = LayoutEngineV2Fixtures.paragraph(text = "AAABBBCCC")
-        val p1 = LayoutEngineV2Fixtures.paragraph(text = "DDDEEEFFF")
-        val p2 = LayoutEngineV2Fixtures.paragraph(text = "GGGHHHIII")
-        breakerA.register(p0, threeLineUniform(p0))
-        breakerA.register(p1, threeLineUniform(p1))
-        breakerA.register(p2, segmentedLineLayout(p2, List(3) { 50_000L }, charSplits = listOf(4, 3, 2)))
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = chainHeight),
-            paragraphs = listOf(p0, p1, p2)
-        )
-        val engineA = newEngine(breakerA)
-        val laidOut = engineA.layoutDocument(LayoutEngineV2Fixtures.document(pages = listOf(page)))
-        val parent = laidOut.pages.first { it.id == page.id } as PermanentPage
-        require(parent.ephemeralPageIds.size == 2) {
-            "fixture precondition: expected 2 ephemeral children, got ${parent.ephemeralPageIds.size}"
-        }
-        val middleChild = laidOut.pages.first { it.id == parent.ephemeralPageIds[0] } as EphemeralPage
-        val lastChild = laidOut.pages.first { it.id == parent.ephemeralPageIds[1] } as EphemeralPage
-
-        val breakerB = RegistryLineBreaker()
-        breakerB.register(p0, threeLineUniform(p0))
-        breakerB.register(p1, threeLineUniform(p1))
-        breakerB.register(p2, segmentedLineLayout(p2, listOf(50_000L))) // 단일 9자 line — A 의 [4,3,2] 와 발산
-        val engineB = newEngine(breakerB)
+        val fixture = LayoutEngineV2Fixtures.crossGridEmptyEntryChain()
 
         // 전제 확인 — middleChild 의 p2 entry 가 B 관점에서 실제로 EMPTY 인지 (구조 오라클, 산출값 아님).
-        val middleSliceUnderB = engineB.computePageTextSlice(laidOut, middleChild.id)!!
+        val middleSliceUnderB = fixture.engineB.computePageTextSlice(fixture.document, fixture.middleChild.id)!!
         val middleP2EntryUnderB = middleSliceUnderB.entries.first { it.paraIndex == 2 }
         assertThat(middleP2EntryUnderB.visibleLines.isEmpty()).isTrue()
-        val lastSliceUnderB = engineB.computePageTextSlice(laidOut, lastChild.id)!!
+        val lastSliceUnderB = fixture.engineB.computePageTextSlice(fixture.document, fixture.lastChild.id)!!
         val lastP2EntryUnderB = lastSliceUnderB.entries.first { it.paraIndex == 2 }
         assertThat(lastP2EntryUnderB.visibleLines.isEmpty()).isFalse()
 
-        val neighbor = engineB.resolveVerticalNeighbor(laidOut, p1.id, 7, VerticalDirection.Down, 3_000L)!!
+        val neighbor = fixture.engineB.resolveVerticalNeighbor(
+            fixture.document,
+            fixture.p1.id,
+            7,
+            VerticalDirection.Down,
+            3_000L
+        )!!
 
-        assertThat(neighbor.paragraphId).isEqualTo(p2.id)
+        assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
         assertThat(neighbor.lineIndex).isEqualTo(0)
         assertThat(neighbor.charOffset).isEqualTo(3)
+
+        // 현행 거동 봉인 — 이 산출 커서(fixture.p2.id, offset 3)를 resolveCaretPosition 으로
+        // 재질의하면 middleChild 의 p2 entry 가 B 관점 EMPTY 라 IllegalStateException 이 된다
+        // (이 가드는 resolveVerticalNeighbor 반환값만 단언하고 표시 페이지는 재질의하지 않는다
+        // — 동작 변경·assertThrows 승격은 처분 확정 전이라 하지 않는다).
     }
 
     // ==================== ⓘ 문단 미발견 — fail-loud (P22, null 이 아니다) ====================
@@ -316,6 +348,12 @@ class LayoutEngineImplVerticalNeighborTest {
 
     // ==================== ⓙ 빈 flow PermanentPage 건너뛰기 ====================
 
+    /**
+     * 기대 리터럴은 독립 손계산이다(W = 1,000 EMU/글자, 각 문단 단일 line) — Up: goalX 2,500 →
+     * page2 의 빈 flow 를 건너뛰고 page1 의 p1(4 char) 에 착지, `floor(2,500 / 1,000) = 2`.
+     * Down: goalX 3,500 → page2 를 건너뛰고 page3 의 p3(6 char) 에 착지,
+     * `floor(3,500 / 1,000) = 3`.
+     */
     @Test
     fun `j - a PermanentPage with an empty flow is skipped during page traversal (Up and Down)`() {
         val breaker = RegistryLineBreaker()

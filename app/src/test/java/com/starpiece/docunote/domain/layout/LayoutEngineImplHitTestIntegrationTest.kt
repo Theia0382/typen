@@ -583,7 +583,7 @@ class LayoutEngineImplHitTestIntegrationTest {
      * **9 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
      */
     private abstract class MinimalLayoutEngine : LayoutEngine {
-        // ===== 구현 영역 (책임 A/B/C/D/J/K) — production 진입 0, 단순 no-op =====
+        // ===== 구현 영역 (책임 A/B/C/D/H(시각 라인 질의)/J/K) — production 진입 0, 단순 no-op =====
         override fun layoutDocument(document: Document): Document = document
 
         override fun applyTextFlowChange(
