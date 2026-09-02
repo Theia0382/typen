@@ -13,6 +13,7 @@
   G5  버전 직링크 금지   현행 문서가 동결 버전 파일을 직접 링크하지 않는가
   G6  등급 무표기 검출   `§0 표기 규약` 보유 Spec 의 모든 절이 등급을 표기하는가
   G7  인덱스 등재 정합   `Docs.md` 현행 문서 표 ↔ 집합 S 양방향 대조
+  G8  라벨 버전 자칭 금지 상호참조 링크 라벨(및 `Docs/Specs/` H1·`Version` 행)이 버전을 자칭하지 않는가
 
 검사 대상 집합 S — 파일시스템 유래
 ----------------------------------
@@ -27,7 +28,7 @@ legacy 면제와 baseline
 ----------------------
   * legacy 판정: `§0 표기 규약` 절을 보유하지 않는 문서 = 미개정 legacy.
     legacy 문서는 G3·G5 가 warning 으로 강등되고 G6 은 면제된다.
-    G1 · G2 · G4 · G7 은 문서 내용과 무관한 구조 검사이므로 전 문서에 강제된다.
+    G1 · G2 · G4 · G7 · G8 은 문서 내용과 무관한 구조 검사이므로 전 문서에 강제된다.
     예외: `Docs/Overview.md` 는 `§0` 을 두지 않지만 §4 패키지 경로 열과 §5 코드 대응 열이
     강제 검사 대상으로 지정되어 있어 legacy 로 판정하지 않는다.
   * baseline: `Docs/docs_gate_baseline.json` 에 동결된 잔여 위반은 KNOWN 으로 표시하고,
@@ -45,6 +46,8 @@ legacy 면제와 baseline
     즉 검출력은 Spec 개정(앵커 도입 + `[계약]` 승격)과 함께 자란다.
   * 문서 사이의 **의미 모순**(같은 사실을 두 문서가 다르게 서술)은 어떤 게이트도 잡지 못한다.
   * 검사 범위는 Wiki `Docs/**` 다. 워크스페이스 저장소(`.claude/*.md`)는 사각이다.
+  * G8 은 링크 라벨(+`Docs/Specs/` H1·`Version` 행)만 본다 — 평문 버전 지목·표 셀·의사코드
+    문자열 안 자칭은 잡지 않는다.
 
 사용법
 ------
@@ -70,7 +73,7 @@ from urllib.parse import unquote
 # 상수
 # ---------------------------------------------------------------------------
 
-ALL_GATES = ["G1", "G2", "G3", "G4", "G5", "G6", "G7"]
+ALL_GATES = ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"]
 
 GATE_TITLES = {
     "G1": "링크 무결성",
@@ -80,6 +83,7 @@ GATE_TITLES = {
     "G5": "버전 파일 직링크 금지",
     "G6": "등급 무표기 검출",
     "G7": "인덱스 등재 정합",
+    "G8": "라벨 버전 자칭 금지",
 }
 
 ENTRY_POINTS = ["Home.md", "_Sidebar.md", "Docs.md"]
@@ -105,6 +109,10 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 GRADE_RE = re.compile(r"\[(계약|목표 설계|위임)\]")
 TOC0_RE = re.compile(r"^0\.\s*표기\s*규약")
 LINK_RE = re.compile(r"\[[^\]\n]*\]\((/[^)\s]*)\)")
+LABEL_LINK_RE = re.compile(r"\[([^\]\n]*)\]\((/[^)\s]*)\)")
+LABEL_VERSION_RE = re.compile(r"(?<![A-Za-z0-9])v\d+\.(?:\d+|x)")
+META_VERSION_ROW_RE = re.compile(r"^\| *Version *\|")
+META_VERSION_BOLD_RE = re.compile(r"^\*\*Version\*\*")
 CODESPAN_RE = re.compile(r"`([^`\n]+)`")
 FENCE_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
 
@@ -352,6 +360,15 @@ def doc_links(doc):
     for i, ln in enumerate(doc.lines):
         for m in LINK_RE.finditer(ln):
             out.append((i + 1, m.group(1)))
+    return out
+
+
+def doc_links_labeled(doc):
+    """(lineno, label, target) 목록 — 코드펜스 밖의 `/`-절대경로 링크, 라벨 포함."""
+    out = []
+    for i, ln in enumerate(doc.lines):
+        for m in LABEL_LINK_RE.finditer(ln):
+            out.append((i + 1, m.group(1), m.group(2)))
     return out
 
 
@@ -642,9 +659,39 @@ def gate_g7(ctx):
     return vs
 
 
+def gate_g8(ctx):
+    """상호참조 링크 라벨(+ `Docs/Specs/` H1·`Version` 행)의 버전 자칭 검출.
+
+    legacy 강등 없음 — 내용 무관 구조 검사(G1·G2·G4·G7 계열)라 항상 error.
+    면제: (doc-level) `Docs/Archives.md`·`Docs/Archives/**` 자신, (target-level) 대상이
+    `Worklogs/` 아래(시점 기록 링크).
+    """
+    vs = []
+    for rel in sorted(ctx.docs):
+        doc = ctx.docs[rel]
+        if not (rel == "Docs/Archives.md" or rel.startswith("Docs/Archives/")):
+            for (lineno, label, target) in doc_links_labeled(doc):
+                path = unquote(target.split("#")[0]).lstrip("/")
+                if path.startswith("Worklogs/"):
+                    continue
+                if LABEL_VERSION_RE.search(label):
+                    vs.append(Violation("G8", rel, lineno, "label:" + label,
+                                        "링크 라벨 버전 자칭: %s" % label))
+        if rel.startswith("Docs/Specs/"):
+            for (lineno, level, text, _g) in doc.headings:
+                if level == 1 and LABEL_VERSION_RE.search(text):
+                    vs.append(Violation("G8", rel, lineno, "h1:" + text,
+                                        "H1 제목 버전 자칭: %s" % text))
+            for i, ln in enumerate(doc.lines):
+                if META_VERSION_ROW_RE.match(ln) or META_VERSION_BOLD_RE.match(ln):
+                    vs.append(Violation("G8", rel, i + 1, "meta:Version",
+                                        "메타데이터 Version 행 잔존: %s" % ln.strip()))
+    return vs
+
+
 GATE_FUNCS = {
     "G1": gate_g1, "G2": gate_g2, "G3": gate_g3, "G4": gate_g4,
-    "G5": gate_g5, "G6": gate_g6, "G7": gate_g7,
+    "G5": gate_g5, "G6": gate_g6, "G7": gate_g7, "G8": gate_g8,
 }
 
 
@@ -786,6 +833,7 @@ SELF_TEST_FILES = {
 | [Alpha Spec](/Docs/Specs/alpha/alpha-spec) | 2층 | 계약 |
 | [Beta Spec](/Docs/Specs/beta/beta-spec-v0.3) | 2층 | legacy |
 | [Ghost](/Docs/Ghost) | ? | 표 과잉 (부재 문서 지목) |
+| [Archives](/Docs/Archives) | 사료 | 색인 |
 
 **이 표에 없는 현행 문서**
 
@@ -806,6 +854,9 @@ SELF_TEST_FILES = {
     # 2층 — 신 템플릿 적용 (비-legacy) ---------------------------------------
     "Docs/Specs/alpha/alpha-spec.md": """# Alpha Spec
 
+| Version | 0.1 |
+|---|---|
+
 ## 0. 표기 규약
 
 - 등급 표기 규약.
@@ -820,6 +871,8 @@ SELF_TEST_FILES = {
 부재 타입: `DefaultLineBreaker`.
 깨진 링크: [없음](/Docs/NoSuchDoc).
 동결 직링크: [구판](/Docs/Archives/Specs/alpha/alpha-spec-v0.1).
+버전 라벨: [Overview v1.2](/Docs/Overview).
+wire 세대 라벨: [wire v2.6 형상](/Docs/Overview).
 
 ## 2. 목표 [목표 설계]
 
@@ -832,18 +885,19 @@ SELF_TEST_FILES = {
 ## 4. 정상 절 [계약]
 
 ```
-이 펜스 안의 [링크](/Docs/NoSuchDocInFence) 와 `app/nope/Fake.kt` 는 검사 대상이 아니다.
+이 펜스 안의 [링크](/Docs/NoSuchDocInFence) 와 `app/nope/Fake.kt` 와 [Ghost v9.9](/Docs/Overview) 는 검사 대상이 아니다.
 ```
 
-시점 기록 링크는 허용: [Worklog](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계-v0.1).
+시점 기록 링크는 허용: [Planning Worklog v0.1](/Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계-v0.1).
 """,
     # 2층 — legacy (§0 미보유) + 버전 파일명 -----------------------------------
-    "Docs/Specs/beta/beta-spec-v0.3.md": """# Beta Spec
+    "Docs/Specs/beta/beta-spec-v0.3.md": """# Beta Spec v0.3
 
 ## 1. 계약
 
 부재 파일(legacy 강등): `app/src/main/java/com/starpiece/docunote/domain/beta/Missing.kt`.
 동결 직링크(legacy 강등): [구판](/Docs/Archives/Specs/alpha/alpha-spec-v0.1).
+버전 라벨(legacy 도 검출): [Overview v1.2](/Docs/Overview).
 """,
     # 템플릿 (집합 S 제외) -----------------------------------------------------
     "Docs/Specs/spec-template.md": "# 템플릿\n\n[치환자](/Docs/Specs/{도메인}/{파일명})\n",
@@ -851,6 +905,7 @@ SELF_TEST_FILES = {
     # 인덱스에서 누락된 현행 문서 (R9 의 실패 형태) -----------------------------
     "Docs/Orphan.md": "# 고아 문서\n\n어느 진입점에서도 링크되지 않고 인덱스 표에도 없다.\n",
     # 사료 -------------------------------------------------------------------
+    "Docs/Archives.md": "# Archives\n\n- [사료 v0.1](/Docs/Archives/Specs/alpha/alpha-spec-v0.1)\n",
     "Docs/Archives/Specs/alpha/alpha-spec-v0.1.md": "# Alpha Spec v0.1 (동결)\n",
     "Worklogs/2xx/23x/DOCUNOTE-232/Iter01-Planning-01-문서체계재설계-v0.1.md": "# Worklog\n",
 }
@@ -881,6 +936,11 @@ SELF_TEST_EXPECT = {
     ("G6", "Docs/Specs/alpha/alpha-spec.md", "heading:3. 무표기 절"),
     ("G7", "Docs.md", "missing-row:Docs/Orphan.md"),
     ("G7", "Docs.md", "phantom-row:/Docs/Ghost"),
+    ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:Overview v1.2"),          # ① 비-legacy
+    ("G8", "Docs/Specs/beta/beta-spec-v0.3.md", "label:Overview v1.2"),       # ② legacy 도 검출
+    ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:wire v2.6 형상"),         # ⑤ wire 세대는 라벨 밖에서만 보존
+    ("G8", "Docs/Specs/beta/beta-spec-v0.3.md", "h1:Beta Spec v0.3"),         # ⑧ D8 H1
+    ("G8", "Docs/Specs/alpha/alpha-spec.md", "meta:Version"),                 # ⑧ D8 메타 행
 }
 
 # 픽스처에서 절대 검출되면 안 되는 것 (과검출 방지 — 게이트 정직성의 반대편)
@@ -895,6 +955,12 @@ SELF_TEST_FORBID = {
     ("G7", "Docs.md", "missing-row:Docs/Specs/spec-template.md"),          # 템플릿은 S 밖
     ("G3", "Docs/Specs/alpha/alpha-spec.md",
      "sym:app/src/main/java/com/starpiece/docunote/domain/alpha/Alpha.kt:computeAlpha"),
+    ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:없음"),                   # ③ 무버전
+    ("G8", "_Sidebar.md", "label:Overview"),                                  # ③ 무버전
+    ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:Ghost v9.9"),             # ④ 코드펜스 내부
+    ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:Planning Worklog v0.1"),  # ⑥ Worklogs 대상 면제
+    ("G8", "Docs/Archives.md", "label:사료 v0.1"),                            # ⑦ Archives 문서 자체 면제
+    ("G8", "Docs/Specs/alpha/alpha-spec.md", "h1:Alpha Spec"),                # ⑧ 무버전 H1 은 미검출
 }
 
 # 등급 강등이 실제로 일어나야 하는 항목 (error 로 올라오면 실패)
@@ -969,7 +1035,7 @@ def main(argv=None):
     default_code = os.path.join(os.path.dirname(default_wiki), "Docunote")
 
     ap = argparse.ArgumentParser(
-        description="Docunote 문서 게이트 (G1~G7)",
+        description="Docunote 문서 게이트 (G1~G8)",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--wiki-root", default=default_wiki, help="Wiki 저장소 루트")
     ap.add_argument("--code-root", default=default_code,
