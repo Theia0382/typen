@@ -4,7 +4,10 @@ import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.ui.input.key.KeyEvent
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.MoveDirection
+import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
 import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
@@ -46,6 +49,15 @@ import org.robolectric.annotation.Config
  * | **C-10a** | bare PageDown/PageUp | `onPageNavigate` 1회 발화(NEXT_PAGE/PREVIOUS_PAGE) + 소비(true) + `onCommand`/`onFinalizeComposing`/`onResetBuffer` 호출 0회(문서 불변 조작) |
  * | **C-10b** | Ctrl+Home/End | `onPageNavigate` 1회 발화(FIRST_PAGE/LAST_PAGE) + 소비(true) + 나머지 3 콜백 호출 0회 |
  * | **C-10c** | `editableFieldFocused=true` 의 PageDown/Ctrl+End | 반환 false + 4 콜백 호출 0회(D2 부수효과 0) |
+ *
+ * # 검증 시나리오 — bare Home/End 결선 + composing guard bare 한정(D7, P20, 신설)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **C-11a** | bare DirectionUp/DirectionDown | `onFinalizeComposing` 1회 + `onCommand` 1회([MoveDirection.Up]/[MoveDirection.Down], [MoveGranularity.Line]) + `onResetBuffer` 1회 + 소비(true) — `navigationOrControlKeys` 무변경 회귀 봉인 |
+ * | **C-11b** | bare Home/End | `onFinalizeComposing` 1회(bare 전용 guard) + `onCommand` 1회([MoveDirection.LineStart]/[MoveDirection.LineEnd], [MoveGranularity.Line]) + `onResetBuffer` 1회 + 소비(true) |
+ * | **C-11c** | `editableFieldFocused=true` 의 bare Home | 반환 false + 3 콜백 호출 0회(D2 부수효과 0) |
+ * | **C-11d** | Ctrl+DirectionLeft | `onFinalizeComposing` 1회 유지(무조건 원소) + `onCommand` 0회 + 소비(true) — P20 최소안이 기존 8키 판정을 바꾸지 않음을 잠근다 |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -273,5 +285,106 @@ class HandleEditorPreviewKeyTest : BaseTest() {
         assertThat(endEffects.commands).isEmpty()
         assertThat(endEffects.finalizeComposingCalls).isEqualTo(0)
         assertThat(endEffects.resetBufferCalls).isEqualTo(0)
+    }
+
+    // ================================================================================
+    // C-11 — bare Home/End → LineStart/LineEnd 결선 + composing guard bare 한정(D7, P20)
+    // ================================================================================
+
+    /**
+     * C-11a — bare DirectionUp/DirectionDown(`editableFieldFocused=false`)은 `onFinalizeComposing`
+     * 1회 + `onCommand` 1회([EditorCommand.MoveCursor] Up/Down·[MoveGranularity.Line]) +
+     * `onResetBuffer` 1회 + 소비(true)다. `navigationOrControlKeys` 판정은 이 Stage 에서 바꾸지
+     * 않으므로(P20) 회귀 봉인이다.
+     */
+    @Test
+    fun c11a_bareDirectionUpDown_finalizesComposingAndDispatches() {
+        val upEffects = RecordedEffects()
+        val upConsumed = upEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_DPAD_UP), editableFieldFocused = false,
+        )
+        assertThat(upConsumed).isTrue()
+        assertThat(upEffects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(upEffects.commands).containsExactly(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line))
+        )
+        assertThat(upEffects.resetBufferCalls).isEqualTo(1)
+
+        val downEffects = RecordedEffects()
+        val downConsumed = downEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_DPAD_DOWN), editableFieldFocused = false,
+        )
+        assertThat(downConsumed).isTrue()
+        assertThat(downEffects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(downEffects.commands).containsExactly(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
+        )
+        assertThat(downEffects.resetBufferCalls).isEqualTo(1)
+    }
+
+    /**
+     * C-11b — bare Home/End(`editableFieldFocused=false`)는 [MoveDirection.LineStart]/
+     * [MoveDirection.LineEnd] `MoveCursor` 로 dispatch 되고, bare 전용 guard 집합
+     * (`bareOnlyComposingGuardKeys`)이 `onFinalizeComposing` 1회를 발화한 뒤 `onResetBuffer`
+     * 1회 + 소비(true)로 이어진다.
+     */
+    @Test
+    fun c11b_bareHomeEnd_finalizesComposingAndDispatchesLineStartLineEnd() {
+        val homeEffects = RecordedEffects()
+        val homeConsumed = homeEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_MOVE_HOME), editableFieldFocused = false,
+        )
+        assertThat(homeConsumed).isTrue()
+        assertThat(homeEffects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(homeEffects.commands).containsExactly(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineStart, MoveGranularity.Line))
+        )
+        assertThat(homeEffects.resetBufferCalls).isEqualTo(1)
+
+        val endEffects = RecordedEffects()
+        val endConsumed = endEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_MOVE_END), editableFieldFocused = false,
+        )
+        assertThat(endConsumed).isTrue()
+        assertThat(endEffects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(endEffects.commands).containsExactly(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineEnd, MoveGranularity.Line))
+        )
+        assertThat(endEffects.resetBufferCalls).isEqualTo(1)
+    }
+
+    /**
+     * C-11c — `editableFieldFocused = true` 의 bare Home 은 D2 pass-through 계약대로 반환 false +
+     * 3 콜백 호출 0회다.
+     */
+    @Test
+    fun c11c_editableFieldFocused_bareHome_zeroSideEffects() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_MOVE_HOME), editableFieldFocused = true,
+        )
+        assertThat(consumed).isFalse()
+        assertThat(effects.commands).isEmpty()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(effects.resetBufferCalls).isEqualTo(0)
+    }
+
+    /**
+     * C-11d — Ctrl+DirectionLeft 는 P20 최소안(bare 전용 집합 병설)의 무회귀 봉인이다.
+     * `DirectionLeft` 는 `navigationOrControlKeys` 의 무조건 원소라 Ctrl 눌림과 무관하게
+     * `onFinalizeComposing` 1회가 유지되고, `resolveCtrlShortcut` 이 no-op swallow(`Consume`)로
+     * 소비(true)한다. 이 거동을 잠그는 기존 테스트가 0건이라 신설한다.
+     */
+    @Test
+    fun c11d_ctrlDirectionLeft_finalizesComposingAndConsumes() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_DPAD_LEFT, metaState = NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = false,
+        )
+        assertThat(consumed).isTrue()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(effects.commands).isEmpty()
+        assertThat(effects.resetBufferCalls).isEqualTo(0)
     }
 }
