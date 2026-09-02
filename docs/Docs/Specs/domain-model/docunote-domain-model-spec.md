@@ -64,7 +64,7 @@ Docunote 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Do
 |------|------|------|
 | Page-local 좌표 원점 | EMU (`Long`) | Page 좌상단 = `(0L, 0L)` (§3.13.1 RectEMU / §3.13.2 PointEMU / §3.13.3 StrokePoint) |
 | `PageElement.bounds` | EMU (Page-local, `Long`) | Page 좌상단 기준 절대 좌표 |
-| TextBlock-local EMU (LayoutEngine 산출) | EMU (`Long`) | `PageTextSlice.topYInContent` — contentArea 좌상단 원점, 정의·가산 규칙 정본은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice`) |
+| TextBlock-local EMU (LayoutEngine 산출) | EMU (`Long`) | `PageTextSlice.topYInContent` — contentArea 좌상단 원점. 정의 정본은 [Overview](/Docs/Overview) §5.6, page-local 과의 가산 규칙 정본은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice`) |
 | Screen 픽셀 좌표 (`RectPx` / `PointPx`) | Pixel (`Float`) | Screen 좌상단 = `(0f, 0f)` — Layout 모듈 패키지 소재, §3.13.4 / §3.13.5 가 정의 정본 |
 | 변환 상수 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH: Int = 914,400`, `EMU_PER_CM: Int = 360,000`, `EMU_PER_PT: Int = 12,700` (§3.13.6) |
 
