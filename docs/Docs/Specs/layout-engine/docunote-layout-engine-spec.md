@@ -1668,7 +1668,7 @@ interface LayoutEngine {
         document: Document,
         paragraphId: ParagraphId,
         charOffset: Int
-    ): VisualLineLocation?
+    ): VisualLineBounds?
 
     /**
      * (paragraphId, charOffset) 이 놓인 시각 라인의 위/아래 인접 시각 라인을 찾아 goalXInContent 를
@@ -1695,14 +1695,14 @@ interface LayoutEngine {
         charOffset: Int,
         direction: VerticalDirection,
         goalXInContent: Long
-    ): VerticalNeighbor?
+    ): VisualLineNeighbor?
 
     /** 캐시 전체 무효화. ITextMeasurement 구현 변경 / 폰트 변경 시 호출. */
     fun invalidateAllCaches()
 }
 ```
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineLocation.kt:VisualLineLocation` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineLocation.kt:VerticalDirection` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VerticalNeighbor.kt:VerticalNeighbor`.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineBounds.kt:VisualLineBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineBounds.kt:VerticalDirection` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/VisualLineNeighbor.kt:VisualLineNeighbor`.
 
 **default body 정책**: 격상 / 페이지 나누기 / 페이지 합치기 / cursor·selection query / hit test / 페이지 표시 슬라이스 query 의 9 메서드는 인터페이스에 default body 를 갖습니다. 부분 구현체 (테스트 stub 등) 가 override 를 누락해도 `kotlin.NotImplementedError` 가 발생하지 않도록 하는 장치이며, fallback 은 반환 타입별로 다릅니다 — nullable query 는 `null`, list query 는 `emptyList()`, 문서 mutation (`promote`(`PromotionResult`) / `split` / `merge`(`Document`)) 은 `error(...)` throw (silent no-op 오인 차단). production 경로는 전부 `LayoutEngineImpl` 의 override 본문으로 진입합니다. `locateVisualLine`/`resolveVerticalNeighbor` 두 질의는 완전 본문 — default body 를 두지 않으므로 부분 구현체는 명시 override 의무를 진다 (상하 이동의 null 이 부분 구현 위에서 무음 NoOp 으로 퇴화하는 것을 막는다).
 
@@ -1755,7 +1755,7 @@ enum class VerticalDirection { Up, Down }
  * X 오프셋으로 렌더되는 기능이 도입되면 이 전제와 resolveVerticalNeighbor 의 goal X 역매핑을 함께
  * 재검토해야 한다).
  */
-data class VisualLineLocation(
+data class VisualLineBounds(
     val paragraphId: ParagraphId,
     val lineIndex: Int,               // ParagraphLineLayout.lines 안 0-based 인덱스 (findLineIndexForOffset 결과)
     val lineStartCharOffset: Int,     // 이 라인의 시작 offset (lineStartCharOffset 결과)
@@ -1768,7 +1768,7 @@ data class VisualLineLocation(
  * 싣지 않는다 — goal X 는 입력값이 그대로 보존되는 것이지 착지 X 로 갱신되지 않는다. 표시 페이지
  * 식별자도 싣지 않는다 — 페이지 정체는 소비 시점에 resolveCaretPosition 이 산출한다.
  */
-data class VerticalNeighbor(
+data class VisualLineNeighbor(
     val paragraphId: ParagraphId,     // 착지한 시각 라인이 속한 paragraph 식별자
     val lineIndex: Int,               // 착지한 문단 격자 안 0-based 라인 인덱스
     val charOffset: Int               // 착지 offset — [lineStartCharOffset, caretOffsetAtLineEnd] 안으로 clamp 됨
@@ -1991,7 +1991,7 @@ interface ILineBreaker {
 | [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §3.4.2 의 규칙 1~4(생산측 시작 line 과 말미 경계 · I-LE3 표시 경계 보존 · boundary metric 산출 원본 자기 검증 · 이음매 불일치 관측)와 §2.3 의 `Logger` outbound 의존 신설의 결정 근거 — ADR-0038 규정 1(진입점 재-layout 이 담당하는 이음매)의 보장 범위를 진입 이후 편집·렌더 엔진 세대가 갈리는 구간까지 보완하고, ADR-0055 가 열거한 잔여 재생성 경로 보장 목록에 신세대 렌더 엔진의 부모 boundary metric 정합을 편입한다 |
 | [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 (ADR-0036 보완) | §1.4 의 TextBlock-local ↔ Page-local 가산 규칙 행이 본 문서를 정본으로 확정하는 근거 — 생산자는 `LayoutEngine.computePageTextSlice`(배치 Y)·`computeContentArea`(원점), Renderer Spec §1.5·§8.5 체인 표는 이 권위를 지정만 한다 |
 | [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) | 시각 라인 이웃 해상의 LayoutEngine 소유 | §13.1 의 `locateVisualLine`/`resolveVerticalNeighbor` 완전 본문 질의 2종 신설과, 흐름을 항상 내부 횡단하고 표시 페이지 식별자를 반환에 싣지 않는 설계(ADR-0037 정합)의 결정 근거 |
-| [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) | 목표 X 의 Application 보유와 도메인 표면 왕복 | `resolveVerticalNeighbor` 의 `goalXInContent` 입력과 `VisualLineLocation.xInContent` 출력이 도메인 표면에 왕복하는 근거 — 목표 X 의 보유처 자체(Application 1-slot)는 이 문서의 권위가 아니라 editor Spec §23.2 가 소유한다 |
+| [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) | 목표 X 의 Application 보유와 도메인 표면 왕복 | `resolveVerticalNeighbor` 의 `goalXInContent` 입력과 `VisualLineBounds.xInContent` 출력이 도메인 표면에 왕복하는 근거 — 목표 X 의 보유처 자체(Application 1-slot)는 이 문서의 권위가 아니라 editor Spec §23.2 가 소유한다 |
 | [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) | 커서 방향 이동의 PermanentPage 흐름 횡단 | `resolveVerticalNeighbor` 가 표시 페이지를 ±1 전진해 PermanentPage 흐름 경계를 넘는 근거 — 비변이 커서 이동이 PermanentPage 경계에서 멈추지 않는다는 정책 자체는 editor Spec §23.3 이 소유한다 |
 
 ---
