@@ -37,10 +37,16 @@ data class ParagraphLineLayout(
     val lineCount: Int get() = lines.size
 
     /**
-     * Paragraph offset이 몇 번째 줄에 있는지 찾는다.
+     * Paragraph offset을 **포함하는** line 을 찾는다 — caret X 좌표 산출
+     * ([com.starpiece.docunote.domain.layout.LayoutEngineImpl.resolveCaretPosition]) 전용.
      *
      * 각 줄의 segment들의 문자 수를 누적하여 offset이 속하는 줄을 찾는다.
      * 줄 수가 적으므로 (대부분 1~20줄) 순차 탐색이 충분하다.
+     *
+     * fit 경계·표시 슬라이스가 쓰는 char→line **경계** 스냅(line 을 완결/미완결로 가르는
+     * 절단)은 이 메서드가 아니라 [findLineBoundaryIndex] 가 유일하게 정의한다 — 이 메서드는
+     * "offset 이 어느 line 안에 있는가" 를 답하고, [findLineBoundaryIndex] 는 "offset 이전에
+     * 몇 개 line 이 완결됐는가" 를 답해 반환값의 의미 자체가 다르다.
      *
      * @param paragraphOffset Paragraph 내 문자 offset (0-based)
      * @return 줄 인덱스 (0-based), 찾지 못하면 마지막 줄 인덱스
@@ -69,6 +75,13 @@ data class ParagraphLineLayout(
      * line 이 아니라 그 line 의 앞/뒤 경계로 정규화할 때 쓰인다 (line 경계와 정확히 일치하지
      * 않는 char 경계를, 경계를 그은 쪽 line 격자의 line 경계로 스냅).
      *
+     * fit 생산측
+     * ([com.starpiece.docunote.domain.layout.LayoutEngineImpl.computeFitRangeForViewport] —
+     * viewport 시작 문단의 시작 line lookup)과 표시 슬라이스 소비측(
+     * [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 의 `buildParagraphSliceEntries`)의
+     * **유일한** char→line 경계 변환이다 — 반환값이 [lines].size 이면 이 문단은 이 격자에서
+     * 시작할 line 이 없는 **말미 경계**다.
+     *
      * @param charOffset paragraph 안 0-based char offset
      * @return charOffset 이전(포함)에서 완결되는 line 수 — `0..`[lines]`.size`
      */
@@ -80,6 +93,23 @@ data class ParagraphLineLayout(
         }
         return count
     }
+
+    /**
+     * [findLineBoundaryIndex] 결과의 말미 경계 정규화 — 반환값이 [lines].size(이 문단은 이
+     * 격자에서 시작할 line 이 없는 말미 경계)면 `null`.
+     *
+     * 말미 경계 판별("경계 index 가 `lines.size` 다")은 [lines] 를 소유한 본 클래스의 지식이다.
+     * 감지 경로([com.starpiece.docunote.domain.layout.LayoutEngineImpl] 의 이음매 불일치 감지)가
+     * 이 메서드를 쓰고, fit arm(`computeFitRangeForViewport`)은 비지역 continue 가 필요해 raw
+     * [findLineBoundaryIndex] + `>= lines.size` 검사를 직접 수행한다 — 정규화(말미면 다음 문단
+     * 선두)의 정의만 이 메서드가 소유한다.
+     *
+     * @param charOffset paragraph 안 0-based char offset
+     * @return charOffset 이전(포함)에서 완결되는 line 수 (`0..`[lines]`.size - 1`), 말미
+     *         경계면 `null`
+     */
+    fun findLineBoundaryIndexOrNull(charOffset: Int): Int? =
+        findLineBoundaryIndex(charOffset).takeIf { it < lines.size }
 
     /**
      * 특정 줄의 시작 Y 오프셋 (EMU, Paragraph 상단 기준)

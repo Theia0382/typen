@@ -1,5 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
@@ -96,13 +98,18 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *   - **Tier 3** (Page boundary metric) — [PageBoundaryCache] (capacity =
  *     `cacheConfig.maxBoundaryMetricEntries`, spec default 500). 키: `PageId`.
  *
- * # 캐시 무효화 정책 (spec §12.4)
+ * # 캐시 무효화 정책 (spec §3.4.2 규칙 3 / §12.4)
+ *
+ * Tier 3 는 조회 시 산출 원본 자기 검증(`boundaryMetricCache.getFresh` — 산출 원본 `TextFlow`
+ * identity + `contentArea` 동등 대조, [ensurePageBoundaryMetric])이 정합을 보장한다 —
+ * PermanentPage 의 `flow` 변경이 그 자체로 stale 을 만들어 다음 조회가 동기 재산출한다.
+ * [invalidatePageBoundaryFor] 는 그 재산출 시점을 앞당기는 선택적 조기 evict 다.
  *
  * | 트리거 | Tier 1 | Tier 2 | Tier 3 |
  * |--------|:------:|:------:|:------:|
- * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] | (위임) | [invalidatePageBoundaryFor] (호출자 책임) |
- * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraph) | (위임) | [invalidatePageBoundaryFor] (해당 PageId + 자식) |
- * | flowRange 변경 (EphemeralPage) | - | - | [invalidatePageBoundaryFor] (해당 EphemeralPageId) |
+ * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] | (위임) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor]) |
+ * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraph) | (위임) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PageId + 자식) |
+ * | flowRange 변경 (EphemeralPage) | - | - | [invalidatePageBoundaryFor] 호출은 실질 no-op(EphemeralPage 는 Tier 3 entry 를 갖지 않음) — 표시 경계 정합은 조회 시 경계 스냅(spec §3.4.2 규칙 1·2)이 성립 |
  * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] | (위임 측 정책) | [invalidateAllCaches] |
  *
  * # Domain Layer 순수성
@@ -114,6 +121,11 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * @property lineBreaker 줄 바꿈 계산 interface
  * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: LayoutEngine Spec §13.2 — Tier 1
  *                      2,000 / Tier 2 200 (정보적 — PaintPool 위임) / Tier 3 500).
+ * @property logger 이음매 불일치([detectSeamMismatch] — spec §3.4.2 규칙 3, I-LE3) 관측 채널.
+ *                  default [NoOpLogger] — 기존 조립 지점(테스트 전량 + PDF·썸네일 렌더 스택 조립)은
+ *                  명명 인자만 써서 기본 [NoOpLogger] 로 남고, 화면 조립(Presentation DI —
+ *                  ViewModelModule.kt:211)만 실 [Logger] 를 주입한다 — PDF·썸네일 경로의 감지는
+ *                  의도적으로 무음이다.
  *
  * @see LayoutEngine
  * @see ITextMeasurement
@@ -126,7 +138,8 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
 class LayoutEngineImpl(
     private val textMeasurement: ITextMeasurement,
     private val lineBreaker: ILineBreaker,
-    private val cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default()
+    private val cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default(),
+    private val logger: Logger = NoOpLogger
 ) : LayoutEngine {
 
     // ===== 3-tier LRU 캐시 (책임 K) =====
@@ -157,24 +170,46 @@ class LayoutEngineImpl(
     )
 
     /**
-     * Tier 3 (Page boundary metric) LRU 캐시 — LayoutEngine Spec §12.3 / §13.2.
+     * Tier 3 (Page boundary metric) LRU 캐시 — LayoutEngine Spec §3.4.2 규칙 3 / §12.3 / §13.2.
      *
-     * 키: [PageId].
-     * 값: [PageBoundaryMetric] (contentArea + lastFitParaIndex/CharInPara + paragraphTopOffsets).
+     * 키: [PageId]. 값: [PageBoundaryMetric] (contentArea + lastFitParaIndex/CharInPara +
+     * paragraphTopOffsets) + entry provenance(산출 원본 `TextFlow` 참조).
      * Capacity: [cacheConfig].`maxBoundaryMetricEntries` (spec default 500).
+     *
+     * # 산출 원본 자기 검증
+     *
+     * [ensurePageBoundaryMetric] 이 유일한 **재산출 유발** 소비 경로다 — `boundaryMetricCache.getFresh`
+     * 로 질의 페이지의 `flow` identity + `contentArea` 를 대조해 일치할 때만 캐시 값을 신뢰하고,
+     * 그 외에는 [computeAndCachePermanentPageLayout] 으로 동기 재산출한다. [detectSeamMismatch] 도
+     * `getFresh` 를 조회하지만 재산출을 유발하지 않는 비강제 peek(miss 시 즉시 skip)이다. 이 자기 검증이
+     * 무효화 규율에 기대지 않고 정합을 보장하므로, 아래 트리거의 [invalidatePageBoundaryFor] 는
+     * 재산출 시점을 앞당기는 선택적 조기 evict 다(flowRange 변경 트리거만 예외 — EphemeralPage 는
+     * Tier 3 entry 자체가 없다).
      *
      * # 무효화 트리거 (spec §12.4)
      *
      * | 트리거 | 적용 |
      * |--------|------|
-     * | pageSettings 변경 | [invalidatePageBoundaryFor] (해당 PageId + 자식 EphemeralPage Ids) |
-     * | flow.paragraphs 변경 (PermanentPage) | [invalidatePageBoundaryFor] (해당 PermanentPageId + 자식) |
-     * | flowRange 변경 (EphemeralPage) | [invalidatePageBoundaryFor] (해당 EphemeralPageId) |
+     * | pageSettings 변경 | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PageId + 자식) |
+     * | flow.paragraphs 변경 (PermanentPage) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PermanentPageId + 자식) |
+     * | flowRange 변경 (EphemeralPage) | 무효화 대상 없음 — [invalidatePageBoundaryFor] 호출은 실질 no-op(EphemeralPage 는 Tier 3 entry 를 갖지 않음). 표시 경계 정합은 조회 시 경계 스냅(spec §3.4.2 규칙 1·2)이 성립 |
      * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] (전체 evict) |
      */
     private val boundaryMetricCache: PageBoundaryCache = PageBoundaryCache(
         maxEntries = cacheConfig.maxBoundaryMetricEntries
     )
+
+    /**
+     * [detectSeamMismatch] 채록 억제(R16) — 부모 [PageId] 별 마지막으로 채록한
+     * `(parentEnd, childStart)` 스냅 튜플 조합.
+     *
+     * 감지 지점은 프레임마다·부모마다 지나는 경로라, 격자 발산이 지속되면 같은 불일치가 매
+     * 프레임 재채록돼 프레임 예산을 해친다. 조합이 이전 채록과 같으면 재채록하지 않는다 — 튜플
+     * 조합이 바뀔 때만(상태 변화 시점마다) 다시 1건 남긴다. [invalidateAllCaches] /
+     * [invalidatePageBoundaryFor] 가 대응 항목을 함께 초기화한다.
+     */
+    private val seamMismatchLastLogged: MutableMap<PageId, Pair<Pair<Int, Int>, Pair<Int, Int>>> =
+        mutableMapOf()
 
     // ===== Tier 2 (Run baseline) — 본 클래스 자체 캐시 보유 X =====
 
@@ -346,6 +381,7 @@ class LayoutEngineImpl(
     override fun invalidateAllCaches() {
         lineLayoutCache.clear()
         boundaryMetricCache.clear()
+        seamMismatchLastLogged.clear()
     }
 
     // ===== helper — 책임 A =====
@@ -394,7 +430,8 @@ class LayoutEngineImpl(
                 lastFitParaIndex = lastFitParaIndex,
                 lastFitCharInPara = lastFitCharInPara,
                 paragraphTopOffsets = paragraphTopOffsets.toList()
-            )
+            ),
+            sourceFlow = page.flow
         )
     }
 
@@ -530,10 +567,11 @@ class LayoutEngineImpl(
     }
 
     /**
-     * PageId 의 boundary metric 조회 (Tier 3 캐시 hit / miss).
+     * PageId 의 boundary metric 무검증 조회 — 테스트 seam.
      *
-     * Auto-Creation / Reflow 가 본 메서드를 통해 boundary metric 을 조회한다. 외부 노출
-     * 인터페이스에는 없으므로 internal 로 둔다.
+     * production 소비 조회는 [ensurePageBoundaryMetric](`getFresh`) 하나다. 본 메서드는
+     * [PageBoundaryCache.get] 무검증 peek 위임이라 산출 원본 정합을 보장하지 않으며, 세대 간
+     * stale 관측 가드가 그 성질을 이용한다. 외부 노출 인터페이스에는 없으므로 internal 로 둔다.
      *
      * @param pageId 조회 대상 PageId
      * @return [PageBoundaryMetric] (캐시 hit) 또는 null (캐시 miss — [layoutDocument] 미호출)
@@ -897,10 +935,11 @@ class LayoutEngineImpl(
      *      accumulatedHeight += fmt.spaceBefore  // paragraph 진입 시 즉시 소비
      *      if lineLayout.lines.isEmpty():
      *          → accumulatedHeight += fmt.spaceAfter; 다음 paragraph 로 무조건 전진
-     *      // paragraph 안 시작 line 검색 — paraIndex == startPara 이면 startChar 가 속한 line 부터
-     *      startLineIdx = if paraIndex == startPara
-     *          → lineLayout.findLineIndexForOffset(startChar) (startChar > 0 일 때) 또는 0
-     *        else 0
+     *      // paragraph 안 시작 line 검색 — paraIndex == startPara 이면 startChar 를 line 경계로 스냅
+     *      startLineIdx = if paraIndex == startPara && startChar > 0
+     *          → lineLayout 의 findLineBoundaryIndex 로 startChar 스냅 또는 0
+     *      if startLineIdx >= lineLayout.lines.size:  // 말미 경계
+     *          → accumulatedHeight -= fmt.spaceBefore; 다음 paragraph 로 전진 (기여 0)
      *      for lineIdx in startLineIdx until lineLayout.lines.size:
      *          if accumulatedHeight + line.lineHeight > contentArea.height
      *              → return (paraIndex, lineLayout.lines[lineIdx-1 또는 startLineIdx-1].endCharOffset)
@@ -913,9 +952,10 @@ class LayoutEngineImpl(
      *
      * # paragraph 안 시작 line 처리
      *
-     * `paraIndex == startPara && startChar > 0` 인 경우, paragraph 의 첫 line 부터가 아니라
-     * `startChar` 가 속한 line 부터 viewport 에 분배. [LineInfo.endCharOffset] (
-     * 신규 필드) 으로 paragraph-안 char offset 직접 매핑.
+     * `paraIndex == startPara && startChar > 0` 인 경우, `startChar` 를
+     * [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout.findLineBoundaryIndex] 로
+     * 이 격자의 line 경계에 스냅한 index 부터 분배한다. 스냅 결과가 `lines.size`(말미 경계)이면
+     * 이 문단은 이 viewport 에 기여 0 이다.
      *
      * # ParagraphFormat.spaceBefore / spaceAfter
      *
@@ -923,7 +963,9 @@ class LayoutEngineImpl(
      * 한 번에 산출하지 않고 진행 중 분할 소비한다 — spaceBefore 는 paragraph 진입 즉시 예산에
      * 가산, spaceAfter 는 paragraph 의 line 전부가 fit(whole fit)했을 때만 가산. 빈 lines
      * 문단은 spaceBefore + spaceAfter 만 가산하고 예산 초과 여부와 무관하게 다음 paragraph 로
-     * 전진한다.
+     * 전진한다. 말미 경계 문단(시작 line 스냅 결과가 `lines.size`)은 진입 시 가산한 `spaceBefore`
+     * 를 되돌려 spacing 을 전혀 소비하지 않고 전진한다 — 표시 슬라이스의 EMPTY entry 가 spacing
+     * 을 가산하지 않는 것과 대칭이다.
      *
      * @param paragraphs 부모 PermanentPage 의 `flow.paragraphs`
      * @param startPara viewport 시작 paragraph index (inclusive)
@@ -975,12 +1017,23 @@ class LayoutEngineImpl(
 
             // paragraph 안 시작 line 검색
             // paraIndex == startPara && charInParaCursor > 0 인 경우만 lookup 필요.
+            // 표시 슬라이스 소비측(buildParagraphSliceEntries)과 동일한 char→line 경계 변환을
+            // 써서 스냅한다 — LayoutEngine Spec §3.4.2 규칙 1.
             val startLineIdx = if (paraIndex == startPara && charInParaCursor > 0) {
-                // startChar 가 속한 line 의 index (해당 line 의 endCharOffset 이 startChar 보다 큰 첫 line)
-                lines.indexOfFirst { it.endCharOffset > charInParaCursor }
-                    .let { if (it < 0) lines.size - 1 else it }
+                lineLayout.findLineBoundaryIndex(charInParaCursor)
             } else {
                 0
+            }
+
+            if (startLineIdx >= lines.size) {
+                // 말미 경계 — 이 문단은 이 viewport 에 기여 0. 표시 슬라이스의 EMPTY entry
+                // 계약(§3.4.1·§13.5)과 대칭으로 spacing 을 소비하지 않는다: 진입 시 가산한
+                // spaceBefore 를 되돌리고 다음 문단 선두로 전진한다 (LayoutEngine Spec §3.4.2
+                // 규칙 1). 전진 후 튜플은 직전 튜플보다 사전적으로 크므로 I-LE1 을 해치지 않는다.
+                accumulatedHeight -= fmt.spaceBefore
+                paraIndex++
+                charInParaCursor = 0
+                continue
             }
 
             // line 단위 분배 — startLineIdx 부터 시작
@@ -1196,18 +1249,24 @@ class LayoutEngineImpl(
 
     /**
      * Tier 3 (PageBoundaryMetric) LRU 캐시 PageId-level 무효화 — spec §12.4 무효화 매트릭스의
-     * "pageSettings 변경" / "flow.paragraphs 변경" / "flowRange 변경 (EphemeralPage)" 트리거 적용
-     * helper.
+     * "flowRange 변경 (EphemeralPage)" 트리거 적용 helper.
+     *
+     * # 정합은 조회 시 자기 검증이 보장한다
+     *
+     * PermanentPage 의 `pageSettings` / `flow.paragraphs` 변경에 대해서는 본 메서드가 정합의
+     * 필요조건이 아니다 — [ensurePageBoundaryMetric] 의 `boundaryMetricCache.getFresh` 가 매
+     * 조회마다 산출 원본(`flow` identity + `contentArea`)을 대조해 stale entry 를 스스로
+     * 재산출하므로(spec §3.4.2 규칙 3), 이 두 트리거에서 본 메서드는 그 재산출 시점을 앞당기는
+     * **선택적 조기 evict** 다 — production 호출자는 0(ADR-0051 조건 1 대조상, 오검증 조기
+     * 최적화 hook 으로 존치). EphemeralPage 의 `flowRange` 변경도 마찬가지다 — EphemeralPage 는
+     * Tier 3 entry 를 갖지 않으므로(put 은 [computeAndCachePermanentPageLayout] 단일 지점 —
+     * PermanentPage 만) 해당 PageId evict 는 실질 no-op 이며, 본 메서드는 Tier 3 에 대해 어느
+     * 트리거에서도 정합의 필요조건이 아니다. EphemeralPage 의 표시 경계 정합은 조회 시 경계
+     * 스냅(spec §3.4.2 규칙 1·2)이 성립시킨다.
      *
      * # 위임
      *
      * [PageBoundaryCache.invalidateForPages] 위임. 단순 PageId 매칭 evict.
-     *
-     * # 호출자 책임 (cascading 자식 chain)
-     *
-     * spec §12.4 의 "PermanentPage + 자식" 무효화는 본 메서드 단일 호출로 표현 — 호출자가
-     * `invalidatePageBoundaryFor(setOf(permanentId) + childEphemeralIds)` 형식으로 자식 chain
-     * 까지 합쳐서 전달. 본 메서드는 호출자가 명시적으로 전달한 set 만 evict.
      *
      * # idempotent
      *
@@ -1217,6 +1276,7 @@ class LayoutEngineImpl(
      */
     internal fun invalidatePageBoundaryFor(pageIds: Set<PageId>) {
         boundaryMetricCache.invalidateForPages(pageIds)
+        seamMismatchLastLogged.keys.removeAll(pageIds)
     }
 
     // ===== paragraph split helper (E 격상 6-step 의 Step 1) =====
@@ -1459,9 +1519,10 @@ class LayoutEngineImpl(
      *
      * # 경계 케이스
      *
-     * - `charOffset == 0` → 모든 Run 은 `runStart >= 0` 만족 → 좌측 빈 list, 우측 전체 (RunId 보존)
-     * - `charOffset == totalTextLength` → 모든 Run 은 `runEnd <= totalTextLength` 만족 → 좌측 전체,
-     *   우측 빈 list (RunId 보존)
+     * - `charOffset == 0` → 길이 > 0 인 Run 은 전부 우측 (`runStart >= 0`); **선두 zero-length
+     *   Run 은 첫 arm `runEnd <= charOffset` (`0 <= 0`) 으로 좌측**에 귀속된다 (RunId 보존).
+     * - `charOffset == totalTextLength` → 모든 Run 은 `runEnd <= totalTextLength` 만족 → 좌측 전체
+     *   (말미 zero-length Run 도 같은 첫 arm 으로 좌측에 귀속), 우측 빈 list (RunId 보존)
      *
      * # 본 helper 의 invariant 보존
      *
@@ -3659,7 +3720,8 @@ class LayoutEngineImpl(
      * - **Tier 1** ([lineLayoutCache]): paragraph 별 [ParagraphLineLayout] 조회 — 캐시 hit /
      *   miss 분기는 [getOrComputeLineLayout] 위임 (자동).
      * - **Tier 3** ([boundaryMetricCache]): [computePageTextSlice] 가 PermanentPage 분기에서
-     *   경유하는 [ensurePageBoundaryMetric] 이 캐시 miss 시 즉시 산출 + store.
+     *   경유하는 [ensurePageBoundaryMetric] 이 fresh miss(부재 또는 산출 원본 불일치) 시 즉시
+     *   산출 + store.
      *
      * # Domain Layer 순수성
      *
@@ -3825,7 +3887,104 @@ class LayoutEngineImpl(
             endCharInPara = endCharInPara,
             contentWidthEmu = contentArea.width
         )
+        if (page is EphemeralPage) {
+            detectSeamMismatch(child = page, parentPermanent = owner)
+        }
         return PageTextSlice(pageId = page.id, ownerPermanentPageId = owner.id, entries = entries)
+    }
+
+    /**
+     * layout-engine Spec §3.4.2 규칙 3(I-LE3) 이음매 불일치 감지 — 부모 Tier-3 metric 이 스냅한
+     * 표시 경계와 [child] (부모의 첫 자식 한정) [EphemeralPage.flowRange] 가 스냅한 표시 경계를
+     * O(1) 비교하고, 불일치 시 [logger] 로 관측을 남긴다.
+     *
+     * # 대상 한정 — 첫 자식만
+     *
+     * [parentPermanent].[PermanentPage.ephemeralPageIds] 의 첫 원소가 [child] 일 때만 발동한다.
+     * 두 번째 이후 자식은 그 앞 형제 자식과의 이음매를 검사해야 하므로 같은 비교식(부모 Tier-3
+     * metric ↔ 자식 flowRange)이 성립하지 않는다 — 전량(entries 전부 EMPTY) 검사는 정당한
+     * tail 자식·빈 문단 자식에서도 상시 발화해 채택하지 않았다.
+     *
+     * # 비강제 peek — 자식 프레임이 부모 fit 을 유발하지 않는다
+     *
+     * [PageBoundaryCache.getFresh] 로 부모 metric 을 조회하되, 미캐시 또는 stale 이면(`null`)
+     * 즉시 반환한다 — [ensurePageBoundaryMetric] 을 호출하지 않는다. 부모 자신의 다음 조회가
+     * 스스로 재산출한다.
+     *
+     * # 스냅 비교 — 튜플 정규화가 필요한 이유
+     *
+     * `(paraIndex, textLength(paraIndex))` 와 `(paraIndex+1, 0)` 은 둘 다 유효한 같은 위치의
+     * 표현(I-EP4)이라 char 값 raw 비교는 정상 상태에서 오탐한다. [snapToLineBoundaryTuple] 로
+     * 두 경계를 같은 line 격자의 (paraIndex, lineBoundaryIndex) 로 정규화한 뒤 비교한다.
+     *
+     * # 같은 격자 근거
+     *
+     * 두 경계를 모두 부모 `contentArea` 로 스냅한다. 자식 `pageSettings` 는 부모 사본(I-EP2)이라
+     * 소비 페이지 격자와 동일하며, 서로 다른 격자로 스냅하면 비교 자체가 무의미해진다.
+     *
+     * # 채록 억제
+     *
+     * [seamMismatchLastLogged] 가 부모 [PageId] 별 마지막 채록 튜플 조합을 보관 — 같은 조합이면
+     * 재채록하지 않는다.
+     *
+     * @param child 검사 대상 [EphemeralPage] (첫 자식이 아니면 즉시 반환)
+     * @param parentPermanent 소유 [PermanentPage]
+     */
+    private fun detectSeamMismatch(child: EphemeralPage, parentPermanent: PermanentPage) {
+        if (parentPermanent.ephemeralPageIds.firstOrNull() != child.id) return
+        val contentArea = computeContentArea(parentPermanent.pageSettings)
+        val metric = boundaryMetricCache.getFresh(parentPermanent.id, parentPermanent.flow, contentArea)
+            ?: return
+        val parentEnd = snapToLineBoundaryTuple(
+            paragraphs = parentPermanent.flow.paragraphs,
+            paraIndex = metric.lastFitParaIndex,
+            charInPara = metric.lastFitCharInPara,
+            contentWidthEmu = contentArea.width
+        )
+        val childStart = snapToLineBoundaryTuple(
+            paragraphs = parentPermanent.flow.paragraphs,
+            paraIndex = child.flowRange.startParaIndex,
+            charInPara = child.flowRange.startCharInPara,
+            contentWidthEmu = contentArea.width
+        )
+        val comparison = compareValuesBy(parentEnd, childStart, { it.first }, { it.second })
+        if (comparison == 0) return
+        val lastLogged = seamMismatchLastLogged[parentPermanent.id]
+        if (lastLogged != null && lastLogged.first == parentEnd && lastLogged.second == childStart) return
+        seamMismatchLastLogged[parentPermanent.id] = parentEnd to childStart
+        val kind = if (comparison < 0) "loss" else "dup"
+        logger.warning(
+            TAG,
+            "I-LE3 seam mismatch: parent=${parentPermanent.id.raw} child=${child.id.raw} " +
+                "parentEnd=$parentEnd childStart=$childStart kind=$kind"
+        )
+    }
+
+    /**
+     * char-level 경계 `(paraIndex, charInPara)` 를 line 격자 경계 `(paraIndex, lineBoundaryIndex)`
+     * 로 정규화한다 — [detectSeamMismatch] 의 스냅 비교 전용.
+     *
+     * `charInPara == 0` (또는 [paraIndex] 가 이미 paragraph 범위를 벗어남)이면 정규화가
+     * 불필요하므로 그대로 반환한다. 그 외에는 [paraIndex] 문단의 [ParagraphLineLayout]
+     * 에서 [ParagraphLineLayout.findLineBoundaryIndexOrNull] 로 경계 index 를 구하고, 말미
+     * 경계(`null`)면 다음 문단의 시작(`(paraIndex + 1, 0)`)으로 넘긴다.
+     *
+     * @param paragraphs 소유 PermanentPage 의 `flow.paragraphs` 전체
+     * @param paraIndex char-level 경계의 문단 index
+     * @param charInPara 문단 안 char offset
+     * @param contentWidthEmu line 분할 기준 너비 (EMU)
+     * @return `(paraIndex, lineBoundaryIndex)` 정규화 튜플
+     */
+    private fun snapToLineBoundaryTuple(
+        paragraphs: List<Paragraph>,
+        paraIndex: Int,
+        charInPara: Int,
+        contentWidthEmu: Long
+    ): Pair<Int, Int> {
+        if (paraIndex >= paragraphs.size || charInPara == 0) return paraIndex to 0
+        val layout = getOrComputeLineLayout(paragraphs[paraIndex], contentWidthEmu)
+        val boundary = layout.findLineBoundaryIndexOrNull(charInPara) ?: return (paraIndex + 1) to 0
+        return paraIndex to boundary
     }
 
     /**
@@ -3899,7 +4058,7 @@ class LayoutEngineImpl(
             } else {
                 lineLayout.lines.lastIndex
             }
-            if (lineStart > lineEnd || lineStart > lineLayout.lines.lastIndex) {
+            if (lineStart > lineEnd) {
                 entries += ParagraphSliceEntry(
                     paraIndex = i,
                     paragraphId = paragraph.id,
@@ -4179,32 +4338,33 @@ class LayoutEngineImpl(
     }
 
     /**
-     * Tier 3 ([boundaryMetricCache]) cache hit 보장 — miss 시 즉시 산출 + store 후 반환.
+     * Tier 3 ([boundaryMetricCache]) 산출 원본 자기 검증 조회(spec §3.4.2 규칙 3) — fresh hit
+     * 보장, miss(부재 또는 stale) 시 즉시 산출 + store 후 반환.
      *
      * # 책임
      *
-     * Hit Test ([hitTestText]) 가 PermanentPage 분기에서 [PageBoundaryMetric] 의
-     * `(lastFitParaIndex, lastFitCharInPara)` 를 활용한다. 일반 호출 흐름은 [layoutDocument] /
-     * [applyTextFlowChange] 가 미리 [PageBoundaryMetric]
-     * 을 store 하지만, 본 메서드는 cache miss 가 발생할 수 있는 비순서적 호출 (예: 단위 테스트
-     * 또는 layoutDocument 미호출 직후 hitTestText 호출) 에 대비하여 안전하게 산출 + store.
-     *
-     * # 산출 패턴
-     *
-     * cache hit → 캐시 결과 반환. cache miss → [computeAndCachePermanentPageLayout] 호출
-     * (Tier 1 + Tier 3 모두 갱신) + 갱신된 [PageBoundaryMetric] 반환. 갱신 직후 cache get 은
-     * 항상 hit 보장 (실패 시 internal invariant 위반 — `IllegalStateException`).
+     * [computePageTextSlice] 의 Permanent arm · caret displayPage 산출([findParagraphLocation])
+     * · 분할선 Y 산출 2곳 · [findDisplayPagesForParaIndex] 가 전부 본 메서드를 거친다. `page.flow`
+     * identity 와 `contentArea` 가 캐시된 entry 의 산출 원본과 일치할 때만 캐시 값을 신뢰하고,
+     * 그 외(부재 · 다른 `flow` 인스턴스 · 다른 `contentArea`)에는 [computeAndCachePermanentPageLayout]
+     * 으로 동기 재산출한다. 이 자기 검증이 호출자의 무효화 규율에 기대지 않고 정합을 보장한다 —
+     * 재생성 뒤 편집 엔진과 렌더 엔진의 세대가 갈리는 경우([EditorEngineImpl] 이 붙든 편집
+     * 엔진과 다른 [LayoutEngineImpl] 인스턴스가 같은 [Document] 를 질의하는 경우)를 포함해,
+     * 어느 [LayoutEngineImpl] 인스턴스가 어느 시점의 [Document] 를 질의하든 반환되는 metric 은
+     * 그 질의 시점의 그 페이지에서 산출된 값이다.
      *
      * # idempotent
      *
-     * 동일 PermanentPage 를 두 번 호출해도 결과 동일 (cache hit fast path).
+     * 동일 `page.flow` 인스턴스로 두 번 호출해도 결과 동일 (fresh hit fast path — 재산출 없음).
      *
-     * @param page PermanentPage (cache miss 시 layout 산출 대상)
-     * @return [PageBoundaryMetric] (cache hit 또는 신규 산출)
+     * @param page PermanentPage (fresh miss 시 layout 산출 대상)
+     * @return [PageBoundaryMetric] (fresh hit 또는 신규 산출 — 반환값은 항상 [page] 의 그 `flow`·
+     *         `contentArea` 에서 산출된 값)
      */
     private fun ensurePageBoundaryMetric(page: PermanentPage): PageBoundaryMetric {
-        boundaryMetricCache.get(page.id)?.let { return it }
-        // cache miss — Tier 1 + Tier 3 갱신 (산출 helper 재사용)
+        val contentArea = computeContentArea(page.pageSettings)
+        boundaryMetricCache.getFresh(page.id, page.flow, contentArea)?.let { return it }
+        // fresh miss(부재 또는 stale) — Tier 1 + Tier 3 갱신 (산출 helper 재사용)
         computeAndCachePermanentPageLayout(page)
         return boundaryMetricCache.get(page.id)
             ?: throw IllegalStateException(
@@ -4394,10 +4554,6 @@ class LayoutEngineImpl(
      * 3. caret.pageId != pageId → null 반환 (cursor 가 다른 displayPage 에 표시)
      * 4. PointEMU(x = caret.rect.left, y = caret.rect.top) 반환
      * ```
-     *
-     * # PositionCalculator 연계
-     *
-     * PositionCalculatorImpl.calculateCursorRect 가 본 메서드를 활용한다.
      *
      * @param document 입력 Document
      * @param pageId cursor 가 표시될 것으로 예상되는 Page 의 PageId
@@ -4617,7 +4773,8 @@ class LayoutEngineImpl(
      *
      * # 캐시 활용
      *
-     * Tier 3 [boundaryMetricCache] 활용 — [ensurePageBoundaryMetric] 으로 cache hit 보장.
+     * Tier 3 [boundaryMetricCache] 활용 — [ensurePageBoundaryMetric] 으로 fresh hit 보장(산출
+     * 원본 자기 검증).
      *
      * @param document 입력 Document
      * @param paragraphId 검색 대상 paragraph 식별자
@@ -5137,6 +5294,9 @@ class LayoutEngineImpl(
      */
     private companion object {
         const val CARET_WIDTH_EMU: Int = 1
+
+        /** [logger] 관측 태그(선례: `EditorEngineImpl.TAG`) — [detectSeamMismatch] 가 사용. */
+        const val TAG = "LayoutEngineImpl"
     }
 }
 

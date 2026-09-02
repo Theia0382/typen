@@ -375,18 +375,19 @@ interface LayoutEngine {
      * 본 default body 는 null 반환 (위 정책 #2 — H 계열 nullable query 의 합리적 무흠집
      * default — caller 는 null 을 "슬라이스 산출 불가" 로 해석).
      *
-     * # 경계 스냅 — 소비 격자 자기정합
+     * # 경계 스냅 — fit 생산과 슬라이스 소비가 같은 함수로 스냅한다
      *
      * fit 경계·`flowRange` 의 char 위치는 **이 엔진의 line 격자와 다른 격자**(다른
-     * [ILineBreaker] 인스턴스, 또는 wire 로부터 복원된 문서)가 산출했을 수 있다. 본 질의는
-     * 그 char 경계를 그대로 line 포함 검사에 쓰지 않고, 이 엔진의 line 경계로 **정규화(스냅)**
-     * 한다(`ParagraphLineLayout.findLineBoundaryIndex` — [LayoutEngineImpl] 의
-     * `buildParagraphSliceEntries` 가 적용). 그 결과 이 격자의 어떤 line 도 완결하지 못하는
-     * char 경계는 그 문단의 표시 구간을 빈 것으로 만들 수 있다 —
-     * [ParagraphSliceEntry.visibleLines] 가 [IntRange.EMPTY] 인 entry 참조. 이 정규화가
-     * "이 Page 가 표시하는 line" 을 항상 **이 엔진 자신의 격자 안에서만** 서로소·완비로
-     * 정의한다 — 입력 경계가 이 격자와 다른 격자에서 왔더라도, 그 격자가 어떻게 분할했는지와
-     * 무관하게 이 질의의 답은 자기 자신과만 정합한다.
+     * [ILineBreaker] 인스턴스, 또는 wire 로부터 복원된 문서)가 산출했을 수 있다. fit 을
+     * 생산하는 쪽([LayoutEngineImpl] 의 `computeFitRangeForViewport` — viewport 시작 문단의
+     * 시작 line)과 표시 슬라이스를 소비하는 쪽(`buildParagraphSliceEntries`)은 **같은 함수**
+     * `ParagraphLineLayout.findLineBoundaryIndex` 로 char 경계를 이 엔진의 line 경계로
+     * **정규화(스냅)** 한다. 그 결과 이 격자의 어떤 line 도 완결하지 못하는 char 경계는 그
+     * 문단의 표시 구간을 빈 것으로 만들 수 있다 — [ParagraphSliceEntry.visibleLines] 가
+     * [IntRange.EMPTY] 인 entry 참조. 이 정규화가 "이 Page 가 표시하는 line" 을 항상
+     * **이 엔진 자신의 격자 안에서만** 서로소·완비로 정의한다 — 입력 경계가 이 격자와 다른
+     * 격자에서 왔더라도, 그 격자가 어떻게 분할했는지와 무관하게 이 질의의 답은 자기 자신과만
+     * 정합한다.
      *
      * # Tier 3 유발 (성능 계약) 과 warm 의 출처
      *
