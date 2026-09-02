@@ -48,8 +48,8 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  * 5. I-PP2 — PermanentPage.ephemeralPageIds 의 PageId 가 Document.pages 안 EphemeralPage 인스턴스에 대응
  * 6. I-D5 — PermanentPage.ephemeralPageIds 안 PageId 중복 없음 (init 시점에도 검증되지만 관계 차원 재확인)
  * 7. I-EP2 — EphemeralPage.pageSettings = 부모 PermanentPage.pageSettings (값 동등)
- * 8. I-EP4 — EphemeralPage.flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level — v0.4)
- * 9. I-PP4 — 같은 PermanentPage 의 자식 EphemeralPage 들의 flowRange 가 char-level 순서대로 정렬, gap / 겹침 없음 (v0.4)
+ * 8. I-EP4 — EphemeralPage.flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level)
+ * 9. I-PP4 — 같은 PermanentPage 의 자식 EphemeralPage 들의 flowRange 가 char-level 순서대로 정렬, gap / 겹침 없음
  * 10. I-PP3 — PermanentPage 가 직접 표시하는 선두 구간 ∪ 자식 EphemeralPage flowRange 가
  *     parent flow 전체를 cover (마지막 자식 end 검사 — 첫 자식 start 유효 구간은 I-EP3/I-EP4/I-PP4
  *     결합이 함의하므로 별도 검사 없음, 상세는 [validatePermanentPageRelations] KDoc)
@@ -345,7 +345,7 @@ object DocumentValidator {
             val parentParagraphs = page.flow.paragraphs
             val parentParagraphsSize = parentParagraphs.size
 
-            // I-EP4: 각 자식의 flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level — v0.4 §5.4)
+            // I-EP4: 각 자식의 flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level — Domain Model Spec §5.4)
             // - endParaIndex <= parentParagraphsSize
             // - endParaIndex < parentParagraphsSize 인 경우 endCharInPara <= paragraphs[endParaIndex].textLength
             // - endParaIndex == parentParagraphsSize 인 경우 endCharInPara == 0
@@ -438,7 +438,7 @@ object DocumentValidator {
                 }
             }
 
-            // I-PP4: 자식 flowRange 들이 char-level 순서대로 정렬, gap / 겹침 없음 (v0.4 §5.3)
+            // I-PP4: 자식 flowRange 들이 char-level 순서대로 정렬, gap / 겹침 없음 (Domain Model Spec §5.3)
             // 인접 EphemeralPage 의 (endParaIndex, endCharInPara) == 다음 EphemeralPage 의
             // (startParaIndex, startCharInPara). 사전적 비교 기반.
             for (i in 1 until children.size) {

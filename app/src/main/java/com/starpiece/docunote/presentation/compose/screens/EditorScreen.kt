@@ -2206,4 +2206,4 @@ internal fun resolveCtrlShortcut(
 
 //   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
 //   (public) 에 있으며, [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
-//   를 v0.2 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.
+//   를 현행 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.
