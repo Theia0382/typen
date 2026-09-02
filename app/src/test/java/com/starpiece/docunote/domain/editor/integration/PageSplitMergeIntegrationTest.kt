@@ -70,7 +70,7 @@ import org.junit.Test
  * @see EditorEngineImpl
  * @see DefaultUndoStack
  * @see StubLayoutEngine
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.4">Editor spec v0.4 §8.4 / §8.5</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §8.4 / §8.5</a>
  */
 class PageSplitMergeIntegrationTest {
 

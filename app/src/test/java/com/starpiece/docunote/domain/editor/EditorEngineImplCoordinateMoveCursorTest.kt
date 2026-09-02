@@ -29,7 +29,7 @@ import org.junit.Test
  * `EditorCommand.MoveCursor(CursorTarget.Coordinate(pageId, pointPageLocal))` 의 처리 흐름:
  *
  * 1. [EditorEngineImpl.execute] — single dispatch 진입 (D3 = A 정합).
- * 2. `executeMoveCursor` (private) — [EditorEngineImpl] 의 §4.6 본문 dispatch.
+ * 2. `executeMoveCursor` (private) — [EditorEngineImpl] 의 §22 본문 dispatch.
  * 3. `resolveCursorTarget` (private) — [CursorTarget] sealed when 분기.
  * 4. `resolveCursorAtPoint` (public) — [LayoutEngine.hitTestText] 위임 + Cursor 매핑.
  * 5. [LayoutEngine.hitTestText] — Page-local EMU → (paragraphId, charOffset) 매핑.

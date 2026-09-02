@@ -2077,7 +2077,7 @@ class EditorViewModelTest {
  }
 
  // ========================================
- // T25 — MoveCursor(Coordinate) unresolvable NoOp 채록 (UDQ-3=A)
+ // T25 — MoveCursor(Coordinate) unresolvable NoOp 채록
  // ========================================
 
  /**
@@ -2113,12 +2113,13 @@ class EditorViewModelTest {
 
  /**
  * 판별력 가드 — [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 다른 reason 의 NoOp(방향키
- * 미지원 조합 / 빈 UndoStack 등 고빈도 케이스)은 채록되지 않는다. 이 가드가 없으면 "NoOp 이면
- * 무조건 채록" 으로 조기 판별이 무너져도 위 양성 테스트만으로는 드러나지 않는다 — UDQ-3=A 가
- * "Coordinate 한 갈래만" 으로 좁힌 이유(고빈도 노이즈 배제) 자체를 검증한다.
+ * Direction 갈래의 미지원 granularity 조합 / 빈 UndoStack 등 고빈도 케이스)은 채록되지
+ * 않는다. 이 가드가 없으면 "NoOp 이면 무조건 채록" 으로 조기 판별이 무너져도 위 양성
+ * 테스트만으로는 드러나지 않는다 — [logMoveCursorCoordinateUnresolvableIfAny] 가 Coordinate
+ * 한 갈래만으로 좁힌 이유(고빈도 노이즈 배제) 자체를 검증한다.
  */
  @Test
- fun `T25 로깅 — MoveCursor Direction 미지원 등 다른 reason NoOp 은 미채록`() = runTest {
+ fun `T25 로깅 — Coordinate 갈래가 아닌 다른 reason 의 NoOp 은 미채록`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val vm = EditorViewModel(
  editorEngine = editorEngine,

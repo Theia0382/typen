@@ -76,8 +76,8 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  *     EphemeralPage 대상 시 [LayoutEngine.promote] 호출 (atomic 6-step transaction) +
  *     [PromotionFailureException] catch.
  *
- * spec §6 + §4.6 + §3.3 / §10 / §11 (identifier-based lookup):
- *   - §4.6 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
+ * spec §6 + §22 + §3.3 / §10 / §11 (identifier-based lookup):
+ *   - §22 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
  *   - §6.1 reflow 후 cursor / selection 은 [Cursor.paragraphId] 로 그대로 안정 추적됩니다 —
  *     페이지 정체는 소비 시점에 [findOwningPermanentPage] 또는 [LayoutEngine.resolveCaretPosition]
  *     으로 산출합니다 (ADR-0031, ADR-0037).
@@ -3900,11 +3900,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §6 — cursor / selection 위치 보존 + §4.6 — MoveCursor / ExtendSelection
+    // §6 — cursor / selection 위치 보존 + §22 — MoveCursor / ExtendSelection
     // =================================================================================
 
     /**
-     * spec §4.6 — cursor 이동 명령 본문.
+     * spec §22 — cursor 이동 명령 본문.
      *
      * [target] 으로 cursor 를 이동시키고 selection 을 collapse. target 이 매핑 불가능한
      * 경우 (예: empty Document / out-of-bounds 좌표) 모델 / cursor / selection 무변동 +
@@ -3943,7 +3943,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * spec §4.6 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
+     * spec §22 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
      *
      * anchor 는 보존하고 focus 만 [target] 으로 이동. 이동 결과 selection 이 cross-PermanentPage
      * 가 되면 (§6.3 정책) focus 를 anchor 의 owner PermanentPage 안 boundary 까지로 clamp +
@@ -4062,8 +4062,8 @@ class EditorEngineImpl(
      * # 현재 미지원 케이스
      *
      * - [MoveGranularity.Word] : whitespace 기반 word boundary 검출. 현재 미지원.
-     * - [MoveGranularity.Paragraph] / [MoveGranularity.Page] 와의 조합(Up/Down 을 제외한 나머지
-     *   방향, 또는 Up/Down 자체를 [MoveGranularity.Line] 이외로 여는 조합) : 현재 미지원.
+     * - [MoveGranularity.Paragraph] / [MoveGranularity.Page] : 모든 방향 조합에서 현재 미지원
+     *   (수직 이동은 [MoveGranularity.Line] 만 열려 있다 — 위 지원 케이스 참고).
      *
      * 위 미지원 케이스는 모두 null 반환 — [executeMoveCursor] / [executeExtendSelection] 가
      * [ExecutionOutcome.NoOp] 으로 보고합니다 (사용자 입력 유실 방지 — 모델 무변동).

@@ -34,7 +34,7 @@ package com.starpiece.docunote.domain.editor
  *                                §6.3 의 차단 정책 적용. default false.
  *
  * @see EditorEngine
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §13.4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.4</a>
  */
 data class CursorPolicy(
     val insertBufferWindowMs: Long,

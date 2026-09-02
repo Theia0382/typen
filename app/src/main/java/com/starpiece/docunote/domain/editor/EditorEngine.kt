@@ -46,7 +46,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * @see EditorCommand
  * @see EditorResult
  * @see CursorPolicy
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §13.1</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
  */
 interface EditorEngine {
 

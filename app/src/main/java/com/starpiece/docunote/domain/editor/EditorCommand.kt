@@ -34,7 +34,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  *   때 PageId 가 보존됨 (Editor spec v0.3 §5).
  *
  * @see EditorResult
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §10.1 / §11</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §10.1 / §11</a>
  */
 sealed interface EditorCommand {
 
@@ -126,7 +126,7 @@ sealed interface EditorCommand {
      *
      * [target] 으로 cursor 를 이동시키고 selection 을 collapse 합니다.
      *
-     * Editor spec v0.3 §4.6.
+     * Editor spec §22.
      *
      * @property target cursor 이동 목표 [CursorTarget].
      */
@@ -138,7 +138,7 @@ sealed interface EditorCommand {
      * Shift+드래그 / Shift+방향키 시나리오. anchor 는 그대로 두고 focus 만 [target] 으로
      * 이동시킵니다. selection 이 collapsed 상태였다면 anchor 는 직전 cursor 위치로 고정됩니다.
      *
-     * Editor spec v0.3 §4.6.
+     * Editor spec §22.
      *
      * @property target focus 이동 목표 [CursorTarget].
      */
@@ -208,7 +208,7 @@ sealed interface EditorCommand {
      *
      * @property pageId 제거 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
      * @property elementId 제거 대상 element 의 [ElementId].
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.6">Editor spec v0.6 §5.4</a>
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §5.4</a>
      */
     data class RemoveOverlay(val pageId: PageId, val elementId: ElementId) : EditorCommand
 
@@ -249,7 +249,7 @@ sealed interface EditorCommand {
      *
      * @property pageId 교체 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
      * @property element 교체할 완성된 [PageElement]. `element.id` 로 기존 element 를 식별합니다.
-     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.13">Editor spec v0.13 §5.5</a>
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §5.5</a>
      */
     data class ReplaceOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
 

@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.document.model.TextAlignment
  * @property spaceAfter 단락 뒤 간격 (EMU, 0 이상). null 이면 기존 값 보존.
  *
  * @see EditorCommand.ApplyParagraphFormat
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §4.5</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §4.5</a>
  */
 data class ParagraphFormatPatch(
     val alignment: TextAlignment? = null,

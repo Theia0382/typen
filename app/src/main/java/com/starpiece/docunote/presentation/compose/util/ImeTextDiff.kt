@@ -36,7 +36,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  *   영향 EditorCommand sealed 자식만 산출 (Replace 는 내부적으로 DeleteBackward + InsertText
  *   2개 산출).
  *
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.14">Editor spec v0.14 §2.3.2</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §2.3.2</a>
  */
 sealed interface ImeTextDiff {
 
