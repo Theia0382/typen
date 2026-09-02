@@ -159,9 +159,9 @@ fun Document.findOwnerPageId(elementId: ElementId): PageId? =
  * §8.5) 의 앞쪽 대상 조회 SSoT. 명령 dispatch 가 [pageId] 로 [findOwningPermanentPage] 의
  * owner PermanentPage id 를 전달해 그 앞의 병합 anchor 를 구한다.
  *
- * 소비자: Left 방향 흐름 횡단(editor Spec §23.3) — 본 이슈가 첫 프로덕션 소비자다.
+ * 실제 소비자: Left 방향 커서 흐름 횡단(editor Spec §23.3) 뿐이다.
  * `MergeAdjacentPages` anchor 해상(editor Spec §8.5)은 의도된 용도이나, 그 명령을 발행하는
- * UI 진입점이 없어 이 함수를 호출하는 발행 경로는 아직 없다.
+ * UI 진입점이 없어 그 경로로 이 함수에 닿는 호출은 아직 없다.
  *
  * # 알고리즘
  *

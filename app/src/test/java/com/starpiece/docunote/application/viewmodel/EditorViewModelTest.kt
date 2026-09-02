@@ -2115,7 +2115,7 @@ class EditorViewModelTest {
  * 판별력 가드 — [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 다른 reason 의 NoOp(방향키
  * Direction 갈래의 target-unresolvable / 빈 UndoStack 등 고빈도 케이스)은 채록되지 않는다.
  * 판별 축은 조립하는 명령 자체가 아니라 `reason` 문자열이다 — 아래 조립하는 `Direction(Up,
- * Line)` 명령 자체는 본 이슈로 지원되는 조합이고, mock 이 돌려주는 `reason` 을
+ * Line)` 명령 자체는 지원되는 조합이고, mock 이 돌려주는 `reason` 을
  * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] 등으로 바꿔 넣어 "Coordinate 갈래가 아닌 reason 은
  * 채록되지 않는다" 만을 겨눈다. 이 가드가 없으면 "NoOp 이면 무조건 채록" 으로 조기 판별이
  * 무너져도 위 양성 테스트만으로는 드러나지 않는다 — [logMoveCursorCoordinateUnresolvableIfAny]
