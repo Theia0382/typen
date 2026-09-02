@@ -10,14 +10,14 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 
 | 도메인 | 현행 문서 | Status | 등급 표기 |
 |---|---|---|---|
-| dnote | [.dnote 파일 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | Stable | 미도입 |
-| domain-model | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | Stable | 미도입 |
-| editor | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | Draft | 미도입 |
-| handwriting | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | 미표기 | 미도입 |
-| image | [Image Spec](/Docs/Specs/image/docunote-image-spec) | 미표기 | 미도입 |
+| dnote | [.dnote 파일 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | Stable | **도입** (절 75개 전건 표기) |
+| domain-model | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | Stable | **도입** (절 56개 전건 표기) |
+| editor | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | Draft | **도입** (절 169개 전건 표기) |
+| handwriting | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | Draft | **도입** (절 54개 전건 표기) |
+| image | [Image Spec](/Docs/Specs/image/docunote-image-spec) | Draft | **도입** (절 53개 전건 표기) |
 | layout-engine | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Stable | **도입** (절 81개 전건 표기) |
-| renderer | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | Draft | 부분 도입 (절 26개 표기 — §1.2·§1.5·§2.2·§3.3·§3.4·§4.2.1·§4.2.2·§5.1·§8.5·§8.5.1·§8.5.2·§9.1·§9.2·§11.3·§11.9·§11.9.1·§16·§16.1~16.5·§17·§18·§18.1·§18.2) |
-| shape | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | 미표기 | 미도입 |
+| renderer | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | Draft | **도입** (절 95개 전건 표기) |
+| shape | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | Draft | **도입** (절 38개 전건 표기) |
 
 ### 두 열의 뜻
 
@@ -31,7 +31,7 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 | 등급 표기 | `§0 만 보유` | 규약 절만 있고 절 마커가 없음 — 인용 자격은 `미도입` 과 같다 |
 | 등급 표기 | `미도입` | 절 단위 검증 이력이 없음. **문서 전체를 "전면 미검증" 으로 취급한다** |
 
-**Status 가 `Stable` 이어도 등급 표기가 `미도입` 이면 `[계약]` 등급으로 인용할 자격이 없다.** 전건 표기를 갖춘 문서는 layout-engine 하나이고, renderer 는 표기된 절에 한해 인용 자격을 가지며, 나머지 6종은 2층 확산 대기 상태다. 이는 코드 KDoc 이 이미 담고 있는 Spec 조항 인용을 무효화하지는 않는다 — 그 인용들은 참고 등급으로 유효하다.
+전건 표기를 갖춘 문서는 8종 전부다. 이는 코드 KDoc 이 담고 있는 Spec 조항 인용을 무효화하지 않는다.
 
 각 도메인의 파일은 위 표의 하나뿐이다. 이전 버전 파일은 [Archives/Specs](/Docs/Archives/Specs) 에 동결 보존되어 있으며, 사료일 뿐 현행 규범이 아니다. 과거 개정 내역이 필요하면 사료가 아니라 현행 파일의 git 이력을 본다.
 

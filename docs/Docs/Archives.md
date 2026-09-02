@@ -42,4 +42,4 @@
 
 ## 알려진 공백
 
-UI Layer 조립 순서(EditorCanvas 가 ViewportCalculator·RenderingPipeline·graphicsLayer·EditorInputLayer 를 조립하는 순서)를 규정하는 현행 문서는 없다. Renderer Spec 은 이 범위를 자신의 범위 밖으로 선언하고 사료군의 UI 설계 문서로 위임하지만, 사료는 규범이 아니다. 이 공백을 메우는 UI 조립 Spec 신설은 2층 확산 대상이며, 그 승계 원천은 [UI HLD v2.0](/Docs/Archives/HLD/Modules/UI/ui-module-hld-v2.0) 이다.
+UI Layer 조립 순서(EditorCanvas 가 ViewportCalculator·RenderingPipeline·graphicsLayer·EditorInputLayer 를 조립하는 순서)를 규정하는 현행 문서는 없다. Renderer Spec 은 이 범위를 자신의 범위 밖으로 선언하고 Overview 모듈 지도의 '문서 없음' 공백으로 위임하며, 사료는 규범이 아니다. 이 공백을 메우는 UI 조립 Spec 신설은 2층 확산 대상이며, 그 승계 원천은 [UI HLD v2.0](/Docs/Archives/HLD/Modules/UI/ui-module-hld-v2.0) 이다.
