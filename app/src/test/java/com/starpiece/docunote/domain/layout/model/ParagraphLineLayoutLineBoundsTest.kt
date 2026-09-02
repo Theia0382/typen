@@ -7,16 +7,18 @@ import org.junit.Test
 
 /**
  * [ParagraphLineLayout.lineStartCharOffset] / [ParagraphLineLayout.caretOffsetAtLineEnd] 단위
- * 가드 — DOCUNOTE-261 수직 이동 wrap 경계 caret 상한(D5)의 유일한 정의.
+ * 가드 — 수직 이동 wrap 경계 caret 상한의 유일한 정의.
  *
- * # 전제 동치 오라클
+ * # 전제 동치 오라클 — 픽스처 자기검증
  *
  * 두 메서드는 [LineInfo.endCharOffset] 계열인데, 이들을 인덱싱하는 `lineIndex` 의 공급자
  * [ParagraphLineLayout.findLineIndexForOffset] 은 segment 문자수 누적으로 라인을 고른다 —
  * `caretOffsetAtLineEnd` 가 그 메서드의 쌍대 정의라는 주장은 `endCharOffset` 이 segment
- * 문자수 누적과 동치일 때만 참이다. [segmentedLineLayout] 이 이 동치를 구조로 만족시키는지를
- * 비균등 `charSplits` 로 직접 단언한다 — 균등 분배로는 이 동치가 우연히 성립할 수 있어
- * 오라클이 공허해진다.
+ * 문자수 누적과 동치일 때만 참이다. [segmentedLineLayout] 은 요청받은 `end` 를
+ * `endCharOffset` 에 그대로 세팅해 이 동치가 픽스처 구성상 항진이다 — 아래 두 전제 테스트는
+ * 그 구성이 실제로 항진임을 스스로 확인하는 픽스처 자기검증이며, 실 줄바꿈 격자에서 이
+ * 전제가 성립함의 증명은 [com.starpiece.docunote.presentation.layout.AndroidLineBreakerEndCharOffsetPremiseTest]
+ * 가 담당한다.
  */
 class ParagraphLineLayoutLineBoundsTest {
 
