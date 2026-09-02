@@ -1,41 +1,49 @@
-# Docunote Image Module Spec v0.2
+# Docunote Image Spec
 
-**Version**: 0.2
-**Module**: Image Module
+## 메타데이터
 
----
-
-## 목차
-
-1. [Overview](#1-overview)
-2. [Domain Layer](#2-domain-layer)
-3. [Data Layer](#3-data-layer)
-4. [Application Layer](#4-application-layer)
-5. [Presentation Layer](#5-presentation-layer)
-6. [좌표계 및 단위 체계](#6-좌표계-및-단위-체계)
-7. [DI Configuration](#7-di-configuration)
-8. [관련 Spec](#8-관련-spec)
+| 항목 | 내용 |
+|------|------|
+| Date | 2026-09-02 |
+| Status | Draft |
+| Scope | 이미지 element 모델 · SAF 삽입 · crop · 테두리 스타일 · 비트맵 캐시 · 미디어 바이트 저장 · 렌더링 |
+| Bounded Context | `domain/image`, `presentation/image`, `data/image` |
+| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Shape Spec](/Docs/Specs/shape/docunote-shape-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) |
 
 ---
 
-## 1. Overview
+## 0. 표기 규약
 
-### 1.1 Module 책임
+- 본 문서의 의사코드·타입 표기는 추상 표기이며, 실제 Kotlin 시그니처·문법을 전제하지 않는다. 실 시그니처의 정본은 각 절의 코드 대응 앵커가 가리키는 코드다.
+- 모든 절 제목에는 등급을 표기한다. 무표기 절은 금지된다.
+  - **[계약]** — 코드와의 일치가 실측 검증된 규범. 코드 대응 앵커 필수. 문서-코드 게이트의 강제 검사 대상이며, 구현·재구현의 근거로 인용할 수 있다.
+  - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
+  - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
+- 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Image Spec §N" 이 성립하기 위한 전제)
+- 모델 계층의 invariant ID (`I-PE1` 등) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다.
+- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.8 Outbound 로만 표현한다.
+- 코드 대응 앵커는 `app/src/main/java/com/starpiece/docunote/…kt:심볼` 형식으로 적는다.
 
-Image Module은 Docunote 문서에 이미지를 삽입, 변환(이동/크기 조절/회전), 삭제, 렌더링하는 기능을 제공한다.
+---
+
+## 1. Overview [목표 설계]
+
+### 1.1 Module 책임 [목표 설계]
+
+Image Module은 Docunote 문서에 이미지를 삽입, 변환(이동/크기 조절/회전/crop), 삭제, 렌더링하는 기능을 제공한다.
 
 **핵심 책임**:
 
 - SAF(Storage Access Framework)를 통한 이미지 선택 및 바이너리 로딩
 - 이미지 바이너리의 in-memory 저장 (`referenceKey` 기반)
 - `ImageElement` (PageElement sealed 자식 3/3) 빌드 및 Document overlay 추가
-- 이미지 선택/이동/크기 조절/회전/삭제 상태 머신 관리
-- 이미지 테두리 스타일 (`ImageStyle.border`) 편집 및 렌더링
+- 이미지 선택/이동/크기 조절/회전/crop/삭제 상태 머신 관리 (§4.2)
+- 이미지 테두리 스타일(`ImageStyle.border`) + crop 영역(`ImageStyle.crop`) 편집 및 렌더링
 - Bitmap 디코딩 + LRU 캐시 기반 렌더링
-- 편집 핸들 (8 ResizeHandle + 1 RotationHandle) 렌더링
+- 편집 핸들 (8 ResizeHandle + 1 RotationHandle, crop 모드에서는 crop 조정 핸들) 렌더링
 - `.dnote` media/ 파트 통합 (serialize/deserialize)
 
-### 1.2 아키텍처 개요
+### 1.2 아키텍처 개요 [목표 설계]
 
 ```mermaid
 graph TB
@@ -53,6 +61,7 @@ graph TB
 
     subgraph "Application Layer"
         IVM[ImageViewModel<br/><i>: ViewModel</i>]
+        ETC[ElementTransformController&lt;ImageElement&gt;]
     end
 
     subgraph "Presentation Layer"
@@ -69,9 +78,11 @@ graph TB
     MBS -->|implements| IBSR
     MBS -->|implements| IBS
 
-    IVM -->|uses| IE
+    IVM -->|owns| ETC
+    IVM -->|uses, insertImage 전용| IE
     IVM -->|writes| IBS
-    IVM -->|dispatches| EC[EditorCommand.AddOverlay<br/>EditorCommand.RemoveOverlay<br/>EditorCommand.ReplaceOverlay]
+    ETC -->|dispatches| EC[EditorCommand.AddOverlay<br/>EditorCommand.RemoveOverlay<br/>EditorCommand.ReplaceOverlay]
+    IVM -->|dispatches, insertImage 전용| EC
 
     IRI -->|implements| IR
     IRI -->|reads| IBSR
@@ -85,7 +96,7 @@ graph TB
     IEI -->|creates| IElem
 ```
 
-### 1.3 데이터 흐름
+### 1.3 데이터 흐름 [목표 설계]
 
 ```mermaid
 sequenceDiagram
@@ -104,10 +115,13 @@ sequenceDiagram
     SAF->>IVM: Content URI 반환
     IVM->>IVM: readBytesAndMetadata(uri)<br/>[IO thread]
     IVM->>IVM: generateReferenceKey(mimeType)<br/>media/img-{uuid}.{ext}
-    IVM->>MBS: storeBytes(referenceKey, bytes)
+    IVM->>MBS: imageByteSink.storeBytes(referenceKey, bytes)
     IVM->>IE: buildImage(referenceKey, mime,<br/>width, height, dpi)
     IE-->>IVM: ImageElement (EMU bounds)
     IVM->>EVM: dispatch(AddOverlay(Target.CaretDisplayPage, element))
+
+    Note over User,Canvas: === 조작(선택/이동/크기/회전/crop) 흐름 ===
+    Note over IVM: ElementTransformController 가 단일 소유 (§4.2·§4.4)
 
     Note over User,Canvas: === 렌더링 흐름 ===
     EVM-->>IRI: RenderingPipeline 경유
@@ -115,7 +129,7 @@ sequenceDiagram
     IBC->>MBS: resolveBytes(referenceKey)<br/>[cache miss 시]
     MBS-->>IBC: ByteArray
     IBC-->>IRI: Bitmap (decoded + cached)
-    IRI->>Canvas: drawBitmap / renderPlaceholder
+    IRI->>Canvas: drawBitmap (crop non-null 시 src Rect 부분영역 clip)
     IRI->>Canvas: drawRect (테두리 — style.border non-null 시,<br/>drawBitmap 직후. placeholder 경로 미적용)
 
     Note over User,Canvas: === .dnote 저장 흐름 ===
@@ -125,9 +139,9 @@ sequenceDiagram
 
 ---
 
-## 2. Domain Layer
+## 2. Domain Layer [목표 설계]
 
-### 2.1 ImageEngine (interface)
+### 2.1 ImageEngine (interface) [목표 설계]
 
 **패키지**: `com.starpiece.docunote.domain.image`
 
@@ -159,7 +173,9 @@ interface ImageEngine {
 
 **반환**: 새 `ElementId`가 발급된 immutable `ImageElement`.
 
-### 2.2 ImageEngineImpl
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:ImageEngine`
+
+### 2.2 ImageEngineImpl [목표 설계]
 
 **패키지**: `com.starpiece.docunote.domain.image`
 
@@ -179,7 +195,9 @@ bounds    = RectEMU(left=0, top=0, right=widthEMU, bottom=heightEMU)
 
 **입력 검증**: `require`로 0 이하 input 즉시 throw (`IllegalArgumentException`).
 
-### 2.3 ImageElement
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngineImpl.kt:ImageEngineImpl`
+
+### 2.3 ImageElement [목표 설계]
 
 **패키지**: `com.starpiece.docunote.domain.document.model`
 
@@ -206,12 +224,12 @@ class ImageElement(
 | 프로퍼티 | 타입 | 설명 |
 |---------|------|------|
 | `id` | `ElementId` | Document 내 유일 식별자 (value class, UUID 기반) |
-| `bounds` | `RectEMU` | Page-local EMU 바운딩 박스 (이미지 시각 크기) |
+| `bounds` | `RectEMU` | Page-local EMU 바운딩 박스 — crop 적용 시 **잘린 부분영역** (crop window) 을 표현 (§2.4) |
 | `zOrder` | `Int` | 같은 Page overlay 내 렌더 순서 (작을수록 아래) |
 | `referenceKey` | `String` | `.dnote` media/ 파트 entry key (`media/img-{uuid}.{ext}`) |
 | `mimeType` | `String` | MIME 타입 (`image/png`, `image/jpeg`, `image/webp`) |
 | `transform` | `ElementTransform` | 아핀 변환 (이동/회전/스케일). 기본값: `IDENTITY` |
-| `style` | `ImageStyle` | 이미지 시각 스타일 (테두리 + crop 예약 자리). 기본값: `ImageStyle.DEFAULT` (§2.4) |
+| `style` | `ImageStyle` | 이미지 시각 스타일 (테두리 + crop). 기본값: `ImageStyle.DEFAULT` (§2.4) |
 
 **invariant**:
 
@@ -225,11 +243,13 @@ class ImageElement(
 
 **immutability**: `class` (not `data class`)로 선언. 모든 프로퍼티 `val`. 변경 시 새 인스턴스 생성 (copy-on-write).
 
-### 2.4 ImageStyle / ImageCrop
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement`
+
+### 2.4 ImageStyle / ImageCrop [계약]
 
 **패키지**: `com.starpiece.docunote.domain.image.model` (Android 비의존 — Domain Layer)
 
-**책임**: 이미지 시각 스타일 (영구 테두리 + crop 예약 자리). 불변 데이터 + with* builder.
+**책임**: 이미지 시각 스타일 (영구 테두리 + crop 영역). 불변 데이터 + with* builder.
 
 ```kotlin
 @Serializable
@@ -241,6 +261,7 @@ data class ImageStyle(
     fun withBorderColor(color: Int): ImageStyle
     fun withBorderWidth(width: Float): ImageStyle
     fun withBorderDash(pattern: LineDash): ImageStyle
+    fun withCrop(crop: ImageCrop?): ImageStyle
 
     companion object {
         val DEFAULT = ImageStyle()   // 테두리 없음, crop 없음
@@ -260,14 +281,27 @@ data class ImageCrop(
 
 | 프로퍼티 | 타입 | 설명 |
 |---------|------|------|
-| `border` | `LineStyle?` | 영구 테두리 선 스타일. `null` = 테두리 없음 (기본). `domain/shape/model` 의 `LineStyle` 재사용 — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle ([shape spec](/Docs/Specs/shape/docunote-shape-spec) 참조) |
-| `crop` | `ImageCrop?` | 소스 이미지 crop 영역 (**예약 필드** — 모델/wire 자리만 정의, 렌더링 · 편집 UI · 검증 미적용). `null` = crop 없음 (기본) |
+| `border` | `LineStyle?` | 영구 테두리 선 스타일. `null` = 테두리 없음 (기본). `domain/shape/model` 의 `LineStyle` 재사용 — color(ARGB Int) / width(Points) / dashPattern / capStyle / joinStyle ([Shape Spec](/Docs/Specs/shape/docunote-shape-spec) 참조) |
+| `crop` | `ImageCrop?` | 소스 이미지 crop 영역 — 렌더링(§5.2.1)·crop 편집 UI(§4.2·§5.1)·비-throw advisory 검증(`DocumentValidator.adviseImageCrop`) 전부 적용됨. `null` = crop 없음 (기본) |
 
-**with* builder 계약**: `withBorderColor` / `withBorderWidth` / `withBorderDash` 는 테두리 없음 (`border == null`) 상태에서 기본 `LineStyle` 로 활성 후 해당 속성을 적용합니다. `withBorder(null)` 이 테두리 해제입니다.
+**with* builder 계약**: `withBorderColor` / `withBorderWidth` / `withBorderDash` 는 테두리 없음 (`border == null`) 상태에서 기본 `LineStyle` 로 활성 후 해당 속성을 적용합니다. `withBorder(null)` 이 테두리 해제입니다. `withCrop` 은 `crop` 만 교체하며 `border` 는 `copy()` 로 보존합니다.
 
 **ImageCrop 의미론**: 정규화 분율 (0.0 ~ 1.0) 좌표 — 소스 비트맵 픽셀 해상도와 무관하게 crop 영역을 표현 (전체 이미지 = `(0, 0, 1, 1)`). transform (스케일/회전) 과 직교. 의미 계약 (적용 시점 기준): `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0`.
 
-### 2.5 ImageByteSourceResolver (interface)
+**계약 강제 정책**: `ImageCrop` 의 `init` 은 계약을 검증하지 않는다 (non-throwing) — 계약 범위 밖 malformed 값도 그대로 흡수하여, 구버전/외부 `.dnote` 역직렬화 시 로드 실패 없이 forward 호환(Loose)을 보존한다. 계약 clamp / 정규화 / fold 는 생산자(Application — `ImageCropGeometry`, §4.2) 책임이며, 로드된 값의 계약 위반 진단은 `DocumentValidator.adviseImageCrop` 이 비-throw advisory 로만 보고한다(throw 없음).
+
+**crop 이 wire·렌더링·편집에서 실제로 소비되는 경로**:
+
+| 소비 지점 | 동작 |
+|---|---|
+| 렌더링 (committed) | `ImageRendererImpl.render` 가 `style.crop` 을 소스 픽셀 `Rect` 로 사상해 `drawBitmap` 의 `src` 인자로 부분영역만 그린다 (§5.2.1) |
+| 렌더링 (편집-중 프리뷰) | `ImageRendererImpl.renderCropPreview` 가 `ImageCropGeometry.uncrop` 으로 full-source frame 을 역산해 전체 소스 + dim overlay + crop 창을 그린다 (§5.1) |
+| 편집 | `ElementTransformController.enterCropMode` / `.crop` / `.commitCrop` / `.cancelCrop` 이 crop 세션 상태 전이 + 커밋 시 `ImageCropGeometry` 산식으로 `bounds`/`style.crop` 을 갱신한다 (§4.2·§4.4) |
+| 모델 builder | `ImageStyle.withCrop` |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageStyle` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:renderCropPreview` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:adviseImageCrop`
+
+### 2.5 ImageByteSourceResolver (interface) [목표 설계]
 
 **패키지**: `com.starpiece.docunote.domain.image`
 
@@ -297,7 +331,9 @@ interface ImageByteSourceResolver {
 
 **`android.*` 의존 0**: `ByteArray` (kotlin/JVM 표준)만 사용. Domain Layer platform-agnostic 정책 준수.
 
-### 2.6 ImageByteSink (interface)
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSourceResolver`
+
+### 2.6 ImageByteSink (interface) [목표 설계]
 
 **패키지**: `com.starpiece.docunote.domain.image`
 
@@ -317,11 +353,39 @@ interface ImageByteSink {
 
 **DIP 구조**: `ImageByteSourceResolver` (read) + `ImageByteSink` (write) 로 read/write 책임을 ISP 분리. 구현체 `MediaBytesStore`가 양쪽 interface를 통합 구현.
 
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSink`
+
+### 2.7 Inbound — 제공하는 API [계약]
+
+본 모듈이 다른 모듈에 노출하는 공개 표면입니다. §2.1·§2.5·§2.6 의 Domain interface 외에, 다른 계층의 공개 API 는 소유 절로 링크만 흡수합니다 (규율 1 — 절 신설이 아니라 흡수).
+
+| API | 계약 요약 | 코드 대응 |
+|---|---|---|
+| `ImageEngine.buildImage` | referenceKey/MIME/픽셀크기/DPI → immutable `ImageElement` builder (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:buildImage` |
+| `ImageByteSourceResolver.resolveBytes` | referenceKey → raw byte read-only 조회 (§2.5) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:resolveBytes` |
+| `ImageByteSink.storeBytes` | referenceKey → raw byte 등록 (§2.6) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:storeBytes` |
+| `MediaBytesStore` 공개 API | in-memory byte store (resolveBytes/storeBytes/removeBytes/clear/keys/size) — §3.1 이 계약 표 소유 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` |
+| `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
+| `ImageViewModel` 공개 API | 삽입/선택/변환/crop/스타일 편집 — §4.4 가 계약 표 소유 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
+
+### 2.8 Outbound — 의존하는 타 모듈 API [계약]
+
+| 의존 API | 소유 | 코드 대응 |
+|---|---|---|
+| `CoordinateSystem.pixelToEMU` / `.emuToPixel` / `.pointToPixel` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
+| `RectEMU` / `ElementTransform` / `HandlePosition` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` |
+| `PageElement` / `ImageElement` / `ElementId` / `DomainInvariantViolation` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
+| `LineStyle` / `LineDash` (`ImageStyle.border` 재사용) | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:LineStyle` |
+| `EditorCommand.AddOverlay` / `.RemoveOverlay` / `.ReplaceOverlay`, dispatch 계약 | [Overview](/Docs/Overview) §5.4 · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
+| `LayoutEngine.resolveCaretPosition` (삽입 대상 페이지 소비 시점 해상) | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) · [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
+| `LayoutEngine.hitTestOverlay` (element hit test) | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
+| `ElementTransformController` / `ElementControllerSet` (공통 조작 SSoT — Shape 와 공유) | [Overview](/Docs/Overview) §5.4 (문서 없음, 코드가 정본) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` |
+
 ---
 
-## 3. Data Layer
+## 3. Data Layer [목표 설계]
 
-### 3.1 MediaBytesStore
+### 3.1 MediaBytesStore [목표 설계]
 
 **패키지**: `com.starpiece.docunote.data.image`
 
@@ -359,11 +423,13 @@ class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
 
 **메모리 정책**: 단순 in-memory store. Document close / 다른 문서 진입 시 명시적 `clear` 호출 필요 (Editor scope close 시점). LRU 제한 / disk cache fallback은 후속 영역.
 
-### 3.2 .dnote media/ 디렉토리 통합
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore`
+
+### 3.2 .dnote media/ 디렉토리 통합 [목표 설계]
 
 `.dnote` ZIP 컨테이너 안 `media/` 디렉토리에 이미지 바이너리가 저장된다.
 
-**referenceKey 명명 규칙**: `media/img-{uuid}.{ext}` (`.dnote` v2.1 section 6.6.4)
+**referenceKey 명명 규칙**: `media/img-{uuid}.{ext}` ([.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §6.6.4)
 
 | ext | MIME |
 |-----|------|
@@ -385,13 +451,13 @@ class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
 
 ---
 
-## 4. Application Layer
+## 4. Application Layer [목표 설계]
 
-### 4.1 ImageViewModel
+### 4.1 ImageViewModel [목표 설계]
 
 **패키지**: `com.starpiece.docunote.application.viewmodel`
 
-**책임**: 이미지 삽입/선택/이동/크기 조절/회전/삭제의 상태 머신 관리. SAF Content URI 로딩, ImageEngine 위임, EditorViewModel dispatch 통합.
+**책임 분리**: 공통 조작(선택/이동/크기 조절/회전/crop/삭제 + dispatch 환류 + 선택 상태)은 `ElementTransformController<ImageElement>` 가 단일 소유(SSoT)하며, `ImageViewModel` 은 controller 를 멤버로 보유하고 공통 표면을 forwarding 한다. ViewModel 잔존 책임은 이미지 *고유* 영역이다 — 이미지 삽입(생성)과 선택 이미지 스타일 변경.
 
 ```kotlin
 class ImageViewModel(
@@ -407,52 +473,91 @@ class ImageViewModel(
 
 | 의존 | 타입 | 역할 |
 |------|------|------|
-| `imageEngine` | `ImageEngine` (interface) | ImageElement 빌드 (DIP) |
-| `editorViewModel` | `EditorViewModel` | EditorCommand dispatch + Document SSoT |
+| `imageEngine` | `ImageEngine` (interface) | ImageElement 빌드 (DIP), insertImage 전용 |
+| `editorViewModel` | `EditorViewModel` | EditorCommand dispatch + Document SSoT (controller 생성자로도 전달) |
 | `contentResolver` | `ContentResolver` | SAF Content URI 해석 |
 | `dpi` | `Float` | 화면 DPI (EMU 변환용) |
 | `imageByteSink` | `ImageByteSink` (interface) | byte 등록 (DIP). 기본값: `NOOP` |
 
-### 4.2 상태 머신 (ImageMode)
+**controller 멤버**: 생성자 스코프 안에서 `ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, viewModelScope)` 를 VM-local 로 생성해 보유한다 (Koin 배선 무변경).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel`
+
+### 4.2 상태 머신 [계약]
+
+이미지의 상태는 **두 독립 축**으로 구성된다 — 삽입(생성) 상태와 조작(선택 이후) 상태는 서로 다른 라이프사이클이라 단일 enum 으로 묶지 않는다.
+
+**`ImageInsertMode` — 삽입 라이프사이클**:
 
 ```mermaid
 stateDiagram-v2
     [*] --> IDLE
-    IDLE --> INSERTING: insertImage()
+    IDLE --> INSERTING: insertImage() 진입
     INSERTING --> IDLE: 삽입 완료/실패
-    IDLE --> SELECTED: selectImage()
-    SELECTED --> IDLE: deselectImage() /<br/>deleteSelectedImage()
-    SELECTED --> MOVING: moveSelectedImage()
-    SELECTED --> RESIZING: resizeSelectedImage()
-    SELECTED --> ROTATING: rotateSelectedImage()
-    MOVING --> SELECTED: finishTransform()
-    RESIZING --> SELECTED: finishTransform()
-    ROTATING --> SELECTED: finishTransform()
 ```
 
 | 상태 | 설명 |
 |------|------|
-| `IDLE` | 초기 상태, 이미지 조작 없음 |
+| `IDLE` | 삽입 없음 |
 | `INSERTING` | 이미지 삽입 진행 중 (URI 로딩 -> media/ 분리 -> Document 추가) |
-| `SELECTED` | 이미지 선택됨 (핸들 표시) |
-| `MOVING` | 선택된 이미지 이동 중 |
-| `RESIZING` | 선택된 이미지 크기 조절 중 |
-| `ROTATING` | 선택된 이미지 회전 중 |
 
-### 4.3 StateFlow 노출
+`ImageViewModel` 이 VM-local `MutableStateFlow(ImageInsertMode.IDLE)` 로 소유한다.
 
-| StateFlow | 타입 | 설명 |
-|-----------|------|------|
-| `imageMode` | `StateFlow<ImageMode>` | 현재 이미지 모드 |
-| `selectedImageId` | `StateFlow<ElementId?>` | 선택된 이미지 ID |
-| `selectedImageElement` | `StateFlow<ImageElement?>` | 선택된 이미지 element |
-| `allImageElements` | `StateFlow<List<ImageElement>>` | Document 내 모든 ImageElement 집계 (UI 렌더링 source) |
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode`
 
-`allImageElements`는 `editorViewModel.document` Flow를 `map`하여 모든 `Page.overlays`에서 `ImageElement`를 수집. `SharingStarted.Eagerly`로 즉시 수집 시작.
+**`ElementTransformMode` — 조작(선택 이후) 라이프사이클**:
 
-### 4.4 공개 API
+Image/Shape 공통 조작 상태 머신 — `application/viewmodel/element` 소속 단일 enum ([Shape Spec](/Docs/Specs/shape/docunote-shape-spec) 과 공유). Image 는 `CROPPING` 상태를 실사용하는 유일한 소비자다 (Shape 는 이 variant 로 전이하지 않는다).
 
-#### insertImage
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> SELECTED: select()
+    SELECTED --> IDLE: deselect() / delete()
+    SELECTED --> MOVING: move() 진행
+    SELECTED --> RESIZING: resize() 진행
+    SELECTED --> ROTATING: rotate() 진행
+    SELECTED --> CROPPING: enterCropMode()
+    MOVING --> SELECTED: finishTransform() / cancelTransform()
+    RESIZING --> SELECTED: finishTransform() / cancelTransform()
+    ROTATING --> SELECTED: finishTransform() / cancelTransform()
+    CROPPING --> SELECTED: commitCrop() / cancelCrop()
+```
+
+| 상태 | 설명 |
+|------|------|
+| `IDLE` | 초기 상태, element 조작 없음 |
+| `SELECTED` | element 선택됨 (핸들 표시) |
+| `MOVING` | 선택된 element 이동 중 (drag) |
+| `RESIZING` | 선택된 element 크기 조절 중 (handle drag) |
+| `ROTATING` | 선택된 element 회전 중 (rotation handle drag) |
+| `CROPPING` | 선택된 Image 를 crop 편집 중 (crop 핸들 drag + 편집-중 프리뷰) — Image 전용 |
+
+`isTransforming` — MOVING/RESIZING/ROTATING/CROPPING 이면 true 인 미커밋 ephemeral 판정 단일 술어. `ElementTransformController` 가 `mode: StateFlow<ElementTransformMode>` 로 소유한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode`
+
+### 4.3 StateFlow 노출 [계약]
+
+| StateFlow | 타입 | 소유 | 설명 |
+|-----------|------|------|------|
+| `insertMode` | `StateFlow<ImageInsertMode>` | ImageViewModel (VM-local) | 삽입 상태 (§4.2.1) |
+| `imageMode` | `StateFlow<ElementTransformMode>` | ElementTransformController (forward) | 조작 상태 (§4.2.2) |
+| `selectedImageId` | `StateFlow<ElementId?>` | ElementTransformController (forward) | 선택된 이미지 ID |
+| `selectedImageElement` | `StateFlow<ImageElement?>` | ElementTransformController (forward) | 선택된 이미지 element (핸들 SSoT) |
+| `allImageElements` | `StateFlow<List<ImageElement>>` | ElementTransformController (forward) | Document 내 모든 ImageElement 집계 (UI 렌더링 source) |
+| `imageEphemeralOwnerPageId` | `StateFlow<PageId?>` | ElementTransformController (forward) | 선택 이미지의 ephemeral owner PageId — cross-page 재귀속 override 채널 |
+| `contextMenuRequest` | `StateFlow<ContextMenuRequest?>` | ElementTransformController (forward) | longpress context menu 요청 신호 |
+
+`allImageElements` 는 `editorViewModel.document` Flow 를 controller 내부에서 `map` 하여 모든 `Page.overlays` 에서 `ImageElement` 를 수집한다. ViewModel 은 자체 선택/조작 MutableStateFlow 를 보유하지 않는다 (이중 소유 차단) — `insertMode` 만 유일한 VM-local 예외다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController`
+
+### 4.4 공개 API [계약]
+
+**변형 dispatch 규범**: 이동/크기 조절/회전/crop 커밋 등 모든 element 변형은 `ElementTransformController` 의 begin → op → finish 라이프사이클을 거쳐 단일 `EditorCommand.ReplaceOverlay` dispatch 로 정합된다. dispatch 자체의 규범(4-step atomic transaction, Undo/Redo/autoSave/version 통합)은 [Overview](/Docs/Overview) §5.4 · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11 이 소유하며, 본 절은 재선언하지 않는다.
+
+#### insertImage [계약]
 
 ```kotlin
 fun insertImage(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {})
@@ -460,7 +565,7 @@ fun insertImage(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {})
 
 **비동기 처리 흐름** (viewModelScope.launch):
 
-1. `imageMode = INSERTING`
+1. `insertMode = INSERTING`
 2. Content URI -> `readBytesAndMetadata(uri)` [Dispatchers.IO]
    - `contentResolver.openInputStream(uri)` -> `readBytes()` (single-pass)
    - `BitmapFactory.Options.inJustDecodeBounds = true`로 픽셀 크기 추출 (Bitmap 할당 0)
@@ -468,28 +573,43 @@ fun insertImage(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {})
 3. `generateReferenceKey(mimeType)` -> `media/img-{uuid}.{ext}`
 4. `imageByteSink.storeBytes(referenceKey, bytes)` (dispatch 직전 등록)
 5. `imageEngine.buildImage(referenceKey, mime, width, height, dpi)` -> `ImageElement`
-6. `editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.CaretDisplayPage, element))` — 삽입 대상 페이지는 호출자 인자가 아니라 **도메인이 dispatch 시점에 커서 표시 페이지 권위로 해상**한다 (`LayoutEngine.resolveCaretPosition`, editor Spec §5.2). ViewModel 은 대상 산출에 관여하지 않는다
-7. `imageMode = IDLE`, `onComplete(success)` 호출 — `success` 는 5~6 단계까지 도달했는지 여부이며, 메타데이터·바이트 추출 실패나 예외로 중단되면 `false` 다. 호출자는 이 값으로 성공/실패 문면을 분기한다 (실패 경로가 성공 문면을 남기지 않게 하는 관측성 계약).
+6. `editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.CaretDisplayPage, element))` — 삽입 대상 페이지는 호출자 인자가 아니라 **도메인이 dispatch 시점에 커서 표시 페이지 권위로 해상**한다 (`LayoutEngine.resolveCaretPosition`, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)). ViewModel 은 대상 산출에 관여하지 않는다
+7. `insertMode = IDLE`, `onComplete(success)` 호출 — `success` 는 5~6 단계까지 도달했는지 여부이며, 메타데이터·바이트 추출 실패나 예외로 중단되면 `false` 다. 호출자는 이 값으로 성공/실패 문면을 분기한다.
 
-#### selectImage / deselectImage
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:insertImage`
+
+#### selectImage / deselectImage [계약]
 
 ```kotlin
 fun selectImage(imageId: ElementId)
 fun deselectImage()
 ```
 
-`selectImage`: Document traversal로 ImageElement 조회 -> `SELECTED` 모드 전환.
-`deselectImage`: 선택 해제 -> `IDLE` 모드 전환.
+`ElementTransformController.select` / `.deselect` 의 thin forward. crop 편집 중(CROPPING) 이 시점에 진입하면 `ElementTransformController.commitCrop` 을 선행 호출해 진행 중 crop 세션을 단일 ReplaceOverlay 로 커밋한 뒤 선택을 전환/해제한다 (crop 종료 트리거 — '타 element select'·'deselect'). CROPPING 이 아니면 `commitCrop` 은 no-op.
 
-#### deleteSelectedImage
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:selectImage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:deselectImage`
+
+#### deleteSelectedImage [계약]
 
 ```kotlin
 fun deleteSelectedImage()
 ```
 
-`EditorCommand.RemoveOverlay` dispatch. EditorEngine의 4-step atomic transaction 경유 (Undo/Redo/autoSave/version 통합 자동 보장). Owner pageId는 `Document.pages` traversal로 식별 (PermanentPage만 hit -- EphemeralPage는 I-EP1 invariant으로 overlays 항상 empty).
+`ElementTransformController.delete` 위임 — 단일 `EditorCommand.RemoveOverlay` dispatch + deselect.
 
-#### moveSelectedImage / resizeSelectedImage / rotateSelectedImage
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:deleteSelectedImage`
+
+#### dismissContextMenu [계약]
+
+```kotlin
+fun dismissContextMenu()
+```
+
+`ElementTransformController.dismissContextMenu` 위임 (`contextMenuRequest` 를 null 로 set).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:dismissContextMenu`
+
+#### moveSelectedImage / resizeSelectedImage / rotateSelectedImage [계약]
 
 ```kotlin
 fun moveSelectedImage(deltaX: Long, deltaY: Long)
@@ -497,62 +617,59 @@ fun resizeSelectedImage(handle: HandlePosition, deltaX: Long, deltaY: Long)
 fun rotateSelectedImage(angleDelta: Float)
 ```
 
-모두 `ElementTransform.combine`으로 기존 transform에 delta를 결합한 후 immutable copy-on-write로 새 `ImageElement` 인스턴스 산출 -> `editorViewModel.setDocument` 직접 갱신.
+toolbar / 비-drag 단일 호출용 — `beginTransform()` → op → `finishTransform()` 을 한 번에 수행해 단일 `ReplaceOverlay` dispatch 로 정합한다 (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 구동). resize 는 grab 스냅샷 기반 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정으로 bounds 를 재산출한다 (scale identity 유지).
 
-**resizeSelectedImage 알고리즘**:
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:moveSelectedImage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:resizeSelectedImage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:rotateSelectedImage`
 
-1. 회전된 이미지의 경우 화면 공간 delta를 로컬 geometry 공간으로 역회전
-2. `HandlePosition.deltaXSign` / `deltaYSign`으로 핸들 방향 통일
-3. `calculateAspectRatioScale`로 종횡비 유지 스케일 계산
-   - Corner 핸들: X/Y 스케일 중 큰 값으로 균등 스케일
-   - Edge 핸들: 해당 축 스케일만 적용 (균등)
-   - 최소 스케일: 0.1
+#### beginImageCrop / commitImageCrop / cancelImageCrop [계약]
 
-#### finishTransform
+crop 세션 API 3종 — `ElementTransformController` 의 crop 세션 라이프사이클 forward.
 
 ```kotlin
-fun finishTransform()
+fun beginImageCrop()
+fun commitImageCrop()
+fun cancelImageCrop()
 ```
 
-드래그 완료 시 호출. `MOVING`/`RESIZING`/`ROTATING` -> `SELECTED` 전환.
+- `beginImageCrop` — `ElementTransformController.enterCropMode` forward. 선택 이미지를 `CROPPING` 으로 전환 (dispatch 0). 진입 후 crop 핸들 drag 는 입력 레이어가 controller 를 프레임별로 직접 구동(`controller.crop`)하며, 세션 커밋은 `commitImageCrop` 이 단독 담당한다.
+- `commitImageCrop` — `ElementTransformController.commitCrop` forward. **패널 crop 토글 off** 트리거가 호출한다 (deselect/타 element select 트리거는 `selectImage`/`deselectImage` 가 직접 선행 호출하므로 본 메서드를 경유하지 않는다). 세션 내 변경이 있으면 단일 `ReplaceOverlay` 로 커밋하고 `SELECTED` 로 복귀 — 다중 핸들 drag 세션이 단일 Undo entry 로 통합된다. CROPPING 이 아니면 no-op.
+- `cancelImageCrop` — `ElementTransformController.cancelCrop` forward. 진입 시점 상태로 ephemeral 을 원복하고 `SELECTED` 로 복귀 (dispatch 0). crop 핸들 drag 도중의 mid-drag 취소(세션 유지)와 달리 세션 전체를 취소한다.
 
-#### updateSelectedImageStyle
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:beginImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:commitImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelImageCrop`
+
+#### updateSelectedImageStyle [계약]
 
 ```kotlin
 fun updateSelectedImageStyle(style: ImageStyle)
 ```
 
-선택된 이미지의 `style` 을 교체합니다 (테두리 패널 편집 commit 진입점).
+선택된 이미지의 `style` 을 교체합니다 (테두리/crop 패널 편집 commit 진입점).
 
-1. **선두 null-guard**: 선택된 이미지가 없으면 silent no-op (emit ↔ deselect race 방어).
-2. **내용-동일 dirty-guard**: `element.style == style` (ImageStyle data class 구조적 equality) 이면 no-op — 무변경 commit (같은 값 재탭 포함) 의 Undo entry 오염 차단. element 전체 비교가 아닌 `ImageStyle` equality 만 사용합니다.
-3. **전 필드 명시 재생성**: `style` 만 교체한 새 `ImageElement` 산출 (`id` / `bounds` / `zOrder` / `referenceKey` / `mimeType` / `transform` 보존).
+1. **선두 null-guard**: 선택된 이미지가 없으면 silent no-op.
+2. **내용-동일 dirty-guard**: `element.style == style` (`ImageStyle` data class 구조적 equality) 이면 no-op — 무변경 commit 의 Undo entry 오염 차단.
+3. **전 필드 명시 재생성**: `style` 만 교체한 새 `ImageElement` 산출 (`id`/`bounds`/`zOrder`/`referenceKey`/`mimeType`/`transform` 보존).
 4. **replace 경유 단일 dispatch**: `ElementTransformController.replace` 를 통해 `EditorCommand.ReplaceOverlay` 1회 dispatch — Undo/Redo/autoSave/version 통합 자동 보장 + 선택/핸들 캐시 동기 갱신.
 
-**Undo 입도**: commit 1회 = `ReplaceOverlay` 1회 = Undo 1 entry. drag 중간값은 dispatch 되지 않습니다 (chrome 의 commit-시점 단일 emit 과 합산 — [editor spec](/Docs/Specs/editor/docunote-editor-spec-v0.13) §11.5).
+**Undo 입도**: commit 1회 = `ReplaceOverlay` 1회 = Undo 1 entry. drag 중간값은 dispatch 되지 않습니다 (chrome 의 commit-시점 단일 emit 과 합산 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.5).
 
-#### findImageAt (히트 테스트)
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:updateSelectedImageStyle`
 
-```kotlin
-fun findImageAt(x: Long, y: Long): ElementId?
-```
+#### hit test [계약]
 
-Document 전체 traversal + bounds 포함 검사. Z-order 상위 (최신 추가) 우선. page-local EMU 좌표 입력.
+이미지 element 의 hit test 는 ViewModel 공개 API 가 아니다 — Presentation 합성 site 가 `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal)` (도메인 zOrder 최상위 1개 판정) 을 `ElementControllerSet.resolve` 로 감싸 Shape/Image 공용으로 소비한다 (§2.8 Outbound). `ImageViewModel` 자체는 hit test 메서드를 노출하지 않는다.
 
-### 4.5 Private Helpers
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve`
+
+### 4.5 Private Helpers [목표 설계]
+
+이미지 삽입 고유 helper 만 ViewModel 이 보유한다 — 공통 조작(선택/이동/크기/회전/crop/삭제)의 helper 는 전부 `ElementTransformController`/`ImageElementRebuilder`/`ImageCropGeometry` 로 이관됐다.
 
 | 헬퍼 | 역할 |
 |------|------|
-| `collectAllImageElements(document)` | 모든 Page.overlays에서 ImageElement 수집 |
-| `findImageElement(document, imageId)` | Document traversal로 ImageElement 단건 조회 |
-| `replaceImageElement(updated)` | Page.overlays 내 ImageElement copy-on-write 교체 -> `editorViewModel.setDocument` |
-| `mapOverlay(document, elementId, transformer)` | Document immutable 변환 (overlay 교체) |
-| `buildPageWithOverlays(page, newOverlays)` | PermanentPage 재구성 (overlays 교체) |
 | `readBytesAndMetadata(uri)` | SAF URI -> MIME + 픽셀 크기 + raw bytes 추출 [IO thread] |
 | `generateReferenceKey(mimeType)` | `media/img-{uuid}.{ext}` 명명 규칙 발급 |
-| `calculateAspectRatioScale(handle, dx, dy, image)` | 종횡비 유지 스케일 계산 |
 
-### 4.6 SSoT 상수
+### 4.6 SSoT 상수 [목표 설계]
 
 | 상수 | 값 | 설명 |
 |------|-----|------|
@@ -560,9 +677,9 @@ Document 전체 traversal + bounds 포함 검사. Z-order 상위 (최신 추가)
 
 ---
 
-## 5. Presentation Layer
+## 5. Presentation Layer [목표 설계]
 
-### 5.1 ImageRenderer (interface)
+### 5.1 ImageRenderer (interface) [계약]
 
 **패키지**: `com.starpiece.docunote.presentation.rendering`
 
@@ -572,17 +689,21 @@ Document 전체 traversal + bounds 포함 검사. Z-order 상위 (최신 추가)
 interface ImageRenderer {
     fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
     fun renderHandles(canvas: Canvas, element: ImageElement)
+    fun renderCropPreview(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
 }
 ```
 
 | 메서드 | 책임 |
 |--------|------|
-| `render` | ImageElement 렌더링 (Bitmap 디코딩 + Transform 적용 + placeholder fallback) |
+| `render` | committed `ImageElement` 렌더링 (Bitmap 디코딩 + Transform 적용 + `style.crop` 부분영역 clip + placeholder fallback) |
 | `renderHandles` | 선택된 이미지의 편집 핸들 렌더링 (8 ResizeHandle + 1 RotationHandle) |
+| `renderCropPreview` | crop 편집-중 프리뷰 렌더링 — `render` 와 divergent 한 편집 전용 경로: full-source frame `F` 를 `bounds`+`style.crop` 으로부터 역산(`ImageCropGeometry.uncrop`)해 전체 소스 + crop 창 밖 dim overlay + crop 창 outline + crop 조정 핸들을 그린다. `render`/`renderHandles` 시그니처·committed draw 경로는 변경하지 않는다(SRP) |
 
 **매체 시각 동등성**: Editor / Thumbnail / PDF 매체 모두 동일 `ImageElement` 입력에 대해 시각 동등 결과 보장.
 
-### 5.2 ImageRendererImpl
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer`
+
+### 5.2 ImageRendererImpl [목표 설계]
 
 **패키지**: `com.starpiece.docunote.presentation.image.rendering`
 
@@ -602,18 +723,21 @@ class ImageRendererImpl(
 | `dpi` | 화면 DPI (EMU -> Pixel 변환용) |
 | `imageByteSourceResolver` | referenceKey -> raw byte 조회 (DIP). 기본값: `EMPTY` |
 
-#### 5.2.1 렌더링 알고리즘 (render / renderImageElement)
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:ImageRendererImpl`
+
+#### 5.2.1 렌더링 알고리즘 (render / renderImageElement) [목표 설계]
 
 1. **좌표 변환**: `CoordinateSystem.emuToPixel`로 `ImageElement.bounds` (RectEMU, Long) -> pixel (Float) 변환
 2. **Bitmap 캐시 조회**: `imageBitmapCache.get(referenceKey, byteSource)`. byteSource lambda가 cache miss 시에만 `imageByteSourceResolver.resolveBytes(referenceKey)` 호출
-3. **Transform 적용**: `CanvasTransformHelper.withElementTransform`으로 `element.transform` Canvas 적용 (Scale -> Rotate -> Translate 순)
-4. **렌더링**: Bitmap 존재 시 `Canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)`, null 시 placeholder 렌더링
-5. **테두리** (`style.border` non-null 시, bitmap non-null 분기 한정): `drawBitmap` 직후 `LinePaintConfigurator.configure(borderPaint, border, dpi)` -> `Canvas.drawRect(dstRect, borderPaint)`
+3. **Transform 적용**: `CanvasTransformHelper.withElementTransform`으로 `element.transform` Canvas 적용 (pivot = `element.bounds` 중심 — crop 적용 시에도 가시 crop-window 중심이 pivot이라 편집 프리뷰·핸들·hit 판정과 정합)
+4. **crop 클립**: `element.style.crop` non-null 이면 정규화 분율을 소스 픽셀 `Rect` 로 사상(`cropToSrcRect`)해 `drawBitmap` 의 `src` 인자로 넘긴다 — null 이면 `src == null` (전체 소스)
+5. **렌더링**: Bitmap 존재 시 `Canvas.drawBitmap(bitmap, src, dstRect, bitmapPaint)`, null 시 placeholder 렌더링
+6. **테두리** (`style.border` non-null 시, bitmap non-null 분기 한정): `drawBitmap` 직후 `LinePaintConfigurator.configure(borderPaint, border, dpi)` -> `Canvas.drawRect(dstRect, borderPaint)`
    - `withElementTransform` 블록 내부 — 회전된 이미지의 테두리가 자동 회전 정합
    - 두께는 Points -> `CoordinateSystem.pointToPixel` (생성자 주입 `dpi`) 변환 — `LinePaintConfigurator` 가 단일 변환 지점 (§5.5). Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유 (DPI 만 매체별 주입)
    - `STROKE` `drawRect` 는 stroke 중심 정렬 — Shape 외곽선 / HandleRenderer 와 동일 거동
 
-#### 5.2.2 Placeholder 렌더링
+#### 5.2.2 Placeholder 렌더링 [목표 설계]
 
 Bitmap 디코딩 실패 시 시각적 fallback.
 
@@ -633,7 +757,7 @@ Bitmap 디코딩 실패 시 시각적 fallback.
 | `PLACEHOLDER_STROKE_COLOR_HEX` | `#CCCCCC` | placeholder 테두리/X 색상 |
 | `PLACEHOLDER_STROKE_WIDTH_PX` | `2f` | placeholder stroke 두께 (px) |
 
-#### 5.2.3 편집 핸들 렌더링 (renderHandles)
+#### 5.2.3 편집 핸들 렌더링 (renderHandles) [목표 설계]
 
 `HandleRenderer`에 위임. `HandleRenderer.renderHandles(canvas, bounds, transform, dpi)` 호출.
 
@@ -643,7 +767,7 @@ Bitmap 디코딩 실패 시 시각적 fallback.
 
 **Shape/Image 통합 SSoT**: ShapeRendererImpl과 동일 HandleRenderer 위임 path를 통해 동일 핸들 시각 보장.
 
-#### 5.2.4 Paint 풀링 (GC 압력 제거)
+#### 5.2.4 Paint 풀링 (GC 압력 제거) [목표 설계]
 
 | Paint | 용도 |
 |-------|------|
@@ -654,7 +778,7 @@ Bitmap 디코딩 실패 시 시각적 fallback.
 
 재사용 `RectF` (`dstRect`) -- 매 렌더링 호출마다 새 인스턴스 생성 방지.
 
-### 5.3 ImageBitmapCache
+### 5.3 ImageBitmapCache [목표 설계]
 
 **패키지**: `com.starpiece.docunote.presentation.image.cache`
 
@@ -695,7 +819,9 @@ class ImageBitmapCache {
 
 **DI 등록**: `single` (process 전역 1 인스턴스). 모든 ImageRenderer가 동일 캐시 공유.
 
-### 5.4 ImageLayer (Composable)
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`
+
+### 5.4 ImageLayer (Composable) [목표 설계]
 
 **패키지**: `com.starpiece.docunote.presentation.compose.screens.layers`
 
@@ -723,7 +849,7 @@ fun ImageLayer(
 |---------|------|
 | `selectedImageElement` | 선택된 이미지 (null이면 렌더링 스킵) |
 | `imageEphemeralActive` | 조작 중(release-commit 반영 전) 한정으로 선택 이미지 본체를 ephemeral 소스로 함께 그릴지 게이팅 |
-| `ownerPageTopContentPx` | 선택 이미지 owner page 의 pageTop(content pixel). `Float?` — `null`(owner 미해결)이면 블록 자체가 진입하지 않는다 |
+| `ownerPageTopContentPx` | 선택 이미지 owner page 의 pageTop(content pixel). 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 |
 | `mediaContext` | 매체(Editor / Thumbnail / PDF) 별 DPI / 색상 공간 context |
 | `imageRenderer` | 이미지 렌더러 (EditorDependencies에서 주입) |
 | `transformState` | 줌/패닝 변환 상태 (Content -> Screen 변환). IDENTITY 바인딩 |
@@ -736,7 +862,7 @@ fun ImageLayer(
 3. `canvas.translate(0f, ownerPageTopContentPx)` 로 owner pageTop 주입 (블록 내부 save/restore 로 격리)
 4. `imageRenderer.renderHandles(...)` (및 게이팅에 따라 본체 / crop 프리뷰) 호출
 
-**owner pageTop 미해결 정책**: `ownerPageTopContentPx` 가 `null` 이면 그 프레임의 블록 자체가 진입하지 않는다 — **`0f` fallback 을 두지 않는다**. `0f` 로 대체하면 owner 가 첫 page 인 것처럼 그려져 "1페이지 밴드 오위치" 가 조용히 재생산되므로, 미해결을 nullable 타입으로 표현해 진입 조건을 컴파일 시점에 강제한다 (ShapeLayer 와 동형).
+**owner pageTop 계약**: 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 (진행 중 프리뷰 렌더의 owner 귀속과 pageTop 주입) — `ownerPageTopContentPx` 가 `null`(owner 미해결)이면 그 프레임의 블록 자체가 진입하지 않으며 `0f` fallback 은 두지 않는다는 계약을 포함한다.
 
 **Compose 최적화**:
 
@@ -744,9 +870,11 @@ fun ImageLayer(
 - Paint 풀링 (ImageRendererImpl 내부)
 - 파라미터 변경 시에만 recomposition
 
-### 5.5 공유 유틸리티
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer`
 
-#### CanvasTransformHelper
+### 5.5 공유 유틸리티 [목표 설계]
+
+#### CanvasTransformHelper [목표 설계]
 
 **패키지**: `com.starpiece.docunote.presentation.rendering.util`
 
@@ -759,7 +887,9 @@ fun ImageLayer(
 
 Shape/Image 모듈이 공유.
 
-#### HandleRenderer
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/CanvasTransformHelper.kt:CanvasTransformHelper`
+
+#### HandleRenderer [목표 설계]
 
 **패키지**: `com.starpiece.docunote.presentation.rendering.util`
 
@@ -783,7 +913,9 @@ class HandleRenderer {
 
 Paint 풀링으로 GC 압력 제거. ShapeRendererImpl + ImageRendererImpl이 동일 인스턴스 패턴으로 사용.
 
-#### LinePaintConfigurator
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt:HandleRenderer`
+
+#### LinePaintConfigurator [목표 설계]
 
 **패키지**: `com.starpiece.docunote.presentation.rendering.util`
 
@@ -796,22 +928,24 @@ object LinePaintConfigurator {
 }
 ```
 
-`paint.style` / `paint.isAntiAlias` 는 설정하지 않습니다 (호출측 소유 — 풀링 Paint 가 STROKE + antiAlias 고정 초기화). 변환 규약 (color / pt -> px 두께 / cap·join 매핑 / dash 산식) 의 단일 정의는 [renderer spec v0.10 section 5.6](/Docs/Specs/renderer/docunote-renderer-spec-v0.10) 입니다.
+`paint.style` / `paint.isAntiAlias` 는 설정하지 않습니다 (호출측 소유 — 풀링 Paint 가 STROKE + antiAlias 고정 초기화). 변환 규약 (color / pt -> px 두께 / cap·join 매핑 / dash 산식) 의 단일 정의는 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §5.6 입니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:LinePaintConfigurator`
 
 ---
 
-## 6. 좌표계 및 단위 체계
+## 6. 좌표계 및 단위 체계 [목표 설계]
 
-### 6.1 Page-local EMU bounds
+### 6.1 Page-local EMU bounds [목표 설계]
 
-모든 `ImageElement.bounds`는 Page-local EMU 좌표계로 표현된다. Page 좌상단이 `(0, 0)`.
+모든 `ImageElement.bounds`는 owner page 의 Page-local EMU 좌표계로 표현된다 ([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)). Page 좌상단이 `(0, 0)`. crop 적용 시 `bounds` 는 잘린 부분영역(crop window)을 표현한다 (§2.4).
 
 - `RectEMU` 의 좌표 타입: `Long` (A0 페이지 + multi-page 누적 안전)
 - EMU 변환 SSoT: `CoordinateSystem.EMU_PER_INCH = 914,400` (ISO/IEC 29500)
 - pixel -> EMU: `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`
 - EMU -> pixel: `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`
 
-### 6.2 Bitmap 스케일링
+### 6.2 Bitmap 스케일링 [목표 설계]
 
 **MAX_RENDER_DIMENSION SSoT**: `ImageViewModel.MAX_RENDER_DIMENSION = 2048`
 
@@ -822,7 +956,7 @@ object LinePaintConfigurator {
 | `ImageViewModel.readBytesAndMetadata` | 삽입 시점: 비례 축소된 픽셀 크기로 EMU bounds 산출 |
 | `ImageBitmapCache.calculateInSampleSize` | 렌더링 시점: `inSampleSize` (2의 거듭제곱)으로 Bitmap 다운샘플링 |
 
-### 6.3 ElementTransform 적용 순서
+### 6.3 ElementTransform 적용 순서 [목표 설계]
 
 `ElementTransform` (Scale -> Rotate -> Translate):
 
@@ -844,7 +978,7 @@ Canvas 적용 순서 (`CanvasTransformHelper.withElementTransform`):
 
 ---
 
-## 7. DI Configuration
+## 7. DI Configuration [목표 설계]
 
 ```mermaid
 graph LR
@@ -893,13 +1027,64 @@ graph LR
 
 ---
 
-## 8. 관련 Spec
+## 8. 관련 Spec [위임]
 
 | Spec | 관련 영역 |
 |------|----------|
-| [Domain Model Spec v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) | PageElement sealed hierarchy, ImageElement / ImageStyle / ImageCrop 정의 (section 3.9.3 / section 5.8) |
-| [.dnote Format Spec v2.7](/Docs/Specs/dnote/dnote-format-spec) | media/ 파트 구조, referenceKey 명명 규칙, ImageElement style wire 형상 (section 6.6.4) |
-| [LayoutEngine Spec v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Split/Merge 시 overlay translatedY 사용 (section 8.3 / section 9.3) |
-| [Renderer Spec v0.10](/Docs/Specs/renderer/docunote-renderer-spec-v0.10) | ImageRenderer sub-renderer 정의, 테두리 시각화, LinePaintConfigurator 공유 유틸 |
-| [Shape Spec v0.2](/Docs/Specs/shape/docunote-shape-spec) | LineStyle / LineDash 타입 정의 (ImageStyle.border 재사용) |
-| [Editor Spec v0.13](/Docs/Specs/editor/docunote-editor-spec-v0.13) | Image 선택 중 insert 탭 스타일 라우팅 (section 11.5) |
+| [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | PageElement sealed hierarchy, ImageElement / ImageStyle / ImageCrop 정의 (§3.9.3 / §5.8) |
+| [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | media/ 파트 구조, referenceKey 명명 규칙, ImageElement style wire 형상 (§6.6.4) |
+| [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Split/Merge 시 overlay translatedY 사용, hitTestOverlay |
+| [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | ImageRenderer sub-renderer 정의, 테두리 시각화, LinePaintConfigurator 공유 유틸, owner pageTop 계약 (§18) |
+| [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | LineStyle / LineDash 타입 정의 (ImageStyle.border 재사용), ElementTransformMode 공유 |
+| [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | 명령 dispatch 계약 (§11), Image 선택 중 insert 탭 스타일 라우팅 (§11.5) |
+
+---
+
+## 9. 모듈 용어 [계약]
+
+| 용어 | 정의 |
+|---|---|
+| referenceKey | `.dnote` media/ 파트 entry key(`media/img-{uuid}.{ext}`) — 이미지 바이너리를 가리키는 참조 문자열 (§3.2) |
+| crop 정규화 분율 | 소스 비트맵 픽셀 해상도와 무관한 (0..1) 좌표계로 표현된 crop 영역 — `ImageCrop` (§2.4) |
+| full-source frame (F) | committed crop 상태의 `bounds`(잘린 부분영역)로부터 역산한, 소스 이미지 전체가 놓일 가상 프레임 — crop 재편집 프리뷰의 기준 (§5.1, `ImageCropGeometry.uncrop`) |
+| `ImageInsertMode` | 이미지 *삽입* 라이프사이클 전용 2상태(IDLE/INSERTING) — 조작 상태(`ElementTransformMode`)와 분리 보유 (§4.2.1) |
+| `ElementTransformMode` | Image/Shape 공통 조작 상태 머신(IDLE/SELECTED/MOVING/RESIZING/ROTATING/CROPPING) — [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) 과 공유. `CROPPING` 은 Image 전용 (§4.2.2) |
+| owner pageTop | 선택 element 가 귀속된 page 의 content-pixel Y 오프셋 — 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 (§5.4) |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode`
+
+## 10. 관련 ADR [위임]
+
+| ADR | 관계 |
+|---|---|
+| [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | 직접 — `ImageElement.bounds` 가 owner PermanentPage 의 page-local EMU 좌표계를 사용하는 근거 (§6.1) |
+| [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 직접 — `insertImage` 의 삽입 대상 페이지가 커서(`pageId` 미보유) 가 아닌 dispatch 시점 도메인 해상(`Target.CaretDisplayPage`)으로 결정되는 계약의 근거 (§4.4) |
+
+## 11. 관련 코드 위치 [계약]
+
+| 코드 위치 | 역할 |
+|---|---|
+| `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt` | 이미지 빌더 엔진 interface (§2.1) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngineImpl.kt` | `ImageEngine` 표준 구현 (§2.2) |
+| `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt` | `PageElement` sealed 자식, immutable element 모델 (§2.3) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt` | `ImageStyle` / `ImageCrop` — 테두리 + crop 스타일 모델 (§2.4) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt` | referenceKey → byte read-only 조회 interface (§2.5) |
+| `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt` | referenceKey → byte write interface (§2.6) |
+| `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt` | in-memory byte store 구현 (§3.1) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt` | 이미지 삽입 + 스타일 편집 ViewModel + `ImageInsertMode` (§4.1·§4.2.1·§4.4) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` | 선택/이동/크기/회전/crop/삭제 공통 조작 SSoT — Shape 와 공유 (§4.2.2·§4.3·§4.4) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt` | 공통 조작 상태 머신 enum (§4.2.2) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageElementRebuilder.kt` | Image 전용 변형 geometry 재구성 |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt` | crop geometry 산식 SSoT (§2.4) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt` | Shape/Image 공용 hit test 합성 (`resolve`, §4.4) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt` | 이미지 sub-renderer interface (§5.1) |
+| `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt` | `ImageRenderer` 표준 구현 — render/renderHandles/renderCropPreview (§5.2) |
+| `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt` | Bitmap LRU 캐시 (§5.3) |
+| `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt` | 선택 이미지 핸들/프리뷰 Composable (§5.4) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/CanvasTransformHelper.kt` | Element/Viewport transform 공유 유틸 (§5.5) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt` | 편집 핸들 공유 렌더러 (§5.5) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt` | `LineStyle` → `Paint` 변환 SSoT (§5.5) |
+
+---
+
+**문서 종료**
