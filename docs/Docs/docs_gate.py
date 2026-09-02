@@ -876,6 +876,7 @@ SELF_TEST_FILES = {
 동결 직링크: [구판](/Docs/Archives/Specs/alpha/alpha-spec-v0.1).
 버전 라벨: [Overview v1.2](/Docs/Overview).
 wire 세대 라벨: [wire v2.6 형상](/Docs/Overview).
+wire 세대 라벨 x 변종: [wire v2.x 형상](/Docs/Overview).
 식별자 내부 오탐 금지: [Nav0.8 화면](/Docs/Overview).
 
 ## 2. 목표 [목표 설계]
@@ -943,6 +944,7 @@ SELF_TEST_EXPECT = {
     ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:Overview v1.2"),          # ① 비-legacy
     ("G8", "Docs/Specs/beta/beta-spec-v0.3.md", "label:Overview v1.2"),       # ② legacy 도 검출
     ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:wire v2.6 형상"),         # ⑤ wire 세대는 라벨 밖에서만 보존
+    ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:wire v2.x 형상"),         # ⑤′ x 변종 — LABEL_VERSION_RE 의 (?:\d+|x) 분기 가드
     ("G8", "Docs/Specs/beta/beta-spec-v0.3.md", "h1:Beta Spec v0.3"),         # ⑧ D8 H1
     ("G8", "Docs/Specs/alpha/alpha-spec.md", "meta:Version"),                 # ⑧ D8 메타 행
     ("G8", "Docs/Overview.md", "label:Alpha Spec v1.2"),                      # 검사 범위 = 집합 S 전역
