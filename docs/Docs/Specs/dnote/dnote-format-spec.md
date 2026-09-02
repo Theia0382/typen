@@ -232,17 +232,18 @@ writer(`DnoteDocumentSerializer.serialize`)는 `createdAt` 과 `modifiedAt` 에 
 
 #### 5.6.2 동기화 책임자 — DocumentRepository [계약]
 
-`manifest.json.displayName` 은 **DocumentRepository (Data Layer) 가 `save` 시점에 자동 동기화** 합니다. writer 는 `Document.metadata.displayName` 만 다루며, manifest 의 displayName 필드를 별도로 다루지 않습니다.
+`manifest.json.displayName` 은 **`DnoteDocumentSerializer.serialize` 가 `Document.metadata.displayName` 에서 자동 추출해 기록** 하며, 그 트리거는 `DocumentRepository.saveDocument` 저장 경로입니다 — 추출 주체(직렬화기)와 트리거 경로(저장소)는 서로 다른 컴포넌트입니다. 호출처는 `saveDocument` 호출 **전에** `Document.metadata` 를 갱신해야 하며(`serialize` 는 외부 displayName 인자를 받지 않습니다), manifest 의 displayName 필드를 별도로 다루지 않습니다.
 
 ```kotlin
-// DocumentRepository (Data Layer) save 흐름 — 실제 wire 기록은 DnoteDocumentSerializer.serialize 가 수행
-suspend fun save(uri: Uri, document: Document) {
-    val displayName = document.metadata?.displayName ?: ""
+// DnoteDocumentSerializer.serialize — manifest.displayName 추출·기록 지점
+// (트리거는 DocumentRepository.saveDocument 저장 경로)
+fun serialize(document: Document, output: OutputStream) {
+    val displayName = document.metadata?.displayName ?: ""    // SSoT 추출
 
     val now = Instant.now().toString()
     val manifest = DnoteManifest(
         formatVersion = DnoteFormat.CURRENT_FORMAT_VERSION,
-        displayName = displayName,        // SSoT 로부터 자동 동기화
+        displayName = displayName,        // SSoT 의 직렬화 사본
         createdAt = now,
         modifiedAt = now,                 // createdAt 과 동일 시각 (§5.2)
         parts = listOf(
@@ -258,20 +259,22 @@ suspend fun save(uri: Uri, document: Document) {
 }
 ```
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnotePartEntry.kt:DnotePartEntry`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnotePartEntry.kt:DnotePartEntry` · `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:saveDocument` (트리거 경로)
 
 #### 5.6.3 책임 분배 (SRP) [목표 설계]
 
 | 컴포넌트 | 책임 | manifest.json.displayName 직접 변경? |
 |---------|------|:---:|
 | **사용자 / Editor / Library UI** | `Document.metadata.displayName` 변경 (rename / 입력 등) | X |
-| **Application Layer (ViewModel / Use Case)** | `Document.metadata` 갱신 후 `DocumentRepository.save()` 호출 | X |
-| **DocumentRepository (Data Layer)** | save 시점에 SSoT → manifest.json.displayName 자동 동기화 | O (유일) |
+| **Application Layer (ViewModel / Use Case)** | `Document.metadata` 갱신 후 `DocumentRepository.saveDocument()` 호출 | X |
+| **저장 경로 (Data Layer — `DocumentRepository.saveDocument` → `DnoteDocumentSerializer.serialize`)** | 저장 시점에 SSoT → manifest.json.displayName 자동 추출·기록 (기록 주체는 직렬화기, 트리거는 저장소) | O (유일) |
 | **manifest.json reader (Library 빠른 리스팅)** | manifest 의 displayName 필드 읽기 (read-only) | X |
 
-**SRP**: manifest.json 의 displayName 직접 변경 권한은 DocumentRepository 단일 컴포넌트만 보유합니다. Editor / Library / 사용자 입력 path 는 `Document.metadata.displayName` 만 다룹니다 — 이로써 displayName 변경의 진입점이 단일화되고 동기화 누락을 정적으로 방지합니다.
+**SRP**: manifest.json 의 displayName 기록 권한은 저장 경로의 직렬화기(`DnoteDocumentSerializer.serialize`) 단일 지점만 보유합니다. Editor / Library / 사용자 입력 path 는 `Document.metadata.displayName` 만 다룹니다 — 이로써 displayName 변경의 진입점이 단일화되고 동기화 누락을 정적으로 방지합니다.
 
 #### 5.6.4 reader 우선순위 — document.json 우선 [목표 설계]
+
+본 절은 단일 reader 구현이 강제하는 규칙이 아니라 manifest·document 두 값을 함께 읽는 소비자가 따르는 정책입니다 — 이를 구현하는 정본 reader 는 없습니다.
 
 `document.json` 과 `manifest.json` 의 displayName 이 모두 존재하는 경우 reader 의 우선순위는 다음과 같습니다.
 
@@ -289,7 +292,7 @@ suspend fun save(uri: Uri, document: Document) {
 reader 가 두 값의 불일치를 감지한 경우 (외부 도구가 manifest 만 변경했거나 부분 쓰기 / 외부 corruption 등):
 
 - **표시 시점**: §5.6.4 의 우선순위에 따라 `document.json` 의 값을 사용 (SSoT 우선)
-- **자가 복구**: 다음 `DocumentRepository.save()` 시점에 SSoT 기준으로 manifest.json 이 자동 재기록되어 정합성 회복
+- **자가 복구**: 다음 `DocumentRepository.saveDocument()` 시점에 SSoT 기준으로 manifest.json 이 자동 재기록되어 정합성 회복
 
 reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키지 않습니다 (read-only 동작은 read-only 유지).
 
@@ -303,7 +306,9 @@ reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키
 
 ---
 
-## 6. document.json [목표 설계]
+## 6. document.json [계약]
+
+`document.json` 은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하는 모델 계층을 논리 변환 없이 1:1 로 담는 본문 part 입니다 — 대표 심볼은 `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` 이며, 하위 절 §6.1~§6.10 이 타입별 wire 형상을 규정합니다.
 
 ### 6.1 최상위 구조 (Document) [계약]
 
@@ -736,10 +741,10 @@ class StrokeElement(
 
 @Serializable
 data class StrokePoint(
-    val x: Long,                // EMU (Page-local)
-    val y: Long,                // EMU
-    val pressure: Float,        // 0.0 ~ 1.0
-    val timestamp: Long
+    val x: Long,                             // EMU (Page-local)
+    val y: Long,                             // EMU
+    val pressure: Float,                     // 0.0 ~ 1.0
+    val timestamp: Long = System.currentTimeMillis()
 )
 
 @Serializable
@@ -769,6 +774,8 @@ JSON:
 }
 ```
 
+`StrokePoint.timestamp` 는 생성자 기본값(`System.currentTimeMillis()`)을 가지므로 JSON 에 키가 없어도 reader 가 기본값으로 흡수합니다 — 나머지 3 필드(`x` / `y` / `pressure`)는 기본값이 없어 키 부재 시 역직렬화가 실패합니다. writer 는 `encodeDefaults = true`(§8.2) 로 4 필드를 항상 명시 기록합니다.
+
 `BrushProfile` 은 `PenType` 으로부터 결정론적으로 도출 가능한 SSoT 이므로 직렬화에 포함하지 않습니다 — reader 가 `PenType` 만 읽고 BrushProfile 을 복원합니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/StrokePoint.kt:StrokePoint` · `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/PenType.kt:PenType`
@@ -797,9 +804,9 @@ enum class ShapeType(
     val supportsText: Boolean
 ) {
     @SerialName("LINE") LINE(minVertices = 2, isClosed = false, supportsText = false),
-    @SerialName("ARROW") ARROW(minVertices = 2, isClosed = false, supportsText = false),
     @SerialName("RECTANGLE") RECTANGLE(minVertices = 2, isClosed = true, supportsText = false),
     @SerialName("ELLIPSE") ELLIPSE(minVertices = 2, isClosed = true, supportsText = false),
+    @SerialName("ARROW") ARROW(minVertices = 2, isClosed = false, supportsText = false),
     @SerialName("POLYGON") POLYGON(minVertices = 3, isClosed = true, supportsText = false),
     @SerialName("TEXT_BOX") TEXT_BOX(minVertices = 2, isClosed = true, supportsText = true)
 }
@@ -933,7 +940,7 @@ data class ImageCrop(
 ```
 
 - **`style.border`** ([LineStyle](#663-shapeelement) 재사용 — ShapeElement 외곽선과 동일 wire 형상): 이미지 영구 테두리. `null` = 테두리 없음. `width` 는 Points 단위 (렌더링 시 매체 DPI 변환).
-- **`style.crop`**: 소스 이미지 crop 영역 — 렌더·편집·모델 builder 로 구현되어 있습니다(정본: [Image Spec](/Docs/Specs/image/docunote-image-spec) §2.4·§5.4). `null` = crop 없음. 좌표는 정규화 분율 (0.0 ~ 1.0, 전체 이미지 = `(0, 0, 1, 1)`) 로, 소스 픽셀 해상도와 무관. 의미 계약 (적용 시점 기준): `0.0 <= left < right <= 1.0`, `0.0 <= top < bottom <= 1.0` — reader/writer 는 이 범위 밖 값도 non-throw 로 보존하며, 계약 위반 진단은 advisory 로만 수행됩니다(`DocumentValidator.adviseImageCrop`).
+- **`style.crop`**: 소스 이미지 crop 영역. `null` = crop 없음. wire 형상은 정규화 분율 4개 (`Float`) 이며 소스 픽셀 해상도와 무관합니다. **reader/writer 는 crop 의 의미 계약을 강제하지 않고 계약 범위 밖 값도 non-throw 로 보존합니다** — 이것이 본 명세가 규정하는 전부이며, 의미 계약(부등식)·advisory 진단 정책·렌더/편집 소비 경로의 정본은 [Image Spec](/Docs/Specs/image/docunote-image-spec) §2.4·§5.4 입니다.
 - **`style` 기본값 (`ImageStyle.DEFAULT`) 은 backward 호환의 필수 장치**: `style` 키가 없는 구버전 .dnote 디코드 시 기본값 (테두리 없음 / crop 없음) 이 적용됩니다.
 
 JSON (writer 는 `encodeDefaults` + `explicitNulls` 로 `style` 키를 항상 기록하며, `border` / `crop` 부재는 명시적 `null` 로 직렬화):
@@ -1083,7 +1090,7 @@ JSON 표현은 단순 string (객체 wrapping 없음):
 "id": "page-uuid-1"
 ```
 
-`raw` 의 권장 값 형식은 RFC 4122 UUID v4 문자열입니다. 단, reader 는 임의의 비어있지 않은 string 을 허용합니다 (writer 는 UUID v4 권장).
+`raw` 의 권장 값 형식은 RFC 4122 UUID v4 문자열이나, 이는 **writer 권장 사항이며 강제 지점이 없습니다** — `Identifiers.kt` 의 5 종 value class 는 `init` 검증을 두지 않고 `DocumentValidator` 도 문자열 blank 검사를 수행하지 않으므로, reader 는 빈 문자열을 포함한 임의 string 을 거부하지 않습니다 (유일 범위 중복만이 §9.1 W 항목으로 검증됩니다).
 
 5 종 식별자의 유일 범위 정본은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.12 입니다 — `DocumentId`(앱 전역) / `PageId`·`ElementId`(Document 안, I-D6) / `ParagraphId`·`RunId`(Document 안, I-D7·I-D8 — 좁은 범위 TextFlow 안·Paragraph 안 (I-TF3·I-PA2) 은 각 모델의 `init` 이 별도로 강제).
 
@@ -1182,7 +1189,7 @@ discriminator 키는 모든 sealed 계층에서 **공통으로 `"type"`** 을 �
 ### 8.2 Forward Compatibility — ignoreUnknownKeys [계약]
 
 ```kotlin
-val json = Json {
+fun createDefaultJson(): Json = Json {
     prettyPrint = false
     ignoreUnknownKeys = true                                  // 핵심 정책: 미지정 필드 무시
     encodeDefaults = true                                     // default 값도 명시 인코딩 (호환성 유지)
@@ -1315,6 +1322,8 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 ## 13. 공개 인터페이스 [계약]
 
+본 명세가 규정하는 wire 형식의 공개 표면은 `.dnote` 직렬화기 하나로 수렴합니다 — 대표 심볼은 `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:DnoteDocumentSerializer` 이며, 진입 표면(§13.1)과 직렬화 대상 모델 의존(§13.2)으로 나누어 규정합니다.
+
 ### 13.1 Inbound — wire 형식의 진입 표면 [계약]
 
 `.dnote` wire 형식을 실제로 읽고 쓰는 코드 표면입니다 — `DocumentSerializer`(`app/src/main/java/com/starpiece/docunote/data/serializer/DocumentSerializer.kt:DocumentSerializer`) 인터페이스와 그 `.dnote` 구현체(`DnoteDocumentSerializer`)의 공개 API, 그리고 그 앞단의 형식 식별 진입점입니다.
@@ -1327,7 +1336,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | `FormatDetector.detect` | `fun detect(filename: String, input: InputStream): DocumentFormat` | §2.4 식별 정책(확장자 우선 / magic bytes 폴백)의 구현 진입점 |
 | `DnoteFormat.CURRENT_FORMAT_VERSION` | `val CURRENT_FORMAT_VERSION: DnoteFormatVersion` | writer 가 주입하는 현행 wire 버전 (§5.7·§8.3 의 SSoT — 현재 `"2.6"`) |
 
-`LocalLibraryRepository.importFromStream` 은 이 표면의 대표 소비자입니다 — magic bytes 게이트(`FormatDetector.detectByMagic`) → manifest 게이트(manifest 부분 파싱) → 본문 게이트(`deserialize`) 3단을 모두 `writeAtomic` 이전에 통과시켜, 거부 시 라이브러리에 파일이 생성되지 않도록 합니다.
+이 표면의 대표 소비자는 `LocalLibraryRepository.importFromStream` 입니다 — import 수용/거부 판정 권위와 그 게이트 규칙의 정본은 [Overview](/Docs/Overview) §5.2 가 소유하며(해당 소비자는 Library 모듈 소속으로 본 문서의 Bounded Context 밖입니다), 본 문서는 그 판정이 소비하는 wire 표면만 규정합니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserializeForRecovery` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detect` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:CURRENT_FORMAT_VERSION` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream`
 
@@ -1339,22 +1348,22 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 |---|---|---|
 | `Document` / `Page`(`PermanentPage` / `EphemeralPage`) / `TextFlow` / `FlowRange` / `Paragraph` / `Run` / `PageElement`(`StrokeElement` / `ShapeElement` / `ImageElement`) | Domain Model ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)) | 직렬화 대상 — §6 이 이 계층의 wire 형상을 규정 |
 | `DocumentValidator.validate` | Domain Model | reader 가 deserialize 직후 자동 호출하는 관계 invariant 검증 (§9.1) |
-| `DnoteFormatVersion` | 본 모듈 (`domain/document/version`) | wire 버전 SSoT — manifest 의 유일한 버전 필드 (§5.7·§8.3) |
+| `DnoteFormatVersion` | Document Model ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), 패키지 `domain/document/version`) | wire 버전 SSoT — manifest 의 유일한 버전 필드 (§5.7·§8.3) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` · `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion`
 
 ## 14. 모듈 용어 [계약]
 
-| 용어 | 정의 |
-|---|---|
-| part | manifest.json 의 `parts` 배열 항목 1개 — ZIP entry(`document.json` 또는 `media/*`) 의 이름·타입·필수 여부·체크섬을 담는 메타데이터 (§5.4, `DnotePartEntry`) |
-| manifest | `.dnote` ZIP 의 마지막 entry(`manifest.json`) — 형식 식별자·버전·displayName 캐시·parts 인덱스를 담는 최상위 스키마 (§5, `DnoteManifest`) |
-| discriminator | sealed 다형 직렬화의 JSON 판별 키 — 본 명세 전 sealed 계층에서 공통으로 `"type"` (§8.1) |
-| referenceKey | `ImageElement` 가 자신이 참조하는 `media/*` entry 이름을 가리키는 식별자 — ZIP entry name 과 정확히 일치해야 함 (§7.1, W-10) |
-| Loose Major 호환 | `manifest.formatVersion` 의 major 값만 일치하면 minor 차이는 `ignoreUnknownKeys` 로 안전 흡수하는 호환성 정책 (§1.2·§5.7·§8.3, W-1) |
-| wellformedness | 역직렬화된 `Document` 가 만족해야 하는 관계 invariant 전체 — reader 가 `DocumentValidator.validate` 로 검증하는 대상 (§9.1) |
+| 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
+|---|---|---|
+| part | manifest.json 의 `parts` 배열 항목 1개 — ZIP entry(`document.json` 또는 `media/*`) 의 이름·타입·필수 여부·체크섬을 담는 메타데이터 (§5.4) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnotePartEntry.kt:DnotePartEntry` |
+| manifest | `.dnote` ZIP 의 마지막 entry(`manifest.json`) — 형식 식별자·버전·displayName 캐시·parts 인덱스를 담는 최상위 스키마 (§5) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt:DnoteManifest` |
+| discriminator | sealed 다형 직렬화의 JSON 판별 키 — 본 명세 전 sealed 계층에서 공통으로 `"type"` (§8.1) | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:createDefaultJson` |
+| referenceKey | `ImageElement` 가 자신이 참조하는 `media/*` entry 이름을 가리키는 식별자 — ZIP entry name 과 정확히 일치해야 함 (§7.1, W-10) | `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:referenceKey` |
+| Loose Major 호환 | `manifest.formatVersion` 의 major 값만 일치하면 minor 차이는 `ignoreUnknownKeys` 로 안전 흡수하는 호환성 정책 (§1.2·§5.7·§8.3, W-1) | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:isCompatibleWith` |
+| wellformedness | 역직렬화된 `Document` 가 만족해야 하는 관계 invariant 전체 — reader 가 `DocumentValidator.validate` 로 검증하는 대상 (§9.1) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnotePartEntry.kt:DnotePartEntry` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt:DnoteManifest` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate`
+컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않습니다.
 
 ## 15. 관련 코드 위치 [계약]
 
@@ -1369,7 +1378,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersionSerializer.kt` | `DnoteFormatVersion` ↔ JSON String 커스텀 Serializer |
 | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt` | reader 가 deserialize 직후 호출하는 관계 invariant 검증 (§9.1) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/model/` | 직렬화 대상 도메인 모델 전체 (§13.2 Outbound) |
-| `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt` | `importFromStream` — 3단 거부 게이트(magic → manifest → 본문) 기반 Import 소비자 |
+| `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt` | `importFromStream` — 본 wire 표면의 대표 Import 소비자 (판정 권위는 [Overview](/Docs/Overview) §5.2) |
 
 ---
 
