@@ -19,13 +19,16 @@ import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
+import com.starpiece.docunote.domain.layout.model.VerticalDirection
+import com.starpiece.docunote.domain.layout.model.VerticalNeighbor
+import com.starpiece.docunote.domain.layout.model.VisualLineLocation
 
 /**
  * Page-First Domain Model 의 LayoutEngine 인터페이스.
  *
  * # 책임
  *
- * 본 인터페이스는 LayoutEngine Spec §13.1 의 14 메서드(책임 H 의 페이지 표시 슬라이스 질의
+ * 본 인터페이스는 LayoutEngine Spec §13.1 의 16 메서드(책임 H 의 페이지 표시 슬라이스 질의
  * [computePageTextSlice] 포함)를 정의한다. 책임 영역 매트릭스 (spec §1.2):
  *
  * | 책임 | 영역 | 노출 |
@@ -37,17 +40,19 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * | E | 격상 (Promotion — §7) | 시그니처 + default body |
  * | F | 페이지 나누기 (Split — §8) | 시그니처 + default body |
  * | G | 페이지 합치기 (Merge — §9) | 시그니처 + default body |
- * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 query (§10 / §11 / §13.5) | 시그니처 + default body |
+ * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 query (§10 / §11 / §13.5) | 시그니처 + default body (시각 라인 질의 2종은 완전 본문) |
  * | J | PermanentPage 별 흐름 격리 (I-FP5 — §6.4) | 구현 |
  * | K | 3-tier 캐시 (§12) | 구현 |
  *
  * # 시그니처 노출 정책
  *
- * [LayoutEngineImpl] 가 완전한 본문을 보유하는 5 메서드 (책임 A/B/C/D/J/K):
+ * [LayoutEngineImpl] 가 완전한 본문을 보유하는 7 메서드 (책임 A/B/C/D/H/J/K):
  *   - [layoutDocument]
  *   - [applyTextFlowChange]
  *   - [computeContentArea]
  *   - [getLineLayout]
+ *   - [locateVisualLine]
+ *   - [resolveVerticalNeighbor]
  *   - [invalidateAllCaches]
  *
  * 책임 E/F/G/H 의 9 메서드는 interface default body 를 노출하며 [LayoutEngineImpl] 가 완전한
@@ -70,7 +75,8 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * / `RectEMU` / `PointEMU` / `ParagraphLineLayout` / `CaretPosition` / `SelectionFragment` /
  * `TextHitResult` / `PageBoundaryMetric` / `LayoutCacheConfig` / `PageTextSlice` /
  * `ParagraphSliceEntry` / `PromotionFailureException` / `SplitFailureException` /
- * `MergeFailureException`) 은 Domain Layer 위치 — `android.*` / `androidx.*` 의존 0.
+ * `MergeFailureException` / `VerticalDirection` / `VisualLineLocation` / `VerticalNeighbor`)
+ * 은 Domain Layer 위치 — `android.*` / `androidx.*` 의존 0.
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
  * @see com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -79,7 +85,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  */
 interface LayoutEngine {
 
-    // ==================== 구현 영역 (책임 A/B/C/D/J/K) ====================
+    // ==================== 구현 영역 (책임 A/B/C/D/H(시각 라인 질의)/J/K) ====================
 
     /**
      * 문서 전체의 layout 을 계산하고 (필요 시) EphemeralPage 자동 생성/소멸을 수행한 결과 [Document] 반환.
@@ -156,6 +162,56 @@ interface LayoutEngine {
         paragraphId: ParagraphId,
         contentWidthEmu: Long
     ): ParagraphLineLayout?
+
+    /**
+     * (paragraphId, charOffset) 이 놓인 시각 라인 (wrap 라인) 의 사실 — 시작 offset · 그 라인 위 마지막 caret offset ·
+     * contentArea-local caret X. 문단이 Document 안에 없으면 null. 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위).
+     * 경계 offset (비말단 라인의 endCharOffset) 은 [ParagraphLineLayout.findLineIndexForOffset] 과 같이 다음
+     * 라인에 귀속된다.
+     *
+     * @param document 입력 Document (paragraphId 검색용)
+     * @param paragraphId 조회 대상 paragraph 식별자
+     * @param charOffset paragraph 안 0-based char offset
+     * @return [VisualLineLocation], 또는 null (paragraph 가 Document 안에 없음)
+     */
+    fun locateVisualLine(
+        document: Document,
+        paragraphId: ParagraphId,
+        charOffset: Int
+    ): VisualLineLocation?
+
+    /**
+     * (paragraphId, charOffset) 이 놓인 시각 라인의 위/아래 인접 시각 라인을 찾아 goalXInContent 를 그 라인의
+     * charOffset 으로 역매핑한다. 후보는 표시 슬라이스 ([computePageTextSlice]) 의 non-EMPTY entry 의
+     * `visibleLines` 이며, 현재 표시 페이지 안에서 찾지 못하면 `Document.pages` 순서로 표시 페이지를 ±1
+     * 전진한다 — 부모↔자식 EphemeralPage 경계와 PermanentPage (흐름) 경계를 모두 넘는다. 문서 끝까지
+     * 후보가 없을 때만 null (그 방향으로 시각 라인 없음).
+     *
+     * goalXInContent 는 contentArea-local EMU 이며 페이지가 바뀌어도 그대로 적용된다. 산출
+     * charOffset 은 `[lineStartCharOffset, caretOffsetAtLineEnd]` 안이다 — goalXInContent 가 대상
+     * 라인 width 이상이면 `caretOffsetAtLineEnd`(비말단 라인은 `endCharOffset - 1`), 아니면
+     * [hitTestText] 와 같은 X→offset 산식 (floor).
+     *
+     * 입력 문단이 Document 안에 없거나, 입력 커서가 놓인 표시 페이지의 슬라이스에서 그 문단 entry 가
+     * 없거나 EMPTY 이면 [resolveCaretPosition] 과 같은 불변식 위반이므로 fail-loud
+     * ([IllegalStateException]) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다.
+     *
+     * @param document 입력 Document
+     * @param paragraphId 현재 커서가 놓인 paragraph 식별자
+     * @param charOffset paragraph 안 0-based char offset (현재 커서 위치)
+     * @param direction 탐색 방향
+     * @param goalXInContent 보존할 목표 X 좌표 (contentArea-local EMU)
+     * @return [VerticalNeighbor], 또는 null (그 방향으로 더 이상 시각 라인이 없음 — 문서 끝)
+     * @throws IllegalStateException 입력 (document, paragraphId, charOffset) 이 표시 슬라이스
+     *         불변식을 위반한 경우 (문단 미발견 / entry 부재 / EMPTY)
+     */
+    fun resolveVerticalNeighbor(
+        document: Document,
+        paragraphId: ParagraphId,
+        charOffset: Int,
+        direction: VerticalDirection,
+        goalXInContent: Long
+    ): VerticalNeighbor?
 
     /**
      * 캐시 전체 무효화 (Tier 1 + Tier 3).

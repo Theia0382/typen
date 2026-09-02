@@ -37,6 +37,9 @@ import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
+import com.starpiece.docunote.domain.layout.model.VerticalDirection
+import com.starpiece.docunote.domain.layout.model.VerticalNeighbor
+import com.starpiece.docunote.domain.layout.model.VisualLineLocation
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
@@ -601,6 +604,19 @@ internal class StubLayoutEngine : LayoutEngine {
     val resolveCaretPositionCalls: MutableList<ResolveCaretPositionCall> = mutableListOf()
 
     /**
+     * `locateVisualLine` 호출 기록 — 단위 테스트가 verify 시 사용. 본 stub 은 실 line layout 을
+     * 보유하지 않아 항상 null 을 반환하므로, stub 위에서는 수직 이동·bare Home/End 가 NoOp 으로
+     * 강등된다 — 호출이 실제로 일어났는지의 검증에 이 기록을 쓴다.
+     */
+    val locateVisualLineCalls: MutableList<ResolveCaretPositionCall> = mutableListOf()
+
+    /**
+     * `resolveVerticalNeighbor` 호출 기록 — 단위 테스트가 verify 시 사용. 본 stub 은 항상 null 을
+     * 반환한다 ([locateVisualLineCalls] 와 같은 강등 사유).
+     */
+    val resolveVerticalNeighborCalls: MutableList<ResolveVerticalNeighborCall> = mutableListOf()
+
+    /**
      * `resolveSelectionBounds` 호출 기록 — 단위 테스트가 verify 시 사용 (
      * AC4 검증 영역).
      */
@@ -746,6 +762,21 @@ internal class StubLayoutEngine : LayoutEngine {
     data class ResolveCaretPositionCall(
         val paragraphId: ParagraphIdAlias,
         val charOffset: Int
+    )
+
+    /**
+     * `resolveVerticalNeighbor` 한 번의 호출 정보 — 영역.
+     *
+     * @property paragraphId 호출 시점의 paragraphId 인자.
+     * @property charOffset 호출 시점의 charOffset 인자.
+     * @property direction 호출 시점의 direction 인자.
+     * @property goalXInContent 호출 시점의 goalXInContent 인자.
+     */
+    data class ResolveVerticalNeighborCall(
+        val paragraphId: ParagraphIdAlias,
+        val charOffset: Int,
+        val direction: VerticalDirection,
+        val goalXInContent: Long
     )
 
     /**
@@ -1189,6 +1220,46 @@ internal class StubLayoutEngine : LayoutEngine {
         pageId: PageId,
         pointPageLocal: PointEMU
     ): PageElement? = null
+
+    /**
+     * 영역 — 호출 인자 기록 + 항상 null 반환.
+     *
+     * # 단순화 정책
+     *
+     * 본 stub 은 실 line layout 을 보유하지 않아 시각 라인을 해상할 수 없습니다. 단위 테스트는
+     * 이 stub 위에서 수직 이동·bare Home/End 가 [locateVisualLine] null 로 인해 NoOp 으로
+     * 강등되는 것을 검증하는 용도로 씁니다 — [locateVisualLineCalls] 로 호출 발생 자체를
+     * 확인합니다.
+     */
+    override fun locateVisualLine(
+        document: Document,
+        paragraphId: ParagraphIdAlias,
+        charOffset: Int
+    ): VisualLineLocation? {
+        locateVisualLineCalls.add(ResolveCaretPositionCall(paragraphId = paragraphId, charOffset = charOffset))
+        return null
+    }
+
+    /**
+     * 영역 — 호출 인자 기록 + 항상 null 반환 ([locateVisualLine] 와 같은 단순화 정책).
+     */
+    override fun resolveVerticalNeighbor(
+        document: Document,
+        paragraphId: ParagraphIdAlias,
+        charOffset: Int,
+        direction: VerticalDirection,
+        goalXInContent: Long
+    ): VerticalNeighbor? {
+        resolveVerticalNeighborCalls.add(
+            ResolveVerticalNeighborCall(
+                paragraphId = paragraphId,
+                charOffset = charOffset,
+                direction = direction,
+                goalXInContent = goalXInContent
+            )
+        )
+        return null
+    }
 }
 
 /**

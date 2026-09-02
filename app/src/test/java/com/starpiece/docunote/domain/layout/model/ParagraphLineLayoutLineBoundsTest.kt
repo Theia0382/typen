@@ -1,0 +1,95 @@
+package com.starpiece.docunote.domain.layout.model
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import org.junit.Test
+
+/**
+ * [ParagraphLineLayout.lineStartCharOffset] / [ParagraphLineLayout.caretOffsetAtLineEnd] 단위
+ * 가드 — DOCUNOTE-261 수직 이동 wrap 경계 caret 상한(D5)의 유일한 정의.
+ *
+ * # 전제 동치 오라클
+ *
+ * 두 메서드는 [LineInfo.endCharOffset] 계열인데, 이들을 인덱싱하는 `lineIndex` 의 공급자
+ * [ParagraphLineLayout.findLineIndexForOffset] 은 segment 문자수 누적으로 라인을 고른다 —
+ * `caretOffsetAtLineEnd` 가 그 메서드의 쌍대 정의라는 주장은 `endCharOffset` 이 segment
+ * 문자수 누적과 동치일 때만 참이다. [segmentedLineLayout] 이 이 동치를 구조로 만족시키는지를
+ * 비균등 `charSplits` 로 직접 단언한다 — 균등 분배로는 이 동치가 우연히 성립할 수 있어
+ * 오라클이 공허해진다.
+ */
+class ParagraphLineLayoutLineBoundsTest {
+
+    private fun cumulativeSegmentChars(layout: ParagraphLineLayout, uptoLineInclusive: Int): Int =
+        layout.lines.subList(0, uptoLineInclusive + 1)
+            .sumOf { line -> line.segments.sumOf { it.endOffset - it.startOffset } }
+
+    // ==================== 4/4/3 분할 (11자 "ABCDEFGHIJK") ====================
+
+    @Test
+    fun `lineStartCharOffset returns 0-4-8 for 4-4-3 split`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
+        val layout = segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 4, 3))
+
+        assertThat(layout.lineStartCharOffset(0)).isEqualTo(0)
+        assertThat(layout.lineStartCharOffset(1)).isEqualTo(4)
+        assertThat(layout.lineStartCharOffset(2)).isEqualTo(8)
+    }
+
+    @Test
+    fun `caretOffsetAtLineEnd returns 3-7-11 for 4-4-3 split (non-terminal minus 1, terminal exact)`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
+        val layout = segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 4, 3))
+
+        assertThat(layout.caretOffsetAtLineEnd(0)).isEqualTo(3)
+        assertThat(layout.caretOffsetAtLineEnd(1)).isEqualTo(7)
+        assertThat(layout.caretOffsetAtLineEnd(2)).isEqualTo(11)
+    }
+
+    @Test
+    fun `4-4-3 split satisfies endCharOffset-equals-cumulative-segment-chars premise`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
+        val layout = segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 4, 3))
+
+        for (lineIndex in layout.lines.indices) {
+            assertThat(layout.lines[lineIndex].endCharOffset)
+                .isEqualTo(cumulativeSegmentChars(layout, lineIndex))
+        }
+    }
+
+    // ==================== 빈 단일 라인 ====================
+
+    @Test
+    fun `caretOffsetAtLineEnd returns 0 for a single empty line`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "")
+        val layout = segmentedLineLayout(paragraph, listOf(50_000L), charSplits = listOf(0))
+
+        assertThat(layout.caretOffsetAtLineEnd(0)).isEqualTo(0)
+    }
+
+    // ==================== 1자 비말단 라인 ([1,4] 분할, 5자) ====================
+
+    @Test
+    fun `caretOffsetAtLineEnd clamps to lineStart for a 1-char non-terminal line`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDE")
+        val layout = segmentedLineLayout(paragraph, List(2) { 50_000L }, charSplits = listOf(1, 4))
+
+        // 하한 clamp 없으면 endCharOffset(1) - 1 = 0 이라 우연히 같은 값이 나온다 — 별도 케이스로
+        // lineStart(0) 도 0 임을 명시해 "clamp 가 작동했다"가 아니라 "값이 우연히 같다"를 배제한다.
+        assertThat(layout.lineStartCharOffset(0)).isEqualTo(0)
+        assertThat(layout.caretOffsetAtLineEnd(0)).isEqualTo(0)
+    }
+
+    // ==================== 전제 동치 오라클 — 두 번째 비균등 분할 ([1,4]) ====================
+
+    @Test
+    fun `1-4 split satisfies endCharOffset-equals-cumulative-segment-chars premise`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDE")
+        val layout = segmentedLineLayout(paragraph, List(2) { 50_000L }, charSplits = listOf(1, 4))
+
+        for (lineIndex in layout.lines.indices) {
+            assertThat(layout.lines[lineIndex].endCharOffset)
+                .isEqualTo(cumulativeSegmentChars(layout, lineIndex))
+        }
+    }
+}
