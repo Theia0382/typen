@@ -88,15 +88,27 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
     )
 
-    /** "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 + 단일 PermanentPage 문서. */
+    /**
+     * "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 + 단일 PermanentPage 문서.
+     *
+     * [withTrailingPage] 가 `true` 면 빈 flow PermanentPage 를 두 번째 페이지로 덧붙인다 —
+     * 후보 pageId 가 둘 이상이라야 caret 의 pageId 단언에 판별력이 생긴다(단일 페이지 문서에서는
+     * 어떤 값이 나와도 유일한 pageId 와 우연히 일치한다).
+     */
     private fun elevenCharThreeLineDocument(
         breaker: RegistryLineBreaker,
-        heightEmu: Long = 400_000L
+        heightEmu: Long = 400_000L,
+        withTrailingPage: Boolean = false
     ): Pair<com.starpiece.docunote.domain.document.model.Document, Paragraph> {
         val para = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
         breaker.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(heightEmu = heightEmu), paragraphs = listOf(para))
-        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val pages = if (withTrailingPage) {
+            listOf(page, LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(heightEmu = heightEmu)))
+        } else {
+            listOf(page)
+        }
+        val document = LayoutEngineV2Fixtures.document(pages = pages)
         return document to para
     }
 
@@ -110,35 +122,35 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
     @Test
     fun `T-V1 - Up from a mid-document line moves to the previous visual line preserving column`() {
         val breaker = RegistryLineBreaker()
-        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val (document, para) = elevenCharThreeLineDocument(breaker, withTrailingPage = true)
+        assertThat(document.pages.size).isEqualTo(2)
         val engine = newEngine(breaker)
         val cursor = Cursor(para.id, 5)
 
-        val beforePageId = engine.queryCaretScreenPosition(document, cursor)!!.pageId
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Up))
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(1)
         val caret = engine.queryCaretScreenPosition(result.document, result.cursor)!!
         assertThat(caret.rect.top).isEqualTo(0L)
-        assertThat(caret.pageId).isEqualTo(beforePageId)
+        assertThat(caret.pageId).isEqualTo(document.pages[0].id)
     }
 
     @Test
     fun `T-V1 - Down from a mid-document line moves to the next visual line preserving column`() {
         val breaker = RegistryLineBreaker()
-        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val (document, para) = elevenCharThreeLineDocument(breaker, withTrailingPage = true)
+        assertThat(document.pages.size).isEqualTo(2)
         val engine = newEngine(breaker)
         val cursor = Cursor(para.id, 5)
 
-        val beforePageId = engine.queryCaretScreenPosition(document, cursor)!!.pageId
         val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.Down))
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(9)
         val caret = engine.queryCaretScreenPosition(result.document, result.cursor)!!
         assertThat(caret.rect.top).isEqualTo(100_000L)
-        assertThat(caret.pageId).isEqualTo(beforePageId)
+        assertThat(caret.pageId).isEqualTo(document.pages[0].id)
     }
 
     @Test

@@ -277,6 +277,68 @@ class EditorViewModelVerticalGoalIntegrationTest {
     }
 
     // =================================================================================
+    // 무효화 ⑶ — Home/End 축 (LineStart/LineEnd 로 cursor 가 슬롯 값과 달라짐, AC6·AC9 ⓐ)
+    // =================================================================================
+
+    /**
+     * offset 10 → Down → 16(goalX 10,000 슬롯 저장, slot cursor=16) → `LineStart` → 12(시각
+     * 라인 시작, cursor 가 슬롯의 16 과 달라짐) → Up.
+     *
+     * `LineStart` 는 `MoveGranularity.Line` 을 소비하지 않는 별도 방향이라 goal X 슬롯을 직접
+     * 건드리지 않지만, 그 결과 cursor(12)가 슬롯이 기억하는 cursor(16)와 달라져 (document,
+     * cursor, goalX) 쌍이 깨진다 — Up 이 슬롯을 주입하지 않고 offset 12(line 1, lineStart 12,
+     * x=(12-12)*1,000=0)를 새로 캡처한다. Up 이동: line 1 → line 0, goalX(0) < width(12,000) →
+     * offset = 0 + floor(0/1,000) = **0**(이전 goal X 10,000 을 물려받았다면 10 이 나왔을 값과
+     * 다르다 — 원래 시작 열 10 으로 복귀하지 않는다).
+     */
+    @Test
+    fun `Down 이후 LineStart, Up — Home 축 불일치로 goal X 가 재캡처된다`() = runTest {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = twelveFiveTwelveDocument(breaker)
+        val viewModel = newViewModel(document, breaker)
+        val startCursor = Cursor(para.id, 10)
+        viewModel.setDocument(document, startCursor, Selection.collapsed(startCursor))
+
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(16)
+
+        viewModel.dispatch(moveCursor(MoveDirection.LineStart))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(12)
+
+        viewModel.dispatch(moveCursor(MoveDirection.Up))
+
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(0)
+    }
+
+    /**
+     * offset 2 → Down → 14(goalX 2,000 슬롯 저장, slot cursor=14) → `LineEnd` → 16(시각 라인
+     * 끝, cursor 가 슬롯의 14 와 달라짐) → Up.
+     *
+     * `LineEnd` 이동 후 cursor(16)가 슬롯이 기억하는 cursor(14)와 달라져 쌍이 깨진다 — Up 이
+     * 슬롯을 주입하지 않고 offset 16(line 1, x=(16-12)*1,000=4,000)을 새로 캡처한다. Up 이동:
+     * line 1 → line 0, goalX(4,000) < width(12,000) → offset = 0 + floor(4,000/1,000) =
+     * **4**(이전 goal X 2,000 을 물려받았다면 2 가 나왔을 값, 삽입 전 원래 열 2 와도 다르다).
+     */
+    @Test
+    fun `Down 이후 LineEnd, Up — End 축 불일치로 goal X 가 재캡처된다`() = runTest {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = twelveFiveTwelveDocument(breaker)
+        val viewModel = newViewModel(document, breaker)
+        val startCursor = Cursor(para.id, 2)
+        viewModel.setDocument(document, startCursor, Selection.collapsed(startCursor))
+
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(14)
+
+        viewModel.dispatch(moveCursor(MoveDirection.LineEnd))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(16)
+
+        viewModel.dispatch(moveCursor(MoveDirection.Up))
+
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(4)
+    }
+
+    // =================================================================================
     // 흐름 횡단 (D3=C) — currentPageSettings / isCurrentPageContentEmpty 재산출 (T-V4 VM 축)
     // =================================================================================
 
