@@ -470,7 +470,9 @@ internal class CountingLineBreaker(
  * - [measureTextWidth] → text.length × 1,000L (1 char = 1,000 EMU)
  * - [getTextHeight] → 50,000L (50,000 EMU)
  * - [getBaselineOffset] → 40,000L (40,000 EMU)
- * - [breakText] → 인자 (start..end) 의 길이만큼 그대로 반환 (줄 바꿈 없음)
+ * - [breakText] → 폭 인지 — `min(end - start, floor(maxWidthEmu / 1,000))` (1 char = 1,000 EMU,
+ *   `maxWidthEmu <= 0` 이면 0). `measureTextWidth` / [segmentedLineLayout] 의 widthEMU 산식과
+ *   동일한 W = 1,000 EMU 라 X → offset 역매핑 오라클이 성립한다.
  *
  * # Domain Layer 순수성
  *
@@ -480,7 +482,8 @@ internal class CountingLineBreaker(
  *
  * 본 mock 은 LayoutEngine 단위 테스트용 — `lineBreaker` 가 `textMeasurement` 를
  * 호출하지 않는 단순 시나리오에서만 사용 (대부분의 LayoutEngineImpl 단위 테스트는
- * `lineBreaker` 결과 자체에 의존하므로 textMeasurement 는 실 호출 없음).
+ * `lineBreaker` 결과 자체에 의존하므로 textMeasurement 는 실 호출 없음). `breakText` 는
+ * 폭 인지이므로 X → offset 역매핑을 검증하는 시나리오에서는 실 호출해도 오라클이 성립한다.
  */
 internal class MockTextMeasurement : ITextMeasurement {
     override fun measureTextWidth(
@@ -505,7 +508,7 @@ internal class MockTextMeasurement : ITextMeasurement {
         start: Int,
         end: Int,
         maxWidthEmu: Long
-    ): Int = end - start
+    ): Int = minOf(end - start, (maxWidthEmu / 1_000L).toInt().coerceAtLeast(0))
 }
 
 /**
