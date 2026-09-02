@@ -22,7 +22,7 @@
   - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Editor Spec §N" 이 성립하기 위한 전제)
-- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE2`(§23.4) · `I-EE3`(§23.2) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.5 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
@@ -238,7 +238,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
-| `layoutDocument` / `applyTextFlowChange` / `promote` / `split` / `merge` / `hitTestText` / `resolveCaretPosition` / `computePageTextSlice` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` |
+| `layoutDocument` / `applyTextFlowChange` / `promote` / `split` / `merge` / `hitTestText` / `resolveCaretPosition` / `computePageTextSlice` / `locateVisualLine` / `resolveVerticalNeighbor` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` |
 | `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / 식별자 타입 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
 | `DocumentValidator.validate(document)` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
@@ -984,12 +984,20 @@ fun Document.findOwningPermanentPage(paragraphId: ParagraphId): Pair<PermanentPa
 
 `findOwningPermanentPage` 는 cursor 의 영향 범위 결정 / paragraph 변경 시 owner page 식별에 사용됩니다 (§4 의 모든 명령에서 호출).
 
-페이지 관리 액션(§8.5 / §8.7)이 소비하는 술어·조회도 같은 top-level extension SSoT 에 둡니다 — 술어 리터럴이 application/presentation 레이어로 복제되지 않도록 정의를 도메인 단일 지점에 고정하기 위함입니다.
+페이지 관리 액션(§8.5 / §8.7)과 커서의 `PermanentPage` 흐름 횡단(§23.3)이 소비하는 술어·조회도 같은 top-level extension SSoT 에 둡니다 — 술어 리터럴이 application/presentation 레이어로 복제되지 않도록 정의를 도메인 단일 지점에 고정하기 위함입니다.
 
 ```kotlin
-// domain/document/DocumentLookups.kt — 페이지 관리 액션용 (계속)
+// domain/document/DocumentLookups.kt — 페이지 관리 액션 · 커서 흐름 횡단용 (계속)
 fun Document.findPreviousPermanentPage(pageId: PageId): PermanentPage?
-//  pages 순서에서 대상 앞의 마지막 PermanentPage — §8.5 병합 anchor 조회
+//  pages 순서에서 대상 앞의 마지막 PermanentPage — §8.5 병합 anchor 조회 /
+//  커서 Left 방향 흐름 횡단(§23.3)의 이전 페이지 조회
+fun Document.findNextPermanentPage(pageId: PageId): PermanentPage?
+//  pages 순서에서 대상 뒤의 첫 PermanentPage — §8.5 "다음 페이지와 합치기" 대상 조회 /
+//  커서 Right 방향 흐름 횡단(§23.3)의 다음 페이지 조회
+fun Document.findPreviousNonEmptyFlowPermanentPage(pageId: PageId): PermanentPage?
+fun Document.findNextNonEmptyFlowPermanentPage(pageId: PageId): PermanentPage?
+//  위 두 조회를 빈 flow PermanentPage 를 건너뛰며 반복 적용 — §23.3 Left/Right 흐름 횡단의
+//  착지 문단 탐색
 fun Document.canDeletePage(): Boolean
 //  = pages.size > 1 — §8.7.2 마지막 페이지 가드의 술어 정의
 fun Document.isPageContentEmpty(pageId: PageId): Boolean
@@ -1567,8 +1575,8 @@ if (!editableFieldFocused &&
 | Delete | `EditorCommand.DeleteForward` dispatch (§4.2) |
 | Enter (IME / NumPad) | `EditorCommand.InsertParagraphBreak` dispatch |
 | 화살표 (Left/Right — Character, Up/Down — 시각 라인) | `EditorCommand.MoveCursor(direction)` dispatch — cursor 이동 (모델 변경 없음). Up/Down 은 목표 X(goal X) 를 보존한다(§23) |
-| Home / End (bare — Ctrl 미눌림) | `EditorCommand.MoveCursor(LineStart/LineEnd)` dispatch — 현재 시각 라인의 시작/끝으로 이동(§23.5) |
-| Shift + 화살표 | `EditorCommand.ExtendSelection(direction)` — plain `MoveCursor` 와 같은 `resolveCursorTarget` 을 공유하므로 Up/Down 포함 도메인 해상은 이미 가능하나(§23.6), 이 키 결선 자체(Shift+방향키 → `ExtendSelection` dispatch)와 selection 렌더는 아직 존재하지 않는다 — DOCUNOTE-268 범위. §6.3 의 cross-PermanentPage 차단은 결선 이후 적용 대상 |
+| Home / End (bare — Ctrl 미눌림) | `EditorCommand.MoveCursor(LineStart/LineEnd)` dispatch — 현재 시각 라인의 시작/끝으로 이동(§23.5). Shift+Home/End 도 아래 행과 같은 이유로 이 bare 경로에 낙하해 같은 plain `MoveCursor` 를 dispatch 한다 |
+| Shift + 화살표 | `EditorCommand.ExtendSelection(direction)` — plain `MoveCursor` 와 같은 `resolveCursorTarget` 을 공유하므로 Up/Down 포함 도메인 해상은 이미 가능하나(§23.6), 이 키 결선 자체(Shift+방향키 → `ExtendSelection` dispatch)와 selection 렌더는 아직 존재하지 않는다 — DOCUNOTE-268 범위. §6.3 의 cross-PermanentPage 차단은 결선 이후 적용 대상. 현재는 Shift 수식자가 라우팅 판정에 들어가지 않으므로(`resolveBareKeyRoute` 가 shift 를 인자로 받지 않는다) Shift+방향키는 bare 경로로 낙하해 plain `MoveCursor` 를 dispatch 하며, selection 은 collapse 된다 |
 | Tab / Shift+Tab | indent / outdent (paragraph format 변경 — §4.3) |
 | Ctrl+B / Ctrl+I / Ctrl+U | TextFormat 토글 (§4.3) |
 | Ctrl+Z / Ctrl+Y | Undo / Redo (§10) |
@@ -2020,7 +2028,7 @@ class EditorViewModel(
             val shouldClearPending = shouldClearPendingFormat(command)
 
             // Phase 2: InsertText 에서 pending format 소비
-            val effectiveCommand = if (
+            val pendingFormatApplied = if (
                 command is EditorCommand.InsertText &&
                 command.overrideFormat == null &&
                 _pendingFormat.value != null
@@ -2035,20 +2043,20 @@ class EditorViewModel(
             val validGoalX: Long? = verticalGoal
                 ?.takeIf { it.document === _document.value && it.cursor == _cursor.value }
                 ?.goalXInContent
-            val directionTarget = (effectiveCommand as? EditorCommand.MoveCursor)?.target as? CursorTarget.Direction
-            val finalCommand = if (
+            val directionTarget = (pendingFormatApplied as? EditorCommand.MoveCursor)?.target as? CursorTarget.Direction
+            val effectiveCommand = if (
                 validGoalX != null && directionTarget != null &&
                 directionTarget.direction in setOf(MoveDirection.Up, MoveDirection.Down)
             ) {
                 EditorCommand.MoveCursor(directionTarget.copy(goalXInContent = validGoalX))
-            } else effectiveCommand
+            } else pendingFormatApplied
 
             // Phase 3: EditorEngine 실행
             val result: EditorResult = editorEngine.execute(
                 document  = _document.value,
                 cursor    = _cursor.value,
                 selection = _selection.value,
-                command   = finalCommand)
+                command   = effectiveCommand)
 
             // Phase 4: collapsed ApplyTextFormat NoOp → pending 설정
             if (
@@ -3020,23 +3028,27 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 억제 해제 identity (`failedVersion`) | dismiss 억제를 해제하는 편집 단위 판별자 — 표출 개시 시점의 확정 판별자에서 출발해, 표출이 떠 있는 동안 착지하는 최신 확정 판별자로 전진한다(억제 기준선, §21.6 ②). 표출 정체성(`Show` 값 동등성, 자동 재방출 접기 소유)과는 분리된 축이다. 필드는 1 차 전이부터 값을 갖고, 억제 판정에 쓰이는 투영 산출(`saveFailureSuppressionIdentity`)만 확정 실패에서 값을 갖는다(미확정·`Idle`·`Saving` 은 `null`) | `SavingState.Error.failedVersion`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailurePresentation.kt:saveFailureSuppressionIdentity` |
 | 상주 표출 | 세션 내 실패 Snackbar 가 action 실행에 소거·재생성되지 않고, (dismiss 억제가 걸리지 않은 표출 기간 동안) 투영 값(`Show` 동등성)의 교체로만 갱신되는 표출 방식(§21.6 ②) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarHost.kt:SaveFailureSnackbarHost`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:toSnackbarVisuals` |
 | 표출 descriptor | seam 이 투영 `Show` 로부터 만들어 host 에 넘기는 커스텀 SnackbarVisuals — 문면·actionLabel·duration·dismissAction 을 싣는다. host content 는 이 유형으로 분기해 렌더하며 문면을 재조립하지 않는다(§21.6 ②) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:SaveFailureSnackbarVisuals`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:toSnackbarVisuals` |
-| 시각 라인 (wrap 라인) | 한 문단이 줄바꿈으로 나뉘어 화면에 그려지는 단위 한 줄 — `ParagraphLineLayout.lines` 의 한 원소. Up/Down 이동과 bare Home/End 가 다루는 단위(§23.1) | `LayoutEngine.locateVisualLine`(§23 [목표 설계] 착지 예정) |
-| 목표 X (goal X) | 연속된 수직 이동(Up/Down) 동안 유지되는 contentArea-local caret X 좌표 — 워드프로세서의 "caret이 기억하는 가로 위치" 관용을 구현한다. `EditorViewModel.verticalGoal` 이 보유하고 (Document 인스턴스, Cursor 값) 쌍 결합(`I-EE3`)으로 무효화한다(§23.2) | `EditorViewModel.verticalGoal`, `CursorTarget.goalXInContent`(§23 [목표 설계] 착지 예정) |
-| wrap 경계 caret 상한 (`I-EE2`) | 시각 라인 위에 실제로 그려지는 마지막 caret offset — 말단 라인은 `endCharOffset`, 비말단 라인은 `endCharOffset - 1`. 수직 이동 착지·LineEnd·문서 최하단 clamp 가 공유하는 단일 정의(§23.4) | `ParagraphLineLayout.caretOffsetAtLineEnd`(§23 [목표 설계] 착지 예정) |
+| 시각 라인 (wrap 라인) | 정의는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §17 이 소유한다 (라인 격자를 소유한 모듈이 용어의 본가). 본 문서에서는 Up/Down 이동과 bare Home/End 가 다루는 이동 단위로 쓴다(§23.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` |
+| 목표 X (goal X) | 연속된 수직 이동(Up/Down) 동안 유지되는 contentArea-local caret X 좌표 — 워드프로세서의 "caret이 기억하는 가로 위치" 관용을 구현한다. `EditorViewModel.verticalGoal` 이 보유하고 (Document 인스턴스, Cursor 값) 쌍 결합(`I-EE3`)으로 무효화한다(§23.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:verticalGoal` · `app/src/main/java/com/starpiece/docunote/domain/editor/CursorTarget.kt:goalXInContent` |
+| wrap 경계 caret 상한 (`I-EE2`) | 시각 라인 위에 실제로 그려지는 마지막 caret offset — 말단 라인은 `endCharOffset`, 비말단 라인은 `endCharOffset - 1`. 수직 이동 착지·`MoveDirection.LineEnd`·문서 최하단 clamp 가 공유하는 단일 정의(§23.4) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:caretOffsetAtLineEnd` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
 ---
 
-## 23. 커서 상하 이동과 목표 X 보존 [목표 설계]
+## 23. 커서 상하 이동과 목표 X 보존 [계약]
 
-키보드 방향키 Up/Down 에 의한 시각 라인(wrap 라인) 단위 커서 이동과, 연속 이동 동안 caret 의 가로 위치(목표 X, goal X)를 보존하는 계약을 규정한다. Left/Right 의 `PermanentPage` 흐름 횡단, `LineStart`/`LineEnd`(bare Home/End)의 시각 라인 의미도 이 절이 함께 규정한다 — 넷 다 "비변이 커서 이동" 이라는 같은 범주이기 때문이다. 결정 근거는 [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유)(시각 라인 이웃 해상의 Layout 소유) · [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복)(목표 X 의 Application 보유) · [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단)(PermanentPage 흐름 횡단)이 소유하며 본 절은 계약 서술만 담는다.
+키보드 방향키 Up/Down 에 의한 시각 라인(wrap 라인) 단위 커서 이동과, 연속 이동 동안 caret 의 가로 위치(목표 X, goal X)를 보존하는 계약을 규정한다. Left/Right 의 `PermanentPage` 흐름 횡단, `MoveDirection.LineStart`/`MoveDirection.LineEnd`(bare Home/End)의 시각 라인 의미도 이 절이 함께 규정한다 — 넷 다 "비변이 커서 이동" 이라는 같은 범주이기 때문이다. 결정 근거는 [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유)(시각 라인 이웃 해상의 Layout 소유) · [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복)(목표 X 의 Application 보유) · [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단)(PermanentPage 흐름 횡단)이 소유하며 본 절은 계약 서술만 담는다.
 
-### 23.1 시각 라인 이동 [목표 설계]
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveVerticalCursor` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:verticalGoal`
 
-`MoveDirection.Up`/`Down` 은 `MoveGranularity.Line` 조합에서만 동작한다 — 그 외 granularity(Word/Paragraph/Page)는 null 반환으로 `ExecutionOutcome.NoOp` 강등된다(§11.1 · §13.1.1). 이동은 [LayoutEngine.locateVisualLine](/Docs/Specs/layout-engine/docunote-layout-engine-spec)(현재 커서가 놓인 시각 라인의 사실 조회) → [LayoutEngine.resolveVerticalNeighbor](/Docs/Specs/layout-engine/docunote-layout-engine-spec)(그 방향의 이웃 시각 라인 탐색, 목표 X 역매핑) 순으로 진행한다 — Editor 자신은 line 격자나 Y 좌표를 산출하지 않는다(ADR-0036 재유도 금지 정합). `locateVisualLine` 이 null(대상 문단이 Document 안에 없음)이면 그 시점에서 `NoOp` 이다.
+### 23.1 시각 라인 이동 [계약]
 
-### 23.2 목표 X(goal X)의 보존과 무효화 (`I-EE3`) [목표 설계]
+`MoveDirection.Up`/`Down` 은 `MoveGranularity.Line` 조합에서만 동작한다 — 그 외 granularity(Word/Paragraph/Page)는 null 반환으로 `ExecutionOutcome.NoOp` 강등된다(§11.1 · §13.1 `EditorEngine` 인터페이스). 이 `NoOp` 은 사용자에게 표출되지 않는다(silent, §13.1.1). 이동은 [LayoutEngine.locateVisualLine](/Docs/Specs/layout-engine/docunote-layout-engine-spec)(현재 커서가 놓인 시각 라인의 사실 조회) → [LayoutEngine.resolveVerticalNeighbor](/Docs/Specs/layout-engine/docunote-layout-engine-spec)(그 방향의 이웃 시각 라인 탐색, 목표 X 역매핑) 순으로 진행한다 — Editor 자신은 line 격자나 Y 좌표를 산출하지 않는다(ADR-0036 재유도 금지 정합). `locateVisualLine` 이 null(대상 문단이 Document 안에 없음)이면 그 시점에서 `NoOp` 이다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveVerticalCursor` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor`
+
+### 23.2 목표 X(goal X)의 보존과 무효화 (`I-EE3`) [계약]
 
 > **I-EE3**: 슬롯 `EditorViewModel.verticalGoal` 이 실은 목표 X 는, 그 값을 산출한 시점의 (Document 인스턴스, Cursor 값) 쌍이 dispatch 시점 현재 상태와 (인스턴스 `===`, 값 `==`) 로 **둘 다** 일치할 때만 다음 수직 이동에 주입된다. 쌍이 하나라도 불일치하면 슬롯은 무시되고, 엔진이 현재 caret 위치의 X 를 새로 캡처한다.
 
@@ -3048,7 +3060,9 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 이 수용 이탈 때문에 §9.4/§23.5 의 "Home/End 는 goal X 를 무효화한다" 는 서술은 **커서 값이 실제로 바뀌는 경우**로 한정된다.
 
-### 23.3 경계 정책 [목표 설계]
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:VerticalGoal` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:verticalGoal` · `app/src/main/java/com/starpiece/docunote/domain/editor/CursorTarget.kt:goalXInContent` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:goalXInContent`
+
+### 23.3 경계 정책 [계약]
 
 | 경계 | 처분 |
 |---|---|
@@ -3056,25 +3070,35 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 문서 최상단에서 Up / 최하단에서 Down | `resolveVerticalNeighbor` null("그 방향으로 시각 라인 없음", 문서 끝 한 가지 뜻) → 현재 시각 라인의 시작(Up)/끝(Down) 으로 clamp. 결과가 현재 커서와 같아도 `Success` + 같은 goal X 로 돌려 슬롯이 유지된다 |
 | 표시 페이지 경계 (부모↔자식 EphemeralPage) | `resolveVerticalNeighbor` 내부에서 횡단 — Editor 는 관여하지 않는다 |
 | `PermanentPage` 흐름 경계 (Up/Down) | `resolveVerticalNeighbor` 가 `Document.pages` 순서로 표시 페이지를 ±1 전진하며 내부에서 횡단한다(ADR-0063) — 흐름이 바뀌어도 이동이 멈추지 않는다 |
-| `PermanentPage` 흐름 경계 (Left/Right) | 소유 `PermanentPage` 의 첫/마지막 문단에서 `Document.findPreviousPermanentPage`/`findNextPermanentPage` 를 반복 적용해 인접 `PermanentPage`(빈 flow 는 건너뜀)의 마지막/첫 문단으로 이동한다(ADR-0063). `DocumentStart`/`DocumentEnd` 와 같은 방향 정렬. Document 처음/끝까지 없으면 `NoOp` |
+| `PermanentPage` 흐름 경계 (Left/Right) | 소유 `PermanentPage` 의 첫/마지막 문단에서 `Document.findPreviousPermanentPage`/`findNextPermanentPage` 를 반복 적용해 인접 `PermanentPage`(빈 flow 는 건너뜀)의 마지막/첫 문단으로 이동한다(ADR-0063). `MoveDirection.DocumentStart`/`MoveDirection.DocumentEnd` 와 같은 방향 정렬. Document 처음/끝까지 없으면 `NoOp` |
 
 **fail-loud 예외**: `resolveVerticalNeighbor` 가 조회하는 표시 슬라이스가 불변식을 위반한 경우(대상 문단 entry 부재 / 시각 라인 `EMPTY`)는 위 표의 강등 대상이 아니라 `LayoutEngine.resolveCaretPosition` 과 같은 fail-loud(예외 전파)다 — `EditorEngine.execute` 의 4 단계 atomic 실패 보고 계약(§13.1)의 명시 예외다. 정상 경로에서는 `locateVisualLine` 이 같은 `(document, paragraphId, charOffset)` 으로 이미 그 문단의 존재를 확인했으므로 이 예외에 도달하지 않는다.
 
+**산출 커서의 표시 페이지 정합 한계**: 산출 커서가 실제로 그려지는 표시 페이지에 정합한다는 보장은 `resolveVerticalNeighbor` 가 하지 않는다. 후보 탐색은 표시 슬라이스(렌더 귀속)를 순회하는 반면 `LayoutEngine.resolveCaretPosition` 의 문단 위치 해상은 `flowRange`(구조적 귀속)를 쓰므로, 두 귀속이 갈리는 교차 세대 이음매 형상에서는 산출 커서가 EMPTY entry 페이지로 해상돼 위 fail-loud 에 걸릴 수 있다.
+
 **I-FP5 와의 관계**: 흐름 격리·Backspace 문단 병합 차단(I-FP5, [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec))은 변이 명령(Backspace)에만 적용되는 제약이며, 비변이 커서 이동(Up/Down/Left/Right)의 흐름 횡단을 제약하지 않는다(ADR-0063).
 
-### 23.4 wrap 경계 caret 상한 (`I-EE2`) [목표 설계]
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveVerticalCursor` · `app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt:findPreviousPermanentPage` · `app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt:findNextPermanentPage`
 
-> **I-EE2**: 시각 라인 위에 실제로 그려지는 마지막 caret offset 은, 그 라인이 문단의 말단 라인이면 `endCharOffset`, 비말단 라인이면 `endCharOffset - 1` 이다. 이 규칙의 정의는 `ParagraphLineLayout.caretOffsetAtLineEnd` 한 곳뿐이며, 수직 이동 착지(`resolveVerticalNeighbor`) · `LineEnd`(§23.5) · 문서 최하단 Down clamp(§23.3) 가 모두 이 정의를 소비한다.
+### 23.4 wrap 경계 caret 상한 (`I-EE2`) [계약]
+
+> **I-EE2**: 시각 라인 위에 실제로 그려지는 마지막 caret offset 은, 그 라인이 문단의 말단 라인이면 `endCharOffset`, 비말단 라인이면 `endCharOffset - 1` 이다. 이 규칙의 정의는 `ParagraphLineLayout.caretOffsetAtLineEnd` 한 곳뿐이며, 수직 이동 착지(`resolveVerticalNeighbor`) · `MoveDirection.LineEnd`(§23.5) · 문서 최하단 Down clamp(§23.3) 가 모두 이 정의를 소비한다.
 
 비말단 라인에서 `endCharOffset` 자체를 caret 상한으로 두지 않는 이유는 `findLineIndexForOffset` 이 경계 offset(비말단 라인의 `endCharOffset`)을 다음 라인에 귀속시키기 때문이다(affinity 부재) — `I-EE2` 는 이 사실의 쌍대 정의다. 빈 라인과 1 자 라인에서는 하한 `lineStart` 가 유지된다.
 
-### 23.5 LineStart / LineEnd — bare Home / End [목표 설계]
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:caretOffsetAtLineEnd`
 
-`MoveDirection.LineStart`/`LineEnd` 는 granularity 를 보지 않고 `locateVisualLine` 의 시각 라인 시작/끝 caret 상한(§23.4)으로 해상한다 — 문단 시작/끝이 아니라 **시각 라인** 시작/끝이다(문단이 wrap 되어 있으면 `ParagraphStart`/`ParagraphEnd` 와 다른 결과). Presentation 은 bare(Ctrl 미눌림) Home/End 키를 `EditorCommand.MoveCursor(LineStart/LineEnd, Line)` 로 결선한다(§9.4) — Ctrl+Home/End 는 뷰포트 페이지 전환(첫/마지막 page)이며 이 결선과 무관하다(D6 — DOCUNOTE-252 비관여, 뷰포트·`pageJumpRequest`·`CursorLayer` 무접촉). composing commit guard 는 Home/End 를 bare 전용 집합으로만 확정 대상에 넣어(§9.3), Ctrl+Home/End 를 포함한 기존 8 키(`navigationOrControlKeys`)의 판정을 바꾸지 않는다.
+### 23.5 LineStart / LineEnd — bare Home / End [계약]
 
-### 23.6 ExtendSelection 공유 사실과 DOCUNOTE-268 경계 [목표 설계]
+`MoveDirection.LineStart`/`MoveDirection.LineEnd` 는 granularity 를 보지 않고 `locateVisualLine` 의 시각 라인 시작/끝 caret 상한(§23.4)으로 해상한다 — 문단 시작/끝이 아니라 **시각 라인** 시작/끝이다(문단이 wrap 되어 있으면 `MoveDirection.ParagraphStart`/`MoveDirection.ParagraphEnd` 와 다른 결과). Presentation 은 bare(Ctrl 미눌림) Home/End 키를 `EditorCommand.MoveCursor(LineStart/LineEnd, Line)` 로 결선한다(§9.4) — Ctrl+Home/End 는 뷰포트 페이지 전환(첫/마지막 page)이며 이 결선과 무관하다(D6 — DOCUNOTE-252 비관여, 뷰포트·`pageJumpRequest`·`CursorLayer` 무접촉). 라우팅 판정(`resolveBareKeyRoute`)은 Shift 수식자를 인자로 받지 않으므로 Shift+Home/End 도 같은 bare 경로로 낙하해 같은 plain `MoveCursor` 를 dispatch 한다 — selection 은 collapse 된다. composing commit guard 는 Home/End 를 bare 전용 집합으로만 확정 대상에 넣어(§9.3), Ctrl+Home/End 를 포함한 기존 8 키(`navigationOrControlKeys`)의 판정을 바꾸지 않는다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveBareKeyRoute` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:bareOnlyComposingGuardKeys` · `app/src/main/java/com/starpiece/docunote/domain/editor/CursorTarget.kt:MoveDirection`
+
+### 23.6 ExtendSelection 공유 사실과 DOCUNOTE-268 경계 [계약]
 
 `executeMoveCursor` 와 `executeExtendSelection` 은 같은 `resolveCursorTarget`(따라서 §23.1~§23.5 의 Up/Down·LineStart/LineEnd 해상 전부)을 공유한다 — 도메인 계층에서는 `ExtendSelection(Direction(Up/Down))` 도 이미 동작 가능하다. 그러나 `EditorViewModel.dispatch` 의 Phase 2 goal X 주입은 `MoveCursor` 에만 걸려 있다(§11.2) — `ExtendSelection` 은 프로덕션 dispatch 지점이 없어(Shift+방향키 키 결선 자체가 아직 없다, §9.4) 주입 대상으로 삼지 않는다. Shift+방향키의 실제 키 결선과 selection 렌더링은 본 이슈 범위 밖 — **DOCUNOTE-268** 범위다. `executeExtendSelection` 의 `SelectionClamped` 갈래는 focus 를 다른 라인으로 끌어당길 수 있으므로 `goalXInContent` 를 항상 `null` 로 돌린다 — clamp 이전 라인 기준의 goal X 를 실으면 열이 어긋난 값이 슬롯에 남기 때문이다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeExtendSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveCursorTarget`
 
 ### 23.7 모듈 용어 [위임]
 
