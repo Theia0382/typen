@@ -1,15 +1,14 @@
-# Docunote Renderer Specification v0.11
+# Docunote Renderer Spec
 
 ## 메타데이터
 
 | 항목 | 내용 |
 |------|------|
-| Version | 0.11 |
 | Date | 2026-08-09 |
 | Status | Draft |
-| Editor | android-developer (Claude) |
 | Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 공간 체인 / 가역 Viewport 변환 / 캐싱 / 순차 2블록 clip (텍스트 contentArea / element page bounds) / page-by-page translate) |
-| Related Specs | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) |
+| Bounded Context | `presentation/rendering` |
+| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) |
 
 ---
 
@@ -26,20 +25,23 @@
   - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 됩니다.
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않으므로 코드 대응 앵커를 두지 않습니다.
 
-  본 문서는 등급 표기를 **일부 절에만** 도입한 상태입니다 — 표기가 붙은 절만 위 자격을 가지며, **무표기 절은 전면 미검증**으로 취급합니다(인용 금지). 문서 머리의 메타데이터 표와 본 "§0 표기 규약" 절 자신은 표기 예외입니다.
-- **코드 대응 앵커**: 심볼 기반(`{경로.kt:심볼}`)으로 적습니다. 라인 번호는 적지 않습니다.
+  무표기 절은 금지되며 예외는 문서 머리의 메타데이터 표와 본 절뿐입니다.
+- **절 번호 안정**: 절 번호는 개정 간 안정 유지합니다. 재배열·번호 재사용을 금지하며 신설 절은 말미에 추가합니다 (코드 KDoc 의 무버전 인용 "Renderer Spec §N" 이 성립하기 위한 전제입니다).
+- **불변식 ID 전역 유일**: 본 명세 자체 invariant ID 는 `INV-A`~`INV-F`(§8.6.2)·`JUMP-Y`(§16.1) 입니다. 모델 계층의 invariant ID(`I-*`)는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 명세는 인용만 합니다.
+- **타 모듈 책임 금지**: 타 모듈의 책임을 서술하지 않습니다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 명세는 자기 모듈의 의존 관계를 §2.4 Outbound 로만 표현합니다.
+- **코드 대응 앵커**: 심볼 기반(`{경로.kt:심볼}`)으로 적습니다. 라인 번호는 적지 않습니다. 경로는 코드 저장소 루트 기준입니다 (`app/src/main/java/com/starpiece/docunote/…`).
 
 ---
 
-## 1. Overview
+## 1. Overview [목표 설계]
 
-### 1.1 목적
+### 1.1 목적 [목표 설계]
 
-Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조와 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 layout 결과 위에서 Renderer 가 책임지는 동작 — 매체 무관 단일 `renderPage` entry point, Page 단위 합성 순서, sub-renderer 분배 (Text / Stroke / Shape / Image / Background), 매체별 처리 (Screen / PDF / Thumbnail), EMU ↔ pixel/point 변환, 좌표 공간 체인과 가역 Viewport 변환, 캐싱, page-by-page translate (Canvas content 좌표계 안 page 별 좌표계 분리) — 을 다룹니다.
+Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조와 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 layout 결과 위에서 Renderer 가 책임지는 동작 — 매체 무관 단일 `renderPage` entry point, Page 단위 합성 순서, sub-renderer 분배 (Text / Stroke / Shape / Image / Background), 매체별 처리 (Screen / PDF / Thumbnail), EMU ↔ pixel/point 변환, 좌표 공간 체인과 가역 Viewport 변환, 캐싱, page-by-page translate (Canvas content 좌표계 안 page 별 좌표계 분리) — 을 다룹니다.
 
 본 명세는 Renderer 의 시그니처 / 합성 알고리즘 / 좌표·변환 계약에 한정합니다. 다음은 별도 명세 영역입니다 (§14 참조).
 
-- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec)
+- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
 - Editor 사용자 입력 → 모델 변경 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec)
 - `.dnote` 직렬화 형식
@@ -62,9 +64,9 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 | **G. 캐싱** | Paint Pool / Typeface LRU / Bitmap 캐시. Baseline 캐시는 LayoutEngine 위임 |
 | **H. PDF 시각 동등성 보장** | 동일 entry point + 동일 LayoutEngine 결과 + 동일 폰트 + 동일 결정론적 Brush |
 
-코드 대응: `presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer`
 
-### 1.3 핵심 설계 원칙
+### 1.3 핵심 설계 원칙 [목표 설계]
 
 - **단일 entry point (`renderPage`)**: 매체 무관 동일 함수. 매체별 차이는 `RenderMediaContext` (DPI / dirtyRect / target) 으로만 표현. 매체별 캔버스 변환 트릭 (canvas pre-translate 등) 사용 안 함.
 - **Input only consumer**: Renderer 는 Domain Model + LayoutEngine 결과 + 매체 컨텍스트의 함수. Renderer 는 모델을 변경하거나 LayoutEngine 알고리즘을 수행하지 않음. line break / Paragraph.bounds / Run baseline 은 LayoutEngine 의 cache 결과를 그대로 사용.
@@ -73,14 +75,14 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 - **EMU 입력 / 매체별 출력**: Renderer 의 input 좌표는 EMU. 매체별 단위 (screen px / PDF point / thumbnail px) 변환은 `RenderMediaContext.dpi` 만으로 결정.
 - **좌표 변환 단일 권위**: page-local EMU ↔ 매체 px 의 변환 권위는 `CoordinateSystem` (§8.4), content px ↔ screen px 의 zoom/pan 변환 권위는 `TransformState` (§8.6). 두 권위 외 신규 변환 layer 를 도입하지 않음 (§8.6 INV-F).
 - **Sub-renderer SRP**: Text / Stroke / Shape / Image / Background 각각 독립 인터페이스. 새 element type 추가 시 sub-renderer 추가만 필요 (OCP).
-- **Domain Layer 순수성**: Renderer 인터페이스는 Presentation Layer 위치 (`presentation/rendering/`). Renderer 자체는 Android Canvas / Paint / Path API 를 사용 (Presentation 영역 정당). Domain Layer (Document / Page / TextFlow / Paragraph / `CoordinateSystem` / `TransformState`) 는 플랫폼 의존 0.
+- **Domain Layer 순수성**: Renderer 인터페이스는 Presentation Layer 위치 (`app/src/main/java/com/starpiece/docunote/presentation/rendering/`). Renderer 자체는 Android Canvas / Paint / Path API 를 사용 (Presentation 영역 정당). Domain Layer (Document / Page / TextFlow / Paragraph / `CoordinateSystem` / `TransformState`) 는 플랫폼 의존 0.
 - **PDF 시각 동등성**: Screen / PDF / Thumbnail 모두 동일 entry point + 동일 LayoutEngine cache + 동일 폰트 + 동일 결정론적 Brush 사용. 매체별 차이는 DPI 만.
 
-### 1.4 관련 명세
+### 1.4 관련 명세 [위임]
 
 본 명세는 다음 세 spec 의 정의를 1차 참조합니다. 본 명세 안에서 세 spec 의 정의를 재명세하지 않으며, 시그니처와 결과 cache 만 사용합니다.
 
-- [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement`), `PageSettings`, `RectEMU`, `PointEMU` 정의. `CoordinateSystem` (EMU 상수·스칼라 변환), `TransformState` (zoom/pan 가역 변환) 의 Domain Layer 위치
+- [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement`), `PageSettings`, `RectEMU`, `PointEMU` 정의. `CoordinateSystem` (EMU 상수·스칼라 변환), `TransformState` (zoom/pan 가역 변환) 의 Domain Layer 위치
 - [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine.computeContentArea`, `LayoutEngine.getLineLayout`, `ParagraphLineLayout`, `ITextMeasurement` 시그니처 및 캐시 의미. page-local EMU / TextBlock-local EMU 좌표 공간 정의 (변환은 호출자 위임)
 - [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) — cursor / selection 의 Domain 식별자 표현 (Renderer 가 Editor 의 cursor / selection 시각화를 담당하므로 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임). §5.5 element 좌표 산술 책임 경계 (Domain 은 좌표 미해석 — §8.6 과 직교 분담)
 
@@ -105,15 +107,15 @@ Renderer 의 좌표는 5 단계 공간 체인으로 정의됩니다. 인접 공�
 
 Renderer 자체는 매체별 DPI 만 보유합니다. EMU 변환 상수는 Domain Layer 의 `CoordinateSystem` 을 그대로 호출합니다 (DRY / SSoT). content px ↔ screen px 의 zoom/pan 변환은 Domain Layer 의 `TransformState` (Android 타입 의존 0) 가 유일 권위이며, Screen 매체에서만 적용됩니다 (PDF / Thumbnail 은 content px = 매체 px 로 zoom/pan 무관).
 
-코드 대응: `domain/layout/CoordinateSystem.kt:CoordinateSystem` · `domain/layout/TransformState.kt:TransformState`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`
 
 ---
 
-## 2. 의존 인터페이스
+## 2. 의존 인터페이스 [목표 설계]
 
-### 2.1 Domain Model 입력
+### 2.1 Domain Model 입력 [목표 설계]
 
-Renderer 는 [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 다음 클래스를 입력으로 받습니다.
+Renderer 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 다음 클래스를 입력으로 받습니다.
 
 - `Document` — `renderDocument` 의 최상위 입력
 - `Page` (sealed: `PermanentPage` / `EphemeralPage`) — `renderPage` 의 입력
@@ -139,9 +141,9 @@ Renderer 는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engin
 
 Renderer 는 LayoutEngine 의 `applyTextFlowChange` / `promote` 등 모델 변경 API 는 호출하지 않습니다. 조회 전용 query API 3종 (`computeContentArea` / `getLineLayout` / `computePageTextSlice`) 만 사용합니다.
 
-코드 대응: `presentation/rendering/DefaultPageRenderer.kt:render`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:render`
 
-### 2.3 Android Canvas / Paint / Path
+### 2.3 Android Canvas / Paint / Path [목표 설계]
 
 Renderer 는 Android `Canvas`, `Paint`, `Path`, `Matrix`, `Typeface` API 를 직접 사용합니다 (Presentation Layer 영역 정당). Sub-renderer 별 사용 API:
 
@@ -157,11 +159,31 @@ PDF 매체에서는 `Canvas` 가 `PdfDocument.Page.getCanvas()` 로 반환된 Ca
 
 Screen 매체에서는 추가로 Compose `Modifier.graphicsLayer` 가 content px ↔ screen px 의 zoom/pan 변환을 GPU layer 수준에서 합성합니다 (§6.1 / §8.6). graphicsLayer 는 Canvas drawCall 의 page-local 변환과 직교하며 (§8.5 의 2단계 분리), Renderer 의 `renderViewport` / `renderPage` 시그니처에는 노출되지 않습니다 (매체 무관 단일 진입점 보존).
 
+### 2.4 Outbound — 의존하는 타 모듈 API [계약]
+
+| 의존 API | 소유 | 코드 대응 |
+|---|---|---|
+| `LayoutEngine.computePageTextSlice(document, pageId)` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
+| `LayoutEngine.computeContentArea(pageSettings)` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
+| `LayoutEngine.getLineLayout(document, paragraphId, contentWidthEmu)` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |
+| `LayoutEngine.resolveCaretPosition(document, paragraphId, charOffset)` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
+| `LayoutEngine.resolveSelectionBounds(document, start…, end…)` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
+| `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / `RectEMU` / `PointEMU` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
+| `CoordinateSystem` (EMU ↔ 매체 단위 스칼라 변환) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
+| `TransformState` (content px ↔ screen px 가역 변환) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
+| `DpiConstants` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:DpiConstants` |
+| `DeterministicBrush` (Brush 종류별 outline 산출 정책) | [handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/DeterministicBrush.kt:DeterministicBrush` |
+| `ShapeType` / `ShapeStyle` | [shape Spec](/Docs/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt:ShapeType` |
+| `ImageBitmapCache` / `ImageByteSourceResolver` | [image Spec](/Docs/Specs/image/docunote-image-spec) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
+| `LinePaintConfigurator` (본 명세 자체 소유 — §5.6) | 본 명세 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:LinePaintConfigurator` |
+
+Renderer 가 제공하는 API (Inbound) 는 §11.10 입니다.
+
 ---
 
-## 3. `renderPage` 단일 entry point
+## 3. `renderPage` 단일 entry point [목표 설계]
 
-### 3.1 시그니처
+### 3.1 시그니처 [목표 설계]
 
 매체 무관 단일 진입점. 모든 매체 (Screen / PDF / Thumbnail) 가 이 함수를 호출합니다.
 
@@ -184,7 +206,7 @@ fun renderPage(
 )
 ```
 
-### 3.2 `RenderMediaContext` (매체별 파라미터)
+### 3.2 `RenderMediaContext` (매체별 파라미터) [목표 설계]
 
 매체 차이는 본 데이터 클래스로만 표현됩니다.
 
@@ -262,7 +284,7 @@ EMU → 매체 단위 변환은 각 sub-renderer 가 `CoordinateSystem.emuToPixe
 
 슬라이스의 `ownerPermanentPageId` 로부터 문단 원본을 소유한 PermanentPage 를 재해석하는 책임은 Renderer 가 집니다 (`document.pages` 선형 탐색) — `Document.findParentPermanentPage` 호출은 `computePageTextSlice` 내부(LayoutEngine)로 이동했고, Renderer 는 이 API 를 더 이상 직접 호출하지 않습니다. 걸침 문단이 있어도 두 clip 블록의 순서·구조(본 절)는 변경되지 않습니다 — contentArea clip 은 슬라이스가 이미 그 페이지 몫만 절단해 넘기므로 defense-in-depth 로 남고, viewport 경계 clip 의 소유가 Editor 합성층 단독이라는 계약(본 명세는 분배하지 않음)은 [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) 그대로입니다.
 
-코드 대응: `presentation/rendering/DefaultPageRenderer.kt:render`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:render`
 
 ### 3.4 viewport 합성 (renderViewport) [계약]
 
@@ -282,13 +304,13 @@ fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageV
 
 `renderViewport` 가 입력받는 좌표는 모두 content px 공간이며, content px ↔ screen px 의 zoom/pan 변환은 Renderer 외부의 Compose graphicsLayer 가 합성합니다 (§6.1 / §8.6). 즉 `renderViewport` 본문은 zoom/pan 을 모릅니다 (§8.5 의 2단계 분리 — page-local 그리기는 Renderer, viewport 합성은 graphicsLayer).
 
-코드 대응: `presentation/rendering/RenderingPipelineImpl.kt:renderViewport`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport`
 
 ---
 
-## 4. 합성 순서 (Composition Order)
+## 4. 합성 순서 (Composition Order) [목표 설계]
 
-### 4.1 Background
+### 4.1 Background [목표 설계]
 
 `BackgroundRenderer` 가 `pageSettings` 를 입력으로 Page 전체에 배경을 그립니다. 종류:
 
@@ -303,9 +325,9 @@ fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageV
 
 배경 합성에는 용지 면 외에 **그림자와 테두리**가 포함됩니다. 그림자는 용지 면을 우·하로 일정 offset 만큼 밀어 채우므로 **page bounds 를 그 offset 만큼 넘어서 그려지고**, 테두리는 page 가장자리에 stroke 로 얹힙니다. offset·stroke 두께·색상 값은 코드가 단일 SSoT 이며 본 명세는 값을 중복 기재하지 않습니다. 이 "page 밖 확장" 이 §3.3 에서 Background 를 두 clip 블록보다 먼저 그리는 이유입니다.
 
-코드 대응: `presentation/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl`
 
-### 4.2 TextFlow
+### 4.2 TextFlow [목표 설계]
 
 #### 4.2.1 표시 슬라이스 소비 — PermanentPage 는 fit 경계까지 [계약]
 
@@ -350,7 +372,7 @@ fun renderTextFlow(
 
 `ownerParagraphs`(슬라이스 `ownerPermanentPageId` 가 가리키는 PermanentPage 의 `flow.paragraphs`)는 부모·자식 호출 모두 **같은 리스트**이며, `entry.paraIndex` 는 그 안의 절대 index 입니다. `entry.topYInContent` 는 이 문단의 `spaceBefore` 를 이미 가산한 Page-local EMU 좌표(contentArea.top 기준)이며 (LayoutEngine Spec §3.4.1 재적용 규약 — 페이지 진입 시 재소비), `entry.visibleLines` 는 `ParagraphLineLayout.lines` 안에서 이 페이지가 표시할 range 입니다. Renderer 는 `accumulatedY` 누적, `spaceBefore`/`spaceAfter` 가산, `totalHeight` advance 어느 것도 직접 수행하지 않습니다 — Y 배치·line 범위 산출은 전부 `computePageTextSlice` 가 이미 확정해 `entry` 에 실어 넘긴 값입니다.
 
-코드 대응: `presentation/rendering/DefaultPageRenderer.kt:renderTextFlow`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:renderTextFlow`
 
 #### 4.2.2 EphemeralPage 의 flowRange viewport [계약]
 
@@ -362,11 +384,13 @@ LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × cont
 
 **중요**: EphemeralPage 좌표 처리는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 정의에 따릅니다. TextBlock-local Y 오프셋의 reset 기준은 **paragraph 가 아니라 line** 입니다 — 슬라이스의 첫 entry 가 걸침 문단의 뒷부분(line 중간)을 가리키면, 0 으로 reset 되는 것은 그 문단의 첫 표시 line(`entry.visibleLines.first`)이지 문단 자체의 line 0 이 아닙니다. 이 line 입도 규정은 §5.1 의 `paragraphTopPageLocal`("첫 가시 line 의 좌상단") 재정의와 함께 적용됩니다 — 자식 페이지는 부모가 이미 그린 line 을 다시 그리지 않습니다. Renderer 는 이 정의를 그대로 사용하며, 자기 산출을 추가하지 않습니다.
 
-#### 4.2.3 paragraph 의 line / segment 그리기
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:renderTextFlow`
+
+#### 4.2.3 paragraph 의 line / segment 그리기 [목표 설계]
 
 `textRenderer.renderParagraph` 의 의사코드는 §5.1 참조.
 
-### 4.3 Overlays (zOrder ascending)
+### 4.3 Overlays (zOrder ascending) [목표 설계]
 
 Page 의 overlays 를 zOrder ascending 으로 정렬한 후 순회하며 각 element type 에 맞는 sub-renderer 를 호출합니다. §3.3 이 규정하는 element 블록(page bounds clip) 안에서 호출되며, 텍스트용 margin(contentArea) 은 overlay 에 적용되지 않습니다 — 이미지 / 손글씨 / 도형은 페이지 경계까지 온전히 표시됩니다. element 블록은 overlays 가 빈 리스트여도 무조건 열립니다(page 종류 무관 균일 계약). `skipElementIds` 에 담긴 element 는 dirtyRect 판정보다 먼저 skip 합니다 (Screen 매체의 이중 렌더 방지 — §11.1).
 
@@ -398,7 +422,7 @@ overlay element 의 `bounds` 는 page-local EMU 좌표입니다. element 좌표 
 
 ---
 
-## 5. Sub-Renderer
+## 5. Sub-Renderer [목표 설계]
 
 ### 5.1 TextRenderer [계약]
 
@@ -456,9 +480,9 @@ fun renderParagraph(
 
 **Color 처리**(§9.1 위임): `TextFormat.color` 를 `paint.color` 에 적용. 색공간은 sRGB.
 
-코드 대응: `presentation/rendering/TextRendererImpl.kt:renderParagraph`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:renderParagraph`
 
-### 5.2 StrokeRenderer (DeterministicBrush)
+### 5.2 StrokeRenderer (DeterministicBrush) [목표 설계]
 
 `StrokeElement` 의 시각화. 결정론적 Brush (PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER) 를 적용한 vector path 를 그립니다.
 
@@ -493,7 +517,7 @@ fun render(canvas: Canvas, element: StrokeElement, mediaContext: RenderMediaCont
 
 본 알고리즘은 결정론적 (deterministic) 입니다 — 동일 `element.points` + 동일 `dpi` 입력에 대해 동일 outline path 출력. 멀티 디바이스 시각 일관성을 보장합니다. 모든 기하학 연산 (법선 벡터 정규화, halfWidth offset, Catmull-Rom cubicTo 제어점) 이 pixel 공간에서 수행되므로 단위 혼재가 발생하지 않습니다.
 
-### 5.3 ShapeRenderer
+### 5.3 ShapeRenderer [목표 설계]
 
 `ShapeElement` 의 시각화. 도형 종류별 분기.
 
@@ -502,17 +526,17 @@ fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaConte
     val paint = paintPool.getShapePaint(element.style, mediaContext)
     val mediaBounds = toMediaRect(element.bounds, mediaContext)
     when (element.shape) is
-        ShapeKind.Line       -> canvas.drawLine(mediaBounds.left, mediaBounds.top,
+        ShapeType.Line       -> canvas.drawLine(mediaBounds.left, mediaBounds.top,
                                                  mediaBounds.right, mediaBounds.bottom, paint)
-        ShapeKind.Rectangle  -> canvas.drawRect(mediaBounds, paint)
-        ShapeKind.Oval       -> canvas.drawOval(mediaBounds, paint)
-        ShapeKind.Polygon    -> canvas.drawPath(buildPolygonPath(element.points, mediaContext), paint)
-        ShapeKind.Arrow      -> drawArrow(canvas, mediaBounds, element.style, mediaContext)
+        ShapeType.Rectangle  -> canvas.drawRect(mediaBounds, paint)
+        ShapeType.Oval       -> canvas.drawOval(mediaBounds, paint)
+        ShapeType.Polygon    -> canvas.drawPath(buildPolygonPath(element.points, mediaContext), paint)
+        ShapeType.Arrow      -> drawArrow(canvas, mediaBounds, element.style, mediaContext)
 ```
 
-도형 종류 (`ShapeKind`) 의 정의는 [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) 영역.
+도형 종류 (`ShapeType`) 의 정의는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 영역.
 
-### 5.4 ImageRenderer
+### 5.4 ImageRenderer [목표 설계]
 
 `ImageElement` 의 시각화. `referenceKey` 로 `.dnote` `media/` 의 이미지 데이터를 조회한 후 디코딩된 Bitmap 을 그리고, `style.border` 가 설정된 경우 테두리를 함께 그립니다.
 
@@ -543,11 +567,11 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 - **placeholder 미적용**: 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재하므로 placeholder (회색 박스 + X 오류 진단 시각) 에는 스타일이 결합하지 않습니다.
 - **매체 동등성**: Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유하며 DPI 만 매체별 주입됩니다 (§8.2 DPI SSoT) — 테두리도 본문 단일성으로 매체 시각 동등이 보장됩니다.
 
-`bitmapCache.getOrLoad(referenceKey)` 는 §9.3 의 정책을 따릅니다. `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote v2.7](/Docs/Specs/dnote/dnote-format-spec) 영역.
+`bitmapCache.getOrLoad(referenceKey)` 는 §9.3 의 정책을 따릅니다. `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) 영역.
 
-`ImageStyle.crop` 은 wire 자리만 정의된 예약 필드로 렌더링에 적용되지 않습니다 ([Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9.3).
+`ImageStyle.crop` 은 wire 자리만 정의된 예약 필드로 렌더링에 적용되지 않습니다 ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9.3).
 
-### 5.5 BackgroundRenderer
+### 5.5 BackgroundRenderer [목표 설계]
 
 §4.1 참조. PageSettings 의 배경 종류에 따른 분기 그리기.
 
@@ -566,9 +590,9 @@ fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMedia
         Dotted -> drawDots(canvas, mediaBounds, background.spacing, mediaContext)
 ```
 
-### 5.6 공유 Paint 구성 유틸 (LinePaintConfigurator)
+### 5.6 공유 Paint 구성 유틸 (LinePaintConfigurator) [목표 설계]
 
-`LineStyle` → `Paint` 변환 SSoT (`presentation/rendering/util` — `CanvasTransformHelper` / `HandleRenderer` 와 동일 공유 유틸 패키지). Shape 외곽선과 Image 테두리가 동일 `LineStyle` 입력에 대해 동일 Paint 구성을 얻습니다.
+`LineStyle` → `Paint` 변환 SSoT (`app/src/main/java/com/starpiece/docunote/presentation/rendering/util/` — `CanvasTransformHelper` / `HandleRenderer` 와 동일 공유 유틸 패키지). Shape 외곽선과 Image 테두리가 동일 `LineStyle` 입력에 대해 동일 Paint 구성을 얻습니다.
 
 ```kotlin
 object LinePaintConfigurator {
@@ -595,9 +619,9 @@ object LinePaintConfigurator {
 
 ---
 
-## 6. 매체별 처리
+## 6. 매체별 처리 [목표 설계]
 
-### 6.1 Screen Rendering
+### 6.1 Screen Rendering [목표 설계]
 
 | 항목 | 정책 |
 |------|------|
@@ -609,7 +633,7 @@ object LinePaintConfigurator {
 
 **Viewport 기반 렌더링**: ViewportCalculator 가 가시 영역과 교차하는 페이지를 `List<PageViewport>` (page + Canvas content 좌표계 안 page top Y) 로 산출한 후, RenderingPipeline 의 `renderViewport` 진입점에 전달합니다. clip 은 §3.3 의 순차 2블록이 전 매체 공통 적용됩니다.
 
-#### 6.1.1 Compose 레이어 합성 모델
+#### 6.1.1 Compose 레이어 합성 모델 [목표 설계]
 
 화면 측 Compose 레이어는 **outer Box (viewport) → inner Box (graphicsLayer) → {content Canvas + content-anchored sub-Box}** 구조로 합성됩니다. content px ↔ screen px 의 zoom/pan 변환은 inner Box 의 `Modifier.graphicsLayer` 가 GPU layer 수준에서 단독 전담하며, content Canvas / sub-Box 본문은 zoom/pan 을 모르는 content px 공간에서 그립니다 (§8.5 의 2단계 분리). 가역 Viewport 변환의 형식 계약은 §8.6 입니다.
 
@@ -692,9 +716,9 @@ Box(
 
 무효화 격리용 transform-neutral (기하 identity) compositing layer (`drawInvalidationIsolation()`) 는 INV-B (정변환 산출 권위)·INV-F (converter 금지선)·ADR-0011 (가역 Viewport 변환 계약) 의 규제 대상이 아닙니다 — 이 layer 는 어떤 정변환 인자도 인코딩하지 않으며 좌표 변환을 수행하지 않습니다. 정변환 권위는 inner Box 의 `graphicsLayer` 단일점에 그대로 남습니다.
 
-코드 대응: `presentation/compose/util/DrawInvalidationIsolation.kt:drawInvalidationIsolation` · `presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/DrawInvalidationIsolation.kt:drawInvalidationIsolation` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
-##### 6.1.1.1 center-pivot 합성 모델
+##### 6.1.1.1 center-pivot 합성 모델 [목표 설계]
 
 graphicsLayer transformOrigin 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction 입니다. 이 center-pivot 은 점변환 `contentToScreen` (§8.6.1) 의 forward 모델 `screen = (content - offset)*scale + Px*(1-scale)` 의 scale-불변 중앙 고정을 layer transform 으로 인코딩하며, GPU graphicsLayer 합성 결과가 점변환 산식과 동일 forward 변환임을 보장합니다 (§8.6.2 INV-B).
 
@@ -719,7 +743,7 @@ originFractionY     = originScreenY / paddedHeight
 
 **Dirty rect 추적**: Editor 가 변경된 영역을 dirty rect 로 propagate 하면 sub-renderer 가 자기 bounds ∩ dirtyRect 만 그립니다. 변경 외 영역은 이전 frame buffer 가 유지 (Compose Canvas / GraphicsLayer 활용).
 
-### 6.2 PDF Export
+### 6.2 PDF Export [목표 설계]
 
 | 항목 | 정책 |
 |------|------|
@@ -762,7 +786,7 @@ fun exportToPdf(document: Document, outputStream: OutputStream)
 
 **모든 페이지 순회**: PermanentPage + EphemeralPage 평탄 sequence 가 그대로 PDF page 순서. EphemeralPage 도 자기 viewport 만큼 PDF page 로 출력됩니다 (Page-First 모델의 자연 결과).
 
-### 6.3 Thumbnail Rendering
+### 6.3 Thumbnail Rendering [목표 설계]
 
 | 항목 | 정책 |
 |------|------|
@@ -808,13 +832,13 @@ fun generateThumbnail(document: Document, sizePx: IntSize): Bitmap?
     return bitmap
 ```
 
-생성된 Bitmap 은 Library 모듈의 디스크 cache (cacheDir, WEBP_LOSSY q=85) 에 저장됩니다 (Library 모듈 영역). 표면-정합 fit(`orientedPageSize` / `computeContainPlacement`)의 정의는 `domain/layout/PageSurfaceGeometry` 영역이며, orientation 반영 extent 를 여기서 소비합니다(§3.3 의 element clip extent 는 non-swap 이라 이 fit 변환과는 별개 축).
+생성된 Bitmap 은 Library 모듈의 디스크 cache (cacheDir, WEBP_LOSSY q=85) 에 저장됩니다 (Library 모듈 영역). 표면-정합 fit(`orientedPageSize` / `computeContainPlacement`)의 정의는 `app/src/main/java/com/starpiece/docunote/domain/layout/PageSurfaceGeometry.kt:PageSurfaceGeometry` 영역이며, orientation 반영 extent 를 여기서 소비합니다(§3.3 의 element clip extent 는 non-swap 이라 이 fit 변환과는 별개 축).
 
 ---
 
-## 7. PDF Export 시각 동등성
+## 7. PDF Export 시각 동등성 [목표 설계]
 
-### 7.1 동등성 보장 메커니즘
+### 7.1 동등성 보장 메커니즘 [목표 설계]
 
 Screen / PDF / Thumbnail 의 시각 동등성은 다음 4 가지 메커니즘으로 보장됩니다.
 
@@ -827,7 +851,7 @@ Screen / PDF / Thumbnail 의 시각 동등성은 다음 4 가지 메커니즘으
 
 매체별 차이는 **DPI 만**. content px 좌표는 매체 무관 동일하며, 매체 단위 (px / point) 변환은 `RenderMediaContext.dpi` 의 단일 스칼라로 결정됩니다. Screen 매체에만 추가로 content px ↔ screen px 의 zoom/pan 변환 (§8.6) 이 적용되며, 이는 사용자 viewport 조작이지 시각 동등성 대상이 아닙니다 (PDF / Thumbnail 은 zoom/pan 무관 — content px = 매체 px).
 
-### 7.2 자동 시각 동등성 검증 (Open Issue)
+### 7.2 자동 시각 동등성 검증 (Open Issue) [목표 설계]
 
 PSNR / SSIM 기반 시각 회귀 자동화는 본 명세 범위 외이며, 별도 명세 영역입니다. 검증은 두 층으로 자연 분리됩니다.
 
@@ -842,11 +866,11 @@ PSNR / SSIM 기반 픽셀 차이 정량화는 도입하지 않습니다 (1층 �
 
 ---
 
-## 8. 좌표 변환 (EMU ↔ pixel / point, content ↔ screen)
+## 8. 좌표 변환 (EMU ↔ pixel / point, content ↔ screen) [목표 설계]
 
-### 8.1 변환 공식 (EMU ↔ 매체 단위)
+### 8.1 변환 공식 (EMU ↔ 매체 단위) [목표 설계]
 
-매체별 단위 변환의 SSoT 는 `domain/layout/CoordinateSystem` 입니다 (Domain Model 정의). Renderer 는 변환 상수를 직접 정의하지 않고 `CoordinateSystem` 을 호출합니다.
+매체별 단위 변환의 SSoT 는 `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` 입니다 (Domain Model 정의). Renderer 는 변환 상수를 직접 정의하지 않고 `CoordinateSystem` 을 호출합니다.
 
 | 변환 | 공식 | 비고 |
 |------|------|------|
@@ -856,7 +880,7 @@ PSNR / SSIM 기반 픽셀 차이 정량화는 도입하지 않습니다 (1층 �
 | EMU → screen px | `px = emu / 914400 * dpi` | `dpi` 는 디바이스 density |
 | EMU → thumbnail px | `px = emu / 914400 * derivedDpi` | `derivedDpi` 는 thumbnail size 에서 derive |
 
-### 8.2 DPI SSoT (매체별 정의 위치)
+### 8.2 DPI SSoT (매체별 정의 위치) [목표 설계]
 
 DPI 는 매체 단위 변환의 유일한 변수이며, 매체별 정의 위치는 단일화됩니다 (SSoT).
 
@@ -868,7 +892,7 @@ DPI 는 매체 단위 변환의 유일한 변수이며, 매체별 정의 위치�
 
 각 매체 진입점 (Screen 의 EditorScreen / PDF 의 PdfExporter / Thumbnail 의 CanvasThumbnailGenerator) 이 본 SSoT 를 호출하여 `RenderMediaContext.dpi` 에 전달합니다. Renderer 는 `mediaContext.dpi` 만 읽으며, 직접 DPI 를 산출하지 않습니다.
 
-### 8.3 변환 함수 시그니처
+### 8.3 변환 함수 시그니처 [목표 설계]
 
 ```kotlin
 /**
@@ -889,7 +913,7 @@ fun toMediaRect(rect: RectEMU, mediaContext: RenderMediaContext): RectF
 
 `CoordinateSystem.EMU_PER_INCH` / `CoordinateSystem.EMU_PER_PT` 는 Domain Layer 의 단일 정의를 사용합니다 (DRY / SSoT).
 
-### 8.4 Sub-renderer 스칼라 변환 계약 (page-local EMU ↔ content px)
+### 8.4 Sub-renderer 스칼라 변환 계약 (page-local EMU ↔ content px) [목표 설계]
 
 각 sub-renderer 는 입력 좌표를 EMU (page-local) 로 받으며, 내부에서 `CoordinateSystem.emuToPixel(emu, mediaContext.dpi)` 를 호출하여 매체별 단위 (px / point) 로 변환한 후 Canvas drawCall 을 수행한다. Paint 속성 (`textSize`, `strokeWidth` 등) 도 동일한 DPI 기반 pixel 변환을 적용한다. 본 계약은 §8.5 체인의 **page-local EMU ↔ content px** 변환 (1단계) 에 한정되며, content px ↔ screen px 의 zoom/pan 변환 (2단계) 은 §8.6 이 다룬다.
 
@@ -915,7 +939,7 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 | content px ↔ screen px | `TransformState` (§8.6) | `contentToScreen` | `screenToContent` | **Screen 만** |
 | screen px ↔ Compose Offset | Compose framework | graphicsLayer | pointerInput | Screen 만 |
 
-코드 대응: `domain/layout/CoordinateSystem.kt:CoordinateSystem` · `domain/layout/TransformState.kt:TransformState`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`
 
 #### 8.5.1 정변환 / 역변환의 비대칭 합성 [계약]
 
@@ -930,17 +954,17 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 
 조작 중(커밋 전) ephemeral/프리뷰 렌더는 committed 의 per-page translate 를 타지 않고 **owner pageTop 을 별도 주입**받아 같은 content px 공간에 도달한다 (§18).
 
-코드 대응: `presentation/rendering/InputCoordinateResolver.kt:contentPixelToPageLocalEMU`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:contentPixelToPageLocalEMU`
 
 #### 8.5.2 layout-engine-spec 과의 경계 [위임]
 
 page-local EMU / TextBlock-local EMU 좌표 공간의 정의는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 영역이며, 본 명세는 이를 1차 참조한다. LayoutEngine 은 EMU 도메인 layout 알고리즘 (line break / reflow / promotion / hit test / caret query) 만 다루며 좌표 변환 (EMU ↔ pixel, content ↔ screen) 을 의도적으로 호출자 (Renderer / Presentation) 에게 위임한다. 본 명세 §8.4 / §8.6 이 그 위임된 변환 계약의 단일 SSoT 다 (두 spec 간 중복 정의 0).
 
-### 8.6 가역 Viewport 변환 계약 (content px ↔ screen px)
+### 8.6 가역 Viewport 변환 계약 (content px ↔ screen px) [목표 설계]
 
 Screen 매체의 content px ↔ screen px zoom/pan 변환은 `TransformState` (Domain Layer, Android 타입 의존 0) 가 유일 권위다. 본 변환은 `scale`, `offset` 두 상태 파라미터에 더해 공유 pivot `(Px, Py)` (center-pivot screen point) 를 인자로 받는 가역 쌍이며, forward 와 inverse 가 **동일 pivot `(Px, Py)` 를 공유**하므로 대수적으로 닫힌다. pivot 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 로 산출되며, scale 변동 시에도 화면 중앙에 놓인 content 점이 화면 중앙에 고정된다 (center-pivot — scale-불변 중앙).
 
-#### 8.6.1 가역 변환 쌍 (공유 pivot center-pivot)
+#### 8.6.1 가역 변환 쌍 (공유 pivot center-pivot) [목표 설계]
 
 ```kotlin
 // 정변환 (content px → screen px) — center-pivot. pivot (Px, Py) 는 screen px (default 0f).
@@ -984,7 +1008,7 @@ screen → content → screen
 
 **scale-불변 중앙 고정점**: 화면 중앙에 매핑되는 content 점 `c* = offset + P` 는 모든 scale 에서 화면 `P` 에 불변이다 (`forward(c*, P) = (offset + P - offset) * scale + P * (1 - scale) = P * scale + P - P * scale = P`). pivot 항 `P * (1 - scale)` 가 빠진 origin=0 forward (`screen = (c - offset) * scale`) 는 zoom-out (scale < 1) 시 content 중심을 화면 좌상단 쪽으로 collapse 시키므로 채택하지 않는다.
 
-#### 8.6.2 불변식
+#### 8.6.2 불변식 [목표 설계]
 
 **INV-A — 좌표 공간 정의 + 변환 SSoT**: 좌표 변환은 §1.5 / §8.5 의 5 공간 체인으로 정의되며, 각 인접 변환의 권위는 표의 SSoT 단 하나다. page-local EMU ↔ content px = `CoordinateSystem` (§8.4), content px ↔ screen px = `TransformState` (본 절). 어떤 모듈도 인접 변환을 손으로 재구현하지 않는다.
 
@@ -1000,11 +1024,11 @@ screen → content → screen
 
 **INV-F — converter 금지선**: 좌표 변환 SSoT 는 기존 `CoordinateSystem` (EMU ↔ 단위) 과 `TransformState` (content ↔ screen zoom/pan) 두 곳이다. 좌표 변환을 전담하는 신규 layer / 클래스를 도입하지 않는다. 변환의 격상이 필요하면 기존 두 클래스의 메서드를 확장한다 (§8.4 의 'Matrix 일괄 변환 기각' 4 근거와 동형의 금지선). 이 금지선은 좌표 SSoT 의 분열 (변환이 여러 클래스에 흩어져 정/역 일관성을 잃는 것) 을 차단한다.
 
-#### 8.6.3 입력 역변환과의 일관성
+#### 8.6.3 입력 역변환과의 일관성 [목표 설계]
 
 §11.9 의 `InputCoordinateResolver.contentPixelToPageLocalEMU` 가 수행하는 입력 역변환은 본 절의 정변환과 **동일 `TransformState` 인스턴스의 정/역** 이다. 역변환의 진입점은 §8.5 5 공간 체인의 5번째 공간 (Compose Offset, `pointerInput` event) 이다. EditorInputLayer 가 `pointerInput` 좌표를 graphicsLayer **외부** (outer Box 직접 자식, §6.1.1) 에서 받으므로, 그 Compose Offset 은 screen px (viewport 좌표) 와 동일 좌표계다 (체인 4↔5 는 항등 — graphicsLayer 변환을 거치지 않은 raw viewport 좌표). 따라서 역변환은 screen px 진입점에서 시작한다. 역변환은 `transformState.screenToContent` (center-pivot pivot `(Px, Py)` 공급 — INV-D) 로 screen px → content px 환산 후 `CoordinateSystem.pixelToEMU` 로 page-local EMU 환산한다 (§8.5.1 의 단일 함수 합성). 정변환 (graphicsLayer) 과 역변환이 동일 pivot `(Px, Py) = ViewportPivot.center` 와 동일 `TransformState` 의 `scale` / `offset` 을 공유하므로 round-trip (INV-E) 이 성립한다. zoom centroid 보정은 `TransformState` 단일 인스턴스가 offset 으로 흡수하고 scale-불변 중앙 기준점은 공유 pivot `(Px, Py)` 가 담당하므로, 정·역 양측이 모두 "offset 결과 + 공유 pivot" 만 소비한다 (centroid 를 직접 보지 않음).
 
-#### 8.6.4 editor-spec §5.5 와의 직교 분담
+#### 8.6.4 editor-spec §5.5 와의 직교 분담 [목표 설계]
 
 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §5.5 는 "element 좌표 산술 (이동 offset / 리사이즈 종횡비 / 회전 역보정 / Shape geometry 정점 / style 교체) 은 Presentation·Application Layer 책임이며, Editor (Domain Layer) 는 element 좌표를 해석하지 않는다" 를 규정한다. 본 명세 §8.4 / §8.5 / §8.6 은 "그 완성된 element 의 page-local EMU 좌표를 누가 (Presentation) 어떻게 (`CoordinateSystem` / `TransformState`) 매체 px / screen px 로 변환·합성하나" 를 규정한다. 두 계약은 **직교 분담** 이다 (모순 0):
 
@@ -1015,13 +1039,13 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 
 ---
 
-## 9. 캐싱 정책
+## 9. 캐싱 정책 [목표 설계]
 
 ### 9.1 Paint Pool [계약]
 
-**코드 대응**: `{presentation/layout/PaintPool.kt:PaintPool}`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool`
 
-`PaintPool` 은 **텍스트 렌더링 전용**입니다. `TextFormat` 이 적용된 `Paint` 를 공급하는 단일 소재이며, `TextRenderer` 만이 소비자입니다 (`{presentation/rendering/TextRendererImpl.kt:TextRendererImpl}`).
+`PaintPool` 은 **텍스트 렌더링 전용**입니다. `TextFormat` 이 적용된 `Paint` 를 공급하는 단일 소재이며, `TextRenderer` 만이 소비자입니다 (`app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:TextRendererImpl`).
 
 **적용 범위**:
 
@@ -1040,7 +1064,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **호출자 계약 (수명)**: 반환된 `Paint` 는 **이후 `maxPoolSize` 회의 `acquirePaint` 까지만** 유효합니다. 그 뒤에는 같은 슬롯이 다른 서식으로 덮어써집니다. 반환값을 보관하지 말고 즉시 소비해야 합니다. `releasePaint` 는 API 대칭을 위한 no-op 이며 호출 의무가 없습니다.
 
-**DPI 는 키가 아니라 인스턴스 축**: `dpi` 는 생성자 인자이고 `paint.textSize = fontSizeInPoints * (dpi / POINTS_PER_INCH)` 산출에만 쓰입니다. 매체마다 **별도 `PaintPool` 인스턴스**를 만들어 주입합니다 (화면 = 디바이스 densityDpi / PDF·썸네일 = `targetDPI`) — `{presentation/export/PdfRenderingStackFactory.kt:PdfRenderingStackFactory}` · `{presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:ThumbnailRenderingStackFactory}`. 따라서 DPI 변경은 캐시 무효화 사건이 아니라 **스택 재구성** 사건입니다.
+**DPI 는 키가 아니라 인스턴스 축**: `dpi` 는 생성자 인자이고 `paint.textSize = fontSizeInPoints * (dpi / POINTS_PER_INCH)` 산출에만 쓰입니다. 매체마다 **별도 `PaintPool` 인스턴스**를 만들어 주입합니다 (화면 = 디바이스 densityDpi / PDF·썸네일 = `targetDPI`) — `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PdfRenderingStackFactory` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:ThumbnailRenderingStackFactory`. 따라서 DPI 변경은 캐시 무효화 사건이 아니라 **스택 재구성** 사건입니다.
 
 **서식 적용의 단일 소재**: `acquirePaint` 가 typeface / textSize / color / underline / strikethrough / fake italic 을 모두 설정합니다. fake italic 은 `paint.textSkewX = ITALIC_SKEW_X` (`-0.25f`) 이며, 앱 내장 폰트가 italic 자산을 동봉하지 않으므로 모든 italic 표현이 이 경로를 탑니다. 렌더러는 밑줄·취소선을 직접 그리지 않습니다 (§5.1).
 
@@ -1050,7 +1074,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 ### 9.2 Typeface / FontMetric LRU 캐시 [계약]
 
-**코드 대응**: `{presentation/layout/PaintPool.kt:PaintPool}` · `{presentation/layout/FontResolver.kt:FontResolver}`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver`
 
 두 캐시 모두 `PaintPool` 내부에 있습니다 — 별도 클래스가 아닙니다. §9.1 의 링 버퍼가 설정 결과를 보존하지 않으므로, 반복 설정 비용을 실제로 걷어내는 것은 이 두 캐시입니다.
 
@@ -1067,7 +1091,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 `FontFamily` 의 정의는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 영역입니다.
 
-### 9.3 Bitmap 캐시 (Image)
+### 9.3 Bitmap 캐시 (Image) [목표 설계]
 
 `ImageElement.referenceKey` 로 디코딩된 Bitmap 을 캐시. `.dnote` `media/` 의 raw bytes 를 디코딩하는 비용을 element 그릴 때마다 반복 발생하지 않도록.
 
@@ -1097,7 +1121,7 @@ interface IMediaProvider {
 }
 ```
 
-### 9.4 Baseline 캐시 (LayoutEngine 위임)
+### 9.4 Baseline 캐시 (LayoutEngine 위임) [목표 설계]
 
 Renderer 는 baseline 캐시를 별도 보유하지 않습니다. LayoutEngine 의 `ParagraphLineLayout` cache ([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) 의 `line.baselineOffset` / `line.lineHeight` 를 그대로 사용합니다 (DRY / SSoT).
 
@@ -1105,9 +1129,9 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 
 ---
 
-## 10. 성능 목표
+## 10. 성능 목표 [목표 설계]
 
-### 10.1 Frame time / Memory / PDF / Thumbnail 목표
+### 10.1 Frame time / Memory / PDF / Thumbnail 목표 [목표 설계]
 
 | 항목 | 목표 |
 |------|------|
@@ -1116,7 +1140,7 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 | PDF Export | 10 페이지 < 3 초 |
 | Thumbnail 생성 | < 100 ms (첫 PermanentPage) |
 
-### 10.2 최적화 기법
+### 10.2 최적화 기법 [목표 설계]
 
 | 기법 | 적용 위치 |
 |------|----------|
@@ -1134,9 +1158,9 @@ LayoutEngine cache miss 시에는 Renderer 가 `getLineLayout` 호출로 강제 
 
 ---
 
-## 11. 인터페이스 (Kotlin 시그니처)
+## 11. 인터페이스 (Kotlin 시그니처) [목표 설계]
 
-### 11.1 RenderingPipeline interface
+### 11.1 RenderingPipeline interface [목표 설계]
 
 Renderer 의 public API. ViewModel / PdfExporter / CanvasThumbnailGenerator 가 호출하는 진입점.
 
@@ -1203,7 +1227,7 @@ interface RenderingPipeline {
 }
 ```
 
-### 11.2 PageRenderer interface (내부)
+### 11.2 PageRenderer interface (내부) [목표 설계]
 
 `renderPage` 의 내부 위임 인터페이스. RenderingPipeline 구현체가 sub-renderer 들을 합성할 때 사용합니다.
 
@@ -1266,9 +1290,9 @@ interface BackgroundRenderer {
 }
 ```
 
-코드 대응: `presentation/rendering/TextRenderer.kt:TextRenderer` · `presentation/rendering/StrokeRenderer.kt:StrokeRenderer` · `presentation/rendering/ShapeRenderer.kt:ShapeRenderer` · `presentation/rendering/ImageRenderer.kt:ImageRenderer` · `presentation/rendering/BackgroundRenderer.kt:BackgroundRenderer`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt:TextRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt:StrokeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:ShapeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:BackgroundRenderer`
 
-### 11.4 RenderMediaContext data class
+### 11.4 RenderMediaContext data class [목표 설계]
 
 §3.2 참조.
 
@@ -1281,7 +1305,7 @@ data class RenderMediaContext(
 )
 ```
 
-### 11.5 RenderTarget enum
+### 11.5 RenderTarget enum [목표 설계]
 
 §3.2 참조.
 
@@ -1289,7 +1313,7 @@ data class RenderMediaContext(
 enum class RenderTarget { Screen, Pdf, Thumbnail }
 ```
 
-### 11.6 RenderingException
+### 11.6 RenderingException [목표 설계]
 
 ```kotlin
 /**
@@ -1299,20 +1323,20 @@ enum class RenderTarget { Screen, Pdf, Thumbnail }
 class RenderingException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 ```
 
-### 11.7 보조 데이터 타입
+### 11.7 보조 데이터 타입 [목표 설계]
 
 ```kotlin
 /** 색공간 hint. sRGB 만. */
 enum class ColorSpaceHint { SRGB }
 
-/** Page-local 좌표. EMU 단위. Domain Model v0.8 의 정의를 그대로 사용. */
+/** Page-local 좌표. EMU 단위. Domain Model Spec §3.9 정의. */
 // data class PointEMU(val x: Long, val y: Long) — Domain Layer 정의
 
-/** EMU 단위 사각형. Domain Model v0.8 의 정의를 그대로 사용. */
+/** EMU 단위 사각형. Domain Model Spec §3.9 정의. */
 // data class RectEMU(val left: Long, val top: Long, val right: Long, val bottom: Long) — Domain Layer 정의
 ```
 
-### 11.8 PageViewport (data class)
+### 11.8 PageViewport (data class) [목표 설계]
 
 `renderViewport` 의 입력 — Page 와 Canvas content 좌표계 안 page top Y (px) 를 결합.
 
@@ -1347,7 +1371,7 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌�
 
 두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (7 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 도형 liveShape 프리뷰와 선택 도형/이미지 ephemeral 렌더 레이어의 owner page top 주입에 `InputCoordinateResolver.pageTopContentPx` 를 사용합니다. **InkPreviewLayer 는 예외로 resolver 를 생성 인자로 직접 주입받아 레이어 안에서 owner pageTop 을 해석합니다** — 진행 중 stroke 의 per-point 갱신이 EditorCanvas 재구성을 유발하지 않게 하기 위한 배치이며, 산출원은 EditorCanvas 경로와 동일한 `pageTopContentPx` 하나입니다 (SSoT 는 하나). 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
 
-코드 대응: `presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
 
 #### 11.9.1 ViewportCalculator [계약]
 
@@ -1469,7 +1493,9 @@ interface ViewportCalculator {
 
 `computeCumulativeContentHeightPx` 와 `getPageViewports` 의 cumulative Y 산출은 동일 정의 위에 작동합니다 (page 마다 page height 를 누적한 동일 sequence) — 두 메서드 결과가 서로 일관됩니다 (DRY / SSoT).
 
-#### 11.9.2 InputCoordinateResolver (1 메서드)
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator`
+
+#### 11.9.2 InputCoordinateResolver (1 메서드) [목표 설계]
 
 EditorInputLayer 가 의존하는 screen px -> page-local EMU 역변환 interface. 본 역변환은 §8.6 가역 변환의 역방향 (`TransformState.screenToContent`) + `CoordinateSystem.pixelToEMU` 의 단일 함수 합성이다 (§8.5.1).
 
@@ -1513,7 +1539,7 @@ interface InputCoordinateResolver {
 
 **center-pivot screen point provider**: `transformOriginScreenXProvider` / `transformOriginScreenYProvider` 는 `ViewportPivot.center(viewportSize) = (w/2, h/2)` (presentation SSoT) 를 `screenToContent` 의 pivot `(Px, Py)` 로 전달합니다. default `{ 0f }` 는 origin=0 (pivot-naive) 역변환과 동치입니다 (테스트 / IDENTITY 경로). center-pivot 모델 (INV-D) 에서 provider 는 forward graphicsLayer 가 인코딩하는 center-pivot `(Px, Py)` 와 동일 값을 공급하므로 **활성 유지가 필수**입니다 — 폐기하면 forward (center-pivot) 와 inverse (origin=0) 의 pivot 불일치로 round-trip 이 깨지고 collapse 회귀가 발생하므로, provider 시그니처는 동결합니다.
 
-#### 11.9.3 PageLocalHit (data class)
+#### 11.9.3 PageLocalHit (data class) [목표 설계]
 
 `InputCoordinateResolver.contentPixelToPageLocalEMU` 의 반환 타입. `InputCoordinateResolver` 와 동반 정의됩니다.
 
@@ -1530,7 +1556,7 @@ data class PageLocalHit(
 )
 ```
 
-#### 11.9.4 ViewportManagerImpl (구현체)
+#### 11.9.4 ViewportManagerImpl (구현체) [목표 설계]
 
 단일 구현체가 `ViewportCalculator` 와 `InputCoordinateResolver` 를 모두 구현합니다. 내부 cumulative page top 산출 로직을 공유하여 DRY / SSoT 를 보장합니다.
 
@@ -1542,9 +1568,32 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 
 ---
 
-## 12. 외부 컴포넌트 협력
+### 11.10 Inbound — 제공하는 API [계약]
 
-### 12.1 ViewModel / Compose
+§11.1~§11.3 의 public API 를 계약 요약으로 정리합니다.
+
+| API | 계약 요약 | 코드 대응 |
+|---|---|---|
+| `RenderingPipeline.renderPage(canvas, document, page, mediaContext)` | 매체 무관 단일 Page 렌더 진입점 (§3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderPage` |
+| `RenderingPipeline.renderDocument(document, mediaContext, onPageBegin, onPageEnd)` | Document 전체 페이지 순회 렌더 (PDF Export 등) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderDocument` |
+| `RenderingPipeline.renderViewport(canvas, document, viewportPages, mediaContext, skipElementIds)` | 가시 영역 페이지만 렌더 (Screen 매체 최적화, §3.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderViewport` |
+| `RenderingPipeline.invalidateAllCaches()` | Paint pool / Typeface cache / Bitmap cache 전체 무효화 (§9) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:invalidateAllCaches` |
+| `PageRenderer.render(canvas, document, page, mediaContext, skipElementIds)` | 한 Page 의 합성 (Background → TextFlow → overlays, 내부 위임 인터페이스, §3.3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageRenderer.kt:render` |
+| `TextRenderer.renderParagraph(...)` | Paragraph 의 visibleLines 구간 렌더 (§5.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt:renderParagraph` |
+| `StrokeRenderer.render(canvas, element, mediaContext)` | StrokeElement 렌더 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt:render` |
+| `ShapeRenderer.render(canvas, element, mediaContext)` | ShapeElement 렌더 (§5.3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:render` |
+| `ImageRenderer.render(canvas, element, mediaContext)` | ImageElement 렌더 (§5.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:render` |
+| `BackgroundRenderer.render(canvas, pageSettings, mediaContext)` | Page 배경 렌더 (§5.5) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:render` |
+| `ViewportCalculator` 7 메서드 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFirstPageContentHeightPx` / `computeInitialTransform` / `computePageJumpTransform`) | viewport 산출 + transform clamp (§11.9.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` |
+| `InputCoordinateResolver.contentPixelToPageLocalEMU(...)` | screen px → page-local EMU 입력 역변환 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:contentPixelToPageLocalEMU` |
+
+Renderer 가 의존하는 API (Outbound) 는 §2.4 입니다.
+
+---
+
+## 12. 외부 컴포넌트 협력 [목표 설계]
+
+### 12.1 ViewModel / Compose [목표 설계]
 
 ViewModel 은 도메인 state (`StateFlow<Document>` 등) 를 보유합니다. `TransformState` (scroll / zoom / pan) 는 ViewModel 이 보유하지 않고 **EditorCanvas Composable 이 `remember { mutableStateOf(TransformState.IDENTITY) }` 로 보유하는 UI-only state** 입니다 (State Hoisting — UI 모드 상태가 Domain 에 침투하지 않음, UI Layer HLD §4.3 정합). EditorCanvas 는 ViewModel 의 도메인 state 를 collect 하고 자신이 보유한 `TransformState` 를 결합하여 ViewportCalculator + RenderingPipeline 을 호출합니다.
 
@@ -1597,7 +1646,7 @@ fun EditorCanvas(
 
 **Compose recomposition 과 dirty rect**: `Document` 변경 시 Compose 가 recomposition 을 트리거하며, dirty rect 는 ViewModel 에 의해 propagate 됩니다. RenderingPipeline 은 dirtyRect 를 읽고 sub-renderer 에 전달하여 부분 재렌더 가능합니다.
 
-### 12.2 PDF Export (PdfRenderingStack)
+### 12.2 PDF Export (PdfRenderingStack) [목표 설계]
 
 Library 모듈의 `PdfExporter` (Presentation Layer 의 `PdfExporterImpl`) 가 `RenderingPipeline.renderDocument` 를 호출합니다. Renderer 자체는 `PdfDocument` API 통합을 알지 못합니다 (SRP). PdfExporterImpl 이 callback (`onPageBegin` / `onPageEnd`) 안에서 `PdfDocument.startPage` / `finishPage` 를 호출하며, `onPageBegin` 의 반환값으로 `PdfDocument.Page.getCanvas()` 를 RenderingPipeline 에 전달합니다.
 
@@ -1636,11 +1685,11 @@ fun export(document: Document, outputStream: OutputStream) {
 }
 ```
 
-`PdfFormat.DPI` 등 PDF 매체 상수의 SSoT 는 `presentation/export/PdfFormat` 영역. Renderer 는 `mediaContext.dpi` 만 읽습니다. PDF 매체는 zoom/pan 이 없으므로 `TransformState` 를 적용하지 않습니다 (§8.6 은 Screen 매체 한정).
+`PdfFormat.DPI` 등 PDF 매체 상수의 SSoT 는 `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` 영역. Renderer 는 `mediaContext.dpi` 만 읽습니다. PDF 매체는 zoom/pan 이 없으므로 `TransformState` 를 적용하지 않습니다 (§8.6 은 Screen 매체 한정).
 
 **쪽수 귀결**: `stack.document` 는 PDF 엔진 자신의 격자로 재-layout 된 chain 이므로, 내보낸 PDF 의 쪽수는 편집기 화면 쪽수와 다를 수 있습니다 — 페이지 분할까지의 매체 간 완전 동일은 측정 정준화([ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리))의 소관이며 본 명세의 계약이 아닙니다.
 
-### 12.3 Library Thumbnail (CanvasThumbnailGenerator)
+### 12.3 Library Thumbnail (CanvasThumbnailGenerator) [목표 설계]
 
 Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canvas 에 그립니다. 매체 정책과 호출 알고리즘(고정 `THUMBNAIL_DPI` 72f, `PageSurfaceGeometry` 기반 orientation 반영 contain-fit, `renderViewport` 진입점)의 정의는 §6.3 이 소유합니다 — 본 절은 호출 층위의 책임 경계만 기술합니다.
 
@@ -1648,45 +1697,23 @@ Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canv
 
 ---
 
-## 13. 책임 분배 (모델 / LayoutEngine / Editor / Renderer)
+## 13. 책임 분배 (모델 / LayoutEngine / Editor / Renderer) [위임]
 
-본 명세는 Renderer 의 시각화 동작만 다룹니다. 모델 / LayoutEngine / Editor / Renderer 의 책임 경계는 다음과 같습니다.
+모듈 사이의 책임 분배는 본 명세가 정의하지 않습니다. 정본은 [Overview](/Docs/Overview) 의 모듈 지도입니다.
 
-| 책임 | 모델 | LayoutEngine | Editor | Renderer |
-|------|:----:|:------------:|:------:|:--------:|
-| 정적 클래스 구조 / invariant | O | - | - | - |
-| layout 계산 (line break / baseline / bounds) | - | O | - | - |
-| EphemeralPage 자동 생성 / 소멸 | - | O | - | - |
-| Reflow (paragraph 변경 시 cascading) | - | O | - | - |
-| 격상 (Promotion) atomic transaction | - | O | - | - |
-| Hit test 1차 매핑 (좌표 → paragraph / overlay) | - | O | - | - |
-| 사용자 입력 → 모델 변경 명령 | - | - | O | - |
-| 격상 트리거 detection | - | - | O | - |
-| cursor / selection 상태 보유 | - | - | O | - |
-| cursor / selection 의 좌표 query | - | O (API 제공) | O (호출) | - |
-| element 좌표 산술 (이동 / 리사이즈 / 회전 / style) | - | - | - (Domain 미해석) | - (Presentation/Application 책임 — editor-spec §5.5) |
-| Page 합성 순서 (Background → TextFlow → overlays) | - | - | - | O |
-| `renderPage` 단일 entry point (매체 무관) | - | - | - | O |
-| page-local EMU → 매체 px / point 변환 (§8.4) | - | - | - | O |
-| content px ↔ screen px 가역 변환 (§8.6) | - (TransformState 수학은 Domain) | - | - | O (소비·합성 — graphicsLayer / ViewportManager) |
-| screen px → page-local EMU 입력 역변환 (§11.9) | - | - | - | O (InputCoordinateResolver) |
-| Sub-renderer 분배 (Text / Stroke / Shape / Image) | - | - | - | O |
-| Paint pool / Typeface LRU / Bitmap cache | - | - | - | O |
-| Baseline cache | - | O | - | - (위임 사용) |
-| 매체별 setup / teardown (PDF startPage 등) | - | - | - | - (callback 으로 외부 위임) |
-| `.dnote` 직렬화 / 역직렬화 | - | - | - | - (Data Layer / Serializer) |
+본 명세는 자기 모듈이 **의존하는** API 를 §2.4 Outbound 로, **제공하는** API 를 §11.10 Inbound 로만 표현합니다.
 
 ---
 
-## 14. 본 명세의 범위
+## 14. 본 명세의 범위 [위임]
 
 본 문서는 **Renderer 의 시각화 동작, 좌표·변환 계약, 인터페이스 시그니처**를 명세합니다. 다음은 별도 명세 영역입니다.
 
-- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec)
+- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - **LayoutEngine 동적 알고리즘**: Layout / Reflow / Promotion atomicity / Hit Test / 캐싱 + page-local EMU 좌표 공간 정의 (좌표 변환은 본 명세 §8.4 / §8.6 에 위임) — [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
 - **Editor 사용자 입력 처리**: 격상 트리거 detection / Backspace 영향 범위 / IME / Undo·Redo / ViewModel 통합 / element 좌표 산술 책임 경계 (§8.6.4 와 직교 분담) — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec)
 - **UI Layer 조립 통합 뷰**: EditorCanvas 가 ViewportCalculator + RenderingPipeline + graphicsLayer + EditorInputLayer 를 어떤 순서로 조립·배치하는지의 통합 뷰 — UI Layer HLD. 좌표·변환 계약 본문 (§8.5 / §8.6) 은 본 명세 영역이며, HLD 는 이를 재정의하지 않고 참조한다.
-- **`.dnote` schema 직렬화 형식 명세**: ZIP container / manifest.json / document.json / media/ — [.dnote v2.7](/Docs/Specs/dnote/dnote-format-spec)
+- **`.dnote` schema 직렬화 형식 명세**: ZIP container / manifest.json / document.json / media/ — [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec)
 - **Library 모듈**: Index / Thumbnail cache 운용 / Document CRUD (Renderer 와의 협력만 §12.3 에 명시)
 - **PdfExporter 구현**: SAF 통합 / `PdfDocument.startPage` / `finishPage` 시퀀스 (Renderer 와의 협력만 §12.2 에 명시)
 - **테스트 전략**: 시각 회귀 자동화 (PSNR / SSIM 등 — §7.2 Open Issue) + 가역성 property test 인프라 (§8.6 INV-E 의 계약은 본 명세, 인프라는 별개 트랙)
@@ -1694,37 +1721,35 @@ Library 모듈의 `CanvasThumbnailGenerator` 가 첫 Page 를 Bitmap-backed Canv
 
 ---
 
-## 15. 참고
+## 15. 참고 [위임]
 
-### 15.1 관련 코드 위치
+### 15.1 관련 코드 위치 [목표 설계]
 
 | 모듈 | 절대 경로 |
 |------|-----------|
-| RenderingPipeline 인터페이스 / 구현 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt` |
-| PageViewport (data class — `page` / `pageTopContentPx` 필드) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/PageViewport.kt` |
-| ViewportCalculator 인터페이스 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFirstPageContentHeightPx` / `computeInitialTransform` / `computePageJumpTransform`) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt` |
-| InputCoordinateResolver 인터페이스 (`contentPixelToPageLocalEMU`) + PageLocalHit | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt` |
-| ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver 구현체) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt` |
-| TextRenderer | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt` |
-| BackgroundRenderer | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt` |
-| Stroke path 산출 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokePathGenerator.kt` |
-| Stroke path 변환 | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokePathConverter.kt` |
-| Render cache (Paint Pool / Typeface LRU) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/cache/RenderCache.kt` |
-| Canvas 변환 helper | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/util/CanvasTransformHelper.kt` |
-| LineStyle → Paint 변환 SSoT | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt` |
-| 좌표 변환 SSoT — EMU ↔ 단위 (Domain) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
-| 좌표 변환 SSoT — content ↔ screen 가역 변환 (Domain) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt` |
-| 화면 합성 (graphicsLayer / content Canvas / sub-Box) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt` |
-| PDF 매체 상수 SSoT | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt` |
+| RenderingPipeline 인터페이스 / 구현 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt` |
+| PageViewport (data class — `page` / `pageTopContentPx` 필드) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageViewport.kt` |
+| ViewportCalculator 인터페이스 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFirstPageContentHeightPx` / `computeInitialTransform` / `computePageJumpTransform`) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt` |
+| InputCoordinateResolver 인터페이스 (`contentPixelToPageLocalEMU`) + PageLocalHit | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt` |
+| ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver 구현체) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt` |
+| TextRenderer | `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt` |
+| BackgroundRenderer | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt` |
+| Stroke path 산출 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokePathGenerator.kt` |
+| Canvas 변환 helper | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/CanvasTransformHelper.kt` |
+| LineStyle → Paint 변환 SSoT | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt` |
+| 좌표 변환 SSoT — EMU ↔ 단위 (Domain) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
+| 좌표 변환 SSoT — content ↔ screen 가역 변환 (Domain) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt` |
+| 화면 합성 (graphicsLayer / content Canvas / sub-Box) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt` |
+| PDF 매체 상수 SSoT | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt` |
 
 본 명세의 인터페이스 시그니처는 Page-First 도메인 모델 위 목표 설계입니다.
 
-### 15.2 관련 명세
+### 15.2 관련 명세 [위임]
 
-- [Domain Model Specification v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant. `CoordinateSystem` / `TransformState` Domain Layer 위치
+- [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant. `CoordinateSystem` / `TransformState` Domain Layer 위치
 - [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / Hit Test / 캐싱 + page-local EMU 좌표 공간 정의
 - [Editor Specification](/Docs/Specs/editor/docunote-editor-spec) — 사용자 입력 → 모델 변경 / 격상 트리거 / cursor·selection 보존 / IME / Undo·Redo / ViewModel 통합 / element 좌표 산술 책임 경계 (§5.5, 본 명세 §8.6.4 와 직교 분담)
-- [.dnote Format Specification v2.7](/Docs/Specs/dnote/dnote-format-spec) — ZIP container / manifest.json / document.json / media/
+- [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) — ZIP container / manifest.json / document.json / media/
 
 ---
 
@@ -1742,7 +1767,7 @@ offsetY = pageTopPx + (pageHeightPx - viewportHeightPx) / 2
 
 pivot 항은 forward/inverse 양변에서 약분되어 결과에 나타나지 않습니다 (center-pivot 모델의 귀결, §8.6) — 산식은 **scale 무관**이며, 확대 상태를 포함해 항상 순수 세로 중앙을 산출합니다 (분기 없음. 대상 page 가 viewport 보다 큰 확대 상태에서도 페이지 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결입니다). `TransformState.centered` (§11.9.1 `computeInitialTransform` 이 소비하는 양축 중앙 배치)의 세로항은 `pageTopPx = 0f` 특수 케이스로 이 동일 함수에 위임하여 사본을 두지 않습니다 (DRY).
 
-코드 대응: `domain/layout/TransformState.kt:pageVerticalCenterOffsetY` · `presentation/rendering/ViewportCalculator.kt:computePageJumpTransform`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:pageVerticalCenterOffsetY` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computePageJumpTransform`
 
 산출 지점은 `ViewportCalculator.computePageJumpTransform` (§11.9.1) 이며, `offsetX` · `scale` 은 호출 시점 `currentTransform` 값을 보존합니다. 최종 결과는 항상 `constrainTransform` (§11.9.1) 을 경유합니다 — **clamp 경유는 불변식**이며, 이 경유로 인해 첫/마지막 page 근접 점프는 clamp 가 top-pin / bottom-pin 으로 원시 목표를 재정렬할 수 있습니다. clamp 경계 자체는 scale 의존이므로, "두 scale 에서 동일 offsetY" 라는 원시 산식의 scale 무관 성질은 **post-clamp 값에는 적용되지 않습니다** — clamp 접촉 케이스(첫/마지막 page, 저배율)의 실제 도착 offsetY 는 scale 별로 달라질 수 있습니다.
 
@@ -1750,7 +1775,7 @@ pivot 항은 forward/inverse 양변에서 약분되어 결과에 나타나지 �
 
 currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의됩니다. 파생 위치는 EditorCanvas 내부 단일 지점이며(가시 `PageViewport` list 산출 직후), 다른 위치에서의 재유도는 금지됩니다 (SSoT 이중화 방지). 판정은 `pageTopContentPx` 가 화면 중앙점의 content Y 좌표(`TransformState.screenToContent` 로 산출, §8.6 재사용 — 재유도 없음) **이하인 마지막 가시 page** 이며, 중앙점이 첫 가시 page 의 top 보다 위인 퇴화(문서가 viewport 보다 작아 세로 중앙 clamp 수렴 상태)는 첫 가시 page 로 귀속합니다. 가시 page 는 연속이고 중앙점은 viewport 안이므로, 이 판정에 page 높이는 불필요합니다.
 
-코드 대응: `presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 파생값 변화는 `onCurrentPageChanged` (§12.1) 로 page 경계 교차 시에만 상향 발화하며, pan 프레임마다 발화하지 않습니다 (§10.2 성능 목표 보존). §16.1 세로 중앙 배치와의 자기정합으로, 점프 직후 파생 currentPage 는 통상 탭한 대상 page 와 일치합니다 — 단 첫/마지막 page 의 clamp 접촉(top-pin/bottom-pin, §16.1)으로 대상이 세로 중앙에 오지 못하면 파생 currentPage 가 탭한 page 와 달라질 수 있으며, 이는 "실제로 화면에 보이는 page" 를 우선하는 위 정의의 수용된 귀결입니다.
 
@@ -1766,15 +1791,11 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 6. EditorCanvas 는 `onPageJumpHandled` 로 소비를 통지하고, 요청측은 이 통지에서 `pageJumpRequest` 를 `null` 로 되돌립니다 (clear). 동일 대상으로의 재요청(같은 page 재탭 포함)은 `null → PageId` 전이로 재발화합니다.
 7. 대상 `PageId` 가 문서에 없으면(page 삭제 등) `computePageJumpTransform` 은 no-op 으로 `currentTransform` 을 그대로 반환하고, 그래도 `onPageJumpHandled` 는 호출되어 요청은 정상 clear 됩니다 (고착 없음).
 
-코드 대응: `presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
-### 16.4 모듈 용어 [계약]
+### 16.4 모듈 용어 [위임]
 
-| 용어 | 정의 | 코드 대응 |
-|---|---|---|
-| currentPage (파생) | 뷰포트 세로 중앙점을 포함하는 page — §16.2 의 판정으로 EditorCanvas 내부 단일 지점에서 산출되는 값 | `presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
-| 페이지 점프 | 사이드바 등 외부 요청으로 대상 page 를 viewport 세로 중앙에 배치하는 단발 뷰포트 전환 — 문서 모델을 변경하지 않는다 | `presentation/rendering/ViewportCalculator.kt:computePageJumpTransform` |
-| 표시 캐시 | 1-based 인덱스 사상 지점이 보유하는 직전 유효 인덱스 — 식별자 미발견 시 표시 연속성을 위해 유지하는 지역 값이며 채널 권위가 아니다 (§16.5) | `presentation/compose/screens/CurrentPageIndexMapping.kt:CurrentPageIndexCache` |
+→ §19.
 
 ### 16.5 텍스트 입력 중 계약 보충과 식별자 소실 표시 정책 [계약]
 
@@ -1787,7 +1808,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 
 문서를 전환하면 보유 값도 함께 리셋됩니다. 키보드 페이지 네비게이션의 기준 인덱스도 이 정책을 승계합니다 — 식별자 소실 직후의 전진/후진은 1페이지가 아니라 직전 위치 근방에서 재개됩니다.
 
-코드 대응: `presentation/compose/screens/CurrentPageIndexMapping.kt:CurrentPageIndexCache` · `presentation/compose/screens/EditorScreen.kt:EditorScreen`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/CurrentPageIndexMapping.kt:CurrentPageIndexCache` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`
 
 ## 17. 관련 ADR [위임]
 
@@ -1813,7 +1834,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 
 진행 중(커밋 전) 프리뷰 2종(손글씨 live stroke / 도형 liveShape)과 ERASER 시각 커서의 geometry 는 **owner page-local 절대 EMU** — element 저장 공간(ADR-0010)과 동일하다.
 
-프리뷰 draw 는 owner pageTop(content px)을 별도 주입받아 가산한다 — 산출원은 `InputCoordinateResolver.kt:pageTopContentPx` 하나다 (비가시 owner 해결. 가시 한정 `PageViewport` 조회 금지). 그 산출원을 **누가 호출하는가**는 레이어별로 다르다 — 도형 liveShape 은 `EditorCanvas` 가 해석해 인자로 하향하고, 손글씨/ERASER 커서는 `InkPreviewLayer` 가 resolver 를 직접 주입받아 레이어 안에서 해석한다 (§11.9 소비자 매트릭스). 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다.
+프리뷰 draw 는 owner pageTop(content px)을 별도 주입받아 가산한다 — 산출원은 `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` 하나다 (비가시 owner 해결. 가시 한정 `PageViewport` 조회 금지). 그 산출원을 **누가 호출하는가**는 레이어별로 다르다 — 도형 liveShape 은 `EditorCanvas` 가 해석해 인자로 하향하고, 손글씨/ERASER 커서는 `InkPreviewLayer` 가 resolver 를 직접 주입받아 레이어 안에서 해석한다 (§11.9 소비자 매트릭스). 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다.
 
 owner pageTop 미해결 시 그 프레임의 프리뷰를 그리지 않는다 — **0f fallback 금지** (오위치 조용 재생산 차단). 미해결은 주입 항의 nullable 타입으로 표현하며 draw 본체의 블록 진입 조건이 된다.
 
@@ -1821,11 +1842,26 @@ caret 은 cursor 소속이므로 본 계약 비적용이다 — `CursorLayer` �
 
 ERASER 시각 커서는 실제 히트 반경(EMU)을 상태로 운반받아 동일 값을 시각화하며, 중심·반경이 동일 dpi 권위를 소비한다 — 시각=히트 SSoT.
 
-코드 대응: `presentation/compose/screens/layers/InkPreviewLayer.kt:drawInkPreviewContent`, `presentation/compose/screens/layers/InkPreviewLayer.kt:drawEraserCursorContent`, `presentation/compose/screens/layers/ShapeLayer.kt:drawShapeLayerContent`, `presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:drawInkPreviewContent`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:drawEraserCursorContent`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:drawShapeLayerContent`, `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
 
 ### 18.2 owner 각인 규범 [위임]
 
 owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진행 중 재산출되지 않는다(120Hz 계약). 그 상태의 형태·수명 정본은 [handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec)(`LiveStrokeState`)과 [shape Spec](/Docs/Specs/shape/docunote-shape-spec)(`LiveShapeState`)이 소유한다 — 본 명세는 그 각인 값을 **소비**하는 렌더 측 계약만 규정한다.
+
+---
+
+## 19. 모듈 용어 [계약]
+
+| 용어 | 정의 | 코드 대응 |
+|---|---|---|
+| content px | dpi 기준, zoom 무관 Canvas content 좌표계의 px 단위 — §1.5·§8.5 5 공간 체인의 3번째 공간 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
+| page-local EMU | page 좌상단을 `(0, 0)` 으로 하는 EMU 좌표 — 정의 정본은 [Overview](/Docs/Overview) §5.1 | — |
+| owner pageTop | 진행 중(커밋 전) 프리뷰 렌더가 committed per-page translate 대신 별도 주입받는 owner PermanentPage 의 content px 기준 상단 Y (§18.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` |
+| 순차 2블록 clip | 텍스트 contentArea clip 과 element page bounds clip 을 완전히 분리된 save/clipRect/restore 쌍으로 순차 적용하는 합성 규약 (§3.3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:render` |
+| 표시 슬라이스 소비 | `LayoutEngine.computePageTextSlice` 가 산출하는 `entries` 를 그대로 그리는 소비자 역할 — Renderer 는 Y 누적·line 범위 산출을 직접 수행하지 않는다 (§4.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
+| currentPage (파생) | 뷰포트 세로 중앙점을 포함하는 page — §16.2 의 판정으로 EditorCanvas 내부 단일 지점에서 산출되는 값 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
+| 페이지 점프 | 사이드바 등 외부 요청으로 대상 page 를 viewport 세로 중앙에 배치하는 단발 뷰포트 전환 — 문서 모델을 변경하지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computePageJumpTransform` |
+| 표시 캐시 | 1-based 인덱스 사상 지점이 보유하는 직전 유효 인덱스 — 식별자 미발견 시 표시 연속성을 위해 유지하는 지역 값이며 채널 권위가 아니다 (§16.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/CurrentPageIndexMapping.kt:CurrentPageIndexCache` |
 
 ---
 
