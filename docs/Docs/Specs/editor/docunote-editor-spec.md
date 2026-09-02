@@ -3083,7 +3083,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 **fail-loud 예외**: `resolveVerticalNeighbor` 가 조회하는 표시 슬라이스가 불변식을 위반한 경우(대상 문단 entry 부재 / 시각 라인 `EMPTY`)는 위 표의 강등 대상이 아니라 `LayoutEngine.resolveCaretPosition` 과 같은 fail-loud(예외 전파)다 — `EditorEngine.execute` 의 4 단계 atomic 실패 보고 계약(§13.1)의 명시 예외다. 정상 경로에서는 `locateVisualLine` 이 같은 `(document, paragraphId, charOffset)` 으로 이미 그 문단의 존재를 확인했으므로 이 예외에 도달하지 않는다.
 
-**산출 커서의 표시 페이지 정합**: `resolveVerticalNeighbor` 의 산출 커서는 **같은 LayoutEngine 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지(렌더 귀속)와 산출 offset 의 구조 귀속이 갈리는 교차 세대 이음매 형상에서는 LayoutEngine 이 같은 라인 안에서 offset 을 보정해 정합시키며(착지 라인 불변, X 만 이동, goal X 는 슬롯에 보존), Editor 는 관여하지 않는다. 보정은 위 fail-loud 예외의 범위를 넓히지 않는다 — 산출측 예외는 없고, 격자 발산(한 line 의 중복/결락 배정) 축과 다른 엔진 인스턴스가 해상하는 표시 페이지는 이 보장의 범위 밖이다.
+**산출 커서의 표시 페이지 정합**: `resolveVerticalNeighbor` 의 산출 커서는 **같은 LayoutEngine 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지(렌더 귀속)와 산출 offset 의 구조 귀속이 갈리는 교차 세대 이음매 형상에서는 LayoutEngine 이 같은 라인 안에서 offset 을 보정해 정합시키며(착지 라인 불변, X 만 이동, goal X 는 슬롯에 보존), Editor 는 관여하지 않는다. 보정은 위 fail-loud 예외의 범위를 넓히지 않는다 — 산출측 예외는 없고, 격자 발산(한 line 의 중복/결락 배정) 축과 다른 엔진 인스턴스가 해상하는 표시 페이지는 이 보장의 범위 밖이다. 보장은 후보 라인의 char 구간과 그 표시 페이지의 귀속 구간이 겹치는 형상에서 성립하며, 겹치지 않으면 보정 없이 역매핑값이 그대로 산출된다 — 정확한 성립 범위와 무보정 반환 경로는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.1 이 소유한다.
 
 **I-FP5 와의 관계**: 흐름 격리·Backspace 문단 병합 차단(I-FP5, [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec))은 변이 명령(Backspace)에만 적용되는 제약이며, 비변이 커서 이동(Up/Down/Left/Right)의 흐름 횡단을 제약하지 않는다(ADR-0063).
 
