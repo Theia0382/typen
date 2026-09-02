@@ -103,7 +103,7 @@ sealed interface EditorCommand {
      * 위치에서 split / merge 됩니다 (Run.format 변경 시 분할, 인접 Run 의 format 이 정확히
      * 동일하면 텍스트 concat + 단일 Run 으로 병합).
      *
-     * Editor spec §4.4.
+     * Editor spec §4.3.2.
      *
      * @property patch 적용할 [TextFormatPatch] (nullable field 만 변경).
      */
@@ -115,7 +115,7 @@ sealed interface EditorCommand {
      * [ParagraphFormatPatch] 의 nullable field 만 변경되며, paragraph 단위로 paragraph.format
      * 만 교체됩니다. Run 분할 / 병합은 발생하지 않습니다.
      *
-     * Editor spec §4.5.
+     * Editor spec §4.3.1.
      *
      * @property patch 적용할 [ParagraphFormatPatch] (nullable field 만 변경).
      */
@@ -126,7 +126,7 @@ sealed interface EditorCommand {
      *
      * [target] 으로 cursor 를 이동시키고 selection 을 collapse 합니다.
      *
-     * Editor spec §4.6.
+     * Editor spec §11.1.
      *
      * @property target cursor 이동 목표 [CursorTarget].
      */
@@ -138,7 +138,7 @@ sealed interface EditorCommand {
      * Shift+드래그 / Shift+방향키 시나리오. anchor 는 그대로 두고 focus 만 [target] 으로
      * 이동시킵니다. selection 이 collapsed 상태였다면 anchor 는 직전 cursor 위치로 고정됩니다.
      *
-     * Editor spec §4.6.
+     * Editor spec §11.1.
      *
      * @property target focus 이동 목표 [CursorTarget].
      */

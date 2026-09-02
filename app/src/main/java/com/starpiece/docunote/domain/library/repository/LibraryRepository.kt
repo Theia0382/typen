@@ -26,7 +26,7 @@ import java.io.OutputStream
  * # Threading
  *
  * 모든 변경 메서드는 `suspend`로 정의되며, 구현체는 [kotlinx.coroutines.sync.Mutex]로 직렬화한다.
- * 단일 사용자 가정 (Library Module HLD §10.2).
+ * 단일 사용자 가정.
  *
  * # 라이프사이클
  *
@@ -157,7 +157,7 @@ interface LibraryRepository {
      * # 외부 URI 권한
      *
      * `takePersistableUriPermission` 미사용 — 본 메서드는 콘텐츠를 내부로 복사하는 패턴이므로
-     * SAF transient 권한 (Activity 결과 시점에서 단발 read) 으로 충분합니다 (HLD §6.1).
+     * SAF transient 권한 (Activity 결과 시점에서 단발 read) 으로 충분합니다.
      *
      * # 예외 정책
      *
@@ -249,7 +249,7 @@ interface LibraryRepository {
      * # 외부 URI 권한
      *
      * `takePersistableUriPermission` 미사용 — Activity 결과 시점 단발 write SAF transient
-     * 권한으로 충분합니다 (HLD §6.1).
+     * 권한으로 충분합니다.
      *
      * # 예외 정책
      *

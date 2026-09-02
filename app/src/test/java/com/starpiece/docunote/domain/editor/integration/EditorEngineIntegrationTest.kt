@@ -136,7 +136,7 @@ class EditorEngineIntegrationTest {
         assertEquals(initialSelection, afterUndo.selection)
         // layoutDocument 가 Undo path 에서 정확히 1 회 호출 (spec §10 전체 재계산 위임).
         assertEquals(
-            "Undo must invoke layoutDocument exactly once (Editor spec v0.3 §10)",
+            "Undo must invoke layoutDocument exactly once (Editor spec §10)",
             1,
             stubLayoutEngine.layoutDocumentCalls.size
         )

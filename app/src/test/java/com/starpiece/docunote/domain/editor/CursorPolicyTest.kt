@@ -17,17 +17,17 @@ class CursorPolicyTest {
         val policy = CursorPolicy.default()
 
         assertEquals(
-            "insertBufferWindowMs default must be 800ms (Editor spec v0.3 §13.4)",
+            "insertBufferWindowMs default must be 800ms (Editor spec §13.4)",
             800L,
             policy.insertBufferWindowMs
         )
         assertEquals(
-            "deleteBufferWindowMs default must be 400ms (Editor spec v0.3 §13.4)",
+            "deleteBufferWindowMs default must be 400ms (Editor spec §13.4)",
             400L,
             policy.deleteBufferWindowMs
         )
         assertFalse(
-            "crossPermanentSelectionAllowed default must be false (Editor spec v0.3 §6.3 / §13.4)",
+            "crossPermanentSelectionAllowed default must be false (Editor spec §6.3 / §13.4)",
             policy.crossPermanentSelectionAllowed
         )
     }

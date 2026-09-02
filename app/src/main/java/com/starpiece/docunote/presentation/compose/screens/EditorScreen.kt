@@ -1254,7 +1254,7 @@ fun EditorScreen(
                     },
                     onFontSizeChanged = { fontSizePt ->
                         // SimpleTextFormat.fontSize 는 pt 단위 (FontSizePresets) — TextFormatPatch.fontSize
-                        // 는 half-points (Editor spec §4.4 정합) — FontSizePresets.toHalfPoints
+                        // 는 half-points (Editor spec §4.3.2 정합) — FontSizePresets.toHalfPoints
                         // 로 변환.
                         editorViewModel.dispatch(
                             EditorCommand.ApplyTextFormat(

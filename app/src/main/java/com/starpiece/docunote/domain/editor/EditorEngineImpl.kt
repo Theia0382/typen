@@ -65,16 +65,16 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  * spec §4 (사용자 입력 → 모델 변경 명령):
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
  *   - §4.2 [executeDeleteBackward] / [executeDeleteForward] — Backspace / Delete (I-FP5 강제).
- *   - §4.4 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
- *   - §4.5 [executeApplyParagraphFormat] — paragraph format 단일 교체.
+ *   - §4.3.2 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
+ *   - §4.3.1 [executeApplyParagraphFormat] — paragraph format 단일 교체.
  *
  * spec §5 (overlay 추가 + 격상 트리거):
  *   - §5 [executeAddOverlay] — PermanentPage 단순 추가 vs EphemeralPage 격상 트리거 분기.
  *     EphemeralPage 대상 시 [LayoutEngine.promote] 호출 (atomic 6-step transaction) +
  *     [PromotionFailureException] catch.
  *
- * spec §6 + §4.6 + §3.3 / §10 / §11 (identifier-based lookup):
- *   - §4.6 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
+ * spec §6 + §11.1 + §3.3 / §10 / §11 (identifier-based lookup):
+ *   - §11.1 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
  *   - §6.1 reflow 후 cursor / selection 은 [Cursor.paragraphId] 로 그대로 안정 추적됩니다 —
  *     페이지 정체는 소비 시점에 [findOwningPermanentPage] 또는 [LayoutEngine.resolveCaretPosition]
  *     으로 산출합니다 (ADR-0031, ADR-0037).
@@ -1186,7 +1186,7 @@ class EditorEngineImpl(
         }
 
         // cursor 가 owner PermanentPage 의 첫 paragraph 의 charOffset == 0 — I-FP5 강제 no-op.
-        // cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만 허용 (spec §4.2.5).
+        // cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만 허용 (spec §4.2.2).
         return BackspaceImpact.NoOp
     }
 
@@ -1386,11 +1386,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §4.4 — ApplyTextFormat (selection 안 Run 분할 + format 적용)
+    // §4.3.2 — ApplyTextFormat (selection 안 Run 분할 + format 적용)
     // =================================================================================
 
     /**
-     * spec §4.4 — selection 범위에 [TextFormatPatch] 적용.
+     * spec §4.3.2 — selection 범위에 [TextFormatPatch] 적용.
      *
      * # 정책
      *
@@ -1591,7 +1591,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합 (spec §4.4).
+     * 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합 (spec §4.3.2).
      *
      * 병합된 Run 의 id 는 head Run 의 id 를 보존합니다.
      */
@@ -1619,11 +1619,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §4.5 — ApplyParagraphFormat (paragraph 단위 format 단일 교체)
+    // §4.3.1 — ApplyParagraphFormat (paragraph 단위 format 단일 교체)
     // =================================================================================
 
     /**
-     * spec §4.5 — cursor 또는 selection 의 owner paragraph 들에 [ParagraphFormatPatch] 적용.
+     * spec §4.3.1 — cursor 또는 selection 의 owner paragraph 들에 [ParagraphFormatPatch] 적용.
      *
      * Run 분할 / 병합은 발생하지 않습니다 (paragraph-level 속성이므로 Run 영향 0).
      * cross-PermanentPage selection 차단 정책은 [CursorPolicy.crossPermanentSelectionAllowed]
@@ -3897,11 +3897,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §6 — cursor / selection 위치 보존 + §4.6 — MoveCursor / ExtendSelection
+    // §6 — cursor / selection 위치 보존 + §11.1 — MoveCursor / ExtendSelection
     // =================================================================================
 
     /**
-     * spec §4.6 — cursor 이동 명령 본문.
+     * spec §11.1 — cursor 이동 명령 본문.
      *
      * [target] 으로 cursor 를 이동시키고 selection 을 collapse. target 이 매핑 불가능한
      * 경우 (예: empty Document / out-of-bounds 좌표) 모델 / cursor / selection 무변동 +
@@ -3938,7 +3938,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * spec §4.6 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
+     * spec §11.1 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
      *
      * anchor 는 보존하고 focus 만 [target] 으로 이동. 이동 결과 selection 이 cross-PermanentPage
      * 가 되면 (§6.3 정책) focus 를 anchor 의 owner PermanentPage 안 boundary 까지로 clamp +

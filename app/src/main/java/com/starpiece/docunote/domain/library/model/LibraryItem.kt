@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
  *
  * # 설계 결정
  *
- * - **위치**: `domain/library/model/` — 도메인 데이터로 분류 (HLD §부록 A)
+ * - **위치**: `domain/library/model/` — 도메인 데이터로 분류
  * - **createDocument**: 즉시 빈 .dnote 파일 생성 — LibraryItem과 파일 1:1 일관성 보장
  * - **id 형식**: UUID — 사용자 이름 변경/SAF URI 변경 시에도 NavGraph route 안정성 유지
  *

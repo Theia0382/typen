@@ -35,8 +35,7 @@ import org.koin.core.context.GlobalContext
 /**
  * 앱 전역 NavHost.
  *
- * Master HLD v1.2 §1.2 / UI Module HLD v1.1 §4.0의 단일 Activity + Compose Navigation
- * 인프라 진입점. MainActivity의 setContent에서 호출된다.
+ * 단일 Activity + Compose Navigation 인프라 진입점. MainActivity의 setContent에서 호출된다.
  *
  * Destinations:
  * - [AppRoutes.LIBRARY] (start): [LibraryScreen] — 그리드 + 카드 + FAB

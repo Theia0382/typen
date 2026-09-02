@@ -12,7 +12,7 @@ import com.starpiece.docunote.domain.document.model.TextAlignment
  * - `ParagraphFormatPatch(spaceBefore = 114_300L)` → 단락 앞 간격만 변경 (0.125 inch).
  * - 모든 field 가 null 이면 no-op 패치.
  *
- * **적용 정책** — Editor spec §4.5:
+ * **적용 정책** — Editor spec §4.3.1:
  * - cursor 또는 selection 의 owner paragraph 들에 paragraph 단위로 paragraph.format 만 교체.
  * - Run 분할 / 병합은 발생하지 않음 (paragraph-level 속성이므로 Run 영향 0).
  * - patch 의 nullable field 만 변경되며, null field 는 기존 값 보존.
@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.document.model.TextAlignment
  * @property spaceAfter 단락 뒤 간격 (EMU, 0 이상). null 이면 기존 값 보존.
  *
  * @see EditorCommand.ApplyParagraphFormat
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §4.5</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §4.3.1</a>
  */
 data class ParagraphFormatPatch(
     val alignment: TextAlignment? = null,

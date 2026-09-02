@@ -50,7 +50,7 @@ import kotlinx.serialization.Serializable
  * @see PageSize
  * @see PageMargins
  * @see Orientation
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.10 / §5.10</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.10</a>
  */
 @Serializable
 data class PageSettings(

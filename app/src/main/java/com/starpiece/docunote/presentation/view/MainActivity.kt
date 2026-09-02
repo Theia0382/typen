@@ -27,8 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 /**
  * 단일 Activity.
  *
- * Master HLD v1.2 §1.2 / Library Module HLD v1.0 §8.4 에 따라 단일 Activity + Compose
- * Navigation 패턴을 적용한다. NavHost는 [AppNavHost] 컴포저블이 담당한다.
+ * 단일 Activity + Compose Navigation 패턴을 적용한다. NavHost는 [AppNavHost] 컴포저블이 담당한다.
  *
  * 책임 (SRP):
  * - NavHost 호스팅 (AppNavHost 호출)

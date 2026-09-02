@@ -273,7 +273,7 @@ class LibraryNewDocumentE2ETest {
     /**
      * LIB-E2E-NEWDOC-1-C: 3회 `repository.createDocument()` 직접 호출 → 각 itemId / sourceUri /
      * modifiedAt 독립성 검증. composeRule 환경 (Library 가 startDestination) 에서도 Repository
-     * mutation 의 정합성 (Library Module HLD §10.2 Mutex 직렬화) 가 유지되는지 검증.
+     * mutation 의 정합성 (Mutex 직렬화) 가 유지되는지 검증.
      *
      * # 검증 시나리오
      *
@@ -397,7 +397,7 @@ class LibraryNewDocumentE2ETest {
 
         // modifiedAt 보존 — strict equality 대신 정상 범위 (recreate 시 LibraryScreen 의 LaunchedEffect
         // 가 재구성되며 인덱스 atomic write rewrite 가 발생할 수 있어 ms 수준 변동 가능 (관찰값 ~14ms).
-        // Library Module HLD §6.4 의 modifiedAt 정렬 정책은 분/시 단위 비교가 본질이므로 50ms
+        // modifiedAt 정렬 정책은 분/시 단위 비교가 본질이므로 50ms
         // 이내 변동은 허용 — 인덱스 영속성 자체는 displayName / id 일치로 검증됨.
         val modifiedAtDelta = kotlin.math.abs(reloaded.modifiedAt - newModifiedAt)
         assertTrue(

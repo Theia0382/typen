@@ -25,7 +25,7 @@ import java.util.zip.ZipInputStream
  *
  * # 위치
  *
- * - 인덱스 파일: `context.filesDir/library/library_index.json` (HLD §4.2)
+ * - 인덱스 파일: `context.filesDir/library/library_index.json`
  * - 라이브러리 .dnote: 외부 baseDir (LocalFileManager 의 `getDefaultDirectory()`)
  *
  * # Atomic Write
@@ -52,7 +52,7 @@ import java.util.zip.ZipInputStream
  * # 동시성
  *
  * 본 스토어는 Mutex 를 보유하지 않습니다. 호출자 ([com.starpiece.docunote.data.library.LocalLibraryRepository])
- * 가 자체 Mutex 로 직렬화합니다 (Library Module HLD §10.2 단일 사용자 가정).
+ * 가 자체 Mutex 로 직렬화합니다 (단일 사용자 가정).
  *
  * @param context Application Context (filesDir 접근용)
  * @param fileManager Atomic write 위임 ([FileManager.writeAtomic])

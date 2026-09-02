@@ -67,7 +67,7 @@ import java.util.concurrent.ConcurrentHashMap
  * # 동시성
  *
  * 모든 mutation 은 [Mutex.withLock] 으로 직렬화합니다. 인덱스 SSoT 와 디스크 I/O 의 일관성을
- * 단일 사용자 가정 하에 보장합니다 (Library Module HLD §10.2).
+ * 단일 사용자 가정 하에 보장합니다.
  *
  * # 자가 복구 알고리즘
  *
