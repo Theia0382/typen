@@ -1,37 +1,50 @@
-# Docunote File Format (.dnote) Specification v2.7
+# Docunote .dnote 형식 Spec
 
 ## 메타데이터
 
 | 항목 | 내용 |
 |------|------|
-| Version | 2.7 |
 | Date | 2026-06-11 |
 | Status | Stable |
-| Editor | android-developer (Claude) |
-| Scope | `.dnote` v2.7 컨테이너 / `document.json` schema / 다형 직렬화 정책 |
-| Reference Domain Model | [Domain Model Specification v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) |
+| Scope | `.dnote` 컨테이너 / `document.json` schema / 다형 직렬화 정책 — wire 형식 한정. 구현(직렬화기 · 파일 I/O · 저장소)은 문서 없음 |
+| Bounded Context | `data/serializer/dnote` |
+| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) |
 
 ---
 
-## 1. Overview
+## 0. 표기 규약
 
-### 1.1 형식 목적
+- 본 문서의 의사코드·타입 표기는 추상 표기이며, 실제 Kotlin 시그니처·문법을 전제하지 않는다. 실 시그니처의 정본은 각 절의 코드 대응 앵커가 가리키는 코드다.
+- 모든 절 제목에는 등급을 표기한다. 무표기 절은 금지된다.
+  - **[계약]** — 코드와의 일치가 실측 검증된 규범. 코드 대응 앵커 필수. 문서-코드 게이트의 강제 검사 대상이며, 구현·재구현의 근거로 인용할 수 있다.
+  - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
+  - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
+- 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 ".dnote 형식 Spec §N" 이 성립하기 위한 전제)
+- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. 본 문서 자체 invariant 는 wellformedness 검증 항목 `W-1`~`W-14`(§9.1) 와 writer 보장 항목 `WR-1`~`WR-8`(§9.2) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §13.2 Outbound 로만 표현한다.
+- 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
-`.dnote` v2.7 는 **Docunote 의 Page-First Domain Model** 을 손실 없이 영속화하기 위한 자체 파일 형식입니다. 본 명세는 ZIP 컨테이너 구조 + `document.json` 의 schema + sealed class 다형 직렬화 정책을 정의합니다.
+---
 
-직렬화 대상 모델은 [Domain Model Specification v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) 에 정의된 `Document → Page (PermanentPage / EphemeralPage) → TextFlow / FlowRange → Paragraph → Run` 계층과 `PageElement` (sealed: StrokeElement / ShapeElement / ImageElement) 자유 배치 element 입니다.
+## 1. Overview [목표 설계]
 
-### 1.2 호환성 범위
+### 1.1 형식 목적 [목표 설계]
+
+`.dnote` 는 **Docunote 의 Page-First Domain Model** 을 손실 없이 영속화하기 위한 자체 파일 형식입니다. 본 명세는 ZIP 컨테이너 구조 + `document.json` 의 schema + sealed class 다형 직렬화 정책을 정의합니다.
+
+직렬화 대상 모델은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 에 정의된 `Document → Page (PermanentPage / EphemeralPage) → TextFlow / FlowRange → Paragraph → Run` 계층과 `PageElement` (sealed: StrokeElement / ShapeElement / ImageElement) 자유 배치 element 입니다.
+
+### 1.2 호환성 범위 [위임]
 
 | 시나리오 | 지원 |
 |---|:---:|
-| Docunote v2.7 ↔ Docunote v2.7 (양방향) | O |
-| Docunote v2.7 ↔ Docunote v2.3~v2.6 (Loose Major 호환, forward / backward) | O |
+| 현행 writer(wire `"2.6"`) ↔ 현행 reader (양방향) | O |
+| 현행 reader ↔ wire `"2.3"`~`"2.6"` 파일 (Loose Major 호환, forward / backward) | O |
 | Docunote → PDF (단방향, Export) | O |
 | Docunote ↔ MS Word/.docx | X |
 | Docunote ↔ Google Docs | X |
 
-### 1.3 설계 원칙
+### 1.3 설계 원칙 [목표 설계]
 
 - **단순성 (KISS)**: ZIP + JSON 2-tier (XML 트리 회피)
 - **무결성**: SHA-256 체크섬 (manifest 에 명시) + ZIP CRC32
@@ -41,7 +54,7 @@
 - **도메인 모델 1:1 직렬화**: `document.json` 은 Domain Model 의 직렬화 형식. 논리 변환 없음 (sealed class discriminator + value class inline + EMU 좌표 그대로)
 - **Permanent-scoped TextFlow 영속화**: 텍스트 흐름은 PermanentPage 단위로 nested 직렬화. EphemeralPage 는 자기 흐름을 보유하지 않고 `flowRange` 만 직렬화 (표시 시 그대로 소비되는 값이 아니라 로드 후 재-layout 으로 대체되는 파생 힌트 — §6.4)
 
-### 1.4 단위 / 좌표
+### 1.4 단위 / 좌표 [목표 설계]
 
 | 항목 | 단위 | 비고 |
 |------|------|------|
@@ -56,27 +69,27 @@
 
 ---
 
-## 2. File Identification
+## 2. File Identification [목표 설계]
 
-### 2.1 확장자
+### 2.1 확장자 [목표 설계]
 
 - 확장자 (dot 제외): `dnote`
 - 확장자 (dot 포함): `.dnote`
 
-### 2.2 MIME Type
+### 2.2 MIME Type [목표 설계]
 
 - 값: `application/vnd.docunote.document+zip`
 - RFC 6838 vendor tree (`vnd.docunote`) 사용
 - ZIP 컨테이너이므로 `+zip` structured syntax suffix 부여
 
-### 2.3 Magic Bytes
+### 2.3 Magic Bytes [목표 설계]
 
 `.dnote` 파일은 다음 두 가지 검사로 식별됩니다 (EPUB 방식):
 
 1. **ZIP local file header**: `PK\x03\x04` (4 bytes, offset 0)
 2. **첫 ZIP entry**: 이름이 `mimetype` 이며, STORED (무압축), 내용이 정확히 `application/vnd.docunote.document+zip` (UTF-8, 끝 개행 trim 허용)
 
-### 2.4 식별 정책
+### 2.4 식별 정책 [목표 설계]
 
 - **확장자 우선** (빠른 경로, I/O 없음): 확장자가 `.dnote` 면 magic 검증 생략
 - **확장자 폴백** (정확한 경로): 확장자가 다르면 magic bytes 검증
@@ -84,11 +97,14 @@
 
 ---
 
-## 3. Container Structure (ZIP)
+## 3. Container Structure (ZIP) [목표 설계]
 
-### 3.1 Entry Order (필수)
+### 3.1 Entry Order (필수) [계약]
 
-`.dnote` ZIP 컨테이너는 다음 순서로 entry 를 가져야 합니다:
+entry 순서의 강제력은 reader 와 writer 에서 다릅니다.
+
+- **reader 가 강제하는 부분은 첫 entry뿐입니다** — 이름이 `mimetype` 이고 내용이 §2.3 매직 바이트와 정확히 일치해야 합니다 (위반 시 `InvalidDnoteFormatException`). 첫 entry 이후 `media/*` · `document.json` · `manifest.json` 3종은 reader 가 이름으로 조회할 뿐 순서를 검사하지 않습니다.
+- **나머지 순서는 writer 보장 항목입니다 (WR-7, §9.2)** — writer 는 다음 순서로 entry 를 씁니다:
 
 1. `mimetype` — STORED, 첫 entry, 매직 바이트 역할
 2. `media/*` — STORED, 미디어 바이너리 (이미지 등, 0개 이상)
@@ -96,16 +112,18 @@
 4. `manifest.json` — DEFLATED level 6, 마지막 entry, parts 인덱스 + 체크섬
 
 순서 정책 근거:
-- `mimetype` 첫 entry: EPUB 호환 (file(1) 식별 용이)
+- `mimetype` 첫 entry: EPUB 호환 (file(1) 식별 용이) + reader 강제 검사 대상
 - `media/*` 먼저: 큰 binary 를 앞에 배치하여 streaming reader 친화
 - `manifest.json` 마지막: writer 가 모든 part 의 SHA-256 누적 후 작성 가능 (1-pass)
 
-### 3.2 ZIP 인코딩
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:readAllEntries`(reader 첫 entry 강제) · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize`(writer 순서 보장)
+
+### 3.2 ZIP 인코딩 [목표 설계]
 
 - ZIP entry name 인코딩: UTF-8
 - ZIP general purpose bit 11 (UTF-8 flag) 설정
 
-### 3.3 압축 정책
+### 3.3 압축 정책 [목표 설계]
 
 | Part | 압축 |
 |------|:---:|
@@ -118,7 +136,7 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` 는 PNG/JPEG/WebP 등
 
 ---
 
-## 4. mimetype Entry
+## 4. mimetype Entry [목표 설계]
 
 | 항목 | 값 |
 |------|------|
@@ -137,15 +155,15 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` 는 PNG/JPEG/WebP 등
 
 ---
 
-## 5. manifest.json
+## 5. manifest.json [목표 설계]
 
-### 5.1 위치 및 압축
+### 5.1 위치 및 압축 [목표 설계]
 
 - Entry name: `manifest.json`
 - 압축: DEFLATED level 6
 - 위치: ZIP 마지막 entry
 
-### 5.2 스키마
+### 5.2 스키마 [계약]
 
 ```json
 {
@@ -154,7 +172,7 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` 는 PNG/JPEG/WebP 등
   "appVersion": "0.x",
   "displayName": "회의 노트 2026-05-03",
   "createdAt": "2026-05-03T15:00:00.000Z",
-  "modifiedAt": "2026-05-03T18:30:00.000Z",
+  "modifiedAt": "2026-05-03T15:00:00.000Z",
   "parts": [
     {
       "name": "document.json",
@@ -172,19 +190,27 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` 는 PNG/JPEG/WebP 등
 }
 ```
 
-### 5.3 필드 정의
+writer(`DnoteDocumentSerializer.serialize`)는 `createdAt` 과 `modifiedAt` 에 매 저장마다 같은 `Instant.now()` 값을 주입합니다 — 두 필드가 다른 시각을 갖는 것은 이 모델의 정상 상태가 아닙니다 (문서의 최초 생성 시각은 `Document.metadata` 가 별도로 보유하며, manifest 의 두 필드는 그 값을 승계하지 않습니다).
 
-| 필드 | 타입 | 필수 | 검증 규칙 | 비고 |
-|------|------|:---:|------|------|
-| `format` | string | O | `== "dnote"` (정확히 일치, 대소문자 구분) | 다른 ZIP 기반 형식과 식별 |
-| `formatVersion` | string | O | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. v2.7 schema 는 항상 `"2.6"`. Loose Major 호환 — v2.x reader 는 `"2.x"` 모두 수용 |
-| `appVersion` | string | O | 비어있을 수 있음 | `BuildConfig.VERSION_NAME` |
-| `displayName` | string | X (기본 `""`) | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). 라이브러리 그리드 fast path 와 인덱스 자가 복구에 사용 |
-| `createdAt` | string | O | ISO-8601 UTC | writer 가 `Instant.now().toString()` 주입 |
-| `modifiedAt` | string | O | ISO-8601 UTC | 저장 시점 갱신 |
-| `parts` | array | O | 빈 배열 허용 | document.json + media/* 의 메타데이터 |
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt:DnoteManifest`
 
-### 5.4 parts 항목 (DnotePartEntry)
+### 5.3 필드 정의 [계약]
+
+모델(`DnoteManifest`)의 전 필드는 Kotlin default 값을 가지므로, "필수" 는 단일 축이 아니라 writer 와 reader 에서 의미가 갈립니다 — writer 는 항상 실값을 채우고, reader 는 필드 부재 시 default 로 관용 처리합니다 (`ignoreUnknownKeys` + Kotlin default 흡수).
+
+| 필드 | 타입 | writer 의무 | reader 관용 (부재 시) | 검증 규칙 | 비고 |
+|------|------|:---:|------|------|------|
+| `format` | string | O | 기본값 `"dnote"` | `== "dnote"` (정확히 일치, 대소문자 구분) | 다른 ZIP 기반 형식과 식별 |
+| `formatVersion` | string | O | 기본값 = 현행 wire 버전(`DnoteFormatVersion.CURRENT`) | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. 본 명세 schema 는 항상 `"2.6"`. Loose Major 호환 — v2.x reader 는 `"2.x"` 모두 수용 |
+| `appVersion` | string | O | 기본값 `""` | 비어있을 수 있음 | `BuildConfig.VERSION_NAME` |
+| `displayName` | string | O | 기본값 `""` | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). 라이브러리 그리드 fast path 와 인덱스 자가 복구에 사용 |
+| `createdAt` | string | O | 기본값 `""` | ISO-8601 UTC | writer 가 `Instant.now().toString()` 주입 |
+| `modifiedAt` | string | O | 기본값 `""` | ISO-8601 UTC | 저장 시점 갱신 — writer 는 `createdAt` 과 동일 시각 주입 (§5.2) |
+| `parts` | array | O | 기본값 빈 배열 | 빈 배열 허용 | document.json + media/* 의 메타데이터 |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt:DnoteManifest`
+
+### 5.4 parts 항목 (DnotePartEntry) [목표 설계]
 
 | 필드 | 타입 | 필수 | 검증 규칙 |
 |------|------|:---:|------|
@@ -193,31 +219,38 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` 는 PNG/JPEG/WebP 등
 | `required` | boolean | X (기본 false) | `true` → 누락 시 손상으로 판정. `false` → 누락 허용 (forward compat) |
 | `checksum` | string | O | `"sha256:" + 64자 hex 소문자` (총 71자) |
 
-### 5.5 자기 참조 회피
+### 5.5 자기 참조 회피 [목표 설계]
 
 - `manifest.json` **자체** 의 체크섬은 `parts` 에 포함하지 않음 (자기 참조 불가)
 - `mimetype` entry 의 체크섬도 `parts` 에 포함하지 않음 (관례, 내용 고정 + magic 검증으로 대체)
 
-### 5.6 displayName 정책 — SSoT 와 동기화 책임
+### 5.6 displayName 정책 — SSoT 와 동기화 책임 [목표 설계]
 
-#### 5.6.1 SSoT (Single Source of Truth)
+#### 5.6.1 SSoT (Single Source of Truth) [목표 설계]
 
 **`Document.metadata.displayName` (Domain Model) 이 displayName 의 단일 진북** 입니다. `manifest.json` 의 `displayName` 은 SSoT 의 직렬화 사본으로, 라이브러리 그리드 / 외부 공유 시점에 `document.json` 전체 파싱 없이 displayName 을 빠르게 읽기 위한 캐시 역할만 합니다.
 
-#### 5.6.2 동기화 책임자 — DocumentRepository
+#### 5.6.2 동기화 책임자 — DocumentRepository [계약]
 
 `manifest.json.displayName` 은 **DocumentRepository (Data Layer) 가 `save` 시점에 자동 동기화** 합니다. writer 는 `Document.metadata.displayName` 만 다루며, manifest 의 displayName 필드를 별도로 다루지 않습니다.
 
 ```kotlin
-// DocumentRepository (Data Layer) save 흐름
+// DocumentRepository (Data Layer) save 흐름 — 실제 wire 기록은 DnoteDocumentSerializer.serialize 가 수행
 suspend fun save(uri: Uri, document: Document) {
     val displayName = document.metadata?.displayName ?: ""
 
-    val manifest = Manifest(
-        formatVersion = "2.6",
+    val now = Instant.now().toString()
+    val manifest = DnoteManifest(
+        formatVersion = DnoteFormat.CURRENT_FORMAT_VERSION,
         displayName = displayName,        // SSoT 로부터 자동 동기화
+        createdAt = now,
+        modifiedAt = now,                 // createdAt 과 동일 시각 (§5.2)
         parts = listOf(
-            DnotePartEntry("document.json", documentChecksum),
+            DnotePartEntry(
+                name = "document.json",
+                type = "application/json",
+                checksum = documentChecksum
+            ),
             // ...
         )
     )
@@ -225,7 +258,9 @@ suspend fun save(uri: Uri, document: Document) {
 }
 ```
 
-#### 5.6.3 책임 분배 (SRP)
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnotePartEntry.kt:DnotePartEntry`
+
+#### 5.6.3 책임 분배 (SRP) [목표 설계]
 
 | 컴포넌트 | 책임 | manifest.json.displayName 직접 변경? |
 |---------|------|:---:|
@@ -236,20 +271,20 @@ suspend fun save(uri: Uri, document: Document) {
 
 **SRP**: manifest.json 의 displayName 직접 변경 권한은 DocumentRepository 단일 컴포넌트만 보유합니다. Editor / Library / 사용자 입력 path 는 `Document.metadata.displayName` 만 다룹니다 — 이로써 displayName 변경의 진입점이 단일화되고 동기화 누락을 정적으로 방지합니다.
 
-#### 5.6.4 reader 우선순위 — document.json 우선
+#### 5.6.4 reader 우선순위 — document.json 우선 [목표 설계]
 
 `document.json` 과 `manifest.json` 의 displayName 이 모두 존재하는 경우 reader 의 우선순위는 다음과 같습니다.
 
 1. **`document.json` 의 `metadata.displayName` 이 `null` 이 아닌 값으로 존재** → 이 값을 사용 (SSoT)
 2. **그 외** (`metadata` 자체가 없거나 `displayName` 이 `null`) → `manifest.json` 의 `displayName` 사용 (캐시 fallback)
 
-#### 5.6.5 Library 빠른 리스팅 — manifest.json 단독 읽기
+#### 5.6.5 Library 빠른 리스팅 — manifest.json 단독 읽기 [목표 설계]
 
 라이브러리 그리드 / 그리드 카드 표시 시 reader 는 **`manifest.json` 만 읽고 `document.json` 디시리얼라이즈를 건너뛸 수 있습니다**. document.json 은 일반적으로 manifest 보다 훨씬 큰 크기이므로 이 fast path 는 라이브러리 그리드 렌더의 핵심 성능 정책입니다.
 
 이 fast path 가 정확하게 동작하려면 §5.6.2 의 자동 동기화가 필수입니다 — manifest.json.displayName 이 SSoT 와 동기화되어 있지 않으면 그리드에 stale 이름이 표시됩니다.
 
-#### 5.6.6 불일치 발생 시 자가 복구
+#### 5.6.6 불일치 발생 시 자가 복구 [목표 설계]
 
 reader 가 두 값의 불일치를 감지한 경우 (외부 도구가 manifest 만 변경했거나 부분 쓰기 / 외부 corruption 등):
 
@@ -258,18 +293,19 @@ reader 가 두 값의 불일치를 감지한 경우 (외부 도구가 manifest �
 
 reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키지 않습니다 (read-only 동작은 read-only 유지).
 
-### 5.7 formatVersion
+### 5.7 formatVersion [계약]
 
-- v2.7 schema 의 manifest 는 항상 `"formatVersion": "2.6"`.
+- 본 명세 schema 의 manifest 는 항상 `"formatVersion": "2.6"`.
 - reader 는 `formatVersion` 의 major 값으로 분기합니다 (§8.3 formatVersion bump 정책).
-- v2.7 reader 는 v2.3~v2.6 .dnote 도 Loose Major 호환으로 정상 로드. v2.3~v2.6 reader 는 본 명세 schema 로 저장된 .dnote (wire `"2.6"`) 도 동일하게 Loose Major 호환으로 로드 (`ignoreUnknownKeys` 로 `ImageElement.style` 등 신규 필드 흡수).
-- 문서 명세 버전과 wire `formatVersion` 은 독립 lineage 입니다 — 본 명세 (문서 v2.7) 가 기술하는 wire schema 의 `formatVersion` 은 `"2.6"` 이며, 1:1 재정렬하지 않습니다.
+- 현행 reader 는 wire `"2.3"`~`"2.6"` .dnote 도 Loose Major 호환으로 정상 로드합니다. wire `"2.3"`~`"2.6"` reader 는 wire `"2.6"` 로 저장된 .dnote 도 동일하게 Loose Major 호환으로 로드합니다 (`ignoreUnknownKeys` 로 `ImageElement.style` 등 신규 필드 흡수).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:verifyVersion`
 
 ---
 
-## 6. document.json
+## 6. document.json [목표 설계]
 
-### 6.1 최상위 구조 (Document)
+### 6.1 최상위 구조 (Document) [목표 설계]
 
 ```kotlin
 @Serializable
@@ -308,9 +344,9 @@ JSON 형식:
 
 `pages` 는 PermanentPage 다음에 그 자식 EphemeralPage 들이 자연 순서로 평탄 배치됩니다 (Domain Model invariant I-D4).
 
-### 6.2 Page (sealed class) — Polymorphic
+### 6.2 Page (sealed class) — Polymorphic [목표 설계]
 
-#### 6.2.1 Polymorphic Discriminator 정책
+#### 6.2.1 Polymorphic Discriminator 정책 [목표 설계]
 
 `Page` 는 `sealed class` 이며, `kotlinx.serialization` 의 sealed polymorphism 으로 직렬화됩니다. discriminator 키와 자식 식별자는 다음과 같이 명시 고정합니다.
 
@@ -327,7 +363,7 @@ val json = Json {
 | `PermanentPage` | `@SerialName("permanent")` | `"permanent"` |
 | `EphemeralPage` | `@SerialName("ephemeral")` | `"ephemeral"` |
 
-#### 6.2.2 PermanentPage
+#### 6.2.2 PermanentPage [목표 설계]
 
 ```kotlin
 @Serializable
@@ -373,7 +409,7 @@ JSON 예시:
 | `ephemeralPageIds` | array<string> | X (기본 `[]`) | 자식 EphemeralPage 의 PageId 들. 흐름 sequence 순서로 정렬 |
 | `overlays` | array | X (기본 `[]`) | `List<PageElement>` polymorphic (§6.6) |
 
-#### 6.2.3 EphemeralPage
+#### 6.2.3 EphemeralPage [목표 설계]
 
 ```kotlin
 @Serializable
@@ -412,7 +448,7 @@ JSON 예시:
 
 EphemeralPage 는 자기 흐름 (`flow`) 을 보유하지 않습니다 (`flow` 필드 없음 — 직렬화 형태에 존재 자체가 없음).
 
-### 6.3 TextFlow
+### 6.3 TextFlow [목표 설계]
 
 ```kotlin
 @Serializable
@@ -438,7 +474,7 @@ JSON:
 
 `TextFlow` 는 `PermanentPage.flow` 안에 nested 직렬화됩니다. 별도의 `TextFlowId` 는 존재하지 않으며 (Domain Model spec §3.5), PermanentPage.id 가 흐름의 owner 식별 역할을 합니다.
 
-### 6.4 FlowRange
+### 6.4 FlowRange [목표 설계]
 
 ```kotlin
 @Serializable
@@ -469,9 +505,9 @@ paragraph 가 단일 페이지 안에 들어가는 정상 케이스에서는 `fl
 
 **지위 — wire 필드와 표시 권위의 분리**: `flowRange` 는 그것을 직렬화한 엔진의 line 격자를 기준으로 절단된 값입니다. 이 필드 자체·wire 포맷·`DnoteFormatVersion` 은 이 절이 규정하는 그대로이고, **소비 시점의 표시 권위**는 별도 층이 갖습니다: reader 가 열어들인 `flowRange` 는 표시 시 그대로 쓰이지 않고, 매체 export·화면 로드가 자기 엔진으로 재-layout 한 산출로 대체되거나([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.6, [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)), 재-layout 을 거치지 않은 경로에서는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.5 의 `computePageTextSlice` 경계 스냅이 소비 격자 기준으로 재해석합니다. §9.1 의 W-7~W-9 wellformedness 검증(사전적 비교·부모 char range 유효성·인접 자식 정렬)은 이 필드 자신의 내부 정합만 다루는 저장 시점 규정이라 표시 권위와 층이 다르며, 검증 결정론은 그 층 안에서 닫혀 있습니다.
 
-### 6.5 Paragraph + Run
+### 6.5 Paragraph + Run [목표 설계]
 
-#### 6.5.1 Paragraph
+#### 6.5.1 Paragraph [목표 설계]
 
 ```kotlin
 @Serializable
@@ -511,7 +547,7 @@ JSON:
 
 `Paragraph` 는 `TextFlow.paragraphs` 안에서 사용되는 텍스트 흐름의 단위입니다.
 
-#### 6.5.2 Run
+#### 6.5.2 Run [목표 설계]
 
 ```kotlin
 @Serializable
@@ -546,7 +582,7 @@ JSON:
 | `text` | string | O | 빈 문자열 허용 |
 | `format` | object | O | §6.5.4 |
 
-#### 6.5.3 ParagraphFormat
+#### 6.5.3 ParagraphFormat [목표 설계]
 
 ```kotlin
 @Serializable
@@ -583,7 +619,7 @@ JSON:
 }
 ```
 
-#### 6.5.4 TextFormat
+#### 6.5.4 TextFormat [목표 설계]
 
 ```kotlin
 @Serializable
@@ -622,9 +658,9 @@ JSON:
 
 `fontFamily` 는 `FontFamilySerializer` 가 String enum name 으로 직렬화합니다. `fontSize` 는 ISO/IEC 29500 관례에 따라 half-points 단위 (22 = 11pt).
 
-### 6.6 PageElement (sealed interface) — Polymorphic
+### 6.6 PageElement (sealed interface) — Polymorphic [목표 설계]
 
-#### 6.6.1 Polymorphic Discriminator 정책
+#### 6.6.1 Polymorphic Discriminator 정책 [목표 설계]
 
 `PageElement` 는 `sealed interface` 이며, `Page.overlays` 안에서 polymorphic JSON array 로 직렬화됩니다. discriminator 정책은 `Page` 와 동일한 `"type"` 키를 공유합니다.
 
@@ -651,7 +687,7 @@ sealed interface PageElement {
 | `bounds` | object | O | §6.10 (RectEMU) |
 | `zOrder` | integer | O | 같은 Page overlay 안 렌더 순서 (작을수록 아래) |
 
-#### 6.6.2 StrokeElement
+#### 6.6.2 StrokeElement [목표 설계]
 
 손글씨 스트로크 element. 결정론적 Brush 기반 벡터 데이터를 인라인 직렬화합니다.
 
@@ -705,7 +741,7 @@ JSON:
 
 `BrushProfile` 은 `PenType` 으로부터 결정론적으로 도출 가능한 SSoT 이므로 직렬화에 포함하지 않습니다 — reader 가 `PenType` 만 읽고 BrushProfile 을 복원합니다.
 
-#### 6.6.3 ShapeElement
+#### 6.6.3 ShapeElement [목표 설계]
 
 기하 도형 element (선 / 사각형 / 타원 / 다각형 / 화살표 등).
 
@@ -826,7 +862,7 @@ JSON 예시 (사각형):
 }
 ```
 
-#### 6.6.4 ImageElement
+#### 6.6.4 ImageElement [목표 설계]
 
 이미지 element. 이미지 바이너리는 `media/` 파트로 분리되며, 모델은 `referenceKey` 만 보유합니다 (인라인 data 없음). 실 이미지 픽셀 크기는 `referenceKey` 가 가리키는 media 파트에서 디코딩 시점에 결정되며, 모델은 `bounds` (Page-local EMU 시각 크기) 만 보유합니다.
 
@@ -901,7 +937,7 @@ JSON (writer 는 `encodeDefaults` + `explicitNulls` 로 `style` 키를 항상 �
 
 `referenceKey` 는 `media/` 디렉토리 안 ZIP entry name 과 정확히 일치합니다 (§7).
 
-### 6.7 PageSettings
+### 6.7 PageSettings [목표 설계]
 
 ```kotlin
 @Serializable
@@ -944,7 +980,7 @@ JSON (A4 / 40mm 사방 / portrait):
 
 ISO 216 (A4 / A5 / B5 등) 표준과 사용자 정의 모두 EMU 값으로 직렬화됩니다 (preset 정보는 별도 필드 없이 EMU 값 자체로 표현). EphemeralPage 의 `pageSettings` 는 부모 PermanentPage `pageSettings` 의 사본이므로 동일 값으로 직렬화됩니다.
 
-### 6.8 DocumentMetadata
+### 6.8 DocumentMetadata [목표 설계]
 
 ```kotlin
 @Serializable
@@ -973,7 +1009,7 @@ JSON:
 
 `Document.metadata` 자체가 nullable 입니다 — `null` 이면 JSON 에서 `"metadata": null` 또는 키 부재.
 
-### 6.9 식별자 (value class)
+### 6.9 식별자 (value class) [목표 설계]
 
 모든 식별자는 `@JvmInline value class` 로 정의되며, 직렬화는 underlying `String` 으로 inline 처리됩니다.
 
@@ -1015,7 +1051,7 @@ JSON 표현은 단순 string (객체 wrapping 없음):
 | `ParagraphId` | TextFlow 안 |
 | `RunId` | Paragraph 안 |
 
-### 6.10 좌표 / 기하 타입 (RectEMU / PointEMU)
+### 6.10 좌표 / 기하 타입 (RectEMU / PointEMU) [목표 설계]
 
 Domain Layer 의 `RectEMU` / `PointEMU` 는 `@Serializable data class` 로 정의되며, 직렬화 / 역직렬화는 다음 wire format 으로 수행됩니다.
 
@@ -1054,9 +1090,9 @@ JSON:
 
 ---
 
-## 7. media/ 디렉토리
+## 7. media/ 디렉토리 [목표 설계]
 
-### 7.1 referenceKey 명명 규칙
+### 7.1 referenceKey 명명 규칙 [목표 설계]
 
 - 형식: `media/img-{UUID}.{ext}`
 - `{UUID}` = `UUID.randomUUID()` 로 발급된 고유 식별자
@@ -1065,7 +1101,7 @@ JSON:
 
 `ImageElement.referenceKey` 의 값은 ZIP entry name 과 **정확히 일치** 해야 합니다.
 
-### 7.2 지원 MIME / 확장자
+### 7.2 지원 MIME / 확장자 [목표 설계]
 
 | MIME | 확장자 |
 |------|------|
@@ -1075,21 +1111,21 @@ JSON:
 
 지원되지 않는 mimeType 은 writer 단계에서 거부됩니다.
 
-### 7.3 압축
+### 7.3 압축 [목표 설계]
 
 - **STORED** (무압축) — PNG/JPEG/WebP 는 이미 압축된 형식
 - STORED 작성 요구사항: `size`, `compressedSize`, `crc` 사전 설정 필수
 
-### 7.4 무결성
+### 7.4 무결성 [목표 설계]
 
 - 각 미디어 entry 의 SHA-256 은 manifest.parts 에 명시
 - `required = false` 정책 (Loose) — 누락 자체는 manifest 차원에서 허용. 단 `ImageElement.referenceKey` 가 가리키는 entry 가 ZIP 안에 없으면 wellformedness 위반 (§9.1)
 
 ---
 
-## 8. Polymorphic Discriminator 정책
+## 8. Polymorphic Discriminator 정책 [목표 설계]
 
-### 8.1 sealed class @SerialName 매핑
+### 8.1 sealed class @SerialName 매핑 [목표 설계]
 
 본 명세에서 사용하는 sealed 다형 직렬화의 단일 진실 공급원 (SSoT) 매핑은 다음과 같습니다.
 
@@ -1103,23 +1139,28 @@ JSON:
 
 discriminator 키는 모든 sealed 계층에서 **공통으로 `"type"`** 을 사용합니다 (`Json.classDiscriminator = "type"` 명시).
 
-### 8.2 Forward Compatibility — ignoreUnknownKeys
+### 8.2 Forward Compatibility — ignoreUnknownKeys [계약]
 
 ```kotlin
 val json = Json {
+    prettyPrint = false
+    ignoreUnknownKeys = true                                  // 핵심 정책: 미지정 필드 무시
+    encodeDefaults = true                                     // default 값도 명시 인코딩 (호환성 유지)
     classDiscriminator = "type"
-    ignoreUnknownKeys = true   // 핵심 정책: 미지정 필드 무시
-    encodeDefaults = true      // default 값도 명시 인코딩 (호환성 유지)
+    classDiscriminatorMode = ClassDiscriminatorMode.POLYMORPHIC  // sealed type 만 discriminator 추가
 }
 ```
 
-- **알 수 없는 필드**: 미래 minor 가 추가한 신규 필드 (예: `Run.fontVariant`) 는 v2.7 reader 가 무시하고 통과합니다.
-- **알 수 없는 sealed 자식 (`"type"` 값)**: v2.7 reader 가 모르는 discriminator 값 (예: 미래 v2.x 가 추가한 `"chart"`) 을 만나면 `kotlinx.serialization.SerializationException` 이 발생합니다. 본 명세에서는 알 수 없는 자식의 fallback 정책을 정의하지 않습니다 (확장 정책 §8.4).
+- **알 수 없는 필드**: 미래 minor 가 추가한 신규 필드 (예: `Run.fontVariant`) 는 현행 reader 가 무시하고 통과합니다.
+- **알 수 없는 sealed 자식 (`"type"` 값)**: 현행 reader 가 모르는 discriminator 값 (예: 미래 v2.x 가 추가한 `"chart"`) 을 만나면 `kotlinx.serialization.SerializationException` 이 발생합니다 (`classDiscriminatorMode = POLYMORPHIC` — sealed type 이 아닌 JSON object 에는 discriminator 를 강제하지 않으면서도, 미등록 sealed 자식은 strict-fail). 본 명세에서는 알 수 없는 자식의 fallback 정책을 정의하지 않습니다 (확장 정책 §8.4).
 - **JSON number 의 Int/Long 폭**: kotlinx-serialization 의 JSON number 는 Int / Long 폭에 무관하게 동일 wire format (decimal 정수 표기) 으로 직렬화됩니다. Int 디코더와 Long 디코더 사이의 자연 호환으로 양방향 forward / backward compat 이 자동 보장됩니다.
 - **default 명시 인코딩**: writer 는 `encodeDefaults = true` 로 기본값도 명시 인코딩하여, 향후 reader 가 default 변경 (예: `lineSpacing = 1.0` → `1.15`) 을 안전하게 흡수합니다.
+- **prettyPrint 비활성**: `prettyPrint = false` — 파일 크기 최적화 (디버깅보다 효율 우선).
 - **명시적 null 직렬화**: `explicitNulls` 는 kotlinx.serialization JSON 기본값 (`true`) 을 별도 설정 없이 사용합니다 — nullable 필드의 null 값이 키 생략이 아닌 명시적 `null` 로 직렬화됩니다 (§6.6.4 `ImageStyle.border` / `crop` 의 null 명시 wire 형상의 근거).
 
-### 8.3 formatVersion bump 정책
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:createDefaultJson`
+
+### 8.3 formatVersion bump 정책 [목표 설계]
 
 | 변경 유형 | bump |
 |------|:---:|
@@ -1132,15 +1173,15 @@ val json = Json {
 
 버전 SSoT 는 `manifest.formatVersion` 단독입니다 (`document.json` 에는 `schemaVersion` 필드가 없음). reader 는 `manifest.formatVersion` 의 major 만 호환성 판정에 사용하며, minor 차이는 `ignoreUnknownKeys` 로 안전하게 흡수합니다 — Loose Major 검증을 통과하는 한 v2.x reader 는 v2.x 의 다른 minor 에서 작성된 .dnote 도 안전하게 로드합니다.
 
-### 8.4 확장 정책
+### 8.4 확장 정책 [목표 설계]
 
-알 수 없는 sealed 자식 (`"type"` 값) 의 fallback 처리 (`Unknown` 자식 / soft-fail / skip) 는 v2.7 schema 에서 미정의이며 향후 schema bump 시 정의합니다.
+알 수 없는 sealed 자식 (`"type"` 값) 의 fallback 처리 (`Unknown` 자식 / soft-fail / skip) 는 본 명세 schema 에서 미정의이며 향후 schema bump 시 정의합니다.
 
 ---
 
-## 9. Wellformedness 검증
+## 9. Wellformedness 검증 [목표 설계]
 
-### 9.1 Reader 검증 항목
+### 9.1 Reader 검증 항목 [목표 설계]
 
 reader 는 역직렬화 후 다음 invariant 를 검증해야 합니다 (Domain Model spec §5 와 직결).
 
@@ -1165,7 +1206,7 @@ invariant 위반 시 reader 는 `CorruptedContainerException` 또는 도메인 �
 
 **W-7~W-9 의 적용 범위**: W-7~W-9 는 `flowRange` 필드 자신의 내부 정합(사전적 비교·부모 char range 유효성·인접 자식 간 정렬)을 **저장 시점(직렬화)** 에서만 검증합니다. §6.4 가 규정하는 표시 권위 — 소비 시점에 재-layout 산출 또는 경계 스냅이 결정하는 실제 표시 line 범위 — 는 다른 층의 문제이므로, 한쪽이 다른 쪽의 검증 결정론에 관여하지 않습니다.
 
-### 9.2 Writer 보장 항목
+### 9.2 Writer 보장 항목 [목표 설계]
 
 writer 는 직렬화 시 다음을 보장해야 합니다.
 
@@ -1182,7 +1223,7 @@ writer 는 직렬화 시 다음을 보장해야 합니다.
 
 writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을 만족하는 상태에서만 직렬화를 호출하는 것이 호출자 계약입니다. invariant 가 깨진 모델의 직렬화는 수행하지 않습니다 (호출자 버그).
 
-### 9.3 복구 전용 read 표면 — 검증 생략 (wire 무변경)
+### 9.3 복구 전용 read 표면 — 검증 생략 (wire 무변경) [목표 설계]
 
 저장 실패 편집 스냅샷의 격리 보존·복구(Editor Spec §21)는 본 wire 형식을 **그대로** 재사용합니다 — 복구 사이드카는 본 §3~§8 이 정의하는 컨테이너 구조·`document.json` schema 그대로의 `.dnote` 컨테이너 사본이며, 새 스키마 필드나 별도 포맷을 도입하지 않습니다.
 
@@ -1192,11 +1233,11 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 ---
 
-## 10. 본 명세의 범위
+## 10. 본 명세의 범위 [위임]
 
-본 명세는 `.dnote` v2.7 의 **컨테이너 구조 + `document.json` schema + 다형 직렬화 정책** 만 정의합니다. 다음은 별도 명세 영역입니다.
+본 명세는 `.dnote` 의 **컨테이너 구조 + `document.json` schema + 다형 직렬화 정책** 만 정의합니다. 다음은 별도 명세 영역입니다.
 
-- **Domain Model 자체 명세**: 클래스 시그니처 / invariant / 격상 알고리즘 의미 → [Domain Model Specification v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec)
+- **Domain Model 자체 명세**: 클래스 시그니처 / invariant / 격상 알고리즘 의미 → [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - **LayoutEngine 알고리즘**: boundary 검출 / EphemeralPage 자동 생성 / Reflow / 자식 재인덱싱 atomicity
 - **Editor 호출 패턴**: 격상 트리거 detection / 인스턴스 교체 / cursor / selection 보존
 - **RenderingPipeline 합성 알고리즘**: PermanentPage.flow + EphemeralPage.flowRange 결합 시각화
@@ -1204,14 +1245,14 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 ---
 
-## 11. 참고
+## 11. 참고 [위임]
 
-### 11.1 관련 명세
+### 11.1 관련 명세 [위임]
 
-- [Domain Model Specification v0.8](/Docs/Specs/domain-model/docunote-domain-model-spec) — 직렬화 대상 모델 정의 (1차 참조)
+- [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) — 직렬화 대상 모델 정의 (1차 참조)
 - [Editor Specification](/Docs/Specs/editor/docunote-editor-spec) §21 — §9.3 복구 전용 read 표면의 소비자(저장 실패 스냅샷 복구 사슬)
 
-### 11.2 관련 표준
+### 11.2 관련 표준 [위임]
 
 - **ZIP**: PKWARE APPNOTE v6.3.x (UTF-8 entry name, general purpose bit 11)
 - **EMU 단위**: ISO/IEC 29500 (`914,400 EMU = 1 inch`, `360,000 EMU = 1 cm`)
@@ -1222,12 +1263,73 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 ---
 
-## 12. 관련 ADR
+## 12. 관련 ADR [위임]
 
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
 | [ADR-0044](/Docs/Decisions/ADR-0044-복구전용검증우회read표면격리) | 복구 전용 검증 우회 read 표면의 신설과 단일 지점 격리 | §9.3 이 규정하는 `deserializeForRecovery` — 컨테이너 구조 검증은 유지하고 Domain Model invariant 검증(§9.1 의 일부 W 항목)만 생략하는 reader 변형의 결정 근거 |
 | [ADR-0047](/Docs/Decisions/ADR-0047-writeAtomic전역fsync내구성계약) | writeAtomic 전역 fsync — 저장 경로의 파일 내구성 계약 | §9.2 WR-8 이 규정하는 atomic write 는 `.dnote` 를 사용자 SAF URI 로 복사하는 Export 경로다 — 앱 전용 저장소(`filesDir/library/`) 내부의 본문 write 경로는 이와 구분되는 `LocalFileManager.writeAtomic`(저장·직렬화 모듈 — `data/file`) 이 소유하며, 그 경로가 rename 전 파일 내용 fsync 를 보장하게 된 근거가 본 ADR 이다(디렉터리 엔트리 durability 는 범위 밖) |
+| [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §6.4 가 규정하는 `flowRange` 의 지위 근거 — wire 필드 자체·직렬화·`DnoteFormatVersion` 은 불변이지만, 소비 시점의 표시 권위는 이 결정에 따라 매체·로드 진입점의 재-layout 산출로 대체된다. §9.1 W-7~W-9 는 그 상위 소비 결정과 무관하게 이 필드 자신의 저장 시점 내부 정합만 검증한다 |
+
+---
+
+## 13. 공개 인터페이스 [계약]
+
+### 13.1 Inbound — wire 형식의 진입 표면 [계약]
+
+`.dnote` wire 형식을 실제로 읽고 쓰는 코드 표면입니다 — `DocumentSerializer`(`app/src/main/java/com/starpiece/docunote/data/serializer/DocumentSerializer.kt:DocumentSerializer`) 인터페이스와 그 `.dnote` 구현체(`DnoteDocumentSerializer`)의 공개 API, 그리고 그 앞단의 형식 식별 진입점입니다.
+
+| 메서드 | 시그니처 | 역할 |
+|---|---|---|
+| `serialize` | `fun serialize(document: Document, output: OutputStream)` | §3~§8 이 정의하는 wire 형식으로 `Document` 를 직렬화 (§9.2 WR-1~WR-8 보장) |
+| `deserialize` | `fun deserialize(input: InputStream): Document` | wire 형식을 역직렬화 + §9.1 W-1~W-14 wellformedness 전건 검증(`DocumentValidator.validate` 자동 호출) |
+| `deserializeForRecovery` | `fun deserializeForRecovery(input: InputStream): Document` | §9.3 이 규정하는 복구 전용 read 표면 — 컨테이너 구조 검증(W-1·W-10·W-11)은 수행하고 Domain Model invariant 검증(W-2~W-9, W-12~W-14)만 생략 |
+| `FormatDetector.detect` | `fun detect(filename: String, input: InputStream): DocumentFormat` | §2.4 식별 정책(확장자 우선 / magic bytes 폴백)의 구현 진입점 |
+| `DnoteFormat.CURRENT_FORMAT_VERSION` | `val CURRENT_FORMAT_VERSION: DnoteFormatVersion` | writer 가 주입하는 현행 wire 버전 (§5.7·§8.3 의 SSoT — 현재 `"2.6"`) |
+
+`LocalLibraryRepository.importFromStream` 은 이 표면의 대표 소비자입니다 — magic bytes 게이트(`FormatDetector.detectByMagic`) → manifest 게이트(manifest 부분 파싱) → 본문 게이트(`deserialize`) 3단을 모두 `writeAtomic` 이전에 통과시켜, 거부 시 라이브러리에 파일이 생성되지 않도록 합니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserializeForRecovery` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detect` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:CURRENT_FORMAT_VERSION` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream`
+
+### 13.2 Outbound — 직렬화 대상 모델 [계약]
+
+본 명세는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하는 타입만 직렬화 대상으로 삼습니다 — 논리 변환 없이 1:1 직렬화합니다 (§1.3).
+
+| 의존 대상 | 소유 모듈 | 관계 |
+|---|---|---|
+| `Document` / `Page`(`PermanentPage` / `EphemeralPage`) / `TextFlow` / `FlowRange` / `Paragraph` / `Run` / `PageElement`(`StrokeElement` / `ShapeElement` / `ImageElement`) | Domain Model ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)) | 직렬화 대상 — §6 이 이 계층의 wire 형상을 규정 |
+| `DocumentValidator.validate` | Domain Model | reader 가 deserialize 직후 자동 호출하는 관계 invariant 검증 (§9.1) |
+| `DnoteFormatVersion` | 본 모듈 (`domain/document/version`) | wire 버전 SSoT — manifest 의 유일한 버전 필드 (§5.7·§8.3) |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` · `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion`
+
+## 14. 모듈 용어 [계약]
+
+| 용어 | 정의 |
+|---|---|
+| part | manifest.json 의 `parts` 배열 항목 1개 — ZIP entry(`document.json` 또는 `media/*`) 의 이름·타입·필수 여부·체크섬을 담는 메타데이터 (§5.4, `DnotePartEntry`) |
+| manifest | `.dnote` ZIP 의 마지막 entry(`manifest.json`) — 형식 식별자·버전·displayName 캐시·parts 인덱스를 담는 최상위 스키마 (§5, `DnoteManifest`) |
+| discriminator | sealed 다형 직렬화의 JSON 판별 키 — 본 명세 전 sealed 계층에서 공통으로 `"type"` (§8.1) |
+| referenceKey | `ImageElement` 가 자신이 참조하는 `media/*` entry 이름을 가리키는 식별자 — ZIP entry name 과 정확히 일치해야 함 (§7.1, W-10) |
+| Loose Major 호환 | `manifest.formatVersion` 의 major 값만 일치하면 minor 차이는 `ignoreUnknownKeys` 로 안전 흡수하는 호환성 정책 (§1.2·§5.7·§8.3, W-1) |
+| wellformedness | 역직렬화된 `Document` 가 만족해야 하는 관계 invariant 전체 — reader 가 `DocumentValidator.validate` 로 검증하는 대상 (§9.1) |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnotePartEntry.kt:DnotePartEntry` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt:DnoteManifest` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate`
+
+## 15. 관련 코드 위치 [계약]
+
+| 코드 위치 | 역할 |
+|---|---|
+| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt` | wire 형식 직렬화/역직렬화 구현 (§3~§9) — `serialize` / `deserialize` / `deserializeForRecovery` / `createDefaultJson` |
+| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt` | manifest.json 최상위 스키마 (§5.2·§5.3) |
+| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnotePartEntry.kt` | parts 배열 항목 스키마 (§5.4) |
+| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt` | 형식 상수 SSoT — 확장자·MIME·entry 이름·체크섬 규칙 (§2·§7.4) |
+| `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt` | 확장자 우선 / magic bytes 폴백 식별 정책 (§2.4) |
+| `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt` | wire 버전 값 타입 + 호환성 판정 (§5.7·§8.3) |
+| `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersionSerializer.kt` | `DnoteFormatVersion` ↔ JSON String 커스텀 Serializer |
+| `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt` | reader 가 deserialize 직후 호출하는 관계 invariant 검증 (§9.1) |
+| `app/src/main/java/com/starpiece/docunote/domain/document/model/` | 직렬화 대상 도메인 모델 전체 (§13.2 Outbound) |
+| `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt` | `importFromStream` — 3단 거부 게이트(magic → manifest → 본문) 기반 Import 소비자 |
 
 ---
 
