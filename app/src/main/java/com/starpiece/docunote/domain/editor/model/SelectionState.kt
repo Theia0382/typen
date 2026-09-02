@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectPx
 
 /**
- * 텍스트 Selection 상태를 나타내는 Sealed Class (재설계 v2.0 - SSoT)
+ * 텍스트 Selection 상태를 나타내는 Sealed Class (Domain Layer 이관 후 SSoT)
  *
  * Clean Architecture:
  * - Domain Layer 도메인 모델 — Platform-agnostic (RectPx / PointPx 사용)

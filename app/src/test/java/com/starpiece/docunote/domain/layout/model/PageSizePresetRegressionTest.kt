@@ -6,13 +6,13 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /**
- * PageSizePreset 회귀 테스트 (  +  )
+ * PageSizePreset 회귀 테스트
  *
  * 검증 범위:
- * - **PSP-1** : A4 / A5 EMU 보정 (ISO 216 정확값)
- * - **PSP-2** : B5 / LETTER / LEGAL EMU 보정 (ISO 216 / ANSI A 정확값)
+ * - **PSP-1**: A4 / A5 EMU 보정 (ISO 216 정확값)
+ * - **PSP-2**: B5 / LETTER / LEGAL EMU 보정 (ISO 216 / ANSI A 정확값)
  * - **PSP-3**: PageSizePreset.fromDimensions() 정상 동작 회귀
- * - **PSP-4** : 보정 전 EMU 호환성 (CUSTOM fallback)
+ * - **PSP-4**: 보정 전 EMU 호환성 (CUSTOM fallback)
  *
  * 보정 근거:
  * - 1 mm = 36,000 EMU (CoordinateSystem.EMU_PER_CM / 10)
@@ -57,7 +57,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-1 보강**: 보정 전 (v0.x) EMU 값과 명확히 다름을 확인
+     * **PSP-1 보강**: 보정 전 EMU 값과 명확히 다름을 확인
      */
     @Test
     fun `PSP-1 A4 and A5 must NOT use legacy v0_x EMU`() {

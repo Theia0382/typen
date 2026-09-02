@@ -114,15 +114,15 @@ class EditorEngineImplUndoRedoTest {
     // =================================================================================
 
     /**
-     * Editor spec §10 — ESC-1 옵션 B 정합 후 Redo round-trip 검증.
+     * Editor spec §10.3 — 외부 state 주입 정합 후 Redo round-trip 검증.
      *
-     * v0.6 path (옵션 B — currentSnapshot 외부 주입):
+     * 외부 state 주입 path (Editor spec §10.3 — currentSnapshot 주입):
      *  - InsertText("Y") → undoStack.push(snapshot("X")) — mutation 직전 state
      *  - Undo → undoStack.pop(= snapshot("X")) + redoStack.push(currentSnapshot("XY")) — mutation 직후 state
      *  - Redo → redoStack.pop(= snapshot("XY")) + undoStack.push(currentSnapshot("X"))
      *
      * 본 test 의 reference equality (`assertSame`) 는 [StubLayoutEngine.layoutDocument] 가
-     * 입력 Document 를 그대로 반환 (identity passthrough) 하므로 옵션 B path 에서도 유효.
+     * 입력 Document 를 그대로 반환 (identity passthrough) 하므로 외부 state 주입 path 에서도 유효.
      * [EditorEngineImpl.redo] 는 `layoutEngine.layoutDocument(snapshot.document)` 호출 후
      * 결과를 [EditorResult.document] 로 반환하며, snapshot.document 는 Undo 시점에 redoStack
      * 으로 push 된 currentSnapshot 의 document (= [documentAfterInsert]) 와 동일 reference.

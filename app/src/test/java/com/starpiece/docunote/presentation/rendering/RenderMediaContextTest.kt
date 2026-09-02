@@ -103,7 +103,7 @@ class RenderMediaContextTest {
     }
 
     /**
-     * ColorSpaceHint enum 1 값 검증 (SRGB only, v0.1).
+     * ColorSpaceHint enum 1 값 검증 (SRGB only).
      */
     @Test
     fun `ColorSpaceHint enum has exactly SRGB`() {
