@@ -238,7 +238,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
-| `layoutDocument` / `applyTextFlowChange` / `promote` / `split` / `merge` / `hitTestText` / `resolveCaretPosition` / `resolveSelectionBounds` / `locateVisualLine` / `resolveVerticalNeighbor` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
+| `layoutDocument` / `applyTextFlowChange` / `promote` / `split` / `merge` / `hitTestText` / `resolveCaretPosition` / `resolveSelectionBounds` / `locateVisualLine` / `resolveVerticalNeighbor` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:applyTextFlowChange` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:split` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:merge` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / 식별자 타입 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
 | `DocumentValidator.validate(document)` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
@@ -1781,7 +1781,7 @@ snapshot 의 selection 도 동일하게 복원 (`Document` 안 ParagraphId 가 �
 
 ## 11. ViewModel 통합 [목표 설계]
 
-### 11.1 EditorCommand pattern [목표 설계]
+### 11.1 EditorCommand pattern [계약]
 
 모든 사용자 액션은 `EditorCommand` sealed interface 의 변형으로 표현됩니다.
 
@@ -2352,7 +2352,7 @@ fun AutoSaveEffect(
 
 ## 13. 인터페이스 (Kotlin 시그니처) [목표 설계]
 
-### 13.1 EditorEngine interface [목표 설계]
+### 13.1 EditorEngine interface [계약]
 
 Editor 의 public API. ViewModel 이 호출하는 진입점.
 
@@ -2413,6 +2413,12 @@ interface EditorEngine {
 
     /** composing group 활성 여부 — beginUndoGroup 후 commitUndoGroup/cancelUndoGroup 전까지 true. */
     val isUndoGroupActive: Boolean get() = false
+
+    /** Undo 가능 여부 — UndoStack 이 비어 있지 않으면 true. */
+    val canUndo: Boolean get() = false
+
+    /** Redo 가능 여부 — RedoStack 이 비어 있지 않으면 true. */
+    val canRedo: Boolean get() = false
 }
 
 /**
@@ -2470,7 +2476,7 @@ sealed interface ExecutionOutcome {
 // PromotionFailureException / SplitFailureException / MergeFailureException 은
 // domain/layout/exception/LayoutEngineExceptions.kt 소재다 (동거 아님 — 소유 모듈이 다르다).
 /** 페이지 삭제(§8.7) 실패 시 실행기가 원인 예외를 감싸 [DeletePageFailed] 로 보고한다. */
-class DeletePageFailureException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+class DeletePageFailureException(message: String, cause: Throwable) : RuntimeException(message, cause)
 ```
 
 `DeletePageFailureException` 이 이종 원인(`promote` 의 `PromotionFailureException` / validator 의 `DomainInvariantViolation` / 그 밖의 내부 예외)을 감싸므로, 상위 레이어는 `Throwable.invariantIdOrNull`(`domain/document/exception` — cause 사슬 전체 순회) 하나로 근본 invariant ID 를 추출합니다.
