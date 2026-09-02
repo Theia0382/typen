@@ -172,7 +172,7 @@ flowchart TB
 - **가독을 위해 모듈 쌍 import 5건 이상만 그린다.** 임계 미만 의존이 26쌍(각 1~4건) 더 있다 — 예: 렌더 파이프라인 → 손글씨·이미지(렌더 위임), Export → 손글씨·도형·이미지, UI 조립 → Export·저장. 의존 관계의 정본은 코드이며 지도는 조망용 요약이다.
 - **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps` 가 `LibraryRepository`·`SaveFailureStore`·`RecoverySnapshotStore`(저장 실패 시점 편집 스냅샷의 격리 보존 포트)·`LibraryItem` 을 import 한다(11건).
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
-- **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (해당 타입의 정본은 §5.6 용어 표의 앵커).
+- **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (좌표 값 타입의 정의 정본은 §4.2 하단 참조, 변형 표현의 정본은 §5.6 용어 표의 앵커).
 - **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
 - 모듈 내부 구조(클래스 · 협력 관계)는 그리지 않는다. 그 지식은 모듈 Spec 과 코드가 소유한다.
 
