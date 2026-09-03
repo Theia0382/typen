@@ -1,0 +1,195 @@
+package com.starpiece.docunote.presentation.compose.screens.components
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * T-P1 — [TextContextMenu] 표시 · 액션 · 활성/비활성 · 닫힘 라이프사이클 UI 검증.
+ *
+ * | ID | 시나리오 | 검증 |
+ * |----|---------|------|
+ * | TCM-1 | actions = [Copy, Paste] 전달 | 두 라벨("복사", "붙여넣기") 노출 |
+ * | TCM-2 | 복사 항목 tap | onAction(Copy) 1회 |
+ * | TCM-3 | actions = [Paste] 전달 | "복사" 라벨 부재 |
+ * | TCM-4 | 신호 null 전이 (닫힘) | 메뉴 conditional 소멸 |
+ * | TCM-5 | isActionEnabled(Paste)=false | 붙여넣기 항목 disabled 렌더 + tap 무반응(D6) |
+ * | TCM-6 | isActionEnabled 기본값(전 항목 true) | 붙여넣기 항목 enabled 렌더 |
+ *
+ * # 테스트 환경
+ *
+ * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])` + Theme [DocunoteTheme].
+ *
+ * @see TextContextMenu
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33])
+class TextContextMenuTest : BaseTest() {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val copyLabel = "복사"
+    private val pasteLabel = "붙여넣기"
+
+    /**
+     * TCM-1 — actions = [Copy, Paste] 전달 시 두 라벨이 모두 표시된다.
+     */
+    @Test
+    fun `menu shows copy and paste items when both actions present`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(copyLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(pasteLabel).assertIsDisplayed()
+    }
+
+    /**
+     * TCM-2 — 복사 항목 tap 시 onAction(Copy) 가 정확히 1회 호출된다.
+     */
+    @Test
+    fun `tapping copy item invokes onAction with Copy`() {
+        var actioned: TextContextMenuAction? = null
+        var actionCount = 0
+
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste),
+                    onAction = {
+                        actioned = it
+                        actionCount++
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(copyLabel).performClick()
+
+        assertThat(actioned).isEqualTo(TextContextMenuAction.Copy)
+        assertThat(actionCount).isEqualTo(1)
+    }
+
+    /**
+     * TCM-3 — actions = [Paste] (caret 전용 신호) 에는 복사 항목이 노출되지 않는다.
+     */
+    @Test
+    fun `menu does not expose copy item when actions contain only Paste`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Paste),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(copyLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(pasteLabel).assertIsDisplayed()
+    }
+
+    /**
+     * TCM-4 — 신호 null 전이 (닫힘) 시 메뉴가 소멸한다 (element 메뉴 SCM-4 와 동형).
+     */
+    @Test
+    fun `menu disappears when request transitions to null`() {
+        var visible by mutableStateOf(true)
+
+        composeRule.setContent {
+            DocunoteTheme {
+                if (visible) {
+                    TextContextMenu(
+                        anchorScreenPx = Offset(100f, 100f),
+                        actions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste),
+                        onAction = {},
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(copyLabel).assertIsDisplayed()
+
+        visible = false
+        composeRule.onNodeWithText(copyLabel).assertDoesNotExist()
+    }
+
+    /**
+     * TCM-5 — `isActionEnabled(Paste) = false` 이면 붙여넣기 항목은 여전히 노출되지만(D6, 목록에서
+     * 제거되지 않음) disabled 로 렌더되고 tap 이 무시된다 — 클립보드에 텍스트 MIME 타입 데이터가
+     * 없을 때의 처분.
+     */
+    @Test
+    fun `paste item is disabled and ignores tap when isActionEnabled returns false for Paste`() {
+        var actionCount = 0
+
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste),
+                    onAction = { actionCount++ },
+                    onDismiss = {},
+                    isActionEnabled = { action -> action != TextContextMenuAction.Paste }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(pasteLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(pasteLabel).assertIsNotEnabled()
+        composeRule.onNodeWithText(copyLabel).assertIsEnabled()
+
+        // disabled TextButton 은 클릭 처리를 차단한다 — performClick 자체는 예외 없이 수행되지만
+        // onAction 은 호출되지 않는다.
+        composeRule.onNodeWithText(pasteLabel).performClick()
+
+        assertThat(actionCount).isEqualTo(0)
+    }
+
+    /**
+     * TCM-6 — `isActionEnabled` 기본값(미지정)은 전 항목을 활성 상태로 렌더한다.
+     */
+    @Test
+    fun `paste item is enabled by default when isActionEnabled is not supplied`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Paste),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(pasteLabel).assertIsEnabled()
+    }
+}
