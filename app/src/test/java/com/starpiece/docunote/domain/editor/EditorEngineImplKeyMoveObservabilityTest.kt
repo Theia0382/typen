@@ -20,9 +20,9 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
 
 /**
- * `EditorEngineImpl` 의 키 이동 관측 좌석(AC13 ⑵·⑵′·⑵″) — 상하 이동(`resolveVerticalCursor`)
- * 두 출구 · `LineStart`/`LineEnd`(`resolveLineEdgeCursor`) · `resolveCursorAtPoint` 의
- * `logger.debug` 채록을 검증한다.
+ * `EditorEngineImpl` 의 키 이동 관측 좌석(AC13 ⑵·⑵′·⑵″·⑵‴) — 상하 이동(`resolveVerticalCursor`)
+ * 두 출구 · `LineStart`/`LineEnd`(`resolveLineEdgeCursor`) · `resolveCursorAtPoint` ·
+ * `rebindLayoutEngine` 의 `logger.debug` 채록을 검증한다.
  *
  * 조립은 `EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest`(T-V1·T-V6)와 같은 실
  * [LayoutEngineImpl] 구동이다 — "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 단일
@@ -30,9 +30,11 @@ import org.junit.Test
  * charOffset 9/11/4/7 등)은 그 통합 테스트가 이미 확정한 값을 재사용한다 — 이 파일의 판정
  * 하중은 채록 유무·형식·`to`/`line` 필드와 실 반환값의 일치에 있다.
  *
- * # RED 청구 없음
+ * # RED 청구 없음 (T-13a~d·T-13g) · guard-first (T-13e)
  *
- * 채록은 이 Stage 의 신설물이다 — 코드 변경 전 pre-fix RED 개념이 없다(신 동작 봉인).
+ * T-13a~d·T-13g 의 채록은 신설물이다 — 코드 변경 전 pre-fix RED 개념이 없다(신 동작 봉인).
+ * T-13e 는 예외다 — `rebindLayoutEngine` 자체가 이 파일이 커밋되는 시점에 아직 없는
+ * 인터페이스 멤버라 컴파일 실패로 RED 를 관측하고, 그 표면을 신설한 뒤 GREEN 전환한다.
  */
 class EditorEngineImplKeyMoveObservabilityTest {
 
@@ -202,6 +204,29 @@ class EditorEngineImplKeyMoveObservabilityTest {
         assertThat(missLogger.debugs.single().message).isEqualTo(
             "CursorAtPoint page=${pageId.raw.take(8)} pt=(500000,10000) " +
                 "to=null engine=${identityHex(layoutEngine)}"
+        )
+    }
+
+    // =================================================================================
+    // T-13e — rebindLayoutEngine 1회
+    // =================================================================================
+
+    @Test
+    fun `T-13e - rebindLayoutEngine logs one LayoutEngine rebound entry with matching identity hex`() {
+        val breaker = RegistryLineBreaker()
+        val (_, _) = elevenCharThreeLineDocument(breaker)
+        val previousEngine = newLayoutEngine(breaker)
+        val nextEngine = newLayoutEngine(RegistryLineBreaker())
+        val logger = RecordingLogger()
+        val engine = EditorEngineImpl(layoutEngine = previousEngine, logger = logger)
+
+        engine.rebindLayoutEngine(nextEngine)
+
+        assertThat(logger.debugs).hasSize(1)
+        val call = logger.debugs.single()
+        assertThat(call.tag).isEqualTo("EditorEngineImpl")
+        assertThat(call.message).isEqualTo(
+            "LayoutEngine rebound: from=${identityHex(previousEngine)} to=${identityHex(nextEngine)}"
         )
     }
 

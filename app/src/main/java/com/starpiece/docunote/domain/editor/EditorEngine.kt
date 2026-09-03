@@ -14,9 +14,10 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *
  * # 책임
  *
- * 본 인터페이스는 [EditorCommand] 의 dispatch / Undo / Redo 와 cursor / selection 의 화면 좌표
- * query / Hit Test 매핑의 6 메서드를 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] /
- * [Selection] 인스턴스로 반환됩니다 (immutable copy 패턴).
+ * 본 인터페이스는 [EditorCommand] 의 dispatch / Undo / Redo, cursor / selection 의 화면 좌표
+ * query / Hit Test 매핑, 재-layout 채택 시 협력자([LayoutEngine]) 참조 재바인딩의 7 메서드를
+ * 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] / [Selection] 인스턴스로 반환됩니다
+ * (immutable copy 패턴).
  *
  * # 단일 transaction 정책
  *
@@ -255,4 +256,20 @@ interface EditorEngine {
      * @see UndoStack.canRedo
      */
     val canRedo: Boolean get() = false
+
+    /**
+     * 재-layout 채택 시 편집 엔진이 질의·reflow 에 쓰는 [LayoutEngine] 참조를 신규 인스턴스로
+     * 바꾼다.
+     *
+     * Undo/Redo 히스토리 · 조합 그룹 · [CursorPolicy] · [Logger] 는 그대로 승계됩니다. 호출자는
+     * `EditorViewModel.adoptRelayout` 이 유일하며, 재바인딩 뒤 최초 질의 전에 그 엔진이
+     * `layoutDocument` 한 [Document] 가 설치되어야 합니다 (호출자 규율 —
+     * `EditorViewModel.adoptRelayout` 이 순서를 고정).
+     *
+     * default body 를 두지 않습니다 — 무동작 fallback 은 구세대 참조 잔존과 같은 결함입니다
+     * (ADR-0061 의 default 정책과 같은 근거). Main 스레드 한정.
+     *
+     * @param layoutEngine 새로 채택된 [LayoutEngine] 인스턴스.
+     */
+    fun rebindLayoutEngine(layoutEngine: LayoutEngine)
 }

@@ -166,7 +166,18 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  * 본 클래스 + 모든 시그니처 / 구현 타입은 Domain Layer 위치 — `android.*` / `androidx.*`
  * 의존 0. IME composing 은 Compose BasicTextField 의 onValueChange path 가 처리.
  *
+ * # 협력자 재바인딩
+ *
+ * 본 클래스의 가변 상태는 [layoutEngine] 참조 하나뿐입니다 — 세션 상태 (goal X 등) 는 여전히
+ * 갖지 않으며 (ADR-0062), [execute] 는 (입력, 현재 협력자) 로 결정됩니다. 참조는
+ * [rebindLayoutEngine] 에서만 바뀌고, 그 호출은 재-layout 채택 (`EditorViewModel.adoptRelayout`)
+ * 에서만 일어납니다. 모든 메서드는 Main 스레드 (`viewModelScope` · composition) 에서만
+ * 호출되고, 그 위에서 [execute] 본문에 suspend 지점이 없어 명령 실행이 재바인딩과
+ * 인터리브하지 않으므로 동기화를 두지 않습니다 — 전제는 `EditorViewModel` 의 suspend 진입점
+ * 0 이며, 그것이 깨지면 이 계약도 함께 재검토합니다.
+ *
  * @property layoutEngine reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임.
+ *                        재-layout 채택 시 [rebindLayoutEngine] 으로 교체됩니다.
  * @property undoStack Undo / Redo snapshot LIFO 보관소. mutation 발생 직전의 [DocumentSnapshot]
  *                     이 자동 push 됩니다. default [DefaultUndoStack].
  * @property cursorPolicy Editor 의 동작 정책 — buffering window / cross-PermanentPage selection
@@ -182,7 +193,7 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §4</a>
  */
 class EditorEngineImpl(
-    private val layoutEngine: LayoutEngine,
+    private var layoutEngine: LayoutEngine,
     private val undoStack: UndoStack = DefaultUndoStack(),
     private val cursorPolicy: CursorPolicy = CursorPolicy.default(),
     private val logger: Logger = NoOpLogger
@@ -4469,6 +4480,17 @@ class EditorEngineImpl(
      * [UndoStack.canRedo] 로 위임 — Redo 스택 비어 있지 않으면 true.
      */
     override val canRedo: Boolean get() = undoStack.canRedo
+
+    /**
+     * 재-layout 채택 시 [layoutEngine] 참조를 [layoutEngine] 파라미터로 교체한다 (클래스 KDoc
+     * "협력자 재바인딩" 절 참조). 동일 인스턴스 재바인딩도 그대로 대입한다 — 분기를 두지 않는
+     * 이유는 "재바인딩이 일어났는가" 의 로그 판정을 흐리지 않기 위해서다.
+     */
+    override fun rebindLayoutEngine(layoutEngine: LayoutEngine) {
+        val previous = this.layoutEngine
+        this.layoutEngine = layoutEngine
+        logger.debug(TAG, "LayoutEngine rebound: from=${identityHex(previous)} to=${identityHex(layoutEngine)}")
+    }
 
     private companion object {
         /** [logger] 관측 태그 — 클래스 단순명(선례: `EditorViewModel.TAG`). */

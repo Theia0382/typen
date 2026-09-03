@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -370,6 +371,9 @@ class ImeInputCoordinatorTest {
             pageId: PageId,
             pointPageLocal: PointEMU
         ): Cursor? = delegate.resolveCursorAtPoint(document, pageId, pointPageLocal)
+
+        override fun rebindLayoutEngine(layoutEngine: LayoutEngine) =
+            delegate.rebindLayoutEngine(layoutEngine)
 
         override fun beginUndoGroup() {
             beginCount++
