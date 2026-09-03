@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -12,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -137,13 +140,23 @@ fun CursorLayer(
 ) {
     // Step 1 — caret 의 page-local EMU rect 산출 ([LayoutEngine.resolveCaretPosition]).
     //   null 반환 시 (paragraph 미발견 / displayPage 식별 실패 / default body fallback)
-    //   caret 표시 0.
+    //   caret 표시 0. `.also` 블록은 caret 렌더 채록 — cursor / 착지 page / 질의에 쓰인
+    //   [layoutEngine] identity 를 남겨, 재생성으로 편집 엔진과 렌더 엔진의 세대가
+    //   갈렸는지를 로그로 구분한다(remember 재평가 시 1회 — 프레임당 아님).
     val caretPosition = remember(cursor, document, layoutEngine) {
         layoutEngine.resolveCaretPosition(
             document = document,
             paragraphId = cursor.paragraphId,
             charOffset = cursor.charOffset
-        )
+        ).also {
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "CursorLayer",
+                    "caret cursor=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                        "page=${it?.pageId?.raw?.take(8)} engine=${identityHex(layoutEngine)}"
+                )
+            }
+        }
     } ?: return
 
     // Step 2 — caret 의 display PageViewport 검색 (page culling 정합).

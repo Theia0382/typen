@@ -32,6 +32,7 @@ import com.starpiece.docunote.application.autosave.SavingState
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
+import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
@@ -409,7 +410,8 @@ private fun EditorContent(
     //    마킹 없이 dirty 유지)를, false 면 표준 진입로([installDocument] — clean 마킹)를 탄다.
     //    재호출이 no-op(재생성)이면 신규 scope 의 layoutEngine 으로 VM 의 현재(편집 반영)
     //    문서를 재-layout·채택한다(EditorViewModel.adoptRelayout — 디스크 재독이 아니므로
-    //    세션 편집분을 덮지 않는다).
+    //    세션 편집분을 덮지 않는다). 편집 엔진을 같은 엔진으로 재바인딩해 편집·질의·렌더가
+    //    한 세대를 공유한다.
     DisposableEffect(editorViewModel, document) {
         val installTarget = editorDeps.document
         val firstPage = installTarget.pages.first()
@@ -429,6 +431,9 @@ private fun EditorContent(
         }
         if (!installed) {
             editorViewModel.adoptRelayout(editorDeps.layoutEngine.layoutDocument(editorViewModel.document.value))
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "adoptRelayout: scopeId=$scopeId engine=${identityHex(editorDeps.layoutEngine)} documentVersion=${editorViewModel.documentVersion.value}")
+            }
         }
         onDispose { /* no-op */ }
     }

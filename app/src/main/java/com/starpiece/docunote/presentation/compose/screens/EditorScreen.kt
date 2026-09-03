@@ -1085,7 +1085,15 @@ fun EditorScreen(
                             imeHasFocus,
                         ),
                         transformActive = anyElementTransformActive,
-                        onCommand = editorViewModel::dispatch,
+                        onCommand = { command ->
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "Key dispatched: key=${keyEvent.key} command=$command"
+                                )
+                            }
+                            editorViewModel.dispatch(command)
+                        },
                         onFinalizeComposing = imeCoordinator::finalizeComposingIfActive,
                         onResetBuffer = imeCoordinator::resetBuffer,
                         onPageNavigate = ::navigatePage,
