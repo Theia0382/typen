@@ -244,7 +244,8 @@ interface InputCoordinateResolver {
     fun pageTopContentPx(document: Document, pageId: PageId, dpi: Float): Float?
 
     /**
-     * Page-local EMU anchor 를 viewport-local pixel [Offset] 으로 변환한다 (forward).
+     * Page-local EMU anchor 를 viewport-local pixel [Offset] 으로 변환한다 (forward, owner
+     * element 를 lookup 해 [pageId] 를 구한 뒤 [pageId] 키 overload 에 위임한다).
      *
      * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다 — context menu 등 page-local EMU
      * anchor 를 보유한 신호를 viewport-local 위치 (Popup anchor) 로 변환하는 단일 진입점이다.
@@ -289,6 +290,40 @@ interface InputCoordinateResolver {
     fun pageLocalEmuToScreenPx(
         document: Document,
         elementId: ElementId,
+        anchor: PointEMU,
+        dpi: Float,
+        transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
+        transformOriginScreenXProvider: () -> Float = { 0f },
+        transformOriginScreenYProvider: () -> Float = { 0f }
+    ): Offset?
+
+    /**
+     * Page-local EMU anchor 를 viewport-local pixel [Offset] 으로 변환한다 (forward, [pageId]
+     * 를 직접 받는 key overload — owner element 를 보유하지 않는 신호(단어 선택 range 등, page
+     * 소속만 알고 있는 anchor)를 위한 진입점이다).
+     *
+     * elementId 키 overload 와 변환 단계·pivot 공유·clamp 미적용 계약이 동일하다 — 차이는 owner
+     * lookup(`document.findOwnerPageId`) 생략뿐이다. 두 overload 는 이 [pageId] 키 overload를
+     * 유일한 forward 산출점으로 공유한다 (elementId 키 overload는 owner lookup 후 본 메서드에
+     * 위임).
+     *
+     * @param document [pageId] 소속 확인 대상 [Document].
+     * @param pageId anchor 가 속한 page 의 [PageId].
+     * @param anchor page-local EMU anchor [PointEMU].
+     * @param dpi 매체 dpi.
+     * @param transformStateProvider [TransformState] 를 제공하는 lambda (매 호출 fresh read).
+     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+     *   (Px = viewportWidth / 2). inverse 와 동일 값 공유.
+     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+     *   (Py = viewportHeight / 2). inverse 와 동일 값 공유.
+     * @return viewport-local pixel [Offset], 또는 null ([pageId] 가 [Document.pages] 에 없음).
+     *
+     * @see contentPixelToPageLocalEMU
+     * @see TransformState.contentToScreen
+     */
+    fun pageLocalEmuToScreenPx(
+        document: Document,
+        pageId: PageId,
         anchor: PointEMU,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
