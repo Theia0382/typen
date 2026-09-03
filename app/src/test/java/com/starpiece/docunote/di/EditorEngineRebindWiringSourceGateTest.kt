@@ -51,11 +51,13 @@ class EditorEngineRebindWiringSourceGateTest {
         ).that(bodyMatch).isNotNull()
 
         val body = bodyMatch!!.groupValues[1]
-        val rebindIndex = body.indexOf("editorEngine.rebindLayoutEngine(")
+        // 함수명까지만 재면 본문이 editorEngine.rebindLayoutEngine(someOtherEngine) 로 바뀌어도
+        // 통과한다 — 인자(layoutEngine)까지 문자 그대로 pin 한다.
+        val rebindIndex = body.indexOf("editorEngine.rebindLayoutEngine(layoutEngine)")
         val setDocumentIndex = body.indexOf("setDocument(")
 
         assertWithMessage(
-            "EditorViewModel.kt 의 adoptRelayout 본문에서 editorEngine.rebindLayoutEngine(...)" +
+            "EditorViewModel.kt 의 adoptRelayout 본문에서 editorEngine.rebindLayoutEngine(layoutEngine)" +
                 " 호출을 찾지 못했다 — 실제 본문=$body"
         ).that(rebindIndex).isAtLeast(0)
         assertWithMessage(
@@ -129,8 +131,11 @@ class EditorEngineRebindWiringSourceGateTest {
             Regex("""fun\s+adoptRelayout\([^)]*\)\s*\{([^}]*)\}""")
 
         // 프로퍼티 선언만 매치 — 메서드 파라미터 위치의 ": LayoutEngine" 은 줄 시작(들여쓰기 뒤)
-        // val/var 가 아니므로 매치되지 않는다.
-        private val PROPERTY_DECLARATION_PATTERN = Regex("""(?m)^\s*private\s+va[lr]\s+\w+\s*:\s*LayoutEngine\b""")
+        // val/var 가 아니므로 매치되지 않는다. 가시성 수식어(private/internal/protected)와
+        // lateinit 은 선택 그룹으로 흡수한다 — private 만 요구하면 다른 가시성·lateinit 형태의
+        // 제2 가변 필드가 계수에서 새어 나간다.
+        private val PROPERTY_DECLARATION_PATTERN =
+            Regex("""(?m)^\s*(?:private\s+|internal\s+|protected\s+)?(?:lateinit\s+)?va[lr]\s+\w+\s*:\s*LayoutEngine\b""")
 
         private val ABSTRACT_SIGNATURE_PATTERN =
             Regex("""fun\s+rebindLayoutEngine\(layoutEngine:\s*LayoutEngine\)""")

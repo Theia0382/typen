@@ -469,6 +469,10 @@ class EditorViewModelTest {
  assertFalse(reinstalled)
  assertSame("no-op 은 편집된 문서를 보존해야 한다", editedDocument, viewModel.document.value)
  assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 2L, viewModel.documentVersion.value)
+ // P60 — installDocument 는 재바인딩하지 않는다(재바인딩은 adoptRelayout 전용). setUp 의
+ // justRun 이 모든 호출을 무동작으로 받아들이므로 이 부정 계약은 verify(exactly=0) 없이는
+ // 값으로 고정되지 않는다.
+ verify(exactly = 0) { editorEngine.rebindLayoutEngine(any()) }
  }
 
  @Test
@@ -601,6 +605,10 @@ class EditorViewModelTest {
  assertFalse(reinstalled)
  assertSame("no-op 은 기존 설치 문서를 보존해야 한다", recoveredDocument, viewModel.document.value)
  assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 1L, viewModel.documentVersion.value)
+ // P60 — installRecoveredDocument 도 재바인딩하지 않는다(재바인딩은 adoptRelayout 전용).
+ // setUp 의 justRun 이 모든 호출을 무동작으로 받아들이므로 이 부정 계약은
+ // verify(exactly=0) 없이는 값으로 고정되지 않는다.
+ verify(exactly = 0) { editorEngine.rebindLayoutEngine(any()) }
  }
 
  @Test
@@ -784,7 +792,7 @@ class EditorViewModelTest {
  }
 
  @Test
- fun `T-12d adoptRelayout — rebindLayoutEngine 이 setDocument 착수(canUndo sampling) 보다 먼저 호출된다`() = runTest {
+ fun `T-12d adoptRelayout — rebindLayoutEngine 이 setDocument 안 canUndo sampling 보다 먼저 호출된다`() = runTest {
  val paragraph = Paragraph(
  id = ParagraphId.generate(),
  format = ParagraphFormat(),
@@ -805,6 +813,8 @@ class EditorViewModelTest {
  // 먼저 관측된다. rebindLayoutEngine 이 뒤로 밀리면 setDocument 가 촉발하는
  // isCurrentPageContentEmpty combine 재개(Main.immediate) 가 구세대 편집 엔진 ×
  // 신세대 각인 문서를 한 번 보는 창이 생긴다.
+ // _document.value 대입과의 선후(combine 재개 트리거 자체와의 관계)는 이 값 오라클이 아니라
+ // adoptRelayout 본문 배치(T-12e ⑵ 소스 게이트)가 소유한다.
  verifyOrder {
  editorEngine.rebindLayoutEngine(layoutEngine)
  editorEngine.canUndo

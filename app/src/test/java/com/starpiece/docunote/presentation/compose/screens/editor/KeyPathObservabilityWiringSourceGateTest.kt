@@ -34,13 +34,16 @@ class KeyPathObservabilityWiringSourceGateTest {
     fun keyDispatchSeatLogsWithinOnCommandLambda() {
         assertWithMessage(
             "EditorScreen 소스에서 onCommand 결선 lambda 안 BuildConfig.DEBUG 게이트 + " +
-                "Log.d(\"EditorScreen\", \"Key dispatched: …\") 채록을 찾지 못했다 — 키 dispatch " +
-                "계측 좌석(⑴)이 결선되지 않았거나 DEBUG 게이트 밖으로 벗어났다"
+                "Log.d(\"EditorScreen\", \"Key dispatched: …\") 채록 뒤 원래 dispatch 결선" +
+                "(editorViewModel.dispatch(command))이 보존된 형태를 찾지 못했다 — 키 dispatch " +
+                "계측 좌석(⑴)이 결선되지 않았거나 DEBUG 게이트 밖으로 벗어났거나, 채록만 남고 실제" +
+                " dispatch 호출을 잃었다"
         )
             .that(editorScreenSource)
             .containsMatch(
                 """onCommand\s*=\s*\{\s*command\s*->\s*if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{""" +
-                    """\s*Log\.d\(\s*"EditorScreen",\s*"Key dispatched"""
+                    """\s*Log\.d\(\s*"EditorScreen",\s*"Key dispatched""" +
+                    """[\s\S]{0,400}?editorViewModel\.dispatch\(\s*command\s*\)"""
             )
     }
 
@@ -55,8 +58,15 @@ class KeyPathObservabilityWiringSourceGateTest {
             .that(editorScreenHostSource)
             .containsMatch(
                 """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{\s*Log\.d\(TAG,\s*"adoptRelayout:""" +
-                    """[\s\S]*?identityHex\("""
+                    """[^\n]*identityHex\("""
             )
+
+        assertWithMessage(
+            "EditorScreenHost 소스의 identityHex( 출현 수가 1건이 아니다 — 폭 제한 매칭이" +
+                " 우연한 다른 identityHex( 호출에 걸릴 여지를 배제하기 위한 보강 단언이다"
+        )
+            .that(Regex(Regex.escape("identityHex(")).findAll(editorScreenHostSource).count())
+            .isEqualTo(1)
     }
 
     /** ⑸ `CursorLayer.kt` — caret 렌더 `.also` 채록이 `BuildConfig.DEBUG` 게이트 안에서 `Log.d("CursorLayer", …)` 와 `identityHex(` 를 함께 싣는다. */
@@ -70,8 +80,15 @@ class KeyPathObservabilityWiringSourceGateTest {
             .that(cursorLayerSource)
             .containsMatch(
                 """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{\s*Log\.d\(\s*"CursorLayer",""" +
-                    """[\s\S]*?identityHex\("""
+                    """(?:[^\n]*\n){0,4}[^\n]*identityHex\("""
             )
+
+        assertWithMessage(
+            "CursorLayer 소스의 identityHex( 출현 수가 1건이 아니다 — 폭 제한 매칭이 우연한" +
+                " 다른 identityHex( 호출에 걸릴 여지를 배제하기 위한 보강 단언이다"
+        )
+            .that(Regex(Regex.escape("identityHex(")).findAll(cursorLayerSource).count())
+            .isEqualTo(1)
     }
 
     private companion object {

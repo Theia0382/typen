@@ -25,8 +25,9 @@ import org.robolectric.annotation.Config
  * production 이 호출하는 [handleEditorPreviewKey] 를 직접 호출한다(forward replica 아님). 부수효과
  * ([EditorCommand] dispatch / composing finalize / buffer reset) 는 전부 콜백 인자로 노출되므로,
  * 각 케이스가 호출 횟수를 직접 오라클로 삼는다 — production 경로가 실제로 이 함수를 관통함은
- * `EditorScreen.kt` 의 `Box.onPreviewKeyEvent` 결선(같은 콜백 3종을 `editorViewModel::dispatch` /
- * `imeCoordinator::finalizeComposingIfActive` / `imeCoordinator::resetBuffer` 로 결선)이 보장한다.
+ * `EditorScreen.kt` 의 `Box.onPreviewKeyEvent` 결선(`onCommand` 는 DEBUG 채록 뒤
+ * `editorViewModel.dispatch` 를 호출하는 lambda, 나머지 2종은 `imeCoordinator::finalizeComposingIfActive` /
+ * `imeCoordinator::resetBuffer` 메서드 참조로 결선)이 보장한다.
  *
  * # 검증 시나리오
  *
