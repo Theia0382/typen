@@ -177,6 +177,13 @@ private const val TAG = "EditorInputLayer"
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `DpiConstants.densityToDpi(LocalDensity.current.density)`).
  * @param onTapDispatched `TextTap` 의 [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback
  *   (호출자가 invisible BasicTextField 포커스 / IME 표시 수행). default `{}` (IME 활성화 0).
+ * @param onTextSelectionDispatching `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch **직전**
+ *   호출되는 callback(호출자가 IME composing 확정 수행 — focus 요청·키보드 show/hide 는 하지 않는다).
+ *   default `{}`.
+ * @param onTextSelectionDispatched `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch **직후**
+ *   호출되는 callback(호출자가 IME buffer reset 수행 — 다음 IME diff 가 stale `oldText` 를 기준으로
+ *   산출되는 손상을 막는다). hit miss(`PageLocalHit` null) 시에는 dispatch 자체가 없으므로 호출되지
+ *   않는다. default `{}`.
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — [InputMode.ShapeDrawing] pre-gate 의 [runShapePath]
  *   startDrawing / updateDrawing / commitShape / cancelDrawing 진입점. nullable + default null —
  *   인자 생략 시 ShapeDrawing pre-gate 진입 0 (defensive guard).
@@ -206,6 +213,8 @@ fun EditorInputLayer(
     transformOriginScreenYProvider: () -> Float = { 0f },
     dpi: Float,
     onTapDispatched: () -> Unit = {},
+    onTextSelectionDispatching: () -> Unit = {},
+    onTextSelectionDispatched: () -> Unit = {},
     onViewportTransform: (TransformState) -> Unit = {},
     viewportCalculator: ViewportCalculator? = null,
     viewportSizeProvider: () -> IntSize = { IntSize.Zero },
@@ -421,6 +430,8 @@ fun EditorInputLayer(
                                 transformOriginScreenYProvider = transformOriginScreenYProvider,
                                 dpi = dpi,
                                 onTapDispatched = onTapDispatched,
+                                onTextSelectionDispatching = onTextSelectionDispatching,
+                                onTextSelectionDispatched = onTextSelectionDispatched,
                                 onViewportTransform = onViewportTransform,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
@@ -834,7 +845,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
 /**
  * Stylus / Eraser / Touch + fingerAsPenEnabled 입력의 손글씨 stroke 본문.
  *
- * InkInputLayer 가 손글씨 stroke 본문을 흡수하며, ERASER 는 per-frame
+ * EditorInputLayer(stroke 경로) 가 손글씨 stroke 본문을 흡수하며, ERASER 는 per-frame
  * eraseStrokeElementsAt 로 결선한다.
  *
  * # 본문 흡수 path — PEN / PRESSURE_PEN / HIGHLIGHTER
@@ -1292,7 +1303,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 /**
  * Touch + Switch OFF + InputMode.TextInput 입력의 cursor placement tap 본문.
  *
- * TapToMoveCursorLayer 가 흡수한다.
+ * EditorInputLayer(tap 경로) 가 흡수한다.
  *
  * # 본문 흡수 path
  *
@@ -1410,7 +1421,7 @@ private suspend fun AwaitPointerEventScope.runTapPath(
 /**
  * Touch tap 의 content pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
- * TapToMoveCursorLayer.dispatchTapAtContentPixel 가 흡수한다.
+ * EditorInputLayer(tap 경로) 가 흡수한다.
  *
  * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
  *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
@@ -1495,6 +1506,86 @@ private fun dispatchTapAtContentPixel(
 
     // onTapDispatched callback 호출.
     onTapDispatched()
+}
+
+/**
+ * 텍스트 영역 long-press 의 content pixel 좌표를 page-local EMU 로 변환하고
+ * [EditorCommand.SelectWordAt] dispatch + [onDispatched] callback 호출의 본문을 분리한다.
+ * `internal` — [executeElementContextMenu] 와 같은 이유로 테스트가 직접 호출한다.
+ *
+ * [dispatchTapAtContentPixel] 과 동형이나, 커서 이동이 아닌 단어 선택 명령을 dispatch 하고
+ * [onTapDispatched] 를 호출하지 않는다 — long-press 는 focus 요청·키보드 show/hide 를 하지
+ * 않는다(포인터 종류 무관).
+ *
+ * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
+ *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
+ * @param editorViewModel [EditorViewModel] 인스턴스.
+ * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (fresh read 로
+ *   closure stale capture 를 차단).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels 의
+ *   fresh read lambda.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels 의
+ *   fresh read lambda.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ * @param contentX long-press 의 content space x (px).
+ * @param contentY long-press 의 content space y (px).
+ * @param pointerType 호출부의 `PointerInputChange.type`. debug 로그에만 소비된다.
+ * @param onDispatched [EditorCommand.SelectWordAt] dispatch 직후 호출되는 callback. hit miss
+ *   (`PageLocalHit` null) 시에는 dispatch 자체가 없으므로 호출되지 않는다.
+ */
+internal fun dispatchSelectWordAtContentPixel(
+    documentProvider: () -> Document,
+    editorViewModel: EditorViewModel,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float,
+    contentX: Float,
+    contentY: Float,
+    pointerType: PointerType,
+    onDispatched: () -> Unit
+) {
+    val hit: PageLocalHit? = inputCoordinateResolver.contentPixelToPageLocalEMU(
+        document = documentProvider(),
+        contentX = contentX,
+        contentY = contentY,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    )
+
+    // 정합 — 빈 영역 long-press (hit == null) 은 dispatch 0.
+    if (hit == null) {
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "long-press ignored: no PageLocalHit at content ($contentX, $contentY)"
+            )
+        }
+        return
+    }
+
+    // EditorCommand.SelectWordAt dispatch.
+    editorViewModel.dispatch(
+        EditorCommand.SelectWordAt(
+            pageId = hit.pageId,
+            pointPageLocal = hit.point
+        )
+    )
+
+    if (BuildConfig.DEBUG) {
+        Log.d(
+            TAG,
+            "SelectWordAt dispatched: PointerType=$pointerType, pageId=${hit.pageId.raw}, " +
+                "pageLocalEMU=(${hit.point.x}, ${hit.point.y})"
+        )
+    }
+
+    // onDispatched callback 호출.
+    onDispatched()
 }
 
 /**
@@ -1714,8 +1805,8 @@ private suspend fun AwaitPointerEventScope.runShapePath(
  *   `ViewportTransform` 이 입력을 consume 한다(2-finger 흡수).
  * - `Deselect` → deselectAll + `dispatchTapAtContentPixel`(해제 + 커서이동) → consume
  *   (`TextTap` 과 동일하게 실효 커서 배치를 확정).
- * - `ElementTap` / `ElementContextMenu` / `TextLongPress` / `None` → consume 0
- *   (선택 신호 / 종료 신호).
+ * - `ElementContextMenu` / `TextLongPress` → 실행(신호 emit / `SelectWordAt` dispatch) 후 consume 0.
+ * - `ElementTap` / `None` → consume 0 (선택 신호 / 종료 신호).
  *
  * # 좌표 비대칭 (진행 좌표 = raw px / grab base = EMU)
  *
@@ -1742,6 +1833,8 @@ private fun executeActions(
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     onTapDispatched: () -> Unit,
+    onTextSelectionDispatching: () -> Unit = {},
+    onTextSelectionDispatched: () -> Unit = {},
     onViewportTransform: (TransformState) -> Unit,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
@@ -1854,7 +1947,22 @@ private fun executeActions(
             }
 
             is GestureAction.TextLongPress -> {
-                // 신호 자리 — 동작은 별도 Story (consume 0).
+                onTextSelectionDispatching()
+                dispatchSelectWordAtContentPixel(
+                    documentProvider = documentProvider,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = inputCoordinateResolver,
+                    transformStateProvider = transformStateProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
+                    dpi = dpi,
+                    contentX = action.pos.x,
+                    contentY = action.pos.y,
+                    pointerType = change.type,
+                    onDispatched = onTextSelectionDispatched
+                )
+                // consume 0 — timeout 경로의 change 는 down 이며 제스처가 이미 종료된다
+                //   (ElementContextMenu 와 동형).
             }
 
             // ── Viewport — 단일 레이어 합류 (1-finger pan + 2-finger zoom + pan) ─────────

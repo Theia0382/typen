@@ -35,7 +35,7 @@ sealed interface GestureAction {
     data class TextTap(val pos: PointPx) : GestureAction
 
     /**
-     * 텍스트 영역 long-press 신호(동작은 별도 Story).
+     * 텍스트 영역 long-press 신호 — 어댑터가 `EditorCommand.SelectWordAt` 으로 라우팅한다.
      *
      * @property pos long-press 위치 (화면 px)
      */

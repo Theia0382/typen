@@ -71,11 +71,11 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *
  * # SRP 분리
  *
- * InkInputLayer 는 [EditorInputLayer] 안에 흡수되어 *입력* (pointer event 추적 +
+ * [EditorInputLayer](stroke 경로) 는 *입력* (pointer event 추적 +
  * AddOverlay dispatch) 만 책임진다 — 시각화는 책임 0. 시각화 책임은 본 [InkPreviewLayer]
  * 가 전담한다:
  *
- * - **EditorInputLayer** (InkInputLayer + TapToMoveCursorLayer 통합):
+ * - **EditorInputLayer** (tap 경로 + stroke 경로):
  *   pointer event 추적 + [HandwritingViewModel.startLiveStroke] / continueLiveStroke /
  *   endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt / updateEraserCursor /
  *   clearEraserCursor dispatch.
