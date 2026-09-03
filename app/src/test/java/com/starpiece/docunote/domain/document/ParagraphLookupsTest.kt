@@ -299,4 +299,33 @@ class ParagraphLookupsTest {
         assertEquals("", result!!.text)
         assertEquals(carrierFormat, result.format)
     }
+
+    // =================================================================================
+    // plainText — Run 시퀀스를 이어붙인 문단 전체 텍스트 (T-D2)
+    // =================================================================================
+
+    @Test
+    fun `plainText — Run 3개 — 순서대로 이어붙인 문자열 반환`() {
+        val paragraph = createParagraph("Hello", " ", "World")
+
+        assertEquals("Hello World", paragraph.plainText())
+    }
+
+    @Test
+    fun `plainText — 빈 run carrier 단독 — 빈 문자열 반환`() {
+        val paragraph = createParagraphWithFormat("" to TextFormat(bold = true))
+
+        assertEquals("", paragraph.plainText())
+    }
+
+    @Test
+    fun `plainText — 빈 문단(runs 없음) — 빈 문자열 반환`() {
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = emptyList()
+        )
+
+        assertEquals("", paragraph.plainText())
+    }
 }
