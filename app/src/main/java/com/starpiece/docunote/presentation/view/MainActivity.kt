@@ -1,7 +1,9 @@
 package com.starpiece.docunote.presentation.view
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -194,28 +196,34 @@ class MainActivity : ComponentActivity() {
 
     // Cut/Copy/Paste/Delete clipboard 결선.
     //
-    // Selection 텍스트 추출 / Clipboard 양방향 결선은 현재 미구현이다 — 향후
-    // [com.starpiece.docunote.domain.editor.EditorEngine] 의 selection-aware text extraction
-    // helper 와 함께 결선될 예정이다 ([com.starpiece.docunote.domain.editor.Selection] +
-    // [com.starpiece.docunote.domain.document.model.Document.text] traversal 기반).
-    //
-    // 현재 4 개 helper 는 모두 EditorCommand dispatch 로 단순화하여 Clipboard
-    // System Service 호출만 보존한다 (Selection 텍스트 추출은 미구현).
+    // Copy 는 [EditorViewModel.selectedText] (domain 순수 추출)로 얻은 텍스트를 시스템
+    // 클립보드에 쓴다. Cut/Delete 는 선택 범위 삭제가 아직 결선되지 않아
+    // [EditorCommand.DeleteBackward] 로 단순화한 상태를 유지한다(범위 삭제는 별도 이슈 소관).
 
-    /** Cut — Selection 영역 삭제 (Clipboard 복사 결선은 현재 미구현). */
+    /** Cut — Selection 영역 삭제 (범위 삭제 결선 전까지 [EditorCommand.DeleteBackward] 로 단순화). */
     internal fun handleCutFromHost(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(EditorCommand.DeleteBackward)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Cut dispatched — Clipboard 결선은 향후 영역")
+            Log.d(TAG, "Cut dispatched — 범위 삭제 결선은 향후 영역")
         }
     }
 
-    /** Copy — Selection 텍스트 추출 + Clipboard 복사 결선은 현재 미구현. */
+    /**
+     * Copy — [EditorViewModel.selectedText] 로 추출한 선택 텍스트를 시스템 클립보드에 쓴다.
+     *
+     * 빈 문자열(선택 없음/collapsed)이면 클립보드를 건드리지 않는다. Android 13(API 33, TIRAMISU)
+     * 이상은 시스템이 자체 복사 확인 UI 를 표시하므로 앱 Toast 를 생략해 이중 안내를 피한다.
+     */
     internal fun handleCopyFromHost(editorViewModel: EditorViewModel) {
-        @Suppress("UNUSED_PARAMETER")
-        val vm = editorViewModel
+        val text = editorViewModel.selectedText()
+        if (text.isEmpty()) return
+        val clipboardManager = getSystemService(ClipboardManager::class.java)
+        clipboardManager.setPrimaryClip(ClipData.newPlainText("Docunote", text))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, "복사 완료", Toast.LENGTH_SHORT).show()
+        }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Copy: Selection 추출 + Clipboard 복사 — 향후 영역")
+            Log.d(TAG, "Text copied to clipboard: $text")
         }
     }
 
@@ -233,6 +241,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * 클립보드에 텍스트 MIME 타입 데이터가 있는지 조회한다 — 붙여넣기 항목의 활성 여부(D6 확정
+     * 변형) 결선용 host 술어다.
+     *
+     * 클립보드 **내용**을 읽지 않고 [ClipboardManager.getPrimaryClipDescription] 의 MIME 타입만
+     * 조회한다 — Android 12(API 31)+ 의 클립보드 접근 알림 Toast 는 내용 read 에서만 발화하므로,
+     * 이 조회 자체는 그 알림을 유발하지 않는다.
+     */
+    internal fun canPasteFromHost(): Boolean {
+        val clipboardManager = getSystemService(ClipboardManager::class.java)
+        return clipboardManager.hasPrimaryClip() &&
+            clipboardManager.primaryClipDescription?.hasMimeType("text/*") == true
     }
 
     /** Delete — Selection 영역 삭제 ([EditorCommand.DeleteBackward] dispatch). */

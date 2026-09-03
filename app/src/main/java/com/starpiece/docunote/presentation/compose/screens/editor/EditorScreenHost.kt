@@ -608,6 +608,7 @@ private fun EditorContent(
             onCopyAction = { activity?.handleCopyFromHost(editorViewModel) },
             onPasteAction = { activity?.handlePasteFromHost(editorViewModel) },
             onDeleteAction = { activity?.handleDeleteFromHost(editorViewModel) },
+            canPasteFromHost = { activity?.canPasteFromHost() ?: false },
         )
     }
 }

@@ -52,6 +52,7 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.screens.model.ImageStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
@@ -89,6 +90,9 @@ import com.starpiece.docunote.presentation.compose.screens.CurrentPageIndexCache
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.screens.editor.DeletePageConfirmDialog
+import com.starpiece.docunote.presentation.compose.screens.isTextContextMenuActionEnabled
+import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
+import com.starpiece.docunote.presentation.compose.screens.resolveTextContextMenuActions
 import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
@@ -358,6 +362,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
+ * @param canPasteFromHost 클립보드에 텍스트 MIME 타입 데이터가 있는지 조회하는 host 술어 —
+ *   텍스트 context menu 의 붙여넣기 항목 활성 여부(`isTextContextMenuActionEnabled`)로 그대로
+ *   반영된다(내용 read 아님, 기본값은 항상 붙여넣기 가능으로 취급).
  */
 @Composable
 fun EditorScreen(
@@ -368,6 +375,7 @@ fun EditorScreen(
     onCopyAction: () -> Unit = {},
     onPasteAction: () -> Unit = {},
     onDeleteAction: () -> Unit = {},
+    canPasteFromHost: () -> Boolean = { true },
     modifier: Modifier = Modifier,
 ) {
     // InputMode State Hoisting (Single Source of Truth)
@@ -484,6 +492,12 @@ fun EditorScreen(
     val documentVersion by editorViewModel.documentVersion.collectAsState()
     val cursor by editorViewModel.cursor.collectAsState()
     val lastOutcome by editorViewModel.lastOutcome.collectAsState()
+
+    // 텍스트 selection + context menu 신호 collect — [cursor] 와 동형(화면이 EditorCanvas 로
+    //   하향해 fragment 기하 질의의 입력 식별자로만 쓴다, P23). 메뉴 신호는
+    //   [EditorViewModel.textContextMenu] 가 dispatch outcome 에서 파생한다(P19).
+    val selection by editorViewModel.selection.collectAsState()
+    val textContextMenuRequest by editorViewModel.textContextMenu.request.collectAsState()
 
     // ============================================================================
     // 페이지 관리 파생 상태 (D1) — INSERT 탭 삭제 버튼 enabled + 삭제 확인
@@ -851,15 +865,48 @@ fun EditorScreen(
     }
 
     // ============================================================================
+    // 텍스트 context menu 항목 hub + 액션 hub + dismiss hub.
+    //
+    // 항목 hub — [resolveTextContextMenuActions] 는 [textContextMenuRequest] 종류(Selection /
+    //   Caret)에 대응하는 고정 항목 목록을 산출한다(클립보드 상태와 무관 — D6 확정 변형: 항목을
+    //   제거하지 않는다). 신호가 null 이면 빈 목록.
+    // 활성 술어 — [isTextContextMenuActionEnabled] 가 [canPasteFromHost] 값으로 붙여넣기 항목의
+    //   실행 가능 여부를 산출한다(복사는 항상 활성). [EditorCanvas] 를 거쳐 [TextContextMenu]
+    //   `isActionEnabled` 로 그대로 전달된다.
+    // 액션 hub — 활성 항목 tap 만 여기 도달한다(비활성은 [TextContextMenu] 내부에서 이미
+    //   무시된다). Copy/Paste 를 host 결선 콜백([onCopyAction]/[onPasteAction])으로 위임 후
+    //   메뉴를 닫는다 — 복사는 dispatch 가 없어 outcome 기반 소거(P19)가 걸리지 않으므로 명시
+    //   dismiss 가 필요하다(붙여넣기는 InsertText outcome 으로도 소거되지만 멱등).
+    // dismiss hub — Popup 밖 tap 등 닫기 전용 경로. 메뉴만 닫고 selection 은 유지한다(P12).
+    // ============================================================================
+    val textContextMenuActions = textContextMenuRequest?.let { resolveTextContextMenuActions(it) }
+        ?: emptyList()
+    val textContextMenuActionEnabled: (TextContextMenuAction) -> Boolean = { action ->
+        isTextContextMenuActionEnabled(action, canPasteFromHost())
+    }
+    val onTextContextMenuAction: (TextContextMenuAction) -> Unit = { action ->
+        when (action) {
+            TextContextMenuAction.Copy -> onCopyAction()
+            TextContextMenuAction.Paste -> onPasteAction()
+        }
+        editorViewModel.textContextMenu.dismiss()
+    }
+    val onTextContextMenuDismiss: () -> Unit = {
+        editorViewModel.textContextMenu.dismiss()
+    }
+
+    // ============================================================================
     // 닫기 트리거 T1 — back press.
     //
-    // context menu 가 떠 있을 때 (`activeContextMenuRequest != null`) back 입력을 가로채 메뉴를
-    // 닫는다. [BackHandler] 는 enabled 가 false 면 back 을 소비하지 않으므로, 메뉴가 없을 때의
-    // 기존 back 동작 (Editor 이탈 등) 은 그대로 보존된다. 닫기는 비-삭제 dismiss hub
-    // ([onSelectedElementDismiss]) 로 합류한다 (controller 소거를 VM forward 경유).
+    // 선택 element context menu([activeContextMenuRequest]) 또는 텍스트 context menu
+    // ([textContextMenuRequest])가 떠 있을 때 back 입력을 가로채 각각을 닫는다. [BackHandler]
+    // 는 enabled 가 false 면 back 을 소비하지 않으므로, 둘 다 없을 때의 기존 back 동작 (Editor
+    // 이탈 등) 은 그대로 보존된다. 텍스트 메뉴는 메뉴만 닫고 selection 은 유지한다(P12 — element
+    // 메뉴와 달리 collapse 하지 않는다).
     // ============================================================================
-    BackHandler(enabled = activeContextMenuRequest != null) {
+    BackHandler(enabled = activeContextMenuRequest != null || textContextMenuRequest != null) {
         onSelectedElementDismiss()
+        editorViewModel.textContextMenu.dismiss()
     }
 
     // ============================================================================
@@ -886,6 +933,22 @@ fun EditorScreen(
     }
 
     // ============================================================================
+    // P17-① element 선택 전이 시 텍스트 selection·메뉴 소거.
+    //
+    // `ElementTap` 은 텍스트 selection 을 건드리지 않으므로, element 선택이 성립하는 순간
+    // (selectedShapeId / selectedImageId 가 non-null 로 전이) 이전 텍스트 selection·메뉴가
+    // 잔존할 수 있다. 두 id 를 함께 effect key 로 삼아 어느 쪽이 성립해도 감지한다.
+    // [EditorViewModel.collapseSelectionIfActive] 가 메뉴 dismiss + 조건부 collapse dispatch
+    // 를 담당하므로(이미 collapsed 면 dispatch 0), 첫 composition(둘 다 null)에서는 호출 자체가
+    // no-op 수준(메뉴 dismiss 는 멱등, dispatch 는 조건부로 걸러진다).
+    // ============================================================================
+    LaunchedEffect(selectedShapeId, selectedImageId) {
+        if (selectedShapeId != null || selectedImageId != null) {
+            editorViewModel.collapseSelectionIfActive()
+        }
+    }
+
+    // ============================================================================
     // 모드 전환 시 stale element 선택 누수 차단.
     //
     // 선택된 도형/이미지의 핸들은 [EditorCanvas] 의 ShapeLayer / ImageLayer 가 selectedXElement
@@ -896,11 +959,17 @@ fun EditorScreen(
     // [inputMode] state 변화를 키로 단일 effect 에서 [ModeSelectionGuard] 정책을 적용해, 모드를
     // 바꾸는 site (onInputModeChanged / onShapeTypeChanged 등)가 여럿이어도 동일 가드가 보장되도록
     // 한다 (해제 호출 분산 방지, SSoT).
+    //
+    // P17-② — element 와 달리 텍스트 selection 은 TextInput 이 아닌 모드에서도 성립할 수 있으므로
+    // (P8), 전환 방향 불문 [EditorViewModel.collapseSelectionIfActive] 를 호출한다. TextInput 으로
+    // **돌아올 때도** 소거해, 다른 모드에서 만들어진 보이지 않는 선택이 복귀 시 메뉴와 함께 튀어
+    // 나오는 상태를 막는다(첫 composition 은 collapsed·null 이라 dispatch 0).
     // ============================================================================
     LaunchedEffect(inputMode) {
         if (ModeSelectionGuard.shouldDeselectOnEnter(inputMode)) {
             elementControllers.deselectAll()
         }
+        editorViewModel.collapseSelectionIfActive()
     }
 
     // ============================================================================
@@ -1223,6 +1292,19 @@ fun EditorScreen(
                     onSelectedElementDelete = onSelectedElementDelete,
                     onSelectedElementCrop = onSelectedElementCrop,
                     onSelectedElementDismiss = onSelectedElementDismiss,
+                    // 텍스트 selection + context menu 하향 전달 (state down / event up).
+                    //   EditorCanvas 가 화면 layoutEngine 으로 fragment 기하를 질의하고
+                    //   (P23), anchor 산출 + Popup 표시를 담당한다 (신호 재-collect 0).
+                    selection = selection,
+                    textContextMenuRequest = textContextMenuRequest,
+                    textContextMenuActions = textContextMenuActions,
+                    isTextContextMenuActionEnabled = textContextMenuActionEnabled,
+                    onTextContextMenuAction = onTextContextMenuAction,
+                    onTextContextMenuDismiss = onTextContextMenuDismiss,
+                    // IME 동기 훅 2개 — TextLongPress → SelectWordAt dispatch 직전/직후
+                    //   (방향키 경로 onFinalizeComposing/onResetBuffer 와 동형, P21).
+                    onTextSelectionDispatching = { imeCoordinator.finalizeComposingIfActive() },
+                    onTextSelectionDispatched = { imeCoordinator.resetBuffer() },
                     // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) 결선 — 위 pageJumpRequest/currentPageId
                     //   state 를 하향/상향 각각 배선한다. 인덱스 산출은 여기서 하지 않는다(사상은
                     //   currentPageIndex 단일 위치, PageThumbnailPanel 호출부).
@@ -1592,13 +1674,12 @@ fun EditorScreen(
         }
     }
 
-    //  한정 — onCut / onCopy / onPaste / onDelete 는 EditorScreenHost cascading 으로
-    // MainActivity 의 Clipboard helper 4종에 라우팅됩니다 (본 컴포저블 직접 호출 0 — +
-    // 영역에서 Context Menu / Long-press gesture 결선 후 본문 연결 예정).
+    //  한정 — onCut / onDelete 는 EditorScreenHost cascading 으로 MainActivity 의 Clipboard
+    // helper 로 라우팅되나, 잘라내기·삭제는 선택 범위 삭제 결선 후 연결 예정이다(본 컴포저블
+    // 직접 호출 0). onCopy / onPaste 는 텍스트 context menu 액션 hub([onTextContextMenuAction])
+    // 가 실사용한다.
     @Suppress("UNUSED_EXPRESSION")
     onCutAction; @Suppress("UNUSED_EXPRESSION")
-    onCopyAction; @Suppress("UNUSED_EXPRESSION")
-    onPasteAction; @Suppress("UNUSED_EXPRESSION")
     onDeleteAction
 
     //   keyboardController 변수 보존.
