@@ -156,6 +156,18 @@ interface EditorEngine {
     fun querySelectionBounds(document: Document, selection: Selection): List<SelectionFragment>
 
     /**
+     * selection 범위의 plain text 추출 — 복사 등 텍스트 소비 시 호출.
+     *
+     * [selection] 이 [Selection.isCollapsed] 이면 빈 문자열을 반환합니다. cross-paragraph
+     * selection 은 문단 경계를 `"\n"` 으로 join 합니다.
+     *
+     * @param document 현재 [Document] 인스턴스.
+     * @param selection 추출 대상 [Selection].
+     * @return selection 범위의 plain text (collapsed 면 `""`).
+     */
+    fun extractSelectedText(document: Document, selection: Selection): String
+
+    /**
      * 사용자 좌표 → cursor 매핑 — 탭 / 클릭으로 cursor 이동 시 호출.
      *
      * 내부적으로 [LayoutEngine.hitTestText] 로 위임됩니다. 매핑 결과는 [Cursor] 의 2-tuple

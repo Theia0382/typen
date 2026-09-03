@@ -1726,7 +1726,8 @@ internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (o
         is OverlayAddResult.PromotedAndAdded -> null
     }
     ExecutionOutcome.Success, is ExecutionOutcome.BackspaceNoOp,
-    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp, null -> null
+    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp,
+    ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced, null -> null
 }
 
 /**

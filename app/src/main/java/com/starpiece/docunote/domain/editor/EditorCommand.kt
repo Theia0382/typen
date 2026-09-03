@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
  * 사용자 액션을 표현하는 sealed interface — Editor 현재 single dispatch 진입점.
@@ -143,6 +144,29 @@ sealed interface EditorCommand {
      * @property target focus 이동 목표 [CursorTarget].
      */
     data class ExtendSelection(val target: CursorTarget) : EditorCommand
+
+    /**
+     * 지점 기반 단어 선택 — long-press.
+     *
+     * [pointPageLocal] 이 가리키는 글자가 속한 단어의 경계를 산출해 selection 을 그 단어
+     * 범위로 설정합니다. 단어가 없으면(공백 · 구두점 · 빈 문단 · 본문 밖) cursor 만 그
+     * 지점에 배치하고 selection 은 collapse 됩니다.
+     *
+     * [pageId] + page-local EMU 만 싣습니다 (화면 좌표 → page-local 변환은 presentation
+     * 어댑터 책임).
+     *
+     * @property pageId 히트 테스트 대상 [PageId].
+     * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
+     */
+    data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
+
+    /**
+     * selection 을 현재 cursor 로 collapse — Document 무변동.
+     *
+     * anchor = focus = 현재 cursor 로 selection 을 재설정합니다. element 선택 전이·InputMode
+     * 전환 시 활성 텍스트 selection 을 걷어내는 단일 진입점입니다.
+     */
+    data object CollapseSelection : EditorCommand
 
     /**
      * overlay 추가 — EphemeralPage 격상 트리거 가능.

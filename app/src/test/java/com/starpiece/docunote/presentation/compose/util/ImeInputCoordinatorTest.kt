@@ -366,6 +366,9 @@ class ImeInputCoordinatorTest {
             selection: Selection
         ): List<SelectionFragment> = delegate.querySelectionBounds(document, selection)
 
+        override fun extractSelectedText(document: Document, selection: Selection): String =
+            delegate.extractSelectedText(document, selection)
+
         override fun resolveCursorAtPoint(
             document: Document,
             pageId: PageId,

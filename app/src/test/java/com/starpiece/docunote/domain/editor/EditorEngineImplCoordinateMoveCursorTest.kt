@@ -21,7 +21,7 @@ import org.junit.Test
  * 본 테스트는 **R-CRIT 차단 해제** 와 **Application Layer 의 cursor placement
  * chain 정합** 을 단위 검증합니다. 기존 [EditorEngineImplCursorTest] 가 cursor 이동의 다양한
  * Direction / Granularity 조합을 검증하는 반면, 본 테스트는 **`MoveCursor(CursorTarget.Coordinate)`
- * 단일 path 의 정합** 에 집중하여 (tap → cursor placement chain — TapToMoveCursorLayer
+ * 단일 path 의 정합** 에 집중하여 (tap → cursor placement chain — `EditorInputLayer`(tap 경로)
  * + CursorLayer) 의 진입 조건의 단위 검증을 보강합니다.
  *
  * # Application chain 의 단계
