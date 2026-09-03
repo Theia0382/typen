@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.findNextNonEmptyFlowPermanentPage
@@ -592,6 +593,8 @@ class EditorEngineImpl(
      * 와 [com.starpiece.docunote.domain.layout.model.TextHitResult.charOffset] 가 SSoT 식별자다.
      * [pageId] 는 hit test 입력(어느 Page 안에서 히트테스트할지)일 뿐 결과 [Cursor] 는 페이지
      * 정체를 보유하지 않는다.
+     *
+     * 결과·미스(빈 영역 클릭) 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵″).
      */
     override fun resolveCursorAtPoint(
         document: Document,
@@ -602,11 +605,26 @@ class EditorEngineImpl(
             document = document,
             pageId = pageId,
             pointPageLocal = pointPageLocal
-        ) ?: return null
-        return Cursor(
+        )
+        if (hitResult == null) {
+            logger.debug(
+                TAG,
+                "CursorAtPoint page=${pageId.raw.take(8)} pt=(${pointPageLocal.x},${pointPageLocal.y}) " +
+                    "to=null engine=${identityHex(layoutEngine)}"
+            )
+            return null
+        }
+        val cursor = Cursor(
             paragraphId = hitResult.paragraphId,
             charOffset = hitResult.charOffset
         )
+        logger.debug(
+            TAG,
+            "CursorAtPoint page=${pageId.raw.take(8)} pt=(${pointPageLocal.x},${pointPageLocal.y}) " +
+                "to=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                "line=${hitResult.lineIndex} engine=${identityHex(layoutEngine)}"
+        )
+        return cursor
     }
 
     /**
@@ -4081,16 +4099,51 @@ class EditorEngineImpl(
     ): ResolvedTarget? = when (direction) {
         MoveDirection.Left -> resolveLeftDirectionalCursor(document, cursor, granularity)?.let { ResolvedTarget(it) }
         MoveDirection.Right -> resolveRightDirectionalCursor(document, cursor, granularity)?.let { ResolvedTarget(it) }
-        MoveDirection.LineStart -> layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset)
-            ?.let { ResolvedTarget(cursor.copy(charOffset = it.lineStartCharOffset)) }
-        MoveDirection.LineEnd -> layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset)
-            ?.let { ResolvedTarget(cursor.copy(charOffset = it.lineEndCaretOffset)) }
+        MoveDirection.LineStart -> resolveLineEdgeCursor(document, cursor, MoveDirection.LineStart)
+        MoveDirection.LineEnd -> resolveLineEdgeCursor(document, cursor, MoveDirection.LineEnd)
         MoveDirection.ParagraphStart -> ResolvedTarget(cursor.copy(charOffset = 0))
         MoveDirection.ParagraphEnd -> resolveParagraphEndCursor(document, cursor)?.let { ResolvedTarget(it) }
         MoveDirection.DocumentStart -> resolveDocumentStartCursor(document)?.let { ResolvedTarget(it) }
         MoveDirection.DocumentEnd -> resolveDocumentEndCursor(document)?.let { ResolvedTarget(it) }
         MoveDirection.Up -> resolveVerticalCursor(document, cursor, VerticalDirection.Up, granularity, goalXInContent)
         MoveDirection.Down -> resolveVerticalCursor(document, cursor, VerticalDirection.Down, granularity, goalXInContent)
+    }
+
+    /**
+     * 현재 시각 라인(wrap 라인)의 시작 / 끝 caret 상한 — [MoveDirection.LineStart] /
+     * [MoveDirection.LineEnd] 공용 구현. granularity 는 보지 않는다(현재 시각 라인 자체가
+     * 대상이라 Word/Character 구분이 무의미).
+     *
+     * [LayoutEngine.locateVisualLine] 이 null(문단이 Document 안에 없음)이면 [ExecutionOutcome.NoOp]
+     * 로 강등한다 — 결과·null 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵′).
+     */
+    private fun resolveLineEdgeCursor(
+        document: Document,
+        cursor: Cursor,
+        direction: MoveDirection
+    ): ResolvedTarget? {
+        val location = layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset)
+        if (location == null) {
+            logger.debug(
+                TAG,
+                "LineMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                    "outcome=NoOp(visualLine=null) engine=${identityHex(layoutEngine)}"
+            )
+            return null
+        }
+        val newCharOffset = if (direction == MoveDirection.LineStart) {
+            location.lineStartCharOffset
+        } else {
+            location.lineEndCaretOffset
+        }
+        val newCursor = cursor.copy(charOffset = newCharOffset)
+        logger.debug(
+            TAG,
+            "LineMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                "to=(p=${newCursor.paragraphId.raw.take(8)},off=${newCursor.charOffset}) " +
+                "line=${location.lineIndex} engine=${identityHex(layoutEngine)}"
+        )
+        return ResolvedTarget(newCursor)
     }
 
     /**
@@ -4107,6 +4160,10 @@ class EditorEngineImpl(
      *
      * goal X 는 이웃 탐색 성공이든 clamp 든 항상 결과에 실린다 — 호출자가 다음 수직 이동에
      * 그대로 넘기면 열이 보존된다.
+     *
+     * 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵) — 정상 출구(이웃 hit 또는
+     * clamp)와 [LayoutEngine.locateVisualLine] null 조기 출구를 별도 형식으로 남겨, granularity
+     * 게이트(키보드 경로에서 도달 불가)와 구분한다.
      */
     private fun resolveVerticalCursor(
         document: Document,
@@ -4116,7 +4173,15 @@ class EditorEngineImpl(
         goalXInContent: Long?
     ): ResolvedTarget? {
         if (granularity != MoveGranularity.Line) return null
-        val location = layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset) ?: return null
+        val location = layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset)
+        if (location == null) {
+            logger.debug(
+                TAG,
+                "VerticalMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                    "outcome=NoOp(visualLine=null) engine=${identityHex(layoutEngine)}"
+            )
+            return null
+        }
         val goalX = goalXInContent ?: location.xInContent
         val neighbor = layoutEngine.resolveVerticalNeighbor(
             document = document,
@@ -4133,6 +4198,12 @@ class EditorEngineImpl(
                     location.lineEndCaretOffset
                 }
             )
+        logger.debug(
+            TAG,
+            "VerticalMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                "to=(p=${newCursor.paragraphId.raw.take(8)},off=${newCursor.charOffset}) " +
+                "neighbor=${if (neighbor != null) "hit" else "null(clamp)"} goalX=$goalX engine=${identityHex(layoutEngine)}"
+        )
         return ResolvedTarget(newCursor, goalX)
     }
 

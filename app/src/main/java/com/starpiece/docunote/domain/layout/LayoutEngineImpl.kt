@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
@@ -4618,6 +4619,9 @@ class LayoutEngineImpl(
      * 이음매 형상의 재확인·보정은 [isAttributedToDisplayPage]·[reconcileCharOffsetWithDisplayPage]
      * 로 위임된다(D8=B, ADR-0064).
      *
+     * 후보 확정 뒤 `reconcileCharOffsetWithDisplayPage` 직후를 `logger.debug` 로 채록한다(AC13
+     * 관측 좌석 ⑶) — 문서 끝(반환 null) 경로는 채록하지 않는다.
+     *
      * @see com.starpiece.docunote.domain.layout.LayoutEngine.resolveVerticalNeighbor
      */
     override fun resolveVerticalNeighbor(
@@ -4713,6 +4717,13 @@ class LayoutEngineImpl(
         }
         val reconciledCharOffset = reconcileCharOffsetWithDisplayPage(
             document, candidate, targetParagraph.id, targetLayout, resolvedCharOffset
+        )
+        logger.debug(
+            TAG,
+            "VerticalNeighbor dir=$direction from=(p=${paragraphId.raw.take(8)},off=$charOffset) " +
+                "candidate=(page=${candidate.displayPageId.raw.take(8)},para=${candidate.paraIndex}," +
+                "line=${candidate.lineIndex}) resolved=$resolvedCharOffset reconciled=$reconciledCharOffset " +
+                "engine=${identityHex(this)}"
         )
         return VisualLineNeighbor(targetParagraph.id, candidate.lineIndex, reconciledCharOffset)
     }

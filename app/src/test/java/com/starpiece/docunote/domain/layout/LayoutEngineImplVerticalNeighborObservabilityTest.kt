@@ -1,0 +1,90 @@
+package com.starpiece.docunote.domain.layout
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.common.logging.identityHex
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.VerticalDirection
+import org.junit.Test
+
+/**
+ * `LayoutEngineImpl.resolveVerticalNeighbor` 의 관측 좌석(AC13 ⑶) — 후보 확정
+ * (`reconcileCharOffsetWithDisplayPage` 직후) 의 `logger.debug` 채록을 검증한다.
+ *
+ * 조립은 `LayoutEngineImplVerticalNeighborTest` 의 ⓐ·ⓔ 케이스와 같은 문서 형상 — "ABCDEFGHIJK"
+ * (11자) 를 4/4/3 3-line 으로 나눈 단일 문단 단일 페이지, margins 0(page-local = contentArea-
+ * local), W = 1,000 EMU/글자. 판정 리터럴(charOffset 9 등)은 그 파일이 이미 확정한 값이다 —
+ * 이 파일의 판정 하중은 채록 유무·형식·`resolved`/`reconciled` 필드와 실 반환값의 일치에 있다.
+ *
+ * # RED 청구 없음
+ *
+ * 채록은 이 Stage 의 신설물이다 — 코드 변경 전 pre-fix RED 개념이 없다(신 동작 봉인).
+ */
+class LayoutEngineImplVerticalNeighborObservabilityTest {
+
+    private fun newEngine(breaker: ILineBreaker, logger: Logger): LayoutEngineImpl = LayoutEngineImpl(
+        textMeasurement = MockTextMeasurement(),
+        lineBreaker = breaker,
+        cacheConfig = LayoutCacheConfig.default(),
+        logger = logger
+    )
+
+    private fun zeroMarginSettings(heightEmu: Long = 400_000L, widthEmu: Long = 400_000L): PageSettings = PageSettings(
+        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
+        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+    )
+
+    /** "ABCDEFGHIJK"(11자) 를 4/4/3 3-line 으로 나눈 단일 문단 단일 페이지 문서. */
+    private fun elevenCharThreeLineDocument(breaker: RegistryLineBreaker): Pair<Document, Paragraph> {
+        val para = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
+        breaker.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
+        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = zeroMarginSettings(), paragraphs = listOf(para))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        return document to para
+    }
+
+    @Test
+    fun `T-13f - Down with a neighbor logs one VerticalNeighbor entry matching the returned value`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val logger = RecordingLogger()
+        val engine = newEngine(breaker, logger)
+
+        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 5, VerticalDirection.Down, 1_000L)
+
+        assertThat(neighbor).isNotNull()
+        assertThat(neighbor!!.lineIndex).isEqualTo(2)
+        assertThat(neighbor.charOffset).isEqualTo(9)
+        assertThat(logger.debugs).hasSize(1)
+        val call = logger.debugs.single()
+        assertThat(call.tag).isEqualTo("LayoutEngineImpl")
+        assertThat(call.message).isEqualTo(
+            "VerticalNeighbor dir=Down from=(p=${para.id.raw.take(8)},off=5) " +
+                "candidate=(page=${document.pages.first().id.raw.take(8)},para=0,line=${neighbor.lineIndex}) " +
+                "resolved=${neighbor.charOffset} reconciled=${neighbor.charOffset} engine=${identityHex(engine)}"
+        )
+    }
+
+    @Test
+    fun `T-13f - Down past the last line at the document end records nothing`() {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = elevenCharThreeLineDocument(breaker)
+        val logger = RecordingLogger()
+        val engine = newEngine(breaker, logger)
+
+        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 10, VerticalDirection.Down, 0L)
+
+        assertThat(neighbor).isNull()
+        assertThat(logger.debugs).isEmpty()
+    }
+}
