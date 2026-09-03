@@ -90,13 +90,17 @@ class EditorLoadWiringSourceGateTest {
 
         assertWithMessage(
             "EditorScreenHost 소스에서 installDocument 가 false 를 반환한 분기(Activity 재생성" +
-                " no-op)에서 editorViewModel.adoptRelayout(editorDeps.layoutEngine.layoutDocument(...))" +
-                " 결선을 찾지 못했다 — no-op 분기가 VM 의 현재 문서를 재-layout·채택하지 않으면" +
-                " 신규 scope 엔진과 VM 이 t=0 부터 다른 격자를 본다"
+                " no-op)에서 editorViewModel.adoptRelayout(document = " +
+                "editorDeps.layoutEngine.layoutDocument(...), layoutEngine = editorDeps.layoutEngine)" +
+                " 결선을 찾지 못했다 — no-op 분기가 VM 의 현재 문서를 재-layout·채택하고 편집" +
+                " 엔진을 신세대로 재바인딩하지 않으면 신규 scope 엔진과 VM 이 t=0 부터 다른 격자를" +
+                " 본다"
         )
             .that(editorScreenHostSource)
             .containsMatch(
-                """if\s*\(\s*!installed\s*\)\s*\{\s*editorViewModel\.adoptRelayout\(\s*editorDeps\.layoutEngine\.layoutDocument\("""
+                """if\s*\(\s*!installed\s*\)\s*\{\s*editorViewModel\.adoptRelayout\(\s*""" +
+                    """document\s*=\s*editorDeps\.layoutEngine\.layoutDocument\([^)]*\)\s*,\s*""" +
+                    """layoutEngine\s*=\s*editorDeps\.layoutEngine\s*\)"""
             )
     }
 

@@ -29,6 +29,7 @@ import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.layout.LayoutEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -801,6 +802,11 @@ class EditorViewModel(
  * 배선(라우트 itemId = NavBackStackEntry = ViewModel = `LibraryItem.id`)에서는 결속이 깨진
  * 상이 sourceKey 설치가 도달 불가하므로 별도 코드 가드를 두지 않는다.
  *
+ * 편집 엔진이 참조하는 [com.starpiece.docunote.domain.layout.LayoutEngine] 세대는 본
+ * ViewModel 생성 시점의 Koin scope 와 같다 — [document] 도 같은 scope 산출이므로 세대가
+ * 갈릴 여지가 없고, 이 진입로는 재바인딩을 수행하지 않는다. 재바인딩은 [adoptRelayout] 만
+ * 수행한다.
+ *
  * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`).
  * @param document 설치할 [Document] 인스턴스.
  * @param cursor 설치 직후 [Cursor].
@@ -832,6 +838,10 @@ class EditorViewModel(
  * 상태로 되감지 않는다. 가드가 발동(반환 `false`)하면 호출자는 [adoptRelayout] 폴백으로
  * 현재 문서를 재-layout 채택해야 한다.
  *
+ * 편집 엔진이 참조하는 [com.starpiece.docunote.domain.layout.LayoutEngine] 세대는 본
+ * ViewModel 생성 시점의 Koin scope 와 같다 — 이 진입로는 재바인딩을 수행하지 않는다.
+ * 재바인딩은 [adoptRelayout] 만 수행한다.
+ *
  * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`) — [installDocument] 와
  *   동일한 `installedSourceKey` 를 공유해 판별한다.
  * @param document 복구 스냅샷에서 읽은 [Document] 인스턴스.
@@ -852,8 +862,8 @@ class EditorViewModel(
 
  /**
  * 재-layout 산출 문서의 채택 — Activity 재생성 등으로 신규 조립된
- * [com.starpiece.docunote.domain.layout.LayoutEngine] 이 본 ViewModel 의 현재 문서를
- * 재-layout 한 결과를 설치한다.
+ * [LayoutEngine] 이 본 ViewModel 의 현재 문서를 재-layout 한 결과를 설치하고, 편집 엔진의
+ * 협력자 참조를 그 신세대 [LayoutEngine] 으로 재바인딩한다.
  *
  * [installDocument] 와 구별되는 별도 진입로다 — 디스크 재독이 아니므로 그 멱등 가드
  * (`installedSourceKey`)를 우회하지 않는다(세션 편집분을 덮지 않는다). 상태 전이는
@@ -865,6 +875,16 @@ class EditorViewModel(
  * 호출하지 않는다 — `documentVersion` 증가가 dirty 로 반영되어 정규화(외래 flowRange 대체)가
  * 다음 자동 저장에 영속된다.
  *
+ * # 재바인딩 → 설치 순서
+ *
+ * [EditorEngine.rebindLayoutEngine] 호출이 [setDocument] 보다 **먼저** 온다 — 순서를
+ * 바꿀 수 없는 구조로 고정한다. `setDocument` 의 `_document.value` 갱신은
+ * `isCurrentPageContentEmpty` 의 `combine` 수집(`viewModelScope`, `Main.immediate`)을 같은
+ * 스레드에서 재개시킬 수 있어, 그 수집이 재개하는 동안 `queryCaretScreenPosition(신문서,
+ * 커서)` 가 설치 도중 실행된다. 재바인딩이 먼저면 그 질의는 신세대 엔진 × 신세대 각인
+ * 문서로 자기정합이고, 뒤면 구세대 엔진이 신세대 각인 문서를 한 번 보게 된다(격자가 발산한
+ * 상태라면 좌표 해상이 실패해 `EMPTY` fail-loud 에 도달할 수 있다).
+ *
  * # cursor 는 재정착 대상이 아니다
  *
  * [Cursor] 는 `(paragraphId, charOffset)` 2-tuple 이며 페이지 정체를 보유하지 않는다
@@ -874,11 +894,21 @@ class EditorViewModel(
  * `findOwningPermanentPage`(소유) / `LayoutEngine.resolveCaretPosition`(표시) 으로 산출한다.
  * 따라서 본 진입로는 현재 cursor 를 그대로 넘긴다.
  *
- * @param document [com.starpiece.docunote.domain.layout.LayoutEngine.layoutDocument] 로
- *   재-layout 된 [Document] — PermanentPage id·flow(문단·Run)는 보존되고 자식
- *   [EphemeralPage] chain 만 갱신된다.
+ * # install 2 진입로와의 관계
+ *
+ * [installDocument] · [installRecoveredDocument] 는 재바인딩하지 않는다 — 두 진입로가
+ * 최초 로드 시 조립하는 편집 엔진은 이미 그 문서와 같은 Koin scope 산출이라 세대가 갈릴
+ * 여지가 없다. 재-layout 채택으로 새 scope 의 [LayoutEngine] 을 들여오는 이 진입로만
+ * 재바인딩을 수행한다.
+ *
+ * @param document [LayoutEngine.layoutDocument] 로 재-layout 된 [Document] —
+ *   PermanentPage id·flow(문단·Run)는 보존되고 자식 [EphemeralPage] chain 만 갱신된다.
+ * @param layoutEngine `document` 를 `layoutDocument` 한 바로 그 인스턴스 — 편집 엔진이 이
+ *   참조로 재바인딩된다. 호출자가 다른 엔진을 넘기면 문서 각인 격자와 이후 질의 격자가
+ *   갈린다 — 소스 게이트가 `EditorScreenHost` 결선을 고정한다.
  */
- fun adoptRelayout(document: Document) {
+ fun adoptRelayout(document: Document, layoutEngine: LayoutEngine) {
+ editorEngine.rebindLayoutEngine(layoutEngine)
  val cursor = _cursor.value
  setDocument(document, cursor, Selection.collapsed(cursor))
  }

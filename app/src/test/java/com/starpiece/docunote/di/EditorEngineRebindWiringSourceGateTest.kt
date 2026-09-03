@@ -30,6 +30,45 @@ class EditorEngineRebindWiringSourceGateTest {
 
     private val editorEngineSource: String by lazy { File(EDITOR_ENGINE_SOURCE_PATH).readText() }
     private val editorEngineImplSource: String by lazy { File(EDITOR_ENGINE_IMPL_SOURCE_PATH).readText() }
+    private val editorViewModelSource: String by lazy { File(EDITOR_VIEW_MODEL_SOURCE_PATH).readText() }
+
+    /**
+     * T-12e ⑵ — `EditorViewModel.adoptRelayout` 본문 안에서 `editorEngine.rebindLayoutEngine(...)`
+     * 호출이 `setDocument(...)` 호출보다 앞선 소스 인덱스에 있는가.
+     *
+     * 값 오라클([EditorViewModelTest] 의 T-12d, `verifyOrder`)이 이미 순서를 재지만, 그 오라클은
+     * 몸체 안 두 호출문의 **텍스트 상 선후**가 아니라 mockk 가 관측한 **호출 발생 순서**를 잰다 —
+     * 몸체 안에서 두 줄의 위치를 서로 바꾸면서 각 줄 위에 조건부 재배치(둘 다 여전히 호출되지만
+     * 순서가 값으로는 우연히 유지되는 형태)를 넣어도 T-12d 는 잡지 못하는 반면, 이 게이트는 소스
+     * 텍스트의 실제 배치 규율을 pin 한다.
+     */
+    @Test
+    fun adoptRelayoutCallsRebindLayoutEngineBeforeSetDocument() {
+        val bodyMatch = ADOPT_RELAYOUT_BODY_PATTERN.find(editorViewModelSource)
+        assertWithMessage(
+            "EditorViewModel.kt 에서 fun adoptRelayout(document: Document, layoutEngine:" +
+                " LayoutEngine) 본문을 찾지 못했다"
+        ).that(bodyMatch).isNotNull()
+
+        val body = bodyMatch!!.groupValues[1]
+        val rebindIndex = body.indexOf("editorEngine.rebindLayoutEngine(")
+        val setDocumentIndex = body.indexOf("setDocument(")
+
+        assertWithMessage(
+            "EditorViewModel.kt 의 adoptRelayout 본문에서 editorEngine.rebindLayoutEngine(...)" +
+                " 호출을 찾지 못했다 — 실제 본문=$body"
+        ).that(rebindIndex).isAtLeast(0)
+        assertWithMessage(
+            "EditorViewModel.kt 의 adoptRelayout 본문에서 setDocument(...) 호출을 찾지 못했다 —" +
+                " 실제 본문=$body"
+        ).that(setDocumentIndex).isAtLeast(0)
+        assertWithMessage(
+            "EditorViewModel.kt 의 adoptRelayout 본문에서 rebindLayoutEngine 호출이" +
+                " setDocument 호출보다 뒤에 있다 — 재바인딩이 늦어지면 setDocument 가 촉발하는" +
+                " combine 재개 구간에서 구세대 편집 엔진이 신세대 각인 문서를 볼 수 있다" +
+                " (rebindIndex=$rebindIndex, setDocumentIndex=$setDocumentIndex)"
+        ).that(rebindIndex).isLessThan(setDocumentIndex)
+    }
 
     /**
      * T-12e ⑶ — `EditorEngineImpl` 에 `LayoutEngine` 타입 프로퍼티 선언이 정확히 1건.
@@ -81,6 +120,13 @@ class EditorEngineRebindWiringSourceGateTest {
             "src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt"
         private const val EDITOR_ENGINE_IMPL_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt"
+        private const val EDITOR_VIEW_MODEL_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt"
+
+        // adoptRelayout 은 파라미터 목록에 중첩 괄호가 없으므로 첫 ")" 까지가 시그니처, 몸체는
+        // 중첩 "{" 가 없으므로 첫 "}" 까지가 전부다.
+        private val ADOPT_RELAYOUT_BODY_PATTERN =
+            Regex("""fun\s+adoptRelayout\([^)]*\)\s*\{([^}]*)\}""")
 
         // 프로퍼티 선언만 매치 — 메서드 파라미터 위치의 ": LayoutEngine" 은 줄 시작(들여쓰기 뒤)
         // val/var 가 아니므로 매치되지 않는다.

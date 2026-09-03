@@ -430,7 +430,10 @@ private fun EditorContent(
             editorViewModel.installDocument(item.id, installTarget, initialCursor, initialSelection)
         }
         if (!installed) {
-            editorViewModel.adoptRelayout(editorDeps.layoutEngine.layoutDocument(editorViewModel.document.value))
+            editorViewModel.adoptRelayout(
+                document = editorDeps.layoutEngine.layoutDocument(editorViewModel.document.value),
+                layoutEngine = editorDeps.layoutEngine
+            )
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "adoptRelayout: scopeId=$scopeId engine=${identityHex(editorDeps.layoutEngine)} documentVersion=${editorViewModel.documentVersion.value}")
             }
