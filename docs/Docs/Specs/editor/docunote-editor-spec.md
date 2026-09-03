@@ -2672,7 +2672,7 @@ data class CursorPolicy(
 | [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) | 목표 X(goal X)의 Application 보유와 도메인 표면 왕복 | §11.1 `CursorTarget.Direction.goalXInContent` · §13.1 `EditorResult.goalXInContent` · §11.2 `EditorViewModel.verticalGoal` 슬롯과 dispatch Phase 2/5 결선의 결정 근거 — 무효화는 명령 표가 아니라 (Document 인스턴스, Cursor 값) 쌍 결합(`I-EE3`, §23.2)이다 |
 | [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) | 커서 방향 이동의 PermanentPage 흐름 횡단 — Up/Down·Left/Right 대칭 | §23.3 이 규정하는 비변이 커서 이동의 흐름 경계 횡단 정책(Up/Down 은 `resolveVerticalNeighbor` 내부 횡단, Left/Right 는 `Document.findPreviousPermanentPage`/`findNextPermanentPage` 반복 적용)의 결정 근거 — I-FP5(reflow 격리·Backspace 병합 차단)는 변이 명령 전용이며 비변이 이동을 제약하지 않는다는 해석을 확정한다 |
 | [ADR-0064](/Docs/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) | 시각 라인 이웃 산출 커서의 표시 페이지 정합 — 후보 라인 안 귀속 구간 보정 | §23.3 의 산출 커서 정합 문단이 LayoutEngine 내부 보정에 기대는 근거 — Editor 는 표시 페이지 재확인을 하지 않는다 |
-| [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) | 편집 엔진 LayoutEngine 참조의 재생성 시 재바인딩 — 편집·질의·렌더 세대 통일 | §13.1 `EditorEngine.rebindLayoutEngine` 신설과 §11.2 `adoptRelayout(document, layoutEngine)` 의 재바인딩 → 설치 순서 고정의 결정 근거 — 재생성 뒤 편집·질의·렌더가 같은 `LayoutEngine` 세대를 공유하도록 협력자 참조를 재바인딩하며, §1.3 의 dispatch 관문 예외 범주(외부 install 축)가 Document 뿐 아니라 그 문서를 각인한 LayoutEngine 참조까지 아우르게 넓힌다 |
+| [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) | 편집 엔진 LayoutEngine 참조의 재생성 시 재바인딩 — 편집·질의·렌더 세대 통일 | §13.1 `EditorEngine.rebindLayoutEngine` 신설과 §11.2 `adoptRelayout(document, layoutEngine)` 의 재바인딩 → 설치 순서 고정의 결정 근거 — 재생성 뒤 편집·질의·렌더가 같은 `LayoutEngine` 세대를 공유하도록 협력자 참조를 재바인딩하며, §1.3 의 dispatch 관문 바깥 범주(외부 install 축)가 Document 뿐 아니라 그 문서를 각인한 LayoutEngine 참조까지 아우르게 넓힌다 |
 
 ---
 
