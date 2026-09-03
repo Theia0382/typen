@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.application.autosave.AutoSaveController
 import com.starpiece.docunote.application.autosave.AutoSaveDeps
+import com.starpiece.docunote.application.viewmodel.text.TextContextMenuController
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.canDeletePage
@@ -223,11 +224,14 @@ class EditorViewModel(
 
  private val _selection = MutableStateFlow(initialSelection)
  /**
- * 현재 [Selection] — selection rectangle rendering source.
+ * 현재 [Selection].
  *
  * (anchor / focus) 2 [Cursor]. [Selection.isCollapsed] == true 면 단순 cursor 와 동치 (시각적
  * selection rectangle 면적 0). [EditorCommand.MoveCursor] 는 collapse, [EditorCommand.ExtendSelection]
- * 은 anchor 보존 + focus 이동.
+ * 은 anchor 보존 + focus 이동. 렌더 소스는 화면이 조립한 `LayoutEngine` 으로 산출한
+ * [com.starpiece.docunote.domain.layout.model.SelectionFragment] 목록이며, 본 [StateFlow] 는 그
+ * 산출의 입력 식별자다 (본 ViewModel 이 보유한 `EditorEngine` 의 LayoutEngine 은 Activity 재생성
+ * 세션에서 화면과 세대가 어긋날 수 있어 기하 산출 자체는 화면 쪽에 둔다).
  */
  val selection: StateFlow<Selection> = _selection.asStateFlow()
 
@@ -269,6 +273,13 @@ class EditorViewModel(
  logger = deps.logger,
  )
  } ?: AutoSaveController.noOp()
+
+ /**
+ * 텍스트 컨텍스트 메뉴 신호 채널 — dispatch 결과([ExecutionOutcome])에서 신호를 파생한다
+ * ([applyResult] 착지점에서 매 dispatch 마다 정확 1회 [TextContextMenuController.applyOutcome]
+ * 호출). Koin 등록은 없다 — 본 ViewModel 이 인스턴스를 직접 소유·합성한다.
+ */
+ val textContextMenu: TextContextMenuController = TextContextMenuController()
 
  init {
  // 루프 수명 = viewModelScope — NavBackStackEntry 취소(onCleared) 시 함께 종료된다.
@@ -770,7 +781,8 @@ class EditorViewModel(
  *
  * UndoStack / RedoStack 변동 0 (외부 설정은 사용자 mutation 이 아님). [_documentVersion] 은
  * 1 증가하여 Compose recomposition 을 트리거합니다 ([Document] 인스턴스가 새로움).
- * [_lastOutcome] 은 [ExecutionOutcome.Success] 로 reset 됩니다.
+ * [_lastOutcome] 은 [ExecutionOutcome.Success] 로 reset 됩니다. [textContextMenu] 는 dismiss 되어
+ * 문서 교체로 stale 해진 텍스트 메뉴 신호가 새 문서로 넘어가지 않습니다.
  *
  * @param document 새 [Document] 인스턴스.
  * @param cursor 새 [Cursor] (보통 첫 paragraph 의 charOffset 0).
@@ -782,6 +794,7 @@ class EditorViewModel(
  _selection.value = selection
  _documentVersion.value += 1L
  _lastOutcome.value = ExecutionOutcome.Success
+ textContextMenu.dismiss()
  _pendingFormat.value = null
  // 외부 문서 install 직후 가용 상태 확정 (신규 engine = 빈 stack → false).
  sampleUndoAvailability()
@@ -911,6 +924,34 @@ class EditorViewModel(
  editorEngine.rebindLayoutEngine(layoutEngine)
  val cursor = _cursor.value
  setDocument(document, cursor, Selection.collapsed(cursor))
+ }
+
+ // ========================================
+ // helper — 텍스트 선택
+ // ========================================
+
+ /**
+ * 현재 [selection] 이 가리키는 텍스트를 평문으로 추출 — 복사 액션의 소스.
+ *
+ * 읽기 전용 질의다 ([computeIsCurrentPageContentEmpty] 가 [EditorEngine.queryCaretScreenPosition]
+ * 을 부르는 것과 같은 급 — Document/Cursor/Selection 어느 것도 갱신하지 않는다).
+ * `selection.isCollapsed` 면 빈 문자열.
+ */
+ fun selectedText(): String = editorEngine.extractSelectedText(_document.value, _selection.value)
+
+ /**
+ * 텍스트 컨텍스트 메뉴를 닫고, 비-collapsed 선택이면 collapse 한다.
+ *
+ * element 선택 성립 전이·InputMode 전환(TextInput ↔ 그 밖) 두 site 의 단일 진입점 — 다른
+ * 편집 대상으로 옮겨갈 때 이전 텍스트 선택·메뉴가 잔존하지 않도록 [deleteCurrentPage] 류
+ * VM 메서드처럼 [dispatch] 를 감싼다. 이미 collapsed 면 [EditorCommand.CollapseSelection] 을
+ * dispatch 하지 않는다 — Undo 기록 여부와 무관하게 무의미한 호출을 생략한다.
+ */
+ fun collapseSelectionIfActive() {
+ textContextMenu.dismiss()
+ if (!_selection.value.isCollapsed) {
+ dispatch(EditorCommand.CollapseSelection)
+ }
  }
 
  // ========================================
@@ -1110,6 +1151,7 @@ class EditorViewModel(
  _cursor.value = result.cursor
  _selection.value = result.selection
  _lastOutcome.value = result.outcome
+ textContextMenu.applyOutcome(result.outcome)
  logPromotionFailureIfAny(result.outcome)
  logPromotionSuccessIfAny(result.outcome, previousDocument, result.document)
  logStructuralFailureIfAny(result.outcome)
