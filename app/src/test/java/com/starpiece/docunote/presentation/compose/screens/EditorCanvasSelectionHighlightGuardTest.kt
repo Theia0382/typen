@@ -1,0 +1,231 @@
+package com.starpiece.docunote.presentation.compose.screens
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.RectPx
+import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
+import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 실 production [EditorCanvas] 를 Robolectric 에 호스팅해 [SelectionLayer][com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer]
+ * 배치·[CursorLayer][com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer] 숨김(P20)·
+ * `HandwritingInput` 게이팅(P4)을 봉인하는 guard-first 테스트.
+ *
+ * `resolveSelectionBounds` stub 이 반환하는 rect 가 [RecordingPositionCalculator] 로 실제 흘러
+ * `documentToScreenRect` 인자로 기록됨을 단언해, 하이라이트가 EditorCanvas 가 hoist 한 fragment 를
+ * 공유 좌표 경로([SelectionLayer.computeSelectionScreenRects])로 실제 소비했음을 확인한다.
+ *
+ * **pre-fix RED**: EditorCanvas 시그니처(파라미터)만 선반영되고 `SelectionLayer` 배치·caret 숨김
+ * 게이트가 아직 결선되지 않은 상태에서는 [SelectionLayerTestTags.SELECTION_CANVAS] 노드가
+ * 존재하지 않아 첫 테스트가 실패한다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33])
+class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val viewportWidth = 2000
+    private val viewportHeight = 1400
+
+    @Test
+    fun textInput_nonCollapsedSelection_showsHighlight_hidesCaret_flowsSharedRect() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+        val stubRect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L)
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubSelectionBounds =
+            listOf(SelectionFragment(pageId = page.id, rects = listOf(stubRect)))
+
+        val recordingCalculator = RecordingPositionCalculator(density = 1.0f)
+
+        host(
+            document = document,
+            inputMode = InputMode.TextInput,
+            layoutEngine = layoutEngine,
+            positionCalculator = recordingCalculator,
+            cursor = Cursor(paragraphId, 3),
+            selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3))
+        )
+
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
+        // 기록된 rect == stub fragment rect 전량 — 레이어가 fragment 를 공유 좌표 경로로 실제 흘렸음.
+        assertThat(recordingCalculator.documentToScreenRectCalls).containsExactly(stubRect)
+    }
+
+    @Test
+    fun textInput_collapsedSelection_showsCaret_hidesHighlight() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+        val cursor = Cursor(paragraphId, 0)
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubCaretPosition = CaretPosition(
+            pageId = page.id,
+            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
+            baselineOffsetEmu = 0L
+        )
+
+        host(
+            document = document,
+            inputMode = InputMode.TextInput,
+            layoutEngine = layoutEngine,
+            positionCalculator = RecordingPositionCalculator(density = 1.0f),
+            cursor = cursor,
+            selection = Selection(anchor = cursor, focus = cursor)
+        )
+
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
+    }
+
+    @Test
+    fun handwritingInput_nonCollapsedSelection_showsNeitherHighlightNorCaret() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubSelectionBounds = listOf(
+            SelectionFragment(
+                pageId = page.id,
+                rects = listOf(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+            )
+        )
+
+        host(
+            document = document,
+            inputMode = InputMode.HandwritingInput,
+            layoutEngine = layoutEngine,
+            positionCalculator = RecordingPositionCalculator(density = 1.0f),
+            cursor = null,
+            selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3))
+        )
+
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
+    }
+
+    // ==============================
+    // Harness
+    // ==============================
+
+    /** 실 [PositionCalculatorImpl] 위임 + [documentToScreenRect] 호출 인자 기록. */
+    private class RecordingPositionCalculator(density: Float) : PositionCalculator {
+        private val delegate = PositionCalculatorImpl(density)
+        val documentToScreenRectCalls = mutableListOf<RectEMU>()
+
+        override fun getDPI(): Float = delegate.getDPI()
+
+        override fun documentToScreenPixel(emuX: Long, emuY: Long): PointPx =
+            delegate.documentToScreenPixel(emuX, emuY)
+
+        override fun documentToScreenRect(rect: RectEMU): RectPx {
+            documentToScreenRectCalls.add(rect)
+            return delegate.documentToScreenRect(rect)
+        }
+    }
+
+    private fun host(
+        document: Document,
+        inputMode: InputMode,
+        layoutEngine: StubLayoutEngine,
+        positionCalculator: PositionCalculator,
+        cursor: Cursor?,
+        selection: Selection?
+    ) {
+        val viewportManager = ViewportManagerImpl()
+        val pipeline = NoOpRenderingPipeline()
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { viewportWidth.toDp() },
+                    height = with(density) { viewportHeight.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = inputMode,
+                    renderingPipeline = pipeline,
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    handwritingViewModel = null,
+                    cursor = cursor,
+                    editorViewModel = null,
+                    layoutEngine = layoutEngine,
+                    selection = selection,
+                    shapeViewModel = null,
+                    imageViewModel = null,
+                    elementControllers = null,
+                    shapeRenderer = null,
+                    imageRenderer = null,
+                    modifier = Modifier
+                        .requiredSize(
+                            width = with(density) { viewportWidth.toDp() },
+                            height = with(density) { viewportHeight.toDp() }
+                        )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    private fun buildDocument(id: DocumentId = DocumentId.generate()): Document {
+        val run = Run(id = RunId.generate(), text = "Hello", format = SimpleTextFormat().toTextFormat())
+        val paragraph = Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(), runs = listOf(run))
+        val flow = TextFlow(paragraphs = listOf(paragraph))
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(pageSize = PageSize.A4, margins = PageMargins.DEFAULT_40MM),
+            overlays = emptyList(),
+            flow = flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = id, pages = listOf(page), metadata = null)
+    }
+}

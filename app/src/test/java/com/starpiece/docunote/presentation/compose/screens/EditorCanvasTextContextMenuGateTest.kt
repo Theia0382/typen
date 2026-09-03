@@ -1,0 +1,242 @@
+package com.starpiece.docunote.presentation.compose.screens
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * T-P5 — [EditorCanvas] 안 텍스트 context menu Popup 게이트 검증. `Selection`/`Caret` 두 anchor
+ * 경로 수렴([com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors]),
+ * `HandwritingInput` 게이팅(P4), 빈 액션 목록 미표시를 실 [EditorCanvas] 호스팅으로 확인한다.
+ *
+ * @see EditorCanvas
+ * @see com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33])
+class EditorCanvasTextContextMenuGateTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val viewportWidth = 2000
+    private val viewportHeight = 1400
+    private val copyLabel = "복사"
+    private val pasteLabel = "붙여넣기"
+
+    @Test
+    fun selectionRequest_nonCollapsedSelection_showsCopy() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubSelectionBounds = listOf(
+            SelectionFragment(
+                pageId = page.id,
+                rects = listOf(RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L))
+            )
+        )
+
+        host(
+            document = document,
+            inputMode = InputMode.TextInput,
+            layoutEngine = layoutEngine,
+            cursor = Cursor(paragraphId, 3),
+            selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3)),
+            textContextMenuRequest = TextContextMenuRequest.Selection,
+            textContextMenuActions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste)
+        )
+
+        composeTestRule.onNodeWithText(copyLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun caretRequest_pasteOnlyActions_showsPasteNotCopy() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+        val cursor = Cursor(paragraphId, 0)
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubCaretPosition = CaretPosition(
+            pageId = page.id,
+            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
+            baselineOffsetEmu = 0L
+        )
+
+        host(
+            document = document,
+            inputMode = InputMode.TextInput,
+            layoutEngine = layoutEngine,
+            cursor = cursor,
+            selection = Selection(anchor = cursor, focus = cursor),
+            textContextMenuRequest = TextContextMenuRequest.Caret,
+            textContextMenuActions = listOf(TextContextMenuAction.Paste)
+        )
+
+        composeTestRule.onNodeWithText(pasteLabel).assertIsDisplayed()
+        composeTestRule.onNodeWithText(copyLabel).assertDoesNotExist()
+    }
+
+    @Test
+    fun handwritingInput_selectionRequest_showsNothing() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubSelectionBounds = listOf(
+            SelectionFragment(
+                pageId = page.id,
+                rects = listOf(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+            )
+        )
+
+        host(
+            document = document,
+            inputMode = InputMode.HandwritingInput,
+            layoutEngine = layoutEngine,
+            cursor = null,
+            selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3)),
+            textContextMenuRequest = TextContextMenuRequest.Selection,
+            textContextMenuActions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste)
+        )
+
+        composeTestRule.onNodeWithText(copyLabel).assertDoesNotExist()
+        composeTestRule.onNodeWithText(pasteLabel).assertDoesNotExist()
+    }
+
+    @Test
+    fun emptyActions_selectionRequest_showsNothing() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubSelectionBounds = listOf(
+            SelectionFragment(
+                pageId = page.id,
+                rects = listOf(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+            )
+        )
+
+        host(
+            document = document,
+            inputMode = InputMode.TextInput,
+            layoutEngine = layoutEngine,
+            cursor = Cursor(paragraphId, 3),
+            selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3)),
+            textContextMenuRequest = TextContextMenuRequest.Selection,
+            textContextMenuActions = emptyList()
+        )
+
+        composeTestRule.onNodeWithText(copyLabel).assertDoesNotExist()
+        composeTestRule.onNodeWithText(pasteLabel).assertDoesNotExist()
+    }
+
+    // ==============================
+    // Harness
+    // ==============================
+
+    private fun host(
+        document: Document,
+        inputMode: InputMode,
+        layoutEngine: StubLayoutEngine,
+        cursor: Cursor?,
+        selection: Selection?,
+        textContextMenuRequest: TextContextMenuRequest?,
+        textContextMenuActions: List<TextContextMenuAction>
+    ) {
+        val viewportManager = ViewportManagerImpl()
+        val pipeline = NoOpRenderingPipeline()
+        val positionCalculator = PositionCalculatorImpl(screenDensity = 1.0f)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { viewportWidth.toDp() },
+                    height = with(density) { viewportHeight.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = inputMode,
+                    renderingPipeline = pipeline,
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    handwritingViewModel = null,
+                    cursor = cursor,
+                    editorViewModel = null,
+                    layoutEngine = layoutEngine,
+                    selection = selection,
+                    textContextMenuRequest = textContextMenuRequest,
+                    textContextMenuActions = textContextMenuActions,
+                    shapeViewModel = null,
+                    imageViewModel = null,
+                    elementControllers = null,
+                    shapeRenderer = null,
+                    imageRenderer = null,
+                    modifier = Modifier
+                        .requiredSize(
+                            width = with(density) { viewportWidth.toDp() },
+                            height = with(density) { viewportHeight.toDp() }
+                        )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    private fun buildDocument(id: DocumentId = DocumentId.generate()): Document {
+        val run = Run(id = RunId.generate(), text = "Hello", format = SimpleTextFormat().toTextFormat())
+        val paragraph = Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(), runs = listOf(run))
+        val flow = TextFlow(paragraphs = listOf(paragraph))
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(pageSize = PageSize.A4, margins = PageMargins.DEFAULT_40MM),
+            overlays = emptyList(),
+            flow = flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = id, pages = listOf(page), metadata = null)
+    }
+}

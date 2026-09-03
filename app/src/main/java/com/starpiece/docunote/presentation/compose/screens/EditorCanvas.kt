@@ -37,6 +37,7 @@ import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
+import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -45,6 +46,8 @@ import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.DpiConstants
@@ -56,11 +59,16 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
+import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
+import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
+import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
+import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
@@ -277,6 +285,25 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   hub 로 위임 (이미지 crop 편집 진입 보조 경로).
  * @param onSelectedElementDismiss context menu 비-삭제 닫기 (외부 tap 등) hub callback.
  *   EditorScreen 의 닫기 hub 로 위임.
+ * @param selection 현재 텍스트 selection (nullable — null/[Selection.isCollapsed] 시 하이라이트·
+ *   메뉴 anchor 산출 0). 본 Composable 이 화면 [layoutEngine] 으로 selection fragment 를 질의하는
+ *   유일 입력 식별자다 (P23 — ViewModel 파생 기하를 두지 않는다).
+ * @param textContextMenuRequest 텍스트 context menu 표시 신호. [TextContextMenuRequest.Selection]
+ *   이면 selection fragment 전체를, [TextContextMenuRequest.Caret] 이면 [cursor] 위치의 caret rect
+ *   를 anchor 로 [TextContextMenu] Popup 을 표시한다. null 이면 미표시.
+ * @param textContextMenuActions 텍스트 context menu 에 노출할 액션 목록. 빈 목록이면
+ *   [textContextMenuRequest] 가 non-null 이어도 Popup 을 그리지 않는다.
+ * @param isTextContextMenuActionEnabled 항목별 실행 가능 여부 술어 — [TextContextMenu] 로 그대로
+ *   전달된다. 클립보드에 텍스트가 없을 때 붙여넣기 항목을 흐리게 표시 + tap 무시하는 정책의
+ *   근원 술어를 EditorScreen 이 내려보낸다. default 는 전 항목 활성.
+ * @param onTextContextMenuAction 텍스트 context menu 활성 항목 tap hub callback (event up, dispatch
+ *   직접 호출 금지).
+ * @param onTextContextMenuDismiss 텍스트 context menu 닫기(외부 tap 등) hub callback. 메뉴만 닫고
+ *   selection 은 유지한다.
+ * @param onTextSelectionDispatching [EditorInputLayer] 의 `TextLongPress`→`SelectWordAt` dispatch
+ *   **직전** 호출되는 IME 동기 callback (composing 확정). default `{}`.
+ * @param onTextSelectionDispatched 같은 dispatch **직후** 호출되는 IME 동기 callback (buffer
+ *   reset). default `{}`.
  * @param pageJumpRequest 사이드바 등 외부에서 하향하는 페이지 전환 단발 요청 (null = 요청 없음).
  *   non-null 시 대상 페이지를 viewport 세로 중앙에 배치([ViewportCalculator.computePageJumpTransform])
  *   하고 [onPageJumpHandled] 로 소비를 통지한다 — transform 소유는 본 Composable 이 계속 보유한다
@@ -331,6 +358,14 @@ fun EditorCanvas(
     onSelectedElementDelete: () -> Unit = {},
     onSelectedElementCrop: () -> Unit = {},
     onSelectedElementDismiss: () -> Unit = {},
+    selection: Selection? = null,
+    textContextMenuRequest: TextContextMenuRequest? = null,
+    textContextMenuActions: List<TextContextMenuAction> = emptyList(),
+    isTextContextMenuActionEnabled: (TextContextMenuAction) -> Boolean = { true },
+    onTextContextMenuAction: (TextContextMenuAction) -> Unit = {},
+    onTextContextMenuDismiss: () -> Unit = {},
+    onTextSelectionDispatching: () -> Unit = {},
+    onTextSelectionDispatched: () -> Unit = {},
     pageJumpRequest: PageId? = null,
     onPageJumpHandled: () -> Unit = {},
     onCurrentPageChanged: (PageId) -> Unit = {},
@@ -347,6 +382,29 @@ fun EditorCanvas(
             target = RenderTarget.Screen,
             dpi = dpi
         )
+    }
+
+    // ============================================================================
+    // 선택 fragment 화면 layoutEngine 질의 hoist (P23) — SelectionLayer 하이라이트 배치와 텍스트
+    //   context menu 의 Selection anchor 산출이 이 한 값을 공유한다. selection 이 null/collapsed
+    //   이거나 [layoutEngine] 이 아직 없으면 빈 list(하이라이트·anchor 모두 미표시). 정렬은 domain
+    //   helper([orderSelectionByDocumentPosition])에 위임 — cross-paragraph anchor/focus 순서를
+    //   이 Composable 이 직접 비교하지 않는다.
+    // ============================================================================
+    val selectionFragments = remember(selection, document, layoutEngine) {
+        val sel = selection
+        if (sel == null || sel.isCollapsed || layoutEngine == null) {
+            emptyList()
+        } else {
+            val ordered = orderSelectionByDocumentPosition(document, sel)
+            layoutEngine.resolveSelectionBounds(
+                document,
+                ordered.start.paragraphId,
+                ordered.start.charOffset,
+                ordered.end.paragraphId,
+                ordered.end.charOffset
+            )
+        }
     }
 
     // ============================================================================
@@ -892,12 +950,26 @@ fun EditorCanvas(
             // / ImageViewModel.selectedImageElement SSoT).
             when (inputMode) {
                 is InputMode.TextInput -> {
+                    // SelectionLayer (Z=2.8, CursorLayer 의 형제·바로 앞 배치) — 선택 하이라이트.
+                    //   fragments 는 본문 상단에서 hoist 한 [selectionFragments] 그대로 소비 —
+                    //   좌표 산식은 전량 SelectionLayer 위임(이 블록 안 산식 0).
+                    if (selectionFragments.isNotEmpty()) {
+                        SelectionLayer(
+                            fragments = selectionFragments,
+                            pageViewports = viewportPages,
+                            positionCalculator = positionCalculator,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(2.8f)
+                        )
+                    }
                     // CursorLayer (Z=3, top — ShapeLayer / ImageLayer 핸들 위에 paint).
                     //   [LayoutEngine.resolveCaretPosition] → page-local EMU rect → content space
                     //   pixel 변환 → blinking caret 표시. graphicsLayer transform 영역 안 → zoom
                     //   시 caret 도 page 따라감. defensive guard — cursor / layoutEngine 모두
-                    //   non-null 시 진입.
-                    if (cursor != null && layoutEngine != null) {
+                    //   non-null 시 진입. [selectionFragments.isEmpty()] 게이트(P20) — 비-collapsed
+                    //   선택 하이라이트가 보이는 동안 깜빡이는 caret 을 동시에 그리지 않는다.
+                    if (cursor != null && layoutEngine != null && selectionFragments.isEmpty()) {
                         CursorLayer(
                             cursor = cursor,
                             document = document,
@@ -1095,6 +1167,8 @@ fun EditorCanvas(
                 transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y },
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,
+                onTextSelectionDispatching = onTextSelectionDispatching,
+                onTextSelectionDispatched = onTextSelectionDispatched,
                 // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로
                 //   본 Composable 의 transformState 를 갱신 (1-finger pan + 2-finger zoom + pan 공통 경로).
                 //   transformStateProvider lambda 가 매 프레임 fresh read 하므로 closure stale capture 0.
@@ -1195,6 +1269,67 @@ fun EditorCanvas(
                             }
                         },
                         onDismiss = { onSelectedElementDismiss() }
+                    )
+                }
+            }
+        }
+
+        // ============================================================================
+        // 텍스트 context menu Popup — 선택 fragment 경로 / caret 경로가 [textContextMenuAnchors]
+        //   (D2=C, §2.4.4)로 수렴한다. 두 경로 모두 같은 [layoutEngine] 인스턴스(P23)에서 rect 를
+        //   얻고, [InputCoordinateResolver.pageLocalEmuToScreenPx] 의 pageId 키 overload 로
+        //   viewport-local px 로 forward 한다 — 선택 element context menu 블록과 동일한
+        //   정의(anchor helper) / 산출(이 블록) / 재기준(Popup provider) 3단 구조.
+        //
+        // TextInput 게이트 — SelectionLayer 하이라이트와 같은 InputMode 조건(P4 결합) — "하이라이트
+        //   없이 메뉴만" 표시되는 상태를 만들지 않는다. [textContextMenuActions] 가 빈 목록이면
+        //   (예: EditorScreen 이 아직 항목을 구성하지 못한 프레임) Popup 을 그리지 않는다.
+        // ============================================================================
+        val textMenuRequest = textContextMenuRequest
+        if (textMenuRequest != null && inputMode is InputMode.TextInput && textContextMenuActions.isNotEmpty()) {
+            val textMenuRects: List<PageAnchoredRect> = when (textMenuRequest) {
+                TextContextMenuRequest.Selection ->
+                    selectionFragments.flatMap { fragment ->
+                        fragment.rects.map { PageAnchoredRect(fragment.pageId, it) }
+                    }
+                TextContextMenuRequest.Caret ->
+                    if (cursor != null && layoutEngine != null) {
+                        layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
+                            ?.let { listOf(PageAnchoredRect(it.pageId, it.rect)) }
+                            ?: emptyList()
+                    } else {
+                        emptyList()
+                    }
+            }
+            val textMenuAnchors = textContextMenuAnchors(textMenuRects)
+            if (textMenuAnchors != null) {
+                val (topAnchor, bottomAnchor) = textMenuAnchors
+                val textMenuAnchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+                    document = document,
+                    pageId = topAnchor.pageId,
+                    anchor = topAnchor.point,
+                    dpi = dpi,
+                    transformStateProvider = { transformState },
+                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
+                )
+                val textMenuAnchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+                    document = document,
+                    pageId = bottomAnchor.pageId,
+                    anchor = bottomAnchor.point,
+                    dpi = dpi,
+                    transformStateProvider = { transformState },
+                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
+                )
+                if (textMenuAnchorScreenPx != null && textMenuAnchorBottomScreenPx != null) {
+                    TextContextMenu(
+                        anchorScreenPx = textMenuAnchorScreenPx,
+                        anchorBottomScreenPx = textMenuAnchorBottomScreenPx,
+                        actions = textContextMenuActions,
+                        onAction = onTextContextMenuAction,
+                        onDismiss = onTextContextMenuDismiss,
+                        isActionEnabled = isTextContextMenuActionEnabled
                     )
                 }
             }
