@@ -87,4 +87,32 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         assertThat(neighbor).isNull()
         assertThat(logger.debugs).isEmpty()
     }
+
+    /**
+     * `resolved`/`reconciled` 두 필드가 실제로 다른 값을 찍는 형상 — `LayoutEngineImplVerticalNeighborTest`
+     * AC7b 와 같은 조립(이음매 비말단 경계 char 5, `[5,4]`). goal X 0 은 line 1 시작(offset 5)으로
+     * 먼저 풀리지만(`resolved`), 그 line 이 middleChild 구조 귀속과 불일치해
+     * `reconcileCharOffsetWithDisplayPage` 가 lastChild 의 raw 구간으로 7 까지 보정한다
+     * (`reconciled`). 두 필드가 항상 같은 값을 두 번 찍어도 GREEN 인 위 `T-13f - Down with a
+     * neighbor logs one VerticalNeighbor entry matching the returned value` 의 사각을 메운다.
+     */
+    @Test
+    fun `T-13f - a seam correction logs a resolved offset distinct from the reconciled one`() {
+        var capturedBreakerB: ILineBreaker? = null
+        val chain = LayoutEngineV2Fixtures.crossGridEmptyEntryChain(
+            p2LayoutUnderB = { segmentedLineLayout(it, List(2) { 50_000L }, charSplits = listOf(5, 4)) },
+            breakerBDecorator = { breaker -> capturedBreakerB = breaker; breaker }
+        )
+        val logger = RecordingLogger()
+        val engine = newEngine(capturedBreakerB!!, logger)
+
+        val neighbor = engine.resolveVerticalNeighbor(chain.document, chain.p2.id, 0, VerticalDirection.Down, 0L)
+
+        assertThat(neighbor).isNotNull()
+        assertThat(neighbor!!.lineIndex).isEqualTo(1)
+        assertThat(neighbor.charOffset).isEqualTo(7)
+        assertThat(logger.debugs).hasSize(1)
+        val message = logger.debugs.single().message
+        assertThat(message).contains("resolved=5 reconciled=7")
+    }
 }

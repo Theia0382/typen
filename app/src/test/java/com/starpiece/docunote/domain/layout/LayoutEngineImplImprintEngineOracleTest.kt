@@ -19,8 +19,9 @@ import org.junit.Test
  * 커서가 어떻게 전진하는지를 특성화한다.
  *
  * 오라클 리터럴은 이 클래스가 재계산하지 않는다 — 발산 격자 산술의 독립 손계산 값을 그대로
- * 박아 넣은 회귀 봉인이며, 편집 엔진의 참조 재바인딩이 이 값들을 바꾸지 않아야 한다는 사실을
- * 지금 시점에 고정한다.
+ * 박아 넣은 회귀 봉인이며, 편집 엔진의 참조 재바인딩이 이 값들을 바꾸지 않는다는 사실을
+ * 고정한다. 재바인딩 전 산식에서는 `(p2,5)` 위 첫 Down 이 이음매 char 7 로 보정 착지하지 않고
+ * offset 5 에 고정돼 정체했다 — `T-11a` 가 그 회귀를 봉인한다.
  */
 class LayoutEngineImplImprintEngineOracleTest {
 
@@ -52,6 +53,7 @@ class LayoutEngineImplImprintEngineOracleTest {
         )
         val editorB = EditorEngineImpl(layoutEngine = chain.engineB)
         val cursor = Cursor(chain.p2.id, 5)
+        assertThat(chain.engineA.locateVisualLine(chain.document, chain.p2.id, 5)!!.lineIndex).isEqualTo(1)
 
         val down1 = editorB.execute(chain.document, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = 0L))
         assertThat(down1.outcome).isEqualTo(ExecutionOutcome.Success)
@@ -63,7 +65,7 @@ class LayoutEngineImplImprintEngineOracleTest {
             down1.document,
             down1.cursor,
             Selection.collapsed(down1.cursor),
-            moveDown(goalXInContent = down1.goalXInContent)
+            moveDown(goalXInContent = 0L)
         )
         assertThat(down2.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down2.cursor.paragraphId).isEqualTo(chain.p2.id)
@@ -118,12 +120,14 @@ class LayoutEngineImplImprintEngineOracleTest {
         )
         val editorB = EditorEngineImpl(layoutEngine = chain.engineB)
 
+        assertThat(chain.engineA.locateVisualLine(chain.document, chain.p2.id, 7)!!.lineIndex).isEqualTo(2)
         val upCursor = Cursor(chain.p2.id, 7)
         val up = editorB.execute(chain.document, upCursor, Selection.collapsed(upCursor), moveUp(goalXInContent = 0L))
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.paragraphId).isEqualTo(chain.p2.id)
         assertThat(up.cursor.charOffset).isEqualTo(6)
         assertThat(editorB.queryCaretScreenPosition(up.document, up.cursor)!!.pageId).isEqualTo(chain.middleChild.id)
+        assertThat(chain.engineA.locateVisualLine(up.document, chain.p2.id, 6)!!.lineIndex).isEqualTo(1)
 
         val downCursor = Cursor(chain.p1.id, 0)
         val down = editorB.execute(chain.document, downCursor, Selection.collapsed(downCursor), moveDown(goalXInContent = 0L))

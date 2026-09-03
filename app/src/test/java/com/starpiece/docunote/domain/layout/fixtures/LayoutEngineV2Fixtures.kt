@@ -329,10 +329,12 @@ internal object LayoutEngineV2Fixtures {
      * @param trailingPageParagraphTexts 비어있지 않으면 chain 뒤에 각 텍스트를 단일 line 으로
      *        가진 [PermanentPage] 1개를 추가한다 (breakerA·breakerB 양쪽에 등록)
      * @param breakerBDecorator `engineB` 의 [ILineBreaker] 를 감싼다 (기본값 항등)
-     * @return chain 조립 결과 — [CrossGridEmptyEntryChain.engineB] 는 발산 격자로 조회하는 냉
-     *         엔진, [CrossGridEmptyEntryChain.middleChild] / [CrossGridEmptyEntryChain.lastChild]
-     *         는 그 위에서 관측된 자식 [EphemeralPage] 2개, [CrossGridEmptyEntryChain.trailingPage]
-     *         는 [trailingPageParagraphTexts] 가 비어있지 않을 때만 채워지는 후속 [PermanentPage].
+     * @return chain 조립 결과 — [CrossGridEmptyEntryChain.engineA] 는 `p2` 를 `[4,3,2]` 격자로
+     *         등록해 [document] 를 각인한 warm 엔진, [CrossGridEmptyEntryChain.engineB] 는 발산
+     *         격자로 조회하는 냉 엔진, [CrossGridEmptyEntryChain.middleChild] /
+     *         [CrossGridEmptyEntryChain.lastChild] 는 그 위에서 관측된 자식 [EphemeralPage] 2개,
+     *         [CrossGridEmptyEntryChain.trailingPage] 는 [trailingPageParagraphTexts] 가 비어있지
+     *         않을 때만 채워지는 후속 [PermanentPage].
      */
     fun crossGridEmptyEntryChain(
         p2LayoutUnderB: (Paragraph) -> ParagraphLineLayout = { segmentedLineLayout(it, listOf(50_000L)) },

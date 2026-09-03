@@ -4387,10 +4387,9 @@ class LayoutEngineImpl(
      * identity 와 `contentArea` 가 캐시된 entry 의 산출 원본과 일치할 때만 캐시 값을 신뢰하고,
      * 그 외(부재 · 다른 `flow` 인스턴스 · 다른 `contentArea`)에는 [computeAndCachePermanentPageLayout]
      * 으로 동기 재산출한다. 이 자기 검증이 호출자의 무효화 규율에 기대지 않고 정합을 보장한다 —
-     * 재생성 뒤 편집 엔진과 렌더 엔진의 세대가 갈리는 경우([EditorEngineImpl] 이 붙든 편집
-     * 엔진과 다른 [LayoutEngineImpl] 인스턴스가 같은 [Document] 를 질의하는 경우)를 포함해,
-     * 어느 [LayoutEngineImpl] 인스턴스가 어느 시점의 [Document] 를 질의하든 반환되는 metric 은
-     * 그 질의 시점의 그 페이지에서 산출된 값이다.
+     * 재생성 직후 첫 composition 1프레임 · 매체 export 스택처럼 다른 [LayoutEngineImpl] 인스턴스가
+     * 같은 [Document] 를 질의하는 경우를 포함해, 어느 [LayoutEngineImpl] 인스턴스가 어느 시점의
+     * [Document] 를 질의하든 반환되는 metric 은 그 질의 시점의 그 페이지에서 산출된 값이다.
      *
      * # idempotent
      *
