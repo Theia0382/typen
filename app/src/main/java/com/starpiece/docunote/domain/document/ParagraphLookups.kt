@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 
 /**
- * [Paragraph] 의 Run-level lookup 확장 함수 — SSoT 유틸리티.
+ * [Paragraph] 의 Run-level lookup·문단 텍스트 확장 함수 — SSoT 유틸리티.
  *
  * # 배경 (DRY 추출)
  *
@@ -12,11 +12,13 @@ import com.starpiece.docunote.domain.document.model.Run
  * EditorViewModel (Application), EditorScreen (Presentation) 등 여러 레이어에서 동일하게
  * 필요합니다. 레이어 간 중복을 제거하기 위해 Domain Layer 의 공용 확장 함수로 추출합니다.
  *
- * # 사용처
+ * # 사용처 (findRunAtOffset)
  *
  * - **EditorEngineImpl.insertIntoParagraph**: cursor 위치의 Run 검색 (overrideFormat 분기 시)
  * - **EditorViewModel.consumePendingFormat**: base format 결정 (pending format 소비 시)
  * - **EditorScreen.deriveFormattingViewState**: toolbar 서식 상태 표시
+ *
+ * plainText() 의 사용처는 단어 경계 탐색(WordBoundaryResolver)과 선택 텍스트 추출(SelectionText)이다.
  *
  * # invariant 가정
  *

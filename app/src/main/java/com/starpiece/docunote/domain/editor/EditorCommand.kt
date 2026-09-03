@@ -155,6 +155,8 @@ sealed interface EditorCommand {
      * [pageId] + page-local EMU 만 싣습니다 (화면 좌표 → page-local 변환은 presentation
      * 어댑터 책임).
      *
+     * editor Spec §24.1.
+     *
      * @property pageId 히트 테스트 대상 [PageId].
      * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
      */
@@ -165,6 +167,8 @@ sealed interface EditorCommand {
      *
      * anchor = focus = 현재 cursor 로 selection 을 재설정합니다. element 선택 전이·InputMode
      * 전환 시 활성 텍스트 selection 을 걷어내는 단일 진입점입니다.
+     *
+     * editor Spec §24.5.
      */
     data object CollapseSelection : EditorCommand
 

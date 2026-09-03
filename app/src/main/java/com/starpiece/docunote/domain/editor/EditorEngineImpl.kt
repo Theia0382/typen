@@ -12,7 +12,6 @@ import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.findPreviousNonEmptyFlowPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
-import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -30,6 +29,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
@@ -94,6 +94,14 @@ const val SELECT_WORD_AT_UNRESOLVABLE_REASON = "SelectWordAt target unresolvable
  *   - §6.3 [clampFocusToAnchorOwnerPermanentPage] — cross-PermanentPage selection 차단.
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
+ *
+ * spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 붙여넣기 전용 caret 배치):
+ *   - §24.1 [executeSelectWordAt] — [isPointOnGlyphAt] 로 글자 위 판별 후 [WordBoundaryResolver]
+ *     위임 단어 경계 조회 + selection 확립, 단어 부재 시 caret 배치
+ *     ([ExecutionOutcome.WordAbsentCaretPlaced]).
+ *   - §24.2 [extractSelectedText] — [SelectionText] 위임 선택 plain text 추출.
+ *   - §24.5 [executeCollapseSelection] — selection 을 collapsed cursor 로 되돌림 (context menu
+ *     dismiss 등).
  *
  * spec §8.1 + §4.1 변형:
  *   - §8.1 [executeInsertNewPageAfter] — anchor 페이지 직후에 빈 PermanentPage 삽입.
@@ -431,6 +439,8 @@ class EditorEngineImpl(
      *     본 명령들은 stack 자체를 조작하므로 push 시 무한 loop / 부정합 발생.
      *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — cursor / selection
      *     만 변경, Document mutation 0. Undo/Redo 대상이 아님 (사용자 액션 직관 정합).
+     *   - [EditorCommand.SelectWordAt] / [EditorCommand.CollapseSelection] — selection 만
+     *     변경, Document mutation 0. 위와 동일 사유로 push 0.
      *
      * - **push 1** (mutation 발생 가능 명령):
      *   - [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
@@ -454,6 +464,8 @@ class EditorEngineImpl(
      *   - [ExecutionOutcome.MergeFailed] — Merge atomic transaction 실패, Document 무변동.
      *   - [ExecutionOutcome.DeletePageFailed] — DeletePage atomic transaction 실패, Document
      *     무변동.
+     *   - [ExecutionOutcome.WordSelected] — selection 만 변경, Document 무변동.
+     *   - [ExecutionOutcome.WordAbsentCaretPlaced] — cursor 만 변경, Document 무변동.
      *
      * @param command dispatch 된 [EditorCommand].
      * @param outcome [execute] 결과의 [ExecutionOutcome].
@@ -501,9 +513,9 @@ class EditorEngineImpl(
      * 사용자가 개별 동작 단위로 Undo 할 수 있도록 합니다.
      *
      * push 대상이 아닌 command (Undo / Redo / RollbackToSnapshot / MoveCursor /
-     * ExtendSelection) 는 [shouldRecordUndo] 에서 이미 걸러지므로 본 함수에 도달하지
-     * 않습니다. 방어적으로 false 를 반환합니다 (만약 도달하더라도 별도 entry 로 push —
-     * 안전 방향).
+     * ExtendSelection / SelectWordAt / CollapseSelection) 는 [shouldRecordUndo] 에서 이미
+     * 걸러지므로 본 함수에 도달하지 않습니다. 방어적으로 false 를 반환합니다 (만약
+     * 도달하더라도 별도 entry 로 push — 안전 방향).
      *
      * @param command 판정 대상 [EditorCommand].
      * @return true 이면 debounce 대상 (연속 push 시 skip 가능), false 이면 별도 entry 생성.
@@ -4547,10 +4559,6 @@ class EditorEngineImpl(
             )
         }
     }
-
-    // orderSelectionByDocumentPosition / absoluteParagraphIndex / OrderedSelection 은
-    // domain/editor/SelectionOrdering.kt 로 승격됨 (소비자가 querySelectionBounds 외에도
-    // extractSelectedText·EditorCanvas 질의로 늘어 top-level 공유 함수가 필요해짐).
 
     // =================================================================================
     // Composing group 위임 — UndoStack 의 group API 를 EditorEngine 표면에 노출

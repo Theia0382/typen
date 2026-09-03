@@ -139,6 +139,20 @@ class EditorViewModelTextSelectionTest {
  }
 
  @Test
+ fun `collapseSelectionIfActive dismisses the Caret request without dispatch when selection collapsed`() {
+ // WordAbsentCaretPlaced 는 collapsed selection 을 반환한다(D2=C) — 이 축은 dismiss() 만으로
+ // 소거되어야 하며 CollapseSelection dispatch 는 발생하면 안 된다.
+ stubExecute(ExecutionOutcome.WordAbsentCaretPlaced, resultSelection = Selection.collapsed(initialCursor))
+ viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
+ assertEquals(TextContextMenuRequest.Caret, viewModel.textContextMenu.request.value)
+
+ viewModel.collapseSelectionIfActive()
+
+ assertNull(viewModel.textContextMenu.request.value)
+ verify(exactly = 0) { editorEngine.execute(any(), any(), any(), EditorCommand.CollapseSelection) }
+ }
+
+ @Test
  fun `setDocument clears the text context menu request`() {
  stubExecute(ExecutionOutcome.WordSelected)
  viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))

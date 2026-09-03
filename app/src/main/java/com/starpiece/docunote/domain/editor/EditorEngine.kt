@@ -15,9 +15,9 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * # 책임
  *
  * 본 인터페이스는 [EditorCommand] 의 dispatch / Undo / Redo, cursor / selection 의 화면 좌표
- * query / Hit Test 매핑, 재-layout 채택 시 협력자([LayoutEngine]) 참조 재바인딩의 7 메서드를
- * 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] / [Selection] 인스턴스로 반환됩니다
- * (immutable copy 패턴).
+ * query / Hit Test 매핑, 선택 텍스트 추출 질의, 재-layout 채택 시 협력자([LayoutEngine]) 참조
+ * 재바인딩의 8 메서드를 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] / [Selection]
+ * 인스턴스로 반환됩니다 (immutable copy 패턴).
  *
  * # 단일 transaction 정책
  *
@@ -160,6 +160,8 @@ interface EditorEngine {
      *
      * [selection] 이 [Selection.isCollapsed] 이면 빈 문자열을 반환합니다. cross-paragraph
      * selection 은 문단 경계를 `"\n"` 으로 join 합니다.
+     *
+     * editor Spec §24.2 / §13.5(Inbound).
      *
      * @param document 현재 [Document] 인스턴스.
      * @param selection 추출 대상 [Selection].

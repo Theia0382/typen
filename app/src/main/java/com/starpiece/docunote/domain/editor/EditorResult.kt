@@ -159,6 +159,8 @@ sealed interface ExecutionOutcome {
      * [EditorCommand.SelectWordAt] 의 결과 — 히트 지점의 단어를 selection 으로 설정함.
      *
      * cursor 는 단어 끝(focus)에 위치하고, selection 은 단어 경계 `[start, end)` 범위입니다.
+     *
+     * editor Spec §24.1 결과 갈래.
      */
     data object WordSelected : ExecutionOutcome
 
@@ -167,6 +169,8 @@ sealed interface ExecutionOutcome {
      *
      * 공백 · 구두점 · 빈 문단 위 long-press, 또는 히트 지점이 실제 글자 box 밖(마지막 줄
      * 아래 · 줄 끝 오른쪽 등)인 경우입니다. selection 은 그 지점에서 collapse 됩니다.
+     *
+     * editor Spec §24.1 결과 갈래.
      */
     data object WordAbsentCaretPlaced : ExecutionOutcome
 }

@@ -23,6 +23,9 @@ internal object SelectionText {
      * 두 소유 PermanentPage 가 서로 다른 경우는 `CursorPolicy.crossPermanentSelectionAllowed
      * = false` 로 그런 selection 생성 자체가 차단되어 도달하지 않으므로 `""` 를 반환한다
      * (도달 불가 경로에 순회 로직을 두지 않는다).
+     *
+     * charOffset 은 각 문단 plain text 길이로 clamp 한 뒤 substring 한다 — LayoutEngine 의
+     * selection rect 클램프 계약(범위 밖 offset 방어)과 동형이다.
      */
     fun extract(document: Document, start: Cursor, end: Cursor): String {
         val (startOwner, startIndex) = document.findOwningPermanentPage(start.paragraphId) ?: return ""
@@ -30,7 +33,10 @@ internal object SelectionText {
 
         if (start.paragraphId == end.paragraphId) {
             val paragraph = startOwner.flow.paragraphs[startIndex]
-            return paragraph.plainText().substring(start.charOffset, end.charOffset)
+            val text = paragraph.plainText()
+            val startOffset = start.charOffset.coerceIn(0, text.length)
+            val endOffset = end.charOffset.coerceIn(0, text.length)
+            return text.substring(startOffset, endOffset)
         }
 
         if (startOwner.id != endOwner.id) return ""
@@ -40,8 +46,8 @@ internal object SelectionText {
             val paragraph = startOwner.flow.paragraphs[index]
             val text = paragraph.plainText()
             val slice = when (index) {
-                startIndex -> text.substring(start.charOffset)
-                endIndex -> text.substring(0, end.charOffset)
+                startIndex -> text.substring(start.charOffset.coerceIn(0, text.length))
+                endIndex -> text.substring(0, end.charOffset.coerceIn(0, text.length))
                 else -> text
             }
             if (index > startIndex) builder.append('\n')

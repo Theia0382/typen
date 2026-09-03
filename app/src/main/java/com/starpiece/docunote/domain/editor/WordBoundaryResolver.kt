@@ -41,6 +41,8 @@ internal data class WordRange(val start: Int, val endExclusive: Int)
  * `RuleBasedBreakIterator` 라 한자·가나처럼 사전 분절이 필요한 스크립트에서 두 구현이 갈릴
  * 수 있다. `Locale.ROOT` 고정은 이 편차를 줄이되 없애지 못한다 — 선택은 영속 상태가 아니므로
  * `.dnote` 저장 결과에는 영향이 없다.
+ *
+ * 산식의 규범은 editor Spec §24.1, 채택 근거는 ADR-0067.
  */
 internal object WordBoundaryResolver {
 
