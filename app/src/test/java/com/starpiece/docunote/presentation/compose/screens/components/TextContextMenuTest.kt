@@ -31,6 +31,7 @@ import org.robolectric.annotation.Config
  * | TCM-4 | 신호 null 전이 (닫힘) | 메뉴 conditional 소멸 |
  * | TCM-5 | isActionEnabled(Paste)=false | 붙여넣기 항목 disabled 렌더 + tap 무반응(D6) |
  * | TCM-6 | isActionEnabled 기본값(전 항목 true) | 붙여넣기 항목 enabled 렌더 |
+ * | TCM-7 | (대조군) actions = [Paste], isActionEnabled 기본값 상태에서 붙여넣기 tap | onAction(Paste) 1회 |
  *
  * # 테스트 환경
  *
@@ -191,5 +192,37 @@ class TextContextMenuTest : BaseTest() {
         }
 
         composeRule.onNodeWithText(pasteLabel).assertIsEnabled()
+    }
+
+    /**
+     * TCM-7 (대조군) — `isActionEnabled` 기본값(전 항목 활성) 상태에서 붙여넣기 항목을 tap 하면
+     * `onAction(Paste)` 가 정확히 1회 호출된다. TCM-5 의 "tap 이 무시되어 `onAction` 호출 0회"
+     * 단언이 disabled 처리 결과가 아니라 클릭 결선 자체의 부재로도 성립해버리는 vacuous 판정을
+     * 막는 대조군이다 — 이 테스트가 GREEN 이어야 TCM-5 의 0 회 단언이 disabled 축에서만
+     * 나온다고 말할 수 있다. D2=C 의 Caret 메뉴(붙여넣기 단독)의 실동작 경로를 직접 관측한다.
+     */
+    @Test
+    fun `tapping paste item invokes onAction with Paste when enabled`() {
+        var actioned: TextContextMenuAction? = null
+        var actionCount = 0
+
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Paste),
+                    onAction = {
+                        actioned = it
+                        actionCount++
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(pasteLabel).performClick()
+
+        assertThat(actioned).isEqualTo(TextContextMenuAction.Paste)
+        assertThat(actionCount).isEqualTo(1)
     }
 }

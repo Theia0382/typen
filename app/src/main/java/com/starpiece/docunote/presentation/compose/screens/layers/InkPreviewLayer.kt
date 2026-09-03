@@ -71,7 +71,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *
  * # SRP 분리
  *
- * [EditorInputLayer](stroke 경로) 는 *입력* (pointer event 추적 +
+ * [EditorInputLayer] (stroke 경로) 는 *입력* (pointer event 추적 +
  * AddOverlay dispatch) 만 책임진다 — 시각화는 책임 0. 시각화 책임은 본 [InkPreviewLayer]
  * 가 전담한다:
  *

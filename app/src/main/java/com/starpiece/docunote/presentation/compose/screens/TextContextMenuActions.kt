@@ -30,7 +30,7 @@ internal fun resolveTextContextMenuActions(kind: TextContextMenuRequest): List<T
  * `isActionEnabled` 술어로 전달되어, 클립보드에 텍스트 MIME 타입 데이터가 없을 때 붙여넣기
  * 항목을 흐리게 표시 + tap 무시로 처분한다(항목 제거가 아니다).
  *
- * editor Spec §24.4 — 표출 게이트 계약의 활성 여부 산출부.
+ * editor Spec §24.4 — "종류별 항목과 활성 여부" 조항의 활성 술어 산출부.
  */
 internal fun isTextContextMenuActionEnabled(
     action: TextContextMenuAction,

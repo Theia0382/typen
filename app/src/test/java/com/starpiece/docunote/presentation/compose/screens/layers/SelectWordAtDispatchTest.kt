@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
 import androidx.compose.ui.input.pointer.PointerType
+import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
@@ -68,7 +69,7 @@ class SelectWordAtDispatchTest : BaseTest() {
                 EditorCommand.SelectWordAt(pageId = expectedPageId, pointPageLocal = expectedPoint)
             )
         }
-        assert(onDispatchedCalls == 1) { "onDispatched must be called exactly once, was $onDispatchedCalls" }
+        assertThat(onDispatchedCalls).isEqualTo(1)
     }
 
     @Test
@@ -104,6 +105,6 @@ class SelectWordAtDispatchTest : BaseTest() {
         )
 
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
-        assert(onDispatchedCalls == 0) { "onDispatched must not be called on hit miss, was $onDispatchedCalls" }
+        assertThat(onDispatchedCalls).isEqualTo(0)
     }
 }

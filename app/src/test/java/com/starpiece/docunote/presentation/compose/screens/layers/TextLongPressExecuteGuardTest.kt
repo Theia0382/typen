@@ -24,6 +24,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -53,8 +54,8 @@ import org.robolectric.annotation.Config
  *
  * `TextLongPress` 분기가 비어 있던 상태(결선 이전)에서는 `editorViewModel.dispatch` 가 0 회
  * 호출되어 `hit 안쪽` 케이스의 `verify(exactly = 1)` 이 실패했다(관측: `Verification failed:
- * call 1 of 1: EditorViewModel(#1).dispatch(...)) was not called`) — Stage 착수 시 결선 전
- * 코드로 실측 확인.
+ * call 1 of 1: EditorViewModel(#1).dispatch(...)) was not called`) — 결선 본문을 제거한 상태에서
+ * 재실행해 dispatch 0 회 RED 를 실측하고, 복원 후 GREEN 전환을 확인했다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
@@ -72,9 +73,11 @@ class TextLongPressExecuteGuardTest : BaseTest() {
     private val insideX = 300f
     private val insideY = 300f
 
-    // page 영역(0~약 595px, 폭 0~약 420px) 밖 — 어떤 page 로도 hit 되지 않음.
+    // 노드 안(0~1200px) · page 영역(0~약 595px, 폭 0~약 420px) 밖 — 어떤 page 로도 hit 되지
+    // 않음. 노드 밖(예: 5000f)은 Compose 히트테스트가 pointerInput 자체로 라우팅하지 않아
+    // resolveHit 의 Empty 분기를 관측하지 못한다.
     private val outsideX = 300f
-    private val outsideY = 5000f
+    private val outsideY = 900f
 
     private val longPressTimeoutMillis =
         android.view.ViewConfiguration.getLongPressTimeout().toLong()
@@ -116,8 +119,18 @@ class TextLongPressExecuteGuardTest : BaseTest() {
             downY = insideY
         )
 
+        // IDENTITY transform · dpi 72 · margin 0 · page top 0 이므로 (300px, 300px) 의 기대
+        // page-local EMU 는 CoordinateSystem 산식 재유도 없이 독립 리터럴로 고정한다
+        // (300 / 72 * 914400 = 3_810_000).
+        val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
         verify(exactly = 1) {
-            editorViewModel.dispatch(match { it is EditorCommand.SelectWordAt && it.pageId == expectedPageId })
+            editorViewModel.dispatch(
+                match {
+                    it is EditorCommand.SelectWordAt &&
+                        it.pageId == expectedPageId &&
+                        it.pointPageLocal == expectedPoint
+                }
+            )
         }
         assertThat(onTapDispatchedCalls).isEqualTo(0)
         assertThat(events).containsExactly("dispatching", "dispatch", "dispatched").inOrder()

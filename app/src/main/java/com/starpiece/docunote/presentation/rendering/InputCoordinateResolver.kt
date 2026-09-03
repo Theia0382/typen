@@ -245,7 +245,8 @@ interface InputCoordinateResolver {
 
     /**
      * Page-local EMU anchor 를 viewport-local pixel [Offset] 으로 변환한다 (forward, owner
-     * element 를 lookup 해 [pageId] 를 구한 뒤 [pageId] 키 overload 에 위임한다).
+     * element 를 lookup 해 소유 page 를 구한 뒤 pageId 키 overload([pageLocalEmuToScreenPx] 의
+     * PageId 인자 버전)에 위임한다).
      *
      * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다 — context menu 등 page-local EMU
      * anchor 를 보유한 신호를 viewport-local 위치 (Popup anchor) 로 변환하는 단일 진입점이다.

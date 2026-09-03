@@ -37,10 +37,10 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *
  * # 위임 계약 (좌표 산식 단일화)
  *
- * 본 Composable 의 본문은 [computeSelectionScreenRects] 호출과
- * `Canvas { drawSelectionHighlightContent(...) }` 만을 갖는다 — `documentToScreenRect` 호출,
- * `pageTopContentPx` 가산, viewport 검색 등 좌표 산식 일체는 [computeSelectionScreenRects]
- * 안에만 존재한다. 좌표 산식이 이 파일 밖으로, 또는 이 Composable 본문 안으로 복제되지 않는다.
+ * 본 Composable 본문에는 좌표 산식이 존재하지 않는다 — `documentToScreenRect` 호출,
+ * `pageTopContentPx` 가산, viewport 검색은 전량 [computeSelectionScreenRects] 안이며, 본문은 그
+ * 호출과 하이라이트 색상 읽기(composition), `Canvas { drawSelectionHighlightContent(...) }` 로
+ * 구성된다. 좌표 산식이 이 파일 밖으로, 또는 이 Composable 본문 안으로 복제되지 않는다.
  *
  * # page culling·미해결 처리
  *

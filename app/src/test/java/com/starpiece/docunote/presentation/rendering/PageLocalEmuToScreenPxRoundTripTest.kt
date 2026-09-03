@@ -177,11 +177,15 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
      * `pageLocalEmuToScreenPx(pageId)` forward 결과를 수치 리터럴로 고정한다 — 프로덕션 forward
      * 산식(`ViewportManager.kt` 의 cumulativeTop 가산 + `contentToScreen`)을 테스트에서 재유도하지
      * 않고, dpi 160 · A4 세로 2페이지 · `scale = 1f` · `offset = 0` 전제 하에서 페이지2 anchor의
-     * 기대 화면 좌표를 상수로 미리 계산해 박아 둔다 (`scale = 1f` 이므로 pivot 항이 소거되어
-     * pivot 값은 결과에 영향을 주지 않는다).
+     * 기대 화면 좌표를 상수로 미리 계산해 박아 둔다. dpi 전제는 [dpi] 값 자체를 단정해 봉인한다.
+     * pivot 무관성(`scale = 1f` 이므로 pivot 항이 소거된다)은 서로 다른 두 pivot((0,0) 과
+     * (1165,747))으로 동일 anchor 를 호출해 같은 [Offset] 이 나옴을 직접 관측해 봉인한다 —
+     * 서술만으로 남겨두지 않는다.
      */
     @Test
     fun `pageLocalEmuToScreenPx pageId overload matches fixed literal for page2 anchor`() {
+        assertThat(dpi).isEqualTo(160f)
+
         val document = twoPagePlainDocument()
         val secondPageId = document.pages[1].id
         val state = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
@@ -204,6 +208,20 @@ class PageLocalEmuToScreenPxRoundTripTest : BaseTest() {
         // screenX = localPixelX, screenY = localPixelY + cumulativeTop.
         assertThat(screen!!.x).isWithin(0.01f).of(349.95624f)
         assertThat(screen.y).isWithin(0.01f).of(2570.77856f)
+
+        // pivot 무관성 관측 — scale=1f 하에서 pivot 을 (0,0) 으로 바꿔도 같은 결과가 나와야 한다.
+        val screenWithZeroPivot = viewportManager.pageLocalEmuToScreenPx(
+            document = document,
+            pageId = secondPageId,
+            anchor = anchor,
+            dpi = dpi,
+            transformStateProvider = { state },
+            transformOriginScreenXProvider = { 0f },
+            transformOriginScreenYProvider = { 0f }
+        )
+        assertThat(screenWithZeroPivot).isNotNull()
+        assertThat(screenWithZeroPivot!!.x).isEqualTo(screen.x)
+        assertThat(screenWithZeroPivot.y).isEqualTo(screen.y)
     }
 
     /**

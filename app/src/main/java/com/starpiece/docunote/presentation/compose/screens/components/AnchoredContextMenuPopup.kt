@@ -23,8 +23,9 @@ import androidx.compose.ui.window.PopupProperties
  * 상태를 보유하지 않으며(state hoisting) anchor 위치 · callback 만 외부에서 주입받는다 — 표시
  * 여부 / 신호 SSoT 는 호출부(controller)가 관리한다.
  *
- * "상단 중앙 배치"는 세 지점이 분할 소유하는 SSoT 의 합성 결과이며, 본 골격은 그 중 3만
- * 소유한다(1·2 는 호출부 SSoT — 이 위임 경계가 두 소비처의 배치·표면 정책 중복을 없앤다):
+ * "상단 중앙 배치"는 세 지점이 분할 소유하는 SSoT 의 합성 결과이며, 본 골격은 3(재기준 + 배치
+ * 분기)을 [AnchorPositionProvider] 합성으로 제공한다(소유는 provider — editor Spec §24.4 표.
+ * 1·2 는 호출부 SSoT — 이 위임 경계가 두 소비처의 배치·표면 정책 중복을 없앤다):
  * 1. **anchor 정의** (상·하 base 점 + zoom 비례 세로 gap, page-local EMU) — 선택 element 는
  *    기하(bounds + transform)에서, 텍스트 selection/caret 은 `textContextMenuAnchors` 에서
  *    호출부가 산출

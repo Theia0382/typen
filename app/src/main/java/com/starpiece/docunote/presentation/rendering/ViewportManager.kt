@@ -503,7 +503,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 정의는 [InputCoordinateResolver] 계약 KDoc "좌표 공간 용어" 절, 정의역 계약은
      * [InputCoordinateResolver.pageLocalEmuToScreenPx] KDoc "clamp 미적용" 절 참조).
      *
-     * anchor 소유 page 를 lookup(`document.findOwnerPageId`)한 뒤 [pageId] 키 overload 에
+     * anchor 소유 page 를 lookup(`document.findOwnerPageId`)한 뒤 pageId 키
+     * overload([InputCoordinateResolver.pageLocalEmuToScreenPx] 의 PageId 인자 버전)에
      * 위임한다 — 신규 산식 없이 owner lookup 한 단계만 앞에 둔다.
      *
      * @see InputCoordinateResolver.pageLocalEmuToScreenPx
