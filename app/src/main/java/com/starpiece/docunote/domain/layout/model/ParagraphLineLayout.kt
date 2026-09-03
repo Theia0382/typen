@@ -112,6 +112,52 @@ data class ParagraphLineLayout(
         findLineBoundaryIndex(charOffset).takeIf { it < lines.size }
 
     /**
+     * lineIndex 줄의 시작 char offset — paragraph 안 0-based.
+     *
+     * lineIndex == 0 이면 0, 아니면 `lines[lineIndex - 1].endCharOffset`.
+     *
+     * 이 값과 [caretOffsetAtLineEnd] 는 `hitTestInLineLayout`(Step 3) · `resolveCaretPosition`
+     * (Step 3) · `computeLineRectsInRange`(viewport 시작 line 의 char start offset 산출)에 세
+     * 벌로 복제됐던 같은 산식을 접은 단일 정의다 — 세 소비 지점 모두 이 메서드 호출로 치환됐다.
+     *
+     * @param lineIndex 줄 인덱스 (0-based)
+     * @return 그 줄의 시작 char offset
+     */
+    fun lineStartCharOffset(lineIndex: Int): Int =
+        if (lineIndex == 0) 0 else lines[lineIndex - 1].endCharOffset
+
+    /**
+     * lineIndex 줄 위에 그려지는 마지막 caret offset — 수직 이동(Up/Down)이 착지하는 wrap 경계
+     * caret 상한의 유일한 정의.
+     *
+     * 말단 줄([lines].lastIndex)은 `lines[lineIndex].endCharOffset` 그대로 — 문단 끝이라 다음
+     * 줄로 귀속될 문자가 없다. 비말단 줄은 `max(lineStartCharOffset(lineIndex), endCharOffset - 1)`
+     * — [findLineIndexForOffset] 이 비말단 줄의 `endCharOffset` 을 다음 줄로 사상하는 사실
+     * (affinity 부재)의 쌍대 정의다. 이 caret 하한(`lineStartCharOffset`)이 실제로 구속되는 형상은
+     * 비말단 0자 줄(`endCharOffset == lineStart`, segments 0)뿐이다 — 1자 줄은 `endCharOffset - 1`
+     * 이 하한과 정확히 일치하는 경계 케이스라 clamp 없이도 같은 값이 나온다.
+     *
+     * # 성립 전제
+     *
+     * 이 메서드와 [lineStartCharOffset] 이 [findLineIndexForOffset] 의 쌍대 정의라는 것은
+     * `lines[i].endCharOffset == Σ(0..i 줄의 segment 문자수)` 가 성립할 때만 참이다 —
+     * [findLineIndexForOffset] 은 segment 문자수 누적으로 줄을 고르고, 이 두 메서드는
+     * `endCharOffset` 계열이기 때문이다. [com.starpiece.docunote.domain.layout.ILineBreaker]
+     * 구현체는 이 동치를 지켜야 한다 ([LineInfo] 클래스 KDoc의 "산출 정책" 참조).
+     *
+     * @param lineIndex 줄 인덱스 (0-based)
+     * @return 그 줄 위에 그려지는 마지막 caret offset
+     */
+    fun caretOffsetAtLineEnd(lineIndex: Int): Int {
+        val line = lines[lineIndex]
+        return if (lineIndex == lines.lastIndex) {
+            line.endCharOffset
+        } else {
+            maxOf(lineStartCharOffset(lineIndex), line.endCharOffset - 1)
+        }
+    }
+
+    /**
      * 특정 줄의 시작 Y 오프셋 (EMU, Paragraph 상단 기준)
      *
      * 0번째 줄부터 lineIndex-1번째 줄까지의 lineHeight를 합산한다.

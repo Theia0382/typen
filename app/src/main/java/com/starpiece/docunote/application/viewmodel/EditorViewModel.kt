@@ -19,14 +19,17 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.layout.LayoutEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -341,6 +344,28 @@ class EditorViewModel(
  */
  val pendingFormat: StateFlow<TextFormatPatch?> = _pendingFormat.asStateFlow()
 
+ /** 마지막 수직 이동이 산출한 goal X 와 그것이 결합된 (Document 인스턴스, Cursor 값) 쌍 — P3 무효화 단위. */
+ private data class VerticalGoal(val document: Document, val cursor: Cursor, val goalXInContent: Long)
+
+ /**
+ * 수직 이동 (Up/Down) 의 목표 X — transient 세션 상태 ([pendingFormat] 과 같은 성격, UI
+ * 소비자가 없어 [StateFlow] 로 노출하지 않는다 — [installedSourceKey] 와 같은 private var).
+ * 호출자는 [dispatch] 의 [viewModelScope] (Main) 뿐이라 동기화 없음.
+ *
+ * 유효 조건은 슬롯의 [VerticalGoal.document] 가 현재 [_document] 값과 동일 인스턴스이고
+ * [VerticalGoal.cursor] 가 현재 [_cursor] 값과 값 동등일 때뿐이다. 별도 리셋 표를 두지
+ * 않는다 — 문서를 바꾸는 모든 조작([applyResult] 의 새 [Document] 인스턴스 대입,
+ * [setDocument] 의 3 진입점 [installDocument] / [installRecoveredDocument] /
+ * [adoptRelayout])과 커서를 옮기는 모든 조작이 쌍 불일치로 자동 무효화한다.
+ *
+ * 커서 값이 원위치로 복귀하는 왕복(Left→Right, 같은 offset 탭)과 커서 값이 아예 바뀌지
+ * 않는 조작(이미 라인 시작/끝에서의 bare Home/End)에서 이전 goal X 가 유지되는 것은
+ * 수용된 이탈이다([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.2). Undo 가 직전
+ * [Document] 인스턴스와 직전 [Cursor] 를 함께 복원하면 무효화됐던 쌍이 되살아나 이전 goal X 가
+ * 부활하는 것도 같은 부류의 수용 이탈이다 — 상태를 완전히 되돌린다는 Undo 의 정의와 정합한다.
+ */
+ private var verticalGoal: VerticalGoal? = null
+
  // ========================================
  // Undo / Redo 가용 상태 (UI 버튼 enabled/disabled source)
  // ========================================
@@ -632,17 +657,24 @@ class EditorViewModel(
 
  /**
  * [EditorCommand] 를 [EditorEngine] 에 위임 + [StateFlow] 갱신 — result 파생 5 (document /
- * cursor / selection / documentVersion / lastOutcome) + pendingFormat + canUndo / canRedo
- * 가용 상태 재-sampling.
+ * cursor / selection / documentVersion / lastOutcome) + pendingFormat + [verticalGoal] +
+ * canUndo / canRedo 가용 상태 재-sampling.
  *
- * # 처리 흐름 (4-phase pending format 통합)
+ * # 처리 흐름 (5-phase pending format + goal X 통합)
  *
  * **Phase 1**: [shouldClearPendingFormat] 으로 본 [command] 가 [pendingFormat] 해제 대상인지
  * 사전 판정. 해제 예외 목록은 [shouldClearPendingFormat] 참조.
  *
- * **Phase 2**: [EditorCommand.InsertText] 이고 [pendingFormat] 이 non-null 이면
- * [consumePendingFormat] 으로 [TextFormat] 변환 + [EditorCommand.InsertText.overrideFormat]
- * 설정. 변환 후 [_pendingFormat] 은 null 해제 (1회 소비 보장).
+ * **Phase 2**: 두 독립 command 재작성을 순서대로 적용.
+ * - [EditorCommand.InsertText] 이고 [pendingFormat] 이 non-null 이면 [consumePendingFormat]
+ *   으로 [TextFormat] 변환 + [EditorCommand.InsertText.overrideFormat] 설정. 변환 후
+ *   [_pendingFormat] 은 null 해제 (1회 소비 보장).
+ * - [EditorCommand.MoveCursor] 의 target 이 [CursorTarget.Direction] 이고 방향이
+ *   [MoveDirection.Up] / [MoveDirection.Down] 이며 [verticalGoal] 이 (document 인스턴스
+ *   `===`, cursor 값 `==`) 쌍으로 현재 상태와 일치하면, 그 슬롯의 goal X 를
+ *   [CursorTarget.Direction.goalXInContent] 로 주입. 쌍이 불일치하거나 슬롯이 없으면
+ *   command 를 재작성하지 않는다 — 엔진이 현재 caret 위치의 X 를 새로 캡처한다.
+ *   [EditorCommand.ExtendSelection] 은 주입 대상이 아니다(프로덕션 dispatch 지점 0).
  *
  * **Phase 3**: [EditorEngine.execute] 호출 — 4-step atomic transaction.
  *
@@ -654,7 +686,9 @@ class EditorViewModel(
  *   null 해제 (range 적용은 pending 과 무관).
  *
  * **Phase 5**: [applyResult] 로 result 파생 5 StateFlow 갱신 (document / cursor / selection /
- * documentVersion / lastOutcome) + 말미에 canUndo / canRedo 가용 상태 재-sampling.
+ * documentVersion / lastOutcome) + 말미에 canUndo / canRedo 가용 상태 재-sampling. 이어서
+ * [EditorResult.goalXInContent] 가 non-null 이면 [verticalGoal] 슬롯을 그 값으로 덮어쓴다 —
+ * null 인 결과(InsertText / NoOp 등)는 슬롯을 건드리지 않는다.
  *
  * # AutoSave 연동
  *
@@ -669,8 +703,8 @@ class EditorViewModel(
  // Phase 1: pending format 해제 판정 (command 별 정책).
  val shouldClearPending = shouldClearPendingFormat(command)
 
- // Phase 2: InsertText 에서 pending format 소비.
- val effectiveCommand = if (
+ // Phase 2a: InsertText 에서 pending format 소비.
+ val pendingFormatApplied = if (
  command is EditorCommand.InsertText &&
  command.overrideFormat == null &&
  _pendingFormat.value != null
@@ -682,6 +716,23 @@ class EditorViewModel(
  )
  } else {
  command
+ }
+
+ // Phase 2b: MoveCursor(Up/Down) 에 유효 goal X 주입 — (document, cursor) 쌍 결합.
+ // granularity 는 여기서 게이트하지 않는다 — Line 이외 granularity 에도 주입되지만
+ // EditorEngine 이 그 값을 사용하지 않으므로 무해하다.
+ val validGoalX: Long? = verticalGoal
+ ?.takeIf { it.document === _document.value && it.cursor == _cursor.value }
+ ?.goalXInContent
+ val directionTarget = (pendingFormatApplied as? EditorCommand.MoveCursor)?.target as? CursorTarget.Direction
+ val effectiveCommand = if (
+ validGoalX != null &&
+ directionTarget != null &&
+ (directionTarget.direction == MoveDirection.Up || directionTarget.direction == MoveDirection.Down)
+ ) {
+ EditorCommand.MoveCursor(directionTarget.copy(goalXInContent = validGoalX))
+ } else {
+ pendingFormatApplied
  }
 
  // Phase 3: EditorEngine 실행.
@@ -705,6 +756,9 @@ class EditorViewModel(
 
  // Phase 5: result 파생 5 StateFlow 갱신 + canUndo/canRedo 재-sampling.
  applyResult(result)
+ result.goalXInContent?.let { goalX ->
+ verticalGoal = VerticalGoal(result.document, result.cursor, goalX)
+ }
  }
  }
 
@@ -748,6 +802,11 @@ class EditorViewModel(
  * 배선(라우트 itemId = NavBackStackEntry = ViewModel = `LibraryItem.id`)에서는 결속이 깨진
  * 상이 sourceKey 설치가 도달 불가하므로 별도 코드 가드를 두지 않는다.
  *
+ * 편집 엔진이 참조하는 [com.starpiece.docunote.domain.layout.LayoutEngine] 세대는 본
+ * ViewModel 생성 시점의 Koin scope 와 같다 — [document] 도 같은 scope 산출이므로 세대가
+ * 갈릴 여지가 없고, 이 진입로는 재바인딩을 수행하지 않는다. 재바인딩은 [adoptRelayout] 만
+ * 수행한다.
+ *
  * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`).
  * @param document 설치할 [Document] 인스턴스.
  * @param cursor 설치 직후 [Cursor].
@@ -779,6 +838,10 @@ class EditorViewModel(
  * 상태로 되감지 않는다. 가드가 발동(반환 `false`)하면 호출자는 [adoptRelayout] 폴백으로
  * 현재 문서를 재-layout 채택해야 한다.
  *
+ * 편집 엔진이 참조하는 [com.starpiece.docunote.domain.layout.LayoutEngine] 세대는 본
+ * ViewModel 생성 시점의 Koin scope 와 같다 — 이 진입로는 재바인딩을 수행하지 않는다.
+ * 재바인딩은 [adoptRelayout] 만 수행한다.
+ *
  * @param sourceKey 설치 대상 문서의 식별자 (`LibraryItem.id`) — [installDocument] 와
  *   동일한 `installedSourceKey` 를 공유해 판별한다.
  * @param document 복구 스냅샷에서 읽은 [Document] 인스턴스.
@@ -799,8 +862,8 @@ class EditorViewModel(
 
  /**
  * 재-layout 산출 문서의 채택 — Activity 재생성 등으로 신규 조립된
- * [com.starpiece.docunote.domain.layout.LayoutEngine] 이 본 ViewModel 의 현재 문서를
- * 재-layout 한 결과를 설치한다.
+ * [LayoutEngine] 이 본 ViewModel 의 현재 문서를 재-layout 한 결과를 설치하고, 편집 엔진의
+ * 협력자 참조를 그 신세대 [LayoutEngine] 으로 재바인딩한다.
  *
  * [installDocument] 와 구별되는 별도 진입로다 — 디스크 재독이 아니므로 그 멱등 가드
  * (`installedSourceKey`)를 우회하지 않는다(세션 편집분을 덮지 않는다). 상태 전이는
@@ -812,6 +875,16 @@ class EditorViewModel(
  * 호출하지 않는다 — `documentVersion` 증가가 dirty 로 반영되어 정규화(외래 flowRange 대체)가
  * 다음 자동 저장에 영속된다.
  *
+ * # 재바인딩 → 설치 순서
+ *
+ * [EditorEngine.rebindLayoutEngine] 호출이 [setDocument] 보다 **먼저** 온다 — 순서를
+ * 바꿀 수 없는 구조로 고정한다. `setDocument` 의 `_document.value` 갱신은
+ * `isCurrentPageContentEmpty` 의 `combine` 수집(`viewModelScope`, `Main.immediate`)을 같은
+ * 스레드에서 재개시킬 수 있어, 그 수집이 재개하는 동안 `queryCaretScreenPosition(신문서,
+ * 커서)` 가 설치 도중 실행된다. 재바인딩이 먼저면 그 질의는 신세대 엔진 × 신세대 각인
+ * 문서로 자기정합이고, 뒤면 구세대 엔진이 신세대 각인 문서를 한 번 보게 된다(격자가 발산한
+ * 상태라면 좌표 해상이 실패해 `EMPTY` fail-loud 에 도달할 수 있다).
+ *
  * # cursor 는 재정착 대상이 아니다
  *
  * [Cursor] 는 `(paragraphId, charOffset)` 2-tuple 이며 페이지 정체를 보유하지 않는다
@@ -821,11 +894,21 @@ class EditorViewModel(
  * `findOwningPermanentPage`(소유) / `LayoutEngine.resolveCaretPosition`(표시) 으로 산출한다.
  * 따라서 본 진입로는 현재 cursor 를 그대로 넘긴다.
  *
- * @param document [com.starpiece.docunote.domain.layout.LayoutEngine.layoutDocument] 로
- *   재-layout 된 [Document] — PermanentPage id·flow(문단·Run)는 보존되고 자식
- *   [EphemeralPage] chain 만 갱신된다.
+ * # install 2 진입로와의 관계
+ *
+ * [installDocument] · [installRecoveredDocument] 는 재바인딩하지 않는다 — 두 진입로가
+ * 최초 로드 시 조립하는 편집 엔진은 이미 그 문서와 같은 Koin scope 산출이라 세대가 갈릴
+ * 여지가 없다. 재-layout 채택으로 새 scope 의 [LayoutEngine] 을 들여오는 이 진입로만
+ * 재바인딩을 수행한다.
+ *
+ * @param document [LayoutEngine.layoutDocument] 로 재-layout 된 [Document] —
+ *   PermanentPage id·flow(문단·Run)는 보존되고 자식 [EphemeralPage] chain 만 갱신된다.
+ * @param layoutEngine `document` 를 `layoutDocument` 한 바로 그 인스턴스 — 편집 엔진이 이
+ *   참조로 재바인딩된다. 호출자가 다른 엔진을 넘기면 문서 각인 격자와 이후 질의 격자가
+ *   갈린다 — 소스 게이트가 `EditorScreenHost` 결선을 고정한다.
  */
- fun adoptRelayout(document: Document) {
+ fun adoptRelayout(document: Document, layoutEngine: LayoutEngine) {
+ editorEngine.rebindLayoutEngine(layoutEngine)
  val cursor = _cursor.value
  setDocument(document, cursor, Selection.collapsed(cursor))
  }
@@ -1143,9 +1226,9 @@ class EditorViewModel(
  * NoOp 전반을 채록 대상으로 넓히면 고빈도(빈 InsertText / 빈 UndoStack 등)로 노이즈가
  * 커지므로, [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 정확히 일치하는 reason 한 갈래만
  * 채록한다 — 같은 [EditorCommand.MoveCursor] 라도 `CursorTarget.Direction` 의 미지원 조합
- * (Up/Down 등) NoOp 은 방향키 조작마다 반복 발생할 수 있어 다른 reason 문자열을 쓰고, 본
- * 함수는 그 갈래를 채록하지 않는다. 탭은 됐는데 커서가 배치되지 않는 회귀를 logcat 만으로
- * 판별하기 위한 채록이다.
+ * (Word/Paragraph/Page granularity 등) NoOp 은 방향키 조작마다 반복 발생할 수 있어 다른
+ * reason 문자열을 쓰고, 본 함수는 그 갈래를 채록하지 않는다. 탭은 됐는데 커서가 배치되지
+ * 않는 회귀를 logcat 만으로 판별하기 위한 채록이다.
  */
  private fun logMoveCursorCoordinateUnresolvableIfAny(outcome: ExecutionOutcome) {
  val noOp = outcome as? ExecutionOutcome.NoOp ?: return

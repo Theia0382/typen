@@ -14,9 +14,10 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *
  * # 책임
  *
- * 본 인터페이스는 [EditorCommand] 의 dispatch / Undo / Redo 와 cursor / selection 의 화면 좌표
- * query / Hit Test 매핑의 6 메서드를 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] /
- * [Selection] 인스턴스로 반환됩니다 (immutable copy 패턴).
+ * 본 인터페이스는 [EditorCommand] 의 dispatch / Undo / Redo, cursor / selection 의 화면 좌표
+ * query / Hit Test 매핑, 재-layout 채택 시 협력자([LayoutEngine]) 참조 재바인딩의 7 메서드를
+ * 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] / [Selection] 인스턴스로 반환됩니다
+ * (immutable copy 패턴).
  *
  * # 단일 transaction 정책
  *
@@ -46,7 +47,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * @see EditorCommand
  * @see EditorResult
  * @see CursorPolicy
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §13.1</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
  */
 interface EditorEngine {
 
@@ -63,6 +64,12 @@ interface EditorEngine {
      * 4 단계 중 어느 단계라도 실패하면 [Document] / [Cursor] / [Selection] 은 dispatch 직전
      * 인스턴스로 롤백되며, [EditorResult.outcome] 의 [ExecutionOutcome.PromotionFailed] /
      * [ExecutionOutcome.BackspaceNoOp] / [ExecutionOutcome.NoOp] 등으로 사유를 보고합니다.
+     *
+     * 예외 — 커서 상하 이동([CursorTarget.Direction]의 Up/Down)이 [LayoutEngine.resolveVerticalNeighbor]
+     * 로 조회하는 표시 슬라이스가 불변식을 위반한 경우(entry 부재 / 시각 라인 EMPTY)는 이 outcome
+     * 강등 대상이 아니라 [LayoutEngine.resolveCaretPosition] 과 같은 fail-loud(예외 전파)입니다.
+     * 문단 자체가 Document 안에 없는 경우는 이 경로에 도달하지 않습니다 — 선행하는
+     * [LayoutEngine.locateVisualLine] 이 먼저 null 을 반환해 [ExecutionOutcome.NoOp] 으로 강등됩니다.
      *
      * @param document dispatch 직전 [Document] 인스턴스.
      * @param cursor dispatch 직전 [Cursor].
@@ -249,4 +256,20 @@ interface EditorEngine {
      * @see UndoStack.canRedo
      */
     val canRedo: Boolean get() = false
+
+    /**
+     * 재-layout 채택 시 편집 엔진이 질의·reflow 에 쓰는 [LayoutEngine] 참조를 신규 인스턴스로
+     * 바꾼다.
+     *
+     * Undo/Redo 히스토리 · 조합 그룹 · [CursorPolicy] · [Logger] 는 그대로 승계됩니다. 호출자는
+     * `EditorViewModel.adoptRelayout` 이 유일하며, 재바인딩 뒤 최초 질의 전에 그 엔진이
+     * `layoutDocument` 한 [Document] 가 설치되어야 합니다 (호출자 규율 —
+     * `EditorViewModel.adoptRelayout` 이 순서를 고정).
+     *
+     * default body 를 두지 않습니다 — 무동작 fallback 은 구세대 참조 잔존과 같은 결함입니다
+     * (ADR-0061 의 default 정책과 같은 근거). Main 스레드 한정.
+     *
+     * @param layoutEngine 새로 채택된 [LayoutEngine] 인스턴스.
+     */
+    fun rebindLayoutEngine(layoutEngine: LayoutEngine)
 }

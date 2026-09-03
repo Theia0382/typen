@@ -24,6 +24,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.CaretPosition
@@ -52,9 +53,11 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.DocumentSnapshot
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -94,6 +97,7 @@ import org.junit.Test
 class EditorViewModelTest {
 
  private lateinit var editorEngine: EditorEngine
+ private lateinit var layoutEngine: LayoutEngine
  private lateinit var initialDocument: Document
  private lateinit var initialCursor: Cursor
  private lateinit var initialSelection: Selection
@@ -111,6 +115,10 @@ class EditorViewModelTest {
  // (EditorViewModelUndoAvailabilityTest) 소관 — 본 stub 은 정적 false 기본값일 뿐이다.
  every { editorEngine.canUndo } returns false
  every { editorEngine.canRedo } returns false
+ // adoptRelayout(document, layoutEngine) 의 재바인딩 호출 — Unit 반환이라 relaxed=false
+ // mock 도 무동작으로 받아들이지만, justRun 으로 명시해 verifyOrder(T-12d) 대상임을 드러낸다.
+ justRun { editorEngine.rebindLayoutEngine(any()) }
+ layoutEngine = mockk()
  // isCurrentPageContentEmpty(D1/D2 파생 상태) 초기화가 VM 생성 시점에 동기 호출 —
  // relaxed=false mock 에 기본 stub 을 둔다. queryCaretScreenPosition 결과가 필요한
  // 개별 테스트(T23)는 이 stub 을 override 한다.
@@ -461,6 +469,10 @@ class EditorViewModelTest {
  assertFalse(reinstalled)
  assertSame("no-op 은 편집된 문서를 보존해야 한다", editedDocument, viewModel.document.value)
  assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 2L, viewModel.documentVersion.value)
+ // P60 — installDocument 는 재바인딩하지 않는다(재바인딩은 adoptRelayout 전용). setUp 의
+ // justRun 이 모든 호출을 무동작으로 받아들이므로 이 부정 계약은 verify(exactly=0) 없이는
+ // 값으로 고정되지 않는다.
+ verify(exactly = 0) { editorEngine.rebindLayoutEngine(any()) }
  }
 
  @Test
@@ -593,6 +605,10 @@ class EditorViewModelTest {
  assertFalse(reinstalled)
  assertSame("no-op 은 기존 설치 문서를 보존해야 한다", recoveredDocument, viewModel.document.value)
  assertEquals("no-op 은 documentVersion 을 증가시키지 않아야 한다", 1L, viewModel.documentVersion.value)
+ // P60 — installRecoveredDocument 도 재바인딩하지 않는다(재바인딩은 adoptRelayout 전용).
+ // setUp 의 justRun 이 모든 호출을 무동작으로 받아들이므로 이 부정 계약은
+ // verify(exactly=0) 없이는 값으로 고정되지 않는다.
+ verify(exactly = 0) { editorEngine.rebindLayoutEngine(any()) }
  }
 
  @Test
@@ -674,7 +690,7 @@ class EditorViewModelTest {
  // (density 재생성이 chain 을 바꾸지 않는 규모).
  val relaidDocument = Document(id = oldDocument.id, pages = listOf(permanentPage), metadata = null)
 
- viewModel.adoptRelayout(relaidDocument)
+ viewModel.adoptRelayout(relaidDocument, layoutEngine)
 
  // ⑴ document.value 교체 + documentVersion 증가 (dirty 전이)
  assertSame(relaidDocument, viewModel.document.value)
@@ -729,7 +745,7 @@ class EditorViewModelTest {
  )
  val relaidDocument = Document(id = oldDocument.id, pages = listOf(relaidPermanentPage), metadata = null)
 
- viewModel.adoptRelayout(relaidDocument)
+ viewModel.adoptRelayout(relaidDocument, layoutEngine)
 
  // ⑴ 신규 문서에 vanishedEphemeralId 가 실제로 없음을 먼저 봉인한다 — 이게 깨지면
  // 아래 불변 단언이 "형상이 안 바뀐" 케이스를 재확인하는 공허한 가드로 전락한다.
@@ -768,11 +784,44 @@ class EditorViewModelTest {
  // T9(:491-520) 과 대칭인 반대편 축: markInstalled() 가 잘못 추가되는 회귀(정규화 chain 이
  // 영영 미영속되는 실패 모드)를 이 오라클이 잡는다.
  val relaidDocument = Document(id = loadedDocument.id, pages = loadedDocument.pages, metadata = null)
- vmWithAutoSave.adoptRelayout(relaidDocument)
+ vmWithAutoSave.adoptRelayout(relaidDocument, layoutEngine)
 
  vmWithAutoSave.autoSave.flushNow()
 
  coVerify(exactly = 1) { libraryRepository.saveDocument(any(), any()) }
+ }
+
+ @Test
+ fun `T-12d adoptRelayout — rebindLayoutEngine 이 setDocument 안 canUndo sampling 보다 먼저 호출된다`() = runTest {
+ val paragraph = Paragraph(
+ id = ParagraphId.generate(),
+ format = ParagraphFormat(),
+ runs = listOf(Run(id = RunId.generate(), text = "Order", format = TextFormat()))
+ )
+ val permanentPage = PermanentPage(
+ id = PageId.generate(),
+ pageSettings = PageSettings.DEFAULT,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(paragraph)),
+ ephemeralPageIds = emptyList()
+ )
+ val relaidDocument = Document(id = DocumentId.generate(), pages = listOf(permanentPage), metadata = null)
+
+ viewModel.adoptRelayout(relaidDocument, layoutEngine)
+
+ // 순서 구조(P46) — rebindLayoutEngine 호출이 setDocument 내부의 canUndo sampling 보다
+ // 먼저 관측된다. rebindLayoutEngine 이 뒤로 밀리면 setDocument 가 촉발하는
+ // isCurrentPageContentEmpty combine 재개(Main.immediate) 가 구세대 편집 엔진 ×
+ // 신세대 각인 문서를 한 번 보는 창이 생긴다.
+ // _document.value 대입과의 선후(combine 재개 트리거 자체와의 관계)는 이 값 오라클이 아니라
+ // adoptRelayout 본문 배치(T-12e ⑵ 소스 게이트)가 소유한다.
+ verifyOrder {
+ editorEngine.rebindLayoutEngine(layoutEngine)
+ editorEngine.canUndo
+ }
+ assertSame(relaidDocument, viewModel.document.value)
+ assertEquals(1L, viewModel.documentVersion.value)
+ assertEquals(initialCursor, viewModel.cursor.value)
  }
 
  // ========================================
@@ -2077,7 +2126,7 @@ class EditorViewModelTest {
  }
 
  // ========================================
- // T25 — MoveCursor(Coordinate) unresolvable NoOp 채록 (UDQ-3=A)
+ // T25 — MoveCursor(Coordinate) unresolvable NoOp 채록
  // ========================================
 
  /**
@@ -2113,12 +2162,16 @@ class EditorViewModelTest {
 
  /**
  * 판별력 가드 — [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 다른 reason 의 NoOp(방향키
- * 미지원 조합 / 빈 UndoStack 등 고빈도 케이스)은 채록되지 않는다. 이 가드가 없으면 "NoOp 이면
- * 무조건 채록" 으로 조기 판별이 무너져도 위 양성 테스트만으로는 드러나지 않는다 — UDQ-3=A 가
- * "Coordinate 한 갈래만" 으로 좁힌 이유(고빈도 노이즈 배제) 자체를 검증한다.
+ * Direction 갈래의 target-unresolvable / 빈 UndoStack 등 고빈도 케이스)은 채록되지 않는다.
+ * 판별 축은 조립하는 명령 자체가 아니라 `reason` 문자열이다 — 아래 조립하는 `Direction(Up,
+ * Line)` 명령 자체는 지원되는 조합이고, mock 이 돌려주는 `reason` 을
+ * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] 등으로 바꿔 넣어 "Coordinate 갈래가 아닌 reason 은
+ * 채록되지 않는다" 만을 겨눈다. 이 가드가 없으면 "NoOp 이면 무조건 채록" 으로 조기 판별이
+ * 무너져도 위 양성 테스트만으로는 드러나지 않는다 — [logMoveCursorCoordinateUnresolvableIfAny]
+ * 가 Coordinate 한 갈래만으로 좁힌 이유(고빈도 노이즈 배제) 자체를 검증한다.
  */
  @Test
- fun `T25 로깅 — MoveCursor Direction 미지원 등 다른 reason NoOp 은 미채록`() = runTest {
+ fun `T25 로깅 — Coordinate 갈래가 아닌 다른 reason 의 NoOp 은 미채록`() = runTest {
  val loggerMock = mockk<Logger>(relaxed = true)
  val vm = EditorViewModel(
  editorEngine = editorEngine,

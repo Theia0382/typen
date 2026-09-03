@@ -193,6 +193,10 @@ class EditorEngineImplComposingGroupTest {
                 pageId: com.starpiece.docunote.domain.document.model.PageId,
                 pointPageLocal: com.starpiece.docunote.domain.layout.model.PointEMU
             ) = null
+
+            override fun rebindLayoutEngine(
+                layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine
+            ) = throw NotImplementedError("Not used in this test")
         }
 
         // default methods — no exception, expected return values.

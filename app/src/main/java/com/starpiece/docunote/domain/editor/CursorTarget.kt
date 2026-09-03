@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * @see EditorCommand.MoveCursor
  * @see EditorCommand.ExtendSelection
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §4.6</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §23</a>
  */
 sealed interface CursorTarget {
 
@@ -31,8 +31,15 @@ sealed interface CursorTarget {
      *
      * @property direction 이동 방향 [MoveDirection].
      * @property granularity 이동 단위 [MoveGranularity].
+     * @property goalXInContent 수직 이동([MoveDirection.Up] / [MoveDirection.Down] + [MoveGranularity.Line])의
+     *   목표 X 좌표 — contentArea-local EMU. `null` 이면 엔진이 현재 caret 위치의 X 를 새로
+     *   캡처한다. 그 외 방향 조합에서는 무시된다.
      */
-    data class Direction(val direction: MoveDirection, val granularity: MoveGranularity) : CursorTarget
+    data class Direction(
+        val direction: MoveDirection,
+        val granularity: MoveGranularity,
+        val goalXInContent: Long? = null
+    ) : CursorTarget
 }
 
 /**
@@ -53,10 +60,15 @@ enum class MoveDirection {
     /** 오른쪽 (다음 char / word / line / paragraph / page). */
     Right,
 
-    /** 현재 라인의 시작 (Home). */
+    /**
+     * 현재 시각 라인(wrap 라인)의 시작 — bare Home 결선(editor Spec §23.5).
+     */
     LineStart,
 
-    /** 현재 라인의 끝 (End). */
+    /**
+     * 현재 시각 라인(wrap 라인)의 끝 — bare End 결선(editor Spec §23.5). 말단 라인은
+     * `endCharOffset`, 비말단 라인은 `endCharOffset - 1` (editor Spec §23.4).
+     */
     LineEnd,
 
     /** 현재 paragraph 의 시작. */
@@ -65,10 +77,18 @@ enum class MoveDirection {
     /** 현재 paragraph 의 끝. */
     ParagraphEnd,
 
-    /** 문서 전체의 시작 (Ctrl+Home). */
+    /**
+     * 문서 전체의 시작. 현재 이 값으로 귀착하는 프로덕션 키 바인딩은 없다 — Ctrl+Home 은
+     * 뷰포트 전용 첫 페이지 이동([com.starpiece.docunote.presentation.compose.screens.CtrlShortcutAction.JumpFirstPage])
+     * 으로만 처리된다.
+     */
     DocumentStart,
 
-    /** 문서 전체의 끝 (Ctrl+End). */
+    /**
+     * 문서 전체의 끝. 현재 이 값으로 귀착하는 프로덕션 키 바인딩은 없다 — Ctrl+End 는
+     * 뷰포트 전용 마지막 페이지 이동([com.starpiece.docunote.presentation.compose.screens.CtrlShortcutAction.JumpLastPage])
+     * 으로만 처리된다.
+     */
     DocumentEnd
 }
 

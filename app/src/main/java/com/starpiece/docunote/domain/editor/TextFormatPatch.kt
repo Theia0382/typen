@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * @property color ARGB 색상. null 이면 기존 값 보존.
  *
  * @see EditorCommand.ApplyTextFormat
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §4.4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §4.4</a>
  */
 data class TextFormatPatch(
     val fontFamily: FontFamily? = null,

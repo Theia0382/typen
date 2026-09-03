@@ -318,7 +318,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   도달). **편집형 양보(claim) 보유자가 focus 를 쥔 상태([isEditableFieldFocused])면 전 키를
  *   pass-through**한다(dispatch/composing 부수효과 0) — 그 필드 자신의 InputConnection·내장
  *   KeyMapping 이 편집을 처리한다. 그렇지 않으면 현행 문서 편집 라우팅이 적용된다 — bare
- *   방향키/Enter/Backspace/Delete 는 EditorCommand dispatch + consume(true), bare Page Up/Down 은
+ *   방향키/Enter/Backspace/Delete/Home/End 는 EditorCommand dispatch + consume(true), bare Page Up/Down 은
  *   뷰포트 전용 페이지 전환(consume(true) 이되 EditorCommand 비생성 — D6=A), Ctrl+Z/Y 는
  *   Undo/Redo, Ctrl+Home/End 는 첫/마지막 페이지 전환(동일하게 EditorCommand 비생성),
  *   그 외 Ctrl 조합은 no-op swallow(consume), **문자 키는 조상 Box 에서 소비하지
@@ -1085,7 +1085,15 @@ fun EditorScreen(
                             imeHasFocus,
                         ),
                         transformActive = anyElementTransformActive,
-                        onCommand = editorViewModel::dispatch,
+                        onCommand = { command ->
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "Key dispatched: key=${keyEvent.key} command=$command"
+                                )
+                            }
+                            editorViewModel.dispatch(command)
+                        },
                         onFinalizeComposing = imeCoordinator::finalizeComposingIfActive,
                         onResetBuffer = imeCoordinator::resetBuffer,
                         onPageNavigate = ::navigatePage,
@@ -1867,10 +1875,12 @@ internal fun ComposingFinalizeOnDisposeEffect(imeCoordinator: ImeInputCoordinato
  * 처리하게 한다. false 면 현행 문서 편집 라우팅을 그대로 수행한다 — composing commit guard
  * (navigation/control 키 입력 시 composing 강제 commit) → Ctrl 조합([resolveCtrlShortcut] —
  * Ctrl+Z/Y 는 Undo/Redo, Ctrl+Home/End 는 페이지 전환, 그 외는 no-op swallow) → bare-key 라우팅
- * ([resolveBareKeyRoute] — 방향키/Backspace/Delete/Enter 는 dispatch+consume, Page Up/Down 은
- * 페이지 전환, 문자 키는 focus 자손 BasicTextField 로 위임). 페이지 전환은 뷰포트 전용 조작이라
- * (D6=A) [onPageNavigate] 발화 시 [onFinalizeComposing]/[onResetBuffer] 는 호출하지 않는다(문서
- * 불변 조작 — composing guard 대상 집합 [navigationOrControlKeys] 에도 포함하지 않는다).
+ * ([resolveBareKeyRoute] — 방향키/Backspace/Delete/Enter/Home/End 는 dispatch+consume, Page
+ * Up/Down 은 페이지 전환, 문자 키는 focus 자손 BasicTextField 로 위임). 페이지 전환은 뷰포트
+ * 전용 조작이라(D6=A) [onPageNavigate] 발화 시 [onFinalizeComposing]/[onResetBuffer] 는 호출하지
+ * 않는다(문서 불변 조작 — bare Page Up/Down 은 [navigationOrControlKeys] 무조건 원소가 아니고,
+ * Ctrl+Home/End 는 Ctrl 눌림 상태라 bare 전용 집합([bareOnlyComposingGuardKeys]) 조건도 만족하지
+ * 않아 composing guard 두 조건 어느 쪽에도 걸리지 않는다).
  *
  * @param keyEvent 조상 Box 가 수신한 원시 [KeyEvent].
  * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가.
@@ -1897,8 +1907,15 @@ internal fun handleEditorPreviewKey(
     //   (문서 편집 상태가 아니므로 문서 composing buffer 를 건드릴 이유가 없다 — 부수효과 0
     //   원칙). composing 중 MoveCursor 가 EditorEngine 커서를 이동시키면, 이후 IME 의 composing
     //   갱신이 ImeTextDiff.Replace → DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
-    //   char 를 삭제하여 데이터 손상이 발생할 수 있다.
-    if (!editableFieldFocused && keyEvent.key in navigationOrControlKeys) {
+    //   char 를 삭제하여 데이터 손상이 발생할 수 있다. bare Home/End 는 두 번째 조건
+    //   ([bareOnlyComposingGuardKeys])으로만 확정한다 — Ctrl+Home/End(뷰포트 페이지 전환)는
+    //   조합을 건드리지 않는 기존 처분을 보존한다(navigationOrControlKeys 8 원소 무변경).
+    if (!editableFieldFocused &&
+        (
+            keyEvent.key in navigationOrControlKeys ||
+                (!keyEvent.isCtrlPressed && keyEvent.key in bareOnlyComposingGuardKeys)
+            )
+    ) {
         onFinalizeComposing()
     }
 
@@ -2011,16 +2028,17 @@ internal sealed interface BareKeyRoute {
  * bare-key(Ctrl 미눌림) 라우팅 판정.
  *
  * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 focus 를 쥔 상태) **전 키**를
- * [BareKeyRoute.PassThrough] 한다. false 면(문서 편집 상태) 방향키/Backspace/Delete/Enter 는
- * [BareKeyRoute.Handle], Page Up/Down 은 [BareKeyRoute.PageNavigate](AC5, D6=A — 뷰포트 전용
+ * [BareKeyRoute.PassThrough] 한다. false 면(문서 편집 상태) 방향키/Backspace/Delete/Enter/Home/End
+ * 는 [BareKeyRoute.Handle], Page Up/Down 은 [BareKeyRoute.PageNavigate](AC5, D6=A — 뷰포트 전용
  * 페이지 전환, command 비생성), 그 외 모든 키(문자 포함)는 [BareKeyRoute.PassThrough] 다 — 문자
  * 키는 codePoint 값과 무관하게 항상 위임한다(ASCII 라틴/숫자/기호도 IME onValueChange
  * (`commitText`) path 로, 한글은 composing path 로 흡수된다). 이로써 하드웨어 키보드 한글 조합이
  * 조상 Box 에서 raw ASCII 로 가로채이는 회귀가 원천 제거된다.
  *
- * bare `Home`/`End` 는 이 함수의 범위 밖이다 — 전통 의미가 줄 시작/끝 커서 이동(커서 명령
- * 소관)이라 D5 확정 문면(Page Up/Down·**Ctrl**+Home/End) 밖이며, else 분기로 [BareKeyRoute.PassThrough]
- * 된다. 페이지 전환 방향의 Home/End 는 [resolveCtrlShortcut] 의 Ctrl 조합에서만 성립한다.
+ * bare `Home`/`End` 는 시각 라인 시작/끝 커서 명령이다 — [MoveDirection.LineStart]/
+ * [MoveDirection.LineEnd] 를 [MoveGranularity.Line] 으로 [BareKeyRoute.Handle] 한다. 페이지
+ * 전환 방향의 Home/End 는 [resolveCtrlShortcut] 의 **Ctrl**+Home/End 조합에서만 성립한다(별개
+ * 배선 — 이 함수는 Ctrl 미눌림 상태에서만 호출된다).
  *
  * bare PageUp/PageDown 에는 `isRepeat` 게이트를 두지 않는다(Ctrl+Home/End 와의 비대칭 —
  * 의도적) — First/Last 는 멱등이라 hold 반복이 무의미하지만, Prev/Next 는 연속 전진이 사용자
@@ -2071,6 +2089,16 @@ internal fun resolveBareKeyRoute(
         Key.Enter, Key.NumPadEnter -> BareKeyRoute.Handle(EditorCommand.InsertParagraphBreak)
         Key.PageUp -> BareKeyRoute.PageNavigate(PageNavRequest.PREVIOUS_PAGE)
         Key.PageDown -> BareKeyRoute.PageNavigate(PageNavRequest.NEXT_PAGE)
+        Key.MoveHome -> BareKeyRoute.Handle(
+            EditorCommand.MoveCursor(
+                CursorTarget.Direction(MoveDirection.LineStart, MoveGranularity.Line)
+            )
+        )
+        Key.MoveEnd -> BareKeyRoute.Handle(
+            EditorCommand.MoveCursor(
+                CursorTarget.Direction(MoveDirection.LineEnd, MoveGranularity.Line)
+            )
+        )
         else -> BareKeyRoute.PassThrough
     }
 }
@@ -2091,6 +2119,20 @@ private val navigationOrControlKeys = setOf(
     Key.Delete,
     Key.Enter,
     Key.NumPadEnter,
+)
+
+/**
+ * bare 상태(`isCtrlPressed` 가 거짓)에서만 composing 을 확정하는 키 집합.
+ *
+ * [navigationOrControlKeys] 와 달리 Ctrl 눌림 여부를 함께 판정해야 한다 — Ctrl+Home/End 는
+ * 뷰포트 전용 페이지 전환([CtrlShortcutAction.JumpFirstPage]/[CtrlShortcutAction.JumpLastPage])
+ * 이라 문서 composing buffer 를 건드릴 이유가 없고, 그 조합을 이 집합에 넣으면 페이지 점프가
+ * 조합을 확정시키는 회귀가 된다. bare Home/End 는 [MoveDirection.LineStart]/[MoveDirection.LineEnd]
+ * 커서 이동이라 [navigationOrControlKeys] 의 다른 원소들과 동일하게 composing 을 확정해야 한다.
+ */
+private val bareOnlyComposingGuardKeys = setOf(
+    Key.MoveHome,
+    Key.MoveEnd,
 )
 
 /**

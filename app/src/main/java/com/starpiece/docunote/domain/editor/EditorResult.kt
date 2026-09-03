@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 /**
  * `EditorEngine.execute(command)` 의 결과 — 새 [Document] / [Cursor] / [Selection] + outcome.
  *
- * Editor spec §10.4: EditorEngine 의 모든 dispatch 결과는 본 단일
+ * Editor spec §13.1: EditorEngine 의 모든 dispatch 결과는 본 단일
  * [EditorResult] 데이터 클래스로 통일 표현됩니다. ViewModel 은 [document] / [cursor] /
  * [selection] 으로 StateFlow 를 갱신하고, [outcome] 으로 사용자 피드백 / 로깅 / 통계 처리를
  * 수행합니다.
@@ -26,26 +26,30 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
  * @property cursor 갱신된 [Cursor] (paragraphId / charOffset 재매핑 결과).
  * @property selection 갱신된 [Selection] (collapse / clamp 등의 결과 반영).
  * @property outcome dispatch 결과 [ExecutionOutcome] (사용자 피드백 / 로깅용).
+ * @property goalXInContent 수직 이동([EditorCommand.MoveCursor] 의 [CursorTarget.Direction] Up/Down)
+ *   결과의 실효 목표 X 좌표(캡처값 또는 clamp 후 보존값) — contentArea-local EMU. 그 외 명령과
+ *   NoOp / SelectionClamped 는 `null`.
  *
  * @see EditorCommand
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §10.4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
  */
 data class EditorResult(
     val document: Document,
     val cursor: Cursor,
     val selection: Selection,
-    val outcome: ExecutionOutcome
+    val outcome: ExecutionOutcome,
+    val goalXInContent: Long? = null
 )
 
 /**
  * `EditorEngine.execute(command)` 의 outcome — 사용자 피드백을 위한 sealed interface.
  *
- * Editor spec §10.4: outcome 은 ViewModel 이 사용자에게 알림 / 토스트 /
+ * Editor spec §13.1: outcome 은 ViewModel 이 사용자에게 알림 / 토스트 /
  * UI 상태 변경 / 통계 로깅 등을 수행하는 데 사용되는 명시 결과입니다. 단순한 boolean
  * 성공 / 실패 대신, 케이스별 sealed 자식으로 표현되어 exhaustive when 처리가 강제됩니다.
  *
  * @see EditorResult
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §10.4</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
  */
 sealed interface ExecutionOutcome {
 

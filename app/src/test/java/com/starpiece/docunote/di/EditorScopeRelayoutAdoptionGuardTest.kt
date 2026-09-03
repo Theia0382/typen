@@ -122,6 +122,11 @@ import java.io.OutputStream
  *   블록 — `installDocument` 호출 및 no-op 분기의 `adoptRelayout` 호출 포함)은 설계상 **의도적
  *   미커버**다(위 실행 경로 절 — replica 금지). 그 구간의 증거는 [EditorLoadWiringSourceGateTest]
  *   3건 + 실기기 N5 가 소유한다.
+ * - `adoptRelayout(document, layoutEngine)` 의 2번째 인자가 트리거하는
+ *   `editorEngine.rebindLayoutEngine(...)` 호출도 위와 같은 미커버 구간(`EditorScreenHost` 의
+ *   no-op 분기)에 있다 — 이 가드는 `installDocument` 를 호출하지 않으므로 그 분기 자체에
+ *   도달하지 않는다. 그 증거는 [EditorLoadWiringSourceGateTest] 의 T-12e ⑴(호출부 결선) +
+ *   `EditorEngineRebindWiringSourceGateTest` 의 T-12e ⑵(본문 안 순서) + 실기기 N5 가 소유한다.
  *
  * # 조립 경계
  *

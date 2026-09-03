@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
  * | **BK-7** | pre-composed 한글 codePoint (0x80+, 예 '가'=0xAC00) | [BareKeyRoute.PassThrough] |
  * | **BK-9** | Page Up | [BareKeyRoute.PageNavigate]([PageNavRequest.PREVIOUS_PAGE]) (AC5, D6=A) |
  * | **BK-10** | Page Down | [BareKeyRoute.PageNavigate]([PageNavRequest.NEXT_PAGE]) (AC5, D6=A) |
- * | **BK-11** | bare Home / End (범위 외) | [BareKeyRoute.PassThrough] — 전통 커서 이동 의미가 D5 확정 문면 밖 |
+ * | **BK-11** | bare Home / End | [BareKeyRoute.Handle] ([EditorCommand.MoveCursor] + [MoveDirection.LineStart]/[MoveDirection.LineEnd], [MoveGranularity.Line]) |
  *
  * # 검증 시나리오 — `editableFieldFocused = true` (D2, 신설)
  *
@@ -211,16 +211,27 @@ class BareKeyRouteResolverTest : BaseTest() {
     }
 
     /**
-     * BK-11: bare Home/End 는 범위 외 — 전통 의미(줄 시작/끝 커서 이동)가 D5 확정 문면(Page
-     * Up/Down·**Ctrl**+Home/End) 밖이라 else 분기로 위임된다. 페이지 전환 방향의 Home/End 는
-     * `resolveCtrlShortcut` 의 Ctrl 조합에서만 성립한다.
+     * BK-11: bare Home/End 는 시각 라인 시작/끝 커서 이동 명령으로 라우팅된다 — 페이지 전환
+     * 방향의 Home/End 는 `resolveCtrlShortcut` 의 Ctrl 조합에서만 성립한다(별개 배선).
      */
     @Test
-    fun BK11_bareHomeEnd_outOfScope_passThrough() {
+    fun BK11_bareHomeEnd_mapsToLineStartLineEndMoveCursor() {
         assertThat(resolveBareKeyRoute(Key.MoveHome, utf16CodePoint = 0, editableFieldFocused = false))
-            .isEqualTo(BareKeyRoute.PassThrough)
+            .isEqualTo(
+                BareKeyRoute.Handle(
+                    EditorCommand.MoveCursor(
+                        CursorTarget.Direction(MoveDirection.LineStart, MoveGranularity.Line)
+                    )
+                )
+            )
         assertThat(resolveBareKeyRoute(Key.MoveEnd, utf16CodePoint = 0, editableFieldFocused = false))
-            .isEqualTo(BareKeyRoute.PassThrough)
+            .isEqualTo(
+                BareKeyRoute.Handle(
+                    EditorCommand.MoveCursor(
+                        CursorTarget.Direction(MoveDirection.LineEnd, MoveGranularity.Line)
+                    )
+                )
+            )
     }
 
     /** BK-12: `editableFieldFocused = true` 의 Page Down — 다른 축과 동형으로 PassThrough. */

@@ -583,7 +583,7 @@ class LayoutEngineImplHitTestIntegrationTest {
      * **9 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
      */
     private abstract class MinimalLayoutEngine : LayoutEngine {
-        // ===== 구현 영역 (책임 A/B/C/D/J/K) — production 진입 0, 단순 no-op =====
+        // ===== 구현 영역 (책임 A/B/C/D/H(시각 라인 질의)/J/K) — production 진입 0, 단순 no-op =====
         override fun layoutDocument(document: Document): Document = document
 
         override fun applyTextFlowChange(
@@ -601,6 +601,23 @@ class LayoutEngineImplHitTestIntegrationTest {
             paragraphId: ParagraphId,
             contentWidthEmu: Long
         ): ParagraphLineLayout? = null
+
+        // 시각 라인 질의 2종은 interface default body 가 없는 완전 본문 abstract 라 (책임 H,
+        // P15) 이 helper 도 반드시 override 해야 한다 — 9 메서드의 "의도적 누락" 과는 다른
+        // 처분이다. 단순 no-op(null 반환).
+        override fun locateVisualLine(
+            document: Document,
+            paragraphId: ParagraphId,
+            charOffset: Int
+        ): com.starpiece.docunote.domain.layout.model.VisualLineBounds? = null
+
+        override fun resolveVerticalNeighbor(
+            document: Document,
+            paragraphId: ParagraphId,
+            charOffset: Int,
+            direction: com.starpiece.docunote.domain.layout.model.VerticalDirection,
+            goalXInContent: Long
+        ): com.starpiece.docunote.domain.layout.model.VisualLineNeighbor? = null
 
         override fun invalidateAllCaches() {
             // no-op

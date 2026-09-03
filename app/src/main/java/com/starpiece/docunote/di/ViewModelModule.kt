@@ -439,9 +439,11 @@ val viewModelModule = module {
  *
  * Document를 parametersOf로 전달받아 12개 의존성 그래프를 구축합니다.
  * scope close 는 EditorDependencies 의 참조만 끊습니다. layoutEngine 은 EditorViewModel 이
- * 보유한 EditorEngine 이 계속 참조하므로, Activity 재생성 세션에서는 구세대 인스턴스가
- * EditorViewModel 수명까지 생존합니다 — 그 세대 간 표시 경계 정합은 LayoutEngine 의
- * boundary metric 자기 검증(layout-engine Spec §3.4.2 규칙 3)이 보장합니다.
+ * 보유한 EditorEngine 이 참조로 붙드는 협력자입니다 — Activity 재생성으로 신규 scope 가
+ * 조립되면 EditorScreenHost 의 install 결선이 EditorViewModel.adoptRelayout 을 호출해 그
+ * 참조를 이 신규 scope 의 layoutEngine 으로 재바인딩합니다(EditorEngine.rebindLayoutEngine).
+ * 구세대 layoutEngine 은 재바인딩 이후 어느 보유자도 없어 회수 대상입니다 — 편집·질의·렌더는
+ * 한 세대를 공유합니다.
  *
  * @param document Document 인스턴스
  */

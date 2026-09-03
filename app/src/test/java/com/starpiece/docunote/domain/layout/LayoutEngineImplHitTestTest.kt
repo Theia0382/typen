@@ -69,7 +69,8 @@ import org.junit.Test
  * `MockSingleLineBreaker` 가 paragraph 의 첫 Run 만 단일 segment 로 표현 (start=0, end=text.length,
  * widthEMU = textLength * 1,000). 본 테스트는 모든 paragraph 에 첫 Run 의 단일 segment 만
  * 가정 — Run 다수 시 LineSegment 표현이 mock 의 한계로 단순화됨. char 단위 정밀도 검증은
- * MockTextMeasurement.breakText (`end - start` 그대로 반환) 의 단순 모델에 의존.
+ * MockTextMeasurement.breakText (`min(end - start, floor(maxWidthEmu / 1,000))`, 1 char =
+ * 1,000 EMU) 의 폭 인지 모델에 의존.
  */
 class LayoutEngineImplHitTestTest {
 
@@ -224,9 +225,8 @@ class LayoutEngineImplHitTestTest {
         )
 
         // hit position: paragraph 1 ("World") 의 line 0 — Y = 50,000 + 25,000 = 75,000 EMU.
-        // X = 2,500 EMU (2 char 위치 — MockTextMeasurement.breakText 가 segment-local
-        // length 그대로 반환하므로 charOffsetInSegment 결정은 maxWidthPixel 변환 결과의
-        // segment.length clamping 정합).
+        // X = 2,500 EMU (2 char 위치 — breakText 가 floor(xInSeg / 1,000) = 2 를 반환하고
+        // segment.length(5) 로 clamp 되지 않는다).
         val hitPoint = PointEMU(x = 2_500, y = 75_000)
         val result = engine.hitTestText(document, page.id, hitPoint)
 

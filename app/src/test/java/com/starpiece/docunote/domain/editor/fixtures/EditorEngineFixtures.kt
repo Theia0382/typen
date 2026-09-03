@@ -37,6 +37,9 @@ import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
+import com.starpiece.docunote.domain.layout.model.VerticalDirection
+import com.starpiece.docunote.domain.layout.model.VisualLineNeighbor
+import com.starpiece.docunote.domain.layout.model.VisualLineBounds
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
@@ -598,7 +601,20 @@ internal class StubLayoutEngine : LayoutEngine {
      * `resolveCaretPosition` 호출 기록 — 단위 테스트가 verify 시 사용 (
      * AC4 검증 영역). identifier-based lookup (paragraphId / charOffset) 의 호출 인자 검증.
      */
-    val resolveCaretPositionCalls: MutableList<ResolveCaretPositionCall> = mutableListOf()
+    val resolveCaretPositionCalls: MutableList<ParagraphOffsetCall> = mutableListOf()
+
+    /**
+     * `locateVisualLine` 호출 기록 — 단위 테스트가 verify 시 사용. 본 stub 은 실 line layout 을
+     * 보유하지 않아 항상 null 을 반환하므로, stub 위에서는 수직 이동·bare Home/End 가 NoOp 으로
+     * 강등된다 — 호출이 실제로 일어났는지의 검증에 이 기록을 쓴다.
+     */
+    val locateVisualLineCalls: MutableList<ParagraphOffsetCall> = mutableListOf()
+
+    /**
+     * `resolveVerticalNeighbor` 호출 기록 — 단위 테스트가 verify 시 사용. 본 stub 은 항상 null 을
+     * 반환한다 ([locateVisualLineCalls] 와 같은 강등 사유).
+     */
+    val resolveVerticalNeighborCalls: MutableList<ResolveVerticalNeighborCall> = mutableListOf()
 
     /**
      * `resolveSelectionBounds` 호출 기록 — 단위 테스트가 verify 시 사용 (
@@ -738,14 +754,30 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * `resolveCaretPosition` 한 번의 호출 정보 — 영역 (AC4 검증).
+     * (paragraphId, charOffset) 2 필드 호출 정보 — [resolveCaretPositionCalls] (AC4 검증) 와
+     * [locateVisualLineCalls] 가 공유하는 중립 기록 타입이다.
      *
      * @property paragraphId 호출 시점의 paragraphId 인자 (identifier-based lookup SSoT).
      * @property charOffset 호출 시점의 charOffset 인자.
      */
-    data class ResolveCaretPositionCall(
+    data class ParagraphOffsetCall(
         val paragraphId: ParagraphIdAlias,
         val charOffset: Int
+    )
+
+    /**
+     * `resolveVerticalNeighbor` 한 번의 호출 정보.
+     *
+     * @property paragraphId 호출 시점의 paragraphId 인자.
+     * @property charOffset 호출 시점의 charOffset 인자.
+     * @property direction 호출 시점의 direction 인자.
+     * @property goalXInContent 호출 시점의 goalXInContent 인자.
+     */
+    data class ResolveVerticalNeighborCall(
+        val paragraphId: ParagraphIdAlias,
+        val charOffset: Int,
+        val direction: VerticalDirection,
+        val goalXInContent: Long
     )
 
     /**
@@ -1133,7 +1165,7 @@ internal class StubLayoutEngine : LayoutEngine {
         charOffset: Int
     ): CaretPosition? {
         resolveCaretPositionCalls.add(
-            ResolveCaretPositionCall(paragraphId = paragraphId, charOffset = charOffset)
+            ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset)
         )
         return stubCaretPosition
     }
@@ -1189,6 +1221,46 @@ internal class StubLayoutEngine : LayoutEngine {
         pageId: PageId,
         pointPageLocal: PointEMU
     ): PageElement? = null
+
+    /**
+     * 호출 인자를 기록하고 항상 null 을 반환한다.
+     *
+     * # 단순화 정책
+     *
+     * 본 stub 은 실 line layout 을 보유하지 않아 시각 라인을 해상할 수 없습니다. 단위 테스트는
+     * 이 stub 위에서 수직 이동·bare Home/End 가 [locateVisualLine] null 로 인해 NoOp 으로
+     * 강등되는 것을 검증하는 용도로 씁니다 — [locateVisualLineCalls] 로 호출 발생 자체를
+     * 확인합니다.
+     */
+    override fun locateVisualLine(
+        document: Document,
+        paragraphId: ParagraphIdAlias,
+        charOffset: Int
+    ): VisualLineBounds? {
+        locateVisualLineCalls.add(ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset))
+        return null
+    }
+
+    /**
+     * 호출 인자를 기록하고 항상 null 을 반환한다 ([locateVisualLine] 와 같은 단순화 정책).
+     */
+    override fun resolveVerticalNeighbor(
+        document: Document,
+        paragraphId: ParagraphIdAlias,
+        charOffset: Int,
+        direction: VerticalDirection,
+        goalXInContent: Long
+    ): VisualLineNeighbor? {
+        resolveVerticalNeighborCalls.add(
+            ResolveVerticalNeighborCall(
+                paragraphId = paragraphId,
+                charOffset = charOffset,
+                direction = direction,
+                goalXInContent = goalXInContent
+            )
+        )
+        return null
+    }
 }
 
 /**

@@ -2,12 +2,15 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
+import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+import com.starpiece.docunote.domain.document.findNextNonEmptyFlowPermanentPage
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
+import com.starpiece.docunote.domain.document.findPreviousNonEmptyFlowPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -35,13 +38,14 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.domain.layout.model.VerticalDirection
 
 /**
  * [EditorCommand.MoveCursor]`(CursorTarget.Coordinate(..))` 의 target 이 `LayoutEngine.hitTestText`
  * 로 매핑되지 않을 때 [ExecutionOutcome.NoOp.reason] 에 실리는 리터럴.
  *
- * [CursorTarget.Direction] 의 미지원 조합(Up/Down 등)도 같은 `executeMoveCursor` 경로에서
- * `NoOp` 로 귀결되지만, 그 갈래는 방향키 조작마다 반복 발생할 수 있어
+ * [CursorTarget.Direction] 의 미지원 조합(Word/Paragraph/Page granularity 등)도 같은
+ * `executeMoveCursor` 경로에서 `NoOp` 로 귀결되지만, 그 갈래는 방향키 조작마다 반복 발생할 수 있어
  * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] 이라는 다른 문자열을 쓴다 — 관측 계층
  * (`EditorViewModel.applyResult`)이 Coordinate 갈래만 골라 채록하려면 두 갈래의 reason 이
  * 달라야 하기 때문이다. 두 레이어(domain/application)가 각자 리터럴을 복제하지 않도록 이
@@ -73,8 +77,8 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  *     EphemeralPage 대상 시 [LayoutEngine.promote] 호출 (atomic 6-step transaction) +
  *     [PromotionFailureException] catch.
  *
- * spec §6 + §4.6 + §3.3 / §10 / §11 (identifier-based lookup):
- *   - §4.6 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
+ * spec §6 + §23 + §3.3 / §10 / §11 (identifier-based lookup):
+ *   - §23 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
  *   - §6.1 reflow 후 cursor / selection 은 [Cursor.paragraphId] 로 그대로 안정 추적됩니다 —
  *     페이지 정체는 소비 시점에 [findOwningPermanentPage] 또는 [LayoutEngine.resolveCaretPosition]
  *     으로 산출합니다 (ADR-0031, ADR-0037).
@@ -162,7 +166,18 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  * 본 클래스 + 모든 시그니처 / 구현 타입은 Domain Layer 위치 — `android.*` / `androidx.*`
  * 의존 0. IME composing 은 Compose BasicTextField 의 onValueChange path 가 처리.
  *
+ * # 협력자 재바인딩
+ *
+ * 본 클래스의 가변 상태는 [layoutEngine] 참조 하나뿐입니다 — 세션 상태 (goal X 등) 는 여전히
+ * 갖지 않으며 (ADR-0062), [execute] 는 (입력, 현재 협력자) 로 결정됩니다. 참조는
+ * [rebindLayoutEngine] 에서만 바뀌고, 그 호출은 재-layout 채택 (`EditorViewModel.adoptRelayout`)
+ * 에서만 일어납니다. 모든 메서드는 Main 스레드 (`viewModelScope` · composition) 에서만
+ * 호출되고, 그 위에서 [execute] 본문에 suspend 지점이 없어 명령 실행이 재바인딩과
+ * 인터리브하지 않으므로 동기화를 두지 않습니다 — 전제는 `EditorViewModel` 의 suspend 진입점
+ * 0 이며, 그것이 깨지면 이 계약도 함께 재검토합니다.
+ *
  * @property layoutEngine reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임.
+ *                        재-layout 채택 시 [rebindLayoutEngine] 으로 교체됩니다.
  * @property undoStack Undo / Redo snapshot LIFO 보관소. mutation 발생 직전의 [DocumentSnapshot]
  *                     이 자동 push 됩니다. default [DefaultUndoStack].
  * @property cursorPolicy Editor 의 동작 정책 — buffering window / cross-PermanentPage selection
@@ -178,7 +193,7 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §4</a>
  */
 class EditorEngineImpl(
-    private val layoutEngine: LayoutEngine,
+    private var layoutEngine: LayoutEngine,
     private val undoStack: UndoStack = DefaultUndoStack(),
     private val cursorPolicy: CursorPolicy = CursorPolicy.default(),
     private val logger: Logger = NoOpLogger
@@ -583,12 +598,17 @@ class EditorEngineImpl(
      * spec §11 / §13.1 — 사용자 좌표 → cursor 매핑.
      *
      * Page-local EMU 좌표 [pointPageLocal] 를 [LayoutEngine.hitTestText] 로 paragraph / char 에
-     * 매핑한 후 [Cursor] 2-tuple 로 변환. hit test 가 실패하면 null 반환 (예: 빈 영역 클릭).
+     * 매핑한 후 [Cursor] 2-tuple 로 변환. hit test 가 실패하면 null 반환 (Page 미발견 /
+     * contentArea 밖 / EphemeralPage orphan / 빈 슬라이스 — contentArea 안 빈 영역은 마지막
+     * 표시 line 으로 clamp 되어 hit 한다).
      *
      * **AC4 정합** — hit test 결과의 [com.starpiece.docunote.domain.layout.model.TextHitResult.paragraphId]
      * 와 [com.starpiece.docunote.domain.layout.model.TextHitResult.charOffset] 가 SSoT 식별자다.
      * [pageId] 는 hit test 입력(어느 Page 안에서 히트테스트할지)일 뿐 결과 [Cursor] 는 페이지
      * 정체를 보유하지 않는다.
+     *
+     * 결과·미스(Page 미발견 / contentArea 밖 / EphemeralPage orphan / 빈 슬라이스) 두 출구를 모두
+     * `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵″).
      */
     override fun resolveCursorAtPoint(
         document: Document,
@@ -599,11 +619,26 @@ class EditorEngineImpl(
             document = document,
             pageId = pageId,
             pointPageLocal = pointPageLocal
-        ) ?: return null
-        return Cursor(
+        )
+        if (hitResult == null) {
+            logger.debug(
+                TAG,
+                "CursorAtPoint page=${pageId.raw.take(8)} pt=(${pointPageLocal.x},${pointPageLocal.y}) " +
+                    "to=null engine=${identityHex(layoutEngine)}"
+            )
+            return null
+        }
+        val cursor = Cursor(
             paragraphId = hitResult.paragraphId,
             charOffset = hitResult.charOffset
         )
+        logger.debug(
+            TAG,
+            "CursorAtPoint page=${pageId.raw.take(8)} pt=(${pointPageLocal.x},${pointPageLocal.y}) " +
+                "to=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                "line=${hitResult.lineIndex} engine=${identityHex(layoutEngine)}"
+        )
+        return cursor
     }
 
     /**
@@ -3897,11 +3932,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §6 — cursor / selection 위치 보존 + §4.6 — MoveCursor / ExtendSelection
+    // §6 — cursor / selection 위치 보존 + §23 — MoveCursor / ExtendSelection
     // =================================================================================
 
     /**
-     * spec §4.6 — cursor 이동 명령 본문.
+     * spec §23.1 — cursor 이동 명령 본문.
      *
      * [target] 으로 cursor 를 이동시키고 selection 을 collapse. target 이 매핑 불가능한
      * 경우 (예: empty Document / out-of-bounds 좌표) 모델 / cursor / selection 무변동 +
@@ -3909,7 +3944,8 @@ class EditorEngineImpl(
      *
      * `NoOp.reason` 은 갈래별로 구분된다 — [CursorTarget.Coordinate] 는
      * [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON], 그 외 갈래([CursorTarget.Direction] 의
-     * 미지원 조합 등)는 [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON]. 관측 계층이 저빈도 Coordinate
+     * 미지원 조합(Word/Paragraph/Page granularity 등) 또는 LayoutEngine 이 시각 라인을 해상하지
+     * 못하는 경우)는 [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON]. 관측 계층이 저빈도 Coordinate
      * 갈래만 채록하고 방향키 반복 조작의 고빈도 NoOp 은 배제할 수 있게 하기 위한 구분이다.
      */
     private fun executeMoveCursor(
@@ -3917,7 +3953,7 @@ class EditorEngineImpl(
         cursor: Cursor,
         target: CursorTarget
     ): EditorResult {
-        val newCursor = resolveCursorTarget(document, cursor, target) ?: return EditorResult(
+        val resolved = resolveCursorTarget(document, cursor, target) ?: return EditorResult(
             document = document,
             cursor = cursor,
             selection = Selection.collapsed(cursor),
@@ -3931,18 +3967,23 @@ class EditorEngineImpl(
         )
         return EditorResult(
             document = document,
-            cursor = newCursor,
-            selection = Selection.collapsed(newCursor),
-            outcome = ExecutionOutcome.Success
+            cursor = resolved.cursor,
+            selection = Selection.collapsed(resolved.cursor),
+            outcome = ExecutionOutcome.Success,
+            goalXInContent = resolved.goalXInContent
         )
     }
 
     /**
-     * spec §4.6 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
+     * spec §23.6 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
      *
      * anchor 는 보존하고 focus 만 [target] 으로 이동. 이동 결과 selection 이 cross-PermanentPage
      * 가 되면 (§6.3 정책) focus 를 anchor 의 owner PermanentPage 안 boundary 까지로 clamp +
      * [ExecutionOutcome.SelectionClamped] 보고.
+     *
+     * [resolveCursorTarget] 을 [executeMoveCursor] 와 공유하므로 `Direction(Up/Down, Line)` 도
+     * 도메인에서는 이미 동작한다 — Shift+상하 방향키의 실제 결선(키 → 명령 라우팅)과 selection
+     * 렌더링은 이 이슈 범위 밖이며 이어지는 이슈에서 다룬다.
      */
     private fun executeExtendSelection(
         document: Document,
@@ -3950,12 +3991,13 @@ class EditorEngineImpl(
         selection: Selection,
         target: CursorTarget
     ): EditorResult {
-        val newFocus = resolveCursorTarget(document, cursor, target) ?: return EditorResult(
+        val resolved = resolveCursorTarget(document, cursor, target) ?: return EditorResult(
             document = document,
             cursor = cursor,
             selection = selection,
             outcome = ExecutionOutcome.NoOp("ExtendSelection target unresolvable")
         )
+        val newFocus = resolved.cursor
         val tentativeSelection = Selection(anchor = selection.anchor, focus = newFocus)
 
         // §6.3 cross-PermanentPage selection 차단 — clamp.
@@ -3980,7 +4022,11 @@ class EditorEngineImpl(
                 selection = clampedSelection,
                 outcome = ExecutionOutcome.SelectionClamped(
                     "Cross-PermanentPage selection clamped to anchor's owner PermanentPage (§6.3)"
-                )
+                ),
+                // clamp 는 focus 를 해상 결과 밖의 다른 라인으로 끌어당기므로, clamp 이전 라인
+                // 기준의 goal X 를 그대로 실으면 다음 수직 이동이 어긋난 열을 물려받는다 — 이
+                // 갈래는 goal X 를 싣지 않는다.
+                goalXInContent = null
             )
         }
 
@@ -3988,12 +4034,21 @@ class EditorEngineImpl(
             document = document,
             cursor = newFocus,
             selection = tentativeSelection,
-            outcome = ExecutionOutcome.Success
+            outcome = ExecutionOutcome.Success,
+            goalXInContent = resolved.goalXInContent
         )
     }
 
     /**
-     * [CursorTarget] → 새 [Cursor] 매핑.
+     * [resolveCursorTarget] 의 반환 — 새 [Cursor] + 수직 이동(Up/Down)의 실효 목표 X.
+     *
+     * [goalXInContent] 는 [MoveDirection.Up] / [MoveDirection.Down] 해상 결과에서만 non-null 이며
+     * (캡처 또는 clamp 후 보존값), 그 외 방향 / [CursorTarget.Coordinate] 는 항상 `null` 이다.
+     */
+    private data class ResolvedTarget(val cursor: Cursor, val goalXInContent: Long? = null)
+
+    /**
+     * [CursorTarget] → 새 [Cursor] + goal X 매핑.
      *
      * - [CursorTarget.Coordinate] → [resolveCursorAtPoint] (LayoutEngine.hitTestText 위임).
      * - [CursorTarget.Direction] → [resolveDirectionalCursor] (granularity 별 단위 이동).
@@ -4002,39 +4057,49 @@ class EditorEngineImpl(
         document: Document,
         cursor: Cursor,
         target: CursorTarget
-    ): Cursor? = when (target) {
+    ): ResolvedTarget? = when (target) {
         is CursorTarget.Coordinate -> resolveCursorAtPoint(
             document = document,
             pageId = target.pageId,
             pointPageLocal = target.pointPageLocal
-        )
+        )?.let { ResolvedTarget(it) }
         is CursorTarget.Direction -> resolveDirectionalCursor(
             document = document,
             cursor = cursor,
             direction = target.direction,
-            granularity = target.granularity
+            granularity = target.granularity,
+            goalXInContent = target.goalXInContent
         )
     }
 
     /**
      * Direction / Granularity 단위 이동.
      *
-     * # 지원 케이스 (단순 케이스)
+     * # 지원 케이스
      *
      * - [MoveDirection.Left] / [MoveDirection.Right] + [MoveGranularity.Character] : 단일 char
-     *   이동 (paragraph 경계 시 인접 paragraph 의 시작 / 끝).
-     * - [MoveDirection.LineStart] / [MoveDirection.ParagraphStart] : 현재 paragraph 시작 (charOffset == 0).
-     * - [MoveDirection.LineEnd] / [MoveDirection.ParagraphEnd] : 현재 paragraph 끝 (charOffset == paragraphLength).
+     *   이동. paragraph 경계에서는 같은 흐름(PermanentPage) 의 인접 paragraph 로, 흐름 경계에서는
+     *   인접 PermanentPage(빈 flow 는 건너뜀) 의 첫 / 마지막 paragraph 로 넘어간다.
+     * - [MoveDirection.Up] / [MoveDirection.Down] + [MoveGranularity.Line] : 시각 라인(wrap 라인)
+     *   단위 상하 이동 — [LayoutEngine.locateVisualLine] / [LayoutEngine.resolveVerticalNeighbor]
+     *   로 목표 X(goal X) 를 보존하며 이웃 라인을 찾는다. `PermanentPage` 흐름 경계도 내부에서
+     *   횡단한다. 문서 최상단에서 Up / 최하단에서 Down 은 그 시각 라인의 시작 / 끝으로 clamp.
+     * - [MoveDirection.LineStart] / [MoveDirection.LineEnd] : 현재 시각 라인의 시작 / 끝 caret
+     *   상한 ([LayoutEngine.locateVisualLine] 위임 — granularity 는 보지 않는다).
+     * - [MoveDirection.ParagraphStart] : 현재 paragraph 시작 (charOffset == 0).
+     * - [MoveDirection.ParagraphEnd] : 현재 paragraph 끝 (charOffset == paragraphLength).
      * - [MoveDirection.DocumentStart] : 첫 PermanentPage 의 첫 paragraph 의 charOffset == 0.
      * - [MoveDirection.DocumentEnd] : 마지막 PermanentPage 의 마지막 paragraph 의 charOffset == paragraphLength.
      *
      * # 현재 미지원 케이스
      *
-     * - [MoveDirection.Up] / [MoveDirection.Down] : 라인 / paragraph 단위 상하 이동 — wrap 라인
-     *   기준의 X 좌표 보존이 필요해 LayoutEngine.getLineLayout 와 협력이 필요하다. 현재 미지원.
-     * - [MoveGranularity.Word] : whitespace 기반 word boundary 검출. 현재 미지원.
-     * - [MoveGranularity.Line] / [MoveGranularity.Paragraph] / [MoveGranularity.Page] : 단위 이동
-     *   조합 (Up / Down 와의 조합). 현재 미지원.
+     * granularity 를 실제로 게이트하는 방향은 두 곳뿐이다 — 나머지 방향(LineStart/LineEnd,
+     * ParagraphStart/ParagraphEnd, DocumentStart/DocumentEnd)은 granularity 를 소비하지 않는다.
+     *
+     * - [MoveDirection.Left] / [MoveDirection.Right] : [MoveGranularity.Character] 이외
+     *   granularity 는 모두 null (Word 단위 word boundary 검출 등은 현재 미지원).
+     * - [MoveDirection.Up] / [MoveDirection.Down] : [MoveGranularity.Line] 이외 granularity 는
+     *   모두 null (Paragraph/Page 단위 수직 이동은 현재 미지원).
      *
      * 위 미지원 케이스는 모두 null 반환 — [executeMoveCursor] / [executeExtendSelection] 가
      * [ExecutionOutcome.NoOp] 으로 보고합니다 (사용자 입력 유실 방지 — 모델 무변동).
@@ -4043,26 +4108,129 @@ class EditorEngineImpl(
         document: Document,
         cursor: Cursor,
         direction: MoveDirection,
-        granularity: MoveGranularity
-    ): Cursor? = when (direction) {
-        MoveDirection.Left -> resolveLeftDirectionalCursor(document, cursor, granularity)
-        MoveDirection.Right -> resolveRightDirectionalCursor(document, cursor, granularity)
-        MoveDirection.LineStart, MoveDirection.ParagraphStart ->
-            cursor.copy(charOffset = 0)
-        MoveDirection.LineEnd, MoveDirection.ParagraphEnd ->
-            resolveParagraphEndCursor(document, cursor)
-        MoveDirection.DocumentStart -> resolveDocumentStartCursor(document)
-        MoveDirection.DocumentEnd -> resolveDocumentEndCursor(document)
-        // 향후 보강 영역 — Up / Down (라인/paragraph 상하 이동) 은 line layout 협력 필요.
-        MoveDirection.Up, MoveDirection.Down -> null
+        granularity: MoveGranularity,
+        goalXInContent: Long?
+    ): ResolvedTarget? = when (direction) {
+        MoveDirection.Left -> resolveLeftDirectionalCursor(document, cursor, granularity)?.let { ResolvedTarget(it) }
+        MoveDirection.Right -> resolveRightDirectionalCursor(document, cursor, granularity)?.let { ResolvedTarget(it) }
+        MoveDirection.LineStart -> resolveLineEdgeCursor(document, cursor, MoveDirection.LineStart)
+        MoveDirection.LineEnd -> resolveLineEdgeCursor(document, cursor, MoveDirection.LineEnd)
+        MoveDirection.ParagraphStart -> ResolvedTarget(cursor.copy(charOffset = 0))
+        MoveDirection.ParagraphEnd -> resolveParagraphEndCursor(document, cursor)?.let { ResolvedTarget(it) }
+        MoveDirection.DocumentStart -> resolveDocumentStartCursor(document)?.let { ResolvedTarget(it) }
+        MoveDirection.DocumentEnd -> resolveDocumentEndCursor(document)?.let { ResolvedTarget(it) }
+        MoveDirection.Up -> resolveVerticalCursor(document, cursor, VerticalDirection.Up, granularity, goalXInContent)
+        MoveDirection.Down -> resolveVerticalCursor(document, cursor, VerticalDirection.Down, granularity, goalXInContent)
+    }
+
+    /**
+     * 현재 시각 라인(wrap 라인)의 시작 / 끝 caret 상한 — [MoveDirection.LineStart] /
+     * [MoveDirection.LineEnd] 공용 구현. granularity 는 보지 않는다(현재 시각 라인 자체가
+     * 대상이라 Word/Character 구분이 무의미).
+     *
+     * [LayoutEngine.locateVisualLine] 이 null(문단이 Document 안에 없거나 charOffset 이 속한 라인
+     * 격자 밖 — 방어 경로)이면 [ExecutionOutcome.NoOp]
+     * 로 강등한다 — 결과·null 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵′).
+     */
+    private fun resolveLineEdgeCursor(
+        document: Document,
+        cursor: Cursor,
+        direction: MoveDirection
+    ): ResolvedTarget? {
+        val location = layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset)
+        if (location == null) {
+            logger.debug(
+                TAG,
+                "LineMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                    "outcome=NoOp(visualLine=null) engine=${identityHex(layoutEngine)}"
+            )
+            return null
+        }
+        val newCharOffset = if (direction == MoveDirection.LineStart) {
+            location.lineStartCharOffset
+        } else {
+            location.lineEndCaretOffset
+        }
+        val newCursor = cursor.copy(charOffset = newCharOffset)
+        logger.debug(
+            TAG,
+            "LineMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                "to=(p=${newCursor.paragraphId.raw.take(8)},off=${newCursor.charOffset}) " +
+                "line=${location.lineIndex} engine=${identityHex(layoutEngine)}"
+        )
+        return ResolvedTarget(newCursor)
+    }
+
+    /**
+     * spec §23.1 — 시각 라인(wrap 라인) 단위 상하 이동. [MoveGranularity.Line] 만 열려 있다(다른
+     * granularity 는 null → NoOp — Word/Paragraph/Page 단위 상하 이동은 현재 미지원).
+     *
+     * 1. [LayoutEngine.locateVisualLine] 으로 현재 커서가 놓인 시각 라인을 구한다 — 문단이
+     *    Document 안에 없으면 null(NoOp, ADR-0031 강등 동형).
+     * 2. [goalXInContent] 가 주어지면 그대로, 아니면 현재 라인의 caret X 를 새로 캡처한다(P2·P3).
+     * 3. [LayoutEngine.resolveVerticalNeighbor] 로 그 방향의 이웃 시각 라인을 찾는다 — 표시
+     *    페이지 전환(부모↔자식 EphemeralPage, PermanentPage 흐름)을 내부에서 횡단한다.
+     * 4. 이웃이 없으면(문서 끝) 현재 시각 라인의 시작(Up) / 끝(Down) 으로 clamp 한다 — 결과가
+     *    현재 커서와 같아도 [ExecutionOutcome.Success] 로 돌려 goal X 슬롯이 유지되게 한다.
+     *
+     * goal X 는 이웃 탐색 성공이든 clamp 든 항상 결과에 실린다 — 호출자가 다음 수직 이동에
+     * 그대로 넘기면 열이 보존된다.
+     *
+     * 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵) — 정상 출구(이웃 hit 또는
+     * clamp)와 [LayoutEngine.locateVisualLine] null 조기 출구를 별도 형식으로 남겨, granularity
+     * 게이트(키보드 경로에서 도달 불가)와 구분한다.
+     */
+    private fun resolveVerticalCursor(
+        document: Document,
+        cursor: Cursor,
+        direction: VerticalDirection,
+        granularity: MoveGranularity,
+        goalXInContent: Long?
+    ): ResolvedTarget? {
+        if (granularity != MoveGranularity.Line) return null
+        val location = layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset)
+        if (location == null) {
+            logger.debug(
+                TAG,
+                "VerticalMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                    "outcome=NoOp(visualLine=null) engine=${identityHex(layoutEngine)}"
+            )
+            return null
+        }
+        val goalX = goalXInContent ?: location.xInContent
+        val neighbor = layoutEngine.resolveVerticalNeighbor(
+            document = document,
+            paragraphId = cursor.paragraphId,
+            charOffset = cursor.charOffset,
+            direction = direction,
+            goalXInContent = goalX
+        )
+        val newCursor = neighbor?.let { Cursor(it.paragraphId, it.charOffset) }
+            ?: cursor.copy(
+                charOffset = if (direction == VerticalDirection.Up) {
+                    location.lineStartCharOffset
+                } else {
+                    location.lineEndCaretOffset
+                }
+            )
+        logger.debug(
+            TAG,
+            "VerticalMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                "to=(p=${newCursor.paragraphId.raw.take(8)},off=${newCursor.charOffset}) " +
+                "neighbor=${if (neighbor != null) "hit" else "null(clamp)"} goalX=$goalX engine=${identityHex(layoutEngine)}"
+        )
+        return ResolvedTarget(newCursor, goalX)
     }
 
     /**
      * 왼쪽 방향 이동 — Character granularity 만 지원.
      *
      * - cursor.charOffset > 0 → charOffset 1 감소 (paragraph 안 단순 이동).
-     * - cursor.charOffset == 0 + 직전 paragraph 존재 → 직전 paragraph 의 끝 (charOffset == previousLength).
-     * - cursor.charOffset == 0 + 첫 paragraph → null (Document 시작 — 이동 불가).
+     * - cursor.charOffset == 0 + 직전 paragraph 존재 (같은 PermanentPage 안) → 그 끝 (charOffset == previousLength).
+     * - cursor.charOffset == 0 + owner PermanentPage 의 첫 paragraph →
+     *   [com.starpiece.docunote.domain.document.findPreviousNonEmptyFlowPermanentPage] 로 빈 flow
+     *   PermanentPage 를 건너뛴 첫 PermanentPage 를 찾아 그 마지막 paragraph 의 끝으로 이동한다.
+     *   Document 처음까지 없으면 null.
      * - granularity != Character → null (향후 보강 영역).
      */
     private fun resolveLeftDirectionalCursor(
@@ -4076,17 +4244,23 @@ class EditorEngineImpl(
             return cursor.copy(charOffset = cursor.charOffset - 1)
         }
 
-        // charOffset == 0 — 직전 paragraph 의 끝으로 이동 (같은 PermanentPage 안만 — I-FP5 정합).
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId) ?: return null
         val paragraphs = ownerLookup.first.flow.paragraphs
         val paragraphIndex = ownerLookup.second
-        if (paragraphIndex == 0) return null  // 첫 paragraph — Document 시작 (이동 불가).
+        if (paragraphIndex > 0) {
+            val previousParagraph = paragraphs[paragraphIndex - 1]
+            return Cursor(
+                paragraphId = previousParagraph.id,
+                charOffset = previousParagraph.runs.sumOf { it.text.length }
+            )
+        }
 
-        val previousParagraph = paragraphs[paragraphIndex - 1]
-        val previousLength = previousParagraph.runs.sumOf { it.text.length }
+        // owner PermanentPage 의 첫 paragraph — 인접 PermanentPage 로 흐름 횡단 (빈 flow 건너뜀).
+        val previousPage = document.findPreviousNonEmptyFlowPermanentPage(ownerLookup.first.id) ?: return null
+        val previousParagraph = previousPage.flow.paragraphs.last()
         return Cursor(
             paragraphId = previousParagraph.id,
-            charOffset = previousLength
+            charOffset = previousParagraph.runs.sumOf { it.text.length }
         )
     }
 
@@ -4094,8 +4268,11 @@ class EditorEngineImpl(
      * 오른쪽 방향 이동 — Character granularity 만 지원.
      *
      * - cursor.charOffset < paragraphLength → charOffset 1 증가.
-     * - cursor.charOffset == paragraphLength + 다음 paragraph 존재 → 다음 paragraph 의 charOffset == 0.
-     * - cursor.charOffset == paragraphLength + 마지막 paragraph → null.
+     * - cursor.charOffset == paragraphLength + 다음 paragraph 존재 (같은 PermanentPage 안) → 그 시작.
+     * - cursor.charOffset == paragraphLength + owner PermanentPage 의 마지막 paragraph →
+     *   [com.starpiece.docunote.domain.document.findNextNonEmptyFlowPermanentPage] 로 빈 flow
+     *   PermanentPage 를 건너뛴 다음 PermanentPage 를 찾아 그 첫 paragraph 의 시작으로 이동한다.
+     *   Document 끝까지 없으면 null.
      * - granularity != Character → null (향후 보강 영역).
      */
     private fun resolveRightDirectionalCursor(
@@ -4115,14 +4292,15 @@ class EditorEngineImpl(
             return cursor.copy(charOffset = cursor.charOffset + 1)
         }
 
-        // charOffset == paragraphLength — 다음 paragraph 의 시작으로 이동 (같은 PermanentPage 안만).
-        if (paragraphIndex == paragraphs.lastIndex) return null  // 마지막 paragraph (이동 불가).
+        if (paragraphIndex < paragraphs.lastIndex) {
+            val nextParagraph = paragraphs[paragraphIndex + 1]
+            return Cursor(paragraphId = nextParagraph.id, charOffset = 0)
+        }
 
-        val nextParagraph = paragraphs[paragraphIndex + 1]
-        return Cursor(
-            paragraphId = nextParagraph.id,
-            charOffset = 0
-        )
+        // owner PermanentPage 의 마지막 paragraph — 인접 PermanentPage 로 흐름 횡단 (빈 flow 건너뜀).
+        val nextPage = document.findNextNonEmptyFlowPermanentPage(ownerLookup.first.id) ?: return null
+        val nextParagraph = nextPage.flow.paragraphs.first()
+        return Cursor(paragraphId = nextParagraph.id, charOffset = 0)
     }
 
     /**
@@ -4306,6 +4484,17 @@ class EditorEngineImpl(
      * [UndoStack.canRedo] 로 위임 — Redo 스택 비어 있지 않으면 true.
      */
     override val canRedo: Boolean get() = undoStack.canRedo
+
+    /**
+     * 재-layout 채택 시 [layoutEngine] 참조를 [layoutEngine] 파라미터로 교체한다 (클래스 KDoc
+     * "협력자 재바인딩" 절 참조). 동일 인스턴스 재바인딩도 그대로 대입한다 — 분기를 두지 않는
+     * 이유는 "재바인딩이 일어났는가" 의 로그 판정을 흐리지 않기 위해서다.
+     */
+    override fun rebindLayoutEngine(layoutEngine: LayoutEngine) {
+        val previous = this.layoutEngine
+        this.layoutEngine = layoutEngine
+        logger.debug(TAG, "LayoutEngine rebound: from=${identityHex(previous)} to=${identityHex(layoutEngine)}")
+    }
 
     private companion object {
         /** [logger] 관측 태그 — 클래스 단순명(선례: `EditorViewModel.TAG`). */
