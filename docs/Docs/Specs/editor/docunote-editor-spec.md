@@ -63,7 +63,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 
 - **모델 변경은 LayoutEngine 위임**: Editor 는 사용자 의도를 모델 변경으로 변환한 후 LayoutEngine 의 reflow / promote API 를 호출. line break, EphemeralPage 자동 생성·소멸, cascading reflow 등 알고리즘은 Editor 가 직접 구현하지 않음.
 - **사용자 의도 표현 = EditorCommand sealed interface**: 모든 사용자 액션은 `EditorCommand` 의 변형으로 표현. ViewModel 이 Presentation 입력을 EditorCommand 로 변환하여 Editor 에게 dispatch.
-- **단일 명령 dispatch 진입점**: 모든 모델 mutation 은 `EditorViewModel.dispatch(EditorCommand)` 단일 경로로만 발생합니다. ViewModel 은 Document 를 직접 치환하지 않으며 (`setDocument` 직접 호출 0), element 이동 / 리사이즈 / 회전 / 스타일 변경 같은 overlay 조작도 완성된 element 를 `EditorCommand.ReplaceOverlay` (§5.5 / §11.1) 로 dispatch 합니다. dispatch 관문의 예외 범주는 사용자 mutation 이 아닌 **외부 install 축**뿐이며, 이 축이 치환하는 것은 Document 와 — `adoptRelayout` 한정 — 그 문서를 각인한 LayoutEngine 참조입니다(편집 엔진의 협력자 재바인딩은 모델 mutation 이 아니므로 dispatch 관문의 대상이 아닙니다). 그 진입점은 `installDocument`(`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환), `installRecoveredDocument`(저장 실패 복구 스냅샷의 편집 세션 주입 — §21.4), `adoptRelayout`(신규 조립된 LayoutEngine 이 VM 의 현재 문서를 재-layout 한 산출의 채택과 편집 엔진의 LayoutEngine 참조 재바인딩 — Activity 재생성 등) 세 종류입니다. 사용자 동작 mutation 이 dispatch 를 우회하면 Undo / Redo / snapshot / Auto-save 통합이 손실됩니다 (§11.2). dispatch 가 여전히 mutation 의 유일한 진입점이고, 위 둘은 dispatch 의 예외가 아니라 그 바깥 범주인 외부 install 축입니다 — 이 단일 진입점이 명령 dispatch 의 Single Source of Truth 입니다.
+- **단일 명령 dispatch 진입점**: 모든 모델 mutation 은 `EditorViewModel.dispatch(EditorCommand)` 단일 경로로만 발생합니다. ViewModel 은 Document 를 직접 치환하지 않으며 (`setDocument` 직접 호출 0), element 이동 / 리사이즈 / 회전 / 스타일 변경 같은 overlay 조작도 완성된 element 를 `EditorCommand.ReplaceOverlay` (§5.5 / §11.1) 로 dispatch 합니다. dispatch 관문 **바깥 범주**는 사용자 mutation 이 아닌 외부 install 축뿐이며, 이 축이 치환하는 것은 Document 와 — `adoptRelayout` 한정 — 그 문서를 각인한 LayoutEngine 참조입니다(편집 엔진의 협력자 재바인딩은 모델 mutation 이 아니므로 dispatch 관문의 대상이 아닙니다). 그 진입점은 `installDocument`(`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환), `installRecoveredDocument`(저장 실패 복구 스냅샷의 편집 세션 주입 — §21.4), `adoptRelayout`(신규 조립된 LayoutEngine 이 VM 의 현재 문서를 재-layout 한 산출의 채택과 편집 엔진의 LayoutEngine 참조 재바인딩 — Activity 재생성 등) 세 종류입니다. 사용자 동작 mutation 이 dispatch 를 우회하면 Undo / Redo / snapshot / Auto-save 통합이 손실됩니다 (§11.2). dispatch 가 여전히 mutation 의 유일한 진입점이고, 위 셋은 dispatch 의 예외가 아니라 그 바깥 범주인 외부 install 축입니다 — 이 단일 진입점이 명령 dispatch 의 Single Source of Truth 입니다.
 - **PermanentPage 사이의 흐름 격리 강제**: cross-PermanentPage 텍스트 흐름 합치기는 미도입 (YAGNI). PermanentPage 의 첫 char 에서 Backspace 는 no-op.
 - **identifier-based reference**: 외부 컴포넌트는 Page / Paragraph 인스턴스를 직접 보유하지 않고 PageId / ParagraphId 만 보유. Document.findPage(PageId) / findParagraph(ParagraphId) 로 매번 lookup. 격상 시 인스턴스 교체에도 외부 참조 무영향.
 - **Domain Layer 순수성**: Editor 인터페이스 + 구현체 모두 Domain Layer 위치. `android.view.KeyEvent` / `android.view.inputmethod.InputMethodManager` 등 플랫폼 타입에 의존하지 않음. IME 통합은 Presentation Layer 의 invisible `BasicTextField` + `ImeTextDiff` helper 가 담당하며, Editor 는 `EditorCommand` (InsertText / DeleteBackward 등) 만 수신.
@@ -2527,7 +2527,7 @@ EditorEngine 의 표준 구현체. Domain Layer 에 위치하며 `android.*` 등
 ```kotlin
 class EditorEngineImpl(
     private var layoutEngine: LayoutEngine,
-    private val undoStack: UndoStack,
+    private val undoStack: UndoStack = DefaultUndoStack(),
     private val cursorPolicy: CursorPolicy = CursorPolicy.default(),
     private val logger: Logger = NoOpLogger
 ) : EditorEngine {
