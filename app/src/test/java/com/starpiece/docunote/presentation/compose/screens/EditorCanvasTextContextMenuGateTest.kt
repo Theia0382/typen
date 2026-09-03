@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.starpiece.docunote.BaseTest
@@ -144,6 +145,37 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
     }
 
     @Test
+    fun caretRequest_disabledPastePredicate_rendersPasteDisabled() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+        val cursor = Cursor(paragraphId, 0)
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubCaretPosition = CaretPosition(
+            pageId = page.id,
+            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
+            baselineOffsetEmu = 0L
+        )
+
+        host(
+            document = document,
+            inputMode = InputMode.TextInput,
+            layoutEngine = layoutEngine,
+            cursor = cursor,
+            selection = Selection(anchor = cursor, focus = cursor),
+            textContextMenuRequest = TextContextMenuRequest.Caret,
+            textContextMenuActions = listOf(TextContextMenuAction.Paste),
+            // D6 — 붙여넣기 항목은 술어가 false 를 돌려줘도 제거되지 않고 비활성으로 렌더된다.
+            // isTextContextMenuActionEnabled 전달이 삭제되면 EditorCanvas 의 기본값 { true } 로
+            // 축퇴해 이 단언이 실패한다.
+            isTextContextMenuActionEnabled = { it != TextContextMenuAction.Paste }
+        )
+
+        composeTestRule.onNodeWithText(pasteLabel).assertIsNotEnabled()
+    }
+
+    @Test
     fun emptyActions_selectionRequest_showsNothing() {
         val document = buildDocument()
         val page = document.pages.first() as PermanentPage
@@ -182,7 +214,8 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
         cursor: Cursor?,
         selection: Selection?,
         textContextMenuRequest: TextContextMenuRequest?,
-        textContextMenuActions: List<TextContextMenuAction>
+        textContextMenuActions: List<TextContextMenuAction>,
+        isTextContextMenuActionEnabled: (TextContextMenuAction) -> Boolean = { true }
     ) {
         val viewportManager = ViewportManagerImpl()
         val pipeline = NoOpRenderingPipeline()
@@ -210,6 +243,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
                     selection = selection,
                     textContextMenuRequest = textContextMenuRequest,
                     textContextMenuActions = textContextMenuActions,
+                    isTextContextMenuActionEnabled = isTextContextMenuActionEnabled,
                     shapeViewModel = null,
                     imageViewModel = null,
                     elementControllers = null,

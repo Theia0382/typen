@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelStore
@@ -31,6 +32,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -146,6 +148,10 @@ class TextSelectionScreenWiringTest : BaseTest() {
 
         assertWithMessage("element 선택 성립 후 selection 이 collapse 되어야 한다(P17-①)")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        // InputMode 는 이 시나리오 내내 TextInput 으로 유지되므로(모드 전환이 아니라 element
+        // 선택만 발생), 이 소거는 P17-① 을 특정해 가리키는 판별 오라클이 된다 — InputMode 게이트
+        // 만으로 노드가 사라지는 캐스팅(모드 전환 시나리오)과 구분된다.
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
     }
 
     @Test

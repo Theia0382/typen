@@ -171,7 +171,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | always-on (handwritingViewModel non-null) |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
  *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
- *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null |
+ *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
+ *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음(P20) |
  *
  *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] 는 InputMode 결합 분기 외 always-on
  *    placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling → zoom + pan 시 page
@@ -938,9 +939,11 @@ fun EditorCanvas(
             )
 
             // InputMode 별 시각 Layer 분기.
-            //   - TextInput → [CursorLayer] (Z=3, top — caret 이 도형/이미지 핸들 위에 표시 자연 정합).
+            //   - TextInput → [SelectionLayer] (Z=2.8, 비어있지 않은 selection fragment 시) + top
+            //     [CursorLayer] (Z=3, caret 이 도형/이미지 핸들 위에 표시 자연 정합). caret 은
             //     [LayoutEngine.resolveCaretPosition] → page-local EMU rect → content space pixel
-            //     변환 → blinking caret 표시. defensive guard: cursor / layoutEngine 모두 non-null.
+            //     변환 → blinking caret 표시. defensive guard: cursor / layoutEngine 모두 non-null
+            //     + selectionFragments.isEmpty()(P20, 하이라이트와 caret 동시 표시 차단).
             //   - HandwritingInput / ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when`
             //     블록 직후 always-on sibling 으로 placement).
             //
@@ -1292,14 +1295,23 @@ fun EditorCanvas(
                     selectionFragments.flatMap { fragment ->
                         fragment.rects.map { PageAnchoredRect(fragment.pageId, it) }
                     }
-                TextContextMenuRequest.Caret ->
-                    if (cursor != null && layoutEngine != null) {
-                        layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
-                            ?.let { listOf(PageAnchoredRect(it.pageId, it.rect)) }
-                            ?: emptyList()
+                TextContextMenuRequest.Caret -> {
+                    val caretCursor = cursor
+                    val caretLayoutEngine = layoutEngine
+                    if (caretCursor != null && caretLayoutEngine != null) {
+                        remember(caretCursor, document, caretLayoutEngine) {
+                            caretLayoutEngine.resolveCaretPosition(
+                                document,
+                                caretCursor.paragraphId,
+                                caretCursor.charOffset
+                            )
+                                ?.let { listOf(PageAnchoredRect(it.pageId, it.rect)) }
+                                ?: emptyList()
+                        }
                     } else {
                         emptyList()
                     }
+                }
             }
             val textMenuAnchors = textContextMenuAnchors(textMenuRects)
             if (textMenuAnchors != null) {

@@ -76,6 +76,14 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         val layoutEngine = StubLayoutEngine()
         layoutEngine.stubSelectionBounds =
             listOf(SelectionFragment(pageId = page.id, rects = listOf(stubRect)))
+        // caret 게이트(P20) 판별력 확보 — non-null 로 설정해두지 않으면 CursorLayer 가
+        // resolveCaretPosition null 조기 반환으로 애초에 CARET_CANVAS 를 방출하지 않아,
+        // 아래 assertDoesNotExist 가 게이트 유무와 무관하게 항상 참이 된다.
+        layoutEngine.stubCaretPosition = CaretPosition(
+            pageId = page.id,
+            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
+            baselineOffsetEmu = 0L
+        )
 
         val recordingCalculator = RecordingPositionCalculator(density = 1.0f)
 
@@ -92,6 +100,36 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
         // 기록된 rect == stub fragment rect 전량 — 레이어가 fragment 를 공유 좌표 경로로 실제 흘렸음.
         assertThat(recordingCalculator.documentToScreenRectCalls).containsExactly(stubRect)
+    }
+
+    @Test
+    fun textInput_reversedSelection_sortsBeforeResolvingBounds() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+        val stubRect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L)
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubSelectionBounds =
+            listOf(SelectionFragment(pageId = page.id, rects = listOf(stubRect)))
+
+        host(
+            document = document,
+            inputMode = InputMode.TextInput,
+            layoutEngine = layoutEngine,
+            positionCalculator = RecordingPositionCalculator(density = 1.0f),
+            cursor = Cursor(paragraphId, 3),
+            // 역순 selection — anchor(3) 가 focus(0) 보다 뒤. Planning §2.2.6: resolveSelectionBounds
+            // 는 역순 입력에 빈 결과를 돌려주므로 호출 전 정렬(orderSelectionByDocumentPosition)이
+            // 필수다.
+            selection = Selection(anchor = Cursor(paragraphId, 3), focus = Cursor(paragraphId, 0))
+        )
+
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
+        assertThat(layoutEngine.resolveSelectionBoundsCalls).hasSize(1)
+        val call = layoutEngine.resolveSelectionBoundsCalls.single()
+        assertThat(call.startCharOffset).isEqualTo(0)
+        assertThat(call.endCharOffset).isEqualTo(3)
     }
 
     @Test

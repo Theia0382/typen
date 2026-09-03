@@ -308,7 +308,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *
  * # IME 결선
  *
- * - **TapToMoveCursorLayer onTapDispatched**:
+ * - **EditorInputLayer(tap 경로) onTapDispatched**:
  *   [EditorCanvas] 호출 site 의 `onTapDispatched` callback 본문에서 invisible BasicTextField 의
  *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 +
  *   `imeCoordinator` buffer reset 을 수행하여, tap → IME 활성화 path 의 단일 진입점이 된다
@@ -388,7 +388,7 @@ fun EditorScreen(
     //
     // EditorScreen 이 fingerAsPenEnabled state 의 SSoT 다. DrawTab Section 0 Switch toggle →
     //   onFingerAsPenEnabledChanged callback → 본 state 갱신 → ToolbarPanel + EditorCanvas +
-    //   InkInputLayer 로 cascading.
+    //   EditorInputLayer(stroke 경로) 로 cascading.
     // InputMode 와 fingerAsPenEnabled 는 분리된 별도 state 다. InputMode 의 의미
     //   (TextInput / HandwritingInput / ShapeDrawing) 는 InsertTab 등 타 영역에서 그대로 활용된다.
     //
@@ -397,8 +397,8 @@ fun EditorScreen(
     // 회복된다. Boolean 은 rememberSaveable 의 default Saver 가 자동 처리 (Bundle/Parcelable 호환).
     //
     // ## 초기값 = false
-    // 첫 실행 시 손가락은 cursor placement (TapToMoveCursorLayer) 위임이 default 다.
-    // Stylus 입력은 fingerAsPenEnabled 무관 항상 InkInputLayer 처리.
+    // 첫 실행 시 손가락은 cursor placement (EditorInputLayer(tap 경로)) 위임이 default 다.
+    // Stylus 입력은 fingerAsPenEnabled 무관 항상 EditorInputLayer(stroke 경로) 처리.
     // ============================================================================
     var fingerAsPenEnabled by rememberSaveable { mutableStateOf(false) }
 
@@ -408,7 +408,7 @@ fun EditorScreen(
     // EditorScreen 이 [PenConfig] state 의 SSoT 다. DrawTab Section 1 ~ 4 의
     // PenType / 색상 / baseWidth toggle → onPenConfigChanged callback → 본 state 갱신
     // → ToolbarPanel (`currentPenConfig` 인자) + EditorCanvas (`penConfig` 인자)
-    // → InkInputLayer (`penConfig` 인자) cascading 한다.
+    // → EditorInputLayer(stroke 경로) (`penConfig` 인자) cascading 한다.
     //
     // internal [PenConfigSaver] (5 필드 직접 listSaver — penType ordinal / color /
     // baseWidth / minWidth / maxWidth) 로 직렬화하여 process death /
@@ -881,8 +881,12 @@ fun EditorScreen(
     // ============================================================================
     val textContextMenuActions = textContextMenuRequest?.let { resolveTextContextMenuActions(it) }
         ?: emptyList()
+    // canPaste 는 메뉴 신호([textContextMenuRequest]) 당 1회만 평가한다 — 술어 람다 안에서 매
+    // 호출마다 재평가하면(Copy 항목 평가 시에도 eager) recomposition 마다 ClipboardManager Binder
+    // 조회가 중복 발생한다.
+    val canPaste = remember(textContextMenuRequest) { canPasteFromHost() }
     val textContextMenuActionEnabled: (TextContextMenuAction) -> Boolean = { action ->
-        isTextContextMenuActionEnabled(action, canPasteFromHost())
+        isTextContextMenuActionEnabled(action, canPaste)
     }
     val onTextContextMenuAction: (TextContextMenuAction) -> Unit = { action ->
         when (action) {
@@ -1055,7 +1059,7 @@ fun EditorScreen(
     // - `imeFocusRequester` 는 invisible BasicTextField 전용 FocusRequester 로, 이 필드가 편집
     //   화면의 **IME 기본 focus 소유자**다. Row 는 focus 에 참여하지 않는다. 편집형 양보 claim
     //   보유자(mm 필드 등)가 focus 를 쥔 동안은 재요청이 억제되어 그 필드가 focus 를 유지한다.
-    // - TapToMoveCursorLayer 의 onTapDispatched 가 imeFocusRequester + keyboardController 를
+    // - EditorInputLayer(tap 경로) 의 onTapDispatched 가 imeFocusRequester + keyboardController 를
     //   호출하여 IME 를 활성화시킨다 (필드가 이미 focus 를 쥐고 있으면 idempotent).
     //
     // ## focus 획득/재획득 결선
@@ -1111,7 +1115,7 @@ fun EditorScreen(
     )
 
     // IME keyboard controller.
-    //   TapToMoveCursorLayer onTapDispatched callback
+    //   EditorInputLayer(tap 경로) onTapDispatched callback
     //   에서 keyboardController?.show() 를 호출하여 cascading 한다.
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -1196,7 +1200,7 @@ fun EditorScreen(
                 //   handwritingViewModel 시그니처).
                 //
                 //   handwritingViewModel 인자가 명시 결선된다 — koinViewModel 으로 주입된
-                //   인스턴스가 EditorCanvas 의 HandwritingInput branch 안 InkInputLayer
+                //   인스턴스가 EditorCanvas 의 HandwritingInput branch 안 EditorInputLayer(stroke 경로)
                 //   호출에 cascading 된다.
                 EditorCanvas(
                     document = document,
@@ -1258,12 +1262,12 @@ fun EditorScreen(
                         }
                     },
                     //   fingerAsPenEnabled cascading.
-                    //   EditorCanvas 가 본 인자를 InkInputLayer.fingerAsPenEnabled 로 cascading 한다 —
-                    //   Touch + fingerAsPenEnabled = false + InputMode.TextInput 시 InkInputLayer
-                    //   skip → TapToMoveCursorLayer 위임.
+                    //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).fingerAsPenEnabled 로
+                    //   cascading 한다 — Touch + fingerAsPenEnabled = false + InputMode.TextInput 시
+                    //   EditorInputLayer(stroke 경로) skip → EditorInputLayer(tap 경로) 위임.
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     //   penConfig cascading.
-                    //   EditorCanvas 가 본 인자를 InkInputLayer.penConfig 로 cascading 한다.
+                    //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).penConfig 로 cascading 한다.
                     penConfig = penConfig,
                     // ====================================================================
                     // ShapeViewModel + ImageViewModel + ShapeRenderer + ImageRenderer cascading.
@@ -1379,7 +1383,7 @@ fun EditorScreen(
                     // onPenConfigChanged state 결선.
                     //
                     //   DrawTab Section 1~4 의 PenType / 색상 / baseWidth toggle 시 state
-                    //   갱신 → DrawTab UI 즉시 반영 + InkInputLayer 의 startLiveStroke /
+                    //   갱신 → DrawTab UI 즉시 반영 + EditorInputLayer(stroke 경로) 의 startLiveStroke /
                     //   endLiveStroke 의 PenConfig 인자에 cascading 한다.
                     onPenConfigChanged = { newConfig ->
                         val (resolvedConfig, updatedMemory) =
@@ -1683,7 +1687,7 @@ fun EditorScreen(
     onDeleteAction
 
     //   keyboardController 변수 보존.
-    //   TapToMoveCursorLayer onTapDispatched callback 결선 시점에
+    //   EditorInputLayer(tap 경로) onTapDispatched callback 결선 시점에
     //   keyboardController?.show() 를 호출하여 cascading 한다. 여기서는 LocalSoftwareKeyboardController
     //   의 CompositionLocal 추출 + 변수 보존만 수행한다.
     @Suppress("UNUSED_EXPRESSION")

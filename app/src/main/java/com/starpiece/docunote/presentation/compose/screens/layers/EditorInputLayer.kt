@@ -88,8 +88,9 @@ private const val TAG = "EditorInputLayer"
  *
  * 위 두 path 가 가로채므로, 엔진 펌프에는 **Touch & !fingerAsPenEnabled** 입력만 도달한다. 즉
  * element 조작(tap-select / body-drag / handle-resize / handle-rotate / contextmenu / deselect)과
- * cursor 배치(tap) / 1-finger pan 판정만 엔진이 담당한다. element 위에 Stylus 가 내려오면 손글씨
- * pre-gate 가 우선하므로 element 조작은 Touch 전용이다.
+ * cursor 배치(tap) / long-press 단어 선택(`TextLongPress` → [EditorCommand.SelectWordAt]) /
+ * 1-finger pan 판정만 엔진이 담당한다. element 위에 Stylus 가 내려오면 손글씨 pre-gate 가 우선하므로
+ * element 조작은 Touch 전용이다.
  *
  * # 엔진 펌프 (Touch & !fingerAsPenEnabled)
  *
@@ -148,7 +149,8 @@ private const val TAG = "EditorInputLayer"
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — [runStrokePath] / [runEraserPath] 의
  *   startLiveStroke / continueLiveStroke / endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt /
  *   updateEraserCursor / clearEraserCursor 진입점.
- * @param editorViewModel [EditorViewModel] 인스턴스 — `TextTap` 의 [EditorCommand.MoveCursor] dispatch 진입점.
+ * @param editorViewModel [EditorViewModel] 인스턴스 — `TextTap` 의 [EditorCommand.MoveCursor] dispatch
+ *   진입점, `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스 — content-pixel → page-local EMU
  *   변환의 SSoT 단일 위치 ([resolveHit] / 각 path 가 위임).
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda. outer Box (graphicsLayer
@@ -182,8 +184,8 @@ private const val TAG = "EditorInputLayer"
  *   default `{}`.
  * @param onTextSelectionDispatched `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch **직후**
  *   호출되는 callback(호출자가 IME buffer reset 수행 — 다음 IME diff 가 stale `oldText` 를 기준으로
- *   산출되는 손상을 막는다). hit miss(`PageLocalHit` null) 시에는 dispatch 자체가 없으므로 호출되지
- *   않는다. default `{}`.
+ *   산출되는 손상을 막는다). hit miss(`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지
+ *   않는다) 시에는 dispatch 자체가 없으므로 호출되지 않는다. default `{}`.
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — [InputMode.ShapeDrawing] pre-gate 의 [runShapePath]
  *   startDrawing / updateDrawing / commitShape / cancelDrawing 진입점. nullable + default null —
  *   인자 생략 시 ShapeDrawing pre-gate 진입 0 (defensive guard).
@@ -196,6 +198,7 @@ private const val TAG = "EditorInputLayer"
  * @see HandwritingViewModel
  * @see ShapeViewModel
  * @see EditorCommand.MoveCursor
+ * @see EditorCommand.SelectWordAt
  * @see InputCoordinateResolver.contentPixelToPageLocalEMU
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
  */
@@ -366,6 +369,8 @@ fun EditorInputLayer(
                         transformOriginScreenYProvider = transformOriginScreenYProvider,
                         dpi = dpi,
                         onTapDispatched = onTapDispatched,
+                        onTextSelectionDispatching = {},
+                        onTextSelectionDispatched = {},
                         onViewportTransform = onViewportTransform,
                         viewportCalculator = viewportCalculator,
                         viewportSizeProvider = viewportSizeProvider,
@@ -825,6 +830,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             transformOriginScreenYProvider = transformOriginScreenYProvider,
             dpi = dpi,
             onTapDispatched = onTapDispatched,
+            onTextSelectionDispatching = {},
+            onTextSelectionDispatched = {},
             onViewportTransform = onViewportTransform,
             viewportCalculator = viewportCalculator,
             viewportSizeProvider = viewportSizeProvider,
@@ -1514,7 +1521,7 @@ private fun dispatchTapAtContentPixel(
  * `internal` — [executeElementContextMenu] 와 같은 이유로 테스트가 직접 호출한다.
  *
  * [dispatchTapAtContentPixel] 과 동형이나, 커서 이동이 아닌 단어 선택 명령을 dispatch 하고
- * [onTapDispatched] 를 호출하지 않는다 — long-press 는 focus 요청·키보드 show/hide 를 하지
+ * `onTapDispatched` 를 호출하지 않는다 — long-press 는 focus 요청·키보드 show/hide 를 하지
  * 않는다(포인터 종류 무관).
  *
  * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
@@ -1532,7 +1539,8 @@ private fun dispatchTapAtContentPixel(
  * @param contentY long-press 의 content space y (px).
  * @param pointerType 호출부의 `PointerInputChange.type`. debug 로그에만 소비된다.
  * @param onDispatched [EditorCommand.SelectWordAt] dispatch 직후 호출되는 callback. hit miss
- *   (`PageLocalHit` null) 시에는 dispatch 자체가 없으므로 호출되지 않는다.
+ *   (`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지 않는다) 시에는 dispatch 자체가
+ *   없으므로 호출되지 않는다.
  */
 internal fun dispatchSelectWordAtContentPixel(
     documentProvider: () -> Document,
@@ -1557,7 +1565,9 @@ internal fun dispatchSelectWordAtContentPixel(
         transformOriginScreenYProvider = transformOriginScreenYProvider
     )
 
-    // 정합 — 빈 영역 long-press (hit == null) 은 dispatch 0.
+    // 방어적 guard — 실 경로에서는 down 시점 resolveHit 이 hit 성립을 이미 보장하므로(빈 영역은
+    // HitTarget.Empty 로 산출되어 TextLongPress 자체가 발화하지 않는다) 이 분기에 도달하지 않는다.
+    // down 시점과 timeout 시점 사이의 이론적 불일치에 대비한 방어적 분기.
     if (hit == null) {
         if (BuildConfig.DEBUG) {
             Log.d(
@@ -1833,8 +1843,8 @@ private fun executeActions(
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     onTapDispatched: () -> Unit,
-    onTextSelectionDispatching: () -> Unit = {},
-    onTextSelectionDispatched: () -> Unit = {},
+    onTextSelectionDispatching: () -> Unit,
+    onTextSelectionDispatched: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
