@@ -17,7 +17,10 @@ import java.io.File
  * 값을 재는 안은 결선 replica 에 가까워 채택하지 않았다 — 값 판정은 실기기 로그가 소유한다.
  * 이 게이트는 세 좌석이 실존하고, 각 로그 문장이 `BuildConfig.DEBUG` 게이트 안에 있으며,
  * 세대 식별 `identityHex(` 를 싣는 좌석(⑷·⑸)이 실제로 그것을 소비하는가만 잰다 — denylist 가
- * 아니라 구조적 형태 매칭이므로 **약한 증거**다.
+ * 아니라 구조적 형태 매칭이므로 **약한 증거**다. 좌석 ⑴ 은 추가로, 실제 `dispatch` 호출이
+ * `BuildConfig.DEBUG` 게이트 **밖**에 있는가도 잰다 — 채록만 게이트 안에 남기고 원래 동작을
+ * 실수로 게이트 안에 가두는(release 빌드에서 키 입력 전체가 죽는) 회귀를 값 오라클 없이
+ * 소스 인덱스만으로 잡기 위함이다.
  *
  * # 오라클 성격
  *
@@ -45,6 +48,43 @@ class KeyPathObservabilityWiringSourceGateTest {
                     """\s*Log\.d\(\s*"EditorScreen",\s*"Key dispatched""" +
                     """[\s\S]{0,400}?editorViewModel\.dispatch\(\s*command\s*\)"""
             )
+    }
+
+    /**
+     * ⑴′ `EditorScreen.kt` — onCommand 결선에서 `editorViewModel.dispatch(command)` 호출이
+     * `BuildConfig.DEBUG` 게이트 **밖**에 있다.
+     *
+     * [keyDispatchSeatLogsWithinOnCommandLambda] 는 채록과 dispatch 가 같은 lambda 안에서
+     * 순서대로 나타나는가만 잰다 — 중괄호 하나만 옮겨 dispatch 호출문 자체를
+     * `if (BuildConfig.DEBUG) { … }` 안으로 넣어도 그 정규식은 여전히 매치한다. 그 회귀는
+     * release 빌드에서 하드웨어 키 입력 전체를 죽이면서 단위 테스트는 GREEN 을 유지한다. 이
+     * 술어는 DEBUG 게이트를 닫는 `}` 의 소스 인덱스가 dispatch 호출보다 앞섬을 별도로 확인해
+     * 그 회귀를 잡는다.
+     */
+    @Test
+    fun keyDispatchCallIsOutsideDebugGate() {
+        val onCommandStart = editorScreenSource.indexOf("onCommand = { command ->")
+        assertWithMessage("EditorScreen 소스에서 onCommand = { command -> 결선을 찾지 못했다")
+            .that(onCommandStart).isAtLeast(0)
+
+        val debugGateStart = editorScreenSource.indexOf("if (BuildConfig.DEBUG) {", onCommandStart)
+        assertWithMessage(
+            "EditorScreen 소스의 onCommand 결선 안에서 if (BuildConfig.DEBUG) { 게이트를 찾지 못했다"
+        ).that(debugGateStart).isAtLeast(onCommandStart)
+
+        val debugGateBodyStart = debugGateStart + "if (BuildConfig.DEBUG) {".length
+        // 게이트 본문(Log.d 채록)에는 중첩 "{" 가 없으므로 그 뒤 첫 "}" 가 게이트를 닫는다.
+        val debugGateEnd = editorScreenSource.indexOf("}", debugGateBodyStart)
+        assertWithMessage(
+            "EditorScreen 소스에서 BuildConfig.DEBUG 게이트를 닫는 } 를 찾지 못했다"
+        ).that(debugGateEnd).isAtLeast(debugGateBodyStart)
+
+        val dispatchIndex = editorScreenSource.indexOf("editorViewModel.dispatch(command)", debugGateEnd)
+        assertWithMessage(
+            "EditorScreen 소스의 onCommand 결선에서 editorViewModel.dispatch(command) 호출을" +
+                " BuildConfig.DEBUG 게이트를 닫는 } 뒤에서 찾지 못했다 — dispatch 호출이 DEBUG" +
+                " 게이트 안으로 들어가면 release 빌드에서 하드웨어 키 입력 전체가 죽는다"
+        ).that(dispatchIndex).isAtLeast(debugGateEnd)
     }
 
     /** ⑷ `EditorScreenHost.kt` — 재-layout 채택 직후 `BuildConfig.DEBUG` 게이트로 감싼 `"adoptRelayout:"` 채록이 `identityHex(` 를 싣는다. */

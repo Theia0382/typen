@@ -16,12 +16,14 @@ import java.io.File
  *
  * - **⑵**(Stage 20 이 이 파일에 추가) — `EditorViewModel.adoptRelayout` 안에서
  *   `rebindLayoutEngine` 호출이 `setDocument` 보다 앞선 소스 인덱스에 있는가.
- * - **⑶** — `EditorEngineImpl` 이 `LayoutEngine` 타입 프로퍼티를 정확히 1개만 갖는가(제2
- *   가변 필드·지역 캡처로의 우회 봉쇄). 메서드 파라미터 위치의 `: LayoutEngine` 은 계수에서
- *   제외한다 — `rebindLayoutEngine(layoutEngine: LayoutEngine)` 자신의 파라미터가 그 자리에
- *   있기 때문에, 파라미터까지 세면 이 게이트가 이 Stage 자신의 커밋에서 항상 RED 가 된다.
- *   **임계값을 1 에서 2 로 완화해 통과시키는 수선은 금지** — 그 순간 "제2 필드 금지" 술어
- *   자체가 사라진다.
+ * - **⑶** — `EditorEngineImpl` 이 `LayoutEngine`(구현체 `LayoutEngineImpl` 포함) 타입
+ *   프로퍼티를 정확히 1개만 갖는가(제2 가변 필드·지역 캡처로의 우회 봉쇄). 메서드 파라미터
+ *   위치의 `: LayoutEngine` 은 계수에서 제외한다 — `rebindLayoutEngine(layoutEngine:
+ *   LayoutEngine)` 자신의 파라미터가 그 자리에 있기 때문에, 파라미터까지 세면 이 게이트가 이
+ *   Stage 자신의 커밋에서 항상 RED 가 된다. **임계값을 1 에서 2 로 완화해 통과시키는 수선은
+ *   금지** — 그 순간 "제2 필드 금지" 술어 자체가 사라진다. 애노테이션 선행·구체 타입은
+ *   [PROPERTY_DECLARATION_PATTERN] 이, 타입 생략 대입은 [TYPE_OMITTED_ASSIGNMENT_PATTERN] 이
+ *   별도로 잡는다.
  * - **⑷** — `EditorEngine.rebindLayoutEngine` 이 default body 없는 abstract 시그니처인가.
  *   default no-op 는 이번에 고치는 결함(구세대 참조 잔존)과 같은 술어라 default 로 되돌아가면
  *   그 자체가 회귀다(ADR-0061 의 default 정책과 같은 근거).
@@ -73,10 +75,14 @@ class EditorEngineRebindWiringSourceGateTest {
     }
 
     /**
-     * T-12e ⑶ — `EditorEngineImpl` 에 `LayoutEngine` 타입 프로퍼티 선언이 정확히 1건.
+     * T-12e ⑶ — `EditorEngineImpl` 에 `LayoutEngine` 타입(구현체 `LayoutEngineImpl` 포함)
+     * 프로퍼티 선언이 정확히 1건.
      *
      * 술어는 "선언" 이 아니라 "프로퍼티 선언" 으로 좁힌다 — `private var layoutEngine:
-     * LayoutEngine` 1건이 [PROPERTY_DECLARATION_PATTERN] 매치의 전부여야 한다.
+     * LayoutEngine` 1건이 [PROPERTY_DECLARATION_PATTERN] 매치의 전부여야 한다. 애노테이션
+     * 선행(`@Volatile private var …`)과 구체 타입(`: LayoutEngineImpl`)으로의 우회도 이 패턴이
+     * 함께 잡는다 — 타입을 아예 생략하고 기존 필드를 대입하는 형태는 이 패턴의 영역 밖이며
+     * [editorEngineImplHasNoTypeOmittedLayoutEngineAssignment] 가 별도로 잠근다.
      */
     @Test
     fun editorEngineImplHasExactlyOneLayoutEngineTypedProperty() {
@@ -93,6 +99,25 @@ class EditorEngineRebindWiringSourceGateTest {
             "EditorEngineImpl.kt 의 LayoutEngine 프로퍼티는 private var layoutEngine 정확히" +
                 " 그 형태여야 한다 — 실제 매치=$propertyMatches"
         ).that(propertyMatches.single()).matches("""private\s+var\s+layoutEngine\s*:\s*LayoutEngine""")
+    }
+
+    /**
+     * T-12e ⑶′ — `EditorEngineImpl` 클래스 본문에 `layoutEngine` 을 타입 생략으로 대입하는
+     * var/val 선언이 없다.
+     *
+     * [PROPERTY_DECLARATION_PATTERN] 은 `: LayoutEngine` 명시 타입 선언만 잰다 —
+     * `private var shadowEngine = layoutEngine` 처럼 타입 표기를 생략하고 기존 필드를 그대로
+     * 옮겨 담는 제2 가변 필드는 그 패턴을 우회한다. 이 술어가 그 우회를 별도로 잠근다.
+     */
+    @Test
+    fun editorEngineImplHasNoTypeOmittedLayoutEngineAssignment() {
+        val assignmentMatches = TYPE_OMITTED_ASSIGNMENT_PATTERN.findAll(editorEngineImplSource).map { it.value.trim() }.toList()
+
+        assertWithMessage(
+            "EditorEngineImpl.kt 에 layoutEngine 을 타입 생략으로 대입하는 var/val 선언이 있다 —" +
+                " 실제 매치=$assignmentMatches. private var layoutEngine: LayoutEngine 명시 타입" +
+                " 프로퍼티(생성자 파라미터)만 통과해야 한다"
+        ).that(assignmentMatches).isEmpty()
     }
 
     /**
@@ -131,11 +156,29 @@ class EditorEngineRebindWiringSourceGateTest {
             Regex("""fun\s+adoptRelayout\([^)]*\)\s*\{([^}]*)\}""")
 
         // 프로퍼티 선언만 매치 — 메서드 파라미터 위치의 ": LayoutEngine" 은 줄 시작(들여쓰기 뒤)
-        // val/var 가 아니므로 매치되지 않는다. 가시성 수식어(private/internal/protected)와
-        // lateinit 은 선택 그룹으로 흡수한다 — private 만 요구하면 다른 가시성·lateinit 형태의
-        // 제2 가변 필드가 계수에서 새어 나간다.
+        // val/var 가 아니므로 매치되지 않는다. 애노테이션(@Volatile 등) 선행은 선택 반복 그룹으로
+        // 흡수하고, 가시성 수식어(private/internal/protected)와 lateinit 도 선택 그룹으로
+        // 흡수한다 — private 만 요구하면 다른 가시성·lateinit·애노테이션 선행 형태의 제2 가변
+        // 필드가 계수에서 새어 나간다. 타입은 LayoutEngine 과 구현체 LayoutEngineImpl 을 함께
+        // 잰다 — LayoutEngine\b 단독이면 \b 가 "Engine" 과 "Impl" 사이에서 성립하지 않아
+        // LayoutEngineImpl 타입 필드가 계수를 통째로 우회한다.
         private val PROPERTY_DECLARATION_PATTERN =
-            Regex("""(?m)^\s*(?:private\s+|internal\s+|protected\s+)?(?:lateinit\s+)?va[lr]\s+\w+\s*:\s*LayoutEngine\b""")
+            Regex(
+                """(?m)^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:private\s+|internal\s+|protected\s+)?""" +
+                    """(?:lateinit\s+)?va[lr]\s+\w+\s*:\s*LayoutEngine(?:Impl)?\b"""
+            )
+
+        // T-12e ⑶′ — 타입 표기 없이 "= layoutEngine" 으로 초기화되는 var/val 선언을 잰다.
+        // PROPERTY_DECLARATION_PATTERN 은 ": LayoutEngine" 명시 타입만 요구하므로, 타입을 생략한
+        // 채 기존 layoutEngine 필드를 그대로 대입하는 제2 가변 필드는 그 패턴을 우회한다.
+        // "layoutEngine" 뒤에 (개행 포함 공백 다음) "." 이 오면 layoutEngine.method(...) 형태의
+        // 지역 val(체이닝 호출) 이므로 부정 lookahead 로 제외한다 — 그 형태는 본문 전역에 다수
+        // 존재하는 정상 사용이라, 제외하지 않으면 이 게이트가 항상 거짓 RED 다.
+        private val TYPE_OMITTED_ASSIGNMENT_PATTERN =
+            Regex(
+                """(?m)^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:private\s+|internal\s+|protected\s+)?""" +
+                    """(?:lateinit\s+)?va[lr]\s+\w+\s*=\s*layoutEngine\b(?!\s*\.)"""
+            )
 
         private val ABSTRACT_SIGNATURE_PATTERN =
             Regex("""fun\s+rebindLayoutEngine\(layoutEngine:\s*LayoutEngine\)""")
