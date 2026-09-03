@@ -394,6 +394,7 @@ internal object LayoutEngineV2Fixtures {
 
         return CrossGridEmptyEntryChain(
             document = laidOut,
+            engineA = engineA,
             engineB = engineB,
             middleChild = middleChild,
             lastChild = lastChild,
@@ -454,6 +455,8 @@ internal object LayoutEngineV2Fixtures {
  *
  * @property document 오버플로가 이미 반영된 [Document] (parent + middleChild + lastChild, 필요 시
  *           [trailingPage] 포함).
+ * @property engineA `p2` 를 `[4,3,2]` 격자로 등록해 [document] 를 각인한 warm 엔진 — line layout 이
+ *           이미 캐시돼 있어 조회해도 새로 산출하지 않는다.
  * @property engineB `p2` 를 발산 격자로 등록한 조회용 냉 엔진 (`p2LayoutUnderB`·`breakerBDecorator`
  *           반영).
  * @property middleChild 이음매 경계 char 7 이전 자식 [EphemeralPage] — `p2` entry 가 [engineB]
@@ -465,6 +468,7 @@ internal object LayoutEngineV2Fixtures {
  */
 internal data class CrossGridEmptyEntryChain(
     val document: Document,
+    val engineA: LayoutEngineImpl,
     val engineB: LayoutEngineImpl,
     val middleChild: EphemeralPage,
     val lastChild: EphemeralPage,
