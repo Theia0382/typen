@@ -272,7 +272,7 @@ class LibraryLifecycleTest {
      * LIB-INT-LIFECYCLE-1-C: 문서 A/B 생성 → A rename → B rename → A 재 rename →
      * recreate → 모두 최종 상태 보존.
      *
-     * Repository Mutex 직렬화 (Library Module HLD §10.2) 와 recreate 후 영속성 둘 다 검증.
+     * Repository Mutex 직렬화와 recreate 후 영속성 둘 다 검증.
      *
      * 검증 포인트:
      * - (a) 문서 A, B 둘 다 생성 + 초기 displayName 확인
@@ -358,7 +358,7 @@ class LibraryLifecycleTest {
      * LIB-INT-LIFECYCLE-1-D: 문서 3개 (A, B, C) 생성 → MainActivity launch → recreate →
      * 모든 itemId 보존 + 정렬 순서 일관성 검증.
      *
-     * Library 의 정렬 정책 (modifiedAt DESC, Library Module HLD §6.4) 가 recreate 후에도
+     * Library 의 정렬 정책 (modifiedAt DESC) 가 recreate 후에도
      * 일관되게 유지되는지 검증.
      */
     @Test

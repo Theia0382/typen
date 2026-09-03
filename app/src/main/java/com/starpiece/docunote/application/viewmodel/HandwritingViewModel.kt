@@ -290,7 +290,7 @@ class HandwritingViewModel(
      * (multi dispatch loop). 단일 사용자 gesture 가 여러 stroke 를 동시
      * 제거하더라도 각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 가 가능
      * 합니다. 모든 mutation 은 EditorEngine 의 4-step atomic transaction 을 거치며 Undo /
-     * Redo / autoSave / version 통합이 자동 보장됩니다 (Editor spec v0.6 §5.4 dispatch 정책).
+     * Redo / autoSave / version 통합이 자동 보장됩니다 (Editor spec §5.4 dispatch 정책).
      *
      * @param pageId 대상 [Page.id].
      * @param eraserCenterX 지우개 중심 X 좌표 (Page-local EMU).

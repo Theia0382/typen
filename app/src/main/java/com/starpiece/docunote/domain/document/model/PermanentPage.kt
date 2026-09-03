@@ -62,7 +62,7 @@ import kotlinx.serialization.Serializable
  * @see EphemeralPage
  * @see TextFlow
  * @see PageSettings
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.3 / §5.3</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.3 / §5.3</a>
  */
 @Serializable
 @SerialName("permanent")

@@ -12,7 +12,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * LayoutEngineImpl 책임 C (EphemeralPage 자동 소멸 — spec v0.3 §5) 단위 테스트.
+ * LayoutEngineImpl 책임 C (EphemeralPage 자동 소멸 — spec §5) 단위 테스트.
  *
  * # 검증 매트릭스
  *

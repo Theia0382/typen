@@ -19,7 +19,7 @@ import kotlinx.serialization.Serializable
  * - `id` 타입: [ElementId]
  * - 선택/핸들 책임은 Application/Presentation 으로 분리 (모델은 데이터만 보유)
  * - 이미지 바이너리는 [referenceKey] 로 단일화
- *   (.dnote v2.7 §6.6.4 — `.dnote` media/ 파트로 분리)
+ *   (.dnote 형식 Spec §6.6.4 — `.dnote` media/ 파트로 분리)
  * - 실 이미지 크기는 [referenceKey] 가 참조하는 media 파트에서 디코딩 단계에 결정한다.
  *   모델은 [bounds] 만 보유 — Page 좌표계의 시각 크기.
  *
@@ -33,7 +33,7 @@ import kotlinx.serialization.Serializable
  * - **I-PE1** ([PageElement] 공통): `bounds.width > 0 && bounds.height > 0` —
  *   init 블록에서 검증, 위반 시 [DomainInvariantViolation] throw.
  *
- * **referenceKey 형식**: `.dnote` v2.7 §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
+ * **referenceKey 형식**: `.dnote` 형식 Spec §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
  * 형식 검증은 본 element 책임이 아니며, [com.starpiece.docunote.domain.document.validation.DocumentValidator]
  * 또는 .dnote reader 가 별도로 수행합니다.
  *
@@ -50,8 +50,8 @@ import kotlinx.serialization.Serializable
  * @see PageElement
  * @see ElementTransform
  * @see ImageStyle
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.8">Domain Model spec v0.8 §3.9.3 / §5.8</a>
- * @see <a href="/Docs/Specs/dnote/dnote-format-spec-v2.7">.dnote format spec v2.7 §6.6.4</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9.3 / §5.8</a>
+ * @see <a href="/Docs/Specs/dnote/dnote-format-spec">.dnote format spec §6.6.4</a>
  */
 @Serializable
 @SerialName("image")

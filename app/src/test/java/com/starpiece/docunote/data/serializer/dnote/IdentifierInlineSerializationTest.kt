@@ -23,7 +23,7 @@ import org.junit.Test
  *
  * # 검증 범위
  *
- * - **§6.9 식별자 (.dnote spec v2.2)**: `@JvmInline @Serializable value class` 가 underlying
+ * - **§6.9 식별자 (.dnote 형식 Spec §6.9)**: `@JvmInline @Serializable value class` 가 underlying
  * `String` 으로 inline 직렬화 → JSON wire format = string raw (객체 wrapper 가 아님).
  * - **invariant 검증**: JSON 직렬화 결과는 `"page-uuid-1"` 형태 (예) 이며,
  * `{"raw": "page-uuid-1"}` 객체 형태가 *아님*.
@@ -41,8 +41,8 @@ import org.junit.Test
  * - [DocumentId] — Document 식별자 (앱 전역 유일 — 라이브러리 항목 단위)
  * - [PageId] — Page 식별자 (Document 안 유일 — I-D6, PermanentPage / EphemeralPage 공통)
  * - [ElementId] — PageElement 식별자 (Document 안 유일 — I-D6)
- * - [ParagraphId] — Paragraph 식별자 (TextFlow 안 유일 — I-TF3)
- * - [RunId] — Run 식별자 (Paragraph 안 유일 — I-PA2)
+ * - [ParagraphId] — Paragraph 식별자 (Document 안 유일 — I-D7, TextFlow 안 유일 — I-TF3)
+ * - [RunId] — Run 식별자 (Document 안 유일 — I-D8, Paragraph 안 유일 — I-PA2)
  *
  * @see DocumentId
  * @see PageId

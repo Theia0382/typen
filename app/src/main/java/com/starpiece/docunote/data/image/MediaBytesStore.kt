@@ -9,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * # 책임
  *
- * `referenceKey: String` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙) → raw
+ * `referenceKey: String` (`.dnote` 형식 Spec §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙) → raw
  * byte payload (PNG / JPEG / WebP encoding) 매핑을 process-level 단일 인스턴스로 보관한다.
  * 본 store 는 [ImageByteSourceResolver] 를 구현하여 read-only 조회를 노출하면서, 동시에
  * [storeBytes] 등 mutator 를 제공하여 다음 wire 을 흡수한다:
@@ -74,7 +74,7 @@ class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
  * `media/` entry 를 read 한 직후, [com.starpiece.docunote.domain.document.validation.DocumentValidator.validate]
  * 호출 전.
  *
- * @param referenceKey `.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙.
+ * @param referenceKey `.dnote` 형식 Spec §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙.
  * @param bytes raw byte payload (PNG / JPEG / WebP encoding).
  */
  override fun storeBytes(referenceKey: String, bytes: ByteArray) {

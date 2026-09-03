@@ -38,7 +38,7 @@ class DefaultUndoStackTest {
     private lateinit var stack: DefaultUndoStack
 
     /**
-     * ESC-1 옵션 B — `stack.undo(currentSnapshot)` / `stack.redo(currentSnapshot)` 의
+     * 외부 state 주입 (Editor spec §10.3) — `stack.undo(currentSnapshot)` / `stack.redo(currentSnapshot)` 의
      * currentSnapshot 인자에 전달할 dummy.
      */
     private lateinit var dummySnapshot: DocumentSnapshot

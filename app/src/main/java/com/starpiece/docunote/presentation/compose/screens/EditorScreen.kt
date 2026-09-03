@@ -1262,7 +1262,7 @@ fun EditorScreen(
                     },
                     onFontSizeChanged = { fontSizePt ->
                         // SimpleTextFormat.fontSize 는 pt 단위 (FontSizePresets) — TextFormatPatch.fontSize
-                        // 는 half-points (Editor v0.5 spec §4.4 정합) — FontSizePresets.toHalfPoints
+                        // 는 half-points (Editor spec §4.3.2 정합) — FontSizePresets.toHalfPoints
                         // 로 변환.
                         editorViewModel.dispatch(
                             EditorCommand.ApplyTextFormat(
@@ -2248,4 +2248,4 @@ internal fun resolveCtrlShortcut(
 
 //   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
 //   (public) 에 있으며, [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
-//   를 v0.2 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.
+//   를 현행 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.

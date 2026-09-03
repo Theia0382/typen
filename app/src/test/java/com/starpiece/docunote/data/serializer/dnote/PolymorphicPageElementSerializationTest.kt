@@ -29,9 +29,9 @@ import org.junit.Test
  *
  * # 검증 범위
  *
- * - **§8.1 D2 — sealed @SerialName 매핑** (.dnote spec v2.2):
+ * - **§8.1 D2 — sealed @SerialName 매핑** (.dnote spec):
  * [StrokeElement] → `"stroke"` / [ShapeElement] → `"shape"` / [ImageElement] → `"image"`.
- * - **§8.1 D3 — classDiscriminator 명시** (.dnote spec v2.2): `"type"` 키 사용.
+ * - **§8.1 D3 — classDiscriminator 명시** (.dnote spec): `"type"` 키 사용.
  * - **byte 일치 round-trip**: 직렬화 → 역직렬화 → 직렬화 = 동일 byte (deterministic).
  * - **inline 필드 보존**: penType / color / baseWidth / shapeType / referenceKey / mimeType 등.
  *

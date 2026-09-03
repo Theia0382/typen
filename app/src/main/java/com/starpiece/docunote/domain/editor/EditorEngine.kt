@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
 /**
  * Editor 의 public API — ViewModel 이 호출하는 진입점.
  *
- * Editor v0.3 spec §13.1 정합. Page-First Domain Model 의 Editor Layer 인터페이스.
+ * Editor spec §13.1 정합. Page-First Domain Model 의 Editor Layer 인터페이스.
  *
  * # 책임
  *
@@ -54,7 +54,7 @@ interface EditorEngine {
     /**
      * [EditorCommand] 를 실행하여 모델 / cursor / selection 을 변경한 결과 반환.
      *
-     * 단일 사용자 액션 = 단일 transaction (Editor spec v0.3 §13.1). 본 메서드는 다음 4 단계를
+     * 단일 사용자 액션 = 단일 transaction (Editor spec §13.1). 본 메서드는 다음 4 단계를
      * atomic 하게 수행합니다:
      *   1. [command] 에 따른 모델 변경 (새 [Document] 인스턴스 산출).
      *   2. [LayoutEngine] 호출 — 격상 / Split / Merge / reflow / EphemeralPage 자동 생성·소멸.
@@ -87,7 +87,7 @@ interface EditorEngine {
     /**
      * Undo 적용 — UndoStack 의 직전 snapshot 으로 rollback + [LayoutEngine.layoutDocument] 전체 재계산.
      *
-     * 처리 (Editor spec v0.3 §13.1):
+     * 처리 (Editor spec §13.1):
      *   1. UndoStack 의 top snapshot pop.
      *   2. snapshot 의 [DocumentSnapshot.document] / [DocumentSnapshot.cursor] /
      *      [DocumentSnapshot.selection] 으로 rollback.

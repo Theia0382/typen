@@ -23,8 +23,8 @@ import org.junit.Test
  * - §4.1 InsertText (paragraph 중간 / 끝 / 빈 paragraph / 빈 text 케이스)
  * - §4.2 DeleteBackward (WithinParagraph / MergeWithPreviousParagraph / **NoOp — AC3 핵심**)
  * - §4.2 DeleteForward (paragraph 중간 / 끝 단일 page / 마지막 paragraph 마지막 char)
- * - §4.4 ApplyTextFormat (selection 범위 Run 분할 + format 적용 + cross-PermanentPage 거부)
- * - §4.5 ApplyParagraphFormat (paragraph 단위 format 단일 교체 + cross-PermanentPage 거부)
+ * - §4.3.2 ApplyTextFormat (selection 범위 Run 분할 + format 적용 + cross-PermanentPage 거부)
+ * - §4.3.1 ApplyParagraphFormat (paragraph 단위 format 단일 교체 + cross-PermanentPage 거부)
  *
  * # AC3 핵심 — cross-PermanentPage Backspace 차단 (I-FP5 강제)
  *
@@ -212,7 +212,7 @@ class EditorEngineImplInsertDeleteTest {
     /**
      * AC3 핵심 검증 — 두 번째 PermanentPage 의 첫 paragraph 첫 char 에서 Backspace 도 NoOp.
      *
-     * I-FP5 강제: cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만 허용 (spec §4.2.5).
+     * I-FP5 강제: cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만 허용 (spec §4.2.2).
      * 따라서 Editor 가 자동 병합하지 않고 NoOp 으로 처리됩니다.
      */
     @Test
@@ -318,7 +318,7 @@ class EditorEngineImplInsertDeleteTest {
     }
 
     // =================================================================================
-    // §4.4 — ApplyTextFormat
+    // §4.3.2 — ApplyTextFormat
     // =================================================================================
 
     @Test
@@ -437,7 +437,7 @@ class EditorEngineImplInsertDeleteTest {
     }
 
     // =================================================================================
-    // §4.5 — ApplyParagraphFormat
+    // §4.3.1 — ApplyParagraphFormat
     // =================================================================================
 
     @Test
@@ -499,10 +499,10 @@ class EditorEngineImplInsertDeleteTest {
 
     /**
      * ApplyTextFormat 축과 대칭인 default 정책 대조 leg — `cursorPolicy` 기본값
-     * ([CursorPolicy.crossPermanentSelectionAllowed] = false) 아래에서 §4.5 도 §4.4 와 동일하게
+     * ([CursorPolicy.crossPermanentSelectionAllowed] = false) 아래에서 §4.3.1 도 §4.3.2 와 동일하게
      * cross-PermanentPage selection 을 [IllegalArgumentException] 으로 거부한다.
      *
-     * 대칭화 근거: paragraph-level 축만 이 정책 대조가 비어 있으면, 차단 게이트가 §4.5 에서
+     * 대칭화 근거: paragraph-level 축만 이 정책 대조가 비어 있으면, 차단 게이트가 §4.3.1 에서
      * 조용히 사라져도(또는 애초에 없어도) 어떤 leg 도 RED 가 되지 않는다.
      */
     @Test

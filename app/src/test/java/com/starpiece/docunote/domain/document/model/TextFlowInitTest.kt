@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * [TextFlow] init 블록 invariant 단위 테스트.
  *
- * spec v0.2 §5.5 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
+ * spec §5.5 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
  * - **I-TF3** (`paragraphs` 안 [ParagraphId] 유일)
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.

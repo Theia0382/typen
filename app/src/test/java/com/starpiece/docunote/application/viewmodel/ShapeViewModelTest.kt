@@ -138,7 +138,7 @@ class ShapeViewModelTest : BaseTest() {
  * **R10 primary 3/3 검증** — 선택된 shape 의 deleteSelectedShape → 단일 RemoveOverlay dispatch.
  *
  * `editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, shapeId))` 단일 dispatch
- * — Editor spec v0.12 §5.4 dispatch 정책 (단일 dispatch 로 Undo/Redo/snapshot/autoSave 자연 통합).
+ * — Editor spec §5.4 dispatch 정책 (단일 dispatch 로 Undo/Redo/snapshot/autoSave 자연 통합).
  */
  @Test
  fun `deleteSelectedShape — 선택된 shape 는 단일 RemoveOverlay dispatch`() = runTest {

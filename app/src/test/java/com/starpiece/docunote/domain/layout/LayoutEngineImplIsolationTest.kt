@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * LayoutEngineImpl 책임 J (PermanentPage 별 흐름 격리 — I-FP5 — spec v0.3 §6.4) 단위 테스트.
+ * LayoutEngineImpl 책임 J (PermanentPage 별 흐름 격리 — I-FP5 — spec §6.4) 단위 테스트.
  *
  * # 검증 매트릭스
  *

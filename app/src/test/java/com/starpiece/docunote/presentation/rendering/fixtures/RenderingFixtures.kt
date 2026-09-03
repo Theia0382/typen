@@ -69,7 +69,7 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  *
  * # 도메인 명명
  *
- * 약식 식별자 (`F`, `Fixture`) 사용 금지. Spec v0.1 §11 의 도메인 명명 강제.
+ * 약식 식별자 (`F`, `Fixture`) 사용 금지. Spec §11 의 도메인 명명 강제.
  *
  * @see com.starpiece.docunote.presentation.rendering.integration.RenderingPipelineIntegrationTest
  */

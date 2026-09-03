@@ -8,15 +8,14 @@ import kotlinx.serialization.Serializable
  * char-level `[(startParaIndex, startCharInPara), (endParaIndex, endCharInPara))` 범위를
  * viewport 처럼 가리킵니다.
  *
- * Page-First Domain Model v0.4 의 char-level slice 표현입니다 (spec v0.4 §3.6). [EphemeralPage]
+ * Page-First Domain Model 의 char-level slice 표현입니다 (Domain Model Spec §3.6). [EphemeralPage]
  * 는 자체적으로 paragraph 컬렉션을 보유하지 않고, 부모 [PermanentPage] 의 [TextFlow] 를 share
  * 한 뒤 본 [FlowRange] 가 가리키는 char-level 슬라이스만 노출합니다.
  *
- * v0.3 의 paragraph-only 시그니처 (`startParaIndex` / `endParaIndex` 두 필드) 와 달리 v0.4 는
- * paragraph 인덱스 + paragraph 안 char offset 의 두 차원으로 viewport 를 표현합니다. 이는
+ * 본 시그니처는 paragraph 인덱스 + paragraph 안 char offset 의 두 차원으로 viewport 를 표현합니다. 이는
  * **paragraph 한 개가 단일 페이지 안에 들어가지 않는 경우** 를 표현하기 위한 확장으로,
  * 한 paragraph 의 일부만 EphemeralPage 가 viewport 로 표시할 수 있게 합니다 (LayoutEngine
- * spec v0.3 §3.4).
+ * spec §3.4).
  *
  * # 4 필드 의미
  *
@@ -49,12 +48,12 @@ import kotlinx.serialization.Serializable
  * 단위로 viewport 를 표시합니다. `startCharInPara` / `endCharInPara` 가 0 이 아닌 값으로
  * paragraph 안 줄 분할 위치를 가리킵니다. 격상 (Promotion) 시점에 LayoutEngine 이 paragraph
  * 자체를 두 paragraph 로 split 하여 char range 가 paragraph 경계로 재정렬됩니다 (LayoutEngine
- * spec v0.3 §6).
+ * spec §6).
  *
  * # 설계
  *
  * - FlowRange 는 value-typed leaf
- *   (4 Int 필드) 로 `data class` 로 정의됩니다 (spec v0.4 §3.6 일치). `equals` /
+ *   (4 Int 필드) 로 `data class` 로 정의됩니다 (spec §3.6 일치). `equals` /
  *   `hashCode` 자동 가치 (페이지 페이지화 알고리즘 비교) 가 큽니다.
  *
  * # invariant
@@ -62,7 +61,7 @@ import kotlinx.serialization.Serializable
  * - **I-EP3** (`(startParaIndex, startCharInPara) <= (endParaIndex, endCharInPara)` 사전적
  *   비교): primary constructor 의 `init` 블록에서 검증, 위반 시 [DomainInvariantViolation]
  *   (`invariantId = "I-EP3"`) throw. 빈 범위 (tuple 동등) 는 허용됩니다 (자동 소멸 트리거 —
- *   spec v0.4 §4.4).
+ *   spec §4.4).
  * - **non-negative** (I-EP3 일부): 4 필드 모두 `>= 0`. 음수 입력 시 [DomainInvariantViolation]
  *   (`invariantId = "I-EP3"`) throw. char offset 의 자연 정의역 (paragraph 안 위치) 위반 방지.
  *
@@ -86,7 +85,7 @@ import kotlinx.serialization.Serializable
  * @see EphemeralPage
  * @see PermanentPage
  * @see TextFlow
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §3.6 / §5.4</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.6 / §5.4</a>
  */
 @Serializable
 data class FlowRange(

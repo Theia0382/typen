@@ -17,7 +17,7 @@ import org.junit.Test
 
 /**
  * 단위 테스트 — EditorEngineImpl 의 §6 cursor / selection 위치 보존
- * + §23 MoveCursor / ExtendSelection + §3.3 / §10 / §11 query 메서드 위임.
+ * + §11.1 MoveCursor / ExtendSelection + §3.3 / §10 / §11 query 메서드 위임.
  *
  * # 검증 영역 (AC4 핵심 — identifier-based lookup)
  *

@@ -30,9 +30,9 @@ import org.junit.Test
  *
  * # 검증 범위
  *
- * - **§8.1 D2 — sealed @SerialName 매핑** (.dnote spec v2.2):
+ * - **§8.1 D2 — sealed @SerialName 매핑** (.dnote 형식 Spec):
  * [PermanentPage] → `"permanent"` / [EphemeralPage] → `"ephemeral"`.
- * - **§8.1 D3 — classDiscriminator 명시** (.dnote spec v2.2): `"type"` 키 사용.
+ * - **§8.1 D3 — classDiscriminator 명시** (.dnote 형식 Spec): `"type"` 키 사용.
  * - **§8.2 — encodeDefaults 보존**: default 값이 명시적으로 인코딩됨 (forward compat).
  * - **byte 일치 round-trip**: 직렬화 → 역직렬화 → 직렬화 = 동일 byte (deterministic).
  *

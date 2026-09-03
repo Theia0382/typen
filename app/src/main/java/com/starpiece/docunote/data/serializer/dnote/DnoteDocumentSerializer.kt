@@ -37,9 +37,9 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * .dnote 파일 형식 (ZIP 컨테이너) Document 직렬화기 — **v2.x **.
+ * .dnote 파일 형식 (ZIP 컨테이너) Document 직렬화기 — **v2.x**.
  *
- * 형식 구조 (v2.1):
+ * 형식 구조 (v2.6):
  * ```
  * .dnote (ZIP)
  * ├── mimetype (entry 0, STORED, 고정 내용)
@@ -61,7 +61,7 @@ import java.util.zip.ZipOutputStream
  *
  * # 산출물 (displayName SSoT)
  *
- * **SSoT 결정 (dnote spec v2.2 §5.6):**
+ * **SSoT 결정 (.dnote 형식 Spec §5.6):**
  *
  * Document.metadata.displayName 이 displayName 의 단일 진실 공급원 (SSoT) 이며,
  * `manifest.json.displayName` 은 그 *직렬화 사본* 입니다 (라이브러리 인덱스 자가 복구
@@ -273,8 +273,8 @@ class DnoteDocumentSerializer(
  *
  * `document.json` 의 `schemaVersion` 필드 (만약 향후 추가된다면) 는 별도 검증을
  * 수행하지 않으며 [Json.ignoreUnknownKeys] = `true` 로 자동 흡수됩니다 (forward
- * compat). 검증의 단일 진실 공급원은 `manifest.formatVersion` 입니다 (.dnote spec
- * v2.3 §8.3).
+ * compat). 검증의 단일 진실 공급원은 `manifest.formatVersion` 입니다 (.dnote 형식 Spec
+ * §8.3).
  *
  * **DocumentValidator 자동 호출 :** step 5 의
  * [parseDocument] 가 [Document] 인스턴스를 생성한 직후 (step 6 의 media 정합
@@ -847,7 +847,7 @@ class DnoteDocumentSerializer(
  * # traversal 정책 (보존)
  *
  * [com.starpiece.docunote.domain.document.model.ImageElement] 는 `referenceKey: String`
- * 만 보유하며 바이너리는 *모델 외부* 에서 관리됩니다 (.dnote v2.2 §6.6.4). 본 메서드의
+ * 만 보유하며 바이너리는 *모델 외부* 에서 관리됩니다 (.dnote 형식 Spec §6.6.4). 본 메서드의
  * 동작은:
  *
  * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
@@ -928,7 +928,7 @@ class DnoteDocumentSerializer(
  * discriminator 추가. 미등록
  * discriminator (예: `"chart"`) 만나면 [kotlinx.serialization.SerializationException]
  * strict-fail (silent drop 차단). kotlinx.serialization 1.7.x 기본값과 동일하나,
- * spec v2.2 §8.4 에 따라 명시화하여 향후 라이브러리 버전 변경 시
+ * .dnote 형식 Spec §8.4 에 따라 명시화하여 향후 라이브러리 버전 변경 시
  * `ALL_JSON_OBJECTS` 등의 변경 위험을 차단.
  */
  @OptIn(ExperimentalSerializationApi::class)

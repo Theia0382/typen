@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  * - I-FP5 (PermanentPage 첫 char Backspace no-op): cursor 가 PermanentPage 의 첫 paragraph
  *   의 charOffset == 0 인 상태에서 Backspace 는 [NoOp] 으로 결정되며, 모델 변경이 발생하지
  *   않습니다 (cursor / Document 모두 무변동). cross-PermanentPage 의 paragraph 병합은 명시
- *   사용자 정책으로만 허용됩니다 (Editor spec v0.3 §4.2.5).
+ *   사용자 정책으로만 허용됩니다 (Editor spec §4.2.2).
  *
  * @see EditorCommand.DeleteBackward
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §4.2</a>

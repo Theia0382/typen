@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.layout.model
 import com.starpiece.docunote.domain.document.model.PageId
 
 /**
- * Caret (text cursor) 화면 위치 — LayoutEngine spec v0.3 §10.1 의 `resolveCaretPosition` 결과.
+ * Caret (text cursor) 화면 위치 — LayoutEngine spec §10.1 의 `resolveCaretPosition` 결과.
  *
  * 실 산출 책임은 LayoutEngineImpl 의 cursor / Hit Test 구현이 수행한다.
  *

@@ -69,8 +69,8 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  * spec §4 (사용자 입력 → 모델 변경 명령):
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
  *   - §4.2 [executeDeleteBackward] / [executeDeleteForward] — Backspace / Delete (I-FP5 강제).
- *   - §4.4 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
- *   - §4.5 [executeApplyParagraphFormat] — paragraph format 단일 교체.
+ *   - §4.3.2 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
+ *   - §4.3.1 [executeApplyParagraphFormat] — paragraph format 단일 교체.
  *
  * spec §5 (overlay 추가 + 격상 트리거):
  *   - §5 [executeAddOverlay] — PermanentPage 단순 추가 vs EphemeralPage 격상 트리거 분기.
@@ -1221,7 +1221,7 @@ class EditorEngineImpl(
         }
 
         // cursor 가 owner PermanentPage 의 첫 paragraph 의 charOffset == 0 — I-FP5 강제 no-op.
-        // cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만 허용 (spec §4.2.5).
+        // cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만 허용 (spec §4.2.2).
         return BackspaceImpact.NoOp
     }
 
@@ -1421,11 +1421,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §4.4 — ApplyTextFormat (selection 안 Run 분할 + format 적용)
+    // §4.3.2 — ApplyTextFormat (selection 안 Run 분할 + format 적용)
     // =================================================================================
 
     /**
-     * spec §4.4 — selection 범위에 [TextFormatPatch] 적용.
+     * spec §4.3.2 — selection 범위에 [TextFormatPatch] 적용.
      *
      * # 정책
      *
@@ -1626,7 +1626,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합 (spec §4.4).
+     * 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합 (spec §4.3.1).
      *
      * 병합된 Run 의 id 는 head Run 의 id 를 보존합니다.
      */
@@ -1654,11 +1654,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §4.5 — ApplyParagraphFormat (paragraph 단위 format 단일 교체)
+    // §4.3.1 — ApplyParagraphFormat (paragraph 단위 format 단일 교체)
     // =================================================================================
 
     /**
-     * spec §4.5 — cursor 또는 selection 의 owner paragraph 들에 [ParagraphFormatPatch] 적용.
+     * spec §4.3.1 — cursor 또는 selection 의 owner paragraph 들에 [ParagraphFormatPatch] 적용.
      *
      * Run 분할 / 병합은 발생하지 않습니다 (paragraph-level 속성이므로 Run 영향 0).
      * cross-PermanentPage selection 차단 정책은 [CursorPolicy.crossPermanentSelectionAllowed]
@@ -3683,7 +3683,7 @@ class EditorEngineImpl(
      * paragraph 의 id / format 은 head 의 값을 승계한다 (신규 run 수술 0 — 기성 helper
      * 재사용, [splitParagraphAtCharOffset] 이 이미 leftPart 에서 원본 id 를 보존한다).
      *
-     * # 경계 케이스 (spec §2.1.4 / 가드 T18)
+     * # 경계 케이스
      *
      * 1. `startCharInPara > 0 ∧ endCharInPara > 0` — 양측 mid-paragraph split.
      * 2. `startCharInPara == 0` — head 잔여가 빈 runs (시작 paragraph 전체가 삭제 범위에 포함).

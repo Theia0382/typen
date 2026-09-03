@@ -24,7 +24,7 @@ import java.util.zip.ZipOutputStream
  *
  * # 검증 정책 (Loose, Major 일치 — D10)
  *
- * .dnote spec v2.3 §8.2~§8.3 의 호환성 정책을 봉인합니다 (
+ * .dnote 형식 Spec §8.2~§8.3 의 호환성 정책을 봉인합니다 (
  * 에서 reader CURRENT 2.1 → 2.3 minor bump — Loose Major 정책 동일):
  *
  * - reader v2.3 + file v1.x (major = 1) → [UnsupportedFormatVersionException]

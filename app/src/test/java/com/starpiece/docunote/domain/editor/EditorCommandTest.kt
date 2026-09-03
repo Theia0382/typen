@@ -17,7 +17,7 @@ import org.junit.Test
  * [EditorCommand] sealed interface 의 자식 구성 / data class equality / exhaustive when
  * 구조 검증 단위 테스트.
  *
- * Editor v0.4 spec §11.1 / §13.1 의 정책을 검증합니다 (Split / Merge
+ * Editor spec §11.1 / §13.1 의 정책을 검증합니다 (Split / Merge
  * command 자식 + outcome 변형 추가).
  */
 class EditorCommandTest {

@@ -10,8 +10,8 @@ import kotlinx.serialization.Serializable
  * `(0, 0)` 으로 하는 Page-local EMU 좌표계의 절대 좌표 [bounds] 와 [zOrder] 를 공통
  * 약속으로 가집니다.
  *
- * v0.x 자식: [StrokeElement] / [ShapeElement] / [ImageElement] (3 종).
- * `TextBoxElement` / `MathFormulaElement` 는 본 버전에서 미작성.
+ * 현행 자식: [StrokeElement] / [ShapeElement] / [ImageElement] (3 종).
+ * `TextBoxElement` / `MathFormulaElement` 는 현재 미작성.
  *
  * **단일 list + 명시 zOrder** 정책: `Page.overlays: List<PageElement>` 단일 리스트에
  * 모든 element 를 보관하고, 렌더 순서는 [zOrder] 필드로 명시합니다 (작을수록 아래).

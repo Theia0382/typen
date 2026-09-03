@@ -17,7 +17,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — EditorEngineImpl 의 Editor v0.5 spec §11.1
+ * 단위 테스트 — EditorEngineImpl 의 Editor spec §11.1
  * `EditorCommand.ApplyPageSettings` 본문 (`executeApplyPageSettings`).
  *
  * # 검증 영역 (정합)
@@ -305,7 +305,7 @@ class EditorEngineImplApplyPageSettingsTest {
     }
 
     /**
-     * Editor v0.5 spec §11.1 — sealed interface exhaustive 정합 검증 (smoke test).
+     * Editor spec §11.1 — sealed interface exhaustive 정합 검증 (smoke test).
      *
      * EditorCommand.ApplyPageSettings 가 sealed interface 의 자식으로 신설되었음을 검증
      * (when exhaustive — 미구현 시 컴파일러 오류).

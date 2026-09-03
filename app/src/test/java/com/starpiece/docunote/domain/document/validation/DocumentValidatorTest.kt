@@ -25,23 +25,23 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * [DocumentValidator] 단위 테스트 — 관계 invariant 17 종 검증 (Domain Model spec v0.4).
+ * [DocumentValidator] 단위 테스트 — 관계 invariant 17 종 검증 (Domain Model spec).
  *
- * spec v0.4 §5.1~§5.5 의 관계 invariant 들을 individual case 로 검증합니다:
+ * spec §5.1~§5.5 의 관계 invariant 들을 individual case 로 검증합니다:
  * - I-D2 (pages.first 이 PermanentPage)
  * - I-D3 (EphemeralPage 단일 부모)
  * - I-D4 (pages 순서 = ephemeralPageIds 순서)
  * - I-D5 (ephemeralPageIds 중복) — init 검증 후 관계 차원 재확인
  * - I-D6 (PageId / ElementId 유일)
- * - I-D7 (Document 안 ParagraphId 유일) — v0.4 신규
- * - I-D8 (Document 안 RunId 유일) — v0.4 신규
+ * - I-D7 (Document 안 ParagraphId 유일)
+ * - I-D8 (Document 안 RunId 유일)
  * - I-PP2 (ephemeralPageIds 의 PageId → 실 EphemeralPage 매칭)
  * - I-PP3 (cover 정합)
  * - I-PP4 (char-level 정렬 + gap / overlap 없음)
  * - I-EP2 (자식 pageSettings = 부모 pageSettings)
  * - I-EP4 (flowRange 의 char range 가 부모 paragraphs 안 유효 — char-level)
  * - I-TF1 (TextFlow 인스턴스 단일 owner)
- * - I-TF4 (Paragraph 인스턴스 단일 owner — IdentityHashMap) — v0.4 신규
+ * - I-TF4 (Paragraph 인스턴스 단일 owner — IdentityHashMap)
  *
  * 모든 위반 케이스에서 [DomainInvariantViolation] throw + [DomainInvariantViolation.invariantId]
  * 가 정확한 ID 와 일치함을 검증합니다.
@@ -662,7 +662,7 @@ class DocumentValidatorTest {
     }
 
     // ============================================================
-    // I-D7 — Document 안 ParagraphId 유일 (v0.4 신규)
+    // I-D7 — Document 안 ParagraphId 유일
     // ============================================================
 
     @Test
@@ -705,7 +705,7 @@ class DocumentValidatorTest {
     }
 
     // ============================================================
-    // I-D8 — Document 안 RunId 유일 (v0.4 신규)
+    // I-D8 — Document 안 RunId 유일
     // ============================================================
 
     @Test
@@ -783,7 +783,7 @@ class DocumentValidatorTest {
     }
 
     // ============================================================
-    // I-TF4 — Paragraph 인스턴스 단일 owner (IdentityHashMap, v0.4 신규)
+    // I-TF4 — Paragraph 인스턴스 단일 owner (IdentityHashMap)
     // ============================================================
 
     @Test
@@ -793,7 +793,7 @@ class DocumentValidatorTest {
         // 자연스럽게 ParagraphId 중복 = I-D7 위반으로 첫 detect 됩니다 (validate() 호출 순서
         // 정합 — I-D7 가 I-TF4 보다 먼저 실행).
         //
-        // I-TF4 는 instance identity 기반 defensive double-check 로 정의됨 (spec v0.4 §5.5).
+        // I-TF4 는 instance identity 기반 defensive double-check 로 정의됨 (spec §5.5).
         // 직접 invocation 검증은 본 테스트 다음 case (`I-TF4 directly catches shared
         // instance via reflection`) 에서 수행.
         val sharedParagraph = Paragraph(
@@ -881,7 +881,7 @@ class DocumentValidatorTest {
     }
 
     // ============================================================
-    // I-EP4 char-level — endCharInPara 검증 (v0.4 갱신)
+    // I-EP4 char-level — endCharInPara 검증
     // ============================================================
 
     @Test
@@ -1013,7 +1013,7 @@ class DocumentValidatorTest {
     }
 
     // ============================================================
-    // I-PP4 char-level — char-level 정렬 (v0.4 갱신)
+    // I-PP4 char-level — char-level 정렬
     // ============================================================
 
     @Test

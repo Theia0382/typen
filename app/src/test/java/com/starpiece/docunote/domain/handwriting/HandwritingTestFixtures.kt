@@ -236,7 +236,7 @@ object HandwritingTestFixtures {
 //
 // `createStrokeElement` 는 [HandwritingTestUtils.createStrokePointSequence] 를 사용하여
 // invariant I-PE1 (bounds.width / height > 0) 을 자연 만족합니다. StrokePoint 클래스 자체는
-// legacy / 시그니처 변화 없음 (Domain Model spec v0.2 §3.9.1 정합).
+// legacy / 시그니처 변화 없음 (Domain Model spec §3.9.1 정합).
 //
 // 만약 Stroke (단독 클래스) 객체가 필요한 호출처가 있었다면, 현재는 [StrokeElement] 가
 // strokes 를 inline 보유하므로 (D4 결정), Stroke 클래스 자체를 우회합니다.

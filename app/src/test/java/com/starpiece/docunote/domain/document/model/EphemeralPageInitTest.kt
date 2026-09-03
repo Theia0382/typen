@@ -10,7 +10,7 @@ import org.junit.Test
 /**
  * [EphemeralPage] init 블록 invariant 단위 테스트.
  *
- * spec v0.4 §5.4 / §5.5 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
+ * spec §5.4 / §5.5 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
  * - **I-EP1** (`overlays.isEmpty()`)
  * - **I-EP3** ([FlowRange] 의 char-level 사전적 비교 — `(startParaIndex, startCharInPara) <=
  *   (endParaIndex, endCharInPara)` + 4 필드 non-negative — [FlowRange] init 검증)

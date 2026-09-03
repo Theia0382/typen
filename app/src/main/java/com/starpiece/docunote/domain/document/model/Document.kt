@@ -6,9 +6,9 @@ import kotlinx.serialization.Serializable
  * 문서 (Document) — Page-First Domain Model 의 최상위 entity.
  *
  * [Page] (PermanentPage / EphemeralPage) 가 평탄 (flat) sequence 로 나열된 [pages] 와
- * 선택적 [metadata] 를 보유합니다. v0.x 에서는 *single permanent flow* 모델 — 본 클래스의
- * [pages] 는 보통 PermanentPage 1 개 + 그 자식 EphemeralPage 0..n 으로 구성되며,
- * PermanentPage 가 모든 텍스트 흐름의 owner 입니다.
+ * 선택적 [metadata] 를 보유합니다. Permanent-scoped TextFlow 모델 — 본 클래스의
+ * [pages] 는 PermanentPage 1..n 과 각 PermanentPage 의 자식 EphemeralPage 0..n 으로 구성되며,
+ * 각 PermanentPage 가 자기 텍스트 흐름의 owner 입니다.
  *
  * # 구조
  *

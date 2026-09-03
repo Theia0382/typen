@@ -8,26 +8,26 @@ import org.junit.Test
 /**
  * [CursorPolicy] 의 default 값 / data class equality / copy 동작 단위 테스트.
  *
- * Editor v0.3 spec §13.4 의 default 정책 값을 검증합니다.
+ * Editor spec §13.4 의 default 정책 값을 검증합니다.
  */
 class CursorPolicyTest {
 
     @Test
-    fun `default policy holds spec v0_3 standard values`() {
+    fun `default policy holds spec standard values`() {
         val policy = CursorPolicy.default()
 
         assertEquals(
-            "insertBufferWindowMs default must be 800ms (Editor spec v0.3 §13.4)",
+            "insertBufferWindowMs default must be 800ms (Editor spec §13.4)",
             800L,
             policy.insertBufferWindowMs
         )
         assertEquals(
-            "deleteBufferWindowMs default must be 400ms (Editor spec v0.3 §13.4)",
+            "deleteBufferWindowMs default must be 400ms (Editor spec §13.4)",
             400L,
             policy.deleteBufferWindowMs
         )
         assertFalse(
-            "crossPermanentSelectionAllowed default must be false (Editor spec v0.3 §6.3 / §13.4)",
+            "crossPermanentSelectionAllowed default must be false (Editor spec §6.3 / §13.4)",
             policy.crossPermanentSelectionAllowed
         )
     }

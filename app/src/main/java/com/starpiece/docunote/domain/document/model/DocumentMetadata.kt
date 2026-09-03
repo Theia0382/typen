@@ -13,7 +13,7 @@ import java.time.format.DateTimeParseException
 /**
  * 문서 메타데이터 (DocumentMetadata) — Page-First Domain Model.
  *
- * [Document] 의 선택적 메타데이터를 표현합니다. v0.x 에서는 spec v0.2 §3.11 의 최소
+ * [Document] 의 선택적 메타데이터를 표현합니다. 현재 Domain Model Spec §3.11 의 최소
  * 시그니처 (3 필드, 모두 nullable) 만 정의합니다. 작성자 / 태그 등은 본 모델 범위 밖입니다.
  *
  * # 설계
@@ -22,7 +22,7 @@ import java.time.format.DateTimeParseException
  *   `data class` 정의 — 자동 `equals` / `hashCode` / `copy` 의 가치가 큼 (메타데이터
  *   변경 patch / 비교 등). data class 의 `copy()` init 우회 위험은 invariant 가 없는
  *   본 클래스 영역에서는 무관.
- * - **모든 필드 nullable**: spec v0.2 §3.11 명시 — "v0.x 에서는 위 3 개 필드만 정의
+ * - **모든 필드 nullable**: Domain Model Spec §3.11 명시 — "현재 위 3 개 필드만 정의
  *   합니다. 모든 필드 nullable." 메타데이터 미설정 시 [Document.metadata] 자체가 `null`
  *   이거나, 메타데이터 객체는 존재하되 개별 필드만 `null` 인 두 표현을 모두 허용.
  *
@@ -57,7 +57,7 @@ import java.time.format.DateTimeParseException
  * @property modifiedAt 마지막 수정 시각 (UTC). null 허용 — 미설정 / 외부 import 시 미상.
  *
  * @see Document
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.11</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.11</a>
  */
 @Serializable
 data class DocumentMetadata(

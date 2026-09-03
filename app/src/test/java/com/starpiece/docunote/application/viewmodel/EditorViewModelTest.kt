@@ -80,7 +80,7 @@ import org.junit.Test
  *
  * # 테스트 범위
  *
- * Editor v0.3 spec §11.2 의 EditorViewModel 책임:
+ * Editor spec §11.2 의 EditorViewModel 책임:
  * 1. [EditorCommand] dispatch → [EditorEngine.execute] 위임
  * 2. 5 [StateFlow] 갱신 (document / cursor / selection / documentVersion / lastOutcome)
  * 3. UDQ-6 = C: documentVersion 증가 정책 (Document 인스턴스 변경 시만)

@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
  * # 설계
  *
  * - `: ParagraphElement` 구현이 없습니다 (sealed 분기 없음).
- * - spec v0.2 §3.8 일치. `text` / `format` 모두 `val` (immutable).
+ * - spec §3.8 일치. `text` / `format` 모두 `val` (immutable).
  *   호출처 (TextEditorEngineImpl 의 insertText / deleteText / 서식 변경) 는 immutable copy
  *   패턴으로 처리합니다.
  * - Run 은 invariant 가 약한 leaf 이지만 spec 이 `class` 로
@@ -27,7 +27,7 @@ import kotlinx.serialization.Serializable
  *   최대 1 개이며, `.dnote` 에 그대로 실립니다. 비어있지 않은 문단에서는 차기 삽입 시 정리됩니다.
  * - **I-PA2** ([RunId] 유일성): [Paragraph] 의 init 블록에서 검증.
  * - **I-D8** ([RunId] Document 안 유일): 모든 [Paragraph.runs] 안 [RunId] 가 Document 차원에서
- *   유일해야 합니다 (spec v0.4 §5.1). 본 클래스 단독으로는 검증 불가 — `DocumentValidator`
+ *   유일해야 합니다 (spec §5.1). 본 클래스 단독으로는 검증 불가 — `DocumentValidator`
  *   가 Document level 에서 검증합니다 (ParagraphId / PageId / ElementId 와 동일한
  *   Document-level 유일성 패턴, I-D6 / I-D7 과 일관).
  *

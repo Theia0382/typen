@@ -15,7 +15,7 @@ import kotlinx.serialization.Serializable
  * # 구조 요약
  *
  * - TextFlow 는 invariant 가
- *   강한 entity 영역으로 `class` 로 정의됩니다 (spec v0.2 §3.5 일치). `data class` 의
+ *   강한 entity 영역으로 `class` 로 정의됩니다 (spec §3.5 일치). `data class` 의
  *   `copy()` 가 init 검증을 우회할 위험을 회피합니다.
  * - TextFlow 의 paragraph 트리는 sealed `ParagraphElement` 분기 대신 [Paragraph.runs]
  *   직접 보유 패턴을 사용합니다 (Run 만 분기 없이 직접 사용).
@@ -29,7 +29,7 @@ import kotlinx.serialization.Serializable
  * - **I-TF4** (각 [Paragraph] 인스턴스가 정확히 한 TextFlow 의 `paragraphs` 안에만 등장
  *   — IdentityHashMap 기반 객체 동일성): instance identity 기반 invariant 으로, 본 클래스
  *   단독으로는 검증 불가합니다 — `DocumentValidator` 가 Document level 에서 검증합니다
- *   (spec v0.4 §5.5).
+ *   (spec §5.5).
  *
  * # Domain Layer 순수성
  *
@@ -42,7 +42,7 @@ import kotlinx.serialization.Serializable
  * @see EphemeralPage
  * @see FlowRange
  * @see Paragraph
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §3.5 / §5.5</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.5 / §5.5</a>
  */
 @Serializable
 class TextFlow(

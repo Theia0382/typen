@@ -9,7 +9,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 /**
  * 사용자 액션을 표현하는 sealed interface — Editor 현재 single dispatch 진입점.
  *
- * **단일 dispatch 정책** — Editor spec v0.3 §10.1:
+ * **단일 dispatch 정책** — Editor spec §10.1:
  * 모든 사용자 액션은 [EditorCommand] sealed interface 의 자식으로 표현되며, ViewModel 이
  * Presentation 입력을 [EditorCommand] 로 변환한 뒤 `EditorEngine.execute(command)` 단일
  * 메서드에 dispatch 합니다. 각 [EditorCommand] dispatch 는 다음 4 단계의 단일 transaction
@@ -19,7 +19,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * 3. cursor / selection state 갱신 (재매핑).
  * 4. UndoStack snapshot 추가 (Undo/Redo/RollbackToSnapshot 제외).
  *
- * **Undo/Redo/Rollback 분리** — Editor spec v0.3 §11:
+ * **Undo/Redo/Rollback 분리** — Editor spec §11:
  * [Undo] / [Redo] / [RollbackToSnapshot] 는 다른 [EditorCommand] 와 동일한 sealed interface
  * 안 자식으로 표현되지만, EditorEngine 안에서 UndoStack snapshot 을 추가하지 않습니다.
  * - [Undo]: UndoStack 의 직전 snapshot 으로 rollback (RedoStack 에 현재 push).
@@ -29,9 +29,9 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  *
  * **invariant**:
  * - I-FP5 (PermanentPage 첫 char Backspace no-op): [DeleteBackward] 의 영향 범위는 cursor 의
- *   owner PermanentPage 안으로 한정 (Editor spec v0.3 §4.2).
+ *   owner PermanentPage 안으로 한정 (Editor spec §4.2).
  * - I-FP3 (격상 시 PageId 승계): [AddOverlay] 가 EphemeralPage 를 PermanentPage 로 격상시킬
- *   때 PageId 가 보존됨 (Editor spec v0.3 §5).
+ *   때 PageId 가 보존됨 (Editor spec §5).
  *
  * @see EditorResult
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §10.1 / §11</a>
@@ -51,7 +51,7 @@ sealed interface EditorCommand {
      * 설정합니다. [overrideFormat] 이 null 이면 기존 동작 (cursor 위치 Run.format 사용) 과
      * 동일합니다.
      *
-     * Editor spec v0.3 §4.1.
+     * Editor spec §4.1.
      *
      * @property text 삽입할 문자열. 빈 문자열이면 no-op.
      * @property overrideFormat 삽입 시 사용할 명시적 [TextFormat]. null 이면 cursor 위치
@@ -70,7 +70,7 @@ sealed interface EditorCommand {
      * 결정은 [BackspaceImpact] sealed interface 로 표현되며, [BackspaceImpact.NoOp] 케이스
      * (PermanentPage 첫 char) 에서는 모델 변경이 발생하지 않습니다.
      *
-     * Editor spec v0.3 §4.2.
+     * Editor spec §4.2.
      */
     data object DeleteBackward : EditorCommand
 
@@ -81,7 +81,7 @@ sealed interface EditorCommand {
      * 처리하며, 영향 범위는 owner PermanentPage 안으로 한정됩니다. 마지막 paragraph 의
      * 마지막 char 에서 Delete 는 no-op 입니다.
      *
-     * Editor spec v0.3 §4.2.
+     * Editor spec §4.2.
      */
     data object DeleteForward : EditorCommand
 
@@ -92,7 +92,7 @@ sealed interface EditorCommand {
      * 가 발급된 paragraph 가 다음 위치에 삽입됩니다. cursor 는 새 paragraph 의 charOffset == 0
      * 으로 이동합니다.
      *
-     * Editor spec v0.3 §4.3.
+     * Editor spec §4.3.
      */
     data object InsertParagraphBreak : EditorCommand
 
@@ -103,7 +103,7 @@ sealed interface EditorCommand {
      * 위치에서 split / merge 됩니다 (Run.format 변경 시 분할, 인접 Run 의 format 이 정확히
      * 동일하면 텍스트 concat + 단일 Run 으로 병합).
      *
-     * Editor spec v0.3 §4.4.
+     * Editor spec §4.3.2.
      *
      * @property patch 적용할 [TextFormatPatch] (nullable field 만 변경).
      */
@@ -115,7 +115,7 @@ sealed interface EditorCommand {
      * [ParagraphFormatPatch] 의 nullable field 만 변경되며, paragraph 단위로 paragraph.format
      * 만 교체됩니다. Run 분할 / 병합은 발생하지 않습니다.
      *
-     * Editor spec v0.3 §4.5.
+     * Editor spec §4.3.1.
      *
      * @property patch 적용할 [ParagraphFormatPatch] (nullable field 만 변경).
      */
@@ -126,7 +126,7 @@ sealed interface EditorCommand {
      *
      * [target] 으로 cursor 를 이동시키고 selection 을 collapse 합니다.
      *
-     * Editor spec §23.
+     * Editor spec §11.1.
      *
      * @property target cursor 이동 목표 [CursorTarget].
      */
@@ -138,7 +138,7 @@ sealed interface EditorCommand {
      * Shift+드래그 / Shift+방향키 시나리오. anchor 는 그대로 두고 focus 만 [target] 으로
      * 이동시킵니다. selection 이 collapsed 상태였다면 anchor 는 직전 cursor 위치로 고정됩니다.
      *
-     * Editor spec §23.
+     * Editor spec §11.1.
      *
      * @property target focus 이동 목표 [CursorTarget].
      */
@@ -186,7 +186,7 @@ sealed interface EditorCommand {
      * 제거합니다. EphemeralPage 가 대상이거나 elementId 가 존재하지 않으면 NoOp 로 처리되며
      * Document 는 무변동입니다.
      *
-     * **격상 트리거 0** — Editor spec v0.6 §5.4:
+     * **격상 트리거 0** — Editor spec §5.4:
      * [AddOverlay] 와 비대칭적으로 본 command 는 EphemeralPage → PermanentPage 격상 트리거를
      * 갖지 않습니다. 제거는 단일 effect 이며 PermanentPage 단방향 모델에서 자연 정합입니다.
      *
@@ -312,7 +312,7 @@ sealed interface EditorCommand {
      *
      * [anchorPageId] 가 가리키는 PermanentPage 의 다음 위치에 빈 PermanentPage 가 삽입됩니다.
      * EphemeralPage 가 anchor 인 경우 anchor 의 부모 PermanentPage 다음 위치에 삽입됩니다
-     * (Editor spec v0.3 §5.4).
+     * (Editor spec §5.4).
      *
      * @property anchorPageId 새 PermanentPage 가 삽입될 anchor [PageId].
      */
@@ -321,7 +321,7 @@ sealed interface EditorCommand {
     /**
      * 페이지 나누기 — cursor 위치에서 PermanentPage 를 두 PermanentPage 로 분할.
      *
-     * Editor spec v0.4 §8.4. cursor 가 EphemeralPage 안이면 부모 PermanentPage 로 자동 resolve
+     * Editor spec §8.4. cursor 가 EphemeralPage 안이면 부모 PermanentPage 로 자동 resolve
      * 됩니다. paragraph 중간 cursor 면 paragraph split 선행 후 LayoutEngine.split 호출.
      * 분할 후 cursor 는 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동합니다.
      * selection 활성 시 해제 (cross-PermanentPage 차단 정합).
@@ -337,7 +337,7 @@ sealed interface EditorCommand {
     /**
      * 페이지 합치기 — 인접한 두 PermanentPage 결합.
      *
-     * Editor spec v0.4 §8.5. 사용자 명시 인자로 anchor / merged 두 PermanentPage 를 받습니다.
+     * Editor spec §8.5. 사용자 명시 인자로 anchor / merged 두 PermanentPage 를 받습니다.
      * [anchorPermanentPageId] 의 PermanentPage 는 결합 후에도 정체성 / pageSettings 가
      * 보존되며, [mergedPermanentPageId] 의 PermanentPage 는 anchor 에 흡수되어 Document 에서
      * 제거됩니다.
@@ -393,7 +393,7 @@ sealed interface EditorCommand {
      * 현재 [DocumentSnapshot] 을 RedoStack 에 push 하고, UndoStack 의 직전 snapshot 으로 모델 /
      * cursor / selection 을 복원합니다. UndoStack 이 비어 있으면 no-op.
      *
-     * Editor spec v0.3 §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
+     * Editor spec §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
      */
     data object Undo : EditorCommand
@@ -404,7 +404,7 @@ sealed interface EditorCommand {
      * 현재 [DocumentSnapshot] 을 UndoStack 에 push 하고, RedoStack 의 직전 snapshot 으로 모델 /
      * cursor / selection 을 복원합니다. RedoStack 이 비어 있으면 no-op.
      *
-     * Editor spec v0.3 §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
+     * Editor spec §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
      */
     data object Redo : EditorCommand
@@ -454,7 +454,7 @@ sealed interface EditorCommand {
      * ViewModel 이 직전 commit 시점의 [DocumentSnapshot] 을 보유하다 본 command 로 dispatch
      * 합니다.
      *
-     * Editor spec v0.3 §11.4: 본 command 는 UndoStack 에 새 snapshot 을 추가
+     * Editor spec §11.4: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
      *
      * @property snapshot 복원 대상 [DocumentSnapshot].
