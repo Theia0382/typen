@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * [ExecutionOutcome.WordAbsentCaretPlaced] → [TextContextMenuRequest.Caret], 그 밖의 모든 outcome →
  * `null`(소거). 규칙이 이 한 갈래뿐이라 별도 트리거 없이 매 dispatch 마다 [applyOutcome] 1회 호출로
  * 신호 수명이 결정된다 — 텍스트 메뉴를 만든 dispatch 의 다음 dispatch 에서 그 신호가 소거된다.
+ *
+ * editor Spec §24.4(신호 파생 규칙) / §24.5(다음 dispatch 소거 트리거)의 구현.
  */
 class TextContextMenuController {
 

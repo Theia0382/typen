@@ -63,6 +63,9 @@ import kotlin.math.roundToInt
  * element context menu 뿐 아니라 텍스트 context menu(선택 fragment / caret rect 기반)에도
  * 공용으로 재사용된다([AnchoredContextMenuPopup] 경유) — 두 소비처 모두 idle(비-transform) 상태의
  * 기하를 넘기므로 ephemeral owner override 상태와 값이 어긋나지 않는다.
+ *
+ * editor Spec §24.4 — 텍스트 context menu 의 "배치 3분할 재사용" 조항에서, 재기준 + 배치 분기를
+ * 소유하는 3번째 지점이 본 provider 다.
  */
 internal class AnchorPositionProvider(
     private val anchorScreenPx: Offset,

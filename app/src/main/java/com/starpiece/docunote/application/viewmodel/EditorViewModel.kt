@@ -231,7 +231,7 @@ class EditorViewModel(
  * 은 anchor 보존 + focus 이동. 렌더 소스는 화면이 조립한 `LayoutEngine` 으로 산출한
  * [com.starpiece.docunote.domain.layout.model.SelectionFragment] 목록이며, 본 [StateFlow] 는 그
  * 산출의 입력 식별자다 (본 ViewModel 이 보유한 `EditorEngine` 의 LayoutEngine 은 Activity 재생성
- * 세션에서 화면과 세대가 어긋날 수 있어 기하 산출 자체는 화면 쪽에 둔다).
+ * 세션에서 화면과 세대가 어긋날 수 있어 기하 산출 자체는 화면 쪽에 둔다). editor Spec §24.3.
  */
  val selection: StateFlow<Selection> = _selection.asStateFlow()
 
@@ -278,6 +278,8 @@ class EditorViewModel(
  * 텍스트 컨텍스트 메뉴 신호 채널 — dispatch 결과([ExecutionOutcome])에서 신호를 파생한다
  * ([applyResult] 착지점에서 매 dispatch 마다 정확 1회 [TextContextMenuController.applyOutcome]
  * 호출). Koin 등록은 없다 — 본 ViewModel 이 인스턴스를 직접 소유·합성한다.
+ *
+ * editor Spec §13.5(Inbound) / §24.4(신호 파생·소거 규칙).
  */
  val textContextMenu: TextContextMenuController = TextContextMenuController()
 
@@ -936,6 +938,8 @@ class EditorViewModel(
  * 읽기 전용 질의다 ([computeIsCurrentPageContentEmpty] 가 [EditorEngine.queryCaretScreenPosition]
  * 을 부르는 것과 같은 급 — Document/Cursor/Selection 어느 것도 갱신하지 않는다).
  * `selection.isCollapsed` 면 빈 문자열.
+ *
+ * editor Spec §13.5(Inbound) / §24.2(선택 텍스트 추출).
  */
  fun selectedText(): String = editorEngine.extractSelectedText(_document.value, _selection.value)
 
@@ -946,6 +950,8 @@ class EditorViewModel(
  * 편집 대상으로 옮겨갈 때 이전 텍스트 선택·메뉴가 잔존하지 않도록 [deleteCurrentPage] 류
  * VM 메서드처럼 [dispatch] 를 감싼다. 이미 collapsed 면 [EditorCommand.CollapseSelection] 을
  * dispatch 하지 않는다 — Undo 기록 여부와 무관하게 무의미한 호출을 생략한다.
+ *
+ * editor Spec §13.5(Inbound) / §24.5(소거 트리거).
  */
  fun collapseSelectionIfActive() {
  textContextMenu.dismiss()

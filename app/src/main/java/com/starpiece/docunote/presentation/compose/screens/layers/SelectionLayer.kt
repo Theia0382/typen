@@ -67,6 +67,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * @see PageViewport
  * @see <a href="/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속">ADR-0070</a> —
  *   전용 레이어 귀속과 화면 LayoutEngine 세대 결속 근거.
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">editor Spec §24.3</a> —
+ *   선택 하이라이트 렌더 계약.
  */
 @Composable
 fun SelectionLayer(

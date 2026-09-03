@@ -44,6 +44,9 @@ internal const val TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU: Long = 72_000L
  * 이 한 함수로 수렴한다(D2=C) — 두 경로 모두 "page 귀속 rect 목록" 이라는 같은 입력 모양으로
  * 정규화되므로 anchor 정의가 종류에 따라 갈리지 않는다.
  *
+ * editor Spec §24.4 — "anchor 2공급 종류 단일 산식" 조항의 구현(anchor 정의 · [AnchoredContextMenuPopup]
+ * 3분할 중 1).
+ *
  * @param rects 문서 순서의 page 귀속 rect 목록. 비어 있으면 메뉴를 표출할 anchor 가 없다는
  *   뜻이며 `null` 을 반환한다.
  * @return `(상단 anchor, 하단 anchor)` — 둘 다 page-local EMU. [rects] 가 비어 있으면 `null`.

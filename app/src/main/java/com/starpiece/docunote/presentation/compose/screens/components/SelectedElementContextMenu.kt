@@ -24,13 +24,11 @@ import com.starpiece.docunote.presentation.compose.screens.model.SelectedElement
  * (state hoisting) anchor 위치 · 항목 목록 · callback 만 외부에서 주입받는다 — 표시 여부 / 신호
  * SSoT 는 호출부 (controller) 가 관리한다.
  *
- * "상단 중앙 배치"는 세 지점이 분할 소유하는 SSoT 의 합성 결과다 (배치 정책 전체를 provider
- * 단독 소유로 서술하지 않는다 — 세로 gap 은 1 이 소유한다):
- * 1. **anchor 정의** (상·하 base 점 + zoom 비례 세로 gap, page-local EMU) — 선택 element
- *    기하(bounds + transform)에서 anchor 쌍을 산출하는 presentation 헬퍼
- * 2. **좌표 산출** (page-local EMU → viewport-local px, forward 2 회) — 호출부(EditorCanvas)
- * 3. **재기준 + 배치 분기** (원점 가산 · y 정규화 · 사다리 3분기 · 가로 중앙 정렬 · 양변 clamp) —
- *    [AnchorPositionProvider]
+ * "상단 중앙 배치"의 3분할 SSoT(anchor 정의 · 좌표 산출 · 재기준+배치 분기)는 본 Composable 이
+ * 직접 소유하지 않는다 — 이 Composable 은 anchor 좌표(1·2, 호출부가 산출한 값)를 그대로
+ * [AnchoredContextMenuPopup] 에 전달만 하며, 그 골격이 3(재기준 + 배치 분기)을 [AnchorPositionProvider]
+ * 로 합성한다. 분할의 전체 서술은 [AnchoredContextMenuPopup] KDoc 참조 — 텍스트 selection
+ * context menu([TextContextMenu], editor Spec §24.4)도 같은 골격을 공유해 동일한 3분할을 재사용한다.
  *
  * @param anchorScreenPx 상단 anchor 의 viewport-local px 좌표 (캔버스 outer Box 국소 좌표).
  * @param actions 노출할 액션 목록. 도형은 [SelectedElementMenuAction.Delete] 단일 항목, 이미지는

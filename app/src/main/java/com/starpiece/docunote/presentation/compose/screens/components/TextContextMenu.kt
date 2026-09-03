@@ -31,6 +31,9 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
  * [SelectedElementContextMenu] 와 마찬가지로 상태를 보유하지 않으며(state hoisting) anchor
  * 위치 · 항목 목록 · 활성 술어 · callback 만 외부에서 주입받는다.
  *
+ * editor Spec §24.4 — 텍스트 컨텍스트 메뉴 계약(종류별 항목 · 배치 3분할 재사용 · 표출 게이트)의
+ * 구현.
+ *
  * @param anchorScreenPx 상단 anchor 의 viewport-local px 좌표 (캔버스 outer Box 국소 좌표).
  * @param actions 노출할 액션 목록. 선택 영역 위에서는 복사 + 붙여넣기, caret 위에서는 붙여넣기
  *   단독이 호출부가 구성하는 전형이다.

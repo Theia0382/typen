@@ -10,6 +10,8 @@ import com.starpiece.docunote.domain.document.plainText
  * [com.starpiece.docunote.domain.editor.EditorEngineImpl.extractSelectedText] 의 본문 위임
  * 대상. [start] 는 [end] 보다 앞선 Document 순서로 정렬된 상태로 전달됨을 가정한다
  * (`orderSelectionByDocumentPosition` 이후 호출).
+ *
+ * editor Spec §24.2 — 선택 텍스트 추출 계약의 구현.
  */
 internal object SelectionText {
 

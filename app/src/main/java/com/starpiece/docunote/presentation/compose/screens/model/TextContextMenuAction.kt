@@ -6,6 +6,8 @@ package com.starpiece.docunote.presentation.compose.screens.model
  * 선택 element(도형 / 이미지) context menu 용 [SelectedElementMenuAction] 과는 별개의 모델로,
  * 양자는 서로 다른 도메인(텍스트 selection vs 선택 element)을 다루므로 재활용하지 않는다
  * (SRP — 단일 책임, [SelectedElementMenuAction] 의 동일 명문 참조).
+ *
+ * editor Spec §24.4 — 종류별 항목 계약이 나열하는 액션 모델.
  */
 enum class TextContextMenuAction {
 

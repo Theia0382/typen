@@ -23,6 +23,17 @@ import androidx.compose.ui.window.PopupProperties
  * 상태를 보유하지 않으며(state hoisting) anchor 위치 · callback 만 외부에서 주입받는다 — 표시
  * 여부 / 신호 SSoT 는 호출부(controller)가 관리한다.
  *
+ * "상단 중앙 배치"는 세 지점이 분할 소유하는 SSoT 의 합성 결과이며, 본 골격은 그 중 3만
+ * 소유한다(1·2 는 호출부 SSoT — 이 위임 경계가 두 소비처의 배치·표면 정책 중복을 없앤다):
+ * 1. **anchor 정의** (상·하 base 점 + zoom 비례 세로 gap, page-local EMU) — 선택 element 는
+ *    기하(bounds + transform)에서, 텍스트 selection/caret 은 `textContextMenuAnchors` 에서
+ *    호출부가 산출
+ * 2. **좌표 산출** (page-local EMU → viewport-local px, forward) — 호출부(`EditorCanvas`)
+ * 3. **재기준 + 배치 분기** (원점 가산 · y 정규화 · 사다리 3분기 · 가로 중앙 정렬 · 양변 clamp) —
+ *    본 골격이 합성하는 [AnchorPositionProvider]
+ *
+ * editor Spec §24.4 — 텍스트 context menu 의 "배치 3분할 재사용" 조항이 가리키는 공용 골격.
+ *
  * @param anchorScreenPx 상단 anchor 의 viewport-local px 좌표 (캔버스 outer Box 국소 좌표).
  * @param anchorBottomScreenPx 하단 anchor 의 viewport-local px 좌표. null 이면 세로 flip 배치를
  *   적용하지 않고 상단 anchor 기준으로만 배치한다.

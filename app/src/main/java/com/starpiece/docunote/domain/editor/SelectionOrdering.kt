@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 internal data class OrderedSelection(val start: Cursor, val end: Cursor)
 
 /**
- * spec §13.1 / §10 — selection 의 anchor / focus 를 Document 안 paragraph 순서로 정렬.
+ * editor Spec §13.1 / §10 — selection 의 anchor / focus 를 Document 안 paragraph 순서로 정렬.
  *
  * **AC4 핵심 — paragraph 순서 SSoT**: Document.pages 안 PermanentPage.flow.paragraphs 의
  * paragraph index 누적 (`absoluteParagraphIndex`) 으로 cross-paragraph / cross-PermanentPage
@@ -18,9 +18,10 @@ internal data class OrderedSelection(val start: Cursor, val end: Cursor)
  * `crossPermanentSelectionAllowed = true` 인 경우 호출 가능하므로 본 helper 도 cross 케이스를
  * 처리합니다.
  *
- * `EditorEngineImpl.querySelectionBounds` / `SelectionText.extract` 의 정렬 전처리와,
- * 화면이 조립한 `LayoutEngine` 으로 선택 기하를 질의하는 presentation 소비자가 공유하는
- * 단일 정렬 SSoT — 소비자가 여럿이라 top-level 함수로 승격되었다.
+ * `EditorEngineImpl.querySelectionBounds` / `SelectionText.extract`(editor Spec §24.2) 의 정렬
+ * 전처리와, 화면이 조립한 `LayoutEngine` 으로 선택 기하를 질의하는 presentation 소비자
+ * (editor Spec §24.3) 가 공유하는 단일 정렬 SSoT — 소비자가 여럿이라 top-level 함수로
+ * 승격되었다.
  */
 internal fun orderSelectionByDocumentPosition(
     document: Document,
