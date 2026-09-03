@@ -598,14 +598,17 @@ class EditorEngineImpl(
      * spec §11 / §13.1 — 사용자 좌표 → cursor 매핑.
      *
      * Page-local EMU 좌표 [pointPageLocal] 를 [LayoutEngine.hitTestText] 로 paragraph / char 에
-     * 매핑한 후 [Cursor] 2-tuple 로 변환. hit test 가 실패하면 null 반환 (예: 빈 영역 클릭).
+     * 매핑한 후 [Cursor] 2-tuple 로 변환. hit test 가 실패하면 null 반환 (Page 미발견 /
+     * contentArea 밖 / EphemeralPage orphan / 빈 슬라이스 — contentArea 안 빈 영역은 마지막
+     * 표시 line 으로 clamp 되어 hit 한다).
      *
      * **AC4 정합** — hit test 결과의 [com.starpiece.docunote.domain.layout.model.TextHitResult.paragraphId]
      * 와 [com.starpiece.docunote.domain.layout.model.TextHitResult.charOffset] 가 SSoT 식별자다.
      * [pageId] 는 hit test 입력(어느 Page 안에서 히트테스트할지)일 뿐 결과 [Cursor] 는 페이지
      * 정체를 보유하지 않는다.
      *
-     * 결과·미스(빈 영역 클릭) 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵″).
+     * 결과·미스(Page 미발견 / contentArea 밖 / EphemeralPage orphan / 빈 슬라이스) 두 출구를 모두
+     * `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵″).
      */
     override fun resolveCursorAtPoint(
         document: Document,
@@ -4125,7 +4128,8 @@ class EditorEngineImpl(
      * [MoveDirection.LineEnd] 공용 구현. granularity 는 보지 않는다(현재 시각 라인 자체가
      * 대상이라 Word/Character 구분이 무의미).
      *
-     * [LayoutEngine.locateVisualLine] 이 null(문단이 Document 안에 없음)이면 [ExecutionOutcome.NoOp]
+     * [LayoutEngine.locateVisualLine] 이 null(문단이 Document 안에 없거나 charOffset 이 속한 라인
+     * 격자 밖 — 방어 경로)이면 [ExecutionOutcome.NoOp]
      * 로 강등한다 — 결과·null 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵′).
      */
     private fun resolveLineEdgeCursor(

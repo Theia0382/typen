@@ -190,6 +190,12 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
      * top-left) 를 rebind 전(A)·후(B) 같은 좌표로 hit test 하면 A 는 6, B 는 5 로 갈린다 —
      * lastChild 안에서는 이 M-b 변형(`[4,1,1,1,2]`) 이 어느 관측 좌표에서도 갈리지 않아
      * (관측 커밋 시점 3 지점 전수 확인) middleChild 안의 이 좌표로 확정했다.
+     *
+     * B=5 는 재도출 가능하다 — `entry.topYInContent`(p1 잔여 2 line, 100,000) 를 뺀
+     * `yInParagraph = 150,000 − 100,000 = 50,000` 은 B 격자(5×50,000 EMU/line) 의 line0
+     * 상한(`yInParagraph < accumulatedLineY + lineHeight` → `50,000 < 0 + 50,000` 은 거짓)과
+     * 정확히 겹쳐 line0 을 벗어나 line1(`[4,5)`, 폭 1,000 EMU 단일 문자)을 hit 한다 — line1 폭이
+     * `xInContent`(2,000) 보다 좁아 그 line 끝 offset 5 로 clamp 된다.
      */
     @Test
     fun `T-12c prime - resolveCursorAtPoint switches grids across rebinding`() {

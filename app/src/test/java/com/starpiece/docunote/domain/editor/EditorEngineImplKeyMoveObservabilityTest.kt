@@ -174,6 +174,31 @@ class EditorEngineImplKeyMoveObservabilityTest {
     }
 
     // =================================================================================
+    // T-13c′ — resolveLineEdgeCursor null 조기 출구 (문서에 없는 paragraphId)
+    // =================================================================================
+
+    @Test
+    fun `T-13c prime - LineStart with an unknown paragraphId logs the early NoOp(visualLine=null) exit`() {
+        val breaker = RegistryLineBreaker()
+        val (document, _) = elevenCharThreeLineDocument(breaker)
+        val layoutEngine = newLayoutEngine(breaker)
+        val logger = RecordingLogger()
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine, logger = logger)
+        val unknownId = ParagraphId.generate()
+        val cursor = Cursor(unknownId, 0)
+
+        val result = engine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.LineStart))
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.NoOp(MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON))
+        assertThat(logger.debugs).hasSize(1)
+        val call = logger.debugs.single()
+        assertThat(call.message).isEqualTo(
+            "LineMove dir=LineStart from=(p=${unknownId.raw.take(8)},off=0) " +
+                "outcome=NoOp(visualLine=null) engine=${identityHex(layoutEngine)}"
+        )
+    }
+
+    // =================================================================================
     // T-13d — resolveCursorAtPoint 히트 · 미스
     // =================================================================================
 
@@ -213,20 +238,25 @@ class EditorEngineImplKeyMoveObservabilityTest {
 
     @Test
     fun `T-13e - rebindLayoutEngine logs one LayoutEngine rebound entry with matching identity hex`() {
-        val breaker = RegistryLineBreaker()
-        val (_, _) = elevenCharThreeLineDocument(breaker)
-        val previousEngine = newLayoutEngine(breaker)
+        val previousEngine = newLayoutEngine(RegistryLineBreaker())
         val nextEngine = newLayoutEngine(RegistryLineBreaker())
         val logger = RecordingLogger()
         val engine = EditorEngineImpl(layoutEngine = previousEngine, logger = logger)
 
         engine.rebindLayoutEngine(nextEngine)
 
+        // identityHex 를 거치지 않은 독립식 — 프로덕션 채록과 같은 helper 를 재호출해 replica 로
+        // 퇴화하는 것을 막는다. 두 hex 가 다르다는 단언이 identityHex 자신의 참조-식별 사상을
+        // 봉인한다 (상수·빈 문자열로 퇴화하면 이 단언이 실패한다).
+        val expectedFromHex = Integer.toHexString(System.identityHashCode(previousEngine))
+        val expectedToHex = Integer.toHexString(System.identityHashCode(nextEngine))
+        assertThat(expectedFromHex).isNotEqualTo(expectedToHex)
+
         assertThat(logger.debugs).hasSize(1)
         val call = logger.debugs.single()
         assertThat(call.tag).isEqualTo("EditorEngineImpl")
         assertThat(call.message).isEqualTo(
-            "LayoutEngine rebound: from=${identityHex(previousEngine)} to=${identityHex(nextEngine)}"
+            "LayoutEngine rebound: from=$expectedFromHex to=$expectedToHex"
         )
     }
 
