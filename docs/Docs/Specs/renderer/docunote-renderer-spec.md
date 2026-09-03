@@ -84,7 +84,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 
 - [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement`), `PageSettings`, `RectEMU`, `PointEMU` 정의. `CoordinateSystem` (EMU 상수·스칼라 변환), `TransformState` (zoom/pan 가역 변환) 의 Domain Layer 위치
 - [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — `LayoutEngine.computeContentArea`, `LayoutEngine.getLineLayout`, `ParagraphLineLayout`, `ITextMeasurement` 시그니처 및 캐시 의미. page-local EMU / TextBlock-local EMU 좌표 공간 정의 (변환은 호출자 위임)
-- [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) — cursor / selection 의 Domain 식별자 표현 (Renderer 가 Editor 의 cursor / selection 시각화를 담당하므로 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임). §5.5 element 좌표 산술 책임 경계 (Domain 은 좌표 미해석 — §8.6 과 직교 분담)
+- [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) — cursor / selection 의 Domain 식별자 표현. cursor / selection 시각화 레이어(`CursorLayer`·`SelectionLayer`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/`)의 draw 는 본 명세 밖이다 — 본 명세는 그 레이어들의 합성 위치와 좌표 공간(§6.1.1)만 규정하며, 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임된다 (§18.1). §5.5 element 좌표 산술 책임 경계 (Domain 은 좌표 미해석 — §8.6 과 직교 분담)
 
 ### 1.5 좌표계 / 단위 (좌표 공간 6단계 체인) [계약]
 
@@ -644,7 +644,7 @@ object LinePaintConfigurator {
 | **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), viewport clip (`clipToBounds()` — 콘텐츠는 viewport rect 를 넘지 않는다). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
 | **content Canvas** | Document content 출력 (`renderViewport`). `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합. `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
-| **content-anchored sub-Box** | Cursor / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(cumW, cumH)` 로 content origin 정합. Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
+| **content-anchored sub-Box** | Cursor / Selection / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(cumW, cumH)` 로 content origin 정합. Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
 ```kotlin
@@ -1838,6 +1838,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §4.2.1·§4.2.2 가 명시하는 "entries 는 자기정합 line 격자에서 산출됐다는 전제" 와 EMPTY entry 즉시 skip(§5.1), §12.2 의 `stack.document` 렌더 대상 결선의 결정 근거 — 매체 진입점이 재-layout 산출을 폐기하지 않고 그대로 렌더 대상으로 채택하는 ①(본 명세 밖, 스택 조립 소관)과, 저장된 `flowRange` 가 다른 격자에서 온 경우 소비측이 line 경계로 스냅하는 ②([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.1 소관)가 함께 ADR-0036 이 요구하던 "같은 격자" 전제를 성립시킨다 |
 | [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §12.2 가 명시하는 "PDF·썸네일 쪽수는 편집기 쪽수와 다를 수 있다" 문면의 결정 근거 — §8.1/§8.2 의 매체별 DPI(PDF·썸네일 72f 고정 vs 화면 density×160)가 만드는 line 격자 발산 자체는 본 이슈가 해소하지 않고 별도 이슈로 이연했음을 명시한다 |
 | [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 | §1.5·§8.5 의 6 공간 체인에 TextBlock-local EMU 행을 편입한 근거 — 가산 규칙의 정본을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 로 지정하고, 본 명세 §1.5·§8.5 는 그 권위를 인접 변환 표에서 지정만 한다 |
+| [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 선택 하이라이트 렌더의 전용 레이어 귀속과 화면 엔진 세대 결속 | §1.4 의 위임 문구·§6.1.1 content-anchored sub-Box 행의 Selection Layer 편입·§18.1 의 selection 비적용 문장이 왜 그 형태인지의 근거 — 선택 하이라이트를 렌더 파이프라인에 편입하지 않고 content-anchored sub-Box 의 전용 레이어로 귀속시킨 결정이다. 그 직접 귀결로 `renderViewport` / `renderPage` / `renderDocument` 세 진입점의 시그니처는 선택 상태를 받지 않으며(§3.1·§3.4·§11.1), 매체 공통 경로가 무접촉이므로 PDF·썸네일 출력에 선택이 나타나지 않는다(§12). 기하 공급원을 **화면 합성층이 조립한 `LayoutEngine` 인스턴스**로 고정한 항은 §18.1 이 caret 과 함께 규정하며, §8.5·§8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 (선택은 정변환 인자가 아니다) |
 
 ---
 
@@ -1855,7 +1856,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 
 owner pageTop 미해결 시 그 프레임의 프리뷰를 그리지 않는다 — **0f fallback 금지** (오위치 조용 재생산 차단). 미해결은 주입 항의 nullable 타입으로 표현하며 draw 본체의 블록 진입 조건이 된다.
 
-caret 은 cursor 소속이므로 본 계약 비적용이다 — `CursorLayer` 는 `resolveCaretPosition` 권위 산출(`CaretPosition.pageId`) 기준이다.
+caret·selection 은 cursor / selection 소속이므로 본 계약 비적용이다 — `CursorLayer` 는 `resolveCaretPosition` 권위 산출(`CaretPosition.pageId`), `SelectionLayer` 는 `resolveSelectionBounds` 권위 산출(`SelectionFragment.pageId`) 기준이다. 두 레이어는 **같은 `LayoutEngine` 인스턴스**(화면 합성층이 조립한 것)를 소비하며, 편집 엔진이 보유한 인스턴스는 이 렌더 경로의 공급원이 아니다 (ADR-0070).
 
 ERASER 시각 커서는 실제 히트 반경(EMU)을 상태로 운반받아 동일 값을 시각화하며, 중심·반경이 동일 dpi 권위를 소비한다 — 시각=히트 SSoT.
 

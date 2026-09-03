@@ -824,7 +824,7 @@ data class RectPx(
 | `centerY` (파생) | `Float` | Pixel | `(top + bottom) / 2f` |
 | `center` (파생) | `PointPx` | Pixel | `PointPx(centerX, centerY)` |
 
-**좌표계**: Screen pixel space (DPI 변환 후). Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose / SelectionState 등) 에서 `RectPx` 사용.
+**좌표계**: Screen pixel space (DPI 변환 후). Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose 등) 에서 `RectPx` 사용.
 
 **책임**: 픽셀 사각형 표현 — `PositionCalculator.documentToScreenRect` 의 반환 SSoT(`app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:documentToScreenRect`). Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
 

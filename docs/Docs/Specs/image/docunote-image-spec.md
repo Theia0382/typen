@@ -828,7 +828,7 @@ class ImageBitmapCache {
 
 **패키지**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/`
 
-**Z-Index**: 2.7f (ShapeLayer Z=2.5 위, CursorLayer Z=3 아래).
+**Z-Index**: 2.7f (ShapeLayer Z=2.5 위, SelectionLayer Z=2.8 · CursorLayer Z=3 아래).
 
 **책임 (SRP)**: 선택된 이미지의 선택 영역 테두리 + 편집 핸들(및 조작 중 본체 / crop 편집 프리뷰) 렌더링을 담당. 완성된 이미지 렌더링은 RenderingPipeline 경로에서 처리.
 
@@ -1062,6 +1062,7 @@ graph LR
 |---|---|
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | 직접 — `ImageElement.bounds` 가 owner PermanentPage 의 page-local EMU 좌표계를 사용하는 근거 (§6.1) |
 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 직접 — `insertImage` 의 삽입 대상 페이지가 커서(`pageId` 미보유) 가 아닌 dispatch 시점 도메인 해상(`Target.CaretDisplayPage`)으로 결정되는 계약의 근거 (§4.4) |
+| [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 간접 — 텍스트 선택 하이라이트 레이어에 배정된 Z 슬롯(`SelectionLayer` Z=2.8)이 §5.4 ImageLayer 의 Z-Index 행에 반영되는 근거. `ImageLayer` 자체의 Z 값(2.7f)·책임·좌표 계약은 이 결정으로 바뀌지 않는다 |
 
 ## 11. 관련 코드 위치 [계약]
 

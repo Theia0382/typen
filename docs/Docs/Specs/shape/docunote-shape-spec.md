@@ -690,7 +690,7 @@ fun ShapeLayer(
 
 `liveShapeOwnerPageTopContentPx` / `ownerPageTopContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner page pageTop(content pixel) 이다. owner 귀속 판정 · null(owner 미해결) 처리(`0f` fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(release-commit 반영 전) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
 
-**Z-Order**: `zIndex(2.5f)` -- InkLayer(Z=2) 위, CursorLayer(Z=3) 아래.
+**Z-Order**: `zIndex(2.5f)` -- InkLayer(Z=2) 위, ImageLayer(Z=2.7) · SelectionLayer(Z=2.8) · CursorLayer(Z=3) 아래.
 
 **렌더링 대상** (SRP 준수):
 
@@ -858,6 +858,7 @@ class EditorDependencies(
 | [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택) | EMU 정수 좌표 단위 채택 (ISO/IEC 29500) | §2.1·§6.1 의 EMU 좌표(`bounds`/`geometry` 의 `PointEMU`/`RectEMU`) 채택의 직접 근거 |
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | `ShapeElement` 가 `PageElement` 를 구현해 element 귀속 계약을 경유해 따르는 근거 — 본 문서는 이 계약을 직접 규정하지 않고 상속만 한다 |
 | [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | `ShapeViewModel`/controller 가 `EditorCommand` dispatch 를 소비하는 근거 — 본 문서는 `ShapeViewModel` 의 dispatch 소비 경유로만 관계한다 (§4.4·§4.5) |
+| [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 선택 하이라이트 렌더의 전용 레이어 귀속과 화면 엔진 세대 결속 | 간접 — 텍스트 선택 하이라이트 레이어에 배정된 Z 슬롯(`SelectionLayer` Z=2.8)이 §5.3 ShapeLayer 의 Z-Order 행에 반영되는 근거. `ShapeLayer` 자체의 Z 값(2.5f)·렌더 대상·좌표 계약은 이 결정으로 바뀌지 않는다 |
 
 Shape 모듈을 직접 규정하는 ADR 은 없다.
 
