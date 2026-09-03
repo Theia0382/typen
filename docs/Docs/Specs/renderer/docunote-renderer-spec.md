@@ -702,7 +702,7 @@ Box(
                 nativeCanvas.restoreToCount(saveCount)
             }
         }
-        // content-anchored sub-Box (Cursor / InkPreview / handle Layer) — content origin 정합
+        // content-anchored sub-Box (Cursor / Selection / InkPreview / handle Layer) — content origin 정합
         Box(modifier = Modifier.offset(visibleW.toDp(), visibleH.toDp())
                                .size(cumulativeContentWidthPx.toDp(), cumulativeContentHeightPx.toDp())) {
             // 자식 Layer (Cursor 등) 의 draw 무효화는 최근접 조상 layer (inner Box graphicsLayer)
@@ -1504,7 +1504,7 @@ interface ViewportCalculator {
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator`
 
-#### 11.9.2 InputCoordinateResolver (1 메서드) [목표 설계]
+#### 11.9.2 InputCoordinateResolver (6 이름 · 7 선언) [목표 설계]
 
 EditorInputLayer 가 의존하는 screen px -> page-local EMU 역변환 interface. 본 역변환은 §8.6 가역 변환의 역방향 (`TransformState.screenToContent`) + `CoordinateSystem.pixelToEMU` 의 단일 함수 합성이다 (§8.5.1).
 
@@ -1546,6 +1546,8 @@ interface InputCoordinateResolver {
 
 `screenToContent` 는 center-pivot pivot `(Px, Py)` 를 forward 와 공유하므로 (§8.6 INV-D), 정변환과 동일 `TransformState` 인스턴스의 정/역이며 round-trip 가역성 (INV-E) 이 성립합니다. 위 시그니처의 단일 함수 합성은 transformStateProvider 에서 읽은 `scale` / `offset` 과 center-pivot screen point `(Px, Py)` 를 정·역이 동일하게 소비합니다.
 
+선언 전량은 여섯 이름 일곱 선언이다 — 역변환 `contentPixelToPageLocalEMU` / `contentPixelToContentGlobalEMU` / `contentPixelToOwnerPageLocalEMU`, 정변환 `pageLocalToContentGlobalEMU` / `pageLocalEmuToScreenPx`(`elementId` 키 · `pageId` 키 두 overload), 그리고 page 세로 원점 `pageTopContentPx`. 위 코드 블록은 그중 대표 역변환 하나만 발췌한 것이다.
+
 **center-pivot screen point provider**: `transformOriginScreenXProvider` / `transformOriginScreenYProvider` 는 `ViewportPivot.center(viewportSize) = (w/2, h/2)` (presentation SSoT) 를 `screenToContent` 의 pivot `(Px, Py)` 로 전달합니다. default `{ 0f }` 는 origin=0 (pivot-naive) 역변환과 동치입니다 (테스트 / IDENTITY 경로). center-pivot 모델 (INV-D) 에서 provider 는 forward graphicsLayer 가 인코딩하는 center-pivot `(Px, Py)` 와 동일 값을 공급하므로 **활성 유지가 필수**입니다 — 폐기하면 forward (center-pivot) 와 inverse (origin=0) 의 pivot 불일치로 round-trip 이 깨지고 collapse 회귀가 발생하므로, provider 시그니처는 동결합니다.
 
 #### 11.9.3 PageLocalHit (data class) [목표 설계]
@@ -1571,7 +1573,7 @@ data class PageLocalHit(
 
 ```kotlin
 class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
-    // ViewportCalculator 7 메서드 + InputCoordinateResolver 1 메서드 구현
+    // ViewportCalculator 7 메서드 + InputCoordinateResolver 7 선언(6 이름) 구현
 }
 ```
 
@@ -1595,6 +1597,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 | `BackgroundRenderer.render(canvas, pageSettings, mediaContext)` | Page 배경 렌더 (§5.5) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:render` |
 | `ViewportCalculator` 7 메서드 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFirstPageContentHeightPx` / `computeInitialTransform` / `computePageJumpTransform`) | viewport 산출 + transform clamp (§11.9.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` |
 | `InputCoordinateResolver.contentPixelToPageLocalEMU(...)` | screen px → page-local EMU 입력 역변환 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:contentPixelToPageLocalEMU` |
+| `InputCoordinateResolver.pageLocalEmuToScreenPx(document, pageId, anchor, dpi, …)` — `elementId` 키 overload 포함 2 선언 | page-local EMU anchor → viewport-local px 정변환 — element 핸들·컨텍스트 메뉴 anchor 배치의 유일 산출원 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` |
 | `InputCoordinateResolver.pageTopContentPx(document, pageId, dpi)` | owner page 의 content px 상단 Y 산출 — 진행 중 프리뷰 owner pageTop 의 유일 산출원 (§11.9.2·§18.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` |
 
 `InputCoordinateResolver` 의 나머지 메서드는 §11.9.2 를 참조합니다.

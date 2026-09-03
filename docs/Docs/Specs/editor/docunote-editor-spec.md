@@ -6,7 +6,7 @@
 |------|------|
 | Date | 2026-09-02 |
 | Status | Draft |
-| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거 / 페이지 나누기·합치기 / 페이지 설정 변경 / cursor·selection 보존 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합) / Editor 화면 focus 계약 / 툴바 탭 패널 정적 구조 계약 |
+| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거 / 페이지 나누기·합치기 / 페이지 설정 변경 / cursor·selection 보존 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합) / Editor 화면 focus 계약 / 툴바 탭 패널 정적 구조 계약 / 텍스트 선택 표면 (long-press 단어 선택 · 선택 하이라이트 렌더 · 텍스트 컨텍스트 메뉴) |
 | Bounded Context | `domain/editor` + `application/viewmodel` |
 | Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) |
 
@@ -239,6 +239,8 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
 | `layoutDocument` / `applyTextFlowChange` / `promote` / `split` / `merge` / `hitTestText` / `resolveCaretPosition` / `resolveSelectionBounds` / `locateVisualLine` / `resolveVerticalNeighbor` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:applyTextFlowChange` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:split` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:merge` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
+| `PositionCalculator.documentToScreenRect(rect)` — 선택 하이라이트 fragment rect 의 EMU → content px 변환 (§24.3) | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:documentToScreenRect` |
+| `InputCoordinateResolver.pageLocalEmuToScreenPx(document, pageId, anchor, dpi, …)` — 메뉴 anchor 의 page-local EMU → viewport-local px 변환 (§24.4 배치 3분할 2단계) | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.9.2 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` |
 | `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / 식별자 타입 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
 | `DocumentValidator.validate(document)` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
@@ -1973,6 +1975,8 @@ enum class MoveGranularity { Character, Word, Line, Paragraph, Page }
 
 셋째는 `installRecoveredDocument(sourceKey, document, cursor, selection): Boolean` — 저장 실패 복구 스냅샷을 편집 세션에 주입하는 진입로입니다(§21.4). 두 축이 각각 앞의 둘과 갈라집니다. **멱등 가드 축은 `installDocument` 와 공유**합니다 — 같은 `installedSourceKey` 를 판별에 쓰므로, Activity 재생성으로 재호출돼도 세션 편집분이 스냅샷 당시 구 상태로 되감기지 않습니다(가드 발동 시 호출자는 `adoptRelayout` 폴백). **dirty 축은 `adoptRelayout` 과 동일**합니다 — `markInstalled` 를 호출하지 않아 `setDocument` 가 올린 `documentVersion` 증가가 그대로 dirty 로 남고, 표준 자동 저장이 복구본을 본 파일에 영속화합니다. 복구 스냅샷은 디스크 본 파일에 존재하지 않는 문서라 "로드본 = 저장된 상태" 전제가 성립하지 않기 때문입니다. cursor 는 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어 호출자가 새로 산출해 전달합니다.
 
+세 진입점의 공통 위임 대상인 `setDocument` 는 텍스트 컨텍스트 메뉴 신호를 dismiss 합니다 — 문서 교체로 stale 해진 신호가 새 문서로 넘어가지 않습니다 (소거 트리거 전량은 §24.5).
+
 ```kotlin
 class EditorViewModel(
     private val editorEngine: EditorEngine,
@@ -1984,6 +1988,9 @@ class EditorViewModel(
     // (§12.1). 주입되면 dirty 판정 · debounce · flush 를 이 controller 가 소유한다.
     val autoSave: AutoSaveController = autoSaveDeps?.let { AutoSaveController(it) }
         ?: AutoSaveController.noOp()
+
+    // 텍스트 컨텍스트 메뉴 신호의 SSoT (§24.4). 파생 규칙 본체는 §24.4 / 소거 트리거는 §24.5.
+    val textContextMenu: TextContextMenuController = TextContextMenuController()
 
     // 초기 cursor / selection 은 initialDocument 의 첫 PermanentPage 첫 Paragraph 에서 도출 — non-null.
     private val initialCursor: Cursor = run {
@@ -2127,7 +2134,7 @@ class EditorViewModel(
 
 `StateFlow.value =` 새 인스턴스 할당이 Compose 의 `collectAsStateWithLifecycle` 또는 `collectAsState` 로 자동 recomposition 트리거.
 
-Compose Canvas (EditorCanvas) 는 현재 `document` / `cursor` 두 StateFlow 를 구독하며, 변경 시 RenderingPipeline 을 통해 다시 그립니다 (RenderingPipeline 의 합성 알고리즘은 본 명세 범위 외). `selection` StateFlow 의 구독·시각화는 현 코드에서 미배선이며 (selection 영역 시각화 + selection-range 서식 derive 는 목표 — §11.4.3), 목표 구조에서 EditorCanvas 가 `selection` 을 추가 구독합니다.
+Compose Canvas (EditorCanvas) 는 `document` / `cursor` / `selection` 세 StateFlow 를 구독하며, 변경 시 RenderingPipeline 을 통해 다시 그립니다 (RenderingPipeline 의 합성 알고리즘은 본 명세 범위 외). `selection` 은 `SelectionLayer` 하이라이트로 시각화됩니다 (§24.3). 미배선으로 남은 것은 selection-range 서식 derive 뿐입니다 (§11.4.3).
 
 ### 11.4 formattingViewState derive (EditorScreen private function, Run 단위) [목표 설계]
 
@@ -3169,6 +3176,8 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 세 층의 게이팅이 서로 다르다는 점이 이 표면의 골격이다 — **실행(명령 dispatch)은 `InputMode` 무관**이고, **하이라이트와 메뉴 표출은 `TextInput` 결합**이다. 이는 tap → cursor 이동이 모드 무관으로 실행되는 한편 caret 은 `TextInput` 분기에서만 그려지는 기존 비대칭을 그대로 승계한 것이며, 모드 전환 시점의 잔존 처분은 §24.5 가 담당한다.
 
+코드 대응(대표 앵커 — 지점 기반 단어 선택 실행부): `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectWordAt`.
+
 ### 24.1 지점 기반 단어 선택 — `SelectWordAt` [계약]
 
 `EditorCommand.SelectWordAt(pageId, pointPageLocal)` 은 long-press 지점이 가리키는 단어를 selection 으로 설정하는 명령이다. 어댑터는 좌표를 해상하지 않고 **`PageId` + page-local `PointEMU` 라는 도메인 타입만** 실어 보내며(§1.3 dispatch 관문 준수), 문단·문자 offset·단어 경계의 해상은 전부 Editor 실행부가 수행한다.
@@ -3264,7 +3273,7 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 **미해결 처리**: fragment 의 `pageId` 에 해당하는 `PageViewport` 가 가시 목록에 없으면 그 fragment 를 결과에서 제외한다 — 0 좌표로 대체하지 않는다(`CursorLayer` 와 같은 처분).
 
-**합성 위치**: content-anchored sub-Box 안, 다른 시각 Layer 와 형제로 Z 슬롯 **2.8** 에 놓인다(ImageLayer 2.7 위, CursorLayer 3 아래). `InputMode.TextInput` 분기 안에 배치되므로 다른 모드에서는 렌더가 0 이다.
+**합성 위치**: content-anchored sub-Box 안, 다른 시각 Layer 와 형제로 Z 슬롯 **2.8** 에 놓인다. 본 절은 자기 슬롯만 규정하며 형제 Layer 의 배열은 열거하지 않는다 — sub-Box 를 이루는 Layer 집합의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §6.1.1 이다. `InputMode.TextInput` 분기 안에 배치되므로 다른 모드에서는 렌더가 0 이다.
 
 **caret 숨김**: 비-collapsed 선택 하이라이트가 보이는 동안 `CursorLayer` 는 진입하지 않는다 — 하이라이트와 깜빡이는 caret 이 동시에 보이는 상태를 만들지 않는다. 게이트는 `CursorLayer` 호출 site 의 조건이며 `CursorLayer` 자신은 선택 유무를 알지 못한다.
 
@@ -3295,7 +3304,7 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 활성 술어: 복사는 항상 활성이고, 붙여넣기는 host 술어를 그대로 반영한다 — host 술어는 `hasPrimaryClip()` 과 `primaryClipDescription` 의 `text/*` MIME 타입 보유만 본다. 클립보드 **내용**을 읽지 않으므로 이 조회 자체는 플랫폼의 클립보드 접근 알림을 유발하지 않는다.
 
-액션 실동작: 복사는 §24.2 의 추출 결과를 시스템 클립보드에 쓰며, 빈 문자열이면 클립보드를 건드리지 않는다. 붙여넣기는 클립보드 텍스트를 `InsertText` 로 dispatch 한다(선택 범위 대체는 하지 않는다 — §24.6).
+액션 실동작: 복사는 §24.2 의 추출 결과를 시스템 클립보드에 쓰며, 빈 문자열이면 클립보드를 건드리지 않는다. 붙여넣기는 클립보드 텍스트를 `InsertText` 로 dispatch 한다(선택 범위 대체는 하지 않는다 — §24.6). 복사 성공 확인 Toast 는 API 33(TIRAMISU) 미만에서만 표출한다 — 33 이상은 플랫폼이 자체 복사 확인 UI 를 띄우므로 이중 안내가 된다. 붙여넣기 성공은 API 무관 확인 Toast 로 알린다.
 
 **anchor — 2공급 종류 단일 산식**
 
@@ -3332,7 +3341,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 4. rect 목록에서 anchor 쌍이 산출됨
 5. 두 anchor 의 화면 px 변환이 모두 성공
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuRequest.kt:TextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:applyOutcome` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveTextContextMenuActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:isTextContextMenuActionEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAction.kt:TextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt:TextContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchorPositionProvider.kt:AnchorPositionProvider` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleCopyFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:canPasteFromHost`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuRequest.kt:TextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:applyOutcome` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveTextContextMenuActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:isTextContextMenuActionEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAction.kt:TextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt:TextContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchorPositionProvider.kt:AnchorPositionProvider` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleCopyFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handlePasteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:canPasteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent`(host 술어 `canPasteFromHost` 의 화면 결선 지점)
 
 ### 24.5 소거 트리거 [계약]
 
@@ -3348,7 +3357,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 `CollapseSelection` 은 Document 를 변경하지 않는다 — 이미 collapsed 인 selection 에 도달하면 `ExecutionOutcome.NoOp` 를 돌리고, 아니면 selection 을 현재 cursor 로 collapse 한 뒤 `ExecutionOutcome.Success` 를 돌린다. Undo 비기록·buffer 비대상은 §24.1 과 같다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeCollapseSelection` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:dismiss` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:setDocument`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeCollapseSelection` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:dismiss` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:setDocument` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(집행 3지점 — back 소비 `BackHandler(…)` · element 선택 전이 `LaunchedEffect(selectedShapeId, selectedImageId)` · 모드 전환 `LaunchedEffect(inputMode)`)
 
 ### 24.6 선택 상태의 입력 semantics [목표 설계]
 
@@ -3361,7 +3370,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 | 붙여넣기 | `InsertText` 경로이므로 위와 같다 — 선택 범위를 대체하지 않는다 |
 | 잘라내기 · 범위 삭제 | 텍스트 컨텍스트 메뉴 항목으로 노출하지 않는다(§24.4) |
 
-이 절이 [목표 설계] 인 이유는 위 표가 계약이 아니라 **현재 동작의 기록**이기 때문이다 — 구현 근거로 인용해서는 안 된다. 선택 범위를 대체하는 semantics 가 계약으로 서는 자리는 §4 의 입력 명령 절들이며 본 절이 아니다.
+이 절이 [목표 설계] 인 이유는 위 표가 규범이 아니라 **현행 동작의 서술**이기 때문이다 — [계약] 으로 승격하지 않으며, 구현 근거로 인용해서는 안 된다. 선택 범위를 대체하는 semantics 가 계약으로 서는 자리는 §4 의 입력 명령 절들이며 본 절이 아니다.
 
 ---
 
