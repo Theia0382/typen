@@ -1,0 +1,303 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelStore
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.MoveDirection
+import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
+import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * F1 — 텍스트 context menu 의 실 [EditorScreenHost] 종단 가드.
+ *
+ * AC2(메뉴 표시) 의 종단 조립·오라클을 [PageNavigationGuardHarness.hostEditor] 로 실 화면
+ * 호스팅 위에서 확인하고([RecordingTextClipboardHost] 로 host 액션 dispatch 를 직접 관측),
+ * D8=B(텍스트/element 메뉴 상호배제) 게이트를 `E2E-X1` 케이스로 봉인한다.
+ *
+ * # 신호 수립 사다리 — A 로 후퇴 (B0/B 불성립, 실측 채록)
+ *
+ * editor Spec §24.1 의 실 제스처 경로(long-press → 실 `VIEWPORT_BOX` 태그에 `down` +
+ * `mainClock.advanceTimeBy` → [EditorCommand.SelectWordAt] dispatch)로 메뉴 신호를 세우는
+ * 사다리 B0, 그리고 그 좌표를 직접 `dispatch` 하는 사다리 B 를 이 클래스 저작 중 각 1회(B0)·
+ * 2회(B, 글리프 `[0,1)`·`[1,2)`)씩 시도했다 — 둘 다 **직접 관측으로 불성립**을 확인했다.
+ *
+ * 근본 원인은 좌표 변환이 아니라 Robolectric 실측 텍스트 measurement 의 퇴화다: 실 `EditorDependencies`
+ * 의 `layoutEngine.resolveSelectionBounds`(paragraph "page1", 5자)가 돌려준 전체 폭이
+ * `right=28575 EMU`(dpi=160 에서 정확히 5px — 글자당 1px)였고, 그 박스의 정중앙 점을 그대로
+ * `layoutEngine.hitTestText` 에 넣어도(좌표 round-trip 을 완전히 우회한 직접 호출) 매번
+ * `charOffset=5`(paragraph 끝, clamp)로 귀착했다 — 글리프 `[0,1)`·`[1,2)` 두 위치 모두 동일하게
+ * 관측했다. 즉 `resolveSelectionBounds` 가 보고하는 박스와 `hitTestText` 의 실제 hit 판정이
+ * 이 environment 에서 서로 다른 폭 기준으로 어긋난다 — 좌표 유도측(이 테스트)의 결함이 아니라
+ * 하네스가 로드하는 실 폰트 자산의 Robolectric 실측이 퇴화(문자당 1px)해 벌어지는 환경 한계다.
+ *
+ * §2.2.2 R34 규약대로 이 불성립은 AC1 ②(long-press 기점 종단)를 승격하지 않는다 — 신호는
+ * [establishSelectionMenu]/[establishCaretMenu](사다리 A, `applyOutcome` 직접 주입)로 세운다.
+ * AC1 ②는 실기기 확인으로 남는다(자동 충족 상한 23/28).
+ *
+ * # Caret 갈래
+ *
+ * Selection 갈래와 조립·오라클 형태가 같아(KISS) 한 클래스에 둔다 — 사다리는 섞지 않는다
+ * (Selection 이 도달한 A 를 Caret 도 그대로 따른다).
+ *
+ * # E2E-X1 — `resolveShapeViewModel`
+ *
+ * [PageNavigationGuardHarness] 표면에 없는 private helper — 하네스 표면을 넓히지 않고
+ * [TextSelectionScreenWiringTest] 와 동형으로 자체 정의한다.
+ *
+ * @see PageNavigationGuardHarness
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+class TextContextMenuEndToEndGuardTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private fun resolveShapeViewModel(store: ViewModelStore): ShapeViewModel =
+        store.keys().mapNotNull { key -> store.get(key) as? ShapeViewModel }.singleOrNull()
+            ?: error("ViewModelStore 안 ShapeViewModel 을 정확히 1개 찾지 못했다 (keys=${store.keys()})")
+
+    /** 단일 문단("page1", 5자) + 도형 overlay 1개 — E2E-X1 전용(D8=B 상호배제 신호 조립). */
+    private fun documentWithParagraphAndShape(shapeId: ElementId): Document {
+        val emptyDocPage = Document.createEmpty().pages.first() as PermanentPage
+        val paragraphFormat = emptyDocPage.flow.paragraphs.first().format
+        val runFormat = emptyDocPage.flow.paragraphs.first().runs.first().format
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = paragraphFormat,
+            runs = listOf(Run(id = RunId.generate(), text = "page1", format = runFormat))
+        )
+        val shape = ShapeElement(
+            id = shapeId,
+            bounds = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L),
+            zOrder = 0,
+            shapeType = ShapeType.LINE,
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(100_000L, 100_000L)))
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(
+                pageSize = PageSize(widthEmu = 2_286_000L, heightEmu = 5_143_500L),
+                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            ),
+            overlays = listOf(shape),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    /**
+     * 사다리 A — Selection 갈래. paragraph 시작으로 커서를 되돌린 뒤("page1", 5자) 문자 단위로
+     * 5회 확장해([TextSelectionScreenWiringTest.extendSelectionByWord]/[TextSelectionHighlightLifecycleGuardTest]
+     * 와 동형 — 실제 Home + Shift+→ 반복과 동형인 production 경로) 비-collapsed selection 을
+     * 세운다. `ExtendSelection` 은 [ExecutionOutcome.Success] 로 귀결돼 메뉴 신호를 세우지
+     * 않으므로(P19, `WordSelected` 전용), 마지막에 [TextContextMenuController.applyOutcome] 을
+     * 직접 호출해 메뉴 신호만 주입한다(성립 확실 — 선례 [TextContextMenuControllerTest]).
+     */
+    private fun establishSelectionMenu(editorViewModel: EditorViewModel) {
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.ParagraphStart, MoveGranularity.Character))
+        )
+        repeat(5) {
+            editorViewModel.dispatch(
+                EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+            )
+        }
+        editorViewModel.textContextMenu.applyOutcome(ExecutionOutcome.WordSelected)
+    }
+
+    /**
+     * 사다리 A — Caret 갈래. 커서를 paragraph 시작(collapsed)에 두고 [TextContextMenuController
+     * .applyOutcome] 으로 `WordAbsentCaretPlaced` 를 직접 주입한다. anchor 성립 근거
+     * ([EditorCanvas.kt:1293-1317][com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+     * 의 `resolveCaretPosition`)는 같은 하네스·qualifiers 로 이미 실증됐다
+     * ([CaretViewportTransitionRemountGuardTest] 의 `CARET_CANVAS` `assertExists`).
+     */
+    private fun establishCaretMenu(editorViewModel: EditorViewModel) {
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.ParagraphStart, MoveGranularity.Character))
+        )
+        editorViewModel.textContextMenu.applyOutcome(ExecutionOutcome.WordAbsentCaretPlaced)
+    }
+
+    @Test
+    fun `E2E-S1 selection menu shows copy and paste items`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("사전조건 — selection 하이라이트가 성립해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertExists()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertExists()
+    }
+
+    @Test
+    fun `E2E-S2 paste item disabled without clip while copy stays enabled`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsEnabled()
+        // 의미 — host 술어가 화면 조립 시점에 호출된다는 증거일 뿐, '항목 활성까지 도달'의 증거는
+        //   아니다(canPaste() 는 remember(textContextMenuRequest) 로 메뉴 신호당 1회만 평가된다).
+        assertWithMessage("host.canPaste() 가 화면 조립 시점에 호출돼야 한다")
+            .that(host.canPasteCalls).isAtLeast(1)
+    }
+
+    @Test
+    fun `E2E-S3 copy click dispatches to host, dismisses menu, keeps selection`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(host.copyCalls).isEqualTo(1)
+        assertThat(host.pasteCalls).isEqualTo(0)
+        assertWithMessage("host 가 그 EditorViewModel 인스턴스를 받아야 한다")
+            .that(host.lastViewModel).isSameInstanceAs(editorViewModel)
+        assertWithMessage("복사 후 메뉴 신호가 소거돼야 한다(dismiss hub)")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+        assertWithMessage("메뉴만 닫히고 selection 은 유지돼야 한다(P12)")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+    }
+
+    @Test
+    fun `E2E-S4 paste click dispatches to host when clip present`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = true }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(host.pasteCalls).isEqualTo(1)
+        assertThat(host.copyCalls).isEqualTo(0)
+        assertWithMessage("붙여넣기 후 메뉴 신호가 소거돼야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+    }
+
+    @Test
+    fun `E2E-C1 caret menu shows paste only and disabled without clip`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishCaretMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertExists()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
+        // D6 — Caret 메뉴는 클립보드 상태와 무관하게 표출되나(항목 제거 아님), 항목 자체는
+        //   host 술어대로 비활성이다.
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `E2E-C2 caret menu paste click dispatches to host`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = true }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishCaretMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(host.pasteCalls).isEqualTo(1)
+        assertWithMessage("붙여넣기 후 메뉴 신호가 소거돼야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+    }
+
+    @Test
+    fun `E2E-X1 element context menu hides text menu but preserves raw signal`() {
+        val shapeId = ElementId.generate()
+        PageNavigationGuardHarness.startTestKoin(documentWithParagraphAndShape(shapeId))
+        val host = RecordingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val shapeViewModel = resolveShapeViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 텍스트 selection 메뉴 신호가 성립해야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+
+        // 선택 없이 element 메뉴 신호만 세운다 — selectedShapeId 는 null 이라 P17-① 미발화.
+        shapeViewModel.transformController.requestContextMenu(shapeId)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertDoesNotExist()
+        assertWithMessage("D8=B 게이트는 렌더만 하향한다 — 원 신호는 그대로 남아야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+    }
+
+    // E2E-D1(dismiss 축 스파이크, §2.2.3, 1 회 한정) — Selection 메뉴 표출 상태에서 메인 콘텐츠
+    //   root(Popup 은 Robolectric 이 별도 root 로 보고해 `isRoot()` 로 구분) 하단 모서리를 tap 해
+    //   `onDismissRequest` 라우팅 여부를 확인했다. **불성립을 직접 관측**했다 — 신호(`request.value`)
+    //   가 `Selection` 으로 남았다(관측: `AssertionErrorWithFacts: expected: null but was: Selection`).
+    //   Planning §2.2.3 의 처분대로 이 축은 케이스를 세우지 않는다 — 신규 수용 제약(§2.16):
+    //   `onTextContextMenuDismiss` 인자 결선 삭제(축퇴 = 기본값 `{}`)는 이 클래스가 봉인하지
+    //   못한다(V13 미채택). 실측 채록은 Stage Worklog 참조.
+}

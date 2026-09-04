@@ -34,10 +34,9 @@ import org.robolectric.annotation.Config
  *    경로다), **성립한 하이라이트가 InputMode 전환으로 실제로 사라지는지**(EditorScreen 결선,
  *    P17-②)에 집중한다.
  * 2. `ExtendSelection` 은 [com.starpiece.docunote.domain.editor.ExecutionOutcome.Success] 로
- *    귀결돼 텍스트 context menu 신호(`WordSelected` 전용, P19)를 세우지 않는다 — 실 좌표
- *    hit-test 없이 menu 신호까지 세우려면 이 하네스 밖의 EditorScope 전용 LayoutEngine/
- *    TextMeasurement(Android 폰트 자산 로딩) 그래프에 접근해야 해 이 가드의 목적(하이라이트
- *    lifecycle)에 비해 과한 장치다. menu 신호 파생 규칙 자체는
+ *    귀결돼 텍스트 context menu 신호(`WordSelected` 전용, P19)를 세우지 않는다 — menu 축은
+ *    [TextContextMenuEndToEndGuardTest] 가 실 [EditorScreenHost] + `LocalTextClipboardHost`
+ *    fake 호스팅으로 봉인한다. menu 신호 파생 규칙 자체는
  *    [com.starpiece.docunote.application.viewmodel.text.TextContextMenuControllerTest] /
  *    [com.starpiece.docunote.application.viewmodel.EditorViewModelTextSelectionTest] 가 이미
  *    커버한다 — 본 가드는 [SelectionLayerTestTags.SELECTION_CANVAS] 노드의 실제 유무만 잰다.
