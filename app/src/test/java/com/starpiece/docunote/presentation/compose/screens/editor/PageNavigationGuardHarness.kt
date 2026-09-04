@@ -249,21 +249,29 @@ internal object PageNavigationGuardHarness {
     )
 
     /**
-     * 1 페이지, 단락 텍스트가 [pageSettings] 의 400px 폭·zero margin 아래 실 텍스트 측정으로
-     * 900px 높이를 반드시 초과해 오버플로 자식([EphemeralPage]) 을 생성하는 문서 —
-     * [CaretFollowScrollGuardTest] D1=B′ 포인터 배치 제외 leg(L9) 전용(DOCUNOTE-252).
+     * 1 페이지, 짧은 단락 [OVERFLOW_PARAGRAPH_COUNT]개(각 1줄)로 [pageSettings] 의 900px 높이를
+     * 반드시 초과해 오버플로 자식([EphemeralPage]) 을 생성하는 문서 — [CaretFollowScrollGuardTest]
+     * D1=B′ 포인터 배치 제외 leg(L9) 전용(DOCUNOTE-252).
      *
-     * `"word ".repeat(600)` 은 3000 문자(공백 포함) — 400px 폭에서 한 줄에 들어가는 문자 수보다
-     * 압도적으로 많아, 어떤 폰트 메트릭 하에서도 여러 줄로 wrap 되어 단일 페이지 높이를 넘긴다.
-     * 정확한 자식 수는 실 텍스트 측정(Robolectric 실 폰트)에 의존하므로 호출측이
-     * `ephemeralPageIds.isNotEmpty()` 전제 단언으로 오버플로 성립을 스스로 확인한다 — 이 fixture
-     * 는 강제만 하고 자식 수를 약속하지 않는다.
+     * 단일 거대 단락의 word-wrap 대신 짧은 단락 다수(단락 경계 줄바꿈, [page] 의 vararg 그대로)로
+     * 구성한다 — 정적 로드 시점(`EditorDependencies` scoped factory 의 `layoutEngine
+     * .layoutDocument`, [buildStaticDocument] 와 동일 경로) 의 실 Robolectric 텍스트 측정 하에서
+     * word-wrap 기반 오버플로는 실측으로 성립하지 않았다(전제가 늘 실패). [buildGrowableDocument]
+     * 의 R17 fallback B(텍스트 측정 비의존)와 동형 근거로, 단락 경계 줄바꿈은 word-wrap 계산 없이
+     * 줄 수를 그대로 보장한다 — [OVERFLOW_PARAGRAPH_COUNT](60)는 성장 fixture([buildGrowableDocument]
+     * 류가 `"\n".repeat(60)` 으로 2 페이지(1800px)를 3 페이지로 성장시키는 것과 동일 크기)로,
+     * 단일 페이지(900px)를 넘기기에 충분한 여유를 둔다. 정확한 자식 수는 실 라인 높이에 의존하므로
+     * 호출측이 `ephemeralPageIds.isNotEmpty()` 전제 단언으로 오버플로 성립을 스스로 확인한다 — 이
+     * fixture 는 강제만 하고 자식 수를 약속하지 않는다.
      */
     fun buildOverflowingDocument(): Document {
-        val overflowingParagraph = paragraph("word ".repeat(600))
-        val singlePage = page(overflowingParagraph)
+        val paragraphs = (1..OVERFLOW_PARAGRAPH_COUNT).map { paragraph("line$it") }
+        val singlePage = page(*paragraphs.toTypedArray())
         return Document(id = DocumentId.generate(), pages = listOf(singlePage), metadata = null)
     }
+
+    /** [buildOverflowingDocument] 의 단락 수 — [buildGrowableDocument] 류의 성장 폭(60줄)과 동형. */
+    private const val OVERFLOW_PARAGRAPH_COUNT: Int = 60
 
     // ============================================================
     // Koin 조립 — EditorInsetSingleCountGuardTest 동형 (조립 경계 상단 KDoc 참조)
