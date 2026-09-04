@@ -1,7 +1,10 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -39,6 +42,7 @@ import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -95,8 +99,12 @@ internal object PageNavigationGuardHarness {
     /** mdpi(density=1.0) 기준 dpi — [com.starpiece.docunote.domain.layout.DpiConstants.densityToDpi]. */
     const val DPI: Float = 160f
 
-    /** 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.docunote.domain.layout.CoordinateSystem] 환산과 동형. */
-    private const val EMU_PER_PX: Long = 5_715L
+    /**
+     * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.docunote.domain.layout.CoordinateSystem]
+     * 환산과 동형. `internal` 로 노출해 [CaretFollowScrollGuardTest]/[CaretFollowLatchGuardTest]
+     * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위, C16).
+     */
+    internal const val EMU_PER_PX: Long = 5_715L
 
     const val PAGE_WIDTH_PX: Float = 400f
     const val PAGE_HEIGHT_PX: Float = 900f
@@ -248,6 +256,34 @@ internal object PageNavigationGuardHarness {
         val resetCursor: Cursor
     )
 
+    /**
+     * 1 페이지, 짧은 단락 [OVERFLOW_PARAGRAPH_COUNT]개(각 1줄)로 [pageSettings] 의 900px 높이를
+     * 반드시 초과해 오버플로 자식([EphemeralPage]) 을 생성하는 문서 — [CaretFollowScrollGuardTest]
+     * D1=B′ 포인터 배치 제외 leg(L9) 전용(DOCUNOTE-252).
+     *
+     * 단일 거대 단락의 word-wrap 대신 짧은 단락 다수(단락 경계 줄바꿈, [page] 의 vararg 그대로)로
+     * 구성한다 — 정적 로드 시점(`EditorDependencies` scoped factory 의 `layoutEngine
+     * .layoutDocument`, [buildStaticDocument] 와 동일 경로) 의 실 Robolectric 텍스트 측정 하에서
+     * word-wrap 기반 오버플로는 실측으로 성립하지 않았다(전제가 늘 실패). 단락 경계 줄바꿈은
+     * word-wrap 계산 없이 줄 수를 그대로 보장한다(텍스트 측정 비의존 원리는 [buildGrowableDocument]
+     * 의 R17 fallback B 와 동형) — [OVERFLOW_PARAGRAPH_COUNT](60)는 [CaretFollowScrollGuardTest]
+     * 의 L6/L7 이 `InsertText` 개행 60회로 2 페이지(1800px)를 3 페이지로 성장시키는 것과 동일
+     * 크기로, 단일 페이지(900px)를 넘기기에 충분한 여유를 둔다. 정확한 자식 수는 실 라인 높이에
+     * 의존하므로 호출측이 `ephemeralPageIds.isNotEmpty()` 전제 단언으로 오버플로 성립을 스스로
+     * 확인한다 — 이 fixture 는 강제만 하고 자식 수를 약속하지 않는다.
+     */
+    fun buildOverflowingDocument(): Document {
+        val paragraphs = (1..OVERFLOW_PARAGRAPH_COUNT).map { paragraph("line$it") }
+        val singlePage = page(*paragraphs.toTypedArray())
+        return Document(id = DocumentId.generate(), pages = listOf(singlePage), metadata = null)
+    }
+
+    /**
+     * [buildOverflowingDocument] 의 단락 수 — [CaretFollowScrollGuardTest] L6/L7 이 `InsertText`
+     * 개행 60회로 성장시키는 폭과 동일 크기.
+     */
+    private const val OVERFLOW_PARAGRAPH_COUNT: Int = 60
+
     // ============================================================
     // Koin 조립 — EditorInsetSingleCountGuardTest 동형 (조립 경계 상단 KDoc 참조)
     // ============================================================
@@ -350,8 +386,12 @@ internal object PageNavigationGuardHarness {
      * 기본값 홀더를 아예 조회하지 않는다 — 매 컴포지션이 **현재 살아있는** Koin 의 root scope 를
      * 받는다. 프로덕션은 `DocunoteApplication` 이 [startKoin] 을 1 회만 호출하고 stop 하지 않으므로
      * 이 캐시가 문제되지 않는다(테스트 하네스 고유 문제이며, 프로덕션 조립 경계는 불변이다).
+     *
+     * @param viewCapture non-null 이면 조립 root [View] 를 컴포지션 시점에 넘겨받는다(기본 null —
+     * 기존 호출부는 무변경). `ViewCompat.dispatchApplyWindowInsets` 로 WindowInsets(예: IME)를
+     * 주입하려는 호출부(`CaretFollowScrollGuardTest` L14)가 쓴다.
      */
-    fun hostEditor(composeTestRule: ComposeContentTestRule): ViewModelStore {
+    fun hostEditor(composeTestRule: ComposeContentTestRule, viewCapture: ((View) -> Unit)? = null): ViewModelStore {
         val store = ViewModelStore()
         val owner = object : ViewModelStoreOwner {
             override val viewModelStore: ViewModelStore = store
@@ -359,6 +399,9 @@ internal object PageNavigationGuardHarness {
         val koin = GlobalContext.get()
         composeTestRule.setContent {
             KoinContext(context = koin) {
+                if (viewCapture != null) {
+                    viewCapture(LocalView.current)
+                }
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                     EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
                 }
@@ -410,6 +453,19 @@ internal object PageNavigationGuardHarness {
         val viewportLeft = panelBounds.right
         val viewportRight = tabNodes.minOf { it.boundsInRoot.left }
         return Rect(left = viewportLeft, top = panelBounds.top, right = viewportRight, bottom = panelBounds.bottom)
+    }
+
+    /**
+     * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 화면(root) 상 실제 폭 — 배율 불변/재-fit 판별에
+     * 공용으로 쓰는 실측 폭이다. `fetchSemanticsNode().size.width` 는 layout 단계 측정치라 조상
+     * `graphicsLayer(scaleX=...)` 의 draw-time scale 을 반영하지 않으므로, 좌·우 두 local 점을
+     * `localToRoot` 로 사상해 그 차분을 폭으로 쓴다.
+     */
+    fun contentAnchorWidth(composeTestRule: ComposeContentTestRule): Float {
+        val node = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR).fetchSemanticsNode()
+        val left = node.layoutInfo.coordinates.localToRoot(Offset.Zero)
+        val right = node.layoutInfo.coordinates.localToRoot(Offset(node.size.width.toFloat(), 0f))
+        return right.x - left.x
     }
 
     /**

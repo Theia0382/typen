@@ -5,8 +5,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 키 경로 계측 3좌석(⑴ 키 dispatch · ⑷ re-layout 채택 · ⑸ caret 렌더)의 **결선** 소스 드리프트
- * 게이트다.
+ * 키 경로 계측 3좌석(⑴ 키 dispatch · ⑷ re-layout 채택 · ⑸ caret 해상 hoist
+ *   (EditorCanvas))의 **결선** 소스 드리프트 게이트다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
@@ -30,7 +30,7 @@ class KeyPathObservabilityWiringSourceGateTest {
 
     private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
-    private val cursorLayerSource: String by lazy { File(CURSOR_LAYER_SOURCE_PATH).readText() }
+    private val editorCanvasSource: String by lazy { File(EDITOR_CANVAS_SOURCE_PATH).readText() }
 
     /** ⑴ `EditorScreen.kt` — `onCommand` 결선 lambda 안에 `BuildConfig.DEBUG` 게이트로 감싼 `Log.d("EditorScreen", "Key dispatched: …")` 채록. */
     @Test
@@ -109,25 +109,25 @@ class KeyPathObservabilityWiringSourceGateTest {
             .isEqualTo(1)
     }
 
-    /** ⑸ `CursorLayer.kt` — caret 렌더 `.also` 채록이 `BuildConfig.DEBUG` 게이트 안에서 `Log.d("CursorLayer", …)` 와 `identityHex(` 를 함께 싣는다. */
+    /** ⑸ `EditorCanvas.kt` — caret 해상 hoist `.also` 채록이 `BuildConfig.DEBUG` 게이트 안에서 `Log.d("EditorCanvas", …)` 와 `identityHex(` 를 함께 싣는다. */
     @Test
-    fun caretRenderSeatLogsGenerationIdentity() {
+    fun caretResolveHoistSeatLogsGenerationIdentity() {
         assertWithMessage(
-            "CursorLayer 소스에서 BuildConfig.DEBUG 게이트 안 Log.d(\"CursorLayer\", …) 채록이 " +
-                "identityHex( 를 싣는 결선을 찾지 못했다 — caret 렌더 계측 좌석(⑸)이 세대 식별자를" +
+            "EditorCanvas 소스에서 BuildConfig.DEBUG 게이트 안 Log.d(\"EditorCanvas\", …) 채록이 " +
+                "identityHex( 를 싣는 결선을 찾지 못했다 — caret 해상 hoist 계측 좌석(⑸)이 세대 식별자를" +
                 " 남기지 않는다"
         )
-            .that(cursorLayerSource)
+            .that(editorCanvasSource)
             .containsMatch(
-                """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{\s*Log\.d\(\s*"CursorLayer",""" +
+                """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{\s*Log\.d\(\s*"EditorCanvas",""" +
                     """(?:[^\n]*\n){0,4}[^\n]*identityHex\("""
             )
 
         assertWithMessage(
-            "CursorLayer 소스의 identityHex( 출현 수가 1건이 아니다 — 폭 제한 매칭이 우연한" +
+            "EditorCanvas 소스의 identityHex( 출현 수가 1건이 아니다 — 폭 제한 매칭이 우연한" +
                 " 다른 identityHex( 호출에 걸릴 여지를 배제하기 위한 보강 단언이다"
         )
-            .that(Regex(Regex.escape("identityHex(")).findAll(cursorLayerSource).count())
+            .that(Regex(Regex.escape("identityHex(")).findAll(editorCanvasSource).count())
             .isEqualTo(1)
     }
 
@@ -136,7 +136,7 @@ class KeyPathObservabilityWiringSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
         private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
-        private const val CURSOR_LAYER_SOURCE_PATH =
-            "src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/CursorLayer.kt"
+        private const val EDITOR_CANVAS_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt"
     }
 }

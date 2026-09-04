@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import kotlin.math.max
 import kotlin.math.min
@@ -191,10 +192,10 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     /**
      * Document 의 **첫 (단일) Page** height (px) 를 산출한다.
      *
-     * fit-whole 초기 scale + 세로 중앙 offset 의 대상 높이다. cumulative 전체 높이
-     * ([computeCumulativeContentHeightPx]) 와 분리된 1급 개념으로, fit/center 는 단일
-     * 첫 페이지 높이를, pan/padding/culling 은 cumulative 높이를 사용한다 (긴 문서
-     * 과축소 차단).
+     * fit-whole 초기 scale + 첫 페이지 anchor 높이의 대상이다. cumulative 전체 높이
+     * ([computeCumulativeContentHeightPx]) 와 분리된 1급 개념으로, fit + 첫 페이지 anchor
+     * 높이 source 다 — pan/padding/culling 은 물론 clamp 의 세로 수렴도 cumulative 높이를
+     * 사용한다 (긴 문서 과축소 차단).
      *
      * Orientation convention 은 ViewportManager 전 메서드와 동일 (non-swap) — Portrait-base
      * `pageSize.heightEmu` 를 직접 사용하여 [computeCumulativeContentWidthPx] / culling 의
@@ -223,15 +224,16 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * **(a) content < viewport — 중앙 수렴:**
      * content 가 viewport 보다 작으면 content 중심을 화면 중앙 (Px, Py) 에 고정한다.
      * - X: `contentWidthPixel < visibleWidthPx` → `offsetX = (contentWidthPixel − viewportW) / 2`
-     * - Y: `cumulativeContentHeightPx < viewportH` → `offsetY = (firstPageHeightPx − viewportH) / 2`
+     * - Y: `cumulativeContentHeightPx < viewportH` → `offsetY = (cumulativeContentHeightPx − viewportH) / 2`
      *
      * **★Y 축 판정 임계값 = raw viewportH (scale 무관):** 중앙 수렴 **판정 (조건) 기준** 은
      * cumulative 전체 높이 vs raw viewportH (scale-독립 — 누적이 viewportH 보다 크면 항상 (b)
-     * pan regime, 멀티페이지 세로 스크롤 무차단), **수렴 (값) 대상** 은 단일 (첫) 페이지 높이
-     * (진입 fit-whole 에서 첫 페이지를 세로 중앙에 둠) 다. (b) regime 에서 `viewportH ≤
-     * cumulative < viewportH/scale` (scale<1) 인 degenerate band 는 maxOffsetY < minOffsetY 가
-     * 되므로 세로 중앙으로 안전 수렴시킨다. X 축은 vertical-scroll 모델에서 단일 = cumulative
-     * width (max 단일값) 라 분기 불필요 (`visibleWidthPx` 비교 유지).
+     * pan regime, 멀티페이지 세로 스크롤 무차단), **수렴 (값) 대상** 은 문서 전체 cumulative 의
+     * 세로 중앙(밴드 경계에서 연속, [TransformState.pageVerticalCenterOffsetY] 위임) 이다.
+     * (b) regime 에서 `viewportH ≤ cumulative < viewportH/scale` (scale<1) 인 degenerate band 는
+     * maxOffsetY < minOffsetY 가 되므로 문서 전체 세로 중앙으로 안전 수렴시킨다. X 축은
+     * vertical-scroll 모델에서 단일 = cumulative width (max 단일값) 라 분기 불필요
+     * (`visibleWidthPx` 비교 유지).
      *
      * **(b) content ≥ viewport — pan 경계 (forward 모델 역유도):**
      * content 의 양 끝 edge 가 viewport 양 끝 edge 를 넘어 스크롤되지 않도록 pivot 항을 반영한
@@ -260,7 +262,6 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         }
 
         val cumulativeContentHeightPx = computeCumulativeContentHeightPx(document, dpi)
-        val firstPageContentHeightPx = computeFirstPageContentHeightPx(document, dpi)
         val contentWidthPixel = computeCumulativeContentWidthPx(document, dpi)
 
         val clampedScale = transformState.scale.coerceIn(
@@ -279,7 +280,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         // 가시 영역 content 치수 = [TransformState.visibleSize] (viewport / scale) 단일 산출점 소비
         //   (INV-C). clamp 된 [rescaled] 의 scale 을 권위로 양축 동시 산출하며, IntSize →
         //   Float unwrap 은 presentation 잔류 (Domain 순수성, DIP).
-        val (visibleWidthPx, visibleHeightPx) = rescaled.visibleSize(viewportWidthPx, viewportHeightPx)
+        val (visibleWidthPx, _) = rescaled.visibleSize(viewportWidthPx, viewportHeightPx)
         // (Px, Py) = ViewportPivot.center(viewportSize) 직접 소비 (단일 SSoT) — 사전 추출 local /2f 우회 제거.
         val pivotCenter = ViewportPivot.center(viewportSize)
         val pivotX = pivotCenter.x
@@ -295,15 +296,21 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         }
 
         // Y 축: 판정은 cumulative vs raw viewportHeightPx (scale 무관 — 멀티페이지 스크롤 무차단),
-        // 수렴 값은 단일 첫 페이지 (세로 중앙).
-        val verticalCenterOffsetY = (firstPageContentHeightPx - viewportHeightPx) / 2f
+        // 수렴 값은 문서 전체(cumulative 구간)의 세로 중앙 — TransformState.pageVerticalCenterOffsetY
+        // 위임(세로 중앙 산식 사본 0, 이전 단일-첫-페이지 상수는 소거).
+        val verticalCenterOffsetY = TransformState.pageVerticalCenterOffsetY(
+            pageTopPx = 0f,
+            pageHeightPx = cumulativeContentHeightPx,
+            viewportHeightPx = viewportHeightPx
+        )
         val constrainedOffsetY = if (cumulativeContentHeightPx < viewportHeightPx) {
             verticalCenterOffsetY
         } else {
             val minOffsetY = pivotY * (1f - scale) / scale
             val maxOffsetY = cumulativeContentHeightPx - (viewportHeightPx - pivotY * (1f - scale)) / scale
             // degeneracy guard: band `viewportHeightPx ≤ cumulative < viewportHeightPx/scale`
-            // (scale<1) 에서 maxOffsetY < minOffsetY (coerceIn 인자 역순) → 세로 중앙으로 안전 수렴.
+            // (scale<1) 에서 maxOffsetY < minOffsetY (coerceIn 인자 역순) → 문서 전체 세로 중앙
+            // (경계 연속)으로 안전 수렴.
             if (minOffsetY > maxOffsetY) {
                 verticalCenterOffsetY
             } else {
@@ -338,8 +345,15 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 프레임에서 비-clamp transform 누출을 차단한다. 게이트 통과 후 pageHeightPx 는 항상 > 0
      * (pages 비어있지 않음) 이므로 [computeFitScale] 의 나눗셈은 안전하다.
      *
+     * **두 공간 규칙**: 본 메서드에 전달되는 [viewportSize] 의 세로 성분은 소프트 키보드
+     * (IME) inset 이 반영되기 이전의 측정 높이(basis)다 — 키보드 표출로 실제 가시 영역이
+     * 줄어도 이 기준 높이는 불변이므로 fit scale·중앙 배치가 표출 여부와 무관하게 고정된다.
+     * 나머지 모든 viewport 소비처(재-clamp / 컬링 / 현재 page 파생 / 추종 여백 분모 / pivot)는
+     * 축소된 유효 높이를 그대로 쓴다 — 두 공간이 이 인자 하나의 경계에서만 갈린다.
+     *
      * @param document 초기 배치 대상 [Document].
-     * @param viewportSize viewport pixel 크기 — width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
+     * @param viewportSize viewport pixel 크기 — IME inset 이전 측정 높이(basis, 위 두 공간
+     *   규칙 참고). width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
      * @param dpi 매체 dpi (contentWidthPx / pageHeightPx 환산 + clamp boundary 정합 source).
      * @return fit-whole scale + 양축 중앙 적용 + clamp 통과한 [TransformState].
      *
@@ -408,6 +422,43 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
             )
         )
         return constrainTransform(document, target, viewportSize, dpi)
+    }
+
+    /**
+     * page-local EMU 밴드를 여백 밴드([TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 상하로
+     * 들여놓은 가시 영역) 안으로 최소 이동으로 들여오는 [TransformState] 산출 (얇은 위임).
+     *
+     * pageTop = [pageTopContentPx] ([cumulativeTopPxBefore] SSoT 재사용 -- 신규 누적 loop
+     * 없음), 밴드 px = pageTop + [emuLongToPixel] (rectPageLocal.top / bottom, dpi) (page
+     * height 환산과 동일 dpi 권위 -- C16). [TransformState.bringBandIntoViewOffsetY] 에 밴드
+     * px + viewport 크기 + [ViewportPivot.center] pivot 을 전달해 offsetY 를 얻고,
+     * [currentTransform] 의 offsetX·scale 은 보존한 뒤 [constrainTransform] 으로 clamp 한다
+     * ([computePageJumpTransform] 과 동형 합성).
+     *
+     * @see ViewportCalculator.computeBringIntoViewTransform
+     */
+    override fun computeBringIntoViewTransform(
+        document: Document,
+        pageId: PageId,
+        rectPageLocal: RectEMU,
+        currentTransform: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return currentTransform
+        val pageTop = pageTopContentPx(document, pageId, dpi) ?: return currentTransform
+        val bandTopPx = pageTop + emuLongToPixel(rectPageLocal.top, dpi)
+        val bandBottomPx = pageTop + emuLongToPixel(rectPageLocal.bottom, dpi)
+        val pivot = ViewportPivot.center(viewportSize)
+        val targetOffsetY = currentTransform.bringBandIntoViewOffsetY(
+            bandTopPx = bandTopPx,
+            bandBottomPx = bandBottomPx,
+            viewportWidthPx = viewportSize.width.toFloat(),
+            viewportHeightPx = viewportSize.height.toFloat(),
+            transformOriginX = pivot.x,
+            transformOriginY = pivot.y
+        ) ?: return currentTransform
+        return constrainTransform(document, currentTransform.copy(offsetY = targetOffsetY), viewportSize, dpi)
     }
 
     // ==============================
@@ -739,10 +790,12 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
-     * EMU [Long] -> content space pixel 변환 helper (page height/width 산출 전용).
+     * EMU [Long] -> content space pixel 변환 helper (page 치수 + page-local 밴드 EMU 환산 공용).
      *
-     * [CoordinateSystem.emuToPixel] 에 위임한다. 호출 site 가독성 (page dimension 변환 의도
-     * 명시) 을 위해 보존.
+     * [CoordinateSystem.emuToPixel] 에 위임한다. 호출 site 가독성 (dimension/band 변환 의도
+     * 명시) 을 위해 보존 — page height/width 산출([computeCumulativeContentHeightPx] 등)과
+     * [computeBringIntoViewTransform] 의 밴드 EMU 환산이 동일 dpi 권위로 이 helper 하나를
+     * 공유한다 (C16).
      */
     private fun emuLongToPixel(emuLong: Long, dpi: Float): Float {
         return CoordinateSystem.emuToPixel(emuLong, dpi)

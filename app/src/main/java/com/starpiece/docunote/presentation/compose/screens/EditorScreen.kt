@@ -358,6 +358,10 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
+ * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
+ *   람다. [EditorCanvas] 로 그대로 통과해 초기 center(fit) 기준 높이 산출에 쓰인다(D12=B) —
+ *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
+ *   합류시키지 않는 경우(호스트 미결선·테스트) 기존 거동과 항등이도록 한다.
  */
 @Composable
 fun EditorScreen(
@@ -368,6 +372,7 @@ fun EditorScreen(
     onCopyAction: () -> Unit = {},
     onPasteAction: () -> Unit = {},
     onDeleteAction: () -> Unit = {},
+    imeShrinkPx: () -> Int = { 0 },
     modifier: Modifier = Modifier,
 ) {
     // InputMode State Hoisting (Single Source of Truth)
@@ -1231,6 +1236,7 @@ fun EditorScreen(
                     onCurrentPageChanged = { currentPageId = it },
                     shapeRenderer = editorDependencies.shapeRenderer,
                     imageRenderer = editorDependencies.imageRenderer,
+                    imeShrinkPx = imeShrinkPx,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()

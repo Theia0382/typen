@@ -4,12 +4,13 @@ import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
  *
  * [EditorCanvas][com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 를 주 소비자로
- * 하는 7 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
+ * 하는 8 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
  *
  * # 책임
  *
@@ -21,24 +22,29 @@ import com.starpiece.docunote.domain.layout.TransformState
  *    height 누적.
  * 4. **cumulative content width 산출** ([computeCumulativeContentWidthPx]) -- 모든 page
  *    max width 산출.
- * 5. **첫 page height 산출** ([computeFirstPageContentHeightPx]) -- fit/center 대상인 단일
- *    (첫) page height.
+ * 5. **첫 page height 산출** ([computeFirstPageContentHeightPx]) -- fit + 첫 페이지 anchor
+ *    대상인 단일 (첫) page height. clamp 의 세로 수렴은 cumulative 를 쓴다.
  * 6. **초기 배치 transform 산출** ([computeInitialTransform]) -- fit-whole scale + 양축 중앙
  *    배치 + clamp 를 합성한 얇은 위임.
  * 7. **페이지 점프 transform 산출** ([computePageJumpTransform]) -- 대상 page 를 viewport
  *    세로 중앙에 배치하는 transform + clamp 를 합성한 얇은 위임.
+ * 8. **밴드 bring-into-view transform 산출** ([computeBringIntoViewTransform]) -- page-local
+ *    EMU 밴드를 여백 밴드(상하 [TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 들여놓은 가시
+ *    영역) 안으로 최소 이동으로 들여오는 transform + clamp 를 합성한 얇은 위임.
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 7 메서드 모두를 소비한다. [constrainTransform] 의 직접 호출자는 둘이다 —
+ * [EditorCanvas] 는 8 메서드 모두를 소비한다. [constrainTransform] 의 직접 호출자는 셋이다 —
  * [EditorInputLayer]
  * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (제스처 cascade
- * 경유 — pan/zoom 판정 결과를 clamp) 와 [EditorCanvas] 자신(재-clamp write effect — 문서·viewport
- * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용). [EditorInputLayer] 는 그 한 메서드만을
- * 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
+ * 경유 — pan/zoom 판정 결과를 clamp), [EditorCanvas] 자신의 재-clamp write effect (문서·viewport
+ * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용), 그리고 [EditorCanvas] 자신의 초기 center
+ * write (`LaunchedEffect` 안 [computeInitialTransform] 호출 결과를 유효 viewport 로 한 번 더
+ * clamp 합성 — basis 높이로 산출된 fit 결과를 유효 밴드 안으로 접어 넣는다). [EditorInputLayer] 는
+ * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
  * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
  * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
- * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 7 메서드 전부의 실 소비자). 단일
+ * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 8 메서드 전부의 실 소비자). 단일
  * [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은 추가 인터페이스 분할 없이 수용한다
  * (구현체 단일 — LSP 대체 후보 0, 분할 시 DI/배선/fake 3중화 비용이 ISP 순도보다 크다).
  *
@@ -105,10 +111,10 @@ interface ViewportCalculator {
     /**
      * Document 의 **첫 (단일) Page** height (px) 를 산출한다.
      *
-     * fit-whole 초기 scale + 세로 중앙 offset 의 대상 높이다. cumulative 전체 높이
+     * fit-whole 초기 scale + 첫 페이지 anchor 높이의 대상이다. cumulative 전체 높이
      * ([computeCumulativeContentHeightPx]) 와 의미적으로 구분되는 1급 개념으로,
-     * fit/center 는 단일 첫 페이지 높이를, pan/padding/culling 은 cumulative 높이를
-     * 사용한다 (긴 문서 과축소 차단). 빈 pages 케이스는 0f.
+     * fit + 첫 페이지 anchor 높이 source 다 — pan/padding/culling 은 물론 clamp 의 세로
+     * 수렴도 cumulative 높이를 사용한다 (긴 문서 과축소 차단). 빈 pages 케이스는 0f.
      *
      * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.
@@ -130,8 +136,15 @@ interface ViewportCalculator {
      * 과 달리 IDENTITY 반환으로 표현하며, 측정 차원 가드는 [constrainTransform] 의
      * (width <= 0 || height <= 0) 계약과 대칭이다.
      *
+     * **두 공간 규칙**: 본 메서드에 전달되는 [viewportSize] 의 세로 성분은 소프트 키보드
+     * (IME) inset 이 반영되기 이전의 측정 높이(basis)다 — 키보드 표출로 실제 가시 영역이
+     * 줄어도 이 기준 높이는 불변이므로 fit scale·중앙 배치가 표출 여부와 무관하게 고정된다.
+     * 나머지 모든 viewport 소비처(재-clamp / 컬링 / 현재 page 파생 / 추종 여백 분모 / pivot)는
+     * 축소된 유효 높이를 그대로 쓴다 — 두 공간이 이 인자 하나의 경계에서만 갈린다.
+     *
      * @param document 초기 배치 대상 [Document].
-     * @param viewportSize viewport 의 pixel 크기 — width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
+     * @param viewportSize viewport 의 pixel 크기 — IME inset 이전 측정 높이(basis, 위 두 공간
+     *   규칙 참고). width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
      * @param dpi 매체 dpi (contentWidthPx 환산 + clamp boundary 정합 source).
      * @return 양축 중앙 적용 + clamp 통과한 [TransformState].
      *
@@ -160,8 +173,9 @@ interface ViewportCalculator {
      *
      * 최종 결과는 [constrainTransform] 을 경유한다 — 첫/마지막 page 근접 점프는 clamp 로 top-pin
      * / bottom-pin 될 수 있고, degenerate band (viewport 가 cumulative 보다 훨씬 큰 극단 축소)
-     * 에서는 clamp 자체의 세로 중앙 안전 수렴값(첫 page 기준)으로 떨어질 수 있다 — 이는 target
-     * page 와 무관한 [constrainTransform] 고유 거동이며 본 메서드가 그 계약을 그대로 상속한다.
+     * 에서는 clamp 자체의 세로 중앙 안전 수렴값(문서 전체 cumulative 기준)으로 떨어질 수 있다 —
+     * 이는 target page 와 무관한 [constrainTransform] 고유 거동이며 본 메서드가 그 계약을 그대로
+     * 상속한다.
      *
      * @param document 대상 [Document].
      * @param targetPageId 점프 대상 [PageId].
@@ -177,6 +191,70 @@ interface ViewportCalculator {
     fun computePageJumpTransform(
         document: Document,
         targetPageId: PageId,
+        currentTransform: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState
+
+    /**
+     * page-local EMU 밴드를 여백 밴드([TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 상하로
+     * 들여놓은 가시 영역) 안으로 최소 이동으로 들여오는 [TransformState] 산출 (얇은 위임).
+     *
+     * pageTop = [pageTopContentPx][InputCoordinateResolver.pageTopContentPx]
+     * (`cumulativeTopPxBefore` SSoT), 밴드 px = pageTop + `emuLongToPixel(rectPageLocal.top /
+     * bottom, dpi)` (page height 환산과 동일 dpi 권위). [TransformState.bringBandIntoViewOffsetY]
+     * 에 밴드 px + viewport 크기 +
+     * [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center]
+     * pivot 을 전달해 offsetY 를 얻고,
+     * [currentTransform] 의 offsetX·scale 은 보존한 뒤 [constrainTransform] 으로 clamp 한다
+     * ([computePageJumpTransform] 과 동형 합성).
+     *
+     * no-op 은 **3갈래** 다 — ① 퇴화 viewport(미측정, width 또는 height <= 0) ② [pageId] 가
+     * [document] 에 없음(pageTop 산출 불가) ③ [TransformState.bringBandIntoViewOffsetY] 가 null
+     * 반환(밴드가 이미 여백 밴드 안). 세 갈래 모두 write 자체가 없으므로 "모든 write 는
+     * [constrainTransform] 을 경유한다" 계약과 무모순이다. ([computePageJumpTransform] 의 no-op
+     * 은 ①② 2갈래뿐이다 — 그쪽은 "이미 중앙이면 건너뛴다" 갈래가 없어 no-op 이 아닌 전 경로가
+     * 예외 없이 [constrainTransform] 을 지난다. 갈래 수가 다르므로 두 메서드는 대칭이 아니다.)
+     *
+     * 그 밖에는 offsetY 만 교체해 [constrainTransform] 을 경유한다 — offsetX·scale 은 보존된다.
+     * 정렬 산식은 **scale 의존** 이다(가로 위치 불변 + scale 보존, D3=B) — center-pivot 목표점이
+     * viewport 0 / height 이라 [TransformState.pageVerticalCenterOffsetY] (목표점 = pivot) 와 달리
+     * pivot 항이 소거되지 않는다.
+     *
+     * 정렬 결과와 [constrainTransform] 의 관계는 **3갈래**다(CLAMP-FREE 불변식) — 분기 경계는
+     * [constrainTransform] 의 두 순차 판별식으로 정해진다: 먼저 `cumulative < viewportHeightPx`
+     * (raw 갈래, scale 무관, `ViewportManager.kt:306`), 아니면 `scale · cumulative <
+     * viewportHeightPx`(clamp 밴드 공집합과 동치, `ViewportManager.kt:314`). ③ **상수 대입**:
+     * 이 둘 중 하나라도 참이면(`cumulative < viewportHeightPx` **또는** `scale · cumulative <
+     * viewportHeightPx`) [constrainTransform] 이 세로 중앙 수렴 상수
+     * ([TransformState.pageVerticalCenterOffsetY])를 전면 대입한다 — 정렬은 항상 이 흡수를
+     * 겪는다. 전량 가시 단정은 `scale · cumulative ≤ viewportHeightPx` 구간에 한정된다;
+     * `cumulative < viewportHeightPx ∧ scale > viewportHeightPx / cumulative` 구간(raw 갈래인데
+     * 확대로 가시 높이가 cumulative 보다 작아진 경우)은 문서 일부가 화면 밖에 남고 정렬도 상수로
+     * 고정돼 이동할 수 없는 별개의 미해소 사안이다(ADR-0076). ①·② 는 그 여집합
+     * (`cumulative ≥ viewportHeightPx ∧ scale · cumulative ≥ viewportHeightPx`)에서만 성립한다.
+     * ① **항등**: 그 여집합에서 추가로 밴드가 문서 양끝 여백 안(`bandTop ≥ p ∧ bandBottom ≤
+     * cumulative − p`)이면 정렬값이 clamp 밴드 안에 들어 clamp 가 항등이다. ② **여백 흡수**:
+     * 같은 여집합이나 밴드가 문서 첫/끝 줄에 가까우면 clamp 가 실제로 개입해 여백만 문서 경계에
+     * 흡수되고, caret 은 (축소된 여백 또는 여백 없이) 여전히 가시하며 잘리지 않는다.
+     *
+     * @param document 대상 [Document].
+     * @param pageId 밴드가 속한 [PageId].
+     * @param rectPageLocal 밴드 [RectEMU] (owner page-local EMU — top·bottom 만 사용, left·right
+     *   무관).
+     * @param currentTransform bring-into-view 전 [TransformState] (offsetX·scale 보존 대상).
+     * @param viewportSize viewport pixel 크기 -- 0 이면 [currentTransform] 을 그대로 반환.
+     * @param dpi 매체 dpi (밴드 EMU→px 환산 + clamp boundary 정합 source).
+     * @return 밴드 최소 이동 배치 + clamp 통과한 [TransformState]. (여백 밴드 안 / pageId 미발견 /
+     *   viewportSize 퇴화 시 [currentTransform] 그대로.)
+     *
+     * @see TransformState.bringBandIntoViewOffsetY
+     * @see constrainTransform
+     */
+    fun computeBringIntoViewTransform(
+        document: Document,
+        pageId: PageId,
+        rectPageLocal: RectEMU,
         currentTransform: TransformState,
         viewportSize: IntSize,
         dpi: Float

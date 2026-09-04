@@ -76,7 +76,7 @@ import org.robolectric.annotation.Config
  *
  * # 세로 재현 절차 (본 클래스가 단독 소유 — 공용 추출·봉인 부착 완료 후 새 스택 앵커로 재실측)
  *
- * `main:EditorCanvas.kt:621` 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 판별 등식이
+ * `main:EditorCanvas.kt:772` 의 `.clipToBounds()` 1행을 제거 → 이 클래스를 재실행 → 판별 등식이
  * FAIL 해야 한다. 유효 RED 시그니처: 상변 −73.0(기대 104.0)·하변 1427.0(기대 1250.0), 편차 ±177
  * 대칭 — 담지 변(top/bottom)에만 나타난다(어긋난 변 목록에 left/right 없음). 좌·우변 편차는
  * 0(325.0 / 825.0, 가로 가드 RED 의 정확한 거울상). 실패 스택 앵커는 오라클 공용 정의처

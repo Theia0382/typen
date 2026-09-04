@@ -71,8 +71,10 @@ private const val ISOLATION_PROBE_TAG = "caret_transition_isolation_probe_canvas
  * full-mount(실 `LayoutEngine` + 실 Koin 그래프)에서 caret 노드가 emit 되는 관측은 저장소 어디에도
  * 없었다(caret 은 이전까지 `mockk<LayoutEngine>` 직접 호스팅으로만 조립됐다). 실
  * `resolveCaretPosition` 이 null 을 반환하면 [com.starpiece.docunote.presentation.compose.screens
- * .layers.CursorLayer] 의 early-return 으로 노드 자체가 없어 이 레그의 조립 자체가 불성립한다 —
- * 이 레그를 전이 단언과 분리해, 조립 실패가 전이 단언 설계와 뒤섞이지 않게 한다. **실패 시 단언을
+ * .EditorCanvas] 의 caller-side 게이트(`cursor != null && caretPosition != null`)가
+ * [com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer] 호출 자체를 막아 노드
+ * 자체가 없어 이 레그의 조립 자체가 불성립한다 — 이 레그를 전이 단언과 분리해, 조립 실패가 전이
+ * 단언 설계와 뒤섞이지 않게 한다. **실패 시 단언을
  * 약화해 GREEN 을 만들지 않는다** — 실패하면 그대로 실패로 표면화하고 caret 조립 성립 조건을 별도
  * 확인한다.
  *

@@ -23,12 +23,18 @@ import com.starpiece.docunote.di.viewModelModule
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,12 +57,14 @@ import java.io.OutputStream
  *
  * # 무엇을 재는가
  *
- * `EditorScreenHost` 의 외부 `Scaffold`(`contentWindowInsets = systemBars`, `topBar` 보유) 가
+ * `EditorScreenHost` 의 외부 `Scaffold`(`contentWindowInsets = systemBars ∪ ime`, `topBar` 보유) 가
  * 내어준 `padding` 을 `EditorScreen` 의 내부 `Scaffold`(`topBar`/`bottomBar`/FAB 부재) 가
  * **다시** systemBars 원값으로 계상하면 콘텐츠 원점이 인셋 1회분만큼 밀린다. 호스트 경계가
  * `consumeWindowInsets(padding)` 로 소비를 신고하면 내부 `Scaffold` 의 자기보정
  * (`onConsumedWindowInsetsChanged` → `contentWindowInsets.exclude`) 이 재계상을 0 으로 만든다.
  * 이 가드는 그 결선의 **행동**(실제 기하)을 재며, 소스 텍스트가 아니라 실노드 bounds 를 읽는다.
+ * 아래 systemBars 4변 오라클은 ime 가 미주입(`buildInjectedInsets` 기본 인자 `imeBottomPx = 0`)
+ * 상태에서 성립한다 — ime leg 는 별도 `@Test` 로 분리돼 있다.
  *
  * # 오라클 — 독립 리터럴 4변
  *
@@ -86,6 +94,10 @@ import java.io.OutputStream
  * top 144dp / left 20dp / right 1240dp / bottom 1220dp 로 4변 전건 FAIL 한다 — 이 가드가 결함을
  * 실제로 본다는 증거이며, `git diff -- app/src/main` 이 그 1행 삭제만 보여야 유효한 채록이다.
  *
+ * ime leg(아래 별도 `@Test`)는 외부 `Scaffold` 의 `contentWindowInsets` 에서
+ * `.union(WindowInsets.ime)` 1행만 되돌리고(`ScaffoldDefaults.contentWindowInsets` 단독으로) 재실행하면
+ * bottom 이 980dp 대신 1250dp 로 FAIL 한다 — ime 가 애초에 계상되지 않는 상태다.
+ *
  * # 조립 경계
  *
  * 실 `dataModule`/`domainModule`/`presentationModule`/`viewModelModule` 을 그대로 싣고, 호스트가
@@ -99,6 +111,18 @@ import java.io.OutputStream
  * 실행하면 `createComposeRule` 하네스가 `CalledFromWrongThreadException` → `SlotTable` 손상으로
  * 무너지는, 이 가드의 대상과 무관한 환경 상호작용이 있다. 역직렬화 자체는 이 가드의 검증
  * 대상이 아니므로(직렬화 계약은 dnote 계열 테스트 소관) 경계 심볼로 잘라낸다.
+ *
+ * 같은 이유로 복구 사슬 2 store([SaveFailureStore]/[RecoverySnapshotStore])도 domain NoOp 으로
+ * 잘라낸다. 실 구현은 editor 진입 경로에서 `withContext(Dispatchers.IO)` 로 파일을 읽는데
+ * (`SidecarRecoverySnapshotStore.findProposable` · `MarkerFileSaveFailureStore.get`), 그 IO hop 의
+ * 완료가 `ApplyingContinuationInterceptor` → `Snapshot.sendApplyNotifications` 를 **IO worker
+ * 스레드에서** 실행해 Recomposer 를 비-UI 스레드로 재개시키고 `LayoutNode.detach` →
+ * `ViewRootImpl.checkThread` 에서 `CalledFromWrongThreadException` 으로 터진다.
+ *
+ * 실측 채록: 절단 전 이 클래스를 단독 실행하면(`--tests EditorInsetSingleCountGuardTest --rerun`)
+ * ime leg 가 3/3 FAIL 했고 — 전체 스위트에서는 통과해 **클래스 순서에 기댄 위장 GREEN** 이었다 —
+ * 절단 후 같은 단독 실행이 4/4 GREEN 이다. 복구 사슬은 인셋 기하에 기여하지 않으므로 이 절단은
+ * 4변·ime 오라클의 판별력을 낮추지 않는다 (`.union(WindowInsets.ime)` 대조군 RED 유지 확인).
  *
  * @see WindowInsetsInjectionProbeTest 인셋 주입 하네스 자기진단 (밀도 1.0 전제 봉인)
  */
@@ -144,7 +168,17 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         override fun deserialize(input: InputStream): Document = Document.createEmpty()
     }
 
+    /**
+     * 테스트 간 coroutine 위생(누수 방지). 취소의 **정본 시점은 [cancelApplicationScope] 의
+     * `@After`** 이며, 여기 남은 취소는 `@After` 가 돌지 못한 경로(setUp 중 예외 등)를 위한
+     * 멱등 이중 안전망이다 — [CoroutineScope.cancel] 은 이미 취소된 scope 에 무해하다.
+     *
+     * `@After` 이동만으로는 아래 단독 실행 FAIL 이 **해소되지 않았다**(이동 후 4/4 재현 FAIL) —
+     * 이 배치는 해체 시점 coroutine 을 0 으로 만드는 위생 개선일 뿐이고, 실제 해소는
+     * [startTestKoin] 의 복구 사슬 2 store NoOp 절단이다. 두 조치를 혼동하지 않도록 남긴다.
+     */
     private fun startTestKoin() {
+        previousApplicationScope?.cancel()
         try {
             stopKoin()
         } catch (e: Exception) {
@@ -154,8 +188,16 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
             single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer() }
+            // 복구 사슬 2 store 는 실 구현이 `withContext(Dispatchers.IO)` 로 파일을 읽는다
+            //   (SidecarRecoverySnapshotStore.findProposable / MarkerFileSaveFailureStore.get).
+            //   editor 진입 경로에서 도는 그 IO hop 의 완료가 해체 경합의 원천이므로 domain
+            //   NoOp 구현으로 잘라낸다 — 클래스 KDoc "조립 경계" 의 확립된 절단 패턴이며
+            //   (`DataModule.kt:362`·`:380` 이 테스트용 NoOp 사용을 명시한다) 인셋 오라클과
+            //   무관하다 (복구 사슬은 인셋 기하에 기여하지 않는다).
+            single<SaveFailureStore> { NoOpSaveFailureStore }
+            single<RecoverySnapshotStore> { NoOpRecoverySnapshotStore }
             single<CoroutineScope>(named("applicationScope")) {
-                CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { previousApplicationScope = it }
             }
         }
         startKoin {
@@ -164,12 +206,37 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         }
     }
 
-    /** systemBars = statusBars ∪ navigationBars → L10 / T40 / R20 / B30 (비대칭). */
-    private fun buildInjectedInsets(): WindowInsetsCompat =
-        WindowInsetsCompat.Builder()
+    /**
+     * composition 해체 **전에** `applicationScope` 를 비운다 — `@Rule`([composeTestRule]) 의
+     * 해체는 `@After` 뒤에 돌므로 여기가 해체 시점 잔존 coroutine 을 0 으로 만드는 자리다.
+     * 다만 이 배치 단독으로는 아래 단독 실행 FAIL 이 해소되지 않았다([startTestKoin] KDoc) —
+     * coroutine 위생 개선으로만 유지한다. `stopKoin()` 은 여기서 부르지 않는다 — 아직 살아
+     * 있는 composition 의 `KoinContext` 가 닫힌 root scope 를 참조하게 되기 때문이며, Koin 정리는
+     * 다음 [startTestKoin] 의 `stopKoin()` 이 계속 담당한다.
+     */
+    @After
+    fun cancelApplicationScope() {
+        previousApplicationScope?.cancel()
+        previousApplicationScope = null
+    }
+
+    /**
+     * systemBars = statusBars ∪ navigationBars → L10 / T40 / R20 / B30 (비대칭).
+     *
+     * [imeBottomPx] 가 0 이면(기본값) ime 를 아예 심지 않는다 — 기존 systemBars 4변 leg 는 이
+     * 기본값 경로로 무변경 호출을 유지한다. 0 이 아니면 ime bottom 인셋을 표출 상태로 심는다.
+     */
+    private fun buildInjectedInsets(imeBottomPx: Int = 0): WindowInsetsCompat {
+        val builder = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 40, 0, 0))
             .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(10, 0, 20, 30))
-            .build()
+        if (imeBottomPx != 0) {
+            builder
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+        }
+        return builder.build()
+    }
 
     @Test
     fun `실 EditorScreenHost 조립에서 주입 systemBars 인셋이 4변 모두 단일 계상된다`() {
@@ -264,6 +331,63 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         ).that(deviations).isEmpty()
     }
 
+    /**
+     * 호스트 외부 `Scaffold` 의 `contentWindowInsets` 가 `WindowInsets.ime` 를 `union` 하는지
+     * (D10=A) 실 조립 위에서 재는 회귀 가드. bottom 오라클 4번째 인자는 **이중 계상** 전용
+     * 슬롯이다 — `add` 오구현이면 950dp(navBar·ime 단순 합)가 나오지만 그 값은 이중 계상 슬롯의
+     * 의미가 아니므로 실패 메시지에만 병기한다.
+     *
+     * 측정 대상은 `thumbnailPanelMatcher` 노드의 bottom 이며, 이는 `EditorScreen` 의 3단 Row
+     * (`PageThumbnailPanel` / 캔버스 / `ToolbarPanel`)에서 캔버스와 형제로 `.fillMaxHeight()`
+     * 하므로 캔버스 viewport bottom 을 대표한다는 프록시 전제 위에 성립한다. root 1280dp ×
+     * 1280dp·밀도 1.0 전제는 위 systemBars leg 가 단언으로 봉인한다 — 이 leg 는 그 봉인을
+     * 재사용하며 별도로 다시 단언하지 않는다.
+     */
+    @Test
+    fun `실 EditorScreenHost 조립에서 ime 인셋이 bottom 에 union 으로 반영된다`() {
+        startTestKoin()
+
+        lateinit var capturedView: View
+        val koin = GlobalContext.get()
+        composeTestRule.setContent {
+            KoinContext(context = koin) {
+                capturedView = LocalView.current
+                EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val thumbnailPanelMatcher =
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodes(thumbnailPanelMatcher).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(capturedView, buildInjectedInsets(imeBottomPx = IME_BOTTOM_PX))
+        }
+        composeTestRule.waitForIdle()
+
+        val panelBounds = composeTestRule.onAllNodes(thumbnailPanelMatcher)
+            .fetchSemanticsNodes().first().boundsInRoot
+
+        val deviations = mutableListOf<String>()
+        with(composeTestRule.density) {
+            fun check(edge: String, actualDp: Double, expectedDp: Double, doubleCountedDp: Double) {
+                if (kotlin.math.abs(actualDp - expectedDp) > TOLERANCE_DP) {
+                    deviations += "$edge: 실측 ${actualDp}dp / union 기대 ${expectedDp}dp" +
+                        " (ime 이중 계상 시 ${doubleCountedDp}dp — add 오구현 시엔 950dp)"
+                }
+            }
+            check("bottom", panelBounds.bottom.toDp().value.toDouble(), 980.0, 680.0)
+        }
+
+        assertWithMessage(
+            "ime bottom(300px) 이 호스트 contentWindowInsets 에 union 반영되지 않았다 (D10=A)." +
+                " 어긋난 변:\n" + deviations.joinToString("\n")
+        ).that(deviations).isEmpty()
+    }
+
     private companion object {
         private const val ITEM_ID = "00000000-0000-4000-8000-000000000221"
 
@@ -272,6 +396,16 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
 
         /** ToolbarPanel 폭 — 독립 리터럴(`EditorScreen.kt` 의 ToolbarPanel 열 `.width(240.dp)`). */
         private const val TOOLBAR_PANEL_WIDTH_DP = 240.0
+
+        /** ime leg 주입 bottom(px) — 표출 상태(visible=true)로 심는다. */
+        private const val IME_BOTTOM_PX = 300
+
+        /**
+         * companion(=Robolectric 샌드박스 classloader 수명) 에 둬야 두 `@Test` 인스턴스에 걸쳐
+         * 살아남는다 — 인스턴스 필드였다면 JUnit 이 매 `@Test` 마다 새 클래스 인스턴스를 만들어
+         * 이전 scope 참조를 잃는다.
+         */
+        private var previousApplicationScope: CoroutineScope? = null
 
         /** 레이아웃 정수화 여유 (밀도 1.0 에서 ±1px). 기대값 재유도에 쓰지 않는다. */
         private const val TOLERANCE_DP = 1.0
