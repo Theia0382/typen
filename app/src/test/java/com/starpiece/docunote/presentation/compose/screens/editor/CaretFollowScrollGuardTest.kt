@@ -128,16 +128,10 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
     /**
      * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 화면(root) 상 실제 폭 — L15 의 배율 불변 판별자.
-     * `fetchSemanticsNode().size.width` 는 layout 단계 측정치라 조상 `graphicsLayer(scaleX=...)`
-     * 의 draw-time scale 을 반영하지 않는다([CaretFollowLatchGuardTest.contentAnchorWidth] 와
-     * 동형 사유·동일 기법 — 좌·우 두 local 점을 `localToRoot` 로 사상해 그 차분을 폭으로 쓴다).
+     * [PageNavigationGuardHarness.contentAnchorWidth] 로 위임한다 (상세 근거는 하네스 KDoc 참조).
      */
-    private fun contentAnchorWidth(): Float {
-        val node = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR).fetchSemanticsNode()
-        val left = node.layoutInfo.coordinates.localToRoot(Offset.Zero)
-        val right = node.layoutInfo.coordinates.localToRoot(Offset(node.size.width.toFloat(), 0f))
-        return right.x - left.x
-    }
+    private fun contentAnchorWidth(): Float =
+        PageNavigationGuardHarness.contentAnchorWidth(composeTestRule)
 
     private fun panToBottom(viewportRect: androidx.compose.ui.geometry.Rect, cumulativeHeightPx: Float) {
         val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
@@ -819,11 +813,11 @@ class CaretFollowScrollGuardTest : BaseTest() {
                 "(전=${viewportRectBefore.height}, 후=${viewportRectAfter.height})"
         ).that(viewportRectAfter.height.toDouble())
             .isWithin(1.0).of((viewportRectBefore.height - IME_BOTTOM_PX).toDouble())
-        // 전제(D12=B) — IME 축소는 초기 center(fit) 기준 높이(basis)를 바꾸지 않으므로 이
-        //   축소 자체는 초기 배치를 재적용하지 않는다. 따라서 fitScale 은 주입 전 그대로
-        //   유지되며, IME_BOTTOM_PX 선택과 무관하게 이 leg 의 손계산이 전제하는 s=1(FOLLOW-Y′
-        //   pivot 생략)은 basis 도입 후 더 강하게 성립한다 — 그 사실을 여기서 직접 봉인한다.
-        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRectAfter)
+        // 전제(D12=B) — 커밋되는 fitScale 은 IME 주입 전 측정 높이(basis, viewportRectBefore)
+        //   에서 산출된다. IME 축소는 이 basis 를 바꾸지 않으므로 초기 배치를 재적용하지 않고,
+        //   따라서 fitScale 은 주입 전 값 그대로 유지된다 — 이 leg 의 손계산이 전제하는 s=1
+        //   (FOLLOW-Y′ pivot 생략)은 basis 기준으로 성립함을 여기서 직접 봉인한다.
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRectBefore)
 
         val page2 = document.pages[2] as PermanentPage
         val cursor = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)

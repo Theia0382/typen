@@ -297,7 +297,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
  *   람다. `onSizeChanged` 콜백 안에서만 호출한다 — 그 프레임의 layout 과 같은 시점의 값을 읽어
  *   `centerBasisSize`(IME 이전 측정 높이)를 산출하기 위해서다. 초기 center(fit) 산식만 이
- *   기준 높이를 쓰고, 재-clamp·컬링·추종 여백 분모 등 나머지 소비처는 [viewportSize](축소된
+ *   기준 높이를 쓰고, 재-clamp·컬링·추종 여백 분모 등 나머지 소비처는 `viewportSize`(축소된
  *   유효 높이)를 그대로 쓴다. 기본값 `{ 0 }` 은 IME 를 인셋에 합류시키지 않는 호출부(테스트 등)
  *   에서 `centerBasisSize == viewportSize` 항등이 되어 기존 거동을 보존한다.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]

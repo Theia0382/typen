@@ -34,12 +34,14 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 8 메서드 모두를 소비한다. [constrainTransform] 의 직접 호출자는 둘이다 —
+ * [EditorCanvas] 는 8 메서드 모두를 소비한다. [constrainTransform] 의 직접 호출자는 셋이다 —
  * [EditorInputLayer]
  * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (제스처 cascade
- * 경유 — pan/zoom 판정 결과를 clamp) 와 [EditorCanvas] 자신(재-clamp write effect — 문서·viewport
- * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용). [EditorInputLayer] 는 그 한 메서드만을
- * 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
+ * 경유 — pan/zoom 판정 결과를 clamp), [EditorCanvas] 자신의 재-clamp write effect (문서·viewport
+ * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용), 그리고 [EditorCanvas] 자신의 초기 center
+ * write (`LaunchedEffect` 안 [computeInitialTransform] 호출 결과를 유효 viewport 로 한 번 더
+ * clamp 합성 — basis 높이로 산출된 fit 결과를 유효 밴드 안으로 접어 넣는다). [EditorInputLayer] 는
+ * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
  * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
  * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
  * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 8 메서드 전부의 실 소비자). 단일
@@ -134,8 +136,15 @@ interface ViewportCalculator {
      * 과 달리 IDENTITY 반환으로 표현하며, 측정 차원 가드는 [constrainTransform] 의
      * (width <= 0 || height <= 0) 계약과 대칭이다.
      *
+     * **두 공간 규칙**: 본 메서드에 전달되는 [viewportSize] 의 세로 성분은 소프트 키보드
+     * (IME) inset 이 반영되기 이전의 측정 높이(basis)다 — 키보드 표출로 실제 가시 영역이
+     * 줄어도 이 기준 높이는 불변이므로 fit scale·중앙 배치가 표출 여부와 무관하게 고정된다.
+     * 나머지 모든 viewport 소비처(재-clamp / 컬링 / 현재 page 파생 / 추종 여백 분모 / pivot)는
+     * 축소된 유효 높이를 그대로 쓴다 — 두 공간이 이 인자 하나의 경계에서만 갈린다.
+     *
      * @param document 초기 배치 대상 [Document].
-     * @param viewportSize viewport 의 pixel 크기 — width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
+     * @param viewportSize viewport 의 pixel 크기 — IME inset 이전 측정 높이(basis, 위 두 공간
+     *   규칙 참고). width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
      * @param dpi 매체 dpi (contentWidthPx 환산 + clamp boundary 정합 source).
      * @return 양축 중앙 적용 + clamp 통과한 [TransformState].
      *

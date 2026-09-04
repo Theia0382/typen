@@ -122,20 +122,12 @@ class CaretFollowLatchGuardTest : BaseTest() {
         .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero).y
 
     /**
-     * CONTENT_ANCHOR 의 **화면(root) 상 실제 폭** — `fetchSemanticsNode().size.width` 는 layout
-     * 단계 측정치라 조상 `graphicsLayer(scaleX=...)` 의 draw-time scale 을 반영하지 않는다
-     * (scale 이 바뀌어도 항상 페이지 원본 폭 400 을 반환 — 판별력 0). `boundsInRoot` 도 이 노드
-     * 조합에서는 `Rect.fromLTRB(0,0,0,0)` 으로 관측돼(실측) 판별자로 못 쓴다. 좌·우 두 local
-     * 점을 각각 `localToRoot` 로 사상해 그 차분을 폭으로 쓴다 — 이 사상은 조상 전체 transform
-     * 체인(그래픽스 레이어 scale 포함)을 통과하므로 scale 변화를 정확히 반영한다(실측 확인:
-     * scale 1.0 → 400, scale 0.71556 → 286.22).
+     * CONTENT_ANCHOR 의 화면(root) 상 실제 폭 — [PageNavigationGuardHarness.contentAnchorWidth]
+     * 로 위임한다 (scale 1.0 → 400, scale 0.71556 → 286.22 로 실측 확인된 판별자, 상세 근거는
+     * 하네스 KDoc 참조).
      */
-    private fun contentAnchorWidth(): Float {
-        val node = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR).fetchSemanticsNode()
-        val left = node.layoutInfo.coordinates.localToRoot(Offset.Zero)
-        val right = node.layoutInfo.coordinates.localToRoot(Offset(node.size.width.toFloat(), 0f))
-        return right.x - left.x
-    }
+    private fun contentAnchorWidth(): Float =
+        PageNavigationGuardHarness.contentAnchorWidth(composeTestRule)
 
     /** [EditorCanvasTestTags.VIEWPORT_BOX] 의 layout 단계 실측 높이(px) — D3/D5 의 1000f 손계산 리터럴 전제 검증용. */
     private fun viewportHeightPx(): Float = composeTestRule
@@ -283,6 +275,8 @@ class CaretFollowLatchGuardTest : BaseTest() {
     // D7 — IME 축 vs 분할화면 축 분리 (D12=B). 두 leg 은 동일 기하 축소(Box 1200→930)를 재는
     //   대조쌍이다 — imeShrinkPx 만 다르다. a 는 축소가 IME 원천(basis 불변 → 초기 center
     //   재적용 억제)이고, b 는 분할화면 원천(basis 도 함께 줄어 재-fit 이 살아 있어야 한다) 이다.
+    //   R35 프레임 스큐는 이 leg(D7-a) 의 판별 범위 밖(실기기 M9″ 전용) — 이 테스트는 basis 값을
+    //   직접 주입해 정적으로 검증하므로 애니메이션 프레임 간 스큐를 재현하지 않는다.
     // ============================================================
 
     @Test

@@ -345,8 +345,15 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 프레임에서 비-clamp transform 누출을 차단한다. 게이트 통과 후 pageHeightPx 는 항상 > 0
      * (pages 비어있지 않음) 이므로 [computeFitScale] 의 나눗셈은 안전하다.
      *
+     * **두 공간 규칙**: 본 메서드에 전달되는 [viewportSize] 의 세로 성분은 소프트 키보드
+     * (IME) inset 이 반영되기 이전의 측정 높이(basis)다 — 키보드 표출로 실제 가시 영역이
+     * 줄어도 이 기준 높이는 불변이므로 fit scale·중앙 배치가 표출 여부와 무관하게 고정된다.
+     * 나머지 모든 viewport 소비처(재-clamp / 컬링 / 현재 page 파생 / 추종 여백 분모 / pivot)는
+     * 축소된 유효 높이를 그대로 쓴다 — 두 공간이 이 인자 하나의 경계에서만 갈린다.
+     *
      * @param document 초기 배치 대상 [Document].
-     * @param viewportSize viewport pixel 크기 — width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
+     * @param viewportSize viewport pixel 크기 — IME inset 이전 측정 높이(basis, 위 두 공간
+     *   규칙 참고). width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
      * @param dpi 매체 dpi (contentWidthPx / pageHeightPx 환산 + clamp boundary 정합 source).
      * @return fit-whole scale + 양축 중앙 적용 + clamp 통과한 [TransformState].
      *

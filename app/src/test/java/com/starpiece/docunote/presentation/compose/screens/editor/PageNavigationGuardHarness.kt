@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -41,6 +42,7 @@ import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -451,6 +453,19 @@ internal object PageNavigationGuardHarness {
         val viewportLeft = panelBounds.right
         val viewportRight = tabNodes.minOf { it.boundsInRoot.left }
         return Rect(left = viewportLeft, top = panelBounds.top, right = viewportRight, bottom = panelBounds.bottom)
+    }
+
+    /**
+     * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 화면(root) 상 실제 폭 — 배율 불변/재-fit 판별에
+     * 공용으로 쓰는 실측 폭이다. `fetchSemanticsNode().size.width` 는 layout 단계 측정치라 조상
+     * `graphicsLayer(scaleX=...)` 의 draw-time scale 을 반영하지 않으므로, 좌·우 두 local 점을
+     * `localToRoot` 로 사상해 그 차분을 폭으로 쓴다.
+     */
+    fun contentAnchorWidth(composeTestRule: ComposeContentTestRule): Float {
+        val node = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR).fetchSemanticsNode()
+        val left = node.layoutInfo.coordinates.localToRoot(Offset.Zero)
+        val right = node.layoutInfo.coordinates.localToRoot(Offset(node.size.width.toFloat(), 0f))
+        return right.x - left.x
     }
 
     /**
