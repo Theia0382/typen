@@ -350,6 +350,10 @@ internal object PageNavigationGuardHarness {
      * 기본값 홀더를 아예 조회하지 않는다 — 매 컴포지션이 **현재 살아있는** Koin 의 root scope 를
      * 받는다. 프로덕션은 `DocunoteApplication` 이 [startKoin] 을 1 회만 호출하고 stop 하지 않으므로
      * 이 캐시가 문제되지 않는다(테스트 하네스 고유 문제이며, 프로덕션 조립 경계는 불변이다).
+     *
+     * @param clipboardHost `LocalTextClipboardHost` 로 provide 할 [TextClipboardHost]. 기본값은
+     * fail-fast 한 `FailingTextClipboardHost` 이므로, 클립보드 액션(Cut/Copy/Paste/Delete)을
+     * 관측하는 테스트는 `RecordingTextClipboardHost` 를 주입해야 한다.
      */
     fun hostEditor(
         composeTestRule: ComposeContentTestRule,

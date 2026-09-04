@@ -43,7 +43,7 @@ import kotlinx.coroutines.flow.asStateFlow
  *   - System UI (statusBar/navigationBar) 색상 설정
  *   - ACTION_VIEW intent 캡처 → AppNavHost 로 hoist
  * - `EditorScreenHost` 서브트리에 `LocalTextClipboardHost` provide (`setContent` 래핑 —
- *   삭제 시 composition 시점 `error` 로 즉시 발화)
+ *   삭제 시 편집 화면 진입(`EditorScreenHost` 의 `EditorContent` 합성) 시점에 `error` 로 발화)
  *
  * SAF Save/Load launcher 는 보유하지 않는다. Library 진입은 AppNavHost ACTION_VIEW +
  * LibraryScreen Import 로 흡수되며, 화면 구성은 AppNavHost + EditorScreenHost 가 담당한다.

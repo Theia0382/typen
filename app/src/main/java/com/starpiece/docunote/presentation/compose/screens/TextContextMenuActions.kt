@@ -47,6 +47,10 @@ internal fun isTextContextMenuActionEnabled(
  * 신호를 `null` 로 하향해, 화면에 텍스트 메뉴와 element 메뉴 Popup 이 동시에 표출되는 상태를
  * 배제한다(element 우선).
  *
+ * element 우선은 새 정책이 아니다 — element 선택 전이 시 텍스트 selection·메뉴를 소거하는
+ * [EditorScreen] 의 P17-① 장치와 element hit 를 텍스트보다 먼저 판정하는 `EditorInputLayer` 의
+ * 히트 사다리가 이미 같은 방향이며, 이 함수는 그 방향을 렌더 판정에서 구조화한 것이다.
+ *
  * [com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget]
  * 과 같은 형태로, 두 신호를 함께 받아 판정을 함수 안에 완결한다 — Compose 에 의존하지 않는 순수
  * 함수라 JVM 단위 테스트가 Compose host 없이 직접 도달할 수 있다(SRP — 판정 분리, 테스트

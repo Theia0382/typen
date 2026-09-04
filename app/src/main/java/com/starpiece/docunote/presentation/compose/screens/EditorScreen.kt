@@ -880,10 +880,11 @@ fun EditorScreen(
     //   메뉴를 닫는다 — 복사는 dispatch 가 없어 outcome 기반 소거(P19)가 걸리지 않으므로 명시
     //   dismiss 가 필요하다(붙여넣기는 InsertText outcome 으로도 소거되지만 멱등).
     // dismiss hub — Popup 밖 tap 등 닫기 전용 경로. 메뉴만 닫고 selection 은 유지한다(P12).
-    // 렌더 게이트 — 위 네 hub 는 모두 원 신호(raw, [textContextMenuRequest])를 본다. 선택
-    //   element context menu 와의 표출 상호배제만 별도 파생값([renderedTextContextMenuRequest],
-    //   gated — [resolveRenderedTextContextMenuRequest])에 놓이며, 그 값은 [EditorCanvas] 인자로만
-    //   전달된다.
+    // 렌더 게이트 — 위 네 hub 중 신호를 읽는 두 곳(항목 hub·활성 술어)은 원 신호(raw,
+    //   [textContextMenuRequest])를 보고, 액션·dismiss hub 는 신호에 의존하지 않는다. 선택
+    //   element context menu 와의 표출 상호배제는 별도 파생값([renderedTextContextMenuRequest],
+    //   gated — [resolveRenderedTextContextMenuRequest])에 놓이며, 그 값은 [EditorCanvas] 인자
+    //   1곳에만 전달된다.
     // ============================================================================
     val renderedTextContextMenuRequest =
         resolveRenderedTextContextMenuRequest(textContextMenuRequest, activeContextMenuRequest)
@@ -1694,15 +1695,14 @@ fun EditorScreen(
         }
     }
 
-    //  한정 — onCut / onDelete 는 EditorScreenHost cascading 으로 `TextClipboardHost`(구현체는
-    // `MainActivity`)의 cut/delete 로 라우팅되나, 잘라내기·삭제는 선택 범위 삭제 결선 후 연결
-    // 예정이다(본 컴포저블 직접 호출 0). onCopy / onPaste 는 텍스트 context menu 액션
-    // hub([onTextContextMenuAction])가 실사용한다.
+    // 미사용 인자 보존 한정 — onCut / onDelete 는 EditorScreenHost 가 `LocalTextClipboardHost` 로
+    // 라우팅하나, 잘라내기·삭제는 선택 범위 삭제 결선 후 연결 예정이다(본 컴포저블 직접 호출 0).
+    // onCopy / onPaste 는 텍스트 context menu 액션 hub([onTextContextMenuAction])가 실사용한다.
     @Suppress("UNUSED_EXPRESSION")
     onCutAction; @Suppress("UNUSED_EXPRESSION")
     onDeleteAction
 
-    //   keyboardController 변수 보존.
+    // 미사용 변수 보존 — keyboardController 는
     //   EditorInputLayer(tap 경로) onTapDispatched callback 결선 시점에
     //   keyboardController?.show() 를 호출하여 cascading 한다. 여기서는 LocalSoftwareKeyboardController
     //   의 CompositionLocal 추출 + 변수 보존만 수행한다.

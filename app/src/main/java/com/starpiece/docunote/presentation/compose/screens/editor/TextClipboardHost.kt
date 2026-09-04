@@ -13,6 +13,8 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
  * 형태로 유지하는 이유는 Cut/Copy/Paste/Delete/canPaste helper 본체를 `MainActivity` 에
  * 무변경으로 남기고, 이 인터페이스는 그 5개 helper 로만 위임하는 얇은 라우팅 계층이기
  * 때문이다.
+ *
+ * editor Spec §24.4 참조.
  */
 internal interface TextClipboardHost {
     fun cut(editorViewModel: EditorViewModel)
@@ -25,6 +27,9 @@ internal interface TextClipboardHost {
 /**
  * [TextClipboardHost] 의 provide 지점 — `MainActivity.setContent` 가 프로덕션 구현을,
  * 테스트 하네스가 fake 구현을 provide 한다.
+ *
+ * `EditorScreenHost` 를 호스팅하는 모든 사이트(프로덕션 `MainActivity.setContent` · 테스트
+ * 하네스)는 provide 의무를 진다.
  *
  * 기본값이 no-op 이 아니라 [error] 인 이유: provide 를 빠뜨린 채 `EditorScreenHost` 를
  * 호스팅하면 클립보드 액션이 조용히 아무 일도 하지 않는 축퇴 대신, composition 시점에 즉시
