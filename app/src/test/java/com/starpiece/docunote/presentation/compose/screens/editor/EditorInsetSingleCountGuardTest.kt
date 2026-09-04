@@ -23,13 +23,18 @@ import com.starpiece.docunote.di.viewModelModule
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
+import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
+import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,6 +112,18 @@ import java.io.OutputStream
  * 무너지는, 이 가드의 대상과 무관한 환경 상호작용이 있다. 역직렬화 자체는 이 가드의 검증
  * 대상이 아니므로(직렬화 계약은 dnote 계열 테스트 소관) 경계 심볼로 잘라낸다.
  *
+ * 같은 이유로 복구 사슬 2 store([SaveFailureStore]/[RecoverySnapshotStore])도 domain NoOp 으로
+ * 잘라낸다. 실 구현은 editor 진입 경로에서 `withContext(Dispatchers.IO)` 로 파일을 읽는데
+ * (`SidecarRecoverySnapshotStore.findProposable` · `MarkerFileSaveFailureStore.get`), 그 IO hop 의
+ * 완료가 `ApplyingContinuationInterceptor` → `Snapshot.sendApplyNotifications` 를 **IO worker
+ * 스레드에서** 실행해 Recomposer 를 비-UI 스레드로 재개시키고 `LayoutNode.detach` →
+ * `ViewRootImpl.checkThread` 에서 `CalledFromWrongThreadException` 으로 터진다.
+ *
+ * 실측 채록: 절단 전 이 클래스를 단독 실행하면(`--tests EditorInsetSingleCountGuardTest --rerun`)
+ * ime leg 가 3/3 FAIL 했고 — 전체 스위트에서는 통과해 **클래스 순서에 기댄 위장 GREEN** 이었다 —
+ * 절단 후 같은 단독 실행이 4/4 GREEN 이다. 복구 사슬은 인셋 기하에 기여하지 않으므로 이 절단은
+ * 4변·ime 오라클의 판별력을 낮추지 않는다 (`.union(WindowInsets.ime)` 대조군 RED 유지 확인).
+ *
  * @see WindowInsetsInjectionProbeTest 인셋 주입 하네스 자기진단 (밀도 1.0 전제 봉인)
  */
 @RunWith(RobolectricTestRunner::class)
@@ -152,13 +169,13 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
     }
 
     /**
-     * 이 클래스가 두 번째 `@Test`(ime leg)를 갖게 되면서 [previousApplicationScope] 취소가
-     * 필요해졌다 — 테스트 간 coroutine 위생(누수 방지) 목적이다. 두 번째 `@Test` 추가 후
-     * `CalledFromWrongThreadException` → `SlotTable` 손상 크래시가 실제로 관측됐으나, 해체
-     * 경합의 근본 원인이 이 취소의 부재였는지는 확정되지 않았다 —
-     * [PageNavigationGuardHarness.startTestKoin] 의 동일 취소 패턴 KDoc 이 교차 검증 결과로
-     * 명시하듯, `applicationScope` 취소만으로 이 유형의 해체 경합이 해소된다고 단정할 수 없다.
-     * 이 취소는 그 확정 여부와 무관하게 정당한 coroutine 위생 개선으로 유지한다.
+     * 테스트 간 coroutine 위생(누수 방지). 취소의 **정본 시점은 [cancelApplicationScope] 의
+     * `@After`** 이며, 여기 남은 취소는 `@After` 가 돌지 못한 경로(setUp 중 예외 등)를 위한
+     * 멱등 이중 안전망이다 — [CoroutineScope.cancel] 은 이미 취소된 scope 에 무해하다.
+     *
+     * `@After` 이동만으로는 아래 단독 실행 FAIL 이 **해소되지 않았다**(이동 후 4/4 재현 FAIL) —
+     * 이 배치는 해체 시점 coroutine 을 0 으로 만드는 위생 개선일 뿐이고, 실제 해소는
+     * [startTestKoin] 의 복구 사슬 2 store NoOp 절단이다. 두 조치를 혼동하지 않도록 남긴다.
      */
     private fun startTestKoin() {
         previousApplicationScope?.cancel()
@@ -171,6 +188,14 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
             single<LibraryRepository> { FakeLibraryRepository(fakeItem) }
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer() }
+            // 복구 사슬 2 store 는 실 구현이 `withContext(Dispatchers.IO)` 로 파일을 읽는다
+            //   (SidecarRecoverySnapshotStore.findProposable / MarkerFileSaveFailureStore.get).
+            //   editor 진입 경로에서 도는 그 IO hop 의 완료가 해체 경합의 원천이므로 domain
+            //   NoOp 구현으로 잘라낸다 — 클래스 KDoc "조립 경계" 의 확립된 절단 패턴이며
+            //   (`DataModule.kt:362`·`:380` 이 테스트용 NoOp 사용을 명시한다) 인셋 오라클과
+            //   무관하다 (복구 사슬은 인셋 기하에 기여하지 않는다).
+            single<SaveFailureStore> { NoOpSaveFailureStore }
+            single<RecoverySnapshotStore> { NoOpRecoverySnapshotStore }
             single<CoroutineScope>(named("applicationScope")) {
                 CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { previousApplicationScope = it }
             }
@@ -179,6 +204,20 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
             androidContext(ApplicationProvider.getApplicationContext())
             modules(dataModule, domainModule, presentationModule, viewModelModule, edgeModule)
         }
+    }
+
+    /**
+     * composition 해체 **전에** `applicationScope` 를 비운다 — `@Rule`([composeTestRule]) 의
+     * 해체는 `@After` 뒤에 돌므로 여기가 해체 시점 잔존 coroutine 을 0 으로 만드는 자리다.
+     * 다만 이 배치 단독으로는 아래 단독 실행 FAIL 이 해소되지 않았다([startTestKoin] KDoc) —
+     * coroutine 위생 개선으로만 유지한다. `stopKoin()` 은 여기서 부르지 않는다 — 아직 살아
+     * 있는 composition 의 `KoinContext` 가 닫힌 root scope 를 참조하게 되기 때문이며, Koin 정리는
+     * 다음 [startTestKoin] 의 `stopKoin()` 이 계속 담당한다.
+     */
+    @After
+    fun cancelApplicationScope() {
+        previousApplicationScope?.cancel()
+        previousApplicationScope = null
     }
 
     /**
