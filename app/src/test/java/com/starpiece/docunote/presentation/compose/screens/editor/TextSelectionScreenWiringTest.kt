@@ -59,12 +59,13 @@ import org.robolectric.annotation.Config
  * selection 설정은 `EditorCommand.ExtendSelection(Direction(Right, Character))` 5 회 dispatch 로
  * 재현한다(`MoveGranularity.Word` 는 방향키 경로 미지원 — `resolveRightDirectionalCursor` KDoc
  * "향후 보강 영역"; Character 단위 반복은 실제 Shift+→ 키보드 경로와 동일 production 경로다) —
- * `Success` 로 귀결돼 텍스트 context menu 신호는 세우지 않으므로(P19, `WordSelected` 전용) 본
- * 테스트는 menu 신호가 아니라 selection collapse 자체를 오라클로 삼는다.
+ * 신호는 selection 파생이라 비-collapsed 가 되면 Selection 신호도 서지만, 본 테스트의 오라클은
+ * menu 신호가 아니라 selection collapse 자체다.
  *
  * # 다루지 않는 항목 — BackHandler enabled 술어 (T-P9 (c))
  *
- * focusable Popup 의 back 가로채기 실 동작 검증은 이 JVM/Robolectric 하네스에서 비결정적이다 —
+ * non-focusable Popup — back 은 Activity BackHandler 가 소비 — 의 back 가로채기 실 동작 검증은
+ * 이 JVM/Robolectric 하네스에서 비결정적이다 —
  * 같은 결론을 [com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenuTest]
  * 의 SCM-4 가 "Robolectric window plumbing 에서 비결정적이라 flaky 위험이 크다" 로 이미 기록했다
  * (element context menu 의 동형 BackHandler 대상). 텍스트 메뉴 BackHandler 의 enabled 술어

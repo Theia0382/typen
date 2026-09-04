@@ -125,8 +125,9 @@ class SelectedElementContextMenuTest : BaseTest() {
      * # 본 테스트가 커버하지 않는 것 (oracle 경계)
      *
      * Popup 자신의 `onDismissRequest` (외부 tap / back 의 실제 dismiss 경로) 구동과 anchor 의
-     * localToRoot 실 노드 측정은 본 JVM/Robolectric 단위에서 검증하지 않는다 — focusable Popup 의
-     * outside-tap / back 가로채기는 Robolectric window plumbing 에서 비결정적이라 flaky 위험이 크다.
+     * localToRoot 실 노드 측정은 본 JVM/Robolectric 단위에서 검증하지 않는다 — non-focusable Popup
+     * (back 은 팝업에 배달되지 않고 EditorScreen 의 BackHandler 가 소비한다) 의 outside-tap 가로채기는
+     * Robolectric window plumbing 에서 비결정적이라 flaky 위험이 크다.
      * `onDismiss` 결선 자체는 [SelectedElementContextMenu] 의 `Popup(onDismissRequest = onDismiss)`
      * 계약 (소스 가드) 이며, EditorScreen-host end-to-end (T1 BackHandler / T2 Popup onDismissRequest /
      * T4 선택 해제) 검증은 instrumented suite (현 전역 차단, MEMORY project_instrumented_test_blocked)

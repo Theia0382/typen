@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
 import androidx.compose.ui.input.pointer.PointerType
+import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
@@ -22,7 +23,7 @@ import org.junit.Test
  * `EditorInputLayer` pointer pump 전체를 호스팅하지 않고, resolver 를 stub 해 이 함수 하나만
  * 관측한다([SelectWordAtDispatchTest] 동형).
  *
- * 대조군([hit resolved dispatches MoveCursor and does not collapse]) 은 무조건 호출로의
+ * 대조군(`hit resolved dispatches MoveCursor and does not collapse`) 은 무조건 호출로의
  * 과결선(hit 유무 불문 collapse 호출)을 잡는다.
  */
 class TapOutsidePageCollapseGuardTest : BaseTest() {
@@ -64,7 +65,7 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
 
         verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
-        org.junit.Assert.assertEquals(0, onTapDispatchedCalls)
+        assertThat(onTapDispatchedCalls).isEqualTo(0)
     }
 
     @Test
@@ -109,6 +110,6 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             )
         }
         verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() }
-        org.junit.Assert.assertEquals(1, onTapDispatchedCalls)
+        assertThat(onTapDispatchedCalls).isEqualTo(1)
     }
 }

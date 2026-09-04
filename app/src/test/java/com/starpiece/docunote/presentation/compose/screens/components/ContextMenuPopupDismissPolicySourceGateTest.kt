@@ -14,9 +14,9 @@ import java.io.File
  * tap(element) 중 어느 쪽에 있는지는 오직 `dismissOnClickOutside` 인자값이 결정한다. 단위 테스트는
  * 호출부가 [AnchoredContextMenuPopup] 을 직접 호스팅하므로 이 값이 리터럴 상수로 굳어 있어도
  * 컴파일·실행 모두 통과한다 — 값 자체의 회귀는 어느 오라클도 실관측하지 못한다. 값이 조용히
- * 뒤바뀌면(텍스트가 `true` 로, element 가 `false` 로) 결함 A(포커스 탈취는 막히지만 밖 tap 이 텍스트
- * 메뉴만 지우고 선택 하이라이트는 남기는 새 불일치)나 element 밖 첫 탭 pass-through 처분(M32)이
- * 조용히 뒤집힌다. 이 공백을 소스 텍스트의 구조적 정규식으로 메운다(선례
+ * 뒤바뀌면(텍스트가 `true` 로, element 가 `false` 로) 포커스 탈취는 막히지만 밖 tap 이 텍스트 메뉴만
+ * 지우고 선택 하이라이트는 남기는 불일치가 생기거나, element 밖 첫 탭 pass-through 처분(실기기
+ * 판정면)이 조용히 뒤집힌다. 이 공백을 소스 텍스트의 구조적 정규식으로 메운다(선례
  * `EditorFocusWiringSourceGateTest` — 호출 블록 추출 후 `containsMatch`).
  *
  * 골격 자신도 같은 게이트에 넣는다 — 골격이 파라미터를 무시하고 `dismissOnClickOutside = true` 를

@@ -45,7 +45,7 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * | `clippingEnabled = false` | `FLAG_LAYOUT_NO_LIMITS`(bit 9) 추가 |
  * | `securePolicy = SecureOn` | `FLAG_SECURE`(bit 13) 추가 |
  * | `dismissOnBackPress = false` | 없음 |
- * | `dismissOnClickOutside = false` | 없음 |
+ * | `dismissOnClickOutside = true` | 없음 |
  * | `excludeFromSystemGesture = false` | 없음 |
  * | `usePlatformDefaultWidth = true` | 없음 |
  *
