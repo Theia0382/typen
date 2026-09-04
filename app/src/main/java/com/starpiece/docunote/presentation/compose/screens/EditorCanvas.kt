@@ -700,13 +700,13 @@ fun EditorCanvas(
     //   않는다 — 포함하면 write 가 재발화를 유발해 자기 루프가 된다.
     //
     //   무동작 규칙 6종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
-    //   로드·복구·재생성 프레임은 초기 배치 소유) 3: 포인터 배치 커서(D1=B′, 소진은 규칙 1
-    //   통과 뒤 — 키가 non-null 로 관측된 프레임에서만 마크를 소비해야 모드 전환·문서 전이창의
-    //   중간 null 이 마크를 조용히 삼키는 경로와, 마크가 무한 존속해 같은 커서의 정당한 후속
-    //   rect 변화까지 억제하는 경로를 모두 피한다) 4: 비-TextInput 모드(D5=A — 발화는 TextInput
-    //   한정이나 [caretPosition] 해상 자체는 모드 무관 상시다) 5: viewport 미측정 6: 산출된
-    //   target 이 base 와 동일(완전 가시 또는 clamp 사각지대 — write 0·래치 0. 동일값에 래치를
-    //   세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다).
+    //   로드·복구·재생성 프레임은 초기 배치 소유) 3: 포인터 배치 커서(D1=B′, 소진은 규칙 1 통과 뒤
+    //   — 키가 non-null 로 관측된 프레임에서만 마크를 소비해야 모드 전환·문서 전이창의 중간 null
+    //   이 마크를 조용히 삼키는 경로와, 마크가 무한 존속해 같은 커서의 정당한 후속 rect 변화까지
+    //   억제하는 경로를 모두 피한다) 4: 비-TextInput 모드(D5=A — 발화는 TextInput 한정이나
+    //   [caretPosition] 해상 자체는 모드 무관 상시다) 5: viewport 미측정 6: 산출된 target 이 base
+    //   와 동일(여백 밴드 안 · 퇴화 밴드 상수 흡수 · 문서 경계 여백 흡수 — write 0·래치 0.
+    //   동일값에 래치를 세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다).
     LaunchedEffect(caretFollowKey) {
         val pointerOrigin = pointerPlacedCursor != null && pointerPlacedCursor == currentCursor
         val key = caretFollowKey ?: return@LaunchedEffect                              // 규칙 1

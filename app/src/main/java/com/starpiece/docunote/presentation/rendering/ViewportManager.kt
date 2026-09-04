@@ -418,8 +418,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
-     * page-local EMU 밴드를 viewport 세로 가시 영역 안으로 최소 이동으로 들여오는
-     * [TransformState] 산출 (얇은 위임).
+     * page-local EMU 밴드를 여백 밴드([TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 상하로
+     * 들여놓은 가시 영역) 안으로 최소 이동으로 들여오는 [TransformState] 산출 (얇은 위임).
      *
      * pageTop = [pageTopContentPx] ([cumulativeTopPxBefore] SSoT 재사용 -- 신규 누적 loop
      * 없음), 밴드 px = pageTop + [emuLongToPixel] (rectPageLocal.top / bottom, dpi) (page

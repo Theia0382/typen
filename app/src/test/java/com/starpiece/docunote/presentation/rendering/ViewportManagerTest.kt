@@ -1539,11 +1539,12 @@ class ViewportManagerTest : BaseTest() {
     // ==============================
     // T7 — computeBringIntoViewTransform 계약 (§2.3.2)
     //
-    // ①~⑭ 는 Planning §2.7.1 리터럴 표 그대로다. 3페이지 fixture(page 1870.866px @dpi160,
-    // cumulative 5612.598px)를 재사용하고, `RectEMU` 밴드는 page-local pixel 정수 입력을
-    // `CoordinateSystem.pixelToEMU` 로 환산해 구성한다(dpi160 exact — 정수 px 입력은 truncation
-    // 없이 EMU 로 왕복). 기대값은 전부 §2.2 산식을 손으로 유도한 리터럴이며, 검증 대상 함수를
-    // 재호출해 기대값을 만들지 않는다.
+    // ①~⑭ 는 Planning §2.7.3 리터럴 표 그대로다(D9 여백 반영 — p = 0.1 × viewportH / scale =
+    // 100/scale, Py=500). 3페이지 fixture(page 1870.866px @dpi160, cumulative 5612.598px)를
+    // 재사용하고, `RectEMU` 밴드는 page-local pixel 정수 입력을 `CoordinateSystem.pixelToEMU`
+    // 로 환산해 구성한다(dpi160 exact — 정수 px 입력은 truncation 없이 EMU 로 왕복). 기대값은
+    // 전부 §2.2.2 FOLLOW-Y′ 산식을 손으로 유도한 리터럴이며, 검증 대상 함수를 재호출해 기대값을
+    // 만들지 않는다.
     // ==============================
 
     /**
@@ -1575,8 +1576,8 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * ① scale 1, 밴드 page idx1 [1870.866, 1890.866] → 아래 이탈 → 890.866
-     * (clamp [0, 4612.598] 안 — clamp 미개입).
+     * ① scale 1, 밴드 page idx1 [1870.866, 1890.866] → 아래 이탈, p=100 → 990.866
+     * (`= bandBottom + p − viewportH` — clamp [0, 4612.598] 안, clamp 미개입).
      */
     @Test
     fun `computeBringIntoViewTransform aligns band bottom to viewport bottom at scale one`() {
@@ -1593,12 +1594,12 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 890.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 990.866f)).isLessThan(0.01f)
         assertThat(result.scale).isEqualTo(1f)
     }
 
     /**
-     * ② scale 2, 동일 밴드 → visible [250, 750] → 1140.866 (clamp [-250, 4862.598] 안).
+     * ② scale 2, 동일 밴드, p=50 → inset [300, 700] → 1190.866 (clamp [-250, 4862.598] 안).
      */
     @Test
     fun `computeBringIntoViewTransform aligns band bottom to viewport bottom at scale two`() {
@@ -1615,13 +1616,13 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 1140.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 1190.866f)).isLessThan(0.01f)
         assertThat(result.scale).isEqualTo(2f)
     }
 
     /**
-     * ③ scale 0.5, 밴드 page idx2 [3741.732, 3761.732] → visible [-500, 1500] → 2261.732
-     * (clamp [500, 4112.598] 안).
+     * ③ scale 0.5, 밴드 page idx2 [3741.732, 3761.732] → visible [-500, 1500], p=200 →
+     * inset [-300, 1300] → 2461.732 (clamp [500, 4112.598] 안).
      */
     @Test
     fun `computeBringIntoViewTransform aligns band bottom to viewport bottom at scale half`() {
@@ -1638,43 +1639,53 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 2261.732f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 2461.732f)).isLessThan(0.01f)
     }
 
     /**
-     * ④ **clamp 경유 증명 leg (의도적 비프로덕션 입력)** — scale 0.5, 출발 offsetY 0(그 scale 의
-     * clamp 밴드 `[500, 4112.598]` 밖 — 프로덕션에서는 모든 write 가 [constrainTransform] 을
-     * 지나 도달 불가한 입력), 밴드 page idx1 → 아래 정렬 raw 390.866 < minOffsetY 500 →
-     * post-clamp 500. 이 leg 만이 "구현이 [constrainTransform] 을 실제로 호출하는가" 를 직접
-     * 판별한다(raw 를 그대로 반환하는 미구현은 이 leg 에서 GREEN 이 아니다).
+     * ④ **clamp 경유 증명 leg (합법 출발점, D9 재설계)** — scale 0.5, 출발 offsetY **500**(그
+     * scale 의 clamp 밴드 `[500, 4112.598]` 안 — 합법 프로덕션 입력), 밴드 page0 `[0, 20]` →
+     * visibleTop 0·visibleH 2000·p 200 → inset `[200, 1800]` → `bandTop 0 < 200` 위로 이탈 →
+     * raw `500 + (0 − 200) = 300` < minOffsetY 500 → post-clamp **500**(상단 여백 흡수 — 여백
+     * `p` 가 문서 최상단에서 전량 흡수되고 caret 은 잘리지 않는다). 값 오라클만으로는 대조군
+     * (`FOLLOW_EDGE_INSET_FACTOR = 0f`)을 판별할 수 없다 — 대조군에서는 `bandTop 0 < visibleTop
+     * 0` 이 strict 부등호로 false 라 술어가 null 을 반환하고 [computeBringIntoViewTransform] 이
+     * `currentTransform` 을 **그대로**(offsetY 500, 동일 인스턴스) 반환해 (α) 도 우연히
+     * GREEN 이기 때문이다 — 대조군 RED 를 실제로 내는 것은 (β) 단독이다.
      */
     @Test
     fun `computeBringIntoViewTransform result is clamped when raw alignment exceeds legal band`() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
         val band = bandPx(0f, 20f)
+        val currentTransform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 500f)
 
         val result = viewportManager.computeBringIntoViewTransform(
             document = document,
-            pageId = document.pages[1].id,
+            pageId = document.pages[0].id,
             rectPageLocal = band,
-            currentTransform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f),
+            currentTransform = currentTransform,
             viewportSize = viewportSize,
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
+        // (α) clamp 경유 값 — 오구현(clamp 미경유)은 raw 300 을 그대로 반환해 이 단언에서 RED.
         assertThat(kotlin.math.abs(result.offsetY - 500f)).isLessThan(0.01f)
+        // (β) 여백 경유 값 — 대조군(무여백)에서는 currentTransform 이 그대로 반환돼 이 단언만이
+        //     대조군을 실제로 가른다(오구현이 없어도 (α) 는 대조군에서도 GREEN 이다).
+        assertThat(result).isNotSameInstanceAs(currentTransform)
     }
 
     /**
-     * ⑤ 완전 가시(offsetY 0, 밴드 page 0 [0, 20]) → [currentTransform] 그대로(동일 인스턴스,
-     * `===`) — write 자체가 없음을 참조 동일성으로 봉인.
+     * ⑤ 여백 밴드 안(offsetY 0, 밴드 page0 `[300, 320]`, inset `[100, 900]` 안) →
+     * [currentTransform] 그대로(동일 인스턴스, `===`) — write 자체가 없음을 참조 동일성으로
+     * 봉인한다.
      */
     @Test
     fun `computeBringIntoViewTransform returns same instance when band fully visible`() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val band = bandPx(0f, 20f)
+        val band = bandPx(300f, 320f)
         val currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         val result = viewportManager.computeBringIntoViewTransform(
@@ -1690,7 +1701,7 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * ⑥ 위로 이탈(offsetY 3000, 밴드 page idx1) → 1870.866 (clamp [0, 4612.598] 안).
+     * ⑥ 위로 이탈(offsetY 3000, 밴드 page idx1), p=100 → 1770.866 (clamp [0, 4612.598] 안).
      */
     @Test
     fun `computeBringIntoViewTransform aligns band top to viewport top when evicted above`() {
@@ -1707,11 +1718,11 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 1870.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 1770.866f)).isLessThan(0.01f)
     }
 
     /**
-     * ⑦ displaced-start 판별력 — 같은 밴드, 출발 offsetY 3000 / 5000 → 둘 다 1870.866 로 수렴하고
+     * ⑦ displaced-start 판별력 — 같은 밴드, 출발 offsetY 3000 / 5000 → 둘 다 1770.866 로 수렴하고
      * (§2.2 성질 (i) — 출발 offsetY 와 무관), 둘 다 자기 출발점과는 다르다(no-op 구현 차단).
      */
     @Test
@@ -1737,17 +1748,17 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(fromStart3000.offsetY - 1870.866f)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(fromStart5000.offsetY - 1870.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(fromStart3000.offsetY - 1770.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(fromStart5000.offsetY - 1770.866f)).isLessThan(0.01f)
         assertThat(kotlin.math.abs(fromStart3000.offsetY - 3000f)).isGreaterThan(1f)
         assertThat(kotlin.math.abs(fromStart5000.offsetY - 5000f)).isGreaterThan(1f)
     }
 
     /**
-     * ⑧ 밴드 > 가시 높이, top 우선(scale 4) — viewportH 1000·Py 500 → visibleH 250, 밴드
-     * page idx1 [1870.866, 2170.866](300px, 가시 높이 초과). 출발 offsetY 1520 은 가시 창
-     * [1895, 2145] 를 밴드 안에 완전히 가두어(양쪽 이탈 동시 성립) top 우선 분기를 실제로
-     * 시험한다. raw = bandTop + Py·(1−s)/s = 1870.866 + 500·(−3)/4 = 1495.866
+     * ⑧ 밴드 > 여백 밴드 높이, top 우선(scale 4) — viewportH 1000·Py 500 → visibleH 250·p 25 →
+     * inset 높이 200, 밴드 page idx1 [1870.866, 2170.866](300px, 여백 밴드 높이 초과). 출발
+     * offsetY 1520 은 가시 창을 밴드 안에 완전히 가두어(양쪽 이탈 동시 성립) top 우선 분기를
+     * 실제로 시험한다. raw = bandTop − p + Py·(1−s)/s = 1870.866 − 25 + 500·(−3)/4 = 1470.866
      * (clamp [−375, 4987.598] 안).
      */
     @Test
@@ -1765,7 +1776,7 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(kotlin.math.abs(result.offsetY - 1495.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 1470.866f)).isLessThan(0.01f)
     }
 
     /**
@@ -1828,7 +1839,7 @@ class ViewportManagerTest : BaseTest() {
      * 손계산: pivotX=1000, minOffsetX = 1000×(1−2)/2 = −500,
      * maxOffsetX = 1322.83 − (2000 − 1000×(1−2))/2 = −177.17(T6 ②-d 리터럴 재사용) → 출발
      * offsetX(−300)는 범위 안이라 그대로 보존돼야 한다. offsetY 는 ② 와 동일 밴드·scale 이라
-     * 1140.866 로 이동한다(offsetX 보존만 재는 vacuous 케이스가 아님을 함께 봉인).
+     * 1190.866 로 이동한다(offsetX 보존만 재는 vacuous 케이스가 아님을 함께 봉인).
      */
     @Test
     fun `computeBringIntoViewTransform preserves offsetX in horizontal pan regime`() {
@@ -1848,16 +1859,19 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(kotlin.math.abs(result.offsetX - startOffsetX)).isLessThan(0.01f)
         assertThat(result.scale).isEqualTo(2f)
-        assertThat(kotlin.math.abs(result.offsetY - 1140.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(result.offsetY - 1190.866f)).isLessThan(0.01f)
     }
 
     /**
-     * ⑫′ **CLAMP-FREE 불변식**(§2.2 성질 (iv)) — clamp 적법한 출발 offsetY 3종(near-min 200 /
-     * 중간 2306.299 / near-max 4400, 전부 legal 범위 `[0, 4612.598]` 안) × 위·아래 이탈
-     * 각각(6 조합)에서 결과가 손계산 raw 정렬값과 정확히 일치함을 봉인한다 — 정렬 결과가 clamp
-     * 밴드를 물지 않는다(clamp 는 이 6 조합 모두에서 항등이다). 리터럴은 전부 §2.2 raw 산식
-     * (`bandTop/bandBottom ± minOffsetY(0)`, scale=1 이라 pivot 항 0)의 손 유도이며, 검증 대상
-     * 함수를 재호출해 만든 값이 아니다.
+     * ⑫′ **CLAMP-FREE 불변식 분기 (i) — 항등**(§2.2.3) — clamp 적법한 출발 offsetY 3종(near-min
+     * 200 / 중간 2306.299 / near-max 4400, 전부 legal 범위 `[0, 4612.598]` 안) × 위·아래 이탈
+     * 각각(6 조합)에서, 밴드가 문서 양끝 여백(p=100) 안쪽에 있어 결과가 손계산 raw 정렬값과
+     * 정확히 일치함을 봉인한다 — 정렬 결과가 clamp 밴드를 물지 않는다(clamp 는 이 6 조합 모두에서
+     * 항등이다). 리터럴은 전부 §2.2.2 FOLLOW-Y′ raw 산식(`bandTop − p` / `bandBottom + p −
+     * viewportH`, scale=1·p=100 이라 pivot 항 0)의 손 유도이며, 검증 대상 함수를 재호출해 만든
+     * 값이 아니다. (a)·(f) 는 여백 반영 후 branch (i) 조건(`bandTop ≥ p ∧ bandBottom ≤
+     * cumulative − p`)을 유지하도록 밴드를 재배치했다 — 원래 fixture([50,70] / [1850,1868])는
+     * 여백 흡수(분기 (ii))로 넘어가 아래 신설 leg 로 옮겼다.
      */
     @Test
     fun `computeBringIntoViewTransform stays clamp free across legal starts and eviction directions`() {
@@ -1865,55 +1879,87 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 1000)
         val scale1 = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
-        // (a) start=200(near-min), 위 이탈 — page0 [50,70] → visible [200,1200] → raw 50
-        //     (minOffsetY 0 과 다른 값이라 clamp 항등을 실제로 판별한다 — 경계 접촉이 아니다).
+        // (a) start=200(near-min), 위 이탈 — page0 [150,170] → inset [300,1100] → raw 50.
         val resultA = viewportManager.computeBringIntoViewTransform(
-            document, document.pages[0].id, bandPx(50f, 70f),
+            document, document.pages[0].id, bandPx(150f, 170f),
             scale1.copy(offsetY = 200f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
         assertThat(kotlin.math.abs(resultA.offsetY - 50f)).isLessThan(0.01f)
 
-        // (b) start=200(near-min), 아래 이탈 — page0 [1400,1420] → raw 420.
+        // (b) start=200(near-min), 아래 이탈 — page0 [1400,1420] → raw 520.
         val resultB = viewportManager.computeBringIntoViewTransform(
             document, document.pages[0].id, bandPx(1400f, 1420f),
             scale1.copy(offsetY = 200f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultB.offsetY - 420f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultB.offsetY - 520f)).isLessThan(0.01f)
 
-        // (c) start=2306.299(중간), 위 이탈 — page1 [0,20] → raw 1870.866.
+        // (c) start=2306.299(중간), 위 이탈 — page1 [0,20] → raw 1770.866.
         val resultC = viewportManager.computeBringIntoViewTransform(
             document, document.pages[1].id, bandPx(0f, 20f),
             scale1.copy(offsetY = 2306.299f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultC.offsetY - 1870.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultC.offsetY - 1770.866f)).isLessThan(0.01f)
 
-        // (d) start=2306.299(중간), 아래 이탈 — page2 [0,20] → raw 2761.732.
+        // (d) start=2306.299(중간), 아래 이탈 — page2 [0,20] → raw 2861.732.
         val resultD = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(0f, 20f),
             scale1.copy(offsetY = 2306.299f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultD.offsetY - 2761.732f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultD.offsetY - 2861.732f)).isLessThan(0.01f)
 
-        // (e) start=4400(near-max), 위 이탈 — page2 [0,20] → raw 3741.732.
+        // (e) start=4400(near-max), 위 이탈 — page2 [0,20] → raw 3641.732.
         val resultE = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(0f, 20f),
             scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultE.offsetY - 3741.732f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultE.offsetY - 3641.732f)).isLessThan(0.01f)
 
-        // (f) start=4400(near-max), 아래 이탈 — page2 [1850,1868] → raw 4609.732
+        // (f) start=4400(near-max), 아래 이탈 — page2 [1700,1718] → raw 4559.732
         //     (maxOffsetY 4612.598 바로 아래 — clamp 미개입을 근접 경계에서 시험).
         val resultF = viewportManager.computeBringIntoViewTransform(
+            document, document.pages[2].id, bandPx(1700f, 1718f),
+            scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(resultF.offsetY - 4559.732f)).isLessThan(0.01f)
+    }
+
+    /**
+     * ⑫″ **CLAMP-FREE 불변식 분기 (ii) — 여백 흡수**(§2.2.3) — 문서 첫/끝 줄에 가까운 밴드는
+     * D9 여백 반영 raw 정렬값이 clamp 밴드를 벗어나고, clamp 가 여백만 문서 경계에 흡수한다.
+     * (a) 는 [stays clamp free …] 구 (a) fixture(page0 [50,70])를 그대로 재사용한다 — 위 이탈
+     * raw = bandTop − p = 50 − 100 = **−50** < minOffsetY(0) → clamp 흡수 **0**(여백 없이 문서
+     * 최상단에 가시, 잘리지 않는다). (b) 는 구 (f) fixture(page2 [1850,1868])를 재사용한다 —
+     * 아래 이탈 raw = bandBottom + p − viewportH = 1868+1870.866(pageTop 3741.732 가산 후 실제
+     * bandBottom 5609.732) + 100 − 1000 = **4709.732** > maxOffsetY(4612.598) → clamp 흡수
+     * **4612.598**.
+     */
+    @Test
+    fun `computeBringIntoViewTransform absorbs padding into document boundary when band is near document edge`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val scale1 = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // (a) start=200, 위 이탈, page0 [50,70] — raw −50 < minOffsetY 0 → 0.
+        val resultA = viewportManager.computeBringIntoViewTransform(
+            document, document.pages[0].id, bandPx(50f, 70f),
+            scale1.copy(offsetY = 200f), viewportSize, CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(resultA.offsetY - 0f)).isLessThan(0.01f)
+
+        // (b) start=4400, 아래 이탈, page2 [1850,1868] — raw 4709.732 > maxOffsetY 4612.598 → 4612.598.
+        val resultB = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(1850f, 1868f),
             scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultF.offsetY - 4609.732f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultB.offsetY - 4612.598f)).isLessThan(0.01f)
     }
 
     /**
      * ⑫′ 경계 등호 — 마지막 page 마지막 줄 밴드 bottom(page-local 그대로 page height EMU) 이
      * cumulative content height 와 정확히 같을 때, 결과가 `maxOffsetY`(=cumulative − viewportH,
-     * scale 1) 와 같다(clamp 경계에 정확히 닿는 유일 legal 사례).
+     * scale 1) 와 같다. D9 여백 반영 후 raw 정렬값(`bandBottom + p − viewportH`)은 `maxOffsetY`
+     * 를 100px 넘어서므로, 이 값은 더 이상 경계 등호 접촉이 아니라 clamp 가 여백을 문서 경계에
+     * 흡수하는 CLAMP-FREE 분기 (ii)(§2.7.3 (e))의 사례다(리터럴은 우연히 불변).
      */
     @Test
     fun `computeBringIntoViewTransform matches maxOffsetY when band bottom equals cumulative height`() {
@@ -1941,6 +1987,59 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(kotlin.math.abs(result.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
         assertThat(kotlin.math.abs(expectedMaxOffsetY - 4612.598f)).isLessThan(0.01f)
+    }
+
+    /**
+     * 규칙 6 no-op ② — **퇴화 밴드 clamp 상수 흡수** (D8×D9 coupling 정본 단언면,
+     * [EditorCanvas.kt:708][com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+     * "여백 밴드 안 · 퇴화 밴드 상수 흡수 · 문서 경계 여백 흡수" 세 무동작 사유 중 두 번째를
+     * 직접 실측한다) — 2페이지 A4 dpi160·vp 2000×1000·s 0.25(퇴화, `s·cumulative 935.433 <
+     * viewportH 1000`)에서 `base = constrainTransform(임의 offsetY)` 는 D8 수렴 상수
+     * `(cumulative − viewportH)/2 = 1370.866` 로 떨어진다. 밴드 = page0 `[0, 20]`(T7 ⑤ 와 같은
+     * fixture 관용구) — 여백 밴드 유도: `visibleTop = (0 − 500·0.75)/0.25 + 1370.866 =
+     * −129.134`, `visibleH = 4000`, `p = 400` → inset `[270.866, 3470.866]` → `bandTop 0 <
+     * 270.866` 이라 **술어는 "밖"**(D9=A 이후 통상 "밖" 이 되는 축소 regime 의 실사례)이지만,
+     * raw 정렬값 `1370.866 + (0 − 270.866) = 1100.0` 이 [constrainTransform] 의 퇴화 분기(clamp
+     * 밴드 공집합)를 지나며 D8 수렴 상수로 다시 흡수돼 `base` 와 정확히 같다 — 무동작의 근거가
+     * 술어(D9=B 라면 "가시")가 아니라 **clamp 상수 흡수**임을 3면(리터럴·구조 동등·술어 "밖")으로
+     * 봉인한다. `result` 는 `TransformState.copy` 를 경유하므로 `===` 가 아니라 `==`([TransformState]
+     * data class 구조 동등)로 비교한다 — [EditorCanvas.kt:738] `if (target == base)` 규칙 6 판정과
+     * 1:1 대응.
+     */
+    @Test
+    fun `computeBringIntoViewTransform is a no-op via clamp constant absorption not visibility when band is outside padded band in degenerate regime`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+
+        val base = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(base.offsetY - 1370.866f)).isLessThan(0.01f)
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[0].id,
+            rectPageLocal = bandPx(0f, 20f),
+            currentTransform = base,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(result).isEqualTo(base)
+
+        // 술어가 "밖" 임을 직접 확인 — 무동작이 D9=B(가시) 로 인한 게 아니라 clamp 흡수임을 봉인.
+        assertThat(
+            base.bringBandIntoViewOffsetY(
+                bandTopPx = 0f,
+                bandBottomPx = 20f,
+                viewportWidthPx = 2000f,
+                viewportHeightPx = 1000f,
+                transformOriginX = 1000f,
+                transformOriginY = 500f
+            )
+        ).isNotNull()
     }
 
     /**

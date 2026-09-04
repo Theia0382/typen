@@ -29,8 +29,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 7. **페이지 점프 transform 산출** ([computePageJumpTransform]) -- 대상 page 를 viewport
  *    세로 중앙에 배치하는 transform + clamp 를 합성한 얇은 위임.
  * 8. **밴드 bring-into-view transform 산출** ([computeBringIntoViewTransform]) -- page-local
- *    EMU 밴드를 viewport 세로 가시 영역 안으로 최소 이동으로 들여오는 transform + clamp 를
- *    합성한 얇은 위임.
+ *    EMU 밴드를 여백 밴드(상하 [TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 들여놓은 가시
+ *    영역) 안으로 최소 이동으로 들여오는 transform + clamp 를 합성한 얇은 위임.
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
@@ -188,8 +188,8 @@ interface ViewportCalculator {
     ): TransformState
 
     /**
-     * page-local EMU 밴드를 viewport 세로 가시 영역 안으로 최소 이동으로 들여오는
-     * [TransformState] 산출 (얇은 위임).
+     * page-local EMU 밴드를 여백 밴드([TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 상하로
+     * 들여놓은 가시 영역) 안으로 최소 이동으로 들여오는 [TransformState] 산출 (얇은 위임).
      *
      * pageTop = [pageTopContentPx][InputCoordinateResolver.pageTopContentPx]
      * (`cumulativeTopPxBefore` SSoT), 밴드 px = pageTop + `emuLongToPixel(rectPageLocal.top /
@@ -202,7 +202,7 @@ interface ViewportCalculator {
      *
      * no-op 은 **3갈래** 다 — ① 퇴화 viewport(미측정, width 또는 height <= 0) ② [pageId] 가
      * [document] 에 없음(pageTop 산출 불가) ③ [TransformState.bringBandIntoViewOffsetY] 가 null
-     * 반환(밴드가 이미 완전 가시). 세 갈래 모두 write 자체가 없으므로 "모든 write 는
+     * 반환(밴드가 이미 여백 밴드 안). 세 갈래 모두 write 자체가 없으므로 "모든 write 는
      * [constrainTransform] 을 경유한다" 계약과 무모순이다. ([computePageJumpTransform] 의 no-op
      * 은 ①② 2갈래뿐이다 — 그쪽은 "이미 중앙이면 건너뛴다" 갈래가 없어 no-op 이 아닌 전 경로가
      * 예외 없이 [constrainTransform] 을 지난다. 갈래 수가 다르므로 두 메서드는 대칭이 아니다.)
@@ -210,9 +210,16 @@ interface ViewportCalculator {
      * 그 밖에는 offsetY 만 교체해 [constrainTransform] 을 경유한다 — offsetX·scale 은 보존된다.
      * 정렬 산식은 **scale 의존** 이다(가로 위치 불변 + scale 보존, D3=B) — center-pivot 목표점이
      * viewport 0 / height 이라 [TransformState.pageVerticalCenterOffsetY] (목표점 = pivot) 와 달리
-     * pivot 항이 소거되지 않는다. 정렬 결과는 clamp 적법한 [currentTransform] 에서 clamp 밴드를 넘지
-     * 않는다(CLAMP-FREE 불변식) — 단 문서 축소·viewport 리사이즈 직후처럼 [currentTransform] 자체가
-     * 새 밴드 밖에 있는 전이 프레임에서는 clamp 가 실제로 개입할 수 있다.
+     * pivot 항이 소거되지 않는다.
+     *
+     * 정렬 결과와 [constrainTransform] 의 관계는 **3갈래**다(CLAMP-FREE 불변식) — ① **항등**:
+     * clamp 밴드가 공집합이 아닌(비-degenerate) regime 이고 밴드가 문서 양끝 여백 안이면
+     * 정렬값이 clamp 밴드 안에 들어 clamp 가 항등이다. ② **여백 흡수**: 같은 regime 이나 밴드가
+     * 문서 첫/끝 줄에 가까우면 clamp 가 실제로 개입해 여백만 문서 경계에 흡수되고, caret 은
+     * (축소된 여백 또는 여백 없이) 여전히 가시하며 잘리지 않는다. ③ **상수 대입**: clamp 밴드가
+     * 공집합인 degenerate regime 이면 [constrainTransform] 이 세로 중앙 수렴 상수
+     * ([TransformState.pageVerticalCenterOffsetY])를 전면 대입한다 — 이 regime 은 문서 전체가
+     * 가시라 시각 결함이 아니며, 정렬은 항상 이 흡수를 겪는다.
      *
      * @param document 대상 [Document].
      * @param pageId 밴드가 속한 [PageId].
@@ -221,7 +228,7 @@ interface ViewportCalculator {
      * @param currentTransform bring-into-view 전 [TransformState] (offsetX·scale 보존 대상).
      * @param viewportSize viewport pixel 크기 -- 0 이면 [currentTransform] 을 그대로 반환.
      * @param dpi 매체 dpi (밴드 EMU→px 환산 + clamp boundary 정합 source).
-     * @return 밴드 최소 이동 배치 + clamp 통과한 [TransformState]. (완전 가시 / pageId 미발견 /
+     * @return 밴드 최소 이동 배치 + clamp 통과한 [TransformState]. (여백 밴드 안 / pageId 미발견 /
      *   viewportSize 퇴화 시 [currentTransform] 그대로.)
      *
      * @see TransformState.bringBandIntoViewOffsetY
