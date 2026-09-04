@@ -47,6 +47,9 @@ import org.robolectric.annotation.Config
  * 가 그 content 폭 밖(예: viewport 정중앙)이면 `awaitFirstDown` 이 영원히 미해결 — 이 하네스가
  * 실제로 실패해 확인한 전제다.
  *
+ * DOCUNOTE-252 결선 이후 성장 dispatch 가 추종 write 를 유발해 최종 pan 의 출발 offsetY 가 0 이
+ * 아닐 수 있으나, 대형 up-swipe 가 어느 출발점에서도 clamp 상한에 도달하므로 최종 단언은 불변이다.
+ *
  * # pre-fix RED 재현 절차 (DP8)
  *
  * `EditorCanvas.kt` 의 `documentProvider = { currentDocument }`([androidx.compose.runtime.rememberUpdatedState]
