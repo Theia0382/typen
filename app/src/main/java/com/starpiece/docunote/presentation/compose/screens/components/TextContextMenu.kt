@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.R
@@ -21,12 +22,12 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
  * 텍스트 selection / caret 위에 떠오르는 floating context menu.
  *
  * [AnchoredContextMenuPopup] 공용 골격 위에 `actions` 로 주입된 항목(복사 / 붙여넣기)을 수직
- * 스택으로 노출한다. 항목의 실행 가능 여부는 [isActionEnabled] 술어가 결정한다 — 클립보드에
- * 텍스트 MIME 타입 데이터가 없을 때 붙여넣기 항목을 목록에서 제거하지 않고 **흐리게 표시 + 탭
- * 무시**로 처분하는 정책(붙여넣기 항목은 언제나 노출) 때문에, "노출할 항목" 과 "실행 가능한 항목" 이
- * 분리된다. 항목을 제거하는 대신 비활성화하는 이유: 클립보드가 비어 항목이 사라지고 다시
- * 나타나는 목록 크기 변화보다, 항상 같은 자리에 있되 흐려지는 편이 사용자가 다음 조작을
- * 예측하기 쉽다.
+ * 스택으로 노출한다. 항목의 실행 가능 여부는 [isActionEnabled] 술어가 결정한다 — 붙여넣기 가능한
+ * 텍스트 클립이 host 에 없을 때(host 술어 판정, 산식은 호출부 소관) 붙여넣기 항목을 목록에서
+ * 제거하지 않고 **흐리게 표시 + 탭 무시**로 처분하는 정책(붙여넣기 항목은 언제나 노출) 때문에,
+ * "노출할 항목" 과 "실행 가능한 항목" 이 분리된다. 항목을 제거하는 대신 비활성화하는 이유: 클립보드가
+ * 비어 항목이 사라지고 다시 나타나는 목록 크기 변화보다, 항상 같은 자리에 있되 흐려지는 편이
+ * 사용자가 다음 조작을 예측하기 쉽다.
  *
  * [SelectedElementContextMenu] 와 마찬가지로 상태를 보유하지 않으며(state hoisting) anchor
  * 위치 · 항목 목록 · 활성 술어 · callback 만 외부에서 주입받는다.
@@ -100,7 +101,11 @@ private fun textContextMenuItemColor(enabled: Boolean): Color =
 @Composable
 private fun CopyMenuItem(enabled: Boolean, onClick: () -> Unit) {
     val color = textContextMenuItemColor(enabled)
-    TextButton(onClick = onClick, enabled = enabled) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.testTag(TextContextMenuTestTags.COPY_ITEM)
+    ) {
         Icon(
             imageVector = Icons.Filled.ContentCopy,
             contentDescription = null,
@@ -118,13 +123,17 @@ private fun CopyMenuItem(enabled: Boolean, onClick: () -> Unit) {
  * 붙여넣기 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
  *
  * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
- *   처리를 차단 — 별도 no-op 래핑 불필요). 클립보드에 텍스트 MIME 타입 데이터가 없을 때 호출부가
- *   `false` 를 내려보낸다.
+ *   처리를 차단 — 별도 no-op 래핑 불필요). 붙여넣기 가능한 텍스트 클립이 host 에 없을 때(host
+ *   술어 판정) 호출부가 `false` 를 내려보낸다.
  */
 @Composable
 private fun PasteMenuItem(enabled: Boolean, onClick: () -> Unit) {
     val color = textContextMenuItemColor(enabled)
-    TextButton(onClick = onClick, enabled = enabled) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.testTag(TextContextMenuTestTags.PASTE_ITEM)
+    ) {
         Icon(
             imageVector = Icons.Filled.ContentPaste,
             contentDescription = null,
@@ -140,3 +149,18 @@ private fun PasteMenuItem(enabled: Boolean, onClick: () -> Unit) {
 
 /** Material 3 disabled content 의 표준 alpha 값. */
 private const val TEXT_CONTEXT_MENU_DISABLED_ALPHA = 0.38f
+
+/**
+ * [TextContextMenu] 항목 노드 조회용 test tag.
+ */
+object TextContextMenuTestTags {
+    /**
+     * 복사 메뉴 항목([CopyMenuItem]) 태그.
+     */
+    const val COPY_ITEM: String = "text_context_menu_copy"
+
+    /**
+     * 붙여넣기 메뉴 항목([PasteMenuItem]) 태그.
+     */
+    const val PASTE_ITEM: String = "text_context_menu_paste"
+}

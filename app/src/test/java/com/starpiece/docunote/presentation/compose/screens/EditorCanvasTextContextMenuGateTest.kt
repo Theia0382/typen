@@ -7,7 +7,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.domain.document.model.Document
@@ -31,6 +31,7 @@ import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -58,8 +59,6 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
 
     private val viewportWidth = 2000
     private val viewportHeight = 1400
-    private val copyLabel = "복사"
-    private val pasteLabel = "붙여넣기"
 
     @Test
     fun selectionRequest_nonCollapsedSelection_showsCopy() {
@@ -85,7 +84,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
             textContextMenuActions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste)
         )
 
-        composeTestRule.onNodeWithText(copyLabel).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
     }
 
     @Test
@@ -112,8 +111,8 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
             textContextMenuActions = listOf(TextContextMenuAction.Paste)
         )
 
-        composeTestRule.onNodeWithText(pasteLabel).assertIsDisplayed()
-        composeTestRule.onNodeWithText(copyLabel).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
     }
 
     @Test
@@ -140,8 +139,8 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
             textContextMenuActions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste)
         )
 
-        composeTestRule.onNodeWithText(copyLabel).assertDoesNotExist()
-        composeTestRule.onNodeWithText(pasteLabel).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertDoesNotExist()
     }
 
     @Test
@@ -172,7 +171,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
             isTextContextMenuActionEnabled = { it != TextContextMenuAction.Paste }
         )
 
-        composeTestRule.onNodeWithText(pasteLabel).assertIsNotEnabled()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
     }
 
     @Test
@@ -199,8 +198,8 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
             textContextMenuActions = emptyList()
         )
 
-        composeTestRule.onNodeWithText(copyLabel).assertDoesNotExist()
-        composeTestRule.onNodeWithText(pasteLabel).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertDoesNotExist()
     }
 
     // ==============================

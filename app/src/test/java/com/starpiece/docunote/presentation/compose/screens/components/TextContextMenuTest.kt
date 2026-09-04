@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.components
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,10 +9,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import org.junit.Rule
@@ -46,8 +50,13 @@ class TextContextMenuTest : BaseTest() {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val copyLabel = "복사"
-    private val pasteLabel = "붙여넣기"
+    /**
+     * TCM-1 전용 라벨 오라클 — 리터럴 하드코딩 대신 앱 문자열 리소스를 해상한다.
+     */
+    private val copyLabel: String
+        get() = ApplicationProvider.getApplicationContext<Context>().getString(R.string.menu_copy)
+    private val pasteLabel: String
+        get() = ApplicationProvider.getApplicationContext<Context>().getString(R.string.menu_paste)
 
     /**
      * TCM-1 — actions = [Copy, Paste] 전달 시 두 라벨이 모두 표시된다.
@@ -91,7 +100,7 @@ class TextContextMenuTest : BaseTest() {
             }
         }
 
-        composeRule.onNodeWithText(copyLabel).performClick()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).performClick()
 
         assertThat(actioned).isEqualTo(TextContextMenuAction.Copy)
         assertThat(actionCount).isEqualTo(1)
@@ -113,8 +122,8 @@ class TextContextMenuTest : BaseTest() {
             }
         }
 
-        composeRule.onNodeWithText(copyLabel).assertDoesNotExist()
-        composeRule.onNodeWithText(pasteLabel).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
     }
 
     /**
@@ -137,10 +146,10 @@ class TextContextMenuTest : BaseTest() {
             }
         }
 
-        composeRule.onNodeWithText(copyLabel).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
 
         visible = false
-        composeRule.onNodeWithText(copyLabel).assertDoesNotExist()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
     }
 
     /**
@@ -164,13 +173,13 @@ class TextContextMenuTest : BaseTest() {
             }
         }
 
-        composeRule.onNodeWithText(pasteLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(pasteLabel).assertIsNotEnabled()
-        composeRule.onNodeWithText(copyLabel).assertIsEnabled()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsEnabled()
 
         // disabled TextButton 은 클릭 처리를 차단한다 — performClick 자체는 예외 없이 수행되지만
         // onAction 은 호출되지 않는다.
-        composeRule.onNodeWithText(pasteLabel).performClick()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).performClick()
 
         assertThat(actionCount).isEqualTo(0)
     }
@@ -191,7 +200,7 @@ class TextContextMenuTest : BaseTest() {
             }
         }
 
-        composeRule.onNodeWithText(pasteLabel).assertIsEnabled()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsEnabled()
     }
 
     /**
@@ -220,7 +229,7 @@ class TextContextMenuTest : BaseTest() {
             }
         }
 
-        composeRule.onNodeWithText(pasteLabel).performClick()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).performClick()
 
         assertThat(actioned).isEqualTo(TextContextMenuAction.Paste)
         assertThat(actionCount).isEqualTo(1)
