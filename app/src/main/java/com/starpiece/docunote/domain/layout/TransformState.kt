@@ -627,4 +627,41 @@ data class TransformState(
         val contentY = (screenY - transformOriginY * (1 - scale)) / scale + offsetY
         return Pair(contentX, contentY)
     }
+
+    /**
+     * content-Y 밴드를 viewport 세로 가시 영역 안으로 들여오는 최소 이동 offsetY (순수 함수).
+     *
+     * 가시 밴드 = [screenToContent(0, 0, pivot).second, + visibleSize(...).second] (INV-A/INV-C 재사용, 재유도 0).
+     * 완전 포함(top·bottom 모두 안)이면 null — 이동 불요. 위로 이탈이면 밴드 top 을 화면 top 에,
+     * 아래로 이탈이면 밴드 bottom 을 화면 bottom 에 정렬한다(둘 다 이탈 = 밴드가 가시 높이보다 크면 top 우선).
+     *
+     * center-pivot forward 에서 정렬 결과는 `bandTop + Py*(1-scale)/scale` / `bandBottom - viewportH/scale + Py*(1-scale)/scale`
+     * 로 pivot 항이 남는 **scale 의존** 식이다 — [pageVerticalCenterOffsetY](목표점 = pivot 이라 소거) 와 성질이 다르다.
+     * 결과는 출발 offsetY 와 무관하다(술어에만 쓰인다). Domain pure — Float 스칼라만.
+     *
+     * @param bandTopPx content-space 밴드 top (pixel).
+     * @param bandBottomPx content-space 밴드 bottom (pixel).
+     * @param viewportWidthPx viewport 가로 pixel ([visibleSize] 시그니처 정합 — 세로 결과에 영향 0).
+     * @param viewportHeightPx viewport 세로 pixel.
+     * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels.
+     * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels.
+     * @return 정렬 offsetY, 또는 이미 완전 가시면 null.
+     *
+     * @see visibleSize
+     * @see screenToContent
+     * @see pageVerticalCenterOffsetY
+     */
+    fun bringBandIntoViewOffsetY(
+        bandTopPx: Float, bandBottomPx: Float,
+        viewportWidthPx: Float, viewportHeightPx: Float,
+        transformOriginX: Float, transformOriginY: Float
+    ): Float? {
+        val (_, visibleTop) = screenToContent(0f, 0f, transformOriginX, transformOriginY)
+        val visibleBottom = visibleTop + visibleSize(viewportWidthPx, viewportHeightPx).second
+        return when {
+            bandTopPx < visibleTop -> offsetY + (bandTopPx - visibleTop)
+            bandBottomPx > visibleBottom -> offsetY + (bandBottomPx - visibleBottom)
+            else -> null
+        }
+    }
 }

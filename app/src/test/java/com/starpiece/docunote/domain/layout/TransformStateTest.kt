@@ -1321,6 +1321,169 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
+    // bringBandIntoViewOffsetY Tests (DOCUNOTE-252) — 리터럴 E1~E5 는 Planning §2.2
+    // ========================================================================
+
+    @Test
+    fun `bringBandIntoViewOffsetY returns null when band fully inside visible area (E5)`() {
+        // Given — s=1, viewportH=1216, Py=608, offsetY=0 → visible [0, 1216], 밴드 [900, 920] 완전 포함
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bringBandIntoViewOffsetY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+
+        // Then
+        assertNull(result)
+    }
+
+    @Test
+    fun `bringBandIntoViewOffsetY returns null when band top touches visible top exactly (boundary contact)`() {
+        // Given — visible top == 0 (scale 1, offsetY 0), 밴드 top 이 정확히 접촉
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bringBandIntoViewOffsetY(
+            bandTopPx = 0f, bandBottomPx = 500f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+
+        // Then — 경계 등호는 "안" (1px 이라도 잘려야 "밖")
+        assertNull(result)
+    }
+
+    @Test
+    fun `bringBandIntoViewOffsetY returns null when band bottom touches visible bottom exactly (boundary contact)`() {
+        // Given — visible bottom == 1216 (scale 1, offsetY 0), 밴드 bottom 이 정확히 접촉
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bringBandIntoViewOffsetY(
+            bandTopPx = 700f, bandBottomPx = 1216f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+
+        // Then
+        assertNull(result)
+    }
+
+    @Test
+    fun `bringBandIntoViewOffsetY aligns band top to visible top when evicted upward at scale 1 (E1)`() {
+        // Given — s=1, viewportH=1216, Py=608, offsetY=1484 → visible [1484, 2700], 밴드 [900, 920] 위로 이탈
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+
+        // When
+        val result = state.bringBandIntoViewOffsetY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(900f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringBandIntoViewOffsetY aligns band top to visible top when evicted upward at scale 2 (E4)`() {
+        // Given — s=2, viewportH=1000, Py=500, offsetY=0 → visible [250, 750], 밴드 [100, 120] 위로 이탈
+        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bringBandIntoViewOffsetY(
+            bandTopPx = 100f, bandBottomPx = 120f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f
+        )
+
+        // Then — clamp 밖 (minOffsetY = Py*(1-s)/s = -250) 이지만 순수 함수는 clamp 이전 raw 값을 반환한다
+        assertNotNull(result)
+        assertEquals(-150f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringBandIntoViewOffsetY aligns band bottom to visible bottom when evicted downward at scale 2 (E2)`() {
+        // Given — s=2, viewportH=1000, Py=500, offsetY=0 → visible [250, 750], 밴드 [800, 820] 아래로 이탈
+        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bringBandIntoViewOffsetY(
+            bandTopPx = 800f, bandBottomPx = 820f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(70f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringBandIntoViewOffsetY aligns band bottom to visible bottom when evicted downward at scale 0_5 (E3)`() {
+        // Given — s=0.5, viewportH=1000, Py=500, offsetY=0 → visible [-500, 1500], 밴드 [1600, 1620] 아래로 이탈
+        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bringBandIntoViewOffsetY(
+            bandTopPx = 1600f, bandBottomPx = 1620f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f
+        )
+
+        // Then
+        assertNotNull(result)
+        assertEquals(120f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringBandIntoViewOffsetY prefers top alignment when band exceeds visible height on both edges (viewportH 1000, Py 500, scale 4)`() {
+        // Given — s=4, viewportH=1000, Py=500, offsetY=0 → visibleH=250, visible [375, 625]
+        //   밴드 [350, 650] (높이 300 > 가시 높이 250) 은 위·아래 모두 이탈 — top 정렬 우선
+        val state = TransformState(scale = 4f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val result = state.bringBandIntoViewOffsetY(
+            bandTopPx = 350f, bandBottomPx = 650f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 1000f, transformOriginY = 500f
+        )
+
+        // Then — bandTop + Py*(1-scale)/scale = 350 + 500*(-3)/4 = -25 (top 정렬, bottom 정렬은 무시)
+        assertNotNull(result)
+        assertEquals(-25f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringBandIntoViewOffsetY result is independent of starting offsetY (top eviction, scale 1)`() {
+        // Given — 같은 밴드 [900, 920], 서로 다른 출발 offsetY(둘 다 위로 이탈) → 동일 결과
+        val nearState = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+        val farState = TransformState(scale = 1f, offsetX = 0f, offsetY = 3000f)
+
+        // When
+        val nearResult = nearState.bringBandIntoViewOffsetY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+        val farResult = farState.bringBandIntoViewOffsetY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+
+        // Then — 둘 다 위로 이탈이며 출발 offsetY 와 무관하게 동일한 정렬 offsetY(= 900) 를 낸다
+        assertNotNull(nearResult)
+        assertNotNull(farResult)
+        assertEquals(nearResult!!, farResult!!, 0.01f)
+        assertEquals(900f, nearResult, 0.01f)
+    }
+
+    // ========================================================================
     // Constants Tests
     // ========================================================================
 
