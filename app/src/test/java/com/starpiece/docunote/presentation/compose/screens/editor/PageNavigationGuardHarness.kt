@@ -248,6 +248,23 @@ internal object PageNavigationGuardHarness {
         val resetCursor: Cursor
     )
 
+    /**
+     * 1 페이지, 단락 텍스트가 [pageSettings] 의 400px 폭·zero margin 아래 실 텍스트 측정으로
+     * 900px 높이를 반드시 초과해 오버플로 자식([EphemeralPage]) 을 생성하는 문서 —
+     * [CaretFollowScrollGuardTest] D1=B′ 포인터 배치 제외 leg(L9) 전용(DOCUNOTE-252).
+     *
+     * `"word ".repeat(600)` 은 3000 문자(공백 포함) — 400px 폭에서 한 줄에 들어가는 문자 수보다
+     * 압도적으로 많아, 어떤 폰트 메트릭 하에서도 여러 줄로 wrap 되어 단일 페이지 높이를 넘긴다.
+     * 정확한 자식 수는 실 텍스트 측정(Robolectric 실 폰트)에 의존하므로 호출측이
+     * `ephemeralPageIds.isNotEmpty()` 전제 단언으로 오버플로 성립을 스스로 확인한다 — 이 fixture
+     * 는 강제만 하고 자식 수를 약속하지 않는다.
+     */
+    fun buildOverflowingDocument(): Document {
+        val overflowingParagraph = paragraph("word ".repeat(600))
+        val singlePage = page(overflowingParagraph)
+        return Document(id = DocumentId.generate(), pages = listOf(singlePage), metadata = null)
+    }
+
     // ============================================================
     // Koin 조립 — EditorInsetSingleCountGuardTest 동형 (조립 경계 상단 KDoc 참조)
     // ============================================================
