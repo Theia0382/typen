@@ -160,6 +160,12 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
         )
     }
 
+    /**
+     * 취약성 — 3p·MIN_SCALE(0.25)·viewportHeight 1400 는 `scale·cumulative` = 1403.15 로
+     * degeneracy 판정 임계(= viewportHeight)를 3.15px 차로 겨우 벗어난 비-degenerate 경계값
+     * 근접 fixture 다. viewportHeight 나 페이지 수를 조정하면 이 여유가 소거되어 (b) pan 갈래
+     * 대신 degeneracy 갈래(문서 전체 세로 중앙 수렴, D8)로 라우팅될 수 있다.
+     */
     @Test
     fun multiPage_min_scale_first_page_not_disappeared() {
         assertZoomCenterInViewport(

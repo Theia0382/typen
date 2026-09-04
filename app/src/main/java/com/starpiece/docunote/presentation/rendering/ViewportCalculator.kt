@@ -22,8 +22,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *    height 누적.
  * 4. **cumulative content width 산출** ([computeCumulativeContentWidthPx]) -- 모든 page
  *    max width 산출.
- * 5. **첫 page height 산출** ([computeFirstPageContentHeightPx]) -- fit/center 대상인 단일
- *    (첫) page height.
+ * 5. **첫 page height 산출** ([computeFirstPageContentHeightPx]) -- fit + 첫 페이지 anchor
+ *    대상인 단일 (첫) page height. clamp 의 세로 수렴은 cumulative 를 쓴다.
  * 6. **초기 배치 transform 산출** ([computeInitialTransform]) -- fit-whole scale + 양축 중앙
  *    배치 + clamp 를 합성한 얇은 위임.
  * 7. **페이지 점프 transform 산출** ([computePageJumpTransform]) -- 대상 page 를 viewport
@@ -109,10 +109,10 @@ interface ViewportCalculator {
     /**
      * Document 의 **첫 (단일) Page** height (px) 를 산출한다.
      *
-     * fit-whole 초기 scale + 세로 중앙 offset 의 대상 높이다. cumulative 전체 높이
+     * fit-whole 초기 scale + 첫 페이지 anchor 높이의 대상이다. cumulative 전체 높이
      * ([computeCumulativeContentHeightPx]) 와 의미적으로 구분되는 1급 개념으로,
-     * fit/center 는 단일 첫 페이지 높이를, pan/padding/culling 은 cumulative 높이를
-     * 사용한다 (긴 문서 과축소 차단). 빈 pages 케이스는 0f.
+     * fit + 첫 페이지 anchor 높이 source 다 — pan/padding/culling 은 물론 clamp 의 세로
+     * 수렴도 cumulative 높이를 사용한다 (긴 문서 과축소 차단). 빈 pages 케이스는 0f.
      *
      * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.
@@ -164,8 +164,9 @@ interface ViewportCalculator {
      *
      * 최종 결과는 [constrainTransform] 을 경유한다 — 첫/마지막 page 근접 점프는 clamp 로 top-pin
      * / bottom-pin 될 수 있고, degenerate band (viewport 가 cumulative 보다 훨씬 큰 극단 축소)
-     * 에서는 clamp 자체의 세로 중앙 안전 수렴값(첫 page 기준)으로 떨어질 수 있다 — 이는 target
-     * page 와 무관한 [constrainTransform] 고유 거동이며 본 메서드가 그 계약을 그대로 상속한다.
+     * 에서는 clamp 자체의 세로 중앙 안전 수렴값(문서 전체 cumulative 기준)으로 떨어질 수 있다 —
+     * 이는 target page 와 무관한 [constrainTransform] 고유 거동이며 본 메서드가 그 계약을 그대로
+     * 상속한다.
      *
      * @param document 대상 [Document].
      * @param targetPageId 점프 대상 [PageId].

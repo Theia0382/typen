@@ -192,10 +192,10 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     /**
      * Document 의 **첫 (단일) Page** height (px) 를 산출한다.
      *
-     * fit-whole 초기 scale + 세로 중앙 offset 의 대상 높이다. cumulative 전체 높이
-     * ([computeCumulativeContentHeightPx]) 와 분리된 1급 개념으로, fit/center 는 단일
-     * 첫 페이지 높이를, pan/padding/culling 은 cumulative 높이를 사용한다 (긴 문서
-     * 과축소 차단).
+     * fit-whole 초기 scale + 첫 페이지 anchor 높이의 대상이다. cumulative 전체 높이
+     * ([computeCumulativeContentHeightPx]) 와 분리된 1급 개념으로, fit + 첫 페이지 anchor
+     * 높이 source 다 — pan/padding/culling 은 물론 clamp 의 세로 수렴도 cumulative 높이를
+     * 사용한다 (긴 문서 과축소 차단).
      *
      * Orientation convention 은 ViewportManager 전 메서드와 동일 (non-swap) — Portrait-base
      * `pageSize.heightEmu` 를 직접 사용하여 [computeCumulativeContentWidthPx] / culling 의
@@ -224,15 +224,16 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * **(a) content < viewport — 중앙 수렴:**
      * content 가 viewport 보다 작으면 content 중심을 화면 중앙 (Px, Py) 에 고정한다.
      * - X: `contentWidthPixel < visibleWidthPx` → `offsetX = (contentWidthPixel − viewportW) / 2`
-     * - Y: `cumulativeContentHeightPx < viewportH` → `offsetY = (firstPageHeightPx − viewportH) / 2`
+     * - Y: `cumulativeContentHeightPx < viewportH` → `offsetY = (cumulativeContentHeightPx − viewportH) / 2`
      *
      * **★Y 축 판정 임계값 = raw viewportH (scale 무관):** 중앙 수렴 **판정 (조건) 기준** 은
      * cumulative 전체 높이 vs raw viewportH (scale-독립 — 누적이 viewportH 보다 크면 항상 (b)
-     * pan regime, 멀티페이지 세로 스크롤 무차단), **수렴 (값) 대상** 은 단일 (첫) 페이지 높이
-     * (진입 fit-whole 에서 첫 페이지를 세로 중앙에 둠) 다. (b) regime 에서 `viewportH ≤
-     * cumulative < viewportH/scale` (scale<1) 인 degenerate band 는 maxOffsetY < minOffsetY 가
-     * 되므로 세로 중앙으로 안전 수렴시킨다. X 축은 vertical-scroll 모델에서 단일 = cumulative
-     * width (max 단일값) 라 분기 불필요 (`visibleWidthPx` 비교 유지).
+     * pan regime, 멀티페이지 세로 스크롤 무차단), **수렴 (값) 대상** 은 문서 전체 cumulative 의
+     * 세로 중앙(밴드 경계에서 연속, [TransformState.pageVerticalCenterOffsetY] 위임) 이다.
+     * (b) regime 에서 `viewportH ≤ cumulative < viewportH/scale` (scale<1) 인 degenerate band 는
+     * maxOffsetY < minOffsetY 가 되므로 문서 전체 세로 중앙으로 안전 수렴시킨다. X 축은
+     * vertical-scroll 모델에서 단일 = cumulative width (max 단일값) 라 분기 불필요
+     * (`visibleWidthPx` 비교 유지).
      *
      * **(b) content ≥ viewport — pan 경계 (forward 모델 역유도):**
      * content 의 양 끝 edge 가 viewport 양 끝 edge 를 넘어 스크롤되지 않도록 pivot 항을 반영한
@@ -261,7 +262,6 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         }
 
         val cumulativeContentHeightPx = computeCumulativeContentHeightPx(document, dpi)
-        val firstPageContentHeightPx = computeFirstPageContentHeightPx(document, dpi)
         val contentWidthPixel = computeCumulativeContentWidthPx(document, dpi)
 
         val clampedScale = transformState.scale.coerceIn(
@@ -280,7 +280,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         // 가시 영역 content 치수 = [TransformState.visibleSize] (viewport / scale) 단일 산출점 소비
         //   (INV-C). clamp 된 [rescaled] 의 scale 을 권위로 양축 동시 산출하며, IntSize →
         //   Float unwrap 은 presentation 잔류 (Domain 순수성, DIP).
-        val (visibleWidthPx, visibleHeightPx) = rescaled.visibleSize(viewportWidthPx, viewportHeightPx)
+        val (visibleWidthPx, _) = rescaled.visibleSize(viewportWidthPx, viewportHeightPx)
         // (Px, Py) = ViewportPivot.center(viewportSize) 직접 소비 (단일 SSoT) — 사전 추출 local /2f 우회 제거.
         val pivotCenter = ViewportPivot.center(viewportSize)
         val pivotX = pivotCenter.x
@@ -296,15 +296,21 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         }
 
         // Y 축: 판정은 cumulative vs raw viewportHeightPx (scale 무관 — 멀티페이지 스크롤 무차단),
-        // 수렴 값은 단일 첫 페이지 (세로 중앙).
-        val verticalCenterOffsetY = (firstPageContentHeightPx - viewportHeightPx) / 2f
+        // 수렴 값은 문서 전체(cumulative 구간)의 세로 중앙 — TransformState.pageVerticalCenterOffsetY
+        // 위임(세로 중앙 산식 사본 0, 이전 단일-첫-페이지 상수는 소거).
+        val verticalCenterOffsetY = TransformState.pageVerticalCenterOffsetY(
+            pageTopPx = 0f,
+            pageHeightPx = cumulativeContentHeightPx,
+            viewportHeightPx = viewportHeightPx
+        )
         val constrainedOffsetY = if (cumulativeContentHeightPx < viewportHeightPx) {
             verticalCenterOffsetY
         } else {
             val minOffsetY = pivotY * (1f - scale) / scale
             val maxOffsetY = cumulativeContentHeightPx - (viewportHeightPx - pivotY * (1f - scale)) / scale
             // degeneracy guard: band `viewportHeightPx ≤ cumulative < viewportHeightPx/scale`
-            // (scale<1) 에서 maxOffsetY < minOffsetY (coerceIn 인자 역순) → 세로 중앙으로 안전 수렴.
+            // (scale<1) 에서 maxOffsetY < minOffsetY (coerceIn 인자 역순) → 문서 전체 세로 중앙
+            // (경계 연속)으로 안전 수렴.
             if (minOffsetY > maxOffsetY) {
                 verticalCenterOffsetY
             } else {

@@ -527,20 +527,20 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * T6-Y-multipage — 멀티페이지 저배율에서 Y 가 첫 페이지 중앙 으로 PIN 되지 않고 하위
+     * T6-Y-multipage — 멀티페이지 저배율에서 Y 가 문서 전체 중앙 으로 PIN 되지 않고 하위
      * 페이지로 pan-down 가능함을 봉인한다. 중앙 수렴 **판정 기준** 이 cumulative 전체 높이 vs
      * raw viewportH (scale 무관, UDQ-6 (b)) 이므로, cumulative ≥ viewportH 인 멀티페이지는
      * 모든 scale 에서 (b) pan regime 으로 진입해 세로 스크롤이 차단되지 않는다.
      *
      * 2-page A4 (cumulative 3741.73 px), viewport 2000×1000, scale = 0.5: cumulative 3741.73 ≥
      * viewportH 1000 → (b) pan. 큰 양수 offsetY 가 maxOffsetY (page 2 bottom edge) 로 clamp
-     * 되며, 이는 단일 페이지 중앙 (435.43) 보다 훨씬 큼 → page 2 reachable.
+     * 되며, 이는 문서 전체 중앙 (1370.87) 보다 훨씬 큼 → page 2 reachable.
      */
     @Test
     fun `constrainTransform allows pan-down to lower pages at low zoom multipage`() {
         val document = buildTwoPagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val singlePageCenterY = 435.43307f // (firstPage − viewportH)/2 — PIN 되면 안 되는 값.
+        val documentCenterY = 1370.8661f // (cumulative − viewportH)/2 — PIN 되면 안 되는 값.
 
         val pannedDown = viewportManager.constrainTransform(
             document = document,
@@ -559,30 +559,31 @@ class ViewportManagerTest : BaseTest() {
         val expectedMaxOffsetY =
             cumulativeHeightPx - (viewportSize.height.toFloat() - py * (1f - scale)) / scale
         assertThat(kotlin.math.abs(pannedDown.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
-        // 핵심: 단일 페이지 중앙 (435.43) 으로 PIN 되지 않고 하위 페이지로 전진 (offsetY 훨씬 큼).
-        assertThat(pannedDown.offsetY).isGreaterThan(singlePageCenterY)
+        // 핵심: 문서 전체 중앙 (1370.87) 으로 PIN 되지 않고 하위 페이지로 전진 (offsetY 훨씬 큼).
+        assertThat(pannedDown.offsetY).isGreaterThan(documentCenterY)
     }
 
     /**
      * T6-Y-multipage-minscale (UDQ-6 (b) scale-독립 + degeneracy guard) — MIN_SCALE 저배율에서
      * 중앙 수렴 판정이 raw viewportH 기준 (scale 무관) 임을 봉인하고, (b) regime 의 degenerate
-     * band (`viewportH ≤ cumulative < viewportH/scale`) 가 `coerceIn` crash 없이 세로 중앙으로
-     * 안전 수렴함을 가드한다.
+     * band (`viewportH ≤ cumulative < viewportH/scale`) 가 `coerceIn` crash 없이 문서 전체
+     * 세로 중앙으로 안전 수렴함을 가드한다.
      *
      * 2-page A4 (cumulative 3741.73 px), viewport 2000×1000, scale = MIN_SCALE (0.25):
      * - 판정: cumulative 3741.73 ≥ viewportH 1000 → (b) pan regime (scale 무관 — 폐기된
      *   `< visibleHeightPx` (= 4000) 였다면 중앙 regime 으로 잘못 라우팅).
      * - (b) 산식: minOffsetY = Py·(1−scale)/scale = 1500, maxOffsetY = cumulative −
      *   (viewportH − Py·(1−scale))/scale = 1241.73 → minOffsetY > maxOffsetY (degenerate).
-     *   가드 없으면 `coerceIn(1500, 1241.73)` IllegalArgumentException. 가드로 세로 중앙
-     *   (435.43) 안전 수렴 (scale 0.25 에서 scaled content 935.4 < viewportH → 전체 가시,
-     *   중앙이 기하학적 정답).
+     *   가드 없으면 `coerceIn(1500, 1241.73)` IllegalArgumentException. 가드로 문서 전체
+     *   세로 중앙 `(cumulative − viewportH)/2` = (3741.73 − 1000)/2 = 1370.87 안전 수렴
+     *   (scale 0.25 에서 scaled content 935.4 < viewportH → 전체 가시, 문서 전체 중앙이
+     *   기하학적 정답).
      */
     @Test
     fun `constrainTransform converges to vertical center at min scale degenerate band multipage`() {
         val document = buildTwoPagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
-        val singlePageCenterY = 435.43307f // (firstPage − viewportH)/2.
+        val documentCenterY = 1370.8661f // (cumulative − viewportH)/2 = (3741.7322 − 1000)/2.
 
         // 가드 없으면 coerceIn(min>max) 가 던지므로, 이 호출이 예외 없이 반환되는 것 자체가 가드 봉인.
         val constrained = viewportManager.constrainTransform(
@@ -596,8 +597,8 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        // degenerate band → 세로 중앙 안전 수렴 (입력 큰 offsetY 와 무관).
-        assertThat(kotlin.math.abs(constrained.offsetY - singlePageCenterY)).isLessThan(0.01f)
+        // degenerate band → 문서 전체 세로 중앙 안전 수렴 (입력 큰 offsetY 와 무관).
+        assertThat(kotlin.math.abs(constrained.offsetY - documentCenterY)).isLessThan(0.01f)
     }
 
     // ==============================
@@ -690,13 +691,13 @@ class ViewportManagerTest : BaseTest() {
      * viewport 2000×2000(Py=1000), scale=0.25: minOffsetY = Py·(1−scale)/scale = 3000,
      * maxOffsetY = cumulative − (viewportH − Py·0.75)/scale = 5612.598 − (2000−750)/0.25 =
      * 5612.598 − 5000 = 612.598 → minOffsetY(3000) > maxOffsetY(612.598) = degenerate.
-     * 세로 중앙 수렴값 = (firstPageHeightPx − viewportH)/2 = (1870.866 − 2000)/2 = −64.567.
+     * 세로 중앙 수렴값 = (cumulativeHeightPx − viewportH)/2 = (5612.598 − 2000)/2 = 1806.299.
      */
     @Test
     fun `constrainTransform converges to vertical center at degenerate band threepage`() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 2000)
-        val expectedCenterY = -64.567f
+        val expectedCenterY = 1806.299f
 
         val constrained = viewportManager.constrainTransform(
             document = document,
@@ -706,6 +707,158 @@ class ViewportManagerTest : BaseTest() {
         )
 
         assertThat(kotlin.math.abs(constrained.offsetY - expectedCenterY)).isLessThan(0.01f)
+    }
+
+    // ==============================
+    // D8 — 축소 degeneracy 밴드 수렴값 = 문서 전체 세로 중앙 (신설 (a)~(d)).
+    //
+    // constrainTransform 의 Y 축 수렴값이 (D8 이전) 단일 첫 페이지 중앙에서 문서 전체
+    // cumulative 세로 중앙으로 바뀐 것을 raw 갈래(외곽 판정)·경계 연속·D8 위임 등가 세 각도로
+    // 봉인한다. threepage-degeneracy(위)·min-scale-degenerate(T6) 는 이미 리터럴을 갱신했다.
+    // ==============================
+
+    /**
+     * 신설 (a) 축소 degeneracy 전량 가시·대칭 여백 (D8=A) — 2페이지 A4, 극저배율 degenerate
+     * band 에서 offsetY 가 문서 전체 세로 중앙([TransformState.pageVerticalCenterOffsetY]
+     * 위임값)으로 수렴하고, 문서 `[0, cumulative]` 전량이 화면 안에 상하 대칭 여백으로
+     * 들어온다(§2.2.4 「전량 가시」).
+     *
+     * 2p A4 (cumulative 3741.7322), viewport 2000×1000(Py=500), scale=0.25 — degenerate.
+     * offsetY = (3741.7322 − 1000)/2 = 1370.8661. content(0,0)·(0,3741.7322) 를 pivot 반영
+     * `contentToScreen` 으로 투영하면 screenY = 32.283 / 967.717 — 둘 다 `[0, 1000]` 안
+     * (전량 가시) + 상하 여백 32.283 대칭(1000 − 967.717 = 32.283).
+     */
+    @Test
+    fun `constrainTransform degenerate band shows whole document with symmetric screen margin`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
+            document,
+            CoordinateSystem.DEFAULT_DPI
+        )
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(constrained.offsetY - 1370.8661f)).isLessThan(0.01f)
+
+        val pivotX = viewportSize.width.toFloat() / 2f
+        val pivotY = viewportSize.height.toFloat() / 2f
+        val (_, screenTop) = constrained.contentToScreen(0f, 0f, pivotX, pivotY)
+        val (_, screenBottom) = constrained.contentToScreen(0f, cumulativeHeightPx, pivotX, pivotY)
+
+        assertThat(kotlin.math.abs(screenTop - 32.283f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(screenBottom - 967.717f)).isLessThan(0.01f)
+        // 전량 가시 + 상하 여백 대칭 (상단 여백 = viewportH − 하단 위치).
+        assertThat(
+            kotlin.math.abs(screenTop - (viewportSize.height.toFloat() - screenBottom))
+        ).isLessThan(0.01f)
+    }
+
+    /**
+     * 신설 (b) 경계 연속 (D8=A) — degeneracy 판정 임계 `s·cumulative = viewportH` 양쪽에서
+     * clamp 결과가 불연속 없이 이어진다(§2.2.4 「경계 연속」).
+     *
+     * 2p A4 (cumulative 3741.7322), scale=0.25 → `s·cumulative` = 935.4331.
+     * - viewportH 935 (비-degenerate, `s·cumulative` 935.4331 ≥ 935): min = Py(1−s)/s =
+     *   1402.5, max = cumulative − (viewportH − Py(1−s))/s = 1404.2322. 합법 출발 offsetY
+     *   1403.15(범위 안) → clamp 항등 → **1403.15**.
+     * - viewportH 936 (degenerate, `s·cumulative` 935.4331 < 936): 문서 전체 세로 중앙
+     *   `(cumulative − 936)/2` = **1402.8661**(입력 offsetY 무관).
+     * 두 결과 차 = |1403.15 − 1402.8661| = 0.2839 < 1.0 — 경계에서 불연속 없음.
+     */
+    @Test
+    fun `constrainTransform is continuous across degenerate band boundary`() {
+        val document = buildTwoPagePortraitA4Document()
+
+        val nonDegenerate = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 1403.15f),
+            viewportSize = IntSize(width = 2000, height = 935),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val degenerate = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f),
+            viewportSize = IntSize(width = 2000, height = 936),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(nonDegenerate.offsetY - 1403.15f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(degenerate.offsetY - 1402.8661f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(nonDegenerate.offsetY - degenerate.offsetY)).isLessThan(1.0f)
+    }
+
+    /**
+     * 신설 (c) raw 갈래 멀티페이지 (D8=A) — outer 판정 `cumulativeContentHeightPx <
+     * viewportHeightPx`(scale 무관, raw 갈래)로 즉시 수렴하는 멀티페이지 케이스에서도 문서
+     * 전체 세로 중앙 + 상하 대칭 여백을 봉인한다(§2.2.3 (iii)).
+     *
+     * 2p A4 (cumulative 3741.7322), viewport 2000×4000, scale=1.0 — cumulative(3741.7322) <
+     * viewportH(4000) → raw 갈래. offsetY = (3741.7322 − 4000)/2 = **−129.1339**. scale=1
+     * 이라 pivot 항이 소거 — 상단 여백 = −offsetY, 하단 여백 = viewportH − (cumulative −
+     * offsetY), 둘 다 129.1339(대칭).
+     */
+    @Test
+    fun `constrainTransform raw branch multipage converges to document center with symmetric margin`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 4000)
+        val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
+            document,
+            CoordinateSystem.DEFAULT_DPI
+        )
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 1f, offsetX = 0f, offsetY = 999_999f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(constrained.offsetY - (-129.1339f))).isLessThan(0.01f)
+        val topMargin = -constrained.offsetY
+        val bottomMargin = viewportSize.height.toFloat() - (cumulativeHeightPx - constrained.offsetY)
+        assertThat(kotlin.math.abs(topMargin - bottomMargin)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(topMargin - 129.1339f)).isLessThan(0.01f)
+    }
+
+    /**
+     * 신설 (d) 위임 등가 (R25) — [constrainTransform] 의 degeneracy 수렴값과
+     * [TransformState.pageVerticalCenterOffsetY] 를 **양쪽 production 경로 직접 대조**로
+     * 봉인한다 — 향후 어느 한쪽만 바뀌면 이 leg 이 갈라진다(함수 재호출로 기대를 만드는
+     * replica 가 아니라, 서로 다른 두 production 진입점의 교차 검증).
+     *
+     * 2p A4·vp 2000×1000·s 0.25(퇴화 갈래) — `constrainTransform` 결과 offsetY 는
+     * `pageVerticalCenterOffsetY(0f, cumulative, 1000f)` 와 정확히 같고, 둘 다 1370.8661 이다
+     * (리터럴 교차).
+     */
+    @Test
+    fun `constrainTransform degenerate convergence matches pageVerticalCenterOffsetY delegation`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
+            document,
+            CoordinateSystem.DEFAULT_DPI
+        )
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val delegated = TransformState.pageVerticalCenterOffsetY(
+            pageTopPx = 0f,
+            pageHeightPx = cumulativeHeightPx,
+            viewportHeightPx = viewportSize.height.toFloat()
+        )
+
+        assertThat(kotlin.math.abs(constrained.offsetY - delegated)).isLessThan(0.001f)
+        assertThat(kotlin.math.abs(constrained.offsetY - 1370.8661f)).isLessThan(0.01f)
     }
 
     // ==============================
@@ -1259,7 +1412,7 @@ class ViewportManagerTest : BaseTest() {
 
     /**
      * ②-c 저배율 중간 page 점프 → degenerate band(§2.3.4) 폴백. target page 와 무관하게
-     * [constrainTransform] 자체의 세로 중앙 안전 수렴값(첫 page 기준)으로 떨어진다 — clamp SSoT
+     * [constrainTransform] 자체의 세로 중앙 안전 수렴값(문서 전체 기준)으로 떨어진다 — clamp SSoT
      * 경유(C1/C6)의 그대로 상속 계약이다. 리터럴은 `constrainTransform converges to vertical
      * center at degenerate band threepage`(T5, 동일 fixture·viewport·scale)의 기지값을 재사용
      * (독립 오라클).
@@ -1269,7 +1422,7 @@ class ViewportManagerTest : BaseTest() {
         val document = buildThreePagePortraitA4Document()
         val middlePageId = document.pages[1].id
         val viewportSize = IntSize(width = 2000, height = 2000)
-        val expectedOffsetY = -64.567f
+        val expectedOffsetY = 1806.299f
 
         val jumped = viewportManager.computePageJumpTransform(
             document = document,
@@ -1792,16 +1945,18 @@ class ViewportManagerTest : BaseTest() {
 
     /**
      * ⑬ 사각지대 (a) — 1페이지 문서(cumulative < viewportH) 에서 정렬 raw 값과 무관하게
-     * [constrainTransform] 의 세로 중앙 안전 수렴값 `(firstPageH − viewportH)/2` 로 강제
+     * [constrainTransform] 의 세로 중앙 안전 수렴값 `(cumulativeH − viewportH)/2` 로 강제
      * 수렴한다(방침 10). 이 leg 와 ④ 가 함께 "구현이 [constrainTransform] 을 실제로 경유하는가"
-     * 를 판별한다 — no-op 구현은 raw(0) 를 그대로 반환해 이 leg 에서 GREEN 이 아니다.
+     * 를 판별한다 — no-op 구현은 raw(0) 를 그대로 반환해 이 leg 에서 GREEN 이 아니다. 1페이지
+     * 문서는 cumulative == firstPage 라 리터럴이 D8 이전과 bit-동일하다(우연 — §2.2.4 1페이지
+     * 불변). 오라클을 [computeFirstPageContentHeightPx] 재호출로 만들면 D8 이후 그 호출은
+     * 프로덕션 수렴 산식(cumulative 입력)의 replica 가 아니므로 리터럴 단독 단언으로 고정한다.
      */
     @Test
     fun `computeBringIntoViewTransform converges to vertical center fallback for single page degenerate band`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 3000)
-        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(document, CoordinateSystem.DEFAULT_DPI)
-        val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
+        val expectedOffsetY = -564.567f
 
         val result = viewportManager.computeBringIntoViewTransform(
             document = document,
@@ -1813,20 +1968,19 @@ class ViewportManagerTest : BaseTest() {
         )
 
         assertThat(kotlin.math.abs(result.offsetY - expectedOffsetY)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(expectedOffsetY - (-564.567f))).isLessThan(0.01f)
     }
 
     /**
      * ⑬ 사각지대 (b) — 2페이지 문서 + scale 0.5 degeneracy band
-     * (`viewportH ≤ cumulative < viewportH/scale`) 에서도 동일 안전 수렴값으로 강제 수렴한다
-     * (수렴값은 첫 page 기준이라 page 수·scale 과 무관 — (a) 와 동일 상수).
+     * (`viewportH ≤ cumulative < viewportH/scale`) 에서도 [constrainTransform] 의 세로 중앙
+     * 안전 수렴값 `(cumulativeH − viewportH)/2` 로 강제 수렴한다 — 두 leg 상수가 갈린다
+     * (370.87 vs −564.57): 수렴값이 문서 높이(cumulative)에 의존함을 판별한다.
      */
     @Test
     fun `computeBringIntoViewTransform converges to vertical center fallback for two page scale half degenerate band`() {
         val document = buildTwoPagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 3000)
-        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(document, CoordinateSystem.DEFAULT_DPI)
-        val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
+        val expectedOffsetY = 370.8661f
 
         val result = viewportManager.computeBringIntoViewTransform(
             document = document,
@@ -1838,7 +1992,6 @@ class ViewportManagerTest : BaseTest() {
         )
 
         assertThat(kotlin.math.abs(result.offsetY - expectedOffsetY)).isLessThan(0.01f)
-        assertThat(kotlin.math.abs(expectedOffsetY - (-564.567f))).isLessThan(0.01f)
     }
 
     /**

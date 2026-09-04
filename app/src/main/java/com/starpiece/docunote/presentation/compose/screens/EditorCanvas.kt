@@ -153,7 +153,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + 축별 pan boundary clamp — 단일 구간이 아니라 축마다
  *    2-regime 분기다: X 축은 `contentWidthPx < visibleWidthPx` 이면 중앙 고정, 아니면 forward
  *    모델 역유도 pan 범위로 clamp. Y 축은 `cumulativeContentHeightPx < viewportHeightPx` (scale
- *    무관 판정)이면 첫 페이지 세로 중앙 고정, 아니면 동형 pan 범위로 clamp. 상세 산식은
+ *    무관 판정)이면 문서 전체 세로 중앙 고정, 아니면 동형 pan 범위로 clamp. 상세 산식은
  *    [com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.constrainTransform] 위임.
  *    이 gesture cascade 는 [ViewportCalculator.constrainTransform] 의 유일한 호출 경로가 아니다 —
  *    문서·viewport 기하 변화(문서 축소 등) 시 본 Composable 이 별도 재-clamp write effect 로
@@ -599,13 +599,13 @@ fun EditorCanvas(
     }
 
     // 재-clamp write effect — 문서·viewport 기하 변화 시 transform 을 clamp 밴드 안으로 정정 (renderer Spec §11.9.1).
-    //   키 = clamp 밴드 산출 입력의 완전집합 4개 (ViewportManager 의 밴드 3산출 + viewportSize 와 1:1).
+    //   키 = clamp 밴드 산출 입력의 완전집합 3개 (cumulative 2산출 + viewportSize 와 1:1).
     //   transformState 는 키가 아니다 — 제스처·center·pageJump write 는 effect 를 재발화시키지 않는다 (120Hz).
     //   userHasTransformed 는 읽지도 쓰지도 않는다 — 재-clamp 는 사용자 조작 여부와 무관한 기하 정합이다.
     //   CenterTrigger/shouldCenter 는 재사용 불가(세로 기하 미보유 + !userHasTransformed 게이트) →
     //   별도 키·무술어 effect 로 분리한다.
-    LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, firstPageContentHeightPx, viewportSize) {
-        // center 전례(:514-523)와 동형의 직접 set — 콜백(onViewportTransform) 미경유 (self-trip 차단).
+    LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize) {
+        // center 전례(:566-599)와 동형의 직접 set — 콜백(onViewportTransform) 미경유 (self-trip 차단).
         transformState = currentViewportCalculator.constrainTransform(
             document = currentDocument,
             transformState = transformState,

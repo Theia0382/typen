@@ -30,7 +30,7 @@ import org.robolectric.RobolectricTestRunner
  * (idempotent)``) 와의 차이:
  *
  * 1. 기존 테스트는 **정상 입력 1 점**(scale=1.5, offset=0)의 scale 보존만 재는 단일 leg 다.
- *    본 클래스는 **X 2분기(중앙 수렴 / pan 경계) × Y 3분기(첫 페이지 중앙 / degenerate band /
+ *    본 클래스는 **X 2분기(중앙 수렴 / pan 경계) × Y 3분기(문서 전체 중앙(단일 페이지 fixture 라 값 동일) / degenerate band /
  *    pan 경계) regime 매트릭스** 6 leg 를 각각 재현한다.
  * 2. 기존 테스트는 scale clamp 경계를 다루지 않는다. 본 클래스는 `MIN_SCALE`(0.25)·`MAX_SCALE`
  *    (4.0) **정확한 경계값**에서도 재는 2 leg 를 추가한다(단, [TransformState] 의 `init` invariant
@@ -73,24 +73,24 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
      *
      * | # | X | Y | scale |
      * |---|---|---|---|
-     * | 1 | 중앙 수렴 | 첫 페이지 중앙 | 1.0 |
+     * | 1 | 중앙 수렴 | 문서 전체 중앙(단일 페이지 fixture 라 값 동일) | 1.0 |
      * | 2 | 중앙 수렴 | degenerate band | 0.5 |
      * | 3 | 중앙 수렴 | pan 경계 | 1.0 |
-     * | 4 | pan 경계 | 첫 페이지 중앙 | 1.0 |
+     * | 4 | pan 경계 | 문서 전체 중앙(단일 페이지 fixture 라 값 동일) | 1.0 |
      * | 5 | pan 경계 | degenerate band | 0.5 |
      * | 6 | pan 경계 | pan 경계 | 1.0 |
      * | 7 (scale 경계) | pan 경계 | pan 경계 | 0.25 (MIN_SCALE) |
-     * | 8 (scale 경계) | pan 경계 | 첫 페이지 중앙 | 4.0 (MAX_SCALE) |
+     * | 8 (scale 경계) | pan 경계 | 문서 전체 중앙(단일 페이지 fixture 라 값 동일) | 4.0 (MAX_SCALE) |
      */
 
     @Test
-    fun `regime 1 -- X 중앙 수렴 Y 첫 페이지 중앙 -- 이중 적용 동치`() {
+    fun `regime 1 -- X 중앙 수렴 Y 문서 전체 중앙(단일 페이지 fixture 라 값 동일) -- 이중 적용 동치`() {
         val document = buildDocument(widthPx = 800, heightPx = 300)
         val viewportSize = IntSize(width = 2000, height = 2000)
         val input = TransformState(scale = 1.0f, offsetX = -100f, offsetY = -100f)
 
         // X: content(800) < viewport(2000) → 중앙 수렴 (800-2000)/2 = -600.
-        // Y: cumulative(300) < viewport(2000) → 첫 페이지 중앙 (300-2000)/2 = -850.
+        // Y: cumulative(300) < viewport(2000) → 문서 전체 중앙(단일 페이지 fixture 라 값 동일) (300-2000)/2 = -850.
         assertRegime(document, viewportSize, input, expectedOffsetX = -600f, expectedOffsetY = -850f, expectedScale = 1.0f)
     }
 
@@ -102,7 +102,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
 
         // X: visibleW=2000/0.5=4000, content(500)<4000 → 중앙 수렴 (500-2000)/2 = -750.
         // Y: minOffsetY=400*0.5/0.5=400, maxOffsetY=1200-(800-400*0.5)/0.5=1200-1200=0
-        //    → min(400) > max(0) → degenerate → 첫 페이지 중앙 (1200-800)/2 = 200.
+        //    → min(400) > max(0) → degenerate → 문서 전체 중앙(단일 페이지 fixture 라 값 동일) (1200-800)/2 = 200.
         assertRegime(document, viewportSize, input, expectedOffsetX = -750f, expectedOffsetY = 200f, expectedScale = 0.5f)
     }
 
@@ -119,14 +119,14 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
     }
 
     @Test
-    fun `regime 4 -- X pan 경계 Y 첫 페이지 중앙 -- 이중 적용 동치`() {
+    fun `regime 4 -- X pan 경계 Y 문서 전체 중앙(단일 페이지 fixture 라 값 동일) -- 이중 적용 동치`() {
         val document = buildDocument(widthPx = 2000, heightPx = 300)
         val viewportSize = IntSize(width = 800, height = 2000)
         val input = TransformState(scale = 1.0f, offsetX = 9999f, offsetY = 50f)
 
         // X: visibleW=800, content(2000)≥800 → pan, minOffsetX=0, maxOffsetX=2000-800=1200 →
         //    excessive offsetX 클램프 1200.
-        // Y: cumulative(300)<viewport(2000) → 첫 페이지 중앙 (300-2000)/2 = -850.
+        // Y: cumulative(300)<viewport(2000) → 문서 전체 중앙(단일 페이지 fixture 라 값 동일) (300-2000)/2 = -850.
         assertRegime(document, viewportSize, input, expectedOffsetX = 1200f, expectedOffsetY = -850f, expectedScale = 1.0f)
     }
 
@@ -140,7 +140,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         //    minOffsetX=200*0.5/0.5=200, maxOffsetX=1000-(400-200*0.5)/0.5=1000-600=400 →
         //    excessive offsetX 클램프 400.
         // Y: minOffsetY=400*0.5/0.5=400, maxOffsetY=1200-(800-400*0.5)/0.5=1200-1200=0
-        //    → degenerate → 첫 페이지 중앙 (1200-800)/2 = 200.
+        //    → degenerate → 문서 전체 중앙(단일 페이지 fixture 라 값 동일) (1200-800)/2 = 200.
         assertRegime(document, viewportSize, input, expectedOffsetX = 400f, expectedOffsetY = 200f, expectedScale = 0.5f)
     }
 
@@ -186,7 +186,7 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
         // X: visibleW=1000/4=250, content(500)≥250 → pan, pivotX=500,
         //    minOffsetX=500*(1-4)/4=-375, maxOffsetX=500-(1000-500*(-3))/4=500-625=-125 →
         //    excessive offsetX 클램프 -125.
-        // Y: cumulative(500)<viewport(1000, raw — scale 무관) → 첫 페이지 중앙 (500-1000)/2=-250.
+        // Y: cumulative(500)<viewport(1000, raw — scale 무관) → 문서 전체 중앙(단일 페이지 fixture 라 값 동일) (500-1000)/2=-250.
         assertRegime(
             document,
             viewportSize,
@@ -194,6 +194,62 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
             expectedOffsetX = -125f,
             expectedOffsetY = -250f,
             expectedScale = TransformState.MAX_SCALE
+        )
+    }
+
+    // ============================================================
+    // D8 — 축소 degeneracy 밴드 수렴값(문서 전체 세로 중앙)의 이중 적용 동치 (신설 (e)).
+    //
+    // regime 1~8 은 전건 단일 페이지 fixture([buildDocument]) 라 D8 이 바꾼 멀티페이지 수렴값
+    // 산식을 실측하지 못한다(단일 페이지는 cumulative == firstPage 라 값이 우연히 같다). 아래
+    // 2 leg 은 2페이지 A4 fixture 로 퇴화 갈래·raw 갈래 각각에서 f(f(x)) == f(x) 를 실측하며,
+    // 기대값은 `ViewportManagerTest`의 D8 신설 (a)·(c) 리터럴과 교차한다(함수 재호출로 기대를
+    // 만들지 않는다 — 독립 오라클).
+    // ============================================================
+
+    /**
+     * 신설 (e)-① 퇴화 갈래(scale-dependent degenerate band) 멱등 — 2p A4(cumulative
+     * 3741.7322), viewport 2000×1000, scale=0.25. 수렴값 = (3741.7322−1000)/2 = 1370.8661
+     * (`ViewportManagerTest`
+     * `constrainTransform degenerate band shows whole document with symmetric screen margin`
+     * (a) 리터럴과 교차). `once` 가 이미 수렴 상수이므로 `twice` 는 그대로 항등이어야 한다.
+     */
+    @Test
+    fun `regime 9 -- 퇴화 갈래 문서 전체 중앙 수렴값 -- 이중 적용 동치`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val input = TransformState(scale = 0.25f, offsetX = 0f, offsetY = 999_999f)
+
+        assertRegime(
+            document,
+            viewportSize,
+            input,
+            expectedOffsetX = -338.58267f,
+            expectedOffsetY = 1370.8661f,
+            expectedScale = 0.25f
+        )
+    }
+
+    /**
+     * 신설 (e)-② raw 갈래(`cumulativeContentHeightPx < viewportHeightPx`, scale 무관) 멱등 —
+     * 2p A4(cumulative 3741.7322), viewport 2000×4000, scale=1.0. 수렴값 =
+     * (3741.7322−4000)/2 = −129.1339 (`ViewportManagerTest`
+     * `constrainTransform raw branch multipage converges to document center with symmetric margin`
+     * (c) 리터럴과 교차).
+     */
+    @Test
+    fun `regime 10 -- raw 갈래 문서 전체 중앙 수렴값 -- 이중 적용 동치`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 4000)
+        val input = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 999_999f)
+
+        assertRegime(
+            document,
+            viewportSize,
+            input,
+            expectedOffsetX = -338.58267f,
+            expectedOffsetY = -129.1339f,
+            expectedScale = 1.0f
         )
     }
 
@@ -265,5 +321,28 @@ class ConstrainTransformIdempotencyGuardTest : BaseTest() {
             ephemeralPageIds = emptyList()
         )
         return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    /**
+     * A4 portrait 2 PermanentPage Document 빌드 helper — regime 9·10(D8 신설 (e))의 멀티페이지
+     * 수렴값 fixture. `ViewportManagerTest.buildTwoPagePortraitA4Document` 와 동형(A4 +
+     * `DEFAULT_40MM` margin) — 두 파일이 같은 fixture 로 같은 리터럴을 교차 검증한다.
+     */
+    private fun buildTwoPagePortraitA4Document(): Document {
+        fun buildPage(): PermanentPage {
+            val run = Run(id = RunId.generate(), text = "", format = SimpleTextFormat().toTextFormat())
+            val paragraph = Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(), runs = listOf(run))
+            return PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings(
+                    pageSize = PageSize.A4,
+                    margins = PageMargins.DEFAULT_40MM
+                ),
+                overlays = emptyList(),
+                flow = TextFlow(paragraphs = listOf(paragraph)),
+                ephemeralPageIds = emptyList()
+            )
+        }
+        return Document(id = DocumentId.generate(), pages = listOf(buildPage(), buildPage()), metadata = null)
     }
 }
