@@ -3352,7 +3352,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 | 트리거 | 처분 |
 |---|---|
 | **다음 dispatch** | §24.4 파생 규칙의 `null` 갈래로 자동 소거된다 — tap(`MoveCursor`) · 타이핑(`InsertText`) · 툴바 서식(`ApplyTextFormat`) · Undo / Redo 가 모두 여기 낙하한다. 서식 적용은 메뉴만 닫히고 selection 은 유지된다 |
-| **Popup 밖 tap / back** | 메뉴만 닫고 selection 은 유지한다. back 은 메뉴가 떠 있을 때만 소비되므로 메뉴가 없을 때의 기존 back 동작은 보존된다. 밖 tap 이 본문 텍스트 위였다면 그 tap 이 내는 `MoveCursor` 가 selection 을 collapse 시키는 것이고, Popup dismiss 만 일어난 경우에는 selection 이 남는다 |
+| **Popup 밖 tap / back** | 메뉴만 닫고 selection 은 유지한다. back 은 메뉴가 떠 있을 때만 소비되므로 메뉴가 없을 때의 기존 back 동작은 보존된다. 소거 경로 자체는 selection 을 건드리지 않는다 — 밖 tap 이 본문까지 전달되어 `MoveCursor` 를 냈다면 collapse 는 그 명령의 결과이고, Popup 이 밖 tap 을 소비해 dismiss 만 일어났다면 selection 은 남는다 |
 | **element 선택 전이** | 도형·이미지 선택이 성립하면 `collapseSelectionIfActive()` 를 호출한다 — 텍스트 메뉴 신호와 element 메뉴 신호가 동시에 non-null 로 지속하는 상태를 만들지 않는다 |
 | **`InputMode` 전환** | 전환 **방향 불문** `collapseSelectionIfActive()` 를 호출한다. 실행층이 모드 무관이므로(§24.1) 비-`TextInput` 모드에서 만들어진 보이지 않는 선택이 `TextInput` 복귀 시 메뉴와 함께 나타나는 상태를 막기 위해 돌아올 때도 소거한다 |
 | **외부 문서 설치** | `setDocument` 가 신호를 dismiss 한다 — 문서 교체로 stale 해진 신호가 새 문서로 넘어가지 않는다(§11.2 의 세 진입점 공통 위임 대상) |
