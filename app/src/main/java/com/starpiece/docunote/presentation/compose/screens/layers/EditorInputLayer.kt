@@ -1428,7 +1428,11 @@ private suspend fun AwaitPointerEventScope.runTapPath(
 /**
  * Touch tap 의 content pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
- * EditorInputLayer(tap 경로) 가 흡수한다.
+ * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖(hit == null) tap 은 [EditorCommand.MoveCursor]
+ * 를 dispatch 하지 않는 대신 [EditorViewModel.collapseSelectionIfActive] 를 호출해 비-collapsed
+ * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거한다(여백 tap = 소거 트리거).
+ *
+ * `internal` — [dispatchSelectWordAtContentPixel] 과 같은 이유로 테스트가 직접 호출한다.
  *
  * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
  *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
@@ -1457,9 +1461,10 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  * @param pointerType 호출부의 `PointerInputChange.type` — 실제 tap 을 발생시킨 포인터 종류
  *   (Touch / Stylus / Eraser 등). debug 로그에만 소비되며 dispatch 되는 [EditorCommand.MoveCursor]
  *   자체는 포인터 종류를 구분하지 않는다.
- * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
+ * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback. hit miss
+ *   (`PageLocalHit` null) 시에는 [EditorCommand.MoveCursor] dispatch 자체가 없으므로 호출되지 않는다.
  */
-private fun dispatchTapAtContentPixel(
+internal fun dispatchTapAtContentPixel(
     documentProvider: () -> Document,
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -1482,14 +1487,16 @@ private fun dispatchTapAtContentPixel(
         transformOriginScreenYProvider = transformOriginScreenYProvider
     )
 
-    // 정합 — 빈 영역 tap (hit == null) 은 dispatch 0.
+    // 정합 — 빈 영역 tap (hit == null) 은 MoveCursor dispatch 0, 대신 비-collapsed 선택·텍스트
+    // 컨텍스트 메뉴 신호를 조건 없이 소거한다(여백 tap 을 소거 트리거로 결선).
     if (hit == null) {
         if (BuildConfig.DEBUG) {
             Log.d(
                 TAG,
-                "tap ignored: no PageLocalHit at content ($contentX, $contentY)"
+                "tap ignored: no PageLocalHit at content ($contentX, $contentY) — selLifecycle marginTap collapseIfActive"
             )
         }
+        editorViewModel.collapseSelectionIfActive()
         return
     }
 
@@ -1919,8 +1926,9 @@ private fun executeActions(
                 // 이동한다. Deselect(GestureAction.kt) 는 좌표 미보유 data object 이므로 up 위치
                 // (change.position, PointerUp 의 content-pixel) 를 좌표원으로 사용한다. 이 up-position
                 // 은 엔진이 TextTap 에 baking 하는 event.pos 와 동일하므로 TextTap 경로와 좌표원 정합.
-                // dispatchTapAtContentPixel 은 page 밖(hit==null) 시 dispatch 0 가드를 보유하므로
-                // page 밖 Empty 는 자연히 커서이동 생략(해제만 수행).
+                // dispatchTapAtContentPixel 은 page 밖(hit==null) 시 MoveCursor dispatch 는 0 이지만
+                // 조건 없이 collapseSelectionIfActive() 를 호출하므로, page 밖 Empty 는
+                // 해제(element) + 텍스트 선택·메뉴 소거(collapse) 가 한 탭에 함께 성립한다.
                 elementControllers?.deselectAll()
                 dispatchTapAtContentPixel(
                     documentProvider = documentProvider,
