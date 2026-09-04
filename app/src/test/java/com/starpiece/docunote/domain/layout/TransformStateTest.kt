@@ -1610,7 +1610,7 @@ class TransformStateTest : BaseTest() {
 
     @Test
     fun `P4 band inside margin band still returns null (E5, default argument)`() {
-        // Given — E5: s=1, viewportH=1216, Py=608, offsetY=0, 밴드 [900, 920] — 여백 밴드 [60.8, 1155.2] 안
+        // Given — E5: s=1, viewportH=1216, Py=608, offsetY=0, 밴드 [900, 920] — 여백 밴드 [48.64, 1167.36] 안
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         // When

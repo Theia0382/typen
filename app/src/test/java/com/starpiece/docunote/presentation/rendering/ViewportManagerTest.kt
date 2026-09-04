@@ -1950,14 +1950,14 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 1000)
         val scale1 = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
-        // (a) start=200, 위 이탈, page0 [0,20] — raw −50 < minOffsetY 0 → 0.
+        // (a) start=200, 위 이탈, page0 [0,20] — raw −40 < minOffsetY 0 → 0.
         val resultA = viewportManager.computeBringIntoViewTransform(
             document, document.pages[0].id, bandPx(0f, 20f),
             scale1.copy(offsetY = 200f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
         assertThat(kotlin.math.abs(resultA.offsetY - 0f)).isLessThan(0.01f)
 
-        // (b) start=4400, 아래 이탈, page2 [1850,1868] — raw 4659.732 > maxOffsetY 4612.598 → 4612.598.
+        // (b) start=4400, 아래 이탈, page2 [1850,1868] — raw 4649.732 > maxOffsetY 4612.598 → 4612.598.
         val resultB = viewportManager.computeBringIntoViewTransform(
             document, document.pages[2].id, bandPx(1850f, 1868f),
             scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
