@@ -45,6 +45,9 @@ import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -898,10 +901,24 @@ fun EditorScreen(
         resolveRenderedTextContextMenuRequest(textContextMenuRequest, activeContextMenuRequest)
     val textContextMenuActions = textContextMenuRequest?.let { resolveTextContextMenuActions(it) }
         ?: emptyList()
+    // resumeTick — ON_RESUME 마다 증가해 canPaste 재평가 key 를 넓힌다. `Selection`(data object)
+    //   은 선택·메뉴 유지 중 앱 전환 → 타 앱 복사 → 복귀에서도 [textContextMenuRequest] 인스턴스가
+    //   그대로라, resumeTick 없이는 Binder 조회가 최초 1회로 굳어 붙여넣기 항목이 갱신되지 않는다.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumeTick by remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     // canPaste 는 메뉴 신호([textContextMenuRequest]) 당 1회만 평가한다 — 술어 람다 안에서 매
     // 호출마다 재평가하면(Copy 항목 평가 시에도 eager) recomposition 마다 ClipboardManager Binder
-    // 조회가 중복 발생한다.
-    val canPaste = remember(textContextMenuRequest) { canPasteFromHost() }
+    // 조회가 중복 발생한다. resumeTick 을 key 에 더해 신호·resume 당 1회로 넓힌다(P72).
+    val canPaste = remember(textContextMenuRequest, resumeTick) { canPasteFromHost() }
     val textContextMenuActionEnabled: (TextContextMenuAction) -> Boolean = { action ->
         isTextContextMenuActionEnabled(action, canPaste)
     }
@@ -1146,8 +1163,10 @@ fun EditorScreen(
     //
     // ## focus 획득/재획득 결선
     // - `LaunchedEffect(Unit)` — first composition 시점 IME 필드가 focus 를 점유한다.
-    // - `.onFocusChanged` → `imeHasFocus` state → [ImeFocusReclaimEffect] — transient focus
-    //   상실(focusable Popup·드롭다운 개폐 등) 시 조건부 재획득(reclaim)으로 회복한다. 조상 Box
+    // - `.onFocusChanged` → `imeHasFocus` state → [ImeFocusReclaimEffect] — 재획득은 Compose
+    //   focus 축만 본다. window focus 축은 재획득 대상이 아니며 별도 window 표면(컨텍스트
+    //   메뉴 Popup)은 non-focusable 로 두어 IME 타깃·키 채널이 Activity window 를 떠나지
+    //   않게 한다(editor Spec §18.7). 조상 Box
     //   onPreviewKeyEvent 는 항상 focus 를 쥔 자손이 있어야 발화하므로, "IME 기본 focus 소유자
     //   또는 양보(claim) 요청 중인 편집형 필드가 항상 focus 를 쥔다" 가 키 라우팅의 전제다.
     //   결선은 합성 판정([shouldReclaimImeFocus]) 1개를 key 로 삼으므로 동일 판정 재기동은
@@ -1228,6 +1247,12 @@ fun EditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { keyEvent ->
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            "EditorScreen",
+                            "selLifecycle key arrived key=${keyEvent.key} type=${keyEvent.type}"
+                        )
+                    }
                     // 키 처리 인터셉터 — 공통 조상 Box.onPreviewKeyEvent. 본문은 production 소유
                     //   순수 함수 [handleEditorPreviewKey] (D2 pass-through 판정 SSoT)로 위임된다
                     //   — 부수효과가 전부 콜백 인자로 노출되므로, 편집형 양보 claim 보유자가
@@ -1282,8 +1307,8 @@ fun EditorScreen(
                 //   handwritingViewModel 시그니처).
                 //
                 //   handwritingViewModel 인자가 명시 결선된다 — koinViewModel 으로 주입된
-                //   인스턴스가 EditorCanvas 의 HandwritingInput branch 안 EditorInputLayer(stroke 경로)
-                //   호출에 cascading 된다.
+                //   인스턴스가 EditorCanvas 가 always-on 으로 배치하는 EditorInputLayer(손글씨
+                //   경로는 InputMode 무관 — PointerType·finger-as-pen 술어) 호출에 cascading 된다.
                 EditorCanvas(
                     document = document,
                     inputMode = inputMode,
@@ -1455,12 +1480,6 @@ fun EditorScreen(
 
                     // 입력 모드
                     onInputModeChanged = { mode ->
-                        if (BuildConfig.DEBUG) {
-                            Log.d(
-                                "EditorScreen",
-                                "InputMode changed: ${inputMode.displayName()} -> ${mode.displayName()}"
-                            )
-                        }
                         inputMode = mode
                     },
 
@@ -1761,7 +1780,16 @@ fun EditorScreen(
             // ============================================================================
             BasicTextField(
                 value = imeCoordinator.bufferValue,
-                onValueChange = { newValue -> imeCoordinator.onImeValueChange(newValue) },
+                onValueChange = { newValue ->
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            "EditorScreen",
+                            "selLifecycle ime value len=${newValue.text.length} " +
+                                "composing=${newValue.composition != null}"
+                        )
+                    }
+                    imeCoordinator.onImeValueChange(newValue)
+                },
                 modifier = Modifier
                     .size(1.dp)
                     .alpha(0f)
