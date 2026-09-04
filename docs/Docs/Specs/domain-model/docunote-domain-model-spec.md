@@ -1162,7 +1162,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `ShapeType` / `ShapeGeometry` / `ShapeStyle` | Shape ([Shape Spec](/Docs/Specs/shape/docunote-shape-spec)) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt:ShapeType` · `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt:ShapeGeometry` · `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:ShapeStyle` |
 | `RectEMU` / `ElementTransform` | Layout (코드 소재) — `RectEMU` 의 정의 정본은 본 문서 §3.13.1, `ElementTransform` 은 [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §2.6·§2.7 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:ElementTransform` |
 
-`RectPx` / `PointPx` (§3.13.4 / §3.13.5) 는 본 문서가 정의 정본이나 `domain/document` 코드가 import 하지 않으므로 Outbound 가 아니다. `PositionCalculator` / `TransformState` 도 import 0 건이며, 두 타입의 규정은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 소관이다.
+`RectPx` / `PointPx` (§3.13.4 / §3.13.5) 는 본 문서가 정의 정본이나 `domain/document` 코드가 import 하지 않으므로 Outbound 가 아니다. `PositionCalculator` / `TransformState` 도 import 0 건이며, `PositionCalculator` 의 규정은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), `TransformState` 의 규정은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §8.6·§20 소관이다.
 
 `domain/model`(`FontSizePresets`) 과 `domain/exception` 계열도 import 되나, [Overview](/Docs/Overview) §4.2 모듈 지도가 두 패키지를 본 모듈(Document Model)에 배정하므로 Outbound 가 아니다. `Logger` 등 로깅 추상에 대한 의존은 없다 (`domain/document` 는 로깅을 호출하지 않는다).
 
