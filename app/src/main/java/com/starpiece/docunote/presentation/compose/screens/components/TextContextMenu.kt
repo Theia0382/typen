@@ -41,7 +41,10 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
  * @param onAction 활성 상태인 액션 항목 tap 시 호출 (선택된 [TextContextMenuAction] 전달).
  *   비활성 항목은 tap 이 무시되어 호출되지 않는다. Composable 은 dispatch 를 직접 호출하지 않고
  *   본 callback 으로 상위 hub 에 위임한다.
- * @param onDismiss Popup 밖 tap / back 등 dismiss 요청 시 호출.
+ * @param onDismiss Popup 자체 dismiss 요청 시 호출 — 밖 tap 은 `dismissOnClickOutside = true` 인
+ *   호출부에서만 발생하고, 골격은 non-focusable 이라 back 은 팝업에 배달되지 않는다. 본 호출부는
+ *   `dismissOnClickOutside = false` 를 전달하므로 이 콜백은 실질적으로 발화하지 않는다 — 소거
+ *   권한은 앱 상태(selection)가 전적으로 소유한다.
  * @param modifier 컨테이너 [Modifier].
  * @param anchorBottomScreenPx 하단 anchor 의 viewport-local px 좌표. null 이면 세로 flip 배치를
  *   적용하지 않고 상단 anchor 기준으로만 배치한다.
@@ -61,6 +64,7 @@ fun TextContextMenu(
     AnchoredContextMenuPopup(
         anchorScreenPx = anchorScreenPx,
         anchorBottomScreenPx = anchorBottomScreenPx,
+        dismissOnClickOutside = false,
         onDismiss = onDismiss,
         modifier = modifier
     ) {

@@ -35,10 +35,17 @@ import androidx.compose.ui.window.PopupProperties
  *
  * editor Spec §24.4 — 텍스트 context menu 의 "배치 3분할 재사용" 조항이 가리키는 공용 골격.
  *
+ * 별도 window 표면은 focus 를 갖지 않는다(editor Spec §18.7) — 문서 키 라우팅·IME 통로는
+ * Activity window 안에서만 성립한다. 그래서 `focusable` 은 파라미터로 노출하지 않고 골격 내부에서
+ * `false` 로 고정한다 — knob 을 두면 그 자체가 결함 상태(포커스·IME 탈취)로의 회귀 통로가 된다.
+ *
  * @param anchorScreenPx 상단 anchor 의 viewport-local px 좌표 (캔버스 outer Box 국소 좌표).
  * @param anchorBottomScreenPx 하단 anchor 의 viewport-local px 좌표. null 이면 세로 flip 배치를
  *   적용하지 않고 상단 anchor 기준으로만 배치한다.
- * @param onDismiss Popup 밖 tap / back 등 dismiss 요청 시 호출.
+ * @param dismissOnClickOutside 밖 tap 이 이 popup 자체를 dismiss 시킬지 여부. 소거 권한을 앱
+ *   상태(예: selection)가 전적으로 소유하는 호출부는 `false` 를 전달해 중복 소거 경로를 막는다.
+ * @param onDismiss Popup 자체 dismiss 요청 시 호출 — 밖 tap 은 `dismissOnClickOutside = true` 인
+ *   호출부에서만 발생하고, 골격은 non-focusable 이라 back 은 팝업에 배달되지 않는다.
  * @param modifier 카드 표면([Surface])에 적용할 [Modifier].
  * @param content 카드 내부에 수직 스택으로 렌더할 항목들([ColumnScope] 안에서 emit).
  */
@@ -46,6 +53,7 @@ import androidx.compose.ui.window.PopupProperties
 internal fun AnchoredContextMenuPopup(
     anchorScreenPx: Offset,
     anchorBottomScreenPx: Offset?,
+    dismissOnClickOutside: Boolean,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
@@ -57,7 +65,10 @@ internal fun AnchoredContextMenuPopup(
     Popup(
         popupPositionProvider = positionProvider,
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true)
+        properties = PopupProperties(
+            focusable = false,
+            dismissOnClickOutside = dismissOnClickOutside
+        )
     ) {
         Surface(
             modifier = modifier,

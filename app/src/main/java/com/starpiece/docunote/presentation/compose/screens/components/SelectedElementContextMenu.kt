@@ -35,7 +35,10 @@ import com.starpiece.docunote.presentation.compose.screens.model.SelectedElement
  *   [SelectedElementMenuAction.Crop] + [SelectedElementMenuAction.Delete] 를 호출부가 구성한다.
  * @param onAction 액션 항목 tap 시 호출 (선택된 [SelectedElementMenuAction] 전달). Composable 은
  *   dispatch 를 직접 호출하지 않고 본 callback 으로 상위 hub 에 위임한다.
- * @param onDismiss Popup 밖 tap / back 등 dismiss 요청 시 호출.
+ * @param onDismiss Popup 자체 dismiss 요청 시 호출 — 밖 tap 은 `dismissOnClickOutside = true` 인
+ *   호출부에서만 발생하고, 골격은 non-focusable 이라 back 은 팝업에 배달되지 않는다. 본 호출부는
+ *   `dismissOnClickOutside = true` 를 전달하므로 밖 tap 이 이 콜백을 발화시킨다(현행 element 동작
+ *   보존).
  * @param modifier 컨테이너 [Modifier].
  * @param anchorBottomScreenPx 하단 anchor 의 viewport-local px 좌표. null 이면 세로 flip 배치를
  *   적용하지 않고 상단 anchor 기준으로만 배치한다.
@@ -52,6 +55,7 @@ fun SelectedElementContextMenu(
     AnchoredContextMenuPopup(
         anchorScreenPx = anchorScreenPx,
         anchorBottomScreenPx = anchorBottomScreenPx,
+        dismissOnClickOutside = true,
         onDismiss = onDismiss,
         modifier = modifier
     ) {
