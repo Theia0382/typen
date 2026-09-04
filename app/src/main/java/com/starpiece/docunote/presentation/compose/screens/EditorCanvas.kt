@@ -381,6 +381,21 @@ fun EditorCanvas(
         }
     }
 
+    // 커서 추종 스크롤 트리거 키 (hoist) — [caretPosition] 의 content-space rect 를 결정하는
+    //   최소 튜플이다. `pageId`·`rect`(전체 — left 만 바뀌는 같은 줄 타이핑도 추종 대상이므로
+    //   세로 성분만으로 줄이지 않는다)·`pageTopContentPx`(비가시 페이지에도 유효한 SSoT,
+    //   [InputCoordinateResolver.pageTopContentPx])로 구성한다. `transformState`·`viewportSize`
+    //   는 키에 포함하지 않는다 — 포함하면 pan/zoom·리사이즈마다 재평가되어 자기 루프와
+    //   AC3-a(팬/줌 비유발)를 깬다. `document` 인스턴스도 키가 아니다 — 손글씨 stroke 커밋 등
+    //   caret 무관 편집마다 재평가되는 것을 피한다.
+    val caretFollowKey: CaretFollowKey? = remember(caretPosition, document, dpi) {
+        caretPosition?.let { cp ->
+            inputCoordinateResolver.pageTopContentPx(document, cp.pageId, dpi)?.let { pageTop ->
+                CaretFollowKey(cp.pageId, cp.rect, pageTop)
+            }
+        }
+    }
+
     // ============================================================================
     // ephemeral-body·committed skip 게이팅 SSoT — 조작 중(및 release~commit 반영 전) 본체를
     //   ephemeral 소스로 그리고(ShapeLayer/ImageLayer) committed renderViewport 에서 동일 id 를
@@ -467,6 +482,32 @@ fun EditorCanvas(
     //   center write 는 false 일 때만 (미조작), gesture write (onViewportTransform) 는 항상 true 로 set.
     //   center 적용 후 transformState 는 IDENTITY 가 아니므로 isIdentity() 자기판정 불가 → 별도 boolean 필수.
     var userHasTransformed by remember { mutableStateOf(false) }
+
+    // 커서 추종 스크롤 — 상태 3종. `followArmed` 는 문서(`document.id`)당 첫 non-null
+    //   [caretFollowKey] 관측을 억제하는 arming 가드 — 로드·복구 주입·재생성 프레임은 초기 배치가
+    //   소유하고 추종은 그 이후 caret 변화부터 발화한다([document.id] 키잉으로 문서 전환마다
+    //   자동 재무장). `pointerPlacedCursor` 는 탭으로 배치된 커서를 표시하는 마크(D1=B′, 포인터
+    //   배치는 추종 제외) — [onTapDispatchedWithFollowMark] 가 쓰고 추종 effect 규칙 3 이 소비한다.
+    //   `currentCursor`/`currentInputMode` 는 장기 effect 의 최신값 capture (`currentDocument` 등과
+    //   동형 — Compose stale closure 표준 함정 회피).
+    var followArmed by remember(document.id) { mutableStateOf(false) }
+    var pointerPlacedCursor by remember { mutableStateOf<Cursor?>(null) }
+    val currentCursor by rememberUpdatedState(cursor)
+    val currentInputMode by rememberUpdatedState(inputMode)
+
+    // 포인터 배치 마크 래핑(D1=B′) — [EditorInputLayer.onTapDispatched] 하향 콜백을 지역
+    //   래핑해 파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtContentPixel` 은
+    //   `MoveCursor(Coordinate)` dispatch 직후 무조건 [onTapDispatched] 를 호출하므로
+    //   (`EditorInputLayer.kt` `awaitEachGesture` tap 분기), 콜백 호출 시점의 VM `cursor.value`
+    //   가 곧 "포인터가 놓은 커서" 다. 커서가 실제로 바뀐 경우만 마크한다 — 같은 자리 재탭은
+    //   마크하지 않는다(추종 억제가 불필요한 프레임까지 확장되지 않도록).
+    val onTapDispatchedWithFollowMark: () -> Unit = {
+        val after = editorViewModel?.cursor?.value
+        if (after != null && after != currentCursor) {
+            pointerPlacedCursor = after
+        }
+        onTapDispatched()
+    }
 
     // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
     //   helper SSoT 위임). 본 산출은 padded inner Box size + content-anchored sub-Box size +
@@ -649,6 +690,61 @@ fun EditorCanvas(
         //   직접 set 이므로 self-trip 이 없다 — 점프는 gesture 경로가 아니다.
         userHasTransformed = true
         onPageJumpHandled()
+    }
+
+    // 커서 추종 스크롤 — [caretFollowKey] 재시작형 keyed effect (D1=B′·D2=A·D3=B·D4=A·D5=A).
+    //   선언 순서 = 재-clamp(위 `LaunchedEffect(cumulativeContentHeightPx, …)`) → 페이지 점프
+    //   (위 `LaunchedEffect(pageJumpRequest, …)`) → 추종(본 effect) — 같은 프레임 write 순서를
+    //   고정한다(§2.2 성질 i: 정렬 결과는 출발 offsetY 와 무관하므로 순서와 무관하게 최종값이
+    //   수렴한다). `transformState` 는 effect 본문에서 fresh read 만 하고 key 에는 포함하지
+    //   않는다 — 포함하면 write 가 재발화를 유발해 자기 루프가 된다.
+    //
+    //   무동작 규칙 6종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
+    //   로드·복구·재생성 프레임은 초기 배치 소유) 3: 포인터 배치 커서(D1=B′, 소진은 규칙 1
+    //   통과 뒤 — 키가 non-null 로 관측된 프레임에서만 마크를 소비해야 모드 전환·문서 전이창의
+    //   중간 null 이 마크를 조용히 삼키는 경로와, 마크가 무한 존속해 같은 커서의 정당한 후속
+    //   rect 변화까지 억제하는 경로를 모두 피한다) 4: 비-TextInput 모드(D5=A — 발화는 TextInput
+    //   한정이나 [caretPosition] 해상 자체는 모드 무관 상시다) 5: viewport 미측정 6: 산출된
+    //   target 이 base 와 동일(완전 가시 또는 clamp 사각지대 — write 0·래치 0. 동일값에 래치를
+    //   세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다).
+    LaunchedEffect(caretFollowKey) {
+        val pointerOrigin = pointerPlacedCursor != null && pointerPlacedCursor == currentCursor
+        val key = caretFollowKey ?: return@LaunchedEffect                              // 규칙 1
+        pointerPlacedCursor = null                                                     // 마크 소진(규칙 1 뒤)
+        if (!followArmed) {
+            followArmed = true
+            return@LaunchedEffect                                                      // 규칙 2
+        }
+        if (pointerOrigin) return@LaunchedEffect                                       // 규칙 3
+        if (currentInputMode !is InputMode.TextInput) return@LaunchedEffect            // 규칙 4 (D5)
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // 규칙 5
+        val base = if (userHasTransformed) {
+            transformState
+        } else {
+            currentViewportCalculator.computeInitialTransform(
+                document = currentDocument,
+                viewportSize = viewportSize,
+                dpi = currentDpi
+            )
+        }
+        val target = currentViewportCalculator.computeBringIntoViewTransform(
+            document = currentDocument,
+            pageId = key.pageId,
+            rectPageLocal = key.rect,
+            currentTransform = base,
+            viewportSize = viewportSize,
+            dpi = currentDpi
+        )
+        if (target == base) return@LaunchedEffect                                      // 규칙 6
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "EditorCanvas",
+                "follow offsetY ${base.offsetY}→${target.offsetY} key=(page=${key.pageId.raw.take(8)}," +
+                    "rect=${key.rect},pageTop=${key.pageTopContentPx})"
+            )
+        }
+        transformState = target                                                       // 직접 set(self-trip 차단)
+        userHasTransformed = true                                                      // 방침 7 래치
     }
 
     // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged) + viewport clip 면
@@ -1122,7 +1218,7 @@ fun EditorCanvas(
                 transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
                 transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y },
                 dpi = dpi,
-                onTapDispatched = onTapDispatched,
+                onTapDispatched = onTapDispatchedWithFollowMark,
                 // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로
                 //   본 Composable 의 transformState 를 갱신 (1-finger pan + 2-finger zoom + pan 공통 경로).
                 //   transformStateProvider lambda 가 매 프레임 fresh read 하므로 closure stale capture 0.
@@ -1326,6 +1422,25 @@ private data class CenterTrigger(
     val contentWidthPx: Float,
     val userHasTransformed: Boolean,
     val documentId: DocumentId
+)
+
+/**
+ * 커서 추종 스크롤 트리거 키 — [CaretPosition] 의 content-space rect 가 바뀌는 모든 경로
+ * (D1=B′)를 관측하기 위한 최소 튜플.
+ *
+ * - [pageId] : 오버플로 자식 진입·백스페이스 병합 상향 등 표시 페이지 전환을 포착한다.
+ * - [rect] : page-local EMU 전체(top/bottom 뿐 아니라 left 도 포함) — 같은 줄 타이핑은 left 만
+ *   바뀌므로, 세로 성분만으로 키를 줄이면 첫 글자 입력이 키 변화로 관측되지 않는다.
+ * - [pageTopContentPx] : 커서 페이지 이전 페이지의 `ApplyPageSettings` 등 reflow 로 page-local
+ *   rect 는 불변인 채 content rect 만 옮겨지는 경로를 포착한다.
+ *
+ * `transformState`/`viewportSize`/`document` 인스턴스는 의도적으로 제외한다 — 포함하면 pan/zoom·
+ * 리사이즈·caret 무관 편집마다 재평가되어 자기 루프 또는 과다 발화가 된다.
+ */
+private data class CaretFollowKey(
+    val pageId: PageId,
+    val rect: RectEMU,
+    val pageTopContentPx: Float
 )
 
 /**

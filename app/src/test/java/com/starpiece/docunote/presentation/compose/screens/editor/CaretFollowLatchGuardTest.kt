@@ -341,7 +341,11 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val page0 = document.pages[0] as PermanentPage
         val page2 = document.pages[2] as PermanentPage
 
-        var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
+        // 마운트 커서 = page2 첫 문단(D1 동형 — 규칙 2 arming 은 마운트에서 이 키로 소진된다).
+        //   "후반"에서 page0 첫 문단으로 바꿔야 caretFollowKey 가 실제로 변화해 effect 가
+        //   재시작한다 — 마운트 커서를 page0 으로 두면 "후반"이 같은 값 재대입이 되어(data class
+        //   구조적 동등성상 mutableStateOf 가 무변경으로 취급) effect 가 전혀 재시작하지 않는다.
+        var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0))
         var pageJumpRequestState by mutableStateOf<PageId?>(null)
         val viewportManager = ViewportManagerImpl()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)

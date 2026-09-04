@@ -83,8 +83,16 @@ class CaretFollowScrollGuardTest : BaseTest() {
         return index * PageNavigationGuardHarness.PAGE_HEIGHT_PX
     }
 
-    /** R11 공유 질의 봉인 — scoped 실 LayoutEngine 재질의. (a) rect.top==0 전제, (b) lineHeight 로그. */
-    private fun resolveCaretPosition(editorViewModel: EditorViewModel): CaretPosition {
+    /**
+     * R11 공유 질의 봉인 — scoped 실 LayoutEngine 재질의. (b) lineHeight 는 항상 실패 메시지에
+     * 노출한다. (a) `rect.top==0`(첫 문단 첫 줄) 전제는 caret 이 실제로 페이지 첫 줄에 있는 leg
+     * (L1/L2/L7/L8/L8b 등 — cursor 를 명시적으로 어느 page 의 첫 문단으로 설정)에서만 유효하다.
+     * L6(성장 후 caret, 삽입된 60 개 빈 단락 중 마지막 것이 페이지 경계와 무관하게 배치)·L9(화면
+     * 경계를 straddle 하는 임의 줄을 탭)처럼 caret 이 애초에 페이지 첫 줄일 근거가 없는 leg 는
+     * [expectFirstLine] = false 로 이 전제를 건너뛴다 — 오라클(§2.2 산식)은 `rect.top`/`rect.bottom`
+     * 실측값만 쓰고 0 을 전제하지 않으므로 이 전제 생략이 오라클 정합성을 해치지 않는다.
+     */
+    private fun resolveCaretPosition(editorViewModel: EditorViewModel, expectFirstLine: Boolean = true): CaretPosition {
         val scope = GlobalContext.get().getScopeOrNull("editor-${PageNavigationGuardHarness.ITEM_ID}")
             ?: error("전제 — editor scope(editor-${PageNavigationGuardHarness.ITEM_ID}) 를 찾지 못했다")
         val layoutEngine = scope.get<EditorDependencies>().layoutEngine
@@ -92,11 +100,13 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val cursor = editorViewModel.cursor.value
         val caret = layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
             ?: error("전제 — caret 해상 실패(cursor=$cursor)")
-        val lineHeightEmu = caret.rect.bottom - caret.rect.top
-        assertWithMessage(
-            "전제(R11 공유 질의 봉인 a) — caret rect.top 이 0(첫 문단 첫 줄) 이 아니다(실측 top=" +
-                "${caret.rect.top}, lineHeight=$lineHeightEmu EMU = ${lineHeightEmu / 5_715f}px)"
-        ).that(caret.rect.top).isEqualTo(0L)
+        if (expectFirstLine) {
+            val lineHeightEmu = caret.rect.bottom - caret.rect.top
+            assertWithMessage(
+                "전제(R11 공유 질의 봉인 a) — caret rect.top 이 0(첫 문단 첫 줄) 이 아니다(실측 top=" +
+                    "${caret.rect.top}, lineHeight=$lineHeightEmu EMU = ${lineHeightEmu / 5_715f}px)"
+            ).that(caret.rect.top).isEqualTo(0L)
+        }
         return caret
     }
 
@@ -325,7 +335,9 @@ class CaretFollowScrollGuardTest : BaseTest() {
                 "EphemeralPage 여야 한다"
         ).that(grownDocument.pages.size >= 3 && grownDocument.pages[1] is EphemeralPage).isTrue()
 
-        val caret = resolveCaretPosition(editorViewModel)
+        // 삽입된 마지막 빈 단락은 페이지 경계와 무관한 임의 줄에 착지한다 — 첫 줄(rect.top==0) 전제
+        // 불성립(R11 KDoc). 오라클은 rect.top/bottom 실측값만 쓴다.
+        val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(grownDocument, caret.pageId)
         val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height
         val clampMax = grownDocument.pages.size * PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height
@@ -359,6 +371,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val grownDocument = editorViewModel.document.value
         assertWithMessage("전제(R13, L6 재현) — 성장 실패")
             .that(grownDocument.pages.size >= 3 && grownDocument.pages[1] is EphemeralPage).isTrue()
+
+        // 판별력 확보 — 축소 전 pan 으로 offsetY 를 0 이 아닌 값으로 옮겨 둔다. pan 은 gesture
+        //   경로(onViewportTransform)라 DP8 write-removal mutant 의 영향을 받지 않으므로, 아래
+        //   최종 단언(expectedOffsetY=0)이 "애초에 0 이라 안 움직였다"와 "추종이 실제로 0 으로
+        //   되돌렸다"를 구분하게 한다(pan 없이는 두 경우가 동일 rootY 로 우연히 합치해 무판별).
+        panToBottom(viewportRect, grownDocument.pages.size * PageNavigationGuardHarness.PAGE_HEIGHT_PX)
 
         repeat(60) {
             editorViewModel.dispatch(EditorCommand.DeleteBackward)
@@ -513,10 +531,21 @@ class CaretFollowScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — top-pinned 재리셋 실패(rootY=${contentAnchorRootY()})")
             .that(contentAnchorRootY().toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
 
+        // caretFollowKey 를 cursorAfterTap 값에서 떼어놓는다 — StateFlow 는 구조적으로 동등한
+        //   값 재대입을 conflate 하므로(재방출 0), 아래 최종 setDocument(cursorAfterTap) 가
+        //   "새 키" 로 관측되려면 그 직전 값이 cursorAfterTap 과 달라야 한다(regla 재시작 조건).
+        //   cursorBeforeTap(page0 첫 문단 line0)은 top-pinned 상태에서 가시 no-op(규칙 6)이라
+        //   rootY 를 흔들지 않는다.
+        editorViewModel.setDocument(editorViewModel.document.value, cursorBeforeTap, Selection.collapsed(cursorBeforeTap))
+        composeTestRule.waitForIdle()
+        assertWithMessage("전제 — 중간 재설정(cursorBeforeTap)이 top-pinned 을 흔들었다(rootY=${contentAnchorRootY()})")
+            .that(contentAnchorRootY().toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
         editorViewModel.setDocument(editorViewModel.document.value, cursorAfterTap, Selection.collapsed(cursorAfterTap))
         composeTestRule.waitForIdle()
 
-        val caret = resolveCaretPosition(editorViewModel)
+        // 탭이 화면 경계를 straddle 하는 임의 줄을 겨눴다 — 첫 줄(rect.top==0) 전제 불성립(R11 KDoc).
+        val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(editorViewModel.document.value, caret.pageId)
         val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height
         val expectedRootY = viewportRect.top - expectedOffsetY
