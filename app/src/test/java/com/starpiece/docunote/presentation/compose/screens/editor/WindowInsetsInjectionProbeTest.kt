@@ -3,7 +3,10 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 import android.content.Context
 import android.view.View
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.material3.Scaffold
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -57,6 +60,13 @@ class WindowInsetsInjectionProbeTest : BaseTest() {
             .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(10, 0, 20, 30))
             .build()
 
+    /** 주입 ime 인셋 — bottom=300px, visible=true (키보드 표출 프레임 시뮬레이션). */
+    private fun buildInjectedImeInsets(): WindowInsetsCompat =
+        WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 300))
+            .setVisible(WindowInsetsCompat.Type.ime(), true)
+            .build()
+
     @Test
     fun `밀도 전제 — mdpi qualifiers 는 density 1_0 을 만든다`() {
         val context: Context = ApplicationProvider.getApplicationContext()
@@ -100,5 +110,33 @@ class WindowInsetsInjectionProbeTest : BaseTest() {
         assertWithMessage(
             "주입 bottom(30px) 이 Scaffold paddingValues.calculateBottomPadding() 에 반영되지 않았다"
         ).that(latestPadding.calculateBottomPadding()).isEqualTo(30.dp)
+    }
+
+    /**
+     * `EditorScreenHost` 의 D10 결선은 `WindowInsets.ime` 를 직접 읽어 `union` 하므로, 그 상류인
+     * `WindowInsets.ime` 자체가 Robolectric 환경에서 주입에 반응하는지를 [Scaffold]
+     * `paddingValues` 를 거치지 않고 직접 격리해 잰다 — bare `Scaffold {}` 는 기본 insets 가
+     * systemBars 라 ime 주입에 위음성이므로 이 leg 에는 채택하지 않는다.
+     */
+    @Test
+    fun `주입된 ime 인셋이 WindowInsets_ime 에 직접 반영된다`() {
+        lateinit var capturedView: View
+        var observedImeBottomPx = -1
+
+        composeTestRule.setContent {
+            capturedView = LocalView.current
+            observedImeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(capturedView, buildInjectedImeInsets())
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage(
+            "주입 ime bottom(300px) 이 WindowInsets.ime.getBottom() 에 반영되지 않았다 " +
+                "— ime 인셋 주입 경로가 이 하네스에서 성립하지 않는다"
+        ).that(observedImeBottomPx).isEqualTo(300)
     }
 }

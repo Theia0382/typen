@@ -27,6 +27,7 @@ import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
@@ -86,6 +87,10 @@ import java.io.OutputStream
  * top 144dp / left 20dp / right 1240dp / bottom 1220dp 로 4변 전건 FAIL 한다 — 이 가드가 결함을
  * 실제로 본다는 증거이며, `git diff -- app/src/main` 이 그 1행 삭제만 보여야 유효한 채록이다.
  *
+ * ime leg(아래 별도 `@Test`)는 외부 `Scaffold` 의 `contentWindowInsets` 에서
+ * `.union(WindowInsets.ime)` 1행만 되돌리고(`ScaffoldDefaults.contentWindowInsets` 단독으로) 재실행하면
+ * bottom 이 980dp 대신 1250dp 로 FAIL 한다 — ime 가 애초에 계상되지 않는 상태다.
+ *
  * # 조립 경계
  *
  * 실 `dataModule`/`domainModule`/`presentationModule`/`viewModelModule` 을 그대로 싣고, 호스트가
@@ -144,7 +149,14 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         override fun deserialize(input: InputStream): Document = Document.createEmpty()
     }
 
+    /**
+     * 이 클래스가 두 번째 `@Test`(ime leg)를 갖게 되면서 [previousApplicationScope] 취소가
+     * 필요해졌다 — 취소 없이는 첫 테스트가 연 `applicationScope`(`Dispatchers.Unconfined`)가
+     * 살아남아 두 번째 테스트의 뷰 트리 해체 중 `CalledFromWrongThreadException` → `SlotTable`
+     * 손상으로 번진다(실측). [PageNavigationGuardHarness.startTestKoin] 과 동일한 완화다.
+     */
     private fun startTestKoin() {
+        previousApplicationScope?.cancel()
         try {
             stopKoin()
         } catch (e: Exception) {
@@ -155,7 +167,7 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
             single<FileManager> { FakeFileManager() }
             single<DocumentSerializer> { FakeDocumentSerializer() }
             single<CoroutineScope>(named("applicationScope")) {
-                CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { previousApplicationScope = it }
             }
         }
         startKoin {
@@ -164,12 +176,23 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         }
     }
 
-    /** systemBars = statusBars ∪ navigationBars → L10 / T40 / R20 / B30 (비대칭). */
-    private fun buildInjectedInsets(): WindowInsetsCompat =
-        WindowInsetsCompat.Builder()
+    /**
+     * systemBars = statusBars ∪ navigationBars → L10 / T40 / R20 / B30 (비대칭).
+     *
+     * [imeBottomPx] 가 0 이면(기본값) ime 를 아예 심지 않는다 — 기존 systemBars 4변 leg 는 이
+     * 기본값 경로로 무변경 호출을 유지한다. 0 이 아니면 ime bottom 인셋을 표출 상태로 심는다.
+     */
+    private fun buildInjectedInsets(imeBottomPx: Int = 0): WindowInsetsCompat {
+        val builder = WindowInsetsCompat.Builder()
             .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 40, 0, 0))
             .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(10, 0, 20, 30))
-            .build()
+        if (imeBottomPx != 0) {
+            builder
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+        }
+        return builder.build()
+    }
 
     @Test
     fun `실 EditorScreenHost 조립에서 주입 systemBars 인셋이 4변 모두 단일 계상된다`() {
@@ -264,6 +287,57 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         ).that(deviations).isEmpty()
     }
 
+    /**
+     * 호스트 외부 `Scaffold` 의 `contentWindowInsets` 가 `WindowInsets.ime` 를 `union` 하는지
+     * (D10=A) 실 조립 위에서 재는 회귀 가드. bottom 오라클 4번째 인자는 **이중 계상** 전용
+     * 슬롯이다 — `add` 오구현이면 950dp(navBar·ime 단순 합)가 나오지만 그 값은 이중 계상 슬롯의
+     * 의미가 아니므로 실패 메시지에만 병기한다.
+     */
+    @Test
+    fun `실 EditorScreenHost 조립에서 ime 인셋이 bottom 에 union 으로 반영된다`() {
+        startTestKoin()
+
+        lateinit var capturedView: View
+        val koin = GlobalContext.get()
+        composeTestRule.setContent {
+            KoinContext(context = koin) {
+                capturedView = LocalView.current
+                EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val thumbnailPanelMatcher =
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodes(thumbnailPanelMatcher).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(capturedView, buildInjectedInsets(imeBottomPx = IME_BOTTOM_PX))
+        }
+        composeTestRule.waitForIdle()
+
+        val panelBounds = composeTestRule.onAllNodes(thumbnailPanelMatcher)
+            .fetchSemanticsNodes().first().boundsInRoot
+
+        val deviations = mutableListOf<String>()
+        with(composeTestRule.density) {
+            fun check(edge: String, actualDp: Double, expectedDp: Double, doubleCountedDp: Double) {
+                if (kotlin.math.abs(actualDp - expectedDp) > TOLERANCE_DP) {
+                    deviations += "$edge: 실측 ${actualDp}dp / union 기대 ${expectedDp}dp" +
+                        " (ime 이중 계상 시 ${doubleCountedDp}dp — add 오구현 시엔 950dp)"
+                }
+            }
+            check("bottom", panelBounds.bottom.toDp().value.toDouble(), 980.0, 680.0)
+        }
+
+        assertWithMessage(
+            "ime bottom(300px) 이 호스트 contentWindowInsets 에 union 반영되지 않았다 (D10=A)." +
+                " 어긋난 변:\n" + deviations.joinToString("\n")
+        ).that(deviations).isEmpty()
+    }
+
     private companion object {
         private const val ITEM_ID = "00000000-0000-4000-8000-000000000221"
 
@@ -272,6 +346,16 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
 
         /** ToolbarPanel 폭 — 독립 리터럴(`EditorScreen.kt` 의 ToolbarPanel 열 `.width(240.dp)`). */
         private const val TOOLBAR_PANEL_WIDTH_DP = 240.0
+
+        /** ime leg 주입 bottom(px) — 표출 상태(visible=true)로 심는다. */
+        private const val IME_BOTTOM_PX = 300
+
+        /**
+         * companion(=Robolectric 샌드박스 classloader 수명) 에 둬야 두 `@Test` 인스턴스에 걸쳐
+         * 살아남는다 — 인스턴스 필드였다면 JUnit 이 매 `@Test` 마다 새 클래스 인스턴스를 만들어
+         * 이전 scope 참조를 잃는다.
+         */
+        private var previousApplicationScope: CoroutineScope? = null
 
         /** 레이아웃 정수화 여유 (밀도 1.0 에서 ±1px). 기대값 재유도에 쓰지 않는다. */
         private const val TOLERANCE_DP = 1.0
