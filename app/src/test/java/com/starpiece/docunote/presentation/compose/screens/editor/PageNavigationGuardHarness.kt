@@ -1,7 +1,9 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -382,8 +384,12 @@ internal object PageNavigationGuardHarness {
      * 기본값 홀더를 아예 조회하지 않는다 — 매 컴포지션이 **현재 살아있는** Koin 의 root scope 를
      * 받는다. 프로덕션은 `DocunoteApplication` 이 [startKoin] 을 1 회만 호출하고 stop 하지 않으므로
      * 이 캐시가 문제되지 않는다(테스트 하네스 고유 문제이며, 프로덕션 조립 경계는 불변이다).
+     *
+     * @param viewCapture non-null 이면 조립 root [View] 를 컴포지션 시점에 넘겨받는다(기본 null —
+     * 기존 호출부는 무변경). `ViewCompat.dispatchApplyWindowInsets` 로 WindowInsets(예: IME)를
+     * 주입하려는 호출부(`CaretFollowScrollGuardTest` L14)가 쓴다.
      */
-    fun hostEditor(composeTestRule: ComposeContentTestRule): ViewModelStore {
+    fun hostEditor(composeTestRule: ComposeContentTestRule, viewCapture: ((View) -> Unit)? = null): ViewModelStore {
         val store = ViewModelStore()
         val owner = object : ViewModelStoreOwner {
             override val viewModelStore: ViewModelStore = store
@@ -391,6 +397,9 @@ internal object PageNavigationGuardHarness {
         val koin = GlobalContext.get()
         composeTestRule.setContent {
             KoinContext(context = koin) {
+                if (viewCapture != null) {
+                    viewCapture(LocalView.current)
+                }
                 CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                     EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
                 }

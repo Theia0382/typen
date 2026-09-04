@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -52,7 +53,7 @@ import org.robolectric.annotation.Config
  * 취급해 line-wrap 변수를 소거한다). `cursor` 는 [androidx.compose.runtime.MutableState] 로 두어
  * 커서 변화를 프레임 단위로 구동한다. `editorViewModel = null` 이라 [EditorInputLayer] 는
  * 호스팅되지 않는다(3-파라미터 `handwritingViewModel`/`cursor`/`editorViewModel` 동시 non-null
- * 게이트, `EditorCanvas.kt:1079`) — 이 클래스는 gesture 를 전혀 쓰지 않고 state 대입으로만
+ * 게이트, `EditorCanvas.kt:1203`) — 이 클래스는 gesture 를 전혀 쓰지 않고 state 대입으로만
  * 구동한다. [PageNavigationGuardHarness.hostEditor] 를 경유하지 않으므로 그 헬퍼가 여는
  * density=1.0 전제도 이 클래스는 스스로 봉인한다 — 각 leg 가 `setContent` 직후
  * [PageNavigationGuardHarness.assertDensityIsOne] 을 호출한다.
@@ -180,6 +181,8 @@ class CaretFollowLatchGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
         PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
+        // 여백 전제(C26) — p_L(=0.1×1000=100) 산식이 가정하는 scale=1 을 이 시점에서 봉인한다.
+        PageNavigationGuardHarness.assertFitScaleIsOne(Rect(0f, 0f, 500f, 1000f))
 
         val viewportTop = viewportRootY()
         val rootBefore = contentAnchorRoot()
@@ -187,7 +190,8 @@ class CaretFollowLatchGuardTest : BaseTest() {
             "전제 — 초기 배치 offsetY 가 0 이 아니다(viewportTop=$viewportTop, 실측 rootY=${rootBefore.y})"
         ).that(rootBefore.y.toDouble()).isWithin(1.0).of(viewportTop.toDouble())
 
-        // 추종 — 이 대입이 rootY = −(800+h) 로 이동시키고 userHasTransformed 를 래치한다.
+        // 추종 — 이 대입이 rootY = −(900+h) 로 이동시키고(p_L=0.1×1000=100 여백 반영)
+        //   userHasTransformed 를 래치한다.
         cursorState = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
         val rect = queryCaretRect(layoutEngine, document, cursorState!!)
@@ -212,7 +216,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val page1 = document.pages[1] as PermanentPage
 
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
-        var boxHeightPx by mutableStateOf(1000f)
+        var boxHeightPx by mutableStateOf(1200f)
         val viewportManager = ViewportManagerImpl()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -239,23 +243,34 @@ class CaretFollowLatchGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
         PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
+        // 여백 전제(C26) — p_L(=0.1×1200=120) 산식이 가정하는 scale=1 을 이 시점에서 봉인한다.
+        PageNavigationGuardHarness.assertFitScaleIsOne(Rect(0f, 0f, 500f, 1200f))
 
         cursorState = Cursor(paragraphId = page1.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
         val rect = queryCaretRect(layoutEngine, document, cursorState!!)
         val hPx = px(rect.bottom - rect.top)
+        // R18 — D9=A 로 술어가 "가시" 가 아니라 "여백 밴드 안" 이라, 이 전제도 여백 밴드
+        //   [p_L, 1200 − p_L] = [120, 1080] 두 항으로 재유도한다.
         assertWithMessage(
-            "전제 — 밴드 [$pageHeightPx, ${pageHeightPx + hPx}] 가 가시 [0,1000] 안에 있어야 한다" +
+            "전제 — 밴드 top($pageHeightPx) 이 여백 밴드 top(120) 이상이어야 한다"
+        ).that(pageHeightPx).isAtLeast(120f)
+        assertWithMessage(
+            "전제 — 밴드 [$pageHeightPx, ${pageHeightPx + hPx}] 가 여백 밴드 [120, 1080] 안에 있어야 한다" +
                 "(가시 no-op 전제, h=$hPx)"
-        ).that(pageHeightPx + hPx).isAtMost(1000f)
+        ).that(pageHeightPx + hPx).isAtMost(1080f)
 
+        // 리사이즈 — Box 700. 이 지점의 p_L 은 0.1×700=70 이지만 heightFit=700×0.92/900≈0.71556<1
+        //   이라 fitScale 은 더 이상 1 이 아니다(assertFitScaleIsOne 은 여기서 실패한다) — 이
+        //   리사이즈의 목적은 오직 폭 재-fit 관측(무래치 재-fit)이며 여백 전제와 무관하다.
         boxHeightPx = 700f
         composeTestRule.waitForIdle()
 
         // 유도 과정(주석 전용, 오라클 값 아님) — heightFit = 700*MARGIN_FACTOR/900 ≈ 0.71556
         //   (< widthFit 500*MARGIN_FACTOR/400=1.15, < DEFAULT_SCALE 1.0) → expectedWidth =
         //   400*0.71556 ≈ 286.22. 오라클 자체는 이 손계산 리터럴로 고정한다(프로덕션 상수
-        //   재유도 금지 — 값 사본이 아니라 손계산 실측치).
+        //   재유도 금지 — 값 사본이 아니라 손계산 실측치). Box 700 리사이즈 값이라 초기 높이
+        //   1200 재배치와 무관하게 불변 — 286.4 로 "정정" 하면 RED 다.
         val expectedWidth = 286.22f
         val widthAfter = contentAnchorWidth()
         assertWithMessage(
@@ -307,6 +322,8 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportTop = viewportRootY()
         assertWithMessage("전제 — VIEWPORT_BOX 실측 높이가 1000 이 아니다(실측=${viewportHeightPx()})")
             .that(viewportHeightPx()).isEqualTo(1000f)
+        // 여백 전제(C26) — p_L(=0.1×1000=100) 산식이 가정하는 scale=1 을 봉인한다.
+        PageNavigationGuardHarness.assertFitScaleIsOne(Rect(0f, 0f, 500f, 1000f))
 
         // 손글씨 모드에서 커서를 page[2] 로 옮긴다 — caret 은 렌더되지 않지만(비-TextInput),
         //   게이트(규칙 4)가 있다면 발화하지 않아야 한다.
@@ -333,7 +350,8 @@ class CaretFollowLatchGuardTest : BaseTest() {
         cursorState = page2Cursor.copy(charOffset = 1)
         composeTestRule.waitForIdle()
 
-        val expectedOffsetY = 2 * pageHeightPx + hPx - 1000f
+        // bottom 정렬 + p_L(=0.1×1000=100) — 여백 밴드 아래로 이탈.
+        val expectedOffsetY = 2 * pageHeightPx + hPx - 1000f + 100f
         val expectedRootY = viewportTop - expectedOffsetY
         val rootAfterKeyChange = contentAnchorRoot()
         assertWithMessage(
@@ -407,7 +425,9 @@ class CaretFollowLatchGuardTest : BaseTest() {
                 "$viewportTop, rootY 기대=$expectedRootYAfterJump, 실측=${rootAfterJump.y})"
         ).that(rootAfterJump.y.toDouble()).isWithin(1.0).of(expectedRootYAfterJump.toDouble())
 
-        // 후반 — 커서를 page[0] 첫 문단으로 변경. top 정렬 리터럴 offsetY=0.
+        // 후반 — 커서를 page[0] 첫 문단으로 변경. 상단 여백 흡수(R30) — raw top 정렬은
+        //   px(rect.top) − p_L < 0 이나 clamp 하한 0 이 흡수해 리터럴 offsetY=0 은 유지된다.
+        //   점프값(1700)과의 판별이 이 leg 의 실제 판별력이다.
         cursorState = Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
 
@@ -459,6 +479,8 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportTop = viewportRootY()
         assertWithMessage("전제 — VIEWPORT_BOX 실측 높이가 1000 이 아니다(실측=${viewportHeightPx()})")
             .that(viewportHeightPx()).isEqualTo(1000f)
+        // 여백 전제(C26) — p_L(=0.1×1000=100) 산식이 가정하는 scale=1 을 봉인한다.
+        PageNavigationGuardHarness.assertFitScaleIsOne(Rect(0f, 0f, 500f, 1000f))
 
         // 전반 — 마운트 시점 커서가 이미 page[2](화면 밖) 라도 초기 배치(offsetY=0)로 시작해야 한다.
         //   마운트 arming(규칙 2)을 실제로 제거한 대조군에서도 이 단언은 GREEN 으로 측정됐다 —
@@ -466,16 +488,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val rootAfterMount = contentAnchorRoot()
         assertWithMessage(
             "D5 전반 — 마운트 직후 offsetY 가 0(rootY=$viewportTop) 이 아니다(실측=" +
-                "${rootAfterMount.y}) — 규칙 2(arming) 회귀 시 −(800+h) 로 따라간다."
+                "${rootAfterMount.y}) — 규칙 2(arming) 회귀 시 −(900+h) 로 따라간다."
         ).that(rootAfterMount.y.toDouble()).isWithin(1.0).of(viewportTop.toDouble())
 
-        // 후반 — charOffset+1.
+        // 후반 — charOffset+1. bottom 정렬 + p_L(=0.1×1000=100).
         val rect = queryCaretRect(layoutEngine, document, page2Cursor)
         val hPx = px(rect.bottom - rect.top)
         cursorState = page2Cursor.copy(charOffset = 1)
         composeTestRule.waitForIdle()
 
-        val expectedOffsetY = 2 * pageHeightPx + hPx - 1000f
+        val expectedOffsetY = 2 * pageHeightPx + hPx - 1000f + 100f
         val expectedRootY = viewportTop - expectedOffsetY
         val rootAfterKeyChange = contentAnchorRoot()
         assertWithMessage(

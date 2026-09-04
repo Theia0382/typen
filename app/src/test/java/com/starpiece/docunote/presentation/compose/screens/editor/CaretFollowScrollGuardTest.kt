@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import android.view.View
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -8,6 +9,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -58,13 +62,15 @@ import org.robolectric.annotation.Config
  * 임의 페이지의 pageTop 은 `document.pages` 안 순번(0-based) × 900px 로 손계산한다 — 검증 대상
  * `pageTopContentPx` 를 호출하지 않는다(R8).
  *
- * # arming leg (L12 전반 / L13) 의 GREEN 근거
+ * # arming leg (L12 전반 / L13) 의 판별력
  *
- * 이 leg 들의 "전반" 단언은 **기존** 문서 전환 reset(`EditorCanvas.kt:464-466`, 이 이슈와 무관하게
- * 이미 존재하는 동작)만으로도 성립하는 자명 GREEN 이다 — 마운트 시점 arming(규칙 2)을 실제로
- * 제거한 대조군에서 `CaretFollowLatchGuardTest` D5 전반이 동일하게 GREEN 으로 측정됐으므로(그
- * 클래스 KDoc 참조), 이 leg 들 역시 규칙 2 에 대한 판별력을 증명하지 못한 안전망으로 취급한다 —
- * 마운트 arming 의 실 판별 검증은 실기기 확인으로 이관한다.
+ * 규칙 2(arming) 를 실제로 제거한 대조군에서 이 두 leg("전반" 단언 — L12 전반·L13 2프레임째)는
+ * **RED** 로 측정됐다([Stage 5 §4](/Worklogs/2xx/25x/DOCUNOTE-252/Iter01-Implementation-05-Stage5추종키포인터마크와keyed결선))
+ * — 두 leg 이 문서 전환 축의 arming 판별자다. 문서 전환 reset(`EditorCanvas.kt` 의
+ * `LaunchedEffect(document.id) { userHasTransformed = false }`)은 래치를 되돌릴 뿐 그 프레임의
+ * write 자체를 막지 못하므로, 이 판별력은 그 reset 과 독립이다. 판별력이 없는 것은
+ * `CaretFollowLatchGuardTest` D5 전반뿐이다 — 규칙 5(측정 게이트)가 먼저 걸려 규칙 2 유무와
+ * 무관해진다(그 클래스 KDoc 참조). 마운트·복구·재생성 축의 arming 검증만 실기기 확인으로 이관한다.
  *
  * @see PageNavigationGuardHarness
  */
@@ -102,6 +108,10 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
             ?: error("전제 — caret 해상 실패(cursor=$cursor)")
         val lineHeightEmu = caret.rect.bottom - caret.rect.top
+        // expectFirstLine 값과 무관하게 항상 성립해야 하는 전제(followup ③′) — false 경로에서도
+        //   이 KDoc 의 (b) 주장("lineHeight 는 항상 실패 메시지에 남긴다")이 검사 없이 참으로
+        //   방치되지 않도록, rect 자체가 퇴화(top==bottom)된 경우를 여기서 크게 실패시킨다.
+        assertWithMessage("전제 — lineHeight ≤ 0 (rect=${caret.rect})").that(lineHeightEmu).isGreaterThan(0L)
         if (expectFirstLine) {
             assertWithMessage(
                 "전제(R11 공유 질의 봉인 a) — caret rect.top 이 0(첫 문단 첫 줄) 이 아니다(실측 top=" +
@@ -157,8 +167,10 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel)
         val lineHeightPx = px(caret.rect.bottom - caret.rect.top)
 
-        // 손계산 — top 정렬 offsetY = pageTop(1)=900 + px(rect.top)=0 (scale=1, pivot 항 0).
-        val expectedOffsetY = PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.top)
+        // 손계산 — top 정렬 offsetY = bandTop − p + Py(1−s)/s, s=1 이라 pivot 항 0. bandTop =
+        //   pageTop(1)=900 + px(rect.top)=0. p = f×viewportH(여백 밴드, f=0.10 손계산 리터럴).
+        val pR = 0.1f * viewportRect.height
+        val expectedOffsetY = PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.top) - pR
         val expectedRootY = viewportRect.top - expectedOffsetY
 
         // 대조(전부 절대 rootY) — ① 페이지 세로 중앙(JUMP-Y 재사용) ② caret 세로 중앙(기각된
@@ -208,7 +220,10 @@ class CaretFollowScrollGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val caret = resolveCaretPosition(editorViewModel)
-        val expectedOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom) - viewportRect.height
+        // 손계산 — bottom 정렬 offsetY = bandBottom + p − viewportH/s + Py(1−s)/s, s=1 이라
+        //   pivot 항 0. p = f×viewportH(여백 밴드, f=0.10 손계산 리터럴).
+        val pR = 0.1f * viewportRect.height
+        val expectedOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom) - viewportRect.height + pR
         assertWithMessage(
             "전제(CLAMP-FREE) — 기대 offsetY($expectedOffsetY) 가 [0,$maxOffsetY] 밖이다"
         ).that(expectedOffsetY in 0f..maxOffsetY).isTrue()
@@ -240,8 +255,13 @@ class CaretFollowScrollGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val caret = resolveCaretPosition(editorViewModel)
-        assertWithMessage("전제 — 밴드가 가시 안(page[1])에 있어야 한다")
-            .that(PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom)).isAtMost(viewportRect.height)
+        // R18 — D9=A 로 술어가 "가시" 가 아니라 "여백 밴드 안" 이라, 이 전제도 여백 밴드
+        //   [p_R, viewportH − p_R] 두 항으로 재유도한다(단순 "가시 안" 만으로는 부족).
+        val pR = 0.1f * viewportRect.height
+        assertWithMessage("전제 — 밴드 top(page[1]=${PageNavigationGuardHarness.PAGE_HEIGHT_PX}) 이 여백 밴드 top($pR) 이상이어야 한다")
+            .that(PageNavigationGuardHarness.PAGE_HEIGHT_PX).isAtLeast(pR)
+        assertWithMessage("전제 — 밴드가 여백 밴드 안(page[1])에 있어야 한다(여백 밴드 bottom=${viewportRect.height - pR})")
+            .that(PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom)).isAtMost(viewportRect.height - pR)
 
         val rootYAfter = contentAnchorRootY()
         assertWithMessage(
@@ -316,6 +336,11 @@ class CaretFollowScrollGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val caret = resolveCaretPosition(editorViewModel)
+        // 상단 여백 흡수 leg(CLAMP-FREE (ii) 의 Robolectric 실증, R30) — raw top 정렬 =
+        //   px(rect.top) − p_R < 0 이나 clamp 하한 0 이 이를 흡수해 결과는 여전히 0 이다. 여백
+        //   값 자체의 판별력은 없다(0 유지) — 판별력은 미추종 값과의 구분만 담당한다.
+        val pR = 0.1f * viewportRect.height
+        assertWithMessage("전제 — p_R($pR) 가 0 초과여야 한다(상단 여백 흡수 leg 전제)").that(pR).isGreaterThan(0f)
         val expectedOffsetY = px(caret.rect.top)
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
@@ -356,7 +381,8 @@ class CaretFollowScrollGuardTest : BaseTest() {
         // 불성립(R11 KDoc). 오라클은 rect.top/bottom 실측값만 쓴다.
         val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(grownDocument, caret.pageId)
-        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height
+        val pR = 0.1f * viewportRect.height
+        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
         val lineHeightEmu = caret.rect.bottom - caret.rect.top
         assertWithMessage(
             "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 0 이하다(밴드가 가시 하단 밖에 있어야" +
@@ -409,6 +435,10 @@ class CaretFollowScrollGuardTest : BaseTest() {
         // expectedOffsetY 는 위 R11 공유 질의 봉인(rect.top==0)과 page0 소유 전제(caret.pageId ==
         //   shrunkDocument.pages[0].id)로 이미 0 이 강제된 상수다 — 별도 단언은 판별력이 0 이라
         //   두지 않는다. 판별력은 위 panToBottom 판별력 확보 주석대로 아래 최종 rootY 단언이 담당한다.
+        // 상단 여백 흡수 leg(CLAMP-FREE (ii) 의 Robolectric 실증, R30) — raw top 정렬 =
+        //   px(rect.top) − p_R < 0 이나 clamp 하한 0 이 이를 흡수해 결과는 여전히 0 이다.
+        val pR = 0.1f * viewportRect.height
+        assertWithMessage("전제 — p_R($pR) 가 0 초과여야 한다(상단 여백 흡수 leg 전제)").that(pR).isGreaterThan(0f)
         val expectedOffsetY = px(caret.rect.top)
         val expectedRootY = viewportRect.top - expectedOffsetY
 
@@ -440,7 +470,8 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val caret = resolveCaretPosition(editorViewModel)
         val pageTop = pageTopPx(grownDocument, caret.pageId)
-        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height
+        val pR = 0.1f * viewportRect.height
+        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
         val maxOffsetY = 4 * PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height
         assertWithMessage(
             "전제(CLAMP-FREE) — 기대 offsetY($expectedOffsetY) 가 [0,$maxOffsetY] 밖이다"
@@ -488,8 +519,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
         // expectedOffsetY 는 위 pageTop==0(승계 커서 소유 전제) 과 caret.rect.top 을 그대로 더한
         //   값이라, 별도 0 단언은 판별력이 없다 — 아래 최종 rootY 단언(대조=재-clamp 만)이 판별력을
         //   담당한다.
+        // 상단 여백 흡수 leg(CLAMP-FREE (ii) 의 Robolectric 실증, R30) — raw top 정렬 =
+        //   px(rect.top) − p_R < 0 이나 clamp 하한 0 이 이를 흡수해 결과는 여전히 0 이다.
         val caret = resolveCaretPosition(editorViewModel)
         val pageTop = pageTopPx(shrunkDocument, caret.pageId)
+        val pR = 0.1f * viewportRect.height
+        assertWithMessage("전제 — p_R($pR) 가 0 초과여야 한다(상단 여백 흡수 leg 전제)").that(pR).isGreaterThan(0f)
         val expectedOffsetY = pageTop + px(caret.rect.top)
         val expectedRootY = viewportRect.top - expectedOffsetY
 
@@ -566,7 +601,8 @@ class CaretFollowScrollGuardTest : BaseTest() {
         // 탭이 화면 경계를 straddle 하는 임의 줄을 겨눴다 — 첫 줄(rect.top==0) 전제 불성립(R11 KDoc).
         val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(editorViewModel.document.value, caret.pageId)
-        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height
+        val pR = 0.1f * viewportRect.height
+        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
         val lineHeightEmu = caret.rect.bottom - caret.rect.top
         assertWithMessage(
             "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 0 이하다(밴드가 실제로 가시 하단 밖에" +
@@ -585,27 +621,52 @@ class CaretFollowScrollGuardTest : BaseTest() {
     // L10 / L11 — 구조 증거·전제 봉인
     // ============================================================
 
+    /**
+     * followup ② (L10 재설계) — 구 leg 은 `page[1]` 첫 문단(offset0)에 커서를 두었는데, 그 밴드는
+     * L3 이 "여백 밴드 안" 전제로 단언하는 바로 그 밴드라 추종이 애초에 발화하지 않는 무-write
+     * 프레임을 쟀다(판별력 0, DP8 대조군 GREEN 으로 실측 확인). L2 동형(`page[2]` 첫 문단, bottom
+     * 정렬)으로 바꿔 **추종이 실제로 발화하는** 프레임에서 `documentVersion`/`canUndo` 불변을 잰다.
+     *
+     * 기준선은 [EditorViewModel.setDocument] 반환 **직후**에 포착한다 — 그 함수 자체가
+     * `_documentVersion` 을 무조건 1 증가시키므로(`EditorViewModel.kt:779-788`, `:783`), 이후
+     * `waitForIdle`(추종 반영) 구간만을 판별 대상으로 좁힌다.
+     */
     @Test
     fun `L10 AC3-d`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
-        PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val maxOffsetY = (cumulativeHeightPx - viewportRect.height).coerceAtLeast(0f)
 
-        val page1 = document.pages[1] as PermanentPage
-        val cursor = Cursor(paragraphId = page1.flow.paragraphs.first().id, charOffset = 0)
+        val page2 = document.pages[2] as PermanentPage
+        val cursor = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
         editorViewModel.setDocument(document, cursor, Selection.collapsed(cursor))
 
         val documentVersionRightAfter = editorViewModel.documentVersion.value
         val canUndoRightAfter = editorViewModel.canUndo.value
         composeTestRule.waitForIdle()
 
+        val caret = resolveCaretPosition(editorViewModel)
+        val pR = 0.1f * viewportRect.height
+        val expectedOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom) - viewportRect.height + pR
+        assertWithMessage(
+            "전제(CLAMP-FREE) — 기대 offsetY($expectedOffsetY) 가 [0,$maxOffsetY] 밖이다"
+        ).that(expectedOffsetY in 0f..maxOffsetY).isTrue()
+        val expectedRootY = viewportRect.top - expectedOffsetY
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "L10 추종 실발화 — 기대 rootY=$expectedRootY, 실측=$actualRootY"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+
         val documentVersionAfterIdle = editorViewModel.documentVersion.value
         val canUndoAfterIdle = editorViewModel.canUndo.value
-        assertWithMessage("L10 자명 GREEN — waitForIdle(추종 반영) 전후로 documentVersion 이 달라졌다")
+        assertWithMessage("L10 AC3-d — waitForIdle(추종 반영) 전후로 documentVersion 이 달라졌다")
             .that(documentVersionAfterIdle).isEqualTo(documentVersionRightAfter)
-        assertWithMessage("L10 자명 GREEN — waitForIdle(추종 반영) 전후로 canUndo 가 달라졌다")
+        assertWithMessage("L10 AC3-d — waitForIdle(추종 반영) 전후로 canUndo 가 달라졌다")
             .that(canUndoAfterIdle).isEqualTo(canUndoRightAfter)
     }
 
@@ -647,9 +708,8 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val rootYAfterSwap = contentAnchorRootY()
         assertWithMessage(
             "L12 전반 — 문서 전환 직후 rootY 가 초기 배치(top=${viewportRect.top}) 가 아니다(실측=" +
-                "$rootYAfterSwap) — 규칙 2(arming) 회귀 시 top−(584+h) 로 따라간다. 기존 문서 전환" +
-                " reset(EditorCanvas.kt:464-466, 이 이슈와 무관하게 이미 존재하는 동작) 만으로도" +
-                " 자연 성립하는 자명 GREEN 이다(클래스 KDoc \"arming leg\" 절 참조)."
+                "$rootYAfterSwap) — 규칙 2(arming) 제거 대조군에서 RED 로 측정된 판별 leg 다(클래스" +
+                " KDoc \"arming leg\" 절 참조)."
         ).that(rootYAfterSwap.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
 
         editorViewModel.dispatch(
@@ -660,7 +720,8 @@ class CaretFollowScrollGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val caret = resolveCaretPosition(editorViewModel)
-        val expectedOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom) - viewportRect.height
+        val pR = 0.1f * viewportRect.height
+        val expectedOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom) - viewportRect.height + pR
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
@@ -700,5 +761,80 @@ class CaretFollowScrollGuardTest : BaseTest() {
             "L13 2프레임 — null 비소진(R9) 이 깨졌다면 이 프레임이 추종했을 것이다(rootY 기대=" +
                 "${viewportRect.top}, 실측=$rootYAfterRealCursor)"
         ).that(rootYAfterRealCursor.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+    }
+
+    // ============================================================
+    // L14 — D7/D10 IME 축소 통합 (AC3-f)
+    // ============================================================
+
+    /**
+     * 호스트 `Scaffold` 의 `contentWindowInsets` 가 `WindowInsets.ime` 를 union 하는지(D10=A)
+     * [PageNavigationGuardHarness.hostEditor] 의 `viewCapture` 로 얻은 실 [View] 에
+     * [ViewCompat.dispatchApplyWindowInsets] 로 ime 인셋을 주입해 real-node 축소 위에서 재는
+     * 통합 가드다. [EditorInsetSingleCountGuardTest] 의 ime leg 와 같은 주입 기법이나, 저 가드는
+     * 인셋 4변 기하만 재고 이 leg 은 축소된 viewport 위에서 커서 추종(FOLLOW-Y′)까지 잰다.
+     */
+    @Test
+    fun `L14 AC3-f IME 축소 통합`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        lateinit var capturedView: View
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule) { view -> capturedView = view }
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        val viewportRectBefore = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(
+                capturedView,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, IME_BOTTOM_PX))
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .build()
+            )
+        }
+        composeTestRule.waitForIdle()
+
+        // real-node 축소 전제 — 캔버스 viewport 높이가 주입 전 대비 정확히 ime 분(300px) 줄어야
+        //   D10=A(에디터 전체 축소)가 이 조립 위에서 성립한다.
+        val viewportRectAfter = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        assertWithMessage(
+            "전제(real-node 축소) — ime 주입 후 viewport 높이가 주입 전 − ${IME_BOTTOM_PX} 이 아니다" +
+                "(전=${viewportRectBefore.height}, 후=${viewportRectAfter.height})"
+        ).that(viewportRectAfter.height.toDouble())
+            .isWithin(1.0).of((viewportRectBefore.height - IME_BOTTOM_PX).toDouble())
+        // 전제(D12 무간섭) — 아직 userHasTransformed 가 false 라 이 축소 자체가 초기 center 재적용을
+        //   유발할 수 있다(D12=A, 배율 호흡 수용). IME_BOTTOM_PX 는 축소 후에도 fitScale=1 이
+        //   유지되도록 선택했다(그렇지 않으면 이 leg 의 손계산이 s=1 을 전제하는 FOLLOW-Y′ pivot
+        //   생략과 어긋난다) — 그 선택이 실제로 유효한지 여기서 직접 봉인한다.
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRectAfter)
+
+        val page2 = document.pages[2] as PermanentPage
+        val cursor = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
+        editorViewModel.setDocument(document, cursor, Selection.collapsed(cursor))
+        composeTestRule.waitForIdle()
+
+        // 손계산 — bottom 정렬, 축소된 viewportH′ 기준(C28 — 분모는 D7 반영 후 유효 viewportH).
+        val caret = resolveCaretPosition(editorViewModel)
+        val viewportHeightPrime = viewportRectAfter.height
+        val pRPrime = 0.1f * viewportHeightPrime
+        val expectedOffsetY = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + px(caret.rect.bottom) -
+            viewportHeightPrime + pRPrime
+        val expectedRootY = viewportRectAfter.top - expectedOffsetY
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "L14 AC3-f — 축소 viewport 기준 bottom 정렬(기대 rootY=$expectedRootY, 실측=$actualRootY)"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+    }
+
+    private companion object {
+        /**
+         * fitScale=1 유지 상한(실측 viewportH 1216 · MARGIN_FACTOR 0.92 · PAGE_HEIGHT_PX 900
+         * 기준 여유 237px) 안에서 선택 — [WindowInsetsInjectionProbeTest]/
+         * [EditorInsetSingleCountGuardTest] 의 ime leg(300px)와 값이 다른 것은 의도적이다: 그
+         * 가드들은 인셋 4변 기하만 재 fitScale 과 무관하지만, 이 leg 은 축소 이후에도 s=1 을
+         * 전제하는 FOLLOW-Y′ 계산을 수행한다.
+         */
+        private const val IME_BOTTOM_PX = 200
     }
 }
