@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -22,6 +23,8 @@ import com.starpiece.docunote.R
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.presentation.compose.navigation.AppNavHost
+import com.starpiece.docunote.presentation.compose.screens.editor.LocalTextClipboardHost
+import com.starpiece.docunote.presentation.compose.screens.editor.TextClipboardHost
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,12 +38,11 @@ import kotlinx.coroutines.flow.asStateFlow
  * 책임 (SRP):
  * - NavHost 호스팅 (AppNavHost 호출)
  * - Activity-level 시스템 통합:
- *   - ClipboardManager 통합 (Cut/Copy/Paste/Delete helper 4종)
+ *   - ClipboardManager 통합 (Cut/Copy/Paste/Delete helper + 붙여넣기 활성 술어)
  *   - System UI (statusBar/navigationBar) 색상 설정
  *   - ACTION_VIEW intent 캡처 → AppNavHost 로 hoist
- * - EditorScreenHost가 활성화되어 있는 동안에 한해 ViewModel 인스턴스를 임시 보관
- *   ([bindEditorScope] / [unbindEditorScope]) — Clipboard helper 가 ParagraphViewModel
- *   접근에 사용한다. 이 보관은 현재 임시 우회이며 EditorScreenHost 내부로의 이관은 미구현이다.
+ * - `EditorScreenHost` 서브트리에 `LocalTextClipboardHost` provide (`setContent` 래핑 —
+ *   삭제 시 composition 시점 `error` 로 즉시 발화)
  *
  * SAF Save/Load launcher 는 보유하지 않는다. Library 진입은 AppNavHost ACTION_VIEW +
  * LibraryScreen Import 로 흡수되며, 화면 구성은 AppNavHost + EditorScreenHost 가 담당한다.
@@ -72,16 +74,17 @@ class MainActivity : ComponentActivity() {
     private val pendingViewIntent: MutableStateFlow<Intent?> = MutableStateFlow(null)
 
     /**
-     * EditorScreenHost 활성화 동안의 ViewModel 임시 보관 스코프.
-     *
-     * 단일 [EditorViewModel] 만 보관한다. Clipboard helper 4종 (Cut / Copy / Paste / Delete) 는
-     * [EditorViewModel.dispatch] + [EditorCommand] 로 라우팅된다.
+     * [TextClipboardHost] 프로덕션 구현 — Cut/Copy/Paste/Delete/canPaste 5 override 를
+     * 각 helper 로 라우팅한다. `internal` 인 이유는 이 위임 객체의 라우팅 5 override 자체를
+     * `MainActivityClipboardHostTest` 가 직접 관측하기 위해서다.
      */
-    private data class EditorScope(
-        val editorViewModel: EditorViewModel,
-    )
-
-    private var editorScope: EditorScope? = null
+    internal val textClipboardHost: TextClipboardHost = object : TextClipboardHost {
+        override fun cut(editorViewModel: EditorViewModel) = handleCutFromHost(editorViewModel)
+        override fun copy(editorViewModel: EditorViewModel) = handleCopyFromHost(editorViewModel)
+        override fun paste(editorViewModel: EditorViewModel) = handlePasteFromHost(editorViewModel)
+        override fun delete(editorViewModel: EditorViewModel) = handleDeleteFromHost(editorViewModel)
+        override fun canPaste(): Boolean = canPasteFromHost()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,15 +108,17 @@ class MainActivity : ComponentActivity() {
 
         // Compose UI: 단일 NavHost
         setContent {
-            DocunoteTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    AppNavHost(
-                        pendingViewIntent = pendingViewIntent.asStateFlow(),
-                        onViewIntentConsumed = { pendingViewIntent.value = null },
-                    )
+            CompositionLocalProvider(LocalTextClipboardHost provides textClipboardHost) {
+                DocunoteTheme {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        AppNavHost(
+                            pendingViewIntent = pendingViewIntent.asStateFlow(),
+                            onViewIntentConsumed = { pendingViewIntent.value = null },
+                        )
+                    }
                 }
             }
         }
@@ -156,38 +161,6 @@ class MainActivity : ComponentActivity() {
         if (intent.action != Intent.ACTION_VIEW) return null
         if (intent.data == null) return null
         return intent
-    }
-
-    // ============================================
-    // EditorScope binding (임시 우회)
-    // ============================================
-
-    /**
-     * EditorScreenHost가 활성화되었음을 알리고 ViewModel 인스턴스를 등록한다.
-     *
-     * DisposableEffect로 호출되어 EditorScreenHost composable의 lifecycle 동안만
-     * Clipboard helper 가 ViewModel 에 접근할 수 있도록 한다.
-     *
-     * 현재 임시 우회이며, Clipboard 통합을 EditorScreenHost composable 내부로 이전하는 것은
-     * 미구현이다. Clipboard helper 가 사용하는 ViewModel 만 등록한다.
-     */
-    internal fun bindEditorScope(
-        editorViewModel: EditorViewModel,
-    ) {
-        editorScope = EditorScope(editorViewModel = editorViewModel)
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "EditorScope bound - EditorViewModel registered for Clipboard helpers")
-        }
-    }
-
-    /**
-     * EditorScreenHost가 dispose 되었음을 알리고 ViewModel 인스턴스 참조를 해제한다.
-     */
-    internal fun unbindEditorScope() {
-        editorScope = null
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "EditorScope unbound")
-        }
     }
 
     // ============================================

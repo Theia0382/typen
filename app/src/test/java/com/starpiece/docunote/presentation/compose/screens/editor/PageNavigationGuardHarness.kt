@@ -351,7 +351,10 @@ internal object PageNavigationGuardHarness {
      * 받는다. 프로덕션은 `DocunoteApplication` 이 [startKoin] 을 1 회만 호출하고 stop 하지 않으므로
      * 이 캐시가 문제되지 않는다(테스트 하네스 고유 문제이며, 프로덕션 조립 경계는 불변이다).
      */
-    fun hostEditor(composeTestRule: ComposeContentTestRule): ViewModelStore {
+    fun hostEditor(
+        composeTestRule: ComposeContentTestRule,
+        clipboardHost: TextClipboardHost = FailingTextClipboardHost,
+    ): ViewModelStore {
         val store = ViewModelStore()
         val owner = object : ViewModelStoreOwner {
             override val viewModelStore: ViewModelStore = store
@@ -359,7 +362,10 @@ internal object PageNavigationGuardHarness {
         val koin = GlobalContext.get()
         composeTestRule.setContent {
             KoinContext(context = koin) {
-                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                CompositionLocalProvider(
+                    LocalViewModelStoreOwner provides owner,
+                    LocalTextClipboardHost provides clipboardHost,
+                ) {
                     EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
                 }
             }

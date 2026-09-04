@@ -49,7 +49,6 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
-import com.starpiece.docunote.presentation.view.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -380,7 +379,7 @@ private fun EditorContent(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val activity = context as? MainActivity
+    val clipboardHost = LocalTextClipboardHost.current
     val coroutineScope = rememberCoroutineScope()
 
     val koin = remember { GlobalContext.get() }
@@ -441,11 +440,9 @@ private fun EditorContent(
         onDispose { /* no-op */ }
     }
 
-    // 6. scope 라이프사이클 + MainActivity bind/unbind (Clipboard helper 영역)
+    // 6. scope 라이프사이클 (Koin custom scope 해제)
     DisposableEffect(scopeId, editorViewModel) {
-        activity?.bindEditorScope(editorViewModel = editorViewModel)
         onDispose {
-            activity?.unbindEditorScope()
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Closing editor scope: scopeId=$scopeId")
             }
@@ -604,11 +601,11 @@ private fun EditorContent(
                 .consumeWindowInsets(padding),
             editorViewModel = editorViewModel,
             editorDependencies = editorDeps,
-            onCutAction = { activity?.handleCutFromHost(editorViewModel) },
-            onCopyAction = { activity?.handleCopyFromHost(editorViewModel) },
-            onPasteAction = { activity?.handlePasteFromHost(editorViewModel) },
-            onDeleteAction = { activity?.handleDeleteFromHost(editorViewModel) },
-            canPasteFromHost = { activity?.canPasteFromHost() ?: false },
+            onCutAction = { clipboardHost.cut(editorViewModel) },
+            onCopyAction = { clipboardHost.copy(editorViewModel) },
+            onPasteAction = { clipboardHost.paste(editorViewModel) },
+            onDeleteAction = { clipboardHost.delete(editorViewModel) },
+            canPasteFromHost = { clipboardHost.canPaste() },
         )
     }
 }
