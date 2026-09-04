@@ -103,12 +103,12 @@ data class TransformState(
          *
          * viewport 세로 높이에 대한 비율이며 상·하 대칭 단일값이다. content 축에서는 `factor × viewportHeightPx / scale`
          * 로 환산되어 화면에서는 배율 무관하게 같은 높이로 보인다. [MARGIN_FACTOR] 가 fit-whole 의 **점유** 비율
-         * (콘텐츠가 차지하는 92%) 인 것과 달리 본 상수는 **inset** 비율(가장자리에서 5% 들여놓기) 이다.
+         * (콘텐츠가 차지하는 92%) 인 것과 달리 본 상수는 **inset** 비율(가장자리에서 4% 들여놓기) 이다.
          * 유효 범위 `0 ≤ factor < 0.5` — 0.5 이상이면 여백 밴드가 공집합이 된다. 값 조정은 이 상수 1곳으로 닫힌다.
          *
          * @see bringBandIntoViewOffsetY
          */
-        const val FOLLOW_EDGE_INSET_FACTOR = 0.05f
+        const val FOLLOW_EDGE_INSET_FACTOR = 0.04f
 
         /**
          * fit-whole 초기 scale 산출 (순수 함수).
