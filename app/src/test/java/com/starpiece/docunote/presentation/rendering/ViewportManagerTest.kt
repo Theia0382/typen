@@ -19,6 +19,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -1380,6 +1381,507 @@ class ViewportManagerTest : BaseTest() {
         )
 
         assertThat(kotlin.math.abs(constrained.offsetY - expected)).isLessThan(0.01f)
+    }
+
+    // ==============================
+    // T7 — computeBringIntoViewTransform 계약 (§2.3.2)
+    //
+    // ①~⑭ 는 Planning §2.7.1 리터럴 표 그대로다. 3페이지 fixture(page 1870.866px @dpi160,
+    // cumulative 5612.598px)를 재사용하고, `RectEMU` 밴드는 page-local pixel 정수 입력을
+    // `CoordinateSystem.pixelToEMU` 로 환산해 구성한다(dpi160 exact — 정수 px 입력은 truncation
+    // 없이 EMU 로 왕복). 기대값은 전부 §2.2 산식을 손으로 유도한 리터럴이며, 검증 대상 함수를
+    // 재호출해 기대값을 만들지 않는다.
+    // ==============================
+
+    /**
+     * page-local pixel 종좌표 [topPx, bottomPx) 로 [RectEMU] 밴드를 구성한다(테스트 로컬).
+     * left/right 는 [computeBringIntoViewTransform] 이 사용하지 않아 0 으로 둔다.
+     */
+    private fun bandPx(topPx: Float, bottomPx: Float): RectEMU {
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        return RectEMU(
+            left = 0L,
+            top = CoordinateSystem.pixelToEMU(topPx, dpi),
+            right = 0L,
+            bottom = CoordinateSystem.pixelToEMU(bottomPx, dpi)
+        )
+    }
+
+    /**
+     * ① scale 1, 밴드 page idx1 [1870.866, 1890.866] → 아래 이탈 → 890.866
+     * (clamp [0, 4612.598] 안 — clamp 미개입).
+     */
+    @Test
+    fun `computeBringIntoViewTransform aligns band bottom to viewport bottom at scale one`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val band = bandPx(0f, 20f)
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[1].id,
+            rectPageLocal = band,
+            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result.offsetY - 890.866f)).isLessThan(0.01f)
+        assertThat(result.scale).isEqualTo(1f)
+    }
+
+    /**
+     * ② scale 2, 동일 밴드 → visible [250, 750] → 1140.866 (clamp [-250, 4862.598] 안).
+     */
+    @Test
+    fun `computeBringIntoViewTransform aligns band bottom to viewport bottom at scale two`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val band = bandPx(0f, 20f)
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[1].id,
+            rectPageLocal = band,
+            currentTransform = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result.offsetY - 1140.866f)).isLessThan(0.01f)
+        assertThat(result.scale).isEqualTo(2f)
+    }
+
+    /**
+     * ③ scale 0.5, 밴드 page idx2 [3741.732, 3761.732] → visible [-500, 1500] → 2261.732
+     * (clamp [500, 4112.598] 안).
+     */
+    @Test
+    fun `computeBringIntoViewTransform aligns band bottom to viewport bottom at scale half`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val band = bandPx(0f, 20f)
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[2].id,
+            rectPageLocal = band,
+            currentTransform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result.offsetY - 2261.732f)).isLessThan(0.01f)
+    }
+
+    /**
+     * ④ **clamp 경유 증명 leg (의도적 비프로덕션 입력)** — scale 0.5, 출발 offsetY 0(그 scale 의
+     * clamp 밴드 `[500, 4112.598]` 밖 — 프로덕션에서는 모든 write 가 [constrainTransform] 을
+     * 지나 도달 불가한 입력), 밴드 page idx1 → 아래 정렬 raw 390.866 < minOffsetY 500 →
+     * post-clamp 500. 이 leg 만이 "구현이 [constrainTransform] 을 실제로 호출하는가" 를 직접
+     * 판별한다(raw 를 그대로 반환하는 미구현은 이 leg 에서 GREEN 이 아니다).
+     */
+    @Test
+    fun `computeBringIntoViewTransform result is clamped when raw alignment exceeds legal band`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val band = bandPx(0f, 20f)
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[1].id,
+            rectPageLocal = band,
+            currentTransform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result.offsetY - 500f)).isLessThan(0.01f)
+    }
+
+    /**
+     * ⑤ 완전 가시(offsetY 0, 밴드 page 0 [0, 20]) → [currentTransform] 그대로(동일 인스턴스,
+     * `===`) — write 자체가 없음을 참조 동일성으로 봉인.
+     */
+    @Test
+    fun `computeBringIntoViewTransform returns same instance when band fully visible`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val band = bandPx(0f, 20f)
+        val currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[0].id,
+            rectPageLocal = band,
+            currentTransform = currentTransform,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(result).isSameInstanceAs(currentTransform)
+    }
+
+    /**
+     * ⑥ 위로 이탈(offsetY 3000, 밴드 page idx1) → 1870.866 (clamp [0, 4612.598] 안).
+     */
+    @Test
+    fun `computeBringIntoViewTransform aligns band top to viewport top when evicted above`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val band = bandPx(0f, 20f)
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[1].id,
+            rectPageLocal = band,
+            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 3000f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result.offsetY - 1870.866f)).isLessThan(0.01f)
+    }
+
+    /**
+     * ⑦ displaced-start 판별력 — 같은 밴드, 출발 offsetY 3000 / 5000 → 둘 다 1870.866 로 수렴하고
+     * (§2.2 성질 (i) — 출발 offsetY 와 무관), 둘 다 자기 출발점과는 다르다(no-op 구현 차단).
+     */
+    @Test
+    fun `computeBringIntoViewTransform converges to same target regardless of displaced start`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val band = bandPx(0f, 20f)
+
+        val fromStart3000 = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[1].id,
+            rectPageLocal = band,
+            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 3000f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val fromStart5000 = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[1].id,
+            rectPageLocal = band,
+            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 5000f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(fromStart3000.offsetY - 1870.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(fromStart5000.offsetY - 1870.866f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(fromStart3000.offsetY - 3000f)).isGreaterThan(1f)
+        assertThat(kotlin.math.abs(fromStart5000.offsetY - 5000f)).isGreaterThan(1f)
+    }
+
+    /**
+     * ⑧ 밴드 > 가시 높이, top 우선(scale 4) — viewportH 1000·Py 500 → visibleH 250, 밴드
+     * page idx1 [1870.866, 2170.866](300px, 가시 높이 초과). 출발 offsetY 1520 은 가시 창
+     * [1895, 2145] 를 밴드 안에 완전히 가두어(양쪽 이탈 동시 성립) top 우선 분기를 실제로
+     * 시험한다. raw = bandTop + Py·(1−s)/s = 1870.866 + 500·(−3)/4 = 1495.866
+     * (clamp [−375, 4987.598] 안).
+     */
+    @Test
+    fun `computeBringIntoViewTransform prefers top alignment when band exceeds visible height`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val band = bandPx(0f, 300f)
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[1].id,
+            rectPageLocal = band,
+            currentTransform = TransformState(scale = 4f, offsetX = 0f, offsetY = 1520f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result.offsetY - 1495.866f)).isLessThan(0.01f)
+    }
+
+    /**
+     * ⑨ pageId 미발견 → [currentTransform] 그대로(동일 인스턴스).
+     */
+    @Test
+    fun `computeBringIntoViewTransform returns same instance for unknown pageId`() {
+        val document = buildThreePagePortraitA4Document()
+        val unknownPageId = PageId.generate()
+        val currentTransform = TransformState(scale = 1.5f, offsetX = 20f, offsetY = 30f)
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = unknownPageId,
+            rectPageLocal = bandPx(0f, 20f),
+            currentTransform = currentTransform,
+            viewportSize = IntSize(width = 2000, height = 1000),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(result).isSameInstanceAs(currentTransform)
+    }
+
+    /**
+     * ⑩ viewportSize 퇴화(width 또는 height <= 0) → [currentTransform] 그대로(동일 인스턴스,
+     * [constrainTransform] no-op 계약과 대칭).
+     */
+    @Test
+    fun `computeBringIntoViewTransform returns same instance for degenerate viewport size`() {
+        val document = buildThreePagePortraitA4Document()
+        val targetPageId = document.pages[0].id
+        val currentTransform = TransformState(scale = 1.2f, offsetX = 5f, offsetY = 6f)
+        val band = bandPx(0f, 20f)
+
+        val resultZeroWidth = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = targetPageId,
+            rectPageLocal = band,
+            currentTransform = currentTransform,
+            viewportSize = IntSize(width = 0, height = 1000),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val resultZeroHeight = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = targetPageId,
+            rectPageLocal = band,
+            currentTransform = currentTransform,
+            viewportSize = IntSize(width = 2000, height = 0),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(resultZeroWidth).isSameInstanceAs(currentTransform)
+        assertThat(resultZeroHeight).isSameInstanceAs(currentTransform)
+    }
+
+    /**
+     * ⑪ offsetX 보존(scale 2 regime, T6 ②-d 동형) — 이 fixture·viewport·scale 조합은
+     * `constrainTransform` 의 X 축이 `coerceIn(minOffsetX, maxOffsetX)` 분기(중앙 수렴이 아닌
+     * pan 분기)를 타므로, 구현이 offsetX 를 파괴하면(예: 0f 로 재구성) 이 leg 에서만 드러난다.
+     * 손계산: pivotX=1000, minOffsetX = 1000×(1−2)/2 = −500,
+     * maxOffsetX = 1322.83 − (2000 − 1000×(1−2))/2 = −177.17(T6 ②-d 리터럴 재사용) → 출발
+     * offsetX(−300)는 범위 안이라 그대로 보존돼야 한다. offsetY 는 ② 와 동일 밴드·scale 이라
+     * 1140.866 로 이동한다(offsetX 보존만 재는 vacuous 케이스가 아님을 함께 봉인).
+     */
+    @Test
+    fun `computeBringIntoViewTransform preserves offsetX in horizontal pan regime`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val band = bandPx(0f, 20f)
+        val startOffsetX = -300f
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[1].id,
+            rectPageLocal = band,
+            currentTransform = TransformState(scale = 2f, offsetX = startOffsetX, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result.offsetX - startOffsetX)).isLessThan(0.01f)
+        assertThat(result.scale).isEqualTo(2f)
+        assertThat(kotlin.math.abs(result.offsetY - 1140.866f)).isLessThan(0.01f)
+    }
+
+    /**
+     * ⑫′ **CLAMP-FREE 불변식**(§2.2 성질 (iv)) — clamp 적법한 출발 offsetY 3종(near-min 200 /
+     * 중간 2306.299 / near-max 4400, 전부 legal 범위 `[0, 4612.598]` 안) × 위·아래 이탈
+     * 각각(6 조합)에서 결과가 손계산 raw 정렬값과 정확히 일치함을 봉인한다 — 정렬 결과가 clamp
+     * 밴드를 물지 않는다(clamp 는 이 6 조합 모두에서 항등이다). 리터럴은 전부 §2.2 raw 산식
+     * (`bandTop/bandBottom ± minOffsetY(0)`, scale=1 이라 pivot 항 0)의 손 유도이며, 검증 대상
+     * 함수를 재호출해 만든 값이 아니다.
+     */
+    @Test
+    fun `computeBringIntoViewTransform stays clamp free across legal starts and eviction directions`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val scale1 = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
+
+        // (a) start=200(near-min), 위 이탈 — page0 [0,20] → raw 0 (== minOffsetY, 경계 접촉이지
+        //     clamp 개입은 아니다: bandTop 자체가 0 이라 raw 가 자연히 boundary 와 일치한다).
+        val resultA = viewportManager.computeBringIntoViewTransform(
+            document, document.pages[0].id, bandPx(0f, 20f),
+            scale1.copy(offsetY = 200f), viewportSize, CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(resultA.offsetY - 0f)).isLessThan(0.01f)
+
+        // (b) start=200(near-min), 아래 이탈 — page0 [1400,1420] → raw 420.
+        val resultB = viewportManager.computeBringIntoViewTransform(
+            document, document.pages[0].id, bandPx(1400f, 1420f),
+            scale1.copy(offsetY = 200f), viewportSize, CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(resultB.offsetY - 420f)).isLessThan(0.01f)
+
+        // (c) start=2306.299(중간), 위 이탈 — page1 [0,20] → raw 1870.866.
+        val resultC = viewportManager.computeBringIntoViewTransform(
+            document, document.pages[1].id, bandPx(0f, 20f),
+            scale1.copy(offsetY = 2306.299f), viewportSize, CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(resultC.offsetY - 1870.866f)).isLessThan(0.01f)
+
+        // (d) start=2306.299(중간), 아래 이탈 — page2 [0,20] → raw 2761.732.
+        val resultD = viewportManager.computeBringIntoViewTransform(
+            document, document.pages[2].id, bandPx(0f, 20f),
+            scale1.copy(offsetY = 2306.299f), viewportSize, CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(resultD.offsetY - 2761.732f)).isLessThan(0.01f)
+
+        // (e) start=4400(near-max), 위 이탈 — page2 [0,20] → raw 3741.732.
+        val resultE = viewportManager.computeBringIntoViewTransform(
+            document, document.pages[2].id, bandPx(0f, 20f),
+            scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(resultE.offsetY - 3741.732f)).isLessThan(0.01f)
+
+        // (f) start=4400(near-max), 아래 이탈 — page2 [1850,1868] → raw 4609.732
+        //     (maxOffsetY 4612.598 바로 아래 — clamp 미개입을 근접 경계에서 시험).
+        val resultF = viewportManager.computeBringIntoViewTransform(
+            document, document.pages[2].id, bandPx(1850f, 1868f),
+            scale1.copy(offsetY = 4400f), viewportSize, CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(resultF.offsetY - 4609.732f)).isLessThan(0.01f)
+    }
+
+    /**
+     * ⑫′ 경계 등호 — 마지막 page 마지막 줄 밴드 bottom(page-local 그대로 page height EMU) 이
+     * cumulative content height 와 정확히 같을 때, 결과가 `maxOffsetY`(=cumulative − viewportH,
+     * scale 1) 와 같다(clamp 경계에 정확히 닿는 유일 legal 사례).
+     */
+    @Test
+    fun `computeBringIntoViewTransform matches maxOffsetY when band bottom equals cumulative height`() {
+        val document = buildThreePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val lastPage = document.pages[2]
+        val pageHeightEmu = lastPage.pageSettings.pageSize.heightEmu
+        val band = RectEMU(
+            left = 0L,
+            top = CoordinateSystem.pixelToEMU(1850f, CoordinateSystem.DEFAULT_DPI),
+            right = 0L,
+            bottom = pageHeightEmu
+        )
+        val cumulative = viewportManager.computeCumulativeContentHeightPx(document, CoordinateSystem.DEFAULT_DPI)
+        val expectedMaxOffsetY = cumulative - viewportSize.height.toFloat()
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = lastPage.id,
+            rectPageLocal = band,
+            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(expectedMaxOffsetY - 4612.598f)).isLessThan(0.01f)
+    }
+
+    /**
+     * ⑬ 사각지대 (a) — 1페이지 문서(cumulative < viewportH) 에서 정렬 raw 값과 무관하게
+     * [constrainTransform] 의 세로 중앙 안전 수렴값 `(firstPageH − viewportH)/2` 로 강제
+     * 수렴한다(방침 10). 이 leg 와 ④ 가 함께 "구현이 [constrainTransform] 을 실제로 경유하는가"
+     * 를 판별한다 — no-op 구현은 raw(0) 를 그대로 반환해 이 leg 에서 GREEN 이 아니다.
+     */
+    @Test
+    fun `computeBringIntoViewTransform converges to vertical center fallback for single page degenerate band`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 3000)
+        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(document, CoordinateSystem.DEFAULT_DPI)
+        val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[0].id,
+            rectPageLocal = bandPx(0f, 20f),
+            currentTransform = TransformState(scale = 1f, offsetX = 0f, offsetY = 500f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(expectedOffsetY - (-564.567f))).isLessThan(0.01f)
+    }
+
+    /**
+     * ⑬ 사각지대 (b) — 2페이지 문서 + scale 0.5 degeneracy band
+     * (`viewportH ≤ cumulative < viewportH/scale`) 에서도 동일 안전 수렴값으로 강제 수렴한다
+     * (수렴값은 첫 page 기준이라 page 수·scale 과 무관 — (a) 와 동일 상수).
+     */
+    @Test
+    fun `computeBringIntoViewTransform converges to vertical center fallback for two page scale half degenerate band`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 3000)
+        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(document, CoordinateSystem.DEFAULT_DPI)
+        val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
+
+        val result = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[1].id,
+            rectPageLocal = bandPx(0f, 20f),
+            currentTransform = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 10000f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(expectedOffsetY - (-564.567f))).isLessThan(0.01f)
+    }
+
+    /**
+     * ⑭ **누적 등가(C17)** — [getPageViewports] 가 산출하는 각 [PageViewport.pageTopContentPx]
+     * 가 독립 산출점 `pageTopContentPx(document, page.id, dpi)`([InputCoordinateResolver],
+     * `computeBringIntoViewTransform` 이 내부에서 소비하는 바로 그 SSoT)와 일치함을 전 페이지
+     * 가시(viewportH 6000, cumulative 5612.598 < 6000) 조건에서 봉인한다. 두 산출점이 각자
+     * 별도 누적 loop 를 가지므로(§2.3.2 본문 KDoc) 구조로는 소거되지 않는 등가 규약의 유일한
+     * 방어선이다.
+     */
+    @Test
+    fun `getPageViewports pageTopContentPx matches pageTopContentPx SSoT when all pages fully visible`() {
+        val document = buildThreePagePortraitA4Document()
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        val viewportSize = IntSize(width = 2000, height = 6000)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = 0f,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize,
+            dpi = dpi
+        )
+
+        assertThat(viewportPages).hasSize(3)
+        viewportPages.forEach { viewportPage ->
+            val expected = viewportManager.pageTopContentPx(document, viewportPage.page.id, dpi)
+            assertThat(expected).isNotNull()
+            assertThat(kotlin.math.abs(viewportPage.pageTopContentPx - expected!!)).isLessThan(0.01f)
+        }
+    }
+
+    /**
+     * ⑭ 누적 등가(C17) — 부분 가시 케이스(viewportH 1000, page idx0 만 교차). 전건 가시가
+     * 아닌 regime 에서도 두 산출점이 계속 일치함을 추가로 봉인한다.
+     */
+    @Test
+    fun `getPageViewports pageTopContentPx matches pageTopContentPx SSoT under partial visibility`() {
+        val document = buildThreePagePortraitA4Document()
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        val viewportSize = IntSize(width = 2000, height = 1000)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = 0f,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize,
+            dpi = dpi
+        )
+
+        assertThat(viewportPages).isNotEmpty()
+        assertThat(viewportPages.size).isLessThan(document.pages.size)
+        viewportPages.forEach { viewportPage ->
+            val expected = viewportManager.pageTopContentPx(document, viewportPage.page.id, dpi)
+            assertThat(expected).isNotNull()
+            assertThat(kotlin.math.abs(viewportPage.pageTopContentPx - expected!!)).isLessThan(0.01f)
+        }
     }
 
     // ==============================

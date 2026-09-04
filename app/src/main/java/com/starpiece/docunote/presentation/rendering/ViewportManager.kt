@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import kotlin.math.max
 import kotlin.math.min
@@ -410,6 +411,43 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         return constrainTransform(document, target, viewportSize, dpi)
     }
 
+    /**
+     * page-local EMU 밴드를 viewport 세로 가시 영역 안으로 최소 이동으로 들여오는
+     * [TransformState] 산출 (얇은 위임).
+     *
+     * pageTop = [pageTopContentPx] ([cumulativeTopPxBefore] SSoT 재사용 -- 신규 누적 loop
+     * 없음), 밴드 px = pageTop + [emuLongToPixel] (rectPageLocal.top / bottom, dpi) (page
+     * height 환산과 동일 dpi 권위 -- C16). [TransformState.bringBandIntoViewOffsetY] 에 밴드
+     * px + viewport 크기 + [ViewportPivot.center] pivot 을 전달해 offsetY 를 얻고,
+     * [currentTransform] 의 offsetX·scale 은 보존한 뒤 [constrainTransform] 으로 clamp 한다
+     * ([computePageJumpTransform] 과 동형 합성).
+     *
+     * @see ViewportCalculator.computeBringIntoViewTransform
+     */
+    override fun computeBringIntoViewTransform(
+        document: Document,
+        pageId: PageId,
+        rectPageLocal: RectEMU,
+        currentTransform: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return currentTransform
+        val pageTop = pageTopContentPx(document, pageId, dpi) ?: return currentTransform
+        val bandTopPx = pageTop + emuLongToPixel(rectPageLocal.top, dpi)
+        val bandBottomPx = pageTop + emuLongToPixel(rectPageLocal.bottom, dpi)
+        val pivot = ViewportPivot.center(viewportSize)
+        val targetOffsetY = currentTransform.bringBandIntoViewOffsetY(
+            bandTopPx = bandTopPx,
+            bandBottomPx = bandBottomPx,
+            viewportWidthPx = viewportSize.width.toFloat(),
+            viewportHeightPx = viewportSize.height.toFloat(),
+            transformOriginX = pivot.x,
+            transformOriginY = pivot.y
+        ) ?: return currentTransform
+        return constrainTransform(document, currentTransform.copy(offsetY = targetOffsetY), viewportSize, dpi)
+    }
+
     // ==============================
     // Content-pixel -> Page-local EMU 변환
     // ==============================
@@ -739,10 +777,12 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
-     * EMU [Long] -> content space pixel 변환 helper (page height/width 산출 전용).
+     * EMU [Long] -> content space pixel 변환 helper (page 치수 + page-local 밴드 EMU 환산 공용).
      *
-     * [CoordinateSystem.emuToPixel] 에 위임한다. 호출 site 가독성 (page dimension 변환 의도
-     * 명시) 을 위해 보존.
+     * [CoordinateSystem.emuToPixel] 에 위임한다. 호출 site 가독성 (dimension/band 변환 의도
+     * 명시) 을 위해 보존 — page height/width 산출([computeCumulativeContentHeightPx] 등)과
+     * [computeBringIntoViewTransform] 의 밴드 EMU 환산이 동일 dpi 권위로 이 helper 하나를
+     * 공유한다 (C16).
      */
     private fun emuLongToPixel(emuLong: Long, dpi: Float): Float {
         return CoordinateSystem.emuToPixel(emuLong, dpi)
