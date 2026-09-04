@@ -247,6 +247,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 | `LibraryRepository.saveDocument(itemId, document)` | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` |
 | `RecoverySnapshotStore` (저장 실패 스냅샷 격리 보존 포트) | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:RecoverySnapshotStore` |
 | `SaveFailureStore` (저장 실패 사실 영속 기록 포트) | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/SaveFailureStore.kt:SaveFailureStore` |
+| `TextClipboardHost` (클립보드 복사·붙여넣기·활성 술어 포트) | Navigation / Entry — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:TextClipboardHost` |
 | `Logger` (진단 채록 · stale 폴백 경고, 기본 `NoOpLogger`) | DI · Logging (전담 Spec 없음) | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
 
 Editor 가 제공하는 API (Inbound) 는 §13.5 입니다.
@@ -2614,7 +2615,7 @@ data class CursorPolicy(
 - **Library Module 명세**: 다중 문서 관리 / 인덱스 / 썸네일
 - **Navigation / Entry Module 명세**: ACTION_VIEW intent 처리 / Library ↔ Editor 라우팅
 - **테스트 전략 명세**: invariant 정적 검증 / EditorCommand 단위 테스트 / 격상 트리거 detection 테스트 / IME composing 시나리오 테스트
-- **클립보드 / 드래그 앤 드롭** (미도입)
+- **클립보드 / 드래그 앤 드롭** — 복사·붙여넣기는 §24.4 가 규정, 드래그 앤 드롭은 미도입
 - **페이지 나누기 시 overlay 분할선 교차 케이스 정밀 옵션** (큰 도형 / 손글씨 stroke 의 사용자 선택 — §8.4.2 의 center 기반 기본 정책 외 옵션)
 - **비표준 IME 의 composing preview edge case 처리**
 - **그 외 UI 레이아웃·화면 조립 일반** — 문서 없음(§19 의 탭 패널 계약만 예외)
@@ -3303,11 +3304,11 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 **클립보드 상태로 항목을 제거하지 않는다.** 붙여넣기 항목은 언제나 노출하고, 클립보드에 텍스트가 없으면 그 항목을 비활성(Material 3 disabled content 색)으로 표시하며 tap 을 무시한다. 따라서 `Caret` 메뉴는 클립보드 상태와 무관하게 항상 표출된다. 노출 항목 목록(`resolveTextContextMenuActions`)과 항목별 활성 여부(`isTextContextMenuActionEnabled`)가 분리된 두 산출인 것이 이 정책의 형태이며, 메뉴 표면의 원칙은 "노출 = 실동작" 이 아니라 **"활성 항목 = 실동작"** 이다.
 
-활성 술어: 복사는 항상 활성이고, 붙여넣기는 host 술어를 그대로 반영한다 — host 술어는 `hasPrimaryClip()` 과 `primaryClipDescription` 이 `text/plain` 또는 `text/html` MIME 타입을 보유하는지만 본다. 표준 생성자(`ClipData.newPlainText` / `newHtmlText`)로 만든 클립에서는 활성 여부와 실동작(첫 항목의 `text` 존재)이 정합하며, URI·Intent 클립(`text/uri-list` 등)은 첫 항목의 `text` 가 없어 비활성이다. 정합이 깨지는 경우는 둘이며 모두 수용한다 — 표준 생성자를 쓰지 않고 description 에 `text/plain` 을 직접 선언한 클립은 활성이지만 첫 항목에 `text` 가 없어 무동작일 수 있고, 비표준 text 서브타입(`text/csv` 등)에 텍스트를 실은 클립은 실동작이 가능하나 비활성으로 처분된다. 어느 쪽도 클립보드 **내용**을 읽지 않고는 판별할 수 없다. 이 조회는 내용을 읽지 않으므로 플랫폼의 클립보드 접근 알림을 유발하지 않는다.
+활성 술어: 복사는 항상 활성이고, 붙여넣기는 host 술어를 그대로 반영한다 — host 술어는 `hasPrimaryClip()` 과 `primaryClipDescription` 이 `text/plain` 또는 `text/html` MIME 타입을 보유하는지만 본다. 표준 생성자(`ClipData.newPlainText` / `newHtmlText`)로 만든 클립에서는 활성 여부와 실동작(첫 항목의 `text` 존재)이 정합하며, URI·Intent 클립(`text/uri-list` 등)은 두 MIME 을 모두 갖지 않아 술어가 비활성으로 처분한다. 그런 클립은 첫 항목에 `text` 도 없으므로 이 처분은 실동작과 정합한다. 정합이 깨지는 경우는 둘이며 모두 수용한다 — 표준 생성자를 쓰지 않고 description 에 `text/plain` 을 직접 선언한 클립은 활성이지만 첫 항목에 `text` 가 없어 무동작일 수 있고, 비표준 text 서브타입(`text/csv` 등)에 텍스트를 실은 클립은 실동작이 가능하나 비활성으로 처분된다. 어느 쪽도 클립보드 **내용**을 읽지 않고는 판별할 수 없다. 이 조회는 내용을 읽지 않으므로 플랫폼의 클립보드 접근 알림을 유발하지 않는다.
 
 액션 실동작: 복사는 §24.2 의 추출 결과를 시스템 클립보드에 쓰며, 빈 문자열이면 클립보드를 건드리지 않는다. 붙여넣기는 클립보드 텍스트를 `InsertText` 로 dispatch 한다(선택 범위 대체는 하지 않는다 — §24.6). 복사 성공 확인 Toast 는 API 33(TIRAMISU) 미만에서만 표출한다 — 33 이상은 플랫폼이 자체 복사 확인 UI 를 띄우므로 이중 안내가 된다. 붙여넣기 성공은 API 무관 확인 Toast 로 알린다.
 
-화면 조립은 클립보드 host 를 구체 Activity 타입으로 알지 않는다 — 위 액션과 활성 술어는 `TextClipboardHost` 계약으로 라우팅되며, `MainActivity` 가 `setContent` 에서 그 구현을 provide 하고 편집 화면 호스트는 `LocalTextClipboardHost` 를 읽어 결선한다.
+화면 조립은 클립보드 host 를 구체 Activity 타입으로 알지 않는다 — 위 액션과 활성 술어는 `TextClipboardHost` 계약으로 라우팅되며, `MainActivity` 가 `setContent` 에서 그 구현을 provide 하고 편집 화면 호스트는 `LocalTextClipboardHost` 를 읽어 결선한다. `EditorScreenHost` 를 호스팅하는 모든 지점이 구현 provide 의무를 지며, 미제공은 편집 화면 합성 시점에 즉시 실패한다.
 
 **anchor — 2공급 종류 단일 산식**
 
@@ -3352,7 +3353,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 | 트리거 | 처분 |
 |---|---|
 | **다음 dispatch** | §24.4 파생 규칙의 `null` 갈래로 자동 소거된다 — tap(`MoveCursor`) · 타이핑(`InsertText`) · 툴바 서식(`ApplyTextFormat`) · Undo / Redo 가 모두 여기 낙하한다. 서식 적용은 메뉴만 닫히고 selection 은 유지된다 |
-| **Popup 밖 tap / back** | 메뉴만 닫고 selection 은 유지한다. back 은 메뉴가 떠 있을 때만 소비되므로 메뉴가 없을 때의 기존 back 동작은 보존된다. 소거 경로 자체는 selection 을 건드리지 않는다 — 밖 tap 이 본문까지 전달되어 `MoveCursor` 를 냈다면 collapse 는 그 명령의 결과이고, Popup 이 밖 tap 을 소비해 dismiss 만 일어났다면 selection 은 남는다 |
+| **Popup 밖 tap / back** | 메뉴만 닫고 selection 은 유지한다. back 은 메뉴가 떠 있을 때만 소비되므로 메뉴가 없을 때의 기존 back 동작은 보존된다. 밖 tap 이 본문 텍스트 위였다면 그 tap 이 내는 `MoveCursor` 가 selection 을 collapse 시키는 것이고, Popup dismiss 만 일어난 경우에는 selection 이 남는다 |
 | **element 선택 전이** | 도형·이미지 선택이 성립하면 `collapseSelectionIfActive()` 를 호출한다 — 텍스트 메뉴 신호와 element 메뉴 신호가 동시에 non-null 로 지속하는 상태를 만들지 않는다 |
 | **`InputMode` 전환** | 전환 **방향 불문** `collapseSelectionIfActive()` 를 호출한다. 실행층이 모드 무관이므로(§24.1) 비-`TextInput` 모드에서 만들어진 보이지 않는 선택이 `TextInput` 복귀 시 메뉴와 함께 나타나는 상태를 막기 위해 돌아올 때도 소거한다 |
 | **외부 문서 설치** | `setDocument` 가 신호를 dismiss 한다 — 문서 교체로 stale 해진 신호가 새 문서로 넘어가지 않는다(§11.2 의 세 진입점 공통 위임 대상) |

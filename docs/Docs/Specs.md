@@ -41,7 +41,7 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 
 | 모듈 | 코드 패키지 |
 |---|---|
-| UI 조립 (화면 조립 · 내비게이션 · 진입점 · IME 연동) — 탭 패널 정적 구조·Editor 화면 focus 계약·저장 실패 스냅샷 복구의 재진입 게이트·표출 계약은 editor Spec §18·§19·§21 이 규정, 그 외 문서 없음 | `presentation/compose`, `presentation/view`, `presentation/util` |
+| UI 조립 (화면 조립 · 내비게이션 · 진입점 · IME 연동) — 탭 패널 정적 구조·Editor 화면 focus 계약은 editor Spec §18·§19, 저장 실패 스냅샷 복구의 재진입 게이트·표출 계약은 §21, 텍스트 선택 표면(선택 하이라이트 레이어 · 텍스트 컨텍스트 메뉴)은 §24 가 규정 — 그 외 문서 없음 | `presentation/compose`, `presentation/view`, `presentation/util` |
 | 제스처 엔진 | `presentation/gesture`, `presentation/input` |
 | Export (PDF) | `domain/export`, `presentation/export` |
 | Library (다중 문서 관리) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 editor Spec §21 이 규정, 그 외 문서 없음 | `domain/library`, `data/library`, `presentation/library` |
