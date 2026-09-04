@@ -1546,12 +1546,12 @@ class TransformStateTest : BaseTest() {
     @Test
     fun `P1 FOLLOW_EDGE_INSET_FACTOR default argument consumes the SSoT constant (E1)`() {
         // Given — 전제: 상수 봉인
-        assertEquals(0.10f, TransformState.FOLLOW_EDGE_INSET_FACTOR, 0.0001f)
+        assertEquals(0.05f, TransformState.FOLLOW_EDGE_INSET_FACTOR, 0.0001f)
 
         // Given — E1: s=1, viewportH=1216, Py=608, offsetY=1484, 밴드 [900, 920]
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
 
-        // When — 기본 인자 생략 호출 vs verticalPaddingFactor = 0.10f 명시 호출
+        // When — 기본 인자 생략 호출 vs verticalPaddingFactor = 0.05f 명시 호출
         val defaultArgResult = state.bringBandIntoViewOffsetY(
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
@@ -1561,37 +1561,37 @@ class TransformStateTest : BaseTest() {
             bandTopPx = 900f, bandBottomPx = 920f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f,
-            verticalPaddingFactor = 0.10f
+            verticalPaddingFactor = 0.05f
         )
 
         // Then — 기본 인자가 상수를 실제로 소비한다
         assertNotNull(defaultArgResult)
         assertNotNull(explicitResult)
-        assertEquals(778.4f, defaultArgResult!!, 0.01f)
+        assertEquals(839.2f, defaultArgResult!!, 0.01f)
         assertEquals(defaultArgResult, explicitResult!!, 0.01f)
     }
 
     @Test
     fun `P2 bottom margin predicate evicts band that raw edge would call fully visible (D9=A)`() {
-        // Given — s=1, viewportH=1216, Py=608, offsetY=0 → visible [0, 1216], 여백 밴드 [121.6, 1094.4]
-        //   밴드 [1100, 1120] 은 raw visible(1216) 안이지만 여백 밴드 밖(D9=A) — 현행(무여백)은 null 을 반환한다
+        // Given — s=1, viewportH=1216, Py=608, offsetY=0 → visible [0, 1216], 여백 밴드 [60.8, 1155.2]
+        //   밴드 [1160, 1180] 은 raw visible(1216) 안이지만 여백 밴드 밖(D9=A) — 현행(무여백)은 null 을 반환한다
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         // When
         val result = state.bringBandIntoViewOffsetY(
-            bandTopPx = 1100f, bandBottomPx = 1120f,
+            bandTopPx = 1160f, bandBottomPx = 1180f,
             viewportWidthPx = 2000f, viewportHeightPx = 1216f,
             transformOriginX = 1000f, transformOriginY = 608f
         )
 
         // Then
         assertNotNull(result)
-        assertEquals(25.6f, result!!, 0.01f)
+        assertEquals(24.8f, result!!, 0.01f)
     }
 
     @Test
     fun `P3 top margin predicate evicts band that raw edge would call fully visible`() {
-        // Given — P2 와 같은 fixture, 밴드 [60, 80] (여백 밴드 top 121.6 밖, raw visible top 0 안)
+        // Given — P2 와 같은 fixture, 밴드 [60, 80] (여백 밴드 top 60.8 밖, raw visible top 0 안)
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         // When
@@ -1603,12 +1603,12 @@ class TransformStateTest : BaseTest() {
 
         // Then
         assertNotNull(result)
-        assertEquals(-61.6f, result!!, 0.01f)
+        assertEquals(-0.8f, result!!, 0.01f)
     }
 
     @Test
     fun `P4 band inside margin band still returns null (E5, default argument)`() {
-        // Given — E5: s=1, viewportH=1216, Py=608, offsetY=0, 밴드 [900, 920] — 여백 밴드 [121.6, 1094.4] 안
+        // Given — E5: s=1, viewportH=1216, Py=608, offsetY=0, 밴드 [900, 920] — 여백 밴드 [60.8, 1155.2] 안
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
         // When
@@ -1625,7 +1625,7 @@ class TransformStateTest : BaseTest() {
     @Test
     fun `P5 up eviction at scale 1 aligns to margin band top, not raw edge (E1)`() {
         // Given — E1: s=1, viewportH=1216, Py=608, offsetY=1484, 밴드 [900, 920] 위로 이탈
-        //   raw edge(현행) 는 900 을 반환하지만 여백 밴드 정렬은 778.4
+        //   raw edge(현행) 는 900 을 반환하지만 여백 밴드 정렬은 839.2
         val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
 
         // When
@@ -1637,13 +1637,13 @@ class TransformStateTest : BaseTest() {
 
         // Then
         assertNotNull(result)
-        assertEquals(778.4f, result!!, 0.01f)
+        assertEquals(839.2f, result!!, 0.01f)
     }
 
     @Test
     fun `P6 up eviction at scale 2 uses content-px padding (p = f times viewportH over scale, E4)`() {
-        // Given — E4: s=2, viewportH=1000, Py=500, offsetY=0 → visibleH 500, p = 0.1*500 = 50 (content px)
-        //   밴드 [100, 120] 위로 이탈 — p 를 f*viewportH(스크린 px, 100)로 오해석하면 -250 이 된다
+        // Given — E4: s=2, viewportH=1000, Py=500, offsetY=0 → visibleH 500, p = 0.05*500 = 25 (content px)
+        //   밴드 [100, 120] 위로 이탈 — p 를 f*viewportH(스크린 px, 50)로 오해석하면 -225 가 된다
         val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
 
         // When
@@ -1655,12 +1655,12 @@ class TransformStateTest : BaseTest() {
 
         // Then
         assertNotNull(result)
-        assertEquals(-200f, result!!, 0.01f)
+        assertEquals(-175f, result!!, 0.01f)
     }
 
     @Test
     fun `P7 down eviction at scale 2 uses content-px padding (E2)`() {
-        // Given — E2: s=2, viewportH=1000, Py=500, offsetY=0 → visibleH 500, p = 50 (content px)
+        // Given — E2: s=2, viewportH=1000, Py=500, offsetY=0 → visibleH 500, p = 25 (content px)
         //   밴드 [800, 820] 아래로 이탈
         val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 0f)
 
@@ -1673,13 +1673,13 @@ class TransformStateTest : BaseTest() {
 
         // Then
         assertNotNull(result)
-        assertEquals(120f, result!!, 0.01f)
+        assertEquals(95f, result!!, 0.01f)
     }
 
     @Test
     fun `P8 down eviction at scale 0_5 uses content-px padding (E3)`() {
-        // Given — E3: s=0.5, viewportH=1000, Py=500, offsetY=0 → visibleH 2000, p = 0.1*2000 = 200 (content px)
-        //   밴드 [1600, 1620] 아래로 이탈 — p 를 f*viewportH(스크린 px, 100)로 오해석하면 220 이 된다
+        // Given — E3: s=0.5, viewportH=1000, Py=500, offsetY=0 → visibleH 2000, p = 0.05*2000 = 100 (content px)
+        //   밴드 [1600, 1620] 아래로 이탈 — p 를 f*viewportH(스크린 px, 50)로 오해석하면 170 이 된다
         val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
 
         // When
@@ -1691,13 +1691,13 @@ class TransformStateTest : BaseTest() {
 
         // Then
         assertNotNull(result)
-        assertEquals(320f, result!!, 0.01f)
+        assertEquals(220f, result!!, 0.01f)
     }
 
     @Test
     fun `P9 top alignment preferred when band exceeds margin band height on both edges (scale 4)`() {
-        // Given — s=4, viewportH=1000, Py=500, offsetY=0 → visible [375, 625], p = 0.1*250 = 25
-        //   여백 밴드 [400, 600], 밴드 [350, 650] 은 위·아래 모두 이탈 — top 정렬 우선
+        // Given — s=4, viewportH=1000, Py=500, offsetY=0 → visible [375, 625], p = 0.05*250 = 12.5
+        //   여백 밴드 [387.5, 612.5], 밴드 [350, 650] 은 위·아래 모두 이탈 — top 정렬 우선
         val state = TransformState(scale = 4f, offsetX = 0f, offsetY = 0f)
 
         // When
@@ -1709,13 +1709,13 @@ class TransformStateTest : BaseTest() {
 
         // Then
         assertNotNull(result)
-        assertEquals(-50f, result!!, 0.01f)
+        assertEquals(-37.5f, result!!, 0.01f)
     }
 
     @Test
     fun `P10 pivot-naive margin band alignment (transformOriginY zero, scale 2)`() {
         // Given — transformOriginY=0f ⇒ pivot 항 소거, visibleTop == offsetY(300) 직접
-        //   visibleH 500, p = 0.1*500 = 50 → 여백 밴드 [350, 750], 밴드 [100, 120] 위로 이탈
+        //   visibleH 500, p = 0.05*500 = 25 → 여백 밴드 [325, 725], 밴드 [100, 120] 위로 이탈
         val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 300f)
 
         // When
@@ -1727,14 +1727,14 @@ class TransformStateTest : BaseTest() {
 
         // Then
         assertNotNull(result)
-        assertEquals(50f, result!!, 0.01f)
+        assertEquals(75f, result!!, 0.01f)
     }
 
     @Test
-    fun `P11 idempotent — re-aligned band exactly touches margin band boundary (null, strict inequality, E3 offsetY 320)`() {
-        // Given — P8 결과(320)를 offsetY 로 재투입 → visibleTop -180, visibleH 2000, p 200
-        //   여백 밴드 [20, 1620], 밴드 [1600, 1620] 은 경계 등호 접촉 — strict 부등호 규약상 "안"
-        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 320f)
+    fun `P11 idempotent — re-aligned band exactly touches margin band boundary (null, strict inequality, E3 offsetY 220)`() {
+        // Given — P8 결과(220)를 offsetY 로 재투입 → visibleTop -280, visibleH 2000, p 100
+        //   여백 밴드 [-180, 1620], 밴드 [1600, 1620] 은 경계 등호 접촉 — strict 부등호 규약상 "안"
+        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 220f)
 
         // When
         val result = state.bringBandIntoViewOffsetY(

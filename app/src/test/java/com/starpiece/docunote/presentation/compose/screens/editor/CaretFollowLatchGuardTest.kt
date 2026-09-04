@@ -181,7 +181,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
         PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
-        // 여백 전제(C26) — p_L(=0.1×1000=100) 산식이 가정하는 scale=1 을 이 시점에서 봉인한다.
+        // 여백 전제(C26) — p_L(=0.05×1000=50) 산식이 가정하는 scale=1 을 이 시점에서 봉인한다.
         PageNavigationGuardHarness.assertFitScaleIsOne(Rect(0f, 0f, 500f, 1000f))
 
         val viewportTop = viewportRootY()
@@ -190,7 +190,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
             "전제 — 초기 배치 offsetY 가 0 이 아니다(viewportTop=$viewportTop, 실측 rootY=${rootBefore.y})"
         ).that(rootBefore.y.toDouble()).isWithin(1.0).of(viewportTop.toDouble())
 
-        // 추종 — 이 대입이 rootY = −(900+h) 로 이동시키고(p_L=0.1×1000=100 여백 반영)
+        // 추종 — 이 대입이 rootY = −(900+h) 로 이동시키고(p_L=0.05×1000=50 여백 반영)
         //   userHasTransformed 를 래치한다.
         cursorState = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
@@ -243,7 +243,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
         PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
-        // 여백 전제(C26) — p_L(=0.1×1200=120) 산식이 가정하는 scale=1 을 이 시점에서 봉인한다.
+        // 여백 전제(C26) — p_L(=0.05×1200=60) 산식이 가정하는 scale=1 을 이 시점에서 봉인한다.
         PageNavigationGuardHarness.assertFitScaleIsOne(Rect(0f, 0f, 500f, 1200f))
 
         cursorState = Cursor(paragraphId = page1.flow.paragraphs.first().id, charOffset = 0)
@@ -251,16 +251,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val rect = queryCaretRect(layoutEngine, document, cursorState!!)
         val hPx = px(rect.bottom - rect.top)
         // R18 — D9=A 로 술어가 "가시" 가 아니라 "여백 밴드 안" 이라, 이 전제도 여백 밴드
-        //   [p_L, 1200 − p_L] = [120, 1080] 두 항으로 재유도한다.
+        //   [p_L, 1200 − p_L] = [60, 1140] 두 항으로 재유도한다.
         assertWithMessage(
-            "전제 — 밴드 top($pageHeightPx) 이 여백 밴드 top(120) 이상이어야 한다"
-        ).that(pageHeightPx).isAtLeast(120f)
+            "전제 — 밴드 top($pageHeightPx) 이 여백 밴드 top(60) 이상이어야 한다"
+        ).that(pageHeightPx).isAtLeast(60f)
         assertWithMessage(
-            "전제 — 밴드 [$pageHeightPx, ${pageHeightPx + hPx}] 가 여백 밴드 [120, 1080] 안에 있어야 한다" +
+            "전제 — 밴드 [$pageHeightPx, ${pageHeightPx + hPx}] 가 여백 밴드 [60, 1140] 안에 있어야 한다" +
                 "(여백 밴드 안 no-op 전제, h=$hPx)"
-        ).that(pageHeightPx + hPx).isAtMost(1080f)
+        ).that(pageHeightPx + hPx).isAtMost(1140f)
 
-        // 리사이즈 — Box 700. 이 지점의 p_L 은 0.1×700=70 이지만 heightFit=700×0.92/900≈0.71556<1
+        // 리사이즈 — Box 700. 이 지점의 p_L 은 0.05×700=35 이지만 heightFit=700×0.92/900≈0.71556<1
         //   이라 fitScale 은 더 이상 1 이 아니다(assertFitScaleIsOne 은 여기서 실패한다) — 이
         //   리사이즈의 목적은 오직 폭 재-fit 관측(무래치 재-fit)이며 여백 전제와 무관하다.
         boxHeightPx = 700f
@@ -322,7 +322,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportTop = viewportRootY()
         assertWithMessage("전제 — VIEWPORT_BOX 실측 높이가 1000 이 아니다(실측=${viewportHeightPx()})")
             .that(viewportHeightPx()).isEqualTo(1000f)
-        // 여백 전제(C26) — p_L(=0.1×1000=100) 산식이 가정하는 scale=1 을 봉인한다.
+        // 여백 전제(C26) — p_L(=0.05×1000=50) 산식이 가정하는 scale=1 을 봉인한다.
         PageNavigationGuardHarness.assertFitScaleIsOne(Rect(0f, 0f, 500f, 1000f))
 
         // 손글씨 모드에서 커서를 page[2] 로 옮긴다 — caret 은 렌더되지 않지만(비-TextInput),
@@ -350,8 +350,8 @@ class CaretFollowLatchGuardTest : BaseTest() {
         cursorState = page2Cursor.copy(charOffset = 1)
         composeTestRule.waitForIdle()
 
-        // bottom 정렬 + p_L(=0.1×1000=100) — 여백 밴드 아래로 이탈.
-        val expectedOffsetY = 2 * pageHeightPx + hPx - 1000f + 100f
+        // bottom 정렬 + p_L(=0.05×1000=50) — 여백 밴드 아래로 이탈.
+        val expectedOffsetY = 2 * pageHeightPx + hPx - 1000f + 50f
         val expectedRootY = viewportTop - expectedOffsetY
         val rootAfterKeyChange = contentAnchorRoot()
         assertWithMessage(
@@ -479,7 +479,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val viewportTop = viewportRootY()
         assertWithMessage("전제 — VIEWPORT_BOX 실측 높이가 1000 이 아니다(실측=${viewportHeightPx()})")
             .that(viewportHeightPx()).isEqualTo(1000f)
-        // 여백 전제(C26) — p_L(=0.1×1000=100) 산식이 가정하는 scale=1 을 봉인한다.
+        // 여백 전제(C26) — p_L(=0.05×1000=50) 산식이 가정하는 scale=1 을 봉인한다.
         PageNavigationGuardHarness.assertFitScaleIsOne(Rect(0f, 0f, 500f, 1000f))
 
         // 전반 — 마운트 시점 커서가 이미 page[2](화면 밖) 라도 초기 배치(offsetY=0)로 시작해야 한다.
@@ -491,13 +491,13 @@ class CaretFollowLatchGuardTest : BaseTest() {
                 "${rootAfterMount.y}) — 규칙 2(arming) 회귀 시 −(900+h) 로 따라간다."
         ).that(rootAfterMount.y.toDouble()).isWithin(1.0).of(viewportTop.toDouble())
 
-        // 후반 — charOffset+1. bottom 정렬 + p_L(=0.1×1000=100).
+        // 후반 — charOffset+1. bottom 정렬 + p_L(=0.05×1000=50).
         val rect = queryCaretRect(layoutEngine, document, page2Cursor)
         val hPx = px(rect.bottom - rect.top)
         cursorState = page2Cursor.copy(charOffset = 1)
         composeTestRule.waitForIdle()
 
-        val expectedOffsetY = 2 * pageHeightPx + hPx - 1000f + 100f
+        val expectedOffsetY = 2 * pageHeightPx + hPx - 1000f + 50f
         val expectedRootY = viewportTop - expectedOffsetY
         val rootAfterKeyChange = contentAnchorRoot()
         assertWithMessage(
