@@ -631,12 +631,13 @@ data class TransformState(
     /**
      * content-Y 밴드를 viewport 세로 가시 영역 안으로 들여오는 최소 이동 offsetY (순수 함수).
      *
-     * 가시 밴드 = [screenToContent(0, 0, pivot).second, + visibleSize(...).second] (INV-A/INV-C 재사용, 재유도 0).
+     * 가시 밴드 = `[visibleTop, visibleTop + visibleH]` (visibleTop = screenToContent(0f, 0f, pivot).second,
+     * visibleH = visibleSize(...).second — INV-A/INV-C 재사용, 재유도 0).
      * 완전 포함(top·bottom 모두 안)이면 null — 이동 불요. 위로 이탈이면 밴드 top 을 화면 top 에,
      * 아래로 이탈이면 밴드 bottom 을 화면 bottom 에 정렬한다(둘 다 이탈 = 밴드가 가시 높이보다 크면 top 우선).
      *
      * center-pivot forward 에서 정렬 결과는 `bandTop + Py*(1-scale)/scale` / `bandBottom - viewportH/scale + Py*(1-scale)/scale`
-     * 로 pivot 항이 남는 **scale 의존** 식이다 — [pageVerticalCenterOffsetY](목표점 = pivot 이라 소거) 와 성질이 다르다.
+     * 로 pivot 항이 남는 **scale 의존** 식이다 — 목표점이 pivot 이라 항이 소거되는 [pageVerticalCenterOffsetY] 와 성질이 다르다.
      * 결과는 출발 offsetY 와 무관하다(술어에만 쓰인다). Domain pure — Float 스칼라만.
      *
      * @param bandTopPx content-space 밴드 top (pixel).

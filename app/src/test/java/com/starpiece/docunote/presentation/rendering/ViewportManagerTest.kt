@@ -1408,6 +1408,20 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
+     * [bandPx] 는 [CoordinateSystem.pixelToEMU] 로 밴드를 만들고 [computeBringIntoViewTransform]
+     * 내부는 [CoordinateSystem.emuToPixel] 로 되돌리므로, 두 변환의 EMU↔px 계수가 서로 어긋나도
+     * 밴드 성분에서 상쇄돼 아래 T7 리터럴만으로는 드러나지 않는다. 이 단언이 그 상쇄 경로와
+     * 독립적으로 계수를 봉인한다 — 손으로 유도한 EMU 리터럴(20px × 914400/160 = 114300)을
+     * [CoordinateSystem.emuToPixel] 에 직접 넣어 20f 로 돌아옴을 확인한다.
+     */
+    @Test
+    fun `EMU-px round-trip coefficient used by bandPx is pinned to a hand-derived literal`() {
+        val roundTripped = CoordinateSystem.emuToPixel(114300L, CoordinateSystem.DEFAULT_DPI)
+
+        assertThat(kotlin.math.abs(roundTripped - 20f)).isLessThan(0.01f)
+    }
+
+    /**
      * ① scale 1, 밴드 page idx1 [1870.866, 1890.866] → 아래 이탈 → 890.866
      * (clamp [0, 4612.598] 안 — clamp 미개입).
      */
@@ -1698,13 +1712,13 @@ class ViewportManagerTest : BaseTest() {
         val viewportSize = IntSize(width = 2000, height = 1000)
         val scale1 = TransformState(scale = 1f, offsetX = 0f, offsetY = 0f)
 
-        // (a) start=200(near-min), 위 이탈 — page0 [0,20] → raw 0 (== minOffsetY, 경계 접촉이지
-        //     clamp 개입은 아니다: bandTop 자체가 0 이라 raw 가 자연히 boundary 와 일치한다).
+        // (a) start=200(near-min), 위 이탈 — page0 [50,70] → visible [200,1200] → raw 50
+        //     (minOffsetY 0 과 다른 값이라 clamp 항등을 실제로 판별한다 — 경계 접촉이 아니다).
         val resultA = viewportManager.computeBringIntoViewTransform(
-            document, document.pages[0].id, bandPx(0f, 20f),
+            document, document.pages[0].id, bandPx(50f, 70f),
             scale1.copy(offsetY = 200f), viewportSize, CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(kotlin.math.abs(resultA.offsetY - 0f)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(resultA.offsetY - 50f)).isLessThan(0.01f)
 
         // (b) start=200(near-min), 아래 이탈 — page0 [1400,1420] → raw 420.
         val resultB = viewportManager.computeBringIntoViewTransform(

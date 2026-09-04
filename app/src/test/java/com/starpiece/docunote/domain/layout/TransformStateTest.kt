@@ -1483,6 +1483,49 @@ class TransformStateTest : BaseTest() {
         assertEquals(900f, nearResult, 0.01f)
     }
 
+    @Test
+    fun `bringBandIntoViewOffsetY with transformOriginY zero (pivot-naive) makes visibleTop equal offsetY directly`() {
+        // Given — transformOriginY=0f ⇒ pivot 항 (1-scale) 소거, visibleTop == offsetY (center-pivot 미적용)
+        //   scale=2, offsetY=300 → visibleTop=300, band [100,120] 이 위로 이탈
+        val state = TransformState(scale = 2f, offsetX = 0f, offsetY = 300f)
+
+        // When
+        val result = state.bringBandIntoViewOffsetY(
+            bandTopPx = 100f, bandBottomPx = 120f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1000f,
+            transformOriginX = 0f, transformOriginY = 0f
+        )
+
+        // Then — pivot-naive 이므로 result = offsetY + (bandTop - visibleTop) = 300 + (100-300) = bandTopPx 그대로
+        assertNotNull(result)
+        assertEquals(100f, result!!, 0.01f)
+    }
+
+    @Test
+    fun `bringBandIntoViewOffsetY result is unaffected by viewportWidthPx (E1 조합 재사용, 가로 폭 2배)`() {
+        // Given — 동일 밴드·동일 세로 인자(E1)에서 viewportWidthPx 만 2000 → 4000 으로 바꾼다
+        //   visibleSize(width, height).second = height/scale 이라 가로 폭은 세로 결과에 관여하지 않는다
+        val state = TransformState(scale = 1f, offsetX = 0f, offsetY = 1484f)
+
+        // When
+        val resultNarrow = state.bringBandIntoViewOffsetY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 2000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+        val resultWide = state.bringBandIntoViewOffsetY(
+            bandTopPx = 900f, bandBottomPx = 920f,
+            viewportWidthPx = 4000f, viewportHeightPx = 1216f,
+            transformOriginX = 1000f, transformOriginY = 608f
+        )
+
+        // Then
+        assertNotNull(resultNarrow)
+        assertNotNull(resultWide)
+        assertEquals(resultNarrow!!, resultWide!!, 0.01f)
+        assertEquals(900f, resultNarrow, 0.01f)
+    }
+
     // ========================================================================
     // Constants Tests
     // ========================================================================
