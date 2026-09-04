@@ -99,6 +99,18 @@ data class TransformState(
         const val MARGIN_FACTOR = 0.92f
 
         /**
+         * 커서 추종 edge 정렬의 가장자리 여백 비율 (Single Source of Truth).
+         *
+         * viewport 세로 높이에 대한 비율이며 상·하 대칭 단일값이다. content 축에서는 `factor × viewportHeightPx / scale`
+         * 로 환산되어 화면에서는 배율 무관하게 같은 높이로 보인다. [MARGIN_FACTOR] 가 fit-whole 의 **점유** 비율
+         * (콘텐츠가 차지하는 92%) 인 것과 달리 본 상수는 **inset** 비율(가장자리에서 10% 들여놓기) 이다.
+         * 유효 범위 `0 ≤ factor < 0.5` — 0.5 이상이면 여백 밴드가 공집합이 된다. 값 조정은 이 상수 1곳으로 닫힌다.
+         *
+         * @see bringBandIntoViewOffsetY
+         */
+        const val FOLLOW_EDGE_INSET_FACTOR = 0.10f
+
+        /**
          * fit-whole 초기 scale 산출 (순수 함수).
          *
          * 첫 페이지 **전체** (가로 + 세로) 가 viewport 안에 들어오는 최대 scale 을
@@ -164,10 +176,10 @@ data class TransformState(
         }
 
         /**
-         * 대상 페이지를 viewport 세로 중앙에 배치하는 offsetY 산출 (순수 함수).
+         * 대상 세로 구간(page 또는 문서 전체 누적 높이)을 viewport 세로 중앙에 배치하는 offsetY 산출 (순수 함수).
          *
          * center-pivot (`Py = viewportHeightPx/2`) forward 모델
-         * `screen = (c − offset)·scale + Py·(1 − scale)` 에서 대상 페이지 중심
+         * `screen = (c − offset)·scale + Py·(1 − scale)` 에서 대상 구간 중심
          * (`pageTopPx + pageHeightPx/2`) 이 화면 세로 중앙 (`Py`) 에 오도록 풀면 `Py·(1−scale)`
          * 항이 양변에서 소거되어 scale 이 결과에 영향을 주지 않는다:
          * ```
@@ -179,12 +191,17 @@ data class TransformState(
          * [pageTopPx] = 0f 이면 [centered] 의 세로항과 완전 동형이다 — 본 함수는 그 표현의
          * pageTop 평행이동 일반화이며, [centered] 는 본 함수에 위임한다 (DRY / SSoT).
          *
+         * 소비자 3종이 있다 — ① [centered] (pageTop 0f · 첫 페이지 높이) ② `computePageJumpTransform`
+         * (대상 page) ③ `ViewportManagerImpl.constrainTransform` 의 degeneracy 수렴 (pageTop 0f ·
+         * cumulative 전체 높이). 세 소비자는 목표점 = pivot 인 세로 중앙 배치를 **의도적으로 공유**한다 —
+         * 추종([bringBandIntoViewOffsetY])은 목표점이 가장자리라 이 함수의 소비자가 아니다.
+         *
          * Domain Layer pure — Float 스칼라만 수용 (Compose / Android Framework 의존 0).
          *
-         * @param pageTopPx 대상 페이지의 cumulative content space top Y (pixel, page-first 누적).
-         * @param pageHeightPx 대상 페이지 height (pixel).
+         * @param pageTopPx 대상 구간의 cumulative content space top Y (pixel, page-first 누적).
+         * @param pageHeightPx 대상 구간 높이 (pixel — 단일 page 또는 문서 전체 cumulative 누적 높이).
          * @param viewportHeightPx viewport 세로 pixel.
-         * @return 대상 페이지를 viewport 세로 중앙에 두는 offsetY (scale 무관).
+         * @return 대상 구간을 viewport 세로 중앙에 두는 offsetY (scale 무관).
          *
          * @see centered
          */
@@ -629,15 +646,20 @@ data class TransformState(
     }
 
     /**
-     * content-Y 밴드를 viewport 세로 가시 영역 안으로 들여오는 최소 이동 offsetY (순수 함수).
+     * content-Y 밴드를 viewport 세로 **여백 밴드** 안으로 들여오는 최소 이동 offsetY (순수 함수).
      *
      * 가시 밴드 = `[visibleTop, visibleTop + visibleH]` (visibleTop = screenToContent(0f, 0f, pivot).second,
-     * visibleH = visibleSize(...).second — INV-A/INV-C 재사용, 재유도 0).
-     * 완전 포함(top·bottom 모두 안)이면 null — 이동 불요. 위로 이탈이면 밴드 top 을 화면 top 에,
-     * 아래로 이탈이면 밴드 bottom 을 화면 bottom 에 정렬한다(둘 다 이탈 = 밴드가 가시 높이보다 크면 top 우선).
+     * visibleH = visibleSize(...).second — INV-A/INV-C 재사용, 재유도 0) 에서 상·하 가장자리를
+     * `p = verticalPaddingFactor × visibleH` 만큼 대칭으로 들여놓은 **여백 밴드**
+     * `[visibleTop + p, visibleTop + visibleH − p]` 로 술어·정렬을 모두 판정한다.
+     * 완전 포함(top·bottom 모두 안, 경계 등호는 "안")이면 null — 이동 불요. 위로 이탈이면 밴드 top 을
+     * 여백 밴드 top 에, 아래로 이탈이면 밴드 bottom 을 여백 밴드 bottom 에 정렬한다(둘 다 이탈 = 밴드가
+     * 여백 밴드 높이보다 크면 top 우선). 결과는 raw edge 정렬(`verticalPaddingFactor = 0f`) 값에서
+     * `p` 만큼 안쪽으로 물러난 값과 같다.
      *
-     * center-pivot forward 에서 정렬 결과는 `bandTop + Py*(1-scale)/scale` / `bandBottom - viewportH/scale + Py*(1-scale)/scale`
-     * 로 pivot 항이 남는 **scale 의존** 식이다 — 목표점이 pivot 이라 항이 소거되는 [pageVerticalCenterOffsetY] 와 성질이 다르다.
+     * center-pivot forward 에서 정렬 결과는 `bandTop − p + Py*(1-scale)/scale` /
+     * `bandBottom + p − viewportH/scale + Py*(1-scale)/scale` 로 pivot 항이 남는 **scale 의존** 식이다 —
+     * 목표점이 pivot 이라 항이 소거되는 [pageVerticalCenterOffsetY] 와 성질이 다르다.
      * 결과는 출발 offsetY 와 무관하다(술어에만 쓰인다). Domain pure — Float 스칼라만.
      *
      * @param bandTopPx content-space 밴드 top (pixel).
@@ -646,22 +668,33 @@ data class TransformState(
      * @param viewportHeightPx viewport 세로 pixel.
      * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels.
      * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels.
-     * @return 정렬 offsetY, 또는 이미 완전 가시면 null.
+     * @param verticalPaddingFactor 가시 밴드 상·하 가장자리 들여놓기 비율 (기본 [FOLLOW_EDGE_INSET_FACTOR]).
+     *                              `0f` 이면 여백 없는 raw edge 정렬로 퇴화한다. 유효 범위 `0 ≤ factor < 0.5`.
+     * @return 정렬 offsetY, 또는 이미 여백 밴드 안으로 완전 가시면 null.
+     * @throws IllegalArgumentException [verticalPaddingFactor] 가 `0 ≤ factor < 0.5` 범위를 벗어나면.
      *
      * @see visibleSize
      * @see screenToContent
      * @see pageVerticalCenterOffsetY
+     * @see FOLLOW_EDGE_INSET_FACTOR
      */
     fun bringBandIntoViewOffsetY(
         bandTopPx: Float, bandBottomPx: Float,
         viewportWidthPx: Float, viewportHeightPx: Float,
-        transformOriginX: Float, transformOriginY: Float
+        transformOriginX: Float, transformOriginY: Float,
+        verticalPaddingFactor: Float = FOLLOW_EDGE_INSET_FACTOR
     ): Float? {
+        require(verticalPaddingFactor >= 0f && verticalPaddingFactor < 0.5f) {
+            "verticalPaddingFactor must be in [0, 0.5), but was: $verticalPaddingFactor"
+        }
         val (_, visibleTop) = screenToContent(0f, 0f, transformOriginX, transformOriginY)
-        val visibleBottom = visibleTop + visibleSize(viewportWidthPx, viewportHeightPx).second
+        val visibleHeight = visibleSize(viewportWidthPx, viewportHeightPx).second
+        val pad = verticalPaddingFactor * visibleHeight
+        val insetTop = visibleTop + pad
+        val insetBottom = visibleTop + visibleHeight - pad
         return when {
-            bandTopPx < visibleTop -> offsetY + (bandTopPx - visibleTop)
-            bandBottomPx > visibleBottom -> offsetY + (bandBottomPx - visibleBottom)
+            bandTopPx < insetTop -> offsetY + (bandTopPx - insetTop)
+            bandBottomPx > insetBottom -> offsetY + (bandBottomPx - insetBottom)
             else -> null
         }
     }
