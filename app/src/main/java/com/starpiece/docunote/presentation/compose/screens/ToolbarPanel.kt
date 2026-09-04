@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
@@ -37,6 +38,8 @@ import com.starpiece.docunote.presentation.input.InputMode
 // Presentation Layer 전용 [ToolbarRenderingState] 사용.
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+
+private const val TAG = "ToolbarPanel"
 
 /**
  * 상단 도구 모음 패널.
@@ -102,6 +105,8 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *   단순 중계
  * @param onFocusClaimChanged 사용자 정의 여백 mm 필드의 편집형 양보(claim) 신호 (LAYOUT 탭용)
  *   — [LayoutTab] 파라미터 단순 중계. IME 기본 focus 소유자의 조건부 재획득 판정을 구동한다.
+ * @param onTabSelected 탭이 실제로 바뀔 때만 새 인덱스로 호출(재탭 미발화). 필수 파라미터 —
+ *   기본값(no-op)은 결선 누락을 침묵시킨다.
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.presentation.compose.editor.EditorScreen InputMode State 소유자
@@ -139,6 +144,7 @@ fun ToolbarPanel(
     selectedMarginPreset: MarginPreset? = null,
     onMarginPresetSelected: (MarginPreset) -> Unit = {},
     onFocusClaimChanged: (Boolean) -> Unit,
+    onTabSelected: (Int) -> Unit,
     // DrawTab Section 0 Switch — fingerAsPenEnabled cascading
     fingerAsPenEnabled: Boolean = false,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
@@ -152,6 +158,12 @@ fun ToolbarPanel(
     }
 
     var selectedTabIndex by rememberSaveable { mutableStateOf(0) }
+    fun selectTab(index: Int) {
+        if (selectedTabIndex == index) return
+        if (BuildConfig.DEBUG) Log.d(TAG, "selLifecycle tab old=$selectedTabIndex new=$index")
+        selectedTabIndex = index
+        onTabSelected(index)
+    }
 
     Surface(
         modifier = modifier,
@@ -163,23 +175,23 @@ fun ToolbarPanel(
             TabRow(selectedTabIndex = selectedTabIndex) {
             Tab(
                 selected = selectedTabIndex == 0,
-                onClick = { selectedTabIndex = 0 },
+                onClick = { selectTab(0) },
                 icon = { Icon(imageVector = Icons.Filled.Home, contentDescription = "홈") }
             )
             Tab(
                 selected = selectedTabIndex == 1,
-                onClick = { selectedTabIndex = 1 },
+                onClick = { selectTab(1) },
                 icon = { Icon(imageVector = Icons.Filled.Draw, contentDescription = "그리기") }
             )
             Tab(
                 selected = selectedTabIndex == 2,
-                onClick = { selectedTabIndex = 2 },
+                onClick = { selectTab(2) },
                 icon = { Icon(imageVector = Icons.Filled.AddBox, contentDescription = "삽입") },
                 enabled = true
             )
             Tab(
                 selected = selectedTabIndex == 3,
-                onClick = { selectedTabIndex = 3 },
+                onClick = { selectTab(3) },
                 icon = { Icon(imageVector = Icons.Filled.AspectRatio, contentDescription = "레이아웃") },
                 enabled = true
             )
@@ -260,7 +272,8 @@ fun ToolbarPanelPreview() {
             onColorSelected = {},
             onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFocusClaimChanged = {}
+            onFocusClaimChanged = {},
+            onTabSelected = {}
         )
     }
 }
@@ -285,7 +298,8 @@ fun ToolbarPanelDarkPreview() {
             onColorSelected = {},
             onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFocusClaimChanged = {}
+            onFocusClaimChanged = {},
+            onTabSelected = {}
         )
     }
 }

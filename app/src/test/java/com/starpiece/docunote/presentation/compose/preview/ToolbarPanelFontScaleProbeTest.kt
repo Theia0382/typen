@@ -97,6 +97,7 @@ class ToolbarPanelFontScaleProbeTest : BaseTest() {
                     onInputModeChanged = {},
                     onPenConfigChanged = {},
                     onFocusClaimChanged = {},
+                    onTabSelected = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

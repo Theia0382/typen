@@ -563,6 +563,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                     selectedMarginPreset = preset,
                     onMarginPresetSelected = { preset = it },
                     onFocusClaimChanged = {},
+                    onTabSelected = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

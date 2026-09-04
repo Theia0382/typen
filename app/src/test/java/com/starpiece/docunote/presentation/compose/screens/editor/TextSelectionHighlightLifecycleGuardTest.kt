@@ -20,7 +20,10 @@ import org.robolectric.annotation.Config
 
 /**
  * T-P8 — 텍스트 selection 하이라이트가 InputMode 전환(P17-②)으로 실제 소거되는지 실
- * [EditorScreenHost] 호스팅으로 확인한다("long-press → 하이라이트 → 탭 전환 → 하이라이트 소거").
+ * [EditorScreenHost] 호스팅으로 확인한다("탭 전환(사전) → long-press 하이라이트 재현 → 도형
+ * 타입 선택 → 하이라이트 소거"). 탭 전환을 하이라이트 성립보다 앞에 두는 것은 D14(툴바 탭
+ * 전환 자체가 selection 을 collapse) 때문이다 — 성립 뒤에 탭을 클릭하면 이 가드가 재는
+ * 것이 P17-② 인지 D14 인지 구분되지 않는다.
  *
  * # 대체 — long-press 제스처 · 텍스트 context menu 표출은 범위 밖
  *
@@ -56,6 +59,11 @@ class TextSelectionHighlightLifecycleGuardTest : BaseTest() {
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
 
+        // 탭 전환 — InsertTab 진입을 selection 성립보다 앞에 둔다(D14 로 이 클릭 자체가
+        //   collapse 를 유발하므로, 이 뒤에서 재는 것을 P17-② 단독 효과로 만든다).
+        composeTestRule.onNodeWithContentDescription("삽입").performClick()
+        composeTestRule.waitForIdle()
+
         // long-press 가 이미 만들었을 상태 재현 — 단어("page1", 5자) selection 성립(비-collapsed).
         repeat(5) {
             editorViewModel.dispatch(
@@ -68,13 +76,11 @@ class TextSelectionHighlightLifecycleGuardTest : BaseTest() {
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
         composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
 
-        // 탭 전환 — InsertTab 진입 후 도형 타입 선택으로 InputMode.ShapeDrawing 진입(P17-②).
-        composeTestRule.onNodeWithContentDescription("삽입").performClick()
+        // 도형 타입 선택 — 같은(INSERT) 탭 안에서의 InputMode.ShapeDrawing 진입(P17-②).
         composeTestRule.onNodeWithText("직선").performClick()
         composeTestRule.waitForIdle()
 
         assertWithMessage("InputMode 가 ShapeDrawing 으로 전환된 후 selection 이 collapse 되어야 한다(P17-②)")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
-        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
     }
 }

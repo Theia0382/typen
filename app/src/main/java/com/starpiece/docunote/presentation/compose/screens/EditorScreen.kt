@@ -1702,7 +1702,21 @@ fun EditorScreen(
 
                     // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 mm 필드가
                     //   4홉으로 상향한 claim 을 SSoT([editableFocusClaimState])에 반영한다.
-                    onFocusClaimChanged = editableFocusClaimState::onClaimChanged
+                    onFocusClaimChanged = editableFocusClaimState::onClaimChanged,
+
+                    // 툴바 탭 전환 — 실제 인덱스 전이에서만 호출된다(ToolbarPanel.selectTab).
+                    //   다른 편집 대상으로 옮겨가는 신호(P17-①/②·element 메뉴 성립)와 같은
+                    //   부류라 활성 텍스트 selection 을 함께 소거한다(D14).
+                    onTabSelected = {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "selLifecycle trigger=tab inputMode=${inputMode.displayName()} " +
+                                    "collapsedBefore=${selection.isCollapsed}"
+                            )
+                        }
+                        editorViewModel.collapseSelectionIfActive()
+                    }
                 )
             }
 

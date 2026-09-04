@@ -112,6 +112,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
                     selectedMarginPreset = preset,
                     onMarginPresetSelected = { preset = it },
                     onFocusClaimChanged = claimState::onClaimChanged,
+                    onTabSelected = {},
                     modifier = Modifier.width(240.dp)
                 )
 

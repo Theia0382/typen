@@ -161,12 +161,16 @@ class TextSelectionScreenWiringTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
 
         // 방향 1 — TextInput → ShapeDrawing.
+        //   "삽입" 탭 클릭을 selection 성립보다 앞에 둔다 — D14(탭 전환 자체가 collapse 를
+        //   유발) 로 퇴화하지 않도록, 아래에서 재는 것은 P17-② 단독 효과다.
+        composeTestRule.onNodeWithContentDescription("삽입").performClick()
+        composeTestRule.waitForIdle()
+
         extendSelectionByWord(editorViewModel)
         composeTestRule.waitForIdle()
         assertWithMessage("사전조건(방향1) — 단어 selection 이 성립해야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
 
-        composeTestRule.onNodeWithContentDescription("삽입").performClick()
         composeTestRule.onNodeWithText("직선").performClick()
         composeTestRule.waitForIdle()
 
