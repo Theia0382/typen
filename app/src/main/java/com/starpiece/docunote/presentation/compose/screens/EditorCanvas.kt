@@ -21,6 +21,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,6 +56,7 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
@@ -1287,9 +1289,18 @@ fun EditorCanvas(
         //   viewport-local px 로 forward 한다 — 선택 element context menu 블록과 동일한
         //   정의(anchor helper) / 산출(이 블록) / 재기준(Popup provider) 3단 구조.
         //
-        // TextInput 게이트 — SelectionLayer 하이라이트와 같은 InputMode 조건(P4 결합) — "하이라이트
-        //   없이 메뉴만" 표시되는 상태를 만들지 않는다. [textContextMenuActions] 가 빈 목록이면
+        // TextInput 게이트 — SelectionLayer 하이라이트와 같은 InputMode 조건(P4 결합). 이 조건은
+        //   "하이라이트 없이 메뉴만" 뿐 아니라 그 역("메뉴 없이 하이라이트만") 도 트리거 단위로
+        //   금지한다(editor Spec §24.4 게이트 2항) — anchor 산출·px 변환 실패(게이트 4·5항)는
+        //   selection 과 독립이라 프레임 단위 예외다. [textContextMenuActions] 가 빈 목록이면
         //   (예: EditorScreen 이 아직 항목을 구성하지 못한 프레임) Popup 을 그리지 않는다.
+        //
+        // 뷰포트 이탈 게이트(7항, editor Spec §24.4) — 선택 rect(Caret 갈래는 caret rect) 중
+        //   하나 이상이 뷰포트와 교차할 때만 메뉴를 그린다([anyTextMenuRectIntersectsViewport],
+        //   composable 밖 순수 함수). 술어를 anchor 두 점이 아니라 rect 전체로 잡는 이유 —
+        //   줄바꿈으로 wrap 된 다중 rect 선택 + 고배율에서는 anchor(첫 rect 상단·마지막 rect
+        //   하단)가 둘 다 뷰포트 밖인데 중간 rect 는 화면에 보이는 배치가 성립하고, anchor 기준
+        //   게이트는 그 경우 "하이라이트만 보이고 메뉴는 숨는" 금지 상태를 스스로 만든다.
         // ============================================================================
         val textMenuRequest = textContextMenuRequest
         if (textMenuRequest != null && inputMode is InputMode.TextInput && textContextMenuActions.isNotEmpty()) {
@@ -1317,7 +1328,19 @@ fun EditorCanvas(
                 }
             }
             val textMenuAnchors = textContextMenuAnchors(textMenuRects)
-            if (textMenuAnchors != null) {
+            if (textMenuAnchors != null &&
+                anyTextMenuRectIntersectsViewport(textMenuRects, viewportSize) { pageId, point ->
+                    inputCoordinateResolver.pageLocalEmuToScreenPx(
+                        document = document,
+                        pageId = pageId,
+                        anchor = point,
+                        dpi = dpi,
+                        transformStateProvider = { transformState },
+                        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
+                    )
+                }
+            ) {
                 val (topAnchor, bottomAnchor) = textMenuAnchors
                 val textMenuAnchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
                     document = document,
@@ -1348,6 +1371,49 @@ fun EditorCanvas(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 텍스트 context menu 표출 게이트 7항(editor Spec §24.4) — [rects] 중 하나 이상이 뷰포트와
+ * 교차하는지 판정한다.
+ *
+ * 각 rect 의 두 대각 코너(page-local EMU)를 [toScreenPx] 로 viewport-local px 로 변환해 화면
+ * rect 를 구성하고, viewport rect `[0, viewportSize.width) x [0, viewportSize.height)` 와
+ * 겹치는지 본다. 코너 변환이 하나라도 실패하면(owner page 미발견 등) 그 rect 는 교차하지 않는
+ * 것으로 취급한다 — 기존 anchor 산출 실패(게이트 4·5항) 취급과 동일하다.
+ *
+ * 술어를 anchor 두 점이 아니라 rect 전체로 잡는다 — 줄바꿈으로 wrap 된 다중 rect 선택 +
+ * 고배율에서는 anchor(첫 rect 상단·마지막 rect 하단)가 둘 다 뷰포트 밖인데 중간 rect 는 화면에
+ * 보이는 배치가 성립하고, anchor 기준 게이트는 그 경우 "하이라이트만 보이고 메뉴는 숨는" 금지
+ * 상태를 스스로 만든다.
+ *
+ * @param rects 문서 순서의 page 귀속 rect 목록(선택 fragment 경로 다중 rect, caret 경로 단일 rect).
+ * @param viewportSize viewport pixel 크기.
+ * @param toScreenPx page-local EMU 점을 viewport-local px 로 forward 하는 함수
+ *   ([InputCoordinateResolver.pageLocalEmuToScreenPx] pageId 키 overload 위임, null = 변환 실패).
+ * @return 하나 이상의 rect 가 뷰포트와 교차하면 true.
+ */
+private fun anyTextMenuRectIntersectsViewport(
+    rects: List<PageAnchoredRect>,
+    viewportSize: IntSize,
+    toScreenPx: (PageId, PointEMU) -> Offset?
+): Boolean {
+    if (viewportSize.width <= 0 || viewportSize.height <= 0) return false
+    val viewportWidthPx = viewportSize.width.toFloat()
+    val viewportHeightPx = viewportSize.height.toFloat()
+    return rects.any { anchored ->
+        val topLeftPx = toScreenPx(anchored.pageId, PointEMU(anchored.rect.left, anchored.rect.top))
+        val bottomRightPx = toScreenPx(anchored.pageId, PointEMU(anchored.rect.right, anchored.rect.bottom))
+        if (topLeftPx == null || bottomRightPx == null) {
+            false
+        } else {
+            val left = minOf(topLeftPx.x, bottomRightPx.x)
+            val right = maxOf(topLeftPx.x, bottomRightPx.x)
+            val top = minOf(topLeftPx.y, bottomRightPx.y)
+            val bottom = maxOf(topLeftPx.y, bottomRightPx.y)
+            left < viewportWidthPx && right > 0f && top < viewportHeightPx && bottom > 0f
         }
     }
 }

@@ -87,6 +87,40 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
     }
 
+    /**
+     * G-gate7 "밖" 케이스 — [selectionRequest_nonCollapsedSelection_showsCopy] 와 setup 이 동일하고
+     * 선택 rect 만 뷰포트 밖(문서 세로 누적 좌표 기준 A4 page 높이의 약 5배 아래, 10,692,000 EMU 인
+     * page 높이 대비 어떤 auto-fit scale 에서도 viewport 2000x1400 px 밖)으로 옮긴 쌍 케이스다 —
+     * anchor 산출 성공 여부 등 다른 변인을 통제한다(editor Spec §24.4 게이트 7항).
+     */
+    @Test
+    fun selectionRequest_rectOutsideViewport_hidesMenu() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubSelectionBounds = listOf(
+            SelectionFragment(
+                pageId = page.id,
+                rects = listOf(RectEMU(left = 100_000L, top = 50_000_000L, right = 300_000L, bottom = 50_200_000L))
+            )
+        )
+
+        host(
+            document = document,
+            inputMode = InputMode.TextInput,
+            layoutEngine = layoutEngine,
+            cursor = Cursor(paragraphId, 3),
+            selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3)),
+            textContextMenuRequest = TextContextMenuRequest.Selection,
+            textContextMenuActions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste)
+        )
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertDoesNotExist()
+    }
+
     @Test
     fun caretRequest_pasteOnlyActions_showsPasteNotCopy() {
         val document = buildDocument()
