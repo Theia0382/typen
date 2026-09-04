@@ -25,8 +25,8 @@ internal data class WordRange(val start: Int, val endExclusive: Int)
  * 4. **직전 세그먼트 fallback**: 포함 세그먼트가 단어가 아니거나 `offset == text.length` 일
  *    때, 그 세그먼트의 시작 직전 문자가 letter/digit 이면 그 직전 세그먼트를 검사해 단어면
  *    반환한다. 이 조건이 없으면 이중 공백 한가운데 같은 순수 공백 지점도 그 앞의 단어를
- *    돌려주는 오판정이 생긴다 — 직전 문자가 letter/digit 일 때만(단어 경계 바로 위를 눌러
- *    다음 세그먼트로 반올림된 경우만) fallback 을 적용한다.
+ *    돌려주는 오판정이 생긴다 — 직전 문자가 letter/digit 일 때만(단어 뒤 공백·구두점
+ *    세그먼트 위를 눌러 offset 이 그 세그먼트 시작에 놓인 경우) fallback 을 적용한다.
  * 5. 둘 다 아니면 `null` (해당 지점에 단어가 없음).
  *
  * # 단어성 판정
@@ -42,7 +42,7 @@ internal data class WordRange(val start: Int, val endExclusive: Int)
  * 수 있다. `Locale.ROOT` 고정은 이 편차를 줄이되 없애지 못한다 — 선택은 영속 상태가 아니므로
  * `.dnote` 저장 결과에는 영향이 없다.
  *
- * 산식의 규범은 editor Spec §24.1, 채택 근거는 ADR-0067.
+ * 산식의 규범은 editor Spec §24.1, 채택 근거는 ADR-0073.
  */
 internal object WordBoundaryResolver {
 
@@ -67,7 +67,7 @@ internal object WordBoundaryResolver {
 
     /**
      * 포함 세그먼트가 단어가 아니거나 텍스트 끝일 때, [segmentStart] 직전의 세그먼트를
-     * 검사한다. [offset] 의 직전 문자가 letter/digit 일 때만 적용한다(§ 알고리즘 4단계).
+     * 검사한다. [offset] 의 직전 문자가 letter/digit 일 때만 적용한다(알고리즘 4단계).
      */
     private fun precedingWordFallback(
         iterator: BreakIterator,

@@ -551,11 +551,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §4 + §13 — 텍스트 선택 표면: SelectWordAt / CollapseSelection / extractSelectedText
+    // editor Spec §24 — 텍스트 선택 표면: SelectWordAt / CollapseSelection / extractSelectedText
     // =================================================================================
 
     /**
-     * spec §4 / §13.1 — 지점 기반 단어 선택.
+     * editor Spec §24.1 — 지점 기반 단어 선택.
      *
      * [pointPageLocal] 을 [LayoutEngine.hitTestText] 로 hit test 한 후, 그 위치가 실제 글자
      * box 안이면([isPointOnGlyphAt]) [WordBoundaryResolver] 로 단어 경계를 산출해 selection 을
@@ -640,7 +640,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * spec §13.1 — selection 을 현재 cursor 로 collapse. Document 무변동.
+     * editor Spec §24.5 — selection 을 현재 cursor 로 collapse. Document 무변동.
      *
      * 이미 collapsed 인 selection 에 호출되면 [ExecutionOutcome.NoOp] 를 반환한다(변경 없음).
      */
@@ -666,7 +666,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * spec §13.1 — selection 범위의 plain text 추출.
+     * editor Spec §24.2 / §13.1 — selection 범위의 plain text 추출.
      *
      * collapsed 면 즉시 `""`. 아니면 [orderSelectionByDocumentPosition] 으로 anchor/focus 를
      * Document 순서로 정렬한 후 [SelectionText.extract] 순수 함수에 위임한다.

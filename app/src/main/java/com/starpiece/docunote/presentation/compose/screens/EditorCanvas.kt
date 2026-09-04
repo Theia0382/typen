@@ -289,9 +289,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param selection 현재 텍스트 selection (nullable — null/[Selection.isCollapsed] 시 하이라이트·
  *   메뉴 anchor 산출 0). 본 Composable 이 화면 [layoutEngine] 으로 selection fragment 를 질의하는
  *   유일 입력 식별자다 (P23 — ViewModel 파생 기하를 두지 않는다).
- * @param textContextMenuRequest 텍스트 context menu 표시 신호. [TextContextMenuRequest.Selection]
- *   이면 selection fragment 전체를, [TextContextMenuRequest.Caret] 이면 [cursor] 위치의 caret rect
- *   를 anchor 로 [TextContextMenu] Popup 을 표시한다. null 이면 미표시.
+ * @param textContextMenuRequest 텍스트 context menu 표시 신호 — 화면 hub 가 파생한 **렌더용** 값이다.
+ *   [TextContextMenuRequest.Selection] 이면 selection fragment 전체를, [TextContextMenuRequest.Caret]
+ *   이면 [cursor] 위치의 caret rect 를 anchor 로 [TextContextMenu] Popup 을 표시한다. null 이면
+ *   미표시 — 선택 element context menu 신호가 떠 있는 동안 hub 가 이 값을 null 로 하향하므로, 그때
+ *   [textContextMenuActions] 는 비어 있지 않을 수 있다(정상). 표출 판정은 이 신호를 반드시 포함한다.
  * @param textContextMenuActions 텍스트 context menu 에 노출할 액션 목록. 빈 목록이면
  *   [textContextMenuRequest] 가 non-null 이어도 Popup 을 그리지 않는다.
  * @param isTextContextMenuActionEnabled 항목별 실행 가능 여부 술어 — [TextContextMenu] 로 그대로
@@ -1279,7 +1281,7 @@ fun EditorCanvas(
 
         // ============================================================================
         // 텍스트 context menu Popup — 선택 fragment 경로 / caret 경로가 [textContextMenuAnchors]
-        //   (D2=C, §2.4.4)로 수렴한다. 두 경로 모두 같은 [layoutEngine] 인스턴스(P23)에서 rect 를
+        //   (D2=C, editor Spec §24.4)로 수렴한다. 두 경로 모두 같은 [layoutEngine] 인스턴스(P23)에서 rect 를
         //   얻고, [InputCoordinateResolver.pageLocalEmuToScreenPx] 의 pageId 키 overload 로
         //   viewport-local px 로 forward 한다 — 선택 element context menu 블록과 동일한
         //   정의(anchor helper) / 산출(이 블록) / 재기준(Popup provider) 3단 구조.

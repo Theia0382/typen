@@ -74,7 +74,7 @@ class WordBoundaryResolverTest {
     }
 
     // =================================================================================
-    // 대조군 인접 배치 — §2.2.3 4단계 isLetterOrDigit(codePointBefore) 조건 봉인
+    // 대조군 인접 배치 — editor Spec §24.1 4단계 isLetterOrDigit(codePointBefore) 조건 봉인
     // =================================================================================
 
     @Test

@@ -85,4 +85,58 @@ class EditorEngineImplExtractSelectedTextTest {
 
         assertEquals("First line\nSecond", extracted)
     }
+
+    // =================================================================================
+    // CLAMP-1~4 — 범위 밖 charOffset clamp (SelectionText.kt:37/:38/:49/:50). 정렬 단계
+    // (SelectionOrdering) 는 charOffset 을 검증하지 않아 원시 범위 초과 offset 이 그대로
+    // SelectionText.extract 에 도달한다.
+    // =================================================================================
+
+    @Test
+    fun `CLAMP-1 same-paragraph endOffset beyond text length clamps to text end`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val paragraphId = builder.paragraphIds[0]
+        val selection = Selection(Cursor(paragraphId, 6), Cursor(paragraphId, 99))
+
+        val extracted = engine.extractSelectedText(builder.document, selection)
+
+        assertEquals("World", extracted)
+    }
+
+    @Test
+    fun `CLAMP-2 same-paragraph startOffset and endOffset both beyond text length clamp to empty`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val paragraphId = builder.paragraphIds[0]
+        val selection = Selection(Cursor(paragraphId, 99), Cursor(paragraphId, 100))
+
+        val extracted = engine.extractSelectedText(builder.document, selection)
+
+        assertEquals("", extracted)
+    }
+
+    @Test
+    fun `CLAMP-3 cross-paragraph startOffset beyond first paragraph length clamps to its end`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("First line", "Second line"))
+        val selection = Selection(
+            Cursor(builder.paragraphIds[0], 99),
+            Cursor(builder.paragraphIds[1], 6)
+        )
+
+        val extracted = engine.extractSelectedText(builder.document, selection)
+
+        assertEquals("\nSecond", extracted)
+    }
+
+    @Test
+    fun `CLAMP-4 cross-paragraph endOffset beyond last paragraph length clamps to its end`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("First line", "Second line"))
+        val selection = Selection(
+            Cursor(builder.paragraphIds[0], 6),
+            Cursor(builder.paragraphIds[1], 99)
+        )
+
+        val extracted = engine.extractSelectedText(builder.document, selection)
+
+        assertEquals("line\nSecond line", extracted)
+    }
 }
