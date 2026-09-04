@@ -61,7 +61,7 @@ import org.robolectric.annotation.Config
  * 조립도 아니다. `editorViewModel` 만 non-null(실물)로 두고 `handwritingViewModel`/`cursor` 는
  * null 로 둔다 — `EditorCanvas` 의 [EditorInputLayer][com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
  * 호스팅 게이트가 3-파라미터(`handwritingViewModel`/`cursor`/`editorViewModel`) 동시 non-null
- * 이므로(`EditorCanvas.kt:1079`), `cursor = null` 만으로 그 Layer 가 미호스팅되어
+ * 이므로(`EditorCanvas.kt:1203`), `cursor = null` 만으로 그 Layer 가 미호스팅되어
  * [DocumentGrowthPanGuardTest] 가 규율한 `pointerInput` 지연 기동·미재시작 제약(4-key stale
  * closure)을 원천 회피한다 — 이 가드는 gesture 를 전혀 쓰지 않고 `editorViewModel.dispatch(...)`
  * 직접 호출로만 구동한다.
@@ -77,7 +77,7 @@ import org.robolectric.annotation.Config
  *    첫 문단 id 로 `Cursor` 를 조립해 `EditorResult` 에 싣는다). `pageJumpRequest` 는 viewport
  *    만 옮길 뿐 커서는 옮기지 않는다(`EditorScreen.kt:1109`).
  * 2. **`document` 재투입 결선.** `EditorCanvas` 는 `document` 를 평범한 파라미터로 받으므로
- *    (`EditorCanvas.kt:312`), `editorViewModel.document` 를 `collectAsState()` 로
+ *    (`EditorCanvas.kt:317`), `editorViewModel.document` 를 `collectAsState()` 로
  *    `EditorCanvas(document = …)` 에 직접 결선한다 — 결선 없이는 dispatch 결과가 컴포지션에
  *    반영되지 않아 "기하 변화 없음" 이라는 무의미한 이유로 가드가 항상 GREEN 이 된다.
  *
@@ -102,10 +102,10 @@ import org.robolectric.annotation.Config
  *
  * # userHasTransformed 래치
  *
- * 기존 center effect(`EditorCanvas.kt:493-526`)는 `contentWidthPx`/`viewportSize` 변화에도
+ * 기존 center effect(`EditorCanvas.kt:566-599`)는 `contentWidthPx`/`viewportSize` 변화에도
  * 재발화한다(`!userHasTransformed` 게이트). 이 가드가 검증 대상으로 삼는 것은 그 기존 effect 가
  * 아니라 신설 재-clamp effect 이므로, 각 leg 는 `pageJumpRequest` 로 1 회 점프해
- * `userHasTransformed = true` 를 래치(`EditorCanvas.kt:618`)한 뒤에만 폭·viewport 변경을
+ * `userHasTransformed = true` 를 래치(`EditorCanvas.kt:1228`)한 뒤에만 폭·viewport 변경을
  * dispatch 한다 — 래치 없이 변경하면 기존 center effect 가 재발화해 재-clamp effect 유무와
  * 무관하게 항상 올바른 값이 나와(vacuous) 가드가 무의미해진다.
  *

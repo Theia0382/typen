@@ -47,8 +47,12 @@ import org.robolectric.annotation.Config
  * 가 그 content 폭 밖(예: viewport 정중앙)이면 `awaitFirstDown` 이 영원히 미해결 — 이 하네스가
  * 실제로 실패해 확인한 전제다.
  *
- * DOCUNOTE-252 결선 이후 성장 dispatch 가 추종 write 를 유발해 최종 pan 의 출발 offsetY 가 0 이
- * 아닐 수 있으나, 대형 up-swipe 가 어느 출발점에서도 clamp 상한에 도달하므로 최종 단언은 불변이다.
+ * 성장 dispatch(`SplitPageAtCursor`) 는 추종 write 를 **1 회** 유발한다(실측: `editorViewModel
+ * .setDocument` 단독으로는 anchor rootY 가 불변이나, 그 뒤 `SplitPageAtCursor` dispatch 프레임에서
+ * 실측 rootY 14.0 → -672.71 로 이동) — 대형 up-swipe 최종 pan 은 이 write 의 유무·크기와 무관하게
+ * 어느 출발점에서도 clamp 상한에 도달하므로 최종 단언은 불변이다. 아래 별도 leg 가 (a) 이 write 가
+ * `SplitPageAtCursor` 귀속임(`setDocument` 단독 무변화) (b) 1 회로 정착하고 이후 idle 에서 추가
+ * drift 가 없음을 실측으로 봉인한다.
  *
  * # pre-fix RED 재현 절차 (DP8)
  *
@@ -117,6 +121,13 @@ class DocumentGrowthPanGuardTest : BaseTest() {
             composeTestRule.waitForIdle()
         }
 
+        fun anchorRootY(): Float = composeTestRule
+            .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+            .fetchSemanticsNode()
+            .layoutInfo.coordinates.localToRoot(Offset.Zero).y
+
+        val anchorRootYPreGrowth = anchorRootY()
+
         // 성장 구동 — cursor 를 성장 지점(P1A 끝)으로 옮긴 뒤 SplitPageAtCursor dispatch.
         //   pointerInput 4-key(R9/R17) 는 전혀 건드리지 않는다.
         editorViewModel.setDocument(
@@ -124,8 +135,37 @@ class DocumentGrowthPanGuardTest : BaseTest() {
             fixture.growthCursor,
             Selection.collapsed(fixture.growthCursor)
         )
+        composeTestRule.waitForIdle()
+        val anchorRootYPostSetDocument = anchorRootY()
+        assertWithMessage(
+            "setDocument(성장 커서 배치) 단독으로 anchor rootY 가 이동했다 — 성장 전=$anchorRootYPreGrowth, " +
+                "setDocument 후=$anchorRootYPostSetDocument. 아래 SplitPageAtCursor 귀속 leg 의 전제(다음 " +
+                "write 는 setDocument 가 아닌 dispatch 자체가 유발함)가 성립하려면 이 값이 불변이어야 한다"
+        ).that(anchorRootYPostSetDocument.toDouble()).isWithin(0.01).of(anchorRootYPreGrowth.toDouble())
+
         editorViewModel.dispatch(EditorCommand.SplitPageAtCursor)
         composeTestRule.waitForIdle()
+
+        // 실발생 1 회 — SplitPageAtCursor dispatch 프레임이 추종 write 를 유발한다(클래스 KDoc
+        //   "성장 dispatch 는 추종 write 를 1 회 유발한다"). 위 leg 가 setDocument 단독 무변화를
+        //   확인했으므로 이 이동은 dispatch 자체에 귀속된다. 절대 좌표 리터럴(fixture 의존)이 아니라
+        //   "의미 있는 크기의 이동이 실제로 발생했다"를 직접 잰다.
+        val anchorRootYPostSplit = anchorRootY()
+        assertWithMessage(
+            "SplitPageAtCursor dispatch 가 추종 write 를 유발하지 않았다 — setDocument 후 anchor rootY=" +
+                "$anchorRootYPostSetDocument, dispatch 후 anchor rootY=$anchorRootYPostSplit. 클래스 KDoc " +
+                "실측(14.0 → -672.71)과 어긋난다"
+        ).that(Math.abs(anchorRootYPostSplit - anchorRootYPostSetDocument).toDouble()).isGreaterThan(1.0)
+
+        // 1 회 정착 — 추가 idle 프레임에서 더 이상 drift 하지 않는다(effect 가 반복 재발화하지
+        //   않음을 실측으로 봉인).
+        composeTestRule.waitForIdle()
+        val anchorRootYAfterExtraIdle = anchorRootY()
+        assertWithMessage(
+            "SplitPageAtCursor 의 추종 write 가 1 회로 정착하지 않고 추가 idle 프레임에서 계속 drift 했다 " +
+                "— dispatch 직후 anchor rootY=$anchorRootYPostSplit, 추가 idle 후 anchor rootY=" +
+                "$anchorRootYAfterExtraIdle"
+        ).that(anchorRootYAfterExtraIdle.toDouble()).isWithin(0.01).of(anchorRootYPostSplit.toDouble())
 
         // 전제 단언 — 성장 성공 (R17: RED 미관측이 (i)수리불요/(ii)성장미발생/(iii)4-key오염
         //   중 무엇인지 구분되게 한다).

@@ -5,7 +5,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 키 경로 계측 3좌석(⑴ 키 dispatch · ⑷ re-layout 채택 · ⑸ caret 렌더)의 **결선** 소스 드리프트
+ * 키 경로 계측 3좌석(⑴ 키 dispatch · ⑷ re-layout 채택 · ⑸ caret 해상 hoist(EditorCanvas))의 **결선** 소스 드리프트
  * 게이트다.
  *
  * # 왜 소스 텍스트 게이트인가
@@ -111,7 +111,7 @@ class KeyPathObservabilityWiringSourceGateTest {
 
     /** ⑸ `EditorCanvas.kt` — caret 해상 hoist `.also` 채록이 `BuildConfig.DEBUG` 게이트 안에서 `Log.d("EditorCanvas", …)` 와 `identityHex(` 를 함께 싣는다. */
     @Test
-    fun caretRenderSeatLogsGenerationIdentity() {
+    fun caretResolveHoistSeatLogsGenerationIdentity() {
         assertWithMessage(
             "EditorCanvas 소스에서 BuildConfig.DEBUG 게이트 안 Log.d(\"EditorCanvas\", …) 채록이 " +
                 "identityHex( 를 싣는 결선을 찾지 못했다 — caret 해상 hoist 계측 좌석(⑸)이 세대 식별자를" +
