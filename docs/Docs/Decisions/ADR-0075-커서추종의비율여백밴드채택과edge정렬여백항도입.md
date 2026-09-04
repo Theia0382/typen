@@ -58,3 +58,7 @@
 
 - Worklog: [Iter02 Investigation 01](/Worklogs/2xx/25x/DOCUNOTE-252/Iter02-Investigation-01-여백IME반영과축소밴드정정조사) · [Iter02 Planning 01](/Worklogs/2xx/25x/DOCUNOTE-252/Iter02-Planning-01-여백IME축소밴드통합설계와Stage분해)
 - 선행 결정: [ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) · [ADR-0072](/Docs/Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리)
+
+## 후기 (2026-09-04)
+
+실사용 검증 결과 10% 는 과다하다는 판정으로 값을 0.05 로 조정했다 — 비율 방식·소유처(SSoT) 결정은 불변.
