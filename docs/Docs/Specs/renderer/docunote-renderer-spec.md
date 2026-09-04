@@ -1384,7 +1384,14 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌�
 
 #### 11.9.1 ViewportCalculator [계약]
 
-EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프/추종 배치 transform 산출 + transform clamp (`constrainTransform`) interface (8 메서드). `constrainTransform` 의 직접 호출자는 **둘**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 호출합니다. **EditorCanvas** 는 `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` 을 통한 간접 경유(초기 배치·페이지 점프·커서 추종, §12.1·§16·§20)에 더해, 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 직접 재-clamp 하는 write effect 로 `constrainTransform` 을 **직접** 호출합니다 — `LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize)` (clamp 밴드 산출 입력 3-키 전집합, `transformState` 자신은 키가 아니다 — 제스처·center·pageJump write 재발화 차단). 세로 clamp 밴드와 그 퇴화 수렴 값은 cumulative 높이에서만 파생하므로 첫 page 높이는 이 키 집합에 들지 않습니다. 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다. viewport 리사이즈의 원천에는 분할 화면 진입·회전뿐 아니라 **소프트 키보드 표출로 인한 캔버스 축소**도 포함됩니다 — 호스트 조립층이 ime inset 을 소비해 캔버스 측정 높이 자체가 줄어들며(§20.1), 그 프레임의 재-clamp 는 `viewportSize` 변화로 발화합니다. **초기 center 는 이 리사이즈에 반응하지 않습니다** — `computeInitialTransform` 의 기준 높이는 ime inset 이전 측정 높이로 고정되어 있어(아래 해당 메서드 문서), 재-clamp 만 이 리사이즈에 반응합니다. 별도 ViewModel 이 transform 을 보유하지 않습니다.
+EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프/추종 배치 transform 산출 + transform clamp (`constrainTransform`) interface (8 메서드). `constrainTransform` 의 직접 호출자는 **둘**, 직접 호출 사이트는 **셋**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 1 곳에서 호출합니다. **EditorCanvas** 안의 직접 호출 사이트는 **2 곳**입니다.
+
+1. **재-clamp write effect** — 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 재-clamp 합니다. `LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize)` (clamp 밴드 산출 입력 3-키 전집합, `transformState` 자신은 키가 아니다 — 제스처·center·pageJump write 재발화 차단). 세로 clamp 밴드와 그 퇴화 수렴 값은 cumulative 높이에서만 파생하므로 첫 page 높이는 이 키 집합에 들지 않습니다. 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다.
+2. **초기 center write** (§12.1) — `computeInitialTransform` 에 **ime inset 이전 측정 높이**(basis)를 넘겨 배율·중앙 offset 을 산출한 뒤, 그 결과를 **유효 viewport**(ime 축소가 반영된 높이)로 `constrainTransform` 에 1 회 통과시켜 내부 clamp 밴드까지 유효 높이에 맞춥니다 (아래 `computeInitialTransform` 의 "두 공간 규칙"). 두 높이가 같은 프레임(ime 축소량 0)에서 이 합성은 항등 연산입니다.
+
+그 밖의 경로 — 페이지 점프·커서 추종(§16·§20) — 는 `computePageJumpTransform` / `computeBringIntoViewTransform` 을 통해 `constrainTransform` 을 간접 경유합니다.
+
+viewport 리사이즈의 원천에는 분할 화면 진입·회전뿐 아니라 **소프트 키보드 표출로 인한 캔버스 축소**도 포함됩니다 — 호스트 조립층이 ime inset 을 소비해 캔버스 측정 높이 자체가 줄어들며(§20.1), 그 프레임의 재-clamp 는 `viewportSize` 변화로 발화합니다. **초기 center 의 배율·중앙 offset 산식은 이 리사이즈에 반응하지 않습니다** — 그 basis 높이가 ime inset 이전 측정 높이로 고정되어 있어(위 2 항), 재-clamp 만 이 리사이즈에 반응합니다. 별도 ViewModel 이 transform 을 보유하지 않습니다.
 
 ```kotlin
 interface ViewportCalculator {
@@ -1412,10 +1419,12 @@ interface ViewportCalculator {
      * Document / viewportSize / transform 변경 시 transform 의 한계 (zoom 최소·최대 / pan 한계) 적용.
      * 화면 측 transform 은 본 메서드의 결과만 신뢰한다 (clamp 단일 진실 공급원).
      * offset clamp 는 content space (§8.5) 에서 작동하며, 가역 변환 (§8.6) 과 동일 content 공간 위에 있다.
-     * 직접 호출자는 둘이다 — EditorInputLayer (pan/pinch cascade 직후) 와, EditorCanvas 의
-     * 재-clamp write effect (문서·viewport 기하 변화 3-키 트리거, `transformState` 는 키가
-     * 아니다). EditorCanvas 는 이 write effect 외에는 computeInitialTransform /
-     * computePageJumpTransform / computeBringIntoViewTransform 을 통해 간접 경유한다.
+     * 직접 호출자는 둘, 직접 호출 사이트는 셋이다 — EditorInputLayer (pan/pinch cascade
+     * 직후 1 곳) 와 EditorCanvas (2 곳). EditorCanvas 의 두 사이트는 재-clamp write effect
+     * (문서·viewport 기하 변화 3-키 트리거, `transformState` 는 키가 아니다) 와 초기 center
+     * write (computeInitialTransform 결과를 유효 viewport 로 1 회 통과시키는 clamp 합성) 이다.
+     * 페이지 점프·커서 추종은 computePageJumpTransform / computeBringIntoViewTransform 을
+     * 통해 간접 경유한다.
      *
      * @param document 렌더링 대상 Document.
      * @param transformState clamp 대상 TransformState.
@@ -1470,13 +1479,13 @@ interface ViewportCalculator {
      * 두 공간 규칙: 본 메서드에 전달되는 [viewportSize] 세로 성분은 **ime inset 이전 측정
      * 높이**입니다 — 소프트 키보드 표출로 캔버스가 축소돼도 배율·초기 배치는 재산출되지
      * 않습니다. 나머지 모든 소비처(재-clamp·컬링·현재 page 파생·추종 여백 분모)는 축소된
-     * 유효 높이를 그대로 씁니다. 호출자(EditorCanvas 의 초기 center write, 위 문단)는 본
-     * 메서드 결과를 유효 viewport 로 한 번 더 [constrainTransform] 에 통과시켜 내부 clamp
-     * 밴드도 유효 높이로 맞춥니다 — 그 합성 없이는 IME 표출 중 첫 측정 프레임에서 유효 밴드
+     * 유효 높이를 그대로 씁니다. 호출자(EditorCanvas 의 초기 center write — §11.9.1 도입부
+     * 2 항)는 본 메서드 결과를 유효 viewport 로 한 번 더 [constrainTransform] 에 통과시켜
+     * 내부 clamp 밴드도 유효 높이로 맞춥니다 — 그 합성 없이는 IME 표출 중 첫 측정 프레임에서 유효 밴드
      * 밖으로 commit 될 수 있습니다.
      *
      * @param document 초기 배치 대상 Document.
-     * @param viewportSize viewport 의 pixel 크기. 세로 성분은 ime inset 이전 측정 높이(위 문단).
+     * @param viewportSize viewport 의 pixel 크기. 세로 성분은 ime inset 이전 측정 높이(위 "두 공간 규칙").
      * @param dpi 매체 dpi.
      * @return 양축 중앙 적용 + clamp 통과한 TransformState.
      */
