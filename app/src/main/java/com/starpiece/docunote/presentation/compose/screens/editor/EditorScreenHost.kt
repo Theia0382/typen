@@ -562,6 +562,11 @@ private fun EditorContent(
     // 11. Scaffold + EditorAppBar + EditorScreen
     Scaffold(
         modifier = modifier,
+        // D7/D10 — 소프트 키보드가 뜨면 에디터 전체(이 호스트가 감싸는 화면 전부)가 그 위로
+        //   축소된다. union 은 각 변의 max 를 취하는 연산이다 — add(합) 로 바꾸면 navigationBars
+        //   와 ime 의 bottom 인셋이 이중 계상돼(IME 뒤에 숨은 nav bar 여백까지 더해짐) 콘텐츠가
+        //   과도하게 줄어든다. 이 결선의 회귀는 EditorInsetSingleCountGuardTest 의 ime leg
+        //   (기대 bottom 980dp / add 오구현 시 950dp)가 감시한다.
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
         topBar = {
             EditorAppBar(

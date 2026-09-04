@@ -52,12 +52,14 @@ import java.io.OutputStream
  *
  * # 무엇을 재는가
  *
- * `EditorScreenHost` 의 외부 `Scaffold`(`contentWindowInsets = systemBars`, `topBar` 보유) 가
+ * `EditorScreenHost` 의 외부 `Scaffold`(`contentWindowInsets = systemBars ∪ ime`, `topBar` 보유) 가
  * 내어준 `padding` 을 `EditorScreen` 의 내부 `Scaffold`(`topBar`/`bottomBar`/FAB 부재) 가
  * **다시** systemBars 원값으로 계상하면 콘텐츠 원점이 인셋 1회분만큼 밀린다. 호스트 경계가
  * `consumeWindowInsets(padding)` 로 소비를 신고하면 내부 `Scaffold` 의 자기보정
  * (`onConsumedWindowInsetsChanged` → `contentWindowInsets.exclude`) 이 재계상을 0 으로 만든다.
  * 이 가드는 그 결선의 **행동**(실제 기하)을 재며, 소스 텍스트가 아니라 실노드 bounds 를 읽는다.
+ * 아래 systemBars 4변 오라클은 ime 가 미주입(`buildInjectedInsets` 기본 인자 `imeBottomPx = 0`)
+ * 상태에서 성립한다 — ime leg 는 별도 `@Test` 로 분리돼 있다.
  *
  * # 오라클 — 독립 리터럴 4변
  *
@@ -151,9 +153,12 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
 
     /**
      * 이 클래스가 두 번째 `@Test`(ime leg)를 갖게 되면서 [previousApplicationScope] 취소가
-     * 필요해졌다 — 취소 없이는 첫 테스트가 연 `applicationScope`(`Dispatchers.Unconfined`)가
-     * 살아남아 두 번째 테스트의 뷰 트리 해체 중 `CalledFromWrongThreadException` → `SlotTable`
-     * 손상으로 번진다(실측). [PageNavigationGuardHarness.startTestKoin] 과 동일한 완화다.
+     * 필요해졌다 — 테스트 간 coroutine 위생(누수 방지) 목적이다. 두 번째 `@Test` 추가 후
+     * `CalledFromWrongThreadException` → `SlotTable` 손상 크래시가 실제로 관측됐으나, 해체
+     * 경합의 근본 원인이 이 취소의 부재였는지는 확정되지 않았다 —
+     * [PageNavigationGuardHarness.startTestKoin] 의 동일 취소 패턴 KDoc 이 교차 검증 결과로
+     * 명시하듯, `applicationScope` 취소만으로 이 유형의 해체 경합이 해소된다고 단정할 수 없다.
+     * 이 취소는 그 확정 여부와 무관하게 정당한 coroutine 위생 개선으로 유지한다.
      */
     private fun startTestKoin() {
         previousApplicationScope?.cancel()
@@ -292,6 +297,12 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
      * (D10=A) 실 조립 위에서 재는 회귀 가드. bottom 오라클 4번째 인자는 **이중 계상** 전용
      * 슬롯이다 — `add` 오구현이면 950dp(navBar·ime 단순 합)가 나오지만 그 값은 이중 계상 슬롯의
      * 의미가 아니므로 실패 메시지에만 병기한다.
+     *
+     * 측정 대상은 `thumbnailPanelMatcher` 노드의 bottom 이며, 이는 `EditorScreen` 의 3단 Row
+     * (`PageThumbnailPanel` / 캔버스 / `ToolbarPanel`)에서 캔버스와 형제로 `.fillMaxHeight()`
+     * 하므로 캔버스 viewport bottom 을 대표한다는 프록시 전제 위에 성립한다. root 1280dp ×
+     * 1280dp·밀도 1.0 전제는 위 systemBars leg 가 단언으로 봉인한다 — 이 leg 는 그 봉인을
+     * 재사용하며 별도로 다시 단언하지 않는다.
      */
     @Test
     fun `실 EditorScreenHost 조립에서 ime 인셋이 bottom 에 union 으로 반영된다`() {
