@@ -1,11 +1,13 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -89,7 +91,7 @@ import org.robolectric.annotation.Config
 class TextContextMenuEndToEndGuardTest : BaseTest() {
 
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     private fun resolveShapeViewModel(store: ViewModelStore): ShapeViewModel =
         store.keys().mapNotNull { key -> store.get(key) as? ShapeViewModel }.singleOrNull()
@@ -204,9 +206,43 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsEnabled()
         // 의미 — host 술어가 화면 조립 시점에 호출된다는 증거일 뿐, '항목 활성까지 도달'의 증거는
-        //   아니다(canPaste() 는 remember(textContextMenuRequest) 로 메뉴 신호당 1회만 평가된다).
+        //   아니다(canPaste() 는 remember(textContextMenuRequest, resumeTick) 로 메뉴 신호·ON_RESUME
+        //   당 1회만 평가된다).
         assertWithMessage("host.canPaste() 가 화면 조립 시점에 호출돼야 한다")
             .that(host.canPasteCalls).isAtLeast(1)
+    }
+
+    /**
+     * G10 — `canPaste` 재평가가 `resumeTick`(P72) 에 실제로 의존함을 봉인한다.
+     *
+     * [establishSelectionMenu] 로 메뉴 신호를 세운 뒤 `composeTestRule.activityRule.scenario`
+     * 를 `STARTED` → `RESUMED` 로 왕복시켜 `ON_RESUME` lifecycle 이벤트를 재현하고, 그 결과
+     * `host.canPasteCalls` 가 최초 조립 이후 다시 증가하는지 관측한다. 판별력 근거 —
+     * `remember(textContextMenuRequest, resumeTick)`(EditorScreen.kt) 에서 `resumeTick` 을
+     * key 에서 빼면(P72 이전 형태) `canPaste` 는 메뉴 신호 인스턴스가 그대로인 이 시나리오에서
+     * 재평가되지 않아 `canPasteCalls` 가 최초 조립 값에서 멈춘다.
+     */
+    @Test
+    fun `E2E-S2-b canPaste re-evaluates on resume tick`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+        val callsAfterInitialCompose = host.canPasteCalls
+        assertWithMessage("전제 — 메뉴 조립 시점에 canPaste 가 최소 1회 평가돼야 한다")
+            .that(callsAfterInitialCompose).isAtLeast(1)
+
+        composeTestRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        composeTestRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeTestRule.waitForIdle()
+
+        assertWithMessage(
+            "resumeTick(P72) 증가로 canPaste 가 재평가돼야 한다 — 재평가가 없으면 이 값이" +
+                " $callsAfterInitialCompose 에서 멈춘다"
+        ).that(host.canPasteCalls).isGreaterThan(callsAfterInitialCompose)
     }
 
     @Test
@@ -347,7 +383,6 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     //   root(Popup 은 Robolectric 이 별도 root 로 보고해 `isRoot()` 로 구분) 하단 모서리를 tap 해
     //   `onDismissRequest` 라우팅 여부를 확인했다. **불성립을 직접 관측**했다 — 신호(`request.value`)
     //   가 `Selection` 으로 남았다(관측: `AssertionErrorWithFacts: expected: null but was: Selection`).
-    //   Planning §2.2.3 의 처분대로 이 축은 케이스를 세우지 않는다 — 신규 수용 제약(Planning §2.16):
-    //   `onTextContextMenuDismiss` 인자 결선 삭제(축퇴 = 기본값 `{}`)는 이 클래스가 봉인하지
-    //   못한다(V13 미채택). 실측 채록은 Stage Worklog 참조.
+    //   팝업 자체 dismiss 결선은 설계상 소거 경로가 아니다(dismissOnClickOutside=false); 밖 tap
+    //   소거는 D15 어댑터 경로(G7)가 봉인한다. 실측 채록은 Stage Worklog 참조.
 }
