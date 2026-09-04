@@ -1384,7 +1384,7 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌�
 
 #### 11.9.1 ViewportCalculator [계약]
 
-EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프/추종 배치 transform 산출 + transform clamp (`constrainTransform`) interface (8 메서드). `constrainTransform` 의 직접 호출자는 **둘**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 호출합니다. **EditorCanvas** 는 `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` 을 통한 간접 경유(초기 배치·페이지 점프·커서 추종, §12.1·§16·§20)에 더해, 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 직접 재-clamp 하는 write effect 로 `constrainTransform` 을 **직접** 호출합니다 — `LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize)` (clamp 밴드 산출 입력 3-키 전집합, `transformState` 자신은 키가 아니다 — 제스처·center·pageJump write 재발화 차단). 세로 clamp 밴드와 그 퇴화 수렴 값은 cumulative 높이에서만 파생하므로 첫 page 높이는 이 키 집합에 들지 않습니다. 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다. viewport 리사이즈의 원천에는 분할 화면 진입·회전뿐 아니라 **소프트 키보드 표출로 인한 캔버스 축소**도 포함됩니다 — 호스트 조립층이 ime inset 을 소비해 캔버스 측정 높이 자체가 줄어들며(§20.1), 그 프레임의 재-clamp 는 `viewportSize` 변화로 발화합니다. 별도 ViewModel 이 transform 을 보유하지 않습니다.
+EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프/추종 배치 transform 산출 + transform clamp (`constrainTransform`) interface (8 메서드). `constrainTransform` 의 직접 호출자는 **둘**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 호출합니다. **EditorCanvas** 는 `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` 을 통한 간접 경유(초기 배치·페이지 점프·커서 추종, §12.1·§16·§20)에 더해, 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 직접 재-clamp 하는 write effect 로 `constrainTransform` 을 **직접** 호출합니다 — `LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize)` (clamp 밴드 산출 입력 3-키 전집합, `transformState` 자신은 키가 아니다 — 제스처·center·pageJump write 재발화 차단). 세로 clamp 밴드와 그 퇴화 수렴 값은 cumulative 높이에서만 파생하므로 첫 page 높이는 이 키 집합에 들지 않습니다. 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다. viewport 리사이즈의 원천에는 분할 화면 진입·회전뿐 아니라 **소프트 키보드 표출로 인한 캔버스 축소**도 포함됩니다 — 호스트 조립층이 ime inset 을 소비해 캔버스 측정 높이 자체가 줄어들며(§20.1), 그 프레임의 재-clamp 는 `viewportSize` 변화로 발화합니다. **초기 center 는 이 리사이즈에 반응하지 않습니다** — `computeInitialTransform` 의 기준 높이는 ime inset 이전 측정 높이로 고정되어 있어(아래 해당 메서드 문서), 재-clamp 만 이 리사이즈에 반응합니다. 별도 ViewModel 이 transform 을 보유하지 않습니다.
 
 ```kotlin
 interface ViewportCalculator {
@@ -1467,8 +1467,16 @@ interface ViewportCalculator {
      * 로 배치 후 constrainTransform 으로 clamp). viewportSize width/height <= 0 이거나
      * contentWidthPx <= 0 이면 TransformState.IDENTITY 반환.
      *
+     * 두 공간 규칙: 본 메서드에 전달되는 [viewportSize] 세로 성분은 **ime inset 이전 측정
+     * 높이**입니다 — 소프트 키보드 표출로 캔버스가 축소돼도 배율·초기 배치는 재산출되지
+     * 않습니다. 나머지 모든 소비처(재-clamp·컬링·현재 page 파생·추종 여백 분모)는 축소된
+     * 유효 높이를 그대로 씁니다. 호출자(EditorCanvas 의 초기 center write, 위 문단)는 본
+     * 메서드 결과를 유효 viewport 로 한 번 더 [constrainTransform] 에 통과시켜 내부 clamp
+     * 밴드도 유효 높이로 맞춥니다 — 그 합성 없이는 IME 표출 중 첫 측정 프레임에서 유효 밴드
+     * 밖으로 commit 될 수 있습니다.
+     *
      * @param document 초기 배치 대상 Document.
-     * @param viewportSize viewport 의 pixel 크기.
+     * @param viewportSize viewport 의 pixel 크기. 세로 성분은 ime inset 이전 측정 높이(위 문단).
      * @param dpi 매체 dpi.
      * @return 양축 중앙 적용 + clamp 통과한 TransformState.
      */
@@ -1830,7 +1838,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 
 1. 요청측(사이드바 등)이 `pageJumpRequest` 를 대상 `PageId` 로 설정합니다.
 2. EditorCanvas 는 `viewportSize` 측정 완료 (`width > 0 && height > 0`) 를 조건으로 요청을 소비합니다 — 미측정 프레임은 **보류이며 clear 하지 않습니다**. 측정이 완료되면 `viewportSize` State 변화가 재발화를 유발하므로 별도 폴링이 불필요합니다.
-3. 소비 시점의 기준 transform 은 조건 분기로 결정됩니다 — 이미 사용자 변형이 있었으면 현재 `TransformState`, 없었으면(초기 배치가 아직 반영되지 않은 첫 프레임) `computeInitialTransform` 결과를 먼저 산출해 기준으로 삼습니다. 이 분기는 초기 가로 중앙 배치가 점프로 소실되지 않도록 하며, 초기 배치가 이미 반영된 뒤에는 동일 값을 재산출하는 멱등 분기입니다.
+3. 소비 시점의 기준 transform 은 조건 분기로 결정됩니다 — 이미 사용자 변형이 있었으면 현재 `TransformState`, 없었으면(초기 배치가 아직 반영되지 않은 첫 프레임) `computeInitialTransform` 결과를 먼저 산출해 기준으로 삼습니다. 이 분기는 초기 가로 중앙 배치가 점프로 소실되지 않도록 하며, 초기 배치가 이미 반영된 뒤에는 동일 값을 재산출하는 멱등 분기입니다. 이 분기가 넘기는 `viewportSize` 는 초기 center write 와 같은 ime inset 이전 측정 높이(§11.9.1)이므로, 이 동일 값 재산출(멱등)은 소프트 키보드가 표출된 상태에서도 그대로 성립합니다 — 두 지점의 기준 높이가 애초에 같기 때문입니다.
 4. `computePageJumpTransform` (§16.1) 결과를 EditorCanvas 가 보유한 `TransformState` 에 직접 반영합니다 — transform 소유는 계속 EditorCanvas 이며(§12.1), 이 write 는 pan/pinch 제스처 경로(`onViewportTransform`)를 경유하지 않습니다.
 5. 소비 시점에 EditorCanvas 는 초기 배치 재적용 가드를 사용자 변형과 동급으로 set 합니다 — 점프 이후의 pan/zoom 이 초기 중앙 배치로 되돌아가지 않습니다(이 set 이 빠지면 점프 직후 첫 pan 이 진입 배치로 되돌아가는 회귀가 됩니다).
 6. EditorCanvas 는 `onPageJumpHandled` 로 소비를 통지하고, 요청측은 이 통지에서 `pageJumpRequest` 를 `null` 로 되돌립니다 (clear). 동일 대상으로의 재요청(같은 page 재탭 포함)은 `null → PageId` 전이로 재발화합니다.
@@ -1942,7 +1950,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | 비-키 | 이유 |
 |---|---|
 | `TransformState` | 추종 write 자신이 재평가를 유발하는 자기 루프가 됩니다. pan / zoom / 페이지 점프 프레임이 비발화인 것도 이 배제의 귀결입니다 |
-| `viewportSize` | 포함하면 리사이즈가 재평가를 일으킵니다. 측정 여부는 키가 아니라 평가 본문의 진입 조건입니다. **소프트 키보드 표출로 캔버스가 줄어드는 것도 이 리사이즈의 한 원천이며 계기가 아닙니다** — 표출 프레임은 정렬하지 않고, 다음 입력이 축소된 viewport 기준으로 정정합니다. 다만 `!userHasTransformed` 구간에서는 IME 축소로 인한 `viewportSize` 변화가 초기 center(fit) 재산출을 유발하며, 이는 리사이즈 계약의 정상 귀결로 수용합니다 (추종 write 1회 래치 후 소멸) |
+| `viewportSize` | 포함하면 리사이즈가 재평가를 일으킵니다. 측정 여부는 키가 아니라 평가 본문의 진입 조건입니다. **소프트 키보드 표출로 캔버스가 줄어드는 것도 이 리사이즈의 한 원천이며 계기가 아닙니다** — 표출 프레임은 정렬하지 않고, 다음 입력이 축소된 viewport 기준으로 정정합니다. 소프트 키보드 표출로 인한 축소는 `viewportSize` 를 줄이지만 **초기 center(fit) 의 기준 높이는 ime inset 이전 측정 높이**이므로 배율과 초기 배치는 재산출되지 않습니다 — 그 프레임에서 반응하는 것은 재-clamp 뿐이며, 사용자 변형 래치 여부와 무관하게 같습니다 |
 | `Document` 인스턴스 | 손글씨 stroke 커밋 등 caret 과 무관한 편집마다 평가가 돌아, caret 이 화면 밖일 때 캔버스가 스스로 움직입니다. 문서는 pageTop 산출 인자로만 소비됩니다 |
 
 **제외 경로 — 포인터 배치**: 화면을 직접 찍어(탭·long-press) 커서를 놓는 경로는 추종 집합에서 제외됩니다. 찍은 지점은 이미 화면 안이고, 경계에 반쯤 걸친 줄을 찍었을 때 화면이 따라 움직이면 사용자가 찍지 않은 곳으로 화면이 튑니다 ([ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외)). 포인터 배치 마크는 탭 dispatch 직후 세워지고 **키가 non-null 로 관측된 프레임에서 소진**됩니다 — 소진을 그보다 앞당기면 중간 프레임의 미해상이 마크를 조용히 삼켜 포인터 배치가 뒤늦게 추종으로 새고, 뒤로 미루면 잔류 마크가 같은 커서의 정당한 후속 rect 변화(reflow·page 삽입)까지 영구 억제합니다.
@@ -2015,7 +2023,7 @@ insetBottom   = visibleTop + visibleH - p
 
 ### 20.4 write 프로토콜 [계약]
 
-1. **base 분기** — 이미 사용자 변형이 있었으면 현재 `TransformState` 를, 없었으면 `computeInitialTransform` 결과를 기준으로 삼습니다 (§16.3 3항과 동형). 초기 가로 중앙 배치가 추종으로 소실되지 않게 합니다.
+1. **base 분기** — 이미 사용자 변형이 있었으면 현재 `TransformState` 를, 없었으면 `computeInitialTransform` 결과를 기준으로 삼습니다 (§16.3 3항과 동형). 초기 가로 중앙 배치가 추종으로 소실되지 않게 합니다. 이 분기가 넘기는 `viewportSize` 도 §16.3 3항과 같은 ime inset 이전 측정 높이(§11.9.1)이므로, 소프트 키보드 표출 중에도 초기 center write 와 동일 값을 재산출하는 멱등이 그대로 유지됩니다.
 2. **같은 base** — 여백 밴드 술어(§20.2)와 write 는 같은 base 위에서 이뤄집니다.
 3. **직접 반영** — 산출 결과는 EditorCanvas 가 보유한 `TransformState` 에 직접 반영되며 pan/pinch 제스처 경로를 경유하지 않습니다 (transform 소유는 계속 EditorCanvas, §12.1).
 4. **즉시 대입** — 단일 프레임 즉시 대입이며 애니메이션·보간 상태를 두지 않습니다.
