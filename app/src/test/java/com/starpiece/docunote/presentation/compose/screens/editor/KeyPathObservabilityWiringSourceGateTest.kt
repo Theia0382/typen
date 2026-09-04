@@ -5,8 +5,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 키 경로 계측 3좌석(⑴ 키 dispatch · ⑷ re-layout 채택 · ⑸ caret 해상 hoist(EditorCanvas))의 **결선** 소스 드리프트
- * 게이트다.
+ * 키 경로 계측 3좌석(⑴ 키 dispatch · ⑷ re-layout 채택 · ⑸ caret 해상 hoist
+ *   (EditorCanvas))의 **결선** 소스 드리프트 게이트다.
  *
  * # 왜 소스 텍스트 게이트인가
  *

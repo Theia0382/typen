@@ -149,12 +149,21 @@ class DocumentGrowthPanGuardTest : BaseTest() {
         // 실발생 1 회 — SplitPageAtCursor dispatch 프레임이 추종 write 를 유발한다(클래스 KDoc
         //   "성장 dispatch 는 추종 write 를 1 회 유발한다"). 위 leg 가 setDocument 단독 무변화를
         //   확인했으므로 이 이동은 dispatch 자체에 귀속된다. 절대 좌표 리터럴(fixture 의존)이 아니라
-        //   "의미 있는 크기의 이동이 실제로 발생했다"를 직접 잰다.
+        //   "의미 있는 크기의 이동이 실제로 발생했다"를 직접 잰다. 귀속 배제 논증(같은 프레임의 다른
+        //   write 원이 아님) 3 항: (1) 재-clamp effect(`EditorCanvas.kt:601-608`)는 유효 offsetY 를
+        //   넓어진 밴드 안에서 움직이지 못한다 — 성장으로 cumulative 3-키만 변하고 offsetY 자체는
+        //   그대로다. (2) center effect(`EditorCanvas.kt:566-599`)의 CenterTrigger 3 성분(문서 id·
+        //   페이지 수·contentWidthPx)이 이 dispatch 전후 불변이라 재발화하지 않는다. (3) 이 leg 는
+        //   `pageJumpRequest` 를 전혀 dispatch 하지 않으므로 pageJump effect(`EditorCanvas.kt:670-692`)
+        //   도 무발화다. 세 원이 모두 배제되므로 남는 것은 검증 대상인 추종 effect 뿐이다.
         val anchorRootYPostSplit = anchorRootY()
         assertWithMessage(
             "SplitPageAtCursor dispatch 가 추종 write 를 유발하지 않았다 — setDocument 후 anchor rootY=" +
                 "$anchorRootYPostSetDocument, dispatch 후 anchor rootY=$anchorRootYPostSplit. 클래스 KDoc " +
-                "실측(14.0 → -672.71)과 어긋난다"
+                "실측(14.0 → -672.71)과 어긋난다. 이 leg 는 AC 자체가 아니라 현재 결선의 실측 봉인이다 " +
+                "— 추종 결선이 의도적으로 바뀌어(예: 추종 키 정제) write 가 더 이상 발생하지 않게 되면, " +
+                "이 leg 와 클래스 KDoc 의 실측값(14.0 → -672.71)을 함께 갱신하라(회귀와 의도된 변경을" +
+                " 구분하기 위함)"
         ).that(Math.abs(anchorRootYPostSplit - anchorRootYPostSetDocument).toDouble()).isGreaterThan(1.0)
 
         // 1 회 정착 — 추가 idle 프레임에서 더 이상 drift 하지 않는다(effect 가 반복 재발화하지

@@ -75,7 +75,8 @@ import org.robolectric.annotation.Config
  *    [EditorCommand.InsertNewPageAfter] 를 dispatch 한다 — 그 결과 cursor 가 새 페이지의 첫
  *    문단으로 자동 이동한다([EditorEngineImpl] 의 private `executeInsertNewPageAfter` 가 새
  *    첫 문단 id 로 `Cursor` 를 조립해 `EditorResult` 에 싣는다). `pageJumpRequest` 는 viewport
- *    만 옮길 뿐 커서는 옮기지 않는다(`EditorScreen.kt:1109`).
+ *    만 옮길 뿐 커서는 옮기지 않는다(`EditorScreen.kt:1229-1230` — `pageJumpRequest` 하향 +
+ *    `onPageJumpHandled` 리셋 콜백).
  * 2. **`document` 재투입 결선.** `EditorCanvas` 는 `document` 를 평범한 파라미터로 받으므로
  *    (`EditorCanvas.kt:317`), `editorViewModel.document` 를 `collectAsState()` 로
  *    `EditorCanvas(document = …)` 에 직접 결선한다 — 결선 없이는 dispatch 결과가 컴포지션에
@@ -105,7 +106,8 @@ import org.robolectric.annotation.Config
  * 기존 center effect(`EditorCanvas.kt:566-599`)는 `contentWidthPx`/`viewportSize` 변화에도
  * 재발화한다(`!userHasTransformed` 게이트). 이 가드가 검증 대상으로 삼는 것은 그 기존 effect 가
  * 아니라 신설 재-clamp effect 이므로, 각 leg 는 `pageJumpRequest` 로 1 회 점프해
- * `userHasTransformed = true` 를 래치(`EditorCanvas.kt:1228`)한 뒤에만 폭·viewport 변경을
+ * `userHasTransformed = true` 를 래치(`EditorCanvas.kt:691` — `pageJumpRequest` 를 소비하는
+ * `LaunchedEffect(pageJumpRequest, viewportSize)` 안의 방침 6 래치)한 뒤에만 폭·viewport 변경을
  * dispatch 한다 — 래치 없이 변경하면 기존 center effect 가 재발화해 재-clamp effect 유무와
  * 무관하게 항상 올바른 값이 나와(vacuous) 가드가 무의미해진다.
  *

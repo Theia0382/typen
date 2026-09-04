@@ -240,7 +240,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
     // ============================================================
 
     @Test
-    fun `L3 AC1-b 가시 no-op`() {
+    fun `L3 AC1-b 여백 밴드 안 no-op`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -265,7 +265,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val rootYAfter = contentAnchorRootY()
         assertWithMessage(
-            "L3 자명 GREEN — 가시 no-op 인데 rootY 가 바뀌었다(전=$rootYBefore, 후=$rootYAfter)"
+            "L3 자명 GREEN — 여백 밴드 안 no-op 인데 rootY 가 바뀌었다(전=$rootYBefore, 후=$rootYAfter)"
         ).that(rootYAfter.toDouble()).isWithin(1.0).of(rootYBefore.toDouble())
     }
 
@@ -550,6 +550,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
 
         val loadedDocument = editorViewModel.document.value
         val page0 = loadedDocument.pages[0] as PermanentPage
@@ -588,8 +589,9 @@ class CaretFollowScrollGuardTest : BaseTest() {
         // caretFollowKey 를 cursorAfterTap 값에서 떼어놓는다 — StateFlow 는 구조적으로 동등한
         //   값 재대입을 conflate 하므로(재방출 0), 아래 최종 setDocument(cursorAfterTap) 가
         //   "새 키" 로 관측되려면 그 직전 값이 cursorAfterTap 과 달라야 한다(regla 재시작 조건).
-        //   cursorBeforeTap(page0 첫 문단 line0)은 top-pinned 상태에서 가시 no-op(규칙 6)이라
-        //   rootY 를 흔들지 않는다.
+        //   cursorBeforeTap(page0 첫 문단 line0)은 top-pinned 상태에서 상단 여백 흡수(CLAMP-FREE
+        //   (ii))로 no-op 이라 rootY 를 흔들지 않는다 — 밴드 [0, h] 는 여백 밴드 top(=pR) 밖(raw 목표
+        //   가 음수)이라 술어는 "밖" 이지만, clamp 하한(=base=0)이 그 raw 값을 흡수해 무동작이 된다.
         editorViewModel.setDocument(editorViewModel.document.value, cursorBeforeTap, Selection.collapsed(cursorBeforeTap))
         composeTestRule.waitForIdle()
         assertWithMessage("전제 — 중간 재설정(cursorBeforeTap)이 top-pinned 을 흔들었다(rootY=${contentAnchorRootY()})")
@@ -795,8 +797,8 @@ class CaretFollowScrollGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        // real-node 축소 전제 — 캔버스 viewport 높이가 주입 전 대비 정확히 ime 분(300px) 줄어야
-        //   D10=A(에디터 전체 축소)가 이 조립 위에서 성립한다.
+        // real-node 축소 전제 — 캔버스 viewport 높이가 주입 전 대비 정확히 ime 분(IME_BOTTOM_PX)
+        //   줄어야 D10=A(에디터 전체 축소)가 이 조립 위에서 성립한다.
         val viewportRectAfter = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         assertWithMessage(
             "전제(real-node 축소) — ime 주입 후 viewport 높이가 주입 전 − ${IME_BOTTOM_PX} 이 아니다" +

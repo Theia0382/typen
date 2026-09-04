@@ -52,8 +52,8 @@ import org.robolectric.annotation.Config
  * (측정은 [MockTextMeasurement]/[MockSingleLineBreaker] — 모든 paragraph 를 정확히 1 줄로
  * 취급해 line-wrap 변수를 소거한다). `cursor` 는 [androidx.compose.runtime.MutableState] 로 두어
  * 커서 변화를 프레임 단위로 구동한다. `editorViewModel = null` 이라 [EditorInputLayer] 는
- * 호스팅되지 않는다(3-파라미터 `handwritingViewModel`/`cursor`/`editorViewModel` 동시 non-null
- * 게이트, `EditorCanvas.kt:1203`) — 이 클래스는 gesture 를 전혀 쓰지 않고 state 대입으로만
+ * 호스팅되지 않는다(3-파라미터 `handwritingViewModel`/`cursor`/`editorViewModel` 동시 non-null 인
+ * `EditorInputLayer` 진입 게이트) — 이 클래스는 gesture 를 전혀 쓰지 않고 state 대입으로만
  * 구동한다. [PageNavigationGuardHarness.hostEditor] 를 경유하지 않으므로 그 헬퍼가 여는
  * density=1.0 전제도 이 클래스는 스스로 봉인한다 — 각 leg 가 `setContent` 직후
  * [PageNavigationGuardHarness.assertDensityIsOne] 을 호출한다.
@@ -209,7 +209,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
     }
 
     @Test
-    fun `D2 무래치 — 가시 no-op 후 Box 리사이즈는 여전히 초기 center 를 재적용한다`() {
+    fun `D2 무래치 — 여백 밴드 안 no-op 후 Box 리사이즈는 여전히 초기 center 를 재적용한다`() {
         val layoutEngine = newLayoutEngine()
         val document = layoutEngine.layoutDocument(PageNavigationGuardHarness.buildStaticDocument(3))
         val page0 = document.pages[0] as PermanentPage
@@ -257,7 +257,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         ).that(pageHeightPx).isAtLeast(120f)
         assertWithMessage(
             "전제 — 밴드 [$pageHeightPx, ${pageHeightPx + hPx}] 가 여백 밴드 [120, 1080] 안에 있어야 한다" +
-                "(가시 no-op 전제, h=$hPx)"
+                "(여백 밴드 안 no-op 전제, h=$hPx)"
         ).that(pageHeightPx + hPx).isAtMost(1080f)
 
         // 리사이즈 — Box 700. 이 지점의 p_L 은 0.1×700=70 이지만 heightFit=700×0.92/900≈0.71556<1
@@ -275,7 +275,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val widthAfter = contentAnchorWidth()
         assertWithMessage(
             "D2 — 무래치 재-fit 폭이 기대($expectedWidth) 와 다르다(실측=$widthAfter) — 규칙 6" +
-                "(가시 no-op) 은 자명 GREEN 이어야 한다(D1 과 쌍)."
+                "(여백 밴드 안 no-op) 은 자명 GREEN 이어야 한다(D1 과 쌍)."
         ).that(widthAfter.toDouble()).isWithin(1.0).of(expectedWidth.toDouble())
     }
 
