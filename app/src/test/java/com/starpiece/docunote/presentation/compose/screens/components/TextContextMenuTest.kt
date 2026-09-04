@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.components
 
-import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,14 +7,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import org.junit.Rule
@@ -29,7 +26,7 @@ import org.robolectric.annotation.Config
  *
  * | ID | 시나리오 | 검증 |
  * |----|---------|------|
- * | TCM-1 | actions = [Copy, Paste] 전달 | 두 라벨("복사", "붙여넣기") 노출 |
+ * | TCM-1 | actions = [Copy, Paste] 전달 | 복사/붙여넣기 태그 노드가 각각 "복사"/"붙여넣기" 라벨 보유 |
  * | TCM-2 | 복사 항목 tap | onAction(Copy) 1회 |
  * | TCM-3 | actions = [Paste] 전달 | 복사 항목 부재 + 붙여넣기 항목 표시 |
  * | TCM-4 | 신호 null 전이 (닫힘) | 메뉴 conditional 소멸 |
@@ -51,15 +48,12 @@ class TextContextMenuTest : BaseTest() {
     val composeRule = createComposeRule()
 
     /**
-     * TCM-1 전용 라벨 오라클 — 리터럴 하드코딩 대신 앱 문자열 리소스를 해상한다.
-     */
-    private val copyLabel: String
-        get() = ApplicationProvider.getApplicationContext<Context>().getString(R.string.menu_copy)
-    private val pasteLabel: String
-        get() = ApplicationProvider.getApplicationContext<Context>().getString(R.string.menu_paste)
-
-    /**
-     * TCM-1 — actions = [Copy, Paste] 전달 시 두 라벨이 모두 표시된다.
+     * TCM-1 — actions = [Copy, Paste] 전달 시 각 항목 태그 노드가 정확한 리터럴 라벨을 보유한다.
+     *
+     * 라벨 리터럴은 이 케이스의 지역 값으로 둔다(문자열 리소스를 해상하지 않는다) — 프로덕션이
+     * 참조하는 것과 같은 리소스를 오라클도 해상하면 리소스 값이 바뀌어도 항상 같은 값끼리
+     * 비교(replica)돼 판별력이 없다. 태그로 항목을 특정한 뒤 그 노드의 병합 텍스트를 리터럴과
+     * 대조해, 라벨 값 변경과 두 라벨의 교환 모두를 잡아낸다.
      */
     @Test
     fun `menu shows copy and paste items when both actions present`() {
@@ -74,8 +68,10 @@ class TextContextMenuTest : BaseTest() {
             }
         }
 
-        composeRule.onNodeWithText(copyLabel).assertIsDisplayed()
-        composeRule.onNodeWithText(pasteLabel).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertTextEquals("복사")
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertTextEquals("붙여넣기")
     }
 
     /**
