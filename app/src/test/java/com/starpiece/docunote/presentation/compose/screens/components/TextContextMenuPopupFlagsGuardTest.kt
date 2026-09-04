@@ -2,9 +2,6 @@ package com.starpiece.docunote.presentation.compose.screens.components
 
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.google.common.truth.Truth.assertWithMessage
@@ -45,7 +42,7 @@ class TextContextMenuPopupFlagsGuardTest : BaseTest() {
 
     @Test
     fun `텍스트 컨텍스트 메뉴 popup 은 not-touch-modal 미설정 · watch-outside-touch 설정 · not-focusable 미설정 flags 를 채택한다`() {
-        var anchor by mutableStateOf(Offset(40f, 60f))
+        val anchor = Offset(40f, 60f)
 
         composeTestRule.setContent {
             DocunoteTheme {
@@ -57,6 +54,8 @@ class TextContextMenuPopupFlagsGuardTest : BaseTest() {
                 )
             }
         }
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(FRAME_ADVANCE_MS)
         composeTestRule.waitForIdle()
 
         val windowManager = composeTestRule.activity.windowManager
@@ -95,5 +94,9 @@ class TextContextMenuPopupFlagsGuardTest : BaseTest() {
             "FLAG_NOT_FOCUSABLE 이 서 있다 — popup 이 포커스를 받지 못한다" +
                 " (flags=${flags.toString(2)})"
         ).that(flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).isEqualTo(0)
+    }
+
+    private companion object {
+        private const val FRAME_ADVANCE_MS = 32L
     }
 }

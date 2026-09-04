@@ -297,8 +297,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param textContextMenuActions 텍스트 context menu 에 노출할 액션 목록. 빈 목록이면
  *   [textContextMenuRequest] 가 non-null 이어도 Popup 을 그리지 않는다.
  * @param isTextContextMenuActionEnabled 항목별 실행 가능 여부 술어 — [TextContextMenu] 로 그대로
- *   전달된다. 클립보드에 텍스트가 없을 때 붙여넣기 항목을 흐리게 표시 + tap 무시하는 정책의
- *   근원 술어를 EditorScreen 이 내려보낸다. default 는 전 항목 활성.
+ *   전달된다. 붙여넣기 가능한 텍스트 클립이 host 에 없을 때(host 술어 판정) 붙여넣기 항목을
+ *   흐리게 표시 + tap 무시하는 정책의 근원 술어를 EditorScreen 이 내려보낸다. default 는 전 항목
+ *   활성.
  * @param onTextContextMenuAction 텍스트 context menu 활성 항목 tap hub callback (event up, dispatch
  *   직접 호출 금지).
  * @param onTextContextMenuDismiss 텍스트 context menu 닫기(외부 tap 등) hub callback. 메뉴만 닫고

@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  * |----|---------|------|
  * | TCM-1 | actions = [Copy, Paste] 전달 | 두 라벨("복사", "붙여넣기") 노출 |
  * | TCM-2 | 복사 항목 tap | onAction(Copy) 1회 |
- * | TCM-3 | actions = [Paste] 전달 | "복사" 라벨 부재 |
+ * | TCM-3 | actions = [Paste] 전달 | 복사 항목 부재 + 붙여넣기 항목 표시 |
  * | TCM-4 | 신호 null 전이 (닫힘) | 메뉴 conditional 소멸 |
  * | TCM-5 | isActionEnabled(Paste)=false | 붙여넣기 항목 disabled 렌더 + tap 무반응(D6) |
  * | TCM-6 | isActionEnabled 기본값(전 항목 true) | 붙여넣기 항목 enabled 렌더 |
@@ -154,8 +154,8 @@ class TextContextMenuTest : BaseTest() {
 
     /**
      * TCM-5 — `isActionEnabled(Paste) = false` 이면 붙여넣기 항목은 여전히 노출되지만(D6, 목록에서
-     * 제거되지 않음) disabled 로 렌더되고 tap 이 무시된다 — 클립보드에 텍스트 MIME 타입 데이터가
-     * 없을 때의 처분.
+     * 제거되지 않음) disabled 로 렌더되고 tap 이 무시된다 — 붙여넣기 가능한 텍스트 클립이 host 에
+     * 없을 때(host 술어 판정)의 처분.
      */
     @Test
     fun `paste item is disabled and ignores tap when isActionEnabled returns false for Paste`() {

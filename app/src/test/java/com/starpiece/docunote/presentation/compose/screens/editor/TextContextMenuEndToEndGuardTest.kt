@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -66,7 +67,7 @@ import org.robolectric.annotation.Config
  * 이 environment 에서 서로 다른 폭 기준으로 어긋난다 — 좌표 유도측(이 테스트)의 결함이 아니라
  * 하네스가 로드하는 실 폰트 자산의 Robolectric 실측이 퇴화(문자당 1px)해 벌어지는 환경 한계다.
  *
- * §2.2.2 R34 규약대로 이 불성립은 AC1 ②(long-press 기점 종단)를 승격하지 않는다 — 신호는
+ * Planning §2.2.2 R34 규약대로 이 불성립은 AC1 ②(long-press 기점 종단)를 승격하지 않는다 — 신호는
  * [establishSelectionMenu]/[establishCaretMenu](사다리 A, `applyOutcome` 직접 주입)로 세운다.
  * AC1 ②는 실기기 확인으로 남는다(자동 충족 상한 23/28).
  *
@@ -128,8 +129,10 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 5회 확장해([TextSelectionScreenWiringTest.extendSelectionByWord]/[TextSelectionHighlightLifecycleGuardTest]
      * 와 동형 — 실제 Home + Shift+→ 반복과 동형인 production 경로) 비-collapsed selection 을
      * 세운다. `ExtendSelection` 은 [ExecutionOutcome.Success] 로 귀결돼 메뉴 신호를 세우지
-     * 않으므로(P19, `WordSelected` 전용), 마지막에 [TextContextMenuController.applyOutcome] 을
-     * 직접 호출해 메뉴 신호만 주입한다(성립 확실 — 선례 [TextContextMenuControllerTest]).
+     * 않으므로(P19, `WordSelected` 전용), 마지막에
+     * [com.starpiece.docunote.application.viewmodel.text.TextContextMenuController.applyOutcome]
+     * 을 직접 호출해 메뉴 신호만 주입한다(성립 확실 — 선례
+     * [com.starpiece.docunote.application.viewmodel.text.TextContextMenuControllerTest]).
      */
     private fun establishSelectionMenu(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(
@@ -144,10 +147,10 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * 사다리 A — Caret 갈래. 커서를 paragraph 시작(collapsed)에 두고 [TextContextMenuController
-     * .applyOutcome] 으로 `WordAbsentCaretPlaced` 를 직접 주입한다. anchor 성립 근거
-     * ([EditorCanvas.kt:1293-1317][com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
-     * 의 `resolveCaretPosition`)는 같은 하네스·qualifiers 로 이미 실증됐다
+     * 사다리 A — Caret 갈래. 커서를 paragraph 시작(collapsed)에 두고
+     * [com.starpiece.docunote.application.viewmodel.text.TextContextMenuController.applyOutcome]
+     * 으로 `WordAbsentCaretPlaced` 를 직접 주입한다. anchor 성립 근거(EditorCanvas 의 텍스트 메뉴
+     * anchor 블록 — Caret 갈래 `resolveCaretPosition`)는 같은 하네스·qualifiers 로 이미 실증됐다
      * ([CaretViewportTransitionRemountGuardTest] 의 `CARET_CANVAS` `assertExists`).
      */
     private fun establishCaretMenu(editorViewModel: EditorViewModel) {
@@ -169,9 +172,9 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
         assertWithMessage("사전조건 — selection 하이라이트가 성립해야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
-        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
-        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertExists()
-        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertExists()
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
     }
 
     @Test
@@ -244,7 +247,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         establishCaretMenu(editorViewModel)
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertExists()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
         // D6 — Caret 메뉴는 클립보드 상태와 무관하게 표출되나(항목 제거 아님), 항목 자체는
         //   host 술어대로 비활성이다.
@@ -285,6 +288,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
         // 선택 없이 element 메뉴 신호만 세운다 — selectedShapeId 는 null 이라 P17-① 미발화.
         shapeViewModel.transformController.requestContextMenu(shapeId)
+        assertWithMessage("전건 — element 메뉴 신호가 성립해야 D8=B 게이트가 렌더를 하향한다")
+            .that(shapeViewModel.transformController.contextMenuRequest.value).isNotNull()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
@@ -293,7 +298,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
     }
 
-    // E2E-D1(dismiss 축 스파이크, §2.2.3, 1 회 한정) — Selection 메뉴 표출 상태에서 메인 콘텐츠
+    // E2E-D1(dismiss 축 스파이크, Planning §2.2.3, 1 회 한정) — Selection 메뉴 표출 상태에서 메인 콘텐츠
     //   root(Popup 은 Robolectric 이 별도 root 로 보고해 `isRoot()` 로 구분) 하단 모서리를 tap 해
     //   `onDismissRequest` 라우팅 여부를 확인했다. **불성립을 직접 관측**했다 — 신호(`request.value`)
     //   가 `Selection` 으로 남았다(관측: `AssertionErrorWithFacts: expected: null but was: Selection`).
