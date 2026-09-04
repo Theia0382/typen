@@ -1384,7 +1384,7 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌�
 
 #### 11.9.1 ViewportCalculator [계약]
 
-EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프/추종 배치 transform 산출 + transform clamp (`constrainTransform`) interface (8 메서드). `constrainTransform` 의 직접 호출자는 **둘**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 호출합니다. **EditorCanvas** 는 `computeInitialTransform` / `computePageJumpTransform` 을 통한 간접 경유(초기 배치·페이지 점프, §12.1·§16)에 더해, 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 직접 재-clamp 하는 write effect 로 `constrainTransform` 을 **직접** 호출합니다 — `LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, firstPageContentHeightPx, viewportSize)` (clamp 밴드 산출 입력 4-키 전집합, `transformState` 자신은 키가 아니다 — 제스처·center·pageJump write 재발화 차단). 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다. 별도 ViewModel 이 transform 을 보유하지 않습니다.
+EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프/추종 배치 transform 산출 + transform clamp (`constrainTransform`) interface (8 메서드). `constrainTransform` 의 직접 호출자는 **둘**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 호출합니다. **EditorCanvas** 는 `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` 을 통한 간접 경유(초기 배치·페이지 점프·커서 추종, §12.1·§16·§20)에 더해, 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 직접 재-clamp 하는 write effect 로 `constrainTransform` 을 **직접** 호출합니다 — `LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, firstPageContentHeightPx, viewportSize)` (clamp 밴드 산출 입력 4-키 전집합, `transformState` 자신은 키가 아니다 — 제스처·center·pageJump write 재발화 차단). 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다. 별도 ViewModel 이 transform 을 보유하지 않습니다.
 
 ```kotlin
 interface ViewportCalculator {
@@ -1415,7 +1415,7 @@ interface ViewportCalculator {
      * 직접 호출자는 둘이다 — EditorInputLayer (pan/pinch cascade 직후) 와, EditorCanvas 의
      * 재-clamp write effect (문서·viewport 기하 변화 4-키 트리거, `transformState` 는 키가
      * 아니다). EditorCanvas 는 이 write effect 외에는 computeInitialTransform /
-     * computePageJumpTransform 을 통해 간접 경유한다.
+     * computePageJumpTransform / computeBringIntoViewTransform 을 통해 간접 경유한다.
      *
      * @param document 렌더링 대상 Document.
      * @param transformState clamp 대상 TransformState.
@@ -1887,7 +1887,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 
 owner pageTop 미해결 시 그 프레임의 프리뷰를 그리지 않는다 — **0f fallback 금지** (오위치 조용 재생산 차단). 미해결은 주입 항의 nullable 타입으로 표현하며 draw 본체의 블록 진입 조건이 된다.
 
-caret·selection 은 cursor / selection 소속이므로 본 계약 비적용이다 — `CursorLayer` 는 `resolveCaretPosition` 권위 산출(`CaretPosition.pageId`), `SelectionLayer` 는 `resolveSelectionBounds` 권위 산출(`SelectionFragment.pageId`) 기준이다. 두 레이어는 **같은 `LayoutEngine` 인스턴스**(화면 합성층이 조립한 것)를 소비하며, 편집 엔진이 보유한 인스턴스는 이 렌더 경로의 공급원이 아니다 (ADR-0070).
+caret·selection 은 cursor / selection 소속이므로 본 계약 비적용이다 — `CursorLayer` 는 `resolveCaretPosition` 권위 산출(`CaretPosition.pageId`), `SelectionLayer` 는 `resolveSelectionBounds` 권위 산출(`SelectionFragment.pageId`) 기준이다. 두 경로의 기하 공급원은 **화면 합성층이 조립한 같은 `LayoutEngine` 인스턴스**이며, 편집 엔진이 보유한 인스턴스는 이 렌더 경로의 공급원이 아니다 (ADR-0070). 공급원을 소비하는 **배치**는 레이어별로 다르다 — caret 은 합성층(`EditorCanvas`)이 그 인스턴스에 질의해 hoist 한 `CaretPosition` 을 `CursorLayer` 로 하향하고(레이어는 엔진을 인자로 받지 않는다 — 같은 질의를 추종 트리거(§20.5)와 공유하기 위한 단일 산출점), selection 은 `SelectionFragment` 를 산출하는 같은 인스턴스가 공급원이다. 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다.
 
 ERASER 시각 커서는 실제 히트 반경(EMU)을 상태로 운반받아 동일 값을 시각화하며, 중심·반경이 동일 dpi 권위를 소비한다 — 시각=히트 SSoT.
 
@@ -1979,7 +1979,7 @@ visibleBottom = visibleTop + visibleSize(viewportWidthPx, viewportHeightPx) 의 
 둘 다 이탈 (밴드가 가시 높이보다 큼)       : 위 정렬 우선
 ```
 
-**§16.1 과의 원리 분리**: `JUMP-Y` (§16.1) 는 목표점이 pivot 과 같아 pivot 항이 양변에서 약분되어 **scale 무관**입니다. `FOLLOW-Y` 의 목표점은 가시 영역의 위·아래 **가장자리**라 pivot 항이 약분되지 않습니다 — 산식은 **scale 의존**이며, `scale = 1` 에서만 `bandTop` / `bandBottom - viewportHeightPx` 로 퇴화합니다. 두 배치는 재사용 관계가 아니라 목표점이 다른 별개 산식입니다.
+**§16.1 과의 원리 분리**: `JUMP-Y` (§16.1) 는 목표점이 pivot 과 같아 pivot 항이 양변에서 약분되어 **scale 무관**입니다. `FOLLOW-Y` 의 목표점은 가시 영역의 위·아래 **가장자리**라 pivot 항이 약분되지 않습니다 — 산식은 **scale 의존**이며, `scale = 1` 에서만 `bandTop` / `bandBottom - viewportHeightPx` 로 퇴화합니다. 두 배치는 재사용 관계가 아니라 목표점이 다른 별개 산식입니다. `scale = 1` 단독 오라클은 pivot 항을 누락한 구현도 통과시키므로, 산식의 순수 단위 검증은 배율 1·확대·축소 세 값을 함께 고정합니다 ([ADR-0072](/Docs/Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리)).
 
 **출발점 무관성**: 결과에 출발 `offsetY` 가 남지 않습니다 (술어에만 쓰입니다). 같은 프레임에 다른 뷰포트 write (재-clamp·페이지 점프) 가 함께 일어나도 최종값이 선언 순서와 무관하게 수렴하는 근거입니다.
 
@@ -2004,6 +2004,7 @@ visibleBottom = visibleTop + visibleSize(viewportWidthPx, viewportHeightPx) 의 
 5. **동일값 무write·무래치** — 산출 결과가 base 와 같으면 (완전 가시 · 사각지대 · pin 접촉) write 도 래치도 하지 않습니다. 무동작 프레임에 사용자 변형 의미를 부여하면 이후 재측정 (분할 화면 진입 등) 의 초기 배치가 영구 소진됩니다.
 6. **래치** — write 가 실제로 일어난 프레임에서만 초기 배치 재적용 가드를 사용자 변형과 동급으로 set 합니다 (§16.3 5항과 동형). 사용자가 뷰포트를 옮긴 뒤에도 **첫 입력이 즉시 추종**하며, 억제 상태나 억제 창을 두지 않습니다 ([ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외)).
 7. **dispatch 비관여** — 추종은 `EditorCommand` 를 신설하지 않고 편집 명령 진입점을 경유하지 않습니다. 문서 모델·Undo 이력·문서 버전·자동 저장 dirty 어디에도 영향이 없습니다.
+8. **무동작 규칙의 순서** — 평가 본문은 다음 6 규칙을 이 순서로 통과할 때만 write 에 도달합니다. ① 키 미해상(caret 미해상 — §20.1) ② 문서당 첫 non-null 키 관측(arming — 그 프레임의 배치 권위는 초기 배치, §20.1) ③ 포인터 배치 커서(§20.1 제외 경로) ④ 비 `InputMode.TextInput` 모드(§20.1 모드 한정) ⑤ viewport 미측정(§20.3 no-op ①) ⑥ 산출 결과가 base 와 동일(위 5항). 두 선후는 **규범**이며 재배열은 계약 위반입니다. **포인터 배치 마크의 소진은 ① 통과 직후**입니다 — §20.1 이 규정한 두 실패(앞당기면 중간 프레임의 미해상이 마크를 삼켜 포인터 배치가 뒤늦게 추종으로 새고, 미루면 잔류 마크가 같은 커서의 정당한 후속 rect 변화를 영구 억제)가 각각 그 앞뒤에 있습니다. **arming(②)은 ③④⑤ 세 게이트보다 앞**입니다 — 뒤로 옮기면 포인터 배치·비 `InputMode.TextInput`·미측정 프레임이 arming 을 소진하지 않아, 그 뒤에 오는 **정당한 첫 입력 프레임**이 arming 을 대신 소진하며 조용히 억제됩니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
