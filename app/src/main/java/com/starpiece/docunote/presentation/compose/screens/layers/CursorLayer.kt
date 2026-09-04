@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
-import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -13,12 +12,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.domain.common.logging.identityHex
-import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import kotlinx.coroutines.delay
 
@@ -37,10 +33,10 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  * sub-Box(`EditorCanvasTestTags.CONTENT_ANCHOR`) 안 자식(다른 시각 Layer 와 sibling)으로
  * placement 되어 다음을 책임진다:
  *
- * 1. **caret 위치 산출** ([LayoutEngine.resolveCaretPosition]) — default body fallback `null`
- *    정책 + LayoutEngineImpl override 본문. 입력 [cursor] 의 paragraphId / charOffset 을
- *    [com.starpiece.docunote.domain.layout.model.CaretPosition]
- *    (display PageId + Page-local EMU rect + baseline) 으로 매핑.
+ * 1. **caret 위치 수신** — caret 위치 산출([com.starpiece.docunote.domain.layout.LayoutEngine.resolveCaretPosition])은 caller
+ *    ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas])가 단일 산출점으로
+ *    hoist 해 [caretPosition] 인자로 넘긴다(본 Layer 는 질의하지 않는다 — DRY: 동일 질의를 caller
+ *    가 다른 목적으로도 재사용하는 소비 site 가 늘어나도 프로덕션 호출 site 는 1곳으로 유지).
  * 2. **page-local EMU → content space pixel 변환** — [PageViewport.pageTopContentPx] 누적 +
  *    [PositionCalculator.documentToScreenRect] 위임.
  *    본 Layer 는 sub-Box 의 자식으로 placement 되어 layout-local = content space 가 정합한다.
@@ -64,20 +60,20 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *    blink 는 [LaunchedEffect] + `delay` 루프의 이산 토글이다(1000ms 주기 = 500ms 반주기, 플랫폼
  *    표준 하드 점멸 — solid ↔ 미표시 boolean toggle, alpha 보간 없음).
  *
- *    **blink 구동자 수명** — 구동자([LaunchedEffect])는 위 4 의 두 early-return **뒤** 슬롯에
- *    배치된다. 즉 caret 이 비가시인 상태(resolveCaretPosition null / viewport 밖 page)에서는
- *    구동자가 아예 생성되지 않고, 이미 구동 중이던 caret 이 viewport 를 벗어나면 해당 슬롯이
- *    composition 에서 이탈하며 코루틴이 자동 취소된다 — 슬롯 배치 위치가 곧 구동자 수명 규약이다.
+ *    **blink 구동자 수명** — 구동자([LaunchedEffect])는 page culling early-return **뒤** 슬롯에
+ *    배치된다. 즉 caret 이 비가시인 상태(caller 의 [caretPosition] 미해상 게이트 — 본 Layer
+ *    호출 자체가 없음 / viewport 밖 page — page culling)에서는 구동자가 아예 생성되지 않고,
+ *    이미 구동 중이던 caret 이 viewport 를 벗어나면 해당 슬롯이 composition 에서 이탈하며
+ *    코루틴이 자동 취소된다 — 슬롯 배치 위치가 곧 구동자 수명 규약이다.
  *
  *    **테스트 거동** — 가상시간을 전진시키지 않는 테스트(호스팅 후 `waitForIdle` 만 수행)에서는
  *    `delay` 가 재개되지 않아 caret 이 초기값 `true`(solid)로 동결된다. 이 전제(가상시간 전진 시
  *    delay 루프가 결정론적으로 구동됨)는 `BlinkIdiomVirtualTimeProbeTest` 가 상시 가드한다.
- * 4. **invalid state 시 표시 0** (null fallback) — 다음 케이스에서 caret
- *    표시 0 (return early):
- *    - [resolveCaretPosition] null 반환 (paragraph 미발견 / displayPage 식별 실패 /
- *      default body fallback).
- *    - [pageViewports] 안에 caret.pageId 와 일치하는 [PageViewport] 미존재 (caret 이 viewport
- *      외 page 에 위치 — page culling).
+ * 4. **invalid state 시 표시 0** (null fallback) — [pageViewports] 안에 caret.pageId 와 일치하는
+ *    [PageViewport] 미존재(caret 이 viewport 외 page 에 위치 — page culling) 시 caret 표시 0
+ *    (return early). caret 위치 자체의 미해상(paragraph 미발견 / displayPage 식별 실패 /
+ *    default body fallback)은 caller 게이트(`cursor != null && caretPosition != null`)가
+ *    선점해 본 Layer 가 호출되지 않는다 — 이전의 "레이어 내부 early-return" 과 동치.
  *
  * # KISS 정책
  *
@@ -99,21 +95,17 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *
  * # 도메인 명명 — `CursorLayer`
  *
- * 약식 식별자 (`CL`, `CursorL`) 사용 금지. 단일 cursor StateFlow +
- * LayoutEngine.resolveCaretPosition 의존으로 caret 을 표시한다.
+ * 약식 식별자 (`CL`, `CursorL`) 사용 금지. 단일 cursor StateFlow + caller 가 hoist 한
+ * [CaretPosition] 의존으로 caret 을 표시한다.
  *
  * @param cursor 현재 [Cursor] (paragraphId / charOffset SSoT 식별자).
- * @param document 현재 [Document] (LayoutEngine 호출의 source — page 식별 / paragraph 검색).
- * @param layoutEngine [LayoutEngine] 인스턴스 ([LayoutEngine.resolveCaretPosition]
- *   호출 — default body fallback `null` 정책).
+ * @param caretPosition caller ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas])
+ *   가 단일 산출점으로 hoist 해 넘기는 caret 위치([com.starpiece.docunote.domain.layout.LayoutEngine.resolveCaretPosition] 결과,
+ *   display PageId + Page-local EMU rect + baseline) — 미해상(null) 시 caller 가 본 Layer 를
+ *   아예 호출하지 않으므로 non-null.
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.docunote.presentation.rendering.ViewportCalculator.getPageViewports]
  *   결과). 본 Layer 는 caret 의 displayPage 가 본 list 안에 있을 때만 표시 — viewport 외 caret
  *   은 자연 culling.
- * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 —
- *   `DpiConstants.densityToDpi(LocalDensity.current.density)`). EditorCanvas 가 caller 로서 동일
- *   dpi 를 cascading 한다 (RenderMediaContext.dpi 와 SSoT). 본 인자는 `positionCalculator`
- *   경로에서 본 Layer 안 직접 활용 0 이나, caller (EditorCanvas) hoist chain 정합 및
- *   diagnostic / debug 활용 가능성을 위해 시그니처에 보존한다.
  * @param positionCalculator [PositionCalculator] 인스턴스. caret 의 page-local EMU rect 를
  *   content space pixel rect 로 변환할 때
  *   `documentToScreenRect(caretRect)` 단일 호출의 SSoT — 기존 `CoordinateSystem.emuToPixel` 직접
@@ -122,43 +114,20 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
- * @see LayoutEngine.resolveCaretPosition
+ * @see com.starpiece.docunote.domain.layout.LayoutEngine.resolveCaretPosition
  * @see PositionCalculator.documentToScreenRect
- * @see com.starpiece.docunote.domain.layout.model.CaretPosition
+ * @see CaretPosition
  * @see PageViewport
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
  */
 @Composable
 fun CursorLayer(
     cursor: Cursor,
-    document: Document,
-    layoutEngine: LayoutEngine,
+    caretPosition: CaretPosition,
     pageViewports: List<PageViewport>,
-    dpi: Float,
     positionCalculator: PositionCalculator,
     modifier: Modifier = Modifier
 ) {
-    // Step 1 — caret 의 page-local EMU rect 산출 ([LayoutEngine.resolveCaretPosition]).
-    //   null 반환 시 (paragraph 미발견 / displayPage 식별 실패 / default body fallback)
-    //   caret 표시 0. `.also` 블록은 caret 렌더 채록 — cursor / 착지 page / 질의에 쓰인
-    //   [layoutEngine] identity 를 남겨, 재생성으로 편집 엔진과 렌더 엔진의 세대가
-    //   갈렸는지를 로그로 구분한다(remember 재평가 시 1회 — 프레임당 아님).
-    val caretPosition = remember(cursor, document, layoutEngine) {
-        layoutEngine.resolveCaretPosition(
-            document = document,
-            paragraphId = cursor.paragraphId,
-            charOffset = cursor.charOffset
-        ).also {
-            if (BuildConfig.DEBUG) {
-                Log.d(
-                    "CursorLayer",
-                    "caret cursor=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
-                        "page=${it?.pageId?.raw?.take(8)} engine=${identityHex(layoutEngine)}"
-                )
-            }
-        }
-    } ?: return
-
     // Step 2 — caret 의 display PageViewport 검색 (page culling 정합).
     //   pageViewports 는 가시 영역 안 page list 이므로, caretPosition.pageId 가 본 list 에
     //   없으면 caret 이 viewport 외 page 에 위치한 것으로 표시 0.

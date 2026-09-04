@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
@@ -37,6 +39,7 @@ import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
+import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -51,6 +54,7 @@ import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
@@ -239,9 +243,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   ([PositionCalculator.getDPI]) SSoT — 두 Layer 모두 실사용한다.
  *   [com.starpiece.docunote.di.EditorDependencies.positionCalculator] 가 caller (EditorScreen)
  *   를 통해 cascading.
- * @param layoutEngine [LayoutEngine] 인스턴스. TextInput branch 의 [CursorLayer] 가
- *   [LayoutEngine.resolveCaretPosition] 호출에 사용. nullable — null 시 [CursorLayer] 진입 0
- *   (defensive guard).
+ * @param layoutEngine [LayoutEngine] 인스턴스. 본문 상단에서 단일 산출점으로 hoist 되는
+ *   caret 위치([LayoutEngine.resolveCaretPosition])의 질의 대상 — 모드 무관 상시 산출이며 그
+ *   결과를 TextInput branch 의 [CursorLayer] 가 인자로 소비한다. nullable — null 시 caret 미해상
+ *   → [CursorLayer] 진입 0 (defensive guard).
  * @param handwritingViewModel 손글씨 입력 + live preview SSoT
  *   ([HandwritingViewModel.liveStroke] / [HandwritingViewModel.eraserCursor] StateFlow).
  *   nullable — null 시 [InkPreviewLayer] 진입 0 + [EditorInputLayer] 의 stylus dispatch path
@@ -347,6 +352,33 @@ fun EditorCanvas(
             target = RenderTarget.Screen,
             dpi = dpi
         )
+    }
+
+    // caret 위치 단일 산출점 (hoist) — [cursor] / [document] / [layoutEngine] 변화에 재평가.
+    //   TextInput branch 의 [CursorLayer] 호출 인자이자(아래 InputMode 분기), 커서 추종 스크롤
+    //   트리거 키(caret content-space rect)의 원천이다 — 모드 무관 **상시** 산출한다(발화 게이트는
+    //   TextInput 한정이나 해상은 상시 — 그래야 모드 왕복 자체가 키를 흔들지 않는다). `.also`
+    //   블록은 CursorLayer.kt 의 구 caret 렌더 채록 로그를 그대로 이식 — cursor / 착지 page /
+    //   질의에 쓰인 [layoutEngine] identity 를 남겨 편집 엔진과 렌더 엔진의 세대 정합을 로그로
+    //   구분한다(remember 재평가 시 1 회 — 프레임당 아님).
+    val caretPosition: CaretPosition? = remember(cursor, document, layoutEngine) {
+        if (cursor == null || layoutEngine == null) {
+            null
+        } else {
+            layoutEngine.resolveCaretPosition(
+                document = document,
+                paragraphId = cursor.paragraphId,
+                charOffset = cursor.charOffset
+            ).also {
+                if (BuildConfig.DEBUG) {
+                    Log.d(
+                        "EditorCanvas",
+                        "caret cursor=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                            "page=${it?.pageId?.raw?.take(8)} engine=${identityHex(layoutEngine)}"
+                    )
+                }
+            }
+        }
     }
 
     // ============================================================================
@@ -881,8 +913,9 @@ fun EditorCanvas(
 
             // InputMode 별 시각 Layer 분기.
             //   - TextInput → [CursorLayer] (Z=3, top — caret 이 도형/이미지 핸들 위에 표시 자연 정합).
-            //     [LayoutEngine.resolveCaretPosition] → page-local EMU rect → content space pixel
-            //     변환 → blinking caret 표시. defensive guard: cursor / layoutEngine 모두 non-null.
+            //     본문 상단에서 hoist 된 [caretPosition](단일 산출점) → page-local EMU rect →
+            //     content space pixel 변환 → blinking caret 표시. defensive guard: cursor /
+            //     caretPosition 모두 non-null.
             //   - HandwritingInput / ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when`
             //     블록 직후 always-on sibling 으로 placement).
             //
@@ -893,24 +926,19 @@ fun EditorCanvas(
             when (inputMode) {
                 is InputMode.TextInput -> {
                     // CursorLayer (Z=3, top — ShapeLayer / ImageLayer 핸들 위에 paint).
-                    //   [LayoutEngine.resolveCaretPosition] → page-local EMU rect → content space
-                    //   pixel 변환 → blinking caret 표시. graphicsLayer transform 영역 안 → zoom
-                    //   시 caret 도 page 따라감. defensive guard — cursor / layoutEngine 모두
-                    //   non-null 시 진입.
-                    if (cursor != null && layoutEngine != null) {
+                    //   본문 상단에서 hoist 된 [caretPosition] → page-local EMU rect → content
+                    //   space pixel 변환 → blinking caret 표시. graphicsLayer transform 영역 안 →
+                    //   zoom 시 caret 도 page 따라감. defensive guard — cursor / caretPosition
+                    //   모두 non-null 시 진입(구 "레이어 내부 early-return" 과 동치 — resolveCaretPosition
+                    //   null 판정이 hoist 로 이전됐다).
+                    if (cursor != null && caretPosition != null) {
                         CursorLayer(
                             cursor = cursor,
-                            document = document,
-                            layoutEngine = layoutEngine,
+                            caretPosition = caretPosition,
                             pageViewports = viewportPages,
-                            dpi = dpi,
-                            // CursorLayer 가
-                            //   caretRect 의 EMU → content space pixel 변환을 PositionCalculator
+                            // caretRect 의 EMU → content space pixel 변환을 PositionCalculator
                             //   위임 (기존 CoordinateSystem.emuToPixel 직접 호출 폐기 — SSoT
-                            //   단일화 + DIP 강화). EditorCanvas (caller) 가 positionCalculator
-                            //   를 cascading 받지 않음 → 본 호출 site 에 별도 인자 추가 필요 →
-                            //   후속 작업으로 EditorCanvas 시그니처에
-                            //   positionCalculator 인자 추가 + EditorScreen 호출 site cascading.
+                            //   단일화 + DIP 강화).
                             positionCalculator = positionCalculator,
                             modifier = Modifier
                                 .fillMaxSize()

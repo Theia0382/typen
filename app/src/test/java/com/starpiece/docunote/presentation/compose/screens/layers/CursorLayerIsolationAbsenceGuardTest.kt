@@ -13,7 +13,6 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createSimpleDocument
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -21,7 +20,6 @@ import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolatio
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.testing.compose.assertDrawInvalidationIsolationDetected
 import com.starpiece.docunote.testing.compose.assertNoDrawInvalidationIsolation
-import io.mockk.every
 import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test
@@ -126,9 +124,9 @@ private const val ISOLATION_CLIP_PROBE_TAG = "isolation_clip_probe_canvas"
  *
  * # fixture — CursorLayer 직접 호스팅
  *
- * [CursorLayerBlinkRecompositionGuardTest] 와 동일한 조립 수단을 쓴다 — `layoutEngine` 은
- * `mockk(relaxed = true)` + `resolveCaretPosition` 만 스텁(조립 방식 분열 금지). 두
- * early-return(caretPosition null / page culling)을 통과해 caret Canvas 가 실제 배치되는 것이
+ * [CursorLayerBlinkRecompositionGuardTest] 와 동일한 조립 수단을 쓴다 — `caretPosition` 은
+ * CursorLayer 의 hoist 인자로 직접 조립해 넘긴다(조립 방식 분열 금지). page culling
+ * early-return 을 통과해 caret Canvas 가 실제 배치되는 것이
  * fixture 자가 단언([androidx.compose.ui.test.assertExists])의 대상이다.
  *
  * # 재현 절차 (반전판 — 판별력 유효성 확인)
@@ -162,10 +160,6 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
             rect = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 200_000L),
             baselineOffsetEmu = 160_000L
         )
-        val layoutEngine = mockk<LayoutEngine>(relaxed = true)
-        every {
-            layoutEngine.resolveCaretPosition(document = any(), paragraphId = any(), charOffset = any())
-        } returns caretPosition
 
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
         val pageViewports = listOf(PageViewport(page = page, pageTopContentPx = 0f))
@@ -173,16 +167,14 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
         composeTestRule.setContent {
             CursorLayer(
                 cursor = cursor,
-                document = document,
-                layoutEngine = layoutEngine,
+                caretPosition = caretPosition,
                 pageViewports = pageViewports,
-                dpi = 160f,
                 positionCalculator = positionCalculator
             )
         }
         composeTestRule.waitForIdle()
 
-        // fixture 자가 단언 — 두 early-return 을 통과해 caret Canvas 가 실제 배치됐다.
+        // fixture 자가 단언 — page culling early-return 을 통과해 caret Canvas 가 실제 배치됐다.
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
 
         // 반전 판별 단언 — 격리 원소(원소 타입 family 축)가 하나도 없다. 공용 단언은 필터 이전
