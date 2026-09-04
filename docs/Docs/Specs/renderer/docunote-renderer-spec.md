@@ -1818,7 +1818,7 @@ pivot 항은 forward/inverse 양변에서 약분되어 결과에 나타나지 �
 
 ### 16.2 currentPage 파생 [계약]
 
-currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의됩니다. 파생 위치는 EditorCanvas 내부 단일 지점이며(가시 `PageViewport` list 산출 직후), 다른 위치에서의 재유도는 금지됩니다 (SSoT 이중화 방지). 판정은 `pageTopContentPx` 가 화면 중앙점의 content Y 좌표(`TransformState.screenToContent` 로 산출, §8.6 재사용 — 재유도 없음) **이하인 마지막 가시 page** 이며, 중앙점이 첫 가시 page 의 top 보다 위인 경우는 첫 가시 page 로 귀속합니다 — 이 갈래는 **전이 프레임 한정**입니다. 문서 누적 높이가 viewport 보다 작은 퇴화 배치에서는 clamp 가 문서 전체를 세로 중앙에 수렴시켜(§11.9.1) content `[0, cumulative]` 가 전량 가시이고 중앙점이 항상 문서 안이므로, 이 귀속이 필요한 것은 재-clamp 가 아직 적용되지 않은 stale transform 프레임뿐입니다. 여기서 viewport 는 캔버스 **측정 높이**이며, 소프트 키보드 표출로 축소된 높이를 그대로 포함합니다(§20.1). 가시 page 는 연속이고 중앙점은 viewport 안이므로, 이 판정에 page 높이는 불필요합니다.
+currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의됩니다. 파생 위치는 EditorCanvas 내부 단일 지점이며(가시 `PageViewport` list 산출 직후), 다른 위치에서의 재유도는 금지됩니다 (SSoT 이중화 방지). 판정은 `pageTopContentPx` 가 화면 중앙점의 content Y 좌표(`TransformState.screenToContent` 로 산출, §8.6 재사용 — 재유도 없음) **이하인 마지막 가시 page** 이며, 중앙점이 첫 가시 page 의 top 보다 위인 경우는 첫 가시 page 로 귀속합니다 — 이 갈래는 **전이 프레임 한정**입니다. 문서 누적 높이가 viewport 보다 작거나 저배율로 clamp 밴드가 공집합인 퇴화 배치(§20.3 CLAMP-FREE ③ 두 갈래)에서는 clamp 가 문서 전체를 세로 중앙에 수렴시켜(§11.9.1) 중앙점이 항상 문서 안(`cumulative / 2`)이므로, 이 귀속이 필요한 것은 재-clamp 가 아직 적용되지 않은 stale transform 프레임뿐입니다. 여기서 viewport 는 캔버스 **측정 높이**이며, 소프트 키보드 표출로 축소된 높이를 그대로 포함합니다(§20.1). 가시 page 는 연속이고 중앙점은 viewport 안이므로, 이 판정에 page 높이는 불필요합니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
@@ -1955,7 +1955,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
-### 20.2 가시 술어 [계약]
+### 20.2 여백 밴드 술어 [계약]
 
 밴드가 "안" 인지의 판정은 **여백 밴드 완전 포함**입니다 — 판정 대상은 가시 영역 자체가 아니라 그 상·하 가장자리를 여백 `p` (§20.6) 만큼 대칭으로 들여놓은 **여백 밴드**이며, 밴드의 top·bottom 이 **모두** 여백 밴드 안이면 "안" 이고 한쪽이라도 벗어나면 "밖" 입니다. 경계 접촉(밴드 top 이 여백 밴드 top 과 정확히 같은 경우)은 "안" 입니다. caret 은 한 줄 높이의 얇은 밴드라 부분 가시로 머무는 구간이 실질적으로 없고, 가장자리에 밀착한 줄을 "안" 으로 보면 사용자가 화면 끝에 붙은 커서로 계속 쓰게 됩니다 ([ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입)).
 
@@ -2001,13 +2001,13 @@ insetBottom   = visibleTop + visibleH - p
 |---|---|---|
 | ① 항등 | clamp 밴드가 공집합이 아닌 regime (`scale * cumulative ≥ viewportHeightPx ∧ cumulative ≥ viewportHeightPx`) 이고 밴드가 문서 양끝 여백 안 (`bandTop ≥ p ∧ bandBottom ≤ cumulative - p`) | 정렬값이 `[minOffsetY, maxOffsetY]` 안에 들어 clamp 는 항등입니다. 위 정렬은 `bandTop - p + minOffsetY ≥ minOffsetY ⇔ bandTop ≥ p`, 아래 정렬은 `bandBottom + p - viewportHeightPx / scale + minOffsetY ≤ maxOffsetY ⇔ bandBottom ≤ cumulative - p` 이며, 반대편 한계는 술어에서 여백과 무관하게 성립합니다 |
 | ② 문서 경계 여백 흡수 | 같은 regime 이나 밴드가 문서 첫/끝 줄에 가까움 (`bandTop < p` 또는 `bandBottom > cumulative - p`) | clamp 가 실제로 개입해 **여백만** 문서 경계에 흡수됩니다. 밴드 자신은 축소된 여백(또는 여백 없이) 여전히 가시이며 잘리지 않습니다 |
-| ③ 퇴화 구간 상수 흡수 | clamp 밴드가 공집합인 퇴화 regime (`scale * cumulative < viewportHeightPx` 또는 `cumulative < viewportHeightPx`) | `constrainTransform` 이 문서 전체 세로 중앙 수렴 상수를 전면 대입해 정렬값을 덮습니다. 이 regime 은 content `[0, cumulative]` 가 전량 가시라 시각 결함이 아니며, 정렬은 **항상** 이 흡수를 겪습니다 |
+| ③ 퇴화 구간 상수 흡수 | 정렬값이 상수로 덮이는 regime (`scale * cumulative < viewportHeightPx` 인 clamp 밴드 공집합 갈래, 또는 `cumulative < viewportHeightPx` 인 raw 갈래 — 후자는 scale 무관) | `constrainTransform` 이 문서 전체 세로 중앙 수렴 상수를 전면 대입해 정렬값을 덮으며, 정렬은 **항상** 이 흡수를 겪습니다. `scale * cumulative ≤ viewportHeightPx` 이면 content `[0, cumulative]` 가 전량 가시라 시각 결함이 아닙니다. `cumulative < viewportHeightPx` 이면서 `scale > viewportHeightPx / cumulative` 인 구간에서는 문서 일부가 화면 밖에 남고 이동도 고정되며, 이는 [ADR-0076](/Docs/Decisions/ADR-0076-축소퇴화밴드의문서전체세로중앙수렴) 이 미해소로 기록한 별개 사안입니다 |
 
 ①의 조건은 필요조건이며, regime 구분 없이 "정렬은 clamp 밴드를 넘지 않는다" 로 일반화하면 거짓 불변식이 됩니다. **단서**: 위 세 갈래는 출발 transform 이 clamp 적법하다는 전제 위에 있습니다. 문서 축소·viewport 리사이즈 직후의 전이 프레임에서는 보유 transform 이 새 밴드 밖에 있을 수 있고, 그 위의 정렬에도 clamp 가 실제로 개입합니다.
 
 **no-op 3갈래**: ① 퇴화 viewport (미측정) ② 대상 `PageId` 미발견 (pageTop 산출 불가) ③ 술어 "안" (§20.2). 세 갈래 모두 write 자체가 없어 clamp 경유 불변식과 무모순입니다. §16.1 의 점프는 ①② 2갈래뿐입니다 — 그쪽에는 "이미 중앙이면 건너뛴다" 갈래가 없어 no-op 이 아닌 전 경로가 예외 없이 clamp 를 지납니다. 갈래 수가 다르므로 두 산출은 대칭이 아닙니다.
 
-**사각지대 2갈래**: 문서 누적 높이가 viewport 보다 작은 짧은 문서와, 저배율에서 clamp 하한이 상한을 넘는 퇴화 구간(위 ③)에서는 `constrainTransform` 이 **문서 전체 세로 중앙 수렴 상수**를 전면 대입해 정렬값을 덮습니다. 두 구간 모두 문서 전체가 화면 안에 들어와 있어 밴드가 잘리지 않으며, 대입 결과가 출발값과 같으므로 write 는 일어나지 않습니다 (§20.4 5항).
+**사각지대 2갈래**: 문서 누적 높이가 viewport 보다 작은 짧은 문서와, 저배율에서 clamp 하한이 상한을 넘는 퇴화 구간(위 ③)에서는 `constrainTransform` 이 **문서 전체 세로 중앙 수렴 상수**를 전면 대입해 정렬값을 덮습니다. `scale * cumulative ≤ viewportHeightPx` 인 범위에서는 문서 전체가 화면 안에 들어와 밴드가 잘리지 않으며, 대입 결과가 출발값과 같으므로 write 는 일어나지 않습니다 (§20.4 5항).
 
 **보존**: `offsetX` · `scale` 은 출발 transform 값을 보존합니다 — 추종은 세로 축 단독 이동입니다.
 
@@ -2016,7 +2016,7 @@ insetBottom   = visibleTop + visibleH - p
 ### 20.4 write 프로토콜 [계약]
 
 1. **base 분기** — 이미 사용자 변형이 있었으면 현재 `TransformState` 를, 없었으면 `computeInitialTransform` 결과를 기준으로 삼습니다 (§16.3 3항과 동형). 초기 가로 중앙 배치가 추종으로 소실되지 않게 합니다.
-2. **같은 base** — 가시 술어(§20.2)와 write 는 같은 base 위에서 이뤄집니다.
+2. **같은 base** — 여백 밴드 술어(§20.2)와 write 는 같은 base 위에서 이뤄집니다.
 3. **직접 반영** — 산출 결과는 EditorCanvas 가 보유한 `TransformState` 에 직접 반영되며 pan/pinch 제스처 경로를 경유하지 않습니다 (transform 소유는 계속 EditorCanvas, §12.1).
 4. **즉시 대입** — 단일 프레임 즉시 대입이며 애니메이션·보간 상태를 두지 않습니다.
 5. **동일값 무write·무래치** — 산출 결과가 base 와 같으면 (여백 밴드 안 · 퇴화 구간 상수 흡수 · 문서 경계 여백 흡수) write 도 래치도 하지 않습니다. 무동작 프레임에 사용자 변형 의미를 부여하면 이후 재측정 (분할 화면 진입 등) 의 초기 배치가 영구 소진됩니다.
@@ -2049,13 +2049,13 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 여백을 **비율**로 두는 귀결이 이 두 식의 일치입니다 — "viewport 높이의 10%" 와 "가시 content 높이의 10%" 가 같은 양을 가리켜 단위 모호성이 없고, 확대·축소해도 화면에서 보이는 여백 높이가 같습니다 ([ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입)).
 
-**유효 범위**: `0 ≤ factor < 0.5` 입니다. `0.5` 이상이면 여백 밴드가 공집합이 되므로 산출 함수가 인자 계약으로 거부합니다. `0f` 은 여백 없는 가장자리 정렬로 퇴화하며, 그때 술어·정렬의 경계는 가시 영역 자체가 됩니다.
+**유효 범위**: `0 ≤ factor < 0.5` 입니다. 범위를 벗어나면(음수이거나 `0.5` 이상) 산출 함수가 인자 계약으로 거부합니다 — `0.5` 이상은 여백 밴드가 공집합이 되고, 음수는 밴드를 가시 영역 밖으로 넓힙니다. `0f` 은 여백 없는 가장자리 정렬로 퇴화하며, 그때 술어·정렬의 경계는 가시 영역 자체가 됩니다.
 
-**조정 규약**: 값 조정은 이 상수 1곳으로 닫힙니다. 소비자는 `TransformState.bringBandIntoViewOffsetY` 의 기본 인자로 상수를 받으며 사본을 두지 않습니다 — 호출측(§11.9.1 `computeBringIntoViewTransform`)은 여백 값을 알지도, 전달하지도 않습니다.
+**조정 규약**: 값 조정은 코드 상수 1곳에서 이뤄지며, 본 절의 값 서술은 그 상수의 현행 값을 미러합니다 — 조정 시 함께 갱신합니다. 소비자는 `TransformState.bringBandIntoViewOffsetY` 의 기본 인자로 상수를 받으며 사본을 두지 않습니다 — 호출측(§11.9.1 `computeBringIntoViewTransform`)은 여백 값을 알지도, 전달하지도 않습니다.
 
 **분모**: 비율의 분모는 캔버스 **측정 높이**이며, 소프트 키보드 표출로 축소된 높이가 그대로 들어갑니다(§20.1). 여백과 가림은 별개 개념입니다 — 가려지는 영역은 viewport 축소로 다루고(캔버스 자체가 그만큼 작아집니다), 여백은 그 축소된 viewport 안에서 다시 비율로 잡습니다.
 
-**clamp 와의 관계**: 여백은 clamp 밴드를 넓히지 않습니다. 문서 첫/끝 줄 근처에서는 clamp 가 여백을 흡수하고(§20.3 CLAMP-FREE ②), 퇴화 구간에서는 수렴 상수가 정렬을 전면 대입합니다(같은 절 ③) — 두 경우 모두 밴드 자신은 가시로 남습니다.
+**clamp 와의 관계**: 여백은 clamp 밴드를 넓히지 않습니다. 문서 첫/끝 줄 근처에서는 clamp 가 여백을 흡수하고(§20.3 CLAMP-FREE ②), 퇴화 구간에서는 수렴 상수가 정렬을 전면 대입합니다(같은 절 ③) — 문서 경계 흡수에서는 밴드 자신이 가시로 남고, 퇴화 구간에서 밴드가 가시로 남는지는 ③ 이 구분한 두 조건을 따릅니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:FOLLOW_EDGE_INSET_FACTOR` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:bringBandIntoViewOffsetY`
 
