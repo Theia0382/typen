@@ -928,9 +928,10 @@ fun EditorScreen(
             TextContextMenuAction.Paste -> onPasteAction()
         }
         if (BuildConfig.DEBUG) {
+            val trigger = if (action == TextContextMenuAction.Copy) "copy" else "paste"
             Log.d(
                 "EditorScreen",
-                "selLifecycle trigger=copy inputMode=${inputMode.displayName()} " +
+                "selLifecycle trigger=$trigger inputMode=${inputMode.displayName()} " +
                     "collapsedBefore=${selection.isCollapsed}"
             )
         }

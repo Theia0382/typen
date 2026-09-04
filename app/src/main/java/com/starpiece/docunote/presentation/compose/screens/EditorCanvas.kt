@@ -304,8 +304,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   활성.
  * @param onTextContextMenuAction 텍스트 context menu 활성 항목 tap hub callback (event up, dispatch
  *   직접 호출 금지).
- * @param onTextContextMenuDismiss 텍스트 context menu 닫기(외부 tap 등) hub callback. 메뉴만 닫고
- *   selection 은 유지한다.
+ * @param onTextContextMenuDismiss 텍스트 context menu 닫기 hub callback. 텍스트 메뉴는
+ *   non-focusable + `dismissOnClickOutside = false` 라 밖 tap 으로는 이 콜백이 발화하지 않으며,
+ *   발화 시에는 hub 가 `collapseSelectionIfActive()` 로 selection 과 메뉴를 함께 소거한다.
  * @param onTextSelectionDispatching [EditorInputLayer] 의 `TextLongPress`→`SelectWordAt` dispatch
  *   **직전** 호출되는 IME 동기 callback (composing 확정). default `{}`.
  * @param onTextSelectionDispatched 같은 dispatch **직후** 호출되는 IME 동기 callback (buffer

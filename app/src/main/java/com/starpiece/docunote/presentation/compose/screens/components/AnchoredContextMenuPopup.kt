@@ -20,8 +20,8 @@ import androidx.compose.ui.window.PopupProperties
  * element(도형 / 이미지) context menu 와 텍스트 selection context menu 가 배치·표면 정책을
  * 중복 정의하지 않고 이 골격을 공유한다(DRY).
  *
- * 상태를 보유하지 않으며(state hoisting) anchor 위치 · callback 만 외부에서 주입받는다 — 표시
- * 여부 / 신호 SSoT 는 호출부(controller)가 관리한다.
+ * 상태를 보유하지 않으며(state hoisting) anchor 위치 · dismiss 정책 · callback 만 외부에서
+ * 주입받는다 — 표시 여부 / 신호 SSoT 는 호출부(controller)가 관리한다.
  *
  * "상단 중앙 배치"는 세 지점이 분할 소유하는 SSoT 의 합성 결과이며, 본 골격은 3(재기준 + 배치
  * 분기)을 [AnchorPositionProvider] 합성으로 제공한다(소유는 provider — editor Spec §24.4 표.
