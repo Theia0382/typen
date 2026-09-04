@@ -150,10 +150,13 @@ class DocumentGrowthPanGuardTest : BaseTest() {
         //   "성장 dispatch 는 추종 write 를 1 회 유발한다"). 위 leg 가 setDocument 단독 무변화를
         //   확인했으므로 이 이동은 dispatch 자체에 귀속된다. 절대 좌표 리터럴(fixture 의존)이 아니라
         //   "의미 있는 크기의 이동이 실제로 발생했다"를 직접 잰다. 귀속 배제 논증(같은 프레임의 다른
-        //   write 원이 아님) 3 항: (1) 재-clamp effect(`EditorCanvas.kt:601-608`)는 유효 offsetY 를
-        //   넓어진 밴드 안에서 움직이지 못한다 — 성장으로 cumulative 3-키만 변하고 offsetY 자체는
-        //   그대로다. (2) center effect(`EditorCanvas.kt:566-599`)의 CenterTrigger 3 성분(문서 id·
-        //   페이지 수·contentWidthPx)이 이 dispatch 전후 불변이라 재발화하지 않는다. (3) 이 leg 는
+        //   write 원이 아님) 3 항: (1) 재-clamp effect(`EditorCanvas.kt:646-655`)는 유효 offsetY 를
+        //   넓어진 밴드 안에서 움직이지 못한다 — 성장으로는 cumulative 3-키(cumulativeContentHeightPx·
+        //   cumulativeContentWidthPx·viewportSize) 중 cumulativeContentHeightPx 만 변하고 offsetY 자체는
+        //   그대로다. (2) center effect(`EditorCanvas.kt:585-643`)는 CenterTrigger 5 필드(viewportWidth·
+        //   viewportHeight·contentWidthPx·userHasTransformed·documentId)가 이 dispatch 전후 불변이라
+        //   재발화하지 않으며, 설령 재발화해도 위 준비 pan 이 이미 userHasTransformed=true 로 세팅해
+        //   `CenterTriggerDecision.shouldCenter` 의 `!userHasTransformed` 게이트가 차단한다. (3) 이 leg 는
         //   `pageJumpRequest` 를 전혀 dispatch 하지 않으므로 pageJump effect(`EditorCanvas.kt:670-692`)
         //   도 무발화다. 세 원이 모두 배제되므로 남는 것은 검증 대상인 추종 effect 뿐이다.
         val anchorRootYPostSplit = anchorRootY()

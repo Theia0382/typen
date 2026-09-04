@@ -104,7 +104,9 @@ data class TransformState(
          * viewport 세로 높이에 대한 비율이며 상·하 대칭 단일값이다. content 축에서는 `factor × viewportHeightPx / scale`
          * 로 환산되어 화면에서는 배율 무관하게 같은 높이로 보인다. [MARGIN_FACTOR] 가 fit-whole 의 **점유** 비율
          * (콘텐츠가 차지하는 92%) 인 것과 달리 본 상수는 **inset** 비율(가장자리에서 4% 들여놓기) 이다.
-         * 유효 범위 `0 ≤ factor < 0.5` — 0.5 이상이면 여백 밴드가 공집합이 된다. 값 조정은 이 상수 1곳으로 닫힌다.
+         * 유효 범위 `0 ≤ factor < 0.5` — 범위를 벗어나면(음수이거나 0.5 이상) [bringBandIntoViewOffsetY] 가
+         * 인자 계약(`require`)으로 거부한다. 값 조정은 이 상수 1곳에서 이뤄지며, renderer Spec §20.6 의
+         * 값 서술은 이 상수의 현행 값을 미러한다 — 조정 시 함께 갱신한다.
          *
          * @see bringBandIntoViewOffsetY
          */
@@ -670,7 +672,7 @@ data class TransformState(
      * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels.
      * @param verticalPaddingFactor 가시 밴드 상·하 가장자리 들여놓기 비율 (기본 [FOLLOW_EDGE_INSET_FACTOR]).
      *                              `0f` 이면 여백 없는 raw edge 정렬로 퇴화한다. 유효 범위 `0 ≤ factor < 0.5`.
-     * @return 정렬 offsetY, 또는 이미 여백 밴드 안으로 완전 가시면 null.
+     * @return 정렬 offsetY, 또는 이미 여백 밴드 안이면 null.
      * @throws IllegalArgumentException [verticalPaddingFactor] 가 `0 ≤ factor < 0.5` 범위를 벗어나면.
      *
      * @see visibleSize
