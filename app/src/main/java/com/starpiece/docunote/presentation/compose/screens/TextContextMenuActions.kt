@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 
@@ -27,8 +28,9 @@ internal fun resolveTextContextMenuActions(kind: TextContextMenuRequest): List<T
  * 그대로 반영한다.
  *
  * 이 값이 [com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu] 의
- * `isActionEnabled` 술어로 전달되어, 클립보드에 텍스트 MIME 타입 데이터가 없을 때 붙여넣기
- * 항목을 흐리게 표시 + tap 무시로 처분한다(항목 제거가 아니다).
+ * `isActionEnabled` 술어로 전달되어, host 술어(판정 산식의 소유자는
+ * [com.starpiece.docunote.presentation.view.MainActivity.canPasteFromHost])가 false 일 때
+ * 붙여넣기 항목을 흐리게 표시 + tap 무시로 처분한다(항목 제거가 아니다).
  *
  * editor Spec §24.4 — "종류별 항목과 활성 여부" 조항의 활성 술어 산출부.
  */
@@ -39,3 +41,28 @@ internal fun isTextContextMenuActionEnabled(
     TextContextMenuAction.Copy -> true
     TextContextMenuAction.Paste -> canPaste
 }
+
+/**
+ * 텍스트 context menu 렌더용 신호 — 선택 element context menu 신호가 non-null 인 동안 텍스트
+ * 신호를 `null` 로 하향해, 화면에 텍스트 메뉴와 element 메뉴 Popup 이 동시에 표출되는 상태를
+ * 배제한다(element 우선).
+ *
+ * [com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget]
+ * 과 같은 형태로, 두 신호를 함께 받아 판정을 함수 안에 완결한다 — Compose 에 의존하지 않는 순수
+ * 함수라 JVM 단위 테스트가 Compose host 없이 직접 도달할 수 있다(SRP — 판정 분리, 테스트
+ * 가능성).
+ *
+ * 이 하향은 **렌더 판정 1곳**에만 놓인다 — 항목 산출([resolveTextContextMenuActions]), 활성
+ * 술어([isTextContextMenuActionEnabled]), back 소비 판정은 모두 원 신호([textRequest])를 그대로
+ * 본다.
+ *
+ * editor Spec §24.4 표출 게이트 6번 — 화면 hub 상호배제의 구현.
+ *
+ * @param textRequest 텍스트 context menu 원 신호.
+ * @param elementRequest 선택 element context menu 통합 신호(도형 / 이미지 병합값).
+ * @return [elementRequest] 가 non-null 이면 항상 `null`, 아니면 [textRequest] 그대로.
+ */
+internal fun resolveRenderedTextContextMenuRequest(
+    textRequest: TextContextMenuRequest?,
+    elementRequest: ContextMenuRequest?
+): TextContextMenuRequest? = if (elementRequest != null) null else textRequest

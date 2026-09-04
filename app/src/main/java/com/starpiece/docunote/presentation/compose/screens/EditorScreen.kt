@@ -92,6 +92,7 @@ import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.screens.editor.DeletePageConfirmDialog
 import com.starpiece.docunote.presentation.compose.screens.isTextContextMenuActionEnabled
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
+import com.starpiece.docunote.presentation.compose.screens.resolveRenderedTextContextMenuRequest
 import com.starpiece.docunote.presentation.compose.screens.resolveTextContextMenuActions
 import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
@@ -362,8 +363,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
- * @param canPasteFromHost 클립보드에 텍스트 MIME 타입 데이터가 있는지 조회하는 host 술어 —
- *   텍스트 context menu 의 붙여넣기 항목 활성 여부(`isTextContextMenuActionEnabled`)로 그대로
+ * @param canPasteFromHost 붙여넣기 가능한 텍스트 클립이 있는지 조회하는 host 술어(판정 산식의
+ *   소유자는 [com.starpiece.docunote.presentation.view.MainActivity.canPasteFromHost]) — 텍스트
+ *   context menu 의 붙여넣기 항목 활성 여부(`isTextContextMenuActionEnabled`)로 그대로
  *   반영된다(내용 read 아님, 기본값은 항상 붙여넣기 가능으로 취급).
  */
 @Composable
@@ -878,7 +880,13 @@ fun EditorScreen(
     //   메뉴를 닫는다 — 복사는 dispatch 가 없어 outcome 기반 소거(P19)가 걸리지 않으므로 명시
     //   dismiss 가 필요하다(붙여넣기는 InsertText outcome 으로도 소거되지만 멱등).
     // dismiss hub — Popup 밖 tap 등 닫기 전용 경로. 메뉴만 닫고 selection 은 유지한다(P12).
+    // 렌더 게이트 — 위 네 hub 는 모두 원 신호(raw, [textContextMenuRequest])를 본다. 선택
+    //   element context menu 와의 표출 상호배제만 별도 파생값([renderedTextContextMenuRequest],
+    //   gated — [resolveRenderedTextContextMenuRequest])에 놓이며, 그 값은 [EditorCanvas] 인자로만
+    //   전달된다.
     // ============================================================================
+    val renderedTextContextMenuRequest =
+        resolveRenderedTextContextMenuRequest(textContextMenuRequest, activeContextMenuRequest)
     val textContextMenuActions = textContextMenuRequest?.let { resolveTextContextMenuActions(it) }
         ?: emptyList()
     // canPaste 는 메뉴 신호([textContextMenuRequest]) 당 1회만 평가한다 — 술어 람다 안에서 매
@@ -902,11 +910,17 @@ fun EditorScreen(
     // ============================================================================
     // 닫기 트리거 T1 — back press.
     //
-    // 선택 element context menu([activeContextMenuRequest]) 또는 텍스트 context menu
-    // ([textContextMenuRequest])가 떠 있을 때 back 입력을 가로채 각각을 닫는다. [BackHandler]
+    // 선택 element context menu([activeContextMenuRequest]) 또는 텍스트 메뉴 신호(raw,
+    // [textContextMenuRequest])가 남아 있을 때 back 입력을 가로채 각각을 닫는다. [BackHandler]
     // 는 enabled 가 false 면 back 을 소비하지 않으므로, 둘 다 없을 때의 기존 back 동작 (Editor
     // 이탈 등) 은 그대로 보존된다. 텍스트 메뉴는 메뉴만 닫고 selection 은 유지한다(P12 — element
     // 메뉴와 달리 collapse 하지 않는다).
+    //
+    // enabled 판정은 렌더 게이트 값([renderedTextContextMenuRequest], gated)이 아니라 raw 를
+    //   본다 — 두 값은 진리표로 동치다: element 신호가 non-null 이면 첫 disjunct 가 이미 true 이고,
+    //   element 신호가 null 이면 gated=raw 라 둘째 disjunct 도 같다. 아래 본문의 두 dismiss 호출
+    //   ([onSelectedElementDismiss], `editorViewModel.textContextMenu.dismiss()`)은 조건 없이
+    //   항상 실행되고 dismiss 는 멱등이므로 '텍스트 신호만 남아 재표출' 도 성립하지 않는다.
     // ============================================================================
     BackHandler(enabled = activeContextMenuRequest != null || textContextMenuRequest != null) {
         onSelectedElementDismiss()
@@ -1298,9 +1312,11 @@ fun EditorScreen(
                     onSelectedElementDismiss = onSelectedElementDismiss,
                     // 텍스트 selection + context menu 하향 전달 (state down / event up).
                     //   EditorCanvas 가 화면 layoutEngine 으로 fragment 기하를 질의하고
-                    //   (P23), anchor 산출 + Popup 표시를 담당한다 (신호 재-collect 0).
+                    //   (P23), anchor 산출 + Popup 표시를 담당한다 (신호 재-collect 0). 렌더 게이트
+                    //   값([renderedTextContextMenuRequest], gated)을 전달한다 — element 메뉴와의
+                    //   표출 상호배제(§24.4 게이트 6번)가 이 인자 하나로 EditorCanvas 에 반영된다.
                     selection = selection,
-                    textContextMenuRequest = textContextMenuRequest,
+                    textContextMenuRequest = renderedTextContextMenuRequest,
                     textContextMenuActions = textContextMenuActions,
                     isTextContextMenuActionEnabled = textContextMenuActionEnabled,
                     onTextContextMenuAction = onTextContextMenuAction,
@@ -1678,10 +1694,10 @@ fun EditorScreen(
         }
     }
 
-    //  한정 — onCut / onDelete 는 EditorScreenHost cascading 으로 MainActivity 의 Clipboard
-    // helper 로 라우팅되나, 잘라내기·삭제는 선택 범위 삭제 결선 후 연결 예정이다(본 컴포저블
-    // 직접 호출 0). onCopy / onPaste 는 텍스트 context menu 액션 hub([onTextContextMenuAction])
-    // 가 실사용한다.
+    //  한정 — onCut / onDelete 는 EditorScreenHost cascading 으로 `TextClipboardHost`(구현체는
+    // `MainActivity`)의 cut/delete 로 라우팅되나, 잘라내기·삭제는 선택 범위 삭제 결선 후 연결
+    // 예정이다(본 컴포저블 직접 호출 0). onCopy / onPaste 는 텍스트 context menu 액션
+    // hub([onTextContextMenuAction])가 실사용한다.
     @Suppress("UNUSED_EXPRESSION")
     onCutAction; @Suppress("UNUSED_EXPRESSION")
     onDeleteAction
