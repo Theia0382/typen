@@ -2040,14 +2040,14 @@ insetBottom   = visibleTop + visibleH - p
 
 ### 20.6 가장자리 여백 [계약]
 
-여백 밴드(§20.2)를 만드는 상·하 들여놓기 양 `p` 의 SSoT 는 domain 계층의 상수 `TransformState.FOLLOW_EDGE_INSET_FACTOR` 하나입니다. 값은 `0.05` 이며 상·하 **대칭 단일값**입니다 — 방향별·축별 값을 두지 않습니다.
+여백 밴드(§20.2)를 만드는 상·하 들여놓기 양 `p` 의 SSoT 는 domain 계층의 상수 `TransformState.FOLLOW_EDGE_INSET_FACTOR` 하나입니다. 값은 `0.04` 이며 상·하 **대칭 단일값**입니다 — 방향별·축별 값을 두지 않습니다.
 
 ```
 p_content = factor * viewportHeightPx / scale      (content 축 — 술어·정렬이 쓰는 값)
 p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 ```
 
-여백을 **비율**로 두는 귀결이 이 두 식의 일치입니다 — "viewport 높이의 5%" 와 "가시 content 높이의 5%" 가 같은 양을 가리켜 단위 모호성이 없고, 확대·축소해도 화면에서 보이는 여백 높이가 같습니다 ([ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입)).
+여백을 **비율**로 두는 귀결이 이 두 식의 일치입니다 — "viewport 높이의 4%" 와 "가시 content 높이의 4%" 가 같은 양을 가리켜 단위 모호성이 없고, 확대·축소해도 화면에서 보이는 여백 높이가 같습니다 ([ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입)).
 
 **유효 범위**: `0 ≤ factor < 0.5` 입니다. 범위를 벗어나면(음수이거나 `0.5` 이상) 산출 함수가 인자 계약으로 거부합니다 — `0.5` 이상은 여백 밴드가 공집합이 되고, 음수는 밴드를 가시 영역 밖으로 넓힙니다. `0f` 은 여백 없는 가장자리 정렬로 퇴화하며, 그때 술어·정렬의 경계는 가시 영역 자체가 됩니다.
 
