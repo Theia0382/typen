@@ -133,13 +133,15 @@ import java.io.OutputStream
  *
  * 실 4모듈을 그대로 싣고, [LibraryRepository] 만 fake 로 대체한다. `FileManager`/
  * `DocumentSerializer` 는 이 가드가 로드 흐름을 태우지 않아(문서를 인자로 직접 넘김) 불필요하고,
- * `applicationScope`(`named("applicationScope")`, `SupervisorJob() + Dispatchers.IO`,
- * `DataModule.kt:246`)는 유일 실소비자인 [LibraryRepository] 구현(`LocalLibraryRepository`,
- * `DataModule.kt:374` `applicationScope = get(named("applicationScope"))`)을 fake 가 대체하므로
- * 이 그래프에서 아무도 해상하지 않아 override 를 생략한다 — [EditorInsetSingleCountGuardTest] 의
- * 4-item edge 세트보다 좁다. `SaveFailureStore` 는 override 없이 실물(`MarkerFileSaveFailureStore`,
- * `named("saveFailureJson")` Json + filesDir 경유, `DataModule.kt:353-356`)로 해상되며, VM 정의
- * (`ViewModelModule.kt:547` `saveFailureStore = get<SaveFailureStore>()`)가 이를 소비한다.
+ * `applicationScope`(`DataModule` 의 `named("applicationScope")` `CoroutineScope` 정의,
+ * `SupervisorJob() + Dispatchers.IO`)는 유일 실소비자인 [LibraryRepository] 구현
+ * (`LocalLibraryRepository` 의 `applicationScope` 인자 —
+ * `applicationScope = get(named("applicationScope"))`)을 fake 가 대체하므로 이 그래프에서
+ * 아무도 해상하지 않아 override 를 생략한다 — [EditorInsetSingleCountGuardTest] 의 4-item
+ * edge 세트보다 좁다. `SaveFailureStore` 는 override 없이 실물(`MarkerFileSaveFailureStore`,
+ * `DataModule` 의 `named("saveFailureJson")` `Json` 정의와 그 소비 2곳 경유)로 해상되며,
+ * VM 정의(`ViewModelModule` 의 `saveFailureStore = get<SaveFailureStore>()` 결선)가 이를
+ * 소비한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)

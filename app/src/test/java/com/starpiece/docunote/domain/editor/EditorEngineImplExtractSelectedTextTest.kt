@@ -90,6 +90,9 @@ class EditorEngineImplExtractSelectedTextTest {
     // CLAMP-1~4 — 범위 밖 charOffset clamp (SelectionText.kt:37/:38/:49/:50). 정렬 단계
     // (SelectionOrdering) 는 charOffset 을 검증하지 않아 원시 범위 초과 offset 이 그대로
     // SelectionText.extract 에 도달한다.
+    // :37 단독 격리 입력은 이 진입 경로에서 성립하지 않는다(정렬이 charOffset 원시 비교라
+    // start 가 범위 밖이면 end 도 범위 밖). :38 변이는 CLAMP-1·CLAMP-2 가 함께 RED 이며,
+    // :37 은 CLAMP-2 가 단독으로 지목한다.
     // =================================================================================
 
     @Test

@@ -23,7 +23,7 @@ internal data class WordRange(val start: Int, val endExclusive: Int)
  * 3. **포함 세그먼트** (`offset < text.length`): `offset` 을 감싸는 세그먼트
  *    `[start, end)` 를 구해 단어(3항 판정)면 그대로 반환한다.
  * 4. **직전 세그먼트 fallback**: 포함 세그먼트가 단어가 아니거나 `offset == text.length` 일
- *    때, 그 세그먼트의 시작 직전 문자가 letter/digit 이면 그 직전 세그먼트를 검사해 단어면
+ *    때, `offset` 직전 문자가 letter/digit 일 때만 그 직전 세그먼트를 검사해 단어면
  *    반환한다. 이 조건이 없으면 이중 공백 한가운데 같은 순수 공백 지점도 그 앞의 단어를
  *    돌려주는 오판정이 생긴다 — 직전 문자가 letter/digit 일 때만(단어 뒤 공백·구두점
  *    세그먼트 위를 눌러 offset 이 그 세그먼트 시작에 놓인 경우) fallback 을 적용한다.
