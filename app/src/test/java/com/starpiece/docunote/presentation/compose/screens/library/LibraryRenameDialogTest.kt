@@ -320,7 +320,8 @@ class LibraryRenameDialogTest : BaseTest() {
      * }
      * ```
      *
-     * Toast 결선은 본 Tier 2 영역 외 (Robolectric Toast 검증 한계 — Tier 3/Manual).
+     * Toast 결선은 본 Tier 2 영역 외 — Toast 는 `ShadowToast` 로 관측 가능하나 본 가드의 범위
+     * 밖이다.
      */
     @Composable
     private fun RenameTestHost(

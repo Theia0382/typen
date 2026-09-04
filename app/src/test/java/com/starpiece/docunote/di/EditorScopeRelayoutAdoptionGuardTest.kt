@@ -65,7 +65,8 @@ import java.io.OutputStream
  *
  * # 실행 경로 — 프로덕션 결선 그 자체 (replica 금지)
  *
- * `EditorScreenHost.kt:172-185` 의 호출 형태를 그대로 재현한다: 실 4모듈(`dataModule` /
+ * `EditorContent` 의 `getOrCreateScope` → scoped `EditorDependencies` 해상 → `koinViewModel(parameters = …)`
+ * 결선 형태를 그대로 재현한다: 실 4모듈(`dataModule` /
  * `domainModule` / `presentationModule` / `viewModelModule`) 을 기동하고, `koin.getOrCreateScope`
  * 로 editor scope 를 얻어 scoped `EditorDependencies` 람다를 해상한 뒤, `koin.get` 으로
  * `viewModel { (deps, itemId) -> ... }` factory 정의를 해상한다. koin-android 의 `viewModel` DSL
@@ -115,9 +116,9 @@ import java.io.OutputStream
  *
  * # 미커버 구간
  *
- * - 이 클래스는 `koin.get` 으로 root factory 를 직접 해상한다. 프로덕션은
- *   `koinViewModel(parameters = ...)` + `ViewModelStore` 경로다(`EditorScreenHost.kt:183-185`) —
- *   정의 실행은 동일하나 **해상 경로는 미커버**다.
+ * - 이 클래스는 `koin.get` 으로 root factory 를 직접 해상한다. 프로덕션은 `EditorContent` 의
+ *   `koinViewModel(parameters = …)` + `ViewModelStore` 경로다 — 정의 실행은 동일하나
+ *   **해상 경로는 미커버**다.
  * - `installDocument` 결선(`EditorScreenHost.kt` 의 `DisposableEffect(editorViewModel, document)`
  *   블록 — `installDocument` 호출 및 no-op 분기의 `adoptRelayout` 호출 포함)은 설계상 **의도적
  *   미커버**다(위 실행 경로 절 — replica 금지). 그 구간의 증거는 [EditorLoadWiringSourceGateTest]

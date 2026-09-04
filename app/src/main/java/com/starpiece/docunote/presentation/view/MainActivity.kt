@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.view
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Build
@@ -217,8 +218,14 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 클립보드에 텍스트 MIME 타입 데이터가 있는지 조회한다 — 붙여넣기 항목의 활성 여부(D6 확정
-     * 변형) 결선용 host 술어다.
+     * 클립보드에 `text/plain` 또는 `text/html` MIME 타입 데이터가 있는지 조회한다 — 붙여넣기
+     * 항목의 활성 여부(D6 확정 변형) 결선용 host 술어다.
+     *
+     * 두 MIME 타입을 개별 조회하는 이유: [ClipDescription.hasMimeType] 에 `text` 타입의 전체
+     * 서브타입 와일드카드를 넘기면 `text/uri-list` 등 텍스트가 아닌 서브타입까지 매치되어
+     * URI·Intent 클립에서도 활성으로 오판한다. `text/plain` 은 [ClipData.newPlainText] 클립을,
+     * `text/html` 은 [ClipData.newHtmlText] 클립(description 이 `text/html` 단독을 싣고
+     * `text/plain` 을 포함하지 않는다)을 포착한다.
      *
      * 클립보드 **내용**을 읽지 않고 [ClipboardManager.getPrimaryClipDescription] 의 MIME 타입만
      * 조회한다 — Android 12(API 31)+ 의 클립보드 접근 알림 Toast 는 내용 read 에서만 발화하므로,
@@ -226,8 +233,10 @@ class MainActivity : ComponentActivity() {
      */
     internal fun canPasteFromHost(): Boolean {
         val clipboardManager = getSystemService(ClipboardManager::class.java)
+        val description = clipboardManager.primaryClipDescription
         return clipboardManager.hasPrimaryClip() &&
-            clipboardManager.primaryClipDescription?.hasMimeType("text/*") == true
+            (description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true ||
+                description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true)
     }
 
     /** Delete — Selection 영역 삭제 ([EditorCommand.DeleteBackward] dispatch). */

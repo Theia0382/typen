@@ -14,9 +14,10 @@ import java.io.File
  * `EditorScreen` 이 실제로 그 SSoT 를 표시·조립 인자로 넘기는가는 어느 단위 오라클도 덮지
  * 않는다 — `currentPageSettings = displayedPageSettings` 가 리터럴 `PageSettings()` 로
  * 퇴화하거나, `document.pages.firstOrNull { ... }` 형태의 첫 페이지 직접 산출이 되돌아와도
- * VM 헬퍼 단위 테스트는 전건 GREEN 이다(호출부를 결선하지 않으므로). 실 `EditorScreen` 기동은
- * device instrumented 영역이라 DevContainer 에서 실행할 수 없으므로, 그 공백을 소스 텍스트의
- * 구조적 정규식으로 메운다 (선례 `EditorFocusWiringSourceGateTest`).
+ * VM 헬퍼 단위 테스트는 전건 GREEN 이다(호출부를 결선하지 않으므로). 실 `EditorScreenHost` 는
+ * Robolectric 에서 호스팅되지만(`PageNavigationGuardHarness` 소비 9클래스) 이 결선은 값·동작이
+ * 아니라 형태를 재야 하므로 소스 텍스트의 구조적 정규식으로 메운다(선례
+ * `EditorFocusWiringSourceGateTest`).
  *
  * # 오라클 성격
  *
