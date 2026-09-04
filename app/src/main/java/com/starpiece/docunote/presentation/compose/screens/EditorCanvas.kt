@@ -294,6 +294,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   null 시 [ShapeLayer] 진입 0.
  * @param imageRenderer [ImageRenderer] 인스턴스 (renderHandles). nullable — null 시 [ImageLayer]
  *   진입 0.
+ * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
+ *   람다. `onSizeChanged` 콜백 안에서만 호출한다 — 그 프레임의 layout 과 같은 시점의 값을 읽어
+ *   `centerBasisSize`(IME 이전 측정 높이)를 산출하기 위해서다. 초기 center(fit) 산식만 이
+ *   기준 높이를 쓰고, 재-clamp·컬링·추종 여백 분모 등 나머지 소비처는 [viewportSize](축소된
+ *   유효 높이)를 그대로 쓴다. 기본값 `{ 0 }` 은 IME 를 인셋에 합류시키지 않는 호출부(테스트 등)
+ *   에서 `centerBasisSize == viewportSize` 항등이 되어 기존 거동을 보존한다.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -341,6 +347,7 @@ fun EditorCanvas(
     onCurrentPageChanged: (PageId) -> Unit = {},
     shapeRenderer: ShapeRenderer? = null,
     imageRenderer: ImageRenderer? = null,
+    imeShrinkPx: () -> Int = { 0 },
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반.
@@ -476,7 +483,17 @@ fun EditorCanvas(
     var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
 
     // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, outer Box 의 외곽 size).
+    //   IME 표출로 축소된 **유효** 높이 — 재-clamp·컬링·currentVisiblePageId pivot·추종 여백
+    //   분모가 소비하는 SSoT (D12=B, 무변경).
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+    // 초기 center(fit) 산식의 기준 높이 — IME inset **이전** 측정 높이(D12=B). [viewportSize] 와
+    //   같은 `onSizeChanged` 콜백 안에서 [imeShrinkPx] 를 더해 확정한다(같은 프레임 layout —
+    //   프레임 스큐 0). `imeShrinkPx()` 가 0 이면 [viewportSize] 와 항등이라 기존 거동을
+    //   보존한다. `computeInitialTransform` 의 `viewportSize` 인자 3 곳(center write·페이지
+    //   점프 base 분기·추종 base 분기)만 이 값을 쓰고, 그 밖의 모든 viewport 소비처는
+    //   [viewportSize] 를 그대로 쓴다.
+    var centerBasisSize by remember { mutableStateOf(IntSize.Zero) }
 
     // 사용자 pan/zoom 발생 여부 가드 — 초기 가로 중앙 정렬 1 회 center 와 사용자 조작 보존을 분리.
     //   center write 는 false 일 때만 (미조작), gesture write (onViewportTransform) 는 항상 true 로 set.
@@ -563,11 +580,14 @@ fun EditorCanvas(
     //   IDENTITY early-return 게이트 (width>0 AND height>0) 정합. height 가 빠지면 width>0 & height==0
     //   측정 중간 프레임이 IDENTITY(offsetX=0)를 commit·소진하고 height 완료로 재발화하지 못해
     //   같은 좌상단 고착이 height 축에서 재현된다. 결과 동일 재center 는 distinctUntilChanged 가 흡수.
+    //   트리거 키·가드는 [viewportSize] 가 아니라 [centerBasisSize](IME inset 이전 측정 높이)를
+    //   쓴다(D12=B) — 그래야 IME 표출로 [viewportSize] 만 줄고 basis 는 불변인 프레임에서 트리거
+    //   자체가 재방출되지 않는다(재-fit 억제가 collect 본문 진입 이전 단계에서 성립).
     LaunchedEffect(Unit) {
         snapshotFlow {
             CenterTrigger(
-                viewportWidth = viewportSize.width,
-                viewportHeight = viewportSize.height,
+                viewportWidth = centerBasisSize.width,
+                viewportHeight = centerBasisSize.height,
                 contentWidthPx = currentContentWidthPx,
                 userHasTransformed = userHasTransformed,
                 documentId = currentDocument.id
@@ -589,11 +609,31 @@ fun EditorCanvas(
                     //   가드는 set 안 함 → false 복귀 / 문서 swap 재center 보존.
                     //   최신 스냅샷 (currentDocument/currentDpi/currentViewportCalculator) 사용 —
                     //   swap 후에도 새 문서 기준 center 산식.
-                    transformState = currentViewportCalculator.computeInitialTransform(
+                    //   viewportSize = centerBasisSize(D12=B, basis 기준 fit·offset 산출) →
+                    //   그 결과를 다시 viewportSize = viewportSize(유효 높이)로 clamp 합성한다 —
+                    //   computeInitialTransform 내부도 constrainTransform 으로 끝나므로 그
+                    //   내부 clamp 밴드까지 basis 가 아닌 유효 밴드로 맞춘다. imeShrinkPx()==0
+                    //   이면 centerBasisSize==viewportSize 라 이 합성은 항등 연산이다.
+                    val centered = currentViewportCalculator.constrainTransform(
                         document = currentDocument,
+                        transformState = currentViewportCalculator.computeInitialTransform(
+                            document = currentDocument,
+                            viewportSize = centerBasisSize,
+                            dpi = currentDpi
+                        ),
                         viewportSize = viewportSize,
                         dpi = currentDpi
                     )
+                    if (BuildConfig.DEBUG) {
+                        // M9″ 실기기 판정(D12=B — IME 표출 구간 배율 불변)의 채록 근거 — basis 가
+                        //   축소 전후 상수인지, 그 결과 fit(scale) 이 흔들리지 않는지를 직접 남긴다.
+                        Log.d(
+                            "EditorCanvas",
+                            "center basis=(${centerBasisSize.width},${centerBasisSize.height}) " +
+                                "shrink=${centerBasisSize.height - viewportSize.height} fit=${centered.scale}"
+                        )
+                    }
+                    transformState = centered
                 }
             }
     }
@@ -666,7 +706,8 @@ fun EditorCanvas(
     //   computeInitialTransform 을 기준 transform 으로 먼저 산출해 점프 offsetY 만 덮어쓴다 —
     //   center write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(D5=A 로 첫 렌더 직후 키
     //   입력이 가능해져 발생 확률이 상향됨) 초기 가로 중앙 정렬이 소실되지 않는다. center 적용
-    //   후에도 이 분기는 동일 초기값을 재산출해 무해(멱등).
+    //   후에도 이 분기는 동일 초기값을 재산출해 무해(멱등). viewportSize 인자는 [centerBasisSize]
+    //   다(D12=B) — center write 가 commit 하는 기준 transform 과 동일 basis 여야 멱등이 유지된다.
     LaunchedEffect(pageJumpRequest, viewportSize) {
         val request = pageJumpRequest ?: return@LaunchedEffect
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect
@@ -675,7 +716,7 @@ fun EditorCanvas(
         } else {
             currentViewportCalculator.computeInitialTransform(
                 document = currentDocument,
-                viewportSize = viewportSize,
+                viewportSize = centerBasisSize,
                 dpi = currentDpi
             )
         }
@@ -718,12 +759,14 @@ fun EditorCanvas(
         if (pointerOrigin) return@LaunchedEffect                                       // 규칙 3
         if (currentInputMode !is InputMode.TextInput) return@LaunchedEffect            // 규칙 4 (D5)
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // 규칙 5
+        // base 분기의 viewportSize 인자는 [centerBasisSize] 다(D12=B) — center write 가
+        //   commit 하는 기준 transform 과 동일 basis 여야 멱등이 유지된다(§4.3 표 근거).
         val base = if (userHasTransformed) {
             transformState
         } else {
             currentViewportCalculator.computeInitialTransform(
                 document = currentDocument,
-                viewportSize = viewportSize,
+                viewportSize = centerBasisSize,
                 dpi = currentDpi
             )
         }
@@ -737,10 +780,12 @@ fun EditorCanvas(
         )
         if (target == base) return@LaunchedEffect                                      // 규칙 6
         if (BuildConfig.DEBUG) {
+            // scale/vpH 는 실기기 M9″ 판정(D12=B — IME 축소 구간에서 배율 불변)의 채록 근거다.
+            //   scale 은 이 프레임에 commit 되는 target.scale, vpH 는 유효(축소) viewportSize.height.
             Log.d(
                 "EditorCanvas",
                 "follow offsetY ${base.offsetY}→${target.offsetY} key=(page=${key.pageId.raw.take(8)}," +
-                    "rect=${key.rect},pageTop=${key.pageTopContentPx})"
+                    "rect=${key.rect},pageTop=${key.pageTopContentPx}) scale=${target.scale} vpH=${viewportSize.height}"
             )
         }
         transformState = target                                                       // 직접 set(self-trip 차단)
@@ -773,6 +818,10 @@ fun EditorCanvas(
             .testTag(EditorCanvasTestTags.VIEWPORT_BOX)
             .onSizeChanged { newSize ->
                 viewportSize = newSize
+                // imeShrinkPx() 는 이 콜백 안에서만 호출한다 — 그래야 이 프레임의 layout
+                //   축소량과 같은 프레임의 인셋 증분이 짝을 이뤄 basis 가 애니메이션 내내
+                //   상수로 유지된다(D12=B §4.2 — 값 파라미터가 아닌 지연 람다를 쓰는 이유).
+                centerBasisSize = IntSize(newSize.width, newSize.height + imeShrinkPx())
             }
     ) {
         // ============================================================================
@@ -1405,11 +1454,18 @@ private fun rememberAwaitingCommit(mode: ElementTransformMode, documentVersion: 
  * 가로 중앙 정렬 center 발화 트리거 입력 묶음 — snapshotFlow 재방출 동치 비교
  * ([distinctUntilChanged]) 단위.
  *
- * 5 필드 모두 center 발화 조건 또는 측정 생명주기에 영향을 주는 입력이다:
+ * 5 필드 모두 center 발화 조건 또는 측정 생명주기에 영향을 주는 입력이다. [viewportWidth]/
+ * [viewportHeight] 는 `viewportSize`(IME 로 축소된 유효 높이)가 아니라 `centerBasisSize`(IME
+ * inset 이전 측정 높이)에서 읽는다 — IME 표출로 유효 viewport 만 줄고 basis 가 불변인 프레임에서는
+ * 이 트리거 자체가 재방출되지 않아야 초기 center(fit) 가 재적용되지 않기 때문이다.
+ *
  * - [viewportWidth] : 측정 완료 판정 source 이자 가로 offsetX 산식 입력.
  * - [viewportHeight] : centering 도메인 전제 — `computeInitialTransform` 의 IDENTITY
- *   early-return 게이트 (width>0 AND height>0) 정합. 가로 offsetX 결과를 바꾸지는 않으나,
- *   height 미측정 프레임이 IDENTITY 를 commit·소진하는 것을 차단하기 위한 게이트 입력.
+ *   early-return 게이트 (width>0 AND height>0) 정합. `computeFitScale` 이 세로 binding 인
+ *   문서 기하(태블릿 landscape 캔버스 위 세로로 긴 페이지)에서는 이 값이 **배율(scale) 자체를
+ *   바꾸고**, 배율이 `centered(...)` 의 offsetX 산식 입력이라 결과 offsetX 도 함께 바뀐다 — 순수
+ *   측정-게이트 입력이 아니다. height 미측정 프레임이 IDENTITY 를 commit·소진하는 것을 차단하는
+ *   게이트 역할은 여전히 겸한다.
  * - [contentWidthPx] : 빈 문서 판정 source.
  * - [userHasTransformed] : 사용자 조작 가드. false 복귀가 재방출을 일으켜 재center 를 보장.
  * - [documentId] : 문서 swap 1 회 재center 트리거.

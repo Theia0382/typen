@@ -280,6 +280,120 @@ class CaretFollowLatchGuardTest : BaseTest() {
     }
 
     // ============================================================
+    // D7 — IME 축 vs 분할화면 축 분리 (D12=B). 두 leg 은 동일 기하 축소(Box 1200→930)를 재는
+    //   대조쌍이다 — imeShrinkPx 만 다르다. a 는 축소가 IME 원천(basis 불변 → 초기 center
+    //   재적용 억제)이고, b 는 분할화면 원천(basis 도 함께 줄어 재-fit 이 살아 있어야 한다) 이다.
+    // ============================================================
+
+    @Test
+    fun `D7-a IME 축 — Box 높이 1200에서 930으로 축소되며 imeShrinkPx 가 270이면 초기 center 가 재적용되지 않는다`() {
+        val layoutEngine = newLayoutEngine()
+        val document = layoutEngine.layoutDocument(PageNavigationGuardHarness.buildStaticDocument(3))
+        val page0 = document.pages[0] as PermanentPage
+
+        val cursorState = Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0)
+        var boxHeightPx by mutableStateOf(1200f)
+        // 마운트 시점 0 — 실기기의 "축소와 imeShrinkPx 증분이 같은 프레임에서 함께 반영" 을
+        //   재현하려면 마운트는 IME 없는 상태(0)여야 한다. 이후 리사이즈와 함께 270 으로 올린다.
+        var imeShrinkPxState by mutableStateOf(0)
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+
+        composeTestRule.setContent {
+            Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    handwritingViewModel = null,
+                    cursor = cursorState,
+                    editorViewModel = null,
+                    layoutEngine = layoutEngine,
+                    shapeViewModel = null,
+                    imageViewModel = null,
+                    elementControllers = null,
+                    shapeRenderer = null,
+                    imageRenderer = null,
+                    imeShrinkPx = { imeShrinkPxState }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
+        // 여백 전제(C26) — basis(마운트 시점 1200+0=1200)가 실제 Box 높이(1200)와 일치하므로
+        //   scale=1 전제가 D2 와 동형으로 성립한다.
+        PageNavigationGuardHarness.assertFitScaleIsOne(Rect(0f, 0f, 500f, 1200f))
+
+        // IME 표출 — 축소(1200→930)와 imeShrinkPx 증분(270)이 같은 리컴포지션에서 함께
+        //   반영된다(basis = 930+270 = 1200, 마운트 시점과 불변).
+        boxHeightPx = 930f
+        imeShrinkPxState = 270
+        composeTestRule.waitForIdle()
+
+        val widthAfter = contentAnchorWidth()
+        assertWithMessage(
+            "D7-a — IME 축 재-fit 억제 실패(폭=$widthAfter, 기대 400.0) — basis(930+270=1200) 는 " +
+                "축소 전후 마운트 시점(1200)과 동일해야 초기 center 가 재적용되지 않는다."
+        ).that(widthAfter.toDouble()).isWithin(1.0).of(400.0)
+    }
+
+    @Test
+    fun `D7-b 분할 축 대조군 — 동일 기하 축소는 imeShrinkPx 미주입 시 초기 center 를 재적용한다`() {
+        val layoutEngine = newLayoutEngine()
+        val document = layoutEngine.layoutDocument(PageNavigationGuardHarness.buildStaticDocument(3))
+        val page0 = document.pages[0] as PermanentPage
+
+        val cursorState = Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0)
+        var boxHeightPx by mutableStateOf(1200f)
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+
+        composeTestRule.setContent {
+            Box(Modifier.requiredSize(width = 500.dp, height = boxHeightPx.dp)) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    handwritingViewModel = null,
+                    cursor = cursorState,
+                    editorViewModel = null,
+                    layoutEngine = layoutEngine,
+                    shapeViewModel = null,
+                    imageViewModel = null,
+                    elementControllers = null,
+                    shapeRenderer = null,
+                    imageRenderer = null,
+                    // 분할화면 원천 — 캔버스가 IME 증분을 받지 않는다(기본값과 동치, 대조 목적상 명시).
+                    imeShrinkPx = { 0 }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(Rect(0f, 0f, 500f, 1200f))
+
+        // 리사이즈 — Box 930, imeShrinkPx 는 0 그대로라 basis 도 930 으로 함께 줄어든다.
+        boxHeightPx = 930f
+        composeTestRule.waitForIdle()
+
+        // 유도 과정(주석 전용, 오라클 값 아님) — heightFit = 930*MARGIN_FACTOR/900 ≈ 0.95067
+        //   (< widthFit 500*0.92/400=1.15, < DEFAULT_SCALE 1.0) → expectedWidth = 400*0.95067
+        //   ≈ 380.27. 오라클 자체는 이 손계산 리터럴로 고정한다(프로덕션 상수 재유도 금지).
+        val expectedWidth = 380.27f
+        val widthAfter = contentAnchorWidth()
+        assertWithMessage(
+            "D7-b — 분할 축 대조군 재-fit 실패(폭=$widthAfter, 기대 $expectedWidth) — imeShrinkPx " +
+                "미주입 축소는 D7-a 와 달리 재-fit 이 살아 있어야 한다."
+        ).that(widthAfter.toDouble()).isWithin(1.0).of(expectedWidth.toDouble())
+    }
+
+    // ============================================================
     // D3 — D5=A 모드 게이트
     // ============================================================
 

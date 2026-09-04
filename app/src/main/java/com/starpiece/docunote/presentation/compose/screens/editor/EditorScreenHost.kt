@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.autosave.SavingState
@@ -559,15 +560,34 @@ private fun EditorContent(
         }
     }
 
+    // D7/D10/D12 — 소프트 키보드가 뜨면 에디터 전체(이 호스트가 감싸는 화면 전부)가 그 위로
+    //   축소된다. union 은 각 변의 max 를 취하는 연산이다 — add(합) 로 바꾸면 navigationBars
+    //   와 ime 의 bottom 인셋이 이중 계상돼(IME 뒤에 숨은 nav bar 여백까지 더해짐) 콘텐츠가
+    //   과도하게 줄어든다. 이 결선의 회귀는 EditorInsetSingleCountGuardTest 의 ime leg
+    //   (기대 bottom 980dp / add 오구현 시 950dp)가 감시한다.
+    //   baseInsets/contentInsets 를 val 로 hoist 하는 것은 아래 imeShrinkPx 파생이 같은
+    //   union 표현식을 다시 쓰지 않고 그 결과를 그대로 재사용하도록 하기 위해서다 (SSoT — union
+    //   을 add 등으로 바꾸면 파생값도 자동으로 따라간다).
+    val baseInsets = ScaffoldDefaults.contentWindowInsets
+    val contentInsets = baseInsets.union(WindowInsets.ime)
+    val density = LocalDensity.current
+    // 호스트가 IME 로 인해 **추가로** 소비한 bottom px — EditorCanvas 의 초기 center(fit) 기준
+    //   높이가 IME 인셋 이전 측정 높이를 쓰도록 지연 람다로 하향한다(D12=B). union 은 각 변의
+    //   max 이므로 증분은 항상 0 이상이고, ime.bottom 이 systemBars.bottom 이하인 애니메이션
+    //   초입 구간에서는 0 이다 — 그 구간은 캔버스도 아직 줄지 않으므로 정합한다.
+    //   지연 람다인 이유: 이 값을 composition 에서 즉시 읽어 파라미터로 넘기면 (i) IME 슬라이드
+    //   애니메이션 프레임마다 하위 subtree 가 재구성되고 (ii) EditorCanvas 의 onSizeChanged 가
+    //   포착하는 layout 프레임과 한 프레임 어긋나는 프레임 스큐가 생겨 재-fit 이 매 프레임 도는
+    //   회귀(R35)가 재현된다. onSizeChanged 콜백 안에서 호출하면 그 프레임의 layout 과 같은
+    //   시점의 인셋 값을 읽어 스큐가 0 이 된다.
+    val imeShrinkPx: () -> Int = remember(contentInsets, baseInsets, density) {
+        { contentInsets.getBottom(density) - baseInsets.getBottom(density) }
+    }
+
     // 11. Scaffold + EditorAppBar + EditorScreen
     Scaffold(
         modifier = modifier,
-        // D7/D10 — 소프트 키보드가 뜨면 에디터 전체(이 호스트가 감싸는 화면 전부)가 그 위로
-        //   축소된다. union 은 각 변의 max 를 취하는 연산이다 — add(합) 로 바꾸면 navigationBars
-        //   와 ime 의 bottom 인셋이 이중 계상돼(IME 뒤에 숨은 nav bar 여백까지 더해짐) 콘텐츠가
-        //   과도하게 줄어든다. 이 결선의 회귀는 EditorInsetSingleCountGuardTest 의 ime leg
-        //   (기대 bottom 980dp / add 오구현 시 950dp)가 감시한다.
-        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
+        contentWindowInsets = contentInsets,
         topBar = {
             EditorAppBar(
                 displayName = currentDisplayName,
@@ -618,6 +638,7 @@ private fun EditorContent(
             onCopyAction = { activity?.handleCopyFromHost(editorViewModel) },
             onPasteAction = { activity?.handlePasteFromHost(editorViewModel) },
             onDeleteAction = { activity?.handleDeleteFromHost(editorViewModel) },
+            imeShrinkPx = imeShrinkPx,
         )
     }
 }

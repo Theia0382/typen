@@ -29,6 +29,7 @@ import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.layout.DpiConstants
+import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
@@ -124,6 +125,19 @@ class CaretFollowScrollGuardTest : BaseTest() {
     private fun contentAnchorRootY(): Float = composeTestRule
         .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
         .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero).y
+
+    /**
+     * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 화면(root) 상 실제 폭 — L15 의 배율 불변 판별자.
+     * `fetchSemanticsNode().size.width` 는 layout 단계 측정치라 조상 `graphicsLayer(scaleX=...)`
+     * 의 draw-time scale 을 반영하지 않는다([CaretFollowLatchGuardTest.contentAnchorWidth] 와
+     * 동형 사유·동일 기법 — 좌·우 두 local 점을 `localToRoot` 로 사상해 그 차분을 폭으로 쓴다).
+     */
+    private fun contentAnchorWidth(): Float {
+        val node = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR).fetchSemanticsNode()
+        val left = node.layoutInfo.coordinates.localToRoot(Offset.Zero)
+        val right = node.layoutInfo.coordinates.localToRoot(Offset(node.size.width.toFloat(), 0f))
+        return right.x - left.x
+    }
 
     private fun panToBottom(viewportRect: androidx.compose.ui.geometry.Rect, cumulativeHeightPx: Float) {
         val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
@@ -805,10 +819,10 @@ class CaretFollowScrollGuardTest : BaseTest() {
                 "(전=${viewportRectBefore.height}, 후=${viewportRectAfter.height})"
         ).that(viewportRectAfter.height.toDouble())
             .isWithin(1.0).of((viewportRectBefore.height - IME_BOTTOM_PX).toDouble())
-        // 전제(D12 무간섭) — 아직 userHasTransformed 가 false 라 이 축소 자체가 초기 center 재적용을
-        //   유발할 수 있다(D12=A, 배율 호흡 수용). IME_BOTTOM_PX 는 축소 후에도 fitScale=1 이
-        //   유지되도록 선택했다(그렇지 않으면 이 leg 의 손계산이 s=1 을 전제하는 FOLLOW-Y′ pivot
-        //   생략과 어긋난다) — 그 선택이 실제로 유효한지 여기서 직접 봉인한다.
+        // 전제(D12=B) — IME 축소는 초기 center(fit) 기준 높이(basis)를 바꾸지 않으므로 이
+        //   축소 자체는 초기 배치를 재적용하지 않는다. 따라서 fitScale 은 주입 전 그대로
+        //   유지되며, IME_BOTTOM_PX 선택과 무관하게 이 leg 의 손계산이 전제하는 s=1(FOLLOW-Y′
+        //   pivot 생략)은 basis 도입 후 더 강하게 성립한다 — 그 사실을 여기서 직접 봉인한다.
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRectAfter)
 
         val page2 = document.pages[2] as PermanentPage
@@ -829,6 +843,67 @@ class CaretFollowScrollGuardTest : BaseTest() {
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
+    // ============================================================
+    // L15 — D12=B 실 조립 종단(AC3-f). L14 하네스(hostEditor + real-node ime 주입)를 재사용해
+    //   초기 배율(CONTENT_ANCHOR 폭)이 IME 주입 전후 불변임을 잰다 — 불변식 오라클이며 forward
+    //   산식 재유도가 아니다(L14 처럼 위치를 손계산하지 않는다).
+    // ============================================================
+
+    /**
+     * [IME_BOTTOM_PX_L15] 는 L14 의 [IME_BOTTOM_PX] 보다 큰 400px 로 고른다 — 주입 후 유효
+     * viewport 기준 heightFit 이 1 미만이 되도록(전제 ②에서 직접 봉인) 해, 억제가 없으면
+     * 폭이 반드시 갈리는 조건을 만든다(L14 의 IME_BOTTOM_PX 는 반대로 fitScale=1 유지가
+     * 목적이라 이 leg 의 판별력을 주지 못한다).
+     */
+    @Test
+    fun `L15 D12=B 실 조립 종단 — ime 400px 주입 전후 초기 배율이 불변이다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        lateinit var capturedView: View
+        PageNavigationGuardHarness.hostEditor(composeTestRule) { view -> capturedView = view }
+
+        val viewportRectBefore = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        val widthBefore = contentAnchorWidth()
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(
+                capturedView,
+                WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, IME_BOTTOM_PX_L15))
+                    .setVisible(WindowInsetsCompat.Type.ime(), true)
+                    .build()
+            )
+        }
+        composeTestRule.waitForIdle()
+
+        val viewportRectAfter = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        // 전제 ① (real-node 축소) — 캔버스 viewport 높이가 주입 전 대비 정확히 ime 분
+        //   (IME_BOTTOM_PX_L15) 줄어야 D10=A 가 이 조립 위에서 성립한다(L14 전제 ① 재사용).
+        assertWithMessage(
+            "전제(real-node 축소) — ime 주입 후 viewport 높이가 주입 전 − ${IME_BOTTOM_PX_L15} 이 아니다" +
+                "(전=${viewportRectBefore.height}, 후=${viewportRectAfter.height})"
+        ).that(viewportRectAfter.height.toDouble())
+            .isWithin(1.0).of((viewportRectBefore.height - IME_BOTTOM_PX_L15).toDouble())
+
+        // 전제 ② (판별력) — 주입 후 유효 viewport 기준 heightFit 이 1 미만이어야, 억제가 없을 때
+        //   폭이 반드시 갈린다(자명 GREEN 차단). 이 leg 의 존재 이유 자체를 봉인한다.
+        val marginFactor = TransformState.MARGIN_FACTOR
+        val heightFitAfter = viewportRectAfter.height * marginFactor / PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        assertWithMessage(
+            "전제(판별력) — 주입 후 heightFit(${heightFitAfter}) 이 1.0 이상이라 억제 유무를 " +
+                "폭으로 구별하지 못한다 — IME_BOTTOM_PX_L15 를 늘려야 한다."
+        ).that(heightFitAfter.toDouble()).isLessThan(1.0)
+
+        // 오라클 — 불변식(주입 전후 CONTENT_ANCHOR 폭 동일). D12=B: 초기 center(fit) 의 기준
+        //   높이는 IME inset 이전 측정 높이이므로, 억제가 정상 동작하면 heightFitAfter < 1 이어도
+        //   실제 commit 된 배율은 주입 전 그대로다.
+        val widthAfter = contentAnchorWidth()
+        assertWithMessage(
+            "L15 D12=B — IME 주입으로 초기 배율이 재-fit 됐다(전=$widthBefore, 후=$widthAfter, " +
+                "억제가 없었다면 heightFitAfter=$heightFitAfter 만큼 폭이 줄었을 것)"
+        ).that(widthAfter.toDouble()).isWithin(1.0).of(widthBefore.toDouble())
+    }
+
     private companion object {
         /**
          * fitScale=1 유지 상한(실측 viewportH 1216 · MARGIN_FACTOR 0.92 · PAGE_HEIGHT_PX 900
@@ -838,5 +913,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
          * 전제하는 FOLLOW-Y′ 계산을 수행한다.
          */
         private const val IME_BOTTOM_PX = 200
+
+        /**
+         * L15 전용 — 실측 viewportH ≈1216 기준, 주입 후 유효 높이(≈816)의 heightFit 이 1
+         * 미만(≈0.834)이 되도록 [IME_BOTTOM_PX] 보다 크게 고른다(L15 전제 ②가 직접 재확인).
+         * L14 는 반대로 fitScale=1 **유지**가 목적이라 값을 공유하지 않는다.
+         */
+        private const val IME_BOTTOM_PX_L15 = 400
     }
 }
