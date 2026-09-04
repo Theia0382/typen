@@ -275,9 +275,10 @@ class EditorViewModel(
  } ?: AutoSaveController.noOp()
 
  /**
- * 텍스트 컨텍스트 메뉴 신호 채널 — dispatch 결과([ExecutionOutcome])에서 신호를 파생한다
- * ([applyResult] 착지점에서 매 dispatch 마다 정확 1회 [TextContextMenuController.applyOutcome]
- * 호출). Koin 등록은 없다 — 본 ViewModel 이 인스턴스를 직접 소유·합성한다.
+ * 텍스트 컨텍스트 메뉴 신호 채널 — dispatch 결과의 selection 과 outcome 에서 신호를 파생한다
+ * ([applyResult] 착지점에서 selection 대입 직후 매 dispatch 마다 정확 1회
+ * [TextContextMenuController.applyOutcome] 호출, [setDocument] 착지점에서 외부 문서 설치 1회).
+ * Koin 등록은 없다 — 본 ViewModel 이 인스턴스를 직접 소유·합성한다.
  *
  * editor Spec §13.5(Inbound) / §24.4(신호 파생·소거 규칙).
  */
@@ -783,8 +784,9 @@ class EditorViewModel(
  *
  * UndoStack / RedoStack 변동 0 (외부 설정은 사용자 mutation 이 아님). [_documentVersion] 은
  * 1 증가하여 Compose recomposition 을 트리거합니다 ([Document] 인스턴스가 새로움).
- * [_lastOutcome] 은 [ExecutionOutcome.Success] 로 reset 됩니다. [textContextMenu] 는 dismiss 되어
- * 문서 교체로 stale 해진 텍스트 메뉴 신호가 새 문서로 넘어가지 않습니다.
+ * [_lastOutcome] 은 [ExecutionOutcome.Success] 로 reset 됩니다. [textContextMenu] 신호는 주입
+ * [selection] 에서 재파생됩니다 — 비-collapsed 면 새 selection 위에 메뉴가 다시 서고(하이라이트도
+ * selection 파생이므로 정합), collapsed 면 stale Caret 1회성 신호가 소거됩니다.
  *
  * @param document 새 [Document] 인스턴스.
  * @param cursor 새 [Cursor] (보통 첫 paragraph 의 charOffset 0).
@@ -796,7 +798,7 @@ class EditorViewModel(
  _selection.value = selection
  _documentVersion.value += 1L
  _lastOutcome.value = ExecutionOutcome.Success
- textContextMenu.dismiss()
+ textContextMenu.applyOutcome(ExecutionOutcome.Success, selection)
  _pendingFormat.value = null
  // 외부 문서 install 직후 가용 상태 확정 (신규 engine = 빈 stack → false).
  sampleUndoAvailability()
@@ -944,20 +946,25 @@ class EditorViewModel(
  fun selectedText(): String = editorEngine.extractSelectedText(_document.value, _selection.value)
 
  /**
- * 텍스트 컨텍스트 메뉴를 닫고, 비-collapsed 선택이면 collapse 한다.
+ * Caret 1회성 신호를 닫고, 비-collapsed 선택이면 collapse 한다.
  *
- * element 선택 성립 전이·InputMode 전환(TextInput ↔ 그 밖) 두 site 의 단일 진입점 — 다른
- * 편집 대상으로 옮겨갈 때 이전 텍스트 선택·메뉴가 잔존하지 않도록 [deleteCurrentPage] 류
- * VM 메서드처럼 [dispatch] 를 감싼다. 이미 collapsed 면 [EditorCommand.CollapseSelection] 을
- * dispatch 하지 않는다 — Undo 기록 여부와 무관하게 무의미한 호출을 생략한다.
+ * §24.5 표의 **명시 소거 트리거(dispatch 0 경로) 전부**의 단일 진입점 — 여백 탭 · 툴바 탭
+ * 실제 전이 · element 선택 전이 · element 메뉴 신호 성립 · InputMode 전환 · back · 복사 액션
+ * 이 전부 이 메서드를 거친다("다음 dispatch"·외부 문서 설치 두 행은 파생 재계산으로 소멸하므로
+ * 이 메서드를 지나지 않는다). Selection 신호는 여기서 직접 지우지 않는다 — 비-collapsed 면
+ * [EditorCommand.CollapseSelection] 을 dispatch 해 그 결과가 [applyResult] 를 거쳐 신호를
+ * 파생 재계산(collapsed → `null`)하게 한다. 이미 collapsed 면 dispatch 하지 않는다 — Undo 기록
+ * 여부와 무관하게 무의미한 호출을 생략한다.
  *
  * editor Spec §13.5(Inbound) / §24.5(소거 트리거).
  */
  fun collapseSelectionIfActive() {
- textContextMenu.dismiss()
- if (!_selection.value.isCollapsed) {
+ val caretDismissed = textContextMenu.dismissCaret()
+ val collapseDispatched = !_selection.value.isCollapsed
+ if (collapseDispatched) {
  dispatch(EditorCommand.CollapseSelection)
  }
+ logger.debug(TAG, "selLifecycle collapseIfActive caretDismissed=$caretDismissed collapseDispatched=$collapseDispatched")
  }
 
  // ========================================
@@ -1157,7 +1164,12 @@ class EditorViewModel(
  _cursor.value = result.cursor
  _selection.value = result.selection
  _lastOutcome.value = result.outcome
- textContextMenu.applyOutcome(result.outcome)
+ textContextMenu.applyOutcome(result.outcome, result.selection)
+ logger.debug(
+ TAG,
+ "selLifecycle signal outcome=${result.outcome::class.simpleName} " +
+ "collapsed=${result.selection.isCollapsed} request=${textContextMenu.request.value}"
+ )
  logPromotionFailureIfAny(result.outcome)
  logPromotionSuccessIfAny(result.outcome, previousDocument, result.document)
  logStructuralFailureIfAny(result.outcome)

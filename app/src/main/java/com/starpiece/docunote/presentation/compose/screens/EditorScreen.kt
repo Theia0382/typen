@@ -497,7 +497,7 @@ fun EditorScreen(
 
     // 텍스트 selection + context menu 신호 collect — [cursor] 와 동형(화면이 EditorCanvas 로
     //   하향해 fragment 기하 질의의 입력 식별자로만 쓴다, P23). 메뉴 신호는
-    //   [EditorViewModel.textContextMenu] 가 dispatch outcome 에서 파생한다(P19).
+    //   [EditorViewModel.textContextMenu] 가 dispatch 결과의 selection·outcome 에서 파생한다.
     val selection by editorViewModel.selection.collectAsState()
     val textContextMenuRequest by editorViewModel.textContextMenu.request.collectAsState()
 
@@ -869,6 +869,11 @@ fun EditorScreen(
     // ============================================================================
     // 텍스트 context menu 항목 hub + 액션 hub + dismiss hub.
     //
+    // 텍스트 메뉴 신호는 selection 파생([TextContextMenuRequest.Selection] — 선택 수명과 결속) /
+    //   1회성([TextContextMenuRequest.Caret])이며, 두 신호를 닫는 경로는 전부
+    //   [EditorViewModel.collapseSelectionIfActive] 한 곳이다 — Caret 은 그 자리에서 직접
+    //   소거되고, Selection 은 selection 자체를 collapse 해 다음 결과 처리에서 재파생 소거된다.
+    //
     // 항목 hub — [resolveTextContextMenuActions] 는 [textContextMenuRequest] 종류(Selection /
     //   Caret)에 대응하는 고정 항목 목록을 산출한다(클립보드 상태와 무관 — D6 확정 변형: 항목을
     //   제거하지 않는다). 신호가 null 이면 빈 목록.
@@ -877,9 +882,12 @@ fun EditorScreen(
     //   `isActionEnabled` 로 그대로 전달된다.
     // 액션 hub — 활성 항목 tap 만 여기 도달한다(비활성은 [TextContextMenu] 내부에서 이미
     //   무시된다). Copy/Paste 를 host 결선 콜백([onCopyAction]/[onPasteAction])으로 위임 후
-    //   메뉴를 닫는다 — 복사는 dispatch 가 없어 outcome 기반 소거(P19)가 걸리지 않으므로 명시
-    //   dismiss 가 필요하다(붙여넣기는 InsertText outcome 으로도 소거되지만 멱등).
-    // dismiss hub — Popup 밖 tap 등 닫기 전용 경로. 메뉴만 닫고 selection 은 유지한다(P12).
+    //   [EditorViewModel.collapseSelectionIfActive] 를 호출한다 — 복사는 선택·메뉴가 함께
+    //   소멸하고(Compose 텍스트 필드의 `copy(cancelSelection=true)` 관례와 정합), 붙여넣기는
+    //   `InsertText` 가 이미 collapse 하므로 멱등 호출이다.
+    // dismiss hub — Popup 밖 tap 등 닫기 전용 경로. 텍스트 메뉴 호출부는 골격이
+    //   `dismissOnClickOutside = false` 라 실질 도달 경로가 아니나, 다른 소거 경로와 동일하게
+    //   [EditorViewModel.collapseSelectionIfActive] 로 결선해 규칙을 지킨다.
     // 렌더 게이트 — 위 네 hub 중 신호를 읽는 두 곳(항목 hub·활성 술어)은 원 신호(raw,
     //   [textContextMenuRequest])를 보고, 액션·dismiss hub 는 신호에 의존하지 않는다. 선택
     //   element context menu 와의 표출 상호배제는 별도 파생값([renderedTextContextMenuRequest],
@@ -902,10 +910,24 @@ fun EditorScreen(
             TextContextMenuAction.Copy -> onCopyAction()
             TextContextMenuAction.Paste -> onPasteAction()
         }
-        editorViewModel.textContextMenu.dismiss()
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "EditorScreen",
+                "selLifecycle trigger=copy inputMode=${inputMode.displayName()} " +
+                    "collapsedBefore=${selection.isCollapsed}"
+            )
+        }
+        editorViewModel.collapseSelectionIfActive()
     }
     val onTextContextMenuDismiss: () -> Unit = {
-        editorViewModel.textContextMenu.dismiss()
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "EditorScreen",
+                "selLifecycle trigger=dismiss inputMode=${inputMode.displayName()} " +
+                    "collapsedBefore=${selection.isCollapsed}"
+            )
+        }
+        editorViewModel.collapseSelectionIfActive()
     }
 
     // ============================================================================
@@ -914,18 +936,26 @@ fun EditorScreen(
     // 선택 element context menu([activeContextMenuRequest]) 또는 텍스트 메뉴 신호(raw,
     // [textContextMenuRequest])가 남아 있을 때 back 입력을 가로채 각각을 닫는다. [BackHandler]
     // 는 enabled 가 false 면 back 을 소비하지 않으므로, 둘 다 없을 때의 기존 back 동작 (Editor
-    // 이탈 등) 은 그대로 보존된다. 텍스트 메뉴는 메뉴만 닫고 selection 은 유지한다(P12 — element
-    // 메뉴와 달리 collapse 하지 않는다).
+    // 이탈 등) 은 그대로 보존된다. 텍스트 메뉴는 selection 파생이므로
+    // [EditorViewModel.collapseSelectionIfActive] 가 Caret 소거 + 비-collapsed selection collapse
+    // dispatch 를 함께 수행한다(element 메뉴와 달리 별도 dismiss API 가 없다).
     //
     // enabled 판정은 렌더 게이트 값([renderedTextContextMenuRequest], gated)이 아니라 raw 를
     //   본다 — 두 값은 진리표로 동치다: element 신호가 non-null 이면 첫 disjunct 가 이미 true 이고,
-    //   element 신호가 null 이면 gated=raw 라 둘째 disjunct 도 같다. 아래 본문의 두 dismiss 호출
-    //   ([onSelectedElementDismiss], `editorViewModel.textContextMenu.dismiss()`)은 조건 없이
-    //   항상 실행되고 dismiss 는 멱등이므로 '텍스트 신호만 남아 재표출' 도 성립하지 않는다.
+    //   element 신호가 null 이면 gated=raw 라 둘째 disjunct 도 같다. 아래 본문의 두 호출
+    //   ([onSelectedElementDismiss], `editorViewModel.collapseSelectionIfActive()`)은 조건 없이
+    //   항상 실행되고 둘 다 멱등이므로 '텍스트 신호만 남아 재표출' 도 성립하지 않는다.
     // ============================================================================
     BackHandler(enabled = activeContextMenuRequest != null || textContextMenuRequest != null) {
         onSelectedElementDismiss()
-        editorViewModel.textContextMenu.dismiss()
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "EditorScreen",
+                "selLifecycle trigger=back inputMode=${inputMode.displayName()} " +
+                    "collapsedBefore=${selection.isCollapsed}"
+            )
+        }
+        editorViewModel.collapseSelectionIfActive()
     }
 
     // ============================================================================
@@ -963,6 +993,36 @@ fun EditorScreen(
     // ============================================================================
     LaunchedEffect(selectedShapeId, selectedImageId) {
         if (selectedShapeId != null || selectedImageId != null) {
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "EditorScreen",
+                    "selLifecycle trigger=elementSelect inputMode=${inputMode.displayName()} " +
+                        "collapsedBefore=${selection.isCollapsed}"
+                )
+            }
+            editorViewModel.collapseSelectionIfActive()
+        }
+    }
+
+    // ============================================================================
+    // P60 element 메뉴 신호 성립 시 텍스트 selection·메뉴 소거 (역순 포함).
+    //
+    // P17-① 은 `selectedShapeId`/`selectedImageId` 를 key 로 하므로, element 가 **이미** 선택된
+    // 상태에서 element 컨텍스트 메뉴만 새로 여는 경로(선택 id 불변)에서는 발화하지 않는다.
+    // 또 element 메뉴가 **먼저** 표출된 뒤 텍스트를 long-press 하는 역순에서는
+    // [activeContextMenuRequest] 가 이미 non-null 이라 그 값만 key 로 삼으면 발화하지 않는다.
+    // 두 신호를 함께 key 로 잡아 어느 순서로 서든 "두 신호가 함께 서는 프레임"을 감지한다 —
+    // element 메뉴가 열리는 것은 P17-① 과 같은 부류("다른 편집 대상으로 옮겨감")다.
+    // ============================================================================
+    LaunchedEffect(activeContextMenuRequest, textContextMenuRequest) {
+        if (activeContextMenuRequest != null) {
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "EditorScreen",
+                    "selLifecycle trigger=elementMenu inputMode=${inputMode.displayName()} " +
+                        "collapsedBefore=${selection.isCollapsed}"
+                )
+            }
             editorViewModel.collapseSelectionIfActive()
         }
     }
@@ -987,6 +1047,13 @@ fun EditorScreen(
     LaunchedEffect(inputMode) {
         if (ModeSelectionGuard.shouldDeselectOnEnter(inputMode)) {
             elementControllers.deselectAll()
+        }
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "EditorScreen",
+                "selLifecycle trigger=inputMode inputMode=${inputMode.displayName()} " +
+                    "collapsedBefore=${selection.isCollapsed}"
+            )
         }
         editorViewModel.collapseSelectionIfActive()
     }

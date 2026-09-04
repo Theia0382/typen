@@ -68,7 +68,8 @@ import org.robolectric.annotation.Config
  * 하네스가 로드하는 실 폰트 자산의 Robolectric 실측이 퇴화(문자당 1px)해 벌어지는 환경 한계다.
  *
  * Planning §2.2.2 R34 규약대로 이 불성립은 AC1 ②(long-press 기점 종단)를 승격하지 않는다 — 신호는
- * [establishSelectionMenu]/[establishCaretMenu](사다리 A, `applyOutcome` 직접 주입)로 세운다.
+ * [establishSelectionMenu](사다리 A, `ExtendSelection` dispatch → selection 파생 관측)/
+ * [establishCaretMenu](사다리 A, `applyOutcome` 직접 주입 — Caret 은 정의상 파생 불가)로 세운다.
  * AC1 ②는 실기기 확인으로 남는다(자동 충족 상한 23/28).
  *
  * # Caret 갈래
@@ -128,11 +129,13 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 사다리 A — Selection 갈래. paragraph 시작으로 커서를 되돌린 뒤("page1", 5자) 문자 단위로
      * 5회 확장해([TextSelectionScreenWiringTest.extendSelectionByWord]/[TextSelectionHighlightLifecycleGuardTest]
      * 와 동형 — 실제 Home + Shift+→ 반복과 동형인 production 경로) 비-collapsed selection 을
-     * 세운다. `ExtendSelection` 은 [ExecutionOutcome.Success] 로 귀결돼 메뉴 신호를 세우지
-     * 않으므로(P19, `WordSelected` 전용), 마지막에
+     * 세운다. `ExtendSelection` 은 [ExecutionOutcome.Success] 로 귀결되지만,
      * [com.starpiece.docunote.application.viewmodel.text.TextContextMenuController.applyOutcome]
-     * 을 직접 호출해 메뉴 신호만 주입한다(성립 확실 — 선례
-     * [com.starpiece.docunote.application.viewmodel.text.TextContextMenuControllerTest]).
+     * 이 outcome 과 무관하게 비-collapsed selection 자체를 [TextContextMenuRequest.Selection] 으로
+     * 파생하므로 별도 주입이 불필요하다 — 주입을 남기면 이 헬퍼가 검증하는 것이 프로덕션 파생이
+     * 아니라 테스트 주입이 되어, 이 클래스가 소비하는 element/텍스트 메뉴 상호배제 단언의 전건이
+     * 거짓 양성이 될 수 있다. 성립 여부를 헬퍼 안에서 직접 단언해 호출자가 파생 실패를 조용히
+     * 지나치지 않게 한다.
      */
     private fun establishSelectionMenu(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(
@@ -143,7 +146,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
                 EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
             )
         }
-        editorViewModel.textContextMenu.applyOutcome(ExecutionOutcome.WordSelected)
+        assertWithMessage("ExtendSelection 5 회 후 selection 파생으로 Selection 신호가 서야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
     }
 
     /**
@@ -152,12 +156,22 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 으로 `WordAbsentCaretPlaced` 를 직접 주입한다. anchor 성립 근거(EditorCanvas 의 텍스트 메뉴
      * anchor 블록 — Caret 갈래 `resolveCaretPosition`)는 같은 하네스·qualifiers 로 이미 실증됐다
      * ([CaretViewportTransitionRemountGuardTest] 의 `CARET_CANVAS` `assertExists`).
+     *
+     * [establishSelectionMenu] 와 달리 주입을 유지한다 — Caret 신호는 정의상 collapsed selection
+     * 위에서만 서고, `WordAbsentCaretPlaced` 를 실제로 반환하는 production dispatch 경로는
+     * `SelectWordAt` 뿐이라(글자 밖 long-press) 이 하네스가 조립하는 단순 문단 fixture 로는
+     * 그 경로를 자연스럽게 재현할 수 없다 — Selection 갈래처럼 "이미 성립한 non-collapsed
+     * selection" 을 dispatch 만으로 만들 방법이 Caret 에는 없다(collapsed 는 애초에 파생 신호가
+     * 서지 않는 상태이므로).
      */
     private fun establishCaretMenu(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(
             EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.ParagraphStart, MoveGranularity.Character))
         )
-        editorViewModel.textContextMenu.applyOutcome(ExecutionOutcome.WordAbsentCaretPlaced)
+        editorViewModel.textContextMenu.applyOutcome(
+            ExecutionOutcome.WordAbsentCaretPlaced,
+            editorViewModel.selection.value
+        )
     }
 
     @Test
@@ -196,7 +210,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     @Test
-    fun `E2E-S3 copy click dispatches to host, dismisses menu, keeps selection`() {
+    fun `E2E-S3 copy click dispatches to host, dismisses menu and collapses selection`() {
         PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
         val host = RecordingTextClipboardHost().apply { canPasteResult = false }
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
@@ -212,10 +226,10 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertThat(host.pasteCalls).isEqualTo(0)
         assertWithMessage("host 가 그 EditorViewModel 인스턴스를 받아야 한다")
             .that(host.lastViewModel).isSameInstanceAs(editorViewModel)
-        assertWithMessage("복사 후 메뉴 신호가 소거돼야 한다(dismiss hub)")
+        assertWithMessage("복사 후 메뉴 신호가 소거돼야 한다(collapseSelectionIfActive hub)")
             .that(editorViewModel.textContextMenu.request.value).isNull()
-        assertWithMessage("메뉴만 닫히고 selection 은 유지돼야 한다(P12)")
-            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        assertWithMessage("복사 후 선택도 함께 collapse 돼야 한다 — 메뉴 신호는 selection 의 파생이다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
     }
 
     @Test
@@ -273,7 +287,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     @Test
-    fun `E2E-X1 element context menu hides text menu but preserves raw signal`() {
+    fun `E2E-X1 element context menu collapses text selection and clears menu signal`() {
         val shapeId = ElementId.generate()
         PageNavigationGuardHarness.startTestKoin(documentWithParagraphAndShape(shapeId))
         val host = RecordingTextClipboardHost()
@@ -287,6 +301,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
 
         // 선택 없이 element 메뉴 신호만 세운다 — selectedShapeId 는 null 이라 P17-① 미발화.
+        // P60 이 [activeContextMenuRequest]·[textContextMenuRequest] 를 함께 key 로 잡으므로
+        // element 메뉴 신호 성립만으로도 텍스트 selection·메뉴가 소거된다(순서 1).
         shapeViewModel.transformController.requestContextMenu(shapeId)
         assertWithMessage("전건 — element 메뉴 신호가 성립해야 D8=B 게이트가 렌더를 하향한다")
             .that(shapeViewModel.transformController.contextMenuRequest.value).isNotNull()
@@ -294,8 +310,37 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertDoesNotExist()
-        assertWithMessage("D8=B 게이트는 렌더만 하향한다 — 원 신호는 그대로 남아야 한다")
-            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+        assertWithMessage("P60 — element 메뉴 신호 성립이 텍스트 selection 을 collapse 해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        assertWithMessage("selection 이 collapse 되면 Selection 신호도 파생 재계산으로 소거돼야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+    }
+
+    @Test
+    fun `E2E-X1-b element menu shown first then text long-press still collapses selection`() {
+        val shapeId = ElementId.generate()
+        PageNavigationGuardHarness.startTestKoin(documentWithParagraphAndShape(shapeId))
+        val host = RecordingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val shapeViewModel = resolveShapeViewModel(store)
+
+        // 역순(P73) — element 메뉴 신호를 먼저 세운다. 이 시점엔 textContextMenuRequest 가 아직
+        // null 이라 P17-①·구형 단일-key P60 모두 미발화 조건이었을 상태다.
+        shapeViewModel.transformController.requestContextMenu(shapeId)
+        assertWithMessage("전건 — element 메뉴 신호가 먼저 서야 한다")
+            .that(shapeViewModel.transformController.contextMenuRequest.value).isNotNull()
+        composeTestRule.waitForIdle()
+
+        // 이어서 텍스트 selection 을 세운다 — element 메뉴 표출 중에도 `SelectWordAt` 갈래(여기서는
+        // 사다리 A 로 대체된 `ExtendSelection`)는 별개 갈래라 막히지 않는다(§2.4.3 순서 2).
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("P60 — effect key 확장으로 어느 순서든 element 메뉴 성립이 텍스트 selection 을 collapse 해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        assertWithMessage("selection 이 collapse 되면 Selection 신호도 파생 재계산으로 소거돼야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
     }
 
     // E2E-D1(dismiss 축 스파이크, Planning §2.2.3, 1 회 한정) — Selection 메뉴 표출 상태에서 메인 콘텐츠

@@ -7,7 +7,9 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import io.mockk.every
@@ -29,9 +31,13 @@ import org.junit.Test
  * [EditorViewModel] 의 텍스트 선택·메뉴 확장([EditorViewModel.textContextMenu] /
  * [EditorViewModel.selectedText] / [EditorViewModel.collapseSelectionIfActive]) 단위 테스트.
  *
- * T-A1: mock [EditorEngine] 이 반환하는 outcome 으로 [EditorViewModel.textContextMenu] 파생을
- * 관찰하고, [EditorViewModel.collapseSelectionIfActive] 의 dispatch 조건 분기·dismiss 위임을
- * 검증한다.
+ * T-A1: mock [EditorEngine] 이 반환하는 selection·outcome 으로 [EditorViewModel.textContextMenu]
+ * 파생을 관찰하고, [EditorViewModel.collapseSelectionIfActive] 의 dispatch 조건 분기·
+ * `dismissCaret` 위임을 검증한다.
+ *
+ * G4-e 는 guard-first 불변식 가드다 — [applyResult] 가 `outcome` 만으로 신호를 판정하던 중간
+ * 상태에서는 비-collapsed selection 위의 `Success`/`NoOp`/`OverlayAdded` outcome 이 `null` 로
+ * 그르쳐 RED 로 관측된다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelTextSelectionTest {
@@ -40,6 +46,7 @@ class EditorViewModelTextSelectionTest {
  private lateinit var initialDocument: Document
  private lateinit var initialCursor: Cursor
  private lateinit var initialSelection: Selection
+ private lateinit var nonCollapsedSelection: Selection
  private lateinit var viewModel: EditorViewModel
  private lateinit var firstPage: PermanentPage
  private val firstPageId: com.starpiece.docunote.domain.document.model.PageId
@@ -60,6 +67,10 @@ class EditorViewModelTextSelectionTest {
  val firstParagraph = firstPage.flow.paragraphs.first()
  initialCursor = Cursor(paragraphId = firstParagraph.id, charOffset = 0)
  initialSelection = Selection.collapsed(initialCursor)
+ nonCollapsedSelection = Selection(
+ anchor = Cursor(paragraphId = firstParagraph.id, charOffset = 0),
+ focus = Cursor(paragraphId = firstParagraph.id, charOffset = 3)
+ )
 
  viewModel = EditorViewModel(
  editorEngine = editorEngine,
@@ -85,7 +96,7 @@ class EditorViewModelTextSelectionTest {
 
  @Test
  fun `SelectWordAt dispatch with WordSelected outcome surfaces Selection request`() {
- stubExecute(ExecutionOutcome.WordSelected)
+ stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsedSelection)
 
  viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
 
@@ -94,11 +105,11 @@ class EditorViewModelTextSelectionTest {
 
  @Test
  fun `next dispatch clears the text context menu request`() {
- stubExecute(ExecutionOutcome.WordSelected)
+ stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsedSelection)
  viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
  assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
 
- stubExecute(ExecutionOutcome.Success)
+ stubExecute(ExecutionOutcome.Success, resultSelection = initialSelection)
  viewModel.dispatch(EditorCommand.InsertText(text = "a"))
 
  assertNull(viewModel.textContextMenu.request.value)
@@ -140,7 +151,7 @@ class EditorViewModelTextSelectionTest {
 
  @Test
  fun `collapseSelectionIfActive dismisses the Caret request without dispatch when selection collapsed`() {
- // WordAbsentCaretPlaced 는 collapsed selection 을 반환한다(D2=C) — 이 축은 dismiss() 만으로
+ // WordAbsentCaretPlaced 는 collapsed selection 을 반환한다(D2=C) — 이 축은 dismissCaret() 만으로
  // 소거되어야 하며 CollapseSelection dispatch 는 발생하면 안 된다.
  stubExecute(ExecutionOutcome.WordAbsentCaretPlaced, resultSelection = Selection.collapsed(initialCursor))
  viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
@@ -153,13 +164,73 @@ class EditorViewModelTextSelectionTest {
  }
 
  @Test
- fun `setDocument clears the text context menu request`() {
- stubExecute(ExecutionOutcome.WordSelected)
+ fun `G4-b(VM) Selection request survives a subsequent format dispatch that keeps selection`() {
+ stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsedSelection)
+ viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
+ assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
+
+ // 서식 적용은 selection 을 collapse 하지 않는다 — stub 이 같은 non-collapsed selection 을
+ // 그대로 돌려준다.
+ stubExecute(ExecutionOutcome.Success, resultSelection = nonCollapsedSelection)
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true)))
+
+ assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
+ }
+
+ @Test
+ fun `G4-e invariant -- request is null iff selection is collapsed for non-Caret outcomes`() {
+ val outcomes = listOf(
+ ExecutionOutcome.Success,
+ ExecutionOutcome.NoOp("unrelated"),
+ ExecutionOutcome.OverlayAdded(OverlayAddResult.AddedToPermanent),
+ ExecutionOutcome.WordSelected
+ )
+ for (outcome in outcomes) {
+ stubExecute(outcome, resultSelection = initialSelection)
+ viewModel.dispatch(EditorCommand.InsertText(text = "x"))
+ assertNull(
+ "outcome=$outcome collapsed=true 일 때 request 는 null 이어야 한다",
+ viewModel.textContextMenu.request.value
+ )
+
+ stubExecute(outcome, resultSelection = nonCollapsedSelection)
+ viewModel.dispatch(EditorCommand.InsertText(text = "x"))
+ assertEquals(
+ "outcome=$outcome collapsed=false 일 때 request 는 Selection 이어야 한다",
+ TextContextMenuRequest.Selection,
+ viewModel.textContextMenu.request.value
+ )
+ }
+ }
+
+ @Test
+ fun `G4-f setDocument re-derives request from injected selection`() {
+ stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsedSelection)
  viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
  assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
 
  viewModel.setDocument(initialDocument, initialCursor, initialSelection)
-
  assertNull(viewModel.textContextMenu.request.value)
+
+ viewModel.setDocument(initialDocument, initialCursor, nonCollapsedSelection)
+ assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
+ }
+
+ @Test
+ fun `G9 undo restoring a non-collapsed selection re-derives the Selection request`() {
+ stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsedSelection)
+ viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
+ assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
+
+ // 서식 적용으로 신호가 일단 다음 dispatch 를 거치되(selection 은 stub 이 collapsed 로 바꾼다),
+ stubExecute(ExecutionOutcome.Success, resultSelection = initialSelection)
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true)))
+ assertNull(viewModel.textContextMenu.request.value)
+
+ // undo 가 non-collapsed snapshot selection 을 복원한다고 stub 한다.
+ stubExecute(ExecutionOutcome.Success, resultSelection = nonCollapsedSelection)
+ viewModel.undo()
+
+ assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
  }
 }
