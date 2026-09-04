@@ -30,14 +30,26 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * 이 가드가 봉인하는 것은 "Compose 가 채택한 LayoutParams" 뿐이다 — 밖 터치가 실제로 캔버스에
  * 전달되는지는 실기기 판정면의 몫이다.
  *
- * **세 단언의 판별력은 균일하지 않다.** `PopupProperties` 가 노출하는 boolean 파라미터
- * `focusable` · `dismissOnBackPress` · `dismissOnClickOutside` · `clippingEnabled` 4 개를
- * 전수 뒤집어 `flags` 변화를 관측한 결과, `focusable` 만 `FLAG_NOT_FOCUSABLE`(해당 단언)을
- * 뒤집었고 나머지 세 파라미터는 이 두 flag 어느 쪽도 뒤집지 않았다(`dismissOnBackPress` ·
- * `dismissOnClickOutside` 는 flags 무변화, `clippingEnabled` 는 `FLAG_LAYOUT_NO_LIMITS` 만
- * 토글). 따라서 `FLAG_NOT_TOUCH_MODAL` · `FLAG_WATCH_OUTSIDE_TOUCH` 두 단언은 현재 프로덕션
- * knob 전수로는 뒤집을 변이가 없는 **문서화 단언**(Compose Popup 프레임워크가 고정 산출하는
- * 값에 대한 회귀 기록)이고, `FLAG_NOT_FOCUSABLE` 단언만 `focusable` 변이로 판별력이 실증됐다.
+ * **세 단언의 판별력은 균일하지 않다.** `PopupProperties` 생성자가 노출하는 파라미터 전 7 개 —
+ * boolean 6 개(`focusable` · `dismissOnBackPress` · `dismissOnClickOutside` ·
+ * `excludeFromSystemGesture` · `clippingEnabled` · `usePlatformDefaultWidth`) + enum 1 개
+ * (`securePolicy`) — 를 하나씩 뒤집어 채택된 `flags` 를 관측한 결과는 아래와 같다. 기준값은
+ * `0b1000001000000000000000000`(`FLAG_HARDWARE_ACCELERATED` + `FLAG_WATCH_OUTSIDE_TOUCH`).
+ *
+ * | 변이 | flags 델타 |
+ * |------|-----------|
+ * | `focusable = false` | `FLAG_NOT_FOCUSABLE`(bit 3) 추가 |
+ * | `clippingEnabled = false` | `FLAG_LAYOUT_NO_LIMITS`(bit 9) 추가 |
+ * | `securePolicy = SecureOn` | `FLAG_SECURE`(bit 13) 추가 |
+ * | `dismissOnBackPress = false` | 없음 |
+ * | `dismissOnClickOutside = false` | 없음 |
+ * | `excludeFromSystemGesture = false` | 없음 |
+ * | `usePlatformDefaultWidth = true` | 없음 |
+ *
+ * 즉 `FLAG_NOT_FOCUSABLE` 단언만 `focusable` 변이로 판별력이 실증됐고, `FLAG_NOT_TOUCH_MODAL`
+ * (어느 변이에서도 미설정) · `FLAG_WATCH_OUTSIDE_TOUCH`(어느 변이에서도 설정) 두 단언은 프로덕션이
+ * 조정할 수 있는 파라미터 전수로도 뒤집을 변이가 없는 **문서화 단언**(Compose Popup 프레임워크가
+ * 고정 산출하는 값에 대한 회귀 기록)이다.
  *
  * @see AnchoredContextMenuPopup PopupProperties 설정 지점
  * @see SelectedElementContextMenuPopupPlumbingProbeTest 경로 B 관측 규약의 출처
@@ -91,17 +103,18 @@ class TextContextMenuPopupFlagsGuardTest : BaseTest() {
 
         assertWithMessage(
             "[문서화 단언] FLAG_NOT_TOUCH_MODAL 이 서 있다 — 모달 밖 터치가 하위 window 로" +
-                " 전달되지 않는다. 프로덕션 PopupProperties 의 boolean 4개(focusable ·" +
-                " dismissOnBackPress · dismissOnClickOutside · clippingEnabled) 중 이 flag 를" +
-                " 뒤집는 knob 은 없다 — 값이 바뀌면 Compose Popup 프레임워크의 flags 산출 자체가" +
-                " 바뀐 것이다 (flags=${flags.toString(2)})"
+                " 전달되지 않는다. 프로덕션이 조정 가능한 PopupProperties 파라미터 전수" +
+                " (boolean 6 개 + securePolicy) 중 이 flag 를 뒤집는 knob 은 없다 — 값이 바뀌면" +
+                " Compose Popup 프레임워크의 flags 산출 자체가 바뀐 것이다" +
+                " (flags=${flags.toString(2)})"
         ).that(flags and WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL).isEqualTo(0)
 
         assertWithMessage(
             "[문서화 단언] FLAG_WATCH_OUTSIDE_TOUCH 가 서 있지 않다 — 밖 터치 dismiss 트리거를" +
-                " 수신하지 못한다. 프로덕션 PopupProperties 의 boolean 4개 중 이 flag 를 뒤집는" +
-                " knob 은 없다 — 값이 바뀌면 Compose Popup 프레임워크의 flags 산출 자체가 바뀐" +
-                " 것이다 (flags=${flags.toString(2)})"
+                " 수신하지 못한다. 프로덕션이 조정 가능한 PopupProperties 파라미터 전수" +
+                " (boolean 6 개 + securePolicy) 중 이 flag 를 뒤집는 knob 은 없다 — 값이 바뀌면" +
+                " Compose Popup 프레임워크의 flags 산출 자체가 바뀐 것이다" +
+                " (flags=${flags.toString(2)})"
         ).that(flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH).isNotEqualTo(0)
 
         assertWithMessage(
