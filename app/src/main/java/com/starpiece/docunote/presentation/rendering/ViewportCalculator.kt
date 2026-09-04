@@ -212,14 +212,22 @@ interface ViewportCalculator {
      * viewport 0 / height 이라 [TransformState.pageVerticalCenterOffsetY] (목표점 = pivot) 와 달리
      * pivot 항이 소거되지 않는다.
      *
-     * 정렬 결과와 [constrainTransform] 의 관계는 **3갈래**다(CLAMP-FREE 불변식) — ① **항등**:
-     * clamp 밴드가 공집합이 아닌(비-degenerate) regime 이고 밴드가 문서 양끝 여백 안이면
-     * 정렬값이 clamp 밴드 안에 들어 clamp 가 항등이다. ② **여백 흡수**: 같은 regime 이나 밴드가
-     * 문서 첫/끝 줄에 가까우면 clamp 가 실제로 개입해 여백만 문서 경계에 흡수되고, caret 은
-     * (축소된 여백 또는 여백 없이) 여전히 가시하며 잘리지 않는다. ③ **상수 대입**: clamp 밴드가
-     * 공집합인 degenerate regime 이면 [constrainTransform] 이 세로 중앙 수렴 상수
-     * ([TransformState.pageVerticalCenterOffsetY])를 전면 대입한다 — 이 regime 은 문서 전체가
-     * 가시라 시각 결함이 아니며, 정렬은 항상 이 흡수를 겪는다.
+     * 정렬 결과와 [constrainTransform] 의 관계는 **3갈래**다(CLAMP-FREE 불변식) — 분기 경계는
+     * [constrainTransform] 의 두 순차 판별식으로 정해진다: 먼저 `cumulative < viewportHeightPx`
+     * (raw 갈래, scale 무관, `ViewportManager.kt:306`), 아니면 `scale · cumulative <
+     * viewportHeightPx`(clamp 밴드 공집합과 동치, `ViewportManager.kt:314`). ③ **상수 대입**:
+     * 이 둘 중 하나라도 참이면(`cumulative < viewportHeightPx` **또는** `scale · cumulative <
+     * viewportHeightPx`) [constrainTransform] 이 세로 중앙 수렴 상수
+     * ([TransformState.pageVerticalCenterOffsetY])를 전면 대입한다 — 정렬은 항상 이 흡수를
+     * 겪는다. 전량 가시 단정은 `scale · cumulative ≤ viewportHeightPx` 구간에 한정된다;
+     * `cumulative < viewportHeightPx ∧ scale > viewportHeightPx / cumulative` 구간(raw 갈래인데
+     * 확대로 가시 높이가 cumulative 보다 작아진 경우)은 문서 일부가 화면 밖에 남고 정렬도 상수로
+     * 고정돼 이동할 수 없는 별개의 미해소 사안이다(ADR-0076). ①·② 는 그 여집합
+     * (`cumulative ≥ viewportHeightPx ∧ scale · cumulative ≥ viewportHeightPx`)에서만 성립한다.
+     * ① **항등**: 그 여집합에서 추가로 밴드가 문서 양끝 여백 안(`bandTop ≥ p ∧ bandBottom ≤
+     * cumulative − p`)이면 정렬값이 clamp 밴드 안에 들어 clamp 가 항등이다. ② **여백 흡수**:
+     * 같은 여집합이나 밴드가 문서 첫/끝 줄에 가까우면 clamp 가 실제로 개입해 여백만 문서 경계에
+     * 흡수되고, caret 은 (축소된 여백 또는 여백 없이) 여전히 가시하며 잘리지 않는다.
      *
      * @param document 대상 [Document].
      * @param pageId 밴드가 속한 [PageId].

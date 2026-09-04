@@ -497,11 +497,13 @@ class ViewportManagerTest : BaseTest() {
 
     /**
      * T6-Y — 단일 페이지 진입 fit-whole offsetY (세로 중앙) 가 중앙 수렴으로 보존된다.
-     * cumulative (= 단일 첫 페이지) < visibleHeightPx 이면 Y 는 `(firstPage − viewportH)/2`
-     * 세로 중앙으로 수렴하며, 입력 offsetY 와 무관하게 동일 결과 (scale 무관 중앙성).
+     * 판정 = cumulative < raw viewportH (`ViewportManager.kt:306`, scale 무관). 입력 offsetY 와
+     * 무관하게 동일 결과 (중앙성).
      *
-     * viewport 2000×1000, scale = 0.5: cumulative 1870.87 < visibleH 2000 → 세로 중앙
-     * 수렴 435.43. 입력 offsetY 를 임의로 바꿔도 같은 값.
+     * viewport 2000×1000, scale = 0.5, 단일 A4 cumulative 1870.87: raw 판정 1870.87 < 1000 은
+     * 거짓이라 degenerate 갈래(min 500 > max 370.866, `ViewportManager.kt:314`)를 경유해 문서
+     * 전체 세로 중앙 `(cumulative − viewportH)/2` = 435.43 으로 수렴한다 (단일 페이지라
+     * cumulative == firstPage 이므로 리터럴 435.43307 는 불변이지만, 그 불변은 우연이다).
      */
     @Test
     fun `constrainTransform preserves vertical center for single page entry`() {
@@ -1508,21 +1510,25 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * T8 교차검증 — [TransformState.pageVerticalCenterOffsetY] (pageTop=0) 와
-     * [constrainTransform] 의 중앙 수렴 regime 산출값이 동치임을 봉인 (DP9, §2.3.2). clamp 본문
-     * (`ViewportManager.kt:299`) 은 그대로 두고(C6), 두 production 경로를 직접 대조한다.
+     * T8 교차검증 — clamp 본문이 `pageVerticalCenterOffsetY`(`TransformState.pageVerticalCenterOffsetY`)
+     * 로 위임하므로(D8), 두 production 경로 — 이 위임 함수를 cumulative 인자로 직접 호출한 값과
+     * [constrainTransform] 의 중앙 수렴 regime 산출값 — 을 대조한다 (`ViewportManager.constrainTransform`
+     * 의 세로 수렴 갈래, §2.3.2). 독립 손계산 리터럴로 replica 오라클을 배제한다: 단일 A4
+     * dpi160 cumulative 1870.8661px, viewport 높이 2500 → (1870.8661 − 2500)/2 = **−314.567**
+     * (단일 페이지라 firstPage == cumulative 이나, 이는 우연 — expected 산출은 cumulative 를
+     * 직접 사용한다).
      */
     @Test
     fun `pageVerticalCenterOffsetY at pageTop zero matches constrainTransform vertical center convergence`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 2500)
-        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(
+        val cumulativeContentHeightPx = viewportManager.computeCumulativeContentHeightPx(
             document = document,
             dpi = CoordinateSystem.DEFAULT_DPI
         )
         val expected = TransformState.pageVerticalCenterOffsetY(
             pageTopPx = 0f,
-            pageHeightPx = firstPageHeightPx,
+            pageHeightPx = cumulativeContentHeightPx,
             viewportHeightPx = viewportSize.height.toFloat()
         )
 
@@ -1534,6 +1540,9 @@ class ViewportManagerTest : BaseTest() {
         )
 
         assertThat(kotlin.math.abs(constrained.offsetY - expected)).isLessThan(0.01f)
+        // 독립 손계산 리터럴 — expected 가 pageVerticalCenterOffsetY 오구현과 함께 이동해도
+        // 이 단언은 계속 실측한다.
+        assertThat(kotlin.math.abs(constrained.offsetY - (-314.567f))).isLessThan(0.01f)
     }
 
     // ==============================
@@ -1682,7 +1691,7 @@ class ViewportManagerTest : BaseTest() {
      * 봉인한다.
      */
     @Test
-    fun `computeBringIntoViewTransform returns same instance when band fully visible`() {
+    fun `computeBringIntoViewTransform returns same instance when band is inside padded band`() {
         val document = buildThreePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1000)
         val band = bandPx(300f, 320f)
@@ -1926,12 +1935,12 @@ class ViewportManagerTest : BaseTest() {
     /**
      * ⑫″ **CLAMP-FREE 불변식 분기 (ii) — 여백 흡수**(§2.2.3) — 문서 첫/끝 줄에 가까운 밴드는
      * D9 여백 반영 raw 정렬값이 clamp 밴드를 벗어나고, clamp 가 여백만 문서 경계에 흡수한다.
-     * (a) 는 [stays clamp free …] 구 (a) fixture(page0 [50,70])를 그대로 재사용한다 — 위 이탈
-     * raw = bandTop − p = 50 − 100 = **−50** < minOffsetY(0) → clamp 흡수 **0**(여백 없이 문서
-     * 최상단에 가시, 잘리지 않는다). (b) 는 구 (f) fixture(page2 [1850,1868])를 재사용한다 —
-     * 아래 이탈 raw = bandBottom + p − viewportH = 1868+1870.866(pageTop 3741.732 가산 후 실제
-     * bandBottom 5609.732) + 100 − 1000 = **4709.732** > maxOffsetY(4612.598) → clamp 흡수
-     * **4612.598**.
+     * (a) 는 `stays clamp free across legal starts and eviction directions` 구 (a)
+     * fixture(page0 [50,70])를 그대로 재사용한다 — 위 이탈 raw = bandTop − p = 50 − 100 =
+     * **−50** < minOffsetY(0) → clamp 흡수 **0**(여백 없이 문서 최상단에 가시, 잘리지 않는다).
+     * (b) 는 구 (f) fixture(page2 [1850,1868])를 재사용한다 — 아래 이탈
+     * raw = bandBottom + p − viewportH = (1868 + pageTop 3741.732) + 100 − 1000 =
+     * 5609.732 + 100 − 1000 = **4709.732** > maxOffsetY(4612.598) → clamp 흡수 **4612.598**.
      */
     @Test
     fun `computeBringIntoViewTransform absorbs padding into document boundary when band is near document edge`() {
@@ -1959,7 +1968,7 @@ class ViewportManagerTest : BaseTest() {
      * cumulative content height 와 정확히 같을 때, 결과가 `maxOffsetY`(=cumulative − viewportH,
      * scale 1) 와 같다. D9 여백 반영 후 raw 정렬값(`bandBottom + p − viewportH`)은 `maxOffsetY`
      * 를 100px 넘어서므로, 이 값은 더 이상 경계 등호 접촉이 아니라 clamp 가 여백을 문서 경계에
-     * 흡수하는 CLAMP-FREE 분기 (ii)(§2.7.3 (e))의 사례다(리터럴은 우연히 불변).
+     * 흡수하는 CLAMP-FREE 분기 (ii)(§2.7.3 ⑫″ · §2.2.5 E-e)의 사례다(리터럴은 우연히 불변).
      */
     @Test
     fun `computeBringIntoViewTransform matches maxOffsetY when band bottom equals cumulative height`() {
@@ -1995,15 +2004,16 @@ class ViewportManagerTest : BaseTest() {
      * "여백 밴드 안 · 퇴화 밴드 상수 흡수 · 문서 경계 여백 흡수" 세 무동작 사유 중 두 번째를
      * 직접 실측한다) — 2페이지 A4 dpi160·vp 2000×1000·s 0.25(퇴화, `s·cumulative 935.433 <
      * viewportH 1000`)에서 `base = constrainTransform(임의 offsetY)` 는 D8 수렴 상수
-     * `(cumulative − viewportH)/2 = 1370.866` 로 떨어진다. 밴드 = page0 `[0, 20]`(T7 ⑤ 와 같은
-     * fixture 관용구) — 여백 밴드 유도: `visibleTop = (0 − 500·0.75)/0.25 + 1370.866 =
+     * `(cumulative − viewportH)/2 = 1370.866` 로 떨어진다. 밴드 = page0 `[0, 20]`(⑤ 의 D9
+     * 이전 fixture `[0,20]` 을 재사용 — ⑤ 자신은 `[300,320]` 으로 재배치됐다) — 여백 밴드
+     * 유도: `visibleTop = (0 − 500·0.75)/0.25 + 1370.866 =
      * −129.134`, `visibleH = 4000`, `p = 400` → inset `[270.866, 3470.866]` → `bandTop 0 <
      * 270.866` 이라 **술어는 "밖"**(D9=A 이후 통상 "밖" 이 되는 축소 regime 의 실사례)이지만,
      * raw 정렬값 `1370.866 + (0 − 270.866) = 1100.0` 이 [constrainTransform] 의 퇴화 분기(clamp
      * 밴드 공집합)를 지나며 D8 수렴 상수로 다시 흡수돼 `base` 와 정확히 같다 — 무동작의 근거가
      * 술어(D9=B 라면 "가시")가 아니라 **clamp 상수 흡수**임을 3면(리터럴·구조 동등·술어 "밖")으로
      * 봉인한다. `result` 는 `TransformState.copy` 를 경유하므로 `===` 가 아니라 `==`([TransformState]
-     * data class 구조 동등)로 비교한다 — [EditorCanvas.kt:738] `if (target == base)` 규칙 6 판정과
+     * data class 구조 동등)로 비교한다 — `EditorCanvas.kt:738` `if (target == base)` 규칙 6 판정과
      * 1:1 대응.
      */
     @Test
