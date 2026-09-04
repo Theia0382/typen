@@ -2790,7 +2790,9 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 
 ### 18.7 별도 window 표면의 focus 무보유 [계약]
 
-편집 화면이 여는 **별도 window 표면**(컨텍스트 메뉴 Popup)은 focus 를 갖지 않는다. IME 기본 focus 소유자(§18.1)와 문서 키 라우팅(§18.4)은 Activity window **안에서만** 성립하므로, focus 를 갖는 sub-window 는 IME 타깃과 키 배달 대상을 그 window 밖으로 옮겨 §18.3 의 불변식을 우회 불가능하게 깨뜨린다 — §18.1·§18.2 의 재획득·양보 장치는 화면 안 요소 사이의 focus 만 보므로 window 간 이전을 구제하지 못한다. 이 규칙은 표면 종류를 가리지 않고 골격 1 벌 전체에 적용된다.
+컨텍스트 메뉴 공용 계층(`AnchoredContextMenuPopup`)이 여는 **별도 window 표면**은 focus 를 갖지 않는다. IME 기본 focus 소유자(§18.1)와 문서 키 라우팅(§18.4)은 Activity window **안에서만** 성립하므로, focus 를 갖는 sub-window 는 IME 타깃과 키 배달 대상을 그 window 밖으로 옮겨 §18.3 의 불변식을 우회 불가능하게 깨뜨린다 — §18.1·§18.2 의 재획득·양보 장치는 화면 안 요소 사이의 focus 만 보므로 window 간 이전을 구제하지 못한다. 이 규칙은 계층을 공유하는 텍스트·element 두 호출부를 가리지 않고 골격 1 벌 전체에 적용된다.
+
+본 절의 적용 대상은 그 공용 계층이 여는 표면에 한정된다. 편집 화면이 여는 그 밖의 별도 window 표면(AppBar 드롭다운 등)은 본 절의 대상이 아니다 — 그 표면이 focus 를 가져가는 구간은 §18.1 이 관할하며, 표면이 닫혀 focus 를 놓으면 양보 신호가 0 인 조건에서 IME 기본 focus 소유자가 재획득으로 focus 를 되찾는다.
 
 표면이 focus 를 갖지 않으므로 back 키도 표면에 배달되지 않는다 — back 은 Activity 로 흘러 편집 화면의 back 처리가 소비한다. 따라서 표면의 **소거 권한은 표면 자신이 아니라 앱 상태가 소유한다**(§24.5); 표면이 밖 tap 으로 자기 자신을 닫을지 여부만 호출부가 명시하는 축으로 남는다(§24.4 Popup 속성 계약).
 
@@ -3372,18 +3374,18 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 | 트리거 | 처분 |
 |---|---|
-| **다음 dispatch** | §24.4 파생 규칙의 **재계산**으로 처분된다. selection 을 collapse 시키는 명령(글자 tap `MoveCursor` · 타이핑·붙여넣기 `InsertText`)에서는 신호가 `null` 로 소멸하고, selection 을 **보존**하는 명령(툴바 서식 `ApplyTextFormat` · 스트로크 추가 `AddOverlay` · 히트 실패 `NoOp`)에서는 `Selection` 신호가 그대로 **유지**된다 — 하이라이트가 남는 동안 메뉴도 남는다. Undo / Redo 는 복원된 selection 을 따라 재파생되므로, 비-collapsed selection 이 복원되면 메뉴도 함께 다시 선다. collapsed 상태에서 `WordAbsentCaretPlaced` 가 아닌 결과가 오면 `Caret` 신호는 소멸한다 |
+| **다음 dispatch** | §24.4 파생 규칙의 **재계산**으로 처분된다. selection 을 collapse 시키는 결과(글자 tap `MoveCursor` · 타이핑·붙여넣기 `InsertText` 의 성공)에서는 신호가 `null` 로 소멸하고, selection 을 **보존**하는 결과(툴바 서식 `ApplyTextFormat` · 스트로크 추가 `AddOverlay` 의 성공 · 무변동 종료 `NoOp` — 히트 실패 등)에서는 `Selection` 신호가 그대로 **유지**된다 — 하이라이트가 남는 동안 메뉴도 남는다. Undo / Redo 는 복원된 selection 을 따라 재파생되므로, 비-collapsed selection 이 복원되면 메뉴도 함께 다시 선다. collapsed 상태에서 `WordAbsentCaretPlaced` 가 아닌 결과가 오면 `Caret` 신호는 소멸한다 |
 | **여백 tap** (페이지 밖) | 입력 어댑터가 페이지 히트 실패 갈래에서 **조건 없이** `collapseSelectionIfActive()` 를 호출한다. 이 갈래는 `MoveCursor` 를 dispatch 하지 않으므로 파생 재계산이 일어나지 않으며, 명시 호출이 없으면 선택과 메뉴가 그대로 남는다 |
 | **본문 텍스트 위 tap** | 그 tap 이 내는 `MoveCursor` 가 selection 을 collapse 시키고, 그 결과의 파생 재계산이 신호를 소멸시킨다("다음 dispatch" 행과 같은 경로다) |
 | **back** | `collapseSelectionIfActive()` 를 호출한다. back 은 텍스트 메뉴 신호 또는 선택 element 메뉴 신호가 있을 때만 소비되므로, 둘 다 없을 때의 기존 back 동작은 보존된다. 텍스트 메뉴에는 별도 dismiss API 가 없다 — 메뉴가 선택의 파생이므로 선택을 접는 것이 곧 메뉴를 닫는 것이다 |
-| **복사 항목 tap** | 액션 실행 후 `collapseSelectionIfActive()` 를 호출한다 — 선택과 메뉴가 **함께** 소멸한다 |
+| **메뉴 항목 tap** | 액션 실행 후 항목 종류를 **가리지 않고** `collapseSelectionIfActive()` 를 호출한다 — 복사는 선택과 메뉴가 **함께** 소멸하고, 붙여넣기는 `InsertText` 가 이미 selection 을 collapse 시키므로 멱등 호출이다 |
 | **툴바 탭 전환** | 탭 패널이 **실제 탭 전이**에서만 올리는 콜백(같은 탭 재-tap 은 미발화)을 화면이 받아 `collapseSelectionIfActive()` 를 호출한다. 탭 전환은 `InputMode` 를 바꾸지 않으므로 모드 전환 트리거가 덮지 못하는 축이다. 이 콜백은 탭 패널 공개 컴포저블의 **필수 파라미터**(기본값 없음)다 — §18.2 공개 파라미터 계약과 같은 이유(기본값을 두면 호출부의 배선 누락이 컴파일을 통과해 소거가 조용히 끊긴다) |
 | **element 선택 전이** | 도형·이미지 선택이 성립하면 `collapseSelectionIfActive()` 를 호출한다 — 텍스트 메뉴 신호와 element 메뉴 신호가 동시에 non-null 로 지속하는 상태를 만들지 않는다 |
 | **element 메뉴 신호 성립** | 선택 element 컨텍스트 메뉴 신호가 서면 `collapseSelectionIfActive()` 를 호출한다. 감지는 두 신호를 **함께** key 로 삼아 순서 무관이다 — element 가 이미 선택된 채 메뉴만 새로 열리는 경로(선택 전이 없음)와, element 메뉴가 먼저 뜬 뒤 텍스트를 long-press 하는 역순 경로를 모두 덮는다. 규칙의 무결성을 element 팝업의 밖 tap 자기 소거라는 부수 효과에 의존시키지 않는다 |
 | **`InputMode` 전환** | 전환 **방향 불문** `collapseSelectionIfActive()` 를 호출한다. 실행층이 모드 무관이므로(§24.1) 비-`TextInput` 모드에서 만들어진 보이지 않는 선택이 `TextInput` 복귀 시 메뉴와 함께 나타나는 상태를 막기 위해 돌아올 때도 소거한다 |
 | **외부 문서 설치** | `setDocument` 가 주입된 selection 으로 신호를 **재파생**한다 — 주입 selection 이 collapsed 면 신호는 `null` 이 되어 stale 신호가 새 문서로 넘어가지 않고, 비-collapsed 면 그 선택의 파생으로 메뉴가 선다(하이라이트도 같은 선택의 파생이므로 두 표시물이 어긋나지 않는다). §11.2 의 세 진입점 공통 위임 대상이다 |
 
-`EditorViewModel.collapseSelectionIfActive()` 는 위 표의 **명시 소거 트리거(dispatch 0 경로) 전부**의 **단일 진입점**이다 — 여백 tap · back · 복사 항목 · 툴바 탭 전환 · element 선택 전이 · element 메뉴 신호 성립 · `InputMode` 전환이 모두 이 메서드를 거친다. 동작은 두 단계다: `Caret` 1 회성 신호를 닫고(`dismissCaret` — 현 신호가 `Caret` 일 때만 닫히므로 `Selection` 신호를 건드릴 수 없다), selection 이 비-collapsed 일 때만 `EditorCommand.CollapseSelection` 을 dispatch 한다. `Selection` 신호는 이 메서드가 직접 지우지 않는다 — 그 dispatch 결과의 파생 재계산(§24.4)으로 소멸한다. 표의 "다음 dispatch"·"본문 텍스트 위 tap"·"외부 문서 설치" 세 행은 파생 재계산으로 처분되므로 이 메서드를 지나지 않는다.
+`EditorViewModel.collapseSelectionIfActive()` 는 위 표의 **명시 소거 트리거(dispatch 0 경로) 전부**의 **단일 진입점**이다 — 여백 tap · back · 메뉴 항목 tap · 툴바 탭 전환 · element 선택 전이 · element 메뉴 신호 성립 · `InputMode` 전환이 모두 이 메서드를 거친다. 동작은 두 단계다: `Caret` 1 회성 신호를 닫고(`dismissCaret` — 현 신호가 `Caret` 일 때만 닫히므로 `Selection` 신호를 건드릴 수 없다), selection 이 비-collapsed 일 때만 `EditorCommand.CollapseSelection` 을 dispatch 한다. `Selection` 신호는 이 메서드가 직접 지우지 않는다 — 그 dispatch 결과의 파생 재계산(§24.4)으로 소멸한다. 표의 "다음 dispatch"·"본문 텍스트 위 tap"·"외부 문서 설치" 세 행은 파생 재계산으로 처분되므로 이 메서드를 지나지 않는다.
 
 신호를 지우는 API 를 `Caret` 한정으로 좁히는 것이 규칙의 구조적 보증이다 — 비-collapsed selection 위에서 `Selection` 신호만 지우는 금지 상태가 공개 API 로는 **표현 불가능**해진다. selection 을 직접 대입하지 않고 명령을 경유하는 것은 §1.3 dispatch SSoT 를 지키기 위함이며, `CollapseSelection` 이 별도 명령으로 존재하는 이유가 여기에 있다(`MoveCursor(Coordinate)` 는 좌표를 요구하고 element tap 지점은 텍스트 히트가 아니다).
 
