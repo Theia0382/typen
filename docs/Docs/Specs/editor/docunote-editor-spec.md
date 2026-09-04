@@ -1976,7 +1976,7 @@ enum class MoveGranularity { Character, Word, Line, Paragraph, Page }
 
 셋째는 `installRecoveredDocument(sourceKey, document, cursor, selection): Boolean` — 저장 실패 복구 스냅샷을 편집 세션에 주입하는 진입로입니다(§21.4). 두 축이 각각 앞의 둘과 갈라집니다. **멱등 가드 축은 `installDocument` 와 공유**합니다 — 같은 `installedSourceKey` 를 판별에 쓰므로, Activity 재생성으로 재호출돼도 세션 편집분이 스냅샷 당시 구 상태로 되감기지 않습니다(가드 발동 시 호출자는 `adoptRelayout` 폴백). **dirty 축은 `adoptRelayout` 과 동일**합니다 — `markInstalled` 를 호출하지 않아 `setDocument` 가 올린 `documentVersion` 증가가 그대로 dirty 로 남고, 표준 자동 저장이 복구본을 본 파일에 영속화합니다. 복구 스냅샷은 디스크 본 파일에 존재하지 않는 문서라 "로드본 = 저장된 상태" 전제가 성립하지 않기 때문입니다. cursor 는 복구본과 화면 직전 상태의 문단 집합이 다를 수 있어 호출자가 새로 산출해 전달합니다.
 
-세 진입점의 공통 위임 대상인 `setDocument` 는 텍스트 컨텍스트 메뉴 신호를 dismiss 합니다 — 문서 교체로 stale 해진 신호가 새 문서로 넘어가지 않습니다 (소거 트리거 전량은 §24.5).
+세 진입점의 공통 위임 대상인 `setDocument` 는 주입된 selection 에서 텍스트 컨텍스트 메뉴 신호를 재파생하고 `Caret` 1 회성 신호를 소거합니다 — 문서 교체로 stale 해진 신호가 새 문서로 넘어가지 않습니다 (파생 규칙은 §24.4, 소거 트리거 전량은 §24.5).
 
 ```kotlin
 class EditorViewModel(
@@ -2591,7 +2591,7 @@ data class CursorPolicy(
 | `EditorCommand` sealed interface — Insert / Delete / Format / AddOverlay / RemoveOverlay / ReplaceOverlay / 페이지 나누기·합치기·삭제·설정 변경 등 사용자 의도의 전 변형 | 모든 모델 mutation 의 유일한 입력 표면 (§1.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
 | `EditorViewModel.dispatch(command)` | 단일 명령 dispatch 진입점 — 모든 사용자 mutation 이 경유하는 SSoT (§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
 | `EditorCommand.SelectWordAt(pageId, pointPageLocal)` / `EditorCommand.CollapseSelection` | 지점 기반 단어 선택 / selection collapse — 텍스트 선택 표면의 두 명령 어휘 (§24.1 · §24.5). 둘 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` |
-| `EditorViewModel.textContextMenu` / `EditorViewModel.selectedText()` / `EditorViewModel.collapseSelectionIfActive()` | 텍스트 컨텍스트 메뉴 신호 채널(dispatch outcome 파생·소거) / 선택 텍스트 질의(복사 소스) / 메뉴 dismiss + 조건부 collapse dispatch 의 단일 진입점 (§24.4 · §24.2 · §24.5) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` |
+| `EditorViewModel.textContextMenu` / `EditorViewModel.selectedText()` / `EditorViewModel.collapseSelectionIfActive()` | 텍스트 컨텍스트 메뉴 신호 채널(dispatch 결과의 **selection·outcome** 파생·소거) / 선택 텍스트 질의(복사 소스) / `Caret` 1 회성 신호 소거 + 조건부 collapse dispatch — **명시 소거 트리거 전량**(§24.5)의 단일 진입점 (§24.4 · §24.2 · §24.5) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` |
 
 ---
 
@@ -2713,6 +2713,8 @@ data class CursorPolicy(
 | [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 선택 하이라이트 렌더의 전용 레이어 귀속과 화면 엔진 세대 결속 — 렌더 파이프라인 편입 배제 | §24.3 전체(전용 레이어 귀속 · 화면 `LayoutEngine` 인스턴스 질의 · Z 슬롯 · `TextInput` 결합)와 §24.4 의 동일 엔진 인스턴스 불변식의 근거 — 파이프라인 편입은 PDF·썸네일 매체까지 하이라이트를 번지게 하고, ViewModel 보유 엔진으로의 질의는 재생성 세션에서 글자·caret 과 다른 줄바꿈 격자를 낳는다 |
 | [ADR-0073](/Docs/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재) | 단어 경계 산식의 플랫폼 BreakIterator 위임 — 직전 세그먼트 fallback 구제 경로 정정 재등재 | §24.1 의 `WordBoundaryResolver` 가 단어 경계를 자체 구현하지 않고 `java.text.BreakIterator.getWordInstance` 에 위임하는 근거이자, 4 항 직전 세그먼트 fallback 이 구제하는 상황(단어 뒤 공백·구두점 세그먼트 위 long-press — 지점→offset 역매핑이 floor 산식이므로 offset 은 그 세그먼트 시작에 놓인다)의 근거 — 제품의 결정론적 시각 일관성 규범이 렌더축만 규정하고 분절축을 규정한 적이 없다는 사실 위에서, `Locale.ROOT` 고정으로 줄이되 없애지는 못하는 구현 간 편차를 수용한다. 선택 범위는 영속 상태가 아니므로 `.dnote` 결과를 바꾸지 않는다 |
 | [ADR-0074](/Docs/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택) | 텍스트 클립보드 host 결선의 CompositionLocal seam 채택 — 구체 Activity 의존 제거와 미제공 시 fail-fast 기본값 | §24.4 의 액션 실동작(복사·붙여넣기)과 붙여넣기 활성 술어가 화면에서 `TextClipboardHost` 계약으로 라우팅되는 근거 — 화면 조립이 구체 Activity 타입을 알지 않고, `EditorScreenHost` 를 호스팅하는 모든 지점이 구현 provide 의무를 지며 미제공은 composition 시점에 즉시 실패한다 |
+| [ADR-0077](/Docs/Decisions/ADR-0077-텍스트컨텍스트메뉴의선택결속생명주기) | 텍스트 컨텍스트 메뉴의 선택 결속 생명주기 — 메뉴 없이 하이라이트만 남는 상태의 폐지 | §24.4 신호 파생 규칙(비-collapsed selection ⇒ `Selection`, 수명이 selection 수명과 같음)과 §24.5 소거 트리거 표 전체의 결정 근거 — 메뉴 수명을 선택 수명에 결속시켜 "선택 하이라이트는 보이는데 메뉴가 없는" 상태의 생산자(선택 보존 명령 · 팝업 자체 dismiss)를 트리거 단위에서 없애고, 소거 권한을 표면이 아니라 앱 상태(`collapseSelectionIfActive`)로 모은다. 선택 element 메뉴가 신호만 지우고 선택·핸들을 남기는 비대칭은 핸들이 조작 표면이라는 차이로 유지된다. [ADR-0069](/Docs/Decisions/ADR-0069-영길이단어범위의커서배치와붙여넣기전용메뉴) Decision Outcome 1 항(메뉴 종류를 명령 실행 결과만으로 정한다)의 부분 대체이며, `Caret` 갈래는 정의상 collapsed 위에 서므로 파생 축에 태우지 않고 1 회성 채널로 남긴다 |
+| [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) | 컨텍스트 메뉴 Popup 의 non-focusable 전역 규약 — 별도 window 표면은 focus 를 갖지 않는다 | §18.7 의 결정 근거이자 §24.4 Popup 속성 계약의 근거 — 공용 메뉴 골격 1 벌을 텍스트·element 양 경로에서 focus 없는 창으로 고정해 IME 타깃·키 배달 대상이 편집 화면 window 밖으로 옮겨가지 않게 하고(§18.3 불변식 보전), 호출부가 고를 수 있는 축은 밖 tap 자기 소거 여부 하나로 좁힌다 |
 
 ---
 
@@ -2785,6 +2787,14 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 ### 18.6 모듈 용어 [위임]
 
 → §22.
+
+### 18.7 별도 window 표면의 focus 무보유 [계약]
+
+편집 화면이 여는 **별도 window 표면**(컨텍스트 메뉴 Popup)은 focus 를 갖지 않는다. IME 기본 focus 소유자(§18.1)와 문서 키 라우팅(§18.4)은 Activity window **안에서만** 성립하므로, focus 를 갖는 sub-window 는 IME 타깃과 키 배달 대상을 그 window 밖으로 옮겨 §18.3 의 불변식을 우회 불가능하게 깨뜨린다 — §18.1·§18.2 의 재획득·양보 장치는 화면 안 요소 사이의 focus 만 보므로 window 간 이전을 구제하지 못한다. 이 규칙은 표면 종류를 가리지 않고 골격 1 벌 전체에 적용된다.
+
+표면이 focus 를 갖지 않으므로 back 키도 표면에 배달되지 않는다 — back 은 Activity 로 흘러 편집 화면의 back 처리가 소비한다. 따라서 표면의 **소거 권한은 표면 자신이 아니라 앱 상태가 소유한다**(§24.5); 표면이 밖 tap 으로 자기 자신을 닫을지 여부만 호출부가 명시하는 축으로 남는다(§24.4 Popup 속성 계약).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup`.
 
 ---
 
@@ -3094,7 +3104,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 목표 X (goal X) | 연속된 수직 이동(Up/Down) 동안 유지되는 contentArea-local caret X 좌표 — 워드프로세서의 "caret이 기억하는 가로 위치" 관용을 구현한다. `EditorViewModel.verticalGoal` 이 보유하고 (Document 인스턴스, Cursor 값) 쌍 결합(`I-EE3`)으로 무효화한다(§23.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:verticalGoal` · `app/src/main/java/com/starpiece/docunote/domain/editor/CursorTarget.kt:goalXInContent` |
 | wrap 경계 caret 상한 (`I-EE2`) | 시각 라인 위에 실제로 그려지는 마지막 caret offset — 말단 라인은 `endCharOffset`, 비말단 라인은 `endCharOffset - 1`. 수직 이동 착지·`MoveDirection.LineEnd`·문서 최하단 clamp 가 공유하는 단일 정의(§23.4) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:caretOffsetAtLineEnd` |
 | 단어 범위 (`WordRange`) | 문단 plain text 안 한 단어의 char offset 반개구간 `[start, endExclusive)` — `SelectWordAt`(§24.1) 이 selection 의 anchor / focus 로 승격시키는 값이다. 지점에 단어가 없으면 범위 자체가 부재(`null`)이며 영-길이 범위로 표현하지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/editor/WordBoundaryResolver.kt:WordRange` |
-| 텍스트 컨텍스트 메뉴 신호 (`TextContextMenuRequest`) | 메뉴 **종류만** 싣는 표출 신호(`Selection` / `Caret`) — 기하는 싣지 않고 소비측이 표시 시점에 산출한다(§24.4). 선택 element 메뉴 신호와 타입이 달라 값 병합이 성립하지 않으며, 화면 hub 가 element 메뉴 신호가 non-null 인 동안 텍스트 신호를 렌더용으로 `null` 하향해(`resolveRenderedTextContextMenuRequest`) 표출 공존을 배제한다 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuRequest.kt:TextContextMenuRequest` |
+| 텍스트 컨텍스트 메뉴 신호 (`TextContextMenuRequest`) | 메뉴 **종류만** 싣는 표출 신호(`Selection` / `Caret`) — `Selection` 은 비-collapsed selection 의 파생이라 수명이 그 선택과 결속되고, `Caret` 은 1 회성이다. 기하는 싣지 않고 소비측이 표시 시점에 산출한다(§24.4). 선택 element 메뉴 신호와 타입이 달라 값 병합이 성립하지 않으며, 화면 hub 가 element 메뉴 신호가 non-null 인 동안 텍스트 신호를 렌더용으로 `null` 하향해(`resolveRenderedTextContextMenuRequest`) 표출 공존을 배제한다 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuRequest.kt:TextContextMenuRequest` |
 | 선택 fragment (`SelectionFragment`) | 정의는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.1 이 소유한다 (선택 기하를 산출하는 모듈이 용어의 본가). 본 문서에서는 하이라이트 렌더(§24.3)와 메뉴 anchor 산출(§24.4)이 공유하는 질의 산출물로 쓴다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
 | anchor 세로 gap | 텍스트 컨텍스트 메뉴의 상·하 anchor 를 기준 rect 에서 각각 위·아래로 물리는 EMU 간격(약 2mm, §24.4) — 선택 element 의 회전 핸들 오프셋과 별개 상수다(텍스트 selection·caret 에는 회전 핸들이 없어 그 상수의 근거가 성립하지 않는다) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU` |
 
@@ -3285,15 +3295,19 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 **신호와 파생 규칙**
 
-`TextContextMenuRequest` 는 메뉴 **종류만** 싣고 기하는 싣지 않는다(`Selection` / `Caret`). 배치 기하는 소비측이 표시 시점에 별도 산출한다 — 선택 element 메뉴 신호와 같은 원칙이다. 신호의 SSoT 는 `TextContextMenuController.request` 이며, application 이 dispatch 결과에서 파생한다.
+`TextContextMenuRequest` 는 메뉴 **종류만** 싣고 기하는 싣지 않는다(`Selection` / `Caret`). 배치 기하는 소비측이 표시 시점에 별도 산출한다 — 선택 element 메뉴 신호와 같은 원칙이다. 신호의 SSoT 는 `TextContextMenuController.request` 이며, application 이 dispatch 결과의 **selection 과 outcome** 에서 파생한다.
 
-| outcome | 신호 |
+| 조건 (우선순위 순) | 신호 |
 |---|---|
-| `ExecutionOutcome.WordSelected` | `TextContextMenuRequest.Selection` |
-| `ExecutionOutcome.WordAbsentCaretPlaced` | `TextContextMenuRequest.Caret` |
-| 그 밖의 모든 outcome | `null` (소거) |
+| selection 이 비-collapsed | `TextContextMenuRequest.Selection` |
+| selection 이 collapsed ∧ outcome = `ExecutionOutcome.WordAbsentCaretPlaced` | `TextContextMenuRequest.Caret` |
+| 그 밖 (collapsed ∧ 위 outcome 아님) | `null` (소거) |
 
-`applyOutcome` 은 dispatch 결과 착지점에서 **매 dispatch 마다 정확 1회** 호출된다. 규칙이 이 한 갈래뿐이라 별도 트리거 없이 신호 수명이 결정되며, 신호와 selection 갱신이 같은 결과 처리 안에서 순서대로 일어나므로 메뉴가 자기 표출 프레임에서 스스로 닫히는 경합이 없다. 신호를 어댑터가 아니라 application 이 파생하는 이유는 dispatch 가 비동기라 어댑터 시점의 selection 이 이전 값이기 때문이다.
+두 갈래는 `EditorEngine` 의 반환 형상에서 **서로소**다 — `WordAbsentCaretPlaced` 는 항상 collapsed selection 을 함께 돌리므로 우선순위는 형식적 안전장치일 뿐 충돌 케이스가 없다.
+
+`applyOutcome` 은 dispatch 결과 착지점에서 selection 대입 직후 **매 dispatch 마다 정확 1회**, 외부 문서 설치가 1회 호출한다. `Selection` 신호의 수명은 selection 의 수명과 같다 — 선택이 살아 있는 동안 어떤 outcome 이 와도 메뉴가 유지되고, 선택이 collapse 되면 메뉴도 함께 사라진다. `Caret` 신호는 다음 dispatch 또는 명시 소거(§24.5)까지의 1 회성이다. Undo / Redo 가 비-collapsed selection 을 복원하면 `Selection` 신호도 그 복원값에서 함께 재파생된다. 신호와 selection 갱신이 같은 결과 처리 안에서 순서대로 일어나므로 메뉴가 자기 표출 프레임에서 스스로 닫히는 경합이 없다. 신호를 어댑터가 아니라 application 이 파생하는 이유는 dispatch 가 비동기라 어댑터 시점의 selection 이 이전 값이기 때문이다.
+
+파생이 상태를 쌓지 않는(래치를 두지 않는) 형태인 것이 규칙의 본체다 — 래치는 선택을 만드는 새 생산자가 늘어날 때마다 "선택은 살아 있는데 메뉴는 없는" 상태를 다시 낳는다.
 
 **종류별 항목과 활성 여부**
 
@@ -3335,34 +3349,47 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `AnchoredContextMenuPopup` 이 소유하고, 항목 렌더만 `TextContextMenu` 가 slot 으로 채운다. 메뉴 표면은 플랫폼 텍스트 툴바가 아니라 자체 Compose `Popup` 이다 — 화면의 글자는 전부 앱이 직접 그리므로 플랫폼 텍스트 위젯의 선택 도구가 붙지 않는다.
 
+**Popup 속성 계약**
+
+골격은 **non-focusable 로 고정**된다(§18.7). 이 축은 파라미터화하지 않는다 — 호출부가 고를 수 있는 knob 으로 두면 그 knob 자체가 focus 탈취 상태로의 회귀 통로가 된다. 밖 tap 으로 표면이 **자기 자신을 닫을지**만 골격의 **필수 파라미터**(기본값 없음)로 호출부가 명시한다: 텍스트 메뉴는 자기 소거하지 않고(소거 권한은 §24.5 의 앱 상태 트리거가 전적으로 소유한다), 선택 element 메뉴는 자기 소거한다. 기본값을 두면 호출부의 배선 누락이 컴파일을 통과해 소거 정책이 조용히 뒤바뀌므로 금지한다(§18.2 공개 파라미터 계약과 같은 이유). 골격이 키 이벤트를 받지 않으므로 back 은 팝업에 배달되지 않고 편집 화면의 back 처리(§24.5)가 소비한다.
+
 **표출 게이트**
 
 아래 전건이 성립할 때만 Popup 을 그린다. 하나라도 불성립하면 메뉴는 그려지지 않는다.
 
 1. 신호가 non-null
 2. `InputMode.TextInput` — 하이라이트(§24.3)와 **같은** 모드 조건. "하이라이트 없이 메뉴만" 표시되는 상태를 만들지 않는다
+    - 역방향("메뉴 없이 하이라이트만")도 금지이나, 그 금지는 **트리거 단위**로 성립한다 — 어떤 사용자 조작 트리거도 "비-collapsed selection 이 보이는데 메뉴는 없는" 상태로 **끝나지** 않는다. 4·5·6 항은 selection 과 독립인 산출·상호배제 조건이라 **프레임 단위 예외**이며(그 프레임을 낳은 트리거는 여전히 규칙을 지킨다), 7 항은 선택 자체가 화면에 없는 구간이라 예외가 아니다
 3. 노출 항목 목록이 비어 있지 않음
 4. rect 목록에서 anchor 쌍이 산출됨
 5. 두 anchor 의 화면 px 변환이 모두 성공
 6. 선택 element 컨텍스트 메뉴 신호가 `null` — hub 가 element 신호 non-null 동안 텍스트 신호를 렌더용으로 하향한다(상호배제, element 우선). back 소비 술어·항목 산출·붙여넣기 술어 평가는 원 신호를 본다
+7. anchor 공급 표의 rect 목록(`Selection` 은 선택 fragment 의 rect 전량, `Caret` 은 caret rect) 중 **하나 이상이 뷰포트 rect 와 교차**함 — 선택이 통째로 뷰포트 밖으로 나가면 메뉴도 숨고, 돌아오면 다시 표출된다. 술어를 anchor 두 점이 아니라 rect 전체로 잡는 이유: anchor 는 첫 rect 상단·마지막 rect 하단이므로 줄바꿈으로 wrap 된 다중 rect 선택에서는 두 anchor 가 모두 뷰포트 밖인데 중간 rect 는 화면에 보이는 배치가 성립하고, anchor 기준 술어는 그 경우 2 항이 금지하는 "메뉴 없이 하이라이트만" 을 스스로 만든다. 메뉴가 선택 수명 내내 상주하므로(§24.5) pan/zoom 으로 선택이 뷰포트를 벗어나는 구간은 상시적이며, 이 항이 없으면 배치 3분할 3 단(사다리 배치)의 세로 clamp 비대칭이 "선택은 안 보이는데 메뉴만 뷰포트 상단에 붙어 잔존" 하는 인공물로 노출된다
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuRequest.kt:TextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:applyOutcome` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveTextContextMenuActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:isTextContextMenuActionEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveRenderedTextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAction.kt:TextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt:TextContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchorPositionProvider.kt:AnchorPositionProvider` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleCopyFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handlePasteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:canPasteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:TextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent`(`LocalTextClipboardHost` 를 읽어 복사·붙여넣기·활성 술어를 화면에 결선하는 지점)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuRequest.kt:TextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:applyOutcome` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveTextContextMenuActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:isTextContextMenuActionEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveRenderedTextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAction.kt:TextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt:TextContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchorPositionProvider.kt:AnchorPositionProvider` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:anyTextMenuRectIntersectsViewport` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleCopyFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handlePasteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:canPasteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:TextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent`(`LocalTextClipboardHost` 를 읽어 복사·붙여넣기·활성 술어를 화면에 결선하는 지점)
 
 ### 24.5 소거 트리거 [계약]
 
 | 트리거 | 처분 |
 |---|---|
-| **다음 dispatch** | §24.4 파생 규칙의 `null` 갈래로 자동 소거된다 — tap(`MoveCursor`) · 타이핑(`InsertText`) · 툴바 서식(`ApplyTextFormat`) · Undo / Redo 가 모두 여기 낙하한다. 서식 적용은 메뉴만 닫히고 selection 은 유지된다 |
-| **Popup 밖 tap / back** | 메뉴만 닫고 selection 은 유지한다. back 은 메뉴가 떠 있을 때만 소비되므로 메뉴가 없을 때의 기존 back 동작은 보존된다. 밖 tap 이 본문 텍스트 위였다면 그 tap 이 내는 `MoveCursor` 가 selection 을 collapse 시키는 것이고, Popup dismiss 만 일어난 경우에는 selection 이 남는다 |
+| **다음 dispatch** | §24.4 파생 규칙의 **재계산**으로 처분된다. selection 을 collapse 시키는 명령(글자 tap `MoveCursor` · 타이핑·붙여넣기 `InsertText`)에서는 신호가 `null` 로 소멸하고, selection 을 **보존**하는 명령(툴바 서식 `ApplyTextFormat` · 스트로크 추가 `AddOverlay` · 히트 실패 `NoOp`)에서는 `Selection` 신호가 그대로 **유지**된다 — 하이라이트가 남는 동안 메뉴도 남는다. Undo / Redo 는 복원된 selection 을 따라 재파생되므로, 비-collapsed selection 이 복원되면 메뉴도 함께 다시 선다. collapsed 상태에서 `WordAbsentCaretPlaced` 가 아닌 결과가 오면 `Caret` 신호는 소멸한다 |
+| **여백 tap** (페이지 밖) | 입력 어댑터가 페이지 히트 실패 갈래에서 **조건 없이** `collapseSelectionIfActive()` 를 호출한다. 이 갈래는 `MoveCursor` 를 dispatch 하지 않으므로 파생 재계산이 일어나지 않으며, 명시 호출이 없으면 선택과 메뉴가 그대로 남는다 |
+| **본문 텍스트 위 tap** | 그 tap 이 내는 `MoveCursor` 가 selection 을 collapse 시키고, 그 결과의 파생 재계산이 신호를 소멸시킨다("다음 dispatch" 행과 같은 경로다) |
+| **back** | `collapseSelectionIfActive()` 를 호출한다. back 은 텍스트 메뉴 신호 또는 선택 element 메뉴 신호가 있을 때만 소비되므로, 둘 다 없을 때의 기존 back 동작은 보존된다. 텍스트 메뉴에는 별도 dismiss API 가 없다 — 메뉴가 선택의 파생이므로 선택을 접는 것이 곧 메뉴를 닫는 것이다 |
+| **복사 항목 tap** | 액션 실행 후 `collapseSelectionIfActive()` 를 호출한다 — 선택과 메뉴가 **함께** 소멸한다 |
+| **툴바 탭 전환** | 탭 패널이 **실제 탭 전이**에서만 올리는 콜백(같은 탭 재-tap 은 미발화)을 화면이 받아 `collapseSelectionIfActive()` 를 호출한다. 탭 전환은 `InputMode` 를 바꾸지 않으므로 모드 전환 트리거가 덮지 못하는 축이다. 이 콜백은 탭 패널 공개 컴포저블의 **필수 파라미터**(기본값 없음)다 — §18.2 공개 파라미터 계약과 같은 이유(기본값을 두면 호출부의 배선 누락이 컴파일을 통과해 소거가 조용히 끊긴다) |
 | **element 선택 전이** | 도형·이미지 선택이 성립하면 `collapseSelectionIfActive()` 를 호출한다 — 텍스트 메뉴 신호와 element 메뉴 신호가 동시에 non-null 로 지속하는 상태를 만들지 않는다 |
+| **element 메뉴 신호 성립** | 선택 element 컨텍스트 메뉴 신호가 서면 `collapseSelectionIfActive()` 를 호출한다. 감지는 두 신호를 **함께** key 로 삼아 순서 무관이다 — element 가 이미 선택된 채 메뉴만 새로 열리는 경로(선택 전이 없음)와, element 메뉴가 먼저 뜬 뒤 텍스트를 long-press 하는 역순 경로를 모두 덮는다. 규칙의 무결성을 element 팝업의 밖 tap 자기 소거라는 부수 효과에 의존시키지 않는다 |
 | **`InputMode` 전환** | 전환 **방향 불문** `collapseSelectionIfActive()` 를 호출한다. 실행층이 모드 무관이므로(§24.1) 비-`TextInput` 모드에서 만들어진 보이지 않는 선택이 `TextInput` 복귀 시 메뉴와 함께 나타나는 상태를 막기 위해 돌아올 때도 소거한다 |
-| **외부 문서 설치** | `setDocument` 가 신호를 dismiss 한다 — 문서 교체로 stale 해진 신호가 새 문서로 넘어가지 않는다(§11.2 의 세 진입점 공통 위임 대상) |
+| **외부 문서 설치** | `setDocument` 가 주입된 selection 으로 신호를 **재파생**한다 — 주입 selection 이 collapsed 면 신호는 `null` 이 되어 stale 신호가 새 문서로 넘어가지 않고, 비-collapsed 면 그 선택의 파생으로 메뉴가 선다(하이라이트도 같은 선택의 파생이므로 두 표시물이 어긋나지 않는다). §11.2 의 세 진입점 공통 위임 대상이다 |
 
-`EditorViewModel.collapseSelectionIfActive()` 는 위 두 collapse site 의 **단일 진입점**이다 — 메뉴 신호를 dismiss 한 뒤 selection 이 비-collapsed 일 때만 `EditorCommand.CollapseSelection` 을 dispatch 한다. selection 을 직접 대입하지 않고 명령을 경유하는 것은 §1.3 dispatch SSoT 를 지키기 위함이며, `CollapseSelection` 이 별도 명령으로 존재하는 이유가 여기에 있다(`MoveCursor(Coordinate)` 는 좌표를 요구하고 element tap 지점은 텍스트 히트가 아니다).
+`EditorViewModel.collapseSelectionIfActive()` 는 위 표의 **명시 소거 트리거(dispatch 0 경로) 전부**의 **단일 진입점**이다 — 여백 tap · back · 복사 항목 · 툴바 탭 전환 · element 선택 전이 · element 메뉴 신호 성립 · `InputMode` 전환이 모두 이 메서드를 거친다. 동작은 두 단계다: `Caret` 1 회성 신호를 닫고(`dismissCaret` — 현 신호가 `Caret` 일 때만 닫히므로 `Selection` 신호를 건드릴 수 없다), selection 이 비-collapsed 일 때만 `EditorCommand.CollapseSelection` 을 dispatch 한다. `Selection` 신호는 이 메서드가 직접 지우지 않는다 — 그 dispatch 결과의 파생 재계산(§24.4)으로 소멸한다. 표의 "다음 dispatch"·"본문 텍스트 위 tap"·"외부 문서 설치" 세 행은 파생 재계산으로 처분되므로 이 메서드를 지나지 않는다.
+
+신호를 지우는 API 를 `Caret` 한정으로 좁히는 것이 규칙의 구조적 보증이다 — 비-collapsed selection 위에서 `Selection` 신호만 지우는 금지 상태가 공개 API 로는 **표현 불가능**해진다. selection 을 직접 대입하지 않고 명령을 경유하는 것은 §1.3 dispatch SSoT 를 지키기 위함이며, `CollapseSelection` 이 별도 명령으로 존재하는 이유가 여기에 있다(`MoveCursor(Coordinate)` 는 좌표를 요구하고 element tap 지점은 텍스트 히트가 아니다).
 
 `CollapseSelection` 은 Document 를 변경하지 않는다 — 이미 collapsed 인 selection 에 도달하면 `ExecutionOutcome.NoOp` 를 돌리고, 아니면 selection 을 현재 cursor 로 collapse 한 뒤 `ExecutionOutcome.Success` 를 돌린다. Undo 비기록·buffer 비대상은 §24.1 과 같다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeCollapseSelection` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:dismiss` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:setDocument` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(집행 3지점 — back 소비 `BackHandler(…)` · element 선택 전이 `LaunchedEffect(selectedShapeId, selectedImageId)` · 모드 전환 `LaunchedEffect(inputMode)`)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeCollapseSelection` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:dismissCaret` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:setDocument` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(집행 지점 — back 소비 `BackHandler(…)` · element 선택 전이 `LaunchedEffect(selectedShapeId, selectedImageId)` · element 메뉴 신호 성립 `LaunchedEffect(activeContextMenuRequest, textContextMenuRequest)` · 모드 전환 `LaunchedEffect(inputMode)` · 툴바 탭 전환 콜백 · 복사 액션 hub) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchTapAtContentPixel`(여백 tap) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`(탭 전이 콜백 생산)
 
 ### 24.6 선택 상태의 입력 semantics [목표 설계]
 
