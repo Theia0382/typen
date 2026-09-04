@@ -302,7 +302,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     //   root(Popup 은 Robolectric 이 별도 root 로 보고해 `isRoot()` 로 구분) 하단 모서리를 tap 해
     //   `onDismissRequest` 라우팅 여부를 확인했다. **불성립을 직접 관측**했다 — 신호(`request.value`)
     //   가 `Selection` 으로 남았다(관측: `AssertionErrorWithFacts: expected: null but was: Selection`).
-    //   Planning §2.2.3 의 처분대로 이 축은 케이스를 세우지 않는다 — 신규 수용 제약(§2.16):
+    //   Planning §2.2.3 의 처분대로 이 축은 케이스를 세우지 않는다 — 신규 수용 제약(Planning §2.16):
     //   `onTextContextMenuDismiss` 인자 결선 삭제(축퇴 = 기본값 `{}`)는 이 클래스가 봉인하지
     //   못한다(V13 미채택). 실측 채록은 Stage Worklog 참조.
 }

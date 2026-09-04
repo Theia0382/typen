@@ -30,6 +30,15 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * 이 가드가 봉인하는 것은 "Compose 가 채택한 LayoutParams" 뿐이다 — 밖 터치가 실제로 캔버스에
  * 전달되는지는 실기기 판정면의 몫이다.
  *
+ * **세 단언의 판별력은 균일하지 않다.** `PopupProperties` 가 노출하는 boolean 파라미터
+ * `focusable` · `dismissOnBackPress` · `dismissOnClickOutside` · `clippingEnabled` 4 개를
+ * 전수 뒤집어 `flags` 변화를 관측한 결과, `focusable` 만 `FLAG_NOT_FOCUSABLE`(해당 단언)을
+ * 뒤집었고 나머지 세 파라미터는 이 두 flag 어느 쪽도 뒤집지 않았다(`dismissOnBackPress` ·
+ * `dismissOnClickOutside` 는 flags 무변화, `clippingEnabled` 는 `FLAG_LAYOUT_NO_LIMITS` 만
+ * 토글). 따라서 `FLAG_NOT_TOUCH_MODAL` · `FLAG_WATCH_OUTSIDE_TOUCH` 두 단언은 현재 프로덕션
+ * knob 전수로는 뒤집을 변이가 없는 **문서화 단언**(Compose Popup 프레임워크가 고정 산출하는
+ * 값에 대한 회귀 기록)이고, `FLAG_NOT_FOCUSABLE` 단언만 `focusable` 변이로 판별력이 실증됐다.
+ *
  * @see AnchoredContextMenuPopup PopupProperties 설정 지점
  * @see SelectedElementContextMenuPopupPlumbingProbeTest 경로 B 관측 규약의 출처
  */
@@ -81,13 +90,18 @@ class TextContextMenuPopupFlagsGuardTest : BaseTest() {
         val flags = (layoutParams as WindowManager.LayoutParams).flags
 
         assertWithMessage(
-            "FLAG_NOT_TOUCH_MODAL 이 서 있다 — 모달 밖 터치가 하위 window 로 전달되지 않는다" +
-                " (flags=${flags.toString(2)})"
+            "[문서화 단언] FLAG_NOT_TOUCH_MODAL 이 서 있다 — 모달 밖 터치가 하위 window 로" +
+                " 전달되지 않는다. 프로덕션 PopupProperties 의 boolean 4개(focusable ·" +
+                " dismissOnBackPress · dismissOnClickOutside · clippingEnabled) 중 이 flag 를" +
+                " 뒤집는 knob 은 없다 — 값이 바뀌면 Compose Popup 프레임워크의 flags 산출 자체가" +
+                " 바뀐 것이다 (flags=${flags.toString(2)})"
         ).that(flags and WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL).isEqualTo(0)
 
         assertWithMessage(
-            "FLAG_WATCH_OUTSIDE_TOUCH 가 서 있지 않다 — 밖 터치 dismiss 트리거를 수신하지 못한다" +
-                " (flags=${flags.toString(2)})"
+            "[문서화 단언] FLAG_WATCH_OUTSIDE_TOUCH 가 서 있지 않다 — 밖 터치 dismiss 트리거를" +
+                " 수신하지 못한다. 프로덕션 PopupProperties 의 boolean 4개 중 이 flag 를 뒤집는" +
+                " knob 은 없다 — 값이 바뀌면 Compose Popup 프레임워크의 flags 산출 자체가 바뀐" +
+                " 것이다 (flags=${flags.toString(2)})"
         ).that(flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH).isNotEqualTo(0)
 
         assertWithMessage(
