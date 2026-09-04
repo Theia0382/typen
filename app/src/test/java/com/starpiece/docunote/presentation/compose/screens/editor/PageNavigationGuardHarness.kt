@@ -95,8 +95,12 @@ internal object PageNavigationGuardHarness {
     /** mdpi(density=1.0) 기준 dpi — [com.starpiece.docunote.domain.layout.DpiConstants.densityToDpi]. */
     const val DPI: Float = 160f
 
-    /** 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.docunote.domain.layout.CoordinateSystem] 환산과 동형. */
-    private const val EMU_PER_PX: Long = 5_715L
+    /**
+     * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.docunote.domain.layout.CoordinateSystem]
+     * 환산과 동형. `internal` 로 노출해 [CaretFollowScrollGuardTest]/[CaretFollowLatchGuardTest]
+     * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위, C16).
+     */
+    internal const val EMU_PER_PX: Long = 5_715L
 
     const val PAGE_WIDTH_PX: Float = 400f
     const val PAGE_HEIGHT_PX: Float = 900f
@@ -256,13 +260,13 @@ internal object PageNavigationGuardHarness {
      * 단일 거대 단락의 word-wrap 대신 짧은 단락 다수(단락 경계 줄바꿈, [page] 의 vararg 그대로)로
      * 구성한다 — 정적 로드 시점(`EditorDependencies` scoped factory 의 `layoutEngine
      * .layoutDocument`, [buildStaticDocument] 와 동일 경로) 의 실 Robolectric 텍스트 측정 하에서
-     * word-wrap 기반 오버플로는 실측으로 성립하지 않았다(전제가 늘 실패). [buildGrowableDocument]
-     * 의 R17 fallback B(텍스트 측정 비의존)와 동형 근거로, 단락 경계 줄바꿈은 word-wrap 계산 없이
-     * 줄 수를 그대로 보장한다 — [OVERFLOW_PARAGRAPH_COUNT](60)는 성장 fixture([buildGrowableDocument]
-     * 류가 `"\n".repeat(60)` 으로 2 페이지(1800px)를 3 페이지로 성장시키는 것과 동일 크기)로,
-     * 단일 페이지(900px)를 넘기기에 충분한 여유를 둔다. 정확한 자식 수는 실 라인 높이에 의존하므로
-     * 호출측이 `ephemeralPageIds.isNotEmpty()` 전제 단언으로 오버플로 성립을 스스로 확인한다 — 이
-     * fixture 는 강제만 하고 자식 수를 약속하지 않는다.
+     * word-wrap 기반 오버플로는 실측으로 성립하지 않았다(전제가 늘 실패). 단락 경계 줄바꿈은
+     * word-wrap 계산 없이 줄 수를 그대로 보장한다(텍스트 측정 비의존 원리는 [buildGrowableDocument]
+     * 의 R17 fallback B 와 동형) — [OVERFLOW_PARAGRAPH_COUNT](60)는 [CaretFollowScrollGuardTest]
+     * 의 L6/L7 이 `InsertText` 개행 60회로 2 페이지(1800px)를 3 페이지로 성장시키는 것과 동일
+     * 크기로, 단일 페이지(900px)를 넘기기에 충분한 여유를 둔다. 정확한 자식 수는 실 라인 높이에
+     * 의존하므로 호출측이 `ephemeralPageIds.isNotEmpty()` 전제 단언으로 오버플로 성립을 스스로
+     * 확인한다 — 이 fixture 는 강제만 하고 자식 수를 약속하지 않는다.
      */
     fun buildOverflowingDocument(): Document {
         val paragraphs = (1..OVERFLOW_PARAGRAPH_COUNT).map { paragraph("line$it") }
@@ -270,7 +274,10 @@ internal object PageNavigationGuardHarness {
         return Document(id = DocumentId.generate(), pages = listOf(singlePage), metadata = null)
     }
 
-    /** [buildOverflowingDocument] 의 단락 수 — [buildGrowableDocument] 류의 성장 폭(60줄)과 동형. */
+    /**
+     * [buildOverflowingDocument] 의 단락 수 — [CaretFollowScrollGuardTest] L6/L7 이 `InsertText`
+     * 개행 60회로 성장시키는 폭과 동일 크기.
+     */
     private const val OVERFLOW_PARAGRAPH_COUNT: Int = 60
 
     // ============================================================

@@ -37,19 +37,19 @@ import org.robolectric.annotation.Config
 
 /**
  * DOCUNOTE-252 커서 추종 스크롤 — 실 [EditorScreenHost] 조립 위(`PageNavigationGuardHarness
- * .hostEditor`) guard-first 가드(L1~L13, L8b). 결선(Stage 5)이 아직 없는 Stage 3 시점에는 §2.7.2
- * 표의 "pre-fix" 열이 예고한 대로 대부분의 leg 가 RED 로 재현된다 — 그 실측값은 Stage Worklog 에
- * 기록한다.
+ * .hostEditor`) guard-first 가드(L1~L13, L8b). 추종 결선이 완료된 현재, 이 가드들은 GREEN 이며
+ * 실패는 프로덕션 추종 동작의 회귀를 뜻한다.
  *
  * # 화면 엔진 재질의 (R11 규정)
  *
  * caret 밴드가 필요한 leg 는 [PageNavigationGuardHarness.hostEditor] 가 기동한 Koin scope 의 실
  * `LayoutEngine`(`editor-${PageNavigationGuardHarness.ITEM_ID}` scope 의 [EditorDependencies
  * .layoutEngine]) 에 [resolveCaretPosition] 을 재질의한다 — 검증 대상 함수(`bringBandIntoViewOffsetY`
- * / `computeBringIntoViewTransform`)를 호출해 기대값을 만들지 않는다(R8). 재질의 결과는 (a)
- * page-local `rect.top == 0`(첫 문단 첫 줄) 전제 단언을 먼저 통과해야 하고, (b) lineHeight 를
- * 실패 메시지에 남긴다 — rect 자체가 fixture 전제와 어긋나면 오라클보다 이 전제가 먼저 크게
- * 실패한다.
+ * / `computeBringIntoViewTransform`)를 호출해 기대값을 만들지 않는다(R8). 재질의 결과는 (a) caret
+ * 이 실제로 페이지 첫 줄에 있는 leg(L1/L2/L7/L8/L8b 등)에 한해 page-local `rect.top == 0`(첫
+ * 문단 첫 줄) 전제 단언을 먼저 통과해야 하고, (b) [expectFirstLine] 값과 무관하게 항상 lineHeight
+ * 를 산출해 실패 메시지에 남긴다 — rect 자체가 fixture 전제와 어긋나면 오라클보다 이 전제가 먼저
+ * 크게 실패한다.
  *
  * # 페이지 top 산식
  *
@@ -58,13 +58,13 @@ import org.robolectric.annotation.Config
  * 임의 페이지의 pageTop 은 `document.pages` 안 순번(0-based) × 900px 로 손계산한다 — 검증 대상
  * `pageTopContentPx` 를 호출하지 않는다(R8).
  *
- * # arming leg (L12 전반 / L13 / D5 전반) 의 RED 시점
+ * # arming leg (L12 전반 / L13) 의 GREEN 근거
  *
- * 규칙 2(arming, Stage 5 신설)가 아직 없는 Stage 3 시점에는, 이 leg 들의 "전반" 단언은 **기존**
- * 문서 전환 reset(`EditorCanvas.kt:464-466`, 이번 이슈와 무관하게 이미 존재하는 동작)만으로도
- * 자연 성립해 자명 GREEN 이다 — 규칙 2 를 실제로 제거한 대조군의 RED 실측은 §2.7.2 의 "Stage 5
- * 완료 후" DP8 절차대로 Stage 5 결선 이후 수행한다. Stage 3 은 이 leg 들의 코드를 설치하고 위
- * baseline(자연 GREEN)을 실측·기록한다.
+ * 이 leg 들의 "전반" 단언은 **기존** 문서 전환 reset(`EditorCanvas.kt:464-466`, 이 이슈와 무관하게
+ * 이미 존재하는 동작)만으로도 성립하는 자명 GREEN 이다 — 마운트 시점 arming(규칙 2)을 실제로
+ * 제거한 대조군에서 `CaretFollowLatchGuardTest` D5 전반이 동일하게 GREEN 으로 측정됐으므로(그
+ * 클래스 KDoc 참조), 이 leg 들 역시 규칙 2 에 대한 판별력을 증명하지 못한 안전망으로 취급한다 —
+ * 마운트 arming 의 실 판별 검증은 실기기 확인으로 이관한다.
  *
  * @see PageNavigationGuardHarness
  */
@@ -75,7 +75,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private fun px(emu: Long): Float = emu / 5_715f
+    private fun px(emu: Long): Float = emu / PageNavigationGuardHarness.EMU_PER_PX.toFloat()
 
     private fun pageTopPx(document: Document, pageId: com.starpiece.docunote.domain.document.model.PageId): Float {
         val index = document.pages.indexOfFirst { it.id == pageId }
@@ -84,13 +84,14 @@ class CaretFollowScrollGuardTest : BaseTest() {
     }
 
     /**
-     * R11 공유 질의 봉인 — scoped 실 LayoutEngine 재질의. (b) lineHeight 는 항상 실패 메시지에
-     * 노출한다. (a) `rect.top==0`(첫 문단 첫 줄) 전제는 caret 이 실제로 페이지 첫 줄에 있는 leg
-     * (L1/L2/L7/L8/L8b 등 — cursor 를 명시적으로 어느 page 의 첫 문단으로 설정)에서만 유효하다.
-     * L6(성장 후 caret, 삽입된 60 개 빈 단락 중 마지막 것이 페이지 경계와 무관하게 배치)·L9(화면
-     * 경계를 straddle 하는 임의 줄을 탭)처럼 caret 이 애초에 페이지 첫 줄일 근거가 없는 leg 는
-     * [expectFirstLine] = false 로 이 전제를 건너뛴다 — 오라클(§2.2 산식)은 `rect.top`/`rect.bottom`
-     * 실측값만 쓰고 0 을 전제하지 않으므로 이 전제 생략이 오라클 정합성을 해치지 않는다.
+     * R11 공유 질의 봉인 — scoped 실 LayoutEngine 재질의. (a) `rect.top==0`(첫 문단 첫 줄) 전제는
+     * caret 이 실제로 페이지 첫 줄에 있는 leg(L1/L2/L7/L8/L8b 등 — cursor 를 명시적으로 어느 page
+     * 의 첫 문단으로 설정)에서만 유효하다. L6(성장 후 caret, 삽입된 60 개 빈 단락 중 마지막 것이
+     * 페이지 경계와 무관하게 배치)·L9(화면 경계를 straddle 하는 임의 줄을 탭)처럼 caret 이 애초에
+     * 페이지 첫 줄일 근거가 없는 leg 는 [expectFirstLine] = false 로 이 전제만 건너뛴다 — 오라클
+     * (§2.2 산식)은 `rect.top`/`rect.bottom` 실측값만 쓰고 0 을 전제하지 않으므로 이 전제 생략이
+     * 오라클 정합성을 해치지 않는다. (b) lineHeight 는 [expectFirstLine] 값과 무관하게 항상
+     * 산출해 실패 메시지에 남긴다.
      */
     private fun resolveCaretPosition(editorViewModel: EditorViewModel, expectFirstLine: Boolean = true): CaretPosition {
         val scope = GlobalContext.get().getScopeOrNull("editor-${PageNavigationGuardHarness.ITEM_ID}")
@@ -100,11 +101,11 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val cursor = editorViewModel.cursor.value
         val caret = layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
             ?: error("전제 — caret 해상 실패(cursor=$cursor)")
+        val lineHeightEmu = caret.rect.bottom - caret.rect.top
         if (expectFirstLine) {
-            val lineHeightEmu = caret.rect.bottom - caret.rect.top
             assertWithMessage(
                 "전제(R11 공유 질의 봉인 a) — caret rect.top 이 0(첫 문단 첫 줄) 이 아니다(실측 top=" +
-                    "${caret.rect.top}, lineHeight=$lineHeightEmu EMU = ${lineHeightEmu / 5_715f}px)"
+                    "${caret.rect.top}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu)}px)"
             ).that(caret.rect.top).isEqualTo(0L)
         }
         return caret
@@ -170,11 +171,22 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val altCaretCenterRootY = viewportRect.top - altCaretCenterOffsetY
         val altNoFollowRootY = rootYAtBottom
 
+        // 판별력 봉인 — 대조 3값이 실제로 기대값과 갈려야 L1 이 D3=B(edge 정렬)를 대안 3종(①②③)과
+        //   가른다. lineHeight 변화로 어느 대조값이 기대값에 근접해도 이 단언이 즉시 드러낸다.
+        assertWithMessage(
+            "L1 판별력 — 대조①페이지세로중앙($altPageCenterRootY)이 기대($expectedRootY)와 구분되지 않는다"
+        ).that(altPageCenterRootY.toDouble()).isNotWithin(1.0).of(expectedRootY.toDouble())
+        assertWithMessage(
+            "L1 판별력 — 대조②caret세로중앙($altCaretCenterRootY)이 기대($expectedRootY)와 구분되지 않는다"
+        ).that(altCaretCenterRootY.toDouble()).isNotWithin(1.0).of(expectedRootY.toDouble())
+        assertWithMessage(
+            "L1 판별력 — 대조③미추종($altNoFollowRootY)이 기대($expectedRootY)와 구분되지 않는다"
+        ).that(altNoFollowRootY.toDouble()).isNotWithin(1.0).of(expectedRootY.toDouble())
+
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
             "L1 top 정렬 — 기대 rootY=$expectedRootY, 실측=$actualRootY. 대조(①페이지세로중앙=" +
-                "$altPageCenterRootY ②caret세로중앙=$altCaretCenterRootY ③미추종=$altNoFollowRootY) " +
-                "— 결선 전(Stage 3)에는 RED 가 정상이다."
+                "$altPageCenterRootY ②caret세로중앙=$altCaretCenterRootY ③미추종=$altNoFollowRootY)"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -204,8 +216,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "L2 bottom 정렬 — 기대 rootY=$expectedRootY, 실측=$actualRootY — 결선 전(Stage 3)에는 " +
-                "RED 가 정상이다."
+            "L2 bottom 정렬 — 기대 rootY=$expectedRootY, 실측=$actualRootY"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -276,13 +287,19 @@ class CaretFollowScrollGuardTest : BaseTest() {
         panToBottom(viewportRect, cumulativeHeightPx)
         val maxOffsetY = (cumulativeHeightPx - viewportRect.height).coerceAtLeast(0f)
 
-        // 소폭 pan 추가 — AC3-a(pan 은 추종을 유발하지 않는다). 자명 GREEN.
+        // 소폭 pan 추가 — AC3-a(pan 은 추종을 유발하지 않는다). 최하단 pin 상태에서 위로의 pan
+        //   은 이미 상한에 걸려 변위가 0(무판별)이라, 아래로 200px 되돌려 실제 변위가 생기는
+        //   pan 으로 확인한다.
         val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
         composeTestRule.onRoot().performTouchInput {
-            swipe(start = Offset(touchX, viewportRect.top + 200f), end = Offset(touchX, viewportRect.top + 180f), durationMillis = 100)
+            swipe(start = Offset(touchX, viewportRect.top + 50f), end = Offset(touchX, viewportRect.top + 250f), durationMillis = 100)
         }
         composeTestRule.waitForIdle()
-        val expectedOffsetYAfterSmallPan = (maxOffsetY + 20f).coerceIn(0f, maxOffsetY)
+        val expectedOffsetYAfterSmallPan = (maxOffsetY - 200f).coerceIn(0f, maxOffsetY)
+        assertWithMessage(
+            "전제 — pan 이 실제 변위를 만들지 못했다(무변위면 AC3-a 를 판별 못한다, maxOffsetY=" +
+                "$maxOffsetY, 기대=$expectedOffsetYAfterSmallPan)"
+        ).that(expectedOffsetYAfterSmallPan).isLessThan(maxOffsetY)
         val expectedRootYAfterSmallPan = viewportRect.top - expectedOffsetYAfterSmallPan
         val rootYAfterSmallPan = contentAnchorRootY()
         assertWithMessage(
@@ -304,7 +321,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
             "L5 후반 — Right 이동 뒤 top 정렬 추종이 발화하지 않았다(기대 rootY=$expectedRootY, 실측=" +
-                "$actualRootY) — 결선 전(Stage 3)에는 RED 가 정상이다."
+                "$actualRootY)"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -340,16 +357,17 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(grownDocument, caret.pageId)
         val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height
-        val clampMax = grownDocument.pages.size * PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height
+        val lineHeightEmu = caret.rect.bottom - caret.rect.top
         assertWithMessage(
-            "전제(CLAMP-FREE) — 기대 offsetY($expectedOffsetY) 가 [0,$clampMax] 밖이다"
-        ).that(expectedOffsetY in 0f..clampMax).isTrue()
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 0 이하다(밴드가 가시 하단 밖에 있어야" +
+                " L6 이 미추종과 갈린다. rect.top=${caret.rect.top}, rect.bottom=${caret.rect.bottom}, " +
+                "lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu)}px)"
+        ).that(expectedOffsetY).isGreaterThan(0f)
         val expectedRootY = viewportRect.top - expectedOffsetY
 
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "L6 AC2 성장 — 기대 rootY=$expectedRootY, 실측=$actualRootY — 결선 전(Stage 3)에는 RED 가 " +
-                "정상이다."
+            "L6 AC2 성장 — 기대 rootY=$expectedRootY, 실측=$actualRootY"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -388,14 +406,15 @@ class CaretFollowScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — 축소 후 caret page 가 page0 이어야 한다(실측=${caret.pageId})")
             .that(caret.pageId).isEqualTo(shrunkDocument.pages[0].id)
 
+        // expectedOffsetY 는 위 R11 공유 질의 봉인(rect.top==0)과 page0 소유 전제(caret.pageId ==
+        //   shrunkDocument.pages[0].id)로 이미 0 이 강제된 상수다 — 별도 단언은 판별력이 0 이라
+        //   두지 않는다. 판별력은 위 panToBottom 판별력 확보 주석대로 아래 최종 rootY 단언이 담당한다.
         val expectedOffsetY = px(caret.rect.top)
-        assertWithMessage("전제 — top 정렬 리터럴이 0 이어야 한다(caret line0)").that(expectedOffsetY).isEqualTo(0f)
         val expectedRootY = viewportRect.top - expectedOffsetY
 
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "L7 AC2-b 축소 — 기대 rootY=$expectedRootY, 실측=$actualRootY — 결선 전(Stage 3)에는 RED " +
-                "가 정상이다."
+            "L7 AC2-b 축소 — 기대 rootY=$expectedRootY, 실측=$actualRootY"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -430,8 +449,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "L8 AC2-c 삽입 — 기대 rootY=$expectedRootY, 실측=$actualRootY — 결선 전(Stage 3)에는 RED " +
-                "가 정상이다."
+            "L8 AC2-c 삽입 — 기대 rootY=$expectedRootY, 실측=$actualRootY"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -467,11 +485,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
         assertWithMessage("전제 — 승계 커서의 소유 page 가 pages[0] 이 아니다(실측=$ownerPageId)")
             .that(ownerPageId).isEqualTo(shrunkDocument.pages[0].id)
 
+        // expectedOffsetY 는 위 pageTop==0(승계 커서 소유 전제) 과 caret.rect.top 을 그대로 더한
+        //   값이라, 별도 0 단언은 판별력이 없다 — 아래 최종 rootY 단언(대조=재-clamp 만)이 판별력을
+        //   담당한다.
         val caret = resolveCaretPosition(editorViewModel)
         val pageTop = pageTopPx(shrunkDocument, caret.pageId)
         val expectedOffsetY = pageTop + px(caret.rect.top)
-        assertWithMessage("전제 — 기대 offsetY 가 0 이어야 한다(위 정렬, 실측=$expectedOffsetY)")
-            .that(expectedOffsetY).isEqualTo(0f)
         val expectedRootY = viewportRect.top - expectedOffsetY
 
         val maxOffsetYAfter = (3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX - viewportRect.height).coerceAtLeast(0f)
@@ -481,7 +500,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
             "L8b AC2-c 삭제 — 기대(추종) rootY=$expectedRootY, 대조(재-clamp 만)=$reclampOnlyRootY, " +
-                "실측=$actualRootY — 결선 전(Stage 3)에는 RED 가 정상이다."
+                "실측=$actualRootY"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -548,11 +567,17 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
         val pageTop = pageTopPx(editorViewModel.document.value, caret.pageId)
         val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height
+        val lineHeightEmu = caret.rect.bottom - caret.rect.top
+        assertWithMessage(
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 0 이하다(밴드가 실제로 가시 하단 밖에" +
+                " 있어야 L9 대조 반이 미추종과 갈린다. rect.top=${caret.rect.top}, rect.bottom=" +
+                "${caret.rect.bottom}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu)}px)"
+        ).that(expectedOffsetY).isGreaterThan(0f)
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
             "L9 대조 반 — setDocument 경유 동일 커서는 추종해야 한다(기대 rootY=$expectedRootY, 실측=" +
-                "$actualRootY) — 결선 전(Stage 3)에는 RED 가 정상이다."
+                "$actualRootY)"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -622,9 +647,9 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val rootYAfterSwap = contentAnchorRootY()
         assertWithMessage(
             "L12 전반 — 문서 전환 직후 rootY 가 초기 배치(top=${viewportRect.top}) 가 아니다(실측=" +
-                "$rootYAfterSwap) — 규칙 2(arming) 회귀 시 top−(584+h) 로 따라간다. Stage 3 시점에는 " +
-                "기존 문서 전환 reset(EditorCanvas.kt:464-466) 만으로 자연 성립하는 자명 GREEN 이며, " +
-                "규칙 2 를 실제로 제거한 대조군의 RED 실측은 Stage 5 결선 후 수행한다(§2.7.2 DP8)."
+                "$rootYAfterSwap) — 규칙 2(arming) 회귀 시 top−(584+h) 로 따라간다. 기존 문서 전환" +
+                " reset(EditorCanvas.kt:464-466, 이 이슈와 무관하게 이미 존재하는 동작) 만으로도" +
+                " 자연 성립하는 자명 GREEN 이다(클래스 KDoc \"arming leg\" 절 참조)."
         ).that(rootYAfterSwap.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
 
         editorViewModel.dispatch(
@@ -640,7 +665,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
             "L12 후반 — 같은 문서 안 커서 변화(Right)에 추종이 발화하지 않았다(기대 rootY=" +
-                "$expectedRootY, 실측=$actualRootY) — 결선 전(Stage 3)에는 RED 가 정상이다."
+                "$expectedRootY, 실측=$actualRootY)"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -662,8 +687,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val rootYAfterNullFirst = contentAnchorRootY()
         assertWithMessage(
-            "L13 1프레임 — null 첫 관측 뒤 rootY 가 초기 배치가 아니다(실측=$rootYAfterNullFirst) — " +
-                "규칙 2·R9 제거 대조군의 RED 실측은 Stage 5 결선 후 수행한다(§2.7.2 DP8)."
+            "L13 1프레임 — null 첫 관측 뒤 rootY 가 초기 배치가 아니다(실측=$rootYAfterNullFirst)"
         ).that(rootYAfterNullFirst.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
 
         val page2 = otherDocument.pages[2] as PermanentPage

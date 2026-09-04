@@ -42,7 +42,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * DOCUNOTE-252 커서 추종 스크롤 — [EditorCanvas] 직접 호스팅 guard-first 가드(D1~D6).
+ * DOCUNOTE-252 커서 추종 스크롤 — [EditorCanvas] 직접 호스팅 guard-first 가드(D1~D6). 추종 결선이
+ * 완료된 현재, 이 가드들은 GREEN 이며 실패는 프로덕션 추종·래치 동작의 회귀를 뜻한다.
  *
  * # 조립 경계 (DP-5 동형 — [EphemeralIdReflowNotificationGuardTest] 조립 재사용)
  *
@@ -52,7 +53,9 @@ import org.robolectric.annotation.Config
  * 커서 변화를 프레임 단위로 구동한다. `editorViewModel = null` 이라 [EditorInputLayer] 는
  * 호스팅되지 않는다(3-파라미터 `handwritingViewModel`/`cursor`/`editorViewModel` 동시 non-null
  * 게이트, `EditorCanvas.kt:1079`) — 이 클래스는 gesture 를 전혀 쓰지 않고 state 대입으로만
- * 구동한다.
+ * 구동한다. [PageNavigationGuardHarness.hostEditor] 를 경유하지 않으므로 그 헬퍼가 여는
+ * density=1.0 전제도 이 클래스는 스스로 봉인한다 — 각 leg 가 `setContent` 직후
+ * [PageNavigationGuardHarness.assertDensityIsOne] 을 호출한다.
  *
  * # 판별자 — CONTENT_ANCHOR
  *
@@ -60,14 +63,13 @@ import org.robolectric.annotation.Config
  * 래치 판별자, root Y 는 D3~D5 의 추종 판별자다. 페이지 기하는 [PageNavigationGuardHarness] 의
  * 400×900px(zero margin) 를 그대로 재사용한다(값만 참조 — 조립은 독립).
  *
- * # 결선 부재 시점(Stage 3) 의 RED/GREEN 분포
+ * # D5 전반의 arming 판별력 부재
  *
- * D1(폭 400 기대)·D3 후반·D4 후반 은 추종 write 가 없어 자연 RED 다. D2·D6 은 추종 유무와 무관하게
- * 항상 성립하는 자명 GREEN(대조/안전망) 이다. D5 는 "cursor 초기값을 이미 화면 밖(page[2]) 에
- * 둔 마운트" 가 규칙 2(arming, Stage 5 신설)의 유무와 무관하게 초기 배치(rootY=0)로 시작하므로
- * **전반은 Stage 3 시점에도 자명 GREEN** 이다 — 규칙 2 를 실제로 제거한 대조군의 RED 실측은
- * Stage 5 결선 후(§2.7.2 DP8, "Stage 5 완료 후" 절차)에 수행한다. 후반(charOffset+1 추종)은
- * 자연 RED.
+ * D5 전반("cursor 초기값을 이미 화면 밖(page[2]) 에 둔 마운트가 초기 배치(rootY=0)로 시작한다")은
+ * 마운트 arming(규칙 2)을 실제로 제거한 대조군에서도 GREEN 으로 측정됐다 — 규칙 5(측정 게이트)가
+ * 먼저 걸려, 이 direct-hosting 하네스에서는 첫 관측이 미측정 프레임에 오면 규칙 2 유무와 무관하게
+ * write 가 없기 때문이다. 즉 D5 전반은 arming 판별자가 아니며 초기 배치 회귀의 안전망 역할만
+ * 한다 — 판별력 복구(하네스 재설계)는 실기기 확인으로 이관한다.
  *
  * @see PageNavigationGuardHarness
  */
@@ -87,7 +89,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         cacheConfig = LayoutCacheConfig.default()
     )
 
-    private fun px(emu: Long): Float = emu / 5_715f
+    private fun px(emu: Long): Float = emu / PageNavigationGuardHarness.EMU_PER_PX.toFloat()
 
     /**
      * R11 공유 질의 봉인 — 같은 [layoutEngine] 인스턴스에 재질의한다. (a) rect.top == 0(첫 문단
@@ -99,7 +101,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val lineHeightEmu = caret.rect.bottom - caret.rect.top
         assertWithMessage(
             "전제(R11 공유 질의 봉인 a) — caret rect.top 이 0(첫 문단 첫 줄) 이 아니다(실측 top=" +
-                "${caret.rect.top}, lineHeight=$lineHeightEmu EMU = ${lineHeightEmu / 5_715f}px)"
+                "${caret.rect.top}, lineHeight=$lineHeightEmu EMU = ${px(lineHeightEmu)}px)"
         ).that(caret.rect.top).isEqualTo(0L)
         return caret.rect
     }
@@ -133,6 +135,11 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val right = node.layoutInfo.coordinates.localToRoot(Offset(node.size.width.toFloat(), 0f))
         return right.x - left.x
     }
+
+    /** [EditorCanvasTestTags.VIEWPORT_BOX] 의 layout 단계 실측 높이(px) — D3/D5 의 1000f 손계산 리터럴 전제 검증용. */
+    private fun viewportHeightPx(): Float = composeTestRule
+        .onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX)
+        .fetchSemanticsNode().size.height.toFloat()
 
     // ============================================================
     // D1 / D2 — fit-scale 래치 쌍
@@ -172,6 +179,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
 
         val viewportTop = viewportRootY()
         val rootBefore = contentAnchorRoot()
@@ -179,8 +187,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
             "전제 — 초기 배치 offsetY 가 0 이 아니다(viewportTop=$viewportTop, 실측 rootY=${rootBefore.y})"
         ).that(rootBefore.y.toDouble()).isWithin(1.0).of(viewportTop.toDouble())
 
-        // "추종" 단계 — Stage 3 시점에는 결선이 없어 no-op 이다. Stage 5 결선 후에는 이 대입이
-        //   rootY = −(800+h) 로 이동시키고 userHasTransformed 를 래치한다.
+        // 추종 — 이 대입이 rootY = −(800+h) 로 이동시키고 userHasTransformed 를 래치한다.
         cursorState = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
         val rect = queryCaretRect(layoutEngine, document, cursorState!!)
@@ -193,7 +200,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val widthAfter = contentAnchorWidth()
         assertWithMessage(
             "D1 — 추종 래치 부재로 Box 리사이즈가 초기 center 를 재적용했다(폭=$widthAfter, 기대 400, " +
-                "h(px)=$hPx) — 결선 전(Stage 3)에는 RED 가 정상이다."
+                "h(px)=$hPx)"
         ).that(widthAfter.toDouble()).isWithin(1.0).of(400.0)
     }
 
@@ -231,6 +238,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
 
         cursorState = Cursor(paragraphId = page1.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
@@ -244,13 +252,15 @@ class CaretFollowLatchGuardTest : BaseTest() {
         boxHeightPx = 700f
         composeTestRule.waitForIdle()
 
-        // heightFit = 700*0.92/900 ≈ 0.71556 (< widthFit 500*0.92/400=1.15, < DEFAULT_SCALE 1.0).
-        val expectedScale = 700f * 0.92f / 900f
-        val expectedWidth = pageWidthPx * expectedScale
+        // 유도 과정(주석 전용, 오라클 값 아님) — heightFit = 700*MARGIN_FACTOR/900 ≈ 0.71556
+        //   (< widthFit 500*MARGIN_FACTOR/400=1.15, < DEFAULT_SCALE 1.0) → expectedWidth =
+        //   400*0.71556 ≈ 286.22. 오라클 자체는 이 손계산 리터럴로 고정한다(프로덕션 상수
+        //   재유도 금지 — 값 사본이 아니라 손계산 실측치).
+        val expectedWidth = 286.22f
         val widthAfter = contentAnchorWidth()
         assertWithMessage(
             "D2 — 무래치 재-fit 폭이 기대($expectedWidth) 와 다르다(실측=$widthAfter) — 규칙 6" +
-                "(가시 no-op) 은 Stage 3 시점에도 자명 GREEN 이어야 한다(D1 과 쌍)."
+                "(가시 no-op) 은 자명 GREEN 이어야 한다(D1 과 쌍)."
         ).that(widthAfter.toDouble()).isWithin(1.0).of(expectedWidth.toDouble())
     }
 
@@ -293,7 +303,10 @@ class CaretFollowLatchGuardTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
         val viewportTop = viewportRootY()
+        assertWithMessage("전제 — VIEWPORT_BOX 실측 높이가 1000 이 아니다(실측=${viewportHeightPx()})")
+            .that(viewportHeightPx()).isEqualTo(1000f)
 
         // 손글씨 모드에서 커서를 page[2] 로 옮긴다 — caret 은 렌더되지 않지만(비-TextInput),
         //   게이트(규칙 4)가 있다면 발화하지 않아야 한다.
@@ -314,7 +327,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
                 "$viewportTop, 실측 rootY=${rootAfterModeReturn.y})"
         ).that(rootAfterModeReturn.y.toDouble()).isWithin(1.0).of(viewportTop.toDouble())
 
-        // 이후 키 변화(charOffset+1) — 후반, RED 대상.
+        // 이후 키 변화(charOffset+1) — 후반.
         val rect = queryCaretRect(layoutEngine, document, page2Cursor)
         val hPx = px(rect.bottom - rect.top)
         cursorState = page2Cursor.copy(charOffset = 1)
@@ -325,8 +338,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val rootAfterKeyChange = contentAnchorRoot()
         assertWithMessage(
             "D3 후반 — TextInput 복귀 후 caret 키 변화(charOffset+1)에 추종이 발화하지 않았다(기대 " +
-                "rootY=$expectedRootY, 실측=${rootAfterKeyChange.y}) — 결선 전(Stage 3)에는 RED 가 " +
-                "정상이다."
+                "rootY=$expectedRootY, 실측=${rootAfterKeyChange.y})"
         ).that(rootAfterKeyChange.y.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -374,16 +386,16 @@ class CaretFollowLatchGuardTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
         val viewportTop = viewportRootY()
 
-        val rectBeforeJump = queryCaretRect(layoutEngine, document, cursorState!!)
+        // 점프가 caret 키(rect)를 바꾸지 않는다는 사실은 queryCaretRect 가 불변 document 값과
+        //   변하지 않은 cursorState 만 읽는 순수 질의라 정의상 성립한다(별도 단언은 판별력 0 —
+        //   vacuous) — 판별력은 아래 점프 offsetY 손계산 리터럴 단언이 담당한다.
+        queryCaretRect(layoutEngine, document, cursorState!!)
 
         pageJumpRequestState = page2.id
         composeTestRule.waitForIdle()
-
-        val rectAfterJump = queryCaretRect(layoutEngine, document, cursorState!!)
-        assertWithMessage("전반 자명 GREEN — 점프가 caret 키(rect)를 바꾸면 안 된다(커서 불변)")
-            .that(rectAfterJump).isEqualTo(rectBeforeJump)
 
         // 손계산 — JUMP-Y raw = pageTop(2)=1800 + (900-1000)/2 = 1750, clamp maxOffsetY =
         //   cumulative(2700)-viewportH(1000)=1700 → post-clamp 1700(상한 접촉).
@@ -395,15 +407,14 @@ class CaretFollowLatchGuardTest : BaseTest() {
                 "$viewportTop, rootY 기대=$expectedRootYAfterJump, 실측=${rootAfterJump.y})"
         ).that(rootAfterJump.y.toDouble()).isWithin(1.0).of(expectedRootYAfterJump.toDouble())
 
-        // 후반 — 커서를 page[0] 첫 문단으로 변경. top 정렬 리터럴 offsetY=0(RED 대상).
+        // 후반 — 커서를 page[0] 첫 문단으로 변경. top 정렬 리터럴 offsetY=0.
         cursorState = Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0)
         composeTestRule.waitForIdle()
 
         val rootAfterCursorChange = contentAnchorRoot()
         assertWithMessage(
             "D4 후반 — 점프 후 첫 커서 변화(page0 첫 문단)에 추종이 발화하지 않았다(기대 offsetY=0 →" +
-                " rootY=$viewportTop, 실측=${rootAfterCursorChange.y}) — 결선 전(Stage 3)에는 RED 가 " +
-                "정상이다."
+                " rootY=$viewportTop, 실측=${rootAfterCursorChange.y})"
         ).that(rootAfterCursorChange.y.toDouble()).isWithin(1.0).of(viewportTop.toDouble())
     }
 
@@ -444,18 +455,21 @@ class CaretFollowLatchGuardTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
         val viewportTop = viewportRootY()
+        assertWithMessage("전제 — VIEWPORT_BOX 실측 높이가 1000 이 아니다(실측=${viewportHeightPx()})")
+            .that(viewportHeightPx()).isEqualTo(1000f)
 
         // 전반 — 마운트 시점 커서가 이미 page[2](화면 밖) 라도 초기 배치(offsetY=0)로 시작해야 한다.
-        //   규칙 2(arming) 유무와 무관하게 Stage 3 시점에도 자명 GREEN(초기 배치가 곧 첫 프레임).
-        //   규칙 2 를 실제로 제거한 대조군의 RED 실측은 Stage 5 결선 후 수행한다(§2.7.2 DP8).
+        //   마운트 arming(규칙 2)을 실제로 제거한 대조군에서도 이 단언은 GREEN 으로 측정됐다 —
+        //   규칙 5(측정 게이트)가 먼저 걸려 규칙 2 유무와 무관한 안전망이다(클래스 KDoc 참조).
         val rootAfterMount = contentAnchorRoot()
         assertWithMessage(
             "D5 전반 — 마운트 직후 offsetY 가 0(rootY=$viewportTop) 이 아니다(실측=" +
                 "${rootAfterMount.y}) — 규칙 2(arming) 회귀 시 −(800+h) 로 따라간다."
         ).that(rootAfterMount.y.toDouble()).isWithin(1.0).of(viewportTop.toDouble())
 
-        // 후반 — charOffset+1. RED 대상.
+        // 후반 — charOffset+1.
         val rect = queryCaretRect(layoutEngine, document, page2Cursor)
         val hPx = px(rect.bottom - rect.top)
         cursorState = page2Cursor.copy(charOffset = 1)
@@ -466,7 +480,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val rootAfterKeyChange = contentAnchorRoot()
         assertWithMessage(
             "D5 후반 — 마운트 이후 첫 키 변화(charOffset+1)에 추종이 발화하지 않았다(기대 rootY=" +
-                "$expectedRootY, 실측=${rootAfterKeyChange.y}) — 결선 전(Stage 3)에는 RED 가 정상이다."
+                "$expectedRootY, 실측=${rootAfterKeyChange.y})"
         ).that(rootAfterKeyChange.y.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
@@ -507,6 +521,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
 
         val rootBefore = contentAnchorRoot()
         assertWithMessage("caret 노드가 부재해야 한다").that(
