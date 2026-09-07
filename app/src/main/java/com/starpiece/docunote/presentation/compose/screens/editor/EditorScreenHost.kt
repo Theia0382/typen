@@ -456,6 +456,9 @@ private fun EditorContent(
         applicationScope = applicationScope,
     )
 
+    // 7-b. 앱 전환(ON_PAUSE) 시 활성 텍스트 selection 소거 어댑터
+    TextSelectionPauseCollapseEffect(editorViewModel = editorViewModel)
+
     // 8. AppBar displayName 실시간 반영
     val items by libraryRepository.observeAll().collectAsState(initial = emptyList())
     val currentDisplayName = items.firstOrNull { it.id == item.id }?.displayName ?: item.displayName
