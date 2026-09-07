@@ -28,8 +28,6 @@ package com.starpiece.docunote.domain.editor
  *
  * @property insertBufferWindowMs Insert 입력 buffering window — 연속 [EditorCommand.InsertText]
  *                                명령을 단일 Undo entry 로 묶는 시간 (ms). default 800ms.
- * @property deleteBufferWindowMs Delete / Backspace buffering window — 연속 삭제 명령을 단일 Undo
- *                                entry 로 묶는 시간 (ms). default 400ms.
  * @property crossPermanentSelectionAllowed cross-PermanentPage selection 허용 여부 — false 면
  *                                §6.3 의 차단 정책 적용. default false.
  *
@@ -38,7 +36,6 @@ package com.starpiece.docunote.domain.editor
  */
 data class CursorPolicy(
     val insertBufferWindowMs: Long,
-    val deleteBufferWindowMs: Long,
     val crossPermanentSelectionAllowed: Boolean
 ) {
     companion object {
@@ -46,14 +43,12 @@ data class CursorPolicy(
          * 기본 [CursorPolicy] 인스턴스 — Editor spec §13.4 의 default 값.
          *
          *   - [insertBufferWindowMs] = 800L (ms) — Insert 입력 buffering window.
-         *   - [deleteBufferWindowMs] = 400L (ms) — Delete / Backspace buffering window.
          *   - [crossPermanentSelectionAllowed] = false — §6.3 cross-PermanentPage selection 차단.
          *
          * @return 기본 정책 [CursorPolicy] 인스턴스.
          */
         fun default(): CursorPolicy = CursorPolicy(
             insertBufferWindowMs = 800L,
-            deleteBufferWindowMs = 400L,
             crossPermanentSelectionAllowed = false
         )
     }
