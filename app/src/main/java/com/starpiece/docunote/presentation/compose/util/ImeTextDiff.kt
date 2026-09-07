@@ -36,6 +36,11 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  *   영향 EditorCommand sealed 자식만 산출 (Replace 는 내부적으로 DeleteBackward + InsertText
  *   2개 산출).
  *
+ * # 위치 정보의 소유
+ * - 변경 영역의 위치 정보(공통 prefix/suffix 길이)의 소유자는 [computeImeEditSpan] 이고,
+ *   [computeImeTextDiff] 는 그 결과를 [ImeEditSpan.toImeTextDiff] 로 사상(mapping)한 얇은
+ *   파생일 뿐이다 — suffix-stripping 알고리즘 자체는 [computeImeEditSpan] 한 곳에만 있다.
+ *
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §2.3.2</a>
  */
 sealed interface ImeTextDiff {
@@ -86,8 +91,34 @@ sealed interface ImeTextDiff {
 }
 
 /**
+ * suffix-stripping diff 알고리즘의 산출물 — [oldText] 와 [newText] 사이 공통 prefix/suffix
+ * 길이와 그 사이 변경 영역(제거된 문자열 · 삽입된 문자열)을 위치 정보째 보존한다.
+ *
+ * [computeImeTextDiff] 는 [prefixLength]/[suffixLength] 를 계산한 뒤 길이만 남기고 폐기하지만,
+ * [ImeBufferGuards] 의 매핑 건전성 판정은 그 위치 정보 자체(접미가 0 인가 — 버퍼 끝 편집인가)를
+ * 요구하므로 [ImeEditSpan] 이 그것을 보존한 채 반환한다.
+ *
+ * @property prefixLength [oldText] 와 [newText] 의 공통 prefix 길이.
+ * @property removedText prefix/suffix 를 제외하고 남은 [oldText] 쪽 영역 (oldDiff) — 제거된
+ *   문자열.
+ * @property insertedText prefix/suffix 를 제외하고 남은 [newText] 쪽 영역 (newDiff) — 삽입된
+ *   문자열.
+ * @property suffixLength [oldText] 와 [newText] 의 (prefix 를 제외한 remainder 사이) 공통
+ *   suffix 길이. 0 이 아니면 변경이 버퍼 끝이 아닌 중간에서 일어났다는 뜻이다.
+ */
+data class ImeEditSpan(
+    val prefixLength: Int,
+    val removedText: String,
+    val insertedText: String,
+    val suffixLength: Int,
+)
+
+/**
  * suffix-stripping diff 알고리즘 — [oldText] 와 [newText] 의 공통 prefix / suffix 를 제거한
- * 후 남은 영역으로 [ImeTextDiff] 산출.
+ * 후 남은 영역을 위치 정보째 [ImeEditSpan] 으로 산출한다.
+ *
+ * suffix-stripping 알고리즘 자체의 유일한 소유자다 — [computeImeTextDiff] 는 이 함수의 결과를
+ * [ImeEditSpan.toImeTextDiff] 로 사상한 파생일 뿐이며 알고리즘을 재구현하지 않는다.
  *
  * # 알고리즘
  * ```
@@ -99,16 +130,70 @@ sealed interface ImeTextDiff {
  * newDiff = newRemainder.dropLast(suffix.length)
  * ```
  *
- * # 매핑
- * | oldDiff | newDiff | 결과                              |
- * | :-----: | :-----: | :-------------------------------- |
- * | empty   | empty   | [ImeTextDiff.NoChange]            |
- * | empty   | non     | [ImeTextDiff.InsertText]          |
- * | non     | empty   | [ImeTextDiff.DeleteBackward]      |
- * | non     | non     | [ImeTextDiff.Replace]             |
- *
  * # 빠른 종결
- * - `oldText == newText` 인 경우 prefix 산출 전에 즉시 [ImeTextDiff.NoChange] 반환.
+ * - `oldText == newText` 인 경우 prefix/suffix 산출 전에 즉시
+ *   `ImeEditSpan(prefixLength = oldText.length, removedText = "", insertedText = "",
+ *   suffixLength = 0)` 를 반환한다.
+ *
+ * @param oldText 변경 전 텍스트.
+ * @param newText 변경 후 텍스트.
+ * @return [ImeEditSpan] 산출 결과.
+ */
+fun computeImeEditSpan(oldText: String, newText: String): ImeEditSpan {
+    if (oldText == newText) {
+        return ImeEditSpan(
+            prefixLength = oldText.length,
+            removedText = "",
+            insertedText = "",
+            suffixLength = 0,
+        )
+    }
+
+    val prefixLen = oldText.commonPrefixWith(newText).length
+    val oldRemainder = oldText.substring(prefixLen)
+    val newRemainder = newText.substring(prefixLen)
+    val suffixLen = oldRemainder.commonSuffixWith(newRemainder).length
+
+    val oldDiff = oldRemainder.dropLast(suffixLen)
+    val newDiff = newRemainder.dropLast(suffixLen)
+
+    return ImeEditSpan(
+        prefixLength = prefixLen,
+        removedText = oldDiff,
+        insertedText = newDiff,
+        suffixLength = suffixLen,
+    )
+}
+
+/**
+ * [ImeEditSpan] → [ImeTextDiff] 사상.
+ *
+ * # 매핑
+ * | removedText | insertedText | 결과                              |
+ * | :----------: | :----------: | :-------------------------------- |
+ * | empty        | empty        | [ImeTextDiff.NoChange]            |
+ * | empty        | non          | [ImeTextDiff.InsertText]          |
+ * | non          | empty        | [ImeTextDiff.DeleteBackward]      |
+ * | non          | non          | [ImeTextDiff.Replace]             |
+ *
+ * [prefixLength]/[suffixLength] 위치 정보는 이 사상에서 폐기된다 — [ImeTextDiff] 는 위치를
+ * 표현하지 않는다.
+ *
+ * @return [ImeTextDiff] 산출 결과.
+ */
+fun ImeEditSpan.toImeTextDiff(): ImeTextDiff = when {
+    removedText.isEmpty() && insertedText.isEmpty() -> ImeTextDiff.NoChange
+    removedText.isEmpty() && insertedText.isNotEmpty() -> ImeTextDiff.InsertText(insertedText)
+    removedText.isNotEmpty() && insertedText.isEmpty() -> ImeTextDiff.DeleteBackward(removedText.length)
+    else -> ImeTextDiff.Replace(removedCount = removedText.length, insertedText = insertedText)
+}
+
+/**
+ * suffix-stripping diff 알고리즘 — [oldText] 와 [newText] 의 공통 prefix / suffix 를 제거한
+ * 후 남은 영역으로 [ImeTextDiff] 산출.
+ *
+ * 알고리즘은 [computeImeEditSpan] 이 소유한다 — 본 함수는 그 결과를
+ * [ImeEditSpan.toImeTextDiff] 로 사상하는 얇은 파생이다 (시그니처·계약은 무변경).
  *
  * # 한글 IME edge case
  * - empty → "ㄱ" — InsertText("ㄱ") (Compose framework 의 onValueChange 시점이 commit /
@@ -121,24 +206,8 @@ sealed interface ImeTextDiff {
  * @param newText 변경 후 텍스트.
  * @return [ImeTextDiff] 산출 결과.
  */
-fun computeImeTextDiff(oldText: String, newText: String): ImeTextDiff {
-    if (oldText == newText) return ImeTextDiff.NoChange
-
-    val prefixLen = oldText.commonPrefixWith(newText).length
-    val oldRemainder = oldText.substring(prefixLen)
-    val newRemainder = newText.substring(prefixLen)
-    val suffixLen = oldRemainder.commonSuffixWith(newRemainder).length
-
-    val oldDiff = oldRemainder.dropLast(suffixLen)
-    val newDiff = newRemainder.dropLast(suffixLen)
-
-    return when {
-        oldDiff.isEmpty() && newDiff.isEmpty() -> ImeTextDiff.NoChange
-        oldDiff.isEmpty() && newDiff.isNotEmpty() -> ImeTextDiff.InsertText(newDiff)
-        oldDiff.isNotEmpty() && newDiff.isEmpty() -> ImeTextDiff.DeleteBackward(oldDiff.length)
-        else -> ImeTextDiff.Replace(removedCount = oldDiff.length, insertedText = newDiff)
-    }
-}
+fun computeImeTextDiff(oldText: String, newText: String): ImeTextDiff =
+    computeImeEditSpan(oldText, newText).toImeTextDiff()
 
 /**
  * [ImeTextDiff] → [EditorCommand] 리스트 매핑.

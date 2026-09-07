@@ -241,4 +241,40 @@ class ImeTextDiffTest {
             assertThat(commands.size).isAtLeast(0)
         }
     }
+
+    // ================================================================================
+    // DT-1~3 — 개행 삽입 diff (P3: 개행 정규화는 도메인 소유, 본 helper 는 InsertText("\n")
+    // 을 그대로 산출할 뿐 EditorCommand.InsertParagraphBreak 로 분해하지 않는다)
+    // ================================================================================
+
+    @Test
+    fun `DT-1 - empty 에서 개행 추가는 InsertText 개행`() {
+        val diff = computeImeTextDiff("", "\n")
+        assertThat(diff).isEqualTo(ImeTextDiff.InsertText("\n"))
+
+        val commands = diff.toEditorCommands()
+        assertThat(commands).containsExactly(EditorCommand.InsertText("\n"))
+        assertThat(commands).doesNotContain(EditorCommand.InsertParagraphBreak)
+    }
+
+    @Test
+    fun `DT-2 - 안녕 끝에 개행 추가는 InsertText 개행`() {
+        val diff = computeImeTextDiff("안녕", "안녕\n")
+        assertThat(diff).isEqualTo(ImeTextDiff.InsertText("\n"))
+
+        val commands = diff.toEditorCommands()
+        assertThat(commands).containsExactly(EditorCommand.InsertText("\n"))
+        assertThat(commands).doesNotContain(EditorCommand.InsertParagraphBreak)
+    }
+
+    @Test
+    fun `DT-3 - 기존 개행을 포함한 버퍼에 문자 삽입은 개행 재구성 없이 InsertText 만`() {
+        // oldText 자체가 이미 개행을 포함한다 (혼합 케이스) — 삽입 지점은 그 개행 뒤.
+        val diff = computeImeTextDiff("a\nb", "a\nXb")
+        assertThat(diff).isEqualTo(ImeTextDiff.InsertText("X"))
+
+        val commands = diff.toEditorCommands()
+        assertThat(commands).containsExactly(EditorCommand.InsertText("X"))
+        assertThat(commands).doesNotContain(EditorCommand.InsertParagraphBreak)
+    }
 }
