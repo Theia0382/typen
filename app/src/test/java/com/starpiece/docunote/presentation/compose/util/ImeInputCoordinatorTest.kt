@@ -62,8 +62,8 @@ import org.junit.Test
  * 내부적으로 `updateBuffer` 를 경유해 composition 전이 시 [EditorEngine.commitUndoGroup] 을
  * 발화시키는 동작을 검증한다. RED-6 은 방향키 finalize 가 매번 group 을 폐쇄하므로 여러 조합
  * 세션에 걸쳐 group 이 누적되지 않아, 단일 Undo 가 직전 세션만 되돌리는 동작을 검증한다. RED-5
- * 는 Enter(Handle) 직후 `resetBuffer` 로 buffer 가 재정합되어 문단 경계를 넘는 병합이 발생하지
- * 않음을 검증한다.
+ * 는 Enter(Handle) 직후 `resetBuffer` 가 세운 기대 에코 토큰이, 늦게 도착하는 IME 배치 flush
+ * 값을 dispatch 없이 흡수해 문단 경계를 넘는 병합이 발생하지 않음을 검증한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImeInputCoordinatorTest {
@@ -272,24 +272,24 @@ class ImeInputCoordinatorTest {
         }
 
     // ========================================
-    // RED-5 — 문단 경계 재정합 (미확증 가설, S3)
+    // RED-5 — 문단 경계 재정합 + 늦은 배치 flush 에코 억제
     // ========================================
 
     /**
-     * 문단 내 조합 중 Enter(Handle, 새 문단 생성) 직후 `resetBuffer` 로 buffer 가 재정합되므로,
-     * 이후 재편입이 이전 문단을 침범하는 `Replace`(문단 경계를 넘는 DeleteBackward) 를 산출하지
-     * 않아 문단 병합이 발생하지 않는다. Investigation 은 이 시퀀스를 실기기로 확증하지 않았다
-     * (미확증 가설, S3) — 최종 판정은 실기기 manual 로 확정한다.
+     * 문단 내 조합 중 Enter(Handle, 새 문단 생성) 직후 `finalizeComposingIfActive` 가 text 를
+     * 보존한 채 조합을 닫아 staging 을 세우고, `resetBuffer` 가 그 staging 을 기대 에코로
+     * 무장한다. IME 의 배치 flush 가 늦게 도착해 직전에 닫힌 텍스트 전량이 composition 없이
+     * 그대로 재도착해도, 기대 에코 판정이 그 값을 dispatch·버퍼 대입 없이 흡수하므로 문단 병합이
+     * 발생하지 않는다.
      */
     @Test
-    fun `RED-5 (가설) — Enter 후 resetBuffer 로 buffer 가 재정합되어 문단 병합이 발생하지 않는다`() =
+    fun `RED-5 — Enter 뒤 늦은 배치 flush 에코가 억제되어 문단 병합이 발생하지 않는다`() =
         runTest {
-            coordinator.onImeValueChange(TextFieldValue(text = "XY", composition = null))
-            coordinator.onImeValueChange(TextFieldValue(text = "XYZ", composition = TextRange(2, 3)))
+            coordinator.onImeValueChange(TextFieldValue(text = "XYZ", composition = TextRange(0, 3)))
             assertEquals("XYZ", documentText())
 
-            // Enter — composing commit guard 가 finalize(commit 통지) 후 Handle 이 문단을 분리하고
-            // dispatch 직후 resetBuffer() 를 호출한다(EditorScreen 의 Handle 분기 배선 반영).
+            // Enter — composing commit guard 가 finalize(text 보존 close → staging) 후 Handle 이
+            // 문단을 분리하고 dispatch 직후 resetBuffer() 를 호출한다(무장: expectedEcho="XYZ").
             coordinator.finalizeComposingIfActive()
             viewModel.dispatch(EditorCommand.InsertParagraphBreak)
             coordinator.resetBuffer()
@@ -297,18 +297,24 @@ class ImeInputCoordinatorTest {
             assertEquals(2, paragraphTexts().size)
             assertEquals("XYZ", paragraphTexts()[0])
             assertEquals("", paragraphTexts()[1])
+            val secondParagraphId = (viewModel.document.value.pages.first() as PermanentPage)
+                .flow.paragraphs[1].id
+            assertEquals(Cursor(secondParagraphId, 0), viewModel.cursor.value)
 
-            // buffer 가 재정합(빈 상태)되어 있으므로 새 편입은 새 문단 안에서의 순수 삽입으로
-            // 산출되고, 이전 문단("XYZ")을 참조한 Replace 는 산출되지 않는다. fixture 리터럴은
-            // Stage 1 에서 pre-fix RED(merged=[XYZW])로 실관측된 것과 동일하다(guard-first 정합).
-            coordinator.onImeValueChange(TextFieldValue(text = "XYW", composition = TextRange(2, 3)))
+            // IME 배치 flush 가 늦게 도착 — 직전 finalize 가 닫은 텍스트 전량이 composition 없이
+            // 첫 값으로 도착한다. 기대 에코 토큰이 무장돼 있으므로 흡수(SuppressEcho)된다.
+            coordinator.onImeValueChange(TextFieldValue(text = "XYZ", composition = null))
 
-            val paragraphs = paragraphTexts()
-            val merged = paragraphs.size == 1
-            assertFalse(
-                "새 문단이 이전 문단과 병합되지 않아야 한다 — merged=$merged, " +
-                    "paragraphs=$paragraphs",
-                merged
+            assertEquals(
+                "늦은 에코는 억제되어 문단이 병합되지 않아야 한다",
+                listOf("XYZ", ""),
+                paragraphTexts()
+            )
+            assertEquals(Cursor(secondParagraphId, 0), viewModel.cursor.value)
+            assertEquals(
+                "억제된 값은 buffer 대입을 일으키지 않아 buffer 가 빈 상태를 유지해야 한다",
+                "",
+                coordinator.bufferValue.text
             )
         }
 
