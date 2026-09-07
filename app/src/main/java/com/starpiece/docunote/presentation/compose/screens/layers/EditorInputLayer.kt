@@ -265,6 +265,14 @@ fun EditorInputLayer(
                         pointerKind == PointerKind.Eraser ||
                         (pointerKind == PointerKind.Touch && fingerAsPenEnabled)
                     if (isHandwriting) {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                TAG,
+                                "selLifecycle trigger=stroke inputMode=${inputMode.displayName()} pointerKind=$pointerKind " +
+                                    "penType=${penConfig.penType} collapsedBefore=${editorViewModel.selection.value.isCollapsed}"
+                            )
+                        }
+                        editorViewModel.collapseSelectionIfActive()
                         firstDown.consume()
                         runStrokePath(
                             firstDown = firstDown,
@@ -1495,7 +1503,7 @@ internal fun dispatchTapAtContentPixel(
         if (BuildConfig.DEBUG) {
             Log.d(
                 TAG,
-                "tap ignored: no PageLocalHit at content ($contentX, $contentY) — selLifecycle marginTap collapseIfActive"
+                "tap ignored: no PageLocalHit at content ($contentX, $contentY) — selLifecycle trigger=marginTap collapseIfActive"
             )
         }
         editorViewModel.collapseSelectionIfActive()
