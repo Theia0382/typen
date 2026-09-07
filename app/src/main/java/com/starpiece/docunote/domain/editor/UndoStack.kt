@@ -105,8 +105,8 @@ interface UndoStack {
      *
      * **반환값 semantics**: UndoStack 에서 pop 한 snapshot — mutation **직전** state (backward
      * target). 호출자 (EditorEngineImpl) 는 본 snapshot 의 [DocumentSnapshot.document] /
-     * [DocumentSnapshot.cursor] / [DocumentSnapshot.selection] 으로 모델 / cursor / selection 을
-     * 복원합니다.
+     * [DocumentSnapshot.cursor] 로 document / cursor 를 복원하며, selection 은 그 cursor 에서
+     * collapsed 로 돌립니다.
      *
      * **stack empty 처리**: UndoStack 이 비어 있으면 null 반환 + [currentSnapshot] 은 무시
      * (RedoStack push 0). 호출자는 [EditorResult.outcome] 으로 [ExecutionOutcome.NoOp] 를 반환합니다.
@@ -131,7 +131,8 @@ interface UndoStack {
      * mutation 직전의 state 를 capture 한 후 본 메서드의 인자로 전달.
      *
      * **반환값 semantics**: RedoStack 에서 pop 한 snapshot — mutation **직후** state (forward
-     * target). 호출자 (EditorEngineImpl) 는 본 snapshot 으로 모델 / cursor / selection 을 복원합니다.
+     * target). 호출자 (EditorEngineImpl) 는 본 snapshot 의 document / cursor 로 복원하며, selection
+     * 은 그 cursor 에서 collapsed 로 돌립니다.
      *
      * **stack empty 처리**: RedoStack 이 비어 있으면 null 반환 + [currentSnapshot] 은 무시
      * (UndoStack push 0). [push] 가 호출되어 RedoStack 이 자동 비워진 직후라면 항상 null 입니다.

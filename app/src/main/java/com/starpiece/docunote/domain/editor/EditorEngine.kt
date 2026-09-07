@@ -89,8 +89,8 @@ interface EditorEngine {
      *
      * 처리 (Editor spec v0.3 §13.1):
      *   1. UndoStack 의 top snapshot pop.
-     *   2. snapshot 의 [DocumentSnapshot.document] / [DocumentSnapshot.cursor] /
-     *      [DocumentSnapshot.selection] 으로 rollback.
+     *   2. snapshot 의 [DocumentSnapshot.document] / [DocumentSnapshot.cursor] 로 rollback하며,
+     *      selection 은 그 cursor 에서 collapsed 로 돌립니다.
      *   3. [LayoutEngine.layoutDocument] 호출 — 전체 layout 재계산 (EphemeralPage chain 갱신).
      *   4. RedoStack 에 현재 [currentDocument] / [currentCursor] / [currentSelection] snapshot push.
      *
@@ -112,7 +112,9 @@ interface EditorEngine {
     /**
      * Redo 적용 — RedoStack 의 직전 snapshot 으로 rollback + [LayoutEngine.layoutDocument] 전체 재계산.
      *
-     * [undo] 와 대칭 — RedoStack 의 top snapshot pop + UndoStack 에 현재 snapshot push.
+     * [undo] 와 대칭 — RedoStack 의 top snapshot pop + UndoStack 에 현재 snapshot push. snapshot 의
+     * [DocumentSnapshot.document] / [DocumentSnapshot.cursor] 로 forward하며, selection 은 그
+     * cursor 에서 collapsed 로 돌립니다.
      *
      * RedoStack 이 비어 있거나, [execute] 가 호출되어 RedoStack 이 비워진 상태에서는
      * [EditorResult.outcome] 이 [ExecutionOutcome.NoOp] 이고 입력 인자 그대로 반환됩니다.

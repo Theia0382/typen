@@ -418,8 +418,9 @@ sealed interface EditorCommand {
     /**
      * Undo — UndoStack 의 직전 snapshot 으로 rollback.
      *
-     * 현재 [DocumentSnapshot] 을 RedoStack 에 push 하고, UndoStack 의 직전 snapshot 으로 모델 /
-     * cursor / selection 을 복원합니다. UndoStack 이 비어 있으면 no-op.
+     * 현재 [DocumentSnapshot] 을 RedoStack 에 push 하고, UndoStack 의 직전 snapshot 으로 document 와
+     * cursor 를 복원하며, selection 은 그 cursor 에서 collapsed 로 돌립니다. UndoStack 이 비어 있으면
+     * no-op.
      *
      * Editor spec v0.3 §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
@@ -429,8 +430,9 @@ sealed interface EditorCommand {
     /**
      * Redo — RedoStack 의 직전 snapshot 으로 forward.
      *
-     * 현재 [DocumentSnapshot] 을 UndoStack 에 push 하고, RedoStack 의 직전 snapshot 으로 모델 /
-     * cursor / selection 을 복원합니다. RedoStack 이 비어 있으면 no-op.
+     * 현재 [DocumentSnapshot] 을 UndoStack 에 push 하고, RedoStack 의 직전 snapshot 으로 document 와
+     * cursor 를 복원하며, selection 은 그 cursor 에서 collapsed 로 돌립니다. RedoStack 이 비어 있으면
+     * no-op.
      *
      * Editor spec v0.3 §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.

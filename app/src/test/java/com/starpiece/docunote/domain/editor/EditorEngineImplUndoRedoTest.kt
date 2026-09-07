@@ -78,7 +78,7 @@ class EditorEngineImplUndoRedoTest {
         // Document 는 InsertText 직전의 인스턴스 (StubLayoutEngine.layoutDocument 는 입력 그대로 반환).
         assertSame("Undo should restore previous document instance", initialDocument, afterUndo.document)
         assertEquals("Undo should restore previous cursor", initialCursor, afterUndo.cursor)
-        assertEquals("Undo should restore previous selection", initialSelection, afterUndo.selection)
+        assertEquals("Undo should collapse selection at restored cursor", initialSelection, afterUndo.selection)
     }
 
     @Test

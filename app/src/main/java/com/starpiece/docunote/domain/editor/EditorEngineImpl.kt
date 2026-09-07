@@ -328,7 +328,8 @@ class EditorEngineImpl(
      * 3. [LayoutEngine.layoutDocument] 호출 — snapshot 의 Document 를 입력으로 전체 재계산
      *    (EphemeralPage chain / lineLayout / boundary cache 일관 갱신). incremental cascading
      *    만으로는 임의 시점으로의 jump rollback 결과 표현 불가.
-     * 4. snapshot 의 cursor / selection 은 그대로 보존 (snapshot 시점의 모델과 정합).
+     * 4. cursor 는 snapshot 의 cursor 를 그대로 보존, selection 은 그 cursor 에서 collapsed 로
+     *    돌린다 — 되돌리기는 문서와 커서만 되돌린다.
      *
      * # outcome
      *
@@ -363,7 +364,7 @@ class EditorEngineImpl(
         return EditorResult(
             document = recalculatedDocument,
             cursor = snapshot.cursor,
-            selection = snapshot.selection,
+            selection = Selection.collapsed(snapshot.cursor),
             outcome = ExecutionOutcome.Success
         )
     }
@@ -406,7 +407,7 @@ class EditorEngineImpl(
         return EditorResult(
             document = recalculatedDocument,
             cursor = snapshot.cursor,
-            selection = snapshot.selection,
+            selection = Selection.collapsed(snapshot.cursor),
             outcome = ExecutionOutcome.Success
         )
     }

@@ -215,22 +215,4 @@ class EditorViewModelTextSelectionTest {
  viewModel.setDocument(initialDocument, initialCursor, nonCollapsedSelection)
  assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
  }
-
- @Test
- fun `G9 undo restoring a non-collapsed selection re-derives the Selection request`() {
- stubExecute(ExecutionOutcome.WordSelected, resultSelection = nonCollapsedSelection)
- viewModel.dispatch(EditorCommand.SelectWordAt(pageId = firstPageId, pointPageLocal = PointEMU(0L, 0L)))
- assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
-
- // 서식 적용으로 신호가 일단 다음 dispatch 를 거치되(selection 은 stub 이 collapsed 로 바꾼다),
- stubExecute(ExecutionOutcome.Success, resultSelection = initialSelection)
- viewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true)))
- assertNull(viewModel.textContextMenu.request.value)
-
- // undo 가 non-collapsed snapshot selection 을 복원한다고 stub 한다.
- stubExecute(ExecutionOutcome.Success, resultSelection = nonCollapsedSelection)
- viewModel.undo()
-
- assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
- }
 }
