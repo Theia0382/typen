@@ -89,14 +89,15 @@ class GestureInvariantTest : BaseTest() {
     )
 
     /**
-     * I5 terminal 액션 집합 — 11개 전체 열거(부분집합 임의 선택에 의한 약화 차단).
+     * I5 terminal 액션 집합 — 12개 전체 열거(부분집합 임의 선택에 의한 약화 차단).
      *
      * 산출 시 즉시 [GestureState.Idle] 로 종결해야 하는 액션:
-     * ElementContextMenu / TextLongPress(SingleTouch Timeout) · ElementTap / TextTap / Deselect
-     * (SingleTouch Up) · StrokeEnd(Handwriting Up) · ShapeDrawEnd(ShapeDrawing Up) ·
+     * ElementDeselect / ElementContextMenu / TextLongPress(SingleTouch Timeout) · ElementTap /
+     * TextTap / Deselect(SingleTouch Up) · StrokeEnd(Handwriting Up) · ShapeDrawEnd(ShapeDrawing Up) ·
      * ElementRelease(ElementManipulating Up) · StrokeCancel / ShapeDrawCancel / ElementCancel(Cancel).
      */
     private fun isTerminalAction(action: GestureAction): Boolean = when (action) {
+        is GestureAction.ElementDeselect,
         is GestureAction.ElementContextMenu,
         is GestureAction.TextLongPress,
         is GestureAction.ElementTap,
@@ -165,12 +166,13 @@ class GestureInvariantTest : BaseTest() {
 
     @Test
     fun `I5 any cell emitting a terminal action ends in Idle`() {
-        // hit 별 분기를 모두 covers 하도록 Element / Text / Empty hit 으로 각 셀을 순회한다.
+        // hit 별 분기를 모두 covers 하도록 Element / Text / TextWithElementSelected / Empty hit 으로
+        // 각 셀을 순회한다.
         val hits = listOf(HitTarget.Element(
             elementId = ElementId("el-1"),
             grabbedHandle = null,
             grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
-        ), HitTarget.Text, HitTarget.Empty)
+        ), HitTarget.Text, HitTarget.TextWithElementSelected, HitTarget.Empty)
         // MultiFingerMove 는 진행 제스처 종료 액션(StrokeCancel/ShapeDrawCancel/ElementCancel)을
         // ViewportTransform 앞에 prepend 하면서 ZoomPan 으로 승격한다 — 이 conflict-prepend 는 I6
         // 소관이며 I5 의 terminal⟹Idle 단방향 범위가 아니다(셀 미침범, 재단언 금지 경계). 따라서
@@ -215,12 +217,13 @@ class GestureInvariantTest : BaseTest() {
     @Test
     fun `I8 non-noOp cells never carry None as an action element`() {
         val noOp = listOf(GestureAction.None)
-        // hit 별 분기를 모두 covers (Element/Text/Empty) 하여 액션 산출 셀 전부를 검사.
+        // hit 별 분기를 모두 covers (Element/Text/TextWithElementSelected/Empty) 하여 액션 산출 셀
+        // 전부를 검사.
         val hits = listOf(HitTarget.Element(
             elementId = ElementId("el-1"),
             grabbedHandle = null,
             grabBase = GrabBase(PageId("p-1"), PointEMU(1_000L, 2_000L))
-        ), HitTarget.Text, HitTarget.Empty)
+        ), HitTarget.Text, HitTarget.TextWithElementSelected, HitTarget.Empty)
         for (state in allStates) {
             for (event in allEvents) {
                 for (hit in hits) {

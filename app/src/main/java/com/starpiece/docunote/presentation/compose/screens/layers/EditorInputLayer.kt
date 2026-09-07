@@ -1822,7 +1822,8 @@ private suspend fun AwaitPointerEventScope.runShapePath(
  *   `ViewportTransform` 이 입력을 consume 한다(2-finger 흡수).
  * - `Deselect` → deselectAll + `dispatchTapAtContentPixel`(해제 + 커서이동) → consume
  *   (`TextTap` 과 동일하게 실효 커서 배치를 확정).
- * - `ElementContextMenu` / `TextLongPress` → 실행(신호 emit / `SelectWordAt` dispatch) 후 consume 0.
+ * - `ElementContextMenu` / `TextLongPress` / `ElementDeselect` → 실행(신호 emit / `SelectWordAt`
+ *   dispatch / 해제) 후 consume 0.
  * - `ElementTap` / `None` → consume 0 (선택 신호 / 종료 신호).
  *
  * # 좌표 비대칭 (진행 좌표 = raw px / grab base = EMU)
@@ -1919,6 +1920,13 @@ private fun executeActions(
                 if (elementControllers != null) {
                     executeElementContextMenu(action.hit, elementControllers)
                 }
+            }
+
+            is GestureAction.ElementDeselect -> {
+                // long-press 보조 액션 — 해제만. 커서 이동은 동반하지 않는다(Deselect 와 구분).
+                // VM hook 경유(deselectAll) — raw controller.deselect() 직접 호출 금지(crop 커밋·스타일 복원 누락).
+                elementControllers?.deselectAll()
+                // consume 0 — Timeout 경로의 change 는 down 이며 제스처가 이미 종료(TextLongPress·ElementContextMenu 와 동형).
             }
 
             is GestureAction.Deselect -> {

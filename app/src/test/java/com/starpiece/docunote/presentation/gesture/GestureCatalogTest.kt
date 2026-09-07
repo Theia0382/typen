@@ -50,6 +50,13 @@ class GestureCatalogTest : BaseTest() {
         assertThat(HitTarget.Text).isSameInstanceAs(HitTarget.Text)
     }
 
+    @Test
+    fun `HitTarget TextWithElementSelected is a distinct singleton`() {
+        assertThat(HitTarget.TextWithElementSelected).isNotSameInstanceAs(HitTarget.Text)
+        assertThat(HitTarget.TextWithElementSelected).isNotSameInstanceAs(HitTarget.Empty)
+        assertThat(HitTarget.TextWithElementSelected).isSameInstanceAs(HitTarget.TextWithElementSelected)
+    }
+
     // ── GrabBase 동등성 ─────────────────────────────────────────────────────
 
     @Test
@@ -151,6 +158,11 @@ class GestureCatalogTest : BaseTest() {
     @Test
     fun `element release and cancel are distinct singletons`() {
         assertThat(GestureAction.ElementRelease).isNotSameInstanceAs(GestureAction.ElementCancel)
+    }
+
+    @Test
+    fun `Deselect and ElementDeselect are distinct singletons`() {
+        assertThat(GestureAction.Deselect).isNotSameInstanceAs(GestureAction.ElementDeselect)
     }
 
     // ── GestureEvent / GestureContext 골격 ───────────────────────────────────

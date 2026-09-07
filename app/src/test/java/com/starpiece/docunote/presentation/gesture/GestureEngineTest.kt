@@ -286,6 +286,16 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
+    fun `SingleTouch + PointerMove beyond slop on TextWithElementSelected starts Panning (G15)`() {
+        val t = engine.process(singleTouch, move(pFar), ctx(hitTarget = HitTarget.TextWithElementSelected))
+
+        assertThat(t.newState).isEqualTo(GestureState.Panning(pFar))
+        val vt = t.actions.single() as GestureAction.ViewportTransform
+        assertThat(vt.factor).isEqualTo(1f)
+        assertThat(vt.panDelta).isEqualTo(pFar - p0)
+    }
+
+    @Test
     fun `SingleTouch + PointerMove within slop stays (no-op)`() {
         // p0 기준 (4,4) → 거리 ≈ 5.66 < slop 8
         val within = PointPx(4f, 4f)
@@ -322,6 +332,18 @@ class GestureEngineTest : BaseTest() {
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
+    @Test
+    fun `SingleTouch + Timeout on TextWithElementSelected deselects then signals TextLongPress in order (D18)`() {
+        val st = GestureState.SingleTouch(p10, PointerKind.Touch, 1L)
+        val t = engine.process(st, timeout(p10), ctx(hitTarget = HitTarget.TextWithElementSelected))
+
+        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.actions).containsExactly(
+            GestureAction.ElementDeselect,
+            GestureAction.TextLongPress(p10)
+        ).inOrder()
+    }
+
     // PointerUp — Element / Text / Empty
     @Test
     fun `SingleTouch + PointerUp on Element taps to select (G9)`() {
@@ -343,6 +365,14 @@ class GestureEngineTest : BaseTest() {
     @Test
     fun `SingleTouch + PointerUp on Empty deselects (G8)`() {
         val t = engine.process(singleTouch, up(p0), ctx(hitTarget = HitTarget.Empty))
+
+        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.actions).containsExactly(GestureAction.Deselect)
+    }
+
+    @Test
+    fun `SingleTouch + PointerUp on TextWithElementSelected deselects (D18 transition 18 preserved)`() {
+        val t = engine.process(singleTouch, up(p0), ctx(hitTarget = HitTarget.TextWithElementSelected))
 
         assertThat(t.newState).isEqualTo(GestureState.Idle)
         assertThat(t.actions).containsExactly(GestureAction.Deselect)
@@ -656,6 +686,7 @@ class GestureEngineTest : BaseTest() {
         val contexts = listOf(
             ctx(hitTarget = HitTarget.Empty),
             ctx(hitTarget = HitTarget.Text),
+            ctx(hitTarget = HitTarget.TextWithElementSelected),
             ctx(hitTarget = elementHit()),
             ctx(inputMode = InputMode.ShapeDrawing, shapeAvailable = true),
             ctx(pointerKind = PointerKind.Stylus)
