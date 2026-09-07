@@ -105,6 +105,105 @@ class EditorImeFieldContractSourceGateTest {
      * 창 누수형 false-green 이 된다 — 그래서 괄호 깊이 계수로 블록 전체를 정확히 잘라낸다.
      * 추출 실패는 통과가 아니라 즉시 실패다.
      */
+    /**
+     * FG-5 — 모델 관측 재동기(D2=B) 관측 공급자 결선 pin. `ImeInputCoordinator(` 생성 블록을
+     * [extractImeInputCoordinatorConstructionBlock] 로 추출해 (a) `observeModel =` 인자가
+     * 존재하고 (b) 그 조립이 `editorViewModel.cursor`/`documentVersion`/`document` 를 `.value`
+     * 로 읽으며 (c) `:489-490` 근방의 `collectAsState` 지역 변수(`cursor`/`documentVersion`)를
+     * 직접 참조하지 않고(그 값은 composition 캡처라 stale 할 수 있다) (d)
+     * `CursorPrecedingText.textBefore(…)` 에 `IME_PRECEDING_TEXT_WINDOW` 를 인자로 넘기는지
+     * 단언한다. 하니스는 자기 `observeModel` 을 직접 주입하므로, 이 결선이 stale 캡처로
+     * 치환돼도 [com.starpiece.docunote.presentation.compose.util.ImeInputCoordinatorTest] 등
+     * JVM/Robolectric 하니스는 전건 GREEN 이다 — 이 pin 이 없으면 D2=B 의 핵심 결선에 오라클이
+     * 0 이다.
+     */
+    @Test
+    fun observeModelSupplierReadsLiveStateFlowValuesNotComposeCapturedLocals() {
+        val block = extractImeInputCoordinatorConstructionBlock()
+
+        assertWithMessage(
+            "EditorScreen 소스의 ImeInputCoordinator( 생성 블록에서 observeModel = 인자를 찾지" +
+                " 못했다 — 모델 관측 재동기(D2=B) 결선이 제거됐다. 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""observeModel\s*=""")
+
+        assertWithMessage(
+            "EditorScreen 소스의 observeModel 조립이 editorViewModel.cursor 를 .value 로 읽는" +
+                " 형태를 찾지 못했다. 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""editorViewModel\.cursor\.value""")
+
+        assertWithMessage(
+            "EditorScreen 소스의 observeModel 조립이 editorViewModel.documentVersion 을 .value" +
+                " 로 읽는 형태를 찾지 못했다. 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""editorViewModel\.documentVersion\.value""")
+
+        assertWithMessage(
+            "EditorScreen 소스의 observeModel 조립이 editorViewModel.document 를 .value 로 읽는" +
+                " 형태를 찾지 못했다. 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""editorViewModel\.document\.value""")
+
+        assertWithMessage(
+            "EditorScreen 소스의 observeModel 조립이 :489-490 의 collectAsState 지역 변수(cursor" +
+                " by editorViewModel.cursor.collectAsState())를 직접 참조한다 — composition 캡처" +
+                " 값은 stale 할 수 있어 사용 시점 동기 pull 전제(P22)가 깨진다. named-argument 라벨" +
+                " (\"cursor = …\")은 제외하고 값 위치의 bare 참조만 잰다. 실제 블록=$block"
+        )
+            .that(block)
+            .doesNotContainMatch("""(?<!editorViewModel\.)\bcursor\b(?!\s*=[^=])(?!\.value)""")
+
+        assertWithMessage(
+            "EditorScreen 소스에서 CursorPrecedingText.textBefore( 호출에 IME_PRECEDING_TEXT_WINDOW" +
+                " 를 인자로 넘기는 형태를 찾지 못했다 — 상한 상수가 호출부와 어긋나면" +
+                " assessImeMappingHealth 의 창 상한 자기 계약이 무의미해진다. 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch("""CursorPrecedingText\.textBefore\([\s\S]{0,300}?IME_PRECEDING_TEXT_WINDOW""")
+    }
+
+    /**
+     * `value = imeCoordinator.bufferValue` 앵커와 동형으로, `ImeInputCoordinator(` 생성 호출을
+     * 여는 괄호부터 괄호 깊이가 0 으로 돌아오는 지점까지 정확히 잘라낸다(고정 길이 창 누수
+     * 회피 — [EditorComposingFinalizeWiringSourceGateTest] 의 폭 제한 정규식과 달리 여기서는
+     * 관측 공급자 조립 전체를 놓치지 않아야 하므로 깊이 계수를 그대로 재사용한다).
+     */
+    private fun extractImeInputCoordinatorConstructionBlock(): String {
+        val fieldStart = editorScreenSource.indexOf("ImeInputCoordinator(")
+        assertWithMessage(
+            "EditorScreen 소스에서 ImeInputCoordinator( 생성 호출을 찾지 못했다 — coordinator 생성" +
+                " 결선이 제거됐다"
+        ).that(fieldStart).isAtLeast(0)
+
+        var depth = 0
+        var index = fieldStart + "ImeInputCoordinator".length
+        var blockEnd = -1
+        while (index < editorScreenSource.length) {
+            when (editorScreenSource[index]) {
+                '(' -> depth++
+                ')' -> {
+                    depth--
+                    if (depth == 0) {
+                        blockEnd = index
+                    }
+                }
+            }
+            if (blockEnd >= 0) break
+            index++
+        }
+        assertWithMessage(
+            "EditorScreen 소스에서 ImeInputCoordinator( 생성 블록의 괄호 깊이가 0 으로 돌아오는" +
+                " 지점을 찾지 못했다 — 괄호가 불균형이거나 파일 끝까지 블록이 닫히지 않았다"
+        ).that(blockEnd).isAtLeast(0)
+
+        return editorScreenSource.substring(fieldStart, blockEnd + 1)
+    }
+
     private fun extractBasicTextFieldBlock(): String {
         val anchorIndex = editorScreenSource.indexOf("value = imeCoordinator.bufferValue")
         assertWithMessage(

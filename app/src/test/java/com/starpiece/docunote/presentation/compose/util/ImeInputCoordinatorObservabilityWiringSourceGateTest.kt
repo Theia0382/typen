@@ -221,6 +221,32 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
     }
 
     /**
+     * OG-6 — `Reject` 분기의 `IME value rejected:` 경고와 토큰 무장 상태 에코 불일치 분기의
+     * `Expected echo mismatch:` 경고 두 `Log.w` 가 실제로 결선돼 있다. 두 warning 은 재발 방지의
+     * 유일한 관측 채널이며 회귀 시 조용히 사라지므로 소스 게이트가 필요하다(§2.8 (vi)).
+     */
+    @Test
+    fun warningsAreWiredForRejectAndEchoMismatch() {
+        assertWithMessage(
+            "ImeInputCoordinator 소스에서 Log.w(TAG, \"IME value rejected: 경고를 찾지 못했다 —" +
+                " Reject 분기의 유일한 관측 채널이 사라졌다"
+        )
+            .that(source)
+            .containsMatch(
+                """Log\.w\(\s*TAG,\s*"IME value rejected:[\s\S]{0,50}?reason="""
+            )
+
+        assertWithMessage(
+            "ImeInputCoordinator 소스에서 Log.w(TAG, \"Expected echo mismatch: 경고를 찾지 못했다" +
+                " — 토큰 무장 상태 에코 불일치 분기의 유일한 관측 채널이 사라졌다"
+        )
+            .that(source)
+            .containsMatch(
+                """Log\.w\(\s*TAG,\s*"Expected echo mismatch:[\s\S]{0,50}?expectedLen="""
+            )
+    }
+
+    /**
      * [source] 안의 모든 `if (BuildConfig.DEBUG) {` 게이트 구간을 (시작 인덱스, 깊이 계수로
      * 찾은 닫는 `}` 인덱스) 쌍으로 수집한다.
      */

@@ -6,7 +6,9 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
+import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
@@ -16,6 +18,8 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
+import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
+import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
 import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Before
 import org.junit.Test
@@ -61,6 +65,19 @@ class EditorImeEnterRoutingHarnessTest : BaseTest() {
         coordinator = ImeInputCoordinator(
             dispatch = viewModel::dispatch,
             notifyComposing = viewModel::notifyComposingStateChanged,
+            observeModel = {
+                val ownerCursor = viewModel.cursor.value
+                ImeModelObservation(
+                    cursor = ownerCursor,
+                    documentVersion = viewModel.documentVersion.value,
+                    textBeforeCursor = CursorPrecedingText.textBefore(
+                        document = viewModel.document.value,
+                        cursor = ownerCursor,
+                        maxChars = IME_PRECEDING_TEXT_WINDOW,
+                    ),
+                    windowChars = IME_PRECEDING_TEXT_WINDOW,
+                )
+            },
         )
     }
 
@@ -141,6 +158,54 @@ class EditorImeEnterRoutingHarnessTest : BaseTest() {
         coordinator.onImeValueChange(TextFieldValue(text = "안녕하세요", composition = null))
         assertThat(paragraphTexts()).containsExactly("안녕하세요", "").inOrder()
     }
+
+    /**
+     * RH-5 — `Ctrl+Z` 단축키 경로(finalize → Undo → reset)가 [ImeInputCoordinator.resetBuffer] 의
+     * 재기준선을 남기므로, 그 직후 도착하는 새 조합은 거부되지 않고 정상 착지한다(INV3 R2 의
+     * 단위 대체).
+     */
+    @Test
+    fun `RH-5 — Ctrl+Z 단축키 경로 뒤 새 조합이 재기준선 위에서 정상 착지한다`() {
+        coordinator.onImeValueChange(TextFieldValue(text = "가나", composition = null))
+        assertThat(documentText()).isEqualTo("가나")
+
+        val consumed = handleEditorPreviewKey(
+            keyEvent = keyDown(NativeKeyEvent.KEYCODE_Z, NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = false,
+            transformActive = false,
+            onCommand = viewModel::dispatch,
+            onFinalizeComposing = coordinator::finalizeComposingIfActive,
+            onResetBuffer = coordinator::resetBuffer,
+            onPageNavigate = {},
+        )
+        assertThat(consumed).isTrue()
+        assertThat(coordinator.bufferValue.text).isEmpty()
+
+        coordinator.onImeValueChange(TextFieldValue(text = "다", composition = TextRange(0, 1)))
+
+        assertThat(documentText()).isEqualTo("다")
+    }
+
+    /**
+     * RH-6 — dispatch 동기 완주 가드(R1 전제). 실 Robolectric Main 루퍼(`Main.immediate`) 위에서
+     * [EditorViewModel.dispatch] 가 반환한 직후 `cursor`/`documentVersion` StateFlow 가 이미 결과를
+     * 반영한다 — [ImeInputCoordinator.onImeValueChange] 의 `after = observeModel()` 동기 pull 이
+     * 성립하는 전제다.
+     */
+    @Test
+    fun `RH-6 — dispatch 반환 직후 cursor documentVersion 이 이미 전진해 있다`() {
+        val versionBefore = viewModel.documentVersion.value
+
+        viewModel.dispatch(EditorCommand.InsertText("가"))
+
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(1)
+        assertThat(viewModel.documentVersion.value).isEqualTo(versionBefore + 1L)
+    }
+
+    private fun documentText(): String =
+        (viewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first()
+            .runs.joinToString("") { it.text }
 
     private fun dispatchEnter(keyCode: Int, metaState: Int = 0): Boolean = handleEditorPreviewKey(
         keyEvent = keyDown(keyCode, metaState),

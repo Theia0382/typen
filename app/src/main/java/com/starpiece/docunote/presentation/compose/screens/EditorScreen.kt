@@ -71,6 +71,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
@@ -95,6 +96,8 @@ import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
 import com.starpiece.docunote.presentation.compose.toolbar.detectMarginPreset
 import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChange
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
+import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
+import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
 import org.koin.androidx.compose.koinViewModel
@@ -1016,6 +1019,19 @@ fun EditorScreen(
         ImeInputCoordinator(
             dispatch = editorViewModel::dispatch,
             notifyComposing = editorViewModel::notifyComposingStateChanged,
+            observeModel = {
+                val ownerCursor = editorViewModel.cursor.value
+                ImeModelObservation(
+                    cursor = ownerCursor,
+                    documentVersion = editorViewModel.documentVersion.value,
+                    textBeforeCursor = CursorPrecedingText.textBefore(
+                        document = editorViewModel.document.value,
+                        cursor = ownerCursor,
+                        maxChars = IME_PRECEDING_TEXT_WINDOW,
+                    ),
+                    windowChars = IME_PRECEDING_TEXT_WINDOW,
+                )
+            },
         )
     }
 

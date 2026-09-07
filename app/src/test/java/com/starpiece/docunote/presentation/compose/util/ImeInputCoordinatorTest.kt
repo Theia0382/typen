@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.DocumentSnapshot
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -71,10 +72,12 @@ class ImeInputCoordinatorTest {
     private lateinit var countingEngine: CountingUndoGroupEditorEngine
     private lateinit var viewModel: EditorViewModel
     private lateinit var coordinator: ImeInputCoordinator
+    private val dispatched = mutableListOf<EditorCommand>()
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        dispatched.clear()
 
         val built = EditorEngineFixtures.singleParagraphDocument("")
         val stubLayoutEngine = StubLayoutEngine().apply {
@@ -96,8 +99,21 @@ class ImeInputCoordinatorTest {
         viewModel = EditorViewModel(editorEngine = countingEngine, initialDocument = built.document)
 
         coordinator = ImeInputCoordinator(
-            dispatch = viewModel::dispatch,
+            dispatch = { command -> dispatched += command; viewModel.dispatch(command) },
             notifyComposing = viewModel::notifyComposingStateChanged,
+            observeModel = {
+                val ownerCursor = viewModel.cursor.value
+                ImeModelObservation(
+                    cursor = ownerCursor,
+                    documentVersion = viewModel.documentVersion.value,
+                    textBeforeCursor = CursorPrecedingText.textBefore(
+                        document = viewModel.document.value,
+                        cursor = ownerCursor,
+                        maxChars = IME_PRECEDING_TEXT_WINDOW,
+                    ),
+                    windowChars = IME_PRECEDING_TEXT_WINDOW,
+                )
+            },
         )
     }
 
@@ -175,16 +191,30 @@ class ImeInputCoordinatorTest {
                 TextFieldValue(text = "가강가나다", composition = TextRange(1, 2))
             )
 
-            // buffer 좌표(index 1)에서 "강"→"다" Replace 산출(동일 fixture) — 이제 문서 커서는
-            // 위 삽입 뒤로 멀리 이동해 있어, removedCount=1 삭제가 확정 '강' 과 무관한 위치에 적용된다.
+            // buffer 좌표(index 1)에서 "강"→"다" 로 보이는 이 값은 이제 (a) 규칙상 suffixLength=3
+            // 인 MID_BUFFER_EDIT 이다 — 소유자가 바뀌었다: buffer 재정합의 "커서 근방 삭제" 가
+            // 아니라, 판정 자체가 버퍼 끝이 아닌 편집을 거부해 확정 텍스트 비침범을 보증한다
+            // (P14 — 그래도 사용자 관측 결과는 "확정 텍스트 무침범" 으로 동일하다).
+            val dispatchedBeforeLastValue = dispatched.size
             coordinator.onImeValueChange(
                 TextFieldValue(text = "가다가나다", composition = TextRange(1, 2))
             )
 
-            assertTrue(
-                "확정된 '강' 은 침범(삭제)되지 않아야 한다 — buffer 재정합으로 removedCount 가 " +
-                    "확정 텍스트 위치와 무관한 커서 근방에만 적용된다",
-                documentText().contains("강")
+            assertEquals(
+                "MID_BUFFER_EDIT 로 거부된 값은 dispatch 를 유발하지 않아야 한다 — 확정 텍스트 " +
+                    "비침범의 소유자가 buffer 재정합에서 건전성 판정으로 이동했다",
+                dispatchedBeforeLastValue,
+                dispatched.size
+            )
+            assertEquals(
+                "거부된 값은 문서를 바꾸지 않아야 한다(확정된 '강' 포함 전체 텍스트 불변)",
+                "가강가강가나다",
+                documentText()
+            )
+            assertEquals(
+                "거부 뒤 buffer 는 재동기로 빈 상태여야 한다",
+                "",
+                coordinator.bufferValue.text
             )
         }
 
