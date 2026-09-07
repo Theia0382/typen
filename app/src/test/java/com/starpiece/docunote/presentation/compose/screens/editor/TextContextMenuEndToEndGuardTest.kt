@@ -1,12 +1,18 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -91,6 +97,24 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+    /** G8-b′ 실 long-press 가상시간 경과분 — [TextLongPressExecuteGuardTest] 와 동형 산식. */
+    private val longPressTimeoutMillis =
+        android.view.ViewConfiguration.getLongPressTimeout().toLong()
+
+    /**
+     * G8-b′ — element 메뉴 신호(Popup)가 이미 성립한 상태라 `onRoot()` 가 `isRoot()` 노드를
+     * 2개(메인 콘텐츠 root + Popup root) 만나 모호해진다(E2E-D1 각주가 이미 기록한 Robolectric
+     * 특성 — Popup 은 별도 root 로 보고된다). 실측(`Failed to inject touch input` 진단 출력)상
+     * 메인 콘텐츠 root 만 면적이 viewport 전체(qualifiers 1280×1280)와 일치하므로, 그 root 의
+     * 안정적 `id` 로 골라 선택 모호성을 완전히 없앤다(부동소수 좌표 동치 비교 회피).
+     */
+    private fun ComposeTestRule.mainContentRootNode(): SemanticsNodeInteraction {
+        val roots = onAllNodes(isRoot()).fetchSemanticsNodes()
+        val mainRoot = roots.maxByOrNull { it.boundsInRoot.width * it.boundsInRoot.height }
+            ?: error("전제 — isRoot() 노드를 하나도 찾지 못했다")
+        return onNode(SemanticsMatcher("메인 콘텐츠 root(id=${mainRoot.id})") { it.id == mainRoot.id })
+    }
 
     private fun resolveShapeViewModel(store: ViewModelStore): ShapeViewModel =
         store.keys().mapNotNull { key -> store.get(key) as? ShapeViewModel }.singleOrNull()
@@ -317,8 +341,39 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(editorViewModel.textContextMenu.request.value).isNull()
     }
 
+    /**
+     * G8-b′(D18, P82) — element 가 선택되고 그 element 메뉴 신호까지 선 상태에서, 본문 위 **실
+     * long-press**(실 pointer down + `longPressTimeout` 가상시간 경과, 사다리 우회 없음)가
+     * element 를 해제하고 그 자리에서 단어 선택/Caret 을 성립시키는지를 종단으로 확인한다
+     * (P9 철회 — 과거 기대였던 "element 선택·메뉴 유지 + 텍스트 selection 만 collapse" 는
+     * 이제 반대 결과다).
+     *
+     * # 좌표 — `VIEWPORT_BOX`/`CONTENT_ANCHOR` 대신 [PageNavigationGuardHarness.measureViewportRect]
+     *
+     * Planning 이 가정한 "`VIEWPORT_BOX` 노드 중심"(qualifiers 기반 계산치)을 이 클래스가 실제로
+     * 호스팅하는 전체 [EditorScreenHost] 트리 위에서 실측한 결과, `VIEWPORT_BOX` 자신과 그 자손
+     * `CONTENT_ANCHOR` 의 `boundsInRoot` 가 이 환경에서 graphicsLayer 적용 서브트리 전체를
+     * 퇴화시켜(각각 outer clip box 와 동일한 rect, `(0,0,0,0)`) 페이지의 실제 화면 위치를 semantics
+     * 경로로 신뢰성 있게 읽을 수 없음을 직접 관측했다(1차 근거 — 재현: `DiagTest` 스파이크, 미커밋).
+     * 대신 [GrowthPageTapCursorGuardTest]/[DocumentGrowthPanGuardTest] 가 이미 이 문제를 우회해
+     * 확립한 지점 — 페이지 썸네일 패널·ToolbarPanel 탭 노드로 역산하는
+     * [PageNavigationGuardHarness.measureViewportRect] + "top-pinned"(offsetY=0, 페이지 원점 =
+     * viewport 좌상단) 전제를 그대로 재사용한다. 이 fixture 의 page(400×900px, dpi=160)는
+     * [PageNavigationGuardHarness.PAGE_WIDTH_PX]/`PAGE_HEIGHT_PX` 와 정확히 같은 치수다.
+     * `down` 지점은 페이지 원점에서 (200,200)px — shape(`0..100_000 EMU` ≈ `0..17.5px`)와
+     * 겹치지 않고 page 범위(0..400 × 0..900) 안에 확실히 든다.
+     *
+     * # 오라클 — outcome 집합
+     *
+     * Robolectric 텍스트 measurement 퇴화(R52, 클래스 KDoc "신호 수립 사다리" 절)로 `hitTestText`
+     * 가 어느 glyph 를 겨눠도 `charOffset` 이 문단 끝으로 clamp 되는 등 정확한 outcome 을 미리
+     * 못박을 수 없으므로, 오라클은 특정 outcome 을 강제하지 않고 **page hit 성공을 뜻하는 outcome
+     * 집합**(`WordAbsentCaretPlaced`/`WordSelected`) 위에서 분기해 각각의 메뉴 종류를 확인한다 —
+     * 좌표가 어긋나 step 2 가 `Empty` 로 떨어지면(Timeout no-op) `lastOutcome` 이 이 집합 밖에
+     * 남아 그 실측값이 실패 메시지에 실린다("D18 미구현"과 "좌표 불일치"를 구별).
+     */
     @Test
-    fun `E2E-X1-b element menu shown first then text long-press still collapses selection`() {
+    fun `E2E-X1-b real long-press on selected shape with menu deselects and selects word or caret (D18, G8-b′)`() {
         val shapeId = ElementId.generate()
         PageNavigationGuardHarness.startTestKoin(documentWithParagraphAndShape(shapeId))
         val host = RecordingTextClipboardHost()
@@ -326,21 +381,70 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val shapeViewModel = resolveShapeViewModel(store)
 
-        // 역순(P73) — element 메뉴 신호를 먼저 세운다. 이 시점엔 textContextMenuRequest 가 아직
-        // null 이라 P17-①·구형 단일-key P60 모두 미발화 조건이었을 상태다.
+        shapeViewModel.selectShape(shapeId)
         shapeViewModel.transformController.requestContextMenu(shapeId)
-        assertWithMessage("전건 — element 메뉴 신호가 먼저 서야 한다")
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — shape 가 선택돼야 한다")
+            .that(shapeViewModel.selectedShapeId.value).isEqualTo(shapeId)
+        assertWithMessage("사전조건 — element 메뉴 신호가 성립해야 한다")
             .that(shapeViewModel.transformController.contextMenuRequest.value).isNotNull()
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val downPoint = Offset(viewportRect.left + 200f, viewportRect.top + 200f)
+        composeTestRule.mainContentRootNode().performTouchInput {
+            down(downPoint)
+        }
+        composeTestRule.mainClock.advanceTimeBy(longPressTimeoutMillis + 200L)
         composeTestRule.waitForIdle()
 
-        // 이어서 텍스트 selection 을 세운다 — element 메뉴 표출 중에도 `SelectWordAt` 갈래(여기서는
-        // 사다리 A 로 대체된 `ExtendSelection`)는 별개 갈래라 막히지 않는다(§2.4.3 순서 2).
+        val lastOutcome = editorViewModel.lastOutcome.value
+        assertWithMessage(
+            "long-press 가 page hit 성공으로 SelectWordAt 을 엔진까지 통과시켜야 한다 — 실측 lastOutcome=$lastOutcome"
+        ).that(lastOutcome).isAnyOf(ExecutionOutcome.WordAbsentCaretPlaced, ExecutionOutcome.WordSelected)
+
+        assertWithMessage("D18 — element 선택이 해제돼야 한다")
+            .that(shapeViewModel.selectedShapeId.value).isNull()
+        assertWithMessage("P81 — deselect() 가 element 메뉴 신호도 함께 소거해야 한다(단일 소유자)")
+            .that(shapeViewModel.transformController.contextMenuRequest.value).isNull()
+
+        when (lastOutcome) {
+            ExecutionOutcome.WordAbsentCaretPlaced ->
+                assertWithMessage("글자 없는 page 안 지점 — Caret 메뉴가 승계돼야 한다(D2=C, P92)")
+                    .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Caret)
+            ExecutionOutcome.WordSelected ->
+                assertWithMessage("글자 위 — 단어 선택 메뉴가 성립해야 한다(P60 무간섭 — element 신호가 먼저 null)")
+                    .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+            else -> error("unreachable — 위 isAnyOf 단언이 먼저 실패한다")
+        }
+    }
+
+    /**
+     * G-back(D25=A) — 메뉴 표출 중 back 입력이 [EditorScreen] 의 `BackHandler`(T1)를 거쳐
+     * selection collapse + 메뉴 신호 소거를 성립시키는지 확인한다.
+     * `activity.onBackPressedDispatcher.onBackPressed()` 직접 호출은 `BackHandler` 가 등록하는
+     * 그 dispatcher 를 그대로 구동하므로, 시스템 window 의 실 back 키 이벤트 라우팅이 필요한
+     * [TextSelectionScreenWiringTest] 의 배제 사유(Robolectric window plumbing 비결정성)와는
+     * 다른 경로다.
+     */
+    @Test
+    fun `G-back back press while menu shown collapses selection and clears request`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
         establishSelectionMenu(editorViewModel)
         composeTestRule.waitForIdle()
 
-        assertWithMessage("P60 — effect key 확장으로 어느 순서든 element 메뉴 성립이 텍스트 selection 을 collapse 해야 한다")
+        composeTestRule.runOnUiThread {
+            composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("back 이 selection 을 collapse 해야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
-        assertWithMessage("selection 이 collapse 되면 Selection 신호도 파생 재계산으로 소거돼야 한다")
+        assertWithMessage("back 이 메뉴 신호를 소거해야 한다")
             .that(editorViewModel.textContextMenu.request.value).isNull()
     }
 
