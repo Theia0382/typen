@@ -230,6 +230,10 @@ class MainActivity : ComponentActivity() {
      * 클립보드 **내용**을 읽지 않고 [ClipboardManager.getPrimaryClipDescription] 의 MIME 타입만
      * 조회한다 — Android 12(API 31)+ 의 클립보드 접근 알림 Toast 는 내용 read 에서만 발화하므로,
      * 이 조회 자체는 그 알림을 유발하지 않는다.
+     *
+     * 앱 전환 후 복귀 직후에는 이 조회가 창이 실제 focus 를 되찾기 전에 먼저 일어날 수 있어,
+     * 그 짧은 창에서는 클립보드 서비스가 갱신 전 값을 돌려줄 수 있다 — 텍스트 메뉴는 이 조회
+     * 시점보다 뒤늦게 새로 열리므로 실사용 경로에서는 드러나지 않는다.
      */
     internal fun canPasteFromHost(): Boolean {
         val clipboardManager = getSystemService(ClipboardManager::class.java)

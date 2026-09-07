@@ -45,9 +45,6 @@ import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -901,24 +898,10 @@ fun EditorScreen(
         resolveRenderedTextContextMenuRequest(textContextMenuRequest, activeContextMenuRequest)
     val textContextMenuActions = textContextMenuRequest?.let { resolveTextContextMenuActions(it) }
         ?: emptyList()
-    // resumeTick — ON_RESUME 마다 증가해 canPaste 재평가 key 를 넓힌다. `Selection`(data object)
-    //   은 선택·메뉴 유지 중 앱 전환 → 타 앱 복사 → 복귀에서도 [textContextMenuRequest] 인스턴스가
-    //   그대로라, resumeTick 없이는 Binder 조회가 최초 1회로 굳어 붙여넣기 항목이 갱신되지 않는다.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeTick by remember { mutableIntStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                resumeTick++
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
     // canPaste 는 메뉴 신호([textContextMenuRequest]) 당 1회만 평가한다 — 술어 람다 안에서 매
     // 호출마다 재평가하면(Copy 항목 평가 시에도 eager) recomposition 마다 ClipboardManager Binder
-    // 조회가 중복 발생한다. resumeTick 을 key 에 더해 신호·resume 당 1회로 넓힌다(P72).
-    val canPaste = remember(textContextMenuRequest, resumeTick) { canPasteFromHost() }
+    // 조회가 중복 발생한다.
+    val canPaste = remember(textContextMenuRequest) { canPasteFromHost() }
     val textContextMenuActionEnabled: (TextContextMenuAction) -> Boolean = { action ->
         isTextContextMenuActionEnabled(action, canPaste)
     }
@@ -1006,14 +989,16 @@ fun EditorScreen(
     }
 
     // ============================================================================
-    // P60 element 메뉴 신호 성립 시 텍스트 selection·메뉴 소거 (역순 포함).
+    // P60 element 메뉴 신호 성립 시 텍스트 selection·메뉴 소거.
     //
     // P17-① 은 `selectedShapeId`/`selectedImageId` 를 key 로 하므로, element 가 **이미** 선택된
-    // 상태에서 element 컨텍스트 메뉴만 새로 여는 경로(선택 id 불변)에서는 발화하지 않는다.
-    // 또 element 메뉴가 **먼저** 표출된 뒤 텍스트를 long-press 하는 역순에서는
-    // [activeContextMenuRequest] 가 이미 non-null 이라 그 값만 key 로 삼으면 발화하지 않는다.
-    // 두 신호를 함께 key 로 잡아 어느 순서로 서든 "두 신호가 함께 서는 프레임"을 감지한다 —
-    // element 메뉴가 열리는 것은 P17-① 과 같은 부류("다른 편집 대상으로 옮겨감")다.
+    // 상태에서 element 컨텍스트 메뉴만 새로 여는 경로(선택 id 불변)에서는 발화하지 않는다 —
+    // 이 effect 가 [activeContextMenuRequest] 를 key 에 넣어 그 경로를 담당한다.
+    // element 메뉴가 **먼저** 표출된 뒤 본문(page 안·element 밖)을 long-press 하는 역순은 이
+    // effect 의 처분 대상이 아니다 — 제스처 엔진이 `ElementDeselect`·`TextLongPress` 를 그
+    // 순서로 산출하고 해제가 element 메뉴 신호를 함께 지우므로(P81), 텍스트 신호가 서는
+    // 프레임에는 [activeContextMenuRequest] 가 이미 null 이라 두 신호가 함께 서는 프레임 자체가
+    // 생기지 않는다(라우팅 전제 — element 선택 중 본문 long-press).
     // ============================================================================
     LaunchedEffect(activeContextMenuRequest, textContextMenuRequest) {
         if (activeContextMenuRequest != null) {
