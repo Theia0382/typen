@@ -38,7 +38,7 @@ import kotlin.math.roundToInt
  * 1 의 적합 술어는 상한(`y >= R.top`)만 검사하고 하한(`y + H <= R.bottom`)은 검사하지 않는다 —
  * `aUp` 이 `R` 아래쪽 밖에 있는 입력에서는 1 이 그대로 채택되어 메뉴가 `R.bottom` 아래로 놓일 수
  * 있다. 게이트 7항이 텍스트 메뉴에서는 이 비대칭 경로를 완전히 제거한다(상단 anchor 는 최상단
- * rect 에서 나오므로 `aUp` 이 `R.bottom` 아래면 모든 rect 가 뷰포트 아래여 게이트가 Popup 호출을
+ * rect 에서 나오므로 `aUp` 이 `R.bottom` 아래면 모든 rect 가 뷰포트 아래여서 게이트가 Popup 호출을
  * 막는다). 남는 구간은 게이트 7항이 적용되지 않는 선택 element 메뉴뿐이며, element 메뉴는 idle
  * 상태에서만 열려 pan/zoom 으로만 도달하는 좁은 구간이다. 이 좁은 잔여 구간에서도 비대칭은 의도된
  * 단순화로 유지한다 — 하한 항을 대칭으로 더하면 element 메뉴 배치 계약(ADR-0068)까지 함께

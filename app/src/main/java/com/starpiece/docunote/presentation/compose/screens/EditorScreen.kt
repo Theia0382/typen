@@ -976,28 +976,11 @@ fun EditorScreen(
         editorViewModel.collapseSelectionIfActive()
     }
 
-    // ============================================================================
-    // 닫기 트리거 T4 — 선택 해제 시 신호 소거.
-    //
-    // context menu 신호는 선택된 element 를 가리키므로, 그 element 의 선택이 풀리면
-    // (selectedShapeId / selectedImageId 가 null 로 전이) 신호는 dangling 이 된다. 선택 id 를
-    // effect key 로 삼는다 — LaunchedEffect 는 key 의 모든 변경(non-null -> non-null 재선택 포함)
-    // 에서 재실행되며, 내부 `if (== null)` 가드가 실제 소거를 null 전이에서만 작동시킨다(멱등 —
-    // 이미 null 인 신호는 no-op). T3 (삭제 동반 dismiss) 과 별개로, 외부 요인 (모드 전환 가드 등)
-    // 에 의한 선택 해제 경로까지 닫기를 보장한다.
-    // ============================================================================
+    // 선택 id 소비자는 P17-① · P60 — element 선택 해제 시 context menu 신호 소거는
+    // ElementTransformController.deselect() 가 단독 소유한다(닫기 트리거는 신호 생산자 쪽으로
+    // 이관됐다).
     val selectedShapeId by shapeViewModel.selectedShapeId.collectAsState()
     val selectedImageId by imageViewModel.selectedImageId.collectAsState()
-    LaunchedEffect(selectedShapeId) {
-        if (selectedShapeId == null) {
-            shapeViewModel.dismissContextMenu()
-        }
-    }
-    LaunchedEffect(selectedImageId) {
-        if (selectedImageId == null) {
-            imageViewModel.dismissContextMenu()
-        }
-    }
 
     // ============================================================================
     // P17-① element 선택 전이 시 텍스트 selection·메뉴 소거.

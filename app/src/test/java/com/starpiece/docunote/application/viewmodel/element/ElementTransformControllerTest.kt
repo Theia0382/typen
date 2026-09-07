@@ -695,6 +695,21 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     @Test
+    fun `deselect — 선택 해제 시 contextMenuRequest 도 함께 소거`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+
+        controller.select(shape.id)
+        controller.requestContextMenu(shape.id)
+        assertEquals(ContextMenuRequest(shape.id), controller.contextMenuRequest.value)
+
+        controller.deselect()
+
+        assertNull(controller.contextMenuRequest.value)
+    }
+
+    @Test
     fun `재-emit 핸드셰이크 — dismiss(null) 선행 시 동일 id 재요청이 재-emit`() = runTest {
         val shape = shapeElementAt(0, 0, 1000, 1000)
         documentFlow.value = documentWithOverlays(listOf(shape))
