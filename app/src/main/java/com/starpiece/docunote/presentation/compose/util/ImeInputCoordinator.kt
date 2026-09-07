@@ -1,10 +1,12 @@
 package com.starpiece.docunote.presentation.compose.util
 
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.editor.EditorCommand
 
 /**
@@ -26,6 +28,13 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  *   [updateBuffer] 대입한다.
  * - [resetBuffer] 는 buffer 를 빈 [TextFieldValue] 로 [updateBuffer] 대입한다.
  *
+ * # 계측
+ *
+ * `BuildConfig.DEBUG` 게이트 안에서 태그 "ImeInputCoordinator" 로 [onImeValueChange] 진입 ·
+ * [updateBuffer] composition 전이 · [finalizeComposingIfActive]/[resetBuffer] 호출 시점의
+ * buffer 상태를 채록한다. 사용자 입력 텍스트 원문은 로그에 싣지 않고 길이·구간·불리언만
+ * 남긴다 — 값 판정은 실기기 로그가 소유하고, release 빌드에는 채록 비용이 남지 않는다.
+ *
  * @property bufferValue invisible BasicTextField 의 value 바인딩 대상.
  */
 internal class ImeInputCoordinator(
@@ -37,6 +46,13 @@ internal class ImeInputCoordinator(
         private set
 
     /**
+     * 직전 [finalizeComposingIfActive] 가 보존한 text — [onImeValueChange] 계측의 에코 판별
+     * 전용 내부 상태다(`BuildConfig.DEBUG` 게이트 안에서만 갱신). 로그에는 원문 대신 동일
+     * 여부 불리언만 남긴다.
+     */
+    private var lastFinalizedText: String? = null
+
+    /**
      * [bufferValue] 쓰기 단일 지점.
      *
      * composition 널↔비널 전이를 동기 감지해 전이가 있을 때만 [notifyComposing] 을 호출한 뒤
@@ -46,7 +62,15 @@ internal class ImeInputCoordinator(
     private fun updateBuffer(newValue: TextFieldValue) {
         val wasComposing = bufferValue.composition != null
         val isComposing = newValue.composition != null
-        if (wasComposing != isComposing) {
+        val notifies = wasComposing != isComposing
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "updateBuffer: transition=${compositionTransitionLabel(wasComposing, isComposing)} " +
+                    "notifies=$notifies"
+            )
+        }
+        if (notifies) {
             notifyComposing(isComposing)
         }
         bufferValue = newValue
@@ -59,7 +83,19 @@ internal class ImeInputCoordinator(
      * buffer 대입을 수행한 뒤, 그 diff 를 [EditorCommand] 로 매핑해 [dispatch] 한다.
      */
     fun onImeValueChange(newValue: TextFieldValue) {
-        val diff = computeImeTextDiff(bufferValue.text, newValue.text)
+        val oldValue = bufferValue
+        val diff = computeImeTextDiff(oldValue.text, newValue.text)
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "onImeValueChange: oldLen=${oldValue.text.length} newLen=${newValue.text.length} " +
+                    "oldComposition=${compositionRangeLabel(oldValue.composition)} " +
+                    "newComposition=${compositionRangeLabel(newValue.composition)} " +
+                    "selection=${newValue.selection.start}-${newValue.selection.end} " +
+                    "diff=${diff.debugKind()} diffLen=${diff.debugLength()} " +
+                    "echoOfLastFinalize=${newValue.text.isNotEmpty() && newValue.text == lastFinalizedText}"
+            )
+        }
         updateBuffer(newValue)
         diff.toEditorCommands().forEach(dispatch)
     }
@@ -71,7 +107,17 @@ internal class ImeInputCoordinator(
      * [updateBuffer] 대입한다(전이 시 [notifyComposing] 자동 발화).
      */
     fun finalizeComposingIfActive() {
-        if (bufferValue.composition != null) {
+        val wasComposing = bufferValue.composition != null
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "finalizeComposingIfActive: bufferLen=${bufferValue.text.length} composing=$wasComposing"
+            )
+            if (wasComposing) {
+                lastFinalizedText = bufferValue.text
+            }
+        }
+        if (wasComposing) {
             updateBuffer(
                 TextFieldValue(
                     text = bufferValue.text,
@@ -89,6 +135,46 @@ internal class ImeInputCoordinator(
      * [notifyComposing] 자동 발화).
      */
     fun resetBuffer() {
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "resetBuffer: bufferLen=${bufferValue.text.length} composing=${bufferValue.composition != null}"
+            )
+        }
         updateBuffer(TextFieldValue(""))
     }
+
+    private companion object {
+        private const val TAG = "ImeInputCoordinator"
+    }
+}
+
+/** [TextRange] composition 구간의 로그 표기 — null 이면 "null", 아니면 "start-end". */
+private fun compositionRangeLabel(composition: TextRange?): String =
+    if (composition == null) "null" else "${composition.start}-${composition.end}"
+
+/** composition 널↔비널 전이 방향의 로그 표기 — [ImeInputCoordinator.updateBuffer] I2 계측 전용. */
+private fun compositionTransitionLabel(wasComposing: Boolean, isComposing: Boolean): String = when {
+    !wasComposing && isComposing -> "null->set"
+    wasComposing && !isComposing -> "set->null"
+    wasComposing && isComposing -> "set->set"
+    else -> "null->null"
+}
+
+/** [ImeTextDiff] 분기 이름의 로그 표기 — 사용자 텍스트 원문 대신 종류만 남긴다. */
+private fun ImeTextDiff.debugKind(): String = when (this) {
+    is ImeTextDiff.InsertText -> "InsertText"
+    is ImeTextDiff.DeleteBackward -> "DeleteBackward"
+    is ImeTextDiff.DeleteForward -> "DeleteForward"
+    is ImeTextDiff.Replace -> "Replace"
+    ImeTextDiff.NoChange -> "NoChange"
+}
+
+/** [ImeTextDiff] 가 표현하는 변경 폭(char 수)의 로그 표기 — 사용자 텍스트 원문 대신 길이만 남긴다. */
+private fun ImeTextDiff.debugLength(): Int = when (this) {
+    is ImeTextDiff.InsertText -> text.length
+    is ImeTextDiff.DeleteBackward -> count
+    is ImeTextDiff.DeleteForward -> count
+    is ImeTextDiff.Replace -> removedCount + insertedText.length
+    ImeTextDiff.NoChange -> 0
 }
