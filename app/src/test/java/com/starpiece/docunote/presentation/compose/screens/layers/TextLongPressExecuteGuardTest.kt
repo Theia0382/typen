@@ -13,23 +13,41 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
+import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
+import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +57,9 @@ import org.robolectric.annotation.Config
 /**
  * `TextLongPress` 어댑터 결선(G-LP1) — 실 [EditorInputLayer] pointerInput pump 를
  * long-press timeout 까지 가상시간으로 흘려, 트리거 → `SelectWordAt` dispatch → IME 동기 콜백
- * 순서를 관측한다.
+ * 순서를 관측한다. element 선택 중 본문 long-press(A1/A2, D18)는 [ElementControllerSet] 을
+ * 실제 [ElementTransformController] 로 주입해 element 해제 → 단어 선택 순서 종단(page 안, A1)과
+ * 무동작 대조군(page 밖, A2)을 함께 종단 검증한다.
  *
  * # 하네스 성립 근거
  *
@@ -64,6 +84,10 @@ class TextLongPressExecuteGuardTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
+    // A1/A2 의 ElementTransformController stateIn 용 — select/deselect 는 MutableStateFlow 동기
+    // 대입이라 이 스코프의 dispatcher 선택은 결과에 영향 없다(Unconfined 로 충분).
+    private val controllerScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
     private val dpi = 72f
     private val tag = "inputLayer"
     private val nodeWidthPx = 600f
@@ -82,7 +106,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
     private val longPressTimeoutMillis =
         android.view.ViewConfiguration.getLongPressTimeout().toLong()
 
-    private fun a5PageDoc(): Document {
+    private fun a5PageDoc(overlays: List<PageElement> = emptyList()): Document {
         val base = Document.createEmpty().pages.first() as PermanentPage
         val page = PermanentPage(
             id = PageId.generate(),
@@ -90,12 +114,26 @@ class TextLongPressExecuteGuardTest : BaseTest() {
                 pageSize = PageSize.A5,
                 margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
             ),
-            overlays = emptyList(),
+            overlays = overlays,
             flow = base.flow,
             ephemeralPageIds = emptyList()
         )
         return Document(id = DocumentId.generate(), pages = listOf<Page>(page), metadata = null)
     }
+
+    /** A1/A2 용 — hitTestOverlay 는 미스텁 null 이므로 bounds 는 판정과 무관(select 만 성립하면 됨). */
+    private fun shapeAt(left: Long, top: Long, right: Long, bottom: Long): ShapeElement =
+        ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left, top, right, bottom),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))
+            ),
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform.IDENTITY
+        )
 
     @Test
     fun `long-press inside a page dispatches SelectWordAt exactly once with IME sync order and no tap callback`() {
@@ -155,6 +193,106 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
     }
 
+    @Test
+    fun `long-press inside a page with selected element deselects then dispatches SelectWordAt in order (A1, D18)`() {
+        val shape = shapeAt(0, 0, 100_000, 100_000)
+        val document = a5PageDoc(overlays = listOf(shape))
+        val expectedPageId = document.pages.first().id
+
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
+        val events = mutableListOf<String>()
+        every { editorViewModel.dispatch(any()) } answers { events.add("dispatch") }
+        var onTapDispatchedCalls = 0
+
+        val sc = ElementTransformController(
+            editorViewModel, ShapeElementRebuilder(), ShapeElement::class, controllerScope
+        )
+        val ic = ElementTransformController(
+            editorViewModel, ImageElementRebuilder(), ImageElement::class, controllerScope
+        )
+        sc.select(shape.id)
+        val elementControllers = ElementControllerSet(
+            sc,
+            ic,
+            hitTestOverlay = { _, _ -> null },
+            onDeselectShape = { events.add("deselect"); sc.deselect() },
+            onDeselectImage = { ic.deselect() }
+        )
+
+        // shape bounds(0,0~100000,100000) 는 down 점(3810000,3810000 EMU) 과 멀어 self-hit/handle
+        // 모두 miss — resolveHit 은 element miss + 선택 존재로 TextWithElementSelected(step5).
+        hostAndLongPress(
+            document = document,
+            editorViewModel = editorViewModel,
+            onTapDispatched = { onTapDispatchedCalls++ },
+            onTextSelectionDispatching = { events.add("dispatching") },
+            onTextSelectionDispatched = { events.add("dispatched") },
+            downX = insideX,
+            downY = insideY,
+            elementControllers = elementControllers
+        )
+
+        val expectedPoint = PointEMU(3_810_000L, 3_810_000L)
+        verify(exactly = 1) {
+            editorViewModel.dispatch(
+                match {
+                    it is EditorCommand.SelectWordAt &&
+                        it.pageId == expectedPageId &&
+                        it.pointPageLocal == expectedPoint
+                }
+            )
+        }
+        // P17-① 되접힘 부재(§2.4) — element 해제는 null 전이이므로 collapseSelectionIfActive 미호출.
+        verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() }
+        assertThat(sc.selectedId.value).isNull()
+        assertThat(onTapDispatchedCalls).isEqualTo(0)
+        assertThat(events).containsExactly("deselect", "dispatching", "dispatch", "dispatched").inOrder()
+    }
+
+    @Test
+    fun `long-press outside any page with selected element neither deselects nor dispatches (A2, D18 대조군)`() {
+        val shape = shapeAt(0, 0, 100_000, 100_000)
+        val document = a5PageDoc(overlays = listOf(shape))
+
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
+
+        val sc = ElementTransformController(
+            editorViewModel, ShapeElementRebuilder(), ShapeElement::class, controllerScope
+        )
+        val ic = ElementTransformController(
+            editorViewModel, ImageElementRebuilder(), ImageElement::class, controllerScope
+        )
+        sc.select(shape.id)
+        var deselectShapeCalls = 0
+        var deselectImageCalls = 0
+        val elementControllers = ElementControllerSet(
+            sc,
+            ic,
+            hitTestOverlay = { _, _ -> null },
+            onDeselectShape = { deselectShapeCalls++; sc.deselect() },
+            onDeselectImage = { deselectImageCalls++; ic.deselect() }
+        )
+
+        // page 밖(outsideY) — resolveHit step2 page miss 이므로 D18 대상 아님(M9′ 자동 짝).
+        hostAndLongPress(
+            document = document,
+            editorViewModel = editorViewModel,
+            onTapDispatched = {},
+            onTextSelectionDispatching = {},
+            onTextSelectionDispatched = {},
+            downX = outsideX,
+            downY = outsideY,
+            elementControllers = elementControllers
+        )
+
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+        assertThat(deselectShapeCalls).isEqualTo(0)
+        assertThat(deselectImageCalls).isEqualTo(0)
+        assertThat(sc.selectedId.value).isEqualTo(shape.id)
+    }
+
     private fun hostAndLongPress(
         document: Document,
         editorViewModel: EditorViewModel,
@@ -162,7 +300,8 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         onTextSelectionDispatching: () -> Unit,
         onTextSelectionDispatched: () -> Unit,
         downX: Float,
-        downY: Float
+        downY: Float,
+        elementControllers: ElementControllerSet? = null
     ) {
         val viewportManager = ViewportManagerImpl()
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
@@ -184,6 +323,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
                     onTapDispatched = onTapDispatched,
                     onTextSelectionDispatching = onTextSelectionDispatching,
                     onTextSelectionDispatched = onTextSelectionDispatched,
+                    elementControllers = elementControllers,
                     modifier = Modifier.testTag(tag)
                 )
             }

@@ -519,7 +519,8 @@ internal class ElementManipulationSession {
  *    (grabbedHandle null).
  * 4. first-select body 판정 — 미선택 element 첫 tap. [ElementControllerSet.resolve] 의 hit
  *    (단, select 람다 미실행). body hit → [HitTarget.Element] (grabbedHandle null).
- * 5. element miss + 선택 존재 — page hit 성공. "빈 영역 탭 = 해제 의도" 로 [HitTarget.Empty].
+ * 5. element miss + 선택 존재 — page hit 성공. element 해제 의도 + 텍스트 처분 대상이므로
+ *    [HitTarget.TextWithElementSelected].
  * 6. element miss + 선택 없음 — cursor 배치 가능 영역이므로 [HitTarget.Text].
  *
  * 핸들 판정(step1)을 page-local 변환(step2) 앞으로 둔 이유는, page-local 변환이 page clamp 로 page 밖
@@ -614,15 +615,16 @@ internal fun resolveHit(
             return HitTarget.Element(resolution.element.id, null, firstHit.toGrabBase())
         }
 
-        // 5. element miss — page hit 성공. 선택된 element 가 존재하면 "빈 영역 탭 = 선택 해제"
-        //    의도이므로 Empty 로 산출한다(엔진이 Empty→Deselect 전이). 부작용 0 유지 — 실제
-        //    deselect/커서이동 합성은 executeActions Deselect 분기 시점. 선택 존재 판정은
-        //    selectedElement.value 로 한다(step1 resolveSelfHandle 은 selectedId.value 로 guard —
-        //    둘 다 동일 선택 상태의 다른 view, 추가 의존 0).
+        // 5. element miss — page hit 성공. 선택된 element 가 존재하면 element 해제 + 텍스트
+        //    처분(단어 선택/caret 배치) 둘 다 필요하므로 TextWithElementSelected 로 산출한다
+        //    (엔진이 Timeout 에서 [ElementDeselect, TextLongPress] 2액션, PointerUp 에서
+        //    Deselect 로 전이). 부작용 0 유지 — 실제 deselect/텍스트 처분 합성은 executeActions
+        //    시점. 선택 존재 판정은 selectedElement.value 로 한다(step1 resolveSelfHandle 은
+        //    selectedId.value 로 guard — 둘 다 동일 선택 상태의 다른 view, 추가 의존 0).
         val hasSelection = elementControllers.shapeController.selectedElement.value != null ||
             elementControllers.imageController.selectedElement.value != null
         if (hasSelection) {
-            return HitTarget.Empty
+            return HitTarget.TextWithElementSelected
         }
     }
 
@@ -1572,7 +1574,7 @@ internal fun dispatchSelectWordAtContentPixel(
         transformOriginScreenYProvider = transformOriginScreenYProvider
     )
 
-    // 방어적 guard — 실 경로에서는 down 시점 resolveHit 이 hit 성립을 이미 보장하므로(빈 영역은
+    // 방어적 guard — 실 경로에서는 down 시점 resolveHit 이 hit 성립을 이미 보장하므로(page 밖은
     // HitTarget.Empty 로 산출되어 TextLongPress 자체가 발화하지 않는다) 이 분기에 도달하지 않는다.
     // down 시점과 timeout 시점 사이의 이론적 불일치에 대비한 방어적 분기.
     if (hit == null) {
@@ -1930,10 +1932,13 @@ private fun executeActions(
             }
 
             is GestureAction.Deselect -> {
-                // 해제 + 커서이동 — 빈 영역 탭 시 선택을 해제하고 동시에 그 위치로 텍스트 커서를
-                // 이동한다. Deselect(GestureAction.kt) 는 좌표 미보유 data object 이므로 up 위치
-                // (change.position, PointerUp 의 content-pixel) 를 좌표원으로 사용한다. 이 up-position
-                // 은 엔진이 TextTap 에 baking 하는 event.pos 와 동일하므로 TextTap 경로와 좌표원 정합.
+                // 해제 + 커서이동 — 이 액션은 두 생산자에서 온다: Empty(page 밖·2-finger 프레임
+                // baking, PointerUp) + TextWithElementSelected(page 안·element 선택, long-press
+                // 로 번지기 전 손을 뗀 tap, PointerUp). 두 갈래 모두 선택을 해제하고 동시에 그
+                // 위치로 텍스트 커서를 이동한다. Deselect(GestureAction.kt) 는 좌표 미보유 data
+                // object 이므로 up 위치 (change.position, PointerUp 의 content-pixel) 를 좌표원으로
+                // 사용한다. 이 up-position 은 엔진이 TextTap 에 baking 하는 event.pos 와 동일하므로
+                // TextTap 경로와 좌표원 정합.
                 // dispatchTapAtContentPixel 은 page 밖(hit==null) 시 MoveCursor dispatch 는 0 이지만
                 // 조건 없이 collapseSelectionIfActive() 를 호출하므로, page 밖 Empty 는
                 // 해제(element) + 텍스트 선택·메뉴 소거(collapse) 가 한 탭에 함께 성립한다.

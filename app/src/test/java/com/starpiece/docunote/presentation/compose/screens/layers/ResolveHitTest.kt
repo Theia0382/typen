@@ -69,8 +69,8 @@ import org.junit.Test
  * - **page miss** → [HitTarget.Empty].
  * - **body hit** → [HitTarget.Element] (grabbedHandle null) + **선택 부작용 0** (resolve 의 select
  *   람다 미실행 → controller selectedId 가 null 로 유지).
- * - **element miss (page hit)** → 선택 존재 시 [HitTarget.Empty] (빈 영역 탭 = 해제 의도) /
- *   선택 없음 시 [HitTarget.Text] (cursor 배치 가능 영역).
+ * - **element miss (page hit)** → 선택 존재 시 [HitTarget.TextWithElementSelected] (element 해제 +
+ *   텍스트 처분 대상, D18) / 선택 없음 시 [HitTarget.Text] (cursor 배치 가능 영역).
  * - **elementControllers null** → page hit 여부로만 Text / Empty.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -272,13 +272,14 @@ class ResolveHitTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `resolveHit — 선택 존재 + element 밖 빈 영역 tap 시 Empty (TC-F2a)`() = runTest {
+    fun `resolveHit — 선택 존재 + element 밖 빈 영역 tap 시 TextWithElementSelected (TC-F2a, D18)`() = runTest {
         // 선택된 shape 가 있고 탭점이 element body 밖(self-hit containsBody false + hitTestOverlay
-        //   null)이면 "빈 영역 탭 = 해제" 의도 → Empty(엔진 Empty→Deselect → 해제+커서이동).
+        //   null)이면 element 해제 + 텍스트 처분 대상 → TextWithElementSelected(엔진 Timeout 시
+        //   [ElementDeselect, TextLongPress], PointerUp 시 Deselect).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
         // 탭점(1500000,1500000) — bounds(0,0~1000000,1000000) 밖 → containsBody false,
-        //   모든 handle 반경 밖, hitTestOverlay null → step4 Empty.
+        //   모든 handle 반경 밖, hitTestOverlay null → step4 TextWithElementSelected.
         stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -286,12 +287,12 @@ class ResolveHitTest : BaseTest() {
         // body miss — hitTestOverlay null. handle 도 miss(탭점이 handle 반경 밖).
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
 
-        assertEquals(HitTarget.Empty, resolve(set))
+        assertEquals(HitTarget.TextWithElementSelected, resolve(set))
     }
 
     @Test
-    fun `resolveHit — 이미지 선택 존재 + element 밖 빈 영역 tap 시 Empty (TC-F2a, image 동형)`() = runTest {
-        // image 만 선택돼도 OR 판정으로 element 밖 빈 영역 탭은 Empty(shape 와 동형).
+    fun `resolveHit — 이미지 선택 존재 + element 밖 빈 영역 tap 시 TextWithElementSelected (TC-F2a, image 동형, D18)`() = runTest {
+        // image 만 선택돼도 OR 판정으로 element 밖 빈 영역 탭은 TextWithElementSelected(shape 와 동형).
         stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -300,7 +301,7 @@ class ResolveHitTest : BaseTest() {
         ic.select(image.id)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
 
-        assertEquals(HitTarget.Empty, resolve(set))
+        assertEquals(HitTarget.TextWithElementSelected, resolve(set))
     }
 
     @Test
@@ -411,9 +412,9 @@ class ResolveHitTest : BaseTest() {
     }
 
     @Test
-    fun `resolveHit — 선택 element 밖 빈 영역 self-hit miss → step4 Empty (TC-F2a self-hit)`() = runTest {
+    fun `resolveHit — 선택 element 밖 빈 영역 self-hit miss → step4 TextWithElementSelected (TC-F2a self-hit, D18)`() = runTest {
         // 선택 element 의 body 밖 점 → containsBody false → self-hit 미발화 + hitTestOverlay null →
-        //   step4 Empty(빈 영역 탭 = 해제).
+        //   step4 TextWithElementSelected(element 해제 + 텍스트 처분 대상).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
         // bounds 밖 점.
@@ -423,7 +424,7 @@ class ResolveHitTest : BaseTest() {
         sc.select(shape.id)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
 
-        assertEquals(HitTarget.Empty, resolve(set))
+        assertEquals(HitTarget.TextWithElementSelected, resolve(set))
     }
 
     // D3=B(grab seed 좌표계를 down band 로 baking) 이후 resolveSelfBody 는 element 의 owner pageId
@@ -768,10 +769,11 @@ class ResolveHitTest : BaseTest() {
         assertEquals(shape.id, bodyElement.elementId)
         assertNull(bodyElement.grabbedHandle)
 
-        // (b) body 밖 빈 영역 down(핸들·body 미명중) → Empty(빈 영역 탭 = 해제, deselect 라우팅 불변).
+        // (b) body 밖 빈 영역 down(핸들·body 미명중) → TextWithElementSelected(element 해제 +
+        //     텍스트 처분 라우팅 불변, D18).
         stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
         val emptySet = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
-        assertEquals(HitTarget.Empty, resolve(emptySet))
+        assertEquals(HitTarget.TextWithElementSelected, resolve(emptySet))
     }
 
     // ========================================
