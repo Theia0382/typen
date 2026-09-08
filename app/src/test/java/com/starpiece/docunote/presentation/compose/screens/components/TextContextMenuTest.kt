@@ -33,6 +33,10 @@ import org.robolectric.annotation.Config
  * | TCM-5 | isActionEnabled(Paste)=false | 붙여넣기 항목 disabled 렌더 + tap 무반응(D6) |
  * | TCM-6 | isActionEnabled 기본값(전 항목 true) | 붙여넣기 항목 enabled 렌더 |
  * | TCM-7 | (대조군) actions = [Paste], isActionEnabled 기본값 상태에서 붙여넣기 tap | onAction(Paste) 1회 |
+ * | TCM-8 | actions = [Cut, Copy, Paste, Delete] 전달 | 4항목 태그 노드가 각각 "잘라내기"/"복사"/"붙여넣기"/"삭제" 라벨 보유 |
+ * | TCM-9 | 잘라내기 항목 tap | onAction(Cut) 1회 |
+ * | TCM-10 | 삭제 항목 tap | onAction(Delete) 1회 |
+ * | TCM-11 | isActionEnabled(Cut)=false, isActionEnabled(Delete)=false | 두 항목 disabled 렌더 + tap 무반응 |
  *
  * # 테스트 환경
  *
@@ -229,5 +233,125 @@ class TextContextMenuTest : BaseTest() {
 
         assertThat(actioned).isEqualTo(TextContextMenuAction.Paste)
         assertThat(actionCount).isEqualTo(1)
+    }
+
+    /**
+     * TCM-8 — actions = [Cut, Copy, Paste, Delete] 전달 시 4항목 태그 노드가 각각 정확한 리터럴
+     * 라벨을 보유한다(D2 — Selection 갈래 4항목). 라벨 리터럴은 TCM-1 과 동형으로 이 케이스의
+     * 지역 값으로 둔다(replica 회피, 242 N1 규율).
+     */
+    @Test
+    fun `menu shows cut, copy, paste, delete items with correct labels`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(
+                        TextContextMenuAction.Cut,
+                        TextContextMenuAction.Copy,
+                        TextContextMenuAction.Paste,
+                        TextContextMenuAction.Delete
+                    ),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertTextEquals("잘라내기")
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertTextEquals("복사")
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertTextEquals("붙여넣기")
+        composeRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertTextEquals("삭제")
+    }
+
+    /**
+     * TCM-9 — 잘라내기 항목 tap 시 onAction(Cut) 이 정확히 1회 호출된다.
+     */
+    @Test
+    fun `tapping cut item invokes onAction with Cut`() {
+        var actioned: TextContextMenuAction? = null
+        var actionCount = 0
+
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Cut, TextContextMenuAction.Delete),
+                    onAction = {
+                        actioned = it
+                        actionCount++
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).performClick()
+
+        assertThat(actioned).isEqualTo(TextContextMenuAction.Cut)
+        assertThat(actionCount).isEqualTo(1)
+    }
+
+    /**
+     * TCM-10 — 삭제 항목 tap 시 onAction(Delete) 이 정확히 1회 호출된다.
+     */
+    @Test
+    fun `tapping delete item invokes onAction with Delete`() {
+        var actioned: TextContextMenuAction? = null
+        var actionCount = 0
+
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Cut, TextContextMenuAction.Delete),
+                    onAction = {
+                        actioned = it
+                        actionCount++
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).performClick()
+
+        assertThat(actioned).isEqualTo(TextContextMenuAction.Delete)
+        assertThat(actionCount).isEqualTo(1)
+    }
+
+    /**
+     * TCM-11 — `isActionEnabled(Cut) = false` · `isActionEnabled(Delete) = false` 이면 두 항목
+     * 모두 disabled 로 렌더되고 tap 이 무시된다(TCM-5 와 동형 검증을 Cut/Delete 로 일반화 — 컴포넌트
+     * 수준에서 항목별 활성 술어가 여전히 관철되는지 확인한다. 프로덕션 활성 술어는 두 항목을 항상
+     * true 로 산출하지만, 컴포넌트 자체는 그 계약에 의존하지 않고 술어를 그대로 반영해야 한다).
+     */
+    @Test
+    fun `cut and delete items are disabled and ignore tap when isActionEnabled returns false`() {
+        var actionCount = 0
+
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Cut, TextContextMenuAction.Delete),
+                    onAction = { actionCount++ },
+                    onDismiss = {},
+                    isActionEnabled = { false }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsNotEnabled()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsNotEnabled()
+
+        composeRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).performClick()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).performClick()
+
+        assertThat(actionCount).isEqualTo(0)
     }
 }

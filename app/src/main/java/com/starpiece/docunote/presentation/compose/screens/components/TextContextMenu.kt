@@ -3,7 +3,9 @@ package com.starpiece.docunote.presentation.compose.screens.components
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,8 +23,8 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
 /**
  * 텍스트 selection / caret 위에 떠오르는 floating context menu.
  *
- * [AnchoredContextMenuPopup] 공용 골격 위에 `actions` 로 주입된 항목(복사 / 붙여넣기)을 수직
- * 스택으로 노출한다. 항목의 실행 가능 여부는 [isActionEnabled] 술어가 결정한다 — 붙여넣기 가능한
+ * [AnchoredContextMenuPopup] 공용 골격 위에 `actions` 로 주입된 항목(잘라내기 / 복사 / 붙여넣기 /
+ * 삭제)을 수직 스택으로 노출한다. 항목의 실행 가능 여부는 [isActionEnabled] 술어가 결정한다 — 붙여넣기 가능한
  * 텍스트 클립이 host 에 없을 때(host 술어 판정, 산식은 호출부 소관) 붙여넣기 항목을 목록에서
  * 제거하지 않고 **흐리게 표시 + 탭 무시**로 처분하는 정책(붙여넣기 항목은 언제나 노출) 때문에,
  * "노출할 항목" 과 "실행 가능한 항목" 이 분리된다. 항목을 제거하는 대신 비활성화하는 이유: 클립보드가
@@ -36,8 +38,8 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
  * 구현.
  *
  * @param anchorScreenPx 상단 anchor 의 viewport-local px 좌표 (캔버스 outer Box 국소 좌표).
- * @param actions 노출할 액션 목록. 선택 영역 위에서는 복사 + 붙여넣기, caret 위에서는 붙여넣기
- *   단독이 호출부가 구성하는 전형이다.
+ * @param actions 노출할 액션 목록. 선택 영역 위에서는 잘라내기 + 복사 + 붙여넣기 + 삭제, caret
+ *   위에서는 붙여넣기 단독이 호출부가 구성하는 전형이다.
  * @param onAction 활성 상태인 액션 항목 tap 시 호출 (선택된 [TextContextMenuAction] 전달).
  *   비활성 항목은 tap 이 무시되어 호출되지 않는다. Composable 은 dispatch 를 직접 호출하지 않고
  *   본 callback 으로 상위 hub 에 위임한다.
@@ -71,6 +73,10 @@ fun TextContextMenu(
         actions.forEach { action ->
             val enabled = isActionEnabled(action)
             when (action) {
+                TextContextMenuAction.Cut -> CutMenuItem(
+                    enabled = enabled,
+                    onClick = { onAction(TextContextMenuAction.Cut) }
+                )
                 TextContextMenuAction.Copy -> CopyMenuItem(
                     enabled = enabled,
                     onClick = { onAction(TextContextMenuAction.Copy) }
@@ -78,6 +84,10 @@ fun TextContextMenu(
                 TextContextMenuAction.Paste -> PasteMenuItem(
                     enabled = enabled,
                     onClick = { onAction(TextContextMenuAction.Paste) }
+                )
+                TextContextMenuAction.Delete -> DeleteMenuItem(
+                    enabled = enabled,
+                    onClick = { onAction(TextContextMenuAction.Delete) }
                 )
             }
         }
@@ -95,6 +105,34 @@ private fun textContextMenuItemColor(enabled: Boolean): Color =
     } else {
         MaterialTheme.colorScheme.onSurface.copy(alpha = TEXT_CONTEXT_MENU_DISABLED_ALPHA)
     }
+
+/**
+ * 잘라내기 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
+ *
+ * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
+ *   처리를 차단 — 별도 no-op 래핑 불필요). 선택 영역 메뉴 갈래는 항상 비-collapsed 선택을
+ *   전제하므로 실제로는 항상 활성으로 호출된다.
+ */
+@Composable
+private fun CutMenuItem(enabled: Boolean, onClick: () -> Unit) {
+    val color = textContextMenuItemColor(enabled)
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.testTag(TextContextMenuTestTags.CUT_ITEM)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.ContentCut,
+            contentDescription = null,
+            tint = color
+        )
+        Text(
+            text = stringResource(id = R.string.menu_cut),
+            color = color,
+            modifier = Modifier.padding(start = 8.dp)
+        )
+    }
+}
 
 /**
  * 복사 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
@@ -151,6 +189,34 @@ private fun PasteMenuItem(enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
+/**
+ * 삭제 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
+ *
+ * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
+ *   처리를 차단 — 별도 no-op 래핑 불필요). 선택 영역 메뉴 갈래는 항상 비-collapsed 선택을
+ *   전제하므로 실제로는 항상 활성으로 호출된다.
+ */
+@Composable
+private fun DeleteMenuItem(enabled: Boolean, onClick: () -> Unit) {
+    val color = textContextMenuItemColor(enabled)
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.testTag(TextContextMenuTestTags.DELETE_ITEM)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Delete,
+            contentDescription = null,
+            tint = color
+        )
+        Text(
+            text = stringResource(id = R.string.menu_delete),
+            color = color,
+            modifier = Modifier.padding(start = 8.dp)
+        )
+    }
+}
+
 /** Material 3 disabled content 의 표준 alpha 값. */
 private const val TEXT_CONTEXT_MENU_DISABLED_ALPHA = 0.38f
 
@@ -158,6 +224,11 @@ private const val TEXT_CONTEXT_MENU_DISABLED_ALPHA = 0.38f
  * [TextContextMenu] 항목 노드 조회용 test tag.
  */
 object TextContextMenuTestTags {
+    /**
+     * 잘라내기 메뉴 항목([CutMenuItem]) 태그.
+     */
+    const val CUT_ITEM: String = "text_context_menu_cut"
+
     /**
      * 복사 메뉴 항목([CopyMenuItem]) 태그.
      */
@@ -167,4 +238,9 @@ object TextContextMenuTestTags {
      * 붙여넣기 메뉴 항목([PasteMenuItem]) 태그.
      */
     const val PASTE_ITEM: String = "text_context_menu_paste"
+
+    /**
+     * 삭제 메뉴 항목([DeleteMenuItem]) 태그.
+     */
+    const val DELETE_ITEM: String = "text_context_menu_delete"
 }

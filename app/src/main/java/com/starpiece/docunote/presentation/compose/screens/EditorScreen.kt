@@ -366,10 +366,16 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
+ * @param onCutAction 텍스트 context menu 잘라내기 항목 tap 또는 Ctrl+X 시 host 로 위임하는 콜백 —
+ *   클립보드 쓰기 + 선택 범위 삭제를 host(`LocalTextClipboardHost`)가 수행한다.
+ * @param onCopyAction 텍스트 context menu 복사 항목 tap 또는 Ctrl+C 시 host 로 위임하는 콜백.
+ * @param onPasteAction 텍스트 context menu 붙여넣기 항목 tap 또는 Ctrl+V 시 host 로 위임하는 콜백.
+ * @param onDeleteAction 텍스트 context menu 삭제 항목 tap 시 host 로 위임하는 콜백 — 선택 범위
+ *   삭제(`EditorCommand.DeleteSelection`)를 host 가 dispatch 한다.
  * @param canPasteFromHost 붙여넣기 가능한 텍스트 클립이 있는지 조회하는 host 술어(판정 산식의
  *   소유자는 [com.starpiece.docunote.presentation.view.MainActivity.canPasteFromHost]) — 텍스트
  *   context menu 의 붙여넣기 항목 활성 여부(`isTextContextMenuActionEnabled`)로 그대로
- *   반영된다(내용 read 아님, 기본값은 항상 붙여넣기 가능으로 취급).
+ *   반영된다(내용 read 아님).
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
  *   람다. [EditorCanvas] 로 그대로 통과해 초기 center(fit) 기준 높이 산출에 쓰인다(D12=B) —
  *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
@@ -380,11 +386,11 @@ fun EditorScreen(
     editorViewModel: EditorViewModel,
     editorDependencies: EditorDependencies,
     initialInputMode: InputMode = InputMode.TextInput,
-    onCutAction: () -> Unit = {},
-    onCopyAction: () -> Unit = {},
-    onPasteAction: () -> Unit = {},
-    onDeleteAction: () -> Unit = {},
-    canPasteFromHost: () -> Boolean = { true },
+    onCutAction: () -> Unit,
+    onCopyAction: () -> Unit,
+    onPasteAction: () -> Unit,
+    onDeleteAction: () -> Unit,
+    canPasteFromHost: () -> Boolean,
     imeShrinkPx: () -> Int = { 0 },
     modifier: Modifier = Modifier,
 ) {
@@ -886,13 +892,14 @@ fun EditorScreen(
     //   Caret)에 대응하는 고정 항목 목록을 산출한다(클립보드 상태와 무관 — D6 확정 변형: 항목을
     //   제거하지 않는다). 신호가 null 이면 빈 목록.
     // 활성 술어 — [isTextContextMenuActionEnabled] 가 [canPasteFromHost] 값으로 붙여넣기 항목의
-    //   실행 가능 여부를 산출한다(복사는 항상 활성). [EditorCanvas] 를 거쳐 [TextContextMenu]
-    //   `isActionEnabled` 로 그대로 전달된다.
+    //   실행 가능 여부를 산출한다(잘라내기·복사·삭제는 항상 활성). [EditorCanvas] 를 거쳐
+    //   [TextContextMenu] `isActionEnabled` 로 그대로 전달된다.
     // 액션 hub — 활성 항목 tap 만 여기 도달한다(비활성은 [TextContextMenu] 내부에서 이미
-    //   무시된다). Copy/Paste 를 host 결선 콜백([onCopyAction]/[onPasteAction])으로 위임 후
-    //   [EditorViewModel.collapseSelectionIfActive] 를 호출한다 — 복사는 선택·메뉴가 함께
-    //   소멸하고(Compose 텍스트 필드의 `copy(cancelSelection=true)` 관례와 정합), 붙여넣기는
-    //   `InsertText` 가 이미 collapse 하므로 멱등 호출이다.
+    //   무시된다). Cut/Copy/Paste/Delete 를 host 결선 콜백([onCutAction]/[onCopyAction]/
+    //   [onPasteAction]/[onDeleteAction])으로 위임 후 [EditorViewModel.collapseSelectionIfActive]
+    //   를 호출한다 — 복사는 선택·메뉴가 함께 소멸하고(Compose 텍스트 필드의
+    //   `copy(cancelSelection=true)` 관례와 정합), 잘라내기·붙여넣기·삭제는 각자의 명령
+    //   (`DeleteSelection`/`InsertText`)이 이미 collapse 하므로 멱등 호출이다.
     // dismiss hub — Popup 밖 tap 등 닫기 전용 경로. 텍스트 메뉴 호출부는 골격이
     //   `dismissOnClickOutside = false` 라 실질 도달 경로가 아니나, 다른 소거 경로와 동일하게
     //   [EditorViewModel.collapseSelectionIfActive] 로 결선해 규칙을 지킨다.
@@ -915,11 +922,13 @@ fun EditorScreen(
     }
     val onTextContextMenuAction: (TextContextMenuAction) -> Unit = { action ->
         when (action) {
+            TextContextMenuAction.Cut -> onCutAction()
             TextContextMenuAction.Copy -> onCopyAction()
             TextContextMenuAction.Paste -> onPasteAction()
+            TextContextMenuAction.Delete -> onDeleteAction()
         }
         if (BuildConfig.DEBUG) {
-            val trigger = if (action == TextContextMenuAction.Copy) "copy" else "paste"
+            val trigger = action.name.lowercase()
             Log.d(
                 "EditorScreen",
                 "selLifecycle trigger=$trigger inputMode=${inputMode.displayName()} " +
@@ -1403,7 +1412,15 @@ fun EditorScreen(
                     textContextMenuRequest = renderedTextContextMenuRequest,
                     textContextMenuActions = textContextMenuActions,
                     isTextContextMenuActionEnabled = textContextMenuActionEnabled,
-                    onTextContextMenuAction = onTextContextMenuAction,
+                    // 잘라내기·붙여넣기·삭제는 문서를 바꾸므로 hub 실행 직후 IME buffer 를
+                    //   초기화한다([onTextSelectionDispatched] 와 동형 관례) — 복사는 문서 불변이라
+                    //   제외한다. hub([onTextContextMenuAction] 상위 val)는 imeCoordinator 선언
+                    //   앞에 있어 본문에서 직접 캡처할 수 없으므로, 이 wrapper 가 유일한 결선
+                    //   지점이다.
+                    onTextContextMenuAction = { action ->
+                        onTextContextMenuAction(action)
+                        if (action != TextContextMenuAction.Copy) imeCoordinator.resetBuffer()
+                    },
                     onTextContextMenuDismiss = onTextContextMenuDismiss,
                     // IME 동기 훅 2개 — TextLongPress → SelectWordAt dispatch 직전/직후
                     //   (방향키 경로 onFinalizeComposing/onResetBuffer 와 동형, P21).
@@ -1795,13 +1812,6 @@ fun EditorScreen(
             )
         }
     }
-
-    // 미사용 인자 보존 한정 — onCut / onDelete 는 EditorScreenHost 가 `LocalTextClipboardHost` 로
-    // 라우팅하나, 잘라내기·삭제는 선택 범위 삭제 결선 후 연결 예정이다(본 컴포저블 직접 호출 0).
-    // onCopy / onPaste 는 텍스트 context menu 액션 hub([onTextContextMenuAction])가 실사용한다.
-    @Suppress("UNUSED_EXPRESSION")
-    onCutAction; @Suppress("UNUSED_EXPRESSION")
-    onDeleteAction
 
     // 미사용 변수 보존 — keyboardController 는
     //   EditorInputLayer(tap 경로) onTapDispatched callback 결선 시점에

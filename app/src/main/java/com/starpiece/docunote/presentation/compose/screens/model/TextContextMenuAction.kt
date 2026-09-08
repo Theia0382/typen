@@ -11,9 +11,15 @@ package com.starpiece.docunote.presentation.compose.screens.model
  */
 enum class TextContextMenuAction {
 
+    /** 선택된 텍스트를 시스템 클립보드로 잘라내기 — 클립보드에 쓴 뒤 선택 범위를 삭제한다. */
+    Cut,
+
     /** 선택된 텍스트를 시스템 클립보드로 복사. */
     Copy,
 
-    /** 클립보드 내용을 현재 커서 위치(또는 선택 영역)에 붙여넣기. */
-    Paste
+    /** 클립보드 내용을 현재 커서 위치에 삽입한다. 선택 범위가 있으면 그 범위를 대체한다. */
+    Paste,
+
+    /** 선택된 텍스트 범위를 삭제. */
+    Delete
 }

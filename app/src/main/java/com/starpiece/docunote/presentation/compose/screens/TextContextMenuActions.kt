@@ -7,8 +7,8 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
 /**
  * [TextContextMenuRequest] 종류에 대응하는 텍스트 context menu 노출 항목을 산출한다.
  *
- * [TextContextMenuRequest.Selection] 은 복사 + 붙여넣기, [TextContextMenuRequest.Caret] 은
- * 붙여넣기 단독이며, 두 경우 모두 클립보드 상태와 무관하게 붙여넣기 항목을 목록에서 제거하지
+ * [TextContextMenuRequest.Selection] 은 잘라내기 + 복사 + 붙여넣기 + 삭제, [TextContextMenuRequest.Caret]
+ * 은 붙여넣기 단독이며, 두 경우 모두 클립보드 상태와 무관하게 붙여넣기 항목을 목록에서 제거하지
  * 않는다 — 클립보드가 비어 있을 때의 처분은 [isTextContextMenuActionEnabled] 가 별도로 산출하는
  * 활성 여부로 표현된다("노출 = 실동작" 원칙이 "활성 항목 = 실동작" 으로 정밀화된 형태이며, 이
  * 정밀화에 따라 [TextContextMenuRequest.Caret] 메뉴는 클립보드 상태와 무관하게 항상 표출된다).
@@ -18,19 +18,27 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
 internal fun resolveTextContextMenuActions(kind: TextContextMenuRequest): List<TextContextMenuAction> =
     when (kind) {
         TextContextMenuRequest.Selection ->
-            listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste)
+            listOf(
+                TextContextMenuAction.Cut,
+                TextContextMenuAction.Copy,
+                TextContextMenuAction.Paste,
+                TextContextMenuAction.Delete
+            )
         TextContextMenuRequest.Caret ->
             listOf(TextContextMenuAction.Paste)
     }
 
 /**
- * 텍스트 context menu 항목별 실행 가능 여부 — 복사는 항상 활성이고, 붙여넣기는 [canPaste] 를
- * 그대로 반영한다.
+ * 텍스트 context menu 항목별 실행 가능 여부 — 잘라내기 · 복사 · 삭제는 항상 활성이고, 붙여넣기는
+ * [canPaste] 를 그대로 반영한다.
  *
  * 이 값이 [com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu] 의
  * `isActionEnabled` 술어로 전달되어, host 술어(판정 산식의 소유자는
  * [com.starpiece.docunote.presentation.view.MainActivity.canPasteFromHost])가 false 일 때
- * 붙여넣기 항목을 흐리게 표시 + tap 무시로 처분한다(항목 제거가 아니다).
+ * 붙여넣기 항목을 흐리게 표시 + tap 무시로 처분한다(항목 제거가 아니다). 잘라내기 · 삭제는
+ * [TextContextMenuRequest.Selection] 갈래에서만 노출되고 그 갈래는 항상 비-collapsed 선택을
+ * 전제하므로("활성 항목 = 실동작" 원칙이 그대로 성립), 두 항목은 클립보드 상태와 무관하게 항상
+ * 활성이다.
  *
  * editor Spec §24.4 — "종류별 항목과 활성 여부" 조항의 활성 술어 산출부.
  */
@@ -38,8 +46,10 @@ internal fun isTextContextMenuActionEnabled(
     action: TextContextMenuAction,
     canPaste: Boolean
 ): Boolean = when (action) {
+    TextContextMenuAction.Cut -> true
     TextContextMenuAction.Copy -> true
     TextContextMenuAction.Paste -> canPaste
+    TextContextMenuAction.Delete -> true
 }
 
 /**

@@ -23,9 +23,14 @@ import org.junit.Test
 class TextContextMenuActionsResolveTest {
 
     @Test
-    fun `Selection kind always exposes Copy and Paste regardless of canPaste`() {
+    fun `Selection kind exposes Cut, Copy, Paste, Delete in order regardless of canPaste`() {
         assertThat(resolveTextContextMenuActions(TextContextMenuRequest.Selection))
-            .containsExactly(TextContextMenuAction.Copy, TextContextMenuAction.Paste)
+            .containsExactly(
+                TextContextMenuAction.Cut,
+                TextContextMenuAction.Copy,
+                TextContextMenuAction.Paste,
+                TextContextMenuAction.Delete
+            )
             .inOrder()
     }
 
@@ -33,6 +38,12 @@ class TextContextMenuActionsResolveTest {
     fun `Caret kind always exposes Paste alone regardless of canPaste`() {
         assertThat(resolveTextContextMenuActions(TextContextMenuRequest.Caret))
             .containsExactly(TextContextMenuAction.Paste)
+    }
+
+    @Test
+    fun `Cut is always enabled`() {
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Cut, canPaste = true)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Cut, canPaste = false)).isTrue()
     }
 
     @Test
@@ -45,6 +56,12 @@ class TextContextMenuActionsResolveTest {
     fun `Paste enabled state mirrors canPaste`() {
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Paste, canPaste = true)).isTrue()
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Paste, canPaste = false)).isFalse()
+    }
+
+    @Test
+    fun `Delete is always enabled`() {
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Delete, canPaste = true)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Delete, canPaste = false)).isTrue()
     }
 
     /**

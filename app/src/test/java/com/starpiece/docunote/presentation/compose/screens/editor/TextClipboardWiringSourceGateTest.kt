@@ -1,0 +1,166 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import com.google.common.truth.Truth.assertWithMessage
+import org.junit.Test
+import java.io.File
+
+/**
+ * 텍스트 클립보드 결선(잘라내기 · 복사 · 붙여넣기 · 삭제) **결선 좌표** 소스 드리프트 게이트 —
+ * `EditorScreen` 의 필수 인자화 · 메뉴 액션 hub · `EditorCanvas` 로의 하향 전달 · `EditorScreenHost`
+ * 의 host seam 결선이 실제로 소스에 존재하는지를 자동 증거로 닫는다(선례
+ * `EditorPauseCollapseWiringSourceGateTest` 의 3요소 — 구조적 정규식 · 본문 들여쓰기 앵커 ·
+ * "드리프트 신호이지 오탐이 아니다" 메시지).
+ *
+ * # 왜 소스 텍스트 게이트인가
+ *
+ * 각 결선 지점은 값·동작 자체를 재는 행위 테스트(`TextContextMenuActionsResolveTest` 등)를
+ * 이미 갖지만, 그 테스트들은 함수를 직접 호출하므로 `EditorScreen`/`EditorScreenHost` 본문 안에서
+ * 실제로 그 함수가 그 위치에 결선돼 있는지는 어느 오라클도 덮지 않는다. 결선이 삭제되거나
+ * 기본값으로 되돌아가거나 no-op 으로 치환돼도 자동 테스트는 전건 GREEN 일 수 있다. 실 host 기동은
+ * device instrumented 영역이라 DevContainer 에서 실행할 수 없으므로, 그 공백을 소스 텍스트의
+ * 구조적 정규식으로 메운다.
+ *
+ * # 오라클 성격 — denylist 가 아니라 구조적 형태 매칭
+ *
+ * 각 축은 "결선이 SSoT 심볼을 넘기는가" 만 재고 값·동작은 재지 않는다. 표현을 리터럴·상수·별도
+ * 사본으로 바꾸는 변경은 매칭 실패로 드러난다.
+ *
+ * 축 ①②③④ 는 메뉴 항목 확장 Stage 산출을 봉인한다 — 축 ⑤(Ctrl/전용키 결선)는 키 결선 Stage 가
+ * 이 파일에 추가한다.
+ */
+class TextClipboardWiringSourceGateTest {
+
+    private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
+    private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
+
+    /**
+     * 축 ① — `EditorScreen` 시그니처의 클립보드 콜백 5 인자가 기본값 없이(= 없이) 필수 인자로
+     * 선언돼 있다. 기본값이 재도입되면 프로덕션 결선 누락이 컴파일 에러 없이 통과한다(축퇴).
+     */
+    @Test
+    fun editorScreenSignatureRequiresAllFiveClipboardArgumentsWithoutDefaults() {
+        val requiredParams = listOf(
+            "onCutAction: () -> Unit,",
+            "onCopyAction: () -> Unit,",
+            "onPasteAction: () -> Unit,",
+            "onDeleteAction: () -> Unit,",
+            "canPasteFromHost: () -> Boolean,"
+        )
+        for (param in requiredParams) {
+            assertWithMessage(
+                "EditorScreen 시그니처에서 기본값 없는 '$param' 선언(본문 최상위 들여쓰기 공백" +
+                    " 4칸)을 찾지 못했다 — 클립보드 콜백 인자에 기본값이 재도입됐거나 시그니처가" +
+                    " 변형됐다. 이는 결선 드리프트 신호이지 오탐이 아니다"
+            )
+                .that(editorScreenSource)
+                .containsMatch("(?m)^ {4}" + Regex.escape(param) + "$")
+        }
+    }
+
+    /**
+     * 축 ② — `EditorScreen` 텍스트 context menu 액션 hub 의 4 arm(`Cut`/`Copy`/`Paste`/`Delete`)이
+     * 각각의 host 결선 콜백을 호출한다. arm 이 no-op 으로 치환되면 메뉴 tap 이 host 에 도달하지
+     * 못하는 축퇴가 컴파일 에러 없이 통과한다.
+     */
+    @Test
+    fun editorScreenMenuHubDispatchesAllFourActionsToTheirHostCallbacks() {
+        val requiredArms = listOf(
+            "TextContextMenuAction.Cut -> onCutAction()",
+            "TextContextMenuAction.Copy -> onCopyAction()",
+            "TextContextMenuAction.Paste -> onPasteAction()",
+            "TextContextMenuAction.Delete -> onDeleteAction()"
+        )
+        for (arm in requiredArms) {
+            assertWithMessage(
+                "EditorScreen 소스에서 메뉴 액션 hub 의 '$arm' arm(본문 들여쓰기 공백 12칸)을" +
+                    " 찾지 못했다 — 항목 tap 이 host 콜백으로 위임되지 않는 no-op 으로 치환됐다." +
+                    " 이는 결선 드리프트 신호이지 오탐이 아니다"
+            )
+                .that(editorScreenSource)
+                .containsMatch("(?m)^ {12}" + Regex.escape(arm) + "$")
+        }
+    }
+
+    /**
+     * 축 ③ — `EditorScreen` → `EditorCanvas` 하향 전달 6행 family. `selection`/`textContextMenuRequest`
+     * /`textContextMenuActions`/`isTextContextMenuActionEnabled`/`onTextContextMenuDismiss` 5개
+     * 단독 행과, P32 wrapper(`onTextContextMenuAction = { action ->` 블록 안에
+     * `onTextContextMenuAction(action)` 과 `imeCoordinator.resetBuffer()` 를 함께 포함)를 검사한다.
+     * `isTextContextMenuActionEnabled` 누락은 "붙여넣기 비활성" 축을 `EditorCanvas` 기본값 `{ true }`
+     * 로 조용히 소멸시키고 컴파일은 통과하는 둘째 홉 축퇴다.
+     */
+    @Test
+    fun editorScreenPassesTextContextMenuStateAndCallbacksDownToEditorCanvas() {
+        val requiredLines = listOf(
+            "selection = selection,",
+            "textContextMenuRequest = renderedTextContextMenuRequest,",
+            "textContextMenuActions = textContextMenuActions,",
+            "isTextContextMenuActionEnabled = textContextMenuActionEnabled,",
+            "onTextContextMenuDismiss = onTextContextMenuDismiss,"
+        )
+        for (line in requiredLines) {
+            assertWithMessage(
+                "EditorScreen 소스에서 EditorCanvas 하향 전달 '$line'(본문 들여쓰기 공백 20칸)을" +
+                    " 찾지 못했다 — 텍스트 selection/context menu 인자 전달이 누락되거나" +
+                    " EditorCanvas 의 기본값으로 조용히 축퇴됐다. 이는 결선 드리프트 신호이지" +
+                    " 오탐이 아니다"
+            )
+                .that(editorScreenSource)
+                .containsMatch("(?m)^ {20}" + Regex.escape(line) + "$")
+        }
+
+        val wrapperBlock = Regex(
+            """onTextContextMenuAction = \{ action ->([\s\S]{0,400}?)\n {20}\},"""
+        ).find(editorScreenSource)?.groupValues?.get(1)
+        assertWithMessage(
+            "EditorScreen 소스에서 EditorCanvas 로 전달되는 onTextContextMenuAction wrapper 블록" +
+                "(닫는 괄호 들여쓰기 20칸)을 찾지 못했다 — wrapper 가 제거되고 원 hub 값이 그대로" +
+                " 전달되면 imeCoordinator.resetBuffer() 결선이 소멸한다. 이는 결선 드리프트" +
+                " 신호이지 오탐이 아니다"
+        ).that(wrapperBlock).isNotNull()
+
+        assertWithMessage(
+            "onTextContextMenuAction wrapper 블록이 원 hub(onTextContextMenuAction(action))를" +
+                " 호출하지 않는다 — 실제 블록=$wrapperBlock"
+        ).that(wrapperBlock).containsMatch("""onTextContextMenuAction\(action\)""")
+
+        assertWithMessage(
+            "onTextContextMenuAction wrapper 블록이 imeCoordinator.resetBuffer() 를 호출하지" +
+                " 않는다 — 잘라내기·붙여넣기·삭제가 IME buffer 를 초기화하지 못하는 드리프트다." +
+                " 실제 블록=$wrapperBlock"
+        ).that(wrapperBlock).containsMatch("""imeCoordinator\.resetBuffer\(\)""")
+    }
+
+    /**
+     * 축 ④ — `EditorScreenHost` 가 `EditorScreen` 의 클립보드 콜백 5 인자를
+     * `LocalTextClipboardHost`(`clipboardHost`) 로 전부 라우팅한다. 한 인자라도 누락되면
+     * `EditorScreen` 이 요구하는 필수 인자(축 ①)가 없어 컴파일이 깨지므로, 이 축은 그 대신
+     * "다른 seam(리터럴 no-op 등)으로 치환"되는 조용한 축퇴를 잡는다.
+     */
+    @Test
+    fun editorScreenHostRoutesAllFiveClipboardArgumentsToTheClipboardHost() {
+        val requiredRoutings = listOf(
+            "onCutAction = { clipboardHost.cut(editorViewModel) },",
+            "onCopyAction = { clipboardHost.copy(editorViewModel) },",
+            "onPasteAction = { clipboardHost.paste(editorViewModel) },",
+            "onDeleteAction = { clipboardHost.delete(editorViewModel) },",
+            "canPasteFromHost = { clipboardHost.canPaste() },"
+        )
+        for (routing in requiredRoutings) {
+            assertWithMessage(
+                "EditorScreenHost 소스에서 '$routing'(본문 들여쓰기 공백 12칸)을 찾지 못했다 —" +
+                    " EditorScreen 호출부의 클립보드 인자 라우팅이 다른 seam 으로 치환됐다. 이는" +
+                    " 결선 드리프트 신호이지 오탐이 아니다"
+            )
+                .that(editorScreenHostSource)
+                .containsMatch("(?m)^ {12}" + Regex.escape(routing) + "$")
+        }
+    }
+
+    private companion object {
+        private const val EDITOR_SCREEN_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+        private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
+    }
+}
