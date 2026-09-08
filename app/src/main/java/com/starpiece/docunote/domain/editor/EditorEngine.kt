@@ -101,7 +101,7 @@ interface EditorEngine {
      * [EditorCommand.RollbackToSnapshot] 은 [DocumentSnapshot] 전량(selection 포함)을 그대로
      * 복원하지만, [undo] / [redo] 는 selection 을 복원하지 않고 rollback 된 cursor 에서
      * collapsed 로 접습니다 — 되돌리기·다시 실행은 사용자가 세워둔 선택을 되살리지 않는다는
-     * 정책입니다 (`/Docs/Decisions/ADR-0080-선택수명의맥락이탈트리거확장`).
+     * 정책입니다 (`/Docs/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장`).
      *
      * @param currentDocument 현재 [Document] 인스턴스 (RedoStack snapshot push 용).
      * @param currentCursor 현재 [Cursor] (RedoStack snapshot push 용).
