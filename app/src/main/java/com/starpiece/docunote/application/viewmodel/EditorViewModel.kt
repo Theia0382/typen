@@ -24,7 +24,9 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
@@ -159,8 +161,9 @@ data class CurrentPageSettings(
  * @property editorEngine [EditorCommand] 실행 위임 대상 (Domain Layer 의 [EditorEngine] 인터페이스).
  * @property logger ViewModel 관측성 채록 대상 — 격상 outcome(실패는 invariantId + message 로, 성공은
  *   promotedPageId + 격상 전/후 시각 슬롯(`Document.pages` 인덱스) 으로), MoveCursor 미해상, 페이지
- *   설정 적용 guard([applyPageSettingsToCurrentPage]) 를 채록한다. 기본값 [NoOpLogger] — 관측성과
- *   무관한 단위 테스트는 주입을 생략할 수 있다.
+ *   설정 적용 guard([applyPageSettingsToCurrentPage]), 페이지 구조·문단 수 전이
+ *   ([logPageCountChangeIfAny]), IME 경로 no-op 진단([logImeRelevantOutcomeIfAny])을 채록한다.
+ *   기본값 [NoOpLogger] — 관측성과 무관한 단위 테스트는 주입을 생략할 수 있다.
  *
  * @see EditorEngine
  * @see EditorCommand
@@ -1219,10 +1222,12 @@ class EditorViewModel(
  val previousEphemeral = previousDocument.pages.count { it is EphemeralPage }
  val resultPermanent = resultDocument.pages.count { it is PermanentPage }
  val resultEphemeral = resultDocument.pages.count { it is EphemeralPage }
- val previousParagraphTotal = previousDocument.pages.filterIsInstance<PermanentPage>()
- .sumOf { it.flow.paragraphs.size }
- val resultParagraphTotal = resultDocument.pages.filterIsInstance<PermanentPage>()
- .sumOf { it.flow.paragraphs.size }
+ val previousParagraphTotal = previousDocument.pages.sumOf { page ->
+ if (page is PermanentPage) page.flow.paragraphs.size else 0
+ }
+ val resultParagraphTotal = resultDocument.pages.sumOf { page ->
+ if (page is PermanentPage) page.flow.paragraphs.size else 0
+ }
  if (previousPermanent == resultPermanent &&
  previousEphemeral == resultEphemeral &&
  previousParagraphTotal == resultParagraphTotal
@@ -1242,9 +1247,10 @@ class EditorViewModel(
  * NoOp 전반을 채록 대상으로 넓히면 고빈도(빈 InsertText / 빈 UndoStack 등)로 노이즈가
  * 커지므로, [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 정확히 일치하는 reason 한 갈래만
  * 채록한다 — 같은 [EditorCommand.MoveCursor] 라도 `CursorTarget.Direction` 의 미지원 조합
- * (Word/Paragraph/Page granularity 등) NoOp 은 방향키 조작마다 반복 발생할 수 있어 다른
- * reason 문자열을 쓰고, 본 함수는 그 갈래를 채록하지 않는다. 탭은 됐는데 커서가 배치되지
- * 않는 회귀를 logcat 만으로 판별하기 위한 채록이다.
+ * (Word/Paragraph/Page granularity 등) NoOp 은 방향키 조작마다 반복 발생할 수 있어
+ * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] 이라는 다른 reason 문자열을 쓰고, 본 함수는 그
+ * 갈래를 채록하지 않는다. 탭은 됐는데 커서가 배치되지 않는 회귀를 logcat 만으로 판별하기
+ * 위한 채록이다.
  */
  private fun logMoveCursorCoordinateUnresolvableIfAny(outcome: ExecutionOutcome) {
  val noOp = outcome as? ExecutionOutcome.NoOp ?: return
@@ -1253,15 +1259,21 @@ class EditorViewModel(
  }
 
  /**
- * IME 조합 경로에서 유의미한 no-op([ExecutionOutcome.BackspaceNoOp] / [ExecutionOutcome.NoOp])
- * 를 골라 관측성 채록 — 조합 중 Backspace/Enter 가 모델에 아무 변화도 못 일으켰는데 IME 는
- * 그 사실을 모르는 경계(버퍼↔모델 스큐)를 logcat 만으로 판별하기 위한 채록이다.
+ * IME 조합 경로 진단을 목적으로 유의미한 no-op([ExecutionOutcome.BackspaceNoOp] /
+ * [ExecutionOutcome.NoOp])을 debug 채록 — 조합 중 Backspace/Enter 가 모델에 아무 변화도
+ * 못 일으켰는데 IME 는 그 사실을 모르는 경계(버퍼↔모델 스큐)를 logcat 만으로 판별하기 위한
+ * 채록이다. 채록 라벨은 "Model no-op" 처럼 갈래 중립적으로 남긴다 — 실제로는 IME 조합과
+ * 무관한 갈래(예: `"Element not found"` / `"Page not found"` 류의 element·page lookup 실패)
+ * 도 함께 걸리기 때문에, 라벨 자체에 "IME" 를 못박으면 그 실패들까지 IME 스큐로 오진하게
+ * 된다.
  *
- * [logMoveCursorCoordinateUnresolvableIfAny] 와 갈래를 분리한다 — 그쪽은
- * [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 한 reason 만, 본 함수는 그 reason 을
- * **제외한** 나머지 [ExecutionOutcome.BackspaceNoOp]/[ExecutionOutcome.NoOp] 를 담당한다.
- * 빈 [EditorCommand.InsertText] 로 인한 `NoOp("InsertText with empty text")` 는 IME 조합
- * 흐름에서 고빈도로 발생해 신호 대 잡음비를 해치므로 별도로 제외한다.
+ * 아래 두 reason 은 고빈도로 반복 발생해 신호 대 잡음비를 해치므로 채록에서 제외한다:
+ * - [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] — [logMoveCursorCoordinateUnresolvableIfAny]
+ *   가 이미 info 로 담당한다 (갈래 분리, 이중 채록 방지).
+ * - [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] — 방향키(`CursorTarget.Direction`)의 미지원
+ *   조합 NoOp 은 방향키를 누르고 있는 동안 반복 조작마다 발생해 고빈도다.
+ * - [INSERT_TEXT_EMPTY_REASON] — 빈 [EditorCommand.InsertText] 는 IME 조합 흐름에서
+ *   고빈도로 발생한다.
  */
  private fun logImeRelevantOutcomeIfAny(outcome: ExecutionOutcome) {
  val reason = when (outcome) {
@@ -1270,7 +1282,8 @@ class EditorViewModel(
  else -> return
  }
  if (reason == MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON) return
- if (reason == "InsertText with empty text") return
- logger.debug(TAG, "IME-relevant no-op: reason=$reason")
+ if (reason == MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON) return
+ if (reason == INSERT_TEXT_EMPTY_REASON) return
+ logger.debug(TAG, "Model no-op: reason=$reason")
  }
 }

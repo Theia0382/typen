@@ -106,7 +106,7 @@ class EditorViewModelImeOutcomeLoggingTest {
  vm.dispatch(EditorCommand.DeleteBackward)
 
  verify(exactly = 1) {
- loggerMock.debug(any(), match { "IME-relevant no-op" in it && "first-char-of-permanent-page" in it })
+ loggerMock.debug(any(), match { "Model no-op" in it && "first-char-of-permanent-page" in it })
  }
  }
 
@@ -133,7 +133,40 @@ class EditorViewModelImeOutcomeLoggingTest {
  vm.dispatch(EditorCommand.InsertText(""))
 
  verify(exactly = 0) {
- loggerMock.debug(any(), match { "IME-relevant no-op" in it })
+ loggerMock.debug(any(), match { "Model no-op" in it })
+ }
+ }
+
+ /**
+ * OL-4 — 판별력 가드. [EditorCommand.MoveCursor]`(CursorTarget.Coordinate(..))` 가
+ * `hitTestText` 미해상으로 `NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON)` 을 내면
+ * [logMoveCursorCoordinateUnresolvableIfAny] 가 info 로 채록하고, [logImeRelevantOutcomeIfAny]
+ * 는 그 갈래를 제외 목록에 두어 debug 이중 채록을 하지 않는다. [StubLayoutEngine] 의
+ * `stubTextHitResult` 를 설정하지 않으면(default null) `hitTestText` 가 항상 null 을
+ * 반환해 이 NoOp 을 재현한다.
+ */
+ @Test
+ fun `OL-4 MoveCursor Coordinate unresolvable NoOp 은 debug 로 이중 채록되지 않는다`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val fixture = EditorEngineFixtures.singlePagePhraseDocument(listOf("가", "", "나"))
+ val engine = EditorEngineImpl(
+ layoutEngine = StubLayoutEngine(),
+ undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+ )
+ val vm = EditorViewModel(
+ editorEngine = engine,
+ initialDocument = fixture.document,
+ logger = loggerMock
+ )
+
+ vm.dispatch(
+ EditorCommand.MoveCursor(
+ CursorTarget.Coordinate(pageId = fixture.permanentPageIds[0], pointPageLocal = PointEMU(0L, 0L))
+ )
+ )
+
+ verify(exactly = 0) {
+ loggerMock.debug(any(), match { "Model no-op" in it })
  }
  }
 }
