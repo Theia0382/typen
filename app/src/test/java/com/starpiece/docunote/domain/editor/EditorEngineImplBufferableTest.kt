@@ -331,4 +331,24 @@ class EditorEngineImplBufferableTest {
 
         assertFalse("CollapseSelection must not be debounce-buffered", result)
     }
+
+    @Test
+    fun `isBufferable returns false for DeleteSelection`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+
+        val result = method.invoke(engine, EditorCommand.DeleteSelection) as Boolean
+
+        assertFalse("DeleteSelection must not be debounce-buffered", result)
+    }
+
+    @Test
+    fun `isBufferable returns false for SelectPageText`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+
+        val result = method.invoke(engine, EditorCommand.SelectPageText) as Boolean
+
+        assertFalse("SelectPageText must not be debounce-buffered", result)
+    }
 }

@@ -101,7 +101,7 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `sealed interface exhaustive when covers all 22 commands`() {
+    fun `sealed interface exhaustive when covers all 24 commands`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
         val sampleCommand: EditorCommand = EditorCommand.SplitPageAtCursor
         val branchName: String = when (sampleCommand) {
@@ -115,6 +115,8 @@ class EditorCommandTest {
             is EditorCommand.ExtendSelection -> "ExtendSelection"
             is EditorCommand.SelectWordAt -> "SelectWordAt"
             is EditorCommand.CollapseSelection -> "CollapseSelection"
+            is EditorCommand.DeleteSelection -> "DeleteSelection"
+            is EditorCommand.SelectPageText -> "SelectPageText"
             is EditorCommand.AddOverlay -> "AddOverlay"
             is EditorCommand.RemoveOverlay -> "RemoveOverlay"
             is EditorCommand.ReplaceOverlay -> "ReplaceOverlay"
@@ -129,6 +131,20 @@ class EditorCommandTest {
             is EditorCommand.RollbackToSnapshot -> "RollbackToSnapshot"
         }
         assertEquals("SplitPageAtCursor", branchName)
+    }
+
+    @Test
+    fun `DeleteSelection is a data object singleton`() {
+        val a = EditorCommand.DeleteSelection
+        val b = EditorCommand.DeleteSelection
+        assertTrue(a === b)
+    }
+
+    @Test
+    fun `SelectPageText is a data object singleton`() {
+        val a = EditorCommand.SelectPageText
+        val b = EditorCommand.SelectPageText
+        assertTrue(a === b)
     }
 
     // ---------------------------------------------------------------------------------

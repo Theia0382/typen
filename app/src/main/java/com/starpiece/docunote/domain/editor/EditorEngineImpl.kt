@@ -722,8 +722,29 @@ class EditorEngineImpl(
         if (start.charOffset !in 0..startLength || end.charOffset !in 0..endLength) {
             return noOpResult(document, cursor, selection, "DeleteSelection offset out of paragraph range")
         }
-        // STUB — 삭제 본체(deleteFlowCharRange + reflow) 미구현.
-        return noOpResult(document, cursor, selection, "DeleteSelection not yet implemented")
+        val deletion = deleteFlowCharRange(
+            startOwner.flow.paragraphs,
+            FlowCharSpan(startIndex, start.charOffset, endIndex, end.charOffset)
+        )
+        val updatedOwner = PermanentPage(
+            id = startOwner.id,
+            pageSettings = startOwner.pageSettings,
+            overlays = startOwner.overlays,
+            flow = TextFlow(paragraphs = deletion.newParagraphs),
+            ephemeralPageIds = startOwner.ephemeralPageIds
+        )
+        val reflowed = layoutEngine.applyTextFlowChange(
+            replacePage(document, startOwner.id, updatedOwner),
+            changedPermanentPageIds = setOf(startOwner.id),
+            invalidatedParagraphIds = deletion.invalidatedParagraphIds
+        )
+        val newCursor = Cursor(deletion.joinPoint.paragraphId, deletion.joinPoint.charOffset)
+        return EditorResult(
+            document = reflowed,
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
+            outcome = ExecutionOutcome.Success
+        )
     }
 
     /**
@@ -766,7 +787,13 @@ class EditorEngineImpl(
         )
     }
 
-    // STUB — canSelectPageText override 미작성. EditorEngine 인터페이스 default body(false) 사용.
+    /**
+     * editor Spec §24.8 — [EditorCommand.SelectPageText] 활성 술어. [resolvePageTextRange] 로
+     * 산출한 범위가 존재하고 아직 전부 선택돼 있지 않으면 true.
+     */
+    override fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean =
+        resolvePageTextRange(document, cursor, selection)?.let { !PageTextSelection.isFullySelected(document, selection, it) }
+            ?: false
 
     /**
      * editor Spec §24.2 / §13.1 — selection 범위의 plain text 추출.
