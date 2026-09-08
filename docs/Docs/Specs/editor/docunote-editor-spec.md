@@ -1656,7 +1656,7 @@ if (!editableFieldFocused &&
 | Ctrl+X | `ClipboardAction.Cut` dispatch — `EditorScreen` 이 host 콜백(`onCutAction`)으로 위임한다(§24.4). Shift/transform/repeat 게이트는 Z/Y 와 동일 보수 정책(Consume) |
 | Ctrl+C | `ClipboardAction.Copy` dispatch — `onCopyAction` 위임. 같은 보수 정책 |
 | Ctrl+V | `ClipboardAction.Paste` dispatch — `onPasteAction` 위임. 같은 보수 정책 |
-| `Key.Cut` / `Key.Copy` / `Key.Paste` (Android `KEYCODE_CUT`/`KEYCODE_COPY`/`KEYCODE_PASTE` 전용 키) | bare 경로에서 같은 `ClipboardAction` 으로 라우팅 — 문자 입력이 아니므로 bare `PassThrough` 의 IME 위임 원칙과 충돌하지 않는다. Ctrl+X/C/V 와 결선을 공유(`runClipboardAction`) |
+| `Key.Cut` / `Key.Copy` / `Key.Paste` (Android `KEYCODE_CUT`/`KEYCODE_COPY`/`KEYCODE_PASTE` 전용 키) | bare 경로에서 같은 `ClipboardAction` 으로 라우팅 — 문자 입력이 아니므로 bare `PassThrough` 의 IME 위임 원칙과 충돌하지 않는다. Ctrl+X/C/V 와 결선을 공유(`runClipboardAction`). transform(element 변형 drag) 활성 중 차단은 **Ctrl 조합 한정**이며, 이 전용 키 경로는 게이트를 두지 않는다 — bare 라우팅 판정은 transform 활성 여부를 인자로 받지 않는다 |
 | Tab / Shift+Tab | indent / outdent (paragraph format 변경 — §4.3) |
 | Ctrl+B / Ctrl+I / Ctrl+U | TextFormat 토글 (§4.3) |
 | Ctrl+Z / Ctrl+Y | Undo / Redo (§10) |
@@ -2818,7 +2818,7 @@ data class CursorPolicy(
 | [ADR-0064](/Docs/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) | 시각 라인 이웃 산출 커서의 표시 페이지 정합 — 후보 라인 안 귀속 구간 보정 | §23.3 의 산출 커서 정합 문단이 LayoutEngine 내부 보정에 기대는 근거 — Editor 는 표시 페이지 재확인을 하지 않는다 |
 | [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) | 편집 엔진 LayoutEngine 참조의 재생성 시 재바인딩 — 편집·질의·렌더 세대 통일 | §13.1 `EditorEngine.rebindLayoutEngine` 신설과 §11.2 `adoptRelayout(document, layoutEngine)` 의 재바인딩 → 설치 순서 고정의 결정 근거 — 재생성 뒤 편집·질의·렌더가 같은 `LayoutEngine` 세대를 공유하도록 협력자 참조를 재바인딩하며, §1.3 의 dispatch 관문 바깥 범주(외부 install 축)가 Document 뿐 아니라 그 문서를 각인한 LayoutEngine 참조까지 아우르게 넓힌다 |
 | [ADR-0068](/Docs/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택) | 텍스트 선택 표면의 자체 Compose Popup 채택 — 플랫폼 ActionMode·텍스트 툴바 배제와 메뉴 골격 공용화 | §24.4 의 메뉴 표면이 플랫폼 텍스트 툴바가 아니라 자체 Compose `Popup` 인 근거이자, 그 Popup 골격(`AnchoredContextMenuPopup`)과 배치 3분할을 선택 element 메뉴와 공유하도록 공용화한 근거 — Editor 가 글자를 직접 그려 플랫폼 선택 도구가 붙지 않는다는 구조에서 나온다 |
-| [ADR-0069](/Docs/Decisions/ADR-0069-영길이단어범위의커서배치와붙여넣기전용메뉴) | 영-길이 단어 범위의 커서 배치와 붙여넣기 전용 메뉴 — 빈 곳 길게 누르기의 처분 | §24.1 결과 3갈래 중 `WordAbsentCaretPlaced` 갈래와 §24.4 의 `Caret` 종류 항목 구성의 근거 — 단어가 없는 지점에서 커서만 놓고 침묵하는 대신 붙여넣기 메뉴를 띄우기로 한 선택이 명령 결과 어휘·신호 2종·anchor 공급원 2종으로 번진다. 본문 영역 안 빗나감의 가로 좌표 보존은 승계된 해상 한계다 |
+| [ADR-0069](/Docs/Decisions/ADR-0069-영길이단어범위의커서배치와붙여넣기전용메뉴) | 영-길이 단어 범위의 커서 배치와 붙여넣기 전용 메뉴 — 빈 곳 길게 누르기의 처분 | §24.1 결과 3갈래 중 `WordAbsentCaretPlaced` 갈래와 §24.4 의 `Caret` 종류 항목 구성의 근거 — 단어가 없는 지점에서 커서만 놓고 침묵하는 대신 붙여넣기 메뉴를 띄우기로 한 선택이 명령 결과 어휘·신호 2종·anchor 공급원 2종으로 번진다. 본문 영역 안 빗나감의 가로 좌표 보존은 승계된 해상 한계다. 채택안 C 의 `Caret` 메뉴 항목 집합은 [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) 이 부분 대체한다(커서 배치·삽입 지점 메뉴 표출 자체는 유효) |
 | [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 선택 하이라이트 렌더의 전용 레이어 귀속과 화면 엔진 세대 결속 — 렌더 파이프라인 편입 배제 | §24.3 전체(전용 레이어 귀속 · 화면 `LayoutEngine` 인스턴스 질의 · Z 슬롯 · `TextInput` 결합)와 §24.4 의 동일 엔진 인스턴스 불변식의 근거 — 파이프라인 편입은 PDF·썸네일 매체까지 하이라이트를 번지게 하고, ViewModel 보유 엔진으로의 질의는 재생성 세션에서 글자·caret 과 다른 줄바꿈 격자를 낳는다 |
 | [ADR-0073](/Docs/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재) | 단어 경계 산식의 플랫폼 BreakIterator 위임 — 직전 세그먼트 fallback 구제 경로 정정 재등재 | §24.1 의 `WordBoundaryResolver` 가 단어 경계를 자체 구현하지 않고 `java.text.BreakIterator.getWordInstance` 에 위임하는 근거이자, 4 항 직전 세그먼트 fallback 이 구제하는 상황(단어 뒤 공백·구두점 세그먼트 위 long-press — 지점→offset 역매핑이 floor 산식이므로 offset 은 그 세그먼트 시작에 놓인다)의 근거 — 제품의 결정론적 시각 일관성 규범이 렌더축만 규정하고 분절축을 규정한 적이 없다는 사실 위에서, `Locale.ROOT` 고정으로 줄이되 없애지는 못하는 구현 간 편차를 수용한다. 선택 범위는 영속 상태가 아니므로 `.dnote` 결과를 바꾸지 않는다 |
 | [ADR-0074](/Docs/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택) | 텍스트 클립보드 host 결선의 CompositionLocal seam 채택 — 구체 Activity 의존 제거와 미제공 시 fail-fast 기본값 | §24.4 의 액션 실동작(복사·붙여넣기)과 붙여넣기 활성 술어가 화면에서 `TextClipboardHost` 계약으로 라우팅되는 근거 — 화면 조립이 구체 Activity 타입을 알지 않고, `EditorScreenHost` 를 호스팅하는 모든 지점이 구현 provide 의무를 지며 미제공은 composition 시점에 즉시 실패한다 |
@@ -3544,14 +3544,14 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 |---|---|
 | `SelectWordAt`(long-press, §24.1) | dispatch 직전 `onTextSelectionDispatching`(finalize) · 직후 `onTextSelectionDispatched`(reset) |
 | `ExtendSelection`(Shift+방향키, §9.4·§23.5) | bare 키 경로의 composing commit guard(§9.3, finalize) + 처리 후 reset |
-| 메뉴 항목 tap(잘라내기·붙여넣기·전체 선택·삭제, §24.4) | hub 소비 지점의 wrapper — 실행 직후 `resetBuffer()`(복사는 문서 불변이라 제외) |
+| 메뉴 항목 tap(잘라내기·붙여넣기·전체 선택·삭제, §24.4) | hub 소비 지점의 wrapper — 실행 직후 `resetBuffer()`(Copy 만 제외 — 복사는 문서를 바꾸지 않고 선택 생산자도 아니다) |
 | 전체 선택(메뉴, §24.8) — 위 행에 더해 | wrapper 가 dispatch **직전에도** `finalizeComposingIfActive()` 를 호출한다 — 다른 메뉴 항목과 달리 방금 세운 선택을 접지 않으므로(§24.5 예외), 직전 확정으로 조합이 메뉴 표출 중 활성일 수 없음을 결선으로 보증한다(직후 reset 은 위 행과 동일하게 적용된다) |
 | Ctrl+X/C/V(§9.4) | `runClipboardAction` — Copy 제외 직전 finalize·직후 reset |
 | Ctrl+Z/Y/A(Undo/Redo/전체 선택, §9.4) | 직전 finalize · dispatch · 직후 reset(동형 3단) |
 
 **귀결**: 빈 buffer 위에서 `ImeTextDiff` 가 낼 수 있는 diff 는 `InsertText`(순삽입) 또는 `NoChange` 뿐이다 — `Replace` 과잉 삭제가 애초에 성립하지 않는다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resetBuffer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:finalizeComposingIfActive`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resetBuffer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:finalizeComposingIfActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(메뉴 항목 wrapper — finalize/reset 결선 지점)
 
 ### 24.8 표시 페이지 텍스트 전체 선택 — `SelectPageText` [계약]
 
