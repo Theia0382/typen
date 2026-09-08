@@ -210,8 +210,8 @@ class ImeBufferGuardsTest {
     @Test
     fun `VJ-1 - 기대 에코가 건전성 판정보다 우선`() {
         val old = TextFieldValue("")
-        // suffixLength 가 나올 여지가 없는 순수 텍스트지만, 판정 순서 자체를 증명하기 위해
-        // 건전성 판정이 뒤에 실행되지 않는다는 사실을 관측(에코가 SuppressEcho 로 즉시 종결).
+        // 토큰이 살아 있으면 건전성 판정으로 내려가지 않고 SuppressEcho 로 즉시 종결한다(토큰이
+        // null 이면 Dispatch — VJ-3 이 그 경로를 검증한다).
         val new = TextFieldValue(text = "안녕하세요", selection = TextRange(5, 5), composition = null)
         val observation = ImeModelObservation(Cursor(p2, 0), 5L, "", IME_PRECEDING_TEXT_WINDOW)
 
@@ -239,8 +239,8 @@ class ImeBufferGuardsTest {
             observation = ImeModelObservation(Cursor(p1, 5), 1L, "안녕하세요", IME_PRECEDING_TEXT_WINDOW),
         )
 
-        val span = computeImeEditSpan(old.text, new.text)
-        assertThat(verdict).isEqualTo(ImeValueVerdict.Reject(ImeRejectReason.MID_BUFFER_EDIT, span))
+        val expectedSpan = ImeEditSpan(prefixLength = 2, removedText = "", insertedText = "ㄱ", suffixLength = 3)
+        assertThat(verdict).isEqualTo(ImeValueVerdict.Reject(ImeRejectReason.MID_BUFFER_EDIT, expectedSpan))
     }
 
     @Test
@@ -256,9 +256,9 @@ class ImeBufferGuardsTest {
             observation = ImeModelObservation(Cursor(p1, 0), 1L, "", IME_PRECEDING_TEXT_WINDOW),
         )
 
-        val span = computeImeEditSpan(old.text, new.text)
+        val expectedSpan = ImeEditSpan(prefixLength = 0, removedText = "", insertedText = "ㄱ", suffixLength = 0)
         assertThat(verdict).isEqualTo(
-            ImeValueVerdict.Dispatch(span, listOf(EditorCommand.InsertText("ㄱ")))
+            ImeValueVerdict.Dispatch(expectedSpan, listOf(EditorCommand.InsertText("ㄱ")))
         )
     }
 }

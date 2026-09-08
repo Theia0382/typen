@@ -7,17 +7,17 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 /**
  * [ImeInputCoordinator] 가 라우팅만 담당할 수 있도록 판정을 전담하는 순수 함수 모음.
  *
- * [ImeTextDiff.kt] 가 변경 영역의 사상(diff → [EditorCommand])을 소유한다면, 본 파일은 그 위에서
- * 세 갈래 판정을 소유한다 — (1) IME 가 앱 발 프로그래밍적 버퍼 비움을 그대로 되돌려보내는
- * "기대 에코" 인가([isExpectedEcho]), (2) 그 값이 모델에 안전하게 사상될 수 있는 "건전" 한
- * 편집인가([assessImeMappingHealth]), (3) 직전 자기 dispatch 가 문단 경계를 넘어 버퍼를
- * 재동기해야 하는가([requiresResync]). [judgeImeValue] 는 이 셋을 합성해 coordinator 가 그대로
- * 실행할 수 있는 [ImeValueVerdict] 하나로 접는다.
+ * [computeImeTextDiff] 가 변경 영역의 사상(diff → [EditorCommand])을 소유한다면, 본 파일은 그
+ * 위에서 세 갈래 판정을 소유한다 — (1) IME 가 앱 발 프로그래밍적 버퍼 비움을 그대로
+ * 되돌려보내는 "기대 에코" 인가([isExpectedEcho]), (2) 그 값이 모델에 안전하게 사상될 수 있는
+ * "건전" 한 편집인가([assessImeMappingHealth]), (3) 직전 자기 dispatch 가 문단 경계를 넘어
+ * 버퍼를 재동기해야 하는가([requiresResync]). [judgeImeValue] 는 이 셋을 합성해 coordinator 가
+ * 그대로 실행할 수 있는 [ImeValueVerdict] 하나로 접는다.
  *
  * 전부 무상태 순수 함수다 — [TextFieldValue]/[Cursor] 는 순수 값 타입이라 Compose 런타임
  * 없이 단위 테스트가 가능하다.
  *
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §2.3.2</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §25.2 / §25.3</a>
  */
 
 /**
@@ -162,7 +162,7 @@ internal fun assessImeMappingHealth(
 
 /**
  * 직전 자기 dispatch 가 문단 경계를 넘었는가 — 그렇다면 coordinator 버퍼는 이제 stale 이므로
- * 재동기([ImeInputCoordinator.resyncBufferToModel])가 필요하다(P18).
+ * 재동기(coordinator 의 버퍼 비움 + 재기준선)가 필요하다(P18).
  *
  * 순수 술어로 두어 판정 SSoT 이 [ImeBufferGuards] 한 파일에 남고, coordinator 쪽에 조건문으로
  * 흩어지지 않는다.
@@ -189,9 +189,10 @@ internal sealed interface ImeValueVerdict {
  * [oldValue]→[newValue] 전이에 대해 [isExpectedEcho] → [computeImeEditSpan] →
  * [assessImeMappingHealth] 순서로 판정을 합성해 [ImeValueVerdict] 하나로 접는다.
  *
- * [isExpectedEcho] 가 참이면 그 값이 [assessImeMappingHealth] 상 거부 사유를 가지더라도
- * [ImeValueVerdict.SuppressEcho] 가 우선한다 — 에코와 건전성은 직교하는 판정이지만, 억제된
- * 값은 애초에 모델에 사상을 시도하지 않는다.
+ * [isExpectedEcho] 가 참이면 [computeImeEditSpan]/[assessImeMappingHealth] 를 아예 실행하지
+ * 않고 [ImeValueVerdict.SuppressEcho] 로 즉시 종결한다 — 에코 값은 정의상 `oldValue.text`
+ * 가 빈 버퍼 기준의 순수 삽입이라 건전성 판정을 돌려도 항상 건전(`null`)하므로, 에코와
+ * 건전성 판정은 직교(둘 중 하나가 다른 하나의 결과를 바꾸지 않는다)한다.
  */
 internal fun judgeImeValue(
     oldValue: TextFieldValue,

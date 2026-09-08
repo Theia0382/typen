@@ -49,8 +49,10 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
     /**
      * I1 — `onImeValueChange` 진입에서 `BuildConfig.DEBUG` 게이트 안에 old/new 길이 ·
      * composition · old/new selection · diff 종류·길이 · 판정 결과 필드를 싣는
-     * `Log.d(TAG, "onImeValueChange:` 채록이 있고, 실 `updateBuffer(newValue)` 호출은 게이트
-     * **밖**에 남아 있다.
+     * `Log.d(TAG, "onImeValueChange:` 채록이 있고, 실 `updateBuffer(newValue)`/
+     * `resyncBufferToModel(` 호출은 함수 안의 **모든** `BuildConfig.DEBUG` 게이트(단순 ·
+     * `mismatchesArmedToken` 복합 조건 모두) 밖에 남아 있다 — "첫 게이트 뒤" 만 보면 `Reject`
+     * 분기의 두 번째 게이트(경고 로그) 안으로 상태 변이가 들어가는 회귀를 놓친다.
      */
     @Test
     fun onImeValueChangeSeatLogsWithinDebugGateAndUpdateBufferStaysOutside() {
@@ -75,22 +77,46 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
         assertWithMessage("ImeInputCoordinator 소스에서 onImeValueChange 정의를 찾지 못했다")
             .that(fnStart).isAtLeast(0)
 
-        val gateStart = source.indexOf("if (BuildConfig.DEBUG) {", fnStart)
+        val fnEnd = source.indexOf("fun finalizeComposingIfActive()", fnStart)
         assertWithMessage(
-            "ImeInputCoordinator 소스의 onImeValueChange 안에서 if (BuildConfig.DEBUG) { 게이트를" +
-                " 찾지 못했다"
-        ).that(gateStart).isAtLeast(fnStart)
+            "ImeInputCoordinator 소스에서 onImeValueChange 다음 함수(finalizeComposingIfActive)" +
+                " 경계를 찾지 못했다 — 함수 범위를 한정할 수 없다"
+        ).that(fnEnd).isAtLeast(fnStart)
 
-        val gateEnd = closingBraceIndex(source, gateStart)
-        assertWithMessage("ImeInputCoordinator 소스에서 DEBUG 게이트를 닫는 } 를 찾지 못했다")
-            .that(gateEnd).isAtLeast(gateStart)
+        val gateSpansInFn = allDebugGateSpans(source).filter { (start, _) -> start in fnStart until fnEnd }
+        assertWithMessage(
+            "ImeInputCoordinator 소스의 onImeValueChange 안에서 BuildConfig.DEBUG 게이트를" +
+                " 하나도 찾지 못했다"
+        ).that(gateSpansInFn).isNotEmpty()
 
-        val updateBufferIndex = source.indexOf("updateBuffer(newValue)", gateEnd)
+        val updateBufferIndex = source.indexOf("updateBuffer(newValue)", fnStart)
         assertWithMessage(
             "ImeInputCoordinator 소스의 onImeValueChange 에서 updateBuffer(newValue) 호출을" +
-                " BuildConfig.DEBUG 게이트를 닫는 } 뒤에서 찾지 못했다 — 실 버퍼 대입이 DEBUG" +
-                " 게이트 안으로 들어가면 release 빌드에서 IME 입력 전체가 죽는다"
-        ).that(updateBufferIndex).isAtLeast(gateEnd)
+                " 찾지 못했다"
+        ).that(updateBufferIndex).isAtLeast(fnStart)
+        val updateBufferInsideGate = gateSpansInFn.any { (start, end) -> updateBufferIndex in start..end }
+        assertWithMessage(
+            "ImeInputCoordinator 소스의 onImeValueChange 에서 updateBuffer(newValue) 호출" +
+                "(index=$updateBufferIndex)이 BuildConfig.DEBUG 게이트 안에 있다 — 실 버퍼 대입이" +
+                " DEBUG 게이트 안으로 들어가면 release 빌드에서 IME 입력 전체가 죽는다"
+        ).that(updateBufferInsideGate).isFalse()
+
+        val resyncCallIndices = Regex("""resyncBufferToModel\(""").findAll(source)
+            .map { it.range.first }
+            .filter { it in fnStart until fnEnd }
+            .toList()
+        assertWithMessage(
+            "ImeInputCoordinator 소스의 onImeValueChange 에서 resyncBufferToModel( 호출을 찾지" +
+                " 못했다"
+        ).that(resyncCallIndices).isNotEmpty()
+        for (index in resyncCallIndices) {
+            val insideGate = gateSpansInFn.any { (start, end) -> index in start..end }
+            assertWithMessage(
+                "ImeInputCoordinator 소스의 onImeValueChange 에서 resyncBufferToModel( 호출" +
+                    "(index=$index)이 BuildConfig.DEBUG 게이트 안에 있다 — release 빌드에서 모델" +
+                    " 관측 재동기가 죽는다"
+            ).that(insideGate).isFalse()
+        }
     }
 
     /**
@@ -190,10 +216,12 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
     }
 
     /**
-     * 기대 에코 상태(`closedComposingText`/`expectedEcho`) 대입은 release 빌드에서도 항상
-     * 갱신돼야 하는 실 상태 변이다 — 소스 어디에서도 `BuildConfig.DEBUG` 게이트 안에 놓이면
-     * release 빌드에서 억제 로직 자체가 죽는다. 파일 전체를 스캔해 두 필드의 대입 위치가 어느
-     * DEBUG 게이트 구간(깊이 계수로 산출)에도 속하지 않음을 단언한다.
+     * 기대 에코 상태(`closedComposingText`/`expectedEcho`)와 모델 관측 재기준선(`expectedModel`)
+     * 대입은 release 빌드에서도 항상 갱신돼야 하는 실 상태 변이다 — 소스 어디에서도
+     * `BuildConfig.DEBUG` 게이트(단순 · 복합 조건 모두) 안에 놓이면 release 빌드에서 억제
+     * 로직·관측 재동기가 죽는다. 파일 전체를 스캔해 세 필드의 대입 위치가 어느 DEBUG 게이트
+     * 구간(깊이 계수로 산출, [DEBUG_GATE_MARKER] 로 복합 조건 게이트까지 포함)에도 속하지
+     * 않음을 단언한다.
      */
     @Test
     fun echoTokenStateLivesOutsideDebugGate() {
@@ -202,11 +230,11 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
             "ImeInputCoordinator 소스에서 BuildConfig.DEBUG 게이트를 하나도 찾지 못했다"
         ).that(gateSpans).isNotEmpty()
 
-        val assignmentPattern = Regex("""(closedComposingText|expectedEcho)\s*=[^=]""")
+        val assignmentPattern = Regex("""(closedComposingText|expectedEcho|expectedModel)\s*=[^=]""")
         val assignments = assignmentPattern.findAll(source).toList()
         assertWithMessage(
-            "ImeInputCoordinator 소스에서 closedComposingText/expectedEcho 대입을 찾지 못했다 —" +
-                " 기대 에코 상태 자체가 결선되지 않았다"
+            "ImeInputCoordinator 소스에서 closedComposingText/expectedEcho/expectedModel 대입을" +
+                " 찾지 못했다 — 기대 에코 상태 또는 모델 관측 재기준선이 결선되지 않았다"
         ).that(assignments).isNotEmpty()
 
         for (assignment in assignments) {
@@ -214,8 +242,8 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
             val insideGate = gateSpans.any { (start, end) -> index in start..end }
             assertWithMessage(
                 "ImeInputCoordinator 소스의 \"${assignment.value.trim()}\" 대입(index=$index)이" +
-                    " BuildConfig.DEBUG 게이트 안에 있다 — release 빌드에서 기대 에코 상태 갱신이" +
-                    " 죽는다"
+                    " BuildConfig.DEBUG 게이트 안에 있다 — release 빌드에서 기대 에코 상태 또는" +
+                    " 모델 관측 재기준선 갱신이 죽는다"
             ).that(insideGate).isFalse()
         }
     }
@@ -247,36 +275,47 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
     }
 
     /**
-     * [source] 안의 모든 `if (BuildConfig.DEBUG) {` 게이트 구간을 (시작 인덱스, 깊이 계수로
-     * 찾은 닫는 `}` 인덱스) 쌍으로 수집한다.
+     * [source] 안의 모든 `if (BuildConfig.DEBUG) {` / `if (BuildConfig.DEBUG && <조건>) {` 형
+     * 게이트 구간을 (시작 인덱스, 깊이 계수로 찾은 닫는 `}` 인덱스) 쌍으로 수집한다.
+     * `BuildConfig.DEBUG` 뒤에 `&&` 로 이어지는 추가 조건이 있어도 같은 게이트로 인식한다 —
+     * [DEBUG_GATE_MARKER] 가 조건절 전체(`)` 까지)를 느슨하게 매칭한다.
      */
-    private fun allDebugGateSpans(text: String): List<Pair<Int, Int>> {
-        val marker = "if (BuildConfig.DEBUG) {"
-        val spans = mutableListOf<Pair<Int, Int>>()
-        var searchFrom = 0
-        while (true) {
-            val start = text.indexOf(marker, searchFrom)
-            if (start < 0) break
-            val end = closingBraceIndex(text, start)
-            spans += start to end
-            searchFrom = end + 1
-        }
-        return spans
-    }
+    private fun allDebugGateSpans(text: String): List<Pair<Int, Int>> =
+        DEBUG_GATE_MARKER.findAll(text).map { match ->
+            val start = match.range.first
+            start to closingBraceIndex(text, start)
+        }.toList()
 
     /**
      * 게이트 본문(`Log.d`/`Log.w` 호출 1개, 문자열 템플릿 `${…}` 포함)에는 `if (BuildConfig.DEBUG) {`
      * 자신 말고도 `{`/`}` 가 더 나오므로, 첫 `}` 를 게이트 끝으로 보면 템플릿 자신의 닫는 `}` 에서
-     * 조기 종결된다 — 깊이를 계수해 실제로 게이트를 닫는 `}` 를 찾는다.
+     * 조기 종결된다 — 깊이를 계수해 실제로 게이트를 닫는 `}` 를 찾는다. 문자열 리터럴 안의 `"..."`
+     * 구간(이스케이프 포함)은 깊이 계수에서 건너뛴다 — 로그 문면에 홀로 선 `{`/`}` 가 섞여도
+     * 오탐(조기 종결·미종결)이 나지 않는다. [gateStart] 는 게이트를 여는 `{` 앞 어느 지점이든
+     * 받는다 — 첫 `{` 를 [String.indexOf] 로 찾아 본문 시작으로 삼는다.
      */
     private fun closingBraceIndex(text: String, gateStart: Int): Int {
-        val bodyStart = gateStart + "if (BuildConfig.DEBUG) {".length
+        var bodyStart = text.indexOf('{', gateStart)
+        assertWithMessage(
+            "ImeInputCoordinator 소스에서 index=$gateStart 이후 게이트를 여는 { 를 찾지 못했다"
+        ).that(bodyStart).isAtLeast(0)
+        bodyStart += 1
         var depth = 1
         var i = bodyStart
+        var inString = false
         while (i < text.length && depth > 0) {
-            when (text[i]) {
-                '{' -> depth++
-                '}' -> depth--
+            val c = text[i]
+            if (inString) {
+                when (c) {
+                    '\\' -> i++ // 이스케이프 — 다음 문자도 리터럴 안이므로 함께 건너뛴다.
+                    '"' -> inString = false
+                }
+            } else {
+                when (c) {
+                    '"' -> inString = true
+                    '{' -> depth++
+                    '}' -> depth--
+                }
             }
             i++
         }
@@ -286,5 +325,12 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
     private companion object {
         private const val IME_INPUT_COORDINATOR_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt"
+
+        /**
+         * `if (BuildConfig.DEBUG) { ... }` 뿐 아니라 `if (BuildConfig.DEBUG && <조건>) { ... }`
+         * 형 복합 게이트도 잡는 게이트 시작 매처 — `BuildConfig.DEBUG` 뒤 `)` 까지의 조건절
+         * 내용은 구분하지 않는다(단어 경계로 `DEBUG` 뒤 우연한 다른 식별자 접두 매칭만 막는다).
+         */
+        private val DEBUG_GATE_MARKER = Regex("""if\s*\(\s*BuildConfig\.DEBUG\b[^)]*\)\s*\{""")
     }
 }

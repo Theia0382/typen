@@ -3,28 +3,20 @@ package com.starpiece.docunote.presentation.compose.util
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
-import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
-import com.starpiece.docunote.domain.editor.DocumentSnapshot
 import com.starpiece.docunote.domain.editor.EditorCommand
-import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
-import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
-import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.fixtures.CountingUndoGroupEditorEngine
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
-import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.CaretPosition
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -145,6 +137,41 @@ class ImeInputCoordinatorEchoSuppressionTest {
             listOf("안녕하세요", ""),
             paragraphTexts()
         )
+    }
+
+    // ========================================
+    // EC-1b — 무장된 토큰이 살아 있는 동안 정상 조합 연쇄가 오억제되지 않는다
+    // ========================================
+
+    /**
+     * Enter(finalize → IPB → reset)로 [expectedEcho] 가 "안녕하세요" 로 무장된 직후, 그 값과
+     * 전혀 다른 정상 한글 조합 연쇄(ㄱ→가→각→가나)가 도착한다. 매 값이 [isExpectedEcho] 상
+     * 거짓이어야 하므로(무장된 토큰과 텍스트가 다르다) 값마다 buffer 에 그대로 반영돼야 한다 —
+     * 무장 상태 자체가 뒤이은 정상 조합을 오억제하지 않음을 봉인한다.
+     */
+    @Test
+    fun `EC-1b — 무장된 토큰이 살아 있는 동안 정상 조합 연쇄가 오억제되지 않는다`() = runTest {
+        coordinator.onImeValueChange(TextFieldValue(text = "안녕하세요", composition = TextRange(0, 5)))
+        coordinator.finalizeComposingIfActive()
+        viewModel.dispatch(EditorCommand.InsertParagraphBreak)
+        coordinator.resetBuffer()
+
+        val chain = listOf("ㄱ", "가", "각", "가나")
+        for (value in chain) {
+            val dispatchedBeforeStep = dispatched.size
+            coordinator.onImeValueChange(TextFieldValue(text = value, composition = TextRange(0, value.length)))
+            assertEquals(
+                "정상 조합 값 \"$value\" 이 억제되지 않고 buffer 에 반영돼야 한다",
+                value,
+                coordinator.bufferValue.text
+            )
+            assertTrue(
+                "정상 조합 값 \"$value\" 이 dispatch 를 유발해야 한다(억제되면 0)",
+                dispatched.size > dispatchedBeforeStep
+            )
+        }
+
+        assertEquals(listOf("안녕하세요", "가나"), paragraphTexts())
     }
 
     // ========================================
@@ -314,11 +341,28 @@ class ImeInputCoordinatorEchoSuppressionTest {
     // EC-7 — I-EE6 프로그래밍적 쓰기 범위 + 억제 시 인스턴스 동일성
     // ========================================
 
-    /** 억제된 값은 buffer 대입 자체가 없어 인스턴스가 그대로 유지되고, 빈 버퍼 재-reset 은 값만 동등하다. */
+    /**
+     * 억제된 값은 buffer 대입 자체가 없어 인스턴스가 그대로 유지되고, 빈 버퍼 재-reset 은 값만
+     * 동등하다. finalize 직후의 프로그래밍적 쓰기 값도 `I-EE6` 두 종류(text 보존 close 또는
+     * 빈 값) 중 하나임을 함께 단언한다 — 여기서는 조합 텍스트를 보존한 채 composition 만 null
+     * 이 되는 전자다.
+     */
     @Test
     fun `EC-7 — 억제 시 buffer 인스턴스가 바뀌지 않고, 빈 버퍼 재-reset 은 값만 동등하다`() = runTest {
         coordinator.onImeValueChange(TextFieldValue(text = "안녕하세요", composition = TextRange(0, 5)))
         coordinator.finalizeComposingIfActive()
+
+        assertEquals(
+            "finalize 직후 프로그래밍적 쓰기는 조합 텍스트를 보존해야 한다(I-EE6)",
+            "안녕하세요",
+            coordinator.bufferValue.text
+        )
+        assertEquals(
+            "finalize 직후 composition 은 null 로 닫혀야 한다",
+            null,
+            coordinator.bufferValue.composition
+        )
+
         viewModel.dispatch(EditorCommand.InsertParagraphBreak)
         coordinator.resetBuffer()
 
@@ -385,6 +429,37 @@ class ImeInputCoordinatorEchoSuppressionTest {
     }
 
     // ========================================
+    // EC-10 — 이중 reset(무장 해제) 뒤 재도착 배치 flush 값의 처리
+    // ========================================
+
+    /**
+     * Enter 뒤 [resetBuffer] 가 [expectedEcho] 를 무장한 직후, 버퍼가 이미 빈 상태에서 다시
+     * [resetBuffer] 를 호출하면(예: tap reset 이 Enter 처리 직후 끼어드는 실기기 조합) staging
+     * ([closedComposingText])이 이미 소거돼 있어 무장이 갱신되지 않고 풀린다 — 무장 여부는
+     * 항상 직전 [resetBuffer] 호출 하나가 소유하며, 그 사이 다른 호출이 끼어들면 이전 무장은
+     * 유지되지 않는다. 그 뒤 늦게 도착하는 배치 flush 값은 더 이상 기대 에코로 식별되지 않아
+     * 새 입력으로 dispatch 된다 — 데이터 손상(문단 병합·침식)이 아니라 배치 잔존물의 중복
+     * 삽입이며, 현재 설계가 수용하는 잔여 창이다.
+     */
+    @Test
+    fun `EC-10 — 이중 reset 뒤 무장이 풀려 재도착한 배치 flush 값이 새 입력으로 삽입된다`() = runTest {
+        coordinator.onImeValueChange(TextFieldValue(text = "안녕하세요", composition = TextRange(0, 5)))
+        coordinator.finalizeComposingIfActive()
+        viewModel.dispatch(EditorCommand.InsertParagraphBreak)
+        coordinator.resetBuffer()
+        coordinator.resetBuffer() // 이중 reset — 무장 해제.
+
+        coordinator.onImeValueChange(TextFieldValue(text = "안녕하세요", composition = null))
+
+        assertEquals(
+            "이중 reset 뒤에는 무장이 풀려 재도착한 배치 flush 값이 새 입력으로 삽입돼야 한다" +
+                "(중복 삽입 — 데이터 손상은 아니다)",
+            listOf("안녕하세요", "안녕하세요"),
+            paragraphTexts()
+        )
+    }
+
+    // ========================================
     // 헬퍼
     // ========================================
 
@@ -401,71 +476,4 @@ class ImeInputCoordinatorEchoSuppressionTest {
     private fun secondParagraphId() =
         (viewModel.document.value.pages.first() as PermanentPage).flow.paragraphs[1].id
 
-    /**
-     * 실 [EditorEngineImpl] 을 감싸는 delegating counting decorator — 모든 호출을 실 impl 로
-     * 위임하고 [beginUndoGroup]/[commitUndoGroup] 발화 횟수만 관측한다. begin/commit 계측을
-     * 재구현(replica)하지 않고 실 산출 경로를 그대로 통과시킨다.
-     */
-    private class CountingUndoGroupEditorEngine(private val delegate: EditorEngine) : EditorEngine {
-
-        var beginCount: Int = 0
-            private set
-
-        var commitCount: Int = 0
-            private set
-
-        override fun execute(
-            document: Document,
-            cursor: Cursor,
-            selection: Selection,
-            command: EditorCommand
-        ): EditorResult = delegate.execute(document, cursor, selection, command)
-
-        override fun undo(
-            currentDocument: Document,
-            currentCursor: Cursor,
-            currentSelection: Selection
-        ): EditorResult = delegate.undo(currentDocument, currentCursor, currentSelection)
-
-        override fun redo(
-            currentDocument: Document,
-            currentCursor: Cursor,
-            currentSelection: Selection
-        ): EditorResult = delegate.redo(currentDocument, currentCursor, currentSelection)
-
-        override fun queryCaretScreenPosition(document: Document, cursor: Cursor): CaretPosition? =
-            delegate.queryCaretScreenPosition(document, cursor)
-
-        override fun querySelectionBounds(
-            document: Document,
-            selection: Selection
-        ): List<SelectionFragment> = delegate.querySelectionBounds(document, selection)
-
-        override fun resolveCursorAtPoint(
-            document: Document,
-            pageId: PageId,
-            pointPageLocal: PointEMU
-        ): Cursor? = delegate.resolveCursorAtPoint(document, pageId, pointPageLocal)
-
-        override fun rebindLayoutEngine(layoutEngine: LayoutEngine) =
-            delegate.rebindLayoutEngine(layoutEngine)
-
-        override fun beginUndoGroup() {
-            beginCount++
-            delegate.beginUndoGroup()
-        }
-
-        override fun commitUndoGroup() {
-            commitCount++
-            delegate.commitUndoGroup()
-        }
-
-        override fun cancelUndoGroup(): DocumentSnapshot? = delegate.cancelUndoGroup()
-
-        override val isUndoGroupActive: Boolean get() = delegate.isUndoGroupActive
-
-        override val canUndo: Boolean get() = delegate.canUndo
-
-        override val canRedo: Boolean get() = delegate.canRedo
-    }
 }

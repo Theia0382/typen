@@ -135,9 +135,9 @@ internal class ImeInputCoordinator(
         val oldValue = bufferValue
         val observation = observeModel()
         val verdict = judgeImeValue(oldValue, newValue, expectedEcho, expectedModel, observation)
-        val diff = computeImeTextDiff(oldValue.text, newValue.text)
         val mismatchesArmedToken = verdict !is ImeValueVerdict.SuppressEcho && expectedEcho != null
         if (BuildConfig.DEBUG) {
+            val diff = computeImeTextDiff(oldValue.text, newValue.text)
             Log.d(
                 TAG,
                 "onImeValueChange: oldLen=${oldValue.text.length} newLen=${newValue.text.length} " +
@@ -175,7 +175,7 @@ internal class ImeInputCoordinator(
                 verdict.commands.forEach(dispatch)
                 val after = observeModel()
                 if (requiresResync(observation, after)) {
-                    resyncBufferToModel()
+                    resyncBufferToModel(after)
                 } else {
                     expectedModel = after.toExpectation()
                 }
@@ -242,17 +242,22 @@ internal class ImeInputCoordinator(
      * 경계를 넘었을 때([requiresResync]) 호출된다.
      *
      * 대입 **전** [bufferValue] 의 text 를 [expectedEcho] 로 무장한 뒤 buffer 를 빈
-     * [TextFieldValue] 로 [updateBuffer] 대입하고, [observeModel] 로 재기준선을 남긴다. 확정 D2
-     * 문안의 "finalize+reset" 을 한 함수로 합성한 것이므로 무장도 그 합성이 그대로 함의한다
-     * (P29) — 무장하지 않으면 재동기와 recomposition 사이 창에서 flush 된 배치 잔존물이 빈 버퍼
-     * 기준 순수 삽입으로 dispatch 되어 원 증상과 같은 클래스의 stale 삽입이 재발한다. buffer 가
-     * 이미 빈 상태였다면(armed == null) 무장하지 않는다.
+     * [TextFieldValue] 로 [updateBuffer] 대입하고, 재기준선을 남긴다. 확정 D2 문안의
+     * "finalize+reset" 을 한 함수로 합성한 것이므로 무장도 그 합성이 그대로 함의한다(P29) —
+     * 무장하지 않으면 재동기와 recomposition 사이 창에서 flush 된 배치 잔존물이 빈 버퍼 기준
+     * 순수 삽입으로 dispatch 되어 원 증상과 같은 클래스의 stale 삽입이 재발한다. buffer 가 이미
+     * 빈 상태였다면(armed == null) 무장하지 않는다.
+     *
+     * [observed] 가 주어지면 그 스냅샷을 재기준선으로 쓴다 — 호출자가 같은 프레임에서 이미
+     * [observeModel] 을 호출해 둔 경우([onImeValueChange] 의 `Dispatch` 분기가 [requiresResync]
+     * 판정에 쓴 `after`) 문서를 또 순회하지 않기 위함이다. 생략하면(`Reject` 분기처럼 아직 아무
+     * 스냅샷도 없을 때) [observeModel] 을 새로 호출한다.
      */
-    private fun resyncBufferToModel() {
+    private fun resyncBufferToModel(observed: ImeModelObservation? = null) {
         val armed = bufferValue.text.takeIf { it.isNotEmpty() }
         updateBuffer(TextFieldValue(""))
         expectedEcho = armed
-        expectedModel = observeModel().toExpectation()
+        expectedModel = (observed ?: observeModel()).toExpectation()
     }
 
     private companion object {
