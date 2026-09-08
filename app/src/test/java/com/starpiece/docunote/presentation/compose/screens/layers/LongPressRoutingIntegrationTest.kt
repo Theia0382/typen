@@ -69,13 +69,14 @@ import org.junit.Test
  *
  * 엔진 단위 테스트([com.starpiece.docunote.presentation.gesture.GestureEngineTest])는 손수 만든
  * [HitTarget] 으로 Timeout 전이만 검증하나, 본 통합 테스트는 **`resolveHit` 이 실제로 그 HitTarget 을
- * 산출**해 long-press 경로로 흐르는지를 end-to-end 로 입증한다. D1.1(빈 영역 long-press) / D2.2
- * (transformed body long-press) 회귀를 차단한다.
+ * 산출**해 long-press 경로로 흐르는지를 end-to-end 로 입증한다. D18(element 선택 중 본문
+ * long-press) / D2.2(transformed body long-press) 회귀를 차단한다.
  *
  * # 검증 영역
  *
  * - **TC-F2b**: 선택된 element 가 있고 page 안 빈 영역(element body miss)을 long-press →
- *   `resolveHit`→[HitTarget.Empty] → Timeout 시 no-op(`TextLongPress` 누출 없음).
+ *   `resolveHit`→[HitTarget.TextWithElementSelected] → Timeout 시 element 해제 후 단어 선택
+ *   (`[ElementDeselect, TextLongPress]` 순서 방출).
  * - **TC-F3c**: 이동/회전된 element 의 **가시 body** long-press → transform-aware `hitTestOverlay`
  *   로 `resolveHit`→[HitTarget.Element] → Timeout 시 [GestureAction.ElementContextMenu]
  *   (`TextLongPress` 누출 없음). raw bounds 로는 miss 였을 가시 위치를 입증한다.
@@ -163,15 +164,15 @@ class LongPressRoutingIntegrationTest : BaseTest() {
     }
 
     // =============================================================
-    // TC-F2b — 빈 영역 long-press (선택 상태) → no-op (TextLongPress 누출 없음)
+    // TC-F2b — 빈 영역 long-press (선택 상태) → element 해제 + 단어 선택 (D18, P9 철회)
     // =============================================================
 
     @Test
-    fun `TC-F2b 선택 상태 빈 영역 long-press — resolveHit Empty → Timeout no-op (TextLongPress 누출 없음)`() = runTest {
+    fun `TC-F2b 선택 상태 빈 영역 long-press — resolveHit TextWithElementSelected → Timeout ElementDeselect+TextLongPress 순서 방출 (D18)`() = runTest {
         // 선택된 shape 가 있고 탭점이 element body 밖(self-hit containsBody false + hitTestOverlay
-        // null) → resolveHit 가 Empty. 그 Empty 가 SingleTouch + Timeout 전이에서 no-op(None) 으로
-        // 흘러 TextLongPress 가 누출되지 않음을 입증한다(선택-존재 시 빈 영역 long-press 는
-        // TextLongPress 로 흐르지 않음).
+        // null) → resolveHit 가 TextWithElementSelected(D18). SingleTouch + Timeout 전이에서
+        // [ElementDeselect, TextLongPress] 를 순서대로 방출해 element 해제 후 단어 선택으로 흐름을
+        // 입증한다(P9 철회 — 선택 상태 long-press 는 더 이상 no-op 이 아니다).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000)
         documentFlow.value = documentWith(listOf(shape))
         // bounds(0,0~1000000,1000000) 밖 점 — containsBody false + 모든 handle 반경 밖 + body miss.
@@ -182,17 +183,18 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
 
         val hit = resolve(set)
-        assertThat(hit).isEqualTo(HitTarget.Empty)
+        assertThat(hit).isEqualTo(HitTarget.TextWithElementSelected)
 
         val actions = longPressActions(hit)
-        assertThat(actions).containsExactly(GestureAction.None)
-        assertThat(actions).doesNotContain(GestureAction.TextLongPress(PointPx(0f, 0f)))
+        assertThat(actions)
+            .containsExactly(GestureAction.ElementDeselect, GestureAction.TextLongPress(PointPx(0f, 0f)))
+            .inOrder()
     }
 
     @Test
     fun `TC-F2c 회귀 — 미선택 빈 영역 long-press → resolveHit Text → TextLongPress 정상 유지`() = runTest {
         // 선택이 전혀 없으면 빈 영역 long-press 는 텍스트 영역 의도 → Text → TextLongPress(회귀 0).
-        // D1.1 수정이 선택-존재 조건부임을 입증(미선택은 기존 TextLongPress 경로 보존).
+        // 미선택 갈래는 D18 후에도 Text → TextLongPress 로 보존된다(대조군).
         stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)

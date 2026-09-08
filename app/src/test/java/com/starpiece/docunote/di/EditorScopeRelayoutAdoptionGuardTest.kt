@@ -65,8 +65,8 @@ import java.io.OutputStream
  *
  * # 실행 경로 — 프로덕션 결선 그 자체 (replica 금지)
  *
- * `EditorScreenHost` 의 editor scope 해상 블록(`koin.getOrCreateScope` + scoped
- * `EditorDependencies`)의 호출 형태를 그대로 재현한다: 실 4모듈(`dataModule` /
+ * `EditorContent` 의 `getOrCreateScope` → scoped `EditorDependencies` 해상 → `koinViewModel(parameters = …)`
+ * 결선 형태를 그대로 재현한다: 실 4모듈(`dataModule` /
  * `domainModule` / `presentationModule` / `viewModelModule`) 을 기동하고, `koin.getOrCreateScope`
  * 로 editor scope 를 얻어 scoped `EditorDependencies` 람다를 해상한 뒤, `koin.get` 으로
  * `viewModel { (deps, itemId) -> ... }` factory 정의를 해상한다. koin-android 의 `viewModel` DSL
@@ -116,9 +116,9 @@ import java.io.OutputStream
  *
  * # 미커버 구간
  *
- * - 이 클래스는 `koin.get` 으로 root factory 를 직접 해상한다. 프로덕션은
- *   `EditorScreenHost` 의 `koinViewModel(parameters = ...)` + `ViewModelStore` 경로다 —
- *   정의 실행은 동일하나 **해상 경로는 미커버**다.
+ * - 이 클래스는 `koin.get` 으로 root factory 를 직접 해상한다. 프로덕션은 `EditorContent` 의
+ *   `koinViewModel(parameters = …)` + `ViewModelStore` 경로다 — 정의 실행은 동일하나
+ *   **해상 경로는 미커버**다.
  * - `installDocument` 결선(`EditorScreenHost.kt` 의 `DisposableEffect(editorViewModel, document)`
  *   블록 — `installDocument` 호출 및 no-op 분기의 `adoptRelayout` 호출 포함)은 설계상 **의도적
  *   미커버**다(위 실행 경로 절 — replica 금지). 그 구간의 증거는 [EditorLoadWiringSourceGateTest]
@@ -133,13 +133,15 @@ import java.io.OutputStream
  *
  * 실 4모듈을 그대로 싣고, [LibraryRepository] 만 fake 로 대체한다. `FileManager`/
  * `DocumentSerializer` 는 이 가드가 로드 흐름을 태우지 않아(문서를 인자로 직접 넘김) 불필요하고,
- * `applicationScope`(`named("applicationScope")`, `SupervisorJob() + Dispatchers.IO`,
- * `DataModule.kt:246`)는 유일 실소비자인 [LibraryRepository] 구현(`LocalLibraryRepository`,
- * `DataModule.kt:374` `applicationScope = get(named("applicationScope"))`)을 fake 가 대체하므로
- * 이 그래프에서 아무도 해상하지 않아 override 를 생략한다 — [EditorInsetSingleCountGuardTest] 의
- * 4-item edge 세트보다 좁다. `SaveFailureStore` 는 override 없이 실물(`MarkerFileSaveFailureStore`,
- * `named("saveFailureJson")` Json + filesDir 경유, `DataModule.kt:353-356`)로 해상되며, VM 정의
- * (`ViewModelModule.kt:547` `saveFailureStore = get<SaveFailureStore>()`)가 이를 소비한다.
+ * `applicationScope`(`DataModule` 의 `named("applicationScope")` `CoroutineScope` 정의,
+ * `SupervisorJob() + Dispatchers.IO`)는 유일 실소비자인 [LibraryRepository] 구현
+ * (`LocalLibraryRepository` 의 `applicationScope` 인자 —
+ * `applicationScope = get(named("applicationScope"))`)을 fake 가 대체하므로 이 그래프에서
+ * 아무도 해상하지 않아 override 를 생략한다 — [EditorInsetSingleCountGuardTest] 의 4-item
+ * edge 세트보다 좁다. `SaveFailureStore` 는 override 없이 실물(`MarkerFileSaveFailureStore`,
+ * `DataModule` 의 `named("saveFailureJson")` `Json` 정의와 그 소비 2곳 경유)로 해상되며,
+ * VM 정의(`ViewModelModule` 의 `saveFailureStore = get<SaveFailureStore>()` 결선)가 이를
+ * 소비한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)

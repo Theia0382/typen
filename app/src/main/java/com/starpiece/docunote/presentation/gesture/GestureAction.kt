@@ -35,7 +35,7 @@ sealed interface GestureAction {
     data class TextTap(val pos: PointPx) : GestureAction
 
     /**
-     * 텍스트 영역 long-press 신호(동작은 별도 Story).
+     * 텍스트 영역 long-press 신호 — 어댑터가 `EditorCommand.SelectWordAt` 으로 라우팅한다.
      *
      * @property pos long-press 위치 (화면 px)
      */
@@ -124,7 +124,16 @@ sealed interface GestureAction {
      */
     data class ElementContextMenu(val hit: HitTarget.Element) : GestureAction
 
-    /** 빈 영역 tap — 선택 해제. */
+    /**
+     * element 선택 해제만 — long-press 보조 액션. [Deselect] 와 달리 커서 이동을 동반하지 않는다
+     * (뒤따르는 [TextLongPress] 가 텍스트 처분을 정한다). 어댑터는 `deselectAll()` 만 수행한다.
+     */
+    data object ElementDeselect : GestureAction
+
+    /**
+     * 빈 영역 tap — 선택 해제 + 커서 이동(해제와 동시에 그 위치로 텍스트 커서를 이동한다).
+     * [ElementDeselect] 와 달리 커서 이동을 동반한다.
+     */
     data object Deselect : GestureAction
 
     // ── 무동작 ──────────────────────────────────────────────────────────────────

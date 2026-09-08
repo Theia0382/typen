@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import android.view.View
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -249,8 +250,10 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         val koin = GlobalContext.get()
         composeTestRule.setContent {
             KoinContext(context = koin) {
-                capturedView = LocalView.current
-                EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                CompositionLocalProvider(LocalTextClipboardHost provides FailingTextClipboardHost) {
+                    capturedView = LocalView.current
+                    EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                }
             }
         }
         composeTestRule.waitForIdle()
@@ -351,8 +354,13 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
         val koin = GlobalContext.get()
         composeTestRule.setContent {
             KoinContext(context = koin) {
-                capturedView = LocalView.current
-                EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                // 위 systemBars leg 와 동형으로 `LocalTextClipboardHost` 를 provide 한다 —
+                //   `EditorScreenHost` 를 호스팅하는 모든 사이트의 provide 의무(TextClipboardHost.kt
+                //   의 fail-fast 기본값)는 이 leg 에도 그대로 적용된다.
+                CompositionLocalProvider(LocalTextClipboardHost provides FailingTextClipboardHost) {
+                    capturedView = LocalView.current
+                    EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                }
             }
         }
         composeTestRule.waitForIdle()

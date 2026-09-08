@@ -32,6 +32,13 @@ sealed interface HitTarget {
     /** 텍스트 영역(cursor 배치 가능) 위 hit. */
     data object Text : HitTarget
 
-    /** 빈 영역(element·텍스트 모두 miss) hit. */
+    /**
+     * 텍스트 영역 hit — 단, 선택된 element 가 존재하는 상태(page hit 성공 + element miss).
+     * long-press 는 element 해제 뒤 텍스트 처분, tap 은 해제 + 커서 이동([GestureAction.Deselect]),
+     * 이동은 pan — 처분은 엔진이 정한다(어댑터는 이 변이를 재해석하지 않는다).
+     */
+    data object TextWithElementSelected : HitTarget
+
+    /** page hit 실패(문서 여백) 또는 hit 판정이 무의미한 2-finger 진입. */
     data object Empty : HitTarget
 }

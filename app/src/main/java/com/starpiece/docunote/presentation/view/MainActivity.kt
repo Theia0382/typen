@@ -1,7 +1,10 @@
 package com.starpiece.docunote.presentation.view
 
+import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -11,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -20,6 +24,8 @@ import com.starpiece.docunote.R
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.presentation.compose.navigation.AppNavHost
+import com.starpiece.docunote.presentation.compose.screens.editor.LocalTextClipboardHost
+import com.starpiece.docunote.presentation.compose.screens.editor.TextClipboardHost
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,12 +38,11 @@ import kotlinx.coroutines.flow.asStateFlow
  * 책임 (SRP):
  * - NavHost 호스팅 (AppNavHost 호출)
  * - Activity-level 시스템 통합:
- *   - ClipboardManager 통합 (Cut/Copy/Paste/Delete helper 4종)
+ *   - ClipboardManager 통합 (Cut/Copy/Paste/Delete helper + 붙여넣기 활성 술어)
  *   - System UI (statusBar/navigationBar) 색상 설정
  *   - ACTION_VIEW intent 캡처 → AppNavHost 로 hoist
- * - EditorScreenHost가 활성화되어 있는 동안에 한해 ViewModel 인스턴스를 임시 보관
- *   ([bindEditorScope] / [unbindEditorScope]) — Clipboard helper 가 ParagraphViewModel
- *   접근에 사용한다. 이 보관은 현재 임시 우회이며 EditorScreenHost 내부로의 이관은 미구현이다.
+ * - `EditorScreenHost` 서브트리에 `LocalTextClipboardHost` provide (`setContent` 래핑 —
+ *   삭제 시 편집 화면 진입(`EditorScreenHost` 의 `EditorContent` 합성) 시점에 `error` 로 발화)
  *
  * SAF Save/Load launcher 는 보유하지 않는다. Library 진입은 AppNavHost ACTION_VIEW +
  * LibraryScreen Import 로 흡수되며, 화면 구성은 AppNavHost + EditorScreenHost 가 담당한다.
@@ -69,16 +74,17 @@ class MainActivity : ComponentActivity() {
     private val pendingViewIntent: MutableStateFlow<Intent?> = MutableStateFlow(null)
 
     /**
-     * EditorScreenHost 활성화 동안의 ViewModel 임시 보관 스코프.
-     *
-     * 단일 [EditorViewModel] 만 보관한다. Clipboard helper 4종 (Cut / Copy / Paste / Delete) 는
-     * [EditorViewModel.dispatch] + [EditorCommand] 로 라우팅된다.
+     * [TextClipboardHost] 프로덕션 구현 — Cut/Copy/Paste/Delete/canPaste 5 override 를
+     * 각 helper 로 라우팅한다. `internal` 인 이유는 이 위임 객체의 라우팅 5 override 자체를
+     * `MainActivityClipboardHostTest` 가 직접 관측하기 위해서다.
      */
-    private data class EditorScope(
-        val editorViewModel: EditorViewModel,
-    )
-
-    private var editorScope: EditorScope? = null
+    internal val textClipboardHost: TextClipboardHost = object : TextClipboardHost {
+        override fun cut(editorViewModel: EditorViewModel) = handleCutFromHost(editorViewModel)
+        override fun copy(editorViewModel: EditorViewModel) = handleCopyFromHost(editorViewModel)
+        override fun paste(editorViewModel: EditorViewModel) = handlePasteFromHost(editorViewModel)
+        override fun delete(editorViewModel: EditorViewModel) = handleDeleteFromHost(editorViewModel)
+        override fun canPaste(): Boolean = canPasteFromHost()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -102,15 +108,17 @@ class MainActivity : ComponentActivity() {
 
         // Compose UI: 단일 NavHost
         setContent {
-            DocunoteTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    AppNavHost(
-                        pendingViewIntent = pendingViewIntent.asStateFlow(),
-                        onViewIntentConsumed = { pendingViewIntent.value = null },
-                    )
+            CompositionLocalProvider(LocalTextClipboardHost provides textClipboardHost) {
+                DocunoteTheme {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        AppNavHost(
+                            pendingViewIntent = pendingViewIntent.asStateFlow(),
+                            onViewIntentConsumed = { pendingViewIntent.value = null },
+                        )
+                    }
                 }
             }
         }
@@ -156,65 +164,39 @@ class MainActivity : ComponentActivity() {
     }
 
     // ============================================
-    // EditorScope binding (임시 우회)
-    // ============================================
-
-    /**
-     * EditorScreenHost가 활성화되었음을 알리고 ViewModel 인스턴스를 등록한다.
-     *
-     * DisposableEffect로 호출되어 EditorScreenHost composable의 lifecycle 동안만
-     * Clipboard helper 가 ViewModel 에 접근할 수 있도록 한다.
-     *
-     * 현재 임시 우회이며, Clipboard 통합을 EditorScreenHost composable 내부로 이전하는 것은
-     * 미구현이다. Clipboard helper 가 사용하는 ViewModel 만 등록한다.
-     */
-    internal fun bindEditorScope(
-        editorViewModel: EditorViewModel,
-    ) {
-        editorScope = EditorScope(editorViewModel = editorViewModel)
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "EditorScope bound - EditorViewModel registered for Clipboard helpers")
-        }
-    }
-
-    /**
-     * EditorScreenHost가 dispose 되었음을 알리고 ViewModel 인스턴스 참조를 해제한다.
-     */
-    internal fun unbindEditorScope() {
-        editorScope = null
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "EditorScope unbound")
-        }
-    }
-
-    // ============================================
     // Cut/Copy/Paste/Delete (EditorScreenHost → MainActivity 위임)
     // ============================================
 
     // Cut/Copy/Paste/Delete clipboard 결선.
     //
-    // Selection 텍스트 추출 / Clipboard 양방향 결선은 현재 미구현이다 — 향후
-    // [com.starpiece.docunote.domain.editor.EditorEngine] 의 selection-aware text extraction
-    // helper 와 함께 결선될 예정이다 ([com.starpiece.docunote.domain.editor.Selection] +
-    // [com.starpiece.docunote.domain.document.model.Document.text] traversal 기반).
-    //
-    // 현재 4 개 helper 는 모두 EditorCommand dispatch 로 단순화하여 Clipboard
-    // System Service 호출만 보존한다 (Selection 텍스트 추출은 미구현).
+    // Copy 는 [EditorViewModel.selectedText] (domain 순수 추출)로 얻은 텍스트를 시스템
+    // 클립보드에 쓴다. Cut/Delete 는 선택 범위 삭제가 아직 결선되지 않아
+    // [EditorCommand.DeleteBackward] 로 단순화한 상태를 유지한다(범위 삭제는 별도 이슈 소관).
 
-    /** Cut — Selection 영역 삭제 (Clipboard 복사 결선은 현재 미구현). */
+    /** Cut — Selection 영역 삭제 (범위 삭제 결선 전까지 [EditorCommand.DeleteBackward] 로 단순화). */
     internal fun handleCutFromHost(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(EditorCommand.DeleteBackward)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Cut dispatched — Clipboard 결선은 향후 영역")
+            Log.d(TAG, "Cut dispatched — 범위 삭제 결선은 향후 영역")
         }
     }
 
-    /** Copy — Selection 텍스트 추출 + Clipboard 복사 결선은 현재 미구현. */
+    /**
+     * Copy — [EditorViewModel.selectedText] 로 추출한 선택 텍스트를 시스템 클립보드에 쓴다.
+     *
+     * 빈 문자열(선택 없음/collapsed)이면 클립보드를 건드리지 않는다. Android 13(API 33, TIRAMISU)
+     * 이상은 시스템이 자체 복사 확인 UI 를 표시하므로 앱 Toast 를 생략해 이중 안내를 피한다.
+     */
     internal fun handleCopyFromHost(editorViewModel: EditorViewModel) {
-        @Suppress("UNUSED_PARAMETER")
-        val vm = editorViewModel
+        val text = editorViewModel.selectedText()
+        if (text.isEmpty()) return
+        val clipboardManager = getSystemService(ClipboardManager::class.java)
+        clipboardManager.setPrimaryClip(ClipData.newPlainText("Docunote", text))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, "복사 완료", Toast.LENGTH_SHORT).show()
+        }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Copy: Selection 추출 + Clipboard 복사 — 향후 영역")
+            Log.d(TAG, "Text copied to clipboard: $text")
         }
     }
 
@@ -232,6 +214,32 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * 클립보드에 `text/plain` 또는 `text/html` MIME 타입 데이터가 있는지 조회한다 — 붙여넣기
+     * 항목의 활성 여부(D6 확정 변형) 결선용 host 술어다.
+     *
+     * 두 MIME 타입을 개별 조회하는 이유: [ClipDescription.hasMimeType] 에 `text` 타입의 전체
+     * 서브타입 와일드카드를 넘기면 `text/uri-list` 등 텍스트가 아닌 서브타입까지 매치되어
+     * URI·Intent 클립에서도 활성으로 오판한다. `text/plain` 은 [ClipData.newPlainText] 클립을,
+     * `text/html` 은 [ClipData.newHtmlText] 클립(description 이 `text/html` 단독을 싣고
+     * `text/plain` 을 포함하지 않는다)을 포착한다.
+     *
+     * 클립보드 **내용**을 읽지 않고 [ClipboardManager.getPrimaryClipDescription] 의 MIME 타입만
+     * 조회한다 — Android 12(API 31)+ 의 클립보드 접근 알림 Toast 는 내용 read 에서만 발화하므로,
+     * 이 조회 자체는 그 알림을 유발하지 않는다.
+     *
+     * 앱 전환 후 복귀 직후에는 이 조회가 창이 실제 focus 를 되찾기 전에 먼저 일어날 수 있어,
+     * 그 짧은 창에서는 클립보드 서비스가 갱신 전 값을 돌려줄 수 있다 — 텍스트 메뉴는 이 조회
+     * 시점보다 뒤늦게 새로 열리므로 실사용 경로에서는 드러나지 않는다.
+     */
+    internal fun canPasteFromHost(): Boolean {
+        val clipboardManager = getSystemService(ClipboardManager::class.java)
+        val description = clipboardManager.primaryClipDescription
+        return clipboardManager.hasPrimaryClip() &&
+            (description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true ||
+                description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true)
     }
 
     /** Delete — Selection 영역 삭제 ([EditorCommand.DeleteBackward] dispatch). */

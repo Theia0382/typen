@@ -72,8 +72,9 @@ import org.robolectric.annotation.Config
  * **Planning §3.8.2 와의 대응**:
  * - A ← `import_iconClick_invokesOnImportCallback`
  * - B ← `import_postImport_cardAppearsInGrid`
- * - C ← `import_failure_toastShown` 의 변형 — Toast 검증은 Robolectric 한계 (Tier 3/Manual) 로
- *   "카드가 추가되지 않음" 으로 대체. UI side effect (Toast) 는 LibraryScreen 책임 (Tier 3 영역).
+ * - C ← `import_failure_toastShown` 의 변형 — Toast 는 `ShadowToast` 로 관측 가능하나 본 가드의
+ *   범위 밖이라 "카드가 추가되지 않음" 으로 대체. UI side effect (Toast) 는 LibraryScreen 책임
+ *   (Tier 3 영역).
  *
  * @see LibraryScreenContent
  */
@@ -183,7 +184,7 @@ class LibraryImportFlowTest : BaseTest() {
      *
      * # 검증 범위
      *
-     * Toast 검증 (Robolectric 한계) 은 본 영역 외. Repository 실패 케이스에서 카드 목록이
+     * Toast 는 `ShadowToast` 로 관측 가능하나 본 영역 외. Repository 실패 케이스에서 카드 목록이
      * 변동되지 않음을 확인하여 [LibraryRepository] 의 atomic 의미를 통합 환경에서 검증.
      */
     @Test

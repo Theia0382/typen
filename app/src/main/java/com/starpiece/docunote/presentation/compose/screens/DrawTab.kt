@@ -69,9 +69,9 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *
  * | 입력 | 처리 |
  * |------|------|
- * | Stylus / Eraser | InputMode / fingerAsPenEnabled 무관 — InkInputLayer 항상 처리 |
- * | Touch + Switch ON | fingerAsPenEnabled = true → InkInputLayer 처리 (Finger as Pen) |
- * | Touch + Switch OFF + InputMode.TextInput | fingerAsPenEnabled = false → TapToMoveCursorLayer 위임 |
+ * | Stylus / Eraser | InputMode / fingerAsPenEnabled 무관 — EditorInputLayer(stroke 경로) 항상 처리 |
+ * | Touch + Switch ON | fingerAsPenEnabled = true → EditorInputLayer(stroke 경로) 처리 (Finger as Pen) |
+ * | Touch + Switch OFF + InputMode.TextInput | fingerAsPenEnabled = false → EditorInputLayer(tap 경로) 위임 |
  *
  * [InputMode] 자체는 이 Switch 의 영향을 받지 않는다. [InsertTab] / 기타 영역의
  * [currentInputMode] 활용 path 도 영향이 없다 — `onInputModeChanged` callback 은 Section 0

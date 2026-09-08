@@ -572,7 +572,7 @@ val viewModelModule = module {
  /**
  * HandwritingViewModel factory 등록
  *
- * # 책임 (InkInputLayer 본문 결선)
+ * # 책임 (EditorInputLayer(stroke 경로) 본문 결선)
  *
  * [com.starpiece.docunote.application.viewmodel.HandwritingViewModel]
  * (`EditorViewModel.dispatch(EditorCommand.AddOverlay)` 로 통합) 의 factory 등록.

@@ -22,6 +22,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
@@ -39,6 +40,7 @@ import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
+import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.findOwnerPageId
@@ -48,6 +50,8 @@ import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.DpiConstants
@@ -56,15 +60,21 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
+import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
+import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
+import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
+import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
@@ -167,7 +177,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | always-on (handwritingViewModel non-null) |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
  *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
- *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null |
+ *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
+ *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음(P20) |
  *
  *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] 는 InputMode 결합 분기 외 always-on
  *    placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling → zoom + pan 시 page
@@ -282,6 +293,29 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   hub 로 위임 (이미지 crop 편집 진입 보조 경로).
  * @param onSelectedElementDismiss context menu 비-삭제 닫기 (외부 tap 등) hub callback.
  *   EditorScreen 의 닫기 hub 로 위임.
+ * @param selection 현재 텍스트 selection (nullable — null/[Selection.isCollapsed] 시 하이라이트·
+ *   메뉴 anchor 산출 0). 본 Composable 이 화면 [layoutEngine] 으로 selection fragment 를 질의하는
+ *   유일 입력 식별자다 (P23 — ViewModel 파생 기하를 두지 않는다).
+ * @param textContextMenuRequest 텍스트 context menu 표시 신호 — 화면 hub 가 파생한 **렌더용** 값이다.
+ *   [TextContextMenuRequest.Selection] 이면 selection fragment 전체를, [TextContextMenuRequest.Caret]
+ *   이면 [cursor] 위치의 caret rect 를 anchor 로 [TextContextMenu] Popup 을 표시한다. null 이면
+ *   미표시 — 선택 element context menu 신호가 떠 있는 동안 hub 가 이 값을 null 로 하향하므로, 그때
+ *   [textContextMenuActions] 는 비어 있지 않을 수 있다(정상). 표출 판정은 이 신호를 반드시 포함한다.
+ * @param textContextMenuActions 텍스트 context menu 에 노출할 액션 목록. 빈 목록이면
+ *   [textContextMenuRequest] 가 non-null 이어도 Popup 을 그리지 않는다.
+ * @param isTextContextMenuActionEnabled 항목별 실행 가능 여부 술어 — [TextContextMenu] 로 그대로
+ *   전달된다. 붙여넣기 가능한 텍스트 클립이 host 에 없을 때(host 술어 판정) 붙여넣기 항목을
+ *   흐리게 표시 + tap 무시하는 정책의 근원 술어를 EditorScreen 이 내려보낸다. default 는 전 항목
+ *   활성.
+ * @param onTextContextMenuAction 텍스트 context menu 활성 항목 tap hub callback (event up, dispatch
+ *   직접 호출 금지).
+ * @param onTextContextMenuDismiss 텍스트 context menu 닫기 hub callback. 텍스트 메뉴는
+ *   non-focusable + `dismissOnClickOutside = false` 라 밖 tap 으로는 이 콜백이 발화하지 않으며,
+ *   발화 시에는 hub 가 `collapseSelectionIfActive()` 로 selection 과 메뉴를 함께 소거한다.
+ * @param onTextSelectionDispatching [EditorInputLayer] 의 `TextLongPress`→`SelectWordAt` dispatch
+ *   **직전** 호출되는 IME 동기 callback (composing 확정). default `{}`.
+ * @param onTextSelectionDispatched 같은 dispatch **직후** 호출되는 IME 동기 callback (buffer
+ *   reset). default `{}`.
  * @param pageJumpRequest 사이드바 등 외부에서 하향하는 페이지 전환 단발 요청 (null = 요청 없음).
  *   non-null 시 대상 페이지를 viewport 세로 중앙에 배치([ViewportCalculator.computePageJumpTransform])
  *   하고 [onPageJumpHandled] 로 소비를 통지한다 — transform 소유는 본 Composable 이 계속 보유한다
@@ -342,6 +376,14 @@ fun EditorCanvas(
     onSelectedElementDelete: () -> Unit = {},
     onSelectedElementCrop: () -> Unit = {},
     onSelectedElementDismiss: () -> Unit = {},
+    selection: Selection? = null,
+    textContextMenuRequest: TextContextMenuRequest? = null,
+    textContextMenuActions: List<TextContextMenuAction> = emptyList(),
+    isTextContextMenuActionEnabled: (TextContextMenuAction) -> Boolean = { true },
+    onTextContextMenuAction: (TextContextMenuAction) -> Unit = {},
+    onTextContextMenuDismiss: () -> Unit = {},
+    onTextSelectionDispatching: () -> Unit = {},
+    onTextSelectionDispatched: () -> Unit = {},
     pageJumpRequest: PageId? = null,
     onPageJumpHandled: () -> Unit = {},
     onCurrentPageChanged: (PageId) -> Unit = {},
@@ -400,6 +442,29 @@ fun EditorCanvas(
             inputCoordinateResolver.pageTopContentPx(document, cp.pageId, dpi)?.let { pageTop ->
                 CaretFollowKey(cp.pageId, cp.rect, pageTop)
             }
+        }
+    }
+
+    // ============================================================================
+    // 선택 fragment 화면 layoutEngine 질의 hoist (P23) — SelectionLayer 하이라이트 배치와 텍스트
+    //   context menu 의 Selection anchor 산출이 이 한 값을 공유한다. selection 이 null/collapsed
+    //   이거나 [layoutEngine] 이 아직 없으면 빈 list(하이라이트·anchor 모두 미표시). 정렬은 domain
+    //   helper([orderSelectionByDocumentPosition])에 위임 — cross-paragraph anchor/focus 순서를
+    //   이 Composable 이 직접 비교하지 않는다.
+    // ============================================================================
+    val selectionFragments = remember(selection, document, layoutEngine) {
+        val sel = selection
+        if (sel == null || sel.isCollapsed || layoutEngine == null) {
+            emptyList()
+        } else {
+            val ordered = orderSelectionByDocumentPosition(document, sel)
+            layoutEngine.resolveSelectionBounds(
+                document,
+                ordered.start.paragraphId,
+                ordered.start.charOffset,
+                ordered.end.paragraphId,
+                ordered.end.charOffset
+            )
         }
     }
 
@@ -504,13 +569,16 @@ fun EditorCanvas(
     //   [caretFollowKey] 관측을 억제하는 arming 가드 — 로드·복구 주입·재생성 프레임은 초기 배치가
     //   소유하고 추종은 그 이후 caret 변화부터 발화한다([document.id] 키잉으로 문서 전환마다
     //   자동 재무장). `pointerPlacedCursor` 는 탭으로 배치된 커서를 표시하는 마크(D1=B′, 포인터
-    //   배치는 추종 제외) — [onTapDispatchedWithFollowMark] 가 쓰고 추종 effect 규칙 3 이 소비한다.
-    //   `currentCursor`/`currentInputMode` 는 장기 effect 의 최신값 capture (`currentDocument` 등과
-    //   동형 — Compose stale closure 표준 함정 회피).
+    //   배치는 추종 제외) — [onTapDispatchedWithFollowMark] 와 [onTextSelectionDispatchedWithFollowMark]
+    //   가 쓰고(탭·long-press 두 배치 경로, D26=A) 추종 effect 규칙 3 이 소비한다.
+    //   `currentCursor`/`currentInputMode`/`currentSelectionFragments` 는 장기 effect 의 최신값
+    //   capture (`currentDocument` 등과 동형 — Compose stale closure 표준 함정 회피).
+    //   `currentSelectionFragments` 는 추종 effect 규칙 7 이 소비한다(D27=A).
     var followArmed by remember(document.id) { mutableStateOf(false) }
     var pointerPlacedCursor by remember { mutableStateOf<Cursor?>(null) }
     val currentCursor by rememberUpdatedState(cursor)
     val currentInputMode by rememberUpdatedState(inputMode)
+    val currentSelectionFragments by rememberUpdatedState(selectionFragments)
 
     // 포인터 배치 마크 래핑(D1=B′) — [EditorInputLayer.onTapDispatched] 하향 콜백을 지역
     //   래핑해 파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtContentPixel` 은
@@ -524,6 +592,23 @@ fun EditorCanvas(
             pointerPlacedCursor = after
         }
         onTapDispatched()
+    }
+
+    // long-press 배치 마크 래핑(D26=A) — [EditorInputLayer] 하향 [onTextSelectionDispatched] 를
+    //   [onTapDispatchedWithFollowMark] 와 **동형**으로 지역 래핑한다. 포인터 배치의 정의는
+    //   탭에 한정되지 않는다 — "화면을 직접 찍어(탭·long-press) 커서를 놓는 경로" 전체가 추종
+    //   트리거 집합에서 제외된다(renderer Spec §20.1). `dispatchSelectWordAtContentPixel` 은
+    //   `SelectWordAt` dispatch **직후** 이 콜백을 호출하므로(`EditorInputLayer.kt`), 호출 시점의
+    //   VM `cursor.value` 가 곧 "포인터가 놓은 커서" 다 — `SelectWordAt` 은 단어를 찾으면 그
+    //   끝으로, 글자 밖이면 hit 지점으로 커서를 옮긴다.
+    //   탭 래퍼와 **별 콜백**이라 long-press 경로의 `onTapDispatched` 호출 0 은 그대로 유지된다
+    //   (그 사실을 단언하는 라우팅 가드가 이 래핑으로 깨지지 않는다).
+    val onTextSelectionDispatchedWithFollowMark: () -> Unit = {
+        val after = editorViewModel?.cursor?.value
+        if (after != null && after != currentCursor) {
+            pointerPlacedCursor = after
+        }
+        onTextSelectionDispatched()
     }
 
     // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
@@ -740,14 +825,19 @@ fun EditorCanvas(
     //   수렴한다). `transformState` 는 effect 본문에서 fresh read 만 하고 key 에는 포함하지
     //   않는다 — 포함하면 write 가 재발화를 유발해 자기 루프가 된다.
     //
-    //   무동작 규칙 6종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
+    //   무동작 규칙 7종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
     //   로드·복구·재생성 프레임은 초기 배치 소유) 3: 포인터 배치 커서(D1=B′, 소진은 규칙 1 통과 뒤
     //   — 키가 non-null 로 관측된 프레임에서만 마크를 소비해야 모드 전환·문서 전이창의 중간 null
     //   이 마크를 조용히 삼키는 경로와, 마크가 무한 존속해 같은 커서의 정당한 후속 rect 변화까지
     //   억제하는 경로를 모두 피한다) 4: 비-TextInput 모드(D5=A — 발화는 TextInput 한정이나
     //   [caretPosition] 해상 자체는 모드 무관 상시다) 5: viewport 미측정 6: 산출된 target 이 base
     //   와 동일(여백 밴드 안 · 퇴화 밴드 상수 흡수 · 문서 경계 여백 흡수 — write 0·래치 0.
-    //   동일값에 래치를 세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다).
+    //   동일값에 래치를 세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다)
+    //   7: 선택 활성 프레임(D27=A — 비-collapsed 선택 하이라이트가 보이는 프레임은 P20 게이트로
+    //   caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어를 `selectionFragments` 로 두어
+    //   caret 비표시 조건과 **동연**이 되게 한다 — 같은 값에서 파생하므로 상관이 아니라 동일이다).
+    //   기존 6 규칙의 순서는 규범이라 재배열하지 않고 7 을 말미에 덧붙인다 — 규칙 6 이 순수 산출
+    //   (write 0)이므로 7 을 그 뒤에 두어도 write 도달 여부는 바뀌지 않는다.
     LaunchedEffect(caretFollowKey) {
         val pointerOrigin = pointerPlacedCursor != null && pointerPlacedCursor == currentCursor
         val key = caretFollowKey ?: return@LaunchedEffect                              // 규칙 1
@@ -779,6 +869,7 @@ fun EditorCanvas(
             dpi = currentDpi
         )
         if (target == base) return@LaunchedEffect                                      // 규칙 6
+        if (currentSelectionFragments.isNotEmpty()) return@LaunchedEffect              // 규칙 7 (D27)
         if (BuildConfig.DEBUG) {
             // scale/vpH 는 실기기 M9″ 판정(D12=B — IME 축소 구간에서 배율 불변)의 채록 근거다.
             //   scale 은 이 프레임에 commit 되는 target.scale, vpH 는 유효(축소) viewportSize.height.
@@ -1057,10 +1148,11 @@ fun EditorCanvas(
             )
 
             // InputMode 별 시각 Layer 분기.
-            //   - TextInput → [CursorLayer] (Z=3, top — caret 이 도형/이미지 핸들 위에 표시 자연 정합).
-            //     본문 상단에서 hoist 된 [caretPosition](단일 산출점) → page-local EMU rect →
-            //     content space pixel 변환 → blinking caret 표시. defensive guard: cursor /
-            //     caretPosition 모두 non-null.
+            //   - TextInput → [SelectionLayer] (Z=2.8, 비어있지 않은 selection fragment 시) + top
+            //     [CursorLayer] (Z=3, caret 이 도형/이미지 핸들 위에 표시 자연 정합). caret 은 본문
+            //     상단에서 hoist 된 [caretPosition](단일 산출점) → page-local EMU rect → content
+            //     space pixel 변환 → blinking caret 표시. defensive guard: cursor / caretPosition
+            //     모두 non-null + selectionFragments.isEmpty()(P20, 하이라이트와 caret 동시 표시 차단).
             //   - HandwritingInput / ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when`
             //     블록 직후 always-on sibling 으로 placement).
             //
@@ -1070,13 +1162,28 @@ fun EditorCanvas(
             // / ImageViewModel.selectedImageElement SSoT).
             when (inputMode) {
                 is InputMode.TextInput -> {
+                    // SelectionLayer (Z=2.8, CursorLayer 의 형제·바로 앞 배치) — 선택 하이라이트.
+                    //   fragments 는 본문 상단에서 hoist 한 [selectionFragments] 그대로 소비 —
+                    //   좌표 산식은 전량 SelectionLayer 위임(이 블록 안 산식 0).
+                    if (selectionFragments.isNotEmpty()) {
+                        SelectionLayer(
+                            fragments = selectionFragments,
+                            pageViewports = viewportPages,
+                            positionCalculator = positionCalculator,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(2.8f)
+                        )
+                    }
                     // CursorLayer (Z=3, top — ShapeLayer / ImageLayer 핸들 위에 paint).
                     //   본문 상단에서 hoist 된 [caretPosition] → page-local EMU rect → content
                     //   space pixel 변환 → blinking caret 표시. graphicsLayer transform 영역 안 →
                     //   zoom 시 caret 도 page 따라감. defensive guard — cursor / caretPosition
                     //   모두 non-null 시 진입(구 "레이어 내부 early-return" 과 동치 — resolveCaretPosition
-                    //   null 판정이 hoist 로 이전됐다).
-                    if (cursor != null && caretPosition != null) {
+                    //   null 판정이 hoist 로 이전됐다). [selectionFragments.isEmpty()] 게이트(P20) —
+                    //   비-collapsed 선택 하이라이트가 보이는 동안 깜빡이는 caret 을 동시에 그리지
+                    //   않는다.
+                    if (cursor != null && caretPosition != null && selectionFragments.isEmpty()) {
                         CursorLayer(
                             cursor = cursor,
                             caretPosition = caretPosition,
@@ -1268,6 +1375,8 @@ fun EditorCanvas(
                 transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y },
                 dpi = dpi,
                 onTapDispatched = onTapDispatchedWithFollowMark,
+                onTextSelectionDispatching = onTextSelectionDispatching,
+                onTextSelectionDispatched = onTextSelectionDispatchedWithFollowMark,
                 // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로
                 //   본 Composable 의 transformState 를 갱신 (1-finger pan + 2-finger zoom + pan 공통 경로).
                 //   transformStateProvider lambda 가 매 프레임 fresh read 하므로 closure stale capture 0.
@@ -1371,6 +1480,129 @@ fun EditorCanvas(
                     )
                 }
             }
+        }
+
+        // ============================================================================
+        // 텍스트 context menu Popup — 선택 fragment 경로 / caret 경로가 [textContextMenuAnchors]
+        //   (D2=C, editor Spec §24.4)로 수렴한다. 두 경로 모두 같은 [layoutEngine] 인스턴스(P23)에서 rect 를
+        //   얻고, [InputCoordinateResolver.pageLocalEmuToScreenPx] 의 pageId 키 overload 로
+        //   viewport-local px 로 forward 한다 — 선택 element context menu 블록과 동일한
+        //   정의(anchor helper) / 산출(이 블록) / 재기준(Popup provider) 3단 구조.
+        //
+        // TextInput 게이트 — SelectionLayer 하이라이트와 같은 InputMode 조건(P4 결합). 이 조건은
+        //   "하이라이트 없이 메뉴만" 뿐 아니라 그 역("메뉴 없이 하이라이트만") 도 트리거 단위로
+        //   금지한다(editor Spec §24.4 게이트 2항) — anchor 산출·px 변환 실패(게이트 4·5항)는
+        //   selection 과 독립이라 프레임 단위 예외다. [textContextMenuActions] 가 빈 목록이면
+        //   (예: EditorScreen 이 아직 항목을 구성하지 못한 프레임) Popup 을 그리지 않는다.
+        //
+        // 뷰포트 이탈 게이트(7항, editor Spec §24.4) — 선택 rect(Caret 갈래는 caret rect) 중
+        //   하나 이상이 뷰포트와 교차할 때만 메뉴를 그린다([anyTextMenuRectIntersectsViewport],
+        //   composable 밖 순수 함수). 술어를 anchor 두 점이 아니라 rect 전체로 잡는 이유 —
+        //   줄바꿈으로 wrap 된 다중 rect 선택 + 고배율에서는 anchor(첫 rect 상단·마지막 rect
+        //   하단)가 둘 다 뷰포트 밖인데 중간 rect 는 화면에 보이는 배치가 성립하고, anchor 기준
+        //   게이트는 그 경우 "하이라이트만 보이고 메뉴는 숨는" 금지 상태를 스스로 만든다.
+        // ============================================================================
+        val textMenuRequest = textContextMenuRequest
+        if (textMenuRequest != null && inputMode is InputMode.TextInput && textContextMenuActions.isNotEmpty()) {
+            val textMenuRects: List<PageAnchoredRect> = when (textMenuRequest) {
+                TextContextMenuRequest.Selection ->
+                    selectionFragments.flatMap { fragment ->
+                        fragment.rects.map { PageAnchoredRect(fragment.pageId, it) }
+                    }
+                // caret 갈래는 본문 상단 hoist 된 [caretPosition](caret 위치 단일 산출점)을 그대로
+                //   소비한다 — 같은 키(cursor / document / layoutEngine)로 같은
+                //   [LayoutEngine.resolveCaretPosition] 을 이 블록에서 다시 질의하면 caret 해상이
+                //   두 곳에서 파생돼 SSoT 가 깨진다(CursorLayer·추종 키와 같은 값이어야 한다).
+                TextContextMenuRequest.Caret ->
+                    caretPosition?.let { listOf(PageAnchoredRect(it.pageId, it.rect)) } ?: emptyList()
+            }
+            val textMenuAnchors = textContextMenuAnchors(textMenuRects)
+            if (textMenuAnchors != null &&
+                anyTextMenuRectIntersectsViewport(textMenuRects, viewportSize) { pageId, point ->
+                    inputCoordinateResolver.pageLocalEmuToScreenPx(
+                        document = document,
+                        pageId = pageId,
+                        anchor = point,
+                        dpi = dpi,
+                        transformStateProvider = { transformState },
+                        transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                        transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
+                    )
+                }
+            ) {
+                val (topAnchor, bottomAnchor) = textMenuAnchors
+                val textMenuAnchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+                    document = document,
+                    pageId = topAnchor.pageId,
+                    anchor = topAnchor.point,
+                    dpi = dpi,
+                    transformStateProvider = { transformState },
+                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
+                )
+                val textMenuAnchorBottomScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
+                    document = document,
+                    pageId = bottomAnchor.pageId,
+                    anchor = bottomAnchor.point,
+                    dpi = dpi,
+                    transformStateProvider = { transformState },
+                    transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                    transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y }
+                )
+                if (textMenuAnchorScreenPx != null && textMenuAnchorBottomScreenPx != null) {
+                    TextContextMenu(
+                        anchorScreenPx = textMenuAnchorScreenPx,
+                        anchorBottomScreenPx = textMenuAnchorBottomScreenPx,
+                        actions = textContextMenuActions,
+                        onAction = onTextContextMenuAction,
+                        onDismiss = onTextContextMenuDismiss,
+                        isActionEnabled = isTextContextMenuActionEnabled
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 텍스트 context menu 표출 게이트 7항(editor Spec §24.4) — [rects] 중 하나 이상이 뷰포트와
+ * 교차하는지 판정한다.
+ *
+ * 각 rect 의 두 대각 코너(page-local EMU)를 [toScreenPx] 로 viewport-local px 로 변환해 화면
+ * rect 를 구성하고, viewport rect `[0, viewportSize.width) x [0, viewportSize.height)` 와
+ * 겹치는지 본다. 코너 변환이 하나라도 실패하면(owner page 미발견 등) 그 rect 는 교차하지 않는
+ * 것으로 취급한다 — 기존 anchor 산출 실패(게이트 4·5항) 취급과 동일하다.
+ *
+ * 술어를 anchor 두 점이 아니라 rect 전체로 잡는다 — 줄바꿈으로 wrap 된 다중 rect 선택 +
+ * 고배율에서는 anchor(첫 rect 상단·마지막 rect 하단)가 둘 다 뷰포트 밖인데 중간 rect 는 화면에
+ * 보이는 배치가 성립하고, anchor 기준 게이트는 그 경우 "하이라이트만 보이고 메뉴는 숨는" 금지
+ * 상태를 스스로 만든다.
+ *
+ * @param rects 문서 순서의 page 귀속 rect 목록(선택 fragment 경로 다중 rect, caret 경로 단일 rect).
+ * @param viewportSize viewport pixel 크기.
+ * @param toScreenPx page-local EMU 점을 viewport-local px 로 forward 하는 함수
+ *   ([InputCoordinateResolver.pageLocalEmuToScreenPx] pageId 키 overload 위임, null = 변환 실패).
+ * @return 하나 이상의 rect 가 뷰포트와 교차하면 true.
+ */
+private fun anyTextMenuRectIntersectsViewport(
+    rects: List<PageAnchoredRect>,
+    viewportSize: IntSize,
+    toScreenPx: (PageId, PointEMU) -> Offset?
+): Boolean {
+    if (viewportSize.width <= 0 || viewportSize.height <= 0) return false
+    val viewportWidthPx = viewportSize.width.toFloat()
+    val viewportHeightPx = viewportSize.height.toFloat()
+    return rects.any { anchored ->
+        val topLeftPx = toScreenPx(anchored.pageId, PointEMU(anchored.rect.left, anchored.rect.top))
+        val bottomRightPx = toScreenPx(anchored.pageId, PointEMU(anchored.rect.right, anchored.rect.bottom))
+        if (topLeftPx == null || bottomRightPx == null) {
+            false
+        } else {
+            val left = minOf(topLeftPx.x, bottomRightPx.x)
+            val right = maxOf(topLeftPx.x, bottomRightPx.x)
+            val top = minOf(topLeftPx.y, bottomRightPx.y)
+            val bottom = maxOf(topLeftPx.y, bottomRightPx.y)
+            left < viewportWidthPx && right > 0f && top < viewportHeightPx && bottom > 0f
         }
     }
 }

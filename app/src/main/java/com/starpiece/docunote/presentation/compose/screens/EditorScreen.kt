@@ -52,6 +52,7 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.screens.model.ImageStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
@@ -89,6 +90,10 @@ import com.starpiece.docunote.presentation.compose.screens.CurrentPageIndexCache
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.screens.editor.DeletePageConfirmDialog
+import com.starpiece.docunote.presentation.compose.screens.isTextContextMenuActionEnabled
+import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
+import com.starpiece.docunote.presentation.compose.screens.resolveRenderedTextContextMenuRequest
+import com.starpiece.docunote.presentation.compose.screens.resolveTextContextMenuActions
 import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
@@ -304,7 +309,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *
  * # IME 결선
  *
- * - **TapToMoveCursorLayer onTapDispatched**:
+ * - **EditorInputLayer(tap 경로) onTapDispatched**:
  *   [EditorCanvas] 호출 site 의 `onTapDispatched` callback 본문에서 invisible BasicTextField 의
  *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 +
  *   `imeCoordinator` buffer reset 을 수행하여, tap → IME 활성화 path 의 단일 진입점이 된다
@@ -358,6 +363,10 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
+ * @param canPasteFromHost 붙여넣기 가능한 텍스트 클립이 있는지 조회하는 host 술어(판정 산식의
+ *   소유자는 [com.starpiece.docunote.presentation.view.MainActivity.canPasteFromHost]) — 텍스트
+ *   context menu 의 붙여넣기 항목 활성 여부(`isTextContextMenuActionEnabled`)로 그대로
+ *   반영된다(내용 read 아님, 기본값은 항상 붙여넣기 가능으로 취급).
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
  *   람다. [EditorCanvas] 로 그대로 통과해 초기 center(fit) 기준 높이 산출에 쓰인다(D12=B) —
  *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
@@ -372,6 +381,7 @@ fun EditorScreen(
     onCopyAction: () -> Unit = {},
     onPasteAction: () -> Unit = {},
     onDeleteAction: () -> Unit = {},
+    canPasteFromHost: () -> Boolean = { true },
     imeShrinkPx: () -> Int = { 0 },
     modifier: Modifier = Modifier,
 ) {
@@ -385,7 +395,7 @@ fun EditorScreen(
     //
     // EditorScreen 이 fingerAsPenEnabled state 의 SSoT 다. DrawTab Section 0 Switch toggle →
     //   onFingerAsPenEnabledChanged callback → 본 state 갱신 → ToolbarPanel + EditorCanvas +
-    //   InkInputLayer 로 cascading.
+    //   EditorInputLayer(stroke 경로) 로 cascading.
     // InputMode 와 fingerAsPenEnabled 는 분리된 별도 state 다. InputMode 의 의미
     //   (TextInput / HandwritingInput / ShapeDrawing) 는 InsertTab 등 타 영역에서 그대로 활용된다.
     //
@@ -394,8 +404,8 @@ fun EditorScreen(
     // 회복된다. Boolean 은 rememberSaveable 의 default Saver 가 자동 처리 (Bundle/Parcelable 호환).
     //
     // ## 초기값 = false
-    // 첫 실행 시 손가락은 cursor placement (TapToMoveCursorLayer) 위임이 default 다.
-    // Stylus 입력은 fingerAsPenEnabled 무관 항상 InkInputLayer 처리.
+    // 첫 실행 시 손가락은 cursor placement (EditorInputLayer(tap 경로)) 위임이 default 다.
+    // Stylus 입력은 fingerAsPenEnabled 무관 항상 EditorInputLayer(stroke 경로) 처리.
     // ============================================================================
     var fingerAsPenEnabled by rememberSaveable { mutableStateOf(false) }
 
@@ -405,7 +415,7 @@ fun EditorScreen(
     // EditorScreen 이 [PenConfig] state 의 SSoT 다. DrawTab Section 1 ~ 4 의
     // PenType / 색상 / baseWidth toggle → onPenConfigChanged callback → 본 state 갱신
     // → ToolbarPanel (`currentPenConfig` 인자) + EditorCanvas (`penConfig` 인자)
-    // → InkInputLayer (`penConfig` 인자) cascading 한다.
+    // → EditorInputLayer(stroke 경로) (`penConfig` 인자) cascading 한다.
     //
     // internal [PenConfigSaver] (5 필드 직접 listSaver — penType ordinal / color /
     // baseWidth / minWidth / maxWidth) 로 직렬화하여 process death /
@@ -489,6 +499,12 @@ fun EditorScreen(
     val documentVersion by editorViewModel.documentVersion.collectAsState()
     val cursor by editorViewModel.cursor.collectAsState()
     val lastOutcome by editorViewModel.lastOutcome.collectAsState()
+
+    // 텍스트 selection + context menu 신호 collect — [cursor] 와 동형(화면이 EditorCanvas 로
+    //   하향해 fragment 기하 질의의 입력 식별자로만 쓴다, P23). 메뉴 신호는
+    //   [EditorViewModel.textContextMenu] 가 dispatch 결과의 selection·outcome 에서 파생한다.
+    val selection by editorViewModel.selection.collectAsState()
+    val textContextMenuRequest by editorViewModel.textContextMenu.request.collectAsState()
 
     // ============================================================================
     // 페이지 관리 파생 상태 (D1) — INSERT 탭 삭제 버튼 enabled + 삭제 확인
@@ -648,7 +664,7 @@ fun EditorScreen(
     // ([resolveShapeStyleTarget] — onShapeStyleChanged hub) 과 표시값과 with* builder base
     // 가 전부 [selectedShapeElement] 단일 collect 값에서 파생되므로 (동일-source 불변),
     // "표시는 element 값인데 emit base 는 다음-그리기 값" 인 base 부정합이 구조적으로
-    // 차단된다. 기존 [selectedShapeId] collect (context menu dangling 가드 용도) 는 별개
+    // 차단된다. 기존 [selectedShapeId] collect (P17-① 선택 전이 소거 트리거) 는 별개
     // 관심사로 보존한다.
     //
     // ## 도형 타입 grid 강조 안전성 (InputMode 불변 의존)
@@ -714,7 +730,7 @@ fun EditorScreen(
     // (전환형 패널 — Image 선택 중 Shape 스타일 그룹 ↔ Image 테두리 섹션 전환).
     // EditorCanvas 의 기존 selectedImageElement collect (핸들/ephemeral 용) 와는 같은
     // StateFlow 의 병행 구독으로 SSoT 는 controller 단일이다. 기존 selectedImageId collect
-    // (context menu dangling 가드) 는 별개 관심사로 보존한다.
+    // (P17-① 선택 전이 소거 트리거) 는 별개 관심사로 보존한다.
     // ============================================================================
     val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
     val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
@@ -856,37 +872,150 @@ fun EditorScreen(
     }
 
     // ============================================================================
-    // 닫기 트리거 T1 — back press.
+    // 텍스트 context menu 항목 hub + 액션 hub + dismiss hub.
     //
-    // context menu 가 떠 있을 때 (`activeContextMenuRequest != null`) back 입력을 가로채 메뉴를
-    // 닫는다. [BackHandler] 는 enabled 가 false 면 back 을 소비하지 않으므로, 메뉴가 없을 때의
-    // 기존 back 동작 (Editor 이탈 등) 은 그대로 보존된다. 닫기는 비-삭제 dismiss hub
-    // ([onSelectedElementDismiss]) 로 합류한다 (controller 소거를 VM forward 경유).
+    // 텍스트 메뉴 신호는 selection 파생([TextContextMenuRequest.Selection] — 선택 수명과 결속) /
+    //   1회성([TextContextMenuRequest.Caret])이며, 두 신호를 닫는 경로는 전부
+    //   [EditorViewModel.collapseSelectionIfActive] 한 곳이다 — Caret 은 그 자리에서 직접
+    //   소거되고, Selection 은 selection 자체를 collapse 해 다음 결과 처리에서 재파생 소거된다.
+    //
+    // 항목 hub — [resolveTextContextMenuActions] 는 [textContextMenuRequest] 종류(Selection /
+    //   Caret)에 대응하는 고정 항목 목록을 산출한다(클립보드 상태와 무관 — D6 확정 변형: 항목을
+    //   제거하지 않는다). 신호가 null 이면 빈 목록.
+    // 활성 술어 — [isTextContextMenuActionEnabled] 가 [canPasteFromHost] 값으로 붙여넣기 항목의
+    //   실행 가능 여부를 산출한다(복사는 항상 활성). [EditorCanvas] 를 거쳐 [TextContextMenu]
+    //   `isActionEnabled` 로 그대로 전달된다.
+    // 액션 hub — 활성 항목 tap 만 여기 도달한다(비활성은 [TextContextMenu] 내부에서 이미
+    //   무시된다). Copy/Paste 를 host 결선 콜백([onCopyAction]/[onPasteAction])으로 위임 후
+    //   [EditorViewModel.collapseSelectionIfActive] 를 호출한다 — 복사는 선택·메뉴가 함께
+    //   소멸하고(Compose 텍스트 필드의 `copy(cancelSelection=true)` 관례와 정합), 붙여넣기는
+    //   `InsertText` 가 이미 collapse 하므로 멱등 호출이다.
+    // dismiss hub — Popup 밖 tap 등 닫기 전용 경로. 텍스트 메뉴 호출부는 골격이
+    //   `dismissOnClickOutside = false` 라 실질 도달 경로가 아니나, 다른 소거 경로와 동일하게
+    //   [EditorViewModel.collapseSelectionIfActive] 로 결선해 규칙을 지킨다.
+    // 렌더 게이트 — 위 네 hub 중 신호를 읽는 두 곳(항목 hub·활성 술어)은 원 신호(raw,
+    //   [textContextMenuRequest])를 보고, 액션·dismiss hub 는 신호에 의존하지 않는다. 선택
+    //   element context menu 와의 표출 상호배제는 별도 파생값([renderedTextContextMenuRequest],
+    //   gated — [resolveRenderedTextContextMenuRequest])에 놓이며, 그 값은 [EditorCanvas] 인자
+    //   1곳에만 전달된다.
     // ============================================================================
-    BackHandler(enabled = activeContextMenuRequest != null) {
-        onSelectedElementDismiss()
+    val renderedTextContextMenuRequest =
+        resolveRenderedTextContextMenuRequest(textContextMenuRequest, activeContextMenuRequest)
+    val textContextMenuActions = textContextMenuRequest?.let { resolveTextContextMenuActions(it) }
+        ?: emptyList()
+    // canPaste 는 메뉴 신호([textContextMenuRequest]) 당 1회만 평가한다 — 술어 람다 안에서 매
+    // 호출마다 재평가하면(Copy 항목 평가 시에도 eager) recomposition 마다 ClipboardManager Binder
+    // 조회가 중복 발생한다.
+    val canPaste = remember(textContextMenuRequest) { canPasteFromHost() }
+    val textContextMenuActionEnabled: (TextContextMenuAction) -> Boolean = { action ->
+        isTextContextMenuActionEnabled(action, canPaste)
+    }
+    val onTextContextMenuAction: (TextContextMenuAction) -> Unit = { action ->
+        when (action) {
+            TextContextMenuAction.Copy -> onCopyAction()
+            TextContextMenuAction.Paste -> onPasteAction()
+        }
+        if (BuildConfig.DEBUG) {
+            val trigger = if (action == TextContextMenuAction.Copy) "copy" else "paste"
+            Log.d(
+                "EditorScreen",
+                "selLifecycle trigger=$trigger inputMode=${inputMode.displayName()} " +
+                    "collapsedBefore=${selection.isCollapsed}"
+            )
+        }
+        editorViewModel.collapseSelectionIfActive()
+    }
+    val onTextContextMenuDismiss: () -> Unit = {
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "EditorScreen",
+                "selLifecycle trigger=dismiss inputMode=${inputMode.displayName()} " +
+                    "collapsedBefore=${selection.isCollapsed}"
+            )
+        }
+        editorViewModel.collapseSelectionIfActive()
     }
 
     // ============================================================================
-    // 닫기 트리거 T4 — 선택 해제 시 신호 소거.
+    // 닫기 트리거 T1 — back press.
     //
-    // context menu 신호는 선택된 element 를 가리키므로, 그 element 의 선택이 풀리면
-    // (selectedShapeId / selectedImageId 가 null 로 전이) 신호는 dangling 이 된다. 선택 id 를
-    // effect key 로 삼는다 — LaunchedEffect 는 key 의 모든 변경(non-null -> non-null 재선택 포함)
-    // 에서 재실행되며, 내부 `if (== null)` 가드가 실제 소거를 null 전이에서만 작동시킨다(멱등 —
-    // 이미 null 인 신호는 no-op). T3 (삭제 동반 dismiss) 과 별개로, 외부 요인 (모드 전환 가드 등)
-    // 에 의한 선택 해제 경로까지 닫기를 보장한다.
+    // 선택 element context menu([activeContextMenuRequest]) 또는 텍스트 메뉴 신호(raw,
+    // [textContextMenuRequest])가 남아 있을 때 back 입력을 가로채 각각을 닫는다. [BackHandler]
+    // 는 enabled 가 false 면 back 을 소비하지 않으므로, 둘 다 없을 때의 기존 back 동작 (Editor
+    // 이탈 등) 은 그대로 보존된다. 텍스트 메뉴는 selection 파생이므로
+    // [EditorViewModel.collapseSelectionIfActive] 가 Caret 소거 + 비-collapsed selection collapse
+    // dispatch 를 함께 수행한다(element 메뉴와 달리 별도 dismiss API 가 없다).
+    //
+    // enabled 판정은 렌더 게이트 값([renderedTextContextMenuRequest], gated)이 아니라 raw 를
+    //   본다 — 두 값은 진리표로 동치다: element 신호가 non-null 이면 첫 disjunct 가 이미 true 이고,
+    //   element 신호가 null 이면 gated=raw 라 둘째 disjunct 도 같다. 아래 본문의 두 호출
+    //   ([onSelectedElementDismiss], `editorViewModel.collapseSelectionIfActive()`)은 조건 없이
+    //   항상 실행되고 둘 다 멱등이므로 '텍스트 신호만 남아 재표출' 도 성립하지 않는다.
     // ============================================================================
+    BackHandler(enabled = activeContextMenuRequest != null || textContextMenuRequest != null) {
+        onSelectedElementDismiss()
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "EditorScreen",
+                "selLifecycle trigger=back inputMode=${inputMode.displayName()} " +
+                    "collapsedBefore=${selection.isCollapsed}"
+            )
+        }
+        editorViewModel.collapseSelectionIfActive()
+    }
+
+    // 선택 id 소비자는 P17-① 뿐이다(P60 은 이 값을 읽지 않고 activeContextMenuRequest ·
+    // textContextMenuRequest 두 메뉴 신호만 key 로 판정한다). element 선택 해제 시 context
+    // menu 신호 소거는 ElementTransformController.deselect() 가 단독 소유한다(닫기 트리거는
+    // 신호 생산자 쪽으로 이관됐다).
     val selectedShapeId by shapeViewModel.selectedShapeId.collectAsState()
     val selectedImageId by imageViewModel.selectedImageId.collectAsState()
-    LaunchedEffect(selectedShapeId) {
-        if (selectedShapeId == null) {
-            shapeViewModel.dismissContextMenu()
+
+    // ============================================================================
+    // P17-① element 선택 전이 시 텍스트 selection·메뉴 소거.
+    //
+    // `ElementTap` 은 텍스트 selection 을 건드리지 않으므로, element 선택이 성립하는 순간
+    // (selectedShapeId / selectedImageId 가 non-null 로 전이) 이전 텍스트 selection·메뉴가
+    // 잔존할 수 있다. 두 id 를 함께 effect key 로 삼아 어느 쪽이 성립해도 감지한다.
+    // [EditorViewModel.collapseSelectionIfActive] 가 메뉴 dismiss + 조건부 collapse dispatch
+    // 를 담당하므로(이미 collapsed 면 dispatch 0), 첫 composition(둘 다 null)에서는 호출 자체가
+    // no-op 수준(메뉴 dismiss 는 멱등, dispatch 는 조건부로 걸러진다).
+    // ============================================================================
+    LaunchedEffect(selectedShapeId, selectedImageId) {
+        if (selectedShapeId != null || selectedImageId != null) {
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "EditorScreen",
+                    "selLifecycle trigger=elementSelect inputMode=${inputMode.displayName()} " +
+                        "collapsedBefore=${selection.isCollapsed}"
+                )
+            }
+            editorViewModel.collapseSelectionIfActive()
         }
     }
-    LaunchedEffect(selectedImageId) {
-        if (selectedImageId == null) {
-            imageViewModel.dismissContextMenu()
+
+    // ============================================================================
+    // P60 element 메뉴 신호 성립 시 텍스트 selection·메뉴 소거.
+    //
+    // P17-① 은 `selectedShapeId`/`selectedImageId` 를 key 로 하므로, element 가 **이미** 선택된
+    // 상태에서 element 컨텍스트 메뉴만 새로 여는 경로(선택 id 불변)에서는 발화하지 않는다 —
+    // 이 effect 가 [activeContextMenuRequest] 를 key 에 넣어 그 경로를 담당한다.
+    // element 메뉴가 **먼저** 표출된 뒤 본문(page 안·element 밖)을 long-press 하는 역순은 이
+    // effect 의 처분 대상이 아니다 — 제스처 엔진이 `ElementDeselect`·`TextLongPress` 를 그
+    // 순서로 산출하고 해제가 element 메뉴 신호를 함께 지우므로(P81), 텍스트 신호가 서는
+    // 프레임에는 [activeContextMenuRequest] 가 이미 null 이라 두 신호가 함께 서는 프레임 자체가
+    // 생기지 않는다(라우팅 전제 — element 선택 중 본문 long-press).
+    // ============================================================================
+    LaunchedEffect(activeContextMenuRequest, textContextMenuRequest) {
+        if (activeContextMenuRequest != null) {
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "EditorScreen",
+                    "selLifecycle trigger=elementMenu inputMode=${inputMode.displayName()} " +
+                        "collapsedBefore=${selection.isCollapsed}"
+                )
+            }
+            editorViewModel.collapseSelectionIfActive()
         }
     }
 
@@ -901,11 +1030,24 @@ fun EditorScreen(
     // [inputMode] state 변화를 키로 단일 effect 에서 [ModeSelectionGuard] 정책을 적용해, 모드를
     // 바꾸는 site (onInputModeChanged / onShapeTypeChanged 등)가 여럿이어도 동일 가드가 보장되도록
     // 한다 (해제 호출 분산 방지, SSoT).
+    //
+    // P17-② — element 와 달리 텍스트 selection 은 TextInput 이 아닌 모드에서도 성립할 수 있으므로
+    // (P8), 전환 방향 불문 [EditorViewModel.collapseSelectionIfActive] 를 호출한다. TextInput 으로
+    // **돌아올 때도** 소거해, 다른 모드에서 만들어진 보이지 않는 선택이 복귀 시 메뉴와 함께 튀어
+    // 나오는 상태를 막는다(첫 composition 은 collapsed·null 이라 dispatch 0).
     // ============================================================================
     LaunchedEffect(inputMode) {
         if (ModeSelectionGuard.shouldDeselectOnEnter(inputMode)) {
             elementControllers.deselectAll()
         }
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "EditorScreen",
+                "selLifecycle trigger=inputMode inputMode=${inputMode.displayName()} " +
+                    "collapsedBefore=${selection.isCollapsed}"
+            )
+        }
+        editorViewModel.collapseSelectionIfActive()
     }
 
     // ============================================================================
@@ -991,13 +1133,15 @@ fun EditorScreen(
     // - `imeFocusRequester` 는 invisible BasicTextField 전용 FocusRequester 로, 이 필드가 편집
     //   화면의 **IME 기본 focus 소유자**다. Row 는 focus 에 참여하지 않는다. 편집형 양보 claim
     //   보유자(mm 필드 등)가 focus 를 쥔 동안은 재요청이 억제되어 그 필드가 focus 를 유지한다.
-    // - TapToMoveCursorLayer 의 onTapDispatched 가 imeFocusRequester + keyboardController 를
+    // - EditorInputLayer(tap 경로) 의 onTapDispatched 가 imeFocusRequester + keyboardController 를
     //   호출하여 IME 를 활성화시킨다 (필드가 이미 focus 를 쥐고 있으면 idempotent).
     //
     // ## focus 획득/재획득 결선
     // - `LaunchedEffect(Unit)` — first composition 시점 IME 필드가 focus 를 점유한다.
-    // - `.onFocusChanged` → `imeHasFocus` state → [ImeFocusReclaimEffect] — transient focus
-    //   상실(focusable Popup·드롭다운 개폐 등) 시 조건부 재획득(reclaim)으로 회복한다. 조상 Box
+    // - `.onFocusChanged` → `imeHasFocus` state → [ImeFocusReclaimEffect] — 재획득은 Compose
+    //   focus 축만 본다. window focus 축은 재획득 대상이 아니며 별도 window 표면(컨텍스트
+    //   메뉴 Popup)은 non-focusable 로 두어 IME 타깃·키 채널이 Activity window 를 떠나지
+    //   않게 한다(editor Spec §18.7). 조상 Box
     //   onPreviewKeyEvent 는 항상 focus 를 쥔 자손이 있어야 발화하므로, "IME 기본 focus 소유자
     //   또는 양보(claim) 요청 중인 편집형 필드가 항상 focus 를 쥔다" 가 키 라우팅의 전제다.
     //   결선은 합성 판정([shouldReclaimImeFocus]) 1개를 key 로 삼으므로 동일 판정 재기동은
@@ -1047,7 +1191,7 @@ fun EditorScreen(
     )
 
     // IME keyboard controller.
-    //   TapToMoveCursorLayer onTapDispatched callback
+    //   EditorInputLayer(tap 경로) onTapDispatched callback
     //   에서 keyboardController?.show() 를 호출하여 cascading 한다.
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -1078,6 +1222,12 @@ fun EditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { keyEvent ->
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            "EditorScreen",
+                            "selLifecycle key arrived key=${keyEvent.key} type=${keyEvent.type}"
+                        )
+                    }
                     // 키 처리 인터셉터 — 공통 조상 Box.onPreviewKeyEvent. 본문은 production 소유
                     //   순수 함수 [handleEditorPreviewKey] (D2 pass-through 판정 SSoT)로 위임된다
                     //   — 부수효과가 전부 콜백 인자로 노출되므로, 편집형 양보 claim 보유자가
@@ -1132,8 +1282,8 @@ fun EditorScreen(
                 //   handwritingViewModel 시그니처).
                 //
                 //   handwritingViewModel 인자가 명시 결선된다 — koinViewModel 으로 주입된
-                //   인스턴스가 EditorCanvas 의 HandwritingInput branch 안 InkInputLayer
-                //   호출에 cascading 된다.
+                //   인스턴스가 EditorCanvas 가 always-on 으로 배치하는 EditorInputLayer(손글씨
+                //   경로는 InputMode 무관 — PointerType·finger-as-pen 술어) 호출에 cascading 된다.
                 EditorCanvas(
                     document = document,
                     inputMode = inputMode,
@@ -1194,12 +1344,12 @@ fun EditorScreen(
                         }
                     },
                     //   fingerAsPenEnabled cascading.
-                    //   EditorCanvas 가 본 인자를 InkInputLayer.fingerAsPenEnabled 로 cascading 한다 —
-                    //   Touch + fingerAsPenEnabled = false + InputMode.TextInput 시 InkInputLayer
-                    //   skip → TapToMoveCursorLayer 위임.
+                    //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).fingerAsPenEnabled 로
+                    //   cascading 한다 — Touch + fingerAsPenEnabled = false + InputMode.TextInput 시
+                    //   EditorInputLayer(stroke 경로) skip → EditorInputLayer(tap 경로) 위임.
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     //   penConfig cascading.
-                    //   EditorCanvas 가 본 인자를 InkInputLayer.penConfig 로 cascading 한다.
+                    //   EditorCanvas 가 본 인자를 EditorInputLayer(stroke 경로).penConfig 로 cascading 한다.
                     penConfig = penConfig,
                     // ====================================================================
                     // ShapeViewModel + ImageViewModel + ShapeRenderer + ImageRenderer cascading.
@@ -1228,6 +1378,21 @@ fun EditorScreen(
                     onSelectedElementDelete = onSelectedElementDelete,
                     onSelectedElementCrop = onSelectedElementCrop,
                     onSelectedElementDismiss = onSelectedElementDismiss,
+                    // 텍스트 selection + context menu 하향 전달 (state down / event up).
+                    //   EditorCanvas 가 화면 layoutEngine 으로 fragment 기하를 질의하고
+                    //   (P23), anchor 산출 + Popup 표시를 담당한다 (신호 재-collect 0). 렌더 게이트
+                    //   값([renderedTextContextMenuRequest], gated)을 전달한다 — element 메뉴와의
+                    //   표출 상호배제(§24.4 게이트 6번)가 이 인자 하나로 EditorCanvas 에 반영된다.
+                    selection = selection,
+                    textContextMenuRequest = renderedTextContextMenuRequest,
+                    textContextMenuActions = textContextMenuActions,
+                    isTextContextMenuActionEnabled = textContextMenuActionEnabled,
+                    onTextContextMenuAction = onTextContextMenuAction,
+                    onTextContextMenuDismiss = onTextContextMenuDismiss,
+                    // IME 동기 훅 2개 — TextLongPress → SelectWordAt dispatch 직전/직후
+                    //   (방향키 경로 onFinalizeComposing/onResetBuffer 와 동형, P21).
+                    onTextSelectionDispatching = { imeCoordinator.finalizeComposingIfActive() },
+                    onTextSelectionDispatched = { imeCoordinator.resetBuffer() },
                     // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) 결선 — 위 pageJumpRequest/currentPageId
                     //   state 를 하향/상향 각각 배선한다. 인덱스 산출은 여기서 하지 않는다(사상은
                     //   currentPageIndex 단일 위치, PageThumbnailPanel 호출부).
@@ -1291,19 +1456,13 @@ fun EditorScreen(
 
                     // 입력 모드
                     onInputModeChanged = { mode ->
-                        if (BuildConfig.DEBUG) {
-                            Log.d(
-                                "EditorScreen",
-                                "InputMode changed: ${inputMode.displayName()} -> ${mode.displayName()}"
-                            )
-                        }
                         inputMode = mode
                     },
 
                     // onPenConfigChanged state 결선.
                     //
                     //   DrawTab Section 1~4 의 PenType / 색상 / baseWidth toggle 시 state
-                    //   갱신 → DrawTab UI 즉시 반영 + InkInputLayer 의 startLiveStroke /
+                    //   갱신 → DrawTab UI 즉시 반영 + EditorInputLayer(stroke 경로) 의 startLiveStroke /
                     //   endLiveStroke 의 PenConfig 인자에 cascading 한다.
                     onPenConfigChanged = { newConfig ->
                         val (resolvedConfig, updatedMemory) =
@@ -1538,7 +1697,21 @@ fun EditorScreen(
 
                     // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 mm 필드가
                     //   4홉으로 상향한 claim 을 SSoT([editableFocusClaimState])에 반영한다.
-                    onFocusClaimChanged = editableFocusClaimState::onClaimChanged
+                    onFocusClaimChanged = editableFocusClaimState::onClaimChanged,
+
+                    // 툴바 탭 전환 — 실제 인덱스 전이에서만 호출된다(ToolbarPanel.selectTab).
+                    //   다른 편집 대상으로 옮겨가는 신호(P17-①/②·element 메뉴 성립)와 같은
+                    //   부류라 활성 텍스트 selection 을 함께 소거한다(D14).
+                    onTabSelected = {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "selLifecycle trigger=tab inputMode=${inputMode.displayName()} " +
+                                    "collapsedBefore=${selection.isCollapsed}"
+                            )
+                        }
+                        editorViewModel.collapseSelectionIfActive()
+                    }
                 )
             }
 
@@ -1583,7 +1756,16 @@ fun EditorScreen(
             // ============================================================================
             BasicTextField(
                 value = imeCoordinator.bufferValue,
-                onValueChange = { newValue -> imeCoordinator.onImeValueChange(newValue) },
+                onValueChange = { newValue ->
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            "EditorScreen",
+                            "selLifecycle ime value len=${newValue.text.length} " +
+                                "composing=${newValue.composition != null}"
+                        )
+                    }
+                    imeCoordinator.onImeValueChange(newValue)
+                },
                 modifier = Modifier
                     .size(1.dp)
                     .alpha(0f)
@@ -1598,17 +1780,15 @@ fun EditorScreen(
         }
     }
 
-    //  한정 — onCut / onCopy / onPaste / onDelete 는 EditorScreenHost cascading 으로
-    // MainActivity 의 Clipboard helper 4종에 라우팅됩니다 (본 컴포저블 직접 호출 0 — +
-    // 영역에서 Context Menu / Long-press gesture 결선 후 본문 연결 예정).
+    // 미사용 인자 보존 한정 — onCut / onDelete 는 EditorScreenHost 가 `LocalTextClipboardHost` 로
+    // 라우팅하나, 잘라내기·삭제는 선택 범위 삭제 결선 후 연결 예정이다(본 컴포저블 직접 호출 0).
+    // onCopy / onPaste 는 텍스트 context menu 액션 hub([onTextContextMenuAction])가 실사용한다.
     @Suppress("UNUSED_EXPRESSION")
     onCutAction; @Suppress("UNUSED_EXPRESSION")
-    onCopyAction; @Suppress("UNUSED_EXPRESSION")
-    onPasteAction; @Suppress("UNUSED_EXPRESSION")
     onDeleteAction
 
-    //   keyboardController 변수 보존.
-    //   TapToMoveCursorLayer onTapDispatched callback 결선 시점에
+    // 미사용 변수 보존 — keyboardController 는
+    //   EditorInputLayer(tap 경로) onTapDispatched callback 결선 시점에
     //   keyboardController?.show() 를 호출하여 cascading 한다. 여기서는 LocalSoftwareKeyboardController
     //   의 CompositionLocal 추출 + 변수 보존만 수행한다.
     @Suppress("UNUSED_EXPRESSION")
@@ -1732,7 +1912,8 @@ internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (o
         is OverlayAddResult.PromotedAndAdded -> null
     }
     ExecutionOutcome.Success, is ExecutionOutcome.BackspaceNoOp,
-    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp, null -> null
+    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp,
+    ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced, null -> null
 }
 
 /**

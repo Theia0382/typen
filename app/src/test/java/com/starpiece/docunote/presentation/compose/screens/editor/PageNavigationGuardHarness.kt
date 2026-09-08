@@ -387,11 +387,21 @@ internal object PageNavigationGuardHarness {
      * 받는다. 프로덕션은 `DocunoteApplication` 이 [startKoin] 을 1 회만 호출하고 stop 하지 않으므로
      * 이 캐시가 문제되지 않는다(테스트 하네스 고유 문제이며, 프로덕션 조립 경계는 불변이다).
      *
+     * @param clipboardHost `LocalTextClipboardHost` 로 provide 할 [TextClipboardHost]. 기본값은
+     * fail-fast 한 `FailingTextClipboardHost` 이므로, 클립보드 액션(Cut/Copy/Paste/Delete)을
+     * 관측하는 테스트는 `RecordingTextClipboardHost` 를 주입해야 한다.
      * @param viewCapture non-null 이면 조립 root [View] 를 컴포지션 시점에 넘겨받는다(기본 null —
      * 기존 호출부는 무변경). `ViewCompat.dispatchApplyWindowInsets` 로 WindowInsets(예: IME)를
-     * 주입하려는 호출부(`CaretFollowScrollGuardTest` L14)가 쓴다.
+     * 주입하려는 호출부(`CaretFollowScrollGuardTest` L14)가 쓴다. 파라미터 순서는 두 호출 형태가
+     * 함께 성립하도록 고정한다 — `clipboardHost` 는 위치 인자로 넘기는 호출부
+     * (`TextContextMenuEndToEndGuardTest`)가 있어 2번째여야 하고, `viewCapture` 는 trailing lambda
+     * 로 넘기는 호출부(`CaretFollowScrollGuardTest` L14)가 있어 마지막이어야 한다.
      */
-    fun hostEditor(composeTestRule: ComposeContentTestRule, viewCapture: ((View) -> Unit)? = null): ViewModelStore {
+    fun hostEditor(
+        composeTestRule: ComposeContentTestRule,
+        clipboardHost: TextClipboardHost = FailingTextClipboardHost,
+        viewCapture: ((View) -> Unit)? = null,
+    ): ViewModelStore {
         val store = ViewModelStore()
         val owner = object : ViewModelStoreOwner {
             override val viewModelStore: ViewModelStore = store
@@ -402,7 +412,10 @@ internal object PageNavigationGuardHarness {
                 if (viewCapture != null) {
                     viewCapture(LocalView.current)
                 }
-                CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
+                CompositionLocalProvider(
+                    LocalViewModelStoreOwner provides owner,
+                    LocalTextClipboardHost provides clipboardHost,
+                ) {
                     EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
                 }
             }

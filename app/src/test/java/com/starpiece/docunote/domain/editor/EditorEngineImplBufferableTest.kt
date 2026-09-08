@@ -1,8 +1,10 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -303,5 +305,30 @@ class EditorEngineImplBufferableTest {
         )
 
         assertFalse("No more Undo entries", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // SelectWordAt / CollapseSelection (bufferable=false, 방어적 — 실제로는 도달 불가)
+    // =================================================================================
+
+    @Test
+    fun `isBufferable returns false for SelectWordAt`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+        val command = EditorCommand.SelectWordAt(PageId.generate(), PointEMU(0, 0))
+
+        val result = method.invoke(engine, command) as Boolean
+
+        assertFalse("SelectWordAt must not be debounce-buffered", result)
+    }
+
+    @Test
+    fun `isBufferable returns false for CollapseSelection`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+
+        val result = method.invoke(engine, EditorCommand.CollapseSelection) as Boolean
+
+        assertFalse("CollapseSelection must not be debounce-buffered", result)
     }
 }

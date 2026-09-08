@@ -29,6 +29,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
@@ -38,6 +39,7 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.domain.layout.model.TextHitResult
 import com.starpiece.docunote.domain.layout.model.VerticalDirection
 
 /**
@@ -64,6 +66,13 @@ const val MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON = "MoveCursor Coordinate ta
 const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvable"
 
 /**
+ * [EditorCommand.SelectWordAt] 의 target 이 `LayoutEngine.hitTestText` 로 매핑되지 않거나
+ * (contentArea 밖 · page 미발견 · 빈 슬라이스) hit 된 paragraph 가 Document 안에서 발견되지
+ * 않을 때 [ExecutionOutcome.NoOp.reason] 에 실리는 리터럴.
+ */
+const val SELECT_WORD_AT_UNRESOLVABLE_REASON = "SelectWordAt target unresolvable"
+
+/**
  * Editor Spec §4 ~ §10 알고리즘의 표준 구현체.
  *
  * spec §4 (사용자 입력 → 모델 변경 명령):
@@ -85,6 +94,14 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
  *   - §6.3 [clampFocusToAnchorOwnerPermanentPage] — cross-PermanentPage selection 차단.
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
+ *
+ * spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 붙여넣기 전용 caret 배치):
+ *   - §24.1 [executeSelectWordAt] — [isPointOnGlyphAt] 로 글자 위 판별 후 [WordBoundaryResolver]
+ *     위임 단어 경계 조회 + selection 확립, 단어 부재 시 caret 배치
+ *     ([ExecutionOutcome.WordAbsentCaretPlaced]).
+ *   - §24.2 [extractSelectedText] — [SelectionText] 위임 선택 plain text 추출.
+ *   - §24.5 [executeCollapseSelection] — selection 을 collapsed cursor 로 되돌림 (context menu
+ *     dismiss 등).
  *
  * spec §8.1 + §4.1 변형:
  *   - §8.1 [executeInsertNewPageAfter] — anchor 페이지 직후에 빈 PermanentPage 삽입.
@@ -261,6 +278,11 @@ class EditorEngineImpl(
             is EditorCommand.ExtendSelection ->
                 executeExtendSelection(document, cursor, selection, command.target)
 
+            is EditorCommand.SelectWordAt ->
+                executeSelectWordAt(document, cursor, selection, command.pageId, command.pointPageLocal)
+            EditorCommand.CollapseSelection ->
+                executeCollapseSelection(document, cursor, selection)
+
             is EditorCommand.InsertNewPageAfter ->
                 executeInsertNewPageAfter(document, cursor, selection, command.anchorPageId)
             EditorCommand.InsertParagraphBreak ->
@@ -306,7 +328,8 @@ class EditorEngineImpl(
      * 3. [LayoutEngine.layoutDocument] 호출 — snapshot 의 Document 를 입력으로 전체 재계산
      *    (EphemeralPage chain / lineLayout / boundary cache 일관 갱신). incremental cascading
      *    만으로는 임의 시점으로의 jump rollback 결과 표현 불가.
-     * 4. snapshot 의 cursor / selection 은 그대로 보존 (snapshot 시점의 모델과 정합).
+     * 4. cursor 는 snapshot 의 cursor 를 그대로 보존, selection 은 그 cursor 에서 collapsed 로
+     *    돌린다 — 되돌리기는 문서와 커서만 되돌린다.
      *
      * # outcome
      *
@@ -341,7 +364,7 @@ class EditorEngineImpl(
         return EditorResult(
             document = recalculatedDocument,
             cursor = snapshot.cursor,
-            selection = snapshot.selection,
+            selection = Selection.collapsed(snapshot.cursor),
             outcome = ExecutionOutcome.Success
         )
     }
@@ -384,7 +407,7 @@ class EditorEngineImpl(
         return EditorResult(
             document = recalculatedDocument,
             cursor = snapshot.cursor,
-            selection = snapshot.selection,
+            selection = Selection.collapsed(snapshot.cursor),
             outcome = ExecutionOutcome.Success
         )
     }
@@ -417,6 +440,8 @@ class EditorEngineImpl(
      *     본 명령들은 stack 자체를 조작하므로 push 시 무한 loop / 부정합 발생.
      *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — cursor / selection
      *     만 변경, Document mutation 0. Undo/Redo 대상이 아님 (사용자 액션 직관 정합).
+     *   - [EditorCommand.SelectWordAt] / [EditorCommand.CollapseSelection] — selection 만
+     *     변경, Document mutation 0. 위와 동일 사유로 push 0.
      *
      * - **push 1** (mutation 발생 가능 명령):
      *   - [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
@@ -440,6 +465,8 @@ class EditorEngineImpl(
      *   - [ExecutionOutcome.MergeFailed] — Merge atomic transaction 실패, Document 무변동.
      *   - [ExecutionOutcome.DeletePageFailed] — DeletePage atomic transaction 실패, Document
      *     무변동.
+     *   - [ExecutionOutcome.WordSelected] — selection 만 변경, Document 무변동.
+     *   - [ExecutionOutcome.WordAbsentCaretPlaced] — cursor 만 변경, Document 무변동.
      *
      * @param command dispatch 된 [EditorCommand].
      * @param outcome [execute] 결과의 [ExecutionOutcome].
@@ -456,7 +483,9 @@ class EditorEngineImpl(
             is EditorCommand.RollbackToSnapshot -> return false
             // cursor / selection 만 변경하는 명령 — Document mutation 0.
             is EditorCommand.MoveCursor,
-            is EditorCommand.ExtendSelection -> return false
+            is EditorCommand.ExtendSelection,
+            is EditorCommand.SelectWordAt,
+            EditorCommand.CollapseSelection -> return false
             else -> Unit
         }
 
@@ -470,7 +499,9 @@ class EditorEngineImpl(
             is ExecutionOutcome.PromotionFailed,
             is ExecutionOutcome.SplitFailed,
             is ExecutionOutcome.MergeFailed,
-            is ExecutionOutcome.DeletePageFailed -> false
+            is ExecutionOutcome.DeletePageFailed,
+            ExecutionOutcome.WordSelected,
+            ExecutionOutcome.WordAbsentCaretPlaced -> false
         }
     }
 
@@ -483,9 +514,9 @@ class EditorEngineImpl(
      * 사용자가 개별 동작 단위로 Undo 할 수 있도록 합니다.
      *
      * push 대상이 아닌 command (Undo / Redo / RollbackToSnapshot / MoveCursor /
-     * ExtendSelection) 는 [shouldRecordUndo] 에서 이미 걸러지므로 본 함수에 도달하지
-     * 않습니다. 방어적으로 false 를 반환합니다 (만약 도달하더라도 별도 entry 로 push —
-     * 안전 방향).
+     * ExtendSelection / SelectWordAt / CollapseSelection) 는 [shouldRecordUndo] 에서 이미
+     * 걸러지므로 본 함수에 도달하지 않습니다. 방어적으로 false 를 반환합니다 (만약
+     * 도달하더라도 별도 entry 로 push — 안전 방향).
      *
      * @param command 판정 대상 [EditorCommand].
      * @return true 이면 debounce 대상 (연속 push 시 skip 가능), false 이면 별도 entry 생성.
@@ -516,6 +547,135 @@ class EditorEngineImpl(
         is EditorCommand.RollbackToSnapshot -> false
         is EditorCommand.MoveCursor -> false
         is EditorCommand.ExtendSelection -> false
+        is EditorCommand.SelectWordAt -> false
+        EditorCommand.CollapseSelection -> false
+    }
+
+    // =================================================================================
+    // editor Spec §24 — 텍스트 선택 표면: SelectWordAt / CollapseSelection / extractSelectedText
+    // =================================================================================
+
+    /**
+     * editor Spec §24.1 — 지점 기반 단어 선택.
+     *
+     * [pointPageLocal] 을 [LayoutEngine.hitTestText] 로 hit test 한 후, 그 위치가 실제 글자
+     * box 안이면([isPointOnGlyphAt]) [WordBoundaryResolver] 로 단어 경계를 산출해 selection 을
+     * 그 범위로 설정한다. hit test 실패(contentArea 밖 / page 미발견 / 빈 슬라이스) 또는 hit
+     * 된 paragraph 가 Document 에서 발견되지 않으면 입력을 그대로 보존한
+     * [ExecutionOutcome.NoOp] 을 반환한다. 단어가 없으면(공백 · 구두점 · 빈 문단 · 글자 box
+     * 밖) cursor 만 그 지점에 배치하고 selection 을 collapse 한다.
+     *
+     * cross-PermanentPage clamp 는 발생하지 않는다 — 단어는 단일 문단 안이고 문단은 단일
+     * PermanentPage 소유이기 때문이다.
+     */
+    private fun executeSelectWordAt(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        pageId: PageId,
+        pointPageLocal: PointEMU
+    ): EditorResult {
+        val hit = layoutEngine.hitTestText(document, pageId, pointPageLocal)
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON)
+            )
+        val paragraph = document.findParagraph(hit.paragraphId)
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON)
+            )
+        val hitCursor = Cursor(hit.paragraphId, hit.charOffset)
+        val onGlyph = isPointOnGlyphAt(document, pageId, hit, pointPageLocal)
+        val range = if (onGlyph) {
+            WordBoundaryResolver.wordRangeAt(paragraph.plainText(), hit.charOffset)
+        } else {
+            null
+        }
+        if (range == null) {
+            return EditorResult(
+                document = document,
+                cursor = hitCursor,
+                selection = Selection.collapsed(hitCursor),
+                outcome = ExecutionOutcome.WordAbsentCaretPlaced
+            )
+        }
+        val anchor = Cursor(hit.paragraphId, range.start)
+        val focus = Cursor(hit.paragraphId, range.endExclusive)
+        return EditorResult(
+            document = document,
+            cursor = focus,
+            selection = Selection(anchor = anchor, focus = focus),
+            outcome = ExecutionOutcome.WordSelected
+        )
+    }
+
+    /**
+     * [hit] 의 charOffset 이 가리키는 글자의 실제 selection box 안에 [pointPageLocal] 이 있는지
+     * 판정 — "본문 빈 공간" 위 long-press 를 caret 배치로 귀결시키는 술어다.
+     *
+     * `[hit.charOffset, hit.charOffset + 1)` 구간의 [LayoutEngine.resolveSelectionBounds] 로
+     * 그 글자의 box 를 얻고, 같은 [pageId] fragment 의 rect 중 하나라도 점을 포함하면 글자
+     * 위로 판정한다. 마지막 줄 아래(Y 밖) · 줄 끝 오른쪽(빈 range → rect 없음) · wrap 줄 끝
+     * (다음 글자가 다음 줄) · 빈 문단 · 들여쓰기 왼쪽 여백이 모두 이 검사 하나로 걸러진다.
+     */
+    private fun isPointOnGlyphAt(
+        document: Document,
+        pageId: PageId,
+        hit: TextHitResult,
+        pointPageLocal: PointEMU
+    ): Boolean {
+        val fragments = layoutEngine.resolveSelectionBounds(
+            document = document,
+            startParagraphId = hit.paragraphId,
+            startCharOffset = hit.charOffset,
+            endParagraphId = hit.paragraphId,
+            endCharOffset = hit.charOffset + 1
+        )
+        val rects = fragments.filter { it.pageId == pageId }.flatMap { it.rects }
+        return rects.any { it.contains(pointPageLocal.x, pointPageLocal.y) }
+    }
+
+    /**
+     * editor Spec §24.5 — selection 을 현재 cursor 로 collapse. Document 무변동.
+     *
+     * 이미 collapsed 인 selection 에 호출되면 [ExecutionOutcome.NoOp] 를 반환한다(변경 없음).
+     */
+    private fun executeCollapseSelection(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection
+    ): EditorResult {
+        if (selection.isCollapsed) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("CollapseSelection selection already collapsed")
+            )
+        }
+        return EditorResult(
+            document = document,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * editor Spec §24.2 / §13.1 — selection 범위의 plain text 추출.
+     *
+     * collapsed 면 즉시 `""`. 아니면 [orderSelectionByDocumentPosition] 으로 anchor/focus 를
+     * Document 순서로 정렬한 후 [SelectionText.extract] 순수 함수에 위임한다.
+     */
+    override fun extractSelectedText(document: Document, selection: Selection): String {
+        if (selection.isCollapsed) return ""
+        val ordered = orderSelectionByDocumentPosition(document, selection)
+        return SelectionText.extract(document, ordered.start, ordered.end)
     }
 
     // =================================================================================
@@ -4097,7 +4257,8 @@ class EditorEngineImpl(
      * ParagraphStart/ParagraphEnd, DocumentStart/DocumentEnd)은 granularity 를 소비하지 않는다.
      *
      * - [MoveDirection.Left] / [MoveDirection.Right] : [MoveGranularity.Character] 이외
-     *   granularity 는 모두 null (Word 단위 word boundary 검출 등은 현재 미지원).
+     *   granularity 는 모두 null. [EditorCommand.SelectWordAt] 의 [WordBoundaryResolver]
+     *   (BreakIterator) 산식이 단어 경계의 SSoT이며, 방향키 Word 단위 이동은 여전히 미지원.
      * - [MoveDirection.Up] / [MoveDirection.Down] : [MoveGranularity.Line] 이외 granularity 는
      *   모두 null (Paragraph/Page 단위 수직 이동은 현재 미지원).
      *
@@ -4399,57 +4560,6 @@ class EditorEngineImpl(
             )
         }
     }
-
-    /**
-     * spec §13.1 / §10 — selection 의 anchor / focus 를 Document 안 paragraph 순서로 정렬.
-     *
-     * **AC4 핵심 — paragraph 순서 SSoT**: Document.pages 안 PermanentPage.flow.paragraphs 의
-     * paragraph index 누적 (`absoluteParagraphIndex`) 으로 cross-paragraph / cross-PermanentPage
-     * 비교를 안전 수행. cross-PermanentPage selection 이 정책상 차단되지만 [cursorPolicy] 가
-     * `crossPermanentSelectionAllowed = true` 인 경우 호출 가능하므로 본 helper 도 cross 케이스를
-     * 처리합니다.
-     */
-    private fun orderSelectionByDocumentPosition(
-        document: Document,
-        selection: Selection
-    ): SelectionOrdered {
-        val anchorIndex = absoluteParagraphIndex(document, selection.anchor.paragraphId)
-        val focusIndex = absoluteParagraphIndex(document, selection.focus.paragraphId)
-        val anchorBeforeFocus = when {
-            anchorIndex == null || focusIndex == null -> true  // fallback — anchor 우선.
-            anchorIndex != focusIndex -> anchorIndex < focusIndex
-            else -> selection.anchor.charOffset <= selection.focus.charOffset
-        }
-        return if (anchorBeforeFocus) SelectionOrdered(selection.anchor, selection.focus)
-        else SelectionOrdered(selection.focus, selection.anchor)
-    }
-
-    /**
-     * Document 안 paragraph 의 절대 index — Document.pages 안 모든 PermanentPage 의
-     * flow.paragraphs 를 평탄화 후 0-based index.
-     *
-     * cross-PermanentPage selection 정렬 / 정렬 비교용. paragraph 가 어떤 PermanentPage 에도
-     * 속하지 않으면 null.
-     */
-    private fun absoluteParagraphIndex(
-        document: Document,
-        paragraphId: ParagraphId
-    ): Int? {
-        var accumulator = 0
-        for (page in document.pages) {
-            if (page is PermanentPage) {
-                val localIndex = page.flow.paragraphs.indexOfFirst { it.id == paragraphId }
-                if (localIndex >= 0) return accumulator + localIndex
-                accumulator += page.flow.paragraphs.size
-            }
-        }
-        return null
-    }
-
-    /**
-     * [orderSelectionByDocumentPosition] 의 결과 — start (앞쪽) / end (뒤쪽) cursor pair.
-     */
-    private data class SelectionOrdered(val start: Cursor, val end: Cursor)
 
     // =================================================================================
     // Composing group 위임 — UndoStack 의 group API 를 EditorEngine 표면에 노출

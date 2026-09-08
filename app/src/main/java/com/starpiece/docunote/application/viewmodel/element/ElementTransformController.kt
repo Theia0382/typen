@@ -180,7 +180,12 @@ class ElementTransformController<E : PageElement>(
         _mode.value = ElementTransformMode.SELECTED
     }
 
-    /** 선택 해제 — 상태 초기화 (mode = IDLE). */
+    /**
+     * 선택 해제 — 상태 초기화 (mode = IDLE).
+     *
+     * 선택 없는 element 는 context menu 신호를 가질 수 없다는 불변식을 이 함수가 단독 소유한다 —
+     * [requestContextMenu] 가 신호를 세워도 이 호출 한 번으로 함께 지워진다.
+     */
     fun deselect() {
         _selectedId.value = null
         _selectedElement.value = null
@@ -190,6 +195,7 @@ class ElementTransformController<E : PageElement>(
         // crop 세션 base 도 대칭 정리 — 배선상 deselect 전 commitCrop 이 선행하나, 세션이 commit/
         // cancel 을 거치지 않고 이탈해도 stale element 참조가 dangling 하지 않도록 정리한다.
         cropSessionBase = null
+        _contextMenuRequest.value = null
     }
 
     /**

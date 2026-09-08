@@ -554,14 +554,9 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 정의는 [InputCoordinateResolver] 계약 KDoc "좌표 공간 용어" 절, 정의역 계약은
      * [InputCoordinateResolver.pageLocalEmuToScreenPx] KDoc "clamp 미적용" 절 참조).
      *
-     * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다. 단계 대응:
-     * - `screenToContent` ↔ [TransformState.contentToScreen] (pivot-aware)
-     * - cumulativeTop 차감 ↔ 가산
-     * - `pixelToEMU` ↔ [CoordinateSystem.emuToPixel]
-     *
-     * forward 는 clamp 없는 순수 아핀이다 — 정의역이 owner page 경계 내부로 제한되지 않으므로
-     * page 밖 anchor(음수 / page 폭·높이 초과)도 절단 없이 변환한다. inverse 의 page bound clamp
-     * 와 비대칭이다. pivot 은 inverse 와 동일 provider 값을 공유한다 (round-trip 전제).
+     * anchor 소유 page 를 lookup(`document.findOwnerPageId`)한 뒤 pageId 키
+     * overload([InputCoordinateResolver.pageLocalEmuToScreenPx] 의 PageId 인자 버전)에
+     * 위임한다 — 신규 산식 없이 owner lookup 한 단계만 앞에 둔다.
      *
      * @see InputCoordinateResolver.pageLocalEmuToScreenPx
      */
@@ -574,24 +569,54 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         transformOriginScreenXProvider: () -> Float,
         transformOriginScreenYProvider: () -> Float
     ): Offset? {
+        val ownerPageId = document.findOwnerPageId(elementId) ?: return null
+        return pageLocalEmuToScreenPx(
+            document,
+            ownerPageId,
+            anchor,
+            dpi,
+            transformStateProvider,
+            transformOriginScreenXProvider,
+            transformOriginScreenYProvider
+        )
+    }
+
+    /**
+     * Page-local EMU anchor -> viewport-local pixel [Offset] (forward, [pageId] 키 overload —
+     * [contentPixelToPageLocalEMU] 의 단계별 정확한 역이다). 단계 대응:
+     * - `screenToContent` ↔ [TransformState.contentToScreen] (pivot-aware)
+     * - cumulativeTop 차감 ↔ 가산
+     * - `pixelToEMU` ↔ [CoordinateSystem.emuToPixel]
+     *
+     * forward 는 clamp 없는 순수 아핀이다 — 정의역이 [pageId] page 경계 내부로 제한되지 않으므로
+     * page 밖 anchor(음수 / page 폭·높이 초과)도 절단 없이 변환한다. inverse 의 page bound clamp
+     * 와 비대칭이다. pivot 은 inverse 와 동일 provider 값을 공유한다 (round-trip 전제).
+     *
+     * @see InputCoordinateResolver.pageLocalEmuToScreenPx
+     */
+    override fun pageLocalEmuToScreenPx(
+        document: Document,
+        pageId: PageId,
+        anchor: PointEMU,
+        dpi: Float,
+        transformStateProvider: () -> TransformState,
+        transformOriginScreenXProvider: () -> Float,
+        transformOriginScreenYProvider: () -> Float
+    ): Offset? {
         if (document.pages.isEmpty()) return null
 
-        // 1. anchor 소유 page 식별 (신호에 pageId 부재 -> owner lookup 으로 보완).
-        val ownerPageId = document.findOwnerPageId(elementId) ?: return null
-
-        // 2. page-local EMU -> page-local content pixel.
+        // 1. page-local EMU -> page-local content pixel.
         val localPixelX = CoordinateSystem.emuToPixel(anchor.x, dpi)
         val localPixelY = CoordinateSystem.emuToPixel(anchor.y, dpi)
 
-        // 3. owner page 앞 누적 높이 가산 (X 축 offset 없음 — inverse :445 와 대칭).
-        //    누적 산식은 [cumulativeTopPxBefore] SSoT 에 위임한다 (산식 복제 0). owner 가
-        //    document.pages 에 없으면(방어적 — findOwnerPageId 결과라 통상 도달 불가) null.
-        val cumulativeTop = cumulativeTopPxBefore(document, ownerPageId, dpi) ?: return null
+        // 2. pageId 앞 누적 높이 가산 (X 축 offset 없음 — inverse :445 와 대칭).
+        //    누적 산식은 [cumulativeTopPxBefore] SSoT 에 위임한다 (산식 복제 0).
+        val cumulativeTop = cumulativeTopPxBefore(document, pageId, dpi) ?: return null
 
         val contentX = localPixelX
         val contentY = localPixelY + cumulativeTop
 
-        // 4. pivot-aware forward (inverse 와 동일 pivot 공유 -> round-trip 정합).
+        // 3. pivot-aware forward (inverse 와 동일 pivot 공유 -> round-trip 정합).
         val transformState = transformStateProvider()
         val transformOriginX = transformOriginScreenXProvider()
         val transformOriginY = transformOriginScreenYProvider()

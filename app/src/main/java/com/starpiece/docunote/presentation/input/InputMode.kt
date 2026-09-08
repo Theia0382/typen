@@ -18,6 +18,9 @@ package com.starpiece.docunote.presentation.input
  *
  * ## Usage Example
  *
+ * 아래 예시는 축약형이다 — 현행 필수 파라미터 `onFocusClaimChanged` / `onTabSelected` 를
+ * 싣지 않는다.
+ *
  * ```kotlin
  * @Composable
  * fun EditorScreen() {

@@ -54,7 +54,6 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
-import com.starpiece.docunote.presentation.view.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -385,7 +384,7 @@ private fun EditorContent(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val activity = context as? MainActivity
+    val clipboardHost = LocalTextClipboardHost.current
     val coroutineScope = rememberCoroutineScope()
 
     val koin = remember { GlobalContext.get() }
@@ -446,11 +445,9 @@ private fun EditorContent(
         onDispose { /* no-op */ }
     }
 
-    // 6. scope 라이프사이클 + MainActivity bind/unbind (Clipboard helper 영역)
+    // 6. scope 라이프사이클 (Koin custom scope 해제)
     DisposableEffect(scopeId, editorViewModel) {
-        activity?.bindEditorScope(editorViewModel = editorViewModel)
         onDispose {
-            activity?.unbindEditorScope()
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Closing editor scope: scopeId=$scopeId")
             }
@@ -463,6 +460,9 @@ private fun EditorContent(
         editorViewModel = editorViewModel,
         applicationScope = applicationScope,
     )
+
+    // 7-b. 앱 전환(ON_PAUSE) 시 활성 텍스트 selection 소거 어댑터
+    TextSelectionPauseCollapseEffect(editorViewModel = editorViewModel)
 
     // 8. AppBar displayName 실시간 반영
     val items by libraryRepository.observeAll().collectAsState(initial = emptyList())
@@ -634,10 +634,11 @@ private fun EditorContent(
                 .consumeWindowInsets(padding),
             editorViewModel = editorViewModel,
             editorDependencies = editorDeps,
-            onCutAction = { activity?.handleCutFromHost(editorViewModel) },
-            onCopyAction = { activity?.handleCopyFromHost(editorViewModel) },
-            onPasteAction = { activity?.handlePasteFromHost(editorViewModel) },
-            onDeleteAction = { activity?.handleDeleteFromHost(editorViewModel) },
+            onCutAction = { clipboardHost.cut(editorViewModel) },
+            onCopyAction = { clipboardHost.copy(editorViewModel) },
+            onPasteAction = { clipboardHost.paste(editorViewModel) },
+            onDeleteAction = { clipboardHost.delete(editorViewModel) },
+            canPasteFromHost = { clipboardHost.canPaste() },
             imeShrinkPx = imeShrinkPx,
         )
     }

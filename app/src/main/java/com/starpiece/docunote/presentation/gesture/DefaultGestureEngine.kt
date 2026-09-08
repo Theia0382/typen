@@ -151,12 +151,13 @@ class DefaultGestureEngine : GestureEngine {
      * [GestureState.SingleTouch] 전이 — 의도 미확정 대기에서 후속 의도 확정.
      *
      * - [GestureEvent.Timeout] (LONG_PRESS): hit 별 분기 — Element → `ElementContextMenu`,
-     *   Text → `TextLongPress`, Empty → `None`. (모두 [GestureState.Idle] 로 종료)
+     *   Text → `TextLongPress`, TextWithElementSelected → `[ElementDeselect, TextLongPress]`
+     *   (해제 뒤 텍스트 처분 — 순서 유의미), Empty → `None`. (모두 [GestureState.Idle] 로 종료)
      * - [GestureEvent.PointerMove] slop 초과: hit 별 분기 — Element → [GestureState.ElementManipulating]
-     *   (`ElementGrab` + `ElementDragTo`), Text/Empty → [GestureState.Panning] (`ViewportTransform`,
-     *   factor=1f). slop 이내 → 잔류(`None`).
+     *   (`ElementGrab` + `ElementDragTo`), Text/Empty/TextWithElementSelected → [GestureState.Panning]
+     *   (`ViewportTransform`, factor=1f). slop 이내 → 잔류(`None`).
      * - [GestureEvent.PointerUp]: hit 별 분기 — Element → `ElementTap`, Text → `TextTap`,
-     *   Empty → `Deselect`. (모두 [GestureState.Idle] 로 종료)
+     *   Empty/TextWithElementSelected → `Deselect`. (모두 [GestureState.Idle] 로 종료)
      */
     private fun fromSingleTouch(
         prev: GestureState.SingleTouch,
@@ -168,6 +169,11 @@ class DefaultGestureEngine : GestureEngine {
                 GestureTransition(GestureState.Idle, listOf(GestureAction.ElementContextMenu(hit)))
             is HitTarget.Text ->
                 GestureTransition(GestureState.Idle, listOf(GestureAction.TextLongPress(prev.downPos)))
+            is HitTarget.TextWithElementSelected ->
+                GestureTransition(
+                    GestureState.Idle,
+                    listOf(GestureAction.ElementDeselect, GestureAction.TextLongPress(prev.downPos))
+                )
             is HitTarget.Empty ->
                 noOp(GestureState.Idle)
         }
@@ -182,9 +188,9 @@ class DefaultGestureEngine : GestureEngine {
                         GestureState.ElementManipulating(hit, event.pos),
                         listOf(GestureAction.ElementGrab(hit), GestureAction.ElementDragTo(event.pos))
                     )
-                // hit=Text/Empty & Touch → 1-finger pan (G15).
+                // hit=Text/Empty/TextWithElementSelected & Touch → 1-finger pan (G15).
                 // ViewportTransform 의 panDelta = 직전(down) 대비 현 프레임 증분.
-                else ->
+                is HitTarget.Text, is HitTarget.Empty, is HitTarget.TextWithElementSelected ->
                     GestureTransition(
                         GestureState.Panning(event.pos),
                         listOf(
@@ -203,6 +209,8 @@ class DefaultGestureEngine : GestureEngine {
                 GestureTransition(GestureState.Idle, listOf(GestureAction.ElementTap(hit)))
             is HitTarget.Text ->
                 GestureTransition(GestureState.Idle, listOf(GestureAction.TextTap(event.pos)))
+            is HitTarget.TextWithElementSelected ->
+                GestureTransition(GestureState.Idle, listOf(GestureAction.Deselect))
             is HitTarget.Empty ->
                 GestureTransition(GestureState.Idle, listOf(GestureAction.Deselect))
         }

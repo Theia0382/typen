@@ -15,9 +15,9 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * # 책임
  *
  * 본 인터페이스는 [EditorCommand] 의 dispatch / Undo / Redo, cursor / selection 의 화면 좌표
- * query / Hit Test 매핑, 재-layout 채택 시 협력자([LayoutEngine]) 참조 재바인딩의 7 메서드를
- * 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] / [Selection] 인스턴스로 반환됩니다
- * (immutable copy 패턴).
+ * query / Hit Test 매핑, 선택 텍스트 추출 질의, 재-layout 채택 시 협력자([LayoutEngine]) 참조
+ * 재바인딩의 8 메서드를 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] / [Selection]
+ * 인스턴스로 반환됩니다 (immutable copy 패턴).
  *
  * # 단일 transaction 정책
  *
@@ -89,14 +89,19 @@ interface EditorEngine {
      *
      * 처리 (Editor spec §13.1):
      *   1. UndoStack 의 top snapshot pop.
-     *   2. snapshot 의 [DocumentSnapshot.document] / [DocumentSnapshot.cursor] /
-     *      [DocumentSnapshot.selection] 으로 rollback.
+     *   2. snapshot 의 [DocumentSnapshot.document] / [DocumentSnapshot.cursor] 로 rollback하며,
+     *      selection 은 그 cursor 에서 collapsed 로 돌립니다.
      *   3. [LayoutEngine.layoutDocument] 호출 — 전체 layout 재계산 (EphemeralPage chain 갱신).
      *   4. RedoStack 에 현재 [currentDocument] / [currentCursor] / [currentSelection] snapshot push.
      *
      * UndoStack 이 비어 있으면 [EditorResult.outcome] 은 [ExecutionOutcome.NoOp] 이고,
      * [EditorResult.document] / [EditorResult.cursor] / [EditorResult.selection] 은 입력 인자
      * 그대로 (변경 없음) 반환됩니다.
+     *
+     * [EditorCommand.RollbackToSnapshot] 은 [DocumentSnapshot] 전량(selection 포함)을 그대로
+     * 복원하지만, [undo] / [redo] 는 selection 을 복원하지 않고 rollback 된 cursor 에서
+     * collapsed 로 접습니다 — 되돌리기·다시 실행은 사용자가 세워둔 선택을 되살리지 않는다는
+     * 정책입니다 (`/Docs/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장`).
      *
      * @param currentDocument 현재 [Document] 인스턴스 (RedoStack snapshot push 용).
      * @param currentCursor 현재 [Cursor] (RedoStack snapshot push 용).
@@ -112,10 +117,14 @@ interface EditorEngine {
     /**
      * Redo 적용 — RedoStack 의 직전 snapshot 으로 rollback + [LayoutEngine.layoutDocument] 전체 재계산.
      *
-     * [undo] 와 대칭 — RedoStack 의 top snapshot pop + UndoStack 에 현재 snapshot push.
+     * [undo] 와 대칭 — RedoStack 의 top snapshot pop + UndoStack 에 현재 snapshot push. snapshot 의
+     * [DocumentSnapshot.document] / [DocumentSnapshot.cursor] 로 forward하며, selection 은 그
+     * cursor 에서 collapsed 로 돌립니다.
      *
      * RedoStack 이 비어 있거나, [execute] 가 호출되어 RedoStack 이 비워진 상태에서는
      * [EditorResult.outcome] 이 [ExecutionOutcome.NoOp] 이고 입력 인자 그대로 반환됩니다.
+     *
+     * selection 을 복원하지 않고 collapsed 로 접는 근거는 [undo] KDoc 참조.
      *
      * @param currentDocument 현재 [Document] 인스턴스 (UndoStack snapshot push 용).
      * @param currentCursor 현재 [Cursor] (UndoStack snapshot push 용).
@@ -154,6 +163,20 @@ interface EditorEngine {
      * @return selection 영역의 [SelectionFragment] list (collapsed 면 empty list).
      */
     fun querySelectionBounds(document: Document, selection: Selection): List<SelectionFragment>
+
+    /**
+     * selection 범위의 plain text 추출 — 복사 등 텍스트 소비 시 호출.
+     *
+     * [selection] 이 [Selection.isCollapsed] 이면 빈 문자열을 반환합니다. cross-paragraph
+     * selection 은 문단 경계를 `"\n"` 으로 join 합니다.
+     *
+     * editor Spec §24.2 / §13.5(Inbound).
+     *
+     * @param document 현재 [Document] 인스턴스.
+     * @param selection 추출 대상 [Selection].
+     * @return selection 범위의 plain text (collapsed 면 `""`).
+     */
+    fun extractSelectedText(document: Document, selection: Selection): String
 
     /**
      * 사용자 좌표 → cursor 매핑 — 탭 / 클릭으로 cursor 이동 시 호출.

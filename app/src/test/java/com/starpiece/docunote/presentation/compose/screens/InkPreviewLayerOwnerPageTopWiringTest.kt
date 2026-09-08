@@ -23,6 +23,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
@@ -111,6 +112,11 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         //   Long 이 아니라 EditorCanvas 의 rememberAwaitingCommit(문서 버전 산술) 에서
         //   ClassCastException 을 낸다(실측).
         every { editorViewModel.documentVersion } returns MutableStateFlow(0L).asStateFlow()
+        // P111 — EditorInputLayer 손글씨 pre-gate 의 디버그 로그 분기가 이 레이어에 첫 VM
+        //   selection read 를 만든다(D19/D23=A). 위 documentVersion 과 같은 이유로 relaxed
+        //   mock 이 StateFlow<Selection> 반환을 유도하지 못한다. 이 클래스에서 pointer down 을
+        //   주입해 손글씨 갈래에 도달하는 케이스는 이 테스트뿐이라 여기에만 둔다.
+        every { editorViewModel.selection } returns MutableStateFlow(Selection.collapsed(cursor))
         val handwritingViewModel = HandwritingViewModel(editorViewModel)
 
         val delegate = ViewportManagerImpl()

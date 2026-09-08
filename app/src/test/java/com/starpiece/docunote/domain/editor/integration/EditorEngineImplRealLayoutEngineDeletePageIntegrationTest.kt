@@ -270,7 +270,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
 
     /**
      * (b) 경로 삭제 성공 후 `Undo` dispatch 시, 페이지 수·자식 chain·PageId·paragraph 구성이
-     * 삭제 직전 상태로 복원되고 cursor/selection 도 원본 그대로 복원된다.
+     * 삭제 직전 상태로 복원되고 cursor 도 원본 그대로 복원된다. selection 은 그 cursor 에서
+     * collapsed 로 복원된다 (삭제 직전 selection 이 이미 collapsed 였으므로 값은 동일).
      */
     @Test
     fun `T20b - 자식 승계 삭제 후 Undo 는 페이지 수 자식 chain PageId paragraph 를 복원한다`() {
@@ -303,7 +304,9 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         )
 
         assertThat(afterUndo.outcome).isEqualTo(ExecutionOutcome.Success)
-        // cursor / selection — 삭제 직전(원본) 값 그대로 복원 (스냅샷은 dispatch 직전 캡처).
+        // cursor — 삭제 직전(원본) 값 그대로 복원 (스냅샷은 dispatch 직전 캡처). selection 은
+        // 그 cursor 에서 collapsed 로 복원 (삭제 직전 selection 이 이미 collapsed 였으므로
+        // 값은 동일).
         assertThat(afterUndo.cursor).isEqualTo(cursor)
         assertThat(afterUndo.selection).isEqualTo(selection)
 

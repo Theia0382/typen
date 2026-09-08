@@ -22,6 +22,8 @@ import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.TransformState
@@ -31,6 +33,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -259,6 +262,13 @@ class ElementCreationAttributionTest : BaseTest() {
         handwritingViewModel: HandwritingViewModel,
         editorViewModel: EditorViewModel
     ) {
+        // P111 — EditorInputLayer 손글씨 pre-gate(:267 부근)가 이 레이어에 첫 VM selection
+        //   read 를 만든다(D19/D23=A, S36). relaxed mock 은 StateFlow<Selection> 반환을
+        //   스스로 유도하지 못하므로 여기서 명시 스텁한다.
+        val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
+        every { editorViewModel.selection } returns
+            MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))
+
         val viewportManager = ViewportManagerImpl()
         composeTestRule.setContent {
             val density = LocalDensity.current

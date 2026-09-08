@@ -88,8 +88,9 @@ private const val TAG = "EditorInputLayer"
  *
  * 위 두 path 가 가로채므로, 엔진 펌프에는 **Touch & !fingerAsPenEnabled** 입력만 도달한다. 즉
  * element 조작(tap-select / body-drag / handle-resize / handle-rotate / contextmenu / deselect)과
- * cursor 배치(tap) / 1-finger pan 판정만 엔진이 담당한다. element 위에 Stylus 가 내려오면 손글씨
- * pre-gate 가 우선하므로 element 조작은 Touch 전용이다.
+ * cursor 배치(tap) / long-press 단어 선택(`TextLongPress` → [EditorCommand.SelectWordAt]) /
+ * 1-finger pan 판정만 엔진이 담당한다. element 위에 Stylus 가 내려오면 손글씨 pre-gate 가 우선하므로
+ * element 조작은 Touch 전용이다.
  *
  * # 엔진 펌프 (Touch & !fingerAsPenEnabled)
  *
@@ -148,7 +149,9 @@ private const val TAG = "EditorInputLayer"
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — [runStrokePath] / [runEraserPath] 의
  *   startLiveStroke / continueLiveStroke / endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt /
  *   updateEraserCursor / clearEraserCursor 진입점.
- * @param editorViewModel [EditorViewModel] 인스턴스 — `TextTap` 의 [EditorCommand.MoveCursor] dispatch 진입점.
+ * @param editorViewModel [EditorViewModel] 인스턴스 — `TextTap` 의 [EditorCommand.MoveCursor] dispatch
+ *   진입점, `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch 진입점, 잉크 스트로크 시작(손글씨
+ *   pre-gate)·여백 tap 의 `EditorViewModel.collapseSelectionIfActive` 진입점.
  * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스 — content-pixel → page-local EMU
  *   변환의 SSoT 단일 위치 ([resolveHit] / 각 path 가 위임).
  * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda. outer Box (graphicsLayer
@@ -177,6 +180,13 @@ private const val TAG = "EditorInputLayer"
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `DpiConstants.densityToDpi(LocalDensity.current.density)`).
  * @param onTapDispatched `TextTap` 의 [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback
  *   (호출자가 invisible BasicTextField 포커스 / IME 표시 수행). default `{}` (IME 활성화 0).
+ * @param onTextSelectionDispatching `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch **직전**
+ *   호출되는 callback(호출자가 IME composing 확정 수행 — focus 요청·키보드 show/hide 는 하지 않는다).
+ *   default `{}`.
+ * @param onTextSelectionDispatched `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch **직후**
+ *   호출되는 callback(호출자가 IME buffer reset 수행 — 다음 IME diff 가 stale `oldText` 를 기준으로
+ *   산출되는 손상을 막는다). hit miss(`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지
+ *   않는다) 시에는 dispatch 자체가 없으므로 호출되지 않는다. default `{}`.
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — [InputMode.ShapeDrawing] pre-gate 의 [runShapePath]
  *   startDrawing / updateDrawing / commitShape / cancelDrawing 진입점. nullable + default null —
  *   인자 생략 시 ShapeDrawing pre-gate 진입 0 (defensive guard).
@@ -189,6 +199,7 @@ private const val TAG = "EditorInputLayer"
  * @see HandwritingViewModel
  * @see ShapeViewModel
  * @see EditorCommand.MoveCursor
+ * @see EditorCommand.SelectWordAt
  * @see InputCoordinateResolver.contentPixelToPageLocalEMU
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
  */
@@ -206,6 +217,8 @@ fun EditorInputLayer(
     transformOriginScreenYProvider: () -> Float = { 0f },
     dpi: Float,
     onTapDispatched: () -> Unit = {},
+    onTextSelectionDispatching: () -> Unit = {},
+    onTextSelectionDispatched: () -> Unit = {},
     onViewportTransform: (TransformState) -> Unit = {},
     viewportCalculator: ViewportCalculator? = null,
     viewportSizeProvider: () -> IntSize = { IntSize.Zero },
@@ -253,6 +266,14 @@ fun EditorInputLayer(
                         pointerKind == PointerKind.Eraser ||
                         (pointerKind == PointerKind.Touch && fingerAsPenEnabled)
                     if (isHandwriting) {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                TAG,
+                                "selLifecycle trigger=stroke inputMode=${inputMode.displayName()} pointerKind=$pointerKind " +
+                                    "penType=${penConfig.penType} collapsedBefore=${editorViewModel.selection.value.isCollapsed}"
+                            )
+                        }
+                        editorViewModel.collapseSelectionIfActive()
                         firstDown.consume()
                         runStrokePath(
                             firstDown = firstDown,
@@ -357,6 +378,8 @@ fun EditorInputLayer(
                         transformOriginScreenYProvider = transformOriginScreenYProvider,
                         dpi = dpi,
                         onTapDispatched = onTapDispatched,
+                        onTextSelectionDispatching = {},
+                        onTextSelectionDispatched = {},
                         onViewportTransform = onViewportTransform,
                         viewportCalculator = viewportCalculator,
                         viewportSizeProvider = viewportSizeProvider,
@@ -421,6 +444,8 @@ fun EditorInputLayer(
                                 transformOriginScreenYProvider = transformOriginScreenYProvider,
                                 dpi = dpi,
                                 onTapDispatched = onTapDispatched,
+                                onTextSelectionDispatching = onTextSelectionDispatching,
+                                onTextSelectionDispatched = onTextSelectionDispatched,
                                 onViewportTransform = onViewportTransform,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
@@ -503,7 +528,8 @@ internal class ElementManipulationSession {
  *    (grabbedHandle null).
  * 4. first-select body 판정 — 미선택 element 첫 tap. [ElementControllerSet.resolve] 의 hit
  *    (단, select 람다 미실행). body hit → [HitTarget.Element] (grabbedHandle null).
- * 5. element miss + 선택 존재 — page hit 성공. "빈 영역 탭 = 해제 의도" 로 [HitTarget.Empty].
+ * 5. element miss + 선택 존재 — page hit 성공. element 해제 의도 + 텍스트 처분 대상이므로
+ *    [HitTarget.TextWithElementSelected].
  * 6. element miss + 선택 없음 — cursor 배치 가능 영역이므로 [HitTarget.Text].
  *
  * 핸들 판정(step1)을 page-local 변환(step2) 앞으로 둔 이유는, page-local 변환이 page clamp 로 page 밖
@@ -598,15 +624,16 @@ internal fun resolveHit(
             return HitTarget.Element(resolution.element.id, null, firstHit.toGrabBase())
         }
 
-        // 5. element miss — page hit 성공. 선택된 element 가 존재하면 "빈 영역 탭 = 선택 해제"
-        //    의도이므로 Empty 로 산출한다(엔진이 Empty→Deselect 전이). 부작용 0 유지 — 실제
-        //    deselect/커서이동 합성은 executeActions Deselect 분기 시점. 선택 존재 판정은
-        //    selectedElement.value 로 한다(step1 resolveSelfHandle 은 selectedId.value 로 guard —
-        //    둘 다 동일 선택 상태의 다른 view, 추가 의존 0).
+        // 5. element miss — page hit 성공. 선택된 element 가 존재하면 element 해제 + 텍스트
+        //    처분(단어 선택/caret 배치) 둘 다 필요하므로 TextWithElementSelected 로 산출한다
+        //    (엔진이 Timeout 에서 [ElementDeselect, TextLongPress] 2액션, PointerUp 에서
+        //    Deselect 로 전이). 부작용 0 유지 — 실제 deselect/텍스트 처분 합성은 executeActions
+        //    시점. 선택 존재 판정은 selectedElement.value 로 한다(step1 resolveSelfHandle 은
+        //    selectedId.value 로 guard — 둘 다 동일 선택 상태의 다른 view, 추가 의존 0).
         val hasSelection = elementControllers.shapeController.selectedElement.value != null ||
             elementControllers.imageController.selectedElement.value != null
         if (hasSelection) {
-            return HitTarget.Empty
+            return HitTarget.TextWithElementSelected
         }
     }
 
@@ -814,6 +841,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             transformOriginScreenYProvider = transformOriginScreenYProvider,
             dpi = dpi,
             onTapDispatched = onTapDispatched,
+            onTextSelectionDispatching = {},
+            onTextSelectionDispatched = {},
             onViewportTransform = onViewportTransform,
             viewportCalculator = viewportCalculator,
             viewportSizeProvider = viewportSizeProvider,
@@ -834,7 +863,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
 /**
  * Stylus / Eraser / Touch + fingerAsPenEnabled 입력의 손글씨 stroke 본문.
  *
- * InkInputLayer 가 손글씨 stroke 본문을 흡수하며, ERASER 는 per-frame
+ * EditorInputLayer(stroke 경로) 가 손글씨 stroke 본문을 흡수하며, ERASER 는 per-frame
  * eraseStrokeElementsAt 로 결선한다.
  *
  * # 본문 흡수 path — PEN / PRESSURE_PEN / HIGHLIGHTER
@@ -1292,7 +1321,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 /**
  * Touch + Switch OFF + InputMode.TextInput 입력의 cursor placement tap 본문.
  *
- * TapToMoveCursorLayer 가 흡수한다.
+ * EditorInputLayer(tap 경로) 가 흡수한다.
  *
  * # 본문 흡수 path
  *
@@ -1410,7 +1439,11 @@ private suspend fun AwaitPointerEventScope.runTapPath(
 /**
  * Touch tap 의 content pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
- * TapToMoveCursorLayer.dispatchTapAtContentPixel 가 흡수한다.
+ * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖(hit == null) tap 은 [EditorCommand.MoveCursor]
+ * 를 dispatch 하지 않는 대신 [EditorViewModel.collapseSelectionIfActive] 를 호출해 비-collapsed
+ * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거한다(여백 tap = 소거 트리거).
+ *
+ * `internal` — [dispatchSelectWordAtContentPixel] 과 같은 이유로 테스트가 직접 호출한다.
  *
  * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
  *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
@@ -1439,9 +1472,10 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  * @param pointerType 호출부의 `PointerInputChange.type` — 실제 tap 을 발생시킨 포인터 종류
  *   (Touch / Stylus / Eraser 등). debug 로그에만 소비되며 dispatch 되는 [EditorCommand.MoveCursor]
  *   자체는 포인터 종류를 구분하지 않는다.
- * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
+ * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback. hit miss
+ *   (`PageLocalHit` null) 시에는 [EditorCommand.MoveCursor] dispatch 자체가 없으므로 호출되지 않는다.
  */
-private fun dispatchTapAtContentPixel(
+internal fun dispatchTapAtContentPixel(
     documentProvider: () -> Document,
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -1464,14 +1498,16 @@ private fun dispatchTapAtContentPixel(
         transformOriginScreenYProvider = transformOriginScreenYProvider
     )
 
-    // 정합 — 빈 영역 tap (hit == null) 은 dispatch 0.
+    // 정합 — 빈 영역 tap (hit == null) 은 MoveCursor dispatch 0, 대신 비-collapsed 선택·텍스트
+    // 컨텍스트 메뉴 신호를 조건 없이 소거한다(여백 tap 을 소거 트리거로 결선).
     if (hit == null) {
         if (BuildConfig.DEBUG) {
             Log.d(
                 TAG,
-                "tap ignored: no PageLocalHit at content ($contentX, $contentY)"
+                "tap ignored: no PageLocalHit at content ($contentX, $contentY) — selLifecycle trigger=marginTap collapseIfActive"
             )
         }
+        editorViewModel.collapseSelectionIfActive()
         return
     }
 
@@ -1495,6 +1531,89 @@ private fun dispatchTapAtContentPixel(
 
     // onTapDispatched callback 호출.
     onTapDispatched()
+}
+
+/**
+ * 텍스트 영역 long-press 의 content pixel 좌표를 page-local EMU 로 변환하고
+ * [EditorCommand.SelectWordAt] dispatch + [onDispatched] callback 호출의 본문을 분리한다.
+ * `internal` — [executeElementContextMenu] 와 같은 이유로 테스트가 직접 호출한다.
+ *
+ * [dispatchTapAtContentPixel] 과 동형이나, 커서 이동이 아닌 단어 선택 명령을 dispatch 하고
+ * `onTapDispatched` 를 호출하지 않는다 — long-press 는 focus 요청·키보드 show/hide 를 하지
+ * 않는다(포인터 종류 무관).
+ *
+ * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
+ *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
+ * @param editorViewModel [EditorViewModel] 인스턴스.
+ * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
+ * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (fresh read 로
+ *   closure stale capture 를 차단).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels 의
+ *   fresh read lambda.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels 의
+ *   fresh read lambda.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ * @param contentX long-press 의 content space x (px).
+ * @param contentY long-press 의 content space y (px).
+ * @param pointerType 호출부의 `PointerInputChange.type`. debug 로그에만 소비된다.
+ * @param onDispatched [EditorCommand.SelectWordAt] dispatch 직후 호출되는 callback. hit miss
+ *   (`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지 않는다) 시에는 dispatch 자체가
+ *   없으므로 호출되지 않는다.
+ */
+internal fun dispatchSelectWordAtContentPixel(
+    documentProvider: () -> Document,
+    editorViewModel: EditorViewModel,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float,
+    contentX: Float,
+    contentY: Float,
+    pointerType: PointerType,
+    onDispatched: () -> Unit
+) {
+    val hit: PageLocalHit? = inputCoordinateResolver.contentPixelToPageLocalEMU(
+        document = documentProvider(),
+        contentX = contentX,
+        contentY = contentY,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    )
+
+    // 방어적 guard — 실 경로에서는 down 시점 resolveHit 이 hit 성립을 이미 보장하므로(page 밖은
+    // HitTarget.Empty 로 산출되어 TextLongPress 자체가 발화하지 않는다) 이 분기에 도달하지 않는다.
+    // down 시점과 timeout 시점 사이의 이론적 불일치에 대비한 방어적 분기.
+    if (hit == null) {
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "long-press ignored: no PageLocalHit at content ($contentX, $contentY)"
+            )
+        }
+        return
+    }
+
+    // EditorCommand.SelectWordAt dispatch.
+    editorViewModel.dispatch(
+        EditorCommand.SelectWordAt(
+            pageId = hit.pageId,
+            pointPageLocal = hit.point
+        )
+    )
+
+    if (BuildConfig.DEBUG) {
+        Log.d(
+            TAG,
+            "SelectWordAt dispatched: PointerType=$pointerType, pageId=${hit.pageId.raw}, " +
+                "pageLocalEMU=(${hit.point.x}, ${hit.point.y})"
+        )
+    }
+
+    // onDispatched callback 호출.
+    onDispatched()
 }
 
 /**
@@ -1714,8 +1833,9 @@ private suspend fun AwaitPointerEventScope.runShapePath(
  *   `ViewportTransform` 이 입력을 consume 한다(2-finger 흡수).
  * - `Deselect` → deselectAll + `dispatchTapAtContentPixel`(해제 + 커서이동) → consume
  *   (`TextTap` 과 동일하게 실효 커서 배치를 확정).
- * - `ElementTap` / `ElementContextMenu` / `TextLongPress` / `None` → consume 0
- *   (선택 신호 / 종료 신호).
+ * - `ElementContextMenu` / `TextLongPress` / `ElementDeselect` → 실행(신호 emit / `SelectWordAt`
+ *   dispatch / 해제) 후 consume 0.
+ * - `ElementTap` / `None` → consume 0 (선택 신호 / 종료 신호).
  *
  * # 좌표 비대칭 (진행 좌표 = raw px / grab base = EMU)
  *
@@ -1742,6 +1862,8 @@ private fun executeActions(
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     onTapDispatched: () -> Unit,
+    onTextSelectionDispatching: () -> Unit,
+    onTextSelectionDispatched: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
@@ -1811,13 +1933,24 @@ private fun executeActions(
                 }
             }
 
+            is GestureAction.ElementDeselect -> {
+                // long-press 보조 액션 — 해제만. 커서 이동은 동반하지 않는다(Deselect 와 구분).
+                // VM hook 경유(deselectAll) — raw controller.deselect() 직접 호출 금지(crop 커밋·스타일 복원 누락).
+                elementControllers?.deselectAll()
+                // consume 0 — Timeout 경로의 change 는 down 이며 제스처가 이미 종료(TextLongPress·ElementContextMenu 와 동형).
+            }
+
             is GestureAction.Deselect -> {
-                // 해제 + 커서이동 — 빈 영역 탭 시 선택을 해제하고 동시에 그 위치로 텍스트 커서를
-                // 이동한다. Deselect(GestureAction.kt) 는 좌표 미보유 data object 이므로 up 위치
-                // (change.position, PointerUp 의 content-pixel) 를 좌표원으로 사용한다. 이 up-position
-                // 은 엔진이 TextTap 에 baking 하는 event.pos 와 동일하므로 TextTap 경로와 좌표원 정합.
-                // dispatchTapAtContentPixel 은 page 밖(hit==null) 시 dispatch 0 가드를 보유하므로
-                // page 밖 Empty 는 자연히 커서이동 생략(해제만 수행).
+                // 해제 + 커서이동 — 이 액션은 두 생산자에서 온다: Empty(page 밖·2-finger 프레임
+                // baking, PointerUp) + TextWithElementSelected(page 안·element 선택, long-press
+                // 로 번지기 전 손을 뗀 tap, PointerUp). 두 갈래 모두 선택을 해제하고 동시에 그
+                // 위치로 텍스트 커서를 이동한다. Deselect(GestureAction.kt) 는 좌표 미보유 data
+                // object 이므로 up 위치 (change.position, PointerUp 의 content-pixel) 를 좌표원으로
+                // 사용한다. 이 up-position 은 엔진이 TextTap 에 baking 하는 event.pos 와 동일하므로
+                // TextTap 경로와 좌표원 정합.
+                // dispatchTapAtContentPixel 은 page 밖(hit==null) 시 MoveCursor dispatch 는 0 이지만
+                // 조건 없이 collapseSelectionIfActive() 를 호출하므로, page 밖 Empty 는
+                // 해제(element) + 텍스트 선택·메뉴 소거(collapse) 가 한 탭에 함께 성립한다.
                 elementControllers?.deselectAll()
                 dispatchTapAtContentPixel(
                     documentProvider = documentProvider,
@@ -1854,7 +1987,22 @@ private fun executeActions(
             }
 
             is GestureAction.TextLongPress -> {
-                // 신호 자리 — 동작은 별도 Story (consume 0).
+                onTextSelectionDispatching()
+                dispatchSelectWordAtContentPixel(
+                    documentProvider = documentProvider,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = inputCoordinateResolver,
+                    transformStateProvider = transformStateProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
+                    dpi = dpi,
+                    contentX = action.pos.x,
+                    contentY = action.pos.y,
+                    pointerType = change.type,
+                    onDispatched = onTextSelectionDispatched
+                )
+                // consume 0 — timeout 경로의 change 는 down 이며 제스처가 이미 종료된다
+                //   (ElementContextMenu 와 동형).
             }
 
             // ── Viewport — 단일 레이어 합류 (1-finger pan + 2-finger zoom + pan) ─────────

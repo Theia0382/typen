@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 import android.view.View
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,12 +28,14 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
+import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -898,7 +901,215 @@ class CaretFollowScrollGuardTest : BaseTest() {
         ).that(widthAfter.toDouble()).isWithin(1.0).of(widthBefore.toDouble())
     }
 
+    // ============================================================
+    // L16 / L17 — DOCUNOTE-242 병합 시점 교차 결함 (D26 / D27)
+    // ============================================================
+
+    /**
+     * L16 (D26=A) — **long-press 로 놓은 커서도 포인터 배치**이므로 추종 트리거 집합에서 제외된다
+     * (renderer Spec §20.1, ADR-0071 — 정의는 "화면을 직접 찍어(**탭·long-press**) 커서를 놓는
+     * 경로").
+     *
+     * # 이 leg 이 필요한 이유 (병합 교차 결함)
+     *
+     * DOCUNOTE-252 는 포인터 배치 마크를 `onTapDispatched` 래핑에서만 세웠고, DOCUNOTE-242 의
+     * long-press 경로는 `onTapDispatched` 를 호출하지 않는다(`dispatchSelectWordAtContentPixel` 은
+     * `onTextSelectionDispatching`/`onTextSelectionDispatched` 만 호출하며, 242 의 `TextLongPress`
+     * 라우팅 가드가 "`onTapDispatched` 0 회"를 명시 단언한다). 그런데 `SelectWordAt` 은 커서를
+     * 이동시키므로(`WordSelected` 면 단어 끝, `WordAbsentCaretPlaced` 면 hit 지점) 마크 없이는
+     * `caretFollowKey` 가 바뀌어 추종이 발화한다. 두 브랜치 어느 쪽 단독으로도 성립하지 않는
+     * 병합 산물이다.
+     *
+     * # 판별력 — D27(규칙 7)이 이 leg 을 가리지 않게 하는 장치
+     *
+     * 선택이 **비어 있지 않으면** 규칙 7(L17)이 먼저 억제해 이 leg 이 D26 무결선에서도 GREEN 이
+     * 되는 위장이 성립한다. 그래서 **글자 밖 지점**을 겨눠 `WordAbsentCaretPlaced`(선택 collapsed)
+     * 로 귀결시키고, 그 사실을 전제 단언으로 봉인한다 — collapsed 면 `selectionFragments` 가 비어
+     * 규칙 7 이 발화할 수 없으므로 남는 억제 경로는 규칙 3(마크)뿐이다.
+     *
+     * # 무동작이 vacuous 가 아님을 세우는 전제
+     *
+     * "움직이지 않았다"는 밴드가 애초에 여백 밴드 안이면 자명하게 참이다. 그래서 long-press 가
+     * 놓은 caret 의 추종 목표 offsetY(§2.2 산식 — 검증 대상 함수 미호출, 실 LayoutEngine 재질의
+     * 결과만 사용)를 손계산해 **0 보다 크다**(= 추종이 결선됐다면 화면이 실제로 움직였을 밴드)를
+     * 먼저 단언한다.
+     */
+    @Test
+    fun `L16 D26 long-press 포인터 제외`() {
+        val document = PageNavigationGuardHarness.buildOverflowingDocument()
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page0 = editorViewModel.document.value.pages[0] as PermanentPage
+        assertWithMessage(
+            "전제 — buildOverflowingDocument 가 오버플로 자식을 만들지 못했다(자식 수=" +
+                "${page0.ephemeralPageIds.size})"
+        ).that(page0.ephemeralPageIds).isNotEmpty()
+
+        val rootYBefore = contentAnchorRootY()
+        assertWithMessage("전제 — 초기 배치가 top-pinned 이 아니다(rootY=$rootYBefore)")
+            .that(rootYBefore.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        val cursorBefore = editorViewModel.cursor.value
+
+        // 화면 하단 경계 근접 long-press.
+        //   x 기준은 L9 탭 반과 같은 `viewportRect.left` 다 — 입력 좌표 해상은
+        //   [com.starpiece.docunote.presentation.rendering.InputCoordinateResolver] 의 pivot 기반
+        //   역변환이라 CONTENT_ANCHOR 의 root x(그리기 원점)와 기준이 다르다. 실측으로 확인한
+        //   유효 사상은 page-local x = `rootX − viewportRect.left` 다(anchorX=380 기준으로 잡은
+        //   지점은 page hit 자체에 실패했다).
+        //   폭 비율 0.9 는 단락 텍스트("lineN", 5~6자)의 오른쪽 끝을 지난 본문 빈 공간을 겨눈다 —
+        //   L9 의 0.5 지점은 실측상 글자 위(`WordSelected`)라 규칙 7 이 이 leg 을 가려버린다.
+        //   아래 두 전제 단언이 "글자 밖 · 선택 collapsed" 를 봉인한다.
+        val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX * 0.9f
+        val touchY = viewportRect.top + viewportRect.height - 2f
+        composeTestRule.onRoot().performTouchInput { down(Offset(touchX, touchY)) }
+        composeTestRule.mainClock.advanceTimeBy(longPressTimeoutMillis + 200L)
+        composeTestRule.waitForIdle()
+
+        val outcome = editorViewModel.lastOutcome.value
+        assertWithMessage(
+            "전제(판별력) — 글자 밖 long-press 가 WordAbsentCaretPlaced 로 귀결돼야 규칙 7(D27)이" +
+                " 이 leg 을 가리지 않는다. 실측 outcome=$outcome"
+        ).that(outcome).isEqualTo(ExecutionOutcome.WordAbsentCaretPlaced)
+        assertWithMessage("전제(판별력) — 선택이 collapsed 여야 규칙 7 이 발화할 수 없다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+
+        val cursorAfter = editorViewModel.cursor.value
+        assertWithMessage("전제 — long-press 가 커서를 이동시키지 못했다(NoOp)")
+            .that(cursorAfter).isNotEqualTo(cursorBefore)
+
+        // 판별력 전제 — 추종이 결선됐다면 실제로 움직였을 밴드인지 손계산으로 확인한다.
+        val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
+        val pageTop = pageTopPx(editorViewModel.document.value, caret.pageId)
+        val pR = 0.04f * viewportRect.height
+        val wouldFollowOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        assertWithMessage(
+            "전제(판별력) — long-press 가 놓은 caret 의 추종 목표 offsetY($wouldFollowOffsetY) 가 0" +
+                " 이하다. 밴드가 여백 밴드 안이면 '움직이지 않았다' 가 자명하게 참이라 이 leg 이" +
+                " 판별력을 잃는다(rect.top=${caret.rect.top}, rect.bottom=${caret.rect.bottom})"
+        ).that(wouldFollowOffsetY).isGreaterThan(1f)
+
+        val rootYAfter = contentAnchorRootY()
+        assertWithMessage(
+            "L16 D26=A — long-press 커서 배치가 추종을 발화시켰다(renderer Spec §20.1 포인터 배치" +
+                " 제외 위반). rootY 전=$rootYBefore, 후=$rootYAfter, 미제외 시 기대=" +
+                "${viewportRect.top - wouldFollowOffsetY}"
+        ).that(rootYAfter.toDouble()).isWithin(1.0).of(rootYBefore.toDouble())
+    }
+
+    /**
+     * L17 (D27=A) — **선택이 활성인 프레임에서는 추종하지 않는다**(방침 13, renderer Spec §20.4
+     * 무동작 규칙 ⑦).
+     *
+     * # 이 leg 이 필요한 이유 (병합 교차 결함)
+     *
+     * DOCUNOTE-242 의 P20 게이트가 비-collapsed 선택 하이라이트 표시 중 caret 을 그리지 않으므로,
+     * 그 프레임의 추종은 **보이지 않는 caret** 을 향해 화면을 옮긴다. 억제 조건을
+     * `selectionFragments.isEmpty()` 의 여집합으로 두어 caret 비표시 조건과 정확히 동연이 되게
+     * 한다(같은 값에서 파생 — 상관이 아니라 동일).
+     *
+     * # 오라클 쌍
+     *
+     * - 억제 반: 마지막 단락 전체를 선택(비-collapsed)한 채 커서를 그 끝에 둔다 → 하이라이트 표시
+     *   ∧ caret 비표시(P20 성립 = 규칙 7 전제 성립)를 노드로 확인하고, 추종 목표가 0 보다 큰데도
+     *   rootY 가 top-pinned 그대로임을 단언한다.
+     * - 대조 반: **같은 커서**를 collapsed 선택으로 다시 주입하면 추종해야 한다. 선택만 바꾸면
+     *   `caretFollowKey` 가 불변이라 effect 가 재시작하지 않으므로(키에 selection 이 없다),
+     *   L9 와 동형으로 첫 단락 커서를 중간 주입해 키를 떼어놓은 뒤 되돌린다 — 그 중간 주입은
+     *   top-pinned 상단 여백 흡수(CLAMP-FREE (ii))라 rootY 를 흔들지 않으며, 그 사실도 단언한다.
+     */
+    @Test
+    fun `L17 D27 선택 활성 프레임 추종 억제`() {
+        val document = PageNavigationGuardHarness.buildOverflowingDocument()
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val loaded = editorViewModel.document.value
+        val page0 = loaded.pages[0] as PermanentPage
+        assertWithMessage(
+            "전제 — buildOverflowingDocument 가 오버플로 자식을 만들지 못했다(자식 수=" +
+                "${page0.ephemeralPageIds.size})"
+        ).that(page0.ephemeralPageIds).isNotEmpty()
+
+        val rootYTopPinned = contentAnchorRootY()
+        assertWithMessage("전제 — 초기 배치가 top-pinned 이 아니다(rootY=$rootYTopPinned)")
+            .that(rootYTopPinned.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        val paragraphs = page0.flow.paragraphs
+        val firstParagraph = paragraphs.first()
+        val lastParagraph = paragraphs.last()
+        val lastLength = lastParagraph.textLength()
+        assertWithMessage("전제 — 마지막 단락이 비어 있어 비-collapsed 선택을 만들 수 없다")
+            .that(lastLength).isGreaterThan(0)
+
+        val targetCursor = Cursor(lastParagraph.id, lastLength)
+        val anchorCursor = Cursor(lastParagraph.id, 0)
+
+        // ── 억제 반 — 마지막 단락 전체 선택(비-collapsed) + 커서는 그 끝.
+        editorViewModel.setDocument(loaded, targetCursor, Selection(anchor = anchorCursor, focus = targetCursor))
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("전제(규칙 7) — 선택 하이라이트가 표시돼야 한다")
+            .that(
+                composeTestRule.onAllNodesWithTag(SelectionLayerTestTags.SELECTION_CANVAS)
+                    .fetchSemanticsNodes()
+            ).isNotEmpty()
+        assertWithMessage("전제(규칙 7 = P20 caret 비표시와 동연) — caret 이 표시되면 안 된다")
+            .that(
+                composeTestRule.onAllNodesWithTag(CursorLayerTestTags.CARET_CANVAS)
+                    .fetchSemanticsNodes()
+            ).isEmpty()
+
+        val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
+        val pageTop = pageTopPx(editorViewModel.document.value, caret.pageId)
+        val pR = 0.04f * viewportRect.height
+        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        assertWithMessage(
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 0 이하다. 밴드가 여백 밴드 안이면" +
+                " 억제 반이 자명하게 참이 된다(rect.top=${caret.rect.top}, rect.bottom=" +
+                "${caret.rect.bottom})"
+        ).that(expectedOffsetY).isGreaterThan(1f)
+
+        val rootYWhileSelected = contentAnchorRootY()
+        assertWithMessage(
+            "L17 D27=A 억제 반 — 선택 활성 프레임(caret 비표시)에서 추종이 발화했다. rootY 기대=" +
+                "$rootYTopPinned, 실측=$rootYWhileSelected, 미억제 시 기대=" +
+                "${viewportRect.top - expectedOffsetY}"
+        ).that(rootYWhileSelected.toDouble()).isWithin(1.0).of(rootYTopPinned.toDouble())
+
+        // ── 대조 반 — 같은 커서를 collapsed 로 되돌리면 추종해야 한다.
+        //    선택만 바꾸면 caretFollowKey 가 불변(키에 selection 없음)이라 effect 가 재시작하지
+        //    않는다 → L9 와 동형으로 첫 단락 커서를 중간 주입해 키를 떼어놓는다.
+        val firstCursor = Cursor(firstParagraph.id, 0)
+        editorViewModel.setDocument(loaded, firstCursor, Selection.collapsed(firstCursor))
+        composeTestRule.waitForIdle()
+        assertWithMessage(
+            "전제 — 중간 재설정(첫 단락 커서)이 top-pinned 을 흔들었다(rootY=${contentAnchorRootY()})"
+        ).that(contentAnchorRootY().toDouble()).isWithin(1.0).of(rootYTopPinned.toDouble())
+
+        editorViewModel.setDocument(loaded, targetCursor, Selection.collapsed(targetCursor))
+        composeTestRule.waitForIdle()
+
+        val expectedRootY = viewportRect.top - expectedOffsetY
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "L17 D27=A 대조 반 — 같은 커서라도 선택이 collapsed 면 추종해야 한다(기대 rootY=" +
+                "$expectedRootY, 실측=$actualRootY)"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+    }
+
     private companion object {
+        /** L16 실 long-press 가상시간 경과분 — 242 의 종단 가드와 동형 산식. */
+        private val longPressTimeoutMillis: Long =
+            android.view.ViewConfiguration.getLongPressTimeout().toLong()
+
         /**
          * fitScale=1 유지 상한(실측 viewportH 1216 · MARGIN_FACTOR 0.92 · PAGE_HEIGHT_PX 900
          * 기준 여유 237px) 안에서 선택 — [WindowInsetsInjectionProbeTest]/
