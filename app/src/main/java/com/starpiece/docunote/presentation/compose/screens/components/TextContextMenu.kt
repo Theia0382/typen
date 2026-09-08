@@ -25,7 +25,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
  * 텍스트 selection / caret 위에 떠오르는 floating context menu.
  *
  * [AnchoredContextMenuPopup] 공용 골격 위에 `actions` 로 주입된 항목(잘라내기 / 복사 / 붙여넣기 /
- * 삭제)을 수직 스택으로 노출한다. 항목의 실행 가능 여부는 [isActionEnabled] 술어가 결정한다 — 붙여넣기 가능한
+ * 전체 선택 / 삭제)을 수직 스택으로 노출한다. 항목의 실행 가능 여부는 [isActionEnabled] 술어가 결정한다 — 붙여넣기 가능한
  * 텍스트 클립이 host 에 없을 때(host 술어 판정, 산식은 호출부 소관) 붙여넣기 항목을 목록에서
  * 제거하지 않고 **흐리게 표시 + 탭 무시**로 처분하는 정책(붙여넣기 항목은 언제나 노출) 때문에,
  * "노출할 항목" 과 "실행 가능한 항목" 이 분리된다. 항목을 제거하는 대신 비활성화하는 이유: 클립보드가

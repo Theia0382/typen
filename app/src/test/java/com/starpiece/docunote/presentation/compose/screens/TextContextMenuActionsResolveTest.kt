@@ -46,18 +46,24 @@ class TextContextMenuActionsResolveTest {
     fun `Cut is always enabled`() {
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Cut, canPaste = true, canSelectAll = true)).isTrue()
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Cut, canPaste = false, canSelectAll = false)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Cut, canPaste = true, canSelectAll = false)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Cut, canPaste = false, canSelectAll = true)).isTrue()
     }
 
     @Test
     fun `Copy is always enabled`() {
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Copy, canPaste = true, canSelectAll = true)).isTrue()
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Copy, canPaste = false, canSelectAll = false)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Copy, canPaste = true, canSelectAll = false)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Copy, canPaste = false, canSelectAll = true)).isTrue()
     }
 
     @Test
     fun `Paste enabled state mirrors canPaste`() {
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Paste, canPaste = true, canSelectAll = false)).isTrue()
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Paste, canPaste = false, canSelectAll = false)).isFalse()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Paste, canPaste = true, canSelectAll = true)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Paste, canPaste = false, canSelectAll = true)).isFalse()
     }
 
     /**
@@ -75,6 +81,8 @@ class TextContextMenuActionsResolveTest {
     fun `Delete is always enabled`() {
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Delete, canPaste = true, canSelectAll = true)).isTrue()
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Delete, canPaste = false, canSelectAll = false)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Delete, canPaste = true, canSelectAll = false)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Delete, canPaste = false, canSelectAll = true)).isTrue()
     }
 
     /**

@@ -326,10 +326,12 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   도달). **편집형 양보(claim) 보유자가 focus 를 쥔 상태([isEditableFieldFocused])면 전 키를
  *   pass-through**한다(dispatch/composing 부수효과 0) — 그 필드 자신의 InputConnection·내장
  *   KeyMapping 이 편집을 처리한다. 그렇지 않으면 현행 문서 편집 라우팅이 적용된다 — bare
- *   방향키/Enter/Backspace/Delete/Home/End 는 EditorCommand dispatch + consume(true), bare Page Up/Down 은
- *   뷰포트 전용 페이지 전환(consume(true) 이되 EditorCommand 비생성 — D6=A), Ctrl+Z/Y 는
- *   Undo/Redo, Ctrl+Home/End 는 첫/마지막 페이지 전환(동일하게 EditorCommand 비생성),
- *   Ctrl+X/C/V 는 클립보드 host 위임, Ctrl+A 는 표시 페이지 텍스트 전체 선택
+ *   방향키/Home/End 는 shift 여부로 MoveCursor 또는 ExtendSelection dispatch + consume(true)
+ *   (D4=A), bare Enter/Backspace/Delete 는 shift 무관 EditorCommand dispatch + consume(true),
+ *   bare Page Up/Down 은 뷰포트 전용 페이지 전환(consume(true) 이되 EditorCommand 비생성 —
+ *   D6=A), Ctrl+Z/Y 는 Undo/Redo, Ctrl+Home/End 는 첫/마지막 페이지 전환(동일하게
+ *   EditorCommand 비생성), Ctrl+X/C/V 및 `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키는 클립보드
+ *   host 위임(D3=A), Ctrl+A 는 표시 페이지 텍스트 전체 선택
  *   (`EditorCommand.SelectPageText` dispatch), 그 외 Ctrl 조합은 no-op swallow(consume),
  *   **문자 키는 조상 Box 에서 소비하지
  *   않고(false return) focus 자손 BasicTextField 의 InputConnection 으로 위임**하여 한글 IME
@@ -2216,8 +2218,8 @@ internal fun handleEditorPreviewKey(
                 onPageNavigate(PageNavRequest.LAST_PAGE)
                 true
             }
-            // Undo/Redo/JumpFirstPage/JumpLastPage 로 귀착하지 않는 문서 편집 상태의 모든 Ctrl
-            //   조합 — 소비만(no-op swallow).
+            // Undo/Redo/Cut/Copy/Paste/SelectAll/JumpFirstPage/JumpLastPage 로 귀착하지 않는
+            //   문서 편집 상태의 모든 Ctrl 조합 — 소비만(no-op swallow).
             CtrlShortcutAction.Consume -> true
             // 편집형 양보 claim 보유자가 focus 를 쥔 상태 — 부수효과 0 으로 pass-through.
             CtrlShortcutAction.PassThrough -> false

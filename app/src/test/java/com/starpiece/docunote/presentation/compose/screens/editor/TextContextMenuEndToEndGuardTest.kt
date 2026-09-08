@@ -61,7 +61,9 @@ import org.robolectric.annotation.Config
  *
  * AC2(메뉴 표시) 의 종단 조립·오라클을 [PageNavigationGuardHarness.hostEditor] 로 실 화면
  * 호스팅 위에서 확인하고([RecordingTextClipboardHost] 로 host 액션 dispatch 를 직접 관측),
- * D8=B(텍스트/element 메뉴 상호배제) 게이트를 `E2E-X1` 케이스로 봉인한다.
+ * D8=B(텍스트/element 메뉴 상호배제) 게이트를 `E2E-X1` 케이스로 봉인한다. 메뉴와 무관한 키
+ * 사슬 종단(E2E-S8 — 실 키 이벤트 주입 → [EditorCommand.ExtendSelection])도 이 클래스가
+ * 함께 지킨다.
  *
  * # 신호 수립 사다리 — A 로 후퇴 (B0/B 불성립, 실측 채록)
  *

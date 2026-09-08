@@ -5,7 +5,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 텍스트 클립보드 결선(잘라내기 · 복사 · 붙여넣기 · 삭제) **결선 좌표** 소스 드리프트 게이트 —
+ * 텍스트 클립보드 결선(잘라내기 · 복사 · 붙여넣기 · 전체 선택 · 삭제) **결선 좌표** 소스 드리프트
+ * 게이트 —
  * `EditorScreen` 의 필수 인자화 · 메뉴 액션 hub · `EditorCanvas` 로의 하향 전달 · `EditorScreenHost`
  * 의 host seam 결선이 실제로 소스에 존재하는지를 자동 증거로 닫는다(선례
  * `EditorPauseCollapseWiringSourceGateTest` 의 3요소 — 구조적 정규식 · 본문 들여쓰기 앵커 ·
@@ -25,16 +26,16 @@ import java.io.File
  * 각 축은 "결선이 SSoT 심볼을 넘기는가" 만 재고 값·동작은 재지 않는다. 표현을 리터럴·상수·별도
  * 사본으로 바꾸는 변경은 매칭 실패로 드러난다.
  *
- * 축 ①②③④ 는 메뉴 항목 확장 Stage 산출을 봉인한다 — 축 ⑤(Ctrl/전용키 결선)는 키 결선 Stage 가,
- * 축 ⑥⑦(전체 선택 hub·Ctrl+A 결선)은 전체 선택 결선 Stage 가 이 파일에 추가했다.
+ * 축 ①②③④ 는 메뉴 항목 확장(잘라내기·복사·붙여넣기·삭제)의 결선을 봉인하고, 축 ⑤ 는
+ * Ctrl/전용키 경로의 클립보드 결선을, 축 ⑥⑦ 은 전체 선택 hub·Ctrl+A 결선을 봉인한다.
  *
  * # 축별 가드 성격 — 신규 flip 대 기존 seam 동결
  *
- * 축 ①②③ 은 본 이슈 산출(메뉴 항목 확장 Stage)이 실제로 flip 시키는 가드다 — 그 Stage 이전
- * 커밋에서는 매칭되지 않는다. 축 ④(EditorScreenHost 라우팅)는 그 Stage 이전 커밋에서도 이미
- * 매칭되는 **기존 seam 동결**이라 신규 결선을 검출하지 않는다(부모 커밋에서 실측 확인). 축
- * ⑤(Ctrl/전용키 결선)와 축 ⑥⑦(전체 선택 hub·Ctrl+A 결선)은 각각 키 결선 Stage·전체 선택 결선
- * Stage 가 신규로 flip 시키는 가드다.
+ * 축 ①②③ 은 메뉴 항목 확장 결선이 실제로 flip 시키는 가드다 — 그 결선 이전 커밋에서는
+ * 매칭되지 않는다. 축 ④(EditorScreenHost 라우팅)는 그 이전 커밋에서도 이미 매칭되는
+ * **기존 seam 동결**이라 신규 결선을 검출하지 않는다(부모 커밋에서 실측 확인). 축
+ * ⑤(Ctrl/전용키 결선)와 축 ⑥⑦(전체 선택 hub·Ctrl+A 결선)은 각각 그 결선이 신규로 flip
+ * 시키는 가드다.
  */
 class TextClipboardWiringSourceGateTest {
 
@@ -137,6 +138,14 @@ class TextClipboardWiringSourceGateTest {
                 " 않는다 — 잘라내기·붙여넣기·삭제가 IME buffer 를 초기화하지 못하는 드리프트다." +
                 " 실제 블록=$wrapperBlock"
         ).that(wrapperBlock).containsMatch("""imeCoordinator\.resetBuffer\(\)""")
+
+        assertWithMessage(
+            "onTextContextMenuAction wrapper 블록이 'action != TextContextMenuAction.Copy' 조건으로" +
+                " resetBuffer() 를 감싸지 않는다 — 조건이 삭제되면 복사에서도 IME buffer 가" +
+                " 초기화되는 드리프트이며 자동 테스트는 여전히 GREEN 일 수 있다. 실제 블록=" +
+                "$wrapperBlock"
+        ).that(wrapperBlock)
+            .containsMatch("""if \(action != TextContextMenuAction\.Copy\) imeCoordinator\.resetBuffer\(\)""")
     }
 
     /**
