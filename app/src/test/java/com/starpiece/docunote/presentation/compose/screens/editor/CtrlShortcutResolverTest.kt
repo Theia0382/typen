@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
  * | **CS-10** | 첫 Ctrl+Z (isRepeat=false) | [CtrlShortcutAction.Undo] (첫 누름 미차단) |
  * | **CS-11** | held Ctrl+Y (isRepeat=true) | [CtrlShortcutAction.Consume] |
  * | **CS-12** | Ctrl+편집 조합 (Backspace/Delete/방향키/Enter) | [CtrlShortcutAction.Consume] (no-op swallow) |
- * | **CS-13** | else-family 확장 (Ctrl+X/V/C/PageUp/PageDown/Tab) | [CtrlShortcutAction.Consume] (no-op swallow) |
+ * | **CS-13** | else-family 확장 (Ctrl+PageUp/PageDown/Tab) | [CtrlShortcutAction.Consume] (no-op swallow) |
  *
  * # 검증 시나리오 — `editableFieldFocused = true` (D2, 신설)
  *
@@ -59,6 +59,18 @@ import org.robolectric.annotation.Config
  * | **CS-19** | Ctrl+Home/End (transform 활성) | [CtrlShortcutAction.Consume] |
  * | **CS-20** | held Ctrl+Home/End (isRepeat=true) | [CtrlShortcutAction.Consume] (First/Last 는 멱등이라 hold 반복 무의미) |
  * | **CS-21** | `editableFieldFocused = true` 의 Ctrl+Home/End | [CtrlShortcutAction.PassThrough] |
+ *
+ * # 검증 시나리오 — Ctrl+X/C/V 클립보드(D3=A, 신설)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **CS-22** | Ctrl+X (게이트 비활성) | [CtrlShortcutAction.Cut] |
+ * | **CS-23** | Ctrl+C (게이트 비활성) | [CtrlShortcutAction.Copy] |
+ * | **CS-24** | Ctrl+V (게이트 비활성) | [CtrlShortcutAction.Paste] |
+ * | **CS-25** | Ctrl+Shift+X/C/V | [CtrlShortcutAction.Consume] (무동작 소비, Z/Y 와 동일 보수 정책) |
+ * | **CS-26** | Ctrl+X/C/V (transform 활성) | [CtrlShortcutAction.Consume] |
+ * | **CS-27** | held Ctrl+X/C/V (isRepeat=true) | [CtrlShortcutAction.Consume] |
+ * | **CS-28** | `editableFieldFocused = true` 의 Ctrl+X/C/V | [CtrlShortcutAction.PassThrough] |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -238,19 +250,17 @@ class CtrlShortcutResolverTest : BaseTest() {
     }
 
     /**
-     * CS-13: else-family 확장 — Ctrl+X/V/C(clipboard) / PageUp/PageDown / Tab → Consume.
+     * CS-13: else-family 확장 — Ctrl+PageUp/PageDown/Tab → Consume.
      *
-     * I3-D1=B(else 전면 swallow)로 Z/Y/Home/End 를 제외한 **모든** Ctrl 조합이 no-op swallow 로
-     * 귀착한다. 특히 Ctrl+X/V(잠재 텍스트 변이)와 Ctrl+C(clipboard), 그리고 Ctrl+PageUp/PageDown/Tab
-     * (커서 이동 변이)까지 판정 SSoT 가 Consume 을 반환함을 봉인한다 — resolver 가 결코 pass-through
-     * 를 반환하지 않아 하위 BasicTextField 편집이 유발되지 않는다는 필요조건을 확장 커버. Ctrl+Home/End
-     * 는 AC5(D6=A) 로 JumpFirstPage/JumpLastPage 에 귀착하므로 이 else-family 목록에서 제외됐다
-     * (CS-16~CS-20 이 별도로 검증).
+     * Z/Y/X/C/V/Home/End 를 제외한 **모든** Ctrl 조합이 no-op swallow 로 귀착한다. Ctrl+X/V/C 는
+     * D3=A 로 전용 액션(Cut/Copy/Paste, CS-22~CS-24)에 귀착하므로 이 else-family 목록에서
+     * 빠졌다 — Ctrl+PageUp/PageDown/Tab(커서 이동 변이)까지 판정 SSoT 가 Consume 을 반환함을
+     * 봉인한다. Ctrl+Home/End 는 AC5(D6=A) 로 JumpFirstPage/JumpLastPage 에 귀착하므로 이
+     * else-family 목록에서 제외됐다(CS-16~CS-20 이 별도로 검증).
      */
     @Test
     fun CS13_elseFamilyExpanded_isConsume() {
         val keys = listOf(
-            Key.X, Key.V, Key.C,
             Key.PageUp, Key.PageDown,
             Key.Tab,
         )
@@ -410,5 +420,93 @@ class CtrlShortcutResolverTest : BaseTest() {
                 editableFieldFocused = true,
             )
         ).isEqualTo(CtrlShortcutAction.PassThrough)
+    }
+
+    /** CS-22: Ctrl+X (게이트 비활성) → Cut (D3=A). */
+    @Test
+    fun CS22_ctrlX_inactive_isCut() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.X, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.Cut)
+    }
+
+    /** CS-23: Ctrl+C (게이트 비활성) → Copy (D3=A). */
+    @Test
+    fun CS23_ctrlC_inactive_isCopy() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.C, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.Copy)
+    }
+
+    /** CS-24: Ctrl+V (게이트 비활성) → Paste (D3=A). */
+    @Test
+    fun CS24_ctrlV_inactive_isPaste() {
+        assertThat(
+            resolveCtrlShortcut(
+                Key.V, shiftPressed = false, transformActive = false, isRepeat = false,
+                editableFieldFocused = false,
+            )
+        ).isEqualTo(CtrlShortcutAction.Paste)
+    }
+
+    /** CS-25: Ctrl+Shift+X/C/V → Consume (무동작 소비) — Z/Y 와 동일 보수 정책. */
+    @Test
+    fun CS25_ctrlShiftXCV_isConsume() {
+        for (key in listOf(Key.X, Key.C, Key.V)) {
+            assertThat(
+                resolveCtrlShortcut(
+                    key, shiftPressed = true, transformActive = false, isRepeat = false,
+                    editableFieldFocused = false,
+                )
+            ).isEqualTo(CtrlShortcutAction.Consume)
+        }
+    }
+
+    /** CS-26: Ctrl+X/C/V (transform 활성) → Consume — drag 좌표 정합 보호. */
+    @Test
+    fun CS26_ctrlXCV_transformActive_isConsume() {
+        for (key in listOf(Key.X, Key.C, Key.V)) {
+            assertThat(
+                resolveCtrlShortcut(
+                    key, shiftPressed = false, transformActive = true, isRepeat = false,
+                    editableFieldFocused = false,
+                )
+            ).isEqualTo(CtrlShortcutAction.Consume)
+        }
+    }
+
+    /** CS-27: held Ctrl+X/C/V (isRepeat=true) → Consume (hold 당 단일 실행). */
+    @Test
+    fun CS27_heldCtrlXCV_isConsume() {
+        for (key in listOf(Key.X, Key.C, Key.V)) {
+            assertThat(
+                resolveCtrlShortcut(
+                    key, shiftPressed = false, transformActive = false, isRepeat = true,
+                    editableFieldFocused = false,
+                )
+            ).isEqualTo(CtrlShortcutAction.Consume)
+        }
+    }
+
+    /**
+     * CS-28: `editableFieldFocused = true` 의 Ctrl+X/C/V — `false` 축이면 Cut/Copy/Paste 로
+     * 귀착하는 정확히 같은 입력이 이 축에서는 PassThrough 로 뒤집힘을 봉인한다.
+     */
+    @Test
+    fun CS28_editableFieldFocused_ctrlXCV_passThrough() {
+        for (key in listOf(Key.X, Key.C, Key.V)) {
+            assertThat(
+                resolveCtrlShortcut(
+                    key, shiftPressed = false, transformActive = false, isRepeat = false,
+                    editableFieldFocused = true,
+                )
+            ).isEqualTo(CtrlShortcutAction.PassThrough)
+        }
     }
 }

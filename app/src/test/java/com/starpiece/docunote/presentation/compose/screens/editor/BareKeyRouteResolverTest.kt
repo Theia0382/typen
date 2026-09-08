@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.presentation.compose.editor.BareKeyRoute
+import com.starpiece.docunote.presentation.compose.editor.ClipboardAction
 import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
 import com.starpiece.docunote.presentation.compose.editor.resolveBareKeyRoute
 import org.junit.Test
@@ -53,6 +54,14 @@ import org.robolectric.annotation.Config
  * | **BK-8** | 대표 키 5종(Backspace/Delete/DirectionLeft/Enter/문자) | 전건 [BareKeyRoute.PassThrough] — `false` 축과 동일 매핑 무관하게 항상 위임 |
  * | **BK-12** | Page Down (`editableFieldFocused = true`) | [BareKeyRoute.PassThrough] — 다른 축과 동일하게 편집형 focus 가 우선 |
  *
+ * # 검증 시나리오 — shift 확장(D4=A) · 클립보드 전용 키(D3=A, 신설)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **BK-13** | shift × 방향키 4종 + Home/End | [BareKeyRoute.Handle]([EditorCommand.ExtendSelection], 같은 [CursorTarget.Direction]) — `shiftPressed=false` 축(BK-5·BK-11)이면 [EditorCommand.MoveCursor] 로 귀착하는 정확히 같은 키가 뒤집힘 |
+ * | **BK-14** | shift × Backspace / Enter | [BareKeyRoute.Handle]([EditorCommand.DeleteBackward]/[EditorCommand.InsertParagraphBreak]) 무변경 — shift 는 편집 키 매핑에 관여하지 않는다 |
+ * | **BK-15** | `Key.Cut`/`Key.Copy`/`Key.Paste` | [BareKeyRoute.Clipboard]([ClipboardAction.Cut]/[ClipboardAction.Copy]/[ClipboardAction.Paste]) |
+ *
  * # pre-fix RED 프로토콜 (관측된 RED 확보 — `false` 축)
  *
  * 회귀(하드웨어 한글이 조상 Box 에서 raw ASCII 로 소비)의 pre-fix RED 는 else 분기가 ASCII
@@ -88,7 +97,7 @@ class BareKeyRouteResolverTest : BaseTest() {
             Key.Grave to 0x7E,
         )
         for ((key, codePoint) in asciiCases) {
-            assertThat(resolveBareKeyRoute(key, codePoint, editableFieldFocused = false))
+            assertThat(resolveBareKeyRoute(key, codePoint, editableFieldFocused = false, shiftPressed = false))
                 .isEqualTo(BareKeyRoute.PassThrough)
         }
     }
@@ -96,30 +105,30 @@ class BareKeyRouteResolverTest : BaseTest() {
     /** BK-2: Backspace → Handle(DeleteBackward) (편집키 매핑 SSoT — 오배선 auto-net). */
     @Test
     fun BK2_backspace_handleDeleteBackward() {
-        assertThat(resolveBareKeyRoute(Key.Backspace, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.Backspace, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(BareKeyRoute.Handle(EditorCommand.DeleteBackward))
     }
 
     /** BK-3: Delete → Handle(DeleteForward). */
     @Test
     fun BK3_delete_handleDeleteForward() {
-        assertThat(resolveBareKeyRoute(Key.Delete, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.Delete, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(BareKeyRoute.Handle(EditorCommand.DeleteForward))
     }
 
     /** BK-4: Enter / NumPadEnter → Handle(InsertParagraphBreak). */
     @Test
     fun BK4_enter_handleInsertParagraphBreak() {
-        assertThat(resolveBareKeyRoute(Key.Enter, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.Enter, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(BareKeyRoute.Handle(EditorCommand.InsertParagraphBreak))
-        assertThat(resolveBareKeyRoute(Key.NumPadEnter, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.NumPadEnter, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(BareKeyRoute.Handle(EditorCommand.InsertParagraphBreak))
     }
 
     /** BK-5: 방향키 4종 → Handle(MoveCursor) + 방향/granularity 매핑 (좌우=Character, 상하=Line). */
     @Test
     fun BK5_directionKeys_handleMoveCursor() {
-        assertThat(resolveBareKeyRoute(Key.DirectionLeft, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.DirectionLeft, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(
                 BareKeyRoute.Handle(
                     EditorCommand.MoveCursor(
@@ -127,7 +136,7 @@ class BareKeyRouteResolverTest : BaseTest() {
                     )
                 )
             )
-        assertThat(resolveBareKeyRoute(Key.DirectionRight, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.DirectionRight, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(
                 BareKeyRoute.Handle(
                     EditorCommand.MoveCursor(
@@ -135,7 +144,7 @@ class BareKeyRouteResolverTest : BaseTest() {
                     )
                 )
             )
-        assertThat(resolveBareKeyRoute(Key.DirectionUp, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.DirectionUp, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(
                 BareKeyRoute.Handle(
                     EditorCommand.MoveCursor(
@@ -143,7 +152,7 @@ class BareKeyRouteResolverTest : BaseTest() {
                     )
                 )
             )
-        assertThat(resolveBareKeyRoute(Key.DirectionDown, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.DirectionDown, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(
                 BareKeyRoute.Handle(
                     EditorCommand.MoveCursor(
@@ -156,9 +165,9 @@ class BareKeyRouteResolverTest : BaseTest() {
     /** BK-6: Modifier 단독(utf16CodePoint=0, 문자 아님) → PassThrough (편집키 아님, 위임). */
     @Test
     fun BK6_modifierAlone_delegatesToIme() {
-        assertThat(resolveBareKeyRoute(Key.ShiftLeft, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.ShiftLeft, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(BareKeyRoute.PassThrough)
-        assertThat(resolveBareKeyRoute(Key.AltLeft, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.AltLeft, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(BareKeyRoute.PassThrough)
     }
 
@@ -171,7 +180,7 @@ class BareKeyRouteResolverTest : BaseTest() {
      */
     @Test
     fun BK7_hangulCodePoint_delegatesToIme() {
-        assertThat(resolveBareKeyRoute(Key.A, utf16CodePoint = 0xAC00, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.A, utf16CodePoint = 0xAC00, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(BareKeyRoute.PassThrough)
     }
 
@@ -191,7 +200,7 @@ class BareKeyRouteResolverTest : BaseTest() {
             Key.A,
         )
         for (key in representativeKeys) {
-            assertThat(resolveBareKeyRoute(key, utf16CodePoint = 0x41, editableFieldFocused = true))
+            assertThat(resolveBareKeyRoute(key, utf16CodePoint = 0x41, editableFieldFocused = true, shiftPressed = false))
                 .isEqualTo(BareKeyRoute.PassThrough)
         }
     }
@@ -199,14 +208,14 @@ class BareKeyRouteResolverTest : BaseTest() {
     /** BK-9: Page Up → PageNavigate(PREVIOUS_PAGE) (AC5, D6=A — 뷰포트 전용, command 비생성). */
     @Test
     fun BK9_pageUp_pageNavigatePreviousPage() {
-        assertThat(resolveBareKeyRoute(Key.PageUp, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.PageUp, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(BareKeyRoute.PageNavigate(PageNavRequest.PREVIOUS_PAGE))
     }
 
     /** BK-10: Page Down → PageNavigate(NEXT_PAGE). */
     @Test
     fun BK10_pageDown_pageNavigateNextPage() {
-        assertThat(resolveBareKeyRoute(Key.PageDown, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.PageDown, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(BareKeyRoute.PageNavigate(PageNavRequest.NEXT_PAGE))
     }
 
@@ -216,7 +225,7 @@ class BareKeyRouteResolverTest : BaseTest() {
      */
     @Test
     fun BK11_bareHomeEnd_mapsToLineStartLineEndMoveCursor() {
-        assertThat(resolveBareKeyRoute(Key.MoveHome, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.MoveHome, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(
                 BareKeyRoute.Handle(
                     EditorCommand.MoveCursor(
@@ -224,7 +233,7 @@ class BareKeyRouteResolverTest : BaseTest() {
                     )
                 )
             )
-        assertThat(resolveBareKeyRoute(Key.MoveEnd, utf16CodePoint = 0, editableFieldFocused = false))
+        assertThat(resolveBareKeyRoute(Key.MoveEnd, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
             .isEqualTo(
                 BareKeyRoute.Handle(
                     EditorCommand.MoveCursor(
@@ -237,7 +246,54 @@ class BareKeyRouteResolverTest : BaseTest() {
     /** BK-12: `editableFieldFocused = true` 의 Page Down — 다른 축과 동형으로 PassThrough. */
     @Test
     fun BK12_editableFieldFocused_pageDown_passThrough() {
-        assertThat(resolveBareKeyRoute(Key.PageDown, utf16CodePoint = 0, editableFieldFocused = true))
+        assertThat(resolveBareKeyRoute(Key.PageDown, utf16CodePoint = 0, editableFieldFocused = true, shiftPressed = false))
             .isEqualTo(BareKeyRoute.PassThrough)
+    }
+
+    /**
+     * BK-13: shift × 방향키 4종 + Home/End → [EditorCommand.ExtendSelection](D4=A) — 같은
+     * [CursorTarget.Direction] 이 `shiftPressed=false` 축(BK-5·BK-11)에서는 [EditorCommand.MoveCursor]
+     * 로 귀착하던 정확히 같은 입력이 여기서는 뒤집힘을 봉인한다.
+     */
+    @Test
+    fun BK13_shiftDirectionAndHomeEnd_extendsSelection() {
+        val cases = listOf(
+            Key.DirectionLeft to CursorTarget.Direction(MoveDirection.Left, MoveGranularity.Character),
+            Key.DirectionRight to CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character),
+            Key.DirectionUp to CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line),
+            Key.DirectionDown to CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line),
+            Key.MoveHome to CursorTarget.Direction(MoveDirection.LineStart, MoveGranularity.Line),
+            Key.MoveEnd to CursorTarget.Direction(MoveDirection.LineEnd, MoveGranularity.Line),
+        )
+        for ((key, target) in cases) {
+            assertThat(resolveBareKeyRoute(key, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = true))
+                .isEqualTo(BareKeyRoute.Handle(EditorCommand.ExtendSelection(target)))
+        }
+    }
+
+    /**
+     * BK-14: shift × Backspace / Enter — 편집 키 매핑은 shift 와 무관하게 무변경이다(shift 는
+     * 방향키/Home/End 게이트에만 관여).
+     */
+    @Test
+    fun BK14_shiftBackspaceEnter_unchangedMapping() {
+        assertThat(resolveBareKeyRoute(Key.Backspace, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = true))
+            .isEqualTo(BareKeyRoute.Handle(EditorCommand.DeleteBackward))
+        assertThat(resolveBareKeyRoute(Key.Enter, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = true))
+            .isEqualTo(BareKeyRoute.Handle(EditorCommand.InsertParagraphBreak))
+    }
+
+    /**
+     * BK-15: `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키(D3=A) → [BareKeyRoute.Clipboard] —
+     * 문자 입력이 아니므로 IME 위임(PassThrough) 원칙과 충돌하지 않는다.
+     */
+    @Test
+    fun BK15_clipboardKeys_routeToClipboard() {
+        assertThat(resolveBareKeyRoute(Key.Cut, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
+            .isEqualTo(BareKeyRoute.Clipboard(ClipboardAction.Cut))
+        assertThat(resolveBareKeyRoute(Key.Copy, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
+            .isEqualTo(BareKeyRoute.Clipboard(ClipboardAction.Copy))
+        assertThat(resolveBareKeyRoute(Key.Paste, utf16CodePoint = 0, editableFieldFocused = false, shiftPressed = false))
+            .isEqualTo(BareKeyRoute.Clipboard(ClipboardAction.Paste))
     }
 }

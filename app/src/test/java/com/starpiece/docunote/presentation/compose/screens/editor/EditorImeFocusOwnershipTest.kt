@@ -323,6 +323,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
                             onFinalizeComposing = previewKeyEffects::onFinalizeComposing,
                             onResetBuffer = previewKeyEffects::onResetBuffer,
                             onPageNavigate = previewKeyEffects::onPageNavigate,
+                            onClipboardAction = {},
                         )
                     }
             ) {

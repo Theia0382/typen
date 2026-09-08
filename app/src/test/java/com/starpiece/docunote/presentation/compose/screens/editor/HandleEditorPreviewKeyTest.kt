@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.presentation.compose.editor.ClipboardAction
 import com.starpiece.docunote.presentation.compose.editor.PageNavRequest
 import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.compose.editor.isEditableFieldFocused
@@ -23,11 +24,13 @@ import org.robolectric.annotation.Config
  * pass-through 판정이 결선 수준에서 부수효과 0 을 실제로 보장하는지 검증한다.
  *
  * production 이 호출하는 [handleEditorPreviewKey] 를 직접 호출한다(forward replica 아님). 부수효과
- * ([EditorCommand] dispatch / composing finalize / buffer reset) 는 전부 콜백 인자로 노출되므로,
- * 각 케이스가 호출 횟수를 직접 오라클로 삼는다 — production 경로가 실제로 이 함수를 관통함은
- * `EditorScreen.kt` 의 `Box.onPreviewKeyEvent` 결선(`onCommand` 는 DEBUG 채록 뒤
- * `editorViewModel.dispatch` 를 호출하는 lambda, 나머지 2종은 `imeCoordinator::finalizeComposingIfActive` /
- * `imeCoordinator::resetBuffer` 메서드 참조로 결선)이 보장한다.
+ * ([EditorCommand] dispatch / composing finalize / buffer reset / 클립보드 액션 위임) 는 전부
+ * 콜백 인자로 노출되므로, 각 케이스가 호출 횟수를 직접 오라클로 삼는다 — production 경로가 실제로
+ * 이 함수를 관통함은 `EditorScreen.kt` 의 `Box.onPreviewKeyEvent` 결선(`onCommand` 는 DEBUG 채록 뒤
+ * `editorViewModel.dispatch` 를 호출하는 lambda, `onFinalizeComposing`/`onResetBuffer` 는
+ * `imeCoordinator::finalizeComposingIfActive` / `imeCoordinator::resetBuffer` 메서드 참조,
+ * `onClipboardAction` 은 `onCutAction`/`onCopyAction`/`onPasteAction` host 콜백으로 위임하는
+ * lambda 로 결선)이 보장한다.
  *
  * # 검증 시나리오
  *
@@ -59,15 +62,25 @@ import org.robolectric.annotation.Config
  * | **C-11b** | bare Home/End | `onFinalizeComposing` 1회(bare 전용 guard) + `onCommand` 1회([MoveDirection.LineStart]/[MoveDirection.LineEnd], [MoveGranularity.Line]) + `onResetBuffer` 1회 + 소비(true) |
  * | **C-11c** | `editableFieldFocused=true` 의 bare Home | 반환 false + 3 콜백 호출 0회(D2 부수효과 0) |
  * | **C-11d** | Ctrl+DirectionLeft | `onFinalizeComposing` 1회 유지(무조건 원소) + `onCommand` 0회 + 소비(true) — P20 최소안이 기존 8키 판정을 바꾸지 않음을 잠근다 |
+ *
+ * # 검증 시나리오 — Shift+방향키 ExtendSelection · Ctrl+X/C/V 클립보드(D3=A · D4=A, 신설)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **C-12a** | Shift+DirectionRight | `onFinalizeComposing` 1회 + `onCommand`([EditorCommand.ExtendSelection]) 1회 + `onResetBuffer` 1회 + 소비(true) |
+ * | **C-12b** | Ctrl+X | `onFinalizeComposing` 1회 + `onClipboardAction(Cut)` 1회 + `onResetBuffer` 1회 + 소비(true) |
+ * | **C-12c** | Ctrl+C | `onFinalizeComposing` 0회 + `onClipboardAction(Copy)` 1회 + `onResetBuffer` 0회 + 소비(true) — 복사는 문서 불변이라 composing regulation 생략 |
+ * | **C-12d** | `editableFieldFocused=true` × {Shift+DirectionRight, Ctrl+X, Ctrl+C} | 반환 false + 5 콜백 호출 0회(D2 부수효과 0) |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
 class HandleEditorPreviewKeyTest : BaseTest() {
 
-    /** [handleEditorPreviewKey] 의 4 콜백 호출을 기록하는 spy. */
+    /** [handleEditorPreviewKey] 의 5 콜백 호출을 기록하는 spy. */
     private class RecordedEffects {
         val commands = mutableListOf<EditorCommand>()
         val pageNavigateRequests = mutableListOf<PageNavRequest>()
+        val clipboardActions = mutableListOf<ClipboardAction>()
         var finalizeComposingCalls = 0
             private set
         var resetBufferCalls = 0
@@ -85,6 +98,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
             onFinalizeComposing = { finalizeComposingCalls++ },
             onResetBuffer = { resetBufferCalls++ },
             onPageNavigate = { pageNavigateRequests.add(it) },
+            onClipboardAction = { clipboardActions.add(it) },
         )
     }
 
@@ -112,6 +126,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
             assertThat(effects.commands).isEmpty()
             assertThat(effects.finalizeComposingCalls).isEqualTo(0)
             assertThat(effects.resetBufferCalls).isEqualTo(0)
+            assertThat(effects.clipboardActions).isEmpty()
         }
     }
 
@@ -195,6 +210,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
         assertThat(effects.commands).isEmpty()
         assertThat(effects.finalizeComposingCalls).isEqualTo(0)
         assertThat(effects.resetBufferCalls).isEqualTo(0)
+        assertThat(effects.clipboardActions).isEmpty()
     }
 
     // ================================================================================
@@ -262,7 +278,8 @@ class HandleEditorPreviewKeyTest : BaseTest() {
 
     /**
      * C-10c — `editableFieldFocused = true` 의 PageDown/Ctrl+End 는 D2 pass-through 계약대로
-     * 반환 false + 4 콜백(commands/finalizeComposing/resetBuffer/pageNavigateRequests) 호출 0회다.
+     * 반환 false + 5 콜백(commands/finalizeComposing/resetBuffer/pageNavigateRequests/
+     * clipboardActions) 호출 0회다.
      */
     @Test
     fun c10c_editableFieldFocused_pageKeys_zeroSideEffects() {
@@ -275,6 +292,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
         assertThat(downEffects.commands).isEmpty()
         assertThat(downEffects.finalizeComposingCalls).isEqualTo(0)
         assertThat(downEffects.resetBufferCalls).isEqualTo(0)
+        assertThat(downEffects.clipboardActions).isEmpty()
 
         val endEffects = RecordedEffects()
         val endConsumed = endEffects.invoke(
@@ -286,6 +304,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
         assertThat(endEffects.commands).isEmpty()
         assertThat(endEffects.finalizeComposingCalls).isEqualTo(0)
         assertThat(endEffects.resetBufferCalls).isEqualTo(0)
+        assertThat(endEffects.clipboardActions).isEmpty()
     }
 
     // ================================================================================
@@ -368,6 +387,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
         assertThat(effects.commands).isEmpty()
         assertThat(effects.finalizeComposingCalls).isEqualTo(0)
         assertThat(effects.resetBufferCalls).isEqualTo(0)
+        assertThat(effects.clipboardActions).isEmpty()
     }
 
     /**
@@ -387,5 +407,92 @@ class HandleEditorPreviewKeyTest : BaseTest() {
         assertThat(effects.finalizeComposingCalls).isEqualTo(1)
         assertThat(effects.commands).isEmpty()
         assertThat(effects.resetBufferCalls).isEqualTo(0)
+    }
+
+    // ================================================================================
+    // C-12 — Shift+방향키 ExtendSelection 결선 + Ctrl+X/C/V 클립보드 결선(D3=A · D4=A, 신설)
+    // ================================================================================
+
+    /**
+     * C-12a — Shift+DirectionRight(`editableFieldFocused=false`)는 `onFinalizeComposing` 1회 +
+     * `onCommand`([EditorCommand.ExtendSelection], 같은 [CursorTarget.Direction]) 1회 +
+     * `onResetBuffer` 1회 + 소비(true)다 — `DirectionRight` 가 `navigationOrControlKeys` 무조건
+     * 원소이므로 추가 결선 없이 선택 생산자 규율(직전 finalize·직후 reset)이 성립한다.
+     */
+    @Test
+    fun c12a_shiftDirectionRight_finalizesComposingAndExtendsSelection() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_DPAD_RIGHT, metaState = NativeKeyEvent.META_SHIFT_ON),
+            editableFieldFocused = false,
+        )
+        assertThat(consumed).isTrue()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(effects.commands).containsExactly(
+            EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+        )
+        assertThat(effects.resetBufferCalls).isEqualTo(1)
+    }
+
+    /**
+     * C-12b — Ctrl+X(`editableFieldFocused=false`)는 `onFinalizeComposing` 1회 +
+     * `onClipboardAction(Cut)` 1회 + `onResetBuffer` 1회 + 소비(true)다(P25 — 문서 변이
+     * 클립보드 액션은 Undo/Redo 와 동형 규율).
+     */
+    @Test
+    fun c12b_ctrlX_finalizesComposingAndDispatchesClipboardCut() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_X, metaState = NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = false,
+        )
+        assertThat(consumed).isTrue()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(effects.clipboardActions).containsExactly(ClipboardAction.Cut)
+        assertThat(effects.resetBufferCalls).isEqualTo(1)
+        assertThat(effects.commands).isEmpty()
+    }
+
+    /**
+     * C-12c — Ctrl+C(`editableFieldFocused=false`)는 `onFinalizeComposing` 0회 +
+     * `onClipboardAction(Copy)` 1회 + `onResetBuffer` 0회 + 소비(true)다 — 복사는 문서를 바꾸지
+     * 않으므로 composing regulation 을 건너뛴다(P25 — finalize 를 걸면 복사의 부수효과로 조합이
+     * commit 되는 문서 변경이 생긴다).
+     */
+    @Test
+    fun c12c_ctrlC_copyWithoutComposingRegulation() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_C, metaState = NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = false,
+        )
+        assertThat(consumed).isTrue()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(effects.clipboardActions).containsExactly(ClipboardAction.Copy)
+        assertThat(effects.resetBufferCalls).isEqualTo(0)
+        assertThat(effects.commands).isEmpty()
+    }
+
+    /**
+     * C-12d — `editableFieldFocused = true` 상태에서 Shift+DirectionRight/Ctrl+X/Ctrl+C 전건이
+     * 반환 false + 5 콜백 호출 0회(부수효과 0)다 — D2 pass-through 계약이 D3/D4 신설 경로에도
+     * 예외 없이 적용됨을 봉인한다.
+     */
+    @Test
+    fun c12d_editableFieldFocused_shiftAndClipboardKeys_zeroSideEffects() {
+        val cases = listOf(
+            keyDown(NativeKeyEvent.KEYCODE_DPAD_RIGHT, metaState = NativeKeyEvent.META_SHIFT_ON),
+            keyDown(NativeKeyEvent.KEYCODE_X, metaState = NativeKeyEvent.META_CTRL_ON),
+            keyDown(NativeKeyEvent.KEYCODE_C, metaState = NativeKeyEvent.META_CTRL_ON),
+        )
+        for (keyEvent in cases) {
+            val effects = RecordedEffects()
+            val consumed = effects.invoke(keyEvent, editableFieldFocused = true)
+            assertThat(consumed).isFalse()
+            assertThat(effects.commands).isEmpty()
+            assertThat(effects.finalizeComposingCalls).isEqualTo(0)
+            assertThat(effects.resetBufferCalls).isEqualTo(0)
+            assertThat(effects.clipboardActions).isEmpty()
+        }
     }
 }

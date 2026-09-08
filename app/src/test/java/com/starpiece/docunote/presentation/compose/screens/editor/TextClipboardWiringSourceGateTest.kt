@@ -26,7 +26,7 @@ import java.io.File
  * 사본으로 바꾸는 변경은 매칭 실패로 드러난다.
  *
  * 축 ①②③④ 는 메뉴 항목 확장 Stage 산출을 봉인한다 — 축 ⑤(Ctrl/전용키 결선)는 키 결선 Stage 가
- * 이 파일에 추가한다.
+ * 이 파일에 추가했다.
  */
 class TextClipboardWiringSourceGateTest {
 
@@ -154,6 +154,40 @@ class TextClipboardWiringSourceGateTest {
             )
                 .that(editorScreenHostSource)
                 .containsMatch("(?m)^ {12}" + Regex.escape(routing) + "$")
+        }
+    }
+
+    /**
+     * 축 ⑤ — `EditorScreen` 키 결선의 `onClipboardAction` 블록이 3 arm(`Cut`/`Copy`/`Paste`) 모두
+     * 각각의 host 결선 콜백을 호출한다. arm 이 no-op 으로 치환되거나 블록 자체가 사라지면 Ctrl+X/C/V
+     * · `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키가 host 에 도달하지 못하는 축퇴가 컴파일 에러 없이
+     * 통과한다.
+     */
+    @Test
+    fun editorScreenClipboardActionBlockDispatchesAllThreeActionsToTheirHostCallbacks() {
+        val blockHeader = "onClipboardAction = \\{ action ->"
+        assertWithMessage(
+            "EditorScreen 소스에서 키 결선 'onClipboardAction = { action ->' 블록 헤더(본문" +
+                " 들여쓰기 공백 24칸)를 찾지 못했다 — 키 결선이 제거되거나 다른 형태로 치환됐다." +
+                " 이는 결선 드리프트 신호이지 오탐이 아니다"
+        )
+            .that(editorScreenSource)
+            .containsMatch("(?m)^ {24}" + blockHeader + "$")
+
+        val requiredArms = listOf(
+            "ClipboardAction.Cut -> onCutAction()",
+            "ClipboardAction.Copy -> onCopyAction()",
+            "ClipboardAction.Paste -> onPasteAction()"
+        )
+        for (arm in requiredArms) {
+            assertWithMessage(
+                "EditorScreen 소스에서 키 결선 onClipboardAction 블록의 '$arm' arm(본문 들여쓰기" +
+                    " 공백 32칸)을 찾지 못했다 — Ctrl+X/C/V · Key.Cut/Copy/Paste 전용 키가 host" +
+                    " 콜백으로 위임되지 않는 no-op 으로 치환됐다. 이는 결선 드리프트 신호이지" +
+                    " 오탐이 아니다"
+            )
+                .that(editorScreenSource)
+                .containsMatch("(?m)^ {32}" + Regex.escape(arm) + "$")
         }
     }
 
