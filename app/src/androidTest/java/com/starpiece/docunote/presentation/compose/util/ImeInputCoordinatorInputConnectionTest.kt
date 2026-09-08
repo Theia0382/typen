@@ -82,6 +82,11 @@ import org.junit.runner.RunWith
  * guard 트리거 키 전 열거, 페이지 전환, `onTapDispatched`)는 재현하지 않는다 — 그 범위는
  * 본 하니스가 아니라 실기기 manual 이 담당한다(이 경계는 `ImeInputCoordinatorTest`
  * KDoc 과 동형).
+ *
+ * 본 하니스가 [obtainRealInputConnection] 으로 얻는 `InputConnection` 은 시스템 IMM 핸드셰이크
+ * 밖에서 직접 취득한 것이라, 디바이스에 실제로 바인딩된 IME 가 같은 세션을 "제2 writer" 로 함께
+ * 관측할 수 있다 — 그 IME 가 자신이 만들지 않은 조합 구간을 리셋할 수 있으므로, 조합 시퀀스를
+ * 구성하는 케이스(IC-1)는 중간 상태가 새지 않도록 `beginBatchEdit`/`endBatchEdit` 로 원자화한다.
  */
 @RunWith(AndroidJUnit4::class)
 class ImeInputCoordinatorInputConnectionTest {
@@ -239,16 +244,36 @@ class ImeInputCoordinatorInputConnectionTest {
      * IC-1 — 실 `InputConnection.setComposingText` 조합 시퀀스 + `finishComposingText` 확정이
      * [ImeInputCoordinator.onImeValueChange] 를 거쳐 실 [EditorViewModel] dispatch 로 도달해
      * 문서에 반영된다.
+     *
+     * 재현하는 interleave: `beginBatchEdit → setComposingText("ㄱ") → setComposingText("가") →
+     * endBatchEdit` 로 두 `setComposingText` 호출을 하나의 배치에 묶어 조합 중간 상태("ㄱ")를
+     * 이 `InputConnection` 을 공유 관측하는 실 IME 에 노출하지 않은 뒤, `finishComposingText` 를
+     * 별도 블록에서 호출해 확정한다.
+     *
+     * 배치가 필요한 이유(제2 writer 전제): 이 하니스는 [obtainRealInputConnection] 이
+     * `View.onCreateInputConnection` 을 직접 호출해 시스템 IMM 핸드셰이크를 거치지 않고 실
+     * `InputConnection` 을 얻는다 — 그런데 디바이스에 바인딩된 실 IME(예: 삼성 HoneyBoard)는 여전히
+     * 같은 세션을 관측하며, 자신이 만들지 않은 조합 구간의 변화를 볼 때마다 자체
+     * `finishComposingText` 로 세션을 리셋한다("제2 writer"). 이 리셋 없이 두 `setComposingText`
+     * 를 개별 블록으로 나눠 호출하면(원래 형태), 첫 호출("ㄱ")이 flush 된 직후 실 IME 가 리셋을
+     * 발화해 두 번째 호출("가")이 REPLACE 가 아니라 INSERT 로 적용되어 "ㄱ가" 로 이중 반영된다 —
+     * 2026-09-08 실기기 M-IC 실행 실패(`expected: 가 but was: ㄱ가`)가 이 경로로 재현됐다(로그:
+     * `HBD IIFO[type:finish]` 가 앱의 첫 `set→null` 전이 직전에 발행, 즉 코디네이터의 버퍼 대입이
+     * 아니라 실 IME 의 리셋이 composition 을 닫았다). 배치로 두 호출을 묶으면 중간 상태가 flush
+     * 되지 않아 실 IME 가 반응할 기회 자체가 없다 — 프로덕션 대조 로그(HoneyBoard 가 조합을 스스로
+     * 발원한 정상 타이핑, `IIFO type:set → type:set`, 그 사이 `type:finish` 없음)와 같은 형태다.
      */
     @Test
     fun ic1_realInputConnection_setComposingText_thenFinish_commitsToDocument() {
         composeAndFocus()
         val inputConnection = obtainRealInputConnection()
 
-        composeTestRule.runOnUiThread { inputConnection.setComposingText("ㄱ", 1) }
-        composeTestRule.waitForIdle()
-
-        composeTestRule.runOnUiThread { inputConnection.setComposingText("가", 1) }
+        composeTestRule.runOnUiThread {
+            inputConnection.beginBatchEdit()
+            inputConnection.setComposingText("ㄱ", 1)
+            inputConnection.setComposingText("가", 1)
+            inputConnection.endBatchEdit()
+        }
         composeTestRule.waitForIdle()
 
         composeTestRule.runOnUiThread { inputConnection.finishComposingText() }
@@ -260,6 +285,11 @@ class ImeInputCoordinatorInputConnectionTest {
     /**
      * IC-2 — 실 `InputConnection.commitText` 로 확정 삽입 후 `deleteSurroundingText` 가 실
      * [ImeInputCoordinator.onImeValueChange] diff 를 거쳐 문서에서 문자를 제거한다.
+     *
+     * `commitText` 는 조합 구간을 열지 않고 즉시 커밋하므로(composing 상태 자체가 존재하지 않음),
+     * IC-1 이 겪은 "제2 writer" 조합 리셋 위험이 애초에 발생하지 않는다 — 배치 없이도 통과하는 것은
+     * 우연이 아니라 조합 구간 부재라는 구조적 이유다. 2026-09-08 실기기 M-IC 실행에서 이 케이스는
+     * 배치 없이 통과했다(`INSTRUMENTATION_STATUS_CODE: 0`).
      */
     @Test
     fun ic2_realInputConnection_deleteSurroundingText_removesCommittedCharacter() {
@@ -279,14 +309,32 @@ class ImeInputCoordinatorInputConnectionTest {
      * IC-3 — **관측 순서(키 선행)**. `RecordingInputConnection` 은 `setComposingText`/
      * `finishComposingText` 를 배치 안에서 버퍼링해 `endBatchEdit` 이 batch depth 0 에 도달할
      * 때만 `onValueChange` 로 flush 한다 — 배치 **안에서** 조합을 열면 coordinator 가 그 조합을
-     * 전혀 관측하지 못한 채 Enter 가 먼저 라우팅돼 `finalizeComposingIfActive` 가 no-op 이
-     * 되므로, 조합은 배치 **밖에서** 먼저 연다: `setComposingText` 단독 호출 + `waitForIdle` 로
-     * flush 시켜 coordinator 가 실제로 composing 상태("안녕하세요")를 추적하게 한 뒤,
-     * `begin → finishComposingText → sendKeyEvent(ENTER DOWN/UP)` 를 한 블록에 묶고 메인
-     * 루퍼를 한 번 소진시킨다 — 이 시점에 coordinator 가 여전히 composing 으로 추적 중인 버퍼
-     * 위에서 Enter 라우팅(`finalizeComposingIfActive` 의 text 보존 close → `InsertParagraphBreak`
-     * dispatch → `resetBuffer` 의 무장)이 관통하고, `endBatchEdit` 은 별도 블록에서 뒤늦게
-     * flush 된다.
+     * 전혀 관측하지 못한 채 Enter 가 먼저 라우팅되므로, 조합은 배치 **밖에서** 먼저 연다:
+     * `setComposingText` 단독 호출 + `waitForIdle` 로 flush 시켜 coordinator 가 실제로 composing
+     * 상태("안녕하세요")를 추적하게 한 뒤, `begin → finishComposingText → sendKeyEvent(ENTER
+     * DOWN/UP)` 를 한 블록에 묶고 메인 루퍼를 한 번 소진시킨다. `endBatchEdit` 은 별도 블록에서
+     * 뒤늦게 flush 된다.
+     *
+     * **실측 경로(2026-09-08 M-IC, `ImeInputCoordinator` 태그 로그 20:25:28.241~.304)**: 위
+     * 배치 세만틱과 달리, 실제로 통과하는 경로는 `finalizeComposingIfActive` 의 text 보존 close 를
+     * 거치지 않는다 — 최초 `setComposingText` flush(.241) 직후 2ms 만에 composition 이 이미
+     * `set→null` 로 전이한다(.243, `diff=NoChange` — 이 하니스가 아닌 실 IME 가 이 `InputConnection`
+     * 을 함께 관측하다 자신이 만들지 않은 조합을 리셋하는, IC-1 과 같은 "제2 writer" 반응). 이
+     * 시점은 `begin → finishComposingText → sendKeyEvent` 블록이 실행되기 **전**이라, 그 블록
+     * 안에서 실행되는 `finalizeComposingIfActive` (.303)는 `composing=false staged=false` 로
+     * no-op 이다. 뒤이은 `resetBuffer` (.304)가 `arms=true` 로 무장하는 근거는 이 no-op 이 아니라
+     * .243 의 IME 발 close 가 이미 세운 `closedComposingText` staging 이다(부수 발견 ⓐ — text
+     * 보존 close 자체는 일어났으나 그 주체가 `finalizeComposingIfActive` 가 아니라 IME 발
+     * `onImeValueChange` 전이였다). 최종 단언(문단 분리 + 버퍼 공백)은 이 경로에서도 성립한다 —
+     * Enter 라우팅의 `InsertParagraphBreak` dispatch 는 `finalizeComposingIfActive` 의 no-op
+     * 여부와 무관하게 진행되고, `resetBuffer` 의 무장은 어느 close 가 staging 을 세웠든 동일하게
+     * 작동한다.
+     *
+     * **함수명 "SuppressesEcho" 에 대한 재귀속**: 이 실측 실행 구간에서 `verdict=SuppressEcho` 는
+     * 0건이었다(억제할 에코 자체가 도착하지 않았다 — 부수 발견 ⓑ). 이 케이스가 실증하는 것은
+     * 배치 경계를 넘나드는 키 선행 순서에서도 문단 분리와 버퍼 무장이 성립한다는 것이지 에코
+     * 억제 발화 자체가 아니다. 함수명은 테스트 ID 안정성을 위해 유지하되, 억제 발화의 실증은 이
+     * 케이스가 아니라 실기기 manual 로그(M-A, `verdict=SuppressEcho`)가 담당한다.
      */
     @Test
     fun ic3_keyPrecedingBatchFlush_enterRoutingSuppressesEchoAfterSeparateEndBatchEdit() {
