@@ -62,12 +62,12 @@ import org.junit.runner.RunWith
  * (public API, 실 IME/`InputMethodManager` 가 호출하는 것과 동일한 진입점)을 직접 호출해, 시스템
  * IME 없이도 production `InputConnection` 구현체를 실 노드 그래프 위에서 구동한다.
  *
- * # 실행 게이트 (환경 제약)
+ * # 실행 게이트
  *
- * DevContainer 는 연결된 디바이스/에뮬레이터가 없어 instrumented 실행이 불가하다. 본 하니스는
- * **androidTest 컴파일 게이트**로 건전성을 확인하고, 실 실행은 device/CI 확보 시점의 실기기 manual
- * 게이트로 이연한다 — IC-1/IC-2 는 214 계보의 M-1~M-6, 이번에 신설된 IC-3·IC-4·IC-6·IC-7 은
- * M-IC 다. 이 프로젝트 최초의 IME 관련 androidTest 다 — 기존
+ * 실 디바이스(삼성 HoneyBoard 바인딩)에서 클래스 단위 전건 통과가 확인돼 있다 —
+ * `am instrument -e class …ImeInputCoordinatorInputConnectionTest` → `OK (6 tests)`. 디바이스가
+ * 붙지 않은 CI/DevContainer 에서는 instrumented 실행 자체가 불가하므로 그 환경에서 확인되는
+ * 것은 **androidTest 컴파일 게이트**까지다. 이 프로젝트 최초의 IME 관련 androidTest 다 — 기존
  * `EditorImeFocusOwnershipTest.kt` 는 `androidTest` 가 아니라 `src/test` 의 Robolectric
  * 노드 테스트라 실 `InputConnection` 을 구동하지 않는다.
  *
@@ -84,9 +84,11 @@ import org.junit.runner.RunWith
  * KDoc 과 동형).
  *
  * 본 하니스가 [obtainRealInputConnection] 으로 얻는 `InputConnection` 은 시스템 IMM 핸드셰이크
- * 밖에서 직접 취득한 것이라, 디바이스에 실제로 바인딩된 IME 가 같은 세션을 "제2 writer" 로 함께
- * 관측할 수 있다 — 그 IME 가 자신이 만들지 않은 조합 구간을 리셋할 수 있으므로, 조합 시퀀스를
- * 구성하는 케이스(IC-1)는 중간 상태가 새지 않도록 `beginBatchEdit`/`endBatchEdit` 로 원자화한다.
+ * 밖에서 직접 취득한 것이라, editor 세션에 대해 **하니스 자신이 제2 writer** 다. 디바이스에
+ * 바인딩된 실 IME 는 같은 세션의 selection/composition 통보(`onUpdateSelection`)를 받으므로,
+ * 자기가 만들지 않은 조합 구간을 보면 `finishComposingText` 로 방어적 리셋을 건다. 따라서 조합
+ * 시퀀스를 구성하는 케이스(IC-1)는 중간 상태가 통보되지 않도록 `beginBatchEdit`/`endBatchEdit`
+ * 로 원자화한다.
  */
 @RunWith(AndroidJUnit4::class)
 class ImeInputCoordinatorInputConnectionTest {
@@ -247,21 +249,25 @@ class ImeInputCoordinatorInputConnectionTest {
      *
      * 재현하는 interleave: `beginBatchEdit → setComposingText("ㄱ") → setComposingText("가") →
      * endBatchEdit` 로 두 `setComposingText` 호출을 하나의 배치에 묶어 조합 중간 상태("ㄱ")를
-     * 이 `InputConnection` 을 공유 관측하는 실 IME 에 노출하지 않은 뒤, `finishComposingText` 를
-     * 별도 블록에서 호출해 확정한다.
+     * 세션에 통보하지 않은 뒤, `finishComposingText` 를 별도 블록에서 호출해 확정한다.
      *
-     * 배치가 필요한 이유(제2 writer 전제): 이 하니스는 [obtainRealInputConnection] 이
-     * `View.onCreateInputConnection` 을 직접 호출해 시스템 IMM 핸드셰이크를 거치지 않고 실
-     * `InputConnection` 을 얻는다 — 그런데 디바이스에 바인딩된 실 IME(예: 삼성 HoneyBoard)는 여전히
-     * 같은 세션을 관측하며, 자신이 만들지 않은 조합 구간의 변화를 볼 때마다 자체
-     * `finishComposingText` 로 세션을 리셋한다("제2 writer"). 이 리셋 없이 두 `setComposingText`
-     * 를 개별 블록으로 나눠 호출하면(원래 형태), 첫 호출("ㄱ")이 flush 된 직후 실 IME 가 리셋을
-     * 발화해 두 번째 호출("가")이 REPLACE 가 아니라 INSERT 로 적용되어 "ㄱ가" 로 이중 반영된다 —
-     * 2026-09-08 실기기 M-IC 실행 실패(`expected: 가 but was: ㄱ가`)가 이 경로로 재현됐다(로그:
-     * `HBD IIFO[type:finish]` 가 앱의 첫 `set→null` 전이 직전에 발행, 즉 코디네이터의 버퍼 대입이
-     * 아니라 실 IME 의 리셋이 composition 을 닫았다). 배치로 두 호출을 묶으면 중간 상태가 flush
-     * 되지 않아 실 IME 가 반응할 기회 자체가 없다 — 프로덕션 대조 로그(HoneyBoard 가 조합을 스스로
-     * 발원한 정상 타이핑, `IIFO type:set → type:set`, 그 사이 `type:finish` 없음)와 같은 형태다.
+     * **배치가 필요한 이유(제2 writer 전제)**: 이 하니스는 [obtainRealInputConnection] 이
+     * `View.onCreateInputConnection` 을 직접 호출해 시스템 IMM 핸드셰이크 밖에서 실
+     * `InputConnection` 을 얻으므로, editor 세션에 대해 하니스 자신이 제2 writer 다. 디바이스에
+     * 바인딩된 실 IME(삼성 HoneyBoard)는 같은 세션의 selection/composition 통보
+     * (`onUpdateSelection`)를 받으며, 자기가 만들지 않은 조합 구간을 보면 `finishComposingText`
+     * 로 방어적 리셋을 건다. 이 배치 없이 두 `setComposingText` 를 개별 블록으로 나눠 호출하면
+     * 첫 호출("ㄱ")이 flush 되는 순간 그 통보가 나가고, 실 IME 의 리셋이 조합 구간을 닫아 두 번째
+     * 호출("가")이 REPLACE 가 아니라 INSERT 로 적용된다 — 문서가 "가" 가 아니라 "ㄱ가" 가 된다.
+     * 배치로 묶으면 중간 상태가 통보되지 않아 실 IME 가 반응할 계기 자체가 없고, 실 IME 가 조합을
+     * 스스로 발원할 때의 관측 순서(`HBD IIFO type:set → type:set`, 그 사이 `type:finish` 없음)와
+     * 같은 형태가 된다.
+     *
+     * **이 케이스가 고정하지 않는 것**: 배치는 두 `setComposingText` 를 단일 `onValueChange` 로
+     * 접으므로 coordinator 가 보는 diff 는 `ImeTextDiff.InsertText("가")` 하나뿐이다 — 조합 구간
+     * 안의 자모→음절 `ImeTextDiff.Replace` 축은 이 실 `InputConnection` 경로에서 관측되지 않는다.
+     * 그 축의 근거는 순수 diff 단위(`ImeTextDiffTest` 의 `"ㄱ"→"가"` 케이스)와 실기기 manual
+     * (M-A · M-214 로그의 `diff=Replace` 채록)이 나눠 갖는다.
      */
     @Test
     fun ic1_realInputConnection_setComposingText_thenFinish_commitsToDocument() {
@@ -287,9 +293,8 @@ class ImeInputCoordinatorInputConnectionTest {
      * [ImeInputCoordinator.onImeValueChange] diff 를 거쳐 문서에서 문자를 제거한다.
      *
      * `commitText` 는 조합 구간을 열지 않고 즉시 커밋하므로(composing 상태 자체가 존재하지 않음),
-     * IC-1 이 겪은 "제2 writer" 조합 리셋 위험이 애초에 발생하지 않는다 — 배치 없이도 통과하는 것은
-     * 우연이 아니라 조합 구간 부재라는 구조적 이유다. 2026-09-08 실기기 M-IC 실행에서 이 케이스는
-     * 배치 없이 통과했다(`INSTRUMENTATION_STATUS_CODE: 0`).
+     * IC-1 이 배치로 막는 실 IME 의 방어적 리셋 위험이 이 케이스에는 구조적으로 없다 — 배치 없이
+     * 성립하는 것은 우연이 아니라 조합 구간 부재라는 이유다.
      */
     @Test
     fun ic2_realInputConnection_deleteSurroundingText_removesCommittedCharacter() {
@@ -315,26 +320,23 @@ class ImeInputCoordinatorInputConnectionTest {
      * DOWN/UP)` 를 한 블록에 묶고 메인 루퍼를 한 번 소진시킨다. `endBatchEdit` 은 별도 블록에서
      * 뒤늦게 flush 된다.
      *
-     * **실측 경로(2026-09-08 M-IC, `ImeInputCoordinator` 태그 로그 20:25:28.241~.304)**: 위
-     * 배치 세만틱과 달리, 실제로 통과하는 경로는 `finalizeComposingIfActive` 의 text 보존 close 를
-     * 거치지 않는다 — 최초 `setComposingText` flush(.241) 직후 2ms 만에 composition 이 이미
-     * `set→null` 로 전이한다(.243, `diff=NoChange` — 이 하니스가 아닌 실 IME 가 이 `InputConnection`
-     * 을 함께 관측하다 자신이 만들지 않은 조합을 리셋하는, IC-1 과 같은 "제2 writer" 반응). 이
-     * 시점은 `begin → finishComposingText → sendKeyEvent` 블록이 실행되기 **전**이라, 그 블록
-     * 안에서 실행되는 `finalizeComposingIfActive` (.303)는 `composing=false staged=false` 로
-     * no-op 이다. 뒤이은 `resetBuffer` (.304)가 `arms=true` 로 무장하는 근거는 이 no-op 이 아니라
-     * .243 의 IME 발 close 가 이미 세운 `closedComposingText` staging 이다(부수 발견 ⓐ — text
-     * 보존 close 자체는 일어났으나 그 주체가 `finalizeComposingIfActive` 가 아니라 IME 발
-     * `onImeValueChange` 전이였다). 최종 단언(문단 분리 + 버퍼 공백)은 이 경로에서도 성립한다 —
-     * Enter 라우팅의 `InsertParagraphBreak` dispatch 는 `finalizeComposingIfActive` 의 no-op
-     * 여부와 무관하게 진행되고, `resetBuffer` 의 무장은 어느 close 가 staging 을 세웠든 동일하게
-     * 작동한다.
+     * **실 IME 바인딩 아래의 실제 경로**: 이 케이스가 통과하는 경로는 `finalizeComposingIfActive`
+     * 의 text 보존 close 를 거치지 않는다 — 최초 `setComposingText` flush 직후 2ms 만에
+     * composition 이 `set→null` 로 전이한다(`diff=NoChange`). 하니스가 제2 writer 로 연 조합
+     * 구간을 실 IME 가 세션 통보로 보고 `finishComposingText` 로 닫은 것이며(IC-1 이 배치로 막는
+     * 것과 같은 반응), 이 전이는 `begin → finishComposingText → sendKeyEvent` 블록보다 앞선다.
+     * 따라서 그 블록 안의 `finalizeComposingIfActive` 는 `composing=false staged=false` 로
+     * no-op 이고, 뒤이은 `resetBuffer` 가 `arms=true` 로 무장하는 근거는 그 no-op 이 아니라 IME
+     * 발 close 가 이미 세운 `closedComposingText` staging 이다 — text 보존 close 는 일어나되
+     * 주체가 `finalizeComposingIfActive` 가 아니다. 최종 단언(문단 분리 + 버퍼 공백)은 이
+     * 경로에서도 성립한다: Enter 라우팅의 `InsertParagraphBreak` dispatch 는 no-op 여부와 무관
+     * 하게 진행되고, `resetBuffer` 의 무장은 어느 close 가 staging 을 세웠든 동일하다.
      *
-     * **함수명 "SuppressesEcho" 에 대한 재귀속**: 이 실측 실행 구간에서 `verdict=SuppressEcho` 는
-     * 0건이었다(억제할 에코 자체가 도착하지 않았다 — 부수 발견 ⓑ). 이 케이스가 실증하는 것은
-     * 배치 경계를 넘나드는 키 선행 순서에서도 문단 분리와 버퍼 무장이 성립한다는 것이지 에코
-     * 억제 발화 자체가 아니다. 함수명은 테스트 ID 안정성을 위해 유지하되, 억제 발화의 실증은 이
-     * 케이스가 아니라 실기기 manual 로그(M-A, `verdict=SuppressEcho`)가 담당한다.
+     * **함수명 "SuppressesEcho" 의 범위**: 이 케이스가 고정하는 것은 배치 경계를 넘나드는 키
+     * 선행 순서에서도 문단 분리와 버퍼 무장이 성립한다는 것이지 에코 억제 발화 자체가 아니다 —
+     * 실행 구간의 `verdict=SuppressEcho` 는 0건이다(억제할 에코 자체가 도착하지 않는다). 함수명은
+     * 테스트 ID 안정성을 위해 유지하고, 억제 발화의 실증은 실기기 manual 로그(M-A 의
+     * `verdict=SuppressEcho`)가 담당한다.
      */
     @Test
     fun ic3_keyPrecedingBatchFlush_enterRoutingSuppressesEchoAfterSeparateEndBatchEdit() {
@@ -388,10 +390,9 @@ class ImeInputCoordinatorInputConnectionTest {
         assertThat(coordinator.bufferValue.text).isEmpty()
     }
 
-    // IC-5 — N13(recomposition 이 flush 를 앞선다)는 이 하니스에서 폐지됐다. IC-3 재구성 전 원본은
-    // IC-3 과 바이트 동일한 본문이라 N13/N21 구분 축이 소실돼 있었고, 실 InputConnection 배치
-    // 타이밍만으로 recomposition 선행 순서를 안정적으로 강제할 신뢰 가능한 수단이 없다(디바이스
-    // 스케줄러 의존). N13 커버리지는 JVM 결정론적 하니스인
+    // IC-5 — N13(recomposition 이 flush 를 앞선다)는 이 하니스에 두지 않는다. 실 InputConnection
+    // 배치 타이밍만으로는 recomposition 선행 순서를 디바이스 스케줄러에 의존하지 않고 강제할
+    // 수단이 없기 때문이다. N13 커버리지는 JVM 결정론적 하니스인
     // `ImeInputCoordinatorEchoSuppressionTest` 의 `EC-5`(reset 뒤 빈 값 선행 도착이 토큰을 자연
     // 무효화한다)가 담당한다.
 
