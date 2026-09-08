@@ -1,17 +1,21 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
@@ -45,6 +49,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
+import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -287,6 +292,137 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertThat(host.copyCalls).isEqualTo(0)
         assertWithMessage("붙여넣기 후 메뉴 신호가 소거돼야 한다")
             .that(editorViewModel.textContextMenu.request.value).isNull()
+    }
+
+    /**
+     * E2E-S5(DOCUNOTE-268 D2=A) — Selection 메뉴의 4항목(잘라내기·복사·붙여넣기·삭제) 표시와
+     * 활성 여부를 종단으로 확인한다. 잘라내기·삭제는 host 술어와 무관하게 항상 활성이고,
+     * 붙여넣기만 `canPaste()` 를 따른다(D2=A 활성 규칙).
+     */
+    @Test
+    fun `E2E-S5 selection menu shows four items with cut and delete always enabled`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsEnabled()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsEnabled()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsEnabled()
+        // 붙여넣기는 host.canPaste()==false 일 때 비활성이어야 한다(D2=A 는 잘라내기·삭제만 항상 활성).
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
+    }
+
+    /**
+     * E2E-S6(AC2) — 잘라내기 tap 이 host `cut(editorViewModel)` 을 정확히 1회 호출하고, hub 의
+     * `collapseSelectionIfActive()` 로 선택·메뉴 신호가 함께 소거됨을 확인한다(E2E-S3 의
+     * 복사 tap 케이스와 동형 오라클).
+     */
+    @Test
+    fun `E2E-S6 cut click dispatches to host, dismisses menu and collapses selection`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(host.cutCalls).isEqualTo(1)
+        assertThat(host.copyCalls).isEqualTo(0)
+        assertThat(host.deleteCalls).isEqualTo(0)
+        assertWithMessage("host 가 그 EditorViewModel 인스턴스를 받아야 한다")
+            .that(host.lastViewModel).isSameInstanceAs(editorViewModel)
+        assertWithMessage("잘라내기 후 메뉴 신호가 소거돼야 한다(collapseSelectionIfActive hub)")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+        assertWithMessage("잘라내기 후 선택도 함께 collapse 돼야 한다 — 메뉴 신호는 selection 의 파생이다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+    }
+
+    /**
+     * E2E-S7(AC1) — 삭제 tap 이 host `delete(editorViewModel)` 을 정확히 1회 호출하고,
+     * E2E-S6 과 동형으로 선택·메뉴 신호가 소거됨을 확인한다.
+     */
+    @Test
+    fun `E2E-S7 delete click dispatches to host, dismisses menu and collapses selection`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(host.deleteCalls).isEqualTo(1)
+        assertThat(host.cutCalls).isEqualTo(0)
+        assertThat(host.copyCalls).isEqualTo(0)
+        assertWithMessage("host 가 그 EditorViewModel 인스턴스를 받아야 한다")
+            .that(host.lastViewModel).isSameInstanceAs(editorViewModel)
+        assertWithMessage("삭제 후 메뉴 신호가 소거돼야 한다(collapseSelectionIfActive hub)")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+        assertWithMessage("삭제 후 선택도 함께 collapse 돼야 한다 — 메뉴 신호는 selection 의 파생이다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+    }
+
+    /**
+     * E2E-S8(D4=A) — Shift+→ **실 키 이벤트**를 IME 기본 focus 소유자(invisible BasicTextField,
+     * 첫 composition 에 자동 focus)에 주입해, 프로덕션 `onPreviewKeyEvent`(공통 조상 Box)
+     * → [handleEditorPreviewKey] → [resolveBareKeyRoute](shift=true) → `onCommand` →
+     * `editorViewModel.dispatch(ExtendSelection)` 사슬을 종단으로 관통한다. 이 테스트가
+     * `handleEditorPreviewKey` 를 직접 호출하지 않고 실 노드에 `performKeyPress` 를 쓰는
+     * 이유는 클래스 KDoc(T25 지시)이 못박은 대로다 — 직접 호출은 결선 자체가 아니라 그
+     * 함수의 동작만 검증하므로 프로덕션 결선의 부재를 놓친다.
+     *
+     * IME 필드는 실 [EditorScreen] 에 testTag 가 없으므로(별도 태그 신설은 이 Stage 의 files
+     * 범위 밖 — production 무접촉), `isFocused()` 로 "현재 focus 를 쥔 노드"를 직접 찾는다.
+     * 하네스 기동 직후에는 경쟁 focus 요청자가 없어(클래스 KDoc "신호 수립 사다리" 참조 —
+     * 텍스트 실측 measurement 퇴화와 무관하게, focus 자체는 `LaunchedEffect(Unit)` 이 결정론적으로
+     * 점유한다) 그 노드가 유일하다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `E2E-S8 real shift right key extends selection through production key chain`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.ParagraphStart, MoveGranularity.Character))
+        )
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 커서가 collapsed 상태로 문단 시작에 있어야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+
+        val imeFieldNode = composeTestRule.onNode(isFocused())
+        imeFieldNode.performKeyPress(
+            keyDown(NativeKeyEvent.KEYCODE_DPAD_RIGHT, metaState = NativeKeyEvent.META_SHIFT_ON)
+        )
+        composeTestRule.waitForIdle()
+
+        val selection = editorViewModel.selection.value
+        assertWithMessage("실 키 주입이 프로덕션 사슬을 통과해 ExtendSelection 을 dispatch 해야 한다 — lastOutcome=${editorViewModel.lastOutcome.value}")
+            .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
+        assertWithMessage("Shift+→ 1 회는 selection 을 collapsed 에서 비-collapsed 로 확장해야 한다")
+            .that(selection.isCollapsed).isFalse()
+        assertWithMessage("anchor 는 시작 위치(offset 0)에 그대로 있어야 한다")
+            .that(selection.anchor.charOffset).isEqualTo(0)
+        assertWithMessage("focus 는 문자 1개만큼 전진해야 한다(offset 1)")
+            .that(selection.focus.charOffset).isEqualTo(1)
     }
 
     @Test
