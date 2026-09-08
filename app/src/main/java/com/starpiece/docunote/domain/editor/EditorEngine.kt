@@ -25,8 +25,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *   1. 모델 변경 (Document 의 새 인스턴스 산출)
  *   2. [LayoutEngine] 호출 (격상 / Split / Merge / reflow / EphemeralPage 자동 생성·소멸)
  *   3. cursor / selection 재매핑 (PageId / paragraphId / charOffset 보정)
- *   4. UndoStack snapshot 적재 (buffering window — [CursorPolicy.insertBufferWindowMs] /
- *      [CursorPolicy.deleteBufferWindowMs] 정합)
+ *   4. UndoStack snapshot 적재 (buffering window — [CursorPolicy.insertBufferWindowMs] 정합)
  *
  * 4 단계가 모두 atomic — 중간 실패 시 [Document] 는 dispatch 직전 인스턴스로 롤백되며
  * [EditorResult.outcome] 으로 실패 사유를 ViewModel 에 보고합니다.

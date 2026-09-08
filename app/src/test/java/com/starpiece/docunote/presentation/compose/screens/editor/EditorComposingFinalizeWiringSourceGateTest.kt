@@ -48,7 +48,10 @@ class EditorComposingFinalizeWiringSourceGateTest {
     /** coordinator 생성 시 notifyComposing 인자가 여전히 VM 메서드 참조에 결선돼 있다(기존 결선 pin). */
     @Test
     fun imeCoordinatorConstructionWiresNotifyComposingToTheViewModelMethod() {
-        val block = Regex("""ImeInputCoordinator\(([\s\S]{0,400}?)\n {8}\)""")
+        // 창 폭 1200 — D2=B 의 observeModel 관측 공급자 조립(§2.5)이 생성 블록에 인라인되며
+        // 400자 창을 넘겼다(R7). 창을 넓혀도 이 테스트가 재는 대상은 notifyComposing 결선
+        // 문자열이므로 pin 강도는 낮아지지 않는다 — 생산 코드의 줄 수를 게이트에 맞추지 않는다.
+        val block = Regex("""ImeInputCoordinator\(([\s\S]{0,1200}?)\n {8}\)""")
             .find(editorScreenSource)
             ?.groupValues?.get(1)
         assertWithMessage(

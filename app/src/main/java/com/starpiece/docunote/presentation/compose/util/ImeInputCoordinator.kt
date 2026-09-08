@@ -1,10 +1,12 @@
 package com.starpiece.docunote.presentation.compose.util
 
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.editor.EditorCommand
 
 /**
@@ -16,66 +18,195 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  * # 현재 동작
  *
  * [bufferValue] 대입은 private [updateBuffer] 단일 지점으로 수렴한다 — composition 널↔비널
- * 전이를 그 안에서 동기 감지해 [notifyComposing] 을 호출한 뒤 buffer 를 대입하므로, buffer 를
- * 바꾸는 모든 경로(아래 세 공개 메서드)가 전이 시 항상 통지를 수반한다.
+ * 전이를 그 안에서 동기 감지해 [notifyComposing] 을 호출한 뒤 buffer 를 대입하고, 이어서
+ * [expectedEcho] 토큰을 무조건 무효화한 뒤 [closedComposingText] staging 을 재판정한다. buffer 를
+ * 바꾸는 모든 경로(아래 공개 메서드들)가 이 단일 지점을 경유하므로, 전이 통지 · 기대 에코
+ * 무효화 · staging 재판정이 항상 함께 일어난다.
  *
- * - [onImeValueChange] 는 직전 [bufferValue] 의 text 를 기준으로 diff 를 먼저 산출한 뒤
- *   [updateBuffer] 로 전이 통지 + buffer 대입을 수행하고, 마지막으로 그 diff 를 [EditorCommand]
- *   로 매핑해 [dispatch] 한다(통지가 후속 dispatch 에 선행).
+ * - [onImeValueChange] 는 [observeModel] 로 사용 시점에 동기로 읽은 모델 스냅샷과 함께 IME 값을
+ *   [judgeImeValue] 에 넘겨 판정을 위임한다 — 판정이 `SuppressEcho` 면 [updateBuffer] 도, dispatch
+ *   도, 통지도 없이 그대로 흡수한다(토큰은 살아 있는 동안 소비 횟수 제한이 없다). `Reject` 면
+ *   dispatch 없이 [resyncBufferToModel] 로 buffer 를 비우고 재기준선만 남긴다. `Dispatch` 면
+ *   [updateBuffer] 로 전이 통지 + buffer 대입을 수행한 뒤 명령을 [dispatch] 하고, 그 dispatch 가
+ *   문단 경계를 넘겼으면([requiresResync]) 곧바로 [resyncBufferToModel] 로 재동기하며, 넘기지
+ *   않았으면 관측 결과를 다음 재기준선으로 남긴다.
  * - [finalizeComposingIfActive] 는 composing 활성 시 text 를 보존한 채 composition 만 null 로
- *   [updateBuffer] 대입한다.
- * - [resetBuffer] 는 buffer 를 빈 [TextFieldValue] 로 [updateBuffer] 대입한다.
+ *   [updateBuffer] 대입한다 — 그 대입이 text 보존 close 이므로 [closedComposingText] staging 이
+ *   세워진다.
+ * - [resetBuffer] 는 buffer 를 빈 [TextFieldValue] 로 [updateBuffer] 대입하기 **전에** 현재
+ *   staging 을 캡처해 대입 뒤 [expectedEcho] 로 무장하고, [observeModel] 로 재기준선을 남긴다.
+ *
+ * # 모델 관측 재동기 (D2)
+ *
+ * [observeModel] 은 coordinator 가 사용 시점마다 동기로 pull 하는 무인자 공급자다 —
+ * composition 캡처 값이 아니라 VM `StateFlow.value` + [com.starpiece.docunote.domain.editor.CursorPrecedingText]
+ * 순수 질의를 그 자리에서 읽는다. `dispatch` 가 `Main.immediate` 위에서 suspend 없이 완주하므로
+ * dispatch 반환 시점에는 모델이 이미 결과를 반영하고 있다는 전제 위에서, coordinator 는 그
+ * 결과를 [expectedModel] 재기준선으로 남겨 다음 IME 값이 밖에서 바뀐 모델 위에 잘못 사상되지
+ * 않도록 [assessImeMappingHealth] 로 검사한다. 순수 삽입은 기대 불일치와
+ * 무관하게 항상 건전하다고 본다 — 모델 커서가 진실이고 삽입은 그 자리에 착지하며, 제거를
+ * 동반한 편집만 접미 일치·기대 일치를 요구한다(D7).
+ *
+ * # 계측
+ *
+ * `BuildConfig.DEBUG` 게이트 안에서 태그 "ImeInputCoordinator" 로 [onImeValueChange] 진입(판정
+ * 결과 · diff 종류·길이 · composition/selection 구간) · [updateBuffer] composition 전이 ·
+ * [finalizeComposingIfActive]/[resetBuffer] 호출 시점의 buffer/staging/무장 상태를 채록한다.
+ * [onImeValueChange] 에서 기대 에코 토큰이 무장된 상태로 그와 다른 값이 도착하면(억제되지 않고
+ * 그대로 진행) 경고를 남기고, 판정이 값을 거부하면(`Reject`) 사유·구간 길이와 함께 경고를
+ * 남긴다 — 실기기에서 예측 후보 표시 등으로 판정이 어긋나는 경계 상황을 구분해 관측하기
+ * 위함이다. 사용자 입력 텍스트 원문은 로그에 싣지 않고 길이·구간·판정 결과 문자열만 남긴다 —
+ * 값 판정은 실기기 로그가 소유하고, release 빌드에는 채록 비용이 남지 않는다.
  *
  * @property bufferValue invisible BasicTextField 의 value 바인딩 대상.
  */
 internal class ImeInputCoordinator(
     private val dispatch: (EditorCommand) -> Unit,
     private val notifyComposing: (Boolean) -> Unit,
+    private val observeModel: () -> ImeModelObservation,
 ) {
 
     var bufferValue: TextFieldValue by mutableStateOf(TextFieldValue(""))
         private set
 
     /**
+     * 직전 [updateBuffer] 호출이 text 를 보존한 채 조합을 닫으며 세운 staging 값 — 다음
+     * [resetBuffer] 가 [expectedEcho] 로 무장하는 원본이다. text 보존 close(구성이 널이 아니던
+     * 상태에서 text 변화 없이 composition 만 null 이 되는 대입)에서만 세워지고, 그 밖의 모든
+     * [updateBuffer] 대입(빈 값 대입 포함)에서는 무조건 `null` 로 무효화된다.
+     */
+    private var closedComposingText: String? = null
+
+    /**
+     * IME 가 직전 프로그래밍적 버퍼 비움 직후 그대로 되돌려보낼 것으로 기대하는 텍스트 —
+     * 무장되면 [onImeValueChange] 가 동일 텍스트 도착을 [isExpectedEcho] 로 식별해 dispatch·버퍼
+     * 대입·통지 없이 흡수한다. 살아 있는 동안 소비 횟수 제한이 없으며, 다음 [updateBuffer] 호출
+     * 에서 무조건 `null` 로 무효화된다.
+     */
+    private var expectedEcho: String? = null
+
+    /**
+     * 직전 자기 dispatch(또는 [resetBuffer]/[resyncBufferToModel]) 직후 기록한 기대 모델 상태 —
+     * 다음 IME 값의 [assessImeMappingHealth] 판정이 참조하는 재기준선이다. `null`
+     * 이면 아직 재기준선이 없다는 뜻이며 그 경우 건전성 판정은 기대 불일치 검사를 면제한다.
+     */
+    private var expectedModel: ImeModelExpectation? = null
+
+    /**
      * [bufferValue] 쓰기 단일 지점.
      *
      * composition 널↔비널 전이를 동기 감지해 전이가 있을 때만 [notifyComposing] 을 호출한 뒤
-     * buffer 를 [newValue] 로 대입한다. [bufferValue] 를 바꾸는 모든 공개 메서드가 이 함수를
-     * 경유하므로, buffer 대입과 composing 상태 통지가 항상 함께 일어난다.
+     * buffer 를 [newValue] 로 대입하고, 이어서 [expectedEcho] 를 무조건 무효화한 뒤 이 대입이
+     * text 를 보존한 채 조합을 닫는 것이었는지 판정해 [closedComposingText] staging 을 재판정한다.
+     * [bufferValue] 를 바꾸는 모든 공개 메서드가 이 함수를 경유하므로, buffer 대입·composing 상태
+     * 통지·기대 에코 무효화·staging 재판정이 항상 함께 일어난다.
      */
     private fun updateBuffer(newValue: TextFieldValue) {
-        val wasComposing = bufferValue.composition != null
+        val oldValue = bufferValue
+        val wasComposing = oldValue.composition != null
         val isComposing = newValue.composition != null
-        if (wasComposing != isComposing) {
+        val notifies = wasComposing != isComposing
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "updateBuffer: transition=${compositionTransitionLabel(wasComposing, isComposing)} " +
+                    "notifies=$notifies"
+            )
+        }
+        if (notifies) {
             notifyComposing(isComposing)
         }
         bufferValue = newValue
+        expectedEcho = null
+        val isTextPreservingClose = wasComposing && !isComposing && newValue.text == oldValue.text
+        closedComposingText = if (isTextPreservingClose) newValue.text.takeIf { it.isNotEmpty() } else null
     }
 
     /**
      * IME 발 텍스트 변경 — BasicTextField.onValueChange 위임 대상.
      *
-     * 직전 [bufferValue] 의 text 를 기준으로 diff 를 먼저 산출하고, [updateBuffer] 로 전이 통지 +
-     * buffer 대입을 수행한 뒤, 그 diff 를 [EditorCommand] 로 매핑해 [dispatch] 한다.
+     * [observeModel] 로 사용 시점 모델 스냅샷을 읽고 [judgeImeValue] 에 위임해 판정을 받는다 —
+     * `SuppressEcho` 는 그대로 흡수(쓰기·통지·dispatch 0), `Reject` 는 경고 후
+     * [resyncBufferToModel], `Dispatch` 는 [updateBuffer] 대입 + 명령 dispatch 뒤 자기 dispatch 가
+     * 문단 경계를 넘었으면([requiresResync]) [resyncBufferToModel], 아니면 관측 결과를
+     * [expectedModel] 재기준선으로 남긴다.
      */
     fun onImeValueChange(newValue: TextFieldValue) {
-        val diff = computeImeTextDiff(bufferValue.text, newValue.text)
-        updateBuffer(newValue)
-        diff.toEditorCommands().forEach(dispatch)
+        val oldValue = bufferValue
+        val observation = observeModel()
+        val verdict = judgeImeValue(oldValue, newValue, expectedEcho, expectedModel, observation)
+        val mismatchesArmedToken = verdict !is ImeValueVerdict.SuppressEcho && expectedEcho != null
+        if (BuildConfig.DEBUG) {
+            val diff = computeImeTextDiff(oldValue.text, newValue.text)
+            Log.d(
+                TAG,
+                "onImeValueChange: oldLen=${oldValue.text.length} newLen=${newValue.text.length} " +
+                    "oldComposition=${compositionRangeLabel(oldValue.composition)} " +
+                    "newComposition=${compositionRangeLabel(newValue.composition)} " +
+                    "oldSelection=${oldValue.selection.start}-${oldValue.selection.end} " +
+                    "selection=${newValue.selection.start}-${newValue.selection.end} " +
+                    "diff=${diff.debugKind()} diffLen=${diff.debugLength()} " +
+                    "verdict=${verdict.debugLabel()}"
+            )
+        }
+        if (BuildConfig.DEBUG && mismatchesArmedToken) {
+            Log.w(
+                TAG,
+                "Expected echo mismatch: expectedLen=${expectedEcho?.length} " +
+                    "arrivedLen=${newValue.text.length} composing=${newValue.composition != null}"
+            )
+        }
+        when (verdict) {
+            is ImeValueVerdict.SuppressEcho -> Unit
+            is ImeValueVerdict.Reject -> {
+                if (BuildConfig.DEBUG) {
+                    Log.w(
+                        TAG,
+                        "IME value rejected: reason=${verdict.reason} " +
+                            "removedLen=${verdict.span.removedText.length} " +
+                            "insertedLen=${verdict.span.insertedText.length} " +
+                            "bufferLen=${oldValue.text.length}"
+                    )
+                }
+                resyncBufferToModel()
+            }
+            is ImeValueVerdict.Dispatch -> {
+                updateBuffer(newValue)
+                verdict.commands.forEach(dispatch)
+                val after = observeModel()
+                if (requiresResync(observation, after)) {
+                    resyncBufferToModel(after)
+                } else {
+                    expectedModel = after.toExpectation()
+                }
+            }
+        }
     }
 
     /**
      * composing 활성 시 강제 commit(text 보존) — Handle guard / Undo·Redo 선행 호출 대상.
      *
      * composition 이 활성이면 selection 을 text 끝으로 두고 composition 을 null 로
-     * [updateBuffer] 대입한다(전이 시 [notifyComposing] 자동 발화).
+     * [updateBuffer] 대입한다(전이 시 [notifyComposing] 자동 발화, text 보존 close 이므로
+     * [closedComposingText] staging 이 세워진다). composition 이 비활성이면 [updateBuffer] 를
+     * 호출하지 않으므로 기존 staging 이 그대로 보존된다.
      */
     fun finalizeComposingIfActive() {
-        if (bufferValue.composition != null) {
+        val wasComposing = bufferValue.composition != null
+        val stagesOnClose = wasComposing && bufferValue.text.isNotEmpty()
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "finalizeComposingIfActive: bufferLen=${bufferValue.text.length} " +
+                    "composing=$wasComposing staged=$stagesOnClose"
+            )
+        }
+        if (wasComposing) {
+            val closed = bufferValue.text
             updateBuffer(
                 TextFieldValue(
-                    text = bufferValue.text,
-                    selection = TextRange(bufferValue.text.length),
+                    text = closed,
+                    selection = TextRange(closed.length),
                     composition = null,
                 )
             )
@@ -85,10 +216,88 @@ internal class ImeInputCoordinator(
     /**
      * buffer reset — Handle 라우팅 dispatch 직후 / Undo·Redo 후 / tap 발 baseline 재정합.
      *
-     * buffer 를 빈 [TextFieldValue] 로 [updateBuffer] 대입한다(composing 활성 중이었다면 전이 시
-     * [notifyComposing] 자동 발화).
+     * 현재 [closedComposingText] staging 을 buffer 를 비우기 **전에** 캡처해 [expectedEcho] 로
+     * 무장한 뒤, buffer 를 빈 [TextFieldValue] 로 [updateBuffer] 대입한다(composing 활성 중이었다면
+     * 전이 시 [notifyComposing] 자동 발화). staging 이 비어 있으면 무장하지 않는다. 마지막으로
+     * [observeModel] 로 재기준선([expectedModel])을 남긴다 — Handle/Ctrl+Z·Y/tap/long-press 경로의
+     * dispatch 는 coordinator 를 지나지 않으므로 이 지점에서 관측해야 한다.
      */
     fun resetBuffer() {
+        val armed = closedComposingText?.takeIf { it.isNotEmpty() }
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "resetBuffer: bufferLen=${bufferValue.text.length} " +
+                    "composing=${bufferValue.composition != null} " +
+                    "clears=${bufferValue.text.isNotEmpty()} arms=${armed != null}"
+            )
+        }
         updateBuffer(TextFieldValue(""))
+        expectedEcho = armed
+        expectedModel = observeModel().toExpectation()
     }
+
+    /**
+     * 모델 관측 재동기 — [onImeValueChange] 가 값을 거부했거나(`Reject`) 자기 dispatch 가 문단
+     * 경계를 넘었을 때([requiresResync]) 호출된다.
+     *
+     * 대입 **전** [bufferValue] 의 text 를 [expectedEcho] 로 무장한 뒤 buffer 를 빈
+     * [TextFieldValue] 로 [updateBuffer] 대입하고, 재기준선을 남긴다. 확정 D2 문안의
+     * "finalize+reset" 을 한 함수로 합성한 것이므로 무장도 그 합성이 그대로 함의한다(P29) —
+     * 무장하지 않으면 재동기와 recomposition 사이 창에서 flush 된 배치 잔존물이 빈 버퍼 기준
+     * 순수 삽입으로 dispatch 되어 원 증상과 같은 클래스의 stale 삽입이 재발한다. buffer 가 이미
+     * 빈 상태였다면(armed == null) 무장하지 않는다.
+     *
+     * [observed] 가 주어지면 그 스냅샷을 재기준선으로 쓴다 — 호출자가 같은 프레임에서 이미
+     * [observeModel] 을 호출해 둔 경우([onImeValueChange] 의 `Dispatch` 분기가 [requiresResync]
+     * 판정에 쓴 `after`) 문서를 또 순회하지 않기 위함이다. 생략하면(`Reject` 분기처럼 아직 아무
+     * 스냅샷도 없을 때) [observeModel] 을 새로 호출한다.
+     */
+    private fun resyncBufferToModel(observed: ImeModelObservation? = null) {
+        val armed = bufferValue.text.takeIf { it.isNotEmpty() }
+        updateBuffer(TextFieldValue(""))
+        expectedEcho = armed
+        expectedModel = (observed ?: observeModel()).toExpectation()
+    }
+
+    private companion object {
+        private const val TAG = "ImeInputCoordinator"
+    }
+}
+
+/** [TextRange] composition 구간의 로그 표기 — null 이면 "null", 아니면 "start-end". */
+private fun compositionRangeLabel(composition: TextRange?): String =
+    if (composition == null) "null" else "${composition.start}-${composition.end}"
+
+/** composition 널↔비널 전이 방향의 로그 표기 — [ImeInputCoordinator.updateBuffer] I2 계측 전용. */
+private fun compositionTransitionLabel(wasComposing: Boolean, isComposing: Boolean): String = when {
+    !wasComposing && isComposing -> "null->set"
+    wasComposing && !isComposing -> "set->null"
+    wasComposing && isComposing -> "set->set"
+    else -> "null->null"
+}
+
+/** [ImeValueVerdict] 종류의 로그 표기 — `Reject` 는 사유를 함께 싣는다. */
+private fun ImeValueVerdict.debugLabel(): String = when (this) {
+    ImeValueVerdict.SuppressEcho -> "SuppressEcho"
+    is ImeValueVerdict.Reject -> "Reject:$reason"
+    is ImeValueVerdict.Dispatch -> "Dispatch"
+}
+
+/** [ImeTextDiff] 분기 이름의 로그 표기 — 사용자 텍스트 원문 대신 종류만 남긴다. */
+private fun ImeTextDiff.debugKind(): String = when (this) {
+    is ImeTextDiff.InsertText -> "InsertText"
+    is ImeTextDiff.DeleteBackward -> "DeleteBackward"
+    is ImeTextDiff.DeleteForward -> "DeleteForward"
+    is ImeTextDiff.Replace -> "Replace"
+    ImeTextDiff.NoChange -> "NoChange"
+}
+
+/** [ImeTextDiff] 가 표현하는 변경 폭(char 수)의 로그 표기 — 사용자 텍스트 원문 대신 길이만 남긴다. */
+private fun ImeTextDiff.debugLength(): Int = when (this) {
+    is ImeTextDiff.InsertText -> text.length
+    is ImeTextDiff.DeleteBackward -> count
+    is ImeTextDiff.DeleteForward -> count
+    is ImeTextDiff.Replace -> removedCount + insertedText.length
+    ImeTextDiff.NoChange -> 0
 }

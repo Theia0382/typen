@@ -1,0 +1,264 @@
+package com.starpiece.docunote.presentation.compose.util
+
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.EditorCommand
+import org.junit.Test
+
+/**
+ * [isExpectedEcho] / [assessImeMappingHealth] / [requiresResync] / [judgeImeValue] 단위 테스트.
+ *
+ * 전부 순수 함수 — [TextFieldValue]/[Cursor] 는 순수 값 타입이라 Compose 런타임 없이
+ * JVM 에서 직접 검증한다.
+ */
+class ImeBufferGuardsTest {
+
+    private val p1 = ParagraphId("p1")
+    private val p2 = ParagraphId("p2")
+
+    // ================================================================================
+    // EG-1~5 — isExpectedEcho
+    // ================================================================================
+
+    @Test
+    fun `EG-1 - 토큰과 일치하는 값이 도착하면 기대 에코`() {
+        val old = TextFieldValue("")
+        val new = TextFieldValue(text = "안녕하세요", selection = TextRange(5, 5), composition = null)
+
+        assertThat(isExpectedEcho(old, new, expectedEcho = "안녕하세요")).isTrue()
+    }
+
+    @Test
+    fun `EG-2 - 토큰이 null 이면 기대 에코 아님`() {
+        val old = TextFieldValue("")
+        val new = TextFieldValue(text = "안녕하세요", composition = null)
+
+        assertThat(isExpectedEcho(old, new, expectedEcho = null)).isFalse()
+    }
+
+    @Test
+    fun `EG-3 - old 가 비어 있지 않으면 기대 에코 아님`() {
+        val old = TextFieldValue("가")
+        val new = TextFieldValue(text = "안녕하세요", composition = null)
+
+        assertThat(isExpectedEcho(old, new, expectedEcho = "안녕하세요")).isFalse()
+    }
+
+    @Test
+    fun `EG-4 - new 의 composition 이 비널이면 기대 에코 아님`() {
+        val old = TextFieldValue("")
+        val new = TextFieldValue(text = "안녕하세요", composition = TextRange(4, 5))
+
+        assertThat(isExpectedEcho(old, new, expectedEcho = "안녕하세요")).isFalse()
+    }
+
+    @Test
+    fun `EG-5 - 텍스트가 상이하면 접두가 일치해도 기대 에코 아님`() {
+        val old = TextFieldValue("")
+        val new = TextFieldValue(text = "안녕하", composition = null)
+
+        assertThat(isExpectedEcho(old, new, expectedEcho = "안녕하세요")).isFalse()
+    }
+
+    // ================================================================================
+    // HG-1~10 — assessImeMappingHealth
+    // ================================================================================
+
+    @Test
+    fun `HG-1 - 항등은 건전`() {
+        val span = ImeEditSpan(prefixLength = 3, removedText = "", insertedText = "", suffixLength = 0)
+        val observation = ImeModelObservation(Cursor(p1, 3), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation = null, observation)).isNull()
+    }
+
+    @Test
+    fun `HG-2 - suffix 비0 삽입은 MID_BUFFER_EDIT`() {
+        val span = ImeEditSpan(prefixLength = 1, removedText = "", insertedText = "X", suffixLength = 2)
+        val observation = ImeModelObservation(Cursor(p1, 1), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation = null, observation))
+            .isEqualTo(ImeRejectReason.MID_BUFFER_EDIT)
+    }
+
+    @Test
+    fun `HG-3 - suffix 비0 치환은 MID_BUFFER_EDIT`() {
+        val span = ImeEditSpan(prefixLength = 1, removedText = "b", insertedText = "X", suffixLength = 1)
+        val observation = ImeModelObservation(Cursor(p1, 1), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation = null, observation))
+            .isEqualTo(ImeRejectReason.MID_BUFFER_EDIT)
+    }
+
+    @Test
+    fun `HG-4 - 제거 + 기대 일치 + 접미 일치는 건전`() {
+        val span = ImeEditSpan(prefixLength = 2, removedText = "c", insertedText = "", suffixLength = 0)
+        val cursor = Cursor(p1, 3)
+        val expectation = ImeModelExpectation(cursor, 1L)
+        val observation = ImeModelObservation(cursor, 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation, observation)).isNull()
+    }
+
+    @Test
+    fun `HG-5 - 제거 + 기대 일치 + 접미 불일치(문단 선두)는 PRECEDING_TEXT_MISMATCH`() {
+        val span = ImeEditSpan(prefixLength = 0, removedText = "c", insertedText = "", suffixLength = 0)
+        val cursor = Cursor(p1, 0)
+        val expectation = ImeModelExpectation(cursor, 1L)
+        val observation = ImeModelObservation(cursor, 1L, "", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation, observation))
+            .isEqualTo(ImeRejectReason.PRECEDING_TEXT_MISMATCH)
+    }
+
+    @Test
+    fun `HG-6 - 제거 + 기대 불일치(cursor)는 OUT_OF_BAND_REMOVAL`() {
+        val span = ImeEditSpan(prefixLength = 2, removedText = "c", insertedText = "", suffixLength = 0)
+        val expectation = ImeModelExpectation(Cursor(p1, 3), 1L)
+        val observation = ImeModelObservation(Cursor(p2, 0), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation, observation))
+            .isEqualTo(ImeRejectReason.OUT_OF_BAND_REMOVAL)
+    }
+
+    @Test
+    fun `HG-7 - 제거 + 기대 불일치(version)는 OUT_OF_BAND_REMOVAL`() {
+        val span = ImeEditSpan(prefixLength = 2, removedText = "c", insertedText = "", suffixLength = 0)
+        val cursor = Cursor(p1, 3)
+        val expectation = ImeModelExpectation(cursor, 1L)
+        val observation = ImeModelObservation(cursor, 2L, "abc", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation, observation))
+            .isEqualTo(ImeRejectReason.OUT_OF_BAND_REMOVAL)
+    }
+
+    @Test
+    fun `HG-8 - 순수 삽입 + 기대 불일치는 건전(D7)`() {
+        val span = ImeEditSpan(prefixLength = 3, removedText = "", insertedText = "ㄱ", suffixLength = 0)
+        val expectation = ImeModelExpectation(Cursor(p1, 3), 1L)
+        val observation = ImeModelObservation(Cursor(p2, 0), 5L, "abc", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation, observation)).isNull()
+    }
+
+    @Test
+    fun `HG-9 - 제거 길이가 창 상한을 넘으면 WINDOW_EXCEEDED`() {
+        val removed = "a".repeat(IME_PRECEDING_TEXT_WINDOW + 1)
+        val span = ImeEditSpan(prefixLength = 0, removedText = removed, insertedText = "", suffixLength = 0)
+        val cursor = Cursor(p1, removed.length)
+        val expectation = ImeModelExpectation(cursor, 1L)
+        val observation = ImeModelObservation(cursor, 1L, removed, IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation, observation))
+            .isEqualTo(ImeRejectReason.WINDOW_EXCEEDED)
+    }
+
+    @Test
+    fun `HG-9b - 조회 창 자체가 상한 미만이면 WINDOW_EXCEEDED`() {
+        val span = ImeEditSpan(prefixLength = 2, removedText = "c", insertedText = "", suffixLength = 0)
+        val cursor = Cursor(p1, 3)
+        val expectation = ImeModelExpectation(cursor, 1L)
+        val observation = ImeModelObservation(cursor, 1L, "abc", windowChars = IME_PRECEDING_TEXT_WINDOW - 1)
+
+        assertThat(assessImeMappingHealth(span, expectation, observation))
+            .isEqualTo(ImeRejectReason.WINDOW_EXCEEDED)
+    }
+
+    @Test
+    fun `HG-10 - textBeforeCursor 가 null 이면 CURSOR_UNRESOLVED`() {
+        val span = ImeEditSpan(prefixLength = 2, removedText = "c", insertedText = "", suffixLength = 0)
+        val cursor = Cursor(p1, 3)
+        val expectation = ImeModelExpectation(cursor, 1L)
+        val observation = ImeModelObservation(
+            cursor = cursor,
+            documentVersion = 1L,
+            textBeforeCursor = null,
+            windowChars = IME_PRECEDING_TEXT_WINDOW,
+        )
+
+        assertThat(assessImeMappingHealth(span, expectation, observation))
+            .isEqualTo(ImeRejectReason.CURSOR_UNRESOLVED)
+    }
+
+    // ================================================================================
+    // RQ-1~2 — requiresResync
+    // ================================================================================
+
+    @Test
+    fun `RQ-1 - 같은 문단이면 재동기 불필요`() {
+        val before = ImeModelObservation(Cursor(p1, 3), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+        val after = ImeModelObservation(Cursor(p1, 4), 2L, "abcd", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(requiresResync(before, after)).isFalse()
+    }
+
+    @Test
+    fun `RQ-2 - 다른 문단으로 넘어가면 재동기 필요`() {
+        val before = ImeModelObservation(Cursor(p1, 5), 1L, "안녕하세요", IME_PRECEDING_TEXT_WINDOW)
+        val after = ImeModelObservation(Cursor(p2, 0), 2L, "", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(requiresResync(before, after)).isTrue()
+    }
+
+    // ================================================================================
+    // VJ-1~3 — judgeImeValue 합성
+    // ================================================================================
+
+    @Test
+    fun `VJ-1 - 기대 에코가 건전성 판정보다 우선`() {
+        val old = TextFieldValue("")
+        // 토큰이 살아 있으면 건전성 판정으로 내려가지 않고 SuppressEcho 로 즉시 종결한다(토큰이
+        // null 이면 Dispatch — VJ-3 이 그 경로를 검증한다).
+        val new = TextFieldValue(text = "안녕하세요", selection = TextRange(5, 5), composition = null)
+        val observation = ImeModelObservation(Cursor(p2, 0), 5L, "", IME_PRECEDING_TEXT_WINDOW)
+
+        val verdict = judgeImeValue(
+            oldValue = old,
+            newValue = new,
+            expectedEcho = "안녕하세요",
+            expectation = ImeModelExpectation(Cursor(p1, 0), 1L),
+            observation = observation,
+        )
+
+        assertThat(verdict).isEqualTo(ImeValueVerdict.SuppressEcho)
+    }
+
+    @Test
+    fun `VJ-2 - 건전성 위반은 Reject`() {
+        val old = TextFieldValue(text = "안녕하세요", composition = null)
+        val new = TextFieldValue(text = "안녕ㄱ하세요", composition = TextRange(2, 3))
+
+        val verdict = judgeImeValue(
+            oldValue = old,
+            newValue = new,
+            expectedEcho = null,
+            expectation = null,
+            observation = ImeModelObservation(Cursor(p1, 5), 1L, "안녕하세요", IME_PRECEDING_TEXT_WINDOW),
+        )
+
+        val expectedSpan = ImeEditSpan(prefixLength = 2, removedText = "", insertedText = "ㄱ", suffixLength = 3)
+        assertThat(verdict).isEqualTo(ImeValueVerdict.Reject(ImeRejectReason.MID_BUFFER_EDIT, expectedSpan))
+    }
+
+    @Test
+    fun `VJ-3 - 건전한 삽입은 Dispatch, commands 는 toEditorCommands 와 동일`() {
+        val old = TextFieldValue(text = "", composition = null)
+        val new = TextFieldValue(text = "ㄱ", composition = TextRange(0, 1))
+
+        val verdict = judgeImeValue(
+            oldValue = old,
+            newValue = new,
+            expectedEcho = null,
+            expectation = null,
+            observation = ImeModelObservation(Cursor(p1, 0), 1L, "", IME_PRECEDING_TEXT_WINDOW),
+        )
+
+        val expectedSpan = ImeEditSpan(prefixLength = 0, removedText = "", insertedText = "ㄱ", suffixLength = 0)
+        assertThat(verdict).isEqualTo(
+            ImeValueVerdict.Dispatch(expectedSpan, listOf(EditorCommand.InsertText("ㄱ")))
+        )
+    }
+}

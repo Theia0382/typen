@@ -73,6 +73,16 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
 const val SELECT_WORD_AT_UNRESOLVABLE_REASON = "SelectWordAt target unresolvable"
 
 /**
+ * [EditorCommand.InsertText]`(text = "")` 가 [ExecutionOutcome.NoOp.reason] 에 싣는 리터럴.
+ *
+ * IME 조합 흐름에서 고빈도로 발생해(빈 커밋 텍스트) 관측 계층이 신호 대 잡음비를 지키려 이
+ * 갈래만 따로 걸러낸다 — [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] /
+ * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] 과 같은 이유로, 두 레이어(domain/application)가
+ * 각자 리터럴을 복제하지 않도록 이 상수를 단일 정의(SSoT)로 공유한다.
+ */
+const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
+
+/**
  * Editor Spec §4 ~ §10 알고리즘의 표준 구현체.
  *
  * spec §4 (사용자 입력 → 모델 변경 명령):
@@ -867,7 +877,7 @@ class EditorEngineImpl(
                 document = document,
                 cursor = cursor,
                 selection = Selection.collapsed(cursor),
-                outcome = ExecutionOutcome.NoOp("InsertText with empty text")
+                outcome = ExecutionOutcome.NoOp(INSERT_TEXT_EMPTY_REASON)
             )
         }
 

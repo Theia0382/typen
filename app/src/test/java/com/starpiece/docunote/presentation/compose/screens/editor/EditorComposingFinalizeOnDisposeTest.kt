@@ -8,10 +8,13 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.presentation.compose.editor.ComposingFinalizeOnDisposeEffect
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
+import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
+import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -96,6 +99,7 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
         val coordinator = ImeInputCoordinator(
             dispatch = { dispatched += it },
             notifyComposing = viewModel::notifyComposingStateChanged,
+            observeModel = viewModelObserveModel(),
         )
         val mounted = mutableStateOf(true)
         composeRule.setContent {
@@ -124,6 +128,7 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
         val coordinator = ImeInputCoordinator(
             dispatch = { dispatched += it },
             notifyComposing = viewModel::notifyComposingStateChanged,
+            observeModel = viewModelObserveModel(),
         )
         val mounted = mutableStateOf(true)
         composeRule.setContent {
@@ -136,5 +141,20 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
 
         verify(exactly = 0) { editorEngine.commitUndoGroup() }
         assertThat(coordinator.bufferValue.composition).isNull()
+    }
+
+    /** [viewModel] 의 실 `StateFlow` + 실 [CursorPrecedingText] 로 조립하는 관측 공급자. */
+    private fun viewModelObserveModel(): () -> ImeModelObservation = {
+        val ownerCursor = viewModel.cursor.value
+        ImeModelObservation(
+            cursor = ownerCursor,
+            documentVersion = viewModel.documentVersion.value,
+            textBeforeCursor = CursorPrecedingText.textBefore(
+                document = viewModel.document.value,
+                cursor = ownerCursor,
+                maxChars = IME_PRECEDING_TEXT_WINDOW,
+            ),
+            windowChars = IME_PRECEDING_TEXT_WINDOW,
+        )
     }
 }

@@ -21,11 +21,6 @@ class CursorPolicyTest {
             800L,
             policy.insertBufferWindowMs
         )
-        assertEquals(
-            "deleteBufferWindowMs default must be 400ms (Editor spec §13.4)",
-            400L,
-            policy.deleteBufferWindowMs
-        )
         assertFalse(
             "crossPermanentSelectionAllowed default must be false (Editor spec §6.3 / §13.4)",
             policy.crossPermanentSelectionAllowed
@@ -36,12 +31,10 @@ class CursorPolicyTest {
     fun `data class equality based on all fields`() {
         val policyA = CursorPolicy(
             insertBufferWindowMs = 1000L,
-            deleteBufferWindowMs = 500L,
             crossPermanentSelectionAllowed = true
         )
         val policyB = CursorPolicy(
             insertBufferWindowMs = 1000L,
-            deleteBufferWindowMs = 500L,
             crossPermanentSelectionAllowed = true
         )
 
@@ -55,11 +48,6 @@ class CursorPolicyTest {
         val modified = original.copy(insertBufferWindowMs = 1200L)
 
         assertEquals(1200L, modified.insertBufferWindowMs)
-        assertEquals(
-            "deleteBufferWindowMs preserved on copy",
-            original.deleteBufferWindowMs,
-            modified.deleteBufferWindowMs
-        )
         assertEquals(
             "crossPermanentSelectionAllowed preserved on copy",
             original.crossPermanentSelectionAllowed,
