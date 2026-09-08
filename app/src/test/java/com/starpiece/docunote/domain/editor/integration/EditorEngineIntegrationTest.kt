@@ -94,7 +94,8 @@ class EditorEngineIntegrationTest {
      *   inequality (`!==`) 로 검증.
      * - UndoStack 에 1 entry push 됨 (`canUndo == true`, `canRedo == false`).
      * - Undo 후 layoutDocument 호출 1 회 (전체 재계산 위임 — Editor spec v0.3 §10).
-     * - cursor / selection 도 dispatch 직전 상태로 복원.
+     * - cursor 는 dispatch 직전 상태로 복원, selection 은 그 cursor 에서 collapsed 로
+     *   복원 (dispatch 직전 selection 이 이미 collapsed 였으므로 값은 동일).
      */
     @Test
     fun `Scenario 1 — InsertText then Undo restores Document via UndoStack snapshot`() {
@@ -130,7 +131,9 @@ class EditorEngineIntegrationTest {
             command = EditorCommand.Undo
         )
 
-        // Assert — dispatch 직전 (InsertText 직전) 상태로 복원.
+        // Assert — cursor 는 dispatch 직전 (InsertText 직전) 상태로 복원, selection 은 그
+        // cursor 에서 collapsed 로 복원 (dispatch 직전 selection 이 이미 collapsed 였으므로
+        // 값은 동일).
         assertEquals(ExecutionOutcome.Success, afterUndo.outcome)
         assertEquals(initialCursor, afterUndo.cursor)
         assertEquals(initialSelection, afterUndo.selection)

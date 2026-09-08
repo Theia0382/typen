@@ -78,6 +78,8 @@ class EditorEngineImplUndoSelectionCollapseTest {
             afterUndo.selection
         )
         assertTrue(afterUndo.selection.isCollapsed)
+        assertEquals("collapsed selection 의 anchor 는 cursor 와 같아야 한다", cursor, afterUndo.selection.anchor)
+        assertEquals("collapsed selection 의 focus 는 cursor 와 같아야 한다", cursor, afterUndo.selection.focus)
     }
 
     @Test
@@ -123,6 +125,8 @@ class EditorEngineImplUndoSelectionCollapseTest {
             afterRedo.selection
         )
         assertTrue(afterRedo.selection.isCollapsed)
+        assertEquals("collapsed selection 의 anchor 는 cursor 와 같아야 한다", cursor, afterRedo.selection.anchor)
+        assertEquals("collapsed selection 의 focus 는 cursor 와 같아야 한다", cursor, afterRedo.selection.focus)
     }
 
     @Test

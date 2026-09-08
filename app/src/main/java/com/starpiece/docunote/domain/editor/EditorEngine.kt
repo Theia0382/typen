@@ -98,6 +98,11 @@ interface EditorEngine {
      * [EditorResult.document] / [EditorResult.cursor] / [EditorResult.selection] 은 입력 인자
      * 그대로 (변경 없음) 반환됩니다.
      *
+     * [EditorCommand.RollbackToSnapshot] 은 [DocumentSnapshot] 전량(selection 포함)을 그대로
+     * 복원하지만, [undo] / [redo] 는 selection 을 복원하지 않고 rollback 된 cursor 에서
+     * collapsed 로 접습니다 — 되돌리기·다시 실행은 사용자가 세워둔 선택을 되살리지 않는다는
+     * 정책입니다 (`/Docs/Decisions/ADR-0080-선택수명의맥락이탈트리거확장`).
+     *
      * @param currentDocument 현재 [Document] 인스턴스 (RedoStack snapshot push 용).
      * @param currentCursor 현재 [Cursor] (RedoStack snapshot push 용).
      * @param currentSelection 현재 [Selection] (RedoStack snapshot push 용).
@@ -118,6 +123,8 @@ interface EditorEngine {
      *
      * RedoStack 이 비어 있거나, [execute] 가 호출되어 RedoStack 이 비워진 상태에서는
      * [EditorResult.outcome] 이 [ExecutionOutcome.NoOp] 이고 입력 인자 그대로 반환됩니다.
+     *
+     * selection 을 복원하지 않고 collapsed 로 접는 근거는 [undo] KDoc 참조.
      *
      * @param currentDocument 현재 [Document] 인스턴스 (UndoStack snapshot push 용).
      * @param currentCursor 현재 [Cursor] (UndoStack snapshot push 용).

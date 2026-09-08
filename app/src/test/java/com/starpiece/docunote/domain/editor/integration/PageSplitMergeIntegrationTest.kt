@@ -663,13 +663,16 @@ class PageSplitMergeIntegrationTest {
     // =================================================================================
 
     /**
-     * AC1 보강 — Split 후 Undo 시 직전 Document / cursor / selection 으로 정확히 복원:
+     * AC1 보강 — Split 후 Undo 시 직전 Document / cursor 로 정확히 복원, selection 은 그
+     * cursor 에서 collapsed 로 복원 (Split 직전 selection 이 이미 collapsed 였으므로 값은
+     * 동일):
      *   1. Split dispatch → UndoStack 에 직전 snapshot push.
      *   2. Undo dispatch → snapshot 으로 rollback.
      *
      * # 검증 영역
      *
-     * - Undo 후 cursor / selection 이 Split 직전 상태로 복원.
+     * - Undo 후 cursor 는 Split 직전 상태로 복원, selection 은 그 cursor 에서 collapsed 로
+     *   복원 (Split 직전 selection 이 이미 collapsed 였으므로 값은 동일).
      * - LayoutEngine.layoutDocument 가 Undo path 에서 정확히 1 회 호출 (전체 재계산 위임).
      * - UndoStack.canUndo == false / canRedo == true (Undo 후 RedoStack 으로 이동).
      */
@@ -709,7 +712,8 @@ class PageSplitMergeIntegrationTest {
 
         // Assert — Undo Success.
         assertEquals(ExecutionOutcome.Success, afterUndo.outcome)
-        // cursor / selection 이 Split 직전으로 복원.
+        // cursor 는 Split 직전으로 복원, selection 은 그 cursor 에서 collapsed 로 복원
+        // (Split 직전 selection 이 이미 collapsed 였으므로 값은 동일).
         assertEquals(cursorAtSplit, afterUndo.cursor)
         assertEquals(initialSelection, afterUndo.selection)
         // layoutDocument 가 Undo path 에서 정확히 1 회 호출 (StubLayoutEngine 의 layoutDocument
@@ -729,7 +733,9 @@ class PageSplitMergeIntegrationTest {
     // =================================================================================
 
     /**
-     * AC1 보강 — Merge 후 Undo 시 직전 Document / cursor / selection 으로 정확히 복원.
+     * AC1 보강 — Merge 후 Undo 시 직전 Document / cursor 로 정확히 복원, selection 은 그
+     * cursor 에서 collapsed 로 복원 (Merge 직전 selection 이 이미 collapsed 였으므로 값은
+     * 동일).
      */
     @Test
     fun `I-9 — Merge then Undo restores Document via UndoStack snapshot (AC1)`() {
@@ -773,7 +779,8 @@ class PageSplitMergeIntegrationTest {
 
         // Assert — Undo Success.
         assertEquals(ExecutionOutcome.Success, afterUndo.outcome)
-        // cursor / selection 이 Merge 직전으로 복원.
+        // cursor 는 Merge 직전으로 복원, selection 은 그 cursor 에서 collapsed 로 복원
+        // (Merge 직전 selection 이 이미 collapsed 였으므로 값은 동일).
         assertEquals(cursor, afterUndo.cursor)
         assertEquals(initialSelection, afterUndo.selection)
         // layoutDocument 가 Undo path 에서 정확히 1 회 호출.
