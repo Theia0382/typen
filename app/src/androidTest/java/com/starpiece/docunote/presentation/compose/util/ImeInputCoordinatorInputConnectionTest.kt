@@ -66,10 +66,10 @@ import org.junit.runner.RunWith
  *
  * DevContainer 는 연결된 디바이스/에뮬레이터가 없어 instrumented 실행이 불가하다. 본 하니스는
  * **androidTest 컴파일 게이트**로 건전성을 확인하고, 실 실행은 device/CI 확보 시점의 실기기 manual
- * 게이트로 이연한다 — IC-1/IC-2 는 214 계보의 M-1~M-6, 이번에 신설된 IC-3~IC-7 은 M-IC 다. 이
- * 프로젝트 최초의 IME 관련 androidTest 다 — 기존 `EditorImeFocusOwnershipTest.kt` 는
- * `androidTest` 가 아니라 `src/test` 의 Robolectric 노드 테스트라 실 `InputConnection` 을
- * 구동하지 않는다.
+ * 게이트로 이연한다 — IC-1/IC-2 는 214 계보의 M-1~M-6, 이번에 신설된 IC-3·IC-4·IC-6·IC-7 은
+ * M-IC 다. 이 프로젝트 최초의 IME 관련 androidTest 다 — 기존
+ * `EditorImeFocusOwnershipTest.kt` 는 `androidTest` 가 아니라 `src/test` 의 Robolectric
+ * 노드 테스트라 실 `InputConnection` 을 구동하지 않는다.
  *
  * # 재현 범위와 한계
  *
@@ -77,9 +77,10 @@ import org.junit.runner.RunWith
  * [handleEditorPreviewKey] 를 결선한다(`editableFieldFocused=false` 고정 — 문서 편집 상태
  * 전용) — 따라서 `Key.Enter`/`Key.NumPadEnter` 의 `BareKeyRoute.Handle` 라우팅(finalize →
  * dispatch(`InsertParagraphBreak`) → reset)을 실 `InputConnection.sendKeyEvent` 로 관통시킨
- * IC-3~IC-7 케이스가 이 최소 합성 위에서 성립한다. 다만 `EditorScreen` 전체 UI(툴바 상호작용,
- * composing guard 트리거 키 전 열거, 페이지 전환, `onTapDispatched`)는 재현하지 않는다 — 그
- * 범위는 본 하니스가 아니라 실기기 manual 이 담당한다(이 경계는 `ImeInputCoordinatorTest`
+ * IC-3·IC-4 케이스가 이 최소 합성 위에서 성립한다(IC-6 은 텍스트 채널, IC-7 은 `EditorInfo`
+ * 계약이라 키 라우팅을 타지 않는다). 다만 `EditorScreen` 전체 UI(툴바 상호작용, composing
+ * guard 트리거 키 전 열거, 페이지 전환, `onTapDispatched`)는 재현하지 않는다 — 그 범위는
+ * 본 하니스가 아니라 실기기 manual 이 담당한다(이 경계는 `ImeInputCoordinatorTest`
  * KDoc 과 동형).
  */
 @RunWith(AndroidJUnit4::class)
@@ -218,7 +219,7 @@ class ImeInputCoordinatorInputConnectionTest {
         }
     }
 
-    /** `InputConnection.sendKeyEvent` 로 KEYCODE_ENTER 의 DOWN/UP 쌍을 발행한다(IC-3~IC-5 공용). */
+    /** `InputConnection.sendKeyEvent` 로 KEYCODE_ENTER 의 DOWN/UP 쌍을 발행한다(IC-3·IC-4 공용). */
     private fun InputConnection.sendEnterKeyEvent() {
         sendKeyEvent(NativeKeyEvent(NativeKeyEvent.ACTION_DOWN, NativeKeyEvent.KEYCODE_ENTER))
         sendKeyEvent(NativeKeyEvent(NativeKeyEvent.ACTION_UP, NativeKeyEvent.KEYCODE_ENTER))
