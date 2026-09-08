@@ -3249,7 +3249,7 @@ cursor 를 focus 에 두는 것은 `ExtendSelection` 과 같은 처분이다. �
 
 **element 선택 중 본문 long-press**
 
-도형 · 이미지가 선택된 상태에서 page 안 · element 밖을 long-press 하면, 제스처 엔진이 **element 선택 해제**와 **텍스트 처분** 두 액션을 이 순서로 산출하고 실행층은 그대로 실행한다(재판정하지 않는다). 해제는 그 element 의 컨텍스트 메뉴 신호도 함께 지운다. 텍스트 처분은 위 3갈래를 그대로 따른다. page 밖 long-press 는 대상이 아니다(무동작). image crop 세션 중이면 해제에 앞서 세션이 커밋된다.
+도형 · 이미지가 선택된 상태에서 페이지 히트가 성립하는 지점(element 밖)을 long-press 하면, 제스처 엔진이 **element 선택 해제**와 **텍스트 처분** 두 액션을 이 순서로 산출하고 실행층은 그대로 실행한다(재판정하지 않는다). 해제는 그 element 의 컨텍스트 메뉴 신호도 함께 지운다. 텍스트 처분은 위 3갈래를 그대로 따른다. 페이지 **좌우 옆**의 회색 여백도 히트가 성립하므로 이 규칙 안이다(히트 성립 범위는 §24.5 "여백 tap" 행이 정의한다) — 그곳의 long-press 역시 element 선택을 해제하며, 텍스트 처분은 페이지 폭 안으로 clamp 된 지점에 대해 위 3갈래를 따른다. 히트가 실패하는 곳의 long-press 만 무동작이고 element 선택이 유지된다. image crop 세션 중이면 해제에 앞서 세션이 커밋된다.
 
 **단어 경계 산식**
 
@@ -3293,7 +3293,7 @@ return rects 중 하나라도 pointPageLocal 을 포함
 
 어댑터는 `InputMode` 게이팅을 추가하지 않는다. 히트 해상에 실패하면(`PageLocalHit` 부재) dispatch 자체를 하지 않으며, 실행 후 포인터 이벤트를 consume 하지 않는다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:WordSelected` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:WordAbsentCaretPlaced` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isPointOnGlyphAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:SELECT_WORD_AT_UNRESOLVABLE_REASON` · `app/src/main/java/com/starpiece/docunote/domain/editor/WordBoundaryResolver.kt:wordRangeAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/WordBoundaryResolver.kt:WordRange` · `app/src/main/java/com/starpiece/docunote/domain/document/ParagraphLookups.kt:plainText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectWordAtContentPixel`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:WordSelected` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:WordAbsentCaretPlaced` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isPointOnGlyphAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:SELECT_WORD_AT_UNRESOLVABLE_REASON` · `app/src/main/java/com/starpiece/docunote/domain/editor/WordBoundaryResolver.kt:wordRangeAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/WordBoundaryResolver.kt:WordRange` · `app/src/main/java/com/starpiece/docunote/domain/document/ParagraphLookups.kt:plainText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectWordAtContentPixel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit`(element 선택 중 라우팅의 히트 산출점)
 
 ### 24.2 선택 텍스트 추출 — `extractSelectedText` [계약]
 
@@ -3398,7 +3398,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **Popup 속성 계약**
 
-골격은 **non-focusable 로 고정**된다(§18.7). 이 축은 파라미터화하지 않는다 — 호출부가 고를 수 있는 knob 으로 두면 그 knob 자체가 focus 탈취 상태로의 회귀 통로가 된다. 밖 tap 으로 표면이 **자기 자신을 닫을지**만 골격의 **필수 파라미터**(기본값 없음)로 호출부가 명시한다: 텍스트 메뉴는 자기 소거하지 않고(소거 권한은 §24.5 의 앱 상태 트리거가 전적으로 소유한다), 선택 element 메뉴는 자기 소거한다. 기본값을 두면 호출부의 배선 누락이 컴파일을 통과해 소거 정책이 조용히 뒤바뀌므로 금지한다(§18.2 공개 파라미터 계약과 같은 이유). 골격이 키 이벤트를 받지 않으므로 back 은 팝업에 배달되지 않고 편집 화면의 back 처리(§24.5)가 소비한다.
+골격은 **non-focusable 로 고정**된다(§18.7). 이 축은 파라미터화하지 않는다 — 호출부가 고를 수 있는 knob 으로 두면 그 knob 자체가 focus 탈취 상태로의 회귀 통로가 된다. 밖 tap 으로 표면이 **자기 자신을 닫을지**만 골격의 **필수 파라미터**(기본값 없음)로 호출부가 명시한다: 텍스트 메뉴는 자기 소거하지 않고(소거 권한은 §24.5 의 앱 상태 트리거가 전적으로 소유한다), 선택 element 메뉴는 자기 소거한다. 기본값을 두면 호출부의 배선 누락이 컴파일을 통과해 소거 정책이 조용히 뒤바뀌므로 금지한다(§18.2 공개 파라미터 계약과 같은 이유). 골격이 키 이벤트를 받지 않으므로 back 은 팝업에 배달되지 않고 편집 화면의 back 처리(§24.5)가 소비한다. 골격이 focus 를 갖지 않고 자기 소거하지 않으므로, 텍스트 메뉴 표출 중 팝업 밖 첫 tap 은 팝업 채널에 소비되지 않고 편집 화면에 **곧바로 착지**한다 — 본문 위면 그 tap 의 `MoveCursor` 가 selection 을 접고, 여백이면 어댑터의 여백 tap 갈래가 `collapseSelectionIfActive()` 를 호출한다(§24.5). 두 번째 tap 이 필요하지 않다.
 
 **표출 게이트**
 
@@ -3420,7 +3420,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 | 트리거 | 처분 |
 |---|---|
 | **다음 dispatch** | §24.4 파생 규칙의 **재계산**으로 처분된다. selection 을 collapse 시키는 결과(글자 tap `MoveCursor` · 타이핑·붙여넣기 `InsertText` 의 성공)에서는 신호가 `null` 로 소멸하고, selection 을 **보존**하는 결과(툴바 서식 `ApplyTextFormat` · 스트로크 추가 `AddOverlay` 의 성공 · 무변동 종료 `NoOp` — 히트 실패 등)에서는 `Selection` 신호가 그대로 **유지**된다 — 하이라이트가 남는 동안 메뉴도 남는다. `AddOverlay` 의 보존은 형식적이다 — 스트로크 경로는 down 시점에 이미 접혀 있다(아래 **잉크 스트로크 시작** 행). Undo / Redo 는 selection 을 `snapshot.cursor` 에서 collapsed 로 돌리므로(§10.3), 되돌리기 · 다시 실행이 메뉴를 다시 세우는 경로는 없다. collapsed 상태에서 `WordAbsentCaretPlaced` 가 아닌 결과가 오면 `Caret` 신호는 소멸한다 |
-| **여백 tap** (페이지 밖) | 입력 어댑터가 페이지 히트 실패 갈래에서 **조건 없이** `collapseSelectionIfActive()` 를 호출한다. 이 갈래는 `MoveCursor` 를 dispatch 하지 않으므로 파생 재계산이 일어나지 않으며, 명시 호출이 없으면 선택과 메뉴가 그대로 남는다 |
+| **여백 tap** (페이지 히트 실패) | 입력 어댑터가 페이지 히트 실패 갈래에서 **조건 없이** `collapseSelectionIfActive()` 를 호출한다. 이 갈래는 `MoveCursor` 를 dispatch 하지 않으므로 파생 재계산이 일어나지 않으며, 명시 호출이 없으면 선택과 메뉴가 그대로 남는다. 메뉴가 떠 있어도 이 tap 은 팝업에 소비되지 않고 **한 번에** 착지한다(§24.4 Popup 속성 계약). 히트는 세로 밴드 귀속으로 페이지를 정하고 가로는 페이지 폭 안으로 clamp 하므로([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.9.2), 이 행이 말하는 여백은 **문서 누적 세로 extent 밖**(첫 페이지 위 · 마지막 페이지 아래)이다 — 페이지 **좌우 옆**의 회색 여백은 히트가 성립해 "본문 텍스트 위 tap" 행과 같은 갈래로 처분된다 |
 | **본문 텍스트 위 tap** | 그 tap 이 내는 `MoveCursor` 가 selection 을 collapse 시키고, 그 결과의 파생 재계산이 신호를 소멸시킨다("다음 dispatch" 행과 같은 경로다) |
 | **back** | `collapseSelectionIfActive()` 를 호출한다. back 은 텍스트 메뉴 신호 또는 선택 element 메뉴 신호가 있을 때만 소비되므로, 둘 다 없을 때의 기존 back 동작은 보존된다. 텍스트 메뉴에는 별도 dismiss API 가 없다 — 메뉴가 선택의 파생이므로 선택을 접는 것이 곧 메뉴를 닫는 것이다 |
 | **메뉴 항목 tap** | 액션 실행 후 항목 종류를 **가리지 않고** `collapseSelectionIfActive()` 를 호출한다 — 복사는 선택과 메뉴가 **함께** 소멸하고, 붙여넣기는 `InsertText` 가 이미 selection 을 collapse 시키므로 멱등 호출이다 |
