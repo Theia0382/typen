@@ -23,45 +23,58 @@ import org.junit.Test
 class TextContextMenuActionsResolveTest {
 
     @Test
-    fun `Selection kind exposes Cut, Copy, Paste, Delete in order regardless of canPaste`() {
+    fun `Selection kind exposes Cut, Copy, Paste, SelectAll, Delete in order regardless of canPaste`() {
         assertThat(resolveTextContextMenuActions(TextContextMenuRequest.Selection))
             .containsExactly(
                 TextContextMenuAction.Cut,
                 TextContextMenuAction.Copy,
                 TextContextMenuAction.Paste,
+                TextContextMenuAction.SelectAll,
                 TextContextMenuAction.Delete
             )
             .inOrder()
     }
 
     @Test
-    fun `Caret kind always exposes Paste alone regardless of canPaste`() {
+    fun `Caret kind exposes Paste and SelectAll in order regardless of canPaste`() {
         assertThat(resolveTextContextMenuActions(TextContextMenuRequest.Caret))
-            .containsExactly(TextContextMenuAction.Paste)
+            .containsExactly(TextContextMenuAction.Paste, TextContextMenuAction.SelectAll)
+            .inOrder()
     }
 
     @Test
     fun `Cut is always enabled`() {
-        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Cut, canPaste = true)).isTrue()
-        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Cut, canPaste = false)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Cut, canPaste = true, canSelectAll = true)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Cut, canPaste = false, canSelectAll = false)).isTrue()
     }
 
     @Test
     fun `Copy is always enabled`() {
-        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Copy, canPaste = true)).isTrue()
-        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Copy, canPaste = false)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Copy, canPaste = true, canSelectAll = true)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Copy, canPaste = false, canSelectAll = false)).isTrue()
     }
 
     @Test
     fun `Paste enabled state mirrors canPaste`() {
-        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Paste, canPaste = true)).isTrue()
-        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Paste, canPaste = false)).isFalse()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Paste, canPaste = true, canSelectAll = false)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Paste, canPaste = false, canSelectAll = false)).isFalse()
+    }
+
+    /**
+     * SelectAll 활성 여부는 [canSelectAll] 을 그대로 반영한다(P37) — [canPaste] 와 독립된 축임을
+     * 함께 확인한다(canPaste 를 반대로 고정한 채 canSelectAll 만 뒤집어도 판정이 canSelectAll 을
+     * 따른다).
+     */
+    @Test
+    fun `SelectAll enabled state mirrors canSelectAll independently of canPaste`() {
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.SelectAll, canPaste = false, canSelectAll = true)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.SelectAll, canPaste = true, canSelectAll = false)).isFalse()
     }
 
     @Test
     fun `Delete is always enabled`() {
-        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Delete, canPaste = true)).isTrue()
-        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Delete, canPaste = false)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Delete, canPaste = true, canSelectAll = true)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.Delete, canPaste = false, canSelectAll = false)).isTrue()
     }
 
     /**

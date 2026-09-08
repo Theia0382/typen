@@ -20,6 +20,9 @@ enum class TextContextMenuAction {
     /** 클립보드 내용을 현재 커서 위치에 삽입한다. 선택 범위가 있으면 그 범위를 대체한다. */
     Paste,
 
+    /** 선택 시작점(collapsed 면 커서)의 표시 페이지 텍스트 전체를 선택(editor Spec §24.8). */
+    SelectAll,
+
     /** 선택된 텍스트 범위를 삭제. */
     Delete
 }

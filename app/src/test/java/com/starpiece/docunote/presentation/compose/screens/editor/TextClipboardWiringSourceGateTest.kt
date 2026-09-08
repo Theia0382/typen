@@ -25,8 +25,8 @@ import java.io.File
  * 각 축은 "결선이 SSoT 심볼을 넘기는가" 만 재고 값·동작은 재지 않는다. 표현을 리터럴·상수·별도
  * 사본으로 바꾸는 변경은 매칭 실패로 드러난다.
  *
- * 축 ①②③④ 는 메뉴 항목 확장 Stage 산출을 봉인한다 — 축 ⑤(Ctrl/전용키 결선)는 키 결선 Stage 가
- * 이 파일에 추가했다.
+ * 축 ①②③④ 는 메뉴 항목 확장 Stage 산출을 봉인한다 — 축 ⑤(Ctrl/전용키 결선)는 키 결선 Stage 가,
+ * 축 ⑥⑦(전체 선택 hub·Ctrl+A 결선)은 전체 선택 결선 Stage 가 이 파일에 추가했다.
  */
 class TextClipboardWiringSourceGateTest {
 
@@ -189,6 +189,92 @@ class TextClipboardWiringSourceGateTest {
                 .that(editorScreenSource)
                 .containsMatch("(?m)^ {32}" + Regex.escape(arm) + "$")
         }
+    }
+
+    /**
+     * 축 ⑥ — 전체 선택 메뉴 hub 결선(P38) 3요소. (a) `EditorScreen` 텍스트 context menu 액션
+     * hub 의 `SelectAll` arm 이 `editorViewModel.dispatch(EditorCommand.SelectPageText)` 를
+     * 직접 호출한다(host 콜백 경유가 아니다 — 전체 선택은 클립보드와 무관). (b) hub 말미의 소거
+     * 호출이 `SelectAll` 을 예외로 두는 조건문(C-242-3 의 유일 개정)이 존재한다. (c) `EditorCanvas`
+     * 로 전달되는 P32 wrapper 블록 안에서 `SelectAll` dispatch 직전 `imeCoordinator
+     * .finalizeComposingIfActive()` 를 호출한다(I-EE7 생산자 규율). 세 요소 중 하나라도 사라지면
+     * 전체 선택 후 방금 세운 선택이 즉시 소거되거나 진행 중이던 조합이 유실되는 축퇴가 컴파일
+     * 에러 없이 통과한다.
+     */
+    @Test
+    fun editorScreenSelectAllHubDispatchesSelectPageTextAndSkipsCollapse() {
+        assertWithMessage(
+            "EditorScreen 소스에서 메뉴 액션 hub 의 SelectAll arm" +
+                " 'TextContextMenuAction.SelectAll -> editorViewModel.dispatch(EditorCommand.SelectPageText)'" +
+                "(본문 들여쓰기 공백 12칸)을 찾지 못했다 — 전체 선택 항목 tap 이 SelectPageText 를" +
+                " dispatch 하지 않는 no-op 으로 치환됐다. 이는 결선 드리프트 신호이지 오탐이 아니다"
+        )
+            .that(editorScreenSource)
+            .containsMatch(
+                "(?m)^ {12}TextContextMenuAction\\.SelectAll -> " +
+                    "editorViewModel\\.dispatch\\(EditorCommand\\.SelectPageText\\)$"
+            )
+
+        assertWithMessage(
+            "EditorScreen 소스에서 hub 말미의 'if (action != TextContextMenuAction.SelectAll)" +
+                " editorViewModel.collapseSelectionIfActive()' 소거 예외(본문 들여쓰기 공백 8칸)를" +
+                " 찾지 못했다 — 전체 선택 직후 방금 세운 선택이 무조건 소거로 즉시 접히는 축퇴다." +
+                " 이는 결선 드리프트 신호이지 오탐이 아니다"
+        )
+            .that(editorScreenSource)
+            .containsMatch(
+                "(?m)^ {8}if \\(action != TextContextMenuAction\\.SelectAll\\) " +
+                    "editorViewModel\\.collapseSelectionIfActive\\(\\)$"
+            )
+
+        val wrapperBlock = Regex(
+            """onTextContextMenuAction = \{ action ->([\s\S]{0,400}?)\n {20}\},"""
+        ).find(editorScreenSource)?.groupValues?.get(1)
+        assertWithMessage(
+            "EditorScreen 소스에서 EditorCanvas 로 전달되는 onTextContextMenuAction wrapper 블록을" +
+                " 찾지 못했다(축 ③ 전제 재확인)"
+        ).that(wrapperBlock).isNotNull()
+        assertWithMessage(
+            "onTextContextMenuAction wrapper 블록이 SelectAll dispatch 직전" +
+                " imeCoordinator.finalizeComposingIfActive() 를 호출하지 않는다 — 전체 선택이" +
+                " 진행 중이던 IME 조합을 확정하지 못하는 드리프트다. 실제 블록=$wrapperBlock"
+        ).that(wrapperBlock).containsMatch(
+            """if \(action == TextContextMenuAction\.SelectAll\) imeCoordinator\.finalizeComposingIfActive\(\)"""
+        )
+    }
+
+    /**
+     * 축 ⑦ — `EditorScreen` 키 결선의 `CtrlShortcutAction.SelectAll` arm 이
+     * `onFinalizeComposing()` · `onCommand(EditorCommand.SelectPageText)` · `onResetBuffer()`
+     * 3행을 **이 순서**로 포함한다(Undo/Redo arm 과 동형인 선택 생산자 규율, I-EE7). arm 이
+     * no-op 으로 치환되거나 호출 순서가 흐트러지면 Ctrl+A 가 host 에 도달하지 못하거나 조합·buffer
+     * 규율이 깨지는 축퇴가 컴파일 에러 없이 통과한다.
+     */
+    @Test
+    fun editorScreenCtrlShortcutSelectAllArmFinalizesDispatchesAndResetsInOrder() {
+        val armBlock = Regex(
+            """CtrlShortcutAction\.SelectAll -> \{([\s\S]{0,200}?)\n {12}\}"""
+        ).find(editorScreenSource)?.groupValues?.get(1)
+        assertWithMessage(
+            "EditorScreen 소스에서 키 결선 'CtrlShortcutAction.SelectAll -> {' 블록을 찾지 못했다 —" +
+                " Ctrl+A 결선이 제거되거나 다른 형태로 치환됐다. 이는 결선 드리프트 신호이지 오탐이" +
+                " 아니다"
+        ).that(armBlock).isNotNull()
+
+        val requiredLines = listOf("onFinalizeComposing()", "onCommand(EditorCommand.SelectPageText)", "onResetBuffer()")
+        val indices = requiredLines.map { line ->
+            val index = armBlock!!.indexOf(line)
+            assertWithMessage(
+                "EditorScreen 소스에서 CtrlShortcutAction.SelectAll 블록의 '$line' 을 찾지 못했다 —" +
+                    " Ctrl+A 가 host 에 도달하지 못하거나 조합·buffer 규율이 깨지는 no-op 으로" +
+                    " 치환됐다. 실제 블록=$armBlock"
+            ).that(index).isAtLeast(0)
+            index
+        }
+        assertWithMessage(
+            "CtrlShortcutAction.SelectAll 블록의 3행이 onFinalizeComposing → onCommand → onResetBuffer" +
+                " 순서가 아니다 — 실제 블록=$armBlock"
+        ).that(indices).isInOrder()
     }
 
     private companion object {

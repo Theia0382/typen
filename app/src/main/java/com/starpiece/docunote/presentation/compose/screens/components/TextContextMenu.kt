@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,8 +39,8 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
  * 구현.
  *
  * @param anchorScreenPx 상단 anchor 의 viewport-local px 좌표 (캔버스 outer Box 국소 좌표).
- * @param actions 노출할 액션 목록. 선택 영역 위에서는 잘라내기 + 복사 + 붙여넣기 + 삭제, caret
- *   위에서는 붙여넣기 단독이 호출부가 구성하는 전형이다.
+ * @param actions 노출할 액션 목록. 선택 영역 위에서는 잘라내기 + 복사 + 붙여넣기 + 전체 선택 +
+ *   삭제, caret 위에서는 붙여넣기 + 전체 선택이 호출부가 구성하는 전형이다.
  * @param onAction 활성 상태인 액션 항목 tap 시 호출 (선택된 [TextContextMenuAction] 전달).
  *   비활성 항목은 tap 이 무시되어 호출되지 않는다. Composable 은 dispatch 를 직접 호출하지 않고
  *   본 callback 으로 상위 hub 에 위임한다.
@@ -84,6 +85,10 @@ fun TextContextMenu(
                 TextContextMenuAction.Paste -> PasteMenuItem(
                     enabled = enabled,
                     onClick = { onAction(TextContextMenuAction.Paste) }
+                )
+                TextContextMenuAction.SelectAll -> SelectAllMenuItem(
+                    enabled = enabled,
+                    onClick = { onAction(TextContextMenuAction.SelectAll) }
                 )
                 TextContextMenuAction.Delete -> DeleteMenuItem(
                     enabled = enabled,
@@ -190,6 +195,36 @@ private fun PasteMenuItem(enabled: Boolean, onClick: () -> Unit) {
 }
 
 /**
+ * 전체 선택 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
+ *
+ * 선택 시작점(collapsed 면 커서)의 표시 페이지 텍스트 전체를 선택한다(editor Spec §24.8).
+ *
+ * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
+ *   처리를 차단 — 별도 no-op 래핑 불필요). 표시 페이지에 선택할 텍스트가 없거나 이미 전부
+ *   선택돼 있으면 호출부가 `false` 를 내려보낸다.
+ */
+@Composable
+private fun SelectAllMenuItem(enabled: Boolean, onClick: () -> Unit) {
+    val color = textContextMenuItemColor(enabled)
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.testTag(TextContextMenuTestTags.SELECT_ALL_ITEM)
+    ) {
+        Icon(
+            imageVector = Icons.Filled.SelectAll,
+            contentDescription = null,
+            tint = color
+        )
+        Text(
+            text = stringResource(id = R.string.menu_select_all),
+            color = color,
+            modifier = Modifier.padding(start = 8.dp)
+        )
+    }
+}
+
+/**
  * 삭제 메뉴 항목 (아이콘 + 라벨). [TextContextMenu] 내부 전용.
  *
  * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([TextButton] 의 `enabled` 가 클릭
@@ -238,6 +273,11 @@ object TextContextMenuTestTags {
      * 붙여넣기 메뉴 항목([PasteMenuItem]) 태그.
      */
     const val PASTE_ITEM: String = "text_context_menu_paste"
+
+    /**
+     * 전체 선택 메뉴 항목([SelectAllMenuItem]) 태그.
+     */
+    const val SELECT_ALL_ITEM: String = "text_context_menu_select_all"
 
     /**
      * 삭제 메뉴 항목([DeleteMenuItem]) 태그.

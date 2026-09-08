@@ -71,6 +71,14 @@ import org.robolectric.annotation.Config
  * | **C-12b** | Ctrl+X | `onFinalizeComposing` 1회 + `onClipboardAction(Cut)` 1회 + `onResetBuffer` 1회 + 소비(true) |
  * | **C-12c** | Ctrl+C | `onFinalizeComposing` 0회 + `onClipboardAction(Copy)` 1회 + `onResetBuffer` 0회 + 소비(true) — 복사는 문서 불변이라 composing regulation 생략 |
  * | **C-12d** | `editableFieldFocused=true` × {Shift+DirectionRight, Ctrl+X, Ctrl+C} | 반환 false + 5 콜백 호출 0회(D2 부수효과 0) |
+ *
+ * # 검증 시나리오 — Ctrl+A 전체 선택 결선(D7=C, P39, 신설)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **C-13a** | Ctrl+A | `onFinalizeComposing` → `onCommand(SelectPageText)` → `onResetBuffer` 순서로 각 1회 + 소비(true) |
+ * | **C-13b** | `editableFieldFocused=true` 의 Ctrl+A | 반환 false + 3 콜백 호출 0회(D2 부수효과 0) |
+ * | **C-13c** | Ctrl+Shift+A | 소비(true) + dispatch 0(no-op swallow) |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -81,6 +89,9 @@ class HandleEditorPreviewKeyTest : BaseTest() {
         val commands = mutableListOf<EditorCommand>()
         val pageNavigateRequests = mutableListOf<PageNavRequest>()
         val clipboardActions = mutableListOf<ClipboardAction>()
+
+        /** [onFinalizeComposing]/[onCommand]/[onResetBuffer] 세 콜백의 호출 순서(C-13a 전용). */
+        val callOrder = mutableListOf<String>()
         var finalizeComposingCalls = 0
             private set
         var resetBufferCalls = 0
@@ -94,9 +105,9 @@ class HandleEditorPreviewKeyTest : BaseTest() {
             keyEvent = keyEvent,
             editableFieldFocused = editableFieldFocused,
             transformActive = transformActive,
-            onCommand = { commands.add(it) },
-            onFinalizeComposing = { finalizeComposingCalls++ },
-            onResetBuffer = { resetBufferCalls++ },
+            onCommand = { callOrder.add("command"); commands.add(it) },
+            onFinalizeComposing = { callOrder.add("finalize"); finalizeComposingCalls++ },
+            onResetBuffer = { callOrder.add("reset"); resetBufferCalls++ },
             onPageNavigate = { pageNavigateRequests.add(it) },
             onClipboardAction = { clipboardActions.add(it) },
         )
@@ -494,5 +505,65 @@ class HandleEditorPreviewKeyTest : BaseTest() {
             assertThat(effects.resetBufferCalls).isEqualTo(0)
             assertThat(effects.clipboardActions).isEmpty()
         }
+    }
+
+    // ================================================================================
+    // C-13 — Ctrl+A 전체 선택 결선(D7=C, P39, 신설)
+    // ================================================================================
+
+    /**
+     * C-13a — Ctrl+A(`editableFieldFocused=false`)는 `onFinalizeComposing` → `onCommand
+     * (SelectPageText)` → `onResetBuffer` 순서로 각 1회 호출되고 소비(true)다 — Undo/Redo 선례와
+     * 동형인 선택 생산자 규율(I-EE7).
+     */
+    @Test
+    fun c13a_ctrlA_finalizesComposingDispatchesSelectPageTextAndResetsInOrder() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_A, metaState = NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = false,
+        )
+        assertThat(consumed).isTrue()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(effects.commands).containsExactly(EditorCommand.SelectPageText)
+        assertThat(effects.resetBufferCalls).isEqualTo(1)
+        assertThat(effects.callOrder).containsExactly("finalize", "command", "reset").inOrder()
+    }
+
+    /**
+     * C-13b — `editableFieldFocused = true` 의 Ctrl+A 는 D2 pass-through 계약대로 반환 false + 3
+     * 콜백 호출 0회다.
+     */
+    @Test
+    fun c13b_editableFieldFocused_ctrlA_zeroSideEffects() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_A, metaState = NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = true,
+        )
+        assertThat(consumed).isFalse()
+        assertThat(effects.commands).isEmpty()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(effects.resetBufferCalls).isEqualTo(0)
+    }
+
+    /**
+     * C-13c — Ctrl+Shift+A 는 소비(true)하되 dispatch 0(no-op swallow) — 3 게이트(shift/
+     * transform/repeat) 중 shift 게이트.
+     */
+    @Test
+    fun c13c_ctrlShiftA_consumesWithoutDispatch() {
+        val effects = RecordedEffects()
+        val consumed = effects.invoke(
+            keyDown(
+                NativeKeyEvent.KEYCODE_A,
+                metaState = NativeKeyEvent.META_CTRL_ON or NativeKeyEvent.META_SHIFT_ON,
+            ),
+            editableFieldFocused = false,
+        )
+        assertThat(consumed).isTrue()
+        assertThat(effects.commands).isEmpty()
+        assertThat(effects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(effects.resetBufferCalls).isEqualTo(0)
     }
 }

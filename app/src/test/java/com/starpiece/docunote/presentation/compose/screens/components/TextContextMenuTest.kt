@@ -37,6 +37,10 @@ import org.robolectric.annotation.Config
  * | TCM-9 | 잘라내기 항목 tap | onAction(Cut) 1회 |
  * | TCM-10 | 삭제 항목 tap | onAction(Delete) 1회 |
  * | TCM-11 | isActionEnabled(Cut)=false, isActionEnabled(Delete)=false | 두 항목 disabled 렌더 + tap 무반응 |
+ * | TCM-12 | actions = [Cut, Copy, Paste, SelectAll, Delete] 전달(D2 개정) | 5항목 태그 노드가 각각 정확한 라벨 보유("전체 선택" 포함) |
+ * | TCM-13 | actions = [Paste, SelectAll] 전달(Caret 갈래, D2 개정) | 2항목 태그 노드 표시 + 라벨 |
+ * | TCM-14 | isActionEnabled(SelectAll)=false | 전체 선택 항목 disabled 렌더 + tap 무반응 |
+ * | TCM-15 | 전체 선택 항목 tap(enabled) | onAction(SelectAll) 1회 |
  *
  * # 테스트 환경
  *
@@ -353,5 +357,123 @@ class TextContextMenuTest : BaseTest() {
         composeRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).performClick()
 
         assertThat(actionCount).isEqualTo(0)
+    }
+
+    /**
+     * TCM-12 — actions = [Cut, Copy, Paste, SelectAll, Delete] 전달 시 5항목 태그 노드가 각각
+     * 정확한 리터럴 라벨을 보유한다(D2 개정 — Selection 갈래 5항목). 라벨 리터럴은 TCM-1/TCM-8 과
+     * 동형으로 이 케이스의 지역 값으로 둔다(replica 회피, 242 N1 규율).
+     */
+    @Test
+    fun `menu shows cut, copy, paste, select all, delete items with correct labels`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(
+                        TextContextMenuAction.Cut,
+                        TextContextMenuAction.Copy,
+                        TextContextMenuAction.Paste,
+                        TextContextMenuAction.SelectAll,
+                        TextContextMenuAction.Delete
+                    ),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertTextEquals("잘라내기")
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertTextEquals("복사")
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertTextEquals("붙여넣기")
+        composeRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertTextEquals("전체 선택")
+        composeRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertTextEquals("삭제")
+    }
+
+    /**
+     * TCM-13 — actions = [Paste, SelectAll] (Caret 갈래, D2 개정) 는 두 항목 모두 표시되고 잘라내기
+     * /복사/삭제 항목은 부재한다.
+     */
+    @Test
+    fun `menu shows paste and select all items for caret kind`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Paste, TextContextMenuAction.SelectAll),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertDoesNotExist()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertDoesNotExist()
+    }
+
+    /**
+     * TCM-14 — `isActionEnabled(SelectAll) = false` 이면 전체 선택 항목은 여전히 노출되지만
+     * disabled 로 렌더되고 tap 이 무시된다 — 표시 페이지에 선택할 텍스트가 없거나 이미 전부
+     * 선택돼 있을 때(P37)의 처분.
+     */
+    @Test
+    fun `select all item is disabled and ignores tap when isActionEnabled returns false for SelectAll`() {
+        var actionCount = 0
+
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Paste, TextContextMenuAction.SelectAll),
+                    onAction = { actionCount++ },
+                    onDismiss = {},
+                    isActionEnabled = { action -> action != TextContextMenuAction.SelectAll }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsDisplayed()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsNotEnabled()
+        composeRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsEnabled()
+
+        composeRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
+
+        assertThat(actionCount).isEqualTo(0)
+    }
+
+    /**
+     * TCM-15 — 활성 상태의 전체 선택 항목 tap 시 `onAction(SelectAll)` 이 정확히 1회 호출된다.
+     */
+    @Test
+    fun `tapping select all item invokes onAction with SelectAll when enabled`() {
+        var actioned: TextContextMenuAction? = null
+        var actionCount = 0
+
+        composeRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = listOf(TextContextMenuAction.Paste, TextContextMenuAction.SelectAll),
+                    onAction = {
+                        actioned = it
+                        actionCount++
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
+
+        assertThat(actioned).isEqualTo(TextContextMenuAction.SelectAll)
+        assertThat(actionCount).isEqualTo(1)
     }
 }

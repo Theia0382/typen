@@ -169,6 +169,35 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
+     * 단일 페이지 + 2 단락("page1" 5자, "second" 6자) — 전체 선택 SelectAll **활성** 검증 전용
+     * (E2E-S9~S11). [establishSelectionMenu] 가 첫 문단만 처음부터 끝까지 선택하므로, 표시 페이지
+     * 전체 텍스트("page1\nsecond")보다 좁아 `canSelectPageText()` 가 true 를 반환한다 —
+     * [documentWithParagraphAndShape] 의 단일 문단 fixture([buildStaticDocument] 와 동형)는
+     * 선택이 곧 페이지 텍스트 전체라 SelectAll 이 항상 비활성(E2E-S5)이므로 이 fixture 가 필요하다.
+     */
+    private fun documentWithTwoParagraphs(): Document {
+        val emptyDocPage = Document.createEmpty().pages.first() as PermanentPage
+        val paragraphFormat = emptyDocPage.flow.paragraphs.first().format
+        val runFormat = emptyDocPage.flow.paragraphs.first().runs.first().format
+        fun paragraph(text: String) = Paragraph(
+            id = ParagraphId.generate(),
+            format = paragraphFormat,
+            runs = listOf(Run(id = RunId.generate(), text = text, format = runFormat))
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(
+                pageSize = PageSize(widthEmu = 2_286_000L, heightEmu = 5_143_500L),
+                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            ),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph("page1"), paragraph("second"))),
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    /**
      * 사다리 A — Selection 갈래. paragraph 시작으로 커서를 되돌린 뒤("page1", 5자) 문자 단위로
      * 5회 확장해([TextSelectionScreenWiringTest.extendSelectionByWord]/[TextSelectionHighlightLifecycleGuardTest]
      * 와 동형 — 실제 Home + Shift+→ 반복과 동형인 production 경로) 비-collapsed selection 을
@@ -295,12 +324,15 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-S5(DOCUNOTE-268 D2=A) — Selection 메뉴의 4항목(잘라내기·복사·붙여넣기·삭제) 표시와
-     * 활성 여부를 종단으로 확인한다. 잘라내기·삭제는 host 술어와 무관하게 항상 활성이고,
-     * 붙여넣기만 `canPaste()` 를 따른다(D2=A 활성 규칙).
+     * E2E-S5(D2 개정) — Selection 메뉴의 5항목(잘라내기·복사·붙여넣기·전체 선택·삭제)
+     * 표시와 활성 여부를 종단으로 확인한다. 잘라내기·삭제는 host 술어와 무관하게 항상 활성이고,
+     * 붙여넣기는 `canPaste()`, 전체 선택은 `canSelectPageText()` 를 각각 따른다. 이 fixture
+     * ([PageNavigationGuardHarness.buildStaticDocument] 1페이지, [establishSelectionMenu] 가
+     * 그 유일한 5자 문단을 처음부터 끝까지 선택)는 선택이 이미 표시 페이지 텍스트 전체와 같으므로
+     * 전체 선택은 **비활성**이어야 한다(P35·P37 — 이미 전부 선택된 상태).
      */
     @Test
-    fun `E2E-S5 selection menu shows four items with cut and delete always enabled`() {
+    fun `E2E-S5 selection menu shows five items with cut and delete always enabled`() {
         PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
         val host = RecordingTextClipboardHost().apply { canPasteResult = false }
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
@@ -312,6 +344,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsDisplayed()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsDisplayed()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsDisplayed()
 
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsEnabled()
@@ -319,6 +352,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsEnabled()
         // 붙여넣기는 host.canPaste()==false 일 때 비활성이어야 한다(D2=A 는 잘라내기·삭제만 항상 활성).
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
+        // 전체 선택은 이미 표시 페이지 텍스트 전체가 선택된 상태이므로 비활성이다(D7=C, P35·P37).
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsNotEnabled()
     }
 
     /**
@@ -425,6 +460,79 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(selection.focus.charOffset).isEqualTo(1)
     }
 
+    /**
+     * E2E-S9(D2 개정 · D7=C) — [documentWithTwoParagraphs] fixture 에서 Selection 메뉴 5항목이
+     * 표시되고, 선택이 표시 페이지 텍스트 전체("page1\nsecond")보다 좁으므로(첫 문단만 선택)
+     * 전체 선택 항목이 **활성**이다(E2E-S5 의 "이미 전부 선택" 케이스와 대비).
+     */
+    @Test
+    fun `E2E-S9 selection menu shows five items with select all enabled when selection is partial`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsDisplayed()
+
+        assertWithMessage("사전조건 — 선택은 첫 문단 전체일 뿐 페이지 전체가 아니어야 한다")
+            .that(editorViewModel.selection.value.focus.paragraphId)
+            .isNotEqualTo(editorViewModel.document.value.pages.first().let { (it as PermanentPage).flow.paragraphs.last().id })
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsEnabled()
+    }
+
+    /**
+     * E2E-S10(D7=C · P38) — 전체 선택 항목 tap 이 `EditorCommand.SelectPageText` 를 dispatch 해
+     * selection 을 표시 페이지 텍스트 전체로 확장하고, hub 의 소거 예외(P38)로 `Selection` 신호가
+     * 유지됨을 확인한다(방금 세운 선택이 즉시 접히지 않는다).
+     */
+    @Test
+    fun `E2E-S10 select all click expands selection to whole page and keeps selection signal`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("전체 선택 후 selection 이 비-collapsed 로 유지돼야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        assertWithMessage("전체 선택 직후 메뉴 신호가 소거되지 않고 Selection 으로 유지돼야 한다(P38)")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+        assertWithMessage("전체 선택 범위는 페이지 텍스트 전체 리터럴이어야 한다(D9=A — 문단 break 제외)")
+            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+    }
+
+    /**
+     * E2E-S11(D7=C · P37) — E2E-S10 직후 전체 선택 항목이 재렌더에서 **비활성**으로 전이한다 —
+     * 방금 선택한 범위가 이미 표시 페이지 텍스트 전체와 같아졌기 때문이다.
+     */
+    @Test
+    fun `E2E-S11 select all item becomes disabled right after select all click`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsNotEnabled()
+    }
+
     @Test
     fun `E2E-C1 caret menu shows paste only and disabled without clip`() {
         PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
@@ -458,6 +566,35 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertThat(host.pasteCalls).isEqualTo(1)
         assertWithMessage("붙여넣기 후 메뉴 신호가 소거돼야 한다")
             .that(editorViewModel.textContextMenu.request.value).isNull()
+    }
+
+    /**
+     * E2E-C3(D2 개정 · D7=C) — Caret 메뉴는 [붙여넣기, 전체 선택] 2항목이며, 전체 선택 tap 이
+     * `SelectPageText` 를 dispatch 해 collapsed 커서를 표시 페이지 텍스트 전체 선택으로 전이시키고
+     * (Caret → Selection 신호 전이), 그 결과 Selection 메뉴로 바뀐다.
+     */
+    @Test
+    fun `E2E-C3 caret menu shows paste and select all, tap transitions to selection menu`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishCaretMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("전체 선택 후 selection 이 비-collapsed 로 전이해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        assertWithMessage("Caret 메뉴가 Selection 메뉴로 전이해야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
     }
 
     @Test
