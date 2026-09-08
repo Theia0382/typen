@@ -10,8 +10,6 @@ import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
-import com.starpiece.docunote.domain.document.findParagraph
-import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.isPageContentEmpty
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -31,6 +29,7 @@ import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REAS
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.SelectionFormat
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -97,6 +96,9 @@ data class CurrentPageSettings(
  * 10. [isCurrentPageContentEmpty] — [document] / [cursor] 파생, 삭제 확인 다이얼로그 게이팅
  * 11. [currentPageSettings] — [document] / [cursor] 파생, 커서 소유 PermanentPage 의
  *    [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base · 여백 프리셋 재-seed 의 SSoT)
+ *
+ * 위 11 종과 별도로 [selectedText] / [canSelectPageText] 는 [StateFlow] 가 아닌 읽기 전용
+ * pull 질의다 — 값이 필요한 프레임에서만 즉시 재계산하며 상태를 갱신하지 않는다.
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
  *
@@ -686,12 +688,12 @@ class EditorViewModel(
  * - [EditorCommand.InsertText] 이고 [pendingFormat] 이 non-null 이면 [consumePendingFormat]
  *   으로 [TextFormat] 변환 + [EditorCommand.InsertText.overrideFormat] 설정. 변환 후
  *   [_pendingFormat] 은 null 해제 (1회 소비 보장).
- * - [EditorCommand.MoveCursor] 의 target 이 [CursorTarget.Direction] 이고 방향이
- *   [MoveDirection.Up] / [MoveDirection.Down] 이며 [verticalGoal] 이 (document 인스턴스
- *   `===`, cursor 값 `==`) 쌍으로 현재 상태와 일치하면, 그 슬롯의 goal X 를
- *   [CursorTarget.Direction.goalXInContent] 로 주입. 쌍이 불일치하거나 슬롯이 없으면
- *   command 를 재작성하지 않는다 — 엔진이 현재 caret 위치의 X 를 새로 캡처한다.
- *   [EditorCommand.ExtendSelection] 은 주입 대상이 아니다(프로덕션 dispatch 지점 0).
+ * - [EditorCommand.MoveCursor] 또는 [EditorCommand.ExtendSelection] 의 target 이
+ *   [CursorTarget.Direction] 이고 방향이 [MoveDirection.Up] / [MoveDirection.Down] 이며
+ *   [verticalGoal] 이 (document 인스턴스 `===`, cursor 값 `==`) 쌍으로 현재 상태와 일치하면,
+ *   [injectGoalX] 가 그 슬롯의 goal X 를 [CursorTarget.Direction.goalXInContent] 로
+ *   주입하며 명령 종류를 보존한다. 쌍이 불일치하거나 슬롯이 없거나 target 이 수직 방향이
+ *   아니면 command 를 재작성하지 않는다 — 엔진이 현재 caret 위치의 X 를 새로 캡처한다.
  *
  * **Phase 3**: [EditorEngine.execute] 호출 — 4-step atomic transaction.
  *
@@ -735,22 +737,13 @@ class EditorViewModel(
  command
  }
 
- // Phase 2b: MoveCursor(Up/Down) 에 유효 goal X 주입 — (document, cursor) 쌍 결합.
- // granularity 는 여기서 게이트하지 않는다 — Line 이외 granularity 에도 주입되지만
+ // Phase 2b: MoveCursor/ExtendSelection(Up/Down) 에 유효 goal X 주입 — (document, cursor)
+ // 쌍 결합. granularity 는 여기서 게이트하지 않는다 — Line 이외 granularity 에도 주입되지만
  // EditorEngine 이 그 값을 사용하지 않으므로 무해하다.
  val validGoalX: Long? = verticalGoal
  ?.takeIf { it.document === _document.value && it.cursor == _cursor.value }
  ?.goalXInContent
- val directionTarget = (pendingFormatApplied as? EditorCommand.MoveCursor)?.target as? CursorTarget.Direction
- val effectiveCommand = if (
- validGoalX != null &&
- directionTarget != null &&
- (directionTarget.direction == MoveDirection.Up || directionTarget.direction == MoveDirection.Down)
- ) {
- EditorCommand.MoveCursor(directionTarget.copy(goalXInContent = validGoalX))
- } else {
- pendingFormatApplied
- }
+ val effectiveCommand = validGoalX?.let { injectGoalX(pendingFormatApplied, it) } ?: pendingFormatApplied
 
  // Phase 3: EditorEngine 실행.
  val result: EditorResult = editorEngine.execute(
@@ -949,6 +942,20 @@ class EditorViewModel(
  fun selectedText(): String = editorEngine.extractSelectedText(_document.value, _selection.value)
 
  /**
+ * 현재 [document] / [cursor] / [selection] 에서 [EditorCommand.SelectPageText] 가
+ * 유효한지 — 메뉴 "전체 선택" 항목 활성 여부의 SSoT.
+ *
+ * [selectedText] 와 동형인 읽기 전용 pull 질의다 ([EditorEngine.canSelectPageText] 위임,
+ * StateFlow 어느 것도 갱신하지 않는다). 값이 필요한 시점은 메뉴 표출 프레임뿐이라 별도
+ * eager 파생 [StateFlow] 를 두지 않는다 — 정의는 [EditorEngine.canSelectPageText] 단일
+ * 진실 공급원을 그대로 재사용한다.
+ *
+ * editor Spec §13.5(Inbound).
+ */
+ fun canSelectPageText(): Boolean =
+ editorEngine.canSelectPageText(_document.value, _cursor.value, _selection.value)
+
+ /**
  * Caret 1회성 신호를 닫고, 비-collapsed 선택이면 collapse 한다.
  *
  * §24.5 표의 **명시 소거 트리거(dispatch 0 경로) 전부**의 단일 진입점 — 여백 탭 · 툴바 탭
@@ -1073,24 +1080,23 @@ class EditorViewModel(
  }
 
  /**
- * [pendingFormat] 소비 — cursor 위치의 base format 에 pending patch 를 적용하여
- * [TextFormat] 반환.
+ * [pendingFormat] 소비 — 삽입 base format 에 pending patch 를 적용하여 [TextFormat] 반환.
  *
  * # 알고리즘
  *
  * 1. [_pendingFormat] 에서 현재 [TextFormatPatch] 추출 (null 이면 [TextFormat.DOCUMENT_DEFAULT] 반환).
  * 2. [_pendingFormat] 을 null 해제 (1회 소비 보장).
- * 3. cursor 위치의 Run.format 을 base format 으로 결정:
- *    - [com.starpiece.docunote.domain.document.findParagraph] 로 paragraph 검색.
- *    - [com.starpiece.docunote.domain.document.findRunAtOffset] 로 charOffset 위치의 Run 검색.
- *    - paragraph 또는 Run 이 없으면 [TextFormat.DOCUMENT_DEFAULT].
+ * 3. [SelectionFormat.insertionBase] 로 base format 결정 (collapsed 갈래까지 흡수하는 단일
+ *    질의 — paragraph/Run 미해상이면 `null` → [TextFormat.DOCUMENT_DEFAULT] 폴백).
  * 4. [TextFormatPatch.applyTo] 로 base format 에 patch overlay → 완전한 [TextFormat] 반환.
  *
  * # DRY
  *
- * [com.starpiece.docunote.domain.document.findRunAtOffset] (Domain Layer SSoT 유틸리티) 와
- * [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application Layer 에서
- * 로직 중복을 제거합니다.
+ * [SelectionFormat.insertionBase] (Domain Layer SSoT — 선택 대체 프롤로그의 삽입 base 산식과
+ * 공유) 와 [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application
+ * Layer 에서 로직 중복을 제거합니다. `pendingFormat` 은 collapsed selection 에서만
+ * 프로덕션 경로로 소비되지만, 질의 자체는 비-collapsed 갈래도 값을 정의합니다
+ * (§4.3.3.3 상 도달 불가한 방어 코드).
  *
  * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 [TextFormat.DOCUMENT_DEFAULT].
  */
@@ -1098,15 +1104,7 @@ class EditorViewModel(
  val patch = _pendingFormat.value ?: return TextFormat.DOCUMENT_DEFAULT
  _pendingFormat.value = null
 
- val document = _document.value
- val cursor = _cursor.value
- val paragraph = document.findParagraph(cursor.paragraphId)
- val baseFormat = if (paragraph != null) {
- paragraph.findRunAtOffset(cursor.charOffset)?.format ?: TextFormat.DOCUMENT_DEFAULT
- } else {
- TextFormat.DOCUMENT_DEFAULT
- }
-
+ val baseFormat = SelectionFormat.insertionBase(_document.value, _selection.value) ?: TextFormat.DOCUMENT_DEFAULT
  return patch.applyTo(baseFormat)
  }
 
@@ -1349,4 +1347,26 @@ class EditorViewModel(
  if (reason == INSERT_TEXT_EMPTY_REASON) return
  logger.debug(TAG, "Model no-op: reason=$reason")
  }
+}
+
+/** [CursorTarget.Direction] 이 수직 이동(위/아래)인지 — [EditorViewModel.dispatch] Phase 2b 판정식. */
+private fun CursorTarget.Direction.isVerticalMove(): Boolean =
+ direction == MoveDirection.Up || direction == MoveDirection.Down
+
+/**
+ * 순수 함수 — 수직 [CursorTarget.Direction] 을 실은 [EditorCommand.MoveCursor] /
+ * [EditorCommand.ExtendSelection] 에만 [goalX] 를 주입하고 명령 종류를 보존한다. 그 외
+ * command 는 항등(같은 인스턴스 그대로 반환).
+ *
+ * [EditorViewModel.dispatch] Phase 2b 가 `verticalGoal` 슬롯이 유효할 때만 호출한다 —
+ * goal X 없음/무효 슬롯 경로는 이 함수를 거치지 않는다.
+ */
+internal fun injectGoalX(command: EditorCommand, goalX: Long): EditorCommand = when (command) {
+ is EditorCommand.MoveCursor ->
+ (command.target as? CursorTarget.Direction)?.takeIf { it.isVerticalMove() }
+ ?.let { EditorCommand.MoveCursor(it.copy(goalXInContent = goalX)) } ?: command
+ is EditorCommand.ExtendSelection ->
+ (command.target as? CursorTarget.Direction)?.takeIf { it.isVerticalMove() }
+ ?.let { EditorCommand.ExtendSelection(it.copy(goalXInContent = goalX)) } ?: command
+ else -> command
 }

@@ -215,4 +215,30 @@ class EditorViewModelTextSelectionTest {
  viewModel.setDocument(initialDocument, initialCursor, nonCollapsedSelection)
  assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
  }
+
+ // =================================================================================
+ // T29 — canSelectPageText() pull 질의 위임 + SelectPageText 의 pending 해제(T22 ② 확장)
+ // =================================================================================
+
+ @Test
+ fun `canSelectPageText delegates to EditorEngine canSelectPageText with current values`() {
+ every { editorEngine.canSelectPageText(any(), any(), any()) } returns true
+
+ val result = viewModel.canSelectPageText()
+
+ assertEquals(true, result)
+ verify(exactly = 1) { editorEngine.canSelectPageText(initialDocument, initialCursor, initialSelection) }
+ }
+
+ @Test
+ fun `pending format set on collapsed selection is cleared by SelectPageText dispatch`() {
+ stubExecute(ExecutionOutcome.NoOp("collapsed format toggle"), resultSelection = initialSelection)
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true)))
+ assertEquals(TextFormatPatch(bold = true), viewModel.pendingFormat.value)
+
+ stubExecute(ExecutionOutcome.Success, resultSelection = nonCollapsedSelection)
+ viewModel.dispatch(EditorCommand.SelectPageText)
+
+ assertNull("SelectPageText(선택 생산자) 는 pending 을 해제한다", viewModel.pendingFormat.value)
+ }
 }
