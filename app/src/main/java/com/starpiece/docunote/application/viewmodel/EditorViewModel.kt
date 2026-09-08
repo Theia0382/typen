@@ -951,8 +951,10 @@ class EditorViewModel(
  * §24.5 표의 **명시 소거 트리거(dispatch 0 경로) 전부**의 단일 진입점 — 여백 탭 · 툴바 탭
  * 실제 전이 · element 선택 전이 · element 메뉴 신호 성립 · InputMode 전환 · back · 메뉴 항목
  * tap · 잉크 스트로크 시작 · 앱 전환(ON_PAUSE) 9종이 전부 이 메서드를 거친다("다음 dispatch"·
- * 외부 문서 설치 두 행은 파생 재계산으로 소멸하므로 이 메서드를 지나지 않는다). Selection
- * 신호는 여기서 직접 지우지 않는다 — 비-collapsed 면
+ * 외부 문서 설치 두 행은 파생 재계산으로 소멸하므로 이 메서드를 지나지 않는다. 텍스트 메뉴
+ * Popup dismiss hub 도 같은 메서드로 결선돼 있지만, 그 신호 표출 정책상(`dismissOnClickOutside
+ * = false`) 실질 도달 경로가 아니라 이 9종 열거 밖이다 — §24.4 표출 정책 소관이며, 규칙 정합을
+ * 위해 결선만 맞춰 뒀다). Selection 신호는 여기서 직접 지우지 않는다 — 비-collapsed 면
  * [EditorCommand.CollapseSelection] 을 dispatch 해 그 결과가 [applyResult] 를 거쳐 신호를
  * 파생 재계산(collapsed → `null`)하게 한다. 이미 collapsed 면 dispatch 하지 않는다 — Undo 기록
  * 여부와 무관하게 무의미한 호출을 생략한다.

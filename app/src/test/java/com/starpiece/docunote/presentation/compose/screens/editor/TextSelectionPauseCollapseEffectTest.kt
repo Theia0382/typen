@@ -6,6 +6,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -43,6 +44,9 @@ class TextSelectionPauseCollapseEffectTest : BaseTest() {
     private fun resumedOwner(): PauseCollapseTestLifecycleOwner =
         PauseCollapseTestLifecycleOwner().apply { registry.currentState = Lifecycle.State.RESUMED }
 
+    private fun startedOwner(): PauseCollapseTestLifecycleOwner =
+        PauseCollapseTestLifecycleOwner().apply { registry.currentState = Lifecycle.State.STARTED }
+
     /** 진입(초기 composition)만으로는 collapse 를 호출하지 않는다. */
     @Test
     fun compositionEntryAlone_doesNotCollapse() {
@@ -57,10 +61,17 @@ class TextSelectionPauseCollapseEffectTest : BaseTest() {
         verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() }
     }
 
-    /** `ON_RESUME` 만으로는 collapse 를 호출하지 않는다. */
+    /**
+     * `ON_RESUME` 만으로는 collapse 를 호출하지 않는다.
+     *
+     * owner 를 [Lifecycle.State.STARTED] 로 세워 `addObserver` up-sync 만으로는 `ON_RESUME`
+     * 이 발화하지 않게 한 뒤, `handleLifecycleEvent(ON_RESUME)` 로 실제 `STARTED → RESUMED`
+     * 전이를 일으켜 관찰력을 확보한다 (owner 를 처음부터 RESUMED 로 세우면 이 전이가
+     * state==next 조기 return 으로 no-op 이 되어 판별력이 없다).
+     */
     @Test
     fun onResumeEvent_doesNotCollapse() {
-        val owner = resumedOwner()
+        val owner = startedOwner()
         composeTestRule.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 TextSelectionPauseCollapseEffect(editorViewModel = editorViewModel)
@@ -73,6 +84,7 @@ class TextSelectionPauseCollapseEffectTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
+        assertThat(owner.registry.currentState).isEqualTo(Lifecycle.State.RESUMED)
         verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() }
     }
 

@@ -65,6 +65,10 @@ import org.robolectric.annotation.Config
  * 사다리 B0, 그리고 그 좌표를 직접 `dispatch` 하는 사다리 B 를 이 클래스 저작 중 각 1회(B0)·
  * 2회(B, 글리프 `[0,1)`·`[1,2)`)씩 시도했다 — 둘 다 **직접 관측으로 불성립**을 확인했다.
  *
+ * 이 사다리 A 후퇴는 **메뉴 신호 수립** 용도에 한정된다 — `E2E-X1-b`(D18 라우팅 확인 케이스)는
+ * 사다리를 우회하지 않고 실 pointer down + `longPressTimeout` 가상시간 경과를 그대로 쓴다
+ * (글자 위 갈래의 measurement 퇴화만 여전히 남는다).
+ *
  * 근본 원인은 좌표 변환이 아니라 Robolectric 실측 텍스트 measurement 의 퇴화다: 실 `EditorDependencies`
  * 의 `layoutEngine.resolveSelectionBounds`(paragraph "page1", 5자)가 돌려준 전체 폭이
  * `right=28575 EMU`(dpi=160 에서 정확히 5px — 글자당 1px)였고, 그 박스의 정중앙 점을 그대로
@@ -111,8 +115,17 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      */
     private fun ComposeTestRule.mainContentRootNode(): SemanticsNodeInteraction {
         val roots = onAllNodes(isRoot()).fetchSemanticsNodes()
-        val mainRoot = roots.maxByOrNull { it.boundsInRoot.width * it.boundsInRoot.height }
+        val byAreaDesc = roots.sortedByDescending { it.boundsInRoot.width * it.boundsInRoot.height }
+        val mainRoot = byAreaDesc.firstOrNull()
             ?: error("전제 — isRoot() 노드를 하나도 찾지 못했다")
+        if (byAreaDesc.size > 1) {
+            val runnerUpArea = byAreaDesc[1].boundsInRoot.let { it.width * it.height }
+            val mainArea = mainRoot.boundsInRoot.let { it.width * it.height }
+            assertWithMessage(
+                "면적 최대 root 선택이 동률이면 안 된다(면적 동률 시 어느 root 가 뽑힐지 미정) — " +
+                    "1위 area=$mainArea, 2위 area=$runnerUpArea"
+            ).that(mainArea).isNotEqualTo(runnerUpArea)
+        }
         return onNode(SemanticsMatcher("메인 콘텐츠 root(id=${mainRoot.id})") { it.id == mainRoot.id })
     }
 
@@ -342,6 +355,41 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
+     * P60 확장 키([textContextMenuRequest] 를 [EditorScreen] 의 소거 effect key 에 더한 것,
+     * Iteration 4 산출) 전용 가드 — element 선택이 없는 합성 상태라 D18 라우팅과는 무관하다.
+     * element 메뉴 신호를 텍스트 selection 성립 **전**에 먼저 세워, effect 가 옛 단일-key
+     * (`activeContextMenuRequest` 하나)로 후퇴해도 이 순서에서는 [establishSelectionMenu] 의
+     * 두 번째 `waitForIdle` 시점에 `textContextMenuRequest` 전이만 key 로 잡혀야 collapse 가
+     * 성립함을 확인한다.
+     */
+    @Test
+    fun `E2E-X1-c element menu shown first then text selection still collapses`() {
+        val shapeId = ElementId.generate()
+        PageNavigationGuardHarness.startTestKoin(documentWithParagraphAndShape(shapeId))
+        val host = RecordingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val shapeViewModel = resolveShapeViewModel(store)
+
+        // 역순(P73) — element 메뉴 신호를 먼저 세운다. 이 시점엔 textContextMenuRequest 가 아직
+        // null 이라 P17-①·구형 단일-key P60 모두 미발화 조건이었을 상태다.
+        shapeViewModel.transformController.requestContextMenu(shapeId)
+        assertWithMessage("전건 — element 메뉴 신호가 먼저 서야 한다")
+            .that(shapeViewModel.transformController.contextMenuRequest.value).isNotNull()
+        composeTestRule.waitForIdle()
+
+        // 이어서 텍스트 selection 을 세운다 — element 메뉴 표출 중에도 `SelectWordAt` 갈래(여기서는
+        // 사다리 A 로 대체된 `ExtendSelection`)는 별개 갈래라 막히지 않는다(§2.4.3 순서 2).
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("P60 — effect key 확장으로 어느 순서든 element 메뉴 성립이 텍스트 selection 을 collapse 해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        assertWithMessage("selection 이 collapse 되면 Selection 신호도 파생 재계산으로 소거돼야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+    }
+
+    /**
      * G8-b′(D18, P82) — element 가 선택되고 그 element 메뉴 신호까지 선 상태에서, 본문 위 **실
      * long-press**(실 pointer down + `longPressTimeout` 가상시간 경과, 사다리 우회 없음)가
      * element 를 해제하고 그 자리에서 단어 선택/Caret 을 성립시키는지를 종단으로 확인한다
@@ -350,11 +398,15 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      *
      * # 좌표 — `VIEWPORT_BOX`/`CONTENT_ANCHOR` 대신 [PageNavigationGuardHarness.measureViewportRect]
      *
-     * Planning 이 가정한 "`VIEWPORT_BOX` 노드 중심"(qualifiers 기반 계산치)을 이 클래스가 실제로
-     * 호스팅하는 전체 [EditorScreenHost] 트리 위에서 실측한 결과, `VIEWPORT_BOX` 자신과 그 자손
-     * `CONTENT_ANCHOR` 의 `boundsInRoot` 가 이 환경에서 graphicsLayer 적용 서브트리 전체를
-     * 퇴화시켜(각각 outer clip box 와 동일한 rect, `(0,0,0,0)`) 페이지의 실제 화면 위치를 semantics
-     * 경로로 신뢰성 있게 읽을 수 없음을 직접 관측했다(1차 근거 — 재현: `DiagTest` 스파이크, 미커밋).
+     * Planning 이 가정한 "`VIEWPORT_BOX` 노드 중심"(qualifiers 기반 1280×1280 전제)을 이 클래스가
+     * 실제로 호스팅하는 전체 [EditorScreenHost] 트리 위에서 실측한 결과 두 사실이 갈린다.
+     * (1) `VIEWPORT_BOX` 자신은 퇴화가 아니라 좌측 페이지 썸네일 패널·상단 AppBar 만큼 축소된
+     * `Rect.fromLTRB(120.0, 64.0, 1040.0, 1280.0)`(920×1216px)를 보고한다 — Planning 의
+     * 1280×1280 qualifiers 전제 자체가 깨진다. (2) semantics 경로를 신뢰할 수 없는 진짜 이유는
+     * 그 자손 `CONTENT_ANCHOR` 의 `boundsInRoot` 가 `(0,0,0,0)` 으로 퇴화하고, `GRAPHICS_LAYER_BOX`
+     * 마저 `VIEWPORT_BOX` 와 완전히 같은 rect(`Rect.fromLTRB(120.0, 64.0, 1040.0, 1280.0)`)를
+     * 보고해(초기 center 미적용 상태처럼 보임) 페이지 원점을 semantics 로 읽을 방법이 없다는
+     * 점이다(1차 근거 — 재현: `DiagTest` 스파이크, 미커밋).
      * 대신 [GrowthPageTapCursorGuardTest]/[DocumentGrowthPanGuardTest] 가 이미 이 문제를 우회해
      * 확립한 지점 — 페이지 썸네일 패널·ToolbarPanel 탭 노드로 역산하는
      * [PageNavigationGuardHarness.measureViewportRect] + "top-pinned"(offsetY=0, 페이지 원점 =
@@ -442,6 +494,9 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
+        assertWithMessage(
+            "BackHandler 가 back 을 소비해야 한다(finish 로 떨어지면 ON_PAUSE 관측자가 같은 상태를 만든다)"
+        ).that(composeTestRule.activity.isFinishing).isFalse()
         assertWithMessage("back 이 selection 을 collapse 해야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
         assertWithMessage("back 이 메뉴 신호를 소거해야 한다")

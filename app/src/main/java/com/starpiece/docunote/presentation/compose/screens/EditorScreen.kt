@@ -659,7 +659,7 @@ fun EditorScreen(
     // ([resolveShapeStyleTarget] — onShapeStyleChanged hub) 과 표시값과 with* builder base
     // 가 전부 [selectedShapeElement] 단일 collect 값에서 파생되므로 (동일-source 불변),
     // "표시는 element 값인데 emit base 는 다음-그리기 값" 인 base 부정합이 구조적으로
-    // 차단된다. 기존 [selectedShapeId] collect (context menu dangling 가드 용도) 는 별개
+    // 차단된다. 기존 [selectedShapeId] collect (P17-① 선택 전이 소거 트리거) 는 별개
     // 관심사로 보존한다.
     //
     // ## 도형 타입 grid 강조 안전성 (InputMode 불변 의존)
@@ -725,7 +725,7 @@ fun EditorScreen(
     // (전환형 패널 — Image 선택 중 Shape 스타일 그룹 ↔ Image 테두리 섹션 전환).
     // EditorCanvas 의 기존 selectedImageElement collect (핸들/ephemeral 용) 와는 같은
     // StateFlow 의 병행 구독으로 SSoT 는 controller 단일이다. 기존 selectedImageId collect
-    // (context menu dangling 가드) 는 별개 관심사로 보존한다.
+    // (P17-① 선택 전이 소거 트리거) 는 별개 관심사로 보존한다.
     // ============================================================================
     val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
     val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
@@ -959,9 +959,10 @@ fun EditorScreen(
         editorViewModel.collapseSelectionIfActive()
     }
 
-    // 선택 id 소비자는 P17-① · P60 — element 선택 해제 시 context menu 신호 소거는
-    // ElementTransformController.deselect() 가 단독 소유한다(닫기 트리거는 신호 생산자 쪽으로
-    // 이관됐다).
+    // 선택 id 소비자는 P17-① 뿐이다(P60 은 이 값을 읽지 않고 activeContextMenuRequest ·
+    // textContextMenuRequest 두 메뉴 신호만 key 로 판정한다). element 선택 해제 시 context
+    // menu 신호 소거는 ElementTransformController.deselect() 가 단독 소유한다(닫기 트리거는
+    // 신호 생산자 쪽으로 이관됐다).
     val selectedShapeId by shapeViewModel.selectedShapeId.collectAsState()
     val selectedImageId by imageViewModel.selectedImageId.collectAsState()
 

@@ -25,8 +25,8 @@ import java.io.File
  * (그건 [TextSelectionPauseCollapseEffectTest] 소관). denylist 가 아니라 **구조적 형태
  * 매칭**이므로, 결선을 리터럴·상수·별도 사본으로 바꾸는 변경은 표현을 어떻게 고르든 매칭
  * 실패로 드러난다. 파일 전역 스캔은 주석 처리되거나 죽은 분기 안으로 옮겨진 호출부까지
- * 통과시키므로, 호출 위치를 `EditorScreenHost` 본문 최상위 들여쓰기(공백 4칸)로 좁혀
- * 앵커한다.
+ * 통과시키므로, 호출 위치를 `EditorScreenHost.kt` 의 `EditorContent` 본문 최상위
+ * 들여쓰기(공백 4칸)로 좁혀 앵커한다.
  */
 class EditorPauseCollapseWiringSourceGateTest {
 
@@ -37,10 +37,10 @@ class EditorPauseCollapseWiringSourceGateTest {
     fun textSelectionPauseCollapseEffectIsWiredToTheEditorViewModel() {
         assertWithMessage(
             "EditorScreenHost 소스에서 TextSelectionPauseCollapseEffect(editorViewModel = " +
-                "editorViewModel) 실 호출부(본문 최상위 들여쓰기 공백 4칸)를 찾지 못했다 — 앱 전환" +
-                " 시 텍스트 selection 소거 결선이 제거됐거나, 호출부가 주석 처리되거나," +
-                " EditorScreenHost 본문 최상위 밖으로 이동했다. 이는 결선 드리프트 신호이지" +
-                " 오탐이 아니다"
+                "editorViewModel) 실 호출부(EditorContent 본문 최상위 들여쓰기 공백 4칸)를 찾지" +
+                " 못했다 — 앱 전환 시 텍스트 selection 소거 결선이 제거됐거나, 호출부가 주석" +
+                " 처리되거나, EditorContent 본문 최상위 밖으로 이동했다. 이는 결선 드리프트" +
+                " 신호이지 오탐이 아니다"
         )
             .that(editorScreenHostSource)
             .containsMatch(

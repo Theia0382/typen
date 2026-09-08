@@ -23,9 +23,11 @@ private const val TAG = "TextSelectionPauseCollapseEffect"
  *
  * # 동작
  *
- * `ON_PAUSE`: [EditorViewModel.collapseSelectionIfActive] 를 동기 호출한다. `dispatch` 는
- * `EditorEngine.execute` 가 non-suspend 라 main 스레드에서 즉시 완주하므로, 별도 코루틴
- * launch 없이 백그라운드 진입 전에 착지한다.
+ * `ON_PAUSE`: [EditorViewModel.collapseSelectionIfActive] 를 동기 호출한다. `dispatch` 가
+ * pause 반환 전에 착지하는 근거는 두 전제다 — (1) `viewModelScope` 의 디스패처가
+ * `Dispatchers.Main.immediate` 라 이미 main 스레드인 호출은 undispatched 로 시작한다,
+ * (2) `dispatch` 본문에 suspension point 가 없다. 둘 중 하나라도 깨지면 이 착지 보장이
+ * 사라진다.
  *
  * @param editorViewModel [EditorViewModel.collapseSelectionIfActive] 접근 경로
  */
