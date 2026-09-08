@@ -229,6 +229,21 @@ class EditorEngineImpl(
     private val logger: Logger = NoOpLogger
 ) : EditorEngine {
 
+    /**
+     * editor Spec §4.1.4 / §4.2.4 — 선택 대체 프롤로그를 거친 뒤 command 를 dispatch 한다.
+     *
+     * 비-collapsed selection 위 [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
+     * [EditorCommand.DeleteForward] / [EditorCommand.InsertParagraphBreak] 는 [replaceSelectionIfNeeded]
+     * 가 먼저 선택 범위를 삭제([executeDeleteSelection] 완전 실행 — reflow 포함)하고, 그
+     * 결과 위에서 [continueAfterReplacement] 가 본 동작을 잇는다. 그 외 경우([SelectionReplacement.NotApplicable])
+     * 는 [executeCommand] 로 그대로 위임한다.
+     *
+     * UndoStack push 는 최종 [result] 의 outcome 으로 1 회만 일어난다 — 프롤로그가 적용된
+     * dispatch 는 삭제 + 본 동작을 합쳐 단일 Undo entry 를 만든다(선택 대체 자체가 별도
+     * entry 를 만들지 않는다). [bufferable] 은 선택이 실제로 대체됐으면([SelectionReplacement.Applied])
+     * 원 command 의 debounce 성향과 무관하게 false 다 — 직전 타이핑 entry 로의 흡수를
+     * 끊는다(editor Spec §10.2.2).
+     */
     override fun execute(
         document: Document,
         cursor: Cursor,
@@ -240,97 +255,220 @@ class EditorEngineImpl(
             cursor = cursor,
             selection = selection
         )
-        val result: EditorResult = when (command) {
-            is EditorCommand.InsertText -> executeInsertText(
-                document, cursor, command.text, command.overrideFormat
-            )
-            EditorCommand.DeleteBackward -> executeDeleteBackward(document, cursor)
-            EditorCommand.DeleteForward -> executeDeleteForward(document, cursor)
-            is EditorCommand.ApplyTextFormat ->
-                executeApplyTextFormat(document, cursor, selection, command.patch)
-            is EditorCommand.ApplyParagraphFormat ->
-                executeApplyParagraphFormat(document, cursor, selection, command.patch)
-            is EditorCommand.ApplyPageSettings ->
-                executeApplyPageSettings(
-                    document = document,
-                    cursor = cursor,
-                    selection = selection,
-                    pageId = command.pageId,
-                    pageSettings = command.pageSettings
-                )
-            is EditorCommand.AddOverlay -> executeAddOverlay(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                target = command.target,
-                newOverlay = command.element
-            )
-            is EditorCommand.RemoveOverlay -> executeRemoveOverlay(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                targetPageId = command.pageId,
-                targetElementId = command.elementId
-            )
-            is EditorCommand.ReplaceOverlay -> executeReplaceOverlay(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                targetPageId = command.pageId,
-                newElement = command.element
-            )
-            is EditorCommand.RelocateOverlay -> executeRelocateOverlay(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                fromPageId = command.fromPageId,
-                toPageId = command.toPageId,
-                element = command.element
-            )
-            is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
-            is EditorCommand.ExtendSelection ->
-                executeExtendSelection(document, cursor, selection, command.target)
-
-            is EditorCommand.SelectWordAt ->
-                executeSelectWordAt(document, cursor, selection, command.pageId, command.pointPageLocal)
-            EditorCommand.CollapseSelection ->
-                executeCollapseSelection(document, cursor, selection)
-            EditorCommand.DeleteSelection ->
-                executeDeleteSelection(document, cursor, selection)
-            EditorCommand.SelectPageText ->
-                executeSelectPageText(document, cursor, selection)
-
-            is EditorCommand.InsertNewPageAfter ->
-                executeInsertNewPageAfter(document, cursor, selection, command.anchorPageId)
-            EditorCommand.InsertParagraphBreak ->
-                executeInsertParagraphBreak(document, cursor)
-
-            EditorCommand.SplitPageAtCursor ->
-                executeSplitPageAtCursor(document, cursor, selection)
-            is EditorCommand.MergeAdjacentPages ->
-                executeMergeAdjacentPages(
-                    document = document,
-                    cursor = cursor,
-                    selection = selection,
-                    anchorPermanentPageId = command.anchorPermanentPageId,
-                    mergedPermanentPageId = command.mergedPermanentPageId
-                )
-
-            EditorCommand.DeletePage ->
-                executeDeletePage(document, cursor, selection)
-
-            is EditorCommand.RollbackToSnapshot ->
-                executeRollbackToSnapshot(command.snapshot)
-
-            EditorCommand.Undo -> executeUndo(document, cursor, selection)
-            EditorCommand.Redo -> executeRedo(document, cursor, selection)
+        val replacement = replaceSelectionIfNeeded(document, cursor, selection, command)
+        val result: EditorResult = when (replacement) {
+            SelectionReplacement.NotApplicable ->
+                executeCommand(document, cursor, selection, command)
+            is SelectionReplacement.Aborted -> replacement.result
+            is SelectionReplacement.Applied -> continueAfterReplacement(replacement, command)
         }
 
         if (shouldRecordUndo(command, result.outcome)) {
-            undoStack.push(previousSnapshot, bufferable = isBufferable(command))
+            undoStack.push(
+                previousSnapshot,
+                bufferable = isBufferable(command) && replacement !is SelectionReplacement.Applied
+            )
         }
 
         return result
+    }
+
+    /**
+     * [execute] dispatch 본체 — command 유형별 실행부로 분기.
+     *
+     * [replaceSelectionIfNeeded] 가 [SelectionReplacement.NotApplicable] 을 반환한 경우
+     * (collapsed selection, 또는 대체 대상이 아닌 command)에만 도달한다.
+     */
+    private fun executeCommand(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        command: EditorCommand
+    ): EditorResult = when (command) {
+        is EditorCommand.InsertText -> executeInsertText(
+            document, cursor, command.text, command.overrideFormat
+        )
+        EditorCommand.DeleteBackward -> executeDeleteBackward(document, cursor)
+        EditorCommand.DeleteForward -> executeDeleteForward(document, cursor)
+        is EditorCommand.ApplyTextFormat ->
+            executeApplyTextFormat(document, cursor, selection, command.patch)
+        is EditorCommand.ApplyParagraphFormat ->
+            executeApplyParagraphFormat(document, cursor, selection, command.patch)
+        is EditorCommand.ApplyPageSettings ->
+            executeApplyPageSettings(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                pageId = command.pageId,
+                pageSettings = command.pageSettings
+            )
+        is EditorCommand.AddOverlay -> executeAddOverlay(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            target = command.target,
+            newOverlay = command.element
+        )
+        is EditorCommand.RemoveOverlay -> executeRemoveOverlay(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            targetPageId = command.pageId,
+            targetElementId = command.elementId
+        )
+        is EditorCommand.ReplaceOverlay -> executeReplaceOverlay(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            targetPageId = command.pageId,
+            newElement = command.element
+        )
+        is EditorCommand.RelocateOverlay -> executeRelocateOverlay(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            fromPageId = command.fromPageId,
+            toPageId = command.toPageId,
+            element = command.element
+        )
+        is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
+        is EditorCommand.ExtendSelection ->
+            executeExtendSelection(document, cursor, selection, command.target)
+
+        is EditorCommand.SelectWordAt ->
+            executeSelectWordAt(document, cursor, selection, command.pageId, command.pointPageLocal)
+        EditorCommand.CollapseSelection ->
+            executeCollapseSelection(document, cursor, selection)
+        EditorCommand.DeleteSelection ->
+            executeDeleteSelection(document, cursor, selection)
+        EditorCommand.SelectPageText ->
+            executeSelectPageText(document, cursor, selection)
+
+        is EditorCommand.InsertNewPageAfter ->
+            executeInsertNewPageAfter(document, cursor, selection, command.anchorPageId)
+        EditorCommand.InsertParagraphBreak ->
+            executeInsertParagraphBreak(document, cursor)
+
+        EditorCommand.SplitPageAtCursor ->
+            executeSplitPageAtCursor(document, cursor, selection)
+        is EditorCommand.MergeAdjacentPages ->
+            executeMergeAdjacentPages(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                anchorPermanentPageId = command.anchorPermanentPageId,
+                mergedPermanentPageId = command.mergedPermanentPageId
+            )
+
+        EditorCommand.DeletePage ->
+            executeDeletePage(document, cursor, selection)
+
+        is EditorCommand.RollbackToSnapshot ->
+            executeRollbackToSnapshot(command.snapshot)
+
+        EditorCommand.Undo -> executeUndo(document, cursor, selection)
+        EditorCommand.Redo -> executeRedo(document, cursor, selection)
+    }
+
+    /**
+     * [execute] 의 선택 대체 프롤로그가 낸 판정 — [replaceSelectionIfNeeded] 의 반환 타입.
+     */
+    private sealed interface SelectionReplacement {
+        /** collapsed selection, 또는 대체 대상이 아닌 command — [executeCommand] 로 그대로 위임. */
+        data object NotApplicable : SelectionReplacement
+
+        /** 선택 삭제가 실패([ExecutionOutcome.NoOp] 강등)해 본 동작 전체를 그 결과로 강등. */
+        data class Aborted(val result: EditorResult) : SelectionReplacement
+
+        /** 선택 삭제가 성공 — [deletion] 위에서 본 동작을 이어야 한다. */
+        data class Applied(val deletion: EditorResult, val inheritedFormat: TextFormat?) : SelectionReplacement
+    }
+
+    /**
+     * editor Spec §4.1.4 — [command] 가 선택 대체 대상이고 [selection] 이 비-collapsed 면
+     * [executeDeleteSelection] 을 완전 실행(reflow 포함)해 [SelectionReplacement.Applied] /
+     * [SelectionReplacement.Aborted] 로 판정한다. 그 외에는 [SelectionReplacement.NotApplicable].
+     *
+     * 대체 대상은 [EditorCommand.InsertText]`(text 가 빈 문자열이 아닐 때)` /
+     * [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] /
+     * [EditorCommand.InsertParagraphBreak] 넷뿐이다 — 빈 [EditorCommand.InsertText] 를
+     * 배제하는 이유는 "문서는 바뀌었는데 push 0" 구멍을 막기 위해서다([executeInsertText]
+     * 의 기존 빈 텍스트 NoOp 계약을 그대로 유지).
+     *
+     * base 서식([SelectionFormat.insertionBase])은 **삭제 전** [document] 에서 캡처한다 —
+     * 삭제 후 접합 문단에서 캡처하면 head 좌측 조각(선택 앞 문자)의 서식이 된다.
+     */
+    private fun replaceSelectionIfNeeded(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        command: EditorCommand
+    ): SelectionReplacement {
+        if (selection.isCollapsed) return SelectionReplacement.NotApplicable
+        val replaces = when (command) {
+            is EditorCommand.InsertText -> command.text.isNotEmpty()
+            EditorCommand.DeleteBackward,
+            EditorCommand.DeleteForward,
+            EditorCommand.InsertParagraphBreak -> true
+            else -> false
+        }
+        if (!replaces) return SelectionReplacement.NotApplicable
+        val inheritedFormat = SelectionFormat.insertionBase(document, selection)
+        val deletion = executeDeleteSelection(document, cursor, selection)
+        return if (deletion.outcome == ExecutionOutcome.Success) {
+            SelectionReplacement.Applied(deletion, inheritedFormat)
+        } else {
+            SelectionReplacement.Aborted(deletion)
+        }
+    }
+
+    /**
+     * editor Spec §4.1.4 — [SelectionReplacement.Applied] 위에서 원 [command] 의 본 동작을
+     * 잇는다.
+     *
+     * | command | 본 동작 | 서식 |
+     * |---|---|---|
+     * | [EditorCommand.InsertText] | 접합점에 삽입 | `command.overrideFormat ?: replacement.inheritedFormat` |
+     * | [EditorCommand.InsertParagraphBreak] | 접합점에서 문단 분리 | `seedFormat = replacement.inheritedFormat` |
+     * | [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] | 없음(항등) | — |
+     *
+     * DeleteBackward / DeleteForward 가 항등인 이유 — 선택 삭제가 이미 "선택 범위 삭제" 라는
+     * 완결된 동작이며, 그 위에 앞/뒤 1글자를 추가로 지우면 사용자 의도(선택 삭제 하나)를
+     * 벗어난다.
+     *
+     * continuation 이 [ExecutionOutcome.Success] 가 아닌 경우(접합점 문단 미해상 — 구조상
+     * 도달 불가)는 [ExecutionOutcome.Success] 로 승격하고 경고 로그를 남긴다 — document 는
+     * 이미 선택 삭제로 변경됐으므로 [ExecutionOutcome.Success] 가 정직한 outcome 이다.
+     */
+    private fun continueAfterReplacement(
+        replacement: SelectionReplacement.Applied,
+        command: EditorCommand
+    ): EditorResult {
+        val deletion = replacement.deletion
+        val continued = when (command) {
+            is EditorCommand.InsertText -> executeInsertText(
+                deletion.document,
+                deletion.cursor,
+                command.text,
+                command.overrideFormat ?: replacement.inheritedFormat
+            )
+            EditorCommand.InsertParagraphBreak -> executeInsertParagraphBreak(
+                deletion.document,
+                deletion.cursor,
+                seedFormat = replacement.inheritedFormat
+            )
+            EditorCommand.DeleteBackward, EditorCommand.DeleteForward -> deletion
+            else -> throw IllegalStateException(
+                "selection replacement applied to non-replaceable command: $command"
+            )
+        }
+        if (continued.outcome == ExecutionOutcome.Success) return continued
+        logger.warning(
+            TAG,
+            "selection replacement: continuation degraded (${continued.outcome}) " +
+                "— document already mutated, outcome promoted"
+        )
+        return continued.copy(outcome = ExecutionOutcome.Success)
     }
 
     /**

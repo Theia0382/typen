@@ -52,6 +52,9 @@ sealed interface EditorCommand {
      * 설정합니다. [overrideFormat] 이 null 이면 기존 동작 (cursor 위치 Run.format 사용) 과
      * 동일합니다.
      *
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
      * Editor spec §4.1.
      *
      * @property text 삽입할 문자열. 빈 문자열이면 no-op.
@@ -71,6 +74,9 @@ sealed interface EditorCommand {
      * 결정은 [BackspaceImpact] sealed interface 로 표현되며, [BackspaceImpact.NoOp] 케이스
      * (PermanentPage 첫 char) 에서는 모델 변경이 발생하지 않습니다.
      *
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
      * Editor spec §4.2.
      */
     data object DeleteBackward : EditorCommand
@@ -82,6 +88,9 @@ sealed interface EditorCommand {
      * 처리하며, 영향 범위는 owner PermanentPage 안으로 한정됩니다. 마지막 paragraph 의
      * 마지막 char 에서 Delete 는 no-op 입니다.
      *
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
      * Editor spec §4.2.
      */
     data object DeleteForward : EditorCommand
@@ -92,6 +101,9 @@ sealed interface EditorCommand {
      * cursor 가 위치한 paragraph 의 charOffset 위치에서 paragraph 가 split 되고, 새 ParagraphId
      * 가 발급된 paragraph 가 다음 위치에 삽입됩니다. cursor 는 새 paragraph 의 charOffset == 0
      * 으로 이동합니다.
+     *
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
      *
      * Editor spec §4.3.
      */
