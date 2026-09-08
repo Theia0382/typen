@@ -122,9 +122,10 @@ interface LayoutEngine {
      * @param changedPermanentPageIds reflow 대상 PermanentPage 식별자 set
      * @param invalidatedParagraphIds Tier 1 lineLayout 캐시 무효화 대상 paragraph 식별자 set
      *                                (default: empty — 무효화 없음. [LayoutEngineImpl] 은 이
-     *                                set 이 비어있으면 Tier 1 evict 를 0 회 수행하므로, 내용이
-     *                                바뀐 paragraph 를 호출자가 명시해야 그 paragraph 의 stale
-     *                                [ParagraphLineLayout] 이 캐시에서 제거된다)
+     *                                set 이 비어있으면 Tier 1 evict 를 0 회 수행한다. `LineLayoutCache.Key`
+     *                                의 `contentHash` 가 콘텐츠 변경을 자동으로 반영해 무효화
+     *                                없이도 (거의 항상) miss 로 재계산되므로, 이 인자는 stale
+     *                                entry 의 eager evict — LRU 위생 목적이다)
      * @return reflow 후 갱신된 [Document] (immutable copy-on-write)
      */
     fun applyTextFlowChange(

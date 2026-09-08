@@ -1564,21 +1564,26 @@ class EditorEngineImpl(
      * 두 paragraph 의 Run 컬렉션을 병합 — paragraph break 가 삭제된 효과.
      *
      * 결과 paragraph 의 id / format 은 [head] 의 값을 보존합니다 (병합 시 head paragraph
-     * 가 살아남는 정책 — Backspace / DeleteForward, 그리고 EphemeralPage 삭제의 flow
-     * 접합 경로 양쪽에서 동일).
+     * 가 살아남는 정책 — Backspace / DeleteForward, 그리고 범위 삭제 코어 접합 양쪽에서 동일).
      *
-     * concat 결과의 Run 구성에 따라 세 갈래로 정규화합니다:
+     * concat 결과의 Run 구성에 따라 세 갈래로 정규화한 뒤, 그 산출에 [mergeAdjacentSameFormatRuns]
+     * 를 적용해 인접한 동일 format Run 을 추가로 합칩니다(빈 Run 필터는 걸지 않음 — carrier
+     * 시드가 있는 산출은 이미 1개 이하이므로 파괴되지 않습니다):
      * - text 가 있는 Run 이 하나라도 있으면 빈 Run(carrier) 을 전량 제거한다 — 병합된
      *   문단에는 실 텍스트만 남는다.
      * - concat 결과가 전부 빈 Run(carrier) 뿐이면 [head] 의 carrier 를 우선 보존해 1개만
      *   남긴다 — 병합 생존자가 head 이므로 head 의 문단 서식 운반체가 이긴다.
      * - concat 결과가 빈 리스트이면(양쪽 모두 무 carrier legacy 문단) 그대로 빈 리스트를
      *   유지한다 — carrier 를 갖지 않는 legacy 문단끼리의 병합 관측을 그대로 유지한다.
+     *
+     * 인접 동일 format 병합은 Backspace / DeleteForward / 범위 삭제 코어 접합 세 호출자
+     * 공통 정규화다 — 단일 Run 문단끼리의 병합이 같은 서식이었을 때 편집 반복마다 동일
+     * format Run 이 단조 증가하는 것을 막는다.
      */
     private fun mergeParagraphContent(head: Paragraph, tail: Paragraph): Paragraph {
         val combined = head.runs + tail.runs
         val nonEmptyRuns = combined.filter { it.text.isNotEmpty() }
-        val mergedRuns = when {
+        val normalizedRuns = when {
             nonEmptyRuns.isNotEmpty() -> nonEmptyRuns
             combined.isNotEmpty() -> combined.take(1)
             else -> combined
@@ -1586,7 +1591,7 @@ class EditorEngineImpl(
         return Paragraph(
             id = head.id,
             format = head.format,
-            runs = mergedRuns
+            runs = mergeAdjacentSameFormatRuns(normalizedRuns)
         )
     }
 
@@ -3786,7 +3791,10 @@ class EditorEngineImpl(
                 outcome = ExecutionOutcome.NoOp("DeletePage owner unresolvable (orphan EphemeralPage)")
             )
 
-        val deletion = deleteFlowCharRange(owner.flow.paragraphs, target.flowRange)
+        val deletion = deleteFlowCharRange(
+            owner.flow.paragraphs,
+            normalizeBandForDeletion(owner.flow.paragraphs, target.flowRange)
+        )
 
         val updatedOwner = PermanentPage(
             id = owner.id,
@@ -3825,9 +3833,9 @@ class EditorEngineImpl(
      * @property newParagraphs 삭제·접합 완료된 paragraph 리스트 (owner flow 전체 교체용).
      * @property joinPoint 삭제 접합 지점 — [executeDeletePageEphemeral] 이 커서 착지에 사용한다.
      * @property invalidatedParagraphIds runs 가 바뀐 단락 id 집합 — [LayoutEngine.applyTextFlowChange]
-     *   에 그대로 전달해야 Tier-1 `lineLayout` 캐시가 무효화된다. 생략(빈 집합)하면 옛
-     *   `LineLayout` 이 그대로 반환되어 autoCreate 의 fit 산출·렌더가 삭제 전 줄 구성을
-     *   사용하게 된다.
+     *   에 명시 전달한다. `LineLayoutCache.Key` 의 `contentHash` 가 콘텐츠 변경을 자동으로
+     *   반영해 무효화 없이도 (거의 항상) miss 로 재계산되므로, 이 명시 전달은 stale entry 의
+     *   eager evict(LRU 위생)가 실질 역할이다.
      */
     private data class DeleteFlowRangeResult(
         val newParagraphs: List<Paragraph>,
@@ -3841,13 +3849,81 @@ class EditorEngineImpl(
     private data class JoinPoint(val paragraphId: ParagraphId, val charOffset: Int)
 
     /**
-     * [paragraphs] 안에서 [range] (char-level `[start, end)`) 에 해당하는 콘텐츠를 삭제하고,
-     * 삭제 범위 앞뒤로 남은 잔여를 단일 paragraph 로 접합한다.
+     * [deleteFlowCharRange] 코어 입력 — owner flow 안 char-level `[start, end)` 범위를
+     * owner-local paragraph 인덱스 좌표계로 표현한 정규화 완료 값 타입.
+     *
+     * [endParaIndex] == paragraphs.size 는 "flow 끝(접합 상대 없음)" 을 뜻한다. [FlowRange]
+     * 와 필드 형상은 같지만 정규화 여부가 다르다 — [FlowRange] 는 [EphemeralPage] 의 wire
+     * 표현(정규화 전)이고, 본 타입은 [deleteFlowCharRange] 가 그대로 소비할 수 있는(정규화
+     * 완료) 코어 입력이다.
+     */
+    private data class FlowCharSpan(
+        val startParaIndex: Int,
+        val startCharInPara: Int,
+        val endParaIndex: Int,
+        val endCharInPara: Int
+    )
+
+    /**
+     * [range] 를 [deleteFlowCharRange] 가 소비할 [FlowCharSpan] 으로 정규화한다 — DeletePage
+     * 전용 정규화이며, 선택 범위 삭제 등 다른 호출자는 이 함수를 거치지 않고 [range] 를
+     * 직접 [FlowCharSpan] 으로 변환한다.
+     *
+     * 삭제 범위가 paragraph 경계에서 시작하면 그 경계 앞의 break 는 범위 밖이고, 범위 안의
+     * break 는 뒤쪽 경계에서 소비된다. [range] 가 flow 끝까지인 케이스(뒤쪽에 소비할 break 가
+     * 없음)에서 시작점이 paragraph 경계(`startCharInPara == 0`)이면, 순수 문자열 의미론대로
+     * 처리할 경우 **빈 runs 의 잔여 paragraph 하나가 flow 말미에 남는다**. 빈 paragraph 는
+     * `LineBreaker` 가 높이 있는 빈 줄 1개로 처리하므로, 삭제 전 정확히 포화 상태였던 owner
+     * 는 그 빈 줄 때문에 다시 넘치고 Auto-Creation 이 [EphemeralPage] 를 즉시 재생성한다 —
+     * 페이지 수가 줄지 않고, 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 **영구히 지울 수
+     * 없는 페이지**가 된다(spec §8.7.4).
+     *
+     * 따라서 이 조합(flow 끝 ∧ `startCharInPara == 0` ∧ `startParaIndex > 0`)에 한해 삭제
+     * 시작점을 선행 paragraph 의 끝으로 정규화해 **선행 break 를 대신 소비**한다 —
+     * `startParaIndex > 0` 일 때만 적용하며 (0 이면 flow 전체 삭제가 되어 결과 flow 가 비므로
+     * 방어적으로 기존 처리를 유지한다. 자식 보유 페이지의 첫 자식 start 는 항상 `(0,0)` 초과라
+     * 유효 Document 에서는 도달하지 않는다), 이때 head 잔여는 선행 paragraph 자신(내용
+     * 무변경, id 보존)이고 접합점은 그 끝 offset 이다.
+     *
+     * @param paragraphs owner [PermanentPage.flow] 의 paragraph 리스트.
+     * @param range [EphemeralPage.flowRange] 좌표계(owner paragraph 인덱스 기준)의 삭제 대상 범위.
+     * @return [deleteFlowCharRange] 가 소비할 정규화된 [FlowCharSpan].
+     */
+    private fun normalizeBandForDeletion(paragraphs: List<Paragraph>, range: FlowRange): FlowCharSpan {
+        val atFlowEnd = range.endParaIndex == paragraphs.size
+        val consumePrecedingBreak =
+            atFlowEnd && range.startCharInPara == 0 && range.startParaIndex > 0
+        return if (consumePrecedingBreak) {
+            val precedingIndex = range.startParaIndex - 1
+            FlowCharSpan(
+                startParaIndex = precedingIndex,
+                startCharInPara = paragraphs[precedingIndex].runs.sumOf { it.text.length },
+                endParaIndex = range.endParaIndex,
+                endCharInPara = range.endCharInPara
+            )
+        } else {
+            FlowCharSpan(
+                startParaIndex = range.startParaIndex,
+                startCharInPara = range.startCharInPara,
+                endParaIndex = range.endParaIndex,
+                endCharInPara = range.endCharInPara
+            )
+        }
+    }
+
+    /**
+     * [paragraphs] 안에서 [span] (char-level `[start, end)`, owner-local paragraph 인덱스
+     * 좌표계) 에 해당하는 콘텐츠를 삭제하고, 삭제 범위 앞뒤로 남은 잔여를 단일 paragraph 로
+     * 접합한다.
+     *
+     * 정규화 없는 순수 코어다 — 호출자가 이미 정규화한 좌표([span])를 그대로 소비한다.
+     * DeletePage 전용 선행 break 소비 정규화는 [normalizeBandForDeletion] 이 호출 전에
+     * 담당한다.
      *
      * # 조립
      *
-     * [splitParagraphAtCharOffset] 을 시작 paragraph(`range.startParaIndex`)에
-     * `range.startCharInPara` 로, 끝 paragraph(`range.endParaIndex`)에 `range.endCharInPara`
+     * [splitParagraphAtCharOffset] 을 시작 paragraph(`span.startParaIndex`)에
+     * `span.startCharInPara` 로, 끝 paragraph(`span.endParaIndex`)에 `span.endCharInPara`
      * 로 각 1회 적용해 head 잔여(좌측 보존)와 tail 잔여(우측 보존)를 추출하고, 중간 paragraph
      * 전량을 드롭한 뒤 head 잔여와 tail 잔여를 [mergeParagraphContent] 로 접합한다. 접합
      * paragraph 의 id / format 은 head 의 값을 승계한다 (신규 run 수술 0 — 기성 helper
@@ -3865,53 +3941,26 @@ class EditorEngineImpl(
      * 페이지에 fit 하지 못해 char range 로 slice 된 경우) 도 별도 분기 없이 위 조립으로
      * 자연히 처리된다 — 두 split 이 동일 원본 paragraph 위에서 각각 독립 수행되기 때문이다.
      *
-     * # 선행 paragraph break 소비 (케이스 4 ∧ `startCharInPara == 0`)
-     *
-     * 삭제 범위가 paragraph 경계에서 시작하면 그 경계 앞의 break 는 범위 밖이고, 범위 안의
-     * break 는 뒤쪽 경계에서 소비된다 — 케이스 1~3 은 뒤쪽 break 가 실재하므로 paragraph 수가
-     * 실제로 줄어든다. 그러나 케이스 4 는 flow 끝이라 소비할 뒤쪽 break 가 없어, 순수 문자열
-     * 의미론대로 처리하면 **빈 runs 의 잔여 paragraph 하나가 flow 말미에 남는다**. 빈
-     * paragraph 는 `LineBreaker` 가 높이 있는 빈 줄 1개로 처리하므로 (`AndroidLineBreaker`
-     * 의 빈 Paragraph 처리), 삭제 전 정확히 포화 상태였던 owner 는 그 빈 줄 때문에 다시
-     * 넘치고 Auto-Creation 이 [EphemeralPage] 를 즉시 재생성한다 — 페이지 수가 줄지 않고,
-     * 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 **영구히 지울 수 없는 페이지**가 된다
-     * (본 이슈가 수리하는 원 증상의 재생산).
-     *
-     * 따라서 이 조합에 한해 삭제 시작점을 선행 paragraph 의 끝으로 정규화해 **선행 break 를
-     * 대신 소비**한다 — `startParaIndex > 0` 일 때만 적용하며 (0 이면 flow 전체 삭제가 되어
-     * 결과 flow 가 비므로 방어적으로 기존 처리를 유지한다. 자식 보유 페이지의 첫 자식 start 는
-     * 항상 `(0,0)` 초과라 유효 Document 에서는 도달하지 않는다), 이때 head 잔여는 선행
-     * paragraph 자신(내용 무변경, id 보존)이고 접합점은 그 끝 offset 이다.
-     *
      * # 캐시 무효화
      *
      * 삭제 효과는 항상 접합 paragraph(head 의 id 승계) 한 곳으로 수렴한다 — 그 앞의
      * paragraph 들은 무변경, 그 뒤(중간 + 끝 경계 paragraph)는 리스트에서 완전히 제거되므로
      * 무효화 대상이 아니다. 따라서 [DeleteFlowRangeResult.invalidatedParagraphIds] 는 항상
-     * 접합 paragraph id 단일 원소 집합이다 (선행 break 소비 경로에서는 그 paragraph 의 runs 가
-     * 실제로는 무변경이라 무효화가 무해한 보수적 evict 다).
+     * 접합 paragraph id 단일 원소 집합이다 — `LineLayoutCache.Key` 의 `contentHash` 로 이미
+     * 자동 miss 되므로 이 값의 실질 역할은 stale entry 의 eager evict(LRU 위생)다(선행 break
+     * 소비 경로에서는 그 paragraph 의 runs 가 실제로는 무변경이라 더 무해하다).
      *
      * @param paragraphs owner [PermanentPage.flow] 의 paragraph 리스트.
-     * @param range 삭제 대상 char-level 범위 ([EphemeralPage.flowRange] 좌표계 — owner
-     *   paragraph 인덱스 기준).
+     * @param span 삭제 대상 owner-local char-level 범위 — 정규화 완료([normalizeBandForDeletion] 참고).
      * @return [DeleteFlowRangeResult].
      */
     private fun deleteFlowCharRange(
         paragraphs: List<Paragraph>,
-        range: FlowRange
+        span: FlowCharSpan
     ): DeleteFlowRangeResult {
-        val atFlowEnd = range.endParaIndex == paragraphs.size
-        val consumePrecedingBreak =
-            atFlowEnd && range.startCharInPara == 0 && range.startParaIndex > 0
-
-        val startParaIndex =
-            if (consumePrecedingBreak) range.startParaIndex - 1 else range.startParaIndex
-        val startCharInPara =
-            if (consumePrecedingBreak) {
-                paragraphs[startParaIndex].runs.sumOf { it.text.length }
-            } else {
-                range.startCharInPara
-            }
+        val atFlowEnd = span.endParaIndex == paragraphs.size
+        val startParaIndex = span.startParaIndex
+        val startCharInPara = span.startCharInPara
 
         val startParagraph = paragraphs[startParaIndex]
         val (headRemainder, _) = splitParagraphAtCharOffset(startParagraph, startCharInPara)
@@ -3921,8 +3970,8 @@ class EditorEngineImpl(
             // 케이스 4 — flow 끝. 접합 상대 없음, 중간~끝 paragraph 전량 드롭.
             rawJoined = headRemainder
         } else {
-            val endParagraph = paragraphs[range.endParaIndex]
-            val (_, tailRemainder) = splitParagraphAtCharOffset(endParagraph, range.endCharInPara)
+            val endParagraph = paragraphs[span.endParaIndex]
+            val (_, tailRemainder) = splitParagraphAtCharOffset(endParagraph, span.endCharInPara)
             rawJoined = mergeParagraphContent(headRemainder, tailRemainder)
         }
 
@@ -3950,7 +3999,7 @@ class EditorEngineImpl(
         } else {
             paragraphs.subList(0, startParaIndex) +
                 joined +
-                paragraphs.subList(range.endParaIndex + 1, paragraphs.size)
+                paragraphs.subList(span.endParaIndex + 1, paragraphs.size)
         }
 
         return DeleteFlowRangeResult(
