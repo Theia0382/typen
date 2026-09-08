@@ -415,7 +415,7 @@ selection 이 비-collapsed 인 상태에서 `InsertText`(text 가 빈 문자열
 
 같은 프롤로그가 선택 위 `DeleteBackward`/`DeleteForward` 도 가로챈다(§4.2.4) — 이 절은 삽입 계열(본 동작이 텍스트를 더하는 둘)만 다룬다.
 
-**삽입 base 서식**: 본 동작이 쓰는 서식은 `command.overrideFormat`(non-null 이면 그 값 우선) 아니면 `SelectionFormat.insertionBase(document, selection)` 이 삭제 **전** 문서에서 캡처한 값이다 — 선택 첫 문자를 포함하는 길이>0 Run(전방 경계)의 format 이며, §20.2 승계 기준 F(경계에서 직전 Run)와 적용 범위가 다르다(용어는 §22). 삭제 후 접합 문단에서 서식을 다시 조회하면 head 좌측 조각(선택 앞 문자)의 서식이 되어 값이 달라지므로 캡처 시점이 삭제 전으로 고정된다.
+**삽입 base 서식**: 본 동작이 쓰는 서식은 `command.overrideFormat`(non-null 이면 그 값 우선) 아니면 `SelectionFormat.insertionBase(document, selection)` 이 삭제 **전** 문서에서 캡처한 값이다 — 선택 첫 문자를 포함하는 길이>0 Run(전방 경계)의 format 이며, §20.2 승계 기준 F(경계에서 직전 Run)와 적용 범위가 다르다(용어는 §22). 시작 문단에 그 offset 이후 실 문자가 없으면(빈 문단 · 문단 끝에서 시작하는 다단락 선택) F(start 문단, `start.charOffset`) 로 폴백한다(zero-length carrier 포함). 삭제 후 접합 문단에서 서식을 다시 조회하면 head 좌측 조각(선택 앞 문자)의 서식이 되어 값이 달라지므로 캡처 시점이 삭제 전으로 고정된다.
 
 **본 동작**:
 
@@ -426,9 +426,11 @@ selection 이 비-collapsed 인 상태에서 `InsertText`(text 가 빈 문자열
 
 빈 `InsertText`(`text.isEmpty()`)는 대체 대상이 아니다 — 대체하면 "문서는 바뀌었는데 push 0" 구멍이 생기므로, 기존 빈 텍스트 NoOp 계약(§4.1.2)을 그대로 유지하며 프롤로그를 거치지 않는다.
 
-**강등**: 선택 삭제 자체가 `ExecutionOutcome.NoOp` 로 강등되면(§4.2.4 의 4갈래) 본 동작 전체가 그 결과 그대로 NoOp — 본 동작은 시도되지 않는다.
+**강등**: 선택 삭제 자체가 `ExecutionOutcome.NoOp` 로 강등되면(§4.2.4 의 4갈래) 본 동작 전체가 그 결과 그대로 NoOp — 본 동작은 시도되지 않는다. 반대로 선택 삭제가 성공한 뒤 본 동작이 강등되는 경우(접합점 문단 미해상 — 구조상 도달 불가)는 document 가 이미 변경됐으므로 `ExecutionOutcome.Success` 로 승격하고 경고를 채록한다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:execute` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:replaceSelectionIfNeeded` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:continueAfterReplacement` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase`
+
+관련 ADR: [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction)(§17).
 
 ### 4.2 Delete / Backspace [목표 설계]
 
@@ -571,6 +573,8 @@ fun deleteBackward(
 **Undo/buffer**: `shouldRecordUndo` 는 다른 mutation 명령과 동형으로 `else` 낙하 + outcome 판정(exempt 등록 없음 — NoOp 이면 자동으로 push 0). `isBufferable(DeleteSelection) = false`(exhaustive `when` 강제) — 독립 dispatch(메뉴 "삭제"·잘라내기)는 항상 별도 entry.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:DeleteSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeDeleteSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:deleteFlowCharRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:FlowCharSpan` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:orderSelectionEndpoints`
+
+관련 ADR: [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction)(§17).
 
 ### 4.3 Format (서식 적용) [목표 설계]
 
@@ -1647,12 +1651,12 @@ if (!editableFieldFocused &&
 | Delete | `EditorCommand.DeleteForward` dispatch (§4.2) |
 | Enter (IME / NumPad) | `EditorCommand.InsertParagraphBreak` dispatch — 조합 활성 중이면 IME 가 이 키 이벤트를 소비한 뒤 `sendKeyEvent` 로 재주입한다(HW·소프트 공용, HoneyBoard 형). 재주입은 IME 배치 경계 안(§25.1)에서 일어나므로 이 키가 도착하는 시점과 조합이 실제로 닫히는 시점이 어긋날 수 있으며, 그 어긋남의 방어는 §25.2 가 규정한다. 텍스트 채널로 `commitText("\n")` 이 도착하는 경로(Gboard 형)는 이 표 밖 — §9.2 경로로 도달해 도메인 개행 SSoT(§4.1.2)로 착지한다 |
 | 화살표 (Left/Right — Character, Up/Down — 시각 라인) | `EditorCommand.MoveCursor(direction)` dispatch — cursor 이동 (모델 변경 없음). Up/Down 은 목표 X(goal X) 를 보존한다(§23) |
-| Home / End (bare — Ctrl 미눌림) | `EditorCommand.MoveCursor(LineStart/LineEnd)` dispatch — 현재 시각 라인의 시작/끝으로 이동(§23.5). Shift+Home/End 는 아래 행과 동형(`resolveBareKeyRoute(shift)`)으로 같은 target 을 실은 `EditorCommand.ExtendSelection` 을 dispatch 한다(D4=A) |
-| Shift + 화살표 | `EditorCommand.ExtendSelection(direction)` dispatch — plain `MoveCursor` 와 같은 `resolveCursorTarget` 을 공유하므로 Up/Down 포함 도메인 해상은 이미 가능했고(§23.6), 이 키 결선(`resolveBareKeyRoute` 가 `shiftPressed` 를 인자로 받아 Shift 눌림이면 `ExtendSelection`, 아니면 `MoveCursor` 로 갈리는 `directionRoute` 헬퍼)이 존재한다. anchor 보존·focus 이동은 `ExtendSelection` 실행부(도메인)의 책임이다. selection 렌더는 §24.3 이 규정하며, 그 렌더가 소비하는 selection 은 이 결선과 long-press 단어 선택(§24.1) 둘 다가 만든다(§24 도입부). §6.3 의 cross-PermanentPage 차단(focus 를 같은 PermanentPage 안 boundary 로 clamp)이 적용된다 |
-| Ctrl+X | `ClipboardAction.Cut` dispatch(D3=A) — `EditorScreen` 이 host 콜백(`onCutAction`)으로 위임한다(§24.4). Shift/transform/repeat 게이트는 Z/Y 와 동일 보수 정책(Consume) |
-| Ctrl+C | `ClipboardAction.Copy` dispatch(D3=A) — `onCopyAction` 위임. 같은 보수 정책 |
-| Ctrl+V | `ClipboardAction.Paste` dispatch(D3=A) — `onPasteAction` 위임. 같은 보수 정책 |
-| `Key.Cut` / `Key.Copy` / `Key.Paste` (Android `KEYCODE_CUT`/`KEYCODE_COPY`/`KEYCODE_PASTE` 전용 키) | bare 경로에서 같은 `ClipboardAction` 으로 라우팅(D3=A) — 문자 입력이 아니므로 bare `PassThrough` 의 IME 위임 원칙과 충돌하지 않는다. Ctrl+X/C/V 와 결선을 공유(`runClipboardAction`) |
+| Home / End (bare — Ctrl 미눌림) | `EditorCommand.MoveCursor(LineStart/LineEnd)` dispatch — 현재 시각 라인의 시작/끝으로 이동(§23.5). Shift+Home/End 는 아래 행과 동형(`resolveBareKeyRoute(shift)`)으로 같은 target 을 실은 `EditorCommand.ExtendSelection` 을 dispatch 한다 |
+| Shift + 화살표 | `EditorCommand.ExtendSelection(direction)` dispatch — plain `MoveCursor` 와 같은 `resolveCursorTarget` 을 공유하므로 Up/Down 포함 도메인 해상은 이미 가능했고(§23.6), 이 키 결선(`resolveBareKeyRoute` 가 `shiftPressed` 를 인자로 받아 Shift 눌림이면 `ExtendSelection`, 아니면 `MoveCursor` 로 갈리는 `directionRoute` 헬퍼)이 존재한다. anchor 보존·focus 이동은 `ExtendSelection` 실행부(도메인)의 책임이다. selection 렌더는 §24.3 이 규정하며, 그 렌더가 소비하는 selection 은 이 결선 · long-press 단어 선택(§24.1) · 전체 선택(§24.8) 이 만든다(§24 도입부). §6.3 의 cross-PermanentPage 차단(focus 를 같은 PermanentPage 안 boundary 로 clamp)이 적용된다 |
+| Ctrl+X | `ClipboardAction.Cut` dispatch — `EditorScreen` 이 host 콜백(`onCutAction`)으로 위임한다(§24.4). Shift/transform/repeat 게이트는 Z/Y 와 동일 보수 정책(Consume) |
+| Ctrl+C | `ClipboardAction.Copy` dispatch — `onCopyAction` 위임. 같은 보수 정책 |
+| Ctrl+V | `ClipboardAction.Paste` dispatch — `onPasteAction` 위임. 같은 보수 정책 |
+| `Key.Cut` / `Key.Copy` / `Key.Paste` (Android `KEYCODE_CUT`/`KEYCODE_COPY`/`KEYCODE_PASTE` 전용 키) | bare 경로에서 같은 `ClipboardAction` 으로 라우팅 — 문자 입력이 아니므로 bare `PassThrough` 의 IME 위임 원칙과 충돌하지 않는다. Ctrl+X/C/V 와 결선을 공유(`runClipboardAction`) |
 | Tab / Shift+Tab | indent / outdent (paragraph format 변경 — §4.3) |
 | Ctrl+B / Ctrl+I / Ctrl+U | TextFormat 토글 (§4.3) |
 | Ctrl+Z / Ctrl+Y | Undo / Redo (§10) |
@@ -2828,7 +2832,7 @@ data class CursorPolicy(
 | [ADR-0085](/Docs/Decisions/ADR-0085-기대상태불일치의제거동반한정거부) | IME 값 거부 조건의 제거 동반 한정 — 기대 상태 불일치 단독은 거부 사유가 아니다 | §25.3 의 건전성 술어 규칙 ④(`OUT_OF_BAND_REMOVAL` 은 제거 동반 시에만 성립, 순수 삽입은 기대 불일치와 무관하게 통과)의 결정 근거 — 문서 세대 표식의 텍스트 무관 전진이 정상 조작마다 첫 자모를 유실시키는 것을 막는다 |
 | [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) | 선택 대체 semantics 의 도메인 단일 transaction — dispatch 레벨 공통 프롤로그와 IME buffer 불변식 | §4.1.4·§4.2.4(선택 대체 프롤로그와 `DeleteSelection`)·§24.7(`I-EE7`)의 결정 근거 — 대체 semantics 를 화면 어댑터의 2-dispatch 합성이 아니라 실행 관문 프롤로그(도메인 단일 transaction)에 두어 되돌리기 1단위·재귀 삽입 경로 무재발화·IME buffer 불변식을 함께 확보한다 |
 | [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장) | 키보드 선택 확장 결선과 목표 X 주입 대상의 확장 — Shift+방향키가 만드는 두 번째 선택 생산자 | §9.4 Shift+화살표 행·§23.6(결선과 goal X 주입)의 결정 근거 — `resolveBareKeyRoute` 가 Shift 눌림을 인자로 받아 `ExtendSelection` 을 dispatch 하고, 목표 X 주입 대상을 `MoveCursor` 에서 수직 `ExtendSelection` 까지 넓힌다(슬롯 형상·무효화 조건은 무변경). "전체 선택은 범위 밖" 1항은 [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) 이 부분 대체한다 |
-| [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) | 전체 선택의 범위 — 커서 표시 페이지(시각 페이지) 단위 한정과 텍스트 메뉴 편입 | §24.8(`SelectPageText`)·§9.4 Ctrl+A 행·§24.4 항목 표(전체 선택 편입)의 결정 근거 — 전체 선택의 대상을 문서 전체·흐름 전체가 아니라 **현재 시각 페이지**로 한정한다(사용자가 인지하는 유일한 단위). 대상 페이지 권위는 페이지 삭제와 같은 `resolveCaretPosition`, 인자 없는 단일 명령, 끝점은 문단 break 제외 정규형(D9=A) |
+| [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) | 전체 선택의 범위 — 커서 표시 페이지(시각 페이지) 단위 한정과 텍스트 메뉴 편입 | §24.8(`SelectPageText`)·§9.4 Ctrl+A 행·§24.4 항목 표(전체 선택 편입)의 결정 근거 — 전체 선택의 대상을 문서 전체·흐름 전체가 아니라 **현재 시각 페이지**로 한정한다(사용자가 인지하는 유일한 단위). 대상 페이지 권위는 페이지 삭제와 같은 `resolveCaretPosition`, 인자 없는 단일 명령, 끝점은 문단 break 제외 정규형 |
 
 ---
 
@@ -3230,10 +3234,10 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 재동기 (resync) | coordinator 버퍼를 빈 값으로 되돌려 모델과의 정합을 다시 세우는 동작 — 거부된 값 뒤(`resyncBufferToModel`) 또는 자기 dispatch 가 문단 경계를 넘은 뒤(§25.3) 발생하며, 재정합 직후 관측한 모델 상태로 기대 상태를 다시 기준선 잡는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resyncBufferToModel` |
 | 건전성 술어 (mapping health) | 도착한 IME 값의 편집 구간이 버퍼→모델 사상으로 안전하게 착지할 수 있는지 판정하는 순수 함수 — 버퍼 중간 편집·문단 경계 밖 제거·창 초과·커서 미해상을 거부 사유로 분류한다(§25.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:assessImeMappingHealth` |
 | 앱 발 재시작 (app-initiated restart) | coordinator 의 프로그래밍적 버퍼 대입(비어 있지 않던 버퍼를 비움)이 Compose `EditingBuffer` 와의 불일치를 만들어 유발하는 IME 세션 재시작 — 그 창의 IME 입력은 플랫폼이 무음 폐기한다(known limitation, §25.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:updateBuffer` |
-| 삽입 base | 선택 대체·재입력 시 새 Run 의 base 서식. 비-collapsed 는 **선택 첫 문자를 포함하는 길이>0 Run**(전방 경계)이며, 분리 지점 조회인 **승계 기준 F**(경계에서 직전 Run)와 값이 다를 수 있다 — 적용 범위는 삽입 base 한정(§4.1.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase` |
+| 삽입 base | 선택 대체·재입력 시 새 Run 의 base 서식. 비-collapsed 는 **선택 첫 문자를 포함하는 길이>0 Run**(전방 경계 — 그 offset 이후 실 문자가 없으면 F 로 폴백)이며, 분리 지점 조회인 **승계 기준 F**(경계에서 직전 Run)와 값이 다를 수 있다 — 적용 범위는 삽입 base 한정(§4.1.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase` |
 | 선택 대체 프롤로그 | 비-collapsed selection 위 텍스트 변경 4명령(`InsertText`·`DeleteBackward`·`DeleteForward`·`InsertParagraphBreak`)의 dispatch 레벨 선행 범위 삭제(§4.1.4·§4.2.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:replaceSelectionIfNeeded` |
 | 표시 페이지 텍스트 범위 | 한 표시 페이지가 표시하는 owner flow 안 텍스트 구간을 `Selection` 으로 사상한 값(anchor = 시작, focus = 끝점 정규형, §24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` |
-| 끝점 정규형 | flow 끝형 `(size,0)` 과 문단 경계형 `(Q,0)` 을 직전 문단 끝 `Cursor` 로 접는 규칙 — 문단 break 를 범위 밖에 둔다(D9=A, §24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` |
+| 끝점 정규형 | flow 끝형 `(size,0)` 과 문단 경계형 `(Q,0)` 을 직전 문단 끝 `Cursor` 로 접는 규칙 — 문단 break 를 범위 밖에 둔다(§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -3241,7 +3245,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ## 23. 커서 상하 이동과 목표 X 보존 [계약]
 
-키보드 방향키 Up/Down 에 의한 시각 라인(wrap 라인) 단위 커서 이동과, 연속 이동 동안 caret 의 가로 위치(목표 X, goal X)를 보존하는 계약을 규정한다. Left/Right 의 `PermanentPage` 흐름 횡단, `MoveDirection.LineStart`/`MoveDirection.LineEnd`(bare Home/End)의 시각 라인 의미도 이 절이 함께 규정한다 — 넷 다 "비변이 커서 이동" 이라는 같은 범주이기 때문이다. 결정 근거는 [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유)(시각 라인 이웃 해상의 Layout 소유) · [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복)(목표 X 의 Application 보유) · [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단)(PermanentPage 흐름 횡단)이 소유하며 본 절은 계약 서술만 담는다.
+키보드 방향키 Up/Down 에 의한 시각 라인(wrap 라인) 단위 커서 이동과, 연속 이동 동안 caret 의 가로 위치(목표 X, goal X)를 보존하는 계약을 규정한다. Left/Right 의 `PermanentPage` 흐름 횡단, `MoveDirection.LineStart`/`MoveDirection.LineEnd`(bare Home/End)의 시각 라인 의미도 이 절이 함께 규정한다 — 넷 다 "비변이 커서 이동" 이라는 같은 범주이기 때문이다. 결정 근거는 [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유)(시각 라인 이웃 해상의 Layout 소유) · [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복)(목표 X 의 Application 보유) · [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단)(PermanentPage 흐름 횡단) · [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장)(키보드 선택 확장 결선과 목표 X 주입 대상 확장 — ADR-0062 의 주입 대상 1항 부분 대체)이 소유하며 본 절은 계약 서술만 담는다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveVerticalCursor` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:verticalGoal`
 
@@ -3293,13 +3297,13 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ### 23.5 LineStart / LineEnd — bare Home / End [계약]
 
-`MoveDirection.LineStart`/`MoveDirection.LineEnd` 는 granularity 를 보지 않고 `locateVisualLine` 의 시각 라인 시작/끝 caret 상한(§23.4)으로 해상한다 — 문단 시작/끝이 아니라 **시각 라인** 시작/끝이다(문단이 wrap 되어 있으면 `MoveDirection.ParagraphStart`/`MoveDirection.ParagraphEnd` 와 다른 결과). Presentation 은 bare(Ctrl 미눌림) Home/End 키를 `EditorCommand.MoveCursor(LineStart/LineEnd, Line)` 로 결선한다(§9.4) — Ctrl+Home/End 는 뷰포트 페이지 전환(첫/마지막 page)이며 이 결선과 무관하다 — 시각 라인 해상은 뷰포트·`pageJumpRequest`·`CursorLayer` 어느 쪽에도 관여하지 않는다. 라우팅 판정(`resolveBareKeyRoute`)은 `shiftPressed` 를 인자로 받으므로(D4=A) Shift+Home/End 는 같은 `MoveDirection.LineStart`/`LineEnd` target 을 실은 `EditorCommand.ExtendSelection` 을 dispatch 한다 — anchor 는 보존되고 focus 만 시각 라인 시작/끝으로 이동한다(§23.6). composing commit guard 는 Home/End 를 bare 전용 집합으로만 확정 대상에 넣어(§9.3), Ctrl+Home/End 를 포함한 기존 8 키(`navigationOrControlKeys`)의 판정을 바꾸지 않는다.
+`MoveDirection.LineStart`/`MoveDirection.LineEnd` 는 granularity 를 보지 않고 `locateVisualLine` 의 시각 라인 시작/끝 caret 상한(§23.4)으로 해상한다 — 문단 시작/끝이 아니라 **시각 라인** 시작/끝이다(문단이 wrap 되어 있으면 `MoveDirection.ParagraphStart`/`MoveDirection.ParagraphEnd` 와 다른 결과). Presentation 은 bare(Ctrl 미눌림) Home/End 키를 `EditorCommand.MoveCursor(LineStart/LineEnd, Line)` 로 결선한다(§9.4) — Ctrl+Home/End 는 뷰포트 페이지 전환(첫/마지막 page)이며 이 결선과 무관하다 — 시각 라인 해상은 뷰포트·`pageJumpRequest`·`CursorLayer` 어느 쪽에도 관여하지 않는다. 라우팅 판정(`resolveBareKeyRoute`)은 `shiftPressed` 를 인자로 받으므로 Shift+Home/End 는 같은 `MoveDirection.LineStart`/`LineEnd` target 을 실은 `EditorCommand.ExtendSelection` 을 dispatch 한다 — anchor 는 보존되고 focus 만 시각 라인 시작/끝으로 이동한다(§23.6). composing commit guard 는 Home/End 를 bare 전용 집합으로만 확정 대상에 넣어(§9.3), Ctrl+Home/End 를 포함한 기존 8 키(`navigationOrControlKeys`)의 판정을 바꾸지 않는다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveBareKeyRoute` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:bareOnlyComposingGuardKeys` · `app/src/main/java/com/starpiece/docunote/domain/editor/CursorTarget.kt:MoveDirection`
 
 ### 23.6 ExtendSelection 과의 해상 공유와 goal X 주입 [계약]
 
-`executeMoveCursor` 와 `executeExtendSelection` 은 같은 `resolveCursorTarget`(따라서 §23.1~§23.5 의 Up/Down·LineStart/LineEnd 해상 전부)을 공유한다 — `ExtendSelection(Direction(Up/Down))` 도 `MoveCursor` 와 동일한 해상을 쓴다. Shift+방향키(§9.4)가 `resolveBareKeyRoute(shiftPressed)` 로 이 명령을 dispatch 하므로(D4=A), `EditorViewModel.dispatch` 의 Phase 2b `injectGoalX(command, goalX)`(§11.2)는 `MoveCursor` 뿐 아니라 수직 `CursorTarget.Direction` 을 실은 `ExtendSelection` 에도 goal X 를 주입한다 — 명령 종류는 보존된다(재작성이 `MoveCursor` 로 갈아치우지 않는다). 슬롯의 형상·무효화 조건((Document 인스턴스, Cursor 값) 쌍 결합, `I-EE3`)은 바꾸지 않는다 — 실행 결과의 커서 자리에 selection 의 focus 가 실려 화면 상태로 착지하므로, 기존 쌍 결합이 focus 끝점을 그대로 추적해 Shift+아래 연쇄와 맨 아래 화살표가 같은 슬롯을 공유한다(열 연속성). `executeExtendSelection` 의 `SelectionClamped` 갈래는 focus 를 다른 라인으로 끌어당길 수 있으므로 `goalXInContent` 를 항상 `null` 로 돌린다 — clamp 이전 라인 기준의 goal X 를 실으면 열이 어긋난 값이 슬롯에 남기 때문이다. 단어 선택(`SelectWordAt`)은 별도 경로로 dispatch 되며 주입 대상이 아니다.
+`executeMoveCursor` 와 `executeExtendSelection` 은 같은 `resolveCursorTarget`(따라서 §23.1~§23.5 의 Up/Down·LineStart/LineEnd 해상 전부)을 공유한다 — `ExtendSelection(Direction(Up/Down))` 도 `MoveCursor` 와 동일한 해상을 쓴다. Shift+방향키(§9.4)가 `resolveBareKeyRoute(shiftPressed)` 로 이 명령을 dispatch 하므로, `EditorViewModel.dispatch` 의 Phase 2b `injectGoalX(command, goalX)`(§11.2)는 `MoveCursor` 뿐 아니라 수직 `CursorTarget.Direction` 을 실은 `ExtendSelection` 에도 goal X 를 주입한다 — 명령 종류는 보존된다(재작성이 `MoveCursor` 로 갈아치우지 않는다). 슬롯의 형상·무효화 조건((Document 인스턴스, Cursor 값) 쌍 결합, `I-EE3`)은 바꾸지 않는다 — 실행 결과의 커서 자리에 selection 의 focus 가 실려 화면 상태로 착지하므로, 기존 쌍 결합이 focus 끝점을 그대로 추적해 Shift+아래 연쇄와 맨 아래 화살표가 같은 슬롯을 공유한다(열 연속성). `executeExtendSelection` 의 `SelectionClamped` 갈래는 focus 를 다른 라인으로 끌어당길 수 있으므로 `goalXInContent` 를 항상 `null` 로 돌린다 — clamp 이전 라인 기준의 goal X 를 실으면 열이 어긋난 값이 슬롯에 남기 때문이다. 단어 선택(`SelectWordAt`)은 별도 경로로 dispatch 되며 주입 대상이 아니다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeExtendSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveCursorTarget` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:injectGoalX` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveBareKeyRoute`
 
@@ -3396,7 +3400,7 @@ return rects 중 하나라도 pointPageLocal 을 포함
 
 **정렬 helper 소유**
 
-`orderSelectionByDocumentPosition(document, selection): OrderedSelection` 과 그 보조 `absoluteParagraphIndex` 는 `domain/editor/SelectionOrdering.kt` 가 소유하는 **selection 문서 순서 정렬의 단일 SSoT** 다. anchor / focus 의 문서 순서 비교는 `Document.pages` 안 `PermanentPage.flow.paragraphs` 의 문단 index 누적으로 수행한다. 소비자는 넷이다 — `EditorEngine.querySelectionBounds`, 본 절의 추출, 화면이 선택 기하를 질의하기 전 수행하는 정규화(§24.3), 그리고 `orderSelectionEndpoints`(§4.2.4 `DeleteSelection` 이 쓰는 owner 해상 전 정렬). 세 번째 소비자가 필수인 이유는 `LayoutEngine.resolveSelectionBounds` 가 역순 입력에 빈 결과를 돌려주고 정상화 책임을 Editor 영역으로 명시하기 때문이다. `orderSelectionEndpoints` 는 이 SSoT 를 감싸는 **null 강등 래퍼(위임)** 위상이다 — 동일 문단 안 selection 은 owner 해상 없이 charOffset 만 비교해 단축하고(owner 해상은 이 갈래에서 수행되지 않으므로 호출자가 그 사실을 알고 별도로 검사해야 한다), 다른 문단 selection 은 양 끝점의 `absoluteParagraphIndex` 를 각각 null 검사한 뒤 `orderSelectionByDocumentPosition` 에 위임한다 — 새 정렬 알고리즘을 두지 않는다.
+`orderSelectionByDocumentPosition(document, selection): OrderedSelection` 과 그 보조 `absoluteParagraphIndex` 는 `domain/editor/SelectionOrdering.kt` 가 소유하는 **selection 문서 순서 정렬의 단일 SSoT** 다. anchor / focus 의 문서 순서 비교는 `Document.pages` 안 `PermanentPage.flow.paragraphs` 의 문단 index 누적으로 수행한다. 소비자는 일곱이다 — `EditorEngine.querySelectionBounds`, 본 절의 추출, 화면이 선택 기하를 질의하기 전 수행하는 정규화(§24.3), `orderSelectionEndpoints`(§4.2.4 `DeleteSelection` 이 쓰는 owner 해상 전 정렬), `SelectionFormat.insertionBase`(§4.1.4 삽입 base 서식), 그리고 `PageTextSelection.anchorPoint` 와 `PageTextSelection.isFullySelected`(§24.8 대상 페이지 권위·전부 선택 판정). 화면 정규화 소비자(§24.3)가 필수인 이유는 `LayoutEngine.resolveSelectionBounds` 가 역순 입력에 빈 결과를 돌려주고 정상화 책임을 Editor 영역으로 명시하기 때문이다. `orderSelectionEndpoints` 는 이 SSoT 를 감싸는 **null 강등 래퍼(위임)** 위상이다 — 동일 문단 안 selection 은 owner 해상 없이 charOffset 만 비교해 단축하고(owner 해상은 이 갈래에서 수행되지 않으므로 호출자가 그 사실을 알고 별도로 검사해야 한다), 다른 문단 selection 은 양 끝점의 `absoluteParagraphIndex` 를 각각 null 검사한 뒤 `orderSelectionByDocumentPosition` 에 위임한다 — 새 정렬 알고리즘을 두지 않는다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:extractSelectedText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:extractSelectedText` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionText.kt:extract` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPosition` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:absoluteParagraphIndex` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:orderSelectionEndpoints`
 
@@ -3451,7 +3455,7 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 활성 술어: **잘라내기·복사·삭제는 항상 활성**이다(`Selection` 갈래는 항상 비-collapsed selection 을 전제하므로 "활성 항목 = 실동작" 이 그대로 성립한다). 붙여넣기는 host 술어를 그대로 반영한다 — host 술어는 `hasPrimaryClip()` 과 `primaryClipDescription` 이 `text/plain` 또는 `text/html` MIME 타입을 보유하는지만 본다. 표준 생성자(`ClipData.newPlainText` / `newHtmlText`)로 만든 클립에서는 활성 여부와 실동작(첫 항목의 `text` 존재)이 정합하며, URI·Intent 클립(`text/uri-list` 등)은 두 MIME 을 모두 갖지 않아 술어가 비활성으로 처분한다. 그런 클립은 첫 항목에 `text` 도 없으므로 이 처분은 실동작과 정합한다. 정합이 깨지는 경우는 둘이며 모두 수용한다 — 표준 생성자를 쓰지 않고 description 에 `text/plain` 을 직접 선언한 클립은 활성이지만 첫 항목에 `text` 가 없어 무동작일 수 있고, 비표준 text 서브타입(`text/csv` 등)에 텍스트를 실은 클립은 실동작이 가능하나 비활성으로 처분된다. 어느 쪽도 클립보드 **내용**을 읽지 않고는 판별할 수 없다. 이 조회는 내용을 읽지 않으므로 플랫폼의 클립보드 접근 알림을 유발하지 않는다. **전체 선택은 `EditorViewModel.canSelectPageText()`(도메인 `EditorEngine.canSelectPageText` 위임)를 표출 프레임에 평가한 값** — 표시 페이지에 선택할 텍스트가 없거나 이미 전부 선택되어 있으면 비활성(흐림 표시, 항목 제거 아님 — 붙여넣기와 같은 처분, §24.8).
 
-액션 실동작: 복사는 §24.2 의 추출 결과를 시스템 클립보드에 쓰며, 빈 문자열이면 클립보드를 건드리지 않는다. **잘라내기**는 §24.2 추출 결과를 클립보드에 쓴 뒤 성공했을 때만 `DeleteSelection` 을 dispatch 한다(쓰기 실패 시 삭제를 생략 — 원자성). **삭제**는 `DeleteSelection` 을 dispatch 한다(§4.2.4). 붙여넣기는 클립보드 텍스트(개행 정규화 후)를 `InsertText` 로 dispatch 한다 — 선택 범위가 있으면 §4.1.4 의 선택 대체 프롤로그가 그 범위를 대체한다. **전체 선택**은 `SelectPageText` 를 dispatch 한다(§24.8) — 클립보드 host 무관, Toast 없음, 이어지는 소거 호출 없음(§24.5). 복사 성공 확인 Toast 는 API 33(TIRAMISU) 미만에서만 표출한다 — 33 이상은 플랫폼이 자체 복사 확인 UI 를 띄우므로 이중 안내가 된다. 붙여넣기 성공은 API 무관 확인 Toast 로 알린다. 잘라내기·삭제·전체 선택은 별도 확인 Toast 를 두지 않는다 — 선택 하이라이트의 소멸/성립이 곧 결과 피드백이다.
+액션 실동작: 복사는 §24.2 의 추출 결과를 시스템 클립보드에 쓰며, 빈 문자열이면 클립보드를 건드리지 않는다. **잘라내기**는 §24.2 추출 결과를 클립보드에 쓴 뒤 성공했을 때만 `DeleteSelection` 을 dispatch 한다(쓰기 실패 시 삭제를 생략 — 원자성). **삭제**는 `DeleteSelection` 을 dispatch 한다(§4.2.4). 붙여넣기는 클립보드 텍스트(개행 정규화 후)를 `InsertText` 로 dispatch 한다 — 선택 범위가 있으면 §4.1.4 의 선택 대체 프롤로그가 그 범위를 대체한다. **전체 선택**은 `SelectPageText` 를 dispatch 한다(§24.8) — 클립보드 host 무관, Toast 없음, 이어지는 소거 호출 없음(§24.5). 복사 성공 확인 Toast 는 API 33(TIRAMISU) 미만에서만 표출하며 **잘라내기도 동형**이다 — 33 이상은 플랫폼이 자체 복사 확인 UI 를 띄우므로 이중 안내가 된다. 붙여넣기 성공은 API 무관 확인 Toast 로 알린다. 삭제·전체 선택은 별도 확인 Toast 를 두지 않는다 — 선택 하이라이트의 소멸/성립이 곧 결과 피드백이다.
 
 화면 조립은 클립보드 host 를 구체 Activity 타입으로 알지 않는다 — 위 액션과 활성 술어는 `TextClipboardHost` 계약으로 라우팅되며, `MainActivity` 가 `setContent` 에서 그 구현을 provide 하고 편집 화면 호스트는 `LocalTextClipboardHost` 를 읽어 결선한다. `EditorScreenHost` 를 호스팅하는 모든 지점이 구현 provide 의무를 지며, 미제공은 편집 화면 합성 시점에 즉시 실패한다.
 
@@ -3559,7 +3563,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 - `PermanentPage`: `(0,0)` ~ 첫 자식 `EphemeralPage` 의 `flowRange` 시작 tuple(자식이 없으면 flow 끝 `(size,0)`) — 자식 chain 순서 = 흐름 순서(I-PP4 인접 결합)이므로 `ephemeralPageIds.first()` 가 첫 자식이다.
 - `EphemeralPage`: 자기 `flowRange`. owner 는 `findParentPermanentPage`.
-- **끝점 정규형**(D9=A, 용어는 §22): raw 끝 tuple 이 `(Q,0)` 이고 `Q` 가 시작 문단 index 보다 크면(문단 경계형 — flow 끝 sentinel `(size,0)` 도 이 규칙에 포섭된다) `(Q−1, len(Q−1))` 로 접어 **문단 break 를 범위 밖에 둔다**. 그 외(문단 내부형, 또는 빈 범위)는 그대로 두되 문단 길이로 clamp 한다. 귀결: 삭제·잘라내기 뒤 그 페이지에 빈 문단 1줄이 남고, 선택 위 타이핑 대체(§4.1.4)는 다음 문단과 합쳐지지 않는다 — MS Word 의 ¶ 관례와 같다.
+- **끝점 정규형**(용어는 §22): raw 끝 tuple 이 `(Q,0)` 이고 `Q` 가 시작 문단 index 보다 크면(문단 경계형 — flow 끝 sentinel `(size,0)` 도 이 규칙에 포섭된다) `(Q−1, len(Q−1))` 로 접어 **문단 break 를 범위 밖에 둔다**. 그 외(문단 내부형, 또는 빈 범위)는 그대로 두되 문단 길이로 clamp 한다. 귀결: 삭제·잘라내기 뒤 그 페이지에 빈 문단 1줄이 남고, 선택 위 타이핑 대체(§4.1.4)는 다음 문단과 합쳐지지 않는다 — MS Word 의 ¶ 관례와 같다.
 - 정규화 후 시작 tuple ≥ 끝 tuple 이면(빈 페이지·빈 범위) `null`. 상한 밖 입력도 `null`.
 
 **결과**: anchor = 시작, focus = 끝(정규형), cursor = focus(단어 선택·selection 확장과 같은 처분), `ExecutionOutcome.Success`. **NoOp 2갈래**(입력 보존): ① 범위 해상 실패(대상 페이지에 선택할 텍스트 없음) ② 이미 전부 선택돼 있음(`PageTextSelection.isFullySelected`).
