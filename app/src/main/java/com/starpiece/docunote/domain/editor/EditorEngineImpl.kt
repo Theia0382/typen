@@ -4361,12 +4361,12 @@ class EditorEngineImpl(
      * 동일 paragraph 면 charOffset 비교(단축 갈래 — owner 해상을 하지 않고도 non-null 을
      * 반환하므로, 파괴 연산 호출자는 이 non-null 을 owner 해상 보장으로 여기지 말고 각자
      * [com.starpiece.docunote.domain.document.findOwningPermanentPage] 로 명시 재검사해야
-     * 한다). 다른 paragraph 면 [absoluteParagraphIndex] 로 anchor / focus 각각의 Document
-     * 전역 paragraph index 를 구해 어느 한쪽이라도 `null`(어느 PermanentPage 에도 미해상)이면
-     * `null` 을 전파하고, 아니면 [orderSelectionByDocumentPosition] 에 위임한다 — 정렬 산식을
-     * 그 함수와 이중 정의하지 않는다(SSoT). anchor / focus 중 하나라도 미해상이면 `null` —
-     * 정렬 helper 는 명령 결과를 모르므로(SRP), 강등은 호출자가 [degradeCursorUnresolvable]
-     * 로 수행한다 (ADR-0031 규정 4 전반부).
+     * 한다). 다른 paragraph 면 [orderSelectionByDocumentPositionOrNull] 에 위임한다 — 그
+     * 변형이 anchor / focus 각각의 Document 전역 paragraph index([absoluteParagraphIndex])를
+     * 한 번씩만 구해 어느 한쪽이라도 미해상(어느 PermanentPage 에도 없음)이면 `null` 을
+     * 돌려주므로, 본 함수는 정렬 산식도 null 검사용 index 계산도 이중 정의하지 않는다(SSoT).
+     * anchor / focus 중 하나라도 미해상이면 `null` — 정렬 helper 는 명령 결과를 모르므로(SRP),
+     * 강등은 호출자가 [degradeCursorUnresolvable] 로 수행한다 (ADR-0031 규정 4 전반부).
      */
     private fun orderSelectionEndpoints(
         document: Document,
@@ -4380,13 +4380,7 @@ class EditorEngineImpl(
             }
         }
 
-        if (absoluteParagraphIndex(document, selection.anchor.paragraphId) == null ||
-            absoluteParagraphIndex(document, selection.focus.paragraphId) == null
-        ) {
-            return null
-        }
-
-        val ordered = orderSelectionByDocumentPosition(document, selection)
+        val ordered = orderSelectionByDocumentPositionOrNull(document, selection) ?: return null
         return ordered.start to ordered.end
     }
 

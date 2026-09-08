@@ -26,14 +26,29 @@ internal data class OrderedSelection(val start: Cursor, val end: Cursor)
 internal fun orderSelectionByDocumentPosition(
     document: Document,
     selection: Selection
-): OrderedSelection {
-    val anchorIndex = absoluteParagraphIndex(document, selection.anchor.paragraphId)
-    val focusIndex = absoluteParagraphIndex(document, selection.focus.paragraphId)
-    val anchorBeforeFocus = when {
-        anchorIndex == null || focusIndex == null -> true  // fallback — anchor 우선.
-        anchorIndex != focusIndex -> anchorIndex < focusIndex
-        else -> selection.anchor.charOffset <= selection.focus.charOffset
-    }
+): OrderedSelection =
+    orderSelectionByDocumentPositionOrNull(document, selection)
+        ?: OrderedSelection(selection.anchor, selection.focus)  // fallback — anchor 우선.
+
+/**
+ * [orderSelectionByDocumentPosition] 의 null 전파 변형 — anchor / focus 중 하나라도 어느
+ * PermanentPage 에도 미해상이면 anchor 우선 fallback 대신 `null` 을 돌려준다.
+ *
+ * 파괴 연산(`EditorEngineImpl.orderSelectionEndpoints` — DeleteSelection · ApplyTextFormat ·
+ * ApplyParagraphFormat 의 정렬 전처리)이 미해상을 강등 사유로 다뤄야 할 때 쓴다. 각 끝점의
+ * [absoluteParagraphIndex] 는 여기서 한 번만 계산되며, 정렬 산식은
+ * [orderSelectionByDocumentPosition] 과 공유한다 — 호출자가 null 검사를 위해 index 를 별도로
+ * 다시 계산하지 않는다.
+ */
+internal fun orderSelectionByDocumentPositionOrNull(
+    document: Document,
+    selection: Selection
+): OrderedSelection? {
+    val anchorIndex = absoluteParagraphIndex(document, selection.anchor.paragraphId) ?: return null
+    val focusIndex = absoluteParagraphIndex(document, selection.focus.paragraphId) ?: return null
+    val anchorBeforeFocus =
+        if (anchorIndex != focusIndex) anchorIndex < focusIndex
+        else selection.anchor.charOffset <= selection.focus.charOffset
     return if (anchorBeforeFocus) OrderedSelection(selection.anchor, selection.focus)
     else OrderedSelection(selection.focus, selection.anchor)
 }
