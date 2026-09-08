@@ -10,7 +10,6 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import io.mockk.verifyOrder
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -22,7 +21,7 @@ import org.robolectric.shadows.ShadowToast
  * [MainActivity] 의 클립보드 host 결선 — Cut/Copy/Paste/Delete helper(Cut/Delete 는
  * [EditorCommand.DeleteSelection] dispatch, Cut/Copy 는 [MainActivity.clipboardWriter] seam
  * 경유 원자적 쓰기, Paste 는 `normalizeClipboardLineBreaks` 정규화)·붙여넣기 활성 술어
- * (`canPasteFromHost`, D9=B — `text/plain` ∨ `text/html`)·[MainActivity.textClipboardHost]
+ * (`canPasteFromHost`, 242 D9=B — `text/plain` ∨ `text/html`)·[MainActivity.textClipboardHost]
  * 위임 객체(`TextClipboardHost` 5 override 라우팅) — 단위 검증.
  *
  * [MainActivity.onCreate] 는 `setContent { AppNavHost(...) }` 로 Koin 실그래프를 요구한다. 이
@@ -102,6 +101,19 @@ class MainActivityClipboardHostTest : BaseTest() {
         assertThat(clip!!.getItemAt(0).text.toString()).isEqualTo("선택된 텍스트")
         verify(exactly = 1) { editorViewModel.selectedText() }
         // API 33(TIRAMISU)+ 는 시스템이 자체 복사 확인 UI 를 표시하므로 앱 Toast 를 생략한다.
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
+    }
+
+    @Test
+    fun `handleCopyFromHost shows no toast and leaves the clipboard untouched when the write fails`() {
+        val activity = newActivity()
+        val editorViewModel = mockk<EditorViewModel>()
+        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        activity.clipboardWriter = MainActivity.PlainTextClipboardWriter { false }
+
+        activity.handleCopyFromHost(editorViewModel)
+
+        assertThat(clipboardManager(activity).hasPrimaryClip()).isFalse()
         assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
     }
 
@@ -196,16 +208,23 @@ class MainActivityClipboardHostTest : BaseTest() {
         val activity = newActivity()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        // 실제 클립보드 쓰기 시점과 dispatch 시점을 하나의 리터럴 순서열에 기록한다 — write 를
+        // dispatch 뒤로 옮긴 변형은 이 순서열의 순서가 뒤바뀌어 실패한다(P24 원자성).
+        val order = mutableListOf<String>()
+        activity.clipboardWriter = MainActivity.PlainTextClipboardWriter { text ->
+            order += "write:$text"
+            clipboardManager(activity).setPrimaryClip(ClipData.newPlainText("Docunote", text))
+            true
+        }
+        every { editorViewModel.dispatch(EditorCommand.DeleteSelection) } answers { order += "dispatch" }
 
         activity.textClipboardHost.cut(editorViewModel)
 
+        assertThat(order).containsExactly("write:선택된 텍스트", "dispatch").inOrder()
         val clip = clipboardManager(activity).primaryClip
         assertThat(clip).isNotNull()
         assertThat(clip!!.getItemAt(0).text.toString()).isEqualTo("선택된 텍스트")
-        verifyOrder {
-            editorViewModel.selectedText()
-            editorViewModel.dispatch(EditorCommand.DeleteSelection)
-        }
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.DeleteSelection) }
     }
 
     @Test
@@ -253,5 +272,34 @@ class MainActivityClipboardHostTest : BaseTest() {
         activity.handlePasteFromHost(editorViewModel)
 
         verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.InsertText("a\nb")) }
+    }
+
+    // API 33(TIRAMISU) 미만은 시스템 자체 복사/잘라내기 확인 UI 가 없어 앱 Toast 로 대신
+    // 알린다 — 클래스 기본 @Config(sdk = [33]) 를 개별 override 해 그 분기를 실측한다.
+
+    @Test
+    @Config(sdk = [32])
+    fun `handleCopyFromHost shows a toast on API below 33`() {
+        val activity = newActivity()
+        val editorViewModel = mockk<EditorViewModel>()
+        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+
+        activity.handleCopyFromHost(editorViewModel)
+
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(1)
+        assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo("복사 완료")
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun `handleCutFromHost shows a toast on API below 33`() {
+        val activity = newActivity()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+
+        activity.handleCutFromHost(editorViewModel)
+
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(1)
+        assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo("잘라내기 완료")
     }
 }

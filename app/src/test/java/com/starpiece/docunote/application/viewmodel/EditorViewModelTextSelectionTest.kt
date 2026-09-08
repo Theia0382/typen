@@ -222,11 +222,34 @@ class EditorViewModelTextSelectionTest {
 
  @Test
  fun `canSelectPageText delegates to EditorEngine canSelectPageText with current values`() {
- every { editorEngine.canSelectPageText(any(), any(), any()) } returns true
+ // 생성 시점 값을 캡처해 그대로 넘기는 축퇴 구현을 배제하기 위해, 위임 호출 전 VM 상태를
+ // 갱신한 뒤 그 갱신된 (document, cursor, selection) 3값이 그대로 전달되는지 확인한다.
+ val otherDocument = Document.createEmpty()
+ val otherPage = otherDocument.pages.first() as PermanentPage
+ val otherParagraph = otherPage.flow.paragraphs.first()
+ val otherCursor = Cursor(paragraphId = otherParagraph.id, charOffset = 2)
+ val otherSelection = Selection(
+ anchor = Cursor(paragraphId = otherParagraph.id, charOffset = 0),
+ focus = otherCursor
+ )
+ viewModel.setDocument(otherDocument, otherCursor, otherSelection)
+ every { editorEngine.canSelectPageText(otherDocument, otherCursor, otherSelection) } returns true
 
  val result = viewModel.canSelectPageText()
 
  assertEquals(true, result)
+ verify(exactly = 1) { editorEngine.canSelectPageText(otherDocument, otherCursor, otherSelection) }
+ }
+
+ @Test
+ fun `canSelectPageText returns false when EditorEngine reports the page is already fully selected`() {
+ every {
+ editorEngine.canSelectPageText(initialDocument, initialCursor, initialSelection)
+ } returns false
+
+ val result = viewModel.canSelectPageText()
+
+ assertEquals(false, result)
  verify(exactly = 1) { editorEngine.canSelectPageText(initialDocument, initialCursor, initialSelection) }
  }
 

@@ -212,7 +212,7 @@ class TextContextMenuTest : BaseTest() {
      * `onAction(Paste)` 가 정확히 1회 호출된다. TCM-5 의 "tap 이 무시되어 `onAction` 호출 0회"
      * 단언이 disabled 처리 결과가 아니라 클릭 결선 자체의 부재로도 성립해버리는 vacuous 판정을
      * 막는 대조군이다 — 이 테스트가 GREEN 이어야 TCM-5 의 0 회 단언이 disabled 축에서만
-     * 나온다고 말할 수 있다. D2=C 의 Caret 메뉴(붙여넣기 단독)의 실동작 경로를 직접 관측한다.
+     * 나온다고 말할 수 있다. D2=C 의 Caret 메뉴(붙여넣기·전체 선택)의 실동작 경로를 직접 관측한다.
      */
     @Test
     fun `tapping paste item invokes onAction with Paste when enabled`() {
@@ -241,8 +241,8 @@ class TextContextMenuTest : BaseTest() {
 
     /**
      * TCM-8 — actions = [Cut, Copy, Paste, Delete] 전달 시 4항목 태그 노드가 각각 정확한 리터럴
-     * 라벨을 보유한다(D2 — Selection 갈래 4항목). 라벨 리터럴은 TCM-1 과 동형으로 이 케이스의
-     * 지역 값으로 둔다(replica 회피, 242 N1 규율).
+     * 라벨을 보유한다(D2 개정 전 4항목 입력 조합 — 현행 Selection 갈래 5항목은 TCM-12 가 담당).
+     * 라벨 리터럴은 TCM-1 과 동형으로 이 케이스의 지역 값으로 둔다(replica 회피, 242 N1 규율).
      */
     @Test
     fun `menu shows cut, copy, paste, delete items with correct labels`() {

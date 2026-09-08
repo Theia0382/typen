@@ -88,8 +88,9 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
     }
 
     /**
-     * D2 — Selection 갈래 4항목(잘라내기·복사·붙여넣기·삭제) 전건이 [EditorCanvas] 실 호스팅
-     * 경로로 렌더된다. [selectionRequest_nonCollapsedSelection_showsCopy] 는 2항목만 확인하므로,
+     * 입력으로 전달한 4항목(잘라내기·복사·붙여넣기·삭제)이 [EditorCanvas] 실 호스팅 경로로
+     * 렌더된다(Selection 갈래 현행 항목 집합은 editor Spec §24.4).
+     * [selectionRequest_nonCollapsedSelection_showsCopy] 는 2항목만 확인하므로,
      * 이 케이스가 나머지 두 항목(Cut/Delete)의 실 렌더 도달을 별도로 봉인한다.
      */
     @Test

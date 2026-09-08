@@ -357,7 +357,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-S6(AC2) — 잘라내기 tap 이 host `cut(editorViewModel)` 을 정확히 1회 호출하고, hub 의
+     * E2E-S6(DOCUNOTE-268 AC2) — 잘라내기 tap 이 host `cut(editorViewModel)` 을 정확히 1회 호출하고, hub 의
      * `collapseSelectionIfActive()` 로 선택·메뉴 신호가 함께 소거됨을 확인한다(E2E-S3 의
      * 복사 tap 케이스와 동형 오라클).
      */
@@ -386,7 +386,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-S7(AC1) — 삭제 tap 이 host `delete(editorViewModel)` 을 정확히 1회 호출하고,
+     * E2E-S7(DOCUNOTE-268 AC1) — 삭제 tap 이 host `delete(editorViewModel)` 을 정확히 1회 호출하고,
      * E2E-S6 과 동형으로 선택·메뉴 신호가 소거됨을 확인한다.
      */
     @Test
@@ -419,7 +419,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * → [handleEditorPreviewKey] → [resolveBareKeyRoute](shift=true) → `onCommand` →
      * `editorViewModel.dispatch(ExtendSelection)` 사슬을 종단으로 관통한다. 이 테스트가
      * `handleEditorPreviewKey` 를 직접 호출하지 않고 실 노드에 `performKeyPress` 를 쓰는
-     * 이유는 클래스 KDoc(T25 지시)이 못박은 대로다 — 직접 호출은 결선 자체가 아니라 그
+     * 이유는 Planning-01 §2.14 T25 지시가 못박은 대로다 — 직접 호출은 결선 자체가 아니라 그
      * 함수의 동작만 검증하므로 프로덕션 결선의 부재를 놓친다.
      *
      * IME 필드는 실 [EditorScreen] 에 testTag 가 없으므로(별도 태그 신설은 이 Stage 의 files
@@ -427,6 +427,12 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 하네스 기동 직후에는 경쟁 focus 요청자가 없어(클래스 KDoc "신호 수립 사다리" 참조 —
      * 텍스트 실측 measurement 퇴화와 무관하게, focus 자체는 `LaunchedEffect(Unit)` 이 결정론적으로
      * 점유한다) 그 노드가 유일하다.
+     *
+     * 첫 단언(`lastOutcome`)은 사슬 관통의 오라클이 아니다 — 초기값과 직전 사전조건 dispatch
+     * (`MoveCursor(ParagraphStart)`) 도 항상 `Success` 이므로 키가 프로덕션 사슬에 전혀
+     * 도달하지 못해도 통과한다. 사슬 관통을 실제로 판별하는 것은 뒤따르는 3단언
+     * (`isCollapsed`/`anchor=0`/`focus=1`)이며, 첫 단언은 실패 시 진단 메시지(`lastOutcome`
+     * 값)를 함께 실어 나르는 보조 관측일 뿐이다.
      */
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -450,7 +456,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val selection = editorViewModel.selection.value
-        assertWithMessage("실 키 주입이 프로덕션 사슬을 통과해 ExtendSelection 을 dispatch 해야 한다 — lastOutcome=${editorViewModel.lastOutcome.value}")
+        assertWithMessage("진단용 보조 관측 — 사슬 관통의 오라클은 아래 3단언이다(KDoc 참조). lastOutcome=${editorViewModel.lastOutcome.value}")
             .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
         assertWithMessage("Shift+→ 1 회는 selection 을 collapsed 에서 비-collapsed 로 확장해야 한다")
             .that(selection.isCollapsed).isFalse()
@@ -534,7 +540,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     @Test
-    fun `E2E-C1 caret menu shows paste only and disabled without clip`() {
+    fun `E2E-C1 caret menu paste item is disabled without clip`() {
         PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
         val host = RecordingTextClipboardHost().apply { canPasteResult = false }
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)

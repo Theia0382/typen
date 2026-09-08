@@ -411,7 +411,7 @@ class EditorViewModelVerticalGoalTest {
 
     // =================================================================================
     // ExtendSelection 동형 ⓓⓔ — cross-PermanentPage clamp(SelectionClamped, goalX null) 는
-    // 슬롯을 보존하되(ⓔ) cursor 변경으로 다음 주입을 무효화한다(ⓓ) — 하나의 이벤트로 합성
+    // 슬롯을 보존하되(ⓔ) cursor 변경으로 다음 주입을 무효화한다(ⓓ)
     // =================================================================================
 
     @Test
@@ -430,8 +430,32 @@ class EditorViewModelVerticalGoalTest {
         )
         viewModel.dispatch(extendSelection(MoveDirection.Down))
 
-        // 둘째 Shift+Down 은 슬롯이 유효해 goal X 10_000L 을 실어 전달되고, cross-owner clamp 로
-        // 귀결한다 — cursor 는 clampedFocus 로 바뀌고 goalXInContent 는 (clamp 계약상) 항상 null.
+        // ⓔ 를 직접 측정 — goalX null NoOp(cursor 불변)을 한 번 더 끼워 넣어, 슬롯이
+        // (initialDocument, afterFirstDown, 10_000L) 그대로 살아있는지를 "바로 다음 dispatch 가
+        // 여전히 10_000L 주입을 받는가" 로 관측한다. 슬롯이 잘못 지워지면 이 stub 이 매치되지
+        // 않아(주입값이 null 로 바뀌어) MockK 가 답 없는 호출로 실패한다.
+        every {
+            editorEngine.execute(
+                initialDocument,
+                afterFirstDown,
+                selectionAfterFirstDown,
+                match(carriesGoalXExtend(10_000L))
+            )
+        } returns EditorResult(
+            document = initialDocument,
+            cursor = afterFirstDown,
+            selection = selectionAfterFirstDown,
+            outcome = ExecutionOutcome.NoOp(MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON)
+            // goalXInContent 기본 null — 슬롯은 이 결과로 지워지지 않는다.
+        )
+        viewModel.dispatch(extendSelection(MoveDirection.Down))
+        assertEquals(afterFirstDown, viewModel.cursor.value)
+
+        // 셋째 Shift+Down — 같은 호출 시그니처를 clamp 결과로 재등록한다(직전 ⓔ stub 을
+        // 덮어씀 — [EditorViewModelVerticalGoalTest] 의 `ⓔ NoOp goal X null 결과는 직전 유효
+        // 슬롯을 그대로 보존한다` 와 동형 재등록 패턴). 슬롯이 여전히 유효해 goal X 10_000L 을
+        // 실어 전달되고, cross-owner clamp 로 귀결한다 — cursor 는 clampedFocus 로 바뀌고
+        // goalXInContent 는 (clamp 계약상) 항상 null.
         val clampedFocus = afterFirstDown.copy(charOffset = 8)
         val clampedSelection = Selection(anchor = anchor, focus = clampedFocus)
         every {
@@ -455,9 +479,8 @@ class EditorViewModelVerticalGoalTest {
         assertEquals(clampedFocus, viewModel.cursor.value)
         assertEquals(clampedSelection, viewModel.selection.value)
 
-        // 슬롯 자체는 (initialDocument, afterFirstDown, 10_000L) 그대로 보존된다 — goalXInContent
-        // null 결과는 슬롯을 덮어쓰지 않는다. 그러나 cursor 가 clampedFocus 로 바뀌어 (document,
-        // cursor) 쌍이 더는 슬롯과 일치하지 않으므로, 다음 dispatch 는 주입을 받지 못한다(null).
+        // ⓓ — cursor 가 clampedFocus 로 바뀌어 (document, cursor) 쌍이 더는 슬롯과 일치하지
+        // 않으므로, 다음 dispatch 는 주입을 받지 못한다(null).
         every {
             editorEngine.execute(initialDocument, clampedFocus, clampedSelection, match(carriesGoalXExtend(null)))
         } returns EditorResult(
