@@ -22,7 +22,7 @@
   - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Editor Spec §N" 이 성립하기 위한 전제)
-- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE2`(§23.4) · `I-EE3`(§23.2) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE2`(§23.4) · `I-EE3`(§23.2) · `I-EE4`(§25.2) · `I-EE5`(§25.3) · `I-EE6`(§25.5) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.5 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
@@ -180,18 +180,35 @@ fun ImeTextDiff.toEditorCommands(): List<EditorCommand>
 - I-DIFF1: `computeImeTextDiff(s, s) == NoChange`.
 - I-DIFF2: `toEditorCommands()` 는 항상 0 ~ N 개의 단일 char 영향 EditorCommand 산출.
 
-#### 2.3.3 onValueChange dispatch chain (ImeInputCoordinator 경유) [목표 설계]
+#### 2.3.3 onValueChange dispatch chain (ImeInputCoordinator 경유) [계약]
 
-`BasicTextField` 의 `onValueChange` 는 buffer 를 소유하는 `ImeInputCoordinator.onImeValueChange(newValue)` 로 위임됩니다. 그 본문:
+`BasicTextField` 의 `onValueChange` 는 buffer 를 소유하는 `ImeInputCoordinator.onImeValueChange(newValue)` 로 위임됩니다. dispatch 는 더 이상 무조건이 아니라, 사용 시점에 동기로 읽은 모델 관측과 판정 verdict 에 조건부입니다. 그 본문:
 ```
 fun onImeValueChange(newValue: TextFieldValue) {
-    val diff = computeImeTextDiff(bufferValue.text, newValue.text)  // 직전 buffer text 기준 선계산
-    updateBuffer(newValue)                                          // composition 전이 감지 + notify + buffer 대입
-    diff.toEditorCommands().forEach { cmd -> dispatch(cmd) }        // 통지가 후속 dispatch 에 선행
+    val observation = observeModel()                                // 사용 시점 동기 pull (§25.3)
+    val verdict = judgeImeValue(bufferValue, newValue,
+                                 expectedEcho, expectedModel, observation)
+    when (verdict) {
+        SuppressEcho ->
+            {}                                                      // 대입·통지·dispatch 없이 흡수 (§25.2)
+        is Reject -> {
+            warn(verdict.reason)                                    // 관측 채록 (§2.8)
+            resyncBufferToModel()                                   // 빈 값 재정합 + 재기준선 (§25.3)
+        }
+        is Dispatch -> {
+            updateBuffer(newValue)                                  // composition 전이 감지 + notify + buffer 대입
+            verdict.commands.forEach { cmd -> dispatch(cmd) }        // 통지가 후속 dispatch 에 선행
+            val after = observeModel()
+            if (requiresResync(observation, after)) resyncBufferToModel()   // 문단 경계 횡단 (§25.3)
+            else expectedModel = after.toExpectation()
+        }
+    }
 }
 ```
 
-**핵심**: buffer 대입은 private `updateBuffer` 단일 지점으로 봉인되며(§2.3.4), diff 는 대입 이전 `bufferValue.text` 를 기준으로 선계산됩니다. Compose framework 의 `BasicTextField` 는 IME composing 도중에도 매 `onValueChange` 에서 `newValue.text` 를 전달하므로, `ImeTextDiff` 의 text 단순 diff 가 composing interim 을 `InsertText` / `DeleteBackward` / `Replace` 로 자연 매핑합니다. text diff 자체에는 별도 상태 기계가 필요 없으나, composing 시작 ~ commit 을 단일 Undo entry 로 묶는 group 경계는 `updateBuffer` 의 composition 전이 감지가 담당합니다(§2.3.4).
+**핵심**: buffer 대입은 `Dispatch` 분기에서만 일어나며 private `updateBuffer` 단일 지점으로 봉인됩니다(§2.3.4). diff(`verdict` 내부의 `ImeEditSpan`)는 대입 이전 `bufferValue.text` 를 기준으로 선계산됩니다. Compose framework 의 `BasicTextField` 는 IME composing 도중에도 매 `onValueChange` 에서 `newValue.text` 를 전달하므로, text diff 가 composing interim 을 `InsertText` / `DeleteBackward` / `Replace` 로 자연 매핑합니다 — 단 그 매핑이 실제로 dispatch 되는 것은 판정이 `Dispatch` 를 돌려줄 때뿐입니다(§25.2 · §25.3). composing 시작 ~ commit 을 단일 Undo entry 로 묶는 group 경계는 `updateBuffer` 의 composition 전이 감지가 담당합니다(§2.3.4).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:onImeValueChange` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:judgeImeValue`
 
 Editor (Domain Layer) 는 `EditorCommand` sealed interface 만 수신하며, IME / `InputConnection` / `TextFieldValue` 등 플랫폼 타입에 의존하지 않습니다.
 
@@ -227,6 +244,8 @@ Editor (Domain Layer) 는 `EditorCommand` sealed interface 만 수신하며, IME
 **navigation/control 키 연동**: EditorScreen 의 composing commit guard (문서 편집 상태에서 방향키 / Backspace 등 입력 시 `finalizeComposingIfActive()` 호출 — 편집형 필드가 focus 를 쥔 상태에서는 발화하지 않습니다, §9.3 · §18.4)는 composition 을 null 로 하는 **프로그래밍적** buffer 대입이며, 이 대입은 `BasicTextField.onValueChange` 를 호출하지 않습니다. `commitUndoGroup()` 은 IME 가 내부적으로 `finishComposingText()` 를 호출해 `onValueChange` 를 트리거하는 경로에 의존하지 않고, `updateBuffer` 가 이 대입 자체에서 전이를 동기 감지해 `notifyComposingStateChanged(false)` 를 명시 호출함으로써 발생합니다. `Handle` 키 라우팅 dispatch 직후, Ctrl+Z(Undo) / Ctrl+Y(Redo) 처리 후, tap 발 buffer 재정합(`resetBuffer`) 도 동일하게 `updateBuffer` 를 경유하므로 composing 활성 중이었다면 전이 감지로 `commitUndoGroup()` 이 자동 발화합니다. 별도 dispatch 내 group 관리는 불필요합니다.
 
 **composition 이탈 연동**: EditorScreen 은 자신의 composition 이 이탈할 때(내비게이션 back, 매니페스트 `configChanges` 에 선언되지 않은 구성 변경으로 인한 Activity 재생성)에도 `finalizeComposingIfActive()` 를 호출합니다. 이 경로 역시 `updateBuffer` 를 경유하는 프로그래밍적 대입이므로, composing 활성 중이었다면 전이 감지로 `notifyComposingStateChanged(false)` → `commitUndoGroup()` 이 발화해 열린 Undo group 이 종결됩니다. composing 이 아니면 no-op 이며, 이 경로에서 buffer 초기화나 EditorCommand dispatch 는 하지 않습니다.
+
+**역방향 서술 — 프로그래밍적 대입과 IME 세션 재시작**: 위 두 경로(`finalizeComposingIfActive` / `resetBuffer`)의 buffer 대입은 `BasicTextField.onValueChange` 를 부르지 않지만, recomposition 시점에 Compose 의 `EditingBuffer` 실제 text 와 그 대입 결과가 다르면(예: 대입이 비어 있지 않던 buffer 를 비우는 경우) IME 세션 재시작(`restartInputImmediately`)을 유발합니다. `resetBuffer` 가 기대 에코를 무장하는 조건과 그 재시작 창이 사용자에게 나타나는 형태는 §25.2 · §25.5 가 규정합니다.
 
 ### 2.4 자동 저장 위임 (auto-save) [계약]
 
@@ -338,7 +357,9 @@ cursor 위치 `(paragraphId, charOffset)` 와 삽입할 문자열 `text`.
 
 #### 4.1.2 알고리즘 [목표 설계]
 
-**의사코드**:
+**개행 포함 입력의 선분기**: `text` 에 `'\n'` 이 포함되면(텍스트 채널 개행 commit — §9.4 Gboard 형 `commitText("\n")` 등), 아래 알고리즘을 그대로 타지 않고 `'\n'` 을 경계로 `text` 를 segment 로 분해해 `InsertText`(각 segment) 와 `InsertParagraphBreak`(각 개행) 를 순차 실행합니다. `overrideFormat` 은 첫 segment 또는(첫 segment 가 빈 문자열이면) 첫 break 의 seed 로만 소비됩니다. 이 분기가 도메인 개행 정규화의 2 층(Editor) 거처입니다 — 실 소유자·구현 상세는 `EditorEngineImpl.executeInsertTextWithLineBreaks` 이며 본 절은 계약만 서술합니다.
+
+**의사코드** (`'\n'` 미포함 단일 segment):
 
 ```
 fun insertText(
@@ -1526,11 +1547,13 @@ Editor (Domain Layer) 는 `EditorCommand` (InsertText / DeleteBackward 등) 만 
 
 composing 확정 (사용자가 다음 char 입력 / Space / Enter / focus 이동 등) 시 `onValueChange` 의 `newValue.composition` 이 `null` 이 됩니다. text diff 관점에서는 일반 `InsertText` 또는 `Replace` 와 동일하게 매핑됩니다. 별도 commit 전용 path 가 불필요합니다.
 
+**확정 주체의 두 갈래**: 위 서술은 IME 자신이 `onValueChange` 로 확정을 통지하는 경우(스페이스 확정, Gboard 형 자동 확정 등)를 규정한다. Enter 는 그와 다른 갈래로도 확정될 수 있다 — 앱이 `finalizeComposingIfActive()` 를 먼저 불러 프로그래밍적으로 확정한 뒤(§9.3, §2.3.4) 원래 키를 처리하는 경로다. 두 절이 같은 Enter 를 다른 확정 주체로 규정하는 것처럼 읽힐 수 있으나 모순이 아니다 — 판별자는 "이 값 도착 시점에 조합을 처음 닫는 주체가 IME 자신인가, 이미 앱 finalize 가 닫아 두었는가" 하나이며(§25.1), IME 배치 경계(begin/finish/end) 위에서 어느 쪽이 먼저 도달하느냐로 결정된다. 두 갈래 모두 §25.2 의 기대 에코 억제 규약 아래 놓인다.
+
 #### 9.2.3 composing 취소 [목표 설계]
 
 composing 취소 (ESC / IME dismiss 등) 시 IME 가 composing text 를 제거하고 `onValueChange` 를 호출합니다. text diff 에서 `DeleteBackward` 가 산출되어 composing text 가 모델에서 삭제됩니다. `RollbackToSnapshot` dispatch 가 아닌, char 삭제 기반의 자연 취소입니다.
 
-### 9.3 composing commit guard (방향키 / 제어키 입력 시 강제 commit) [목표 설계]
+### 9.3 composing commit guard (방향키 / 제어키 입력 시 강제 commit) [계약]
 
 하드웨어 키보드의 방향키 / Backspace / Delete / Enter 등 navigation / control 키 입력 시, composing 이 활성 상태라면 composing 을 강제 commit 한 후 원래 키를 처리합니다.
 
@@ -1553,7 +1576,9 @@ if (!editableFieldFocused &&
 
 `navigationOrControlKeys`(방향키 4종·Backspace·Delete·Enter·NumPadEnter 8 원소)는 Ctrl 눌림 여부와 무관하게 무조건 confirm 대상이다 — 그 8 키의 Ctrl 조합(Ctrl+방향키 뷰포트 페이지 전환 등)도 기존과 동일하게 composing 을 확정한다(무변경). Home/End 는 별도 집합 `bareOnlyComposingGuardKeys`(Home/End 2 원소)로 **Ctrl 미눌림(bare) 인 경우에만** confirm 대상에 든다 — Ctrl+Home/End(뷰포트 첫/마지막 page 로 전환, §9.4)는 이 guard 밖으로 남아 조합을 건드리지 않는다.
 
-`finalizeComposingIfActive()` 는 composition 이 활성이면 `text` 를 보존한 채 `composition` 만 null 로 하는 **프로그래밍적** buffer 대입을 수행합니다(§2.3.4). 이 대입은 `BasicTextField.onValueChange` 를 트리거하지 않으며, `ImeInputCoordinator.updateBuffer` 가 대입 자체에서 composition 전이를 동기 감지해 `notifyComposingStateChanged(false)` 를 명시 호출함으로써 composing Undo group 을 확정합니다 — IME 의 `finishComposingText()` 재진입에 의존하지 않습니다. `text` 를 보존하므로 이미 모델에 반영된 composing text 소실은 발생하지 않습니다.
+`finalizeComposingIfActive()` 는 composition 이 활성이면 `text` 를 보존한 채 `composition` 만 null 로 하는 **프로그래밍적** buffer 대입을 수행합니다(§2.3.4). 이 대입은 `BasicTextField.onValueChange` 를 트리거하지 않습니다 — 대신 recomposition 시점에 Compose 의 `EditingBuffer` 가 이 대입을 반영하도록 재시작을 유발하며, 그 재시작 창의 IME 입력은 플랫폼이 무음 폐기합니다(known limitation, §25.5). `ImeInputCoordinator.updateBuffer` 는 대입 자체에서 composition 전이를 동기 감지해 `notifyComposingStateChanged(false)` 를 명시 호출함으로써 composing Undo group 을 확정합니다 — IME 의 `finishComposingText()` 재진입에 의존하지 않습니다. `text` 를 보존하므로 이미 모델에 반영된 composing text 소실은 발생하지 않으며, 이 대입이 세우는 staging(`closedComposingText`)이 후속 `resetBuffer` 의 기대 에코 무장 재료가 됩니다(§25.2).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:finalizeComposingIfActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey`
 
 **대상 키**:
 
@@ -1574,7 +1599,7 @@ if (!editableFieldFocused &&
 | 영문 / 숫자 / 특수문자 (ASCII printable) | `EditorCommand.InsertText(char)` dispatch (§4.1) |
 | Backspace | `EditorCommand.DeleteBackward` dispatch (§4.2) |
 | Delete | `EditorCommand.DeleteForward` dispatch (§4.2) |
-| Enter (IME / NumPad) | `EditorCommand.InsertParagraphBreak` dispatch |
+| Enter (IME / NumPad) | `EditorCommand.InsertParagraphBreak` dispatch — 조합 활성 중이면 IME 가 이 키 이벤트를 소비한 뒤 `sendKeyEvent` 로 재주입한다(HW·소프트 공용, HoneyBoard 형). 재주입은 IME 배치 경계 안(§25.1)에서 일어나므로 이 키가 도착하는 시점과 조합이 실제로 닫히는 시점이 어긋날 수 있으며, 그 어긋남의 방어는 §25.2 가 규정한다. 텍스트 채널로 `commitText("\n")` 이 도착하는 경로(Gboard 형)는 이 표 밖 — §9.2 경로로 도달해 도메인 개행 SSoT(§4.1.2)로 착지한다 |
 | 화살표 (Left/Right — Character, Up/Down — 시각 라인) | `EditorCommand.MoveCursor(direction)` dispatch — cursor 이동 (모델 변경 없음). Up/Down 은 목표 X(goal X) 를 보존한다(§23) |
 | Home / End (bare — Ctrl 미눌림) | `EditorCommand.MoveCursor(LineStart/LineEnd)` dispatch — 현재 시각 라인의 시작/끝으로 이동(§23.5). Shift+Home/End 도 아래 행과 같은 이유로 이 bare 경로에 낙하해 같은 plain `MoveCursor` 를 dispatch 한다 |
 | Shift + 화살표 | `EditorCommand.ExtendSelection(direction)` — plain `MoveCursor` 와 같은 `resolveCursorTarget` 을 공유하므로 Up/Down 포함 도메인 해상은 이미 가능하나(§23.6), 이 키 결선 자체(Shift+방향키 → `ExtendSelection` dispatch)는 존재하지 않는다. selection 렌더는 §24.3 이 규정하며, 그 렌더가 소비하는 selection 은 long-press 단어 선택(§24.1)이 만든다. §6.3 의 cross-PermanentPage 차단은 결선 이후 적용 대상. 현재는 Shift 수식자가 라우팅 판정에 들어가지 않으므로(`resolveBareKeyRoute` 가 shift 를 인자로 받지 않는다) Shift+방향키는 bare 경로로 낙하해 plain `MoveCursor` 를 dispatch 하며, selection 은 collapse 된다 |
@@ -1596,13 +1621,13 @@ if (!editableFieldFocused &&
 callback 본문 (`EditorScreen` 의 state hoist 영역):
 1. `imeFocusRequester.requestFocus()` — invisible `BasicTextField` 에 focus 부여.
 2. `keyboardController?.show()` — 소프트 키보드 표시.
-3. `imeCoordinator.resetBuffer()` — buffer 를 빈 `TextFieldValue` 로 재정합하여 다음 `onImeValueChange` 가 `oldText=""` / `newText="입력문자"` 로 진입, `ImeTextDiff` 의 정확한 diff 산출 보장. (composing 활성 중이었다면 전이 감지로 group 이 먼저 확정됨.)
+3. `imeCoordinator.resetBuffer()` — buffer 를 빈 `TextFieldValue` 로 재정합하여 다음 `onImeValueChange` 가 `oldText=""` / `newText="입력문자"` 로 진입, `ImeTextDiff` 의 정확한 diff 산출 보장. (composing 활성 중이었다면 전이 감지로 group 이 먼저 확정됨.) **단** 직전 키 처리의 finalize 가 text 를 보존한 채 닫은 조합이 있었다면(§25.2), `resetBuffer` 는 그 텍스트를 기대 에코로 무장하며 — 그 뒤 IME 배치 flush 가 같은 텍스트 전량을 composition 없이 첫 값으로 올려도 그것은 새 입력이 아니라 배치 잔존물이므로 §25.2 규약이 흡수한다(대입도 dispatch 도 하지 않는다).
 
 long-press(§24.1)는 `onTapDispatched` 를 호출하지 않는다 — focus 요청·키보드 show/hide 가 0 이므로 IME 의 가시 상태가 불변이며, IME 동기는 composing 확정과 buffer reset 만 수행한다 (cursor 를 옮기는 명령 전반의 공통 guard — 하드웨어 방향키 경로와 같은 2단 형태).
 
 ### 9.6 Open Issue [목표 설계]
 
-본 아키텍처 (text diff 기반 composing 흡수) 는 일부 IME 의 composing preview 표현이 표준 Android `InputConnection` 흐름과 어긋나는 알려진 케이스에서 모델 - IME state desync 가 발생할 수 있습니다. 본 spec 은 표준 IME 흐름만 명세하며, 비표준 IME 의 edge case 처리는 향후 보강 영역입니다.
+모델-IME desync 의 방어는 §25.3 이 규정한다(관측 재동기 + 건전성 술어) — 자체 버퍼가 모델을 보지 못한 채 편집을 이어가는 구조적 위험은 이 절이 아니라 그쪽이 다룬다. 남는 것은 두 원리적 한계뿐이다 — §25.5 의 앱 발 재시작 창(조합 중 guard 키 입력이 그 창의 IME 입력을 무음 폐기)과, §25.2 기대 에코 억제가 **동일 텍스트 에코만** 식별한다는 경계(배치 flush 값이 기대 텍스트와 한 글자라도 다르면 새 입력으로 취급되어 억제되지 않는다). 표준 IME 흐름만 명세하는 것 자체는 무변경이다.
 
 ---
 
@@ -1740,9 +1765,13 @@ fun push(snapshot: DocumentSnapshot, bufferable: Boolean = true)
 
 1. `ImeInputCoordinator.updateBuffer` 가 buffer 대입 시 `TextFieldValue.composition` 이 null → non-null 전이를 동기 감지 → `editorViewModel.notifyComposingStateChanged(true)` 호출 → `EditorEngine.beginUndoGroup()` → `UndoStack.beginGroup()`.
 2. composing 진행 중: `UndoStack.push()` 의 첫 snapshot 만 group 복원 지점으로 보존, 이후 push 는 undoStack 에 직접 push 하지 않음.
-3. composing 확정 (composition non-null → null 전이 — IME 발 `onImeValueChange` 위임이든 `finalizeComposingIfActive` / `resetBuffer` 발 프로그래밍적 재정합이든) → `updateBuffer` 가 전이 감지 → `editorViewModel.notifyComposingStateChanged(false)` → `EditorEngine.commitUndoGroup()` → `UndoStack.commitGroup()` → 첫 snapshot 을 undoStack 에 단일 entry 로 push.
+3. composing 확정 (composition non-null → null 전이 — IME 발 `onImeValueChange` 위임이든 `finalizeComposingIfActive` / `resetBuffer` / `resyncBufferToModel` 발 프로그래밍적 재정합이든) → `updateBuffer` 가 전이 감지 → `editorViewModel.notifyComposingStateChanged(false)` → `EditorEngine.commitUndoGroup()` → `UndoStack.commitGroup()` → 첫 snapshot 을 undoStack 에 단일 entry 로 push.
 
 **결과**: 사용자가 '간' 을 입력하는 과정 (ㄱ → 가 → 간) 에서 발생하는 3 개의 EditorCommand 가 단일 Undo entry 로 기록됩니다. Undo 시 composing 시작 직전 상태 (입력 전) 로 한 번에 복원됩니다.
+
+**재편입 entry 의 분리 원인**: 조합이 문단 경계를 넘어 착지한 뒤(예: Enter 로 새 문단이 갈라진 뒤 이어지는 입력) 그 자리에서 새로 시작되는 조합은 앞선 group 과 별도 entry 로 기록된다. 원인은 group 경계 자체가 아니라 `DefaultUndoStack` 의 `lastPushWasBufferable` 이 group commit 지점에서 이미 소비돼, 그 뒤 첫 push 가 debounce 대상이 되지 못하기 때문이다(§10.2.2) — "시간차" 가 아니라 이 필드가 분리의 실제 귀속 지점이다.
+
+**P16 — 조합 중 AppBar Undo/Redo 의 group 고아화**: AppBar 의 Undo/Redo 는 `EditorViewModel` 을 거쳐 `EditorEngine` 을 직접 조작하므로, 조합이 열어 둔 group 을 그 처리 도중에 자동 commit 시킬 수 있으나 `notifyComposingStateChanged(true)` 재개 트리거(널→비널 전이)는 그 시점에 발화하지 않는다 — 즉 group 이 뜻하지 않게 닫힌 채로 조합이 계속된다(고아화). §25.3 의 관측 재동기가 이 구간을 완전히 막지는 못하지만 짧힌다 — 재동기가 발생하면 그 시점의 값 1건이 거부되어 재시작이 뒤따르고, 재시작 뒤 새 조합의 첫 값이 null→set 전이로 새 group 을 정상 개시한다. 이 수용은 데이터 손상이 아니라 Undo 입도 저하다.
 
 ### 10.3 LayoutEngine.recalculateAll 협력 [목표 설계]
 
@@ -2562,13 +2591,11 @@ class EditorEngineImpl(
 /** Undo buffering window 등 정책 설정. */
 data class CursorPolicy(
     val insertBufferWindowMs: Long,
-    val deleteBufferWindowMs: Long,
     val crossPermanentSelectionAllowed: Boolean  //  기본값 false
 ) {
     companion object {
         fun default(): CursorPolicy = CursorPolicy(
             insertBufferWindowMs           = 800,
-            deleteBufferWindowMs           = 400,
             crossPermanentSelectionAllowed = false)
     }
 }
@@ -2637,6 +2664,9 @@ data class CursorPolicy(
 | TextFormatPatch | `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatPatch.kt` |
 | DocumentLookups (top-level extension SSoT) | `app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt` |
 | ImeTextDiff helper (suffix-stripping diff) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeTextDiff.kt` |
+| ImeInputCoordinator (composing/commit buffer 소유, 기대 에코 억제 · 모델 관측 재동기 — §25) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt` |
+| ImeBufferGuards (에코 · 건전성 판정, `judgeImeValue` 합성 — §25.2 · §25.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt` |
+| CursorPrecedingText (커서 직전 문단 지역 텍스트 질의 — §25.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/CursorPrecedingText.kt` |
 | EditorScreen (invisible BasicTextField + onValueChange dispatch + deriveFormattingViewState) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt` |
 | UndoStack interface | `app/src/main/java/com/starpiece/docunote/domain/editor/UndoStack.kt` |
 | DefaultUndoStack 구현체 | `app/src/main/java/com/starpiece/docunote/domain/editor/DefaultUndoStack.kt` |
@@ -2717,6 +2747,10 @@ data class CursorPolicy(
 | [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) | 컨텍스트 메뉴 Popup 의 non-focusable 전역 규약 — 별도 window 표면은 focus 를 갖지 않는다 | §18.7 의 결정 근거이자 §24.4 Popup 속성 계약의 근거 — 공용 메뉴 골격 1 벌을 텍스트·element 양 경로에서 focus 없는 창으로 고정해 IME 타깃·키 배달 대상이 편집 화면 window 밖으로 옮겨가지 않게 하고(§18.3 불변식 보전), 호출부가 고를 수 있는 축은 밖 tap 자기 소거 여부 하나로 좁힌다 |
 | [ADR-0080](/Docs/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장) | 텍스트 선택 수명의 맥락 이탈 트리거 확장 — 되돌리기 collapse · 잉크 스트로크 시작 · 앱 전환 | §10.3 의 Undo / Redo 반환 selection 규칙(`snapshot.cursor` 에서 collapsed)과 §8.7.6 복원 문면, §24.4 신호 파생 문단의 되돌리기 서술, §24.5 소거 트리거 표의 잉크 스트로크 시작 · 앱 전환 두 행과 명시 트리거 열거 9 종의 결정 근거 — 선택 수명을 편집 맥락에 결속시켜, 사용자가 지우지 않은 표시물이 되돌리기로 되살아나거나 획 긋기 · 앱 복귀를 가로질러 살아남는 상태를 없앤다. 손글씨 갈래 첫 down 직후의 소거 호출이 판정을 액션 어휘로만 내리는 원칙의 명시된 예외인 근거이기도 하다. [ADR-0077](/Docs/Decisions/ADR-0077-텍스트컨텍스트메뉴의선택결속생명주기) Decision Outcome 4 항(소거 트리거 열거) · 5 항(되돌리기 재표출)의 부분 대체다 |
 | [ADR-0081](/Docs/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택) | 요소 선택 중 본문 길게 누르기의 해제 후 단어 선택 — 차단 규칙 철회와 제스처 엔진의 두 액션 방출 | §24.1 의 element 선택 중 본문 long-press 라우팅 전제(엔진이 element 선택 해제와 텍스트 처분을 이 순서로 산출하고 실행층은 재판정 없이 실행)와, §24.5 element 메뉴 신호 성립 행이 그 경로를 자기 트리거로 삼지 않는 근거 — 같은 지점의 tap 은 해제하는데 long-press 만 무동작이던 비대칭을 없애며, 판정을 순수 엔진에 두기 위해 히트 어휘와 액션 어휘를 각각 한 변이씩 늘린다. 선택이 없는 element 는 메뉴 신호를 가질 수 없다는 불변식의 소유자를 해제 지점 하나로 모은 것도 이 결정이다 |
+| [ADR-0082](/Docs/Decisions/ADR-0082-IME배치경계안의앱버퍼변이결과불신뢰) | IME 배치 경계 안의 앱 버퍼 변이 결과 불신뢰 — 기대 에코 억제와 Enter 라우팅 유지 | §25.1(배치 경계 기제)·§25.2(기대 에코 억제 규약, `I-EE4`)·§25.5(앱 발 재시작과 known limitation, `I-EE6`)의 결정 근거 — 조합 중 Enter 가 만드는 IME 배치 flush 잔존값을 앱 발 finalize/reset 프로그래밍적 대입과 구분해 흡수하며, Enter 는 Handle 집합에 남긴다(214 D4=B 무역전) |
+| [ADR-0083](/Docs/Decisions/ADR-0083-IME버퍼정합의coordinator모델관측재동기) | IME 버퍼 정합의 coordinator 모델 관측 재동기 | §25.3(버퍼↔모델 정합 — 관측 공급자·기대 상태·재기준선·건전성 술어·문단 경계 횡단 재동기, `I-EE5`)의 결정 근거 — 명령 dispatch SSoT(ADR-0012)의 경계를 명시하며 그것을 대체하지 않는다 |
+| [ADR-0084](/Docs/Decisions/ADR-0084-IME통로필드의EditorInfo계약유지) | IME 통로 필드의 EditorInfo 계약 유지 — 액션 채널 비결선 | §25.4(IME 통로 필드의 EditorInfo 계약 — MULTI_LINE ∧ NO_ENTER_ACTION ∧ action UNSPECIFIED, 액션 채널 비결선)의 결정 근거 |
+| [ADR-0085](/Docs/Decisions/ADR-0085-기대상태불일치의제거동반한정거부) | IME 값 거부 조건의 제거 동반 한정 — 기대 상태 불일치 단독은 거부 사유가 아니다 | §25.3 의 건전성 술어 규칙 ④(`OUT_OF_BAND_REMOVAL` 은 제거 동반 시에만 성립, 순수 삽입은 기대 불일치와 무관하게 통과)의 결정 근거 — 문서 세대 표식의 텍스트 무관 전진이 정상 조작마다 첫 자모를 유실시키는 것을 막는다 |
 
 ---
 
@@ -3111,6 +3145,11 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 텍스트 컨텍스트 메뉴 신호 (`TextContextMenuRequest`) | 메뉴 **종류만** 싣는 표출 신호(`Selection` / `Caret`) — `Selection` 은 비-collapsed selection 의 파생이라 수명이 그 선택과 결속되고, `Caret` 은 1 회성이다. 기하는 싣지 않고 소비측이 표시 시점에 산출한다(§24.4). 선택 element 메뉴 신호와 타입이 달라 값 병합이 성립하지 않으며, 화면 hub 가 element 메뉴 신호가 non-null 인 동안 텍스트 신호를 렌더용으로 `null` 하향해(`resolveRenderedTextContextMenuRequest`) 표출 공존을 배제한다 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuRequest.kt:TextContextMenuRequest` |
 | 선택 fragment (`SelectionFragment`) | 정의는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.1 이 소유한다 (선택 기하를 산출하는 모듈이 용어의 본가). 본 문서에서는 하이라이트 렌더(§24.3)와 메뉴 anchor 산출(§24.4)이 공유하는 질의 산출물로 쓴다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
 | anchor 세로 gap | 텍스트 컨텍스트 메뉴의 상·하 anchor 를 기준 rect 에서 각각 위·아래로 물리는 EMU 간격(약 2mm, §24.4) — 선택 element 의 회전 핸들 오프셋과 별개 상수다(텍스트 selection·caret 에는 회전 핸들이 없어 그 상수의 근거가 성립하지 않는다) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU` |
+| 기대 에코 (expected echo) | IME 배치 flush 가 뒤늦게 올리는, 앱이 방금 자기 손으로 닫은 조합 텍스트와 동일한 값 — 새 입력이 아니라 배치 잔존물이므로 dispatch·대입·통지 없이 흡수한다(§25.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:expectedEcho` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:isExpectedEcho` |
+| IME 배치 경계 (batch boundary) | IME 가 여러 편집 명령을 `beginBatchEdit`~`endBatchEdit` 로 묶어 한 번에 flush 하는 경계 — 앱은 이 경계 진행 여부를 질의할 공개 API 를 갖지 않는다(§25.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveBareKeyRoute` |
+| 재동기 (resync) | coordinator 버퍼를 빈 값으로 되돌려 모델과의 정합을 다시 세우는 동작 — 거부된 값 뒤(`resyncBufferToModel`) 또는 자기 dispatch 가 문단 경계를 넘은 뒤(§25.3) 발생하며, 재정합 직후 관측한 모델 상태로 기대 상태를 다시 기준선 잡는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resyncBufferToModel` |
+| 건전성 술어 (mapping health) | 도착한 IME 값의 편집 구간이 버퍼→모델 사상으로 안전하게 착지할 수 있는지 판정하는 순수 함수 — 버퍼 중간 편집·문단 경계 밖 제거·창 초과·커서 미해상을 거부 사유로 분류한다(§25.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:assessImeMappingHealth` |
+| 앱 발 재시작 (app-initiated restart) | coordinator 의 프로그래밍적 버퍼 대입(비어 있지 않던 버퍼를 비움)이 Compose `EditingBuffer` 와의 불일치를 만들어 유발하는 IME 세션 재시작 — 그 창의 IME 입력은 플랫폼이 무음 폐기한다(known limitation, §25.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:updateBuffer` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -3413,6 +3452,76 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 | 잘라내기 · 범위 삭제 | 텍스트 컨텍스트 메뉴 항목으로 노출하지 않는다(§24.4) |
 
 이 절이 [목표 설계] 인 이유는 위 표가 규범이 아니라 **현행 동작의 서술**이기 때문이다 — [계약] 으로 승격하지 않으며, 구현 근거로 인용해서는 안 된다. 선택 범위를 대체하는 semantics 가 계약으로 서는 자리는 §4 의 입력 명령 절들이며 본 절이 아니다.
+
+---
+
+## 25. IME 배치 경계와 앱 버퍼 정합 [계약]
+
+Editor 의 IME 어댑터(`ImeInputCoordinator`)가 소유하는 buffer(`TextFieldValue`)는 IME 로 가는 통로이지 문서 모델 자체가 아니다. 본 절은 그 통로가 IME 의 배치 경계와 어긋나는 두 방향의 문제 — ① IME 가 이미 보낸 배치를 앱이 볼 수 없어 자기 변이가 배치와 충돌하는 문제, ② buffer 가 자기 dispatch 밖에서 바뀐 모델을 보지 못해 편집 구간을 잘못 사상하는 문제 — 를 어댑터 안에서 닫는 방어 계약을 규정한다. 두 방어는 직교한다(§2.2.2 — 에코는 빈 버퍼 기준 순수 삽입이라 건전성 조건이 vacuous 이고, 건전성 위반은 에코가 아닌 텍스트 상이에서만 발생한다).
+
+### 25.1 IME 배치 경계 기제 [계약]
+
+Android 의 IME 는 여러 편집 명령을 `beginBatchEdit` … `endBatchEdit` 로 묶어 배치가 닫힐 때 한꺼번에 편집 화면으로 flush 한다. 조합 중 Enter 를 누르면 일부 IME(HoneyBoard 형)는 `begin → finishComposingText(배치 대기) → sendKeyEvent(Enter, 배치를 우회해 메인 루퍼에 재게시) → end(flush)` 를 발행하며, 관측 조건에서는 재게시된 키 메시지가 flush 보다 먼저 처리된다. 앱은 이 배치 진행 여부를 질의하는 공개 API 를 갖지 않는다 — **앱은 경계를 볼 수 없다.**
+
+편집 명령(Enter 를 포함한 navigation/control 키 전체, §9.3) 은 이 경계와 무관하게 자신의 처리를 완주한다. `finalizeComposingIfActive` 가 조합을 확정하고 `EditorCommand` 가 dispatch 되어 커서가 새 위치로 옮겨진 뒤 `resetBuffer` 가 buffer 를 비운다 — 이 셋은 키 처리 안에서 동기 완주하며 IME 배치의 flush 시점과 독립이다. 그 결과 IME 가 뒤늦게 flush 하는 값(finish 가 배치에 대기시켰던 조합 텍스트 전량)이 이미 비워진 buffer 에 "새 입력" 처럼 도착할 수 있다.
+
+**판별자**: 어떤 값 도착이 "배치 잔존물" 인지 "진짜 새 입력" 인지는, 그 값이 도착하기 직전의 buffer 대입이 **직전 조합을 text 보존 상태로 닫았는가** 하나로 판별한다(§25.2). 호출자를 열거하지 않는 이유는 배치 경계의 실제 발현 순서(키가 flush 를 앞서는지, flush 가 키를 앞서는지)가 IME·기기·타이밍에 따라 갈리기 때문이다 — 판별자를 순서 독립 불변식으로 두면 양쪽 순서 모두 같은 규칙으로 흡수된다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveBareKeyRoute`
+
+### 25.2 기대 에코 억제 규약 (`I-EE4`) [계약]
+
+> **I-EE4**: `ImeInputCoordinator` 는 **기대 에코 토큰**(`expectedEcho: String?`)을 보유한다. 토큰은 `resetBuffer` 또는 `resyncBufferToModel` 이 buffer 를 비우는 시점에, **직전 buffer 대입이 text 를 보존한 채 조합을 닫았을 때**(무장 전제 — 아래) 그 텍스트로 무장되며, 다음 `updateBuffer` 호출에서 무효화된다. 토큰이 살아 있는 동안 도착한 IME 값이 `oldValue.text.isEmpty() ∧ newValue.composition == null ∧ newValue.text == expectedEcho` 를 만족하면(`isExpectedEcho`), 그 값은 **dispatch 없이 · buffer 대입 없이 · `notifyComposing` 통지 없이** 흡수된다. 흡수 횟수에 제한은 없다 — 토큰이 무효화되기 전까지 도착하는 모든 에코가 흡수 대상이다.
+
+**무장 전제**는 "이번 키 처리에서 앱이 `finalizeComposingIfActive()` 를 호출했다" 가 아니라 **"직전 buffer 대입이 text 를 보존한 채 조합을 닫았다"** 이다 — 그 대입의 주체가 앱의 프로그래밍적 finalize 든, IME 자신이 발행한 finish 가 `onImeValueChange` 로 올라와 통상 경로로 처리된 것이든 같다. 판정·기록의 소유자는 buffer 쓰기의 단일 지점 `updateBuffer` 하나다 — 그 대입이 `old.composition != null ∧ new.composition == null ∧ new.text == old.text` 를 만족하면(text 보존 close) staging(`closedComposingText`)을 세우고, 그 밖의 모든 대입에서는 staging 을 지운다. `resetBuffer`/`resyncBufferToModel` 은 buffer 를 비우기 **직전**의 staging 값을 캡처해 자기 대입(빈 값 — text 를 바꾸므로 close 가 아니다) 뒤에 토큰으로 승격시킨다.
+
+이 전제가 좁았다면(무장을 "앱 finalize" 단독으로 뒀다면) 조합이 두 번 닫히는 경로(IME 의 finish flush 가 키보다 먼저 도착해 먼저 닫고, 뒤이은 앱 finalize 는 이미 닫힌 조합에 no-op)에서 무장이 서지 않아 뒤이은 두 번째 flush 가 빈 buffer 위에 순수 삽입으로 사상돼 문장 중복이 재발한다. 전제를 넓혀도, IME 발 finish 가 아닌 **buffer 를 바꾸는** 프로그래밍적 대입(tap 에 의한 buffer 초기화 등)은 close 가 아니므로 무장되지 않는다 — 그 경로의 재시작은 규약 밖이다.
+
+**적용 범위**: 이 규약은 Enter 전용이 아니다. `finalizeComposingIfActive` 를 거쳐 `resetBuffer` 로 착지하는 모든 호출자(§9.3 의 방향키 4종·Backspace·Delete·Enter·NumPadEnter 8키 및 bare Home/End, Ctrl+Z/Ctrl+Y — §10)에 호출자 열거가 아닌 불변식으로서 동일하게 적용된다.
+
+**원리적 경계**: 이 규약이 식별하는 것은 **동일 텍스트 에코**뿐이다. 배치 flush 값이 기대 텍스트와 한 글자라도 다르면 그 값은 새 입력으로 취급되어 흡수되지 않는다 — 억제는 "방금 앱이 닫은 것과 완전히 같은 값의 뒤늦은 재도착" 이라는 좁은 사례만 겨냥한다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resetBuffer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:isExpectedEcho`
+
+### 25.3 버퍼↔모델 정합 (`I-EE5`) [계약]
+
+> **I-EE5**: `ImeInputCoordinator.onImeValueChange` 는 도착한 값을 곧바로 사상하지 않는다 — 사용 시점에 동기로 읽은 모델 관측(`observeModel()`)과 직전 기록해 둔 기대 상태를 대조해 `assessImeMappingHealth` 가 건전 판정(`null`)을 돌려줄 때만 dispatch 한다. 위반(비-null 사유)이면 dispatch 0 · buffer 는 빈 값으로 재동기한다.
+
+**관측 공급자**: 생성자 인자 `observeModel: () -> ImeModelObservation` 이 사용 시점마다 `EditorViewModel` 의 `cursor`/`documentVersion` StateFlow 값과 `CursorPrecedingText.textBefore`(도메인 순수 함수 — 커서 소유 문단 안에서만, 문단 경계를 넘지 않는 창 조회)의 결과를 묶어 반환한다. 능동 관측 효과(`LaunchedEffect`/`snapshotFlow`)는 두지 않는다 — `EditorViewModel.dispatch` 가 suspend 지점 없이 `Main.immediate` 에서 동기 완주하므로, dispatch 직후 시점에 관측하면 그 결과가 이미 반영돼 있다.
+
+**기대 상태와 재기준선**: `ImeModelExpectation(cursor, documentVersion)` 은 두 지점에서 다시 잡힌다 — ① `resetBuffer`/`resyncBufferToModel` 말미(빈 값 대입 직후 관측), ② `onImeValueChange` 의 dispatch 루프 말미(자기 dispatch 반영 직후 관측). 하드웨어 키 경로(Handle)의 dispatch 는 coordinator 를 지나지 않으므로 ① 이 그 경로의 유일한 재기준선 지점이다.
+
+**건전성 술어** (`assessImeMappingHealth`, 규칙 순서 ①~⑤): ① 항등(제거·삽입 모두 없음)이면 건전. ② 편집 구간의 공통 접미 길이가 0 이 아니면(`suffixLength != 0`) 버퍼 중간 편집 — `MID_BUFFER_EDIT` 로 거부(삭제·삽입·치환 어느 축이든 버퍼 끝이 아닌 편집은 커서 위치 사상이 불건전하다는 한 조건으로 덮는다). ③ 제거가 있을 때만: 관측 창이 술어 자신의 상한(64자, `IME_PRECEDING_TEXT_WINDOW`) 미만이거나 제거 길이가 그 상한을 넘으면 `WINDOW_EXCEEDED`, 커서 직전 텍스트가 미해상(`null`)이면 `CURSOR_UNRESOLVED`. ④ 기대 상태와 관측이 (커서 또는 문서 세대 표식에서) 불일치하고 **제거가 동반**되면 `OUT_OF_BAND_REMOVAL`(ADR-0085 — 문서 세대 표식은 텍스트 무관 변경에도 전진하므로 불일치 단독은 거부 사유가 아니다) — 불일치가 없으면 제거된 문자열이 관측한 커서 직전 텍스트의 접미와 일치하는지 대조해 불일치면 `PRECEDING_TEXT_MISMATCH`. ⑤ 순수 삽입(제거 없음)은 기대 상태 일치 여부와 무관하게 건전 — 모델 커서가 착지의 진실이며 삽입은 기존 문자를 지우지 못한다.
+
+**밖에서 바뀐 모델 위의 처분**(ADR-0085): 기대 불일치가 있는 상태에서 **제거**가 오면 거부 + 재동기 — 사용자는 그 1타를 잃지만 모델은 손상되지 않는다. 기대 불일치가 있는 상태에서 **순수 삽입**은 dispatch 되어 모델 커서에 착지한다 — 단 그 dispatch 도 재기준선을 다시 잡으므로, 불일치 신호는 그 1건으로 소비되고 buffer 는 관측되지 않은 stale 텍스트를 유지한 채 남을 수 있다. 그 뒤의 잔여 방어는 규칙 ④ 후단(접미 내용 일치 단독)이며, 실제 손상 지점(삽입분을 넘는 제거)에서는 여전히 거부된다.
+
+**문단 경계 횡단 재동기**: 자기 dispatch 가 커서를 다른 문단으로 옮기면(`requiresResync` — 개행 삽입에 의한 문단 분리 등) buffer 는 무조건 빈 값으로 재동기한다. 개행 전용 훅은 없다 — 규칙은 "자기 dispatch 가 문단 경계를 넘었는가" 하나이며 향후 원인이 다른 다중 문단 변경(예: paste)에도 같은 규칙이 적용된다.
+
+**P6 유실 대가**: 위반 처분은 항상 "값 1건 거부 + buffer 재동기" 이며, 그 뒤 IME 는 빈 buffer 로 재시작한다(§25.5). 사용자가 잃는 것은 거부된 값 1건(통상 자모 1타)뿐이며 데이터 손상은 없다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:assessImeMappingHealth` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:requiresResync` · `app/src/main/java/com/starpiece/docunote/domain/editor/CursorPrecedingText.kt:textBefore`
+
+### 25.4 IME 통로 필드의 EditorInfo 계약 [계약]
+
+invisible `BasicTextField`(§9.1)는 `keyboardOptions`/`keyboardActions`/`imeAction`/`singleLine` 을 지정하지 않는다 — 기본값(`KeyboardType` 미지정에 따른 `MULTI_LINE` 입력 유형, `ImeAction.None` 에 따른 `NO_ENTER_ACTION` 플래그, action 값 `ACTION_UNSPECIFIED`)을 그대로 유지하며 액션 채널(`keyboardActions`)은 결선하지 않는다. Enter 처리는 §9.3/§9.4/§25.1 이 규정하는 키 이벤트·텍스트 채널 경로로만 이뤄지고, `ImeAction` 기반 액션 콜백 경로는 존재하지 않는다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`
+
+### 25.5 앱 발 IME 재시작과 known limitation (`I-EE6`) [계약]
+
+> **I-EE6**: `ImeInputCoordinator` 가 IME 발 값 이외에 buffer 에 가하는 프로그래밍적 쓰기는 두 종류뿐이다 — {text 보존 · composition 만 null 화(finalize), 빈 값(reset/resync)}. 그 밖의 쓰기 경로는 없다.
+
+Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffer` 실제 text 와 최신 buffer 값을 비교해, 상이하면(전형적으로 "비어 있지 않던 buffer 를 프로그래밍적으로 비웠을 때") IME 세션을 재시작한다(`restartInputImmediately`). 이 재시작은 앱이 의도적으로 요청한 것이 아니라 I-EE6 의 두 쓰기 종류 중 하나가 만드는 **부수효과**다.
+
+**known limitation (B-1)**: 재시작이 진행되는 창의 IME 입력은 플랫폼이 무음으로 폐기한다 — 앱이 관측할 수도, 사용자에게 알릴 수도 없다. 이 창은 §25.2 가 buffer 를 비우는 모든 지점(조합 중 guard 키 8종·bare Home/End·Ctrl+Z/Y·Undo/Redo 뒤 재동기·문단 경계 횡단 재동기)에서 원리적으로 열릴 수 있다 — Enter 전용이 아니다. §25.2 의 억제로 buffer 가 빈 채 유지되는 형상은 이 무장 집합 전건에서 같기 때문이다.
+
+**수용 근거**: 재시작 자체를 피하려면 buffer 를 결코 비우지 않아야 하는데, 그러면 §25.3 의 재동기와 §9.5 의 tap reset 이 성립하지 않는다. 이 결함은 플랫폼 제약(앱에 배치 경계 질의 API 가 없다, §25.1)이 만드는 구조적 하한이며, 방어의 목표는 재시작 창을 없애는 것이 아니라 그 창에서 데이터가 손상되지 않도록 하는 것이다 — coordinator 의 프로그래밍적 쓰기가 I-EE6 두 종류로 닫혀 있는 한(억제 시 쓰기 0), 재시작이 늘어나도 손상 위험은 늘지 않는다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:updateBuffer`
+
+### 25.6 모듈 용어 [위임]
+
+본 절이 쓰는 용어(기대 에코 · IME 배치 경계 · 재동기 · 건전성 술어 · 앱 발 재시작)의 정의는 §22 모듈 용어 표로 통합한다. 본 절은 그 정의를 인용만 한다.
 
 ---
 
