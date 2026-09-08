@@ -44,7 +44,7 @@ import org.junit.Test
  *
  * # 시나리오 3 종
  *
- * ① collapsed pending + 타이핑 — `InsertText.overrideFormat` 이 [insertionBase] 위임 base 로
+ * ① collapsed pending + 타이핑 — `InsertText.overrideFormat` 이 `insertionBase` 위임 base 로
  * 구성되는지(Run 경계 포함)의 **회귀 대조군**(등가 봉인 — VM 자체 `findRunAtOffset` 재도출을
  * 제거한 뒤에도 값이 같음을 고정한다).
  *

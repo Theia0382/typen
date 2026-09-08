@@ -182,6 +182,10 @@ class MainActivity : ComponentActivity() {
      *
      * `internal fun interface` + `@VisibleForTesting internal var` 로 두어 테스트가 쓰기
      * 실패 경로(예외 시나리오)를 주입할 수 있는 seam 을 제공한다.
+     *
+     * 기본 구현의 예외 갈래(`RuntimeException` → `false`)는 테스트가 이 seam 을 교체해
+     * 실패를 주입하므로 기본 구현 본체가 자동 테스트로 실행되지 않는다 — 실기기 관측 항목으로
+     * 남는다.
      */
     internal fun interface PlainTextClipboardWriter {
         fun write(text: String): Boolean

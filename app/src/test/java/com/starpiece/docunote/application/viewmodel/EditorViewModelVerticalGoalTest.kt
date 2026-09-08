@@ -497,4 +497,87 @@ class EditorViewModelVerticalGoalTest {
             editorEngine.execute(initialDocument, clampedFocus, clampedSelection, match(carriesGoalXExtend(null)))
         }
     }
+
+    // =================================================================================
+    // ExtendSelection 비수직 방향(Right) — 유효 슬롯이 있어도 injectGoalX 가 재작성하지 않는다
+    // =================================================================================
+
+    @Test
+    fun `ExtendSelection Right 는 유효 슬롯이 있어도 goal X 를 주입하지 않고 명령을 그대로 전달한다`() = runTest {
+        val afterDown = initialCursor.copy(charOffset = 5)
+        every {
+            editorEngine.execute(initialDocument, initialCursor, initialSelection, match(carriesGoalX(null)))
+        } returns EditorResult(
+            document = initialDocument,
+            cursor = afterDown,
+            selection = Selection.collapsed(afterDown),
+            outcome = ExecutionOutcome.Success,
+            goalXInContent = 10_000L
+        )
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+
+        // 슬롯이 (initialDocument, afterDown, 10_000L) 로 유효하지만, Right 는 isVerticalMove()
+        // 가 false 라 injectGoalX 의 ExtendSelection 갈래가 `?: command` 로 원본 명령을 그대로
+        // 반환한다 — goalXInContent 가 주입되지 않은 원본 인스턴스와 정확 일치해야 execute 호출이
+        // stub 에 매치된다.
+        val rightCommand = extendSelection(MoveDirection.Right, MoveGranularity.Character)
+        val focusAfterRight = afterDown.copy(charOffset = 6)
+        every {
+            editorEngine.execute(initialDocument, afterDown, Selection.collapsed(afterDown), rightCommand)
+        } returns EditorResult(
+            document = initialDocument,
+            cursor = focusAfterRight,
+            selection = Selection(anchor = afterDown, focus = focusAfterRight),
+            outcome = ExecutionOutcome.Success
+            // goalXInContent 기본 null — Right 는 수직 이동이 아니다.
+        )
+
+        viewModel.dispatch(rightCommand)
+
+        verify(exactly = 1) {
+            editorEngine.execute(initialDocument, afterDown, Selection.collapsed(afterDown), rightCommand)
+        }
+        assertEquals(focusAfterRight, viewModel.cursor.value)
+    }
+
+    // =================================================================================
+    // 비대상 명령(InsertText) — 유효 슬롯이 있어도 injectGoalX 를 거치지 않는다
+    // =================================================================================
+
+    @Test
+    fun `유효 슬롯이 있어도 InsertText 는 injectGoalX 대상이 아니므로 명령이 재작성되지 않는다`() = runTest {
+        val afterDown = initialCursor.copy(charOffset = 5)
+        every {
+            editorEngine.execute(initialDocument, initialCursor, initialSelection, match(carriesGoalX(null)))
+        } returns EditorResult(
+            document = initialDocument,
+            cursor = afterDown,
+            selection = Selection.collapsed(afterDown),
+            outcome = ExecutionOutcome.Success,
+            goalXInContent = 10_000L
+        )
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+
+        // 슬롯이 (initialDocument, afterDown, 10_000L) 로 유효해 validGoalX 가 non-null 이 되고
+        // injectGoalX(pendingFormatApplied, 10_000L) 가 호출되지만, InsertText 는 injectGoalX 의
+        // `else -> command` 갈래를 타 원본과 동일한 명령이 그대로 전달돼야 한다.
+        val insertCommand = EditorCommand.InsertText(text = "a")
+        val afterInsert = afterDown.copy(charOffset = 6)
+        every {
+            editorEngine.execute(initialDocument, afterDown, Selection.collapsed(afterDown), insertCommand)
+        } returns EditorResult(
+            document = initialDocument,
+            cursor = afterInsert,
+            selection = Selection.collapsed(afterInsert),
+            outcome = ExecutionOutcome.Success
+            // goalXInContent 기본 null — InsertText 는 수직 이동 명령이 아니다.
+        )
+
+        viewModel.dispatch(insertCommand)
+
+        verify(exactly = 1) {
+            editorEngine.execute(initialDocument, afterDown, Selection.collapsed(afterDown), insertCommand)
+        }
+        assertEquals(afterInsert, viewModel.cursor.value)
+    }
 }
