@@ -279,7 +279,7 @@ class ResolveHitTest : BaseTest() {
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
         // 탭점(1500000,1500000) — bounds(0,0~1000000,1000000) 밖 → containsBody false,
-        //   모든 handle 반경 밖, hitTestOverlay null → step4 TextWithElementSelected.
+        //   모든 handle 반경 밖, hitTestOverlay null → step5 TextWithElementSelected.
         stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
@@ -412,9 +412,9 @@ class ResolveHitTest : BaseTest() {
     }
 
     @Test
-    fun `resolveHit — 선택 element 밖 빈 영역 self-hit miss → step4 TextWithElementSelected (TC-F2a self-hit, D18)`() = runTest {
+    fun `resolveHit — 선택 element 밖 빈 영역 self-hit miss → step5 TextWithElementSelected (TC-F2a self-hit, D18)`() = runTest {
         // 선택 element 의 body 밖 점 → containsBody false → self-hit 미발화 + hitTestOverlay null →
-        //   step4 TextWithElementSelected(element 해제 + 텍스트 처분 대상).
+        //   step5 TextWithElementSelected(element 해제 + 텍스트 처분 대상).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
         // bounds 밖 점.
@@ -484,8 +484,8 @@ class ResolveHitTest : BaseTest() {
         //   self-hit(page-agnostic containsBody, selectedElement 라이브 geometry)가 우선 산출하여
         //   Element(grabBase.pageId = down band=P2) → GREEN(self-hit 면역 입증).
         //
-        //   self-hit 이 없으면 실 hitTestOverlay(P2) null → step4 Empty 가 되어 본 단정
-        //   (HitTarget.Element)이 실패한다(self-hit 면역 판별 속성).
+        //   self-hit 이 없으면 실 hitTestOverlay(P2) null → step5 TextWithElementSelected 가 되어
+        //   본 단정(HitTarget.Element)이 실패한다(self-hit 면역 판별 속성).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         val (document, ownerPageId, bandPageId) = ownerNotBandDocument(listOf(shape))
         documentFlow.value = document
@@ -750,9 +750,9 @@ class ResolveHitTest : BaseTest() {
     }
 
     @Test
-    fun `resolveHit — 선택 element + 핸들 미명중 down → resolveSelfHandle null → body·deselect 라우팅 불변 (TC-Precedence)`() = runTest {
+    fun `resolveHit — 선택 element + 핸들 미명중 down → resolveSelfHandle null → body·텍스트 처분(TextWithElementSelected) 라우팅 불변 (TC-Precedence)`() = runTest {
         // precedence reorder 회귀 가드 — 핸들을 firstHit 앞으로 옮겨도, 핸들 미명중 시 resolveSelfHandle
-        //   이 null 을 반환해 이하 body/first-select/deselect 라우팅으로 정상 fall-through 한다
+        //   이 null 을 반환해 이하 body/first-select/텍스트 처분 라우팅으로 정상 fall-through 한다
         //   (body/빈영역 tap 을 삼키지 않음).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))

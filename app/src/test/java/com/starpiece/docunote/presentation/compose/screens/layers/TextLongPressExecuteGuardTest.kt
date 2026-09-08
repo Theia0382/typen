@@ -46,8 +46,10 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,6 +90,11 @@ class TextLongPressExecuteGuardTest : BaseTest() {
     // 대입이라 이 스코프의 dispatcher 선택은 결과에 영향 없다(Unconfined 로 충분).
     private val controllerScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
 
+    @After
+    fun tearDownScope() {
+        controllerScope.cancel()
+    }
+
     private val dpi = 72f
     private val tag = "inputLayer"
     private val nodeWidthPx = 600f
@@ -121,7 +128,11 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         return Document(id = DocumentId.generate(), pages = listOf<Page>(page), metadata = null)
     }
 
-    /** A1/A2 용 — hitTestOverlay 는 미스텁 null 이므로 bounds 는 판정과 무관(select 만 성립하면 됨). */
+    /**
+     * A1/A2 용 — bounds 는 self-hit/handle miss 성립에 유효하다(down 점(3_810_000 EMU)에서
+     * 충분히 떨어진 값을 쓴다). hitTestOverlay 가 미스텁 null 이라 무관해지는 것은 step4(first-select)
+     * 하나뿐이다.
+     */
     private fun shapeAt(left: Long, top: Long, right: Long, bottom: Long): ShapeElement =
         ShapeElement(
             id = ElementId.generate(),
@@ -193,6 +204,11 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
     }
 
+    /**
+     * Planning §2.13.1 의 비-collapsed selection 단언은 relaxed mock EditorViewModel 하네스에서
+     * dispatch 가 selection 을 바꾸지 않아 관측 불가(vacuous)이므로 생략한다. 대체 봉인은
+     * M32-d′·M37 실기기.
+     */
     @Test
     fun `long-press inside a page with selected element deselects then dispatches SelectWordAt in order (A1, D18)`() {
         val shape = shapeAt(0, 0, 100_000, 100_000)
@@ -243,7 +259,9 @@ class TextLongPressExecuteGuardTest : BaseTest() {
                 }
             )
         }
-        // P17-① 되접힘 부재(§2.4) — element 해제는 null 전이이므로 collapseSelectionIfActive 미호출.
+        // ElementDeselect 분기가 Deselect(=deselectAll + dispatchTapAtContentPixel) 로
+        // 라우팅되지 않음을 봉인. P17-① 되접힘 부재는 EditorScreen 소관이라 이 하네스 밖
+        // (구조 논증 §2.4 + M32-d′).
         verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() }
         assertThat(sc.selectedId.value).isNull()
         assertThat(onTapDispatchedCalls).isEqualTo(0)

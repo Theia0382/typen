@@ -242,7 +242,7 @@ class GestureEngineTest : BaseTest() {
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
-    // PointerMove — Element / Text / Empty × slop
+    // PointerMove — Element / Text / Empty / TextWithElementSelected × slop
     @Test
     fun `SingleTouch + PointerMove beyond slop on Element grabs (G10)`() {
         val hit = elementHit()
@@ -305,7 +305,7 @@ class GestureEngineTest : BaseTest() {
         assertThat(t.actions).containsExactly(GestureAction.None)
     }
 
-    // Timeout — Element / Text / Empty
+    // Timeout — Element / Text / Empty / TextWithElementSelected
     @Test
     fun `SingleTouch + Timeout on Element requests context menu (G13)`() {
         val hit = elementHit()
@@ -344,7 +344,7 @@ class GestureEngineTest : BaseTest() {
         ).inOrder()
     }
 
-    // PointerUp — Element / Text / Empty
+    // PointerUp — Element / Text / Empty / TextWithElementSelected
     @Test
     fun `SingleTouch + PointerUp on Element taps to select (G9)`() {
         val hit = elementHit()

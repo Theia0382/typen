@@ -21,7 +21,7 @@ import org.junit.Test
  * - **I1**(전역 closure): 42 셀 모두 예외 없이 non-null [GestureTransition] 을 반환한다.
  * - **I2**(미정의 입력 보존): 각 arm 의 `else→noOp` 가 흡수하는 미정의 이벤트 셀은 `prev` 를
  *   유지하고 `[None]` 만 산출한다.
- * - **I5**(terminal action ⟹ Idle, 단방향): terminal 액션 11개 중 하나라도 산출하는 셀은
+ * - **I5**(terminal action ⟹ Idle, 단방향): terminal 액션 12개 중 하나라도 산출하는 셀은
  *   `newState is Idle` 이다. 역방향(Idle ⟹ terminal)은 단언하지 않는다.
  * - **I6**(MultiFingerMove 최우선): 모든 arm 에서 [GestureEvent.MultiFingerMove] ⟹
  *   `newState is ZoomPan` 이고 액션 말미가 [GestureAction.ViewportTransform].

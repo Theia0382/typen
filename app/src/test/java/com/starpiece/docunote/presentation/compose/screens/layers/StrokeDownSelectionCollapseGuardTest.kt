@@ -100,7 +100,11 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
             penConfig = PenConfig(),
             downX = insideX,
             downY = insideY
-        ) { editorViewModel -> verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() } }
+        ) { editorViewModel, handwritingViewModel ->
+            verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
+            // page 안 도달 증거 — PEN 갈래는 firstHit 성립 후 startLiveStroke 로 진입한다.
+            verify(exactly = 1) { handwritingViewModel.startLiveStroke(any(), any()) }
+        }
     }
 
     @Test
@@ -110,7 +114,12 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
             penConfig = PenConfig(),
             downX = outsideX,
             downY = outsideY
-        ) { editorViewModel -> verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() } }
+        ) { editorViewModel, handwritingViewModel ->
+            verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
+            // page 밖 미도달 증거 — firstHit 이 null 이라 PEN/ERASER 두 갈래 모두 startLiveStroke
+            //   에 이르지 못한다(pre-gate 는 page hit 판정보다 앞이라 여전히 1회 발화).
+            verify(exactly = 0) { handwritingViewModel.startLiveStroke(any(), any()) }
+        }
     }
 
     @Test
@@ -120,7 +129,13 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
             penConfig = PenConfig(penType = PenType.ERASER),
             downX = insideX,
             downY = insideY
-        ) { editorViewModel -> verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() } }
+        ) { editorViewModel, handwritingViewModel ->
+            verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
+            // ERASER 갈래 도달 증거 — startLiveStroke 는 미도달(0 회), 대신 first-frame
+            //   eraseStrokeElementsAt 이 발화한다(runEraserPath 도달 판별).
+            verify(exactly = 0) { handwritingViewModel.startLiveStroke(any(), any()) }
+            verify(exactly = 1) { handwritingViewModel.eraseStrokeElementsAt(any(), any(), any(), any()) }
+        }
     }
 
     @Test
@@ -131,7 +146,7 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
             downX = insideX,
             downY = insideY,
             alsoUp = true
-        ) { editorViewModel -> verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() } }
+        ) { editorViewModel, _ -> verify(exactly = 0) { editorViewModel.collapseSelectionIfActive() } }
     }
 
     /**
@@ -145,7 +160,7 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
         downX: Float,
         downY: Float,
         alsoUp: Boolean = false,
-        verifyBlock: (EditorViewModel) -> Unit
+        verifyBlock: (EditorViewModel, HandwritingViewModel) -> Unit
     ) {
         val document = a5PageDoc()
         val viewportManager = ViewportManagerImpl()
@@ -182,6 +197,6 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        verifyBlock(editorViewModel)
+        verifyBlock(editorViewModel, handwritingViewModel)
     }
 }
