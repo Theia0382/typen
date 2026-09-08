@@ -88,6 +88,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * spec §4 (사용자 입력 → 모델 변경 명령):
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
  *   - §4.2 [executeDeleteBackward] / [executeDeleteForward] — Backspace / Delete (I-FP5 강제).
+ *   - §4.2.4 [executeDeleteSelection] — 선택 범위 삭제 (잘라내기 · 선택 위 입력 대체 공용 코어).
  *   - §4.3.2 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
  *   - §4.3.1 [executeApplyParagraphFormat] — paragraph format 단일 교체.
  *
@@ -105,7 +106,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
  *
- * spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 붙여넣기 전용 caret 배치):
+ * spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 단어 부재 caret 배치 / 표시 페이지 전체 선택):
  *   - §24.1 [executeSelectWordAt] — [isPointOnGlyphAt] 로 글자 위 판별 후 [WordBoundaryResolver]
  *     위임 단어 경계 조회 + selection 확립, 단어 부재 시 caret 배치
  *     ([ExecutionOutcome.WordAbsentCaretPlaced]).
@@ -145,7 +146,9 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * [execute] 의 UndoStack push 경로에서 [isBufferable] 로 command 유형별 debounce 대상 여부를
  * 판정하여 [UndoStack.push] 의 `bufferable` 파라미터로 전달합니다.
  * - **bufferable = true**: [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
- *   [EditorCommand.DeleteForward] — 연속 타이핑을 단일 Undo entry 로 묶습니다.
+ *   [EditorCommand.DeleteForward] — 연속 타이핑을 단일 Undo entry 로 묶습니다. 단, 선택 대체
+ *   프롤로그가 적용된 dispatch(비-collapsed selection 위 이 세 명령)는 원 command 의 debounce
+ *   성향과 무관하게 false 로 전달되어 앞뒤 타이핑 chain 을 끊습니다 (editor Spec §10.2.2).
  * - **bufferable = false**: 서식 변경 / 구조 변경 명령 — 각각 별도 Undo entry 로 기록합니다.
  *
  * # AC2 — 격상 트리거 detection (I-FP3 강제)
@@ -595,15 +598,16 @@ class EditorEngineImpl(
      *     본 명령들은 stack 자체를 조작하므로 push 시 무한 loop / 부정합 발생.
      *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — cursor / selection
      *     만 변경, Document mutation 0. Undo/Redo 대상이 아님 (사용자 액션 직관 정합).
-     *   - [EditorCommand.SelectWordAt] / [EditorCommand.CollapseSelection] — selection 만
-     *     변경, Document mutation 0. 위와 동일 사유로 push 0.
+     *   - [EditorCommand.SelectWordAt] / [EditorCommand.CollapseSelection] /
+     *     [EditorCommand.SelectPageText] — selection 만 변경, Document mutation 0. 위와
+     *     동일 사유로 push 0.
      *
      * - **push 1** (mutation 발생 가능 명령):
      *   - [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
-     *     [EditorCommand.DeleteForward] / [EditorCommand.ApplyTextFormat] /
-     *     [EditorCommand.ApplyParagraphFormat] / [EditorCommand.InsertNewPageAfter] /
-     *     [EditorCommand.InsertParagraphBreak] — outcome 이 [ExecutionOutcome.Success] 인
-     *     케이스에만 push.
+     *     [EditorCommand.DeleteForward] / [EditorCommand.DeleteSelection] /
+     *     [EditorCommand.ApplyTextFormat] / [EditorCommand.ApplyParagraphFormat] /
+     *     [EditorCommand.InsertNewPageAfter] / [EditorCommand.InsertParagraphBreak] —
+     *     outcome 이 [ExecutionOutcome.Success] 인 케이스에만 push.
      *   - [EditorCommand.AddOverlay] — outcome 이 [ExecutionOutcome.OverlayAdded] 인 케이스
      *     에만 push (mutation 발생 — AddedToPermanent / PromotedAndAdded 모두 포함).
      *     [com.starpiece.docunote.domain.editor.OverlayAddResult.PromotionFailed] 케이스도
@@ -670,9 +674,9 @@ class EditorEngineImpl(
      * 사용자가 개별 동작 단위로 Undo 할 수 있도록 합니다.
      *
      * push 대상이 아닌 command (Undo / Redo / RollbackToSnapshot / MoveCursor /
-     * ExtendSelection / SelectWordAt / CollapseSelection) 는 [shouldRecordUndo] 에서 이미
-     * 걸러지므로 본 함수에 도달하지 않습니다. 방어적으로 false 를 반환합니다 (만약
-     * 도달하더라도 별도 entry 로 push — 안전 방향).
+     * ExtendSelection / SelectWordAt / CollapseSelection / SelectPageText) 는
+     * [shouldRecordUndo] 에서 이미 걸러지므로 본 함수에 도달하지 않습니다. 방어적으로
+     * false 를 반환합니다 (만약 도달하더라도 별도 entry 로 push — 안전 방향).
      *
      * @param command 판정 대상 [EditorCommand].
      * @return true 이면 debounce 대상 (연속 push 시 skip 가능), false 이면 별도 entry 생성.
@@ -710,7 +714,8 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // editor Spec §24 — 텍스트 선택 표면: SelectWordAt / CollapseSelection / extractSelectedText
+    // editor Spec §24 — 텍스트 선택 표면: SelectWordAt / CollapseSelection / extractSelectedText /
+    // DeleteSelection(선택 범위 삭제 코어) / SelectPageText(표시 페이지 전체 선택)
     // =================================================================================
 
     /**
@@ -4143,8 +4148,8 @@ class EditorEngineImpl(
 
     /**
      * [range] 를 [deleteFlowCharRange] 가 소비할 [FlowCharSpan] 으로 정규화한다 — DeletePage
-     * 전용 정규화이며, 선택 범위 삭제 등 다른 호출자는 이 함수를 거치지 않고 [range] 를
-     * 직접 [FlowCharSpan] 으로 변환한다.
+     * 전용 정규화이며, 선택 범위 삭제 등 다른 호출자는 이 정규화를 거치지 않고 자신의
+     * 좌표계에서 [FlowCharSpan] 을 직접 구성한다.
      *
      * 삭제 범위가 paragraph 경계에서 시작하면 그 경계 앞의 break 는 범위 밖이고, 범위 안의
      * break 는 뒤쪽 경계에서 소비된다. [range] 가 flow 끝까지인 케이스(뒤쪽에 소비할 break 가

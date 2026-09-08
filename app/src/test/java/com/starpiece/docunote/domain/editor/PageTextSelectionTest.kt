@@ -25,7 +25,8 @@ import org.junit.Test
  * 단위 테스트 — [PageTextSelection] (`anchorPoint` / `rangeOf` / `isFullySelected`, editor Spec
  * §24.8).
  *
- * `rangeOf` 의 끝점 정규형(D9=A — 문단 break 제외)을 ⓐ~ⓙ 10 케이스로 실측한다.
+ * `rangeOf` 의 끝점 정규형(D9=A — 문단 break 제외)과 상한 밖 입력 가드를 ⓐ~ⓜ 케이스로
+ * 실측한다.
  */
 class PageTextSelectionTest {
 
@@ -50,7 +51,7 @@ class PageTextSelectionTest {
     private fun documentOf(vararg pages: Page): Document = Document(id = DocumentId.generate(), pages = pages.toList(), metadata = null)
 
     // =================================================================================
-    // rangeOf — ⓐ~ⓙ
+    // rangeOf — ⓐ~ⓜ
     // =================================================================================
 
     @Test
@@ -157,7 +158,7 @@ class PageTextSelectionTest {
     }
 
     @Test
-    fun `rangeOf i - orphan EphemeralPage returns null`() {
+    fun `rangeOf i2 - orphan EphemeralPage returns null`() {
         val orphanChild = ephemeralPageOf(FlowRange(0, 0, 1, 0))
         val page = permanentPageOf(listOf(paragraphOf("A0")))
         val document = documentOf(page, orphanChild)
@@ -174,6 +175,44 @@ class PageTextSelectionTest {
         val document = documentOf(page, child)
 
         assertNull(PageTextSelection.rangeOf(document, childId))
+    }
+
+    @Test
+    fun `rangeOf k - first child flowRange starting at the flow head has no selectable text`() {
+        // 부모가 전부 넘쳐 표시 밴드가 빈 PermanentPage — 첫 자식 flowRange 시작이 (0,0).
+        val paragraphs = listOf(paragraphOf("A0"), paragraphOf("A1"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(0, 0, 2, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        assertNull(PageTextSelection.rangeOf(document, page.id))
+    }
+
+    @Test
+    fun `rangeOf l - EphemeralPage band with an out-of-range endParaIndex returns null`() {
+        // I-EP4 위반(endParaIndex 가 owner flow 크기 밖) — 문단 경계형 접기 갈래가 상한 검사
+        // 없이 인덱싱하면 IndexOutOfBoundsException 으로 샌다.
+        val paragraphs = listOf(paragraphOf("A0"), paragraphOf("A1"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(0, 0, paragraphs.size + 2, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        assertNull(PageTextSelection.rangeOf(document, childId))
+    }
+
+    @Test
+    fun `rangeOf m - PermanentPage with first child startParaIndex beyond flow size returns null`() {
+        // I-EP4 위반 — 첫 자식 flowRange.startParaIndex 가 owner flow 크기를 넘는 형상
+        // (세대 발산 · seam mismatch 형상)도 같은 접기 갈래를 거친다.
+        val paragraphs = listOf(paragraphOf("A0"), paragraphOf("A1"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(paragraphs.size + 3, 0, paragraphs.size + 3, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        assertNull(PageTextSelection.rangeOf(document, page.id))
     }
 
     // =================================================================================

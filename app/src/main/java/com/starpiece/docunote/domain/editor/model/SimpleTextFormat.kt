@@ -12,9 +12,7 @@ import com.starpiece.docunote.domain.model.FontSizePresets
  * - Strikethrough (취소선)
  * - Font Size (폰트 크기: Float 포인트 값)
  * - Font Family (폰트 패밀리: Sans Serif/Serif/Monospace)
- *
- * 향후 추가 예정:
- * - Color (색상)
+ * - Color (색상: ARGB Int)
  *
  * - fontSize는 Float 포인트 값
  * - FontSizePresets를 통해 표준 크기 프리셋 제공
@@ -26,6 +24,7 @@ import com.starpiece.docunote.domain.model.FontSizePresets
  * @property isStrikethrough 취소선 여부
  * @property fontSize 폰트 크기 (포인트, Float)
  * @property fontFamily 폰트 패밀리
+ * @property color 텍스트 색상 (ARGB Int)
  *
  * 사용 예시:
  * ```kotlin

@@ -378,8 +378,12 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         assertThat(newFirstChild.flowRange.startParaIndex).isEqualTo(2)
         assertThat(newFirstChild.flowRange.endParaIndex).isEqualTo(4)
 
-        // P5(idx4) — 구 세대에서는 1번째 자식(`[4,8)`), 신 세대에서는 2번째 자식(`[4,6)`)에 귀속.
-        val cursor = Cursor(paragraphs[4].id, 0)
+        // P3(idx2) — 구 세대에서는 parent 자기 fit 판정(2<4, `[0,4)`) 이라 parent 로 귀속되고,
+        // 신 세대에서는 parent 자기 fit 이 `[0,2)` 뿐이라 1번째 자식(`[2,4)`)에 귀속된다.
+        // 두 갈래가 서로 다른 pageId(parent vs child) 로 갈리므로 `rebindLayoutEngine` 누락(구
+        // 엔진 chain 잔존)이 있으면 다른 값(parent 자기 fit `[0,2)`, P1·P2)으로 새 값이
+        // 정확히 갈린다 — 판별력 있는 앵커.
+        val cursor = Cursor(paragraphs[2].id, 0)
         val result = editorEngine.execute(
             newGenDocument,
             cursor,
@@ -388,9 +392,10 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
-        // 신 세대 chain 기준 — 밴드 `[4,6)`(P5·P6), 구 세대 기준(`[4,8)`, P5~P8)이 아니다.
-        assertThat(result.selection.anchor).isEqualTo(Cursor(paragraphs[4].id, 0))
-        assertThat(result.selection.focus).isEqualTo(Cursor(paragraphs[5].id, 2))
+        // 신 세대 chain 기준 — 밴드 `[2,4)`(P3·P4), 구 세대 기준(parent 자기 fit `[0,4)`,
+        // P1~P4)이 아니다.
+        assertThat(result.selection.anchor).isEqualTo(Cursor(paragraphs[2].id, 0))
+        assertThat(result.selection.focus).isEqualTo(Cursor(paragraphs[3].id, 2))
     }
 
     // =================================================================================
@@ -433,16 +438,31 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         val survivor = result.document.pages.first { it.id == parentId } as PermanentPage
-        // ⓐ 그 자리 문단이 "X" 1개(P1~P4 전체가 대체됐다).
-        val replaced = survivor.flow.paragraphs.first { it.id == paragraphs[0].id }
-        assertThat(replaced.runs.joinToString("") { it.text }).isEqualTo("X")
+        // ⓐ P1~P4 전체가 "X" 1개 문단으로 대체되고, P5~P10 은 리터럴 그대로 이어진다 — 부분
+        // 대체(P1~P4 중 일부만 소멸)나 다음 문단 흡수가 없음을 문단 목록 전체로 못박는다.
+        assertThat(survivor.flow.paragraphs.map { it.id })
+            .containsExactly(
+                paragraphs[0].id,
+                paragraphs[4].id,
+                paragraphs[5].id,
+                paragraphs[6].id,
+                paragraphs[7].id,
+                paragraphs[8].id,
+                paragraphs[9].id
+            )
+            .inOrder()
+        assertThat(survivor.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("X", "P5", "P6", "P7", "P8", "P9", "P10")
+            .inOrder()
         // ⓑ 다음 문단(P5) 리터럴 무변동 — 접합 미발생(D9=A). E1(D9=B) 였다면 P5 가 이 "X"
         // paragraph 로 흡수돼 별도 paragraph 로 남지 않았을 것이다.
         val untouchedP5 = survivor.flow.paragraphs.first { it.id == originalP5Id }
         assertThat(untouchedP5.runs.joinToString("") { it.text }).isEqualTo("P5")
 
-        // ⓒ(+ⓓ 근거) Undo 1회로 원문 완전 복원 — 단일 execute() 호출 안에서 삭제+삽입이
-        // 합쳐졌으므로(P28) previousSnapshot 은 SelectPageText 직후 상태(=원본 10 paragraph)다.
+        // ⓒ Undo 1회로 원문 완전 복원 — 단일 execute() 호출 안에서 삭제+삽입이 합쳐졌으므로
+        // (P28) previousSnapshot 은 SelectPageText 직후 상태(=원본 10 paragraph)다.
+        // ⓓ undo 깊이 순변화 1(ADR-0086) — InsertText 직후 push 는 정확히 1건, Undo 직후 0건.
+        assertThat(undoStack.canUndo).isTrue()
         val afterUndo = editorEngine.execute(
             result.document,
             result.cursor,
@@ -450,6 +470,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
             EditorCommand.Undo
         )
         assertThat(afterUndo.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(undoStack.canUndo).isFalse()
         val restoredParent = afterUndo.document.pages.first { it.id == parentId } as PermanentPage
         assertThat(restoredParent.flow.paragraphs.map { it.id }).isEqualTo(paragraphs.map { it.id })
         assertThat(restoredParent.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } })

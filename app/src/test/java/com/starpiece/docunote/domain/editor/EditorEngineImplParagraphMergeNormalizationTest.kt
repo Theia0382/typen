@@ -24,13 +24,12 @@ import org.junit.Test
 
 /**
  * `mergeParagraphContent` 의 인접 동일 서식 Run 병합(§20.4 문단 병합의 정규화) — 접합 코어
- * 재편(`FlowCharSpan` / `normalizeBandForDeletion` 분리) 뒤에도 세 호출자(Backspace /
- * DeleteForward / 범위 삭제 코어 접합)가 같은 정규화를 공유하는지를 단위로 확인한다.
+ * 재편(`FlowCharSpan` / `normalizeBandForDeletion` 분리) 뒤에도 두 호출자(Backspace /
+ * DeletePage 범위 삭제 코어 접합)가 같은 정규화를 공유하는지를 단위로 확인한다.
  *
  * concat 직후 인접한 두 Run 의 format 이 정확히 동일하면 병합된 1개 Run 으로 접히고, id 는
  * 병합 생존자(head 쪽)의 것을 보존한다 — 병합을 적용하지 않으면 같은 서식의 Run 이 편집
- * 반복마다 단조 증가한다(fix 이전 오라클: `Backspace 는 동일 format Run 2개를 병합하지 않는다`
- * 테스트가 이 RED 를 봉인 실측했다).
+ * 반복마다 단조 증가한다.
  *
  * 오라클은 모두 독립 리터럴(텍스트·id·format)이며, 산출 코드와 같은 산식으로 값을 재유도하지
  * 않는다.
@@ -164,5 +163,43 @@ class EditorEngineImplParagraphMergeNormalizationTest {
         assertEquals(runB1Id, merged.runs.single().id)
         assertEquals(worldId, result.cursor.paragraphId)
         assertEquals(2, result.cursor.charOffset)
+    }
+
+    // =================================================================================
+    // DeleteForward 문단 병합, 동일 format 인접 Run 접힘 (위생 보강 — Backspace 대칭 경로).
+    // =================================================================================
+
+    @Test
+    fun `DeleteForward 는 동일 format 의 인접 문단을 병합해 단일 Run 으로 접는다`() {
+        val headId = ParagraphId.generate()
+        val tailId = ParagraphId.generate()
+        val headRunId = RunId.generate()
+        val head = Paragraph(id = headId, format = ParagraphFormat(), runs = listOf(Run(headRunId, "Hello", SAME_FORMAT)))
+        val tail = Paragraph(id = tailId, format = ParagraphFormat(), runs = listOf(Run(RunId.generate(), "World", SAME_FORMAT)))
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(head, tail)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+        val cursor = Cursor(paragraphId = headId, charOffset = 5)
+        val selection = Selection.collapsed(cursor)
+
+        val result = engine.execute(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.DeleteForward
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val owner = result.document.findOwningPermanentPage(headId)!!
+        val merged = owner.first.flow.paragraphs.single()
+        assertEquals(1, merged.runs.size)
+        assertEquals("HelloWorld", merged.runs.single().text)
+        assertEquals(SAME_FORMAT, merged.runs.single().format)
+        assertEquals(headRunId, merged.runs.single().id)
     }
 }

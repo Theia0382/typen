@@ -27,7 +27,7 @@ import org.junit.Test
  * - **T7** — `InsertText("")` 위 선택 → NoOp(회귀 봉인).
  * - **T8(P4/P23)** — 삽입 base 서식(bold Run 경계 · 선두 carrier · 빈 문단 시작 다단락).
  * - **T9(P6/P28)** — 선택 대체가 debounce chain 을 끊는다(undo entry 3).
- * - **T10** — 프롤로그 Aborted(cross-owner) 위 InsertText → NoOp, 삽입 0.
+ * - **T10** — 프롤로그 Aborted(cross-owner) 위 InsertText / DeleteBackward → NoOp, mutation 0.
  */
 class EditorEngineImplSelectionReplacementTest {
 
@@ -99,6 +99,7 @@ class EditorEngineImplSelectionReplacementTest {
         assertEquals(ExecutionOutcome.Success, result.outcome)
         assertEquals("Heorld", paragraphText(result.document, builder.paragraphIds[0]))
         assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
+        assertTrue(result.selection.isCollapsed)
         val undone = engine.execute(result.document, result.cursor, result.selection, EditorCommand.Undo)
         assertSame(builder.document, undone.document)
         assertFalse(engine.canUndo)
@@ -167,6 +168,10 @@ class EditorEngineImplSelectionReplacementTest {
         assertEquals(1, paragraphs.size)
         assertEquals("Held", paragraphs.single().plainText())
         assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
+        assertTrue(result.selection.isCollapsed)
+        val undone = engine.execute(result.document, result.cursor, result.selection, EditorCommand.Undo)
+        assertSame(builder.document, undone.document)
+        assertFalse(engine.canUndo)
     }
 
     @Test
@@ -184,6 +189,10 @@ class EditorEngineImplSelectionReplacementTest {
         assertEquals(1, paragraphs.size)
         assertEquals("Held", paragraphs.single().plainText())
         assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
+        assertTrue(result.selection.isCollapsed)
+        val undone = engine.execute(result.document, result.cursor, result.selection, EditorCommand.Undo)
+        assertSame(builder.document, undone.document)
+        assertFalse(engine.canUndo)
     }
 
     @Test
@@ -202,6 +211,10 @@ class EditorEngineImplSelectionReplacementTest {
         assertEquals("He", paragraphs[0].plainText())
         assertEquals("ld", paragraphs[1].plainText())
         assertEquals(Cursor(paragraphs[1].id, 0), result.cursor)
+        assertTrue(result.selection.isCollapsed)
+        val undone = engine.execute(result.document, result.cursor, result.selection, EditorCommand.Undo)
+        assertSame(builder.document, undone.document)
+        assertFalse(engine.canUndo)
     }
 
     // =================================================================================
@@ -435,6 +448,27 @@ class EditorEngineImplSelectionReplacementTest {
         val selection = Selection(anchor = anchor, focus = focus)
 
         val result = crossOwnerEngine.execute(builder.document, anchor, selection, EditorCommand.InsertText("X"))
+
+        assertEquals(
+            ExecutionOutcome.NoOp("DeleteSelection cross-PermanentPage selection unsupported"),
+            result.outcome
+        )
+        assertSame(builder.document, result.document)
+        assertEquals("Page one text", paragraphText(result.document, builder.paragraphIds[0]))
+        assertEquals("Page two text", paragraphText(result.document, builder.paragraphIds[1]))
+        assertFalse(crossOwnerEngine.canUndo)
+    }
+
+    @Test
+    fun `DeleteBackward over a cross-owner selection should be aborted to NoOp without deletion`() {
+        val cursorPolicy = CursorPolicy.default().copy(crossPermanentSelectionAllowed = true)
+        val crossOwnerEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, cursorPolicy = cursorPolicy)
+        val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page one text", "Page two text")
+        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 3)
+        val focus = EditorEngineFixtures.cursorAt(builder, 1, 4)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        val result = crossOwnerEngine.execute(builder.document, anchor, selection, EditorCommand.DeleteBackward)
 
         assertEquals(
             ExecutionOutcome.NoOp("DeleteSelection cross-PermanentPage selection unsupported"),

@@ -55,6 +55,9 @@ class EditorEngineImplDeleteSelectionTest {
         assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
         assertTrue(result.selection.isCollapsed)
         assertEquals(Cursor(builder.paragraphIds[0], 2), result.selection.anchor)
+        val flowChangeCall = stubLayoutEngine.applyTextFlowChangeCalls.single()
+        assertEquals(setOf(builder.permanentPageIds[0]), flowChangeCall.changedPermanentPageIds)
+        assertEquals(setOf(builder.paragraphIds[0]), flowChangeCall.invalidatedParagraphIds)
     }
 
     @Test
@@ -184,6 +187,8 @@ class EditorEngineImplDeleteSelectionTest {
         val paragraph = undone.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first.flow.paragraphs.single()
         assertEquals("Hello World", paragraph.plainText())
         assertTrue(undone.selection.isCollapsed)
+        assertEquals(cursor0, undone.cursor)
+        assertEquals(cursor0, undone.selection.anchor)
     }
 
     // =================================================================================

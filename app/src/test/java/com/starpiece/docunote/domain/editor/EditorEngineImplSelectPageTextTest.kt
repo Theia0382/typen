@@ -53,7 +53,8 @@ class EditorEngineImplSelectPageTextTest {
         stubCaretOn(builder.permanentPageIds.first())
         val cursor = EditorEngineFixtures.cursorAt(builder, 0, 2)
         val selection = Selection.collapsed(cursor)
-        val expectedRange = PageTextSelection.rangeOf(builder.document, builder.permanentPageIds.first())!!
+        // 독립 리터럴 — "Hello"(문단 0) + "World"(문단 1), 끝점은 문단 1 의 length(5).
+        val expectedRange = Selection(Cursor(builder.paragraphIds[0], 0), Cursor(builder.paragraphIds[1], 5))
 
         val result = engine.execute(builder.document, cursor, selection, EditorCommand.SelectPageText)
 
@@ -73,7 +74,8 @@ class EditorEngineImplSelectPageTextTest {
     fun `② select page text when already fully selected forward should be NoOp and preserve inputs`() {
         val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
         stubCaretOn(builder.permanentPageIds.first())
-        val range = PageTextSelection.rangeOf(builder.document, builder.permanentPageIds.first())!!
+        // 독립 리터럴 — "Hello"(문단 0) + "World"(문단 1), 끝점은 문단 1 의 length(5).
+        val range = Selection(Cursor(builder.paragraphIds[0], 0), Cursor(builder.paragraphIds[1], 5))
         val cursor = range.focus
 
         val result = engine.execute(builder.document, cursor, range, EditorCommand.SelectPageText)
@@ -91,7 +93,8 @@ class EditorEngineImplSelectPageTextTest {
     fun `② select page text when already fully selected backward should be NoOp and preserve inputs`() {
         val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
         stubCaretOn(builder.permanentPageIds.first())
-        val range = PageTextSelection.rangeOf(builder.document, builder.permanentPageIds.first())!!
+        // 독립 리터럴 — "Hello"(문단 0) + "World"(문단 1), 끝점은 문단 1 의 length(5).
+        val range = Selection(Cursor(builder.paragraphIds[0], 0), Cursor(builder.paragraphIds[1], 5))
         val backward = Selection(anchor = range.focus, focus = range.anchor)
         val cursor = backward.focus
 

@@ -90,7 +90,9 @@ internal object PageTextSelection {
         val endPara: Int
         val endChar: Int
         if (rawEndChar == 0 && rawEndPara > rawStartPara) {
-            endPara = rawEndPara - 1
+            val foldedEndPara = rawEndPara - 1
+            if (foldedEndPara !in paragraphs.indices) return null
+            endPara = foldedEndPara
             endChar = paragraphs[endPara].plainText().length
         } else {
             if (rawEndPara !in paragraphs.indices) return null
