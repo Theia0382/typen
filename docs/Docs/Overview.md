@@ -182,7 +182,7 @@ flowchart TB
 
 | 모듈 | 책임 요약 | 코드 패키지 경로 | 문서 |
 |---|---|---|---|
-| UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 | `presentation/compose`, `presentation/view`, `presentation/util` | 탭 패널 정적 구조·Editor 화면 focus 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18·§19 가, 저장 실패 스냅샷 복구의 재진입 게이트·표출 계약은 §21 이, 텍스트 선택 표면(선택 하이라이트 레이어 · 텍스트 컨텍스트 메뉴)은 §24 가 규정 — 그 외 문서 없음 |
+| UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 | `presentation/compose`, `presentation/view`, `presentation/util` | 탭 패널 정적 구조·Editor 화면 focus 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18·§19 가, 저장 실패 스냅샷 복구의 재진입 게이트·표출 계약은 §21 이, 텍스트 선택 표면(선택 하이라이트 레이어 · 텍스트 컨텍스트 메뉴)은 §24 가, IME 배치 경계와 앱 버퍼 정합(기대 에코 억제 · 모델 관측 재동기)은 §25 가 규정 — 그 외 문서 없음 |
 | 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 충돌 해소). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input` | 문서 없음 |
 | 렌더 파이프라인 | 텍스트 · 손글씨 · 도형 · 이미지의 z-order 합성, viewport / 페이지 / 문서 단위 렌더, 뷰포트 변환 소비 | `presentation/rendering` | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) |
 | Export | 문서를 PDF 로 출력 — 격리된 렌더 스택으로 화면과 시각 동등성 유지 | `domain/export`, `presentation/export` | 문서 없음 |
