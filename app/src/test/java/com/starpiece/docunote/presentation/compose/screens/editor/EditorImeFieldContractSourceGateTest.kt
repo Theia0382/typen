@@ -99,18 +99,11 @@ class EditorImeFieldContractSourceGateTest {
     }
 
     /**
-     * `value = imeCoordinator.bufferValue` 앵커에서 거슬러 올라간 `BasicTextField(` 의 여는
-     * 괄호부터, 괄호 깊이가 0 으로 돌아오는 지점까지를 잘라낸다. 고정 길이 창을 쓰면 부재
-     * 단언([imeFieldBlockOmitsKeyboardContractOverrides])이 창 밖 인자 추가를 조용히 통과시키는
-     * 창 누수형 false-green 이 된다 — 그래서 괄호 깊이 계수로 블록 전체를 정확히 잘라낸다.
-     * 추출 실패는 통과가 아니라 즉시 실패다.
-     */
-    /**
      * FG-5 — 모델 관측 재동기(D2=B) 관측 공급자 결선 pin. `ImeInputCoordinator(` 생성 블록을
      * [extractImeInputCoordinatorConstructionBlock] 로 추출해 (a) `observeModel =` 인자가
      * 존재하고 (b) 그 조립이 `editorViewModel.cursor`/`documentVersion`/`document` 를 `.value`
-     * 로 읽으며 (c) `:489-490` 근방의 `collectAsState` 지역 변수(`cursor`/`documentVersion`)를
-     * 직접 참조하지 않고(그 값은 composition 캡처라 stale 할 수 있다) (d)
+     * 로 읽으며 (c) `:489-490` 근방의 `collectAsState` 지역 변수 `cursor`/`documentVersion` 의
+     * bare 참조를 직접 하지 않고(그 값은 composition 캡처라 stale 할 수 있다) (d)
      * `CursorPrecedingText.textBefore(…)` 에 `IME_PRECEDING_TEXT_WINDOW` 를 인자로 넘기는지
      * 단언한다. 하니스는 자기 `observeModel` 을 직접 주입하므로, 이 결선이 stale 캡처로
      * 치환돼도 [com.starpiece.docunote.presentation.compose.util.ImeInputCoordinatorTest] 등
@@ -159,6 +152,18 @@ class EditorImeFieldContractSourceGateTest {
             .doesNotContainMatch("""(?<!editorViewModel\.)\bcursor\b(?!\s*=[^=])(?!\.value)""")
 
         assertWithMessage(
+            "EditorScreen 소스의 observeModel 조립이 :492 의 collectAsState 지역 변수" +
+                "(documentVersion by editorViewModel.documentVersion.collectAsState())를 직접" +
+                " 참조한다 — composition 캡처 값은 stale 할 수 있어 사용 시점 동기 pull 전제(P22)가" +
+                " 깨진다. named-argument 라벨(\"documentVersion = …\")은 제외하고 값 위치의 bare" +
+                " 참조만 잰다. 실제 블록=$block"
+        )
+            .that(block)
+            .doesNotContainMatch(
+                """(?<!editorViewModel\.)\bdocumentVersion\b(?!\s*=[^=])(?!\.value)"""
+            )
+
+        assertWithMessage(
             "EditorScreen 소스에서 CursorPrecedingText.textBefore( 호출에 IME_PRECEDING_TEXT_WINDOW" +
                 " 를 인자로 넘기는 형태를 찾지 못했다 — 상한 상수가 호출부와 어긋나면" +
                 " assessImeMappingHealth 의 창 상한 자기 계약이 무의미해진다. 실제 블록=$block"
@@ -201,9 +206,22 @@ class EditorImeFieldContractSourceGateTest {
                 " 지점을 찾지 못했다 — 괄호가 불균형이거나 파일 끝까지 블록이 닫히지 않았다"
         ).that(blockEnd).isAtLeast(0)
 
-        return editorScreenSource.substring(fieldStart, blockEnd + 1)
+        val block = editorScreenSource.substring(fieldStart, blockEnd + 1)
+        assertBlockReachesTailAnchor(
+            block = block,
+            tailAnchor = "windowChars = IME_PRECEDING_TEXT_WINDOW",
+            blockLabel = "ImeInputCoordinator( 생성"
+        )
+        return block
     }
 
+    /**
+     * `value = imeCoordinator.bufferValue` 앵커에서 거슬러 올라간 `BasicTextField(` 의 여는
+     * 괄호부터, 괄호 깊이가 0 으로 돌아오는 지점까지를 잘라낸다. 고정 길이 창을 쓰면 부재
+     * 단언([imeFieldBlockOmitsKeyboardContractOverrides])이 창 밖 인자 추가를 조용히 통과시키는
+     * 창 누수형 false-green 이 된다 — 그래서 괄호 깊이 계수로 블록 전체를 정확히 잘라낸다.
+     * 추출 실패는 통과가 아니라 즉시 실패다.
+     */
     private fun extractBasicTextFieldBlock(): String {
         val anchorIndex = editorScreenSource.indexOf("value = imeCoordinator.bufferValue")
         assertWithMessage(
@@ -239,7 +257,29 @@ class EditorImeFieldContractSourceGateTest {
                 " 찾지 못했다 — 괄호가 불균형이거나 파일 끝까지 블록이 닫히지 않았다"
         ).that(blockEnd).isAtLeast(0)
 
-        return editorScreenSource.substring(fieldStart, blockEnd + 1)
+        val block = editorScreenSource.substring(fieldStart, blockEnd + 1)
+        assertBlockReachesTailAnchor(
+            block = block,
+            tailAnchor = ".onFocusChanged",
+            blockLabel = "BasicTextField("
+        )
+        return block
+    }
+
+    /**
+     * 괄호 깊이 계수는 주석·문자열 리터럴 안의 짝 없는 `)` 를 구분하지 못해, 블록 안에 그런
+     * 문자가 하나만 섞여도 깊이가 실제보다 먼저 0 에 도달해 블록이 조기 종료(조용히 잘림)될
+     * 수 있다. 잘린 블록은 참 블록의 진짜 꼬리에 있는 내용을 담지 못하므로, [tailAnchor] 를
+     * 못 찾으면 통과가 아니라 즉시 fail 시켜 이 잘림을 표면화한다.
+     */
+    private fun assertBlockReachesTailAnchor(block: String, tailAnchor: String, blockLabel: String) {
+        assertWithMessage(
+            "EditorScreen 소스의 $blockLabel 블록이 꼬리 앵커 \"$tailAnchor\" 를 포함하지 않는다" +
+                " — 블록이 조기 종료됐을 가능성이 있다(괄호 깊이 계수기가 주석·문자열 리터럴 안의" +
+                " 짝 없는 ')' 를 구분하지 못해 조용히 잘렸을 의심). 실제 블록=$block"
+        )
+            .that(block)
+            .contains(tailAnchor)
     }
 
     private companion object {

@@ -8,8 +8,9 @@ package com.starpiece.docunote.domain.editor
  *
  * # buffering window 의미
  *
- * 사용자가 짧은 시간 안에 연속 입력하는 [EditorCommand.InsertText] / [EditorCommand.DeleteBackward]
- * 등을 단일 Undo entry 로 묶어, Undo / Redo 시 한 번의 사용자 액션 단위로 rollback 되도록 합니다.
+ * 사용자가 짧은 시간 안에 연속 입력하는 bufferable 명령([EditorCommand.InsertText] /
+ * [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward])을 단일 Undo entry 로 묶어,
+ * Undo / Redo 시 한 번의 사용자 액션 단위로 rollback 되도록 합니다.
  * window 안 연속 입력은 같은 Undo snapshot 으로 합쳐지고, window 가 만료되면 새 snapshot 이
  * UndoStack 에 push 됩니다.
  *
@@ -26,8 +27,10 @@ package com.starpiece.docunote.domain.editor
  * `data class` 의 [copy] 패턴으로 일부 필드만 변경한 새 인스턴스를 생성할 수 있습니다.
  * EditorEngineImpl 은 본 인스턴스를 read-only 로만 사용합니다.
  *
- * @property insertBufferWindowMs Insert 입력 buffering window — 연속 [EditorCommand.InsertText]
- *                                명령을 단일 Undo entry 로 묶는 시간 (ms). default 800ms.
+ * @property insertBufferWindowMs bufferable 명령([EditorCommand.InsertText] /
+ *                                [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward])의
+ *                                연속 입력을 단일 Undo entry 로 묶는 buffering window (ms).
+ *                                default 800ms.
  * @property crossPermanentSelectionAllowed cross-PermanentPage selection 허용 여부 — false 면
  *                                §6.3 의 차단 정책 적용. default false.
  *

@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * [CursorPrecedingText.textBefore] 단위 테스트 (CP-1~CP-6, Planning §2.4 / §3.2 S2).
+ * [CursorPrecedingText.textBefore] 단위 테스트 (CP-1~CP-8, Planning §2.4 / §3.2 S2).
  *
  * 전부 순수 JVM 테스트 — Android / Compose 의존 0, `EditorEngineFixtures` 의 Document
  * builder 만 사용한다.
@@ -37,6 +37,19 @@ class CursorPrecedingTextTest {
         val result = CursorPrecedingText.textBefore(fixture.document, cursor, maxChars = 8)
 
         assertEquals("ello Wor", result)
+    }
+
+    // CP-8: 3개 Run 중 커서보다 뒤쪽 run("EF")이 통째로 창 밖 — overlapEnd <= overlapStart 스킵 분기.
+    @Test
+    fun `CP-8 trailing run entirely outside window is skipped`() {
+        val fixture = EditorEngineFixtures.singleParagraphMultiRunDocument(
+            listOf("AB" to TextFormat(), "CD" to TextFormat(), "EF" to TextFormat())
+        )
+        val cursor = Cursor(fixture.paragraphIds[0], charOffset = 3)
+
+        val result = CursorPrecedingText.textBefore(fixture.document, cursor, maxChars = 3)
+
+        assertEquals("ABC", result)
     }
 
     // CP-3: 문단 선두 — 커서가 charOffset 0 이면 항상 "".
@@ -91,5 +104,18 @@ class CursorPrecedingTextTest {
         val result = CursorPrecedingText.textBefore(fixture.document, cursor, maxChars = 5)
 
         assertNull(result)
+    }
+
+    // CP-7: maxChars 가 0 이하이면 문단 중간 offset 이라도 항상 "".
+    @Test
+    fun `CP-7 non-positive maxChars always returns empty string`() {
+        val fixture = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val cursor = Cursor(fixture.paragraphIds[0], charOffset = 5)
+
+        val zeroWindow = CursorPrecedingText.textBefore(fixture.document, cursor, maxChars = 0)
+        assertEquals("maxChars = 0", "", zeroWindow)
+
+        val negativeWindow = CursorPrecedingText.textBefore(fixture.document, cursor, maxChars = -1)
+        assertEquals("maxChars = -1", "", negativeWindow)
     }
 }

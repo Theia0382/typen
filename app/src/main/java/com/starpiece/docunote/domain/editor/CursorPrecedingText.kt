@@ -24,8 +24,9 @@ import com.starpiece.docunote.domain.document.model.textLength
  *
  * # `SelectionText.extract` 와의 의미론 차이
  *
- * 선택 영역 평문 추출(`SelectionText.extract`, 존재한다면 `Paragraph.plainText()` 를 소비)은
- * 여러 문단에 걸친 선택을 `"\n"` 으로 이어 붙여 **문서 조각**을 만드는 것이 목적이라 문단
+ * 선택 영역 평문 추출(`SelectionText.extract`, `Paragraph.plainText()` 를 소비 — 본 저장소
+ * 기점에는 아직 신설되지 않은 이슈 선택 표면의 예정 심볼)은 여러 문단에 걸친 선택을
+ * `"\n"` 으로 이어 붙여 **문서 조각**을 만드는 것이 목적이라 문단
  * 경계를 넘어야 한다. 본 함수는 반대로 **단일 문단 안의 국소 창**만 필요하다 — 목적이 다르므로
  * 경계 취급이 의도적으로 갈린다. offset 을 문단 길이로 clamp 하는 하한/상한 처리(coerce)
  * 의미론은 두 구현이 동일해야 하므로, 이 조회 또는 `SelectionText.extract` 중 하나를
@@ -48,12 +49,12 @@ internal object CursorPrecedingText {
      *
      * # 해상
      *
-     * [document.findOwningPermanentPage] 로 [cursor.paragraphId] 가 속한 [PermanentPage] 와
+     * [Document.findOwningPermanentPage] 로 [Cursor.paragraphId] 가 속한 [PermanentPage] 와
      * 그 안 문단 index 를 해상한다. 해상에 실패하면(문단이 Document 안에 없음) `null` 을
      * 반환한다 — 이 `null` 은 "빈 문자열" 로 축소되지 않는다(호출자는 이 구분으로 커서 미해상
      * 사실 자체를 판별한다).
      *
-     * [cursor.charOffset] 이 문단 길이를 넘으면 문단 길이로 clamp 한다(초과 offset 자체는
+     * [Cursor.charOffset] 이 문단 길이를 넘으면 문단 길이로 clamp 한다(초과 offset 자체는
      * [Cursor] 의 invariant 가 막지 않는다 — 이 함수가 방어적으로 처리한다).
      *
      * @param document 조회 대상 [Document].

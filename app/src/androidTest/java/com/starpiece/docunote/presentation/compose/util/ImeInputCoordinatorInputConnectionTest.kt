@@ -66,9 +66,10 @@ import org.junit.runner.RunWith
  *
  * DevContainer 는 연결된 디바이스/에뮬레이터가 없어 instrumented 실행이 불가하다. 본 하니스는
  * **androidTest 컴파일 게이트**로 건전성을 확인하고, 실 실행은 device/CI 확보 시점의 실기기 manual
- * 게이트(M-1~M-6)로 이연한다. 이 프로젝트 최초의 IME 관련 androidTest 다 — 기존
- * `EditorImeFocusOwnershipTest.kt` 는 `androidTest` 가 아니라 `src/test` 의 Robolectric 노드
- * 테스트라 실 `InputConnection` 을 구동하지 않는다.
+ * 게이트로 이연한다 — IC-1/IC-2 는 214 계보의 M-1~M-6, 이번에 신설된 IC-3~IC-7 은 M-IC 다. 이
+ * 프로젝트 최초의 IME 관련 androidTest 다 — 기존 `EditorImeFocusOwnershipTest.kt` 는
+ * `androidTest` 가 아니라 `src/test` 의 Robolectric 노드 테스트라 실 `InputConnection` 을
+ * 구동하지 않는다.
  *
  * # 재현 범위와 한계
  *
@@ -274,21 +275,28 @@ class ImeInputCoordinatorInputConnectionTest {
     }
 
     /**
-     * IC-3 — **관측 순서(키 선행)**. 재현하는 interleave: `begin → setComposingText →
-     * finishComposingText → sendKeyEvent(ENTER DOWN/UP)` 를 한 `runOnUiThread` 블록에 넣고
-     * 메인 루퍼를 한 번 소진시킨 뒤, `endBatchEdit` 를 별도 블록에서 호출한다 — 키 메시지가 배치
-     * flush 보다 먼저 처리되는 관측 조건(Investigation 03 §3.1)이며, `handleEditorPreviewKey` 의
-     * Enter 라우팅(finalize → `InsertParagraphBreak` dispatch → reset)이 실 `InputConnection`
-     * 을 관통해 뒤이은 배치 flush 에코를 억제한다.
+     * IC-3 — **관측 순서(키 선행)**. `RecordingInputConnection` 은 `setComposingText`/
+     * `finishComposingText` 를 배치 안에서 버퍼링해 `endBatchEdit` 이 batch depth 0 에 도달할
+     * 때만 `onValueChange` 로 flush 한다 — 배치 **안에서** 조합을 열면 coordinator 가 그 조합을
+     * 전혀 관측하지 못한 채 Enter 가 먼저 라우팅돼 `finalizeComposingIfActive` 가 no-op 이
+     * 되므로, 조합은 배치 **밖에서** 먼저 연다: `setComposingText` 단독 호출 + `waitForIdle` 로
+     * flush 시켜 coordinator 가 실제로 composing 상태("안녕하세요")를 추적하게 한 뒤,
+     * `begin → finishComposingText → sendKeyEvent(ENTER DOWN/UP)` 를 한 블록에 묶고 메인
+     * 루퍼를 한 번 소진시킨다 — 이 시점에 coordinator 가 여전히 composing 으로 추적 중인 버퍼
+     * 위에서 Enter 라우팅(`finalizeComposingIfActive` 의 text 보존 close → `InsertParagraphBreak`
+     * dispatch → `resetBuffer` 의 무장)이 관통하고, `endBatchEdit` 은 별도 블록에서 뒤늦게
+     * flush 된다.
      */
     @Test
     fun ic3_keyPrecedingBatchFlush_enterRoutingSuppressesEchoAfterSeparateEndBatchEdit() {
         composeAndFocus()
         val inputConnection = obtainRealInputConnection()
 
+        composeTestRule.runOnUiThread { inputConnection.setComposingText("안녕하세요", 1) }
+        composeTestRule.waitForIdle()
+
         composeTestRule.runOnUiThread {
             inputConnection.beginBatchEdit()
-            inputConnection.setComposingText("안녕하세요", 1)
             inputConnection.finishComposingText()
             inputConnection.sendEnterKeyEvent()
         }
@@ -298,6 +306,7 @@ class ImeInputCoordinatorInputConnectionTest {
         composeTestRule.waitForIdle()
 
         assertThat(paragraphTexts()).containsExactly("안녕하세요", "").inOrder()
+        assertThat(coordinator.bufferValue.text).isEmpty()
     }
 
     /**
@@ -305,10 +314,15 @@ class ImeInputCoordinatorInputConnectionTest {
      * setComposingText → finishComposingText → sendKeyEvent(ENTER DOWN/UP) → endBatchEdit`
      * 다섯 호출을 **한 블록**에 몰아 넣는다 — `sendKeyEvent` 는 대상 View 로의 메시지 재게시라
      * 같은 동기 블록 안의 `endBatchEdit` flush 가 먼저 적용되고, 큐에 남은 키 메시지는 이어지는
-     * `waitForIdle` 에서야 처리된다.
+     * `waitForIdle` 에서야 처리된다. 이 순서에서는 배치 전체(조합 시작~완료)가 **단일**
+     * `onValueChange` 로 접혀 도착한다 — coordinator 는 이미 완결된 값("안녕하세요",
+     * composition=null)을 한 번에 보므로 composing 을 추적한 적이 없고, 뒤이어 처리되는 Enter
+     * 의 `finalizeComposingIfActive` 는 no-op 이다(억제할 에코 자체가 없다 — `resetBuffer` 도
+     * 무장하지 않는다). 이 케이스가 고정하는 것은 "N21 순서에서도 문단 분리 자체는 정상
+     * 진행된다" 는 사실이지 에코 억제가 아니다.
      */
     @Test
-    fun ic4_flushPrecedingKey_n21_enterRoutingStillSuppressesEcho() {
+    fun ic4_flushPrecedingKey_n21_enterRoutingSplitsParagraphWithoutEchoToSuppress() {
         composeAndFocus()
         val inputConnection = obtainRealInputConnection()
 
@@ -322,32 +336,15 @@ class ImeInputCoordinatorInputConnectionTest {
         composeTestRule.waitForIdle()
 
         assertThat(paragraphTexts()).containsExactly("안녕하세요", "").inOrder()
+        assertThat(coordinator.bufferValue.text).isEmpty()
     }
 
-    /**
-     * IC-5 — **N13**(recomposition 이 flush 를 앞선다). 재현하는 interleave: `sendKeyEvent` 뒤
-     * `waitForIdle`(프레임 소진 — 키 라우팅 처리 + recomposition)을 명시적으로 끼워 넣은 뒤에야
-     * `endBatchEdit` 을 별도 블록에서 호출한다 — reset 이 이미 버퍼를 비운 뒤 도착하는 배치 flush
-     * 는 항등(diff 없음)으로 흡수된다.
-     */
-    @Test
-    fun ic5_recompositionPrecedingFlush_n13_resetAbsorbsLateEndBatchEdit() {
-        composeAndFocus()
-        val inputConnection = obtainRealInputConnection()
-
-        composeTestRule.runOnUiThread {
-            inputConnection.beginBatchEdit()
-            inputConnection.setComposingText("안녕하세요", 1)
-            inputConnection.finishComposingText()
-            inputConnection.sendEnterKeyEvent()
-        }
-        composeTestRule.waitForIdle()
-
-        composeTestRule.runOnUiThread { inputConnection.endBatchEdit() }
-        composeTestRule.waitForIdle()
-
-        assertThat(paragraphTexts()).containsExactly("안녕하세요", "").inOrder()
-    }
+    // IC-5 — N13(recomposition 이 flush 를 앞선다)는 이 하니스에서 폐지됐다. IC-3 재구성 전 원본은
+    // IC-3 과 바이트 동일한 본문이라 N13/N21 구분 축이 소실돼 있었고, 실 InputConnection 배치
+    // 타이밍만으로 recomposition 선행 순서를 안정적으로 강제할 신뢰 가능한 수단이 없다(디바이스
+    // 스케줄러 의존). N13 커버리지는 JVM 결정론적 하니스인
+    // `ImeInputCoordinatorEchoSuppressionTest` 의 `EC-5`(reset 뒤 빈 값 선행 도착이 토큰을 자연
+    // 무효화한다)가 담당한다.
 
     /**
      * IC-6 — **Gboard 형**. 재현하는 interleave: `setComposingText → finishComposingText` 로
@@ -381,6 +378,11 @@ class ImeInputCoordinatorInputConnectionTest {
      * 켠다 (2) `imeOptions` 가 `IME_FLAG_NO_ENTER_ACTION` 비트를 켠다 (3) `imeOptions` 의 액션
      * 마스크가 `IME_ACTION_UNSPECIFIED` 다 — 액션 채널이 결선되지 않은 기본값 계약(P20)의
      * 층2(디바이스 실행) 가드.
+     *
+     * 이 케이스는 [composeAndFocus] 가 조립하는 하니스 자체의 invisible `BasicTextField` 가
+     * 채운 `EditorInfo` 로 플랫폼 기본값 계약을 디바이스에서 고정한다 — `EditorScreen` 의 production
+     * IME 필드가 `keyboardOptions` 등 계약 override 인자를 두지 않는지는 이 케이스가 아니라 층1
+     * 소스 게이트(`EditorImeFieldContractSourceGateTest` 의 FG-1~FG-4)가 고정한다.
      */
     @Test
     fun ic7_onCreateInputConnection_fillsMultilineNoEnterActionUnspecifiedActionContract() {
