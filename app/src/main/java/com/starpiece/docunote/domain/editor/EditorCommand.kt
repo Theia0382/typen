@@ -173,6 +173,34 @@ sealed interface EditorCommand {
     data object CollapseSelection : EditorCommand
 
     /**
+     * 현재 selection 범위 삭제 — Document 갱신 + reflow.
+     *
+     * collapsed selection 이면 no-op. anchor / focus 를 Document 순서로 정렬한 뒤 그 범위의
+     * 텍스트를 삭제하고, 커서는 범위 시작 위치(= 접합점)로 이동해 collapse 됩니다.
+     * cross-PermanentPage selection 은 지원하지 않는(코어가 owner 한 곳의 flow 만 다루는)
+     * 연산이라 no-op 으로 강등됩니다.
+     *
+     * 비-collapsed selection 위 [InsertText] / [DeleteBackward] / [DeleteForward] /
+     * [InsertParagraphBreak] dispatch 시 `execute` 의 공통 프롤로그가 본 명령과 동등한 삭제를
+     * 먼저 수행한 뒤 본 동작을 잇습니다 (editor Spec §4.1.4 · §4.2.4).
+     *
+     * editor Spec §4.2.4.
+     */
+    data object DeleteSelection : EditorCommand
+
+    /**
+     * 표시 페이지 텍스트 전체 선택 — 무인자.
+     *
+     * 대상은 선택 시작점(collapsed 면 커서)의 표시 페이지입니다. 성공 시 selection 은 그
+     * 페이지 텍스트 전체 범위(문단 break 는 범위 밖)로 설정되고 커서는 범위 끝(focus)에
+     * 놓입니다. 대상 페이지에 선택할 텍스트가 없거나 이미 전부 선택돼 있으면 no-op(document /
+     * cursor / selection 모두 입력 그대로 보존).
+     *
+     * editor Spec §24.8.
+     */
+    data object SelectPageText : EditorCommand
+
+    /**
      * overlay 추가 — EphemeralPage 격상 트리거 가능.
      *
      * [target] 이 가리키는 Page 에 [element] 를 추가합니다. 대상이 EphemeralPage 라면

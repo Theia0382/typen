@@ -112,6 +112,9 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *   - §24.2 [extractSelectedText] — [SelectionText] 위임 선택 plain text 추출.
  *   - §24.5 [executeCollapseSelection] — selection 을 collapsed cursor 로 되돌림 (context menu
  *     dismiss 등).
+ *   - §24.8 [executeSelectPageText] — 표시 페이지 텍스트 전체 선택. 대상 페이지 범위 산출은
+ *     [resolvePageTextRange] → [PageTextSelection.rangeOf] 위임, 활성 술어([canSelectPageText])
+ *     와 같은 합성을 공유.
  *
  * spec §8.1 + §4.1 변형:
  *   - §8.1 [executeInsertNewPageAfter] — anchor 페이지 직후에 빈 PermanentPage 삽입.
@@ -292,6 +295,10 @@ class EditorEngineImpl(
                 executeSelectWordAt(document, cursor, selection, command.pageId, command.pointPageLocal)
             EditorCommand.CollapseSelection ->
                 executeCollapseSelection(document, cursor, selection)
+            EditorCommand.DeleteSelection ->
+                executeDeleteSelection(document, cursor, selection)
+            EditorCommand.SelectPageText ->
+                executeSelectPageText(document, cursor, selection)
 
             is EditorCommand.InsertNewPageAfter ->
                 executeInsertNewPageAfter(document, cursor, selection, command.anchorPageId)
@@ -495,7 +502,8 @@ class EditorEngineImpl(
             is EditorCommand.MoveCursor,
             is EditorCommand.ExtendSelection,
             is EditorCommand.SelectWordAt,
-            EditorCommand.CollapseSelection -> return false
+            EditorCommand.CollapseSelection,
+            EditorCommand.SelectPageText -> return false
             else -> Unit
         }
 
@@ -550,6 +558,7 @@ class EditorEngineImpl(
         EditorCommand.SplitPageAtCursor -> false
         is EditorCommand.MergeAdjacentPages -> false
         EditorCommand.DeletePage -> false
+        EditorCommand.DeleteSelection -> false
 
         // push 대상 아님 — shouldRecordUndo 에서 걸러지므로 도달하지 않음. 방어적 false.
         EditorCommand.Undo -> false
@@ -559,6 +568,7 @@ class EditorEngineImpl(
         is EditorCommand.ExtendSelection -> false
         is EditorCommand.SelectWordAt -> false
         EditorCommand.CollapseSelection -> false
+        EditorCommand.SelectPageText -> false
     }
 
     // =================================================================================
@@ -675,6 +685,88 @@ class EditorEngineImpl(
             outcome = ExecutionOutcome.Success
         )
     }
+
+    /**
+     * editor Spec §4.2.4 — 현재 selection 범위 삭제.
+     *
+     * collapsed selection · 어느 끝점이든 미해상 · cross-PermanentPage · offset 상한 초과는
+     * 모두 [ExecutionOutcome.NoOp] 로 강등한다. 성공 시 커서는 접합점(= 정렬된 시작 문단 id /
+     * 시작 offset — head 승계, [deleteFlowCharRange] 와 동형)에 놓이고 selection 은 그
+     * 지점에서 collapse 된다.
+     *
+     * 끝점 해상은 [orderSelectionEndpoints] 의 non-null 반환에 기대지 않고 본 함수가 각각
+     * [findOwningPermanentPage] 로 명시 검사한다 — 정렬 helper 의 동일 문단 단축 갈래는 owner
+     * 해상을 하지 않고도 non-null 을 돌리므로, 그 값을 그대로 `!!` 하면 파괴 연산이 dispatch
+     * 코루틴으로 NPE 를 새게 한다.
+     */
+    private fun executeDeleteSelection(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection
+    ): EditorResult {
+        if (selection.isCollapsed) {
+            return noOpResult(document, cursor, selection, "DeleteSelection with collapsed selection")
+        }
+        val ordered = orderSelectionEndpoints(document, selection)
+            ?: return degradeCursorUnresolvable(document, cursor, selection, selection.anchor.paragraphId, "DeleteSelection")
+        val (start, end) = ordered
+        val (startOwner, startIndex) = document.findOwningPermanentPage(start.paragraphId)
+            ?: return degradeCursorUnresolvable(document, cursor, selection, start.paragraphId, "DeleteSelection")
+        val (endOwner, endIndex) = document.findOwningPermanentPage(end.paragraphId)
+            ?: return degradeCursorUnresolvable(document, cursor, selection, end.paragraphId, "DeleteSelection")
+        if (startOwner.id != endOwner.id) {
+            return noOpResult(document, cursor, selection, "DeleteSelection cross-PermanentPage selection unsupported")
+        }
+        val startLength = startOwner.flow.paragraphs[startIndex].plainText().length
+        val endLength = startOwner.flow.paragraphs[endIndex].plainText().length
+        if (start.charOffset !in 0..startLength || end.charOffset !in 0..endLength) {
+            return noOpResult(document, cursor, selection, "DeleteSelection offset out of paragraph range")
+        }
+        // STUB — 삭제 본체(deleteFlowCharRange + reflow) 미구현.
+        return noOpResult(document, cursor, selection, "DeleteSelection not yet implemented")
+    }
+
+    /**
+     * editor Spec §24.8 — anchor point(collapsed 면 [cursor], 아니면 정렬 start)의 표시 페이지
+     * 텍스트 범위. 해상 실패 · 텍스트 없음이면 `null`.
+     *
+     * [executeSelectPageText] 와 [canSelectPageText] 의 유일 합성 지점이다 — 같은 합성을 다른
+     * 곳에서 다시 조립하지 않는다.
+     */
+    private fun resolvePageTextRange(document: Document, cursor: Cursor, selection: Selection): Selection? {
+        val point = PageTextSelection.anchorPoint(document, cursor, selection)
+        val pageId = layoutEngine.resolveCaretPosition(document, point.paragraphId, point.charOffset)?.pageId
+            ?: return null
+        return PageTextSelection.rangeOf(document, pageId)
+    }
+
+    /**
+     * editor Spec §24.8 — 표시 페이지 텍스트 전체 선택 본문.
+     *
+     * 대상 페이지에 선택할 텍스트가 없거나(범위 해상 실패) 이미 전부 선택돼 있으면
+     * [ExecutionOutcome.NoOp] — document / cursor / selection 모두 입력 그대로 보존한다.
+     * 성공 시 selection 은 산출된 범위(anchor = 시작, focus = 끝) 그대로이고 커서는 focus 에
+     * 놓인다([executeSelectWordAt] / [executeExtendSelection] 과 같은 처분).
+     */
+    private fun executeSelectPageText(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection
+    ): EditorResult {
+        val range = resolvePageTextRange(document, cursor, selection)
+            ?: return noOpResult(document, cursor, selection, "SelectPageText no selectable text on display page")
+        if (PageTextSelection.isFullySelected(document, selection, range)) {
+            return noOpResult(document, cursor, selection, "SelectPageText already fully selected")
+        }
+        return EditorResult(
+            document = document,
+            cursor = range.focus,
+            selection = range,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    // STUB — canSelectPageText override 미작성. EditorEngine 인터페이스 default body(false) 사용.
 
     /**
      * editor Spec §24.2 / §13.1 — selection 범위의 plain text 추출.
@@ -845,6 +937,26 @@ class EditorEngineImpl(
             outcome = ExecutionOutcome.NoOp("cursor-paragraph-unresolvable(${unresolvedParagraphId.raw})")
         )
     }
+
+    /**
+     * [document] / [cursor] / [selection] 을 입력 그대로 보존한 [ExecutionOutcome.NoOp] 결과
+     * 구성 축약 — 신규 실행부([executeDeleteSelection] / [executeSelectPageText])의 NoOp 강등
+     * 반복을 줄인다.
+     *
+     * 기존 실행부 각지의 인라인 `EditorResult(..., ExecutionOutcome.NoOp(...))` 구성은
+     * 파일 전역 churn 이라 본 헬퍼로 일괄 치환하지 않는다 — 신규 코드만 사용한다.
+     */
+    private fun noOpResult(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        reason: String
+    ): EditorResult = EditorResult(
+        document = document,
+        cursor = cursor,
+        selection = selection,
+        outcome = ExecutionOutcome.NoOp(reason)
+    )
 
     // =================================================================================
     // §4.1 — InsertText
@@ -4076,8 +4188,13 @@ class EditorEngineImpl(
     /**
      * selection 의 anchor / focus 를 Document 의 paragraph 순서로 정렬 — 작은 쪽이 start.
      *
-     * 동일 paragraph 면 charOffset 비교, 다른 paragraph 면 owner PermanentPage 의 paragraph
-     * index 비교. anchor / focus 중 하나라도 어느 PermanentPage 에도 해상되지 않으면 `null` —
+     * 동일 paragraph 면 charOffset 비교(단축 갈래 — owner 해상을 하지 않고도 non-null 을
+     * 반환하므로, 파괴 연산 호출자는 이 non-null 을 owner 해상 보장으로 여기지 말고 각자
+     * [com.starpiece.docunote.domain.document.findOwningPermanentPage] 로 명시 재검사해야
+     * 한다). 다른 paragraph 면 [absoluteParagraphIndex] 로 anchor / focus 각각의 Document
+     * 전역 paragraph index 를 구해 어느 한쪽이라도 `null`(어느 PermanentPage 에도 미해상)이면
+     * `null` 을 전파하고, 아니면 [orderSelectionByDocumentPosition] 에 위임한다 — 정렬 산식을
+     * 그 함수와 이중 정의하지 않는다(SSoT). anchor / focus 중 하나라도 미해상이면 `null` —
      * 정렬 helper 는 명령 결과를 모르므로(SRP), 강등은 호출자가 [degradeCursorUnresolvable]
      * 로 수행한다 (ADR-0031 규정 4 전반부).
      */
@@ -4093,17 +4210,14 @@ class EditorEngineImpl(
             }
         }
 
-        val anchorLookup = document.findOwningPermanentPage(selection.anchor.paragraphId)
-            ?: return null
-        val focusLookup = document.findOwningPermanentPage(selection.focus.paragraphId)
-            ?: return null
-
-        // cross-PermanentPage 의 경우 호출자가 사전 차단 — 본 helper 도달 시점에는 단일 PermanentPage 가정.
-        return if (anchorLookup.second <= focusLookup.second) {
-            selection.anchor to selection.focus
-        } else {
-            selection.focus to selection.anchor
+        if (absoluteParagraphIndex(document, selection.anchor.paragraphId) == null ||
+            absoluteParagraphIndex(document, selection.focus.paragraphId) == null
+        ) {
+            return null
         }
+
+        val ordered = orderSelectionByDocumentPosition(document, selection)
+        return ordered.start to ordered.end
     }
 
     /**

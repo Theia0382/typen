@@ -294,4 +294,16 @@ interface EditorEngine {
      * @param layoutEngine 새로 채택된 [LayoutEngine] 인스턴스.
      */
     fun rebindLayoutEngine(layoutEngine: LayoutEngine)
+
+    /**
+     * 표시 페이지 텍스트 전체 선택 가능 여부 — [EditorCommand.SelectPageText] 의 no-op 판정과
+     * 여집합인 활성 술어 단일 정의.
+     *
+     * [document] / [cursor] / [selection] 으로부터 대상 표시 페이지의 문자 범위를 산출해,
+     * 그 범위가 존재하고 아직 전부 선택돼 있지 않으면 true 를 반환합니다.
+     *
+     * default implementation 은 false — 기존 fake / mockk 테스트 호환 ([canUndo] / [canRedo] 와
+     * 같은 근거).
+     */
+    fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean = false
 }
