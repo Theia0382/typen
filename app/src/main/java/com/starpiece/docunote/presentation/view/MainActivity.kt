@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -27,6 +28,7 @@ import com.starpiece.docunote.presentation.compose.navigation.AppNavHost
 import com.starpiece.docunote.presentation.compose.screens.editor.LocalTextClipboardHost
 import com.starpiece.docunote.presentation.compose.screens.editor.TextClipboardHost
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.util.normalizeClipboardLineBreaks
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -169,15 +171,52 @@ class MainActivity : ComponentActivity() {
 
     // Cut/Copy/Paste/Delete clipboard 결선.
     //
-    // Copy 는 [EditorViewModel.selectedText] (domain 순수 추출)로 얻은 텍스트를 시스템
-    // 클립보드에 쓴다. Cut/Delete 는 선택 범위 삭제가 아직 결선되지 않아
-    // [EditorCommand.DeleteBackward] 로 단순화한 상태를 유지한다(범위 삭제는 별도 이슈 소관).
+    // Copy/Cut 은 [EditorViewModel.selectedText] (domain 순수 추출)로 얻은 텍스트를
+    // [clipboardWriter] 로 시스템 클립보드에 쓴다. Cut/Delete 는 [EditorCommand.DeleteSelection]
+    // 을 dispatch해 선택 범위를 삭제한다(editor Spec §4.2.4 — 단일 transaction, reflow 포함).
+    // Paste 는 클립보드 개행을 [normalizeClipboardLineBreaks] 로 도메인 개행(`\n` 단일)으로
+    // 정규화한 뒤 [EditorCommand.InsertText] 로 dispatch한다.
 
-    /** Cut — Selection 영역 삭제 (범위 삭제 결선 전까지 [EditorCommand.DeleteBackward] 로 단순화). */
+    /**
+     * 클립보드 plain text 쓰기 — 성공은 예외 미발생을 뜻한다.
+     *
+     * `internal fun interface` + `@VisibleForTesting internal var` 로 두어 테스트가 쓰기
+     * 실패 경로(예외 시나리오)를 주입할 수 있는 seam 을 제공한다.
+     */
+    internal fun interface PlainTextClipboardWriter {
+        fun write(text: String): Boolean
+    }
+
+    @VisibleForTesting
+    internal var clipboardWriter: PlainTextClipboardWriter = PlainTextClipboardWriter { text ->
+        try {
+            getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("Docunote", text))
+            true
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "clipboard write failed", e)
+            false
+        }
+    }
+
+    /**
+     * Cut — 선택 텍스트를 클립보드에 쓴 뒤 [EditorCommand.DeleteSelection] 을 dispatch한다.
+     *
+     * 순서(쓰기 → dispatch)가 AC2 의 원자성 근거다 — 쓰기가 실패하면 삭제를 생략해
+     * "클립보드는 비어 있는데 원문이 삭제됨" 을 막는다. 반대 방향(쓰기는 성공했는데
+     * `DeleteSelection` 이 강등돼 삭제가 일어나지 않는 경우)은 도달 조건이 해상 불가
+     * selection 뿐이라 실사용 노출이 없고 클립보드 내용이 그대로 유지되므로 수용한다.
+     */
     internal fun handleCutFromHost(editorViewModel: EditorViewModel) {
-        editorViewModel.dispatch(EditorCommand.DeleteBackward)
+        val text = editorViewModel.selectedText()
+        if (text.isEmpty()) return
+        if (!clipboardWriter.write(text)) return
+        editorViewModel.dispatch(EditorCommand.DeleteSelection)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, "잘라내기 완료", Toast.LENGTH_SHORT).show()
+        }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Cut dispatched — 범위 삭제 결선은 향후 영역")
+            Log.d(TAG, "Text cut to clipboard: $text")
         }
     }
 
@@ -190,8 +229,7 @@ class MainActivity : ComponentActivity() {
     internal fun handleCopyFromHost(editorViewModel: EditorViewModel) {
         val text = editorViewModel.selectedText()
         if (text.isEmpty()) return
-        val clipboardManager = getSystemService(ClipboardManager::class.java)
-        clipboardManager.setPrimaryClip(ClipData.newPlainText("Docunote", text))
+        if (!clipboardWriter.write(text)) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             Toast.makeText(this, "복사 완료", Toast.LENGTH_SHORT).show()
         }
@@ -200,14 +238,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Paste — Clipboard 텍스트를 현재 위치에 [EditorCommand.InsertText] 로 dispatch. */
+    /**
+     * Paste — Clipboard 텍스트를 [normalizeClipboardLineBreaks] 로 정규화한 뒤 현재 위치에
+     * [EditorCommand.InsertText] 로 dispatch한다. 선택이 활성이면 프롤로그가 선택을 대체한다
+     * (editor Spec §4.1.4).
+     */
     internal fun handlePasteFromHost(editorViewModel: EditorViewModel) {
         val clipboardManager = getSystemService(ClipboardManager::class.java)
         val clipData = clipboardManager.primaryClip
         if (clipData != null && clipData.itemCount > 0) {
             val text = clipData.getItemAt(0).text?.toString()
             if (!text.isNullOrEmpty()) {
-                editorViewModel.dispatch(EditorCommand.InsertText(text))
+                editorViewModel.dispatch(EditorCommand.InsertText(normalizeClipboardLineBreaks(text)))
                 Toast.makeText(this, "붙여넣기 완료", Toast.LENGTH_SHORT).show()
                 if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Text pasted from clipboard: $text")
@@ -242,12 +284,14 @@ class MainActivity : ComponentActivity() {
                 description?.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) == true)
     }
 
-    /** Delete — Selection 영역 삭제 ([EditorCommand.DeleteBackward] dispatch). */
+    /**
+     * Delete — [EditorCommand.DeleteSelection] dispatch. Toast 없음 — 하이라이트 소멸이
+     * 곧 삭제 완료의 시각 피드백이라 별도 안내가 불필요하다.
+     */
     internal fun handleDeleteFromHost(editorViewModel: EditorViewModel) {
-        editorViewModel.dispatch(EditorCommand.DeleteBackward)
-        Toast.makeText(this, "삭제됨", Toast.LENGTH_SHORT).show()
+        editorViewModel.dispatch(EditorCommand.DeleteSelection)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Selection deleted via EditorCommand.DeleteBackward")
+            Log.d(TAG, "Selection deleted via EditorCommand.DeleteSelection")
         }
     }
 
