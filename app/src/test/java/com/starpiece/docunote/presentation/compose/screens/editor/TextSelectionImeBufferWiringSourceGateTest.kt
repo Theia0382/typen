@@ -1,0 +1,197 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import com.google.common.truth.Truth.assertWithMessage
+import org.junit.Test
+import java.io.File
+
+/**
+ * IME buffer 불변식(`EditorInputLayer` → `EditorCanvas` → `EditorScreen`)의 **결선 물리 보증**
+ * 소스 드리프트 게이트다.
+ *
+ * # 왜 소스 텍스트 게이트인가
+ *
+ * `EditorScreen` 은 `TextLongPress`(`SelectWordAt` dispatch) 직전 `onTextSelectionDispatching`
+ * 에서 진행 중인 IME composing 을 finalize 하고, 직후 `onTextSelectionDispatched` 에서
+ * `ImeInputCoordinator` buffer 를 reset 한다 — 비-collapsed selection 이 살아 있는 동안 IME
+ * buffer 가 항상 빈 값이라는 불변식(선택 위 diff 는 `InsertText`/`NoChange` 뿐, `Replace` 과잉
+ * 삭제 불성립)의 물리적 보증책이다. `EditorInputLayer.executeActions(` 호출부는 3곳(PointerDown ·
+ * long-press Timeout · `pumpLoop` 내부)이 있고, 그중 둘은 리터럴 `{}` 를 넘겨 이 보증이 조용히
+ * 빠질 수 있었다 — 지금은 `TextLongPress` 가 Timeout 에서만 산출되지만, 엔진 변경으로 다른
+ * 단계에서 산출되는 순간 그 훅은 아무 것도 하지 않게 된다. 이 훅 배선은 값·동작을 재는 행위
+ * 테스트가 없다(순수 lambda 전달이라 값이라 부를 것이 없다) — 결선 자체가 유일한 관측 대상이므로
+ * 소스 텍스트의 구조적 정규식으로 닫는다.
+ *
+ * # 오라클 성격
+ *
+ * denylist 가 아니라 **계수 동등·존재 형태의 구조적 family** 다 — `executeActions(` 호출부
+ * 앵커(들여쓰기 후 단독 개행, 선언부 `private fun executeActions(` 는 별도 형태라 자연히
+ * 제외)를 정확히 3건 잡고, 그 각 호출 블록(닫는 괄호까지 백레퍼런스로 앵커) 안에 실 훅 전달이
+ * 있는지를 **호출부에 결속해** 검사한다 — 파일 전체의 리터럴 총계가 아니라 앵커에 결속한 이유는
+ * `pumpLoop` 자신도 `executeActions` 호출자 3곳 중 하나로부터 같은 이름으로 두 훅을 전달받아
+ * 자기 3개 호출부(`ZoomPan` 직행 · `FirstDeadlineBounded` · `SecondUnbounded`)로 넘기는 것이
+ * 정상 구조이고, 그 파생 전달까지 file-wide 리터럴 계수에 합산하면 "훅이 실 배선인가" 라는
+ * 원 질문과 무관한 자리 수 변화(`pumpLoop` 내부 리팩터링)에도 게이트가 흔들린다. 표현을 바꾼
+ * 결선 누락(다른 변수·리터럴 재도입)은 이 앵커-결속 매칭 실패로 여전히 드러난다.
+ */
+class TextSelectionImeBufferWiringSourceGateTest {
+
+    private val editorInputLayerSource: String by lazy { File(EDITOR_INPUT_LAYER_SOURCE_PATH).readText() }
+    private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
+    private val editorCanvasSource: String by lazy { File(EDITOR_CANVAS_SOURCE_PATH).readText() }
+
+    /** ⓐ `EditorInputLayer.kt` 에 리터럴 `onTextSelectionDispatch(ing|ed) = {}` 가 0 건이다. */
+    @Test
+    fun editorInputLayerCarriesNoLiteralEmptyTextSelectionHooks() {
+        val literalHits = EMPTY_HOOK_LITERAL_REGEX.findAll(editorInputLayerSource).toList()
+        assertWithMessage(
+            "EditorInputLayer.kt 에서 onTextSelectionDispatch(ing|ed) = {} 리터럴이 " +
+                "${literalHits.size}건 발견됐다(0건이어야 한다) — 발견 위치: " +
+                literalHits.joinToString { it.value } +
+                " — executeActions 호출부가 IME buffer 불변식 훅을 실제로 전달하지 않고 no-op 을" +
+                " 넘기면, TextLongPress 산출 지점이 옮겨질 때 finalize·reset 이 조용히 빠진다"
+        ).that(literalHits).isEmpty()
+    }
+
+    /** ⓑ-1 `executeActions(` 호출부(들여쓰기 후 단독 개행) 앵커가 정확히 3건이고, 선언부는 별도로 1건이다. */
+    @Test
+    fun executeActionsHasExactlyThreeCallSitesAndOneDeclaration() {
+        val callSiteCount = EXECUTE_ACTIONS_CALL_SITE_ANCHOR_REGEX.findAll(editorInputLayerSource).count()
+        assertWithMessage(
+            "EditorInputLayer.kt 에서 executeActions( 호출부 앵커(들여쓰기 후 단독 개행) 수가" +
+                " $callSiteCount 건이다(3건이어야 한다 — PointerDown · long-press Timeout ·" +
+                " pumpLoop 내부) — 호출부가 늘거나 줄면 아래 ⓑ-2 훅 배선 검사가 커버하는 범위도" +
+                " 함께 어긋난다"
+        ).that(callSiteCount).isEqualTo(3)
+
+        val declarationCount = EXECUTE_ACTIONS_DECLARATION_ANCHOR_REGEX.findAll(editorInputLayerSource).count()
+        assertWithMessage(
+            "EditorInputLayer.kt 에서 private fun executeActions( 선언부 수가 $declarationCount" +
+                " 건이다(1건이어야 한다) — 단순 executeActions\\( 계수는 선언부를 포함해 4 이므로" +
+                " 호출부 전용 앵커와 계수가 자연히 다르다는 전제가 이 단정으로 성립한다"
+        ).that(declarationCount).isEqualTo(1)
+    }
+
+    /**
+     * ⓑ-2 `executeActions(` 호출 블록 3건 전부가 그 인자 목록 안에서 실 훅
+     * (`onTextSelectionDispatching = onTextSelectionDispatching,` ·
+     * `onTextSelectionDispatched = onTextSelectionDispatched,`)을 전달한다.
+     *
+     * 호출 블록은 호출부 들여쓰기를 백레퍼런스로 삼아 여는 괄호부터 같은 들여쓰기의 닫는 괄호
+     * 까지로 앵커한다(선례 `EditorComposingFinalizeWiringSourceGateTest` 의 생성자 블록 추출과
+     * 동형) — 인자 순서·다른 인자의 증감에 무관하게 "이 호출이 실제로 두 훅을 전달하는가" 만
+     * 잰다.
+     */
+    @Test
+    fun everyExecuteActionsCallSiteForwardsTheRealTextSelectionHooks() {
+        val blocks = EXECUTE_ACTIONS_CALL_BLOCK_REGEX.findAll(editorInputLayerSource).toList()
+        assertWithMessage(
+            "EditorInputLayer.kt 에서 executeActions( 호출 블록(여는 괄호~같은 들여쓰기 닫는" +
+                " 괄호)을 ${blocks.size}건 추출했다(3건이어야 한다) — 호출부 형태(들여쓰기 · 닫는" +
+                " 괄호 정렬)가 이탈했을 수 있다"
+        ).that(blocks).hasSize(3)
+
+        blocks.forEachIndexed { index, block ->
+            val body = block.groupValues[2]
+            assertWithMessage(
+                "EditorInputLayer.kt 의 executeActions 호출 블록 #${index + 1} 인자 목록에서" +
+                    " onTextSelectionDispatching = onTextSelectionDispatching, 를 찾지 못했다 —" +
+                    " 이 호출부가 실 훅 대신 리터럴·다른 변수를 넘기면 그 경로에서 finalize 훅이" +
+                    " 빠진다. 블록=$body"
+            ).that(body).contains("onTextSelectionDispatching = onTextSelectionDispatching,")
+
+            assertWithMessage(
+                "EditorInputLayer.kt 의 executeActions 호출 블록 #${index + 1} 인자 목록에서" +
+                    " onTextSelectionDispatched = onTextSelectionDispatched, 를 찾지 못했다 —" +
+                    " 이 호출부가 실 훅 대신 리터럴·다른 변수를 넘기면 그 경로에서 reset 훅이 빠진다." +
+                    " 블록=$body"
+            ).that(body).contains("onTextSelectionDispatched = onTextSelectionDispatched,")
+        }
+    }
+
+    /** `pumpLoop` 선언이 `onTextSelectionDispatching`·`onTextSelectionDispatched` 2 인자를 갖는다(P27). */
+    @Test
+    fun pumpLoopDeclaresTheTwoTextSelectionHookParameters() {
+        val declarationBlock = PUMP_LOOP_DECLARATION_REGEX.find(editorInputLayerSource)?.value
+        assertWithMessage(
+            "EditorInputLayer.kt 에서 pumpLoop 의 파라미터 목록(private suspend fun" +
+                " AwaitPointerEventScope.pumpLoop( 부터 onTapDispatched 인자까지)을 찾지 못했다"
+        ).that(declarationBlock).isNotNull()
+
+        assertWithMessage(
+            "EditorInputLayer.kt 의 pumpLoop 선언에 onTextSelectionDispatching: () -> Unit, ·" +
+                " onTextSelectionDispatched: () -> Unit, 2 인자가 onTapDispatched 직후에 없다 —" +
+                " P27 이 요구하는 pumpLoop 2 인자 확장이 빠지면 pumpLoop 내부 executeActions 호출이" +
+                " 실 훅을 받을 방법이 없다. 실제 블록=$declarationBlock"
+        ).that(declarationBlock!!)
+            .contains(
+                "onTapDispatched: () -> Unit,\n" +
+                    "    onTextSelectionDispatching: () -> Unit,\n" +
+                    "    onTextSelectionDispatched: () -> Unit,\n"
+            )
+    }
+
+    /** ⓒ `EditorScreen.kt` 가 `imeCoordinator.finalizeComposingIfActive()` · `imeCoordinator.resetBuffer()` 를 두 훅에 결선한다. */
+    @Test
+    fun editorScreenWiresTheHooksToTheImeCoordinator() {
+        assertWithMessage(
+            "EditorScreen.kt 소스에서 onTextSelectionDispatching = { imeCoordinator." +
+                "finalizeComposingIfActive() } 실 호출부를 찾지 못했다 — TextLongPress dispatch" +
+                " 직전 composing finalize 결선이 제거됐거나 다른 대상으로 치환됐다. 이는 결선" +
+                " 드리프트 신호이지 오탐이 아니다"
+        )
+            .that(editorScreenSource)
+            .containsMatch(
+                """onTextSelectionDispatching\s*=\s*\{\s*imeCoordinator\.finalizeComposingIfActive\(\)\s*\}"""
+            )
+
+        assertWithMessage(
+            "EditorScreen.kt 소스에서 onTextSelectionDispatched = { imeCoordinator.resetBuffer() }" +
+                " 실 호출부를 찾지 못했다 — TextLongPress dispatch 직후 buffer reset 결선이" +
+                " 제거됐거나 다른 대상으로 치환됐다. 이는 결선 드리프트 신호이지 오탐이 아니다"
+        )
+            .that(editorScreenSource)
+            .containsMatch("""onTextSelectionDispatched\s*=\s*\{\s*imeCoordinator\.resetBuffer\(\)\s*\}""")
+    }
+
+    /** ⓓ `EditorCanvas.kt` 가 long-press 배치 마크 래핑(`onTextSelectionDispatchedWithFollowMark`)을 `EditorInputLayer` 에 하향 결선한다. */
+    @Test
+    fun editorCanvasWiresTheFollowMarkWrapperDownToTheInputLayer() {
+        assertWithMessage(
+            "EditorCanvas.kt 소스에서 onTextSelectionDispatched = onTextSelectionDispatchedWithFollowMark, 실" +
+                " 호출부를 찾지 못했다 — long-press 배치 마크 래핑이 EditorInputLayer 로 하향 결선되지" +
+                " 않으면 그 배치의 커서 추종 억제·재개 판정이 원 신호를 잃는다. 이는 결선 드리프트" +
+                " 신호이지 오탐이 아니다"
+        )
+            .that(editorCanvasSource)
+            .containsMatch("""onTextSelectionDispatched\s*=\s*onTextSelectionDispatchedWithFollowMark,""")
+    }
+
+    private companion object {
+        private const val EDITOR_INPUT_LAYER_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt"
+        private const val EDITOR_SCREEN_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+        private const val EDITOR_CANVAS_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt"
+
+        // 공백 삽입(`= { }`) 회피를 막기 위해 중괄호 사이에도 \s* 를 둔다(선례
+        // EditorPauseCollapseWiringSourceGateTest.kt 의 인자 공백 회피와 동형).
+        private val EMPTY_HOOK_LITERAL_REGEX =
+            Regex("""onTextSelectionDispatch(?:ing|ed)\s*=\s*\{\s*\}""")
+
+        // 호출부 전용 앵커 — 들여쓰기 뒤 `executeActions(` 만 있고 그 줄이 끝난다(선언부
+        // `private fun executeActions(` 는 앞에 `private fun ` 이 붙어 이 패턴에 매치하지 않는다).
+        private val EXECUTE_ACTIONS_CALL_SITE_ANCHOR_REGEX = Regex("""(?m)^[ \t]+executeActions\($""")
+        private val EXECUTE_ACTIONS_DECLARATION_ANCHOR_REGEX = Regex("""(?m)^private fun executeActions\($""")
+
+        // 호출 블록 추출 — 여는 괄호부터 "같은 들여쓰기의 닫는 괄호" 까지 백레퍼런스로 앵커한다.
+        private val EXECUTE_ACTIONS_CALL_BLOCK_REGEX =
+            Regex("""(?m)^([ \t]+)executeActions\(\n((?:.*\n)+?)\1\)""")
+
+        private val PUMP_LOOP_DECLARATION_REGEX = Regex(
+            """private suspend fun AwaitPointerEventScope\.pumpLoop\(""" +
+                """[\s\S]{0,600}?onTapDispatched: \(\) -> Unit,\n""" +
+                """[\s\S]{0,200}?onViewportTransform"""
+        )
+    }
+}
