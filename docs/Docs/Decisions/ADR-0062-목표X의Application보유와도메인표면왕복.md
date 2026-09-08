@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 중 "주입 대상은 커서 이동 명령 하나" 1항 — [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장) 로 부분 대체) |
 | 결정일 | 2026-09-02 |
 | 이슈 | DOCUNOTE-261 |
 | 관련 모듈 | Text Editor, UI 조립 (Editor) |
