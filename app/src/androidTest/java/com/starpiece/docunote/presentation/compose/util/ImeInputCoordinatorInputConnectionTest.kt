@@ -169,6 +169,7 @@ class ImeInputCoordinatorInputConnectionTest {
                         onFinalizeComposing = coordinator::finalizeComposingIfActive,
                         onResetBuffer = coordinator::resetBuffer,
                         onPageNavigate = {},
+                        onClipboardAction = {},
                     )
                 }
             ) {

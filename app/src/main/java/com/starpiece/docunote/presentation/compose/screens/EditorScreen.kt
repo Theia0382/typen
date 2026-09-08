@@ -329,7 +329,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   방향키/Enter/Backspace/Delete/Home/End 는 EditorCommand dispatch + consume(true), bare Page Up/Down 은
  *   뷰포트 전용 페이지 전환(consume(true) 이되 EditorCommand 비생성 — D6=A), Ctrl+Z/Y 는
  *   Undo/Redo, Ctrl+Home/End 는 첫/마지막 페이지 전환(동일하게 EditorCommand 비생성),
- *   그 외 Ctrl 조합은 no-op swallow(consume), **문자 키는 조상 Box 에서 소비하지
+ *   Ctrl+X/C/V 는 클립보드 host 위임, Ctrl+A 는 표시 페이지 텍스트 전체 선택
+ *   (`EditorCommand.SelectPageText` dispatch), 그 외 Ctrl 조합은 no-op swallow(consume),
+ *   **문자 키는 조상 Box 에서 소비하지
  *   않고(false return) focus 자손 BasicTextField 의 InputConnection 으로 위임**하여 한글 IME
  *   조합/commit 이 onValueChange path 로 흡수된다 — 문자 InsertText 는 IME onValueChange 단일
  *   경로다.
@@ -366,10 +368,12 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
- * @param onCutAction 텍스트 context menu 잘라내기 항목 tap 또는 Ctrl+X 시 host 로 위임하는 콜백 —
- *   클립보드 쓰기 + 선택 범위 삭제를 host(`LocalTextClipboardHost`)가 수행한다.
- * @param onCopyAction 텍스트 context menu 복사 항목 tap 또는 Ctrl+C 시 host 로 위임하는 콜백.
- * @param onPasteAction 텍스트 context menu 붙여넣기 항목 tap 또는 Ctrl+V 시 host 로 위임하는 콜백.
+ * @param onCutAction 텍스트 context menu 잘라내기 항목 tap · Ctrl+X · `Key.Cut` 전용 키 시 host 로
+ *   위임하는 콜백 — 클립보드 쓰기 + 선택 범위 삭제를 host(`LocalTextClipboardHost`)가 수행한다.
+ * @param onCopyAction 텍스트 context menu 복사 항목 tap · Ctrl+C · `Key.Copy` 전용 키 시 host 로
+ *   위임하는 콜백.
+ * @param onPasteAction 텍스트 context menu 붙여넣기 항목 tap · Ctrl+V · `Key.Paste` 전용 키 시 host 로
+ *   위임하는 콜백.
  * @param onDeleteAction 텍스트 context menu 삭제 항목 tap 시 host 로 위임하는 콜백 — 선택 범위
  *   삭제(`EditorCommand.DeleteSelection`)를 host 가 dispatch 한다.
  * @param canPasteFromHost 붙여넣기 가능한 텍스트 클립이 있는지 조회하는 host 술어(판정 산식의
@@ -1436,7 +1440,9 @@ fun EditorScreen(
                     isTextContextMenuActionEnabled = textContextMenuActionEnabled,
                     // 잘라내기·붙여넣기·삭제는 문서를 바꾸므로 hub 실행 직후 IME buffer 를
                     //   초기화한다([onTextSelectionDispatched] 와 동형 관례) — 복사는 문서 불변이라
-                    //   제외한다. hub([onTextContextMenuAction] 상위 val)는 imeCoordinator 선언
+                    //   제외한다. 전체 선택도 문서는 불변이나 I-EE7 생산자 규율(전체 선택은 선택을
+                    //   새로 세운다)에 따라 조합 상태가 stale 하지 않도록 직후 reset 대상이다(조건은
+                    //   `action != Copy` — Copy 만 제외). hub([onTextContextMenuAction] 상위 val)는 imeCoordinator 선언
                     //   앞에 있어 본문에서 직접 캡처할 수 없으므로, 이 wrapper 가 유일한 결선
                     //   지점이다. 전체 선택은 선택 생산자(I-EE7)라 dispatch 직전 조합을 먼저
                     //   확정한다 — 메뉴가 떠 있는 동안 조합이 활성일 수 없다는 추론에 기대지 않고
@@ -2525,7 +2531,7 @@ internal enum class CtrlShortcutAction {
  * 계약은 문서 편집 상태로 한정된다.
  *
  * @param key 입력된 키 (Ctrl 이 눌린 상태에서만 호출됨).
- * @param shiftPressed Shift modifier 동시 눌림 여부 (Ctrl+Shift+Z/X/C/V/Home/End 무동작 게이트 입력).
+ * @param shiftPressed Shift modifier 동시 눌림 여부 (Ctrl+Shift+Z/X/C/V/A/Home/End 무동작 게이트 입력).
  * @param transformActive element 조작 drag 진행 중 여부.
  * @param isRepeat key-repeat 로 반복 발화된 KeyDown 여부 (repeatCount>0).
  * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가 — 참이면 전 Ctrl

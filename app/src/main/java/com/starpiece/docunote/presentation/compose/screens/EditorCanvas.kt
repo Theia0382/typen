@@ -305,8 +305,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   [textContextMenuRequest] 가 non-null 이어도 Popup 을 그리지 않는다.
  * @param isTextContextMenuActionEnabled 항목별 실행 가능 여부 술어 — [TextContextMenu] 로 그대로
  *   전달된다. 붙여넣기 가능한 텍스트 클립이 host 에 없을 때(host 술어 판정) 붙여넣기 항목을
- *   흐리게 표시 + tap 무시하는 정책의 근원 술어를 EditorScreen 이 내려보낸다. default 는 전 항목
- *   활성.
+ *   흐리게 표시 + tap 무시하는 정책의 근원 술어를 EditorScreen 이 내려보낸다. 전체 선택 항목은
+ *   `EditorEngine.canSelectPageText` 유래 값으로 같은 처분(흐리게 표시 + tap 무시)을 받는다.
+ *   default 는 전 항목 활성.
  * @param onTextContextMenuAction 텍스트 context menu 활성 항목 tap hub callback (event up, dispatch
  *   직접 호출 금지).
  * @param onTextContextMenuDismiss 텍스트 context menu 닫기 hub callback. 텍스트 메뉴는

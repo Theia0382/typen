@@ -68,9 +68,10 @@ import org.robolectric.annotation.Config
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
  * | **C-12a** | Shift+DirectionRight | `onFinalizeComposing` 1회 + `onCommand`([EditorCommand.ExtendSelection]) 1회 + `onResetBuffer` 1회 + 소비(true) |
- * | **C-12b** | Ctrl+X | `onFinalizeComposing` 1회 + `onClipboardAction(Cut)` 1회 + `onResetBuffer` 1회 + 소비(true) |
+ * | **C-12b** | Ctrl+X · Ctrl+V | `onFinalizeComposing` 1회 + `onClipboardAction(Cut/Paste)` 1회 + `onResetBuffer` 1회 + 소비(true) |
  * | **C-12c** | Ctrl+C | `onFinalizeComposing` 0회 + `onClipboardAction(Copy)` 1회 + `onResetBuffer` 0회 + 소비(true) — 복사는 문서 불변이라 composing regulation 생략 |
  * | **C-12d** | `editableFieldFocused=true` × {Shift+DirectionRight, Ctrl+X, Ctrl+C} | 반환 false + 5 콜백 호출 0회(D2 부수효과 0) |
+ * | **C-12e** | bare `Key.Cut`/`Key.Copy` | Ctrl 경로와 동일 규율([BareKeyRoute.Clipboard] → `runClipboardAction` 공유) |
  *
  * # 검증 시나리오 — Ctrl+A 전체 선택 결선(D7=C, P39, 신설)
  *
@@ -448,7 +449,8 @@ class HandleEditorPreviewKeyTest : BaseTest() {
     /**
      * C-12b — Ctrl+X(`editableFieldFocused=false`)는 `onFinalizeComposing` 1회 +
      * `onClipboardAction(Cut)` 1회 + `onResetBuffer` 1회 + 소비(true)다(P25 — 문서 변이
-     * 클립보드 액션은 Undo/Redo 와 동형 규율).
+     * 클립보드 액션은 Undo/Redo 와 동형 규율). Ctrl+V 도 `runClipboardAction` 을 Cut 과 공유하므로
+     * 동일 규율(finalize 1 · onClipboardAction(Paste) 1 · reset 1)로 함께 봉인한다.
      */
     @Test
     fun c12b_ctrlX_finalizesComposingAndDispatchesClipboardCut() {
@@ -462,6 +464,17 @@ class HandleEditorPreviewKeyTest : BaseTest() {
         assertThat(effects.clipboardActions).containsExactly(ClipboardAction.Cut)
         assertThat(effects.resetBufferCalls).isEqualTo(1)
         assertThat(effects.commands).isEmpty()
+
+        val pasteEffects = RecordedEffects()
+        val pasteConsumed = pasteEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_V, metaState = NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = false,
+        )
+        assertThat(pasteConsumed).isTrue()
+        assertThat(pasteEffects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(pasteEffects.clipboardActions).containsExactly(ClipboardAction.Paste)
+        assertThat(pasteEffects.resetBufferCalls).isEqualTo(1)
+        assertThat(pasteEffects.commands).isEmpty()
     }
 
     /**
@@ -505,6 +518,39 @@ class HandleEditorPreviewKeyTest : BaseTest() {
             assertThat(effects.resetBufferCalls).isEqualTo(0)
             assertThat(effects.clipboardActions).isEmpty()
         }
+    }
+
+    /**
+     * C-12e — bare(비-Ctrl) `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키는 [BareKeyRoute.Clipboard]
+     * arm 을 거쳐 Ctrl 경로와 같은 `runClipboardAction` 을 관통한다(P25 DRY). `KEYCODE_CUT` 은
+     * `onFinalizeComposing` 1회 + `onClipboardAction(Cut)` 1회 + `onResetBuffer` 1회 + 소비(true),
+     * `KEYCODE_COPY` 는 finalize 0회 + `onClipboardAction(Copy)` 1회 + reset 0회(복사는 문서
+     * 불변이라 composing regulation 생략, C-12c 와 동형) — bare arm 을 `-> false`(pass-through)로
+     * 치환해도 다른 어떤 게이트도 이 축을 잡지 못하는 회귀를 봉인한다.
+     */
+    @Test
+    fun c12e_bareClipboardKeys_routeThroughSharedClipboardExecution() {
+        val cutEffects = RecordedEffects()
+        val cutConsumed = cutEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_CUT),
+            editableFieldFocused = false,
+        )
+        assertThat(cutConsumed).isTrue()
+        assertThat(cutEffects.finalizeComposingCalls).isEqualTo(1)
+        assertThat(cutEffects.clipboardActions).containsExactly(ClipboardAction.Cut)
+        assertThat(cutEffects.resetBufferCalls).isEqualTo(1)
+        assertThat(cutEffects.commands).isEmpty()
+
+        val copyEffects = RecordedEffects()
+        val copyConsumed = copyEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_COPY),
+            editableFieldFocused = false,
+        )
+        assertThat(copyConsumed).isTrue()
+        assertThat(copyEffects.finalizeComposingCalls).isEqualTo(0)
+        assertThat(copyEffects.clipboardActions).containsExactly(ClipboardAction.Copy)
+        assertThat(copyEffects.resetBufferCalls).isEqualTo(0)
+        assertThat(copyEffects.commands).isEmpty()
     }
 
     // ================================================================================

@@ -27,6 +27,14 @@ import java.io.File
  *
  * 축 ①②③④ 는 메뉴 항목 확장 Stage 산출을 봉인한다 — 축 ⑤(Ctrl/전용키 결선)는 키 결선 Stage 가,
  * 축 ⑥⑦(전체 선택 hub·Ctrl+A 결선)은 전체 선택 결선 Stage 가 이 파일에 추가했다.
+ *
+ * # 축별 가드 성격 — 신규 flip 대 기존 seam 동결
+ *
+ * 축 ①②③ 은 본 이슈 산출(메뉴 항목 확장 Stage)이 실제로 flip 시키는 가드다 — 그 Stage 이전
+ * 커밋에서는 매칭되지 않는다. 축 ④(EditorScreenHost 라우팅)는 그 Stage 이전 커밋에서도 이미
+ * 매칭되는 **기존 seam 동결**이라 신규 결선을 검출하지 않는다(부모 커밋에서 실측 확인). 축
+ * ⑤(Ctrl/전용키 결선)와 축 ⑥⑦(전체 선택 hub·Ctrl+A 결선)은 각각 키 결선 Stage·전체 선택 결선
+ * Stage 가 신규로 flip 시키는 가드다.
  */
 class TextClipboardWiringSourceGateTest {
 

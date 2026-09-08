@@ -17,9 +17,11 @@ import java.io.File
  * 삭제 불성립)의 물리적 보증책이다. `EditorInputLayer.executeActions(` 호출부는 3곳(PointerDown ·
  * long-press Timeout · `pumpLoop` 내부)이 있고, 그중 둘은 리터럴 `{}` 를 넘겨 이 보증이 조용히
  * 빠질 수 있었다 — 지금은 `TextLongPress` 가 Timeout 에서만 산출되지만, 엔진 변경으로 다른
- * 단계에서 산출되는 순간 그 훅은 아무 것도 하지 않게 된다. 이 훅 배선은 값·동작을 재는 행위
- * 테스트가 없다(순수 lambda 전달이라 값이라 부를 것이 없다) — 결선 자체가 유일한 관측 대상이므로
- * 소스 텍스트의 구조적 정규식으로 닫는다.
+ * 단계에서 산출되는 순간 그 훅은 아무 것도 하지 않게 된다. Timeout 경로 훅의 호출·순서는
+ * `TextLongPressExecuteGuardTest` 가 실 `EditorInputLayer` 노드를 host 해 행위로 관측한다.
+ * 나머지 두 호출부(PointerDown · `pumpLoop` 내부)는 현재 엔진이 그 단계에서 `TextLongPress` 를
+ * 산출하지 않아 행위 관측이 성립하지 않으므로, 결선 자체를 이 소스 텍스트의 구조적 정규식으로
+ * 닫는다.
  *
  * # 오라클 성격
  *
@@ -39,16 +41,23 @@ class TextSelectionImeBufferWiringSourceGateTest {
     private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
     private val editorCanvasSource: String by lazy { File(EDITOR_CANVAS_SOURCE_PATH).readText() }
 
-    /** ⓐ `EditorInputLayer.kt` 에 리터럴 `onTextSelectionDispatch(ing|ed) = {}` 가 0 건이다. */
+    /**
+     * ⓐ `EditorInputLayer.kt` 와 `EditorCanvas.kt` 에 리터럴 `onTextSelectionDispatch(ing|ed) = {}`
+     * 가 0 건이다. `EditorCanvas.kt` 도 스캔 대상에 포함한다 — 그 파일이 `EditorInputLayer` 로
+     * 하향 전달하는 한 홉(ⓓ)에서 `= {}` 리터럴로 되돌아가도 이 리터럴 부재 검사가 아니면 어떤
+     * 게이트도 잡지 못한다.
+     */
     @Test
     fun editorInputLayerCarriesNoLiteralEmptyTextSelectionHooks() {
-        val literalHits = EMPTY_HOOK_LITERAL_REGEX.findAll(editorInputLayerSource).toList()
+        val literalHits = EMPTY_HOOK_LITERAL_REGEX.findAll(editorInputLayerSource).toList() +
+            EMPTY_HOOK_LITERAL_REGEX.findAll(editorCanvasSource).toList()
         assertWithMessage(
-            "EditorInputLayer.kt 에서 onTextSelectionDispatch(ing|ed) = {} 리터럴이 " +
+            "EditorInputLayer.kt/EditorCanvas.kt 에서 onTextSelectionDispatch(ing|ed) = {} 리터럴이 " +
                 "${literalHits.size}건 발견됐다(0건이어야 한다) — 발견 위치: " +
                 literalHits.joinToString { it.value } +
-                " — executeActions 호출부가 IME buffer 불변식 훅을 실제로 전달하지 않고 no-op 을" +
-                " 넘기면, TextLongPress 산출 지점이 옮겨질 때 finalize·reset 이 조용히 빠진다"
+                " — executeActions 호출부 또는 EditorCanvas 하향 전달이 IME buffer 불변식 훅을" +
+                " 실제로 전달하지 않고 no-op 을 넘기면, TextLongPress 산출 지점이 옮겨질 때" +
+                " finalize·reset 이 조용히 빠진다"
         ).that(literalHits).isEmpty()
     }
 
@@ -153,7 +162,13 @@ class TextSelectionImeBufferWiringSourceGateTest {
             .containsMatch("""onTextSelectionDispatched\s*=\s*\{\s*imeCoordinator\.resetBuffer\(\)\s*\}""")
     }
 
-    /** ⓓ `EditorCanvas.kt` 가 long-press 배치 마크 래핑(`onTextSelectionDispatchedWithFollowMark`)을 `EditorInputLayer` 에 하향 결선한다. */
+    /**
+     * ⓓ `EditorCanvas.kt` 가 long-press 배치 마크 래핑(`onTextSelectionDispatchedWithFollowMark`)과
+     * `onTextSelectionDispatching` 을 함께 `EditorInputLayer` 에 하향 결선한다. `onTextSelectionDispatching`
+     * 은 [EditorCanvas] 호출부 1곳(`EditorCanvas.kt:1379`)이 유일한 프로덕션 결선이라, 이 대칭
+     * 단정이 없으면 그 한 줄이 삭제되거나 `= {}` 로 되돌아가도 컴파일·다른 게이트 전부 GREEN 인
+     * 채로 `TextLongPress` 직전 composing finalize 만 조용히 소멸한다.
+     */
     @Test
     fun editorCanvasWiresTheFollowMarkWrapperDownToTheInputLayer() {
         assertWithMessage(
@@ -164,6 +179,15 @@ class TextSelectionImeBufferWiringSourceGateTest {
         )
             .that(editorCanvasSource)
             .containsMatch("""onTextSelectionDispatched\s*=\s*onTextSelectionDispatchedWithFollowMark,""")
+
+        assertWithMessage(
+            "EditorCanvas.kt 소스에서 onTextSelectionDispatching = onTextSelectionDispatching, 실" +
+                " 호출부를 찾지 못했다 — TextLongPress dispatch 직전 composing finalize 훅이" +
+                " EditorInputLayer 로 하향 결선되지 않으면 그 훅이 조용히 소멸한다. 이는 결선" +
+                " 드리프트 신호이지 오탐이 아니다"
+        )
+            .that(editorCanvasSource)
+            .containsMatch("""onTextSelectionDispatching\s*=\s*onTextSelectionDispatching,""")
     }
 
     private companion object {
