@@ -34,7 +34,7 @@ import org.junit.Test
  * 오라클은 모두 독립 리터럴(텍스트·id·format)이며, 산출 코드와 같은 산식으로 값을 재유도하지
  * 않는다.
  *
- * @see EditorEngineImpl.mergeParagraphContent
+ * @see EditorEngineImpl
  */
 class EditorEngineImplParagraphMergeNormalizationTest {
 
@@ -103,11 +103,12 @@ class EditorEngineImplParagraphMergeNormalizationTest {
     @Test
     fun `DeletePage 중간 밴드 삭제는 head-tail 잔여가 동일 format 이면 단일 Run 으로 접는다`() {
         // owner = ["Hello"(무관 서식, 삭제 범위 밖 — 무변동), "World"(runB1="Wo"+runB2="rld",
-        // SAME_FORMAT), "Bye"(SAME_FORMAT)]. 대상 EphemeralPage flowRange 는 [DocunoteEditor
-        // 삭제 요청 시나리오 대칭 — EditorEngineImplDeletePageEphemeralTest 의 검증된 형상
-        // (startParaIndex=1, endParaIndex=2=originalSize-1, "World"+"Bye" 2 문단이 1 개로
-        // 수렴)을 그대로 따르되, startCharInPara 만 0 대신 2 로 옮겨 "World" 의 head("Wo")를
-        // 잔존시킨다 — 이 head 잔여가 tail("Bye" 전체)과 병합되어야 P22 를 노출한다.
+        // SAME_FORMAT), "Bye"(SAME_FORMAT)]. 대상 EphemeralPage flowRange 는
+        // EditorEngineImplDeletePageEphemeralTest 의 검증된 형상(startParaIndex=1,
+        // endParaIndex=2=originalSize-1, "World"+"Bye" 2 문단이 1 개로 수렴)을 그대로
+        // 따르되, startCharInPara 만 0 대신 2 로 옮겨 "World" 의 head("Wo")를 잔존시킨다 —
+        // 이 head 잔여가 tail("Bye" 전체)과 병합되어야 §20.4 의 인접 동일 format Run 병합
+        // (4단계)을 노출한다.
         val helloId = ParagraphId.generate()
         val hello = Paragraph(id = helloId, format = ParagraphFormat(), runs = listOf(Run(RunId.generate(), "Hello", TextFormat())))
         val worldId = ParagraphId.generate()

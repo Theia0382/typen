@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.document.plainText
+import com.starpiece.docunote.domain.document.model.textLength
 
 /**
  * "표시 페이지가 담는 텍스트 전체" 를 [Selection] 으로 산출하는 순수 함수 모음 — 전체 선택
@@ -84,7 +84,7 @@ internal object PageTextSelection {
 
         val paragraphs = owner.flow.paragraphs
         if (rawStartPara !in paragraphs.indices) return null
-        val startLength = paragraphs[rawStartPara].plainText().length
+        val startLength = paragraphs[rawStartPara].textLength()
         if (rawStartChar > startLength) return null
 
         val endPara: Int
@@ -93,11 +93,11 @@ internal object PageTextSelection {
             val foldedEndPara = rawEndPara - 1
             if (foldedEndPara !in paragraphs.indices) return null
             endPara = foldedEndPara
-            endChar = paragraphs[endPara].plainText().length
+            endChar = paragraphs[endPara].textLength()
         } else {
             if (rawEndPara !in paragraphs.indices) return null
             endPara = rawEndPara
-            endChar = minOf(rawEndChar, paragraphs[rawEndPara].plainText().length)
+            endChar = minOf(rawEndChar, paragraphs[rawEndPara].textLength())
         }
 
         if (rawStartPara > endPara || (rawStartPara == endPara && rawStartChar >= endChar)) return null

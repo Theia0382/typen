@@ -274,6 +274,25 @@ internal object LayoutEngineV2Fixtures {
     }
 
     /**
+     * 단일 paragraph(50 자, 5 line × [MockMultiLineBreaker] 로 구동 시)가 페이지 높이
+     * (100,000 EMU, 2 line/page)를 초과해 char-level [FlowRange] 로 분할되는 문서 — parent
+     * fit 경계(char 20)가 문단 중간에서 끝나는 조합. `EditorEngineImplRealLayoutEngineDeletePageIntegrationTest`
+     * 의 T18 케이스① fixture 와 동형이며, `EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest`
+     * 도 같은 구성을 공유한다.
+     *
+     * @return 미분산 상태의 [Document] (단일 [PermanentPage])와 그 유일한 [Paragraph]. 자식
+     *         chain 형성은 호출자가 `LayoutEngineImpl.layoutDocument` 등으로 구동해야
+     *         관측된다.
+     */
+    fun midParagraphBoundaryDocument(): Pair<Document, Paragraph> {
+        val settings = smallPageSettings(heightEmu = 100_000L)
+        val originalText = "0123456789".repeat(5) // 50 chars, 5 line x 10 chars.
+        val paragraph = paragraph(text = originalText)
+        val page = permanentPage(pageSettings = settings, paragraphs = listOf(paragraph))
+        return document(pages = listOf(page)) to paragraph
+    }
+
+    /**
      * [document] 안 [pageId] 의 [PermanentPage] 를 [overlays] 로 재구성한 사본 반환 — 그 외
      * 무변경.
      *

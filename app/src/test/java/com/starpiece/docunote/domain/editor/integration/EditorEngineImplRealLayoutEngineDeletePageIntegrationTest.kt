@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -563,14 +564,9 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             cacheConfig = LayoutCacheConfig.default()
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 100_000L)
-        val originalText = "0123456789".repeat(5) // 50 chars, 5 line x 10 chars.
-        val paragraph = LayoutEngineV2Fixtures.paragraph(text = originalText)
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = listOf(paragraph)
-        )
-        val rawDocument = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
+        val page = rawDocument.pages.single()
+        val originalText = paragraph.plainText()
 
         val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
         val parent = materializedDocument.pages.first { it.id == page.id } as PermanentPage
@@ -623,14 +619,9 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             cacheConfig = LayoutCacheConfig.default()
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 100_000L)
-        val originalText = "0123456789".repeat(5) // 50 chars, 5 line x 10 chars.
-        val paragraph = LayoutEngineV2Fixtures.paragraph(text = originalText)
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = listOf(paragraph)
-        )
-        val rawDocument = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
+        val page = rawDocument.pages.single()
+        val originalText = paragraph.plainText()
 
         val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
         val parent = materializedDocument.pages.first { it.id == page.id } as PermanentPage

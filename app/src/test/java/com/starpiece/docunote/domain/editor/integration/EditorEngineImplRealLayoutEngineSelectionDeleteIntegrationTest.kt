@@ -76,21 +76,6 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         cacheConfig = LayoutCacheConfig.default()
     )
 
-    /**
-     * 단일 paragraph(50 자, 5 line × [MockMultiLineBreaker])가 페이지 높이(100,000 EMU,
-     * 2 line/page)를 초과해 char-level `FlowRange` 로 분할되는 문서 — parent fit 경계
-     * (char 20)가 문단 중간에서 끝나는 조합. `EditorEngineImplRealLayoutEngineDeletePageIntegrationTest`
-     * 의 T18 케이스① fixture 와 동형.
-     */
-    private fun midParagraphBoundaryDocument():
-        Pair<Document, com.starpiece.docunote.domain.document.model.Paragraph> {
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 100_000L)
-        val originalText = "0123456789".repeat(5) // 50 chars, 5 line x 10 chars.
-        val paragraph = LayoutEngineV2Fixtures.paragraph(text = originalText)
-        val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(paragraph))
-        return LayoutEngineV2Fixtures.document(pages = listOf(page)) to paragraph
-    }
-
     // =================================================================================
     // T23 — AC4: ExtendSelection 사다리로 EphemeralPage 밴드 경계를 넘은 선택 → DeleteSelection
     // =================================================================================
@@ -274,7 +259,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     fun `T36c - 문단 중간 fit 경계에서 parent SelectPageText 의 focus 는 e_k 이고 canSelectPageText 는 false 다`() {
         val multiLineEngine = newMultiLineEngine()
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
-        val (rawDocument, paragraph) = midParagraphBoundaryDocument()
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
         val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
         val parent = materializedDocument.pages.first { it.id == rawDocument.pages[0].id } as PermanentPage
         val children = parent.ephemeralPageIds.map {
@@ -315,7 +300,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     fun `T36e - parent 전체 선택 후 ExtendSelection Right 1회는 e_k+1 로 이어 늘린다`() {
         val multiLineEngine = newMultiLineEngine()
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
-        val (rawDocument, paragraph) = midParagraphBoundaryDocument()
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
         val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
         val cursor = Cursor(paragraph.id, 5)
         val selected = multiLineEditorEngine.execute(

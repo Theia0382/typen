@@ -241,11 +241,11 @@ class EditorEngineImpl(
      * 결과 위에서 [continueAfterReplacement] 가 본 동작을 잇는다. 그 외 경우([SelectionReplacement.NotApplicable])
      * 는 [executeCommand] 로 그대로 위임한다.
      *
-     * UndoStack push 는 최종 [result] 의 outcome 으로 1 회만 일어난다 — 프롤로그가 적용된
+     * UndoStack push 는 최종 결과의 outcome 으로 1 회만 일어난다 — 프롤로그가 적용된
      * dispatch 는 삭제 + 본 동작을 합쳐 단일 Undo entry 를 만든다(선택 대체 자체가 별도
-     * entry 를 만들지 않는다). [bufferable] 은 선택이 실제로 대체됐으면([SelectionReplacement.Applied])
-     * 원 command 의 debounce 성향과 무관하게 false 다 — 직전 타이핑 entry 로의 흡수를
-     * 끊는다(editor Spec §10.2.2).
+     * entry 를 만들지 않는다). `UndoStack.push` 의 `bufferable` 인자는 선택이 실제로
+     * 대체됐으면([SelectionReplacement.Applied]) 원 command 의 debounce 성향과 무관하게
+     * false 다 — 직전 타이핑 entry 로의 흡수를 끊는다(editor Spec §10.2.2).
      */
     override fun execute(
         document: Document,
@@ -860,8 +860,8 @@ class EditorEngineImpl(
         if (startOwner.id != endOwner.id) {
             return noOpResult(document, cursor, selection, "DeleteSelection cross-PermanentPage selection unsupported")
         }
-        val startLength = startOwner.flow.paragraphs[startIndex].plainText().length
-        val endLength = startOwner.flow.paragraphs[endIndex].plainText().length
+        val startLength = startOwner.flow.paragraphs[startIndex].textLength()
+        val endLength = startOwner.flow.paragraphs[endIndex].textLength()
         if (start.charOffset !in 0..startLength || end.charOffset !in 0..endLength) {
             return noOpResult(document, cursor, selection, "DeleteSelection offset out of paragraph range")
         }
