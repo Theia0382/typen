@@ -40,6 +40,7 @@ import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.CoordinateValidator
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
@@ -47,7 +48,7 @@ import java.util.Locale
 import kotlin.math.abs
 
 /**
- * LAYOUT 탭 컨텐츠 (용지 크기 / 여백 / 방향 설정).
+ * LAYOUT 탭 컨텐츠 (용지 크기·폭·높이 / 방향 / 여백).
  *
  * # PageSettings 정합
  *
@@ -55,6 +56,20 @@ import kotlin.math.abs
  * 방향은 별도 필드가 아니라 [PageSize.isWide] 파생이며, 방향 토글은
  * `currentPageSettings.withPageSize(currentPageSettings.pageSize.transposed())` 를
  * 발행한다 — `pageSize` 를 바꾸는 모든 경로는 이 단일 관문을 지난다.
+ *
+ * # 용지 프리셋 명시 상태 (의도 채널, one-shot)
+ *
+ * [selectedPageSizePreset] 은 사용자가 용지 드롭다운에서 [PageSizePreset.CUSTOM] 을 고른
+ * 직후를 나타내는 명시 의도 채널이다. `null` 은 명시 의도 미주입을 뜻하며 이때는
+ * [detectPageSizePreset] 파생 판정만으로 CUSTOM 여부가 정해진다.
+ *
+ * 여백 채널([selectedMarginPreset])과 소유자·수명이 다르다 — **여백은 sticky(EditorScreen
+ * 상주 + owner 전환 재-seed, [ADR-0019]·[ADR-0034]가 요구), 용지는 one-shot(ToolbarPanel
+ * 상주 + `(ownerPageId, pageSize)` 리셋)** 이다. 이 비대칭은 결함이 아니라 AC6-d(프리셋
+ * 치수와 일치하는 임의 입력은 `fromDimensions` 역추론으로 프리셋 라벨로 복귀해야 한다)의
+ * 직접 귀결이다 — 용지 채널이 여백처럼 sticky 면 210×297 을 입력해도 앵커가 "사용자 정의"
+ * 에 머물러 그 요구를 위반한다. 값이 커밋되어 `pageSize` 가 바뀌는 순간, 또는 커서가 다른
+ * 페이지로 옮겨가는 순간 소멸하며, 그 뒤로는 파생 판정이 전부를 결정한다.
  *
  * # 여백 프리셋 명시 상태 (의도 채널)
  *
@@ -69,18 +84,26 @@ import kotlin.math.abs
  * 분기(명시 CUSTOM, 또는 명시가 CUSTOM 이 아니라서 파생값을 그대로 쓰는데 그 파생값이
  * CUSTOM 인 경우) 뿐이므로 역방향도 성립한다. 앵커 표시값과 사용자 정의 입력 필드
  * 노출 게이트가 이 단일 값을 공유하므로, 표시와 게이트가 어긋나는 상태(필드는 열렸는데
- * 앵커는 다른 프리셋명을 표시)가 구조적으로 배제된다.
+ * 앵커는 다른 프리셋명을 표시)가 구조적으로 배제된다. 용지 채널의 `effectivePagePreset` 도
+ * 같은 형태의 게이트 조건이다.
  *
  * @param currentPageSettings 현재 페이지 설정 ([PageSettings])
  * @param onPageSettingsChanged 페이지 설정 변경 콜백
+ * @param selectedPageSizePreset 사용자가 마지막으로 선택한 용지 프리셋 (명시 의도 채널,
+ *   one-shot). `null` 은 명시 의도 미주입 — [PageSettings.pageSize] 로부터의 파생 판정만
+ *   쓴다.
+ * @param onPageSizePresetSelected 용지 드롭다운에서 프리셋을 선택했을 때 상향되는 이벤트.
+ *   [PageSizePreset.CUSTOM] 선택을 포함해 모든 선택에서 발화하며, 값 변경(
+ *   [onPageSettingsChanged])과 독립적으로 상태만 알린다.
  * @param selectedMarginPreset 사용자가 마지막으로 선택한 여백 프리셋 (명시 의도 채널).
  *   `null` 은 명시 의도 미주입 — [PageSettings.margins] 로부터의 파생 판정만 쓴다.
  * @param onMarginPresetSelected 여백 드롭다운에서 프리셋을 선택했을 때 상향되는 이벤트.
  *   [MarginPreset.CUSTOM] 선택을 포함해 모든 선택에서 발화하며, 값 변경(
  *   [onPageSettingsChanged])과 독립적으로 상태만 알린다.
- * @param onFocusClaimChanged 사용자 정의 여백 mm 필드의 편집형 양보(claim) 신호. 필드가
- *   focus 를 획득/상실(또는 dispose)할 때마다 발화하며, 호출부(EditorScreen)까지 4홉으로
- *   상향돼 IME 기본 focus 소유자의 조건부 재획득 판정(`shouldReclaimImeFocus`)을 구동한다.
+ * @param onFocusClaimChanged 사용자 정의 여백 4면·용지 폭·높이 mm 필드의 편집형 양보(claim)
+ *   신호. 필드가 focus 를 획득/상실(또는 dispose)할 때마다 발화하며, 호출부(EditorScreen)
+ *   까지 4홉으로 상향돼 IME 기본 focus 소유자의 조건부 재획득 판정(`shouldReclaimImeFocus`)
+ *   을 구동한다.
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,6 +111,8 @@ import kotlin.math.abs
 fun LayoutTab(
     currentPageSettings: PageSettings,
     onPageSettingsChanged: (PageSettings) -> Unit,
+    selectedPageSizePreset: PageSizePreset? = null,
+    onPageSizePresetSelected: (PageSizePreset) -> Unit = {},
     selectedMarginPreset: MarginPreset? = null,
     onMarginPresetSelected: (MarginPreset) -> Unit = {},
     onFocusClaimChanged: (Boolean) -> Unit,
@@ -106,23 +131,46 @@ fun LayoutTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        val currentPagePreset = detectPageSizePreset(currentPageSettings)
+        // 파생 판정(값 채널)과 명시 상태(의도 채널, one-shot)를 effective 단일 값으로
+        // 합성한다 — 여백 :184-187 과 동형. CUSTOM 은 값 공간에 대응점이 없는 유일한
+        // 프리셋이라, 의도 채널이 값 채널을 이기는 지점을 CUSTOM 하나로 한정한다.
+        val detectedPagePreset = detectPageSizePreset(currentPageSettings)
+        val effectivePagePreset =
+            if (selectedPageSizePreset == PageSizePreset.CUSTOM) PageSizePreset.CUSTOM
+            else detectedPagePreset
         PageSizeDropdown(
-            currentPreset = currentPagePreset,
+            currentPreset = effectivePagePreset,
             onPresetSelected = { preset ->
-                onPageSettingsChanged(currentPageSettings.applyPagePreset(preset))
+                // 상태 갱신(모든 선택 공통)과 값 적용 dispatch 를 분리한다 — 여백 :190-198 과
+                // 동형. CUSTOM 은 값 공간에 대응점이 없어 dispatch 경로에 진입하지 않는다.
+                onPageSizePresetSelected(preset)
+                if (preset != PageSizePreset.CUSTOM) {
+                    onPageSettingsChanged(currentPageSettings.applyPagePreset(preset))
+                }
             },
             modifier = Modifier.fillMaxWidth()
         )
+
+        // ===== Section 1-b: 용지 폭·높이 (CUSTOM 선택 시) =====
+        if (effectivePagePreset == PageSizePreset.CUSTOM) {
+            PageSizeInputFields(
+                currentPageSettings = currentPageSettings,
+                onPageSizeChanged = { newPageSize ->
+                    onPageSettingsChanged(currentPageSettings.withPageSize(newPageSize))
+                },
+                onFocusClaimChanged = onFocusClaimChanged
+            )
+        }
 
         HorizontalDivider()
 
         // ===== Section 2: 페이지 방향 =====
         //
-        // 파생 CUSTOM(용지 앵커가 "사용자 정의" 로 표시되는 상태) 게이트로 섹션 전체(후행
-        // 구분선 포함)를 감싼다 — 비프리셋 치수(정사각 포함)에서는 방향을 나타낼 카탈로그
-        // 프리셋이 없으므로 세그먼트를 그리지 않는다. 프리셋 상태에서는 무조건 렌더된다.
-        if (detectPageSizePreset(currentPageSettings) != PageSizePreset.CUSTOM) {
+        // effectivePagePreset(용지 앵커가 "사용자 정의" 로 표시되는 상태) 게이트로 섹션
+        // 전체(후행 구분선 포함)를 감싼다 — 비프리셋 치수(정사각 포함)에서는 방향을 나타낼
+        // 카탈로그 프리셋이 없으므로 세그먼트를 그리지 않고, 대신 위 폭·높이 필드가 방향을
+        // 직접 표현한다(두 값 맞바꾸기 = 방향 반전). 프리셋 상태에서는 무조건 렌더된다.
+        if (effectivePagePreset != PageSizePreset.CUSTOM) {
             Text(
                 text = "방향",
                 style = MaterialTheme.typography.labelMedium,
@@ -350,12 +398,14 @@ private fun PageSizeDropdown(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            // P2/P7: 용지 열거는 CUSTOM 숨김 (선택형 입력 UI 부재 — 죽은 항목). 단 파생 CUSTOM
-            // 문서의 앵커는 displayName("사용자 정의") 표시를 유지한다(위 OutlinedTextField
-            // value, 무변경) — 실 크기를 어떤 프리셋으로도 오표시하지 않는 정보 정직 우선.
-            // 여백 드롭다운([MarginPresetDropdown])은 CUSTOM 을 열거 유지 — 두 드롭다운의
-            // 의도적 비대칭(용지 CUSTOM 은 입력 UI 부재, 여백 CUSTOM 은 mm 필드로 입력 가능).
-            PageSizePreset.entries.filter { it != PageSizePreset.CUSTOM }.forEach { preset ->
+            // 용지 열거는 [PageSizePreset.entries] 6종을 전부 노출한다 — CUSTOM 도 폭·높이
+            // mm 필드([PageSizeInputFields])로 값을 입력받으므로 여백 드롭다운
+            // ([MarginPresetDropdown])과 값 채널의 형태가 같아졌다. 남는 비대칭은 명시 의도
+            // 채널의 수명뿐이다 — 여백은 sticky(EditorScreen 상주), 용지는 one-shot
+            // (ToolbarPanel 상주) 이며 그 근거는 [LayoutTab] 클래스 KDoc "# 용지 프리셋 명시
+            // 상태" 절에 있다. 두 드롭다운 모두 상태 갱신은 모든 선택에서, 값 dispatch 는
+            // 비-CUSTOM 에서만 발생한다.
+            PageSizePreset.entries.forEach { preset ->
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -506,7 +556,7 @@ private fun MarginInputFields(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            MarginTextField(
+            MmTextField(
                 label = "상단",
                 value = topText,
                 onValueChange = { topText = it },
@@ -525,7 +575,7 @@ private fun MarginInputFields(
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
             )
-            MarginTextField(
+            MmTextField(
                 label = "하단",
                 value = bottomText,
                 onValueChange = { bottomText = it },
@@ -548,7 +598,7 @@ private fun MarginInputFields(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            MarginTextField(
+            MmTextField(
                 label = "좌측",
                 value = leftText,
                 onValueChange = { leftText = it },
@@ -566,7 +616,7 @@ private fun MarginInputFields(
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.weight(1f)
             )
-            MarginTextField(
+            MmTextField(
                 label = "우측",
                 value = rightText,
                 onValueChange = { rightText = it },
@@ -589,7 +639,99 @@ private fun MarginInputFields(
 }
 
 /**
- * 여백 mm 편집 필드 — 편집형 양보(claim) 신호의 생산자.
+ * 용지 크기 사용자 정의 입력 필드 2종(폭·높이) — [MarginInputFields] 동형.
+ *
+ * # commit 계산 — [MarginInputFields] 와 같은 로컬 committed snapshot + 상류 변화 keying
+ *
+ * 두 필드는 독립 발화하며, dispatch 결과가 [currentPageSettings] 로 되돌아오기까지 비동기
+ * 왕복(dispatch → ViewModel → StateFlow → recomposition) 창이 있다. `committedPageSize` 는
+ * 그 창 안에서도 직전 commit 결과를 다음 commit 의 읽기 원천으로 넘겨준다.
+ *
+ * # P28 무편집 gate
+ *
+ * Compose `onFocusChanged` 는 최초 attach 시 FocusState 를 무조건 1회 보고해 필드 수만큼
+ * 무변경 commit 이 발화한다. 여백 축은 값이 같아 ViewModel 무변동 guard 가 흡수하지만, 용지
+ * 축에서는 **범위 밖 문서(손편집 `.dnote`)를 사용자 조작 없이 축소**시키는 경로가 된다.
+ * 따라서 `onCommit` 은 "표시 텍스트가 committed 값의 표시 문자열과 같으면 no-op" 으로
+ * 시작한다 — commit 트리거는 여전히 blur 단독이며, 이 gate 는 트리거가 아니라 발행 여부를
+ * 정한다.
+ *
+ * @param onPageSizeChanged 폭·높이 mm 커밋 값을 [PageSize] 로 상향하는 콜백. 전달값은 이미
+ *   [clampPageDimensionEmu] 범위 clamp 를 거친 값이다 — [LayoutTab] 의
+ *   [PageSettings.withPageSize] 단일 관문이 여백 clamp 까지 완성한다.
+ * @param onFocusClaimChanged 폭·높이 필드 공유 — 어느 필드든 focus 획득/상실(또는
+ *   dispose)마다 발화하는 편집형 양보(claim) 신호. [LayoutTab] 로 그대로 상향한다.
+ */
+@Composable
+private fun PageSizeInputFields(
+    currentPageSettings: PageSettings,
+    onPageSizeChanged: (PageSize) -> Unit,
+    onFocusClaimChanged: (Boolean) -> Unit
+) {
+    val pageSize = currentPageSettings.pageSize
+
+    var widthText by remember(pageSize.widthEmu) {
+        mutableStateOf(formatMm(emuToMm(pageSize.widthEmu)))
+    }
+    var heightText by remember(pageSize.heightEmu) {
+        mutableStateOf(formatMm(emuToMm(pageSize.heightEmu)))
+    }
+
+    val committedPageSize = remember { mutableStateOf(pageSize) }
+    var lastUpstream by remember { mutableStateOf(pageSize) }
+    SideEffect {
+        if (pageSize != lastUpstream) {
+            lastUpstream = pageSize
+            committedPageSize.value = pageSize
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        MmTextField(
+            label = "폭",
+            value = widthText,
+            onValueChange = { widthText = it },
+            onCommit = {
+                val base = committedPageSize.value
+                if (widthText == formatMm(emuToMm(base.widthEmu))) return@MmTextField
+                val emu = clampPageDimensionEmu(
+                    resolveCommittedEmu(parseMmToEmu(widthText, base.widthEmu), base.widthEmu)
+                )
+                val next = base.copy(widthEmu = emu)
+                committedPageSize.value = next
+                widthText = formatMm(emuToMm(emu))
+                onPageSizeChanged(next)
+            },
+            onFocusClaimChanged = onFocusClaimChanged,
+            modifier = Modifier.weight(1f)
+        )
+        MmTextField(
+            label = "높이",
+            value = heightText,
+            onValueChange = { heightText = it },
+            onCommit = {
+                val base = committedPageSize.value
+                if (heightText == formatMm(emuToMm(base.heightEmu))) return@MmTextField
+                val emu = clampPageDimensionEmu(
+                    resolveCommittedEmu(parseMmToEmu(heightText, base.heightEmu), base.heightEmu)
+                )
+                val next = base.copy(heightEmu = emu)
+                committedPageSize.value = next
+                heightText = formatMm(emuToMm(emu))
+                onPageSizeChanged(next)
+            },
+            onFocusClaimChanged = onFocusClaimChanged,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/**
+ * mm 입력 필드 — 여백 4면·용지 폭·높이 2필드 공용. commit 트리거는 blur 단독(SSoT). 편집형
+ * 양보(claim) 신호의 생산자.
  *
  * focus 획득/상실마다 [onFocusClaimChanged] 를 발화해(획득=true/상실=false, 실제 전이에서만
  * — `claiming` 대조로 중복 발화 방지) IME 기본 focus 소유자의 조건부 재획득을 억제·해제한다.
@@ -605,7 +747,7 @@ private fun MarginInputFields(
  * 컴포저블의 선례로 삼지 않는다.**
  */
 @Composable
-private fun MarginTextField(
+private fun MmTextField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
@@ -656,6 +798,33 @@ private const val MIN_MARGIN_EMU: Long = 0L
  */
 private val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
 
+/**
+ * 용지 폭·높이 mm 필드 입력 하한 — PDF 1pt([CoordinateSystem.EMU_PER_PT]) 미만은
+ * `PdfDocument.PageInfo.Builder` 가 요구하는 양수 폭·높이를 만족하지 못하므로, 표시
+ * 정밀도(0.1mm 단위)에서 정확히 왕복되는 최소 정수 mm 로 올림한다. 새 리터럴 없이 기존
+ * SSoT([CoordinateSystem.EMU_PER_PT])에서 유도한다(P29).
+ *
+ * `36,000 EMU (1mm)` — `ceil(12,700 / 36,000) = 1` → `1mm`.
+ */
+internal val MIN_PAGE_DIMENSION_EMU: Long = run {
+    val emuPerPt = CoordinateSystem.EMU_PER_PT.toLong()
+    val minMm = (emuPerPt + EMU_PER_MM_LONG - 1) / EMU_PER_MM_LONG // ceil(emuPerPt / EMU_PER_MM)
+    minMm * EMU_PER_MM_LONG
+}
+
+/**
+ * 용지 폭·높이 mm 필드 입력 상한 — [CoordinateValidator.MAX_EMU_COORDINATE] 를 넘지 않도록
+ * 정수 mm 로 내림한다. 페이지 치수가 이 값 안이면 "페이지 안 모든 좌표 ≤ 상한" 이
+ * 자명해진다(`PositionCalculatorImpl.documentToScreenPixel` 의 DEBUG 검증 전제). 새 리터럴
+ * 없이 기존 SSoT([CoordinateValidator.MAX_EMU_COORDINATE])에서 유도한다(P29).
+ *
+ * `99,972,000 EMU (2,777mm)` — `floor(100,000,000 / 36,000) = 2,777` → `2,777mm`.
+ */
+internal val MAX_PAGE_DIMENSION_EMU: Long = run {
+    val maxMm = CoordinateValidator.MAX_EMU_COORDINATE / EMU_PER_MM_LONG // floor (양수 나눗셈)
+    maxMm * EMU_PER_MM_LONG
+}
+
 private fun emuToMm(emu: Long): Float = emu.toFloat() / EMU_PER_MM_LONG.toFloat()
 
 private fun mmToEmu(mm: Float): Long = (mm * EMU_PER_MM_LONG.toFloat()).toLong()
@@ -676,12 +845,26 @@ private fun formatMm(mm: Float): String {
     }
 }
 
-private fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
+/**
+ * mm 표시 텍스트를 EMU 로 파싱하는 순수 파서 — 범위 clamp 를 갖지 않는다(P27).
+ *
+ * 파싱 불가·음수는 [fallbackEmu] 로 흡수한다. 범위 제한은 호출부가 각자의 하류에서
+ * 담당한다 — 여백 축은 [clampSingleMarginEmu] 가, 용지 축은 [clampPageDimensionEmu] 가 진다.
+ * `internal` 가시성은 [resolveCommittedEmu]·[clampSingleMarginEmu] 와 같은 이유(모듈
+ * 단위 테스트의 직접 호출 오라클)다.
+ */
+internal fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
     val mm = text.toFloatOrNull() ?: return fallbackEmu
     if (mm < 0f) return fallbackEmu
-    val emu = mmToEmu(mm)
-    return emu.coerceIn(MIN_MARGIN_EMU, MAX_MARGIN_EMU)
+    return mmToEmu(mm)
 }
+
+/**
+ * 용지 폭·높이 mm 커밋 값을 [MIN_PAGE_DIMENSION_EMU]·[MAX_PAGE_DIMENSION_EMU] 범위로
+ * clamp 한다 — UI 입력 상한이며, 로드 경로(손편집 `.dnote`)는 강제하지 않는다.
+ */
+internal fun clampPageDimensionEmu(valueEmu: Long): Long =
+    valueEmu.coerceIn(MIN_PAGE_DIMENSION_EMU, MAX_PAGE_DIMENSION_EMU)
 
 /**
  * mm ↔ EMU 표시 포맷 왕복에서 생기는 ±1 EMU 드리프트를 흡수 — 절사 경계값(예: cap 적용 후
@@ -772,7 +955,7 @@ object LayoutTabTestTags {
     /**
      * 용지 크기 드롭다운 메뉴 항목 접두 — 실 태그는
      * `"$PAGE_SIZE_ITEM_PREFIX${preset.name}"` (예: `"layout_tab_page_size_item_A4"`).
-     * CUSTOM 열거 부재(absence)·양성 컨트롤(A4/A5 존재) 단언에 쓰인다.
+     * CUSTOM 포함 6종 전건 존재(양성 컨트롤) 단언에 쓰인다.
      */
     const val PAGE_SIZE_ITEM_PREFIX: String = "layout_tab_page_size_item_"
 

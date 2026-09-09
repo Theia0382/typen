@@ -5,6 +5,8 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.CoordinateValidator
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import org.junit.Test
@@ -208,5 +210,82 @@ class LayoutTabMarginClampTest {
             .isEqualTo(
                 PageMargins(left = 1_367_999L, top = 1_440_000L, right = 1_367_999L, bottom = 1_440_000L)
             )
+    }
+
+    // ===== T33 — clampPageDimensionEmu / parseMmToEmu 직접 호출 (P27·P29·P35) =====
+
+    @Test
+    fun `clampPageDimensionEmu just below lower bound clamps up to MIN_PAGE_DIMENSION_EMU literal 36000`() {
+        val result = clampPageDimensionEmu(35_999L)
+
+        assertWithMessage("하한(36,000) 바로 아래 값은 하한으로 clamp 되어야 한다 — 실제=$result")
+            .that(result)
+            .isEqualTo(36_000L)
+    }
+
+    @Test
+    fun `clampPageDimensionEmu lower bound literal is identity`() {
+        assertThat(clampPageDimensionEmu(36_000L)).isEqualTo(36_000L)
+    }
+
+    @Test
+    fun `clampPageDimensionEmu upper bound literal is identity`() {
+        assertThat(clampPageDimensionEmu(99_972_000L)).isEqualTo(99_972_000L)
+    }
+
+    @Test
+    fun `clampPageDimensionEmu just above upper bound clamps down to MAX_PAGE_DIMENSION_EMU literal 99972000`() {
+        val result = clampPageDimensionEmu(99_972_001L)
+
+        assertWithMessage("상한(99,972,000) 바로 위 값은 상한으로 clamp 되어야 한다 — 실제=$result")
+            .that(result)
+            .isEqualTo(99_972_000L)
+    }
+
+    /**
+     * P27 — `parseMmToEmu` 가 범위 clamp 를 갖지 않는 순수 파서임을 직접 증명한다. 여백
+     * 상한(100mm=3,600,000 EMU) 을 크게 넘는 150mm 입력이 clamp 없이 그대로
+     * 5,400,000 EMU 로 파싱된다 — 범위 제한은 하류(용지는 `clampPageDimensionEmu`, 여백은
+     * `clampSingleMarginEmu`)가 진다.
+     */
+    @Test
+    fun `parseMmToEmu applies no range clamp - 150mm parses past the old 100mm margin ceiling`() {
+        val result = parseMmToEmu("150", 0L)
+
+        assertWithMessage(
+            "parseMmToEmu(\"150\", 0) 가 범위 clamp 없이 5,400,000 EMU 를 반환해야 한다 " +
+                "(150 x 36,000) — 실제=$result"
+        )
+            .that(result)
+            .isEqualTo(5_400_000L)
+    }
+
+    /**
+     * P29 — 유도 관계 3부등식. 독립 리터럴 pin 만으로는 하드코딩 구현도 GREEN 이므로, 새
+     * 리터럴 없이 SSoT([CoordinateSystem.EMU_PER_PT]·[CoordinateValidator.MAX_EMU_COORDINATE])
+     * 대비 관계만 단언해 "새 리터럴 0" 유도 요건을 순변환 재유도 없이 검증한다.
+     */
+    @Test
+    fun `MIN_PAGE_DIMENSION_EMU and MAX_PAGE_DIMENSION_EMU satisfy their derivation relations against SSoT constants`() {
+        assertWithMessage(
+            "MIN_PAGE_DIMENSION_EMU(${MIN_PAGE_DIMENSION_EMU})가 EMU_PER_PT" +
+                "(${CoordinateSystem.EMU_PER_PT}) 이상이어야 한다(PDF 1pt 하한 이상으로 올림)"
+        )
+            .that(MIN_PAGE_DIMENSION_EMU)
+            .isAtLeast(CoordinateSystem.EMU_PER_PT.toLong())
+
+        assertWithMessage(
+            "MAX_PAGE_DIMENSION_EMU(${MAX_PAGE_DIMENSION_EMU})가 MAX_EMU_COORDINATE" +
+                "(${CoordinateValidator.MAX_EMU_COORDINATE}) 이하여야 한다(좌표계 상한을 넘지 않음)"
+        )
+            .that(MAX_PAGE_DIMENSION_EMU)
+            .isAtMost(CoordinateValidator.MAX_EMU_COORDINATE)
+
+        assertWithMessage(
+            "MAX_PAGE_DIMENSION_EMU + EMU_PER_MM 가 MAX_EMU_COORDINATE 를 초과해야 한다" +
+                "(정수 mm 내림의 최대성 — 1mm 를 더 올리면 상한을 넘는다)"
+        )
+            .that(MAX_PAGE_DIMENSION_EMU + CoordinateSystem.EMU_PER_MM.toLong())
+            .isGreaterThan(CoordinateValidator.MAX_EMU_COORDINATE)
     }
 }

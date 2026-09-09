@@ -34,6 +34,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.presentation.compose.editor.ImeFocusReclaimEffect
@@ -48,7 +49,7 @@ import org.robolectric.annotation.Config
 
 /**
  * [ToolbarPanel] LAYOUT 탭의 사용자 정의 여백 mm 필드가 편집형 양보(claim) 신호를 실 4홉
- * 배관(`MarginTextField`→`MarginInputFields`→`LayoutTab`→`ToolbarPanel`→호출부)으로 실제로
+ * 배관(`MmTextField`→`MarginInputFields/PageSizeInputFields`→`LayoutTab`→`ToolbarPanel`→호출부)으로 실제로
  * production claim state 까지 전달하는지 검증하는 통합 하네스(P30 2차 하네스).
  *
  * `EditorImeFocusOwnershipTest`(`…compose.screens.editor` 패키지) 의 최소 동거 트리
@@ -70,7 +71,10 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
 
     private val imeTag = "ime"
 
-    private fun hostEditorLikeTree(onMarginsChanged: (PageSettings) -> Unit = {}): FocusHandles {
+    private fun hostEditorLikeTree(
+        initialSettings: PageSettings = PageSettings(),
+        onMarginsChanged: (PageSettings) -> Unit = {}
+    ): FocusHandles {
         lateinit var imeRequester: FocusRequester
         composeRule.setContent {
             val requester = remember { FocusRequester() }
@@ -85,7 +89,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
                 imeFocusRequester = requester,
             )
 
-            var settings by remember { mutableStateOf(PageSettings()) }
+            var settings by remember { mutableStateOf(initialSettings) }
             var preset by remember { mutableStateOf<MarginPreset?>(MarginPreset.CUSTOM) }
 
             Box(
@@ -149,19 +153,24 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
      * 한 면의 종단 시나리오 — LAYOUT 탭 진입 → [label] 필드 탭 → **focus 유지 단언**(AC-1
      * 본체) → [inputMm] 입력 → [blurLabel] 필드 탭으로 focus 이탈(commit 발화).
      *
-     * 네 면이 같은 `MarginTextField` 컴포저블·같은 `onFocusClaimChanged` 콜백을 공유하므로
+     * 네 면이 같은 `MmTextField` 컴포저블·같은 `onFocusClaimChanged` 콜백을 공유하므로
      * 시나리오 본문은 면마다 동일하다 — 면별로 갈리는 것은 입력값과 검사할 `margins` 필드뿐이다.
      * 따라서 본문은 여기 한 곳에 두고 면별 기대값만 호출부가 독립 리터럴로 단언한다.
+     *
+     * [initialSettings] 는 여백 4면 시나리오에서는 기본값(A4 + 40mm)을 쓰고, T47 의 용지
+     * 폭·높이 2면 시나리오에서는 비프리셋 치수(파생 CUSTOM — 드롭다운 조작 없이 필드가
+     * 열린다)를 주입한다.
      *
      * @return 호스트가 관측한 `onPageSettingsChanged` emit 순열
      */
     private fun focusFieldTypeAndBlur(
         label: String,
         blurLabel: String,
-        inputMm: String
+        inputMm: String,
+        initialSettings: PageSettings = PageSettings()
     ): List<PageSettings> {
         val emitted = mutableListOf<PageSettings>()
-        hostEditorLikeTree(onMarginsChanged = { emitted += it })
+        hostEditorLikeTree(initialSettings = initialSettings, onMarginsChanged = { emitted += it })
 
         tabNode("LAYOUT", "레이아웃").performClick()
         composeRule.waitForIdle()
@@ -187,7 +196,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
      * 반영되며, focus 이탈 시 commit 콜백이 발화한다 — 배관 무단선의 증거.
      *
      * 입력 반영 축은 emit 된 `margins.left` 를 **독립 리터럴**로 단언한다. 단순
-     * `isNotEmpty()` 는 준-공허하다 — `MarginTextField` 는 값 변경 여부와 무관하게 focus
+     * `isNotEmpty()` 는 준-공허하다 — `MmTextField` 는 값 변경 여부와 무관하게 focus
      * 이탈마다 commit 을 발화하므로(필드 mount 시점의 무변경 commit 포함), 입력값이 소실되거나
      * 다른 면이 commit 돼도 통과한다. 입력값은 seed 기본 여백(40mm)과 **다른** 55mm 를 쓴다
      * (같은 값이면 단언 자체가 공허해진다).
@@ -300,5 +309,55 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(imeTag).assertIsFocused()
+    }
+
+    /**
+     * 비프리셋 seed(파생 CUSTOM) — 용지 폭·높이 2필드가 드롭다운 조작 없이 곧장 열린다.
+     */
+    private val nonPresetPageSettings =
+        PageSettings(pageSize = PageSize(widthEmu = 6_000_000L, heightEmu = 8_000_000L))
+
+    /**
+     * T47 — 용지 **폭** 필드의 4홉 claim 배관 가드. 이 파일 KDoc 이 스스로 적은 실패 모드
+     * ("4홉 배관이 침묵 단선되는 결함 — 신설 필드가 claim 배선을 누락하는 등 — 은 1차
+     * 하네스가 포착하지 못한다")의 대응이 여백 C-5c~C-5e 4면 복제이므로, 신설 폭·높이
+     * 2필드도 같은 규율로 각각 잰다. 배선이 빠지면 폭 입력 중 문서 키 라우팅이 키를
+     * 가져가는 실 UX 결함이 되는데 T37(IME action 축)은 이를 잡지 못한다.
+     */
+    @Test
+    fun t47_pageWidthFieldRetainsFocus_throughRealClaimWiring_andCommitsItsOwnSide() {
+        val emitted = focusFieldTypeAndBlur(
+            label = "폭",
+            blurLabel = "높이",
+            inputMm = "200",
+            initialSettings = nonPresetPageSettings
+        )
+
+        assertWithMessage(
+            "commit 된 폭이 입력값 200mm(7,200,000 EMU)와 다르다 — 폭 필드가 focus 를" +
+                " 유지하지 못했거나 claim 배선이 침묵 단선됐을 수 있다 — 실제=" +
+                "${emitted.lastOrNull()?.pageSize}"
+        )
+            .that(emitted.last().pageSize.widthEmu)
+            .isEqualTo(7_200_000L)
+    }
+
+    /** T47 — 용지 **높이** 필드. [t47_pageWidthFieldRetainsFocus_throughRealClaimWiring_andCommitsItsOwnSide] 와 동형. */
+    @Test
+    fun t47_pageHeightFieldRetainsFocus_throughRealClaimWiring_andCommitsItsOwnSide() {
+        val emitted = focusFieldTypeAndBlur(
+            label = "높이",
+            blurLabel = "폭",
+            inputMm = "200",
+            initialSettings = nonPresetPageSettings
+        )
+
+        assertWithMessage(
+            "commit 된 높이가 입력값 200mm(7,200,000 EMU)와 다르다 — 높이 필드가 focus 를" +
+                " 유지하지 못했거나 claim 배선이 침묵 단선됐을 수 있다 — 실제=" +
+                "${emitted.lastOrNull()?.pageSize}"
+        )
+            .that(emitted.last().pageSize.heightEmu)
+            .isEqualTo(7_200_000L)
     }
 }

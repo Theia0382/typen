@@ -51,7 +51,7 @@ import org.robolectric.annotation.Config
  *
  * # 면 수 — 좌측 1면
  *
- * Enter 결선은 `MarginTextField` 내부의 `keyboardOptions`/`keyboardActions` 인자로 4면이
+ * Enter 결선은 `MmTextField` 내부의 `keyboardOptions`/`keyboardActions` 인자로 4면이
  * 한 몸을 공유한다 — claim 콜백(호출부 4곳의 개별 인자)처럼 면별 누락이 실재할 수 있는
  * 구조가 아니므로, "네 면 중 하나만 배선됐다" 가설이 구조적으로 성립하지 않는다. 4면
  * 복제(`MarginFocusClaimIntegrationTest` C-5c~C-5e 선례)는 그 가설이 실재하는 claim 배관에

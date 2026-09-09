@@ -1,0 +1,442 @@
+package com.starpiece.docunote.presentation.compose.toolbar
+
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.layout.model.PageSizePreset
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * [LayoutTab] 용지 크기 사용자 정의 폭·높이 mm 필드([PageSizeInputFields]) 회귀 가드 —
+ * T29(표출)·T31/T32(commit·여백 clamp 연동)·T33(UI 하한/상한 범위)·T37(IME 상속)·
+ * T46(design-preview 보조 오라클).
+ *
+ * # 하네스 — raw/dispatched 2채널
+ *
+ * [hostLayoutTab] 은 [LayoutTabPresetDropdownTest.hostLayoutTab] 과 동형이다 — 값-무변동
+ * guard **이전**(`onRawInvoked`)과 guard 통과 뒤(`onDispatched`)를 분리해 노출한다. T32 는
+ * 두 채널의 값이 동일함을 확인해 `withPageSize` 단일 관문 경유를 증명한다.
+ *
+ * [hostWithoutFeedback] 은 [LayoutTabMarginCommitTest.hostWithoutFeedback] 동형이다 —
+ * host 가 `currentPageSettings` 를 되먹이지 않는 상태에서 로컬 committed snapshot 만으로
+ * 연속 commit 이 이전 변경을 잃지 않음을 잰다(T31 의 W6 동형 케이스).
+ *
+ * # 테스트 환경
+ *
+ * `RobolectricTestRunner` + `@Config(manifest = Config.NONE, sdk = [33],
+ * qualifiers = "w1280dp-h800dp-land")` — 형제 규약(`LayoutTabPresetDropdownTest`) 동형.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+class LayoutTabPageSizeInputTest : BaseTest() {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun hostLayoutTab(
+        seed: PageSettings,
+        seedPreset: PageSizePreset? = null,
+        onRawInvoked: (PageSettings) -> Unit = {},
+        onDispatched: (PageSettings) -> Unit = {}
+    ) {
+        composeRule.setContent {
+            var settings by remember { mutableStateOf(seed) }
+            var preset by remember { mutableStateOf(seedPreset) }
+            DocunoteTheme {
+                LayoutTab(
+                    currentPageSettings = settings,
+                    onPageSettingsChanged = { newSettings ->
+                        onRawInvoked(newSettings)
+                        if (newSettings != settings) {
+                            settings = newSettings
+                            onDispatched(newSettings)
+                        }
+                    },
+                    selectedPageSizePreset = preset,
+                    onPageSizePresetSelected = { preset = it },
+                    onFocusClaimChanged = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** host 가 `currentPageSettings` 를 되먹이지 않는다 — pageSize 는 테스트 전 구간 고정. */
+    private fun hostWithoutFeedback(seed: PageSettings, onEmitted: (PageSettings) -> Unit) {
+        composeRule.setContent {
+            DocunoteTheme {
+                LayoutTab(
+                    currentPageSettings = seed,
+                    onPageSettingsChanged = { onEmitted(it) },
+                    selectedPageSizePreset = PageSizePreset.CUSTOM,
+                    onFocusClaimChanged = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    // ===== T29 — 표출 =====
+
+    /**
+     * ⓐ A4 host + `selectedPageSizePreset = CUSTOM` 명시 seed → "폭" "210"·"높이" "297" 표출,
+     * 방향 세그먼트 부재, 앵커 "사용자 정의".
+     */
+    @Test
+    fun `T29a explicit CUSTOM seed on A4 host shows width 210 and height 297 with no orientation segment`() {
+        hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) {}
+
+        assertWithMessage(
+            "\"폭\" 필드 표시값이 A4 폭(7,560,000 EMU) 의 표시 문자열 \"210\" 이 아니다 — 실제=" +
+                "\"${fieldValueText("폭")}\""
+        )
+            .that(fieldValueText("폭"))
+            .isEqualTo("210")
+        assertWithMessage(
+            "\"높이\" 필드 표시값이 A4 높이(10,692,000 EMU) 의 표시 문자열 \"297\" 이 아니다 — " +
+                "실제=\"${fieldValueText("높이")}\""
+        )
+            .that(fieldValueText("높이"))
+            .isEqualTo("297")
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertDoesNotExist()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertDoesNotExist()
+    }
+
+    /** ⓑ 정사각 host(7,200,000²) + seed `null` → 같은 표출("200"/"200") — 파생 CUSTOM. */
+    @Test
+    fun `T29b square host with null seed shows width 200 and height 200 via derived CUSTOM`() {
+        val squarePageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)
+        hostLayoutTab(PageSettings(pageSize = squarePageSize)) {}
+
+        assertWithMessage(
+            "정사각 host 의 \"폭\" 필드 표시값이 \"200\" 이 아니다 — 실제=\"${fieldValueText("폭")}\""
+        )
+            .that(fieldValueText("폭"))
+            .isEqualTo("200")
+        assertWithMessage(
+            "정사각 host 의 \"높이\" 필드 표시값이 \"200\" 이 아니다 — 실제=" +
+                "\"${fieldValueText("높이")}\""
+        )
+            .that(fieldValueText("높이"))
+            .isEqualTo("200")
+    }
+
+    /** 태그 없는 mm 필드 — 라벨 텍스트로 식별한 노드의 현재 표시값. */
+    private fun fieldValueText(label: String): String? =
+        composeRule.onNodeWithText(label).fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.EditableText)?.text
+
+    // ===== T31 — commit =====
+
+    @Test
+    fun `T31 committing width then height on A4 host round-trips through withPageSize while margins stay unchanged`() {
+        val dispatched = mutableListOf<PageSettings>()
+        hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("200")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "폭 200 commit 후 dispatched pageSize 가 (7,200,000, 10,692,000) 이 아니다 — " +
+                "실제=${dispatched.lastOrNull()?.pageSize}"
+        )
+            .that(dispatched.last().pageSize)
+            .isEqualTo(PageSize(widthEmu = 7_200_000L, heightEmu = 10_692_000L))
+        assertWithMessage(
+            "폭 commit 이 여백(40mm 4면) 을 건드렸다 — 실제=${dispatched.last().margins}"
+        )
+            .that(dispatched.last().margins)
+            .isEqualTo(PageMargins.DEFAULT_40MM)
+
+        composeRule.onNodeWithText("높이").performScrollTo().performTextReplacement("200")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("폭").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "높이 200 commit 후 dispatched pageSize 가 (7,200,000, 7,200,000) 이 아니다 — " +
+                "실제=${dispatched.lastOrNull()?.pageSize}"
+        )
+            .that(dispatched.last().pageSize)
+            .isEqualTo(PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L))
+    }
+
+    /**
+     * T31 — W6 동형. 상류가 되먹여지지 않는 상태에서 폭 commit → 높이 commit(첫 변경을
+     * 잃지 않고) → 두 번째 emit 이 (7,200,000, 7,200,000) 이어야 한다(첫 변경 포함).
+     */
+    @Test
+    fun `T31 W6-equivalent second commit includes the first change across a stale-upstream window`() {
+        val emitted = mutableListOf<PageSettings>()
+        hostWithoutFeedback(PageSettings()) { emitted += it }
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("200")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 높이에 텍스트만 입력(아직 blur 안 함) — PageSizeInputFields recomposition 강제.
+        composeRule.onNodeWithText("높이").performTextReplacement("200")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "두 번째 commit(높이) 의 emit pageSize 가 첫 번째 commit(폭=7,200,000)을 " +
+                "포함하지 않았다 — stale pageSize 캡처로 첫 변경이 소실됐다(W6) — 실제=" +
+                "${emitted.lastOrNull()?.pageSize}"
+        )
+            .that(emitted.last().pageSize)
+            .isEqualTo(PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L))
+    }
+
+    // ===== T32 — 여백 clamp 연동 =====
+
+    @Test
+    fun `T32 committing a narrow width clamps margins through withPageSize on both raw and dispatched channels`() {
+        val raw = mutableListOf<PageSettings>()
+        val dispatched = mutableListOf<PageSettings>()
+        hostLayoutTab(
+            PageSettings(),
+            seedPreset = PageSizePreset.CUSTOM,
+            onRawInvoked = { raw += it },
+            onDispatched = { dispatched += it }
+        )
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("50")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val expectedPageSize = PageSize(widthEmu = 1_800_000L, heightEmu = 10_692_000L)
+        val expectedMargins = PageMargins(
+            left = 899_999L, top = 1_440_000L, right = 899_999L, bottom = 1_440_000L
+        )
+
+        assertWithMessage(
+            "폭 50 commit 후 dispatched pageSize 가 (1,800,000, 10,692,000) 이 아니다 — " +
+                "실제=${dispatched.lastOrNull()?.pageSize}"
+        )
+            .that(dispatched.last().pageSize)
+            .isEqualTo(expectedPageSize)
+        assertWithMessage(
+            "폭 50 commit 후 dispatched margins 가 좌우 899,999 로 cap 되지 않았다 — 실제=" +
+                "${dispatched.last().margins}"
+        )
+            .that(dispatched.last().margins)
+            .isEqualTo(expectedMargins)
+
+        assertWithMessage(
+            "raw 채널의 값이 dispatched 채널과 다르다 — LayoutTab 이 withPageSize 로 조립하지 " +
+                "않고 다른 경로로 값을 만들었을 수 있다 — raw=${raw.lastOrNull()?.pageSize}, " +
+                "dispatched=${dispatched.last().pageSize}"
+        )
+            .that(raw.last().pageSize)
+            .isEqualTo(dispatched.last().pageSize)
+        assertThat(raw.last().margins).isEqualTo(dispatched.last().margins)
+    }
+
+    // ===== T33 — UI 범위 clamp(하한·상한·파싱 실패·무편집 gate) =====
+
+    @Test
+    fun `T33 width 0 clamps to lower bound and cascades margin clamp`() {
+        val dispatched = mutableListOf<PageSettings>()
+        hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("0")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "폭 \"0\" commit 후 dispatched pageSize 가 (36,000, 10,692,000) 이 아니다 — " +
+                "실제=${dispatched.lastOrNull()?.pageSize}"
+        )
+            .that(dispatched.last().pageSize)
+            .isEqualTo(PageSize(widthEmu = 36_000L, heightEmu = 10_692_000L))
+        assertWithMessage(
+            "폭 \"0\" commit 후 dispatched margins 가 좌우 17,999 로 cap 되지 않았다 — 실제=" +
+                "${dispatched.last().margins}"
+        )
+            .that(dispatched.last().margins)
+            .isEqualTo(
+                PageMargins(left = 17_999L, top = 1_440_000L, right = 17_999L, bottom = 1_440_000L)
+            )
+        assertWithMessage(
+            "폭 \"0\" commit 후 필드 표시가 \"1\" 로 재표시되지 않았다 — 실제=" +
+                "\"${fieldValueText("폭")}\""
+        )
+            .that(fieldValueText("폭"))
+            .isEqualTo("1")
+    }
+
+    @Test
+    fun `T33 width 3000 clamps to upper bound literal 2777`() {
+        val dispatched = mutableListOf<PageSettings>()
+        hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("3000")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "폭 \"3000\" commit 후 dispatched pageSize.widthEmu 가 99,972,000 이 아니다 — 실제=" +
+                "${dispatched.lastOrNull()?.pageSize?.widthEmu}"
+        )
+            .that(dispatched.last().pageSize.widthEmu)
+            .isEqualTo(99_972_000L)
+        assertWithMessage(
+            "폭 \"3000\" commit 후 필드 표시가 \"2777\" 로 재표시되지 않았다 — 실제=" +
+                "\"${fieldValueText("폭")}\""
+        )
+            .that(fieldValueText("폭"))
+            .isEqualTo("2777")
+    }
+
+    @Test
+    fun `T33 non-numeric width input falls back to unchanged value and dispatches nothing`() {
+        val dispatched = mutableListOf<PageSettings>()
+        hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("abc")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "\"abc\" 입력 commit 이 dispatch 를 발생시켰다 — fallback(무변동) 이어야 한다 — " +
+                "실제 dispatch 건수=${dispatched.size}"
+        )
+            .that(dispatched)
+            .isEmpty()
+        assertWithMessage(
+            "\"abc\" 입력 commit 후 필드 표시가 원값 \"210\" 으로 복귀하지 않았다 — 실제=" +
+                "\"${fieldValueText("폭")}\""
+        )
+            .that(fieldValueText("폭"))
+            .isEqualTo("210")
+    }
+
+    /**
+     * P28 무편집 gate — 범위 밖(6,000,000 EMU 이내지만 여기서는 하한 clamp 대상은 아닌 임의
+     * 비프리셋) 문서를 조작 없이 focus→blur 만 해도 raw 채널이 발화하지 않아야 한다. seed 는
+     * 정수 mm 로 정확히 왕복되는 값(6,000,000 EMU → "166.7" 표시가 아니라 정수 표시를 쓰기
+     * 위해 7,200,000×7,200,000 정사각을 쓴다 — 표시·재파싱 드리프트가 섞이면 이 gate 의
+     * "표시 문자열 동일" 비교가 왜 no-op 인지 이 테스트만으로 설명되지 않는다).
+     */
+    @Test
+    fun `T33 unedited focus-then-blur on a non-preset width field dispatches nothing`() {
+        var rawInvocations = 0
+        val squarePageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)
+        hostLayoutTab(PageSettings(pageSize = squarePageSize)) { rawInvocations++ }
+
+        composeRule.onNodeWithText("폭").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "무편집 폭 필드 focus→blur 가 raw 채널을 발화시켰다(P28 무편집 gate 부재) — " +
+                "실제 발화 횟수=$rawInvocations"
+        )
+            .that(rawInvocations)
+            .isEqualTo(0)
+    }
+
+    // ===== T37 — IME 상속 =====
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `T37 soft done blurs the width field and commits exactly once`() {
+        val recorded = mutableListOf<PageSettings>()
+        hostWithoutFeedback(PageSettings()) { recorded += it }
+
+        composeRule.onNodeWithText("폭").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("200")
+        composeRule.waitForIdle()
+
+        val baseline = recorded.size
+
+        composeRule.onNodeWithText("폭").performImeAction()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").assertIsNotFocused()
+
+        val afterDone = recorded.drop(baseline)
+        assertWithMessage(
+            "소프트 완료 이후 commit 증분이 정확히 1건이 아니다 — 실제=${afterDone.size}건 " +
+                "— 값들=$afterDone"
+        )
+            .that(afterDone)
+            .hasSize(1)
+        assertWithMessage(
+            "소프트 완료로 commit 된 폭이 입력값 200mm(7,200,000 EMU)와 다르다 — 실제=" +
+                "${afterDone.single().pageSize}"
+        )
+            .that(afterDone.single().pageSize.widthEmu)
+            .isEqualTo(7_200_000L)
+    }
+
+    // ===== T46 — design-preview 보조 오라클 =====
+
+    /**
+     * 프리셋 host 에서는 폭·높이 필드가 표출되지 않고 방향 세그먼트가 존재한다 — 채널 정합의
+     * 1차 오라클은 §2.9 ⓒ 의 parity 2건이며, 이 테스트는 "설계가 프리셋 상태를 건드리지
+     * 않는다" 를 코드 축에서 한 번 더 못박는 보조 가드다.
+     */
+    @Test
+    fun `T46 preset hosts show no width height fields and keep the orientation segment`() {
+        hostLayoutTab(PageSettings()) {}
+        composeRule.onNodeWithText("폭").assertDoesNotExist()
+        composeRule.onNodeWithText("높이").assertDoesNotExist()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertExists()
+    }
+
+    @Test
+    fun `T46 preset host with custom margins still shows no width height fields`() {
+        val marginedA4 = PageSettings(
+            margins = PageMargins(
+                left = 720_000L, top = 720_000L, right = 720_000L, bottom = 720_000L
+            )
+        )
+        hostLayoutTab(marginedA4) {}
+        composeRule.onNodeWithText("폭").assertDoesNotExist()
+        composeRule.onNodeWithText("높이").assertDoesNotExist()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertExists()
+    }
+}
