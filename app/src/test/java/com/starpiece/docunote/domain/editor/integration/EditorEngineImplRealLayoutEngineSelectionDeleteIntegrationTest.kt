@@ -461,4 +461,41 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         assertThat(restoredParent.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } })
             .isEqualTo(paragraphs.map { p -> p.runs.joinToString("") { it.text } })
     }
+
+    /**
+     * T36(f) ⓑ 전용 판별 — 위 테스트는 InsertText 대체 전에 `:413-415`(선택 범위 자체가
+     * P1~P4 인지)를 먼저 non-vacuity 로 단정한다. 끝점 정규형(editor Spec §24.8, 문단 break
+     * 제외)이 반대 극성으로 바뀌면 그 선행 단정이 먼저 실패해 abort 하므로, ⓑ("다음 문단은
+     * 접합되지 않고 리터럴 그대로 남는다")가 그 변형에 대해 독립적으로 RED 를 내지 못한다.
+     * 이 테스트는 그 선행 단정을 두지 않고 InsertText 대체 결과에서 P5 리터럴 보존만 단독
+     * 확인해, 끝점 정규형이 반대 극성으로 바뀌면(문단 break 를 범위에 포함) InsertText 가
+     * P5 를 흡수해 이 단정에서만 실패하게 한다.
+     */
+    @Test
+    fun `T36f(b) - parent SelectPageText 이후 InsertText 대체는 다음 문단 P5 를 리터럴 그대로 보존한다`() {
+        val (rawDocument, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val materializedDocument = layoutEngine.layoutDocument(rawDocument)
+        val parent = materializedDocument.pages.first { it.id == parentId } as PermanentPage
+        val paragraphs = parent.flow.paragraphs
+        val originalP5Id = paragraphs[4].id
+
+        val cursor = Cursor(paragraphs[0].id, 0) // P1, parent 자기 fit 안.
+        val selected = editorEngine.execute(
+            materializedDocument,
+            cursor,
+            Selection.collapsed(cursor),
+            EditorCommand.SelectPageText
+        )
+
+        val result = editorEngine.execute(
+            selected.document,
+            selected.cursor,
+            selected.selection,
+            EditorCommand.InsertText("X")
+        )
+
+        val survivor = result.document.pages.first { it.id == parentId } as PermanentPage
+        val untouchedP5 = survivor.flow.paragraphs.first { it.id == originalP5Id }
+        assertThat(untouchedP5.runs.joinToString("") { it.text }).isEqualTo("P5")
+    }
 }

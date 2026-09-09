@@ -180,6 +180,7 @@ class EditorEngineImplDeleteSelectionTest {
         val selection = Selection(anchor = cursor0, focus = EditorEngineFixtures.cursorAt(builder, 0, 7))
 
         val deleted = engine.execute(builder.document, cursor0, selection, EditorCommand.DeleteSelection)
+        assertTrue(engine.canUndo)
         val undone = engine.execute(deleted.document, deleted.cursor, deleted.selection, EditorCommand.Undo)
 
         assertEquals(ExecutionOutcome.Success, undone.outcome)
@@ -189,6 +190,7 @@ class EditorEngineImplDeleteSelectionTest {
         assertTrue(undone.selection.isCollapsed)
         assertEquals(cursor0, undone.cursor)
         assertEquals(cursor0, undone.selection.anchor)
+        assertFalse(engine.canUndo)
     }
 
     // =================================================================================
