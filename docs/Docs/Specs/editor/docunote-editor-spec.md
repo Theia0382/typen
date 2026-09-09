@@ -3701,7 +3701,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 ### 26.3 방향 컨트롤 — 전치의 표면 [계약]
 
-방향(세로 / 가로)은 `PageSettings` 의 필드가 아니라 실효 치수의 대소에서 파생된다 ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10). LAYOUT 탭의 방향 세그먼트는 그 파생값을 선택 상태로 표시하고, 전환은 **실효 치수의 전치**를 발행한다 — "가로" 는 현재 치수가 wide 가 아닐 때, "세로" 는 wide 일 때 각각 전치한 `pageSize` 를 §26.4 의 단일 관문으로 넘긴다. 이미 그 방향인 세그먼트를 누르면 전치가 항등이라 값이 그대로이므로 §8.6 의 호출자 무변동 차단에 걸려 dispatch 되지 않는다.
+방향(세로 / 가로)은 `PageSettings` 의 필드가 아니라 실효 치수의 대소에서 파생된다 ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10). LAYOUT 탭의 방향 세그먼트는 그 파생값을 선택 상태로 표시하고, 전환은 **실효 치수의 전치**를 발행한다 — "가로" 는 현재 치수가 wide 가 아닐 때, "세로" 는 wide 일 때 각각 전치한 `pageSize` 를 `PageSettings.withPageSize` 단일 관문([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10)으로 넘긴다. 이미 그 방향인 세그먼트를 누르면 전치가 항등이라 값이 그대로이므로 §8.6 의 호출자 무변동 차단에 걸려 dispatch 되지 않는다.
 
 방향 세그먼트는 **용지 표시가 프리셋일 때만 존재한다**. 정사각을 포함한 비프리셋 임의 치수에서는 세그먼트가 렌더되지 않고, 방향은 폭 · 높이 두 필드가 직접 표현한다 (두 값을 맞바꾸는 것이 방향 반전이다).
 
@@ -3721,7 +3721,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 - **프리셋 라벨의 mm 표기는 카탈로그 치수다** — 실효 297 × 210 mm 인 페이지도 앵커는 "A4 (210 x 297 mm)" 로 표시하며, 실효 방향은 세그먼트의 선택 상태가 말한다.
 - **입력 범위 `[1 mm, 2,777 mm]` 는 UI 입력 상한이고 로드 경로는 강제하지 않는다** — 범위 밖 치수를 가진 문서는 정규화 없이 그대로 열려 사용자 정의 + 실치수로 표시되고, 그 필드를 실제로 편집하는 순간에만 범위로 clamp 된다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeInputFields` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MmTextField` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:withPageSize` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeInputFields` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MmTextField` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageSizePreset.kt:PageSizePreset` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:withPageSize` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
 
 ### 26.5 페이지 밖으로 나간 element [계약]
 

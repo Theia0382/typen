@@ -279,7 +279,7 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
 
 `skipElementIds` 는 기본값 `emptySet()` 이며, 기본값에서는 모든 overlay 를 합성합니다 — 파이프라인 진입점 `renderPage` / `renderDocument` (§11.1) 는 이 인자를 노출하지 않고 기본값으로 위임하므로 PDF / Thumbnail 매체는 항상 전량 합성입니다. Screen 매체의 `renderViewport` 만, 조작 중 element 를 Editor 가 ephemeral 소스로 직접 그리는 동안 committed 본체의 이중 렌더를 막기 위해 전달합니다.
 
-`PageSize.toRectEMU()` 는 Domain Model 의 `PageSize` (`PageSettings.pageSize`) 가 보유한 **실효 치수** `(0, 0, widthEmu, heightEmu)` 그대로입니다 — 페이지 방향은 별도 필드가 아니라 치수의 대소(`PageSize.isWide`)에서 파생되므로, 배경(§4.1)·텍스트 clip(contentArea)·element clip·PDF 페이지 박스(§6.2)는 전 매체에서 같은 extent 를 소비합니다. 가로 페이지는 width > height 인 실효 치수로 저장돼 있을 뿐 별도 규약이 없습니다. 페이지마다 이 치수가 다를 수 있으며, 그 배치 규약은 §21 이 규정합니다.
+`PageSize.toRectEMU()` 는 Domain Model 의 `PageSize` (`PageSettings.pageSize`) 가 보유한 **실효 치수** `(0, 0, widthEmu, heightEmu)` 그대로입니다 — 페이지 방향은 별도 필드가 아니라 치수의 대소(`PageSize.isWide`)에서 파생되므로, 배경(§4.1)·element clip·PDF 페이지 박스(§6.2)는 전 매체에서 이 실효 치수를 그대로 쓰고, 텍스트 clip(contentArea)은 같은 실효 치수에서 `margins` 를 뺀 값입니다. 가로 페이지는 width > height 인 실효 치수로 저장돼 있을 뿐 별도 규약이 없습니다. 페이지마다 이 치수가 다를 수 있으며, 그 배치 규약은 §21 이 규정합니다.
 
 EMU → 매체 단위 변환은 각 sub-renderer 가 `CoordinateSystem.emuToPixel` SSoT 스칼라 함수를 개별 호출하여 수행합니다 (§8). `renderOverlays` 는 §4.3 의 sub-renderer 분배를 수행합니다.
 
@@ -2098,13 +2098,13 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 **④ 가로 배치** — 모든 page 가 content-global X = 0 을 공유하는 좌측 정렬입니다 (§3.4). content Canvas 의 폭은 전 page 의 **max 폭**이며 (§11.9.1 `computeCumulativeContentWidthPx`), 그보다 좁은 page 는 우측에 빈 여백을 남깁니다 — page 별 가로 offset 을 두지 않습니다.
 
-**⑤ 초기 fit** — 문서를 여는 시점의 초기 배치는 폭 입력에 전 page 의 max 폭을, 높이 입력에 첫 page 높이를 씁니다 (§11.9.1 `computeInitialTransform` · `computeFirstPageContentHeightPx`). 배율은 문서 전역 단일값이며 page 별 재-fit 은 없습니다 — 첫 page 에 맞춘 배율이 더 넓은 뒤쪽 page 에도 그대로 적용되므로, 그 page 는 초기 배치에서 가로로 잘려 보일 수 있습니다.
+**⑤ 초기 fit** — 문서를 여는 시점의 초기 배치는 폭 입력에 전 page 의 max 폭을, 높이 입력에 첫 page 높이를 씁니다 (§11.9.1 `computeInitialTransform` · `computeFirstPageContentHeightPx`). 배율은 문서 전역 단일값이며 page 별 재-fit 은 없습니다 — 폭 입력이 max 폭이라 가장 넓은 page 도 가로로는 viewport 안에 들어오지만, 높이 입력이 첫 page 높이여서 그보다 높은 뒤쪽 page 는 초기 배치에서 세로로 다 보이지 않습니다. 가로가 잘리는 경우는 `TransformState.MIN_SCALE` (0.25) 하한에 걸려 fit 배율을 더 낮추지 못하는 극단 문서뿐입니다.
 
 **⑥ 실노드 측정 앵커** — content Canvas 노드의 폭을 재는 측정은 ④ 의 max 폭을 잽니다. page 마다 폭이 다르면 이 측정값은 첫 page 폭이 아니라 가장 넓은 page 의 폭입니다.
 
 **⑦ 위임** — 페이지 설정의 승계(새 page 삽입 · 나누기 · 합치기)와 Editor 페이지 패널의 표시 규약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 이 소유합니다. 본 절은 렌더·뷰포트 측 귀결만 규정합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeCumulativeContentWidthPx` · `:computeFirstPageContentHeightPx` · `:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeCumulativeContentWidthPx` · `:computeFirstPageContentHeightPx` · `:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvasTestTags`
 
 ---
 

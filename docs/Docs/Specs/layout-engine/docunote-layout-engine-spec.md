@@ -332,8 +332,14 @@ fun computeFitRange(P: PermanentPage): Pair<Int, Int>
             lastFitLineIndex = lineIdx
 
         if lastFitLineIndex < 0
-            // 첫 줄조차 예산을 넘김 — paragraph 통째로 다음 자식으로
-            return Pair(i, 0)
+            if (i, 0) == 시작 튜플   // 위임 형에서는 (startPara, startChar), 본 특수형에서는 i == 0
+                // 퇴화 구성 — 아직 아무 line 도 놓지 않았으므로 첫 line 을 예산 초과인 채
+                // 강제 배치하고 계속 진행한다 (아래 "퇴화 구성 — 강제 1줄 배치")
+                lastFitLineIndex = 0
+                accumulatedHeight += paragraphLineLayout.lines[0].lineHeight
+            else
+                // 이 페이지에 이미 다른 line 이 놓임 — paragraph 통째로 다음 자식으로
+                return Pair(i, 0)
 
         if lastFitLineIndex < paragraphLineLayout.lines.lastIndex
             // 일부 line 만 fit — 들어가는 마지막 line 의 끝 char offset 이 줄 분할 위치
@@ -359,7 +365,7 @@ viewport 형에서 `startChar > 0` 인 첫 문단의 시작 line 과 말미 경�
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeFitRange` (실 시그니처는 `(page, contentArea)` 2인자이며 contentArea 를 호출 측에서 주입합니다. 본문은 `computeFitRangeForViewport` 위임 1줄). 산출 결과는 §12.3 의 boundary metric 캐시에 저장됩니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric`).
 
-**퇴화 구성 — 강제 1줄 배치 [계약]**: `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성을 **퇴화 구성** 이라 합니다. 이 구성에서 위 산식은 첫 iteration 에서 첫 line 조차 예산을 넘기지만, 위임 대상은 **아직 아무 line 도 놓지 못했고 현재 위치가 시작 튜플과 같을 때 첫 line 을 강제로 배치** 합니다 — 폭 축에서 첫 문자조차 들어가지 않는 폭을 강제 1문자로 배치하는 규약(§3.2.1)과 대칭입니다. 따라서 `computeFitRange` 는 첫 line 을 포함한 정상 산출을 내며 부모 PermanentPage 의 fit 영역이 빈 범위가 되지 않습니다. 강제 배치된 line 은 `accumulatedHeight > contentArea.height` 상태로 표시 슬라이스에 실리고, 렌더는 contentArea clip 에 잘려 그 line 을 부분 표시합니다.
+**퇴화 구성 — 강제 1줄 배치**: `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성을 **퇴화 구성** 이라 합니다. 이 구성에서는 첫 iteration 에서 첫 line 조차 예산을 넘기지만, 위 산식은 **아직 아무 line 도 놓지 않았고 현재 위치가 시작 튜플과 같을 때 첫 line 을 강제로 배치** 합니다 — 폭 축에서 첫 문자조차 들어가지 않는 폭을 강제 1문자로 배치하는 규약(§3.2.1)과 대칭입니다. 따라서 `computeFitRange` 는 첫 line 을 포함한 정상 산출을 내며 부모 PermanentPage 의 fit 영역이 빈 범위가 되지 않습니다. 강제 배치된 line 은 `accumulatedHeight > contentArea.height` 상태로 표시 슬라이스에 실리고, 렌더는 contentArea clip 에 잘려 그 line 을 부분 표시합니다.
 
 퇴화 구성에서의 거동은 다음과 같습니다.
 
@@ -1405,7 +1411,7 @@ fun hitTestText(
 
 **clamp 의 적용 범위와 margin 정책**: clamp 는 `contentArea.contains` 검사를 통과한 이후에만 도달합니다 — margin 영역 탭은 그 검사에서 이미 걸러지므로 null 을 반환하는 기존 정책이 그대로 유지됩니다. 즉 clamp 는 **contentArea 전역**에 적용되며(빈 페이지의 유일 line 아래 포함, 텍스트 보유 paragraph 뒤 하단 여백 포함), margin(contentArea 밖)에는 적용되지 않습니다. `EphemeralPage` 의 clamp 결과도 그 슬라이스의 가시 line 범위 안으로 상한됩니다 — 슬라이스의 char range 로부터 산출한 가시 line 범위(`lineRangeStart..lineRangeEnd`)를 clamp 재호출에 그대로 전달하기 때문입니다(paragraph 슬라이스 경계만으로는 마지막 paragraph 가 중간에서 끊기는 일반 케이스를 상한하지 못합니다). 따라서 clamp 는 "마지막 가시 line 을 같은 X 로 직접 탭한 결과"와 정의상 동일한 결과를 내며 새 offset 의미론을 도입하지 않습니다.
 
-**캡처 부재 (방어 분기)**: 위 의사코드 말미의 `return null` — `slice.entries` 가 비어 있거나 남은 entry 가 전부 EMPTY 라 clamp 대상이 없는 경로 — 은 슬라이스의 가시 line 이 0 일 때 도달합니다. **정상 경로에서는 도달하지 않습니다** — §3.4 의 강제 1줄 배치가 퇴화 구성(`contentArea.height` < 첫 line 높이)에서도 부모 fit 에 최소 한 줄을 남기고 자식 슬라이스도 표시할 line 을 갖게 하므로, contentArea 안 탭은 언제나 clamp 대상을 찾습니다. 이 분기는 §3.4 의 전진 보장이 깨진 경우 — 진행 없는 line 을 내는 결함 `ILineBreaker` 구현 — 에만 도달하는 방어 분기입니다. clamp 를 "가장 가까운 line 으로" 확장해 이 경로를 없애는 것은 본 명세의 계약에 포함되지 않습니다.
+**캡처 부재 (방어 분기)**: 위 의사코드 말미의 `return null` — `slice.entries` 가 비어 있거나 남은 entry 가 전부 EMPTY 라 clamp 대상이 없는 경로 — 은 슬라이스의 가시 line 이 0 일 때 도달합니다. **정상 경로에서는 도달하지 않습니다** — §3.4 의 강제 1줄 배치가 퇴화 구성(`contentArea.height` < 첫 line 높이)에서도 부모 fit 에 최소 한 줄을 남기고 자식 슬라이스도 표시할 line 을 갖게 하므로, contentArea 안 탭은 언제나 clamp 대상을 찾습니다. 이 분기는 ⑴ §3.4 의 전진 보장이 깨진 경우(진행 없는 line 을 내는 결함 `ILineBreaker` 구현) ⑵ §3.4.2 의 격자 발산·구버전 퇴화 경계로 슬라이스 entry 가 전부 EMPTY 인 경우에 도달하는 방어 분기입니다. clamp 를 "가장 가까운 line 으로" 확장해 이 경로를 없애는 것은 본 명세의 계약에 포함되지 않습니다.
 
 `computePageTextSlice` 가 반환하는 entry 는 렌더([Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3·§4.2)와 §10.1 의 caret 질의가 공유하는 같은 산출물입니다 — hit-test·렌더·caret 세 소비자 사이에 절단·Y 배치가 어긋날 수 없습니다 ([ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약)).
 

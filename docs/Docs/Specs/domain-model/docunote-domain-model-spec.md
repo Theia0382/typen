@@ -1005,7 +1005,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | **I-P3** | `overlays` 의 element id 유일 + `zOrder` 정의됨 |
 | **I-P4** | `overlays` 의 `bounds` 는 페이지 boundary 와 부분 교차 또는 포함 (**현재 코드 검증 미적용** — 아래 비고) |
 
-I-P1 은 코드 ID 문자열 없음 — `Document`/`PageElement` 등의 컴파일 타임 `PageId` 타입 사용과 I-D6 (PageId 유일) 조합으로 성립한다. I-P2 는 문면 그대로이며, 위반 가능한 생성 경로가 `PageSettings.withPageSize` (§3.10) 로 수렴한다. I-P4 는 `PermanentPage` KDoc 이 "현재 교차 검증 미적용 — `DocumentValidator` 책임" 이라 명시하는 설계 invariant 로, `DocumentValidator` 는 아직 이를 검증하지 않는다 (미검증 상태 자체가 코드로 확인된 사실).
+I-P1 은 코드 ID 문자열 없음 — `Document`/`PageElement` 등의 컴파일 타임 `PageId` 타입 사용과 I-D6 (PageId 유일) 조합으로 성립한다. I-P2 는 문면 그대로이며, `pageSize` 를 바꾸는 생성 경로가 `PageSettings.withPageSize` (§3.10) 로 수렴한다 (여백만 바꾸는 경로의 clamp 는 그 소유자가 따로 진다). I-P4 는 `PermanentPage` KDoc 이 "현재 교차 검증 미적용 — `DocumentValidator` 책임" 이라 명시하는 설계 invariant 로, `DocumentValidator` 는 아직 이를 검증하지 않는다 (미검증 상태 자체가 코드로 확인된 사실).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage` (I-P3 `init` 블록 + I-P4 미검증 명시 KDoc) · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings` (I-P2, `init` 블록)
 

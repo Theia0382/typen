@@ -211,7 +211,7 @@ flowchart TB
 
 문서 좌표는 여러 공간을 거친다(Domain EMU ↔ TextBlock-local EMU ↔ page-local EMU ↔ content px ↔ screen px ↔ Compose Offset). **공간 체인의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5 · §8.5 이며 여기서 중복 정의하지 않는다.**
 
-**페이지 표면 extent 는 저장된 `PageSettings.pageSize` 실효 치수 하나다** — 가로 페이지는 `widthEmu > heightEmu` 로 저장될 뿐 별도 방향 규약이 없고, 방향은 두 치수의 대소에서 파생된다. 화면 · PDF · 썸네일 전 매체가 이 하나의 값을 배경 · 콘텐츠 clip · 페이지 박스의 extent 로 함께 소비한다 ([ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택)).
+**페이지 표면 extent 는 저장된 `PageSettings.pageSize` 실효 치수 하나다** — 가로 페이지는 `widthEmu > heightEmu` 로 저장될 뿐 별도 방향 규약이 없고, 방향은 두 치수의 대소에서 파생된다. 화면 · PDF · 썸네일 전 매체가 이 하나의 값을 배경 · 콘텐츠 clip · 페이지 박스의 extent 로 함께 소비한다 ([ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택)). 전 매체 소비 규약의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §21, 모델 표현의 정본은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10 이며 여기서 중복 정의하지 않는다.
 
 **모든 page 는 content-global X = 0 을 공유하며, 폭이 다른 page 는 좌측 정렬된다** (가로 중앙 정렬 없음). 계약의 소유자는 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.4 이며 여기서 중복 정의하지 않는다 ([ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유)).
 
@@ -291,6 +291,7 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 |---|---|---|
 | EMU | 전 모듈 공통 정수 좌표 단위 (1 inch = 914,400) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | page-local 좌표 | 소유 페이지의 좌상단을 원점으로 하는 절대 EMU 좌표 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` |
+| 실효 치수 | 페이지가 보유하는 실제 너비 · 높이. 가로 페이지는 `widthEmu > heightEmu` 로 저장되며 방향은 별도 필드가 아니라 `PageSize.isWide` 파생이다 (정의 정본: [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10 · §11) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
 | TextBlock-local EMU | PermanentPage contentArea 좌상단을 원점으로 하는 EMU 좌표 — 문단 배치 Y 의 공간 (코드 용어 contentArea-local). page-local 과의 가산 규칙 정본은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:topYInContent` |
 | owner page | element 가 귀속된 페이지 — 기하의 원점을 정의한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
 | PageElement | 페이지 오버레이 요소의 공통 타입 (스트로크 · 도형 · 이미지) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
