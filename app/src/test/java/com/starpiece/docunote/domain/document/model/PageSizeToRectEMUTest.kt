@@ -18,21 +18,21 @@ import org.junit.Test
 class PageSizeToRectEMUTest {
 
     @Test
-    fun `A4 toRectEMU returns non-swap origin-zero rect matching independent literal`() {
+    fun `A4 toRectEMU returns the effective extent as an origin-zero rect matching independent literal`() {
         val rect = PageSize.A4.toRectEMU()
 
         assertThat(rect).isEqualTo(RectEMU(left = 0L, top = 0L, right = 7_560_000L, bottom = 10_692_000L))
     }
 
     @Test
-    fun `A5 toRectEMU returns non-swap origin-zero rect matching independent literal`() {
+    fun `A5 toRectEMU returns the effective extent as an origin-zero rect matching independent literal`() {
         val rect = PageSize.A5.toRectEMU()
 
         assertThat(rect).isEqualTo(RectEMU(left = 0L, top = 0L, right = 5_328_000L, bottom = 7_560_000L))
     }
 
     @Test
-    fun `toRectEMU is non-swap regardless of width-height relationship`() {
+    fun `toRectEMU reflects the stored extent regardless of width-height relationship`() {
         // width > height 인 Custom PageSize 에도 그대로 반영된다 — 실효 치수 그대로다,
         // 별도 방향 개념이 없다.
         val custom = PageSize(widthEmu = 20_000_000L, heightEmu = 5_000_000L)

@@ -33,21 +33,24 @@ import java.io.File
  *   있다(`@SerialName("orientation")` 로 우회해도 그 문자열 인자가 같은 정규식에 걸린다).
  *   `DnoteFormatVersion.kt` 의 v2.7 changelog 항목도 같은 이유로 폐지된 필드명을 서술해야 한다
  *   (ADR 본문이 "폐지된 필드" 를 서술하는 것과 같은 처지). 따라서 이 단언은 flat 0 이 아니라
- *   [ViewportClipGuardResidueGateTest] 선례의 "정확 등호가 아니라 소유자 pin" 을 그대로
+ *   [com.starpiece.docunote.testing.compose.ViewportClipGuardResidueGateTest] 선례의 "정확 등호가 아니라 소유자 pin" 을 그대로
  *   따른다 — 두 소유자 파일 밖은 0, 소유자 파일 안은 실측 정확 개수([EXPECTED_ORIENTATION_HITS_IN_PAGE_SETTINGS]·
  *   [EXPECTED_ORIENTATION_HITS_IN_DNOTE_FORMAT_VERSION])로 pin 한다. 이 pin 밖의 잔존(다른 파일에
  *   나타나는 어떤 hit 이든)은 전부 결함이다.
- * - **단언 2 — `copy(pageSize = …)` 다인자 재구성**: [COPY_PAGE_SIZE_REGEX]. `[^()]` 가 개행을
- *   포함하므로 여러 줄로 나뉜 `copy(\n    margins = …,\n    pageSize = …\n)` 형태도 잡는다(현행
- *   유일 위반이던 `LayoutTab.kt` 의 옛 형태가 이 모양이었다). 이 패턴이 다시 나타나면 `pageSize`
- *   변경이 `withPageSize` 단일 관문을 우회해 I-P2(margins strict-less) clamp 를 놓칠 수 있다 —
- *   허용집합 없이 전역 0.
+ * - **단언 2 — `copy(pageSize = …)` 다인자 재구성**: [COPY_PAGE_SIZE_REGEX]. 선행 인자는 개행을
+ *   포함해도(여러 줄로 나뉜 `copy(\n    margins = …,\n    pageSize = …\n)`, 현행 유일 위반이던
+ *   `LayoutTab.kt` 의 옛 형태가 이 모양이었다) 괄호 1중첩(`margins.clampedTo(newPageSize)` 같은
+ *   함수 호출)이 섞여도 잡는다. 이 패턴이 다시 나타나면 `pageSize` 변경이 `withPageSize` 단일
+ *   관문을 우회해 I-P2(margins strict-less) clamp 를 놓칠 수 있다 — 허용집합 없이 전역 0.
  * - **단언 3 — `LayoutTab.kt` 결선 하한**: 텍스트 리터럴 `withPageSize(` 출현 횟수가
  *   [MIN_WITH_PAGE_SIZE_CALLS_IN_LAYOUT_TAB] 이상. Planning-01 원안은 3(방향 토글 2 + 프리셋
  *   적용 1)이었으나, Stage 12 가 용지 2필드 commit 에서 4번째 호출부를 추가했으므로 Planning-02
- *   델타(§3 L1)가 하한을 4 로 올렸다 — 하한을 올리지 않으면 2필드 경로가 단일 관문을 우회하도록
- *   회귀해도 이 구조 축은 GREEN 인 채로 남는다(값 축 자체는 `LayoutTabPageSizeInputTest` 가
- *   덮으므로 이 단언의 실효는 "구조가 흔들렸다는 신호" 다).
+ *   델타(§3 L1)가 의도한 하한은 4(호출부 4) 다. 다만 오라클이 텍스트 리터럴 출현 총수이고 실측
+ *   출현은 5(호출부 4 — `:159`(2필드 commit)·`:190`·`:206`(방향 토글)·`:336`(프리셋 적용) +
+ *   클래스 KDoc 서술 1 — `:57`) 이므로, 하한을 4 로 두면 호출부 하나가 통째로 사라져도(2필드
+ *   경로가 단일 관문을 우회해 직접 재구성으로 회귀해도) count=4 로 GREEN 이 되어 이 단언이
+ *   막겠다고 선언한 바로 그 회귀를 놓친다. 그래서 하한을 5 로 둔다(값 축 자체는
+ *   `LayoutTabPageSizeInputTest` 가 덮으므로 이 단언의 실효는 "구조가 흔들렸다는 신호" 다).
  *
  * # vacuous-green 방지
  *
@@ -60,7 +63,7 @@ import java.io.File
  *
  * 두 소유자 파일의 정확 hit 수 pin 은 그 시점 실측과 일치해야 한다. KDoc 이 늘거나 줄면 그 시점
  * 실측으로 pin 을 갱신한다 — 이 마찰은 소유자 분산이나 우주 축소가 조용히 통과하지 않게 하려는
- * 의도된 설계다([ViewportClipGuardResidueGateTest] 와 같은 규율).
+ * 의도된 설계다([com.starpiece.docunote.testing.compose.ViewportClipGuardResidueGateTest] 와 같은 규율).
  */
 class PageExtentResidueSourceGateTest {
 
@@ -196,6 +199,11 @@ class PageExtentResidueSourceGateTest {
             )
         ).isTrue()
         assertThat(COPY_PAGE_SIZE_REGEX.containsMatchIn("value.copy(pageSize = newPageSize)")).isTrue()
+        assertThat(
+            COPY_PAGE_SIZE_REGEX.containsMatchIn(
+                "value.copy(margins = margins.clampedTo(newPageSize), pageSize = newPageSize)"
+            )
+        ).isTrue()
         assertThat(COPY_PAGE_SIZE_REGEX.containsMatchIn("onPageSettingsChanged(currentPageSettings.withPageSize(newPageSize))"))
             .isFalse()
         assertThat(COPY_PAGE_SIZE_REGEX.containsMatchIn("val pageSize = PageSize.A4")).isFalse()
@@ -231,8 +239,14 @@ class PageExtentResidueSourceGateTest {
          */
         private const val EXPECTED_ORIENTATION_HITS_IN_DNOTE_FORMAT_VERSION = 3
 
-        /** Stage 12 가 용지 2필드 commit 을 더해 늘어난 `LayoutTab.kt` 결선 하한(토글 2 + 프리셋 1 + 2필드 1). */
-        private const val MIN_WITH_PAGE_SIZE_CALLS_IN_LAYOUT_TAB = 4
+        /**
+         * `LayoutTab.kt` 안 `withPageSize(` 텍스트 리터럴 출현 총수 하한 — 호출부 4(방향 토글 2
+         * `:190`·`:206`, 프리셋 적용 1 `:336`, 용지 2필드 commit 1 `:159`) + 클래스 KDoc 서술
+         * 1(`:57`). 하한을 호출부 수(4)로 두면 호출부 하나가 사라져도 KDoc 서술만으로 count=4
+         * 가 유지돼 단일 관문 우회 회귀를 놓친다 — 오라클을 KDoc 서술까지 포함한 총 출현 수로
+         * 잡았으므로 하한도 그 총수(5)로 맞춘다.
+         */
+        private const val MIN_WITH_PAGE_SIZE_CALLS_IN_LAYOUT_TAB = 5
 
         private const val WITH_PAGE_SIZE_CALL_LITERAL = "withPageSize("
 
@@ -240,10 +254,15 @@ class PageExtentResidueSourceGateTest {
         private val ORIENTATION_TOKEN_REGEX = Regex("""orientedPageSize|PageOrientation|[Oo]rientation\b""")
 
         /**
-         * `copy(` 뒤 괄호를 열지 않는 임의 선행 인자(개행 포함, `[^()]*`)를 거쳐 `pageSize =` 가
-         * 나오는 다인자 재구성 — `withPageSize` 단일 관문을 우회하는 형태.
+         * `copy(` 뒤 임의 선행 인자(개행 포함)를 거쳐 `pageSize =` 가 나오는 다인자 재구성 —
+         * `withPageSize` 단일 관문을 우회하는 형태. 선행 인자 안에 괄호 1중첩(예:
+         * `margins.clampedTo(newPageSize)` 같은 함수 호출)이 있어도 잡도록 `[^()]*` 가 아니라
+         * `(?:[^()]|\([^()]*\))*` 로 괄호 균형까지 허용한다 — 좁은 판별식은 여백을 수동
+         * clampedTo 한 뒤 pageSize 와 함께 copy 재구성하는, 이 코드베이스에서 가장 자연스러운
+         * 우회 형태를 그대로 지나친다.
          */
-        private val COPY_PAGE_SIZE_REGEX = Regex("""copy\(\s*(?:[^()]*,\s*)?pageSize\s*=""")
+        private val COPY_PAGE_SIZE_REGEX =
+            Regex("""copy\(\s*(?:(?:[^()]|\([^()]*\))*,\s*)?pageSize\s*=""")
 
         private const val DISPOSITION_GUIDANCE =
             "정당한 신규 정의처면 소유자 pin 을 갱신하라 — 사본/회귀면 withPageSize 단일 관문으로 되돌려라."

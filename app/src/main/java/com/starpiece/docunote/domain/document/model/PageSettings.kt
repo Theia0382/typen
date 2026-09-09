@@ -116,9 +116,11 @@ data class PageSettings(
          * 정규화한다 — [PageSettingsSerializer.deserialize] 의 유일 호출부.
          *
          * [legacyOrientation] 이 `"Landscape"` 이고 [pageSize] 가 아직 wide 가 아닐 때만
-         * [PageSize.transposed] + [withPageSize] 로 전치·clamp 한다. 그 밖의 값(`"Portrait"`·
-         * 미지 문자열·이미 wide)은 항등 — 매 로드 재정규화(clean 마킹)에서도 이중 전치가
-         * 일어나지 않는다(멱등).
+         * [PageSize.transposed] 로 얻은 목표 치수와 [PageMargins.clampedTo] 로 그 치수에
+         * clamp 한 margins 를 묶어 단일 생성한다(전치 전 인스턴스를 거치지 않는다 — 구세대
+         * 세로 치수 기준 margins 는 I-P2 를 만족하지 못할 수 있어 경유 시 하드 실패한다).
+         * 그 밖의 값(`"Portrait"`·미지 문자열·이미 wide)은 항등 — 매 로드 재정규화(clean
+         * 마킹)에서도 이중 전치가 일어나지 않는다(멱등).
          */
         internal fun fromWire(
             pageSize: PageSize,
@@ -133,7 +135,7 @@ data class PageSettings(
             return if (target == pageSize) {
                 PageSettings(pageSize = pageSize, margins = margins)
             } else {
-                PageSettings(pageSize = pageSize, margins = margins).withPageSize(target)
+                PageSettings(pageSize = target, margins = margins.clampedTo(target))
             }
         }
     }

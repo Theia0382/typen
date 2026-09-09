@@ -2015,7 +2015,8 @@ class EditorEngineImpl(
      * # 폴백 사다리 — 두 target 형태 공통 (ADR-0031 규정 4 후반부)
      *
      * 산출된 pageId 가 Document 안에 없으면(공급형 dangling, 또는 해상형이 해상 자체에
-     * 실패 — 퇴화 contentArea 등 paragraphId 는 유효해도 null 이 나는 국면) [resolveOverlayFallbackPage]
+     * 실패 — 경계 paragraph 의 담당 자식 [EphemeralPage] 부재 등 paragraphId 는 유효해도
+     * null 이 나는 국면) [resolveOverlayFallbackPage]
      * 가 순서대로 시도합니다 — ① [cursor] 소유 [PermanentPage] → ② 문서의 첫 [PermanentPage] →
      * ③ 폴백도 불가하면 [ExecutionOutcome.NoOp]. 폴백 산출은 항상 [PermanentPage] 이므로
      * 격상(promote) 부작용이 없습니다. 폴백이 발동하면 [logger] 로 관측을 남깁니다(무음

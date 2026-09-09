@@ -449,8 +449,12 @@ class LayoutEngineImpl(
      * - paragraph 통째 fit (그 예산 안에 모든 line 이 들어감) → spaceAfter 가산 후 다음
      *   paragraph 진행 — line 전부가 들어가지만 spaceAfter 만으로 boundary 를 넘는 문단도
      *   이 분기로 처리되어 `(i, 전체char)` 로 퇴화하지 않는다
-     * - paragraph 첫 줄도 (spaceBefore 차감 후) 예산에 못 들어감 → `(i, 0)` 반환
-     *   (paragraph 통째로 다음 자식으로)
+     * - 시작 튜플(`paraIndex == startPara && charInParaCursor == startChar`)에서 첫 줄조차
+     *   (spaceBefore 차감 후) 예산에 못 들어감 → **퇴화 구성**, §3.4 강제 1줄 배치로 첫 line 을
+     *   강제 가산하고 whole/partial 판정으로 합류 → `(0, endCharOffset)` 또는 이어지는
+     *   paragraph 로 전체 fit 시 `(1, 0)` 반환
+     * - 시작 튜플이 아닌 상태(이미 다른 line 이 놓인 뒤)에서 첫 줄이 예산에 못 들어감 →
+     *   `(i, 현재 char)` 반환 (다음 페이지로 넘김 — 강제 배치 대상이 아니다)
      * - paragraph 일부 line 만 fit → 들어가는 마지막 line 의 `endCharOffset` 으로 분할 →
      *   `(i, endCharOffset)` 반환
      * - 모든 paragraph fit → `(P.flow.paragraphs.size, 0)` 반환 (boundary 만족)
@@ -942,9 +946,14 @@ class LayoutEngineImpl(
      *      if startLineIdx >= lineLayout.lines.size:  // 말미 경계
      *          → accumulatedHeight -= fmt.spaceBefore; 다음 paragraph 로 전진 (기여 0)
      *      for lineIdx in startLineIdx until lineLayout.lines.size:
-     *          if accumulatedHeight + line.lineHeight > contentArea.height
+     *          if accumulatedHeight + line.lineHeight > contentArea.height:
+     *              if 한 줄도 못 들어갔고 (paraIndex, charInParaCursor) == (startPara, startChar):
+     *                  → **퇴화 구성**, lines[startLineIdx] 를 강제 가산(§3.4 강제 1줄 배치)한
+     *                  뒤 whole/partial 판정으로 합류 (아래 두 반환 중 하나로 귀결)
+     *              else:
+     *                  → return (paraIndex, charInParaCursor) (다음 페이지로 넘김)
      *              → return (paraIndex, lineLayout.lines[lineIdx-1 또는 startLineIdx-1].endCharOffset)
-     *              (들어가는 마지막 line 의 endCharOffset, 또는 한 줄도 못 들어갔으면 startChar 그대로)
+     *              (들어가는 마지막 line 의 endCharOffset)
      *          accumulatedHeight += line.lineHeight
      *      // paragraph 통째 fit → spaceAfter 가산 후 다음 paragraph (paragraph 안 startChar 이후
      *      // 모든 line fit 도 이 분기)
