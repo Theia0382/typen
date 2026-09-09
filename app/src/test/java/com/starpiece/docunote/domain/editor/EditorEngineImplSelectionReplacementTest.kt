@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.TextFormat
@@ -26,6 +27,7 @@ import org.junit.Test
  * - **T6** — `InsertText("a\nb")` 대체(재귀 경로, 프롤로그 재발화 없음).
  * - **T7** — `InsertText("")` 위 선택 → NoOp(회귀 봉인).
  * - **T8(P4/P23)** — 삽입 base 서식(bold Run 경계 · 선두 carrier · 빈 문단 시작 다단락).
+ * - **T37(D15/P45)** — 선택 대체 직후 이어치는 둘째 글자의 착지 Run(Run 경계 착지 SSoT 수렴).
  * - **T9(P6/P28)** — 선택 대체가 debounce chain 을 끊는다(undo entry 3).
  * - **T10** — 프롤로그 Aborted(cross-owner) 위 InsertText / DeleteBackward → NoOp, mutation 0.
  */
@@ -385,6 +387,42 @@ class EditorEngineImplSelectionReplacementTest {
         assertEquals("Xld", paragraph.plainText())
         val insertedRun = paragraph.runs.first { "X" in it.text }
         assertTrue("empty start paragraph must fall back to its carrier's format", insertedRun.format.bold)
+    }
+
+    /**
+     * K — 선택 대체(첫 글자, T8 규칙)가 새 bold Run 을 심은 뒤, 그 자리에 이어치는 둘째
+     * 글자가 같은 Run 에 착지하는지(editor Spec §20.6). `plainText` 는 기점(버그)에서도
+     * 동일 문자열이 나오는 non-vacuity 선행 확인일 뿐 판별력이 없다 — 판별은 착지 Run
+     * 지목(id·format·text)으로 한다.
+     */
+    @Test
+    fun `typing a second character right after a selection replacement should land in the newly created run`() {
+        val builder = EditorEngineFixtures.singleParagraphMultiRunDocument(
+            listOf("ab " to TextFormat(), "cd" to TextFormat(bold = true), " ef" to TextFormat())
+        )
+        val selection = Selection(
+            anchor = EditorEngineFixtures.cursorAt(builder, 0, 3),
+            focus = EditorEngineFixtures.cursorAt(builder, 0, 5)
+        )
+
+        val firstInsert = engine.execute(builder.document, selection.anchor, selection, EditorCommand.InsertText("X"))
+        assertEquals(ExecutionOutcome.Success, firstInsert.outcome)
+
+        val secondInsert = engine.execute(
+            firstInsert.document,
+            firstInsert.cursor,
+            firstInsert.selection,
+            EditorCommand.InsertText("Y")
+        )
+        assertEquals(ExecutionOutcome.Success, secondInsert.outcome)
+
+        val paragraph = secondInsert.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first.flow.paragraphs.single()
+        // non-vacuity 선행 확인 — 이 문자열 자체는 기점(버그)에서도 동일하게 산출된다.
+        assertEquals("ab XY ef", paragraph.plainText())
+
+        val landingRun = paragraph.findRunAtOffset(secondInsert.cursor.charOffset)!!
+        assertTrue("second character must land in the bold run the first replacement created, not the following plain run", landingRun.format.bold)
+        assertEquals("XY", landingRun.text)
     }
 
     // =================================================================================
