@@ -54,7 +54,7 @@ import org.robolectric.annotation.Config
  * | **BK-8** | 대표 키 5종(Backspace/Delete/DirectionLeft/Enter/문자) | 전건 [BareKeyRoute.PassThrough] — `false` 축과 동일 매핑 무관하게 항상 위임 |
  * | **BK-12** | Page Down (`editableFieldFocused = true`) | [BareKeyRoute.PassThrough] — 다른 축과 동일하게 편집형 focus 가 우선 |
  *
- * # 검증 시나리오 — shift 확장(D4=A) · 클립보드 전용 키(D3=A, 신설)
+ * # 검증 시나리오 — shift 확장(참고: editor Spec §9.4·§23.5) · 클립보드 전용 키(editor Spec §24.4 · 참고: §9.4, 신설)
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
@@ -251,7 +251,7 @@ class BareKeyRouteResolverTest : BaseTest() {
     }
 
     /**
-     * BK-13: shift × 방향키 4종 + Home/End → [EditorCommand.ExtendSelection](D4=A) — 같은
+     * BK-13: shift × 방향키 4종 + Home/End → [EditorCommand.ExtendSelection](참고: editor Spec §9.4·§23.5) — 같은
      * [CursorTarget.Direction] 이 `shiftPressed=false` 축(BK-5·BK-11)에서는 [EditorCommand.MoveCursor]
      * 로 귀착하던 정확히 같은 입력이 여기서는 뒤집힘을 봉인한다.
      */
@@ -284,7 +284,7 @@ class BareKeyRouteResolverTest : BaseTest() {
     }
 
     /**
-     * BK-15: `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키(D3=A) → [BareKeyRoute.Clipboard] —
+     * BK-15: `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키(editor Spec §24.4 · 참고: §9.4) → [BareKeyRoute.Clipboard] —
      * 문자 입력이 아니므로 IME 위임(PassThrough) 원칙과 충돌하지 않는다.
      */
     @Test

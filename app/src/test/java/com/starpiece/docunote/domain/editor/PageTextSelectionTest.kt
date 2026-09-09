@@ -25,7 +25,7 @@ import org.junit.Test
  * 단위 테스트 — [PageTextSelection] (`anchorPoint` / `rangeOf` / `isFullySelected`, editor Spec
  * §24.8).
  *
- * `rangeOf` 의 끝점 정규형(D9=A — 문단 break 제외)과 상한 밖 입력 가드를 ⓐ~ⓜ 케이스로
+ * `rangeOf` 의 끝점 정규형(editor Spec §24.8 끝점 정규형 — 문단 break 제외)과 상한 밖 입력 가드를 ⓐ~ⓜ 케이스로
  * 실측한다.
  */
 class PageTextSelectionTest {

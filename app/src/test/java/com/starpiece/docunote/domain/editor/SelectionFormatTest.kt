@@ -17,7 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * 단위 테스트 — [SelectionFormat.insertionBase] (editor Spec §4.1.4, P4/P23).
+ * 단위 테스트 — [SelectionFormat.insertionBase] (editor Spec §4.1.4).
  *
  * # 검증 영역(T11)
  *

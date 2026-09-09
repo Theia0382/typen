@@ -212,7 +212,7 @@ class TextContextMenuTest : BaseTest() {
      * `onAction(Paste)` 가 정확히 1회 호출된다. TCM-5 의 "tap 이 무시되어 `onAction` 호출 0회"
      * 단언이 disabled 처리 결과가 아니라 클릭 결선 자체의 부재로도 성립해버리는 vacuous 판정을
      * 막는 대조군이다 — 이 테스트가 GREEN 이어야 TCM-5 의 0 회 단언이 disabled 축에서만
-     * 나온다고 말할 수 있다. D2=C 의 Caret 메뉴(붙여넣기·전체 선택)의 실동작 경로를 직접 관측한다.
+     * 나온다고 말할 수 있다. Caret 메뉴(붙여넣기·전체 선택)의 실동작 경로를 직접 관측한다.
      */
     @Test
     fun `tapping paste item invokes onAction with Paste when enabled`() {
@@ -422,7 +422,7 @@ class TextContextMenuTest : BaseTest() {
     /**
      * TCM-14 — `isActionEnabled(SelectAll) = false` 이면 전체 선택 항목은 여전히 노출되지만
      * disabled 로 렌더되고 tap 이 무시된다 — 표시 페이지에 선택할 텍스트가 없거나 이미 전부
-     * 선택돼 있을 때(P37)의 처분.
+     * 선택돼 있을 때(editor Spec §24.4·§24.8)의 처분.
      */
     @Test
     fun `select all item is disabled and ignores tap when isActionEnabled returns false for SelectAll`() {

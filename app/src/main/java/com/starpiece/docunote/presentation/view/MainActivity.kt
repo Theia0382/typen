@@ -206,7 +206,7 @@ class MainActivity : ComponentActivity() {
     /**
      * Cut — 선택 텍스트를 클립보드에 쓴 뒤 [EditorCommand.DeleteSelection] 을 dispatch한다.
      *
-     * 순서(쓰기 → dispatch)가 AC2 의 원자성 근거다 — 쓰기가 실패하면 삭제를 생략해
+     * 순서(쓰기 → dispatch)가 원자성 근거다 — 쓰기가 실패하면 삭제를 생략해
      * "클립보드는 비어 있는데 원문이 삭제됨" 을 막는다. 반대 방향(쓰기는 성공했는데
      * `DeleteSelection` 이 강등돼 삭제가 일어나지 않는 경우)은 도달 조건이 해상 불가
      * selection 뿐이라 실사용 노출이 없고 클립보드 내용이 그대로 유지되므로 수용한다.

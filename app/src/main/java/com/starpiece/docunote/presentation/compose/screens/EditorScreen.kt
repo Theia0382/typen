@@ -327,11 +327,11 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   pass-through**한다(dispatch/composing 부수효과 0) — 그 필드 자신의 InputConnection·내장
  *   KeyMapping 이 편집을 처리한다. 그렇지 않으면 현행 문서 편집 라우팅이 적용된다 — bare
  *   방향키/Home/End 는 shift 여부로 MoveCursor 또는 ExtendSelection dispatch + consume(true)
- *   (D4=A), bare Enter/Backspace/Delete 는 shift 무관 EditorCommand dispatch + consume(true),
+ *   (참고: editor Spec §9.4·§23.5), bare Enter/Backspace/Delete 는 shift 무관 EditorCommand dispatch + consume(true),
  *   bare Page Up/Down 은 뷰포트 전용 페이지 전환(consume(true) 이되 EditorCommand 비생성 —
- *   D6=A), Ctrl+Z/Y 는 Undo/Redo, Ctrl+Home/End 는 첫/마지막 페이지 전환(동일하게
+ *   참고: editor Spec §9.4), Ctrl+Z/Y 는 Undo/Redo, Ctrl+Home/End 는 첫/마지막 페이지 전환(동일하게
  *   EditorCommand 비생성), Ctrl+X/C/V 및 `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키는 클립보드
- *   host 위임(D3=A), Ctrl+A 는 표시 페이지 텍스트 전체 선택
+ *   host 위임(editor Spec §24.4 · 참고: §9.4), Ctrl+A 는 표시 페이지 텍스트 전체 선택
  *   (`EditorCommand.SelectPageText` dispatch), 그 외 Ctrl 조합은 no-op swallow(consume),
  *   **문자 키는 조상 Box 에서 소비하지
  *   않고(false return) focus 자손 BasicTextField 의 InputConnection 으로 위임**하여 한글 IME
@@ -909,7 +909,7 @@ fun EditorScreen(
     //   `copy(cancelSelection=true)` 관례와 정합), 잘라내기·붙여넣기·삭제는 각자의 명령
     //   (`DeleteSelection`/`InsertText`)이 이미 collapse 하므로 멱등 호출이다. SelectAll 은
     //   `EditorCommand.SelectPageText` 를 직접 dispatch 하고(host 무관, editor Spec §24.8) 소거
-    //   호출을 건너뛴다(P38, C-242-3 의 유일 개정) — 방금 세운 선택을 즉시 접지 않기 위함이다.
+    //   호출을 건너뛴다(editor Spec §24.4, C-242-3 의 유일 개정) — 방금 세운 선택을 즉시 접지 않기 위함이다.
     // dismiss hub — Popup 밖 tap 등 닫기 전용 경로. 텍스트 메뉴 호출부는 골격이
     //   `dismissOnClickOutside = false` 라 실질 도달 경로가 아니나, 다른 소거 경로와 동일하게
     //   [EditorViewModel.collapseSelectionIfActive] 로 결선해 규칙을 지킨다.
@@ -930,7 +930,7 @@ fun EditorScreen(
     // canSelectAll 도 같은 관례(메뉴 신호당 1회 평가)를 따르되, 페이지 구조를 바꾸지 않는 dispatch
     // (ApplyTextFormat 등)는 신호 값을 바꾸지 않으므로 document/cursor/selection 도 key 에 넣는다 —
     // 신호만 key 로 잡으면 페이지 구조 변경 뒤 stale 활성이 남는다. 신호가 null 이면 엔진을 부르지
-    // 않는다(메뉴 없는 프레임의 호출 0, P37).
+    // 않는다(메뉴 없는 프레임의 호출 0, editor Spec §24.4·§24.8).
     val canSelectAll = remember(textContextMenuRequest, document, cursor, selection) {
         if (textContextMenuRequest == null) false else editorViewModel.canSelectPageText()
     }
@@ -953,7 +953,7 @@ fun EditorScreen(
                     "collapsedBefore=${selection.isCollapsed}"
             )
         }
-        // 전체 선택은 방금 세운 선택을 소거하지 않는다(P38, C-242-3 의 유일 개정) — dispatch 가
+        // 전체 선택은 방금 세운 선택을 소거하지 않는다(editor Spec §24.4, C-242-3 의 유일 개정) — dispatch 가
         // 동기 완주하므로 이 시점에는 이미 비-collapsed selection 이 서 있고, 조건 없이 collapse 를
         // 부르면 그 선택이 즉시 접힌다.
         if (action != TextContextMenuAction.SelectAll) editorViewModel.collapseSelectionIfActive()
@@ -1448,7 +1448,7 @@ fun EditorScreen(
                     //   앞에 있어 본문에서 직접 캡처할 수 없으므로, 이 wrapper 가 유일한 결선
                     //   지점이다. 전체 선택은 선택 생산자(I-EE7)라 dispatch 직전 조합을 먼저
                     //   확정한다 — 메뉴가 떠 있는 동안 조합이 활성일 수 없다는 추론에 기대지 않고
-                    //   결선으로 보증한다(P39).
+                    //   결선으로 보증한다(참고: editor Spec §9.4).
                     onTextContextMenuAction = { action ->
                         if (action == TextContextMenuAction.SelectAll) imeCoordinator.finalizeComposingIfActive()
                         onTextContextMenuAction(action)
@@ -2121,16 +2121,16 @@ internal fun ComposingFinalizeOnDisposeEffect(imeCoordinator: ImeInputCoordinato
  * KeyMapping 이 편집을 처리하게 한다. false 면 현행 문서 편집 라우팅을 그대로 수행한다 —
  * composing commit guard (navigation/control 키 입력 시 composing 강제 commit) → Ctrl 조합
  * ([resolveCtrlShortcut] — Ctrl+Z/Y 는 Undo/Redo, Ctrl+X/C/V 는 클립보드 잘라내기/복사/붙여넣기,
- * Ctrl+A 는 표시 페이지 텍스트 전체 선택(D7=C), Ctrl+Home/End 는 페이지 전환, 그 외는 no-op
+ * Ctrl+A 는 표시 페이지 텍스트 전체 선택(editor Spec §24.8), Ctrl+Home/End 는 페이지 전환, 그 외는 no-op
  * swallow) → bare-key 라우팅([resolveBareKeyRoute] —
  * 방향키/Home/End 는 shift 여부로 MoveCursor/ExtendSelection, Backspace/Delete/Enter 는
  * dispatch+consume, `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키는 클립보드 위임, Page Up/Down 은
  * 페이지 전환, 문자 키는 focus 자손 BasicTextField 로 위임). 페이지 전환은 뷰포트 전용 조작이라
- * (D6=A) [onPageNavigate] 발화 시 [onFinalizeComposing]/[onResetBuffer] 는 호출하지 않는다(문서
+ * (참고: editor Spec §9.4) [onPageNavigate] 발화 시 [onFinalizeComposing]/[onResetBuffer] 는 호출하지 않는다(문서
  * 불변 조작 — bare Page Up/Down 은 [navigationOrControlKeys] 무조건 원소가 아니고, Ctrl+Home/End
  * 는 Ctrl 눌림 상태라 bare 전용 집합([bareOnlyComposingGuardKeys]) 조건도 만족하지 않아 composing
  * guard 두 조건 어느 쪽에도 걸리지 않는다). 클립보드 액션(Cut/Copy/Paste)은 [runClipboardAction]
- * 이 직접 finalize/reset 을 수행한다(P25 — Copy 는 문서 불변이라 둘 다 건너뛴다).
+ * 이 직접 finalize/reset 을 수행한다(Copy 는 문서 불변이라 둘 다 건너뛴다).
  *
  * @param keyEvent 조상 Box 가 수신한 원시 [KeyEvent].
  * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가.
@@ -2200,7 +2200,7 @@ internal fun handleEditorPreviewKey(
                 runClipboardAction(ClipboardAction.Copy, onFinalizeComposing, onClipboardAction, onResetBuffer)
             CtrlShortcutAction.Paste ->
                 runClipboardAction(ClipboardAction.Paste, onFinalizeComposing, onClipboardAction, onResetBuffer)
-            // Ctrl+A — 표시 페이지 텍스트 전체 선택(D7=C). 선택 생산자(I-EE7)라 Undo/Redo 와 동형인
+            // Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8). 선택 생산자(I-EE7)라 Undo/Redo 와 동형인
             //   직전 finalize · 직후 reset 규율을 여기서 직접 수행한다.
             CtrlShortcutAction.SelectAll -> {
                 onFinalizeComposing()
@@ -2247,7 +2247,7 @@ internal fun handleEditorPreviewKey(
             onPageNavigate(route.request)
             true
         }
-        // Key.Cut/Key.Copy/Key.Paste 전용 키 — Ctrl 조합과 동일한 클립보드 실행 경로(P25 DRY).
+        // Key.Cut/Key.Copy/Key.Paste 전용 키 — Ctrl 조합과 동일한 클립보드 실행 경로(DRY).
         is BareKeyRoute.Clipboard ->
             runClipboardAction(route.action, onFinalizeComposing, onClipboardAction, onResetBuffer)
         // 문자 키(편집형 미focus) 또는 편집형 양보 claim 보유자 focus 중 전 키 — 조상 Box 미소비.
@@ -2258,7 +2258,7 @@ internal fun handleEditorPreviewKey(
 
 /**
  * 클립보드 액션([ClipboardAction.Cut]/[ClipboardAction.Copy]/[ClipboardAction.Paste]) 공용
- * 실행부 — Ctrl+X/C/V 분기와 [BareKeyRoute.Clipboard] 분기가 함께 호출한다(P25 DRY).
+ * 실행부 — Ctrl+X/C/V 분기와 [BareKeyRoute.Clipboard] 분기가 함께 호출한다(DRY).
  *
  * [action] 이 [ClipboardAction.Copy] 가 아니면 dispatch 직전 [onFinalizeComposing], 직후
  * [onResetBuffer] 를 호출한다 — Undo/Redo 선례와 동형인 선택 생산자·문서 변이 규율이다. Copy 는
@@ -2290,7 +2290,7 @@ private fun runClipboardAction(
 internal enum class PageNavRequest { PREVIOUS_PAGE, NEXT_PAGE, FIRST_PAGE, LAST_PAGE }
 
 /**
- * 클립보드 조작 어휘(D3=A) — Ctrl+X/C/V 와 `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키가 공통으로
+ * 클립보드 조작 어휘(editor Spec §24.4) — Ctrl+X/C/V 와 `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키가 공통으로
  * 산출한다. [BareKeyRoute.Clipboard] / [CtrlShortcutAction.Cut] / [CtrlShortcutAction.Copy] /
  * [CtrlShortcutAction.Paste] 가 이 값으로 귀착하고, `EditorScreen` 은 `onClipboardAction` 콜백에서
  * host 콜백(`onCutAction`/`onCopyAction`/`onPasteAction`)으로 위임한다.
@@ -2309,7 +2309,7 @@ internal sealed interface BareKeyRoute {
      * bare 방향키 / Home / End / Backspace / Delete / Enter — [command] 를 dispatch 하고 조상
      * Box 에서 소비(consume=true)한다. focus 자손 BasicTextField 의 InputConnection 도달 0.
      * 방향키/Home/End 는 shift 눌림 여부에 따라 [EditorCommand.MoveCursor] 또는
-     * [EditorCommand.ExtendSelection] 으로 갈린다(D4=A — [resolveBareKeyRoute] 참조).
+     * [EditorCommand.ExtendSelection] 으로 갈린다(참고: editor Spec §9.4·§23.5 — [resolveBareKeyRoute] 참조).
      */
     data class Handle(val command: EditorCommand) : BareKeyRoute
 
@@ -2342,11 +2342,11 @@ internal sealed interface BareKeyRoute {
  *
  * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 focus 를 쥔 상태) **전 키**를
  * [BareKeyRoute.PassThrough] 한다. false 면(문서 편집 상태) 방향키/Home/End 는 [shiftPressed] 에
- * 따라 [EditorCommand.MoveCursor](false) 또는 [EditorCommand.ExtendSelection](true, D4=A — 같은
+ * 따라 [EditorCommand.MoveCursor](false) 또는 [EditorCommand.ExtendSelection](true, 참고: editor Spec §9.4·§23.5 — 같은
  * [CursorTarget.Direction])으로 [BareKeyRoute.Handle], Backspace/Delete/Enter 는 shift 무관
- * [BareKeyRoute.Handle], Page Up/Down 은 [BareKeyRoute.PageNavigate](AC5, D6=A — 뷰포트 전용
+ * [BareKeyRoute.Handle], Page Up/Down 은 [BareKeyRoute.PageNavigate](참고: editor Spec §9.4 — 뷰포트 전용
  * 페이지 전환, command 비생성), `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키는
- * [BareKeyRoute.Clipboard](D3=A), 그 외 모든 키(문자 포함)는 [BareKeyRoute.PassThrough] 다 — 문자
+ * [BareKeyRoute.Clipboard](editor Spec §24.4 · 참고: §9.4), 그 외 모든 키(문자 포함)는 [BareKeyRoute.PassThrough] 다 — 문자
  * 키는 codePoint 값과 무관하게 항상 위임한다(ASCII 라틴/숫자/기호도 IME onValueChange
  * (`commitText`) path 로, 한글은 composing path 로 흡수된다). 이로써 하드웨어 키보드 한글 조합이
  * 조상 Box 에서 raw ASCII 로 가로채이는 회귀가 원천 제거된다.
@@ -2375,7 +2375,7 @@ internal sealed interface BareKeyRoute {
  * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가 — 참이면 전 키
  *   pass-through(D2).
  * @param shiftPressed Shift modifier 동시 눌림 여부 — 방향키/Home/End 를 [EditorCommand.MoveCursor]
- *   대신 [EditorCommand.ExtendSelection] 으로 갈리게 하는 게이트(D4=A).
+ *   대신 [EditorCommand.ExtendSelection] 으로 갈리게 하는 게이트(참고: editor Spec §9.4·§23.5).
  * @return 라우팅 결정 + command 매핑을 담은 [BareKeyRoute].
  */
 @Suppress("UNUSED_PARAMETER")
@@ -2408,7 +2408,7 @@ internal fun resolveBareKeyRoute(
 /**
  * bare 방향키/Home/End 공용 라우팅 — [shiftPressed] 가 false 면 [EditorCommand.MoveCursor],
  * true 면 같은 [CursorTarget.Direction] 으로 [EditorCommand.ExtendSelection] 을 [BareKeyRoute.Handle]
- * 한다(D4=A). anchor 보존·focus 이동은 [EditorCommand.ExtendSelection] 실행부(도메인)의 책임이다.
+ * 한다(참고: editor Spec §9.4·§23.5). anchor 보존·focus 이동은 [EditorCommand.ExtendSelection] 실행부(도메인)의 책임이다.
  */
 private fun directionRoute(
     direction: MoveDirection,
@@ -2471,16 +2471,16 @@ internal enum class CtrlShortcutAction {
     /** Ctrl+End — 뷰포트 전용 마지막 페이지 전환(D6=A, command 비생성) 후 소비. */
     JumpLastPage,
 
-    /** Ctrl+X — 클립보드 잘라내기(D3=A) [ClipboardAction.Cut] 위임 후 소비. */
+    /** Ctrl+X — 클립보드 잘라내기(editor Spec §24.4) [ClipboardAction.Cut] 위임 후 소비. */
     Cut,
 
-    /** Ctrl+C — 클립보드 복사(D3=A) [ClipboardAction.Copy] 위임 후 소비. */
+    /** Ctrl+C — 클립보드 복사(editor Spec §24.4) [ClipboardAction.Copy] 위임 후 소비. */
     Copy,
 
-    /** Ctrl+V — 클립보드 붙여넣기(D3=A) [ClipboardAction.Paste] 위임 후 소비. */
+    /** Ctrl+V — 클립보드 붙여넣기(editor Spec §24.4) [ClipboardAction.Paste] 위임 후 소비. */
     Paste,
 
-    /** Ctrl+A — 표시 페이지 텍스트 전체 선택(D7=C) [EditorCommand.SelectPageText] dispatch 후 소비. */
+    /** Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8) [EditorCommand.SelectPageText] dispatch 후 소비. */
     SelectAll,
 
     /**
@@ -2503,8 +2503,8 @@ internal enum class CtrlShortcutAction {
 
 /**
  * Ctrl 조합 단축키 판정 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩) / Ctrl+X = 잘라내기 /
- * Ctrl+C = 복사 / Ctrl+V = 붙여넣기(D3=A) / Ctrl+A = 표시 페이지 텍스트 전체 선택(D7=C,
- * §24.8) / Ctrl+Home = 첫 페이지 전환 / Ctrl+End = 마지막 페이지 전환(AC5, D6=A — 뷰포트 전용,
+ * Ctrl+C = 복사 / Ctrl+V = 붙여넣기(editor Spec §24.4) / Ctrl+A = 표시 페이지 텍스트 전체 선택(editor
+ * Spec §24.8) / Ctrl+Home = 첫 페이지 전환 / Ctrl+End = 마지막 페이지 전환(참고: editor Spec §9.4 — 뷰포트 전용,
  * command 비생성).
  *
  * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 focus 를 쥔 상태) **모든** Ctrl
@@ -2520,7 +2520,7 @@ internal enum class CtrlShortcutAction {
  * - **Ctrl+Shift+Z/X/C/V/A/Home/End (shiftPressed)**: Redo 단축키는 Ctrl+Y 단일 바인딩이므로
  *   Ctrl+Shift+Z 는 Undo/Redo 어느 쪽으로도 귀착시키지 않고 무동작 소비한다. Ctrl+Shift+X/C/V/A
  *   는 비표준 조합이라 동형으로 무동작 소비한다. bare Shift+Home/End 는 [resolveBareKeyRoute] 가
- *   [EditorCommand.ExtendSelection] 으로 결선했으나(D4=A), Ctrl+Shift+Home/End 는 페이지 전환
+ *   [EditorCommand.ExtendSelection] 으로 결선했으나(참고: editor Spec §9.4·§23.5), Ctrl+Shift+Home/End 는 페이지 전환
  *   관례 밖이라 동형으로 무동작 소비한다.
  * - **held repeat (isRepeat)**: key-repeat 로 반복 도달하는 KeyDown 은 hold 당 단일
  *   undo/redo/잘라내기/복사/붙여넣기/전체 선택/페이지 전환을 위해 첫 누름(repeatCount==0)
@@ -2560,7 +2560,7 @@ internal fun resolveCtrlShortcut(
             isRepeat -> CtrlShortcutAction.Consume
             else -> CtrlShortcutAction.Redo
         }
-        // Ctrl+X/C/V — 클립보드 잘라내기/복사/붙여넣기(D3=A). Z/Y 와 동일 보수 정책: Shift/
+        // Ctrl+X/C/V — 클립보드 잘라내기/복사/붙여넣기(editor Spec §24.4). Z/Y 와 동일 보수 정책: Shift/
         //   transform/repeat 게이트는 Consume(무동작 소비).
         Key.X -> when {
             shiftPressed -> CtrlShortcutAction.Consume
@@ -2580,7 +2580,7 @@ internal fun resolveCtrlShortcut(
             isRepeat -> CtrlShortcutAction.Consume
             else -> CtrlShortcutAction.Paste
         }
-        // Ctrl+A — 표시 페이지 텍스트 전체 선택(D7=C, editor Spec §24.8). Z/Y 와 동일 보수 정책:
+        // Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8). Z/Y 와 동일 보수 정책:
         //   Shift/transform/repeat 게이트는 Consume(무동작 소비).
         Key.A -> when {
             shiftPressed -> CtrlShortcutAction.Consume

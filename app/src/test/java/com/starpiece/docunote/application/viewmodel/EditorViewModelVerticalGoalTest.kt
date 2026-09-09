@@ -46,7 +46,7 @@ import org.junit.Test
  * ⓓ 사이에 mock 이 다른 cursor 를 돌린 Left — cursor 값 불일치로 슬롯 무효화 → 미주입.
  * ⓔ NoOp(goalX null) 결과는 슬롯을 건드리지 않는다 — 직전 유효 슬롯이 그대로 유지된다.
  *
- * # `ExtendSelection` 동형 (D4/P29 — `injectGoalX` 가 `MoveCursor`/`ExtendSelection` 을
+ * # `ExtendSelection` 동형 (ADR-0087 — `injectGoalX` 가 `MoveCursor`/`ExtendSelection` 을
  * 명령 종류 보존으로 주입)
  *
  * 아래 3 개 테스트가 위 ⓐ~ⓔ 를 `EditorCommand.ExtendSelection`(Shift+방향키) 위에서 재현한다.

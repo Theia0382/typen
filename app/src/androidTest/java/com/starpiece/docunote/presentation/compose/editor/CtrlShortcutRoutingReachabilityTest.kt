@@ -150,7 +150,7 @@ class CtrlShortcutRoutingReachabilityTest {
                     dispatched.add("JumpLastPage")
                     true
                 }
-                // Ctrl+X/C/V — 클립보드 host 위임(D3=A). 이 도달성 하니스는 판정 도달만 재고,
+                // Ctrl+X/C/V — 클립보드 host 위임(참고: editor Spec §9.4). 이 도달성 하니스는 판정 도달만 재고,
                 //   결선 본문의 host 콜백 호출은 재현하지 않는다(KDoc "재현 범위와 한계" —
                 //   HandleEditorPreviewKeyTest·C-12 계열이 봉인).
                 CtrlShortcutAction.Cut -> {
@@ -165,7 +165,7 @@ class CtrlShortcutRoutingReachabilityTest {
                     dispatched.add("Paste")
                     true
                 }
-                // Ctrl+A — 표시 페이지 텍스트 전체 선택(D7=C, EditorCommand.SelectPageText dispatch).
+                // Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8, EditorCommand.SelectPageText dispatch).
                 CtrlShortcutAction.SelectAll -> {
                     dispatched.add("SelectAll")
                     true
@@ -180,7 +180,7 @@ class CtrlShortcutRoutingReachabilityTest {
         //   결정(consume)과 command 매핑을 재사상 없이 그대로 사용한다 — bare-key when replica 제거.
         //   Handle(command) → command sentinel 기록 + 소비(true); PassThrough → 위임(consume=false)
         //   으로 focus 를 쥔 편집 주체가 흡수한다. shiftPressed 는 keyEvent 의 실 Shift modifier
-        //   상태를 그대로 넘긴다(D4=A ExtendSelection 게이트가 프로덕션과 동형으로 도달하는지 재기
+        //   상태를 그대로 넘긴다(참고: editor Spec §9.4·§23.5 — ExtendSelection 게이트가 프로덕션과 동형으로 도달하는지 재기
         //   위함) — 이 하니스가 재는 대상이 프로덕션 라우팅 도달성이므로 false 고정은 부적합하다.
         return when (
             val route = resolveBareKeyRoute(
@@ -200,7 +200,7 @@ class CtrlShortcutRoutingReachabilityTest {
                 dispatched.add("PageNavigate.${route.request}")
                 true
             }
-            // Key.Cut/Copy/Paste 전용 키 — bare 경로에서도 클립보드 host 위임으로 귀착한다(D3=A,
+            // Key.Cut/Copy/Paste 전용 키 — bare 경로에서도 클립보드 host 위임으로 귀착한다(참고: editor Spec §9.4,
             //   runClipboardAction 이 Ctrl 경로와 결선을 공유). 위 Ctrl 분기와 동형으로 sentinel
             //   기록 + 소비(true)만 재현한다.
             is BareKeyRoute.Clipboard -> {

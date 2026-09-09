@@ -40,7 +40,7 @@ import org.junit.Test
 
 /**
  * [EditorViewModel.consumePendingFormat] 의 base 산출 위임([com.starpiece.docunote.domain.editor.SelectionFormat.insertionBase],
- * P23)과 `pendingFormat` 해제 계약(P31)을 mockk [EditorEngine] 위에서 격리 검증한다(T22).
+ * editor Spec §4.1.4)과 `pendingFormat` 해제 계약(같은 절)을 mockk [EditorEngine] 위에서 격리 검증한다(T22).
  *
  * # 시나리오 3 종
  *
@@ -152,7 +152,7 @@ class EditorViewModelSelectionPendingFormatTest {
     }
 
     // =================================================================================
-    // ②③ pending 은 선택 생산자·DeleteSelection dispatch 에서 해제된다(현행 계약, P31)
+    // ②③ pending 은 선택 생산자·DeleteSelection dispatch 에서 해제된다(editor Spec §4.1.4)
     // =================================================================================
 
     @Test

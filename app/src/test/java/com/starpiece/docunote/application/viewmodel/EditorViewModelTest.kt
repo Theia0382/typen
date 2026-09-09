@@ -2286,7 +2286,7 @@ class EditorViewModelTest {
 
  /**
  * [EditorViewModel.isCurrentPageContentEmpty] — 비-collapsed 선택에서는 [selection] 이
- * [EditorEngine.resolveDisplayPageId] 의 실 인자로 전달됨을 검증한다(D16=A — 게이팅이 커서
+ * [EditorEngine.resolveDisplayPageId] 의 실 인자로 전달됨을 검증한다(참고: editor Spec §11.2 — 게이팅이 커서
  * 단독이 아니라 selection 을 함께 합성한다).
  */
  @Test

@@ -477,7 +477,7 @@ class ImeInputCoordinatorResyncTest {
     }
 
     // ========================================
-    // RS-11 — 페이지 전체 대체 뒤 조합 연속성(D10=B 전면 치환, §2.2.5)
+    // RS-11 — 페이지 전체 대체 뒤 조합 연속성(ADR-0092 전면 치환, editor Spec §25.3)
     // ========================================
 
     /**
@@ -485,7 +485,7 @@ class ImeInputCoordinatorResyncTest {
      * 마지막 문단에 놓인다. 조합을 시작하면 대체 dispatch 가 접합 문단(문서 순서 첫 문단)에
      * 착지해, dispatch 전후로 커서의 문단 ID 가 반드시 달라진다 — 문단 ID 비교로 재동기하던
      * 기존 술어는 이 형을 매 조합마다 오탐(false positive)해 buffer 를 비우고 조합을 끊었다
-     * (①②③④⑤ 축 전건 RED). 접미 정합 술어(D10=B)는 buffer 가 실제로 모델 tail 과 어긋나지
+     * (①②③④⑤ 축 전건 RED). 접미 정합 술어(ADR-0092)는 buffer 가 실제로 모델 tail 과 어긋나지
      * 않는 한 재동기하지 않으므로 조합이 안전하게 이어진다.
      *
      * JVM 은 실 IME 의 방어적 `finish` 반응을 재현하지 못한다 — 본 테스트는 "재동기 미발화 →
@@ -546,7 +546,7 @@ class ImeInputCoordinatorResyncTest {
     }
 
     // ========================================
-    // RS-12 — 같은 문단 stale(NoOp 강등) 재동기 봉인(D10=B 안전 측 확장, §2.2.3)
+    // RS-12 — 같은 문단 stale(NoOp 강등) 재동기 봉인(ADR-0092 안전 측 확장, editor Spec §25.3)
     // ========================================
 
     /**
@@ -555,7 +555,7 @@ class ImeInputCoordinatorResyncTest {
      * `cursor-paragraph-unresolvable` 로 NoOp 강등한다 — 모델은 바뀌지 않는데 buffer 는
      * "old+ins" 로 앞서 나간다. dispatch 전후로 coordinator 커서의 문단 ID 자체는 바뀌지
      * 않으므로(NoOp 이 커서를 그대로 보존), 문단 ID 비교로 재동기하던 기존 술어는 "같은
-     * 문단" 이라는 이유만으로 이 stale 을 놓쳤다. 접미 정합 술어(D10=B)는 문단 정보를 보지
+     * 문단" 이라는 이유만으로 이 stale 을 놓쳤다. 접미 정합 술어(ADR-0092)는 문단 정보를 보지
      * 않고 buffer 와 모델 tail 을 직접 대조하므로, 모델이 바뀌지 않았다는 사실 자체로
      * 재동기가 발화한다(전면 치환의 안전 측 확장).
      */

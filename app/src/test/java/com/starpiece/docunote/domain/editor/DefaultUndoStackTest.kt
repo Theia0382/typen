@@ -603,7 +603,7 @@ class DefaultUndoStackTest {
     }
 
     // =================================================================================
-    // T46 — push 의 chainable 축(barrier-after, D12=B) — DefaultUndoStack 단위 검증
+    // T46 — push 의 chainable 축(barrier-after, ADR-0094) — DefaultUndoStack 단위 검증
     // =================================================================================
 
     /**
@@ -694,7 +694,7 @@ class DefaultUndoStackTest {
 
     /**
      * group 인접 축 — `commitGroup` 이 barrier-after 를 확정하므로, 대체 push 가 남긴
-     * `chainable=true` 상태가 group 을 관통해 후속 타이핑에 새어 나가지 않는다(§2.4.2 P64).
+     * `chainable=true` 상태가 group 을 관통해 후속 타이핑에 새어 나가지 않는다(ADR-0094).
      */
     @Test
     fun `T46 commitGroup should barrier-after so a following push does not absorb into the group entry`() {
@@ -722,7 +722,7 @@ class DefaultUndoStackTest {
 
     // =================================================================================
     // Group + Debounce 통합 — commitGroup 이 barrier-after 를 확정해 group 종료 후 첫 push 는
-    // 직전 상태(선행 push 의 chainable)와 무관하게 흡수되지 않는다(§2.4.2 P64)
+    // 직전 상태(선행 push 의 chainable)와 무관하게 흡수되지 않는다(ADR-0094)
     // =================================================================================
 
     @Test

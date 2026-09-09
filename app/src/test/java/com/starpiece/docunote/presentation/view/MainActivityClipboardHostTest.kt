@@ -21,7 +21,7 @@ import org.robolectric.shadows.ShadowToast
  * [MainActivity] 의 클립보드 host 결선 — Cut/Copy/Paste/Delete helper(Cut/Delete 는
  * [EditorCommand.DeleteSelection] dispatch, Cut/Copy 는 [MainActivity.clipboardWriter] seam
  * 경유 원자적 쓰기, Paste 는 `normalizeClipboardLineBreaks` 정규화)·붙여넣기 활성 술어
- * (`canPasteFromHost`, 242 D9=B — `text/plain` ∨ `text/html`)·[MainActivity.textClipboardHost]
+ * (`canPasteFromHost` — `text/plain` ∨ `text/html`)·[MainActivity.textClipboardHost]
  * 위임 객체(`TextClipboardHost` 5 override 라우팅) — 단위 검증.
  *
  * [MainActivity.onCreate] 는 `setContent { AppNavHost(...) }` 로 Koin 실그래프를 요구한다. 이
@@ -208,7 +208,7 @@ class MainActivityClipboardHostTest : BaseTest() {
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every { editorViewModel.selectedText() } returns "선택된 텍스트"
         // 실제 클립보드 쓰기 시점과 dispatch 시점을 하나의 리터럴 순서열에 기록한다 — write 를
-        // dispatch 뒤로 옮긴 변형은 이 순서열의 순서가 뒤바뀌어 실패한다(P24 원자성).
+        // dispatch 뒤로 옮긴 변형은 이 순서열의 순서가 뒤바뀌어 실패한다(editor Spec §24.4 원자성).
         val order = mutableListOf<String>()
         activity.clipboardWriter = MainActivity.PlainTextClipboardWriter { text ->
             order += "write:$text"

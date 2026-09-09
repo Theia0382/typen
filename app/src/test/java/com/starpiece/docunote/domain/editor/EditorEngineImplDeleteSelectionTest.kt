@@ -18,10 +18,10 @@ import org.junit.Test
  *
  * # 검증 영역
  *
- * - **T1(AC1)** — 단일 문단 중간 / 시작(offset 0 → carrier 시드) / 끝, 2 · 3 문단, 문서 끝까지,
+ * - **T1(선택 범위 삭제)** — 단일 문단 중간 / 시작(offset 0 → carrier 시드) / 끝, 2 · 3 문단, 문서 끝까지,
  *   RC2(a) 대조 케이스(구 `normalizeBandForDeletion` 의 선행 break 소비가 `DeleteSelection`
  *   경로에는 적용되지 않음을 봉인).
- * - **T2(AC1)** — collapsed / 미해상 anchor / 동일 문단·미해상(R17) / cross-owner / offset
+ * - **T2(선택 범위 삭제 — NoOp 강등)** — collapsed / 미해상 anchor / 동일 문단·미해상 / cross-owner / offset
  *   상한 초과 → 전부 `NoOp` 강등.
  */
 class EditorEngineImplDeleteSelectionTest {
@@ -228,7 +228,7 @@ class EditorEngineImplDeleteSelectionTest {
     }
 
     /**
-     * R17 — 정렬 helper 의 동일 문단 단축 갈래는 owner 해상 없이 non-null 을 돌린다. 여기서
+     * 정렬 helper 의 동일 문단 단축 갈래는 owner 해상 없이 non-null 을 돌린다. 여기서
      * anchor / focus 가 같은(존재하지 않는) paragraphId 를 가리키면 `orderSelectionEndpoints`
      * 는 성공 반환하지만 실행부의 명시 `findOwningPermanentPage` 검사가 NoOp 으로 강등한다 —
      * `!!` 였다면 이 케이스가 NPE 로 dispatch 코루틴에 샜을 경로다.

@@ -93,7 +93,7 @@ class TextClipboardWiringSourceGateTest {
     /**
      * 축 ③ — `EditorScreen` → `EditorCanvas` 하향 전달 6행 family. `selection`/`textContextMenuRequest`
      * /`textContextMenuActions`/`isTextContextMenuActionEnabled`/`onTextContextMenuDismiss` 5개
-     * 단독 행과, P32 wrapper(`onTextContextMenuAction = { action ->` 블록 안에
+     * 단독 행과, wrapper(`onTextContextMenuAction = { action ->` 블록 안에
      * `onTextContextMenuAction(action)` 과 `imeCoordinator.resetBuffer()` 를 함께 포함)를 검사한다.
      * `isTextContextMenuActionEnabled` 누락은 "붙여넣기 비활성" 축을 `EditorCanvas` 기본값 `{ true }`
      * 로 조용히 소멸시키고 컴파일은 통과하는 둘째 홉 축퇴다.
@@ -209,7 +209,7 @@ class TextClipboardWiringSourceGateTest {
     }
 
     /**
-     * 축 ⑥ — 전체 선택 메뉴 hub 결선(P38) 3요소. (a) `EditorScreen` 텍스트 context menu 액션
+     * 축 ⑥ — 전체 선택 메뉴 hub 결선(editor Spec §24.4) 3요소. (a) `EditorScreen` 텍스트 context menu 액션
      * hub 의 `SelectAll` arm 이 `editorViewModel.dispatch(EditorCommand.SelectPageText)` 를
      * 직접 호출한다(host 콜백 경유가 아니다 — 전체 선택은 클립보드와 무관). (b) hub 말미의 소거
      * 호출이 `SelectAll` 을 예외로 두는 조건문(C-242-3 의 유일 개정)이 존재한다. (c) `EditorCanvas`

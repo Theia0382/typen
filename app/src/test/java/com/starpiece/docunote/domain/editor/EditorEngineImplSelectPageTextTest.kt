@@ -263,7 +263,7 @@ class EditorEngineImplSelectPageTextTest {
     /**
      * editor Spec §8.7.1 — [EditorCommand.DeletePage] 의 대상 해상은 [cursor] 단독이 아니라
      * [EditorEngineImpl.resolveDisplayPageId] 로 [EditorCommand.SelectPageText] 와 같은
-     * anchorPoint(정렬 start)를 공유한다(D11=B). backward 비-collapsed 선택 + 그 둘 중
+     * anchorPoint(정렬 start)를 공유한다(ADR-0093). backward 비-collapsed 선택 + 그 둘 중
      * 어느 쪽도 아닌 별도 cursor 로 DeletePage 를 실행해, 기록된 질의 인자가 cursor 도
      * anchor(field) 도 아닌 정렬 start 뿐임을 가른다.
      */

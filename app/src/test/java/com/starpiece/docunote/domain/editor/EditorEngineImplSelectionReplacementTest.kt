@@ -21,13 +21,13 @@ import org.junit.Test
  *
  * # 검증 영역
  *
- * - **T5(AC3)** — 4 명령({@code InsertText}/{@code DeleteBackward}/{@code DeleteForward}/
+ * - **T5(선택 대체)** — 4 명령({@code InsertText}/{@code DeleteBackward}/{@code DeleteForward}/
  *   {@code InsertParagraphBreak}) × {단일 문단 부분 선택, 다단락 선택} 대체.
  * - **T5b** — composing group 안 선택 대체 → Undo 1회로 원문 복원.
  * - **T6** — `InsertText("a\nb")` 대체(재귀 경로, 프롤로그 재발화 없음).
  * - **T7** — `InsertText("")` 위 선택 → NoOp(회귀 봉인).
- * - **T8(P4/P23)** — 삽입 base 서식(bold Run 경계 · 선두 carrier · 빈 문단 시작 다단락).
- * - **T37(D15/P45)** — 선택 대체 직후 이어치는 둘째 글자의 착지 Run(Run 경계 착지 SSoT 수렴).
+ * - **T8(editor Spec §4.1.4)** — 삽입 base 서식(bold Run 경계 · 선두 carrier · 빈 문단 시작 다단락).
+ * - **T37(ADR-0095)** — 선택 대체 직후 이어치는 둘째 글자의 착지 Run(Run 경계 착지 SSoT 수렴).
  * - **T47~T50** — 선택 대체 뒤 후속 타이핑의 Undo 흡수(barrier-before/after 두 축, editor
  *   Spec §10.2.2) — 삽입 계열 대체는 후속 타이핑을 같은 entry 로 흡수하고, 삭제 계열 대체 /
  *   window 초과는 별도 entry 로 남는다.
@@ -311,7 +311,7 @@ class EditorEngineImplSelectionReplacementTest {
     }
 
     // =================================================================================
-    // T8 — 삽입 base 서식(P4/P23)
+    // T8 — 삽입 base 서식(editor Spec §4.1.4)
     // =================================================================================
 
     @Test
@@ -434,7 +434,7 @@ class EditorEngineImplSelectionReplacementTest {
     /**
      * T47 — 선행 타이핑 뒤 삽입 계열 대체가 일어나면, window 안에서 그 뒤에 이어치는 타이핑은
      * 대체가 만든 entry 로 흡수된다(barrier-before 로 직전 타이핑과는 분리되되, barrier-after 는
-     * 걸리지 않아 후속 타이핑을 흡수 — D12=B 본체).
+     * 걸리지 않아 후속 타이핑을 흡수 — ADR-0094 본체).
      */
     @Test
     fun `typing right after an insert-like selection replacement should merge into that entry`() {

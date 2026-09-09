@@ -63,7 +63,7 @@ import org.robolectric.annotation.Config
  * | **C-11c** | `editableFieldFocused=true` 의 bare Home | 반환 false + 3 콜백 호출 0회(D2 부수효과 0) |
  * | **C-11d** | Ctrl+DirectionLeft | `onFinalizeComposing` 1회 유지(무조건 원소) + `onCommand` 0회 + 소비(true) — P20 최소안이 기존 8키 판정을 바꾸지 않음을 잠근다 |
  *
- * # 검증 시나리오 — Shift+방향키 ExtendSelection · Ctrl+X/C/V 클립보드(D3=A · D4=A, 신설)
+ * # 검증 시나리오 — Shift+방향키 ExtendSelection · Ctrl+X/C/V 클립보드(editor Spec §24.4 · 참고: §9.4·§23.5, 신설)
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
@@ -73,7 +73,7 @@ import org.robolectric.annotation.Config
  * | **C-12d** | `editableFieldFocused=true` × {Shift+DirectionRight, Ctrl+X, Ctrl+C} | 반환 false + 5 콜백 호출 0회(D2 부수효과 0) |
  * | **C-12e** | bare `Key.Cut`/`Key.Copy` | Ctrl 경로와 동일 규율([BareKeyRoute.Clipboard] → `runClipboardAction` 공유) |
  *
- * # 검증 시나리오 — Ctrl+A 전체 선택 결선(D7=C, P39, 신설)
+ * # 검증 시나리오 — Ctrl+A 전체 선택 결선(editor Spec §24.8, 신설)
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
@@ -422,7 +422,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
     }
 
     // ================================================================================
-    // C-12 — Shift+방향키 ExtendSelection 결선 + Ctrl+X/C/V 클립보드 결선(D3=A · D4=A, 신설)
+    // C-12 — Shift+방향키 ExtendSelection 결선 + Ctrl+X/C/V 클립보드 결선(editor Spec §24.4 · 참고: §9.4·§23.5, 신설)
     // ================================================================================
 
     /**
@@ -448,7 +448,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
 
     /**
      * C-12b — Ctrl+X(`editableFieldFocused=false`)는 `onFinalizeComposing` 1회 +
-     * `onClipboardAction(Cut)` 1회 + `onResetBuffer` 1회 + 소비(true)다(P25 — 문서 변이
+     * `onClipboardAction(Cut)` 1회 + `onResetBuffer` 1회 + 소비(true)다(문서 변이
      * 클립보드 액션은 Undo/Redo 와 동형 규율). Ctrl+V 도 `runClipboardAction` 을 Cut 과 공유하므로
      * 동일 규율(finalize 1 · onClipboardAction(Paste) 1 · reset 1)로 함께 봉인한다.
      */
@@ -480,7 +480,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
     /**
      * C-12c — Ctrl+C(`editableFieldFocused=false`)는 `onFinalizeComposing` 0회 +
      * `onClipboardAction(Copy)` 1회 + `onResetBuffer` 0회 + 소비(true)다 — 복사는 문서를 바꾸지
-     * 않으므로 composing regulation 을 건너뛴다(P25 — finalize 를 걸면 복사의 부수효과로 조합이
+     * 않으므로 composing regulation 을 건너뛴다(finalize 를 걸면 복사의 부수효과로 조합이
      * commit 되는 문서 변경이 생긴다).
      */
     @Test
@@ -522,7 +522,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
 
     /**
      * C-12e — bare(비-Ctrl) `Key.Cut`/`Key.Copy` 전용 키는 [BareKeyRoute.Clipboard]
-     * arm 을 거쳐 Ctrl 경로와 같은 `runClipboardAction` 을 관통한다(P25 DRY). `KEYCODE_CUT` 은
+     * arm 을 거쳐 Ctrl 경로와 같은 `runClipboardAction` 을 관통한다(DRY). `KEYCODE_CUT` 은
      * `onFinalizeComposing` 1회 + `onClipboardAction(Cut)` 1회 + `onResetBuffer` 1회 + 소비(true),
      * `KEYCODE_COPY` 는 finalize 0회 + `onClipboardAction(Copy)` 1회 + reset 0회(복사는 문서
      * 불변이라 composing regulation 생략, C-12c 와 동형) — bare arm 을 `-> false`(pass-through)로
@@ -583,7 +583,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
     }
 
     // ================================================================================
-    // C-13 — Ctrl+A 전체 선택 결선(D7=C, P39, 신설)
+    // C-13 — Ctrl+A 전체 선택 결선(editor Spec §24.8, 신설)
     // ================================================================================
 
     /**

@@ -24,7 +24,7 @@ import org.junit.Test
 /**
  * [EditorViewModel] + 실 [EditorEngineImpl] 통합 — Pending Format 이 소비된 뒤 이어치는
  * 둘째 글자가 그 소비 결과 Run 에 착지하는지를 종단 [com.starpiece.docunote.domain.document.model.Document]
- * 산출물에서 직접 관측한다(P45 ③, D15).
+ * 산출물에서 직접 관측한다(ADR-0095 ③).
  *
  * # 검증 전략 (분리 이유)
  *

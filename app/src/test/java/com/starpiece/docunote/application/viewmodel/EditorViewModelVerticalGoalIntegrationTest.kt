@@ -216,7 +216,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
      * 12/5/12 문서, offset 10(line 0, col 10 → x=10,000)에서 `ExtendSelection(Down)` 을 연속
      * 2회 dispatch한다.
      *
-     * `EditorCommand.ExtendSelection` 도 [injectGoalX] 의 주입 대상이라(D4/P29), 첫 Shift+Down
+     * `EditorCommand.ExtendSelection` 도 [injectGoalX] 의 주입 대상이라(ADR-0087), 첫 Shift+Down
      * 이 슬롯에 저장한 goal X(10,000)를 둘째 Shift+Down 이 그대로 물려받아 위 "Down Down Up Up
      * 라운드트립" 테스트와 **같은 offset 진행**(16 → 27)을 보인다 — anchor(선택 시작점, offset
      * 10)는 두 번의 확장 동안 고정이고 focus 만 이동한다.

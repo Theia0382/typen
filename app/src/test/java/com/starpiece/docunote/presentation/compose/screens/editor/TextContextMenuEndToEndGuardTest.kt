@@ -63,7 +63,7 @@ import org.robolectric.annotation.Config
  *
  * AC2(메뉴 표시) 의 종단 조립·오라클을 [PageNavigationGuardHarness.hostEditor] 로 실 화면
  * 호스팅 위에서 확인하고([RecordingTextClipboardHost] 로 host 액션 dispatch 를 직접 관측),
- * D8=B(텍스트/element 메뉴 상호배제) 게이트를 `E2E-X1` 케이스로 봉인한다. 메뉴와 무관한 키
+ * 텍스트/element 메뉴 상호배제 게이트를 `E2E-X1` 케이스로 봉인한다. 메뉴와 무관한 키
  * 사슬 종단(E2E-S8 — 실 키 이벤트 주입 → [EditorCommand.ExtendSelection])도 이 클래스가
  * 함께 지킨다.
  *
@@ -333,7 +333,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 붙여넣기는 `canPaste()`, 전체 선택은 `canSelectPageText()` 를 각각 따른다. 이 fixture
      * ([PageNavigationGuardHarness.buildStaticDocument] 1페이지, [establishSelectionMenu] 가
      * 그 유일한 5자 문단을 처음부터 끝까지 선택)는 선택이 이미 표시 페이지 텍스트 전체와 같으므로
-     * 전체 선택은 **비활성**이어야 한다(P35·P37 — 이미 전부 선택된 상태).
+     * 전체 선택은 **비활성**이어야 한다(editor Spec §24.4·§24.8 — 이미 전부 선택된 상태).
      */
     @Test
     fun `E2E-S5 selection menu shows five items with cut and delete always enabled`() {
@@ -354,14 +354,14 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsEnabled()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsEnabled()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsEnabled()
-        // 붙여넣기는 host.canPaste()==false 일 때 비활성이어야 한다(D2=A 는 잘라내기·삭제만 항상 활성).
+        // 붙여넣기는 host.canPaste()==false 일 때 비활성이어야 한다(잘라내기·삭제는 선택 유무와 무관하게 항상 활성).
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
-        // 전체 선택은 이미 표시 페이지 텍스트 전체가 선택된 상태이므로 비활성이다(D7=C, P35·P37).
+        // 전체 선택은 이미 표시 페이지 텍스트 전체가 선택된 상태이므로 비활성이다(editor Spec §24.8).
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsNotEnabled()
     }
 
     /**
-     * E2E-S6(DOCUNOTE-268 AC2) — 잘라내기 tap 이 host `cut(editorViewModel)` 을 정확히 1회 호출하고, hub 의
+     * E2E-S6(잘라내기) — 잘라내기 tap 이 host `cut(editorViewModel)` 을 정확히 1회 호출하고, hub 의
      * `collapseSelectionIfActive()` 로 선택·메뉴 신호가 함께 소거됨을 확인한다(E2E-S3 의
      * 복사 tap 케이스와 동형 오라클).
      */
@@ -390,7 +390,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-S7(DOCUNOTE-268 AC1) — 삭제 tap 이 host `delete(editorViewModel)` 을 정확히 1회 호출하고,
+     * E2E-S7(선택 범위 삭제) — 삭제 tap 이 host `delete(editorViewModel)` 을 정확히 1회 호출하고,
      * E2E-S6 과 동형으로 선택·메뉴 신호가 소거됨을 확인한다.
      */
     @Test
@@ -418,7 +418,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-S8(D4=A) — Shift+→ **실 키 이벤트**를 IME 기본 focus 소유자(invisible BasicTextField,
+     * E2E-S8(참고: editor Spec §9.4·§23.5) — Shift+→ **실 키 이벤트**를 IME 기본 focus 소유자(invisible BasicTextField,
      * 첫 composition 에 자동 focus)에 주입해, 프로덕션 `onPreviewKeyEvent`(공통 조상 Box)
      * → [handleEditorPreviewKey] → [resolveBareKeyRoute](shift=true) → `onCommand` →
      * `editorViewModel.dispatch(ExtendSelection)` 사슬을 종단으로 관통한다. 이 테스트가
@@ -536,7 +536,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-S9(D2 개정 · D7=C) — [documentWithTwoParagraphs] fixture 에서 Selection 메뉴 5항목이
+     * E2E-S9(메뉴 항목 구성 개정 · editor Spec §24.8) — [documentWithTwoParagraphs] fixture 에서 Selection 메뉴 5항목이
      * 표시되고, 선택이 표시 페이지 텍스트 전체("page1\nsecond")보다 좁으므로(첫 문단만 선택)
      * 전체 선택 항목이 **활성**이다(E2E-S5 의 "이미 전부 선택" 케이스와 대비).
      */
@@ -563,8 +563,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-S10(D7=C · P38) — 전체 선택 항목 tap 이 `EditorCommand.SelectPageText` 를 dispatch 해
-     * selection 을 표시 페이지 텍스트 전체로 확장하고, hub 의 소거 예외(P38)로 `Selection` 신호가
+     * E2E-S10(editor Spec §24.8·§24.4) — 전체 선택 항목 tap 이 `EditorCommand.SelectPageText` 를 dispatch 해
+     * selection 을 표시 페이지 텍스트 전체로 확장하고, hub 의 소거 예외(editor Spec §24.4)로 `Selection` 신호가
      * 유지됨을 확인한다(방금 세운 선택이 즉시 접히지 않는다).
      */
     @Test
@@ -589,7 +589,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-S11(D7=C · P37) — E2E-S10 직후 전체 선택 항목이 재렌더에서 **비활성**으로 전이한다 —
+     * E2E-S11(editor Spec §24.8·§24.4) — E2E-S10 직후 전체 선택 항목이 재렌더에서 **비활성**으로 전이한다 —
      * 방금 선택한 범위가 이미 표시 페이지 텍스트 전체와 같아졌기 때문이다.
      */
     @Test
@@ -644,7 +644,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-C3(D2 개정 · D7=C) — Caret 메뉴는 [붙여넣기, 전체 선택] 2항목이며, 전체 선택 tap 이
+     * E2E-C3(메뉴 항목 구성 개정 · editor Spec §24.8) — Caret 메뉴는 [붙여넣기, 전체 선택] 2항목이며, 전체 선택 tap 이
      * `SelectPageText` 를 dispatch 해 collapsed 커서를 표시 페이지 텍스트 전체 선택으로 전이시키고
      * (Caret → Selection 신호 전이), 그 결과 Selection 메뉴로 바뀐다.
      */

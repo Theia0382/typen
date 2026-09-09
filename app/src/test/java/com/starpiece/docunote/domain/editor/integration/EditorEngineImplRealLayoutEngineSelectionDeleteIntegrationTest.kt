@@ -24,8 +24,8 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * `EditorEngineImpl.execute` 의 `ExtendSelection` → `DeleteSelection` 사다리(AC4)와
- * `SelectPageText`(D7 — 전체 선택, editor Spec §24.8)를 실 [LayoutEngineImpl] 로 경유하는
+ * `EditorEngineImpl.execute` 의 `ExtendSelection` → `DeleteSelection` 사다리(다단락·페이지 경계 불변식)와
+ * `SelectPageText`(전체 선택, editor Spec §24.8)를 실 [LayoutEngineImpl] 로 경유하는
  * 통합 가드.
  *
  * # 책임
@@ -36,7 +36,7 @@ import org.junit.Test
  * 뒤의 자식 chain 재계산을 표현할 수 없다. 본 파일은
  * [LayoutEngineV2Fixtures.overflowDocument](10 paragraph, 4 fit/page → 자식 2개
  * `[4,8)`/`[8,10)`)와 [MockMultiLineBreaker] 조합 fixture(단일 paragraph 가 문단 중간에서
- * 페이지 fit 경계를 만나는 조합)를 실 [LayoutEngineImpl] 로 경유시켜 AC4(T23)와 D7(T36)을
+ * 페이지 fit 경계를 만나는 조합)를 실 [LayoutEngineImpl] 로 경유시켜 다단락·페이지 경계 불변식(T23)과 전체 선택(T36)을
  * 봉인한다.
  *
  * T24(수직 goal X 의 `ExtendSelection` 확장)는 VM 계층 관심사라
@@ -77,16 +77,16 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     )
 
     // =================================================================================
-    // T23 — AC4: ExtendSelection 사다리로 EphemeralPage 밴드 경계를 넘은 선택 → DeleteSelection
+    // T23 — 다단락·페이지 경계 불변식: ExtendSelection 사다리로 EphemeralPage 밴드 경계를 넘은 선택 → DeleteSelection
     // =================================================================================
 
     /**
-     * `overflowDocument`(10 paragraph, 4 fit/page)에서 parent 자기 fit 안(P2, idx1)의 커서로
-     * `ExtendSelection(Down)` 3회를 연속 dispatch해 첫 자식 밴드(idx `[4,8)`) 안(P5, idx4)까지
+     * `overflowDocument`(10 paragraph, 4 fit/page)에서 parent 자기 fit 안("P2", idx1)의 커서로
+     * `ExtendSelection(Down)` 3회를 연속 dispatch해 첫 자식 밴드(idx `[4,8)`) 안("P5", idx4)까지
      * 선택을 늘린 뒤 `DeleteSelection` 을 dispatch한다.
      *
-     * 삭제는 P2 head("P")와 P5 tail("5")를 P2 의 [com.starpiece.docunote.domain.document.model.ParagraphId]
-     * 로 접합하고, 선택 밖(P1·P6~P10)은 완전히 무변동으로 보존하며, 밴드 밖 문단 수만큼
+     * 삭제는 "P2" head("P")와 "P5" tail("5")를 "P2" 의 [com.starpiece.docunote.domain.document.model.ParagraphId]
+     * 로 접합하고, 선택 밖("P1"·"P6~P10")은 완전히 무변동으로 보존하며, 밴드 밖 문단 수만큼
      * (`10 → 7`) paragraph 가 줄어 자식 chain 이 재계산(밴드 3개 `[4,7)`으로 수렴)된다 — 총
      * 페이지 수도 `3(parent+자식2) → 2(parent+자식1)`로 줄어든다.
      */
@@ -114,7 +114,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
             sel = step.selection
         }
         // non-vacuity 선행 단언 — 사다리가 실제로 밴드 경계(구 idx3→4)를 넘어 첫 자식 밴드
-        // 안(P5, idx4)에 착지했는지.
+        // 안("P5", idx4)에 착지했는지.
         assertThat(sel.anchor.paragraphId).isEqualTo(paragraphs[1].id)
         assertThat(cur.paragraphId).isEqualTo(paragraphs[4].id)
         assertThat(cur.charOffset).isEqualTo(1)
@@ -124,8 +124,8 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         val survivor = result.document.pages.first { it.id == parentId } as PermanentPage
-        // 접합 — P2 head("P") + P5 tail("5") = "P5", P2 의 ParagraphId 승계. 중간(P3·P4)은
-        // 선택 범위 안이라 완전히 소멸, 선택 밖(P1·P6~P10)은 무변동.
+        // 접합 — "P2" head("P") + "P5" tail("5") = "P5", "P2" 의 ParagraphId 승계. 중간("P3"·"P4")은
+        // 선택 범위 안이라 완전히 소멸, 선택 밖("P1"·"P6~P10")은 무변동.
         assertThat(survivor.flow.paragraphs.map { it.id })
             .containsExactly(
                 paragraphs[0].id,
@@ -140,11 +140,11 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         assertThat(survivor.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } })
             .containsExactly("P1", "P5", "P6", "P7", "P8", "P9", "P10")
             .inOrder()
-        // 접합점 커서 — P2 의 id, offset 1(head 잔여 길이).
+        // 접합점 커서 — "P2" 의 id, offset 1(head 잔여 길이).
         assertThat(result.cursor.paragraphId).isEqualTo(paragraphs[1].id)
         assertThat(result.cursor.charOffset).isEqualTo(1)
         assertThat(result.selection.isCollapsed).isTrue()
-        // 자식 chain 재계산 — 7 paragraph 중 4개만 parent fit, 나머지 3개(P8~P10)가 자식
+        // 자식 chain 재계산 — 7 paragraph 중 4개만 parent fit, 나머지 3개("P8~P10")가 자식
         // 1개로 수렴.
         assertThat(survivor.ephemeralPageIds).hasSize(1)
         val newChild = result.document.pages.first { it.id == survivor.ephemeralPageIds.single() } as EphemeralPage
@@ -157,12 +157,12 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     }
 
     // =================================================================================
-    // T36(a)(b) — D7: 자식 밴드 안 SelectPageText → DeleteSelection (D9=A)
+    // T36(a)(b) — 자식 밴드 안 SelectPageText → DeleteSelection (editor Spec §24.8 끝점 정규형)
     // =================================================================================
 
     /**
-     * 자식 밴드(`[4,8)`) 안의 커서(P6, offset 1)에서 `SelectPageText` 를 dispatch하면, 그 자식
-     * [EphemeralPage.flowRange] 를 다시 읽어 조립하지 않는 **독립 리터럴**(P5 idx4 시작 ~ P8
+     * 자식 밴드(`[4,8)`) 안의 커서("P6", offset 1)에서 `SelectPageText` 를 dispatch하면, 그 자식
+     * [EphemeralPage.flowRange] 를 다시 읽어 조립하지 않는 **독립 리터럴**("P5" idx4 시작 ~ "P8"
      * idx7 끝)로 범위가 산출된다.
      */
     @Test
@@ -176,7 +176,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         assertThat(firstChild.flowRange.startParaIndex).isEqualTo(4)
         assertThat(firstChild.flowRange.endParaIndex).isEqualTo(8)
 
-        val cursor = Cursor(paragraphs[5].id, 1) // 밴드 안, P6 offset 1.
+        val cursor = Cursor(paragraphs[5].id, 1) // 밴드 안, "P6" offset 1.
         val result = editorEngine.execute(
             materializedDocument,
             cursor,
@@ -196,12 +196,12 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     }
 
     /**
-     * T36a 의 선택을 그대로 이어 `DeleteSelection` 을 dispatch한다. D9=A(끝점 정규형 — 문단
-     * break 제외) 귀결대로 밴드(P5~P8, 4개)가 빈 문단 1개(carrier)로 줄고, parent 자기 fit
-     * (P1~P4)은 무변동으로 보존된다 — 다음 문단(P9)과 접합되지 않는다.
+     * T36a 의 선택을 그대로 이어 `DeleteSelection` 을 dispatch한다. 끝점 정규형(editor Spec §24.8 — 문단
+     * break 제외) 귀결대로 밴드("P5~P8", 4개)가 빈 문단 1개(carrier)로 줄고, parent 자기 fit
+     * ("P1~P4")은 무변동으로 보존된다 — 다음 문단("P9")과 접합되지 않는다.
      */
     @Test
-    fun `T36b - 밴드 SelectPageText 이후 DeleteSelection 은 D9=A 대로 빈 문단 1개를 남긴다`() {
+    fun `T36b - 밴드 SelectPageText 이후 DeleteSelection 은 끝점 정규형대로 빈 문단 1개를 남긴다`() {
         val (rawDocument, parentId) = LayoutEngineV2Fixtures.overflowDocument()
         val materializedDocument = layoutEngine.layoutDocument(rawDocument)
         val parent = materializedDocument.pages.first { it.id == parentId } as PermanentPage
@@ -224,7 +224,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         val survivor = result.document.pages.first { it.id == parentId } as PermanentPage
-        // 밴드 문단 수 감소(4개 → 빈 문단 1개, D9=A 귀결) · 선행(parent 자기 fit) 무변동.
+        // 밴드 문단 수 감소(4개 → 빈 문단 1개, 끝점 정규형 귀결) · 선행(parent 자기 fit) 무변동.
         assertThat(survivor.flow.paragraphs.map { it.id })
             .containsExactly(
                 paragraphs[0].id,
@@ -245,7 +245,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     }
 
     // =================================================================================
-    // T36(c)(e) — D7/P35: 문단 중간에서 끝나는 parent fit 경계 (mid-paragraph split)
+    // T36(c)(e) — 문단 중간에서 끝나는 parent fit 경계 (mid-paragraph split)
     // =================================================================================
 
     /**
@@ -253,7 +253,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
      * 커서로 `SelectPageText` 를 dispatch하면 focus 는 그 경계 offset(20) 그대로다 — 그
      * 경계 tuple 자체는 [com.starpiece.docunote.domain.layout.LayoutEngine.resolveCaretPosition]
      * 규약상 후행(자식) 페이지로 해상되지만, `canSelectPageText` 는 anchorPoint(=선택 시작점)
-     * 기준으로 재질의하므로 "이미 전부 선택됨" 을 정확히 판정한다(P35).
+     * 기준으로 재질의하므로 "이미 전부 선택됨" 을 정확히 판정한다(editor Spec §24.8).
      */
     @Test
     fun `T36c - 문단 중간 fit 경계에서 parent SelectPageText 의 focus 는 e_k 이고 canSelectPageText 는 false 다`() {
@@ -294,7 +294,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
      * T36c 의 parent 전체 선택을 그대로 이어 `ExtendSelection(Right, Character)` 1회를
      * dispatch한다. 페이지 끝(offset 20)에서 끊긴 선택이 같은 문단 안에서 1글자만큼(21) 이어
      * 늘어난다 — 두 페이지에 걸친 문단은 페이지 끝에서 끊기며 Shift+방향키로 이어 늘린다는
-     * D7 문면의 최소 재현.
+     * 최소 재현.
      */
     @Test
     fun `T36e - parent 전체 선택 후 ExtendSelection Right 1회는 e_k+1 로 이어 늘린다`() {
@@ -326,7 +326,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     }
 
     // =================================================================================
-    // T36(d) — R18: rebindLayoutEngine 이후 신 세대 chain 기준 SelectPageText
+    // T36(d) — rebindLayoutEngine 이후 신 세대 chain 기준 SelectPageText
     // =================================================================================
 
     /**
@@ -334,7 +334,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
      * 확인한 뒤, `rebindLayoutEngine` 으로 완전히 다른 fit 밀도(2 fit/page)의 신 엔진을 설치하고
      * 그 엔진으로 재-`layoutDocument` 한 문서에 `SelectPageText` 를 dispatch한다. 결과 범위는
      * 신 세대 chain(`[4,6)`) 기준이어야 한다 — 구 세대 chain(`[4,8)`)을 캐시·재사용하면 안
-     * 된다(R18, 261 세대 발산 교훈의 재발 방지 — ADR-0066 재바인딩 원칙).
+     * 된다(261 세대 발산 교훈의 재발 방지 — ADR-0066 재바인딩 원칙).
      */
     @Test
     fun `T36d - rebindLayoutEngine 이후 SelectPageText 는 신 세대 chain 기준으로 범위를 산출한다`() {
@@ -363,10 +363,10 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         assertThat(newFirstChild.flowRange.startParaIndex).isEqualTo(2)
         assertThat(newFirstChild.flowRange.endParaIndex).isEqualTo(4)
 
-        // P3(idx2) — 구 세대에서는 parent 자기 fit 판정(2<4, `[0,4)`) 이라 parent 로 귀속되고,
+        // "P3"(idx2) — 구 세대에서는 parent 자기 fit 판정(2<4, `[0,4)`) 이라 parent 로 귀속되고,
         // 신 세대에서는 parent 자기 fit 이 `[0,2)` 뿐이라 1번째 자식(`[2,4)`)에 귀속된다.
         // 두 갈래가 서로 다른 pageId(parent vs child) 로 갈리므로 `rebindLayoutEngine` 누락(구
-        // 엔진 chain 잔존)이 있으면 다른 값(parent 자기 fit `[0,2)`, P1·P2)으로 새 값이
+        // 엔진 chain 잔존)이 있으면 다른 값(parent 자기 fit `[0,2)`, "P1"·"P2")으로 새 값이
         // 정확히 갈린다 — 판별력 있는 앵커.
         val cursor = Cursor(paragraphs[2].id, 0)
         val result = editorEngine.execute(
@@ -377,20 +377,20 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
-        // 신 세대 chain 기준 — 밴드 `[2,4)`(P3·P4), 구 세대 기준(parent 자기 fit `[0,4)`,
-        // P1~P4)이 아니다.
+        // 신 세대 chain 기준 — 밴드 `[2,4)`("P3"·"P4"), 구 세대 기준(parent 자기 fit `[0,4)`,
+        // "P1~P4")이 아니다.
         assertThat(result.selection.anchor).isEqualTo(Cursor(paragraphs[2].id, 0))
         assertThat(result.selection.focus).isEqualTo(Cursor(paragraphs[3].id, 2))
     }
 
     // =================================================================================
-    // T36(f) — D9=A 판별 축: SelectPageText → InsertText 대체는 다음 문단과 무접합
+    // T36(f) — 끝점 정규형 판별 축: SelectPageText → InsertText 대체는 다음 문단과 무접합
     // =================================================================================
 
     /**
-     * parent 자기 fit 전체(P1~P4)를 `SelectPageText` 로 선택한 뒤 `InsertText("X")` 로 대체한다.
-     * D9=A(끝점 정규형 — 문단 break 제외) 귀결대로 그 자리는 "X" 1개 문단이 되고, 다음 문단
-     * (P5, 자식 밴드 첫 문단)은 리터럴 그대로 보존되어 접합되지 않는다. `Undo` 1회로 원문이
+     * parent 자기 fit 전체("P1~P4")를 `SelectPageText` 로 선택한 뒤 `InsertText("X")` 로 대체한다.
+     * 끝점 정규형(editor Spec §24.8 — 문단 break 제외) 귀결대로 그 자리는 "X" 1개 문단이 되고, 다음 문단
+     * ("P5", 자식 밴드 첫 문단)은 리터럴 그대로 보존되어 접합되지 않는다. `Undo` 1회로 원문이
      * 완전히 복원되는 것 자체가 삭제+삽입이 단일 transaction(ADR-0086)이었다는 증거다 — 두
      * entry 로 나뉘었다면 삭제만 되돌아오고 carrier(빈 문단)가 그대로 남았을 것이다.
      */
@@ -402,7 +402,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         val paragraphs = parent.flow.paragraphs
         val originalP5Id = paragraphs[4].id
 
-        val cursor = Cursor(paragraphs[0].id, 0) // P1, parent 자기 fit 안.
+        val cursor = Cursor(paragraphs[0].id, 0) // "P1", parent 자기 fit 안.
         val selected = editorEngine.execute(
             materializedDocument,
             cursor,
@@ -410,7 +410,7 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
             EditorCommand.SelectPageText
         )
         assertThat(selected.outcome).isEqualTo(ExecutionOutcome.Success)
-        // non-vacuity 선행 단언 — parent 자기 fit 전체(P1~P4)가 선택 범위임을 확인.
+        // non-vacuity 선행 단언 — parent 자기 fit 전체("P1~P4")가 선택 범위임을 확인.
         assertThat(selected.selection.anchor).isEqualTo(Cursor(paragraphs[0].id, 0))
         assertThat(selected.selection.focus).isEqualTo(Cursor(paragraphs[3].id, 2))
 
@@ -423,8 +423,8 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         val survivor = result.document.pages.first { it.id == parentId } as PermanentPage
-        // ⓐ P1~P4 전체가 "X" 1개 문단으로 대체되고, P5~P10 은 리터럴 그대로 이어진다 — 부분
-        // 대체(P1~P4 중 일부만 소멸)나 다음 문단 흡수가 없음을 문단 목록 전체로 못박는다.
+        // ⓐ "P1~P4" 전체가 "X" 1개 문단으로 대체되고, "P5~P10" 은 리터럴 그대로 이어진다 — 부분
+        // 대체("P1~P4" 중 일부만 소멸)나 다음 문단 흡수가 없음을 문단 목록 전체로 못박는다.
         assertThat(survivor.flow.paragraphs.map { it.id })
             .containsExactly(
                 paragraphs[0].id,
@@ -439,13 +439,13 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         assertThat(survivor.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } })
             .containsExactly("X", "P5", "P6", "P7", "P8", "P9", "P10")
             .inOrder()
-        // ⓑ 다음 문단(P5) 리터럴 무변동 — 접합 미발생(D9=A). E1(D9=B) 였다면 P5 가 이 "X"
+        // ⓑ 다음 문단("P5") 리터럴 무변동 — 접합 미발생(끝점 정규형). E1(반대 극성)이었다면 "P5" 가 이 "X"
         // paragraph 로 흡수돼 별도 paragraph 로 남지 않았을 것이다.
         val untouchedP5 = survivor.flow.paragraphs.first { it.id == originalP5Id }
         assertThat(untouchedP5.runs.joinToString("") { it.text }).isEqualTo("P5")
 
         // ⓒ Undo 1회로 원문 완전 복원 — 단일 execute() 호출 안에서 삭제+삽입이 합쳐졌으므로
-        // (P28) previousSnapshot 은 SelectPageText 직후 상태(=원본 10 paragraph)다.
+        // previousSnapshot 은 SelectPageText 직후 상태(=원본 10 paragraph)다(참고: editor Spec §10.1).
         // ⓓ undo 깊이 순변화 1(ADR-0086) — InsertText 직후 push 는 정확히 1건, Undo 직후 0건.
         assertThat(undoStack.canUndo).isTrue()
         val afterUndo = editorEngine.execute(
@@ -464,22 +464,22 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
 
     /**
      * T36(f) ⓑ 전용 판별 — 위 테스트는 InsertText 대체 전에 `:413-415`(선택 범위 자체가
-     * P1~P4 인지)를 먼저 non-vacuity 로 단정한다. 끝점 정규형(editor Spec §24.8, 문단 break
+     * "P1~P4" 인지)를 먼저 non-vacuity 로 단정한다. 끝점 정규형(editor Spec §24.8, 문단 break
      * 제외)이 반대 극성으로 바뀌면 그 선행 단정이 먼저 실패해 abort 하므로, ⓑ("다음 문단은
      * 접합되지 않고 리터럴 그대로 남는다")가 그 변형에 대해 독립적으로 RED 를 내지 못한다.
-     * 이 테스트는 그 선행 단정을 두지 않고 InsertText 대체 결과에서 P5 리터럴 보존만 단독
+     * 이 테스트는 그 선행 단정을 두지 않고 InsertText 대체 결과에서 "P5" 리터럴 보존만 단독
      * 확인해, 끝점 정규형이 반대 극성으로 바뀌면(문단 break 를 범위에 포함) InsertText 가
-     * P5 를 흡수해 이 단정에서만 실패하게 한다.
+     * "P5" 를 흡수해 이 단정에서만 실패하게 한다.
      */
     @Test
-    fun `T36f(b) - parent SelectPageText 이후 InsertText 대체는 다음 문단 P5 를 리터럴 그대로 보존한다`() {
+    fun `T36f(b) - parent SelectPageText 이후 InsertText 대체는 다음 문단 리터럴을 그대로 보존한다`() {
         val (rawDocument, parentId) = LayoutEngineV2Fixtures.overflowDocument()
         val materializedDocument = layoutEngine.layoutDocument(rawDocument)
         val parent = materializedDocument.pages.first { it.id == parentId } as PermanentPage
         val paragraphs = parent.flow.paragraphs
         val originalP5Id = paragraphs[4].id
 
-        val cursor = Cursor(paragraphs[0].id, 0) // P1, parent 자기 fit 안.
+        val cursor = Cursor(paragraphs[0].id, 0) // "P1", parent 자기 fit 안.
         val selected = editorEngine.execute(
             materializedDocument,
             cursor,

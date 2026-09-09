@@ -117,7 +117,7 @@ class TextSelectionImeBufferWiringSourceGateTest {
         }
     }
 
-    /** `pumpLoop` 선언이 `onTextSelectionDispatching`·`onTextSelectionDispatched` 2 인자를 갖는다(P27). */
+    /** `pumpLoop` 선언이 `onTextSelectionDispatching`·`onTextSelectionDispatched` 2 인자를 갖는다. */
     @Test
     fun pumpLoopDeclaresTheTwoTextSelectionHookParameters() {
         val declarationBlock = PUMP_LOOP_DECLARATION_REGEX.find(editorInputLayerSource)?.value
