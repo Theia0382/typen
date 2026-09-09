@@ -143,6 +143,52 @@ class LayoutTabMarginClampTest {
         assertThat(result.pageSize).isEqualTo(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L))
     }
 
+    /**
+     * T17 — 프리셋 적용은 현재 방향(`pageSize.isWide`)을 유지해야 한다.
+     *
+     * wide A4(10,692,000 x 7,560,000) 호스트에 A5 를 적용하면 A5 도 전치되어
+     * (7,560,000 x 5,328,000) 이어야 한다 — 카탈로그 그대로(5,328,000 x 7,560,000) 를
+     * 반환하면 방향이 세로로 되돌아가는 회귀다.
+     */
+    @Test
+    fun `applyPagePreset preserves wide orientation when applying A5 to a wide A4 host`() {
+        val wideA4 = PageSettings(
+            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+            margins = PageMargins.DEFAULT_40MM
+        )
+
+        val result = wideA4.applyPagePreset(PageSizePreset.A5)
+
+        assertWithMessage(
+            "wide A4 호스트에 A5 를 적용하면 전치된 (7,560,000 x 5,328,000) 이어야 한다 " +
+                "— 카탈로그 그대로(5,328,000 x 7,560,000) 를 반환하면 방향이 세로로 되돌아간다 " +
+                "— 실제=${result.pageSize}"
+        )
+            .that(result.pageSize)
+            .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
+    }
+
+    /**
+     * T17 — 세로 A4 호스트에 A5 를 적용하면 카탈로그 그대로(전치 없음) 여야 한다 — 위
+     * wide 케이스와 대비되는 양성 컨트롤(post-fix 공허 통과 차단).
+     */
+    @Test
+    fun `applyPagePreset keeps tall orientation when applying A5 to a tall A4 host`() {
+        val tallA4 = PageSettings(
+            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L),
+            margins = PageMargins.DEFAULT_40MM
+        )
+
+        val result = tallA4.applyPagePreset(PageSizePreset.A5)
+
+        assertWithMessage(
+            "세로 A4 호스트에 A5 를 적용하면 카탈로그 그대로 (5,328,000 x 7,560,000) 여야 " +
+                "한다 — 실제=${result.pageSize}"
+        )
+            .that(result.pageSize)
+            .isEqualTo(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L))
+    }
+
     @Test
     fun `applyMarginPreset caps NORMAL preset margins against a narrow 76mm non-preset page size without throwing`() {
         val narrowPageSize = PageSize(widthEmu = 2_736_000L, heightEmu = 7_200_000L) // 76mm x 200mm

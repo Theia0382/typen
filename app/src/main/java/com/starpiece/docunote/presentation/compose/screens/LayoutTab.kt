@@ -259,6 +259,9 @@ internal fun detectMarginPreset(margins: PageMargins): MarginPreset {
 /**
  * [PageSettings] 에 [PageSizePreset] 적용 — [PageSettings.withPageSize] 위임.
  *
+ * 현재 방향([PageSize.isWide])을 유지한다 — 호스트가 wide 면 프리셋 카탈로그 치수를
+ * [PageSize.transposed] 로 전치해 적용하고, 그렇지 않으면 카탈로그 그대로 적용한다.
+ *
  * [PageSizePreset.CUSTOM] 은 값 공간에 대응점이 없어 항등 반환한다(현재 size 보존). 호출부가
  * CUSTOM 을 잘못 전달해도 값이 무변동으로 흡수되는 방어선이다 — **이 early-return 은 제거
  * 불가다**: [PageSizePreset.CUSTOM] 의 `widthEMU`/`heightEMU` 는 0 더미값이라, 분기를 지우면
@@ -272,17 +275,17 @@ internal fun detectMarginPreset(margins: PageMargins): MarginPreset {
  * `internal` 인 이유는 같은 모듈의 단위 테스트(`LayoutTabMarginClampTest`)가 **본 함수를
  * 직접 호출해** 결과를 단언하기 때문이다. 그 직접 호출 오라클이 보는 범위는 함수 자체까지다
  * — UI **호출부**(용지 드롭다운 항목 클릭 → 본 확장 함수 호출)의 결선은
- * `LayoutTabPresetDropdownTest` 의 **G5-a** 만 검출한다(호출부를 인라인 `copy` 로 되돌리는
- * 변이에서 G5-a 만 RED 로 실증됐다). 두 가드는 검출 대상이 다르므로 어느 한쪽을 중복으로
- * 보고 제거하면 결선 회귀가 무가드로 남는다.
+ * `LayoutTabPresetDropdownTest` 의 **G5-a**(clamp)·**G5-c**(방향 유지) 가 검출한다(호출부를
+ * 인라인 `copy` 로 되돌리는 변이에서 G5-a 만 RED 로 실증됐다). 이 가드들은 검출 대상이
+ * 다르므로 어느 하나를 중복으로 보고 제거하면 해당 결선 회귀가 무가드로 남는다.
  */
 internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
     if (preset == PageSizePreset.CUSTOM) return this
-    val newPageSize = PageSize(
+    val catalog = PageSize(
         widthEmu = preset.widthEMU.toLong(),
         heightEmu = preset.heightEMU.toLong()
     )
-    return withPageSize(newPageSize)
+    return withPageSize(if (pageSize.isWide) catalog.transposed() else catalog)
 }
 
 /**

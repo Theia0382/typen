@@ -1,8 +1,5 @@
 package com.starpiece.docunote.domain.layout.model
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-
 /**
  * 용지 크기 프리셋
  *
@@ -36,14 +33,10 @@ import kotlinx.serialization.Serializable
  * `.dnote` 직렬화 형식(v2)은 **페이지 크기에 관해서는**
  * [com.starpiece.docunote.domain.document.model.PageSettings] 의 `pageSize.widthEmu` /
  * `pageSize.heightEmu` (Long EMU) 만 저장하며, 본 enum 을 가리키는 `preset` 필드는
- * `PageSettings` 시그니처에 존재하지 않습니다 (`margins` / `orientation` 은 별개 필드로
- * 정상 영속됩니다 — 이 절의 비영속 주장은 preset 한정입니다). preset 선택은 문서에 영속되지
- * 않고, Presentation 이 로드 시점마다 [fromDimensions] 로 현재 크기와 일치하는 라벨을
+ * `PageSettings` 시그니처에 존재하지 않습니다 (`margins` 는 별개 필드로 정상 영속됩니다 —
+ * 이 절의 비영속 주장은 preset 한정입니다). preset 선택은 문서에 영속되지 않고,
+ * Presentation 이 로드 시점마다 [fromDimensions] 로 현재 크기와 일치하는 라벨을
  * 다시 판정합니다 (재로드하면 파생 판정으로 되돌아감).
- *
- * `@Serializable`/`@SerialName` 애노테이션(entry 별 부착 상태 — 아래 참조)은 v1 잔재로
- * 남아 있으나, 이를 참조하는 직렬화 필드가 0 건이라 실질 wire 계약은 성립하지 않습니다
- * (`data/`·`application/` grep 실측 — 애노테이션 자체의 제거는 본 문서 정정과 별개 정리 대상).
  *
  * 저장된 `pageSize` 가 어떤 프리셋의 EMU 와도 일치하지 않으면 [fromDimensions] 는
  * [CUSTOM] 으로 fallback 합니다.
@@ -60,15 +53,16 @@ import kotlinx.serialization.Serializable
  * .docx 직렬화 시 Twip 변환이 필요합니다 (1 Twip = 635 EMU).
  *
  * @property displayName 사용자에게 표시할 이름 (한국어/영어 혼용)
- * @property widthEMU Portrait 기준 너비 (EMU)
- * @property heightEMU Portrait 기준 높이 (EMU)
+ * @property widthEMU 카탈로그 치수 — 짧은 변 (EMU). 실효 페이지 치수는
+ *   [com.starpiece.docunote.domain.document.model.PageSize] 가 보유한다.
+ * @property heightEMU 카탈로그 치수 — 긴 변 (EMU). 실효 페이지 치수는
+ *   [com.starpiece.docunote.domain.document.model.PageSize] 가 보유한다.
  * @property widthMM 너비 (mm, UI 표시용)
  * @property heightMM 높이 (mm, UI 표시용)
  *
  * @see com.starpiece.docunote.domain.document.model.PageSettings
  * @see com.starpiece.docunote.domain.layout.CoordinateSystem
  */
-@Serializable
 enum class PageSizePreset(
     val displayName: String,
     val widthEMU: Int,
@@ -81,7 +75,6 @@ enum class PageSizePreset(
      *
      * - 산출: 210 mm × 36,000 EMU/mm = 7,560,000 EMU / 297 mm × 36,000 EMU/mm = 10,692,000 EMU
      */
-    @SerialName("A4")
     A4("A4 (210 x 297 mm)", 7_560_000, 10_692_000, 210f, 297f),
 
     /**
@@ -89,7 +82,6 @@ enum class PageSizePreset(
      *
      * - 산출: 148 mm × 36,000 EMU/mm = 5,328,000 EMU / 210 mm × 36,000 EMU/mm = 7,560,000 EMU
      */
-    @SerialName("A5")
     A5("A5 (148 x 210 mm)", 5_328_000, 7_560_000, 148f, 210f),
 
     /**
@@ -98,7 +90,6 @@ enum class PageSizePreset(
      * - 산출: 176 mm × 36,000 EMU/mm = 6,336,000 EMU / 250 mm × 36,000 EMU/mm = 9,000,000 EMU
      * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
-    @SerialName("B5")
     B5("B5 (176 x 250 mm)", 6_336_000, 9_000_000, 176f, 250f),
 
     /**
@@ -107,7 +98,6 @@ enum class PageSizePreset(
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 11 inch × 914,400 EMU/inch = 10,058,400 EMU
      * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
-    @SerialName("LETTER")
     LETTER("Letter (216 x 279 mm)", 7_772_400, 10_058_400, 215.9f, 279.4f),
 
     /**
@@ -116,11 +106,9 @@ enum class PageSizePreset(
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 14 inch × 914,400 EMU/inch = 12,801,600 EMU
      * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
-    @SerialName("LEGAL")
     LEGAL("Legal (216 x 356 mm)", 7_772_400, 12_801_600, 215.9f, 355.6f),
 
     /** 사용자 정의 - widthEMU/heightEMU는 사용하지 않음 (0으로 설정) */
-    @SerialName("CUSTOM")
     CUSTOM("사용자 정의", 0, 0, 0f, 0f);
 
     companion object {
@@ -128,7 +116,8 @@ enum class PageSizePreset(
          * EMU 너비/높이로 프리셋을 역추정합니다.
          *
          * 기존 문서 로드 시 PageSettings의 width/height에서 프리셋을 감지합니다.
-         * Orientation에 관계없이 매칭합니다 (Portrait/Landscape swap 고려).
+         * 카탈로그 순서와 전치 순서 양쪽을 매칭한다 — 실효 치수가 wide 인 페이지도
+         * 같은 프리셋 라벨을 얻는다.
          *
          * # 호환성 노트
          * 어떤 preset 의 EMU 와도 일치하지 않는 .dnote 는 [CUSTOM] 으로 fallback 됩니다.

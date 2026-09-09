@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 
 /**
  * [LayoutTab] 여백/용지 크기 프리셋 드롭다운 회귀 가드 — G1·G1-b(AC1)·G2(AC1 괄호)·G3(AC2)·
- * G4·G5-a·G5-b(D3 clamp 결선 UI 경유)·T4(탭 전환 상태 생존).
+ * G4·G5-a·G5-b(D3 clamp 결선 UI 경유)·G5-c(프리셋 적용 방향 유지 결선)·T4(탭 전환 상태 생존).
  *
  * # G1 / G1-b — 여백 "사용자 정의" 선택 (AC1)
  *
@@ -531,6 +531,37 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                     left = 1_367_999L, top = 1_440_000L, right = 1_367_999L, bottom = 1_440_000L
                 )
             )
+    }
+
+    /**
+     * G5-c — wide A4 호스트에서 용지 프리셋 메뉴 항목(A5)을 실제로 클릭해 방향 유지
+     * 분기(T17)의 UI 경유를 고정한다. `applyPagePreset` 함수 자체의 직접 호출 오라클은
+     * `LayoutTabMarginClampTest` 가 보므로, 이 가드는 호출부가 그 분기를 실제로 태우는지만
+     * 본다.
+     */
+    @Test
+    fun `G5c selecting A5 page size on a wide A4 host preserves wide orientation through the wired call site`() {
+        val emitted = mutableListOf<PageSettings>()
+        val seed = PageSettings(
+            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // wide A4
+            margins = PageMargins.DEFAULT_40MM
+        )
+        hostLayoutTab(seed) { emitted += it }
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A5").performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "wide A4 호스트에서 A5 를 고르면 전치된 (7,560,000 x 5,328,000) 이 dispatch " +
+                "되어야 한다 — 카탈로그 그대로면 방향이 세로로 되돌아간다 — 실제=" +
+                "${emitted.lastOrNull()?.pageSize}"
+        )
+            .that(emitted.last().pageSize)
+            .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
     }
 
     // ===== T4 — 탭 전환 상태 생존 =====
