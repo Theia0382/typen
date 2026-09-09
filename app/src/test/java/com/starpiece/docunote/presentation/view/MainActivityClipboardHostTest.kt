@@ -224,7 +224,9 @@ class MainActivityClipboardHostTest : BaseTest() {
         assertThat(clip).isNotNull()
         assertThat(clip!!.getItemAt(0).text.toString()).isEqualTo("선택된 텍스트")
         verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.DeleteSelection) }
-        // API 33(TIRAMISU)+ 는 잘라내기 Toast 를 생략한다 — copy(:104)·delete(:238) 와 대칭.
+        // API 33(TIRAMISU)+ 는 잘라내기 Toast 를 생략한다 — `handleCopyFromHost writes
+        // selectedText to clipboard when selection is non-collapsed` · `textClipboardHost
+        // delete dispatches DeleteSelection without toast` 와 대칭.
         assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
     }
 
@@ -302,5 +304,18 @@ class MainActivityClipboardHostTest : BaseTest() {
 
         assertThat(ShadowToast.shownToastCount()).isEqualTo(1)
         assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo("잘라내기 완료")
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun `handlePasteFromHost shows no toast on API below 33`() {
+        val activity = newActivity()
+        clipboardManager(activity).setPrimaryClip(ClipData.newPlainText("Docunote", "선택된 텍스트"))
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+
+        activity.handlePasteFromHost(editorViewModel)
+
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.InsertText("선택된 텍스트")) }
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
     }
 }

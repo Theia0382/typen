@@ -72,6 +72,7 @@ import org.robolectric.annotation.Config
  * | **C-12c** | Ctrl+C | `onFinalizeComposing` 0회 + `onClipboardAction(Copy)` 1회 + `onResetBuffer` 0회 + 소비(true) — 복사는 문서 불변이라 composing regulation 생략 |
  * | **C-12d** | `editableFieldFocused=true` × {Shift+DirectionRight, Ctrl+X, Ctrl+C} | 반환 false + 5 콜백 호출 0회(D2 부수효과 0) |
  * | **C-12e** | bare `Key.Cut`/`Key.Copy` | Ctrl 경로와 동일 규율([BareKeyRoute.Clipboard] → `runClipboardAction` 공유) |
+ * | **C-12f** | transformActive=true × {bare Key.Cut, Ctrl+X} | bare 는 clipboardActions=[Cut](게이트 없음) · Ctrl+X 는 비어있음(resolveCtrlShortcut transform 게이트) |
  *
  * # 검증 시나리오 — Ctrl+A 전체 선택 결선(editor Spec §24.8, 신설)
  *

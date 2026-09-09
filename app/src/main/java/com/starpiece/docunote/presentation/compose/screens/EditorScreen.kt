@@ -1448,7 +1448,7 @@ fun EditorScreen(
                     //   앞에 있어 본문에서 직접 캡처할 수 없으므로, 이 wrapper 가 유일한 결선
                     //   지점이다. 전체 선택은 선택 생산자(I-EE7)라 dispatch 직전 조합을 먼저
                     //   확정한다 — 메뉴가 떠 있는 동안 조합이 활성일 수 없다는 추론에 기대지 않고
-                    //   결선으로 보증한다(참고: editor Spec §9.4).
+                    //   결선으로 보증한다(editor Spec §24.7).
                     onTextContextMenuAction = { action ->
                         if (action == TextContextMenuAction.SelectAll) imeCoordinator.finalizeComposingIfActive()
                         onTextContextMenuAction(action)

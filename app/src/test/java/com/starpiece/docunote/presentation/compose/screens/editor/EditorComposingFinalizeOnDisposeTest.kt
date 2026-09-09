@@ -48,6 +48,13 @@ import org.robolectric.annotation.Config
  * 실 [ImeInputCoordinator] + 실 [EditorViewModel] 을 host 하므로, seam 이 no-op 으로 퇴화하거나
  * 통지 결선이 끊기면 [io.mockk.verify] 단언이 직접 실패한다 — 값을 재관측하지 않고 프로덕션
  * 심볼의 실제 호출 여부만 잰다.
+ *
+ * # 기록 람다 dispatch 와 tail 정합 재동기
+ *
+ * `dispatch` 는 기록 람다라 모델을 바꾸지 않는다 — 관측 공급자([viewModelObserveModel])가 자기
+ * dispatch 반영을 재현하지 않으면 `textBeforeCursor` 가 dispatch 된 텍스트를 접미로 갖지 못해
+ * tail 정합 재동기(editor Spec §25.3)가 이 하네스의 주제(dispose 시 group 종결)와 무관하게
+ * 발화한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -96,10 +103,14 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
     @Test
     fun composingDispose_commitsUndoGroupExactlyOnce_preservesTextAndDispatchesNothingMore() {
         val dispatched = mutableListOf<EditorCommand>()
+        val composedTail = StringBuilder()
         val coordinator = ImeInputCoordinator(
-            dispatch = { dispatched += it },
+            dispatch = { command ->
+                dispatched += command
+                if (command is EditorCommand.InsertText) composedTail.append(command.text)
+            },
             notifyComposing = viewModel::notifyComposingStateChanged,
-            observeModel = viewModelObserveModel(),
+            observeModel = viewModelObserveModel(composedTailProvider = composedTail::toString),
         )
         val mounted = mutableStateOf(true)
         composeRule.setContent {
@@ -143,8 +154,16 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
         assertThat(coordinator.bufferValue.composition).isNull()
     }
 
-    /** [viewModel] 의 실 `StateFlow` + 실 [CursorPrecedingText] 로 조립하는 관측 공급자. */
-    private fun viewModelObserveModel(): () -> ImeModelObservation = {
+    /**
+     * [viewModel] 의 실 `StateFlow` + 실 [CursorPrecedingText] 로 조립하는 관측 공급자.
+     *
+     * [composedTailProvider] 는 기록 람다로 결선된 `dispatch` 가 실제로는 바꾸지 못하는 모델
+     * 변화를 대신 재현한다 — CF-1 이 이 인자로 자기 dispatch 한 텍스트의 누적을 넘기지 않으면
+     * `textBeforeCursor` 가 그 텍스트를 접미로 갖지 못해 tail 정합 재동기가 무관하게 발화한다.
+     * 기본값(빈 문자열)은 실 모델 스냅샷을 그대로 돌려주며, CF-2 를 포함한 dispatch 없는
+     * 시나리오에 영향이 없다.
+     */
+    private fun viewModelObserveModel(composedTailProvider: () -> String = { "" }): () -> ImeModelObservation = {
         val ownerCursor = viewModel.cursor.value
         ImeModelObservation(
             cursor = ownerCursor,
@@ -153,7 +172,7 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
                 document = viewModel.document.value,
                 cursor = ownerCursor,
                 maxChars = IME_PRECEDING_TEXT_WINDOW,
-            ),
+            )?.plus(composedTailProvider()),
             windowChars = IME_PRECEDING_TEXT_WINDOW,
         )
     }

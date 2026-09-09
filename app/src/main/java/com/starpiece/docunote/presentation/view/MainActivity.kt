@@ -246,6 +246,9 @@ class MainActivity : ComponentActivity() {
      * Paste — Clipboard 텍스트를 [normalizeClipboardLineBreaks] 로 정규화한 뒤 현재 위치에
      * [EditorCommand.InsertText] 로 dispatch한다. 선택이 활성이면 프롤로그가 선택을 대체한다
      * (editor Spec §4.1.4).
+     *
+     * 확인 Toast 를 두지 않는다 — 삽입 텍스트의 가시화와 커서 추종이 곧 피드백이다
+     * (editor Spec §24.4).
      */
     internal fun handlePasteFromHost(editorViewModel: EditorViewModel) {
         val clipboardManager = getSystemService(ClipboardManager::class.java)

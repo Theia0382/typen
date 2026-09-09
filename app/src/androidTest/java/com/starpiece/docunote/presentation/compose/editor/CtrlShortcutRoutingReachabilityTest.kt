@@ -150,7 +150,7 @@ class CtrlShortcutRoutingReachabilityTest {
                     dispatched.add("JumpLastPage")
                     true
                 }
-                // Ctrl+X/C/V — 클립보드 host 위임(참고: editor Spec §9.4). 이 도달성 하니스는 판정 도달만 재고,
+                // Ctrl+X/C/V — 클립보드 host 위임(editor Spec §24.4 · 참고: §9.4). 이 도달성 하니스는 판정 도달만 재고,
                 //   결선 본문의 host 콜백 호출은 재현하지 않는다(KDoc "재현 범위와 한계" —
                 //   HandleEditorPreviewKeyTest·C-12 계열이 봉인).
                 CtrlShortcutAction.Cut -> {
@@ -200,7 +200,7 @@ class CtrlShortcutRoutingReachabilityTest {
                 dispatched.add("PageNavigate.${route.request}")
                 true
             }
-            // Key.Cut/Copy/Paste 전용 키 — bare 경로에서도 클립보드 host 위임으로 귀착한다(참고: editor Spec §9.4,
+            // Key.Cut/Copy/Paste 전용 키 — bare 경로에서도 클립보드 host 위임으로 귀착한다(editor Spec §24.4 · 참고: §9.4,
             //   runClipboardAction 이 Ctrl 경로와 결선을 공유). 위 Ctrl 분기와 동형으로 sentinel
             //   기록 + 소비(true)만 재현한다.
             is BareKeyRoute.Clipboard -> {

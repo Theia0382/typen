@@ -64,8 +64,8 @@ import org.robolectric.annotation.Config
  * AC2(메뉴 표시) 의 종단 조립·오라클을 [PageNavigationGuardHarness.hostEditor] 로 실 화면
  * 호스팅 위에서 확인하고([RecordingTextClipboardHost] 로 host 액션 dispatch 를 직접 관측),
  * 텍스트/element 메뉴 상호배제 게이트를 `E2E-X1` 케이스로 봉인한다. 메뉴와 무관한 키
- * 사슬 종단(E2E-S8 — 실 키 이벤트 주입 → [EditorCommand.ExtendSelection])도 이 클래스가
- * 함께 지킨다.
+ * 사슬 종단(E2E-S8 — 실 키 이벤트 주입 → [EditorCommand.ExtendSelection] · E2E-S12 — 실 키
+ * 이벤트 주입 → Ctrl+X)도 이 클래스가 함께 지킨다.
  *
  * # 신호 수립 사다리 — A 로 후퇴 (B0/B 불성립, 실측 채록)
  *
@@ -505,6 +505,10 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 입력이다 — 이 선택은 Selection 메뉴를 함께 띄우므로(잘라내기 버튼도 `RequestFocus` 를 가져
      * `isFocused()` 단독으로는 두 노드가 걸린다), IME 필드는 `hasSetTextAction()` 을 더해
      * 가려낸다(메뉴 버튼에는 `SetText` 액션이 없다).
+     *
+     * 사슬 관통의 오라클은 `host.cutCalls == 1` 하나뿐이다 — 뒤따르는 선택 collapse·텍스트
+     * 소실 2단언은 프로덕션이 아니라 [CuttingTextClipboardHost] 가 `MainActivity.handleCutFromHost`
+     * 를 모사해 dispatch 한 [EditorCommand.DeleteSelection] 의 귀결(host 계약의 재현 확인)이다.
      */
     @OptIn(ExperimentalTestApi::class)
     @Test

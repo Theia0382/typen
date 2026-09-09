@@ -68,7 +68,7 @@ class TextContextMenuActionsResolveTest {
 
     /**
      * SelectAll 활성 여부는 [canSelectAll] 을 그대로 반영하며 [canPaste] 와 독립된 축이다 — 다른
-     * enabled 오라클([Paste enabled state mirrors canPaste])과 표기를 맞춰 두 축의 4조합을 전수
+     * enabled 오라클(`Paste enabled state mirrors canPaste`)과 표기를 맞춰 두 축의 4조합을 전수
      * 확인한다.
      */
     @Test

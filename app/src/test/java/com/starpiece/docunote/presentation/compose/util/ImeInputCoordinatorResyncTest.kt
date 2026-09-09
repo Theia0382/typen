@@ -28,13 +28,14 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * [ImeInputCoordinator] 의 모델 관측 재동기(D2=B) 회귀 방지 하니스 — 실 [EditorViewModel] + 실
+ * [ImeInputCoordinator] 의 모델 관측 재동기 회귀 방지 하니스 — 실 [EditorViewModel] + 실
  * [EditorEngineImpl] + [UnconfinedTestDispatcher] 로 구동한다.
  *
  * [ImeInputCoordinatorTest]/[ImeInputCoordinatorEchoSuppressionTest] 와 같은 검증 전략(콜백을
  * fake 로 채우지 않고 실 프로덕션 경로를 그대로 구동)을 공유하되, 본 파일은 coordinator 가
- * `observeModel` 로 읽은 모델 스냅샷을 근거로 IME 값을 거부하거나(`Reject`) 문단 경계를 넘는
- * 자기 dispatch 뒤 버퍼를 재동기하는 시나리오(RS-1/RS-2/RS-3/RS-9)를 전담한다.
+ * `observeModel` 로 읽은 모델 스냅샷을 근거로 IME 값을 거부하거나(`Reject`) 자기 dispatch 뒤
+ * buffer 가 모델 tail 과 어긋난(창 정규화 접미 불성립) 시나리오(RS-1/RS-2/RS-3/RS-9/RS-11/RS-12)
+ * 를 전담한다.
  *
  * `dispatch` 는 실 [EditorViewModel.dispatch] 로 위임하면서 동시에 호출 목록에 기록하는 spy
  * 람다다 — 거부된 값이 dispatch 를 유발하지 않음을 델타로 관측한다.
@@ -555,9 +556,12 @@ class ImeInputCoordinatorResyncTest {
      * `cursor-paragraph-unresolvable` 로 NoOp 강등한다 — 모델은 바뀌지 않는데 buffer 는
      * "old+ins" 로 앞서 나간다. dispatch 전후로 coordinator 커서의 문단 ID 자체는 바뀌지
      * 않으므로(NoOp 이 커서를 그대로 보존), 문단 ID 비교로 재동기하던 기존 술어는 "같은
-     * 문단" 이라는 이유만으로 이 stale 을 놓쳤다. 접미 정합 술어(ADR-0092)는 문단 정보를 보지
-     * 않고 buffer 와 모델 tail 을 직접 대조하므로, 모델이 바뀌지 않았다는 사실 자체로
-     * 재동기가 발화한다(전면 치환의 안전 측 확장).
+     * 문단" 이라는 이유만으로 이 stale 을 놓쳤다. 접미 정합 술어(ADR-0092)는 dispatch 뒤 커서
+     * 문단을 다시 해상하지 못해([CursorPrecedingText.textBefore] 가 `null`) fail-closed 로
+     * 재동기한다 — 문단 정보를 아예 보지 않는 것이 아니라, 해상 실패라는 별개 신호로도 안전
+     * 측에 선다(전면 치환의 안전 측 확장). tail 불일치(커서 해상은 가능하나 모델이 실제로
+     * 바뀌지 않은) 갈래는 이 coordinator 층 하니스가 아니라 순수 판정층
+     * ([ImeBufferGuardsTest])이 소유한다.
      */
     @Test
     fun `RS-12 — 커서 문단이 out-of-band 로 사라진 NoOp 강등 뒤 buffer 가 재동기로 비워진다`() = runTest {
