@@ -279,7 +279,7 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
 
 `skipElementIds` 는 기본값 `emptySet()` 이며, 기본값에서는 모든 overlay 를 합성합니다 — 파이프라인 진입점 `renderPage` / `renderDocument` (§11.1) 는 이 인자를 노출하지 않고 기본값으로 위임하므로 PDF / Thumbnail 매체는 항상 전량 합성입니다. Screen 매체의 `renderViewport` 만, 조작 중 element 를 Editor 가 ephemeral 소스로 직접 그리는 동안 committed 본체의 이중 렌더를 막기 위해 전달합니다.
 
-`PageSize.toRectEMU()` 는 Domain Model 의 `PageSize` (`PageSettings.pageSize`) 가 제공하는 페이지 전체 extent `(0, 0, widthEmu, heightEmu)` 이며 orientation 을 반영하지 않은 **non-swap** 원본입니다 — `PageSize` 자체가 orientation 필드를 갖지 않으므로 non-swap 이 타입 구조로 자명합니다. 이 extent 는 배경(§4.1)의 orientation 반영 extent(`PageSurfaceGeometry.orientedPageSize`)와 Landscape 문서에서 일치하지 않습니다 — 배경은 방향 반영이고 element clip 은 Portrait-기준 원본이라, Landscape 용지 우측 영역은 element clip 밖(잘림 잔존)이고 용지 하단 바깥(배경 밖) 영역은 element clip 안(그려질 수 있음)입니다. 이 불일치의 해소는 본 명세 범위 밖입니다 — orientation swap 규약 통일은 별도 이슈 영역입니다.
+`PageSize.toRectEMU()` 는 Domain Model 의 `PageSize` (`PageSettings.pageSize`) 가 보유한 **실효 치수** `(0, 0, widthEmu, heightEmu)` 그대로입니다 — 페이지 방향은 별도 필드가 아니라 치수의 대소(`PageSize.isWide`)에서 파생되므로, 배경(§4.1)·텍스트 clip(contentArea)·element clip·PDF 페이지 박스(§6.2)는 전 매체에서 같은 extent 를 소비합니다. 가로 페이지는 width > height 인 실효 치수로 저장돼 있을 뿐 별도 규약이 없습니다. 페이지마다 이 치수가 다를 수 있으며, 그 배치 규약은 §21 이 규정합니다.
 
 EMU → 매체 단위 변환은 각 sub-renderer 가 `CoordinateSystem.emuToPixel` SSoT 스칼라 함수를 개별 호출하여 수행합니다 (§8). `renderOverlays` 는 §4.3 의 sub-renderer 분배를 수행합니다.
 
@@ -303,9 +303,11 @@ fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageV
 
 `PageViewport.pageTopContentPx` 는 Canvas content 좌표계 (px, dpi 기준, zoom 무관 — §8.5 의 content px 공간) 안 page top Y 이며, page 마다 누적된 content 높이가 그대로 translate Y 로 적용됩니다 — Canvas content 안에서 page 들이 세로로 누적 배치됩니다.
 
+**X 축은 translate 하지 않습니다** — 모든 page 가 동일 X origin(content-global X = 0)을 공유하며 `page-local X == content-global X` 가 성립합니다. 폭이 다른 page 가 섞인 문서에서 좁은 page 는 좌측 정렬로 그려지고 우측에 빈 여백을 남깁니다 (가로 중앙 정렬 없음). 역변환(§8.6)·hit-test 의 X 밴드·element 이동도 같은 등식 위에 있습니다. 페이지별 폭 상이의 배치 규약 전체는 §21 이 규정합니다.
+
 `renderViewport` 가 입력받는 좌표는 모두 content px 공간이며, content px ↔ screen px 의 zoom/pan 변환은 Renderer 외부의 Compose graphicsLayer 가 합성합니다 (§6.1 / §8.6). 즉 `renderViewport` 본문은 zoom/pan 을 모릅니다 (§8.5 의 2단계 분리 — page-local 그리기는 Renderer, viewport 합성은 graphicsLayer).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU`
 
 ---
 
@@ -322,7 +324,7 @@ fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageV
 | `Lined` | 가로줄 (편지지) |
 | `Dotted` | 점 격자 |
 
-배경은 항상 Page 의 (0, 0) ~ (pageSize.width, pageSize.height) 전체에 그립니다 (margins 무시 — 배경은 페이지 끝까지). `dirtyRect` 가 있는 경우 배경 ∩ dirtyRect 만 그립니다.
+배경은 항상 Page 의 (0, 0) ~ (pageSize.width, pageSize.height) 전체에 그립니다 (margins 무시 — 배경은 페이지 끝까지). 여기서 `pageSize` 는 실효 치수이며 §3.3 의 element clip extent 와 같은 값입니다 — 가로 페이지에서도 두 값이 갈리지 않습니다. `dirtyRect` 가 있는 경우 배경 ∩ dirtyRect 만 그립니다.
 
 배경 합성에는 용지 면 외에 **그림자와 테두리**가 포함됩니다. 그림자는 용지 면을 우·하로 일정 offset 만큼 밀어 채우므로 **page bounds 를 그 offset 만큼 넘어서 그려지고**, 테두리는 page 가장자리에 stroke 로 얹힙니다. offset·stroke 두께·색상 값은 코드가 단일 SSoT 이며 본 명세는 값을 중복 기재하지 않습니다. 이 "page 밖 확장" 이 §3.3 에서 Background 를 두 clip 블록보다 먼저 그리는 이유입니다.
 
@@ -751,7 +753,7 @@ originFractionY     = originScreenY / paddedHeight
 |------|------|
 | target | `RenderTarget.Pdf` |
 | dpi | PDF 표준 (1pt = 1/72 inch, 12,700 EMU = 1 PDF point). EMU → point 변환은 `point = emu / 12700`. 정의 위치 §8.2 |
-| clip | §3.3 의 순차 2블록 — 전 매체 공통. element clip extent(page bounds)가 PDF 페이지 boundary(PageSettings.pageSize)와 자연 일치, Renderer 가 분배하는 PDF 전용 clip 없음 (합성층 viewport clip 도 경유하지 않는다 — PdfDocument 페이지 Canvas 직결) |
+| clip | §3.3 의 순차 2블록 — 전 매체 공통. element clip extent(page bounds)가 PDF 페이지 boundary(PageSettings.pageSize)와 자연 일치 — 둘 다 실효 치수 원값이며 배경(§4.1)도 같은 값을 쓴다 (가로 A4 는 841 × 595 pt 박스). Renderer 가 분배하는 PDF 전용 clip 없음 (합성층 viewport clip 도 경유하지 않는다 — PdfDocument 페이지 Canvas 직결) |
 | dirtyRect | null (전체 페이지 그리기) |
 | API | `android.graphics.pdf.PdfDocument` |
 
@@ -800,7 +802,7 @@ fun exportToPdf(document: Document, outputStream: OutputStream)
 | 목표 시간 | < 100ms |
 | 출력 | Bitmap → WEBP_LOSSY q=85 → 디스크 cacheDir |
 
-Thumbnail 매체도 zoom/pan 이 없으므로 content px = 매체 px 로, `TransformState` 변환을 적용하지 않습니다. 진입점 `renderViewport`(내부에서 `renderPage` 로 위임) 자체는 page-local EMU → page-local px(72f 고정) 변환만 수행하며, 그 page-local px 표면을 400×560 출력 Bitmap 에 맞추는 표면-정합 fit(orientation 반영 contain-fit)은 호출자(`CanvasThumbnailGenerator`)가 별도 `canvas.translate` / `canvas.scale` 로 수행합니다 — Renderer 본문은 이 fit 변환을 모릅니다(§8.4 의 스칼라 변환 계약과 §1.3 "이 거부는 호출자 층위 변환까지 금지하는 것은 아니다" 원칙 그대로).
+Thumbnail 매체도 zoom/pan 이 없으므로 content px = 매체 px 로, `TransformState` 변환을 적용하지 않습니다. 진입점 `renderViewport`(내부에서 `renderPage` 로 위임) 자체는 page-local EMU → page-local px(72f 고정) 변환만 수행하며, 그 page-local px 표면을 400×560 출력 Bitmap 에 맞추는 표면-정합 fit(첫 page 의 실효 치수를 contain-fit)은 호출자(`CanvasThumbnailGenerator`)가 별도 `canvas.translate` / `canvas.scale` 로 수행합니다 — Renderer 본문은 이 fit 변환을 모릅니다(§8.4 의 스칼라 변환 계약과 §1.3 "이 거부는 호출자 층위 변환까지 금지하는 것은 아니다" 원칙 그대로).
 
 **알고리즘 (의사코드)**:
 
@@ -818,10 +820,10 @@ fun generateThumbnail(document: Document, sizePx: IntSize): Bitmap?
         dpi = THUMBNAIL_DPI,  // 72f 고정
         dirtyRect = null)
 
-    // 표면-정합 fit — orientation 반영 페이지 크기를 표면 안에 uniform 배율로 포함(contain-fit)
-    val oriented = PageSurfaceGeometry.orientedPageSize(firstPage.pageSettings)
-    val pageWidthPx = CoordinateSystem.emuToPixel(oriented.widthEmu, THUMBNAIL_DPI)
-    val pageHeightPx = CoordinateSystem.emuToPixel(oriented.heightEmu, THUMBNAIL_DPI)
+    // 표면-정합 fit — 첫 page 의 실효 치수를 표면 안에 uniform 배율로 포함(contain-fit)
+    val pageSize = firstPage.pageSettings.pageSize
+    val pageWidthPx = CoordinateSystem.emuToPixel(pageSize.widthEmu, THUMBNAIL_DPI)
+    val pageHeightPx = CoordinateSystem.emuToPixel(pageSize.heightEmu, THUMBNAIL_DPI)
     val placement = PageSurfaceGeometry.computeContainPlacement(
         surfaceWidthPx = sizePx.width.toFloat(), surfaceHeightPx = sizePx.height.toFloat(),
         pageWidthPx = pageWidthPx, pageHeightPx = pageHeightPx, marginFactor = 1f)
@@ -834,7 +836,7 @@ fun generateThumbnail(document: Document, sizePx: IntSize): Bitmap?
     return bitmap
 ```
 
-생성된 Bitmap 은 Library 모듈의 디스크 cache (cacheDir, WEBP_LOSSY q=85) 에 저장됩니다 (Library 모듈 영역). 표면-정합 fit(`orientedPageSize` / `computeContainPlacement`)의 정의는 `app/src/main/java/com/starpiece/docunote/domain/layout/PageSurfaceGeometry.kt:PageSurfaceGeometry` 영역이며, orientation 반영 extent 를 여기서 소비합니다(§3.3 의 element clip extent 는 non-swap 이라 이 fit 변환과는 별개 축).
+생성된 Bitmap 은 Library 모듈의 디스크 cache (cacheDir, WEBP_LOSSY q=85) 에 저장됩니다 (Library 모듈 영역). fit 배치 산식(`computeContainPlacement`)의 정의는 `app/src/main/java/com/starpiece/docunote/domain/layout/PageSurfaceGeometry.kt:PageSurfaceGeometry` 영역이며, 그 입력 extent 는 §3.3 의 element clip extent 와 같은 실효 치수입니다.
 
 ---
 
@@ -1452,6 +1454,9 @@ interface ViewportCalculator {
     /**
      * Document.pages 의 max width 를 산출하여 cumulative content width (px) 를 환산한다.
      * Vertical scrolling 모델에서 가장 넓은 page 가 canvas width 를 결정한다 (max 정책).
+     * page 마다 pageSize 가 다를 수 있음을 전제한 정책이다 — 첫 page 폭이 아니라 전 page 의
+     * max 이며, 초기 fit (computeInitialTransform) 의 폭 입력도 이 값이고 높이 입력은 첫 page
+     * 높이 (computeFirstPageContentHeightPx) 다 (§21).
      *
      * @param document 누적 산출 대상 Document.
      * @param dpi 매체 dpi.
@@ -1749,7 +1754,7 @@ EMU→point 변환은 `PdfFormat.emuToPoint` (`app/src/main/java/com/starpiece/d
 
 ### 12.3 Library Thumbnail (CanvasThumbnailGenerator) [계약]
 
-Library 모듈의 `CanvasThumbnailGenerator` (`app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator`) 가 첫 Page 를 Bitmap-backed Canvas 에 그립니다. 매체 정책과 호출 알고리즘(고정 `THUMBNAIL_DPI` 72f, `PageSurfaceGeometry` 기반 orientation 반영 contain-fit, `renderViewport` 진입점)의 정의는 §6.3 이 소유합니다 — 본 절은 호출 층위의 책임 경계만 기술합니다.
+Library 모듈의 `CanvasThumbnailGenerator` (`app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator`) 가 첫 Page 를 Bitmap-backed Canvas 에 그립니다. 매체 정책과 호출 알고리즘(고정 `THUMBNAIL_DPI` 72f, 실효 치수 contain-fit(`PageSurfaceGeometry.computeContainPlacement`), `renderViewport` 진입점)의 정의는 §6.3 이 소유합니다 — 본 절은 호출 층위의 책임 경계만 기술합니다.
 
 생성된 Bitmap 은 Library 모듈이 메모리 LRU + 디스크 cacheDir (WEBP_LOSSY q=85) 에 저장합니다. Renderer 는 Bitmap 을 반환만 하며, 캐시 운용은 Library 모듈 영역. 표면-정합 fit 변환도 Renderer 밖(호출자 층위)이므로 `renderPage` / `renderViewport` 본문은 출력 표면 치수를 모릅니다.
 
@@ -1892,6 +1897,8 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입) | 커서 추종의 비율 여백 밴드 채택과 edge 정렬 여백 항 도입 | §20.2 의 여백 밴드 술어·§20.3 `FOLLOW-Y′` 의 여백 항·§20.6 의 여백 비율 상수의 근거 — 추종의 "밖" 판정과 정렬 목표점을 모두 가시 영역이 아니라 viewport 높이의 비율만큼 안쪽으로 들여놓은 여백 밴드로 옮긴 결정이다. 그 직접 귀결로 §20.3 의 CLAMP-FREE 가 무조건 항등에서 3갈래 조건부(항등 · 문서 경계 여백 흡수 · 퇴화 구간 상수 흡수)로 바뀌고, 소프트 키보드로 가려지는 영역은 여백이 아니라 viewport 축소로 다룬다(§20.1·§20.6 분모). §20.1 의 트리거 정의와 §20.4 의 write 프로토콜은 이 결정의 영향을 받지 않는다 (밴드의 경계만 바뀐다) |
 | [ADR-0076](/Docs/Decisions/ADR-0076-축소퇴화밴드의문서전체세로중앙수렴) | 축소 퇴화 구간의 문서 전체 세로 중앙 수렴 | §11.9.1 `constrainTransform` 의 세로 퇴화 수렴 값과 §16.1 위임 소비자 ③ 의 근거 — clamp 밴드가 공집합이 되는 퇴화 구간의 수렴 값을 첫 page 세로 중앙에서 문서 전체(cumulative) 세로 중앙으로 옮긴 결정이다. 그 직접 귀결로 **이 결정이 다루는 퇴화 구간**(clamp 밴드 공집합 — `scale * cumulative < viewportHeightPx`, 정의상 축소 갈래)에서 문서가 전량 가시가 되고 비-퇴화 regime 과의 경계에서 값이 연속이며(§16.2 의 퇴화 귀속이 전이 프레임 한정이 되는 근거), §20.3 CLAMP-FREE ③ 이 대입하는 상수가 이 값이다. 퇴화 판정 조건 자체와 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0079](/Docs/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택) | 초기 배치 기준 높이의 IME 인셋 이전 측정 높이 채택 | §11.9.1 `computeInitialTransform` 의 "두 공간 규칙"·직접 호출 사이트 2 항, §20.1 비-키 표 `viewportSize` 행, §16.3 3항·§20.4 1항 base 분기의 멱등 근거 — 소프트 키보드 표출로 캔버스가 축소돼도 맞춤 배율·초기 중앙 배치를 재산출하지 않기로 하고, 그 기준 높이만 ime inset 이전 측정 높이로 분리한 결정이다. 그 직접 귀결로 화면 세로 치수가 **기준 높이(초기 배치 산식 전용)** 와 **유효 높이(그 밖의 모든 소비처 — 재-clamp·컬링·현재 page 파생·추종 여백 분모·pivot)** 로 갈리고, 초기 center write 가 산출 결과를 유효 높이로 한 번 더 `constrainTransform` 에 통과시키면서 §11.9.1 의 직접 호출 사이트가 둘에서 셋으로 늘었다. §20.1 의 트리거 정의(리사이즈는 계기가 아니다)와 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
+| [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §3.3 의 element clip extent·§4.1 의 배경 extent·§6.2 의 PDF 페이지 박스·§6.3 의 표면-정합 fit 입력·§12.3 이 모두 하나의 실효 치수로 수렴하는 근거 — 페이지 방향을 별도 필드가 아니라 저장된 치수 자체로 표현하기로 한 결정이다. 그 직접 귀결로 배경만 방향을 반영하고 element clip 은 저장 원값을 쓰던 매체 간 extent 불일치가 소멸하고, 방향 반영 치수를 산출하던 파생 함수가 폐기돼 §6.3 의 fit 입력이 `PageSettings.pageSize` 원값이 된다. §3.3 의 순차 2블록 clip 구조와 §8.5·§8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 (소비하는 extent 값만 바뀐다) |
+| [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §21 전체와 §3.4 의 X 축 문단·§11.9.1 `computeCumulativeContentWidthPx` 의 max 정책 서술의 근거 — 한 문서 안에서 page 마다 용지·여백이 다른 상태를 공식 기능으로 승인하고, 폭이 다른 page 의 가로 배치를 좌측 정렬·X 원점 공유로 확정한 결정이다. 그 직접 귀결로 content Canvas 폭이 전 page 의 max 폭이 되고 초기 fit 이 (max 폭, 첫 page 높이) 의 문서 전역 단일 배율을 유지하며, 역변환·hit-test·element 이동이 `page-local X == content-global X` 등식을 공유한다. 페이지 설정의 승계와 페이지 패널 표시 규약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 이 소유하며, §3.3 의 합성 구조는 이 결정의 영향을 받지 않는다 |
 
 ---
 
@@ -2076,6 +2083,28 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 **clamp 와의 관계**: 여백은 clamp 밴드를 넓히지 않습니다. 문서 첫/끝 줄 근처에서는 clamp 가 여백을 흡수하고(§20.3 CLAMP-FREE ②), 퇴화 구간에서는 수렴 상수가 정렬을 전면 대입합니다(같은 절 ③) — 문서 경계 흡수에서는 밴드 자신이 가시로 남고, 퇴화 구간에서 밴드가 가시로 남는지는 ③ 이 구분한 두 조건을 따릅니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:FOLLOW_EDGE_INSET_FACTOR` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:bringBandIntoViewOffsetY`
+
+---
+
+## 21. 페이지 extent 와 페이지별 레이아웃 [계약]
+
+본 절은 page 표면 extent 의 정의와, page 마다 용지·여백이 다른 문서의 배치 규약을 규정합니다.
+
+**① extent 단일 정의** — page 표면의 extent 는 `PageSettings.pageSize` 가 보유한 **실효 치수** 하나입니다. Screen·PDF·Thumbnail 전 매체가 같은 값을 소비하며(§3.3·§6.2·§6.3), 방향은 모델이 보유하는 개념이 아니라 치수의 대소에서 파생되는 술어(`PageSize.isWide`)입니다 — 정사각(width == height)은 wide 가 아닙니다.
+
+**② 페이지별 상이 설정** — `pageSize` 와 `margins` 는 page 마다 다를 수 있습니다. 설정 보유의 단위는 PermanentPage 이며, 오버플로 자식 EphemeralPage 는 부모 설정의 사본을 갖습니다 (Domain Model 의 I-EP2). 따라서 한 문서 안에 폭·높이가 다른 page 가 혼재할 수 있고, 렌더·PDF·좌표 변환은 언제나 **그 page 자신의** `pageSettings` 를 읽습니다.
+
+**③ 세로 배치** — page 는 content px 공간에서 각자 높이만큼 순차 누적됩니다 (§3.4 의 `pageTopContentPx`, 누적 산출은 §11.9.1 `computeCumulativeContentHeightPx`).
+
+**④ 가로 배치** — 모든 page 가 content-global X = 0 을 공유하는 좌측 정렬입니다 (§3.4). content Canvas 의 폭은 전 page 의 **max 폭**이며 (§11.9.1 `computeCumulativeContentWidthPx`), 그보다 좁은 page 는 우측에 빈 여백을 남깁니다 — page 별 가로 offset 을 두지 않습니다.
+
+**⑤ 초기 fit** — 문서를 여는 시점의 초기 배치는 폭 입력에 전 page 의 max 폭을, 높이 입력에 첫 page 높이를 씁니다 (§11.9.1 `computeInitialTransform` · `computeFirstPageContentHeightPx`). 배율은 문서 전역 단일값이며 page 별 재-fit 은 없습니다 — 첫 page 에 맞춘 배율이 더 넓은 뒤쪽 page 에도 그대로 적용되므로, 그 page 는 초기 배치에서 가로로 잘려 보일 수 있습니다.
+
+**⑥ 실노드 측정 앵커** — content Canvas 노드의 폭을 재는 측정은 ④ 의 max 폭을 잽니다. page 마다 폭이 다르면 이 측정값은 첫 page 폭이 아니라 가장 넓은 page 의 폭입니다.
+
+**⑦ 위임** — 페이지 설정의 승계(새 page 삽입 · 나누기 · 합치기)와 Editor 페이지 패널의 표시 규약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 이 소유합니다. 본 절은 렌더·뷰포트 측 귀결만 규정합니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeCumulativeContentWidthPx` · `:computeFirstPageContentHeightPx` · `:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport`
 
 ---
 
