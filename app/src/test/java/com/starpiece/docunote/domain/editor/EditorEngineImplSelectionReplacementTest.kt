@@ -28,9 +28,9 @@ import org.junit.Test
  * - **T7** — `InsertText("")` 위 선택 → NoOp(회귀 봉인).
  * - **T8(editor Spec §4.1.4)** — 삽입 base 서식(bold Run 경계 · 선두 carrier · 빈 문단 시작 다단락).
  * - **T37(ADR-0095)** — 선택 대체 직후 이어치는 둘째 글자의 착지 Run(Run 경계 착지 SSoT 수렴).
- * - **T47~T50** — 선택 대체 뒤 후속 타이핑의 Undo 흡수(barrier-before/after 두 축, editor
- *   Spec §10.2.2) — 삽입 계열 대체는 후속 타이핑을 같은 entry 로 흡수하고, 삭제 계열 대체 /
- *   window 초과는 별도 entry 로 남는다.
+ * - **T47~T50** — 선택 대체 뒤 후속 타이핑의 Undo 흡수(barrier-before/after 두 축) — 삽입
+ *   계열 대체는 후속 타이핑을 같은 entry 로 흡수하고, 삭제 계열 대체 / window 초과는 별도
+ *   entry 로 남는다(참고: editor Spec §10.2.2).
  * - **T10** — 프롤로그 Aborted(cross-owner) 위 InsertText / DeleteBackward → NoOp, mutation 0.
  */
 class EditorEngineImplSelectionReplacementTest {
@@ -428,7 +428,7 @@ class EditorEngineImplSelectionReplacementTest {
     }
 
     // =================================================================================
-    // T47~T50 — 선택 대체 뒤 후속 타이핑의 Undo 흡수(barrier-before/after, editor Spec §10.2.2)
+    // T47~T50 — 선택 대체 뒤 후속 타이핑의 Undo 흡수(barrier-before/after, 참고: editor Spec §10.2.2)
     // =================================================================================
 
     /**

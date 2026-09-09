@@ -400,6 +400,34 @@ class DefaultUndoStackTest {
         assertFalse("canUndo should be false (empty group committed)", stack.canUndo)
     }
 
+    /**
+     * 빈 group(내부 push 0 회)의 commitGroup 도 barrier-after 를 확정한다 — entry 를 만들지
+     * 않을 뿐 부기는 동일하게 갱신된다. group 앞의 bufferable push 가 남긴 chainable 상태가
+     * 빈 group 을 관통해 그 뒤 push 를 흡수하지 않아야 한다.
+     */
+    @Test
+    fun `commitGroup on an empty group should still barrier-after a following bufferable push`() {
+        val snapshotE = makeSnapshot("E-before-empty-group")
+        val snapshotF = makeSnapshot("F-after-empty-group")
+
+        currentTimeMs = 1000L
+        stack.push(snapshotE, bufferable = true) // chainable 기본값 = true.
+
+        currentTimeMs = 1100L // within window from E.
+        stack.beginGroup()
+        stack.commitGroup() // 빈 group — undoStack push 없음, barrier-after 만 확정.
+
+        currentTimeMs = 1200L // E 로부터 window 안이지만 barrier-after 가 걸려야 한다.
+        stack.push(snapshotF, bufferable = true)
+
+        // undoStack 이 2개 entry([F, E])여야 한다 — F 가 E 로 흡수되면 1개로 붕괴한다.
+        val first = stack.undo(dummySnapshot)
+        assertSame("undo should return F (barrier-after prevents absorption into E)", snapshotF, first)
+        val second = stack.undo(dummySnapshot)
+        assertSame("undo should return E", snapshotE, second)
+        assertFalse(stack.canUndo)
+    }
+
     // =================================================================================
     // Group 테스트 — clear() 시 group 해제
     // =================================================================================

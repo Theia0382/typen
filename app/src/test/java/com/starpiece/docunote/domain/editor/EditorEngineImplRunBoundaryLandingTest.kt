@@ -209,6 +209,9 @@ class EditorEngineImplRunBoundaryLandingTest {
      * Run 은 단독·선두로만 생성된다) — 구버전·외부 생성 `.dnote` 로드 문서만 이 형상을 가질
      * 수 있다. 이 테스트가 RED 로 바뀌면 착지 정책 변경이 이 수용 거동을 건드렸다는
      * 신호이며, 결정을 다시 상신해야 한다.
+     *
+     * 후행 carrier 형상 `[A(len>0), carrier]` 도 같은 수용 계열(착지 = A)이며, 동일하게
+     * 편집으로는 생성되지 않는다(로드 문서 한정).
      */
     @Test
     fun `T64 - 도달 불가 형상 A carrier B 에서 override 없는 삽입은 A 에 착지하고 carrier 는 정리된다`() {

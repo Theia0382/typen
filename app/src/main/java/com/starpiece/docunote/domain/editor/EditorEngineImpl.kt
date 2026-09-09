@@ -149,7 +149,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * - **bufferable = true**: [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
  *   [EditorCommand.DeleteForward] — 연속 타이핑을 단일 Undo entry 로 묶습니다. 단, 선택 대체
  *   프롤로그가 적용된 dispatch(비-collapsed selection 위 이 세 명령)는 원 command 의 debounce
- *   성향과 무관하게 false 로 전달되어 앞뒤 타이핑 chain 을 끊습니다 (editor Spec §10.2.2).
+ *   성향과 무관하게 false 로 전달되어 앞뒤 타이핑 chain 을 끊습니다 (참고: editor Spec §10.2.2).
  * - **bufferable = false**: 서식 변경 / 구조 변경 명령 — 각각 별도 Undo entry 로 기록합니다.
  *
  * # AC2 — 격상 트리거 detection (I-FP3 강제)
@@ -246,7 +246,7 @@ class EditorEngineImpl(
      * dispatch 는 삭제 + 본 동작을 합쳐 단일 Undo entry 를 만든다(선택 대체 자체가 별도
      * entry 를 만들지 않는다). `UndoStack.push` 의 `bufferable` 인자는 선택이 실제로
      * 대체됐으면([SelectionReplacement.Applied]) 원 command 의 debounce 성향과 무관하게
-     * false 다 — 직전 타이핑 entry 로의 흡수를 끊는다(editor Spec §10.2.2).
+     * false 다 — 직전 타이핑 entry 로의 흡수를 끊는다(참고: editor Spec §10.2.2).
      */
     override fun execute(
         document: Document,
@@ -906,9 +906,10 @@ class EditorEngineImpl(
     }
 
     /**
-     * editor Spec §8.7.1 · §24.8 — 선택 인지 표시 페이지. collapsed 면 커서, 아니면 Document 순서
-     * 시작점([PageTextSelection.anchorPoint])의 표시 페이지를 [LayoutEngine.resolveCaretPosition] 으로
-     * 해상한다. 전체 선택·페이지 삭제·삭제 확인 게이팅이 공유하는 유일 합성 지점이다.
+     * 선택 인지 표시 페이지. collapsed 면 커서, 아니면 Document 순서 시작점
+     * ([PageTextSelection.anchorPoint])의 표시 페이지를 [LayoutEngine.resolveCaretPosition] 으로
+     * 해상한다(editor Spec §24.8). 전체 선택·페이지 삭제·삭제 확인 게이팅이 공유하는 유일
+     * 합성 지점이다(참고: editor Spec §8.7.1).
      */
     override fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? {
         val point = PageTextSelection.anchorPoint(document, cursor, selection)

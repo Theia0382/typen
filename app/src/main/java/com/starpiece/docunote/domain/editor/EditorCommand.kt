@@ -430,10 +430,10 @@ sealed interface EditorCommand {
     /**
      * 페이지 삭제 — 커서가 위치한 표시 페이지를 파괴적으로 삭제.
      *
-     * editor Spec §8.7. 무인자 command — 대상은 dispatch 시점의 `cursor` 로부터
-     * `LayoutEngine.resolveCaretPosition` 이 산출하는 **표시 페이지**로 확정된다
-     * ([com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner 정규화 폴백은 없음). 대상 타입에 따라 거동이
-     * 갈린다:
+     * 무인자 command — 대상은 dispatch 시점의 선택 인지 표시 페이지다: collapsed selection
+     * 이면 커서, 아니면 선택 시작점(anchor) 을 `EditorEngine.resolveDisplayPageId` 가
+     * 해상한다 ([com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner
+     * 정규화 폴백은 없음, 참고: editor Spec §8.7). 대상 타입에 따라 거동이 갈린다:
      *
      * - 대상이 [com.starpiece.docunote.domain.document.model.PermanentPage] 이고 자식
      *   [com.starpiece.docunote.domain.document.model.EphemeralPage] 를 보유하면, 첫 자식을

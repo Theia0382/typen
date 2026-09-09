@@ -21,15 +21,19 @@ import java.util.Deque
  * # Composing group
  *
  * - [beginGroup] : group 시작. 이미 활성이면 기존 group 암묵 commit 후 새 group 시작.
- * - [commitGroup] : group 종료. 보존된 첫 snapshot 을 undoStack 에 push.
+ * - [commitGroup] : group 종료. 보존된 첫 snapshot 을 undoStack 에 push하며 barrier-after 를
+ *   함께 확정 (빈 group 도 동일 — entry 만 만들지 않을 뿐 barrier 는 확정).
  * - [cancelGroup] : group 취소. 보존된 첫 snapshot 반환 (호출자가 RollbackToSnapshot 사용).
  * - group 활성 중에는 debounce buffering 이 무시됩니다 (group 이 debounce 보다 우선).
  *
  * # Debounce buffering
  *
- * [push] 의 [bufferable] 이 true 이고 이전 push 와의 시간 간격이 [bufferWindowMs] 미만이면
- * 이전 entry 를 유지하고 새 push 를 skip 합니다 (연속 타이핑을 단일 Undo entry 로 묶기).
- * [bufferable] 이 false (서식/구조 변경 등) 이면 debounce 를 중단하고 별도 entry 를 생성합니다.
+ * 흡수 여부는 두 독립 축으로 결정됩니다 — 전방 축 bufferable(이번 [push] 가 흡수될 수
+ * 있는가) 과 후방 축 chainable(직전 push 가 남긴 entry 로 후속 흡수를 허용하는가) 이 모두
+ * 참이고 이전 push 와의 시간 간격이 [bufferWindowMs] 미만이면 이전 entry 를 유지하고 새
+ * push 를 skip 합니다 (연속 타이핑을 단일 Undo entry 로 묶기). [bufferable] 이 false
+ * (서식/구조 변경 등) 이거나 직전 entry 의 chainable 이 false ([commitGroup] 의 barrier-after
+ * 확정 포함) 이면 debounce 를 적용하지 않고 별도 entry 를 생성합니다.
  *
  * # 메모리 사용량
  *

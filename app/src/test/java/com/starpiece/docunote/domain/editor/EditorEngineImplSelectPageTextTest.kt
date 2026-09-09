@@ -21,7 +21,7 @@ import org.junit.Test
  * 단위 테스트 — [EditorEngineImpl] 의 [EditorCommand.SelectPageText] 본문 + 활성 술어
  * [EditorEngineImpl.canSelectPageText] (editor Spec §24.8), 그리고 그 둘과
  * [EditorCommand.DeletePage] 가 공유하는 대상 해상 [EditorEngineImpl.resolveDisplayPageId]
- * (editor Spec §8.7.1 · §24.8).
+ * (editor Spec §24.8, 참고: editor Spec §8.7.1).
  *
  * [StubLayoutEngine.stubCaretPosition] 으로 표시 페이지를 지정하고, 호출 인자는
  * [StubLayoutEngine.resolveCaretPositionCalls] 로 검증한다.
@@ -261,11 +261,11 @@ class EditorEngineImplSelectPageTextTest {
     // =================================================================================
 
     /**
-     * editor Spec §8.7.1 — [EditorCommand.DeletePage] 의 대상 해상은 [cursor] 단독이 아니라
+     * [EditorCommand.DeletePage] 의 대상 해상은 [cursor] 단독이 아니라
      * [EditorEngineImpl.resolveDisplayPageId] 로 [EditorCommand.SelectPageText] 와 같은
-     * anchorPoint(정렬 start)를 공유한다(ADR-0093). backward 비-collapsed 선택 + 그 둘 중
-     * 어느 쪽도 아닌 별도 cursor 로 DeletePage 를 실행해, 기록된 질의 인자가 cursor 도
-     * anchor(field) 도 아닌 정렬 start 뿐임을 가른다.
+     * anchorPoint(정렬 start)를 공유한다(ADR-0093, 참고: editor Spec §8.7.1). backward
+     * 비-collapsed 선택 + 그 둘 중 어느 쪽도 아닌 별도 cursor 로 DeletePage 를 실행해,
+     * 기록된 질의 인자가 cursor 도 anchor(field) 도 아닌 정렬 start 뿐임을 가른다.
      */
     @Test
     fun `⑧ DeletePage resolves its target via the document-order start point, not the raw cursor`() {

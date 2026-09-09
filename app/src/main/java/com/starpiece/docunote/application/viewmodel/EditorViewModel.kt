@@ -462,10 +462,10 @@ class EditorViewModel(
  * 공유한다.
  *
  * 본 ViewModel 의 몫은 **선택 인지 표시 페이지 해상**뿐이다 —
- * [EditorEngine.resolveDisplayPageId] 로 표시 페이지를 얻고(§8.7.1·§24.8 과 같은 합성 지점,
- * ADR-0031 / editor Spec §8.7), "파괴될 콘텐츠가 있는가" 라는 술어 자체는 도메인 단일 정의
- * [com.starpiece.docunote.domain.document.isPageContentEmpty] 에 위임한다 (판정 규칙은 그
- * KDoc 이 소유 — `canDeletePage()` 위임과 동형).
+ * [EditorEngine.resolveDisplayPageId] 로 표시 페이지를 얻는 합성 지점이며(editor Spec §24.8,
+ * 참고: ADR-0031 / editor Spec §8.7·§8.7.1), "파괴될 콘텐츠가 있는가" 라는 술어 자체는
+ * 도메인 단일 정의 [com.starpiece.docunote.domain.document.isPageContentEmpty] 에 위임한다
+ * (판정 규칙은 그 KDoc 이 소유 — `canDeletePage()` 위임과 동형).
  *
  * 표시 페이지 해상 자체가 실패하면(orphan 등 이상 경로) 콘텐츠가 있는 것으로(false)
  * 보수적으로 판정한다 — 파괴 연산 UX 안전망의 기본값이며, 도메인 술어가 미존재 pageId 에
@@ -1013,9 +1013,11 @@ class EditorViewModel(
  *
  * # 대상 해상은 엔진 소유
  *
- * 본 헬퍼는 대상을 해상하지 않는다 — 커서의 실제 표시 페이지 산출과 D1 (a)~(d) 의미론
- * 전체는 `EditorEngineImpl.executeDeletePage` 단일 소유다 (editor Spec §8.7). 무인자
- * dispatch 는 실행 시점 재해상을 보장해 stale 대상으로 인한 무음 오삭제 창을 원천 차단한다.
+ * 본 헬퍼는 대상을 해상하지 않는다 — 대상은 선택 인지 표시 페이지다: collapsed 면 커서,
+ * 아니면 Document 순서 시작점(선택 anchor). 그 해상과 대상 타입(PermanentPage /
+ * EphemeralPage)별 삭제 의미론 전체는 `EditorEngineImpl.executeDeletePage` 단일 소유다
+ * (참고: editor Spec §8.7). 무인자 dispatch 는 실행 시점 재해상을 보장해 stale 대상으로
+ * 인한 무음 오삭제 창을 원천 차단한다.
  *
  * # 확인 다이얼로그 게이팅과의 관계
  *

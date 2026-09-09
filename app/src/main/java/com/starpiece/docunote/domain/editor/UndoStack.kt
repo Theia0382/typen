@@ -194,6 +194,11 @@ interface UndoStack {
      * IME composing commit (자모 조합 완료) 시점에 호출합니다. group 이 비활성이면 no-op.
      * group 내 push 가 한 번도 발생하지 않았으면 (= 빈 group) undoStack push 없이 group 만
      * 해제합니다.
+     *
+     * group 확정과 동시에 barrier-after 를 함께 확정합니다 — 이후 첫 [push] 는 (그 push 가
+     * bufferable 이더라도) 이 entry 로 흡수되지 않고 별도 entry 를 생성합니다. 빈 group 도
+     * entry 만 만들지 않을 뿐 barrier 는 동일하게 확정됩니다 (조합 세션이 열렸다 닫힌 사실
+     * 자체가 입력 경계).
      */
     fun commitGroup()
 

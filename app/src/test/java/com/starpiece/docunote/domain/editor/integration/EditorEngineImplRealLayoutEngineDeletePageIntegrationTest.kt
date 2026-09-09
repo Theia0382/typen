@@ -45,7 +45,7 @@ import org.junit.Test
  * 의 T17 (무자식 다음 페이지 선두 / 마지막 삭제 → document end) 이 나눠 봉인한다. T-V 는
  * `SelectPageText` 로 만든 비-collapsed 선택 위에서 `DeletePage` 를 실행해, 대상 해상이
  * 선택의 boundary focus cursor 가 아니라 anchorPoint(document-order 시작점)를 따름을
- * 봉인한다(editor Spec §8.7.1, ADR-0093).
+ * 봉인한다(ADR-0093, 참고: editor Spec §8.7.1).
  *
  * # Domain Layer 순수성
  *
@@ -677,14 +677,14 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
     // =================================================================================
 
     /**
-     * editor Spec §8.7.1 — parent 자기 fit 안(char 5)에서 `SelectPageText` 를 실행하면 표시
+     * parent 자기 fit 안(char 5)에서 `SelectPageText` 를 실행하면 표시
      * 페이지 전체(anchor=`(para,0)`, focus=`(para,20)` — 경계 tuple)가 선택되고 cursor 는
      * focus 에 놓인다. 그 결과 위에서 `DeletePage` 를 실행할 때, 대상은 그 focus(경계
      * tuple — 후행 자식으로 자연 해상돼 첫 자식만 지워지는 (c) 경로)가 아니라 선택의
      * document-order 시작점(anchorPoint, 여기선 anchor 와 같은 `(para,0)`)의 표시 페이지 —
-     * 곧 parent 자신 — 이어야 한다(ADR-0093). parent 삭제는 (b) 경로로 귀속되어 parent 의 자기
-     * fit 분량(`chars[0,20)`)만 소멸하고 두 자식(`[20,40)`·`[40,50)`)이 승계 체인으로
-     * 생존한다.
+     * 곧 parent 자신 — 이어야 한다(ADR-0093, 참고: editor Spec §8.7.1). parent 삭제는 (b)
+     * 경로로 귀속되어 parent 의 자기 fit 분량(`chars[0,20)`)만 소멸하고 두 자식
+     * (`[20,40)`·`[40,50)`)이 승계 체인으로 생존한다.
      */
     @Test
     fun `T-V DeletePage after SelectPageText targets the selection start page, not the boundary focus cursor`() {
@@ -736,7 +736,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(result.document.pages.none { it.id == parentPageId }).isTrue()
         val survivingText = result.document.pages.filterIsInstance<PermanentPage>()
             .joinToString("") { p -> p.flow.paragraphs.joinToString("") { it.plainText() } }
-        assertThat(survivingText).isEqualTo(blockText.substring(20, 50))
+        assertThat(survivingText).isEqualTo("C".repeat(10) + "D".repeat(10) + "E".repeat(10))
     }
 
     /**
