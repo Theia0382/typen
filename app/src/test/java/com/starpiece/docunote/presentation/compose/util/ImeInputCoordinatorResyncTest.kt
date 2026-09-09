@@ -477,6 +477,116 @@ class ImeInputCoordinatorResyncTest {
     }
 
     // ========================================
+    // RS-11 — 페이지 전체 대체 뒤 조합 연속성(D10=B 전면 치환, §2.2.5)
+    // ========================================
+
+    /**
+     * 3문단 페이지를 [EditorCommand.SelectPageText] 로 전체 선택하면 커서가 선택 종료점인
+     * 마지막 문단에 놓인다. 조합을 시작하면 대체 dispatch 가 접합 문단(문서 순서 첫 문단)에
+     * 착지해, dispatch 전후로 커서의 문단 ID 가 반드시 달라진다 — 문단 ID 비교로 재동기하던
+     * 기존 술어는 이 형을 매 조합마다 오탐(false positive)해 buffer 를 비우고 조합을 끊었다
+     * (①②③④⑤ 축 전건 RED). 접미 정합 술어(D10=B)는 buffer 가 실제로 모델 tail 과 어긋나지
+     * 않는 한 재동기하지 않으므로 조합이 안전하게 이어진다.
+     *
+     * JVM 은 실 IME 의 방어적 `finish` 반응을 재현하지 못한다 — 본 테스트는 "재동기 미발화 →
+     * 빈 값 대입 없음 → IME 재시작 없음" 의 필요조건만 증명하며, 조합 연속성 자체의 1차 근거는
+     * 실기기 M26 이다.
+     */
+    @Test
+    fun `RS-11 — 페이지 전체 대체 뒤 첫 조합이 접합 문단으로 넘어가도 재동기 없이 이어진다`() = runTest {
+        buildCoordinator(listOf("alpha", "beta", "gamma"))
+        viewModel.dispatch(EditorCommand.SelectPageText)
+        coordinator.finalizeComposingIfActive()
+        coordinator.resetBuffer()
+
+        // ① 조합 유지 — 재동기가 buffer 를 비우면 composition 이 사라진다.
+        coordinator.onImeValueChange(
+            TextFieldValue(text = "ㄱ", selection = TextRange(1), composition = TextRange(0, 1))
+        )
+        assertEquals("첫 조합 뒤 buffer 가 재동기로 비워지지 않아야 한다", "ㄱ", coordinator.bufferValue.text)
+        assertTrue(
+            "첫 조합 뒤 composition 이 재동기로 끊기지 않아야 한다",
+            coordinator.bufferValue.composition != null
+        )
+
+        // ② 모델 1음절 — 재동기가 끼어들면 무장된 "ㄱ" 위에 순수 삽입되어 "ㄱ가" 로 어긋난다.
+        coordinator.onImeValueChange(
+            TextFieldValue(text = "가", selection = TextRange(1), composition = TextRange(0, 1))
+        )
+        assertEquals(
+            "자모→음절 확정 뒤 페이지가 한 음절 문단으로 접혀야 한다",
+            listOf("가"),
+            paragraphTexts()
+        )
+
+        // ③ group 입도 — 재동기의 set→null 전이가 조기 commit 을 일으키지 않는다.
+        assertEquals("조합 종료 전에는 commit 이 없어야 한다", 0, countingEngine.commitCount)
+        coordinator.finalizeComposingIfActive()
+        assertEquals("finalize 뒤 group 이 정확히 1회 begin 돼야 한다", 1, countingEngine.beginCount)
+        assertEquals("finalize 뒤 group 이 정확히 1회 commit 돼야 한다", 1, countingEngine.commitCount)
+
+        // ④ 단일 undo — 대체 + 조합이 한 entry 로 묶여 Undo 1회로 원 페이지가 복원된다.
+        viewModel.undo()
+        assertEquals(
+            "Undo 1회로 원 페이지 3문단이 복원돼야 한다",
+            listOf("alpha", "beta", "gamma"),
+            paragraphTexts()
+        )
+
+        // ⑤ dispatch 열 — 재동기가 buffer 를 비우면 값 2 가 빈 버퍼 기준 순수 삽입으로 오판된다.
+        assertEquals(
+            "대체 dispatch 열은 자모 삽입 → 치환(DeleteBackward+InsertText) 이어야 한다",
+            listOf(
+                EditorCommand.InsertText("ㄱ"),
+                EditorCommand.DeleteBackward,
+                EditorCommand.InsertText("가"),
+            ),
+            dispatched
+        )
+    }
+
+    // ========================================
+    // RS-12 — 같은 문단 stale(NoOp 강등) 재동기 봉인(D10=B 안전 측 확장, §2.2.3)
+    // ========================================
+
+    /**
+     * 커서가 가리키는 문단이 out-of-band(coordinator 우회 [EditorViewModel.setDocument])로
+     * 사라진 뒤 도착하는 순수 삽입은 D7 규칙으로 무조건 dispatch 되지만, 엔진은
+     * `cursor-paragraph-unresolvable` 로 NoOp 강등한다 — 모델은 바뀌지 않는데 buffer 는
+     * "old+ins" 로 앞서 나간다. dispatch 전후로 coordinator 커서의 문단 ID 자체는 바뀌지
+     * 않으므로(NoOp 이 커서를 그대로 보존), 문단 ID 비교로 재동기하던 기존 술어는 "같은
+     * 문단" 이라는 이유만으로 이 stale 을 놓쳤다. 접미 정합 술어(D10=B)는 문단 정보를 보지
+     * 않고 buffer 와 모델 tail 을 직접 대조하므로, 모델이 바뀌지 않았다는 사실 자체로
+     * 재동기가 발화한다(전면 치환의 안전 측 확장).
+     */
+    @Test
+    fun `RS-12 — 커서 문단이 out-of-band 로 사라진 NoOp 강등 뒤 buffer 가 재동기로 비워진다`() = runTest {
+        val staleCursor = buildCoordinator(listOf("alpha", "beta"))
+        val replacement = EditorEngineFixtures.singlePagePhraseDocument(listOf("only"))
+        viewModel.setDocument(replacement.document, staleCursor, Selection.collapsed(staleCursor))
+
+        val dispatchedBefore = dispatched.size
+        coordinator.onImeValueChange(TextFieldValue(text = "b", composition = null))
+
+        assertEquals(
+            "건전한 순수 삽입은 dispatch 를 유발해야 한다(D7)",
+            1,
+            dispatched.size - dispatchedBefore
+        )
+        assertEquals(
+            "NoOp 강등(커서 문단 미해상)은 모델 문단 수를 바꾸지 않아야 한다",
+            listOf("only"),
+            paragraphTexts()
+        )
+        assertEquals(
+            "NoOp 강등 뒤 buffer 는 재동기로 비워져야 한다 — 문단 ID 비교 술어는 dispatch 전후로 " +
+                "문단 ID 가 바뀌지 않는다는 이유만으로 이 stale 을 놓쳤다",
+            "",
+            coordinator.bufferValue.text
+        )
+    }
+
+    // ========================================
     // 헬퍼
     // ========================================
 
