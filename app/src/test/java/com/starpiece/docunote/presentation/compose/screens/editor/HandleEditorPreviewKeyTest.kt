@@ -521,7 +521,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
     }
 
     /**
-     * C-12e — bare(비-Ctrl) `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키는 [BareKeyRoute.Clipboard]
+     * C-12e — bare(비-Ctrl) `Key.Cut`/`Key.Copy` 전용 키는 [BareKeyRoute.Clipboard]
      * arm 을 거쳐 Ctrl 경로와 같은 `runClipboardAction` 을 관통한다(P25 DRY). `KEYCODE_CUT` 은
      * `onFinalizeComposing` 1회 + `onClipboardAction(Cut)` 1회 + `onResetBuffer` 1회 + 소비(true),
      * `KEYCODE_COPY` 는 finalize 0회 + `onClipboardAction(Copy)` 1회 + reset 0회(복사는 문서
@@ -551,6 +551,35 @@ class HandleEditorPreviewKeyTest : BaseTest() {
         assertThat(copyEffects.clipboardActions).containsExactly(ClipboardAction.Copy)
         assertThat(copyEffects.resetBufferCalls).isEqualTo(0)
         assertThat(copyEffects.commands).isEmpty()
+    }
+
+    /**
+     * C-12f — bare `Key.Cut` 전용 키는 element 조작 drag 진행 중(`transformActive = true`)에도
+     * [BareKeyRoute.Clipboard] 로 라우팅돼 `onClipboardAction(Cut)` 을 그대로 발화한다 — bare
+     * 라우팅(`resolveBareKeyRoute`)은 `transformActive` 를 인자로 받지 않으므로 이 게이트가
+     * 없다. 대조로 같은 `transformActive = true` 상태의 Ctrl+X 는 `resolveCtrlShortcut` 의
+     * transform 게이트로 무동작 소비(`clipboardActions` 비어있음)한다 — 게이트가 Ctrl 조합
+     * 경로에만 걸리고 bare 전용 키 경로는 건드리지 않음을 한 테스트로 대비 확인한다.
+     */
+    @Test
+    fun c12f_transformActive_bareCutBypassesGate_ctrlCutIsGated() {
+        val bareEffects = RecordedEffects()
+        val bareConsumed = bareEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_CUT),
+            editableFieldFocused = false,
+            transformActive = true,
+        )
+        assertThat(bareConsumed).isTrue()
+        assertThat(bareEffects.clipboardActions).containsExactly(ClipboardAction.Cut)
+
+        val ctrlEffects = RecordedEffects()
+        val ctrlConsumed = ctrlEffects.invoke(
+            keyDown(NativeKeyEvent.KEYCODE_X, metaState = NativeKeyEvent.META_CTRL_ON),
+            editableFieldFocused = false,
+            transformActive = true,
+        )
+        assertThat(ctrlConsumed).isTrue()
+        assertThat(ctrlEffects.clipboardActions).isEmpty()
     }
 
     // ================================================================================

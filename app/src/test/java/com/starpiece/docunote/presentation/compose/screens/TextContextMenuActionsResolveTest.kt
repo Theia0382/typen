@@ -67,12 +67,14 @@ class TextContextMenuActionsResolveTest {
     }
 
     /**
-     * SelectAll 활성 여부는 [canSelectAll] 을 그대로 반영한다(P37) — [canPaste] 와 독립된 축임을
-     * 함께 확인한다(canPaste 를 반대로 고정한 채 canSelectAll 만 뒤집어도 판정이 canSelectAll 을
-     * 따른다).
+     * SelectAll 활성 여부는 [canSelectAll] 을 그대로 반영하며 [canPaste] 와 독립된 축이다 — 다른
+     * enabled 오라클([Paste enabled state mirrors canPaste])과 표기를 맞춰 두 축의 4조합을 전수
+     * 확인한다.
      */
     @Test
     fun `SelectAll enabled state mirrors canSelectAll independently of canPaste`() {
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.SelectAll, canPaste = true, canSelectAll = true)).isTrue()
+        assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.SelectAll, canPaste = false, canSelectAll = false)).isFalse()
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.SelectAll, canPaste = false, canSelectAll = true)).isTrue()
         assertThat(isTextContextMenuActionEnabled(TextContextMenuAction.SelectAll, canPaste = true, canSelectAll = false)).isFalse()
     }

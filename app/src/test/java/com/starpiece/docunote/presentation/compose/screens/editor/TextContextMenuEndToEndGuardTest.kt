@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -38,6 +39,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
@@ -421,8 +423,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * → [handleEditorPreviewKey] → [resolveBareKeyRoute](shift=true) → `onCommand` →
      * `editorViewModel.dispatch(ExtendSelection)` 사슬을 종단으로 관통한다. 이 테스트가
      * `handleEditorPreviewKey` 를 직접 호출하지 않고 실 노드에 `performKeyPress` 를 쓰는
-     * 이유는 Planning-01 §2.14 T25 지시가 못박은 대로다 — 직접 호출은 결선 자체가 아니라 그
-     * 함수의 동작만 검증하므로 프로덕션 결선의 부재를 놓친다.
+     * 이유는 다음과 같다 — 직접 호출은 결선 자체가 아니라 그 함수의 동작만 검증하므로
+     * 프로덕션 결선의 부재를 놓친다.
      *
      * IME 필드는 실 [EditorScreen] 에 testTag 가 없으므로(별도 태그 신설은 이 Stage 의 files
      * 범위 밖 — production 무접촉), `isFocused()` 로 "현재 focus 를 쥔 노드"를 직접 찾는다.
@@ -466,6 +468,71 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(selection.anchor.charOffset).isEqualTo(0)
         assertWithMessage("focus 는 문자 1개만큼 전진해야 한다(offset 1)")
             .that(selection.focus.charOffset).isEqualTo(1)
+    }
+
+    /**
+     * [TextClipboardHost] 로컬 fake — 아래 `E2E-S12` 전용. [RecordingTextClipboardHost] 는 호출
+     * 횟수만 기록하고 문서를 건드리지 않으므로(host 는 프로덕션에서 `MainActivity` 가 클립보드
+     * 기록 뒤 별도로 `EditorCommand.DeleteSelection` 을 dispatch 한다), 그 host 만으로는 키
+     * 사슬을 관통한 뒤의 선택 collapse·텍스트 소실을 관측할 수 없다. 이 fake 는 호출 기록에 더해
+     * 프로덕션 host 와 동형으로 `DeleteSelection` 을 직접 dispatch 해, 사슬 종단 뒤의 문서
+     * 귀결까지 한 테스트에서 관측한다.
+     */
+    private class CuttingTextClipboardHost : TextClipboardHost {
+        var cutCalls: Int = 0
+            private set
+
+        override fun cut(editorViewModel: EditorViewModel) {
+            cutCalls++
+            editorViewModel.dispatch(EditorCommand.DeleteSelection)
+        }
+
+        override fun copy(editorViewModel: EditorViewModel) = Unit
+        override fun paste(editorViewModel: EditorViewModel) = Unit
+        override fun delete(editorViewModel: EditorViewModel) = Unit
+        override fun canPaste(): Boolean = false
+    }
+
+    /**
+     * E2E-S12 — Ctrl+X **실 키 이벤트**를 위 `E2E-S8`(Shift+→)과 동형으로 IME 기본 focus
+     * 소유자에 주입해, 프로덕션 `onPreviewKeyEvent` → [handleEditorPreviewKey]
+     * → `resolveCtrlShortcut`(Ctrl+X) → `runClipboardAction` → `onClipboardAction` 결선 → host
+     * `cut(editorViewModel)` 사슬을 종단으로 관통한다. host 는 [CuttingTextClipboardHost] —
+     * 순수 기록 fake 로는 host 호출 이후의 문서 귀결(선택 collapse·텍스트 소실)을 관측할 수
+     * 없으므로, 기록에 실 삭제까지 더한 fake 를 쓴다.
+     *
+     * 사전조건으로 [establishSelectionMenu] 가 세우는 비-collapsed 선택(문단 전체)이 이 사슬의
+     * 입력이다 — 이 선택은 Selection 메뉴를 함께 띄우므로(잘라내기 버튼도 `RequestFocus` 를 가져
+     * `isFocused()` 단독으로는 두 노드가 걸린다), IME 필드는 `hasSetTextAction()` 을 더해
+     * 가려낸다(메뉴 버튼에는 `SetText` 액션이 없다).
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `E2E-S12 real ctrl x key cuts through production key chain`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = CuttingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 선택이 비-collapsed 상태여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+
+        val imeFieldNode = composeTestRule.onNode(isFocused() and hasSetTextAction())
+        imeFieldNode.performKeyPress(
+            keyDown(NativeKeyEvent.KEYCODE_X, metaState = NativeKeyEvent.META_CTRL_ON)
+        )
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("Ctrl+X 는 host.cut() 을 정확히 1회 호출해야 한다")
+            .that(host.cutCalls).isEqualTo(1)
+        assertWithMessage("잘라내기 뒤 선택은 collapsed 여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        val remainingText = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first().plainText()
+        assertWithMessage("잘라낸 문단 텍스트에서 선택분이 소실돼야 한다 — 실제 남은 텍스트=$remainingText")
+            .that(remainingText).isEmpty()
     }
 
     /**

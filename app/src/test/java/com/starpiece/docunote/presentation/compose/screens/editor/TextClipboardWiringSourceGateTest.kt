@@ -213,10 +213,11 @@ class TextClipboardWiringSourceGateTest {
      * hub 의 `SelectAll` arm 이 `editorViewModel.dispatch(EditorCommand.SelectPageText)` 를
      * 직접 호출한다(host 콜백 경유가 아니다 — 전체 선택은 클립보드와 무관). (b) hub 말미의 소거
      * 호출이 `SelectAll` 을 예외로 두는 조건문(C-242-3 의 유일 개정)이 존재한다. (c) `EditorCanvas`
-     * 로 전달되는 P32 wrapper 블록 안에서 `SelectAll` dispatch 직전 `imeCoordinator
-     * .finalizeComposingIfActive()` 를 호출한다(I-EE7 생산자 규율). 세 요소 중 하나라도 사라지면
-     * 전체 선택 후 방금 세운 선택이 즉시 소거되거나 진행 중이던 조합이 유실되는 축퇴가 컴파일
-     * 에러 없이 통과한다.
+     * 로 전달되는 wrapper 블록이 `imeCoordinator.finalizeComposingIfActive()`(SelectAll
+     * 조건) → `onTextContextMenuAction(action)`(hub 호출) → `imeCoordinator.resetBuffer()`(Copy
+     * 제외 조건) 3행을 **이 순서로** 포함한다(I-EE7 생산자 규율, 축 ⑦ 과 동형인 indexOf +
+     * isInOrder 판정). 세 요소 중 하나라도 사라지거나 순서가 흐트러지면 전체 선택 후 방금 세운
+     * 선택이 즉시 소거되거나 진행 중이던 조합이 유실되는 축퇴가 컴파일 에러 없이 통과한다.
      */
     @Test
     fun editorScreenSelectAllHubDispatchesSelectPageTextAndSkipsCollapse() {
@@ -251,13 +252,25 @@ class TextClipboardWiringSourceGateTest {
             "EditorScreen 소스에서 EditorCanvas 로 전달되는 onTextContextMenuAction wrapper 블록을" +
                 " 찾지 못했다(축 ③ 전제 재확인)"
         ).that(wrapperBlock).isNotNull()
-        assertWithMessage(
-            "onTextContextMenuAction wrapper 블록이 SelectAll dispatch 직전" +
-                " imeCoordinator.finalizeComposingIfActive() 를 호출하지 않는다 — 전체 선택이" +
-                " 진행 중이던 IME 조합을 확정하지 못하는 드리프트다. 실제 블록=$wrapperBlock"
-        ).that(wrapperBlock).containsMatch(
-            """if \(action == TextContextMenuAction\.SelectAll\) imeCoordinator\.finalizeComposingIfActive\(\)"""
+
+        val requiredWrapperLines = listOf(
+            "if (action == TextContextMenuAction.SelectAll) imeCoordinator.finalizeComposingIfActive()",
+            "onTextContextMenuAction(action)",
+            "if (action != TextContextMenuAction.Copy) imeCoordinator.resetBuffer()"
         )
+        val wrapperIndices = requiredWrapperLines.map { line ->
+            val index = wrapperBlock!!.indexOf(line)
+            assertWithMessage(
+                "onTextContextMenuAction wrapper 블록에서 '$line' 을 찾지 못했다 — 전체 선택이" +
+                    " 진행 중이던 IME 조합을 확정하지 못하거나 hub 호출·buffer 리셋이 소멸하는" +
+                    " 드리프트다. 실제 블록=$wrapperBlock"
+            ).that(index).isAtLeast(0)
+            index
+        }
+        assertWithMessage(
+            "onTextContextMenuAction wrapper 블록의 3행이 finalizeComposingIfActive →" +
+                " onTextContextMenuAction → resetBuffer 순서가 아니다 — 실제 블록=$wrapperBlock"
+        ).that(wrapperIndices).isInOrder()
     }
 
     /**
@@ -270,7 +283,7 @@ class TextClipboardWiringSourceGateTest {
     @Test
     fun editorScreenCtrlShortcutSelectAllArmFinalizesDispatchesAndResetsInOrder() {
         val armBlock = Regex(
-            """CtrlShortcutAction\.SelectAll -> \{([\s\S]{0,200}?)\n {12}\}"""
+            """CtrlShortcutAction\.SelectAll -> \{([\s\S]{0,400}?)\n {12}\}"""
         ).find(editorScreenSource)?.groupValues?.get(1)
         assertWithMessage(
             "EditorScreen 소스에서 키 결선 'CtrlShortcutAction.SelectAll -> {' 블록을 찾지 못했다 —" +
