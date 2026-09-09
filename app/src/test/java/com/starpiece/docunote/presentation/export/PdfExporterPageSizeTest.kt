@@ -63,6 +63,48 @@ class PdfExporterPageSizeTest {
     }
 
     /**
+     * 가로(wide) 페이지 — `pageSize` 는 [PageSettings] 가 저장하는 실효 치수이므로
+     * `widthEmu > heightEmu` 로 이미 전치돼 있다. 별도 swap 없이 그 원값을 그대로 12,700 으로
+     * 나눈 버림 결과가 기대값이다(T20 — 손 산출: A4 wide 10,692,000/12,700 = 841.88...→841,
+     * 7,560,000/12,700 = 595.27...→595 / LEGAL wide 12,801,600/12,700 = 1008.0(정확),
+     * 7,772,400/12,700 = 612.0(정확)).
+     */
+    @Test
+    fun wideA4PermanentPageYields841By595Points() {
+        val page = permanentPageWithSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)
+
+        val (widthPt, heightPt) = pdfPageSizePt(page)
+
+        assertThat(widthPt).isEqualTo(841)
+        assertThat(heightPt).isEqualTo(595)
+    }
+
+    @Test
+    fun wideLegalPermanentPageYields1008By612Points() {
+        val page = permanentPageWithSize(widthEmu = 12_801_600L, heightEmu = 7_772_400L)
+
+        val (widthPt, heightPt) = pdfPageSizePt(page)
+
+        assertThat(widthPt).isEqualTo(1008)
+        assertThat(heightPt).isEqualTo(612)
+    }
+
+    /**
+     * 정사각 페이지(T39 ⓐ) — `isWide == false`(w == h 는 wide 아님, P14) 이지만 `pdfPageSizePt`
+     * 는 방향 파생과 무관하게 `pageSize` 원값만 본다. 7,200,000 / 12,700 = 566.92...→566
+     * (양축 동일값).
+     */
+    @Test
+    fun squarePermanentPageYields566By566Points() {
+        val page = permanentPageWithSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)
+
+        val (widthPt, heightPt) = pdfPageSizePt(page)
+
+        assertThat(widthPt).isEqualTo(566)
+        assertThat(heightPt).isEqualTo(566)
+    }
+
+    /**
      * [EphemeralPage] 는 [PermanentPage] 와 마찬가지로 [pdfPageSizePt] 가 `page.pageSettings`
      * 만 읽는 sealed [com.starpiece.docunote.domain.document.model.Page] 다형 경로를 탄다 —
      * 부모가 A5 인 EphemeralPage(I-EP2 사본)도 A5 와 동일한 (419, 595) 를 산출해야 한다.

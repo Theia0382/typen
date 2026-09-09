@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -621,7 +622,7 @@ class DefaultPageRendererTest : BaseTest() {
 
         pageRenderer.render(canvas, document, page, mediaContext)
 
-        // (a) extent — [0] 텍스트(contentArea) / [1] element(page bounds, A4 non-swap).
+        // (a) extent — [0] 텍스트(contentArea) / [1] element(page bounds, A4 실효 치수 원값).
         assertThat(log.clipRects).hasSize(2)
         val textClip = log.clipRects[0]
         assertThat(textClip.left).isWithin(0.01f).of(113.3858f)
@@ -639,6 +640,98 @@ class DefaultPageRendererTest : BaseTest() {
         assertBackgroundBeforeFirstClip(log.events)
         assertTextWithinFirstBlock(log.events)
         assertOverlayWithinSecondBlock(log.events, "stroke")
+    }
+
+    /**
+     * T26 — wide A4 페이지에서도 DPR-CLIP-1 과 동일한 2블록 clip 순서·extent 가 유지됨을
+     * 이종 폭 리터럴로 봉인한다(회귀 가드). element clip(page bounds) 은
+     * [DefaultPageRenderer] 가 `page.pageSettings.pageSize.toRectEMU()` 를 직접 읽으므로
+     * (`:147` — layoutEngine 비경유) wide 치수가 별도 stub 없이 그대로 반영되고, 텍스트
+     * clip 은 [LayoutEngine.computeContentArea] 위임이라 wide 전용 stub 을 이 페이지
+     * 인스턴스에만 등록한다(`setUp` 의 `any()` 기본 stub 은 다른 케이스에 그대로 유지 —
+     * 공유 필드 오염 금지, T13 규율과 동형).
+     *
+     * 리터럴(손 산출, 72dpi ÷12,700): contentArea = (1,440,000, 1,440,000, 9,252,000, 6,120,000)
+     * → clip (113.3858, 113.3858, 728.5039, 481.8898); pageBounds = (0,0,10,692,000,7,560,000)
+     * → clip (0, 0, 841.8898, 595.2756).
+     */
+    @Test
+    fun dprClip1_wideA4PermanentPage_twoBlockClipSequence_matchesWideLiterals() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val strokeElement = makeStrokeElement(id = "stroke-clip-wide", zOrder = 0)
+        val widePageSettings = PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        val wideContentArea = RectEMU(left = 1_440_000L, top = 1_440_000L, right = 9_252_000L, bottom = 6_120_000L)
+        every { layoutEngine.computeContentArea(widePageSettings) } returns wideContentArea
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = widePageSettings,
+            overlays = listOf(strokeElement),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "hello")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayout(paragraphId, totalHeight = 360_000)
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L)))
+        val mediaContext = makeMediaContext(dpi = 72f)
+        val log = attachClipEventLog(canvas)
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        assertThat(log.clipRects).hasSize(2)
+        val textClip = log.clipRects[0]
+        assertThat(textClip.left).isWithin(0.01f).of(113.3858f)
+        assertThat(textClip.top).isWithin(0.01f).of(113.3858f)
+        assertThat(textClip.right).isWithin(0.01f).of(728.5039f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(481.8898f)
+        val elementClip = log.clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(0f)
+        assertThat(elementClip.top).isWithin(0.01f).of(0f)
+        assertThat(elementClip.right).isWithin(0.01f).of(841.8898f)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(595.2756f)
+    }
+
+    /**
+     * T39 ⓑ — 정사각(7,200,000×7,200,000) 페이지에서도 2블록 clip 순서·extent 가 유지된다.
+     * `isWide == false`(w == h 는 wide 아님, P14) 이지만 clip 산식은 방향 파생과 무관하게
+     * `pageSize` 원값만 본다 — 양축 동일 리터럴이 그 증거다.
+     *
+     * 리터럴(손 산출, 72dpi ÷12,700): contentArea = (1,440,000, 1,440,000, 5,760,000, 5,760,000)
+     * → clip (113.3858, 113.3858, 453.5433, 453.5433); pageBounds = (0,0,7,200,000,7,200,000)
+     * → clip (0, 0, 566.9291, 566.9291).
+     */
+    @Test
+    fun dprClip1_squarePermanentPage_twoBlockClipSequence_matchesSquareLiterals() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val strokeElement = makeStrokeElement(id = "stroke-clip-square", zOrder = 0)
+        val squarePageSettings = PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L))
+        val squareContentArea = RectEMU(left = 1_440_000L, top = 1_440_000L, right = 5_760_000L, bottom = 5_760_000L)
+        every { layoutEngine.computeContentArea(squarePageSettings) } returns squareContentArea
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = squarePageSettings,
+            overlays = listOf(strokeElement),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "hello")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayout(paragraphId, totalHeight = 360_000)
+        stubSlice(page, page, listOf(entry(0, paragraphId, 0..0, topYInContent = 0L, partialHeight = 360_000L)))
+        val mediaContext = makeMediaContext(dpi = 72f)
+        val log = attachClipEventLog(canvas)
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        assertThat(log.clipRects).hasSize(2)
+        val textClip = log.clipRects[0]
+        assertThat(textClip.left).isWithin(0.01f).of(113.3858f)
+        assertThat(textClip.top).isWithin(0.01f).of(113.3858f)
+        assertThat(textClip.right).isWithin(0.01f).of(453.5433f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(453.5433f)
+        val elementClip = log.clipRects[1]
+        assertThat(elementClip.left).isWithin(0.01f).of(0f)
+        assertThat(elementClip.top).isWithin(0.01f).of(0f)
+        assertThat(elementClip.right).isWithin(0.01f).of(566.9291f)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(566.9291f)
     }
 
     /**

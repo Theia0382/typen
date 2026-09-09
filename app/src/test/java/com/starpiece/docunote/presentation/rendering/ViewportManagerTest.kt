@@ -32,7 +32,8 @@ import org.robolectric.RobolectricTestRunner
  * - getPageViewports (page-level culling, multi-page, zoom-aware culling)
  * - constrainTransform (scale clamp, 양축 중앙 수렴, 저배율 pan boundary)
  * - computeCumulativeContentHeightPx (single page, multi-page, empty pages)
- * - computeCumulativeContentWidthPx (max width policy)
+ * - computeCumulativeContentWidthPx (single-page 케이스 — 이종 폭 max 정책 가드는
+ *   [ViewportManagerPageExtentTest] 소관)
  * - TransformState invariants (scale range)
  */
 @RunWith(RobolectricTestRunner::class)

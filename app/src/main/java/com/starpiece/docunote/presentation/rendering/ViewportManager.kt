@@ -197,9 +197,9 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 높이 source 다 — pan/padding/culling 은 물론 clamp 의 세로 수렴도 cumulative 높이를
      * 사용한다 (긴 문서 과축소 차단).
      *
-     * Orientation convention 은 ViewportManager 전 메서드와 동일 (non-swap) — Portrait-base
-     * `pageSize.heightEmu` 를 직접 사용하여 [computeCumulativeContentWidthPx] / culling 의
-     * 좌표 기준과 일치시킨다.
+     * `pageSize.heightEmu` 는 실효 치수(가로 page 는 width > height 로 저장) 원값이다 —
+     * 별도 방향 개념이 없으므로 ViewportManager 전 메서드가 이 값을 그대로 소비하며
+     * [computeCumulativeContentWidthPx] / culling 의 좌표 기준과 일치시킨다.
      *
      * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.

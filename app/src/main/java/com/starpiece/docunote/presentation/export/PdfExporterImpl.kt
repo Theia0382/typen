@@ -184,10 +184,10 @@ class PdfExporterImpl(
 /**
  * PDF 페이지 박스 크기 (pt) — 페이지별 [Page.pageSettings] 의 `pageSize` 기준.
  *
- * `widthEmu`/`heightEmu` 원값을 쓴다 — orientation swap 은 본 축의 범위 밖이다. 그 결과
- * Landscape 페이지에서는 페이지 박스(원값)와 배경([com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl] 이
- * [com.starpiece.docunote.domain.layout.PageSurfaceGeometry.orientedPageSize] 로
- * swap 한 값)이 어긋난 상태가 유지된다.
+ * `widthEmu`/`heightEmu` 는 실효 치수 원값이다 — 방향은 이 값의 대소
+ * ([com.starpiece.docunote.domain.document.model.PageSize.isWide]) 로 파생될 뿐 별도
+ * swap 이 없다. 페이지 박스·배경([com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl])·
+ * element clip 이 전부 같은 `pageSize` 원값을 소비해 정합한다.
  * [com.starpiece.docunote.domain.document.model.EphemeralPage] 의 `pageSettings` 는 부모
  * [com.starpiece.docunote.domain.document.model.PermanentPage] 의 사본(I-EP2)이라 자연
  * 정합된다.

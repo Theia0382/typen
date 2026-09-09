@@ -1,0 +1,190 @@
+package com.starpiece.docunote.presentation.rendering
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * T21 — 이종 폭·wide 페이지가 섞인 문서에서 [ViewportManagerImpl] 의 max 폭 정책·누적·hit-test
+ * 왕복이 실효 치수로 정합함을 가드한다(renderer Spec §11.9.1/§21, P7(c) — [ViewportManagerTest]
+ * `:35` 의 "max width policy" 주장은 그 파일 안에서는 single-page 케이스만 다뤄 아직 실증되지
+ * 않았고, 본 파일이 그 실증을 진다).
+ *
+ * 리터럴은 전부 수기 산출(부록 A — Planning-01) 독립값이며, `ViewportManagerImpl` 산식을
+ * 재유도하지 않는다.
+ *
+ * # 본 파일 외
+ *
+ * 단일 페이지·동일 폭 케이스는 [ViewportManagerTest] 소관 — 본 파일은 이종 폭·wide 조합만
+ * 다룬다(중복 방지).
+ */
+@RunWith(RobolectricTestRunner::class)
+class ViewportManagerPageExtentTest : BaseTest() {
+
+    private lateinit var viewportManager: ViewportManagerImpl
+
+    private val dpi = CoordinateSystem.DEFAULT_DPI // 160f
+
+    @Before
+    fun setup() {
+        viewportManager = ViewportManagerImpl()
+    }
+
+    /**
+     * ⓐ [A5 세로, LETTER 세로] — 폭이 다른 두 세로 페이지에서 max 정책이 첫 페이지가 아니라
+     * 전 페이지의 max 를 고른다(P7(c) 실증). LETTER(1360.0px)가 A5(932.2835px)보다 넓다.
+     *
+     * 손 산출(160dpi, ÷5,715): A5 5,328,000/5,715 = 932.2835 / LETTER 7,772,400/5,715 =
+     * 1360.0(정확 — 7,772,400 = 5,715 × 1360). 첫 페이지 높이 = A5 7,560,000/5,715 =
+     * 1322.8346.
+     */
+    @Test
+    fun computeCumulativeContentWidthPx_pickMaxAcrossDissimilarWidths_notFirstPage() {
+        val document = buildDocument(
+            PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L), // A5 세로
+            PageSize(widthEmu = 7_772_400L, heightEmu = 10_058_400L) // LETTER 세로
+        )
+
+        val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
+        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(document, dpi)
+
+        assertThat(widthPx).isWithin(0.01f).of(1360.0f)
+        assertThat(firstPageHeightPx).isWithin(0.01f).of(1322.8346f)
+    }
+
+    /**
+     * ⓑ [A4 세로, A4 wide] — 누적 폭·누적 높이·`pageTopContentPx` 가 실효 치수로 정합.
+     *
+     * 손 산출(160dpi): A4 세로 7,560,000/5,715 = 1322.8346, 10,692,000/5,715 = 1870.8661 /
+     * A4 wide 10,692,000/5,715 = 1870.8661, 7,560,000/5,715 = 1322.8346. 누적 폭 =
+     * max(1322.8346, 1870.8661) = 1870.8661. 누적 높이 = 1870.8661 + 1322.8346 = 3193.7008.
+     * page2 앞 누적(`pageTopContentPx`) = page1 높이 = 1870.8661.
+     */
+    @Test
+    fun cumulativeWidthAndHeight_andPageTopContentPx_matchEffectiveDimensions() {
+        val document = buildDocument(
+            PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4 세로
+            PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // A4 wide
+        )
+
+        val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
+        val heightPx = viewportManager.computeCumulativeContentHeightPx(document, dpi)
+        val page2TopPx = viewportManager.pageTopContentPx(document, document.pages[1].id, dpi)
+
+        assertThat(widthPx).isWithin(0.01f).of(1870.8661f)
+        assertThat(heightPx).isWithin(0.01f).of(3193.7008f)
+        assertThat(page2TopPx).isNotNull()
+        assertThat(page2TopPx!!).isWithin(0.01f).of(1870.8661f)
+    }
+
+    /**
+     * ⓒ/ⓓ — 같은 [A4 세로, A4 wide] 문서에서 `contentPixelToPageLocalEMU` (scale 1, offset 0,
+     * pivot 0 — 항등 변환이라 content px == screen px 입력) 이 page2(wide) 대역에서는 X 를
+     * clamp 하지 않고, 같은 X 를 page1(세로) 대역에 넣으면 clamp 됨을 단언한다. 이어 그 결과를
+     * `pageLocalEmuToScreenPx` 로 되돌려 원 content px 를 복원함으로써(round-trip) forward·
+     * inverse 가 같은 실효 치수 기준 위에 있음을 봉인한다.
+     *
+     * 손 산출: page2 band 진입 시 localPixelY = 2500 − 1870.8661 = 629.1339,
+     * rawEmuY = 629.1339 × 5,715 ≈ 3,595,500(반올림). localPixelX = 1800 그대로,
+     * rawEmuX = 1800 × 5,715 = 10,287,000(정확) — page2 폭(10,692,000) 안이라 미clamp.
+     * 같은 X 를 page1 대역(폭 7,560,000)에 넣으면 `coerceIn(0, 7,560,000)` 으로 7,560,000 clamp.
+     */
+    @Test
+    fun contentPixelToPageLocalEMU_clampsOnlyOnNarrowerPageBand_andRoundTrips() {
+        val document = buildDocument(
+            PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4 세로 (page1)
+            PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // A4 wide (page2)
+        )
+        val page1Id = document.pages[0].id
+        val page2Id = document.pages[1].id
+        val identityState = { TransformState.IDENTITY }
+        val zeroPivot = { 0f }
+
+        val hitOnWidePage = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = 1800f,
+            contentY = 2500f,
+            dpi = dpi,
+            transformStateProvider = identityState,
+            transformOriginScreenXProvider = zeroPivot,
+            transformOriginScreenYProvider = zeroPivot
+        )
+        assertThat(hitOnWidePage).isNotNull()
+        assertThat(hitOnWidePage!!.pageId).isEqualTo(page2Id)
+        assertThat(hitOnWidePage.point.x).isEqualTo(10_287_000L)
+        assertThat(hitOnWidePage.point.y).isEqualTo(3_595_500L)
+
+        val hitOnPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = 1800f,
+            contentY = 500f,
+            dpi = dpi,
+            transformStateProvider = identityState,
+            transformOriginScreenXProvider = zeroPivot,
+            transformOriginScreenYProvider = zeroPivot
+        )
+        assertThat(hitOnPortraitPage).isNotNull()
+        assertThat(hitOnPortraitPage!!.pageId).isEqualTo(page1Id)
+        assertThat(hitOnPortraitPage.point.x).isEqualTo(7_560_000L) // clamp — X 는 page1 폭까지만.
+
+        // ⓓ round-trip — ⓒ page2 결과를 forward 로 되돌려 원 content px 복원.
+        val screen = viewportManager.pageLocalEmuToScreenPx(
+            document = document,
+            pageId = page2Id,
+            anchor = PointEMU(hitOnWidePage.point.x, hitOnWidePage.point.y),
+            dpi = dpi,
+            transformStateProvider = identityState,
+            transformOriginScreenXProvider = zeroPivot,
+            transformOriginScreenYProvider = zeroPivot
+        )
+        assertThat(screen).isNotNull()
+        assertThat(screen!!.x).isWithin(0.01f).of(1800f)
+        assertThat(screen.y).isWithin(0.01f).of(2500f)
+    }
+
+    // ==============================
+    // Helper
+    // ==============================
+
+    /**
+     * [sizes] 개수만큼 40mm 여백 PermanentPage 를 순서대로 갖는 Document 를 빌드한다
+     * ([ViewportManagerTest] 의 `buildSinglePagePortraitA4Document` 계열과 동형 — P21:
+     * 268 이 append 하는 `LayoutEngineV2Fixtures.kt` 는 건드리지 않고 본 파일 안에 지역 헬퍼로
+     * 둔다).
+     */
+    private fun buildDocument(vararg sizes: PageSize): Document {
+        val pages = sizes.map { size ->
+            val run = Run(id = RunId.generate(), text = "", format = SimpleTextFormat().toTextFormat())
+            val paragraph = Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(), runs = listOf(run))
+            val flow = TextFlow(paragraphs = listOf(paragraph))
+            PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings(pageSize = size, margins = PageMargins.DEFAULT_40MM),
+                overlays = emptyList(),
+                flow = flow,
+                ephemeralPageIds = emptyList()
+            )
+        }
+        return Document(id = DocumentId.generate(), pages = pages, metadata = null)
+    }
+}
