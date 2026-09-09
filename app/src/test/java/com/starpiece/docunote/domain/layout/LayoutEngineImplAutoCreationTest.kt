@@ -1,7 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -9,7 +8,6 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
@@ -25,7 +23,7 @@ import org.junit.Test
  * | EphemeralPage 자식 chain — pageSettings 부모 사본 | I-EP2 |
  * | EphemeralPage 자식 chain — overlays 빈 리스트 | I-EP1 |
  * | EphemeralPage 자식 chain — Document.pages 안 등장 순서 = ephemeralPageIds 순서 | I-D4 |
- * | I-LE1 단조 증가 검증 (의도적 위반 시나리오) | spec §4.4 |
+ * | 퇴화 구성 — 강제 1줄 진행으로 cascading 시작 (I-LE1 무위반) | spec §3.4 계약 |
  * | 다중 PermanentPage 처리 — 각 페이지의 자식 chain 독립 생성 | I-FP5 |
  * | layoutDocument 결과 Document 인스턴스 신규 (입력 ≠ 출력) | immutable copy-on-write |
  *
@@ -239,13 +237,14 @@ class LayoutEngineImplAutoCreationTest {
     }
 
     // ============================================================
-    // I-LE1 단조 증가 검증 (cascading 단조성)
+    // 퇴화 구성 — 강제 1줄 진행 (layout-engine Spec §3.4 계약, D9=A)
     // ============================================================
 
     @Test
-    fun `I-LE1 monotonic violation throws when viewport cannot accept any line`() {
-        // line 자체보다 height 가 작은 contentArea — viewport 가 line 1 개도 수용 못함.
-        // Auto-Creation cascading 첫 iteration 에서 (childEnd) <= (remainingStart) → 위반.
+    fun `퇴화 구성 — 첫 line 보다 작은 contentArea 에서도 강제 1줄 배치로 cascading 이 진행한다`() {
+        // line 자체보다 height 가 작은 contentArea — 정상 fit 은 불가능하지만, 강제 1줄
+        // 배치 계약(spec §3.4)이 각 paragraph 를 정확히 한 line 씩 그 paragraph 소유
+        // 페이지에 강제로 앉혀 cascading 을 진행시킨다 — throw 하지 않는다.
         val engine = newEngine(
             // line height = 100,000 EMU
             lineBreaker = MockSingleLineBreaker(singleLineHeight = 100_000)
@@ -261,10 +260,19 @@ class LayoutEngineImplAutoCreationTest {
         )
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
-        val ex = assertThrows(DomainInvariantViolation::class.java) {
-            engine.layoutDocument(doc)
-        }
-        assertThat(ex.invariantId).isEqualTo("I-LE1")
+        val result = engine.layoutDocument(doc)
+
+        // 부모: paragraph A 만 강제로 1줄 배치(fit) — boundary = (1, 0)
+        val updatedPage = result.pages[0] as PermanentPage
+        assertThat(result.pages).hasSize(2)
+        assertThat(updatedPage.ephemeralPageIds).hasSize(1)
+
+        // 자식: paragraph B 만 강제로 1줄 배치 — flowRange (1, 0) -> (2, 0)
+        val child = result.pages[1] as EphemeralPage
+        assertThat(child.flowRange.startParaIndex).isEqualTo(1)
+        assertThat(child.flowRange.startCharInPara).isEqualTo(0)
+        assertThat(child.flowRange.endParaIndex).isEqualTo(2)
+        assertThat(child.flowRange.endCharInPara).isEqualTo(0)
     }
 
     // ============================================================

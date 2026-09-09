@@ -244,16 +244,11 @@ class LayoutEngineImpl(
     /**
      * LayoutEngine Spec §3.1 — `contentArea` 산출.
      *
-     * `pageSettings.pageSize - margins` 의 직사각형을 Page-local EMU 좌표 [RectEMU] 로 반환.
-     *
-     * # Long → Int narrowing 정책
+     * `pageSettings.pageSize - margins` 의 직사각형을 Page-local EMU 좌표 [RectEMU] 로 반환한다.
      *
      * [com.starpiece.docunote.domain.document.model.PageSize] / [com.starpiece.docunote.domain.document.model.PageMargins]
-     * 의 EMU 값은 Domain Model Spec §3.10 정합으로 [Long]. [RectEMU] 는 좌표 [Int].
-     * Domain Model Spec §3.10 의 Long 도입 사유 (Custom A0+ 등 매우 큰 페이지 표현 여유) 는 일반 Page
-     * 범위 (A4 = 7,560,000 EMU, A0 = 30,243,000 EMU 미만) 에서는
-     * `Int.MAX_VALUE` (2,147,483,647) 안에 안정적으로 들어가므로 narrowing 안전하다.
-     * 매우 큰 페이지 (Custom 비표준) 는 현재 [RectEMU] 의 Int 좌표 범위로 한정된다.
+     * 의 EMU 값과 [RectEMU] 의 네 좌표는 모두 [Long] — Custom 페이지를 포함한 임의 치수를
+     * narrowing 손실 없이 그대로 전달한다.
      *
      * @param pageSettings Page 의 설정 (pageSize + margins)
      * @return contentArea (Page-local EMU)
@@ -619,9 +614,11 @@ class LayoutEngineImpl(
      * 이 위반되면 cascading 무한 루프 가능 — invariant 위반으로 즉시
      * [DomainInvariantViolation] (`invariantId = "I-LE1"`) throw.
      *
-     * 정상 케이스에서는 [computeFitRangeForViewport] 가 viewport 안에 최소 1 line 또는
-     * 1 paragraph 를 분배하여 단조 증가가 자연 보장됨. 비정상 케이스 (contentArea.height
-     * 가 line 1 개 분도 안 되거나 [ILineBreaker] 가 빈 line 을 반환하는 등) 에서만 위반 가능.
+     * [computeFitRangeForViewport] 는 contentArea 가 첫 line 조차 못 담는 퇴화 구성에서도
+     * 시작 위치의 첫 line 을 강제로 배치해 진행을 보장한다 (layout-engine Spec §3.4 "퇴화
+     * 구성 — 강제 1줄 배치" 계약). 이 검증은 그 보장이 깨지는 경우 — [ILineBreaker] 가
+     * 진행 없는 line (`endCharOffset` 이 시작 위치와 동일) 을 반환하는 결함 상황 — 만을
+     * 막는 방어선으로 남는다.
      *
      * # I-FP5 흐름 격리 (spec §6.4)
      *
@@ -1050,10 +1047,18 @@ class LayoutEngineImpl(
             }
 
             if (lastFitLineIdx < 0) {
-                // 첫 line 조차 viewport 에 안 들어감 → 현재 위치 그대로 반환 (paragraph
-                // 자체가 시작도 못 한 상태). I-LE1 단조 증가는 호출자 ([autoCreateForPermanentPage])
-                // 가 검증 — 여기서는 invariant 위반 책임 없음, 단순히 진행 안 함을 표현.
-                return Pair(paraIndex, charInParaCursor)
+                if (paraIndex == startPara && charInParaCursor == startChar) {
+                    // 퇴화 구성 — 페이지가 첫 line 조차 못 담아도 한 줄은 강제로 놓는다
+                    // (폭 축 AndroidLineBreaker 의 강제 1문자 배치와 대칭 — layout-engine
+                    // Spec §3.4 "퇴화 구성 — 강제 1줄 배치" 계약). 진행이 보장되므로 I-LE1 은
+                    // breaker 가 진행 없는 line 을 낼 때만 남는 방어선이다.
+                    lastFitLineIdx = startLineIdx
+                    accumulatedHeight += lines[startLineIdx].lineHeight
+                } else {
+                    // 이 viewport 에 이미 다른 paragraph/line 이 놓여 있으면 강제하지 않고
+                    // 현재 위치 그대로 반환 — 현행대로 다음 페이지로 넘긴다.
+                    return Pair(paraIndex, charInParaCursor)
+                }
             }
 
             // paragraph 안 마지막 fit line 의 endCharOffset = paragraph-안 char offset (exclusive)

@@ -22,31 +22,30 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
 
 /**
- * LayoutEngineImpl — **퇴화 구성(degenerate configuration)** 의 명문화된 한계 거동 고정 가드.
+ * LayoutEngineImpl — **퇴화 구성(degenerate configuration)** 의 강제 1줄 배치 계약 고정 가드.
  *
- * # 알려진 한계 고정 가드 — layout-engine Spec §3.4
+ * # 강제 1줄 배치 계약 — layout-engine Spec §3.4
  *
- * `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성(퇴화 구성)은
- * layout-engine Spec §3.4 "알려진 한계 — 퇴화 구성 (미지원)" 이 **미지원 구성으로 명문 규정**한다
- * — `computeFitRange` 의 `Pair(0, 0)` 정규화(산식 확장)도 여백·폰트 하한 강제(상류 차단)도
- * 계약에 포함되지 않는다. 본 파일은 그 명문화된 거동을 리터럴로 고정한다 — **수리 가드가
- * 아니다**. 이 assertion 이 실패하면 거동이 (의도적으로든 회귀로든) 바뀐 것이며, 그 경우
- * layout-engine Spec §3.4 개정과 함께 본 테스트도 의도적으로 갱신해야 한다.
+ * `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성(퇴화 구성)에서도
+ * layout-engine Spec §3.4 "퇴화 구성 — 강제 1줄 배치" 는 첫 line 을 강제로 배치해 진행을
+ * 보장한다 — 폭 축 `AndroidLineBreaker` 의 강제 1문자 배치와 대칭인 계약이다. 본 파일은 그
+ * 계약을 리터럴로 고정한다. 이 assertion 이 실패하면 거동이 (의도적으로든 회귀로든) 바뀐
+ * 것이며, 그 경우 layout-engine Spec §3.4 개정과 함께 본 테스트도 의도적으로 갱신해야 한다.
  *
  * # 검증 항목 (Spec §3.4 표 1행 / 3행)
  *
  * `hitTestText` 를 contentArea 안 좌표로 호출하면 (a) `ensurePageBoundaryMetric` 경유로
- * `computeFitRange` 의 `Pair(0, 0)` 이 Tier 3 캐시([getBoundaryMetric])에 관측되고, (b) 슬라이스의
- * 가시 line 이 0 이라 클램프 대상 자체가 없어 결과가 `null` 임을 동시에 단언한다 — 두 거동은
- * 같은 `ensurePageBoundaryMetric` 산출을 공유하는 단일 관측이다.
+ * `computeFitRange` 가 강제 배치된 첫 line 을 통째 fit 으로 산출해 `Pair(1, 0)` 이
+ * Tier 3 캐시([getBoundaryMetric])에 관측되고, (b) 그 강제 line 이 슬라이스의 유일한 가시
+ * line 이라 그 line 으로 클램프되어 결과가 non-null 임을 동시에 단언한다 — 두 거동은 같은
+ * `ensurePageBoundaryMetric` 산출을 공유하는 단일 관측이다.
  *
  * # 자동 생성 cascading 은 본 파일 영역 외
  *
- * `layoutDocument`(→ `autoCreateForPermanentPage`) 는 이 fixture 에서 I-LE1(단조 증가) 위반으로
- * `DomainInvariantViolation` 을 던진다 — cascading 시작 위치와 viewport 산출 결과가 모두
- * `(0, 0)` 이라 진행이 없기 때문이다. 이는 §4 자동 생성(책임 B)의 별도 거동이며, 본 파일은
- * §3.4 boundary 검출(책임 A) 단독 관측만 다룬다 — `hitTestText` 는 `computeFitRange` 만 경유하고
- * cascading 루프를 거치지 않으므로 이 예외 경로에 걸리지 않는다.
+ * `layoutDocument`(→ `autoCreateForPermanentPage`) 는 이 fixture 에서 강제 배치된 첫 line 이
+ * paragraph 전체(단일 line)를 통째로 덮어 `lastFitParaIndex == flow.paragraphs.size` 가
+ * 성립하므로 EphemeralPage 0 개로 정상 완료한다 — I-LE1 위반이 아니다. 이는 §4 자동 생성
+ * (책임 B)의 별도 거동이며, 본 파일은 §3.4 boundary 검출(책임 A) 단독 관측만 다룬다.
  *
  * # fixture
  *
@@ -85,7 +84,7 @@ class LayoutEngineImplDegenerateContentAreaTest {
     )
 
     @Test
-    fun `퇴화 구성 고정 — computeFitRange Pair(0,0) 과 hitTestText null (layout-engine Spec 3-4 알려진 한계)`() {
+    fun `퇴화 구성 고정 — computeFitRange Pair(1,0) 강제 배치와 hitTestText non-null (layout-engine Spec 3-4 강제 1줄 배치)`() {
         val engine = newEngine()
         val page = PermanentPage(
             id = PageId.generate(),
@@ -100,13 +99,15 @@ class LayoutEngineImplDegenerateContentAreaTest {
         val hitPointInContentArea = PointEMU(x = 0, y = 15_000)
         val result = engine.hitTestText(document, page.id, hitPointInContentArea)
 
-        assertThat(result).isNull()
+        // 강제 배치된 "Hello" line 으로 클램프되어 non-null.
+        assertThat(result).isNotNull()
 
         // hitTestText 가 내부에서 ensurePageBoundaryMetric → computeFitRange 를 이미 구동했으므로
         // Tier 3 캐시에서 그 산출 결과를 직접 관측한다 (computeFitRange 자체는 private).
+        // 강제 1줄 배치가 paragraph 전체(단일 line)를 통째로 덮어 boundary = (1, 0).
         val metric = engine.getBoundaryMetric(page.id)
         assertThat(metric).isNotNull()
-        assertThat(metric!!.lastFitParaIndex).isEqualTo(0)
+        assertThat(metric!!.lastFitParaIndex).isEqualTo(1)
         assertThat(metric.lastFitCharInPara).isEqualTo(0)
     }
 }
