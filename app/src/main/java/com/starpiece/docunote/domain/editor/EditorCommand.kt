@@ -469,7 +469,7 @@ sealed interface EditorCommand {
      *   TextFlow + 자식 EphemeralPage chain) 으로 한정. 다른 PermanentPage 영향 0.
      *
      * @property pageId 적용 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp 로 처리.
-     * @property pageSettings 적용할 [PageSettings] (pageSize / margins / orientation).
+     * @property pageSettings 적용할 [PageSettings] (pageSize / margins).
      */
     data class ApplyPageSettings(
         val pageId: PageId,

@@ -40,13 +40,13 @@ interface DocumentRepository {
     /**
      * 새 문서 생성
      *
-     * 기본 구조(Document → Section → Paragraph → Run)를 가진
+     * 기본 구조(Document → Page → Paragraph → Run)를 가진
      * 빈 문서를 생성합니다.
      *
      * 생성된 문서 구조:
      * ```
      * Document (id: auto-generated)
-     * └── Section (id: auto-generated, pageSettings: A4 기본값)
+     * └── Page (id: auto-generated, pageSettings: A4 기본값)
      *     └── Paragraph (id: auto-generated, format: 기본값)
      *         └── Run (id: auto-generated, text: "", format: 기본값)
      * ```

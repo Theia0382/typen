@@ -1131,8 +1131,9 @@ fun EditorCanvas(
             // origin 에 정합 → 이 노드의 root-space rect 가 곧 첫 페이지의 화면 rect 다 (좌표 변환 0).
             //
             // span (0,0)~(firstPageW, firstPageH):
-            //   width  = cumulativeContentWidthPx — 단일 컬럼 모델상 첫 페이지 폭 == cumulative 폭,
-            //            centered offsetX 의 contentWidth source 와 동일 (가로 정중앙 cross-check).
+            //   width  = cumulativeContentWidthPx — 전 page 의 max 폭(renderer §11.9.1). 페이지별
+            //            폭이 다르면 이 노드는 가장 넓은 page 의 폭을 잰다. centered offsetX 의
+            //            contentWidth source 와 동일 (가로 정중앙 cross-check).
             //   height = firstPageContentHeightPx — computeFirstPageContentHeightPx (= centered
             //            pageHeightPx 동일 source) (세로 정중앙 cross-check).
             //

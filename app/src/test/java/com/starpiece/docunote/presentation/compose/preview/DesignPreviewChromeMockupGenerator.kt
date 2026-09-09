@@ -2624,7 +2624,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
             c.dropdown(this, "A4 (210 x 297 mm)")
             c.divider(this)
             c.label(this, "방향")
-            // 신규 문서 기본 PageSettings.orientation = Portrait("세로") — PageSettings.kt:58,83-87
+            // 신규 문서 기본 PageSettings.pageSize = PageSize.A4("세로") — PageSize.isWide 파생이 false
             c.segmented(
                 this,
                 listOf(
