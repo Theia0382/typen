@@ -71,7 +71,7 @@ class EditorViewModelVerticalGoalTest {
         editorEngine = mockk(relaxed = false)
         every { editorEngine.canUndo } returns false
         every { editorEngine.canRedo } returns false
-        every { editorEngine.queryCaretScreenPosition(any(), any()) } returns null
+        every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
 
         initialDocument = Document.createEmpty()
         val firstPage = initialDocument.pages.first() as PermanentPage

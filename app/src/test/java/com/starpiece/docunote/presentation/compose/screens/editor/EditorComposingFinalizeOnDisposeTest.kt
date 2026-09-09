@@ -79,7 +79,7 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
         editorEngine = mockk(relaxed = false)
         every { editorEngine.canUndo } returns false
         every { editorEngine.canRedo } returns false
-        every { editorEngine.queryCaretScreenPosition(any(), any()) } returns null
+        every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
         every { editorEngine.isUndoGroupActive } answers { undoGroupActive }
         every { editorEngine.beginUndoGroup() } answers { undoGroupActive = true }
         every { editorEngine.commitUndoGroup() } answers { undoGroupActive = false }

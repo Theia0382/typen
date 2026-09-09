@@ -27,7 +27,6 @@ import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -120,9 +119,9 @@ class EditorViewModelTest {
  justRun { editorEngine.rebindLayoutEngine(any()) }
  layoutEngine = mockk()
  // isCurrentPageContentEmpty(D1/D2 파생 상태) 초기화가 VM 생성 시점에 동기 호출 —
- // relaxed=false mock 에 기본 stub 을 둔다. queryCaretScreenPosition 결과가 필요한
+ // relaxed=false mock 에 기본 stub 을 둔다. resolveDisplayPageId 결과가 필요한
  // 개별 테스트(T23)는 이 stub 을 override 한다.
- every { editorEngine.queryCaretScreenPosition(any(), any()) } returns null
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
  initialDocument = Document.createEmpty()
 
  val firstPage = initialDocument.pages.first() as PermanentPage
@@ -2236,9 +2235,9 @@ class EditorViewModelTest {
  }
 
  /**
- * [EditorViewModel.isCurrentPageContentEmpty] — UDQ-2=C 확인 다이얼로그 게이팅 상태.
+ * [EditorViewModel.isCurrentPageContentEmpty] — 페이지 삭제 확인 다이얼로그 게이팅 상태.
  *
- * VM 의 몫은 **표시 페이지 해상**([EditorEngine.queryCaretScreenPosition])과 도메인 술어
+ * VM 의 몫은 **선택 인지 표시 페이지 해상**([EditorEngine.resolveDisplayPageId])과 도메인 술어
  * [com.starpiece.docunote.domain.document.isPageContentEmpty] 위임뿐이므로, 본 가드는 그
  * 배선(해상 성공 → 도메인 판정 반영 / 해상 실패 → 보수적 false)을 봉인한다. 판정 규칙
  * 자체의 갈래(빈 PermanentPage / overlay 보유 / EphemeralPage / 미존재)는
@@ -2265,7 +2264,7 @@ class EditorViewModelTest {
  )
 
  // 표시 페이지 = 빈 PermanentPage → true (다이얼로그 없이 즉시 삭제).
- every { editorEngine.queryCaretScreenPosition(any(), any()) } returns caretPositionOn(emptyPage.id)
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns emptyPage.id
  viewModel.setDocument(doc, emptyPageCursor, Selection.collapsed(emptyPageCursor))
  assertTrue(
  "빈 PermanentPage 가 표시 페이지면 파괴될 콘텐츠가 없다",
@@ -2277,12 +2276,44 @@ class EditorViewModelTest {
  paragraphId = textPage.flow.paragraphs.first().id,
  charOffset = 0
  )
- every { editorEngine.queryCaretScreenPosition(any(), any()) } returns caretPositionOn(textPage.id)
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns textPage.id
  viewModel.setDocument(doc, textPageCursor, Selection.collapsed(textPageCursor))
  assertFalse(
  "텍스트를 보유한 표시 페이지는 확인 다이얼로그 대상",
  viewModel.isCurrentPageContentEmpty.value
  )
+ }
+
+ /**
+ * [EditorViewModel.isCurrentPageContentEmpty] — 비-collapsed 선택에서는 [selection] 이
+ * [EditorEngine.resolveDisplayPageId] 의 실 인자로 전달됨을 검증한다(D16=A — 게이팅이 커서
+ * 단독이 아니라 selection 을 함께 합성한다).
+ */
+ @Test
+ fun `isCurrentPageContentEmpty — 비-collapsed 선택이면 resolveDisplayPageId 에 selection 도 전달한다`() =
+ runTest {
+ val emptyPage = buildPermanentPage("")
+ val textPage = buildPermanentPage("hello")
+ val doc = Document(
+ id = DocumentId.generate(),
+ pages = listOf(emptyPage, textPage),
+ metadata = null
+ )
+ val anchorCursor = Cursor(paragraphId = emptyPage.flow.paragraphs.first().id, charOffset = 0)
+ val focusCursor = Cursor(paragraphId = textPage.flow.paragraphs.first().id, charOffset = 0)
+ val nonCollapsedSelection = Selection(anchor = anchorCursor, focus = focusCursor)
+
+ every {
+ editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection)
+ } returns emptyPage.id
+
+ viewModel.setDocument(doc, focusCursor, nonCollapsedSelection)
+
+ assertTrue(
+ "anchor(정렬 start) 표시 페이지가 빈 페이지면 focus 커서가 다른 페이지여도 콘텐츠 없음",
+ viewModel.isCurrentPageContentEmpty.value
+ )
+ verify { editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection) }
  }
 
  /**
@@ -2335,16 +2366,6 @@ class EditorViewModelTest {
  * 단일 Paragraph 시퀀스(각 [text] 가 1 개 Run 인 Paragraph)를 보유한 [PermanentPage] fixture.
  * [ephemeralPageIds] 를 명시할 수 있어 owner-자식 관계를 갖는 페이지 구성에 재사용된다.
  */
- /**
- * [EditorEngine.queryCaretScreenPosition] stub 용 최소 [CaretPosition] — 판정에 쓰이는 것은
- * [CaretPosition.pageId] 뿐이라 rect / baseline 은 임의 유효값이다.
- */
- private fun caretPositionOn(pageId: PageId): CaretPosition = CaretPosition(
- pageId = pageId,
- rect = RectEMU(0L, 0L, 100L, 100L),
- baselineOffsetEmu = 80L
- )
-
  private fun buildPermanentPage(
  vararg texts: String,
  ephemeralPageIds: List<PageId> = emptyList()

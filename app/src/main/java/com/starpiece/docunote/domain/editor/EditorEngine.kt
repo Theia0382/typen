@@ -306,4 +306,9 @@ interface EditorEngine {
      * 같은 근거).
      */
     fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean = false
+
+    /**
+     * 선택 인지 표시 페이지(§8.7.1·§24.8) — default null 은 fake 호환(해상 실패 취급).
+     */
+    fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? = null
 }

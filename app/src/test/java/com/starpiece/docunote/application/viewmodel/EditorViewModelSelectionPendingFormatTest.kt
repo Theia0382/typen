@@ -88,7 +88,7 @@ class EditorViewModelSelectionPendingFormatTest {
         editorEngine = mockk(relaxed = false)
         every { editorEngine.canUndo } returns false
         every { editorEngine.canRedo } returns false
-        every { editorEngine.queryCaretScreenPosition(any(), any()) } returns null
+        every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
 
         viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document)
         // EditorViewModel 초기 cursor 는 document 첫 paragraph 시작(offset 0) — Run 경계로

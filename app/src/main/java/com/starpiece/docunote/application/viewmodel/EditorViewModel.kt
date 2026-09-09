@@ -93,7 +93,7 @@ data class CurrentPageSettings(
  * 7. [canUndo] — Undo 가능 여부 ([EditorEngine] UndoStack 가용 상태 sampling, UI 버튼 source)
  * 8. [canRedo] — Redo 가능 여부 ([EditorEngine] RedoStack 가용 상태 sampling, UI 버튼 source)
  * 9. [canDeleteCurrentPage] — [document] 파생, 페이지 삭제 버튼 enabled
- * 10. [isCurrentPageContentEmpty] — [document] / [cursor] 파생, 삭제 확인 다이얼로그 게이팅
+ * 10. [isCurrentPageContentEmpty] — [document] / [cursor] / [selection] 파생, 삭제 확인 다이얼로그 게이팅
  * 11. [currentPageSettings] — [document] / [cursor] 파생, 커서 소유 PermanentPage 의
  *    [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base · 여백 프리셋 재-seed 의 SSoT)
  *
@@ -461,10 +461,9 @@ class EditorViewModel(
  * [isCurrentPageContentEmpty] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를
  * 공유한다.
  *
- * 본 ViewModel 의 몫은 **표시 페이지 해상**뿐이다 —
- * [EditorEngine.queryCaretScreenPosition] 의 `CaretPosition.pageId`
- * (`EditorCommand.DeletePage` 의 대상 해상과 동일 권위, ADR-0031 / editor Spec §8.7)로
- * 표시 페이지를 얻고, "파괴될 콘텐츠가 있는가" 라는 술어 자체는 도메인 단일 정의
+ * 본 ViewModel 의 몫은 **선택 인지 표시 페이지 해상**뿐이다 —
+ * [EditorEngine.resolveDisplayPageId] 로 표시 페이지를 얻고(§8.7.1·§24.8 과 같은 합성 지점,
+ * ADR-0031 / editor Spec §8.7), "파괴될 콘텐츠가 있는가" 라는 술어 자체는 도메인 단일 정의
  * [com.starpiece.docunote.domain.document.isPageContentEmpty] 에 위임한다 (판정 규칙은 그
  * KDoc 이 소유 — `canDeletePage()` 위임과 동형).
  *
@@ -472,14 +471,14 @@ class EditorViewModel(
  * 보수적으로 판정한다 — 파괴 연산 UX 안전망의 기본값이며, 도메인 술어가 미존재 pageId 에
  * 대해 false 를 반환하는 것과 같은 방향이다.
  */
- private fun computeIsCurrentPageContentEmpty(doc: Document, cur: Cursor): Boolean {
- val displayPageId = editorEngine.queryCaretScreenPosition(doc, cur)?.pageId ?: return false
+ private fun computeIsCurrentPageContentEmpty(doc: Document, cur: Cursor, sel: Selection): Boolean {
+ val displayPageId = editorEngine.resolveDisplayPageId(doc, cur, sel) ?: return false
  return doc.isPageContentEmpty(displayPageId)
  }
 
  /**
- * 커서의 표시 페이지에 삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays)가 없는지 —
- * 페이지 삭제 확인 다이얼로그 게이팅 상태 (UDQ-2=C 조건부 확인).
+ * 선택 인지 표시 페이지에 삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays)가 없는지 —
+ * 페이지 삭제 확인 다이얼로그 게이팅 상태.
  *
  * true 면 "빈 페이지" 로 판정되어 확인 다이얼로그 없이 [deleteCurrentPage] 를 즉시
  * 호출할 수 있고, false 면 파괴될 콘텐츠가 있어 확인 다이얼로그를 거쳐야 한다. 다이얼로그
@@ -489,11 +488,11 @@ class EditorViewModel(
  * @see deleteCurrentPage
  */
  val isCurrentPageContentEmpty: StateFlow<Boolean> =
- combine(document, cursor, ::computeIsCurrentPageContentEmpty)
+ combine(document, cursor, selection, ::computeIsCurrentPageContentEmpty)
  .stateIn(
  viewModelScope,
  SharingStarted.Eagerly,
- computeIsCurrentPageContentEmpty(initialDocument, initialCursor)
+ computeIsCurrentPageContentEmpty(initialDocument, initialCursor, initialSelection)
  )
 
  // ========================================
@@ -893,8 +892,8 @@ class EditorViewModel(
  * [EditorEngine.rebindLayoutEngine] 호출이 [setDocument] 보다 **먼저** 온다 — 순서를
  * 바꿀 수 없는 구조로 고정한다. `setDocument` 의 `_document.value` 갱신은
  * `isCurrentPageContentEmpty` 의 `combine` 수집(`viewModelScope`, `Main.immediate`)을 같은
- * 스레드에서 재개시킬 수 있어, 그 수집이 재개하는 동안 `queryCaretScreenPosition(신문서,
- * 커서)` 가 설치 도중 실행된다. 재바인딩이 먼저면 그 질의는 신세대 엔진 × 신세대 각인
+ * 스레드에서 재개시킬 수 있어, 그 수집이 재개하는 동안 `resolveDisplayPageId(신문서,
+ * 커서, 선택)` 가 설치 도중 실행된다. 재바인딩이 먼저면 그 질의는 신세대 엔진 × 신세대 각인
  * 문서로 자기정합이고, 뒤면 구세대 엔진이 신세대 각인 문서를 한 번 보게 된다(격자가 발산한
  * 상태라면 좌표 해상이 실패해 `EMPTY` fail-loud 에 도달할 수 있다).
  *
@@ -933,8 +932,8 @@ class EditorViewModel(
  /**
  * 현재 [selection] 이 가리키는 텍스트를 평문으로 추출 — 복사 액션의 소스.
  *
- * 읽기 전용 질의다 ([computeIsCurrentPageContentEmpty] 가 [EditorEngine.queryCaretScreenPosition]
- * 을 부르는 것과 같은 급 — Document/Cursor/Selection 어느 것도 갱신하지 않는다).
+ * 읽기 전용 질의다 ([computeIsCurrentPageContentEmpty] 가 [EditorEngine.resolveDisplayPageId]
+ * 를 부르는 것과 같은 급 — Document/Cursor/Selection 어느 것도 갱신하지 않는다).
  * `selection.isCollapsed` 면 빈 문자열.
  *
  * editor Spec §13.5(Inbound) / §24.2(선택 텍스트 추출).

@@ -906,18 +906,24 @@ class EditorEngineImpl(
     }
 
     /**
+     * editor Spec §8.7.1 · §24.8 — 선택 인지 표시 페이지. collapsed 면 커서, 아니면 Document 순서
+     * 시작점([PageTextSelection.anchorPoint])의 표시 페이지를 [LayoutEngine.resolveCaretPosition] 으로
+     * 해상한다. 전체 선택·페이지 삭제·삭제 확인 게이팅이 공유하는 유일 합성 지점이다.
+     */
+    override fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? {
+        val point = PageTextSelection.anchorPoint(document, cursor, selection)
+        return layoutEngine.resolveCaretPosition(document, point.paragraphId, point.charOffset)?.pageId
+    }
+
+    /**
      * editor Spec §24.8 — anchor point(collapsed 면 [cursor], 아니면 정렬 start)의 표시 페이지
      * 텍스트 범위. 해상 실패 · 텍스트 없음이면 `null`.
      *
      * [executeSelectPageText] 와 [canSelectPageText] 의 유일 합성 지점이다 — 같은 합성을 다른
      * 곳에서 다시 조립하지 않는다.
      */
-    private fun resolvePageTextRange(document: Document, cursor: Cursor, selection: Selection): Selection? {
-        val point = PageTextSelection.anchorPoint(document, cursor, selection)
-        val pageId = layoutEngine.resolveCaretPosition(document, point.paragraphId, point.charOffset)?.pageId
-            ?: return null
-        return PageTextSelection.rangeOf(document, pageId)
-    }
+    private fun resolvePageTextRange(document: Document, cursor: Cursor, selection: Selection): Selection? =
+        resolveDisplayPageId(document, cursor, selection)?.let { PageTextSelection.rangeOf(document, it) }
 
     /**
      * editor Spec §24.8 — 표시 페이지 텍스트 전체 선택 본문.
@@ -3790,18 +3796,18 @@ class EditorEngineImpl(
      *
      * # 대상 해상 (owner 폴백 없음)
      *
-     * 대상은 [cursor] 의 **표시 페이지**다 — [LayoutEngine.resolveCaretPosition] 이 산출하는
-     * [CaretPosition.pageId] 를 그대로 따른다. [findOwningPermanentPage] 로의 owner 정규화
-     * 폴백은 없다 — 커서가 EphemeralPage 밴드 안에 있으면 그 EphemeralPage 자체가 대상이며
+     * 대상은 [selection] 이 접혀 있으면 [cursor], 아니면 Document 순서 시작점([PageTextSelection.anchorPoint])
+     * 의 **표시 페이지**다 — [resolveDisplayPageId] 로 해상한다. [findOwningPermanentPage] 로의 owner
+     * 정규화 폴백은 없다 — 대상이 EphemeralPage 밴드 안이면 그 EphemeralPage 자체가 대상이며
      * owner PermanentPage 로 대체되지 않는다 (owner 로 대체하면 파괴 범위가 무음으로 확대된다).
-     * [LayoutEngine.resolveCaretPosition] 이 null 이면 (paragraph 가 모델에서 제거된 경우 등)
+     * [resolveDisplayPageId] 가 null 이면 (paragraph 가 모델에서 제거된 경우 등)
      * [ExecutionOutcome.NoOp] 로 즉시 종료한다.
      *
      * fit 경계 offset (= owner 의 첫 자식 EphemeralPage 의 `flowRange.start` 와 동일 tuple) 에
-     * 커서가 있는 경우도 별도 정규화 없이 [LayoutEngine.resolveCaretPosition] 의 산출을 그대로
+     * 대상이 있는 경우도 별도 정규화 없이 [LayoutEngine.resolveCaretPosition] 의 산출을 그대로
      * 따른다 — 경계는 후행 (자식) 페이지로 자연 해상된다 (`LayoutEngineImpl` 의 paragraph
-     * 위치 판정이 경계 charOffset 자체는 owner fit 에 포함하지 않으므로 — 캐럿이 그려지는
-     * 곳이 삭제되는 곳이다).
+     * 위치 판정이 경계 charOffset 자체는 owner fit 에 포함하지 않으므로 — collapsed 선택에서는
+     * 캐럿이 그려지는 곳이 삭제되는 곳이다).
      *
      * # 마지막 페이지 가드 (D1(d))
      *
@@ -3841,16 +3847,13 @@ class EditorEngineImpl(
         cursor: Cursor,
         selection: Selection
     ): EditorResult {
-        val caretPosition = layoutEngine.resolveCaretPosition(
-            document = document,
-            paragraphId = cursor.paragraphId,
-            charOffset = cursor.charOffset
-        ) ?: return EditorResult(
-            document = document,
-            cursor = cursor,
-            selection = selection,
-            outcome = ExecutionOutcome.NoOp("DeletePage target unresolvable")
-        )
+        val targetPageId = resolveDisplayPageId(document, cursor, selection)
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("DeletePage target unresolvable")
+            )
 
         if (!document.canDeletePage()) {
             return EditorResult(
@@ -3861,7 +3864,7 @@ class EditorEngineImpl(
             )
         }
 
-        val displayPage = document.findPage(caretPosition.pageId)
+        val displayPage = document.findPage(targetPageId)
             ?: return EditorResult(
                 document = document,
                 cursor = cursor,
