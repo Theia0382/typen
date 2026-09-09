@@ -7,7 +7,9 @@ import kotlinx.serialization.json.Json
 import org.junit.Test
 
 /**
- * [PageSettings] wire 마이그레이션 단위 테스트(T5~T8) — 구세대(wire 2.6 이하) `orientation`
+ * [PageSettings] wire 마이그레이션 단위 테스트(T5~T8 + followup 회귀 가드 1건 — 전치 전
+ * heightEmu 기준 I-P2 위반이 하드 실패가 아니라 전치 후 `clampedTo` 로 흡수됨을 재는
+ * 케이스) — 구세대(wire 2.6 이하) `orientation`
  * 키를 흡수해 실효 치수로 정규화하는 [PageSettingsSerializer]/[PageSettings.fromWire] 를
  * 컨테이너(sealed [Page]) 경로로 봉인한다.
  *

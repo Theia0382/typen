@@ -373,15 +373,25 @@ class LayoutTabPageSizeInputTest : BaseTest() {
      * 입력 필터가 실제로 허용하는 유일한 비수치 값인 빈 문자열을 커밋한다 — `widthText` 가
      * committed 값의 표시 문자열과 달라 P28 gate 를 통과하고, `parseMmToEmu` 가 빈 문자열을
      * `toFloatOrNull() == null` 로 판정해 `fallbackEmu`(직전 committed 값)를 반환한다.
-     * `next`(재조립된 `PageSize`)가 직전 committed 값과 완전히 동일해 raw 채널은 발화하되
-     * `LayoutTab` 의 `withPageSize` 단일 관문 앞 값-무변동 guard 가 dispatch 를 흡수하고,
-     * 필드 표시는 직전 committed 값("210")으로 되돌아간다 — `parseMmToEmu` fallback 축을
-     * 실제로 재는 케이스는 이것 하나다.
+     * `next`(재조립된 `PageSize`)가 직전 committed 값과 완전히 동일하므로 `LayoutTab` 은
+     * raw 채널(`onPageSettingsChanged`)을 값-무변동인 채로 1회 발화한다 — `withPageSize`
+     * 호출부(`LayoutTab.kt` `PageSizeInputFields` 의 `onPageSizeChanged`)에는 guard 가
+     * 없다. 흡수는 `withPageSize` **하류** 의 값-무변동 guard 가 한다: 프로덕션은
+     * `EditorViewModel.applyPageSettingsToCurrentPage` 의 `newPageSettings ==
+     * owner.pageSettings` 조기 반환이고, 본 하네스는 `onDispatched` 앞 `newSettings !=
+     * settings` 비교가 그 자리를 모사한다. 필드 표시는 직전 committed 값("210")으로
+     * 되돌아간다 — `parseMmToEmu` fallback 축을 실제로 재는 케이스는 이것 하나다.
      */
     @Test
     fun `T33 blank width commit falls back to the prior committed value via parseMmToEmu and dispatches nothing`() {
+        val seed = PageSettings()
+        val raw = mutableListOf<PageSettings>()
         val dispatched = mutableListOf<PageSettings>()
-        hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
+        hostLayoutTab(
+            seed,
+            seedPreset = PageSizePreset.CUSTOM,
+            onRawInvoked = { raw += it }
+        ) { dispatched += it }
 
         composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("")
         composeRule.waitForIdle()
@@ -389,8 +399,15 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertWithMessage(
+            "빈 문자열 폭 commit 이 raw 채널을 1회 발화시키지 않았다 — P28 gate 를 통과해 " +
+                "fallback 경로를 탄 뒤 값-무변동인 채로 발화해야 한다 — 실제 raw=$raw"
+        )
+            .that(raw)
+            .containsExactly(seed)
+        assertWithMessage(
             "빈 문자열 폭 commit 이 dispatch 를 발생시켰다 — parseMmToEmu fallback 이 직전 " +
-                "committed 값으로 복귀해 값-무변동이어야 한다 — 실제 dispatch 건수=" +
+                "committed 값으로 복귀해 값-무변동이어야 하고, withPageSize 하류의 " +
+                "값-무변동 guard 가 이를 흡수해야 한다 — 실제 dispatch 건수=" +
                 "${dispatched.size}"
         )
             .that(dispatched)
