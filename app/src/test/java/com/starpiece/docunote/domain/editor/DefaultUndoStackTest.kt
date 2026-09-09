@@ -22,6 +22,8 @@ import org.junit.Test
  * - **LIFO order** : push A → push B → undo = B → undo = A 순서 검증.
  * - **group** : beginGroup / commitGroup / cancelGroup / 자동 commit / 이중 beginGroup.
  * - **debounce** : time-based buffer window 내 연속 push skip + non-bufferable 중단.
+ * - **T46** : `push` 의 `chainable` 축(barrier-after) — 흡수 허용 / 차단 / 기본값 등가 /
+ *   skip 갈래의 부기 보존 / `commitGroup` 의 barrier-after 확정이 group 을 관통하지 않음.
  */
 class DefaultUndoStackTest {
 
@@ -601,39 +603,157 @@ class DefaultUndoStackTest {
     }
 
     // =================================================================================
-    // Group + Debounce 통합 — beginGroup 이 debounce 상태를 초기화하지는 않지만 group 로직 우선
+    // T46 — push 의 chainable 축(barrier-after, D12=B) — DefaultUndoStack 단위 검증
+    // =================================================================================
+
+    /**
+     * `bufferable=false, chainable=true` (선택 대체가 남기는 barrier-before 만·barrier-after
+     * 없음 형태) 는 window 안의 후속 bufferable push 를 흡수한다.
+     */
+    @Test
+    fun `T46 chainable true should let a subsequent bufferable push absorb into this entry`() {
+        val snapshotA = makeSnapshot("A-replacement")
+        val snapshotB = makeSnapshot("B-typing")
+
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = false, chainable = true)
+
+        currentTimeMs = 1300L // window 안.
+        stack.push(snapshotB, bufferable = true)
+
+        // 1 entry — B 가 A 의 entry 로 흡수.
+        assertSame("undo should return A (B absorbed into A's entry)", snapshotA, stack.undo(dummySnapshot))
+        assertFalse("no more entries", stack.canUndo)
+    }
+
+    /**
+     * `bufferable=false, chainable=false` (barrier-before + barrier-after 모두) 는 window
+     * 안이어도 후속 push 를 별도 entry 로 남긴다 — 종전 단일 축의 `bufferable=false` 거동과
+     * 동일.
+     */
+    @Test
+    fun `T46 chainable false should keep a subsequent bufferable push as a separate entry`() {
+        val snapshotA = makeSnapshot("A-format")
+        val snapshotB = makeSnapshot("B-typing")
+
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = false, chainable = false)
+
+        currentTimeMs = 1300L // window 안이지만 A 가 사슬을 끊었다.
+        stack.push(snapshotB, bufferable = true)
+
+        assertSame("undo should return B (separate entry)", snapshotB, stack.undo(dummySnapshot))
+        assertSame("undo should return A", snapshotA, stack.undo(dummySnapshot))
+        assertFalse("no more entries", stack.canUndo)
+    }
+
+    /**
+     * 기본값 `chainable = bufferable` 은 종전 단일 축 의미와 정확히 같다 — 명명 인자를 주지
+     * 않은 기존 호출부가 전부 무변경으로 남는 이유.
+     */
+    @Test
+    fun `T46 default chainable parameter should equal the bufferable axis`() {
+        val snapshotA = makeSnapshot("A")
+        val snapshotB = makeSnapshot("B")
+
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = true) // chainable 기본값 = true.
+
+        currentTimeMs = 1300L
+        stack.push(snapshotB, bufferable = true)
+
+        // A 의 chainable=true(기본값) 이므로 B 가 흡수된다.
+        assertSame("undo should return A (default chainable absorbs B)", snapshotA, stack.undo(dummySnapshot))
+        assertFalse(stack.canUndo)
+    }
+
+    /**
+     * skip 갈래(흡수된 push)는 `lastPushChainable` 을 갱신하지 않는다 — 흡수된 push 는 entry
+     * 를 만들지 않으므로 직전 entry 의 chainable 이 그대로 유효해야 한다.
+     */
+    @Test
+    fun `T46 an absorbed push must not overwrite the chainable bookkeeping`() {
+        val snapshotA = makeSnapshot("A-replacement")
+        val snapshotB = makeSnapshot("B-typing-1")
+        val snapshotC = makeSnapshot("C-typing-2")
+
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = false, chainable = true)
+
+        currentTimeMs = 1300L // B 는 A 의 entry 로 흡수(chainable=true 이므로 chainable=false 로
+        // 실려 갔다면 이 push 는 skip 되지 않았을 것).
+        stack.push(snapshotB, bufferable = true, chainable = false)
+
+        currentTimeMs = 1600L // C 도 여전히 흡수돼야 한다 — B 는 entry 를 만들지 않았으므로
+        // B 의 chainable=false 가 부기를 덮어쓰지 않았어야 한다.
+        stack.push(snapshotC, bufferable = true)
+
+        assertSame("undo should return A (B, C both absorbed)", snapshotA, stack.undo(dummySnapshot))
+        assertFalse("no more entries", stack.canUndo)
+    }
+
+    /**
+     * group 인접 축 — `commitGroup` 이 barrier-after 를 확정하므로, 대체 push 가 남긴
+     * `chainable=true` 상태가 group 을 관통해 후속 타이핑에 새어 나가지 않는다(§2.4.2 P64).
+     */
+    @Test
+    fun `T46 commitGroup should barrier-after so a following push does not absorb into the group entry`() {
+        val snapshotA = makeSnapshot("A-replacement")
+        val snapshotB = makeSnapshot("B-group-first")
+        val snapshotC = makeSnapshot("C-after-group")
+
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = false, chainable = true) // 선택 대체 형태.
+
+        currentTimeMs = 1100L // window 안 — group 이 없다면 흡수됐을 시점.
+        stack.beginGroup()
+        stack.push(snapshotB) // group 복원 지점.
+        stack.commitGroup() // B 를 push + barrier-after 확정.
+
+        currentTimeMs = 1200L // window 안이지만 commitGroup 이 사슬을 끊었다.
+        stack.push(snapshotC, bufferable = true)
+
+        // undoStack: [C, B, A] — C 가 group entry(B) 로 흡수되지 않는다.
+        assertSame("undo should return C (barrier-after prevents absorption)", snapshotC, stack.undo(dummySnapshot))
+        assertSame("undo should return B (committed group)", snapshotB, stack.undo(dummySnapshot))
+        assertSame("undo should return A (initial replacement)", snapshotA, stack.undo(dummySnapshot))
+        assertFalse(stack.canUndo)
+    }
+
+    // =================================================================================
+    // Group + Debounce 통합 — commitGroup 이 barrier-after 를 확정해 group 종료 후 첫 push 는
+    // 직전 상태(선행 push 의 chainable)와 무관하게 흡수되지 않는다(§2.4.2 P64)
     // =================================================================================
 
     @Test
-    fun `group should take precedence over debounce state`() {
+    fun `push after group commit should not be debounce-absorbed into the group entry`() {
         val snapshotA = makeSnapshot("A-before-group")
         val snapshotB = makeSnapshot("B-group-first")
         val snapshotC = makeSnapshot("C-after-group")
 
-        // A push (bufferable) → beginGroup → B push → commitGroup → C push (bufferable, within window).
+        // A push (bufferable, chainable=true 기본값) → beginGroup → B push → commitGroup →
+        // C push (bufferable, within window).
         currentTimeMs = 1000L
         stack.push(snapshotA, bufferable = true)
 
         currentTimeMs = 1100L // within window from A.
         stack.beginGroup()
         stack.push(snapshotB) // group 복원 지점.
-        stack.commitGroup() // B 를 undoStack 에 push.
+        stack.commitGroup() // B 를 undoStack 에 push + barrier-after 확정(lastPushChainable=false).
 
-        currentTimeMs = 1200L // within window from original A push time, but debounce chain
-        // was broken by group commit's internal push. commitGroup 은 undoDeque.push 를 호출하여
-        // 새 entry 를 생성하므로 lastPushWasBufferable / lastPushTimeMs 는 commitGroup 전 상태.
-        // group commit 은 push() 를 호출하지 않으므로 debounce 상태 갱신 없음.
-        // C push: lastPushWasBufferable = A 의 true, elapsed = 1200 - 1100(lastPushTimeMs from skip in group) = ...
-        // 실제로는 group 내 push 는 return 하므로 lastPushTimeMs 는 1000 (A 의 push 시점) 유지.
-        // elapsed = 1200 - 1000 = 200 < 800 → skip 가능하지만, lastPushWasBufferable 이 A 의 true.
-        // 이건 의도된 동작 — group 후 빠른 타이핑은 debounce 될 수 있음.
+        currentTimeMs = 1200L // A 의 push 로부터는 window 안이지만, commitGroup 이 barrier-after
+        // 를 확정했으므로 이 push 는 lastPushChainable=false 를 만나 흡수되지 않는다 — group
+        // 앞에 어떤 push 가 있었는지(bufferable/chainable 값)와 무관하게 barrier 가 걸린다.
         stack.push(snapshotC, bufferable = true)
 
-        // undoStack: [A, B]. C 는 debounce 에 의해 skip.
+        // undoStack: [C, B, A] — C 는 별도 entry.
         val first = stack.undo(dummySnapshot)
-        assertSame("undo should return B (committed group)", snapshotB, first)
+        assertSame("undo should return C (barrier-after prevents absorption into group entry)", snapshotC, first)
         val second = stack.undo(dummySnapshot)
-        assertSame("undo should return A (initial push)", snapshotA, second)
+        assertSame("undo should return B (committed group)", snapshotB, second)
+        val third = stack.undo(dummySnapshot)
+        assertSame("undo should return A (initial push)", snapshotA, third)
+        assertFalse(stack.canUndo)
     }
 
     // =================================================================================

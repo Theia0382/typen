@@ -268,14 +268,28 @@ class EditorEngineImpl(
         }
 
         if (shouldRecordUndo(command, result.outcome)) {
+            val applied = replacement is SelectionReplacement.Applied
+            val debounced = isBufferable(command)
             undoStack.push(
                 previousSnapshot,
-                bufferable = isBufferable(command) && replacement !is SelectionReplacement.Applied
+                bufferable = debounced && !applied,
+                chainable = debounced && (!applied || chainsAfterReplacement(command))
             )
         }
 
         return result
     }
+
+    /**
+     * 선택 대체 뒤 후속 타이핑 흡수를 허용하는 명령 — 본 동작이 텍스트를 더하는 둘.
+     * 「삽입 계열」의 정의처는 editor Spec §4.1.4 이며 이 함수는 그 어휘를 옮겨 적는다.
+     *
+     * `InsertParagraphBreak` 는 `isBufferable` 이 false 라 `chainable` 산식에서 먼저 단락되므로
+     * **실효 변화가 0** 이고, 따라서 이 arm 의 포함 여부는 자동 오라클로 반증되지 않는다(방어적
+     * 열거 — 계약 문면과의 대칭을 위해 남긴다).
+     */
+    private fun chainsAfterReplacement(command: EditorCommand): Boolean =
+        command is EditorCommand.InsertText || command === EditorCommand.InsertParagraphBreak
 
     /**
      * [execute] dispatch 본체 — command 유형별 실행부로 분기.

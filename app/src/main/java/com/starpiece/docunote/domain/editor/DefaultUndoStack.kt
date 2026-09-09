@@ -89,10 +89,12 @@ class DefaultUndoStack(
     private var lastPushTimeMs: Long = 0L
 
     /**
-     * 마지막 push 가 bufferable 이었는지 여부. 이전 push 가 non-bufferable 이면 다음
-     * push 에서 debounce 를 적용하지 않습니다 (서식 변경 등이 debounce chain 을 끊음).
+     * 마지막 push 가 후속 흡수를 허용했는지 여부(barrier-after). 이 값이 false 이면 다음
+     * push 에서 debounce 를 적용하지 않습니다 — 이전 push 의 `bufferable` 이 아니라
+     * `chainable` 축을 부기합니다(서식 변경 등 non-chainable push, 또는 [commitGroup] 의
+     * barrier-after 확정이 debounce chain 을 끊음).
      */
-    private var lastPushWasBufferable: Boolean = false
+    private var lastPushChainable: Boolean = false
 
     // =========================================================================
     // canUndo / canRedo
@@ -105,7 +107,7 @@ class DefaultUndoStack(
     // push — group + debounce 통합
     // =========================================================================
 
-    override fun push(snapshot: DocumentSnapshot, bufferable: Boolean) {
+    override fun push(snapshot: DocumentSnapshot, bufferable: Boolean, chainable: Boolean) {
         if (_isGroupActive) {
             // group 활성: 첫 push 의 snapshot 만 group 복원 지점으로 보존.
             if (groupStartSnapshot == null) {
@@ -120,8 +122,10 @@ class DefaultUndoStack(
         val now = timeProvider()
         val elapsed = now - lastPushTimeMs
 
-        // debounce: 이전 push 가 bufferable 이고 현재도 bufferable 이며 window 내 → skip.
-        if (bufferable && lastPushWasBufferable && elapsed < bufferWindowMs) {
+        // debounce: 이번 push 가 bufferable(전방) 이고 직전 push 가 chainable(후방) 이며
+        // window 내 → skip. 흡수된 push 는 entry 를 만들지 않으므로 직전 entry 의
+        // chainable 이 그대로 유효 — lastPushChainable 은 갱신하지 않는다.
+        if (bufferable && lastPushChainable && elapsed < bufferWindowMs) {
             // 이전 entry 유지 (새 push 무시) — 첫 snapshot 보존.
             redoDeque.clear()
             lastPushTimeMs = now
@@ -132,7 +136,7 @@ class DefaultUndoStack(
         undoDeque.push(snapshot)
         redoDeque.clear()
         lastPushTimeMs = now
-        lastPushWasBufferable = bufferable
+        lastPushChainable = chainable
     }
 
     // =========================================================================
@@ -161,7 +165,7 @@ class DefaultUndoStack(
         _isGroupActive = false
         groupStartSnapshot = null
         lastPushTimeMs = 0L
-        lastPushWasBufferable = false
+        lastPushChainable = false
         undoDeque.clear()
         redoDeque.clear()
     }
@@ -185,6 +189,11 @@ class DefaultUndoStack(
         if (startSnapshot != null) {
             undoDeque.push(startSnapshot)
         }
+        // barrier-after 확정 — group entry 뒤의 첫 push 가 이 entry 로 흡수되지 않는다.
+        // 부기 소유자를 이 한 곳으로 닫아 group 경계를 새어 나가는 chainable 상태(예: 선택
+        // 대체 뒤 열린 group)를 여기서 끊는다.
+        lastPushChainable = false
+        lastPushTimeMs = timeProvider()
         _isGroupActive = false
         groupStartSnapshot = null
     }
