@@ -220,7 +220,7 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "잘라내기 완료", Toast.LENGTH_SHORT).show()
         }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Text cut to clipboard: $text")
+            Log.d(TAG, "Text cut to clipboard: len=${text.length}")
         }
     }
 
@@ -238,7 +238,7 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "복사 완료", Toast.LENGTH_SHORT).show()
         }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Text copied to clipboard: $text")
+            Log.d(TAG, "Text copied to clipboard: len=${text.length}")
         }
     }
 
@@ -253,10 +253,14 @@ class MainActivity : ComponentActivity() {
         if (clipData != null && clipData.itemCount > 0) {
             val text = clipData.getItemAt(0).text?.toString()
             if (!text.isNullOrEmpty()) {
-                editorViewModel.dispatch(EditorCommand.InsertText(normalizeClipboardLineBreaks(text)))
-                Toast.makeText(this, "붙여넣기 완료", Toast.LENGTH_SHORT).show()
+                val normalized = normalizeClipboardLineBreaks(text)
+                editorViewModel.dispatch(EditorCommand.InsertText(normalized))
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Text pasted from clipboard: $text")
+                    Log.d(
+                        TAG,
+                        "Text pasted from clipboard: rawLen=${text.length} " +
+                            "normalizedLen=${normalized.length} lineBreaksNormalized=${normalized != text}",
+                    )
                 }
             }
         }
