@@ -1405,7 +1405,7 @@ anchor 와 merged 의 PageSettings 가 다를 경우 **anchor 의 PageSettings �
 
 ### 8.6 페이지 설정 변경 (Apply Page Settings) [목표 설계]
 
-사용자 의도: 명시 PermanentPage 의 PageSettings (페이지 크기 / 마진 / 방향) 갱신.
+사용자 의도: 명시 PermanentPage 의 PageSettings (페이지 크기 / 마진) 갱신 — 방향은 별도 축이 아니라 페이지 크기의 전치로 표현됩니다 (§26.3).
 
 트리거: 명시 사용자 액션 (LAYOUT 탭 페이지 설정 컨트롤). 모델 변경 명령 (`EditorCommand.ApplyPageSettings`) 으로 dispatch.
 
@@ -1503,11 +1503,11 @@ D1(c)의 "promotion 없이"는 **최종 상태에 신규 PermanentPage 를 만�
 
 **그 범위의 텍스트는 영구 삭제됩니다** (Undo 로만 복원 가능) — `target.flowRange` 가 표시하던 콘텐츠는 owner flow 자체에서 제거되므로, EphemeralPage 를 pages 목록에서 빼는 것과 달리 되돌릴 방법이 명령 자체에는 없습니다.
 
-**결과 flow 비지 않음**: 자식 보유 페이지의 첫 자식 start 는 `(0,0)` 초과이므로(Auto-Creation 전제), `target.flowRange.start` ≥ 첫 자식 start > `(0,0)`. 따라서 owner 의 fit 선두 구간이 항상 잔존합니다. 이 전제는 [LayoutEngine Spec §3.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 가 미지원 구성으로 규정한 **퇴화 구성**(contentArea 높이 < 첫 line 높이)에서는 성립하지 않습니다 — 그 구성에서는 부모 fit 이 빈 범위라 첫 자식 start 가 `(0,0)` 입니다.
+**결과 flow 비지 않음**: 자식 보유 페이지의 첫 자식 start 는 `(0,0)` 초과이므로(Auto-Creation 전제), `target.flowRange.start` ≥ 첫 자식 start > `(0,0)`. 따라서 owner 의 fit 선두 구간이 항상 잔존합니다. 이 전제는 **퇴화 구성**(contentArea 높이 < 첫 line 높이)에서도 유지됩니다 — [LayoutEngine Spec §3.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 강제 1줄 배치가 부모에 최소 한 line 을 놓으므로 부모 fit 이 빈 범위가 되지 않기 때문입니다. 전제가 깨지려면 진행 없는 line 을 내는 결함 breaker 가 있어야 하고, 그 경우는 LayoutEngine 의 `I-LE1` 검증이 차단합니다.
 
 **선행 paragraph break 소비 (마지막 밴드 삭제)**: 삭제 범위가 paragraph 경계에서 시작하면(`startCharInPara == 0`) 범위 안의 break 는 뒤쪽 경계에서 소비되지만, 범위가 flow 끝까지 이어지면(`endParaIndex == paragraphs.size`) 소비할 뒤쪽 break 가 없습니다. 이때 순수 문자열 의미론대로 처리하면 **빈 잔여 paragraph 하나가 owner flow 말미에 남고**, 빈 paragraph 는 높이 있는 빈 줄 1 개로 레이아웃되므로 삭제 직전 정확히 포화 상태였던 owner 가 다시 넘쳐 Auto-Creation 이 EphemeralPage 를 즉시 재생성합니다 — 페이지 수가 줄지 않고, 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 지울 수 없는 페이지가 됩니다.
 
-따라서 이 조합(`endParaIndex == paragraphs.size` ∧ `startCharInPara == 0` ∧ `startParaIndex > 0`)에 한해 삭제 시작점을 **선행 paragraph 의 끝으로 정규화**해 선행 break 를 대신 소비합니다. 이때 head 잔여는 선행 paragraph 자신(내용 무변경, `ParagraphId` 보존)이고 접합점은 그 끝 offset 입니다. `startParaIndex == 0` 이면 결과 flow 가 비게 되므로 이 정규화를 적용하지 않습니다 — 위 "결과 flow 비지 않음" 전제가 성립하는 한 도달하지 않는 방어 분기입니다. 그 전제가 깨지는 퇴화 구성([LayoutEngine Spec §3.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — 미지원)에서는 이 분기로 폴백해 빈 잔여 paragraph 가 남고 Auto-Creation 이 EphemeralPage 를 재생성하므로 페이지 수가 줄지 않습니다. 그 구성에서 페이지 수를 줄이는 것은 본 명세의 계약 범위 밖입니다.
+따라서 이 조합(`endParaIndex == paragraphs.size` ∧ `startCharInPara == 0` ∧ `startParaIndex > 0`)에 한해 삭제 시작점을 **선행 paragraph 의 끝으로 정규화**해 선행 break 를 대신 소비합니다. 이때 head 잔여는 선행 paragraph 자신(내용 무변경, `ParagraphId` 보존)이고 접합점은 그 끝 offset 입니다. `startParaIndex == 0` 이면 결과 flow 가 비게 되므로 이 정규화를 적용하지 않습니다 — 위 "결과 flow 비지 않음" 전제가 성립하는 한 도달하지 않는 방어 분기입니다. 그 전제는 강제 1줄 배치([LayoutEngine Spec §3.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) 아래에서 정상 breaker 인 한 페이지 치수·여백·폰트 크기와 무관하게 성립하므로, 이 폴백의 도달 조건은 진행 없는 line 을 내는 결함 breaker 하나뿐입니다. 그 경우 빈 잔여 paragraph 가 남고 Auto-Creation 이 EphemeralPage 를 재생성해 페이지 수가 줄지 않으며, 그 상태에서 페이지 수를 줄이는 것은 본 명세의 계약 범위 밖입니다.
 
 접합 결과 문단의 문자 서식 carrier 처분(접합으로 runs 가 비는 경우의 시드, 병합 정규화)은 §20.3·§20.4 가 소유합니다.
 
@@ -2833,6 +2833,10 @@ data class CursorPolicy(
 | [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) | 선택 대체 semantics 의 도메인 단일 transaction — dispatch 레벨 공통 프롤로그와 IME buffer 불변식 | §4.1.4·§4.2.4(선택 대체 프롤로그와 `DeleteSelection`)·§24.7(`I-EE7`)의 결정 근거 — 대체 semantics 를 화면 어댑터의 2-dispatch 합성이 아니라 실행 관문 프롤로그(도메인 단일 transaction)에 두어 되돌리기 1단위·재귀 삽입 경로 무재발화·IME buffer 불변식을 함께 확보한다 |
 | [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장) | 키보드 선택 확장 결선과 목표 X 주입 대상의 확장 — Shift+방향키가 만드는 두 번째 선택 생산자 | §9.4 Shift+화살표 행·§23.6(결선과 goal X 주입)의 결정 근거 — `resolveBareKeyRoute` 가 Shift 눌림을 인자로 받아 `ExtendSelection` 을 dispatch 하고, 목표 X 주입 대상을 `MoveCursor` 에서 수직 `ExtendSelection` 까지 넓힌다(슬롯 형상·무효화 조건은 무변경). "전체 선택은 범위 밖" 1항은 [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) 이 부분 대체한다 |
 | [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) | 전체 선택의 범위 — 커서 표시 페이지(시각 페이지) 단위 한정과 텍스트 메뉴 편입 | §24.8(`SelectPageText`)·§9.4 Ctrl+A 행·§24.4 항목 표(전체 선택 편입)의 결정 근거 — 전체 선택의 대상을 문서 전체·흐름 전체가 아니라 **현재 시각 페이지**로 한정한다(사용자가 인지하는 유일한 단위). 대상 페이지 권위는 페이지 삭제와 같은 `resolveCaretPosition`, 인자 없는 단일 명령, 끝점은 문단 break 제외 정규형 |
+| [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §8.6 이 갱신하는 `PageSettings` 에 방향 축이 없고 페이지 크기 하나가 실효 치수로 남는 근거이자, §26.3 의 방향 파생·전치 토글 의미론의 결정 근거 — 방향은 저장 필드가 아니라 치수 대소에서 파생되며, 크기를 바꾸는 모든 경로가 여백 clamp 를 동반한 단일 관문을 지난다 |
+| [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §26.1·§26.2 의 승계·합치기 처분과 §26.6 페이지 패널 한계가 "페이지마다 설정이 다를 수 있다" 를 전제로 서술되는 근거 — 배치 규약 자체(세로 누적·좌측 정렬·초기 맞춤 기준)의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §21 이며 본 문서는 승계 축만 소유한다 |
+| [ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) | 임의 페이지 치수 입력 UI 노출 — 용지 사용자 정의 항목 열거와 의도 채널 수명 분리 | §26.4 전체(사용자 정의 항목 노출 · 폭·높이 2 필드 · 명시 의도 채널의 일회성 수명 · 입력 범위의 집행 경계)와 §26.3 의 방향 컨트롤 표출 조건의 결정 근거 — 여백 프리셋 의도 채널([ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속)·[ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed))과 소유 위치·수명이 갈리는 이유를 소유한다 |
+| [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) | 퇴화 구성의 강제 1줄 진행 채택 — 미지원 규정의 계약 전환과 페이지 수 무상한 수용 | §8.7.4 의 "결과 flow 비지 않음" 전제가 퇴화 구성에서도 유지되고 선행 break 정규화 폴백의 도달 조건이 결함 breaker 하나로 좁혀지는 근거이자, §26.7 이 페이지 설정 UI 에 상류 차단을 두지 않는 근거 |
 
 ---
 
@@ -3653,6 +3657,63 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 ### 25.6 모듈 용어 [위임]
 
 본 절이 쓰는 용어(기대 에코 · IME 배치 경계 · 재동기 · 건전성 술어 · 앱 발 재시작)의 정의는 §22 모듈 용어 표로 통합한다. 본 절은 그 정의를 인용만 한다.
+
+---
+
+## 26. 페이지 설정의 승계 · 용지 선택 표면 · 페이지 패널 [계약]
+
+`PageSettings`(실효 치수 `pageSize` + `margins`)는 PermanentPage 단위 값이며, 한 문서 안에서 페이지마다 다를 수 있다. 본 절은 그 값이 페이지 생성·구조 변경에서 어떻게 승계되는지, LAYOUT 탭이 그 값을 어떤 표면으로 편집하는지, 페이지 패널이 무엇을 표시하지 않는지를 규정한다. 페이지마다 다른 설정이 화면·매체에서 어떻게 배치되는지(세로 누적 · 좌측 정렬 · 초기 맞춤 기준)는 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §21 이 소유한다.
+
+### 26.1 새 페이지 삽입의 설정 승계 [계약]
+
+새 페이지 삽입(§8.1)은 anchor 의 owner PermanentPage 의 `pageSettings` 를 그대로 승계한다 (§8.1.1 의사코드 `newPageSettings = anchorOwner.pageSettings`). 승계 이후 두 페이지의 설정은 독립이며 한쪽의 변경이 다른 쪽으로 전파되지 않는다 — §8.6 의 `ApplyPageSettings` 는 대상 PermanentPage 하나만 갱신한다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeInsertNewPageAfter`
+
+### 26.2 나누기 · 합치기의 설정 처분 [계약]
+
+- **나누기**(§8.4): 분할된 양쪽 PermanentPage 가 원본 `pageSettings` 사본을 보존한다.
+- **합치기**(§8.5): anchor 의 설정이 우선하고 merged 측 설정은 유실된다 (§8.5.4). merged 의 자식 EphemeralPage 는 재산출 과정에서 anchor 설정의 사본을 갖는다 (I-EP2).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:merge`
+
+### 26.3 방향 컨트롤 — 전치의 표면 [계약]
+
+방향(세로 / 가로)은 `PageSettings` 의 필드가 아니라 실효 치수의 대소에서 파생된다 ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10). LAYOUT 탭의 방향 세그먼트는 그 파생값을 선택 상태로 표시하고, 전환은 **실효 치수의 전치**를 발행한다 — "가로" 는 현재 치수가 wide 가 아닐 때, "세로" 는 wide 일 때 각각 전치한 `pageSize` 를 §26.4 의 단일 관문으로 넘긴다. 이미 그 방향인 세그먼트를 누르면 전치가 항등이라 값이 그대로이므로 §8.6 의 호출자 무변동 차단에 걸려 dispatch 되지 않는다.
+
+방향 세그먼트는 **용지 표시가 프리셋일 때만 존재한다**. 정사각을 포함한 비프리셋 임의 치수에서는 세그먼트가 렌더되지 않고, 방향은 폭 · 높이 두 필드가 직접 표현한다 (두 값을 맞바꾸는 것이 방향 반전이다).
+
+프리셋 적용은 현재 방향을 유지한다 — 가로 상태에서 A5 를 고르면 카탈로그 치수를 전치한 7,560,000 × 5,328,000 EMU 가 들어간다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:LayoutTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:applyPagePreset` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage`
+
+### 26.4 임의 치수 입력 — 사용자 정의 용지 [계약]
+
+용지 드롭다운은 사용자 정의를 포함한 항목 전부를 노출한다. 사용자 정의가 표시 중이면 방향 세그먼트 대신 **폭 · 높이 mm 2 필드**가 표출되며, 이 필드는 사용자 정의 여백의 mm 필드와 같은 컴포저블 · 같은 편집 규약을 쓴다 (정수 mm 표시 왕복 · 입력 필터 · 완료 액션은 focus 해제).
+
+- **commit 트리거는 blur 단독**이다. 표시 텍스트가 커밋된 값의 표시 문자열과 같으면 (무편집 blur · 마운트 시점의 focus 보고) 아무것도 발행하지 않는다.
+- **치수 변경은 단일 관문을 지난다** — 새 `pageSize` 와 그 치수 기준으로 clamp 된 `margins` 가 함께 산출되므로 여백이 페이지를 넘는 인스턴스가 만들어지지 않고 (여백 불변식 `I-P2` — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2), 여백 mm 필드의 상한도 다음 렌더에서 새 치수 기준으로 재계산된다.
+- **명시 선택의 수명은 일회성이다** — 사용자 정의를 고른 의도는 **같은 페이지에서 다음 `pageSize` 변화까지만** 유효하다. 값이 커밋되거나 (되돌리기 · 프리셋 적용으로 치수가 바뀌어도 같다) 커서가 다른 페이지로 옮겨가면 표시는 파생 판정으로 돌아간다. 여백 프리셋의 명시 의도가 값 일치와 무관하게 지속되는 것과 다른 수명이며, 두 채널이 갈리는 근거는 §17 의 ADR 행이 소유한다.
+- **파생 복귀**: 입력 값이 프리셋 치수와 일치하면 (전치도 일치로 본다) 앵커는 그 프리셋 라벨로 돌아가고 2 필드는 닫히며 방향 세그먼트가 복귀한다. 편집 도중의 중간 상태가 우연히 일치해도 같다 — 이어서 고치려면 사용자 정의를 한 번 더 고른다.
+- **프리셋 선택은 임의 치수를 덮는다** — 정사각을 포함한 현재 치수가 카탈로그 치수로 대체된다. 복구 경로는 사용자 정의 재선택 + 2 필드 재입력이며, 사용자 정의가 목록에 있으므로 드롭다운을 여는 빈도 자체는 늘어난다.
+- **프리셋 라벨의 mm 표기는 카탈로그 치수다** — 실효 297 × 210 mm 인 페이지도 앵커는 "A4 (210 x 297 mm)" 로 표시하며, 실효 방향은 세그먼트의 선택 상태가 말한다.
+- **입력 범위 `[1 mm, 2,777 mm]` 는 UI 입력 상한이고 로드 경로는 강제하지 않는다** — 범위 밖 치수를 가진 문서는 정규화 없이 그대로 열려 사용자 정의 + 실치수로 표시되고, 그 필드를 실제로 편집하는 순간에만 범위로 clamp 된다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeInputFields` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MmTextField` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:withPageSize` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
+
+### 26.5 페이지 밖으로 나간 element [계약]
+
+치수 변경으로 페이지 밖에 놓이게 된 element 는 좌표가 보정되지 않는다 — element 기하는 owner 페이지 기준 절대 좌표이고 페이지 치수는 그 좌표의 정의에 들어가지 않기 때문이다. 그 element 는 잘려 보이지 않고 조작으로 닿을 수도 없으나 모델에는 그대로 남으며, 치수를 되돌리면 다시 보인다.
+
+### 26.6 페이지 패널의 표시 한계 [계약]
+
+Editor 좌측 페이지 패널은 페이지별 용지 · 방향을 반영하지 않는다 — 전 항목이 같은 고정 비율 상자이며, 페이지마다 다른 치수를 쓰는 문서에서도 패널 항목의 형상은 서로 같다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ThumbnailItem.kt:ThumbnailItem`
+
+### 26.7 퇴화 구성의 위임 [위임]
+
+콘텐츠 높이가 첫 줄 높이보다 작은 퇴화 구성의 레이아웃 거동(강제 1 줄 배치와 그 페이지 수 귀결)은 [LayoutEngine Spec §3.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 가 소유한다. 페이지 설정 UI 는 이 구성을 상류에서 차단하지 않는다 — 용지 치수 하한 · 여백 · 폰트 크기 어느 축으로도 도달할 수 있다.
 
 ---
 

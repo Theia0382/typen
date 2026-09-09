@@ -211,6 +211,10 @@ flowchart TB
 
 문서 좌표는 여러 공간을 거친다(Domain EMU ↔ TextBlock-local EMU ↔ page-local EMU ↔ content px ↔ screen px ↔ Compose Offset). **공간 체인의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5 · §8.5 이며 여기서 중복 정의하지 않는다.**
 
+**페이지 표면 extent 는 저장된 `PageSettings.pageSize` 실효 치수 하나다** — 가로 페이지는 `widthEmu > heightEmu` 로 저장될 뿐 별도 방향 규약이 없고, 방향은 두 치수의 대소에서 파생된다. 화면 · PDF · 썸네일 전 매체가 이 하나의 값을 배경 · 콘텐츠 clip · 페이지 박스의 extent 로 함께 소비한다 ([ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택)).
+
+**모든 page 는 content-global X = 0 을 공유하며, 폭이 다른 page 는 좌측 정렬된다** (가로 중앙 정렬 없음). 계약의 소유자는 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.4 이며 여기서 중복 정의하지 않는다 ([ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유)).
+
 **element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)).
 
 조작 중(커밋 전) 프리뷰 렌더도 같은 공간 규약을 따른다 — 진행 중 stroke·도형 프리뷰와 ERASER 시각 커서의 geometry 는 owner page-local 절대 EMU 이고, owner pageTop 은 렌더 시점에 §5.2 가 지정한 산출원에서 별도 주입된다 (정본: Renderer Spec §18).
@@ -233,6 +237,7 @@ flowchart TB
 | 뷰포트 정변환 (zoom · pan) | `TransformState` | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
 | 편집 명령 진입점 | `EditorViewModel.dispatch` | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
 | element 기하 공간 | `PageElement.bounds` (owner page-local 절대 EMU) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:bounds` |
+| 페이지 표면 extent (실효 치수 — 방향은 `widthEmu > heightEmu` 파생, 화면 · PDF · 썸네일 전 매체 공통) | `PageSettings.pageSize` | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
 | 진행 중 프리뷰 owner pageTop 산출 · 커서 추종 목표 밴드의 pageTop 산출 | `InputCoordinateResolver.pageTopContentPx` (가시 한정 `PageViewport` 조회 금지 — 비가시 페이지에도 유효하다) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` |
 | 문서 불변식 검증 | `DocumentValidator` | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:DocumentValidator` |
 | `.dnote` wire 버전 | `DnoteFormatVersion` | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion` |
