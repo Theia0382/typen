@@ -26,8 +26,11 @@ import java.io.File
  * # 문자열 리터럴은 검사 대상에서 제외 — 그리고 그 한계
  *
  * 테스트 fixture 문단 라벨(`"P5"` 등 큰따옴표로 감싼 리터럴)은 검사 전에 제거한다 — ID 형태와
- * 우연히 같은 리터럴 값까지 걸리면 판별력 없는 오탐이 된다. 다만 이 제거는 코드 리터럴과
- * 주석 산문을 구분하지 않는다 — 주석 안에서 ID 를 따옴표로 감싸기만 해도 검사를 우회한다.
+ * 우연히 같은 리터럴 값까지 걸리면 판별력 없는 오탐이 된다. 리터럴 안의 이스케이프(역슬래시 뒤 따옴표)는
+ * 리터럴의 일부로 소비한다 — 이스케이프를 모르는 짝맞춤은 그 지점부터 파일 나머지의
+ * 리터럴/비리터럴 판정을 뒤집는다(이 게이트 자신의 정규식 정의가 바로 그 형태다). 다만 이
+ * 제거는 코드 리터럴과 주석 산문을 구분하지 않는다 — 주석 안에서 ID 를 따옴표로 감싸기만
+ * 해도 검사를 우회한다.
  * 그 우회를 통과 수단으로 쓰지 말 것: 산문 안에 결정·방침 ID 를 적어야 할 상황이면 따옴표로
  * 가리는 대신 ID 자체를 규칙 서술로 치환해야 한다.
  */
@@ -49,6 +52,18 @@ class DecisionIdResidueSourceGateTest {
                     "(Spec 절·ADR 지목으로 치환해야 한다) — 매치: $matches"
             ).that(matches).isEmpty()
         }
+    }
+
+    /**
+     * 리터럴 제거가 이스케이프된 따옴표를 리터럴 내부로 소비하는지 — 여기서 짝맞춤이 뒤집히면
+     * 그 뒤 파일 전체의 판정이 반전되어 리터럴 텍스트가 산문으로 스캔된다.
+     */
+    @Test
+    fun stringLiteralStrippingConsumesEscapedQuotesInsideLiterals() {
+        val source = "a\"x\\\"y\"b \"P5\" c"
+        assertWithMessage("이스케이프된 따옴표가 리터럴을 조기 종료시켰다")
+            .that(source.replace(STRING_LITERAL_REGEX, ""))
+            .isEqualTo("ab  c")
     }
 
     private companion object {
@@ -73,7 +88,7 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizerTest.kt",
         )
 
-        private val STRING_LITERAL_REGEX = Regex("\"[^\"]*\"")
+        private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
         private val ID_RESIDUE_REGEX = Regex(
             "\\bD[0-9]+ ?= ?[A-Za-z]" +
                 "|\\bP[0-9]+\\b" +
