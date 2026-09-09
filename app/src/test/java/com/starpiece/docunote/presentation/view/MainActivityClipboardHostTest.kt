@@ -118,7 +118,7 @@ class MainActivityClipboardHostTest : BaseTest() {
     }
 
     @Test
-    fun `handlePasteFromHost dispatches InsertText and shows toast for a text-plain clip`() {
+    fun `handlePasteFromHost dispatches InsertText without toast for a text-plain clip`() {
         val activity = newActivity()
         clipboardManager(activity).setPrimaryClip(ClipData.newPlainText("l", "clip"))
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
@@ -126,8 +126,7 @@ class MainActivityClipboardHostTest : BaseTest() {
         activity.handlePasteFromHost(editorViewModel)
 
         verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.InsertText("clip")) }
-        assertThat(ShadowToast.shownToastCount()).isEqualTo(1)
-        assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo("붙여넣기 완료")
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
     }
 
     @Test
@@ -225,6 +224,8 @@ class MainActivityClipboardHostTest : BaseTest() {
         assertThat(clip).isNotNull()
         assertThat(clip!!.getItemAt(0).text.toString()).isEqualTo("선택된 텍스트")
         verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.DeleteSelection) }
+        // API 33(TIRAMISU)+ 는 잘라내기 Toast 를 생략한다 — copy(:104)·delete(:238) 와 대칭.
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
     }
 
     @Test
