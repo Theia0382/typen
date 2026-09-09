@@ -1,8 +1,5 @@
 package com.starpiece.docunote.domain.layout.model
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-
 /**
  * 여백 프리셋
  *
@@ -28,9 +25,7 @@ import kotlinx.serialization.Serializable
  *
  * `PageSettings` 시그니처에는 본 enum 을 가리키는 `preset` 필드가 없다 — 여백 프리셋 선택은
  * 문서에 영속되지 않고, Presentation 이 `margins` 값으로부터 [fromMargins] 로 매 번 다시
- * 판정한다. `@Serializable`/`@SerialName` 애노테이션은 [com.starpiece.docunote.domain.layout
- * .model.PageSizePreset] 과 동형으로 v1 잔재이며, 이를 참조하는 직렬화 필드가 0 건이라
- * 실질 wire 계약은 성립하지 않는다.
+ * 판정한다.
  *
  * @property displayName 사용자에게 표시할 이름 (한국어)
  * @property leftEMU 좌측 여백 (EMU)
@@ -39,7 +34,6 @@ import kotlinx.serialization.Serializable
  * @property bottomEMU 하단 여백 (EMU)
  * @property descriptionMM mm 단위 설명 (UI 표시용)
  */
-@Serializable
 enum class MarginPreset(
     val displayName: String,
     val leftEMU: Int,
@@ -49,7 +43,6 @@ enum class MarginPreset(
     val descriptionMM: String
 ) {
     /** 보통: 사방 40mm (1,440,000 EMU) - 기본값, 기존 PageSettings 기본값과 동일 */
-    @SerialName("NORMAL")
     NORMAL(
         "보통",
         1_440_000, 1_440_000, 1_440_000, 1_440_000,
@@ -57,7 +50,6 @@ enum class MarginPreset(
     ),
 
     /** 좁게: 사방 12.7mm (0.5 inch = 457,200 EMU) */
-    @SerialName("NARROW")
     NARROW(
         "좁게",
         457_200, 457_200, 457_200, 457_200,
@@ -70,7 +62,6 @@ enum class MarginPreset(
      * 위치 인자 순서는 (leftEMU, topEMU, rightEMU, bottomEMU).
      * 비대칭 entry 이므로 위치 정합 단위 테스트로 강제 검증됩니다.
      */
-    @SerialName("WIDE")
     WIDE(
         "넓게",
         1_371_600, 1_440_000, 1_371_600, 1_440_000,
@@ -78,7 +69,6 @@ enum class MarginPreset(
     ),
 
     /** 사용자 정의 - EMU 값은 사용하지 않음 (0으로 설정) */
-    @SerialName("CUSTOM")
     CUSTOM(
         "사용자 정의",
         0, 0, 0, 0,

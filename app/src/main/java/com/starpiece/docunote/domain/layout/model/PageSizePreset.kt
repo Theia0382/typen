@@ -133,7 +133,7 @@ enum class PageSizePreset(
             return entries.firstOrNull { preset ->
                 preset != CUSTOM && (
                     (preset.widthEMU == width && preset.heightEMU == height) ||
-                    (preset.heightEMU == width && preset.widthEMU == height)  // Landscape
+                    (preset.heightEMU == width && preset.widthEMU == height)  // 전치 순서
                 )
             } ?: CUSTOM
         }

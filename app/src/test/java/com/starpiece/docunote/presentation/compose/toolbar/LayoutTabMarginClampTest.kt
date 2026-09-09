@@ -20,8 +20,9 @@ import org.junit.Test
  * `PageSettingsWithPageSizeTest`(T2)로 이전했다 — 그 산식이 domain 으로 옮겨왔기
  * 때문이다. 본 파일은 `applyPagePreset`/`applyMarginPreset` **함수 자체**를 본다 — 이
  * 함수들을 실제로 호출하는 **UI 호출부** 의 결선은 `LayoutTabPresetDropdownTest` 의
- * G5-a/G5-b 가 메뉴 항목 실클릭으로 따로 고정한다(호출부를 인라인 `copy` 로 되돌리는
- * 회귀는 여기서 검출되지 않는다).
+ * G5-a(clamp)·G5-c(방향 유지) 가 메뉴 항목 실클릭으로 따로 고정한다(호출부를 인라인
+ * `copy` 로 되돌리는 회귀는 여기서 검출되지 않는다. 여백 프리셋 적용 호출부의 결선은
+ * G5-b 소관이다).
  */
 class LayoutTabMarginClampTest {
 

@@ -479,7 +479,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .isEqualTo(1_727_999L)
     }
 
-    // ===== G5 — D3-(ii)(iii) 프리셋 적용 호출부의 UI 경유 가드 =====
+    // ===== G5 — D3-(ii)(iii) 프리셋 적용 호출부의 UI 경유 가드(clamp 범위 + T17 방향 유지) =====
 
     /**
      * G5-a — 용지 프리셋 **메뉴 항목을 실제로 클릭**해 `applyPagePreset` 호출부(D3-(ii))를
@@ -800,16 +800,17 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     }
 
     /**
-     * T34 — 2단 probe ⑴ (pre-fix 행동 관측). 비프리셋 host 에서 "폭" 라벨이 부재함을
-     * 확인한다 — pre-fix 코드는 CUSTOM UI 자체가 없어 이 단언이 실패(RED)한다.
+     * T34 — 2단 probe ⑴ (사후 사실 기록). 비프리셋 host 에 "폭" 라벨이 노출됨을 확인한다.
+     * CUSTOM UI 도입 이전 코드에서는 이 단언이 RED 였다 — 그 관측 기록은 구현 당시
+     * Implementation Worklog 에 남아 있다.
      */
     @Test
-    fun `t34Probe non-preset host has no width field before Stage 12`() {
+    fun `t34Probe non-preset host exposes the width field`() {
         val nonPresetPageSize = PageSize(widthEmu = 6_000_000L, heightEmu = 8_000_000L)
         hostLayoutTab(PageSettings(pageSize = nonPresetPageSize)) {}
 
         composeRule.onNodeWithText("폭").assertExists(
-            "비프리셋 host 에 \"폭\" 필드가 없다 — Stage 12 용지 CUSTOM UI 가 아직 없다"
+            "비프리셋 host 에 \"폭\" 필드가 노출되지 않았다"
         )
     }
 
@@ -870,12 +871,17 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      * (`onPageSettingsChanged`)을 발화하지 않는다. 이어 A5 를 클릭하면 raw 1건 발화하고,
      * 필드는 닫히며 "A5 (148 x 210 mm)" 앵커 + "세로" 세그먼트로 전환된다. 마지막으로 현재
      * pageSize 와 같은 프리셋(A4)을 재선택해도(값 무변동 구간) 필드가 닫힌 채임을 확인한다.
+     *
+     * 명시 의도 채널(`selectedPageSizePreset`/`onPageSizePresetSelected`)을 실 화면과 동형으로
+     * 결선한다 — 미결선 host 에서는 CUSTOM 클릭이 파생 판정(effectivePagePreset)에 반영되지
+     * 않아 필드가 애초에 열리지 않고, "A5 선택으로 필드가 닫힌다" 단언이 공허하게 통과한다.
      */
     @Test
     fun `T36 selecting CUSTOM does not invoke value channel, reselecting a preset closes fields`() {
         var rawInvocations = 0
         composeRule.setContent {
             var settings by remember { mutableStateOf(PageSettings()) }
+            var preset by remember { mutableStateOf<PageSizePreset?>(null) }
             DocunoteTheme {
                 LayoutTab(
                     currentPageSettings = settings,
@@ -883,6 +889,8 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                         rawInvocations++
                         settings = newSettings
                     },
+                    selectedPageSizePreset = preset,
+                    onPageSizePresetSelected = { preset = it },
                     onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
@@ -966,10 +974,18 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertIsSelected()
     }
 
-    /** T48 대조군 — `ownerPageId` 를 바꾸지 않으면(같은 페이지) 필드가 유지된다. */
+    /**
+     * T48 대조군 — `ownerPageId` 를 바꾸지 않으면(같은 페이지) 필드가 유지된다.
+     *
+     * `PageId` 는 `value class`(구조적 동등성)라 같은 문자열의 새 인스턴스를 재대입해도
+     * `mutableStateOf` 의 구조적 동등 정책상 상태 변경으로 기록되지 않는다 — 그래서 이
+     * 대조군은 owner 는 그대로 둔 채 owner 와 무관한 recomposition(HOME↔LAYOUT 탭 왕복,
+     * T4·T35 동형)만 유발해 "owner 가 같으면 무관한 recomposition 을 거쳐도 유지된다" 를
+     * 실제로 잰다.
+     */
     @Test
     fun `T48 control - keeping the same ownerPageId keeps the CUSTOM channel open`() {
-        val handles = hostToolbarPanelWithOwner()
+        hostToolbarPanelWithOwner()
         tabNode("LAYOUT", "레이아웃").performClick()
         composeRule.waitForIdle()
 
@@ -982,8 +998,10 @@ class LayoutTabPresetDropdownTest : BaseTest() {
 
         composeRule.onNodeWithText("폭").performScrollTo().assertExists()
 
-        // owner 값을 그대로 재대입 — 키 값 자체는 불변이다.
-        handles.ownerPageId.value = handles.ownerPageId.value
+        // owner 는 손대지 않고, 무관한 recomposition(탭 왕복)만 유발한다.
+        tabNode("HOME", "홈").performClick()
+        composeRule.waitForIdle()
+        tabNode("LAYOUT", "레이아웃").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("폭").performScrollTo().assertExists(

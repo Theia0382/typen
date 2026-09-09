@@ -143,7 +143,9 @@ class DesignPreviewChromeMockupGeneratorTest {
             chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT)
         // InsertTab.kt:188(페이지 삭제 뒤) · :211(갤러리 버튼 뒤) 대응.
         assertThat(Regex("chrome-divider").findAll(insertDefault).count()).isEqualTo(2)
-        // LayoutTab.kt:118(용지 드롭다운 뒤) · :171(방향 세그먼트 뒤) 대응.
+        // LayoutTab.kt:165(용지 드롭다운·CUSTOM 2필드 섹션 뒤) · :219(방향 세그먼트 뒤) 대응 —
+        // 첫 구분선은 CUSTOM 2필드가 조건부 표출로 추가된 뒤에도 용지 섹션 전체 뒤라는 의미가
+        // 유효하다.
         assertThat(Regex("chrome-divider").findAll(layoutDefault).count()).isEqualTo(2)
         assertThat(html).doesNotContain("chrome-icon-btn--active")
     }

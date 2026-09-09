@@ -113,8 +113,8 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용)
  * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용)
  * @param ownerPageId 현재 표시 대상 [PageSettings] 의 소유 [PageId](LAYOUT 탭용) — 용지
- *   프리셋 명시 상태([selectedPageSizePreset], one-shot) 의 리셋 키 중 하나. `null` 은
- *   미주입(리셋 판정에서 owner 전환으로 보지 않는다).
+ *   프리셋 명시 상태(본문의 `selectedPageSizePreset` 지역 상태, one-shot) 의 리셋 키 중
+ *   하나. `null` 은 미주입(리셋 판정에서 owner 전환으로 보지 않는다).
  * @param selectedMarginPreset 여백 프리셋 명시 상태 (LAYOUT 탭용) — [LayoutTab] 파라미터
  *   단순 중계. `null` 은 명시 의도 미주입(파생 판정만 사용)
  * @param onMarginPresetSelected 여백 프리셋 선택 콜백 (LAYOUT 탭용) — [LayoutTab] 파라미터

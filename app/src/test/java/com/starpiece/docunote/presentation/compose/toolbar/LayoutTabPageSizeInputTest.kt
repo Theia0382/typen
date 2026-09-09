@@ -129,6 +129,13 @@ class LayoutTabPageSizeInputTest : BaseTest() {
 
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertDoesNotExist()
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertDoesNotExist()
+
+        assertWithMessage(
+            "명시 CUSTOM seed(A4 값) 의 용지 앵커가 \"사용자 정의\" 를 표시하지 않는다 — " +
+                "실제=\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\""
+        )
+            .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
+            .isEqualTo("사용자 정의")
     }
 
     /** ⓑ 정사각 host(7,200,000²) + seed `null` → 같은 표출("200"/"200") — 파생 CUSTOM. */
@@ -153,6 +160,11 @@ class LayoutTabPageSizeInputTest : BaseTest() {
     /** 태그 없는 mm 필드 — 라벨 텍스트로 식별한 노드의 현재 표시값. */
     private fun fieldValueText(label: String): String? =
         composeRule.onNodeWithText(label).fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.EditableText)?.text
+
+    /** 태그로 식별한 앵커 노드의 현재 표시값([SemanticsProperties.EditableText]). */
+    private fun anchorText(tag: String): String? =
+        composeRule.onNodeWithTag(tag).fetchSemanticsNode()
             .config.getOrNull(SemanticsProperties.EditableText)?.text
 
     // ===== T31 — commit =====
@@ -351,17 +363,21 @@ class LayoutTabPageSizeInputTest : BaseTest() {
     }
 
     /**
-     * P28 무편집 gate — 범위 밖(6,000,000 EMU 이내지만 여기서는 하한 clamp 대상은 아닌 임의
-     * 비프리셋) 문서를 조작 없이 focus→blur 만 해도 raw 채널이 발화하지 않아야 한다. seed 는
-     * 정수 mm 로 정확히 왕복되는 값(6,000,000 EMU → "166.7" 표시가 아니라 정수 표시를 쓰기
-     * 위해 7,200,000×7,200,000 정사각을 쓴다 — 표시·재파싱 드리프트가 섞이면 이 gate 의
-     * "표시 문자열 동일" 비교가 왜 no-op 인지 이 테스트만으로 설명되지 않는다).
+     * P28 무편집 gate — 비프리셋 문서(폭 6,000,000, 높이 8,000,000 EMU — 표시 "166.7" →
+     * 재파싱 6,001,200 로 드리프트 1,200 이 나는 값, Planning-02 §2.11 T33·부록 A 원장)를
+     * 조작 없이 focus→blur 만 해도 raw 채널이 발화하지 않아야 한다. 표시·재파싱 드리프트가
+     * 있는 seed 라야 gate 부재가 값 변경(재파싱값 dispatch)으로 관측된다 — 정수 mm 로 정확히
+     * 왕복되는 seed(예: 정사각)는 gate 를 지워도 `withPageSize(동일 pageSize)` 가 항등이라
+     * 값-무변동 guard 에 걸려 이 테스트가 검출력을 갖지 못한다.
      */
     @Test
     fun `T33 unedited focus-then-blur on a non-preset width field dispatches nothing`() {
         var rawInvocations = 0
-        val squarePageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)
-        hostLayoutTab(PageSettings(pageSize = squarePageSize)) { rawInvocations++ }
+        val nonPresetPageSize = PageSize(widthEmu = 6_000_000L, heightEmu = 8_000_000L)
+        hostLayoutTab(
+            PageSettings(pageSize = nonPresetPageSize),
+            onRawInvoked = { rawInvocations++ }
+        )
 
         composeRule.onNodeWithText("폭").performScrollTo().performClick()
         composeRule.waitForIdle()

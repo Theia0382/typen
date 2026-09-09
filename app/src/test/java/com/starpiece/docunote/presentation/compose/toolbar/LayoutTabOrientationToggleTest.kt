@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
@@ -76,37 +78,43 @@ class LayoutTabOrientationToggleTest : BaseTest() {
         val emitted = mutableListOf<PageSettings>()
         hostLayoutTab(PageSettings(pageSize = PageSize.A4)) { emitted += it }
 
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertIsSelected()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertIsNotSelected()
+
         clickOrientationSegment(LayoutTabTestTags.ORIENTATION_WIDE)
 
         assertThat(emitted.last().pageSize)
             .isEqualTo(PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
         assertThat(emitted.last().margins).isEqualTo(PageMargins.DEFAULT_40MM)
 
-        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertExists()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertIsSelected()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertIsNotSelected()
 
         clickOrientationSegment(LayoutTabTestTags.ORIENTATION_TALL)
 
         assertThat(emitted.last().pageSize).isEqualTo(PageSize.A4)
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertIsSelected()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertIsNotSelected()
     }
 
-    // ===== T16 — 정사각 host: WIDE 클릭 → dispatch 0건 =====
+    // ===== T16 — 이미 선택된 세그먼트 재클릭도 무조건 발행한다(P20) =====
 
     @Test
-    fun `T16 square host clicking wide segment is a no-op transposition`() {
-        // withPageSize(transposed()) 가 정사각에서 항등을 만드므로, ViewModel 무변동 guard 를
-        // 흉내 내는 이 하네스(onPageSettingsChanged 가 항상 반영)에서도 emit 값 자체가
-        // 이전과 같다 — 정사각 host 는 T45 가 앞서 세그먼트 부재를 확정하므로 여기서는
-        // 클릭 대상이 없다는 사실 자체가 오라클이다(별도 클릭 시도 없이 부재만 확인).
-        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)))
+    fun `T16 clicking the already-selected segment still dispatches an equal pageSize`() {
+        val emitted = mutableListOf<PageSettings>()
+        hostLayoutTab(PageSettings(pageSize = PageSize.A4)) { emitted += it }
 
-        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertDoesNotExist()
-        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertDoesNotExist()
+        clickOrientationSegment(LayoutTabTestTags.ORIENTATION_TALL)
+
+        assertThat(emitted).hasSize(1)
+        assertThat(emitted.single().pageSize).isEqualTo(PageSize.A4)
     }
 
     // ===== T18 — 앵커 라벨 (봉인) =====
 
     @Test
-    fun `T18 wide A4 host shows catalog label while tall segment is absent because pageSize is non-preset only in shape`() {
+    fun `T18 wide A4 host shows catalog preset label and keeps orientation segments`() {
         // wide A4 는 카탈로그 프리셋(전치 매칭)이므로 앵커는 "A4 (210 x 297 mm)" 이고 방향
         // 세그먼트가 존재한다 — 정사각(T45)과 달리 여기서는 게이트가 열린다.
         hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)))
