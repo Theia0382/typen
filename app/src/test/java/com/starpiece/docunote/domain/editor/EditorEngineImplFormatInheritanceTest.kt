@@ -861,6 +861,10 @@ class EditorEngineImplFormatInheritanceTest {
         assertEquals(ITALIC_FMT, paragraph.runs.single().format)
     }
 
+    /**
+     * cursor(3) 은 문단 끝(마지막 Run "abc" 의 끝)이다 — 경계에서 직전 Run 과 다음 Run 이
+     * 같은 자리(문단 끝에는 다음 Run 이 없음)이므로 착지 판정 변경과 무관하게 항상 성립한다.
+     */
     @Test
     fun `G22 - Case 2B 삽입은 선두 carrier 를 문단 다른 위치 삽입 시 정리한다`() {
         val builder = EditorEngineFixtures.multiRunParagraphForSplit(
@@ -885,6 +889,11 @@ class EditorEngineImplFormatInheritanceTest {
         assertEquals(PLAIN_FMT, paragraph.runs.single().format)
     }
 
+    /**
+     * `overrideFormat = FMT_X` 로 dispatch 되므로 본 케이스는 Case 2A(override 경로) — 문단
+     * 중간 carrier fixture 는 override 삽입 전용이며 Case 2B(무 override) 착지 정책과는
+     * 무관하다.
+     */
     @Test
     fun `G23 - carrier 정리는 병합보다 먼저 적용된다`() {
         val builder = EditorEngineFixtures.multiRunParagraphForSplit(

@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.findPreviousNonEmptyFlowPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
+import com.starpiece.docunote.domain.document.findRunIndexAtOffset
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -1183,6 +1184,12 @@ class EditorEngineImpl(
         val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
 
         val updatedParagraph = insertIntoParagraph(originalParagraph, cursor.charOffset, text, overrideFormat)
+        val landed = updatedParagraph.findRunAtOffset(cursor.charOffset + 1)?.format
+        logger.debug(
+            TAG,
+            "insertText landed: case=${if (overrideFormat != null) "override" else "inherit"} " +
+                "len=${text.length} bold=${landed?.bold} italic=${landed?.italic} underline=${landed?.underline}"
+        )
         val updatedPermanentPage = replaceParagraph(ownerPermanentPage, paragraphIndex, updatedParagraph)
         val updatedDocument = replacePage(document, ownerPermanentPage.id, updatedPermanentPage)
 
@@ -1320,9 +1327,9 @@ class EditorEngineImpl(
      *    legacy 문단에서만 이 경로에 도달한다).
      * 2. charOffset 이 속한 Run 검색 — Run 의 누적 char offset 으로 식별.
      * 3. 식별된 Run 안 local offset 위치에 [text] 삽입 — Run.format 보존.
-     * 4. charOffset 이 정확히 Run 경계라면 직전 Run 에 append (cursor.format 정책 단순화 —
-     *    경계 직전 Run 의 format 으로 자연 흡수), 단 그 경계에 zero-length carrier 가 놓여
-     *    있으면 carrier 가 다음 Run 을 기다리지 않고 텍스트를 우선 수령한다.
+     * 4. 착지 Run 은 [findRunIndexAtOffset] (editor Spec §20.2 F · §20.6 착지) 로 정한다 —
+     *    경계에서는 직전 Run, 선두 carrier 는 offset 0 에서 자연 착지한다. carrier 예외
+     *    분기는 두지 않는다 — 경계 정책이 이미 그 형상을 포섭한다.
      * 5. 삽입 결과에서 text 가 빈 Run(carrier) 을 전량 제거한다.
      *
      * # 알고리즘 (overrideFormat != null 일 때 — Pending Format 소비)
@@ -1362,53 +1369,27 @@ class EditorEngineImpl(
             return insertWithOverrideFormat(paragraph, charOffset, text, overrideFormat)
         }
 
-        // Case 2B: overrideFormat == null → 기존 동작 (charOffset 이 속한 Run 안에 텍스트 삽입).
-        // Run 경계 (cumulativeOffset == charOffset) 일 때는 직전 Run 에 append (단순화 정책) —
-        // 단 그 경계에 zero-length carrier 가 놓여 있으면 carrier 가 텍스트를 우선 수령한다
-        // (editor Spec §20.6 — carrier 의 서식이 삽입 서식으로 자연 착지).
-        var cumulativeOffset = 0
-        val updatedRuns = mutableListOf<Run>()
-        var inserted = false
-
-        for ((runIndex, currentRun) in paragraph.runs.withIndex()) {
-            val runStart = cumulativeOffset
-            val runEnd = cumulativeOffset + currentRun.text.length
-
-            if (!inserted && charOffset in runStart..runEnd) {
-                val isLastRun = runIndex == paragraph.runs.size - 1
-                val isAtEndBoundary = charOffset == runEnd
-                // 경계 케이스: 마지막 Run 이 아니라면 다음 Run 의 시작에서 처리됨 (skip) —
-                // 단 currentRun 이 zero-length carrier 면 다음 Run 을 기다리지 않고 여기서 받는다.
-                // 마지막 Run 의 끝이라면 본 Run 에 append.
-                if (!isAtEndBoundary || isLastRun || currentRun.text.isEmpty()) {
-                    val localOffset = charOffset - runStart
-                    val updatedText = currentRun.text.substring(0, localOffset) +
-                        text +
-                        currentRun.text.substring(localOffset)
-                    val updatedRun = Run(
-                        id = currentRun.id,
-                        text = updatedText,
-                        format = currentRun.format
-                    )
-                    updatedRuns.add(updatedRun)
-                    inserted = true
-                } else {
-                    updatedRuns.add(currentRun)
-                }
-            } else {
-                updatedRuns.add(currentRun)
-            }
-
-            cumulativeOffset = runEnd
+        // Case 2B: overrideFormat == null — 착지 Run 은 Run 조회 SSoT 와 같은 함수로 정한다
+        //   (editor Spec §20.2 F · §20.6 착지). 경계에서는 직전 Run, 선두 carrier 는 offset 0
+        //   의 첫 Run 이다.
+        val landingIndex = paragraph.findRunIndexAtOffset(charOffset)
+            ?: error("unreachable: runs.isEmpty() handled by Case 1")
+        val runStart = paragraph.runs.take(landingIndex).sumOf { it.text.length }
+        val landing = paragraph.runs[landingIndex]
+        val localOffset = charOffset - runStart
+        require(localOffset in 0..landing.text.length) {
+            "charOffset $charOffset out of paragraph range [0, ${paragraph.textLength()}]"
         }
-
-        require(inserted) {
-            "charOffset $charOffset out of paragraph range [0, $cumulativeOffset]"
-        }
+        val updatedRun = Run(
+            id = landing.id,
+            text = landing.text.substring(0, localOffset) + text + landing.text.substring(localOffset),
+            format = landing.format
+        )
+        val updatedRuns = paragraph.runs.toMutableList().apply { this[landingIndex] = updatedRun }
 
         // 삽입 결과에서 text 가 빈 Run 을 전량 제거한다 — 문단당 carrier 는 입력을 받아 실
-        // Run 이 되거나(위 zero-length 우선 삽입) 이 정리로 제거된다. 삽입 text 는 non-empty
-        // 가 보장되므로 (executeInsertText 의 NoOp 가드) 결과가 통째로 비는 경우는 없다.
+        // Run 이 되거나(위 착지) 이 정리로 제거된다. 삽입 text 는 non-empty 가 보장되므로
+        // (executeInsertText 의 NoOp 가드) 결과가 통째로 비는 경우는 없다.
         return Paragraph(
             id = paragraph.id,
             format = paragraph.format,
