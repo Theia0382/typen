@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 2항 뒤 절 "되돌리기 사슬이 대체 지점에서 끊긴다" 의 후방 반쪽 — [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) 로 부분 대체) |
 | 결정일 | 2026-09-08 |
 | 이슈 | DOCUNOTE-268 |
 | 관련 모듈 | Text Editor, UI 조립 (Editor) |
