@@ -199,7 +199,8 @@ fun onImeValueChange(newValue: TextFieldValue) {
             updateBuffer(newValue)                                  // composition 전이 감지 + notify + buffer 대입
             verdict.commands.forEach { cmd -> dispatch(cmd) }        // 통지가 후속 dispatch 에 선행
             val after = observeModel()
-            if (requiresResync(observation, after)) resyncBufferToModel()   // 문단 경계 횡단 (§25.3)
+            if (requiresResync(after, bufferValue.text))
+                resyncBufferToModel(after)                          // 버퍼↔모델 tail 정합 (§25.3)
             else expectedModel = after.toExpectation()
         }
     }
@@ -1723,7 +1724,7 @@ interface UndoStack {
 **Composing group API**: IME composing (한글 자모 조합 등) 의 자모 단위 text diff (§9.2) 가 매 `onValueChange` 마다 개별 EditorCommand 로 dispatch 되므로, composing 시작 ~ commit 사이를 단일 Undo entry 로 묶기 위한 group 인프라입니다.
 
 - `beginGroup()`: group 시작. 이후 `push()` 의 첫 snapshot 만 group 복원 지점으로 보존하고 나머지는 폐기. 이미 활성이면 기존 group 을 `commitGroup()` 으로 암묵 확정 후 새 group 시작 (이중 begin 방어). group 활성 중에는 debounce buffering 이 무시됩니다 (group 이 debounce 보다 우선).
-- `commitGroup()`: group 종료. 보존된 첫 snapshot 을 undoStack 에 단일 entry 로 push. group 이 비활성이면 no-op. group 내 push 가 한 번도 발생하지 않았으면 (빈 group) undoStack push 없이 group 만 해제.
+- `commitGroup()`: group 종료. 보존된 첫 snapshot 을 undoStack 에 단일 entry 로 push. group 이 비활성이면 no-op. group 내 push 가 한 번도 발생하지 않았으면 (빈 group) undoStack push 없이 group 만 해제. 아울러 group 종료 시 barrier-after 를 확정한다 (`lastPushChainable = false` · `lastPushTimeMs = now`) — 이후 첫 bufferable push 는 이 entry 로 흡수되지 않는다. 빈 group 이면 entry 만 만들지 않을 뿐 barrier 확정은 동일하다.
 - `cancelGroup()`: group 취소. 보존된 첫 snapshot 반환 (호출자가 `RollbackToSnapshot` 으로 복원). undoStack 변동 없음. group 비활성 또는 빈 group 이면 null 반환.
 - `isGroupActive`: group 활성 여부 query. `beginGroup()` 호출 후 `commitGroup()` / `cancelGroup()` / `clear()` 호출 전까지 true.
 
@@ -1832,7 +1833,7 @@ fun push(snapshot: DocumentSnapshot, bufferable: Boolean = true, chainable: Bool
 
 **결과**: 사용자가 '간' 을 입력하는 과정 (ㄱ → 가 → 간) 에서 발생하는 3 개의 EditorCommand 가 단일 Undo entry 로 기록됩니다. Undo 시 composing 시작 직전 상태 (입력 전) 로 한 번에 복원됩니다.
 
-**재편입 entry 의 분리 원인**: 조합이 문단 경계를 넘어 착지한 뒤(예: Enter 로 새 문단이 갈라진 뒤 이어지는 입력) 그 자리에서 새로 시작되는 조합은 앞선 group 과 별도 entry 로 기록된다. 원인은 group 경계 자체가 아니라 `DefaultUndoStack` 의 `lastPushChainable` 이다 — `commitGroup` 이 보존해 둔 시작 snapshot 을 undoStack 에 push 한 직후 `lastPushChainable = false` · `lastPushTimeMs = now` 로 그 entry 를 **barrier-after 확정**하기 때문이다(§10.2.2). 그래서 group 이 닫힌 뒤 첫 push 는 직전 push 의 `bufferable` 값이 무엇이었든 흡수될 수 없다 — "시간차" 가 아니라 이 부기가 분리의 실제 귀속 지점이다.
+**재편입 entry 의 분리 원인**: 조합이 문단 경계를 넘어 착지한 뒤(예: Enter 로 새 문단이 갈라진 뒤 이어지는 입력) 그 자리에서 새로 시작되는 조합은 앞선 group 과 별도 entry 로 기록된다. 원인은 group 경계 자체가 아니라 `DefaultUndoStack` 의 `lastPushChainable` 이다 — `commitGroup` 이 group 종료 시(보존 snapshot 유무와 무관하게) `lastPushChainable = false` · `lastPushTimeMs = now` 로 부기를 세워 그 경계를 **barrier-after 확정**하기 때문이다(§10.2.2). 그래서 group 이 닫힌 뒤 첫 push 는 직전 push 의 `bufferable` 값이 무엇이었든 흡수될 수 없다 — "시간차" 가 아니라 이 부기가 분리의 실제 귀속 지점이다.
 
 **조합 중 AppBar Undo/Redo 의 group 고아화**: AppBar 의 Undo/Redo 는 `EditorViewModel` 을 거쳐 `EditorEngine` 을 직접 조작하므로, 조합이 열어 둔 group 을 그 처리 도중에 자동 commit 시킬 수 있으나 `notifyComposingStateChanged(true)` 재개 트리거(널→비널 전이)는 그 시점에 발화하지 않는다 — 즉 group 이 뜻하지 않게 닫힌 채로 조합이 계속된다(고아화). §25.3 의 관측 재동기가 이 구간을 완전히 막지는 못하지만 짧아진다 — 재동기가 발생하면 그 시점의 값 1건이 거부되어 재시작이 뒤따르고, 재시작 뒤 새 조합의 첫 값이 null→set 전이로 새 group 을 정상 개시한다. 이 수용은 데이터 손상이 아니라 Undo 입도 저하다.
 
@@ -2019,13 +2020,15 @@ sealed interface EditorCommand {
     ) : EditorCommand
 
     /**
-     * 페이지 삭제 — 커서의 표시 페이지를 파괴적으로 삭제 (§8.7).
+     * 페이지 삭제 — 선택 인지 표시 페이지를 파괴적으로 삭제 (§8.7).
      *
-     * 무인자 — 대상은 dispatch 시점 cursor 로부터 `LayoutEngine.resolveCaretPosition` 이
-     * 산출하는 표시 페이지로 확정된다 (owner 정규화 폴백 없음). 대상 타입(PermanentPage
-     * 자식 보유 / 무자식 / EphemeralPage)에 따라 거동이 갈리고 (D1 (b)/(c)), Document 의
-     * 유일 남은 page 를 대상으로 하면 `NoOp` (D1(d) — `Document.canDeletePage()` 단일
-     * 정의). 실패 시 outcome 은 `DeletePageFailed`.
+     * 무인자 — 대상은 **선택 인지 표시 페이지**다: collapsed 면 커서, 아니면 Document
+     * 순서 시작점(`PageTextSelection.anchorPoint`)을 `EditorEngine.resolveDisplayPageId`
+     * 가 `LayoutEngine.resolveCaretPosition` 으로 해상한다 (owner 정규화 폴백 없음).
+     * 해상 실패면 `NoOp`. 대상 타입(자식 보유 PermanentPage / 무자식 PermanentPage /
+     * EphemeralPage)에 따라 파괴 거동이 갈리고, Document 의 유일 남은 page 를 대상으로
+     * 하면 `NoOp` (`Document.canDeletePage()` 단일 정의). 실패 시 outcome 은
+     * `DeletePageFailed`.
      */
     data object DeletePage : EditorCommand
 
@@ -3600,7 +3603,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **진입**: Ctrl+A(§9.4) · 텍스트 컨텍스트 메뉴 "전체 선택"(§24.4).
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolvePageTextRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:anchorPoint` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:isFullySelected` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:isTextContextMenuActionEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveCtrlShortcut` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolvePageTextRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveDisplayPageId` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveDisplayPageId` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:anchorPoint` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:isFullySelected` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:isTextContextMenuActionEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveCtrlShortcut` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey`
 
 관련 ADR: [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정)(§17).
 
@@ -3648,7 +3651,7 @@ Android 의 IME 는 여러 편집 명령을 `beginBatchEdit` … `endBatchEdit` 
 
 **밖에서 바뀐 모델 위의 처분**(ADR-0085): 기대 불일치가 있는 상태에서 **제거**가 오면 거부 + 재동기 — 사용자는 그 1타를 잃지만 모델은 손상되지 않는다. 기대 불일치가 있는 상태에서 **순수 삽입**은 dispatch 되어 모델 커서에 착지한다 — 단 그 dispatch 도 재기준선을 다시 잡으므로, 불일치 신호는 그 1건으로 소비되고 buffer 는 관측되지 않은 stale 텍스트를 유지한 채 남을 수 있다. 그 뒤의 잔여 방어는 규칙 ④ 후단(접미 내용 일치 단독)이며, 실제 손상 지점(삽입분을 넘는 제거)에서는 여전히 거부된다.
 
-**버퍼↔모델 tail 정합 재동기**: 자기 dispatch 뒤 모델 커서 직전 텍스트가 버퍼(창 정규화 — 버퍼의 마지막 `IME_PRECEDING_TEXT_WINDOW` 자만 대조)로 끝나지 않으면(`requiresResync`) buffer 는 무조건 빈 값으로 재동기한다. 개행 분리·paste·문단 병합·같은 문단 안 조합 강등을 원인 열거 없이 한 규칙으로 덮는다. 수용 잔여는 둘이다 — ① 삽입 텍스트의 접미가 버퍼와 우연히 일치하는 다중 문단 변경에서는 재동기가 생략된다(§24.7 IME buffer 불변식이 선택 생산자 경로를 막아 폭이 좁다). ② 버퍼의 마지막 창 길이만 대조하므로 그보다 앞쪽에서만 어긋난 stale 은 이 술어가 잡지 못한다 — 그 구간의 제거는 건전성 술어 ③④(`WINDOW_EXCEEDED`·`PRECEDING_TEXT_MISMATCH`)가 거부한다.
+**버퍼↔모델 tail 정합 재동기**: 자기 dispatch 뒤 모델 커서 직전 텍스트가 버퍼(창 정규화 — 버퍼의 마지막 `IME_PRECEDING_TEXT_WINDOW` 자만 대조)로 끝나지 않으면(`requiresResync`) buffer 는 빈 값으로 재동기한다. 빈 버퍼는 항등이므로 어느 갈래에도 걸리지 않고 재동기를 생략한다. 그 밖에 관측 창이 상한 미만이거나 커서가 미해상이면 접미 대조에 이르지 않고 fail-closed 로 재동기한다 — 상한의 집행자는 술어 자신이며(건전성 술어 ③ 과 동일 규율) 호출자가 같은 상수로 창을 조회했다는 무검증 합의에 기대지 않는다. 개행 분리·paste·문단 병합·같은 문단 안 조합 강등을 원인 열거 없이 한 규칙으로 덮는다. 수용 잔여는 둘이다 — ① 삽입 텍스트의 접미가 버퍼와 우연히 일치하는 다중 문단 변경에서는 재동기가 생략된다(§24.7 IME buffer 불변식이 선택 생산자 경로를 막아 폭이 좁다). ② 버퍼의 마지막 창 길이만 대조하므로 그보다 앞쪽에서만 어긋난 stale 은 이 술어가 잡지 못한다 — 그 구간의 제거는 건전성 술어 ③④(`WINDOW_EXCEEDED`·`PRECEDING_TEXT_MISMATCH`)가 거부한다.
 
 **유실 대가**: 위반 처분은 항상 "값 1건 거부 + buffer 재동기" 이며, 그 뒤 IME 는 빈 buffer 로 재시작한다(§25.5). 사용자가 잃는 것은 거부된 값 1건(통상 자모 1타)뿐이며 데이터 손상은 없다. 재동기가 발화하지 않는 정합 갈래(위 접미 성립)에서는 조합 세션이 유지된다.
 
