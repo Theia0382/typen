@@ -249,9 +249,10 @@ class EditorViewModelVerticalGoalIntegrationTest {
      * bare `MoveCursor(Down)` 을 dispatch한다.
      *
      * `MoveCursor` 는 selection 을 무시하고 현재 커서(=직전 확장의 focus, 16)에서만 이동하며
-     * 결과 selection 을 collapse 한다(Stage 3 프롤로그의 대상 4명령에 `MoveCursor` 는 포함되지
-     * 않으므로 비-collapsed selection 위에서도 그대로 이 경로를 탄다). 슬롯의 goal X(10,000)는
-     * 명령 종류가 바뀌어도 (document, cursor) 쌍이 일치하는 한 이어져, 위 라운드트립 테스트의
+     * 결과 selection 을 collapse 한다(선택 대체 프롤로그(editor Spec §4.1.4)의 대상 4명령에
+     * `MoveCursor` 는 포함되지 않으므로 비-collapsed selection 위에서도 그대로 이 경로를
+     * 탄다). 슬롯의 goal X(10,000)는 명령 종류가 바뀌어도 (document, cursor) 쌍이 일치하는
+     * 한 이어져, 위 라운드트립 테스트의
      * 2번째 Down 과 같은 offset(27)에 착지한다 — Shift+Down → bare Down 전환에서도 열이
      * 끊기지 않는다.
      */

@@ -463,13 +463,13 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
     }
 
     /**
-     * T36(f) ⓑ 전용 판별 — 위 테스트는 InsertText 대체 전에 `:413-415`(선택 범위 자체가
-     * "P1~P4" 인지)를 먼저 non-vacuity 로 단정한다. 끝점 정규형(editor Spec §24.8, 문단 break
-     * 제외)이 반대 극성으로 바뀌면 그 선행 단정이 먼저 실패해 abort 하므로, ⓑ("다음 문단은
-     * 접합되지 않고 리터럴 그대로 남는다")가 그 변형에 대해 독립적으로 RED 를 내지 못한다.
-     * 이 테스트는 그 선행 단정을 두지 않고 InsertText 대체 결과에서 "P5" 리터럴 보존만 단독
-     * 확인해, 끝점 정규형이 반대 극성으로 바뀌면(문단 break 를 범위에 포함) InsertText 가
-     * "P5" 를 흡수해 이 단정에서만 실패하게 한다.
+     * T36(f) ⓑ 전용 판별 — 위 `T36f` 는 InsertText 대체 전에 SelectPageText 직후 선택 범위가
+     * parent 자기 fit 전체(첫 네 문단)인지를 먼저 non-vacuity 로 단정한다. 끝점 정규형(editor
+     * Spec §24.8, 문단 break 제외)이 반대 극성으로 바뀌면 그 선행 단정이 먼저 실패해 abort
+     * 하므로, ⓑ("다음 문단은 접합되지 않고 리터럴 그대로 남는다")가 그 변형에 대해 독립적으로
+     * RED 를 내지 못한다. 이 테스트는 그 선행 단정을 두지 않고 InsertText 대체 결과에서
+     * 다섯째 문단 리터럴 보존만 단독 확인해, 끝점 정규형이 반대 극성으로 바뀌면(문단 break 를
+     * 범위에 포함) InsertText 가 다섯째 문단을 흡수해 이 단정에서만 실패하게 한다.
      */
     @Test
     fun `T36f(b) - parent SelectPageText 이후 InsertText 대체는 다음 문단 리터럴을 그대로 보존한다`() {
@@ -497,5 +497,9 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         val survivor = result.document.pages.first { it.id == parentId } as PermanentPage
         val untouchedP5 = survivor.flow.paragraphs.first { it.id == originalP5Id }
         assertThat(untouchedP5.runs.joinToString("") { it.text }).isEqualTo("P5")
+        // 끝점 정규형 극성과 무관한 형상 단정 — parent 자기 fit 전체(4문단)가 "X" 1개 문단으로
+        // 대체된 결과, 10문단 − 4문단 + 1문단 = 7문단. SelectPageText/InsertText 가 NoOp 으로
+        // 퇴화하면 10, 끝점 정규형이 반대 극성이면 6 이 되어 위 리터럴 단정과 별도로 RED 다.
+        assertThat(survivor.flow.paragraphs).hasSize(7)
     }
 }
