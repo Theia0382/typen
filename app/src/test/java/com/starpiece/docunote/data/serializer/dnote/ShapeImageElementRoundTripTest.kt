@@ -574,7 +574,7 @@ class ShapeImageElementRoundTripTest {
 
  @Test
  fun `style 키 없는 v2_5 이하 형 ImageElement JSON 은 ImageStyle_DEFAULT 로 디코딩된다`() {
- // backward — v2.6 reader ← v2.5 이하 파일. style 키 부재 시 필드 기본값
+ // backward — 현행 reader ← v2.5 이하 파일 (v2.6 세대에 도입된 backward 계약). style 키 부재 시 필드 기본값
  // ImageStyle.DEFAULT 가 적용된다 (유일한 load-bearing 장치 = 필드 기본값 선언).
  val v25StyleAbsentJson = """
  {

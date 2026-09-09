@@ -43,7 +43,7 @@ import java.util.zip.ZipOutputStream
  *
  * # 검증 정책
  *
- * .dnote spec §8.4 의 두 갈래 정책을 봉인합니다:
+ * .dnote spec §8.4 의 세 갈래 정책을 봉인합니다:
  *
  * 1. **ignoreUnknownKeys 흡수** (필드 추가 — backward / forward compat 양방향):
  * `document.json` / `manifest.json` 에 미정의 최상위 필드 (예: 향후 도입될
@@ -60,6 +60,10 @@ import java.util.zip.ZipOutputStream
  * [DeserializationException] 으로 wrap (P11). 명시 fallback class 는 도입하지 않음
  * — silent drop 위험 차단.
  *
+ * 3. **구세대 wire 키 정규화** (.dnote Spec §6.7 — `pageSettings.orientation` 전치+clamp):
+ * 타입 단위 serializer 가 컨테이너 경로에서도 동일 정규화하며, writer 는 이 키를
+ * 기록하지 않는다.
+ *
  * # 검증 매트릭스 (Acceptance Criteria 매핑)
  *
  * | Test | 변형 위치 | Expected |
@@ -69,6 +73,9 @@ import java.util.zip.ZipOutputStream
  * | manifest.json 미정의 필드 | top-level field 추가 | 정상 로드 (ignoreUnknownKeys) |
  * | unknown Page discriminator | `pages[]` 에 `"chart"` Page | [DeserializationException] |
  * | unknown PageElement discriminator | `overlays[]` 에 `"chart"` element | [DeserializationException] |
+ * | 레거시 Landscape 부모/자식 컨테이너 (deserialize) | `pageSettings.orientation` 키 주입 | 전치+clamp 정규화 로드 |
+ * | 레거시 Landscape 컨테이너 (deserializeForRecovery) | 상동 (복구 경로) | 상동 |
+ * | 정사각 page 왕복 (AC6-c) | 컨테이너 직렬화 → 역직렬화 | pageSize 원값 그대로 보존 |
  *
  * # 테스트 정책
  *
@@ -512,6 +519,7 @@ class ForwardCompatTest {
  insertLegacyLandscapeOrientation(baselineZip),
  version = "2.6",
  )
+ assertThat(manifestFormatVersion(legacyZip)).isEqualTo("2.6")
 
  // ⑵ deserialize — 두 page 모두 전치된 실효 치수로 정규화 + DocumentValidator(I-EP2 포함) 통과
  val firstLoad = serializer.deserialize(ByteArrayInputStream(legacyZip))
@@ -520,6 +528,7 @@ class ForwardCompatTest {
  assertThat(firstPerm.pageSettings.pageSize).isEqualTo(wideA4)
  assertThat(firstEph.pageSettings.pageSize).isEqualTo(wideA4)
  assertThat(firstPerm.pageSettings).isEqualTo(firstEph.pageSettings) // I-EP2
+ assertThat(firstPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
 
  // ⑶ 재직렬화 — orientation 키 소멸 + pageSize 는 wide 로 영속 + manifest 는 현재 버전(2.7)
  val resavedZip = ByteArrayOutputStream().also { serializer.serialize(firstLoad, it) }.toByteArray()
@@ -531,7 +540,7 @@ class ForwardCompatTest {
  val secondEph = secondLoad.pages[1] as EphemeralPage
  assertThat(secondPerm.pageSettings.pageSize).isEqualTo(wideA4)
  assertThat(secondEph.pageSettings.pageSize).isEqualTo(wideA4)
- assertThat(secondPerm.pageSettings.margins).isEqualTo(firstPerm.pageSettings.margins)
+ assertThat(secondPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
  }
 
  @Test
@@ -542,6 +551,7 @@ class ForwardCompatTest {
  insertLegacyLandscapeOrientation(baselineZip),
  version = "2.6",
  )
+ assertThat(manifestFormatVersion(legacyZip)).isEqualTo("2.6")
 
  // ⑵ deserializeForRecovery — DocumentValidator 자동 호출은 생략되나, PageSettings
  // 정규화(fromWire) 는 두 경로가 deserializeCommon 을 공유하므로 동일하게 적용된다.
@@ -550,6 +560,7 @@ class ForwardCompatTest {
  val firstEph = firstLoad.pages[1] as EphemeralPage
  assertThat(firstPerm.pageSettings.pageSize).isEqualTo(wideA4)
  assertThat(firstEph.pageSettings.pageSize).isEqualTo(wideA4)
+ assertThat(firstPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
  DocumentValidator.validate(firstLoad) // 값 자체는 관계 invariant 를 만족함을 확인 (예외 없음)
 
  // ⑶ 재직렬화 → 재역직렬화(같은 경로) — orientation 키 소멸 + 값 동일
@@ -560,6 +571,7 @@ class ForwardCompatTest {
  val secondLoad = serializer.deserializeForRecovery(ByteArrayInputStream(resavedZip))
  val secondPerm = secondLoad.pages[0] as PermanentPage
  val secondEph = secondLoad.pages[1] as EphemeralPage
+ assertThat(secondPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
  assertThat(secondPerm.pageSettings.pageSize).isEqualTo(wideA4)
  assertThat(secondEph.pageSettings.pageSize).isEqualTo(wideA4)
  }

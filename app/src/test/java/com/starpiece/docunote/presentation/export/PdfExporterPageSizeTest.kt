@@ -17,18 +17,23 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import org.junit.Test
 
 /**
- * [pdfPageSizePt] 순수 함수 단위 가드 (T13).
+ * [pdfPageSizePt] 순수 함수 단위 가드 (267 T13).
  *
  * 기대값은 [PageSizePreset][com.starpiece.docunote.domain.layout.model.PageSizePreset] 의
  * 실측 EMU (A4 = 7,560,000×10,692,000 / A5 = 5,328,000×7,560,000 /
- * LETTER = 7,772,400×10,058,400) 를 12,700 (`EMU_PER_PT`) 로 **손으로 나눈 버림 결과**의
- * **독립 리터럴**이다 — `PdfFormat.emuToPoint` 를 다시 호출해 기대값을 유도하지 않는다
+ * LETTER = 7,772,400×10,058,400) 및 wide A4(10,692,000×7,560,000) / wide LEGAL
+ * (12,801,600×7,772,400) / 정사각(7,200,000×7,200,000, 실효 치수 — isWide 파생과 무관하게
+ * 원값을 그대로 소비) 을 12,700 (`EMU_PER_PT`) 로 **손으로 나눈 버림 결과**의 **독립
+ * 리터럴**이다 — `PdfFormat.emuToPoint` 를 다시 호출해 기대값을 유도하지 않는다
  * (재유도는 replica 오라클이라 구현이 잘못돼도 항상 GREEN 인 false-green 이 된다).
  *
  * A4 세로 10,692,000 / 12,700 = 841.88... → 버림 841 (명목 PDF pt 842 와 1pt 차, Int 버림
  * 나눗셈 때문이다). A5 가로 5,328,000 / 12,700 = 419.53... → 버림 419 (명목 420 과 1pt 차).
  * 이 값들은 기존 `PdfExporterInstrumentedTest.kt:277-278,285-286` 이 이미 봉인한 리터럴과
- * 일치한다.
+ * 일치한다. wide A4 폭 10,692,000 / 12,700 = 841.88... → 841, 높이 7,560,000 / 12,700 =
+ * 595.27... → 595 (전치 관계로 위 A4 세로 리터럴을 교차 확인). wide LEGAL 폭 12,801,600 /
+ * 12,700 = 1008.0(정확) → 1008, 높이 7,772,400 / 12,700 = 612.0(정확) → 612. 정사각 7,200,000
+ * / 12,700 = 566.92... → 566(양축 동일).
  */
 class PdfExporterPageSizeTest {
 

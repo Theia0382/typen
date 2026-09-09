@@ -67,7 +67,7 @@ class BackgroundRendererImplTest : BaseTest() {
      * A4 세로 (7,560,000 × 10,692,000 EMU) → drawRect 의 right > left 이고 bottom > top.
      */
     @Test
-    fun bri2_portraitOrientation_dimensionsPreserved() {
+    fun bri2_tallPageSize_dimensionsPreserved() {
         val canvas = mockk<Canvas>(relaxed = true)
         val renderer = BackgroundRendererImpl()
         val portraitSettings = PageSettings(
@@ -98,7 +98,7 @@ class BackgroundRendererImplTest : BaseTest() {
      * 렌더해 두 결과가 서로 전치 관계임을 교차 검증한다.
      */
     @Test
-    fun bri3_landscapeOrientation_widthHeightSwapped() {
+    fun bri3_widePageSize_effectiveDimensionsConsumed() {
         val wideCanvas = mockk<Canvas>(relaxed = true)
         val renderer = BackgroundRendererImpl()
         val wideSettings = PageSettings(

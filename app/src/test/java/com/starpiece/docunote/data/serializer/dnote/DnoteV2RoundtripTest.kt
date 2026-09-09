@@ -900,7 +900,8 @@ class DnoteV2RoundtripTest {
  serializer.serialize(original, out)
  val zipBytes = out.toByteArray()
 
- // manifest.json formatVersion 검증 — v2.4 보존 (D-164-7=B — bump 없음)
+ // manifest.json formatVersion 검증 — writer 는 CURRENT 를 주입한다 (본 시나리오의 좌표
+ // 격상은 자체 bump 를 유발하지 않았다 — D-164-7=B)
  val manifestJson = ZipInputStream(ByteArrayInputStream(zipBytes)).use { zin ->
  var found: String? = null
  var entry = zin.nextEntry

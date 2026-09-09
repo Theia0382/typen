@@ -688,6 +688,11 @@ class DefaultPageRendererTest : BaseTest() {
         assertThat(elementClip.top).isWithin(0.01f).of(0f)
         assertThat(elementClip.right).isWithin(0.01f).of(841.8898f)
         assertThat(elementClip.bottom).isWithin(0.01f).of(595.2756f)
+
+        assertNonNestedClipBlocks(log.events)
+        assertBackgroundBeforeFirstClip(log.events)
+        assertTextWithinFirstBlock(log.events)
+        assertOverlayWithinSecondBlock(log.events, "stroke")
     }
 
     /**
@@ -732,6 +737,11 @@ class DefaultPageRendererTest : BaseTest() {
         assertThat(elementClip.top).isWithin(0.01f).of(0f)
         assertThat(elementClip.right).isWithin(0.01f).of(566.9291f)
         assertThat(elementClip.bottom).isWithin(0.01f).of(566.9291f)
+
+        assertNonNestedClipBlocks(log.events)
+        assertBackgroundBeforeFirstClip(log.events)
+        assertTextWithinFirstBlock(log.events)
+        assertOverlayWithinSecondBlock(log.events, "stroke")
     }
 
     /**

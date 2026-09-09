@@ -105,7 +105,8 @@ class ViewportManagerPageExtentTest : BaseTest() {
      * inverse 가 같은 실효 치수 기준 위에 있음을 봉인한다.
      *
      * 손 산출: page2 band 진입 시 localPixelY = 2500 − 1870.8661 = 629.1339,
-     * rawEmuY = 629.1339 × 5,715 ≈ 3,595,500(반올림). localPixelX = 1800 그대로,
+     * rawEmuY = 629.1339 × 5,715 = 3,595,500.28 → 버림 3,595,500 (CoordinateSystem.pixelToEMU
+     * 는 toLong 버림). localPixelX = 1800 그대로,
      * rawEmuX = 1800 × 5,715 = 10,287,000(정확) — page2 폭(10,692,000) 안이라 미clamp.
      * 같은 X 를 page1 대역(폭 7,560,000)에 넣으면 `coerceIn(0, 7,560,000)` 으로 7,560,000 clamp.
      */

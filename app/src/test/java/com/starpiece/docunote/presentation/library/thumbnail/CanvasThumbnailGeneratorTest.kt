@@ -106,11 +106,14 @@ import java.io.File
  * - **CTG-FIT-1**: A4 세로 → `scale(0.665170f, 0.665170f)` + `translate(2.0202f, 0f)`
  * - **CTG-FIT-2**: A5 → `scale(0.940741f, 0.940741f)` + `translate(2.6667f, 0f)` (상한 1.0 인접,
  *   무-clamp 확인)
- * - **CTG-FIT-3**: Landscape A4 → oriented extent 기준 `scale(0.475122f, 0.475122f)` +
- *   `translate(0f, 138.5859f)`. contentArea clip 은 portrait 기준으로 남는 현행 파이프라인
- *   상태를 있는 그대로 스냅샷한다(기대값 위장 금지). element(page bounds) clip 블록도
- *   배경(oriented) 과 무관하게 non-swap `(0,0,595.2756,841.8898)` 로 고정 스냅샷되며
- *   (K3), 이 블록 리터럴은 oriented 로 위장하지 않는다
+ * - **CTG-FIT-3**: wide A4(실효 치수 841.8898×595.2756px) → `scale(0.475122f, 0.475122f)` +
+ *   `translate(0f, 138.5859f)`. 배경·contentArea·element(page bounds) clip 이 모두 같은
+ *   `pageSize` 원값을 소비하므로 세 extent 가 wide 리터럴로 전부 정합한다 — element clip 은
+ *   배경과 같은 `(0,0,841.8898,595.2756)`, contentArea clip 은 40mm 여백을 뺀
+ *   `(113.3858,113.3858,728.5039,481.8898)` 다
+ * - **CTG-FIT-4**: 정사각(7,200,000×7,200,000 EMU) → `scale(0.705556f, 0.705556f)` +
+ *   `translate(0f, 80.0f)` + 배경 `(0,0,566.9291,566.9291)` (isWide 파생과 무관하게 실효
+ *   치수 그대로 소비됨을 확인)
  * - **CTG-EQ**: P1 등식 — 기록된 `scale` 인자 × 독립 리터럴 페이지 높이 == 비트맵 높이 리터럴
  *   (리터럴×리터럴 금지, production 함수 재호출 금지)
  *
@@ -271,7 +274,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     /** 72dpi A4 + 40mm margin 의 page-local contentArea clip 리터럴 (부록 A) — [0] = 텍스트 블록 clip. */
     private val contentAreaClip = RectF(113.3858f, 113.3858f, 481.8898f, 728.5039f)
 
-    /** page-bounds clip 리터럴 (Portrait A4, 72dpi, non-swap) — [1] = element 블록 clip. */
+    /** page-bounds clip 리터럴 (A4 세로 실효 치수, 72dpi) — [1] = element 블록 clip. */
     private val pageBoundsClip = RectF(0f, 0f, 595.2756f, 841.8898f)
 
     /**
@@ -317,7 +320,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(whitePaper.right).isWithin(0.01f).of(595.2756f)
         assertThat(whitePaper.bottom).isWithin(0.01f).of(841.8898f)
 
-        // 2블록 clip — [0] 텍스트(contentArea) / [1] element(page bounds, D1=A non-swap).
+        // 2블록 clip — [0] 텍스트(contentArea) / [1] element(page bounds = pageSize 실효 치수 원값, 216 D1=A).
         assertThat(clipRects).hasSize(2)
         val textClip = clipRects[0]
         assertThat(textClip.left).isWithin(0.01f).of(contentAreaClip.left)
@@ -748,7 +751,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 도 별도로 RED 다.
      */
     @Test
-    fun CTG_FIT_3_landscapeA4_orientedScaleAndTranslateMatchLiterals() {
+    fun CTG_FIT_3_wideA4_effectiveExtentScaleAndTranslateMatchLiterals() {
         val document = minimalDocument(
             PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), margins = PageMargins.DEFAULT_40MM)
         )

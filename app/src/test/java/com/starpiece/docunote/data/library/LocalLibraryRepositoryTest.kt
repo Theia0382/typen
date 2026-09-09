@@ -1974,7 +1974,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  File(context.cacheDir, "purge-test-${java.util.UUID.randomUUID()}")
 
  /**
- * LLR-PURGE-1: 마커 파일이 없으면(fit-scale 도입 이전 구세대로 간주) 최초 로드 시
+ * LLR-PURGE-1: 마커 파일이 없으면(렌더 규약 축 도입 이전 세대 = 1 로 간주) 최초 로드 시
  * 썸네일 디스크 캐시 전체가 purge 되고 메모리 LRU 도 clear 되며, 마커가 현재 렌더
  * 규약 버전으로 새로 기록된다.
  */

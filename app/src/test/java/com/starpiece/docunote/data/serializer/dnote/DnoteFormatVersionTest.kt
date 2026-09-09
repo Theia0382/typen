@@ -208,7 +208,7 @@ class DnoteFormatVersionTest {
  /**
  * CURRENT 버전 검증.
  *
- * Lineage (DnoteFormatVersion.kt 의 @JvmField CURRENT KDoc 참조):
+ * Lineage (DnoteFormatVersion.kt 의 CURRENT KDoc 참조):
  * - 1.0 (초기) → 1.1 (displayName) → 2.0 / 2.1 / 2.3 / 2.4 / 2.5 / 2.6 / 2.7
  * (Page-First + char-level FlowRange + RectEMU/PointEMU Long 격상 + StrokePoint Long 격상
  * + ImageElement style 필드 추가 + PageSettings.orientation 필드 제거·실효 치수 저장).

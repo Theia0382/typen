@@ -1125,12 +1125,14 @@ fun EditorCanvas(
                     )
             ) {
             // ============================================================================
-            // [FIRST_PAGE_ANCHOR] — 첫 페이지 화면 rect 측정 전용 anchor (시각 무영향, 테스트 가시성).
+            // [FIRST_PAGE_ANCHOR] — 첫 페이지 세로 rect 측정 전용 anchor (폭은 content canvas 폭)
+            // (시각 무영향, 테스트 가시성).
             //
             // CONTENT_ANCHOR (content origin = 첫 페이지 좌상단) 안 자식이므로 origin 이 content
-            // origin 에 정합 → 이 노드의 root-space rect 가 곧 첫 페이지의 화면 rect 다 (좌표 변환 0).
+            // origin 에 정합 → 이 노드의 top-left 와 높이가 첫 페이지의 화면 위치·높이다 (폭은 전
+            // page max).
             //
-            // span (0,0)~(firstPageW, firstPageH):
+            // span (0,0)~(cumulativeContentW, firstPageH):
             //   width  = cumulativeContentWidthPx — 전 page 의 max 폭(renderer §11.9.1). 페이지별
             //            폭이 다르면 이 노드는 가장 넓은 page 의 폭을 잰다. centered offsetX 의
             //            contentWidth source 와 동일 (가로 정중앙 cross-check).
@@ -1792,12 +1794,13 @@ object EditorCanvasTestTags {
     const val GRAPHICS_LAYER_BOX: String = "editor_canvas_graphics_layer_box"
 
     /**
-     * 첫 페이지 화면 rect 측정 전용 anchor 태그 — [CONTENT_ANCHOR] (content origin) 안 자식으로,
-     * span `(0,0)~(firstPageW, firstPageH)` 을 차지한다 (width = cumulative content width, height =
-     * 첫 페이지 content height). origin 이 content origin (= 첫 페이지 좌상단) 에 정합하므로 이
-     * 노드의 root-space rect 가 곧 첫 페이지의 화면 rect 다. cumulative span (CONTENT_ANCHOR) 으로는
-     * 멀티페이지에서 첫 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 (AC1) 및 비-소실 (AC2)
-     * 검증의 단일 측정 지점으로 분리 부착한다.
+     * 첫 페이지 세로 rect 측정 전용 anchor 태그 (폭은 content canvas 폭) — [CONTENT_ANCHOR]
+     * (content origin) 안 자식으로, span `(0,0)~(cumulativeContentW, firstPageH)` 을 차지한다
+     * (width = cumulative content width — 전 page 의 max 폭, height = 첫 페이지 content height).
+     * origin 이 content origin (= 첫 페이지 좌상단) 에 정합하므로 이 노드의 top-left 와 높이가
+     * 첫 페이지의 화면 위치·높이다. cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지에서 첫
+     * 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 (AC1) 및 비-소실 (AC2) 검증의 단일
+     * 측정 지점으로 분리 부착한다.
      */
     const val FIRST_PAGE_ANCHOR: String = "editor_canvas_first_page_anchor"
 
