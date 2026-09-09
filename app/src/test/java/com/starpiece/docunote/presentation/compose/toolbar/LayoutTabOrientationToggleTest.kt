@@ -111,6 +111,31 @@ class LayoutTabOrientationToggleTest : BaseTest() {
         assertThat(emitted.single().pageSize).isEqualTo(PageSize.A4)
     }
 
+    // ===== T16 — clamp 축 행동 오라클: A5 세로 + 상하 100mm host 를 가로로 토글 =====
+
+    @Test
+    fun `T16 A5 host with 100mm top-bottom margins clamps on wide toggle`() {
+        // host: A5 세로(5,328,000 x 7,560,000) + margins left=right=40mm(1,440,000),
+        // top=bottom=100mm(3,600,000) — I-P2 는 만족(top+bottom=7,200,000 < heightEmu=7,560,000).
+        val seed = PageSettings(
+            pageSize = PageSize.A5,
+            margins = PageMargins(left = 1_440_000L, top = 3_600_000L, right = 1_440_000L, bottom = 3_600_000L)
+        )
+        val emitted = mutableListOf<PageSettings>()
+        hostLayoutTab(seed) { emitted += it }
+
+        clickOrientationSegment(LayoutTabTestTags.ORIENTATION_WIDE)
+
+        // 전치 후 pageSize = (7,560,000 x 5,328,000). PageMargins.clampedTo 산식을 수기 재산출:
+        // - 가로축: left+right=2,880,000 < widthEmu=7,560,000 → 비위반, 항등(1,440,000/1,440,000)
+        // - 세로축: top+bottom=7,200,000 >= heightEmu=5,328,000 → 위반, cap=(5,328,000-1)/2
+        //   = 5,327,999 / 2 = 2,663,999 (Long 나눗셈 floor, 5,327,999 는 홀수라 절사)
+        assertThat(emitted.last().pageSize)
+            .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
+        assertThat(emitted.last().margins)
+            .isEqualTo(PageMargins(left = 1_440_000L, top = 2_663_999L, right = 1_440_000L, bottom = 2_663_999L))
+    }
+
     // ===== T18 — 앵커 라벨 (봉인) =====
 
     @Test
