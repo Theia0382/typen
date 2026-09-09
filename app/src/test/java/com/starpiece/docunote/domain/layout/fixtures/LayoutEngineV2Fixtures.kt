@@ -280,14 +280,18 @@ internal object LayoutEngineV2Fixtures {
      * 의 T18 케이스① fixture 와 동형이며, `EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest`
      * 도 같은 구성을 공유한다.
      *
+     * @param text 50 자 단일 paragraph 텍스트 — 5 line × 10 char 격자 전제를 [require] 로
+     *        구조적으로 고정한다. 기본값(`"0123456789".repeat(5)`)은 두 자식([20,40)·[40,50))
+     *        삭제 잔여가 우연히 같은 30 자 문자열이 되므로, 그 둘을 텍스트로 구분해야 하는
+     *        호출자는 블록별로 구분되는 값을 직접 넘긴다.
      * @return 미분산 상태의 [Document] (단일 [PermanentPage])와 그 유일한 [Paragraph]. 자식
      *         chain 형성은 호출자가 `LayoutEngineImpl.layoutDocument` 등으로 구동해야
      *         관측된다.
      */
-    fun midParagraphBoundaryDocument(): Pair<Document, Paragraph> {
+    fun midParagraphBoundaryDocument(text: String = "0123456789".repeat(5)): Pair<Document, Paragraph> {
+        require(text.length == 50) { "midParagraphBoundaryDocument: text must be 50 chars (5 line x 10 char grid), was ${text.length}" }
         val settings = smallPageSettings(heightEmu = 100_000L)
-        val originalText = "0123456789".repeat(5) // 50 chars, 5 line x 10 chars.
-        val paragraph = paragraph(text = originalText)
+        val paragraph = paragraph(text = text)
         val page = permanentPage(pageSettings = settings, paragraphs = listOf(paragraph))
         return document(pages = listOf(page)) to paragraph
     }
