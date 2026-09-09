@@ -369,9 +369,9 @@ viewport 형에서 `startChar > 0` 인 첫 문단의 시작 line 과 말미 경�
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeFitRange` (실 시그니처는 `(page, contentArea)` 2인자이며 contentArea 를 호출 측에서 주입합니다. 본문은 `computeFitRangeForViewport` 위임 1줄). 산출 결과는 §12.3 의 boundary metric 캐시에 저장됩니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric`).
 
-**퇴화 구성 — 강제 1줄 배치**: `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성을 **퇴화 구성** 이라 합니다. 이 구성에서는 첫 iteration 에서 첫 line 조차 예산을 넘기지만, 위 산식은 **아직 아무 line 도 놓지 않았고 현재 위치가 시작 튜플과 같을 때 첫 line 을 강제로 배치** 합니다 — 폭 축에서 첫 문자조차 들어가지 않는 폭을 강제 1문자로 배치하는 규약(§3.2.1)과 대칭입니다. 따라서 `computeFitRange` 는 첫 line 을 포함한 정상 산출을 내며 부모 PermanentPage 의 fit 영역이 빈 범위가 되지 않습니다. 강제 배치된 line 은 `accumulatedHeight > contentArea.height` 상태로 표시 슬라이스에 실리고, 렌더는 contentArea clip 에 잘려 그 line 을 부분 표시합니다.
+**퇴화 구성 — 강제 1줄 배치**: `contentArea.height` 가 **그 산출의 시작 line** 의 `lineHeight` 보다 작은 구성을 **퇴화 구성** 이라 합니다. 이 구성에서는 첫 iteration 에서 시작 line 조차 예산을 넘기지만, 위 산식은 **아직 아무 line 도 놓지 않았고 현재 위치가 시작 튜플과 같을 때 그 시작 line 을 강제로 배치** 합니다 — 폭 축에서 첫 문자조차 들어가지 않는 폭을 강제 1문자로 배치하는 규약(§3.2.1)과 대칭입니다. 따라서 `computeFitRange` 는 시작 line 을 포함한 정상 산출을 내며 부모 PermanentPage 의 fit 영역이 빈 범위가 되지 않습니다. 강제 배치된 line 은 `accumulatedHeight > contentArea.height` 상태로 표시 슬라이스에 실리고, 렌더는 contentArea clip 에 잘려 그 line 을 부분 표시합니다.
 
-**강제 배치 대상은 첫 line 이 아니라 그 산출의 시작 line 입니다** — §3.4.2 규칙 1 의 `startLine`(시작 문단이고 `startChar > 0` 이면 `findLineBoundaryIndex(startChar)`, 그 외에는 0)이 강제 배치되는 line 이며, 예산 초과 판정도 그 line 의 `lineHeight` 를 기준으로 합니다. 위 의사코드는 시작 offset 0 특수형이라 `startLine` 이 항상 0 이지만, 자식 EphemeralPage 가 문단 중간을 이어받는 구간(§4.2 viewport fit)에서는 첫 line 이 아니라 이어받은 시작 line 이 강제 배치됩니다. 따라서 퇴화 구성의 정의도 "`contentArea.height` 가 그 페이지의 시작 line 의 `lineHeight` 보다 작은 구성" 으로 읽으며, 부모의 첫 line 에 한정되지 않습니다.
+위 정의의 **시작 line** 은 §3.4.2 규칙 1 의 `startLine` 입니다 — 시작 문단이고 `startChar > 0` 이면 `findLineBoundaryIndex(startChar)`, 그 외에는 0 입니다. 위 의사코드는 시작 offset 0 특수형이라 `startLine` 이 항상 0(= 첫 line)이지만, 자식 EphemeralPage 가 문단 중간을 이어받는 구간(§4.2 viewport fit)에서는 이어받은 시작 line 이 강제 배치 대상이 됩니다.
 
 퇴화 구성에서의 거동은 다음과 같습니다.
 
