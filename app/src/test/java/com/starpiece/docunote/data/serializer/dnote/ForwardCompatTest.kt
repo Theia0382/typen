@@ -2,7 +2,22 @@ package com.starpiece.docunote.data.serializer.dnote
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.exception.DeserializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -382,5 +397,199 @@ class ForwardCompatTest {
  val restored = serializer.deserialize(ByteArrayInputStream(original))
  assertThat(restored.pages).hasSize(1)
  assertThat(restored.pages.first()).isInstanceOf(PermanentPage::class.java)
+ }
+
+ // ============================================================
+ // T11 — 컨테이너(부모 PermanentPage + 자식 EphemeralPage) 레거시 Landscape 3단 왕복
+ // ============================================================
+ //
+ // wire 2.6 이하의 `orientation` 키는 [PageSettings] 타입 serializer(fromWire) 가 흡수한다.
+ // T5~T8(PageSettingsSerializerTest)은 PageSettings 단위 문자열만 보므로, 부모/자식이
+ // 같은 pageSettings 를 공유해야 하는 컨테이너 경로(I-EP2)에서 키가 새는 회귀는 잡지
+ // 못한다 — 본 절이 그 경로를 ZIP 컨테이너 단위로 봉인한다.
+
+ private val wideA4 = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)
+
+ /** 단순 Paragraph 생성 — RunId 1 + 명시 text. invariant I-PA2 자연 만족. */
+ private fun paragraphOf(paraId: String, text: String): Paragraph =
+ Paragraph(
+ id = ParagraphId(paraId),
+ format = ParagraphFormat(),
+ runs = listOf(
+ Run(
+ id = RunId("run-$paraId"),
+ text = text,
+ format = TextFormat()
+ )
+ )
+ )
+
+ /**
+ * 부모 PermanentPage 1 + 자식 EphemeralPage 1 문서 — 두 page 가 같은 [pageSettings] 를
+ * 공유한다(I-EP2). 자식 flowRange 가 부모의 유일 paragraph 를 전부 cover(I-PP3).
+ */
+ private fun buildParentChildDocument(pageSettings: PageSettings): Document {
+ val perm = PermanentPage(
+ id = PageId("perm-t11"),
+ pageSettings = pageSettings,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(paragraphOf("para-t11", "Hello"))),
+ ephemeralPageIds = listOf(PageId("eph-t11"))
+ )
+ val eph = EphemeralPage(
+ id = PageId("eph-t11"),
+ pageSettings = pageSettings,
+ overlays = emptyList(),
+ flowRange = FlowRange(
+ startParaIndex = 0,
+ startCharInPara = 0,
+ endParaIndex = 1,
+ endCharInPara = 0
+ )
+ )
+ return Document(id = DocumentId("doc-t11"), pages = listOf(perm, eph), metadata = null)
+ }
+
+ /** document.json 의 모든 page 의 pageSettings 에 레거시 `"orientation":"Landscape"` 키를 삽입. */
+ private fun insertLegacyLandscapeOrientation(zipBytes: ByteArray): ByteArray =
+ rewriteDocumentJson(zipBytes) { doc ->
+ val originalPages = doc["pages"]!!.jsonArray
+ val newPages = buildJsonArray {
+ originalPages.forEach { pageElement ->
+ val page = pageElement.jsonObject
+ val pageSettings = page["pageSettings"]!!.jsonObject
+ val newPageSettings = buildJsonObject {
+ pageSettings.entries.forEach { (k, v) -> put(k, v) }
+ put("orientation", JsonPrimitive("Landscape"))
+ }
+ add(
+ buildJsonObject {
+ page.entries.forEach { (k, v) ->
+ if (k == "pageSettings") put("pageSettings", newPageSettings) else put(k, v)
+ }
+ },
+ )
+ }
+ }
+ buildJsonObject {
+ doc.entries.forEach { (k, v) ->
+ if (k == "pages") put("pages", newPages) else put(k, v)
+ }
+ }
+ }
+
+ /** manifest.formatVersion 을 [version] 문자열로 강제 재기록 (다른 필드는 그대로). */
+ private fun forceManifestFormatVersion(zipBytes: ByteArray, version: String): ByteArray =
+ rewriteManifest(zipBytes) { manifest ->
+ buildJsonObject {
+ manifest.entries.forEach { (k, v) ->
+ if (k == "formatVersion") put("formatVersion", JsonPrimitive(version)) else put(k, v)
+ }
+ }
+ }
+
+ private fun documentJsonText(zipBytes: ByteArray): String =
+ readAllRawEntries(zipBytes)
+ .first { it.name == DnoteFormat.DOCUMENT_ENTRY_NAME }
+ .content.toString(Charsets.UTF_8)
+
+ private fun manifestFormatVersion(zipBytes: ByteArray): String {
+ val manifestText = readAllRawEntries(zipBytes)
+ .first { it.name == DnoteFormat.MANIFEST_ENTRY_NAME }
+ .content.toString(Charsets.UTF_8)
+ return rebuildJson.parseToJsonElement(manifestText)
+ .jsonObject["formatVersion"]!!
+ .toString()
+ .trim('"')
+ }
+
+ @Test
+ fun `부모_자식 컨테이너가 레거시 Landscape 를 정규화하고 재직렬화 시 orientation 키가 소멸한다 (deserialize)`() {
+ // ⑴ legacy 2.6 컨테이너 구성 — 두 page 의 pageSettings 에 orientation Landscape 삽입
+ val baseline = buildParentChildDocument(PageSettings.DEFAULT)
+ val baselineZip = ByteArrayOutputStream().also { serializer.serialize(baseline, it) }.toByteArray()
+ val legacyZip = forceManifestFormatVersion(
+ insertLegacyLandscapeOrientation(baselineZip),
+ version = "2.6",
+ )
+
+ // ⑵ deserialize — 두 page 모두 전치된 실효 치수로 정규화 + DocumentValidator(I-EP2 포함) 통과
+ val firstLoad = serializer.deserialize(ByteArrayInputStream(legacyZip))
+ val firstPerm = firstLoad.pages[0] as PermanentPage
+ val firstEph = firstLoad.pages[1] as EphemeralPage
+ assertThat(firstPerm.pageSettings.pageSize).isEqualTo(wideA4)
+ assertThat(firstEph.pageSettings.pageSize).isEqualTo(wideA4)
+ assertThat(firstPerm.pageSettings).isEqualTo(firstEph.pageSettings) // I-EP2
+
+ // ⑶ 재직렬화 — orientation 키 소멸 + pageSize 는 wide 로 영속 + manifest 는 현재 버전(2.7)
+ val resavedZip = ByteArrayOutputStream().also { serializer.serialize(firstLoad, it) }.toByteArray()
+ assertThat(documentJsonText(resavedZip)).doesNotContain("orientation")
+ assertThat(manifestFormatVersion(resavedZip)).isEqualTo("2.7")
+
+ val secondLoad = serializer.deserialize(ByteArrayInputStream(resavedZip))
+ val secondPerm = secondLoad.pages[0] as PermanentPage
+ val secondEph = secondLoad.pages[1] as EphemeralPage
+ assertThat(secondPerm.pageSettings.pageSize).isEqualTo(wideA4)
+ assertThat(secondEph.pageSettings.pageSize).isEqualTo(wideA4)
+ assertThat(secondPerm.pageSettings.margins).isEqualTo(firstPerm.pageSettings.margins)
+ }
+
+ @Test
+ fun `부모_자식 컨테이너가 레거시 Landscape 를 정규화하고 재직렬화 시 orientation 키가 소멸한다 (deserializeForRecovery)`() {
+ val baseline = buildParentChildDocument(PageSettings.DEFAULT)
+ val baselineZip = ByteArrayOutputStream().also { serializer.serialize(baseline, it) }.toByteArray()
+ val legacyZip = forceManifestFormatVersion(
+ insertLegacyLandscapeOrientation(baselineZip),
+ version = "2.6",
+ )
+
+ // ⑵ deserializeForRecovery — DocumentValidator 자동 호출은 생략되나, PageSettings
+ // 정규화(fromWire) 는 두 경로가 deserializeCommon 을 공유하므로 동일하게 적용된다.
+ val firstLoad = serializer.deserializeForRecovery(ByteArrayInputStream(legacyZip))
+ val firstPerm = firstLoad.pages[0] as PermanentPage
+ val firstEph = firstLoad.pages[1] as EphemeralPage
+ assertThat(firstPerm.pageSettings.pageSize).isEqualTo(wideA4)
+ assertThat(firstEph.pageSettings.pageSize).isEqualTo(wideA4)
+ DocumentValidator.validate(firstLoad) // 값 자체는 관계 invariant 를 만족함을 확인 (예외 없음)
+
+ // ⑶ 재직렬화 → 재역직렬화(같은 경로) — orientation 키 소멸 + 값 동일
+ val resavedZip = ByteArrayOutputStream().also { serializer.serialize(firstLoad, it) }.toByteArray()
+ assertThat(documentJsonText(resavedZip)).doesNotContain("orientation")
+ assertThat(manifestFormatVersion(resavedZip)).isEqualTo("2.7")
+
+ val secondLoad = serializer.deserializeForRecovery(ByteArrayInputStream(resavedZip))
+ val secondPerm = secondLoad.pages[0] as PermanentPage
+ val secondEph = secondLoad.pages[1] as EphemeralPage
+ assertThat(secondPerm.pageSettings.pageSize).isEqualTo(wideA4)
+ assertThat(secondEph.pageSettings.pageSize).isEqualTo(wideA4)
+ }
+
+ // ============================================================
+ // T38 — 정사각(CUSTOM) page 컨테이너 왕복
+ // ============================================================
+
+ @Test
+ fun `정사각 page 문서는 serialize deserialize 후 동일하고 orientation 키가 없다`() {
+ val squarePageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)
+ val squareSettings = PageSettings(pageSize = squarePageSize, margins = PageMargins.DEFAULT_40MM)
+ val perm = PermanentPage(
+ id = PageId("perm-t38"),
+ pageSettings = squareSettings,
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(paragraphOf("para-t38", "Square"))),
+ ephemeralPageIds = emptyList()
+ )
+ val original = Document(id = DocumentId("doc-t38"), pages = listOf(perm), metadata = null)
+
+ val zipBytes = ByteArrayOutputStream().also { serializer.serialize(original, it) }.toByteArray()
+ assertThat(documentJsonText(zipBytes)).doesNotContain("orientation")
+
+ // deserialize 가 예외 없이 반환 == DocumentValidator 통과 (단일 page 라 I-EP2 등 관계
+ // invariant 는 자명하지만, 관계 invariant 검증 게이트 자체를 정상 통과함을 확인한다).
+ val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
+ val restoredPerm = restored.pages.single() as PermanentPage
+ assertThat(restoredPerm.pageSettings.pageSize).isEqualTo(squarePageSize)
+ assertThat(restoredPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
+ assertThat(restoredPerm.pageSettings.pageSize.isWide).isFalse()
  }
 }

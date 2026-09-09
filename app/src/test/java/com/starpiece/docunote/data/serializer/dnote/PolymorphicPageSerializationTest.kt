@@ -200,8 +200,7 @@ class PolymorphicPageSerializationTest {
  "id": "page-unknown-1",
  "pageSettings": {
  "pageSize": { "widthEmu": 7560000, "heightEmu": 10692000 },
- "margins": { "top": 1440000, "right": 1440000, "bottom": 1440000, "left": 1440000 },
- "orientation": "Portrait"
+ "margins": { "top": 1440000, "right": 1440000, "bottom": 1440000, "left": 1440000 }
  },
  "overlays": [],
  "flow": { "paragraphs": [] },
