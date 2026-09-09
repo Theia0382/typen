@@ -338,8 +338,15 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             .isEqualTo("2777")
     }
 
+    /**
+     * `MmTextField` 의 입력 필터(`LayoutTab.kt` `onValueChange` 정규식)가 "abc" 를 애초에
+     * 거부해 `widthText` 상태가 전혀 바뀌지 않는다 — blur 시 표시 텍스트가 committed 값의
+     * 표시 문자열과 그대로 같아 P28 무편집 gate 가 `parseMmToEmu` 호출 전에 되돌아간다.
+     * 즉 이 케이스는 `parseMmToEmu` 의 파싱 실패 fallback 축을 재지 **않는다** — 입력 필터와
+     * P28 gate 의 조합만 잰다. fallback 축 자체는 아래 빈 문자열 커밋 케이스가 잰다.
+     */
     @Test
-    fun `T33 non-numeric width input falls back to unchanged value and dispatches nothing`() {
+    fun `T33 non-numeric width input is rejected by the input filter before parseMmToEmu ever runs`() {
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
 
@@ -349,14 +356,48 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "\"abc\" 입력 commit 이 dispatch 를 발생시켰다 — fallback(무변동) 이어야 한다 — " +
-                "실제 dispatch 건수=${dispatched.size}"
+            "\"abc\" 입력 commit 이 dispatch 를 발생시켰다 — 입력 필터가 거부해 필드 상태가 " +
+                "무변경이어야 한다 — 실제 dispatch 건수=${dispatched.size}"
         )
             .that(dispatched)
             .isEmpty()
         assertWithMessage(
             "\"abc\" 입력 commit 후 필드 표시가 원값 \"210\" 으로 복귀하지 않았다 — 실제=" +
                 "\"${fieldValueText("폭")}\""
+        )
+            .that(fieldValueText("폭"))
+            .isEqualTo("210")
+    }
+
+    /**
+     * 입력 필터가 실제로 허용하는 유일한 비수치 값인 빈 문자열을 커밋한다 — `widthText` 가
+     * committed 값의 표시 문자열과 달라 P28 gate 를 통과하고, `parseMmToEmu` 가 빈 문자열을
+     * `toFloatOrNull() == null` 로 판정해 `fallbackEmu`(직전 committed 값)를 반환한다.
+     * `next`(재조립된 `PageSize`)가 직전 committed 값과 완전히 동일해 raw 채널은 발화하되
+     * `LayoutTab` 의 `withPageSize` 단일 관문 앞 값-무변동 guard 가 dispatch 를 흡수하고,
+     * 필드 표시는 직전 committed 값("210")으로 되돌아간다 — `parseMmToEmu` fallback 축을
+     * 실제로 재는 케이스는 이것 하나다.
+     */
+    @Test
+    fun `T33 blank width commit falls back to the prior committed value via parseMmToEmu and dispatches nothing`() {
+        val dispatched = mutableListOf<PageSettings>()
+        hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "빈 문자열 폭 commit 이 dispatch 를 발생시켰다 — parseMmToEmu fallback 이 직전 " +
+                "committed 값으로 복귀해 값-무변동이어야 한다 — 실제 dispatch 건수=" +
+                "${dispatched.size}"
+        )
+            .that(dispatched)
+            .isEmpty()
+        assertWithMessage(
+            "빈 문자열 폭 commit 후 필드 표시가 직전 committed 값 \"210\" 으로 복귀하지 않았다 " +
+                "— 실제=\"${fieldValueText("폭")}\""
         )
             .that(fieldValueText("폭"))
             .isEqualTo("210")
