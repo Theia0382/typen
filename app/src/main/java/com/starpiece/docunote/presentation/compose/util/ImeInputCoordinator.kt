@@ -27,9 +27,9 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  *   [judgeImeValue] 에 넘겨 판정을 위임한다 — 판정이 `SuppressEcho` 면 [updateBuffer] 도, dispatch
  *   도, 통지도 없이 그대로 흡수한다(토큰은 살아 있는 동안 소비 횟수 제한이 없다). `Reject` 면
  *   dispatch 없이 [resyncBufferToModel] 로 buffer 를 비우고 재기준선만 남긴다. `Dispatch` 면
- *   [updateBuffer] 로 전이 통지 + buffer 대입을 수행한 뒤 명령을 [dispatch] 하고, 그 dispatch 가
- *   문단 경계를 넘겼으면([requiresResync]) 곧바로 [resyncBufferToModel] 로 재동기하며, 넘기지
- *   않았으면 관측 결과를 다음 재기준선으로 남긴다.
+ *   [updateBuffer] 로 전이 통지 + buffer 대입을 수행한 뒤 명령을 [dispatch] 하고, 그 dispatch 뒤
+ *   buffer 가 모델 tail 과 어긋났으면([requiresResync]) 곧바로 [resyncBufferToModel] 로
+ *   재동기하며, 어긋나지 않았으면 관측 결과를 다음 재기준선으로 남긴다.
  * - [finalizeComposingIfActive] 는 composing 활성 시 text 를 보존한 채 composition 만 null 로
  *   [updateBuffer] 대입한다 — 그 대입이 text 보존 close 이므로 [closedComposingText] staging 이
  *   세워진다.
@@ -127,8 +127,8 @@ internal class ImeInputCoordinator(
      *
      * [observeModel] 로 사용 시점 모델 스냅샷을 읽고 [judgeImeValue] 에 위임해 판정을 받는다 —
      * `SuppressEcho` 는 그대로 흡수(쓰기·통지·dispatch 0), `Reject` 는 경고 후
-     * [resyncBufferToModel], `Dispatch` 는 [updateBuffer] 대입 + 명령 dispatch 뒤 자기 dispatch 가
-     * 문단 경계를 넘었으면([requiresResync]) [resyncBufferToModel], 아니면 관측 결과를
+     * [resyncBufferToModel], `Dispatch` 는 [updateBuffer] 대입 + 명령 dispatch 뒤 buffer 가 모델
+     * tail 과 어긋났으면([requiresResync]) [resyncBufferToModel], 아니면 관측 결과를
      * [expectedModel] 재기준선으로 남긴다.
      */
     fun onImeValueChange(newValue: TextFieldValue) {
@@ -168,14 +168,14 @@ internal class ImeInputCoordinator(
                             "bufferLen=${oldValue.text.length}"
                     )
                 }
-                resyncBufferToModel()
+                resyncBufferToModel(reason = "reject")
             }
             is ImeValueVerdict.Dispatch -> {
                 updateBuffer(newValue)
                 verdict.commands.forEach(dispatch)
                 val after = observeModel()
-                if (requiresResync(observation, after)) {
-                    resyncBufferToModel(after)
+                if (requiresResync(after, bufferValue.text)) {
+                    resyncBufferToModel(after, reason = "stale-tail")
                 } else {
                     expectedModel = after.toExpectation()
                 }
@@ -238,12 +238,12 @@ internal class ImeInputCoordinator(
     }
 
     /**
-     * 모델 관측 재동기 — [onImeValueChange] 가 값을 거부했거나(`Reject`) 자기 dispatch 가 문단
-     * 경계를 넘었을 때([requiresResync]) 호출된다.
+     * 모델 관측 재동기 — [onImeValueChange] 가 값을 거부했거나(`Reject`) 자기 dispatch 뒤 buffer
+     * 가 모델 tail 과 어긋났을 때([requiresResync]) 호출된다.
      *
      * 대입 **전** [bufferValue] 의 text 를 [expectedEcho] 로 무장한 뒤 buffer 를 빈
      * [TextFieldValue] 로 [updateBuffer] 대입하고, 재기준선을 남긴다. 확정 D2 문안의
-     * "finalize+reset" 을 한 함수로 합성한 것이므로 무장도 그 합성이 그대로 함의한다(P29) —
+     * "finalize+reset" 을 한 함수로 합성한 것이므로 무장도 그 합성이 그대로 함의한다 —
      * 무장하지 않으면 재동기와 recomposition 사이 창에서 flush 된 배치 잔존물이 빈 버퍼 기준
      * 순수 삽입으로 dispatch 되어 원 증상과 같은 클래스의 stale 삽입이 재발한다. buffer 가 이미
      * 빈 상태였다면(armed == null) 무장하지 않는다.
@@ -252,9 +252,19 @@ internal class ImeInputCoordinator(
      * [observeModel] 을 호출해 둔 경우([onImeValueChange] 의 `Dispatch` 분기가 [requiresResync]
      * 판정에 쓴 `after`) 문서를 또 순회하지 않기 위함이다. 생략하면(`Reject` 분기처럼 아직 아무
      * 스냅샷도 없을 때) [observeModel] 을 새로 호출한다.
+     *
+     * @param reason 재동기 사유 — 실기기 로그 판별용("reject" / "stale-tail"). 사용자 입력 원문은
+     *   싣지 않는다.
      */
-    private fun resyncBufferToModel(observed: ImeModelObservation? = null) {
+    private fun resyncBufferToModel(observed: ImeModelObservation? = null, reason: String) {
         val armed = bufferValue.text.takeIf { it.isNotEmpty() }
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "resyncBufferToModel: reason=$reason bufferLen=${bufferValue.text.length} " +
+                    "composing=${bufferValue.composition != null} arms=${armed != null}"
+            )
+        }
         updateBuffer(TextFieldValue(""))
         expectedEcho = armed
         expectedModel = (observed ?: observeModel()).toExpectation()
