@@ -38,8 +38,8 @@
 
 | 시나리오 | 지원 |
 |---|:---:|
-| 현행 writer(wire `"2.6"`) ↔ 현행 reader (양방향) | O |
-| 현행 reader ↔ wire `"2.3"`~`"2.6"` 파일 (Loose Major 호환, forward / backward) | O |
+| 현행 writer(wire `"2.7"`) ↔ 현행 reader (양방향) | O |
+| 현행 reader ↔ wire `"2.3"`~`"2.7"` 파일 (Loose Major 호환, forward / backward) | O |
 | Docunote → PDF (단방향, Export) | O |
 | Docunote ↔ MS Word/.docx | X |
 | Docunote ↔ Google Docs | X |
@@ -51,7 +51,7 @@
 - **Forward compatibility**: `Json.ignoreUnknownKeys = true` 로 미지정 필드 무시 → 미래 minor 추가 안전 흡수
 - **신뢰성**: Atomic write (cache → 사용자 URI 복사)
 - **자기 식별**: EPUB 방식 magic bytes (mimetype entry 0)
-- **도메인 모델 1:1 직렬화**: `document.json` 은 Domain Model 의 직렬화 형식. 논리 변환 없음 (sealed class discriminator + value class inline + EMU 좌표 그대로)
+- **도메인 모델 1:1 직렬화**: `document.json` 은 Domain Model 의 직렬화 형식. 논리 변환 없음 (sealed class discriminator + value class inline + EMU 좌표 그대로) — 구세대 키의 reader 관용 정규화는 이 원칙의 예외이며 §8.2 가 규정한다
 - **Permanent-scoped TextFlow 영속화**: 텍스트 흐름은 PermanentPage 단위로 nested 직렬화. EphemeralPage 는 자기 흐름을 보유하지 않고 `flowRange` 만 직렬화 (표시 시 그대로 소비되는 값이 아니라 로드 후 재-layout 으로 대체되는 파생 힌트 — §6.4)
 
 ### 1.4 단위 / 좌표 [목표 설계]
@@ -168,7 +168,7 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` 는 PNG/JPEG/WebP 등
 ```json
 {
   "format": "dnote",
-  "formatVersion": "2.6",
+  "formatVersion": "2.7",
   "appVersion": "0.x",
   "displayName": "회의 노트 2026-05-03",
   "createdAt": "2026-05-03T15:00:00.000Z",
@@ -201,7 +201,7 @@ writer(`DnoteDocumentSerializer.serialize`)는 `createdAt` 과 `modifiedAt` 에 
 | 필드 | 타입 | writer 의무 | reader 관용 (부재 시) | 검증 규칙 | 비고 |
 |------|------|:---:|------|------|------|
 | `format` | string | O | 기본값 `"dnote"` | `== "dnote"` (정확히 일치, 대소문자 구분) | 다른 ZIP 기반 형식과 식별 |
-| `formatVersion` | string | O | 기본값 = 현행 wire 버전(`DnoteFormatVersion.CURRENT`) | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. 본 명세 schema 는 항상 `"2.6"`. Loose Major 호환 — v2.x reader 는 `"2.x"` 모두 수용 |
+| `formatVersion` | string | O | 기본값 = 현행 wire 버전(`DnoteFormatVersion.CURRENT`) | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. 본 명세 schema 는 항상 `"2.7"`. Loose Major 호환 — v2.x reader 는 `"2.x"` 모두 수용 |
 | `appVersion` | string | O | 기본값 `""` | 비어있을 수 있음 | `BuildConfig.VERSION_NAME` |
 | `displayName` | string | O | 기본값 `""` | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). 라이브러리 그리드 fast path 와 인덱스 자가 복구에 사용 |
 | `createdAt` | string | O | 기본값 `""` | ISO-8601 UTC | writer 가 `Instant.now().toString()` 주입 |
@@ -298,9 +298,10 @@ reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키
 
 ### 5.7 formatVersion [계약]
 
-- 본 명세 schema 의 manifest 는 항상 `"formatVersion": "2.6"`.
+- 본 명세 schema 의 manifest 는 항상 `"formatVersion": "2.7"`.
 - reader 는 `formatVersion` 의 major 값으로 분기합니다 (§8.3 formatVersion bump 정책).
-- 현행 reader 는 wire `"2.3"`~`"2.6"` .dnote 도 Loose Major 호환으로 정상 로드합니다. wire `"2.3"`~`"2.6"` reader 는 wire `"2.6"` 로 저장된 .dnote 도 동일하게 Loose Major 호환으로 로드합니다 (`ignoreUnknownKeys` 로 `ImageElement.style` 등 신규 필드 흡수).
+- 현행 reader 는 wire `"2.3"`~`"2.7"` .dnote 도 Loose Major 호환으로 정상 로드합니다. wire `"2.3"`~`"2.7"` reader 는 wire `"2.7"` 로 저장된 .dnote 도 동일하게 Loose Major 호환으로 로드합니다 (`ignoreUnknownKeys` 로 `ImageElement.style` 등 신규 필드 흡수).
+- wire `"2.6"` 이하 reader 는 `pageSettings` 의 `orientation` 키 부재를 자기 기본값으로 읽고 `pageSize` 를 원값 그대로 소비하므로, 가로 page 도 실효 치수 그대로 같은 그림을 냅니다 (forward — §6.7).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:verifyVersion`
 
@@ -398,8 +399,7 @@ JSON 예시:
   "id": "page-uuid-1",
   "pageSettings": {
     "pageSize": { "widthEmu": 7560000, "heightEmu": 10692000 },
-    "margins": { "top": 1440000, "right": 1440000, "bottom": 1440000, "left": 1440000 },
-    "orientation": "Portrait"
+    "margins": { "top": 1440000, "right": 1440000, "bottom": 1440000, "left": 1440000 }
   },
   "flow": {
     "paragraphs": [
@@ -445,8 +445,7 @@ JSON 예시:
   "id": "page-uuid-2",
   "pageSettings": {
     "pageSize": { "widthEmu": 7560000, "heightEmu": 10692000 },
-    "margins": { "top": 1440000, "right": 1440000, "bottom": 1440000, "left": 1440000 },
-    "orientation": "Portrait"
+    "margins": { "top": 1440000, "right": 1440000, "bottom": 1440000, "left": 1440000 }
   },
   "overlays": [],
   "flowRange": { "startParaIndex": 5, "startCharInPara": 0, "endParaIndex": 8, "endCharInPara": 0 }
@@ -983,18 +982,25 @@ JSON (writer 는 `encodeDefaults` + `explicitNulls` 로 `style` 키를 항상 �
 ### 6.7 PageSettings [계약]
 
 ```kotlin
-@Serializable
+@Serializable(with = PageSettingsSerializer::class)
 data class PageSettings(
     val pageSize: PageSize = PageSize.A4,
-    val margins: PageMargins = PageMargins.DEFAULT_40MM,
-    val orientation: Orientation = Orientation.Portrait
-)
+    val margins: PageMargins = PageMargins.DEFAULT_40MM
+) {
+    /** `pageSize` 를 바꾸는 유일 관문 — `margins` 를 새 치수 대비 clamp 해 (치수, 여백) 을 함께 생성한다. */
+    fun withPageSize(newPageSize: PageSize): PageSettings
+}
 
 @Serializable
 data class PageSize(
     val widthEmu: Long,
     val heightEmu: Long
-)
+) {
+    /** 실효 방향의 유일 파생 술어 — 정사각(`widthEmu == heightEmu`)은 wide 가 아니다. */
+    val isWide: Boolean
+    /** 폭·높이 교환 — 정사각에서는 항등. */
+    fun transposed(): PageSize
+}
 
 @Serializable
 data class PageMargins(
@@ -1002,28 +1008,26 @@ data class PageMargins(
     val top: Long,
     val right: Long,
     val bottom: Long
-)
-
-@Serializable
-enum class Orientation {
-    @SerialName("Portrait") Portrait,
-    @SerialName("Landscape") Landscape
+) {
+    /** 4면 일괄 clamp — 축별 합이 치수 이상일 때만 그 축 양면을 `(치수 − 1) / 2` 로 cap 한다. */
+    fun clampedTo(pageSize: PageSize): PageMargins
 }
 ```
 
-JSON (A4 / 40mm 사방 / portrait):
+JSON (A4 / 40mm 사방):
 
 ```json
 {
   "pageSize": { "widthEmu": 7560000, "heightEmu": 10692000 },
-  "margins": { "top": 1440000, "right": 1440000, "bottom": 1440000, "left": 1440000 },
-  "orientation": "Portrait"
+  "margins": { "top": 1440000, "right": 1440000, "bottom": 1440000, "left": 1440000 }
 }
 ```
 
-ISO 216 (A4 / A5 / B5 등) 표준과 사용자 정의 모두 EMU 값으로 직렬화됩니다 (preset 정보는 별도 필드 없이 EMU 값 자체로 표현). EphemeralPage 의 `pageSettings` 는 부모 PermanentPage `pageSettings` 의 사본이므로 동일 값으로 직렬화됩니다.
+가로 page 는 `widthEmu > heightEmu` 인 **실효 치수** 로 직렬화됩니다 — 방향을 담는 별도 키가 없습니다. reader 는 구세대 wire 의 `orientation` 키를 만나면 값이 `"Landscape"` 이고 `widthEmu <= heightEmu` 일 때만 `pageSize` 를 전치하고 `margins` 를 새 치수 대비 clamp 해 로드하며, 그 밖의 값·키 부재에서는 항등입니다 (매 로드 멱등 — 이미 전치된 값을 다시 전치하지 않습니다). writer 는 이 키를 기록하지 않습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings`
+ISO 216 (A4 / A5 / B5 등) 표준과 사용자 정의 모두 EMU 값으로 직렬화됩니다 (preset 정보는 별도 필드 없이 EMU 값 자체로 표현). 정사각을 포함한 임의 치수도 같은 두 값으로 표현됩니다. EphemeralPage 의 `pageSettings` 는 부모 PermanentPage `pageSettings` 의 사본이므로 동일 값으로 직렬화됩니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettingsSerializer`
 
 ### 6.8 DocumentMetadata [계약]
 
@@ -1203,6 +1207,7 @@ fun createDefaultJson(): Json = Json {
 - **JSON number 의 Int/Long 폭**: kotlinx-serialization 의 JSON number 는 Int / Long 폭에 무관하게 동일 wire format (decimal 정수 표기) 으로 직렬화됩니다. Int 디코더와 Long 디코더 사이의 자연 호환으로 양방향 forward / backward compat 이 자동 보장됩니다.
 - **default 명시 인코딩**: writer 는 `encodeDefaults = true` 로 기본값도 명시 인코딩하여, 향후 reader 가 default 변경 (예: `lineSpacing = 1.0` → `1.15`) 을 안전하게 흡수합니다.
 - **prettyPrint 비활성**: `prettyPrint = false` — 파일 크기 최적화 (디버깅보다 효율 우선).
+- **구세대 키 관용 정규화**: `ignoreUnknownKeys` 가 버리기 전에 타입 serializer 가 읽어 정규화하는 키는 `pageSettings.orientation` 하나입니다 (§6.7 — 실효 치수 전치 + 여백 clamp). 그 밖의 미지 키는 그대로 무시합니다.
 - **명시적 null 직렬화**: `explicitNulls` 는 kotlinx.serialization JSON 기본값 (`true`) 을 별도 설정 없이 사용합니다 — nullable 필드의 null 값이 키 생략이 아닌 명시적 `null` 로 직렬화됩니다 (§6.6.4 `ImageStyle.border` / `crop` 의 null 명시 wire 형상의 근거).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:createDefaultJson`
@@ -1214,7 +1219,8 @@ fun createDefaultJson(): Json = Json {
 | 새 필드 추가 (default 있음) | minor (예: 새 default 필드 추가) |
 | sealed 신규 자식 추가 (예: `"chart"`) | minor |
 | JSON number 폭 변경 (Int ↔ Long, 실사용 범위 변동 없음) | minor (예: 좌표 타입 Int ↔ Long 폭 변경) |
-| 기존 필드 제거 / 시맨틱 변경 / discriminator 키 변경 | **major** (`2.x` → `3.0`) |
+| 기존 필드 제거 — 구 reader 가 부재 키를 자기 기본값으로 읽어 같은 결과를 내고, 신 reader 가 구 키를 관용 정규화(§8.2)로 흡수하는 경우 | minor |
+| 위 조건을 채우지 못하는 필드 제거 / 시맨틱 변경 / discriminator 키 변경 | **major** (`2.x` → `3.0`) |
 | `referenceKey` 형식 변경 | **major** |
 | ZIP entry 순서 또는 압축 방식 breaking 변경 | **major** |
 
@@ -1259,8 +1265,8 @@ writer 는 직렬화 시 다음을 보장해야 합니다.
 
 | ID | 보장 항목 |
 |----|----------|
-| **WR-1** | `manifest.formatVersion = "2.6"` 주입 (`document.json` 에는 `schemaVersion` 필드 없음 — 버전 SSoT 는 `manifest.formatVersion` 단독). `flowRange` wire format 은 4 필드 (`startParaIndex` / `startCharInPara` / `endParaIndex` / `endCharInPara`) 로 직렬화. 좌표 타입 (`RectEMU` / `PointEMU`) 은 Long 으로 직렬화 (JSON number 자연 호환 — v2.3 reader 도 정상 디코딩) |
-| **WR-2** | manifest `formatVersion = "2.6"`, `format = "dnote"` 주입 |
+| **WR-1** | `manifest.formatVersion = "2.7"` 주입 (`document.json` 에는 `schemaVersion` 필드 없음 — 버전 SSoT 는 `manifest.formatVersion` 단독). `flowRange` wire format 은 4 필드 (`startParaIndex` / `startCharInPara` / `endParaIndex` / `endCharInPara`) 로 직렬화. 좌표 타입 (`RectEMU` / `PointEMU`) 은 Long 으로 직렬화 (JSON number 자연 호환 — v2.3 reader 도 정상 디코딩) |
+| **WR-2** | manifest `formatVersion = "2.7"`, `format = "dnote"` 주입 |
 | **WR-3** | 모든 sealed class polymorphism 에 `classDiscriminator = "type"` 적용 |
 | **WR-4** | `encodeDefaults = true` 로 default 값도 명시 인코딩 |
 | **WR-5** | `ImageElement.referenceKey` 와 `media/*` entry name 정확 일치 |
@@ -1317,6 +1323,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | [ADR-0044](/Docs/Decisions/ADR-0044-복구전용검증우회read표면격리) | 복구 전용 검증 우회 read 표면의 신설과 단일 지점 격리 | §9.3 이 규정하는 `deserializeForRecovery` — 컨테이너 구조 검증은 유지하고 Domain Model invariant 검증(§9.1 의 일부 W 항목)만 생략하는 reader 변형의 결정 근거 |
 | [ADR-0047](/Docs/Decisions/ADR-0047-writeAtomic전역fsync내구성계약) | writeAtomic 전역 fsync — 저장 경로의 파일 내구성 계약 | §9.2 WR-8 이 규정하는 atomic write 는 `.dnote` 를 사용자 SAF URI 로 복사하는 Export 경로다 — 앱 전용 저장소(`filesDir/library/`) 내부의 본문 write 경로는 이와 구분되는 `LocalFileManager.writeAtomic`(저장·직렬화 모듈 — `data/file`) 이 소유하며, 그 경로가 rename 전 파일 내용 fsync 를 보장하게 된 근거가 본 ADR 이다(디렉터리 엔트리 durability 는 범위 밖) |
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §6.4 가 규정하는 `flowRange` 의 지위 근거 — wire 필드 자체·직렬화·`DnoteFormatVersion` 은 불변이지만, 소비 시점의 표시 권위는 이 결정에 따라 매체·로드 진입점의 재-layout 산출로 대체된다. §9.1 W-7~W-9 는 그 상위 소비 결정과 무관하게 이 필드 자신의 저장 시점 내부 정합만 검증한다 |
+| [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §6.7 의 `PageSettings` wire 형상(방향 키 없음 · 가로 page 는 `widthEmu > heightEmu`)과 §8.2 의 구세대 키 관용 정규화, §8.3 이 그 필드 제거를 minor 로 판정하는 근거 |
 
 ---
 
@@ -1334,7 +1341,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | `deserialize` | `fun deserialize(input: InputStream): Document` | wire 형식을 역직렬화 + §9.1 W-1~W-14 wellformedness 전건 검증(`DocumentValidator.validate` 자동 호출) |
 | `deserializeForRecovery` | `fun deserializeForRecovery(input: InputStream): Document` | §9.3 이 규정하는 복구 전용 read 표면 — 컨테이너 구조 검증(W-1·W-10·W-11)은 수행하고 Domain Model invariant 검증(W-2~W-9, W-12~W-14)만 생략 |
 | `FormatDetector.detect` | `fun detect(filename: String, input: InputStream): DocumentFormat` | §2.4 식별 정책(확장자 우선 / magic bytes 폴백)의 구현 진입점 |
-| `DnoteFormat.CURRENT_FORMAT_VERSION` | `val CURRENT_FORMAT_VERSION: DnoteFormatVersion` | writer 가 주입하는 현행 wire 버전 (§5.7·§8.3 의 SSoT — 현재 `"2.6"`) |
+| `DnoteFormat.CURRENT_FORMAT_VERSION` | `val CURRENT_FORMAT_VERSION: DnoteFormatVersion` | writer 가 주입하는 현행 wire 버전 (§5.7·§8.3 의 SSoT — 현재 `"2.7"`) |
 
 이 표면의 대표 소비자는 `LocalLibraryRepository.importFromStream` 입니다 — import 수용/거부 판정 권위와 그 게이트 규칙의 정본은 [Overview](/Docs/Overview) §5.2 가 소유하며(해당 소비자는 Library 모듈 소속으로 본 문서의 Bounded Context 밖입니다), 본 문서는 그 판정이 소비하는 wire 표면만 규정합니다.
 
@@ -1377,6 +1384,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt` | wire 버전 값 타입 + 호환성 판정 (§5.7·§8.3) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersionSerializer.kt` | `DnoteFormatVersion` ↔ JSON String 커스텀 Serializer |
 | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt` | reader 가 deserialize 직후 호출하는 관계 invariant 검증 (§9.1) |
+| `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt` | `PageSettings` wire 서로게이트 KSerializer + 구세대 `orientation` 키 정규화 (§6.7·§8.2) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/model/` | 직렬화 대상 도메인 모델 전체 (§13.2 Outbound) |
 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt` | `importFromStream` — 본 wire 표면의 대표 Import 소비자 (판정 권위는 [Overview](/Docs/Overview) §5.2) |
 

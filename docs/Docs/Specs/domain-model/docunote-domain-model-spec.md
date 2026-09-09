@@ -488,33 +488,42 @@ Page 단위로 보유하는 페이지 레이아웃 속성.
 ```kotlin
 data class PageSettings(
     val pageSize: PageSize = PageSize.A4,
-    val margins: PageMargins = PageMargins.DEFAULT_40MM,
-    val orientation: Orientation = Orientation.Portrait
+    val margins: PageMargins = PageMargins.DEFAULT_40MM
     // 향후 추가 속성 (예: 머리글 / 바닥글 영역) 확장 여지
-)
-
-enum class Orientation { Portrait, Landscape }
+) {
+    /** `pageSize` 를 바꾸는 유일 관문 — `margins` 를 새 치수 대비 clamp 해 (치수, 여백) 을 함께 생성한다. */
+    fun withPageSize(newPageSize: PageSize): PageSettings
+}
 
 data class PageSize(
     val widthEmu: Long,
     val heightEmu: Long
-)
+) {
+    /** 실효 방향의 유일 파생 술어 — 정사각(`widthEmu == heightEmu`)은 wide 가 아니다. */
+    val isWide: Boolean
+    /** 폭·높이 교환 — 정사각에서는 항등. */
+    fun transposed(): PageSize
+}
 
 data class PageMargins(
     val left: Long,
     val top: Long,
     val right: Long,
     val bottom: Long
-)
+) {
+    /** 4면 일괄 clamp — 축별 합이 치수 이상일 때만 그 축 양면을 `(치수 − 1) / 2` 로 cap 한다. */
+    fun clampedTo(pageSize: PageSize): PageMargins
+}
 ```
 
 | 속성 | 타입 | 의미 |
 |------|------|------|
-| `pageSize` | `PageSize` | 페이지 너비 / 높이 (EMU). ISO 216 (A4 / A5 / B5 등) 또는 ANSI A (Letter / Legal) 등 표준 값 또는 사용자 정의. 기본값 `PageSize.A4`(7,560,000 × 10,692,000 EMU) |
+| `pageSize` | `PageSize` | 페이지 너비 / 높이 (EMU) — **실효 치수** 이며 가로 page 는 `widthEmu > heightEmu` 로 저장된다. 방향은 별도 필드가 아니라 `PageSize.isWide` 파생이고 정사각(`widthEmu == heightEmu`)은 wide 가 아니다. ISO 216 (A4 / A5 / B5 등) 또는 ANSI A (Letter / Legal) 등 표준 값 또는 사용자 정의. 기본값 `PageSize.A4`(7,560,000 × 10,692,000 EMU) |
 | `margins` | `PageMargins` | left / top / right / bottom 여백 (EMU). 기본값 `PageMargins.DEFAULT_40MM`(사방 1,440,000 EMU) |
-| `orientation` | `Orientation` | Portrait (기본) / Landscape |
 
-**Page 단위 보유**: PermanentPage 와 EphemeralPage 모두 자기 `PageSettings` 를 직접 보유합니다. EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본으로 불변입니다 (I-EP2).
+**`withPageSize` 단일 관문**: `pageSize` 를 바꾸는 모든 경로는 `withPageSize` 를 경유합니다 — 이 관문이 `margins` 를 새 치수 대비 clamp 해 (치수, 여백) 을 한 번에 생성하므로 I-P2 (§5.2) 를 위반하는 인스턴스가 어느 경로에서도 만들어지지 않습니다. 임의 치수는 정사각을 포함해 모델이 허용하며, 모델은 세로를 정준으로 가정하지 않습니다.
+
+**Page 단위 보유**: PermanentPage 와 EphemeralPage 모두 자기 `PageSettings` 를 직접 보유합니다. EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본으로 불변입니다 (I-EP2). 페이지마다 `pageSize` 와 `margins` 가 다를 수 있습니다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings`
 
@@ -996,7 +1005,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | **I-P3** | `overlays` 의 element id 유일 + `zOrder` 정의됨 |
 | **I-P4** | `overlays` 의 `bounds` 는 페이지 boundary 와 부분 교차 또는 포함 (**현재 코드 검증 미적용** — 아래 비고) |
 
-I-P1 은 코드 ID 문자열 없음 — `Document`/`PageElement` 등의 컴파일 타임 `PageId` 타입 사용과 I-D6 (PageId 유일) 조합으로 성립한다. I-P4 는 `PermanentPage` KDoc 이 "현재 교차 검증 미적용 — `DocumentValidator` 책임" 이라 명시하는 설계 invariant 로, `DocumentValidator` 는 아직 이를 검증하지 않는다 (미검증 상태 자체가 코드로 확인된 사실).
+I-P1 은 코드 ID 문자열 없음 — `Document`/`PageElement` 등의 컴파일 타임 `PageId` 타입 사용과 I-D6 (PageId 유일) 조합으로 성립한다. I-P2 는 문면 그대로이며, 위반 가능한 생성 경로가 `PageSettings.withPageSize` (§3.10) 로 수렴한다. I-P4 는 `PermanentPage` KDoc 이 "현재 교차 검증 미적용 — `DocumentValidator` 책임" 이라 명시하는 설계 invariant 로, `DocumentValidator` 는 아직 이를 검증하지 않는다 (미검증 상태 자체가 코드로 확인된 사실).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage` (I-P3 `init` 블록 + I-P4 미검증 명시 KDoc) · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings` (I-P2, `init` 블록)
 
@@ -1128,6 +1137,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §3.8 `text` 행과 §5.7 I-R1 이 빈 `text` 를 빈 문단의 문자 서식 carrier 용도로 수용하고 그 형상이 `.dnote` 에 그대로 실린다고 규정하는 근거 — 값 허용 범위만 본 명세가 규정하고 carrier 의 시드·정리 절차 불변식은 editor Spec §20 에 위임한 소유 경계도 이 결정에서 나온다 |
 | [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §5.3 I-PP3 (c) 가 LayoutEngine 으로 위임한 첫 자식 start 접합의 line 수준 보존을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2(I-LE3)가 규정하고, boundary metric 의 산출 원본 자기 검증이 같은 측정 밀도의 엔진 세대가 갈리는 구간에서도 그 접합을 성립시키는 근거(측정 밀도가 다른 격자 발산은 범위 밖) |
 | [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 | §1.4 의 TextBlock-local EMU 행이 정의 정본을 [Overview](/Docs/Overview) §5.6 에, page-local 과의 가산 규칙 정본을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 에 두는 근거 — 모델에 없는 유령 필드 대신 실존 심볼(`PageTextSlice.topYInContent`)로 교체한 결정과 동일 뿌리 |
+| [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §3.10 이 `PageSettings` 에서 방향 필드를 두지 않고 `PageSize.isWide` 파생 술어로 방향을 표현하는 근거, 그리고 `withPageSize` 단일 관문이 §5.2 I-P2 위반 인스턴스의 생성 경로를 막는 규칙의 근거 |
 
 ---
 
@@ -1174,6 +1184,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 |---|---|---|
 | Permanent-scoped TextFlow | 텍스트 흐름이 PermanentPage 단위로 격리되는 설계 원칙(§1.3) — PermanentPage 간 텍스트 영향이 전파되지 않는다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFlow.kt:TextFlow` |
 | flowRange | EphemeralPage 가 부모 PermanentPage 의 `flow.paragraphs` 안에서 가리키는 char-level 범위(§3.6) — 표시 경계의 정본이 아니라 cold·로드 경로에서 재-layout 으로 대체되는 파생 힌트다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)) | `app/src/main/java/com/starpiece/docunote/domain/document/model/FlowRange.kt:FlowRange` |
+| 실효 치수 (effective page size) | `PageSettings.pageSize` 가 보유하는 페이지의 실제 너비·높이(§3.10) — 가로 page 는 `widthEmu > heightEmu` 로 저장되며 방향을 담는 별도 필드가 없다. 방향은 `PageSize.isWide` 파생이고 정사각은 wide 가 아니다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
 | carrier Run | 빈 문단의 문자 서식을 운반하는 빈 `text` Run(§3.8 · §5.7 I-R1) — 문단당 최대 1개, 시드·정리 절차는 [editor Spec §20](/Docs/Specs/editor/docunote-editor-spec) 소유 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run` |
 | invariant ID 체계 | `I-{접두}{번호}` 형식의 모델 불변식 식별자(§5) — 접두는 소속 클래스를 가리키며(`I-D` Document / `I-P` Page 공통 / `I-PP` PermanentPage / `I-EP` EphemeralPage / `I-TF` TextFlow / `I-PA` Paragraph / `I-R` Run / `I-PE` PageElement / `I-FP` Promotion), 문서 이력 전체에서 전역 유일하다(§0) | `app/src/main/java/com/starpiece/docunote/domain/document/exception/DomainInvariantViolation.kt:DomainInvariantViolation` |
 

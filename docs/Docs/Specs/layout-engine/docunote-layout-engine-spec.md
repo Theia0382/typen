@@ -80,7 +80,7 @@ LayoutEngine 은 Domain Model 의 정적 구조 위에서 다음 동적 동작�
 |------|------|------|
 | Page-local 좌표 원점 | EMU | Page 좌상단 = `(0, 0)` |
 | TextBlock-local 좌표 원점 | EMU | 정의 정본은 [Overview](/Docs/Overview) §5.6 — 코드 용어 contentArea-local EMU (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:PageTextSlice`) |
-| `contentArea` | RectEMU | `RectEMU(left=margins.left, top=margins.top, right=pageSize.widthEmu-margins.right, bottom=pageSize.heightEmu-margins.bottom)` |
+| `contentArea` | RectEMU | `RectEMU(left=margins.left, top=margins.top, right=pageSize.widthEmu-margins.right, bottom=pageSize.heightEmu-margins.bottom)` — `pageSize` 는 실효 치수(가로 page 는 width > height)이며 방향 개념 없이 원값에서 뺀다 |
 | 문단 배치 Y (TextBlock-local) | EMU | `PageTextSlice.topYInContent` — spaceBefore 가산 후 첫 표시 line 상단 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:topYInContent`) |
 | line 내 baseline | EMU (line-local) | `ParagraphLineLayout.baselineOffset` — line.top 상대 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:ParagraphLineLayout`) |
 | TextBlock-local ↔ Page-local 가산 규칙 | EMU | `pageLocal.y = contentArea.top + topYInContent`(역: `topYInContent = pageLocal.y − contentArea.top`). 정변환 소비자 = 렌더(DefaultPageRenderer)·분할선·caret·selection 산출, 역변환 = `hitTestText`. 권위 = `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` + `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` — **본 행이 가산 규칙의 유일 정본** |
@@ -175,6 +175,8 @@ contentArea.right   = pageSettings.pageSize.widthEmu  - pageSettings.margins.rig
 contentArea.bottom  = pageSettings.pageSize.heightEmu - pageSettings.margins.bottom
 // 파생 속성: contentArea.width = right - left, contentArea.height = bottom - top
 ```
+
+`pageSettings.pageSize` 는 방향이 반영된 **실효 치수** 입니다 — 가로 page 는 `widthEmu > heightEmu` 로 저장되므로 이 산출에 별도 swap 단계가 없습니다. 페이지마다 `pageSize` 와 `margins` 가 다를 수 있으므로 contentArea 도 페이지마다 다릅니다.
 
 EphemeralPage `E` 의 contentArea 는 `E.pageSettings` 가 부모 PermanentPage 의 사본 (I-EP2) 이므로 동일 산출 공식을 사용합니다. EphemeralPage 의 contentArea 는 부모 흐름의 viewport 가 차지하는 boundary 이며 (§4 참조), 자기 흐름은 보유하지 않습니다.
 
@@ -357,20 +359,22 @@ viewport 형에서 `startChar > 0` 인 첫 문단의 시작 line 과 말미 경�
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeFitRange` (실 시그니처는 `(page, contentArea)` 2인자이며 contentArea 를 호출 측에서 주입합니다. 본문은 `computeFitRangeForViewport` 위임 1줄). 산출 결과는 §12.3 의 boundary metric 캐시에 저장됩니다 (`app/src/main/java/com/starpiece/docunote/domain/layout/model/PageBoundaryMetric.kt:PageBoundaryMetric`).
 
-**알려진 한계 — 퇴화 구성 (미지원)**: `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성을 **퇴화 구성** 이라 합니다. 이 구성에서 위 산식은 첫 iteration 에서 첫 line 조차 예산을 넘겨 `lastFitLineIndex < 0` 분기로 진입하고, 위임 대상이 `Pair(startPara, startChar)` 를 그대로 반환하므로 `computeFitRange` 의 결과는 `Pair(0, 0)` 입니다 — 부모 PermanentPage 의 fit 영역이 **빈 범위** 라는 뜻입니다. 정상 구성에서는 부모가 최소 한 줄을 표시하므로 이 반환값이 나오지 않습니다.
+**퇴화 구성 — 강제 1줄 배치 [계약]**: `contentArea.height` 가 첫 paragraph 첫 line 의 `lineHeight` 보다 작은 구성을 **퇴화 구성** 이라 합니다. 이 구성에서 위 산식은 첫 iteration 에서 첫 line 조차 예산을 넘기지만, 위임 대상은 **아직 아무 line 도 놓지 못했고 현재 위치가 시작 튜플과 같을 때 첫 line 을 강제로 배치** 합니다 — 폭 축에서 첫 문자조차 들어가지 않는 폭을 강제 1문자로 배치하는 규약(§3.2.1)과 대칭입니다. 따라서 `computeFitRange` 는 첫 line 을 포함한 정상 산출을 내며 부모 PermanentPage 의 fit 영역이 빈 범위가 되지 않습니다. 강제 배치된 line 은 `accumulatedHeight > contentArea.height` 상태로 표시 슬라이스에 실리고, 렌더는 contentArea clip 에 잘려 그 line 을 부분 표시합니다.
 
 퇴화 구성에서의 거동은 다음과 같습니다.
 
 | 항목 | 거동 |
 |---|---|
-| `computeFitRange` | `Pair(0, 0)` — 부모가 한 줄도 표시하지 못한다 |
-| 첫 자식 `EphemeralPage.flowRange.start` | `(0, 0)` — 첫 자식의 start 는 부모 fit 경계(§4.2 `pBoundaryEnd`)이므로, "자식을 보유한 PermanentPage 의 첫 자식 start 는 `(0, 0)` 초과" 라는 전제는 이 구성에서 성립하지 않는다 |
-| `hitTestText` (§11.1) | 부모·자식 어느 페이지에서도 슬라이스의 가시 line 이 0 이라 clamp 대상 캡처가 존재하지 않아 `null` — contentArea 안 탭이 커서를 만들지 못한다 |
-| 오버플로 해소 | 부모가 한 줄도 표시하지 못하므로 owner flow 에 한 줄 분량이라도 남아 있는 한 §4 의 자동 생성이 자식 chain 을 다시 산출한다 — 자식 밴드의 콘텐츠를 비우는 조작으로 페이지 수가 줄지 않는다 |
+| `computeFitRange` | 첫 line 을 포함한 정상 산출 — 부모가 최소 한 줄을 표시한다 (빈 범위 아님) |
+| 첫 자식 `EphemeralPage.flowRange.start` | `(0, 0)` 초과 — 첫 자식의 start 는 부모 fit 경계(§4.2 `pBoundaryEnd`)이고 그 경계가 항상 전진하므로, "자식을 보유한 PermanentPage 의 첫 자식 start 는 `(0, 0)` 초과" 라는 전제가 이 구성에서도 성립한다 |
+| `hitTestText` (§11.1) | 슬라이스에 가시 line 이 존재하므로 clamp 대상 캡처가 있다 — contentArea 안 탭은 강제 배치된 line 으로 clamp 되어 커서를 만든다 |
+| 오버플로 해소 | 페이지마다 한 줄씩 전진하므로 owner flow 의 남은 구간을 유한 단계에 소진한다 — §4 의 자동 생성 cascading 은 반드시 종료한다 |
 
-이 구성은 UI 로 **도달 가능** 합니다 — 여백 편집의 상한이 100mm 이고 (`app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MAX_MARGIN_EMU`) 폰트 크기 프리셋의 상한이 72pt 이므로 (`app/src/main/java/com/starpiece/docunote/domain/model/FontSizePresets.kt:FontSizePresets`), 예컨대 A5 세로 + 상하 여백 각 100mm + 72pt 조합이 `contentArea.height < 첫 line 높이` 를 만듭니다.
+**페이지 수는 본문 줄 수에 비례하며 상한이 없습니다.** 퇴화 구성에서 한 페이지가 담는 line 은 1 개이므로 EphemeralPage 수가 남은 줄 수와 같아지고, §4.2 의 cascading 루프에는 페이지 수 cap 이 없습니다. 폭 축까지 퇴화하면(§3.2.1 강제 1문자) 줄 수 자체가 문자 수만큼 늘어납니다. 진행과 종료는 보장되지만 자원 소비는 보장되지 않으며, 회복은 여백·용지를 되돌리는 편집 하나입니다.
 
-**본 명세는 퇴화 구성을 미지원 구성으로 규정합니다.** LayoutEngine 은 이 구성에서 위 표의 거동 이상을 보장하지 않으며, `Pair(0, 0)` 의 정규화(산식 확장)도 여백·폰트 하한 강제(상류 차단)도 계약에 포함되지 않습니다. LayoutEngine 을 소비하는 측은 `computeFitRange` 가 `Pair(0, 0)` 을 반환할 수 있고 `hitTestText` 가 contentArea 안에서도 `null` 을 반환할 수 있다는 것을 전제해야 하며, 그 전제 위에서만 자기 알고리즘의 fail-safe 를 설계할 수 있습니다.
+이 구성은 UI 로 **도달 가능** 하며 경로는 셋입니다. ⑴ 여백 편집의 상한이 100mm 이고 (`app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MAX_MARGIN_EMU`) 폰트 크기 프리셋의 상한이 72pt 이므로 (`app/src/main/java/com/starpiece/docunote/domain/model/FontSizePresets.kt:FontSizePresets`), 예컨대 A5 세로 + 상하 여백 각 100mm + 72pt 조합이 `contentArea.height < 첫 line 높이` 를 만듭니다. ⑵ 용지 폭·높이 직접 입력의 하한이 1mm 이므로 (페이지 설정 UI 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 소유) 작은 높이를 입력하면 `PageSettings.withPageSize` 의 여백 clamp 가 콘텐츠 높이를 수 EMU 로 만듭니다. ⑶ 구세대 wire 의 가로 문서를 로드할 때 실효 치수 정규화가 여백을 새 높이 대비 clamp 하면 ([dnote Format Spec](/Docs/Specs/dnote/dnote-format-spec) §6.7) 같은 결과에 닿습니다.
+
+**본 명세는 퇴화 구성을 계약 대상 구성으로 규정합니다.** LayoutEngine 은 I-P2 를 만족하는 어떤 치수·어떤 폰트 크기에서도 레이아웃을 종료하고 산출을 냅니다 — `computeFitRange` 는 빈 범위를 반환하지 않고, `hitTestText` 는 contentArea 안 탭에 대해 슬라이스의 가시 line 으로 clamp 합니다. 소비자는 퇴화 구성 전용 fail-safe 를 둘 필요가 없으며, 여백·폰트·용지 치수의 하한을 상류에서 강제하는 것도 계약에 포함되지 않습니다. 잘려 보이는 첫 줄과 줄 수에 비례하는 페이지 수는 이 계약이 수용하는 귀결입니다. §4.4 의 I-LE1 검증은 존치합니다 — 진행 없는 line(`endCharOffset` 이 시작 char 와 같은 line)을 내는 결함 `ILineBreaker` 구현에 대한 방어선이며, 정상 breaker 아래에서는 강제 배치가 매 페이지 전진을 보장하므로 그 위반 상태 자체가 만들어지지 않습니다.
 
 #### 3.4.1 `spaceBefore` 재적용 규약 [계약]
 
@@ -526,7 +530,7 @@ cascading 은 PermanentPage `P` 의 자식 chain 안에서만 발생합니다. �
 | **I-EP2** (pageSettings 부모 사본) | `pageSettings = P.pageSettings` 로 생성 |
 | **I-EP3** (`(start) <= (end)` 사전적) | `(remainingStartPara, remainingStartChar) <= (childEndPara, childEndChar)` 로 산출 |
 | **I-EP4** (char range 가 부모 흐름 안 유효) | `(childEndPara, childEndChar) <= (remainingEndPara, remainingEndChar) <= (P.flow.paragraphs.size, 0)` 로 보장 |
-| **I-LE1** (자식 chain flowRange 단조 증가) | while 루프 안에서 `(childEndPara, childEndChar) > (remainingStartPara, remainingStartChar)` 사전적 엄격 비교 검증(동등도 위반) — 위반 시 `DomainInvariantViolation("...", "I-LE1")` throw — cascading 무한 루프 방지 (LayoutEngine 자체 invariant) |
+| **I-LE1** (자식 chain flowRange 단조 증가) | while 루프 안에서 `(childEndPara, childEndChar) > (remainingStartPara, remainingStartChar)` 사전적 엄격 비교 검증(동등도 위반) — 위반 시 `DomainInvariantViolation("...", "I-LE1")` throw — cascading 무한 루프 방지 (LayoutEngine 자체 invariant). 정상 `ILineBreaker` 아래에서는 §3.4 의 강제 1줄 배치가 매 페이지 전진을 보장하므로 이 위반에 도달하지 않는다 — 진행 없는 line 을 내는 결함 구현에 대한 방어선으로 남는다 |
 | **I-PP3** (부모 표시 ∪ 자식 = 전체 cover) | 첫 자식 start = `pBoundaryEnd`(부모 fit 경계, §4.2), 이후 자식은 인접 연속, 마지막 자식 end = `(P.flow.paragraphs.size, 0)` — 분배 루프가 남은 char range 를 전량 소진할 때까지 종료하지 않음. 모델 차원 검증은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.3 이 소유하며, 접합의 line 수준 보존은 I-LE3(§3.4.2) 이 규정하고 Tier-3 자기 검증이 세대 간에도 성립시킨다 |
 | **I-LE3** (표시 경계 보존) | 첫 자식 start = `pBoundaryEnd`(§4.2) 로 자동 생성이 이음매를 세운다. 질의 시점의 성립(부모 metric 자기 검증)은 §3.4.2 규칙 3 위임 — 자동 생성의 사후 조건이 아니다 |
 
@@ -1401,7 +1405,7 @@ fun hitTestText(
 
 **clamp 의 적용 범위와 margin 정책**: clamp 는 `contentArea.contains` 검사를 통과한 이후에만 도달합니다 — margin 영역 탭은 그 검사에서 이미 걸러지므로 null 을 반환하는 기존 정책이 그대로 유지됩니다. 즉 clamp 는 **contentArea 전역**에 적용되며(빈 페이지의 유일 line 아래 포함, 텍스트 보유 paragraph 뒤 하단 여백 포함), margin(contentArea 밖)에는 적용되지 않습니다. `EphemeralPage` 의 clamp 결과도 그 슬라이스의 가시 line 범위 안으로 상한됩니다 — 슬라이스의 char range 로부터 산출한 가시 line 범위(`lineRangeStart..lineRangeEnd`)를 clamp 재호출에 그대로 전달하기 때문입니다(paragraph 슬라이스 경계만으로는 마지막 paragraph 가 중간에서 끊기는 일반 케이스를 상한하지 못합니다). 따라서 clamp 는 "마지막 가시 line 을 같은 X 로 직접 탭한 결과"와 정의상 동일한 결과를 내며 새 offset 의미론을 도입하지 않습니다.
 
-**캡처 부재 (퇴화 구성)**: 위 의사코드 말미의 `return null` — `slice.entries` 가 비어 있거나 남은 entry 가 전부 EMPTY 라 clamp 대상이 없는 경로 — 은 슬라이스의 가시 line 이 0 일 때 도달합니다. 즉 `contentArea.height` 가 첫 line 높이보다 작은 **퇴화 구성** 이며, 이때는 부모 PermanentPage 의 fit 이 빈 범위이고 (§3.4 의 `Pair(0, 0)`) 자식 EphemeralPage 의 슬라이스도 표시할 line 을 갖지 못합니다. contentArea 안 탭이 `null` 을 반환하는 유일한 경우이며, 해당 구성은 §3.4 "알려진 한계 — 퇴화 구성 (미지원)" 이 규정하는 **미지원 구성** 입니다 — clamp 를 "가장 가까운 line 으로" 확장해 이 경로를 없애는 것은 본 명세의 계약에 포함되지 않습니다. 이 분기는 원리적 불가가 아니라 미지원 구성에서 실제로 도달하는 방어 분기입니다.
+**캡처 부재 (방어 분기)**: 위 의사코드 말미의 `return null` — `slice.entries` 가 비어 있거나 남은 entry 가 전부 EMPTY 라 clamp 대상이 없는 경로 — 은 슬라이스의 가시 line 이 0 일 때 도달합니다. **정상 경로에서는 도달하지 않습니다** — §3.4 의 강제 1줄 배치가 퇴화 구성(`contentArea.height` < 첫 line 높이)에서도 부모 fit 에 최소 한 줄을 남기고 자식 슬라이스도 표시할 line 을 갖게 하므로, contentArea 안 탭은 언제나 clamp 대상을 찾습니다. 이 분기는 §3.4 의 전진 보장이 깨진 경우 — 진행 없는 line 을 내는 결함 `ILineBreaker` 구현 — 에만 도달하는 방어 분기입니다. clamp 를 "가장 가까운 line 으로" 확장해 이 경로를 없애는 것은 본 명세의 계약에 포함되지 않습니다.
 
 `computePageTextSlice` 가 반환하는 entry 는 렌더([Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3·§4.2)와 §10.1 의 caret 질의가 공유하는 같은 산출물입니다 — hit-test·렌더·caret 세 소비자 사이에 절단·Y 배치가 어긋날 수 없습니다 ([ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약)).
 
@@ -2008,6 +2012,8 @@ interface ILineBreaker {
 | [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) | 커서 방향 이동의 PermanentPage 흐름 횡단 | `resolveVerticalNeighbor` 가 표시 페이지를 ±1 전진해 PermanentPage 흐름 경계를 넘는 근거 — 비변이 커서 이동이 PermanentPage 경계에서 멈추지 않는다는 정책 자체는 editor Spec §23.3 이 소유한다 |
 | [ADR-0064](/Docs/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) | 시각 라인 이웃 산출 커서의 표시 페이지 정합 보정 | `resolveVerticalNeighbor` 산출 offset 의 표시 페이지 정합 재확인·보정(§13.1·§13.5)과 §10.1 raw 귀속 구간 서술의 결정 근거 — ADR-0061 의 역매핑 산출 조항을 발산 형상에 한해 부분 대체한다 |
 | [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) | 편집 엔진 LayoutEngine 참조의 재생성 시 재바인딩 — 편집·질의·렌더 세대 통일 | §13.1 의 "같은 엔진 인스턴스" 전제(`resolveVerticalNeighbor`·`resolveCaretPosition` 정합)가 재생성 뒤에도 프로덕션에서 상시 참이 되는 근거 — 세대를 맞추는 재바인딩 자체는 편집 엔진(Text Editor 모듈)의 책임이며 본 문서는 그 전제를 소비할 뿐이다 |
+| [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §1.4·§3.1 의 `contentArea` 산출이 `pageSettings.pageSize` 를 실효 치수 그대로 소비하는 근거 — 방향이 모델 필드가 아니라 치수 대소의 파생이므로 산출 앞에 swap 단계가 존재하지 않는다 |
+| [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) | 퇴화 구성의 강제 1줄 진행 채택 — "미지원" 규정의 계약 전환과 페이지 수 무상한 수용 | §3.4 의 강제 1줄 배치 계약과 §11.1 의 캡처 부재 방어 분기 재규정의 근거 — 빈 fit 범위와 contentArea 안 `null` 적중을 전제하던 소비자 계약이 이 결정으로 소멸하고, 페이지 수가 줄 수에 비례하며 상한이 없다는 귀결을 수용한다 |
 
 ---
 
