@@ -28,7 +28,9 @@ import org.junit.Test
  * - **T7** — `InsertText("")` 위 선택 → NoOp(회귀 봉인).
  * - **T8(P4/P23)** — 삽입 base 서식(bold Run 경계 · 선두 carrier · 빈 문단 시작 다단락).
  * - **T37(D15/P45)** — 선택 대체 직후 이어치는 둘째 글자의 착지 Run(Run 경계 착지 SSoT 수렴).
- * - **T9(P6/P28)** — 선택 대체가 debounce chain 을 끊는다(undo entry 3).
+ * - **T47~T50** — 선택 대체 뒤 후속 타이핑의 Undo 흡수(barrier-before/after 두 축, editor
+ *   Spec §10.2.2) — 삽입 계열 대체는 후속 타이핑을 같은 entry 로 흡수하고, 삭제 계열 대체 /
+ *   window 초과는 별도 entry 로 남는다.
  * - **T10** — 프롤로그 Aborted(cross-owner) 위 InsertText / DeleteBackward → NoOp, mutation 0.
  */
 class EditorEngineImplSelectionReplacementTest {
@@ -426,11 +428,16 @@ class EditorEngineImplSelectionReplacementTest {
     }
 
     // =================================================================================
-    // T9 — 선택 대체가 debounce chain 을 끊는다(P6/P28)
+    // T47~T50 — 선택 대체 뒤 후속 타이핑의 Undo 흡수(barrier-before/after, editor Spec §10.2.2)
     // =================================================================================
 
+    /**
+     * T47 — 선행 타이핑 뒤 삽입 계열 대체가 일어나면, window 안에서 그 뒤에 이어치는 타이핑은
+     * 대체가 만든 entry 로 흡수된다(barrier-before 로 직전 타이핑과는 분리되되, barrier-after 는
+     * 걸리지 않아 후속 타이핑을 흡수 — D12=B 본체).
+     */
     @Test
-    fun `selection replacement should not be debounce-merged with adjacent typing`() {
+    fun `typing right after an insert-like selection replacement should merge into that entry`() {
         var currentTimeMs = 0L
         val undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { currentTimeMs })
         val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
@@ -451,25 +458,114 @@ class EditorEngineImplSelectionReplacementTest {
         val r2 = timedEngine.execute(r1.document, replaceSelection.anchor, replaceSelection, EditorCommand.InsertText("X"))
         assertEquals(ExecutionOutcome.Success, r2.outcome)
 
-        currentTimeMs = 1250L
+        currentTimeMs = 1250L // window(800ms) 안.
         val r3 = timedEngine.execute(r2.document, r2.cursor, r2.selection, EditorCommand.InsertText("Y"))
         assertEquals(ExecutionOutcome.Success, r3.outcome)
 
         val u1 = timedEngine.execute(r3.document, r3.cursor, r3.selection, EditorCommand.Undo)
-        assertSame("3rd push must be its own entry", r2.document, u1.document)
-        assertTrue("2 more entries remain", timedEngine.canUndo)
+        assertSame("replacement + Y must undo in one step (chainable barrier-after not set)", r1.document, u1.document)
+        assertTrue("1 more entry remains (the leading '!')", timedEngine.canUndo)
 
         val u2 = timedEngine.execute(u1.document, u1.cursor, u1.selection, EditorCommand.Undo)
-        assertSame(
-            "2nd push (selection replacement) must be its own entry — not merged with the 1st",
-            r1.document,
-            u2.document
-        )
-        assertTrue("1 more entry remains", timedEngine.canUndo)
+        assertSame("2nd entry must restore to the pre-'!' document", builder.document, u2.document)
+        assertFalse("exactly 2 entries were pushed", timedEngine.canUndo)
+    }
 
-        val u3 = timedEngine.execute(u2.document, u2.cursor, u2.selection, EditorCommand.Undo)
-        assertSame("1st push must be its own entry", builder.document, u3.document)
-        assertFalse("exactly 3 entries were pushed", timedEngine.canUndo)
+    /**
+     * T48 — 선행 타이핑 없이 대체만 일어난 뒤, window 를 넘겨 이어치면 별도 entry 로 남는다
+     * (barrier-after 축과 무관하게 window 산식 자체는 그대로 유지 — 가드).
+     */
+    @Test
+    fun `typing after an insert-like selection replacement beyond the buffer window should stay a separate entry`() {
+        var currentTimeMs = 0L
+        val undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { currentTimeMs })
+        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val replaceSelection = Selection(
+            anchor = EditorEngineFixtures.cursorAt(builder, 0, 2),
+            focus = EditorEngineFixtures.cursorAt(builder, 0, 7)
+        )
+
+        currentTimeMs = 1200L
+        val r1 = timedEngine.execute(builder.document, replaceSelection.anchor, replaceSelection, EditorCommand.InsertText("X"))
+        assertEquals(ExecutionOutcome.Success, r1.outcome)
+
+        currentTimeMs = 2200L // +1000ms > 800ms window.
+        val r2 = timedEngine.execute(r1.document, r1.cursor, r1.selection, EditorCommand.InsertText("Y"))
+        assertEquals(ExecutionOutcome.Success, r2.outcome)
+
+        val u1 = timedEngine.execute(r2.document, r2.cursor, r2.selection, EditorCommand.Undo)
+        assertSame("window exceeded — Y alone must be undone first", r1.document, u1.document)
+        assertTrue("1 more entry remains (the replacement)", timedEngine.canUndo)
+
+        val u2 = timedEngine.execute(u1.document, u1.cursor, u1.selection, EditorCommand.Undo)
+        assertSame("2nd entry must restore to the pre-replacement document", builder.document, u2.document)
+        assertFalse("exactly 2 entries were pushed", timedEngine.canUndo)
+    }
+
+    /**
+     * T49 — 선택 위 DeleteBackward 는 대체 위 항등(§4.1.4)이라 삭제 계열 대체다. window 안에
+     * 이어치는 타이핑도 별도 entry 로 남는다(`chainsAfterReplacement` 는 삽입 계열만 해제).
+     */
+    @Test
+    fun `typing after a delete-like selection replacement should stay a separate entry`() {
+        var currentTimeMs = 0L
+        val undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { currentTimeMs })
+        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val replaceSelection = Selection(
+            anchor = EditorEngineFixtures.cursorAt(builder, 0, 2),
+            focus = EditorEngineFixtures.cursorAt(builder, 0, 7)
+        )
+
+        currentTimeMs = 1200L
+        val r1 = timedEngine.execute(builder.document, replaceSelection.anchor, replaceSelection, EditorCommand.DeleteBackward)
+        assertEquals(ExecutionOutcome.Success, r1.outcome)
+
+        currentTimeMs = 1250L // window 안이지만 삭제 계열 대체 뒤라 흡수되지 않아야 한다.
+        val r2 = timedEngine.execute(r1.document, r1.cursor, r1.selection, EditorCommand.InsertText("Y"))
+        assertEquals(ExecutionOutcome.Success, r2.outcome)
+
+        val u1 = timedEngine.execute(r2.document, r2.cursor, r2.selection, EditorCommand.Undo)
+        assertSame("Y alone must be undone first", r1.document, u1.document)
+        assertTrue("1 more entry remains (the deletion)", timedEngine.canUndo)
+
+        val u2 = timedEngine.execute(u1.document, u1.cursor, u1.selection, EditorCommand.Undo)
+        assertSame("2nd entry must restore to the pre-deletion document", builder.document, u2.document)
+        assertFalse("exactly 2 entries were pushed", timedEngine.canUndo)
+    }
+
+    /**
+     * T50 — 선택 위 InsertParagraphBreak 는 대체 위 항등이며 `isBufferable` 이 false 라
+     * `chainable` 산식이 먼저 단락된다(`chainsAfterReplacement` 열거 자체는 실효 0 — §2.4.4).
+     * window 안에 이어치는 타이핑도 별도 entry 로 남는다.
+     */
+    @Test
+    fun `typing after an InsertParagraphBreak selection replacement should stay a separate entry`() {
+        var currentTimeMs = 0L
+        val undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { currentTimeMs })
+        val timedEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, undoStack = undoStack)
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val replaceSelection = Selection(
+            anchor = EditorEngineFixtures.cursorAt(builder, 0, 2),
+            focus = EditorEngineFixtures.cursorAt(builder, 0, 7)
+        )
+
+        currentTimeMs = 1200L
+        val r1 = timedEngine.execute(builder.document, replaceSelection.anchor, replaceSelection, EditorCommand.InsertParagraphBreak)
+        assertEquals(ExecutionOutcome.Success, r1.outcome)
+
+        currentTimeMs = 1250L // window 안.
+        val r2 = timedEngine.execute(r1.document, r1.cursor, r1.selection, EditorCommand.InsertText("Y"))
+        assertEquals(ExecutionOutcome.Success, r2.outcome)
+
+        val u1 = timedEngine.execute(r2.document, r2.cursor, r2.selection, EditorCommand.Undo)
+        assertSame("Y alone must be undone first", r1.document, u1.document)
+        assertTrue("1 more entry remains (the paragraph break)", timedEngine.canUndo)
+
+        val u2 = timedEngine.execute(u1.document, u1.cursor, u1.selection, EditorCommand.Undo)
+        assertSame("2nd entry must restore to the pre-break document", builder.document, u2.document)
+        assertFalse("exactly 2 entries were pushed", timedEngine.canUndo)
     }
 
     // =================================================================================
