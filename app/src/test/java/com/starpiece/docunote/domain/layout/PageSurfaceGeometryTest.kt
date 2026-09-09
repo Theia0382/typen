@@ -2,17 +2,14 @@ package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.document.model.Orientation
-import com.starpiece.docunote.domain.document.model.PageSettings
-import com.starpiece.docunote.domain.document.model.PageSize
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * [PageSurfaceGeometry] 단위 테스트 (PSG-1~6).
+ * [PageSurfaceGeometry] 단위 테스트 (PSG-3~6).
  *
  * 독립 리터럴 기대값(production 산식 재유도 금지) — 값의 출처는 Planning Worklog 부록 A
- * (변환식 `px = EMU * 72 / 914,400`, A4/A5/Landscape fit 재계산).
+ * (변환식 `px = EMU * 72 / 914,400`, A4/A5/wide A4 fit 재계산).
  *
  * 허용오차: 치수·offset ±0.01, scale ±1e-5.
  */
@@ -22,31 +19,7 @@ class PageSurfaceGeometryTest : BaseTest() {
     private val scaleTolerance = 1e-5f
 
     // ========================================================================
-    // PSG-1/2 — orientedPageSize
-    // ========================================================================
-
-    @Test
-    fun `PSG-1 orientedPageSize returns pageSize unchanged for Portrait`() {
-        val settings = PageSettings(pageSize = PageSize.A4, orientation = Orientation.Portrait)
-
-        val oriented = PageSurfaceGeometry.orientedPageSize(settings)
-
-        assertThat(oriented.widthEmu).isEqualTo(7_560_000L)
-        assertThat(oriented.heightEmu).isEqualTo(10_692_000L)
-    }
-
-    @Test
-    fun `PSG-2 orientedPageSize swaps width and height for Landscape`() {
-        val settings = PageSettings(pageSize = PageSize.A4, orientation = Orientation.Landscape)
-
-        val oriented = PageSurfaceGeometry.orientedPageSize(settings)
-
-        assertThat(oriented.widthEmu).isEqualTo(10_692_000L)
-        assertThat(oriented.heightEmu).isEqualTo(7_560_000L)
-    }
-
-    // ========================================================================
-    // PSG-3~5 — computeContainPlacement (A4 / A5 / Landscape A4, marginFactor=1f)
+    // PSG-3~5 — computeContainPlacement (A4 / A5 / wide A4, marginFactor=1f)
     // ========================================================================
 
     @Test
@@ -82,8 +55,8 @@ class PageSurfaceGeometryTest : BaseTest() {
     }
 
     @Test
-    fun `PSG-5 computeContainPlacement Landscape A4 400x560 surface is width-binding`() {
-        // orientedPageSize(Landscape A4) 841.8898 x 595.2756 px @ 72dpi, 표면 400x560.
+    fun `PSG-5 computeContainPlacement wide A4 400x560 surface is width-binding`() {
+        // wide A4(실효 치수) 841.8898 x 595.2756 px @ 72dpi, 표면 400x560.
         val placement = PageSurfaceGeometry.computeContainPlacement(
             surfaceWidthPx = 400f,
             surfaceHeightPx = 560f,

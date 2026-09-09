@@ -1,7 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findPage
-import com.starpiece.docunote.domain.document.model.Orientation
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -65,9 +64,8 @@ class EditorEngineImplApplyPageSettingsTest {
         val selection = Selection.collapsed(cursor)
         val targetPageId = builder.permanentPageIds.first()
         val newPageSettings = PageSettings(
-            pageSize = PageSize.A5,
-            margins = PageMargins.DEFAULT_40MM,
-            orientation = Orientation.Landscape
+            pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L),
+            margins = PageMargins.DEFAULT_40MM
         )
 
         val result = engine.execute(

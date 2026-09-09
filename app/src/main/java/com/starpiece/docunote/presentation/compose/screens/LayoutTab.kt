@@ -36,7 +36,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.domain.document.model.Orientation
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
@@ -52,17 +51,10 @@ import kotlin.math.abs
  *
  * # PageSettings 정합
  *
- * [PageSettings] 는 helper API 없이 sub-data class
- * ([PageSize] / [PageMargins] / [Orientation]) 만 보유하므로, 본 컴포저블은
- * 이 sub-data class + Presentation Layer enum
- * ([PageOrientation]) 를 직접 변환합니다.
- *
- * # PageOrientation Presentation enum 보존
- *
- * Domain Layer 의 [Orientation] 은 EMU 좌표계 회전 정책을 표현하고, Presentation Layer
- * [PageOrientation] 은 SegmentedButton selection state / SerialName 영역 (대문자 컨벤션)
- * 을 표현합니다. 두 enum 은 [PageOrientation.toDomain] / [PageOrientation.fromDomain]
- * 으로 양방향 변환됩니다.
+ * [PageSettings] 는 helper API 없이 sub-data class([PageSize] / [PageMargins]) 만 보유한다.
+ * 방향은 별도 필드가 아니라 [PageSize.isWide] 파생이며, 방향 토글은
+ * `currentPageSettings.withPageSize(currentPageSettings.pageSize.transposed())` 를
+ * 발행한다 — `pageSize` 를 바꾸는 모든 경로는 이 단일 관문을 지난다.
  *
  * # 여백 프리셋 명시 상태 (의도 채널)
  *
@@ -126,41 +118,58 @@ fun LayoutTab(
         HorizontalDivider()
 
         // ===== Section 2: 페이지 방향 =====
-        Text(
-            text = "방향",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        //
+        // 파생 CUSTOM(용지 앵커가 "사용자 정의" 로 표시되는 상태) 게이트로 섹션 전체(후행
+        // 구분선 포함)를 감싼다 — 비프리셋 치수(정사각 포함)에서는 방향을 나타낼 카탈로그
+        // 프리셋이 없으므로 세그먼트를 그리지 않는다. 프리셋 상태에서는 무조건 렌더된다.
+        if (detectPageSizePreset(currentPageSettings) != PageSizePreset.CUSTOM) {
+            Text(
+                text = "방향",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
-        val presentationOrientation = PageOrientation.fromDomain(currentPageSettings.orientation)
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            SegmentedButton(
-                selected = presentationOrientation == PageOrientation.PORTRAIT,
-                onClick = {
-                    onPageSettingsChanged(
-                        currentPageSettings.copy(orientation = PageOrientation.PORTRAIT.toDomain())
-                    )
-                },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+            // P14 — 방향의 유일 파생 술어. 정사각(w == h)은 wide 가 아니다(세로 취급).
+            val isWide = currentPageSettings.pageSize.isWide
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text("세로")
+                SegmentedButton(
+                    selected = !isWide,
+                    onClick = {
+                        onPageSettingsChanged(
+                            if (isWide) {
+                                currentPageSettings.withPageSize(currentPageSettings.pageSize.transposed())
+                            } else {
+                                currentPageSettings
+                            }
+                        )
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    modifier = Modifier.testTag(LayoutTabTestTags.ORIENTATION_TALL)
+                ) {
+                    Text("세로")
+                }
+                SegmentedButton(
+                    selected = isWide,
+                    onClick = {
+                        onPageSettingsChanged(
+                            if (!isWide) {
+                                currentPageSettings.withPageSize(currentPageSettings.pageSize.transposed())
+                            } else {
+                                currentPageSettings
+                            }
+                        )
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    modifier = Modifier.testTag(LayoutTabTestTags.ORIENTATION_WIDE)
+                ) {
+                    Text("가로")
+                }
             }
-            SegmentedButton(
-                selected = presentationOrientation == PageOrientation.LANDSCAPE,
-                onClick = {
-                    onPageSettingsChanged(
-                        currentPageSettings.copy(orientation = PageOrientation.LANDSCAPE.toDomain())
-                    )
-                },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-            ) {
-                Text("가로")
-            }
+
+            HorizontalDivider()
         }
-
-        HorizontalDivider()
 
         // ===== Section 3: 여백 프리셋 =====
         Text(
@@ -196,20 +205,17 @@ fun LayoutTab(
                 currentPageSettings = currentPageSettings,
                 onMarginsChanged = { leftEmu, topEmu, rightEmu, bottomEmu ->
                     // D3 공통 헬퍼 — 편집 면 clamp(ⓐ, MarginInputFields 내부)를 거친 값이라도
-                    // copy 직전 여기서 다시 4면 전체를 clampMarginsToPageSize 로 통과시킨다
+                    // copy 직전 여기서 다시 4면 전체를 PageMargins.clampedTo 로 통과시킨다
                     // (잔여 그물, 이미 clamp 된 값에는 항등). 이 관문이 PageSettings.copy 로
-                    // margins 를 바꾸는 3지점 중 (i) 의 최종 방어선이다.
+                    // margins 를 바꾸는 지점의 최종 방어선이다.
                     onPageSettingsChanged(
                         currentPageSettings.copy(
-                            margins = clampMarginsToPageSize(
-                                margins = PageMargins(
-                                    left = leftEmu,
-                                    top = topEmu,
-                                    right = rightEmu,
-                                    bottom = bottomEmu
-                                ),
-                                pageSize = currentPageSettings.pageSize
-                            )
+                            margins = PageMargins(
+                                left = leftEmu,
+                                top = topEmu,
+                                right = rightEmu,
+                                bottom = bottomEmu
+                            ).clampedTo(currentPageSettings.pageSize)
                         )
                     )
                 },
@@ -251,22 +257,21 @@ internal fun detectMarginPreset(margins: PageMargins): MarginPreset {
 }
 
 /**
- * [PageSettings] 에 [PageSizePreset] 적용 — 새 [PageSize] 로 copy.
+ * [PageSettings] 에 [PageSizePreset] 적용 — [PageSettings.withPageSize] 위임.
  *
  * [PageSizePreset.CUSTOM] 은 값 공간에 대응점이 없어 항등 반환한다(현재 size 보존). 호출부가
  * CUSTOM 을 잘못 전달해도 값이 무변동으로 흡수되는 방어선이다 — **이 early-return 은 제거
  * 불가다**: [PageSizePreset.CUSTOM] 의 `widthEMU`/`heightEMU` 는 0 더미값이라, 분기를 지우면
- * `PageSize(0, 0)` 로 copy 하면서 [PageSettings] init 이 I-P2(여백 합 < 치수, strict less)를
- * 위반해 즉시 throw 한다(clamp 를 거쳐도 4면이 0 이 되어 `0 < 0` 이 거짓이므로 마찬가지다).
+ * `PageSize(0, 0)` 로 [PageSettings.withPageSize] 를 호출하면서 [PageSettings] init 이
+ * I-P2(여백 합 < 치수, strict less)를 위반해 즉시 throw 한다(clamp 를 거쳐도 4면이 0 이 되어
+ * `0 < 0` 이 거짓이므로 마찬가지다).
  *
- * D3 — 새 치수가 현재 `margins` 보다 작아 I-P2 를 위반할 수 있으므로, `margins` 를
- * [clampMarginsToPageSize] 로 새 치수 대비 일괄 coerce 한 뒤 단일 `copy` 로 반영한다(새
- * `pageSize` 확정 → margins coerce → copy 1회 — 중간에 I-P2 위반 상태의 [PageSettings] 를
- * 만들지 않는다).
+ * [PageSettings.withPageSize] 가 새 치수 확정 → `margins` clamp → 단일 생성을 한 번에
+ * 수행하므로, 중간에 I-P2 위반 상태의 [PageSettings] 를 만들지 않는다.
  *
- * `internal` 인 이유는 같은 모듈의 단위 테스트(`LayoutTabMarginClampTest` — T5)가 **본 함수를
- * 직접 호출해** 함수 내부의 clamp 경유를 단언하기 때문이다. 그 직접 호출 오라클이 보는 범위는
- * 함수 내부까지다 — UI **호출부**(용지 드롭다운 항목 클릭 → 본 확장 함수 호출)의 결선은
+ * `internal` 인 이유는 같은 모듈의 단위 테스트(`LayoutTabMarginClampTest`)가 **본 함수를
+ * 직접 호출해** 결과를 단언하기 때문이다. 그 직접 호출 오라클이 보는 범위는 함수 자체까지다
+ * — UI **호출부**(용지 드롭다운 항목 클릭 → 본 확장 함수 호출)의 결선은
  * `LayoutTabPresetDropdownTest` 의 **G5-a** 만 검출한다(호출부를 인라인 `copy` 로 되돌리는
  * 변이에서 G5-a 만 RED 로 실증됐다). 두 가드는 검출 대상이 다르므로 어느 한쪽을 중복으로
  * 보고 제거하면 결선 회귀가 무가드로 남는다.
@@ -277,10 +282,7 @@ internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings 
         widthEmu = preset.widthEMU.toLong(),
         heightEmu = preset.heightEMU.toLong()
     )
-    return copy(
-        pageSize = newPageSize,
-        margins = clampMarginsToPageSize(margins, newPageSize)
-    )
+    return withPageSize(newPageSize)
 }
 
 /**
@@ -292,11 +294,11 @@ internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings 
  * 오결선을 값 무변동으로 흡수하는 방어선이다.
  *
  * D3 — 프리셋 4면이 현재 `pageSize` 대비 I-P2 를 위반할 수 있으므로(예: 비프리셋 협소
- * 용지에 NORMAL 프리셋 적용), 조립한 4면을 [clampMarginsToPageSize] 로 현재 치수 대비
+ * 용지에 NORMAL 프리셋 적용), 조립한 4면을 [PageMargins.clampedTo] 로 현재 치수 대비
  * coerce 한 뒤 단일 `copy` 로 반영한다.
  *
  * `internal` 의 이유와 가드 분담은 [applyPagePreset] 와 동형이다 — 함수 내부의 clamp 경유는
- * `LayoutTabMarginClampTest`(T5)의 직접 호출이, UI **호출부**(여백 드롭다운 항목 클릭 → 본
+ * `LayoutTabMarginClampTest` 의 직접 호출이, UI **호출부**(여백 드롭다운 항목 클릭 → 본
  * 확장 함수 호출)의 결선은 `LayoutTabPresetDropdownTest` 의 **G5-b** 가 검출한다.
  */
 internal fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings {
@@ -307,7 +309,7 @@ internal fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings 
         right = preset.rightEMU.toLong(),
         bottom = preset.bottomEMU.toLong()
     )
-    return copy(margins = clampMarginsToPageSize(newMargins, pageSize))
+    return copy(margins = newMargins.clampedTo(pageSize))
 }
 
 // ===== 하위 Composable =====
@@ -458,8 +460,8 @@ private fun MarginPresetDropdown(
  * commit 이후까지 살아남는 경우는 없다.
  *
  * @param onMarginsChanged 4면 mm 커밋 값을 EMU 로 상향하는 콜백. 전달값은 이미 편집 면
- *   clamp([clampSingleMarginEmu], ⓐ)를 거친 값이며, 호출부(copy 직전)의 공통 헬퍼
- *   ([clampMarginsToPageSize])가 최종 관문이다 — 본 콜백은 두 단계 사이의 중간 계약이다.
+ *   clamp([clampSingleMarginEmu], ⓐ)를 거친 값이며, 호출부(copy 직전)의
+ *   [PageMargins.clampedTo] 가 최종 관문이다 — 본 콜백은 두 단계 사이의 중간 계약이다.
  * @param onFocusClaimChanged 4면 필드 공유 — 어느 필드든 focus 획득/상실(또는 dispose)마다
  *   발화하는 편집형 양보(claim) 신호. [LayoutTab] 로 그대로 상향한다.
  */
@@ -705,48 +707,18 @@ internal fun resolveCommittedEmu(parsedEmu: Long, currentEmu: Long): Long =
  * `coerceAtLeast(MIN_MARGIN_EMU)` 로 total 화한다 — 방어층 자신이
  * `coerceIn(empty range)` 로 크래시하는 경로를 남기지 않는다(계약 밖 입력은 0 으로 수렴).
  *
- * 방어의 최종 책임자는 [clampMarginsToPageSize] 다 — 본 함수는 "편집한 면만 조정된다" 는
+ * 방어의 최종 책임자는 [PageMargins.clampedTo] 다 — 본 함수는 "편집한 면만 조정된다" 는
  * UX 상의 놀람 최소화 목적으로 그 상류(mm commit 지점)에만 얹힌다.
  *
  * @param valueEmu 편집 중인 면의 커밋 후보값 (EMU)
  * @param oppositeEmu 같은 축 반대 면의 현재값 (EMU)
- * @param pageDimensionEmu 같은 축의 Portrait 정준 치수 (EMU — 폭이면 [PageSize.widthEmu],
+ * @param pageDimensionEmu 같은 축의 실효 치수 (EMU — 폭이면 [PageSize.widthEmu],
  *   높이면 [PageSize.heightEmu])
  */
 internal fun clampSingleMarginEmu(valueEmu: Long, oppositeEmu: Long, pageDimensionEmu: Long): Long {
     val upperBound = minOf(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - 1)
         .coerceAtLeast(MIN_MARGIN_EMU)
     return valueEmu.coerceIn(MIN_MARGIN_EMU, upperBound)
-}
-
-/**
- * 공통 헬퍼 — 4면 일괄 clamp. [PageSettings.copy] 로 `margins` 를 바꾸는 모든 지점이 본
- * 함수를 마지막 관문으로 경유한다 (D3 — I-P2 크래시 방어).
- *
- * 축별로 합이 치수 이상일 때만 그 축 양면을 `(치수 - 1) / 2` 로 cap 한다. 비위반 축은
- * 항등(min-intervention) — 위반이 없는 조합에 대해 기존 유효 입력을 절사하지 않는다. cap
- * 후 합은 `2 * floor((치수 - 1) / 2) <= 치수 - 1 < 치수` 이므로(Long 나눗셈은 floor 라
- * `치수 - 1` 이 홀수면 합이 `치수 - 2` 가 된다 — 등식이 아니라 부등식이다) I-P2 충족이
- * 산식만으로 증명된다. 이미 clamp 된 값에 대해서는 항등이므로, 상류에
- * [clampSingleMarginEmu] 같은 다른 방어가 있어도 무해하다.
- *
- * clamp 는 Portrait 정준 치수([PageSize.widthEmu] / [PageSize.heightEmu]) 대비다 — I-P2
- * 자체가 orientation 을 모른다.
- */
-internal fun clampMarginsToPageSize(margins: PageMargins, pageSize: PageSize): PageMargins {
-    val (clampedLeft, clampedRight) = if (margins.left + margins.right >= pageSize.widthEmu) {
-        val cap = (pageSize.widthEmu - 1) / 2
-        cap to cap
-    } else {
-        margins.left to margins.right
-    }
-    val (clampedTop, clampedBottom) = if (margins.top + margins.bottom >= pageSize.heightEmu) {
-        val cap = (pageSize.heightEmu - 1) / 2
-        cap to cap
-    } else {
-        margins.top to margins.bottom
-    }
-    return PageMargins(left = clampedLeft, top = clampedTop, right = clampedRight, bottom = clampedBottom)
 }
 
 // ===== Previews =====
@@ -807,4 +779,16 @@ object LayoutTabTestTags {
      * CUSTOM 항목 클릭 단언에 쓰인다.
      */
     const val MARGIN_PRESET_ITEM_PREFIX: String = "layout_tab_margin_preset_item_"
+
+    /**
+     * 방향 세그먼트 "세로" — 파생 CUSTOM(비프리셋 치수) 상태에서는 렌더되지 않는다(부재
+     * 오라클의 식별 지점).
+     */
+    const val ORIENTATION_TALL: String = "layout_tab_orientation_tall"
+
+    /**
+     * 방향 세그먼트 "가로" — 파생 CUSTOM(비프리셋 치수) 상태에서는 렌더되지 않는다(부재
+     * 오라클의 식별 지점).
+     */
+    const val ORIENTATION_WIDE: String = "layout_tab_orientation_wide"
 }

@@ -1,0 +1,142 @@
+package com.starpiece.docunote.presentation.compose.toolbar
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * [LayoutTab] 방향 토글(T16) + 앵커 라벨(T18) + 정사각 파생 CUSTOM 게이트(T45) 회귀 가드.
+ *
+ * 방향 세그먼트("세로"/"가로")는 M3 [androidx.compose.material3.SegmentedButton] 이며,
+ * `InsertTabImageStyleTest` 가 이미 기록한 환경 한계 — **광폭(약 100dp+) M3 SegmentedButton
+ * 노드는 Robolectric 실 터치 주입이 도달하지 않는다** — 가 그대로 적용된다. 따라서 클릭은
+ * `performClick()` 이 아니라 [performSemanticsAction] (`SemanticsActions.OnClick`) 으로
+ * 발화한다 — semantics OnClick 액션도 실 composition 노드의 onClick 결선을 그대로 구동하므로
+ * emit 형상 오라클은 동일하게 유지된다.
+ *
+ * 오라클은 전부 수기 산출 독립 리터럴이다(부록 A).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
+class LayoutTabOrientationToggleTest : BaseTest() {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun hostLayoutTab(seed: PageSettings, onDispatched: (PageSettings) -> Unit = {}) {
+        composeRule.setContent {
+            var settings by remember { mutableStateOf(seed) }
+            DocunoteTheme {
+                LayoutTab(
+                    currentPageSettings = settings,
+                    onPageSettingsChanged = { newSettings ->
+                        settings = newSettings
+                        onDispatched(newSettings)
+                    },
+                    onFocusClaimChanged = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun clickOrientationSegment(tag: String) {
+        composeRule.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+    }
+
+    /** 태그로 식별한 앵커 노드의 현재 표시값([SemanticsProperties.EditableText]). */
+    private fun anchorText(tag: String): String? =
+        composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.EditableText)?.text
+
+    // ===== T16 — A4 세로 host: WIDE → TALL 왕복 dispatch =====
+
+    @Test
+    fun `T16 A4 host clicking wide segment dispatches transposed pageSize`() {
+        val emitted = mutableListOf<PageSettings>()
+        hostLayoutTab(PageSettings(pageSize = PageSize.A4)) { emitted += it }
+
+        clickOrientationSegment(LayoutTabTestTags.ORIENTATION_WIDE)
+
+        assertThat(emitted.last().pageSize)
+            .isEqualTo(PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
+        assertThat(emitted.last().margins).isEqualTo(PageMargins.DEFAULT_40MM)
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertExists()
+
+        clickOrientationSegment(LayoutTabTestTags.ORIENTATION_TALL)
+
+        assertThat(emitted.last().pageSize).isEqualTo(PageSize.A4)
+    }
+
+    // ===== T16 — 정사각 host: WIDE 클릭 → dispatch 0건 =====
+
+    @Test
+    fun `T16 square host clicking wide segment is a no-op transposition`() {
+        // withPageSize(transposed()) 가 정사각에서 항등을 만드므로, ViewModel 무변동 guard 를
+        // 흉내 내는 이 하네스(onPageSettingsChanged 가 항상 반영)에서도 emit 값 자체가
+        // 이전과 같다 — 정사각 host 는 T45 가 앞서 세그먼트 부재를 확정하므로 여기서는
+        // 클릭 대상이 없다는 사실 자체가 오라클이다(별도 클릭 시도 없이 부재만 확인).
+        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)))
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertDoesNotExist()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertDoesNotExist()
+    }
+
+    // ===== T18 — 앵커 라벨 (봉인) =====
+
+    @Test
+    fun `T18 wide A4 host shows catalog label while tall segment is absent because pageSize is non-preset only in shape`() {
+        // wide A4 는 카탈로그 프리셋(전치 매칭)이므로 앵커는 "A4 (210 x 297 mm)" 이고 방향
+        // 세그먼트가 존재한다 — 정사각(T45)과 달리 여기서는 게이트가 열린다.
+        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)))
+
+        assertThat(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)).isEqualTo("A4 (210 x 297 mm)")
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertExists()
+    }
+
+    @Test
+    fun `T18 square host anchor shows custom label`() {
+        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)))
+
+        assertThat(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)).isEqualTo("사용자 정의")
+    }
+
+    // ===== T45 — 정사각 host 방향 세그먼트 부재(파생 CUSTOM 게이트) + 양성 컨트롤 =====
+
+    @Test
+    fun `T45 square host hides orientation segments while A4 host shows them`() {
+        hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L)))
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertDoesNotExist()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertDoesNotExist()
+    }
+
+    @Test
+    fun `T45 A4 host shows orientation segments as positive control`() {
+        hostLayoutTab(PageSettings(pageSize = PageSize.A4))
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertExists()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertExists()
+    }
+}

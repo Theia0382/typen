@@ -10,21 +10,16 @@ import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import org.junit.Test
 
 /**
- * D3 clamp 방어 회귀 가드 — T5. `clampSingleMarginEmu`/`clampMarginsToPageSize` 경계값과
- * `applyPagePreset`/`applyMarginPreset` 결선을 순수 도메인 타입만으로 직접 단언한다
- * (Robolectric 불요 — plain JUnit4).
+ * D3 clamp 방어 회귀 가드 — `clampSingleMarginEmu` 경계값과 `applyPagePreset`/
+ * `applyMarginPreset` 결선을 순수 도메인 타입만으로 직접 단언한다 (Robolectric 불요 —
+ * plain JUnit4).
  *
- * 오라클은 독립 리터럴이다(forward 산식 재유도 금지). A5 폭(5,328,000 EMU = 148mm)과
- * 100mm(3,600,000 EMU) 조합은 clamp 상한 산식과 무관하게 손으로 계산한 값이다:
- * `5,328,000 - 3,600,000 - 1 = 1,727,999`.
- *
- * 두 경계는 별도 케이스로 고정한다 — **strict-less**(합이 치수와 같은 조합도 위반)와
- * **totality**(계약 밖 인자에서 방어층이 스스로 예외를 던지지 않음). 둘 다 다른 케이스가
- * 전부 통과한 채로 회귀할 수 있는 지점이다.
- *
- * 본 파일이 보는 것은 **함수 내부**다 — `applyPagePreset`/`applyMarginPreset` 을 실제로
- * 호출하는 **UI 호출부** 의 결선은 `LayoutTabPresetDropdownTest` 의 G5-a/G5-b 가 메뉴 항목
- * 실클릭으로 따로 고정한다(호출부를 인라인 `copy` 로 되돌리는 회귀는 여기서 검출되지 않는다).
+ * `clampedTo`([PageMargins.clampedTo]) 직접 호출 케이스는
+ * `PageSettingsWithPageSizeTest`(T2)로 이전했다 — 그 산식이 domain 으로 옮겨왔기
+ * 때문이다. 본 파일은 `applyPagePreset`/`applyMarginPreset` **함수 자체**를 본다 — 이
+ * 함수들을 실제로 호출하는 **UI 호출부** 의 결선은 `LayoutTabPresetDropdownTest` 의
+ * G5-a/G5-b 가 메뉴 항목 실클릭으로 따로 고정한다(호출부를 인라인 `copy` 로 되돌리는
+ * 회귀는 여기서 검출되지 않는다).
  */
 class LayoutTabMarginClampTest {
 
@@ -124,77 +119,6 @@ class LayoutTabMarginClampTest {
         assertWithMessage("계약 밖 입력에서 예외 없이 0 으로 수렴해야 한다 — 실제=$result")
             .that(result)
             .isEqualTo(0L)
-    }
-
-    // ===== ② clampMarginsToPageSize =====
-
-    @Test
-    fun `clampMarginsToPageSize treats sum equal to dimension as a violation (strict less)`() {
-        // I-P2 는 strict less 다 — 합이 치수와 '같은' 조합도 위반이다. 이 경계를 재는
-        // 오라클이 없으면 `>=` 를 `>` 로 바꾸는 회귀가 다른 케이스를 전부 통과한 채 살아남고,
-        // 결과 PageSettings 가 init 에서 I-P2 throw 한다.
-        // 겸해서 **세로 축** cap 값을 독립 리터럴로 고정한다((5,400,000-1)/2 = 2,699,999).
-        val margins = PageMargins(left = 100_000L, top = 2_700_000L, right = 200_000L, bottom = 2_700_000L)
-        val pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 5_400_000L)
-
-        val result = clampMarginsToPageSize(margins, pageSize)
-
-        assertWithMessage(
-            "세로 축 합(5,400,000)이 높이와 '같은' 경계는 위반으로 취급해 " +
-                "(5,400,000-1)/2=2,699,999 로 cap 되어야 한다(strict less) — 실제=$result"
-        )
-            .that(result)
-            .isEqualTo(
-                PageMargins(left = 100_000L, top = 2_699_999L, right = 200_000L, bottom = 2_699_999L)
-            )
-    }
-
-    @Test
-    fun `clampMarginsToPageSize caps only the violating axis to (dimension-1)div2`() {
-        // 폭 축만 위반 (A5 148mm=5,328,000 미만이어야 하는데 5,400,000) — 높이 축은 위반 없음.
-        val margins = PageMargins(left = 2_700_000L, top = 2_700_000L, right = 2_700_000L, bottom = 2_700_000L)
-        val pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)
-
-        val result = clampMarginsToPageSize(margins, pageSize)
-
-        assertWithMessage("위반 축(폭)은 (5,328,000-1)/2=2,663,999 로 cap 되어야 한다 — 실제=$result")
-            .that(result)
-            .isEqualTo(
-                PageMargins(left = 2_663_999L, top = 2_700_000L, right = 2_663_999L, bottom = 2_700_000L)
-            )
-    }
-
-    @Test
-    fun `clampMarginsToPageSize non-violating axis is untouched identity`() {
-        // 두 축 모두 명백히 비위반인 픽스처다 — 세로 합 5,400,000 < 7,560,000.
-        // (세로 합이 높이와 같아지는 경계는 위 strict-less 케이스가 따로 잰다.)
-        val margins = PageMargins(left = 100_000L, top = 2_700_000L, right = 200_000L, bottom = 2_700_000L)
-        val pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)
-
-        val result = clampMarginsToPageSize(margins, pageSize)
-
-        assertWithMessage(
-            "비위반 폭 축(left=100,000/right=200,000, 합 300,000 < 5,328,000)은 그대로 " +
-                "항등이어야 한다 — 실제=$result"
-        )
-            .that(result.left)
-            .isEqualTo(100_000L)
-        assertThat(result.right).isEqualTo(200_000L)
-        assertWithMessage("비위반 세로 축도 항등이어야 한다 — 실제=$result")
-            .that(result.top to result.bottom)
-            .isEqualTo(2_700_000L to 2_700_000L)
-    }
-
-    @Test
-    fun `clampMarginsToPageSize full identity when both axes are non-violating`() {
-        val margins = PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
-        val pageSize = PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L)
-
-        val result = clampMarginsToPageSize(margins, pageSize)
-
-        assertWithMessage("A4 + 40mm 사방(기존 유효 조합)은 완전 항등이어야 한다 — 실제=$result")
-            .that(result)
-            .isEqualTo(margins)
     }
 
     // ===== ③ 결선 케이스 =====

@@ -32,7 +32,6 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
-import com.starpiece.docunote.domain.document.model.Orientation
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -714,7 +713,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_FIT_2_a5Portrait_scaleAndTranslateMatchLiterals() {
         val document = minimalDocument(
-            PageSettings(pageSize = PageSize.A5, margins = PageMargins.DEFAULT_40MM, orientation = Orientation.Portrait)
+            PageSettings(pageSize = PageSize.A5, margins = PageMargins.DEFAULT_40MM)
         )
         val stack = stackFactory.create(document)
 
@@ -731,19 +730,17 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     }
 
     /**
-     * CTG-FIT-3: Landscape A4 → oriented extent(841.8898×595.2756px) 기준
+     * CTG-FIT-3: wide A4(실효 치수 10,692,000×7,560,000) → extent(841.8898×595.2756px) 기준
      * `scale(0.475122f, 0.475122f)` + `translate(0f, 138.5859f)` + 배경 `drawRect` 기록 [1]
-     * == `(0,0,841.8898,595.2756)`(swap 반영).
+     * == `(0,0,841.8898,595.2756)`.
      *
-     * 텍스트 블록 `clipRect`(contentArea) 는 현행 파이프라인이 portrait 기준
-     * [PageSettings.pageSize] 로만 산출하므로([LayoutEngineImpl.computeContentArea] —
-     * orientation 미반영) CTG-DPI-1 과 동일한 portrait 리터럴로 **있는 그대로** 남는다.
-     * element 블록 `clipRect`(page bounds) 도 [PageSize.toRectEMU] 가 orientation 을
-     * 모르는 non-swap 산식이라 **의도적으로** portrait 흰 용지 크기(0,0,595.2756,841.8898)
-     * 다 — 배경(oriented, swap 됨)과 두 clip 모두 정합하지 않는 이 상태는 전 파이프라인
-     * orientation 정합이라는 별도 이슈 `DOCUNOTE-223` 이 다루는 잔여 과제이며, 본 가드는
-     * 기대값을 위장하지 않고 현재 상태를 그대로 스냅샷한다(non-swap 고정 — oriented 로
-     * 위장 금지).
+     * 실효 치수 모델에서는 배경·contentArea([LayoutEngineImpl.computeContentArea])·element
+     * clip([PageSize.toRectEMU]) 이 모두 같은 `pageSize` 원값을 소비하므로, 세 extent 가
+     * 전부 정합한다 — 텍스트 clip(contentArea)은 40mm 여백을 뺀
+     * `(113.3858,113.3858,728.5039,481.8898)`, element clip(page bounds)은 배경과 같은
+     * `(0,0,841.8898,595.2756)` 다. **공유 필드 오염 금지** — 클래스 필드 [contentAreaClip]/
+     * [pageBoundsClip] 은 세로 기준 리터럴이고 CTG-DPI-1·clip 포함 단언이 함께 쓰므로 수정하지
+     * 않는다. wide 기대값은 이 함수 안의 지역 리터럴로 새로 기입한다.
      *
      * # pre-fix RED
      *
@@ -753,7 +750,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Test
     fun CTG_FIT_3_landscapeA4_orientedScaleAndTranslateMatchLiterals() {
         val document = minimalDocument(
-            PageSettings(pageSize = PageSize.A4, margins = PageMargins.DEFAULT_40MM, orientation = Orientation.Landscape)
+            PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), margins = PageMargins.DEFAULT_40MM)
         )
         val stack = stackFactory.create(document)
 
@@ -805,19 +802,82 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(whitePaper.right).isWithin(0.01f).of(841.8898f)
         assertThat(whitePaper.bottom).isWithin(0.01f).of(595.2756f)
 
-        // 2블록 clip — [0] 텍스트(contentArea, portrait 기준·orientation 미반영 현행 스냅샷) /
-        // [1] element(page bounds, non-swap — oriented 배경과 의도적 불일치, DOCUNOTE-223 잔여).
+        // 2블록 clip — [0] 텍스트(contentArea, wide 실효 치수에서 40mm 여백을 뺀 지역
+        // 리터럴) / [1] element(page bounds, 배경과 같은 wide 실효 치수 — 실효 치수 모델에서는
+        // 세 extent 가 전부 정합한다). 공유 필드([contentAreaClip]/[pageBoundsClip])는 세로
+        // 기준이라 재사용하지 않는다.
+        val wideContentAreaClip = RectF(113.3858f, 113.3858f, 728.5039f, 481.8898f)
+        val widePageBoundsClip = RectF(0f, 0f, 841.8898f, 595.2756f)
         assertThat(clipRects).hasSize(2)
         val textClip = clipRects[0]
-        assertThat(textClip.left).isWithin(0.01f).of(contentAreaClip.left)
-        assertThat(textClip.top).isWithin(0.01f).of(contentAreaClip.top)
-        assertThat(textClip.right).isWithin(0.01f).of(contentAreaClip.right)
-        assertThat(textClip.bottom).isWithin(0.01f).of(contentAreaClip.bottom)
+        assertThat(textClip.left).isWithin(0.01f).of(wideContentAreaClip.left)
+        assertThat(textClip.top).isWithin(0.01f).of(wideContentAreaClip.top)
+        assertThat(textClip.right).isWithin(0.01f).of(wideContentAreaClip.right)
+        assertThat(textClip.bottom).isWithin(0.01f).of(wideContentAreaClip.bottom)
         val elementClip = clipRects[1]
-        assertThat(elementClip.left).isWithin(0.01f).of(pageBoundsClip.left)
-        assertThat(elementClip.top).isWithin(0.01f).of(pageBoundsClip.top)
-        assertThat(elementClip.right).isWithin(0.01f).of(pageBoundsClip.right)
-        assertThat(elementClip.bottom).isWithin(0.01f).of(pageBoundsClip.bottom)
+        assertThat(elementClip.left).isWithin(0.01f).of(widePageBoundsClip.left)
+        assertThat(elementClip.top).isWithin(0.01f).of(widePageBoundsClip.top)
+        assertThat(elementClip.right).isWithin(0.01f).of(widePageBoundsClip.right)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(widePageBoundsClip.bottom)
+
+        // 배경(whitePaper)과 element clip 이 같은 실효 치수임을 같은 테스트 안에서 교차 단언.
+        assertThat(elementClip.right).isWithin(0.01f).of(whitePaper.right)
+        assertThat(elementClip.bottom).isWithin(0.01f).of(whitePaper.bottom)
+    }
+
+    /**
+     * CTG-FIT-4: 정사각 페이지(7,200,000×7,200,000 EMU) → `scale(0.705556f, 0.705556f)` +
+     * `translate(0f, 80.0f)` + 배경 `(0,0,566.9291,566.9291)`. T13(CTG-FIT-3)과 같은 지역
+     * 리터럴 규율 — 공유 필드([contentAreaClip]/[pageBoundsClip])는 수정하지 않는다.
+     */
+    @Test
+    fun CTG_FIT_4_squarePage_scaleAndTranslateMatchLiterals() {
+        val document = minimalDocument(
+            PageSettings(pageSize = PageSize(widthEmu = 7_200_000L, heightEmu = 7_200_000L), margins = PageMargins.DEFAULT_40MM)
+        )
+        val stack = stackFactory.create(document)
+
+        val backgroundRects = mutableListOf<RectF>()
+        var scaleX: Float? = null
+        var scaleY: Float? = null
+        var dx: Float? = null
+        var dy: Float? = null
+        val canvas = mockk<Canvas>(relaxed = true)
+        every {
+            canvas.drawRect(any<Float>(), any<Float>(), any<Float>(), any<Float>(), any<Paint>())
+        } answers {
+            backgroundRects += RectF(firstArg<Float>(), secondArg<Float>(), thirdArg<Float>(), arg<Float>(3))
+        }
+        every { canvas.scale(any<Float>(), any<Float>()) } answers {
+            if (scaleX == null) {
+                scaleX = firstArg()
+                scaleY = secondArg()
+            }
+        }
+        every { canvas.translate(any<Float>(), any<Float>()) } answers {
+            if (dx == null) {
+                dx = firstArg()
+                dy = secondArg()
+            }
+        }
+
+        fitGenerator.renderToCanvas(canvas, stack.document, stack)
+
+        assertThat(scaleX).isNotNull()
+        assertThat(scaleY).isNotNull()
+        assertThat(scaleX!!).isWithin(1e-5f).of(0.705556f)
+        assertThat(scaleY!!).isWithin(1e-5f).of(0.705556f)
+        assertThat(dx).isNotNull()
+        assertThat(dy).isNotNull()
+        assertThat(dx!!).isWithin(0.01f).of(0f)
+        assertThat(dy!!).isWithin(0.01f).of(80.0f)
+
+        assertThat(backgroundRects).hasSize(3)
+        val whitePaper = backgroundRects[1]
+        assertThat(whitePaper.left).isWithin(0.01f).of(0f)
+        assertThat(whitePaper.top).isWithin(0.01f).of(0f)
+        assertThat(whitePaper.right).isWithin(0.01f).of(566.9291f)
+        assertThat(whitePaper.bottom).isWithin(0.01f).of(566.9291f)
     }
 
     /**
