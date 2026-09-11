@@ -89,7 +89,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * spec §4 (사용자 입력 → 모델 변경 명령):
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
  *   - §4.2 [executeDeleteBackward] / [executeDeleteForward] — Backspace / Delete (I-FP5 강제).
- *   - §4.2.4 [executeDeleteSelection] — 선택 범위 삭제 (잘라내기 · 선택 위 입력 대체 공용 코어).
+ *   - editor Spec §4.2.4 [executeDeleteSelection] — 선택 범위 삭제 (잘라내기 · 선택 위 입력 대체 공용 코어).
  *   - §4.3.2 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
  *   - §4.3.1 [executeApplyParagraphFormat] — paragraph format 단일 교체.
  *
@@ -112,9 +112,9 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *     위임 단어 경계 조회 + selection 확립, 단어 부재 시 caret 배치
  *     ([ExecutionOutcome.WordAbsentCaretPlaced]).
  *   - §24.2 [extractSelectedText] — [SelectionText] 위임 선택 plain text 추출.
- *   - §24.5 [executeCollapseSelection] — selection 을 collapsed cursor 로 되돌림 (context menu
+ *   - §24.5 [executeCollapseSelection] — selection 을 Document 순서 시작점으로 접음 (context menu
  *     dismiss 등).
- *   - §24.8 [executeSelectPageText] — 표시 페이지 텍스트 전체 선택. 대상 페이지 범위 산출은
+ *   - editor Spec §24.8 [executeSelectPageText] — 표시 페이지 텍스트 전체 선택. 대상 페이지 범위 산출은
  *     [resolvePageTextRange] → [PageTextSelection.rangeOf] 위임, 활성 술어([canSelectPageText])
  *     와 같은 합성을 공유.
  *
@@ -819,7 +819,9 @@ class EditorEngineImpl(
     }
 
     /**
-     * editor Spec §24.5 — selection 을 현재 cursor 로 collapse. Document 무변동.
+     * editor Spec §24.5 — selection 을 Document 순서 시작점으로 collapse(cursor 도 그 지점).
+     * 기준점은 [PageTextSelection.anchorPoint] — 페이지 삭제·전체 선택과 같은 함수이므로 collapse
+     * 전후 [resolveDisplayPageId] 가 불변이다. Document 무변동.
      *
      * 이미 collapsed 인 selection 에 호출되면 [ExecutionOutcome.NoOp] 를 반환한다(변경 없음).
      */
@@ -836,10 +838,11 @@ class EditorEngineImpl(
                 outcome = ExecutionOutcome.NoOp("CollapseSelection selection already collapsed")
             )
         }
+        val landing = PageTextSelection.anchorPoint(document, cursor, selection)
         return EditorResult(
             document = document,
-            cursor = cursor,
-            selection = Selection.collapsed(cursor),
+            cursor = landing,
+            selection = Selection.collapsed(landing),
             outcome = ExecutionOutcome.Success
         )
     }
@@ -3789,11 +3792,11 @@ class EditorEngineImpl(
     ): Boolean = document.findOwningPermanentPage(cursor.paragraphId)?.first?.id == permanent.id
 
     // =================================================================================
-    // §8.7 — DeletePage (커서의 표시 페이지를 파괴적으로 삭제 — D1(a)~(d))
+    // 참고: editor Spec §8.7 — DeletePage (선택 인지 표시 페이지를 파괴적으로 삭제)
     // =================================================================================
 
     /**
-     * spec §8.7 — 커서의 표시 페이지를 파괴적으로 삭제.
+     * 참고: editor Spec §8.7 — DeletePage (선택 인지 표시 페이지를 파괴적으로 삭제).
      *
      * # 대상 해상 (owner 폴백 없음)
      *
@@ -3861,7 +3864,7 @@ class EditorEngineImpl(
                 document = document,
                 cursor = cursor,
                 selection = selection,
-                outcome = ExecutionOutcome.NoOp("DeletePage last-page-guard (D1(d))")
+                outcome = ExecutionOutcome.NoOp("DeletePage last-page-guard")
             )
         }
 
@@ -3872,6 +3875,13 @@ class EditorEngineImpl(
                 selection = selection,
                 outcome = ExecutionOutcome.NoOp("DeletePage target unresolvable")
             )
+
+        logger.debug(
+            TAG,
+            "deletePage target=${targetPageId.raw.take(8)} " +
+                "type=${if (displayPage is PermanentPage) "permanent" else "ephemeral"} " +
+                "collapsed=${selection.isCollapsed} pages=${document.pages.size}"
+        )
 
         return try {
             when (displayPage) {

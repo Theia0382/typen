@@ -175,10 +175,11 @@ sealed interface EditorCommand {
     data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
 
     /**
-     * selection 을 현재 cursor 로 collapse — Document 무변동.
+     * selection 을 Document 순서 시작점(`PageTextSelection.anchorPoint` — 페이지 삭제·전체
+     * 선택과 같은 기준점)으로 collapse 하고 cursor 도 그 지점에 둔다 — Document 무변동.
      *
-     * anchor = focus = 현재 cursor 로 selection 을 재설정합니다. element 선택 전이·InputMode
-     * 전환 시 활성 텍스트 selection 을 걷어내는 단일 진입점입니다.
+     * element 선택 전이·InputMode 전환 시 활성 텍스트 selection 을 걷어내는 chrome 발 소거
+     * 트리거의 단일 진입점입니다.
      *
      * editor Spec §24.5.
      */

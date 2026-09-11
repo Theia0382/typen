@@ -895,9 +895,10 @@ fun EditorScreen(
     //   소거되고, Selection 은 selection 자체를 collapse 해 다음 결과 처리에서 재파생 소거된다.
     //
     // 항목 hub — [resolveTextContextMenuActions] 는 [textContextMenuRequest] 종류(Selection /
-    //   Caret)에 대응하는 고정 항목 목록을 산출한다(클립보드 상태와 무관 — D6 확정 변형: 항목을
-    //   제거하지 않는다). 신호가 null 이면 빈 목록. Selection 5항목(잘라내기·복사·붙여넣기·전체
-    //   선택·삭제) / Caret 2항목(붙여넣기·전체 선택, D2 개정).
+    //   Caret)에 대응하는 고정 항목 목록을 산출한다(클립보드 상태와 무관 — editor Spec §24.4
+    //   항목 활성 규칙: 항목을 제거하지 않는다). 신호가 null 이면 빈 목록. Selection 5항목
+    //   (잘라내기·복사·붙여넣기·전체 선택·삭제) / Caret 2항목(붙여넣기·전체 선택,
+    //   editor Spec §24.4 항목 표).
     // 활성 술어 — [isTextContextMenuActionEnabled] 가 [canPasteFromHost] 값으로 붙여넣기,
     //   [EditorViewModel.canSelectPageText] 값(아래 [canSelectAll])으로 전체 선택 항목의 실행
     //   가능 여부를 산출한다(잘라내기·복사·삭제는 항상 활성). [EditorCanvas] 를 거쳐
@@ -905,11 +906,12 @@ fun EditorScreen(
     // 액션 hub — 활성 항목 tap 만 여기 도달한다(비활성은 [TextContextMenu] 내부에서 이미
     //   무시된다). Cut/Copy/Paste/Delete 를 host 결선 콜백([onCutAction]/[onCopyAction]/
     //   [onPasteAction]/[onDeleteAction])으로 위임 후 [EditorViewModel.collapseSelectionIfActive]
-    //   를 호출한다 — 복사는 선택·메뉴가 함께 소멸하고(Compose 텍스트 필드의
-    //   `copy(cancelSelection=true)` 관례와 정합), 잘라내기·붙여넣기·삭제는 각자의 명령
-    //   (`DeleteSelection`/`InsertText`)이 이미 collapse 하므로 멱등 호출이다. SelectAll 은
-    //   `EditorCommand.SelectPageText` 를 직접 dispatch 하고(host 무관, editor Spec §24.8) 소거
-    //   호출을 건너뛴다(editor Spec §24.4, C-242-3 의 유일 개정) — 방금 세운 선택을 즉시 접지 않기 위함이다.
+    //   를 호출한다 — 복사는 선택·메뉴 동시 소멸이 관례와 같고, 캐럿은 다른 소거 트리거와
+    //   같은 규칙으로 선택 시작점에 놓인다(editor Spec §24.5 — Compose 텍스트 필드의 끝
+    //   착지와는 다르다). 잘라내기·붙여넣기·삭제는 각자의 명령(`DeleteSelection`/`InsertText`)
+    //   이 이미 collapse 하므로 멱등 호출이다. SelectAll 은 `EditorCommand.SelectPageText` 를
+    //   직접 dispatch 하고(host 무관, editor Spec §24.8) 소거 호출을 건너뛴다(editor Spec §24.4,
+    //   editor Spec §24.5 의 유일한 예외) — 방금 세운 선택을 즉시 접지 않기 위함이다.
     // dismiss hub — Popup 밖 tap 등 닫기 전용 경로. 텍스트 메뉴 호출부는 골격이
     //   `dismissOnClickOutside = false` 라 실질 도달 경로가 아니나, 다른 소거 경로와 동일하게
     //   [EditorViewModel.collapseSelectionIfActive] 로 결선해 규칙을 지킨다.

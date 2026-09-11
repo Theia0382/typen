@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -823,6 +824,49 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val survivingText = result.document.pages.filterIsInstance<PermanentPage>()
             .joinToString("") { p -> p.flow.paragraphs.joinToString("") { it.plainText() } }
         assertThat(survivingText).isEqualTo("C".repeat(10) + "D".repeat(10) + "E".repeat(10))
+    }
+
+    /**
+     * `executeDeletePage` 의 대상 · 유형 · selection · 페이지 수 계측이 정확히 debug 로그 1행으로
+     * 남고 대상 페이지 id 8자 접두는 포함하되 paragraph 본문은 새지 않는다 — 이 형상은 마지막
+     * 페이지 가드로 강등되지 않아야 로그가 실제로 남는다(`T62`(`EditorEngineImplRunBoundaryLandingTest`)
+     * 와 동형 가드).
+     */
+    @Test
+    fun `T70 - DeletePage 는 대상 유형 selection 페이지수를 debug 로그 1행으로 계측하고 본문은 새지 않는다`() {
+        val recordingLogger = RecordingLogger()
+        val multiLineEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, logger = recordingLogger)
+        val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
+        val parentPageId = rawDocument.pages.single().id
+        val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
+        assertThat(materializedDocument.canDeletePage()).isTrue()
+
+        val cursorInParent = Cursor(paragraphId = paragraph.id, charOffset = 0)
+        val result = multiLineEditorEngine.execute(
+            document = materializedDocument,
+            cursor = cursorInParent,
+            selection = Selection.collapsed(cursorInParent),
+            command = EditorCommand.DeletePage
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        val deletePageLogs = recordingLogger.debugs.filter { "deletePage target=" in it.message }
+        assertThat(deletePageLogs).hasSize(1)
+        val message = deletePageLogs.single().message
+        assertThat(message).contains("target=${parentPageId.raw.take(8)}")
+        assertThat(message).contains("type=permanent")
+        assertThat(message).contains("collapsed=true")
+        assertThat(message).contains("pages=${materializedDocument.pages.size}")
+        assertThat(message).doesNotContain("AAAAAAAAAA")
+        assertThat(
+            recordingLogger.debugs.none { "last-page-guard" in it.message || "target unresolvable" in it.message }
+        ).isTrue()
     }
 
     /**

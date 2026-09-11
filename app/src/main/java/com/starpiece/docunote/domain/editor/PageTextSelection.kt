@@ -23,7 +23,8 @@ import com.starpiece.docunote.domain.document.model.textLength
 internal object PageTextSelection {
 
     /**
-     * 전체 선택 대상 페이지를 정하는 기준점.
+     * 선택 인지 표시 페이지(페이지 삭제 대상)·전체 선택 범위·`CollapseSelection` 착지가
+     * 공유하는 기준점 — editor Spec §24.5·§24.8.
      *
      * [selection] 이 collapsed 면 [cursor] 그대로. 아니면 [orderSelectionByDocumentPosition]
      * 으로 Document 순서 정렬한 start — cursor(= focus)가 아니라 시작점을 기준으로 삼는
