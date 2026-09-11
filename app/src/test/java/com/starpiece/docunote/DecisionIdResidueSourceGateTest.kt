@@ -167,7 +167,7 @@ class DecisionIdResidueSourceGateTest {
             }
 
         /**
-         * 결정·방침 ID·작업 기록 인용 family 의 SSoT — [tools/decision_id_sweep.py] 층 1
+         * 결정·방침 ID·작업 기록 인용 family 의 SSoT — `tools/decision_id_sweep.py` 층 1
          * 스크립트가 이 상수를 이 파일의 소스에서 정규식으로 추출해 그대로 컴파일해 쓴다
          * (사본 상수를 별도로 두지 않는다). 우측 경계를 `\b` 대신 부정 lookahead 로 적는 이유는
          * JDK `java.util.regex` 의 `\b` 가 ASCII 단어 경계인 반면 Python 의 `\b` 는 한글을
