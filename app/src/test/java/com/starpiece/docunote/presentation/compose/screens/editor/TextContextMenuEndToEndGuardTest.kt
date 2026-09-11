@@ -540,6 +540,75 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
+     * E2E-S13(editor Spec §24.4·§24.8) — 전체 선택 항목 tap 으로 selection 을 표시 페이지 텍스트
+     * 전체로 확장한 뒤, 재표시된 메뉴에서 이어서 잘라내기 항목을 tap 하면 host `cut(editorViewModel)`
+     * 이 정확히 1회 호출되고 그 범위 전체가 문서에서 소실됨을 확인한다. [CuttingTextClipboardHost] 는
+     * 프로덕션 host 와 동형으로 `DeleteSelection` 을 직접 dispatch 해 문서 귀결까지 관측한다
+     * ([documentWithTwoParagraphs], `E2E-S6`·`E2E-S10` 골격 결합).
+     */
+    @Test
+    fun `E2E-S13 select all then cut removes whole page text and dismisses menu`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = CuttingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
+        composeTestRule.waitForIdle()
+        assertWithMessage("전체 선택 직후 선택 범위가 표시 페이지 텍스트 전체여야 한다")
+            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("잘라내기가 host.cut() 을 정확히 1회 호출해야 한다")
+            .that(host.cutCalls).isEqualTo(1)
+        assertWithMessage("잘라내기 후 선택은 collapsed 여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        val remainingText = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.joinToString("\n") { it.plainText() }
+        assertWithMessage("전체 선택 범위가 모두 소실돼야 한다 — 실제 남은 텍스트=$remainingText")
+            .that(remainingText).isEmpty()
+        assertWithMessage("잘라내기 후 메뉴 신호가 소거돼야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+    }
+
+    /**
+     * E2E-S14(editor Spec §24.8) — Ctrl+A **실 키 이벤트**를 위 `E2E-S12`(Ctrl+X)와 동형으로 IME
+     * 기본 focus 소유자에 주입해, 프로덕션 `onPreviewKeyEvent` → [handleEditorPreviewKey]
+     * → `resolveCtrlShortcut`(Ctrl+A) → `SelectPageText` dispatch 사슬을 종단으로 관통한다.
+     * [documentWithTwoParagraphs] 로 표시 페이지 텍스트가 2 단락에 걸치게 해, 실 키 하나로 문서
+     * 시작 collapsed 커서에서 페이지 전체가 선택됨을 확인한다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `E2E-S14 real ctrl a key selects whole page through production key chain`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 커서가 collapsed 상태여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+
+        val imeFieldNode = composeTestRule.onNode(isFocused() and hasSetTextAction())
+        imeFieldNode.performKeyPress(
+            keyDown(NativeKeyEvent.KEYCODE_A, metaState = NativeKeyEvent.META_CTRL_ON)
+        )
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("Ctrl+A 는 selection 을 collapsed 에서 비-collapsed 로 확장해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        assertWithMessage("선택 범위는 표시 페이지 텍스트 전체 리터럴이어야 한다")
+            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+        assertWithMessage("Ctrl+A 뒤 메뉴 신호는 Selection 으로 서야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+    }
+
+    /**
      * E2E-S9(메뉴 항목 구성 개정 · editor Spec §24.8) — [documentWithTwoParagraphs] fixture 에서 Selection 메뉴 5항목이
      * 표시되고, 선택이 표시 페이지 텍스트 전체("page1\nsecond")보다 좁으므로(첫 문단만 선택)
      * 전체 선택 항목이 **활성**이다(E2E-S5 의 "이미 전부 선택" 케이스와 대비).
