@@ -209,7 +209,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
     }
 
     // =================================================================================
-    // Shift+Down(ExtendSelection) — goal X 열 유지·연속 (T24, D4)
+    // Shift+Down(ExtendSelection) — goal X 열 유지·연속 (T24 — ADR-0087, editor Spec §23.6)
     // =================================================================================
 
     /**

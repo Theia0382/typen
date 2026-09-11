@@ -494,7 +494,7 @@ class ImeInputCoordinatorResyncTest {
      *
      * JVM 은 실 IME 의 방어적 `finish` 반응을 재현하지 못한다 — 본 테스트는 "재동기 미발화 →
      * 빈 값 대입 없음 → IME 재시작 없음" 의 필요조건만 증명하며, 조합 연속성 자체의 1차 근거는
-     * 실기기 M26 이다.
+     * 실기기 검증 항목(페이지 전체 대체 뒤 첫 조합)이다.
      */
     @Test
     fun `RS-11 — 페이지 전체 대체 뒤 첫 조합이 접합 문단으로 넘어가도 재동기 없이 이어진다`() = runTest {
@@ -555,7 +555,7 @@ class ImeInputCoordinatorResyncTest {
 
     /**
      * 커서가 가리키는 문단이 out-of-band(coordinator 우회 [EditorViewModel.setDocument])로
-     * 사라진 뒤 도착하는 순수 삽입은 D7 규칙으로 무조건 dispatch 되지만, 엔진은
+     * 사라진 뒤 도착하는 순수 삽입은 제거 동반 한정 거부 규칙(ADR-0085, editor Spec §25.3)으로 무조건 dispatch 되지만, 엔진은
      * `cursor-paragraph-unresolvable` 로 NoOp 강등한다 — 모델은 바뀌지 않는데 buffer 는
      * "old+ins" 로 앞서 나간다. dispatch 전후로 coordinator 커서의 문단 ID 자체는 바뀌지
      * 않으므로(NoOp 이 커서를 그대로 보존), 문단 ID 비교로 재동기하던 기존 술어는 "같은
@@ -576,7 +576,7 @@ class ImeInputCoordinatorResyncTest {
         coordinator.onImeValueChange(TextFieldValue(text = "b", composition = null))
 
         assertEquals(
-            "건전한 순수 삽입은 dispatch 를 유발해야 한다(D7)",
+            "건전한 순수 삽입은 dispatch 를 유발해야 한다(제거 동반 한정 거부 규칙(ADR-0085, editor Spec §25.3))",
             1,
             dispatched.size - dispatchedBefore
         )
@@ -603,7 +603,7 @@ class ImeInputCoordinatorResyncTest {
      * 재현한다(coordinator 우회, [RS-1]/[RS-10]/[RS-12] 와 동형). `ExtendSelection` 으로
      * 비-collapsed 선택을 세운 뒤 [ImeInputCoordinator.resetBuffer] 로 buffer 를 비우고
      * (I-EE7 — 실제 소비자는 selection 성립 시 이미 buffer 를 비운다) collapse 하면, 착지는
-     * 선택의 Document 순서 시작점이다(§24.5). 그 위에 도착하는 첫 IME 값은 diff 상 순수
+     * 선택의 Document 순서 시작점이다(editor Spec §24.5). 그 위에 도착하는 첫 IME 값은 diff 상 순수
      * 삽입이라 [expectedModel] 이 옛 커서를 가리키고 있어도 무조건 dispatch 되고([judgeImeValue]
      * 의 제거 동반 갈래만 대조), 그 삽입은 collapse 가 옮긴 새 착지에서 이뤄져야 한다.
      */

@@ -70,7 +70,7 @@ import org.robolectric.annotation.Config
  * | **C-12a** | Shift+DirectionRight | `onFinalizeComposing` 1회 + `onCommand`([EditorCommand.ExtendSelection]) 1회 + `onResetBuffer` 1회 + 소비(true) |
  * | **C-12b** | Ctrl+X · Ctrl+V | `onFinalizeComposing` 1회 + `onClipboardAction(Cut/Paste)` 1회 + `onResetBuffer` 1회 + 소비(true) |
  * | **C-12c** | Ctrl+C | `onFinalizeComposing` 0회 + `onClipboardAction(Copy)` 1회 + `onResetBuffer` 0회 + 소비(true) — 복사는 문서 불변이라 composing regulation 생략 |
- * | **C-12d** | `editableFieldFocused=true` × {Shift+DirectionRight, Ctrl+X, Ctrl+C} | 반환 false + 5 콜백 호출 0회(D2 부수효과 0) |
+ * | **C-12d** | `editableFieldFocused=true` × {Shift+DirectionRight, Ctrl+X, Ctrl+C} | 반환 false + 5 콜백 호출 0회(pass-through 계약(editor Spec §18.4) 부수효과 0) |
  * | **C-12e** | bare `Key.Cut`/`Key.Copy` | Ctrl 경로와 동일 규율([BareKeyRoute.Clipboard] → `runClipboardAction` 공유) |
  * | **C-12f** | transformActive=true × {bare Key.Cut, Ctrl+X} | bare 는 clipboardActions=[Cut](게이트 없음) · Ctrl+X 는 비어있음(resolveCtrlShortcut transform 게이트) |
  *
@@ -79,7 +79,7 @@ import org.robolectric.annotation.Config
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
  * | **C-13a** | Ctrl+A | `onFinalizeComposing` → `onCommand(SelectPageText)` → `onResetBuffer` 순서로 각 1회 + 소비(true) |
- * | **C-13b** | `editableFieldFocused=true` 의 Ctrl+A | 반환 false + 3 콜백 호출 0회(D2 부수효과 0) |
+ * | **C-13b** | `editableFieldFocused=true` 의 Ctrl+A | 반환 false + 3 콜백 호출 0회(pass-through 계약(editor Spec §18.4) 부수효과 0) |
  * | **C-13c** | Ctrl+Shift+A | 소비(true) + dispatch 0(no-op swallow) |
  */
 @RunWith(RobolectricTestRunner::class)
@@ -500,7 +500,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
 
     /**
      * C-12d — `editableFieldFocused = true` 상태에서 Shift+DirectionRight/Ctrl+X/Ctrl+C 전건이
-     * 반환 false + 5 콜백 호출 0회(부수효과 0)다 — D2 pass-through 계약이 D3/D4 신설 경로에도
+     * 반환 false + 5 콜백 호출 0회(부수효과 0)다 — pass-through 계약(editor Spec §18.4)이 Shift+방향키·Ctrl+X/C 신설 경로에도
      * 예외 없이 적용됨을 봉인한다.
      */
     @Test
@@ -607,7 +607,7 @@ class HandleEditorPreviewKeyTest : BaseTest() {
     }
 
     /**
-     * C-13b — `editableFieldFocused = true` 의 Ctrl+A 는 D2 pass-through 계약대로 반환 false + 3
+     * C-13b — `editableFieldFocused = true` 의 Ctrl+A 는 pass-through 계약(editor Spec §18.4)대로 반환 false + 3
      * 콜백 호출 0회다.
      */
     @Test

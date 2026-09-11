@@ -112,7 +112,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *     위임 단어 경계 조회 + selection 확립, 단어 부재 시 caret 배치
  *     ([ExecutionOutcome.WordAbsentCaretPlaced]).
  *   - §24.2 [extractSelectedText] — [SelectionText] 위임 선택 plain text 추출.
- *   - §24.5 [executeCollapseSelection] — selection 을 Document 순서 시작점으로 접음 (context menu
+ *   - editor Spec §24.5 [executeCollapseSelection] — selection 을 Document 순서 시작점으로 접음 (context menu
  *     dismiss 등).
  *   - editor Spec §24.8 [executeSelectPageText] — 표시 페이지 텍스트 전체 선택. 대상 페이지 범위 산출은
  *     [resolvePageTextRange] → [PageTextSelection.rangeOf] 위임, 활성 술어([canSelectPageText])
@@ -1351,7 +1351,7 @@ class EditorEngineImpl(
      *    legacy 문단에서만 이 경로에 도달한다).
      * 2. charOffset 이 속한 Run 검색 — Run 의 누적 char offset 으로 식별.
      * 3. 식별된 Run 안 local offset 위치에 [text] 삽입 — Run.format 보존.
-     * 4. 착지 Run 은 [findRunIndexAtOffset] (editor Spec §20.2 F · §20.6 착지) 로 정한다 —
+     * 4. 착지 Run 은 [findRunIndexAtOffset] (editor Spec §20.2 F · editor Spec §20.6 착지) 로 정한다 —
      *    경계에서는 직전 Run, 선두 carrier 는 offset 0 에서 자연 착지한다. carrier 예외
      *    분기는 두지 않는다 — 경계 정책이 이미 그 형상을 포섭한다.
      * 5. 삽입 결과에서 text 가 빈 Run(carrier) 을 전량 제거한다.
@@ -1394,7 +1394,7 @@ class EditorEngineImpl(
         }
 
         // Case 2B: overrideFormat == null — 착지 Run 은 Run 조회 SSoT 와 같은 함수로 정한다
-        //   (editor Spec §20.2 F · §20.6 착지). 경계에서는 직전 Run, 선두 carrier 는 offset 0
+        //   (editor Spec §20.2 F · editor Spec §20.6 착지). 경계에서는 직전 Run, 선두 carrier 는 offset 0
         //   의 첫 Run 이다.
         val landingIndex = paragraph.findRunIndexAtOffset(charOffset)
             ?: error("unreachable: runs.isEmpty() handled by Case 1")
@@ -4167,7 +4167,7 @@ class EditorEngineImpl(
      * `LineBreaker` 가 높이 있는 빈 줄 1개로 처리하므로, 삭제 전 정확히 포화 상태였던 owner
      * 는 그 빈 줄 때문에 다시 넘치고 Auto-Creation 이 [EphemeralPage] 를 즉시 재생성한다 —
      * 페이지 수가 줄지 않고, 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 **영구히 지울 수
-     * 없는 페이지**가 된다(spec §8.7.4).
+     * 없는 페이지**가 된다(참고: editor Spec §8.7.4).
      *
      * 따라서 이 조합(flow 끝 ∧ `startCharInPara == 0` ∧ `startParaIndex > 0`)에 한해 삭제
      * 시작점을 선행 paragraph 의 끝으로 정규화해 **선행 break 를 대신 소비**한다 —
@@ -4527,7 +4527,7 @@ class EditorEngineImpl(
                 cursor = clampedFocus,
                 selection = clampedSelection,
                 outcome = ExecutionOutcome.SelectionClamped(
-                    "Cross-PermanentPage selection clamped to anchor's owner PermanentPage (§6.3)"
+                    "Cross-PermanentPage selection clamped to anchor's owner PermanentPage"
                 ),
                 // clamp 는 focus 를 해상 결과 밖의 다른 라인으로 끌어당기므로, clamp 이전 라인
                 // 기준의 goal X 를 그대로 실으면 다음 수직 이동이 어긋난 열을 물려받는다 — 이

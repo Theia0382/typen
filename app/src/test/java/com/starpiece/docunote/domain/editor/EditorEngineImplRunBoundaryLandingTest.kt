@@ -13,7 +13,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — Run 경계 착지 SSoT 수렴(editor Spec §20.2 F · §20.6) 이후의
+ * 단위 테스트 — Run 경계 착지 SSoT 수렴(editor Spec §20.2 F · editor Spec §20.6) 이후의
  * `InsertText`(overrideFormat 없는 Case 2B) 착지를 리터럴로 단정한다.
  *
  * # 검증 영역

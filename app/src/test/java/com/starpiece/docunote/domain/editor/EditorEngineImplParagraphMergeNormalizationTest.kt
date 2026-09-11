@@ -23,7 +23,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * `mergeParagraphContent` 의 인접 동일 서식 Run 병합(§20.4 문단 병합의 정규화) — 접합 코어
+ * `mergeParagraphContent` 의 인접 동일 서식 Run 병합(editor Spec §20.4 문단 병합의 정규화) — 접합 코어
  * 재편(`FlowCharSpan` / `normalizeBandForDeletion` 분리) 뒤에도 두 호출자(Backspace /
  * DeletePage 범위 삭제 코어 접합)가 같은 정규화를 공유하는지를 단위로 확인한다.
  *
@@ -107,7 +107,7 @@ class EditorEngineImplParagraphMergeNormalizationTest {
         // EditorEngineImplDeletePageEphemeralTest 의 검증된 형상(startParaIndex=1,
         // endParaIndex=2=originalSize-1, "World"+"Bye" 2 문단이 1 개로 수렴)을 그대로
         // 따르되, startCharInPara 만 0 대신 2 로 옮겨 "World" 의 head("Wo")를 잔존시킨다 —
-        // 이 head 잔여가 tail("Bye" 전체)과 병합되어야 §20.4 의 인접 동일 format Run 병합
+        // 이 head 잔여가 tail("Bye" 전체)과 병합되어야 editor Spec §20.4 의 인접 동일 format Run 병합
         // (4단계)을 노출한다.
         val helloId = ParagraphId.generate()
         val hello = Paragraph(id = helloId, format = ParagraphFormat(), runs = listOf(Run(RunId.generate(), "Hello", TextFormat())))

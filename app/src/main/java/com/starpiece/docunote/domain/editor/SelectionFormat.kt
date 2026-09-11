@@ -8,8 +8,8 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.TextFormat
 
 /**
- * 삽입 · 재입력의 base 서식을 산출하는 순수 함수 모음 — 선택 대체 프롤로그(editor Spec
- * §4.1.4)와 collapsed pending format 소비의 base 산식 유일 소유자.
+ * 삽입 · 재입력의 base 서식을 산출하는 순수 함수 모음 — 선택 대체 프롤로그(editor
+ * Spec §4.1.4 참조)와 collapsed pending format 소비의 base 산식 유일 소유자.
  *
  * `SelectionText` / `PageTextSelection` 과 같은 위치 · 가시성(`internal object`) — Domain
  * Layer 순수성 유지(`android.*` 의존 0), [Document] 모델만 읽는다.

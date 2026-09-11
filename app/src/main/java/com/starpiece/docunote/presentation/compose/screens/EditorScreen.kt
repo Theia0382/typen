@@ -956,7 +956,7 @@ fun EditorScreen(
                     "collapsedBefore=${selection.isCollapsed}"
             )
         }
-        // 전체 선택은 방금 세운 선택을 소거하지 않는다(editor Spec §24.4, C-242-3 의 유일 개정) — dispatch 가
+        // 전체 선택은 방금 세운 선택을 소거하지 않는다(editor Spec §24.4, editor Spec §24.5 의 유일한 예외) — dispatch 가
         // 동기 완주하므로 이 시점에는 이미 비-collapsed selection 이 서 있고, 조건 없이 collapse 를
         // 부르면 그 선택이 즉시 접힌다.
         if (action != TextContextMenuAction.SelectAll) editorViewModel.collapseSelectionIfActive()

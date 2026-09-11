@@ -37,8 +37,8 @@ import org.robolectric.annotation.Config
  * | TCM-9 | 잘라내기 항목 tap | onAction(Cut) 1회 |
  * | TCM-10 | 삭제 항목 tap | onAction(Delete) 1회 |
  * | TCM-11 | isActionEnabled(Cut)=false, isActionEnabled(Delete)=false | 두 항목 disabled 렌더 + tap 무반응 |
- * | TCM-12 | actions = [Cut, Copy, Paste, SelectAll, Delete] 전달(D2 개정) | 5항목 태그 노드가 각각 정확한 라벨 보유("전체 선택" 포함) |
- * | TCM-13 | actions = [Paste, SelectAll] 전달(Caret 갈래, D2 개정) | 2항목 태그 노드 표시 + 라벨 |
+ * | TCM-12 | actions = [Cut, Copy, Paste, SelectAll, Delete] 전달(editor Spec §24.4 항목 표) | 5항목 태그 노드가 각각 정확한 라벨 보유("전체 선택" 포함) |
+ * | TCM-13 | actions = [Paste, SelectAll] 전달(Caret 갈래, editor Spec §24.4 항목 표) | 2항목 태그 노드 표시 + 라벨 |
  * | TCM-14 | isActionEnabled(SelectAll)=false | 전체 선택 항목 disabled 렌더 + tap 무반응 |
  * | TCM-15 | 전체 선택 항목 tap(enabled) | onAction(SelectAll) 1회 |
  *
@@ -241,7 +241,7 @@ class TextContextMenuTest : BaseTest() {
 
     /**
      * TCM-8 — actions = [Cut, Copy, Paste, Delete] 전달 시 4항목 태그 노드가 각각 정확한 리터럴
-     * 라벨을 보유한다(D2 개정 전 4항목 입력 조합 — 현행 Selection 갈래 5항목은 TCM-12 가 담당).
+     * 라벨을 보유한다(editor Spec §24.4 항목 표 이전 4항목 입력 조합 — 현행 Selection 갈래 5항목은 TCM-12 가 담당).
      * 라벨 리터럴은 TCM-1 과 동형으로 이 케이스의 지역 값으로 둔다(replica 회피, 242 N1 규율).
      */
     @Test
@@ -361,7 +361,7 @@ class TextContextMenuTest : BaseTest() {
 
     /**
      * TCM-12 — actions = [Cut, Copy, Paste, SelectAll, Delete] 전달 시 5항목 태그 노드가 각각
-     * 정확한 리터럴 라벨을 보유한다(D2 개정 — Selection 갈래 5항목). 라벨 리터럴은 TCM-1/TCM-8 과
+     * 정확한 리터럴 라벨을 보유한다(editor Spec §24.4 항목 표 — Selection 갈래 5항목). 라벨 리터럴은 TCM-1/TCM-8 과
      * 동형으로 이 케이스의 지역 값으로 둔다(replica 회피, 242 N1 규율).
      */
     @Test
@@ -396,7 +396,7 @@ class TextContextMenuTest : BaseTest() {
     }
 
     /**
-     * TCM-13 — actions = [Paste, SelectAll] (Caret 갈래, D2 개정) 는 두 항목 모두 표시되고 잘라내기
+     * TCM-13 — actions = [Paste, SelectAll] (Caret 갈래, editor Spec §24.4 항목 표) 는 두 항목 모두 표시되고 잘라내기
      * /복사/삭제 항목은 부재한다.
      */
     @Test

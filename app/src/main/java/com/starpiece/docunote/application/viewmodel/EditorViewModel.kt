@@ -1120,7 +1120,7 @@ class EditorViewModel(
  * 공유) 와 [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application
  * Layer 에서 로직 중복을 제거합니다. `pendingFormat` 은 collapsed selection 에서만
  * 프로덕션 경로로 소비되지만, 질의 자체는 비-collapsed 갈래도 값을 정의합니다
- * (editor Spec §4.3.3.3 상 도달 불가한 방어 코드).
+ * (참고: editor Spec §4.3.3.3 상 도달 불가한 방어 코드).
  *
  * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 [TextFormat.DOCUMENT_DEFAULT].
  */

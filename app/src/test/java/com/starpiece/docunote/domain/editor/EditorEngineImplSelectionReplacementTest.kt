@@ -504,7 +504,7 @@ class EditorEngineImplSelectionReplacementTest {
     }
 
     /**
-     * T49 — 선택 위 DeleteBackward 는 대체 위 항등(§4.1.4)이라 삭제 계열 대체다. window 안에
+     * T49 — 선택 위 DeleteBackward 는 대체 위 항등(editor Spec §4.1.4)이라 삭제 계열 대체다. window 안에
      * 이어치는 타이핑도 별도 entry 로 남는다(`chainsAfterReplacement` 는 삽입 계열만 해제).
      */
     @Test
@@ -537,7 +537,7 @@ class EditorEngineImplSelectionReplacementTest {
 
     /**
      * T50 — 선택 위 InsertParagraphBreak 는 대체 위 항등이며 `isBufferable` 이 false 라
-     * `chainable` 산식이 먼저 단락된다(`chainsAfterReplacement` 열거 자체는 실효 0 — §2.4.4).
+     * `chainable` 산식이 먼저 단락된다(`chainsAfterReplacement` 열거 자체는 실효 0 — ADR-0094, 참고: editor Spec §4.1.4·§10.2.2).
      * window 안에 이어치는 타이핑도 별도 entry 로 남는다.
      */
     @Test

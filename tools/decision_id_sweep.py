@@ -16,8 +16,12 @@ restricted to ``app/src/*.kt``:
                         literal, e.g. a short fixture label). Prose literals are scanned.
   axis 2 (section)   -- a citation of the shape "<module> Spec §N(.M)*" is resolved against
                         the heading set of that module's spec file under
-                        <wiki>/Docs/Specs/<module>/*.md; a missing heading is reported, and
-                        so is a bare "§N" that is not attached to any module citation.
+                        <wiki>/Docs/Specs/<module>/*.md; a missing heading is reported. A
+                        chained follow-up reference -- "§M(.K)*" linked to that citation by
+                        a bare "·", "," or "/" (optionally carrying a "참고:" annotation, e.g.
+                        "Spec §9.4 · 참고: §23.5") with nothing else in between -- resolves
+                        against the same module. A bare "§N" that is not attached to any
+                        module citation this way is reported.
   axis 3 (grade)     -- a citation whose resolved heading carries the "[목표 설계]" grade is
                         expected to also carry a "참고" token on the same line.
 
@@ -62,6 +66,7 @@ HEADING_RE = re.compile(
 )
 SECTION_CITATION_RE = re.compile(r'([A-Za-z][A-Za-z0-9_-]*)\s+[Ss]pec\s+§([0-9]+(?:\.[0-9]+)*)')
 QUALIFIED_SECTION_TAIL_RE = re.compile(r'[Ss]pec\s*$')
+CHAIN_LINK_RE = re.compile(r'\s*[·,/]\s*(?:참고\s*[:：]\s*)?§([0-9]+(?:\.[0-9]+)*)')
 
 BROAD_ID_RE = re.compile(r'[A-Z]{1,3}-?[0-9]{1,3}')
 BROAD_WORD_RE = re.compile(r'(?i)(work ?log|planning|investigation|udq)')
@@ -147,19 +152,33 @@ def scan(repo: Path, wiki: Path, base: str, head: str, family: Pattern[str]) -> 
             findings.append(f"{path}:{lineno} [id] {id_matches} | {content.strip()}")
 
         qualified_spans: list[tuple[int, int]] = []
-        for citation in SECTION_CITATION_RE.finditer(content):
-            module = citation.group(1).lower()
-            section = citation.group(2)
-            qualified_spans.append(citation.span())
+
+        def evaluate_section(module: str, section: str, span: tuple[int, int]) -> None:
+            qualified_spans.append(span)
             module_headings = headings.get(module)
             if module_headings is None:
-                continue
+                return
             grade = module_headings.get(section)
             if grade is None:
                 findings.append(f"{path}:{lineno} [section-missing] {module} §{section} | {content.strip()}")
-                continue
+                return
             if grade == "목표 설계" and "참고" not in content:
                 findings.append(f"{path}:{lineno} [grade-unmarked] {module} §{section} | {content.strip()}")
+
+        for citation in SECTION_CITATION_RE.finditer(content):
+            module = citation.group(1).lower()
+            evaluate_section(module, citation.group(2), citation.span())
+
+            # A directly-chained follow-up reference ("Spec §A·§B", optionally
+            # "Spec §A · 참고: §B") resolves against the same module -- it is not a
+            # second, independent bare citation.
+            pos = citation.end()
+            while True:
+                link = CHAIN_LINK_RE.match(content, pos)
+                if link is None:
+                    break
+                evaluate_section(module, link.group(1), (link.start(1) - 1, link.end()))
+                pos = link.end()
 
         for bare in re.finditer(r'§([0-9]+(?:\.[0-9]+)*)', content):
             if any(start <= bare.start() < end for start, end in qualified_spans):

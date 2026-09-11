@@ -271,7 +271,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * 클립보드에 `text/plain` 또는 `text/html` MIME 타입 데이터가 있는지 조회한다 — 붙여넣기
-     * 항목의 활성 여부(242 D6 확정 변형) 결선용 host 술어다.
+     * 항목의 활성 여부(editor Spec §24.4 항목 활성 규칙) 결선용 host 술어다.
      *
      * 두 MIME 타입을 개별 조회하는 이유: [ClipDescription.hasMimeType] 에 `text` 타입의 전체
      * 서브타입 와일드카드를 넘기면 `text/uri-list` 등 텍스트가 아닌 서브타입까지 매치되어

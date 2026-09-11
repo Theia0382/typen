@@ -244,7 +244,7 @@ class EditorEngineImplUndoRedoTest {
 
     /**
      * `shouldRecordUndo` 의 exempt 명시 arm(참고: editor Spec §10.1) — 성공해도 push 0. Document 무변동인데 undo
-     * entry 가 생기는 결함(C-242-9)을 봉인한다.
+     * entry 가 생기는 결함(참고: editor Spec §10.2.2 — 선택 소거가 되돌리기 entry 를 만드는 결함)을 봉인한다.
      */
     @Test
     fun `SelectPageText should not push to UndoStack even on Success`() {

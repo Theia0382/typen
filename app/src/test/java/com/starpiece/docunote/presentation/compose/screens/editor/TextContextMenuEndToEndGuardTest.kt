@@ -332,7 +332,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-S5(D2 개정) — Selection 메뉴의 5항목(잘라내기·복사·붙여넣기·전체 선택·삭제)
+     * E2E-S5(editor Spec §24.4 항목 표) — Selection 메뉴의 5항목(잘라내기·복사·붙여넣기·전체 선택·삭제)
      * 표시와 활성 여부를 종단으로 확인한다. 잘라내기·삭제는 host 술어와 무관하게 항상 활성이고,
      * 붙여넣기는 `canPaste()`, 전체 선택은 `canSelectPageText()` 를 각각 따른다. 이 fixture
      * ([PageNavigationGuardHarness.buildStaticDocument] 1페이지, [establishSelectionMenu] 가
@@ -659,9 +659,9 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
         assertWithMessage("전체 선택 후 selection 이 비-collapsed 로 유지돼야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
-        assertWithMessage("전체 선택 직후 메뉴 신호가 소거되지 않고 Selection 으로 유지돼야 한다(P38)")
+        assertWithMessage("전체 선택 직후 메뉴 신호가 소거되지 않고 Selection 으로 유지돼야 한다(editor Spec §24.5 의 전체 선택 예외)")
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
-        assertWithMessage("전체 선택 범위는 페이지 텍스트 전체 리터럴이어야 한다(D9=A — 문단 break 제외)")
+        assertWithMessage("전체 선택 범위는 페이지 텍스트 전체 리터럴이어야 한다(editor Spec §24.8 끝점 정규형 — 문단 break 제외)")
             .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
     }
 

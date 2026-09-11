@@ -470,7 +470,7 @@ class EditorViewModelVerticalGoalTest {
             cursor = clampedFocus,
             selection = clampedSelection,
             outcome = ExecutionOutcome.SelectionClamped(
-                "Cross-PermanentPage selection clamped to anchor's owner PermanentPage (§6.3)"
+                "Cross-PermanentPage selection clamped to anchor's owner PermanentPage"
             ),
             goalXInContent = null
         )

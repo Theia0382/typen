@@ -330,7 +330,7 @@ class ParagraphLookupsTest {
     }
 
     // =================================================================================
-    // T41 — findRunIndexAtOffset 계약(경계 정책의 유일 정의처) 과 findRunAtOffset 등가(D15)
+    // T41 — findRunIndexAtOffset 계약(경계 정책의 유일 정의처) 과 findRunAtOffset 등가(ADR-0095, editor Spec §20.6)
     // =================================================================================
 
     @Test

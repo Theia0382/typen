@@ -254,7 +254,7 @@ class CtrlShortcutResolverTest : BaseTest() {
      * CS-13: else-family 확장 — Ctrl+PageUp/PageDown/Tab/Q → Consume.
      *
      * Z/Y/X/C/V/A/Home/End 를 제외한 **모든** Ctrl 조합이 no-op swallow 로 귀착한다. Ctrl+X/V/C 는
-     * editor Spec §24.4 로, Ctrl+A 는 §24.8 로 각각 전용 액션(Cut/Copy/Paste, CS-22~CS-24 / SelectAll, CS-5)에
+     * editor Spec §24.4 로, Ctrl+A 는 editor Spec §24.8 로 각각 전용 액션(Cut/Copy/Paste, CS-22~CS-24 / SelectAll, CS-5)에
      * 귀착하므로 이 else-family 목록에서 빠졌다 — Ctrl+PageUp/PageDown/Tab(커서 이동 변이)까지
      * 판정 SSoT 가 Consume 을 반환함을 봉인한다. Ctrl+Home/End 는 참고: editor Spec §9.4 로
      * JumpFirstPage/JumpLastPage 에 귀착하므로 이 else-family 목록에서 제외됐다(CS-16~CS-20 이
