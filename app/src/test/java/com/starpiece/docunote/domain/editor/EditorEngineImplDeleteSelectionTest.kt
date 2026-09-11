@@ -14,13 +14,13 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — [EditorEngineImpl] 의 [EditorCommand.DeleteSelection] 본문(§4.2.4).
+ * 단위 테스트 — [EditorEngineImpl] 의 [EditorCommand.DeleteSelection] 본문(editor Spec §4.2.4).
  *
  * # 검증 영역
  *
  * - **T1(선택 범위 삭제)** — 단일 문단 중간 / 시작(offset 0 → carrier 시드) / 끝, 2 · 3 문단, 문서 끝까지,
- *   RC2(a) 대조 케이스(구 `normalizeBandForDeletion` 의 선행 break 소비가 `DeleteSelection`
- *   경로에는 적용되지 않음을 봉인).
+ *   선행 break 비소비 밴드 삭제 대조 케이스(구 `normalizeBandForDeletion` 의 선행 break 소비가
+ *   `DeleteSelection` 경로에는 적용되지 않음을 봉인).
  * - **T2(선택 범위 삭제 — NoOp 강등)** — collapsed / 미해상 anchor / 동일 문단·미해상 / cross-owner / offset
  *   상한 초과 → 전부 `NoOp` 강등.
  */
@@ -148,14 +148,14 @@ class EditorEngineImplDeleteSelectionTest {
     }
 
     /**
-     * RC2(a) 대조 케이스 — 구 정규화(`normalizeBandForDeletion`)가 발화하던 조건
-     * (`startCharInPara == 0 ∧ startParaIndex > 0 ∧ 끝이 flow 마지막 문단`)과 형태가 같은
-     * 선택이지만, `executeDeleteSelection` 은 그 정규화를 거치지 않는다(DeletePage 전용) —
-     * 남은 문단 수가 2(선행 개행 미소비)이고 1번째 문단 텍스트가 무변동임을 봉인해
+     * 선행 break 비소비 밴드 삭제 대조 케이스 — 구 정규화(`normalizeBandForDeletion`)가
+     * 발화하던 조건(`startCharInPara == 0 ∧ startParaIndex > 0 ∧ 끝이 flow 마지막 문단`)과
+     * 형태가 같은 선택이지만, `executeDeleteSelection` 은 그 정규화를 거치지 않는다(DeletePage
+     * 전용) — 남은 문단 수가 2(선행 개행 미소비)이고 1번째 문단 텍스트가 무변동임을 봉인해
      * `atFlowEnd` 분기 미도달을 못박는다.
      */
     @Test
-    fun `RC2(a) delete selection from second paragraph start to last paragraph end must not consume the preceding break`() {
+    fun `band delete from second paragraph start to last paragraph end must not consume the preceding break`() {
         val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World", "Foo"))
         val selection = Selection(
             anchor = EditorEngineFixtures.cursorAt(builder, 1, 0),

@@ -212,7 +212,7 @@ class TextClipboardWiringSourceGateTest {
      * 축 ⑥ — 전체 선택 메뉴 hub 결선(editor Spec §24.4) 3요소. (a) `EditorScreen` 텍스트 context menu 액션
      * hub 의 `SelectAll` arm 이 `editorViewModel.dispatch(EditorCommand.SelectPageText)` 를
      * 직접 호출한다(host 콜백 경유가 아니다 — 전체 선택은 클립보드와 무관). (b) hub 말미의 소거
-     * 호출이 `SelectAll` 을 예외로 두는 조건문(C-242-3 의 유일 개정)이 존재한다. (c) `EditorCanvas`
+     * 호출이 `SelectAll` 을 예외로 두는 조건문(editor Spec §24.5 의 유일한 예외)이 존재한다. (c) `EditorCanvas`
      * 로 전달되는 wrapper 블록이 `imeCoordinator.finalizeComposingIfActive()`(SelectAll
      * 조건) → `onTextContextMenuAction(action)`(hub 호출) → `imeCoordinator.resetBuffer()`(Copy
      * 제외 조건) 3행을 **이 순서로** 포함한다(I-EE7 생산자 규율, 축 ⑦ 과 동형인 indexOf +

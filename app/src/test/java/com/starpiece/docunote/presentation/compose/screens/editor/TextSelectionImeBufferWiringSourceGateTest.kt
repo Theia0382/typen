@@ -129,7 +129,7 @@ class TextSelectionImeBufferWiringSourceGateTest {
         assertWithMessage(
             "EditorInputLayer.kt 의 pumpLoop 선언에 onTextSelectionDispatching: () -> Unit, ·" +
                 " onTextSelectionDispatched: () -> Unit, 2 인자가 onTapDispatched 직후에 없다 —" +
-                " P27 이 요구하는 pumpLoop 2 인자 확장이 빠지면 pumpLoop 내부 executeActions 호출이" +
+                " editor Spec §24.7 이 요구하는 pumpLoop 2 인자 확장이 빠지면 pumpLoop 내부 executeActions 호출이" +
                 " 실 훅을 받을 방법이 없다. 실제 블록=$declarationBlock"
         ).that(declarationBlock!!)
             .contains(
