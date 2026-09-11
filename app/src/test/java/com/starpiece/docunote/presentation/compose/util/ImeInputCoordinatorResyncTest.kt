@@ -6,9 +6,12 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorPrecedingText
+import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
+import com.starpiece.docunote.domain.editor.MoveDirection
+import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.fixtures.CountingUndoGroupEditorEngine
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
@@ -586,6 +589,65 @@ class ImeInputCoordinatorResyncTest {
             "NoOp 강등 뒤 buffer 는 재동기로 비워져야 한다 — 문단 ID 비교 술어는 dispatch 전후로 " +
                 "문단 ID 가 바뀌지 않는다는 이유만으로 이 stale 을 놓쳤다",
             "",
+            coordinator.bufferValue.text
+        )
+    }
+
+    // ========================================
+    // RS-13 — collapse 착지 위의 순수 삽입 자기 치유(editor Spec §24.5)
+    // ========================================
+
+    /**
+     * chrome 트리거 [EditorViewModel.collapseSelectionIfActive] 는 coordinator 를 거치지
+     * 않고 [EditorViewModel.dispatch] 를 직접 부른다 — 이 테스트도 그 경로를 그대로
+     * 재현한다(coordinator 우회, [RS-1]/[RS-10]/[RS-12] 와 동형). `ExtendSelection` 으로
+     * 비-collapsed 선택을 세운 뒤 [ImeInputCoordinator.resetBuffer] 로 buffer 를 비우고
+     * (I-EE7 — 실제 소비자는 selection 성립 시 이미 buffer 를 비운다) collapse 하면, 착지는
+     * 선택의 Document 순서 시작점이다(§24.5). 그 위에 도착하는 첫 IME 값은 diff 상 순수
+     * 삽입이라 [expectedModel] 이 옛 커서를 가리키고 있어도 무조건 dispatch 되고([judgeImeValue]
+     * 의 제거 동반 갈래만 대조), 그 삽입은 collapse 가 옮긴 새 착지에서 이뤄져야 한다.
+     */
+    @Test
+    fun `RS-13 — collapse 뒤 첫 IME 값이 새 착지에서 순수 삽입으로 dispatch 된다`() = runTest {
+        buildCoordinator(listOf("alpha", "beta"))
+        val firstParagraphId = (viewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first().id
+
+        repeat(3) {
+            viewModel.dispatch(
+                EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+            )
+        }
+        assertTrue(
+            "ExtendSelection 3 회 후 selection 이 비-collapsed 여야 한다",
+            !viewModel.selection.value.isCollapsed
+        )
+
+        coordinator.resetBuffer()
+        viewModel.collapseSelectionIfActive() // coordinator 우회 — dispatch 는 VM 자체 메서드다.
+
+        assertEquals(
+            "collapse 는 cursor 를 선택의 Document 순서 시작점(문단 시작)에 둬야 한다",
+            Cursor(firstParagraphId, 0),
+            viewModel.cursor.value
+        )
+
+        val dispatchedBefore = dispatched.size
+        coordinator.onImeValueChange(TextFieldValue(text = "X", composition = null))
+
+        assertEquals(
+            "collapse 뒤 빈 buffer 위의 첫 값은 순수 삽입이라 거부 없이 dispatch 돼야 한다",
+            listOf(EditorCommand.InsertText("X")),
+            dispatched.subList(dispatchedBefore, dispatched.size)
+        )
+        assertEquals(
+            "삽입은 collapse 가 옮긴 새 착지(문단 시작)에서 이뤄져야 한다",
+            listOf("Xalpha", "beta"),
+            paragraphTexts()
+        )
+        assertEquals(
+            "순수 삽입은 거부되지 않으므로 buffer 가 입력값 그대로 유지돼야 한다(재동기 미발생)",
+            "X",
             coordinator.bufferValue.text
         )
     }

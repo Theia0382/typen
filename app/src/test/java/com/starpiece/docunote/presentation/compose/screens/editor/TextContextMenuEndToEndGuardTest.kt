@@ -40,6 +40,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.plainText
+import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
@@ -306,6 +307,9 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(editorViewModel.textContextMenu.request.value).isNull()
         assertWithMessage("복사 후 선택도 함께 collapse 돼야 한다 — 메뉴 신호는 selection 의 파생이다")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        assertWithMessage("복사 후 cursor 가 선택의 Document 순서 시작점(문단 시작)에 착지해야 한다")
+            .that(editorViewModel.cursor.value)
+            .isEqualTo(Cursor((editorViewModel.document.value.pages.first() as PermanentPage).flow.paragraphs.first().id, 0))
     }
 
     @Test

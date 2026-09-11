@@ -7,6 +7,8 @@ import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
@@ -49,9 +51,10 @@ class ToolbarTabSwitchSelectionCollapseGuardTest : BaseTest() {
     val composeTestRule = createComposeRule()
 
     /**
-     * cursor 를 문단 시작으로 되돌린 뒤(재호출 안전성 — 직전 collapse 가 cursor 를 focus
-     * 위치에 남기므로, 되돌리지 않으면 다음 호출의 확장이 문단 끝을 넘어 NoOp 로 귀착한다)
-     * "page1"(5자) 전체를 문자 단위로 확장한다 — 실제 Home + Shift+→ 반복과 동형.
+     * cursor 를 문단 시작으로 되돌린 뒤(재호출 안전성 — 직전 collapse 가 cursor 를 선택
+     * 시작(문단 시작)에 두므로 되돌림은 멱등이지만, 확장 기점을 명시해 하니스가 착지 규칙에
+     * 의존하지 않게 한다) "page1"(5자) 전체를 문자 단위로 확장한다 — 실제 Home + Shift+→
+     * 반복과 동형.
      */
     private fun establishSelection(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(
@@ -77,6 +80,7 @@ class ToolbarTabSwitchSelectionCollapseGuardTest : BaseTest() {
         PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val firstParagraphId = (editorViewModel.document.value.pages.first() as PermanentPage).flow.paragraphs.first().id
 
         val circuit = listOf("그리기", "삽입", "레이아웃", "홈")
         for (tabLabel in circuit) {
@@ -86,8 +90,10 @@ class ToolbarTabSwitchSelectionCollapseGuardTest : BaseTest() {
             composeTestRule.onNodeWithContentDescription(tabLabel).performClick()
             composeTestRule.waitForIdle()
 
-            assertWithMessage("\"$tabLabel\" 전환 후 selection 이 collapse 되어야 한다(D14)")
+            assertWithMessage("\"$tabLabel\" 전환 후 selection 이 collapse 되어야 한다(editor Spec §24.5 툴바 탭 전환 행)")
                 .that(editorViewModel.selection.value.isCollapsed).isTrue()
+            assertWithMessage("\"$tabLabel\" 전환 후 cursor 가 선택의 Document 순서 시작점(문단 시작)에 착지해야 한다")
+                .that(editorViewModel.cursor.value).isEqualTo(Cursor(firstParagraphId, 0))
             composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
             composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
         }
