@@ -1482,7 +1482,7 @@ EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으
 
 `Document.canDeletePage()` (`app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt`, = `pages.size > 1`) 가 false 면 — 즉 Document 에 남은 page 가 정확히 하나면 — 삭제를 진행하지 않고 `ExecutionOutcome.NoOp("DeletePage last-page-guard")` 로 종료합니다. 이 술어의 정의는 `app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt` 의 `Document.canDeletePage()` 단일 소유입니다 — 삭제 버튼의 enabled 파생 상태와 실행기의 도메인 가드가 모두 이 함수를 호출하며, `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않습니다(이중 방어는 유지하되 정의는 단일).
 
-#### 8.7.3 경로 1 — 대상이 PermanentPage (자식 보유·무자식 케이스) [목표 설계]
+#### 8.7.3 경로 1 — 대상이 PermanentPage (자식 보유·무자식) [목표 설계]
 
 대상이 자식 EphemeralPage 를 보유하면:
 
