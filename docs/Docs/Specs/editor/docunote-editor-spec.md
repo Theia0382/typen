@@ -1075,6 +1075,9 @@ fun Document.canDeletePage(): Boolean
 //  = pages.size > 1 — §8.7.2 마지막 페이지 가드의 술어 정의
 fun Document.isPageContentEmpty(pageId: PageId): Boolean
 //  삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays) 유무 — §8.7.7 확인 게이트의 술어 정의
+fun Document.pageNumberOf(pageId: PageId): Int?
+//  pageId 의 1-based 평탄 페이지 번호(EphemeralPage 포함 pages 순서) — §8.7.7 확인 문면의
+//  대상 번호 사상, 미존재 null
 ```
 
 ### 7.3 Document immutable copy 정책 [목표 설계]
@@ -1469,19 +1472,19 @@ EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으
 
 `Document.findOwningPermanentPage` 로의 **owner 정규화 폴백은 없습니다**. 선택 인지 표시 페이지가 어떤 PermanentPage 의 EphemeralPage 밴드 안이면 그 EphemeralPage 자체가 삭제 대상이며, owner PermanentPage 로 대체되지 않습니다 — owner 로 대체하면 "표시 페이지가 무엇인가"라는 질문에 "owner 가 무엇인가"의 답을 대입하는 것이 되어, 파괴 대상이 (c) 의 밴드 범위에서 (b) 의 owner fit 전량 + 첫 자식 격상으로 무음 확대됩니다. `resolveDisplayPageId` 가 null 을 돌려주면 (해상 불가) `ExecutionOutcome.NoOp("DeletePage target unresolvable")` 로 즉시 종료합니다 — 파괴 연산은 대상이 불확실하면 실행하지 않습니다.
 
-**fit 경계 offset 규약**: 선택 인지 표시 페이지의 해상점이 owner 의 fit 경계 offset(= 첫 자식 EphemeralPage 의 `flowRange.start` 와 동일 tuple)에 있으면, 그 경계 tuple 은 **후행(자식) 페이지로 해상**되고 삭제 대상도 그 자식 페이지입니다 — `resolveCaretPosition` 의 산출을 그대로 따르며 별도 정규화를 하지 않습니다(collapsed 갈래 한정 — 캐럿이 그려지는 곳이 삭제되는 곳). 선택이 접힌 뒤 커서가 이 경계에 남아 후행 장을 가리키는 것은 캐럿이 그 장에 그려지므로 수용합니다.
+**fit 경계 offset 규약**: 선택 인지 표시 페이지의 해상점이 owner 의 fit 경계 offset(= 첫 자식 EphemeralPage 의 `flowRange.start` 와 동일 tuple)에 있으면, 그 경계 tuple 은 **후행(자식) 페이지로 해상**되고 삭제 대상도 그 자식 페이지입니다 — `resolveCaretPosition` 의 산출을 그대로 따르며 별도 정규화를 하지 않습니다(collapsed 갈래 한정 — 캐럿이 그려지는 곳이 삭제되는 곳). 선택을 접는 명령은 커서를 선택의 Document 순서 시작점에 두므로(§24.5) 접힌 뒤 커서가 이 경계에 남는 경우는 tap 으로 경계에 놓인 캐럿뿐이며, 그때는 캐럿이 그 장에 그려지므로 수용합니다.
 
 **§8.5 와의 대상 해상 비대칭**: 병합은 owner 정규화, 삭제는 표시 페이지 — 자세한 근거는 §8.5 "삭제(§8.7)와의 대상 해상 비대칭" 참조.
 
-관련 ADR: [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일)(§17).
+관련 ADR: [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일)·[ADR-0097](/Docs/Decisions/ADR-0097-선택소거착지의Document순서시작점규약)(§17).
 
-#### 8.7.2 마지막 페이지 가드 (D1(d)) [목표 설계]
+#### 8.7.2 마지막 페이지 가드 [목표 설계]
 
-`Document.canDeletePage()` (`app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt`, = `pages.size > 1`) 가 false 면 — 즉 Document 에 남은 page 가 정확히 하나면 — 삭제를 진행하지 않고 `ExecutionOutcome.NoOp("DeletePage last-page-guard (D1(d))")` 로 종료합니다. 이 술어의 정의는 `app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt` 의 `Document.canDeletePage()` 단일 소유입니다 — 삭제 버튼의 enabled 파생 상태와 실행기의 도메인 가드가 모두 이 함수를 호출하며, `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않습니다(이중 방어는 유지하되 정의는 단일).
+`Document.canDeletePage()` (`app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt`, = `pages.size > 1`) 가 false 면 — 즉 Document 에 남은 page 가 정확히 하나면 — 삭제를 진행하지 않고 `ExecutionOutcome.NoOp("DeletePage last-page-guard")` 로 종료합니다. 이 술어의 정의는 `app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt` 의 `Document.canDeletePage()` 단일 소유입니다 — 삭제 버튼의 enabled 파생 상태와 실행기의 도메인 가드가 모두 이 함수를 호출하며, `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않습니다(이중 방어는 유지하되 정의는 단일).
 
-#### 8.7.3 경로 1 — 대상이 PermanentPage (D1(b) + 무자식 케이스) [목표 설계]
+#### 8.7.3 경로 1 — 대상이 PermanentPage (자식 보유·무자식 케이스) [목표 설계]
 
-대상이 자식 EphemeralPage 를 보유하면 (D1(b)):
+대상이 자식 EphemeralPage 를 보유하면:
 
 1. 첫 자식을 `LayoutEngine.promote(document, firstChildId, newOverlay = null)` 로 격상시켜 승계합니다. `promote` 는 격상 대상 자식 이후의 후행 형제 전량도 함께 이관하므로(`[E.start, flow 끝)` 추출 — [LayoutEngine §7.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec)), 대상이 자식을 몇 개 보유했든 첫 자식 1 회 격상 호출로 대상은 자식 0 상태에 도달합니다.
 2. 자식 0 이 된 대상 PermanentPage 를 `Document.pages` 에서 단일 원소 제거합니다 (I-D4 무영향 — 자식이 없으므로 부모 직후 자식 연속 배치 불변식과 무관).
@@ -1495,9 +1498,9 @@ EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으
 
 **첫 PermanentPage 삭제**: 승계 페이지가 대상이 있던 슬롯(부모 직후)에 놓이므로, 대상 제거 후 승계 페이지가 첫 페이지가 되어 I-D2(`pages.first()` 는 PermanentPage)가 자연 보존됩니다 — 병합(§8.5)만으로는 불가능했던 "첫 PermanentPage 제거" 가 이 경로로 가능해집니다.
 
-#### 8.7.4 경로 2 — 대상이 EphemeralPage (D1(c): promotion 없는 삭제) [목표 설계]
+#### 8.7.4 경로 2 — 대상이 EphemeralPage (promotion 없는 삭제) [목표 설계]
 
-D1(c)의 "promotion 없이"는 **최종 상태에 신규 PermanentPage 를 만들지 않는다**는 결과 모델입니다. EphemeralPage 는 자체 paragraph 를 갖지 않는 owner PermanentPage flow 의 파생 표시 슬라이스이므로, "삭제"의 실현은 owner flow 에서 그 표시 범위의 콘텐츠를 삭제하고 체인 재계산을 표준 reflow(`LayoutEngine.applyTextFlowChange`)에 위임하는 것입니다.
+"promotion 없이"는 **최종 상태에 신규 PermanentPage 를 만들지 않는다**는 결과 모델입니다. EphemeralPage 는 자체 paragraph 를 갖지 않는 owner PermanentPage flow 의 파생 표시 슬라이스이므로, "삭제"의 실현은 owner flow 에서 그 표시 범위의 콘텐츠를 삭제하고 체인 재계산을 표준 reflow(`LayoutEngine.applyTextFlowChange`)에 위임하는 것입니다.
 
 1. `owner = Document.findParentPermanentPage(target.id)` (orphan 이면 `NoOp` fail-safe).
 2. 정규화(선행 paragraph break 소비 — 아래 문단)는 삭제 실행기(`executeDeletePageEphemeral`)가 코어 호출 **전**에 `normalizeBandForDeletion` 으로 수행하고, 코어(`deleteFlowCharRange`)는 정규화 없는 순수 범위 삭제만 담당합니다 — 정규화된 owner-local `FlowCharSpan` 을 받아 `owner.flow.paragraphs` 에서 그 범위의 콘텐츠를 삭제하고 범위 앞뒤 잔여를 하나의 paragraph 로 접합합니다 (`ParagraphId`/format 은 앞쪽(head) 잔여가 승계 — 접합 규칙은 Backspace/DeleteForward, 그리고 선택 범위 삭제(§4.2.4)가 공유하는 기성 규칙과 동일).
@@ -1547,7 +1550,9 @@ D1(c)의 "promotion 없이"는 **최종 상태에 신규 PermanentPage 를 만�
 - **EphemeralPage** → 정의상 owner flow 의 비어있지 않은 표시 슬라이스이고 그 삭제가 owner flow 를 영구 파괴하므로(§8.7.4) **항상** 확인 다이얼로그.
 - **대상 해상 실패** → 파괴 연산 UX 안전망의 보수적 기본값으로 "콘텐츠 있음" 취급(확인 다이얼로그). 이 경우 확인 후에도 실행기가 `NoOp` 으로 종료하므로 사용자에게는 변화가 없습니다.
 
-다이얼로그 표시 여부의 분기는 Presentation 책임이고, ViewModel 은 이 술어의 Boolean 파생 상태만 노출합니다 — Presentation 은 Document 구조에 직접 접근하지 않습니다.
+다이얼로그 표시 여부의 분기는 Presentation 책임이고, ViewModel 은 이 술어의 Boolean 파생 상태와 대상 페이지의 1-based 평탄 번호(nullable — 해상 실패면 번호 없는 문면으로 낙하) 두 파생만 노출합니다 — 번호는 같은 해상 질의가 산출한 PageId 의 사상이며 페이지 패널 순번과 같은 평탄 순번(EphemeralPage 포함)입니다. 확인 문면은 이 번호를 밝힙니다(무음 갈래는 문면이 없습니다). Presentation 은 Document 구조에 직접 접근하지 않습니다.
+
+관련 ADR: [ADR-0098](/Docs/Decisions/ADR-0098-페이지삭제확인문면의대상번호표기)(§17).
 
 ---
 
@@ -1925,7 +1930,7 @@ sealed interface EditorCommand {
      */
     data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
 
-    /** selection 을 현재 cursor 로 collapse (anchor = focus = cursor). Document 무변동 (§24.5). */
+    /** selection 을 Document 순서 시작점으로 collapse (cursor = anchor = focus = 시작점, 기준점은 PageTextSelection.anchorPoint). Document 무변동 (§24.5). */
     data object CollapseSelection : EditorCommand
 
     /**
@@ -2230,6 +2235,7 @@ class EditorViewModel(
 |---------------|------|------|
 | `canDeleteCurrentPage: StateFlow<Boolean>` | document | 도메인 `canDeletePage()` 위임 |
 | `isCurrentPageContentEmpty: StateFlow<Boolean>` | document + cursor + selection | 선택 인지 표시 페이지 (§8.7.1) |
+| `deleteTargetPageNumber: StateFlow<Int?>` | document + cursor + selection | 선택 인지 표시 페이지의 1-based 평탄 번호 — 해상 실패면 null (§8.7.7) |
 | `currentPageSettings: StateFlow<CurrentPageSettings>` | document + cursor | owner 정규화 (§8.6.4) — owner PageId 와 PageSettings 의 원자 쌍 |
 
 `applyPageSettingsToCurrentPage(basePageSettings, newPageSettings)` 헬퍼는 대상 해상(§8.6.4)·조립 base 대조·값 무변동 차단(§8.6)을 dispatch 전에 수행하는 `ApplyPageSettings` 의 유일한 조립 진입점입니다. 해상은 `document.value`/`cursor.value` 동기 스냅숏에서 이뤄집니다 — 해상·guard·dispatch 의 인자가 한 스냅숏에서 원자 결정돼야 하며, 파생 flow 의 재방출 지연이 끼면 판정 기준이 갈릴 수 있기 때문입니다.
@@ -2848,15 +2854,17 @@ data class CursorPolicy(
 | [ADR-0085](/Docs/Decisions/ADR-0085-기대상태불일치의제거동반한정거부) | IME 값 거부 조건의 제거 동반 한정 — 기대 상태 불일치 단독은 거부 사유가 아니다 | §25.3 의 건전성 술어 규칙 ④(`OUT_OF_BAND_REMOVAL` 은 제거 동반 시에만 성립, 순수 삽입은 기대 불일치와 무관하게 통과)의 결정 근거 — 문서 세대 표식의 텍스트 무관 전진이 정상 조작마다 첫 자모를 유실시키는 것을 막는다 |
 | [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) | 선택 대체 semantics 의 도메인 단일 transaction — dispatch 레벨 공통 프롤로그와 IME buffer 불변식 | §4.1.4·§4.2.4(선택 대체 프롤로그와 `DeleteSelection`)·§24.7(`I-EE7`)의 결정 근거 — 대체 semantics 를 화면 어댑터의 2-dispatch 합성이 아니라 실행 관문 프롤로그(도메인 단일 transaction)에 두어 되돌리기 1단위·재귀 삽입 경로 무재발화·IME buffer 불변식을 함께 확보한다. Decision Outcome 2항 뒤 절("되돌리기 사슬이 대체 지점에서 끊긴다")의 후방 반쪽은 [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) 가 부분 대체한다(그 외 항은 유효) |
 | [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장) | 키보드 선택 확장 결선과 목표 X 주입 대상의 확장 — Shift+방향키가 만드는 두 번째 선택 생산자 | §9.4 Shift+화살표 행·§23.6(결선과 goal X 주입)의 결정 근거 — `resolveBareKeyRoute` 가 Shift 눌림을 인자로 받아 `ExtendSelection` 을 dispatch 하고, 목표 X 주입 대상을 `MoveCursor` 에서 수직 `ExtendSelection` 까지 넓힌다(슬롯 형상·무효화 조건은 무변경). "전체 선택은 범위 밖" 1항은 [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) 이 부분 대체한다 |
-| [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) | 전체 선택의 범위 — 커서 표시 페이지(시각 페이지) 단위 한정과 텍스트 메뉴 편입 | §24.8(`SelectPageText`)·§9.4 Ctrl+A 행·§24.4 항목 표(전체 선택 편입)의 결정 근거 — 전체 선택의 대상을 문서 전체·흐름 전체가 아니라 **현재 시각 페이지**로 한정한다(사용자가 인지하는 유일한 단위). 대상 페이지 권위는 페이지 삭제와 같은 `resolveCaretPosition`, 인자 없는 단일 명령, 끝점은 문단 break 제외 정규형. Consequences 의 커서 소비자 수용 항("커서를 대상으로 삼는 다른 기능이 다음 장을 가리킨다")은 [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 가 부분 대체한다(그 외 Decision Outcome 항은 유효) |
+| [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) | 전체 선택의 범위 — 커서 표시 페이지(시각 페이지) 단위 한정과 텍스트 메뉴 편입 | §24.8(`SelectPageText`)·§9.4 Ctrl+A 행·§24.4 항목 표(전체 선택 편입)의 결정 근거 — 전체 선택의 대상을 문서 전체·흐름 전체가 아니라 **현재 시각 페이지**로 한정한다(사용자가 인지하는 유일한 단위). 대상 페이지 권위는 페이지 삭제와 같은 `EditorEngine.resolveDisplayPageId`(선택 인지 합성 — 해상 자체는 `LayoutEngine.resolveCaretPosition`), 인자 없는 단일 명령, 끝점은 문단 break 제외 정규형. Consequences 의 커서 소비자 수용 항("커서를 대상으로 삼는 다른 기능이 다음 장을 가리킨다")은 [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 가 부분 대체한다(그 외 Decision Outcome 항은 유효) |
 | [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §8.6 이 갱신하는 `PageSettings` 에 방향 축이 없고 페이지 크기 하나가 실효 치수로 남는 근거이자, §26.3 의 방향 파생·전치 토글 의미론의 결정 근거 — 방향은 저장 필드가 아니라 치수 대소에서 파생되며, 크기를 바꾸는 모든 경로가 여백 clamp 를 동반한 단일 관문을 지난다 |
 | [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §26.1·§26.2 의 승계·합치기 처분과 §26.6 페이지 패널 한계가 "페이지마다 설정이 다를 수 있다" 를 전제로 서술되는 근거 — 배치 규약 자체(세로 누적·좌측 정렬·초기 맞춤 기준)의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §21 이며 본 문서는 승계 축만 소유한다 |
 | [ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) | 임의 페이지 치수 입력 UI 노출 — 용지 사용자 정의 항목 열거와 의도 채널 수명 분리 | §26.4 전체(사용자 정의 항목 노출 · 폭·높이 2 필드 · 명시 의도 채널의 일회성 수명 · 입력 범위의 집행 경계)와 §26.3 의 방향 컨트롤 표출 조건의 결정 근거 — 여백 프리셋 의도 채널([ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속)·[ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed))과 소유 위치·수명이 갈리는 이유를 소유한다 |
 | [ADR-0092](/Docs/Decisions/ADR-0092-재동기트리거의버퍼모델tail정합정밀화) | 재동기 트리거의 버퍼↔모델 tail 정합 정밀화 — 문단 경계 횡단 판정의 대체 | §25.2(재동기 무장 원천)·§25.3(버퍼↔모델 tail 정합 재동기, `I-EE5`)·§22(재동기 용어)의 결정 근거 — 재동기 트리거를 "자기 dispatch 가 문단 경계를 넘었는가" 에서 "자기 dispatch 뒤 모델 커서 직전 텍스트가 버퍼(창 정규화)의 접미가 아니게 됐는가" 로 전면 치환한다. 페이지 전체 대체 뒤 첫 조합이 불필요하게 끊기던 결함과 같은 문단 안 stale 이 새지 않던 결함을 한 규칙으로 함께 덮는다 |
-| [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) | 파괴적 페이지 명령의 대상 권위 — 선택 인지 표시 페이지로의 통일 | §8.5("삭제와의 대상 해상 비대칭")·§8.7 도입·§8.7.1(대상 해상)·§8.7.7(삭제 확인 게이트)·§11.2(`isCurrentPageContentEmpty`)의 결정 근거 — 페이지 삭제와 그 확인 게이팅의 대상 권위를 커서에서 **선택 인지 표시 페이지**(`EditorEngine.resolveDisplayPageId` — collapsed 면 커서, 아니면 선택 시작점)로 통일한다. 전체 선택 뒤 페이지 삭제가 선택한 장이 아니라 커서가 놓인 다음 장을 지우던 어긋남을 없앤다 |
+| [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) | 파괴적 페이지 명령의 대상 권위 — 선택 인지 표시 페이지로의 통일 | §8.5("삭제와의 대상 해상 비대칭")·§8.7 도입·§8.7.1(대상 해상)·§8.7.7(삭제 확인 게이트)·§11.2(`isCurrentPageContentEmpty`)의 결정 근거 — 페이지 삭제와 그 확인 게이팅의 대상 권위를 커서에서 **선택 인지 표시 페이지**(`EditorEngine.resolveDisplayPageId` — collapsed 면 커서, 아니면 선택 시작점)로 통일한다. 전체 선택 뒤 페이지 삭제가 선택한 장이 아니라 커서가 놓인 다음 장을 지우던 어긋남을 없앤다. Consequences 의 접힘 뒤 경계 잔류 수용 항은 [ADR-0097](/Docs/Decisions/ADR-0097-선택소거착지의Document순서시작점규약) 가 부분 대체한다 |
 | [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) | 선택 대체 뒤 되돌리기 사슬의 후방 흡수 허용 — 전방 차단 한정 | §4.1.4(선택 대체 chain 절단)·§10.1(`push` 두 축)·§10.2.2(debounce 알고리즘·`chainable`)·§10.2.3(group barrier-after)의 결정 근거 — 선택 대체 dispatch 의 전방 차단(barrier-before)은 유지하되 후방(barrier-after)은 본 동작이 `InsertText`/`InsertParagraphBreak` 일 때만 풀어, 대체 직후 이어 치는 타이핑이 같은 되돌리기 항목으로 흡수되게 한다 |
 | [ADR-0095](/Docs/Decisions/ADR-0095-Run경계착지정책의단일소유) | Run 경계 착지 정책의 단일 소유 — Run 조회 SSoT 로의 삽입 실행부 수렴 | §4.1.2(`insertText` 알고리즘)·§20.2(승계 기준 F)·§20.6(소비 — 착지)의 결정 근거 — Run 경계 착지 정책의 정의처를 `findRunIndexAtOffset` 한 곳으로 수렴시켜, 굵은 낱말을 두 글자로 바꿔 쓸 때 둘째 글자부터 평문으로 떨어지던 결함(조회 규칙과 삽입 실행부 규칙의 불일치)을 없앤다 |
 | [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) | 퇴화 구성의 강제 1줄 진행 채택 — 미지원 규정의 계약 전환과 페이지 수 무상한 수용 | §8.7.4 의 "결과 flow 비지 않음" 전제가 퇴화 구성에서도 유지되고 선행 break 정규화 폴백의 도달 조건이 결함 breaker 하나로 좁혀지는 근거이자, §26.7 이 페이지 설정 UI 에 상류 차단을 두지 않는 근거 |
+| [ADR-0097](/Docs/Decisions/ADR-0097-선택소거착지의Document순서시작점규약) | 선택 소거 착지의 Document 순서 시작점 규약 — 파괴 대상 기준점과의 통일 | §11.1(`CollapseSelection` 명령)·§24.5(소거 트리거 — collapse 착지)·§8.7.1(대상 해상)의 결정 근거 — `CollapseSelection` 의 착지를 현재 cursor 대신 selection 의 **Document 순서 시작점**(`PageTextSelection.anchorPoint` — 페이지 삭제·전체 선택과 같은 기준점)으로 전환해, 툴바 탭 전환 등 chrome 발 collapse 뒤에도 선택 인지 표시 페이지가 접기 전후로 불변임을 보장한다. ADR-0093 Consequences 의 접힘 뒤 경계 잔류 수용 항을 tap 으로 경계에 놓인 캐럿 한정으로 축소한다 |
+| [ADR-0098](/Docs/Decisions/ADR-0098-페이지삭제확인문면의대상번호표기) | 페이지 삭제 확인 문면의 대상 번호 표기 — 권위 통일의 보완재 | §8.7.7(삭제 확인 게이트)·§11.2(`deleteTargetPageNumber`)·§7.2(`Document.pageNumberOf`)의 결정 근거 — 확인 다이얼로그가 대상 페이지의 1-based 평탄 번호(EphemeralPage 포함, 페이지 패널과 같은 순번)를 밝히도록 하여 ADR-0093 의 대상 권위 통일을 사용자에게도 검증 가능하게 한다. 해상 실패는 번호 없는 문면으로 낙하한다 |
 
 ---
 
@@ -3551,9 +3559,11 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 신호를 지우는 API 를 `Caret` 한정으로 좁히는 것이 규칙의 구조적 보증이다 — 비-collapsed selection 위에서 `Selection` 신호만 지우는 금지 상태가 공개 API 로는 **표현 불가능**해진다. selection 을 직접 대입하지 않고 명령을 경유하는 것은 §1.3 dispatch SSoT 를 지키기 위함이며, `CollapseSelection` 이 별도 명령으로 존재하는 이유가 여기에 있다(`MoveCursor(Coordinate)` 는 좌표를 요구하고 element tap 지점은 텍스트 히트가 아니다).
 
-`CollapseSelection` 은 Document 를 변경하지 않는다 — 이미 collapsed 인 selection 에 도달하면 `ExecutionOutcome.NoOp` 를 돌리고, 아니면 selection 을 현재 cursor 로 collapse 한 뒤 `ExecutionOutcome.Success` 를 돌린다. Undo 비기록·buffer 비대상은 §24.1 과 같다.
+`CollapseSelection` 은 Document 를 변경하지 않는다 — 이미 collapsed 면 NoOp, 아니면 selection 을 **Document 순서 시작점**(`PageTextSelection.anchorPoint` — 페이지 삭제·전체 선택과 같은 기준점)으로 접고 cursor 도 그 지점으로 옮긴 뒤 Success. 미해상 끝점은 정렬 fallback(anchor 우선)을 따른다. 따라서 접기 전후 선택 인지 표시 페이지(§8.7.1)는 변하지 않는다. Undo 비기록·buffer 비대상은 §24.1 과 같다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeCollapseSelection` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:dismissCaret` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:setDocument` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(집행 지점 — back 소비 `BackHandler(…)` · element 선택 전이 `LaunchedEffect(selectedShapeId, selectedImageId)` · element 메뉴 신호 성립 `LaunchedEffect(activeContextMenuRequest, textContextMenuRequest)` · 모드 전환 `LaunchedEffect(inputMode)` · 툴바 탭 전환 콜백 · 메뉴 항목 액션 hub) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchTapAtContentPixel`(여백 tap) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`(탭 전이 콜백 생산) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`(잉크 스트로크 시작 — 손글씨 pre-gate) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionPauseCollapseEffect.kt:TextSelectionPauseCollapseEffect`(앱 전환) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:undo` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:redo`(되돌리기 · 다시 실행 반환 selection) · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:deselect`(element 해제가 메뉴 신호를 함께 지우는 단일 소유자) · `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:TextWithElementSelected` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:ElementDeselect`(§24.1 라우팅 전제의 엔진 어휘)
+
+관련 ADR: [ADR-0097](/Docs/Decisions/ADR-0097-선택소거착지의Document순서시작점규약)(§17).
 
 ### 24.6 선택 상태의 입력 semantics [위임]
 
