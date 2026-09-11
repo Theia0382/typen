@@ -16,12 +16,18 @@ restricted to ``app/src/*.kt``:
                         literal, e.g. a short fixture label). Prose literals are scanned.
   axis 2 (section)   -- a citation of the shape "<module> Spec §N(.M)*" is resolved against
                         the heading set of that module's spec file under
-                        <wiki>/Docs/Specs/<module>/*.md; a missing heading is reported. A
-                        chained follow-up reference -- "§M(.K)*" linked to that citation by
-                        a bare "·", "," or "/" (optionally carrying a "참고:" annotation, e.g.
-                        "Spec §9.4 · 참고: §23.5") with nothing else in between -- resolves
-                        against the same module. A bare "§N" that is not attached to any
-                        module citation this way is reported.
+                        <wiki>/Docs/Specs/<module>/*.md; a missing heading is reported, and a
+                        module slug outside the known set is reported as
+                        "[module-unknown]". A chained follow-up reference -- "§M(.K)*" linked
+                        to that citation by a bare "·", "," or "/" or by whitespace alone
+                        (optionally carrying a "참고:" annotation, e.g. "Spec §9.4 ·
+                        참고: §23.5" or "Spec §9.4 §23.5") with nothing else in between --
+                        resolves against the same module. Resolution is line-local: the
+                        module word and "Spec §N" must sit on the same added line -- a
+                        citation folded across a KDoc line break (module word at one line's
+                        tail, "Spec §N" at the next line's head) does not resolve, and its
+                        "§N" is then reported as a bare, unqualified citation. A bare "§N"
+                        that is not attached to any module citation this way is reported.
   axis 3 (grade)     -- a citation whose resolved heading carries the "[목표 설계]" grade is
                         expected to also carry a "참고" token on the same line.
 
@@ -65,8 +71,7 @@ HEADING_RE = re.compile(
     re.MULTILINE,
 )
 SECTION_CITATION_RE = re.compile(r'([A-Za-z][A-Za-z0-9_-]*)\s+[Ss]pec\s+§([0-9]+(?:\.[0-9]+)*)')
-QUALIFIED_SECTION_TAIL_RE = re.compile(r'[Ss]pec\s*$')
-CHAIN_LINK_RE = re.compile(r'\s*[·,/]\s*(?:참고\s*[:：]\s*)?§([0-9]+(?:\.[0-9]+)*)')
+CHAIN_LINK_RE = re.compile(r'(?:\s*[·,/]\s*|\s+)(?:참고\s*[:：]\s*)?§([0-9]+(?:\.[0-9]+)*)')
 
 BROAD_ID_RE = re.compile(r'[A-Z]{1,3}-?[0-9]{1,3}')
 BROAD_WORD_RE = re.compile(r'(?i)(work ?log|planning|investigation|udq)')
@@ -142,51 +147,65 @@ def iter_added_lines(repo: Path, base: str, head: str) -> Iterator[tuple[str, in
                 current_line += 1
 
 
+def resolve_line(
+    path: str,
+    lineno: int,
+    content: str,
+    headings: dict[str, dict[str, str]],
+    family: Pattern[str],
+) -> list[str]:
+    """Resolve every check for one added line. Line-local: nothing here reaches into a
+    neighboring line, so a citation folded across a KDoc line break is never resolved."""
+    findings: list[str] = []
+
+    stripped = strip_token_like(content)
+    id_matches = [m.group(0) for m in family.finditer(stripped)]
+    if id_matches:
+        findings.append(f"{path}:{lineno} [id] {id_matches} | {content.strip()}")
+
+    qualified_spans: list[tuple[int, int]] = []
+
+    def evaluate_section(module: str, section: str, span: tuple[int, int]) -> None:
+        qualified_spans.append(span)
+        module_headings = headings.get(module)
+        if module_headings is None:
+            findings.append(f"{path}:{lineno} [module-unknown] {module} §{section} | {content.strip()}")
+            return
+        grade = module_headings.get(section)
+        if grade is None:
+            findings.append(f"{path}:{lineno} [section-missing] {module} §{section} | {content.strip()}")
+            return
+        if grade == "목표 설계" and "참고" not in content:
+            findings.append(f"{path}:{lineno} [grade-unmarked] {module} §{section} | {content.strip()}")
+
+    for citation in SECTION_CITATION_RE.finditer(content):
+        module = citation.group(1).lower()
+        evaluate_section(module, citation.group(2), citation.span())
+
+        # A directly-chained follow-up reference ("Spec §A·§B", "Spec §A §B", optionally
+        # "Spec §A · 참고: §B") resolves against the same module -- it is not a
+        # second, independent bare citation.
+        pos = citation.end()
+        while True:
+            link = CHAIN_LINK_RE.match(content, pos)
+            if link is None:
+                break
+            evaluate_section(module, link.group(1), (link.start(1) - 1, link.end()))
+            pos = link.end()
+
+    for bare in re.finditer(r'§([0-9]+(?:\.[0-9]+)*)', content):
+        if any(start <= bare.start() < end for start, end in qualified_spans):
+            continue
+        findings.append(f"{path}:{lineno} [section-unqualified] §{bare.group(1)} | {content.strip()}")
+
+    return findings
+
+
 def scan(repo: Path, wiki: Path, base: str, head: str, family: Pattern[str]) -> list[str]:
     findings: list[str] = []
     headings = load_spec_headings(wiki)
     for path, lineno, content in iter_added_lines(repo, base, head):
-        stripped = strip_token_like(content)
-        id_matches = [m.group(0) for m in family.finditer(stripped)]
-        if id_matches:
-            findings.append(f"{path}:{lineno} [id] {id_matches} | {content.strip()}")
-
-        qualified_spans: list[tuple[int, int]] = []
-
-        def evaluate_section(module: str, section: str, span: tuple[int, int]) -> None:
-            qualified_spans.append(span)
-            module_headings = headings.get(module)
-            if module_headings is None:
-                return
-            grade = module_headings.get(section)
-            if grade is None:
-                findings.append(f"{path}:{lineno} [section-missing] {module} §{section} | {content.strip()}")
-                return
-            if grade == "목표 설계" and "참고" not in content:
-                findings.append(f"{path}:{lineno} [grade-unmarked] {module} §{section} | {content.strip()}")
-
-        for citation in SECTION_CITATION_RE.finditer(content):
-            module = citation.group(1).lower()
-            evaluate_section(module, citation.group(2), citation.span())
-
-            # A directly-chained follow-up reference ("Spec §A·§B", optionally
-            # "Spec §A · 참고: §B") resolves against the same module -- it is not a
-            # second, independent bare citation.
-            pos = citation.end()
-            while True:
-                link = CHAIN_LINK_RE.match(content, pos)
-                if link is None:
-                    break
-                evaluate_section(module, link.group(1), (link.start(1) - 1, link.end()))
-                pos = link.end()
-
-        for bare in re.finditer(r'§([0-9]+(?:\.[0-9]+)*)', content):
-            if any(start <= bare.start() < end for start, end in qualified_spans):
-                continue
-            if QUALIFIED_SECTION_TAIL_RE.search(content[: bare.start()]):
-                continue
-            findings.append(f"{path}:{lineno} [section-unqualified] §{bare.group(1)} | {content.strip()}")
-
+        findings.extend(resolve_line(path, lineno, content, headings, family))
     return findings
 
 
@@ -209,6 +228,33 @@ _SELF_TEST_POSITIVE = ["P" + "5", "R" + "C2", "C-" + "242" + "-3", "M" + "26", "
 _SELF_TEST_NEGATIVE = ["I-" + "D5", "I-" + "P3", "EMU" + "12", "T-" + "D2"]
 _SELF_TEST_TOKEN_LITERALS = ['"' + "P1~P4" + '"', '"' + "P5" + "\\n" + "P6" + '"']
 _SELF_TEST_PROSE_LITERAL = '"' + "한다(" + "P" + "38" + ")" + '"'
+
+# In-memory heading fixture for resolve_line() -- exercises the section/grade/module-unknown
+# axis end to end (headings lookup, chaining, grading) without touching the real Spec files.
+_SELF_TEST_HEADINGS: dict[str, dict[str, str]] = {
+    "editor": {
+        "24.4": "계약",
+        "24.8": "계약",
+        "11.2": "목표 설계",
+        "8.7.4": "목표 설계",
+    },
+}
+
+_RESOLVE_LINE_TAGS = (
+    "[id]", "[section-missing]", "[section-unqualified]", "[grade-unmarked]", "[module-unknown]",
+)
+
+# (line content, expected tag -> count; a tag absent from the mapping is expected 0 times)
+_SELF_TEST_RESOLVE_LINE_CASES: tuple[tuple[str, dict[str, int]], ...] = (
+    ("editor Spec §24.4·§24.8", {}),
+    ("editor Spec §24.4 §24.8", {}),
+    ("editor Spec §24.4 · 참고: §999.9", {"[section-missing]": 1}),
+    ("editor Spec §24.4 그리고 §24.8", {"[section-unqualified]": 1}),
+    ("(spec §8.7.4)", {"[section-unqualified]": 1}),
+    ("editor Spec §11.2 derived state", {"[grade-unmarked]": 1}),
+    ("참고: editor Spec §11.2", {}),
+    ("domain Spec §3", {"[module-unknown]": 1}),
+)
 
 
 def self_test(family: Pattern[str]) -> bool:
@@ -247,6 +293,26 @@ def self_test(family: Pattern[str]) -> bool:
     if not SECTION_CITATION_RE.search(grade_fixture):
         print("self-test FAIL: grade fixture citation pattern was not recognized")
         ok = False
+
+    # resolve_line() end-to-end against the in-memory heading fixture -- exercises the
+    # whitespace-only chain link, line-local resolution, and module-unknown reporting that
+    # a bare SECTION_CITATION_RE.search() above cannot exercise on its own.
+    for content, expected in _SELF_TEST_RESOLVE_LINE_CASES:
+        lines = resolve_line("fixture.kt", 1, content, _SELF_TEST_HEADINGS, family)
+        actual: dict[str, int] = {}
+        for line in lines:
+            for tag in _RESOLVE_LINE_TAGS:
+                if f" {tag} " in line:
+                    actual[tag] = actual.get(tag, 0) + 1
+        for tag in _RESOLVE_LINE_TAGS:
+            want = expected.get(tag, 0)
+            got = actual.get(tag, 0)
+            if got != want:
+                print(
+                    f"self-test FAIL: resolve_line({content!r}) expected {want} {tag}, "
+                    f"got {got} (findings={lines})"
+                )
+                ok = False
 
     print(f"self-test: {'PASS' if ok else 'FAIL'} (family extraction + compilation already succeeded -- parity holds)")
     return ok
@@ -290,7 +356,11 @@ def main(argv: list[str] | None = None) -> int:
         print(line)
         if " [id] " in line:
             axis_counts["id"] += 1
-        elif " [section-missing] " in line or " [section-unqualified] " in line:
+        elif (
+            " [section-missing] " in line
+            or " [section-unqualified] " in line
+            or " [module-unknown] " in line
+        ):
             axis_counts["section"] += 1
         elif " [grade-unmarked] " in line:
             axis_counts["grade"] += 1

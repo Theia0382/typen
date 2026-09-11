@@ -464,8 +464,8 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
 
     /**
      * T36(f) ⓑ 전용 판별 — 위 `T36f` 는 InsertText 대체 전에 SelectPageText 직후 선택 범위가
-     * parent 자기 fit 전체(첫 네 문단)인지를 먼저 non-vacuity 로 단정한다. 끝점 정규형(editor
-     * Spec §24.8, 문단 break 제외)이 반대 극성으로 바뀌면 그 선행 단정이 먼저 실패해 abort
+     * parent 자기 fit 전체(첫 네 문단)인지를 먼저 non-vacuity 로 단정한다. 끝점 정규형
+     * (editor Spec §24.8, 문단 break 제외)이 반대 극성으로 바뀌면 그 선행 단정이 먼저 실패해 abort
      * 하므로, ⓑ("다음 문단은 접합되지 않고 리터럴 그대로 남는다")가 그 변형에 대해 독립적으로
      * RED 를 내지 못한다. 이 테스트는 그 선행 단정을 두지 않고 InsertText 대체 결과에서
      * 다섯째 문단 리터럴 보존만 단독 확인해, 끝점 정규형이 반대 극성으로 바뀌면(문단 break 를

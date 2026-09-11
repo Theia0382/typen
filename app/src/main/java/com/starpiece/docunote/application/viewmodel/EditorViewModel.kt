@@ -505,8 +505,8 @@ class EditorViewModel(
  /**
  * 삭제 확인 문면에 실을 대상 페이지의 1-based 평탄 번호 — [isCurrentPageContentEmpty] 와 같은
  * 선택 인지 해상 질의([EditorEngine.resolveDisplayPageId])가 산출한 PageId 의 사상이다(대상
- * 재해상 아님). 해상 실패·미존재면 `null` — 화면은 번호 없는 문면으로 낙하한다(참고: editor
- * Spec §8.7.7).
+ * 재해상 아님). 해상 실패·미존재면 `null` — 화면은 번호 없는 문면으로
+ * 낙하한다(참고: editor Spec §8.7.7).
  *
  * @see isCurrentPageContentEmpty
  */

@@ -107,7 +107,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
  *
- * spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 단어 부재 caret 배치 / 표시 페이지 전체 선택):
+ * editor Spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 단어 부재 caret 배치 / 표시 페이지 전체 선택):
  *   - §24.1 [executeSelectWordAt] — [isPointOnGlyphAt] 로 글자 위 판별 후 [WordBoundaryResolver]
  *     위임 단어 경계 조회 + selection 확립, 단어 부재 시 caret 배치
  *     ([ExecutionOutcome.WordAbsentCaretPlaced]).
@@ -3813,7 +3813,7 @@ class EditorEngineImpl(
      * 위치 판정이 경계 charOffset 자체는 owner fit 에 포함하지 않으므로 — collapsed 선택에서는
      * 캐럿이 그려지는 곳이 삭제되는 곳이다).
      *
-     * # 마지막 페이지 가드 (D1(d))
+     * # 마지막 페이지 가드
      *
      * [Document.canDeletePage] 가 false 면 (Document 의 유일 남은 page 가 대상) 삭제를 진행하지
      * 않고 [ExecutionOutcome.NoOp] 로 종료한다 — 술어 정의는 [Document.canDeletePage] 단일
