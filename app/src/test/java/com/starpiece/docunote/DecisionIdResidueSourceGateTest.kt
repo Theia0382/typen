@@ -151,6 +151,7 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/domain/editor/PageTextSelectionTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/SelectionFormatTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/integration/EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/DeletePageConfirmDialogTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardWiringSourceGateTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionImeBufferWiringSourceGateTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizerTest.kt",

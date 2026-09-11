@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.isPageContentEmpty
+import com.starpiece.docunote.domain.document.pageNumberOf
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
@@ -66,8 +67,8 @@ data class CurrentPageSettings(
  * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
  * [EditorResult] 로부터 6 개 [StateFlow] 를 갱신하고, [EditorEngine] 의 UndoStack 가용 상태를
  * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. 이 8종 위에서 [document] /
- * [cursor] 로부터 산출되는 파생 [StateFlow] 3종은 별도입니다 ([canDeleteCurrentPage] 는 [document]
- * 단독 map, 아래 "11 StateFlow" 절). Compose Canvas 는 본 [StateFlow] 를 `collectAsState()` 로
+ * [cursor] 로부터 산출되는 파생 [StateFlow] 4종은 별도입니다 ([canDeleteCurrentPage] 는 [document]
+ * 단독 map, 아래 "12 StateFlow" 절). Compose Canvas 는 본 [StateFlow] 를 `collectAsState()` 로
  * 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition 됩니다.
  *
  * # 단일 ViewModel
@@ -77,11 +78,11 @@ data class CurrentPageSettings(
  * 일원화한다. 외부 문서 install 진입점은 [installDocument] (멱등 가드) 이며
  * [setDocument] 는 그 위임 대상이다.
  *
- * # 11 [StateFlow]
+ * # 12 [StateFlow]
  *
  * base 8종([document]~[canRedo]) 은 [EditorResult] 반영·UndoStack sampling 대상이고, 파생
- * 3종([canDeleteCurrentPage]~[currentPageSettings]) 은 [document] / [cursor] 위에서 산출되는
- * 읽기 전용 판정·표시값이다 ([canDeleteCurrentPage] 는 [document] 단독 map, 나머지 2종은
+ * 4종([canDeleteCurrentPage]~[deleteTargetPageNumber]) 은 [document] / [cursor] 위에서 산출되는
+ * 읽기 전용 판정·표시값이다 ([canDeleteCurrentPage] 는 [document] 단독 map, 나머지 3종은
  * [combine]).
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
@@ -96,8 +97,10 @@ data class CurrentPageSettings(
  * 10. [isCurrentPageContentEmpty] — [document] / [cursor] / [selection] 파생, 삭제 확인 다이얼로그 게이팅
  * 11. [currentPageSettings] — [document] / [cursor] 파생, 커서 소유 PermanentPage 의
  *    [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base · 여백 프리셋 재-seed 의 SSoT)
+ * 12. [deleteTargetPageNumber] — [document] / [cursor] / [selection] 파생, 삭제 확인 문면에
+ *    실을 대상 페이지의 1-based 평탄 번호(nullable)
  *
- * 위 11 종과 별도로 [selectedText] / [canSelectPageText] 는 [StateFlow] 가 아닌 읽기 전용
+ * 위 12 종과 별도로 [selectedText] / [canSelectPageText] 는 [StateFlow] 가 아닌 읽기 전용
  * pull 질의다 — 값이 필요한 프레임에서만 즉시 재계산하며 상태를 갱신하지 않는다.
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
@@ -493,6 +496,26 @@ class EditorViewModel(
  viewModelScope,
  SharingStarted.Eagerly,
  computeIsCurrentPageContentEmpty(initialDocument, initialCursor, initialSelection)
+ )
+
+ /** [deleteTargetPageNumber] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다. */
+ private fun computeDeleteTargetPageNumber(doc: Document, cur: Cursor, sel: Selection): Int? =
+ editorEngine.resolveDisplayPageId(doc, cur, sel)?.let(doc::pageNumberOf)
+
+ /**
+ * 삭제 확인 문면에 실을 대상 페이지의 1-based 평탄 번호 — [isCurrentPageContentEmpty] 와 같은
+ * 선택 인지 해상 질의([EditorEngine.resolveDisplayPageId])가 산출한 PageId 의 사상이다(대상
+ * 재해상 아님). 해상 실패·미존재면 `null` — 화면은 번호 없는 문면으로 낙하한다(참고: editor
+ * Spec §8.7.7).
+ *
+ * @see isCurrentPageContentEmpty
+ */
+ val deleteTargetPageNumber: StateFlow<Int?> =
+ combine(document, cursor, selection, ::computeDeleteTargetPageNumber)
+ .stateIn(
+ viewModelScope,
+ SharingStarted.Eagerly,
+ computeDeleteTargetPageNumber(initialDocument, initialCursor, initialSelection)
  )
 
  // ========================================

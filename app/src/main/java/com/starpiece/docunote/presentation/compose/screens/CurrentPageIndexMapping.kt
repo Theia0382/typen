@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import com.starpiece.docunote.domain.document.pageNumberOf
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 
@@ -21,8 +22,7 @@ internal fun computeCurrentPageIndex(
     lastValidIndex: Int
 ): Int {
     if (currentPageId == null) return 1
-    val idx = pages.indexOfFirst { it.id == currentPageId }
-    if (idx >= 0) return idx + 1
+    pages.pageNumberOf(currentPageId)?.let { return it }
     if (lastValidIndex < 1 || pages.isEmpty()) return 1
     return lastValidIndex.coerceAtMost(pages.size)
 }

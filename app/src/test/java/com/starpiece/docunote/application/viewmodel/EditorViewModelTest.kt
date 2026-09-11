@@ -2317,6 +2317,88 @@ class EditorViewModelTest {
  }
 
  /**
+ * [EditorViewModel.deleteTargetPageNumber] — [EditorEngine.resolveDisplayPageId] 가 산출한
+ * PageId 가 Document 안에 있으면 1-based 평탄 번호로 사상됨을 검증한다.
+ */
+ @Test
+ fun `deleteTargetPageNumber — 표시 페이지 id 를 1-based 평탄 번호로 사상한다`() = runTest {
+ val firstPage = buildPermanentPage("first")
+ val secondPage = buildPermanentPage("second")
+ val doc = Document(
+ id = DocumentId.generate(),
+ pages = listOf(firstPage, secondPage),
+ metadata = null
+ )
+ val cursor = Cursor(paragraphId = secondPage.flow.paragraphs.first().id, charOffset = 0)
+
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns secondPage.id
+ viewModel.setDocument(doc, cursor, Selection.collapsed(cursor))
+
+ assertEquals(2, viewModel.deleteTargetPageNumber.value)
+ }
+
+ /**
+ * [EditorViewModel.deleteTargetPageNumber] — 해상된 PageId 가 Document 에 없으면 (전이 창
+ * 등 이상 경로) `null` 로 낙하한다.
+ */
+ @Test
+ fun `deleteTargetPageNumber — 해상된 PageId 가 Document 에 없으면 null`() = runTest {
+ val page = buildPermanentPage("only")
+ val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+ val cursor = Cursor(paragraphId = page.flow.paragraphs.first().id, charOffset = 0)
+
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns PageId.generate()
+ viewModel.setDocument(doc, cursor, Selection.collapsed(cursor))
+
+ assertNull(viewModel.deleteTargetPageNumber.value)
+ }
+
+ /**
+ * [EditorViewModel.deleteTargetPageNumber] — [EditorEngine.resolveDisplayPageId] 해상 자체가
+ * `null` 이면(orphan 등) 번호도 `null` — 화면은 번호 없는 문면으로 낙하한다.
+ */
+ @Test
+ fun `deleteTargetPageNumber — resolveDisplayPageId 가 null 이면 null`() = runTest {
+ val page = buildPermanentPage("solo")
+ val doc = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+ val cursor = Cursor(paragraphId = page.flow.paragraphs.first().id, charOffset = 0)
+
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
+ viewModel.setDocument(doc, cursor, Selection.collapsed(cursor))
+
+ assertNull(viewModel.deleteTargetPageNumber.value)
+ }
+
+ /**
+ * [EditorViewModel.deleteTargetPageNumber] — [isCurrentPageContentEmpty] 와 같은 해상
+ * 질의를 재사용함을, 비-collapsed selection 전달 인자로 검증한다([isCurrentPageContentEmpty]
+ * 의 selection 전달 테스트와 동형).
+ */
+ @Test
+ fun `deleteTargetPageNumber — 비-collapsed 선택이면 resolveDisplayPageId 에 selection 도 전달한다`() =
+ runTest {
+ val firstPage = buildPermanentPage("first")
+ val secondPage = buildPermanentPage("second")
+ val doc = Document(
+ id = DocumentId.generate(),
+ pages = listOf(firstPage, secondPage),
+ metadata = null
+ )
+ val anchorCursor = Cursor(paragraphId = firstPage.flow.paragraphs.first().id, charOffset = 0)
+ val focusCursor = Cursor(paragraphId = secondPage.flow.paragraphs.first().id, charOffset = 0)
+ val nonCollapsedSelection = Selection(anchor = anchorCursor, focus = focusCursor)
+
+ every {
+ editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection)
+ } returns firstPage.id
+
+ viewModel.setDocument(doc, focusCursor, nonCollapsedSelection)
+
+ assertEquals(1, viewModel.deleteTargetPageNumber.value)
+ verify { editorEngine.resolveDisplayPageId(doc, focusCursor, nonCollapsedSelection) }
+ }
+
+ /**
  * [EditorViewModel.deleteCurrentPage] — [EditorCommand.DeletePage] 를 직접 [dispatch] 하는
  * 것과 동치임을 검증한다 (P3 — 대상 해상은 엔진 소유, VM 헬퍼는 무인자 dispatch 트리거일 뿐).
  */

@@ -528,10 +528,11 @@ fun EditorScreen(
     // ============================================================================
     val canDeleteCurrentPage by editorViewModel.canDeleteCurrentPage.collectAsState()
     val isCurrentPageContentEmpty by editorViewModel.isCurrentPageContentEmpty.collectAsState()
+    val deleteTargetPageNumber by editorViewModel.deleteTargetPageNumber.collectAsState()
 
-    // 페이지 삭제 확인 다이얼로그 표시 상태 (UDQ-2=C 조건부 확인) — "페이지 삭제" 버튼 tap
-    //   시점에 isCurrentPageContentEmpty 가 false(파괴될 콘텐츠 있음)이면 true 로 세팅돼
-    //   DeletePageConfirmDialog 가 표시된다. true(빈 페이지)면 다이얼로그를 거치지 않고
+    // 페이지 삭제 확인 다이얼로그 표시 상태 (조건부 확인 — 참고: editor Spec §8.7.7) — "페이지
+    //   삭제" 버튼 tap 시점에 isCurrentPageContentEmpty 가 false(파괴될 콘텐츠 있음)이면 true 로
+    //   세팅돼 DeletePageConfirmDialog 가 표시된다. true(빈 페이지)면 다이얼로그를 거치지 않고
     //   즉시 삭제한다.
     var showDeletePageConfirm by remember { mutableStateOf(false) }
 
@@ -1783,10 +1784,12 @@ fun EditorScreen(
                 )
             }
 
-            // 페이지 삭제 확인 다이얼로그 (UDQ-2=C) — showDeletePageConfirm 이 true 인 동안만
-            //   표시된다. 확인 시 deleteCurrentPage() dispatch + 닫기, 취소/외부 클릭 시 닫기만.
+            // 페이지 삭제 확인 다이얼로그 (조건부 확인 — 참고: editor Spec §8.7.7) —
+            //   showDeletePageConfirm 이 true 인 동안만 표시된다. 확인 시 deleteCurrentPage()
+            //   dispatch + 닫기, 취소/외부 클릭 시 닫기만.
             if (showDeletePageConfirm) {
                 DeletePageConfirmDialog(
+                    targetPageNumber = deleteTargetPageNumber,
                     onConfirm = {
                         editorViewModel.deleteCurrentPage()
                         if (BuildConfig.DEBUG) {
