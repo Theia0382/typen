@@ -1112,34 +1112,35 @@ class CaretFollowScrollGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // L18 — D21=B 미해상 tap 접기 착지의 추종 마크 제외
+    // L18 — 미해상 tap 접기 착지의 추종 마크 제외
     // ============================================================
 
     /**
-     * L18 (D21=B) — 히트는 성립하되 텍스트로 해상되지 않는 tap(페이지 안 하단 여백 띠)이 활성
-     * selection 을 Document 순서 시작점으로 접을 때(처분 (a), editor Spec §24.5), 그 착지는
-     * "찍은 지점에 커서를 놓은" 포인터 배치가 아니므로 추종 마크에서 제외된다(renderer Spec
-     * §20.1). 제외되지 않으면 규칙 3 이 이 프레임의 추종을 억제해, 착지 지점(첫 페이지 첫 줄)이
-     * 화면 밖(pan 최하단)에 남는다.
+     * L18 — 히트는 성립하되 텍스트로 해상되지 않는 tap(페이지 안 하단 여백 띠)이 활성 selection
+     * 을 Document 순서 시작점으로 접을 때(editor Spec §24.5), 그 착지는 "찍은 지점에 커서를
+     * 놓은" 포인터 배치가 아니므로 추종 마크에서 제외된다(renderer Spec §20.1). 제외되지 않으면
+     * 규칙 3 이 이 프레임의 추종을 억제해, 착지 지점(첫 페이지 첫 줄)이 화면 밖(pan 최하단)에
+     * 남는다.
      *
      * # 순서 — pan 먼저, selection 주입 나중
      *
      * 비-collapsed selection 을 주입하면 텍스트 컨텍스트 메뉴 Popup 이 뜨고 `isRoot()` 노드가
      * 2 개가 돼 [panToBottom] 의 `onRoot().performTouchInput { swipe }` 가 실패한다
-     * (`TextContextMenuEndToEndGuardTest` G8-b′ 채록과 동형 특성). 그래서 이 leg 은 먼저 pan 으로
-     * 최하단에 도달한 뒤 selection 을 주입하고, 주입 뒤 tap 은 [PageNavigationGuardHarness
-     * .mainContentRootNode] 로 면적 최대 root 를 골라 `onRoot()` 모호성을 피한다.
+     * (`TextContextMenuEndToEndGuardTest` 의 팝업 표출 중 `onRoot()` 모호성 채록과 동형 특성).
+     * 그래서 이 leg 은 먼저 pan 으로 최하단에 도달한 뒤 selection 을 주입하고, 주입 뒤 tap 은
+     * [PageNavigationGuardHarness.mainContentRootNode] 로 면적 최대 root 를 골라 `onRoot()`
+     * 모호성을 피한다.
      *
      * # 오라클
      *
      * tap 직후 [ExecutionOutcome.isMoveCursorCoordinateUnresolvable] ∧ cursor 가 selection 의
      * Document 순서 시작점(첫 페이지 첫 단락 offset 0)에 착지 ∧ collapse 됨을 먼저 확인하고,
      * 최종적으로 그 착지가 화면에 실제로 들어오는지(rootY 가 top-pinned 로 복귀)를 확인한다 —
-     * 이 마지막 단언이 마크 제외(D21=B)의 판별력을 지닌다: 제외되지 않으면 규칙 3 억제로 rootY 가
-     * pan 최하단에 그대로 남는다.
+     * 이 마지막 단언이 마크 제외의 판별력을 지닌다: 제외되지 않으면 규칙 3 억제로 rootY 가 pan
+     * 최하단에 그대로 남는다.
      */
     @Test
-    fun `L18 D21 미해상 tap 접기 착지 추종 마크 제외`() {
+    fun `L18 미해상 tap 접기 착지 추종 마크 제외`() {
         val document = PageNavigationGuardHarness.buildOverflowingDocumentWithBottomMargin(100f)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -1214,7 +1215,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
 
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "L18 D21=B — 미해상 tap 접기 착지가 포인터 배치로 마크돼 추종이 억제됐다(기대 rootY=" +
+            "L18 — 미해상 tap 접기 착지가 포인터 배치로 마크돼 추종이 억제됐다(기대 rootY=" +
                 "${viewportRect.top}, 실측=$actualRootY)"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
     }
