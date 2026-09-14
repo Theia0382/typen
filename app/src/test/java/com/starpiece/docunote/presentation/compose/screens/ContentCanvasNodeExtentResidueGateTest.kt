@@ -1,0 +1,418 @@
+package com.starpiece.docunote.presentation.compose.screens
+
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import org.junit.Test
+import java.io.File
+
+/**
+ * 콘텐츠 캔버스 노드 extent 예산 clamp(D11=A, `ContentCanvasNodeExtentBudget`)가 도입한 원값 / 노드
+ * 바인딩 파생값 두 계보의 분리(AC-P2)가 무너지지 않았음을 상시 검사하는 구조 게이트(G-C)다.
+ *
+ * # F1~F8 여덟 축
+ *
+ * - **F1** — 원값(`cumulativeContentWidthPx`/`cumulativeContentHeightPx`/`firstPageContentHeightPx`)이
+ *   `.toDp()` 로 직접 노드에 바인딩되는 형태가 `app/src/main` 전역에 하나도 없어야 한다. 원값은
+ *   좌표·pan·입력·컬링 전용이고 노드 치수는 [ContentCanvasNodeExtentBudget.clampNodeExtentPx] 를
+ *   거친 파생값만 받는다.
+ * - **F2** — 제거된 `EditorInputLayer` 크기 modifier `layerWidthHeightModifier` 가 `main`·`test`
+ *   어디에도 남지 않아야 한다(입력 레이어는 viewport 전체를 hit-test 한다).
+ * - **F3** — 제거된 `CoordinateValidator.MAX_SCREEN_DIMENSION` DEBUG 상한 방어가 `main` 에 남지
+ *   않아야 한다. 단 `requireValidPixelCoordinate` 함수 자체는 NaN/Infinite 검증으로 존치이므로
+ *   그 선언이 정확히 1건 있어야 한다(범위 초과 삭제를 막는 역방향 pin).
+ * - **F4** — 자식 시각 Layer 5종 + `EditorCanvas` 의 CONTENT_CANVAS 본문이 자기 노드의 DrawScope
+ *   크기(`size`/`drawContext`/`center`/`clipRect`/`clipPath`)를 읽지 않는다는 구조 family 판정.
+ *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다.
+ * - **F5** — 절사 helper `clampNodeExtentPx(` 호출 3회·상수 `MAX_NODE_EXTENT_PX` 참조 1회가
+ *   `EditorCanvas.kt` 안에만 있고, `.toDp()` 호출은 그 파일 안에서만(8행) 일어나며 그 밖(main)
+ *   에는 0행이라는 소유자 pin.
+ * - **F6** — domain 산출점 `TransformState.graphicsLayerSpec` 의 호출형(`.graphicsLayerSpec(`)이
+ *   `main` 전역에서 정확히 1곳(EditorCanvas)뿐이라는 단일 호출부 pin. 선언 `fun graphicsLayerSpec(`
+ *   은 앞에 `.` 이 없어 이 정규식에 걸리지 않는다.
+ * - **F7 (역방향 pin, AC-P2 대칭)** — 파생값이 좌표·pan 산식으로 새지 않았음을 F1과 반대 방향으로
+ *   확인한다: 노드 바인딩 전용 파생 지역값 3종의 `main` 전역 출현이 `EditorCanvas.kt` 소유로 정확한
+ *   개수(선언 + 코드 바인딩 + KDoc 서술을 모두 포함한 실측 총합)이고, `gfx.padded*` 의 **코드**
+ *   출현(주석 제외)이 노드 ① 바인딩 2행 정확이어야 한다.
+ * - **F8 (domain 순수성 pin, AC-P3)** — 예산 상수·객체가 `domain` 하위 어디에도 나타나지
+ *   않고, `TransformState.kt` 가 `androidx.compose`/`android.` import 를 하나도 갖지 않아야 한다.
+ *   domain 은 `Float` 인자 하나만 알고 Compose·density 를 모른다.
+ *
+ * # 계수 단위 — 행(line) 기준, 주석 포함이 기본
+ *
+ * 각 판정은 `grep -an` 과 동형으로 **매치가 있는 줄의 개수**를 센다(한 줄에 여러 매치가 있어도
+ * 1행). 기본은 주석 줄도 포함해서 센다 — F1~F3·F5·F6·F7 의 변수명 축이 그렇다. F4(구조 family)와
+ * F7 의 `gfx.padded` 코드 축만 예외로 주석 줄(`//` 또는 `*` 로 시작)을 우주에서 제외한다 —
+ * `EditorCanvas.kt` 자신의 설명 주석이 판정 대상 코드와 같은 토큰을 쓰기 때문이다.
+ *
+ * # 우주 정의와 vacuous-green 방지
+ *
+ * `git ls-files`(추적 + 무시 대상이 아닌 미추적)로 `app/src/main`(`MIN_SCANNED_MAIN_KT_FILES`
+ * 하한) · `app/src/test`(F2 전용, `MIN_SCANNED_TEST_KT_FILES` 하한) · `domain` 하위 전체(F8 전용,
+ * `MIN_SCANNED_DOMAIN_KT_FILES` 하한)를 각각의 우주로 삼는다 —
+ * [com.starpiece.docunote.domain.document.model.PageExtentResidueSourceGateTest] ·
+ * [com.starpiece.docunote.testing.compose.ViewportClipGuardResidueGateTest] 선례와 동일한 구조다.
+ * 이 파일 자신은 `presentation/compose/screens` 패키지에 있어 main 우주 밖이므로 별도 자기 제외는
+ * 두지 않는다.
+ *
+ * # pin 갱신 규율
+ *
+ * 정확 개수 pin 은 그 시점 실측과 일치해야 한다. `EditorCanvas.kt` 의 관련 KDoc·코드가 정당하게
+ * 바뀌면 그 시점 실측으로 pin 을 갱신한다 — 이 마찰은 원값·파생값 계보 분리가 조용히 무너지지
+ * 않게 하려는 의도된 설계다.
+ */
+class ContentCanvasNodeExtentResidueGateTest {
+
+    private val repoRoot: File by lazy { findRepoRoot() }
+
+    private val mainFiles: List<File> by lazy { trackedKotlinFiles(MAIN_GLOB) }
+    private val testFiles: List<File> by lazy { trackedKotlinFiles(TEST_GLOB) }
+    private val domainFiles: List<File> by lazy { trackedKotlinFiles(DOMAIN_GLOB) }
+
+    private val editorCanvasFile: File by lazy {
+        mainFiles.firstOrNull { it.name == EDITOR_CANVAS_FILE_NAME }
+            ?: error("$EDITOR_CANVAS_FILE_NAME 을 app/src/main 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
+    }
+
+    private val transformStateFile: File by lazy {
+        mainFiles.firstOrNull { it.name == TRANSFORM_STATE_FILE_NAME }
+            ?: error("$TRANSFORM_STATE_FILE_NAME 을 app/src/main 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
+    }
+
+    private fun findRepoRoot(): File {
+        val process = ProcessBuilder("git", "rev-parse", "--show-toplevel")
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText().trim()
+        val exitCode = process.waitFor()
+        check(exitCode == 0) { "git rev-parse --show-toplevel 실행 실패(exit=$exitCode): $output" }
+        return File(output)
+    }
+
+    private fun trackedKotlinFiles(glob: String): List<File> {
+        val process = ProcessBuilder(
+            "git", "ls-files", "--cached", "--others", "--exclude-standard",
+            "--full-name", "-z", "--", ":(top,glob)$glob"
+        ).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        val exitCode = process.waitFor()
+        check(exitCode == 0) { "git ls-files 실행 실패(exit=$exitCode, glob=$glob): $output" }
+        val paths = output.split(Char(0)).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        check(paths.isNotEmpty()) { "git ls-files 산출이 비었다(glob=$glob) — 스캔 우주 정의가 성립하지 않는다" }
+        return paths.map { File(repoRoot, it) }
+            .filter { it.isFile && it.name != SELF_FILE_NAME }
+            .sortedBy { it.path }
+    }
+
+    private fun relativePath(file: File): String =
+        file.absolutePath.removePrefix(repoRoot.absolutePath).trimStart('/')
+
+    private data class Hit(val file: File, val line: Int, val text: String)
+
+    private fun Hit.describe(): String = "${relativePath(file)}:$line — $text"
+
+    private fun isCommentLine(line: String): Boolean {
+        val trimmed = line.trim()
+        return trimmed.startsWith("//") || trimmed.startsWith("*")
+    }
+
+    /** `grep -an` 동형 — 매치가 있는 줄마다 1개 [Hit], 주석 줄도 포함한다. */
+    private fun linesMatching(file: File, regex: Regex): List<Hit> =
+        file.readLines(Charsets.UTF_8).withIndex()
+            .filter { (_, line) -> regex.containsMatchIn(line) }
+            .map { (idx, line) -> Hit(file, idx + 1, line.trim()) }
+
+    /** [linesMatching] 과 같되 주석 줄(`//`·`*` 시작)을 우주에서 제외한다(F4·F7 gfx.padded 전용). */
+    private fun nonCommentLinesMatching(file: File, regex: Regex): List<Hit> =
+        file.readLines(Charsets.UTF_8).withIndex()
+            .filter { (_, line) -> !isCommentLine(line) && regex.containsMatchIn(line) }
+            .map { (idx, line) -> Hit(file, idx + 1, line.trim()) }
+
+    private fun residueMessage(axisLabel: String, strayHits: List<Hit>): String =
+        "$axisLabel 축이 잔존을 검출했다 — $DISPOSITION_GUIDANCE\n" +
+            strayHits.joinToString("\n") { it.describe() }
+
+    private fun countMessage(axisLabel: String, expected: Int, hits: List<Hit>): String =
+        "$axisLabel 축의 개수가 기대(${expected})와 다르다 — $DISPOSITION_GUIDANCE\n" +
+            hits.joinToString("\n") { it.describe() }.ifEmpty { "(hit 없음)" }
+
+    /**
+     * `EditorCanvas.kt` 의 CONTENT_CANVAS `Canvas { ... }` 본문만 추출한다 — 파일 전체를 F4 로
+     * 스캔하면 클래스 KDoc 의 "viewport size" · "center" 같은 자연어 서술이 대량으로 걸려
+     * 게이트가 무의미해진다(§2.7 우주 한정 근거). `.testTag(EditorCanvasTestTags.CONTENT_CANVAS)`
+     * 마커 직후 첫 `{` 를 Canvas 람다의 여는 중괄호로 보고, 중괄호 깊이 균형으로 닫는 지점까지
+     * 스캔한다 — 줄 번호 하드코딩 없이 리팩터에도 견딘다.
+     */
+    private fun contentCanvasBody(file: File): Pair<Int, String> {
+        val text = file.readText(Charsets.UTF_8)
+        val markerIndex = text.indexOf(CONTENT_CANVAS_TEST_TAG_MARKER)
+        check(markerIndex >= 0) {
+            "${relativePath(file)} 에서 CONTENT_CANVAS testTag 마커를 찾지 못했다 — 구조가 바뀌었을 수 있다"
+        }
+        val braceStart = text.indexOf('{', markerIndex + CONTENT_CANVAS_TEST_TAG_MARKER.length)
+        check(braceStart >= 0) { "CONTENT_CANVAS Canvas 블록의 여는 중괄호를 찾지 못했다" }
+        var depth = 0
+        var index = braceStart
+        while (index < text.length) {
+            when (text[index]) {
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        val bodyStartLine = text.take(braceStart).count { it == '\n' } + 1
+                        return bodyStartLine to text.substring(braceStart, index + 1)
+                    }
+                }
+            }
+            index++
+        }
+        error("CONTENT_CANVAS Canvas 블록의 닫는 중괄호를 찾지 못했다 — 블록이 끝나지 않았다")
+    }
+
+    private fun contentCanvasBodyHits(file: File, regex: Regex): List<Hit> {
+        val (bodyStartLine, body) = contentCanvasBody(file)
+        return body.split("\n").withIndex()
+            .filter { (_, line) -> !isCommentLine(line) && regex.containsMatchIn(line) }
+            .map { (idx, line) -> Hit(file, bodyStartLine + idx, line.trim()) }
+    }
+
+    @Test
+    fun `게이트 우주가 vacuous-green 방지 하한 이상이다`() {
+        assertWithMessage("app/src/main 우주가 하한(${MIN_SCANNED_MAIN_KT_FILES}) 미만이다")
+            .that(mainFiles.size).isAtLeast(MIN_SCANNED_MAIN_KT_FILES)
+        assertWithMessage("app/src/test 우주가 하한(${MIN_SCANNED_TEST_KT_FILES}) 미만이다")
+            .that(testFiles.size).isAtLeast(MIN_SCANNED_TEST_KT_FILES)
+        assertWithMessage("app/src/main/**/domain 우주가 하한(${MIN_SCANNED_DOMAIN_KT_FILES}) 미만이다")
+            .that(domainFiles.size).isAtLeast(MIN_SCANNED_DOMAIN_KT_FILES)
+    }
+
+    @Test
+    fun `F1 - 원값이 toDp 로 직접 노드에 바인딩되는 형태가 main 전역에 없다`() {
+        val hits = mainFiles.flatMap { linesMatching(it, RAW_VALUE_TO_DP_REGEX) }
+        assertWithMessage(residueMessage("F1 원값→노드 직접 바인딩", hits)).that(hits).isEmpty()
+    }
+
+    @Test
+    fun `F2 - layerWidthHeightModifier 가 main test 어디에도 없다`() {
+        val mainHits = mainFiles.flatMap { linesMatching(it, LAYER_WIDTH_HEIGHT_MODIFIER_REGEX) }
+        val testHits = testFiles.flatMap { linesMatching(it, LAYER_WIDTH_HEIGHT_MODIFIER_REGEX) }
+        assertWithMessage(residueMessage("F2 layerWidthHeightModifier(main)", mainHits)).that(mainHits).isEmpty()
+        assertWithMessage(residueMessage("F2 layerWidthHeightModifier(test)", testHits)).that(testHits).isEmpty()
+    }
+
+    @Test
+    fun `F3 - MAX_SCREEN_DIMENSION 은 main 에 없고 requireValidPixelCoordinate 선언은 정확히 1건 존치한다`() {
+        val maxScreenDimensionHits = mainFiles.flatMap { linesMatching(it, MAX_SCREEN_DIMENSION_REGEX) }
+        assertWithMessage(residueMessage("F3 MAX_SCREEN_DIMENSION", maxScreenDimensionHits))
+            .that(maxScreenDimensionHits).isEmpty()
+
+        val declarationHits = mainFiles.flatMap { linesMatching(it, REQUIRE_VALID_PIXEL_COORDINATE_DECL_REGEX) }
+        assertWithMessage(
+            countMessage("F3 requireValidPixelCoordinate 선언 존치", EXPECTED_REQUIRE_VALID_PIXEL_COORDINATE_DECLS, declarationHits)
+        ).that(declarationHits).hasSize(EXPECTED_REQUIRE_VALID_PIXEL_COORDINATE_DECLS)
+    }
+
+    @Test
+    fun `F4 - 자식 Layer 5종과 CONTENT_CANVAS 본문은 허용 예외 3건 외 자기 노드 크기를 읽지 않는다`() {
+        val layerFiles = LAYER_FILE_NAMES.map { name ->
+            mainFiles.firstOrNull { it.name == name } ?: error("$name 을 app/src/main 스캔 우주에서 찾지 못했다")
+        }
+        val layerHits = layerFiles.flatMap { nonCommentLinesMatching(it, DRAWSCOPE_SIZE_FAMILY_REGEX) }
+        val contentCanvasHits = contentCanvasBodyHits(editorCanvasFile, DRAWSCOPE_SIZE_FAMILY_REGEX)
+        val allHits = layerHits + contentCanvasHits
+
+        val unexpected = allHits.filterNot { hit -> isAllowedF4Exception(hit.file.name, hit.text) }
+        assertWithMessage(residueMessage("F4 DrawScope 자기 노드 크기 read(허용 예외 밖)", unexpected)).that(unexpected).isEmpty()
+
+        assertWithMessage(
+            countMessage("F4 총 hit 수(허용 예외 포함)", ALLOWED_F4_EXCEPTIONS.size, allHits)
+        ).that(allHits).hasSize(ALLOWED_F4_EXCEPTIONS.size)
+
+        // 허용 예외 각 항목이 실제로 하나씩 관측됐는지 — 우주 축소로 인한 vacuous 통과 방지.
+        ALLOWED_F4_EXCEPTIONS.forEach { (fileName, text) ->
+            val found = allHits.any { it.file.name == fileName && it.text == text }
+            assertWithMessage("F4 허용 예외 \"$fileName: $text\" 를 관측하지 못했다 — 예외가 사라졌으면 pin 을 낮춰야 한다")
+                .that(found).isTrue()
+        }
+    }
+
+    private fun isAllowedF4Exception(fileName: String, text: String): Boolean =
+        ALLOWED_F4_EXCEPTIONS.any { (allowedFile, allowedText) -> allowedFile == fileName && allowedText == text }
+
+    @Test
+    fun `F5 - clampNodeExtentPx 와 MAX_NODE_EXTENT_PX 참조 및 toDp 호출은 EditorCanvas 소유다`() {
+        val clampCalls = linesMatching(editorCanvasFile, CLAMP_NODE_EXTENT_CALL_REGEX)
+        assertWithMessage(countMessage("F5 clampNodeExtentPx( 호출", EXPECTED_CLAMP_CALLS_IN_EDITOR_CANVAS, clampCalls))
+            .that(clampCalls).hasSize(EXPECTED_CLAMP_CALLS_IN_EDITOR_CANVAS)
+
+        val budgetConstantRefs = linesMatching(editorCanvasFile, MAX_NODE_EXTENT_PX_REGEX)
+        assertWithMessage(
+            countMessage("F5 MAX_NODE_EXTENT_PX 참조", EXPECTED_BUDGET_CONSTANT_REFS_IN_EDITOR_CANVAS, budgetConstantRefs)
+        ).that(budgetConstantRefs).hasSize(EXPECTED_BUDGET_CONSTANT_REFS_IN_EDITOR_CANVAS)
+
+        val toDpInEditorCanvas = linesMatching(editorCanvasFile, TO_DP_CALL_REGEX)
+        assertWithMessage(countMessage("F5 EditorCanvas 안 .toDp()", EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS, toDpInEditorCanvas))
+            .that(toDpInEditorCanvas).hasSize(EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS)
+
+        val toDpOutsideEditorCanvas = mainFiles.filter { it.name != EDITOR_CANVAS_FILE_NAME }
+            .flatMap { linesMatching(it, TO_DP_CALL_REGEX) }
+        assertWithMessage(residueMessage("F5 EditorCanvas 밖 .toDp()", toDpOutsideEditorCanvas))
+            .that(toDpOutsideEditorCanvas).isEmpty()
+    }
+
+    @Test
+    fun `F6 - graphicsLayerSpec 호출형은 main 전역에서 EditorCanvas 한 곳뿐이다`() {
+        val callSites = mainFiles.flatMap { linesMatching(it, GRAPHICS_LAYER_SPEC_CALL_REGEX) }
+        assertWithMessage(countMessage("F6 .graphicsLayerSpec( 호출", EXPECTED_GRAPHICS_LAYER_SPEC_CALLS, callSites))
+            .that(callSites).hasSize(EXPECTED_GRAPHICS_LAYER_SPEC_CALLS)
+        assertThat(callSites.all { it.file.name == EDITOR_CANVAS_FILE_NAME }).isTrue()
+    }
+
+    @Test
+    fun `F7 역방향 pin - 노드 바인딩 파생값은 main 전역에서 EditorCanvas 소유로만 정확 개수 존재한다`() {
+        val nameHits = mainFiles.flatMap { linesMatching(it, NODE_BOUND_DERIVED_NAME_REGEX) }
+        assertWithMessage(countMessage("F7 파생 지역값 이름 출현", EXPECTED_NODE_BOUND_DERIVED_NAME_HITS, nameHits))
+            .that(nameHits).hasSize(EXPECTED_NODE_BOUND_DERIVED_NAME_HITS)
+        assertThat(nameHits.all { it.file.name == EDITOR_CANVAS_FILE_NAME }).isTrue()
+
+        val paddedCodeHits = nonCommentLinesMatching(editorCanvasFile, GFX_PADDED_REGEX)
+        assertWithMessage(countMessage("F7 gfx.padded 코드 출현(주석 제외)", EXPECTED_GFX_PADDED_CODE_HITS, paddedCodeHits))
+            .that(paddedCodeHits).hasSize(EXPECTED_GFX_PADDED_CODE_HITS)
+    }
+
+    @Test
+    fun `F8 domain 순수성 pin - 예산 상수 객체는 domain 아래 없고 TransformState 는 Compose android import 가 없다`() {
+        val domainLeaks = domainFiles.flatMap { linesMatching(it, BUDGET_SYMBOL_REGEX) }
+        assertWithMessage(residueMessage("F8 domain 아래 예산 상수/객체 누수", domainLeaks)).that(domainLeaks).isEmpty()
+
+        val frameworkImports = linesMatching(transformStateFile, FRAMEWORK_IMPORT_REGEX)
+        assertWithMessage(residueMessage("F8 TransformState.kt 의 Compose/Android import", frameworkImports))
+            .that(frameworkImports).isEmpty()
+    }
+
+    /**
+     * 위장 주입 양성·음성 대조 — F4 구조 family 정규식이 denylist 로는 놓치는 형태(예:
+     * `size.minDimension` · bare `size` 인자 전달 · `center` 프로퍼티)를 실제로 잡고, 무관한
+     * 식별자(`pageSize` 처럼 `size` 를 부분 문자열로 포함하는 이름)는 지나치는지 검증한다.
+     */
+    @Test
+    fun `F4 판별식이 위조 양성 샘플을 매치하고 음성 샘플은 미매치한다`() {
+        assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("val half = size.minDimension / 2f")).isTrue()
+        assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("drawRoundRect(color, size = size)")).isTrue()
+        assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("val mid = center")).isTrue()
+        assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("drawContext.canvas.save()")).isTrue()
+        assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("clipRect(0f, 0f, w, h) { }")).isTrue()
+        assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("clipPath(outline) { }")).isTrue()
+        assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("val pageSize = PageSize.A4")).isFalse()
+        assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("val recenter = false")).isFalse()
+    }
+
+    private companion object {
+
+        /**
+         * 이 게이트 자신은 모든 스캔 우주에서 제외한다 — F2 판별 리터럴 `layerWidthHeightModifier`
+         * 를 KDoc·상수 선언·테스트 함수 이름에 그대로 담고 있어, 포함하면 F2(test) 축이 자기
+         * 자신만 보고 상시 RED 가 된다 — 실제로 이 예외가 없어 처음 실행에서 RED 로 확인됐다.
+         */
+        private const val SELF_FILE_NAME = "ContentCanvasNodeExtentResidueGateTest.kt"
+
+        private const val MAIN_GLOB = "app/src/main/**/*.kt"
+        private const val TEST_GLOB = "app/src/test/**/*.kt"
+        private const val DOMAIN_GLOB = "app/src/main/java/**/domain/**/*.kt"
+
+        /** `app/src/main` 스캔 우주 하한(2026-09 실측 291) — vacuous-green 방지. */
+        private const val MIN_SCANNED_MAIN_KT_FILES = 200
+
+        /** `app/src/test` 스캔 우주 하한(2026-09 실측 560) — F2 test 축의 vacuous-green 방지. */
+        private const val MIN_SCANNED_TEST_KT_FILES = 400
+
+        /** `app/src/main` 아래 `domain` 하위 전체 스캔 우주 하한(2026-09 실측 112) — F8 축의 vacuous-green 방지. */
+        private const val MIN_SCANNED_DOMAIN_KT_FILES = 80
+
+        private const val EDITOR_CANVAS_FILE_NAME = "EditorCanvas.kt"
+        private const val TRANSFORM_STATE_FILE_NAME = "TransformState.kt"
+
+        private const val CONTENT_CANVAS_TEST_TAG_MARKER = ".testTag(EditorCanvasTestTags.CONTENT_CANVAS)"
+
+        private val LAYER_FILE_NAMES = listOf(
+            "SelectionLayer.kt", "CursorLayer.kt", "InkPreviewLayer.kt", "ShapeLayer.kt", "ImageLayer.kt"
+        )
+
+        // ---- F1 ----
+        private val RAW_VALUE_TO_DP_REGEX =
+            Regex("""(cumulativeContent(Width|Height)Px|firstPageContentHeightPx)[\s]*\.toDp\(\)""")
+
+        // ---- F2 ----
+        private val LAYER_WIDTH_HEIGHT_MODIFIER_REGEX = Regex("""layerWidthHeightModifier""")
+
+        // ---- F3 ----
+        private val MAX_SCREEN_DIMENSION_REGEX = Regex("""MAX_SCREEN_DIMENSION""")
+        private val REQUIRE_VALID_PIXEL_COORDINATE_DECL_REGEX = Regex("""inline fun requireValidPixelCoordinate""")
+        private const val EXPECTED_REQUIRE_VALID_PIXEL_COORDINATE_DECLS = 1
+
+        // ---- F4 ----
+        /**
+         * DrawScope 자기 노드 크기 읽기의 구조 family — denylist(`size.width|size.height|
+         * drawContext.size|clipRect(`)가 놓치는 `center` · `size.minDimension` · bare `size` 전달을
+         * 함께 잡는다. `[^.A-Za-z0-9_]size\b` 는 앞이 `.`·영숫자·`_` 가 아닌 위치의 단어 경계
+         * `size` 만 잡아 `pageSize`(대문자 S, 단어 경계 무관하게 앞이 알파벳) 같은 무관 식별자를
+         * 지나친다.
+         */
+        private val DRAWSCOPE_SIZE_FAMILY_REGEX =
+            Regex("""[^.A-Za-z0-9_]size\b|\bdrawContext\.|[^.A-Za-z0-9_]center\b|clipRect\(|clipPath\(""")
+
+        /** F4 허용 예외 — (파일명, trim 된 줄 텍스트) 쌍. 개수까지 pin(§2.7). */
+        private val ALLOWED_F4_EXCEPTIONS: List<Pair<String, String>> = listOf(
+            "SelectionLayer.kt" to "size = Size(rect.width, rect.height)",
+            "ShapeLayer.kt" to "canvas = drawContext.canvas.nativeCanvas,",
+            "ImageLayer.kt" to "canvas = drawContext.canvas.nativeCanvas,"
+        )
+
+        // ---- F5 ----
+        private val CLAMP_NODE_EXTENT_CALL_REGEX = Regex("""clampNodeExtentPx\(""")
+        private const val EXPECTED_CLAMP_CALLS_IN_EDITOR_CANVAS = 3
+        private val MAX_NODE_EXTENT_PX_REGEX = Regex("""MAX_NODE_EXTENT_PX""")
+        private const val EXPECTED_BUDGET_CONSTANT_REFS_IN_EDITOR_CANVAS = 1
+        private val TO_DP_CALL_REGEX = Regex("""\.toDp\(\)""")
+
+        /**
+         * `EditorCanvas.kt` 안 `.toDp()` 출현 행 수(2026-09 Stage 18 실측) — 노드 ①
+         * (`gfx.paddedWidth/Height.toDp()`) 2행 + ② `.offset` 2행 + ② `.size`
+         * (`nodeContentWidthPx/HeightPx.toDp()`) 2행 + ③ `.size`
+         * (`nodeContentWidthPx.toDp()`·`nodeFirstPageHeightPx.toDp()`) 2행 = 8. Stage 16 의 ④
+         * 제거(2행)와 `:146` KDoc 코드스팬 재작성(1행) 이후 값이며, D11=A 이전(pre-fix, `ce5e582c`)
+         * 실측은 11행(EditorCanvas) + 1행(`ViewportManager.kt:151`) = 12행이었다.
+         */
+        private const val EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS = 8
+
+        // ---- F6 ----
+        private val GRAPHICS_LAYER_SPEC_CALL_REGEX = Regex("""\.graphicsLayerSpec\(""")
+        private const val EXPECTED_GRAPHICS_LAYER_SPEC_CALLS = 1
+
+        // ---- F7 ----
+        private val NODE_BOUND_DERIVED_NAME_REGEX =
+            Regex("""nodeContentWidthPx|nodeContentHeightPx|nodeFirstPageHeightPx""")
+
+        /**
+         * `nodeContentWidthPx`/`nodeContentHeightPx`/`nodeFirstPageHeightPx` 의 `app/src/main`
+         * 전역 출현 행 수(2026-09 Stage 18 실측, 전부 `EditorCanvas.kt`) — 선언 3행(`:640-642`) +
+         * 노드 ②③ 바인딩 4행(`:1132-1133`·`:1162-1163` — `nodeContentWidthPx` 가 ②③ 양쪽에 재사용돼
+         * 노드 자체는 2개지만 코드 행은 4) + KDoc 서술 2행(`:1151-1152`, 주석도 포함해서 센다 —
+         * 클래스 상단 규율 참고) = 9. Planning 설계가 selection 시점 앞선 "선언 3 + 바인딩 3 = 6"
+         * 추정은 실측 전 근사였고, 본 Stage 가 실측으로 9 를 확정한다(설계 문서가 "개수 리터럴은
+         * Stage 18 이 실측 확정" 으로 명시 위임한 값).
+         */
+        private const val EXPECTED_NODE_BOUND_DERIVED_NAME_HITS = 9
+
+        private val GFX_PADDED_REGEX = Regex("""gfx\.padded""")
+
+        /** 노드 ①(`GRAPHICS_LAYER_BOX`) `.requiredSize` 인자 2행(`gfx.paddedWidth`/`gfx.paddedHeight`). */
+        private const val EXPECTED_GFX_PADDED_CODE_HITS = 2
+
+        // ---- F8 ----
+        private val BUDGET_SYMBOL_REGEX = Regex("""MAX_NODE_EXTENT_PX|ContentCanvasNodeExtentBudget|32_?766""")
+        private val FRAMEWORK_IMPORT_REGEX = Regex("""^import\s+(androidx\.compose|android\.)""")
+
+        private const val DISPOSITION_GUIDANCE =
+            "정당한 신규 정의처면 pin 을 갱신하라 — 사본/회귀면 원값·노드 바인딩 파생값 단일 관문으로 되돌려라."
+    }
+}
