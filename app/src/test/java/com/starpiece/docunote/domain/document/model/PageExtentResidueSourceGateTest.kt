@@ -8,8 +8,10 @@ import java.io.File
 /**
  * 실효 치수 페이지 모델(`PageSize.isWide`/`transposed`, ADR-0089)이 폐지한 `orientation` 필드·
  * `Orientation`/`PageOrientation` enum·`copy(pageSize = …)` 다인자 재구성 패턴이 `app/src/main`
- * 소스에 다시 자라나지 않았음을, 그리고 `LayoutTab.kt` 의 페이지 치수 변경 경로가 여전히
- * `PageSettings.withPageSize` 단일 관문(I-P2 강제)을 지나고 있음을 상시 검사한다.
+ * 소스에 다시 자라나지 않았음을, `LayoutTab.kt` 의 페이지 치수 변경 경로가 여전히
+ * `PageSettings.withPageSize` 단일 관문(I-P2 강제)을 지나고 있음을, 그리고 여백 본문 20mm
+ * 보장(D16)의 값 주입처·호출 형태·발행 단일 관문·리터럴 잔존이 각자 하나의 소유자로만
+ * 수렴하는지를 상시 검사한다.
  *
  * # 왜 저장소 전역이 아니라 `app/src/main` 인가
  *
@@ -22,7 +24,7 @@ import java.io.File
  * [com.starpiece.docunote.testing.compose.ViewportClipGuardResidueGateTest] 선례와 동일하다 —
  * 실행 디렉터리를 옮기지 않고 `git rev-parse --show-toplevel` 로 절대 경로 기저만 별도로 구한다.
  *
- * # 3 단언 — 하나는 소유자 pin, 둘은 정확 등호
+ * # 단언 1~3 (ADR-0089 잔존 검사) — 하나는 소유자 pin, 둘은 정확 등호
  *
  * - **단언 1 — `orientation` 계열 토큰**: [ORIENTATION_TOKEN_REGEX] (`orientedPageSize` ·
  *   `PageOrientation` · `[Oo]rientation\b`). Planning 은 이 정규식이 "계획된 Stage 전건이 62건을
@@ -51,6 +53,28 @@ import java.io.File
  *   경로가 단일 관문을 우회해 직접 재구성으로 회귀해도) count=4 로 GREEN 이 되어 이 단언이
  *   막겠다고 선언한 바로 그 회귀를 놓친다. 그래서 하한을 5 로 둔다(값 축 자체는
  *   `LayoutTabPageSizeInputTest` 가 덮으므로 이 단언의 실효는 "구조가 흔들렸다는 신호" 다).
+ *
+ * # 단언 4~8 (D16 여백 본문 20mm 보장 경로 결선)
+ *
+ * 여백이 본문 최소 20mm(720,000 EMU)를 보장하도록 접히는 경로가 `LayoutTab` 의 발행 정규화
+ * 단일 관문만 지나고, 로드(`fromWire`)·전치(`withPageSize`) 경로는 기본값 clamp 만 쓰는 무보정
+ * 계약(D15)을 유지하는지 검사한다.
+ *
+ * - **단언 4 — `minContentEmu` 명명 인자 주입처**: [MIN_CONTENT_EMU_NAMED_ARG_REGEX] 가
+ *   `app/src/main` 전역에서 정확히 1건([EXPECTED_MIN_CONTENT_EMU_NAMED_ARG_HITS]) — 발행
+ *   정규화 한 곳만 본문 하한 값을 명시 주입해야 한다.
+ * - **단언 5 — `PageSettings.kt` 안 `.clampedTo(` 호출 형태**: 단일 인자 호출
+ *   ([CLAMPED_TO_SINGLE_ARG_CALL_REGEX])이 정확히 2건(로드·전치), 2인자 호출
+ *   ([CLAMPED_TO_MULTI_ARG_CALL_REGEX])이 0건 — 로드·전치 경로가 기본값만 쓴다.
+ * - **단언 6 — `LayoutTab.kt` 안 `onPageSettingsChanged` 직접 호출 단일 관문**: 발행 지점
+ *   6곳이 발행 정규화 함수 몸체 한 곳을 제외하고 직접 호출하지 않아야 하므로 텍스트 리터럴
+ *   출현 총수가 정확히 1이다.
+ * - **단언 7 — 본문 하한 리터럴 `720,000` 전역 인라인 0행**: 확정 상수 형태
+ *   (`MIN_CONTENT_EXTENT_EMU: Long = 20L * EMU_PER_MM_LONG`)가 리터럴을 인라인하지 않으므로
+ *   `app/src/main` 전역에서 [CONTENT_FLOOR_LITERAL_REGEX] hit 이 0행이다(소유자 예외 없음).
+ * - **단언 8 — `.clampedTo(` 2인자 호출 전역 0건**: 단언 5 의 `PageSettings.kt` 국소 pin 을
+ *   `app/src/main` 전역으로 확장해, 다른 파일에서 위치 인자로 본문 하한을 주입하는 경로가
+ *   새로 생겨도 검출한다.
  *
  * # vacuous-green 방지
  *
@@ -126,8 +150,8 @@ class PageExtentResidueSourceGateTest {
 
     private fun Hit.describe(): String = "${relativePath(file)}:$line — $text"
 
-    private fun residueMessage(axisLabel: String, strayHits: List<Hit>): String =
-        "$axisLabel 축이 소유자 밖에서 잔존을 검출했다 — $DISPOSITION_GUIDANCE\n" +
+    private fun residueMessage(axisLabel: String, strayHits: List<Hit>, guidance: String = DISPOSITION_GUIDANCE): String =
+        "$axisLabel 축이 잔존을 검출했다 — $guidance\n" +
             strayHits.joinToString("\n") { it.describe() }
 
     private fun ownerMismatchMessage(axisLabel: String, ownerFileName: String, hits: List<Hit>): String =
@@ -226,6 +250,19 @@ class PageExtentResidueSourceGateTest {
     }
 
     /**
+     * `.clampedTo(` 2인자(위치 인자) 호출이 `app/src/main` 전역에서 0건이다 — 위 테스트의
+     * `PageSettings.kt` 국소 pin 을 전역으로 확장해, 다른 파일이 위치 인자로 본문 하한을
+     * 주입하는 경로가 새로 생겨도 검출한다(R50·P57).
+     */
+    @Test
+    fun `clampedTo 2인자 위치 인자 호출이 main 전역에서 0건이다`() {
+        val hits = scannedFiles.flatMap { regexHitsIn(it, CLAMPED_TO_MULTI_ARG_CALL_REGEX) }
+
+        assertWithMessage(residueMessage("clampedTo(...) 2인자 위치 인자 호출(main 전역)", hits))
+            .that(hits).isEmpty()
+    }
+
+    /**
      * `LayoutTab.kt` 의 6 개 `PageSettings` 발행 지점이 발행 정규화(`publish`) 단일 관문을
      * 지나면, 그 함수 몸체 안 한 곳을 제외하고는 `onPageSettingsChanged(` 를 직접 호출하지
      * 않아야 한다 — 텍스트 리터럴 출현 총수가 정확히 1이어야 한다.
@@ -246,21 +283,27 @@ class PageExtentResidueSourceGateTest {
     }
 
     /**
-     * 본문 하한 리터럴(720,000 EMU = 20mm)의 소유자는 `LayoutTab.kt` 하나뿐이어야 한다 —
-     * followup ⑥ 의 `32_?766` stray leg 와 대칭 구조.
+     * 본문 하한 리터럴(720,000 EMU = 20mm)이 `app/src/main` 전역에 인라인으로 등장하지 않는다는
+     * 단언이다 — 확정 상수 형태는 `MIN_CONTENT_EXTENT_EMU: Long = 20L * EMU_PER_MM_LONG`(주석은
+     * 쉼표 표기 `// 720,000`)이라 소유자 `LayoutTab.kt` 안에서도 `720_?000` 리터럴은 0행이다
+     * (실측: `git grep -nE "720_?000" -- app/src/main` = 0행). 소유자 제외 필터를 두지 않고 전역
+     * 0행으로 판정한다 — 필터를 두면 판별 대상이 애초에 없는 공허 검사가 된다. followup ⑥ 의
+     * `32_?766` stray leg 와 대칭 구조였던 원안(소유자 pin)을 실측이 뒤집었다.
      */
     @Test
-    fun `본문 하한 리터럴 720000 은 소유자 LayoutTab 밖에서 잔존이 0행이다`() {
+    fun `본문 하한 리터럴 720000 은 main 전역 인라인이 0행이다`() {
         val hits = scannedFiles.flatMap { regexHitsIn(it, CONTENT_FLOOR_LITERAL_REGEX) }
-        val strayHits = hits.filter { it.file.name != LAYOUT_TAB_FILE_NAME }
 
-        assertWithMessage(residueMessage("본문 하한 리터럴(720,000, 소유자 LayoutTab.kt 밖 잔존)", strayHits))
-            .that(strayHits).isEmpty()
+        assertWithMessage(residueMessage("본문 하한 리터럴(720,000, main 전역 인라인)", hits, CONTENT_FLOOR_GUIDANCE))
+            .that(hits).isEmpty()
     }
 
     /**
-     * 위장 주입 양성·음성 대조 — 세 판별식이 실제로 의도한 형태를 잡고, 무관한 형태는
-     * 지나치지 않는지를 실제 판별자(위 세 테스트가 쓰는 바로 그 인스턴스)로 직접 검증한다.
+     * 위장 주입 양성·음성 대조 — 판별식 6종(`ORIENTATION_TOKEN_REGEX`·`COPY_PAGE_SIZE_REGEX`·
+     * `MIN_CONTENT_EMU_NAMED_ARG_REGEX`·`CLAMPED_TO_SINGLE_ARG_CALL_REGEX`·
+     * `CLAMPED_TO_MULTI_ARG_CALL_REGEX`·`CONTENT_FLOOR_LITERAL_REGEX`)이 실제로 의도한 형태를
+     * 잡고, 무관한 형태는 지나치지 않는지를 실제 판별자(위 테스트들이 쓰는 바로 그 인스턴스)로
+     * 직접 검증한다.
      */
     @Test
     fun `판별식이 위조 양성 샘플을 매치하고 음성 샘플은 미매치한다`() {
@@ -283,6 +326,32 @@ class PageExtentResidueSourceGateTest {
         assertThat(COPY_PAGE_SIZE_REGEX.containsMatchIn("onPageSettingsChanged(currentPageSettings.withPageSize(newPageSize))"))
             .isFalse()
         assertThat(COPY_PAGE_SIZE_REGEX.containsMatchIn("val pageSize = PageSize.A4")).isFalse()
+
+        // D16 — minContentEmu 명명 인자 / clampedTo 호출 형태 / 본문 하한 리터럴.
+        assertThat(MIN_CONTENT_EMU_NAMED_ARG_REGEX.containsMatchIn("margins.clampedTo(size, minContentEmu = MIN_CONTENT_EXTENT_EMU)"))
+            .isTrue()
+        assertThat(MIN_CONTENT_EMU_NAMED_ARG_REGEX.containsMatchIn("margins.clampedTo(target)")).isFalse()
+
+        assertThat(CLAMPED_TO_MULTI_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(target, 720_000)")).isTrue()
+        assertThat(
+            CLAMPED_TO_MULTI_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(size, minContentEmu = MIN_CONTENT_EXTENT_EMU)")
+        ).isTrue()
+        assertThat(CLAMPED_TO_MULTI_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(target)")).isFalse()
+        assertThat(
+            CLAMPED_TO_MULTI_ARG_CALL_REGEX.containsMatchIn(
+                "fun clampedTo(pageSize: PageSize, minContentEmu: Long = I_P2_MIN_CONTENT_EMU): PageMargins {"
+            )
+        ).isFalse()
+
+        assertThat(CLAMPED_TO_SINGLE_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(target)")).isTrue()
+        assertThat(
+            CLAMPED_TO_SINGLE_ARG_CALL_REGEX.containsMatchIn(
+                "fun clampedTo(pageSize: PageSize, minContentEmu: Long = I_P2_MIN_CONTENT_EMU): PageMargins {"
+            )
+        ).isFalse()
+
+        assertThat(CONTENT_FLOOR_LITERAL_REGEX.containsMatchIn("val x = 720_000L")).isTrue()
+        assertThat(CONTENT_FLOOR_LITERAL_REGEX.containsMatchIn("1_720_000")).isFalse()
     }
 
     private companion object {
@@ -355,10 +424,17 @@ class PageExtentResidueSourceGateTest {
         private const val ON_PAGE_SETTINGS_CHANGED_CALL_LITERAL = "onPageSettingsChanged("
         private const val EXPECTED_ON_PAGE_SETTINGS_CHANGED_CALLS_IN_LAYOUT_TAB = 1
 
-        /** 본문 하한 리터럴(20mm) — 언더스코어 구분 표기(`720_000`)와 순수 숫자(`720000`) 모두 매치. */
-        private val CONTENT_FLOOR_LITERAL_REGEX = Regex("""720_?000""")
+        /**
+         * 본문 하한 리터럴(20mm) — 언더스코어 구분 표기(`720_000`)와 순수 숫자(`720000`) 모두
+         * 매치하되, 숫자 경계 앵커로 `1_720_000` 같은 상위 자릿수 안 부분 일치는 배제한다.
+         */
+        private val CONTENT_FLOOR_LITERAL_REGEX = Regex("""(?<![0-9_])720_?000(?![0-9_])""")
 
         private const val DISPOSITION_GUIDANCE =
             "정당한 신규 정의처면 소유자 pin 을 갱신하라 — 사본/회귀면 withPageSize 단일 관문으로 되돌려라."
+
+        /** 본문 하한 리터럴(720,000) 잔존 축 전용 안내 — `DISPOSITION_GUIDANCE` 의 일반 문구는 이 축에 부적합하다. */
+        private const val CONTENT_FLOOR_GUIDANCE =
+            "본문 하한은 LayoutTab.kt 의 MIN_CONTENT_EXTENT_EMU(20L × EMU_PER_MM_LONG) 한 곳에서만 유도한다 — 원값 인라인이면 그 상수 참조로 되돌려라."
     }
 }

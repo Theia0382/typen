@@ -25,8 +25,9 @@ import java.io.File
  *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다.
  * - **F5** — 절사 helper `clampNodeExtentPx(` 호출 3회·상수 `MAX_NODE_EXTENT_PX` 참조 1회가
  *   `EditorCanvas.kt` 안에만 있고, `.toDp()` 호출은 그 파일 안에서만(8행) 일어나며 그 밖(main)
- *   에는 0행이라는 소유자 pin. 심볼명이 아니라 `32_766` 원값을 그대로 인라인하는 회귀도 소유자
- *   밖 0행으로 별도 봉인한다.
+ *   에는 0행이라는 소유자 pin. 심볼명이 아니라 `32_766` 원값을 그대로 인라인하는 회귀는 예산
+ *   상수 선언 파일(`ContentCanvasNodeExtentBudget.kt`) 밖 0행으로 별도 봉인한다 — 이 리터럴
+ *   축의 우주에는 `EditorCanvas.kt` 도 포함된다(값의 소유자는 상수 선언 파일 하나뿐이다).
  * - **F6** — domain 산출점 `TransformState.graphicsLayerSpec` 의 호출형(`.graphicsLayerSpec(`)이
  *   `main` 전역에서 정확히 1곳(EditorCanvas)뿐이라는 단일 호출부 pin. 선언 `fun graphicsLayerSpec(`
  *   은 앞에 `.` 이 없어 이 정규식에 걸리지 않는다.
@@ -280,11 +281,13 @@ class ContentCanvasNodeExtentResidueGateTest {
             .that(strayBudgetConstantRefs).isEmpty()
 
         // 예산 상수를 심볼이 아니라 원값 그대로 인라인해도 위 두 카운트(심볼명 참조)는 걸리지
-        // 않는다 — 리터럴 인라인 회귀를 F8 의 `BUDGET_SYMBOL_REGEX` `32_?766` 조각을 재사용해
-        // 별도로 봉인한다.
-        val strayRawBudgetLiterals = mainFiles.filter { it.name !in ownerFileNames }
+        // 않는다 — 리터럴 인라인 회귀는 값의 유일한 소유자인 상수 선언 파일
+        // (`ContentCanvasNodeExtentBudget.kt`) 하나만 제외하고 봉인한다(EditorCanvas.kt 도 이
+        // 리터럴 축의 검사 우주에 포함된다). `RAW_BUDGET_LITERAL_REGEX` 는 F8 의
+        // `BUDGET_SYMBOL_REGEX` 와 `BUDGET_LITERAL_PATTERN` 조각을 공유한다.
+        val strayRawBudgetLiterals = mainFiles.filter { it.name != BUDGET_DECLARATION_FILE_NAME }
             .flatMap { linesMatching(it, RAW_BUDGET_LITERAL_REGEX) }
-        assertWithMessage(residueMessage("F5 소유자 밖 32_766 리터럴", strayRawBudgetLiterals))
+        assertWithMessage(residueMessage("F5 소유자(상수 선언 파일) 밖 32_766 리터럴", strayRawBudgetLiterals))
             .that(strayRawBudgetLiterals).isEmpty()
     }
 
@@ -346,6 +349,18 @@ class ContentCanvasNodeExtentResidueGateTest {
         assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import androidx.compose.ui.unit.Density")).isTrue()
         assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import android.graphics.Canvas")).isTrue()
         assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import com.starpiece.docunote.domain.layout.PointEMU")).isFalse()
+    }
+
+    /**
+     * 위장 주입 양성·음성 대조 — F5 의 `RAW_BUDGET_LITERAL_REGEX`(`BUDGET_LITERAL_PATTERN` 공유)가
+     * 예산 원값 인라인을 실제로 잡고, 숫자 경계 밖 부분 일치(`132766`)는 지나치는지 검증한다.
+     */
+    @Test
+    fun `F5 판별식이 위조 양성 샘플을 매치하고 음성 샘플은 미매치한다`() {
+        assertThat(RAW_BUDGET_LITERAL_REGEX.containsMatchIn("val budget = 32_766f")).isTrue()
+        assertThat(RAW_BUDGET_LITERAL_REGEX.containsMatchIn("maxAllowedForSize = 32766")).isTrue()
+        assertThat(RAW_BUDGET_LITERAL_REGEX.containsMatchIn("val other = 32_767")).isFalse()
+        assertThat(RAW_BUDGET_LITERAL_REGEX.containsMatchIn("val x = 132766")).isFalse()
     }
 
     private companion object {
@@ -424,13 +439,21 @@ class ContentCanvasNodeExtentResidueGateTest {
          * (`gfx.paddedWidth/Height.toDp()`) 2행 + ② `.offset` 2행 + ② `.size`
          * (`nodeContentWidthPx/HeightPx.toDp()`) 2행 + ③ `.size`
          * (`nodeContentWidthPx.toDp()`·`nodeFirstPageHeightPx.toDp()`) 2행 = 8. Stage 16 의 ④
-         * 제거(2행)와 `:146` KDoc 코드스팬 재작성(1행) 이후 값이며, D11=A 이전(pre-fix, `ce5e582c`)
-         * 실측은 11행(EditorCanvas) + 1행(`ViewportManager.kt:151`) = 12행이었다.
+         * 제거(2행)와 노드 치수 절사 서술 KDoc 의 코드스팬 재작성(1행, pre-fix `089dc01f~1` 기준
+         * `:146`) 이후 값이며, D11=A 이전(pre-fix, `ce5e582c`) 실측은 11행(EditorCanvas) +
+         * 1행(`ViewportManager.kt:151`) = 12행이었다.
          */
         private const val EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS = 8
 
-        /** F8 `BUDGET_SYMBOL_REGEX` 의 `32_?766` 조각 재사용 — 예산 상수의 원값 인라인 회귀 검출. */
-        private val RAW_BUDGET_LITERAL_REGEX = Regex("""32_?766""")
+        /**
+         * `32_?766` 원값 리터럴 조각 — 숫자 경계 앵커(`(?<![0-9_])`·`(?![0-9_])`)로 `132766`·
+         * `327660`·`1.32766` 같은 부분 일치를 배제한다. F5 `RAW_BUDGET_LITERAL_REGEX` 와 F8
+         * `BUDGET_SYMBOL_REGEX` 가 이 한 조각을 공유해 예산값이 바뀌어도 정의처가 하나다.
+         */
+        private const val BUDGET_LITERAL_PATTERN = """(?<![0-9_])32_?766(?![0-9_])"""
+
+        /** 예산 상수의 원값 인라인 회귀 검출 — [BUDGET_LITERAL_PATTERN] 을 그대로 쓴다(F8 과 조각 공유). */
+        private val RAW_BUDGET_LITERAL_REGEX = Regex(BUDGET_LITERAL_PATTERN)
 
         // ---- F6 ----
         private val GRAPHICS_LAYER_SPEC_CALL_REGEX = Regex("""\.graphicsLayerSpec\(""")
@@ -457,7 +480,8 @@ class ContentCanvasNodeExtentResidueGateTest {
         private const val EXPECTED_GFX_PADDED_CODE_HITS = 2
 
         // ---- F8 ----
-        private val BUDGET_SYMBOL_REGEX = Regex("""MAX_NODE_EXTENT_PX|ContentCanvasNodeExtentBudget|32_?766""")
+        private val BUDGET_SYMBOL_REGEX =
+            Regex("""MAX_NODE_EXTENT_PX|ContentCanvasNodeExtentBudget|""" + BUDGET_LITERAL_PATTERN)
         private val FRAMEWORK_IMPORT_REGEX = Regex("""^import\s+(androidx\.compose|android\.)""")
 
         private const val DISPOSITION_GUIDANCE =
