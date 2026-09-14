@@ -110,7 +110,7 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
     }
 
     @Test
-    fun `tap on the last page bottom margin band after a cross-page selection targets the first page for delete confirmation`() {
+    fun `tap on the first page bottom margin band after a cross-page selection targets the first page for delete confirmation`() {
         val document = PageNavigationGuardHarness.buildOverflowingDocumentWithBottomMargin(100f)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
