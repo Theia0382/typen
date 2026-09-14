@@ -10,8 +10,8 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  * [computeImeTextDiff] 가 변경 영역의 사상(diff → [EditorCommand])을 소유한다면, 본 파일은 그
  * 위에서 세 갈래 판정을 소유한다 — (1) IME 가 앱 발 프로그래밍적 버퍼 비움을 그대로
  * 되돌려보내는 "기대 에코" 인가([isExpectedEcho]), (2) 그 값이 모델에 안전하게 사상될 수 있는
- * "건전" 한 편집인가([assessImeMappingHealth]), (3) 직전 자기 dispatch 가 문단 경계를 넘어
- * 버퍼를 재동기해야 하는가([requiresResync]). [judgeImeValue] 는 이 셋을 합성해 coordinator 가
+ * "건전" 한 편집인가([assessImeMappingHealth]), (3) 직전 자기 dispatch 뒤 버퍼가 모델 tail 과
+ * 어긋나 재동기해야 하는가([requiresResync]). [judgeImeValue] 는 이 셋을 합성해 coordinator 가
  * 그대로 실행할 수 있는 [ImeValueVerdict] 하나로 접는다.
  *
  * 전부 무상태 순수 함수다 — [TextFieldValue]/[Cursor] 는 순수 값 타입이라 Compose 런타임
@@ -161,14 +161,30 @@ internal fun assessImeMappingHealth(
 }
 
 /**
- * 직전 자기 dispatch 가 문단 경계를 넘었는가 — 그렇다면 coordinator 버퍼는 이제 stale 이므로
- * 재동기(coordinator 의 버퍼 비움 + 재기준선)가 필요하다(P18).
+ * 자기 dispatch 직후 coordinator 버퍼가 모델과 어긋났는가 — 모델 커서 직전 텍스트가 버퍼
+ * 텍스트로 끝나지 않으면 버퍼는 stale 이므로 재동기(coordinator 의 버퍼 비움 + 재기준선)가
+ * 필요하다(editor Spec §25.3).
  *
  * 순수 술어로 두어 판정 SSoT 이 [ImeBufferGuards] 한 파일에 남고, coordinator 쪽에 조건문으로
  * 흩어지지 않는다.
+ *
+ * - 버퍼는 창([IME_PRECEDING_TEXT_WINDOW])보다 길 수 있으므로 버퍼의 **마지막 창 길이** 만
+ *   대조한다 — 정규화 없이 전체 버퍼를 접미로 요구하면 창 초과 순간부터 매 타건 재동기가
+ *   발화한다.
+ * - 창 적정성의 **집행자는 술어 자신**이다 — 관측 창이 상한 미만이면(`windowChars <
+ *   IME_PRECEDING_TEXT_WINDOW`) 관측 계약 위반으로 보고 재동기한다(fail-closed). 같은 파일
+ *   [assessImeMappingHealth] ③ 과 동일 규율이며, 호출자가 같은 상수로 조회했다는 무검증 합의에
+ *   기대지 않는다.
+ * - [ImeModelObservation.textBeforeCursor] 가 `null`(커서 미해상)이면 fail-closed 로 재동기한다.
+ * - 빈 버퍼는 항등(`endsWith("")`)이라 재동기하지 않는다 — 빈 버퍼의 재동기는 재기준선 갱신
+ *   외에 효과가 없고 그 갱신은 호출부의 else 갈래가 수행한다.
  */
-internal fun requiresResync(before: ImeModelObservation, after: ImeModelObservation): Boolean =
-    before.cursor.paragraphId != after.cursor.paragraphId
+internal fun requiresResync(after: ImeModelObservation, bufferText: String): Boolean {
+    if (bufferText.isEmpty()) return false
+    if (after.windowChars < IME_PRECEDING_TEXT_WINDOW) return true
+    val tail = after.textBeforeCursor ?: return true
+    return !tail.endsWith(bufferText.takeLast(IME_PRECEDING_TEXT_WINDOW))
+}
 
 /**
  * [ImeInputCoordinator.onImeValueChange] 가 실행해야 할 결과를 표현하는 합성 판정.

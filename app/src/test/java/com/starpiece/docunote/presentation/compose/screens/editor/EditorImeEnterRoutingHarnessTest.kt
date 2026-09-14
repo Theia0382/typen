@@ -177,6 +177,7 @@ class EditorImeEnterRoutingHarnessTest : BaseTest() {
             onFinalizeComposing = coordinator::finalizeComposingIfActive,
             onResetBuffer = coordinator::resetBuffer,
             onPageNavigate = {},
+            onClipboardAction = {},
         )
         assertThat(consumed).isTrue()
         assertThat(coordinator.bufferValue.text).isEmpty()
@@ -215,6 +216,7 @@ class EditorImeEnterRoutingHarnessTest : BaseTest() {
         onFinalizeComposing = coordinator::finalizeComposingIfActive,
         onResetBuffer = coordinator::resetBuffer,
         onPageNavigate = {},
+        onClipboardAction = {},
     )
 
     private fun paragraphTexts(): List<String> =

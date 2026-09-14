@@ -99,7 +99,9 @@ sealed interface ExecutionOutcome {
     data class SelectionClamped(val reason: String) : ExecutionOutcome
 
     /**
-     * dispatch 가 모델 / cursor / selection 변경 없이 종료된 케이스 (no-op).
+     * dispatch 가 Document 변경 없이 종료된 케이스 (no-op) — cursor / selection 의 처분은
+     * 명령별로 규정된다(대개 무변동이나, 예외적으로 [EditorCommand.MoveCursor]`(CursorTarget.Coordinate)`
+     * 의 미해상 갈래는 활성 selection 이 있으면 그 selection 을 Document 순서 시작점으로 접는다).
      *
      * 예: [EditorCommand.InsertText] 의 text 가 빈 문자열 / [EditorCommand.Undo] 가 빈 UndoStack
      * 에 호출된 경우.

@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -275,12 +276,17 @@ class EditorEngineImplSelectWordAtTest {
     // T-D7 — CollapseSelection
     // =================================================================================
 
+    /**
+     * forward selection(anchor 이 focus 보다 앞) — 착지는 anchor(Document 순서 시작점)이며
+     * cursor(= focus)와 다르다.
+     */
     @Test
-    fun `CollapseSelection on non-collapsed selection collapses to cursor with Success`() {
+    fun `CollapseSelection on non-collapsed selection collapses to the document-order start with Success`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
         val paragraphId = builder.paragraphIds[0]
         val cursor = Cursor(paragraphId, 5)
         val selection = Selection(Cursor(paragraphId, 0), Cursor(paragraphId, 5))
+        val landing = Cursor(paragraphId, 0)
 
         val result = engine.execute(
             builder.document, cursor, selection, EditorCommand.CollapseSelection
@@ -288,8 +294,98 @@ class EditorEngineImplSelectWordAtTest {
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
         assertSame(builder.document, result.document)
-        assertEquals(cursor, result.cursor)
-        assertEquals(Selection.collapsed(cursor), result.selection)
+        assertEquals(landing, result.cursor)
+        assertEquals(Selection.collapsed(landing), result.selection)
+    }
+
+    /**
+     * backward selection(anchor 이 focus 보다 뒤, 같은 paragraph) — 착지는 여전히 Document
+     * 순서 시작점이지만 이 배치에서는 그것이 focus(= cursor)와 같다. 착지 산식 변경 전후로
+     * 값이 갈리지 않는 무변동 대조군 — RED 가 아니다.
+     */
+    @Test
+    fun `CollapseSelection on backward same-paragraph selection collapses to the document-order start which equals focus`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val paragraphId = builder.paragraphIds[0]
+        val cursor = Cursor(paragraphId, 0)
+        val selection = Selection(anchor = Cursor(paragraphId, 5), focus = Cursor(paragraphId, 0))
+        val landing = Cursor(paragraphId, 0)
+
+        val result = engine.execute(
+            builder.document, cursor, selection, EditorCommand.CollapseSelection
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(landing, result.cursor)
+        assertEquals(Selection.collapsed(landing), result.selection)
+    }
+
+    /**
+     * cross-paragraph forward selection(anchor 이 앞 paragraph, focus 가 뒤 paragraph) —
+     * paragraph index 비교 경로. 착지는 anchor 이며 cursor(= focus, 뒤 paragraph)와 다르다.
+     */
+    @Test
+    fun `CollapseSelection on cross-paragraph forward selection collapses to the earlier paragraph`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("first paragraph", "second paragraph"))
+        val firstParagraphId = builder.paragraphIds[0]
+        val secondParagraphId = builder.paragraphIds[1]
+        val cursor = Cursor(secondParagraphId, 3)
+        val selection = Selection(anchor = Cursor(firstParagraphId, 2), focus = cursor)
+        val landing = Cursor(firstParagraphId, 2)
+
+        val result = engine.execute(
+            builder.document, cursor, selection, EditorCommand.CollapseSelection
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(landing, result.cursor)
+        assertEquals(Selection.collapsed(landing), result.selection)
+    }
+
+    /**
+     * cross-paragraph backward selection(anchor 이 뒤 paragraph, focus 가 앞 paragraph) —
+     * paragraph index 비교 경로의 반대 방향. Document 순서 시작점은 focus(= cursor, 앞
+     * paragraph)와 같다 — anchor 라벨이 아니라 paragraph 순서가 착지를 정한다는 것을
+     * 보여주는 케이스.
+     */
+    @Test
+    fun `CollapseSelection on cross-paragraph backward selection collapses to the earlier paragraph`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("first paragraph", "second paragraph"))
+        val firstParagraphId = builder.paragraphIds[0]
+        val secondParagraphId = builder.paragraphIds[1]
+        val cursor = Cursor(firstParagraphId, 2)
+        val selection = Selection(anchor = Cursor(secondParagraphId, 3), focus = cursor)
+        val landing = Cursor(firstParagraphId, 2)
+
+        val result = engine.execute(
+            builder.document, cursor, selection, EditorCommand.CollapseSelection
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(landing, result.cursor)
+        assertEquals(Selection.collapsed(landing), result.selection)
+    }
+
+    /**
+     * 미해상 끝점 — anchor 의 paragraph 가 Document 의 어느 PermanentPage 에도 없으면
+     * [orderSelectionByDocumentPositionOrNull] 이 null 을 돌려주고
+     * [orderSelectionByDocumentPosition] 은 anchor 우선 fallback 을 쓴다 — 착지는 anchor
+     * 그대로(cursor 인 focus 와 다름).
+     */
+    @Test
+    fun `CollapseSelection on selection with an unresolvable anchor paragraph falls back to anchor`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val unresolvableAnchor = Cursor(ParagraphId.generate(), 4)
+        val cursor = Cursor(builder.paragraphIds[0], 7)
+        val selection = Selection(anchor = unresolvableAnchor, focus = cursor)
+
+        val result = engine.execute(
+            builder.document, cursor, selection, EditorCommand.CollapseSelection
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(unresolvableAnchor, result.cursor)
+        assertEquals(Selection.collapsed(unresolvableAnchor), result.selection)
     }
 
     @Test

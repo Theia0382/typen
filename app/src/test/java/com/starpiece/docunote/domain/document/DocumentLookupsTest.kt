@@ -122,6 +122,36 @@ class DocumentLookupsTest {
         assertThat(result).isNull()
     }
 
+    // === pageNumberOf ===
+
+    @Test
+    fun `pageNumberOf - 첫 페이지는 1`() {
+        assertThat(document.pageNumberOf(firstPermanentPage.id)).isEqualTo(1)
+    }
+
+    @Test
+    fun `pageNumberOf - 중간 EphemeralPage 는 평탄 순서로 2`() {
+        assertThat(document.pageNumberOf(ephemeralPageId)).isEqualTo(2)
+    }
+
+    @Test
+    fun `pageNumberOf - 마지막 페이지는 pages 크기`() {
+        assertThat(document.pageNumberOf(secondPermanentPage.id)).isEqualTo(3)
+    }
+
+    @Test
+    fun `pageNumberOf - Document 안에 없는 PageId 면 null 반환`() {
+        assertThat(document.pageNumberOf(PageId("page-not-in-document"))).isNull()
+    }
+
+    @Test
+    fun `pageNumberOf - internal List 수신자 helper 와 공개 확장이 같은 값을 산출`() {
+        // 같은 Gradle 모듈(app) 테스트 소스셋이라 internal helper 에 직접 접근 가능 — 산식이
+        // 실제로 한 곳(List<Page>.pageNumberOf)에 있음을 등가로 확인(replica 아님).
+        assertThat(document.pages.pageNumberOf(ephemeralPageId))
+            .isEqualTo(document.pageNumberOf(ephemeralPageId))
+    }
+
     // === findParentPermanentPage ===
 
     @Test

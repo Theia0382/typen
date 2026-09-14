@@ -51,6 +51,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.editor.orderSelectionByDocumentPosition
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -305,8 +306,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   [textContextMenuRequest] 가 non-null 이어도 Popup 을 그리지 않는다.
  * @param isTextContextMenuActionEnabled 항목별 실행 가능 여부 술어 — [TextContextMenu] 로 그대로
  *   전달된다. 붙여넣기 가능한 텍스트 클립이 host 에 없을 때(host 술어 판정) 붙여넣기 항목을
- *   흐리게 표시 + tap 무시하는 정책의 근원 술어를 EditorScreen 이 내려보낸다. default 는 전 항목
- *   활성.
+ *   흐리게 표시 + tap 무시하는 정책의 근원 술어를 EditorScreen 이 내려보낸다. 전체 선택 항목은
+ *   `EditorEngine.canSelectPageText` 유래 값으로 같은 처분(흐리게 표시 + tap 무시)을 받는다.
+ *   default 는 전 항목 활성.
  * @param onTextContextMenuAction 텍스트 context menu 활성 항목 tap hub callback (event up, dispatch
  *   직접 호출 금지).
  * @param onTextContextMenuDismiss 텍스트 context menu 닫기 hub callback. 텍스트 메뉴는
@@ -580,15 +582,18 @@ fun EditorCanvas(
     val currentInputMode by rememberUpdatedState(inputMode)
     val currentSelectionFragments by rememberUpdatedState(selectionFragments)
 
-    // 포인터 배치 마크 래핑(D1=B′) — [EditorInputLayer.onTapDispatched] 하향 콜백을 지역
-    //   래핑해 파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtContentPixel` 은
-    //   `MoveCursor(Coordinate)` dispatch 직후 무조건 [onTapDispatched] 를 호출하므로
-    //   (`EditorInputLayer.kt` `awaitEachGesture` tap 분기), 콜백 호출 시점의 VM `cursor.value`
-    //   가 곧 "포인터가 놓은 커서" 다. 커서가 실제로 바뀐 경우만 마크한다 — 같은 자리 재탭은
-    //   마크하지 않는다(추종 억제가 불필요한 프레임까지 확장되지 않도록).
+    // 포인터 배치 마크 래핑 — [EditorInputLayer.onTapDispatched] 하향 콜백을 지역 래핑해
+    //   파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtContentPixel` 은 `MoveCursor` dispatch
+    //   직후 무조건 [onTapDispatched] 를 호출하므로(`EditorInputLayer.kt` `awaitEachGesture` tap
+    //   분기), 콜백 호출 시점의 VM `cursor`/`lastOutcome` 이 곧 이 tap 의 결과다(dispatch 는
+    //   suspend 지점 0 으로 Main.immediate 완주). 커서가 바뀌었고 히트 실패로 인한 접기 착지가
+    //   아닌 경우만 마크한다 — 같은 자리 재탭, 그리고 텍스트로 해상되지 않아 활성 선택을 접기만
+    //   한 tap 은 찍은 지점에 커서를 놓은 것이 아니므로 마크에서 제외한다(추종 억제가 불필요한
+    //   프레임까지 확장되지 않도록, renderer Spec §20.1).
     val onTapDispatchedWithFollowMark: () -> Unit = {
         val after = editorViewModel?.cursor?.value
-        if (after != null && after != currentCursor) {
+        val landedByCollapse = editorViewModel?.lastOutcome?.value?.isMoveCursorCoordinateUnresolvable() == true
+        if (after != null && after != currentCursor && !landedByCollapse) {
             pointerPlacedCursor = after
         }
         onTapDispatched()

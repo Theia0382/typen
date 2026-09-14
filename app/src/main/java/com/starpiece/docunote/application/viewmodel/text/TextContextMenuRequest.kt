@@ -10,9 +10,9 @@ package com.starpiece.docunote.application.viewmodel.text
  */
 sealed interface TextContextMenuRequest {
 
-    /** 비-collapsed 선택 위 메뉴 — 복사 + 붙여넣기 항목을 갖는다. */
+    /** 비-collapsed 선택 위 메뉴 — 잘라내기·복사·붙여넣기·전체 선택·삭제 항목을 갖는다(editor Spec §24.4). */
     data object Selection : TextContextMenuRequest
 
-    /** 영-길이 범위(단어 부재) — caret 위 붙여넣기 전용 메뉴. */
+    /** 영-길이 범위(단어 부재) — caret 위 붙여넣기·전체 선택 메뉴(editor Spec §24.4). */
     data object Caret : TextContextMenuRequest
 }

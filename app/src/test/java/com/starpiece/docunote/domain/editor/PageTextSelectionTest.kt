@@ -1,0 +1,306 @@
+package com.starpiece.docunote.domain.editor
+
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 단위 테스트 — [PageTextSelection] (`anchorPoint` / `rangeOf` / `isFullySelected`,
+ * editor Spec §24.8).
+ *
+ * `rangeOf` 의 끝점 정규형(editor Spec §24.8 끝점 정규형 — 문단 break 제외)과 상한 밖 입력 가드를 ⓐ~ⓜ 케이스로
+ * 실측한다.
+ */
+class PageTextSelectionTest {
+
+    private fun paragraphOf(text: String): Paragraph =
+        Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(), runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat())))
+
+    private fun emptyParagraph(): Paragraph =
+        Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(), runs = emptyList())
+
+    private fun permanentPageOf(paragraphs: List<Paragraph>, childIds: List<PageId> = emptyList()): PermanentPage =
+        PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = paragraphs),
+            ephemeralPageIds = childIds
+        )
+
+    private fun ephemeralPageOf(range: FlowRange, id: PageId = PageId.generate()): EphemeralPage =
+        EphemeralPage(id = id, pageSettings = PageSettings(), overlays = emptyList(), flowRange = range)
+
+    private fun documentOf(vararg pages: Page): Document = Document(id = DocumentId.generate(), pages = pages.toList(), metadata = null)
+
+    // =================================================================================
+    // rangeOf — ⓐ~ⓜ
+    // =================================================================================
+
+    @Test
+    fun `rangeOf a - childless PermanentPage covers whole flow`() {
+        val paragraphs = listOf(paragraphOf("AAA"), paragraphOf("BBB"), paragraphOf("CC"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+
+        val range = PageTextSelection.rangeOf(document, page.id)
+
+        assertEquals(Selection(Cursor(paragraphs[0].id, 0), Cursor(paragraphs[2].id, 2)), range)
+    }
+
+    @Test
+    fun `rangeOf b - first child starting at a paragraph boundary excludes the break`() {
+        val paragraphs = listOf(paragraphOf("AAA"), paragraphOf("BBB"), paragraphOf("CCC"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(2, 0, 3, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        val range = PageTextSelection.rangeOf(document, page.id)
+
+        assertEquals(Selection(Cursor(paragraphs[0].id, 0), Cursor(paragraphs[1].id, 3)), range)
+    }
+
+    @Test
+    fun `rangeOf c - first child starting mid-paragraph keeps the char offset`() {
+        val paragraphs = listOf(paragraphOf("AAA"), paragraphOf("BBBBBBBBBB"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(1, 5, 2, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        val range = PageTextSelection.rangeOf(document, page.id)
+
+        assertEquals(Selection(Cursor(paragraphs[0].id, 0), Cursor(paragraphs[1].id, 5)), range)
+    }
+
+    @Test
+    fun `rangeOf d - EphemeralPage band ending at a paragraph boundary excludes the break`() {
+        val paragraphs = listOf(paragraphOf("A0"), paragraphOf("A1"), paragraphOf("A2"), paragraphOf("A3"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(2, 0, 4, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        val range = PageTextSelection.rangeOf(document, childId)
+
+        assertEquals(Selection(Cursor(paragraphs[2].id, 0), Cursor(paragraphs[3].id, 2)), range)
+    }
+
+    @Test
+    fun `rangeOf e - EphemeralPage band fully inside a single paragraph keeps both offsets`() {
+        val paragraphs = listOf(paragraphOf("X0"), paragraphOf("X1"), paragraphOf("0123456789"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(2, 3, 2, 9), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        val range = PageTextSelection.rangeOf(document, childId)
+
+        assertEquals(Selection(Cursor(paragraphs[2].id, 3), Cursor(paragraphs[2].id, 9)), range)
+    }
+
+    @Test
+    fun `rangeOf f - last band ending at flow end excludes the trailing sentinel`() {
+        val paragraphs = listOf(paragraphOf("P0"), paragraphOf("P1"), paragraphOf("P2"), paragraphOf("P3"), paragraphOf("P4Last"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(3, 0, 5, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        val range = PageTextSelection.rangeOf(document, childId)
+
+        assertEquals(Selection(Cursor(paragraphs[3].id, 0), Cursor(paragraphs[4].id, 6)), range)
+    }
+
+    @Test
+    fun `rangeOf g - lone empty paragraph page has no selectable text`() {
+        val page = permanentPageOf(listOf(emptyParagraph()))
+        val document = documentOf(page)
+
+        assertNull(PageTextSelection.rangeOf(document, page.id))
+    }
+
+    @Test
+    fun `rangeOf h - empty EphemeralPage band has no selectable text`() {
+        val paragraphs = listOf(paragraphOf("A0"), paragraphOf("A1"), paragraphOf("A2"), paragraphOf("A3"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(2, 0, 2, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        assertNull(PageTextSelection.rangeOf(document, childId))
+    }
+
+    @Test
+    fun `rangeOf i - unresolvable pageId returns null`() {
+        val page = permanentPageOf(listOf(paragraphOf("A")))
+        val document = documentOf(page)
+
+        assertNull(PageTextSelection.rangeOf(document, PageId.generate()))
+    }
+
+    @Test
+    fun `rangeOf i2 - orphan EphemeralPage returns null`() {
+        val orphanChild = ephemeralPageOf(FlowRange(0, 0, 1, 0))
+        val page = permanentPageOf(listOf(paragraphOf("A0")))
+        val document = documentOf(page, orphanChild)
+
+        assertNull(PageTextSelection.rangeOf(document, orphanChild.id))
+    }
+
+    @Test
+    fun `rangeOf j - start char offset beyond paragraph length returns null`() {
+        val paragraphs = listOf(paragraphOf("Hi"), paragraphOf("Rest"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(0, 99, 1, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        assertNull(PageTextSelection.rangeOf(document, childId))
+    }
+
+    @Test
+    fun `rangeOf k - first child flowRange starting at the flow head has no selectable text`() {
+        // 부모가 전부 넘쳐 표시 밴드가 빈 PermanentPage — 첫 자식 flowRange 시작이 (0,0).
+        val paragraphs = listOf(paragraphOf("A0"), paragraphOf("A1"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(0, 0, 2, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        assertNull(PageTextSelection.rangeOf(document, page.id))
+    }
+
+    @Test
+    fun `rangeOf l - EphemeralPage band with an out-of-range endParaIndex returns null`() {
+        // I-EP4 위반(endParaIndex 가 owner flow 크기 밖) — 문단 경계형 접기 갈래가 상한 검사
+        // 없이 인덱싱하면 IndexOutOfBoundsException 으로 샌다.
+        val paragraphs = listOf(paragraphOf("A0"), paragraphOf("A1"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(0, 0, paragraphs.size + 2, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        assertNull(PageTextSelection.rangeOf(document, childId))
+    }
+
+    @Test
+    fun `rangeOf m - PermanentPage with first child startParaIndex beyond flow size returns null`() {
+        // I-EP4 위반 — 첫 자식 flowRange.startParaIndex 가 owner flow 크기를 넘는 형상
+        // (세대 발산 · seam mismatch 형상)도 같은 접기 갈래를 거친다.
+        val paragraphs = listOf(paragraphOf("A0"), paragraphOf("A1"))
+        val childId = PageId.generate()
+        val child = ephemeralPageOf(FlowRange(paragraphs.size + 3, 0, paragraphs.size + 3, 0), childId)
+        val page = permanentPageOf(paragraphs, childIds = listOf(childId))
+        val document = documentOf(page, child)
+
+        assertNull(PageTextSelection.rangeOf(document, page.id))
+    }
+
+    // =================================================================================
+    // anchorPoint
+    // =================================================================================
+
+    @Test
+    fun `anchorPoint returns cursor when selection is collapsed`() {
+        val paragraphs = listOf(paragraphOf("Hello"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val cursor = Cursor(paragraphs[0].id, 2)
+
+        val point = PageTextSelection.anchorPoint(document, cursor, Selection.collapsed(cursor))
+
+        assertEquals(cursor, point)
+    }
+
+    @Test
+    fun `anchorPoint returns document-order start for a forward selection`() {
+        val paragraphs = listOf(paragraphOf("Hello"), paragraphOf("World"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val anchor = Cursor(paragraphs[0].id, 1)
+        val focus = Cursor(paragraphs[1].id, 2)
+
+        val point = PageTextSelection.anchorPoint(document, focus, Selection(anchor, focus))
+
+        assertEquals(anchor, point)
+    }
+
+    @Test
+    fun `anchorPoint returns document-order start for a backward selection`() {
+        val paragraphs = listOf(paragraphOf("Hello"), paragraphOf("World"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val anchor = Cursor(paragraphs[1].id, 2)
+        val focus = Cursor(paragraphs[0].id, 1)
+
+        val point = PageTextSelection.anchorPoint(document, anchor, Selection(anchor, focus))
+
+        assertEquals(focus, point)
+    }
+
+    // =================================================================================
+    // isFullySelected
+    // =================================================================================
+
+    @Test
+    fun `isFullySelected is true for a forward selection matching the range`() {
+        val paragraphs = listOf(paragraphOf("Hello"), paragraphOf("World"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val range = PageTextSelection.rangeOf(document, page.id)!!
+
+        assertTrue(PageTextSelection.isFullySelected(document, range, range))
+    }
+
+    @Test
+    fun `isFullySelected is true for a backward selection matching the range`() {
+        val paragraphs = listOf(paragraphOf("Hello"), paragraphOf("World"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val range = PageTextSelection.rangeOf(document, page.id)!!
+        val backward = Selection(anchor = range.focus, focus = range.anchor)
+
+        assertTrue(PageTextSelection.isFullySelected(document, backward, range))
+    }
+
+    @Test
+    fun `isFullySelected is false for a partial selection`() {
+        val paragraphs = listOf(paragraphOf("Hello"), paragraphOf("World"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val range = PageTextSelection.rangeOf(document, page.id)!!
+        val partial = Selection(anchor = range.anchor, focus = Cursor(paragraphs[0].id, 2))
+
+        assertFalse(PageTextSelection.isFullySelected(document, partial, range))
+    }
+
+    @Test
+    fun `isFullySelected is false for a collapsed selection`() {
+        val paragraphs = listOf(paragraphOf("Hello"), paragraphOf("World"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val range = PageTextSelection.rangeOf(document, page.id)!!
+        val collapsed = Selection.collapsed(range.anchor)
+
+        assertFalse(PageTextSelection.isFullySelected(document, collapsed, range))
+    }
+}

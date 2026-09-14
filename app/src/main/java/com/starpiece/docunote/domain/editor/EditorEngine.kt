@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *
  * 본 인터페이스는 [EditorCommand] 의 dispatch / Undo / Redo, cursor / selection 의 화면 좌표
  * query / Hit Test 매핑, 선택 텍스트 추출 질의, 재-layout 채택 시 협력자([LayoutEngine]) 참조
- * 재바인딩의 8 메서드를 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] / [Selection]
+ * 재바인딩을 정의합니다. 모든 mutation 결과는 새 [Document] / [Cursor] / [Selection]
  * 인스턴스로 반환됩니다 (immutable copy 패턴).
  *
  * # 단일 transaction 정책
@@ -143,6 +143,9 @@ interface EditorEngine {
      * paragraph / charOffset 이 현재 [Document] 의 layout 안에서 매핑 불가능한 경우 null 을
      * 반환합니다 (예: 직전 mutation 이후 LayoutEngine 호출 누락 / paragraph 가 Document 에서
      * 제거됨).
+     *
+     * 현재 프로덕션 호출부는 없다 — [LayoutEngine] 재바인딩·caret 해상 계약의 관측 표면으로
+     * 존치하며, 재바인딩 가드 테스트가 이 계약의 소비자다.
      *
      * @param document 현재 [Document] 인스턴스.
      * @param cursor 화면 좌표 query 대상 [Cursor].
@@ -294,4 +297,23 @@ interface EditorEngine {
      * @param layoutEngine 새로 채택된 [LayoutEngine] 인스턴스.
      */
     fun rebindLayoutEngine(layoutEngine: LayoutEngine)
+
+    /**
+     * 표시 페이지 텍스트 전체 선택 가능 여부 — [EditorCommand.SelectPageText] 의 no-op 판정과
+     * 여집합인 활성 술어 단일 정의.
+     *
+     * [document] / [cursor] / [selection] 으로부터 대상 표시 페이지의 문자 범위를 산출해,
+     * 그 범위가 존재하고 아직 전부 선택돼 있지 않으면 true 를 반환합니다.
+     *
+     * default implementation 은 false — 기존 fake / mockk 테스트 호환 ([canUndo] / [canRedo] 와
+     * 같은 근거).
+     */
+    fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean = false
+
+    /**
+     * 선택 인지 표시 페이지 — collapsed selection 이면 커서, 아니면 Document 순서 시작점
+     * (선택 anchor) 을 대상으로 해상한다(editor Spec §24.8). default null 은 fake 호환(해상
+     * 실패 취급, 참고: editor Spec §8.7.1).
+     */
+    fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? = null
 }

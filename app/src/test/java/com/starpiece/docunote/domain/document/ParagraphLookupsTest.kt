@@ -328,4 +328,77 @@ class ParagraphLookupsTest {
 
         assertEquals("", paragraph.plainText())
     }
+
+    // =================================================================================
+    // T41 — findRunIndexAtOffset 계약(경계 정책의 유일 정의처) 과 findRunAtOffset 등가(ADR-0095, editor Spec §20.6)
+    // =================================================================================
+
+    @Test
+    fun `T41 - 빈 runs — findRunIndexAtOffset null 반환`() {
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = emptyList()
+        )
+
+        assertNull(paragraph.findRunIndexAtOffset(0))
+        assertNull(paragraph.findRunIndexAtOffset(5))
+    }
+
+    @Test
+    fun `T41 - charOffset 0 — 첫 Run 의 index 0 반환`() {
+        val paragraph = createParagraph("AB", "CD")
+
+        assertEquals(0, paragraph.findRunIndexAtOffset(0))
+    }
+
+    @Test
+    fun `T41 - Run 경계(2 Run) — 직전 Run 의 index 반환`() {
+        // Run0 "AB" (0..2), Run1 "CD" (2..4) — charOffset=2 는 경계.
+        val paragraph = createParagraph("AB", "CD")
+
+        assertEquals("boundary must land on the preceding Run's index", 0, paragraph.findRunIndexAtOffset(2))
+    }
+
+    @Test
+    fun `T41 - Run 경계(3 Run 중간) — 직전 Run 의 index 반환`() {
+        // Run0 "AB" (0..2), Run1 "CD" (2..4), Run2 "EF" (4..6) — charOffset=4 는 Run1/Run2 경계.
+        val paragraph = createParagraph("AB", "CD", "EF")
+
+        assertEquals("middle boundary must land on the preceding (index 1) Run", 1, paragraph.findRunIndexAtOffset(4))
+    }
+
+    @Test
+    fun `T41 - charOffset 길이 초과 — 마지막 Run 의 index(lastIndex) 반환`() {
+        val paragraph = createParagraph("AB", "CD")
+
+        assertEquals(paragraph.runs.lastIndex, paragraph.findRunIndexAtOffset(999))
+    }
+
+    @Test
+    fun `T41 - findRunAtOffset 은 모든 offset 에서 findRunIndexAtOffset 이 가리키는 Run 과 같다`() {
+        val paragraph = createParagraph("AB", "CD", "EF")
+
+        for (offset in 0..paragraph.plainText().length + 3) {
+            val index = paragraph.findRunIndexAtOffset(offset)
+            val byIndex = index?.let { paragraph.runs[it] }
+            assertSame(
+                "findRunAtOffset($offset) must equal runs[findRunIndexAtOffset($offset)]",
+                byIndex,
+                paragraph.findRunAtOffset(offset)
+            )
+        }
+    }
+
+    @Test
+    fun `T41 - 빈 runs — findRunAtOffset 도 null`() {
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = emptyList()
+        )
+
+        assertEquals(paragraph.findRunIndexAtOffset(0), null)
+        assertNull(paragraph.findRunAtOffset(0))
+    }
 }

@@ -184,23 +184,58 @@ class ImeBufferGuardsTest {
     }
 
     // ================================================================================
-    // RQ-1~2 — requiresResync
+    // RQ-1'~7 — requiresResync(전면 치환 — 버퍼↔모델 tail 정합, ADR-0092)
     // ================================================================================
 
     @Test
-    fun `RQ-1 - 같은 문단이면 재동기 불필요`() {
-        val before = ImeModelObservation(Cursor(p1, 3), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+    fun `RQ-1' - 버퍼가 모델 tail 의 접미면 재동기 불필요`() {
         val after = ImeModelObservation(Cursor(p1, 4), 2L, "abcd", IME_PRECEDING_TEXT_WINDOW)
 
-        assertThat(requiresResync(before, after)).isFalse()
+        assertThat(requiresResync(after, bufferText = "abcd")).isFalse()
     }
 
     @Test
-    fun `RQ-2 - 다른 문단으로 넘어가면 재동기 필요`() {
-        val before = ImeModelObservation(Cursor(p1, 5), 1L, "안녕하세요", IME_PRECEDING_TEXT_WINDOW)
+    fun `RQ-2' - 개행으로 새 문단이 열려 tail 이 버퍼 접미를 벗어나면 재동기 필요`() {
         val after = ImeModelObservation(Cursor(p2, 0), 2L, "", IME_PRECEDING_TEXT_WINDOW)
 
-        assertThat(requiresResync(before, after)).isTrue()
+        assertThat(requiresResync(after, bufferText = "안녕하세요\n")).isTrue()
+    }
+
+    @Test
+    fun `RQ-3 - textBeforeCursor 가 null(커서 미해상)이면 재동기 필요`() {
+        val after = ImeModelObservation(Cursor(p1, 0), 1L, null, IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(requiresResync(after, bufferText = "가")).isTrue()
+    }
+
+    @Test
+    fun `RQ-4 - 빈 버퍼는 재동기 불필요(항등)`() {
+        val after = ImeModelObservation(Cursor(p1, 0), 1L, null, IME_PRECEDING_TEXT_WINDOW - 1)
+
+        assertThat(requiresResync(after, bufferText = "")).isFalse()
+    }
+
+    @Test
+    fun `RQ-5 - 65자 버퍼가 64자 창 tail 과 정합(창 정규화)이면 재동기 불필요`() {
+        val tail = "b".repeat(IME_PRECEDING_TEXT_WINDOW)
+        val buffer = "a" + tail
+        val after = ImeModelObservation(Cursor(p1, buffer.length), 1L, tail, IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(requiresResync(after, bufferText = buffer)).isFalse()
+    }
+
+    @Test
+    fun `RQ-6 - 우연한 접미 일치는 재동기 생략(수용 잔여)`() {
+        val after = ImeModelObservation(Cursor(p1, 3), 2L, "가나다", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(requiresResync(after, bufferText = "다")).isFalse()
+    }
+
+    @Test
+    fun `RQ-7 - 조회 창 자체가 상한 미만이면 재동기 필요`() {
+        val after = ImeModelObservation(Cursor(p1, 3), 1L, "abc", windowChars = 0)
+
+        assertThat(requiresResync(after, bufferText = "가")).isTrue()
     }
 
     // ================================================================================

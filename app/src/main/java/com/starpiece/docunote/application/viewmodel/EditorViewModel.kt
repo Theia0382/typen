@@ -10,9 +10,8 @@ import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
-import com.starpiece.docunote.domain.document.findParagraph
-import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.isPageContentEmpty
+import com.starpiece.docunote.domain.document.pageNumberOf
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
@@ -26,12 +25,13 @@ import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
-import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.SelectionFormat
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -67,8 +67,8 @@ data class CurrentPageSettings(
  * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
  * [EditorResult] 로부터 6 개 [StateFlow] 를 갱신하고, [EditorEngine] 의 UndoStack 가용 상태를
  * [canUndo] / [canRedo] 2 개 [StateFlow] 로 재-sampling 합니다. 이 8종 위에서 [document] /
- * [cursor] 로부터 산출되는 파생 [StateFlow] 3종은 별도입니다 ([canDeleteCurrentPage] 는 [document]
- * 단독 map, 아래 "11 StateFlow" 절). Compose Canvas 는 본 [StateFlow] 를 `collectAsState()` 로
+ * [cursor] 로부터 산출되는 파생 [StateFlow] 4종은 별도입니다 ([canDeleteCurrentPage] 는 [document]
+ * 단독 map, 아래 "12 StateFlow" 절). Compose Canvas 는 본 [StateFlow] 를 `collectAsState()` 로
  * 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition 됩니다.
  *
  * # 단일 ViewModel
@@ -78,11 +78,11 @@ data class CurrentPageSettings(
  * 일원화한다. 외부 문서 install 진입점은 [installDocument] (멱등 가드) 이며
  * [setDocument] 는 그 위임 대상이다.
  *
- * # 11 [StateFlow]
+ * # 12 [StateFlow]
  *
  * base 8종([document]~[canRedo]) 은 [EditorResult] 반영·UndoStack sampling 대상이고, 파생
- * 3종([canDeleteCurrentPage]~[currentPageSettings]) 은 [document] / [cursor] 위에서 산출되는
- * 읽기 전용 판정·표시값이다 ([canDeleteCurrentPage] 는 [document] 단독 map, 나머지 2종은
+ * 4종([canDeleteCurrentPage]~[deleteTargetPageNumber]) 은 [document] / [cursor] 위에서 산출되는
+ * 읽기 전용 판정·표시값이다 ([canDeleteCurrentPage] 는 [document] 단독 map, 나머지 3종은
  * [combine]).
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
@@ -94,9 +94,14 @@ data class CurrentPageSettings(
  * 7. [canUndo] — Undo 가능 여부 ([EditorEngine] UndoStack 가용 상태 sampling, UI 버튼 source)
  * 8. [canRedo] — Redo 가능 여부 ([EditorEngine] RedoStack 가용 상태 sampling, UI 버튼 source)
  * 9. [canDeleteCurrentPage] — [document] 파생, 페이지 삭제 버튼 enabled
- * 10. [isCurrentPageContentEmpty] — [document] / [cursor] 파생, 삭제 확인 다이얼로그 게이팅
+ * 10. [isCurrentPageContentEmpty] — [document] / [cursor] / [selection] 파생, 삭제 확인 다이얼로그 게이팅
  * 11. [currentPageSettings] — [document] / [cursor] 파생, 커서 소유 PermanentPage 의
  *    [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base · 여백 프리셋 재-seed 의 SSoT)
+ * 12. [deleteTargetPageNumber] — [document] / [cursor] / [selection] 파생, 삭제 확인 문면에
+ *    실을 대상 페이지의 1-based 평탄 번호(nullable)
+ *
+ * 위 12 종과 별도로 [selectedText] / [canSelectPageText] 는 [StateFlow] 가 아닌 읽기 전용
+ * pull 질의다 — 값이 필요한 프레임에서만 즉시 재계산하며 상태를 갱신하지 않는다.
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
  *
@@ -459,25 +464,24 @@ class EditorViewModel(
  * [isCurrentPageContentEmpty] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를
  * 공유한다.
  *
- * 본 ViewModel 의 몫은 **표시 페이지 해상**뿐이다 —
- * [EditorEngine.queryCaretScreenPosition] 의 `CaretPosition.pageId`
- * (`EditorCommand.DeletePage` 의 대상 해상과 동일 권위, ADR-0031 / editor Spec §8.7)로
- * 표시 페이지를 얻고, "파괴될 콘텐츠가 있는가" 라는 술어 자체는 도메인 단일 정의
- * [com.starpiece.docunote.domain.document.isPageContentEmpty] 에 위임한다 (판정 규칙은 그
- * KDoc 이 소유 — `canDeletePage()` 위임과 동형).
+ * 본 ViewModel 의 몫은 **선택 인지 표시 페이지 해상**뿐이다 —
+ * [EditorEngine.resolveDisplayPageId] 로 표시 페이지를 얻는 합성 지점이며(editor Spec §24.8,
+ * 참고: ADR-0031 / editor Spec §8.7·§8.7.1), "파괴될 콘텐츠가 있는가" 라는 술어 자체는
+ * 도메인 단일 정의 [com.starpiece.docunote.domain.document.isPageContentEmpty] 에 위임한다
+ * (판정 규칙은 그 KDoc 이 소유 — `canDeletePage()` 위임과 동형).
  *
  * 표시 페이지 해상 자체가 실패하면(orphan 등 이상 경로) 콘텐츠가 있는 것으로(false)
  * 보수적으로 판정한다 — 파괴 연산 UX 안전망의 기본값이며, 도메인 술어가 미존재 pageId 에
  * 대해 false 를 반환하는 것과 같은 방향이다.
  */
- private fun computeIsCurrentPageContentEmpty(doc: Document, cur: Cursor): Boolean {
- val displayPageId = editorEngine.queryCaretScreenPosition(doc, cur)?.pageId ?: return false
+ private fun computeIsCurrentPageContentEmpty(doc: Document, cur: Cursor, sel: Selection): Boolean {
+ val displayPageId = editorEngine.resolveDisplayPageId(doc, cur, sel) ?: return false
  return doc.isPageContentEmpty(displayPageId)
  }
 
  /**
- * 커서의 표시 페이지에 삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays)가 없는지 —
- * 페이지 삭제 확인 다이얼로그 게이팅 상태 (UDQ-2=C 조건부 확인).
+ * 선택 인지 표시 페이지에 삭제 시 파괴될 콘텐츠(표시 텍스트 또는 overlays)가 없는지 —
+ * 페이지 삭제 확인 다이얼로그 게이팅 상태.
  *
  * true 면 "빈 페이지" 로 판정되어 확인 다이얼로그 없이 [deleteCurrentPage] 를 즉시
  * 호출할 수 있고, false 면 파괴될 콘텐츠가 있어 확인 다이얼로그를 거쳐야 한다. 다이얼로그
@@ -487,11 +491,31 @@ class EditorViewModel(
  * @see deleteCurrentPage
  */
  val isCurrentPageContentEmpty: StateFlow<Boolean> =
- combine(document, cursor, ::computeIsCurrentPageContentEmpty)
+ combine(document, cursor, selection, ::computeIsCurrentPageContentEmpty)
  .stateIn(
  viewModelScope,
  SharingStarted.Eagerly,
- computeIsCurrentPageContentEmpty(initialDocument, initialCursor)
+ computeIsCurrentPageContentEmpty(initialDocument, initialCursor, initialSelection)
+ )
+
+ /** [deleteTargetPageNumber] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다. */
+ private fun computeDeleteTargetPageNumber(doc: Document, cur: Cursor, sel: Selection): Int? =
+ editorEngine.resolveDisplayPageId(doc, cur, sel)?.let(doc::pageNumberOf)
+
+ /**
+ * 삭제 확인 문면에 실을 대상 페이지의 1-based 평탄 번호 — [isCurrentPageContentEmpty] 와 같은
+ * 선택 인지 해상 질의([EditorEngine.resolveDisplayPageId])가 산출한 PageId 의 사상이다(대상
+ * 재해상 아님). 해상 실패·미존재면 `null` — 화면은 번호 없는 문면으로
+ * 낙하한다(참고: editor Spec §8.7.7).
+ *
+ * @see isCurrentPageContentEmpty
+ */
+ val deleteTargetPageNumber: StateFlow<Int?> =
+ combine(document, cursor, selection, ::computeDeleteTargetPageNumber)
+ .stateIn(
+ viewModelScope,
+ SharingStarted.Eagerly,
+ computeDeleteTargetPageNumber(initialDocument, initialCursor, initialSelection)
  )
 
  // ========================================
@@ -686,12 +710,12 @@ class EditorViewModel(
  * - [EditorCommand.InsertText] 이고 [pendingFormat] 이 non-null 이면 [consumePendingFormat]
  *   으로 [TextFormat] 변환 + [EditorCommand.InsertText.overrideFormat] 설정. 변환 후
  *   [_pendingFormat] 은 null 해제 (1회 소비 보장).
- * - [EditorCommand.MoveCursor] 의 target 이 [CursorTarget.Direction] 이고 방향이
- *   [MoveDirection.Up] / [MoveDirection.Down] 이며 [verticalGoal] 이 (document 인스턴스
- *   `===`, cursor 값 `==`) 쌍으로 현재 상태와 일치하면, 그 슬롯의 goal X 를
- *   [CursorTarget.Direction.goalXInContent] 로 주입. 쌍이 불일치하거나 슬롯이 없으면
- *   command 를 재작성하지 않는다 — 엔진이 현재 caret 위치의 X 를 새로 캡처한다.
- *   [EditorCommand.ExtendSelection] 은 주입 대상이 아니다(프로덕션 dispatch 지점 0).
+ * - [EditorCommand.MoveCursor] 또는 [EditorCommand.ExtendSelection] 의 target 이
+ *   [CursorTarget.Direction] 이고 방향이 [MoveDirection.Up] / [MoveDirection.Down] 이며
+ *   [verticalGoal] 이 (document 인스턴스 `===`, cursor 값 `==`) 쌍으로 현재 상태와 일치하면,
+ *   [injectGoalX] 가 그 슬롯의 goal X 를 [CursorTarget.Direction.goalXInContent] 로
+ *   주입하며 명령 종류를 보존한다. 쌍이 불일치하거나 슬롯이 없거나 target 이 수직 방향이
+ *   아니면 command 를 재작성하지 않는다 — 엔진이 현재 caret 위치의 X 를 새로 캡처한다.
  *
  * **Phase 3**: [EditorEngine.execute] 호출 — 4-step atomic transaction.
  *
@@ -735,22 +759,13 @@ class EditorViewModel(
  command
  }
 
- // Phase 2b: MoveCursor(Up/Down) 에 유효 goal X 주입 — (document, cursor) 쌍 결합.
- // granularity 는 여기서 게이트하지 않는다 — Line 이외 granularity 에도 주입되지만
+ // Phase 2b: MoveCursor/ExtendSelection(Up/Down) 에 유효 goal X 주입 — (document, cursor)
+ // 쌍 결합. granularity 는 여기서 게이트하지 않는다 — Line 이외 granularity 에도 주입되지만
  // EditorEngine 이 그 값을 사용하지 않으므로 무해하다.
  val validGoalX: Long? = verticalGoal
  ?.takeIf { it.document === _document.value && it.cursor == _cursor.value }
  ?.goalXInContent
- val directionTarget = (pendingFormatApplied as? EditorCommand.MoveCursor)?.target as? CursorTarget.Direction
- val effectiveCommand = if (
- validGoalX != null &&
- directionTarget != null &&
- (directionTarget.direction == MoveDirection.Up || directionTarget.direction == MoveDirection.Down)
- ) {
- EditorCommand.MoveCursor(directionTarget.copy(goalXInContent = validGoalX))
- } else {
- pendingFormatApplied
- }
+ val effectiveCommand = validGoalX?.let { injectGoalX(pendingFormatApplied, it) } ?: pendingFormatApplied
 
  // Phase 3: EditorEngine 실행.
  val result: EditorResult = editorEngine.execute(
@@ -900,8 +915,8 @@ class EditorViewModel(
  * [EditorEngine.rebindLayoutEngine] 호출이 [setDocument] 보다 **먼저** 온다 — 순서를
  * 바꿀 수 없는 구조로 고정한다. `setDocument` 의 `_document.value` 갱신은
  * `isCurrentPageContentEmpty` 의 `combine` 수집(`viewModelScope`, `Main.immediate`)을 같은
- * 스레드에서 재개시킬 수 있어, 그 수집이 재개하는 동안 `queryCaretScreenPosition(신문서,
- * 커서)` 가 설치 도중 실행된다. 재바인딩이 먼저면 그 질의는 신세대 엔진 × 신세대 각인
+ * 스레드에서 재개시킬 수 있어, 그 수집이 재개하는 동안 `resolveDisplayPageId(신문서,
+ * 커서, 선택)` 가 설치 도중 실행된다. 재바인딩이 먼저면 그 질의는 신세대 엔진 × 신세대 각인
  * 문서로 자기정합이고, 뒤면 구세대 엔진이 신세대 각인 문서를 한 번 보게 된다(격자가 발산한
  * 상태라면 좌표 해상이 실패해 `EMPTY` fail-loud 에 도달할 수 있다).
  *
@@ -940,13 +955,27 @@ class EditorViewModel(
  /**
  * 현재 [selection] 이 가리키는 텍스트를 평문으로 추출 — 복사 액션의 소스.
  *
- * 읽기 전용 질의다 ([computeIsCurrentPageContentEmpty] 가 [EditorEngine.queryCaretScreenPosition]
- * 을 부르는 것과 같은 급 — Document/Cursor/Selection 어느 것도 갱신하지 않는다).
+ * 읽기 전용 질의다 ([computeIsCurrentPageContentEmpty] 가 [EditorEngine.resolveDisplayPageId]
+ * 를 부르는 것과 같은 급 — Document/Cursor/Selection 어느 것도 갱신하지 않는다).
  * `selection.isCollapsed` 면 빈 문자열.
  *
  * editor Spec §13.5(Inbound) / §24.2(선택 텍스트 추출).
  */
  fun selectedText(): String = editorEngine.extractSelectedText(_document.value, _selection.value)
+
+ /**
+ * 현재 [document] / [cursor] / [selection] 에서 [EditorCommand.SelectPageText] 가
+ * 유효한지 — 메뉴 "전체 선택" 항목 활성 여부의 SSoT.
+ *
+ * [selectedText] 와 동형인 읽기 전용 pull 질의다 ([EditorEngine.canSelectPageText] 위임,
+ * StateFlow 어느 것도 갱신하지 않는다). 값이 필요한 시점은 메뉴 표출 프레임뿐이라 별도
+ * eager 파생 [StateFlow] 를 두지 않는다 — 정의는 [EditorEngine.canSelectPageText] 단일
+ * 진실 공급원을 그대로 재사용한다.
+ *
+ * editor Spec §13.5(Inbound).
+ */
+ fun canSelectPageText(): Boolean =
+ editorEngine.canSelectPageText(_document.value, _cursor.value, _selection.value)
 
  /**
  * Caret 1회성 신호를 닫고, 비-collapsed 선택이면 collapse 한다.
@@ -1007,9 +1036,11 @@ class EditorViewModel(
  *
  * # 대상 해상은 엔진 소유
  *
- * 본 헬퍼는 대상을 해상하지 않는다 — 커서의 실제 표시 페이지 산출과 D1 (a)~(d) 의미론
- * 전체는 `EditorEngineImpl.executeDeletePage` 단일 소유다 (editor Spec §8.7). 무인자
- * dispatch 는 실행 시점 재해상을 보장해 stale 대상으로 인한 무음 오삭제 창을 원천 차단한다.
+ * 본 헬퍼는 대상을 해상하지 않는다 — 대상은 선택 인지 표시 페이지다: collapsed 면 커서,
+ * 아니면 Document 순서 시작점(선택 anchor). 그 해상과 대상 타입(PermanentPage /
+ * EphemeralPage)별 삭제 의미론 전체는 `EditorEngineImpl.executeDeletePage` 단일 소유다
+ * (참고: editor Spec §8.7). 무인자 dispatch 는 실행 시점 재해상을 보장해 stale 대상으로
+ * 인한 무음 오삭제 창을 원천 차단한다.
  *
  * # 확인 다이얼로그 게이팅과의 관계
  *
@@ -1073,24 +1104,23 @@ class EditorViewModel(
  }
 
  /**
- * [pendingFormat] 소비 — cursor 위치의 base format 에 pending patch 를 적용하여
- * [TextFormat] 반환.
+ * [pendingFormat] 소비 — 삽입 base format 에 pending patch 를 적용하여 [TextFormat] 반환.
  *
  * # 알고리즘
  *
  * 1. [_pendingFormat] 에서 현재 [TextFormatPatch] 추출 (null 이면 [TextFormat.DOCUMENT_DEFAULT] 반환).
  * 2. [_pendingFormat] 을 null 해제 (1회 소비 보장).
- * 3. cursor 위치의 Run.format 을 base format 으로 결정:
- *    - [com.starpiece.docunote.domain.document.findParagraph] 로 paragraph 검색.
- *    - [com.starpiece.docunote.domain.document.findRunAtOffset] 로 charOffset 위치의 Run 검색.
- *    - paragraph 또는 Run 이 없으면 [TextFormat.DOCUMENT_DEFAULT].
+ * 3. [SelectionFormat.insertionBase] 로 base format 결정 (collapsed 갈래까지 흡수하는 단일
+ *    질의 — paragraph/Run 미해상이면 `null` → [TextFormat.DOCUMENT_DEFAULT] 폴백).
  * 4. [TextFormatPatch.applyTo] 로 base format 에 patch overlay → 완전한 [TextFormat] 반환.
  *
  * # DRY
  *
- * [com.starpiece.docunote.domain.document.findRunAtOffset] (Domain Layer SSoT 유틸리티) 와
- * [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application Layer 에서
- * 로직 중복을 제거합니다.
+ * [SelectionFormat.insertionBase] (Domain Layer SSoT — 선택 대체 프롤로그의 삽입 base 산식과
+ * 공유) 와 [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application
+ * Layer 에서 로직 중복을 제거합니다. `pendingFormat` 은 collapsed selection 에서만
+ * 프로덕션 경로로 소비되지만, 질의 자체는 비-collapsed 갈래도 값을 정의합니다
+ * (참고: editor Spec §4.3.3.3 상 도달 불가한 방어 코드).
  *
  * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 [TextFormat.DOCUMENT_DEFAULT].
  */
@@ -1098,15 +1128,7 @@ class EditorViewModel(
  val patch = _pendingFormat.value ?: return TextFormat.DOCUMENT_DEFAULT
  _pendingFormat.value = null
 
- val document = _document.value
- val cursor = _cursor.value
- val paragraph = document.findParagraph(cursor.paragraphId)
- val baseFormat = if (paragraph != null) {
- paragraph.findRunAtOffset(cursor.charOffset)?.format ?: TextFormat.DOCUMENT_DEFAULT
- } else {
- TextFormat.DOCUMENT_DEFAULT
- }
-
+ val baseFormat = SelectionFormat.insertionBase(_document.value, _selection.value) ?: TextFormat.DOCUMENT_DEFAULT
  return patch.applyTo(baseFormat)
  }
 
@@ -1308,16 +1330,15 @@ class EditorViewModel(
  * 매핑되지 않아 [ExecutionOutcome.NoOp] 로 귀결된 경우만 골라 관측성 채록.
  *
  * NoOp 전반을 채록 대상으로 넓히면 고빈도(빈 InsertText / 빈 UndoStack 등)로 노이즈가
- * 커지므로, [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 정확히 일치하는 reason 한 갈래만
- * 채록한다 — 같은 [EditorCommand.MoveCursor] 라도 `CursorTarget.Direction` 의 미지원 조합
- * (Word/Paragraph/Page granularity 등) NoOp 은 방향키 조작마다 반복 발생할 수 있어
- * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] 이라는 다른 reason 문자열을 쓰고, 본 함수는 그
- * 갈래를 채록하지 않는다. 탭은 됐는데 커서가 배치되지 않는 회귀를 logcat 만으로 판별하기
- * 위한 채록이다.
+ * 커지므로, [isMoveCursorCoordinateUnresolvable] 로 판별되는 한 갈래만 채록한다 — 같은
+ * [EditorCommand.MoveCursor] 라도 `CursorTarget.Direction` 의 미지원 조합(Word/Paragraph/Page
+ * granularity 등) NoOp 은 방향키 조작마다 반복 발생할 수 있어 [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON]
+ * 이라는 다른 reason 문자열을 쓰고, 본 함수는 그 갈래를 채록하지 않는다. 이 NoOp 은 활성
+ * selection 이 있으면 cursor 를 그 시작점으로 옮긴다(채록 라벨은 불변) — 탭은 됐는데 커서가
+ * 찍은 지점에 배치되지 않는 회귀를 logcat 만으로 판별하기 위한 채록이다.
  */
  private fun logMoveCursorCoordinateUnresolvableIfAny(outcome: ExecutionOutcome) {
- val noOp = outcome as? ExecutionOutcome.NoOp ?: return
- if (noOp.reason != MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON) return
+ if (!outcome.isMoveCursorCoordinateUnresolvable()) return
  logger.info(TAG, "MoveCursor(Coordinate) unresolvable — tap landed outside resolvable content")
  }
 
@@ -1330,8 +1351,8 @@ class EditorViewModel(
  * 도 함께 걸리기 때문에, 라벨 자체에 "IME" 를 못박으면 그 실패들까지 IME 스큐로 오진하게
  * 된다.
  *
- * 아래 두 reason 은 고빈도로 반복 발생해 신호 대 잡음비를 해치므로 채록에서 제외한다:
- * - [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] — [logMoveCursorCoordinateUnresolvableIfAny]
+ * 아래는 고빈도로 반복 발생해 신호 대 잡음비를 해치므로 채록에서 제외한다:
+ * - [isMoveCursorCoordinateUnresolvable] 로 판별되는 갈래 — [logMoveCursorCoordinateUnresolvableIfAny]
  *   가 이미 info 로 담당한다 (갈래 분리, 이중 채록 방지).
  * - [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] — 방향키(`CursorTarget.Direction`)의 미지원
  *   조합 NoOp 은 방향키를 누르고 있는 동안 반복 조작마다 발생해 고빈도다.
@@ -1344,9 +1365,31 @@ class EditorViewModel(
  is ExecutionOutcome.NoOp -> outcome.reason
  else -> return
  }
- if (reason == MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON) return
+ if (outcome.isMoveCursorCoordinateUnresolvable()) return
  if (reason == MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON) return
  if (reason == INSERT_TEXT_EMPTY_REASON) return
  logger.debug(TAG, "Model no-op: reason=$reason")
  }
+}
+
+/** [CursorTarget.Direction] 이 수직 이동(위/아래)인지 — [EditorViewModel.dispatch] Phase 2b 판정식. */
+private fun CursorTarget.Direction.isVerticalMove(): Boolean =
+ direction == MoveDirection.Up || direction == MoveDirection.Down
+
+/**
+ * 순수 함수 — 수직 [CursorTarget.Direction] 을 실은 [EditorCommand.MoveCursor] /
+ * [EditorCommand.ExtendSelection] 에만 [goalX] 를 주입하고 명령 종류를 보존한다. 그 외
+ * command 는 항등(같은 인스턴스 그대로 반환).
+ *
+ * [EditorViewModel.dispatch] Phase 2b 가 `verticalGoal` 슬롯이 유효할 때만 호출한다 —
+ * goal X 없음/무효 슬롯 경로는 이 함수를 거치지 않는다.
+ */
+internal fun injectGoalX(command: EditorCommand, goalX: Long): EditorCommand = when (command) {
+ is EditorCommand.MoveCursor ->
+ (command.target as? CursorTarget.Direction)?.takeIf { it.isVerticalMove() }
+ ?.let { EditorCommand.MoveCursor(it.copy(goalXInContent = goalX)) } ?: command
+ is EditorCommand.ExtendSelection ->
+ (command.target as? CursorTarget.Direction)?.takeIf { it.isVerticalMove() }
+ ?.let { EditorCommand.ExtendSelection(it.copy(goalXInContent = goalX)) } ?: command
+ else -> command
 }

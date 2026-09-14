@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.findPreviousNonEmptyFlowPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
+import com.starpiece.docunote.domain.document.findRunIndexAtOffset
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -56,6 +57,15 @@ import com.starpiece.docunote.domain.layout.model.VerticalDirection
 const val MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON = "MoveCursor Coordinate target unresolvable"
 
 /**
+ * [EditorCommand.MoveCursor]`(CursorTarget.Coordinate)` 가 히트 실패로 NoOp 종료됐는지의 단일
+ * 술어 — reason 문자열 비교의 유일 지점. 이 술어가 true 인 [ExecutionOutcome.NoOp] 은 착지가
+ * 찍은 지점이 아니므로(활성 selection 이 있었다면 Document 순서 시작점으로 접힌 결과다) 포인터
+ * 배치 판별의 신호원으로 쓰인다.
+ */
+fun ExecutionOutcome.isMoveCursorCoordinateUnresolvable(): Boolean =
+    this is ExecutionOutcome.NoOp && reason == MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+
+/**
  * [EditorCommand.MoveCursor] 의 Coordinate 이외 갈래([CursorTarget.Direction] 등)에서 target 이
  * 매핑되지 않을 때 [ExecutionOutcome.NoOp.reason] 에 실리는 리터럴.
  *
@@ -88,6 +98,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * spec §4 (사용자 입력 → 모델 변경 명령):
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
  *   - §4.2 [executeDeleteBackward] / [executeDeleteForward] — Backspace / Delete (I-FP5 강제).
+ *   - editor Spec §4.2.4 [executeDeleteSelection] — 선택 범위 삭제 (잘라내기 · 선택 위 입력 대체 공용 코어).
  *   - §4.3.2 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
  *   - §4.3.1 [executeApplyParagraphFormat] — paragraph format 단일 교체.
  *
@@ -105,13 +116,16 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
  *
- * spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 붙여넣기 전용 caret 배치):
+ * editor Spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 단어 부재 caret 배치 / 표시 페이지 전체 선택):
  *   - §24.1 [executeSelectWordAt] — [isPointOnGlyphAt] 로 글자 위 판별 후 [WordBoundaryResolver]
  *     위임 단어 경계 조회 + selection 확립, 단어 부재 시 caret 배치
  *     ([ExecutionOutcome.WordAbsentCaretPlaced]).
  *   - §24.2 [extractSelectedText] — [SelectionText] 위임 선택 plain text 추출.
- *   - §24.5 [executeCollapseSelection] — selection 을 collapsed cursor 로 되돌림 (context menu
+ *   - editor Spec §24.5 [executeCollapseSelection] — selection 을 Document 순서 시작점으로 접음 (context menu
  *     dismiss 등).
+ *   - editor Spec §24.8 [executeSelectPageText] — 표시 페이지 텍스트 전체 선택. 대상 페이지 범위 산출은
+ *     [resolvePageTextRange] → [PageTextSelection.rangeOf] 위임, 활성 술어([canSelectPageText])
+ *     와 같은 합성을 공유.
  *
  * spec §8.1 + §4.1 변형:
  *   - §8.1 [executeInsertNewPageAfter] — anchor 페이지 직후에 빈 PermanentPage 삽입.
@@ -142,7 +156,9 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * [execute] 의 UndoStack push 경로에서 [isBufferable] 로 command 유형별 debounce 대상 여부를
  * 판정하여 [UndoStack.push] 의 `bufferable` 파라미터로 전달합니다.
  * - **bufferable = true**: [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
- *   [EditorCommand.DeleteForward] — 연속 타이핑을 단일 Undo entry 로 묶습니다.
+ *   [EditorCommand.DeleteForward] — 연속 타이핑을 단일 Undo entry 로 묶습니다. 단, 선택 대체
+ *   프롤로그가 적용된 dispatch(비-collapsed selection 위 이 세 명령)는 원 command 의 debounce
+ *   성향과 무관하게 false 로 전달되어 앞뒤 타이핑 chain 을 끊습니다 (참고: editor Spec §10.2.2).
  * - **bufferable = false**: 서식 변경 / 구조 변경 명령 — 각각 별도 Undo entry 로 기록합니다.
  *
  * # AC2 — 격상 트리거 detection (I-FP3 강제)
@@ -226,6 +242,21 @@ class EditorEngineImpl(
     private val logger: Logger = NoOpLogger
 ) : EditorEngine {
 
+    /**
+     * editor Spec §4.1.4 / §4.2.4 — 선택 대체 프롤로그를 거친 뒤 command 를 dispatch 한다.
+     *
+     * 비-collapsed selection 위 [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
+     * [EditorCommand.DeleteForward] / [EditorCommand.InsertParagraphBreak] 는 [replaceSelectionIfNeeded]
+     * 가 먼저 선택 범위를 삭제([executeDeleteSelection] 완전 실행 — reflow 포함)하고, 그
+     * 결과 위에서 [continueAfterReplacement] 가 본 동작을 잇는다. 그 외 경우([SelectionReplacement.NotApplicable])
+     * 는 [executeCommand] 로 그대로 위임한다.
+     *
+     * UndoStack push 는 최종 결과의 outcome 으로 1 회만 일어난다 — 프롤로그가 적용된
+     * dispatch 는 삭제 + 본 동작을 합쳐 단일 Undo entry 를 만든다(선택 대체 자체가 별도
+     * entry 를 만들지 않는다). `UndoStack.push` 의 `bufferable` 인자는 선택이 실제로
+     * 대체됐으면([SelectionReplacement.Applied]) 원 command 의 debounce 성향과 무관하게
+     * false 다 — 직전 타이핑 entry 로의 흡수를 끊는다(참고: editor Spec §10.2.2).
+     */
     override fun execute(
         document: Document,
         cursor: Cursor,
@@ -237,93 +268,234 @@ class EditorEngineImpl(
             cursor = cursor,
             selection = selection
         )
-        val result: EditorResult = when (command) {
-            is EditorCommand.InsertText -> executeInsertText(
-                document, cursor, command.text, command.overrideFormat
-            )
-            EditorCommand.DeleteBackward -> executeDeleteBackward(document, cursor)
-            EditorCommand.DeleteForward -> executeDeleteForward(document, cursor)
-            is EditorCommand.ApplyTextFormat ->
-                executeApplyTextFormat(document, cursor, selection, command.patch)
-            is EditorCommand.ApplyParagraphFormat ->
-                executeApplyParagraphFormat(document, cursor, selection, command.patch)
-            is EditorCommand.ApplyPageSettings ->
-                executeApplyPageSettings(
-                    document = document,
-                    cursor = cursor,
-                    selection = selection,
-                    pageId = command.pageId,
-                    pageSettings = command.pageSettings
-                )
-            is EditorCommand.AddOverlay -> executeAddOverlay(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                target = command.target,
-                newOverlay = command.element
-            )
-            is EditorCommand.RemoveOverlay -> executeRemoveOverlay(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                targetPageId = command.pageId,
-                targetElementId = command.elementId
-            )
-            is EditorCommand.ReplaceOverlay -> executeReplaceOverlay(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                targetPageId = command.pageId,
-                newElement = command.element
-            )
-            is EditorCommand.RelocateOverlay -> executeRelocateOverlay(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                fromPageId = command.fromPageId,
-                toPageId = command.toPageId,
-                element = command.element
-            )
-            is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
-            is EditorCommand.ExtendSelection ->
-                executeExtendSelection(document, cursor, selection, command.target)
-
-            is EditorCommand.SelectWordAt ->
-                executeSelectWordAt(document, cursor, selection, command.pageId, command.pointPageLocal)
-            EditorCommand.CollapseSelection ->
-                executeCollapseSelection(document, cursor, selection)
-
-            is EditorCommand.InsertNewPageAfter ->
-                executeInsertNewPageAfter(document, cursor, selection, command.anchorPageId)
-            EditorCommand.InsertParagraphBreak ->
-                executeInsertParagraphBreak(document, cursor)
-
-            EditorCommand.SplitPageAtCursor ->
-                executeSplitPageAtCursor(document, cursor, selection)
-            is EditorCommand.MergeAdjacentPages ->
-                executeMergeAdjacentPages(
-                    document = document,
-                    cursor = cursor,
-                    selection = selection,
-                    anchorPermanentPageId = command.anchorPermanentPageId,
-                    mergedPermanentPageId = command.mergedPermanentPageId
-                )
-
-            EditorCommand.DeletePage ->
-                executeDeletePage(document, cursor, selection)
-
-            is EditorCommand.RollbackToSnapshot ->
-                executeRollbackToSnapshot(command.snapshot)
-
-            EditorCommand.Undo -> executeUndo(document, cursor, selection)
-            EditorCommand.Redo -> executeRedo(document, cursor, selection)
+        val replacement = replaceSelectionIfNeeded(document, cursor, selection, command)
+        val result: EditorResult = when (replacement) {
+            SelectionReplacement.NotApplicable ->
+                executeCommand(document, cursor, selection, command)
+            is SelectionReplacement.Aborted -> replacement.result
+            is SelectionReplacement.Applied -> continueAfterReplacement(replacement, command)
         }
 
         if (shouldRecordUndo(command, result.outcome)) {
-            undoStack.push(previousSnapshot, bufferable = isBufferable(command))
+            val applied = replacement is SelectionReplacement.Applied
+            val debounced = isBufferable(command)
+            undoStack.push(
+                previousSnapshot,
+                bufferable = debounced && !applied,
+                chainable = debounced && (!applied || chainsAfterReplacement(command))
+            )
         }
 
         return result
+    }
+
+    /**
+     * 선택 대체 뒤 후속 타이핑 흡수를 허용하는 명령 — 본 동작이 텍스트를 더하는 둘.
+     * 「삽입 계열」의 정의처는 editor Spec §4.1.4 이며 이 함수는 그 어휘를 옮겨 적는다.
+     *
+     * `InsertParagraphBreak` 는 `isBufferable` 이 false 라 `chainable` 산식에서 먼저 단락되므로
+     * **실효 변화가 0** 이고, 따라서 이 arm 의 포함 여부는 자동 오라클로 반증되지 않는다(방어적
+     * 열거 — 계약 문면과의 대칭을 위해 남긴다).
+     */
+    private fun chainsAfterReplacement(command: EditorCommand): Boolean =
+        command is EditorCommand.InsertText || command === EditorCommand.InsertParagraphBreak
+
+    /**
+     * [execute] dispatch 본체 — command 유형별 실행부로 분기.
+     *
+     * [replaceSelectionIfNeeded] 가 [SelectionReplacement.NotApplicable] 을 반환한 경우
+     * (collapsed selection, 또는 대체 대상이 아닌 command)에만 도달한다.
+     */
+    private fun executeCommand(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        command: EditorCommand
+    ): EditorResult = when (command) {
+        is EditorCommand.InsertText -> executeInsertText(
+            document, cursor, command.text, command.overrideFormat
+        )
+        EditorCommand.DeleteBackward -> executeDeleteBackward(document, cursor)
+        EditorCommand.DeleteForward -> executeDeleteForward(document, cursor)
+        is EditorCommand.ApplyTextFormat ->
+            executeApplyTextFormat(document, cursor, selection, command.patch)
+        is EditorCommand.ApplyParagraphFormat ->
+            executeApplyParagraphFormat(document, cursor, selection, command.patch)
+        is EditorCommand.ApplyPageSettings ->
+            executeApplyPageSettings(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                pageId = command.pageId,
+                pageSettings = command.pageSettings
+            )
+        is EditorCommand.AddOverlay -> executeAddOverlay(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            target = command.target,
+            newOverlay = command.element
+        )
+        is EditorCommand.RemoveOverlay -> executeRemoveOverlay(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            targetPageId = command.pageId,
+            targetElementId = command.elementId
+        )
+        is EditorCommand.ReplaceOverlay -> executeReplaceOverlay(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            targetPageId = command.pageId,
+            newElement = command.element
+        )
+        is EditorCommand.RelocateOverlay -> executeRelocateOverlay(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            fromPageId = command.fromPageId,
+            toPageId = command.toPageId,
+            element = command.element
+        )
+        is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, selection, command.target)
+        is EditorCommand.ExtendSelection ->
+            executeExtendSelection(document, cursor, selection, command.target)
+
+        is EditorCommand.SelectWordAt ->
+            executeSelectWordAt(document, cursor, selection, command.pageId, command.pointPageLocal)
+        EditorCommand.CollapseSelection ->
+            executeCollapseSelection(document, cursor, selection)
+        EditorCommand.DeleteSelection ->
+            executeDeleteSelection(document, cursor, selection)
+        EditorCommand.SelectPageText ->
+            executeSelectPageText(document, cursor, selection)
+
+        is EditorCommand.InsertNewPageAfter ->
+            executeInsertNewPageAfter(document, cursor, selection, command.anchorPageId)
+        EditorCommand.InsertParagraphBreak ->
+            executeInsertParagraphBreak(document, cursor)
+
+        EditorCommand.SplitPageAtCursor ->
+            executeSplitPageAtCursor(document, cursor, selection)
+        is EditorCommand.MergeAdjacentPages ->
+            executeMergeAdjacentPages(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                anchorPermanentPageId = command.anchorPermanentPageId,
+                mergedPermanentPageId = command.mergedPermanentPageId
+            )
+
+        EditorCommand.DeletePage ->
+            executeDeletePage(document, cursor, selection)
+
+        is EditorCommand.RollbackToSnapshot ->
+            executeRollbackToSnapshot(command.snapshot)
+
+        EditorCommand.Undo -> executeUndo(document, cursor, selection)
+        EditorCommand.Redo -> executeRedo(document, cursor, selection)
+    }
+
+    /**
+     * [execute] 의 선택 대체 프롤로그가 낸 판정 — [replaceSelectionIfNeeded] 의 반환 타입.
+     */
+    private sealed interface SelectionReplacement {
+        /** collapsed selection, 또는 대체 대상이 아닌 command — [executeCommand] 로 그대로 위임. */
+        data object NotApplicable : SelectionReplacement
+
+        /** 선택 삭제가 실패([ExecutionOutcome.NoOp] 강등)해 본 동작 전체를 그 결과로 강등. */
+        data class Aborted(val result: EditorResult) : SelectionReplacement
+
+        /** 선택 삭제가 성공 — [deletion] 위에서 본 동작을 이어야 한다. */
+        data class Applied(val deletion: EditorResult, val inheritedFormat: TextFormat?) : SelectionReplacement
+    }
+
+    /**
+     * editor Spec §4.1.4 — [command] 가 선택 대체 대상이고 [selection] 이 비-collapsed 면
+     * [executeDeleteSelection] 을 완전 실행(reflow 포함)해 [SelectionReplacement.Applied] /
+     * [SelectionReplacement.Aborted] 로 판정한다. 그 외에는 [SelectionReplacement.NotApplicable].
+     *
+     * 대체 대상은 [EditorCommand.InsertText]`(text 가 빈 문자열이 아닐 때)` /
+     * [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] /
+     * [EditorCommand.InsertParagraphBreak] 넷뿐이다 — 빈 [EditorCommand.InsertText] 를
+     * 배제하는 이유는 "문서는 바뀌었는데 push 0" 구멍을 막기 위해서다([executeInsertText]
+     * 의 기존 빈 텍스트 NoOp 계약을 그대로 유지).
+     *
+     * base 서식([SelectionFormat.insertionBase])은 **삭제 전** [document] 에서 캡처한다 —
+     * 삭제 후 접합 문단에서 캡처하면 head 좌측 조각(선택 앞 문자)의 서식이 된다.
+     */
+    private fun replaceSelectionIfNeeded(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        command: EditorCommand
+    ): SelectionReplacement {
+        if (selection.isCollapsed) return SelectionReplacement.NotApplicable
+        val replaces = when (command) {
+            is EditorCommand.InsertText -> command.text.isNotEmpty()
+            EditorCommand.DeleteBackward,
+            EditorCommand.DeleteForward,
+            EditorCommand.InsertParagraphBreak -> true
+            else -> false
+        }
+        if (!replaces) return SelectionReplacement.NotApplicable
+        val inheritedFormat = SelectionFormat.insertionBase(document, selection)
+        val deletion = executeDeleteSelection(document, cursor, selection)
+        return if (deletion.outcome == ExecutionOutcome.Success) {
+            SelectionReplacement.Applied(deletion, inheritedFormat)
+        } else {
+            SelectionReplacement.Aborted(deletion)
+        }
+    }
+
+    /**
+     * editor Spec §4.1.4 — [SelectionReplacement.Applied] 위에서 원 [command] 의 본 동작을
+     * 잇는다.
+     *
+     * | command | 본 동작 | 서식 |
+     * |---|---|---|
+     * | [EditorCommand.InsertText] | 접합점에 삽입 | `command.overrideFormat ?: replacement.inheritedFormat` |
+     * | [EditorCommand.InsertParagraphBreak] | 접합점에서 문단 분리 | `seedFormat = replacement.inheritedFormat` |
+     * | [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] | 없음(항등) | — |
+     *
+     * DeleteBackward / DeleteForward 가 항등인 이유 — 선택 삭제가 이미 "선택 범위 삭제" 라는
+     * 완결된 동작이며, 그 위에 앞/뒤 1글자를 추가로 지우면 사용자 의도(선택 삭제 하나)를
+     * 벗어난다.
+     *
+     * continuation 이 [ExecutionOutcome.Success] 가 아닌 경우(접합점 문단 미해상 — 구조상
+     * 도달 불가)는 [ExecutionOutcome.Success] 로 승격하고 경고 로그를 남긴다 — document 는
+     * 이미 선택 삭제로 변경됐으므로 [ExecutionOutcome.Success] 가 정직한 outcome 이다.
+     */
+    private fun continueAfterReplacement(
+        replacement: SelectionReplacement.Applied,
+        command: EditorCommand
+    ): EditorResult {
+        val deletion = replacement.deletion
+        val continued = when (command) {
+            is EditorCommand.InsertText -> executeInsertText(
+                deletion.document,
+                deletion.cursor,
+                command.text,
+                command.overrideFormat ?: replacement.inheritedFormat
+            )
+            EditorCommand.InsertParagraphBreak -> executeInsertParagraphBreak(
+                deletion.document,
+                deletion.cursor,
+                seedFormat = replacement.inheritedFormat
+            )
+            EditorCommand.DeleteBackward, EditorCommand.DeleteForward -> deletion
+            else -> throw IllegalStateException(
+                "selection replacement applied to non-replaceable command: $command"
+            )
+        }
+        if (continued.outcome == ExecutionOutcome.Success) return continued
+        logger.warning(
+            TAG,
+            "selection replacement: continuation degraded (${continued.outcome}) " +
+                "— document already mutated, outcome promoted"
+        )
+        return continued.copy(outcome = ExecutionOutcome.Success)
     }
 
     /**
@@ -450,15 +622,16 @@ class EditorEngineImpl(
      *     본 명령들은 stack 자체를 조작하므로 push 시 무한 loop / 부정합 발생.
      *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — cursor / selection
      *     만 변경, Document mutation 0. Undo/Redo 대상이 아님 (사용자 액션 직관 정합).
-     *   - [EditorCommand.SelectWordAt] / [EditorCommand.CollapseSelection] — selection 만
-     *     변경, Document mutation 0. 위와 동일 사유로 push 0.
+     *   - [EditorCommand.SelectWordAt] / [EditorCommand.CollapseSelection] /
+     *     [EditorCommand.SelectPageText] — selection 만 변경, Document mutation 0. 위와
+     *     동일 사유로 push 0.
      *
      * - **push 1** (mutation 발생 가능 명령):
      *   - [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
-     *     [EditorCommand.DeleteForward] / [EditorCommand.ApplyTextFormat] /
-     *     [EditorCommand.ApplyParagraphFormat] / [EditorCommand.InsertNewPageAfter] /
-     *     [EditorCommand.InsertParagraphBreak] — outcome 이 [ExecutionOutcome.Success] 인
-     *     케이스에만 push.
+     *     [EditorCommand.DeleteForward] / [EditorCommand.DeleteSelection] /
+     *     [EditorCommand.ApplyTextFormat] / [EditorCommand.ApplyParagraphFormat] /
+     *     [EditorCommand.InsertNewPageAfter] / [EditorCommand.InsertParagraphBreak] —
+     *     outcome 이 [ExecutionOutcome.Success] 인 케이스에만 push.
      *   - [EditorCommand.AddOverlay] — outcome 이 [ExecutionOutcome.OverlayAdded] 인 케이스
      *     에만 push (mutation 발생 — AddedToPermanent / PromotedAndAdded 모두 포함).
      *     [com.starpiece.docunote.domain.editor.OverlayAddResult.PromotionFailed] 케이스도
@@ -495,7 +668,8 @@ class EditorEngineImpl(
             is EditorCommand.MoveCursor,
             is EditorCommand.ExtendSelection,
             is EditorCommand.SelectWordAt,
-            EditorCommand.CollapseSelection -> return false
+            EditorCommand.CollapseSelection,
+            EditorCommand.SelectPageText -> return false
             else -> Unit
         }
 
@@ -524,9 +698,9 @@ class EditorEngineImpl(
      * 사용자가 개별 동작 단위로 Undo 할 수 있도록 합니다.
      *
      * push 대상이 아닌 command (Undo / Redo / RollbackToSnapshot / MoveCursor /
-     * ExtendSelection / SelectWordAt / CollapseSelection) 는 [shouldRecordUndo] 에서 이미
-     * 걸러지므로 본 함수에 도달하지 않습니다. 방어적으로 false 를 반환합니다 (만약
-     * 도달하더라도 별도 entry 로 push — 안전 방향).
+     * ExtendSelection / SelectWordAt / CollapseSelection / SelectPageText) 는
+     * [shouldRecordUndo] 에서 이미 걸러지므로 본 함수에 도달하지 않습니다. 방어적으로
+     * false 를 반환합니다 (만약 도달하더라도 별도 entry 로 push — 안전 방향).
      *
      * @param command 판정 대상 [EditorCommand].
      * @return true 이면 debounce 대상 (연속 push 시 skip 가능), false 이면 별도 entry 생성.
@@ -550,6 +724,7 @@ class EditorEngineImpl(
         EditorCommand.SplitPageAtCursor -> false
         is EditorCommand.MergeAdjacentPages -> false
         EditorCommand.DeletePage -> false
+        EditorCommand.DeleteSelection -> false
 
         // push 대상 아님 — shouldRecordUndo 에서 걸러지므로 도달하지 않음. 방어적 false.
         EditorCommand.Undo -> false
@@ -559,10 +734,12 @@ class EditorEngineImpl(
         is EditorCommand.ExtendSelection -> false
         is EditorCommand.SelectWordAt -> false
         EditorCommand.CollapseSelection -> false
+        EditorCommand.SelectPageText -> false
     }
 
     // =================================================================================
-    // editor Spec §24 — 텍스트 선택 표면: SelectWordAt / CollapseSelection / extractSelectedText
+    // editor Spec §24 — 텍스트 선택 표면: SelectWordAt / CollapseSelection / extractSelectedText /
+    // DeleteSelection(선택 범위 삭제 코어) / SelectPageText(표시 페이지 전체 선택)
     // =================================================================================
 
     /**
@@ -651,9 +828,14 @@ class EditorEngineImpl(
     }
 
     /**
-     * editor Spec §24.5 — selection 을 현재 cursor 로 collapse. Document 무변동.
+     * editor Spec §24.5 — selection 을 Document 순서 시작점으로 collapse(cursor 도 그 지점).
+     * 기준점은 [PageTextSelection.anchorPoint] — 페이지 삭제·전체 선택과 같은 함수이므로 collapse
+     * 전후 [resolveDisplayPageId] 가 불변이다. Document 무변동.
      *
      * 이미 collapsed 인 selection 에 호출되면 [ExecutionOutcome.NoOp] 를 반환한다(변경 없음).
+     *
+     * [executeMoveCursor] 의 [CursorTarget.Coordinate] 미해상 arm 이 비-collapsed 입력에 한해
+     * 이 함수에 위임한다.
      */
     private fun executeCollapseSelection(
         document: Document,
@@ -668,13 +850,130 @@ class EditorEngineImpl(
                 outcome = ExecutionOutcome.NoOp("CollapseSelection selection already collapsed")
             )
         }
+        val landing = PageTextSelection.anchorPoint(document, cursor, selection)
         return EditorResult(
             document = document,
-            cursor = cursor,
-            selection = Selection.collapsed(cursor),
+            cursor = landing,
+            selection = Selection.collapsed(landing),
             outcome = ExecutionOutcome.Success
         )
     }
+
+    /**
+     * editor Spec §4.2.4 — 현재 selection 범위 삭제.
+     *
+     * collapsed selection · 어느 끝점이든 미해상 · cross-PermanentPage · offset 상한 초과는
+     * 모두 [ExecutionOutcome.NoOp] 로 강등한다. 성공 시 커서는 접합점(= 정렬된 시작 문단 id /
+     * 시작 offset — head 승계, [deleteFlowCharRange] 와 동형)에 놓이고 selection 은 그
+     * 지점에서 collapse 된다.
+     *
+     * 끝점 해상은 [orderSelectionEndpoints] 의 non-null 반환에 기대지 않고 본 함수가 각각
+     * [findOwningPermanentPage] 로 명시 검사한다 — 정렬 helper 의 동일 문단 단축 갈래는 owner
+     * 해상을 하지 않고도 non-null 을 돌리므로, 그 값을 그대로 `!!` 하면 파괴 연산이 dispatch
+     * 코루틴으로 NPE 를 새게 한다.
+     */
+    private fun executeDeleteSelection(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection
+    ): EditorResult {
+        if (selection.isCollapsed) {
+            return noOpResult(document, cursor, selection, "DeleteSelection with collapsed selection")
+        }
+        val ordered = orderSelectionEndpoints(document, selection)
+            ?: return degradeCursorUnresolvable(document, cursor, selection, selection.anchor.paragraphId, "DeleteSelection")
+        val (start, end) = ordered
+        val (startOwner, startIndex) = document.findOwningPermanentPage(start.paragraphId)
+            ?: return degradeCursorUnresolvable(document, cursor, selection, start.paragraphId, "DeleteSelection")
+        val (endOwner, endIndex) = document.findOwningPermanentPage(end.paragraphId)
+            ?: return degradeCursorUnresolvable(document, cursor, selection, end.paragraphId, "DeleteSelection")
+        if (startOwner.id != endOwner.id) {
+            return noOpResult(document, cursor, selection, "DeleteSelection cross-PermanentPage selection unsupported")
+        }
+        val startLength = startOwner.flow.paragraphs[startIndex].textLength()
+        val endLength = startOwner.flow.paragraphs[endIndex].textLength()
+        if (start.charOffset !in 0..startLength || end.charOffset !in 0..endLength) {
+            return noOpResult(document, cursor, selection, "DeleteSelection offset out of paragraph range")
+        }
+        val deletion = deleteFlowCharRange(
+            startOwner.flow.paragraphs,
+            FlowCharSpan(startIndex, start.charOffset, endIndex, end.charOffset)
+        )
+        val updatedOwner = PermanentPage(
+            id = startOwner.id,
+            pageSettings = startOwner.pageSettings,
+            overlays = startOwner.overlays,
+            flow = TextFlow(paragraphs = deletion.newParagraphs),
+            ephemeralPageIds = startOwner.ephemeralPageIds
+        )
+        val reflowed = layoutEngine.applyTextFlowChange(
+            replacePage(document, startOwner.id, updatedOwner),
+            changedPermanentPageIds = setOf(startOwner.id),
+            invalidatedParagraphIds = deletion.invalidatedParagraphIds
+        )
+        val newCursor = Cursor(deletion.joinPoint.paragraphId, deletion.joinPoint.charOffset)
+        return EditorResult(
+            document = reflowed,
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * 선택 인지 표시 페이지. collapsed 면 커서, 아니면 Document 순서 시작점
+     * ([PageTextSelection.anchorPoint])의 표시 페이지를 [LayoutEngine.resolveCaretPosition] 으로
+     * 해상한다(editor Spec §24.8). 전체 선택·페이지 삭제·삭제 확인 게이팅이 공유하는 유일
+     * 합성 지점이다(참고: editor Spec §8.7.1).
+     */
+    override fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? {
+        val point = PageTextSelection.anchorPoint(document, cursor, selection)
+        return layoutEngine.resolveCaretPosition(document, point.paragraphId, point.charOffset)?.pageId
+    }
+
+    /**
+     * editor Spec §24.8 — anchor point(collapsed 면 [cursor], 아니면 정렬 start)의 표시 페이지
+     * 텍스트 범위. 해상 실패 · 텍스트 없음이면 `null`.
+     *
+     * [executeSelectPageText] 와 [canSelectPageText] 의 유일 합성 지점이다 — 같은 합성을 다른
+     * 곳에서 다시 조립하지 않는다.
+     */
+    private fun resolvePageTextRange(document: Document, cursor: Cursor, selection: Selection): Selection? =
+        resolveDisplayPageId(document, cursor, selection)?.let { PageTextSelection.rangeOf(document, it) }
+
+    /**
+     * editor Spec §24.8 — 표시 페이지 텍스트 전체 선택 본문.
+     *
+     * 대상 페이지에 선택할 텍스트가 없거나(범위 해상 실패) 이미 전부 선택돼 있으면
+     * [ExecutionOutcome.NoOp] — document / cursor / selection 모두 입력 그대로 보존한다.
+     * 성공 시 selection 은 산출된 범위(anchor = 시작, focus = 끝) 그대로이고 커서는 focus 에
+     * 놓인다([executeSelectWordAt] / [executeExtendSelection] 과 같은 처분).
+     */
+    private fun executeSelectPageText(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection
+    ): EditorResult {
+        val range = resolvePageTextRange(document, cursor, selection)
+            ?: return noOpResult(document, cursor, selection, "SelectPageText no selectable text on display page")
+        if (PageTextSelection.isFullySelected(document, selection, range)) {
+            return noOpResult(document, cursor, selection, "SelectPageText already fully selected")
+        }
+        return EditorResult(
+            document = document,
+            cursor = range.focus,
+            selection = range,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * editor Spec §24.8 — [EditorCommand.SelectPageText] 활성 술어. [resolvePageTextRange] 로
+     * 산출한 범위가 존재하고 아직 전부 선택돼 있지 않으면 true.
+     */
+    override fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean =
+        resolvePageTextRange(document, cursor, selection)?.let { !PageTextSelection.isFullySelected(document, selection, it) }
+            ?: false
 
     /**
      * editor Spec §24.2 / §13.1 — selection 범위의 plain text 추출.
@@ -846,6 +1145,26 @@ class EditorEngineImpl(
         )
     }
 
+    /**
+     * [document] / [cursor] / [selection] 을 입력 그대로 보존한 [ExecutionOutcome.NoOp] 결과
+     * 구성 축약 — 신규 실행부([executeDeleteSelection] / [executeSelectPageText])의 NoOp 강등
+     * 반복을 줄인다.
+     *
+     * 기존 실행부 각지의 인라인 `EditorResult(..., ExecutionOutcome.NoOp(...))` 구성은
+     * 파일 전역 churn 이라 본 헬퍼로 일괄 치환하지 않는다 — 신규 코드만 사용한다.
+     */
+    private fun noOpResult(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        reason: String
+    ): EditorResult = EditorResult(
+        document = document,
+        cursor = cursor,
+        selection = selection,
+        outcome = ExecutionOutcome.NoOp(reason)
+    )
+
     // =================================================================================
     // §4.1 — InsertText
     // =================================================================================
@@ -901,6 +1220,12 @@ class EditorEngineImpl(
         val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
 
         val updatedParagraph = insertIntoParagraph(originalParagraph, cursor.charOffset, text, overrideFormat)
+        val landed = updatedParagraph.findRunAtOffset(cursor.charOffset + 1)?.format
+        logger.debug(
+            TAG,
+            "insertText landed: case=${if (overrideFormat != null) "override" else "inherit"} " +
+                "len=${text.length} bold=${landed?.bold} italic=${landed?.italic} underline=${landed?.underline}"
+        )
         val updatedPermanentPage = replaceParagraph(ownerPermanentPage, paragraphIndex, updatedParagraph)
         val updatedDocument = replacePage(document, ownerPermanentPage.id, updatedPermanentPage)
 
@@ -1038,9 +1363,9 @@ class EditorEngineImpl(
      *    legacy 문단에서만 이 경로에 도달한다).
      * 2. charOffset 이 속한 Run 검색 — Run 의 누적 char offset 으로 식별.
      * 3. 식별된 Run 안 local offset 위치에 [text] 삽입 — Run.format 보존.
-     * 4. charOffset 이 정확히 Run 경계라면 직전 Run 에 append (cursor.format 정책 단순화 —
-     *    경계 직전 Run 의 format 으로 자연 흡수), 단 그 경계에 zero-length carrier 가 놓여
-     *    있으면 carrier 가 다음 Run 을 기다리지 않고 텍스트를 우선 수령한다.
+     * 4. 착지 Run 은 [findRunIndexAtOffset] (editor Spec §20.2 F · editor Spec §20.6 착지) 로 정한다 —
+     *    경계에서는 직전 Run, 선두 carrier 는 offset 0 에서 자연 착지한다. carrier 예외
+     *    분기는 두지 않는다 — 경계 정책이 이미 그 형상을 포섭한다.
      * 5. 삽입 결과에서 text 가 빈 Run(carrier) 을 전량 제거한다.
      *
      * # 알고리즘 (overrideFormat != null 일 때 — Pending Format 소비)
@@ -1080,53 +1405,27 @@ class EditorEngineImpl(
             return insertWithOverrideFormat(paragraph, charOffset, text, overrideFormat)
         }
 
-        // Case 2B: overrideFormat == null → 기존 동작 (charOffset 이 속한 Run 안에 텍스트 삽입).
-        // Run 경계 (cumulativeOffset == charOffset) 일 때는 직전 Run 에 append (단순화 정책) —
-        // 단 그 경계에 zero-length carrier 가 놓여 있으면 carrier 가 텍스트를 우선 수령한다
-        // (editor Spec §20.6 — carrier 의 서식이 삽입 서식으로 자연 착지).
-        var cumulativeOffset = 0
-        val updatedRuns = mutableListOf<Run>()
-        var inserted = false
-
-        for ((runIndex, currentRun) in paragraph.runs.withIndex()) {
-            val runStart = cumulativeOffset
-            val runEnd = cumulativeOffset + currentRun.text.length
-
-            if (!inserted && charOffset in runStart..runEnd) {
-                val isLastRun = runIndex == paragraph.runs.size - 1
-                val isAtEndBoundary = charOffset == runEnd
-                // 경계 케이스: 마지막 Run 이 아니라면 다음 Run 의 시작에서 처리됨 (skip) —
-                // 단 currentRun 이 zero-length carrier 면 다음 Run 을 기다리지 않고 여기서 받는다.
-                // 마지막 Run 의 끝이라면 본 Run 에 append.
-                if (!isAtEndBoundary || isLastRun || currentRun.text.isEmpty()) {
-                    val localOffset = charOffset - runStart
-                    val updatedText = currentRun.text.substring(0, localOffset) +
-                        text +
-                        currentRun.text.substring(localOffset)
-                    val updatedRun = Run(
-                        id = currentRun.id,
-                        text = updatedText,
-                        format = currentRun.format
-                    )
-                    updatedRuns.add(updatedRun)
-                    inserted = true
-                } else {
-                    updatedRuns.add(currentRun)
-                }
-            } else {
-                updatedRuns.add(currentRun)
-            }
-
-            cumulativeOffset = runEnd
+        // Case 2B: overrideFormat == null — 착지 Run 은 Run 조회 SSoT 와 같은 함수로 정한다
+        //   (editor Spec §20.2 F · editor Spec §20.6 착지). 경계에서는 직전 Run, 선두 carrier 는 offset 0
+        //   의 첫 Run 이다.
+        val landingIndex = paragraph.findRunIndexAtOffset(charOffset)
+            ?: error("unreachable: runs.isEmpty() handled by Case 1")
+        val runStart = paragraph.runs.take(landingIndex).sumOf { it.text.length }
+        val landing = paragraph.runs[landingIndex]
+        val localOffset = charOffset - runStart
+        require(localOffset in 0..landing.text.length) {
+            "charOffset $charOffset out of paragraph range [0, ${paragraph.textLength()}]"
         }
-
-        require(inserted) {
-            "charOffset $charOffset out of paragraph range [0, $cumulativeOffset]"
-        }
+        val updatedRun = Run(
+            id = landing.id,
+            text = landing.text.substring(0, localOffset) + text + landing.text.substring(localOffset),
+            format = landing.format
+        )
+        val updatedRuns = paragraph.runs.toMutableList().apply { this[landingIndex] = updatedRun }
 
         // 삽입 결과에서 text 가 빈 Run 을 전량 제거한다 — 문단당 carrier 는 입력을 받아 실
-        // Run 이 되거나(위 zero-length 우선 삽입) 이 정리로 제거된다. 삽입 text 는 non-empty
-        // 가 보장되므로 (executeInsertText 의 NoOp 가드) 결과가 통째로 비는 경우는 없다.
+        // Run 이 되거나(위 착지) 이 정리로 제거된다. 삽입 text 는 non-empty 가 보장되므로
+        // (executeInsertText 의 NoOp 가드) 결과가 통째로 비는 경우는 없다.
         return Paragraph(
             id = paragraph.id,
             format = paragraph.format,
@@ -1564,21 +1863,26 @@ class EditorEngineImpl(
      * 두 paragraph 의 Run 컬렉션을 병합 — paragraph break 가 삭제된 효과.
      *
      * 결과 paragraph 의 id / format 은 [head] 의 값을 보존합니다 (병합 시 head paragraph
-     * 가 살아남는 정책 — Backspace / DeleteForward, 그리고 EphemeralPage 삭제의 flow
-     * 접합 경로 양쪽에서 동일).
+     * 가 살아남는 정책 — Backspace / DeleteForward, 그리고 범위 삭제 코어 접합 양쪽에서 동일).
      *
-     * concat 결과의 Run 구성에 따라 세 갈래로 정규화합니다:
+     * concat 결과의 Run 구성에 따라 세 갈래로 정규화한 뒤, 그 산출에 [mergeAdjacentSameFormatRuns]
+     * 를 적용해 인접한 동일 format Run 을 추가로 합칩니다(빈 Run 필터는 걸지 않음 — carrier
+     * 시드가 있는 산출은 이미 1개 이하이므로 파괴되지 않습니다):
      * - text 가 있는 Run 이 하나라도 있으면 빈 Run(carrier) 을 전량 제거한다 — 병합된
      *   문단에는 실 텍스트만 남는다.
      * - concat 결과가 전부 빈 Run(carrier) 뿐이면 [head] 의 carrier 를 우선 보존해 1개만
      *   남긴다 — 병합 생존자가 head 이므로 head 의 문단 서식 운반체가 이긴다.
      * - concat 결과가 빈 리스트이면(양쪽 모두 무 carrier legacy 문단) 그대로 빈 리스트를
      *   유지한다 — carrier 를 갖지 않는 legacy 문단끼리의 병합 관측을 그대로 유지한다.
+     *
+     * 인접 동일 format 병합은 Backspace / DeleteForward / 범위 삭제 코어 접합 세 호출자
+     * 공통 정규화다 — 단일 Run 문단끼리의 병합이 같은 서식이었을 때 편집 반복마다 동일
+     * format Run 이 단조 증가하는 것을 막는다.
      */
     private fun mergeParagraphContent(head: Paragraph, tail: Paragraph): Paragraph {
         val combined = head.runs + tail.runs
         val nonEmptyRuns = combined.filter { it.text.isNotEmpty() }
-        val mergedRuns = when {
+        val normalizedRuns = when {
             nonEmptyRuns.isNotEmpty() -> nonEmptyRuns
             combined.isNotEmpty() -> combined.take(1)
             else -> combined
@@ -1586,7 +1890,7 @@ class EditorEngineImpl(
         return Paragraph(
             id = head.id,
             format = head.format,
-            runs = mergedRuns
+            runs = mergeAdjacentSameFormatRuns(normalizedRuns)
         )
     }
 
@@ -3500,28 +3804,28 @@ class EditorEngineImpl(
     ): Boolean = document.findOwningPermanentPage(cursor.paragraphId)?.first?.id == permanent.id
 
     // =================================================================================
-    // §8.7 — DeletePage (커서의 표시 페이지를 파괴적으로 삭제 — D1(a)~(d))
+    // 참고: editor Spec §8.7 — DeletePage (선택 인지 표시 페이지를 파괴적으로 삭제)
     // =================================================================================
 
     /**
-     * spec §8.7 — 커서의 표시 페이지를 파괴적으로 삭제.
+     * 참고: editor Spec §8.7 — DeletePage (선택 인지 표시 페이지를 파괴적으로 삭제).
      *
      * # 대상 해상 (owner 폴백 없음)
      *
-     * 대상은 [cursor] 의 **표시 페이지**다 — [LayoutEngine.resolveCaretPosition] 이 산출하는
-     * [CaretPosition.pageId] 를 그대로 따른다. [findOwningPermanentPage] 로의 owner 정규화
-     * 폴백은 없다 — 커서가 EphemeralPage 밴드 안에 있으면 그 EphemeralPage 자체가 대상이며
+     * 대상은 [selection] 이 접혀 있으면 [cursor], 아니면 Document 순서 시작점([PageTextSelection.anchorPoint])
+     * 의 **표시 페이지**다 — [resolveDisplayPageId] 로 해상한다. [findOwningPermanentPage] 로의 owner
+     * 정규화 폴백은 없다 — 대상이 EphemeralPage 밴드 안이면 그 EphemeralPage 자체가 대상이며
      * owner PermanentPage 로 대체되지 않는다 (owner 로 대체하면 파괴 범위가 무음으로 확대된다).
-     * [LayoutEngine.resolveCaretPosition] 이 null 이면 (paragraph 가 모델에서 제거된 경우 등)
+     * [resolveDisplayPageId] 가 null 이면 (paragraph 가 모델에서 제거된 경우 등)
      * [ExecutionOutcome.NoOp] 로 즉시 종료한다.
      *
      * fit 경계 offset (= owner 의 첫 자식 EphemeralPage 의 `flowRange.start` 와 동일 tuple) 에
-     * 커서가 있는 경우도 별도 정규화 없이 [LayoutEngine.resolveCaretPosition] 의 산출을 그대로
+     * 대상이 있는 경우도 별도 정규화 없이 [LayoutEngine.resolveCaretPosition] 의 산출을 그대로
      * 따른다 — 경계는 후행 (자식) 페이지로 자연 해상된다 (`LayoutEngineImpl` 의 paragraph
-     * 위치 판정이 경계 charOffset 자체는 owner fit 에 포함하지 않으므로 — 캐럿이 그려지는
-     * 곳이 삭제되는 곳이다).
+     * 위치 판정이 경계 charOffset 자체는 owner fit 에 포함하지 않으므로 — collapsed 선택에서는
+     * 캐럿이 그려지는 곳이 삭제되는 곳이다).
      *
-     * # 마지막 페이지 가드 (D1(d))
+     * # 마지막 페이지 가드
      *
      * [Document.canDeletePage] 가 false 면 (Document 의 유일 남은 page 가 대상) 삭제를 진행하지
      * 않고 [ExecutionOutcome.NoOp] 로 종료한다 — 술어 정의는 [Document.canDeletePage] 단일
@@ -3559,33 +3863,37 @@ class EditorEngineImpl(
         cursor: Cursor,
         selection: Selection
     ): EditorResult {
-        val caretPosition = layoutEngine.resolveCaretPosition(
-            document = document,
-            paragraphId = cursor.paragraphId,
-            charOffset = cursor.charOffset
-        ) ?: return EditorResult(
-            document = document,
-            cursor = cursor,
-            selection = selection,
-            outcome = ExecutionOutcome.NoOp("DeletePage target unresolvable")
-        )
-
-        if (!document.canDeletePage()) {
-            return EditorResult(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                outcome = ExecutionOutcome.NoOp("DeletePage last-page-guard (D1(d))")
-            )
-        }
-
-        val displayPage = document.findPage(caretPosition.pageId)
+        val targetPageId = resolveDisplayPageId(document, cursor, selection)
             ?: return EditorResult(
                 document = document,
                 cursor = cursor,
                 selection = selection,
                 outcome = ExecutionOutcome.NoOp("DeletePage target unresolvable")
             )
+
+        if (!document.canDeletePage()) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("DeletePage last-page-guard")
+            )
+        }
+
+        val displayPage = document.findPage(targetPageId)
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("DeletePage target unresolvable")
+            )
+
+        logger.debug(
+            TAG,
+            "deletePage target=${targetPageId.raw.take(8)} " +
+                "type=${if (displayPage is PermanentPage) "permanent" else "ephemeral"} " +
+                "collapsed=${selection.isCollapsed} pages=${document.pages.size}"
+        )
 
         return try {
             when (displayPage) {
@@ -3786,7 +4094,10 @@ class EditorEngineImpl(
                 outcome = ExecutionOutcome.NoOp("DeletePage owner unresolvable (orphan EphemeralPage)")
             )
 
-        val deletion = deleteFlowCharRange(owner.flow.paragraphs, target.flowRange)
+        val deletion = deleteFlowCharRange(
+            owner.flow.paragraphs,
+            normalizeBandForDeletion(owner.flow.paragraphs, target.flowRange)
+        )
 
         val updatedOwner = PermanentPage(
             id = owner.id,
@@ -3825,9 +4136,9 @@ class EditorEngineImpl(
      * @property newParagraphs 삭제·접합 완료된 paragraph 리스트 (owner flow 전체 교체용).
      * @property joinPoint 삭제 접합 지점 — [executeDeletePageEphemeral] 이 커서 착지에 사용한다.
      * @property invalidatedParagraphIds runs 가 바뀐 단락 id 집합 — [LayoutEngine.applyTextFlowChange]
-     *   에 그대로 전달해야 Tier-1 `lineLayout` 캐시가 무효화된다. 생략(빈 집합)하면 옛
-     *   `LineLayout` 이 그대로 반환되어 autoCreate 의 fit 산출·렌더가 삭제 전 줄 구성을
-     *   사용하게 된다.
+     *   에 명시 전달한다. `LineLayoutCache.Key` 의 `contentHash` 가 콘텐츠 변경을 자동으로
+     *   반영해 무효화 없이도 (거의 항상) miss 로 재계산되므로, 이 명시 전달은 stale entry 의
+     *   eager evict(LRU 위생)가 실질 역할이다.
      */
     private data class DeleteFlowRangeResult(
         val newParagraphs: List<Paragraph>,
@@ -3841,13 +4152,81 @@ class EditorEngineImpl(
     private data class JoinPoint(val paragraphId: ParagraphId, val charOffset: Int)
 
     /**
-     * [paragraphs] 안에서 [range] (char-level `[start, end)`) 에 해당하는 콘텐츠를 삭제하고,
-     * 삭제 범위 앞뒤로 남은 잔여를 단일 paragraph 로 접합한다.
+     * [deleteFlowCharRange] 코어 입력 — owner flow 안 char-level `[start, end)` 범위를
+     * owner-local paragraph 인덱스 좌표계로 표현한 정규화 완료 값 타입.
+     *
+     * [endParaIndex] == paragraphs.size 는 "flow 끝(접합 상대 없음)" 을 뜻한다. [FlowRange]
+     * 와 필드 형상은 같지만 정규화 여부가 다르다 — [FlowRange] 는 [EphemeralPage] 의 wire
+     * 표현(정규화 전)이고, 본 타입은 [deleteFlowCharRange] 가 그대로 소비할 수 있는(정규화
+     * 완료) 코어 입력이다.
+     */
+    private data class FlowCharSpan(
+        val startParaIndex: Int,
+        val startCharInPara: Int,
+        val endParaIndex: Int,
+        val endCharInPara: Int
+    )
+
+    /**
+     * [range] 를 [deleteFlowCharRange] 가 소비할 [FlowCharSpan] 으로 정규화한다 — DeletePage
+     * 전용 정규화이며, 선택 범위 삭제 등 다른 호출자는 이 정규화를 거치지 않고 자신의
+     * 좌표계에서 [FlowCharSpan] 을 직접 구성한다.
+     *
+     * 삭제 범위가 paragraph 경계에서 시작하면 그 경계 앞의 break 는 범위 밖이고, 범위 안의
+     * break 는 뒤쪽 경계에서 소비된다. [range] 가 flow 끝까지인 케이스(뒤쪽에 소비할 break 가
+     * 없음)에서 시작점이 paragraph 경계(`startCharInPara == 0`)이면, 순수 문자열 의미론대로
+     * 처리할 경우 **빈 runs 의 잔여 paragraph 하나가 flow 말미에 남는다**. 빈 paragraph 는
+     * `LineBreaker` 가 높이 있는 빈 줄 1개로 처리하므로, 삭제 전 정확히 포화 상태였던 owner
+     * 는 그 빈 줄 때문에 다시 넘치고 Auto-Creation 이 [EphemeralPage] 를 즉시 재생성한다 —
+     * 페이지 수가 줄지 않고, 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 **영구히 지울 수
+     * 없는 페이지**가 된다(참고: editor Spec §8.7.4).
+     *
+     * 따라서 이 조합(flow 끝 ∧ `startCharInPara == 0` ∧ `startParaIndex > 0`)에 한해 삭제
+     * 시작점을 선행 paragraph 의 끝으로 정규화해 **선행 break 를 대신 소비**한다 —
+     * `startParaIndex > 0` 일 때만 적용하며 (0 이면 flow 전체 삭제가 되어 결과 flow 가 비므로
+     * 방어적으로 기존 처리를 유지한다. 자식 보유 페이지의 첫 자식 start 는 항상 `(0,0)` 초과라
+     * 유효 Document 에서는 도달하지 않는다), 이때 head 잔여는 선행 paragraph 자신(내용
+     * 무변경, id 보존)이고 접합점은 그 끝 offset 이다.
+     *
+     * @param paragraphs owner [PermanentPage.flow] 의 paragraph 리스트.
+     * @param range [EphemeralPage.flowRange] 좌표계(owner paragraph 인덱스 기준)의 삭제 대상 범위.
+     * @return [deleteFlowCharRange] 가 소비할 정규화된 [FlowCharSpan].
+     */
+    private fun normalizeBandForDeletion(paragraphs: List<Paragraph>, range: FlowRange): FlowCharSpan {
+        val atFlowEnd = range.endParaIndex == paragraphs.size
+        val consumePrecedingBreak =
+            atFlowEnd && range.startCharInPara == 0 && range.startParaIndex > 0
+        return if (consumePrecedingBreak) {
+            val precedingIndex = range.startParaIndex - 1
+            FlowCharSpan(
+                startParaIndex = precedingIndex,
+                startCharInPara = paragraphs[precedingIndex].runs.sumOf { it.text.length },
+                endParaIndex = range.endParaIndex,
+                endCharInPara = range.endCharInPara
+            )
+        } else {
+            FlowCharSpan(
+                startParaIndex = range.startParaIndex,
+                startCharInPara = range.startCharInPara,
+                endParaIndex = range.endParaIndex,
+                endCharInPara = range.endCharInPara
+            )
+        }
+    }
+
+    /**
+     * [paragraphs] 안에서 [span] (char-level `[start, end)`, owner-local paragraph 인덱스
+     * 좌표계) 에 해당하는 콘텐츠를 삭제하고, 삭제 범위 앞뒤로 남은 잔여를 단일 paragraph 로
+     * 접합한다.
+     *
+     * 정규화 없는 순수 코어다 — 호출자가 이미 정규화한 좌표([span])를 그대로 소비한다.
+     * DeletePage 전용 선행 break 소비 정규화는 [normalizeBandForDeletion] 이 호출 전에
+     * 담당한다.
      *
      * # 조립
      *
-     * [splitParagraphAtCharOffset] 을 시작 paragraph(`range.startParaIndex`)에
-     * `range.startCharInPara` 로, 끝 paragraph(`range.endParaIndex`)에 `range.endCharInPara`
+     * [splitParagraphAtCharOffset] 을 시작 paragraph(`span.startParaIndex`)에
+     * `span.startCharInPara` 로, 끝 paragraph(`span.endParaIndex`)에 `span.endCharInPara`
      * 로 각 1회 적용해 head 잔여(좌측 보존)와 tail 잔여(우측 보존)를 추출하고, 중간 paragraph
      * 전량을 드롭한 뒤 head 잔여와 tail 잔여를 [mergeParagraphContent] 로 접합한다. 접합
      * paragraph 의 id / format 은 head 의 값을 승계한다 (신규 run 수술 0 — 기성 helper
@@ -3865,53 +4244,26 @@ class EditorEngineImpl(
      * 페이지에 fit 하지 못해 char range 로 slice 된 경우) 도 별도 분기 없이 위 조립으로
      * 자연히 처리된다 — 두 split 이 동일 원본 paragraph 위에서 각각 독립 수행되기 때문이다.
      *
-     * # 선행 paragraph break 소비 (케이스 4 ∧ `startCharInPara == 0`)
-     *
-     * 삭제 범위가 paragraph 경계에서 시작하면 그 경계 앞의 break 는 범위 밖이고, 범위 안의
-     * break 는 뒤쪽 경계에서 소비된다 — 케이스 1~3 은 뒤쪽 break 가 실재하므로 paragraph 수가
-     * 실제로 줄어든다. 그러나 케이스 4 는 flow 끝이라 소비할 뒤쪽 break 가 없어, 순수 문자열
-     * 의미론대로 처리하면 **빈 runs 의 잔여 paragraph 하나가 flow 말미에 남는다**. 빈
-     * paragraph 는 `LineBreaker` 가 높이 있는 빈 줄 1개로 처리하므로 (`AndroidLineBreaker`
-     * 의 빈 Paragraph 처리), 삭제 전 정확히 포화 상태였던 owner 는 그 빈 줄 때문에 다시
-     * 넘치고 Auto-Creation 이 [EphemeralPage] 를 즉시 재생성한다 — 페이지 수가 줄지 않고,
-     * 같은 밴드를 다시 삭제해도 동일 상태로 수렴해 **영구히 지울 수 없는 페이지**가 된다
-     * (본 이슈가 수리하는 원 증상의 재생산).
-     *
-     * 따라서 이 조합에 한해 삭제 시작점을 선행 paragraph 의 끝으로 정규화해 **선행 break 를
-     * 대신 소비**한다 — `startParaIndex > 0` 일 때만 적용하며 (0 이면 flow 전체 삭제가 되어
-     * 결과 flow 가 비므로 방어적으로 기존 처리를 유지한다. 자식 보유 페이지의 첫 자식 start 는
-     * 항상 `(0,0)` 초과라 유효 Document 에서는 도달하지 않는다), 이때 head 잔여는 선행
-     * paragraph 자신(내용 무변경, id 보존)이고 접합점은 그 끝 offset 이다.
-     *
      * # 캐시 무효화
      *
      * 삭제 효과는 항상 접합 paragraph(head 의 id 승계) 한 곳으로 수렴한다 — 그 앞의
      * paragraph 들은 무변경, 그 뒤(중간 + 끝 경계 paragraph)는 리스트에서 완전히 제거되므로
      * 무효화 대상이 아니다. 따라서 [DeleteFlowRangeResult.invalidatedParagraphIds] 는 항상
-     * 접합 paragraph id 단일 원소 집합이다 (선행 break 소비 경로에서는 그 paragraph 의 runs 가
-     * 실제로는 무변경이라 무효화가 무해한 보수적 evict 다).
+     * 접합 paragraph id 단일 원소 집합이다 — `LineLayoutCache.Key` 의 `contentHash` 로 이미
+     * 자동 miss 되므로 이 값의 실질 역할은 stale entry 의 eager evict(LRU 위생)다(선행 break
+     * 소비 경로에서는 그 paragraph 의 runs 가 실제로는 무변경이라 더 무해하다).
      *
      * @param paragraphs owner [PermanentPage.flow] 의 paragraph 리스트.
-     * @param range 삭제 대상 char-level 범위 ([EphemeralPage.flowRange] 좌표계 — owner
-     *   paragraph 인덱스 기준).
+     * @param span 삭제 대상 owner-local char-level 범위 — 정규화 완료([normalizeBandForDeletion] 참고).
      * @return [DeleteFlowRangeResult].
      */
     private fun deleteFlowCharRange(
         paragraphs: List<Paragraph>,
-        range: FlowRange
+        span: FlowCharSpan
     ): DeleteFlowRangeResult {
-        val atFlowEnd = range.endParaIndex == paragraphs.size
-        val consumePrecedingBreak =
-            atFlowEnd && range.startCharInPara == 0 && range.startParaIndex > 0
-
-        val startParaIndex =
-            if (consumePrecedingBreak) range.startParaIndex - 1 else range.startParaIndex
-        val startCharInPara =
-            if (consumePrecedingBreak) {
-                paragraphs[startParaIndex].runs.sumOf { it.text.length }
-            } else {
-                range.startCharInPara
-            }
+        val atFlowEnd = span.endParaIndex == paragraphs.size
+        val startParaIndex = span.startParaIndex
+        val startCharInPara = span.startCharInPara
 
         val startParagraph = paragraphs[startParaIndex]
         val (headRemainder, _) = splitParagraphAtCharOffset(startParagraph, startCharInPara)
@@ -3921,8 +4273,8 @@ class EditorEngineImpl(
             // 케이스 4 — flow 끝. 접합 상대 없음, 중간~끝 paragraph 전량 드롭.
             rawJoined = headRemainder
         } else {
-            val endParagraph = paragraphs[range.endParaIndex]
-            val (_, tailRemainder) = splitParagraphAtCharOffset(endParagraph, range.endCharInPara)
+            val endParagraph = paragraphs[span.endParaIndex]
+            val (_, tailRemainder) = splitParagraphAtCharOffset(endParagraph, span.endCharInPara)
             rawJoined = mergeParagraphContent(headRemainder, tailRemainder)
         }
 
@@ -3950,7 +4302,7 @@ class EditorEngineImpl(
         } else {
             paragraphs.subList(0, startParaIndex) +
                 joined +
-                paragraphs.subList(range.endParaIndex + 1, paragraphs.size)
+                paragraphs.subList(span.endParaIndex + 1, paragraphs.size)
         }
 
         return DeleteFlowRangeResult(
@@ -4027,10 +4379,15 @@ class EditorEngineImpl(
     /**
      * selection 의 anchor / focus 를 Document 의 paragraph 순서로 정렬 — 작은 쪽이 start.
      *
-     * 동일 paragraph 면 charOffset 비교, 다른 paragraph 면 owner PermanentPage 의 paragraph
-     * index 비교. anchor / focus 중 하나라도 어느 PermanentPage 에도 해상되지 않으면 `null` —
-     * 정렬 helper 는 명령 결과를 모르므로(SRP), 강등은 호출자가 [degradeCursorUnresolvable]
-     * 로 수행한다 (ADR-0031 규정 4 전반부).
+     * 동일 paragraph 면 charOffset 비교(단축 갈래 — owner 해상을 하지 않고도 non-null 을
+     * 반환하므로, 파괴 연산 호출자는 이 non-null 을 owner 해상 보장으로 여기지 말고 각자
+     * [com.starpiece.docunote.domain.document.findOwningPermanentPage] 로 명시 재검사해야
+     * 한다). 다른 paragraph 면 [orderSelectionByDocumentPositionOrNull] 에 위임한다 — 그
+     * 변형이 anchor / focus 각각의 Document 전역 paragraph index([absoluteParagraphIndex])를
+     * 한 번씩만 구해 어느 한쪽이라도 미해상(어느 PermanentPage 에도 없음)이면 `null` 을
+     * 돌려주므로, 본 함수는 정렬 산식도 null 검사용 index 계산도 이중 정의하지 않는다(SSoT).
+     * anchor / focus 중 하나라도 미해상이면 `null` — 정렬 helper 는 명령 결과를 모르므로(SRP),
+     * 강등은 호출자가 [degradeCursorUnresolvable] 로 수행한다 (ADR-0031 규정 4 전반부).
      */
     private fun orderSelectionEndpoints(
         document: Document,
@@ -4044,17 +4401,8 @@ class EditorEngineImpl(
             }
         }
 
-        val anchorLookup = document.findOwningPermanentPage(selection.anchor.paragraphId)
-            ?: return null
-        val focusLookup = document.findOwningPermanentPage(selection.focus.paragraphId)
-            ?: return null
-
-        // cross-PermanentPage 의 경우 호출자가 사전 차단 — 본 helper 도달 시점에는 단일 PermanentPage 가정.
-        return if (anchorLookup.second <= focusLookup.second) {
-            selection.anchor to selection.focus
-        } else {
-            selection.focus to selection.anchor
-        }
+        val ordered = orderSelectionByDocumentPositionOrNull(document, selection) ?: return null
+        return ordered.start to ordered.end
     }
 
     /**
@@ -4108,33 +4456,51 @@ class EditorEngineImpl(
     /**
      * spec §23.1 — cursor 이동 명령 본문.
      *
-     * [target] 으로 cursor 를 이동시키고 selection 을 collapse. target 이 매핑 불가능한
-     * 경우 (예: empty Document / out-of-bounds 좌표) 모델 / cursor / selection 무변동 +
-     * [ExecutionOutcome.NoOp] 반환.
+     * [target] 으로 cursor 를 이동시키고 selection 을 collapse. target 이 매핑 불가능한 경우
+     * (예: empty Document / out-of-bounds 좌표) Document 는 무변동이고 [ExecutionOutcome.NoOp]
+     * 를 반환하지만, cursor / selection 의 처분은 target 종류별로 갈린다 — [CursorTarget.Coordinate]
+     * 가 미해상이고 [selection] 이 비-collapsed 면 그 selection 을 [executeCollapseSelection] 에
+     * 위임해 Document 순서 시작점으로 접고(editor Spec §24.5) cursor 도 그 지점, 이미 collapsed
+     * 면 cursor / selection 무변동. [CursorTarget.Direction] 이 미해상이면(Word/Paragraph/Page
+     * granularity 미지원 조합 등) cursor 는 무변동 + selection 은 그 cursor 로 collapse —
+     * 문서 시작/끝 도달 형상이라 focus 가 그 자리에 남는 것이 방향키 관례(→ 이동은 selection
+     * 의 끝을 옮긴다)와 일치하며, 이 갈래까지 Document 순서 시작점 착지로 넓히면 그 관례가
+     * 깨진다(의도적 비대칭).
      *
      * `NoOp.reason` 은 갈래별로 구분된다 — [CursorTarget.Coordinate] 는
-     * [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON], 그 외 갈래([CursorTarget.Direction] 의
-     * 미지원 조합(Word/Paragraph/Page granularity 등) 또는 LayoutEngine 이 시각 라인을 해상하지
-     * 못하는 경우)는 [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON]. 관측 계층이 저빈도 Coordinate
-     * 갈래만 채록하고 방향키 반복 조작의 고빈도 NoOp 은 배제할 수 있게 하기 위한 구분이다.
+     * [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON], 그 외 갈래는
+     * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON]. 관측 계층이 저빈도 Coordinate 갈래만 채록하고
+     * 방향키 반복 조작의 고빈도 NoOp 은 배제할 수 있게 하기 위한 구분이다.
      */
     private fun executeMoveCursor(
         document: Document,
         cursor: Cursor,
+        selection: Selection,
         target: CursorTarget
     ): EditorResult {
-        val resolved = resolveCursorTarget(document, cursor, target) ?: return EditorResult(
-            document = document,
-            cursor = cursor,
-            selection = Selection.collapsed(cursor),
-            outcome = ExecutionOutcome.NoOp(
-                if (target is CursorTarget.Coordinate) {
-                    MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
-                } else {
-                    MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
-                }
-            )
-        )
+        val resolved = resolveCursorTarget(document, cursor, target)
+        if (resolved == null) {
+            return if (target is CursorTarget.Coordinate && !selection.isCollapsed) {
+                // 히트는 성립했으나 텍스트로 해상되지 않은 tap 이 활성 선택을 접는 갈래 — 착지
+                // 규약은 executeCollapseSelection 이 단독 소유한다(editor Spec §24.5). outcome
+                // 만 이 갈래의 reason 으로 덮는다.
+                executeCollapseSelection(document, cursor, selection)
+                    .copy(outcome = ExecutionOutcome.NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON))
+            } else {
+                EditorResult(
+                    document = document,
+                    cursor = cursor,
+                    selection = Selection.collapsed(cursor),
+                    outcome = ExecutionOutcome.NoOp(
+                        if (target is CursorTarget.Coordinate) {
+                            MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+                        } else {
+                            MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
+                        }
+                    )
+                )
+            }
+        }
         return EditorResult(
             document = document,
             cursor = resolved.cursor,
@@ -4191,7 +4557,7 @@ class EditorEngineImpl(
                 cursor = clampedFocus,
                 selection = clampedSelection,
                 outcome = ExecutionOutcome.SelectionClamped(
-                    "Cross-PermanentPage selection clamped to anchor's owner PermanentPage (§6.3)"
+                    "Cross-PermanentPage selection clamped to anchor's owner PermanentPage"
                 ),
                 // clamp 는 focus 를 해상 결과 밖의 다른 라인으로 끌어당기므로, clamp 이전 라인
                 // 기준의 goal X 를 그대로 실으면 다음 수직 이동이 어긋난 열을 물려받는다 — 이

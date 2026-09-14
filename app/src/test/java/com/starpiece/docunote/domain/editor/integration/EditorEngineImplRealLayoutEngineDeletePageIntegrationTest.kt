@@ -1,15 +1,20 @@
 package com.starpiece.docunote.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -18,6 +23,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Before
 import org.junit.Test
 
@@ -40,7 +46,10 @@ import org.junit.Test
  * [MockMultiLineBreaker] 조합 fixture 를 실 [LayoutEngineImpl] 로 경유시켜 T16/T20(b)/T30
  * ((b) 경로) 와 T18/T20(c)/T22(해당분) ((c) 경로) 를 봉인한다. T22 의 (b) 분은 본 파일의 T16
  * (승계 페이지 선두) 과 [com.starpiece.docunote.domain.editor.EditorEngineImplDeletePageTest]
- * 의 T17 (무자식 다음 페이지 선두 / 마지막 삭제 → document end) 이 나눠 봉인한다.
+ * 의 T17 (무자식 다음 페이지 선두 / 마지막 삭제 → document end) 이 나눠 봉인한다. T-V 는
+ * `SelectPageText` 로 만든 비-collapsed 선택 위에서 `DeletePage` 를 실행해, 대상 해상이
+ * 선택의 boundary focus cursor 가 아니라 anchorPoint(document-order 시작점)를 따름을
+ * 봉인한다(ADR-0093, 참고: editor Spec §8.7.1).
  *
  * # Domain Layer 순수성
  *
@@ -563,14 +572,9 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             cacheConfig = LayoutCacheConfig.default()
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 100_000L)
-        val originalText = "0123456789".repeat(5) // 50 chars, 5 line x 10 chars.
-        val paragraph = LayoutEngineV2Fixtures.paragraph(text = originalText)
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = listOf(paragraph)
-        )
-        val rawDocument = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
+        val page = rawDocument.pages.single()
+        val originalText = paragraph.plainText()
 
         val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
         val parent = materializedDocument.pages.first { it.id == page.id } as PermanentPage
@@ -623,14 +627,9 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
             cacheConfig = LayoutCacheConfig.default()
         )
         val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
-        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 100_000L)
-        val originalText = "0123456789".repeat(5) // 50 chars, 5 line x 10 chars.
-        val paragraph = LayoutEngineV2Fixtures.paragraph(text = originalText)
-        val page = LayoutEngineV2Fixtures.permanentPage(
-            pageSettings = settings,
-            paragraphs = listOf(paragraph)
-        )
-        val rawDocument = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument()
+        val page = rawDocument.pages.single()
+        val originalText = paragraph.plainText()
 
         val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
         val parent = materializedDocument.pages.first { it.id == page.id } as PermanentPage
@@ -675,6 +674,282 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(result.cursor.paragraphId).isEqualTo(paragraph.id)
         assertThat(result.cursor.charOffset).isEqualTo(40)
         assertThat(result.selection.isCollapsed).isTrue()
+    }
+
+    // =================================================================================
+    // T-V — SelectPageText 뒤 DeletePage 대상 (ADR-0093 — anchorPoint 권위, boundary cursor 아님)
+    // =================================================================================
+
+    /**
+     * parent 자기 fit 안(char 5)에서 `SelectPageText` 를 실행하면 표시
+     * 페이지 전체(anchor=`(para,0)`, focus=`(para,20)` — 경계 tuple)가 선택되고 cursor 는
+     * focus 에 놓인다. 그 결과 위에서 `DeletePage` 를 실행할 때, 대상은 그 focus(경계
+     * tuple — 후행 자식으로 자연 해상돼 첫 자식만 지워지는 (c) 경로)가 아니라 선택의
+     * document-order 시작점(anchorPoint, 여기선 anchor 와 같은 `(para,0)`)의 표시 페이지 —
+     * 곧 parent 자신 — 이어야 한다(ADR-0093, 참고: editor Spec §8.7.1). parent 삭제는 (b)
+     * 경로로 귀속되어 parent 의 자기 fit 분량(`chars[0,20)`)만 소멸하고 두 자식
+     * (`[20,40)`·`[40,50)`)이 승계 체인으로 생존한다.
+     */
+    @Test
+    fun `T-V DeletePage after SelectPageText targets the selection start page, not the boundary focus cursor`() {
+        val multiLineEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        // 블록별로 구분되는 50 자 — parent 자기 fit([0,20)="A"x10+"B"x10) / 자식1([20,40)=
+        // "C"x10+"D"x10) / 자식2([40,50)="E"x10) 세 조각이 서로 다른 문자라 어느 조각이
+        // 소멸·생존했는지 텍스트만으로 판별 가능하다.
+        val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
+        val parentPageId = rawDocument.pages.single().id
+
+        val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
+        val parent = materializedDocument.pages.first { it.id == parentPageId } as PermanentPage
+        val children = parent.ephemeralPageIds.map {
+            materializedDocument.pages.first { p -> p.id == it } as EphemeralPage
+        }
+        // non-vacuity 선행 단언 — 자식 2 개, 첫 자식이 경계 char 20 에서 시작.
+        assertThat(children).hasSize(2)
+        assertThat(children[0].flowRange.startCharInPara).isEqualTo(20)
+        assertThat(materializedDocument.pages).hasSize(3)
+        assertThat(materializedDocument.canDeletePage()).isTrue()
+
+        val cursorInParent = Cursor(paragraphId = paragraph.id, charOffset = 5)
+        val selectResult = multiLineEditorEngine.execute(
+            document = materializedDocument,
+            cursor = cursorInParent,
+            selection = Selection.collapsed(cursorInParent),
+            command = EditorCommand.SelectPageText
+        )
+        assertThat(selectResult.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(selectResult.selection).isEqualTo(
+            Selection(Cursor(paragraph.id, 0), Cursor(paragraph.id, 20))
+        )
+        assertThat(selectResult.cursor).isEqualTo(selectResult.selection.focus)
+
+        val result = multiLineEditorEngine.execute(
+            document = selectResult.document,
+            cursor = selectResult.cursor,
+            selection = selectResult.selection,
+            command = EditorCommand.DeletePage
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.document.pages.none { it.id == parentPageId }).isTrue()
+        val survivingText = result.document.pages.filterIsInstance<PermanentPage>()
+            .joinToString("") { p -> p.flow.paragraphs.joinToString("") { it.plainText() } }
+        assertThat(survivingText).isEqualTo("C".repeat(10) + "D".repeat(10) + "E".repeat(10))
+    }
+
+    /**
+     * T-V 에 `CollapseSelection` 을 중간 단계로 끼워 넣은 확장 — `SelectPageText` →
+     * `CollapseSelection` → `DeletePage` 3단. `SelectPageText` 결과는 T-V 와 같은 경계
+     * selection(anchor=`(para,0)`, focus=`(para,20)`, cursor=focus)이며, 이 selection 을
+     * 접으면 착지는 Document 순서 시작점인 anchor `(para,0)` 이어야 한다 — focus(경계
+     * tuple, `charOffset==20`)는 후행 자식 fit 으로 귀속되므로 착지가 cursor 그대로였다면
+     * 접힌 뒤 `DeletePage` 의 대상이 parent 가 아니라 첫 자식으로 갈린다. 접기 전후
+     * `resolveDisplayPageId` 가 같은 parent 를 가리켜야(불변) `DeletePage` 도 T-V 와 같은
+     * (b) 경로로 parent 만 소멸시키고 두 자식이 생존한다.
+     */
+    @Test
+    fun `SelectPageText then CollapseSelection then DeletePage targets the same page before and after the collapse`() {
+        val multiLineEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        // T-V 와 같은 블록 구분 50 자 fixture — 어느 조각이 소멸·생존했는지 텍스트로 판별.
+        val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
+        val parentPageId = rawDocument.pages.single().id
+
+        val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
+        val parent = materializedDocument.pages.first { it.id == parentPageId } as PermanentPage
+        val children = parent.ephemeralPageIds.map {
+            materializedDocument.pages.first { p -> p.id == it } as EphemeralPage
+        }
+        // non-vacuity 선행 단언 — T-V 와 동일 형상(자식 2 개, 첫 자식이 경계 char 20 에서 시작).
+        assertThat(children).hasSize(2)
+        assertThat(children[0].flowRange.startCharInPara).isEqualTo(20)
+        assertThat(materializedDocument.pages).hasSize(3)
+        assertThat(materializedDocument.canDeletePage()).isTrue()
+
+        val cursorInParent = Cursor(paragraphId = paragraph.id, charOffset = 5)
+        val selectResult = multiLineEditorEngine.execute(
+            document = materializedDocument,
+            cursor = cursorInParent,
+            selection = Selection.collapsed(cursorInParent),
+            command = EditorCommand.SelectPageText
+        )
+        assertThat(selectResult.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(selectResult.selection).isEqualTo(
+            Selection(Cursor(paragraph.id, 0), Cursor(paragraph.id, 20))
+        )
+        assertThat(selectResult.cursor).isEqualTo(selectResult.selection.focus)
+
+        val displayPageBeforeCollapse = multiLineEditorEngine.resolveDisplayPageId(
+            document = selectResult.document,
+            cursor = selectResult.cursor,
+            selection = selectResult.selection
+        )
+        assertThat(displayPageBeforeCollapse).isEqualTo(parentPageId)
+
+        val collapseResult = multiLineEditorEngine.execute(
+            document = selectResult.document,
+            cursor = selectResult.cursor,
+            selection = selectResult.selection,
+            command = EditorCommand.CollapseSelection
+        )
+        assertThat(collapseResult.outcome).isEqualTo(ExecutionOutcome.Success)
+        val landing = Cursor(paragraph.id, 0)
+        assertThat(collapseResult.cursor).isEqualTo(landing)
+        assertThat(collapseResult.selection).isEqualTo(Selection.collapsed(landing))
+
+        val displayPageAfterCollapse = multiLineEditorEngine.resolveDisplayPageId(
+            document = collapseResult.document,
+            cursor = collapseResult.cursor,
+            selection = collapseResult.selection
+        )
+        assertThat(displayPageAfterCollapse).isEqualTo(parentPageId)
+
+        val result = multiLineEditorEngine.execute(
+            document = collapseResult.document,
+            cursor = collapseResult.cursor,
+            selection = collapseResult.selection,
+            command = EditorCommand.DeletePage
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.document.pages.none { it.id == parentPageId }).isTrue()
+        val survivingText = result.document.pages.filterIsInstance<PermanentPage>()
+            .joinToString("") { p -> p.flow.paragraphs.joinToString("") { it.plainText() } }
+        assertThat(survivingText).isEqualTo("C".repeat(10) + "D".repeat(10) + "E".repeat(10))
+    }
+
+    /**
+     * `SelectPageText` 뒤 `MoveCursor(Coordinate)` 가 contentArea 밖(하단 여백 — y ==
+     * contentArea 하한, `RectEMU.contains` 제외)을 찍어 텍스트로 해상되지 않는 갈래 —
+     * 위 두 테스트와 같은 경계 selection 을 이 미해상 tap 이 접어도 `DeletePage` 대상이
+     * 여전히 parent 다. `MoveCursor` 는 히트 실패와 달리 selection 을 접기만 할 뿐
+     * `resolveDisplayPageId` 를 바꾸지 않아야 한다 — anchor(문단 시작)가 parent 소유이므로
+     * 접힌 뒤에도 parent 를 가리켜야 한다.
+     */
+    @Test
+    fun `MoveCursor Coordinate landing on unresolved bottom margin after SelectPageText still targets the parent for DeletePage`() {
+        val multiLineEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
+        val parentPageId = rawDocument.pages.single().id
+
+        val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
+        val parent = materializedDocument.pages.first { it.id == parentPageId } as PermanentPage
+        val children = parent.ephemeralPageIds.map {
+            materializedDocument.pages.first { p -> p.id == it } as EphemeralPage
+        }
+        assertThat(children).hasSize(2)
+        assertThat(children[0].flowRange.startCharInPara).isEqualTo(20)
+        assertThat(materializedDocument.pages).hasSize(3)
+        assertThat(materializedDocument.canDeletePage()).isTrue()
+
+        val cursorInParent = Cursor(paragraphId = paragraph.id, charOffset = 5)
+        val selectResult = multiLineEditorEngine.execute(
+            document = materializedDocument,
+            cursor = cursorInParent,
+            selection = Selection.collapsed(cursorInParent),
+            command = EditorCommand.SelectPageText
+        )
+        assertThat(selectResult.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(selectResult.selection).isEqualTo(
+            Selection(Cursor(paragraph.id, 0), Cursor(paragraph.id, 20))
+        )
+        assertThat(multiLineEditorEngine.resolveDisplayPageId(document = selectResult.document, cursor = selectResult.cursor, selection = selectResult.selection)).isEqualTo(parentPageId)
+
+        // 하단 여백 tap — parent 의 pageSettings 는 margin 0 · heightEmu 100_000 이므로
+        // y == 100_000 은 contentArea 상한(exclusive)에 걸려 히트가 텍스트로 해상되지 않는다.
+        val tapResult = multiLineEditorEngine.execute(
+            document = selectResult.document,
+            cursor = selectResult.cursor,
+            selection = selectResult.selection,
+            command = EditorCommand.MoveCursor(
+                target = CursorTarget.Coordinate(pageId = parentPageId, pointPageLocal = PointEMU(0L, 100_000L))
+            )
+        )
+        assertThat((tapResult.outcome as? ExecutionOutcome.NoOp)?.reason)
+            .isEqualTo(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON)
+        val landing = Cursor(paragraph.id, 0)
+        assertThat(tapResult.cursor).isEqualTo(landing)
+        assertThat(tapResult.selection).isEqualTo(Selection.collapsed(landing))
+
+        val displayPageAfterTap = multiLineEditorEngine.resolveDisplayPageId(
+            document = tapResult.document,
+            cursor = tapResult.cursor,
+            selection = tapResult.selection
+        )
+        assertThat(displayPageAfterTap).isEqualTo(parentPageId)
+
+        val result = multiLineEditorEngine.execute(
+            document = tapResult.document,
+            cursor = tapResult.cursor,
+            selection = tapResult.selection,
+            command = EditorCommand.DeletePage
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.document.pages.none { it.id == parentPageId }).isTrue()
+        val survivingText = result.document.pages.filterIsInstance<PermanentPage>()
+            .joinToString("") { p -> p.flow.paragraphs.joinToString("") { it.plainText() } }
+        assertThat(survivingText).isEqualTo("C".repeat(10) + "D".repeat(10) + "E".repeat(10))
+    }
+
+    /**
+     * `executeDeletePage` 의 대상 · 유형 · selection · 페이지 수 계측이 정확히 debug 로그 1행으로
+     * 남고 대상 페이지 id 8자 접두는 포함하되 paragraph 본문은 새지 않는다 — 이 형상은 마지막
+     * 페이지 가드로 강등되지 않아야 로그가 실제로 남는다(`T62`(`EditorEngineImplRunBoundaryLandingTest`)
+     * 와 동형 가드).
+     */
+    @Test
+    fun `T70 - DeletePage 는 대상 유형 selection 페이지수를 debug 로그 1행으로 계측하고 본문은 새지 않는다`() {
+        val recordingLogger = RecordingLogger()
+        val multiLineEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine, logger = recordingLogger)
+        val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
+        val parentPageId = rawDocument.pages.single().id
+        val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
+        assertThat(materializedDocument.canDeletePage()).isTrue()
+
+        val cursorInParent = Cursor(paragraphId = paragraph.id, charOffset = 0)
+        val result = multiLineEditorEngine.execute(
+            document = materializedDocument,
+            cursor = cursorInParent,
+            selection = Selection.collapsed(cursorInParent),
+            command = EditorCommand.DeletePage
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        val deletePageLogs = recordingLogger.debugs.filter { "deletePage target=" in it.message }
+        assertThat(deletePageLogs).hasSize(1)
+        val message = deletePageLogs.single().message
+        assertThat(message).contains("target=${parentPageId.raw.take(8)}")
+        assertThat(message).contains("type=permanent")
+        assertThat(message).contains("collapsed=true")
+        assertThat(message).contains("pages=3")
+        assertThat(message).doesNotContain("AAAAAAAAAA")
+        assertThat(
+            recordingLogger.debugs.none { "last-page-guard" in it.message || "target unresolvable" in it.message }
+        ).isTrue()
     }
 
     /**

@@ -25,9 +25,12 @@ package com.starpiece.docunote.domain.editor
  * # Debounce buffering
  *
  * 비-composing 연속 입력 (영문 타이핑 등) 에서 짧은 시간 안에 연속되는 mutation 을 단일
- * Undo entry 로 묶는 time-based merge 를 제공합니다. [push] 의 [bufferable] parameter 가
- * true 이고 buffer window 내에 연속 push 가 발생하면 첫 snapshot 만 보존하고 이후 push 는
- * skip 합니다. 서식/구조 변경 등은 [bufferable] = false 로 호출하여 debounce 를 중단합니다.
+ * Undo entry 로 묶는 time-based merge 를 제공합니다. 흡수 여부는 두 독립 축으로 결정됩니다 —
+ * 이번 [push] 의 [bufferable] (전방: 이번 push 가 흡수될 수 있는가) 과 직전 push 가 남긴
+ * chainable (후방: 그 entry 로 후속 흡수를 허용하는가) 이 모두 참이고 buffer window 내이면
+ * skip. 서식/구조 변경 등은 [bufferable] = false 로 호출하여 그 push 자체를 별도 entry로
+ * 강제하고, 선택 대체처럼 흡수는 막되(barrier-before) 후속 흡수는 허용하려면 chainable 만
+ * true 로 남깁니다.
  *
  * # 분기 stack 정책 (Redo branch 0)
  *
@@ -73,9 +76,10 @@ interface UndoStack {
      * **Group 활성 시**: group 이 활성이면 첫 push 의 snapshot 만 group 복원 지점으로 보존하고
      * 이후 push 는 undoStack 에 직접 push 하지 않습니다. RedoStack 은 여전히 비워집니다.
      *
-     * **Debounce**: group 이 비활성이고 [bufferable] 이 true 이면, 이전 push 와의 시간 간격이
-     * buffer window 미만일 경우 이전 entry 를 유지하고 새 push 를 skip 합니다 (첫 snapshot
-     * 보존). [bufferable] 이 false 이면 debounce 를 중단하고 별도 entry 로 push 합니다.
+     * **Debounce (두 축)**: group 이 비활성일 때 이번 push 가 직전 entry 로 흡수될지는 두
+     * 독립된 축으로 결정됩니다 — 이번 push 의 [bufferable] (전방: 흡수될 수 있는가) 와 직전
+     * push 가 남긴 chainable 상태 (후방: 흡수를 허용했는가) 가 모두 참이고 시간 간격이 buffer
+     * window 미만이어야 skip(흡수) 됩니다. 그 외에는 별도 entry 로 push.
      *
      * **호출 시점**: `EditorEngine.execute(command)` 의 분기에서 mutation 이 발생한 결과를
      * 산출하기 직전 — 명령 dispatch 직전의 (Document, Cursor, Selection) state 를 capture 한
@@ -83,11 +87,13 @@ interface UndoStack {
      * [EditorCommand.Redo] / [EditorCommand.RollbackToSnapshot] 는 push 하지 않습니다.
      *
      * @param snapshot push 할 [DocumentSnapshot] (mutation 발생 직전의 모델 / cursor / selection).
-     * @param bufferable true 이면 debounce buffer window 내 연속 push 시 skip (text insert /
-     *   delete 등 연속 입력 시나리오). false 이면 debounce 를 중단하고 별도 entry 생성
-     *   (서식 / 구조 변경 등). default true.
+     * @param bufferable  이번 push 가 직전 entry 로 흡수될 수 있는가(window 안 · 직전이
+     *   chainable 일 때). false 면 새 entry 를 강제한다(barrier-before).
+     * @param chainable   이번 push 가 만든(또는 유지한) entry 로 **후속** bufferable push 가
+     *   흡수될 수 있는가. false 면 사슬을 여기서 끊는다(barrier-after). 기본값은 [bufferable] —
+     *   지정하지 않으면 종전 한 축 의미와 정확히 같다.
      */
-    fun push(snapshot: DocumentSnapshot, bufferable: Boolean = true)
+    fun push(snapshot: DocumentSnapshot, bufferable: Boolean = true, chainable: Boolean = bufferable)
 
     /**
      * UndoStack 의 top entry 를 pop 하여 backward 대상 snapshot 을 반환 — [currentSnapshot] 은
@@ -188,6 +194,11 @@ interface UndoStack {
      * IME composing commit (자모 조합 완료) 시점에 호출합니다. group 이 비활성이면 no-op.
      * group 내 push 가 한 번도 발생하지 않았으면 (= 빈 group) undoStack push 없이 group 만
      * 해제합니다.
+     *
+     * group 확정과 동시에 barrier-after 를 함께 확정합니다 — 이후 첫 [push] 는 (그 push 가
+     * bufferable 이더라도) 이 entry 로 흡수되지 않고 별도 entry 를 생성합니다. 빈 group 도
+     * entry 만 만들지 않을 뿐 barrier 는 동일하게 확정됩니다 (조합 세션이 열렸다 닫힌 사실
+     * 자체가 입력 경계).
      */
     fun commitGroup()
 

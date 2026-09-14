@@ -66,6 +66,9 @@ class CountingUndoGroupEditorEngine(private val delegate: EditorEngine) : Editor
         pointPageLocal: PointEMU
     ): Cursor? = delegate.resolveCursorAtPoint(document, pageId, pointPageLocal)
 
+    override fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? =
+        delegate.resolveDisplayPageId(document, cursor, selection)
+
     override fun rebindLayoutEngine(layoutEngine: LayoutEngine) =
         delegate.rebindLayoutEngine(layoutEngine)
 

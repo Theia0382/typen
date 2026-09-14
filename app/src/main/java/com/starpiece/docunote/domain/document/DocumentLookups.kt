@@ -50,6 +50,25 @@ fun Document.findPage(pageId: PageId): Page? =
     pages.firstOrNull { it.id == pageId }
 
 /**
+ * [pageId] 의 1-based 평탄 페이지 번호 사상 산식 — [List] 수신자 형이 이 계산의 유일한
+ * 소유자다. `EphemeralPage` 포함 순서상 위치 + 1이며, 없으면 `null`(엄격 — clamp·직전값
+ * 대체 없음).
+ *
+ * `internal` 인 이유: 산식 자체는 이 파일 밖에서 재구현되어서는 안 되지만(DRY), 공개
+ * 진입점은 [Document.pageNumberOf] 하나로 좁힌다. 같은 Gradle 모듈(`app`) 안의
+ * `computeCurrentPageIndex`(presentation) 가 이 함수로 위임한다.
+ */
+internal fun List<Page>.pageNumberOf(pageId: PageId): Int? =
+    indexOfFirst { it.id == pageId }.takeIf { it >= 0 }?.plus(1)
+
+/**
+ * [pageId] 의 1-based 평탄 페이지 번호 — [Document.pages] 순서(EphemeralPage 포함)에서의
+ * 위치 + 1. Document 에 없으면 `null`(엄격 — clamp·직전값 대체 없음). 페이지 삭제 확인
+ * 문면과 페이지 패널 번호가 같은 순번을 쓴다(참고: editor Spec §8.7.7).
+ */
+fun Document.pageNumberOf(pageId: PageId): Int? = pages.pageNumberOf(pageId)
+
+/**
  * Document 안 [pageId] 의 부모 [PermanentPage] 를 조회한다.
  *
  * # 동작
@@ -294,8 +313,8 @@ fun Document.canDeletePage(): Boolean = pages.size > 1
  *   구성의 자식 보유 [PermanentPage] 도 텍스트가 비어 있으면 true 를 반환할 수 있다.
  * - [pageId] 가 Document 에 없으면 **false** — 파괴 연산 UX 안전망의 보수적 기본값이다.
  *
- * @param pageId 판정 대상 페이지 (커서의 **표시 페이지** — `DeletePage` 의 대상 해상과 동일
- *   권위를 쓴다, ADR-0031).
+ * @param pageId 판정 대상 페이지 (선택 인지 표시 페이지 — 페이지 삭제의 대상 해상과 같은 질의
+ *   `EditorEngine.resolveDisplayPageId` 가 산출한다, ADR-0093).
  * @return 파괴될 콘텐츠가 없으면 true.
  */
 fun Document.isPageContentEmpty(pageId: PageId): Boolean =

@@ -18,8 +18,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 
 /**
- * [MainActivity] 의 클립보드 host 결선 — Cut/Copy/Paste/Delete helper·붙여넣기 활성 술어
- * (`canPasteFromHost`, D9=B — `text/plain` ∨ `text/html`)·[MainActivity.textClipboardHost]
+ * [MainActivity] 의 클립보드 host 결선 — Cut/Copy/Paste/Delete helper(Cut/Delete 는
+ * [EditorCommand.DeleteSelection] dispatch, Cut/Copy 는 [MainActivity.clipboardWriter] seam
+ * 경유 원자적 쓰기, Paste 는 `normalizeClipboardLineBreaks` 정규화)·붙여넣기 활성 술어
+ * (`canPasteFromHost` — `text/plain` ∨ `text/html`)·[MainActivity.textClipboardHost]
  * 위임 객체(`TextClipboardHost` 5 override 라우팅) — 단위 검증.
  *
  * [MainActivity.onCreate] 는 `setContent { AppNavHost(...) }` 로 Koin 실그래프를 요구한다. 이
@@ -103,7 +105,20 @@ class MainActivityClipboardHostTest : BaseTest() {
     }
 
     @Test
-    fun `handlePasteFromHost dispatches InsertText and shows toast for a text-plain clip`() {
+    fun `handleCopyFromHost shows no toast and leaves the clipboard untouched when the write fails`() {
+        val activity = newActivity()
+        val editorViewModel = mockk<EditorViewModel>()
+        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        activity.clipboardWriter = MainActivity.PlainTextClipboardWriter { false }
+
+        activity.handleCopyFromHost(editorViewModel)
+
+        assertThat(clipboardManager(activity).hasPrimaryClip()).isFalse()
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
+    }
+
+    @Test
+    fun `handlePasteFromHost dispatches InsertText without toast for a text-plain clip`() {
         val activity = newActivity()
         clipboardManager(activity).setPrimaryClip(ClipData.newPlainText("l", "clip"))
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
@@ -111,8 +126,7 @@ class MainActivityClipboardHostTest : BaseTest() {
         activity.handlePasteFromHost(editorViewModel)
 
         verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.InsertText("clip")) }
-        assertThat(ShadowToast.shownToastCount()).isEqualTo(1)
-        assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo("붙여넣기 완료")
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
     }
 
     @Test
@@ -189,25 +203,119 @@ class MainActivityClipboardHostTest : BaseTest() {
     }
 
     @Test
-    fun `textClipboardHost cut dispatches DeleteBackward without toast`() {
+    fun `textClipboardHost cut writes selection then dispatches DeleteSelection in order`() {
         val activity = newActivity()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        // 실제 클립보드 쓰기 시점과 dispatch 시점을 하나의 리터럴 순서열에 기록한다 — write 를
+        // dispatch 뒤로 옮긴 변형은 이 순서열의 순서가 뒤바뀌어 실패한다(editor Spec §24.4 원자성).
+        val order = mutableListOf<String>()
+        activity.clipboardWriter = MainActivity.PlainTextClipboardWriter { text ->
+            order += "write:$text"
+            clipboardManager(activity).setPrimaryClip(ClipData.newPlainText("Docunote", text))
+            true
+        }
+        every { editorViewModel.dispatch(EditorCommand.DeleteSelection) } answers { order += "dispatch" }
 
         activity.textClipboardHost.cut(editorViewModel)
 
-        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.DeleteBackward) }
+        assertThat(order).containsExactly("write:선택된 텍스트", "dispatch").inOrder()
+        val clip = clipboardManager(activity).primaryClip
+        assertThat(clip).isNotNull()
+        assertThat(clip!!.getItemAt(0).text.toString()).isEqualTo("선택된 텍스트")
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.DeleteSelection) }
+        // API 33(TIRAMISU)+ 는 잘라내기 Toast 를 생략한다 — `handleCopyFromHost writes
+        // selectedText to clipboard when selection is non-collapsed` · `textClipboardHost
+        // delete dispatches DeleteSelection without toast` 와 대칭.
         assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
     }
 
     @Test
-    fun `textClipboardHost delete dispatches DeleteBackward and shows toast`() {
+    fun `textClipboardHost delete dispatches DeleteSelection without toast`() {
         val activity = newActivity()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
 
         activity.textClipboardHost.delete(editorViewModel)
 
-        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.DeleteBackward) }
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.DeleteSelection) }
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
+    }
+
+    @Test
+    fun `handleCutFromHost does not touch clipboard or dispatch when selection is collapsed`() {
+        val activity = newActivity()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.selectedText() } returns ""
+
+        activity.handleCutFromHost(editorViewModel)
+
+        assertThat(clipboardManager(activity).hasPrimaryClip()).isFalse()
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+    }
+
+    @Test
+    fun `handleCutFromHost skips DeleteSelection when the clipboard write fails`() {
+        val activity = newActivity()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+        activity.clipboardWriter = MainActivity.PlainTextClipboardWriter { false }
+
+        activity.handleCutFromHost(editorViewModel)
+
+        assertThat(clipboardManager(activity).hasPrimaryClip()).isFalse()
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+    }
+
+    @Test
+    fun `handlePasteFromHost normalizes CRLF line breaks before dispatching InsertText`() {
+        val activity = newActivity()
+        clipboardManager(activity).setPrimaryClip(ClipData.newPlainText("l", "a\r\nb"))
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+
+        activity.handlePasteFromHost(editorViewModel)
+
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.InsertText("a\nb")) }
+    }
+
+    // API 33(TIRAMISU) 미만은 시스템 자체 복사/잘라내기 확인 UI 가 없어 앱 Toast 로 대신
+    // 알린다 — 클래스 기본 @Config(sdk = [33]) 를 개별 override 해 그 분기를 실측한다.
+
+    @Test
+    @Config(sdk = [32])
+    fun `handleCopyFromHost shows a toast on API below 33`() {
+        val activity = newActivity()
+        val editorViewModel = mockk<EditorViewModel>()
+        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+
+        activity.handleCopyFromHost(editorViewModel)
+
         assertThat(ShadowToast.shownToastCount()).isEqualTo(1)
-        assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo("삭제됨")
+        assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo("복사 완료")
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun `handleCutFromHost shows a toast on API below 33`() {
+        val activity = newActivity()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.selectedText() } returns "선택된 텍스트"
+
+        activity.handleCutFromHost(editorViewModel)
+
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(1)
+        assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo("잘라내기 완료")
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun `handlePasteFromHost shows no toast on API below 33`() {
+        val activity = newActivity()
+        clipboardManager(activity).setPrimaryClip(ClipData.newPlainText("Docunote", "선택된 텍스트"))
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+
+        activity.handlePasteFromHost(editorViewModel)
+
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.InsertText("선택된 텍스트")) }
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0)
     }
 }

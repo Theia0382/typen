@@ -8,7 +8,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.lifecycle.ViewModelStore
@@ -167,6 +170,44 @@ internal object PageNavigationGuardHarness {
             pageWithHeight(heightPx, paragraph("page${index + 1}"))
         }
         return Document(id = DocumentId.generate(), pages = pages, metadata = null)
+    }
+
+    /**
+     * [pageSettings] 와 동일 폭·높이이나 하단 여백만 [bottomMarginPx] 로 바꾼 [PageSettings] —
+     * 페이지 안 contentArea 밖(하단 여백 띠) tap fixture 전용([pageSettingsWithHeight] 동형).
+     * 균일 여백(0) 페이지는 [pageSettings] 를 그대로 쓴다(무수정).
+     */
+    private fun pageSettingsWithBottomMargin(bottomMarginPx: Float): PageSettings = pageSettings.copy(
+        margins = pageSettings.margins.copy(bottom = bottomMarginPx.toLong() * EMU_PER_PX)
+    )
+
+    private fun pageWithBottomMargin(bottomMarginPx: Float, vararg paragraphs: Paragraph): PermanentPage = PermanentPage(
+        id = PageId.generate(),
+        pageSettings = pageSettingsWithBottomMargin(bottomMarginPx),
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs.toList()),
+        ephemeralPageIds = emptyList()
+    )
+
+    /**
+     * [pageCount] 개 단일-단락 [PermanentPage] 로 구성된 정적 문서 — 각 페이지 하단에
+     * [bottomMarginPx] 여백을 둔다(contentArea 가 페이지 하단에 못 미쳐, 그 띠 안 tap 이
+     * 페이지 히트는 성립하되 텍스트로는 해상되지 않는다).
+     */
+    fun buildStaticDocumentWithBottomMargin(pageCount: Int, bottomMarginPx: Float): Document {
+        val pages = (1..pageCount).map { pageWithBottomMargin(bottomMarginPx, paragraph("page$it")) }
+        return Document(id = DocumentId.generate(), pages = pages, metadata = null)
+    }
+
+    /**
+     * [buildOverflowingDocument] 와 동형(단락 수 [OVERFLOW_PARAGRAPH_COUNT], 오버플로 자식
+     * 강제)이나 하단에 [bottomMarginPx] 여백을 둔다 — 오버플로 뒤 자식 페이지에서도 하단 여백
+     * 띠 tap 이 성립함을 확인하는 fixture 전용.
+     */
+    fun buildOverflowingDocumentWithBottomMargin(bottomMarginPx: Float): Document {
+        val paragraphs = (1..OVERFLOW_PARAGRAPH_COUNT).map { paragraph("line$it") }
+        val singlePage = pageWithBottomMargin(bottomMarginPx, *paragraphs.toTypedArray())
+        return Document(id = DocumentId.generate(), pages = listOf(singlePage), metadata = null)
     }
 
     /**
@@ -479,6 +520,37 @@ internal object PageNavigationGuardHarness {
         val left = node.layoutInfo.coordinates.localToRoot(Offset.Zero)
         val right = node.layoutInfo.coordinates.localToRoot(Offset(node.size.width.toFloat(), 0f))
         return right.x - left.x
+    }
+
+    /**
+     * [EditorCanvasTestTags.CONTENT_ANCHOR] 좌상단의 화면(root) 상 Y 좌표 — 페이지 seam·캐럿
+     * 추종 여부를 실측하는 가드 공용 지점이다.
+     */
+    fun contentAnchorRootY(composeTestRule: ComposeContentTestRule): Float = composeTestRule
+        .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+        .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero).y
+
+    /**
+     * 면적이 가장 넓은 `isRoot()` 노드 — 메인 콘텐츠 root. 텍스트 context 메뉴 Popup 이 이미
+     * 표출된 상태에서는 `isRoot()` 노드가 2 개(메인 콘텐츠 root + Popup root) 라 `onRoot()` 가
+     * 모호해지는데, Popup 은 메뉴 크기만큼만 차지해 면적이 항상 더 작으므로 면적 최대 root 로
+     * 골라내면 모호성이 사라진다(실측: `Failed to inject touch input` 진단 출력상 메인
+     * 콘텐츠 root 만 면적이 viewport 전체와 일치).
+     */
+    fun mainContentRootNode(composeTestRule: ComposeTestRule): SemanticsNodeInteraction {
+        val roots = composeTestRule.onAllNodes(isRoot()).fetchSemanticsNodes()
+        val byAreaDesc = roots.sortedByDescending { it.boundsInRoot.width * it.boundsInRoot.height }
+        val mainRoot = byAreaDesc.firstOrNull()
+            ?: error("전제 — isRoot() 노드를 하나도 찾지 못했다")
+        if (byAreaDesc.size > 1) {
+            val runnerUpArea = byAreaDesc[1].boundsInRoot.let { it.width * it.height }
+            val mainArea = mainRoot.boundsInRoot.let { it.width * it.height }
+            assertWithMessage(
+                "면적 최대 root 선택이 동률이면 안 된다(면적 동률 시 어느 root 가 뽑힐지 미정) — " +
+                    "1위 area=$mainArea, 2위 area=$runnerUpArea"
+            ).that(mainArea).isNotEqualTo(runnerUpArea)
+        }
+        return composeTestRule.onNode(SemanticsMatcher("메인 콘텐츠 root(id=${mainRoot.id})") { it.id == mainRoot.id })
     }
 
     /**

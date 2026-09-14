@@ -1,17 +1,20 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
@@ -34,6 +37,8 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.plainText
+import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
@@ -45,6 +50,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
+import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,7 +62,9 @@ import org.robolectric.annotation.Config
  *
  * AC2(메뉴 표시) 의 종단 조립·오라클을 [PageNavigationGuardHarness.hostEditor] 로 실 화면
  * 호스팅 위에서 확인하고([RecordingTextClipboardHost] 로 host 액션 dispatch 를 직접 관측),
- * D8=B(텍스트/element 메뉴 상호배제) 게이트를 `E2E-X1` 케이스로 봉인한다.
+ * 텍스트/element 메뉴 상호배제 게이트를 `E2E-X1` 케이스로 봉인한다. 메뉴와 무관한 키
+ * 사슬 종단(E2E-S8 — 실 키 이벤트 주입 → [EditorCommand.ExtendSelection] · E2E-S12 — 실 키
+ * 이벤트 주입 → Ctrl+X)도 이 클래스가 함께 지킨다.
  *
  * # 신호 수립 사다리 — A 로 후퇴 (B0/B 불성립, 실측 채록)
  *
@@ -107,27 +115,13 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         android.view.ViewConfiguration.getLongPressTimeout().toLong()
 
     /**
-     * G8-b′ — element 메뉴 신호(Popup)가 이미 성립한 상태라 `onRoot()` 가 `isRoot()` 노드를
-     * 2개(메인 콘텐츠 root + Popup root) 만나 모호해진다(E2E-D1 각주가 이미 기록한 Robolectric
-     * 특성 — Popup 은 별도 root 로 보고된다). 실측(`Failed to inject touch input` 진단 출력)상
-     * 메인 콘텐츠 root 만 면적이 viewport 전체(qualifiers 1280×1280)와 일치하므로, 그 root 의
-     * 안정적 `id` 로 골라 선택 모호성을 완전히 없앤다(부동소수 좌표 동치 비교 회피).
+     * G8-b′ — Popup 표출 중 `onRoot()` 가 다중 root 로 모호해지는 상황의 메인 콘텐츠 root
+     * 선택을 하네스에 위임한다.
+     *
+     * @see PageNavigationGuardHarness.mainContentRootNode
      */
-    private fun ComposeTestRule.mainContentRootNode(): SemanticsNodeInteraction {
-        val roots = onAllNodes(isRoot()).fetchSemanticsNodes()
-        val byAreaDesc = roots.sortedByDescending { it.boundsInRoot.width * it.boundsInRoot.height }
-        val mainRoot = byAreaDesc.firstOrNull()
-            ?: error("전제 — isRoot() 노드를 하나도 찾지 못했다")
-        if (byAreaDesc.size > 1) {
-            val runnerUpArea = byAreaDesc[1].boundsInRoot.let { it.width * it.height }
-            val mainArea = mainRoot.boundsInRoot.let { it.width * it.height }
-            assertWithMessage(
-                "면적 최대 root 선택이 동률이면 안 된다(면적 동률 시 어느 root 가 뽑힐지 미정) — " +
-                    "1위 area=$mainArea, 2위 area=$runnerUpArea"
-            ).that(mainArea).isNotEqualTo(runnerUpArea)
-        }
-        return onNode(SemanticsMatcher("메인 콘텐츠 root(id=${mainRoot.id})") { it.id == mainRoot.id })
-    }
+    private fun ComposeTestRule.mainContentRootNode(): SemanticsNodeInteraction =
+        PageNavigationGuardHarness.mainContentRootNode(this)
 
     private fun resolveShapeViewModel(store: ViewModelStore): ShapeViewModel =
         store.keys().mapNotNull { key -> store.get(key) as? ShapeViewModel }.singleOrNull()
@@ -158,6 +152,35 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             ),
             overlays = listOf(shape),
             flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    /**
+     * 단일 페이지 + 2 단락("page1" 5자, "second" 6자) — 전체 선택 SelectAll **활성** 검증 전용
+     * (E2E-S9~S11). [establishSelectionMenu] 가 첫 문단만 처음부터 끝까지 선택하므로, 표시 페이지
+     * 전체 텍스트("page1\nsecond")보다 좁아 `canSelectPageText()` 가 true 를 반환한다 —
+     * [documentWithParagraphAndShape] 의 단일 문단 fixture([buildStaticDocument] 와 동형)는
+     * 선택이 곧 페이지 텍스트 전체라 SelectAll 이 항상 비활성(E2E-S5)이므로 이 fixture 가 필요하다.
+     */
+    private fun documentWithTwoParagraphs(): Document {
+        val emptyDocPage = Document.createEmpty().pages.first() as PermanentPage
+        val paragraphFormat = emptyDocPage.flow.paragraphs.first().format
+        val runFormat = emptyDocPage.flow.paragraphs.first().runs.first().format
+        fun paragraph(text: String) = Paragraph(
+            id = ParagraphId.generate(),
+            format = paragraphFormat,
+            runs = listOf(Run(id = RunId.generate(), text = text, format = runFormat))
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(
+                pageSize = PageSize(widthEmu = 2_286_000L, heightEmu = 5_143_500L),
+                margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+            ),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph("page1"), paragraph("second"))),
             ephemeralPageIds = emptyList()
         )
         return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
@@ -268,6 +291,9 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(editorViewModel.textContextMenu.request.value).isNull()
         assertWithMessage("복사 후 선택도 함께 collapse 돼야 한다 — 메뉴 신호는 selection 의 파생이다")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        assertWithMessage("복사 후 cursor 가 선택의 Document 순서 시작점(문단 시작)에 착지해야 한다")
+            .that(editorViewModel.cursor.value)
+            .isEqualTo(Cursor((editorViewModel.document.value.pages.first() as PermanentPage).flow.paragraphs.first().id, 0))
     }
 
     @Test
@@ -289,8 +315,362 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(editorViewModel.textContextMenu.request.value).isNull()
     }
 
+    /**
+     * E2E-S5(editor Spec §24.4 항목 표) — Selection 메뉴의 5항목(잘라내기·복사·붙여넣기·전체 선택·삭제)
+     * 표시와 활성 여부를 종단으로 확인한다. 잘라내기·삭제는 host 술어와 무관하게 항상 활성이고,
+     * 붙여넣기는 `canPaste()`, 전체 선택은 `canSelectPageText()` 를 각각 따른다. 이 fixture
+     * ([PageNavigationGuardHarness.buildStaticDocument] 1페이지, [establishSelectionMenu] 가
+     * 그 유일한 5자 문단을 처음부터 끝까지 선택)는 선택이 이미 표시 페이지 텍스트 전체와 같으므로
+     * 전체 선택은 **비활성**이어야 한다(editor Spec §24.4·§24.8 — 이미 전부 선택된 상태).
+     */
     @Test
-    fun `E2E-C1 caret menu shows paste only and disabled without clip`() {
+    fun `E2E-S5 selection menu shows five items with cut and delete always enabled`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsEnabled()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsEnabled()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsEnabled()
+        // 붙여넣기는 host.canPaste()==false 일 때 비활성이어야 한다(잘라내기·삭제는 선택 유무와 무관하게 항상 활성).
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsNotEnabled()
+        // 전체 선택은 이미 표시 페이지 텍스트 전체가 선택된 상태이므로 비활성이다(editor Spec §24.8).
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsNotEnabled()
+    }
+
+    /**
+     * E2E-S6(잘라내기) — 잘라내기 tap 이 host `cut(editorViewModel)` 을 정확히 1회 호출하고, hub 의
+     * `collapseSelectionIfActive()` 로 선택·메뉴 신호가 함께 소거됨을 확인한다(E2E-S3 의
+     * 복사 tap 케이스와 동형 오라클).
+     */
+    @Test
+    fun `E2E-S6 cut click dispatches to host, dismisses menu and collapses selection`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(host.cutCalls).isEqualTo(1)
+        assertThat(host.copyCalls).isEqualTo(0)
+        assertThat(host.deleteCalls).isEqualTo(0)
+        assertWithMessage("host 가 그 EditorViewModel 인스턴스를 받아야 한다")
+            .that(host.lastViewModel).isSameInstanceAs(editorViewModel)
+        assertWithMessage("잘라내기 후 메뉴 신호가 소거돼야 한다(collapseSelectionIfActive hub)")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+        assertWithMessage("잘라내기 후 선택도 함께 collapse 돼야 한다 — 메뉴 신호는 selection 의 파생이다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+    }
+
+    /**
+     * E2E-S7(선택 범위 삭제) — 삭제 tap 이 host `delete(editorViewModel)` 을 정확히 1회 호출하고,
+     * E2E-S6 과 동형으로 선택·메뉴 신호가 소거됨을 확인한다.
+     */
+    @Test
+    fun `E2E-S7 delete click dispatches to host, dismisses menu and collapses selection`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(host.deleteCalls).isEqualTo(1)
+        assertThat(host.cutCalls).isEqualTo(0)
+        assertThat(host.copyCalls).isEqualTo(0)
+        assertWithMessage("host 가 그 EditorViewModel 인스턴스를 받아야 한다")
+            .that(host.lastViewModel).isSameInstanceAs(editorViewModel)
+        assertWithMessage("삭제 후 메뉴 신호가 소거돼야 한다(collapseSelectionIfActive hub)")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+        assertWithMessage("삭제 후 선택도 함께 collapse 돼야 한다 — 메뉴 신호는 selection 의 파생이다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+    }
+
+    /**
+     * E2E-S8(참고: editor Spec §9.4·§23.5) — Shift+→ **실 키 이벤트**를 IME 기본 focus 소유자(invisible BasicTextField,
+     * 첫 composition 에 자동 focus)에 주입해, 프로덕션 `onPreviewKeyEvent`(공통 조상 Box)
+     * → [handleEditorPreviewKey] → [resolveBareKeyRoute](shift=true) → `onCommand` →
+     * `editorViewModel.dispatch(ExtendSelection)` 사슬을 종단으로 관통한다. 이 테스트가
+     * `handleEditorPreviewKey` 를 직접 호출하지 않고 실 노드에 `performKeyPress` 를 쓰는
+     * 이유는 다음과 같다 — 직접 호출은 결선 자체가 아니라 그 함수의 동작만 검증하므로
+     * 프로덕션 결선의 부재를 놓친다.
+     *
+     * IME 필드는 실 [EditorScreen] 에 testTag 가 없으므로(별도 태그 신설은 이 Stage 의 files
+     * 범위 밖 — production 무접촉), `isFocused()` 로 "현재 focus 를 쥔 노드"를 직접 찾는다.
+     * 하네스 기동 직후에는 경쟁 focus 요청자가 없어(클래스 KDoc "신호 수립 사다리" 참조 —
+     * 텍스트 실측 measurement 퇴화와 무관하게, focus 자체는 `LaunchedEffect(Unit)` 이 결정론적으로
+     * 점유한다) 그 노드가 유일하다.
+     *
+     * 첫 단언(`lastOutcome`)은 사슬 관통의 오라클이 아니다 — 초기값과 직전 사전조건 dispatch
+     * (`MoveCursor(ParagraphStart)`) 도 항상 `Success` 이므로 키가 프로덕션 사슬에 전혀
+     * 도달하지 못해도 통과한다. 사슬 관통을 실제로 판별하는 것은 뒤따르는 3단언
+     * (`isCollapsed`/`anchor=0`/`focus=1`)이며, 첫 단언은 실패 시 진단 메시지(`lastOutcome`
+     * 값)를 함께 실어 나르는 보조 관측일 뿐이다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `E2E-S8 real shift right key extends selection through production key chain`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = RecordingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.ParagraphStart, MoveGranularity.Character))
+        )
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 커서가 collapsed 상태로 문단 시작에 있어야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+
+        val imeFieldNode = composeTestRule.onNode(isFocused())
+        imeFieldNode.performKeyPress(
+            keyDown(NativeKeyEvent.KEYCODE_DPAD_RIGHT, metaState = NativeKeyEvent.META_SHIFT_ON)
+        )
+        composeTestRule.waitForIdle()
+
+        val selection = editorViewModel.selection.value
+        assertWithMessage("진단용 보조 관측 — 사슬 관통의 오라클은 아래 3단언이다(KDoc 참조). lastOutcome=${editorViewModel.lastOutcome.value}")
+            .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
+        assertWithMessage("Shift+→ 1 회는 selection 을 collapsed 에서 비-collapsed 로 확장해야 한다")
+            .that(selection.isCollapsed).isFalse()
+        assertWithMessage("anchor 는 시작 위치(offset 0)에 그대로 있어야 한다")
+            .that(selection.anchor.charOffset).isEqualTo(0)
+        assertWithMessage("focus 는 문자 1개만큼 전진해야 한다(offset 1)")
+            .that(selection.focus.charOffset).isEqualTo(1)
+    }
+
+    /**
+     * [TextClipboardHost] 로컬 fake — 아래 `E2E-S12` 전용. [RecordingTextClipboardHost] 는 호출
+     * 횟수만 기록하고 문서를 건드리지 않으므로(host 는 프로덕션에서 `MainActivity` 가 클립보드
+     * 기록 뒤 별도로 `EditorCommand.DeleteSelection` 을 dispatch 한다), 그 host 만으로는 키
+     * 사슬을 관통한 뒤의 선택 collapse·텍스트 소실을 관측할 수 없다. 이 fake 는 호출 기록에 더해
+     * 프로덕션 host 와 동형으로 `DeleteSelection` 을 직접 dispatch 해, 사슬 종단 뒤의 문서
+     * 귀결까지 한 테스트에서 관측한다.
+     */
+    private class CuttingTextClipboardHost : TextClipboardHost {
+        var cutCalls: Int = 0
+            private set
+
+        override fun cut(editorViewModel: EditorViewModel) {
+            cutCalls++
+            editorViewModel.dispatch(EditorCommand.DeleteSelection)
+        }
+
+        override fun copy(editorViewModel: EditorViewModel) = Unit
+        override fun paste(editorViewModel: EditorViewModel) = Unit
+        override fun delete(editorViewModel: EditorViewModel) = Unit
+        override fun canPaste(): Boolean = false
+    }
+
+    /**
+     * E2E-S12 — Ctrl+X **실 키 이벤트**를 위 `E2E-S8`(Shift+→)과 동형으로 IME 기본 focus
+     * 소유자에 주입해, 프로덕션 `onPreviewKeyEvent` → [handleEditorPreviewKey]
+     * → `resolveCtrlShortcut`(Ctrl+X) → `runClipboardAction` → `onClipboardAction` 결선 → host
+     * `cut(editorViewModel)` 사슬을 종단으로 관통한다. host 는 [CuttingTextClipboardHost] —
+     * 순수 기록 fake 로는 host 호출 이후의 문서 귀결(선택 collapse·텍스트 소실)을 관측할 수
+     * 없으므로, 기록에 실 삭제까지 더한 fake 를 쓴다.
+     *
+     * 사전조건으로 [establishSelectionMenu] 가 세우는 비-collapsed 선택(문단 전체)이 이 사슬의
+     * 입력이다 — 이 선택은 Selection 메뉴를 함께 띄우므로(잘라내기 버튼도 `RequestFocus` 를 가져
+     * `isFocused()` 단독으로는 두 노드가 걸린다), IME 필드는 `hasSetTextAction()` 을 더해
+     * 가려낸다(메뉴 버튼에는 `SetText` 액션이 없다).
+     *
+     * 사슬 관통의 오라클은 `host.cutCalls == 1` 하나뿐이다 — 뒤따르는 선택 collapse·텍스트
+     * 소실 2단언은 프로덕션이 아니라 [CuttingTextClipboardHost] 가 `MainActivity.handleCutFromHost`
+     * 를 모사해 dispatch 한 [EditorCommand.DeleteSelection] 의 귀결(host 계약의 재현 확인)이다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `E2E-S12 real ctrl x key cuts through production key chain`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
+        val host = CuttingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 선택이 비-collapsed 상태여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+
+        val imeFieldNode = composeTestRule.onNode(isFocused() and hasSetTextAction())
+        imeFieldNode.performKeyPress(
+            keyDown(NativeKeyEvent.KEYCODE_X, metaState = NativeKeyEvent.META_CTRL_ON)
+        )
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("Ctrl+X 는 host.cut() 을 정확히 1회 호출해야 한다")
+            .that(host.cutCalls).isEqualTo(1)
+        assertWithMessage("잘라내기 뒤 선택은 collapsed 여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        val remainingText = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first().plainText()
+        assertWithMessage("잘라낸 문단 텍스트에서 선택분이 소실돼야 한다 — 실제 남은 텍스트=$remainingText")
+            .that(remainingText).isEmpty()
+    }
+
+    /**
+     * E2E-S13(editor Spec §24.4·§24.8) — 전체 선택 항목 tap 으로 selection 을 표시 페이지 텍스트
+     * 전체로 확장한 뒤, 재표시된 메뉴에서 이어서 잘라내기 항목을 tap 하면 host `cut(editorViewModel)`
+     * 이 정확히 1회 호출되고 그 범위 전체가 문서에서 소실됨을 확인한다. [CuttingTextClipboardHost] 는
+     * 프로덕션 host 와 동형으로 `DeleteSelection` 을 직접 dispatch 해 문서 귀결까지 관측한다
+     * ([documentWithTwoParagraphs], `E2E-S6`·`E2E-S10` 골격 결합).
+     */
+    @Test
+    fun `E2E-S13 select all then cut removes whole page text and dismisses menu`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = CuttingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
+        composeTestRule.waitForIdle()
+        assertWithMessage("전체 선택 직후 선택 범위가 표시 페이지 텍스트 전체여야 한다")
+            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("잘라내기가 host.cut() 을 정확히 1회 호출해야 한다")
+            .that(host.cutCalls).isEqualTo(1)
+        assertWithMessage("잘라내기 후 선택은 collapsed 여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        val remainingText = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.joinToString("\n") { it.plainText() }
+        assertWithMessage("전체 선택 범위가 모두 소실돼야 한다 — 실제 남은 텍스트=$remainingText")
+            .that(remainingText).isEmpty()
+        assertWithMessage("잘라내기 후 메뉴 신호가 소거돼야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isNull()
+    }
+
+    /**
+     * E2E-S14(editor Spec §24.8) — Ctrl+A **실 키 이벤트**를 위 `E2E-S12`(Ctrl+X)와 동형으로 IME
+     * 기본 focus 소유자에 주입해, 프로덕션 `onPreviewKeyEvent` → [handleEditorPreviewKey]
+     * → `resolveCtrlShortcut`(Ctrl+A) → `SelectPageText` dispatch 사슬을 종단으로 관통한다.
+     * [documentWithTwoParagraphs] 로 표시 페이지 텍스트가 2 단락에 걸치게 해, 실 키 하나로 문서
+     * 시작 collapsed 커서에서 페이지 전체가 선택됨을 확인한다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `E2E-S14 real ctrl a key selects whole page through production key chain`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 커서가 collapsed 상태여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+
+        val imeFieldNode = composeTestRule.onNode(isFocused() and hasSetTextAction())
+        imeFieldNode.performKeyPress(
+            keyDown(NativeKeyEvent.KEYCODE_A, metaState = NativeKeyEvent.META_CTRL_ON)
+        )
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("Ctrl+A 는 selection 을 collapsed 에서 비-collapsed 로 확장해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        assertWithMessage("선택 범위는 표시 페이지 텍스트 전체 리터럴이어야 한다")
+            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+        assertWithMessage("Ctrl+A 뒤 메뉴 신호는 Selection 으로 서야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+    }
+
+    /**
+     * E2E-S9(메뉴 항목 구성 개정 · editor Spec §24.8) — [documentWithTwoParagraphs] fixture 에서 Selection 메뉴 5항목이
+     * 표시되고, 선택이 표시 페이지 텍스트 전체("page1\nsecond")보다 좁으므로(첫 문단만 선택)
+     * 전체 선택 항목이 **활성**이다(E2E-S5 의 "이미 전부 선택" 케이스와 대비).
+     */
+    @Test
+    fun `E2E-S9 selection menu shows five items with select all enabled when selection is partial`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertIsDisplayed()
+
+        assertWithMessage("사전조건 — 선택은 첫 문단 전체일 뿐 페이지 전체가 아니어야 한다")
+            .that(editorViewModel.selection.value.focus.paragraphId)
+            .isNotEqualTo(editorViewModel.document.value.pages.first().let { (it as PermanentPage).flow.paragraphs.last().id })
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsEnabled()
+    }
+
+    /**
+     * E2E-S10(editor Spec §24.8·§24.4) — 전체 선택 항목 tap 이 `EditorCommand.SelectPageText` 를 dispatch 해
+     * selection 을 표시 페이지 텍스트 전체로 확장하고, hub 의 소거 예외(editor Spec §24.4)로 `Selection` 신호가
+     * 유지됨을 확인한다(방금 세운 선택이 즉시 접히지 않는다).
+     */
+    @Test
+    fun `E2E-S10 select all click expands selection to whole page and keeps selection signal`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("전체 선택 후 selection 이 비-collapsed 로 유지돼야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        assertWithMessage("전체 선택 직후 메뉴 신호가 소거되지 않고 Selection 으로 유지돼야 한다(editor Spec §24.5 의 전체 선택 예외)")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+        assertWithMessage("전체 선택 범위는 페이지 텍스트 전체 리터럴이어야 한다(editor Spec §24.8 끝점 정규형 — 문단 break 제외)")
+            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+    }
+
+    /**
+     * E2E-S11(editor Spec §24.8·§24.4) — E2E-S10 직후 전체 선택 항목이 재렌더에서 **비활성**으로 전이한다 —
+     * 방금 선택한 범위가 이미 표시 페이지 텍스트 전체와 같아졌기 때문이다.
+     */
+    @Test
+    fun `E2E-S11 select all item becomes disabled right after select all click`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `E2E-C1 caret menu paste item is disabled without clip`() {
         PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))
         val host = RecordingTextClipboardHost().apply { canPasteResult = false }
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
@@ -322,6 +702,35 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertThat(host.pasteCalls).isEqualTo(1)
         assertWithMessage("붙여넣기 후 메뉴 신호가 소거돼야 한다")
             .that(editorViewModel.textContextMenu.request.value).isNull()
+    }
+
+    /**
+     * E2E-C3(메뉴 항목 구성 개정 · editor Spec §24.8) — Caret 메뉴는 [붙여넣기, 전체 선택] 2항목이며, 전체 선택 tap 이
+     * `SelectPageText` 를 dispatch 해 collapsed 커서를 표시 페이지 텍스트 전체 선택으로 전이시키고
+     * (Caret → Selection 신호 전이), 그 결과 Selection 메뉴로 바뀐다.
+     */
+    @Test
+    fun `E2E-C3 caret menu shows paste and select all, tap transitions to selection menu`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishCaretMenu(editorViewModel)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.PASTE_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.CUT_ITEM).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.DELETE_ITEM).assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.SELECT_ALL_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("전체 선택 후 selection 이 비-collapsed 로 전이해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        assertWithMessage("Caret 메뉴가 Selection 메뉴로 전이해야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
     }
 
     @Test

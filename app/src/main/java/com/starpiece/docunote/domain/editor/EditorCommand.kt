@@ -52,6 +52,9 @@ sealed interface EditorCommand {
      * 설정합니다. [overrideFormat] 이 null 이면 기존 동작 (cursor 위치 Run.format 사용) 과
      * 동일합니다.
      *
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
      * Editor spec §4.1.
      *
      * @property text 삽입할 문자열. 빈 문자열이면 no-op.
@@ -71,6 +74,9 @@ sealed interface EditorCommand {
      * 결정은 [BackspaceImpact] sealed interface 로 표현되며, [BackspaceImpact.NoOp] 케이스
      * (PermanentPage 첫 char) 에서는 모델 변경이 발생하지 않습니다.
      *
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
      * Editor spec §4.2.
      */
     data object DeleteBackward : EditorCommand
@@ -82,6 +88,9 @@ sealed interface EditorCommand {
      * 처리하며, 영향 범위는 owner PermanentPage 안으로 한정됩니다. 마지막 paragraph 의
      * 마지막 char 에서 Delete 는 no-op 입니다.
      *
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
+     *
      * Editor spec §4.2.
      */
     data object DeleteForward : EditorCommand
@@ -92,6 +101,9 @@ sealed interface EditorCommand {
      * cursor 가 위치한 paragraph 의 charOffset 위치에서 paragraph 가 split 되고, 새 ParagraphId
      * 가 발급된 paragraph 가 다음 위치에 삽입됩니다. cursor 는 새 paragraph 의 charOffset == 0
      * 으로 이동합니다.
+     *
+     * 비-collapsed selection 이면 `execute` 의 공통 프롤로그가 범위를 먼저 삭제한 뒤 본
+     * 동작을 잇습니다(editor Spec §4.1.4 · §4.2.4).
      *
      * Editor spec §4.3.
      */
@@ -125,7 +137,9 @@ sealed interface EditorCommand {
     /**
      * cursor 이동 — selection 비활성 (anchor == focus).
      *
-     * [target] 으로 cursor 를 이동시키고 selection 을 collapse 합니다.
+     * [target] 으로 cursor 를 이동시키고 selection 을 collapse 합니다. target 이 미해상이면
+     * [CursorTarget.Coordinate] 갈래는 활성 selection 을 Document 순서 시작점으로 접고 cursor
+     * 도 그 지점으로 옮기며, [CursorTarget.Direction] 갈래는 cursor 를 무변동으로 둡니다.
      *
      * Editor spec §11.1.
      *
@@ -163,14 +177,43 @@ sealed interface EditorCommand {
     data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
 
     /**
-     * selection 을 현재 cursor 로 collapse — Document 무변동.
+     * selection 을 Document 순서 시작점(`PageTextSelection.anchorPoint` — 페이지 삭제·전체
+     * 선택과 같은 기준점)으로 collapse 하고 cursor 도 그 지점에 둔다 — Document 무변동.
      *
-     * anchor = focus = 현재 cursor 로 selection 을 재설정합니다. element 선택 전이·InputMode
-     * 전환 시 활성 텍스트 selection 을 걷어내는 단일 진입점입니다.
+     * element 선택 전이·InputMode 전환 시 활성 텍스트 selection 을 걷어내는 chrome 발 소거
+     * 트리거의 단일 진입점입니다.
      *
      * editor Spec §24.5.
      */
     data object CollapseSelection : EditorCommand
+
+    /**
+     * 현재 selection 범위 삭제 — Document 갱신 + reflow.
+     *
+     * collapsed selection 이면 no-op. anchor / focus 를 Document 순서로 정렬한 뒤 그 범위의
+     * 텍스트를 삭제하고, 커서는 범위 시작 위치(= 접합점)로 이동해 collapse 됩니다.
+     * cross-PermanentPage selection 은 지원하지 않는(코어가 owner 한 곳의 flow 만 다루는)
+     * 연산이라 no-op 으로 강등됩니다.
+     *
+     * 비-collapsed selection 위 [InsertText] / [DeleteBackward] / [DeleteForward] /
+     * [InsertParagraphBreak] dispatch 시 `execute` 의 공통 프롤로그가 본 명령과 동등한 삭제를
+     * 먼저 수행한 뒤 본 동작을 잇습니다 (editor Spec §4.1.4 · §4.2.4).
+     *
+     * editor Spec §4.2.4.
+     */
+    data object DeleteSelection : EditorCommand
+
+    /**
+     * 표시 페이지 텍스트 전체 선택 — 무인자.
+     *
+     * 대상은 선택 시작점(collapsed 면 커서)의 표시 페이지입니다. 성공 시 selection 은 그
+     * 페이지 텍스트 전체 범위(문단 break 는 범위 밖)로 설정되고 커서는 범위 끝(focus)에
+     * 놓입니다. 대상 페이지에 선택할 텍스트가 없거나 이미 전부 선택돼 있으면 no-op(document /
+     * cursor / selection 모두 입력 그대로 보존).
+     *
+     * editor Spec §24.8.
+     */
+    data object SelectPageText : EditorCommand
 
     /**
      * overlay 추가 — EphemeralPage 격상 트리거 가능.
@@ -388,12 +431,12 @@ sealed interface EditorCommand {
     ) : EditorCommand
 
     /**
-     * 페이지 삭제 — 커서가 위치한 표시 페이지를 파괴적으로 삭제.
+     * 페이지 삭제 — 선택 인지 표시 페이지를 파괴적으로 삭제 (참고: editor Spec §8.7).
      *
-     * editor Spec §8.7. 무인자 command — 대상은 dispatch 시점의 `cursor` 로부터
-     * `LayoutEngine.resolveCaretPosition` 이 산출하는 **표시 페이지**로 확정된다
-     * ([com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner 정규화 폴백은 없음). 대상 타입에 따라 거동이
-     * 갈린다:
+     * 무인자 command — 대상은 dispatch 시점의 선택 인지 표시 페이지다: collapsed selection
+     * 이면 커서, 아니면 선택 시작점(Document 순서 시작점) 을 `EditorEngine.resolveDisplayPageId` 가
+     * 해상한다 ([com.starpiece.docunote.domain.document.findOwningPermanentPage] 로의 owner
+     * 정규화 폴백은 없음, 참고: editor Spec §8.7). 대상 타입에 따라 거동이 갈린다:
      *
      * - 대상이 [com.starpiece.docunote.domain.document.model.PermanentPage] 이고 자식
      *   [com.starpiece.docunote.domain.document.model.EphemeralPage] 를 보유하면, 첫 자식을

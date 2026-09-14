@@ -3,6 +3,8 @@ package com.starpiece.docunote.domain.editor
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -238,6 +240,29 @@ class EditorEngineImplUndoRedoTest {
         )
 
         assertFalse("MoveCursor should not push to UndoStack", undoStack.canUndo)
+    }
+
+    /**
+     * `shouldRecordUndo` 의 exempt 명시 arm(참고: editor Spec §10.1) — 성공해도 push 0. Document 무변동인데 undo
+     * entry 가 생기는 결함(참고: editor Spec §10.2.2 — 선택 소거가 되돌리기 entry 를 만드는 결함)을 봉인한다.
+     */
+    @Test
+    fun `SelectPageText should not push to UndoStack even on Success`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(
+            paragraphTexts = listOf("Hello", "World")
+        )
+        stubLayoutEngine.stubCaretPosition = CaretPosition(
+            pageId = builder.permanentPageIds.first(),
+            rect = RectEMU(0, 0, 0, 0),
+            baselineOffsetEmu = 0L
+        )
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val result = engine.execute(builder.document, cursor0, selection0, EditorCommand.SelectPageText)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertFalse("SelectPageText should not push to UndoStack", undoStack.canUndo)
     }
 
     @Test

@@ -130,6 +130,9 @@ class EditorViewModelVerticalGoalIntegrationTest {
     private fun moveCursor(direction: MoveDirection, granularity: MoveGranularity = MoveGranularity.Line) =
         EditorCommand.MoveCursor(CursorTarget.Direction(direction = direction, granularity = granularity))
 
+    private fun extendSelection(direction: MoveDirection, granularity: MoveGranularity = MoveGranularity.Line) =
+        EditorCommand.ExtendSelection(CursorTarget.Direction(direction = direction, granularity = granularity))
+
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -203,6 +206,73 @@ class EditorViewModelVerticalGoalIntegrationTest {
         viewModel.dispatch(moveCursor(MoveDirection.Down))
 
         assertThat(viewModel.cursor.value.charOffset).isEqualTo(17)
+    }
+
+    // =================================================================================
+    // Shift+Down(ExtendSelection) — goal X 열 유지·연속 (T24 — ADR-0087, editor Spec §23.6)
+    // =================================================================================
+
+    /**
+     * 12/5/12 문서, offset 10(line 0, col 10 → x=10,000)에서 `ExtendSelection(Down)` 을 연속
+     * 2회 dispatch한다.
+     *
+     * `EditorCommand.ExtendSelection` 도 [injectGoalX] 의 주입 대상이라(ADR-0087), 첫 Shift+Down
+     * 이 슬롯에 저장한 goal X(10,000)를 둘째 Shift+Down 이 그대로 물려받아 위 "Down Down Up Up
+     * 라운드트립" 테스트와 **같은 offset 진행**(16 → 27)을 보인다 — anchor(선택 시작점, offset
+     * 10)는 두 번의 확장 동안 고정이고 focus 만 이동한다.
+     */
+    @Test
+    fun `Shift+Down 연속 2회 — 선택이 확장되며 goal X 열이 보존된다`() = runTest {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = twelveFiveTwelveDocument(breaker)
+        val viewModel = newViewModel(document, breaker)
+        val startCursor = Cursor(para.id, 10)
+        viewModel.setDocument(document, startCursor, Selection.collapsed(startCursor))
+
+        viewModel.dispatch(extendSelection(MoveDirection.Down))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(16)
+        assertThat(viewModel.selection.value.anchor.charOffset).isEqualTo(10)
+        assertThat(viewModel.selection.value.focus.charOffset).isEqualTo(16)
+        assertThat(viewModel.selection.value.isCollapsed).isFalse()
+
+        viewModel.dispatch(extendSelection(MoveDirection.Down))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(27)
+        assertThat(viewModel.selection.value.anchor.charOffset).isEqualTo(10)
+        assertThat(viewModel.selection.value.focus.charOffset).isEqualTo(27)
+
+        assertThat(viewModel.canUndo.value).isFalse()
+        assertThat(viewModel.canRedo.value).isFalse()
+    }
+
+    /**
+     * 위와 같은 시작에서 `ExtendSelection(Down)` 1회(offset 16, 슬롯에 goal X 10,000 저장) 뒤
+     * bare `MoveCursor(Down)` 을 dispatch한다.
+     *
+     * `MoveCursor` 는 selection 을 무시하고 현재 커서(=직전 확장의 focus, 16)에서만 이동하며
+     * 결과 selection 을 collapse 한다(선택 대체 프롤로그(editor Spec §4.1.4)의 대상 4명령에
+     * `MoveCursor` 는 포함되지 않으므로 비-collapsed selection 위에서도 그대로 이 경로를
+     * 탄다). 슬롯의 goal X(10,000)는 명령 종류가 바뀌어도 (document, cursor) 쌍이 일치하는
+     * 한 이어져, 위 라운드트립 테스트의
+     * 2번째 Down 과 같은 offset(27)에 착지한다 — Shift+Down → bare Down 전환에서도 열이
+     * 끊기지 않는다.
+     */
+    @Test
+    fun `Shift+Down 이후 bare Down — 선택이 collapse 되며 goal X 열이 이어진다`() = runTest {
+        val breaker = RegistryLineBreaker()
+        val (document, para) = twelveFiveTwelveDocument(breaker)
+        val viewModel = newViewModel(document, breaker)
+        val startCursor = Cursor(para.id, 10)
+        viewModel.setDocument(document, startCursor, Selection.collapsed(startCursor))
+
+        viewModel.dispatch(extendSelection(MoveDirection.Down))
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(16)
+        assertThat(viewModel.selection.value.isCollapsed).isFalse()
+
+        viewModel.dispatch(moveCursor(MoveDirection.Down))
+
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(27)
+        assertThat(viewModel.selection.value.isCollapsed).isTrue()
+        assertThat(viewModel.selection.value.anchor.charOffset).isEqualTo(27)
     }
 
     // =================================================================================

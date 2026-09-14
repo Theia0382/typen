@@ -60,7 +60,7 @@ class EditorViewModelTextSelectionTest {
  every { editorEngine.canUndo } returns false
  every { editorEngine.canRedo } returns false
  justRun { editorEngine.rebindLayoutEngine(any()) }
- every { editorEngine.queryCaretScreenPosition(any(), any()) } returns null
+ every { editorEngine.resolveDisplayPageId(any(), any(), any()) } returns null
 
  initialDocument = Document.createEmpty()
  firstPage = initialDocument.pages.first() as PermanentPage
@@ -214,5 +214,54 @@ class EditorViewModelTextSelectionTest {
 
  viewModel.setDocument(initialDocument, initialCursor, nonCollapsedSelection)
  assertEquals(TextContextMenuRequest.Selection, viewModel.textContextMenu.request.value)
+ }
+
+ // =================================================================================
+ // T29 — canSelectPageText() pull 질의 위임 + SelectPageText 의 pending 해제(T22 ② 확장)
+ // =================================================================================
+
+ @Test
+ fun `canSelectPageText delegates to EditorEngine canSelectPageText with current values`() {
+ // 생성 시점 값을 캡처해 그대로 넘기는 축퇴 구현을 배제하기 위해, 위임 호출 전 VM 상태를
+ // 갱신한 뒤 그 갱신된 (document, cursor, selection) 3값이 그대로 전달되는지 확인한다.
+ val otherDocument = Document.createEmpty()
+ val otherPage = otherDocument.pages.first() as PermanentPage
+ val otherParagraph = otherPage.flow.paragraphs.first()
+ val otherCursor = Cursor(paragraphId = otherParagraph.id, charOffset = 2)
+ val otherSelection = Selection(
+ anchor = Cursor(paragraphId = otherParagraph.id, charOffset = 0),
+ focus = otherCursor
+ )
+ viewModel.setDocument(otherDocument, otherCursor, otherSelection)
+ every { editorEngine.canSelectPageText(otherDocument, otherCursor, otherSelection) } returns true
+
+ val result = viewModel.canSelectPageText()
+
+ assertEquals(true, result)
+ verify(exactly = 1) { editorEngine.canSelectPageText(otherDocument, otherCursor, otherSelection) }
+ }
+
+ @Test
+ fun `canSelectPageText returns false when EditorEngine reports the page is already fully selected`() {
+ every {
+ editorEngine.canSelectPageText(initialDocument, initialCursor, initialSelection)
+ } returns false
+
+ val result = viewModel.canSelectPageText()
+
+ assertEquals(false, result)
+ verify(exactly = 1) { editorEngine.canSelectPageText(initialDocument, initialCursor, initialSelection) }
+ }
+
+ @Test
+ fun `pending format set on collapsed selection is cleared by SelectPageText dispatch`() {
+ stubExecute(ExecutionOutcome.NoOp("collapsed format toggle"), resultSelection = initialSelection)
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true)))
+ assertEquals(TextFormatPatch(bold = true), viewModel.pendingFormat.value)
+
+ stubExecute(ExecutionOutcome.Success, resultSelection = nonCollapsedSelection)
+ viewModel.dispatch(EditorCommand.SelectPageText)
+
+ assertNull("SelectPageText(선택 생산자) 는 pending 을 해제한다", viewModel.pendingFormat.value)
  }
 }
