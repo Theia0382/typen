@@ -72,9 +72,12 @@ import java.io.File
  * - **단언 7 — 본문 하한 리터럴 `720,000` 전역 인라인 0행**: 확정 상수 형태
  *   (`MIN_CONTENT_EXTENT_EMU: Long = 20L * EMU_PER_MM_LONG`)가 리터럴을 인라인하지 않으므로
  *   `app/src/main` 전역에서 [CONTENT_FLOOR_LITERAL_REGEX] hit 이 0행이다(소유자 예외 없음).
- * - **단언 8 — `.clampedTo(` 2인자 호출 전역 0건**: 단언 5 의 `PageSettings.kt` 국소 pin 을
- *   `app/src/main` 전역으로 확장해, 다른 파일에서 위치 인자로 본문 하한을 주입하는 경로가
- *   새로 생겨도 검출한다.
+ * - **단언 8 — `.clampedTo(` 위치 인자 2인자 호출 전역 0건**: 단언 5 의 `PageSettings.kt` 국소
+ *   pin 을 `app/src/main` 전역으로 확장하되, 발행 정규화의 `minContentEmu` 명명 인자 주입(단언 4
+ *   가 1건으로 pin)은 제외한다 — [CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX] 는 둘째 인자가
+ *   `minContentEmu` 명명 인자로 시작하지 않는 호출만 잡는다. 전역 다인자 호출 총수가 그 명명
+ *   주입 1건과 같음을 함께 단언해 제외가 공허하지 않음을 보인다. 다른 파일에서 위치 인자로
+ *   본문 하한을 주입하는 경로가 새로 생겨도 검출한다.
  *
  * # vacuous-green 방지
  *
@@ -250,16 +253,26 @@ class PageExtentResidueSourceGateTest {
     }
 
     /**
-     * `.clampedTo(` 2인자(위치 인자) 호출이 `app/src/main` 전역에서 0건이다 — 위 테스트의
+     * `.clampedTo(` 위치 인자 2인자 호출이 `app/src/main` 전역에서 0건이다 — 위 테스트의
      * `PageSettings.kt` 국소 pin 을 전역으로 확장해, 다른 파일이 위치 인자로 본문 하한을
-     * 주입하는 경로가 새로 생겨도 검출한다(R50·P57).
+     * 주입하는 경로가 새로 생겨도 검출한다(R50·P57). 발행 정규화(`LayoutTab.withContentFloor`)
+     * 의 `minContentEmu` 명명 인자 주입 1건은 단언 4 가 pin 하므로 여기서는 제외한다 — 광역
+     * [CLAMPED_TO_MULTI_ARG_CALL_REGEX] 를 전역에 그대로 쓰면 그 정당한 주입처가 잡혀 상시
+     * RED 다. 제외가 공허하지 않도록 전역 다인자 호출 총수가 명명 주입 기대 수와 같음을 먼저
+     * 단언한다.
      */
     @Test
-    fun `clampedTo 2인자 위치 인자 호출이 main 전역에서 0건이다`() {
-        val hits = scannedFiles.flatMap { regexHitsIn(it, CLAMPED_TO_MULTI_ARG_CALL_REGEX) }
+    fun `clampedTo 위치 인자 2인자 호출이 main 전역에서 0건이다`() {
+        val multiArgHits = scannedFiles.flatMap { regexHitsIn(it, CLAMPED_TO_MULTI_ARG_CALL_REGEX) }
+        assertWithMessage(
+            "main 전역 clampedTo(...) 다인자 호출 총수(${multiArgHits.size})가 명명 인자 주입 기대 수" +
+                "(${EXPECTED_MIN_CONTENT_EMU_NAMED_ARG_HITS})와 다르다 — 발행 정규화 밖의 다인자 " +
+                "호출이 생겼거나 주입처가 사라졌다 — 실제=${multiArgHits.map { it.describe() }}"
+        ).that(multiArgHits).hasSize(EXPECTED_MIN_CONTENT_EMU_NAMED_ARG_HITS)
 
-        assertWithMessage(residueMessage("clampedTo(...) 2인자 위치 인자 호출(main 전역)", hits))
-            .that(hits).isEmpty()
+        val positionalHits = scannedFiles.flatMap { regexHitsIn(it, CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX) }
+        assertWithMessage(residueMessage("clampedTo(...) 위치 인자 2인자 호출(main 전역)", positionalHits))
+            .that(positionalHits).isEmpty()
     }
 
     /**
@@ -299,9 +312,10 @@ class PageExtentResidueSourceGateTest {
     }
 
     /**
-     * 위장 주입 양성·음성 대조 — 판별식 6종(`ORIENTATION_TOKEN_REGEX`·`COPY_PAGE_SIZE_REGEX`·
+     * 위장 주입 양성·음성 대조 — 판별식 7종(`ORIENTATION_TOKEN_REGEX`·`COPY_PAGE_SIZE_REGEX`·
      * `MIN_CONTENT_EMU_NAMED_ARG_REGEX`·`CLAMPED_TO_SINGLE_ARG_CALL_REGEX`·
-     * `CLAMPED_TO_MULTI_ARG_CALL_REGEX`·`CONTENT_FLOOR_LITERAL_REGEX`)이 실제로 의도한 형태를
+     * `CLAMPED_TO_MULTI_ARG_CALL_REGEX`·`CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX`·
+     * `CONTENT_FLOOR_LITERAL_REGEX`)이 실제로 의도한 형태를
      * 잡고, 무관한 형태는 지나치지 않는지를 실제 판별자(위 테스트들이 쓰는 바로 그 인스턴스)로
      * 직접 검증한다.
      */
@@ -339,6 +353,25 @@ class PageExtentResidueSourceGateTest {
         assertThat(CLAMPED_TO_MULTI_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(target)")).isFalse()
         assertThat(
             CLAMPED_TO_MULTI_ARG_CALL_REGEX.containsMatchIn(
+                "fun clampedTo(pageSize: PageSize, minContentEmu: Long = I_P2_MIN_CONTENT_EMU): PageMargins {"
+            )
+        ).isFalse()
+
+        // 위치 인자 판별식 — 둘째 인자가 minContentEmu 명명 인자면 제외, 위치 인자·개행 위치 인자는 매치.
+        assertThat(CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(target, 720_000)")).isTrue()
+        assertThat(CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(target,MIN_CONTENT_EXTENT_EMU)")).isTrue()
+        assertThat(
+            CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(\n    pageSize,\n    720_000,\n)")
+        ).isTrue()
+        assertThat(
+            CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(size, minContentEmu = MIN_CONTENT_EXTENT_EMU)")
+        ).isFalse()
+        assertThat(
+            CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(\n    pageSize,\n    minContentEmu = X,\n)")
+        ).isFalse()
+        assertThat(CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX.containsMatchIn("margins.clampedTo(target)")).isFalse()
+        assertThat(
+            CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX.containsMatchIn(
                 "fun clampedTo(pageSize: PageSize, minContentEmu: Long = I_P2_MIN_CONTENT_EMU): PageMargins {"
             )
         ).isFalse()
@@ -416,8 +449,16 @@ class PageExtentResidueSourceGateTest {
         /** `.clampedTo(` 뒤 콤마 없이 인자 하나만 오는 단일 인자 호출(점 호출부만 — 선언 제외). */
         private val CLAMPED_TO_SINGLE_ARG_CALL_REGEX = Regex("""\.clampedTo\([^,()]*\)""")
 
-        /** `.clampedTo(` 뒤 닫는 괄호 전에 콤마가 오는 2인자(위치 인자) 호출(점 호출부만). */
+        /** `.clampedTo(` 뒤 닫는 괄호 전에 콤마가 오는 다인자 호출(점 호출부만 — 명명 인자 포함). */
         private val CLAMPED_TO_MULTI_ARG_CALL_REGEX = Regex("""\.clampedTo\([^)]*,""")
+
+        /**
+         * `.clampedTo(` 다인자 호출 중 둘째 인자가 `minContentEmu` 명명 인자로 시작하지 **않는** 위치
+         * 인자 호출(점 호출부만). 첫 인자는 콤마·괄호를 포함하지 않는 단일 식으로 한정하고, 콤마 바로
+         * 뒤의 부정 전방 탐색이 공백·개행을 스스로 소비해 `,` 와 `minContentEmu` 사이의 개행도 제외
+         * 대상으로 본다(전방 탐색 밖에 `\s*` 를 두면 0 문자 매치 역추적으로 명명 인자가 새로 잡힌다).
+         */
+        private val CLAMPED_TO_POSITIONAL_ARG_CALL_REGEX = Regex("""\.clampedTo\([^,()]*,(?!\s*minContentEmu\s*=)""")
 
         private const val EXPECTED_CLAMPED_TO_SINGLE_ARG_CALLS_IN_PAGE_SETTINGS = 2
 
