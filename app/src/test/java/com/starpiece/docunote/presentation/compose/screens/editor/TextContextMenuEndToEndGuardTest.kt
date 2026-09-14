@@ -4,14 +4,12 @@ import android.view.KeyEvent as NativeKeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -123,21 +121,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 메인 콘텐츠 root 만 면적이 viewport 전체(qualifiers 1280×1280)와 일치하므로, 그 root 의
      * 안정적 `id` 로 골라 선택 모호성을 완전히 없앤다(부동소수 좌표 동치 비교 회피).
      */
-    private fun ComposeTestRule.mainContentRootNode(): SemanticsNodeInteraction {
-        val roots = onAllNodes(isRoot()).fetchSemanticsNodes()
-        val byAreaDesc = roots.sortedByDescending { it.boundsInRoot.width * it.boundsInRoot.height }
-        val mainRoot = byAreaDesc.firstOrNull()
-            ?: error("전제 — isRoot() 노드를 하나도 찾지 못했다")
-        if (byAreaDesc.size > 1) {
-            val runnerUpArea = byAreaDesc[1].boundsInRoot.let { it.width * it.height }
-            val mainArea = mainRoot.boundsInRoot.let { it.width * it.height }
-            assertWithMessage(
-                "면적 최대 root 선택이 동률이면 안 된다(면적 동률 시 어느 root 가 뽑힐지 미정) — " +
-                    "1위 area=$mainArea, 2위 area=$runnerUpArea"
-            ).that(mainArea).isNotEqualTo(runnerUpArea)
-        }
-        return onNode(SemanticsMatcher("메인 콘텐츠 root(id=${mainRoot.id})") { it.id == mainRoot.id })
-    }
+    private fun ComposeTestRule.mainContentRootNode(): SemanticsNodeInteraction =
+        PageNavigationGuardHarness.mainContentRootNode(this)
 
     private fun resolveShapeViewModel(store: ViewModelStore): ShapeViewModel =
         store.keys().mapNotNull { key -> store.get(key) as? ShapeViewModel }.singleOrNull()

@@ -8,16 +8,19 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
@@ -827,6 +830,85 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
     }
 
     /**
+     * `SelectPageText` 뒤 `MoveCursor(Coordinate)` 가 contentArea 밖(하단 여백 — y ==
+     * contentArea 하한, `RectEMU.contains` 제외)을 찍어 텍스트로 해상되지 않는 갈래 —
+     * 위 두 테스트와 같은 경계 selection 을 이 미해상 tap 이 접어도 `DeletePage` 대상이
+     * 여전히 parent 다. `MoveCursor` 는 히트 실패와 달리 selection 을 접기만 할 뿐
+     * `resolveDisplayPageId` 를 바꾸지 않아야 한다 — anchor(문단 시작)가 parent 소유이므로
+     * 접힌 뒤에도 parent 를 가리켜야 한다.
+     */
+    @Test
+    fun `MoveCursor Coordinate landing on unresolved bottom margin after SelectPageText still targets the parent for DeletePage`() {
+        val multiLineEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val multiLineEditorEngine = EditorEngineImpl(layoutEngine = multiLineEngine)
+        val blockText = "A".repeat(10) + "B".repeat(10) + "C".repeat(10) + "D".repeat(10) + "E".repeat(10)
+        val (rawDocument, paragraph) = LayoutEngineV2Fixtures.midParagraphBoundaryDocument(text = blockText)
+        val parentPageId = rawDocument.pages.single().id
+
+        val materializedDocument = multiLineEngine.layoutDocument(rawDocument)
+        val parent = materializedDocument.pages.first { it.id == parentPageId } as PermanentPage
+        val children = parent.ephemeralPageIds.map {
+            materializedDocument.pages.first { p -> p.id == it } as EphemeralPage
+        }
+        assertThat(children).hasSize(2)
+        assertThat(children[0].flowRange.startCharInPara).isEqualTo(20)
+        assertThat(materializedDocument.pages).hasSize(3)
+        assertThat(materializedDocument.canDeletePage()).isTrue()
+
+        val cursorInParent = Cursor(paragraphId = paragraph.id, charOffset = 5)
+        val selectResult = multiLineEditorEngine.execute(
+            document = materializedDocument,
+            cursor = cursorInParent,
+            selection = Selection.collapsed(cursorInParent),
+            command = EditorCommand.SelectPageText
+        )
+        assertThat(selectResult.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(selectResult.selection).isEqualTo(
+            Selection(Cursor(paragraph.id, 0), Cursor(paragraph.id, 20))
+        )
+
+        // 하단 여백 tap — parent 의 pageSettings 는 margin 0 · heightEmu 100_000 이므로
+        // y == 100_000 은 contentArea 상한(exclusive)에 걸려 히트가 텍스트로 해상되지 않는다.
+        val tapResult = multiLineEditorEngine.execute(
+            document = selectResult.document,
+            cursor = selectResult.cursor,
+            selection = selectResult.selection,
+            command = EditorCommand.MoveCursor(
+                target = CursorTarget.Coordinate(pageId = parentPageId, pointPageLocal = PointEMU(0L, 100_000L))
+            )
+        )
+        assertThat((tapResult.outcome as? ExecutionOutcome.NoOp)?.reason)
+            .isEqualTo(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON)
+        val landing = Cursor(paragraph.id, 0)
+        assertThat(tapResult.cursor).isEqualTo(landing)
+        assertThat(tapResult.selection).isEqualTo(Selection.collapsed(landing))
+
+        val displayPageAfterTap = multiLineEditorEngine.resolveDisplayPageId(
+            document = tapResult.document,
+            cursor = tapResult.cursor,
+            selection = tapResult.selection
+        )
+        assertThat(displayPageAfterTap).isEqualTo(parentPageId)
+
+        val result = multiLineEditorEngine.execute(
+            document = tapResult.document,
+            cursor = tapResult.cursor,
+            selection = tapResult.selection,
+            command = EditorCommand.DeletePage
+        )
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.document.pages.none { it.id == parentPageId }).isTrue()
+        val survivingText = result.document.pages.filterIsInstance<PermanentPage>()
+            .joinToString("") { p -> p.flow.paragraphs.joinToString("") { it.plainText() } }
+        assertThat(survivingText).isEqualTo("C".repeat(10) + "D".repeat(10) + "E".repeat(10))
+    }
+
+    /**
      * `executeDeletePage` 의 대상 · 유형 · selection · 페이지 수 계측이 정확히 debug 로그 1행으로
      * 남고 대상 페이지 id 8자 접두는 포함하되 paragraph 본문은 새지 않는다 — 이 형상은 마지막
      * 페이지 가드로 강등되지 않아야 로그가 실제로 남는다(`T62`(`EditorEngineImplRunBoundaryLandingTest`)
@@ -862,7 +944,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(message).contains("target=${parentPageId.raw.take(8)}")
         assertThat(message).contains("type=permanent")
         assertThat(message).contains("collapsed=true")
-        assertThat(message).contains("pages=${materializedDocument.pages.size}")
+        assertThat(message).contains("pages=3")
         assertThat(message).doesNotContain("AAAAAAAAAA")
         assertThat(
             recordingLogger.debugs.none { "last-page-guard" in it.message || "target unresolvable" in it.message }

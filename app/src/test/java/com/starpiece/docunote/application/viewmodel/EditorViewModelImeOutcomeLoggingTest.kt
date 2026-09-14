@@ -1,10 +1,15 @@
 package com.starpiece.docunote.application.viewmodel
 
 import com.starpiece.docunote.domain.common.logging.Logger
+import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+import com.starpiece.docunote.domain.editor.MoveDirection
+import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -18,6 +23,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -165,6 +173,61 @@ class EditorViewModelImeOutcomeLoggingTest {
  )
  )
 
+ verify(exactly = 0) {
+ loggerMock.debug(any(), match { "Model no-op" in it })
+ }
+ }
+
+ /**
+ * OL-5 — 활성 selection 위에서 미해상 tap 이 발생하면 그 selection 을 Document 순서
+ * 시작점으로 접는다. `hitTestText` 미해상은 OL-4 와 동형(default null)이지만, 여기서는
+ * 그 직전에 비-collapsed selection 을 세워 접힘 갈래([executeCollapseSelection] 위임)를
+ * 재현한다 — 관측 채록(info 1회, debug 0회)은 OL-4 와 동일하게 유지되어야 한다.
+ */
+ @Test
+ fun `OL-5 MoveCursor Coordinate unresolvable NoOp 은 활성 selection 을 Document 순서 시작점으로 접는다`() = runTest {
+ val loggerMock = mockk<Logger>(relaxed = true)
+ val fixture = EditorEngineFixtures.singlePagePhraseDocument(listOf("가나다라"))
+ val engine = EditorEngineImpl(
+ layoutEngine = StubLayoutEngine(),
+ undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+ )
+ val vm = EditorViewModel(
+ editorEngine = engine,
+ initialDocument = fixture.document,
+ logger = loggerMock
+ )
+
+ vm.dispatch(
+ EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.ParagraphStart, MoveGranularity.Character))
+ )
+ repeat(3) {
+ vm.dispatch(
+ EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+ )
+ }
+ assertTrue("전제 — selection 이 성립해야 한다(비-collapsed)", !vm.selection.value.isCollapsed)
+
+ vm.dispatch(
+ EditorCommand.MoveCursor(
+ CursorTarget.Coordinate(pageId = fixture.permanentPageIds[0], pointPageLocal = PointEMU(0L, 0L))
+ )
+ )
+
+ val expectedLanding = Cursor(fixture.paragraphIds[0], 0)
+ assertEquals(expectedLanding, vm.cursor.value)
+ assertTrue(vm.selection.value.isCollapsed)
+ assertNull(vm.textContextMenu.request.value)
+ val outcome = vm.lastOutcome.value
+ assertTrue(outcome is ExecutionOutcome.NoOp)
+ assertEquals(
+ MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON,
+ (outcome as ExecutionOutcome.NoOp).reason
+ )
+
+ verify(exactly = 1) {
+ loggerMock.info(any(), match { "MoveCursor(Coordinate) unresolvable" in it })
+ }
  verify(exactly = 0) {
  loggerMock.debug(any(), match { "Model no-op" in it })
  }
