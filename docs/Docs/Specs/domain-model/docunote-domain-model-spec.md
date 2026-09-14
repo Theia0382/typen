@@ -1146,6 +1146,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §5.3 I-PP3 (c) 가 LayoutEngine 으로 위임한 첫 자식 start 접합의 line 수준 보존을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2(I-LE3)가 규정하고, boundary metric 의 산출 원본 자기 검증이 같은 측정 밀도의 엔진 세대가 갈리는 구간에서도 그 접합을 성립시키는 근거(측정 밀도가 다른 격자 발산은 범위 밖) |
 | [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 | §1.4 의 TextBlock-local EMU 행이 정의 정본을 [Overview](/Docs/Overview) §5.6 에, page-local 과의 가산 규칙 정본을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 에 두는 근거 — 모델에 없는 유령 필드 대신 실존 심볼(`PageTextSlice.topYInContent`)로 교체한 결정과 동일 뿌리 |
 | [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §3.10 이 `PageSettings` 에서 방향 필드를 두지 않고 `PageSize.isWide` 파생 술어로 방향을 표현하는 근거, 그리고 `withPageSize` 단일 관문이 §5.2 I-P2 위반 인스턴스의 생성 경로를 막는 규칙의 근거 |
+| [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) | 용지 치수와 여백의 제품 실용 범위 채택 — 본문 20 mm 양축 보장과 UI 강제 / 모델 무강제 비대칭 | §3.10 `PageMargins.clampedTo(pageSize, minContentEmu)` 가 최소 본문 여유를 파라미터로 받고 그 기본값을 `I_P2_MIN_CONTENT_EMU` 로 두는 근거 — 절사 산식의 소유는 본 모델이고 제품 수치(본문 20 mm)의 소유는 호출자(UI)라는 경계를 고정한다. §5.2 I-P2 와 로드 경로는 이 경계의 바깥이며, 화면 입력 범위 밖 치수·본문 20 mm 미만인 문서도 모델이 그대로 수용한다([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26.4 가 화면 발행 경계를 규정) |
 
 ---
 
