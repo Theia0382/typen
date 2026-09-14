@@ -515,6 +515,7 @@ data class PageMargins(
      * 4면 일괄 clamp — 축별 합이 `치수 − minContentEmu` 를 넘을 때만 그 축 양면을
      * `max(0, (치수 − minContentEmu) / 2)` 로 cap 한다. 기본값 1 은 I-P2(strict less)의 최소
      * 여유이며 로드·전치·`withPageSize` 는 기본값을 쓴다 — 더 큰 본문 하한은 호출자(UI)가 주입한다.
+     * 기본값보다 작은 하한은 받지 않는다 — I-P2 가 깨지는 값이면 `IllegalArgumentException`.
      */
     fun clampedTo(pageSize: PageSize, minContentEmu: Long = I_P2_MIN_CONTENT_EMU): PageMargins
 

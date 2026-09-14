@@ -2867,7 +2867,7 @@ data class CursorPolicy(
 | [ADR-0097](/Docs/Decisions/ADR-0097-선택소거착지의Document순서시작점규약) | 선택 소거 착지의 Document 순서 시작점 규약 — 파괴 대상 기준점과의 통일 | §11.1(`CollapseSelection` 명령)·§24.5(소거 트리거 — collapse 착지)·§8.7.1(대상 해상)의 결정 근거 — `CollapseSelection` 의 착지를 현재 cursor 대신 selection 의 **Document 순서 시작점**(`PageTextSelection.anchorPoint` — 페이지 삭제·전체 선택과 같은 기준점)으로 전환해, 툴바 탭 전환 등 chrome 발 collapse 뒤에도 선택 인지 표시 페이지가 접기 전후로 불변임을 보장한다. ADR-0093 Consequences 의 접힘 뒤 경계 잔류 수용 항을 tap 으로 경계에 놓인 캐럿 한정으로 축소한다. 미해상 tap 의 부수 접힘(§24.5 "여백 tap" ②)도 같은 착지 규약을 따른다 |
 | [ADR-0098](/Docs/Decisions/ADR-0098-페이지삭제확인문면의대상번호표기) | 페이지 삭제 확인 문면의 대상 번호 표기 — 권위 통일의 보완재 | §8.7.7(삭제 확인 게이트)·§11.2(`deleteTargetPageNumber`)·§7.2(`Document.pageNumberOf`)의 결정 근거 — 확인 다이얼로그가 대상 페이지의 1-based 평탄 번호(EphemeralPage 포함, 페이지 패널과 같은 순번)를 밝히도록 하여 ADR-0093 의 대상 권위 통일을 사용자에게도 검증 가능하게 한다. 해상 실패는 번호 없는 문면으로 낙하한다 |
 | [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) | 미해상 tap 접기 착지의 추종 마크 제외 — 포인터 배치 정의역의 "찍은 지점에 놓은 커서" 한정 | §24.5 "여백 tap" ② 의 착지가 포인터 배치가 아님을 판별하는 신호원(미해상 `NoOp` 술어 — §24.5 코드 대응)의 근거. 추종 분류 자체는 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §20.1 이 소유한다 |
-| [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) | 용지 치수와 여백의 제품 실용 범위 채택 — 본문 20 mm 양축 보장과 UI 강제 / 모델 무강제 비대칭 | §26.4 의 입력 범위 수치 · 본문 20 mm 양축 보장 · UI 강제와 모델 무강제의 비대칭과, §26.7 의 도달 경로 축소의 결정 근거 — [ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) 의 Decision Outcome 5항 중 범위 유도 근거만 부분 대체하고, [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 강제 1줄 계약은 대체하지 않는다 (§26.7 — 도달 경로 축소) |
+| [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) | 용지 치수와 여백의 제품 실용 범위 채택 — 본문 20 mm 양축 보장과 UI 강제 / 모델 무강제 비대칭 | §26.4 의 입력 범위 수치 · 본문 20 mm 양축 보장 · UI 강제와 모델 무강제의 비대칭, §26.3 의 항등 재클릭 발행 귀결, §26.7 의 도달 경로 축소의 결정 근거 — [ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) 의 Decision Outcome 5항 중 범위 유도 근거만 부분 대체하고, [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 강제 1줄 계약은 대체하지 않는다 (§26.7 — 도달 경로 축소) |
 
 ---
 
@@ -3725,7 +3725,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:LayoutTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:applyPagePreset` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage`
 
-### 26.4 임의 치수 입력 — 사용자 정의 용지 [계약]
+### 26.4 임의 치수 입력과 여백 본문 하한 — 사용자 정의 용지 [계약]
 
 용지 드롭다운은 사용자 정의를 포함한 항목 전부를 노출한다. 사용자 정의가 표시 중이면 방향 세그먼트 대신 **폭 · 높이 mm 2 필드**가 표출되며, 이 필드는 사용자 정의 여백의 mm 필드와 같은 컴포저블 · 같은 편집 규약을 쓴다 (정수 mm 표시 왕복 · 입력 필터 · 완료 액션은 focus 해제).
 
@@ -3736,7 +3736,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 - **프리셋 선택은 임의 치수를 덮는다** — 정사각을 포함한 현재 치수가 카탈로그 치수로 대체된다. 복구 경로는 사용자 정의 재선택 + 2 필드 재입력이며, 사용자 정의가 목록에 있으므로 드롭다운을 여는 빈도 자체는 늘어난다.
 - **프리셋 라벨의 mm 표기는 카탈로그 치수다** — 실효 297 × 210 mm 인 페이지도 앵커는 "A4 (210 x 297 mm)" 로 표시하며, 실효 방향은 세그먼트의 선택 상태가 말한다.
 - **입력 범위 `[50 mm, 1,189 mm]` 는 UI 입력 상한이고 로드 경로는 강제하지 않는다** — 범위 밖 치수를 가진 문서는 정규화 없이 그대로 열려 사용자 정의 + 실치수로 표시되고, 그 필드를 실제로 편집하는 순간에만 범위로 clamp 된다. 정사각을 포함한 임의 형상은 범위 안에서 자유롭다.
-- **여백은 본문을 가로 · 세로 각각 20 mm 이상 남기도록 접힌다** — 페이지 설정 UI 가 발행하는 모든 값 (용지 프리셋 · 폭 · 높이 2 필드 · 방향 전치 · 여백 프리셋 · 여백 4 면) 이 이 조건을 만족한다. 편집한 면이 먼저 흡수하고 (반대 면은 움직이지 않는다), 그래도 넘는 축은 양면을 같은 값으로 접는다. 여백 절대 상한 100 mm 는 병존한다. 치수가 20 mm 에 못 미치는 축 (로드로만 도달) 에서는 그 축 여백이 0 으로 수렴하며, 치수는 여백 편집으로 바뀌지 않는다. **이 보장은 UI 발행 경계의 것이다** — 모델과 로드 경로는 여백 합 < 치수 (`I-P2`) 만 요구하므로 범위 밖 치수 · 본문 20 mm 미만인 문서도 그대로 열려 실치수 · 실여백으로 표시되고, 그 값을 편집하는 순간에만 접힌다. 편집 없는 focus 이탈은 commit 트리거 규약대로 아무것도 발행하지 않아 접기도 일어나지 않는 반면, **이미 선택된 방향 세그먼트를 다시 누르는 조작은 값이 같더라도 발행 경로**여서 이 접기가 적용된다 (§26.3).
+- **여백은 본문을 가로 · 세로 각각 20 mm 이상 남기도록 접힌다** — 페이지 설정 UI 가 발행하는 모든 값 (용지 프리셋 · 폭 · 높이 2 필드 · 방향 전치 · 여백 프리셋 · 여백 4 면) 이 이 조건을 만족한다. 편집한 면이 먼저 흡수하고 (반대 면은 움직이지 않는다), 그래도 넘는 축은 양면을 같은 값으로 접는다. 여백 mm 필드에 직접 입력하는 값에는 절대 상한 100 mm 가 함께 걸린다 — 편집한 면에만 적용되며, 로드 값이나 프리셋 · 치수 변경이 정규화를 거쳐 발행하는 값에는 이 상한이 개입하지 않는다. 치수가 20 mm 에 못 미치는 축 (로드로만 도달) 에서는 그 축 여백이 0 으로 수렴하며, 치수는 여백 편집으로 바뀌지 않는다. **이 보장은 UI 발행 경계의 것이다** — 모델과 로드 경로는 여백 합 < 치수 (`I-P2`) 만 요구하므로 범위 밖 치수 · 본문 20 mm 미만인 문서도 그대로 열려 실치수 · 실여백으로 표시되고, 그 값을 편집하는 순간에만 접힌다. 편집 없는 focus 이탈은 commit 트리거 규약대로 아무것도 발행하지 않아 접기도 일어나지 않는 반면, **이미 선택된 방향 세그먼트를 다시 누르는 조작은 값이 같더라도 발행 경로**여서 이 접기가 적용된다 (§26.3).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeInputFields` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MmTextField` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:withContentFloor` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MIN_CONTENT_EXTENT_EMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageSizePreset.kt:PageSizePreset` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:withPageSize` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:clampedTo` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
 

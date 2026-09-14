@@ -1009,8 +1009,15 @@ data class PageMargins(
     val right: Long,
     val bottom: Long
 ) {
-    /** 4면 일괄 clamp — 축별 합이 치수 이상일 때만 그 축 양면을 `(치수 − 1) / 2` 로 cap 한다. */
-    fun clampedTo(pageSize: PageSize): PageMargins
+    /**
+     * 4면 일괄 clamp — 축별 합이 `치수 − minContentEmu` 를 넘을 때만 그 축 양면을
+     * `max(0, (치수 − minContentEmu) / 2)` 로 cap 한다. 로드·전치는 기본값을 쓴다.
+     */
+    fun clampedTo(pageSize: PageSize, minContentEmu: Long = I_P2_MIN_CONTENT_EMU): PageMargins
+
+    companion object {
+        const val I_P2_MIN_CONTENT_EMU: Long = 1L
+    }
 }
 ```
 
