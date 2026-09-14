@@ -59,7 +59,6 @@ import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.abs
 import kotlin.math.atan2
 
 private const val TAG = "EditorInputLayer"
@@ -1327,129 +1326,14 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 }
 
 /**
- * Touch + Switch OFF + InputMode.TextInput 입력의 cursor placement tap 본문.
- *
- * EditorInputLayer(tap 경로) 가 흡수한다.
- *
- * # 본문 흡수 path
- *
- * 1. **multi-touch detection** — 매 frame `pressedCount >= 2` 검증 시 tap cancel + 즉시 return
- *    (consume 0 → outer Box 의 pinch zoom + pan path 에 위임).
- *    runStrokePath / runEraserPath / runShapePath sibling 본문 패턴과 정합 (DRY). 본 path 는
- *    mid-tap live state 0 이므로 cancel target 부재 (state mutation 0).
- * 2. **drag detection** — touchSlop 초과 movement 시 tap cancel + 즉시 return (consume 0 →
- *    outer Box 의 1-finger Touch panning 에 위임).
- * 3. **up detection** — drag 미발생 + change.changedToUp() 진입 시:
- *    - inputCoordinateResolver.contentPixelToPageLocalEMU → [PageLocalHit] non-null 분기 안:
- *      - [EditorCommand.MoveCursor] + [CursorTarget.Coordinate] dispatch.
- *      - [onTapDispatched] callback 호출.
- *      - change.consume() (defensive — drag 가 outer Box 로 새지 않도록 보호).
- *    - [PageLocalHit] null (빈 영역 tap) → dispatch 0 + callback 호출 0 (정합).
- *
- * # firstDown.consume() — 미수행
- *
- * 본 helper 는 firstDown.consume() 을 호출하지 않는다 (caller 의 when 분기에서도 호출 0). drag
- * 진입 시 outer Box 의 1-finger Touch panning path 위임이 가능해야 한다.
- *
- * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
- *   awaitFirstDown 으로 획득).
- * @param touchSlop drag detection threshold (caller 의 viewConfiguration.touchSlop).
- * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
- *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
- * @param editorViewModel [EditorViewModel] 인스턴스.
- * @param inputCoordinateResolver [InputCoordinateResolver] 인스턴스.
- * @param transformStateProvider 현재 [TransformState] 를 제공하는 lambda (snapshot
- *   `transformState: TransformState` 인자 대신 매 호출 fresh read 를 보장). [dispatchTapAtContentPixel] 호출 site 로 lambda 자체가
- *   cascading — tap 의 content pixel 좌표 (screen space, zoomed) → page-local EMU 환산 시점에
- *   `transformStateProvider()` invoke fresh read → inverse transform 적용 (closure stale capture
- *   차단).
- * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
- *   (Px = viewportWidth / 2) 의 fresh read lambda. [dispatchTapAtContentPixel] 호출 site 로
- *   lambda 자체가 cascading — tap up 시점 [TransformState.screenToContent] inverse pivot 에 직접 공급.
- * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
- *   (Py = viewportHeight / 2) 의 fresh read lambda. [dispatchTapAtContentPixel] 호출 site 로
- *   lambda 자체가 cascading — tap up 시점 [TransformState.screenToContent] inverse pivot 에 직접 공급.
- * @param dpi content space pixel ↔ EMU 변환의 dpi.
- * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
- */
-private suspend fun AwaitPointerEventScope.runTapPath(
-    firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
-    touchSlop: Float,
-    documentProvider: () -> Document,
-    editorViewModel: EditorViewModel,
-    inputCoordinateResolver: InputCoordinateResolver,
-    transformStateProvider: () -> TransformState,
-    transformOriginScreenXProvider: () -> Float,
-    transformOriginScreenYProvider: () -> Float,
-    dpi: Float,
-    onTapDispatched: () -> Unit
-) {
-    // tap detection — drag threshold 단일 검증 (KISS 정합).
-    val initialPosition = firstDown.position
-    var hasMoved = false
-
-    while (true) {
-        val event = awaitPointerEvent(PointerEventPass.Main)
-        val pressedCount = event.changes.count { it.pressed }
-
-        // 2-finger 진입 → tap cancel + gesture 종료 (consume 0 → outer Box pinch zoom + pan
-        //   에 위임). runStrokePath / runEraserPath / runShapePath sibling
-        //   본문 패턴과 정합 (DRY) — 본 path 는 mid-tap live state 0 이므로 cancel target 부재
-        //   (state mutation 0).
-        if (pressedCount >= 2) {
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runTapPath cancelled — 2-finger detected mid-tap")
-            }
-            return
-        }
-
-        val change = event.changes.first()
-
-        // drag 검증 — touchSlop 초과 movement 시 tap cancel (consume 0 → outer Box panning
-        //   위임).
-        val deltaX = change.position.x - initialPosition.x
-        val deltaY = change.position.y - initialPosition.y
-        if (!hasMoved && (abs(deltaX) > touchSlop || abs(deltaY) > touchSlop)) {
-            hasMoved = true
-            if (BuildConfig.DEBUG) {
-                Log.d(
-                    TAG,
-                    "runTapPath cancelled — drag detected (delta=($deltaX, $deltaY), " +
-                        "touchSlop=$touchSlop)"
-                )
-            }
-            return
-        }
-
-        if (change.changedToUp()) {
-            // up — drag 미발생 시점에 tap dispatch (cursor placement).
-            if (!hasMoved) {
-                dispatchTapAtContentPixel(
-                    documentProvider = documentProvider,
-                    editorViewModel = editorViewModel,
-                    inputCoordinateResolver = inputCoordinateResolver,
-                    transformStateProvider = transformStateProvider,
-                    transformOriginScreenXProvider = transformOriginScreenXProvider,
-                    transformOriginScreenYProvider = transformOriginScreenYProvider,
-                    dpi = dpi,
-                    contentX = change.position.x,
-                    contentY = change.position.y,
-                    pointerType = change.type,
-                    onTapDispatched = onTapDispatched
-                )
-                change.consume()
-            }
-            return
-        }
-    }
-}
-
-/**
  * Touch tap 의 content pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
  * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖(hit == null) tap 은 [EditorCommand.MoveCursor]
  * 를 dispatch 하지 않는 대신 [EditorViewModel.collapseSelectionIfActive] 를 호출해 비-collapsed
- * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거한다(여백 tap = 소거 트리거).
+ * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거한다(여백 tap = 소거 트리거). 히트가 성립하되
+ * 텍스트로 해상되지 않는 tap(페이지 안 여백 띠·옆 회색)은 [EditorCommand.MoveCursor] 가
+ * dispatch 되고 엔진이 활성 selection 을 시작점으로 접으며, 콜백은 결과 무관 호출된다(editor
+ * Spec §24.5).
  *
  * `internal` — [dispatchSelectWordAtContentPixel] 과 같은 이유로 테스트가 직접 호출한다.
  *
