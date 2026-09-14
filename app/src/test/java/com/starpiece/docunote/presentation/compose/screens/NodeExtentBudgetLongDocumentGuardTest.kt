@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
@@ -58,10 +59,11 @@ import org.robolectric.annotation.Config
  * represent a width of … and height of … in Constraints")` 를 던진다 — 실측: 121-페이지 A4
  * 가로 @280dpi leg 에서 `Can't represent a width of 3274 and height of 280110 in Constraints`.
  * 이 예외는 테스트 메서드 밖으로 **그대로 전파**되어 JUnit 이 RED 로 표시한다(`assertThrows` 래핑
- * 불필요, `runCatching` 후퇴 경로도 불필요 — 1 차 관측만으로 충분했다). 이후 [ComposeContentTestRule.waitForIdle]
- * 를 **호출하지 않는다** — 이미 실패해 죽은 컴포지션에 `waitForIdle` 을 걸면 idling 조건이 영원히
- * 해소되지 않아 60 초 `AppNotIdleException` 타임아웃으로 새는 것을 실측으로 확인했다(별도 RED 가
- * 아니라 순수 시간 낭비이므로 각 leg 는 `hostAndMeasure` 단일 호출로 끝낸다).
+ * 불필요, `runCatching` 후퇴 경로도 불필요 — 1 차 관측만으로 충분했다). 예외가 던져진 뒤에는
+ * [ComposeContentTestRule.waitForIdle] 을 호출하지 않는다(`setContent` 가 던지면 `hostAndMeasure`
+ * 본문 아래의 `waitForIdle` 에 도달하지 않는다) — 이미 실패해 죽은 컴포지션에 `waitForIdle` 을 걸면
+ * idling 조건이 영원히 해소되지 않아 60 초 `AppNotIdleException` 타임아웃으로 새는 것을 실측으로
+ * 확인했다(별도 RED 가 아니라 순수 시간 낭비이므로 각 leg 는 `hostAndMeasure` 단일 호출로 끝낸다).
  *
  * # viewport 20×20 px 고정 — padding 오염 차단
  *
@@ -93,12 +95,19 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
     /** 초과 leg (i) — A4 세로 141 페이지 @mdpi(cum 263,792px, 부록 B). 전건 단언의 대표 leg. */
     @Test
     fun `초과 leg i A4 세로 141페이지 mdpi`() {
+        composeTestRule.assertDensityIs(1.0f)
         val document = buildUniformDocument(PageSize.A4, pageCount = 141)
         val viewportManager = ViewportManagerImpl()
 
         val measurement = hostAndMeasure(composeTestRule, document, viewportManager, VIEWPORT_PX, VIEWPORT_PX)
 
         // ── 이 지점 이하는 절사 도입 후 전용 — 절사 미도입 현재 HEAD 는 위 hostAndMeasure 가 이미 던진다.
+        // GRAPHICS_LAYER_BOX(①, padded) — 장문서 형상의 padded 높이도 노드 예산으로 절사된다(폭은
+        //   20px viewport·MIN_SCALE 유도 padding 에 종속이라 등호 리터럴 대신 상한만 잰다).
+        assertWithMessage("GRAPHICS_LAYER_BOX 높이가 노드 예산(32,766)과 정확히 같지 않다")
+            .that(measurement.graphicsLayerBoxSize.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL.toInt())
+        assertWithMessage("GRAPHICS_LAYER_BOX 폭이 노드 예산(32,766) 이상이다(padding 포함 폭까지 절사되면 안 된다)")
+            .that(measurement.graphicsLayerBoxSize.width.toDouble()).isLessThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
         // CONTENT_ANCHOR — 141 페이지 누적 높이(263,792px)가 예산을 넘어 절사됨(높이만 — 폭 1,323
         //   은 예산 미만).
         assertNodeSizeClampedTo(measurement.contentAnchorSize, MAX_NODE_EXTENT_PX_LITERAL)
@@ -107,7 +116,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         //   축이 절사되는 leg 는 대형 단일 페이지 형상(ⓔ/ⓕ, NodeExtentBudgetLargePageGuardTest)
         //   이지 이 leg 가 아니다 — 여기서는 원값 그대로 유지됨을 확인해 절사가 노드별로 독립임을
         //   보인다.
-        assertWithMessage("FIRST_PAGE_ANCHOR 폭이 A4 세로 폭(1,323, 예산 미만)과 다르다")
+        assertWithMessage("FIRST_PAGE_ANCHOR 폭이 max 폭(= cumulative content 폭 1,323, 예산 미만)과 다르다")
             .that(measurement.firstPageAnchorSize.width).isEqualTo(1_323)
         assertWithMessage("FIRST_PAGE_ANCHOR 높이가 첫 페이지 원값(예산 미만)과 다르다")
             .that(measurement.firstPageAnchorSize.height.toDouble())
@@ -160,6 +169,30 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
                 "(입력 역변환이 절사값을 쓰면 이 구간이 '문서 밖'으로 잘못 판정된다)."
         ).that(hit).isNotNull()
 
+        // AC-P2 보조 — CONTENT_ANCHOR 의 layer 변환(localToRoot) 확인. 원값 소비의 1차 증거는
+        //   위 constrainTransform / getPageViewports / contentPixelToPageLocalEMU 3종이며, 이
+        //   항은 layer 변환 자체가 노드 크기(절사 여부)에 무의존임을 보조로 확인한다. scale 은
+        //   전제 단언으로 먼저 고정한다 — rawFit(20px viewport, A4 세로 폭 1,323 × 높이 1,870.866,
+        //   TransformState.MARGIN_FACTOR) 이 MIN_SCALE(0.25) 미만이라 진입 scale 이 바닥 고정된다
+        //   (TransformState.computeFitScale 산식 위임).
+        val rawFitWidth = VIEWPORT_PX * TransformState.MARGIN_FACTOR / 1_323f
+        val rawFitHeight = VIEWPORT_PX * TransformState.MARGIN_FACTOR / A4_PORTRAIT_HEIGHT_MDPI_PX
+        val rawFit = minOf(rawFitWidth, rawFitHeight)
+        assertWithMessage(
+            "전제 — rawFit($rawFit) 이 MIN_SCALE(${TransformState.MIN_SCALE}) 이상이다 — 이 leg 는" +
+                " 진입 scale 이 정확히 MIN_SCALE 로 바닥 고정된다는 전제 위에 서 있다"
+        ).that(rawFit.toDouble()).isLessThan(TransformState.MIN_SCALE.toDouble())
+        val scale = TransformState.MIN_SCALE
+
+        val contentAnchorCoordinates = measurement.contentAnchorNode.layoutInfo.coordinates
+        val deltaY = contentAnchorCoordinates.localToRoot(Offset(0f, CUM_HEIGHT_A4_PORTRAIT_141_MDPI_PX)).y -
+            contentAnchorCoordinates.localToRoot(Offset.Zero).y
+        assertWithMessage(
+            "AC-P2 보조 — CONTENT_ANCHOR 의 localToRoot 세로 차분이 원값(cum " +
+                "${CUM_HEIGHT_A4_PORTRAIT_141_MDPI_PX}px) × scale($scale) 과 다르다"
+        ).that(deltaY.toDouble()).isWithin(NODE_SIZE_TOLERANCE_PX)
+            .of((CUM_HEIGHT_A4_PORTRAIT_141_MDPI_PX * scale).toDouble())
+
         // T8 — 절사 leg 에서 clip 소유 조상 집합 == {VIEWPORT_BOX} 정확 등호.
         assertOnlyClipOwningAncestorIs(
             "CONTENT_ANCHOR",
@@ -173,18 +206,30 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
     @Test
     @Config(qualifiers = "280dpi")
     fun `초과 leg ii A4 세로 81페이지 280dpi`() {
+        composeTestRule.assertDensityIs(1.75f)
         val document = buildUniformDocument(PageSize.A4, pageCount = 81)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(), VIEWPORT_PX, VIEWPORT_PX)
         assertNodeSizeClampedTo(measurement.contentAnchorSize, MAX_NODE_EXTENT_PX_LITERAL)
+        // 축 귀속 — 높이가 예산과 정확히 같고(절사 발동), 폭은 여전히 예산 미만(절사 미발동)이다.
+        assertWithMessage("초과 leg (ii) — CONTENT_ANCHOR 높이가 노드 예산(32,766)과 정확히 같지 않다")
+            .that(measurement.contentAnchorSize.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL.toInt())
+        assertWithMessage("초과 leg (ii) — CONTENT_ANCHOR 폭이 예산 미만(절사 미발동)이 아니다")
+            .that(measurement.contentAnchorSize.width.toDouble()).isLessThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
     }
 
     /** 초과 leg (iii) — A5 가로 161 페이지 @280dpi(cum 262,671px — ⓑⓖ 임계, 부록 B). */
     @Test
     @Config(qualifiers = "280dpi")
     fun `초과 leg iii A5 가로 161페이지 280dpi`() {
+        composeTestRule.assertDensityIs(1.75f)
         val document = buildUniformDocument(PageSize.A5.transposed(), pageCount = 161)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(), VIEWPORT_PX, VIEWPORT_PX)
         assertNodeSizeClampedTo(measurement.contentAnchorSize, MAX_NODE_EXTENT_PX_LITERAL)
+        // 축 귀속 — 높이가 예산과 정확히 같고(절사 발동), 폭은 여전히 예산 미만(절사 미발동)이다.
+        assertWithMessage("초과 leg (iii) — CONTENT_ANCHOR 높이가 노드 예산(32,766)과 정확히 같지 않다")
+            .that(measurement.contentAnchorSize.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL.toInt())
+        assertWithMessage("초과 leg (iii) — CONTENT_ANCHOR 폭이 예산 미만(절사 미발동)이 아니다")
+            .that(measurement.contentAnchorSize.width.toDouble()).isLessThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
     }
 
     /**
@@ -195,6 +240,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
     @Test
     @Config(qualifiers = "280dpi")
     fun `초과 leg iv A4 가로 121페이지 280dpi`() {
+        composeTestRule.assertDensityIs(1.75f)
         val document = buildUniformDocument(PageSize.A4.transposed(), pageCount = 121)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(), VIEWPORT_PX, VIEWPORT_PX)
         assertNodeSizeClampedTo(measurement.contentAnchorSize, MAX_NODE_EXTENT_PX_LITERAL)
@@ -217,6 +263,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
      */
     @Test
     fun `안전 대조 leg i프라임 A4 세로 140페이지 mdpi`() {
+        composeTestRule.assertDensityIs(1.0f)
         val document = buildUniformDocument(PageSize.A4, pageCount = 140)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(), VIEWPORT_PX, VIEWPORT_PX)
         // post-fix 는 절사 발동 — cum(261,921, 자연 18bit 상한 이내) 이 새 노드 예산(32,766) 은
@@ -230,20 +277,34 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
     @Test
     @Config(qualifiers = "280dpi")
     fun `안전 대조 leg ii프라임 A4 세로 80페이지 280dpi`() {
+        composeTestRule.assertDensityIs(1.75f)
         val document = buildUniformDocument(PageSize.A4, pageCount = 80)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(), VIEWPORT_PX, VIEWPORT_PX)
         assertWithMessage("안전 대조 leg — CONTENT_ANCHOR 높이가 노드 예산(32,766)으로 절사되지 않았다")
             .that(measurement.contentAnchorSize.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL.toInt())
+        // 예산 미만 축(절사 미발동) — FIRST_PAGE_ANCHOR 높이는 density 종속 손계산 리터럴과
+        //   비교한다. @Config qualifiers 가 280dpi 로 실제 적용되지 않으면(예: mdpi 로 조용히
+        //   무효화되면) 이 리터럴과 어긋나 RED 가 된다 — CONTENT_ANCHOR 높이 단언만으로는 이
+        //   판별력이 없다(절사 발동 축은 density 무관하게 32,766 으로 같다).
+        assertWithMessage("안전 대조 leg — FIRST_PAGE_ANCHOR 높이가 A4 세로 높이(280dpi, 3,274.016)와 다르다")
+            .that(measurement.firstPageAnchorSize.height.toDouble())
+            .isWithin(NODE_SIZE_TOLERANCE_PX).of(A4_PORTRAIT_HEIGHT_280DPI_PX.toDouble())
     }
 
     /** 안전 대조 leg (iii') — A5 가로 160 페이지 @280dpi(cum 261,039px — ⓑⓖ 임계, 부록 B) — leg (i') 와 동형. */
     @Test
     @Config(qualifiers = "280dpi")
     fun `안전 대조 leg iii프라임 A5 가로 160페이지 280dpi`() {
+        composeTestRule.assertDensityIs(1.75f)
         val document = buildUniformDocument(PageSize.A5.transposed(), pageCount = 160)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(), VIEWPORT_PX, VIEWPORT_PX)
         assertWithMessage("안전 대조 leg — CONTENT_ANCHOR 높이가 노드 예산(32,766)으로 절사되지 않았다")
             .that(measurement.contentAnchorSize.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL.toInt())
+        // 예산 미만 축(절사 미발동) — FIRST_PAGE_ANCHOR 높이는 density 종속 손계산 리터럴과
+        //   비교한다(leg (ii') 와 동형 판별력 회복).
+        assertWithMessage("안전 대조 leg — FIRST_PAGE_ANCHOR 높이가 A5 가로 높이(280dpi, 1,631.496)와 다르다")
+            .that(measurement.firstPageAnchorSize.height.toDouble())
+            .isWithin(NODE_SIZE_TOLERANCE_PX).of(A5_LANDSCAPE_HEIGHT_280DPI_PX.toDouble())
     }
 
     // ============================================================
@@ -252,6 +313,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
 
     @Test
     fun `inert leg A4 세로 3페이지 mdpi`() {
+        composeTestRule.assertDensityIs(1.0f)
         val document = buildUniformDocument(PageSize.A4, pageCount = 3)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(), VIEWPORT_PX, VIEWPORT_PX)
         // round(3 × 1,870.866) = 5,613 (부록 B 손계산).
@@ -271,6 +333,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
      */
     @Test
     fun `T9 이종 폭 A5가로 A4가로 A4세로 순`() {
+        composeTestRule.assertDensityIs(1.0f)
         val document = buildHeterogeneousDocument(
             listOf(PageSize.A5.transposed(), PageSize.A4.transposed(), PageSize.A4)
         )
@@ -331,6 +394,15 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         /** A4 세로 높이(297mm) @mdpi(160dpi) — 독립 손계산(부록 B). */
         const val A4_PORTRAIT_HEIGHT_MDPI_PX: Float = 1_870.866f
 
+        /** A4 세로 높이(297mm) @280dpi — 독립 손계산(297/25.4×280, 부록 B). 안전 대조 leg (ii') 전용. */
+        const val A4_PORTRAIT_HEIGHT_280DPI_PX: Float = 3_274.016f
+
+        /** A5 가로 높이(148mm) @280dpi — 독립 손계산(148/25.4×280, 부록 B). 안전 대조 leg (iii') 전용. */
+        const val A5_LANDSCAPE_HEIGHT_280DPI_PX: Float = 1_631.496f
+
+        /** A4 세로 141 페이지 누적 높이(141 × 1,870.866, 부록 B 손계산 — round) @mdpi. 초과 leg (i) 전용. */
+        const val CUM_HEIGHT_A4_PORTRAIT_141_MDPI_PX: Float = 263_792f
+
         fun assertNodeSizeClampedTo(size: IntSize, budget: Float) {
             assertThat(size.width.toDouble()).isAtMost(budget.toDouble())
             assertThat(size.height.toDouble()).isAtMost(budget.toDouble())
@@ -339,6 +411,20 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
                 .isTrue()
         }
     }
+}
+
+/**
+ * 실행 density 가 [expected] 인지 확인하는 전제 단언(파일 로컬) — `@Config qualifiers` 가
+ * mdpi/280dpi 중 무엇을 주는지에 이 파일의 모든 density 종속 손계산 리터럴(A4_PORTRAIT_HEIGHT_*,
+ * A5_LANDSCAPE_HEIGHT_280DPI_PX 등)이 종속된다. 선례 [ViewportClipFitFloorVerticalGuardTest]
+ * 의 `assertPremises` (a)항과 동형이나, 순수 단언 헬퍼 공유 대상이 아니라 이 rule 인스턴스에
+ * 종속된 확장 함수로 파일마다 각자 둔다.
+ */
+private fun ComposeContentTestRule.assertDensityIs(expected: Float) {
+    assertWithMessage(
+        "전제 — 실행 density 가 ${expected} 가 아니다(density=${this.density.density}) — " +
+            "@Config qualifiers 가 바뀌면 이 클래스의 density 종속 손계산 리터럴이 무근거가 된다"
+    ).that(this.density.density.toDouble()).isWithin(0.0001).of(expected.toDouble())
 }
 
 /** 호스팅 측정 결과 묶음 — 파일 로컬(다른 `NodeExtentBudget*GuardTest` 파일과 이름은 같으나 각자 소유, 클래스 KDoc 참조). */
