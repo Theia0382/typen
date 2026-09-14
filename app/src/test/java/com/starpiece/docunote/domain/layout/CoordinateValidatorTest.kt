@@ -22,6 +22,7 @@ class CoordinateValidatorTest {
         CoordinateValidator.requireValidPixelCoordinate(1920f, "test")
         CoordinateValidator.requireValidPixelCoordinate(3840f, "test")
         CoordinateValidator.requireValidPixelCoordinate(10000f, "test")
+        CoordinateValidator.requireValidPixelCoordinate(50000f, "test")
     }
 
     @Test
@@ -47,10 +48,6 @@ class CoordinateValidatorTest {
         }
         assertTrue(exception.message!!.contains("testParam must not be Infinite"))
     }
-
-    // 주의: DEBUG 빌드에서만 최대값 검증 수행
-    // RELEASE 빌드에서는 이 테스트가 실패할 수 있음 (BuildConfig.DEBUG = false)
-    // 테스트 실행 시 DEBUG 빌드로 실행해야 함
 
     // ========================================================================
     // requireValidEMU() 테스트

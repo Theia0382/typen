@@ -151,7 +151,6 @@ object CoordinateSystem {
      * @return EMU 값 (Long)
      * @throws IllegalArgumentException 다음의 경우 예외 발생:
      * - pixel이 NaN 또는 Infinite인 경우
-     * - pixel이 MAX_SCREEN_DIMENSION을 초과하는 경우 (DEBUG 빌드만)
      * - dpi가 NaN, Infinite이거나 유효 범위(72~800) 밖인 경우
      *
      * @see CoordinateValidator.requireValidPixelCoordinate

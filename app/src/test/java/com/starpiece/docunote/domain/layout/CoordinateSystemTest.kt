@@ -519,9 +519,9 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     @Test
-    fun `pixelToEMU should accept pixel exceeding MAX_SCREEN_DIMENSION`() {
-        // Given: 최대값 초과 픽셀 값 (: content-space 좌표는 screen dimension 제한 없음)
-        val largePixel = CoordinateValidator.MAX_SCREEN_DIMENSION + 1000f
+    fun `pixelToEMU should accept arbitrarily large pixel value`() {
+        // Given: 매우 큰 픽셀 값 (content-space 좌표는 screen dimension 제한 없음)
+        val largePixel = 50_000f
         val dpi = 320f
 
         // When: 변환 실행
@@ -542,19 +542,6 @@ class CoordinateSystemTest : BaseTest() {
             val emu = CoordinateSystem.pixelToEMU(pixel, dpi)
             assertThat(emu).isAtLeast(0)
         }
-    }
-
-    @Test
-    fun `pixelToEMU should handle boundary value MAX_SCREEN_DIMENSION`() {
-        // Given: 경계값 MAX_SCREEN_DIMENSION
-        val maxPixel = CoordinateValidator.MAX_SCREEN_DIMENSION
-        val dpi = 320f
-
-        // When: 변환 실행
-        val emu = CoordinateSystem.pixelToEMU(maxPixel, dpi)
-
-        // Then: 정상 변환 (경고 없음)
-        assertThat(emu).isGreaterThan(0)
     }
 
     @Test
