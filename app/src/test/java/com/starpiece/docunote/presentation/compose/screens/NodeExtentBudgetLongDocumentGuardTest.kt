@@ -33,8 +33,13 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
+import com.starpiece.docunote.testing.compose.CLIP_EQUATION_TOLERANCE_PX
+import com.starpiece.docunote.testing.compose.assertClipIntersectionEquation
+import com.starpiece.docunote.testing.compose.assertClippedAreaIsPositive
 import com.starpiece.docunote.testing.compose.assertDensityIs
 import com.starpiece.docunote.testing.compose.assertOnlyClipOwningAncestorIs
+import com.starpiece.docunote.testing.compose.clippedBoundsInRoot
+import com.starpiece.docunote.testing.compose.unclippedBoundsInRoot
 import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test
@@ -201,6 +206,22 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
             "VIEWPORT_BOX",
             measurement.viewportBoxNode
         )
+
+        // F-A① — 절사 발동 leg 에서 clip 교집합 등식을 봉인한다(기존 5 호출부는 전부 절사
+        //   미발동 픽스처였다). 20px viewport·scale MIN_SCALE(0.25) 고정 상태에서 content 폭
+        //   (1,323 × 0.25 ≈ 331px)이 viewport(20px)를 완전히 덮어, 교집합이 viewport 전체
+        //   (20×20 = 400px²)로 퇴화하지 않고 그대로 계산됨을 실행으로 확인한다.
+        val contentUnclipped = unclippedBoundsInRoot(measurement.contentAnchorNode)
+        val contentClipped = clippedBoundsInRoot(measurement.contentAnchorNode)
+        assertClippedAreaIsPositive(contentClipped)
+        val viewportRect = unclippedBoundsInRoot(measurement.viewportBoxNode)
+        assertClipIntersectionEquation(
+            label = "초과 leg (i) — CONTENT_ANCHOR clip 교집합",
+            clipped = contentClipped,
+            unclipped = contentUnclipped,
+            viewportRect = viewportRect,
+            tolerancePx = CLIP_EQUATION_TOLERANCE_PX
+        )
     }
 
     /** 초과 leg (ii) — A4 세로 81 페이지 @280dpi(cum 265,195px — 실기기 K 임계 1:1, 부록 B). */
@@ -249,6 +270,13 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         assertWithMessage("폭 축(cumulativeContentWidthPx)이 예산 미만인데 절사됐다")
             .that(measurement.contentAnchorSize.width.toDouble())
             .isLessThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
+        // F-A⑧a — 폭 축 리터럴 이중화(EMU 유도 독립 손계산): A4 가로 폭 297mm =
+        //   10,692,000 EMU × 280dpi / 914,400 EMU-per-inch = 3,274px.
+        assertWithMessage(
+            "폭 축(cumulativeContentWidthPx)이 손계산 리터럴(A4 가로 폭 297mm = " +
+                "10,692,000 × 280 / 914,400 = 3,274px)과 다르다"
+        ).that(measurement.contentAnchorSize.width.toDouble())
+            .isWithin(NODE_SIZE_TOLERANCE_PX).of(3_274.0)
     }
 
     // ============================================================
