@@ -57,6 +57,15 @@ import com.starpiece.docunote.domain.layout.model.VerticalDirection
 const val MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON = "MoveCursor Coordinate target unresolvable"
 
 /**
+ * [EditorCommand.MoveCursor]`(CursorTarget.Coordinate)` 가 히트 실패로 NoOp 종료됐는지의 단일
+ * 술어 — reason 문자열 비교의 유일 지점. 이 술어가 true 인 [ExecutionOutcome.NoOp] 은 착지가
+ * 찍은 지점이 아니므로(활성 selection 이 있었다면 Document 순서 시작점으로 접힌 결과다) 포인터
+ * 배치 판별의 신호원으로 쓰인다.
+ */
+fun ExecutionOutcome.isMoveCursorCoordinateUnresolvable(): Boolean =
+    this is ExecutionOutcome.NoOp && reason == MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+
+/**
  * [EditorCommand.MoveCursor] 의 Coordinate 이외 갈래([CursorTarget.Direction] 등)에서 target 이
  * 매핑되지 않을 때 [ExecutionOutcome.NoOp.reason] 에 실리는 리터럴.
  *
@@ -349,7 +358,7 @@ class EditorEngineImpl(
             toPageId = command.toPageId,
             element = command.element
         )
-        is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
+        is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, selection, command.target)
         is EditorCommand.ExtendSelection ->
             executeExtendSelection(document, cursor, selection, command.target)
 
@@ -824,6 +833,9 @@ class EditorEngineImpl(
      * 전후 [resolveDisplayPageId] 가 불변이다. Document 무변동.
      *
      * 이미 collapsed 인 selection 에 호출되면 [ExecutionOutcome.NoOp] 를 반환한다(변경 없음).
+     *
+     * [executeMoveCursor] 의 [CursorTarget.Coordinate] 미해상 arm 이 비-collapsed 입력에 한해
+     * 이 함수에 위임한다.
      */
     private fun executeCollapseSelection(
         document: Document,
@@ -4444,33 +4456,51 @@ class EditorEngineImpl(
     /**
      * spec §23.1 — cursor 이동 명령 본문.
      *
-     * [target] 으로 cursor 를 이동시키고 selection 을 collapse. target 이 매핑 불가능한
-     * 경우 (예: empty Document / out-of-bounds 좌표) 모델 / cursor / selection 무변동 +
-     * [ExecutionOutcome.NoOp] 반환.
+     * [target] 으로 cursor 를 이동시키고 selection 을 collapse. target 이 매핑 불가능한 경우
+     * (예: empty Document / out-of-bounds 좌표) Document 는 무변동이고 [ExecutionOutcome.NoOp]
+     * 를 반환하지만, cursor / selection 의 처분은 target 종류별로 갈린다 — [CursorTarget.Coordinate]
+     * 가 미해상이고 [selection] 이 비-collapsed 면 그 selection 을 [executeCollapseSelection] 에
+     * 위임해 Document 순서 시작점으로 접고(editor Spec §24.5) cursor 도 그 지점, 이미 collapsed
+     * 면 cursor / selection 무변동. [CursorTarget.Direction] 이 미해상이면(Word/Paragraph/Page
+     * granularity 미지원 조합 등) cursor 는 무변동 + selection 은 그 cursor 로 collapse —
+     * 문서 시작/끝 도달 형상이라 focus 가 그 자리에 남는 것이 방향키 관례(→ 이동은 selection
+     * 의 끝을 옮긴다)와 일치하며, 이 갈래까지 Document 순서 시작점 착지로 넓히면 그 관례가
+     * 깨진다(의도적 비대칭).
      *
      * `NoOp.reason` 은 갈래별로 구분된다 — [CursorTarget.Coordinate] 는
-     * [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON], 그 외 갈래([CursorTarget.Direction] 의
-     * 미지원 조합(Word/Paragraph/Page granularity 등) 또는 LayoutEngine 이 시각 라인을 해상하지
-     * 못하는 경우)는 [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON]. 관측 계층이 저빈도 Coordinate
-     * 갈래만 채록하고 방향키 반복 조작의 고빈도 NoOp 은 배제할 수 있게 하기 위한 구분이다.
+     * [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON], 그 외 갈래는
+     * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON]. 관측 계층이 저빈도 Coordinate 갈래만 채록하고
+     * 방향키 반복 조작의 고빈도 NoOp 은 배제할 수 있게 하기 위한 구분이다.
      */
     private fun executeMoveCursor(
         document: Document,
         cursor: Cursor,
+        selection: Selection,
         target: CursorTarget
     ): EditorResult {
-        val resolved = resolveCursorTarget(document, cursor, target) ?: return EditorResult(
-            document = document,
-            cursor = cursor,
-            selection = Selection.collapsed(cursor),
-            outcome = ExecutionOutcome.NoOp(
-                if (target is CursorTarget.Coordinate) {
-                    MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
-                } else {
-                    MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
-                }
-            )
-        )
+        val resolved = resolveCursorTarget(document, cursor, target)
+        if (resolved == null) {
+            return if (target is CursorTarget.Coordinate && !selection.isCollapsed) {
+                // 히트는 성립했으나 텍스트로 해상되지 않은 tap 이 활성 선택을 접는 갈래 — 착지
+                // 규약은 executeCollapseSelection 이 단독 소유한다(editor Spec §24.5). outcome
+                // 만 이 갈래의 reason 으로 덮는다.
+                executeCollapseSelection(document, cursor, selection)
+                    .copy(outcome = ExecutionOutcome.NoOp(MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON))
+            } else {
+                EditorResult(
+                    document = document,
+                    cursor = cursor,
+                    selection = Selection.collapsed(cursor),
+                    outcome = ExecutionOutcome.NoOp(
+                        if (target is CursorTarget.Coordinate) {
+                            MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+                        } else {
+                            MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
+                        }
+                    )
+                )
+            }
+        }
         return EditorResult(
             document = document,
             cursor = resolved.cursor,

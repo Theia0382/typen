@@ -19,11 +19,10 @@ import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
-import com.starpiece.docunote.domain.editor.ExecutionOutcome
-import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import org.junit.Rule
@@ -84,13 +83,13 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
         val tapX = viewportRect.left + 200f
         val tapRootY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 900f - 50f
         assertWithMessage(
-            "전제(R66) — tap 좌표가 viewport 밖이다(tapRootY=$tapRootY, viewport=" +
+            "전제 — tap 좌표가 viewport 밖이다(tapRootY=$tapRootY, viewport=" +
                 "${viewportRect.top}..${viewportRect.bottom})"
         ).that(tapRootY >= viewportRect.top && tapRootY < viewportRect.bottom).isTrue()
         val copyItemBounds = composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM)
             .fetchSemanticsNode().boundsInRoot
         assertWithMessage(
-            "전제(R67) — tap 점이 텍스트 메뉴 팝업 rect 안에 있다(popup=$copyItemBounds, " +
+            "전제 — tap 점이 텍스트 메뉴 팝업 rect 안에 있다(popup=$copyItemBounds, " +
                 "tap=($tapX,$tapRootY))"
         ).that(copyItemBounds.contains(Offset(tapX, tapRootY))).isFalse()
 
@@ -100,10 +99,7 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
 
         val outcome = editorViewModel.lastOutcome.value
         assertWithMessage("전제 — tap 이 MoveCursor(Coordinate) 미해상 NoOp 을 내지 못했다(outcome=$outcome)")
-            .that(
-                outcome is ExecutionOutcome.NoOp &&
-                    outcome.reason == MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
-            ).isTrue()
+            .that(outcome.isMoveCursorCoordinateUnresolvable()).isTrue()
 
         assertWithMessage("탭 뒤 cursor 가 selection 의 Document 순서 시작점에 착지해야 한다")
             .that(editorViewModel.cursor.value).isEqualTo(Cursor(firstParagraphId, 0))
@@ -149,7 +145,7 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
         val tapX = viewportRect.left + 200f
         val tapRootY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 900f - 50f
         assertWithMessage(
-            "전제(R66) — tap 좌표가 viewport 밖이다(tapRootY=$tapRootY, viewport=" +
+            "전제 — tap 좌표가 viewport 밖이다(tapRootY=$tapRootY, viewport=" +
                 "${viewportRect.top}..${viewportRect.bottom})"
         ).that(tapRootY >= viewportRect.top && tapRootY < viewportRect.bottom).isTrue()
 
@@ -159,10 +155,7 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
 
         val outcome = editorViewModel.lastOutcome.value
         assertWithMessage("전제 — tap 이 MoveCursor(Coordinate) 미해상 NoOp 을 내지 못했다(outcome=$outcome)")
-            .that(
-                outcome is ExecutionOutcome.NoOp &&
-                    outcome.reason == MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
-            ).isTrue()
+            .that(outcome.isMoveCursorCoordinateUnresolvable()).isTrue()
 
         assertWithMessage("탭 뒤 cursor 가 selection 의 Document 순서 시작점(첫 페이지 첫 단락)에 착지해야 한다")
             .that(editorViewModel.cursor.value).isEqualTo(firstCursor)

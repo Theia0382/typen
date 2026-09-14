@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
+import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.TextHitResult
@@ -224,6 +225,7 @@ class EditorViewModelImeOutcomeLoggingTest {
  MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON,
  (outcome as ExecutionOutcome.NoOp).reason
  )
+ assertTrue(outcome.isMoveCursorCoordinateUnresolvable())
 
  verify(exactly = 1) {
  loggerMock.info(any(), match { "MoveCursor(Coordinate) unresolvable" in it })

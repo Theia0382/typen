@@ -137,7 +137,9 @@ sealed interface EditorCommand {
     /**
      * cursor 이동 — selection 비활성 (anchor == focus).
      *
-     * [target] 으로 cursor 를 이동시키고 selection 을 collapse 합니다.
+     * [target] 으로 cursor 를 이동시키고 selection 을 collapse 합니다. target 이 미해상이면
+     * [CursorTarget.Coordinate] 갈래는 활성 selection 을 Document 순서 시작점으로 접고 cursor
+     * 도 그 지점으로 옮기며, [CursorTarget.Direction] 갈래는 cursor 를 무변동으로 둡니다.
      *
      * Editor spec §11.1.
      *

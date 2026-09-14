@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -570,11 +571,8 @@ class EditorEngineImplCoordinateMoveCursorTest {
         // A10.3 — Document 무변동 (referential identity).
         assertSame(builder.document, result.document)
 
-        // A10.4 — outcome 은 Coordinate 갈래 전용 reason 의 NoOp(관측 채록 보존).
-        assertEquals(
-            MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON,
-            (result.outcome as ExecutionOutcome.NoOp).reason
-        )
+        // A10.4 — outcome 은 Coordinate 갈래 전용 reason 의 NoOp(관측 채록 보존) — 술어로 판별.
+        assertTrue(result.outcome.isMoveCursorCoordinateUnresolvable())
     }
 
     // =================================================================================
@@ -651,7 +649,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
 
     // =================================================================================
     // A13 — Direction 갈래의 미해상은 Coordinate 갈래와 다른 reason 을 유지하고(범위 대조군),
-    // cursor 는 무변동이다 — 위임 분기는 target is Coordinate 로 좁혀야 한다(P102).
+    // cursor 는 무변동이다 — 위임 분기는 target 이 Coordinate 인 경우로 좁혀야 한다.
     // =================================================================================
 
     @Test
@@ -677,6 +675,9 @@ class EditorEngineImplCoordinateMoveCursorTest {
             MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON,
             (result.outcome as ExecutionOutcome.NoOp).reason
         )
+        // 위임 분기는 target 이 Coordinate 인 경우로 좁혀야 한다 — Direction 미해상은 이 술어가
+        // false 라야 한다.
+        assertFalse(result.outcome.isMoveCursorCoordinateUnresolvable())
         assertEquals(focus, result.cursor)
         assertTrue(result.selection.isCollapsed)
         assertEquals(focus, result.selection.anchor)
