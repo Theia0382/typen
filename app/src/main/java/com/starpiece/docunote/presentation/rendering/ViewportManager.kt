@@ -149,7 +149,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 를 산출한다.
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
-     * 절사되지 않는다.
+     * 절사되지 않는다. (renderer Spec §21 ⑧)
      *
      * 결과는 px ([Float], [dpi] 기준). `getPageViewports` 본문 안 cumulative top 산출과
      * 동일 누적 정책 (DRY / SSoT 정합).
@@ -177,7 +177,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * canvas width 를 결정한다 (max 정책). Height 는 sum 정책 ([computeCumulativeContentHeightPx]).
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
-     * 절사되지 않는다.
+     * 절사되지 않는다. (renderer Spec §21 ⑧)
      *
      * @param document 누적 산출 대상 [Document].
      * @param dpi 매체 dpi.
@@ -205,7 +205,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * [computeCumulativeContentWidthPx] / culling 의 좌표 기준과 일치시킨다.
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
-     * 절사되지 않는다.
+     * 절사되지 않는다. (renderer Spec §21 ⑧)
      *
      * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.

@@ -51,8 +51,8 @@ import java.io.File
  * `MIN_SCANNED_DOMAIN_KT_FILES` 하한)를 각각의 우주로 삼는다 —
  * [com.starpiece.docunote.domain.document.model.PageExtentResidueSourceGateTest] ·
  * [com.starpiece.docunote.testing.compose.ViewportClipGuardResidueGateTest] 선례와 동일한 구조다.
- * 이 파일 자신은 `presentation/compose/screens` 패키지에 있어 main 우주 밖이므로 별도 자기 제외는
- * 두지 않는다.
+ * 이 파일 자신은 F2 판별 리터럴을 본문에 담고 있어 `SELF_FILE_NAME` 으로 세 우주 전부에서
+ * 제외한다(사유는 companion 의 `SELF_FILE_NAME` KDoc).
  *
  * # pin 갱신 규율
  *
@@ -159,7 +159,13 @@ class ContentCanvasNodeExtentResidueGateTest {
                     depth--
                     if (depth == 0) {
                         val bodyStartLine = text.take(braceStart).count { it == '\n' } + 1
-                        return bodyStartLine to text.substring(braceStart, index + 1)
+                        val body = text.substring(braceStart, index + 1)
+                        check(body.contains("drawIntoCanvas") && body.contains("renderViewport(")) {
+                            "${relativePath(file)} 에서 추출한 CONTENT_CANVAS 본문에 drawIntoCanvas/" +
+                                "renderViewport( 가 없다 — 마커 뒤에 람다를 받는 modifier 가 끼어들어 " +
+                                "추출 우주가 축소됐을 수 있다"
+                        }
+                        return bodyStartLine to body
                     }
                 }
             }
@@ -257,6 +263,20 @@ class ContentCanvasNodeExtentResidueGateTest {
             .flatMap { linesMatching(it, TO_DP_CALL_REGEX) }
         assertWithMessage(residueMessage("F5 EditorCanvas 밖 .toDp()", toDpOutsideEditorCanvas))
             .that(toDpOutsideEditorCanvas).isEmpty()
+
+        // 소유자 우주(EditorCanvas.kt·선언 파일) 밖에서 절사 helper 를 직접 호출하거나 예산
+        // 상수를 참조해 원값 계보를 새로 절사하는 경로가 뚫려도 위 두 카운트는 걸리지 않는다 —
+        // stray 단언으로 그 방향을 별도 봉인한다.
+        val ownerFileNames = setOf(EDITOR_CANVAS_FILE_NAME, BUDGET_DECLARATION_FILE_NAME)
+        val strayClampCalls = mainFiles.filter { it.name !in ownerFileNames }
+            .flatMap { linesMatching(it, CLAMP_NODE_EXTENT_CALL_REGEX) }
+        assertWithMessage(residueMessage("F5 소유자 밖 clampNodeExtentPx(", strayClampCalls))
+            .that(strayClampCalls).isEmpty()
+
+        val strayBudgetConstantRefs = mainFiles.filter { it.name !in ownerFileNames }
+            .flatMap { linesMatching(it, MAX_NODE_EXTENT_PX_REGEX) }
+        assertWithMessage(residueMessage("F5 소유자 밖 MAX_NODE_EXTENT_PX", strayBudgetConstantRefs))
+            .that(strayBudgetConstantRefs).isEmpty()
     }
 
     @Test
@@ -264,7 +284,8 @@ class ContentCanvasNodeExtentResidueGateTest {
         val callSites = mainFiles.flatMap { linesMatching(it, GRAPHICS_LAYER_SPEC_CALL_REGEX) }
         assertWithMessage(countMessage("F6 .graphicsLayerSpec( 호출", EXPECTED_GRAPHICS_LAYER_SPEC_CALLS, callSites))
             .that(callSites).hasSize(EXPECTED_GRAPHICS_LAYER_SPEC_CALLS)
-        assertThat(callSites.all { it.file.name == EDITOR_CANVAS_FILE_NAME }).isTrue()
+        val strayCallSites = callSites.filterNot { it.file.name == EDITOR_CANVAS_FILE_NAME }
+        assertWithMessage(residueMessage("F6 소유자 밖 호출", strayCallSites)).that(strayCallSites).isEmpty()
     }
 
     @Test
@@ -272,7 +293,8 @@ class ContentCanvasNodeExtentResidueGateTest {
         val nameHits = mainFiles.flatMap { linesMatching(it, NODE_BOUND_DERIVED_NAME_REGEX) }
         assertWithMessage(countMessage("F7 파생 지역값 이름 출현", EXPECTED_NODE_BOUND_DERIVED_NAME_HITS, nameHits))
             .that(nameHits).hasSize(EXPECTED_NODE_BOUND_DERIVED_NAME_HITS)
-        assertThat(nameHits.all { it.file.name == EDITOR_CANVAS_FILE_NAME }).isTrue()
+        val strayNameHits = nameHits.filterNot { it.file.name == EDITOR_CANVAS_FILE_NAME }
+        assertWithMessage(residueMessage("F7 소유자 밖 호출", strayNameHits)).that(strayNameHits).isEmpty()
 
         val paddedCodeHits = nonCommentLinesMatching(editorCanvasFile, GFX_PADDED_REGEX)
         assertWithMessage(countMessage("F7 gfx.padded 코드 출현(주석 제외)", EXPECTED_GFX_PADDED_CODE_HITS, paddedCodeHits))
@@ -306,6 +328,17 @@ class ContentCanvasNodeExtentResidueGateTest {
         assertThat(DRAWSCOPE_SIZE_FAMILY_REGEX.containsMatchIn("val recenter = false")).isFalse()
     }
 
+    /**
+     * 위장 주입 양성·음성 대조 — F8 의 프레임워크 import 판별식이 실제 import 문을 잡고 domain
+     * 심볼은 지나치는지 검증한다.
+     */
+    @Test
+    fun `F8 판별식이 위조 양성 샘플을 매치하고 음성 샘플은 미매치한다`() {
+        assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import androidx.compose.ui.unit.Density")).isTrue()
+        assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import android.graphics.Canvas")).isTrue()
+        assertThat(FRAMEWORK_IMPORT_REGEX.containsMatchIn("import com.starpiece.docunote.domain.layout.PointEMU")).isFalse()
+    }
+
     private companion object {
 
         /**
@@ -330,6 +363,9 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         private const val EDITOR_CANVAS_FILE_NAME = "EditorCanvas.kt"
         private const val TRANSFORM_STATE_FILE_NAME = "TransformState.kt"
+
+        /** 절사 helper·예산 상수 선언 파일 — F5 소유자 우주에 `EditorCanvas.kt` 와 함께 포함한다. */
+        private const val BUDGET_DECLARATION_FILE_NAME = "ContentCanvasNodeExtentBudget.kt"
 
         private const val CONTENT_CANVAS_TEST_TAG_MARKER = ".testTag(EditorCanvasTestTags.CONTENT_CANVAS)"
 
