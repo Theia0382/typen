@@ -20,10 +20,10 @@ import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Before
 import org.junit.Test
 
@@ -870,6 +870,7 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(selectResult.selection).isEqualTo(
             Selection(Cursor(paragraph.id, 0), Cursor(paragraph.id, 20))
         )
+        assertThat(multiLineEditorEngine.resolveDisplayPageId(document = selectResult.document, cursor = selectResult.cursor, selection = selectResult.selection)).isEqualTo(parentPageId)
 
         // 하단 여백 tap — parent 의 pageSettings 는 margin 0 · heightEmu 100_000 이므로
         // y == 100_000 은 contentArea 상한(exclusive)에 걸려 히트가 텍스트로 해상되지 않는다.
