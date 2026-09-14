@@ -22,6 +22,7 @@ class CoordinateValidatorTest {
         CoordinateValidator.requireValidPixelCoordinate(1920f, "test")
         CoordinateValidator.requireValidPixelCoordinate(3840f, "test")
         CoordinateValidator.requireValidPixelCoordinate(10000f, "test")
+        // 구 `require(value <= MAX_SCREEN_DIMENSION)` 아래에서 `IllegalArgumentException` 이었을 값 — P40 행동 pin
         CoordinateValidator.requireValidPixelCoordinate(50000f, "test")
     }
 

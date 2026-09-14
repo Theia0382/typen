@@ -38,7 +38,7 @@ object ContentCanvasNodeExtentBudget {
      * 반환값은 **노드 크기 modifier 바인딩 전용**이다 — 좌표 변환·pan 경계·입력 역변환·viewport
      * 컬링 어느 산식에도 들어가지 않는다(그 계보는 원값을 그대로 소비한다). 소비처는 콘텐츠
      * 캔버스 노드 치수 바인딩과 [com.starpiece.docunote.domain.layout.TransformState.graphicsLayerSpec]
-     * 의 `maxNodeExtentPx` 인자뿐이다.
+     * 의 `maxNodeExtentPx` 인자뿐이다. (renderer Spec §21 ⑧)
      *
      * @param rawPx 절사 전 원값 (content pixel).
      * @return `min(rawPx, `[MAX_NODE_EXTENT_PX]`)`.
