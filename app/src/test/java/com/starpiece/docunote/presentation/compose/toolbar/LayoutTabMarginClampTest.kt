@@ -26,10 +26,10 @@ import org.junit.Test
  */
 class LayoutTabMarginClampTest {
 
-    // ===== ① clampSingleMarginEmu =====
+    // ===== ① clampSingleMarginEmu — 본문 하한 20mm(720,000 EMU) 기준 상한 =====
 
     @Test
-    fun `clampSingleMarginEmu boundary literal A5 width 100mm opposite clamps to 1727999`() {
+    fun `clampSingleMarginEmu boundary literal A5 width 100mm opposite clamps to 1008000`() {
         val result = clampSingleMarginEmu(
             valueEmu = 3_600_000L,
             oppositeEmu = 3_600_000L,
@@ -38,25 +38,25 @@ class LayoutTabMarginClampTest {
 
         assertWithMessage(
             "A5 폭(5,328,000)에서 반대면 100mm(3,600,000)일 때 상한은 " +
-                "5,328,000-3,600,000-1=1,727,999 이어야 한다 — 실제=$result"
+                "5,328,000-3,600,000-720,000=1,008,000 이어야 한다 — 실제=$result"
         )
             .that(result)
-            .isEqualTo(1_727_999L)
+            .isEqualTo(1_008_000L)
     }
 
     @Test
     fun `clampSingleMarginEmu value just below boundary is identity`() {
         val result = clampSingleMarginEmu(
-            valueEmu = 1_727_998L,
+            valueEmu = 1_007_999L,
             oppositeEmu = 3_600_000L,
             pageDimensionEmu = 5_328_000L
         )
 
         assertWithMessage(
-            "상한(1,727,999) 바로 아래 값은 clamp 되지 않고 항등이어야 한다 — 실제=$result"
+            "상한(1,008,000) 바로 아래 값은 clamp 되지 않고 항등이어야 한다 — 실제=$result"
         )
             .that(result)
-            .isEqualTo(1_727_998L)
+            .isEqualTo(1_007_999L)
     }
 
     @Test
@@ -73,38 +73,89 @@ class LayoutTabMarginClampTest {
     }
 
     @Test
-    fun `clampSingleMarginEmu large value clamps to MAX_MARGIN_EMU literal 100mm when page dimension is generous`() {
-        // pageDimensionEmu 가 충분히 커서 상한이 min(MAX_MARGIN_EMU, dimension-opposite-1) 중
-        // MAX_MARGIN_EMU(=100mm=3,600,000 EMU) 쪽에서 결정되는 경우.
+    fun `clampSingleMarginEmu A4 width opposite zero caps to MAX_MARGIN_EMU literal 3600000`() {
+        // pageDimensionEmu 가 충분히 커서 상한이 min(MAX_MARGIN_EMU, dimension-opposite-720,000) 중
+        // MAX_MARGIN_EMU(=100mm=3,600,000 EMU) 쪽에서 결정되는 경우 — A4 폭(7,560,000).
         val result = clampSingleMarginEmu(
-            valueEmu = 10_000_000L,
+            valueEmu = 5_000_000L,
             oppositeEmu = 0L,
-            pageDimensionEmu = 20_000_000L
+            pageDimensionEmu = 7_560_000L
         )
 
         assertWithMessage(
-            "용지가 충분히 넓으면 상한은 mm 입력 상한(100mm=3,600,000 EMU) 이어야 한다 — 실제=$result"
+            "A4 폭에서 반대면 0 이면 상한은 mm 입력 상한(100mm=3,600,000 EMU) 이어야 한다 " +
+                "— 실제=$result"
         )
             .that(result)
             .isEqualTo(3_600_000L)
     }
 
     @Test
-    fun `clampSingleMarginEmu saturated re-input converges to same bound regardless of overflowing input value`() {
-        // R9 — 이미 상한(1,727,999)에 포화한 면에 다른 초과 입력을 다시 넣어도 같은 상한으로
-        // 수렴한다(입력값 자체가 아니라 상한이 결과를 결정한다).
+    fun `clampSingleMarginEmu A5 width opposite 40mm caps to content floor bound 3168000`() {
         val result = clampSingleMarginEmu(
-            valueEmu = 5_000_000L,
-            oppositeEmu = 3_600_000L,
+            valueEmu = 3_600_000L,
+            oppositeEmu = 1_440_000L,
             pageDimensionEmu = 5_328_000L
         )
 
         assertWithMessage(
-            "초과 입력값(5,000,000)이 이전 초과 입력(3,600,000)과 달라도 같은 상한 " +
-                "1,727,999 로 수렴해야 한다 — 실제=$result"
+            "A5 폭(5,328,000)에서 반대면 40mm(1,440,000)일 때 상한은 " +
+                "5,328,000-1,440,000-720,000=3,168,000 이어야 한다 — 실제=$result"
         )
             .that(result)
-            .isEqualTo(1_727_999L)
+            .isEqualTo(3_168_000L)
+    }
+
+    @Test
+    fun `clampSingleMarginEmu 100mm width opposite 40mm caps to content floor bound 1440000`() {
+        val result = clampSingleMarginEmu(
+            valueEmu = 3_600_000L,
+            oppositeEmu = 1_440_000L,
+            pageDimensionEmu = 3_600_000L
+        )
+
+        assertWithMessage(
+            "폭 100mm(3,600,000)에서 반대면 40mm(1,440,000)일 때 상한은 " +
+                "3,600,000-1,440,000-720,000=1,440,000 이어야 한다 — 실제=$result"
+        )
+            .that(result)
+            .isEqualTo(1_440_000L)
+    }
+
+    @Test
+    fun `clampSingleMarginEmu saturated re-input converges to content floor bound 2160000 regardless of overflowing input value`() {
+        // 이미 상한(2,160,000)에 포화한 면에 다른 초과 입력을 다시 넣어도 같은 상한으로
+        // 수렴한다(입력값 자체가 아니라 상한이 결과를 결정한다) — 폭 100mm 에서 반대면 20mm.
+        val result = clampSingleMarginEmu(
+            valueEmu = 5_000_000L,
+            oppositeEmu = 720_000L,
+            pageDimensionEmu = 3_600_000L
+        )
+
+        assertWithMessage(
+            "초과 입력값(5,000,000)은 폭 100mm·반대면 20mm 상한 " +
+                "3,600,000-720,000-720,000=2,160,000 으로 수렴해야 한다 — 실제=$result"
+        )
+            .that(result)
+            .isEqualTo(2_160_000L)
+    }
+
+    @Test
+    fun `clampSingleMarginEmu dimension below content floor converges to zero`() {
+        // 치수(360,000 = 10mm)가 본문 하한(720,000 = 20mm) 에 못 미치면 상한 후보가
+        // 음수가 된다. 방어층이 coerceIn(empty range) 로 스스로 크래시하지 않고
+        // 하한 0 으로 수렴해야 한다 — 이 축은 로드 문서에서만 도달 가능하다.
+        val result = clampSingleMarginEmu(
+            valueEmu = 1_000L,
+            oppositeEmu = 0L,
+            pageDimensionEmu = 360_000L
+        )
+
+        assertWithMessage(
+            "치수가 본문 하한보다 작으면 예외 없이 0 으로 수렴해야 한다 — 실제=$result"
+        )
+            .that(result)
+            .isEqualTo(0L)
     }
 
     @Test
@@ -213,34 +264,34 @@ class LayoutTabMarginClampTest {
             )
     }
 
-    // ===== T33 — clampPageDimensionEmu / parseMmToEmu 직접 호출 (P27·P29·P35) =====
+    // ===== clampPageDimensionEmu / parseMmToEmu 직접 호출 =====
 
     @Test
-    fun `clampPageDimensionEmu just below lower bound clamps up to MIN_PAGE_DIMENSION_EMU literal 36000`() {
-        val result = clampPageDimensionEmu(35_999L)
+    fun `clampPageDimensionEmu just below lower bound clamps up to MIN_PAGE_DIMENSION_EMU literal 1800000`() {
+        val result = clampPageDimensionEmu(1_799_999L)
 
-        assertWithMessage("하한(36,000) 바로 아래 값은 하한으로 clamp 되어야 한다 — 실제=$result")
+        assertWithMessage("하한(1,800,000) 바로 아래 값은 하한으로 clamp 되어야 한다 — 실제=$result")
             .that(result)
-            .isEqualTo(36_000L)
+            .isEqualTo(1_800_000L)
     }
 
     @Test
     fun `clampPageDimensionEmu lower bound literal is identity`() {
-        assertThat(clampPageDimensionEmu(36_000L)).isEqualTo(36_000L)
+        assertThat(clampPageDimensionEmu(1_800_000L)).isEqualTo(1_800_000L)
     }
 
     @Test
     fun `clampPageDimensionEmu upper bound literal is identity`() {
-        assertThat(clampPageDimensionEmu(99_972_000L)).isEqualTo(99_972_000L)
+        assertThat(clampPageDimensionEmu(42_804_000L)).isEqualTo(42_804_000L)
     }
 
     @Test
-    fun `clampPageDimensionEmu just above upper bound clamps down to MAX_PAGE_DIMENSION_EMU literal 99972000`() {
-        val result = clampPageDimensionEmu(99_972_001L)
+    fun `clampPageDimensionEmu just above upper bound clamps down to MAX_PAGE_DIMENSION_EMU literal 42804000`() {
+        val result = clampPageDimensionEmu(42_804_001L)
 
-        assertWithMessage("상한(99,972,000) 바로 위 값은 상한으로 clamp 되어야 한다 — 실제=$result")
+        assertWithMessage("상한(42,804,000) 바로 위 값은 상한으로 clamp 되어야 한다 — 실제=$result")
             .that(result)
-            .isEqualTo(99_972_000L)
+            .isEqualTo(42_804_000L)
     }
 
     /**
@@ -262,15 +313,15 @@ class LayoutTabMarginClampTest {
     }
 
     /**
-     * P29 — 유도 관계 3부등식. 독립 리터럴 pin 만으로는 하드코딩 구현도 GREEN 이므로, 새
-     * 리터럴 없이 SSoT([CoordinateSystem.EMU_PER_PT]·[CoordinateValidator.MAX_EMU_COORDINATE])
-     * 대비 관계만 단언해 "새 리터럴 0" 유도 요건을 순변환 재유도 없이 검증한다.
+     * 용지 치수 범위 상수는 제품 실용 범위(50mm ~ 1,189mm) 값이지만, 기술 봉투
+     * ([CoordinateSystem.EMU_PER_PT] 이상 · [CoordinateValidator.MAX_EMU_COORDINATE] 이하)
+     * 안에 들어야 한다는 사실은 여전히 봉인 대상이다.
      */
     @Test
-    fun `MIN_PAGE_DIMENSION_EMU and MAX_PAGE_DIMENSION_EMU satisfy their derivation relations against SSoT constants`() {
+    fun `MIN_PAGE_DIMENSION_EMU and MAX_PAGE_DIMENSION_EMU stay within the technical envelope`() {
         assertWithMessage(
             "MIN_PAGE_DIMENSION_EMU(${MIN_PAGE_DIMENSION_EMU})가 EMU_PER_PT" +
-                "(${CoordinateSystem.EMU_PER_PT}) 이상이어야 한다(PDF 1pt 하한 이상으로 올림)"
+                "(${CoordinateSystem.EMU_PER_PT}) 이상이어야 한다(PDF 1pt 하한 이상)"
         )
             .that(MIN_PAGE_DIMENSION_EMU)
             .isAtLeast(CoordinateSystem.EMU_PER_PT.toLong())
@@ -281,12 +332,5 @@ class LayoutTabMarginClampTest {
         )
             .that(MAX_PAGE_DIMENSION_EMU)
             .isAtMost(CoordinateValidator.MAX_EMU_COORDINATE)
-
-        assertWithMessage(
-            "MAX_PAGE_DIMENSION_EMU + EMU_PER_MM 가 MAX_EMU_COORDINATE 를 초과해야 한다" +
-                "(정수 mm 내림의 최대성 — 1mm 를 더 올리면 상한을 넘는다)"
-        )
-            .that(MAX_PAGE_DIMENSION_EMU + CoordinateSystem.EMU_PER_MM.toLong())
-            .isGreaterThan(CoordinateValidator.MAX_EMU_COORDINATE)
     }
 }

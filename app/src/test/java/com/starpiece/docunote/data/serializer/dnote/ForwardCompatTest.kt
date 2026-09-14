@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.serializer.dnote
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -603,5 +604,71 @@ class ForwardCompatTest {
  assertThat(restoredPerm.pageSettings.pageSize).isEqualTo(squarePageSize)
  assertThat(restoredPerm.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
  assertThat(restoredPerm.pageSettings.pageSize.isWide).isFalse()
+ }
+
+ // ============================================================
+ // T20(a)(b) — 범위 밖 치수·본문 20mm 미만 page 의 컨테이너 왕복 무보정 로드 (D15)
+ // ============================================================
+
+ /**
+  * UI 입력 범위([50mm, 1,189mm])·본문 20mm 보장은 UI 발행 경계의 것일 뿐 로드 경로를
+  * 강제하지 않는다 — 컨테이너(직렬화 → 역직렬화) 전 구간을 실제로 통과시켜 실치수·실여백
+  * 그대로 열림을 봉인한다.
+  *
+  * (a) 30mm x 30mm(1,080,000 EMU 사방) + 사방 216,000 EMU — 본문 648,000(18mm) 은 본문
+  * 하한(20mm) 에 못 미치지만 I-P2(strict less, 합 432,000 < 1,080,000) 는 만족해 예외 없이
+  * 로드돼야 한다.
+  *
+  * (b) 150,000,000 EMU 사방 정사각 — UI 상한(42,804,000 EMU)을 크게 넘지만 로드는 무보정이다.
+  */
+ @Test
+ fun `범위 밖 치수와 본문 20mm 미만 page 는 컨테이너 왕복에서 무보정으로 실치수 그대로 로드된다`() {
+ val belowFloorSize = PageSize(widthEmu = 1_080_000L, heightEmu = 1_080_000L)
+ val belowFloorMargins = PageMargins(left = 216_000L, top = 216_000L, right = 216_000L, bottom = 216_000L)
+ val belowFloorPage = PermanentPage(
+ id = PageId("perm-t20a"),
+ pageSettings = PageSettings(pageSize = belowFloorSize, margins = belowFloorMargins),
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(paragraphOf("para-t20a", "BelowFloor"))),
+ ephemeralPageIds = emptyList()
+ )
+ val belowFloorDoc = Document(id = DocumentId("doc-t20a"), pages = listOf(belowFloorPage), metadata = null)
+ val belowFloorZip = ByteArrayOutputStream().also { serializer.serialize(belowFloorDoc, it) }.toByteArray()
+ val belowFloorRestored =
+ serializer.deserialize(ByteArrayInputStream(belowFloorZip)).pages.single() as PermanentPage
+
+ assertWithMessage(
+ "본문 20mm 미만(18mm) page 의 pageSize 가 컨테이너 왕복에서 원값 그대로 보존되지 " +
+ "않았다 — 실제=${belowFloorRestored.pageSettings.pageSize}"
+ )
+ .that(belowFloorRestored.pageSettings.pageSize)
+ .isEqualTo(belowFloorSize)
+ assertWithMessage(
+ "본문 20mm 미만(18mm) page 의 margins 가 컨테이너 왕복에서 원값 그대로 보존되지 " +
+ "않았다 — 실제=${belowFloorRestored.pageSettings.margins}"
+ )
+ .that(belowFloorRestored.pageSettings.margins)
+ .isEqualTo(belowFloorMargins)
+
+ val outOfRangeSize = PageSize(widthEmu = 150_000_000L, heightEmu = 150_000_000L)
+ val outOfRangePage = PermanentPage(
+ id = PageId("perm-t20b"),
+ pageSettings = PageSettings(pageSize = outOfRangeSize, margins = PageMargins.DEFAULT_40MM),
+ overlays = emptyList(),
+ flow = TextFlow(paragraphs = listOf(paragraphOf("para-t20b", "OutOfRange"))),
+ ephemeralPageIds = emptyList()
+ )
+ val outOfRangeDoc = Document(id = DocumentId("doc-t20b"), pages = listOf(outOfRangePage), metadata = null)
+ val outOfRangeZip = ByteArrayOutputStream().also { serializer.serialize(outOfRangeDoc, it) }.toByteArray()
+ val outOfRangeRestored =
+ serializer.deserialize(ByteArrayInputStream(outOfRangeZip)).pages.single() as PermanentPage
+
+ assertWithMessage(
+ "UI 상한(42,804,000)을 넘는 page 의 pageSize(150,000,000 사방)가 컨테이너 왕복에서 " +
+ "원값 그대로 보존되지 않았다 — 실제=${outOfRangeRestored.pageSettings.pageSize}"
+ )
+ .that(outOfRangeRestored.pageSettings.pageSize)
+ .isEqualTo(outOfRangeSize)
+ assertThat(outOfRangeRestored.pageSettings.margins).isEqualTo(PageMargins.DEFAULT_40MM)
  }
 }

@@ -196,10 +196,11 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
      * 반영되며, focus 이탈 시 commit 콜백이 발화한다 — 배관 무단선의 증거.
      *
      * 입력 반영 축은 emit 된 `margins.left` 를 **독립 리터럴**로 단언한다. 단순
-     * `isNotEmpty()` 는 준-공허하다 — `MmTextField` 는 값 변경 여부와 무관하게 focus
-     * 이탈마다 commit 을 발화하므로(필드 mount 시점의 무변경 commit 포함), 입력값이 소실되거나
-     * 다른 면이 commit 돼도 통과한다. 입력값은 seed 기본 여백(40mm)과 **다른** 55mm 를 쓴다
-     * (같은 값이면 단언 자체가 공허해진다).
+     * `isNotEmpty()` 는 준-공허하다 — `MmTextField` 는 표시 텍스트가 commit 확정값의 표시
+     * 문자열과 달라진 focus 이탈마다 commit 을 발화하므로(무편집 focus 이탈은 여백 4면
+     * 무편집 gate 가 흡수한다), 최종 clamp 결과값이 소실되거나 다른 면이 commit 돼도
+     * 통과한다. 입력값은 seed 기본 여백(40mm)과 **다른** 55mm 를 쓴다(같은 값이면 단언
+     * 자체가 공허해진다).
      */
     @Test
     fun c5_marginFieldFocusRetained_throughRealClaimWiring_andCommitFires() {

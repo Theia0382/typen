@@ -183,6 +183,82 @@ class PageExtentResidueSourceGateTest {
     }
 
     /**
+     * 여백 본문 20mm 보장(D16)의 유일한 제품 수치 주입처를 pin 한다 — `PageMargins.clampedTo`
+     * 의 `minContentEmu` 파라미터에 명명 인자로 값을 넘기는 지점이 발행 정규화
+     * (`LayoutTab.withContentFloor`) 하나뿐이어야 한다. 로드·전치 경로(`PageSettings.kt` 안
+     * 호출 2건)는 기본값만 쓴다.
+     */
+    @Test
+    fun `minContentEmu 명명 인자 전달이 main 전역에서 정확히 1건이다`() {
+        val hits = scannedFiles.flatMap { regexHitsIn(it, MIN_CONTENT_EMU_NAMED_ARG_REGEX) }
+
+        assertWithMessage(
+            "minContentEmu 명명 인자 전달 총수(${hits.size})가 " +
+                "${EXPECTED_MIN_CONTENT_EMU_NAMED_ARG_HITS} 가 아니다 — 발행 정규화 " +
+                "이외의 주입처가 새로 생겼거나(로드 경로 오염 위험), 아직 주입처가 없다 — " +
+                "실제=${hits.map { it.describe() }}"
+        )
+            .that(hits).hasSize(EXPECTED_MIN_CONTENT_EMU_NAMED_ARG_HITS)
+    }
+
+    /**
+     * `PageSettings.kt` 안 `clampedTo(...)` 호출 형태를 전량 열거한다 — 로드(`fromWire`)·전치
+     * (`withPageSize`) 두 호출부는 단일 인자(기본값 사용)여야 하고, 2인자(위치 인자) 호출은
+     * 0 건이어야 한다. 후자가 새면 로드 경로에 본문 하한이 조용히 스며든다(D15 위반, R50).
+     */
+    @Test
+    fun `PageSettings 안 clampedTo 호출은 단일 인자 2건뿐이고 2인자 호출은 0건이다`() {
+        val pageSettingsFile = scannedFiles.first { it.name == PAGE_SETTINGS_FILE_NAME }
+        val singleArgHits = regexHitsIn(pageSettingsFile, CLAMPED_TO_SINGLE_ARG_CALL_REGEX)
+        val multiArgHits = regexHitsIn(pageSettingsFile, CLAMPED_TO_MULTI_ARG_CALL_REGEX)
+
+        assertWithMessage(
+            "$PAGE_SETTINGS_FILE_NAME 안 단일 인자 clampedTo(...) 호출 수(${singleArgHits.size})가 " +
+                "${EXPECTED_CLAMPED_TO_SINGLE_ARG_CALLS_IN_PAGE_SETTINGS} 가 아니다(로드·전치 " +
+                "경로는 기본값만 써야 한다) — 실제=${singleArgHits.map { it.describe() }}"
+        )
+            .that(singleArgHits).hasSize(EXPECTED_CLAMPED_TO_SINGLE_ARG_CALLS_IN_PAGE_SETTINGS)
+        assertWithMessage(
+            "$PAGE_SETTINGS_FILE_NAME 안 2인자 clampedTo(...) 호출이 0건이 아니다 — 로드·전치 " +
+                "경로에 본문 하한이 새면 무보정 로드 계약이 깨진다 — 실제=${multiArgHits.map { it.describe() }}"
+        )
+            .that(multiArgHits).isEmpty()
+    }
+
+    /**
+     * `LayoutTab.kt` 의 6 개 `PageSettings` 발행 지점이 발행 정규화(`publish`) 단일 관문을
+     * 지나면, 그 함수 몸체 안 한 곳을 제외하고는 `onPageSettingsChanged(` 를 직접 호출하지
+     * 않아야 한다 — 텍스트 리터럴 출현 총수가 정확히 1이어야 한다.
+     */
+    @Test
+    fun `LayoutTab 안 onPageSettingsChanged 직접 호출이 발행 정규화 단일 관문 하나뿐이다`() {
+        val layoutTabFile = scannedFiles.firstOrNull { it.name == LAYOUT_TAB_FILE_NAME }
+            ?: error("$LAYOUT_TAB_FILE_NAME 을 app/src/main 스캔 우주에서 찾지 못했다 — 파일이 옮겨졌을 수 있다")
+
+        val count = literalCountIn(layoutTabFile, ON_PAGE_SETTINGS_CHANGED_CALL_LITERAL)
+
+        assertWithMessage(
+            "${relativePath(layoutTabFile)} 안 \"$ON_PAGE_SETTINGS_CHANGED_CALL_LITERAL\" 출현 " +
+                "수($count)가 ${EXPECTED_ON_PAGE_SETTINGS_CHANGED_CALLS_IN_LAYOUT_TAB} 이 아니다 " +
+                "— 발행 지점들이 단일 정규화 관문(publish)을 거치지 않고 직접 " +
+                "onPageSettingsChanged 를 호출하고 있다."
+        ).that(count).isEqualTo(EXPECTED_ON_PAGE_SETTINGS_CHANGED_CALLS_IN_LAYOUT_TAB)
+    }
+
+    /**
+     * 본문 하한 리터럴(720,000 EMU = 20mm)의 소유자는 `LayoutTab.kt` 하나뿐이어야 한다 —
+     * followup ⑥ 의 `32_?766` stray leg 와 대칭 구조.
+     */
+    @Test
+    fun `본문 하한 리터럴 720000 은 소유자 LayoutTab 밖에서 잔존이 0행이다`() {
+        val hits = scannedFiles.flatMap { regexHitsIn(it, CONTENT_FLOOR_LITERAL_REGEX) }
+        val strayHits = hits.filter { it.file.name != LAYOUT_TAB_FILE_NAME }
+
+        assertWithMessage(residueMessage("본문 하한 리터럴(720,000, 소유자 LayoutTab.kt 밖 잔존)", strayHits))
+            .that(strayHits).isEmpty()
+    }
+
+    /**
      * 위장 주입 양성·음성 대조 — 세 판별식이 실제로 의도한 형태를 잡고, 무관한 형태는
      * 지나치지 않는지를 실제 판별자(위 세 테스트가 쓰는 바로 그 인스턴스)로 직접 검증한다.
      */
@@ -263,6 +339,24 @@ class PageExtentResidueSourceGateTest {
          */
         private val COPY_PAGE_SIZE_REGEX =
             Regex("""copy\(\s*(?:(?:[^()]|\([^()]*\))*,\s*)?pageSize\s*=""")
+
+        /** `main` 전역에서 이 명명 인자 전달이 딱 한 곳(발행 정규화)에만 있어야 한다. */
+        private val MIN_CONTENT_EMU_NAMED_ARG_REGEX = Regex("""\bminContentEmu\s*=""")
+        private const val EXPECTED_MIN_CONTENT_EMU_NAMED_ARG_HITS = 1
+
+        /** `.clampedTo(` 뒤 콤마 없이 인자 하나만 오는 단일 인자 호출(점 호출부만 — 선언 제외). */
+        private val CLAMPED_TO_SINGLE_ARG_CALL_REGEX = Regex("""\.clampedTo\([^,()]*\)""")
+
+        /** `.clampedTo(` 뒤 닫는 괄호 전에 콤마가 오는 2인자(위치 인자) 호출(점 호출부만). */
+        private val CLAMPED_TO_MULTI_ARG_CALL_REGEX = Regex("""\.clampedTo\([^)]*,""")
+
+        private const val EXPECTED_CLAMPED_TO_SINGLE_ARG_CALLS_IN_PAGE_SETTINGS = 2
+
+        private const val ON_PAGE_SETTINGS_CHANGED_CALL_LITERAL = "onPageSettingsChanged("
+        private const val EXPECTED_ON_PAGE_SETTINGS_CHANGED_CALLS_IN_LAYOUT_TAB = 1
+
+        /** 본문 하한 리터럴(20mm) — 언더스코어 구분 표기(`720_000`)와 순수 숫자(`720000`) 모두 매치. */
+        private val CONTENT_FLOOR_LITERAL_REGEX = Regex("""720_?000""")
 
         private const val DISPOSITION_GUIDANCE =
             "정당한 신규 정의처면 소유자 pin 을 갱신하라 — 사본/회귀면 withPageSize 단일 관문으로 되돌려라."

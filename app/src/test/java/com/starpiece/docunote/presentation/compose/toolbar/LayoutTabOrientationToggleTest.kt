@@ -126,14 +126,15 @@ class LayoutTabOrientationToggleTest : BaseTest() {
 
         clickOrientationSegment(LayoutTabTestTags.ORIENTATION_WIDE)
 
-        // 전치 후 pageSize = (7,560,000 x 5,328,000). PageMargins.clampedTo 산식을 수기 재산출:
-        // - 가로축: left+right=2,880,000 < widthEmu=7,560,000 → 비위반, 항등(1,440,000/1,440,000)
-        // - 세로축: top+bottom=7,200,000 >= heightEmu=5,328,000 → 위반, cap=(5,328,000-1)/2
-        //   = 5,327,999 / 2 = 2,663,999 (Long 나눗셈 floor, 5,327,999 는 홀수라 절사)
+        // 전치 후 pageSize = (7,560,000 x 5,328,000). 세로축은 본문 하한(20mm=720,000) 을
+        // 보장하는 발행 정규화까지 두 단계를 거친다:
+        // - 가로축: left+right=2,880,000 <= widthEmu-720,000=6,840,000 → 비위반, 항등(1,440,000/1,440,000)
+        // - 세로축: top+bottom=7,200,000 >= heightEmu=5,328,000 → 위반, cap=(5,328,000-720,000)/2
+        //   = 4,608,000 / 2 = 2,304,000
         assertThat(emitted.last().pageSize)
             .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
         assertThat(emitted.last().margins)
-            .isEqualTo(PageMargins(left = 1_440_000L, top = 2_663_999L, right = 1_440_000L, bottom = 2_663_999L))
+            .isEqualTo(PageMargins(left = 1_440_000L, top = 2_304_000L, right = 1_440_000L, bottom = 2_304_000L))
     }
 
     // ===== T18 — 앵커 라벨 (봉인) =====

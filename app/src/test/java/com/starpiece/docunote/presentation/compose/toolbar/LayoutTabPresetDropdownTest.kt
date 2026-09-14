@@ -74,9 +74,10 @@ import org.robolectric.annotation.Config
  * # G4 / G5-a / G5-b — clamp 결선의 UI 경유 가드 (D3 (i)(ii)(iii))
  *
  * G4 는 (i) mm 직접 commit 경로다. A5 용지(148 × 210mm) + 명시 CUSTOM 하네스에서 좌측
- * 100mm 를 먼저 commit 하면(기본 40mm 우측 대비 합 140mm < 148mm 로 무보정 통과) 이어서
- * 우측 100mm 를 commit 할 때 편집 면(우측) clamp 가 `148mm - 100mm - 1EMU = 1,727,999 EMU`
- * 로 절사한다 — 예외 없이 최종 emit 의 `margins.right` 가 이 리터럴과 일치함을 단언한다.
+ * 100mm 를 먼저 commit 하면 본문 20mm 보장 상한 `148mm - 40mm - 20mm = 3,168,000 EMU` 로
+ * 절사되고, 이어서 우측 100mm 를 commit 할 때 편집 면(우측) clamp 가
+ * `148mm - 88mm(좌 3,168,000 환산) - 20mm = 1,440,000 EMU` 로 절사한다 — 예외 없이
+ * 최종 emit 의 `margins.right` 가 이 리터럴과 일치함을 단언한다.
  *
  * G5-a/G5-b 는 (ii) 용지 프리셋 / (iii) 여백 프리셋 적용의 **호출부** 를 메뉴 항목 실클릭으로
  * 고정한다. 함수 내부의 clamp 호출은 `LayoutTabMarginClampTest`(T5)가 직접 단언하지만,
@@ -451,32 +452,33 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         // 전제 — 명시 CUSTOM 상태로 mm 필드가 이미 노출돼 있다.
         composeRule.onNodeWithText("좌측").performScrollTo().assertExists()
 
-        // 좌 100mm commit — 기본 40mm 우측(1,440,000) 대비 합 140mm < 148mm 로 무보정 통과.
+        // 좌 100mm commit — 기본 40mm 우측(1,440,000) 대비 합 140mm < 148mm 로 I-P2 는
+        // 무위반이지만, 본문 20mm 보장 상한 5,328,000-1,440,000-720,000=3,168,000 으로 cap 된다.
         composeRule.onNodeWithText("좌측").performTextReplacement("100")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("우측").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "좌 100mm commit 은 무보정 통과해야 한다(합 140mm < 148mm) — " +
-                "실제 margins=${emitted.lastOrNull()?.margins}"
+            "좌 100mm commit 후 margins.left 가 본문 20mm 보장 상한 3,168,000 과 일치하지 " +
+                "않는다 — 실제 margins=${emitted.lastOrNull()?.margins}"
         )
             .that(emitted.last().margins.left)
-            .isEqualTo(3_600_000L)
+            .isEqualTo(3_168_000L)
 
-        // 우 100mm commit — 좌 100mm(3,600,000)과 합이 200mm >= 148mm 로 위반, 편집 면
-        // (우측)이 5,328,000-3,600,000-1=1,727,999 로 절사된다(D3-(i)).
+        // 우 100mm commit — 좌 3,168,000 과 합쳐 편집 면(우측)이
+        // 5,328,000-3,168,000-720,000=1,440,000 으로 절사된다(D3-(i)).
         composeRule.onNodeWithText("우측").performTextReplacement("100")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "우 100mm commit 후 최종 emit margins.right 가 clamp 리터럴 1,727,999 와 " +
+            "우 100mm commit 후 최종 emit margins.right 가 clamp 리터럴 1,440,000 과 " +
                 "일치해야 한다(예외 없이, D3-(i)) — 실제 margins=${emitted.last().margins}"
         )
             .that(emitted.last().margins.right)
-            .isEqualTo(1_727_999L)
+            .isEqualTo(1_440_000L)
     }
 
     // ===== G5 — D3-(ii)(iii) 프리셋 적용 호출부의 UI 경유 가드(clamp 범위 + T17 방향 유지) =====
@@ -488,8 +490,8 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      * T5 는 `applyPagePreset` **함수 내부**가 clamp 를 호출하는지만 본다 — 호출부를 인라인
      * `copy(pageSize = …)` 로 되돌려도 T5 는 전량 GREEN 이고 축소 용지 선택 시 I-P2 크래시가
      * 재발한다. 이 가드가 그 구멍을 닫는다: A4 + 사방 75mm(2,700,000 EMU) 문서에서 A5 를
-     * 고르면 폭 축만 위반(5,400,000 >= 5,328,000)해 좌/우가 독립 리터럴 2,663,999 로 cap 되고
-     * 상/하는 항등이며, 어떤 예외도 발생하지 않아야 한다.
+     * 고르면 폭 축만 위반(5,400,000 >= 5,328,000)해 좌/우가 본문 20mm 보장 상한
+     * 독립 리터럴 2,304,000 으로 cap 되고 상/하는 항등이며, 어떤 예외도 발생하지 않아야 한다.
      */
     @Test
     fun `G5a selecting A5 page size clamps overflowing margins through the wired call site`() {
@@ -517,14 +519,14 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .isEqualTo(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L))
 
         assertWithMessage(
-            "A5 로 좁아지면서 폭 축만 위반한 여백이 (5,328,000-1)/2=2,663,999 로 cap 되지 " +
-                "않았다(용지 프리셋 호출부가 clamp 를 경유하지 않는다 — D3-(ii)) — " +
-                "실제=${emitted.last().margins}"
+            "A5 로 좁아지면서 폭 축만 위반한 여백이 본문 20mm 보장 상한 " +
+                "(5,328,000-720,000)/2=2,304,000 으로 cap 되지 않았다(용지 프리셋 호출부가 " +
+                "clamp 를 경유하지 않는다 — D3-(ii)) — 실제=${emitted.last().margins}"
         )
             .that(emitted.last().margins)
             .isEqualTo(
                 PageMargins(
-                    left = 2_663_999L, top = 2_700_000L, right = 2_663_999L, bottom = 2_700_000L
+                    left = 2_304_000L, top = 2_700_000L, right = 2_304_000L, bottom = 2_700_000L
                 )
             )
     }
@@ -534,9 +536,10 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      * 고정한다.
      *
      * 폭 76mm(2,736,000 EMU) 비프리셋 용지에서 "보통"(NORMAL, 사방 1,440,000)을 고르면 폭 축이
-     * 위반(2,880,000 >= 2,736,000)하므로 좌/우가 독립 리터럴 1,367,999 로 cap 되고 상/하는
-     * 프리셋 값 그대로여야 한다 — 예외 없이. G2 ④ 는 값이 이미 동일한 상황이라 호출부가
-     * 통째로 사라져도 구분하지 못하므로, 값이 실제로 바뀌는 이 시나리오가 따로 필요하다.
+     * 위반(2,880,000 >= 2,736,000)하므로 좌/우가 본문 20mm 보장 상한 독립 리터럴 1,008,000 으로
+     * cap 되고 상/하는 프리셋 값 그대로여야 한다 — 예외 없이. G2 ④ 는 값이 이미 동일한
+     * 상황이라 호출부가 통째로 사라져도 구분하지 못하므로, 값이 실제로 바뀌는 이 시나리오가
+     * 따로 필요하다.
      */
     @Test
     fun `G5b selecting NORMAL margin preset clamps against a narrow page through the wired call site`() {
@@ -555,14 +558,14 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "협소 용지(폭 2,736,000)에 NORMAL 프리셋을 적용할 때 폭 축이 " +
-                "(2,736,000-1)/2=1,367,999 로 cap 되지 않았다(여백 프리셋 호출부가 clamp 를 " +
-                "경유하지 않는다 — D3-(iii)) — 실제=${emitted.lastOrNull()?.margins}"
+            "협소 용지(폭 2,736,000)에 NORMAL 프리셋을 적용할 때 폭 축이 본문 20mm 보장 상한 " +
+                "(2,736,000-720,000)/2=1,008,000 으로 cap 되지 않았다(여백 프리셋 호출부가 " +
+                "clamp 를 경유하지 않는다 — D3-(iii)) — 실제=${emitted.lastOrNull()?.margins}"
         )
             .that(emitted.last().margins)
             .isEqualTo(
                 PageMargins(
-                    left = 1_367_999L, top = 1_440_000L, right = 1_367_999L, bottom = 1_440_000L
+                    left = 1_008_000L, top = 1_440_000L, right = 1_008_000L, bottom = 1_440_000L
                 )
             )
     }
