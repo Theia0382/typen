@@ -97,7 +97,7 @@ internal object CoordinateValidator {
      * 픽셀 좌표 검증
      *
      * 화면 픽셀 좌표가 유효한지 검증합니다.
-     * NaN, Infinite, 비정상적으로 큰 값을 거부합니다.
+     * NaN 과 Infinite 를 거부합니다. 값의 크기 상한은 두지 않습니다.
      *
      * **검증 항목**:
      * - ✅ NaN 거부 (항상)

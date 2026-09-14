@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -35,7 +36,15 @@ import org.robolectric.annotation.Config
  * hit-test 를 좁히는 결선이었다면 그 밖 터치는 `awaitFirstDown` 이 영원히 미해결이라 pan 이
  * 전혀 발생하지 않았을 것이다(Δ=0) — 본 가드는 그 결선이 아님을 실측으로 봉인한다.
  *
- * # 오라클 — 닫힌 형태 리터럴 ([DocumentGrowthPanGuardTest.kt:195-201] 형식)
+ * # 인접 안전 대조 leg
+ *
+ * `content 폭 안 터치의 pan 이 clamp 한계까지 도달한다(대조)` 는 같은 문서·같은 swipe 를 content
+ * 폭 안(viewport hit-test 범위 안이자 content hit-test 범위 안)의 한 점에서 수행한다. 이 leg 는
+ * pre-fix(치수 modifier 로 hit-test 를 좁히던 이전 결선)에서도 GREEN 이어야 한다 — content 안
+ * 터치는 결선과 무관하게 언제나 pan 을 만들기 때문이다. 주 leg 의 Δ=0 이 "pan 자체가 전혀
+ * 발생하지 않음"이 아니라 "hit-test 범위 밖이라 발생하지 않음"임을 이 대조가 귀속한다.
+ *
+ * # 오라클 — 닫힌 형태 리터럴 ([DocumentGrowthPanGuardTest] 의 닫힌 형태 기대값 블록 형식)
  *
  * [PageNavigationGuardHarness.assertFitScaleIsOne] 전제(fitScale=1.0) 아래
  * `maxOffsetY = cumulativeContentHeightPx − viewportHeightPx`([PageNavigationGuardHarness] 클래스
@@ -43,7 +52,8 @@ import org.robolectric.annotation.Config
  * 만드는 순변환 재유도가 아니다) 이므로, up-swipe 가 그 한계를 확실히 넘으면(초과폭은 clamp 가
  * 흡수) 최종 `CONTENT_ANCHOR.localToRoot(Offset.Zero).y` 는
  * `viewportRect.top − (cumulativeContentHeightPx − viewportRect.height)` 로 닫힌다. 부호 단언
- * (pan 이 위로 이동했다, Δ<0)은 보조로만 둔다 — 주 단언은 도달 **범위**(닫힌 리터럴)다.
+ * (pan 이 위로 이동했다, Δ<0)은 보조로만 둔다 — 주 단언은 도달 **범위**(닫힌 리터럴)다. 두 leg
+ * 모두 같은 닫힌 형태에 도달해야 한다(터치 x 는 도달 범위에 관여하지 않는다).
  *
  * @see PageNavigationGuardHarness
  * @see DocumentGrowthPanGuardTest
@@ -57,13 +67,43 @@ class InputLayerViewportReachGuardTest : BaseTest() {
 
     @Test
     fun `content 폭 밖 터치의 pan 이 clamp 한계까지 도달한다`() {
-        val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 3)
+        val viewportRect = hostAndMeasureViewport()
+        val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX + 200f
+        assertWithMessage(
+            "전제 — 터치 x 가 content 폭 밖이면서 viewport 폭 안이다(입력 레이어가 viewport 규모로 " +
+                "넓어지면 닿아야 하는 위치)"
+        ).that(touchX.toDouble()).isLessThan((viewportRect.left + viewportRect.width).toDouble())
+
+        assertSwipeReachesClampLimit(viewportRect, touchX)
+    }
+
+    @Test
+    fun `content 폭 안 터치의 pan 이 clamp 한계까지 도달한다 대조`() {
+        val viewportRect = hostAndMeasureViewport()
+        // content 폭([PageNavigationGuardHarness.PAGE_WIDTH_PX]) 안의 한 점 — 인접 안전 대조.
+        //   [DocumentGrowthPanGuardTest] 의 touchX 산식과 동형이다.
+        val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+
+        assertSwipeReachesClampLimit(viewportRect, touchX)
+    }
+
+    /** 문서 부팅 + viewport 실측 — 두 leg 공용, touchX 산정 전 전제(fitScale·density)를 봉인한다. */
+    private fun hostAndMeasureViewport(): Rect {
+        val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = PAGE_COUNT)
         PageNavigationGuardHarness.startTestKoin(document)
         PageNavigationGuardHarness.hostEditor(composeTestRule)
 
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertDensityIsOne(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        return viewportRect
+    }
 
+    /**
+     * up-swipe 수행 + 닫힌 형태 도달 판정 — 두 leg 공용, `touchX` 만 leg 마다 가른다(클래스 KDoc
+     * "오라클" 절 — 터치 x 는 도달 범위 자체에는 관여하지 않는다).
+     */
+    private fun assertSwipeReachesClampLimit(viewportRect: Rect, touchX: Float) {
         fun anchorRootY(): Float = composeTestRule
             .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
             .fetchSemanticsNode()
@@ -76,11 +116,6 @@ class InputLayerViewportReachGuardTest : BaseTest() {
             "전제 — cum 높이($cumulativeContentHeightPx)가 viewport 높이(${viewportRect.height}) 이하다" +
                 "(pan 자체가 무의미해진다)"
         ).that(cumulativeContentHeightPx.toDouble()).isGreaterThan(viewportRect.height.toDouble())
-
-        // content 폭([PageNavigationGuardHarness.PAGE_WIDTH_PX]) 밖(+200px, viewport 정중앙 방향) 터치.
-        val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX + 200f
-        assertWithMessage("전제 — 터치 x 가 viewport 폭 밖이다(hit-test 영역과 무관한 위치)")
-            .that(touchX.toDouble()).isLessThan((viewportRect.left + viewportRect.width).toDouble())
 
         val startPos = Offset(touchX, viewportRect.top + viewportRect.height - 20f)
         val endPos = Offset(touchX, startPos.y - (cumulativeContentHeightPx + viewportRect.height))
@@ -96,10 +131,11 @@ class InputLayerViewportReachGuardTest : BaseTest() {
         val expectedOffsetYPostFix = (cumulativeContentHeightPx - viewportRect.height).coerceAtLeast(0f)
         val expectedRootYPostFix = viewportRect.top - expectedOffsetYPostFix
 
-        // 이 지점이 절사 도입 후 전용 주 단언 — 절사 미도입 현재 HEAD 는 pan 전후 anchorRootY 가 불변(Δ=0,
-        //   awaitFirstDown 미해결)이라 RED 다(클래스 KDoc "현행(pre-fix) 결선" 참조).
+        // 주 단언 — EditorInputLayer 가 viewport 전체를 hit-test 하므로 content 폭 밖 터치도 clamp
+        //   한계까지 pan 이 도달한다(클래스 KDoc "결선" 절). 치수 modifier 로 hit-test 를 좁히던
+        //   이전 결선에서는 awaitFirstDown 미해결로 Δ=0 이었다(pre-fix 실측: Stage 15 Worklog §4).
         assertWithMessage(
-            "P37 — content 폭 밖 터치의 pan 이 새 clamp 한계까지 도달하지 못했다(EditorInputLayer 가 " +
+            "P37 — touchX=$touchX 터치의 pan 이 새 clamp 한계까지 도달하지 못했다(EditorInputLayer 가 " +
                 "여전히 content 폭만 hit-test 한다). pan 전=$anchorRootYBeforePan, pan 후=" +
                 "$anchorRootYAfterPan, 기대(viewport 전체 hit-test 후) root Y=$expectedRootYPostFix"
         ).that(anchorRootYAfterPan.toDouble()).isWithin(1.0).of(expectedRootYPostFix.toDouble())

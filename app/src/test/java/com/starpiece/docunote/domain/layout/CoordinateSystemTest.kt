@@ -527,8 +527,11 @@ class CoordinateSystemTest : BaseTest() {
         // When: 변환 실행
         val emu = CoordinateSystem.pixelToEMU(largePixel, dpi)
 
-        // Then: 정상 변환 (큰 content-space 좌표는 허용됨)
-        assertThat(emu).isGreaterThan(0)
+        // Then: 정상 변환 (큰 content-space 좌표는 허용됨) — 독립 손계산: 50,000 × (914,400/320)
+        //   = 142,875,000 (수학값). Float32 는 이 크기에서 16 단위 해상도라 142,875,000 은 두
+        //   후보(142,874,992 / 142,875,008)의 정중앙 tie 이고 round-half-even 이 짝수 가수인
+        //   142,875,008 을 택한다 — 프로덕션 산식을 재호출하지 않은 독립 리터럴이다.
+        assertThat(emu).isEqualTo(142_875_008L)
     }
 
     @Test

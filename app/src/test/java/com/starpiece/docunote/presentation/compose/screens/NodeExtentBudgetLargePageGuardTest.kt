@@ -60,6 +60,14 @@ import org.robolectric.annotation.Config
  * 는 `paddedWidth = 17,493 + 16,000 = 33,493`(16 bit, `16+16=32>31`) → RED — 단 하나의 bucket
  * 차이(<32,767 vs <65,535)로 갈리는 절벽이다.
  *
+ * # pre-fix 예외 문자열 pin 의 근거 소재
+ *
+ * case (ii) 두 leg(mdpi·280dpi)는 절사 착지 후에는 `requireValidEMU` 초과 예외가 더 이상
+ * 재현되지 않는다(절사가 노드 치수를 예산 이내로 눌러 EMU 검증 도달 경로 자체가 사라진다).
+ * 이 지점 이하 leg 는 그래서 `runCatching` 으로 예외 부재만 단언한다 — pre-fix 시점의 정확한
+ * 예외 문자열 pin 은 Stage 15 Worklog §2⑵ 의 실측 기록이 소유한다(이 파일은 그 기록을 재현하지
+ * 않는다).
+ *
  * @see EditorCanvasRealHostingPlacementTest
  */
 @RunWith(RobolectricTestRunner::class)
@@ -74,6 +82,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     fun `case i 2777mm 정사각 mdpi RED`() {
         val document = buildSquareDocument(CASE_I_EMU)
         hostLargePage(document, hostWidthPx = HOST_PX_MDPI, hostHeightPx = HOST_PX_MDPI)
+        assertDensity(1.0)
         // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 현재 HEAD 는 hostLargePage 가 이미 던진다.
         val glBox = measureGraphicsLayerBox()
         assertThat(glBox.width).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
@@ -82,6 +91,9 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
         assertWithMessage("case (i) — CONTENT_ANCHOR 가 원 페이지 폭(17,493px, 예산 미만·절사 미발동)과 다르다")
             .that(contentAnchor.width).isEqualTo(CASE_I_PAGE_PX_MDPI)
         assertThat(contentAnchor.height).isEqualTo(CASE_I_PAGE_PX_MDPI)
+        val firstPageAnchor = measureFirstPageAnchor()
+        assertWithMessage("case (i) — 이 대역은 ②③ 이 예산 미만이라 원값이 같아야 한다(절사의 노드별 독립성) — FIRST_PAGE_ANCHOR 와 CONTENT_ANCHOR 가 다르다")
+            .that(firstPageAnchor).isEqualTo(contentAnchor)
     }
 
     /** 절벽 직전 대조 — 16,000px 정사각(91,440,000 EMU) @mdpi → padded 32,000(15+15) pre-fix GREEN. */
@@ -89,6 +101,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     fun `절벽 직전 대조 16000px 정사각 mdpi 안전`() {
         val document = buildSquareDocument(CONTRAST_EMU)
         hostLargePage(document, hostWidthPx = HOST_PX_MDPI, hostHeightPx = HOST_PX_MDPI)
+        assertDensity(1.0)
         val glBox = measureGraphicsLayerBox()
         assertWithMessage("절벽 직전 대조 leg — GRAPHICS_LAYER_BOX 가 padded 32,000(절사 미발동 원값)과 다르다")
             .that(glBox.width).isEqualTo(32_000)
@@ -99,10 +112,17 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     @Test
     fun `case ii 150000000 EMU 정사각 mdpi RED`() {
         val document = buildSquareDocument(CASE_II_EMU)
-        hostLargePage(document, hostWidthPx = HOST_PX_MDPI, hostHeightPx = HOST_PX_MDPI)
-        // 이 지점 이하 절사 도입 후 전용 — ②③ 도 절사돼야 함을 요구한다(그 필요성
-        //   오라클 — ① 만 절사한 구현이면 CONTENT_ANCHOR 가 26,247(예산 미만, 절사 불필요)이므로
-        //   여기선 원값 그대로 성립해도 무방하다. 280dpi leg 가 ②③ 절사의 실제 필요성을 잰다.
+        val outcome = runCatching {
+            hostLargePage(document, hostWidthPx = HOST_PX_MDPI, hostHeightPx = HOST_PX_MDPI)
+        }
+        assertWithMessage(
+            "150,000,000 EMU 픽스처가 requireValidEMU(MAX_EMU_COORDINATE DEBUG 상한)에 도달했다 — " +
+                "하네스가 실 PositionCalculator 로 바뀌었거나 도달 경로가 생겼다. 이 leg 의 RED 귀속은 " +
+                "노드 예산이 아니다 (원인=${outcome.exceptionOrNull()})"
+        ).that(outcome.exceptionOrNull()).isNull()
+        assertDensity(1.0)
+        // 이 지점 이하 절사 도입 후 전용 — 이 leg 의 ②(26,247px)는 예산 미만이라 원값 그대로다 —
+        //   ②③ 절사의 필요성은 280dpi case (ii) leg 가 잰다(45,932px → 16+16).
         val glBox = measureGraphicsLayerBox()
         assertThat(glBox.width).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
         assertThat(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
@@ -110,6 +130,9 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
         assertWithMessage("case (ii) @mdpi — CONTENT_ANCHOR 가 원값(26,247px, 예산 미만)과 다르다(② 는 절사 불필요 축)")
             .that(contentAnchor.width).isEqualTo(CASE_II_PAGE_PX_MDPI)
         assertThat(contentAnchor.height).isEqualTo(CASE_II_PAGE_PX_MDPI)
+        val firstPageAnchor = measureFirstPageAnchor()
+        assertWithMessage("case (ii) @mdpi — 이 대역은 ②③ 이 예산 미만이라 원값이 같아야 한다(절사의 노드별 독립성) — FIRST_PAGE_ANCHOR 와 CONTENT_ANCHOR 가 다르다")
+            .that(firstPageAnchor).isEqualTo(contentAnchor)
     }
 
     /** 280dpi leg case (i) — 30,613px, viewport 1280dp=2240px → padded 48,533 RED. */
@@ -118,6 +141,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     fun `280dpi leg case i RED`() {
         val document = buildSquareDocument(CASE_I_EMU)
         hostLargePageDp(document, hostSizeDp = HOST_DP_280DPI)
+        assertDensity(1.75)
         val glBox = measureGraphicsLayerBox()
         assertThat(glBox.width).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
         assertThat(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
@@ -135,7 +159,15 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     @Config(qualifiers = "280dpi")
     fun `280dpi leg case ii ②③ 절사 필요성 오라클`() {
         val document = buildSquareDocument(CASE_II_EMU)
-        hostLargePageDp(document, hostSizeDp = HOST_DP_280DPI)
+        val outcome = runCatching {
+            hostLargePageDp(document, hostSizeDp = HOST_DP_280DPI)
+        }
+        assertWithMessage(
+            "150,000,000 EMU 픽스처가 requireValidEMU(MAX_EMU_COORDINATE DEBUG 상한)에 도달했다 — " +
+                "하네스가 실 PositionCalculator 로 바뀌었거나 도달 경로가 생겼다. 이 leg 의 RED 귀속은 " +
+                "노드 예산이 아니다 (원인=${outcome.exceptionOrNull()})"
+        ).that(outcome.exceptionOrNull()).isNull()
+        assertDensity(1.75)
         // 이 지점 이하 절사 도입 후 전용 — ①②③ 모두 32,766 로 절사돼야 이 leg 가 GREEN 이다.
         //   ②(CONTENT_ANCHOR)를 절사하지 않으면 45,932 정사각 측정 자체가 16+16=32>31 로 독립
         //   throw 한다 — 이 leg 가 곧 그 필요성의 자동 증거다.
@@ -229,6 +261,14 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
+    }
+
+    /** 전제 — 실행 density 가 손계산 리터럴이 전제하는 값과 다르면 이 클래스의 모든 픽셀 리터럴이 무근거가 된다. */
+    private fun assertDensity(expected: Double) {
+        assertWithMessage(
+            "전제 — 실행 density(${composeTestRule.density.density})가 $expected 가 아니다 — " +
+                "@Config qualifiers 가 바뀌면 이 클래스의 모든 손계산 리터럴이 무근거가 된다"
+        ).that(composeTestRule.density.density.toDouble()).isWithin(0.0001).of(expected)
     }
 
     private fun measureGraphicsLayerBox(): IntSize =
