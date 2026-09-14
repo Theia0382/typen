@@ -31,6 +31,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
@@ -492,10 +493,9 @@ class ViewportClipFitFloorVerticalGuardTest : BaseTest() {
          */
         private const val PAGE_HEIGHT_PX = 6000f
 
-        /** dpi=160(mdpi, density=1.0) 기준 1px = 914_400/160 EMU. */
-        private const val EMU_PER_PX = 5_715L
-        private const val PAGE_WIDTH_EMU = PAGE_WIDTH_PX.toLong() * EMU_PER_PX
-        private const val PAGE_HEIGHT_EMU = PAGE_HEIGHT_PX.toLong() * EMU_PER_PX
+        /** dpi=160(mdpi, density=1.0) 기준 1px = 914_400/160 EMU([PageNavigationGuardHarness.EMU_PER_PX] 참조). */
+        private const val PAGE_WIDTH_EMU = PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX
+        private const val PAGE_HEIGHT_EMU = PAGE_HEIGHT_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX
 
         private const val MIN_OVERFLOW_PX = 5.0
 

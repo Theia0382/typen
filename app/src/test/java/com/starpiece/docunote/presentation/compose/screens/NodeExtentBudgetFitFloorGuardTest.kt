@@ -31,6 +31,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
@@ -122,14 +123,15 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         assertWithMessage("N=10 leg — GRAPHICS_LAYER_BOX 높이가 예산(32,766)으로 절사되지 않았다")
             .that(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
 
-        // AC-P2 — CONTENT_ANCHOR 의 localToRoot 세로 차분(원값 60,000px × MIN_SCALE(0.25) =
-        //   15,000)을 잰다 — layer 변환이 노드 크기(절사 여부)에 무의존인지 보조로 확인한다.
+        // AC-P2 보조 — CONTENT_ANCHOR 의 layer 변환(localToRoot) 확인. 이 항은 layer 변환 자체가
+        //   노드 크기(절사 여부)에 무의존임을 보조로 확인한다(원값 60,000px × MIN_SCALE(0.25) =
+        //   15,000 세로 차분).
         val contentAnchorCoordinates = composeTestRule.onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
             .fetchSemanticsNode().layoutInfo.coordinates
         val deltaY = contentAnchorCoordinates.localToRoot(Offset(0f, 60_000f)).y -
             contentAnchorCoordinates.localToRoot(Offset.Zero).y
         assertWithMessage(
-            "AC-P2 — CONTENT_ANCHOR 의 localToRoot 세로 차분이 원값(cum 60,000px) × MIN_SCALE(0.25) " +
+            "AC-P2 보조 — CONTENT_ANCHOR 의 localToRoot 세로 차분이 원값(cum 60,000px) × MIN_SCALE(0.25) " +
                 "= 15,000 과 다르다"
         ).that(deltaY.toDouble()).isWithin(NODE_SIZE_TOLERANCE_PX).of(15_000.0)
     }
@@ -146,6 +148,9 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         val document = buildDocument(pageCount = 9)
         hostFitFloor(document)
         val glBox = measureGraphicsLayerBox()
+        // paddedWidth = 2000+2×5,120=12,240(예산 미만, 절사 미발동 — 아래 폭 단언은 절사값이 아닌
+        //   원값 자체다). paddedHeight raw = 9×6,000+10,240=64,240 — 노드 예산(32,766)을 넘으므로
+        //   절사 발동(다음 단언).
         assertWithMessage("N=9 대조 leg — GRAPHICS_LAYER_BOX 폭이 12,240 과 다르다(fit-floor 미성립 의심)")
             .that(glBox.width).isEqualTo(12_240)
         assertWithMessage("N=9 대조 leg — GRAPHICS_LAYER_BOX 높이가 노드 예산(32,766)으로 절사되지 않았다")
@@ -313,7 +318,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         hostSizeState.value = IntSize(1_280, 1_280)
         composeTestRule.waitForIdle()
 
-        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 현재 HEAD 는 위 두 번째 waitForIdle 이 이미 던진다.
+        // 12,240 × 30,240 = 15+15 bit, pre-fix 도 던지지 않는다(재평가 증거는 절사 토글).
         //   paddedWidth = 2000+2×5,120=12,240(예산 미만, 절사 미발동 — N=10/N=9 leg 와 같은 값).
         //   paddedHeight raw = 4×5,000+2×5,120=30,240 — 노드 예산(32,766) **미만** 이라 절사가
         //   미발동으로 토글된다(1차의 절사 발동과 대비 — 재평가가 실제로 일어난다는 증거).
@@ -342,7 +347,10 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
             PermanentPage(
                 id = PageId.generate(),
                 pageSettings = PageSettings(
-                    pageSize = PageSize(widthEmu = PAGE_WIDTH_PX.toLong() * EMU_PER_PX, heightEmu = pageHeightPx.toLong() * EMU_PER_PX),
+                    pageSize = PageSize(
+                        widthEmu = PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX,
+                        heightEmu = pageHeightPx.toLong() * PageNavigationGuardHarness.EMU_PER_PX
+                    ),
                     margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
                 ),
                 overlays = emptyList(),
@@ -411,9 +419,6 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         /** 동적 전이 leg 전용 픽스처 — N=10/N=9 절벽 leg 와 별개(클래스 KDoc "동적 전이 leg" 참조). */
         const val DYNAMIC_LEG_PAGE_COUNT: Int = 4
         const val DYNAMIC_LEG_PAGE_HEIGHT_PX: Float = 5_000f
-
-        /** dpi=160(mdpi) 기준 1px = 914,400/160 EMU. */
-        const val EMU_PER_PX: Long = 5_715L
 
         /** 균일 예산 상수(신설 예정 `ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX`)의 리터럴 값 — 프로덕션 심볼 미참조(리터럴 pin). */
         const val MAX_NODE_EXTENT_PX_LITERAL: Int = 32_766
