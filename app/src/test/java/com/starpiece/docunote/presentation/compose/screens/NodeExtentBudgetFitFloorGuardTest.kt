@@ -116,7 +116,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
 
         val document = buildDocument(pageCount = 10)
         hostFitFloor(document)
-        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 현재 HEAD 는 hostFitFloor 가 이미 던진다.
+        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 pre-fix HEAD(Stage 16 이전)는 hostFitFloor 가 이미 던진다.
         val glBox = measureGraphicsLayerBox()
         assertWithMessage("N=10 leg — GRAPHICS_LAYER_BOX 폭이 절사 미발동 padded 폭(12,240)과 다르다")
             .that(glBox.width).isEqualTo(12_240)
@@ -145,12 +145,27 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
     @Test
     fun `N=9 페이지 paddedHeight 64240 안전 대조`() {
         composeTestRule.assertDensityIs(1.0f)
+        // 전제 ⑴ — rawFit < MIN_SCALE(N=10 leg 와 동형 전제, 진입 scale 이 MIN_SCALE 로 바닥 고정).
+        val rawFit = minOf(
+            VIEWPORT_PX * TransformState.MARGIN_FACTOR / PAGE_WIDTH_PX,
+            VIEWPORT_PX * TransformState.MARGIN_FACTOR / PAGE_HEIGHT_PX
+        )
+        assertWithMessage(
+            "전제 — rawFit($rawFit) 이 MIN_SCALE(${TransformState.MIN_SCALE}) 이상이다 — 이 leg 는" +
+                " 진입 scale 이 정확히 MIN_SCALE 로 바닥 고정된다는 전제 위에 서 있다"
+        ).that(rawFit.toDouble()).isLessThan(TransformState.MIN_SCALE.toDouble())
+
         val document = buildDocument(pageCount = 9)
         hostFitFloor(document)
         val glBox = measureGraphicsLayerBox()
         // paddedWidth = 2000+2×5,120=12,240(예산 미만, 절사 미발동 — 아래 폭 단언은 절사값이 아닌
         //   원값 자체다). paddedHeight raw = 9×6,000+10,240=64,240 — 노드 예산(32,766)을 넘으므로
         //   절사 발동(다음 단언).
+        // 전제 ⑵ — raw padded 높이 손계산 리터럴이 노드 예산을 넘는다(N=10 leg 와 동형 전제).
+        assertWithMessage(
+            "전제 — raw padded 높이 손계산 리터럴(9×6,000 + 2×(1,280/0.25) = 64,240)이 노드 예산" +
+                "(32,766) 이하다 — 이 leg 는 절사가 발동돼야 한다는 전제 위에 서 있다"
+        ).that(64_240.0).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
         assertWithMessage("N=9 대조 leg — GRAPHICS_LAYER_BOX 폭이 12,240 과 다르다(fit-floor 미성립 의심)")
             .that(glBox.width).isEqualTo(12_240)
         assertWithMessage("N=9 대조 leg — GRAPHICS_LAYER_BOX 높이가 노드 예산(32,766)으로 절사되지 않았다")
@@ -420,7 +435,7 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         const val DYNAMIC_LEG_PAGE_COUNT: Int = 4
         const val DYNAMIC_LEG_PAGE_HEIGHT_PX: Float = 5_000f
 
-        /** 균일 예산 상수(신설 예정 `ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX`)의 리터럴 값 — 프로덕션 심볼 미참조(리터럴 pin). */
+        /** 균일 예산 상수(`ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX`)의 리터럴 값 — 프로덕션 심볼 미참조(리터럴 pin). */
         const val MAX_NODE_EXTENT_PX_LITERAL: Int = 32_766
 
         /** 노드 px 측정 허용오차 — [com.starpiece.docunote.testing.compose.CLIP_EQUATION_TOLERANCE_PX] 와 동형. */

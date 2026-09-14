@@ -41,8 +41,8 @@ import org.robolectric.annotation.Config
  *
  * # 픽스처
  *
- * 정사각 단일 페이지 두 종 — case (i) 손편집·구세대 대역 2,777mm(99,972,000 EMU, 구 UI 상한 —
- * 현행 UI 상한 1,189mm 밖, D15 로 로드 가능) · case (ii) 150,000,000 EMU(손편집 범위 밖, UI 상한
+ * 정사각 단일 페이지 두 종 — case (i) 손편집·구세대 대역 2,777mm(99,972,000 EMU, 구 UI 강제 상한 —
+ * 현행 UI 강제 범위 [50, 1,189]mm 밖, D15 로 로드 가능) · case (ii) 150,000,000 EMU(손편집 범위 밖, UI 강제 범위
  * 초과 — §26.4 무강제로 도메인은 허용). 호스트는 `requiredSize(2000px×2000px)`(mdpi) — root 초과
  * 허용 선례([EditorCanvasRealHostingPlacementTest.kt:201-205]).
  *
@@ -79,13 +79,13 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    /** case (i) — 손편집·구세대 대역 2,777mm(99,972,000 EMU, 현행 UI 상한 1,189mm 밖) 정사각 @mdpi(17,493px) → padded 33,493(16+16) RED. */
+    /** case (i) — 손편집·구세대 대역 2,777mm(99,972,000 EMU, 현행 UI 강제 범위 [50, 1,189]mm 밖) 정사각 @mdpi(17,493px) → padded 33,493(16+16) RED. */
     @Test
     fun `case i 2777mm 정사각 mdpi RED`() {
         val document = buildSquareDocument(CASE_I_EMU)
         hostLargePage(document, hostWidthPx = HOST_PX_MDPI, hostHeightPx = HOST_PX_MDPI)
         composeTestRule.assertDensityIs(1.0f)
-        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 현재 HEAD 는 hostLargePage 가 이미 던진다.
+        // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 pre-fix HEAD(Stage 16 이전)는 hostLargePage 가 이미 던진다.
         val glBox = measureGraphicsLayerBox()
         assertThat(glBox.width).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
         assertThat(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
@@ -282,13 +282,13 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(EditorCanvasTestTags.FIRST_PAGE_ANCHOR).fetchSemanticsNode().layoutInfo.coordinates.size
 
     private companion object {
-        /** 손편집·구세대 대역 2,777mm 정사각 EMU(구 UI 상한 — 현행 UI 상한 1,189mm 밖, D15 로 로드 가능) — 2,777 × 36,000. */
+        /** 손편집·구세대 대역 2,777mm 정사각 EMU(구 UI 강제 상한 — 현행 UI 강제 범위 [50, 1,189]mm 밖, D15 로 로드 가능) — 2,777 × 36,000. */
         const val CASE_I_EMU: Long = 99_972_000L
 
         /** 절벽 직전 대조 — 16,000px 정사각(mdpi) EMU. */
         const val CONTRAST_EMU: Long = 91_440_000L
 
-        /** 손편집 범위 밖(UI 상한 초과, §26.4 무강제) 150,000,000 EMU 정사각. */
+        /** 손편집 범위 밖(UI 강제 범위 초과, §26.4 무강제) 150,000,000 EMU 정사각. */
         const val CASE_II_EMU: Long = 150_000_000L
 
         const val HOST_PX_MDPI: Float = 2_000f
@@ -300,10 +300,10 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
         /** CASE_II_EMU @mdpi(160dpi) 독립 손계산(부록 B). */
         const val CASE_II_PAGE_PX_MDPI: Int = 26_247
 
-        /** CONTRAST_EMU @mdpi(160dpi) 독립 손계산(부록 A) — 91,440,000 / 914,400 = 100인치 × 160dpi = 16,000 정확. */
+        /** CONTRAST_EMU @mdpi(160dpi) 독립 손계산(부록 B) — 91,440,000 / 914,400 = 100인치 × 160dpi = 16,000 정확. */
         const val CONTRAST_PAGE_PX_MDPI: Int = 16_000
 
-        /** 균일 예산 상수(신설 예정 `ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX`)의 리터럴 값 — 프로덕션 심볼 미참조(리터럴 pin). */
+        /** 균일 예산 상수(`ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX`)의 리터럴 값 — 프로덕션 심볼 미참조(리터럴 pin). */
         const val MAX_NODE_EXTENT_PX_LITERAL: Int = 32_766
     }
 }

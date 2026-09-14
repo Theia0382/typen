@@ -39,6 +39,7 @@ import com.starpiece.docunote.testing.compose.assertClippedAreaIsPositive
 import com.starpiece.docunote.testing.compose.assertDensityIs
 import com.starpiece.docunote.testing.compose.assertOnlyClipOwningAncestorIs
 import com.starpiece.docunote.testing.compose.clippedBoundsInRoot
+import com.starpiece.docunote.testing.compose.rectsWithinTolerance
 import com.starpiece.docunote.testing.compose.unclippedBoundsInRoot
 import io.mockk.mockk
 import org.junit.Rule
@@ -55,7 +56,7 @@ import org.robolectric.annotation.Config
  * 실 [EditorCanvas] 를 [layoutEngine]·VM 전부 null(`EditorCanvasRealHostingPlacementTest.kt:189-232`
  * 하네스와 동형 — [NoOpRenderingPipeline] + relaxed mock [PositionCalculator])로 호스팅하고, 페이지
  * 개수만 다른 N-페이지 문서를 태워 [EditorCanvasTestTags.GRAPHICS_LAYER_BOX](①)의 `requiredSize`
- * 가 Compose `Constraints` 축쌍 비트 예산(현재 HEAD — 절사 미도입, 자연 상한)을 넘는 지점을
+ * 가 Compose `Constraints` 축쌍 비트 예산(절사 도입 전 자연 상한)을 넘는 지점을
  * 실측한다.
  *
  * # pre-fix 관측 형태 (R35 — 실행 확인 결과)
@@ -107,7 +108,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
 
         val measurement = hostAndMeasure(composeTestRule, document, viewportManager, VIEWPORT_PX, VIEWPORT_PX)
 
-        // ── 이 지점 이하는 절사 도입 후 전용 — 절사 미도입 현재 HEAD 는 위 hostAndMeasure 가 이미 던진다.
+        // ── 이 지점 이하는 절사 도입 후 전용 — 절사 미도입 pre-fix HEAD(Stage 16 이전)는 위 hostAndMeasure 가 이미 던진다.
         // GRAPHICS_LAYER_BOX(①, padded) — 장문서 형상의 padded 높이도 노드 예산으로 절사된다(폭은
         //   20px viewport·MIN_SCALE 유도 padding 에 종속이라 등호 리터럴 대신 상한만 잰다).
         assertWithMessage("GRAPHICS_LAYER_BOX 높이가 노드 예산(32,766)과 정확히 같지 않다")
@@ -207,14 +208,33 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
             measurement.viewportBoxNode
         )
 
-        // F-A① — 절사 발동 leg 에서 clip 교집합 등식을 봉인한다(기존 5 호출부는 전부 절사
-        //   미발동 픽스처였다). 20px viewport·scale MIN_SCALE(0.25) 고정 상태에서 content 폭
-        //   (1,323 × 0.25 ≈ 331px)이 viewport(20px)를 완전히 덮어, 교집합이 viewport 전체
-        //   (20×20 = 400px²)로 퇴화하지 않고 그대로 계산됨을 실행으로 확인한다.
+        // F-A① — 절사 발동 leg 에서 clip 교집합 등식을 봉인한다(기존 호출부 4곳(FitFloor 가로·
+        //   세로 각 1, EntryVertical 2)은 전부 절사 미발동 픽스처였다). 20px viewport·scale
+        //   MIN_SCALE(0.25) 고정 상태에서 content 폭(1,323 × 0.25 ≈ 331px)이 viewport(20px)를
+        //   완전히 덮어 교집합이 viewport 전체(20×20 = 400px²)로 계산된다 — R58 이 우려한
+        //   퇴화(면적 0)는 발생하지 않으며, 그 구분은 아래 assertClippedAreaIsPositive 가 가른다.
         val contentUnclipped = unclippedBoundsInRoot(measurement.contentAnchorNode)
         val contentClipped = clippedBoundsInRoot(measurement.contentAnchorNode)
         assertClippedAreaIsPositive(contentClipped)
         val viewportRect = unclippedBoundsInRoot(measurement.viewportBoxNode)
+        // 전제 — 기준 rect 고정. VIEWPORT_BOX 실측 크기가 호스트 리터럴 20px(VIEWPORT_PX)과
+        //   다르면 아래 등식은 다른 크기로 조립된 하네스에서도 우연히 성립할 수 있다.
+        assertWithMessage(
+            "전제 — VIEWPORT_BOX 실측 폭이 호스트 리터럴 20px(VIEWPORT_PX)과 다르다. " +
+                "width=${viewportRect.width}"
+        ).that(viewportRect.width.toDouble()).isWithin(CLIP_EQUATION_TOLERANCE_PX).of(VIEWPORT_PX.toDouble())
+        assertWithMessage(
+            "전제 — VIEWPORT_BOX 실측 높이가 호스트 리터럴 20px(VIEWPORT_PX)과 다르다. " +
+                "height=${viewportRect.height}"
+        ).that(viewportRect.height.toDouble()).isWithin(CLIP_EQUATION_TOLERANCE_PX).of(VIEWPORT_PX.toDouble())
+        // 전제 — 절단이 실제로 일어난다. content 가 viewport 를 4변 모두 덮으므로 clipped 는
+        //   unclipped 의 부분집합이 아니라 viewport 전체(400px²)와 같아야 한다 — 이 등호가
+        //   깨지면 VIEWPORT_PX·MIN_SCALE 변화로 content 가 viewport 안에 들어가 clip 결선이
+        //   사라진 채로도 아래 교집합 등식이 우연히 성립하는 경우를 잡는다.
+        assertWithMessage(
+            "전제 — clipped rect 가 viewportRect 전체와 다르다(clip 미결선 의심). " +
+                "clipped=$contentClipped, viewportRect=$viewportRect"
+        ).that(rectsWithinTolerance(contentClipped, viewportRect, CLIP_EQUATION_TOLERANCE_PX)).isTrue()
         assertClipIntersectionEquation(
             label = "초과 leg (i) — CONTENT_ANCHOR clip 교집합",
             clipped = contentClipped,
@@ -271,12 +291,14 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
             .that(measurement.contentAnchorSize.width.toDouble())
             .isLessThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
         // F-A⑧a — 폭 축 리터럴 이중화(EMU 유도 독립 손계산): A4 가로 폭 297mm =
-        //   10,692,000 EMU × 280dpi / 914,400 EMU-per-inch = 3,274px.
+        //   10,692,000 EMU × 280dpi / 914,400 EMU-per-inch = 3,274.016px(companion
+        //   A4_PORTRAIT_HEIGHT_280DPI_PX 와 동일 정밀도로 병기 — tolerance 1.5px 이내라
+        //   판별력 영향은 없다).
         assertWithMessage(
             "폭 축(cumulativeContentWidthPx)이 손계산 리터럴(A4 가로 폭 297mm = " +
-                "10,692,000 × 280 / 914,400 = 3,274px)과 다르다"
+                "10,692,000 × 280 / 914,400 = 3,274.016px)과 다르다"
         ).that(measurement.contentAnchorSize.width.toDouble())
-            .isWithin(NODE_SIZE_TOLERANCE_PX).of(3_274.0)
+            .isWithin(NODE_SIZE_TOLERANCE_PX).of(3_274.016)
     }
 
     // ============================================================
@@ -414,7 +436,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         /** viewport 실 px 고정값(밀도 무관) — 클래스 KDoc "viewport 20×20 px 고정" 참조. */
         const val VIEWPORT_PX: Float = 20f
 
-        /** 균일 예산 상수(신설 예정 `ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX`)의 리터럴 값 — 프로덕션 심볼 미참조(리터럴 pin). */
+        /** 균일 예산 상수(`ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX`)의 리터럴 값 — 프로덕션 심볼 미참조(리터럴 pin). */
         const val MAX_NODE_EXTENT_PX_LITERAL: Float = 32_766f
 
         /** 노드 px 측정 허용오차 — [com.starpiece.docunote.testing.compose.CLIP_EQUATION_TOLERANCE_PX] 와 동형. */
