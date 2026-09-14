@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.presentation.compose.screens.ContentCanvasNodeExtentBudget
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -1042,7 +1043,8 @@ class TransformStateTest : BaseTest() {
                 viewportWidthPx = viewportW,
                 viewportHeightPx = viewportH,
                 cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH
+                cumulativeContentHeightPx = cumulativeH,
+                maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
             )
 
             assertEquals(
@@ -1098,7 +1100,8 @@ class TransformStateTest : BaseTest() {
                 viewportWidthPx = viewportW,
                 viewportHeightPx = viewportH,
                 cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH
+                cumulativeContentHeightPx = cumulativeH,
+                maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
             )
             // content origin 의 layer-local 위치 = (visibleW, visibleH) = viewport/scale.
             val visibleW = viewportW / scale
@@ -1150,7 +1153,8 @@ class TransformStateTest : BaseTest() {
                 viewportWidthPx = viewportW,
                 viewportHeightPx = viewportH,
                 cumulativeContentWidthPx = cumulativeW,
-                cumulativeContentHeightPx = cumulativeH
+                cumulativeContentHeightPx = cumulativeH,
+                maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
             )
 
         // 독립 산출 기대값 (production 호출과 동일 식이 아닌 분리 계산).

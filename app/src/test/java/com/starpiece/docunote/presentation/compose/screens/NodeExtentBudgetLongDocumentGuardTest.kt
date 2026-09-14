@@ -99,8 +99,19 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         val measurement = hostAndMeasure(composeTestRule, document, viewportManager, VIEWPORT_PX, VIEWPORT_PX)
 
         // ── 이 지점 이하는 절사 도입 후 전용 — 절사 미도입 현재 HEAD 는 위 hostAndMeasure 가 이미 던진다.
+        // CONTENT_ANCHOR — 141 페이지 누적 높이(263,792px)가 예산을 넘어 절사됨(높이만 — 폭 1,323
+        //   은 예산 미만).
         assertNodeSizeClampedTo(measurement.contentAnchorSize, MAX_NODE_EXTENT_PX_LITERAL)
-        assertNodeSizeClampedTo(measurement.firstPageAnchorSize.let { IntSize(it.width, it.height) }, MAX_NODE_EXTENT_PX_LITERAL)
+        // FIRST_PAGE_ANCHOR — 이 leg 의 예산 초과는 **누적** 높이(node②) 축이지 첫 페이지 개별
+        //   높이(node③) 축이 아니다(A4 세로 한 페이지 1,871px 는 예산에 한참 못 미친다). 첫 페이지
+        //   축이 절사되는 leg 는 대형 단일 페이지 형상(ⓔ/ⓕ, NodeExtentBudgetLargePageGuardTest)
+        //   이지 이 leg 가 아니다 — 여기서는 원값 그대로 유지됨을 확인해 절사가 노드별로 독립임을
+        //   보인다.
+        assertWithMessage("FIRST_PAGE_ANCHOR 폭이 A4 세로 폭(1,323, 예산 미만)과 다르다")
+            .that(measurement.firstPageAnchorSize.width).isEqualTo(1_323)
+        assertWithMessage("FIRST_PAGE_ANCHOR 높이가 첫 페이지 원값(예산 미만)과 다르다")
+            .that(measurement.firstPageAnchorSize.height.toDouble())
+            .isWithin(NODE_SIZE_TOLERANCE_PX).of(A4_PORTRAIT_HEIGHT_MDPI_PX.toDouble())
 
         // AC-P2 대표 교차검증 — 원값(좌표·pan·컬링)은 절사와 무관하게 예산을 넘어선 그대로다.
         //   이 셋은 EditorCanvas 호스팅과 독립인 순수 ViewportManager 호출이라 절사 도입 여부와
@@ -120,10 +131,14 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
                 " 못한다(좌표 keystone 회귀)."
         ).that(constrained.offsetY.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
 
+        // scrollOffsetY 를 예산 너머(문서 중반부)로 깊이 스크롤한 상태에서 재는다 — 문서 최상단
+        //   (scrollOffsetY=0)에서는 20px 짜리 viewport 가 첫 페이지만 보여줘 pageTopContentPx 가
+        //   0 인 채로 끝나 이 단언이 무의미해진다(측정 전제 파손).
+        val deepScrollOffsetY = MAX_NODE_EXTENT_PX_LITERAL + 1_000f
         val pageViewports = viewportManager.getPageViewports(
             document = document,
-            scrollOffsetY = 0f,
-            transformState = TransformState(scale = 1f, offsetY = 0f),
+            scrollOffsetY = deepScrollOffsetY,
+            transformState = TransformState(scale = 1f, offsetY = deepScrollOffsetY),
             viewportSize = viewportIntSize,
             dpi = dpi
         )
@@ -193,37 +208,42 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
     // 인접 안전 대조 leg (i')~(iii') — pre-fix GREEN(자연 비트 예산 이내)
     // ============================================================
 
-    /** 안전 대조 leg (i') — A4 세로 140 페이지 @mdpi(cum 261,921px, 부록 B) — 자연 18bit 이내. */
+    /**
+     * 안전 대조 leg (i') — A4 세로 140 페이지 @mdpi(cum 261,921px, 부록 B) — **자연** Constraints
+     * 18bit 단일축 상한(262,142) 이내라 pre-fix 에서 크래시하지 않는다(141 페이지와의 절벽을
+     * 정확히 가르는 대조군). 그러나 이 자연 상한은 [ContentCanvasNodeExtentBudget] 이 도입하는
+     * **훨씬 작은** 균일 노드 예산(32,766)과는 무관한 별개의 경계다 — cum 261,921 은 32,766 을
+     * 넘으므로 post-fix 에서는 (다른 초과 leg 와 마찬가지로) CONTENT_ANCHOR 높이가 절사된다.
+     */
     @Test
     fun `안전 대조 leg i프라임 A4 세로 140페이지 mdpi`() {
         val document = buildUniformDocument(PageSize.A4, pageCount = 140)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(), VIEWPORT_PX, VIEWPORT_PX)
-        // post-fix 도 원값 그대로(절사 미발동 — cum < 예산).
-        assertWithMessage("안전 대조 leg 의 cum 높이(부록 B 261,921px)가 예산 미만인데 실측이 그와 어긋난다")
-            .that(measurement.contentAnchorSize.height.toDouble())
-            .isWithin(NODE_SIZE_TOLERANCE_PX).of((A4_PORTRAIT_HEIGHT_MDPI_PX * 140).toDouble())
+        // post-fix 는 절사 발동 — cum(261,921, 자연 18bit 상한 이내) 이 새 노드 예산(32,766) 은
+        //   넘는다. 이 leg 의 pre-fix 역할(자연 상한 안에서 크래시하지 않음)은 Stage 15 의 실행
+        //   확인으로 이미 봉인됐고, 여기서는 절사 발동 leg 로서 예산 리터럴과 비교한다.
+        assertWithMessage("안전 대조 leg — CONTENT_ANCHOR 높이가 노드 예산(32,766)으로 절사되지 않았다")
+            .that(measurement.contentAnchorSize.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL.toInt())
     }
 
-    /** 안전 대조 leg (ii') — A4 세로 80 페이지 @280dpi(cum 261,921px, 부록 B). */
+    /** 안전 대조 leg (ii') — A4 세로 80 페이지 @280dpi(cum 261,921px, 부록 B) — leg (i') 와 동형. */
     @Test
     @Config(qualifiers = "280dpi")
     fun `안전 대조 leg ii프라임 A4 세로 80페이지 280dpi`() {
         val document = buildUniformDocument(PageSize.A4, pageCount = 80)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(), VIEWPORT_PX, VIEWPORT_PX)
-        assertWithMessage("안전 대조 leg 의 cum 높이(부록 B 261,921px)가 예산 미만인데 실측이 그와 어긋난다")
-            .that(measurement.contentAnchorSize.height.toDouble())
-            .isWithin(NODE_SIZE_TOLERANCE_PX).of((A4_PORTRAIT_HEIGHT_280DPI_PX * 80).toDouble())
+        assertWithMessage("안전 대조 leg — CONTENT_ANCHOR 높이가 노드 예산(32,766)으로 절사되지 않았다")
+            .that(measurement.contentAnchorSize.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL.toInt())
     }
 
-    /** 안전 대조 leg (iii') — A5 가로 160 페이지 @280dpi(cum 261,039px — ⓑⓖ 임계, 부록 B). */
+    /** 안전 대조 leg (iii') — A5 가로 160 페이지 @280dpi(cum 261,039px — ⓑⓖ 임계, 부록 B) — leg (i') 와 동형. */
     @Test
     @Config(qualifiers = "280dpi")
     fun `안전 대조 leg iii프라임 A5 가로 160페이지 280dpi`() {
         val document = buildUniformDocument(PageSize.A5.transposed(), pageCount = 160)
         val measurement = hostAndMeasure(composeTestRule, document, ViewportManagerImpl(), VIEWPORT_PX, VIEWPORT_PX)
-        assertWithMessage("안전 대조 leg 의 cum 높이(부록 B 261,039px)가 예산 미만인데 실측이 그와 어긋난다")
-            .that(measurement.contentAnchorSize.height.toDouble())
-            .isWithin(NODE_SIZE_TOLERANCE_PX).of((A5_LANDSCAPE_HEIGHT_280DPI_PX * 160).toDouble())
+        assertWithMessage("안전 대조 leg — CONTENT_ANCHOR 높이가 노드 예산(32,766)으로 절사되지 않았다")
+            .that(measurement.contentAnchorSize.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL.toInt())
     }
 
     // ============================================================
@@ -310,12 +330,6 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
 
         /** A4 세로 높이(297mm) @mdpi(160dpi) — 독립 손계산(부록 B). */
         const val A4_PORTRAIT_HEIGHT_MDPI_PX: Float = 1_870.866f
-
-        /** A4 세로 높이(297mm) @280dpi — 독립 손계산(부록 B). */
-        const val A4_PORTRAIT_HEIGHT_280DPI_PX: Float = 3_274.016f
-
-        /** A5 가로 높이(148mm) @280dpi — 독립 손계산(부록 B). */
-        const val A5_LANDSCAPE_HEIGHT_280DPI_PX: Float = 1_631.496f
 
         fun assertNodeSizeClampedTo(size: IntSize, budget: Float) {
             assertThat(size.width.toDouble()).isAtMost(budget.toDouble())

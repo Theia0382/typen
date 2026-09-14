@@ -93,6 +93,9 @@ interface ViewportCalculator {
     /**
      * Document 의 모든 Page 의 height 를 누적하여 cumulative content height (px) 를 산출한다.
      *
+     * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
+     * 절사되지 않는다.
+     *
      * @param document 누적 산출 대상 [Document].
      * @param dpi 매체 dpi.
      * @return cumulative content height (px). 빈 pages 케이스는 0f.
@@ -101,6 +104,9 @@ interface ViewportCalculator {
 
     /**
      * Document 의 모든 Page 의 max width 를 산출하여 cumulative content width (px) 를 환산한다.
+     *
+     * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
+     * 절사되지 않는다.
      *
      * @param document 누적 산출 대상 [Document].
      * @param dpi 매체 dpi.
@@ -115,6 +121,9 @@ interface ViewportCalculator {
      * ([computeCumulativeContentHeightPx]) 와 의미적으로 구분되는 1급 개념으로,
      * fit + 첫 페이지 anchor 높이 source 다 — pan/padding/culling 은 물론 clamp 의 세로
      * 수렴도 cumulative 높이를 사용한다 (긴 문서 과축소 차단). 빈 pages 케이스는 0f.
+     *
+     * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
+     * 절사되지 않는다.
      *
      * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.

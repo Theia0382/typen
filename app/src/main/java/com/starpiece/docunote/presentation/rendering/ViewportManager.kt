@@ -148,8 +148,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * Document 의 모든 Page 의 height 를 누적하여 cumulative content space 의 content height
      * 를 산출한다.
      *
-     * EditorCanvas 의 Box 안 Canvas 가 `.height(cumulativeContentHeightPx.toDp())` 로 본
-     * 산출 결과를 명시 — Box (viewport) 와 Canvas (content) 의 size 가 분리된다.
+     * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
+     * 절사되지 않는다.
      *
      * 결과는 px ([Float], [dpi] 기준). `getPageViewports` 본문 안 cumulative top 산출과
      * 동일 누적 정책 (DRY / SSoT 정합).
@@ -176,6 +176,9 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * Vertical scrolling 모델에서 모든 페이지가 동일한 X 영역을 공유하므로 가장 넓은 페이지가
      * canvas width 를 결정한다 (max 정책). Height 는 sum 정책 ([computeCumulativeContentHeightPx]).
      *
+     * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
+     * 절사되지 않는다.
+     *
      * @param document 누적 산출 대상 [Document].
      * @param dpi 매체 dpi.
      * @return cumulative content space 의 content width (px). 빈 pages 케이스는 0f.
@@ -200,6 +203,9 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * `pageSize.heightEmu` 는 실효 치수(가로 page 는 width > height 로 저장) 원값이다 —
      * 별도 방향 개념이 없으므로 ViewportManager 전 메서드가 이 값을 그대로 소비하며
      * [computeCumulativeContentWidthPx] / culling 의 좌표 기준과 일치시킨다.
+     *
+     * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
+     * 절사되지 않는다.
      *
      * @param document 산출 대상 [Document].
      * @param dpi 매체 dpi.

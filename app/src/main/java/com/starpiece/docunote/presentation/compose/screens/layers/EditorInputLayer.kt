@@ -193,7 +193,9 @@ private const val TAG = "EditorInputLayer"
  * @param elementControllers [ElementControllerSet] 인스턴스 — element 조작의 hit 위임(resolve) +
  *   선택 / 조작 라이프사이클 진입점. nullable + default null — 인자 생략 시 element 조작 0 (cursor 배치 /
  *   pan 만, defensive guard).
- * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 layerWidthHeightModifier 등으로 layout 결정).
+ * @param modifier Compose [Modifier]. default `Modifier` — 본 함수 내부의 [Modifier.fillMaxSize]
+ *   가 그대로 적용되면 outer Box(viewport) 전체를 hit-test 한다 (호출자 EditorCanvas 는 별도
+ *   치수 modifier 를 넘기지 않는다).
  *
  * @see GestureEngine
  * @see HandwritingViewModel

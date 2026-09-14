@@ -18,8 +18,10 @@ package com.starpiece.docunote.domain.layout
  * @property scale graphicsLayer scaleX / scaleY (= [TransformState.scale]).
  * @property translationX graphicsLayer translationX = `(-offsetX - visibleW) * scale`.
  * @property translationY graphicsLayer translationY = `(-offsetY - visibleH) * scale`.
- * @property paddedWidth padded inner layer 가로 = `cumulativeContentW + 2 * visibleW`.
- * @property paddedHeight padded inner layer 세로 = `cumulativeContentH + 2 * visibleH`.
+ * @property paddedWidth padded inner layer 가로 = `min(cumulativeContentW + 2 * visibleW,
+ *   maxNodeExtentPx)` — **노드 바인딩 전용 파생값**이며 content px 좌표 공간의 extent 가 아니다.
+ * @property paddedHeight padded inner layer 세로 = `min(cumulativeContentH + 2 * visibleH,
+ *   maxNodeExtentPx)` — 위와 동일하게 노드 바인딩 전용 파생값이다.
  * @property originScreenX center-pivot screen-px X = `viewport.width / 2`.
  * @property originScreenY center-pivot screen-px Y = `viewport.height / 2`.
  * @property originFractionX transformOrigin X fraction = `originScreenX / paddedWidth`.

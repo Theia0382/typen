@@ -64,15 +64,21 @@ import org.robolectric.annotation.Config
  *
  * # 동적 전이 leg — padded 가 scale 재평가마다 다시 계산돼야 함을 잰다
  *
- * ⓓ 의 실경로는 진입 fit-floor 가 아니라 **사용자 줌아웃**이다. 이 leg 는 같은 문서(1 페이지)를
+ * ⓓ 의 실경로는 진입 fit-floor 가 아니라 **사용자 줌아웃**이다. 이 leg 는 같은 10 페이지 문서를
  * 먼저 널찍한 호스트(3000×7000px, `rawFit = min(3000×0.92/2000, 7000×0.92/6000) =
- * min(1.38, 1.0733) = 1.0733 → cap DEFAULT_SCALE(1.0)` → scale=1.0)에서 안전 GREEN 으로 진입시켜
- * 확인한 뒤, 호스트 크기를 1280×1280 으로 **재조정**(`mutableStateOf` 로 구동 — [EditorCanvas] 자신은
- * 이 결선의 관찰 대상이 아니라 호스트 크기 변화가 outer Box `.onSizeChanged` 를 거쳐 `viewportSize`
- * 상태를 갱신하고, `userHasTransformed` 가 여전히 false(제스처 미발생 — [EditorInputLayer] 는 VM
- * 전부 null 이라 애초에 미장착)라 재-center [androidx.compose.runtime.LaunchedEffect] 가 새 fit
- * scale(0.25)로 재수렴한다)해 **같은 페이지가 다른 scale 에서 다른 padded 값을 낸다**는 것을
+ * min(1.38, 1.0733) = 1.0733 → cap DEFAULT_SCALE(1.0)` → scale=1.0)에서 1 차 측정한 뒤, 호스트
+ * 크기를 1280×1280 으로 **재조정**(`mutableStateOf` 로 구동 — [EditorCanvas] 자신은 이 결선의
+ * 관찰 대상이 아니라 호스트 크기 변화가 outer Box `.onSizeChanged` 를 거쳐 `viewportSize` 상태를
+ * 갱신하고, `userHasTransformed` 가 여전히 false(제스처 미발생 — [EditorInputLayer] 는 VM 전부
+ * null 이라 애초에 미장착)라 재-center [androidx.compose.runtime.LaunchedEffect] 가 새 fit
+ * scale(0.25)로 재수렴한다)해 **같은 문서가 다른 scale 에서 다른 padded 값을 낸다**는 것을
  * 재측정으로 확인한다 — 산식 재유도가 아니라 같은 하네스 두 측정의 차분 오라클이다.
+ *
+ * 폭 축은 두 측정에서 서로 다른 값(1 차 8,000 · 2 차 12,240, 둘 다 예산 미만)으로 나와 재계산이
+ * 실제로 일어남을 보인다. 높이 축은 cum(60,000, 10 페이지)이 두 측정 모두에서 이미 노드 예산
+ * (32,766)을 넘으므로 — 1 차 padded 74,000, 2 차 padded 70,240, 둘 다 초과 — 두 측정 모두
+ * 32,766 으로 절사되어 값 자체는 같다(절사가 매 재컴포지션마다 다시 평가된다는 성질은 폭 축의
+ * 변화가 증거한다).
  *
  * @see ViewportClipFitFloorVerticalGuardTest
  */
@@ -96,7 +102,12 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
             .that(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
     }
 
-    /** N=9 — paddedHeight 64,240 < 65,534 → 자연 Constraints 예산 이내, pre-fix GREEN(대조). */
+    /**
+     * N=9 — paddedHeight 64,240 < 65,534(**자연** Constraints 18bit 상한 이내) → pre-fix GREEN
+     * (N=10 과의 자연 절벽 대조군). 그러나 64,240 은 [ContentCanvasNodeExtentBudget] 의 훨씬 작은
+     * 균일 노드 예산(32,766) 은 넘으므로, post-fix 에서는 N=10 leg 와 마찬가지로 높이가 절사된다
+     * (폭 12,240 은 예산 미만이라 절사 미발동 — 절사가 축별로 독립임을 이 leg 가 보인다).
+     */
     @Test
     fun `N=9 페이지 paddedHeight 64240 안전 대조`() {
         val document = buildDocument(pageCount = 9)
@@ -104,8 +115,8 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         val glBox = measureGraphicsLayerBox()
         assertWithMessage("N=9 대조 leg — GRAPHICS_LAYER_BOX 폭이 12,240 과 다르다(fit-floor 미성립 의심)")
             .that(glBox.width).isEqualTo(12_240)
-        assertWithMessage("N=9 대조 leg — GRAPHICS_LAYER_BOX 높이가 64,240(절사 미발동 원값)과 다르다")
-            .that(glBox.height).isEqualTo(64_240)
+        assertWithMessage("N=9 대조 leg — GRAPHICS_LAYER_BOX 높이가 노드 예산(32,766)으로 절사되지 않았다")
+            .that(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
     }
 
     /**
@@ -156,15 +167,15 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        // 1차 측정 — 안전 scale 1.0 진입. paddedWidth = 2000+2×3000=8000(13 bit), paddedHeight =
-        //   60,000+2×7000=74,000(18 bit). 13+18=31 ≤ 31 → 유효(GREEN) — pre-fix 에서도 성립.
+        // 1차 측정 — scale 1.0 진입. paddedWidth = 2000+2×3000=8,000(예산 미만, 절사 미발동).
+        //   paddedHeight raw = 60,000+2×7000=74,000 — 노드 예산(32,766)을 넘으므로 절사 발동.
         val firstMeasurement = measureGraphicsLayerBox()
         assertWithMessage(
-            "동적 전이 leg — 1차(scale=1.0 진입) 측정이 GREEN 이어야 하는데 폭이 8,000 과 다르다" +
-                "(전제 파손 — 이 leg 는 1차 GREEN 을 2차 RED 대조군으로 쓴다)"
+            "동적 전이 leg — 1차(scale=1.0 진입) 측정 폭이 8,000 과 다르다(전제 파손 — 이 leg 는 " +
+                "1차 측정을 2차 측정의 대조군으로 쓴다)"
         ).that(firstMeasurement.width).isEqualTo(8_000)
-        assertWithMessage("동적 전이 leg — 1차 측정 높이가 74,000 과 다르다")
-            .that(firstMeasurement.height).isEqualTo(74_000)
+        assertWithMessage("동적 전이 leg — 1차 측정 높이가 노드 예산(32,766)으로 절사되지 않았다")
+            .that(firstMeasurement.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
 
         // 전이 — 호스트를 1280×1280 으로 재조정. userHasTransformed 가 여전히 false 라(EditorInputLayer
         //   는 VM 전부 null 이라 애초에 미장착 — 제스처 발생 경로 자체가 없다) 재-center 효과가

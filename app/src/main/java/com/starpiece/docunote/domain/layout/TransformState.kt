@@ -547,13 +547,25 @@ data class TransformState(
      * `visibleW/H = viewport / scale` 은 [visibleSize] 단일 산출점을 경유하여 (DRY / SSoT)
      * padded layer 영역 (viewport 1개분 시각 여유) 산출에 쓰인다.
      *
+     * padded 치수는 [maxNodeExtentPx] 로 절사한다 — `min(cumulativeContentPx + 2*visibleSize,
+     * maxNodeExtentPx)`. 이 절사는 Compose 노드에 바인딩되는 값에만 적용되는 layout 표현 제약이며,
+     * 좌표·pan·입력에 소비되는 원값(cumulativeContentWidthPx/HeightPx 그 자체)에는 영향을 주지
+     * 않는다 — 이 메서드 밖의 소비처는 원값을 그대로 쓴다. 전제(precondition): `maxNodeExtentPx`
+     * 는 어떤 실기기 viewport 한 변보다 크다 — 그래야 `originFractionX/Y`(= `Px/paddedW`,
+     * `Py/paddedH`) 가 1 을 넘지 않는다(절사 발동 여부와 무관하게 fraction ≤ 1 유지).
+     *
      * Domain Layer pure — Compose `TransformOrigin` / `Offset` 미반환, Float 스칼라만 보유
-     * ([GraphicsLayerSpec]). Compose 타입 wrapping 및 `IntSize` → Float unwrap 은 presentation 잔류 (DIP).
+     * ([GraphicsLayerSpec]). Compose 타입 wrapping 및 `IntSize` → Float unwrap 은 presentation 잔류
+     * (DIP). [maxNodeExtentPx] 도 같은 이유로 Float 스칼라 인자다 — 이 값의 유도(Compose
+     * `Constraints` 비트 패킹)는 presentation 이 소유하며, domain 은 "어떤 유한 상한" 이라는
+     * 사실만 안다.
      *
      * @param viewportWidthPx viewport 가로 pixel (Compose `IntSize` 는 호출부에서 unwrap).
      * @param viewportHeightPx viewport 세로 pixel.
      * @param cumulativeContentWidthPx 누적 content 가로 pixel.
      * @param cumulativeContentHeightPx 누적 content 세로 pixel.
+     * @param maxNodeExtentPx 노드 치수 한 축의 px 상한 (presentation 소유 — 기본값 없음, 호출부가
+     *   항상 명시).
      * @return graphicsLayer 합성 스칼라 묶음 [GraphicsLayerSpec].
      *
      * @see contentToScreen
@@ -563,11 +575,12 @@ data class TransformState(
         viewportWidthPx: Float,
         viewportHeightPx: Float,
         cumulativeContentWidthPx: Float,
-        cumulativeContentHeightPx: Float
+        cumulativeContentHeightPx: Float,
+        maxNodeExtentPx: Float
     ): GraphicsLayerSpec {
         val (visibleW, visibleH) = visibleSize(viewportWidthPx, viewportHeightPx)
-        val paddedW = cumulativeContentWidthPx + 2f * visibleW
-        val paddedH = cumulativeContentHeightPx + 2f * visibleH
+        val paddedW = (cumulativeContentWidthPx + 2f * visibleW).coerceAtMost(maxNodeExtentPx)
+        val paddedH = (cumulativeContentHeightPx + 2f * visibleH).coerceAtMost(maxNodeExtentPx)
         val px = viewportWidthPx / 2f
         val py = viewportHeightPx / 2f
         return GraphicsLayerSpec(

@@ -16,8 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * P37(`EditorInputLayer` 의 `layerWidthHeightModifier` 제거) 행동 가드 — content 폭 밖 터치의 pan
- * 도달 **범위**를 잰다(P1 의 K-1 입력 도달 영역 자동 대응).
+ * `EditorInputLayer` hit-test 범위 행동 가드 — content 폭 밖 터치의 pan 도달 **범위**를 잰다.
  *
  * # 무엇을 재는가
  *
@@ -28,15 +27,13 @@ import org.robolectric.annotation.Config
  * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 `localToRoot` 로 pan 이 clamp 한계까지 도달하는지를
  * 판정한다.
  *
- * # 현행(pre-fix) 결선 — `layerWidthHeightModifier`
+ * # 결선 — `EditorInputLayer` 는 별도 치수 modifier 없이 viewport 전체를 hit-test 한다
  *
- * `EditorInputLayer` 는 outer viewport Box 전체가 아니라 **content 영역**(가로
- * [PageNavigationGuardHarness.PAGE_WIDTH_PX], 세로 `min(cumulativeContentHeightPx,
- * viewportHeightPx)`, origin = viewport 좌상단)만 hit-test 한다 — `EditorCanvas.kt` 의
- * `layerWidthHeightModifier`(P37 이 제거 대상)가 [EditorInputLayer] 자신의 `fillMaxSize()` 보다
- * 우선 제약한다([DocumentGrowthPanGuardTest] 가 실측으로 확인한 전제 — "터치 hit-test 영역"
- * 절). 터치 x 가 그 content 폭 밖이면 `awaitFirstDown` 이 영원히 미해결이라 pan 이 전혀
- * 발생하지 않는다(Δ=0) — 본 가드의 pre-fix RED 관측형이다.
+ * `EditorInputLayer` 는 자신의 `fillMaxSize()` 로 outer viewport Box 전체를 hit-test 한다 —
+ * content 영역으로 좁히는 치수 modifier 를 EditorCanvas 가 넘기지 않는다. 따라서 content 폭 밖
+ * 터치도 `awaitFirstDown` 이 정상 해결되어 pan 이 clamp 한계까지 도달한다. content 영역으로
+ * hit-test 를 좁히는 결선이었다면 그 밖 터치는 `awaitFirstDown` 이 영원히 미해결이라 pan 이
+ * 전혀 발생하지 않았을 것이다(Δ=0) — 본 가드는 그 결선이 아님을 실측으로 봉인한다.
  *
  * # 오라클 — 닫힌 형태 리터럴 ([DocumentGrowthPanGuardTest.kt:195-201] 형식)
  *
