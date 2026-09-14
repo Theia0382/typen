@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.IntSize
@@ -35,6 +34,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
+import com.starpiece.docunote.testing.compose.assertDensityIs
 import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test
@@ -421,17 +421,4 @@ class NodeExtentBudgetFitFloorGuardTest : BaseTest() {
         /** 노드 px 측정 허용오차 — [com.starpiece.docunote.testing.compose.CLIP_EQUATION_TOLERANCE_PX] 와 동형. */
         const val NODE_SIZE_TOLERANCE_PX: Double = 1.5
     }
-}
-
-/**
- * 실행 density 가 [expected] 인지 확인하는 전제 단언(파일 로컬) — `@Config qualifiers` 가
- * `w1280dp-h1280dp-land-mdpi` 를 주는지에 이 파일의 viewport·padding 손계산 리터럴이 종속된다.
- * 선례 [ViewportClipFitFloorVerticalGuardTest] 의 `assertPremises` (a)항과 동형이나, 순수 단언
- * 헬퍼 공유 대상이 아니라 이 rule 인스턴스에 종속된 확장 함수로 파일마다 각자 둔다.
- */
-private fun ComposeContentTestRule.assertDensityIs(expected: Float) {
-    assertWithMessage(
-        "전제 — 실행 density 가 ${expected} 가 아니다(density=${this.density.density}) — " +
-            "@Config qualifiers 가 바뀌면 이 클래스의 density 종속 손계산 리터럴이 무근거가 된다"
-    ).that(this.density.density.toDouble()).isWithin(0.0001).of(expected.toDouble())
 }

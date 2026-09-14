@@ -28,6 +28,7 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
+import com.starpiece.docunote.testing.compose.assertDensityIs
 import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test
@@ -82,7 +83,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     fun `case i 2777mm 정사각 mdpi RED`() {
         val document = buildSquareDocument(CASE_I_EMU)
         hostLargePage(document, hostWidthPx = HOST_PX_MDPI, hostHeightPx = HOST_PX_MDPI)
-        assertDensity(1.0)
+        composeTestRule.assertDensityIs(1.0f)
         // 이 지점 이하 절사 도입 후 전용 — 절사 미도입 현재 HEAD 는 hostLargePage 가 이미 던진다.
         val glBox = measureGraphicsLayerBox()
         assertThat(glBox.width).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
@@ -101,7 +102,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     fun `절벽 직전 대조 16000px 정사각 mdpi 안전`() {
         val document = buildSquareDocument(CONTRAST_EMU)
         hostLargePage(document, hostWidthPx = HOST_PX_MDPI, hostHeightPx = HOST_PX_MDPI)
-        assertDensity(1.0)
+        composeTestRule.assertDensityIs(1.0f)
         val glBox = measureGraphicsLayerBox()
         assertWithMessage("절벽 직전 대조 leg — GRAPHICS_LAYER_BOX 가 padded 32,000(절사 미발동 원값)과 다르다")
             .that(glBox.width).isEqualTo(32_000)
@@ -120,7 +121,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
                 "하네스가 실 PositionCalculator 로 바뀌었거나 도달 경로가 생겼다. 이 leg 의 RED 귀속은 " +
                 "노드 예산이 아니다 (원인=${outcome.exceptionOrNull()})"
         ).that(outcome.exceptionOrNull()).isNull()
-        assertDensity(1.0)
+        composeTestRule.assertDensityIs(1.0f)
         // 이 지점 이하 절사 도입 후 전용 — 이 leg 의 ②(26,247px)는 예산 미만이라 원값 그대로다 —
         //   ②③ 절사의 필요성은 280dpi case (ii) leg 가 잰다(45,932px → 16+16).
         val glBox = measureGraphicsLayerBox()
@@ -141,7 +142,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
     fun `280dpi leg case i RED`() {
         val document = buildSquareDocument(CASE_I_EMU)
         hostLargePageDp(document, hostSizeDp = HOST_DP_280DPI)
-        assertDensity(1.75)
+        composeTestRule.assertDensityIs(1.75f)
         val glBox = measureGraphicsLayerBox()
         assertThat(glBox.width).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
         assertThat(glBox.height).isEqualTo(MAX_NODE_EXTENT_PX_LITERAL)
@@ -167,7 +168,7 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
                 "하네스가 실 PositionCalculator 로 바뀌었거나 도달 경로가 생겼다. 이 leg 의 RED 귀속은 " +
                 "노드 예산이 아니다 (원인=${outcome.exceptionOrNull()})"
         ).that(outcome.exceptionOrNull()).isNull()
-        assertDensity(1.75)
+        composeTestRule.assertDensityIs(1.75f)
         // 이 지점 이하 절사 도입 후 전용 — ①②③ 모두 32,766 로 절사돼야 이 leg 가 GREEN 이다.
         //   ②(CONTENT_ANCHOR)를 절사하지 않으면 45,932 정사각 측정 자체가 16+16=32>31 로 독립
         //   throw 한다 — 이 leg 가 곧 그 필요성의 자동 증거다.
@@ -261,14 +262,6 @@ class NodeExtentBudgetLargePageGuardTest : BaseTest() {
             }
         }
         composeTestRule.waitForIdle()
-    }
-
-    /** 전제 — 실행 density 가 손계산 리터럴이 전제하는 값과 다르면 이 클래스의 모든 픽셀 리터럴이 무근거가 된다. */
-    private fun assertDensity(expected: Double) {
-        assertWithMessage(
-            "전제 — 실행 density(${composeTestRule.density.density})가 $expected 가 아니다 — " +
-                "@Config qualifiers 가 바뀌면 이 클래스의 모든 손계산 리터럴이 무근거가 된다"
-        ).that(composeTestRule.density.density.toDouble()).isWithin(0.0001).of(expected)
     }
 
     private fun measureGraphicsLayerBox(): IntSize =

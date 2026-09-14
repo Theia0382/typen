@@ -33,6 +33,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
+import com.starpiece.docunote.testing.compose.assertDensityIs
 import com.starpiece.docunote.testing.compose.assertOnlyClipOwningAncestorIs
 import io.mockk.mockk
 import org.junit.Rule
@@ -411,20 +412,6 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
                 .isTrue()
         }
     }
-}
-
-/**
- * 실행 density 가 [expected] 인지 확인하는 전제 단언(파일 로컬) — `@Config qualifiers` 가
- * mdpi/280dpi 중 무엇을 주는지에 이 파일의 모든 density 종속 손계산 리터럴(A4_PORTRAIT_HEIGHT_*,
- * A5_LANDSCAPE_HEIGHT_280DPI_PX 등)이 종속된다. 선례 [ViewportClipFitFloorVerticalGuardTest]
- * 의 `assertPremises` (a)항과 동형이나, 순수 단언 헬퍼 공유 대상이 아니라 이 rule 인스턴스에
- * 종속된 확장 함수로 파일마다 각자 둔다.
- */
-private fun ComposeContentTestRule.assertDensityIs(expected: Float) {
-    assertWithMessage(
-        "전제 — 실행 density 가 ${expected} 가 아니다(density=${this.density.density}) — " +
-            "@Config qualifiers 가 바뀌면 이 클래스의 density 종속 손계산 리터럴이 무근거가 된다"
-    ).that(this.density.density.toDouble()).isWithin(0.0001).of(expected.toDouble())
 }
 
 /** 호스팅 측정 결과 묶음 — 파일 로컬(다른 `NodeExtentBudget*GuardTest` 파일과 이름은 같으나 각자 소유, 클래스 KDoc 참조). */
