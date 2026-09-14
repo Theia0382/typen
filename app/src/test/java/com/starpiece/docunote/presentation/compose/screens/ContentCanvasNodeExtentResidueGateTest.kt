@@ -25,7 +25,8 @@ import java.io.File
  *   denylist 가 아니라 family 정규식이며, 허용 예외는 개수까지 pin 한다.
  * - **F5** — 절사 helper `clampNodeExtentPx(` 호출 3회·상수 `MAX_NODE_EXTENT_PX` 참조 1회가
  *   `EditorCanvas.kt` 안에만 있고, `.toDp()` 호출은 그 파일 안에서만(8행) 일어나며 그 밖(main)
- *   에는 0행이라는 소유자 pin.
+ *   에는 0행이라는 소유자 pin. 심볼명이 아니라 `32_766` 원값을 그대로 인라인하는 회귀도 소유자
+ *   밖 0행으로 별도 봉인한다.
  * - **F6** — domain 산출점 `TransformState.graphicsLayerSpec` 의 호출형(`.graphicsLayerSpec(`)이
  *   `main` 전역에서 정확히 1곳(EditorCanvas)뿐이라는 단일 호출부 pin. 선언 `fun graphicsLayerSpec(`
  *   은 앞에 `.` 이 없어 이 정규식에 걸리지 않는다.
@@ -277,6 +278,14 @@ class ContentCanvasNodeExtentResidueGateTest {
             .flatMap { linesMatching(it, MAX_NODE_EXTENT_PX_REGEX) }
         assertWithMessage(residueMessage("F5 소유자 밖 MAX_NODE_EXTENT_PX", strayBudgetConstantRefs))
             .that(strayBudgetConstantRefs).isEmpty()
+
+        // 예산 상수를 심볼이 아니라 원값 그대로 인라인해도 위 두 카운트(심볼명 참조)는 걸리지
+        // 않는다 — 리터럴 인라인 회귀를 F8 의 `BUDGET_SYMBOL_REGEX` `32_?766` 조각을 재사용해
+        // 별도로 봉인한다.
+        val strayRawBudgetLiterals = mainFiles.filter { it.name !in ownerFileNames }
+            .flatMap { linesMatching(it, RAW_BUDGET_LITERAL_REGEX) }
+        assertWithMessage(residueMessage("F5 소유자 밖 32_766 리터럴", strayRawBudgetLiterals))
+            .that(strayRawBudgetLiterals).isEmpty()
     }
 
     @Test
@@ -420,6 +429,9 @@ class ContentCanvasNodeExtentResidueGateTest {
          */
         private const val EXPECTED_TO_DP_LINES_IN_EDITOR_CANVAS = 8
 
+        /** F8 `BUDGET_SYMBOL_REGEX` 의 `32_?766` 조각 재사용 — 예산 상수의 원값 인라인 회귀 검출. */
+        private val RAW_BUDGET_LITERAL_REGEX = Regex("""32_?766""")
+
         // ---- F6 ----
         private val GRAPHICS_LAYER_SPEC_CALL_REGEX = Regex("""\.graphicsLayerSpec\(""")
         private const val EXPECTED_GRAPHICS_LAYER_SPEC_CALLS = 1
@@ -430,12 +442,12 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         /**
          * `nodeContentWidthPx`/`nodeContentHeightPx`/`nodeFirstPageHeightPx` 의 `app/src/main`
-         * 전역 출현 행 수(2026-09 Stage 18 실측, 전부 `EditorCanvas.kt`) — 선언 3행(`:640-642`) +
-         * 노드 ②③ 바인딩 4행(`:1132-1133`·`:1162-1163` — `nodeContentWidthPx` 가 ②③ 양쪽에 재사용돼
-         * 노드 자체는 2개지만 코드 행은 4) + KDoc 서술 2행(`:1151-1152`, 주석도 포함해서 센다 —
-         * 클래스 상단 규율 참고) = 9. Planning 설계가 selection 시점 앞선 "선언 3 + 바인딩 3 = 6"
-         * 추정은 실측 전 근사였고, 본 Stage 가 실측으로 9 를 확정한다(설계 문서가 "개수 리터럴은
-         * Stage 18 이 실측 확정" 으로 명시 위임한 값).
+         * 전역 출현 행 수(2026-09 Stage 18 실측, 전부 `EditorCanvas.kt`) — 선언부 3행 + 노드②·노드③
+         * 바인딩 4행(`nodeContentWidthPx` 가 노드②·노드③ 양쪽에 재사용돼 노드 자체는 2개지만 코드
+         * 행은 4) + KDoc 서술 2행(주석도 포함해서 센다 — 클래스 상단 규율 참고) = 9. Planning 설계가
+         * selection 시점 앞선 "선언 3 + 바인딩 3 = 6" 추정은 실측 전 근사였고, 본 Stage 가 실측으로
+         * 9 를 확정한다(설계 문서가 "개수 리터럴은 Stage 18 이 실측 확정" 으로 명시 위임한 값).
+         * 역할명으로만 지목한다 — 구체 행 번호는 리팩터마다 stale 해지므로 담지 않는다.
          */
         private const val EXPECTED_NODE_BOUND_DERIVED_NAME_HITS = 9
 
