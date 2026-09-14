@@ -137,5 +137,25 @@ enum class PageSizePreset(
                 )
             } ?: CUSTOM
         }
+
+        /**
+         * [fromDimensions] 의 `Long` 오버로드 — `Int` 로 좁히지 않고 EMU 를 직접 비교한다.
+         *
+         * [Int.MAX_VALUE] 를 넘는 손편집 치수를 `Int` 로 좁히면 하위 32비트가 카탈로그
+         * EMU 와 우연히 일치해 [CUSTOM] 이 아닌 다른 프리셋으로 오라벨될 수 있다 — 호출부가
+         * `Long` 치수를 그대로 넘길 수 있도록 별도 오버로드로 그 좁힘 자체를 없앤다.
+         *
+         * @param width 페이지 너비 (EMU)
+         * @param height 페이지 높이 (EMU)
+         * @return 매칭된 PageSizePreset, 없으면 [CUSTOM]
+         */
+        fun fromDimensions(width: Long, height: Long): PageSizePreset {
+            return entries.firstOrNull { preset ->
+                preset != CUSTOM && (
+                    (preset.widthEMU.toLong() == width && preset.heightEMU.toLong() == height) ||
+                    (preset.heightEMU.toLong() == width && preset.widthEMU.toLong() == height)
+                )
+            } ?: CUSTOM
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.document.model
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
@@ -119,6 +120,88 @@ class PageSettingsWithPageSizeTest {
         assertWithMessage("A4 + 40mm 사방(기존 유효 조합)은 완전 항등이어야 한다 — 실제=$result")
             .that(result)
             .isEqualTo(margins)
+    }
+
+    // ===== T15 (Stage 23 동반) — clampedTo(pageSize, minContentEmu) 2-인자 =====
+
+    @Test
+    fun `clampedTo with explicit minContentEmu 720000 caps A5 width margins to 2304000`() {
+        val margins = PageMargins(left = 2_700_000L, top = 2_700_000L, right = 2_700_000L, bottom = 2_700_000L)
+
+        val result = margins.clampedTo(PageSize.A5, minContentEmu = 720_000L)
+
+        assertWithMessage(
+            "A5 폭 축에 본문 하한 720,000 을 적용하면 (5,328,000-720,000)/2=2,304,000 으로 " +
+                "cap 되어야 한다 — 실제=$result"
+        )
+            .that(result)
+            .isEqualTo(PageMargins(left = 2_304_000L, top = 2_700_000L, right = 2_304_000L, bottom = 2_700_000L))
+    }
+
+    @Test
+    fun `clampedTo boundary pair sum equal to dimension minus minContentEmu is an asymmetric identity`() {
+        // 경계 판별 쌍 — 좌우가 다른 값이라 `>` 를 `>=` 로 오기하면 대칭 접힘(1,440,000/1,440,000)
+        // 으로 이동한다(P58 min-intervention 위반의 직접 관측).
+        val pageSize = PageSize(widthEmu = 3_600_000L, heightEmu = 10_692_000L)
+        val margins = PageMargins(left = 2_000_000L, top = 1_440_000L, right = 880_000L, bottom = 1_440_000L)
+
+        val result = margins.clampedTo(pageSize, minContentEmu = 720_000L)
+
+        assertWithMessage(
+            "합(2,880,000)이 정확히 dim-C(3,600,000-720,000=2,880,000)와 같으면 위반이 아니라 " +
+                "손대지 않은 비대칭 값 그대로여야 한다 — 실제=$result"
+        )
+            .that(result.left to result.right)
+            .isEqualTo(2_000_000L to 880_000L)
+    }
+
+    @Test
+    fun `clampedTo boundary pair plus one folds both sides symmetrically`() {
+        val pageSize = PageSize(widthEmu = 3_600_000L, heightEmu = 10_692_000L)
+        val margins = PageMargins(left = 2_000_000L, top = 1_440_000L, right = 880_001L, bottom = 1_440_000L)
+
+        val result = margins.clampedTo(pageSize, minContentEmu = 720_000L)
+
+        assertWithMessage(
+            "합(2,880,001)이 dim-C 를 1 넘으면 양면 모두 (3,600,000-720,000)/2=1,440,000 으로 " +
+                "접혀야 한다 — 실제=$result"
+        )
+            .that(result.left to result.right)
+            .isEqualTo(1_440_000L to 1_440_000L)
+    }
+
+    @Test
+    fun `clampedTo default minContentEmu is equivalent to an explicit 1L for a violating axis`() {
+        val pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)
+        val margins = PageMargins(left = 2_700_000L, top = 2_700_000L, right = 2_700_000L, bottom = 2_700_000L)
+
+        assertWithMessage("기본값 호출과 명시적 minContentEmu=1L 호출은 동치여야 한다(접기가 실제로 일어나는 케이스)")
+            .that(margins.clampedTo(pageSize))
+            .isEqualTo(margins.clampedTo(pageSize, minContentEmu = 1L))
+    }
+
+    @Test
+    fun `clampedTo rejects a minContentEmu below the I-P2 floor of one`() {
+        val pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            PageMargins.DEFAULT_40MM.clampedTo(pageSize, minContentEmu = 0L)
+        }
+    }
+
+    @Test
+    fun `clampedTo default C equal one strict-less boundary is an asymmetric identity`() {
+        val pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 20_000_000L)
+        val margins = PageMargins(left = 3_000_000L, top = 100_000L, right = 2_327_999L, bottom = 100_000L)
+
+        val result = margins.clampedTo(pageSize)
+
+        assertWithMessage(
+            "합(5,327,999)이 정확히 폭-1(C=1 기본값)과 같은 비대칭 조합은 항등이어야 한다 — " +
+                "실제=$result"
+        )
+            .that(result.left to result.right)
+            .isEqualTo(3_000_000L to 2_327_999L)
     }
 
     // ===== T3 — PageSettings.withPageSize =====

@@ -460,6 +460,29 @@ class LayoutTabPageSizeInputTest : BaseTest() {
     }
 
     /**
+     * P67 — `detectPageSizePreset` 의 `Long → Int` 좁힘이 손편집 초과 치수를 카탈로그와
+     * 우연히 일치시켜 CUSTOM 대신 다른 프리셋으로 오라벨할 수 있었다. `Int` 로 좁히면
+     * 하위 32비트가 A4 EMU 와 정확히 같아지는 값(A4 리터럴 + 2^32)으로 재현한다 — D15 가
+     * 이 범위 밖 로드를 계약 경로로 승격시켰으므로 이 좁힘은 잠복 결함이었다.
+     */
+    @Test
+    fun `T33 an int-overflowing width that would wrap to the A4 literal is still detected as CUSTOM`() {
+        val overflowWidth = 7_560_000L + 4_294_967_296L // toInt() 좁힘 시 A4 폭과 wrap-일치
+        val overflowHeight = 10_692_000L + 4_294_967_296L // toInt() 좁힘 시 A4 높이와 wrap-일치
+        hostLayoutTab(
+            PageSettings(pageSize = PageSize(widthEmu = overflowWidth, heightEmu = overflowHeight))
+        ) {}
+
+        assertWithMessage(
+            "Int 좁힘 시 A4 EMU 와 우연히 일치하는 초과 치수(폭=$overflowWidth)가 CUSTOM 이 " +
+                "아니라 다른 프리셋으로 오라벨됐다 — 실제 앵커=" +
+                "\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\""
+        )
+            .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
+            .isEqualTo("사용자 정의")
+    }
+
+    /**
      * `MmTextField` 의 입력 필터(`LayoutTab.kt` `onValueChange` 정규식)가 "abc" 를 애초에
      * 거부해 `widthText` 상태가 전혀 바뀌지 않는다 — blur 시 표시 텍스트가 committed 값의
      * 표시 문자열과 그대로 같아 P28 무편집 gate 가 `parseMmToEmu` 호출 전에 되돌아간다.

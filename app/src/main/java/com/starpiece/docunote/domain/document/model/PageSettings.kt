@@ -239,27 +239,40 @@ data class PageMargins(
 ) {
 
     /**
-     * 4면 일괄 clamp — [pageSize] 대비 I-P2(strict less) 를 만족하도록 축별로 절사한다.
+     * 4면 일괄 clamp — [pageSize] 대비 본문(콘텐츠 영역)이 [minContentEmu] 이상 남도록
+     * 축별로 절사한다.
      *
-     * 축별로 합이 치수 이상일 때만 그 축 양면을 `(치수 - 1) / 2` 로 cap 한다. 비위반 축은
-     * 항등(min-intervention) — 위반이 없는 조합에 대해 기존 유효 값을 절사하지 않는다. cap
-     * 후 합은 `2 * floor((치수 - 1) / 2) <= 치수 - 1 < 치수` 이므로(Long 나눗셈은 floor 라
-     * `치수 - 1` 이 홀수면 합이 `치수 - 2` 가 된다 — 등식이 아니라 부등식이다) I-P2 충족이
-     * 산식만으로 증명된다. 이미 clamp 된 값에 대해서는 항등이므로, 상류에 다른 방어가
-     * 있어도 무해하다.
+     * 기본값([I_P2_MIN_CONTENT_EMU], `1`)은 I-P2(strict less)가 요구하는 최소치이며, 이
+     * 기본값에서는 아래 산식이 "합이 치수 이상이면 `(치수-1)/2`" 산식과 정수 동치다 —
+     * [PageSettings.fromWire](로드)·[PageSettings.withPageSize](전치·프리셋 적용) 두
+     * 경로는 이 기본값만 쓴다. 본문을 더 크게 요구하는 제품 정책값은 UI 발행 경계
+     * (Presentation)의 것이며 이 함수는 그 값을 모른다 — 파라미터로만 받는다.
+     *
+     * 축별로 합이 `pageSize` 치수에서 [minContentEmu] 를 뺀 값을 넘을 때만 그 축 양면을
+     * `(치수 - minContentEmu) / 2` 로 cap 한다(음수면 0 으로 수렴 — 총함수 유지). 비위반
+     * 축은 항등(min-intervention) — 위반이 없는 조합에 대해 기존 유효 값을 절사하지 않는다.
+     * cap 후 합은 `2 * floor((치수 - minContentEmu) / 2) <= 치수 - minContentEmu` 이므로
+     * 본문이 [minContentEmu] 이상 남는다는 것이 산식만으로 증명된다. 이미 clamp 된 값에
+     * 대해서는 항등이므로, 상류에 다른 방어가 있어도 무해하다.
      *
      * clamp 기준은 인자로 받은 실효 치수다 — [PageSettings.withPageSize] · 프리셋 적용 ·
      * [PageSettings.fromWire] 마이그레이션이 전부 본 함수를 경유한다.
+     *
+     * @param minContentEmu 본문 하한(EMU). [I_P2_MIN_CONTENT_EMU] 미만이면
+     *   [IllegalArgumentException] — I-P2 자체가 깨지는 값은 받지 않는다.
      */
-    fun clampedTo(pageSize: PageSize): PageMargins {
-        val (clampedLeft, clampedRight) = if (left + right >= pageSize.widthEmu) {
-            val cap = (pageSize.widthEmu - 1) / 2
+    fun clampedTo(pageSize: PageSize, minContentEmu: Long = I_P2_MIN_CONTENT_EMU): PageMargins {
+        require(minContentEmu >= I_P2_MIN_CONTENT_EMU) {
+            "minContentEmu must be at least $I_P2_MIN_CONTENT_EMU (I-P2 strict less)"
+        }
+        val (clampedLeft, clampedRight) = if (left + right > pageSize.widthEmu - minContentEmu) {
+            val cap = ((pageSize.widthEmu - minContentEmu) / 2).coerceAtLeast(0L)
             cap to cap
         } else {
             left to right
         }
-        val (clampedTop, clampedBottom) = if (top + bottom >= pageSize.heightEmu) {
-            val cap = (pageSize.heightEmu - 1) / 2
+        val (clampedTop, clampedBottom) = if (top + bottom > pageSize.heightEmu - minContentEmu) {
+            val cap = ((pageSize.heightEmu - minContentEmu) / 2).coerceAtLeast(0L)
             cap to cap
         } else {
             top to bottom
@@ -268,6 +281,14 @@ data class PageMargins(
     }
 
     companion object {
+        /**
+         * I-P2(strict less)가 요구하는 최소 본문 여유 — [clampedTo] 의 minContentEmu 기본값.
+         * 로드([PageSettings.fromWire])·전치([PageSettings.withPageSize]) 두 경로가 이
+         * 기본값만 쓴다 — 제품 정책값(본문 20mm 보장 등)은 Presentation UI 발행 경계가 이
+         * 파라미터로 주입한다.
+         */
+        const val I_P2_MIN_CONTENT_EMU: Long = 1L
+
         /**
          * 기본 여백 — 40mm 사방 (1,440,000 EMU).
          *

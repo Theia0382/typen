@@ -96,5 +96,20 @@ enum class MarginPreset(
                     preset.bottomEMU == bottom
             } ?: CUSTOM
         }
+
+        /**
+         * [fromMargins] 의 `Long` 오버로드 — `Int` 로 좁히지 않고 EMU 를 직접 비교한다.
+         * 좁힘 위험은 [com.starpiece.docunote.domain.layout.model.PageSizePreset
+         * .fromDimensions] 의 `Long` 오버로드와 동형이다.
+         */
+        fun fromMargins(left: Long, top: Long, right: Long, bottom: Long): MarginPreset {
+            return entries.firstOrNull { preset ->
+                preset != CUSTOM &&
+                    preset.leftEMU.toLong() == left &&
+                    preset.topEMU.toLong() == top &&
+                    preset.rightEMU.toLong() == right &&
+                    preset.bottomEMU.toLong() == bottom
+            } ?: CUSTOM
+        }
     }
 }

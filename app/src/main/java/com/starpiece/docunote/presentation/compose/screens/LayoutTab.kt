@@ -118,6 +118,10 @@ fun LayoutTab(
     onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // 발행 정규화 단일 관문 — 이 함수 하나만 onPageSettingsChanged 를 직접 호출한다.
+    // 아래 6 발행 지점은 전부 이 함수를 거친다(editor Spec §26.4, T21 구조 pin).
+    fun publish(settings: PageSettings) = onPageSettingsChanged(settings.withContentFloor())
+
     Column(
         modifier = modifier
             .padding(ToolbarDimens.PanelContentPadding)
@@ -145,7 +149,7 @@ fun LayoutTab(
                 // 동형. CUSTOM 은 값 공간에 대응점이 없어 dispatch 경로에 진입하지 않는다.
                 onPageSizePresetSelected(preset)
                 if (preset != PageSizePreset.CUSTOM) {
-                    onPageSettingsChanged(currentPageSettings.applyPagePreset(preset))
+                    publish(currentPageSettings.applyPagePreset(preset))
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -156,7 +160,7 @@ fun LayoutTab(
             PageSizeInputFields(
                 currentPageSettings = currentPageSettings,
                 onPageSizeChanged = { newPageSize ->
-                    onPageSettingsChanged(currentPageSettings.withPageSize(newPageSize))
+                    publish(currentPageSettings.withPageSize(newPageSize))
                 },
                 onFocusClaimChanged = onFocusClaimChanged
             )
@@ -185,7 +189,7 @@ fun LayoutTab(
                 SegmentedButton(
                     selected = !isWide,
                     onClick = {
-                        onPageSettingsChanged(
+                        publish(
                             if (isWide) {
                                 currentPageSettings.withPageSize(currentPageSettings.pageSize.transposed())
                             } else {
@@ -201,7 +205,7 @@ fun LayoutTab(
                 SegmentedButton(
                     selected = isWide,
                     onClick = {
-                        onPageSettingsChanged(
+                        publish(
                             if (!isWide) {
                                 currentPageSettings.withPageSize(currentPageSettings.pageSize.transposed())
                             } else {
@@ -241,7 +245,7 @@ fun LayoutTab(
                 // effectiveMarginPreset 이 CUSTOM 이 되어 사용자 정의 입력 필드가 열린다.
                 onMarginPresetSelected(preset)
                 if (preset != MarginPreset.CUSTOM) {
-                    onPageSettingsChanged(currentPageSettings.applyMarginPreset(preset))
+                    publish(currentPageSettings.applyMarginPreset(preset))
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -254,9 +258,10 @@ fun LayoutTab(
                 onMarginsChanged = { leftEmu, topEmu, rightEmu, bottomEmu ->
                     // D3 공통 헬퍼 — 편집 면 clamp(ⓐ, MarginInputFields 내부)를 거친 값이라도
                     // copy 직전 여기서 다시 4면 전체를 PageMargins.clampedTo 로 통과시킨다
-                    // (잔여 그물, 이미 clamp 된 값에는 항등). 이 관문이 PageSettings.copy 로
-                    // margins 를 바꾸는 지점의 최종 방어선이다.
-                    onPageSettingsChanged(
+                    // (잔여 그물, 이미 clamp 된 값에는 항등). 이 관문은 PageSettings.copy 로
+                    // margins 를 바꾸는 지점의 I-P2 잔여 그물이다 — 본문 20mm 하한 보장은
+                    // publish 의 withContentFloor 발행 정규화가 진다.
+                    publish(
                         currentPageSettings.copy(
                             margins = PageMargins(
                                 left = leftEmu,
@@ -278,29 +283,31 @@ fun LayoutTab(
 /**
  * [PageSettings] 의 [PageSize] 를 [PageSizePreset] 으로 자동 감지.
  *
- * 일치하지 않으면 [PageSizePreset.CUSTOM] 반환.
+ * 일치하지 않으면 [PageSizePreset.CUSTOM] 반환. [PageSizePreset.fromDimensions] 의 `Long`
+ * 오버로드를 쓴다 — `Int` 로 좁히면 [Int.MAX_VALUE] 를 넘는 손편집 치수(D15 로드 경로에서
+ * 도달)가 wrap 되어 카탈로그와 우연히 일치할 때 CUSTOM 이 아닌 다른 프리셋으로 오라벨될
+ * 수 있다.
  */
 private fun detectPageSizePreset(settings: PageSettings): PageSizePreset {
-    val width = settings.pageSize.widthEmu.toInt()
-    val height = settings.pageSize.heightEmu.toInt()
-    return PageSizePreset.fromDimensions(width, height)
+    return PageSizePreset.fromDimensions(settings.pageSize.widthEmu, settings.pageSize.heightEmu)
 }
 
 /**
  * [PageMargins] 를 [MarginPreset] 으로 자동 감지.
  *
- * 일치하지 않으면 [MarginPreset.CUSTOM] 반환.
+ * 일치하지 않으면 [MarginPreset.CUSTOM] 반환. [MarginPreset.fromMargins] 의 `Long`
+ * 오버로드를 쓴다 — 좁힘 위험은 [detectPageSizePreset] 과 동형이다.
  *
  * `internal` 가시성 — 이 파일의 파생 판정 표시뿐 아니라, Presentation 화면 결선 계층의
- * 명시 상태 seed 산식도 동일 함수를 경유해야 한다(DRY — EMU 정수를 좁혀 비교하는 산식이
- * 두 곳에 복제되지 않게 한다).
+ * 명시 상태 seed 산식도 동일 함수를 경유해야 한다(DRY — EMU 를 비교하는 산식이 두 곳에
+ * 복제되지 않게 한다).
  */
 internal fun detectMarginPreset(margins: PageMargins): MarginPreset {
     return MarginPreset.fromMargins(
-        left = margins.left.toInt(),
-        top = margins.top.toInt(),
-        right = margins.right.toInt(),
-        bottom = margins.bottom.toInt()
+        left = margins.left,
+        top = margins.top,
+        right = margins.right,
+        bottom = margins.bottom
     )
 }
 
@@ -362,6 +369,15 @@ internal fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings 
     )
     return copy(margins = newMargins.clampedTo(pageSize))
 }
+
+/**
+ * UI 발행 정규화 — 여백을 현재 치수 대비 본문 `min(20mm, 치수)` 하한으로 접는다(치수가
+ * 20mm 미만인 축은 여백이 0 으로 수렴한다). [LayoutTab] 의 모든 [PageSettings] 발행이
+ * 이 함수를 지난다(editor Spec §26.4) — 도메인 [PageMargins.clampedTo] 는 그 값을 모르는
+ * 파라미터일 뿐이며, 20mm 라는 제품 수치의 소유자는 이 파일이다.
+ */
+internal fun PageSettings.withContentFloor(): PageSettings =
+    copy(margins = margins.clampedTo(pageSize, minContentEmu = MIN_CONTENT_EXTENT_EMU))
 
 // ===== 하위 Composable =====
 
@@ -514,7 +530,8 @@ private fun MarginPresetDropdown(
  *
  * @param onMarginsChanged 4면 mm 커밋 값을 EMU 로 상향하는 콜백. 전달값은 이미 편집 면
  *   clamp([clampSingleMarginEmu], ⓐ)를 거친 값이며, 호출부(copy 직전)의
- *   [PageMargins.clampedTo] 가 최종 관문이다 — 본 콜백은 두 단계 사이의 중간 계약이다.
+ *   [PageMargins.clampedTo] 는 I-P2 잔여 그물이다(본문 20mm 하한 보장은 발행 정규화
+ *   `LayoutTab.withContentFloor` 가 진다) — 본 콜백은 두 단계 사이의 중간 계약이다.
  * @param onFocusClaimChanged 4면 필드 공유 — 어느 필드든 focus 획득/상실(또는 dispose)마다
  *   발화하는 편집형 양보(claim) 신호. [LayoutTab] 로 그대로 상향한다.
  */
@@ -563,6 +580,9 @@ private fun MarginInputFields(
                 onCommit = {
                     // ⓐ 편집 면(상단)만 clamp — 반대 면(하단)은 건드리지 않는다(min-intervention).
                     val base = committedMargins.value
+                    // P60 무편집 gate — 용지 mm 필드와 동형(R47). mount 시 무조건 1회
+                    // 보고되는 focus 이벤트가 여백 4면에서 조용한 축소를 발행하지 않게 한다.
+                    if (topText == formatMm(emuToMm(base.top))) return@MmTextField
                     val emu = clampSingleMarginEmu(
                         valueEmu = resolveCommittedEmu(parseMmToEmu(topText, base.top), base.top),
                         oppositeEmu = base.bottom,
@@ -581,6 +601,7 @@ private fun MarginInputFields(
                 onValueChange = { bottomText = it },
                 onCommit = {
                     val base = committedMargins.value
+                    if (bottomText == formatMm(emuToMm(base.bottom))) return@MmTextField
                     val emu = clampSingleMarginEmu(
                         valueEmu = resolveCommittedEmu(parseMmToEmu(bottomText, base.bottom), base.bottom),
                         oppositeEmu = base.top,
@@ -604,6 +625,7 @@ private fun MarginInputFields(
                 onValueChange = { leftText = it },
                 onCommit = {
                     val base = committedMargins.value
+                    if (leftText == formatMm(emuToMm(base.left))) return@MmTextField
                     val emu = clampSingleMarginEmu(
                         valueEmu = resolveCommittedEmu(parseMmToEmu(leftText, base.left), base.left),
                         oppositeEmu = base.right,
@@ -622,6 +644,7 @@ private fun MarginInputFields(
                 onValueChange = { rightText = it },
                 onCommit = {
                     val base = committedMargins.value
+                    if (rightText == formatMm(emuToMm(base.right))) return@MmTextField
                     val emu = clampSingleMarginEmu(
                         valueEmu = resolveCommittedEmu(parseMmToEmu(rightText, base.right), base.right),
                         oppositeEmu = base.left,
@@ -650,11 +673,11 @@ private fun MarginInputFields(
  * # P28 무편집 gate
  *
  * Compose `onFocusChanged` 는 최초 attach 시 FocusState 를 무조건 1회 보고해 필드 수만큼
- * 무변경 commit 이 발화한다. 여백 축은 값이 같아 ViewModel 무변동 guard 가 흡수하지만, 용지
- * 축에서는 **범위 밖 문서(손편집 `.dnote`)를 사용자 조작 없이 축소**시키는 경로가 된다.
- * 따라서 `onCommit` 은 "표시 텍스트가 committed 값의 표시 문자열과 같으면 no-op" 으로
- * 시작한다 — commit 트리거는 여전히 blur 단독이며, 이 gate 는 트리거가 아니라 발행 여부를
- * 정한다.
+ * 무변경 commit 이 발화한다. **여백 4면도 같은 gate 를 둔다**(`MarginInputFields`, P60,
+ * R47) — 본문 20mm 보장 정규화가 얹힌 뒤로는 여백 축도 "값이 같아 무해" 가 성립하지 않는다
+ * (범위 밖 문서에서 조작 0회로 여백이 접힐 수 있다). 따라서 `onCommit` 은 "표시 텍스트가
+ * committed 값의 표시 문자열과 같으면 no-op" 으로 시작한다 — commit 트리거는 여전히 blur
+ * 단독이며, 이 gate 는 트리거가 아니라 발행 여부를 정한다.
  *
  * @param onPageSizeChanged 폭·높이 mm 커밋 값을 [PageSize] 로 상향하는 콜백. 전달값은 이미
  *   [clampPageDimensionEmu] 범위 clamp 를 거친 값이다 — [LayoutTab] 의
@@ -799,31 +822,25 @@ private const val MIN_MARGIN_EMU: Long = 0L
 private val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
 
 /**
- * 용지 폭·높이 mm 필드 입력 하한 — PDF 1pt([CoordinateSystem.EMU_PER_PT]) 미만은
- * `PdfDocument.PageInfo.Builder` 가 요구하는 양수 폭·높이를 만족하지 못하므로, 표시
- * 정밀도(0.1mm 단위)에서 정확히 왕복되는 최소 정수 mm 로 올림한다. 새 리터럴 없이 기존
- * SSoT([CoordinateSystem.EMU_PER_PT])에서 유도한다(P29).
- *
- * `36,000 EMU (1mm)` — `ceil(12,700 / 36,000) = 1` → `1mm`.
+ * 용지 폭·높이 mm 필드 입력 하한 — 제품 실용 범위 50mm(editor Spec §26.4). 가장 좁은 여백
+ * 프리셋(NARROW, 12.7mm 사방)에서도 본문 24.6mm 가 남아 12pt 한 줄 열 글자를 확보한다.
+ * 기술 봉투([CoordinateSystem.EMU_PER_PT] 이상)임은 `LayoutTabMarginClampTest` 가 봉인
+ * 단언으로 고정한다.
  */
-internal val MIN_PAGE_DIMENSION_EMU: Long = run {
-    val emuPerPt = CoordinateSystem.EMU_PER_PT.toLong()
-    val minMm = (emuPerPt + EMU_PER_MM_LONG - 1) / EMU_PER_MM_LONG // ceil(emuPerPt / EMU_PER_MM)
-    minMm * EMU_PER_MM_LONG
-}
+internal val MIN_PAGE_DIMENSION_EMU: Long = 50L * EMU_PER_MM_LONG // 1,800,000
 
 /**
- * 용지 폭·높이 mm 필드 입력 상한 — [CoordinateValidator.MAX_EMU_COORDINATE] 를 넘지 않도록
- * 정수 mm 로 내림한다. 페이지 치수가 이 값 안이면 "페이지 안 모든 좌표 ≤ 상한" 이
- * 자명해진다(`PositionCalculatorImpl.documentToScreenPixel` 의 DEBUG 검증 전제). 새 리터럴
- * 없이 기존 SSoT([CoordinateValidator.MAX_EMU_COORDINATE])에서 유도한다(P29).
- *
- * `99,972,000 EMU (2,777mm)` — `floor(100,000,000 / 36,000) = 2,777` → `2,777mm`.
+ * 용지 폭·높이 mm 필드 입력 상한 — 제품 실용 범위 1,189mm(A0 긴 변). 기술 봉투
+ * ([CoordinateValidator.MAX_EMU_COORDINATE] 이하)임은 `LayoutTabMarginClampTest` 가 봉인
+ * 단언으로 고정한다.
  */
-internal val MAX_PAGE_DIMENSION_EMU: Long = run {
-    val maxMm = CoordinateValidator.MAX_EMU_COORDINATE / EMU_PER_MM_LONG // floor (양수 나눗셈)
-    maxMm * EMU_PER_MM_LONG
-}
+internal val MAX_PAGE_DIMENSION_EMU: Long = 1_189L * EMU_PER_MM_LONG // 42,804,000
+
+/**
+ * 여백 접기의 본문 하한 — 가로·세로 각각 20mm(editor Spec §26.4). [PageMargins.clampedTo]
+ * 의 minContentEmu 로 주입되는 유일한 제품 수치이며, 이 값의 소유자는 이 파일 하나다.
+ */
+internal val MIN_CONTENT_EXTENT_EMU: Long = 20L * EMU_PER_MM_LONG // 720,000
 
 private fun emuToMm(emu: Long): Float = emu.toFloat() / EMU_PER_MM_LONG.toFloat()
 
@@ -883,18 +900,19 @@ internal fun resolveCommittedEmu(parsedEmu: Long, currentEmu: Long): Long =
     if (abs(parsedEmu - currentEmu) <= 1L) currentEmu else parsedEmu
 
 /**
- * (i) 단일 면 편집용 보조 clamp — I-P2(합 < 치수, strict less) 를 편집 면의 상한으로 환산.
+ * (i) 단일 면 편집용 보조 clamp — 본문 하한([MIN_CONTENT_EXTENT_EMU], 20mm)을 편집 면의
+ * 상한으로 환산한다.
  *
- * 반환 = `valueEmu.coerceIn(0, min(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - 1))`.
- * 정상 경로에서 상한은 항상 비음수다 — 호출 시점의 [PageSettings] 는 이미 I-P2 를 만족하므로
- * `oppositeEmu < pageDimensionEmu` 이고, 따라서 `pageDimensionEmu - oppositeEmu - 1 >= 0`
- * 이 성립한다. 다만 본 함수는 `internal` 이라 모듈 안 어디서든 계약 밖 인자로 호출될 수 있고
- * [PageMargins]/[PageSize] 는 init 검증이 없으므로, 상한을 하한 미만으로 떨어뜨리지 않도록
- * `coerceAtLeast(MIN_MARGIN_EMU)` 로 total 화한다 — 방어층 자신이
- * `coerceIn(empty range)` 로 크래시하는 경로를 남기지 않는다(계약 밖 입력은 0 으로 수렴).
+ * 반환 = `valueEmu.coerceIn(0, min(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu -
+ * MIN_CONTENT_EXTENT_EMU))`. 치수가 본문 하한에 못 미치거나(로드 문서에서만 도달) 반대
+ * 면이 이미 상한 후보를 음수로 만드는 계약 밖 입력에서는 `coerceAtLeast(MIN_MARGIN_EMU)`
+ * 로 total 화해 0 으로 수렴한다 — 방어층 자신이 `coerceIn(empty range)` 로 크래시하는
+ * 경로를 남기지 않는다.
  *
- * 방어의 최종 책임자는 [PageMargins.clampedTo] 다 — 본 함수는 "편집한 면만 조정된다" 는
- * UX 상의 놀람 최소화 목적으로 그 상류(mm commit 지점)에만 얹힌다.
+ * 이 clamp 의 목적은 "편집한 면만 조정된다" 는 UX 상의 놀람 최소화(min-intervention)다 —
+ * 본문 20mm 하한 보장의 최종 책임자는 발행 정규화(`LayoutTab.withContentFloor`)를 경유하는
+ * [PageMargins.clampedTo] 이고, 본 함수는 그 상류(mm commit 지점)에만 얹힌 편집 면 전용
+ * 보조선이다.
  *
  * @param valueEmu 편집 중인 면의 커밋 후보값 (EMU)
  * @param oppositeEmu 같은 축 반대 면의 현재값 (EMU)
@@ -902,7 +920,7 @@ internal fun resolveCommittedEmu(parsedEmu: Long, currentEmu: Long): Long =
  *   높이면 [PageSize.heightEmu])
  */
 internal fun clampSingleMarginEmu(valueEmu: Long, oppositeEmu: Long, pageDimensionEmu: Long): Long {
-    val upperBound = minOf(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - 1)
+    val upperBound = minOf(MAX_MARGIN_EMU, pageDimensionEmu - oppositeEmu - MIN_CONTENT_EXTENT_EMU)
         .coerceAtLeast(MIN_MARGIN_EMU)
     return valueEmu.coerceIn(MIN_MARGIN_EMU, upperBound)
 }

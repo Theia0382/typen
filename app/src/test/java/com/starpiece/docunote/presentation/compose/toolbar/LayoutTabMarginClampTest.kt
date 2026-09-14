@@ -333,4 +333,29 @@ class LayoutTabMarginClampTest {
             .that(MAX_PAGE_DIMENSION_EMU)
             .isAtMost(CoordinateValidator.MAX_EMU_COORDINATE)
     }
+
+    // ===== T13 (Stage 23 동반) — MIN_CONTENT_EXTENT_EMU 정합 =====
+
+    @Test
+    fun `MIN_CONTENT_EXTENT_EMU is the literal 720000`() {
+        assertWithMessage("본문 하한(20mm)은 720,000 EMU 여야 한다 — 실제=$MIN_CONTENT_EXTENT_EMU")
+            .that(MIN_CONTENT_EXTENT_EMU)
+            .isEqualTo(720_000L)
+    }
+
+    /**
+     * 사용자 하한 근거(50mm — NARROW 12.7mm 사방에도 본문 24.6mm 확보)의 실행형 — 본문
+     * 하한과 가장 좁은 여백 프리셋의 양면 합이 용지 하한을 넘지 않아야 한다.
+     */
+    @Test
+    fun `MIN_CONTENT_EXTENT_EMU plus twice the NARROW preset margin stays within MIN_PAGE_DIMENSION_EMU`() {
+        val bound = MIN_CONTENT_EXTENT_EMU + 2 * MarginPreset.NARROW.leftEMU.toLong()
+
+        assertWithMessage(
+            "본문 하한(720,000) + NARROW 프리셋 양면(2x457,200=914,400)=1,634,400 이 용지 " +
+                "하한(1,800,000) 을 넘어선다 — 실제=$bound"
+        )
+            .that(bound)
+            .isAtMost(MIN_PAGE_DIMENSION_EMU)
+    }
 }
