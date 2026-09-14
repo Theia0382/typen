@@ -115,11 +115,10 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         android.view.ViewConfiguration.getLongPressTimeout().toLong()
 
     /**
-     * G8-b′ — element 메뉴 신호(Popup)가 이미 성립한 상태라 `onRoot()` 가 `isRoot()` 노드를
-     * 2개(메인 콘텐츠 root + Popup root) 만나 모호해진다(E2E-D1 각주가 이미 기록한 Robolectric
-     * 특성 — Popup 은 별도 root 로 보고된다). 실측(`Failed to inject touch input` 진단 출력)상
-     * 메인 콘텐츠 root 만 면적이 viewport 전체(qualifiers 1280×1280)와 일치하므로, 그 root 의
-     * 안정적 `id` 로 골라 선택 모호성을 완전히 없앤다(부동소수 좌표 동치 비교 회피).
+     * G8-b′ — Popup 표출 중 `onRoot()` 가 다중 root 로 모호해지는 상황의 메인 콘텐츠 root
+     * 선택을 하네스에 위임한다.
+     *
+     * @see PageNavigationGuardHarness.mainContentRootNode
      */
     private fun ComposeTestRule.mainContentRootNode(): SemanticsNodeInteraction =
         PageNavigationGuardHarness.mainContentRootNode(this)

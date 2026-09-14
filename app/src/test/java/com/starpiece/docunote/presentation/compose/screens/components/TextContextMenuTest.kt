@@ -361,8 +361,8 @@ class TextContextMenuTest : BaseTest() {
 
     /**
      * TCM-12 — actions = [Cut, Copy, Paste, SelectAll, Delete] 전달 시 5항목 태그 노드가 각각
-     * 정확한 리터럴 라벨을 보유한다(editor Spec §24.4 항목 표 — Selection 갈래 5항목). 라벨 리터럴은 TCM-1/TCM-8 과
-     * 라벨 리터럴 사본을 두지 않기 위해 동형으로 이 케이스의 지역 값으로 둔다.
+     * 정확한 리터럴 라벨을 보유한다(editor Spec §24.4 항목 표 — Selection 갈래 5항목).
+     * 라벨 리터럴 사본을 두지 않기 위해 TCM-1/TCM-8 과 동형으로 이 케이스의 지역 값으로 둔다.
      */
     @Test
     fun `menu shows cut, copy, paste, select all, delete items with correct labels`() {
