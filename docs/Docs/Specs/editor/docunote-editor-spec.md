@@ -2858,7 +2858,7 @@ data class CursorPolicy(
 | [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) | 전체 선택의 범위 — 커서 표시 페이지(시각 페이지) 단위 한정과 텍스트 메뉴 편입 | §24.8(`SelectPageText`)·§9.4 Ctrl+A 행·§24.4 항목 표(전체 선택 편입)의 결정 근거 — 전체 선택의 대상을 문서 전체·흐름 전체가 아니라 **현재 시각 페이지**로 한정한다(사용자가 인지하는 유일한 단위). 대상 페이지 권위는 페이지 삭제와 같은 `EditorEngine.resolveDisplayPageId`(선택 인지 합성 — 해상 자체는 `LayoutEngine.resolveCaretPosition`), 인자 없는 단일 명령, 끝점은 문단 break 제외 정규형. Consequences 의 커서 소비자 수용 항("커서를 대상으로 삼는 다른 기능이 다음 장을 가리킨다")은 [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 가 부분 대체한다(그 외 Decision Outcome 항은 유효) |
 | [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §8.6 이 갱신하는 `PageSettings` 에 방향 축이 없고 페이지 크기 하나가 실효 치수로 남는 근거이자, §26.3 의 방향 파생·전치 토글 의미론의 결정 근거 — 방향은 저장 필드가 아니라 치수 대소에서 파생되며, 크기를 바꾸는 모든 경로가 여백 clamp 를 동반한 단일 관문을 지난다 |
 | [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §26.1·§26.2 의 승계·합치기 처분과 §26.6 페이지 패널 한계가 "페이지마다 설정이 다를 수 있다" 를 전제로 서술되는 근거 — 배치 규약 자체(세로 누적·좌측 정렬·초기 맞춤 기준)의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §21 이며 본 문서는 승계 축만 소유한다 |
-| [ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) | 임의 페이지 치수 입력 UI 노출 — 용지 사용자 정의 항목 열거와 의도 채널 수명 분리 | §26.4 전체(사용자 정의 항목 노출 · 폭·높이 2 필드 · 명시 의도 채널의 일회성 수명 · 입력 범위의 집행 경계)와 §26.3 의 방향 컨트롤 표출 조건의 결정 근거 — 여백 프리셋 의도 채널([ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속)·[ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed))과 소유 위치·수명이 갈리는 이유를 소유한다 |
+| [ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) | 임의 페이지 치수 입력 UI 노출 — 용지 사용자 정의 항목 열거와 의도 채널 수명 분리 | §26.4 전체(사용자 정의 항목 노출 · 폭·높이 2 필드 · 명시 의도 채널의 일회성 수명 · 입력 범위의 집행 경계)와 §26.3 의 방향 컨트롤 표출 조건의 결정 근거 — 여백 프리셋 의도 채널([ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속)·[ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed))과 소유 위치·수명이 갈리는 이유를 소유한다. Decision Outcome 5항의 범위 유도 근거는 [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) 이 부분 대체한다(집행 경계 원칙은 유효) |
 | [ADR-0092](/Docs/Decisions/ADR-0092-재동기트리거의버퍼모델tail정합정밀화) | 재동기 트리거의 버퍼↔모델 tail 정합 정밀화 — 문단 경계 횡단 판정의 대체 | §25.2(재동기 무장 원천)·§25.3(버퍼↔모델 tail 정합 재동기, `I-EE5`)·§22(재동기 용어)의 결정 근거 — 재동기 트리거를 "자기 dispatch 가 문단 경계를 넘었는가" 에서 "자기 dispatch 뒤 모델 커서 직전 텍스트가 버퍼(창 정규화)의 접미가 아니게 됐는가" 로 전면 치환한다. 페이지 전체 대체 뒤 첫 조합이 불필요하게 끊기던 결함과 같은 문단 안 stale 이 새지 않던 결함을 한 규칙으로 함께 덮는다 |
 | [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) | 파괴적 페이지 명령의 대상 권위 — 선택 인지 표시 페이지로의 통일 | §8.5("삭제와의 대상 해상 비대칭")·§8.7 도입·§8.7.1(대상 해상)·§8.7.7(삭제 확인 게이트)·§11.2(`isCurrentPageContentEmpty`)의 결정 근거 — 페이지 삭제와 그 확인 게이팅의 대상 권위를 커서에서 **선택 인지 표시 페이지**(`EditorEngine.resolveDisplayPageId` — collapsed 면 커서, 아니면 선택 시작점)로 통일한다. 전체 선택 뒤 페이지 삭제가 선택한 장이 아니라 커서가 놓인 다음 장을 지우던 어긋남을 없앤다. Consequences 의 접힘 뒤 경계 잔류 수용 항은 [ADR-0097](/Docs/Decisions/ADR-0097-선택소거착지의Document순서시작점규약) 가 부분 대체한다 |
 | [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) | 선택 대체 뒤 되돌리기 사슬의 후방 흡수 허용 — 전방 차단 한정 | §4.1.4(선택 대체 chain 절단)·§10.1(`push` 두 축)·§10.2.2(debounce 알고리즘·`chainable`)·§10.2.3(group barrier-after)의 결정 근거 — 선택 대체 dispatch 의 전방 차단(barrier-before)은 유지하되 후방(barrier-after)은 본 동작이 `InsertText`/`InsertParagraphBreak` 일 때만 풀어, 대체 직후 이어 치는 타이핑이 같은 되돌리기 항목으로 흡수되게 한다 |
@@ -2867,6 +2867,7 @@ data class CursorPolicy(
 | [ADR-0097](/Docs/Decisions/ADR-0097-선택소거착지의Document순서시작점규약) | 선택 소거 착지의 Document 순서 시작점 규약 — 파괴 대상 기준점과의 통일 | §11.1(`CollapseSelection` 명령)·§24.5(소거 트리거 — collapse 착지)·§8.7.1(대상 해상)의 결정 근거 — `CollapseSelection` 의 착지를 현재 cursor 대신 selection 의 **Document 순서 시작점**(`PageTextSelection.anchorPoint` — 페이지 삭제·전체 선택과 같은 기준점)으로 전환해, 툴바 탭 전환 등 chrome 발 collapse 뒤에도 선택 인지 표시 페이지가 접기 전후로 불변임을 보장한다. ADR-0093 Consequences 의 접힘 뒤 경계 잔류 수용 항을 tap 으로 경계에 놓인 캐럿 한정으로 축소한다. 미해상 tap 의 부수 접힘(§24.5 "여백 tap" ②)도 같은 착지 규약을 따른다 |
 | [ADR-0098](/Docs/Decisions/ADR-0098-페이지삭제확인문면의대상번호표기) | 페이지 삭제 확인 문면의 대상 번호 표기 — 권위 통일의 보완재 | §8.7.7(삭제 확인 게이트)·§11.2(`deleteTargetPageNumber`)·§7.2(`Document.pageNumberOf`)의 결정 근거 — 확인 다이얼로그가 대상 페이지의 1-based 평탄 번호(EphemeralPage 포함, 페이지 패널과 같은 순번)를 밝히도록 하여 ADR-0093 의 대상 권위 통일을 사용자에게도 검증 가능하게 한다. 해상 실패는 번호 없는 문면으로 낙하한다 |
 | [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) | 미해상 tap 접기 착지의 추종 마크 제외 — 포인터 배치 정의역의 "찍은 지점에 놓은 커서" 한정 | §24.5 "여백 tap" ② 의 착지가 포인터 배치가 아님을 판별하는 신호원(미해상 `NoOp` 술어 — §24.5 코드 대응)의 근거. 추종 분류 자체는 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §20.1 이 소유한다 |
+| [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) | 용지 치수와 여백의 제품 실용 범위 채택 — 본문 20 mm 양축 보장과 UI 강제 / 모델 무강제 비대칭 | §26.4 의 입력 범위 수치 · 본문 20 mm 양축 보장 · UI 강제와 모델 무강제의 비대칭과, §26.7 의 도달 경로 축소의 결정 근거 — [ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) 의 Decision Outcome 5항 중 범위 유도 근거만 부분 대체하고, [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 강제 1줄 계약은 대체하지 않는다 (§26.7 — 도달 경로 축소) |
 
 ---
 
@@ -3716,7 +3717,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 ### 26.3 방향 컨트롤 — 전치의 표면 [계약]
 
-방향(세로 / 가로)은 `PageSettings` 의 필드가 아니라 실효 치수의 대소에서 파생된다 ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10). LAYOUT 탭의 방향 세그먼트는 그 파생값을 선택 상태로 표시하고, 전환은 **실효 치수의 전치**를 발행한다 — "가로" 는 현재 치수가 wide 가 아닐 때, "세로" 는 wide 일 때 각각 전치한 `pageSize` 를 `PageSettings.withPageSize` 단일 관문([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10)으로 넘긴다. 이미 그 방향인 세그먼트를 누르면 전치가 항등이라 값이 그대로이므로 §8.6 의 호출자 무변동 차단에 걸려 dispatch 되지 않는다.
+방향(세로 / 가로)은 `PageSettings` 의 필드가 아니라 실효 치수의 대소에서 파생된다 ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10). LAYOUT 탭의 방향 세그먼트는 그 파생값을 선택 상태로 표시하고, 전환은 **실효 치수의 전치**를 발행한다 — "가로" 는 현재 치수가 wide 가 아닐 때, "세로" 는 wide 일 때 각각 전치한 `pageSize` 를 `PageSettings.withPageSize` 단일 관문([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10)으로 넘긴다. 이미 그 방향인 세그먼트를 눌러도 전치는 항등이므로 치수는 바뀌지 않는다 — 발행 값이 현재 설정과 같으면 §8.6 의 호출자 무변동 차단에 걸려 dispatch 되지 않는다. 다만 이 재클릭도 발행 경로여서 여백 접기 (§26.4) 를 지나므로, 본문 하한 밖 여백을 가진 페이지에서는 치수가 아니라 여백이 바뀐 값이 발행된다.
 
 방향 세그먼트는 **용지 표시가 프리셋일 때만 존재한다**. 정사각을 포함한 비프리셋 임의 치수에서는 세그먼트가 렌더되지 않고, 방향은 폭 · 높이 두 필드가 직접 표현한다 (두 값을 맞바꾸는 것이 방향 반전이다).
 
@@ -3728,15 +3729,16 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 용지 드롭다운은 사용자 정의를 포함한 항목 전부를 노출한다. 사용자 정의가 표시 중이면 방향 세그먼트 대신 **폭 · 높이 mm 2 필드**가 표출되며, 이 필드는 사용자 정의 여백의 mm 필드와 같은 컴포저블 · 같은 편집 규약을 쓴다 (정수 mm 표시 왕복 · 입력 필터 · 완료 액션은 focus 해제).
 
-- **commit 트리거는 blur 단독**이다. 표시 텍스트가 커밋된 값의 표시 문자열과 같으면 (무편집 blur · 마운트 시점의 focus 보고) 아무것도 발행하지 않는다.
+- **commit 트리거는 blur 단독**이다. 표시 텍스트가 커밋된 값의 표시 문자열과 같으면 (무편집 blur · 마운트 시점의 focus 보고) 아무것도 발행하지 않는다. 이 규약은 폭 · 높이 2 필드와 사용자 정의 여백의 4 면 mm 필드에 같이 적용된다.
 - **치수 변경은 단일 관문을 지난다** — 새 `pageSize` 와 그 치수 기준으로 clamp 된 `margins` 가 함께 산출되므로 여백이 페이지를 넘는 인스턴스가 만들어지지 않고 (여백 불변식 `I-P2` — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2), 여백 mm 필드의 상한도 다음 렌더에서 새 치수 기준으로 재계산된다.
 - **명시 선택의 수명은 일회성이다** — 사용자 정의를 고른 의도는 **같은 페이지에서 다음 `pageSize` 변화까지만** 유효하다. 값이 커밋되거나 (되돌리기 · 프리셋 적용으로 치수가 바뀌어도 같다) 커서가 다른 페이지로 옮겨가면 표시는 파생 판정으로 돌아간다. 여백 프리셋의 명시 의도가 값 일치와 무관하게 지속되는 것과 다른 수명이며, 두 채널이 갈리는 근거는 §17 의 ADR 행이 소유한다.
 - **파생 복귀**: 입력 값이 프리셋 치수와 일치하면 (전치도 일치로 본다) 앵커는 그 프리셋 라벨로 돌아가고 2 필드는 닫히며 방향 세그먼트가 복귀한다. 편집 도중의 중간 상태가 우연히 일치해도 같다 — 이어서 고치려면 사용자 정의를 한 번 더 고른다.
 - **프리셋 선택은 임의 치수를 덮는다** — 정사각을 포함한 현재 치수가 카탈로그 치수로 대체된다. 복구 경로는 사용자 정의 재선택 + 2 필드 재입력이며, 사용자 정의가 목록에 있으므로 드롭다운을 여는 빈도 자체는 늘어난다.
 - **프리셋 라벨의 mm 표기는 카탈로그 치수다** — 실효 297 × 210 mm 인 페이지도 앵커는 "A4 (210 x 297 mm)" 로 표시하며, 실효 방향은 세그먼트의 선택 상태가 말한다.
-- **입력 범위 `[1 mm, 2,777 mm]` 는 UI 입력 상한이고 로드 경로는 강제하지 않는다** — 범위 밖 치수를 가진 문서는 정규화 없이 그대로 열려 사용자 정의 + 실치수로 표시되고, 그 필드를 실제로 편집하는 순간에만 범위로 clamp 된다.
+- **입력 범위 `[50 mm, 1,189 mm]` 는 UI 입력 상한이고 로드 경로는 강제하지 않는다** — 범위 밖 치수를 가진 문서는 정규화 없이 그대로 열려 사용자 정의 + 실치수로 표시되고, 그 필드를 실제로 편집하는 순간에만 범위로 clamp 된다. 정사각을 포함한 임의 형상은 범위 안에서 자유롭다.
+- **여백은 본문을 가로 · 세로 각각 20 mm 이상 남기도록 접힌다** — 페이지 설정 UI 가 발행하는 모든 값 (용지 프리셋 · 폭 · 높이 2 필드 · 방향 전치 · 여백 프리셋 · 여백 4 면) 이 이 조건을 만족한다. 편집한 면이 먼저 흡수하고 (반대 면은 움직이지 않는다), 그래도 넘는 축은 양면을 같은 값으로 접는다. 여백 절대 상한 100 mm 는 병존한다. 치수가 20 mm 에 못 미치는 축 (로드로만 도달) 에서는 그 축 여백이 0 으로 수렴하며, 치수는 여백 편집으로 바뀌지 않는다. **이 보장은 UI 발행 경계의 것이다** — 모델과 로드 경로는 여백 합 < 치수 (`I-P2`) 만 요구하므로 범위 밖 치수 · 본문 20 mm 미만인 문서도 그대로 열려 실치수 · 실여백으로 표시되고, 그 값을 편집하는 순간에만 접힌다. 편집 없는 focus 이탈은 commit 트리거 규약대로 아무것도 발행하지 않아 접기도 일어나지 않는 반면, **이미 선택된 방향 세그먼트를 다시 누르는 조작은 값이 같더라도 발행 경로**여서 이 접기가 적용된다 (§26.3).
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeInputFields` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MmTextField` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageSizePreset.kt:PageSizePreset` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:withPageSize` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeInputFields` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MmTextField` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:withContentFloor` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MIN_CONTENT_EXTENT_EMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageSizePreset.kt:PageSizePreset` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:withPageSize` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:clampedTo` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
 
 ### 26.5 페이지 밖으로 나간 element [계약]
 
@@ -3750,7 +3752,7 @@ Editor 좌측 페이지 패널은 페이지별 용지 · 방향을 반영하지 
 
 ### 26.7 퇴화 구성의 위임 [위임]
 
-콘텐츠 높이가 첫 줄 높이보다 작은 퇴화 구성의 레이아웃 거동(강제 1 줄 배치와 그 페이지 수 귀결)은 [LayoutEngine Spec §3.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 가 소유한다. 페이지 설정 UI 는 이 구성을 상류에서 차단하지 않는다 — 용지 치수 하한 · 여백 · 폰트 크기 어느 축으로도 도달할 수 있다.
+콘텐츠 높이가 첫 줄 높이보다 작은 퇴화 구성의 레이아웃 거동(강제 1 줄 배치와 그 페이지 수 귀결)은 [LayoutEngine Spec §3.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 가 소유한다. 페이지 설정 UI 는 이 구성을 상류에서 차단하지 않는다 — 용지 치수와 여백 두 축은 §26.4 가 좁히지만 (치수 하한 50 mm · 본문 가로 · 세로 20 mm), **폰트 크기 축** (본문 20 mm 를 넘는 줄 높이 — 72 pt 프리셋) 과 **로드 경로** (범위 밖 치수 · 본문 20 mm 미만인 문서, 구세대 전치 정규화) 로 여전히 도달한다.
 
 ---
 
