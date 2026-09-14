@@ -30,10 +30,12 @@ import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
+import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import org.junit.Rule
@@ -45,7 +47,7 @@ import org.robolectric.annotation.Config
 
 /**
  * DOCUNOTE-252 커서 추종 스크롤 — 실 [EditorScreenHost] 조립 위(`PageNavigationGuardHarness
- * .hostEditor`) guard-first 가드(L1~L13, L8b). 추종 결선이 완료된 현재, 이 가드들은 GREEN 이며
+ * .hostEditor`) guard-first 가드(L1~L18, L8b). 추종 결선이 완료된 현재, 이 가드들은 GREEN 이며
  * 실패는 프로덕션 추종 동작의 회귀를 뜻한다.
  *
  * # 화면 엔진 재질의 (R11 규정)
@@ -125,9 +127,13 @@ class CaretFollowScrollGuardTest : BaseTest() {
         return caret
     }
 
-    private fun contentAnchorRootY(): Float = composeTestRule
-        .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
-        .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero).y
+    /**
+     * [EditorCanvasTestTags.CONTENT_ANCHOR] 좌상단의 화면(root) 상 Y 좌표 — 페이지 seam·캐럿
+     * 추종 여부를 실측하는 가드 공용 지점. [PageNavigationGuardHarness.contentAnchorRootY] 로
+     * 위임한다(상세 근거는 하네스 KDoc 참조).
+     */
+    private fun contentAnchorRootY(): Float =
+        PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
 
     /**
      * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 화면(root) 상 실제 폭 — L15 의 배율 불변 판별자.
@@ -1103,6 +1109,114 @@ class CaretFollowScrollGuardTest : BaseTest() {
             "L17 D27=A 대조 반 — 같은 커서라도 선택이 collapsed 면 추종해야 한다(기대 rootY=" +
                 "$expectedRootY, 실측=$actualRootY)"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+    }
+
+    // ============================================================
+    // L18 — D21=B 미해상 tap 접기 착지의 추종 마크 제외
+    // ============================================================
+
+    /**
+     * L18 (D21=B) — 히트는 성립하되 텍스트로 해상되지 않는 tap(페이지 안 하단 여백 띠)이 활성
+     * selection 을 Document 순서 시작점으로 접을 때(처분 (a), editor Spec §24.5), 그 착지는
+     * "찍은 지점에 커서를 놓은" 포인터 배치가 아니므로 추종 마크에서 제외된다(renderer Spec
+     * §20.1). 제외되지 않으면 규칙 3 이 이 프레임의 추종을 억제해, 착지 지점(첫 페이지 첫 줄)이
+     * 화면 밖(pan 최하단)에 남는다.
+     *
+     * # 순서 — pan 먼저, selection 주입 나중
+     *
+     * 비-collapsed selection 을 주입하면 텍스트 컨텍스트 메뉴 Popup 이 뜨고 `isRoot()` 노드가
+     * 2 개가 돼 [panToBottom] 의 `onRoot().performTouchInput { swipe }` 가 실패한다
+     * (`TextContextMenuEndToEndGuardTest` G8-b′ 채록과 동형 특성). 그래서 이 leg 은 먼저 pan 으로
+     * 최하단에 도달한 뒤 selection 을 주입하고, 주입 뒤 tap 은 [PageNavigationGuardHarness
+     * .mainContentRootNode] 로 면적 최대 root 를 골라 `onRoot()` 모호성을 피한다.
+     *
+     * # 오라클
+     *
+     * tap 직후 [ExecutionOutcome.isMoveCursorCoordinateUnresolvable] ∧ cursor 가 selection 의
+     * Document 순서 시작점(첫 페이지 첫 단락 offset 0)에 착지 ∧ collapse 됨을 먼저 확인하고,
+     * 최종적으로 그 착지가 화면에 실제로 들어오는지(rootY 가 top-pinned 로 복귀)를 확인한다 —
+     * 이 마지막 단언이 마크 제외(D21=B)의 판별력을 지닌다: 제외되지 않으면 규칙 3 억제로 rootY 가
+     * pan 최하단에 그대로 남는다.
+     */
+    @Test
+    fun `L18 D21 미해상 tap 접기 착지 추종 마크 제외`() {
+        val document = PageNavigationGuardHarness.buildOverflowingDocumentWithBottomMargin(100f)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val loaded = editorViewModel.document.value
+        val page0 = loaded.pages[0] as PermanentPage
+        assertWithMessage(
+            "전제 — buildOverflowingDocumentWithBottomMargin 가 오버플로 자식을 만들지 못했다(자식 수=" +
+                "${page0.ephemeralPageIds.size})"
+        ).that(page0.ephemeralPageIds).isNotEmpty()
+        assertWithMessage("전제 — 초기 배치가 top-pinned 이 아니다(rootY=${contentAnchorRootY()})")
+            .that(contentAnchorRootY().toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        val cumulativeHeightPx = loaded.pages.size * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        panToBottom(viewportRect, cumulativeHeightPx)
+        val rootYAfterPan = contentAnchorRootY()
+        assertWithMessage(
+            "전제 — pan 이 콘텐츠를 최하단으로 이동시키지 못했다(rootY=$rootYAfterPan, top=" +
+                "${viewportRect.top})"
+        ).that(rootYAfterPan.toDouble()).isNotWithin(1.0).of(viewportRect.top.toDouble())
+
+        val paragraphs = page0.flow.paragraphs
+        val firstParagraph = paragraphs.first()
+        val lastParagraph = paragraphs.last()
+        val lastLength = lastParagraph.textLength()
+        assertWithMessage("전제 — 마지막 단락이 비어 있어 비-collapsed 선택을 만들 수 없다")
+            .that(lastLength).isGreaterThan(0)
+
+        val firstCursor = Cursor(firstParagraph.id, 0)
+        val lastCursor = Cursor(lastParagraph.id, lastLength)
+        editorViewModel.setDocument(loaded, lastCursor, Selection(anchor = firstCursor, focus = lastCursor))
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("전제(규칙 7) — 선택 하이라이트가 표시돼야 한다")
+            .that(
+                composeTestRule.onAllNodesWithTag(SelectionLayerTestTags.SELECTION_CANVAS)
+                    .fetchSemanticsNodes()
+            ).isNotEmpty()
+        val rootYAfterSelection = contentAnchorRootY()
+        assertWithMessage(
+            "전제(규칙 7) — 선택 활성 프레임에서 rootY 가 pan 직후 값과 달라졌다(pan 직후=" +
+                "$rootYAfterPan, 실측=$rootYAfterSelection)"
+        ).that(rootYAfterSelection.toDouble()).isWithin(1.0).of(rootYAfterPan.toDouble())
+
+        val tapX = viewportRect.left + 200f
+        val tapRootY = contentAnchorRootY() + cumulativeHeightPx - 50f
+        assertWithMessage(
+            "전제 — tap 좌표가 viewport 밖이다(tapRootY=$tapRootY, viewport=" +
+                "${viewportRect.top}..${viewportRect.bottom})"
+        ).that(tapRootY >= viewportRect.top && tapRootY < viewportRect.bottom).isTrue()
+        val copyItemBounds = composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM)
+            .fetchSemanticsNode().boundsInRoot
+        assertWithMessage(
+            "전제 — tap 점이 텍스트 메뉴 팝업 rect 안에 있다(popup=$copyItemBounds, " +
+                "tap=($tapX,$tapRootY))"
+        ).that(copyItemBounds.contains(Offset(tapX, tapRootY))).isFalse()
+
+        PageNavigationGuardHarness.mainContentRootNode(composeTestRule)
+            .performTouchInput { click(Offset(tapX, tapRootY)) }
+        composeTestRule.waitForIdle()
+
+        val outcome = editorViewModel.lastOutcome.value
+        assertWithMessage("전제 — tap 이 MoveCursor(Coordinate) 미해상 NoOp 을 내지 못했다(outcome=$outcome)")
+            .that(outcome.isMoveCursorCoordinateUnresolvable()).isTrue()
+        assertWithMessage("탭 뒤 cursor 가 selection 의 Document 순서 시작점에 착지해야 한다")
+            .that(editorViewModel.cursor.value).isEqualTo(firstCursor)
+        assertWithMessage("탭 뒤 selection 이 collapse 되어야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "L18 D21=B — 미해상 tap 접기 착지가 포인터 배치로 마크돼 추종이 억제됐다(기대 rootY=" +
+                "${viewportRect.top}, 실측=$actualRootY)"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
     }
 
     private companion object {
