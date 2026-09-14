@@ -6,7 +6,7 @@
 |------|------|
 | Date | 2026-08-09 |
 | Status | Draft |
-| Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 공간 체인 / 가역 Viewport 변환 / 캐싱 / 순차 2블록 clip (텍스트 contentArea / element page bounds) / page-by-page translate) |
+| Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 공간 체인 / 가역 Viewport 변환 / 캐싱 / 순차 2블록 clip (텍스트 contentArea / element page bounds) / page-by-page translate / 콘텐츠 캔버스 노드 extent 예산) |
 | Bounded Context | `presentation/rendering` |
 | Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) |
 
@@ -644,9 +644,9 @@ object LinePaintConfigurator {
 | 레이어 | 책임 | 좌표계 |
 |--------|------|--------|
 | **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), viewport clip (`clipToBounds()` — 콘텐츠는 viewport rect 를 넘지 않는다). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
-| **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
+| **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded — 노드 extent 예산 절사값, §21 ⑧)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
 | **content Canvas** | Document content 출력 (`renderViewport`). `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합. `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
-| **content-anchored sub-Box** | Cursor / Selection / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(cumW, cumH)` 로 content origin 정합. Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
+| **content-anchored sub-Box** | Cursor / Selection / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(노드 extent 예산 절사값)` 로 content origin 정합 — 원값(cumW·cumH)은 좌표·pan·입력·컬링이 소비합니다 (§21 ⑧). Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
 ```kotlin
@@ -671,7 +671,8 @@ Box(
         viewportWidthPx = viewportSize.width.toFloat(),
         viewportHeightPx = viewportSize.height.toFloat(),
         cumulativeContentWidthPx = cumulativeContentWidthPx,
-        cumulativeContentHeightPx = cumulativeContentHeightPx
+        cumulativeContentHeightPx = cumulativeContentHeightPx,
+        maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX  // 노드 extent 예산 (§21 ⑧)
     )  // {scale, translationX/Y, paddedWidth/Height, originScreenX/Y, originFractionX/Y}
 
     // inner Box (graphicsLayer) — content px → screen px 변환 GPU 합성
@@ -706,7 +707,9 @@ Box(
         }
         // content-anchored sub-Box (Cursor / Selection / InkPreview / handle Layer) — content origin 정합
         Box(modifier = Modifier.offset(visibleW.toDp(), visibleH.toDp())
-                               .size(cumulativeContentWidthPx.toDp(), cumulativeContentHeightPx.toDp())) {
+                               // 노드 바인딩 전용 파생값 = ContentCanvasNodeExtentBudget
+                               //   .clampNodeExtentPx(cumulative…) — 원값은 좌표·pan·입력이 소비 (§21 ⑧)
+                               .size(nodeContentWidthPx.toDp(), nodeContentHeightPx.toDp())) {
             // 자식 Layer (Cursor 등) 의 draw 무효화는 최근접 조상 layer (inner Box graphicsLayer)
             //   까지 버블한다 — blink 은 이산 토글이라 반주기당 1회(초당 2회)로 한정된다.
             //   content Canvas 는 자체 drawInvalidationIsolation() 격리 layer 를 보유해
@@ -730,20 +733,22 @@ graphicsLayer transformOrigin 은 viewport 중앙 screen point `(Px, Py) = (view
 
 ```
 visibleW / visibleH = viewport.w / scale, viewport.h / scale   // visibleSize 단일 산출 (INV-C)
-paddedWidth         = cumulativeContentWidthPx  + 2 * visibleW
-paddedHeight        = cumulativeContentHeightPx + 2 * visibleH
+paddedWidth         = min(cumulativeContentWidthPx  + 2 * visibleW, maxNodeExtentPx)   // 노드 extent 예산 절사 (§21 ⑧)
+paddedHeight        = min(cumulativeContentHeightPx + 2 * visibleH, maxNodeExtentPx)
 scale               = scale
 translationX        = (-offsetX - visibleW) * scale
 translationY        = (-offsetY - visibleH) * scale
 originScreenX       = viewport.w / 2 = Px      // center-pivot screen-px
 originScreenY       = viewport.h / 2 = Py
-originFractionX     = originScreenX / paddedWidth    // transformOrigin fraction (Px/padded)
+originFractionX     = originScreenX / paddedWidth    // transformOrigin fraction (Px/절사된 padded)
 originFractionY     = originScreenY / paddedHeight
 ```
 
+`paddedWidth/Height` 는 §21 ⑧ 의 노드 extent 예산으로 절사된 값이며, `originFractionX/Y` 의 분모도 같은 절사값입니다 — 절사가 padded 와 fraction 양쪽에 같은 값으로 걸리므로 `fraction × 노드 치수 = (Px, Py)` 가 보존되고 §8.6 의 정변환 모델은 불변입니다. `translationX/Y` 는 padded 무의존이라 예산의 영향을 받지 않습니다.
+
 `GraphicsLayerSpec` 필드 계약명 (`scale` / `translationX/Y` / `paddedWidth/Height` / `originScreenX/Y` / `originFractionX/Y`) 은 산출 함수가 반환하는 Domain data class 의 필드명과 1:1 대응합니다 (center-pivot origin/fraction 쌍 — `originScreenX/Y` 는 screen-px pivot, `originFractionX/Y` 는 padded 정규화 fraction). content Canvas / sub-Box 의 content origin 정합은 `visibleSize` 보조량 `(visibleW, visibleH)` 를 직접 참조하며 (content px 공간, layer scale 미적용), graphicsLayer `translationX/Y` 의 `-visibleW/H * scale` (screen px 공간) 과 content origin 에서 상쇄됩니다 (§8.6.2 INV-C 의 2단계 분리).
 
-**content Canvas size 의 단일 진실 공급원**: content Canvas 는 Document.pages 의 cumulative content 높이/너비 (px, dpi 기준, zoom 무관) 만큼 펼쳐집니다. `ViewportCalculator.computeCumulativeContentHeightPx(document, dpi)` / `computeCumulativeContentWidthPx(document, dpi)` 가 SSoT 입니다 (§11.9). page 별 `pageTopContentPx` 누적값과 동일한 cumulative 산출 위에 작동하므로 두 산출이 일관됩니다.
+**content Canvas size 의 단일 진실 공급원**: Document.pages 의 cumulative content 높이/너비 (px, dpi 기준, zoom 무관) 의 **원값**이 content 좌표 공간의 extent 이며, `ViewportCalculator.computeCumulativeContentHeightPx(document, dpi)` / `computeCumulativeContentWidthPx(document, dpi)` 가 그 SSoT 입니다 (§11.9). 노드 치수는 그 원값을 §21 ⑧ 의 예산으로 절사한 파생값이며, 두 값의 소비처는 갈립니다 — 원값은 좌표 변환·pan 경계·hit-test·컬링이, 절사값은 노드 크기 바인딩만 소비합니다. page 별 `pageTopContentPx` 누적값과 동일한 cumulative 산출 위에 작동하므로 두 산출이 일관됩니다.
 
 **Dirty rect 추적**: Editor 가 변경된 영역을 dirty rect 로 propagate 하면 sub-renderer 가 자기 bounds ∩ dirtyRect 만 그립니다. 변경 외 영역은 이전 frame buffer 가 유지 (Compose Canvas / GraphicsLayer 활용).
 
@@ -1016,13 +1021,13 @@ screen → content → screen
 
 **INV-A — 좌표 공간 정의 + 변환 SSoT**: 좌표 변환은 §1.5 / §8.5 의 6 공간 체인으로 정의되며, 각 인접 변환의 권위는 표의 SSoT 단 하나다. page-local EMU ↔ content px = `CoordinateSystem` (§8.4), content px ↔ screen px = `TransformState` (본 절). 어떤 모듈도 인접 변환을 손으로 재구현하지 않는다.
 
-**INV-B — 정변환 단일 권위**: Screen 매체의 content px → screen px 정변환은 `TransformState` 가 유일 권위다. content px → screen px 정변환의 세 표현 — (1) 점변환 `contentToScreen` (center-pivot), (2) Compose `graphicsLayer` 인자 산출 `graphicsLayerSpec`, (3) Canvas 절대-px 합성 헬퍼 `withViewportTransform` — 이 모두 동일 forward 모델 `screen = (content - offset) * scale + Px * (1 - scale)` (`Px = viewport.w/2`, center-pivot) 을 인코딩한다. Compose `graphicsLayer` 인자 (`scale`, `translationX/Y`, `paddedWidth/Height`, `originScreenX/Y`, `originFractionX/Y`) 는 `TransformState.graphicsLayerSpec` 한 곳에서만 산출되며, EditorCanvas 는 graphicsLayer 산식을 재구현하지 않는다. graphicsLayer 는 점 변환이 아니라 layer transform 이므로 `contentToScreen(point)` 를 직접 호출할 수 없고, `TransformState` 가 graphicsLayer 인자 산출 함수 (`graphicsLayerSpec`) 를 제공한다 (신규 변환 클래스가 아니라 기존 `TransformState` 의 메서드 — INV-F 준수). 이 산출 함수는 (`scale`, `offset`) + viewport size + cumulative content size (Float 스칼라) 입력의 함수이며 Android 타입을 반환하지 않는다 (`GraphicsLayerSpec` Float 스칼라만 반환 — Compose `TransformOrigin` / `Offset` 미반환) — Domain Layer 순수성 (§1.3) 과 INV-F 가 양립한다. `GraphicsLayerSpec` 의 필드 계약명은 `scale` / `translationX/Y` / `paddedWidth/Height` / `originScreenX/Y` (center-pivot screen-px pivot) / `originFractionX/Y` (padded 정규화 fraction) 이며, §6.1.1 의사코드 필드명과 1:1 대응한다. graphicsLayer 합성의 GPU 결과 (transformOrigin = `(originFractionX, originFractionY)`, scale = `scale`, translation = `translationX/Y`) 는 점변환 `contentToScreen(c, Px, Py)` (center-pivot, transformOrigin pivot = `(Px, Py)` 공급) 산식과 동일 변환임을 계약으로 강제한다. Canvas 절대-px 합성 헬퍼 `withViewportTransform` 도 동일 center-pivot forward 산식을 소비하며 (자체 origin=0 산식을 보유하지 않음), pivot `(Px, Py)` default `0f` 는 origin=0 forward 와 동치다 — 화면 측 라이브 합성 전체가 center-pivot 단일 forward 모델을 공유한다.
+**INV-B — 정변환 단일 권위**: Screen 매체의 content px → screen px 정변환은 `TransformState` 가 유일 권위다. content px → screen px 정변환의 세 표현 — (1) 점변환 `contentToScreen` (center-pivot), (2) Compose `graphicsLayer` 인자 산출 `graphicsLayerSpec`, (3) Canvas 절대-px 합성 헬퍼 `withViewportTransform` — 이 모두 동일 forward 모델 `screen = (content - offset) * scale + Px * (1 - scale)` (`Px = viewport.w/2`, center-pivot) 을 인코딩한다. Compose `graphicsLayer` 인자 (`scale`, `translationX/Y`, `paddedWidth/Height`, `originScreenX/Y`, `originFractionX/Y`) 는 `TransformState.graphicsLayerSpec` 한 곳에서만 산출되며, EditorCanvas 는 graphicsLayer 산식을 재구현하지 않는다. graphicsLayer 는 점 변환이 아니라 layer transform 이므로 `contentToScreen(point)` 를 직접 호출할 수 없고, `TransformState` 가 graphicsLayer 인자 산출 함수 (`graphicsLayerSpec`) 를 제공한다 (신규 변환 클래스가 아니라 기존 `TransformState` 의 메서드 — INV-F 준수). 이 산출 함수는 (`scale`, `offset`) + viewport size + cumulative content size + **노드 extent 예산** (Float 스칼라) 입력의 함수이며 Android 타입을 반환하지 않는다 (`GraphicsLayerSpec` Float 스칼라만 반환 — Compose `TransformOrigin` / `Offset` 미반환) — Domain Layer 순수성 (§1.3) 과 INV-F 가 양립한다. 예산 스칼라의 귀결로 `paddedWidth/Height` 와 `originFractionX/Y` 는 같은 예산으로 절사된 값이고, `translationX/Y` 는 예산에 무의존하다 (§21 ⑧). `GraphicsLayerSpec` 의 필드 계약명은 `scale` / `translationX/Y` / `paddedWidth/Height` / `originScreenX/Y` (center-pivot screen-px pivot) / `originFractionX/Y` (padded 정규화 fraction) 이며, §6.1.1 의사코드 필드명과 1:1 대응한다. graphicsLayer 합성의 GPU 결과 (transformOrigin = `(originFractionX, originFractionY)`, scale = `scale`, translation = `translationX/Y`) 는 점변환 `contentToScreen(c, Px, Py)` (center-pivot, transformOrigin pivot = `(Px, Py)` 공급) 산식과 동일 변환임을 계약으로 강제한다. Canvas 절대-px 합성 헬퍼 `withViewportTransform` 도 동일 center-pivot forward 산식을 소비하며 (자체 origin=0 산식을 보유하지 않음), pivot `(Px, Py)` default `0f` 는 origin=0 forward 와 동치다 — 화면 측 라이브 합성 전체가 center-pivot 단일 forward 모델을 공유한다.
 
-**INV-C — paddedSize 일원화**: content px → screen px 정변환은 §8.6.1 의 `(content - offset) * scale + Px * (1 - scale)` 로 수렴한다 — viewport-padding 개념이 변환 식에 존재하지 않는다. 변환 식에 등장하는 pivot 항 `Px * (1 - scale)` 은 **padding 이 아니라 변환의 정의 일부**다 (center-pivot 의 scale-불변 중앙 인코딩). padding 보조량 (`visibleW/H = viewport/scale`) 은 graphicsLayer 합성이 content origin 을 정렬하는 데 쓰이는 별개 양이며, 단일 산출점 (`TransformState.visibleSize`) 에서만 산출되고 `graphicsLayerSpec` 내부도 본 메서드를 경유한다. graphicsLayer translation 과 content Canvas / sub-Box origin offset 이 그 단일값을 참조하여 정확히 상쇄된다. 두 항은 **서로 다른 좌표 공간**에서 작동한다 — content Canvas / sub-Box origin offset 의 `+visibleW/H` 는 content px 공간 (layer scale 미적용), graphicsLayer translation 의 `-visibleW/H` 는 같은 보조량에 layer scale 이 곱해진 screen px 공간 (`(-offset - visibleW/H) * scale`) — 이 둘이 content origin 에서 정확히 상쇄되어 `(content - offset) * scale + Px * (1 - scale)` 로 수렴한다 (§8.5.1 의 2단계 분리). padding 보조량은 변환 식 밖의 합성 배선 세부이며, 좌표 변환 자체는 padding 을 모른다 (pivot 항은 변환의 정의 — padding 부재 진술과 충돌하지 않는다). 분산 재계산은 금지한다. offset clamp 한계 산출 (§11.9.1 `constrainTransform`) 과 viewport culling 이 같은 padding 여유 (viewport-worth) 를 소비하는 경우, 그 보조량도 `TransformState.visibleSize` 단일 산출점을 참조하며 자체 재계산하지 않는다 — padding 보조량의 소비 site (graphicsLayer 인자 산출 + clamp 여유 + culling) 가 동일 단일값을 공유한다.
+**INV-C — paddedSize 일원화**: content px → screen px 정변환은 §8.6.1 의 `(content - offset) * scale + Px * (1 - scale)` 로 수렴한다 — viewport-padding 개념이 변환 식에 존재하지 않는다. 변환 식에 등장하는 pivot 항 `Px * (1 - scale)` 은 **padding 이 아니라 변환의 정의 일부**다 (center-pivot 의 scale-불변 중앙 인코딩). padding 보조량 (`visibleW/H = viewport/scale`) 은 graphicsLayer 합성이 content origin 을 정렬하는 데 쓰이는 별개 양이며, 단일 산출점 (`TransformState.visibleSize`) 에서만 산출되고 `graphicsLayerSpec` 내부도 본 메서드를 경유한다. graphicsLayer translation 과 content Canvas / sub-Box origin offset 이 그 단일값을 참조하여 정확히 상쇄된다. 두 항은 **서로 다른 좌표 공간**에서 작동한다 — content Canvas / sub-Box origin offset 의 `+visibleW/H` 는 content px 공간 (layer scale 미적용), graphicsLayer translation 의 `-visibleW/H` 는 같은 보조량에 layer scale 이 곱해진 screen px 공간 (`(-offset - visibleW/H) * scale`) — 이 둘이 content origin 에서 정확히 상쇄되어 `(content - offset) * scale + Px * (1 - scale)` 로 수렴한다 (§8.5.1 의 2단계 분리). padding 보조량은 변환 식 밖의 합성 배선 세부이며, 좌표 변환 자체는 padding 을 모른다 (pivot 항은 변환의 정의 — padding 부재 진술과 충돌하지 않는다). 분산 재계산은 금지한다. offset clamp 한계 산출 (§11.9.1 `constrainTransform`) 과 viewport culling 이 같은 padding 여유 (viewport-worth) 를 소비하는 경우, 그 보조량도 `TransformState.visibleSize` 단일 산출점을 참조하며 자체 재계산하지 않는다 — padding 보조량의 소비 site (graphicsLayer 인자 산출 + clamp 여유 + culling) 가 동일 단일값을 공유한다. 여기의 padded 치수는 §21 ⑧ 의 예산으로 절사된 **노드 치수**이며, padding 보조량 `visibleW/H` 와 cumulative content size 원값 자체는 절사되지 않는다.
 
 > 변환 식에 padding 보조량이 없으므로 panning 시 viewport 가장자리에 그려지지 않은 빈 영역 (underdraw) 이 노출될 수 있으며, 그 처리는 "배경을 viewport 전체로 칠하기" 또는 "offset clamp 여유 조정" 으로 수행한다 (좌표 변환 식을 오염시키지 않는다). underdraw 무발생의 시각 검증은 구현 단계 게이트 영역이며, 본 계약은 처리 방식만 박는다.
 
-**INV-D — center-pivot 모델**: Screen zoom/pan 합성의 graphicsLayer `TransformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction `(Px/paddedWidth, Py/paddedHeight)` 로 고정한다 (center-pivot). pinch zoom 의 centroid 보정은 `TransformState.zoom` 의 newOffset 산식이 offset 으로 흡수하나 (centroid → offset 전환), scale 변동 시 화면 중앙에 놓인 content 점을 화면 중앙에 고정하는 scale-불변 중앙 기준점 `(Px, Py)` 는 transformOrigin pivot 으로 인코딩된다. 정변환 (graphicsLayer / `contentToScreen` / `withViewportTransform`) 과 역변환 (`screenToContent`) 이 동일 pivot `(Px, Py)` 를 공유한다 — forward `screen = (content - offset)*scale + Px*(1-scale)`, inverse `content = (screen - Px*(1-scale))/scale + offset` (§8.6.1). 화면 중앙 고정점 `c* = offset + Px` 가 모든 scale 에서 화면 `Px` 에 불변이며, pivot 항을 누락한 origin=0 모델 (`TransformOrigin(0,0)`) 은 zoom-out 시 content 중심을 화면 좌상단으로 collapse 시키므로 채택하지 않는다. center-pivot screen point `(Px, Py)` 의 SSoT 는 presentation 측 `ViewportPivot.center(viewportSize) = (w/2, h/2)` 이며 (역변환 provider / zoom centroid / culling / clamp 공유), forward Domain 측은 `graphicsLayerSpec.originScreenX/Y` 가 동일 `w/2` 를 산출한다 — 두 산출이 동일 산식을 인코딩하되 동치 property 가 분열을 차단한다. center-pivot pivot 을 공급하는 origin provider 는 활성 유지가 필수다 (폐기하면 origin=0 collapse 회귀).
+**INV-D — center-pivot 모델**: Screen zoom/pan 합성의 graphicsLayer `TransformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction `(Px/paddedWidth, Py/paddedHeight)` 로 고정한다 (center-pivot). pinch zoom 의 centroid 보정은 `TransformState.zoom` 의 newOffset 산식이 offset 으로 흡수하나 (centroid → offset 전환), scale 변동 시 화면 중앙에 놓인 content 점을 화면 중앙에 고정하는 scale-불변 중앙 기준점 `(Px, Py)` 는 transformOrigin pivot 으로 인코딩된다. 정변환 (graphicsLayer / `contentToScreen` / `withViewportTransform`) 과 역변환 (`screenToContent`) 이 동일 pivot `(Px, Py)` 를 공유한다 — forward `screen = (content - offset)*scale + Px*(1-scale)`, inverse `content = (screen - Px*(1-scale))/scale + offset` (§8.6.1). 화면 중앙 고정점 `c* = offset + Px` 가 모든 scale 에서 화면 `Px` 에 불변이며, pivot 항을 누락한 origin=0 모델 (`TransformOrigin(0,0)`) 은 zoom-out 시 content 중심을 화면 좌상단으로 collapse 시키므로 채택하지 않는다. center-pivot screen point `(Px, Py)` 의 SSoT 는 presentation 측 `ViewportPivot.center(viewportSize) = (w/2, h/2)` 이며 (역변환 provider / zoom centroid / culling / clamp 공유), forward Domain 측은 `graphicsLayerSpec.originScreenX/Y` 가 동일 `w/2` 를 산출한다 — 두 산출이 동일 산식을 인코딩하되 동치 property 가 분열을 차단한다. center-pivot pivot 을 공급하는 origin provider 는 활성 유지가 필수다 (폐기하면 origin=0 collapse 회귀). fraction 의 분모인 `paddedWidth/Height` 는 §21 ⑧ 의 예산으로 절사된 **노드 치수**이며, 절사가 노드 치수와 fraction 분모에 같은 값으로 걸리므로 pivot `(Px, Py) = fraction × 노드 치수` 는 예산 발동 구간에서도 보존된다.
 
 **INV-E — round-trip 가역성**: `content → screen → content == content` 및 `screen → content → screen == screen` 항등이 부동소수 오차 한계 안에서 성립한다 (§8.6.1 증명). 가역성의 토대는 forward 와 inverse 가 **동일 pivot `(Px, Py)` 를 고정 공유**한다는 점이다 — pivot 항 `Px * (1 - scale)` 이 forward 에서 더해지고 inverse 에서 정확히 같은 양으로 빼지므로 round-trip 에서 소거된다. viewport size 는 pivot `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 통해 변환식에 등장하나, forward/inverse 가 동일 pivot 을 공유하는 한 가역성은 viewport size / padding 보조량 / page 수와 **무관하게** 유지된다 (INV-C 의 padding 식 부재 + 공유 pivot 고정이 가역성을 구조적으로 보장). 가역성은 주석이 아니라 property 로 강제하며, scale ∈ [`MIN_SCALE`, `MAX_SCALE`] 전 범위 / offset 임의 / 공유 pivot `(Px, Py)` 그리드에서 검증한다 (property test 인프라 도입은 별개 검증 트랙 — §7.2).
 
@@ -1443,7 +1448,8 @@ interface ViewportCalculator {
 
     /**
      * Document.pages 의 cumulative content height (px, dpi 기준, content 공간 — zoom 무관).
-     * content Canvas size 결정 SSoT (§6.1).
+     * 반환값은 원값이며 content 좌표 공간 extent 의 정본이다. 노드 치수는 이 값을
+     * §21 ⑧ 의 예산으로 절사한 파생값이다 (§6.1).
      *
      * @param document 누적 산출 대상 Document.
      * @param dpi 매체 dpi.
@@ -1456,7 +1462,8 @@ interface ViewportCalculator {
      * Vertical scrolling 모델에서 가장 넓은 page 가 canvas width 를 결정한다 (max 정책).
      * page 마다 pageSize 가 다를 수 있음을 전제한 정책이다 — 첫 page 폭이 아니라 전 page 의
      * max 이며, 초기 fit (computeInitialTransform) 의 폭 입력도 이 값이고 높이 입력은 첫 page
-     * 높이 (computeFirstPageContentHeightPx) 다 (§21).
+     * 높이 (computeFirstPageContentHeightPx) 다 (§21). 반환값은 원값 — 노드 치수 예산
+     * 절사는 소비측 파생이다 (§21 ⑧).
      *
      * @param document 누적 산출 대상 Document.
      * @param dpi 매체 dpi.
@@ -1468,7 +1475,8 @@ interface ViewportCalculator {
      * Document 의 첫 (단일) Page height (px). fit-whole 초기 scale + 첫 페이지 anchor 배치의
      * 대상 높이이며, cumulative 전체 높이(computeCumulativeContentHeightPx)와 의미상 구분되는
      * 1급 개념이다 (fit 과 첫 페이지 anchor 는 첫 page 높이를, pan/padding/culling 과 clamp 의
-     * 세로 수렴은 cumulative 높이를 사용).
+     * 세로 수렴은 cumulative 높이를 사용). 반환값은 원값 — 노드 치수 예산 절사는 소비측
+     * 파생이다 (§21 ⑧).
      *
      * @param document 산출 대상 Document.
      * @param dpi 매체 dpi.
@@ -1899,6 +1907,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0079](/Docs/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택) | 초기 배치 기준 높이의 IME 인셋 이전 측정 높이 채택 | §11.9.1 `computeInitialTransform` 의 "두 공간 규칙"·직접 호출 사이트 2 항, §20.1 비-키 표 `viewportSize` 행, §16.3 3항·§20.4 1항 base 분기의 멱등 근거 — 소프트 키보드 표출로 캔버스가 축소돼도 맞춤 배율·초기 중앙 배치를 재산출하지 않기로 하고, 그 기준 높이만 ime inset 이전 측정 높이로 분리한 결정이다. 그 직접 귀결로 화면 세로 치수가 **기준 높이(초기 배치 산식 전용)** 와 **유효 높이(그 밖의 모든 소비처 — 재-clamp·컬링·현재 page 파생·추종 여백 분모·pivot)** 로 갈리고, 초기 center write 가 산출 결과를 유효 높이로 한 번 더 `constrainTransform` 에 통과시키면서 §11.9.1 의 직접 호출 사이트가 둘에서 셋으로 늘었다. §20.1 의 트리거 정의(리사이즈는 계기가 아니다)와 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §3.3 의 element clip extent·§4.1 의 배경 extent·§6.2 의 PDF 페이지 박스·§6.3 의 표면-정합 fit 입력·§12.3 이 모두 하나의 실효 치수로 수렴하는 근거 — 페이지 방향을 별도 필드가 아니라 저장된 치수 자체로 표현하기로 한 결정이다. 그 직접 귀결로 배경만 방향을 반영하고 element clip 은 저장 원값을 쓰던 매체 간 extent 불일치가 소멸하고, 방향 반영 치수를 산출하던 파생 함수가 폐기돼 §6.3 의 fit 입력이 `PageSettings.pageSize` 원값이 된다. §3.3 의 순차 2블록 clip 구조와 §8.5·§8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 (소비하는 extent 값만 바뀐다) |
 | [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §21 전체와 §3.4 의 X 축 문단·§11.9.1 `computeCumulativeContentWidthPx` 의 max 정책 서술의 근거 — 한 문서 안에서 page 마다 용지·여백이 다른 상태를 공식 기능으로 승인하고, 폭이 다른 page 의 가로 배치를 좌측 정렬·X 원점 공유로 확정한 결정이다. 그 직접 귀결로 content Canvas 폭이 전 page 의 max 폭이 되고 초기 fit 이 (max 폭, 첫 page 높이) 의 문서 전역 단일 배율을 유지하며, 역변환·hit-test·element 이동이 `page-local X == content-global X` 등식을 공유한다. 페이지 설정의 승계와 페이지 패널 표시 규약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 이 소유하며, §3.3 의 합성 구조는 이 결정의 영향을 받지 않는다 |
+| [ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) | 콘텐츠 캔버스 노드 extent 의 플랫폼 예산 절사 채택 — 원값·노드 바인딩 파생값 분리 | §21 ⑧·§6.1.1.1·§8.6.2 INV-B 의 예산 절사 입력이 왜 그 형태인지의 근거 — 콘텐츠 캔버스 노드에 바인딩하는 px 치수만 플랫폼 예산으로 절사하고, 좌표 공간의 extent 원값은 그대로 두기로 한 결정이다. ADR-0090 이 소유하는 좌표 규약(§21 ③④ 의 세로 누적 원점·max 폭)과 달리 이 결정은 **노드 치수**만 다루며 좌표 공간은 절사하지 않는다 — 두 행의 경계다. 페이지 수 상한을 두지 않는 [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 계약은 유지된다 |
 
 ---
 
@@ -1944,6 +1953,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | edge 정렬 | 가시 영역에서 가장자리 여백만큼 안쪽으로 들여놓은 **여백 밴드**(§20.6)의 가장자리에 밴드를 붙이는 최소 이동 배치 — 위로 이탈이면 밴드 top 을 여백 밴드 top 에, 아래로 이탈이면 밴드 bottom 을 여백 밴드 bottom 에 맞춘다. 세로 중앙 배치(§16.1)와 목표점이 달라 pivot 항이 약분되지 않는다 (§20.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:bringBandIntoViewOffsetY` |
 | 가장자리 여백 | 가시 영역의 상·하 가장자리를 대칭으로 들여놓아 여백 밴드를 만드는 양 — viewport 세로 높이에 대한 **비율**이라 content 축에서는 `factor × viewportHeightPx / scale`, screen 축에서는 배율 무관 상수 높이다 (§20.6) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:FOLLOW_EDGE_INSET_FACTOR` |
 | 포인터 배치 | 화면을 직접 찍어(탭·long-press) 커서를 놓는 경로 — 찍은 지점이 이미 화면 안이므로 추종 트리거 집합에서 제외된다 (§20.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
+| 노드 extent 예산 | 콘텐츠 캔버스 노드 한 축의 px 상한(32,766) — Compose `Constraints` 의 비트 패킹 한계에서 유도한 플랫폼 상수다. 노드 치수 바인딩에만 쓰이며 좌표 공간의 extent 가 아니다 (§21 ⑧) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:MAX_NODE_EXTENT_PX` |
 
 ---
 
@@ -2100,11 +2110,13 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 **⑤ 초기 fit** — 문서를 여는 시점의 초기 배치는 폭 입력에 전 page 의 max 폭을, 높이 입력에 첫 page 높이를 씁니다 (§11.9.1 `computeInitialTransform` · `computeFirstPageContentHeightPx`). 배율은 문서 전역 단일값이며 page 별 재-fit 은 없습니다 — 폭 입력이 max 폭이라 가장 넓은 page 도 가로로는 viewport 안에 들어오지만, 높이 입력이 첫 page 높이여서 그보다 높은 뒤쪽 page 는 초기 배치에서 세로로 다 보이지 않습니다. 가로가 잘리는 경우는 `TransformState.MIN_SCALE` (0.25) 하한에 걸려 fit 배율을 더 낮추지 못하는 극단 문서뿐입니다.
 
-**⑥ 실노드 측정 앵커** — content Canvas 노드의 폭을 재는 측정은 ④ 의 max 폭을 잽니다. page 마다 폭이 다르면 이 측정값은 첫 page 폭이 아니라 가장 넓은 page 의 폭입니다.
+**⑥ 실노드 측정 앵커** — content Canvas 노드의 폭을 재는 측정은 ④ 의 max 폭을 **⑧ 의 예산으로 절사한 값**을 잽니다 — 예산 미만이면 max 폭 그대로이며, page 마다 폭이 다르면 이 측정값은 첫 page 폭이 아니라 가장 넓은 page 의 폭입니다. 첫 page 세로 rect 앵커의 높이도 같은 절사를 받으므로, 예산 발동 구간에서 그 앵커의 의미는 `min(첫 page 높이, 예산)` 입니다.
 
 **⑦ 위임** — 페이지 설정의 승계(새 page 삽입 · 나누기 · 합치기)와 Editor 페이지 패널의 표시 규약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 이 소유합니다. 본 절은 렌더·뷰포트 측 귀결만 규정합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeCumulativeContentWidthPx` · `:computeFirstPageContentHeightPx` · `:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvasTestTags`
+**⑧ 노드 extent 예산** — 콘텐츠 캔버스 노드(padded inner Box · content-anchored sub-Box · 첫 page 세로 rect 앵커)에 바인딩하는 px 치수는 축쌍 무관 균일 예산 **32,766 px** 로 절사합니다. 예산은 Compose `Constraints` 의 비트 패킹 한계(두 축 비트 합 ≤ 31, 15 + 15)에서 유도한 플랫폼 상수이며 presentation 이 소유하고, `TransformState.graphicsLayerSpec` 에는 인자로 주입됩니다 — padded 치수와 transformOrigin fraction 이 같은 절사값을 쓰므로 정변환 모델(§8.6)은 불변입니다. 절사는 **노드 치수에만** 적용됩니다: ③ 의 세로 누적·④ 의 max 폭 원값은 좌표 변환·pan 경계·hit-test·컬링이 그대로 소비하며, 예산을 넘는 구간의 page 도 그려지고 입력이 닿습니다 — 합성층의 viewport clip 소유자는 §3.4 와 [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) 이 규정하는 outer Box `clipToBounds()` 하나뿐이고 노드 치수는 래스터 절단면이 아니기 때문입니다(합성 구조는 §6.1.1 참조). 페이지 수에 상한을 두지 않는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4 의 규정과도 양립합니다 — 절사는 노드 치수만 다루므로 페이지 수에도, page 표면 extent(①)에도 상한을 두지 않습니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeCumulativeContentWidthPx` · `:computeFirstPageContentHeightPx` · `:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvasTestTags` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:ContentCanvasNodeExtentBudget` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:graphicsLayerSpec`
 
 ---
 
