@@ -87,20 +87,12 @@ enum class MarginPreset(
          * @param bottom 하단 여백 (EMU)
          * @return 매칭된 MarginPreset, 없으면 CUSTOM
          */
-        fun fromMargins(left: Int, top: Int, right: Int, bottom: Int): MarginPreset {
-            return entries.firstOrNull { preset ->
-                preset != CUSTOM &&
-                    preset.leftEMU == left &&
-                    preset.topEMU == top &&
-                    preset.rightEMU == right &&
-                    preset.bottomEMU == bottom
-            } ?: CUSTOM
-        }
+        fun fromMargins(left: Int, top: Int, right: Int, bottom: Int): MarginPreset =
+            fromMargins(left.toLong(), top.toLong(), right.toLong(), bottom.toLong())
 
         /**
          * [fromMargins] 의 `Long` 오버로드 — `Int` 로 좁히지 않고 EMU 를 직접 비교한다.
-         * 좁힘 위험은 [com.starpiece.docunote.domain.layout.model.PageSizePreset
-         * .fromDimensions] 의 `Long` 오버로드와 동형이다.
+         * 좁힘 위험은 [PageSizePreset.fromDimensions] 의 `Long` 오버로드와 동형이다.
          */
         fun fromMargins(left: Long, top: Long, right: Long, bottom: Long): MarginPreset {
             return entries.firstOrNull { preset ->

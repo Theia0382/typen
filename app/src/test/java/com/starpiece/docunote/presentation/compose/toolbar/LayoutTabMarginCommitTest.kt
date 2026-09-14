@@ -230,9 +230,12 @@ class LayoutTabMarginCommitTest : BaseTest() {
 
     /**
      * (ii) 범위 밖 구세대 로드 문서(x6legacy — A5 전치 210x148mm, 상·하 2,663,999 EMU)를 조작
-     * 없이 mount 만 해도, gate 가 없으면 상단·하단이 서로를 반대 면으로 참조하는 clamp
-     * 재계산으로 값이 옮겨간다 — X-6 "조작 0회" 축과 같은 계열의 결함이다. gate 가 있으면
-     * mount 포함 총 발화 수가 0 이어야 한다.
+     * 없이 mount 만 해도, gate 가 없으면 무편집 mount 자체가 commit 을 발화시킨다 — 현행 HEAD
+     * 에서는 발화 값이 seed 와 같아(상·하 = 2,663,999) 값 이동이 없고, 이 leg 이 잡는 결함은
+     * "발화 자체" 다. D16 본문 하한이 얹힌 뒤에는 값도 함께 옮겨간다 — A5 전치 짧은 변
+     * 5,328,000 에서 상단이 5,328,000 − 2,663,999 − 720,000 = 1,944,001 로 접혀 발행된다.
+     * X-6 "조작 0회" 축과 같은 계열의 결함이다. gate 가 있으면 mount 포함 총 발화 수가 0
+     * 이어야 한다.
      */
     @Test
     fun `T18 mounting a legacy out-of-range document alone dispatches nothing`() {

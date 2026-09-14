@@ -41,9 +41,10 @@ import org.robolectric.annotation.Config
  * `content 폭 안 터치의 pan 이 clamp 한계까지 도달한다(대조)` 는 같은 문서·같은 swipe 를 content
  * 폭 안(viewport hit-test 범위 안이자 content hit-test 범위 안)의 한 점에서 수행한다. 이 leg 가
  * pre-fix(치수 modifier 로 hit-test 를 좁히던 이전 결선)에서도 GREEN 일 것이라는 판단은
- * **미실측 추론**(diff 상 자명 — Finalize §6.6)이다 — content 안 터치는 결선과 무관하게 언제나
- * pan 을 만들기 때문이다. 주 leg 의 Δ=0 이 "pan 자체가 전혀 발생하지 않음"이 아니라 "hit-test
- * 범위 밖이라 발생하지 않음"임을 이 대조가 귀속한다.
+ * **미실측 추론**이다 — content 안 터치는 결선과 무관하게 pan 을 만들고 clamp 산식
+ * (ViewportManager)도 Iteration 2 에서 무변경이라 같은 닫힌 형태에 도달했을 것이기 때문이다
+ * (DOCUNOTE-223 Iteration 2 Implementation Finalize §6.6-2). 주 leg 의 Δ=0 이 "pan 자체가
+ * 전혀 발생하지 않음"이 아니라 "hit-test 범위 밖이라 발생하지 않음"임을 이 대조가 귀속한다.
  *
  * # 오라클 — 닫힌 형태 리터럴 ([DocumentGrowthPanGuardTest] 의 닫힌 형태 기대값 블록 형식)
  *

@@ -129,14 +129,8 @@ enum class PageSizePreset(
          * @param height 페이지 높이 (EMU)
          * @return 매칭된 PageSizePreset, 없으면 [CUSTOM]
          */
-        fun fromDimensions(width: Int, height: Int): PageSizePreset {
-            return entries.firstOrNull { preset ->
-                preset != CUSTOM && (
-                    (preset.widthEMU == width && preset.heightEMU == height) ||
-                    (preset.heightEMU == width && preset.widthEMU == height)  // 전치 순서
-                )
-            } ?: CUSTOM
-        }
+        fun fromDimensions(width: Int, height: Int): PageSizePreset =
+            fromDimensions(width.toLong(), height.toLong())
 
         /**
          * [fromDimensions] 의 `Long` 오버로드 — `Int` 로 좁히지 않고 EMU 를 직접 비교한다.

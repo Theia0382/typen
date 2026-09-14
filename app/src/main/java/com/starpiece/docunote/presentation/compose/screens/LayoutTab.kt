@@ -57,6 +57,12 @@ import kotlin.math.abs
  * `currentPageSettings.withPageSize(currentPageSettings.pageSize.transposed())` 를
  * 발행한다 — `pageSize` 를 바꾸는 모든 경로는 이 단일 관문을 지난다.
  *
+ * 두 번째 구조 불변이 있다 — 본 컴포저블이 발행하는 모든 [PageSettings] 는 로컬
+ * `publish` 함수 하나만을 거친다. 그 함수는 상위 콜백을 직접 호출하기 전에 본문 최소
+ * 여백 보장 정규화(D16, editor Spec §26.4)를 적용하므로, 값을 바꾸는 6개 발행 지점 중
+ * 어느 것도 정규화를 우회할 수 없다. 이 구조는 [com.starpiece.docunote.domain.document
+ * .model.PageExtentResidueSourceGateTest] 가 pin 한다.
+ *
  * # 용지 프리셋 명시 상태 (의도 채널, one-shot)
  *
  * [selectedPageSizePreset] 은 사용자가 용지 드롭다운에서 [PageSizePreset.CUSTOM] 을 고른
