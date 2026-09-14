@@ -25,7 +25,7 @@ import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
-import com.starpiece.docunote.domain.editor.MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON
+import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.OverlayAddResult
@@ -1330,16 +1330,15 @@ class EditorViewModel(
  * 매핑되지 않아 [ExecutionOutcome.NoOp] 로 귀결된 경우만 골라 관측성 채록.
  *
  * NoOp 전반을 채록 대상으로 넓히면 고빈도(빈 InsertText / 빈 UndoStack 등)로 노이즈가
- * 커지므로, [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] 과 정확히 일치하는 reason 한 갈래만
- * 채록한다 — 같은 [EditorCommand.MoveCursor] 라도 `CursorTarget.Direction` 의 미지원 조합
- * (Word/Paragraph/Page granularity 등) NoOp 은 방향키 조작마다 반복 발생할 수 있어
- * [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] 이라는 다른 reason 문자열을 쓰고, 본 함수는 그
- * 갈래를 채록하지 않는다. 탭은 됐는데 커서가 배치되지 않는 회귀를 logcat 만으로 판별하기
- * 위한 채록이다.
+ * 커지므로, [isMoveCursorCoordinateUnresolvable] 로 판별되는 한 갈래만 채록한다 — 같은
+ * [EditorCommand.MoveCursor] 라도 `CursorTarget.Direction` 의 미지원 조합(Word/Paragraph/Page
+ * granularity 등) NoOp 은 방향키 조작마다 반복 발생할 수 있어 [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON]
+ * 이라는 다른 reason 문자열을 쓰고, 본 함수는 그 갈래를 채록하지 않는다. 이 NoOp 은 활성
+ * selection 이 있으면 cursor 를 그 시작점으로 옮긴다(채록 라벨은 불변) — 탭은 됐는데 커서가
+ * 찍은 지점에 배치되지 않는 회귀를 logcat 만으로 판별하기 위한 채록이다.
  */
  private fun logMoveCursorCoordinateUnresolvableIfAny(outcome: ExecutionOutcome) {
- val noOp = outcome as? ExecutionOutcome.NoOp ?: return
- if (noOp.reason != MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON) return
+ if (!outcome.isMoveCursorCoordinateUnresolvable()) return
  logger.info(TAG, "MoveCursor(Coordinate) unresolvable — tap landed outside resolvable content")
  }
 
@@ -1352,8 +1351,8 @@ class EditorViewModel(
  * 도 함께 걸리기 때문에, 라벨 자체에 "IME" 를 못박으면 그 실패들까지 IME 스큐로 오진하게
  * 된다.
  *
- * 아래 두 reason 은 고빈도로 반복 발생해 신호 대 잡음비를 해치므로 채록에서 제외한다:
- * - [MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON] — [logMoveCursorCoordinateUnresolvableIfAny]
+ * 아래는 고빈도로 반복 발생해 신호 대 잡음비를 해치므로 채록에서 제외한다:
+ * - [isMoveCursorCoordinateUnresolvable] 로 판별되는 갈래 — [logMoveCursorCoordinateUnresolvableIfAny]
  *   가 이미 info 로 담당한다 (갈래 분리, 이중 채록 방지).
  * - [MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON] — 방향키(`CursorTarget.Direction`)의 미지원
  *   조합 NoOp 은 방향키를 누르고 있는 동안 반복 조작마다 발생해 고빈도다.
@@ -1366,7 +1365,7 @@ class EditorViewModel(
  is ExecutionOutcome.NoOp -> outcome.reason
  else -> return
  }
- if (reason == MOVE_CURSOR_COORDINATE_UNRESOLVABLE_REASON) return
+ if (outcome.isMoveCursorCoordinateUnresolvable()) return
  if (reason == MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON) return
  if (reason == INSERT_TEXT_EMPTY_REASON) return
  logger.debug(TAG, "Model no-op: reason=$reason")
