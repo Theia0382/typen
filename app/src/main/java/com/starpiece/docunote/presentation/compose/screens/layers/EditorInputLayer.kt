@@ -1332,8 +1332,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  * 를 dispatch 하지 않는 대신 [EditorViewModel.collapseSelectionIfActive] 를 호출해 비-collapsed
  * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거한다(여백 tap = 소거 트리거). 히트가 성립하되
  * 텍스트로 해상되지 않는 tap(페이지 안 여백 띠·옆 회색)은 [EditorCommand.MoveCursor] 가
- * dispatch 되고 엔진이 활성 selection 을 시작점으로 접으며, 콜백은 결과 무관 호출된다(editor
- * Spec §24.5).
+ * dispatch 되고 엔진이 활성 selection 을 시작점으로 접으며, 콜백은 결과 무관 호출된다
+ * (editor Spec §24.5).
  *
  * `internal` — [dispatchSelectWordAtContentPixel] 과 같은 이유로 테스트가 직접 호출한다.
  *
