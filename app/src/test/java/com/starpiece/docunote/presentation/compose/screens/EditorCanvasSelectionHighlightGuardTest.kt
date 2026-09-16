@@ -159,6 +159,74 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
     }
 
+    /**
+     * D4·P7 — collapsed selection(caret 자격 fixture)이라도 IME 세션 비활성이면 caret 이
+     * 마운트되지 않는다. collapsed fixture 는 애초 [SelectionLayerTestTags.SELECTION_CANVAS] 를
+     * 방출하지 않으므로 그 단언은 게이트 유무와 무관하게 항상 참(vacuous)이라 여기서는 세우지
+     * 않는다 — 비-collapsed fixture 로 그 축은 [textInput_selected_sessionInactive_keepsSelectionHidesCaret]
+     * 가 담당한다.
+     */
+    @Test
+    fun textInput_collapsed_sessionInactive_hidesCaret() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+        val cursor = Cursor(paragraphId, 0)
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubCaretPosition = CaretPosition(
+            pageId = page.id,
+            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
+            baselineOffsetEmu = 0L
+        )
+
+        host(
+            document = document,
+            inputMode = InputMode.TextInput,
+            layoutEngine = layoutEngine,
+            positionCalculator = RecordingPositionCalculator(density = 1.0f),
+            cursor = cursor,
+            selection = Selection(anchor = cursor, focus = cursor),
+            imeSessionActive = false
+        )
+
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
+    }
+
+    /**
+     * P29 양성 대조 — 세션 비활성 게이트가 caret 에만 걸리고 [SelectionLayer] 배치로 새지
+     * 않았음을 봉인한다. 세션 게이트를 `SelectionLayer` 조건에 잘못 걸면 이 테스트가 RED 가 된다.
+     */
+    @Test
+    fun textInput_selected_sessionInactive_keepsSelectionHidesCaret() {
+        val document = buildDocument()
+        val page = document.pages.first() as PermanentPage
+        val paragraphId = page.flow.paragraphs.first().id
+        val stubRect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L)
+
+        val layoutEngine = StubLayoutEngine()
+        layoutEngine.stubSelectionBounds =
+            listOf(SelectionFragment(pageId = page.id, rects = listOf(stubRect)))
+        layoutEngine.stubCaretPosition = CaretPosition(
+            pageId = page.id,
+            rect = RectEMU(left = 0L, top = 0L, right = 10_000L, bottom = 100_000L),
+            baselineOffsetEmu = 0L
+        )
+
+        host(
+            document = document,
+            inputMode = InputMode.TextInput,
+            layoutEngine = layoutEngine,
+            positionCalculator = RecordingPositionCalculator(density = 1.0f),
+            cursor = Cursor(paragraphId, 3),
+            selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3)),
+            imeSessionActive = false
+        )
+
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
+    }
+
     @Test
     fun handwritingInput_nonCollapsedSelection_showsNeitherHighlightNorCaret() {
         val document = buildDocument()
@@ -212,7 +280,8 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
         layoutEngine: StubLayoutEngine,
         positionCalculator: PositionCalculator,
         cursor: Cursor?,
-        selection: Selection?
+        selection: Selection?,
+        imeSessionActive: Boolean = true
     ) {
         val viewportManager = ViewportManagerImpl()
         val pipeline = NoOpRenderingPipeline()
@@ -228,6 +297,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
                 EditorCanvas(
                     document = document,
                     inputMode = inputMode,
+                    imeSessionActive = imeSessionActive,
                     renderingPipeline = pipeline,
                     viewportCalculator = viewportManager,
                     inputCoordinateResolver = viewportManager,

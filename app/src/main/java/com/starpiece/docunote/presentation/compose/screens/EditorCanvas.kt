@@ -242,6 +242,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param inputMode 현재 [InputMode] (EditorScreen 의 hoist state). sub-Box 안 시각 Layer 분기
  *   (TextInput → [CursorLayer]) + outer pointerInput Layer 의 [EditorInputLayer] 안 routing
  *   결정에 사용.
+ * @param imeSessionActive IME 세션 활성 축 (EditorScreen 의 hoist state, invisible
+ *   BasicTextField `readOnly` 와 동일 SSoT 를 공유). caret 게이트의 입력 — false 면 [CursorLayer]
+ *   가 미마운트된다 (선택 하이라이트 [SelectionLayer] 는 이 축과 무관 — 세션 비활성 중에도 진행
+ *   중인 선택은 그대로 보인다). default `true` — 호출자가 세션 축을 갖지 않는 단독 호스팅
+ *   (테스트 등)에서는 caret 이 오늘과 동일하게 표시된다.
  * @param renderingPipeline 매체 무관 단일 진입점 ([com.starpiece.docunote.di.EditorDependencies.renderingPipeline]).
  * @param viewportManager 가시 영역 산출 + transform clamp + cumulative content size 산출 책임
  *   ([com.starpiece.docunote.di.EditorDependencies.viewportManager]). stateless overload
@@ -274,6 +279,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param onTapDispatched tap 후 IME 활성화 callback (호출자가 invisible BasicTextField 의
  *   focusRequester / SoftwareKeyboardController.show / TextFieldValue reset 수행).
  *   default `{}` — 호출자 생략 시 IME 활성화 0.
+ * @param onTapOutsidePage 페이지 사각형 밖 tap 통지 callback ([EditorInputLayer] 의
+ *   `dispatchTapAtContentPixel` 이 문서 세로 extent 밖이거나 페이지 안이나 좌우 회색일 때 호출,
+ *   `onTapDispatched` 와 상호배타). 마크 래핑 없이 그대로 하향 전달 — 이 콜백은 커서를 옮기지
+ *   않으므로 추종([caretFollowKey]) 대상이 아니다. default `{}` — 호출자 생략 시 통지 0.
  * @param fingerAsPenEnabled DrawTab Switch toggle state. [EditorInputLayer] 안 PointerType.Touch
  *   처리 분기에 cascading. default `false`.
  * @param penConfig 현재 [PenConfig] (PenType + 색상 + baseWidth). [EditorInputLayer] 의
@@ -359,6 +368,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun EditorCanvas(
     document: Document,
     inputMode: InputMode,
+    imeSessionActive: Boolean = true,
     renderingPipeline: RenderingPipeline,
     viewportCalculator: ViewportCalculator,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -368,6 +378,7 @@ fun EditorCanvas(
     editorViewModel: EditorViewModel? = null,
     layoutEngine: LayoutEngine? = null,
     onTapDispatched: () -> Unit = {},
+    onTapOutsidePage: () -> Unit = {},
     fingerAsPenEnabled: Boolean = false,
     penConfig: PenConfig = PenConfig.default(),
     shapeViewModel: ShapeViewModel? = null,
