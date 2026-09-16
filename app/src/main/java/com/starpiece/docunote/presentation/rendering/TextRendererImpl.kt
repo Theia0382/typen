@@ -39,10 +39,10 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * # contentWidth 산출
  *
  * 본 클래스의 [renderParagraph] 시그니처는 `contentWidthEmu` 인자를 받지 않는다 — Spec
- * §11.3 의 시그니처 정의와 정합. contentWidth 는 본 메서드 내부에서 `lineLayout`
- * 의 모든 line 들 가운데 최댓값 (`lines.maxOf { it.width }`) 으로 산출한다. 이는 Spec
- * §5.1 의 의사코드와 동등 — alignment 기준 영역 (paragraph 안 contentWidth) 의 자연 정의
- * 가 "wrap 결과 line 들이 차지할 수 있는 최대 너비" 이며, [com.starpiece.docunote.domain.layout.LayoutEngine]
+ * §11.3 의 시그니처 정의와 정합. contentWidth 는 본 메서드 내부에서
+ * [ParagraphLineLayout.maxLineWidth] 로 산출한다. 이는 Spec §5.1 의 의사코드와 동등 —
+ * alignment 기준 영역 (paragraph 안 contentWidth) 의 자연 정의가 "wrap 결과 line 들이
+ * 차지할 수 있는 최대 너비" 이며, [com.starpiece.docunote.domain.layout.LayoutEngine]
  * 의 line-break 가 contentWidthEmu 안 fit 을 보장한 결과이므로 line 들의 `width` 최댓값이
  * contentWidthEmu 의 자연 fallback 이다. (호출자 [DefaultPageRenderer] 가 paragraph 의
  * page-local bounds 를 산출할 때 사용한 contentWidthEmu 와 의미가 일치.)
@@ -107,12 +107,12 @@ class TextRendererImpl(
         val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x, dpi)
         val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y, dpi)
 
-        // contentWidth 산출 — line.width 최댓값을 자연 fallback 으로 사용.
+        // contentWidth 산출 — ParagraphLineLayout.maxLineWidth 를 자연 fallback 으로 사용.
         // line-break 가 contentWidthEmu 안 fit 을 보장한 결과이므로 line 들의 width 최댓값이
         // 정렬 기준 영역 너비와 의미적으로 일치한다 (LayoutEngine spec §3.4 / Renderer spec §5.1).
         // ParagraphLineLayout 의 width / baselineOffset / lineHeight / widthEMU 모두 Long 이라
         // emuToPixel(Long) 와 동형 정합한다.
-        val contentWidthEmu = lineLayout.lines.maxOf { it.width }
+        val contentWidthEmu = lineLayout.maxLineWidth
         val contentWidthPixel = CoordinateSystem.emuToPixel(contentWidthEmu, dpi)
 
         // line-by-line 순회 — visibleLines 구간만, currentTopY 는 paragraphTopPageLocal

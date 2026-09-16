@@ -27,6 +27,14 @@ interface ILineBreaker {
      * Paragraph의 Run들을 순회하며 주어진 contentWidthEmu 내에서
      * 줄 바꿈 위치를 결정하고, 각 줄의 LineInfo를 생성한다.
      *
+     * # 강제 1문자 line 의 `width` 계약
+     *
+     * `contentWidthEmu` 가 1 글자 advance 보다 좁아도 각 line 은 최소 1문자를 배치한다
+     * (무한 루프 방지). 그 line 의 [com.starpiece.docunote.domain.layout.model.LineInfo.width]
+     * 는 `contentWidthEmu` 를 넘을 수 있다 — 적중 게이트의 x 성분
+     * ([com.starpiece.docunote.domain.layout.model.ParagraphLineLayout.maxLineWidth] 경유)
+     * 이 이 값을 그대로 소비하므로 구현체는 이 값을 조용히 clamp 해서는 안 된다.
+     *
      * @param paragraph 줄 바꿈할 Paragraph
      * @param contentWidthEmu 콘텐츠 영역 너비 (EMU, 여백 제외)
      * @return 줄 바꿈 결과 (ParagraphLineLayout)
