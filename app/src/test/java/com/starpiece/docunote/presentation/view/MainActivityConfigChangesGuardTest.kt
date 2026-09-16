@@ -39,7 +39,7 @@ class MainActivityConfigChangesGuardTest : BaseTest() {
         const val BIT_ORIENTATION = 0x0080
         const val BIT_SCREEN_SIZE = 0x0400
 
-        // 커버 축 — Activity 가 자체 처리하는 구성 변경 전부. 관측된 축만 선언한다는 경계(ADR-0104)
+        // 커버 축 — Activity 가 자체 처리하는 구성 변경 전부. 관측된 축만 선언한다는 경계(ADR-0055 · ADR-0104)
         // 아래 이 마스크가 선언 집합의 단일 정의다. CC-1~CC-3·CC-6 은 축별 set 을, CC-7 은 이 마스크 밖이
         // 비었음을 본다. touchscreen·screenLayout·smallestScreenSize(관측 0건)·fontScale 은 물론 이름 붙이지
         // 않은 축까지, 어느 비트가 매니페스트에 얹혀도 회귀 없이 통과하는 사각을 CC-7 이 막는다.
