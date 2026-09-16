@@ -402,7 +402,7 @@ private fun MarginPreset.toPageMargins(): PageMargins = PageMargins(
 /**
  * 용지 프리셋 [preset] 을 지금 적용하면 발행될 여백 — 실제로 현재 여백과 달라질 때만
  * 값을 반환한다(D20=B). [applyPagePreset]·[withContentFloor] 의 합성이며 새 산식을
- * 도입하지 않는다 — 드롭다운 항목 클릭이 발행하는 값과 정확히 같은 호출이다(§2.5(3)).
+ * 도입하지 않는다 — 드롭다운 항목 클릭이 발행하는 값과 정확히 같은 호출이다(editor Spec §26.8).
  *
  * [PageSizePreset.CUSTOM] 은 값 공간에 대응점이 없어 항상 `null`이다.
  */
@@ -424,6 +424,9 @@ internal fun PageSettings.marginPresetPreview(preset: MarginPreset): PageMargins
 /**
  * [before] → [after] 로 접힐 때의 사전 고지 문면 — 접힌 축만 말한다(상하 → 좌우 순).
  * 어느 축도 바뀌지 않으면 `null`.
+ *
+ * 접힌 축의 두 면은 [PageMargins.clampedTo] 가 같은 cap 으로 접으므로 한 면(`top`/`left`)만
+ * 읽는다 — 그 대칭이 깨지면 이 문면은 유효하지 않다.
  */
 internal fun presetClampNotice(before: PageMargins, after: PageMargins): String? {
     val verticalChanged = before.top != after.top || before.bottom != after.bottom
@@ -488,7 +491,7 @@ private fun PageSizeDropdown(
             PageSizePreset.entries.forEach { preset ->
                 // 항목 3번째 줄(고지) — 이 프리셋을 지금 고르면 여백이 예고와 달라질 때만
                 // 표출한다(D20=B). 예고값은 실 클릭이 dispatch 하는 값과 같은 합성이다
-                // (§2.5(3)) — 별도 산식이 아니다.
+                // (editor Spec §26.8) — 별도 산식이 아니다.
                 val notice = currentPageSettings.pagePresetMarginPreview(preset)?.let { after ->
                     presetClampNotice(currentPageSettings.margins, after)
                 }
@@ -567,7 +570,7 @@ private fun MarginPresetDropdown(
             MarginPreset.entries.forEach { preset ->
                 // 항목 3번째 줄(고지) — 이 프리셋을 지금 고르면 실제 적용값이 카탈로그
                 // 라벨(descriptionMM)과 달라질 때만 표출한다(D20=B, 예: 협소 용지에서 로드된
-                // 문서). 예고값은 실 클릭이 dispatch 하는 값과 같은 합성이다(§2.5(3)).
+                // 문서). 예고값은 실 클릭이 dispatch 하는 값과 같은 합성이다(editor Spec §26.8).
                 val notice = currentPageSettings.marginPresetPreview(preset)?.let { after ->
                     presetClampNotice(preset.toPageMargins(), after)
                 }

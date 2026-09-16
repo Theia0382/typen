@@ -389,11 +389,11 @@ class LayoutTabMarginClampTest {
     }
 
     /**
-     * 새 하한(3,600,000 — 리터럴, 아직 개정되지 않은 `MIN_PAGE_DIMENSION_EMU` 심볼과는
-     * 무관) 정사각 용지에 여백 프리셋 NORMAL·NARROW·WIDE 를 적용해도 `withContentFloor`
-     * 가 접지 않는다 — I-P2(2,880,000 < 3,600,000)를 만족해 생성 가능하고, 그 값이 "본문
-     * 하한 + 가장 넓은 프리셋 축별 합" 과 등호로 성립하도록 설계됐기 때문이다(위 부등식
-     * 테스트). 범위 상수를 전혀 참조하지 않으므로 pre-fix 에도 GREEN 이다(K-4′).
+     * 새 하한(3,600,000 — 리터럴로 고정하며 `MIN_PAGE_DIMENSION_EMU` 심볼을 참조하지 않는다)
+     * 정사각 용지에 여백 프리셋 NORMAL·NARROW·WIDE 를 적용해도 `withContentFloor` 가 접지
+     * 않는다 — I-P2(2,880,000 < 3,600,000)를 만족해 생성 가능하고, 그 값이 "본문 하한 +
+     * 가장 넓은 프리셋 축별 합" 과 등호로 성립하도록 설계됐기 때문이다(위 부등식 테스트).
+     * 범위 상수를 전혀 참조하지 않으므로 pre-fix 에도 GREEN 이다(K-4′).
      */
     @Test
     fun `NORMAL NARROW WIDE margin presets fit uncapped on a new-lower-bound square page`() {

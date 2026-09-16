@@ -215,6 +215,12 @@ class LayoutTabContentFloorTest : BaseTest() {
 
         assertThat(emitted).isNotEmpty()
         emitted.forEach { assertContentFloorHolds(it) }
+        assertWithMessage(
+            "폭 \"50\" commit 후 pageSize 가 100mm 하한(3,600,000)으로 clamp 되지 않았다 — " +
+                "실제=${emitted.last().pageSize}"
+        )
+            .that(emitted.last().pageSize)
+            .isEqualTo(PageSize(widthEmu = 3_600_000L, heightEmu = 10_692_000L))
         assertThat(emitted.last().margins)
             .isEqualTo(PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L))
     }

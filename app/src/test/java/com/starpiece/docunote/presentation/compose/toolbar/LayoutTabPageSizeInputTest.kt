@@ -239,12 +239,11 @@ class LayoutTabPageSizeInputTest : BaseTest() {
     /**
      * seed 여백(좌 3,600,000 · 우 0)은 `withPageSize`(minContent=1)만으로는 흡수되지 않는
      * 위반을 만들어(cap 1,799,999) `withContentFloor`(minContent=720,000) 2단 cascade 가
-     * 둘 다 실행되는 경로를 잰다 — 100mm(3,600,000) 자체는 새·구 범위 모두 안이라(구
-     * 범위도 1,800,000~42,804,000 포함) 이 재설계본은 범위 상수와 무관한 UI cascade
-     * 봉인이며 pre-fix 에도 GREEN 이다(R69).
+     * 둘 다 실행되는 경로를 잰다 — 100mm(3,600,000) 자체는 개정 전후 범위 모두 안이라 이
+     * 재설계본은 범위 상수와 무관한 UI cascade 봉인이며 pre-fix 에도 GREEN 이다(R69).
      */
     @Test
-    fun `T32 committing a width whose seed margins violate only the content-floor stage still runs both cascade stages`() {
+    fun `T32 committing a width whose seed margins violate both cascade stages runs withPageSize then withContentFloor`() {
         val raw = mutableListOf<PageSettings>()
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(
@@ -316,8 +315,8 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             .isEqualTo(PageSize(widthEmu = 3_600_000L, heightEmu = 10_692_000L))
         assertWithMessage(
             "폭 \"0\" commit 후 dispatched margins 가 기본 40mm(1,440,000) 에서 절사됐다 — " +
-                "새 하한은 NORMAL 여백 폭 합(2,880,000)과 등호라 clamp 를 유발하지 않는다 — " +
-                "실제=${dispatched.last().margins}"
+                "새 하한(3,600,000) − 본문 하한(720,000) = NORMAL 여백 폭 합(2,880,000) 으로 " +
+                "등호라 `>` 위반이 아니어서 clamp 를 유발하지 않는다 — 실제=${dispatched.last().margins}"
         )
             .that(dispatched.last().margins)
             .isEqualTo(

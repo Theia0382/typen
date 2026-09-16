@@ -4,7 +4,9 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.preview.DesignPreviewFontMetrics
+import com.starpiece.docunote.presentation.compose.preview.DesignPreviewGeometryReference
 import com.starpiece.docunote.presentation.compose.preview.DesignPreviewProfile
+import com.starpiece.docunote.presentation.compose.preview.SwitchRowLineWrapOracle
 import org.junit.Test
 
 /**
@@ -22,34 +24,45 @@ import org.junit.Test
  * 이하를 먼저 탐색) 이 파일 전 축이 공유하는 [DesignPreviewFontMetrics.regular] 로 충분하다
  * (Bold 면 분기가 필요 없다).
  *
- * # 항목 축의 신설 프로덕션 심볼 참조 0 (R60 승계)
+ * # 항목 축 문자열은 프로덕션과 독립인 리터럴이다 (R60)
  *
- * `PageSizePreset.displayName` 단축 형태("A4" 등)·치수 부제("210 x 297 mm" 등)는 아직
- * 프로덕션에 존재하지 않는다(`displayName` 은 여전히 "A4 (210 x 297 mm)" 장문, `dimensionLabel()`
- * 은 미신설). 이 파일은 그 값을 **독립 리터럴**로 기입해 항목 축을 pre-fix 에도 GREEN 으로
- * 유지한다 — 리터럴이 Stage 40 산출(단축 `displayName`·신설 `dimensionLabel()`)과 실제로
- * 일치하는지는 이 파일이 아니라 `LayoutTabPresetNoticeTest`(T56)가 진다. `MarginPreset` 은 이번
- * 변경 대상이 아니므로 그 `displayName`/`descriptionMM` 은 기존 심볼을 그대로 참조한다.
+ * `PageSizePreset.displayName` 단축 형태("A4" 등)·치수 부제("210 x 297 mm" 등)는 프로덕션
+ * `displayName`/`dimensionLabel()` 을 호출하지 않고 이 파일에 **독립 리터럴**로 기입한다.
+ * 리터럴이 실 프로덕션 산출(단축 `displayName`·`dimensionLabel()`)과 실제로 일치하는지는 이
+ * 파일이 아니라 `LayoutTabPresetNoticeTest`(T56)가 진다. `MarginPreset` 은 이번 변경 대상이
+ * 아니므로 그 `displayName`/`descriptionMM` 은 기존 심볼을 그대로 참조한다.
  *
  * # 앵커 축은 기존 심볼을 그대로 참조한다
  *
  * 앵커 축은 `PageSizePreset`/`MarginPreset` 의 `displayName`(기존 프로퍼티)을 그대로 읽는다 —
- * pre-fix 에는 그 값이 장문이라 예산을 넘는 조합이 다수 생겨 행동 RED 가 나고, Stage 40 이
- * `displayName` 을 단축시키면 같은 테스트가 그대로 GREEN 으로 전환된다(성질 검사이지 리터럴
- * pin 이 아니다).
+ * 이 가드가 잡는 결함 양식은 그 값이 이름 뒤 괄호 치수가 붙은 장문으로 되돌아가 예산을 넘는
+ * 조합이 다수 생기는 회귀다(성질 검사이지 리터럴 pin 이 아니다).
+ *
+ * # 항목 축 hmtx 모델의 교차 검증 한계
+ *
+ * 항목 축 hmtx 모델의 교차 검증 경로는 실기기 R-8″ (B)(C) 대조군 하나뿐이다(NATIVE 실노드
+ * 오라클 없음) — 이 가드의 GREEN 은 모델이 검증됐음을 뜻하지 않는다.
  */
 class LayoutTabDisplayBudgetGuardTest {
 
     companion object {
-        // ===== typescale 손전사 (fontSize sp, letterSpacing sp) — Typography.kt 값 =====
-        private const val BODY_LARGE_SP = 16.0
-        private const val BODY_LARGE_TRACKING_SP = 0.5
-        private const val BODY_MEDIUM_SP = 14.0
-        private const val BODY_MEDIUM_TRACKING_SP = 0.25
-        private const val BODY_SMALL_SP = 12.0
-        private const val BODY_SMALL_TRACKING_SP = 0.4
-        private const val LABEL_MEDIUM_SP = 12.0
-        private const val LABEL_MEDIUM_TRACKING_SP = 0.5
+        // ===== typescale (fontSize sp, letterSpacing sp) =====
+        // fontSize sp 4축은 [DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP] 를 참조한다 —
+        // 그 표는 `Typography.kt` 값의 손전사이며 [DesignPreviewGeneratorTest] 의 반사 대조
+        // 게이트가 drift 를 봉인한다(제2의 독립 손전사를 만들지 않는다, R60/DRY). tracking sp 는
+        // bodyMedium/bodySmall 이 [SwitchRowLineWrapOracle.TITLE_TRACKING_SP]/
+        // [SwitchRowLineWrapOracle.SUBTITLE_TRACKING_SP](역시 [DesignPreviewGeneratorTest] 반사
+        // 대조로 봉인)를 참조한다. bodyLarge/labelMedium 의 tracking 0.5 는 공유 봉인 상수가
+        // 없어 이 파일 전용 손전사로 남는다 — 이 두 값의 drift 는 **아직 어떤 게이트도 봉인하지
+        // 않는다**.
+        private val BODY_LARGE_SP = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue("body-large")
+        private const val BODY_LARGE_TRACKING_SP = 0.5 // 드리프트 미봉인 — 위 KDoc 참조
+        private val BODY_MEDIUM_SP = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue("body-medium")
+        private val BODY_MEDIUM_TRACKING_SP = SwitchRowLineWrapOracle.TITLE_TRACKING_SP
+        private val BODY_SMALL_SP = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue("body-small")
+        private val BODY_SMALL_TRACKING_SP = SwitchRowLineWrapOracle.SUBTITLE_TRACKING_SP
+        private val LABEL_MEDIUM_SP = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue("label-medium")
+        private const val LABEL_MEDIUM_TRACKING_SP = 0.5 // 드리프트 미봉인 — 위 KDoc 참조
 
         /**
          * 앵커 예산(dp) — `240(EditorScreen.kt 툴바 폭) − 2×16(ToolbarDimens 패널 패딩) −
@@ -60,13 +73,11 @@ class LayoutTabDisplayBudgetGuardTest {
 
         /**
          * mm 필드 예산(dp) — `(240 − 2×16 − 8)/2 − 16 − 16`(좌우 두 필드 분할, suffix·trailing
-         * 없는 상태 전제). **이 68 은 D19(mm 접미사 제거) 이후 기하다** — 필드 VALUE 텍스트
-         * 자체는 suffix 유무와 무관하게 폭이 같으므로 이 축은 pre-fix 에도 이미 GREEN 이지만,
-         * 68 이라는 예산 **수치**의 타당성은 "그 자리에 suffix·trailing 노드가 없다"는 사실에
-         * 의존한다 — 그 전제는 이 파일이 아니라 `LayoutTabDisplayNodeGuardTest`(T58)의
-         * `onAllNodesWithText("mm")` 0건 leg 가 진다(P96, R97). D19 구현 전(현재)에는 실제
-         * 필드 옆에 suffix "mm" 이 추가로 존재해 이 예산 수치가 형식상 아직 확정되지 않은
-         * 상태다 — 이 GREEN 은 "전제가 성립하면" 이라는 조건부 가드다.
+         * 없는 상태 전제). 필드 VALUE 텍스트 자체는 suffix 유무와 무관하게 폭이 같으므로 이 축의
+         * 문자열 단언 자체는 이 전제와 무관하게 성립하지만, 68 이라는 예산 **수치**의 타당성은
+         * "그 자리에 suffix·trailing 노드가 없다"는 사실에 의존한다 — 그 전제는 이 파일이 아니라
+         * `LayoutTabDisplayNodeGuardTest`(T58)의 `onAllNodesWithText("mm")` 0건 leg 가 진다
+         * (P96, R97).
          */
         private const val MM_FIELD_BUDGET_DP = 68.0
 
@@ -86,10 +97,13 @@ class LayoutTabDisplayBudgetGuardTest {
 
         // ===== 항목 축 문자열군 — 독립 리터럴(단축 이름·치수 부제·D23) + 기존 심볼(MarginPreset) =====
 
-        /** 단축 프리셋 이름 6종(Stage 40 이 `PageSizePreset.displayName` 을 이 값들로 단축한다). */
+        /**
+         * 단축 프리셋 이름 6종(`PageSizePreset.displayName` 과 같은 값 — 정합은
+         * `LayoutTabPresetNoticeTest`(T56)가 진다).
+         */
         private val ITEM_SHORT_NAMES = listOf("A4", "A5", "B5", "Letter", "Legal", "사용자 정의")
 
-        /** 치수 부제 5종(Stage 40 신설 `dimensionLabel()` 의 산출 형태 — CUSTOM 은 부제 없음). */
+        /** 치수 부제 5종(`dimensionLabel()` 산출 형태 — CUSTOM 은 부제 없음). */
         private val ITEM_DIMENSION_SUBTITLES =
             listOf("210 x 297 mm", "148 x 210 mm", "176 x 250 mm", "216 x 279 mm", "216 x 356 mm")
 
@@ -131,15 +145,15 @@ class LayoutTabDisplayBudgetGuardTest {
     // ===== 앵커 축 (140dp, bodyLarge) =====
 
     @Test
-    fun `앵커 축 예산 위반이 면제 셀 1건을 제외한 10문자열x9fs=90셀 전 구간에서 0건이다`() {
+    fun `앵커 축 예산 위반이 면제 1셀을 제외한 89셀 전 구간에서 0건이다`() {
         val strings = PageSizePreset.entries.map { it.displayName } +
             MarginPreset.entries.map { it.displayName }
         var checkedCells = 0
         val violations = mutableListOf<String>()
         for (text in strings) {
             for (fs in ALL_FS) {
-                checkedCells++
                 if (text to fs in ANCHOR_EXEMPT) continue
+                checkedCells++
                 val width = textWidthDp(text, BODY_LARGE_SP, BODY_LARGE_TRACKING_SP, fs)
                 if (width > ANCHOR_BUDGET_DP) {
                     violations += "\"$text\" @ fs=$fs -> %.2fdp".format(width)
@@ -147,8 +161,10 @@ class LayoutTabDisplayBudgetGuardTest {
             }
         }
 
-        assertWithMessage("검사 셀 수가 10문자열x9fs=90 이 아니다 — 스코프 붕괴")
-            .that(checkedCells).isEqualTo(90)
+        assertWithMessage("면제 셀 수가 1 이 아니다 — 면제 확장이 스코프를 조용히 축소시켰다")
+            .that(ANCHOR_EXEMPT).hasSize(1)
+        assertWithMessage("검사 셀 수가 10문자열x9fs−1=89 가 아니다 — 스코프 붕괴")
+            .that(checkedCells).isEqualTo(89)
         assertWithMessage(
             "앵커 축 예산(${ANCHOR_BUDGET_DP}dp) 초과 — ${violations.joinToString()}"
         ).that(violations).isEmpty()
@@ -163,10 +179,30 @@ class LayoutTabDisplayBudgetGuardTest {
         ).that(width).isGreaterThan(ANCHOR_BUDGET_DP)
     }
 
+    @Test
+    fun `앵커 축 인접 안전 대조 - 사용자 정의 fs 1-7 이하 7셀은 면제 전에도 예산 안이다`() {
+        var checkedCells = 0
+        val violations = mutableListOf<String>()
+        for (fs in ALL_FS.filter { it <= 1.7 }) {
+            checkedCells++
+            val width = textWidthDp("사용자 정의", BODY_LARGE_SP, BODY_LARGE_TRACKING_SP, fs)
+            if (width > ANCHOR_BUDGET_DP) {
+                violations += "fs=$fs -> %.2fdp".format(width)
+            }
+        }
+
+        assertWithMessage("검사 셀 수가 7 이 아니다 — 스코프 붕괴")
+            .that(checkedCells).isEqualTo(7)
+        assertWithMessage(
+            "\"사용자 정의\" fs<=1.7 은 pre-fix·post-fix 공히 앵커 예산(${ANCHOR_BUDGET_DP}dp) 안이어야 " +
+                "하는 인접 안전 대조다 — ${violations.joinToString()}"
+        ).that(violations).isEmpty()
+    }
+
     // ===== mm 필드 축 (68dp, bodyLarge) =====
 
     @Test
-    fun `mm 필드 축 폭이 UI 도달 대표 3종x9fs + D15 2종x6fs=39셀 전 구간에서 예산 68dp 안이다`() {
+    fun `mm 필드 축 폭이 UI 도달 대표 3종x9fs + 5~6자 표시 2종x6fs=39셀 전 구간에서 예산 68dp 안이다`() {
         var checkedCells = 0
         val violations = mutableListOf<String>()
 
@@ -181,6 +217,8 @@ class LayoutTabDisplayBudgetGuardTest {
         }
 
         listOf("100", "1500", "12.7").forEach { check(it, ALL_FS) }
+        // 5~6자 표시 — UI 소수 1자리 입력("1499.9")과 로드 값("4166.7"·"2777.8")이 폭 등가
+        // (5숫자+'.')라 대표로 충분하다.
         listOf("4166.7", "2777.8").forEach { check(it, FS_LE_1_3) }
 
         assertWithMessage("검사 셀 수가 3x9+2x6=39 가 아니다 — 스코프 붕괴")

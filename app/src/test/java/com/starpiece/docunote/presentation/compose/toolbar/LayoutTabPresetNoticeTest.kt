@@ -32,8 +32,9 @@ import org.robolectric.annotation.Config
  * [PageSettings.marginPresetPreview]·[presetClampNotice]·예고=발행 결선).
  *
  * `LayoutTabDisplayBudgetGuardTest`(항목 축 hmtx 예산)는 이 파일이 검증하는 산출과 무관하게
- * 독립 리터럴로 예산만 잰다 — 그 리터럴이 실제로 [PageSizePreset.dimensionLabel] 산출과
- * 일치하는지는 본 파일 T56 이 진다(Stage 40 계획 §2.6(1) 항목 축 비고).
+ * 독립 리터럴로 예산만 잰다(R60 — 예산 가드는 프로덕션 심볼을 재호출하지 않는다) — 그
+ * 리터럴이 실제로 [PageSizePreset.displayName]·[PageSizePreset.dimensionLabel] 산출과
+ * 일치하는지는 본 파일 T56 이 진다(editor Spec §26.4·§26.8).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
@@ -56,6 +57,25 @@ class LayoutTabPresetNoticeTest : BaseTest() {
             .that(PageSizePreset.LETTER.dimensionLabel()).isEqualTo("216 x 279 mm")
         assertWithMessage("LEGAL 치수 부제 — 355.6mm 반올림")
             .that(PageSizePreset.LEGAL.dimensionLabel()).isEqualTo("216 x 356 mm")
+    }
+
+    /**
+     * `LayoutTabDisplayBudgetGuardTest` 의 항목 축 예산 가드가 쓰는 문자열 리터럴
+     * (`ITEM_SHORT_NAMES`·`ITEM_DIMENSION_SUBTITLES`)이 실제 프로덕션 산출과 일치함을
+     * 고정한다 — 두 파일은 서로 독립 리터럴을 쥐므로, 이 leg 없이는 한쪽만 갱신돼도 아무
+     * 테스트도 RED 가 되지 않는다.
+     */
+    @Test
+    fun `T56 단축 displayName 6종과 dimensionLabel 5종이 예산 가드 리터럴과 일치한다`() {
+        assertWithMessage("단축 displayName 6종")
+            .that(PageSizePreset.entries.map { it.displayName })
+            .isEqualTo(listOf("A4", "A5", "B5", "Letter", "Legal", "사용자 정의"))
+
+        assertWithMessage("CUSTOM 제외 dimensionLabel 5종")
+            .that(PageSizePreset.entries.filter { it != PageSizePreset.CUSTOM }.map { it.dimensionLabel() })
+            .isEqualTo(
+                listOf("210 x 297 mm", "148 x 210 mm", "176 x 250 mm", "216 x 279 mm", "216 x 356 mm")
+            )
     }
 
     // ===== T57(1) — pagePresetMarginPreview =====
