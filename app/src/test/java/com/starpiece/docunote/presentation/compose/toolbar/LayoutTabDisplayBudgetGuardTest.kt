@@ -145,14 +145,21 @@ class LayoutTabDisplayBudgetGuardTest {
     // ===== 앵커 축 (140dp, bodyLarge) =====
 
     @Test
-    fun `앵커 축 예산 위반이 면제 1셀을 제외한 89셀 전 구간에서 0건이다`() {
+    fun `앵커 축 예산 위반이 면제 키 1건이 걸리는 2셀을 제외한 88셀 전 구간에서 0건이다`() {
+        // 용지 6 + 여백 4 = 10 문자열 × 9 fs = 90 셀. "사용자 정의" 는 PageSizePreset.CUSTOM 과
+        // MarginPreset.CUSTOM 두 카탈로그가 같은 문자열을 쓰므로 면제 키 1건("사용자 정의" × 2.0)이
+        // 셀 2개에 걸린다 — 검사 셀은 90 − 2 = 88 이고, 면제로 건너뛴 셀 수를 함께 pin 한다.
         val strings = PageSizePreset.entries.map { it.displayName } +
             MarginPreset.entries.map { it.displayName }
         var checkedCells = 0
+        var exemptedCells = 0
         val violations = mutableListOf<String>()
         for (text in strings) {
             for (fs in ALL_FS) {
-                if (text to fs in ANCHOR_EXEMPT) continue
+                if (text to fs in ANCHOR_EXEMPT) {
+                    exemptedCells++
+                    continue
+                }
                 checkedCells++
                 val width = textWidthDp(text, BODY_LARGE_SP, BODY_LARGE_TRACKING_SP, fs)
                 if (width > ANCHOR_BUDGET_DP) {
@@ -161,10 +168,13 @@ class LayoutTabDisplayBudgetGuardTest {
             }
         }
 
-        assertWithMessage("면제 셀 수가 1 이 아니다 — 면제 확장이 스코프를 조용히 축소시켰다")
+        assertWithMessage("면제 키 수가 1 이 아니다 — 면제 확장이 스코프를 조용히 축소시켰다")
             .that(ANCHOR_EXEMPT).hasSize(1)
-        assertWithMessage("검사 셀 수가 10문자열x9fs−1=89 가 아니다 — 스코프 붕괴")
-            .that(checkedCells).isEqualTo(89)
+        assertWithMessage(
+            "면제로 건너뛴 셀이 2(용지 CUSTOM·여백 CUSTOM 이 공유하는 \"사용자 정의\" × fs 2.0)가 아니다"
+        ).that(exemptedCells).isEqualTo(2)
+        assertWithMessage("검사 셀 수가 10문자열x9fs−2=88 이 아니다 — 스코프 붕괴")
+            .that(checkedCells).isEqualTo(88)
         assertWithMessage(
             "앵커 축 예산(${ANCHOR_BUDGET_DP}dp) 초과 — ${violations.joinToString()}"
         ).that(violations).isEmpty()
@@ -180,7 +190,7 @@ class LayoutTabDisplayBudgetGuardTest {
     }
 
     @Test
-    fun `앵커 축 인접 안전 대조 - 사용자 정의 fs 1-7 이하 7셀은 면제 전에도 예산 안이다`() {
+    fun `앵커 축 인접 안전 대조 - 사용자 정의 fs 1-7 이하 8셀은 면제 전에도 예산 안이다`() {
         var checkedCells = 0
         val violations = mutableListOf<String>()
         for (fs in ALL_FS.filter { it <= 1.7 }) {
@@ -191,8 +201,8 @@ class LayoutTabDisplayBudgetGuardTest {
             }
         }
 
-        assertWithMessage("검사 셀 수가 7 이 아니다 — 스코프 붕괴")
-            .that(checkedCells).isEqualTo(7)
+        assertWithMessage("검사 셀 수가 8(9 fs 단계 중 2.0 을 뺀 전부) 이 아니다 — 스코프 붕괴")
+            .that(checkedCells).isEqualTo(8)
         assertWithMessage(
             "\"사용자 정의\" fs<=1.7 은 pre-fix·post-fix 공히 앵커 예산(${ANCHOR_BUDGET_DP}dp) 안이어야 " +
                 "하는 인접 안전 대조다 — ${violations.joinToString()}"
