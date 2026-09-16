@@ -67,7 +67,8 @@ import org.junit.Test
  * | C18 | x 성분 = 가시 line 최댓값이 아니라 **문단 전체** `maxLineWidth`(P95) | 폭 가변 mock
  *       (`MockVaryingLineWidthBreaker`) 반증 |
  * | C19 | y 성분 top = `contentArea.top + min(topYInContent)`(P93, F10 음수 `spaceBefore`) |
- *       `contentArea.top` 만 쓰면 null 이 될 지점에서 non-null 반증 |
+ *       `contentArea.top` 만 쓰면 null 이 될 지점에서 non-null 반증 + 2문단(둘째 entry 가
+ *       더 위) leg 로 "entry 전수 min" 과 "첫 entry 값" 을 구별 |
  *
  * # Domain Layer 순수성
  *

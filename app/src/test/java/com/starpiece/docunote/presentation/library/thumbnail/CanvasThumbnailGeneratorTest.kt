@@ -755,8 +755,9 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      *
      * # pre-fix RED
      *
-     * `scale`/`translate` 호출 자체 부재(β 항) + 현행 첫 clip 이 contentArea(wide 실효 치수
-     * 기준 40mm 여백을 뺀 값)라 page bounds 리터럴과 불일치.
+     * `scale`/`translate` 호출 자체 부재(β 항)에 더해, Stage 35 이전에는 첫 clip 이
+     * contentArea(wide 실효 치수 기준 40mm 여백을 뺀 값) 였고, 그 상태에서 이 단언(page
+     * bounds 리터럴)은 RED 였다.
      */
     @Test
     fun CTG_FIT_3_wideA4_effectiveExtentScaleAndTranslateMatchLiterals() {
@@ -938,8 +939,9 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      *
      * # pre-fix RED
      *
-     * 현행 contentArea 단독 clip 이 여백 사각형을 실제로 잘라 표본 픽셀이 흰 용지 색으로
-     * 남는다(RED). page-bounds 블록 도입 후 채움 색이 관측된다(GREEN).
+     * 216 Stage 1(page-bounds 블록 도입) 이전에는 contentArea 단독 clip 이 여백 사각형을
+     * 실제로 잘라 표본 픽셀이 흰 용지 색으로 남았고, 그 상태에서 이 단언은 RED 였다. 블록
+     * 도입 후 채움 색이 관측된다(GREEN).
      */
     @Test
     fun CTG_VIS_1_marginElement_visibleInRealPixels() {

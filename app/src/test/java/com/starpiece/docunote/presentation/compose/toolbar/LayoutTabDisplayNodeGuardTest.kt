@@ -150,7 +150,7 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
      * 바뀐다 — 두 값 모두 손유도했다.
      */
     @Test
-    fun `T59 D20 host 용지 메뉴에서 A4-A5 고지가 예고=발행 문면과 일치하고 기본 host 는 고지가 전부 부재한다`() {
+    fun `T59 D20 host 용지 메뉴에서 A4-A5 고지가 예고=발행 문면과 일치한다`() {
         val squareLoadedPageSettings = PageSettings(
             pageSize = PageSize(widthEmu = 10_800_000L, heightEmu = 10_800_000L),
             margins = PageMargins(left = 3_600_000L, top = 3_600_000L, right = 3_600_000L, bottom = 3_600_000L)
@@ -174,9 +174,9 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
     }
 
     /**
-     * 기본 host(A4+NORMAL, 위 테스트와 동일 seed)에서는 어떤 프리셋을 적용해도 현재 여백보다
-     * 넉넉해 고지가 필요 없다 — 고지 태그가 PageSizePreset 6종·MarginPreset 4종 전수 부재해야
-     * 한다.
+     * 기본 host(A4+NORMAL — `T59 기본 host 앵커가 A4 로 단축되고 …` 테스트와 동일한
+     * `PageSettings()` seed)에서는 어떤 프리셋을 적용해도 현재 여백보다 넉넉해 고지가 필요
+     * 없다 — 고지 태그가 PageSizePreset 6종·MarginPreset 4종 전수 부재해야 한다.
      *
      * 이 가드가 잡는 결함 양식 — 고지 태그 자체가 프로덕션에 없으면 존재 단언은 전부 RED,
      * 부재 단언은 트리비얼하게 GREEN(태그가 아예 없으므로) 이라 그 셀은 별도 양성 대조
