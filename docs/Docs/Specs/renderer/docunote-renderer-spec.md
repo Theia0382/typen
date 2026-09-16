@@ -6,7 +6,7 @@
 |------|------|
 | Date | 2026-08-09 |
 | Status | Draft |
-| Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 공간 체인 / 가역 Viewport 변환 / 캐싱 / 순차 2블록 clip (텍스트 contentArea / element page bounds) / page-by-page translate / 콘텐츠 캔버스 노드 extent 예산) |
+| Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 공간 체인 / 가역 Viewport 변환 / 캐싱 / 순차 2블록 clip (텍스트·element 모두 page bounds) / page-by-page translate / 콘텐츠 캔버스 노드 extent 예산) |
 | Bounded Context | `presentation/rendering` |
 | Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) |
 
@@ -237,7 +237,7 @@ enum class ColorSpaceHint { SRGB }
 
 ### 3.3 매체 무관 합성 알고리즘 — 순차 2블록 clip [계약]
 
-`renderPage` 는 텍스트와 element(overlay) 를 **서로 다른 clip 범위**로 순차 그립니다 — 텍스트는 여백을 뺀 contentArea 로, element 는 페이지 전체 extent(page bounds) 로 clip 합니다. 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. Background 는 두 clip 블록보다 **먼저** 그려 **Renderer 가 분배하는 두 clip 블록**의 영향을 받지 않습니다(합성층 viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) — 그림자와 테두리(§4.1 — page bounds 밖까지 확장되는 배경 합성 요소)가 이 두 clip 블록에 잘리지 않습니다.
+`renderPage` 는 텍스트와 element(overlay) 를 **분리된 두 블록**으로 순차 그리되, 두 블록 모두 페이지 전체 extent(**page bounds**, `PageSize.toRectEMU()`) 로 clip 합니다. 여백(`margins`)은 텍스트 배치(contentArea)의 입력이지 clip 경계가 아닙니다 — contentArea 가 강제 1줄·1문자를 담지 못하는 퇴화 구성에서도 넘친 텍스트는 페이지 경계까지 그대로 보입니다(강제 배치의 거동 자체는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4 소유). 두 블록은 완전히 분리된 `save`/`clipRect`/`restore` 쌍입니다(교집합 유지 목적의 중첩 clip 없음) — element 블록에 진입할 때는 텍스트 블록의 clip 이 이미 `restore` 로 벗겨진 뒤이므로, element 의 실효 clip 은 항상 page bounds 그 자체입니다. 두 블록이 같은 extent 를 소비하므로 "element 의 실효 clip 이 텍스트 clip 안에 중첩되지 않는다" 는 구조 불변식은 clip 범위로는 관측되지 않으며, `save`/`clipRect`/`restore` 쌍이 정확히 **2회씩 비중첩 순서**로 일어난다는 사실(개수·순서)로만 관측됩니다 — 두 블록을 하나로 접는 구현은 범위 관측을 통과하므로 개수·순서가 유일한 판별자입니다. Background 는 두 clip 블록보다 **먼저** 그려 **Renderer 가 분배하는 두 clip 블록**의 영향을 받지 않습니다(합성층 viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) — 그림자와 테두리(§4.1 — page bounds 밖까지 확장되는 배경 합성 요소)가 이 두 clip 블록에 잘리지 않습니다.
 
 ```
 // 매체 무관 합성 본문 — PageRenderer.render (§11.2) 가 소유한다
@@ -247,7 +247,7 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
     //    그려짐 — viewport clip 은 별개, 소유자는 Editor 합성층)
     backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
-    val contentAreaClip = toMediaRect(layoutEngine.computeContentArea(page.pageSettings), mediaContext)
+    // 텍스트·element 두 블록이 같은 rect 를 소비한다 — 여백은 renderTextFlow 의 배치 입력이지 clip 이 아니다
     val pageBoundsClip = toMediaRect(page.pageSettings.pageSize.toRectEMU(), mediaContext)
 
     // 표시 슬라이스 질의 — PermanentPage 는 fit 경계까지, EphemeralPage 는 자기 flowRange
@@ -260,16 +260,16 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
     val owner = document.pages.firstOrNull { it.id == slice.ownerPermanentPageId } as? PermanentPage
         ?: throw RenderingException("Slice owner PermanentPage not found")
 
-    // 2. 텍스트 블록 — contentArea clip (margin 침범 방지)
+    // 2. 텍스트 블록 — page bounds clip (강제 1줄·1문자는 페이지 경계까지 보인다)
     canvas.save()
-    canvas.clipRect(contentAreaClip)
+    canvas.clipRect(pageBoundsClip)
     try
         renderTextFlow(canvas, document, owner.flow.paragraphs, slice,
             page.pageSettings, mediaContext)  // §4.2.1 — 본문 정의
     finally
-        canvas.restore()  // contentArea clip 을 완전히 벗음 — element 블록과 중첩되지 않음
+        canvas.restore()  // 텍스트 블록의 clip 을 완전히 벗음 — element 블록과 중첩되지 않음
 
-    // 3. element 블록 — page bounds clip (텍스트용 margin 미적용, 무조건 실행 — overlays 0 이어도 clip)
+    // 3. element 블록 — page bounds clip (텍스트 블록과 같은 rect 로 재-clip, 무조건 실행 — overlays 0 이어도 clip)
     canvas.save()
     canvas.clipRect(pageBoundsClip)
     try
@@ -280,17 +280,19 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
 
 `skipElementIds` 는 기본값 `emptySet()` 이며, 기본값에서는 모든 overlay 를 합성합니다 — 파이프라인 진입점 `renderPage` / `renderDocument` (§11.1) 는 이 인자를 노출하지 않고 기본값으로 위임하므로 PDF / Thumbnail 매체는 항상 전량 합성입니다. Screen 매체의 `renderViewport` 만, 조작 중 element 를 Editor 가 ephemeral 소스로 직접 그리는 동안 committed 본체의 이중 렌더를 막기 위해 전달합니다.
 
-`PageSize.toRectEMU()` 는 Domain Model 의 `PageSize` (`PageSettings.pageSize`) 가 보유한 **실효 치수** `(0, 0, widthEmu, heightEmu)` 그대로입니다 — 페이지 방향은 별도 필드가 아니라 치수의 대소(`PageSize.isWide`)에서 파생되므로, 배경(§4.1)·element clip·PDF 페이지 박스(§6.2)는 전 매체에서 이 실효 치수를 그대로 쓰고, 텍스트 clip(contentArea)은 같은 실효 치수에서 `margins` 를 뺀 값입니다. 가로 페이지는 width > height 인 실효 치수로 저장돼 있을 뿐 별도 규약이 없습니다. 페이지마다 이 치수가 다를 수 있으며, 그 배치 규약은 §21 이 규정합니다.
+`PageSize.toRectEMU()` 는 Domain Model 의 `PageSize` (`PageSettings.pageSize`) 가 보유한 **실효 치수** `(0, 0, widthEmu, heightEmu)` 그대로입니다 — 페이지 방향은 별도 필드가 아니라 치수의 대소(`PageSize.isWide`)에서 파생되므로, 배경(§4.1)·텍스트 clip·element clip·PDF 페이지 박스(§6.2)·적중 게이트의 페이지 경계 항([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §11.1)은 전부 이 실효 치수 산식 하나를 그대로 소비합니다 — 렌더 clip 과 적중 게이트가 page bounds 산식을 공유하므로 "보이는 글자 위에 커서가 놓이지 않는" 비대칭이 생기지 않습니다. contentArea(같은 실효 치수에서 `margins` 를 뺀 값)는 텍스트 배치의 입력일 뿐 어느 clip 의 extent 도 아닙니다. 가로 페이지는 width > height 인 실효 치수로 저장돼 있을 뿐 별도 규약이 없습니다. 페이지마다 이 치수가 다를 수 있으며, 그 배치 규약은 §21 이 규정합니다.
 
 EMU → 매체 단위 변환은 각 sub-renderer 가 `CoordinateSystem.emuToPixel` SSoT 스칼라 함수를 개별 호출하여 수행합니다 (§8). `renderOverlays` 는 §4.3 의 sub-renderer 분배를 수행합니다.
 
-슬라이스의 `ownerPermanentPageId` 로부터 문단 원본을 소유한 PermanentPage 를 재해석하는 책임은 Renderer 가 집니다 (`document.pages` 선형 탐색) — `Document.findParentPermanentPage` 호출은 `computePageTextSlice` 내부(LayoutEngine)로 이동했고, Renderer 는 이 API 를 더 이상 직접 호출하지 않습니다. 걸침 문단이 있어도 두 clip 블록의 순서·구조(본 절)는 변경되지 않습니다 — contentArea clip 은 슬라이스가 이미 그 페이지 몫만 절단해 넘기므로 defense-in-depth 로 남고, viewport 경계 clip 의 소유가 Editor 합성층 단독이라는 계약(본 명세는 분배하지 않음)은 [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) 그대로입니다.
+슬라이스의 `ownerPermanentPageId` 로부터 문단 원본을 소유한 PermanentPage 를 재해석하는 책임은 Renderer 가 집니다 (`document.pages` 선형 탐색) — `Document.findParentPermanentPage` 호출은 `computePageTextSlice` 내부(LayoutEngine)로 이동했고, Renderer 는 이 API 를 더 이상 직접 호출하지 않습니다. 걸침 문단이 있어도 두 clip 블록의 순서·구조(본 절)는 변경되지 않습니다 — 텍스트 블록의 page bounds clip 은 슬라이스가 이미 그 페이지 몫만 절단해 넘기므로 정상 구성에서는 defense-in-depth 로 남고, viewport 경계 clip 의 소유가 Editor 합성층 단독이라는 계약(본 명세는 분배하지 않음)은 [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) 그대로입니다.
+
+**잔여 대역 — 페이지 경계 절단.** clip 이 page bounds 이므로 텍스트 블록의 clip 이 실제로 무언가를 잘라내는 구성은 텍스트가 **페이지 밖**으로 나가는 것뿐입니다 — 세로는 강제 1줄의 줄 높이가 상 여백 아래 남은 높이를 넘을 때(`margins.top + lineHeight > pageSize.height`), 가로는 강제 1문자의 advance 가 좌 여백 오른쪽 남은 폭을 넘을 때(`margins.left + advance > pageSize.width`)이며, 그 구간의 구체 대역(폰트 metric 파생)은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4 가 소유합니다. 이 대역에서 페이지 종류·구성에 따른 분기는 없습니다 — 줄 간격·문단 전후 간격이 퇴화한 구성도 같은 규칙("페이지 안이면 보인다")을 따릅니다. 매체별 귀결: Screen 은 페이지 간 gap 이 0 이라(§3.4·§21 ③) page N 이 하단으로 흘린 텍스트를 뒤이어 그리는 page N+1 의 Background(본 절 1 — clip 블록보다 먼저)가 덮으므로 화면상 "페이지 경계에서 잘린 것" 과 같아 보이나 기제가 다르고, 마지막 page 에는 덮는 배경이 없습니다. PDF 는 page 마다 새 페이지 Canvas(§6.2 — 페이지 박스 = 같은 실효 치수)라 페이지 박스 밖으로 나가지 않고, Thumbnail 은 page 표면 전체를 contain-fit(§6.3)하므로 page bounds 까지의 텍스트가 표면 안에 듭니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:render`
 
 ### 3.4 viewport 합성 (renderViewport) [계약]
 
-`renderViewport` 는 가시 영역 안 Page 만 그리는 Screen 매체 최적화 진입점입니다. 입력은 `List<PageViewport>` (§11.8) — 각 항목이 Page 와 Canvas content 좌표계 안 page top Y (px) 를 결합합니다. RenderingPipeline 은 page 별 `canvas.save()` / `canvas.translate(0f, pageTopContentPx)` / `canvas.restore()` 로 page 좌표계를 분리한 후 PageRenderer 로 위임합니다 (좌표 변환 책임의 분배 — Canvas content 좌표계 안 page top 산출은 호출자 / ViewportCalculator 책임, page-by-page translate 본문은 Renderer 책임). clip 은 §3.3 이 규정하는 순차 2블록(텍스트 contentArea / element page bounds) 이 매체 무관 공통으로 적용되며, `renderViewport` 는 viewport clip 을 분배하지 않습니다 (viewport clip 의 소유자는 Editor 합성층 — outer Box `clipToBounds()`, §6.1.1).
+`renderViewport` 는 가시 영역 안 Page 만 그리는 Screen 매체 최적화 진입점입니다. 입력은 `List<PageViewport>` (§11.8) — 각 항목이 Page 와 Canvas content 좌표계 안 page top Y (px) 를 결합합니다. RenderingPipeline 은 page 별 `canvas.save()` / `canvas.translate(0f, pageTopContentPx)` / `canvas.restore()` 로 page 좌표계를 분리한 후 PageRenderer 로 위임합니다 (좌표 변환 책임의 분배 — Canvas content 좌표계 안 page top 산출은 호출자 / ViewportCalculator 책임, page-by-page translate 본문은 Renderer 책임). clip 은 §3.3 이 규정하는 순차 2블록(텍스트·element 모두 page bounds) 이 매체 무관 공통으로 적용되며, `renderViewport` 는 viewport clip 을 분배하지 않습니다 (viewport clip 의 소유자는 Editor 합성층 — outer Box `clipToBounds()`, §6.1.1).
 
 ```
 fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageViewport>, mediaContext: RenderMediaContext)
@@ -335,7 +337,7 @@ fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageV
 
 #### 4.2.1 표시 슬라이스 소비 — PermanentPage 는 fit 경계까지 [계약]
 
-PermanentPage 는 자기 `flow.paragraphs` 전체가 아니라, `LayoutEngine.computePageTextSlice` (§2.2) 가 산출하는 표시 슬라이스의 `entries` 가 가리키는 **fit 경계까지만** 자기 contentArea 안에 표시합니다. 걸침 문단은 슬라이스의 `visibleLines` 가 fit 되는 앞부분 line 범위만 담아, 나머지 line 은 자식 EphemeralPage (§4.2.2) 의 몫으로 남습니다 — 부모·자식 어느 쪽도 상대의 line 범위를 그리지 않으므로 이중 렌더가 발생하지 않습니다.
+PermanentPage 는 자기 `flow.paragraphs` 전체가 아니라, `LayoutEngine.computePageTextSlice` (§2.2) 가 산출하는 표시 슬라이스의 `entries` 가 가리키는 **fit 경계까지만** 표시합니다(배치 원점은 자기 contentArea, 잘라내는 범위는 §3.3 의 page bounds). 걸침 문단은 슬라이스의 `visibleLines` 가 fit 되는 앞부분 line 범위만 담아, 나머지 line 은 자식 EphemeralPage (§4.2.2) 의 몫으로 남습니다 — 부모·자식 어느 쪽도 상대의 line 범위를 그리지 않으므로 이중 렌더가 발생하지 않습니다.
 
 이 무결성은 `entries` 가 **자기정합 line 격자**에서 산출됐다는 전제에 의존합니다 — 서로 다른 엔진이 만든 `flowRange` chain 을 검증 없이 그대로 소비하면 이중 렌더·결락이 생길 수 있습니다. LayoutEngine 은 매체 export·화면 로드 진입점의 재-layout 채택([LayoutEngine Spec §3.4.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec) — ADR-0038)과 슬라이스 builder 의 경계 스냅으로 이 전제를 보장하며, Renderer 는 그 결과인 `entries` 를 그대로 소비할 뿐 자기 검증을 추가하지 않습니다. 스냅으로 절단된 문단이 이 격자에서 표시할 line 을 하나도 갖지 못하면 해당 entry 의 `visibleLines` 는 `IntRange.EMPTY` 이고 — `renderTextFlow` 는 그 entry 를 그대로 `textRenderer.renderParagraph` 에 넘기며, EMPTY 는 정당 입력으로 즉시 return 됩니다(§5.1) — Renderer 층에 EMPTY 전용 분기를 추가하지 않습니다.
 
@@ -359,7 +361,9 @@ fun renderTextFlow(
 
         val topYPageLocal = contentArea.top + entry.topYInContent  // TextBlock-local → page-local 가산 (규칙 정본: LayoutEngine Spec §1.4)
 
-        // dirtyRect culling — entry 가 이미 절대 Y 를 실어 순수 skip (누적 부기 불요)
+        // dirtyRect culling — entry 가 이미 절대 Y 를 실어 순수 skip (누적 부기 불요).
+        // 상자는 contentArea 폭·부분 높이 기준이라 §3.3 의 텍스트 clip(page bounds)보다 좁다 —
+        // 현행 호출부는 전건 dirtyRect = null 이며, 부분 재렌더를 도입하면 이 상자도 함께 넓혀야 한다
         val paraBoundsPageLocal = RectEMU(
             left = contentArea.left,
             top = topYPageLocal,
@@ -396,7 +400,7 @@ LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × cont
 
 ### 4.3 Overlays (zOrder ascending) [목표 설계]
 
-Page 의 overlays 를 zOrder ascending 으로 정렬한 후 순회하며 각 element type 에 맞는 sub-renderer 를 호출합니다. §3.3 이 규정하는 element 블록(page bounds clip) 안에서 호출되며, 텍스트용 margin(contentArea) 은 overlay 에 적용되지 않습니다 — 이미지 / 손글씨 / 도형은 페이지 경계까지 온전히 표시됩니다. element 블록은 overlays 가 빈 리스트여도 무조건 열립니다(page 종류 무관 균일 계약). `skipElementIds` 에 담긴 element 는 dirtyRect 판정보다 먼저 skip 합니다 (Screen 매체의 이중 렌더 방지 — §11.1).
+Page 의 overlays 를 zOrder ascending 으로 정렬한 후 순회하며 각 element type 에 맞는 sub-renderer 를 호출합니다. §3.3 이 규정하는 element 블록(page bounds clip — 텍스트 블록과 같은 extent) 안에서 호출되며, 여백(contentArea)은 overlay 의 배치에도 clip 에도 관여하지 않습니다 — 이미지 / 손글씨 / 도형은 텍스트와 마찬가지로 페이지 경계까지 온전히 표시됩니다. element 블록은 overlays 가 빈 리스트여도 무조건 열립니다(page 종류 무관 균일 계약). `skipElementIds` 에 담긴 element 는 dirtyRect 판정보다 먼저 skip 합니다 (Screen 매체의 이중 렌더 방지 — §11.1).
 
 ```
 fun renderOverlays(canvas, overlays, mediaContext, skipElementIds = emptySet())
@@ -632,7 +636,7 @@ object LinePaintConfigurator {
 |------|------|
 | target | `RenderTarget.Screen` |
 | dpi | 디바이스 density (xhdpi / xxhdpi / xxxhdpi 등) |
-| clip | §3.3 의 순차 2블록(텍스트 contentArea / element page bounds) — 전 매체 공통, Renderer 가 분배하는 Screen 전용 clip 없음 (viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) |
+| clip | §3.3 의 순차 2블록(텍스트·element 모두 page bounds) — 전 매체 공통, Renderer 가 분배하는 Screen 전용 clip 없음 (viewport clip 은 별개 — 소유자는 Editor 합성층, §6.1.1) |
 | dirtyRect | 변경 영역 — Compose recomposition / Editor mutation 결과 |
 | 목표 frame time | < 8.3ms (120Hz) |
 
@@ -759,7 +763,7 @@ originFractionY     = originScreenY / paddedHeight
 |------|------|
 | target | `RenderTarget.Pdf` |
 | dpi | PDF 표준 (1pt = 1/72 inch, 12,700 EMU = 1 PDF point). EMU → point 변환은 `point = emu / 12700`. 정의 위치 §8.2 |
-| clip | §3.3 의 순차 2블록 — 전 매체 공통. element clip extent(page bounds)가 PDF 페이지 boundary(PageSettings.pageSize)와 자연 일치 — 둘 다 실효 치수 원값이며 배경(§4.1)도 같은 값을 쓴다 (가로 A4 는 841 × 595 pt 박스). Renderer 가 분배하는 PDF 전용 clip 없음 (합성층 viewport clip 도 경유하지 않는다 — PdfDocument 페이지 Canvas 직결) |
+| clip | §3.3 의 순차 2블록 — 전 매체 공통. 텍스트·element clip extent(page bounds)가 PDF 페이지 boundary(PageSettings.pageSize)와 자연 일치 — 둘 다 실효 치수 원값이며 배경(§4.1)도 같은 값을 쓴다 (가로 A4 는 841 × 595 pt 박스). Renderer 가 분배하는 PDF 전용 clip 없음 (합성층 viewport clip 도 경유하지 않는다 — PdfDocument 페이지 Canvas 직결) |
 | dirtyRect | null (전체 페이지 그리기) |
 | API | `android.graphics.pdf.PdfDocument` |
 
@@ -1218,7 +1222,7 @@ interface RenderingPipeline {
      *
      * RenderingPipeline 은 page 별 canvas.save() / canvas.translate(0f, pageTopContentPx) /
      * canvas.restore() 로 page 좌표계를 분리한 후 PageRenderer 로 위임한다. clip 은 §3.3 의 순차
-     * 2블록(텍스트 contentArea / element page bounds)이 매체 무관 공통 적용되며 viewport 별로
+     * 2블록(텍스트·element 모두 page bounds)이 매체 무관 공통 적용되며 viewport 별로
      * 분배되지 않는다 (viewport 경계 clip 의 소유자는 Editor 합성층이다 — §3.4·§6.1.1).
      * Canvas content 좌표계 안 page top 산출은 호출자
      * (ViewModel / Compose / ViewportCalculator) 책임, page-by-page translate 본문은 Renderer 책임.
@@ -1910,6 +1914,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §21 전체와 §3.4 의 X 축 문단·§11.9.1 `computeCumulativeContentWidthPx` 의 max 정책 서술의 근거 — 한 문서 안에서 page 마다 용지·여백이 다른 상태를 공식 기능으로 승인하고, 폭이 다른 page 의 가로 배치를 좌측 정렬·X 원점 공유로 확정한 결정이다. 그 직접 귀결로 content Canvas 폭이 전 page 의 max 폭이 되고 초기 fit 이 (max 폭, 첫 page 높이) 의 문서 전역 단일 배율을 유지하며, 역변환·hit-test·element 이동이 `page-local X == content-global X` 등식을 공유한다. 페이지 설정의 승계와 페이지 패널 표시 규약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 이 소유하며, §3.3 의 합성 구조는 이 결정의 영향을 받지 않는다 |
 | [ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) | 콘텐츠 캔버스 노드 extent 의 플랫폼 예산 절사 채택 — 원값·노드 바인딩 파생값 분리 | §21 ⑧·§6.1.1.1·§8.6.2 INV-B 의 예산 절사 입력이 왜 그 형태인지의 근거 — 콘텐츠 캔버스 노드에 바인딩하는 px 치수만 플랫폼 예산으로 절사하고, 좌표 공간의 extent 원값은 그대로 두기로 한 결정이다. ADR-0090 이 소유하는 좌표 규약(§21 ③④ 의 세로 누적 원점·max 폭)과 달리 이 결정은 **노드 치수**만 다루며 좌표 공간은 절사하지 않는다 — 두 행의 경계다. 페이지 수 상한을 두지 않는 [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 계약은 유지된다 |
 | [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) | 미해상 tap 접기 착지의 추종 마크 제외 — 포인터 배치 정의역의 "찍은 지점에 놓은 커서" 한정 | §20.1 제외 경로 판별의 근거 — 포인터 배치를 "찍은 지점에 커서를 놓은 경로" 로 한정해, 텍스트 미해상 tap 이 활성 선택을 시작점으로 접는 부수 착지([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5)를 추종 마크 대상에서 제외한다. 판별 신호원(미해상 `NoOp` 술어)은 Editor 모듈이 소유하며(§2.4 Outbound), 추종 분류 자체는 본 명세가 소유한다 |
+| [ADR-0102](/Docs/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) | 강제 1줄·1문자의 페이지 경계 가시성 — 텍스트 clip 의 page bounds 확장과 적중 게이트의 텍스트 extent 확장 | §3.3 의 텍스트 블록 clip 이 contentArea 가 아니라 page bounds 인 이유와 §4.3·§19 의 "두 블록 같은 extent" 문면의 근거 — 본문 영역이 한 줄·한 글자를 담지 못하는 퇴화 구성에서 강제 배치된 텍스트가 여백에서 잘리지 않고 페이지 경계까지 보이도록, 렌더러의 텍스트 블록 한 지점을 분기 없이 page bounds 로 넓히고 적중 게이트를 `contentArea ∪ (텍스트 extent ∩ page bounds)` 로 함께 넓힌 결정이다. 그 직접 귀결로 두 clip 블록이 같은 extent 를 공유해 순차 2블록 구조의 판별자가 개수·순서 단언으로만 남고(§3.3), 여백은 clip 경계가 아니라 배치 입력이 되며, 잔여 절단은 텍스트가 페이지 밖으로 나가는 구성뿐이다(§3.3 잔여 대역). 배치·슬라이스는 불변이라 §4.2 의 표시 슬라이스 소비와 §8.5·§8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다(잘라내는 범위만 넓어진다). 적중 게이트 축의 계약은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4·§11.1 이 소유하며, 렌더 clip 과 게이트의 페이지 경계 항이 `PageSize.toRectEMU()` 하나를 공유한다는 점만 본 명세 §3.3 이 규정한다 |
 
 ---
 
@@ -1946,7 +1951,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | content px | dpi 기준, zoom 무관 Canvas content 좌표계의 px 단위 — §1.5·§8.5 6 공간 체인의 4번째 공간 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | page-local EMU | page 좌상단을 `(0, 0)` 으로 하는 EMU 좌표 — 정의 정본은 [Overview](/Docs/Overview) §5.6 | — |
 | owner pageTop | 진행 중(커밋 전) 프리뷰 렌더가 committed per-page translate 대신 별도 주입받는 owner PermanentPage 의 content px 기준 상단 Y (§18.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` |
-| 순차 2블록 clip | 텍스트 contentArea clip 과 element page bounds clip 을 완전히 분리된 save/clipRect/restore 쌍으로 순차 적용하는 합성 규약 (§3.3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:render` |
+| 순차 2블록 clip | 텍스트 블록과 element 블록을 — 둘 다 page bounds 로 — 완전히 분리된 save/clipRect/restore 쌍으로 순차 적용하는 합성 규약. 두 블록의 extent 가 같으므로 규약의 판별자는 clip 범위가 아니라 쌍의 개수(2)와 비중첩 순서다 (§3.3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:render` |
 | 표시 슬라이스 소비 | `LayoutEngine.computePageTextSlice` 가 산출하는 `entries` 를 그대로 그리는 소비자 역할 — Renderer 는 Y 누적·line 범위 산출을 직접 수행하지 않는다 (§4.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 | currentPage (파생) | 뷰포트 세로 중앙점을 포함하는 page — §16.2 의 판정으로 EditorCanvas 내부 단일 지점에서 산출되는 값 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
 | 페이지 점프 | 사이드바 등 외부 요청으로 대상 page 를 viewport 세로 중앙에 배치하는 단발 뷰포트 전환 — 문서 모델을 변경하지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computePageJumpTransform` |
@@ -2117,6 +2122,8 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 **⑦ 위임** — 페이지 설정의 승계(새 page 삽입 · 나누기 · 합치기)와 Editor 페이지 패널의 표시 규약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 이 소유합니다. 본 절은 렌더·뷰포트 측 귀결만 규정합니다.
 
 **⑧ 노드 extent 예산** — 콘텐츠 캔버스 노드(padded inner Box · content-anchored sub-Box · 첫 page 세로 rect 앵커)에 바인딩하는 px 치수는 축쌍 무관 균일 예산 **32,766 px** 로 절사합니다. 예산은 Compose `Constraints` 의 비트 패킹 한계(두 축 비트 합 ≤ 31, 15 + 15)에서 유도한 플랫폼 상수이며 presentation 이 소유하고, `TransformState.graphicsLayerSpec` 에는 인자로 주입됩니다 — padded 치수와 transformOrigin fraction 이 같은 절사값을 쓰므로 정변환 모델(§8.6)은 불변입니다. 절사는 **노드 치수에만** 적용됩니다: ③ 의 세로 누적·④ 의 max 폭 원값은 좌표 변환·pan 경계·hit-test·컬링이 그대로 소비하며, 예산을 넘는 구간의 page 도 그려지고 입력이 닿습니다(래스터 가시성의 실측 근거는 [ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) Consequences 가 소유합니다) — 합성층의 viewport clip 소유자는 §3.4 와 [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) 이 규정하는 outer Box `clipToBounds()` 하나뿐이고 노드 치수는 래스터 절단면이 아니기 때문입니다(합성 구조는 §6.1.1 참조). 페이지 수에 상한을 두지 않는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4 의 규정과도 양립합니다 — 절사는 노드 치수만 다루므로 페이지 수에도, page 표면 extent(①)에도 상한을 두지 않습니다.
+
+**⑨ 화면 입력 상한과 예산의 접점** — 페이지 설정 화면의 용지 치수 입력 범위(100mm ~ 1,500mm, 소유는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26.4)의 상한 1,500mm 는 화면 조작만으로 도달 가능한 **최초의 ⑧ 절사 발동 구성**을 만듭니다. 발동 조건은 두 축으로 갈립니다. ⒜ **원 px 축은 원칙적으로 무발동**입니다 — 한 변 1,500mm 의 content px 는 `54,000,000 / 914,400 × dpi ≈ 59.06 × dpi` 이며(예: 280dpi 에서 약 16,535 px), 이 원값이 예산 32,766 px 를 넘는 것은 `dpi ≥ 554.9`(density ≥ 3.468) 기기뿐입니다. ⒝ **발동은 padded 축에서 `TransformState.MIN_SCALE`(0.25) 근방에서만 일어납니다** — `TransformState.graphicsLayerSpec` 의 padded 치수는 `cumulative + 2 × visible`(visible = viewport / scale)이라 최소 배율에서 visible 이 viewport 의 4배로 늘어나 원 px 가 예산 아래여도 합이 예산을 넘습니다. 절사의 성질은 ⑧ 그대로입니다 — 노드 치수만 절사되고 좌표 변환·pan 경계·hit-test·컬링은 원값을 소비하며, padded 치수와 transformOrigin fraction 이 같은 절사값을 쓰므로 정변환 모델(§8.6)은 불변입니다. `MIN_SCALE` 은 이 구성을 위해 낮추거나 올리지 않습니다 — 최대 줌아웃에서 padded 여유가 예산에 걸리는 것을 수용합니다. 화면 입력 범위는 화면 강제일 뿐 모델·로드 경로는 강제하지 않으므로(범위 밖 치수의 문서는 보정 없이 열린다) ⑧ 의 "page 표면 extent 에 상한을 두지 않는다" 는 그대로이며, 범위 수치와 화면 강제 / 모델 무강제 비대칭의 근거는 [ADR-0103](/Docs/Decisions/ADR-0103-용지치수범위재설정과프리셋적용값사전고지) 이 소유합니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeCumulativeContentWidthPx` · `:computeFirstPageContentHeightPx` · `:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvasTestTags` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:ContentCanvasNodeExtentBudget` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:graphicsLayerSpec`
 
