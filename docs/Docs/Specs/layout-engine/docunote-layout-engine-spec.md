@@ -1669,7 +1669,8 @@ interface LayoutEngine {
      * Page 를 찾은 정상 경로에서 적중 게이트(contentArea ∪ (텍스트 extent ∩ page bounds))
      * 안이면 마지막 표시 line 아래로 Y 를 clamp 해 non-null 을 반환한다 (§11.1 라인 아래
      * clamp). null 은 적중 게이트 밖(텍스트 extent 밖 여백 · 페이지 밖) · Page 미발견 ·
-     * EphemeralPage orphan · 가시 line 0(contentArea 높이 < 첫 line 높이)에 한정된다.
+     * EphemeralPage orphan · 가시 line 0(방어 분기 — 무진행 line 을 내는 결함 ILineBreaker
+     * 또는 격자 발산으로 슬라이스 entry 전부 EMPTY, §11.1)에 한정된다.
      */
     fun hitTestText(
         document: Document,
