@@ -12,7 +12,7 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 |---|---|---|---|
 | dnote | [.dnote 파일 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | Stable | **도입** (절 75개 전건 표기) |
 | domain-model | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | Stable | **도입** (절 56개 전건 표기) |
-| editor | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | Draft | **도입** (절 186개 전건 표기) |
+| editor | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | Draft | **도입** (절 193개 전건 표기) |
 | handwriting | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | Draft | **도입** (절 54개 전건 표기) |
 | image | [Image Spec](/Docs/Specs/image/docunote-image-spec) | Draft | **도입** (절 53개 전건 표기) |
 | layout-engine | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Stable | **도입** (절 81개 전건 표기) |
