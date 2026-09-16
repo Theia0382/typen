@@ -607,8 +607,8 @@ class DefaultPageRendererTest : BaseTest() {
      *
      * # pre-fix RED
      *
-     * 현행 코드는 텍스트 clip 이 contentArea(113.3858,113.3858,481.8898,728.5039) 라 page
-     * bounds 리터럴과 불일치한다.
+     * Stage 35 이전에는 텍스트 clip 이 contentArea(113.3858,113.3858,481.8898,728.5039)
+     * 였고, 그 상태에서 이 단언(page bounds 리터럴)은 RED 였다.
      */
     @Test
     fun dprClip1_permanentPage_twoBlockClipSequence_matchesLiteralsAndOrder() {
@@ -759,8 +759,8 @@ class DefaultPageRendererTest : BaseTest() {
      *
      * # pre-fix RED
      *
-     * 현행 코드는 첫 clip 이 contentArea(113.3858,113.3858,481.8898,728.5039) 라 page bounds
-     * 리터럴과 불일치한다.
+     * Stage 35 이전에는 첫 clip 이 contentArea(113.3858,113.3858,481.8898,728.5039) 였고,
+     * 그 상태에서 이 단언(page bounds 리터럴)은 RED 였다.
      */
     @Test
     fun dprClip2_boundaryCrossingParagraph_textStaysWithinBlockOne() {
