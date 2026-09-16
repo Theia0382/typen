@@ -74,13 +74,15 @@ import java.io.File
  * [renderToCanvas] internal seam 을 mockk `relaxed` [Canvas] 로 구동해 draw 호출 인자를
  * 스냅샷한다. mock Canvas 는 `translate`/`scale` 를 기록만 하고 이후 draw 인자를 변환하지
  * 않으므로(선례 `ImageRendererImplBorderTest`), 기록되는 좌표는 항상 page-local px 다 —
- * 아래는 A4(595.2756×841.8898px @72dpi) **2블록 clip 모델** 기준이다: 텍스트 블록은
- * contentArea(40mm margin) `clipRect(113.3858,113.3858,481.8898,728.5039)`, element
- * 블록(손글씨·도형·이미지)은 page bounds `clipRect(0,0,595.2756,841.8898)` — 페이지당
- * `clipRect` 가 [텍스트, element] 순서로 정확히 2회 기록된다.
+ * 아래는 A4(595.2756×841.8898px @72dpi) **2블록 clip 모델** 기준이다: 텍스트 블록·element
+ * 블록(손글씨·도형·이미지) 모두 page bounds `clipRect(0,0,595.2756,841.8898)` 로 clip 한다 —
+ * 두 블록의 clip extent 는 동일하며, `hasSize(2)` + 순서 4성질(배경이 첫 clip 보다 앞 / 텍스트가
+ * 첫 블록 안 / element 가 둘째 블록 안 / 두 clip 사이 restore 1회)만이 2블록 구조의 유일
+ * 판별자다. `clipRect` 가 [텍스트, element] 순서로 정확히 2회 기록된다.
  *
- * - **CTG-DPI-1**: 배경 `drawRect` 기록 [1](흰 용지) + `clipRect` 2회가 [텍스트=contentArea,
- *   element=page bounds] 72dpi page-local 리터럴과 순서대로 일치
+ * - **CTG-DPI-1**: 배경 `drawRect` 기록 [1](흰 용지) + `clipRect` 2회가 [텍스트=page bounds,
+ *   element=page bounds] 72dpi page-local 리터럴과 순서대로 일치(두 값이 같으므로 판별은
+ *   순서·개수가 진다)
  * - **CTG-MOD-1**: 텍스트·손글씨·도형·이미지 4 modality 를 담은 문서(element 는 여백 존
  *   fixture) → 각 서브렌더러의 draw 호출이 발생하고, 텍스트 좌표는 contentArea 리터럴 안 /
  *   손글씨·도형·이미지 좌표는 page bounds 리터럴 안(dispatch 층위 가드 — clip 자체의 강제는
@@ -107,10 +109,9 @@ import java.io.File
  * - **CTG-FIT-2**: A5 → `scale(0.940741f, 0.940741f)` + `translate(2.6667f, 0f)` (상한 1.0 인접,
  *   무-clamp 확인)
  * - **CTG-FIT-3**: wide A4(실효 치수 841.8898×595.2756px) → `scale(0.475122f, 0.475122f)` +
- *   `translate(0f, 138.5859f)`. 배경·contentArea·element(page bounds) clip 이 모두 같은
- *   `pageSize` 원값을 소비하므로 세 extent 가 wide 리터럴로 전부 정합한다 — element clip 은
- *   배경과 같은 `(0,0,841.8898,595.2756)`, contentArea clip 은 40mm 여백을 뺀
- *   `(113.3858,113.3858,728.5039,481.8898)` 다
+ *   `translate(0f, 138.5859f)`. 배경·텍스트 clip·element clip 이 모두 같은 `pageSize` 원값을
+ *   소비하므로 세 extent 가 wide 리터럴 `(0,0,841.8898,595.2756)` 로 전부 정합한다(텍스트
+ *   clip 도 page bounds — contentArea 는 더 이상 clip extent 가 아니다)
  * - **CTG-FIT-4**: 정사각(7,200,000×7,200,000 EMU) → `scale(0.705556f, 0.705556f)` +
  *   `translate(0f, 80.0f)` + 배경 `(0,0,566.9291,566.9291)` (isWide 파생과 무관하게 실효
  *   치수 그대로 소비됨을 확인)
@@ -271,16 +272,21 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     // CTG-DPI-1 / CTG-MOD-1 / CTG-CROP-1 — 계열 α (page-local 스냅샷, recording-canvas)
     // ─────────────────────────────────────────────────────────────────────────
 
-    /** 72dpi A4 + 40mm margin 의 page-local contentArea clip 리터럴 (부록 A) — [0] = 텍스트 블록 clip. */
-    private val contentAreaClip = RectF(113.3858f, 113.3858f, 481.8898f, 728.5039f)
+    /**
+     * 72dpi A4 + 40mm margin 의 page-local contentArea 리터럴 (부록 A) — clip extent 가 아니라
+     * **텍스트 draw 좌표 단언용**(텍스트는 여전히 contentArea 안에 배치된다, D17=A 는 clip 만
+     * page bounds 로 넓힌다). clip 단언은 두 블록 모두 [pageBoundsClip] 을 쓴다.
+     */
+    private val contentAreaRect = RectF(113.3858f, 113.3858f, 481.8898f, 728.5039f)
 
-    /** page-bounds clip 리터럴 (A4 세로 실효 치수, 72dpi) — [1] = element 블록 clip. */
+    /** page-bounds 리터럴 (A4 세로 실효 치수, 72dpi) — [0] 텍스트·[1] element 두 clip 블록 모두. */
     private val pageBoundsClip = RectF(0f, 0f, 595.2756f, 841.8898f)
 
     /**
      * CTG-DPI-1: 배경 흰 용지 `drawRect` 기록 [1] 과 2블록 clip 을 72dpi page-local 리터럴로
-     * 봉인한다 — `clipRect` 는 [0] contentArea(텍스트 블록) 다음 [1] page bounds(element 블록)
-     * 순으로 정확히 2회 기록된다.
+     * 봉인한다 — `clipRect` 는 [0] 텍스트 블록 다음 [1] element 블록 순으로 정확히 2회
+     * 기록되며, 두 블록 모두 page bounds 로 clip extent 가 같다(D17=A) — extent 만으로는
+     * 2블록 구조가 관측되지 않으므로 `hasSize(2)` 가 유일 판별자다.
      *
      * 배경 `drawRect` 3회(그림자[0] / 흰 용지[1] / 테두리[2]) 중 [1] 의 4성분이 A4 세로
      * 595.2756×841.8898px 리터럴과 일치함을 함께 봉인해, page-local px 좌표계(72dpi) 자체가
@@ -288,7 +294,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      *
      * # pre-fix RED
      *
-     * 216 이전 코드는 clipRect 를 contentArea 1 회만 호출하므로 `hasSize(2)` 가 실패한다.
+     * 현행 코드는 첫 clip 이 contentArea(113.3858,113.3858,481.8898,728.5039) 라 page bounds
+     * 리터럴과 불일치한다.
      */
     @Test
     fun CTG_DPI_1_backgroundAndClipRect_match72dpiPageLocalLiterals() {
@@ -320,13 +327,14 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(whitePaper.right).isWithin(0.01f).of(595.2756f)
         assertThat(whitePaper.bottom).isWithin(0.01f).of(841.8898f)
 
-        // 2블록 clip — [0] 텍스트(contentArea) / [1] element(page bounds = pageSize 실효 치수 원값, 216 D1=A).
+        // 2블록 clip — [0] 텍스트 / [1] element, 둘 다 page bounds(= pageSize 실효 치수 원값,
+        // D17=A) — extent 는 같고 `hasSize(2)` + 순서만이 2블록을 구분한다.
         assertThat(clipRects).hasSize(2)
         val textClip = clipRects[0]
-        assertThat(textClip.left).isWithin(0.01f).of(contentAreaClip.left)
-        assertThat(textClip.top).isWithin(0.01f).of(contentAreaClip.top)
-        assertThat(textClip.right).isWithin(0.01f).of(contentAreaClip.right)
-        assertThat(textClip.bottom).isWithin(0.01f).of(contentAreaClip.bottom)
+        assertThat(textClip.left).isWithin(0.01f).of(pageBoundsClip.left)
+        assertThat(textClip.top).isWithin(0.01f).of(pageBoundsClip.top)
+        assertThat(textClip.right).isWithin(0.01f).of(pageBoundsClip.right)
+        assertThat(textClip.bottom).isWithin(0.01f).of(pageBoundsClip.bottom)
         val elementClip = clipRects[1]
         assertThat(elementClip.left).isWithin(0.01f).of(pageBoundsClip.left)
         assertThat(elementClip.top).isWithin(0.01f).of(pageBoundsClip.top)
@@ -485,12 +493,12 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         /** 여백 존 fixture 전제 봉인 — element 가 contentArea 왼쪽 여백에 있다. */
         fun assertOutsideContentArea(rect: RectF, label: String) {
             assertWithMessage("%s 는 contentArea 밖(여백 존) fixture 여야 한다", label)
-                .that(rect.right).isLessThan(contentAreaClip.left)
+                .that(rect.right).isLessThan(contentAreaRect.left)
         }
 
         // 텍스트 — drawText 최소 1회, 좌표가 contentArea 리터럴 안(배치 불변 계약, AC2 보조).
         assertThat(textCalls).isNotEmpty()
-        textCalls.forEach { assertWithinClip(it, "text", contentAreaClip) }
+        textCalls.forEach { assertWithinClip(it, "text", contentAreaRect) }
 
         // 손글씨·도형 — drawPath 2회(zOrder ascending: stroke 먼저, shape 다음). 두 fixture 는
         // 기하가 다르므로(fourModalityDocument 의 여백 존 봉투) 합산 "path" label 로 묶지 않고
@@ -737,18 +745,17 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * `scale(0.475122f, 0.475122f)` + `translate(0f, 138.5859f)` + 배경 `drawRect` 기록 [1]
      * == `(0,0,841.8898,595.2756)`.
      *
-     * 실효 치수 모델에서는 배경·contentArea([LayoutEngineImpl.computeContentArea])·element
-     * clip([PageSize.toRectEMU]) 이 모두 같은 `pageSize` 원값을 소비하므로, 세 extent 가
-     * 전부 정합한다 — 텍스트 clip(contentArea)은 40mm 여백을 뺀
-     * `(113.3858,113.3858,728.5039,481.8898)`, element clip(page bounds)은 배경과 같은
-     * `(0,0,841.8898,595.2756)` 다. **공유 필드 오염 금지** — 클래스 필드 [contentAreaClip]/
-     * [pageBoundsClip] 은 세로 기준 리터럴이고 CTG-DPI-1·clip 포함 단언이 함께 쓰므로 수정하지
-     * 않는다. wide 기대값은 이 함수 안의 지역 리터럴로 새로 기입한다.
+     * 실효 치수 모델에서는 배경·텍스트 clip·element clip([PageSize.toRectEMU]) 이 모두 같은
+     * `pageSize` 원값을 소비하므로, 세 extent 가 전부 `(0,0,841.8898,595.2756)` 로 정합한다
+     * (D17=A — 텍스트 clip 도 page bounds, contentArea 는 더 이상 clip extent 가 아니다).
+     * **공유 필드 오염 금지** — 클래스 필드 [contentAreaRect]/[pageBoundsClip] 은 세로 기준
+     * 리터럴이고 CTG-DPI-1·CTG-MOD-1 이 함께 쓰므로 수정하지 않는다. wide 기대값은 이 함수
+     * 안의 지역 리터럴로 새로 기입한다.
      *
      * # pre-fix RED
      *
-     * `scale`/`translate` 호출 자체 부재(β 항) + clipRect 는 216 이전 1 회뿐이라 `hasSize(2)`
-     * 도 별도로 RED 다.
+     * `scale`/`translate` 호출 자체 부재(β 항) + 현행 첫 clip 이 contentArea(wide 실효 치수
+     * 기준 40mm 여백을 뺀 값)라 page bounds 리터럴과 불일치.
      */
     @Test
     fun CTG_FIT_3_wideA4_effectiveExtentScaleAndTranslateMatchLiterals() {
@@ -805,18 +812,16 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         assertThat(whitePaper.right).isWithin(0.01f).of(841.8898f)
         assertThat(whitePaper.bottom).isWithin(0.01f).of(595.2756f)
 
-        // 2블록 clip — [0] 텍스트(contentArea, wide 실효 치수에서 40mm 여백을 뺀 지역
-        // 리터럴) / [1] element(page bounds, 배경과 같은 wide 실효 치수 — 실효 치수 모델에서는
-        // 세 extent 가 전부 정합한다). 공유 필드([contentAreaClip]/[pageBoundsClip])는 세로
-        // 기준이라 재사용하지 않는다.
-        val wideContentAreaClip = RectF(113.3858f, 113.3858f, 728.5039f, 481.8898f)
+        // 2블록 clip — [0] 텍스트 / [1] element, 둘 다 page bounds(wide 실효 치수, 배경과
+        // 같은 값 — 실효 치수 모델에서는 세 extent 가 전부 정합한다). 공유 필드
+        // ([contentAreaRect]/[pageBoundsClip])는 세로 기준이라 재사용하지 않고 지역 리터럴을 쓴다.
         val widePageBoundsClip = RectF(0f, 0f, 841.8898f, 595.2756f)
         assertThat(clipRects).hasSize(2)
         val textClip = clipRects[0]
-        assertThat(textClip.left).isWithin(0.01f).of(wideContentAreaClip.left)
-        assertThat(textClip.top).isWithin(0.01f).of(wideContentAreaClip.top)
-        assertThat(textClip.right).isWithin(0.01f).of(wideContentAreaClip.right)
-        assertThat(textClip.bottom).isWithin(0.01f).of(wideContentAreaClip.bottom)
+        assertThat(textClip.left).isWithin(0.01f).of(widePageBoundsClip.left)
+        assertThat(textClip.top).isWithin(0.01f).of(widePageBoundsClip.top)
+        assertThat(textClip.right).isWithin(0.01f).of(widePageBoundsClip.right)
+        assertThat(textClip.bottom).isWithin(0.01f).of(widePageBoundsClip.bottom)
         val elementClip = clipRects[1]
         assertThat(elementClip.left).isWithin(0.01f).of(widePageBoundsClip.left)
         assertThat(elementClip.top).isWithin(0.01f).of(widePageBoundsClip.top)
@@ -831,7 +836,7 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     /**
      * CTG-FIT-4: 정사각 페이지(7,200,000×7,200,000 EMU) → `scale(0.705556f, 0.705556f)` +
      * `translate(0f, 80.0f)` + 배경 `(0,0,566.9291,566.9291)`. T13(CTG-FIT-3)과 같은 지역
-     * 리터럴 규율 — 공유 필드([contentAreaClip]/[pageBoundsClip])는 수정하지 않는다.
+     * 리터럴 규율 — 공유 필드([contentAreaRect]/[pageBoundsClip])는 수정하지 않는다.
      */
     @Test
     fun CTG_FIT_4_squarePage_scaleAndTranslateMatchLiterals() {

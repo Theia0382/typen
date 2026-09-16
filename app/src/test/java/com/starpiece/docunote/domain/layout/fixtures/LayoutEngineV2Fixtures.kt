@@ -613,6 +613,53 @@ internal class MockMultiLineBreaker(
 }
 
 /**
+ * 단위 테스트용 Mock [ILineBreaker] — line 마다 서로 다른 `width` 를 [widths] 리터럴 그대로
+ * 부여한다.
+ *
+ * # [MockMultiLineBreaker] 와의 차이
+ *
+ * [MockMultiLineBreaker] 는 모든 line 이 같은 폭(`charsPerLine × 1,000`)이라, "가시 line
+ * 최댓값" 과 "문단 전체 line 최댓값"이 항상 같아 두 산식을 가르는 시나리오를 표현할 수 없다.
+ * 본 mock 은 [widths] 를 그대로 각 line 의 `width` 로 실어 폭이 서로 다른 다줄 문단을 만든다
+ * — `contentWidthEmu` 는 (다른 mock 과 동일하게) 무시한다.
+ *
+ * `endCharOffset` 은 `index + 1`(줄마다 1 씩 증가하는 경계) 로 두어 `findLineBoundaryIndex`
+ * 가 line 을 구분할 수 있게만 한다 — 실 char 길이와는 무관한 테스트 전용 값이다.
+ *
+ * @param widths line 별 width(EMU), 순서대로 `lines[0].width`, `lines[1].width`, ...
+ * @param lineHeight 전 line 공통 높이(EMU, 기본 50,000)
+ */
+internal class MockVaryingLineWidthBreaker(
+    private val widths: List<Long>,
+    private val lineHeight: Long = 50_000L
+) : ILineBreaker {
+    init {
+        require(widths.isNotEmpty()) { "widths must not be empty" }
+    }
+
+    override fun calculateLineLayout(
+        paragraph: Paragraph,
+        contentWidthEmu: Long
+    ): ParagraphLineLayout {
+        val lines = widths.mapIndexed { index, width ->
+            LineInfo(
+                lineIndex = index,
+                segments = emptyList(),
+                lineHeight = lineHeight,
+                baselineOffset = (lineHeight * 0.8).toLong(),
+                width = width,
+                endCharOffset = index + 1
+            )
+        }
+        return ParagraphLineLayout(
+            paragraphId = paragraph.id.raw,
+            lines = lines,
+            totalHeight = lineHeight * widths.size
+        )
+    }
+}
+
+/**
  * 단위 테스트용 Mock [ILineBreaker] — 기록 호출 count 보유 (cache hit 검증용).
  *
  * # 동작

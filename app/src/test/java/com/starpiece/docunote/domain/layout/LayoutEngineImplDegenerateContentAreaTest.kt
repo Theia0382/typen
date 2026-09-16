@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.PageId
@@ -19,6 +20,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import org.junit.Test
 
 /**
@@ -109,5 +111,38 @@ class LayoutEngineImplDegenerateContentAreaTest {
         assertThat(metric).isNotNull()
         assertThat(metric!!.lastFitParaIndex).isEqualTo(1)
         assertThat(metric.lastFitCharInPara).isEqualTo(0)
+    }
+
+    /**
+     * T68 (R96) — 강제 1문자 배치는 폭 축의 퇴화 구성이며, 높이 축의 강제 1줄 배치(위 테스트)
+     * 와 대칭이다. `contentWidthEmu` 를 1 글자 advance(100,000 EMU, [createMockTextMeasurement])
+     * 미만으로 주면 [AndroidLineBreaker] 가 그 1문자를 강제로 배치하고, 그 line 의 `width`
+     * 는 `contentWidthEmu` 로 clamp 되지 않고 실측 advance 그대로 남는다 — 적중 게이트의
+     * x 성분(문단 전체 `maxLineWidth`, P95)이 이 성질을 그대로 소비한다.
+     *
+     * `MockSingleLineBreaker`(폭 = 길이 × 1,000, `contentWidthEmu` 무관) 로는 "line 폭이
+     * `contentWidthEmu` 를 넘는다" 는 성질 자체가 항상 참이라 이 계약을 반증하지 못한다 —
+     * 본 테스트가 실 [AndroidLineBreaker] 로 그 계약을 실행형으로 봉인한다(R96).
+     *
+     * # 봉인 GREEN
+     *
+     * 현행 [AndroidLineBreaker] 구현("첫 문자도 안 들어감 → 강제로 1문자") 에서 이미 성립—
+     * 새 계약을 명문화하는 실행형이지 회귀 수정이 아니다.
+     */
+    @Test
+    fun `contentWidthEmu 가 1 글자 advance 미만이면 AndroidLineBreaker 는 강제 1문자를 배치하고 그 line width 는 contentWidthEmu 를 넘는다`() {
+        val lineBreaker = AndroidLineBreaker(createMockTextMeasurement())
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "Hello", format = TextFormat()))
+        )
+        val contentWidthEmu = 50_000L // 1 글자(100,000 EMU) 의 절반 — 첫 문자도 못 들어가는 폭.
+
+        val layout = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu)
+
+        assertThat(layout.lines).isNotEmpty()
+        assertThat(layout.lines[0].width).isGreaterThan(contentWidthEmu)
+        assertThat(layout.lines[0].endCharOffset).isEqualTo(1)
     }
 }

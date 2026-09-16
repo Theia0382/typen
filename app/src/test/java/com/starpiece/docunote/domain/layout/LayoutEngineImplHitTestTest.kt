@@ -28,6 +28,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.MockVaryingLineWidthBreaker
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -47,7 +48,7 @@ import org.junit.Test
  * | C2 | EphemeralPage 텍스트 hit (char-level slice 안 hit) | entry.paraIndex 보정 + viewport 범위 |
  * | C3 | paragraph 한 페이지 초과 (PermanentPage fit 영역 마지막 line hit) | lastFitCharInPara > 0 viewport |
  * | C4 | overlay zOrder 역순 hit ( 정합) | 큰 zOrder element 우선 반환 |
- * | C5 | contentArea 밖 hit (margins 안) → null | bounds 외부 단순 reject |
+ * | C5 | 텍스트 extent 밖 여백 → null | bounds 외부 단순 reject |
  * | C6 | EphemeralPage overlay 항상 null (I-EP1) | EphemeralPage 분기 즉시 null |
  * | C7 | 빈 paragraph hit ( 정합 — charOffset = 0) | segments 0 인 단일 빈 line 처리 |
  *
@@ -59,6 +60,14 @@ import org.junit.Test
  * | C9 | hitTestText — Page 미발견 (잘못된 PageId) → null | Pre-condition 위반 |
  * | C10 | hitTestText — EphemeralPage orphan (부모 검색 실패) → null | findParentPermanentPage null |
  * | C11 | hitTestOverlay — 단일 element bounds.contains 검사 정합 | 단순 hit 검증 |
+ * | C12 | 적중 게이트 세로 확장 — contentArea 밖(강제 1줄이 넘친 세로 여백)이 텍스트 extent
+ *       안이면 non-null(D18=B) | `contentArea ∪ (extent ∩ pageBounds)` y 성분 |
+ * | C13 | 적중 게이트 가로 확장 — contentArea 밖(강제 1문자가 넘친 가로 여백)이 텍스트 extent
+ *       안이면 non-null, page 밖이면 null | 동상 x 성분 + `∩ pageBounds` |
+ * | C14 | x 성분 = 가시 line 최댓값이 아니라 **문단 전체** `maxLineWidth`(P95) | 폭 가변 mock
+ *       (`MockVaryingLineWidthBreaker`) 반증 |
+ * | C15 | y 성분 top = `contentArea.top + min(topYInContent)`(P93, F10 음수 `spaceBefore`) |
+ *       `contentArea.top` 만 쓰면 null 이 될 지점에서 non-null 반증 |
  *
  * # Domain Layer 순수성
  *
@@ -388,6 +397,193 @@ class LayoutEngineImplHitTestTest {
         val hitPointInLeftMargin = PointEMU(x = 500_000, y = 2_000_000)
         val resultInLeftMargin = engine.hitTestText(document, page.id, hitPointInLeftMargin)
         assertThat(resultInLeftMargin).isNull()
+    }
+
+    // =============================================================
+    // C12 — 적중 게이트 세로 확장 (D18=B, T53)
+    // =============================================================
+
+    /**
+     * T53 — 세로 게이트: contentArea 높이(30,000)가 강제 1줄의 line 높이(50,000)보다 작아
+     * 텍스트가 contentArea 아래로 넘친 페이지에서, 넘친 지점(텍스트 extent 안)은 non-null,
+     * 텍스트 폭 밖 여백 띠와 상 여백은 여전히 null 이다.
+     *
+     * contentArea = (1,000,000, 1,000,000, 10,000,000, 1,030,000) — "Hello"(5자,
+     * `MockSingleLineBreaker` 1자=1,000 EMU)의 line 폭 5,000. extent = y [1,000,000, 1,050,000)
+     * × x [1,000,000, 1,005,000).
+     *
+     * # pre-fix RED (첫 leg) / 대조 GREEN (나머지 두 leg — contentArea 게이트만으로도 이미 null)
+     */
+    @Test
+    fun `hitTestText gate extends vertically past contentArea within text extent`() {
+        val engine = newEngine()
+        val paragraph = paragraphWith("Hello")
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 1_070_000L),
+            margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 40_000L, left = 1_000_000L)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // 대조(GREEN) — contentArea 게이트만으로도 이미 null 인 두 지점을 먼저 확인한다.
+        val aboveText = engine.hitTestText(document, page.id, PointEMU(x = 2_000_000, y = 500_000))
+        assertThat(aboveText).isNull()
+        val besideText = engine.hitTestText(document, page.id, PointEMU(x = 1_500_000, y = 1_040_000))
+        assertThat(besideText).isNull()
+
+        // 행동(RED) — contentArea 밖(y=1,040,000 > contentArea.bottom=1,030,000)이지만
+        // 텍스트 extent 안(y < 1,050,000)이라 non-null 이어야 한다.
+        val belowContentAreaWithinExtent = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 1_040_000))
+        assertThat(belowContentAreaWithinExtent).isNotNull()
+        assertThat(belowContentAreaWithinExtent!!.lineIndex).isEqualTo(0)
+        assertThat(belowContentAreaWithinExtent.charOffset).isEqualTo(2)
+    }
+
+    // =============================================================
+    // C13 — 적중 게이트 가로 확장 (D18=B, T54)
+    // =============================================================
+
+    /**
+     * T54 — 가로 게이트: `MockSingleLineBreaker` 는 `contentWidthEmu` 를 무시하고 텍스트
+     * 길이만으로 line 폭을 내므로, contentWidth(2,000)보다 넓은 "Hello"(폭 5,000)가 강제
+     * 1문자와 대칭인 가로 초과를 만든다. contentArea 밖(텍스트 폭 안)은 non-null, page 자체
+     * 밖(`∩ pageBounds`)은 여전히 null.
+     *
+     * page 1,003,000×10,000,000 · contentArea (1,000,000, 0, 1,002,000, 10,000,000) ·
+     * extent x [1,000,000, 1,005,000).
+     *
+     * # pre-fix RED (첫 leg) / 대조 GREEN (page 밖 leg — pageBounds 교집합이 이미 걸러낸다)
+     */
+    @Test
+    fun `hitTestText gate extends horizontally past contentArea but stays within page bounds`() {
+        val engine = newEngine()
+        val paragraph = paragraphWith("Hello")
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 1_003_000L, heightEmu = 10_000_000L),
+            margins = PageMargins(top = 0L, right = 1_000L, bottom = 0L, left = 1_000_000L)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // 대조(GREEN) — extent 안이어도 page 자체 밖(x=1,003,500 > pageSize.widthEmu=1,003,000)
+        // 이면 `∩ pageBounds` 가 걸러 null 이다. RED leg 보다 먼저 확인해 같은 실행에서
+        // 통과를 직접 관측한다(Truth 는 첫 실패에서 메서드를 중단한다).
+        val outsidePageBounds = engine.hitTestText(document, page.id, PointEMU(x = 1_003_500, y = 25_000))
+        assertThat(outsidePageBounds).isNull()
+
+        // 행동(RED) — contentArea 밖(x=1,002,500 > contentArea.right=1,002,000)이지만 텍스트
+        // extent 안(x < 1,005,000)이라 non-null 이어야 한다.
+        val withinExtentPastContentArea = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 25_000))
+        assertThat(withinExtentPastContentArea).isNotNull()
+        assertThat(withinExtentPastContentArea!!.charOffset).isEqualTo(2)
+    }
+
+    // =============================================================
+    // C14 — x 성분은 문단 전체 maxLineWidth (P95 반증, T66)
+    // =============================================================
+
+    /**
+     * T66 — P95 가 고른 분기(가시 line 최댓값이 아니라 **문단 전체** `maxLineWidth`)의 반증
+     * leg. 2줄 문단(폭 2,000 / 8,000)에서 이 페이지에는 line 0(폭 2,000)만 가시(contentArea
+     * 높이가 line 1개만 담는다) — line 1(폭 8,000)은 이 문단의 [ParagraphLineLayout] 안에는
+     * 있지만 이 페이지의 slice entry 에는 없다. `contentArea.left + 5,000`(가시 line 우단
+     * 2,000 과 문단 전체 maxLineWidth 8,000 사이) 지점은 문단 전체 maxLineWidth 구현이면
+     * non-null, 가시 line 최댓값 구현이면 null — 두 분기를 가르는 유일한 지점이다.
+     *
+     * [MockVaryingLineWidthBreaker] — 기존 `MockMultiLineBreaker`(전 line 동일 폭)로는 이
+     * 판별 구성을 표현할 수 없어 신설한 테스트 전용 mock (R64/T66, 프로덕션 신설 심볼 0).
+     *
+     * # pre-fix RED (판별 지점) / 대조 GREEN (문단 전체 maxLineWidth 자체도 넘는 지점은 여전히 null)
+     */
+    @Test
+    fun `hitTestText x extent uses whole-paragraph maxLineWidth not visible line width`() {
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockVaryingLineWidthBreaker(widths = listOf(2_000L, 8_000L)),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val paragraph = paragraphWith("AB")
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 1_010_000L, heightEmu = 60_000L),
+            margins = PageMargins(top = 0L, right = 8_000L, bottom = 0L, left = 1_000_000L)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // 대조(GREEN) — 문단 전체 maxLineWidth(8,000) 자체도 넘는 지점은 여전히 null. RED leg
+        // 보다 먼저 확인해 같은 실행에서 통과를 직접 관측한다.
+        val beyondMaxWidth = engine.hitTestText(document, page.id, PointEMU(x = 1_008_000, y = 25_000))
+        assertThat(beyondMaxWidth).isNull()
+
+        // 행동(RED) — 가시 line(폭 2,000) 밖이지만 문단 전체 maxLineWidth(8,000) 안.
+        val betweenVisibleAndMaxWidth = engine.hitTestText(document, page.id, PointEMU(x = 1_005_000, y = 25_000))
+        assertThat(betweenVisibleAndMaxWidth).isNotNull()
+    }
+
+    // =============================================================
+    // C15 — y 성분 top = contentArea.top + min(topYInContent) (P93 반증, T67)
+    // =============================================================
+
+    /**
+     * T67 — P93 가 고른 `top = contentArea.top + min(topYInContent)`(F10, 로드 전용 음수
+     * `spaceBefore`)의 반증 leg. `ParagraphFormat.spaceBefore` 에 init 검증이 없어 첫
+     * 문단의 `topYInContent` 가 음수인 구성이 가능하다 — 그 줄이 실제로 그려지는(상 여백
+     * 안) y 지점은 non-null 이어야 하고, `min()` 을 지우고 `contentArea.top` 만 쓰면 null 이
+     * 되어 이 leg 로 판별된다. 그 줄보다 더 위(음의 topYInContent 조차 미달)는 여전히 null.
+     *
+     * spaceBefore = -20,000 → topYInContent = -20,000, partialHeight = 50,000(line 높이) —
+     * extent.top = contentArea.top(1,000,000) + (-20,000) = 980,000, extent.bottom = 1,030,000.
+     *
+     * # pre-fix RED (판별 지점) / 대조 GREEN (그 위쪽은 여전히 null)
+     */
+    @Test
+    fun `hitTestText y extent top uses minimum topYInContent for negative spaceBefore`() {
+        val engine = newEngine()
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(spaceBefore = -20_000L),
+            runs = listOf(runWith("Hello"))
+        )
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 10_000_000L),
+            margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 0L, left = 1_000_000L)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // 대조(GREEN) — extent.top(980,000) 보다도 위는 여전히 null. RED leg 보다 먼저
+        // 확인해 같은 실행에서 통과를 직접 관측한다.
+        val aboveNegativeExtent = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 970_000))
+        assertThat(aboveNegativeExtent).isNull()
+
+        // 행동(RED) — 상 여백 안(y=990,000 < contentArea.top=1,000,000)이지만 음의
+        // topYInContent 가 만든 extent 안(y >= 980,000)이라 non-null 이어야 한다.
+        val withinNegativeExtent = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 990_000))
+        assertThat(withinNegativeExtent).isNotNull()
     }
 
     // =============================================================
