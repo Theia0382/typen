@@ -588,6 +588,61 @@ class LayoutEngineImplHitTestTest {
         assertThat(withinNegativeExtent).isNotNull()
     }
 
+    /**
+     * T67 2문단 leg — 위 단일 entry leg 는 "entry 전수 min" 과 "첫 entry 값" 을 구별하지
+     * 못한다(entry 가 하나뿐이라 둘이 같은 값). 이 leg 는 **둘째 문단의 `topYInContent` 가
+     * 첫 문단보다 더 작은(더 위인)** 2문단 구성으로 그 둘을 가른다.
+     *
+     * 문단1: spaceBefore = -20,000 → topYInContent = -20,000, partialHeight = 50,000(1줄).
+     * 문단2: spaceBefore = -100,000 → 진입 시 누적 = (-20,000 + 50,000 + 0) - 100,000 =
+     * -70,000 = topYInContent, partialHeight = 50,000.
+     *
+     * entry 전수 min(-70,000) vs 첫 entry 값(-20,000) → extent.top 이 각각
+     * contentArea.top(1,000,000) + (-70,000) = 930,000 / + (-20,000) = 980,000 로 갈린다.
+     * y=950,000 은 이 둘 사이 지점 — entry 전수 min 구현이면 extent 안(non-null), 첫 entry
+     * 값 구현이면 extent 밖(null)이라 이 지점이 판별점이다.
+     *
+     * # pre-fix RED (판별 지점, helper 를 첫 entry 값으로 바꾸면 null 로 뒤집힘) / 대조 GREEN
+     * (두 해석 모두의 top 보다 위인 y=920,000 은 여전히 null)
+     */
+    @Test
+    fun `hitTestText y extent top uses minimum across all entries not first entry value`() {
+        val engine = newEngine()
+        val firstParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(spaceBefore = -20_000L),
+            runs = listOf(runWith("Hello"))
+        )
+        val secondParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(spaceBefore = -100_000L),
+            runs = listOf(runWith("World"))
+        )
+        val pageSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 10_000_000L),
+            margins = PageMargins(top = 1_000_000L, right = 0L, bottom = 0L, left = 1_000_000L)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(firstParagraph, secondParagraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+
+        // 대조(GREEN) — 두 해석의 top(930,000 / 980,000) 보다도 위는 여전히 null. RED leg
+        // 보다 먼저 확인해 같은 실행에서 통과를 직접 관측한다.
+        val aboveBothExtents = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 920_000))
+        assertThat(aboveBothExtents).isNull()
+
+        // 행동(RED, 판별 지점) — 둘째 entry 의 topYInContent(-70,000)까지 min 을 잡으면
+        // extent.top = 930,000 이라 y=950,000 은 extent 안(non-null). helper 가 첫 entry
+        // 값(-20,000, extent.top = 980,000)만 쓰면 y=950,000 은 extent 밖(null)이 된다.
+        val betweenFirstEntryTopAndAllEntryMin = engine.hitTestText(document, page.id, PointEMU(x = 1_002_500, y = 950_000))
+        assertThat(betweenFirstEntryTopAndAllEntryMin).isNotNull()
+    }
+
     // =============================================================
     // C6 — EphemeralPage overlay 항상 null (I-EP1)
     // =============================================================
