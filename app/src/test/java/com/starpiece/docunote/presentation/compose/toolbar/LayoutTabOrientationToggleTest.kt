@@ -141,11 +141,11 @@ class LayoutTabOrientationToggleTest : BaseTest() {
 
     @Test
     fun `T18 wide A4 host shows catalog preset label and keeps orientation segments`() {
-        // wide A4 는 카탈로그 프리셋(전치 매칭)이므로 앵커는 "A4 (210 x 297 mm)" 이고 방향
+        // wide A4 는 카탈로그 프리셋(전치 매칭)이므로 앵커는 "A4" 이고 방향
         // 세그먼트가 존재한다 — 정사각(T45)과 달리 여기서는 게이트가 열린다.
         hostLayoutTab(PageSettings(pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)))
 
-        assertThat(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)).isEqualTo("A4 (210 x 297 mm)")
+        assertThat(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)).isEqualTo("A4")
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertExists()
     }
 

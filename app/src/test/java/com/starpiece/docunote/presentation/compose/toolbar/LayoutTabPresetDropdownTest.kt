@@ -752,7 +752,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      * 필드가 열리고, 폭을 297 로 commit 하면(정사각 297×297, 여전히 비프리셋) 앵커는 "사용자
      * 정의" 를 유지하며 필드도 유지된다. 이어 높이를 210 으로 commit 하면 pageSize 가
      * 카탈로그 A4 wide(10,692,000×7,560,000) 와 정확히 일치해 `fromDimensions` 역추론으로
-     * 앵커가 "A4 (210 x 297 mm)" 로 전환되고, 필드는 사라지며 "가로" 세그먼트가 선택된다.
+     * 앵커가 "A4" 로 전환되고, 필드는 사라지며 "가로" 세그먼트가 선택된다.
      *
      * pre-fix 에는 CUSTOM 항목 자체가 열거에 없어(필터) 오라클 도달 전에 node-not-found 로
      * 죽는다 — 기능 부재 RED(봉인). 2단 probe: 비프리셋 host 에서 "폭" 라벨이 **부재**함을
@@ -792,11 +792,11 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "높이 210 commit 후(A4 wide 일치) 앵커가 \"A4 (210 x 297 mm)\" 로 전환되지 " +
+            "높이 210 commit 후(A4 wide 일치) 앵커가 \"A4\" 로 전환되지 " +
                 "않았다 — 실제=\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\""
         )
             .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
-            .isEqualTo("A4 (210 x 297 mm)")
+            .isEqualTo("A4")
         composeRule.onNodeWithText("폭").assertDoesNotExist()
         composeRule.onNodeWithText("높이").assertDoesNotExist()
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertIsSelected()
@@ -861,18 +861,18 @@ class LayoutTabPresetDropdownTest : BaseTest() {
 
         composeRule.onNodeWithText("폭").assertDoesNotExist()
         assertWithMessage(
-            "A4 일치(210x297) commit 후 앵커가 \"A4 (210 x 297 mm)\" 로 전환되지 않았다 — " +
+            "A4 일치(210x297) commit 후 앵커가 \"A4\" 로 전환되지 않았다 — " +
                 "실제=\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\""
         )
             .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
-            .isEqualTo("A4 (210 x 297 mm)")
+            .isEqualTo("A4")
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertIsSelected()
     }
 
     /**
      * T36 — G1-b 동형(용지 축) + 드롭다운 재선택 경로. CUSTOM 클릭은 값 채널
      * (`onPageSettingsChanged`)을 발화하지 않는다. 이어 A5 를 클릭하면 raw 1건 발화하고,
-     * 필드는 닫히며 "A5 (148 x 210 mm)" 앵커 + "세로" 세그먼트로 전환된다. 마지막으로 현재
+     * 필드는 닫히며 "A5" 앵커 + "세로" 세그먼트로 전환된다. 마지막으로 현재
      * pageSize 와 같은 프리셋(A4)을 재선택해도(값 무변동 구간) 필드가 닫힌 채임을 확인한다.
      *
      * 명시 의도 채널(`selectedPageSizePreset`/`onPageSizePresetSelected`)을 실 화면과 동형으로
@@ -929,11 +929,11 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.onNodeWithText("높이").assertDoesNotExist()
         composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertIsSelected()
         assertWithMessage(
-            "A5 선택 후 앵커가 \"A5 (148 x 210 mm)\" 가 아니다 — 실제=" +
+            "A5 선택 후 앵커가 \"A5\" 가 아니다 — 실제=" +
                 "\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\""
         )
             .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
-            .isEqualTo("A5 (148 x 210 mm)")
+            .isEqualTo("A5")
 
         // 값 무변동 구간 — 현재(A5) 와 같은 프리셋을 재선택해도 필드는 닫힌 채다.
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
