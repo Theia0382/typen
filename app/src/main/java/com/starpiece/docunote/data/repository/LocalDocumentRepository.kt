@@ -61,7 +61,7 @@ class LocalDocumentRepository(
  *
  * 생성된 구조:
  * - Document (id: auto-generated)
- * └── Section (id: auto-generated, pageSettings: A4 기본값)
+ * └── Page (id: auto-generated, pageSettings: A4 기본값)
  * └── Paragraph (id: auto-generated, format: 기본값)
  * └── Run (id: auto-generated, text: "", format: 기본값)
  *

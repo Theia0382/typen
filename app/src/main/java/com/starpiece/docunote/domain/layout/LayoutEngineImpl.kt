@@ -244,16 +244,11 @@ class LayoutEngineImpl(
     /**
      * LayoutEngine Spec §3.1 — `contentArea` 산출.
      *
-     * `pageSettings.pageSize - margins` 의 직사각형을 Page-local EMU 좌표 [RectEMU] 로 반환.
-     *
-     * # Long → Int narrowing 정책
+     * `pageSettings.pageSize - margins` 의 직사각형을 Page-local EMU 좌표 [RectEMU] 로 반환한다.
      *
      * [com.starpiece.docunote.domain.document.model.PageSize] / [com.starpiece.docunote.domain.document.model.PageMargins]
-     * 의 EMU 값은 Domain Model Spec §3.10 정합으로 [Long]. [RectEMU] 는 좌표 [Int].
-     * Domain Model Spec §3.10 의 Long 도입 사유 (Custom A0+ 등 매우 큰 페이지 표현 여유) 는 일반 Page
-     * 범위 (A4 = 7,560,000 EMU, A0 = 30,243,000 EMU 미만) 에서는
-     * `Int.MAX_VALUE` (2,147,483,647) 안에 안정적으로 들어가므로 narrowing 안전하다.
-     * 매우 큰 페이지 (Custom 비표준) 는 현재 [RectEMU] 의 Int 좌표 범위로 한정된다.
+     * 의 EMU 값과 [RectEMU] 의 네 좌표는 모두 [Long] — Custom 페이지를 포함한 임의 치수를
+     * narrowing 손실 없이 그대로 전달한다.
      *
      * @param pageSettings Page 의 설정 (pageSize + margins)
      * @return contentArea (Page-local EMU)
@@ -454,8 +449,12 @@ class LayoutEngineImpl(
      * - paragraph 통째 fit (그 예산 안에 모든 line 이 들어감) → spaceAfter 가산 후 다음
      *   paragraph 진행 — line 전부가 들어가지만 spaceAfter 만으로 boundary 를 넘는 문단도
      *   이 분기로 처리되어 `(i, 전체char)` 로 퇴화하지 않는다
-     * - paragraph 첫 줄도 (spaceBefore 차감 후) 예산에 못 들어감 → `(i, 0)` 반환
-     *   (paragraph 통째로 다음 자식으로)
+     * - 시작 튜플(`paraIndex == startPara && charInParaCursor == startChar`)에서 첫 줄조차
+     *   (spaceBefore 차감 후) 예산에 못 들어감 → **퇴화 구성**, §3.4 강제 1줄 배치로 첫 line 을
+     *   강제 가산하고 whole/partial 판정으로 합류 → `(0, endCharOffset)` 또는 이어지는
+     *   paragraph 로 전체 fit 시 `(1, 0)` 반환
+     * - 시작 튜플이 아닌 상태(이미 다른 line 이 놓인 뒤)에서 첫 줄이 예산에 못 들어감 →
+     *   `(i, 현재 char)` 반환 (다음 페이지로 넘김 — 강제 배치 대상이 아니다)
      * - paragraph 일부 line 만 fit → 들어가는 마지막 line 의 `endCharOffset` 으로 분할 →
      *   `(i, endCharOffset)` 반환
      * - 모든 paragraph fit → `(P.flow.paragraphs.size, 0)` 반환 (boundary 만족)
@@ -619,9 +618,11 @@ class LayoutEngineImpl(
      * 이 위반되면 cascading 무한 루프 가능 — invariant 위반으로 즉시
      * [DomainInvariantViolation] (`invariantId = "I-LE1"`) throw.
      *
-     * 정상 케이스에서는 [computeFitRangeForViewport] 가 viewport 안에 최소 1 line 또는
-     * 1 paragraph 를 분배하여 단조 증가가 자연 보장됨. 비정상 케이스 (contentArea.height
-     * 가 line 1 개 분도 안 되거나 [ILineBreaker] 가 빈 line 을 반환하는 등) 에서만 위반 가능.
+     * [computeFitRangeForViewport] 는 contentArea 가 첫 line 조차 못 담는 퇴화 구성에서도
+     * 시작 위치의 첫 line 을 강제로 배치해 진행을 보장한다 (layout-engine Spec §3.4 "퇴화
+     * 구성 — 강제 1줄 배치" 계약). 이 검증은 그 보장이 깨지는 경우 — [ILineBreaker] 가
+     * 진행 없는 line (`endCharOffset` 이 시작 위치와 동일) 을 반환하는 결함 상황 — 만을
+     * 막는 방어선으로 남는다.
      *
      * # I-FP5 흐름 격리 (spec §6.4)
      *
@@ -945,9 +946,14 @@ class LayoutEngineImpl(
      *      if startLineIdx >= lineLayout.lines.size:  // 말미 경계
      *          → accumulatedHeight -= fmt.spaceBefore; 다음 paragraph 로 전진 (기여 0)
      *      for lineIdx in startLineIdx until lineLayout.lines.size:
-     *          if accumulatedHeight + line.lineHeight > contentArea.height
+     *          if accumulatedHeight + line.lineHeight > contentArea.height:
+     *              if 한 줄도 못 들어갔고 (paraIndex, charInParaCursor) == (startPara, startChar):
+     *                  → **퇴화 구성**, lines[startLineIdx] 를 강제 가산(§3.4 강제 1줄 배치)한
+     *                  뒤 whole/partial 판정으로 합류 (아래 두 반환 중 하나로 귀결)
+     *              else:
+     *                  → return (paraIndex, charInParaCursor) (다음 페이지로 넘김)
      *              → return (paraIndex, lineLayout.lines[lineIdx-1 또는 startLineIdx-1].endCharOffset)
-     *              (들어가는 마지막 line 의 endCharOffset, 또는 한 줄도 못 들어갔으면 startChar 그대로)
+     *              (들어가는 마지막 line 의 endCharOffset)
      *          accumulatedHeight += line.lineHeight
      *      // paragraph 통째 fit → spaceAfter 가산 후 다음 paragraph (paragraph 안 startChar 이후
      *      // 모든 line fit 도 이 분기)
@@ -1050,10 +1056,18 @@ class LayoutEngineImpl(
             }
 
             if (lastFitLineIdx < 0) {
-                // 첫 line 조차 viewport 에 안 들어감 → 현재 위치 그대로 반환 (paragraph
-                // 자체가 시작도 못 한 상태). I-LE1 단조 증가는 호출자 ([autoCreateForPermanentPage])
-                // 가 검증 — 여기서는 invariant 위반 책임 없음, 단순히 진행 안 함을 표현.
-                return Pair(paraIndex, charInParaCursor)
+                if (paraIndex == startPara && charInParaCursor == startChar) {
+                    // 퇴화 구성 — 페이지가 첫 line 조차 못 담아도 한 줄은 강제로 놓는다
+                    // (폭 축 AndroidLineBreaker 의 강제 1문자 배치와 대칭 — layout-engine
+                    // Spec §3.4 "퇴화 구성 — 강제 1줄 배치" 계약). 진행이 보장되므로 I-LE1 은
+                    // breaker 가 진행 없는 line 을 낼 때만 남는 방어선이다.
+                    lastFitLineIdx = startLineIdx
+                    accumulatedHeight += lines[startLineIdx].lineHeight
+                } else {
+                    // 이 viewport 에 이미 다른 paragraph/line 이 놓여 있으면 강제하지 않고
+                    // 현재 위치 그대로 반환 — 현행대로 다음 페이지로 넘긴다.
+                    return Pair(paraIndex, charInParaCursor)
+                }
             }
 
             // paragraph 안 마지막 fit line 의 endCharOffset = paragraph-안 char offset (exclusive)
@@ -3675,34 +3689,38 @@ class LayoutEngineImpl(
      *
      * ```
      * 1. Page 식별 (Document.pages.firstOrNull { it.id == pageId })
-     * 2. contentArea 산출 + bounds 검사 (out-of-bounds → null)
+     * 2. contentArea 산출 (게이트 입력 — bounds 검사는 4단계로 이동)
      * 3. computePageTextSlice(document, pageId) 로 표시 슬라이스 질의 — 렌더 / hit-test /
      *    caret 이 공유하는 단일 생산자 (Page 미발견 / EphemeralPage orphan → null)
-     * 4. slice.entries 순회 + Y hit 검출 (paragraph-level. entry 의 topYInContent/
+     * 4. 적중 게이트 검사 — `contentArea.contains(p) || (textExtent.contains(p) &&
+     *    pageBounds.contains(p))`(D18=B). textExtent 는 [computeTextExtentPageLocal] 이
+     *    슬라이스에서 산출한다(게이트 밖 → null). 이 순서(슬라이스·owner 해석이 게이트보다
+     *    앞)는 현행(게이트가 슬라이스보다 앞)에서 뒤바뀐 것 — 게이트가 결국 null 을 내는
+     *    여백 탭도 슬라이스·owner 해석을 선행 지불하지만 탭·long-press 경로 한정이라 수용한다
+     * 5. slice.entries 순회 + Y hit 검출 (paragraph-level. entry 의 topYInContent/
      *    partialHeight 로 판정 — 누적 산식은 재유도하지 않는다). `visibleLines` 가 비어 있는
-     *    entry(경계 스냅이 만든 EMPTY entry)는 이 순회와 아래 6 의 clamp 양쪽 모두에서 판정
+     *    entry(경계 스냅이 만든 EMPTY entry)는 이 순회와 아래 7 의 clamp 양쪽 모두에서 판정
      *    대상에서 제외한다 — 두 arm 이 대칭으로 EMPTY 를 skip 한다
-     * 5. hit 한 entry 안에서 hitTestInLineLayout 호출 (line / segment / charOffset 산출,
+     * 6. hit 한 entry 안에서 hitTestInLineLayout 호출 (line / segment / charOffset 산출,
      *    entry.visibleLines 가 line 범위를 제공)
-     * 6. TextHitResult 반환. 어떤 entry 에도 hit 없음 → 마지막 entry 로 Y 를 clamp 해
+     * 7. TextHitResult 반환. 어떤 entry 에도 hit 없음 → 마지막 entry 로 Y 를 clamp 해
      *    hitTestInLineLayout 재호출 (아래 "라인 아래 clamp" 참조). entries 가 비어 클램프
-     *    대상 자체가 없으면 null — contentArea 높이가 첫 line 높이보다 작아
-     *    [computeFitRange] 가 첫 line 조차 예산을 넘겨 `(startPara, startChar)` = `(0, 0)` 을
-     *    반환한 경우가 이에 해당한다. I-P2 는 contentArea 높이 > 0 만 보장하고 "첫 line 높이 이상"은
-     *    보장하지 않으므로(마진 mm 직접 편집 + 대형 폰트 조합) 도달 가능한 경로다.
+     *    대상 자체가 없으면 null — 슬라이스에 비-EMPTY entry 가 없는 경우(정상 경로
+     *    미도달 — §3.4 강제 1줄 배치가 최소 한 줄을 놓는다. 진행 없는 line 을 내는 결함
+     *    ILineBreaker 또는 격자 발산으로 entry 전부 EMPTY 인 방어 분기)에 한정된다.
      * ```
      *
-     * # 라인 아래 clamp (DOCUNOTE-256 — contentArea 전역 적용)
+     * # 라인 아래 clamp (DOCUNOTE-256 — 적중 게이트 전역 적용, D18=B 로 게이트 자체가 확장)
      *
-     * contentArea 안이지만 어떤 entry 에도 hit 하지 못한 경우(순회가 자연 종료된 경우),
+     * 적중 게이트 안이지만 어떤 entry 에도 hit 하지 못한 경우(순회가 자연 종료된 경우),
      * X 는 그대로 두고 Y 만 슬라이스의 **마지막 entry(마지막 표시 line)** 로 clamp 하여
      * hit 을 성립시킨다 — 일반 워드프로세서 관례(문서 하단 여백 클릭 = 마지막 줄 끝
      * 커서)와 일치한다. clamp 시 `yInParagraph = entry.partialHeight - 1` (그 entry 의
      * viewport 부분 마지막 Y) 로 [hitTestInLineLayout] 을 재호출한다. `entry.visibleLines`
      * 가 EphemeralPage 슬라이스의 가시 범위를 이미 상한하므로, clamp 결과는 "마지막 가시
      * line 을 같은 X 로 직접 탭한 결과"와 정의상 동일하다 — 새 offset 의미론을 도입하지
-     * 않는다. margin 안 hit(contentArea 밖)은 bounds 검사(2단계)에서 이미 null 로
-     * 걸러지므로 이 clamp 의 영향을 받지 않는다(margin 무반응 정책 불변).
+     * 않는다. 적중 게이트 밖(텍스트 extent 밖 여백)은 4단계 게이트 검사에서 이미 null 로
+     * 걸러지므로 이 clamp 의 영향을 받지 않는다(여백 무반응 정책 불변).
      *
      * # 표시 슬라이스 소비 (spec §13.5 — 단일 생산자)
      *
@@ -3736,14 +3754,15 @@ class LayoutEngineImpl(
      * @param document hit test 대상 Document
      * @param pageId hit test 대상 Page 의 PageId (PermanentPage / EphemeralPage 모두 가능)
      * @param pointPageLocal Page-local EMU 좌표 (Page 좌상단 = `(0, 0)` 기준)
-     * @return hit 한 텍스트 위치의 [TextHitResult]. contentArea 밖(margin 등) / Page 미발견 /
-     *         EphemeralPage orphan / `slice.ownerPermanentPageId` 가 `document.pages` 에서
-     *         [PermanentPage] 로 해석되지 않는 경우(프로그래밍 오류 — 유효 Document 에서 도달
-     *         불가, 위 H 계열 nullable query 의 null 완화 정책을 그대로 따른다) 케이스는 null.
-     *         contentArea 안이지만 어떤 entry 에도 hit 하지 못한 경우는 마지막 entry 로 clamp
-     *         되어 non-null 반환("라인 아래 clamp" 참조) — 슬라이스가 비어 클램프 대상 자체가
-     *         없는 경우(contentArea 높이가 첫 line 높이보다 작아 [computeFitRange] 가 첫 line
-     *         조차 예산을 넘겨 `(0, 0)` 을 반환한 경우)만 예외적으로 null.
+     * @return hit 한 텍스트 위치의 [TextHitResult]. 적중 게이트 밖(텍스트 extent 밖 여백,
+     *         D18=B) / Page 미발견 / EphemeralPage orphan / `slice.ownerPermanentPageId` 가
+     *         `document.pages` 에서 [PermanentPage] 로 해석되지 않는 경우(프로그래밍 오류 —
+     *         유효 Document 에서 도달 불가, 위 H 계열 nullable query 의 null 완화 정책을
+     *         그대로 따른다) 케이스는 null. 게이트 안이지만 어떤 entry 에도 hit 하지 못한
+     *         경우는 마지막 entry 로 clamp 되어 non-null 반환("라인 아래 clamp" 참조) —
+     *         슬라이스에 비-EMPTY entry 가 없는 경우(정상 경로 미도달 — §3.4 강제 1줄
+     *         배치가 최소 한 줄을 놓는다. 진행 없는 line 을 내는 결함 ILineBreaker 또는
+     *         격자 발산으로 entry 전부 EMPTY 인 방어 분기)만 예외적으로 null.
      */
     override fun hitTestText(
         document: Document,
@@ -3753,15 +3772,13 @@ class LayoutEngineImpl(
         // 1. Page 식별 (Document.pages.firstOrNull)
         val page = document.pages.firstOrNull { it.id == pageId } ?: return null
 
-        // 2. contentArea 산출 + bounds 검사 (out-of-bounds → null)
-        val contentArea = computeContentArea(page.pageSettings)
-        if (!contentArea.contains(pointPageLocal.x, pointPageLocal.y)) return null
-
-        // contentArea-local 좌표 (paragraph 위치 산출 기준)
+        // 2. contentArea 산출 (게이트 입력 — bounds 검사는 4단계 게이트로 이동, D18=B).
         //    (-8 = C 정합): hitTestInLineLayout(xInContent: Long,
         // yInParagraph: Long) Long 격상으로 PointEMU.x/y(Long) - RectEMU.left/top(Long) = Long 와 동형 정합.
-        val xInContent = pointPageLocal.x - contentArea.left
-        val yInContent = pointPageLocal.y - contentArea.top
+        val contentArea = computeContentArea(page.pageSettings)
+        //    (-8 = C 정합): getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu
+        // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
+        val contentWidthEmu = contentArea.width
 
         // 3. 표시 슬라이스 질의 — 렌더 / hit-test / caret 공유 SSoT (ADR-0036). PermanentPage /
         // EphemeralPage 분기의 fit 경계 vs flowRange 산출은 computePageTextSlice 가 전담한다.
@@ -3770,10 +3787,24 @@ class LayoutEngineImpl(
             ?: return null
         val ownerParagraphs = owner.flow.paragraphs
 
-        // 4. entries 순회 + Y hit 검출 (paragraph-level)
-        //    (-8 = C 정합): getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu
-        // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
-        val contentWidthEmu = contentArea.width
+        // 4. 적중 게이트 — contentArea 안이거나 (텍스트 extent ∩ page bounds) 안이면 hit
+        // 성립(D18=B). contentArea 밖일 때만 extent 를 산출한다 — OR 게이트의 자연 단락 평가이며,
+        // 정상(fit) 페이지의 흔한 경로(contentArea 안)에서 불필요한 extent 산출을 피한다.
+        val insideContentArea = contentArea.contains(pointPageLocal.x, pointPageLocal.y)
+        if (!insideContentArea) {
+            val textExtent = computeTextExtentPageLocal(slice, ownerParagraphs, contentArea, contentWidthEmu)
+            val pageBounds = page.pageSettings.pageSize.toRectEMU()
+            val insideTextExtent = textExtent != null &&
+                textExtent.contains(pointPageLocal.x, pointPageLocal.y) &&
+                pageBounds.contains(pointPageLocal.x, pointPageLocal.y)
+            if (!insideTextExtent) return null
+        }
+
+        // contentArea-local 좌표 (paragraph 위치 산출 기준)
+        val xInContent = pointPageLocal.x - contentArea.left
+        val yInContent = pointPageLocal.y - contentArea.top
+
+        // 5. entries 순회 + Y hit 검출 (paragraph-level)
         for (entry in slice.entries) {
             // 빈 entry(visibleLines.isEmpty()) 는 hit 판정에서 제외한다 — 아래 clamp arm 과
             // 대칭인 필수 정정이다. hit 조건(topYInContent + partialHeight)은 포함 검사가
@@ -3798,17 +3829,16 @@ class LayoutEngineImpl(
             }
         }
 
-        // contentArea 안이지만 entry 어디에도 hit 없음 — 마지막 entry 로 Y 를 clamp 해
-        // hit 을 성립시킨다 (contentArea 전역 적용 — KDoc "라인 아래 clamp").
+        // 적중 게이트 안이지만 entry 어디에도 hit 없음 — 마지막 entry 로 Y 를 clamp 해
+        // hit 을 성립시킨다 (게이트 전역 적용 — KDoc "라인 아래 clamp").
         // X 는 그대로(xInContent) 두고 Y 만 그 entry 의 viewport 부분 마지막 지점으로
         // clamp — 일반 워드프로세서 관례(문서 하단 클릭 = 마지막 줄 끝 커서).
         // visibleLines 가 비어 있는 entry(빈 paragraph — line 0 placeholder) 는 clamp 대상에서
         // 제외한다 — .first/.last 가 lines 를 갖지 않는 entry 에 대해 정의되지 않는다.
         val lastEntry = slice.entries.lastOrNull { !it.visibleLines.isEmpty() }
-            // entries 자체가 비었거나 모든 entry 가 빈 paragraph 라 clamp 대상 line 이 존재하지
-            // 않는 경우. computeFitRange 가 첫 line 조차 예산을 넘겨 (startPara, startChar) =
-            // (0, 0) 을 반환하면 이 경로에 도달한다 — I-P2 는 contentArea 높이 > 0 만
-            // 보장하므로 원리적 불가가 아니다.
+            // 슬라이스에 비-EMPTY entry 가 없는 경우(정상 경로 미도달 — §3.4 강제 1줄
+            // 배치가 최소 한 줄을 놓는다. 진행 없는 line 을 내는 결함 ILineBreaker 또는
+            // 격자 발산으로 entry 전부 EMPTY 인 방어 분기).
             ?: return null
         val lastParagraph = ownerParagraphs[lastEntry.paraIndex]
         val lastLineLayout = getOrComputeLineLayout(lastParagraph, contentWidthEmu)
@@ -3820,6 +3850,74 @@ class LayoutEngineImpl(
             paragraphIndex = lastEntry.paraIndex,
             lineRangeStart = lastEntry.visibleLines.first,
             lineRangeEnd = lastEntry.visibleLines.last
+        )
+    }
+
+    /**
+     * [hitTestText] 적중 게이트의 텍스트 extent 산출 (D18=B) — `contentArea` 만으로는 놓치는
+     * 강제 1줄·1문자를 페이지 경계까지 되찾기 위해, [slice] 가 실제로 그리는 텍스트의
+     * page-local bounding box 를 낸다.
+     *
+     * # 산식
+     *
+     * 비-EMPTY entry(`visibleLines` 가 [IntRange.EMPTY] 가 아닌 entry) 전수에서:
+     * - `top` = `contentArea.top + min(entry.topYInContent)` — F10(`spaceBefore < 0`, 로드
+     *   전용)에서 음수가 될 수 있다(P93)
+     * - `bottom` = `contentArea.top + max(entry.topYInContent + entry.partialHeight)`
+     * - `right` = `contentArea.left + max(그 문단 [ParagraphLineLayout.maxLineWidth])` — 확정
+     *   문면("그 페이지 `line.width` 최댓값")보다 넓은 **문단 전체** 최댓값이다(P95). 정렬
+     *   안전: CENTER/RIGHT 의 line 시작 X 가 문단 전체 최대 폭 기준(TextRendererImpl)이라
+     *   글리프 advance 박스가 `[left, left+maxLineWidth)` 를 넘지 않는 것은 이 값일 때만
+     *   보장된다. 편차는 문단이 페이지를 걸치고 최대 폭 line 이 다른 페이지에 있을 때만
+     *   생기며 상한은 강제 1문자에서 한 글리프 advance 차(`T66`)
+     * - `left` = `contentArea.left`
+     *
+     * 비-EMPTY entry 가 하나도 없으면 `null` (게이트는 contentArea 만으로 판정).
+     *
+     * # 산출 위치 — `PageTextSlice` 필드 신설 없음 (P92)
+     *
+     * extent 의 유일 소비처는 이 게이트다 — 렌더는 소비하지 않으므로 공유 data class
+     * ([PageTextSlice] / [ParagraphSliceEntry])를 넓히지 않고 이 메서드가 슬라이스 +
+     * [getOrComputeLineLayout] 조회로 직접 산출한다(YAGNI). [hitTestText] 가 [computePageTextSlice]
+     * 직후 호출하며 그 안의 `buildParagraphSliceEntries` 가 entry 마다 이미
+     * [getOrComputeLineLayout] 을 호출해 Tier 1([lineLayoutCache])을 채우므로, 여기서 같은 키
+     * (`paragraphId × contentWidthEmu × contentHash`)로 다시 읽는 조회는 warm hit 이 구성상
+     * 보장된다(한 페이지 문단 수 ≪ 캐시 용량) — O(entries) 해시 조회이며 줄바꿈 재산출은
+     * 없다. 탭 · long-press 경로([EditorEngineImpl.executeSelectWordAt] /
+     * [EditorEngineImpl.resolveCursorAtPoint]) 한정이고 매 프레임 렌더 경로에는 없다.
+     *
+     * @param slice 대상 [PageTextSlice] (호출자가 이미 질의)
+     * @param ownerParagraphs 슬라이스 owner [PermanentPage] 의 `flow.paragraphs`
+     * @param contentArea page-local contentArea (extent 좌표 변환 기준)
+     * @param contentWidthEmu [getOrComputeLineLayout] 캐시 키의 폭 — [hitTestText] 가 이미
+     *                        산출한 `contentArea.width` 를 그대로 전달한다
+     * @return page-local [RectEMU] extent, 또는 비-EMPTY entry 가 없으면 `null`
+     */
+    private fun computeTextExtentPageLocal(
+        slice: PageTextSlice,
+        ownerParagraphs: List<Paragraph>,
+        contentArea: RectEMU,
+        contentWidthEmu: Long
+    ): RectEMU? {
+        val visibleEntries = slice.entries.filter { !it.visibleLines.isEmpty() }
+        if (visibleEntries.isEmpty()) return null
+
+        var minTopYInContent = Long.MAX_VALUE
+        var maxBottomYInContent = Long.MIN_VALUE
+        var maxWidth = 0L
+        for (entry in visibleEntries) {
+            minTopYInContent = minOf(minTopYInContent, entry.topYInContent)
+            maxBottomYInContent = maxOf(maxBottomYInContent, entry.topYInContent + entry.partialHeight)
+            val paragraph = ownerParagraphs[entry.paraIndex]
+            val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
+            maxWidth = maxOf(maxWidth, lineLayout.maxLineWidth)
+        }
+
+        return RectEMU(
+            left = contentArea.left,
+            top = contentArea.top + minTopYInContent,
+            right = contentArea.left + maxWidth,
+            bottom = contentArea.top + maxBottomYInContent
         )
     }
 

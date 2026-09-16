@@ -1974,7 +1974,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  File(context.cacheDir, "purge-test-${java.util.UUID.randomUUID()}")
 
  /**
- * LLR-PURGE-1: 마커 파일이 없으면(fit-scale 도입 이전 구세대로 간주) 최초 로드 시
+ * LLR-PURGE-1: 마커 파일이 없으면(렌더 규약 축 도입 이전 세대 = 1 로 간주) 최초 로드 시
  * 썸네일 디스크 캐시 전체가 purge 되고 메모리 LRU 도 clear 되며, 마커가 현재 렌더
  * 규약 버전으로 새로 기록된다.
  */
@@ -2013,7 +2013,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(isolatedCache.get("stale-item")).isNull()
  val marker = File(thumbDir, ".render-contract")
  assertThat(marker.exists()).isTrue()
- assertThat(marker.readText().trim()).isEqualTo("2")
+ assertThat(marker.readText().trim()).isEqualTo("3")
  newScope.cancel()
  }
 
@@ -2029,7 +2029,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  thumbDir.mkdirs()
  val preservedFile = File(thumbDir, "preserved-item.webp")
  preservedFile.writeBytes(byteArrayOf(4, 5, 6))
- File(thumbDir, ".render-contract").writeText("2")
+ File(thumbDir, ".render-contract").writeText("3")
 
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
@@ -2089,7 +2089,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(staleFile.exists()).isFalse()
  val marker = File(thumbDir, ".render-contract")
  assertThat(marker.exists()).isTrue()
- assertThat(marker.readText().trim()).isEqualTo("2")
+ assertThat(marker.readText().trim()).isEqualTo("3")
  newScope.cancel()
  }
 
@@ -2161,7 +2161,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(staleFile.exists()).isFalse()
  assertThat(marker.exists()).isTrue()
- assertThat(marker.readText().trim()).isEqualTo("2")
+ assertThat(marker.readText().trim()).isEqualTo("3")
  // (2) purge 가 새 항목의 생성보다 뒤에 실행됐다면 아래 파일도 함께 지워졌을 것이다.
  val newItemThumb = File(thumbDir, "${item.id}.webp")
  assertThat(newItemThumb.exists()).isTrue()

@@ -306,11 +306,12 @@ fun Document.canDeletePage(): Boolean = pages.size > 1
  *   자식 [EphemeralPage] 를 보유한 [PermanentPage] 는 통상 Auto-Creation 불변식(첫 자식
  *   `flowRange.start` 가 `(0,0)` 초과)상 자기 fit 구간이 비어있지 않으므로, 이 정의가
  *   "무자식 빈 페이지만 무마찰 즉시 삭제" 와 자연히 일치한다 — 자식 보유 여부를 별도 검사하지
- *   않는다. 이 전제는 **퇴화 구성**(`contentArea.height` 가 첫 line 의 `lineHeight` 보다 작은
- *   미지원 구성 — layout-engine Spec §3.4 "알려진 한계 — 퇴화 구성") 에서는 성립하지 않는다:
- *   그 구성에서는 부모가 한 줄도 표시하지 못해 첫 자식 `flowRange.start` 가 `(0, 0)` 이 된다.
- *   본 함수의 판정 규칙 자체는 이 예외와 무관하게 텍스트 길이만으로 그대로 적용된다 — 퇴화
- *   구성의 자식 보유 [PermanentPage] 도 텍스트가 비어 있으면 true 를 반환할 수 있다.
+ *   않는다. **퇴화 구성**(`contentArea.height` 가 첫 line 의 `lineHeight` 보다 작은 구성 —
+ *   layout-engine Spec §3.4 "퇴화 구성 — 강제 1줄 배치") 에서도 이 전제는 유지된다: 강제
+ *   1줄 배치로 부모가 최소 한 줄을 항상 표시하므로 fit 구간이 비지 않고, 첫 자식
+ *   `flowRange.start` 는 `(0, 0)` 을 초과한다. 이 전제가 깨지려면 진행 없는 line(`endCharOffset`
+ *   이 시작 char 와 같은 line)을 내는 결함 `ILineBreaker` 구현이 필요하고, 그 경우는 I-LE1 이
+ *   차단한다. 본 함수의 판정 규칙 자체는 텍스트 길이만으로 그대로 적용된다.
  * - [pageId] 가 Document 에 없으면 **false** — 파괴 연산 UX 안전망의 보수적 기본값이다.
  *
  * @param pageId 판정 대상 페이지 (선택 인지 표시 페이지 — 페이지 삭제의 대상 해상과 같은 질의

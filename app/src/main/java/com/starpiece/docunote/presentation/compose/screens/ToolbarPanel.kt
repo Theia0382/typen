@@ -20,18 +20,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.MarginPreset
+import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.input.InputMode
@@ -40,6 +43,16 @@ import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 private const val TAG = "ToolbarPanel"
+
+/**
+ * [PageSizePreset]? Custom Saver — `name` 문자열 왕복. `EditorScreen.kt` 의
+ * `MarginPresetSaver`/`PageIdSaver` 와 동형의 file-private sibling — 도메인 enum 이 Compose
+ * Saveable runtime 에 의존하지 않는다.
+ */
+private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
+    save = { it?.name },
+    restore = { saved -> PageSizePreset.entries.firstOrNull { it.name == saved } }
+)
 
 /**
  * 상단 도구 모음 패널.
@@ -99,6 +112,9 @@ private const val TAG = "ToolbarPanel"
  * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 (INSERT 탭용, VM 파생 상태 단순 중계)
  * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용)
  * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용)
+ * @param ownerPageId 현재 표시 대상 [PageSettings] 의 소유 [PageId](LAYOUT 탭용) — 용지
+ *   프리셋 명시 상태(본문의 `selectedPageSizePreset` 지역 상태, one-shot) 의 리셋 키 중
+ *   하나. `null` 은 미주입(리셋 판정에서 owner 전환으로 보지 않는다).
  * @param selectedMarginPreset 여백 프리셋 명시 상태 (LAYOUT 탭용) — [LayoutTab] 파라미터
  *   단순 중계. `null` 은 명시 의도 미주입(파생 판정만 사용)
  * @param onMarginPresetSelected 여백 프리셋 선택 콜백 (LAYOUT 탭용) — [LayoutTab] 파라미터
@@ -141,6 +157,7 @@ fun ToolbarPanel(
     // LayoutTab 파라미터
     currentPageSettings: PageSettings = PageSettings(),
     onPageSettingsChanged: (PageSettings) -> Unit = {},
+    ownerPageId: PageId? = null,
     selectedMarginPreset: MarginPreset? = null,
     onMarginPresetSelected: (MarginPreset) -> Unit = {},
     onFocusClaimChanged: (Boolean) -> Unit,
@@ -158,6 +175,16 @@ fun ToolbarPanel(
     }
 
     var selectedTabIndex by rememberSaveable { mutableStateOf(0) }
+
+    // 용지 프리셋 명시 상태(의도 채널, one-shot) — ToolbarPanel 자신이 소유한다(여백과 달리
+    // EditorScreen 으로 상향하지 않는다, LayoutTab KDoc "# 용지 프리셋 명시 상태" 절 참조).
+    // 리셋 키는 (ownerPageId, pageSize) 두 값이다 — 값이 바뀌거나(커밋·Undo·프리셋 적용) 커서가
+    // 다른 페이지로 옮겨가면(owner 전환) 리셋된다(P33). ToolbarPanel 은 이미 selectedTabIndex 를
+    // rememberSaveable 로 소유하는 sibling 이라 탭 왕복에도 생존한다.
+    var selectedPageSizePreset by rememberSaveable(
+        ownerPageId, currentPageSettings.pageSize, stateSaver = PageSizePresetSaver
+    ) { mutableStateOf<PageSizePreset?>(null) }
+
     fun selectTab(index: Int) {
         if (selectedTabIndex == index) return
         if (BuildConfig.DEBUG) Log.d(TAG, "selLifecycle tab old=$selectedTabIndex new=$index")
@@ -242,6 +269,8 @@ fun ToolbarPanel(
             3 -> LayoutTab(
                     currentPageSettings = currentPageSettings,
                     onPageSettingsChanged = onPageSettingsChanged,
+                    selectedPageSizePreset = selectedPageSizePreset,
+                    onPageSizePresetSelected = { selectedPageSizePreset = it },
                     selectedMarginPreset = selectedMarginPreset,
                     onMarginPresetSelected = onMarginPresetSelected,
                     onFocusClaimChanged = onFocusClaimChanged,

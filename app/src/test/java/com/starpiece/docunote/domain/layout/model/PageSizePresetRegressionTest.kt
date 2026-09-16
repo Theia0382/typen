@@ -337,6 +337,50 @@ class PageSizePresetRegressionTest : BaseTest() {
         )
     }
 
+    /**
+     * **PSP-3 강화**: wide A5 (7,560,000 x 5,328,000) 는 A5 halving rule
+     * (A5.heightEMU == A4.widthEMU == 7,560,000) 과 오매칭하지 않고 A5 로 매칭한다.
+     *
+     * 손검산: A4 1절 (7,560,000, 10,692,000) 불일치 · A4 2절(swap) (10,692,000, 7,560,000)
+     * 불일치 → A5 2절(swap) (7,560,000, 5,328,000) 일치 → A5.
+     */
+    @Test
+    fun `PSP-3 fromDimensions matches wide A5 without A4 halving rule collision`() {
+        val matched = PageSizePreset.fromDimensions(7_560_000, 5_328_000)
+        assertEquals(
+            "PSP-3: wide A5 (7,560,000 x 5,328,000) must match A5, not A4 (halving rule collision)",
+            PageSizePreset.A5,
+            matched
+        )
+    }
+
+    /**
+     * **PSP-3 강화** : LEGAL Landscape (swap) 매칭 정상 동작
+     */
+    @Test
+    fun `PSP-3 fromDimensions matches LEGAL in landscape (swap)`() {
+        val matched = PageSizePreset.fromDimensions(12_801_600, 7_772_400)
+        assertEquals(
+            "PSP-3: LEGAL landscape (swap) must match LEGAL",
+            PageSizePreset.LEGAL,
+            matched
+        )
+    }
+
+    /**
+     * **PSP-3 강화** : 정사각(8,000,000 x 8,000,000) 은 어떤 프리셋과도 일치하지 않아
+     * CUSTOM 으로 fallback 한다 — 임의 형상 페이지의 라벨 판정 회귀 가드.
+     */
+    @Test
+    fun `PSP-3 fromDimensions returns CUSTOM for square dimensions`() {
+        val matched = PageSizePreset.fromDimensions(8_000_000, 8_000_000)
+        assertEquals(
+            "PSP-3: square (8,000,000 x 8,000,000) must fall back to CUSTOM",
+            PageSizePreset.CUSTOM,
+            matched
+        )
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // PSP-4: 보정 전 EMU 호환성
     //

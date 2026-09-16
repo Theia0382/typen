@@ -6,14 +6,9 @@ import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
-import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
@@ -33,11 +28,14 @@ import org.junit.Test
  * 해상이 관측되는 leg(①-a~①-c)의 입력은 [MockTextMeasurement] + [MockSingleLineBreaker] /
  * [MockMultiLineBreaker] 로 구동한 실 [LayoutEngineImpl] 산출물만 사용한다 — 손조립 stub 금지
  * (`EditorEngineAddOverlayImagePromotionSlotTest.kt:20-26` 규율 승계). ①-e 계열은
- * `resolveCaretPosition` 이 null 을 내는 퇴화 국면(§3.4 "알려진 한계")을 재현하기 위해
- * layout 을 거치지 않은 최소 Document 를 손조립한다 — 이 leg 의 관심사는 해상 결과가 아니라
- * 해상 실패 시의 폴백/보존 귀속이라 layout 산출이 불요하다. post-fix 기대값은 모두 fixture
- * 유래 독립 literal page id 다 — `resolveCaretPosition` 등 생산 경로 함수를 재호출해 얻지
- * 않는다 (Planning §3.8-3 오라클 규율).
+ * `resolveCaretPosition` 이 null 을 내는 국면을 재현하기 위해, 경계(boundary) paragraph 의
+ * fit 계산은 실 [LayoutEngineImpl] 로 구동하되 그 뒤를 담당할 자식 [EphemeralPage] 는
+ * 자동 생성 cascading 을 거치지 않고 의도적으로 누락시킨 손조립 Document 를 쓴다(layout-engine
+ * Spec §3.4 "퇴화 구성 — 강제 1줄 배치" 도입 이후에는 퇴화 contentArea 만으로는 이 null
+ * 경로에 도달할 수 없다 — 강제 진행이 그 경로를 흡수한다). 이 leg 의 관심사는 해상 결과가
+ * 아니라 해상 실패 시의 폴백/보존 귀속이라 자식 산출 자체가 불요하다. post-fix 기대값은 모두
+ * fixture 유래 독립 literal page id 다 — `resolveCaretPosition` 등 생산 경로 함수를 재호출해
+ * 얻지 않는다 (Planning §3.8-3 오라클 규율).
  *
  * # RED → GREEN 구동기 전환 (①-a, §4.3 RED 기록 규율 2항)
  *
@@ -267,13 +265,17 @@ class AddOverlayCaretDisplayTargetGuardTest {
     // =================================================================================
     // ①-e — 해상 불가 보존 귀속 leg (§3.3-3 정정 봉인)
     //
-    // `contentArea.height`(30,000 EMU) < line `lineHeight`(50,000 EMU) 퇴화 구성 — paragraph 는
-    // 완전히 유효하지만(cursor.paragraphId 는 그 PermanentPage 가 실제로 보유) 자동 생성
-    // cascading 을 거치지 않아 자식이 없어 `resolveCaretPosition` 이 Step 1(`findParagraphLocation`)
-    // 에서 `null` 을 반환한다 (`LayoutEngineImplDegenerateContentAreaTest` 와 동형 fixture —
-    // layout-engine Spec §3.4 "알려진 한계" 구성). PageSettings 조립은
-    // [LayoutEngineV2Fixtures.smallPageSettings] 를 재사용한다 — 퇴화 의도(height < lineHeight)
-    // 는 호출부의 `heightEmu = 30_000L` 인자로만 표현한다.
+    // paragraph(50 char, 2 line/page fit — `SeamScenario` 와 동형 fixture shape) 가 첫
+    // PermanentPage 에 부분 fit(`lastFitCharInPara` = 20)하는 **경계(boundary) paragraph**
+    // 이지만, 자동 생성 cascading 을 거치지 않고 손조립해 실제로 그 뒤를 담당할 자식
+    // EphemeralPage 가 존재하지 않는다. `charOffset`(25) 이 그 경계 너머(>= 20)를 가리켜
+    // [LayoutEngineImpl.findChildEphemeralForParaIndexAndCharOffset] 이 대상 자식을 찾지
+    // 못하므로 `resolveCaretPosition` 이 Step 1(`findParagraphLocation`)에서 `null` 을
+    // 반환한다 — paragraph 자체는 그 PermanentPage 가 실제로 보유하는 완전히 유효한
+    // 참조라는 점이 중요하다(문단 자체가 없는 경우가 아니라 해상 산식이 실패하는 경우).
+    // 강제 1줄 배치 계약(layout-engine Spec §3.4, D9=A) 도입 이후에는 정상 breaker 아래의
+    // 퇴화 contentArea 로는 이 null 경로에 더 이상 도달하지 못하므로(강제 진행이 그 경로를
+    // 흡수한다), 이 leg 은 "경계 paragraph + 누락된 자식" 구성으로 해상 실패를 재현한다.
     // =================================================================================
 
     /**
@@ -284,24 +286,26 @@ class AddOverlayCaretDisplayTargetGuardTest {
     @Test
     fun `CaretDisplayPage resolution failure preserves attribution to the owning PermanentPage instead of NoOp`() {
         val paragraphId = ParagraphId.generate()
-        val paragraph = Paragraph(
-            id = paragraphId,
-            format = ParagraphFormat(),
-            runs = listOf(Run(id = RunId.generate(), text = "Hello", format = TextFormat()))
-        )
+        val paragraph = LayoutEngineV2Fixtures.paragraph(id = paragraphId, text = "0123456789".repeat(5))
         val page = PermanentPage(
             id = PageId.generate(),
-            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 1_000_000L, heightEmu = 30_000L),
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 100_000L),
             overlays = emptyList(),
             flow = TextFlow(paragraphs = listOf(paragraph)),
-            ephemeralPageIds = emptyList()
+            ephemeralPageIds = emptyList() // 손조립 — 경계를 넘는 char range 를 담당할 자식이 없다.
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        val cursor = Cursor(paragraphId = paragraphId, charOffset = 0)
+        // lastFitCharInPara == 20 (2 line × 10 char/line) 너머 — 자식이 없어 해상 실패.
+        val cursor = Cursor(paragraphId = paragraphId, charOffset = 25)
         val selection = Selection.collapsed(cursor)
         val newOverlay = EditorEngineFixtures.newImageOverlay()
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = newLayoutEngine(), logger = logger)
+        val boundaryLayoutEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockMultiLineBreaker(linesPerParagraph = 5, lineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val engine = EditorEngineImpl(layoutEngine = boundaryLayoutEngine, logger = logger)
 
         val result = engine.execute(
             document = document,

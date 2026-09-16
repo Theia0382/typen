@@ -39,7 +39,7 @@ import java.util.zip.ZipOutputStream
 /**
  * .dnote 파일 형식 (ZIP 컨테이너) Document 직렬화기 — **v2.x**.
  *
- * 형식 구조 (v2.6):
+ * 형식 구조 (v2.7):
  * ```
  * .dnote (ZIP)
  * ├── mimetype (entry 0, STORED, 고정 내용)

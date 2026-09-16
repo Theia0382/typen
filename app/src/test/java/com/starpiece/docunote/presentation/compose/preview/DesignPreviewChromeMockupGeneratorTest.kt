@@ -122,7 +122,7 @@ class DesignPreviewChromeMockupGeneratorTest {
     @Test
     fun `LAYOUT 탭 방향 세로 가로와 용지 라벨이 존재한다`() {
         assertThat(html).contains("용지 크기")
-        // 신규 문서 기본 PageSettings.orientation = Portrait("세로") — D14 #4 교정 대상.
+        // 신규 문서 기본 PageSettings.pageSize = PageSize.A4("세로") — PageSize.isWide 파생이 false.
         // 텍스트 체크마크 대신 Check SVG 아이콘(라벨 직후 DOM, row-reverse
         // 시각 반전). 구조(라벨-아이콘 인접) + 콘텐츠(Check path 데이터) 2축.
         assertThat(html).contains(">세로<svg")
@@ -143,7 +143,9 @@ class DesignPreviewChromeMockupGeneratorTest {
             chromeMockup.stageContent(DesignPreviewChromeMockupGenerator.ChromeStageVariant.LAYOUT_DEFAULT)
         // InsertTab.kt:188(페이지 삭제 뒤) · :211(갤러리 버튼 뒤) 대응.
         assertThat(Regex("chrome-divider").findAll(insertDefault).count()).isEqualTo(2)
-        // LayoutTab.kt:126(용지 드롭다운 뒤) · :163(방향 세그먼트 뒤) 대응.
+        // LayoutTab.kt:165(용지 드롭다운·CUSTOM 2필드 섹션 뒤) · :219(방향 세그먼트 뒤) 대응 —
+        // 첫 구분선은 CUSTOM 2필드가 조건부 표출로 추가된 뒤에도 용지 섹션 전체 뒤라는 의미가
+        // 유효하다.
         assertThat(Regex("chrome-divider").findAll(layoutDefault).count()).isEqualTo(2)
         assertThat(html).doesNotContain("chrome-icon-btn--active")
     }

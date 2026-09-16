@@ -18,28 +18,37 @@ import org.junit.Test
 class PageSizeToRectEMUTest {
 
     @Test
-    fun `A4 toRectEMU returns non-swap origin-zero rect matching independent literal`() {
+    fun `A4 toRectEMU returns the effective extent as an origin-zero rect matching independent literal`() {
         val rect = PageSize.A4.toRectEMU()
 
         assertThat(rect).isEqualTo(RectEMU(left = 0L, top = 0L, right = 7_560_000L, bottom = 10_692_000L))
     }
 
     @Test
-    fun `A5 toRectEMU returns non-swap origin-zero rect matching independent literal`() {
+    fun `A5 toRectEMU returns the effective extent as an origin-zero rect matching independent literal`() {
         val rect = PageSize.A5.toRectEMU()
 
         assertThat(rect).isEqualTo(RectEMU(left = 0L, top = 0L, right = 5_328_000L, bottom = 7_560_000L))
     }
 
     @Test
-    fun `toRectEMU is non-swap regardless of width-height relationship`() {
-        // width > height 인 Custom PageSize 에도 swap 없이 그대로 반영된다 — PageSize 는
-        // orientation 필드가 없어 non-swap 이 타입 구조로 자명함을 봉인한다.
+    fun `toRectEMU reflects the stored extent regardless of width-height relationship`() {
+        // width > height 인 Custom PageSize 에도 그대로 반영된다 — 실효 치수 그대로다,
+        // 별도 방향 개념이 없다.
         val custom = PageSize(widthEmu = 20_000_000L, heightEmu = 5_000_000L)
 
         val rect = custom.toRectEMU()
 
         assertThat(rect).isEqualTo(RectEMU(left = 0L, top = 0L, right = 20_000_000L, bottom = 5_000_000L))
+    }
+
+    @Test
+    fun `wide A4 toRectEMU returns effective extent matching independent literal`() {
+        val wideA4 = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)
+
+        val rect = wideA4.toRectEMU()
+
+        assertThat(rect).isEqualTo(RectEMU(left = 0L, top = 0L, right = 10_692_000L, bottom = 7_560_000L))
     }
 
     /**
@@ -57,6 +66,11 @@ class PageSizeToRectEMUTest {
     @Test
     fun `A5 with DEFAULT_40MM pageBounds contains contentArea`() {
         assertPageBoundsContainsContentArea(PageSize.A5)
+    }
+
+    @Test
+    fun `wide A4 with DEFAULT_40MM pageBounds contains contentArea`() {
+        assertPageBoundsContainsContentArea(PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L))
     }
 
     private fun assertPageBoundsContainsContentArea(pageSize: PageSize) {

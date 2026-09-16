@@ -41,7 +41,7 @@ fun ThumbnailItem(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(0.7f) // A4 비율
+            .aspectRatio(0.7f) // 고정 비율 — 페이지별 용지·방향을 반영하지 않는다(editor Spec §26.6)
             .padding(8.dp)
             .background(
                 color = if (isSelected)

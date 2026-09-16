@@ -264,7 +264,7 @@ class EditorImeFocusOwnershipTest : BaseTest() {
      * 재획득 결선은 production [ImeFocusReclaimEffect]·[rememberEditableFocusClaimState] 를
      * 그대로 host 한다(결선 재선언 0). victim 의 `onFocusChanged` 는 claim SSoT
      * (`EditableFocusClaimState.onClaimChanged`)를 **직접** 호출한다 — 최소 동거 트리(1차
-     * 하네스, P30)는 claim 생산자(`MarginTextField`→…→`EditorScreen` 4홉 배관)의 실 배선과
+     * 하네스, P30)는 claim 생산자(`MmTextField`→…→`EditorScreen` 4홉 배관)의 실 배선과
      * 무관하게 재획득 판정 로직 자체를 검증하는 것이 목적이므로, production 4홉 배관을 통하지
      * 않고 claim SSoT 를 직접 조작한다 — 4홉 배관 자체의 무단선은 2차 통합 하네스
      * (`MarginFocusClaimIntegrationTest`, C-5/C-5b)가 별도로 검증한다.

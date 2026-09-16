@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.document.model.Orientation
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
@@ -24,8 +23,8 @@ import org.robolectric.annotation.Config
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
  * | **BRI-1** | Plain background — 그림자 / 용지 / 테두리 3 회 drawRect 호출 (UDQ-2 = A) | mockk verify |
- * | **BRI-2** | Portrait orientation — pageSize.widthEmu / heightEmu 정의 그대로 사용 | 용지 drawRect 인자 리터럴 |
- * | **BRI-3** | Landscape orientation — width ↔ height 교환 | 용지 drawRect 인자 리터럴 + Portrait 대비 swap |
+ * | **BRI-2** | 세로 pageSize — widthEmu / heightEmu 정의 그대로 사용 | 용지 drawRect 인자 리터럴 |
+ * | **BRI-3** | 가로(wide) pageSize — 실효 치수(width > height)를 그대로 소비 | 용지 drawRect 인자 리터럴 + 세로 대비 swap 관계 |
  * | **BRI-4** | SSoT const 회귀 차단 — SHADOW_OFFSET / BORDER_STROKE / 색상 hex | companion 값 |
  *
  * # 격리 / 검증 전략
@@ -63,18 +62,17 @@ class BackgroundRendererImplTest : BaseTest() {
     }
 
     /**
-     * BRI-2: Portrait orientation — pageSize.widthEmu / heightEmu 정의 그대로 사용.
+     * BRI-2: 세로 pageSize — widthEmu / heightEmu 정의 그대로 사용.
      *
-     * A4 (7,560,000 × 10,692,000 EMU) Portrait → drawRect 의 right > left 이고 bottom > top.
+     * A4 세로 (7,560,000 × 10,692,000 EMU) → drawRect 의 right > left 이고 bottom > top.
      */
     @Test
-    fun bri2_portraitOrientation_dimensionsPreserved() {
+    fun bri2_tallPageSize_dimensionsPreserved() {
         val canvas = mockk<Canvas>(relaxed = true)
         val renderer = BackgroundRendererImpl()
         val portraitSettings = PageSettings(
             pageSize = PageSize.A4,
-            margins = PageMargins.DEFAULT_40MM,
-            orientation = Orientation.Portrait
+            margins = PageMargins.DEFAULT_40MM
         )
 
         renderer.render(
@@ -94,50 +92,47 @@ class BackgroundRendererImplTest : BaseTest() {
     }
 
     /**
-     * BRI-3: Landscape orientation — width ↔ height 교환.
+     * BRI-3: 가로(wide) pageSize — 실효 치수(width > height)를 swap 없이 그대로 소비한다.
      *
-     * 독립 리터럴(`3741.7323f` / `2645.6693f`)로 Landscape 용지 rect 를 단언하고,
-     * 동일 페이지를 Portrait 로도 렌더해 두 결과가 서로 swap 관계임을 교차 검증한다.
+     * 독립 리터럴(`3741.7323f` / `2645.6693f`)로 wide 용지 rect 를 단언하고, 세로 A4 로도
+     * 렌더해 두 결과가 서로 전치 관계임을 교차 검증한다.
      */
     @Test
-    fun bri3_landscapeOrientation_widthHeightSwapped() {
-        val landscapeCanvas = mockk<Canvas>(relaxed = true)
+    fun bri3_widePageSize_effectiveDimensionsConsumed() {
+        val wideCanvas = mockk<Canvas>(relaxed = true)
         val renderer = BackgroundRendererImpl()
-        val landscapeSettings = PageSettings(
-            pageSize = PageSize.A4,
-            margins = PageMargins.DEFAULT_40MM,
-            orientation = Orientation.Landscape
+        val wideSettings = PageSettings(
+            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L),
+            margins = PageMargins.DEFAULT_40MM
         )
 
         renderer.render(
-            canvas = landscapeCanvas,
-            pageSettings = landscapeSettings,
+            canvas = wideCanvas,
+            pageSettings = wideSettings,
             mediaContext = makeMediaContext()
         )
 
-        // Landscape 용지 rect 는 Portrait 의 width / height 가 교환된 값이어야 한다.
-        // 7560000/914400*320 = 2645.6693 (세로) / 10692000/914400*320 = 3741.7323 (가로)
-        val landscapePaper = capturePaperRect(landscapeCanvas)
-        assertEquals(0f, landscapePaper[0], 0.01f)
-        assertEquals(0f, landscapePaper[1], 0.01f)
-        assertEquals(3741.7323f, landscapePaper[2], 0.01f)
-        assertEquals(2645.6693f, landscapePaper[3], 0.01f)
+        // wide 용지 rect — 7560000/914400*320 = 2645.6693 (높이) / 10692000/914400*320 = 3741.7323 (너비)
+        val widePaper = capturePaperRect(wideCanvas)
+        assertEquals(0f, widePaper[0], 0.01f)
+        assertEquals(0f, widePaper[1], 0.01f)
+        assertEquals(3741.7323f, widePaper[2], 0.01f)
+        assertEquals(2645.6693f, widePaper[3], 0.01f)
 
-        // swap 관계 자체도 고정한다 — orientedPageSize 가 Portrait 를 반환하도록 퇴행하면
+        // 전치 관계 자체도 고정한다 — pageSize 원값 소비가 세로 A4 를 그리도록 퇴행하면
         // 두 렌더 결과가 같아져 아래 단언이 RED 가 된다.
         val portraitCanvas = mockk<Canvas>(relaxed = true)
         renderer.render(
             canvas = portraitCanvas,
             pageSettings = PageSettings(
                 pageSize = PageSize.A4,
-                margins = PageMargins.DEFAULT_40MM,
-                orientation = Orientation.Portrait
+                margins = PageMargins.DEFAULT_40MM
             ),
             mediaContext = makeMediaContext()
         )
         val portraitPaper = capturePaperRect(portraitCanvas)
-        assertEquals(portraitPaper[3], landscapePaper[2], 0.01f)
-        assertEquals(portraitPaper[2], landscapePaper[3], 0.01f)
+        assertEquals(portraitPaper[3], widePaper[2], 0.01f)
+        assertEquals(portraitPaper[2], widePaper[3], 0.01f)
     }
 
     /**

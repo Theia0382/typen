@@ -239,7 +239,8 @@ sealed interface EditorCommand {
          * - [CaretDisplayPage] — 해상형: dispatch 시점에 도메인이 커서 표시 페이지 권위
          *   (`LayoutEngine.resolveCaretPosition`) 로 해상한다. 경계 offset
          *   (`charOffset == lastFitCharInPara`) 은 자식 밴드로 결정론 수렴한다. 해상이
-         *   실패해도(퇴화 contentArea 등) 같은 폴백 사다리로 합류해 보존 귀속한다.
+         *   실패해도(경계 paragraph 의 담당 자식 부재 등 해상 산식 실패) 같은 폴백 사다리로
+         *   합류해 보존 귀속한다.
          */
         sealed interface Target {
             /** 공급형 — 명령 인자로 넘어온 [pageId] 가 권위. */
@@ -512,7 +513,7 @@ sealed interface EditorCommand {
      *   TextFlow + 자식 EphemeralPage chain) 으로 한정. 다른 PermanentPage 영향 0.
      *
      * @property pageId 적용 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp 로 처리.
-     * @property pageSettings 적용할 [PageSettings] (pageSize / margins / orientation).
+     * @property pageSettings 적용할 [PageSettings] (pageSize / margins).
      */
     data class ApplyPageSettings(
         val pageId: PageId,

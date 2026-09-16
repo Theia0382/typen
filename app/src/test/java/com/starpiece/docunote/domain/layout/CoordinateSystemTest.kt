@@ -519,16 +519,19 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     @Test
-    fun `pixelToEMU should accept pixel exceeding MAX_SCREEN_DIMENSION`() {
-        // Given: 최대값 초과 픽셀 값 (: content-space 좌표는 screen dimension 제한 없음)
-        val largePixel = CoordinateValidator.MAX_SCREEN_DIMENSION + 1000f
+    fun `pixelToEMU should accept arbitrarily large pixel value`() {
+        // Given: 매우 큰 픽셀 값 (content-space 좌표는 screen dimension 제한 없음)
+        val largePixel = 50_000f
         val dpi = 320f
 
         // When: 변환 실행
         val emu = CoordinateSystem.pixelToEMU(largePixel, dpi)
 
-        // Then: 정상 변환 (큰 content-space 좌표는 허용됨)
-        assertThat(emu).isGreaterThan(0)
+        // Then: 정상 변환 (큰 content-space 좌표는 허용됨) — 독립 손계산: 50,000 × (914,400/320)
+        //   = 142,875,000 (수학값). Float32 는 이 크기에서 16 단위 해상도라 142,875,000 은 두
+        //   후보(142,874,992 / 142,875,008)의 정중앙 tie 이고 round-half-even 이 짝수 가수인
+        //   142,875,008 을 택한다 — 프로덕션 산식을 재호출하지 않은 독립 리터럴이다.
+        assertThat(emu).isEqualTo(142_875_008L)
     }
 
     @Test
@@ -542,19 +545,6 @@ class CoordinateSystemTest : BaseTest() {
             val emu = CoordinateSystem.pixelToEMU(pixel, dpi)
             assertThat(emu).isAtLeast(0)
         }
-    }
-
-    @Test
-    fun `pixelToEMU should handle boundary value MAX_SCREEN_DIMENSION`() {
-        // Given: 경계값 MAX_SCREEN_DIMENSION
-        val maxPixel = CoordinateValidator.MAX_SCREEN_DIMENSION
-        val dpi = 320f
-
-        // When: 변환 실행
-        val emu = CoordinateSystem.pixelToEMU(maxPixel, dpi)
-
-        // Then: 정상 변환 (경고 없음)
-        assertThat(emu).isGreaterThan(0)
     }
 
     @Test

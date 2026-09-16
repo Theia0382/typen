@@ -54,7 +54,7 @@ interface BackgroundRenderer {
      * 구성은 호출자 책임이다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬해야 한다.
-     * @param pageSettings 페이지 설정 ([PageSettings]) — pageSize / margins / orientation 정보.
+     * @param pageSettings 페이지 설정 ([PageSettings]) — pageSize / margins 정보.
      * @param mediaContext 매체 (Editor / Thumbnail / PDF) 별 DPI / 색상 공간 / target context.
      */
     fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMediaContext)

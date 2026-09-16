@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -8,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,11 +22,13 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewstate.FormattingViewState
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.model.MarginPreset
+import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Rule
@@ -35,7 +39,7 @@ import org.robolectric.annotation.Config
 
 /**
  * [LayoutTab] 여백/용지 크기 프리셋 드롭다운 회귀 가드 — G1·G1-b(AC1)·G2(AC1 괄호)·G3(AC2)·
- * G4·G5-a·G5-b(D3 clamp 결선 UI 경유)·T4(탭 전환 상태 생존).
+ * G4·G5-a·G5-b(D3 clamp 결선 UI 경유)·G5-c(프리셋 적용 방향 유지 결선)·T4(탭 전환 상태 생존).
  *
  * # G1 / G1-b — 여백 "사용자 정의" 선택 (AC1)
  *
@@ -58,20 +62,22 @@ import org.robolectric.annotation.Config
  * 이 산출하는 값이 이미 commit 된 현재값과 완전히 동일하므로(값 무변동) 하네스에 결선한
  * 값-무변동 guard(P1 과 동형)가 추가 dispatch 를 차단한다.
  *
- * # G3 — 용지 크기 열거에서 CUSTOM 은 숨겨지고 앵커 표시는 유지된다 (AC2·P7)
+ * # G3 — 용지 크기 열거는 CUSTOM 을 포함한 6종 전건이며 앵커 표시는 유지된다 (AC2·D8·T30)
  *
- * 용지 크기 드롭다운 열거는 CUSTOM 을 필터링한다(선택형 입력 UI 부재 — 죽은 항목).
- * absence 오라클(CUSTOM 항목 부재) + **열거 완전성**(A4/A5/B5/Letter/Legal 5종 전건을 독립
- * 리터럴로 단언 — 양성 컨트롤을 겸하며, 필터 술어가 CUSTOM 외까지 걸러내는 회귀를 잡는다)
- * + 비프리셋 용지 문서의 앵커 표시("사용자 정의") 유지·열거 부재 동시 성립(P7 — 열거 필터
- * 1줄이 앵커 표시까지 건드리지 않았음을 같은 테스트가 고정한다)을 단언한다.
+ * D8(용지 CUSTOM UI) 이후로는 용지 크기 드롭다운도 여백 드롭다운과 같은 형태다 — 열거는
+ * [PageSizePreset.entries] 6종을 전부 노출하고(선택형 입력 UI 가 폭·높이 mm 필드로
+ * 생겼으므로 더 이상 죽은 항목이 아니다), CUSTOM 선택은 상태 갱신만 하고 값 채널을
+ * 발화하지 않는다(G1-b 동형, T36 이 재확인). 존재 오라클(6종 전건, 필터 술어 재유도
+ * 금지 — entry 이름을 손으로 적는다) + 비프리셋 용지 문서의 앵커 표시("사용자 정의")
+ * 유지·CUSTOM 항목 존재·폭·높이 mm 필드 표출 동시 성립(G3-3)을 단언한다.
  *
  * # G4 / G5-a / G5-b — clamp 결선의 UI 경유 가드 (D3 (i)(ii)(iii))
  *
  * G4 는 (i) mm 직접 commit 경로다. A5 용지(148 × 210mm) + 명시 CUSTOM 하네스에서 좌측
- * 100mm 를 먼저 commit 하면(기본 40mm 우측 대비 합 140mm < 148mm 로 무보정 통과) 이어서
- * 우측 100mm 를 commit 할 때 편집 면(우측) clamp 가 `148mm - 100mm - 1EMU = 1,727,999 EMU`
- * 로 절사한다 — 예외 없이 최종 emit 의 `margins.right` 가 이 리터럴과 일치함을 단언한다.
+ * 100mm 를 먼저 commit 하면 본문 20mm 보장 상한 `148mm - 40mm - 20mm = 3,168,000 EMU` 로
+ * 절사되고, 이어서 우측 100mm 를 commit 할 때 편집 면(우측) clamp 가
+ * `148mm - 88mm(좌 3,168,000 환산) - 20mm = 1,440,000 EMU` 로 절사한다 — 예외 없이
+ * 최종 emit 의 `margins.right` 가 이 리터럴과 일치함을 단언한다.
  *
  * G5-a/G5-b 는 (ii) 용지 프리셋 / (iii) 여백 프리셋 적용의 **호출부** 를 메뉴 항목 실클릭으로
  * 고정한다. 함수 내부의 clamp 호출은 `LayoutTabMarginClampTest`(T5)가 직접 단언하지만,
@@ -172,6 +178,11 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     /** 태그로 식별한 앵커 노드의 현재 표시값([SemanticsProperties.EditableText]). */
     private fun anchorText(tag: String): String? =
         composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.EditableText)?.text
+
+    /** 라벨 텍스트로 식별한 mm 필드 노드의 현재 표시값([SemanticsProperties.EditableText]). */
+    private fun fieldValueText(label: String): String? =
+        composeRule.onNodeWithText(label).fetchSemanticsNode()
             .config.getOrNull(SemanticsProperties.EditableText)?.text
 
     // ===== G1 — AC1 =====
@@ -353,10 +364,16 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .isEqualTo(dispatchCountBeforeExit)
     }
 
-    // ===== G3 — AC2 =====
+    // ===== G3 — AC2·D8 =====
 
+    /**
+     * T30 — 용지 크기 드롭다운 열거가 **6종 전건**(CUSTOM 포함)을 손열거 독립 리터럴로
+     * 노출한다. 필터 술어를 재도입하는 회귀는 CUSTOM 항목 부재로 이 단언이 잡는다 — 프로덕션
+     * 필터식을 오라클에서 재유도하면 그 회귀가 오라클에도 반영돼 false-green 이 되므로 entry
+     * 이름을 손으로 적는다(Planning-01 선례 그대로 유지, 대상만 CUSTOM 포함 6종으로 확장).
+     */
     @Test
-    fun `G3 assertion 1-2 CUSTOM absent from page size enumeration, all five non-CUSTOM presets present`() {
+    fun `G3 assertion 1-2 page size enumeration lists all six presets including CUSTOM`() {
         hostLayoutTab(PageSettings()) {}
 
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
@@ -364,44 +381,62 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .performClick()
         composeRule.waitForIdle()
 
-        // ② 양성 컨트롤 겸 **열거 완전성** — absence 오라클(①)이 먼저 실패하면 도달성 증명이
-        // 실행되지 않은 채 남는다. 순서를 뒤집어 두면 어떤 실패 시점에서도 "메뉴가 열렸고
-        // 접두 매처가 실제 노드에 도달한다" 가 항상 먼저 확정된다.
-        //
-        // 5종 전건을 **독립 리터럴**로 나열한다 — A4/A5 2종만 보면 필터 술어가 CUSTOM 외까지
-        // 걸러내는 회귀(B5/Letter/Legal 소멸)가 전 가드 GREEN 인 채 통과한다. 프로덕션 필터식
-        // (`PageSizePreset.entries.filter { it != CUSTOM }`)을 오라클에서 재유도하면 같은 회귀가
-        // 오라클에도 그대로 반영돼 false-green 이 되므로, entry 이름을 손으로 적는다.
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A4").assertExists()
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A5").assertExists()
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "B5").assertExists()
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "LETTER").assertExists()
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "LEGAL").assertExists()
-
-        // ① absence — CUSTOM 항목 부재 (AC2)
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").assertDoesNotExist()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").assertExists(
+            "용지 크기 드롭다운 열거에 CUSTOM 항목이 없다 — D8 이후로는 CUSTOM 도 6종 전건에 " +
+                "포함돼야 한다(필터 술어가 남아 있다)"
+        )
     }
 
+    /**
+     * T30 — 비프리셋 용지 문서에서 앵커 "사용자 정의" 표시 + CUSTOM 항목 존재(더 이상 숨지
+     * 않는다) + 폭·높이 mm 필드가 파생 CUSTOM 만으로(드롭다운 조작 없이) 표출된다.
+     */
     @Test
-    fun `G3 assertion 3 (P7) non-preset page size shows CUSTOM anchor while enumeration hides it`() {
+    fun `G3 assertion 3 non-preset page size shows CUSTOM anchor, CUSTOM item, and width height fields`() {
         val nonPresetPageSize = PageSize(widthEmu = 6_000_000L, heightEmu = 8_000_000L)
         hostLayoutTab(PageSettings(pageSize = nonPresetPageSize)) {}
 
         assertWithMessage(
-            "비프리셋 용지 크기 문서의 용지 앵커가 \"사용자 정의\" 를 표시하지 않는다(P7) — " +
+            "비프리셋 용지 크기 문서의 용지 앵커가 \"사용자 정의\" 를 표시하지 않는다 — " +
                 "실제 표시값=\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\""
         )
             .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
             .isEqualTo("사용자 정의")
+
+        composeRule.onNodeWithText("폭").performScrollTo().assertExists(
+            "비프리셋 용지 문서에서 \"폭\" mm 필드가 표출되지 않았다(파생 CUSTOM 인데도 " +
+                "드롭다운 조작 없이 열려야 한다)"
+        )
+        composeRule.onNodeWithText("높이").performScrollTo().assertExists(
+            "비프리셋 용지 문서에서 \"높이\" mm 필드가 표출되지 않았다"
+        )
+        assertWithMessage(
+            "\"폭\" 필드 표시값이 6,000,000 EMU 의 표시 문자열 \"166.7\" 이 아니다 — 실제=" +
+                "\"${fieldValueText("폭")}\""
+        )
+            .that(fieldValueText("폭"))
+            .isEqualTo("166.7")
+        assertWithMessage(
+            "\"높이\" 필드 표시값이 8,000,000 EMU 의 표시 문자열 \"222.2\" 가 아니다 — 실제=" +
+                "\"${fieldValueText("높이")}\""
+        )
+            .that(fieldValueText("높이"))
+            .isEqualTo("222.2")
 
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
 
-        // 양성 컨트롤 선행 — 위 G3 ①②와 같은 이유(매처 도달성을 absence 앞에서 확정).
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A4").assertExists()
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").assertDoesNotExist()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").assertExists(
+            "비프리셋 용지 문서에서도 열거에 CUSTOM 항목이 있어야 한다(D8)"
+        )
     }
 
     // ===== G4 — D3-(i) clamp UI 경유 =====
@@ -417,35 +452,36 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         // 전제 — 명시 CUSTOM 상태로 mm 필드가 이미 노출돼 있다.
         composeRule.onNodeWithText("좌측").performScrollTo().assertExists()
 
-        // 좌 100mm commit — 기본 40mm 우측(1,440,000) 대비 합 140mm < 148mm 로 무보정 통과.
+        // 좌 100mm commit — 기본 40mm 우측(1,440,000) 대비 합 140mm < 148mm 로 I-P2 는
+        // 무위반이지만, 본문 20mm 보장 상한 5,328,000-1,440,000-720,000=3,168,000 으로 cap 된다.
         composeRule.onNodeWithText("좌측").performTextReplacement("100")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("우측").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "좌 100mm commit 은 무보정 통과해야 한다(합 140mm < 148mm) — " +
-                "실제 margins=${emitted.lastOrNull()?.margins}"
+            "좌 100mm commit 후 margins.left 가 본문 20mm 보장 상한 3,168,000 과 일치하지 " +
+                "않는다 — 실제 margins=${emitted.lastOrNull()?.margins}"
         )
             .that(emitted.last().margins.left)
-            .isEqualTo(3_600_000L)
+            .isEqualTo(3_168_000L)
 
-        // 우 100mm commit — 좌 100mm(3,600,000)과 합이 200mm >= 148mm 로 위반, 편집 면
-        // (우측)이 5,328,000-3,600,000-1=1,727,999 로 절사된다(D3-(i)).
+        // 우 100mm commit — 좌 3,168,000 과 합쳐 편집 면(우측)이
+        // 5,328,000-3,168,000-720,000=1,440,000 으로 절사된다(D3-(i)).
         composeRule.onNodeWithText("우측").performTextReplacement("100")
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "우 100mm commit 후 최종 emit margins.right 가 clamp 리터럴 1,727,999 와 " +
+            "우 100mm commit 후 최종 emit margins.right 가 clamp 리터럴 1,440,000 과 " +
                 "일치해야 한다(예외 없이, D3-(i)) — 실제 margins=${emitted.last().margins}"
         )
             .that(emitted.last().margins.right)
-            .isEqualTo(1_727_999L)
+            .isEqualTo(1_440_000L)
     }
 
-    // ===== G5 — D3-(ii)(iii) 프리셋 적용 호출부의 UI 경유 가드 =====
+    // ===== G5 — D3-(ii)(iii) 프리셋 적용 호출부의 UI 경유 가드(clamp 범위 + T17 방향 유지) =====
 
     /**
      * G5-a — 용지 프리셋 **메뉴 항목을 실제로 클릭**해 `applyPagePreset` 호출부(D3-(ii))를
@@ -454,8 +490,8 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      * T5 는 `applyPagePreset` **함수 내부**가 clamp 를 호출하는지만 본다 — 호출부를 인라인
      * `copy(pageSize = …)` 로 되돌려도 T5 는 전량 GREEN 이고 축소 용지 선택 시 I-P2 크래시가
      * 재발한다. 이 가드가 그 구멍을 닫는다: A4 + 사방 75mm(2,700,000 EMU) 문서에서 A5 를
-     * 고르면 폭 축만 위반(5,400,000 >= 5,328,000)해 좌/우가 독립 리터럴 2,663,999 로 cap 되고
-     * 상/하는 항등이며, 어떤 예외도 발생하지 않아야 한다.
+     * 고르면 폭 축만 위반(5,400,000 >= 5,328,000)해 좌/우가 본문 20mm 보장 상한
+     * 독립 리터럴 2,304,000 으로 cap 되고 상/하는 항등이며, 어떤 예외도 발생하지 않아야 한다.
      */
     @Test
     fun `G5a selecting A5 page size clamps overflowing margins through the wired call site`() {
@@ -483,14 +519,14 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             .isEqualTo(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L))
 
         assertWithMessage(
-            "A5 로 좁아지면서 폭 축만 위반한 여백이 (5,328,000-1)/2=2,663,999 로 cap 되지 " +
-                "않았다(용지 프리셋 호출부가 clamp 를 경유하지 않는다 — D3-(ii)) — " +
-                "실제=${emitted.last().margins}"
+            "A5 로 좁아지면서 폭 축만 위반한 여백이 본문 20mm 보장 상한 " +
+                "(5,328,000-720,000)/2=2,304,000 으로 cap 되지 않았다(용지 프리셋 호출부가 " +
+                "clamp 를 경유하지 않는다 — D3-(ii)) — 실제=${emitted.last().margins}"
         )
             .that(emitted.last().margins)
             .isEqualTo(
                 PageMargins(
-                    left = 2_663_999L, top = 2_700_000L, right = 2_663_999L, bottom = 2_700_000L
+                    left = 2_304_000L, top = 2_700_000L, right = 2_304_000L, bottom = 2_700_000L
                 )
             )
     }
@@ -500,9 +536,10 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      * 고정한다.
      *
      * 폭 76mm(2,736,000 EMU) 비프리셋 용지에서 "보통"(NORMAL, 사방 1,440,000)을 고르면 폭 축이
-     * 위반(2,880,000 >= 2,736,000)하므로 좌/우가 독립 리터럴 1,367,999 로 cap 되고 상/하는
-     * 프리셋 값 그대로여야 한다 — 예외 없이. G2 ④ 는 값이 이미 동일한 상황이라 호출부가
-     * 통째로 사라져도 구분하지 못하므로, 값이 실제로 바뀌는 이 시나리오가 따로 필요하다.
+     * 위반(2,880,000 >= 2,736,000)하므로 좌/우가 본문 20mm 보장 상한 독립 리터럴 1,008,000 으로
+     * cap 되고 상/하는 프리셋 값 그대로여야 한다 — 예외 없이. G2 ④ 는 값이 이미 동일한
+     * 상황이라 호출부가 통째로 사라져도 구분하지 못하므로, 값이 실제로 바뀌는 이 시나리오가
+     * 따로 필요하다.
      */
     @Test
     fun `G5b selecting NORMAL margin preset clamps against a narrow page through the wired call site`() {
@@ -521,16 +558,47 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "협소 용지(폭 2,736,000)에 NORMAL 프리셋을 적용할 때 폭 축이 " +
-                "(2,736,000-1)/2=1,367,999 로 cap 되지 않았다(여백 프리셋 호출부가 clamp 를 " +
-                "경유하지 않는다 — D3-(iii)) — 실제=${emitted.lastOrNull()?.margins}"
+            "협소 용지(폭 2,736,000)에 NORMAL 프리셋을 적용할 때 폭 축이 본문 20mm 보장 상한 " +
+                "(2,736,000-720,000)/2=1,008,000 으로 cap 되지 않았다(여백 프리셋 호출부가 " +
+                "clamp 를 경유하지 않는다 — D3-(iii)) — 실제=${emitted.lastOrNull()?.margins}"
         )
             .that(emitted.last().margins)
             .isEqualTo(
                 PageMargins(
-                    left = 1_367_999L, top = 1_440_000L, right = 1_367_999L, bottom = 1_440_000L
+                    left = 1_008_000L, top = 1_440_000L, right = 1_008_000L, bottom = 1_440_000L
                 )
             )
+    }
+
+    /**
+     * G5-c — wide A4 호스트에서 용지 프리셋 메뉴 항목(A5)을 실제로 클릭해 방향 유지
+     * 분기(T17)의 UI 경유를 고정한다. `applyPagePreset` 함수 자체의 직접 호출 오라클은
+     * `LayoutTabMarginClampTest` 가 보므로, 이 가드는 호출부가 그 분기를 실제로 태우는지만
+     * 본다.
+     */
+    @Test
+    fun `G5c selecting A5 page size on a wide A4 host preserves wide orientation through the wired call site`() {
+        val emitted = mutableListOf<PageSettings>()
+        val seed = PageSettings(
+            pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // wide A4
+            margins = PageMargins.DEFAULT_40MM
+        )
+        hostLayoutTab(seed) { emitted += it }
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A5").performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "wide A4 호스트에서 A5 를 고르면 전치된 (7,560,000 x 5,328,000) 이 dispatch " +
+                "되어야 한다 — 카탈로그 그대로면 방향이 세로로 되돌아간다 — 실제=" +
+                "${emitted.lastOrNull()?.pageSize}"
+        )
+            .that(emitted.last().pageSize)
+            .isEqualTo(PageSize(widthEmu = 7_560_000L, heightEmu = 5_328_000L))
     }
 
     // ===== T4 — 탭 전환 상태 생존 =====
@@ -614,5 +682,333 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                 "HOME 왕복 후 \"$label\" mm 입력 필드가 사라졌다(명시 상태 미생존)"
             )
         }
+    }
+
+    // ===== T34~T36·T48 — 용지 CUSTOM 명시 채널(one-shot, P26·P33) =====
+
+    /** [hostToolbarPanelWithOwner] 가 테스트에 돌려주는 조작 핸들. */
+    private data class ToolbarPanelHandles(val ownerPageId: MutableState<PageId?>)
+
+    /**
+     * [ToolbarPanel] 을 `ownerPageId` 상태와 함께 호스팅한다 — [hostToolbarPanel] 동형이되,
+     * 용지 프리셋 명시 상태의 리셋 키 중 하나인 `ownerPageId` 를 테스트가 외부에서 갈아끼울
+     * 수 있도록 [MutableState] 핸들을 반환한다(T48 owner 전환 리셋 시나리오).
+     *
+     * 초기값은 `null` 이 아니라 실제 [PageId] 다 — `null` 을 기점으로 삼으면 "null → 값"
+     * 전이가 owner 전환과 리셋 판정 없이 섞여 T48 이 재는 것("owner 값이 바뀌었다")과
+     * 다른 축(첫 결선)을 재게 된다.
+     */
+    private fun hostToolbarPanelWithOwner(): ToolbarPanelHandles {
+        lateinit var ownerState: MutableState<PageId?>
+        composeRule.setContent {
+            var settings by remember { mutableStateOf(PageSettings()) }
+            var preset by remember { mutableStateOf<MarginPreset?>(null) }
+            val owner = remember { mutableStateOf<PageId?>(PageId("owner-a")) }
+            ownerState = owner
+            DocunoteTheme {
+                ToolbarPanel(
+                    formattingState = FormattingViewState(),
+                    renderingState = ToolbarRenderingState(),
+                    currentInputMode = InputMode.TextInput,
+                    currentPenConfig = PenConfig.default(),
+                    onFormatChanged = {},
+                    onFontSizeChanged = {},
+                    onAlignmentChanged = {},
+                    onColorSelected = {},
+                    onInputModeChanged = {},
+                    onPenConfigChanged = {},
+                    currentPageSettings = settings,
+                    onPageSettingsChanged = { settings = it },
+                    ownerPageId = owner.value,
+                    selectedMarginPreset = preset,
+                    onMarginPresetSelected = { preset = it },
+                    onFocusClaimChanged = {},
+                    onTabSelected = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        return ToolbarPanelHandles(ownerState)
+    }
+
+    /** CUSTOM 클릭 → 폭 commit → 앵커·필드 상태 왕복(T34 본체). */
+    private fun clickCustomThenCommitWidth(width: String) {
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement(width)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    /**
+     * T34 — AC6-d 종단 시나리오. LAYOUT 탭에서 CUSTOM 항목을 클릭하면 A4 값 그대로(210×297)
+     * 필드가 열리고, 폭을 297 로 commit 하면(정사각 297×297, 여전히 비프리셋) 앵커는 "사용자
+     * 정의" 를 유지하며 필드도 유지된다. 이어 높이를 210 으로 commit 하면 pageSize 가
+     * 카탈로그 A4 wide(10,692,000×7,560,000) 와 정확히 일치해 `fromDimensions` 역추론으로
+     * 앵커가 "A4" 로 전환되고, 필드는 사라지며 "가로" 세그먼트가 선택된다.
+     *
+     * pre-fix 에는 CUSTOM 항목 자체가 열거에 없어(필터) 오라클 도달 전에 node-not-found 로
+     * 죽는다 — 기능 부재 RED(봉인). 2단 probe: 비프리셋 host 에서 "폭" 라벨이 **부재**함을
+     * 먼저 관측해 pre-fix 행동을 기록한다(별도 테스트 [t34Probe]).
+     */
+    @Test
+    fun `T34 selecting CUSTOM then committing width then height round-trips to A4 wide preset label`() {
+        hostToolbarPanel()
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("297")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "폭 297 commit(정사각) 직후 앵커가 \"사용자 정의\" 를 유지하지 못했다 — 실제=" +
+                "\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\""
+        )
+            .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
+            .isEqualTo("사용자 정의")
+        composeRule.onNodeWithText("폭").performScrollTo().assertExists(
+            "폭 297 commit 직후 필드가 사라졌다(one-shot 이 조기 소멸했다)"
+        )
+
+        composeRule.onNodeWithText("높이").performScrollTo().performTextReplacement("210")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "높이 210 commit 후(A4 wide 일치) 앵커가 \"A4\" 로 전환되지 " +
+                "않았다 — 실제=\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\""
+        )
+            .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
+            .isEqualTo("A4")
+        composeRule.onNodeWithText("폭").assertDoesNotExist()
+        composeRule.onNodeWithText("높이").assertDoesNotExist()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_WIDE).assertIsSelected()
+    }
+
+    /**
+     * T34 — 2단 probe ⑴ (사후 사실 기록). 비프리셋 host 에 "폭" 라벨이 노출됨을 확인한다.
+     * CUSTOM UI 도입 이전 코드에서는 이 단언이 RED 였다 — 그 관측 기록은 구현 당시
+     * Implementation Worklog 에 남아 있다.
+     */
+    @Test
+    fun `t34Probe non-preset host exposes the width field`() {
+        val nonPresetPageSize = PageSize(widthEmu = 6_000_000L, heightEmu = 8_000_000L)
+        hostLayoutTab(PageSettings(pageSize = nonPresetPageSize)) {}
+
+        composeRule.onNodeWithText("폭").assertExists(
+            "비프리셋 host 에 \"폭\" 필드가 노출되지 않았다"
+        )
+    }
+
+    /**
+     * T35 — one-shot 생존·소멸 대조(T4 동형). CUSTOM 클릭 → 필드 표출 → HOME↔LAYOUT 왕복 →
+     * 필드 유지(ToolbarPanel 상주로 생존, P26) → 폭 200 commit(비프리셋 유지) → 필드 유지(파생
+     * CUSTOM) → 폭 210 commit(A4 일치, 높이 기본 297 그대로이므로 A4 세로) → 필드 숨김·세그먼트
+     * 복귀(sticky 였다면 필드가 잔존했을 것 — one-shot 증명).
+     */
+    @Test
+    fun `T35 CUSTOM channel survives tab round trip but resets on preset-matching commit`() {
+        hostToolbarPanel()
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").performClick()
+        composeRule.waitForIdle()
+
+        tabNode("HOME", "홈").performClick()
+        composeRule.waitForIdle()
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").performScrollTo().assertExists(
+            "HOME 왕복 후 \"폭\" 필드가 사라졌다(one-shot 채널이 탭 전환에 생존하지 않는다)"
+        )
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("200")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").performScrollTo().assertExists(
+            "비프리셋 값(200x297) commit 후 필드가 사라졌다(파생 CUSTOM 이 유지돼야 한다)"
+        )
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("210")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").assertDoesNotExist()
+        assertWithMessage(
+            "A4 일치(210x297) commit 후 앵커가 \"A4\" 로 전환되지 않았다 — " +
+                "실제=\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\""
+        )
+            .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
+            .isEqualTo("A4")
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertIsSelected()
+    }
+
+    /**
+     * T36 — G1-b 동형(용지 축) + 드롭다운 재선택 경로. CUSTOM 클릭은 값 채널
+     * (`onPageSettingsChanged`)을 발화하지 않는다. 이어 A5 를 클릭하면 raw 1건 발화하고,
+     * 필드는 닫히며 "A5" 앵커 + "세로" 세그먼트로 전환된다. 마지막으로 현재
+     * pageSize 와 같은 프리셋(A4)을 재선택해도(값 무변동 구간) 필드가 닫힌 채임을 확인한다.
+     *
+     * 명시 의도 채널(`selectedPageSizePreset`/`onPageSizePresetSelected`)을 실 화면과 동형으로
+     * 결선한다 — 미결선 host 에서는 CUSTOM 클릭이 파생 판정(effectivePagePreset)에 반영되지
+     * 않아 필드가 애초에 열리지 않고, "A5 선택으로 필드가 닫힌다" 단언이 공허하게 통과한다.
+     */
+    @Test
+    fun `T36 selecting CUSTOM does not invoke value channel, reselecting a preset closes fields`() {
+        var rawInvocations = 0
+        composeRule.setContent {
+            var settings by remember { mutableStateOf(PageSettings()) }
+            var preset by remember { mutableStateOf<PageSizePreset?>(null) }
+            DocunoteTheme {
+                LayoutTab(
+                    currentPageSettings = settings,
+                    onPageSettingsChanged = { newSettings ->
+                        rawInvocations++
+                        settings = newSettings
+                    },
+                    selectedPageSizePreset = preset,
+                    onPageSizePresetSelected = { preset = it },
+                    onFocusClaimChanged = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "CUSTOM 항목 클릭이 값 채널(onPageSettingsChanged)을 발화했다 — 실제 발화 횟수=" +
+                "$rawInvocations"
+        )
+            .that(rawInvocations)
+            .isEqualTo(0)
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A5").performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage("A5 선택 후 raw 발화가 1건이어야 한다 — 실제=$rawInvocations")
+            .that(rawInvocations)
+            .isEqualTo(1)
+        composeRule.onNodeWithText("폭").assertDoesNotExist()
+        composeRule.onNodeWithText("높이").assertDoesNotExist()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertIsSelected()
+        assertWithMessage(
+            "A5 선택 후 앵커가 \"A5\" 가 아니다 — 실제=" +
+                "\"${anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR)}\""
+        )
+            .that(anchorText(LayoutTabTestTags.PAGE_SIZE_ANCHOR))
+            .isEqualTo("A5")
+
+        // 값 무변동 구간 — 현재(A5) 와 같은 프리셋을 재선택해도 필드는 닫힌 채다.
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A5").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").assertDoesNotExist()
+    }
+
+    /**
+     * T48 — P33 owner 전환 리셋. CUSTOM 클릭으로 필드를 연 뒤 `pageSize` 는 그대로 두고
+     * `ownerPageId` 만 다른 [PageId] 로 바꾸면(커서가 다른 페이지로 이동) 필드가 닫히고
+     * 세그먼트가 복귀한다(명시 의도 소멸) — `pageSize` 단일 키였다면 이 전이가 아무 효과도
+     * 내지 못했을 것이다(누수 증명). 대조군 — `ownerPageId` 를 바꾸지 않으면 필드가 유지된다.
+     */
+    @Test
+    fun `T48 changing ownerPageId while pageSize is unchanged resets the CUSTOM channel`() {
+        val handles = hostToolbarPanelWithOwner()
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").performScrollTo().assertExists(
+            "CUSTOM 클릭 직후 \"폭\" 필드가 표출되지 않았다"
+        )
+
+        // owner 를 다른 페이지로 전환 — pageSize 는 손대지 않는다.
+        handles.ownerPageId.value = PageId("owner-b")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").assertDoesNotExist()
+        composeRule.onNodeWithTag(LayoutTabTestTags.ORIENTATION_TALL).assertIsSelected()
+    }
+
+    /**
+     * T48 대조군 — `ownerPageId` 를 바꾸지 않으면(같은 페이지) 필드가 유지된다.
+     *
+     * `PageId` 는 `value class`(구조적 동등성)라 같은 문자열의 새 인스턴스를 재대입해도
+     * `mutableStateOf` 의 구조적 동등 정책상 상태 변경으로 기록되지 않는다 — 그래서 이
+     * 대조군은 owner 는 그대로 둔 채 owner 와 무관한 recomposition(HOME↔LAYOUT 탭 왕복,
+     * T4·T35 동형)만 유발해 "owner 가 같으면 무관한 recomposition 을 거쳐도 유지된다" 를
+     * 실제로 잰다.
+     */
+    @Test
+    fun `T48 control - keeping the same ownerPageId keeps the CUSTOM channel open`() {
+        hostToolbarPanelWithOwner()
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "CUSTOM").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").performScrollTo().assertExists()
+
+        // owner 는 손대지 않고, 무관한 recomposition(탭 왕복)만 유발한다.
+        tabNode("HOME", "홈").performClick()
+        composeRule.waitForIdle()
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("폭").performScrollTo().assertExists(
+            "ownerPageId 가 바뀌지 않았는데도 \"폭\" 필드가 사라졌다(대조군 실패)"
+        )
     }
 }

@@ -37,15 +37,12 @@ import org.robolectric.annotation.Config
  * 아래 clamp 최대치는 `cumulativeContentHeightPx − viewportHeightPx` 로 닫힌 형태다(클래스
  * KDoc "페이지 기하" 참조) — 이 클래스는 그 닫힌 형태만 재사용한다.
  *
- * # 터치 hit-test 영역 (실측으로 확정한 전제)
+ * # 터치 hit-test 영역
  *
- * `EditorInputLayer` 는 outer viewport Box 전체가 아니라 **content 영역**(가로
- * `cumulativeContentWidthPx` = [PageNavigationGuardHarness.PAGE_WIDTH_PX], 세로
- * `min(cumulativeContentHeightPx, viewportHeightPx)`, origin = viewport 좌상단)만 hit-test 한다
- * — `EditorCanvas.kt` 의 `layerWidthHeightModifier`("page 영역만 입력 받음, toolbar 영역 외
- * pointer event consume 0")가 EditorInputLayer 자신의 `fillMaxSize()` 보다 우선 제약한다. 터치 x
- * 가 그 content 폭 밖(예: viewport 정중앙)이면 `awaitFirstDown` 이 영원히 미해결 — 이 하네스가
- * 실제로 실패해 확인한 전제다.
+ * `EditorInputLayer` 는 별도 치수 modifier 를 받지 않고 자신의 `fillMaxSize()` 로 outer viewport
+ * Box 전체를 hit-test 한다([InputLayerViewportReachGuardTest] 가 content 폭 밖 터치의 pan 도달을
+ * 별도로 가드한다). 아래 터치는 그 전체 hit-test 영역 안(content 폭 이내)에 놓는다 — 이 클래스의
+ * 관심사는 hit-test 영역 자체가 아니라 문서 성장 후 pan 도달 **범위**다.
  *
  * 성장 dispatch(`SplitPageAtCursor`) 는 추종 write 를 **1 회** 유발한다(실측: `editorViewModel
  * .setDocument` 단독으로는 anchor rootY 가 불변이나, 그 뒤 `SplitPageAtCursor` dispatch 프레임에서
@@ -201,10 +198,8 @@ class DocumentGrowthPanGuardTest : BaseTest() {
         val redRootYPreFix = viewportRect.top - redOffsetYPreFix
 
         // pan — clamp 한계를 확실히 넘는 대형 up-swipe (초과폭은 clamp 가 흡수하므로 무관).
-        //   EditorInputLayer 는 outer viewport Box 전체가 아니라 content 영역(가로
-        //   cumulativeContentWidthPx = PAGE_WIDTH_PX, 세로 min(cumulativeContentHeightPx,
-        //   viewportHeightPx))만 hit-test 한다(EditorCanvas.kt 의 `layerWidthHeightModifier` —
-        //   "page 영역만 입력 받음"). 터치 x 는 반드시 그 content 폭 안이어야 한다.
+        //   EditorInputLayer 는 outer viewport Box 전체를 hit-test 한다 — 아래 touchX 는 그 전체
+        //   영역 안(content 폭 이내)의 한 점일 뿐, hit-test 범위를 좁히는 제약이 아니다.
         val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
         val startPos = Offset(touchX, viewportRect.top + viewportRect.height - 20f)
         val endPos = Offset(touchX, startPos.y - (cumulativeHeightPxPostGrowth + viewportRect.height))

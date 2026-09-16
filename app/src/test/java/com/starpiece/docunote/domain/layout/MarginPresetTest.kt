@@ -128,6 +128,22 @@ class MarginPresetTest {
         assertThat(preset).isEqualTo(MarginPreset.CUSTOM)
     }
 
+    /**
+     * [Int.MAX_VALUE] 를 넘는 `left` 를 `Int` 로 좁히면 하위 32비트가 [MarginPreset.NORMAL]
+     * 의 `1_440_000` 과 우연히 일치해 CUSTOM 이 아닌 NORMAL 로 오라벨된다 — `Long` 오버로드가
+     * 좁히지 않고 직접 비교함을 이 leg 이 pin 한다.
+     */
+    @Test
+    fun `fromMargins Long overload returns CUSTOM when left exceeds Int range without narrowing collision`() {
+        val preset = MarginPreset.fromMargins(
+            left = 1_440_000L + 4_294_967_296L,
+            top = 1_440_000L,
+            right = 1_440_000L,
+            bottom = 1_440_000L
+        )
+        assertThat(preset).isEqualTo(MarginPreset.CUSTOM)
+    }
+
     // ===== R5 추가 회귀 — WIDE 비대칭 값 위치 뒤바뀜 검출 =====
 
     /**

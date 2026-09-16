@@ -142,7 +142,7 @@ object CoordinateSystem {
      * - EMU_PER_INCH = 914,400 (ISO/IEC 29500 표준)
      *
      * **CoordinateValidator 통합**:
-     * - pixel 검증: NaN, Infinite, 범위 초과 거부
+     * - pixel 검증: NaN, Infinite 거부 (:175-176 인라인 require — 상한 없음, CoordinateValidator 미경유)
      * - DPI 검증: NaN, Infinite, 유효 범위(72~800) 검증 (PDF 표준 72 허용)
      * - DPI=0 방지
      *
@@ -151,7 +151,6 @@ object CoordinateSystem {
      * @return EMU 값 (Long)
      * @throws IllegalArgumentException 다음의 경우 예외 발생:
      * - pixel이 NaN 또는 Infinite인 경우
-     * - pixel이 MAX_SCREEN_DIMENSION을 초과하는 경우 (DEBUG 빌드만)
      * - dpi가 NaN, Infinite이거나 유효 범위(72~800) 밖인 경우
      *
      * @see CoordinateValidator.requireValidPixelCoordinate

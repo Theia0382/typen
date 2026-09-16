@@ -77,8 +77,8 @@ const val MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON = "MoveCursor target unresolvab
 
 /**
  * [EditorCommand.SelectWordAt] 의 target 이 `LayoutEngine.hitTestText` 로 매핑되지 않거나
- * (contentArea 밖 · page 미발견 · 빈 슬라이스) hit 된 paragraph 가 Document 안에서 발견되지
- * 않을 때 [ExecutionOutcome.NoOp.reason] 에 실리는 리터럴.
+ * (적중 게이트 밖(텍스트 extent 밖 여백) · page 미발견 · 빈 슬라이스) hit 된 paragraph 가
+ * Document 안에서 발견되지 않을 때 [ExecutionOutcome.NoOp.reason] 에 실리는 리터럴.
  */
 const val SELECT_WORD_AT_UNRESOLVABLE_REASON = "SelectWordAt target unresolvable"
 
@@ -747,8 +747,8 @@ class EditorEngineImpl(
      *
      * [pointPageLocal] 을 [LayoutEngine.hitTestText] 로 hit test 한 후, 그 위치가 실제 글자
      * box 안이면([isPointOnGlyphAt]) [WordBoundaryResolver] 로 단어 경계를 산출해 selection 을
-     * 그 범위로 설정한다. hit test 실패(contentArea 밖 / page 미발견 / 빈 슬라이스) 또는 hit
-     * 된 paragraph 가 Document 에서 발견되지 않으면 입력을 그대로 보존한
+     * 그 범위로 설정한다. hit test 실패(적중 게이트 밖(텍스트 extent 밖 여백) / page 미발견 /
+     * 빈 슬라이스) 또는 hit 된 paragraph 가 Document 에서 발견되지 않으면 입력을 그대로 보존한
      * [ExecutionOutcome.NoOp] 을 반환한다. 단어가 없으면(공백 · 구두점 · 빈 문단 · 글자 box
      * 밖) cursor 만 그 지점에 배치하고 selection 을 collapse 한다.
      *
@@ -1068,16 +1068,16 @@ class EditorEngineImpl(
      *
      * Page-local EMU 좌표 [pointPageLocal] 를 [LayoutEngine.hitTestText] 로 paragraph / char 에
      * 매핑한 후 [Cursor] 2-tuple 로 변환. hit test 가 실패하면 null 반환 (Page 미발견 /
-     * contentArea 밖 / EphemeralPage orphan / 빈 슬라이스 — contentArea 안 빈 영역은 마지막
-     * 표시 line 으로 clamp 되어 hit 한다).
+     * 적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan / 빈 슬라이스 — 게이트 안
+     * 빈 영역은 마지막 표시 line 으로 clamp 되어 hit 한다).
      *
      * **AC4 정합** — hit test 결과의 [com.starpiece.docunote.domain.layout.model.TextHitResult.paragraphId]
      * 와 [com.starpiece.docunote.domain.layout.model.TextHitResult.charOffset] 가 SSoT 식별자다.
      * [pageId] 는 hit test 입력(어느 Page 안에서 히트테스트할지)일 뿐 결과 [Cursor] 는 페이지
      * 정체를 보유하지 않는다.
      *
-     * 결과·미스(Page 미발견 / contentArea 밖 / EphemeralPage orphan / 빈 슬라이스) 두 출구를 모두
-     * `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵″).
+     * 결과·미스(Page 미발견 / 적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan /
+     * 빈 슬라이스) 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵″).
      */
     override fun resolveCursorAtPoint(
         document: Document,
@@ -2319,7 +2319,8 @@ class EditorEngineImpl(
      * # 폴백 사다리 — 두 target 형태 공통 (ADR-0031 규정 4 후반부)
      *
      * 산출된 pageId 가 Document 안에 없으면(공급형 dangling, 또는 해상형이 해상 자체에
-     * 실패 — 퇴화 contentArea 등 paragraphId 는 유효해도 null 이 나는 국면) [resolveOverlayFallbackPage]
+     * 실패 — 경계 paragraph 의 담당 자식 [EphemeralPage] 부재 등 paragraphId 는 유효해도
+     * null 이 나는 국면) [resolveOverlayFallbackPage]
      * 가 순서대로 시도합니다 — ① [cursor] 소유 [PermanentPage] → ② 문서의 첫 [PermanentPage] →
      * ③ 폴백도 불가하면 [ExecutionOutcome.NoOp]. 폴백 산출은 항상 [PermanentPage] 이므로
      * 격상(promote) 부작용이 없습니다. 폴백이 발동하면 [logger] 로 관측을 남깁니다(무음

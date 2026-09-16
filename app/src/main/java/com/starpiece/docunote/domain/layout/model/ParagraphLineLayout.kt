@@ -37,6 +37,17 @@ data class ParagraphLineLayout(
     val lineCount: Int get() = lines.size
 
     /**
+     * [lines] 의 `width` 최댓값 — 문단 정렬 기준 폭·적중 게이트 x 성분의 단일 정의.
+     *
+     * [lines] 가 비면 0. line-break 가 contentWidthEmu 안 fit 을 보장하는 정상 구성에서는
+     * 이 값이 contentWidthEmu 를 넘지 않지만, 강제 1문자(폭 0 인 contentArea 에서도 최소
+     * 1문자를 배치하는 정책)를 만든 line 은 이 값이 contentWidthEmu 를 넘을 수 있다 — 그
+     * line 을 만든 [com.starpiece.docunote.domain.layout.ILineBreaker] 구현체와
+     * [LineInfo] 의 계약이다.
+     */
+    val maxLineWidth: Long get() = lines.maxOfOrNull { it.width } ?: 0L
+
+    /**
      * Paragraph offset을 **포함하는** line 을 찾는다 — caret X 좌표 산출
      * ([com.starpiece.docunote.domain.layout.LayoutEngineImpl.resolveCaretPosition]) 전용.
      *
@@ -192,6 +203,12 @@ data class ParagraphLineLayout(
  * - 빈 paragraph (segments 0 인 단일 빈 line): `endCharOffset = 0`
  *
  * 산출 비용: O(N) 1-pass (segment.endOffset - segment.startOffset 합산만 추가).
+ *
+ * # `width` 와 contentWidthEmu
+ *
+ * 강제 1문자 line(폭이 0 인 contentArea 에서도 최소 1문자를 배치하는 정책)의 [width] 는
+ * `contentWidthEmu` 를 넘을 수 있다 — [ILineBreaker] 구현체가 지켜야 하는 계약이며, 적중
+ * 게이트의 x 성분([ParagraphLineLayout.maxLineWidth] 경유)이 이 값을 그대로 소비한다.
  *
  * @property lineIndex 0-based 줄 인덱스
  * @property segments 이 줄에 포함된 Run 조각들 (왼쪽 -> 오른쪽 순서)

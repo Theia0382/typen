@@ -4,11 +4,9 @@ import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -144,8 +142,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    (1-finger Touch pan + 2-finger pinch zoom + pan)은 `onViewportTransform` 콜백으로 본 Composable
  *    의 [TransformState] 를 갱신한다. 좌표 inverse 는
  *    [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
- *    `layerWidthHeightModifier = width(cumulativeW.toDp()).height(cumulativeH.toDp())` 적용 —
- *    pointer event 영역 = page 영역만 (toolbar 영역 외 consume 0).
+ *    자신의 [androidx.compose.foundation.layout.fillMaxSize] 그대로 outer Box(viewport) 전체를
+ *    hit-test 한다 — content 영역으로 좁히는 별도 치수 modifier 는 두지 않는다.
  *
  * 4. **가시 page 산출** ([ViewportCalculator.getPageViewports]) — scroll state +
  *    [TransformState] + viewport pixel size 인자 → 가시 [PageViewport] list 산출 →
@@ -153,7 +151,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * 5. **cumulative content size 산출** ([ViewportCalculator.computeCumulativeContentHeightPx] +
  *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + sub-Box
- *    size + outer pointer Layer modifier 의 인자 source.
+ *    size 의 인자 source (원값). 좌표·pan·입력·컬링은 이 원값을 그대로 소비하고, 두 sub-Box
+ *    자신의 노드 치수만 [ContentCanvasNodeExtentBudget] 으로 절사한 파생값을 바인딩한다 —
+ *    Compose `Constraints` 가 표현 가능한 값으로 노드 layout 을 한정하는 조치이며 절사 발동
+ *    구간에서도 그리기·입력은 원값 좌표로 그대로 도달한다.
  *
  * 6. **viewport 변형 (1-finger Touch pan + 2-finger pinch zoom + pan) — [EditorInputLayer] 합류.**
  *    pan / zoom gesture 의 수집·판정은 단일 [EditorInputLayer] 펌프가 담당한다. 펌프가 산출한
@@ -617,8 +618,8 @@ fun EditorCanvas(
     }
 
     // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
-    //   helper SSoT 위임). 본 산출은 padded inner Box size + content-anchored sub-Box size +
-    //   outer pointerInput Layer modifier 의 인자 source. [ViewportCalculator.getPageViewports]
+    //   helper SSoT 위임). 본 산출은 padded inner Box size + content-anchored sub-Box size 의
+    //   인자 source (원값 — 좌표·pan·컬링이 그대로 소비). [ViewportCalculator.getPageViewports]
     //   본문 안 동일 누적과 SSoT 정합 (DRY).
     val cumulativeContentHeightPx = remember(document, dpi) {
         viewportCalculator.computeCumulativeContentHeightPx(document, dpi)
@@ -637,6 +638,13 @@ fun EditorCanvas(
     val firstPageContentHeightPx = remember(document, dpi) {
         viewportCalculator.computeFirstPageContentHeightPx(document, dpi)
     }
+
+    // 노드 바인딩 전용 파생값 — Compose Constraints 예산 절사. 위 세 원값은 좌표·pan·입력·컬링이
+    //   그대로 소비하며 절사되지 않는다. 절사값은 아래 노드 크기 modifier 인자 외에 어떤
+    //   산식에도 들어가지 않는다 ([ContentCanvasNodeExtentBudget] 단일 helper).
+    val nodeContentWidthPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(cumulativeContentWidthPx)
+    val nodeContentHeightPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(cumulativeContentHeightPx)
+    val nodeFirstPageHeightPx = ContentCanvasNodeExtentBudget.clampNodeExtentPx(firstPageContentHeightPx)
 
     // 문서 전환 reset — document.id 변경 시에만 가드 초기화 (SRP: 가드 reset 전담).
     //   .id 키잉 — document 객체는 편집마다 StateFlow 재방출로 인스턴스 교체되므로 객체 키잉 금지
@@ -965,7 +973,8 @@ fun EditorCanvas(
             viewportWidthPx = viewportSize.width.toFloat(),
             viewportHeightPx = viewportSize.height.toFloat(),
             cumulativeContentWidthPx = cumulativeContentWidthPx,
-            cumulativeContentHeightPx = cumulativeContentHeightPx
+            cumulativeContentHeightPx = cumulativeContentHeightPx,
+            maxNodeExtentPx = ContentCanvasNodeExtentBudget.MAX_NODE_EXTENT_PX
         )
 
         // ============================================================================
@@ -1019,6 +1028,9 @@ fun EditorCanvas(
                 //
                 // unbounded = true 의무: false 면 incoming max(viewport)가 재개입하여 padded cover
                 // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다.
+                // 단 절사 발동 구간에서는 이 cover 논거가 노드 extent 예산으로 한정된다(renderer Spec §21 ⑧)
+                // — 노드 치수는 래스터 절단면이 아니므로(clip 소유는 VIEWPORT_BOX 단독, ADR-0026) 시각
+                // 여유의 실효는 실기기 X-2·X-4 가 1차 근거다.
                 .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                 .requiredSize(
                     width = with(density) { gfx.paddedWidth.toDp() },
@@ -1125,21 +1137,29 @@ fun EditorCanvas(
                         y = with(density) { visibleHeightPx.toDp() }
                     )
                     .size(
-                        width = with(density) { cumulativeContentWidthPx.toDp() },
-                        height = with(density) { cumulativeContentHeightPx.toDp() }
+                        width = with(density) { nodeContentWidthPx.toDp() },
+                        height = with(density) { nodeContentHeightPx.toDp() }
                     )
             ) {
             // ============================================================================
-            // [FIRST_PAGE_ANCHOR] — 첫 페이지 화면 rect 측정 전용 anchor (시각 무영향, 테스트 가시성).
+            // [FIRST_PAGE_ANCHOR] — 첫 페이지 세로 rect 측정 전용 anchor (폭은 content canvas 폭)
+            // (시각 무영향, 테스트 가시성).
             //
             // CONTENT_ANCHOR (content origin = 첫 페이지 좌상단) 안 자식이므로 origin 이 content
-            // origin 에 정합 → 이 노드의 root-space rect 가 곧 첫 페이지의 화면 rect 다 (좌표 변환 0).
+            // origin 에 정합 → 이 노드의 top-left 와 높이가 첫 페이지의 화면 위치·높이다 (폭은 전
+            // page max).
             //
-            // span (0,0)~(firstPageW, firstPageH):
-            //   width  = cumulativeContentWidthPx — 단일 컬럼 모델상 첫 페이지 폭 == cumulative 폭,
-            //            centered offsetX 의 contentWidth source 와 동일 (가로 정중앙 cross-check).
+            // span (0,0)~(cumulativeContentW, firstPageH):
+            //   width  = cumulativeContentWidthPx — 전 page 의 max 폭(renderer §11.9.1). 페이지별
+            //            폭이 다르면 이 노드는 가장 넓은 page 의 폭을 잰다. centered offsetX 의
+            //            contentWidth source 와 동일 (가로 정중앙 cross-check).
             //   height = firstPageContentHeightPx — computeFirstPageContentHeightPx (= centered
             //            pageHeightPx 동일 source) (세로 정중앙 cross-check).
+            //
+            // 노드 치수는 [ContentCanvasNodeExtentBudget] 으로 절사한 값(nodeContentWidthPx /
+            //   nodeFirstPageHeightPx)을 바인딩한다 — 절사 발동 구간에서 "첫 페이지 세로 rect 측정
+            //   앵커" 의 의미는 `min(첫 페이지 높이, 예산)` 으로 한정된다. width/height 산출 원값
+            //   (cumulativeContentWidthPx / firstPageContentHeightPx) 은 무변경.
             //
             // [testTag] 는 semantics 메타데이터만 부여 → 프로덕션 layout/시각 무영향.
             // ============================================================================
@@ -1147,8 +1167,8 @@ fun EditorCanvas(
                 modifier = Modifier
                     .testTag(EditorCanvasTestTags.FIRST_PAGE_ANCHOR)
                     .size(
-                        width = with(density) { cumulativeContentWidthPx.toDp() },
-                        height = with(density) { firstPageContentHeightPx.toDp() }
+                        width = with(density) { nodeContentWidthPx.toDp() },
+                        height = with(density) { nodeFirstPageHeightPx.toDp() }
                     )
             )
 
@@ -1348,8 +1368,8 @@ fun EditorCanvas(
         // shape commit. 단일 awaitEachGesture body 안 firstDown.type + inputMode inner when
         // 분기가 routing 결정 SSoT.
         //
-        // `layerWidthHeightModifier` (cumulativeContentSize 의 width / height) 적용 — page 영역만
-        // 입력 받음 (toolbar 영역 외 pointer event consume 0).
+        // 별도 치수 modifier 를 두지 않는다 — [EditorInputLayer] 자신의 `fillMaxSize()` 로
+        // outer Box(viewport) 전체를 hit-test 한다 (content 영역으로 좁히지 않음).
         //
         // `transformStateProvider = { transformState }` — Compose snapshot state read 를 lambda
         // body 안에서 평가 (read at invoke time) → awaitEachGesture coroutine 의 매 invoke 시점
@@ -1357,9 +1377,6 @@ fun EditorCanvas(
         //
         // defensive guard — handwritingViewModel + cursor + editorViewModel 모두 non-null 시 진입.
         // ============================================================================
-        val layerWidthHeightModifier = Modifier
-            .width(with(density) { cumulativeContentWidthPx.toDp() })
-            .height(with(density) { cumulativeContentHeightPx.toDp() })
 
         if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
             EditorInputLayer(
@@ -1393,8 +1410,7 @@ fun EditorCanvas(
                 viewportCalculator = viewportCalculator,
                 viewportSizeProvider = { viewportSize },
                 shapeViewModel = shapeViewModel,
-                elementControllers = elementControllers,
-                modifier = layerWidthHeightModifier
+                elementControllers = elementControllers
             )
         }
 
@@ -1777,6 +1793,10 @@ object EditorCanvasTestTags {
      * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 페이지 좌상단) 에 정합한다.
      * 따라서 이 노드의 root 기준 left X 는 화면상 페이지 가로 위치와 동일하다 — 가로 중앙 정렬
      * 여부(중앙 vs 좌상단)를 결정적으로 측정하는 단일 지점.
+     *
+     * 이 노드의 `size` 는 [ContentCanvasNodeExtentBudget] 으로 절사한 값이다 — 절사 발동 구간의
+     * `size.width`/`size.height` 는 원값(cumulative content px)이 아니라 예산 상한이며, 화면상
+     * 페이지 위치(top-left)만 결정적으로 정합한다.
      */
     const val CONTENT_ANCHOR: String = "editor_canvas_content_anchor"
 
@@ -1796,12 +1816,16 @@ object EditorCanvasTestTags {
     const val GRAPHICS_LAYER_BOX: String = "editor_canvas_graphics_layer_box"
 
     /**
-     * 첫 페이지 화면 rect 측정 전용 anchor 태그 — [CONTENT_ANCHOR] (content origin) 안 자식으로,
-     * span `(0,0)~(firstPageW, firstPageH)` 을 차지한다 (width = cumulative content width, height =
-     * 첫 페이지 content height). origin 이 content origin (= 첫 페이지 좌상단) 에 정합하므로 이
-     * 노드의 root-space rect 가 곧 첫 페이지의 화면 rect 다. cumulative span (CONTENT_ANCHOR) 으로는
-     * 멀티페이지에서 첫 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 (AC1) 및 비-소실 (AC2)
-     * 검증의 단일 측정 지점으로 분리 부착한다.
+     * 첫 페이지 세로 rect 측정 전용 anchor 태그 (폭은 content canvas 폭) — [CONTENT_ANCHOR]
+     * (content origin) 안 자식으로, span `(0,0)~(cumulativeContentW, firstPageH)` 을 차지한다
+     * (width = cumulative content width — 전 page 의 max 폭, height = 첫 페이지 content height).
+     * origin 이 content origin (= 첫 페이지 좌상단) 에 정합하므로 이 노드의 top-left 와 높이가
+     * 첫 페이지의 화면 위치·높이다. cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지에서 첫
+     * 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 (AC1) 및 비-소실 (AC2) 검증의 단일
+     * 측정 지점으로 분리 부착한다.
+     *
+     * 이 노드의 `size` 도 [ContentCanvasNodeExtentBudget] 으로 절사한 값이다 — 절사 발동 구간에서
+     * "첫 페이지 세로 rect 측정 앵커" 의 의미는 `min(첫 페이지 높이, 예산)` 으로 한정된다.
      */
     const val FIRST_PAGE_ANCHOR: String = "editor_canvas_first_page_anchor"
 

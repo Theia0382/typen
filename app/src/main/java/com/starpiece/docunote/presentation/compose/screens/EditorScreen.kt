@@ -1226,8 +1226,8 @@ fun EditorScreen(
         imeFocusRequester.requestFocus()
     }
 
-    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. 생산자는 LayoutTab 의 사용자 정의 여백
-    // mm 필드(MarginTextField) — 4홉 콜백(MarginTextField→MarginInputFields→LayoutTab→
+    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. 생산자는 LayoutTab 의 여백 4면과 용지
+    // 2필드 — 4홉 콜백(MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→
     // ToolbarPanel→EditorScreen)으로 이 상태까지 상향된다(하단 ToolbarPanel 호출부 참조).
     val editableFocusClaimState = rememberEditableFocusClaimState()
 
@@ -1483,6 +1483,7 @@ fun EditorScreen(
                 //   직독하면 호출 시점의 최신 값이 읽혀 base 가 조립 세대와 어긋난다(D5⒜ 의 base
                 //   대조가 공허해진다).
                 val displayedPageSettings = currentPageSettingsState.pageSettings
+                val displayedOwnerPageId = currentPageSettingsState.ownerPageId
                 ToolbarPanel(
                     modifier = Modifier
                         .width(240.dp)
@@ -1740,6 +1741,7 @@ fun EditorScreen(
                             newPageSettings = newPageSettings
                         )
                     },
+                    ownerPageId = displayedOwnerPageId,
 
                     // 여백 프리셋 명시 상태(의도 채널) cascading.
                     //   selectedMarginPreset hoist state 가 SSoT 다. 드롭다운 선택은

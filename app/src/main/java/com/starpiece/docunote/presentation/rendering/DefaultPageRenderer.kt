@@ -62,18 +62,21 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # clip 정책 — 순차 2블록
  *
- * `canvas.clipRect` 는 텍스트와 element(overlay) 를 **서로 다른 범위**로 순차 clip 한다 —
- * 중첩이 아니라 완전히 벗은 뒤 재-clip 하는 2블록이다:
+ * `canvas.clipRect` 는 텍스트 블록과 element(overlay) 블록을 순차 clip 한다 — 중첩이
+ * 아니라 완전히 벗은 뒤 재-clip 하는 2블록이며, **두 블록 모두 [PageSettings.pageSize] 의
+ * `toRectEMU()` 가 주는 page 전체 extent 로 clip 한다**. margins 는 레이아웃(텍스트 배치)
+ * 의 입력일 뿐 clip 이 아니다 — contentArea 가 강제 1줄·1문자를 전부 담지 못하는 퇴화
+ * 구성에서도, 넘친 텍스트는 페이지 경계까지 그대로 보인다.
  *
- * 1. **텍스트 블록** — [LayoutEngine.computeContentArea] 로 산출한 contentArea 로 clip 한
- *    뒤 TextFlow 를 그리고 restore 한다. margin 영역 침범 방지 (defense-in-depth).
- * 2. **element 블록** — [PageSettings.pageSize] 의 `toRectEMU()` 가 주는 page 전체 extent 로 clip 한 뒤
- *    overlays 를 그리고 restore 한다. 텍스트용 margin 은 overlay 에 적용되지 않는다 —
- *    이미지 / 손글씨 / 도형은 페이지 경계까지 온전히 표시된다.
+ * 1. **텍스트 블록** — page bounds 로 clip 한 뒤 TextFlow 를 그리고 restore 한다.
+ * 2. **element 블록** — page bounds 로 clip 한 뒤 overlays 를 그리고 restore 한다. 이미지 /
+ *    손글씨 / 도형은 텍스트와 마찬가지로 페이지 경계까지 온전히 표시된다.
  *
- * 두 블록은 항상 완전히 분리된 save/clip/restore 쌍이다 (교집합 유지 목적의 중첩 clip
- * 없음) — element 의 실효 clip 이 항상 page bounds 이도록 보장한다. `withClip` private
- * 헬퍼가 이 쌍을 담당하며 try/finally 로 예외 경로에서도 restore 를 보장한다.
+ * 두 블록을 분리 유지하는 이유는 "element 의 실효 clip 이 텍스트 clip 안에 중첩되지 않는다"
+ * 는 구조 불변식이다 — 두 블록이 같은 extent 를 소비하게 된 뒤로는 이 불변식이 clip
+ * extent 로는 관측되지 않고, `save`/`clipRect`/`restore` 호출이 정확히 2 회씩·비중첩
+ * 순서로 일어난다는 사실로만 관측된다. `withClip` private 헬퍼가 이 쌍을 담당하며
+ * try/finally 로 예외 경로에서도 restore 를 보장한다.
  *
  * EMU → pixel 변환에는 [toMediaRect] private 헬퍼를 사용한다. 스칼라 변환 패턴
  * (EMU × dpi / EMU_PER_INCH) 을 채택한 이유: Android [android.graphics.Paint] API 의
@@ -143,7 +146,6 @@ class DefaultPageRenderer(
         backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
         val dpi = mediaContext.dpi
-        val contentAreaPixel = toMediaRect(layoutEngine.computeContentArea(page.pageSettings), dpi)
         val pageBoundsPixel = toMediaRect(page.pageSettings.pageSize.toRectEMU(), dpi)
 
         // 슬라이스 질의 — 렌더·hit-test·caret 이 공유하는 표시 슬라이스의 단일 생산자.
@@ -164,8 +166,8 @@ class DefaultPageRenderer(
                     "Document ${document.id.raw} for page ${page.id.raw}."
             )
 
-        // 2. 텍스트 블록 — contentArea clip (margin 바깥 렌더링 방지, defense-in-depth).
-        withClip(canvas, contentAreaPixel) {
+        // 2. 텍스트 블록 — page bounds clip (D17=A, 강제 1줄·1문자는 페이지 경계까지 보인다).
+        withClip(canvas, pageBoundsPixel) {
             renderTextFlow(
                 canvas = canvas,
                 document = document,
@@ -258,7 +260,12 @@ class DefaultPageRenderer(
 
             val topYPageLocal = contentArea.top + entry.topYInContent
 
-            // dirtyRect culling — entry 의 page-local bounds 로 교차 검사 (순수 skip, 부기 불요)
+            // dirtyRect culling — entry 의 page-local bounds 로 교차 검사 (순수 skip, 부기 불요).
+            // entryBounds 는 contentArea 폭·부분 높이 기준이라 텍스트 clip 이 page bounds 로
+            // 넓어진 지금도 그대로다 — 강제 1줄·1문자가 여백 띠에만 걸친 dirtyRect 는 교차
+            // 실패로 skip 된다. 현재 프로덕션 호출부 3곳(EditorCanvas / CanvasThumbnailGenerator /
+            // PdfExporterImpl) 이 전건 dirtyRect = null 이라 무발현이지만, 부분 재렌더를
+            // 도입하면 이 상자도 page bounds 로 함께 넓혀야 한다.
             if (dirtyRect != null) {
                 val entryBounds = RectEMU(
                     left = contentArea.left,
