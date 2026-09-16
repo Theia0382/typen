@@ -267,31 +267,31 @@ class LayoutTabMarginClampTest {
     // ===== clampPageDimensionEmu / parseMmToEmu 직접 호출 =====
 
     @Test
-    fun `clampPageDimensionEmu just below lower bound clamps up to MIN_PAGE_DIMENSION_EMU literal 1800000`() {
-        val result = clampPageDimensionEmu(1_799_999L)
+    fun `clampPageDimensionEmu just below new lower bound clamps up to MIN_PAGE_DIMENSION_EMU literal 3600000`() {
+        val result = clampPageDimensionEmu(3_599_999L)
 
-        assertWithMessage("하한(1,800,000) 바로 아래 값은 하한으로 clamp 되어야 한다 — 실제=$result")
+        assertWithMessage("새 하한(3,600,000) 바로 아래 값은 하한으로 clamp 되어야 한다 — 실제=$result")
             .that(result)
-            .isEqualTo(1_800_000L)
+            .isEqualTo(3_600_000L)
     }
 
     @Test
-    fun `clampPageDimensionEmu lower bound literal is identity`() {
-        assertThat(clampPageDimensionEmu(1_800_000L)).isEqualTo(1_800_000L)
+    fun `clampPageDimensionEmu new lower bound literal is identity`() {
+        assertThat(clampPageDimensionEmu(3_600_000L)).isEqualTo(3_600_000L)
     }
 
     @Test
-    fun `clampPageDimensionEmu upper bound literal is identity`() {
-        assertThat(clampPageDimensionEmu(42_804_000L)).isEqualTo(42_804_000L)
+    fun `clampPageDimensionEmu new upper bound literal is identity`() {
+        assertThat(clampPageDimensionEmu(54_000_000L)).isEqualTo(54_000_000L)
     }
 
     @Test
-    fun `clampPageDimensionEmu just above upper bound clamps down to MAX_PAGE_DIMENSION_EMU literal 42804000`() {
-        val result = clampPageDimensionEmu(42_804_001L)
+    fun `clampPageDimensionEmu just above new upper bound clamps down to MAX_PAGE_DIMENSION_EMU literal 54000000`() {
+        val result = clampPageDimensionEmu(54_000_001L)
 
-        assertWithMessage("상한(42,804,000) 바로 위 값은 상한으로 clamp 되어야 한다 — 실제=$result")
+        assertWithMessage("새 상한(54,000,000) 바로 위 값은 상한으로 clamp 되어야 한다 — 실제=$result")
             .that(result)
-            .isEqualTo(42_804_000L)
+            .isEqualTo(54_000_000L)
     }
 
     /**
@@ -313,7 +313,7 @@ class LayoutTabMarginClampTest {
     }
 
     /**
-     * 용지 치수 범위 상수는 제품 실용 범위(50mm ~ 1,189mm) 값이지만, 기술 봉투
+     * 용지 치수 범위 상수는 제품 실용 범위(100mm ~ 1,500mm) 값이지만, 기술 봉투
      * ([CoordinateSystem.EMU_PER_PT] 이상 · [CoordinateValidator.MAX_EMU_COORDINATE] 이하)
      * 안에 들어야 한다는 사실은 여전히 봉인 대상이다.
      */
@@ -344,18 +344,76 @@ class LayoutTabMarginClampTest {
     }
 
     /**
-     * 사용자 하한 근거(50mm — NARROW 12.7mm 사방에도 본문 24.6mm 확보)의 실행형 — 본문
-     * 하한과 가장 좁은 여백 프리셋의 양면 합이 용지 하한을 넘지 않아야 한다.
+     * 사용자 하한 근거의 실행형 — 본문 하한과 **여백 프리셋 카탈로그 전수 중 가장 넓은
+     * 축별 합**의 합이 용지 하한을 넘지 않아야 한다. 특정 entry(NARROW 등)를 이름으로
+     * 지목하지 않고 `entries` 전수 max 로 표현해, 카탈로그에 프리셋이 추가·개정돼도 이
+     * 불변식이 자동으로 재검증된다(R71).
      */
     @Test
-    fun `MIN_CONTENT_EXTENT_EMU plus twice the NARROW preset margin stays within MIN_PAGE_DIMENSION_EMU`() {
-        val bound = MIN_CONTENT_EXTENT_EMU + 2 * MarginPreset.NARROW.leftEMU.toLong()
+    fun `MIN_CONTENT_EXTENT_EMU plus the widest margin preset axis sum stays within MIN_PAGE_DIMENSION_EMU`() {
+        val widestAxisSum = MarginPreset.entries.maxOf {
+            maxOf(it.leftEMU + it.rightEMU, it.topEMU + it.bottomEMU)
+        }.toLong()
+        val bound = MIN_CONTENT_EXTENT_EMU + widestAxisSum
 
         assertWithMessage(
-            "본문 하한(720,000) + NARROW 프리셋 양면(2x457,200=914,400)=1,634,400 이 용지 " +
-                "하한(1,800,000) 을 넘어선다 — 실제=$bound"
+            "본문 하한(720,000) + 여백 프리셋 카탈로그 전수 중 가장 넓은 축별 합" +
+                "($widestAxisSum) 의 합이 용지 하한(${MIN_PAGE_DIMENSION_EMU}) 을 넘어선다 — " +
+                "실제=$bound"
         )
             .that(bound)
             .isAtMost(MIN_PAGE_DIMENSION_EMU)
+    }
+
+    // ===== 요구 ② (D14 교체) — 프리셋 전수 항등 · 새 하한 무접힘 (T61) =====
+
+    /**
+     * 프리셋 전수(CUSTOM 제외)의 카탈로그 치수가 새 범위 [100mm, 1,500mm] 안에 전부 들어
+     * 항등을 유지한다 — 프리셋 선택이 범위 clamp 로 왜곡되지 않는다는 보증이다(A5
+     * 5,328,000 ~ LEGAL 12,801,600 전건).
+     */
+    @Test
+    fun `clampPageDimensionEmu is identity for every non-CUSTOM PageSizePreset catalog dimension`() {
+        PageSizePreset.entries.filter { it != PageSizePreset.CUSTOM }.forEach { preset ->
+            assertWithMessage(
+                "${preset.name} widthEMU(${preset.widthEMU}) 이 새 범위 clamp 로 왜곡됐다"
+            )
+                .that(clampPageDimensionEmu(preset.widthEMU.toLong()))
+                .isEqualTo(preset.widthEMU.toLong())
+            assertWithMessage(
+                "${preset.name} heightEMU(${preset.heightEMU}) 이 새 범위 clamp 로 왜곡됐다"
+            )
+                .that(clampPageDimensionEmu(preset.heightEMU.toLong()))
+                .isEqualTo(preset.heightEMU.toLong())
+        }
+    }
+
+    /**
+     * 새 하한(3,600,000 — 리터럴, 아직 개정되지 않은 `MIN_PAGE_DIMENSION_EMU` 심볼과는
+     * 무관) 정사각 용지에 여백 프리셋 NORMAL·NARROW·WIDE 를 적용해도 `withContentFloor`
+     * 가 접지 않는다 — I-P2(2,880,000 < 3,600,000)를 만족해 생성 가능하고, 그 값이 "본문
+     * 하한 + 가장 넓은 프리셋 축별 합" 과 등호로 성립하도록 설계됐기 때문이다(위 부등식
+     * 테스트). 범위 상수를 전혀 참조하지 않으므로 pre-fix 에도 GREEN 이다(K-4′).
+     */
+    @Test
+    fun `NORMAL NARROW WIDE margin presets fit uncapped on a new-lower-bound square page`() {
+        val pageSize = PageSize(widthEmu = 3_600_000L, heightEmu = 3_600_000L)
+
+        listOf(MarginPreset.NORMAL, MarginPreset.NARROW, MarginPreset.WIDE).forEach { preset ->
+            val margins = PageMargins(
+                left = preset.leftEMU.toLong(),
+                top = preset.topEMU.toLong(),
+                right = preset.rightEMU.toLong(),
+                bottom = preset.bottomEMU.toLong()
+            )
+            val settings = PageSettings(pageSize = pageSize, margins = margins)
+
+            assertWithMessage(
+                "${preset.name} 여백이 새 하한(3,600,000) 정사각 용지에서 withContentFloor " +
+                    "로 절사됐다 — 실제=${settings.withContentFloor().margins}"
+            )
+                .that(settings.withContentFloor().margins)
+                .isEqualTo(margins)
+        }
     }
 }

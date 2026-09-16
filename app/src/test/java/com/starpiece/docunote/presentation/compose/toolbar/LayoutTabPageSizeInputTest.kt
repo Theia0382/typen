@@ -236,36 +236,47 @@ class LayoutTabPageSizeInputTest : BaseTest() {
 
     // ===== T32 — 여백 clamp 연동 =====
 
+    /**
+     * seed 여백(좌 3,600,000 · 우 0)은 `withPageSize`(minContent=1)만으로는 흡수되지 않는
+     * 위반을 만들어(cap 1,799,999) `withContentFloor`(minContent=720,000) 2단 cascade 가
+     * 둘 다 실행되는 경로를 잰다 — 100mm(3,600,000) 자체는 새·구 범위 모두 안이라(구
+     * 범위도 1,800,000~42,804,000 포함) 이 재설계본은 범위 상수와 무관한 UI cascade
+     * 봉인이며 pre-fix 에도 GREEN 이다(R69).
+     */
     @Test
-    fun `T32 committing a narrow width clamps margins through withPageSize on both raw and dispatched channels`() {
+    fun `T32 committing a width whose seed margins violate only the content-floor stage still runs both cascade stages`() {
         val raw = mutableListOf<PageSettings>()
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(
-            PageSettings(),
+            PageSettings(
+                pageSize = PageSize.A4,
+                margins = PageMargins(left = 3_600_000L, top = 1_440_000L, right = 0L, bottom = 1_440_000L)
+            ),
             seedPreset = PageSizePreset.CUSTOM,
             onRawInvoked = { raw += it },
             onDispatched = { dispatched += it }
         )
 
-        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("50")
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("100")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("높이").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        val expectedPageSize = PageSize(widthEmu = 1_800_000L, heightEmu = 10_692_000L)
+        val expectedPageSize = PageSize(widthEmu = 3_600_000L, heightEmu = 10_692_000L)
         val expectedMargins = PageMargins(
-            left = 540_000L, top = 1_440_000L, right = 540_000L, bottom = 1_440_000L
+            left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L
         )
 
         assertWithMessage(
-            "폭 50 commit 후 dispatched pageSize 가 (1,800,000, 10,692,000) 이 아니다 — " +
+            "폭 100 commit 후 dispatched pageSize 가 (3,600,000, 10,692,000) 이 아니다 — " +
                 "실제=${dispatched.lastOrNull()?.pageSize}"
         )
             .that(dispatched.last().pageSize)
             .isEqualTo(expectedPageSize)
         assertWithMessage(
-            "폭 50 commit 후 dispatched margins 가 본문 20mm 보장 상한 좌우 540,000 으로 cap " +
-                "되지 않았다 — 실제=${dispatched.last().margins}"
+            "폭 100 commit 후 dispatched margins 가 두 단 cascade(withPageSize 의 1,799,999 " +
+                "→ withContentFloor 의 1,440,000)를 모두 거치지 않았다 — 실제=" +
+                "${dispatched.last().margins}"
         )
             .that(dispatched.last().margins)
             .isEqualTo(expectedMargins)
@@ -282,8 +293,13 @@ class LayoutTabPageSizeInputTest : BaseTest() {
 
     // ===== T33 — UI 범위 clamp(하한·상한·파싱 실패·무편집 gate) =====
 
+    /**
+     * 새 하한(3,600,000) 은 "본문 하한 + NORMAL 여백 축별 합" 과 정확히 등호로 성립하도록
+     * 설계됐다(`LayoutTabMarginClampTest` 부등식 가드) — 그래서 기본 40mm 여백(seed)은
+     * 폭이 하한으로 clamp 돼도 **추가로 절사되지 않는다**(등호는 `>` 위반이 아니다).
+     */
     @Test
-    fun `T33 width 0 clamps to lower bound and cascades margin clamp`() {
+    fun `T33 width 0 clamps to lower bound 100 without an additional margin cascade at the exact floor`() {
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
 
@@ -293,29 +309,30 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "폭 \"0\" commit 후 dispatched pageSize 가 (1,800,000, 10,692,000) 이 아니다 — " +
+            "폭 \"0\" commit 후 dispatched pageSize 가 (3,600,000, 10,692,000) 이 아니다 — " +
                 "실제=${dispatched.lastOrNull()?.pageSize}"
         )
             .that(dispatched.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 1_800_000L, heightEmu = 10_692_000L))
+            .isEqualTo(PageSize(widthEmu = 3_600_000L, heightEmu = 10_692_000L))
         assertWithMessage(
-            "폭 \"0\" commit 후 dispatched margins 가 좌우 540,000 으로 cap 되지 않았다 — 실제=" +
-                "${dispatched.last().margins}"
+            "폭 \"0\" commit 후 dispatched margins 가 기본 40mm(1,440,000) 에서 절사됐다 — " +
+                "새 하한은 NORMAL 여백 폭 합(2,880,000)과 등호라 clamp 를 유발하지 않는다 — " +
+                "실제=${dispatched.last().margins}"
         )
             .that(dispatched.last().margins)
             .isEqualTo(
-                PageMargins(left = 540_000L, top = 1_440_000L, right = 540_000L, bottom = 1_440_000L)
+                PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
             )
         assertWithMessage(
-            "폭 \"0\" commit 후 필드 표시가 \"50\" 으로 재표시되지 않았다 — 실제=" +
+            "폭 \"0\" commit 후 필드 표시가 \"100\" 으로 재표시되지 않았다 — 실제=" +
                 "\"${fieldValueText("폭")}\""
         )
             .that(fieldValueText("폭"))
-            .isEqualTo("50")
+            .isEqualTo("100")
     }
 
     @Test
-    fun `T33 width 3000 clamps to upper bound literal 1189`() {
+    fun `T33 width 3000 clamps to upper bound literal 1500`() {
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
 
@@ -325,17 +342,17 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "폭 \"3000\" commit 후 dispatched pageSize.widthEmu 가 42,804,000 이 아니다 — 실제=" +
+            "폭 \"3000\" commit 후 dispatched pageSize.widthEmu 가 54,000,000 이 아니다 — 실제=" +
                 "${dispatched.lastOrNull()?.pageSize?.widthEmu}"
         )
             .that(dispatched.last().pageSize.widthEmu)
-            .isEqualTo(42_804_000L)
+            .isEqualTo(54_000_000L)
         assertWithMessage(
-            "폭 \"3000\" commit 후 필드 표시가 \"1189\" 로 재표시되지 않았다 — 실제=" +
+            "폭 \"3000\" commit 후 필드 표시가 \"1500\" 으로 재표시되지 않았다 — 실제=" +
                 "\"${fieldValueText("폭")}\""
         )
             .that(fieldValueText("폭"))
-            .isEqualTo("1189")
+            .isEqualTo("1500")
     }
 
     /** 범위 안 정사각 형상(300mm x 300mm)은 clamp 없이 그대로 수용된다. */
@@ -361,102 +378,102 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             .isEqualTo(PageSize(widthEmu = 10_800_000L, heightEmu = 10_800_000L))
     }
 
-    /** 범위 양끝의 극단 종횡비(폭 50mm x 높이 1,189mm)도 범위 안이면 그대로 수용된다. */
+    /** 범위 양끝의 극단 종횡비(폭 100mm x 높이 1,500mm)도 범위 안이면 그대로 수용된다. */
     @Test
-    fun `T33 extreme aspect ratio width 50 height 1189 within range is accepted`() {
+    fun `T33 extreme aspect ratio width 100 height 1500 within range is accepted`() {
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
 
-        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("50")
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("100")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("높이").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("높이").performScrollTo().performTextReplacement("1189")
+        composeRule.onNodeWithText("높이").performScrollTo().performTextReplacement("1500")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("폭").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "극단 종횡비 폭 50mm x 높이 1,189mm 가 그대로 수용되지 않았다 — 실제=" +
+            "극단 종횡비 폭 100mm x 높이 1,500mm 가 그대로 수용되지 않았다 — 실제=" +
                 "${dispatched.lastOrNull()?.pageSize}"
         )
             .that(dispatched.last().pageSize)
-            .isEqualTo(PageSize(widthEmu = 1_800_000L, heightEmu = 42_804_000L))
+            .isEqualTo(PageSize(widthEmu = 3_600_000L, heightEmu = 54_000_000L))
     }
 
-    /** 하한(50mm) 을 소수점 이하로 살짝 밑도는 입력은 50mm 로 올림 clamp 된다. */
+    /** 하한(100mm) 을 소수점 이하로 살짝 밑도는 입력은 100mm 로 올림 clamp 된다. */
     @Test
-    fun `T33 width 49point9 clamps up to lower bound 50`() {
+    fun `T33 width 99point9 clamps up to lower bound 100`() {
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
 
-        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("49.9")
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("99.9")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("높이").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "폭 \"49.9\" commit 후 dispatched widthEmu 가 하한(1,800,000) 으로 clamp 되지 " +
+            "폭 \"99.9\" commit 후 dispatched widthEmu 가 하한(3,600,000) 으로 clamp 되지 " +
                 "않았다 — 실제=${dispatched.lastOrNull()?.pageSize?.widthEmu}"
         )
             .that(dispatched.last().pageSize.widthEmu)
-            .isEqualTo(1_800_000L)
+            .isEqualTo(3_600_000L)
         assertWithMessage(
-            "폭 \"49.9\" commit 후 필드 표시가 \"50\" 으로 재표시되지 않았다 — 실제=" +
+            "폭 \"99.9\" commit 후 필드 표시가 \"100\" 으로 재표시되지 않았다 — 실제=" +
                 "\"${fieldValueText("폭")}\""
         )
             .that(fieldValueText("폭"))
-            .isEqualTo("50")
+            .isEqualTo("100")
     }
 
-    /** mm 정수 레벨 최근접 경계 — 하한(50mm) 바로 아래 정수 mm 입력도 하한으로 clamp 된다. */
+    /** mm 정수 레벨 최근접 경계 — 하한(100mm) 바로 아래 정수 mm 입력도 하한으로 clamp 된다. */
     @Test
-    fun `T33 width 49 nearest mm boundary clamps up to lower bound 50`() {
+    fun `T33 width 99 nearest mm boundary clamps up to lower bound 100`() {
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
 
-        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("49")
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("99")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("높이").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "폭 \"49\"(1,764,000) commit 후 dispatched widthEmu 가 하한(1,800,000) 으로 " +
+            "폭 \"99\"(3,564,000) commit 후 dispatched widthEmu 가 하한(3,600,000) 으로 " +
                 "clamp 되지 않았다 — 실제=${dispatched.lastOrNull()?.pageSize?.widthEmu}"
         )
             .that(dispatched.last().pageSize.widthEmu)
-            .isEqualTo(1_800_000L)
+            .isEqualTo(3_600_000L)
         assertWithMessage(
-            "폭 \"49\" commit 후 필드 표시가 \"50\" 으로 재표시되지 않았다 — 실제=" +
+            "폭 \"99\" commit 후 필드 표시가 \"100\" 으로 재표시되지 않았다 — 실제=" +
                 "\"${fieldValueText("폭")}\""
         )
             .that(fieldValueText("폭"))
-            .isEqualTo("50")
+            .isEqualTo("100")
     }
 
-    /** mm 정수 레벨 최근접 경계 — 상한(1,189mm) 바로 위 정수 mm 입력도 상한으로 clamp 된다. */
+    /** mm 정수 레벨 최근접 경계 — 상한(1,500mm) 바로 위 정수 mm 입력도 상한으로 clamp 된다. */
     @Test
-    fun `T33 width 1190 nearest mm boundary clamps down to upper bound 1189`() {
+    fun `T33 width 1501 nearest mm boundary clamps down to upper bound 1500`() {
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
 
-        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("1190")
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("1501")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("높이").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "폭 \"1190\"(42,840,000) commit 후 dispatched widthEmu 가 상한(42,804,000) 으로 " +
+            "폭 \"1501\"(54,036,000) commit 후 dispatched widthEmu 가 상한(54,000,000) 으로 " +
                 "clamp 되지 않았다 — 실제=${dispatched.lastOrNull()?.pageSize?.widthEmu}"
         )
             .that(dispatched.last().pageSize.widthEmu)
-            .isEqualTo(42_804_000L)
+            .isEqualTo(54_000_000L)
         assertWithMessage(
-            "폭 \"1190\" commit 후 필드 표시가 \"1189\" 로 재표시되지 않았다 — 실제=" +
+            "폭 \"1501\" commit 후 필드 표시가 \"1500\" 으로 재표시되지 않았다 — 실제=" +
                 "\"${fieldValueText("폭")}\""
         )
             .that(fieldValueText("폭"))
-            .isEqualTo("1189")
+            .isEqualTo("1500")
     }
 
     /**
