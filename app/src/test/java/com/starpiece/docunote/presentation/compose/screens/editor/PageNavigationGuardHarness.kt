@@ -531,6 +531,18 @@ internal object PageNavigationGuardHarness {
         .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero).y
 
     /**
+     * [EditorCanvasTestTags.CONTENT_ANCHOR] 좌상단의 화면(root) 상 X 좌표 — 페이지 사각형 좌변의
+     * 실측 root X(D6=B 페이지 밖 tap 판정 가드가 tap 좌표를 앵커하는 공용 지점). PP-6
+     * pre-probe(`Iter01-Implementation-01` Stage 1 Worklog)가 `w1280dp-h1280dp-land-mdpi` +
+     * 좌측 패널 120px + 우측 툴바 240px 기하에서 이 값이 예측식(뷰포트 폭 920px, 페이지 폭
+     * 400px, center-pivot `offsetX = (400 − 920)/2 = −260` → `120 + 260 = 380`)과 1px 이내로
+     * 일치함을 실측했다 — [contentAnchorRootY] 의 X 대응.
+     */
+    fun contentAnchorRootX(composeTestRule: ComposeContentTestRule): Float = composeTestRule
+        .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+        .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero).x
+
+    /**
      * 면적이 가장 넓은 `isRoot()` 노드 — 메인 콘텐츠 root. 텍스트 context 메뉴 Popup 이 이미
      * 표출된 상태에서는 `isRoot()` 노드가 2 개(메인 콘텐츠 root + Popup root) 라 `onRoot()` 가
      * 모호해지는데, Popup 은 메뉴 크기만큼만 차지해 면적이 항상 더 작으므로 면적 최대 root 로

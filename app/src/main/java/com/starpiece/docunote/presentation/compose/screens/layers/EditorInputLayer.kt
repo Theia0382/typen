@@ -186,6 +186,9 @@ private const val TAG = "EditorInputLayer"
  *   호출되는 callback(호출자가 IME buffer reset 수행 — 다음 IME diff 가 stale `oldText` 를 기준으로
  *   산출되는 손상을 막는다). hit miss(`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지
  *   않는다) 시에는 dispatch 자체가 없으므로 호출되지 않는다. default `{}`.
+ * @param onTapOutsidePage 페이지 사각형 밖(문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) tap
+ *   시 호출되는 callback(호출자가 IME 세션 비활성화 수행) — [onTapDispatched] 와 상호배타(같은 tap
+ *   에서 둘 다 호출되지 않는다). default `{}`.
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — [InputMode.ShapeDrawing] pre-gate 의 [runShapePath]
  *   startDrawing / updateDrawing / commitShape / cancelDrawing 진입점. nullable + default null —
  *   인자 생략 시 ShapeDrawing pre-gate 진입 0 (defensive guard).
@@ -221,6 +224,7 @@ fun EditorInputLayer(
     onTextSelectionDispatching: () -> Unit = {},
     onTextSelectionDispatched: () -> Unit = {},
     onViewportTransform: (TransformState) -> Unit = {},
+    onTapOutsidePage: () -> Unit = {},
     viewportCalculator: ViewportCalculator? = null,
     viewportSizeProvider: () -> IntSize = { IntSize.Zero },
     shapeViewModel: ShapeViewModel? = null,
@@ -325,6 +329,7 @@ fun EditorInputLayer(
                             onTextSelectionDispatching = onTextSelectionDispatching,
                             onTextSelectionDispatched = onTextSelectionDispatched,
                             onViewportTransform = onViewportTransform,
+                            onTapOutsidePage = onTapOutsidePage,
                             viewportCalculator = viewportCalculator,
                             viewportSizeProvider = viewportSizeProvider,
                             session = ElementManipulationSession()
@@ -384,6 +389,7 @@ fun EditorInputLayer(
                         onTextSelectionDispatching = onTextSelectionDispatching,
                         onTextSelectionDispatched = onTextSelectionDispatched,
                         onViewportTransform = onViewportTransform,
+                        onTapOutsidePage = onTapOutsidePage,
                         viewportCalculator = viewportCalculator,
                         viewportSizeProvider = viewportSizeProvider,
                         session = elementSession
@@ -422,6 +428,7 @@ fun EditorInputLayer(
                                 onTextSelectionDispatching = onTextSelectionDispatching,
                                 onTextSelectionDispatched = onTextSelectionDispatched,
                                 onViewportTransform = onViewportTransform,
+                                onTapOutsidePage = onTapOutsidePage,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
                                 session = elementSession,
@@ -452,6 +459,7 @@ fun EditorInputLayer(
                                 onTextSelectionDispatching = onTextSelectionDispatching,
                                 onTextSelectionDispatched = onTextSelectionDispatched,
                                 onViewportTransform = onViewportTransform,
+                                onTapOutsidePage = onTapOutsidePage,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
                                 session = elementSession
@@ -482,6 +490,7 @@ fun EditorInputLayer(
                             onTextSelectionDispatching = onTextSelectionDispatching,
                             onTextSelectionDispatched = onTextSelectionDispatched,
                             onViewportTransform = onViewportTransform,
+                            onTapOutsidePage = onTapOutsidePage,
                             viewportCalculator = viewportCalculator,
                             viewportSizeProvider = viewportSizeProvider,
                             session = elementSession,
@@ -815,6 +824,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     onTextSelectionDispatching: () -> Unit,
     onTextSelectionDispatched: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
+    onTapOutsidePage: () -> Unit,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
     session: ElementManipulationSession,
@@ -853,6 +863,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             onTextSelectionDispatching = onTextSelectionDispatching,
             onTextSelectionDispatched = onTextSelectionDispatched,
             onViewportTransform = onViewportTransform,
+            onTapOutsidePage = onTapOutsidePage,
             viewportCalculator = viewportCalculator,
             viewportSizeProvider = viewportSizeProvider,
             session = session,
@@ -1380,7 +1391,8 @@ internal fun dispatchTapAtContentPixel(
     contentX: Float,
     contentY: Float,
     pointerType: PointerType,
-    onTapDispatched: () -> Unit
+    onTapDispatched: () -> Unit,
+    onTapOutsidePage: () -> Unit
 ) {
     val hit: PageLocalHit? = inputCoordinateResolver.contentPixelToPageLocalEMU(
         document = documentProvider(),
@@ -1509,6 +1521,9 @@ internal fun dispatchSelectWordAtContentPixel(
     // onDispatched callback 호출.
     onDispatched()
 }
+
+/** 페이지 사각형 X 술어 — page-local X 가 `[0, pageWidthEmu]` 밖이면 true. 경계값은 안. */
+internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boolean = false
 
 /**
  * [InputMode.ShapeDrawing] 입력의 도형 그리기 stroke 본문.
@@ -1759,6 +1774,7 @@ private fun executeActions(
     onTextSelectionDispatching: () -> Unit,
     onTextSelectionDispatched: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
+    onTapOutsidePage: () -> Unit,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
     session: ElementManipulationSession,
@@ -1857,7 +1873,8 @@ private fun executeActions(
                     contentX = change.position.x,
                     contentY = change.position.y,
                     pointerType = change.type,
-                    onTapDispatched = onTapDispatched
+                    onTapDispatched = onTapDispatched,
+                    onTapOutsidePage = onTapOutsidePage
                 )
                 change.consume()
             }
@@ -1875,7 +1892,8 @@ private fun executeActions(
                     contentX = action.pos.x,
                     contentY = action.pos.y,
                     pointerType = change.type,
-                    onTapDispatched = onTapDispatched
+                    onTapDispatched = onTapDispatched,
+                    onTapOutsidePage = onTapOutsidePage
                 )
                 change.consume()
             }
