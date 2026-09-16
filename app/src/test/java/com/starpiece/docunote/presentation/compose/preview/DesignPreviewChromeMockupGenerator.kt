@@ -2276,8 +2276,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * 형제 배치가 구조 제약이다 — 이 제약을 dy 오프셋(fs 성장 시 위치가 어긋나는 형태)이
          * 아니라 **행 구조**로 만족시킨다: label 행(`RowTextSlot("body-small")`, 높이 = 그
          * 자연 라인박스, `gapAfterDp = 8.0`)이 먼저 그 자리를 실제로 소비하고, field 행
-         * (`TEXTFIELD_HEIGHT_DP` 56dp 클램프, 값+단위("mm")를 하나의 텍스트 노드로 근사
-         * 표시 — C4)이 그 바로 아래에서 시작한다. 두 행 모두 요소 dy 는 0 이다(행-상대 top
+         * (`TEXTFIELD_HEIGHT_DP` 56dp 클램프)이 그 바로 아래에서 시작한다. 두 행 모두 요소 dy 는 0 이다(행-상대 top
          * 자체가 위치를 표현).
          *
          * 앵커 `label 하단 ≡ field 상단 − 8dp` 의 정확 성립 구간은 폰트 스케일 1.0 이상이다 —
@@ -2329,7 +2328,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                     val cellX = CONTENT_LEFT_DP + col * (cellWidth + gap)
                     sb.appendLine(
                         "<div class=\"chrome-textfield\" style=\"left:${cellX.px()}; top:${fieldRowTop.px()}; " +
-                            "width:${cellWidth.px()}; height:${cellHeight.px()};\">$value mm</div>"
+                            "width:${cellWidth.px()}; height:${cellHeight.px()};\">$value</div>"
                     )
                 }
                 val gapAfter = if (rowIndex == gridRowCount - 1) spacing else gap
@@ -2620,8 +2619,8 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
     ): String {
         val c = Cursor(SECTION_SPACING_DP)
         val html = buildString {
-            c.label(this, "용지 크기")
-            c.dropdown(this, "A4 (210 x 297 mm)")
+            c.label(this, "용지 크기 (mm)")
+            c.dropdown(this, "A4")
             c.divider(this)
             c.label(this, "방향")
             // 신규 문서 기본 PageSettings.pageSize = PageSize.A4("세로") — PageSize.isWide 파생이 false
@@ -2633,7 +2632,7 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
                 )
             )
             c.divider(this)
-            c.label(this, "여백")
+            c.label(this, "여백 (mm)")
             if (customMargin) {
                 c.dropdown(this, "사용자 정의")
                 c.textFieldGrid(
