@@ -136,6 +136,14 @@ class CaretFollowScrollGuardTest : BaseTest() {
         PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
 
     /**
+     * [EditorCanvasTestTags.CONTENT_ANCHOR] 좌상단의 화면(root) 상 X 좌표 — D6=B(페이지 사각형
+     * 밖 tap 은 세션 종료) 도입 뒤 페이지 안 tap 좌표 앵커에 쓴다.
+     * [PageNavigationGuardHarness.contentAnchorRootX] 로 위임한다.
+     */
+    private fun contentAnchorRootX(): Float =
+        PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
+
+    /**
      * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 화면(root) 상 실제 폭 — L15 의 배율 불변 판별자.
      * [PageNavigationGuardHarness.contentAnchorWidth] 로 위임한다 (상세 근거는 하네스 KDoc 참조).
      */
@@ -580,7 +588,9 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val rootYBeforeTap = contentAnchorRootY()
 
         // 화면 하단 경계 straddle line 탭 — content_y = viewportH − 2(가시 최하단 근접).
-        val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        // D6=B — 좌우 회색은 세션 종료 tap 이므로 실측 페이지 사각형 좌변(contentAnchorRootX)을
+        //   기준으로 앵커한다.
+        val touchX = contentAnchorRootX() + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
         val tapRootY = viewportRect.top + viewportRect.height - 2f
         composeTestRule.onRoot().performTouchInput { click(Offset(touchX, tapRootY)) }
         composeTestRule.waitForIdle()
@@ -1188,7 +1198,9 @@ class CaretFollowScrollGuardTest : BaseTest() {
                 "$rootYAfterPan, 실측=$rootYAfterSelection)"
         ).that(rootYAfterSelection.toDouble()).isWithin(1.0).of(rootYAfterPan.toDouble())
 
-        val tapX = viewportRect.left + 200f
+        // D6=B — 좌우 회색은 세션 종료 tap 이므로 실측 페이지 사각형 좌변(contentAnchorRootX)을
+        //   기준으로 앵커한다.
+        val tapX = contentAnchorRootX() + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
         val tapRootY = contentAnchorRootY() + cumulativeHeightPx - 50f
         assertWithMessage(
             "전제 — tap 좌표가 viewport 밖이다(tapRootY=$tapRootY, viewport=" +
