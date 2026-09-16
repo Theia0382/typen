@@ -148,13 +148,6 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
      * 7,200,000 < 10,800,000). A4 프리셋을 이 용지에 적용하면(editor Spec §26.8 예고=발행
      * 논증) 폭 축만 접혀 좌우 95mm 로, A5 프리셋은 두 축 모두 접혀 상하 95·좌우 64mm 로
      * 바뀐다 — 두 값 모두 손유도했다.
-     *
-     * 기본 host(A4+NORMAL, 위 테스트와 동일 seed)에서는 어떤 프리셋을 적용해도 현재 여백보다
-     * 넉넉해 고지가 필요 없다 — 고지 태그가 5종(A4/A5/B5/Letter/Legal) 전부 부재해야 한다.
-     *
-     * 이 가드가 잡는 결함 양식 — 고지 태그 자체가 프로덕션에 없으면 존재 단언은 전부 RED,
-     * 부재 단언은 트리비얼하게 GREEN(태그가 아예 없으므로) 이라 그 셀은 별도 양성 대조
-     * ([openPageSizeMenu] 뒤의 메뉴 실개방 확인)로 무차별 GREEN 이 아님을 보인다.
      */
     @Test
     fun `T59 D20 host 용지 메뉴에서 A4-A5 고지가 예고=발행 문면과 일치하고 기본 host 는 고지가 전부 부재한다`() {
@@ -180,6 +173,15 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
             .isEqualTo("이 용지에선 상하 95·좌우 64mm")
     }
 
+    /**
+     * 기본 host(A4+NORMAL, 위 테스트와 동일 seed)에서는 어떤 프리셋을 적용해도 현재 여백보다
+     * 넉넉해 고지가 필요 없다 — 고지 태그가 PageSizePreset 6종·MarginPreset 4종 전수 부재해야
+     * 한다.
+     *
+     * 이 가드가 잡는 결함 양식 — 고지 태그 자체가 프로덕션에 없으면 존재 단언은 전부 RED,
+     * 부재 단언은 트리비얼하게 GREEN(태그가 아예 없으므로) 이라 그 셀은 별도 양성 대조
+     * ([openPageSizeMenu] 뒤의 메뉴 실개방 확인)로 무차별 GREEN 이 아님을 보인다.
+     */
     @Test
     fun `T59 기본 host 는 용지-여백 두 메뉴 모두 고지 태그가 전부 부재한다`() {
         hostLayoutTab(PageSettings())
