@@ -97,7 +97,7 @@ class LayoutTabMarginImeActionTest : BaseTest() {
      * 도달함을 먼저 확인해 둔다. 이 컨트롤이 GREEN 인 위에서만 "Enter RED = 결선 부재" 로
      * 판정할 수 있다(C-8 절차 동형 — mm 필드 내장 KeyMapping 이 Backspace 로 텍스트를
      * 편집함을 직접 관측). 입력값은 **숫자**("12")를 쓴다 — mm 필드는
-     * `KeyboardType.Decimal` 전용 필터(`^\d*\.?\d*$`)로 비숫자 입력을 거부하므로(C-8 의
+     * 정수 전용 필터(`^[0-9]*$`)로 비숫자 입력을 거부하므로(C-8 의
      * "ab"→"a" 는 필터 없는 범용 필드 대상이라 이 필드에는 적용되지 않는다), "12"→DEL→"1"
      * 로 대체한다.
      */
