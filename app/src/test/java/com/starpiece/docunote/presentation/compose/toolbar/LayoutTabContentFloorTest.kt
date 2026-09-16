@@ -107,7 +107,7 @@ class LayoutTabContentFloorTest : BaseTest() {
     // ===== T15 (Stage 23 동반) — withContentFloor() 직접 호출 =====
 
     @Test
-    fun `withContentFloor caps a 50mm wide page left right to 540000 while A4-height top bottom stays identity`() {
+    fun `withContentFloor caps a 50mm wide load-only page left right to 540000 while A4-height top bottom stays identity`() {
         // margins 는 원본 PageSettings 자체가 I-P2(sum < dim) 를 만족해야 생성 가능하다 —
         // 폭 1,800,000 에서 사방 NORMAL(1,440,000, 합 2,880,000)은 I-P2 위반이라 직접
         // 생성할 수 없다. 좌우 합(1,600,000)이 I-P2(<1,800,000)는 만족하되 본문 하한
@@ -201,7 +201,10 @@ class LayoutTabContentFloorTest : BaseTest() {
     }
 
     @Test
-    fun `T19 two field width 50 publishes within the content floor`() {
+    fun `T19 two field width 50 clamps to the 100mm floor without folding NORMAL margins`() {
+        // 입력 50mm 는 MIN_PAGE_DIMENSION_EMU(100mm) 미만이라 UI clamp 로 100mm 로 올라간다.
+        // NORMAL 기본 여백 합(2,880,000)이 100mm(3,600,000) 미만이라 더 이상 접히지 않는다 —
+        // 이 무접힘이 하한값(100mm) 자체가 지키는 불변식이다(MIN_PAGE_DIMENSION_EMU KDoc).
         val emitted = mutableListOf<PageSettings>()
         hostLayoutTab(PageSettings(), seedPagePreset = PageSizePreset.CUSTOM) { emitted += it }
 
@@ -213,7 +216,7 @@ class LayoutTabContentFloorTest : BaseTest() {
         assertThat(emitted).isNotEmpty()
         emitted.forEach { assertContentFloorHolds(it) }
         assertThat(emitted.last().margins)
-            .isEqualTo(PageMargins(left = 540_000L, top = 1_440_000L, right = 540_000L, bottom = 1_440_000L))
+            .isEqualTo(PageMargins(left = 1_440_000L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L))
     }
 
     @Test
@@ -243,7 +246,7 @@ class LayoutTabContentFloorTest : BaseTest() {
     }
 
     @Test
-    fun `T19 margin preset NORMAL on a 50mm wide page publishes within the content floor`() {
+    fun `T19 margin preset NORMAL on a 50mm wide load-only page publishes within the content floor`() {
         val emitted = mutableListOf<PageSettings>()
         val seed = PageSettings(
             pageSize = PageSize(widthEmu = 1_800_000L, heightEmu = 10_692_000L),

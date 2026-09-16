@@ -611,7 +611,7 @@ class ForwardCompatTest {
  // ============================================================
 
  /**
-  * UI 입력 범위([50mm, 1,189mm])·본문 20mm 보장은 UI 발행 경계의 것일 뿐 로드 경로를
+  * UI 입력 범위([100mm, 1,500mm])·본문 20mm 보장은 UI 발행 경계의 것일 뿐 로드 경로를
   * 강제하지 않는다 — 컨테이너(직렬화 → 역직렬화) 전 구간을 실제로 통과시켜 실치수·실여백
   * 그대로 열림을 봉인한다.
   *
@@ -619,7 +619,7 @@ class ForwardCompatTest {
   * 하한(20mm) 에 못 미치지만 I-P2(strict less, 합 432,000 < 1,080,000) 는 만족해 예외 없이
   * 로드돼야 한다.
   *
-  * (b) 150,000,000 EMU 사방 정사각 — UI 상한(42,804,000 EMU)을 크게 넘지만 로드는 무보정이다.
+  * (b) 150,000,000 EMU 사방 정사각 — UI 상한(54,000,000 EMU)을 크게 넘지만 로드는 무보정이다.
   */
  @Test
  fun `범위 밖 치수와 본문 20mm 미만 page 는 컨테이너 왕복에서 무보정으로 실치수 그대로 로드된다`() {
@@ -664,7 +664,7 @@ class ForwardCompatTest {
  serializer.deserialize(ByteArrayInputStream(outOfRangeZip)).pages.single() as PermanentPage
 
  assertWithMessage(
- "UI 상한(42,804,000)을 넘는 page 의 pageSize(150,000,000 사방)가 컨테이너 왕복에서 " +
+ "UI 상한(54,000,000)을 넘는 page 의 pageSize(150,000,000 사방)가 컨테이너 왕복에서 " +
  "원값 그대로 보존되지 않았다 — 실제=${outOfRangeRestored.pageSettings.pageSize}"
  )
  .that(outOfRangeRestored.pageSettings.pageSize)

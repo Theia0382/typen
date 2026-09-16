@@ -828,19 +828,21 @@ private const val MIN_MARGIN_EMU: Long = 0L
 private val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
 
 /**
- * 용지 폭·높이 mm 필드 입력 하한 — 제품 실용 범위 50mm(editor Spec §26.4). 가장 좁은 여백
- * 프리셋(NARROW, 12.7mm 사방)에서도 본문 24.6mm 가 남아 12pt 한 줄 열 글자를 확보한다.
- * 기술 봉투([CoordinateSystem.EMU_PER_PT] 이상)임은 `LayoutTabMarginClampTest` 가 봉인
- * 단언으로 고정한다.
+ * 용지 폭·높이 mm 필드 입력 하한 — 제품 실용 범위 100mm(editor Spec §26.4). 가장 넓은 기본
+ * 여백 프리셋을 사방에 적용해도 본문 하한([MIN_CONTENT_EXTENT_EMU])이 접힘 없이 남는 최소
+ * 치수다 — 이 성질은 `LayoutTabMarginClampTest` 의 부등식 가드가 `MarginPreset` 카탈로그
+ * 전수로 봉인한다(카탈로그 수치를 여기 적지 않는다). 기술 봉투([CoordinateSystem.EMU_PER_PT]
+ * 이상)도 같은 파일이 봉인한다.
  */
-internal val MIN_PAGE_DIMENSION_EMU: Long = 50L * EMU_PER_MM_LONG // 1,800,000
+internal val MIN_PAGE_DIMENSION_EMU: Long = 100L * EMU_PER_MM_LONG // 3,600,000
 
 /**
- * 용지 폭·높이 mm 필드 입력 상한 — 제품 실용 범위 1,189mm(A0 긴 변). 기술 봉투
+ * 용지 폭·높이 mm 필드 입력 상한 — 제품 실용 범위 1,500mm. 사용자가 지정한 라운드 넘버이며,
+ * ISO 216 기준으로 B0 긴 변(1,414mm)을 품고 2A0(1,682mm)은 품지 않는 위치다. 기술 봉투
  * ([CoordinateValidator.MAX_EMU_COORDINATE] 이하)임은 `LayoutTabMarginClampTest` 가 봉인
  * 단언으로 고정한다.
  */
-internal val MAX_PAGE_DIMENSION_EMU: Long = 1_189L * EMU_PER_MM_LONG // 42,804,000
+internal val MAX_PAGE_DIMENSION_EMU: Long = 1_500L * EMU_PER_MM_LONG // 54,000,000
 
 /**
  * 여백 접기의 본문 하한 — 가로·세로 각각 20mm(editor Spec §26.4). [PageMargins.clampedTo]
