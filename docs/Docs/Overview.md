@@ -37,7 +37,7 @@ Docunote 는 정형화된 텍스트 편집과 자유로운 손글씨를 하나�
 | 네트워크 | 없음 — 매니페스트에 권한 선언이 하나도 없다 |
 | 배포 | 단일 APK · 단일 프로세스 · 로컬 전용 (컨테이너·서버 구성 없음) |
 | 자산 | 앱 내장 폰트 6종(약 25MB, SIL OFL 1.1) |
-| 구성 변경 | 회전·화면 크기와 하드웨어 키보드 연결/해제(`configChanges="orientation\|screenSize\|keyboard\|keyboardHidden"`)는 Activity 가 자체 처리해 재생성하지 않는다. 그 밖의 구성 변경(시스템 글꼴 크기·언어·야간 모드·density 등)은 재생성을 수용하며, 그때 보장되는 것은 ViewModel 보유 상태와 `rememberSaveable` 상태다 — 뷰포트·IME 조합 버퍼 등 composition 상태는 보장 밖 ([ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위)) |
+| 구성 변경 | 회전·화면 크기와 하드웨어 키보드 연결/해제(D-pad 클래스로 분류되는 키보드 커버가 함께 바꾸는 navigation 축 포함 — `configChanges="orientation\|screenSize\|keyboard\|keyboardHidden\|navigation"`)는 Activity 가 자체 처리해 재생성하지 않는다. 그 밖의 구성 변경(시스템 글꼴 크기·언어·야간 모드·density 등)은 재생성을 수용하며, 그때 보장되는 것은 ViewModel 보유 상태와 `rememberSaveable` 상태다 — 뷰포트·IME 조합 버퍼 등 composition 상태는 보장 밖 ([ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) · [ADR-0104](/Docs/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용)) |
 
 ---
 
