@@ -858,8 +858,10 @@ fun EditorCanvas(
     //   와 동일(여백 밴드 안 · 퇴화 밴드 상수 흡수 · 문서 경계 여백 흡수 — write 0·래치 0.
     //   동일값에 래치를 세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다)
     //   7: 선택 활성 프레임(D27=A — 비-collapsed 선택 하이라이트가 보이는 프레임은 P20 게이트로
-    //   caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어를 `selectionFragments` 로 두어
-    //   caret 비표시 조건과 **동연**이 되게 한다 — 같은 값에서 파생하므로 상관이 아니라 동일이다).
+    //   caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어는 `selectionFragments` 다 — caret
+    //   비표시 조건은 이제 `selectionFragments.isNotEmpty() ∪ !imeSessionActive` 로 넓어져 더 이상
+    //   동연이 아니다. 세션 비활성은 추종 억제 조건이 **아니다** — 비활성 중 Undo/Redo 로 caret 이
+    //   이동하면 추종은 그대로 발화한다(AppBar Undo 와 동형)).
     //   기존 6 규칙의 순서는 규범이라 재배열하지 않고 7 을 말미에 덧붙인다 — 규칙 6 이 순수 산출
     //   (write 0)이므로 7 을 그 뒤에 두어도 write 도달 여부는 바뀌지 않는다.
     LaunchedEffect(caretFollowKey) {
@@ -1218,8 +1220,11 @@ fun EditorCanvas(
                     //   모두 non-null 시 진입(구 "레이어 내부 early-return" 과 동치 — resolveCaretPosition
                     //   null 판정이 hoist 로 이전됐다). [selectionFragments.isEmpty()] 게이트(P20) —
                     //   비-collapsed 선택 하이라이트가 보이는 동안 깜빡이는 caret 을 동시에 그리지
-                    //   않는다.
-                    if (cursor != null && caretPosition != null && selectionFragments.isEmpty()) {
+                    //   않는다. [imeSessionActive] 게이트(P7) — IME 세션 비활성 중에는 슬롯
+                    //   자체를 미마운트한다(ADR-0027/0028 정합, [SelectionLayer] 는 이 축과 무관).
+                    if (cursor != null && caretPosition != null &&
+                        selectionFragments.isEmpty() && imeSessionActive
+                    ) {
                         CursorLayer(
                             cursor = cursor,
                             caretPosition = caretPosition,
@@ -1408,6 +1413,7 @@ fun EditorCanvas(
                 transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y },
                 dpi = dpi,
                 onTapDispatched = onTapDispatchedWithFollowMark,
+                onTapOutsidePage = onTapOutsidePage,
                 onTextSelectionDispatching = onTextSelectionDispatching,
                 onTextSelectionDispatched = onTextSelectionDispatchedWithFollowMark,
                 // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로
