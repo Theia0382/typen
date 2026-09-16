@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
@@ -75,6 +77,15 @@ import org.robolectric.annotation.Config
  * 필드에 `"12.7"` (점 소수점)로 렌더돼야 한다. 정수 mm(`formatMm` 의 정수 분기)는 로케일
  * 경로에 도달하지 않으므로 RED 성립 대상이 아니다 — 소수부가 있는 값으로 고정한다.
  * 기본 로케일은 `@Before` 에서 캡처하고 `@After` 에서 복원해 다른 테스트에 영향을 주지 않는다.
+ *
+ * # 정수 제한 — 입력은 정수 mm, 표시는 저장값 실값
+ *
+ * `MmTextField` 의 입력 필터는 정수 문자열(빈 문자열 포함)만 통과시킨다. 소수가 표시된
+ * 필드(NARROW 12.7mm 등 비정수 저장값)를 편집하면 첫 편집에서 소수부가 떨어져(소수점 앞
+ * 정수부만 남는다) 정수 입력으로 이어지고, 정수가 표시된 필드에 소수점을 넣는 편집은
+ * 절사가 아니라 **거부**된다(`"40"` 에 `"4.0"` 을 넣어도 `"40"` — 절사였다면 `"4"` 로
+ * 값이 바뀐다). 무편집 focus→blur 는 소수 표시값을 건드리지 않는다 — 표시를 위해
+ * 저장값을 반올림하지 않는다는 보존 조건이다.
  *
  * # 테스트 환경
  *
@@ -451,5 +462,147 @@ class LayoutTabMarginCommitTest : BaseTest() {
         )
             .that(afterBlur.last())
             .isEqualTo(seed.margins)
+    }
+
+    // ===== 정수 제한 — 입력은 정수 mm, 표시는 저장값 실값 =====
+
+    /** 태그 없는 mm 필드 — 라벨 텍스트로 식별한 노드의 현재 표시값. */
+    private fun fieldValueText(label: String): String? =
+        composeRule.onNodeWithText(label).fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.EditableText)?.text
+
+    /**
+     * 소수 표시값(NARROW 12.7mm = 457,200 EMU → `"12.7"`)의 꼬리 한 자를 지우는 편집
+     * (`"12."`) — 소수부가 떨어져 필드가 `"12"` 가 돼야 한다. 소수점이 남은 `"12."` 를
+     * 그대로 받는 필터(개정 전 `^\d*\.?\d*$`)면 필드가 `"12."` 에 머물러 RED 다. blur 후
+     * commit 값은 12mm(432,000)이고, 표시는 그 확정값 `"12"` 다.
+     */
+    @Test
+    fun `editing a fractional margin display by deleting its last digit drops the fraction to the integer part`() {
+        val recorded = mutableListOf<PageMargins>()
+        val seed = PageSettings(
+            margins = PageMargins(left = 457_200L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        )
+        hostWithoutFeedback(seed) { recorded += it }
+        val mountBaseline = recorded.size
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("12.")
+        composeRule.waitForIdle()
+        assertWithMessage(
+            "소수 표시값 \"12.7\" 의 꼬리 한 자를 지운 편집(\"12.\")에서 소수부가 떨어지지 않았다 — " +
+                "입력 필터가 소수점을 통과시킨다 — 실제=\"${fieldValueText("좌측")}\""
+        )
+            .that(fieldValueText("좌측"))
+            .isEqualTo("12")
+
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val afterBlur = recorded.drop(mountBaseline)
+        assertWithMessage("blur 로 정확히 1건이 emit 돼야 하는데 실제=${afterBlur.size}건 — 값들=$afterBlur")
+            .that(afterBlur)
+            .hasSize(1)
+        assertWithMessage("commit 값이 12mm(432,000 EMU)가 아니다 — 실제=${afterBlur.single().left}")
+            .that(afterBlur.single().left)
+            .isEqualTo(432_000L)
+        assertWithMessage("commit 후 필드가 확정값 \"12\" 를 표시하지 않는다 — 실제=\"${fieldValueText("좌측")}\"")
+            .that(fieldValueText("좌측"))
+            .isEqualTo("12")
+    }
+
+    /**
+     * 소수 표시값 `"12.7"` 뒤에 한 자를 덧붙이는 편집(`"12.75"`) — 같은 규칙으로 소수부가
+     * 떨어져 `"12"` 가 된다(덧붙인 자리는 소수부와 함께 버려진다). 개정 전 필터는 `"12.75"`
+     * 를 받아 12.75mm(459,000)를 commit 하므로 표시·값 두 단언이 모두 RED 다.
+     */
+    @Test
+    fun `editing a fractional margin display by appending a digit drops the fraction and the appended digit`() {
+        val recorded = mutableListOf<PageMargins>()
+        val seed = PageSettings(
+            margins = PageMargins(left = 457_200L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        )
+        hostWithoutFeedback(seed) { recorded += it }
+        val mountBaseline = recorded.size
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("12.75")
+        composeRule.waitForIdle()
+        assertWithMessage(
+            "소수 표시값 \"12.7\" 에 한 자를 덧붙인 편집(\"12.75\")에서 소수부가 떨어지지 않았다 — " +
+                "실제=\"${fieldValueText("좌측")}\""
+        )
+            .that(fieldValueText("좌측"))
+            .isEqualTo("12")
+
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val afterBlur = recorded.drop(mountBaseline)
+        assertWithMessage("blur 로 정확히 1건이 emit 돼야 하는데 실제=${afterBlur.size}건 — 값들=$afterBlur")
+            .that(afterBlur)
+            .hasSize(1)
+        assertWithMessage(
+            "commit 값이 12mm(432,000 EMU)가 아니다 — 소수 입력이 commit 까지 도달했다 — 실제=${afterBlur.single().left}"
+        )
+            .that(afterBlur.single().left)
+            .isEqualTo(432_000L)
+    }
+
+    /**
+     * 정수 표시값(`"40"`)에 소수점을 넣는 편집(`"4.0"`)은 **거부**돼 필드가 `"40"` 그대로다 —
+     * 절사 규칙을 정수 표시 필드에도 적용했다면 `"4"` 로 값이 바뀐다(소수점 뒤 `0` 소실).
+     * blur 는 무편집 gate 에 걸려 발행 0 이어야 한다. 개정 전 필터는 `"4.0"` 을 받아 4mm
+     * (144,000)를 emit 하므로 표시·발행 두 단언이 RED 다.
+     */
+    @Test
+    fun `inserting a decimal point into an integer margin display is rejected rather than truncated`() {
+        val recorded = mutableListOf<PageMargins>()
+        hostWithoutFeedback(PageSettings()) { recorded += it }
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("4.0")
+        composeRule.waitForIdle()
+        assertWithMessage(
+            "정수 표시값 \"40\" 에 소수점을 넣은 편집(\"4.0\")이 거부되지 않았다 — 실제=" +
+                "\"${fieldValueText("좌측")}\" (\"4\" 면 절사가 정수 필드까지 번진 것, \"4.0\" 이면 필터가 소수점을 받은 것)"
+        )
+            .that(fieldValueText("좌측"))
+            .isEqualTo("40")
+
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "거부된 편집 뒤 blur 가 발행을 일으켰다 — 무편집 gate 를 지나야 한다 — 실제 발화 건수=" +
+                "${recorded.size}, 값=$recorded"
+        )
+            .that(recorded)
+            .isEmpty()
+    }
+
+    /**
+     * 소수 표시값 `"12.7"` 필드를 건드리지 않고 focus→blur 만 해도 발행 0 · 표시 무변동이다 —
+     * 정수 제한이 무편집 경로에서 반올림·재commit 을 유발하면 회귀다(표시는 저장값 실값 —
+     * 표시를 위해 반올림하지 않는다).
+     */
+    @Test
+    fun `unedited focus then blur on a fractional margin display dispatches nothing and keeps the fraction`() {
+        val recorded = mutableListOf<PageMargins>()
+        val seed = PageSettings(
+            margins = PageMargins(left = 457_200L, top = 1_440_000L, right = 1_440_000L, bottom = 1_440_000L)
+        )
+        hostWithoutFeedback(seed) { recorded += it }
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "소수 표시 필드의 무편집 focus→blur 가 발행을 일으켰다 — 실제 발화 건수=${recorded.size}, 값=$recorded"
+        )
+            .that(recorded)
+            .isEmpty()
+        assertWithMessage("무편집 focus→blur 뒤 소수 표시 \"12.7\" 이 바뀌었다 — 실제=\"${fieldValueText("좌측")}\"")
+            .that(fieldValueText("좌측"))
+            .isEqualTo("12.7")
     }
 }

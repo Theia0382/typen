@@ -34,8 +34,8 @@ import org.robolectric.annotation.Config
 
 /**
  * [LayoutTab] 용지 크기 사용자 정의 폭·높이 mm 필드([PageSizeInputFields]) 회귀 가드 —
- * T29(표출)·T31/T32(commit·여백 clamp 연동)·T33(UI 하한/상한 범위)·T37(IME 상속)·
- * T46(design-preview 보조 오라클).
+ * T29(표출)·T31/T32(commit·여백 clamp 연동)·T33(UI 하한/상한 범위 · 정수 제한 · 로드 값 실값
+ * 표시)·T37(IME 상속)·T46(design-preview 보조 오라클).
  *
  * # 하네스 — raw/dispatched 2채널
  *
@@ -400,29 +400,42 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             .isEqualTo(PageSize(widthEmu = 3_600_000L, heightEmu = 54_000_000L))
     }
 
-    /** 하한(100mm) 을 소수점 이하로 살짝 밑도는 입력은 100mm 로 올림 clamp 된다. */
+    /**
+     * 정수 제한 — 소수 입력 `"99.9"` 는 입력 필터가 거부해 필드 상태가 바뀌지 않고, blur 는
+     * 무편집 gate 로 발행 0 이다(표시는 원값 `"210"` 유지). 개정 전 필터(`^\d*\.?\d*$`)는
+     * `"99.9"` 를 받아 하한 clamp 3,600,000 을 dispatch 하고 `"100"` 을 재표시하므로 세 단언이
+     * 모두 RED 다. 하한 최근접 clamp 축 자체는 정수 leg(`"99"` → `"100"`)가 그대로 진다 —
+     * 이 케이스가 재는 것은 "소수 문자열이 commit 경로에 도달하지 않는다" 다. 비수치 `"abc"`
+     * 거부 leg 와 달리 숫자·소수점만으로 이뤄진 문자열이라, 소수점 통과 필터에서만 RED 가
+     * 나는 판별 leg 다.
+     */
     @Test
-    fun `T33 width 99point9 clamps up to lower bound 100`() {
+    fun `T33 decimal width input 99point9 is rejected by the integer filter and dispatches nothing`() {
         val dispatched = mutableListOf<PageSettings>()
         hostLayoutTab(PageSettings(), seedPreset = PageSizePreset.CUSTOM) { dispatched += it }
 
         composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("99.9")
         composeRule.waitForIdle()
+        assertWithMessage(
+            "소수 입력 \"99.9\" 가 입력 필터를 통과해 필드 상태를 바꿨다 — 실제=\"${fieldValueText("폭")}\""
+        )
+            .that(fieldValueText("폭"))
+            .isEqualTo("210")
+
         composeRule.onNodeWithText("높이").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertWithMessage(
-            "폭 \"99.9\" commit 후 dispatched widthEmu 가 하한(3,600,000) 으로 clamp 되지 " +
-                "않았다 — 실제=${dispatched.lastOrNull()?.pageSize?.widthEmu}"
+            "소수 입력 \"99.9\" 뒤 blur 가 dispatch 를 발생시켰다 — 소수 문자열이 commit 경로에 " +
+                "도달했다 — 실제 dispatch=${dispatched.map { it.pageSize }}"
         )
-            .that(dispatched.last().pageSize.widthEmu)
-            .isEqualTo(3_600_000L)
+            .that(dispatched)
+            .isEmpty()
         assertWithMessage(
-            "폭 \"99.9\" commit 후 필드 표시가 \"100\" 으로 재표시되지 않았다 — 실제=" +
-                "\"${fieldValueText("폭")}\""
+            "소수 입력 거부 뒤 필드 표시가 원값 \"210\" 이 아니다 — 실제=\"${fieldValueText("폭")}\""
         )
             .that(fieldValueText("폭"))
-            .isEqualTo("100")
+            .isEqualTo("210")
     }
 
     /** mm 정수 레벨 최근접 경계 — 하한(100mm) 바로 아래 정수 mm 입력도 하한으로 clamp 된다. */
@@ -608,6 +621,75 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         )
             .that(rawInvocations)
             .isEqualTo(0)
+    }
+
+    /**
+     * D15 로드 값의 표시는 저장값 실값이다 — 150,000,000 EMU(4166.67mm)는 `"4166.7"` 로
+     * 보이고, 건드리지 않은 focus→blur 는 발행 0 · 표시 무변동이다. 정수 제한이 표시 경로나
+     * 무편집 경로에서 반올림을 유발하면 회귀다.
+     */
+    @Test
+    fun `T33 a loaded out-of-range width displays its fractional real value and unedited focus-then-blur keeps it`() {
+        var rawInvocations = 0
+        hostLayoutTab(
+            PageSettings(pageSize = PageSize(widthEmu = 150_000_000L, heightEmu = 150_000_000L)),
+            onRawInvoked = { rawInvocations++ }
+        )
+
+        assertWithMessage(
+            "로드 값 150,000,000 EMU 의 표시가 실값 \"4166.7\" 이 아니다 — 실제=\"${fieldValueText("폭")}\""
+        )
+            .that(fieldValueText("폭"))
+            .isEqualTo("4166.7")
+
+        composeRule.onNodeWithText("폭").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage("로드 값 필드의 무편집 focus→blur 가 raw 채널을 발화시켰다 — 실제 발화 횟수=$rawInvocations")
+            .that(rawInvocations)
+            .isEqualTo(0)
+        assertWithMessage("무편집 focus→blur 뒤 표시가 \"4166.7\" 에서 바뀌었다 — 실제=\"${fieldValueText("폭")}\"")
+            .that(fieldValueText("폭"))
+            .isEqualTo("4166.7")
+    }
+
+    /**
+     * D15 로드 값 `"4166.7"` 을 편집하기 시작하면(`"4166.75"`) 소수부가 떨어져 `"4166"` 이
+     * 되고, blur 시 그 정수가 상한 1,500mm 로 clamp 돼 54,000,000 이 dispatch 되며 필드는
+     * `"1500"` 을 재표시한다 — 범위 밖 로드 값은 편집하는 순간에만 범위로 접힌다는 계약과
+     * 정수 제한이 같은 경로에서 함께 성립한다. 개정 전 필터는 `"4166.75"` 를 그대로 받아
+     * 편집 직후 표시 단언이 RED 다.
+     */
+    @Test
+    fun `T33 editing a loaded fractional width drops the fraction and the integer is clamped on commit`() {
+        val dispatched = mutableListOf<PageSettings>()
+        hostLayoutTab(
+            PageSettings(pageSize = PageSize(widthEmu = 150_000_000L, heightEmu = 150_000_000L))
+        ) { dispatched += it }
+
+        composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("4166.75")
+        composeRule.waitForIdle()
+        assertWithMessage(
+            "로드 소수 표시값 \"4166.7\" 을 편집한 직후(\"4166.75\") 소수부가 떨어지지 않았다 — " +
+                "실제=\"${fieldValueText("폭")}\""
+        )
+            .that(fieldValueText("폭"))
+            .isEqualTo("4166")
+
+        composeRule.onNodeWithText("높이").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "편집된 정수 4166mm 가 상한 1,500mm(54,000,000) 로 clamp 돼 dispatch 되지 않았다 — " +
+                "실제=${dispatched.lastOrNull()?.pageSize?.widthEmu}"
+        )
+            .that(dispatched.last().pageSize.widthEmu)
+            .isEqualTo(54_000_000L)
+        assertWithMessage("commit 후 필드가 clamp 확정값 \"1500\" 을 표시하지 않는다 — 실제=\"${fieldValueText("폭")}\"")
+            .that(fieldValueText("폭"))
+            .isEqualTo("1500")
     }
 
     // ===== T37 — IME 상속 =====

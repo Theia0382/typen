@@ -880,6 +880,25 @@ private fun PageSizeInputFields(
  *
  * 단위는 섹션 라벨이 표기한다(`"용지 크기 (mm)"`·`"여백 (mm)"`, D19) — 필드 자체는 단위를
  * 갖지 않는다.
+ *
+ * # 입력은 정수 mm, 표시는 저장값 실값
+ *
+ * 입력 필터([MM_INTEGER_INPUT])는 정수 문자열(빈 문자열 포함)만 통과시킨다 — 제한은 사용자
+ * 입력 채널에만 걸리고, 표시 경로([formatMm])와 파서([parseMmToEmu])는 손대지 않는다. 비정수
+ * 저장값(범위 밖 로드 문서의 실치수 · NARROW 12.7mm 같은 비정수 프리셋값 · 본문 하한 접힘값)은
+ * 그대로 소수 1자리로 보이고, 무편집 blur 는 commit 의 무편집 gate 가 parse 전에 거르므로
+ * 소수 표시값이 반올림·재commit 되는 일이 없다(X-6(D)).
+ *
+ * **소수 표시값을 편집하기 시작할 때의 거동** — 필드가 소수 표시값(`"12.7"`)을 보이는 동안의
+ * 편집 결과에 소수점이 남아 있으면([MM_FRACTIONAL_INPUT]) 소수점 앞 정수부만 남긴다:
+ * 꼬리 한 자 삭제(`"12."`)도, 덧붙임(`"12.75"`)도 첫 편집에서 `"12"` 가 되어 이후는 정수
+ * 입력으로 이어진다(덧붙인 자리는 소수부와 함께 버려진다 — 편집 결과가 눈에 바로 보이므로
+ * 이어서 정수를 입력하면 된다). 이 절사 규칙은 **소수 표시값에서 벗어나는 첫 편집에만**
+ * 적용된다 — 정수 표시값(`"40"`)에 소수점을 넣는 편집(`"4.0"`·`"40."`)은 절사가 아니라
+ * 거부돼 필드가 그대로다(절사였다면 `"4.0"` 이 `"4"` 로 값을 바꾼다). 소수점 자체를 지우는
+ * 편집(`"12.7"` → `"127"`)은 정수 문자열이라 그대로 통과해 127mm 로 읽힌다 — 어느 정수
+ * 필드에서나 같은 문자열 편집의 자연 귀결이며, commit 의 범위 clamp 와 확정값 재표시가
+ * 결과를 즉시 드러낸다. 소프트 키보드 힌트는 [KeyboardType.Number] 로 정수 입력을 알린다.
  */
 @Composable
 private fun MmTextField(
@@ -895,13 +914,17 @@ private fun MmTextField(
     OutlinedTextField(
         value = value,
         onValueChange = { newValue ->
-            if (newValue.isEmpty() || newValue.matches(Regex("^\\d*\\.?\\d*$"))) {
-                onValueChange(newValue)
+            when {
+                MM_INTEGER_INPUT.matches(newValue) -> onValueChange(newValue)
+                // 소수 표시값에서 벗어나는 첫 편집 — 소수부를 절사해 정수 입력으로 잇는다.
+                value.contains('.') && MM_FRACTIONAL_INPUT.matches(newValue) ->
+                    onValueChange(newValue.substringBefore('.'))
+                // 그 밖(정수 표시에 소수점 삽입 · 비수치)은 거부 — 필드 상태 무변경.
             }
         },
         label = { Text(label) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         modifier = modifier.onFocusChanged { focusState ->
             if (focusState.isFocused != claiming) {
@@ -917,6 +940,16 @@ private fun MmTextField(
         onDispose { if (claiming) onFocusClaimChanged(false) }
     }
 }
+
+/** [MmTextField] 입력 필터 — 정수 문자열(빈 문자열 포함)만 통과한다(ASCII 숫자). */
+private val MM_INTEGER_INPUT = Regex("^[0-9]*$")
+
+/**
+ * [MmTextField] 가 소수 표시값에서 벗어나는 첫 편집을 식별하는 형태 — 소수점 하나를 품은
+ * 숫자열. 이 형태의 편집 결과는 소수점 앞 정수부로 절사된다(필드가 소수 표시값을 보이는
+ * 동안에만 적용).
+ */
+private val MM_FRACTIONAL_INPUT = Regex("^[0-9]*\\.[0-9]*$")
 
 // ===== 유틸리티 — EMU ↔ mm 변환 + D3 clamp (PageSettings.copy 방어) =====
 
@@ -1002,8 +1035,8 @@ internal fun clampPageDimensionEmu(valueEmu: Long): Long =
  * `73.99997mm` → `"74.0"` → `2,664,000`). 그 드리프트가 "값이 실제로 달라졌다" 로 오판되면
  * 무조작 focus 이탈만으로도 허위 dispatch 가 발생한다.
  *
- * `0.1mm = 3,600 EMU` 이므로 `±1 EMU` tolerance 는 최소 유효 편집(0.1mm)의 1/3600 — 실 편집을
- * 삼킬 수 없다.
+ * 입력은 정수 mm 뿐이라 최소 유효 편집은 `1mm = 36,000 EMU` 이고, `±1 EMU` tolerance 는 그
+ * 1/36,000 — 실 편집을 삼킬 수 없다.
  *
  * @param parsedEmu 표시 텍스트를 재파싱해 얻은 EMU 값
  * @param currentEmu commit 직전 기준값 (드리프트 판정의 원점)

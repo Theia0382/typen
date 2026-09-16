@@ -29,8 +29,8 @@ import org.junit.Test
  * `PageSizePreset.displayName` 단축 형태("A4" 등)·치수 부제("210 x 297 mm" 등)는 프로덕션
  * `displayName`/`dimensionLabel()` 을 호출하지 않고 이 파일에 **독립 리터럴**로 기입한다.
  * 리터럴이 실 프로덕션 산출(단축 `displayName`·`dimensionLabel()`)과 실제로 일치하는지는 이
- * 파일이 아니라 `LayoutTabPresetNoticeTest`(T56)가 진다. `MarginPreset` 은 이번 변경 대상이
- * 아니므로 그 `displayName`/`descriptionMM` 은 기존 심볼을 그대로 참조한다.
+ * 파일이 아니라 `LayoutTabPresetNoticeTest`(T56)가 진다. `MarginPreset` 은 단축 대상이 아니라
+ * 그 `displayName`/`descriptionMM` 은 독립 리터럴 없이 기존 심볼을 그대로 참조한다.
  *
  * # 앵커 축은 기존 심볼을 그대로 참조한다
  *
@@ -212,7 +212,7 @@ class LayoutTabDisplayBudgetGuardTest {
     // ===== mm 필드 축 (68dp, bodyLarge) =====
 
     @Test
-    fun `mm 필드 축 폭이 UI 도달 대표 3종x9fs + 5~6자 표시 2종x6fs=39셀 전 구간에서 예산 68dp 안이다`() {
+    fun `mm 필드 축 폭이 UI 도달 대표 3종x9fs + D15 로드 표시 2종x6fs=39셀 전 구간에서 예산 68dp 안이다`() {
         var checkedCells = 0
         val violations = mutableListOf<String>()
 
@@ -226,9 +226,17 @@ class LayoutTabDisplayBudgetGuardTest {
             }
         }
 
+        // UI 도달 집합(4자 이하) — 입력 채널은 정수 mm 만 받으므로 화면 입력 최대는 "1500" 4자이고,
+        // 숫자 advance 가 tabular(아래 pin)라 4자리 정수는 전부 "1500" 과 폭이 같다. "12.7" 은
+        // NARROW 프리셋 표시값(비정수 저장값의 실값 표시)으로 도달하는 4자 대표다.
+        val digitAdvances = ('0'..'9').map { DesignPreviewFontMetrics.regular.advanceWidthOf(it.code) }.distinct()
+        assertWithMessage(
+            "숫자 0~9 의 advance 가 단일값이 아니다(${digitAdvances}) — 대표 문자열이 4자리 정수 전수를 " +
+                "대표한다는 전제가 깨졌다(대표 집합 재유도 필요)"
+        ).that(digitAdvances).hasSize(1)
         listOf("100", "1500", "12.7").forEach { check(it, ALL_FS) }
-        // 5~6자 표시 — UI 소수 1자리 입력("1499.9")과 로드 값("4166.7"·"2777.8")이 폭 등가
-        // (5숫자+'.')라 대표로 충분하다.
+        // 5~6자 표시 — D15 로드 값("4166.7"·"2777.8")으로만 도달한다(화면 입력으로는 불가).
+        // 두 값은 5숫자+'.' 로 폭 등가라 대표로 충분하다.
         listOf("4166.7", "2777.8").forEach { check(it, FS_LE_1_3) }
 
         assertWithMessage("검사 셀 수가 3x9+2x6=39 가 아니다 — 스코프 붕괴")
