@@ -258,7 +258,7 @@ interface LayoutEngine {
     //      override 는 정상 경로에서 적중 게이트(contentArea 또는 텍스트 extent ∩ page
     //      bounds, D18=B) 안이면 라인 아래 clamp 로 non-null 을 반환하므로, 그 override 의
     //      null 은 적중 게이트 밖(텍스트 extent 밖 여백) / Page 미발견 / EphemeralPage
-    //      orphan / 빈 슬라이스(contentArea 높이 < 첫 line 높이)에 한정된다. default body
+    //      orphan / 빈 슬라이스(슬라이스에 비-EMPTY entry 없음)에 한정된다. default body
     //      는 언제나 null 이다. 상세는 [LayoutEngineImpl.hitTestText]
     //      KDoc "라인 아래 clamp" 참조).
     //    - **List return → emptyList()** : `resolveSelectionBounds` (selection 활성 케이스의 단순
@@ -426,8 +426,8 @@ interface LayoutEngine {
      *   기반 Domain 단위 테스트 (`LayoutEngineImplHitTestTest.kt`) 가 본문 정합 검증.
      *
      * @return hit 한 텍스트 위치의 [TextHitResult], 또는 null (default body / Page 미발견 /
-     *         적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan / 빈 슬라이스 —
-     *         contentArea 높이가 첫 line 높이보다 작은 경우). 게이트 안이고 표시 line 이
+     *         적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan / 빈 슬라이스(슬라이스에
+     *         비-EMPTY entry 없음)인 경우. 게이트 안이고 표시 line 이
      *         하나라도 있으면, production override 는 어떤 paragraph line 에도 hit 하지
      *         못해도 마지막 표시 line 으로 clamp 해 non-null 을 반환한다.
      */

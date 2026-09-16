@@ -81,7 +81,7 @@ copy(__DN_RV__.summaryJson)    // 요약본 (확인 셀 verbatim 수치 포함)
 
 | 키 | 기대값 |
 |---|---|
-| `keys.indexHtmlSha256` | `53096cabe931e0a6a915cb507724ca344b82c98ea86e3e54a3b5d3a7920d33f5` (1,556,868 bytes) |
+| `keys.indexHtmlSha256` | `74f00a3546e4078c67c9af51c5c4efa7af101ff28648fb8b3c66d05b583989d8` (1,556,648 bytes) |
 | `keys.geometryEngineSha256` | `5322cd1b1fe7d7367494cb584dd86e714d7c467f7daa2bb3e056a3aeca3c532c` (165,787 chars) |
 | `keys.viewerScriptSha256` | `122e80b82284b992da5971944770866e232f3951674911eaa929d2001c246f9d` (6,661 chars) |
 | `keys.styleSha256` | `98a682e498e38016f31cbea90910f34303fb5435df44f134e0d9bc575ebef40d` (232,606 chars) |

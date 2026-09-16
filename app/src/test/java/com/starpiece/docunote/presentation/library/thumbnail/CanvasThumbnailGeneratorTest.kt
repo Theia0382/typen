@@ -76,9 +76,10 @@ import java.io.File
  * 않으므로(선례 `ImageRendererImplBorderTest`), 기록되는 좌표는 항상 page-local px 다 —
  * 아래는 A4(595.2756×841.8898px @72dpi) **2블록 clip 모델** 기준이다: 텍스트 블록·element
  * 블록(손글씨·도형·이미지) 모두 page bounds `clipRect(0,0,595.2756,841.8898)` 로 clip 한다 —
- * 두 블록의 clip extent 는 동일하며, `hasSize(2)` + 순서 4성질(배경이 첫 clip 보다 앞 / 텍스트가
- * 첫 블록 안 / element 가 둘째 블록 안 / 두 clip 사이 restore 1회)만이 2블록 구조의 유일
- * 판별자다. `clipRect` 가 [텍스트, element] 순서로 정확히 2회 기록된다.
+ * 두 블록의 clip extent 는 동일하며, 이 파일의 판별자는 `hasSize(2)` + [텍스트, element]
+ * 기록 순서뿐이다 — 순서 4성질(배경이 첫 clip 보다 앞 / 텍스트가 첫 블록 안 / element 가
+ * 둘째 블록 안 / 두 clip 사이 restore 1회) 단언은 `DefaultPageRendererTest` 가 보유한다.
+ * `clipRect` 가 [텍스트, element] 순서로 정확히 2회 기록된다.
  *
  * - **CTG-DPI-1**: 배경 `drawRect` 기록 [1](흰 용지) + `clipRect` 2회가 [텍스트=page bounds,
  *   element=page bounds] 72dpi page-local 리터럴과 순서대로 일치(두 값이 같으므로 판별은

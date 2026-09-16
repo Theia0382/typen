@@ -42,6 +42,9 @@ import org.junit.Test
  * line 이라 그 line 으로 클램프되어 결과가 non-null 임을 동시에 단언한다 — 두 거동은 같은
  * `ensurePageBoundaryMetric` 산출을 공유하는 단일 관측이다.
  *
+ * T68 은 대칭인 폭 축 계약(강제 1문자 배치의 line width 가 `contentWidthEmu` 를 넘는다)을
+ * 실 `AndroidLineBreaker` 로 봉인한다 — 판별 근거는 layout-engine Spec §3.2.1.
+ *
  * # 자동 생성 cascading 은 본 파일 영역 외
  *
  * `layoutDocument`(→ `autoCreateForPermanentPage`) 는 이 fixture 에서 강제 배치된 첫 line 이

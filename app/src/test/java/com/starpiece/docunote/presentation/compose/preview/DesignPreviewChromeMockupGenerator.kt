@@ -2274,10 +2274,12 @@ class DesignPreviewChromeMockupGenerator(private val profile: DesignPreviewDispl
          * floating label("상단" 등)이 field 셀 상단 경계보다 위(M3 아웃라인 라벨 관용)에
          * 그려져야 하는데, 박스 자식으로 음수 top 을 주면 CT-3(containment)를 위반하므로
          * 형제 배치가 구조 제약이다 — 이 제약을 dy 오프셋(fs 성장 시 위치가 어긋나는 형태)이
-         * 아니라 **행 구조**로 만족시킨다: label 행(`RowTextSlot("body-small")`, 높이 = 그
-         * 자연 라인박스, `gapAfterDp = 8.0`)이 먼저 그 자리를 실제로 소비하고, field 행
-         * (`TEXTFIELD_HEIGHT_DP` 56dp 클램프)이 그 바로 아래에서 시작한다. 두 행 모두 요소 dy 는 0 이다(행-상대 top
-         * 자체가 위치를 표현).
+         * 아니라 **행 구조**로 만족시킨다: label
+         * 행(`RowTextSlot("body-small")`, 높이 = 그 자연 라인박스,
+         * `gapAfterDp = 8.0`)이 먼저 그 자리를 실제로 소비하고, field 행
+         * (`TEXTFIELD_HEIGHT_DP` 56dp 클램프)이 그 바로 아래에서
+         * 시작한다. 두 행 모두 요소 dy 는 0 이다(행-상대 top 자체가
+         * 위치를 표현).
          *
          * 앵커 `label 하단 ≡ field 상단 − 8dp` 의 정확 성립 구간은 폰트 스케일 1.0 이상이다 —
          * label 행에는 fs 불변 클램프 하한(`minH`)이 걸려 있고 label 요소 자신은 폰트 스케일을

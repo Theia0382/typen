@@ -3705,10 +3705,9 @@ class LayoutEngineImpl(
      *    entry.visibleLines 가 line 범위를 제공)
      * 7. TextHitResult 반환. 어떤 entry 에도 hit 없음 → 마지막 entry 로 Y 를 clamp 해
      *    hitTestInLineLayout 재호출 (아래 "라인 아래 clamp" 참조). entries 가 비어 클램프
-     *    대상 자체가 없으면 null — contentArea 높이가 첫 line 높이보다 작아
-     *    [computeFitRange] 가 첫 line 조차 예산을 넘겨 `(startPara, startChar)` = `(0, 0)` 을
-     *    반환한 경우가 이에 해당한다. I-P2 는 contentArea 높이 > 0 만 보장하고 "첫 line 높이 이상"은
-     *    보장하지 않으므로(마진 mm 직접 편집 + 대형 폰트 조합) 도달 가능한 경로다.
+     *    대상 자체가 없으면 null — 슬라이스에 비-EMPTY entry 가 없는 경우(정상 경로
+     *    미도달 — §3.4 강제 1줄 배치가 최소 한 줄을 놓는다. 진행 없는 line 을 내는 결함
+     *    ILineBreaker 또는 격자 발산으로 entry 전부 EMPTY 인 방어 분기)에 한정된다.
      * ```
      *
      * # 라인 아래 clamp (DOCUNOTE-256 — 적중 게이트 전역 적용, D18=B 로 게이트 자체가 확장)
@@ -3761,9 +3760,9 @@ class LayoutEngineImpl(
      *         유효 Document 에서 도달 불가, 위 H 계열 nullable query 의 null 완화 정책을
      *         그대로 따른다) 케이스는 null. 게이트 안이지만 어떤 entry 에도 hit 하지 못한
      *         경우는 마지막 entry 로 clamp 되어 non-null 반환("라인 아래 clamp" 참조) —
-     *         슬라이스가 비어 클램프 대상 자체가 없는 경우(contentArea 높이가 첫 line
-     *         높이보다 작아 [computeFitRange] 가 첫 line 조차 예산을 넘겨 `(0, 0)` 을 반환한
-     *         경우)만 예외적으로 null.
+     *         슬라이스에 비-EMPTY entry 가 없는 경우(정상 경로 미도달 — §3.4 강제 1줄
+     *         배치가 최소 한 줄을 놓는다. 진행 없는 line 을 내는 결함 ILineBreaker 또는
+     *         격자 발산으로 entry 전부 EMPTY 인 방어 분기)만 예외적으로 null.
      */
     override fun hitTestText(
         document: Document,
@@ -3837,10 +3836,9 @@ class LayoutEngineImpl(
         // visibleLines 가 비어 있는 entry(빈 paragraph — line 0 placeholder) 는 clamp 대상에서
         // 제외한다 — .first/.last 가 lines 를 갖지 않는 entry 에 대해 정의되지 않는다.
         val lastEntry = slice.entries.lastOrNull { !it.visibleLines.isEmpty() }
-            // entries 자체가 비었거나 모든 entry 가 빈 paragraph 라 clamp 대상 line 이 존재하지
-            // 않는 경우. computeFitRange 가 첫 line 조차 예산을 넘겨 (startPara, startChar) =
-            // (0, 0) 을 반환하면 이 경로에 도달한다 — I-P2 는 contentArea 높이 > 0 만
-            // 보장하므로 원리적 불가가 아니다.
+            // 슬라이스에 비-EMPTY entry 가 없는 경우(정상 경로 미도달 — §3.4 강제 1줄
+            // 배치가 최소 한 줄을 놓는다. 진행 없는 line 을 내는 결함 ILineBreaker 또는
+            // 격자 발산으로 entry 전부 EMPTY 인 방어 분기).
             ?: return null
         val lastParagraph = ownerParagraphs[lastEntry.paraIndex]
         val lastLineLayout = getOrComputeLineLayout(lastParagraph, contentWidthEmu)
@@ -3867,8 +3865,11 @@ class LayoutEngineImpl(
      *   전용)에서 음수가 될 수 있다(P93)
      * - `bottom` = `contentArea.top + max(entry.topYInContent + entry.partialHeight)`
      * - `right` = `contentArea.left + max(그 문단 [ParagraphLineLayout.maxLineWidth])` — 확정
-     *   문면("그 페이지 `line.width` 최댓값")보다 넓은 **문단 전체** 최댓값이다(P95, 정렬
-     *   안전을 위한 보수적 상계 — 근거는 [LayoutEngineImplHitTestTest] C14/T66 KDoc)
+     *   문면("그 페이지 `line.width` 최댓값")보다 넓은 **문단 전체** 최댓값이다(P95). 정렬
+     *   안전: CENTER/RIGHT 의 line 시작 X 가 문단 전체 최대 폭 기준(TextRendererImpl)이라
+     *   글리프 advance 박스가 `[left, left+maxLineWidth)` 를 넘지 않는 것은 이 값일 때만
+     *   보장된다. 편차는 문단이 페이지를 걸치고 최대 폭 line 이 다른 페이지에 있을 때만
+     *   생기며 상한은 강제 1문자에서 한 글리프 advance 차(`T66`)
      * - `left` = `contentArea.left`
      *
      * 비-EMPTY entry 가 하나도 없으면 `null` (게이트는 contentArea 만으로 판정).

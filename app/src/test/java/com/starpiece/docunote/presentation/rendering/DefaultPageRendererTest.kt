@@ -654,10 +654,11 @@ class DefaultPageRendererTest : BaseTest() {
      * T26 — wide A4 페이지에서도 DPR-CLIP-1 과 동일한 2블록 clip 순서·extent 가 유지됨을
      * 이종 폭 리터럴로 봉인한다(회귀 가드). element clip(page bounds) 은
      * [DefaultPageRenderer] 가 `page.pageSettings.pageSize.toRectEMU()` 를 직접 읽으므로
-     * (`:147` — layoutEngine 비경유) wide 치수가 별도 stub 없이 그대로 반영되고, 텍스트
-     * clip 은 [LayoutEngine.computeContentArea] 위임이라 wide 전용 stub 을 이 페이지
-     * 인스턴스에만 등록한다(`setUp` 의 `any()` 기본 stub 은 다른 케이스에 그대로 유지 —
-     * 공유 필드 오염 금지, T13 규율과 동형).
+     * (`:147` — layoutEngine 비경유) wide 치수가 별도 stub 없이 그대로 반영된다. 텍스트
+     * clip 도 page bounds(`:147` 값 재소비)이며, contentArea stub 은
+     * [LayoutEngine.computeContentArea] 위임이고 `renderTextFlow` 의 배치 입력용으로만 이
+     * 페이지 인스턴스에 등록한다(`setUp` 의 `any()` 기본 stub 은 다른 케이스에 그대로
+     * 유지 — 공유 필드 오염 금지, T13 규율과 동형).
      *
      * 리터럴(손 산출, 72dpi ÷12,700): pageBounds = (0,0,10,692,000,7,560,000) → clip
      * (0, 0, 841.8898, 595.2756) — 텍스트·element 두 블록 모두 이 값(D17=A, contentArea 는
@@ -868,7 +869,8 @@ class DefaultPageRendererTest : BaseTest() {
     /**
      * T50 — X-4′ 세로 가시성: contentArea 높이(720,000 EMU)가 강제 1줄의 총높이
      * (1,324,051 EMU ≈ 1.448em)조차 담지 못하는 A5 가로 페이지에서, 강제 배치된 그 줄이
-     * clip 밖(margin 안)으로 잘리지 않고 page bounds 까지 보인다(D17=A).
+     * clip 밖(margin 안)으로 잘리지 않고 page bounds 까지 보인다(D17=A). 1,324,051 은
+     * stub 주입 리터럴 — 실 metric(1.448em) 확정은 실기기 R-1 (F).
      *
      * 관계 단언의 한 변은 리터럴이 아니라 [textRenderer.renderParagraph] 가 실제로 받는
      * `paragraphTopPageLocal`(프로덕션 산출)을 capture 해 잡는다 — clip.bottom 리터럴과
@@ -876,10 +878,10 @@ class DefaultPageRendererTest : BaseTest() {
      * 자체도 함께 pin 해, 배치 산식(`contentArea.top + entry.topYInContent`)이 회귀해도
      * RED 가 되게 한다.
      *
-     * # pre-fix RED
+     * # 이 가드가 잡는 결함 양식
      *
-     * 현행 텍스트 clip.bottom(contentArea 기준) = 306.1417px < 353.7048px(강제 줄의 실제
-     * 하단, `(3,168,000+1,324,051)/12,700`) — 줄이 clip 밖으로 잘린다.
+     * 텍스트 clip 이 contentArea 기준이면 clip.bottom = 306.1417px < 353.7048px(강제 줄의
+     * 실제 하단, `(3,168,000+1,324,051)/12,700`)이 되어 줄이 clip 밖으로 잘린다.
      */
     @Test
     fun dpr50_forcedSingleLine_verticalOverflow_visibleWithinPageBoundsClip() {
@@ -910,12 +912,9 @@ class DefaultPageRendererTest : BaseTest() {
         // (a) clip extent — 텍스트 블록도 page bounds (D17=A).
         assertThat(log.clipRects).hasSize(2)
         val textClip = log.clipRects[0]
-        assertThat(textClip.left).isWithin(0.01f).of(0f)
-        assertThat(textClip.top).isWithin(0.01f).of(0f)
-        assertThat(textClip.right).isWithin(0.01f).of(595.2756f)
-        assertThat(textClip.bottom).isWithin(0.01f).of(419.5276f)
 
-        // (b) 관계 — 강제 줄의 실제 배치(프로덕션 캡처) 하단이 clip 안에 든다.
+        // (b) 관계 — 강제 줄의 실제 배치(프로덕션 캡처) 하단이 clip 안에 든다. 리터럴
+        // 단언보다 먼저 확인해 Truth fail-fast 로 가려지지 않게 한다.
         val topSlots = mutableListOf<PointEMU>()
         verify(exactly = 1) {
             textRenderer.renderParagraph(
@@ -931,22 +930,29 @@ class DefaultPageRendererTest : BaseTest() {
         assertThat(topSlots[0].y).isEqualTo(3_168_000L)
         val forcedLineBottomPx = (topSlots[0].y + 1_324_051L) / 12_700f
         assertThat(forcedLineBottomPx).isAtMost(textClip.bottom)
+
+        // (a 계속) clip 리터럴.
+        assertThat(textClip.left).isWithin(0.01f).of(0f)
+        assertThat(textClip.top).isWithin(0.01f).of(0f)
+        assertThat(textClip.right).isWithin(0.01f).of(595.2756f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(419.5276f)
     }
 
     /**
      * T51 — 가로 가시성: `contentWidthEmu`(720,000 EMU)보다 넓은 강제 1문자 line(width
      * 841,248 EMU — 72pt 한글 1자 폭 리터럴)이 clip 밖(margin 안)으로 잘리지 않고 page
-     * bounds 까지 보인다(D17=A).
+     * bounds 까지 보인다(D17=A). 841,248 은 stub 주입 리터럴 — 실 metric 확정은 실기기
+     * R-1 (F).
      *
      * [stubLineLayoutWithWidth] 로 줄의 `width` 를 직접 지정한다 — [stubLineLayout] 은
      * `width = 0L` 로 고정되어 가로 가시성을 표현할 수 없다(R64). 관계 단언은 T50 과
      * 동형으로 `paragraphTopPageLocal.x`(프로덕션 캡처) + line width 를 clip.right 와
      * 비교한다.
      *
-     * # pre-fix RED
+     * # 이 가드가 잡는 결함 양식
      *
-     * 현행 텍스트 clip.right(contentArea 기준) = 214.1732px < 223.7203px(강제 줄의 실제
-     * 우단, `(2,000,000+841,248)/12,700`) — 줄이 clip 밖으로 잘린다.
+     * 텍스트 clip 이 contentArea 기준이면 clip.right = 214.1732px < 223.7203px(강제 줄의
+     * 실제 우단, `(2,000,000+841,248)/12,700`)이 되어 줄이 clip 밖으로 잘린다.
      */
     @Test
     fun dpr51_forcedSingleCharacter_horizontalOverflow_visibleWithinPageBoundsClip() {
@@ -977,12 +983,9 @@ class DefaultPageRendererTest : BaseTest() {
         // (a) clip extent — 텍스트 블록도 page bounds (D17=A).
         assertThat(log.clipRects).hasSize(2)
         val textClip = log.clipRects[0]
-        assertThat(textClip.left).isWithin(0.01f).of(0f)
-        assertThat(textClip.top).isWithin(0.01f).of(0f)
-        assertThat(textClip.right).isWithin(0.01f).of(283.4646f)
-        assertThat(textClip.bottom).isWithin(0.01f).of(283.4646f)
 
         // (b) 관계 — 강제 1문자 line 의 실제 배치(프로덕션 캡처) 우단이 clip 안에 든다.
+        // 리터럴 단언보다 먼저 확인해 Truth fail-fast 로 가려지지 않게 한다.
         val topSlots = mutableListOf<PointEMU>()
         verify(exactly = 1) {
             textRenderer.renderParagraph(
@@ -998,6 +1001,12 @@ class DefaultPageRendererTest : BaseTest() {
         assertThat(topSlots[0].x).isEqualTo(2_000_000L)
         val forcedLineRightPx = (topSlots[0].x + 841_248L) / 12_700f
         assertThat(forcedLineRightPx).isAtMost(textClip.right)
+
+        // (a 계속) clip 리터럴.
+        assertThat(textClip.left).isWithin(0.01f).of(0f)
+        assertThat(textClip.top).isWithin(0.01f).of(0f)
+        assertThat(textClip.right).isWithin(0.01f).of(283.4646f)
+        assertThat(textClip.bottom).isWithin(0.01f).of(283.4646f)
     }
 
     /**

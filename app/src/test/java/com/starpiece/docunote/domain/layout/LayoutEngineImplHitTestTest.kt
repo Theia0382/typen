@@ -60,13 +60,13 @@ import org.junit.Test
  * | C9 | hitTestText — Page 미발견 (잘못된 PageId) → null | Pre-condition 위반 |
  * | C10 | hitTestText — EphemeralPage orphan (부모 검색 실패) → null | findParentPermanentPage null |
  * | C11 | hitTestOverlay — 단일 element bounds.contains 검사 정합 | 단순 hit 검증 |
- * | C12 | 적중 게이트 세로 확장 — contentArea 밖(강제 1줄이 넘친 세로 여백)이 텍스트 extent
+ * | C16 | 적중 게이트 세로 확장 — contentArea 밖(강제 1줄이 넘친 세로 여백)이 텍스트 extent
  *       안이면 non-null(D18=B) | `contentArea ∪ (extent ∩ pageBounds)` y 성분 |
- * | C13 | 적중 게이트 가로 확장 — contentArea 밖(강제 1문자가 넘친 가로 여백)이 텍스트 extent
+ * | C17 | 적중 게이트 가로 확장 — contentArea 밖(강제 1문자가 넘친 가로 여백)이 텍스트 extent
  *       안이면 non-null, page 밖이면 null | 동상 x 성분 + `∩ pageBounds` |
- * | C14 | x 성분 = 가시 line 최댓값이 아니라 **문단 전체** `maxLineWidth`(P95) | 폭 가변 mock
+ * | C18 | x 성분 = 가시 line 최댓값이 아니라 **문단 전체** `maxLineWidth`(P95) | 폭 가변 mock
  *       (`MockVaryingLineWidthBreaker`) 반증 |
- * | C15 | y 성분 top = `contentArea.top + min(topYInContent)`(P93, F10 음수 `spaceBefore`) |
+ * | C19 | y 성분 top = `contentArea.top + min(topYInContent)`(P93, F10 음수 `spaceBefore`) |
  *       `contentArea.top` 만 쓰면 null 이 될 지점에서 non-null 반증 |
  *
  * # Domain Layer 순수성
@@ -367,7 +367,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // C5 — contentArea 밖 hit (margins 안) → null
+    // C5 — 텍스트 extent 밖 여백 → null(두 지점은 contentArea 밖이자 extent(폭 5,000) 밖)
     // =============================================================
 
     @Test
@@ -388,19 +388,21 @@ class LayoutEngineImplHitTestTest {
             metadata = null
         )
 
-        // hit position: top margin 안 (Y = 500,000 < margins.top = 1,000,000) → contentArea 밖.
+        // hit position: top margin 안 (Y = 500,000 < margins.top = 1,000,000) →
+        // contentArea 밖이자 텍스트 extent(폭 5,000) 밖 → null.
         val hitPointInTopMargin = PointEMU(x = 2_000_000, y = 500_000)
         val resultInTopMargin = engine.hitTestText(document, page.id, hitPointInTopMargin)
         assertThat(resultInTopMargin).isNull()
 
-        // hit position: left margin 안 (X = 500,000 < margins.left = 1,000,000) → contentArea 밖.
+        // hit position: left margin 안 (X = 500,000 < margins.left = 1,000,000) →
+        // contentArea 밖이자 텍스트 extent(폭 5,000) 밖 → null.
         val hitPointInLeftMargin = PointEMU(x = 500_000, y = 2_000_000)
         val resultInLeftMargin = engine.hitTestText(document, page.id, hitPointInLeftMargin)
         assertThat(resultInLeftMargin).isNull()
     }
 
     // =============================================================
-    // C12 — 적중 게이트 세로 확장 (D18=B, T53)
+    // C16 — 적중 게이트 세로 확장 (D18=B, T53)
     // =============================================================
 
     /**
@@ -446,7 +448,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // C13 — 적중 게이트 가로 확장 (D18=B, T54)
+    // C17 — 적중 게이트 가로 확장 (D18=B, T54)
     // =============================================================
 
     /**
@@ -491,7 +493,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // C14 — x 성분은 문단 전체 maxLineWidth (P95 반증, T66)
+    // C18 — x 성분은 문단 전체 maxLineWidth (P95 반증, T66)
     // =============================================================
 
     /**
@@ -503,7 +505,7 @@ class LayoutEngineImplHitTestTest {
      * non-null, 가시 line 최댓값 구현이면 null — 두 분기를 가르는 유일한 지점이다.
      *
      * [MockVaryingLineWidthBreaker] — 기존 `MockMultiLineBreaker`(전 line 동일 폭)로는 이
-     * 판별 구성을 표현할 수 없어 신설한 테스트 전용 mock (R64/T66, 프로덕션 신설 심볼 0).
+     * 판별 구성을 표현할 수 없어 신설한 테스트 전용 mock (T66 전용 — 프로덕션 신설 심볼 0).
      *
      * # pre-fix RED (판별 지점) / 대조 GREEN (문단 전체 maxLineWidth 자체도 넘는 지점은 여전히 null)
      */
@@ -539,7 +541,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // C15 — y 성분 top = contentArea.top + min(topYInContent) (P93 반증, T67)
+    // C19 — y 성분 top = contentArea.top + min(topYInContent) (P93 반증, T67)
     // =============================================================
 
     /**
