@@ -32,21 +32,13 @@ import org.robolectric.annotation.Config
  * [LayoutTab] 표시 축(D19 mm 접미사 제거·D21 앵커 단축+치수 부제·D20 프리셋 적용값 사전 고지)
  * 실 노드 가드 — T58(D19)·T59(D21·D20).
  *
- * 태그 리터럴은 이 파일 신설 시점에 `LayoutTabTestTags` 에 존재하지 않는 상수(고지 접두 2종)를
- * 직접 문자열로 기입한다 — Stage 40 이 그 상수를 신설하면 이 파일의 리터럴을 상수 참조로
- * 전환한다(태그 값 자체는 바뀌지 않는다).
+ * 고지 줄 testTag 접두 2종([LayoutTabTestTags.PAGE_SIZE_ITEM_NOTICE_PREFIX]·
+ * [LayoutTabTestTags.MARGIN_PRESET_ITEM_NOTICE_PREFIX])은 Stage 40 이 신설한 프로덕션 상수를
+ * 그대로 참조한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
 class LayoutTabDisplayNodeGuardTest : BaseTest() {
-
-    companion object {
-        /** Stage 40 신설 예정 — 용지 크기 드롭다운 항목의 고지 줄 testTag 접두(리터럴 직기입). */
-        private const val PAGE_SIZE_ITEM_NOTICE_PREFIX = "layout_tab_page_size_item_notice_"
-
-        /** Stage 40 신설 예정 — 여백 프리셋 드롭다운 항목의 고지 줄 testTag 접두(리터럴 직기입). */
-        private const val MARGIN_PRESET_ITEM_NOTICE_PREFIX = "layout_tab_margin_preset_item_notice_"
-    }
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -171,18 +163,18 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
         hostLayoutTab(squareLoadedPageSettings)
         openPageSizeMenu()
 
-        noticeNode(PAGE_SIZE_ITEM_NOTICE_PREFIX + "A4").assertExists(
+        noticeNode(LayoutTabTestTags.PAGE_SIZE_ITEM_NOTICE_PREFIX + "A4").assertExists(
             "D20 host 의 A4 고지 태그가 없다 — D20(프리셋 적용값 사전 고지) 미구현"
         )
         assertWithMessage("A4 고지 문면이 단일 축(좌우 95) 형태가 아니다")
-            .that(noticeText(PAGE_SIZE_ITEM_NOTICE_PREFIX + "A4"))
+            .that(noticeText(LayoutTabTestTags.PAGE_SIZE_ITEM_NOTICE_PREFIX + "A4"))
             .isEqualTo("이 용지에선 좌우 95mm")
 
-        noticeNode(PAGE_SIZE_ITEM_NOTICE_PREFIX + "A5").assertExists(
+        noticeNode(LayoutTabTestTags.PAGE_SIZE_ITEM_NOTICE_PREFIX + "A5").assertExists(
             "D20 host 의 A5 고지 태그가 없다 — D20(프리셋 적용값 사전 고지) 미구현"
         )
         assertWithMessage("A5 고지 문면이 두 축 상이(상하 95·좌우 64) 형태가 아니다")
-            .that(noticeText(PAGE_SIZE_ITEM_NOTICE_PREFIX + "A5"))
+            .that(noticeText(LayoutTabTestTags.PAGE_SIZE_ITEM_NOTICE_PREFIX + "A5"))
             .isEqualTo("이 용지에선 상하 95·좌우 64mm")
     }
 
@@ -192,12 +184,12 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
 
         openPageSizeMenu()
         listOf("A4", "A5", "B5", "Letter", "Legal").forEach { name ->
-            noticeNode(PAGE_SIZE_ITEM_NOTICE_PREFIX + name).assertDoesNotExist()
+            noticeNode(LayoutTabTestTags.PAGE_SIZE_ITEM_NOTICE_PREFIX + name).assertDoesNotExist()
         }
 
         openMarginMenu()
         listOf("NORMAL", "NARROW", "WIDE").forEach { name ->
-            noticeNode(MARGIN_PRESET_ITEM_NOTICE_PREFIX + name).assertDoesNotExist()
+            noticeNode(LayoutTabTestTags.MARGIN_PRESET_ITEM_NOTICE_PREFIX + name).assertDoesNotExist()
         }
     }
 
@@ -216,13 +208,13 @@ class LayoutTabDisplayNodeGuardTest : BaseTest() {
         hostLayoutTab(tinyLoadedPageSettings)
         openMarginMenu()
 
-        noticeNode(MARGIN_PRESET_ITEM_NOTICE_PREFIX + "NORMAL").assertExists(
+        noticeNode(LayoutTabTestTags.MARGIN_PRESET_ITEM_NOTICE_PREFIX + "NORMAL").assertExists(
             "D15 host 의 NORMAL 고지 태그가 없다 — D20(프리셋 적용값 사전 고지) 미구현"
         )
         assertWithMessage("NORMAL 고지 문면이 두 축 동일(상하·좌우 30) 형태가 아니다")
-            .that(noticeText(MARGIN_PRESET_ITEM_NOTICE_PREFIX + "NORMAL"))
+            .that(noticeText(LayoutTabTestTags.MARGIN_PRESET_ITEM_NOTICE_PREFIX + "NORMAL"))
             .isEqualTo("이 용지에선 상하·좌우 30mm")
 
-        noticeNode(MARGIN_PRESET_ITEM_NOTICE_PREFIX + "NARROW").assertDoesNotExist()
+        noticeNode(LayoutTabTestTags.MARGIN_PRESET_ITEM_NOTICE_PREFIX + "NARROW").assertDoesNotExist()
     }
 }

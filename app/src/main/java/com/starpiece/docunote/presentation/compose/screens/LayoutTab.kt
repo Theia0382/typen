@@ -46,6 +46,7 @@ import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * LAYOUT 탭 컨텐츠 (용지 크기·폭·높이 / 방향 / 여백).
@@ -136,7 +137,7 @@ fun LayoutTab(
     ) {
         // ===== Section 1: 용지 크기 =====
         Text(
-            text = "용지 크기",
+            text = "용지 크기 (mm)",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -150,6 +151,7 @@ fun LayoutTab(
             else detectedPagePreset
         PageSizeDropdown(
             currentPreset = effectivePagePreset,
+            currentPageSettings = currentPageSettings,
             onPresetSelected = { preset ->
                 // 상태 갱신(모든 선택 공통)과 값 적용 dispatch 를 분리한다 — 여백 :190-198 과
                 // 동형. CUSTOM 은 값 공간에 대응점이 없어 dispatch 경로에 진입하지 않는다.
@@ -231,7 +233,7 @@ fun LayoutTab(
 
         // ===== Section 3: 여백 프리셋 =====
         Text(
-            text = "여백",
+            text = "여백 (mm)",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -245,6 +247,7 @@ fun LayoutTab(
             else detectedMarginPreset
         MarginPresetDropdown(
             currentPreset = effectiveMarginPreset,
+            currentPageSettings = currentPageSettings,
             onPresetSelected = { preset ->
                 // 상태 갱신(모든 선택 공통)과 값 적용 dispatch 를 분리한다. CUSTOM 은 값
                 // 공간에 대응점이 없어 dispatch 경로에 진입하지 않는다 — 상태 갱신만으로
@@ -350,6 +353,15 @@ internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings 
 }
 
 /**
+ * 용지 드롭다운 항목의 치수 부제(D21=A) — `"210 x 297 mm"` 형태. 카탈로그 치수
+ * ([PageSizePreset.widthMM]/[PageSizePreset.heightMM])의 원천은 하나이며, 필드 값 전용
+ * [formatMm](소수 1자리)과는 반올림 정수 표기라는 용도가 다르다. [PageSizePreset.CUSTOM]
+ * 은 호출부(드롭다운 항목)가 부제 자체를 그리지 않으므로 여기서 별도 분기하지 않는다.
+ */
+internal fun PageSizePreset.dimensionLabel(): String =
+    "${widthMM.roundToInt()} x ${heightMM.roundToInt()} mm"
+
+/**
  * [PageSettings] 에 [MarginPreset] 적용 — 새 [PageMargins] 로 copy.
  *
  * [MarginPreset.CUSTOM] 은 값 공간에 대응점이 없어 항등 반환한다(현재 margins 보존, UI 가
@@ -367,13 +379,7 @@ internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings 
  */
 internal fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings {
     if (preset == MarginPreset.CUSTOM) return this
-    val newMargins = PageMargins(
-        left = preset.leftEMU.toLong(),
-        top = preset.topEMU.toLong(),
-        right = preset.rightEMU.toLong(),
-        bottom = preset.bottomEMU.toLong()
-    )
-    return copy(margins = newMargins.clampedTo(pageSize))
+    return copy(margins = preset.toPageMargins().clampedTo(pageSize))
 }
 
 /**
@@ -385,12 +391,64 @@ internal fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings 
 internal fun PageSettings.withContentFloor(): PageSettings =
     copy(margins = margins.clampedTo(pageSize, minContentEmu = MIN_CONTENT_EXTENT_EMU))
 
+/** [MarginPreset] 4면을 [PageMargins] 로 조립 — [applyMarginPreset] 과 예고 술어가 공유한다. */
+private fun MarginPreset.toPageMargins(): PageMargins = PageMargins(
+    left = leftEMU.toLong(),
+    top = topEMU.toLong(),
+    right = rightEMU.toLong(),
+    bottom = bottomEMU.toLong()
+)
+
+/**
+ * 용지 프리셋 [preset] 을 지금 적용하면 발행될 여백 — 실제로 현재 여백과 달라질 때만
+ * 값을 반환한다(D20=B). [applyPagePreset]·[withContentFloor] 의 합성이며 새 산식을
+ * 도입하지 않는다 — 드롭다운 항목 클릭이 발행하는 값과 정확히 같은 호출이다(§2.5(3)).
+ *
+ * [PageSizePreset.CUSTOM] 은 값 공간에 대응점이 없어 항상 `null`이다.
+ */
+internal fun PageSettings.pagePresetMarginPreview(preset: PageSizePreset): PageMargins? =
+    if (preset == PageSizePreset.CUSTOM) null
+    else applyPagePreset(preset).withContentFloor().margins.takeIf { it != margins }
+
+/**
+ * 여백 프리셋 [preset] 을 지금 적용하면 발행될 여백 — 카탈로그 4면과 실제로 달라질 때만
+ * 값을 반환한다(D20=B). [applyMarginPreset]·[withContentFloor] 의 합성이며 새 산식을
+ * 도입하지 않는다.
+ *
+ * [MarginPreset.CUSTOM] 은 값 공간에 대응점이 없어 항상 `null`이다.
+ */
+internal fun PageSettings.marginPresetPreview(preset: MarginPreset): PageMargins? =
+    if (preset == MarginPreset.CUSTOM) null
+    else applyMarginPreset(preset).withContentFloor().margins.takeIf { it != preset.toPageMargins() }
+
+/**
+ * [before] → [after] 로 접힐 때의 사전 고지 문면 — 접힌 축만 말한다(상하 → 좌우 순).
+ * 어느 축도 바뀌지 않으면 `null`.
+ */
+internal fun presetClampNotice(before: PageMargins, after: PageMargins): String? {
+    val verticalChanged = before.top != after.top || before.bottom != after.bottom
+    val horizontalChanged = before.left != after.left || before.right != after.right
+    if (!verticalChanged && !horizontalChanged) return null
+
+    val verticalMm = formatMm(emuToMm(after.top))
+    val horizontalMm = formatMm(emuToMm(after.left))
+    return when {
+        verticalChanged && horizontalChanged && verticalMm == horizontalMm ->
+            "이 용지에선 상하·좌우 ${verticalMm}mm"
+        verticalChanged && horizontalChanged ->
+            "이 용지에선 상하 $verticalMm·좌우 ${horizontalMm}mm"
+        verticalChanged -> "이 용지에선 상하 ${verticalMm}mm"
+        else -> "이 용지에선 좌우 ${horizontalMm}mm"
+    }
+}
+
 // ===== 하위 Composable =====
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PageSizeDropdown(
     currentPreset: PageSizePreset,
+    currentPageSettings: PageSettings,
     onPresetSelected: (PageSizePreset) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -428,12 +486,37 @@ private fun PageSizeDropdown(
             // 상태" 절에 있다. 두 드롭다운 모두 상태 갱신은 모든 선택에서, 값 dispatch 는
             // 비-CUSTOM 에서만 발생한다.
             PageSizePreset.entries.forEach { preset ->
+                // 항목 3번째 줄(고지) — 이 프리셋을 지금 고르면 여백이 예고와 달라질 때만
+                // 표출한다(D20=B). 예고값은 실 클릭이 dispatch 하는 값과 같은 합성이다
+                // (§2.5(3)) — 별도 산식이 아니다.
+                val notice = currentPageSettings.pagePresetMarginPreview(preset)?.let { after ->
+                    presetClampNotice(currentPageSettings.margins, after)
+                }
                 DropdownMenuItem(
                     text = {
-                        Text(
-                            text = preset.displayName,
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                        Column {
+                            Text(
+                                text = preset.displayName,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            if (preset != PageSizePreset.CUSTOM) {
+                                Text(
+                                    text = preset.dimensionLabel(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (notice != null) {
+                                Text(
+                                    text = notice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag(
+                                        LayoutTabTestTags.PAGE_SIZE_ITEM_NOTICE_PREFIX + preset.name
+                                    )
+                                )
+                            }
+                        }
                     },
                     onClick = {
                         onPresetSelected(preset)
@@ -451,6 +534,7 @@ private fun PageSizeDropdown(
 @Composable
 private fun MarginPresetDropdown(
     currentPreset: MarginPreset,
+    currentPageSettings: PageSettings,
     onPresetSelected: (MarginPreset) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -481,6 +565,12 @@ private fun MarginPresetDropdown(
             onDismissRequest = { expanded = false }
         ) {
             MarginPreset.entries.forEach { preset ->
+                // 항목 3번째 줄(고지) — 이 프리셋을 지금 고르면 실제 적용값이 카탈로그
+                // 라벨(descriptionMM)과 달라질 때만 표출한다(D20=B, 예: 협소 용지에서 로드된
+                // 문서). 예고값은 실 클릭이 dispatch 하는 값과 같은 합성이다(§2.5(3)).
+                val notice = currentPageSettings.marginPresetPreview(preset)?.let { after ->
+                    presetClampNotice(preset.toPageMargins(), after)
+                }
                 DropdownMenuItem(
                     text = {
                         Column {
@@ -493,6 +583,16 @@ private fun MarginPresetDropdown(
                                     text = preset.descriptionMM,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (notice != null) {
+                                Text(
+                                    text = notice,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag(
+                                        LayoutTabTestTags.MARGIN_PRESET_ITEM_NOTICE_PREFIX + preset.name
+                                    )
                                 )
                             }
                         }
@@ -774,6 +874,9 @@ private fun PageSizeInputFields(
  * IME 세션 전환)에 위임한다. **이 형태는 mm 필드의 blur 단독 commit 이라는 단일 진실
  * 공급원에 종속된 결선이므로, `onDone` 에서 commit 을 직접 호출하는 다른 필드의 결선을 이
  * 컴포저블의 선례로 삼지 않는다.**
+ *
+ * 단위는 섹션 라벨이 표기한다(`"용지 크기 (mm)"`·`"여백 (mm)"`, D19) — 필드 자체는 단위를
+ * 갖지 않는다.
  */
 @Composable
 private fun MmTextField(
@@ -794,7 +897,6 @@ private fun MmTextField(
             }
         },
         label = { Text(label) },
-        suffix = { Text("mm") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -991,6 +1093,22 @@ object LayoutTabTestTags {
      * CUSTOM 항목 클릭 단언에 쓰인다.
      */
     const val MARGIN_PRESET_ITEM_PREFIX: String = "layout_tab_margin_preset_item_"
+
+    /**
+     * 용지 크기 드롭다운 항목의 적용값 사전 고지 줄 접두(D20=B) — 실 태그는
+     * `"$PAGE_SIZE_ITEM_NOTICE_PREFIX${preset.name}"`. 이 프리셋을 지금 고르면 여백이
+     * 예고와 달라질 때만 렌더되므로(조건부), 부재 단언에도 쓰인다. 고지 문면이 프리셋
+     * 간 동일할 수 있어(예: 두 프리셋 모두 "상하·좌우 30mm") 텍스트 단독 식별은 불안정하다
+     * — 본 태그가 유일 식별 수단이다.
+     */
+    const val PAGE_SIZE_ITEM_NOTICE_PREFIX: String = "layout_tab_page_size_item_notice_"
+
+    /**
+     * 여백 프리셋 드롭다운 항목의 적용값 사전 고지 줄 접두(D20=B) — 실 태그는
+     * `"$MARGIN_PRESET_ITEM_NOTICE_PREFIX${preset.name}"`. [PAGE_SIZE_ITEM_NOTICE_PREFIX]
+     * 와 동형이며 식별 근거도 같다.
+     */
+    const val MARGIN_PRESET_ITEM_NOTICE_PREFIX: String = "layout_tab_margin_preset_item_notice_"
 
     /**
      * 방향 세그먼트 "세로" — 파생 CUSTOM(비프리셋 치수) 상태에서는 렌더되지 않는다(부재

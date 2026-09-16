@@ -52,7 +52,7 @@ package com.starpiece.docunote.domain.layout.model
  * 주의: EMU 값은 .docx 표준의 Twip 단위(1/20 point)와 다릅니다.
  * .docx 직렬화 시 Twip 변환이 필요합니다 (1 Twip = 635 EMU).
  *
- * @property displayName 사용자에게 표시할 이름 (한국어/영어 혼용)
+ * @property displayName 앵커·항목 이름 — 치수는 `widthMM`/`heightMM` 에서 UI 가 포맷한다
  * @property widthEMU 카탈로그 치수 — 짧은 변 (EMU). 실효 페이지 치수는
  *   [com.starpiece.docunote.domain.document.model.PageSize] 가 보유한다.
  * @property heightEMU 카탈로그 치수 — 긴 변 (EMU). 실효 페이지 치수는
@@ -75,14 +75,14 @@ enum class PageSizePreset(
      *
      * - 산출: 210 mm × 36,000 EMU/mm = 7,560,000 EMU / 297 mm × 36,000 EMU/mm = 10,692,000 EMU
      */
-    A4("A4 (210 x 297 mm)", 7_560_000, 10_692_000, 210f, 297f),
+    A4("A4", 7_560_000, 10_692_000, 210f, 297f),
 
     /**
      * A5 (148 × 210 mm) — ISO 216, A4 의 절반 (halving rule: A5.heightEMU == A4.widthEMU)
      *
      * - 산출: 148 mm × 36,000 EMU/mm = 5,328,000 EMU / 210 mm × 36,000 EMU/mm = 7,560,000 EMU
      */
-    A5("A5 (148 x 210 mm)", 5_328_000, 7_560_000, 148f, 210f),
+    A5("A5", 5_328_000, 7_560_000, 148f, 210f),
 
     /**
      * B5 (176 × 250 mm) — ISO 216 B 시리즈
@@ -90,7 +90,7 @@ enum class PageSizePreset(
      * - 산출: 176 mm × 36,000 EMU/mm = 6,336,000 EMU / 250 mm × 36,000 EMU/mm = 9,000,000 EMU
      * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
-    B5("B5 (176 x 250 mm)", 6_336_000, 9_000_000, 176f, 250f),
+    B5("B5", 6_336_000, 9_000_000, 176f, 250f),
 
     /**
      * US Letter (8.5 × 11 inch = 215.9 × 279.4 mm) — ANSI A 북미 표준
@@ -98,7 +98,7 @@ enum class PageSizePreset(
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 11 inch × 914,400 EMU/inch = 10,058,400 EMU
      * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
-    LETTER("Letter (216 x 279 mm)", 7_772_400, 10_058_400, 215.9f, 279.4f),
+    LETTER("Letter", 7_772_400, 10_058_400, 215.9f, 279.4f),
 
     /**
      * US Legal (8.5 × 14 inch = 215.9 × 355.6 mm) — 북미 법률 문서 표준
@@ -106,7 +106,7 @@ enum class PageSizePreset(
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 14 inch × 914,400 EMU/inch = 12,801,600 EMU
      * - 호환성: 이 EMU 와 다른 값을 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
-    LEGAL("Legal (216 x 356 mm)", 7_772_400, 12_801_600, 215.9f, 355.6f),
+    LEGAL("Legal", 7_772_400, 12_801_600, 215.9f, 355.6f),
 
     /** 사용자 정의 - widthEMU/heightEMU는 사용하지 않음 (0으로 설정) */
     CUSTOM("사용자 정의", 0, 0, 0f, 0f);
