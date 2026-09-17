@@ -1685,6 +1685,8 @@ fun EditorCanvas(
     pageJumpRequest: PageId? = null,           // 하향 — 페이지 전환 단발 요청 (null = 요청 없음, §16.3)
     onPageJumpHandled: () -> Unit = {},        // 상향 — 요청 소비 통지
     onCurrentPageChanged: (PageId) -> Unit = {}, // 상향 — 파생 currentPage 변화 통지 (§16.2)
+    imeSessionActive: Boolean = true,          // 하향 — IME 세션 활성 축, caret 게이트 입력 ([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8)
+    onTapOutsidePage: () -> Unit = {},         // 상향 — 페이지 사각형 밖 tap 통지 ([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8·§24.5)
 ) {
     // TransformState 는 Composable 이 보유하는 UI-only state (State Hoisting, §12.1).
     var transform by remember { mutableStateOf(TransformState.IDENTITY) }
@@ -1707,6 +1709,8 @@ fun EditorCanvas(
 ```
 
 **Inbound 파라미터 3종** (`pageJumpRequest` / `onPageJumpHandled` / `onCurrentPageChanged`): 사이드바 등 외부 컴포넌트가 페이지 전환을 요청하고 EditorCanvas 내부 파생값을 통지받는 계약이며, 전부 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제). `pageJumpRequest` 가 non-null 이면 대상 `PageId` 로의 단발 점프 요청이며, EditorCanvas 는 요청을 소비한 직후 `onPageJumpHandled` 로 통지합니다 — clear (요청 state 를 다시 null 로 되돌리는 일) 는 요청측의 책임입니다. `onCurrentPageChanged` 는 뷰포트 세로 중앙점을 포함하는 page (§16.2) 가 바뀔 때만 발화합니다. 이 채널을 통해서도 transform 소유는 불변입니다 — 점프는 EditorCanvas 가 보유한 `TransformState` 를 직접 갱신할 뿐, 외부가 transform 을 대신 보유하지 않습니다. 채널 프로토콜·JUMP-Y 산식·currentPage 파생 정의의 상세 계약은 §16 이 규정합니다.
+
+**Inbound 파라미터 2종** (`imeSessionActive` / `onTapOutsidePage`): IME 세션 활성 축의 결선이며 둘 다 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제, 기본값은 세션 축을 갖지 않는 단독 호스팅에서 오늘과 동일한 caret 표시를 보존). `imeSessionActive` 는 caret 게이트의 입력입니다 — false 면 caret 을 그리는 Layer 가 미마운트되고, 선택 하이라이트는 이 축과 무관하게 그대로 렌더됩니다. `onTapOutsidePage` 는 페이지 사각형 밖(문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) tap 을 상향 통지하는 콜백으로, 커서를 옮기지 않으므로 §20 커서 추종 스크롤의 대상이 아닙니다. 소유·계약 상세는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8 이 규정합니다.
 
 **레이어 분리의 효과**:
 
@@ -1993,7 +1997,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 
 **모드 한정과 비대칭**: 발화는 `InputMode.TextInput` 에 한정합니다 — caret 이 그려지지 않는 손글씨·도형 모드에서 뷰포트가 움직이면 사용자에게 인과가 없는 이동이고 진행 중 stroke 를 망칩니다. 반면 **caret 해상 자체는 모드와 무관하게 상시** 수행됩니다. 이 비대칭은 의도된 것입니다 — 해상을 모드로 가르면 키가 모드에 따라 `null` ↔ non-null 로 오가며 **모드 복귀 프레임 자체가 발화**하게 되어 "모드 전환은 발화 계기가 아니다" 가 깨집니다. 모드 한정의 대가(비-`InputMode.TextInput` 모드에서 커서가 화면 밖에 남는 것)는 복귀 후 첫 타건이 정정합니다.
 
-**비발화 목록** (키가 변하지 않아 평가 자체가 없음): pan / zoom, 사이드바 페이지 점프, 커서를 옮기지 않는 페이지 네비게이션, 손글씨·도형·이미지 편집.
+**비발화 목록** (키가 변하지 않아 평가 자체가 없음): pan / zoom, 사이드바 페이지 점프, 커서를 옮기지 않는 페이지 네비게이션, 손글씨·도형·이미지 편집. IME 세션 **전이**([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8)는 caret rect 를 바꾸지 않으므로 키가 변하지 않아 비발화입니다. 세션 **비활성 중** caret 이동(Undo·Redo)은 발화합니다 — 세션은 추종 억제 조건이 아닙니다(caret 이 그려지지 않는 것은 렌더 게이트일 뿐, 추종 평가와는 별개입니다).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 

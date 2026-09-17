@@ -124,7 +124,7 @@ Editor 는 IME (Input Method Editor) 와 직접 통신하지 않습니다. IME �
 
 #### 2.3.1 invisible BasicTextField (IME 활성화 anchor) [목표 설계]
 
-`EditorScreen` 에 배치된 `BasicTextField` (`Modifier.size(1.dp).alpha(0f)`) 가 IME 의 `InputConnection` 생성 대상입니다. 화면에 표시되지 않으나 1 dp measurable bounds 가 Compose IME 활성화 정합을 보장합니다. 사용자 tap 시 `imeFocusRequester.requestFocus()` + `keyboardController?.show()` 를 호출하여 IME 를 활성화합니다.
+`EditorScreen` 에 배치된 `BasicTextField` (`Modifier.size(1.dp).alpha(0f)`) 가 IME 의 `InputConnection` 생성 대상입니다. 화면에 표시되지 않으나 1 dp measurable bounds 가 Compose IME 활성화 정합을 보장합니다. 사용자 tap 시 IME 세션 활성화 → `imeFocusRequester.requestFocus()` → `keyboardController?.show()` 순서로 호출하여 IME 를 활성화합니다 — 세션 활성 축(§18.8)이 `readOnly` 를 거쳐 IME 세션 자체를 여는 전제이므로 focus 요청·show 보다 먼저 선다.
 
 ```
 [IME] ─── InputConnection ──→ [invisible BasicTextField]
@@ -1650,7 +1650,7 @@ if (!editableFieldFocused &&
 
 ### 9.4 하드웨어 키보드 [목표 설계]
 
-하드웨어 키보드 (블루투스 키보드 / 키보드 커버) 의 키 이벤트는 `EditorScreen` 의 `onPreviewKeyEvent` modifier 에서 처리됩니다. `onPreviewKeyEvent` 는 Compose 의 **ancestor-first** preview pass (root 에서 focused node 로 터널링) 로 `BasicTextField` 보다 먼저 이벤트를 수신합니다 — focus 보유 여부와 무관하게 항상 조상이 먼저 받으므로, 이 절의 표는 편집형 필드가 focus 를 쥐지 않은 (문서 편집) 상태를 전제로 합니다. 편집형 필드가 focus 를 쥔 상태의 처리는 §18.4 (focus-aware 키 pass-through) 가 규정합니다.
+하드웨어 키보드 (블루투스 키보드 / 키보드 커버) 의 키 이벤트는 `EditorScreen` 의 `onPreviewKeyEvent` modifier 에서 처리됩니다. `onPreviewKeyEvent` 는 Compose 의 **ancestor-first** preview pass (root 에서 focused node 로 터널링) 로 `BasicTextField` 보다 먼저 이벤트를 수신합니다 — focus 를 쥔 자손이 있는 한 조상이 먼저 받으므로, 이 절의 표는 편집형 필드가 focus 를 쥐지 않은 (문서 편집) 상태를 전제로 합니다. 편집형 필드가 focus 를 쥔 상태의 처리는 §18.4 (focus-aware 키 pass-through) 가 규정합니다.
 
 | 키 | 처리 |
 |----|------|
@@ -1681,11 +1681,12 @@ if (!editableFieldFocused &&
 사용자가 문서 영역을 Touch tap 하면 (`EditorInputLayer` 의 `runTapPath` → `dispatchTapAtContentPixel`) `EditorCommand.MoveCursor` dispatch 직후 `onTapDispatched` callback 이 호출됩니다.
 
 callback 본문 (`EditorScreen` 의 state hoist 영역):
+0. IME 세션 활성화(§18.8) — `readOnly` 를 거쳐 IME 세션을 여는 전제이므로 아래 두 호출보다 먼저 선다.
 1. `imeFocusRequester.requestFocus()` — invisible `BasicTextField` 에 focus 부여.
 2. `keyboardController?.show()` — 소프트 키보드 표시.
 3. `imeCoordinator.resetBuffer()` — buffer 를 빈 `TextFieldValue` 로 재정합하여 다음 `onImeValueChange` 가 `oldText=""` / `newText="입력문자"` 로 진입, `ImeTextDiff` 의 정확한 diff 산출 보장. (composing 활성 중이었다면 전이 감지로 group 이 먼저 확정됨.) **단** 직전 키 처리의 finalize 가 text 를 보존한 채 닫은 조합이 있었다면(§25.2), `resetBuffer` 는 그 텍스트를 기대 에코로 무장하며 — 그 뒤 IME 배치 flush 가 같은 텍스트 전량을 composition 없이 첫 값으로 올려도 그것은 새 입력이 아니라 배치 잔존물이므로 §25.2 규약이 흡수한다(대입도 dispatch 도 하지 않는다).
 
-long-press(§24.1)는 `onTapDispatched` 를 호출하지 않는다 — focus 요청·키보드 show/hide 가 0 이므로 IME 의 가시 상태가 불변이며, IME 동기는 composing 확정과 buffer reset 만 수행한다 (cursor 를 옮기는 명령 전반의 공통 guard — 하드웨어 방향키 경로와 같은 2단 형태).
+long-press(§24.1)는 `onTapDispatched` 를 호출하지 않는다 — focus 요청·키보드 show/hide 는 하지 않되 IME 세션은 활성화한다(§18.8, D5=A — `SelectWordAt` dispatch 결과 무관 세션 활성). IME 동기는 composing 확정과 buffer reset 만 수행한다 (cursor 를 옮기는 명령 전반의 공통 guard — 하드웨어 방향키 경로와 같은 2단 형태). 페이지 사각형 밖(§18.8) long-press 는 단어 선택을 dispatch 하지 않는다 — 같은 지점에서 tap 은 세션을 종료하는데 long-press 가 세션을 활성화하면 가시 모순이 되기 때문이다(세션·선택 모두 무변경).
 
 ### 9.6 Open Issue [목표 설계]
 
@@ -2871,6 +2872,7 @@ data class CursorPolicy(
 | [ADR-0102](/Docs/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) | 강제 1줄·1문자의 페이지 경계 가시성 — 텍스트 clip 의 page bounds 확장과 적중 게이트의 텍스트 extent 확장 | §24.5 "여백 tap" ② 의 정의역이 "contentArea 밖" 에서 "텍스트 extent 밖 여백" 으로 좁아지는 근거 — 퇴화 구성에서 여백까지 나와 그려진 강제 배치 글자 위 tap 이 캐럿 착지("본문 텍스트 위 tap" 행)로 옮겨 가고, 그 자리를 뺀 여백의 착지 규약([ADR-0097](/Docs/Decisions/ADR-0097-선택소거착지의Document순서시작점규약)·[ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정))은 그대로다. 렌더의 텍스트 clip 을 page bounds 로 넓히고 적중 게이트를 `contentArea ∪ (텍스트 extent ∩ page bounds)` 로 함께 넓힌 결정이며, 본 문서는 그 귀결만 소비한다 — 렌더 clip 은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3, 게이트와 텍스트 extent 는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4·§11.1 이 소유한다. §26.7 의 도달 경로는 이 결정으로 바뀌지 않는다. [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 Decision Outcome 2항을 부분 대체한다 |
 | [ADR-0103](/Docs/Decisions/ADR-0103-용지치수범위재설정과프리셋적용값사전고지) | 용지 치수 범위 100~1,500mm 재설정 — 여백 프리셋 무접힘 고정점과 프리셋 적용값 사전 고지 | §26.4 의 입력 범위 수치(100 ~ 1,500 mm) · 하한이 가장 넓은 기본 여백 프리셋의 무접힘 고정점이라는 성질 · 카탈로그 수치를 규범에 두지 않는 규정 형태 · 상한의 ISO 216 위치 서술, §26.8 의 프리셋 적용값 사전 고지(두 드롭다운 · 라벨과 발행값이 다를 때만 · 예고값 = 발행값), §26.7 의 폰트 축 도달 경로(48 pt · 72 pt — 줄 높이 배수 기준 임계 산정)의 결정 근거. [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) 의 Decision Outcome 1항(범위 수치와 그 근거)을 부분 대체하며, 본문 20 mm 양축 보장과 UI 강제 / 모델 무강제 비대칭(2~8항)은 ADR-0101 그대로다 |
 | [ADR-0104](/Docs/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) | D-pad 클래스 하드웨어 키보드의 navigation 축 자체 처리 — 관측 축 선언 경계의 적용 (ADR-0055 보완) | §11.2 의 `installDocument` 멱등 가드와 `adoptRelayout` 진입로가 대응하는 "Activity 재생성" 이 발생하는 구성 변경 축에서, D-pad 클래스 하드웨어 키보드의 연결·해제가 keyboard·keyboardHidden 과 함께 세우는 navigation 축을 Activity 자체 처리로 옮긴 결정 — [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) 가 "실제 관측이 생겼을 때 새 결정으로 다룬다" 고 예약한 경계 조항의 적용이며, 잔여 경로의 보장 범위·수용된 성질과 §2.3.4 composition 이탈 연동은 그 결정 그대로다 |
+| [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 — focus 유지 · 세션 토글, 하드웨어 키보드 무판독, 페이지 밖 tap 종료 | §18.8 전체(IME 세션 활성 축의 정의·전이 트리거·비활성 키 처분·HW 연결 무판독)와 §2.3.1(tap 시 세션 활성화 선행)·§9.5(long-press 세션 활성화·페이지 밖 long-press 무시)·§24.5 "여백 tap" ①(세션 종료 통지)의 결정 근거 — focus 는 상시 유지하고 invisible `BasicTextField` 의 `readOnly` 로 IME 세션만 토글하며(D1=B), 하드웨어 키보드 연결 여부는 판독하지 않는다(D2=A). [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 의 focus 재획득 규약은 그대로 유효하며 본 결정은 그 위에 직교하는 축을 더한다 |
 
 ---
 
@@ -2937,6 +2939,9 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 | §18.4 pass-through 판정 | `isEditableFieldFocused` | `EditorScreen` 조상 `onPreviewKeyEvent` 결선 |
 | 재획득 결선 semantics | `ImeFocusReclaimEffect` (Composable) | `EditorScreen` |
 | 키 이벤트 결선 semantics (`onPageNavigate` 페이지 전환 콜백 포함) | `handleEditorPreviewKey` | `EditorScreen` 조상 `onPreviewKeyEvent` |
+| IME 세션 활성 상태 (`imeSessionActive`, write 는 `activateImeSession`/`deactivateImeSession` 2경로) | `EditorScreen` 의 hoist state | §18.8 caret 게이트 · invisible `BasicTextField` `readOnly` · 조상 `onPreviewKeyEvent` 비활성 키 처분 |
+| 비활성 키 처분 판정 | `resolveInactiveSessionKeyDisposition` | `EditorScreen` 조상 `onPreviewKeyEvent` 선행 블록(§18.8) |
+| 페이지 사각형 X 술어 (ADR-0090 불변식의 **소비** — 재정의 아님) | `isPageLocalXOutsidePage` | `EditorInputLayer.kt:isTapOutsidePageRect`(§18.8) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` (표의 전 심볼 소재).
 
@@ -2953,6 +2958,55 @@ invisible BasicTextField(§9.1 이 IME 통로로 규정하는 필드)는 화면 
 표면이 focus 를 갖지 않으므로 back 키도 표면에 배달되지 않는다 — back 은 Activity 로 흘러 편집 화면의 back 처리가 소비한다. 따라서 표면의 **소거 권한은 표면 자신이 아니라 앱 상태가 소유한다**(§24.5); 표면이 밖 tap 으로 자기 자신을 닫을지 여부만 호출부가 명시하는 축으로 남는다(§24.4 Popup 속성 계약).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup`.
+
+### 18.8 IME 세션 활성 축 [계약]
+
+IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활성 축**(`imeSessionActive`)을 둔다. focus 는 §18.1 이 규정하는 대로 상시 유지되고, 이 축은 invisible `BasicTextField`(§9.1)의 `readOnly` 를 켜고 꺼 IME 세션(caret·소프트 키보드·문자 입력)만 토글한다 — "focus 보유 = IME 세션 활성" 이라는 종전 등식을 분리한 것이다. 결정 근거는 [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 가 소유하며 본 절은 계약 서술만 담는다.
+
+**초기값**: 화면 진입·재생성(새 composition) 시 항상 비활성으로 시작한다 — `rememberSaveable` 대상이 아니다.
+
+**Inactive → Active 전이**:
+
+| 트리거 | 조건 |
+|---|---|
+| 페이지 안 텍스트 tap | `onTapDispatched` — §2.3.1·§9.5 callback 0단계 |
+| long-press (단어 선택) | `SelectWordAt` dispatch 결과 무관(단어 선택 성립·단어 부재 캐럿 배치 모두) 세션 활성 — §9.5·§24.1 |
+
+**Active → Inactive 전이**:
+
+| 트리거 | 시점 |
+|---|---|
+| 도형 도구 선택 | `InputMode.ShapeDrawing` 진입 갈래 — 즉시 |
+| element 선택·조작 | 선택은 성립하고 변형은 비활성인 프레임(release, 또는 조작 없이 끝난 첫 선택 tap). 재-grab·resize·rotate 도 변형 활성 왕복으로 release 에 재발화(멱등) |
+| 손글씨 스트로크 | 진행 중 stroke 가 사라지는 전이(release·cancel) |
+| 지우개 | 지우개 커서가 사라지는 전이 — release·cancel **또는 owner band 이탈 프레임**(커서 소멸 시점). band 복귀 뒤 재소멸 시 재전이는 멱등 |
+| 페이지 밖 tap | 페이지 사각형 밖(문서 세로 extent 밖 — hit miss, 또는 hit 성립하되 좌우 회색, D6=B) — §24.5 "여백 tap" ① |
+
+페이지 밖 long-press 는 트리거가 아니다 — `dispatchSelectWordAtContentPixel` 이 페이지 사각형 밖에서는 `SelectWordAt` 을 dispatch 하지 않으므로 세션·선택 모두 무변경이다(같은 지점에서 tap 은 세션을 종료하는데 long-press 가 세션을 활성화하면 가시 모순이 되기 때문).
+
+위 트리거 밖의 조작(mm·용지 claim 필드 왕복, 툴바 서식 토글 등)은 세션 상태를 바꾸지 않는다 — 세션 진입 전 상태가 그대로 복귀한다.
+
+**caret 결합**: `imeSessionActive` 가 false 면 caret 은 그려지지 않는다([Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §12.1) — 선택 하이라이트는 이 축과 무관해 세션 비활성 중에도 진행 중인 선택은 그대로 보인다.
+
+**비활성 키 처분**: 세션 비활성 · 편집형 필드 미focus · KeyDown 조건에서만 조상 `onPreviewKeyEvent` 선행 블록이 `resolveInactiveSessionKeyDisposition` 으로 판정한다.
+
+| 처분 | 대상 | 처리 |
+|---|---|---|
+| 위임 | 커서 비의존 5종 — Undo·Redo·PageNavigate(PageUp/Down)·JumpFirstPage·JumpLastPage(Ctrl+Home/End) | `handleEditorPreviewKey` 로 그대로 흘러 오늘과 동일하게 처리 |
+| 삼킴 | 커서 의존 키 — Handle(화살표·Home/End 등) · Clipboard(Ctrl+X/C/V·전용 키) · SelectAll(Ctrl+A) | 그 자리서 소비 — dispatch 0 |
+| 미판정 | Consume · PassThrough(Tab 포함) | 선행 블록이 관여하지 않고 `handleEditorPreviewKey` 로 그대로 흘러간다 |
+
+문자 키(ASCII printable)는 이 판정 대상이 아니다 — invisible `BasicTextField` 가 세션 비활성(`readOnly`) 중 문자·Tab 입력을 자체 폐기하므로 앱이 따로 판정하지 않는다. 폐기된 Tab 은 루트 focus 탐색으로 흐르고, 기존 재획득 규약(§18.1)이 focus 를 되찾는다.
+
+**불변식**: 세션 비활성이면 selection 은 항상 collapsed 다 — Active→Inactive 전이는 selection 접기를 동반한다.
+
+**HW 연결 무판독**: 하드웨어 키보드 연결 여부는 어떤 API 로도 읽지 않는다(구성 축·입력 디바이스 목록 0건). 블루투스 키보드 슬립 시 시스템이 소프트 키보드로 폴백하는 잔존 비용은 페이지 밖 tap(위 표)으로 회수한다.
+
+**composing 종결·buffer reset 동반**: Active→Inactive 전이는 composing 강제 commit → selection 접기 → state write 순서로 수행한다. Inactive→Active 전이(페이지 안 텍스트 tap)는 §9.5 가 규정하는 buffer reset 을 동반한다.
+
+**프레임워크 의존**: 이 축의 물리는 Compose foundation 텍스트 필드 구현이 `readOnly` 변화를 관측해 IME 세션 자체를 스스로 열고 닫는 성질에 의존한다 — 앱은 IMM 의 show/hide 를 직접 제어하지 않으며, `keyboardController?.show()`(§9.5)는 Active 진입 시에만 호출되어 하드웨어 키보드 연결 뒤 Back 으로 숨긴 소프트 키보드를 tap 으로 다시 올리는 경로를 유지한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveInactiveSessionKeyDisposition` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchTapAtContentPixel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectWordAtContentPixel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:isPageLocalXOutsidePage`
 
 ---
 
@@ -3279,6 +3333,9 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 표시 페이지 텍스트 범위 | 한 표시 페이지가 표시하는 owner flow 안 텍스트 구간을 `Selection` 으로 사상한 값(anchor = 시작, focus = 끝점 정규형, §24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` |
 | 끝점 정규형 | flow 끝형 `(size,0)` 과 문단 경계형 `(Q,0)` 을 직전 문단 끝 `Cursor` 로 접는 규칙 — 문단 break 를 범위 밖에 둔다(§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` |
 | 선택 인지 표시 페이지 | 선택이 있으면 그 선택이 시작된 지점(Document 순서 시작점), collapsed 면 커서 — 두 갈래 모두 표시 페이지는 소비 시점 산출이다. 전체 선택(§24.8)·페이지 삭제·삭제 확인 게이팅(§8.7.1·§8.7.7)이 공유하는 단일 합성 지점 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveDisplayPageId` |
+| IME 세션 활성 / 비활성 | invisible `BasicTextField` 의 `readOnly` 로 토글되는 축(§18.8) — focus 보유와는 독립이며, 활성일 때만 caret 이 그려지고 문자 입력·소프트 키보드가 성립한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(`imeSessionActive`) |
+| 커서 비의존 명령 | 세션 비활성 중에도 위임(Delegate)되는 5종 — Undo·Redo·PageNavigate(PageUp/Down)·JumpFirstPage·JumpLastPage(Ctrl+Home/End). 실행이 현재 caret 위치를 참조하지 않는다는 성질을 공유한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveInactiveSessionKeyDisposition` |
+| 페이지 밖 tap | 페이지 사각형 밖(문서 세로 extent 밖, 또는 hit 은 성립하되 좌우 회색)에서 발생하는 tap — IME 세션을 종료하고 활성 선택을 접는다(§18.8, §24.5 "여백 tap" ①) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:isTapOutsidePageRect` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -3358,7 +3415,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 본문 텍스트 위 long-press **와 키보드 선택 확장(§9.4·§23.5), 전체 선택(§24.8)** 이 여는 표면을 규정한다 — 지점 기반 단어 선택 명령(§24.1), 선택 텍스트 추출(§24.2), 선택 하이라이트 렌더(§24.3), 텍스트 컨텍스트 메뉴(§24.4), 소거 트리거(§24.5), 선택 상태의 입력 semantics(§24.6), IME buffer 불변식(§24.7), 표시 페이지 텍스트 전체 선택(§24.8). 결정 근거는 [ADR-0073](/Docs/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재)(단어 경계 산식) · [ADR-0068](/Docs/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택)(메뉴 표면의 형태) · [ADR-0069](/Docs/Decisions/ADR-0069-영길이단어범위의커서배치와붙여넣기전용메뉴)(단어 부재 지점의 처분) · [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속)(하이라이트 렌더의 귀속과 엔진 세대) · [ADR-0074](/Docs/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택)(클립보드 host 결선의 seam) · [ADR-0077](/Docs/Decisions/ADR-0077-텍스트컨텍스트메뉴의선택결속생명주기)(메뉴 수명의 선택 결속) · [ADR-0080](/Docs/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장)(선택 수명의 맥락 이탈 트리거) · [ADR-0081](/Docs/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택)(element 선택 중 본문 long-press 라우팅) · [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction)(선택 대체 semantics 의 도메인 단일 transaction) · [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장)(키보드 선택 확장 결선) · [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정)(전체 선택 범위의 시각 페이지 단위 한정)이 소유하며, 본 절은 계약 서술만 담는다.
 
-세 층의 게이팅이 서로 다르다는 점이 이 표면의 골격이다 — **실행(명령 dispatch)은 `InputMode` 무관**이고, **하이라이트와 메뉴 표출은 `TextInput` 결합**이다. 이는 tap → cursor 이동이 모드 무관으로 실행되는 한편 caret 은 `TextInput` 분기에서만 그려지는 기존 비대칭을 그대로 승계한 것이며, 모드 전환 시점의 잔존 처분은 §24.5 가 담당한다.
+세 층의 게이팅이 서로 다르다는 점이 이 표면의 골격이다 — **실행(명령 dispatch)은 `InputMode` 무관**이고, **하이라이트와 메뉴 표출은 `TextInput` 결합**이다. 이는 tap → cursor 이동이 모드 무관으로 실행되는 한편 caret 은 `TextInput` 분기에서만 그려지는 기존 비대칭을 그대로 승계한 것이며, 모드 전환 시점의 잔존 처분은 §24.5 가 담당한다. IME 세션 활성 축(§18.8)은 이 골격과 직교한다 — `InputMode` 가 바꾸지 않는 별도 축이며, 이 절의 게이팅 서술 어디에도 세션 상태를 조건으로 넣지 않는다.
 
 코드 대응(대표 앵커 — 지점 기반 단어 선택 실행부): `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectWordAt`.
 
@@ -3549,7 +3606,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 | 트리거 | 처분 |
 |---|---|
 | **다음 dispatch** | §24.4 파생 규칙의 **재계산**으로 처분된다. selection 을 collapse 시키는 결과(글자 tap `MoveCursor` · 타이핑·붙여넣기 `InsertText` 의 성공)에서는 신호가 `null` 로 소멸하고, selection 을 **보존**하는 결과(툴바 서식 `ApplyTextFormat` · 스트로크 추가 `AddOverlay` 의 성공 · 무변동 종료 `NoOp`(`SelectWordAt`·`ExtendSelection` 의 미해상))에서는 `Selection` 신호가 그대로 **유지**된다 — 하이라이트가 남는 동안 메뉴도 남는다. `MoveCursor(Coordinate)` 의 미해상 `NoOp` 은 예외다 — 활성 selection 을 Document 순서 시작점으로 접는 결과라 신호가 `null` 로 소멸한다("여백 tap" 행 ②). `AddOverlay` 의 보존은 형식적이다 — 스트로크 경로는 down 시점에 이미 접혀 있다(아래 **잉크 스트로크 시작** 행). Undo / Redo 는 selection 을 `snapshot.cursor` 에서 collapsed 로 돌리므로(§10.3), 되돌리기 · 다시 실행이 메뉴를 다시 세우는 경로는 없다. collapsed 상태에서 `WordAbsentCaretPlaced` 가 아닌 결과가 오면 `Caret` 신호는 소멸한다 |
-| **여백 tap** | 히트 성립 여부로 두 갈래다. **① 페이지 히트 실패** — 입력 어댑터가 **조건 없이** `collapseSelectionIfActive()` 를 호출한다. 이 갈래는 `MoveCursor` 를 dispatch 하지 않으므로 파생 재계산이 일어나지 않으며, 명시 호출이 없으면 선택과 메뉴가 그대로 남는다. 메뉴가 떠 있어도 이 tap 은 팝업에 소비되지 않고 **한 번에** 착지한다(§24.4 Popup 속성 계약). 히트는 세로 밴드 귀속으로 페이지를 정하고 가로는 페이지 폭 안으로 clamp 하므로([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.9.2), 이 갈래가 말하는 여백은 **문서 누적 세로 extent 밖**(첫 페이지 위 · 마지막 페이지 아래)이다. **② 히트 성립 + 텍스트 미해상** — `hitTestText` 가 매핑을 돌려주지 않는 지점이다. 그 정의역은 적중 게이트 `contentArea ∪ (그 페이지 텍스트 extent ∩ page bounds)` 의 밖, 즉 **텍스트 extent 밖 여백**이다(게이트와 텍스트 extent 의 정의는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §11.1 이 소유한다). 도달 형상 예시: 텍스트가 그려지지 않은 상하 여백 띠, 좌측 회색은 좌 여백이 0 보다 클 때, 우측 회색은 항상. 퇴화 구성에서 여백까지 나와 그려진 강제 배치 글자(강제 1 줄 · 강제 1 문자)의 자리는 게이트 안이라 이 갈래가 아니다 — 그 위 tap 은 "본문 텍스트 위 tap" 행이며 캐럿이 그 글자에 놓인다. 어댑터는 `MoveCursor(Coordinate)` 를 dispatch 하고, 엔진이 활성 selection 을 Document 순서 시작점으로 접으며 cursor 도 그 지점으로 옮긴다 — **캐럿은 찍은 지점에 놓이지 않는다**. outcome 은 미해상 `NoOp` 이라 관측 채록은 유지된다. long-press 는 이 갈래가 아니다(§24.1 첫 행 — selection 보존) |
+| **여백 tap** | 히트 성립 여부로 두 갈래다. **① 페이지 사각형 밖** — 입력 어댑터가 **조건 없이** `collapseSelectionIfActive()` 를 호출하고 IME 세션을 종료한다(`onTapOutsidePage` 통지 — §18.8). 두 형상을 아우른다: 페이지 히트 자체가 실패하는 **문서 누적 세로 extent 밖**(첫 페이지 위 · 마지막 페이지 아래)과, 히트는 성립하나 그 페이지의 **좌우 사각형 밖**(D6=B — 좌측 회색은 좌 여백이 0 보다 클 때, 우측 회색은 항상). 둘 다 `MoveCursor` 를 dispatch 하지 않으므로 파생 재계산이 일어나지 않으며, 명시 호출이 없으면 선택과 메뉴가 그대로 남는다. 메뉴가 떠 있어도 이 tap 은 팝업에 소비되지 않고 **한 번에** 착지한다(§24.4 Popup 속성 계약). **② 히트 성립 + 텍스트 미해상(페이지 사각형 안)** — `hitTestText` 가 매핑을 돌려주지 않는 지점이다. 그 정의역은 적중 게이트 `contentArea ∪ (그 페이지 텍스트 extent ∩ page bounds)` 의 밖, 즉 **텍스트 extent 밖 여백**이다(게이트와 텍스트 extent 의 정의는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §11.1 이 소유한다). 도달 형상 예시: 텍스트가 그려지지 않은 **상하 여백 띠뿐**이다 — 좌우 회색은 페이지 사각형 밖이라 ① 갈래(세션 종료)로 먼저 갈린다. 퇴화 구성에서 여백까지 나와 그려진 강제 배치 글자(강제 1 줄 · 강제 1 문자)의 자리는 게이트 안이라 이 갈래가 아니다 — 그 위 tap 은 "본문 텍스트 위 tap" 행이며 캐럿이 그 글자에 놓인다. 어댑터는 `MoveCursor(Coordinate)` 를 dispatch 하고, 엔진이 활성 selection 을 Document 순서 시작점으로 접으며 cursor 도 그 지점으로 옮긴다 — **캐럿은 찍은 지점에 놓이지 않는다**. outcome 은 미해상 `NoOp` 이라 관측 채록은 유지된다. long-press 는 이 갈래가 아니다(§24.1 첫 행 — selection 보존) |
 | **본문 텍스트 위 tap** | 그 tap 이 내는 `MoveCursor` 가 selection 을 collapse 시키고, 그 결과의 파생 재계산이 신호를 소멸시킨다("다음 dispatch" 행과 같은 경로다). 해상에 실패한 tap 의 처분은 "여백 tap" 행 ② 다 |
 | **back** | `collapseSelectionIfActive()` 를 호출한다. back 은 텍스트 메뉴 신호 또는 선택 element 메뉴 신호가 있을 때만 소비되므로, 둘 다 없을 때의 기존 back 동작은 보존된다. 텍스트 메뉴에는 별도 dismiss API 가 없다 — 메뉴가 선택의 파생이므로 선택을 접는 것이 곧 메뉴를 닫는 것이다 |
 | **메뉴 항목 tap** | 액션 실행 후 **전체 선택을 제외한** 항목 종류를 가리지 않고 `collapseSelectionIfActive()` 를 호출한다 — 복사는 선택과 메뉴가 **함께** 소멸하고, 붙여넣기·잘라내기·삭제는 각자의 명령(`InsertText`/`DeleteSelection`)이 이미 selection 을 collapse 시키므로 멱등 호출이다. **전체 선택은 이 호출을 건너뛴다**(§24.8, 이 절 계약의 유일한 예외) — `SelectPageText` dispatch 가 동기 완주해 이 시점에 이미 비-collapsed selection 이 서 있고, 조건 없이 collapse 를 부르면 방금 세운 선택이 즉시 접히기 때문이다 |
@@ -3677,7 +3734,7 @@ Android 의 IME 는 여러 편집 명령을 `beginBatchEdit` … `endBatchEdit` 
 
 ### 25.4 IME 통로 필드의 EditorInfo 계약 [계약]
 
-invisible `BasicTextField`(§9.1)는 `keyboardOptions`/`keyboardActions`/`imeAction`/`singleLine` 을 지정하지 않는다 — 기본값(`KeyboardType` 미지정에 따른 `MULTI_LINE` 입력 유형, `ImeAction.None` 에 따른 `NO_ENTER_ACTION` 플래그, action 값 `ACTION_UNSPECIFIED`)을 그대로 유지하며 액션 채널(`keyboardActions`)은 결선하지 않는다. Enter 처리는 §9.3/§9.4/§25.1 이 규정하는 키 이벤트·텍스트 채널 경로로만 이뤄지고, `ImeAction` 기반 액션 콜백 경로는 존재하지 않는다.
+invisible `BasicTextField`(§9.1)는 `keyboardOptions`/`keyboardActions`/`imeAction`/`singleLine` 을 지정하지 않는다 — 기본값(`KeyboardType` 미지정에 따른 `MULTI_LINE` 입력 유형, `ImeAction.None` 에 따른 `NO_ENTER_ACTION` 플래그, action 값 `ACTION_UNSPECIFIED`)을 그대로 유지하며 액션 채널(`keyboardActions`)은 결선하지 않는다. Enter 처리는 §9.3/§9.4/§25.1 이 규정하는 키 이벤트·텍스트 채널 경로로만 이뤄지고, `ImeAction` 기반 액션 콜백 경로는 존재하지 않는다. `readOnly` 는 IME 세션 활성 축(§18.8)에 결선되어 세션 전이마다 값이 바뀐다 — 이 네 인자 미지정 계약과 아래 `EditorInfo` 계약은 세션이 **활성인 동안**의 값을 규정하며, `readOnly` 자체의 전이 여부와는 무관하게 불변이다.
 
 **계약의 집행**: 이 계약은 두 층으로 봉인된다 — 층 1 은 소스 게이트로 `BasicTextField` 호출부에 위 네 인자가 지정되지 않은 상태를 고정하고, 층 2 는 계기 테스트가 실제 `EditorInfo` 를 읽어 입력 유형·`NO_ENTER_ACTION` 플래그·action 값 3 종을 단언한다. 어느 한 층만으로는 "지정하지 않았다" 와 "지정했지만 우연히 같은 비트가 나왔다" 를 구분하지 못한다.
 
