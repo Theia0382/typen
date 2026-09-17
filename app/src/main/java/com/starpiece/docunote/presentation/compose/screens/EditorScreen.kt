@@ -1318,6 +1318,36 @@ fun EditorScreen(
                             "selLifecycle key arrived key=${keyEvent.key} type=${keyEvent.type}"
                         )
                     }
+                    // 비활성 세션 키 처분(editor Spec §18.8) — KeyDown · 편집형 필드 미focus ·
+                    //   세션 비활성일 때만 판정한다. resolveCtrlShortcut/resolveBareKeyRoute 를
+                    //   handleEditorPreviewKey 와 별도로 한 번 더 호출하는 순수 조립이며(결선
+                    //   비용), Swallow 만 여기서 소비하고 Delegate/Untouched 는 그대로
+                    //   handleEditorPreviewKey 로 흘러 오늘과 동일하게 처리된다.
+                    if (keyEvent.type == KeyEventType.KeyDown &&
+                        !imeSessionActive &&
+                        !isEditableFieldFocused(editableFocusClaimState.claims, imeHasFocus)
+                    ) {
+                        val disposition = resolveInactiveSessionKeyDisposition(
+                            ctrl = if (keyEvent.isCtrlPressed) {
+                                resolveCtrlShortcut(
+                                    key = keyEvent.key,
+                                    shiftPressed = keyEvent.isShiftPressed,
+                                    transformActive = anyElementTransformActive,
+                                    isRepeat = keyEvent.nativeKeyEvent.repeatCount > 0,
+                                    editableFieldFocused = false,
+                                )
+                            } else null,
+                            bare = if (!keyEvent.isCtrlPressed) {
+                                resolveBareKeyRoute(
+                                    key = keyEvent.key,
+                                    utf16CodePoint = keyEvent.utf16CodePoint,
+                                    editableFieldFocused = false,
+                                    shiftPressed = keyEvent.isShiftPressed,
+                                )
+                            } else null,
+                        )
+                        if (disposition == InactiveSessionKeyDisposition.Swallow) return@onPreviewKeyEvent true
+                    }
                     // 키 처리 인터셉터 — 공통 조상 Box.onPreviewKeyEvent. 본문은 production 소유
                     //   순수 함수 [handleEditorPreviewKey] (D2 pass-through 판정 SSoT)로 위임된다
                     //   — 부수효과가 전부 콜백 인자로 노출되므로, 편집형 양보 claim 보유자가
@@ -2164,6 +2194,12 @@ internal fun ComposingFinalizeOnDisposeEffect(imeCoordinator: ImeInputCoordinato
  * 조상 Box.onPreviewKeyEvent 결선 본문 — 부수효과가 전부 콜백 인자로 노출되는 production 소유
  * 순수 함수.
  *
+ * IME 세션이 비활성이고 [editableFieldFocused] 도 false 인 KeyDown 은 조상 Box 의 선행 블록
+ * ([resolveInactiveSessionKeyDisposition], editor Spec §18.8)이 이 함수보다 먼저 판정해
+ * 커서 의존 키(Handle/Clipboard/Cut/Copy/Paste/SelectAll)를 이 함수에 도달하기 전에 이미
+ * 소비(consume)한다 — 이 함수는 그 필터를 통과한 나머지(위임 5종 + 세션 활성 + 편집형 필드
+ * focus)만 받으므로 세션 상태 자체는 인자로 받지 않는다.
+ *
  * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 IME 기본 focus 소유자 대신
  * focus 를 쥔 상태 — [isEditableFieldFocused]) **전 키를 pass-through**한다: [onCommand] /
  * [onFinalizeComposing] / [onResetBuffer] / [onPageNavigate] / [onClipboardAction] 어느 콜백도
@@ -2688,7 +2724,21 @@ internal enum class InactiveSessionKeyDisposition { Delegate, Swallow, Untouched
 internal fun resolveInactiveSessionKeyDisposition(
     ctrl: CtrlShortcutAction?,
     bare: BareKeyRoute?,
-): InactiveSessionKeyDisposition = InactiveSessionKeyDisposition.Untouched
+): InactiveSessionKeyDisposition = when {
+    ctrl != null -> when (ctrl) {
+        CtrlShortcutAction.Undo, CtrlShortcutAction.Redo,
+        CtrlShortcutAction.JumpFirstPage, CtrlShortcutAction.JumpLastPage -> InactiveSessionKeyDisposition.Delegate
+        CtrlShortcutAction.Cut, CtrlShortcutAction.Copy, CtrlShortcutAction.Paste,
+        CtrlShortcutAction.SelectAll -> InactiveSessionKeyDisposition.Swallow
+        CtrlShortcutAction.Consume, CtrlShortcutAction.PassThrough -> InactiveSessionKeyDisposition.Untouched
+    }
+    bare != null -> when (bare) {
+        is BareKeyRoute.PageNavigate -> InactiveSessionKeyDisposition.Delegate
+        is BareKeyRoute.Handle, is BareKeyRoute.Clipboard -> InactiveSessionKeyDisposition.Swallow
+        BareKeyRoute.PassThrough -> InactiveSessionKeyDisposition.Untouched
+    }
+    else -> InactiveSessionKeyDisposition.Untouched
+}
 
 //   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
 //   (public) 에 있으며, [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
