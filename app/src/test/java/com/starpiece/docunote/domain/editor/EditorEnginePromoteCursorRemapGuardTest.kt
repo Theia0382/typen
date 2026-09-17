@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -247,6 +248,52 @@ class EditorEnginePromoteCursorRemapGuardTest {
         assertThat(result.selection.anchor.charOffset).isEqualTo(LEFT_LENGTH - 8)
         assertThat(result.selection.focus.paragraphId).isEqualTo(sides.rightId)
         assertThat(result.selection.focus.charOffset).isEqualTo(12)
+    }
+
+    // =================================================================================
+    // ④-e — affinity 승계·강제 leg (P22 유일 예외)
+    // =================================================================================
+
+    /**
+     * 좌측 arm(`cursor.copy(paragraphId = leftId)`, affinity 인자 없음)은 입력 [Cursor.affinity]
+     * 를 그대로 승계한다 — leftPart 격자는 원 격자의 접두라 wrap 경계가 보존된다는 KDoc 근거를
+     * 직접 잰다. Upstream 입력이 그대로 Upstream 으로 나오지 않으면 이 승계 주장이 깨진 것이다.
+     */
+    @Test
+    fun `promote across a paragraph split carries the input affinity through unchanged on the left arm`() {
+        val scenario = caseBScenario()
+        val cursor = Cursor(
+            paragraphId = scenario.originalParagraphId,
+            charOffset = LEFT_LENGTH - 10,
+            affinity = CursorAffinity.Upstream
+        )
+        val result = executeAddOverlay(scenario, cursor, Selection.collapsed(cursor))
+        val sides = resolveSplitSides(result.document, scenario)
+
+        assertThat(result.cursor.paragraphId).isEqualTo(sides.leftId)
+        assertThat(result.cursor.charOffset).isEqualTo(LEFT_LENGTH - 10)
+        assertThat(result.cursor.affinity).isEqualTo(CursorAffinity.Upstream)
+    }
+
+    /**
+     * 우측 arm(격상 페이지 선두, offset 0)은 입력 affinity 와 무관하게 항상
+     * [CursorAffinity.Downstream] 으로 강제된다 — 그 자리는 문단 시작이라 upstream(앞 문단
+     * 끝) 의미가 성립하지 않는다는 KDoc 근거를, Upstream 입력을 줘 뒤집히는지로 직접 잰다.
+     */
+    @Test
+    fun `promote across a paragraph split forces Downstream affinity on the right arm regardless of the input`() {
+        val scenario = caseBScenario()
+        val cursor = Cursor(
+            paragraphId = scenario.originalParagraphId,
+            charOffset = LEFT_LENGTH,
+            affinity = CursorAffinity.Upstream
+        )
+        val result = executeAddOverlay(scenario, cursor, Selection.collapsed(cursor))
+        val sides = resolveSplitSides(result.document, scenario)
+
+        assertThat(result.cursor.paragraphId).isEqualTo(sides.rightId)
+        assertThat(result.cursor.charOffset).isEqualTo(0)
+        assertThat(result.cursor.affinity).isEqualTo(CursorAffinity.Downstream)
     }
 
     // =================================================================================

@@ -114,10 +114,12 @@ class LayoutEngineImplCursorSliceConsumptionTest {
      * contentArea.height = 100,000 (2 line 만 fit) → `lastFitCharInPara = 4`. 자식
      * EphemeralPage 의 flowRange 는 char [4, 8).
      *
-     * `charOffset = 3`(< 4)과 `charOffset = 4`(>= 4)는 같은 문단 안 인접 위치이지만
-     * `findParagraphLocation` 의 disambiguate 가 정확히 이 경계에서 caret 의 displayPage
-     * (`CaretPosition.pageId`)를 부모 ↔ 자식으로 가른다 — 페이지 귀속 자체가 틀리는 결함
-     * (264 축)과 같은 페이지 안 Y 좌표가 틀리는 결함(본 이슈 축)을 구분하는 지점을 직접 pin.
+     * `charOffset = 3`(< 4)과 `charOffset = 4`(>= 4)는 같은 문단 안 인접 위치이지만,
+     * **Downstream 기준**으로는 `findParagraphLocation` 의 disambiguate 가 정확히 이 경계에서
+     * caret 의 displayPage(`CaretPosition.pageId`)를 부모 ↔ 자식으로 가른다 — 페이지 귀속
+     * 자체가 틀리는 결함(264 축)과 같은 페이지 안 Y 좌표가 틀리는 결함(본 이슈 축)을 구분하는
+     * 지점을 직접 pin. 같은 offset 4 를 Upstream 으로 물으면 이 분기가 뒤집혀 부모로 귀속되고,
+     * 이는 아래 `atBoundaryUpstream` leg 가 담당한다(G5, D4=B).
      */
     @Test
     fun `resolveCaretPosition attributes displayPage to the parent just before the fit boundary and to the child at it`() {
@@ -148,8 +150,12 @@ class LayoutEngineImplCursorSliceConsumptionTest {
             metadata = null
         )
 
-        val justBeforeBoundary = engine.resolveCaretPosition(document, paragraph.id, charOffset = 3, affinity = CursorAffinity.Downstream)
-        val atBoundary = engine.resolveCaretPosition(document, paragraph.id, charOffset = 4, affinity = CursorAffinity.Downstream)
+        val justBeforeBoundary = engine.resolveCaretPosition(
+            document, paragraph.id, charOffset = 3, affinity = CursorAffinity.Downstream
+        )
+        val atBoundary = engine.resolveCaretPosition(
+            document, paragraph.id, charOffset = 4, affinity = CursorAffinity.Downstream
+        )
 
         assertThat(justBeforeBoundary).isNotNull()
         assertThat(justBeforeBoundary!!.pageId).isEqualTo(parentPermanent.id)
@@ -166,7 +172,9 @@ class LayoutEngineImplCursorSliceConsumptionTest {
         // line 격자에서 upstreamLineIndexOrNull(4) == line1(비말단, endCharOffset 4) 을 찾아
         // effectiveAffinity 가 Upstream 으로 성립하고, 부모 fit 술어가 inclusiveEnd 로 그
         // 경계를 포함해(D4=B) 여전히 **부모**로 귀속된다 — Downstream 의 "자식" 답과 갈린다.
-        val atBoundaryUpstream = engine.resolveCaretPosition(document, paragraph.id, charOffset = 4, affinity = CursorAffinity.Upstream)
+        val atBoundaryUpstream = engine.resolveCaretPosition(
+            document, paragraph.id, charOffset = 4, affinity = CursorAffinity.Upstream
+        )
         assertThat(atBoundaryUpstream).isNotNull()
         assertThat(atBoundaryUpstream!!.pageId).isEqualTo(parentPermanent.id)
         // line1(offset [2,4))의 caret X — 2 chars * 1,000 EMU/char.
@@ -189,7 +197,10 @@ class LayoutEngineImplCursorSliceConsumptionTest {
     fun `resolveCaretPosition attributes the child-to-child seam to the preceding child under Upstream (D10=A)`() {
         val paragraph = paragraphWith("AAAABBBBCCCCDDDD")
         val breaker = RegistryLineBreaker()
-        breaker.register(paragraph, segmentedLineLayout(paragraph, List(4) { 50_000L }, charSplits = listOf(4, 4, 4, 4)))
+        breaker.register(
+            paragraph,
+            segmentedLineLayout(paragraph, List(4) { 50_000L }, charSplits = listOf(4, 4, 4, 4))
+        )
         val engine = newEngine(breaker)
         val middleChildId = PageId.generate()
         val lastChildId = PageId.generate()
@@ -218,13 +229,17 @@ class LayoutEngineImplCursorSliceConsumptionTest {
             metadata = null
         )
 
-        val seamDownstream = engine.resolveCaretPosition(document, paragraph.id, charOffset = 12, affinity = CursorAffinity.Downstream)
+        val seamDownstream = engine.resolveCaretPosition(
+            document, paragraph.id, charOffset = 12, affinity = CursorAffinity.Downstream
+        )
         assertThat(seamDownstream).isNotNull()
         assertThat(seamDownstream!!.pageId).isEqualTo(lastChildId)
         // 현행(자식₂ 첫머리) — line3 의 top 은 lastChild 자신의 viewport 시작이라 0.
         assertThat(seamDownstream.rect.top).isEqualTo(0L)
 
-        val seamUpstream = engine.resolveCaretPosition(document, paragraph.id, charOffset = 12, affinity = CursorAffinity.Upstream)
+        val seamUpstream = engine.resolveCaretPosition(
+            document, paragraph.id, charOffset = 12, affinity = CursorAffinity.Upstream
+        )
         assertThat(seamUpstream).isNotNull()
         assertThat(seamUpstream!!.pageId).isEqualTo(middleChildId)
         // middleChild 안 line2(자신의 viewport 두 번째 줄)의 top — line1 높이(50,000) 그대로.

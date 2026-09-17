@@ -559,7 +559,9 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val fixture = straddleTwoParagraphFixture()
 
-        val caret = fixture.engine.resolveCaretPosition(fixture.document, fixture.p1.id, charOffset = 3, affinity = CursorAffinity.Downstream)
+        val caret = fixture.engine.resolveCaretPosition(
+            fixture.document, fixture.p1.id, charOffset = 3, affinity = CursorAffinity.Downstream
+        )
         assertThat(caret).isNotNull()
         assertThat(caret!!.pageId).isEqualTo(fixture.child.id)
         assertThat(caret.rect.top).isEqualTo(0L)
@@ -593,7 +595,9 @@ class DefaultPageRendererAutoCreationParityTest : BaseTest() {
         val spaceBefore = 10_000L
         val fixture = straddleTwoParagraphFixture(p1Format = ParagraphFormat(spaceBefore = spaceBefore))
 
-        val caret = fixture.engine.resolveCaretPosition(fixture.document, fixture.p1.id, charOffset = 3, affinity = CursorAffinity.Downstream)
+        val caret = fixture.engine.resolveCaretPosition(
+            fixture.document, fixture.p1.id, charOffset = 3, affinity = CursorAffinity.Downstream
+        )
         assertThat(caret).isNotNull()
         assertThat(caret!!.pageId).isEqualTo(fixture.child.id)
         // 독립 리터럴 — contentArea.top(0) + spaceBefore.

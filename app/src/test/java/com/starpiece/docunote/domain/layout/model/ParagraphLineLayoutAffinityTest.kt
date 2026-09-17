@@ -90,6 +90,8 @@ class ParagraphLineLayoutAffinityTest {
 
         assertThat(layout.affinityForLine(0, 4)).isEqualTo(CursorAffinity.Upstream)
         assertThat(layout.affinityForLine(1, 4)).isEqualTo(CursorAffinity.Downstream)
+        // line 2 는 말단이라 upstream 정의역 밖 — 말단 압축은 항상 Downstream.
+        assertThat(layout.affinityForLine(2, 11)).isEqualTo(CursorAffinity.Downstream)
     }
 
     @Test

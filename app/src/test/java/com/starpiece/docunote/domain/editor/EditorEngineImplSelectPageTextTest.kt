@@ -300,7 +300,9 @@ class EditorEngineImplSelectPageTextTest {
         engine.execute(builder.document, cursor, selection, EditorCommand.SelectPageText)
 
         assertEquals(
-            listOf(StubLayoutEngine.ParagraphOffsetCall(cursor.paragraphId, cursor.charOffset, CursorAffinity.Upstream)),
+            listOf(
+                StubLayoutEngine.ParagraphOffsetCall(cursor.paragraphId, cursor.charOffset, CursorAffinity.Upstream)
+            ),
             stubLayoutEngine.resolveCaretPositionCalls
         )
     }
@@ -315,7 +317,9 @@ class EditorEngineImplSelectPageTextTest {
         engine.execute(builder.document, cursor, selection, EditorCommand.DeletePage)
 
         assertEquals(
-            listOf(StubLayoutEngine.ParagraphOffsetCall(cursor.paragraphId, cursor.charOffset, CursorAffinity.Upstream)),
+            listOf(
+                StubLayoutEngine.ParagraphOffsetCall(cursor.paragraphId, cursor.charOffset, CursorAffinity.Upstream)
+            ),
             stubLayoutEngine.resolveCaretPositionCalls
         )
     }
@@ -335,7 +339,11 @@ class EditorEngineImplSelectPageTextTest {
         engine.execute(builder.document, endPoint, selection, EditorCommand.SelectPageText)
 
         assertEquals(
-            listOf(StubLayoutEngine.ParagraphOffsetCall(startPoint.paragraphId, startPoint.charOffset, CursorAffinity.Downstream)),
+            listOf(
+                StubLayoutEngine.ParagraphOffsetCall(
+                    startPoint.paragraphId, startPoint.charOffset, CursorAffinity.Downstream
+                )
+            ),
             stubLayoutEngine.resolveCaretPositionCalls
         )
     }

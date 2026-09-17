@@ -339,7 +339,8 @@ class PageTextSelectionTest {
         val page = permanentPageOf(paragraphs)
         val document = documentOf(page)
         val range = PageTextSelection.rangeOf(document, page.id)!!
-        val upstreamFocus = Selection(anchor = range.anchor, focus = range.focus.copy(affinity = CursorAffinity.Upstream))
+        val upstreamFocus =
+            Selection(anchor = range.anchor, focus = range.focus.copy(affinity = CursorAffinity.Upstream))
 
         assertTrue(PageTextSelection.isFullySelected(document, upstreamFocus, range))
     }

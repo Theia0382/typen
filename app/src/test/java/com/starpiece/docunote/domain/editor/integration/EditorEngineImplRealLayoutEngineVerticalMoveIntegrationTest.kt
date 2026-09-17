@@ -28,6 +28,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -476,6 +477,24 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         )
         assertThat(lineStartBoundary.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(lineStartBoundary.cursor.charOffset).isEqualTo(4)
+
+        // 경계 offset 4 는 affinity 로 소속 줄이 갈린다 — Upstream 은 line0(끝) 이라
+        // LineStart 가 0, Downstream 은 line1(시작) 이라 LineStart 가 그대로 4(위 leg 와 동일).
+        val upstreamCursor = Cursor(para.id, 4, CursorAffinity.Upstream)
+        val lineStartFromUpstream = engine.execute(
+            document, upstreamCursor, Selection.collapsed(upstreamCursor),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineStart, MoveGranularity.Line))
+        )
+        assertThat(lineStartFromUpstream.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(lineStartFromUpstream.cursor.charOffset).isEqualTo(0)
+
+        val downstreamCursor = Cursor(para.id, 4, CursorAffinity.Downstream)
+        val lineStartFromDownstream = engine.execute(
+            document, downstreamCursor, Selection.collapsed(downstreamCursor),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineStart, MoveGranularity.Line))
+        )
+        assertThat(lineStartFromDownstream.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(lineStartFromDownstream.cursor.charOffset).isEqualTo(4)
     }
 
     /**

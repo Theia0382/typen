@@ -37,17 +37,23 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
         assertThat(warmCount).isGreaterThan(0)
 
         // 부모 마지막 line(line 1, offset [4,8)) 에서 Down → 자식 line(line 2) 진입.
-        val down = engine.resolveVerticalNeighbor(laidOut, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L)!!
+        val down = engine.resolveVerticalNeighbor(
+            laidOut, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L
+        )!!
         assertThat(down.lineIndex).isEqualTo(2)
         assertThat(down.charOffset).isEqualTo(9)
-        assertThat(engine.resolveCaretPosition(laidOut, down.paragraphId, down.charOffset, down.affinity)!!.pageId).isEqualTo(child.id)
+        assertThat(engine.resolveCaretPosition(laidOut, down.paragraphId, down.charOffset, down.affinity)!!.pageId)
+            .isEqualTo(child.id)
         assertThat(counter.callCount).isEqualTo(warmCount)
 
         // 자식 첫(유일) line 에서 Up → 부모 line 1 복귀.
-        val up = engine.resolveVerticalNeighbor(laidOut, para.id, 9, CursorAffinity.Downstream, VerticalDirection.Up, 1_000L)!!
+        val up = engine.resolveVerticalNeighbor(
+            laidOut, para.id, 9, CursorAffinity.Downstream, VerticalDirection.Up, 1_000L
+        )!!
         assertThat(up.lineIndex).isEqualTo(1)
         assertThat(up.charOffset).isEqualTo(5)
-        assertThat(engine.resolveCaretPosition(laidOut, up.paragraphId, up.charOffset, up.affinity)!!.pageId).isEqualTo(parent.id)
+        assertThat(engine.resolveCaretPosition(laidOut, up.paragraphId, up.charOffset, up.affinity)!!.pageId)
+            .isEqualTo(parent.id)
         assertThat(counter.callCount).isEqualTo(warmCount)
     }
 

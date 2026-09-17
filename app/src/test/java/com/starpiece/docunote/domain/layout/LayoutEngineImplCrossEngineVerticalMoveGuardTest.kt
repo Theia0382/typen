@@ -183,6 +183,29 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         assertThat(viaEngineA.rect.top).isEqualTo(0L)
     }
 
+    /**
+     * G15 의 판별력 보강 — 단일 [PermanentPage] 대신 [LayoutEngineV2Fixtures.crossGridEmptyEntryChain]
+     * (부모 + middleChild + lastChild) 위에서 R2 가 지목한 실패 모드('stale Upstream 이 표시
+     * 페이지를 앞 페이지로 잘못 옮긴다')를 직접 겨눈다. 격자 A(`[4,3,2]`, offset 4 = line0 의
+     * upstream 경계) 가 산출한 `Cursor(p2.id, 4, Upstream)` 을 그 커서를 만들지 않은 engineB
+     * (`p2` 단일 9자 line, wrap 경계 없음) 로 해상하면, `upstreamLineIndexOrNull(4)` 이 B 자신의
+     * 격자에서 null 이라 `effectiveAffinity` 가 Downstream 으로 정규화돼 같은 offset 의
+     * Downstream 질의와 pageId·rect 가 완전히 같아야 한다 — 다르면 stale Upstream 이 표시
+     * 페이지를 middleChild 로 잘못 끌어당긴 것이다.
+     */
+    @Test
+    fun `G15 - a stale Upstream cursor across a parent-child chain resolves to the same page and rect as Downstream`() {
+        val chain = LayoutEngineV2Fixtures.crossGridEmptyEntryChain()
+
+        val viaUpstream = chain.engineB.resolveCaretPosition(chain.document, chain.p2.id, 4, CursorAffinity.Upstream)
+        val viaDownstream =
+            chain.engineB.resolveCaretPosition(chain.document, chain.p2.id, 4, CursorAffinity.Downstream)
+
+        assertThat(viaUpstream).isNotNull()
+        assertThat(viaUpstream).isEqualTo(viaDownstream)
+        assertThat(viaUpstream!!.pageId).isEqualTo(chain.lastChild.id)
+    }
+
     // ==================== AC3(b) — EMPTY entry 교차 격자 전진 종단 ====================
 
     private class EmptyEntryChainFixture(

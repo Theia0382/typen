@@ -339,7 +339,8 @@ class AddOverlayCaretDisplayTargetGuardTest {
         val childAfter = result.document.pages.first { it.id == fixture.childId }
         assertThat(childAfter).isInstanceOf(EphemeralPage::class.java)
 
-        assertThat(editorEngine.resolveDisplayPageId(fixture.document, cursor, selection)).isEqualTo(fixture.parentId)
+        assertThat(editorEngine.resolveDisplayPageId(fixture.document, cursor, selection))
+            .isEqualTo(fixture.parentId)
     }
 
     /**
@@ -356,7 +357,9 @@ class AddOverlayCaretDisplayTargetGuardTest {
         val fixture = d9Fixture()
         val editorEngine = EditorEngineImpl(layoutEngine = fixture.layoutEngine)
 
-        val tapCursor = editorEngine.resolveCursorAtPoint(fixture.document, fixture.parentId, PointEMU(x = 6_000L, y = 75_000L))
+        val tapCursor = editorEngine.resolveCursorAtPoint(
+            fixture.document, fixture.parentId, PointEMU(x = 6_000L, y = 75_000L)
+        )
         assertThat(tapCursor).isEqualTo(Cursor(fixture.paragraphId, 4, CursorAffinity.Upstream))
 
         val newOverlay = EditorEngineFixtures.newImageOverlay()

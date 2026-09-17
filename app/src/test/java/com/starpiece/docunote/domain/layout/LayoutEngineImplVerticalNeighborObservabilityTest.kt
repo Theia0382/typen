@@ -61,7 +61,9 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         val logger = RecordingLogger()
         val engine = newEngine(breaker, logger)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L)
+        val neighbor = engine.resolveVerticalNeighbor(
+            document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L
+        )
 
         assertThat(neighbor).isNotNull()
         assertThat(neighbor!!.lineIndex).isEqualTo(2)
@@ -84,7 +86,9 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         val logger = RecordingLogger()
         val engine = newEngine(breaker, logger)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 10, CursorAffinity.Downstream, VerticalDirection.Down, 0L)
+        val neighbor = engine.resolveVerticalNeighbor(
+            document, para.id, 10, CursorAffinity.Downstream, VerticalDirection.Down, 0L
+        )
 
         assertThat(neighbor).isNull()
         assertThat(logger.debugs).isEmpty()
@@ -108,7 +112,9 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         val logger = RecordingLogger()
         val engine = newEngine(capturedBreakerB!!, logger)
 
-        val neighbor = engine.resolveVerticalNeighbor(chain.document, chain.p2.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 0L)
+        val neighbor = engine.resolveVerticalNeighbor(
+            chain.document, chain.p2.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 0L
+        )
 
         assertThat(neighbor).isNotNull()
         assertThat(neighbor!!.lineIndex).isEqualTo(1)

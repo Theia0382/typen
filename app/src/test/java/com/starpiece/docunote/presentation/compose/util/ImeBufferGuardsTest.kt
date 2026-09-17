@@ -134,7 +134,8 @@ class ImeBufferGuardsTest {
     fun `HG-6b - 제거 + 기대 커서가 affinity 만 다르면 OUT_OF_BAND_REMOVAL 아님(samePositionAs)`() {
         val span = ImeEditSpan(prefixLength = 2, removedText = "c", insertedText = "", suffixLength = 0)
         val expectation = ImeModelExpectation(Cursor(p1, 3, CursorAffinity.Upstream), 1L)
-        val observation = ImeModelObservation(Cursor(p1, 3, CursorAffinity.Downstream), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+        val observation =
+            ImeModelObservation(Cursor(p1, 3, CursorAffinity.Downstream), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
 
         assertThat(assessImeMappingHealth(span, expectation, observation)).isNull()
     }
@@ -146,7 +147,8 @@ class ImeBufferGuardsTest {
     fun `HG-6c - 제거 + 기대 커서가 charOffset 도 다르면 여전히 OUT_OF_BAND_REMOVAL`() {
         val span = ImeEditSpan(prefixLength = 2, removedText = "c", insertedText = "", suffixLength = 0)
         val expectation = ImeModelExpectation(Cursor(p1, 3, CursorAffinity.Upstream), 1L)
-        val observation = ImeModelObservation(Cursor(p1, 4, CursorAffinity.Upstream), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+        val observation =
+            ImeModelObservation(Cursor(p1, 4, CursorAffinity.Upstream), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
 
         assertThat(assessImeMappingHealth(span, expectation, observation))
             .isEqualTo(ImeRejectReason.OUT_OF_BAND_REMOVAL)
