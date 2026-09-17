@@ -945,7 +945,7 @@ fun split(
         val overlaysForP   = mutableListOf<PageElement>()
         val overlaysForPP  = mutableListOf<PageElement>()
         if splitOriginPageId 가 P 의 자식 EphemeralPage
-            // 자식-origin — 분배 생략, 전량 P 잔존 (I-EP1 + anchor 가시 밴드 불변, D2=A)
+            // 자식-origin — 분배 생략, 전량 P 잔존 (I-EP1 + anchor 가시 밴드 불변)
             overlaysForP.addAll(P.overlays)
         else
             val boundaryLineY: Long =
