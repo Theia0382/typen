@@ -590,11 +590,10 @@ internal object PageNavigationGuardHarness {
 
     /**
      * [EditorCanvasTestTags.CONTENT_ANCHOR] 좌상단의 화면(root) 상 X 좌표 — 페이지 사각형 좌변의
-     * 실측 root X(D6=B 페이지 밖 tap 판정 가드가 tap 좌표를 앵커하는 공용 지점). PP-6
-     * pre-probe(`Iter01-Implementation-01` Stage 1 Worklog)가 `w1280dp-h1280dp-land-mdpi` +
-     * 좌측 패널 120px + 우측 툴바 240px 기하에서 이 값이 예측식(뷰포트 폭 920px, 페이지 폭
-     * 400px, center-pivot `offsetX = (400 − 920)/2 = −260` → `120 + 260 = 380`)과 1px 이내로
-     * 일치함을 실측했다 — [contentAnchorRootY] 의 X 대응.
+     * 실측 root X(D6=B 페이지 밖 tap 판정 가드가 tap 좌표를 앵커하는 공용 지점). 실호스팅
+     * 실측에서 `w1280dp-h1280dp-land-mdpi` + 좌측 패널 120px + 우측 툴바 240px 기하에서 이
+     * 값이 예측식(뷰포트 폭 920px, 페이지 폭 400px, center-pivot `offsetX = (400 − 920)/2 = −260`
+     * → `120 + 260 = 380`)과 1px 이내로 일치했다 — [contentAnchorRootY] 의 X 대응.
      */
     fun contentAnchorRootX(composeTestRule: ComposeContentTestRule): Float = composeTestRule
         .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)

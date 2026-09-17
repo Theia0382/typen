@@ -80,8 +80,8 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
         composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertExists()
 
-        // D6=B — 좌우 회색은 세션 종료 tap 이므로 실측 페이지 사각형 좌변(contentAnchorRootX)을
-        //   기준으로 앵커한다.
+        // 페이지 사각형 밖(좌우 회색)은 세션 종료 tap 이므로(editor Spec §18.8·§24.5) 실측
+        //   페이지 사각형 좌변(contentAnchorRootX)을 기준으로 앵커한다.
         val tapX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
             PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
         val tapRootY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 900f - 50f
@@ -145,8 +145,8 @@ class PageMarginBandTapCollapseGuardTest : BaseTest() {
         assertWithMessage("전제 — 접기 전 삭제 대상 페이지 번호가 1(첫 페이지)이어야 한다")
             .that(editorViewModel.deleteTargetPageNumber.value).isEqualTo(1)
 
-        // D6=B — 좌우 회색은 세션 종료 tap 이므로 실측 페이지 사각형 좌변(contentAnchorRootX)을
-        //   기준으로 앵커한다.
+        // 페이지 사각형 밖(좌우 회색)은 세션 종료 tap 이므로(editor Spec §18.8·§24.5) 실측
+        //   페이지 사각형 좌변(contentAnchorRootX)을 기준으로 앵커한다.
         val tapX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
             PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
         val tapRootY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 900f - 50f

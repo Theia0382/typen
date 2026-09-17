@@ -834,11 +834,14 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 점이다(1차 근거 — 재현: `DiagTest` 스파이크, 미커밋).
      * 대신 [GrowthPageTapCursorGuardTest]/[DocumentGrowthPanGuardTest] 가 이미 이 문제를 우회해
      * 확립한 지점 — 페이지 썸네일 패널·ToolbarPanel 탭 노드로 역산하는
-     * [PageNavigationGuardHarness.measureViewportRect] + "top-pinned"(offsetY=0, 페이지 원점 =
-     * viewport 좌상단) 전제를 그대로 재사용한다. 이 fixture 의 page(400×900px, dpi=160)는
-     * [PageNavigationGuardHarness.PAGE_WIDTH_PX]/`PAGE_HEIGHT_PX` 와 정확히 같은 치수다.
-     * `down` 지점은 페이지 원점에서 (200,200)px — shape(`0..100_000 EMU` ≈ `0..17.5px`)와
-     * 겹치지 않고 page 범위(0..400 × 0..900) 안에 확실히 든다.
+     * [PageNavigationGuardHarness.measureViewportRect] + "top-pinned"(offsetY=0) 전제를
+     * 재사용하되, `down` 지점 앵커는 실측이 갈린 X 축에서 [PageNavigationGuardHarness.contentAnchorRootX]
+     * 로 옮긴다 — 페이지 사각형 좌변의 root X 는 380(center-pivot `offsetX = (400 − 920)/2 = −260`
+     * → `120 + 260 = 380`)이라 viewport 좌변(120)과 다르다. Y 는 top-pinned 이므로
+     * [PageNavigationGuardHarness.contentAnchorRootY] 로 함께 앵커한다. 이 fixture 의
+     * page(400×900px, dpi=160)는 [PageNavigationGuardHarness.PAGE_WIDTH_PX]/`PAGE_HEIGHT_PX` 와
+     * 정확히 같은 치수다. `down` 지점은 페이지 원점에서 (200,200)px — shape(`0..100_000 EMU`
+     * ≈ `0..17.5px`)와 겹치지 않고 page 범위(0..400 × 0..900) 안에 확실히 든다.
      *
      * # 오라클 — outcome 집합
      *
@@ -868,7 +871,10 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val downPoint = Offset(viewportRect.left + 200f, viewportRect.top + 200f)
+        val downPoint = Offset(
+            PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) + 200f,
+            PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 200f
+        )
         composeTestRule.mainContentRootNode().performTouchInput {
             down(downPoint)
         }

@@ -1343,7 +1343,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  * Touch tap 의 content pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
  * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖 tap — 문서 세로 extent 밖(hit == null) 이거나
- * hit 은 성립하되 페이지 사각형 좌우 밖(D6=B, [isTapOutsidePageRect]) — 은 [EditorCommand.MoveCursor]
+ * hit 은 성립하되 페이지 사각형 좌우 밖(editor Spec §18.8·§24.5, [isTapOutsidePageRect]) — 은 [EditorCommand.MoveCursor]
  * 를 dispatch 하지 않는 대신 [EditorViewModel.collapseSelectionIfActive] 를 호출해 비-collapsed
  * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거하고 [onTapOutsidePage] 로 통지한다(여백 tap = 소거
  * 트리거). 히트가 성립하고 페이지 사각형 안이나 텍스트로는 해상되지 않는 tap(페이지 안 여백 띠)은
@@ -1424,7 +1424,7 @@ internal fun dispatchTapAtContentPixel(
         return
     }
 
-    // 페이지 사각형 밖(D6=B) — hit 은 성립(문서 세로 extent 안)하되 좌우 회색인 tap. 세로는
+    // 페이지 사각형 밖(editor Spec §24.5 ①) — hit 은 성립(문서 세로 extent 안)하되 좌우 회색인 tap. 세로는
     // hit 성립으로 이미 안이므로 X 만 판정한다.
     if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, contentX, contentY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
         if (BuildConfig.DEBUG) {
@@ -1464,6 +1464,8 @@ internal fun dispatchTapAtContentPixel(
  * hit 이 성립한 지점이 그 페이지 사각형의 좌우 밖인지 — [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
  * (clamp 없음)의 X 를 그 페이지 폭과 비교한다. [Document.findPage] 가 null 이면(production 도달
  * 불가 — [pageId] 는 같은 문서에서 나온 hit 의 소속 page 다) false 를 반환한다.
+ * [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 가 null(문서 세로 extent 밖)이어도
+ * false 를 반환한다 — 호출부는 hit == null 선반환 뒤라 production 에서는 도달하지 않는다.
  *
  * @see isPageLocalXOutsidePage
  */
@@ -1519,7 +1521,7 @@ private fun isTapOutsidePageRect(
  * @param pointerType 호출부의 `PointerInputChange.type`. debug 로그에만 소비된다.
  * @param onDispatched [EditorCommand.SelectWordAt] dispatch 직후 호출되는 callback. hit miss
  *   (`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지 않는다) 또는 페이지 사각형 밖
- *   (D6=B — [isTapOutsidePageRect] true) 시에는 dispatch 자체가 없으므로 호출되지 않는다.
+ *   (editor Spec §9.5 — [isTapOutsidePageRect] true) 시에는 dispatch 자체가 없으므로 호출되지 않는다.
  */
 internal fun dispatchSelectWordAtContentPixel(
     documentProvider: () -> Document,
@@ -1557,7 +1559,7 @@ internal fun dispatchSelectWordAtContentPixel(
         return
     }
 
-    // 페이지 사각형 밖(D6=B) long-press 는 무시한다(P35) — 같은 회색 지점에서 tap 은 세션을
+    // 페이지 사각형 밖 long-press 는 무시한다(editor Spec §9.5, ADR-0105) — 같은 회색 지점에서 tap 은 세션을
     // 종료하는데 long-press 가 단어 선택을 dispatch 해 세션을 활성화하면 가시 모순이 된다.
     // 세션·선택 모두 무변경(collapse 도 호출하지 않는다 — long-press 는 종료 의도의 표현이 아니다).
     if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, contentX, contentY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
