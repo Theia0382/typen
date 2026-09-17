@@ -177,7 +177,8 @@ interface LayoutEngine {
      * @param paragraphId 조회 대상 paragraph 식별자
      * @param charOffset paragraph 안 0-based char offset
      * @param affinity [charOffset] 의 시각 축 — wrap 경계에서 앞 줄(Upstream) / 다음 줄(Downstream)
-     *        중 어느 줄을 겨냥하는지. 기본값 없음(P17) — 호출부의 명시 배선을 컴파일이 강제한다.
+     *        중 어느 줄을 겨냥하는지. 기본값 없음 — 호출부의 명시 배선을 컴파일이
+     *        강제한다.
      * @return [VisualLineBounds], 또는 null — 문단이 Document 안에 없거나, charOffset 이 속한 라인
      *         격자가 비어 lineIndex 가 [ParagraphLineLayout.lines] 밖인 경우 (방어 경로 — 현행
      *         [ILineBreaker] 는 빈 문단에도 1행을 내므로 production 도달 불가)
@@ -205,8 +206,8 @@ interface LayoutEngine {
      * 재압축한 값이다. 산출 offset 이 후보 라인의 표시 페이지로
      * 귀속되지 않으면([resolveCaretPosition] 의 문단 위치 해상이 다른 표시 페이지를 고르는 교차
      * 세대 이음매 형상) 같은 라인 안에서 그 페이지의 raw 귀속 구간과의 교집합 중 가장 가까운
-     * offset 으로 보정한다 — 착지 라인은 바뀌지 않고 X 만 이동하며, goal X 는 입력값 그대로
-     * 보존된다.
+     * offset 으로 보정하고 그 (line, 보정된 offset) 쌍으로 affinity 를 다시 압축한다 — 착지
+     * 라인은 바뀌지 않고 X 만 이동하며, goal X 는 입력값 그대로 보존된다.
      *
      * 입력 문단이 Document 안에 없거나, 입력 커서가 놓인 표시 페이지의 슬라이스에서 그 문단 entry 가
      * 없거나 EMPTY 이면 [resolveCaretPosition] 과 같은 불변식 위반이므로 fail-loud
@@ -224,7 +225,8 @@ interface LayoutEngine {
      * @param document 입력 Document
      * @param paragraphId 현재 커서가 놓인 paragraph 식별자
      * @param charOffset paragraph 안 0-based char offset (현재 커서 위치)
-     * @param affinity [charOffset] 의 시각 축 — 기점 라인 해상에 쓰인다. 기본값 없음(P17)
+     * @param affinity [charOffset] 의 시각 축 — 기점 라인 해상에 쓰인다. 기본값 없음 —
+     *        호출부의 명시 배선을 컴파일이 강제한다.
      * @param direction 탐색 방향
      * @param goalXInContent 보존할 목표 X 좌표 (contentArea-local EMU)
      * @return [VisualLineNeighbor], 또는 null (그 방향으로 더 이상 시각 라인이 없음 — 문서 끝)
@@ -386,7 +388,8 @@ interface LayoutEngine {
      * 본 default body 는 null 반환 (위 정책 #2 — nullable query 의 합리적 무흠집 default —
      * caller 는 null 을 "caret 위치 매핑 불가" 로 해석).
      *
-     * @param affinity [charOffset] 의 시각 축. 기본값 없음(P17)
+     * @param affinity [charOffset] 의 시각 축 — wrap·페이지 fit 경계에서 앞/다음 라인 중 어느
+     *        쪽을 겨냥하는지. 기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다.
      * @return caret 의 화면 좌표 [CaretPosition], 또는 null (default body / paragraph 미발견).
      */
     fun resolveCaretPosition(

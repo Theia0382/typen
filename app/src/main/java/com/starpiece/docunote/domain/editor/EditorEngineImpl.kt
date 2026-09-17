@@ -2969,7 +2969,11 @@ class EditorEngineImpl(
         } else {
             // 우측(격상 페이지 선두, offset 0)은 항상 downstream — 그 자리는 문단 시작이라
             // upstream(앞 문단 끝) 의미가 성립하지 않는다.
-            cursor.copy(paragraphId = rightId, charOffset = cursor.charOffset - leftLength, affinity = CursorAffinity.Downstream)
+            cursor.copy(
+                paragraphId = rightId,
+                charOffset = cursor.charOffset - leftLength,
+                affinity = CursorAffinity.Downstream
+            )
         }
     }
 
@@ -4676,7 +4680,9 @@ class EditorEngineImpl(
         MoveDirection.LineStart -> resolveLineEdgeCursor(document, cursor, MoveDirection.LineStart)
         MoveDirection.LineEnd -> resolveLineEdgeCursor(document, cursor, MoveDirection.LineEnd)
         // 문단 시작은 항상 downstream(D8/P5) — 그 자리에 앞 라인 끝의 의미가 없다.
-        MoveDirection.ParagraphStart -> ResolvedTarget(cursor.copy(charOffset = 0, affinity = CursorAffinity.Downstream))
+        MoveDirection.ParagraphStart -> ResolvedTarget(
+            cursor.copy(charOffset = 0, affinity = CursorAffinity.Downstream)
+        )
         MoveDirection.ParagraphEnd -> resolveParagraphEndCursor(document, cursor)?.let { ResolvedTarget(it) }
         MoveDirection.DocumentStart -> resolveDocumentStartCursor(document)?.let { ResolvedTarget(it) }
         MoveDirection.DocumentEnd -> resolveDocumentEndCursor(document)?.let { ResolvedTarget(it) }

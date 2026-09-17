@@ -14,5 +14,6 @@ package com.starpiece.docunote.domain.layout.model
  *
  * @see ParagraphLineLayout.resolveLineIndex
  * @see ParagraphLineLayout.affinityForLine
+ * @see <a href="/Docs/Decisions/ADR-0106-wrap경계커서affinity축도입과소비시점정규화">ADR-0106</a>
  */
 enum class CursorAffinity { Upstream, Downstream }

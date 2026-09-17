@@ -150,14 +150,14 @@ data class ParagraphLineLayout(
         lines[lineIndex].endCharOffset - lineStartCharOffset(lineIndex)
 
     /**
-     * offset 이 비말단·비공 줄의 [LineInfo.endCharOffset] 인지를 판정하는 정규화 술어 — wrap 경계
-     * upstream affinity 정의의 단일 정의처.
+     * offset 이 비말단·비공 줄의 [LineInfo.endCharOffset] 인지를 판정하는 정규화 술어 — wrap
+     * 경계 upstream affinity 정의의 단일 정의처.
      *
-     * [findLineIndexForOffset] 이 그 offset 을 사상하는 줄(Downstream, `d`)의 **앞** 줄부터
-     * 거슬러 올라가며, 0자 줄(다음 문자를 하나도 담지 않아 그 자체로는 wrap 경계가 아닌 줄)을
+     * [findLineIndexForOffset] 이 그 offset 을 사상하는 줄(Downstream, `d`)의 **앞** 줄부터 거슬러
+     * 올라가며, 0자 줄(다음 문자를 하나도 담지 않아 그 자체로는 wrap 경계가 아닌 줄)을
      * 건너뛴다. 거슬러 올라간 줄이 존재하고 그 줄의 `endCharOffset` 이 정확히 이 offset 과
-     * 같으면 그 줄 인덱스를, 아니면(offset 이 말단이거나 줄 내부이거나 문단 첫 offset 이거나)
-     * `null` 을 낸다.
+     * 같으면 그 줄 인덱스를, 아니면(offset 이 말단이거나 줄 내부이거나 문단 첫 offset
+     * 이거나) `null` 을 낸다.
      *
      * @param offset paragraph 안 0-based char offset
      * @return upstream 으로 그려질 수 있는 비말단·비공 줄의 인덱스, 없으면 `null`
@@ -207,10 +207,11 @@ data class ParagraphLineLayout(
      * lineIndex 줄 위에 그려지는 마지막 caret offset — `lines[lineIndex].endCharOffset` 그대로.
      *
      * 말단·비말단을 가리지 않는다 — 비말단 줄의 그 자리는 [CursorAffinity.Upstream] 커서로
-     * 표현되므로 값 자체에 clamp 가 필요 없다.
+     * 표현되므로 값 자체에 clamp 가 필요 없다. I-EE8 (editor Spec §23.4) 의 코드 정의처다.
      *
      * @param lineIndex 줄 인덱스 (0-based)
      * @return 그 줄의 `endCharOffset`
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §23.4</a>
      */
     fun lineEndCaretOffset(lineIndex: Int): Int = lines[lineIndex].endCharOffset
 
