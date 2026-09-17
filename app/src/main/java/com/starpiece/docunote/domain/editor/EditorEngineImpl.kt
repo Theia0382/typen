@@ -1075,7 +1075,8 @@ class EditorEngineImpl(
      * spec §11 / §13.1 — 사용자 좌표 → cursor 매핑.
      *
      * Page-local EMU 좌표 [pointPageLocal] 를 [LayoutEngine.hitTestText] 로 paragraph / char 에
-     * 매핑한 후 [Cursor] 2-tuple 로 변환. hit test 가 실패하면 null 반환 (Page 미발견 /
+     * 매핑한 후 [Cursor] 로 변환 — 논리 위치와 함께 hit 결과의 시각 축(`affinity`)을 그대로
+     * 싣는다. hit test 가 실패하면 null 반환 (Page 미발견 /
      * 적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan / 빈 슬라이스 — 게이트 안
      * 빈 영역은 마지막 표시 line 으로 clamp 되어 hit 한다).
      *
@@ -3235,7 +3236,8 @@ class EditorEngineImpl(
         )
 
         // cursor 는 rightPart 의 charOffset 0 으로 이동 — Cursor 는 페이지 정체를 보유하지
-        // 않으므로(paragraphId·charOffset 2-tuple) 표시 페이지 재해석 없이 직접 조립한다.
+        // 않으므로 표시 페이지 재해석 없이 직접 조립한다. 문단 머리(offset 0)는 어느 격자에서도
+        // wrap 경계가 아니므로 시각 축은 기본값 Downstream 이다.
         val newCursor = Cursor(
             paragraphId = rightPart.id,
             charOffset = 0
@@ -3706,8 +3708,10 @@ class EditorEngineImpl(
      *    [ExecutionOutcome.MergeFailed] 으로 입력 그대로 반환 (atomic 보수적
      *    보장).
      *
-     * 4. **cursor 갱신** — `Cursor` 는 페이지 정체를 보유하지 않으므로(paragraphId /
-     *    charOffset 2-tuple) 세 분기 모두 `paragraphId` / `charOffset` 을 그대로 보존한다.
+     * 4. **cursor 갱신** — `Cursor` 는 페이지 정체를 보유하지 않으므로 세 분기 모두
+     *    `paragraphId` / `charOffset` 을 그대로 보존한다. merged 분기는 논리 위치만 재조립하므로
+     *    시각 축은 기본값 `Downstream` 으로 돌아간다 — 축은 힌트라 소비 질의가 그 시점 격자에서
+     *    다시 판정한다.
      *    - cursor 가 **anchor 안** : 그대로 유지.
      *    - cursor 가 **merged 안** : `paragraphId` / `charOffset` 보존 재조립 — merged 의
      *      paragraphs 들이 anchor.flow.paragraphs 끝에 append 되므로 동일 paragraphId 로
@@ -3785,6 +3789,7 @@ class EditorEngineImpl(
             cursorWasInMergedPermanent -> {
                 // merged 안 → paragraphId / charOffset 보존 재조립 (merged 의 paragraphs 들이
                 // anchor.flow.paragraphs 끝에 append 되므로 동일 paragraphId 로 자동 추적됨).
+                // 논리 위치만 재조립하므로 시각 축은 기본값 Downstream 이다.
                 Cursor(
                     paragraphId = savedCursorParaId,
                     charOffset = savedCursorOffset

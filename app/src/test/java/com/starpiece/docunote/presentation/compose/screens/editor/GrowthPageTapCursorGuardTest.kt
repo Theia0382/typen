@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
  *
  * # 구동기 재배선 — split/merge 축과 독립된 명령으로 교체
  *
- * `Cursor` 는 페이지 정체를 보유하지 않으므로(paragraphId / charOffset 2-tuple), 오라클을
+ * `Cursor` 는 페이지 정체를 보유하지 않으므로(논리 위치는 paragraphId / charOffset), 오라클을
  * `cursor` 의 표시 페이지 대신 `paragraphId` 소유 관계로 재작성한다. 원래 구동기
  * `EditorCommand.SplitPageAtCursor` 는 split/merge 명령 축 자체가 정리 대상이라 dispatch
  * 도달 경로가 앞으로 사라질 수 있으므로, 이 가드가 검증하는 "탭 → 커서 귀속" staleness 결함

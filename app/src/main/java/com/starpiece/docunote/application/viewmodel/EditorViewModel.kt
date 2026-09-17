@@ -86,7 +86,7 @@ data class CurrentPageSettings(
  * [combine]).
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
- * 2. [cursor] — 현재 [Cursor] (paragraphId / charOffset 2-tuple)
+ * 2. [cursor] — 현재 [Cursor] (논리 위치 paragraphId / charOffset + 시각 축 affinity)
  * 3. [selection] — 현재 [Selection] (anchor / focus 2 cursor)
  * 4. [documentVersion] — Document 인스턴스 변경 카운터
  * 5. [lastOutcome] — 직전 dispatch 의 [ExecutionOutcome] (사용자 피드백 / 토스트 / 로깅)
@@ -224,7 +224,8 @@ class EditorViewModel(
  /**
  * 현재 [Cursor] — caret rendering / IME composing buffer 위치 결정 source.
  *
- * (paragraphId / charOffset) 2-tuple. [EditorCommand.MoveCursor] /
+ * 논리 위치 (paragraphId / charOffset) 에 시각 축 [Cursor.affinity] 를 더한 3필드.
+ * [EditorCommand.MoveCursor] /
  * [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] / [EditorCommand.InsertParagraphBreak]
  * 등의 dispatch 결과로 갱신됩니다.
  */

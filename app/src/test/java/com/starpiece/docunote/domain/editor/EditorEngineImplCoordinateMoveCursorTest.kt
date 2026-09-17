@@ -110,7 +110,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
         // A1.1 — outcome = Success
         assertEquals(ExecutionOutcome.Success, result.outcome)
 
-        // A1.2 — Cursor 매핑 정합 (Cursor 는 paragraphId / charOffset 2-tuple — 페이지 정체
+        // A1.2 — Cursor 매핑 정합 (Cursor 의 논리 위치는 paragraphId / charOffset — 페이지 정체
         // 무보유. targetPageId 는 hitTestText 호출 인자 정합으로 A3 이 별도 검증한다).
         assertEquals(builder.paragraphIds.first(), result.cursor.paragraphId)
         assertEquals(7, result.cursor.charOffset)
