@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
@@ -44,7 +46,7 @@ import org.robolectric.annotation.Config
  * 가 hostEditor 직후 IME 필드가 곧 focus 소유자라는 전제(D1=B — focus 는 상시 유지) 위에서 그
  * 필드에 직접 키를 주입한다.
  *
- * T11·T12 의 비활성 leg 는 readOnly 물리(D1)만의 것이지 P6 비활성 키 처분 순수 함수(S4)의
+ * T11·T12 의 비활성 leg 는 readOnly 물리(D1)만의 것이지 P6 비활성 키 처분 순수 함수(resolveInactiveSessionKeyDisposition)의
  * 것이 아니다 — 조상 Box `onPreviewKeyEvent` 는 문자 키·Tab 을 오늘도 `PassThrough` 로 그대로
  * 흘려보내고, `readOnly` 가 그 아래 BasicTextField 안에서 foundation `TextFieldKeyInput.process`
  * 의 `editable` 게이트(K8)·`KeyCommand.TAB editsText` 조건(K9)으로 폐기한다. T10 은 그 앞
@@ -75,7 +77,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
      * 양성 대조 — Active 프렐류드 뒤 같은 키는 실제로 문자를 삽입한다. 이 대조가 JVM 에서
      * 성립하지 않으면(Robolectric `ShadowKeyCharacterMap` 이 KEYCODE_A → 'a' 매핑을 지원하지
      * 않으면) 비활성 leg 자체가 무엇을 재는지 증명할 길이 없으므로(vacuous), 이 가드는 그
-     * 사실을 표면화하고 실기기 확인(§7 O)으로 강등한다.
+     * 사실을 표면화하고 실기기 검증 항목으로 강등한다.
      */
     @Test
     fun inactiveSession_characterKeyIsDiscarded() {
@@ -112,9 +114,9 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
 
         assertWithMessage(
             "양성 대조 실패 — Active 상태에서 KEYCODE_A 가 문자를 삽입하지 못했다(JVM " +
-                "ShadowKeyCharacterMap 미지원 의심 — 성립하지 않으면 비활성 leg 는 실기기(§7 O) 로 " +
+                "ShadowKeyCharacterMap 미지원 의심 — 성립하지 않으면 비활성 leg 는 실기기 검증 항목으로 " +
                 "강등해야 한다). 전=$textBefore, 후=${firstParagraphPlainText(editorViewModel)}"
-        ).that(firstParagraphPlainText(editorViewModel)).isNotEqualTo(textBefore)
+        ).that(firstParagraphPlainText(editorViewModel)).isEqualTo("a" + textBefore)
     }
 
     /**
@@ -134,6 +136,8 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
 
         assertWithMessage("비활성 상태에서 Tab 이 첫 문단 텍스트에 '\\t' 를 삽입했다(K9 미작동)")
             .that(firstParagraphPlainText(editorViewModel)).doesNotContain("\t")
+        composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
+        composeTestRule.onNode(isFocused()).assert(hasSetTextAction().not())
     }
 
     /** T12 양성 대조 — Active 상태의 Tab 은 실제로 '\t' 를 삽입한다. */
@@ -314,6 +318,66 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
             "비활성 상태에서 bare PageDown 이 page2(중간) 로 점프하지 못했다(위임 미작동, T10). " +
                 "실측 root Y=${anchor.y}, 기대 root Y=$expectedRootYAfterJump"
         ).that(anchor.y.toDouble()).isWithin(1.0).of(expectedRootYAfterJump.toDouble())
+    }
+
+    /**
+     * T10 — 비활성 상태에서 Ctrl+Home(커서 비의존, JumpFirstPage)은 위임(Delegate)되어 page1
+     * (top-pin)로 직접 점프한다(먼저 PageDown 으로 page2 로 옮겨 실제 이동이 일어나는 위치에서
+     * 잰다). 오라클 리터럴은 [KeyboardPageNavigationGuardTest] 의 Ctrl+Home top-pin 산식과
+     * 동형(수기 독립)이며, 비활성 상태이므로 caret 은 뜨지 않는다(P7 게이트).
+     */
+    @Test
+    fun inactiveSession_ctrlHomeDelegatesJumpFirstPage() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        PageNavigationGuardHarness.hostEditor(composeTestRule)
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        composeTestRule.onRoot().performKeyInput { pressKey(Key.PageDown) }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.MoveHome) } }
+        composeTestRule.waitForIdle()
+
+        val expectedRootYAtTop = viewportRect.top
+        val anchor = composeTestRule
+            .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+            .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero)
+        assertWithMessage(
+            "비활성 상태에서 Ctrl+Home 이 page1(top-pin) 로 점프하지 못했다(위임 미작동, T10). " +
+                "실측 root Y=${anchor.y}, 기대 root Y=$expectedRootYAtTop"
+        ).that(anchor.y.toDouble()).isWithin(1.0).of(expectedRootYAtTop.toDouble())
+        assertWithMessage("Ctrl+Home 위임 뒤에도 세션이 비활성인데 caret 이 나타났다(P7 게이트 위반)")
+            .that(composeTestRule.onAllNodesWithTag(CursorLayerTestTags.CARET_CANVAS).fetchSemanticsNodes())
+            .isEmpty()
+    }
+
+    /**
+     * T10 — 비활성 상태에서 Shift+DPAD_RIGHT(커서 의존, ExtendSelection)는 삼켜져(Swallow)
+     * selection 이 collapsed 를 유지하고 커서도 이동하지 않는다.
+     */
+    @Test
+    fun inactiveSession_shiftRightIsSwallowed_selectionStaysCollapsed() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val cursorBefore = editorViewModel.cursor.value
+        assertWithMessage("전제 — 초기 selection 이 collapsed 가 아니다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+
+        val imeFieldNode = composeTestRule.onNode(isFocused())
+        imeFieldNode.performKeyPress(
+            keyDown(NativeKeyEvent.KEYCODE_DPAD_RIGHT, metaState = NativeKeyEvent.META_SHIFT_ON)
+        )
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("비활성 상태에서 Shift+DPAD_RIGHT 가 selection 을 확장했다(삼킴 미작동, T10)")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        assertWithMessage("비활성 상태에서 Shift+DPAD_RIGHT 가 커서를 이동시켰다(삼킴 미작동, T10)")
+            .that(editorViewModel.cursor.value).isEqualTo(cursorBefore)
     }
 
     // ================================================================================

@@ -389,7 +389,7 @@ private fun PenTypeSegmentedLabelHeightKeepAlive() {
 // ===== Previews =====
 
 /**
- * Preview 1: PEN 모드 (검정, 2pt) - ShapeDrawing 모드
+ * Preview 1: PEN 모드 (검정, 2pt)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -397,7 +397,7 @@ private fun PenTypeSegmentedLabelHeightKeepAlive() {
 fun DrawTabPenPreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.ShapeDrawing,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.default(),  // PEN 타입
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
@@ -425,7 +425,7 @@ fun DrawTabPressurePenPreview() {
 }
 
 /**
- * Preview 3: HIGHLIGHTER 모드 (노랑, 10pt) - ShapeDrawing 모드
+ * Preview 3: HIGHLIGHTER 모드 (노랑, 10pt)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -433,7 +433,7 @@ fun DrawTabPressurePenPreview() {
 fun DrawTabHighlighterPreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.ShapeDrawing,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.YELLOW),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
@@ -443,7 +443,7 @@ fun DrawTabHighlighterPreview() {
 }
 
 /**
- * Preview 4: HIGHLIGHTER 모드 (초록, 12pt) - Dark Theme - ShapeDrawing 모드
+ * Preview 4: HIGHLIGHTER 모드 (초록, 12pt) - Dark Theme
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -451,7 +451,7 @@ fun DrawTabHighlighterPreview() {
 fun DrawTabDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         DrawTab(
-            currentInputMode = InputMode.ShapeDrawing,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(12f),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
@@ -461,7 +461,7 @@ fun DrawTabDarkPreview() {
 }
 
 /**
- * Preview 5: PEN 모드 (파랑, 3pt) - ShapeDrawing 모드
+ * Preview 5: PEN 모드 (파랑, 3pt)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -469,7 +469,7 @@ fun DrawTabDarkPreview() {
 fun DrawTabBluePreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.ShapeDrawing,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(3f),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
@@ -479,7 +479,7 @@ fun DrawTabBluePreview() {
 }
 
 /**
- * Preview 6: ERASER 모드 - ShapeDrawing 모드
+ * Preview 6: ERASER 모드
  *
  * 지우개 선택 시 색상 팔레트와 두께 조절이 숨겨집니다.
  */
@@ -489,7 +489,7 @@ fun DrawTabBluePreview() {
 fun DrawTabEraserPreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.ShapeDrawing,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.eraser(),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
@@ -507,7 +507,7 @@ fun DrawTabEraserPreview() {
 fun DrawTabEraserDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         DrawTab(
-            currentInputMode = InputMode.ShapeDrawing,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.eraser(),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},

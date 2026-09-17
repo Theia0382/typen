@@ -8,7 +8,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
@@ -259,11 +261,13 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         performClaimRoundTrip()
         assertSessionInactive("T15e(비활성 사전) — claim 왕복 뒤 세션은 여전히 비활성이어야 한다")
 
-        // 활성 사전 — 왕복 뒤에도 활성이어야 한다(K1 재상승 증거는 §7 E, 이 오라클 밖).
+        // 활성 사전 — 왕복 뒤에도 활성이어야 한다(K1 재상승 증거는 실기기 검증 항목, 이 오라클 밖).
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
         assertSessionActive("사전조건(T15e 활성) — 프렐류드 뒤 세션이 활성이어야 한다")
         performClaimRoundTrip()
         assertSessionActive("T15e(활성 사전) — claim 왕복 뒤 세션은 여전히 활성이어야 한다")
+        composeTestRule.onNodeWithText("좌측").assertIsNotFocused()
+        composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
     }
 
     private fun performClaimRoundTrip() {

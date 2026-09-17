@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
  * `hasSetTextAction()`(foundation 1.7.3 `CoreTextField` 의 `editable = enabled && !readOnly` 게이트,
  * `SetText`/`InsertTextAtCursor`/`IsEditable` 을 함께 게이트) 과 `isEditable()`. caret 은
  * [CursorLayerTestTags.CARET_CANVAS] 존재 여부(P7 게이트)로 함께 확인한다. 소프트 키보드
- * 가시성 자체는 JVM 오라클이 없어 실기기 확인으로 잔존한다(§7).
+ * 가시성 자체는 JVM 오라클이 없어 실기기 검증 항목으로 잔존한다.
  *
  * @see PageNavigationGuardHarness
  */
@@ -104,13 +104,9 @@ class ImeSessionEntryGuardTest : BaseTest() {
     }
 
     /**
-     * T3(D3=D·D6=B) — T2 로 세션을 활성화한 뒤, 페이지 사각형 밖 tap(①′ 우 회색 · ① 위/아래 띠)
+     * T3(D3=D·D6=B) — T2 로 세션을 활성화한 뒤, 페이지 사각형 밖 tap(①′ 좌·우 회색 · ① 위/아래 띠)
      * 이 세션을 다시 비활성화한다: `SetText` 부재·caret 부재·selection collapsed·커서 불변(직전
      * 활성화 직후 값과 동일 — 페이지 밖 tap 은 커서를 옮기지 않는다).
-     *
-     * 좌 회색 leg 는 PP-6 결과(페이지 좌변 root X)에 종속되므로 Stage 1 실측(페이지 좌변 root
-     * X=380, viewport 좌변보다 항상 오른쪽이라 좌측엔 회색 여지가 없음)에 따라 생략했다(Stage 1
-     * Implementation Worklog 인용).
      */
     @Test
     fun tapOutsidePage_deactivates() {
@@ -121,6 +117,19 @@ class ImeSessionEntryGuardTest : BaseTest() {
 
         val pageLeftX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
         val pageTopY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+
+        // ①′ 갈래 — 좌 회색(페이지 사각형 좌변 밖).
+        run {
+            PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+            val cursorAfterTap = editorViewModel.cursor.value
+
+            val touchX = pageLeftX - 30f
+            val touchY = pageTopY + 100f
+            composeTestRule.onRoot().performTouchInput { click(Offset(touchX, touchY)) }
+            composeTestRule.waitForIdle()
+
+            assertSessionInactiveAfterTapOutside(editorViewModel, cursorAfterTap, "좌 회색")
+        }
 
         // ①′ 갈래 — 우 회색(페이지 사각형 우변 밖).
         run {
@@ -167,10 +176,10 @@ class ImeSessionEntryGuardTest : BaseTest() {
         cursorAfterActivation: Cursor,
         legLabel: String,
     ) {
-        val focusedWithSetText = composeTestRule.onAllNodes(isFocused() and hasSetTextAction())
-            .fetchSemanticsNodes()
-        assertWithMessage("$legLabel tap 뒤에도 IME 필드가 SetText 액션을 보유한다(세션 비활성화 실패)")
-            .that(focusedWithSetText).isEmpty()
+        composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
+        composeTestRule.onNode(isFocused())
+            .assert(hasSetTextAction().not())
+            .assert(isEditable().not())
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
         assertWithMessage("$legLabel tap 뒤 selection 이 collapsed 가 아니다")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
@@ -219,10 +228,10 @@ class ImeSessionEntryGuardTest : BaseTest() {
         restorationTester.emulateSavedInstanceStateRestore()
         composeTestRule.waitForIdle()
 
-        val focusedWithSetText = composeTestRule.onAllNodes(isFocused() and hasSetTextAction())
-            .fetchSemanticsNodes()
-        assertWithMessage("재생성 뒤에도 IME 필드가 SetText 액션을 보유한다(세션 리셋 실패)")
-            .that(focusedWithSetText).isEmpty()
+        composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
+        composeTestRule.onNode(isFocused())
+            .assert(hasSetTextAction().not())
+            .assert(isEditable().not())
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
     }
 }
