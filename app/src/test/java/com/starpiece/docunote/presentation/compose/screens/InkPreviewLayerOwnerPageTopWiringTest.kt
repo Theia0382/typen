@@ -145,7 +145,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
             ) {
                 EditorCanvas(
                     document = document,
-                    inputMode = InputMode.HandwritingInput,
+                    inputMode = InputMode.ShapeDrawing,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculator = delegate,
                     inputCoordinateResolver = recording,
@@ -212,7 +212,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
             ) {
                 EditorCanvas(
                     document = document,
-                    inputMode = InputMode.HandwritingInput,
+                    inputMode = InputMode.ShapeDrawing,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculator = delegate,
                     inputCoordinateResolver = recording,

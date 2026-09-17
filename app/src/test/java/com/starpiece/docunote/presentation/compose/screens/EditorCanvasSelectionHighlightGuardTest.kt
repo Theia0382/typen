@@ -46,7 +46,7 @@ import org.robolectric.annotation.Config
 /**
  * 실 production [EditorCanvas] 를 Robolectric 에 호스팅해 [SelectionLayer][com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer]
  * 배치·[CursorLayer][com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer] 숨김(P20)·
- * `HandwritingInput` 게이팅(P4)을 봉인하는 guard-first 테스트.
+ * 비-TextInput 모드(ShapeDrawing) 게이팅(P4)을 봉인하는 guard-first 테스트.
  *
  * `resolveSelectionBounds` stub 이 반환하는 rect 가 [RecordingPositionCalculator] 로 실제 흘러
  * `documentToScreenRect` 인자로 기록됨을 단언해, 하이라이트가 EditorCanvas 가 hoist 한 fragment 를
@@ -228,7 +228,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
     }
 
     @Test
-    fun handwritingInput_nonCollapsedSelection_showsNeitherHighlightNorCaret() {
+    fun shapeDrawing_nonCollapsedSelection_showsNeitherHighlightNorCaret() {
         val document = buildDocument()
         val page = document.pages.first() as PermanentPage
         val paragraphId = page.flow.paragraphs.first().id
@@ -243,7 +243,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
 
         host(
             document = document,
-            inputMode = InputMode.HandwritingInput,
+            inputMode = InputMode.ShapeDrawing,
             layoutEngine = layoutEngine,
             positionCalculator = RecordingPositionCalculator(density = 1.0f),
             cursor = null,

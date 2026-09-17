@@ -94,7 +94,6 @@ class ToolbarPanelFontScaleProbeTest : BaseTest() {
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
                     onColorSelected = {},
-                    onInputModeChanged = {},
                     onPenConfigChanged = {},
                     onFocusClaimChanged = {},
                     onTabSelected = {},

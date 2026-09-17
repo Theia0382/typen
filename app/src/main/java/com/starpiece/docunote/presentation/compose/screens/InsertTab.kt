@@ -98,7 +98,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  * - 채우기 섹션: ShapeType.isClosed == true인 경우에만 표시 (RECTANGLE, ELLIPSE, POLYGON, TEXT_BOX)
  * - 채우기 색상: FillType.SOLID 선택 시에만 표시
  *
- * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
+ * @param currentInputMode 현재 입력 모드 (TextInput/ShapeDrawing)
  * @param selectedShapeType effective 도형 타입 — 도형 선택 중이면 선택 element 의
  *   shapeType, 비선택이면 다음-그리기 도구 타입 (도형 타입 grid selected 강조 비교 —
  *   ShapeDrawing 모드 1차 게이트 하 — 와 채우기 섹션 노출 조건 isClosed 판정에 사용)

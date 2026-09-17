@@ -54,10 +54,9 @@ class DrawTabColorMemoryWiringTest : BaseTest() {
         composeRule.setContent {
             DocunoteTheme {
                 DrawTab(
-                    currentInputMode = InputMode.HandwritingInput,
+                    currentInputMode = InputMode.ShapeDrawing,
                     currentPenConfig = penConfig,
                     fingerAsPenEnabled = true,
-                    onInputModeChanged = {},
                     onPenConfigChanged = { newConfig ->
                         val (resolvedConfig, updatedMemory) =
                             resolvePenConfigChange(penConfig, newConfig, colorMemory)

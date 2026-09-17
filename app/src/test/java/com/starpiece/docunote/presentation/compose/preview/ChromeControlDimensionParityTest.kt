@@ -148,10 +148,9 @@ class ChromeControlDimensionParityTest : BaseTest() {
         composeTestRule.setContent {
             DocunoteTheme {
                 DrawTab(
-                    currentInputMode = InputMode.HandwritingInput,
+                    currentInputMode = InputMode.ShapeDrawing,
                     currentPenConfig = penConfig,
                     fingerAsPenEnabled = true,
-                    onInputModeChanged = {},
                     onPenConfigChanged = {},
                     onFingerAsPenEnabledChanged = {},
                     modifier = Modifier.width(240.dp)

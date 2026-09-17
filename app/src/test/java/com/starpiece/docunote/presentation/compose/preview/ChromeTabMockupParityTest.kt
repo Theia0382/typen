@@ -406,10 +406,9 @@ class ChromeTabMockupParityTest : BaseTest() {
     fun drawDefault_parity() {
         setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_DEFAULT) {
             DrawTab(
-                currentInputMode = InputMode.HandwritingInput,
+                currentInputMode = InputMode.ShapeDrawing,
                 currentPenConfig = PenConfig.default(),
                 fingerAsPenEnabled = true,
-                onInputModeChanged = {},
                 onPenConfigChanged = {},
                 onFingerAsPenEnabledChanged = {}
             )
@@ -444,10 +443,9 @@ class ChromeTabMockupParityTest : BaseTest() {
     fun drawHighlighter_parity() {
         setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_HIGHLIGHTER) {
             DrawTab(
-                currentInputMode = InputMode.HandwritingInput,
+                currentInputMode = InputMode.ShapeDrawing,
                 currentPenConfig = PenConfig.highlighter(),
                 fingerAsPenEnabled = true,
-                onInputModeChanged = {},
                 onPenConfigChanged = {},
                 onFingerAsPenEnabledChanged = {}
             )
@@ -458,10 +456,9 @@ class ChromeTabMockupParityTest : BaseTest() {
     fun drawEraser_parity() {
         setContentAndVerify(DesignPreviewChromeMockupGenerator.ChromeStageVariant.DRAW_ERASER) {
             DrawTab(
-                currentInputMode = InputMode.HandwritingInput,
+                currentInputMode = InputMode.ShapeDrawing,
                 currentPenConfig = PenConfig().withPenType(PenType.ERASER),
                 fingerAsPenEnabled = true,
-                onInputModeChanged = {},
                 onPenConfigChanged = {},
                 onFingerAsPenEnabledChanged = {}
             )

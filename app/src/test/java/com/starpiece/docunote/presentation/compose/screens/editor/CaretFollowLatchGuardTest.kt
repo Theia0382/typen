@@ -400,7 +400,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
         val page2Cursor = Cursor(paragraphId = page2.flow.paragraphs.first().id, charOffset = 0)
 
         var cursorState by mutableStateOf<Cursor?>(Cursor(paragraphId = page0.flow.paragraphs.first().id, charOffset = 0))
-        var inputModeState by mutableStateOf<InputMode>(InputMode.HandwritingInput)
+        var inputModeState by mutableStateOf<InputMode>(InputMode.ShapeDrawing)
         val viewportManager = ViewportManagerImpl()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
@@ -633,7 +633,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
             Box(Modifier.requiredSize(width = 500.dp, height = 1000.dp)) {
                 EditorCanvas(
                     document = documentState,
-                    inputMode = InputMode.HandwritingInput,
+                    inputMode = InputMode.ShapeDrawing,
                     renderingPipeline = NoOpRenderingPipeline(),
                     viewportCalculator = viewportManager,
                     inputCoordinateResolver = viewportManager,

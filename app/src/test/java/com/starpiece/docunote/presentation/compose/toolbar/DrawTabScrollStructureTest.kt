@@ -47,10 +47,9 @@ class DrawTabScrollStructureTest : BaseTest() {
         composeRule.setContent {
             DocunoteTheme {
                 DrawTab(
-                    currentInputMode = InputMode.HandwritingInput,
+                    currentInputMode = InputMode.ShapeDrawing,
                     currentPenConfig = PenConfig.highlighter(),
                     fingerAsPenEnabled = true,
-                    onInputModeChanged = {},
                     onPenConfigChanged = {},
                     onFingerAsPenEnabledChanged = {},
                     modifier = Modifier.width(240.dp)

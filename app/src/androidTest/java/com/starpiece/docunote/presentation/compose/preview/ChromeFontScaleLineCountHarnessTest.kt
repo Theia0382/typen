@@ -324,7 +324,6 @@ class ChromeFontScaleLineCountHarnessTest {
                         onFontSizeChanged = {},
                         onAlignmentChanged = {},
                         onColorSelected = {},
-                        onInputModeChanged = {},
                         onPenConfigChanged = {},
                         onFocusClaimChanged = {},
                         onTabSelected = {},
@@ -408,10 +407,9 @@ class ChromeFontScaleLineCountHarnessTest {
                             modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                         )
                         Group1Tab.DRAW -> DrawTab(
-                            currentInputMode = InputMode.HandwritingInput,
+                            currentInputMode = InputMode.ShapeDrawing,
                             currentPenConfig = PenConfig.default(),
                             fingerAsPenEnabled = true,
-                            onInputModeChanged = {},
                             onPenConfigChanged = {},
                             onFingerAsPenEnabledChanged = {},
                             // DrawTab 은 이제 InsertTab.kt/LayoutTab.kt 와 동형으로 자신의 루트

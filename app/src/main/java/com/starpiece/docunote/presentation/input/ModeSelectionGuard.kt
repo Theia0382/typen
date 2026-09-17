@@ -20,8 +20,8 @@ package com.starpiece.docunote.presentation.input
  *
  * ## SSoT
  *
- * 모드 전환 site 는 여러 곳(`onInputModeChanged` / `onShapeTypeChanged` 등)에 흩어져 있으므로,
- * 호출처는 개별 site 마다 해제를 흩뿌리지 않고 `inputMode` state 변화 자체를 키로 본 정책을
+ * 모드 전환 site 는 여러 곳(`onShapeTypeChanged` 진입/토글 해제, 자동 TextInput 복귀 등)에
+ * 흩어져 있으므로, 호출처는 개별 site 마다 해제를 흩뿌리지 않고 `inputMode` state 변화 자체를 키로 본 정책을
  * 단일 적용한다. 따라서 어느 site 가 모드를 바꾸든 동일한 가드가 적용된다.
  *
  * 텍스트 selection 은 element 선택과 달리 TextInput 이 아닌 모드에서도 성립할 수 있어 본

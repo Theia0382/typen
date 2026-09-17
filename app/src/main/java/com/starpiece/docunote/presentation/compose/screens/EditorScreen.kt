@@ -115,16 +115,15 @@ private val InputModeSaver = Saver<InputMode, String>(
     save = { inputMode ->
         when (inputMode) {
             InputMode.TextInput -> "TextInput"
-            InputMode.HandwritingInput -> "HandwritingInput"
             InputMode.ShapeDrawing -> "ShapeDrawing"
         }
     },
     restore = { saved ->
         when (saved) {
             "TextInput" -> InputMode.TextInput
-            "HandwritingInput" -> InputMode.HandwritingInput
             "ShapeDrawing" -> InputMode.ShapeDrawing
-            // 인식 불가 문자열(구버전 Bundle 의 "ElementSelect" 포함)은 기본 모드로 폴백.
+            // 인식 불가 문자열(구버전 Bundle 의 "ElementSelect" 및 제거된 손글씨 전용 값
+            // 포함)은 기본 모드로 폴백.
             else -> InputMode.TextInput
         }
     }
@@ -420,7 +419,7 @@ fun EditorScreen(
     //   onFingerAsPenEnabledChanged callback → 본 state 갱신 → ToolbarPanel + EditorCanvas +
     //   EditorInputLayer(stroke 경로) 로 cascading.
     // InputMode 와 fingerAsPenEnabled 는 분리된 별도 state 다. InputMode 의 의미
-    //   (TextInput / HandwritingInput / ShapeDrawing) 는 InsertTab 등 타 영역에서 그대로 활용된다.
+    //   (TextInput / ShapeDrawing) 는 InsertTab 등 타 영역에서 그대로 활용된다.
     //
     // ## rememberSaveable 회복
     // process death / configuration change 시 fingerAsPenEnabled 도 InputMode 와 동일하게
@@ -1072,8 +1071,8 @@ fun EditorScreen(
     // 불가능한 stale 선택이 되고 핸들만 화면에 잔존한다.
     //
     // [inputMode] state 변화를 키로 단일 effect 에서 [ModeSelectionGuard] 정책을 적용해, 모드를
-    // 바꾸는 site (onInputModeChanged / onShapeTypeChanged 등)가 여럿이어도 동일 가드가 보장되도록
-    // 한다 (해제 호출 분산 방지, SSoT).
+    // 바꾸는 site (onShapeTypeChanged 진입/토글 해제, 자동 TextInput 복귀 등)가 여럿이어도 동일
+    // 가드가 보장되도록 한다 (해제 호출 분산 방지, SSoT).
     //
     // P17-② — element 와 달리 텍스트 selection 은 TextInput 이 아닌 모드에서도 성립할 수 있으므로
     // (P8), 전환 방향 불문 [EditorViewModel.collapseSelectionIfActive] 를 호출한다. TextInput 으로
@@ -1642,11 +1641,6 @@ fun EditorScreen(
                         editorViewModel.dispatch(
                             EditorCommand.ApplyTextFormat(TextFormatPatch(color = argbColor))
                         )
-                    },
-
-                    // 입력 모드
-                    onInputModeChanged = { mode ->
-                        inputMode = mode
                     },
 
                     // onPenConfigChanged state 결선.

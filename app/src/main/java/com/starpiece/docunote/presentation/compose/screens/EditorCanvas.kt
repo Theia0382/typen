@@ -216,7 +216,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | 2-finger pinch | 무관 | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
  * | 2-finger drag | 무관 | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
  * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작) |
- * | 1-finger tap | Stylus / Eraser | [EditorInputLayer] 손글씨 path (HandwritingInput stroke) |
+ * | 1-finger tap | Stylus / Eraser | [EditorInputLayer] 손글씨 path (InputMode 무관, pre-gate 선차단) |
  *
  * # 좌표 정합 매트릭스
  *
@@ -1191,8 +1191,8 @@ fun EditorCanvas(
             //     상단에서 hoist 된 [caretPosition](단일 산출점) → page-local EMU rect → content
             //     space pixel 변환 → blinking caret 표시. defensive guard: cursor / caretPosition
             //     모두 non-null + selectionFragments.isEmpty()(P20, 하이라이트와 caret 동시 표시 차단).
-            //   - HandwritingInput / ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when`
-            //     블록 직후 always-on sibling 으로 placement).
+            //   - ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when` 블록 직후
+            //     always-on sibling 으로 placement).
             //
             // [InkPreviewLayer] (Z=2) / [ShapeLayer] (Z=2.5) / [ImageLayer] (Z=2.7) 는 InputMode
             // 결합 분기 외 always-on placement (sub-Box sibling) — StateFlow non-null 시점에
@@ -1238,12 +1238,6 @@ fun EditorCanvas(
                                 .zIndex(3f)
                         )
                     }
-                }
-                is InputMode.HandwritingInput -> {
-                    // 시각 Layer 영역 비어있음 — InkPreviewLayer 는 inner `when` 블록 직후
-                    //   sub-Box sibling always-on placement. caret 비표시 — TextInput branch 의
-                    //   CursorLayer 진입 차단으로 자연 정합. 본 분기는 후속 HandwritingInput 전용
-                    //   helper overlay 확장점 보존.
                 }
                 is InputMode.ShapeDrawing -> {
                     // 시각 Layer 영역 비어있음 — ShapeLayer 는 inner `when` 블록 직후 sub-Box

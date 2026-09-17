@@ -106,7 +106,6 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
                     onColorSelected = {},
-                    onInputModeChanged = {},
                     onPenConfigChanged = {},
                     currentPageSettings = settings,
                     onPageSettingsChanged = { newSettings ->

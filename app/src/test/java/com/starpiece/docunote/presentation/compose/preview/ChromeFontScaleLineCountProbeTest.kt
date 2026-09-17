@@ -222,10 +222,9 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
             DocunoteTheme {
                 Column {
                     DrawTab(
-                        currentInputMode = InputMode.HandwritingInput,
+                        currentInputMode = InputMode.ShapeDrawing,
                         currentPenConfig = PenConfig.default(),
                         fingerAsPenEnabled = true,
-                        onInputModeChanged = {},
                         onPenConfigChanged = {},
                         onFingerAsPenEnabledChanged = {},
                         modifier = Modifier.width(240.dp)
