@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 비활성 전이·비트리거 2항 — [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 로 부분 대체) |
 | 결정일 | 2026-09-17 |
 | 이슈 | DOCUNOTE-254 |
 | 관련 모듈 | UI 조립 (Editor), Rendering (EditorCanvas caret 게이트), Gesture 어댑터 (EditorInputLayer), Text Editor (키 라우팅) |
