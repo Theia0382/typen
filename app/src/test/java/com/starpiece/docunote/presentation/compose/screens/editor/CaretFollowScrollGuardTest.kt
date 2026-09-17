@@ -302,6 +302,12 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         PageNavigationGuardHarness.measureViewportRect(composeTestRule)
 
+        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6, P7) — 프렐류드 없이는 caret 이 애초에 (세션
+        //   비활성 때문에) 부재해, 아래 "caret 노드가 부재해야 한다" 단언이 미해상 커서와
+        //   무관하게 항상 참인 vacuous 단언이 된다. 활성화 뒤 setDocument 가 badCursor 로 다시
+        //   덮어쓰므로 프렐류드의 커서 이동은 이후 오라클에 영향이 없다.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+
         val rootYBefore = contentAnchorRootY()
         val badCursor = Cursor(paragraphId = ParagraphId.generate(), charOffset = 0)
         editorViewModel.setDocument(document, badCursor, Selection.collapsed(badCursor))
@@ -1046,6 +1052,13 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6, P7·P29) — 프렐류드 없이는 caret 이 애초에
+        //   (세션 비활성 때문에) 부재해, 아래 "caret 이 표시되면 안 된다"(선택 게이트) 단언이
+        //   세션 게이트와 뒤섞여 P29(선택 게이트 ≠ 세션 게이트)를 검증하지 못하는 vacuous
+        //   단언이 된다. 뒤이은 setDocument 가 커서·선택을 다시 세우므로 프렐류드의 커서
+        //   이동은 이후 오라클에 영향이 없다.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
 
         val loaded = editorViewModel.document.value
         val page0 = loaded.pages[0] as PermanentPage

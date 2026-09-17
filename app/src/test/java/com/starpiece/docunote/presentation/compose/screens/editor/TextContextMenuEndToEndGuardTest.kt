@@ -506,6 +506,11 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
 
+        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6) — 진입 직후 세션이 비활성이라 IME 필드에
+        //   SetText 액션이 없다. 페이지 안 실 tap 으로 먼저 활성화한 뒤 사전조건을 dispatch한다
+        //   (프렐류드 tap 이 커서를 옮기므로 사전조건보다 앞이어야 한다).
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+
         establishSelectionMenu(editorViewModel)
         composeTestRule.waitForIdle()
         assertWithMessage("사전조건 — 선택이 비-collapsed 상태여야 한다")
@@ -579,6 +584,11 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         composeTestRule.waitForIdle()
+
+        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6) — 진입 직후 세션이 비활성이라 IME 필드에
+        //   SetText 액션이 없다. Ctrl+A 는 커서 위치와 무관하게 표시 페이지 전체를 선택하므로
+        //   프렐류드 tap 의 커서 이동은 아래 오라클에 영향이 없다.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
         assertWithMessage("사전조건 — 커서가 collapsed 상태여야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
 
