@@ -112,11 +112,13 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
         imeFieldNode.performKeyPress(keyDown(NativeKeyEvent.KEYCODE_A))
         composeTestRule.waitForIdle()
 
+        // 활성화 tap 지점(페이지 중앙 X · 원점 아래 100px)은 한 줄짜리 첫 문단 텍스트의 오른쪽·아래라
+        // MoveCursor(Coordinate) 가 caret 을 문단 끝에 놓는다 — 삽입 결과는 `textBefore + "a"` 로 고정된다.
         assertWithMessage(
-            "양성 대조 실패 — Active 상태에서 KEYCODE_A 가 문자를 삽입하지 못했다(JVM " +
+            "양성 대조 실패 — Active 상태에서 KEYCODE_A 가 문단 끝에 문자를 삽입하지 못했다(JVM " +
                 "ShadowKeyCharacterMap 미지원 의심 — 성립하지 않으면 비활성 leg 는 실기기 검증 항목으로 " +
                 "강등해야 한다). 전=$textBefore, 후=${firstParagraphPlainText(editorViewModel)}"
-        ).that(firstParagraphPlainText(editorViewModel)).isEqualTo("a" + textBefore)
+        ).that(firstParagraphPlainText(editorViewModel)).isEqualTo(textBefore + "a")
     }
 
     /**
