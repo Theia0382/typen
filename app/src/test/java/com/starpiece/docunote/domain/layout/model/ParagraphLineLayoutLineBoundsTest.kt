@@ -74,7 +74,7 @@ class ParagraphLineLayoutLineBoundsTest {
     // ==================== 1자 비말단 라인 ([1,4] 분할, 5자) ====================
 
     /**
-     * clamp 개념 소멸(D6=A) — `lineEndCaretOffset(0)` 은 `endCharOffset(0)`(1) 그대로다. 이
+     * clamp 개념 소멸(ADR-0108) — `lineEndCaretOffset(0)` 은 `endCharOffset(0)`(1) 그대로다. 이
      * 경계가 실제로 upstream 으로 그려질 수 있음의 봉인은 [ParagraphLineLayoutAffinityTest] 의
      * `upstreamLineIndexOrNull(1) == 0` 가 담당한다.
      */
@@ -90,9 +90,9 @@ class ParagraphLineLayoutLineBoundsTest {
     // ==================== 비말단 0자 라인 ([0,4] 분할, 4자) ====================
 
     /**
-     * clamp 개념 소멸(D6=A) — line 0 은 `endCharOffset == lineStart(0) == 0` 인 비말단 0자
+     * clamp 개념 소멸(ADR-0108) — line 0 은 `endCharOffset == lineStart(0) == 0` 인 비말단 0자
      * 줄이라 `lineEndCaretOffset(0)` 도 그대로 0 이다(우연이 아니라 정의 그 자체). 이 0자 줄이
-     * upstream 경계가 되지 못함(P9)의 봉인은 [ParagraphLineLayoutAffinityTest] 의
+     * upstream 경계가 되지 못함의 봉인은 [ParagraphLineLayoutAffinityTest] 의
      * `upstreamLineIndexOrNull(0) == null` 가 담당한다.
      */
     @Test

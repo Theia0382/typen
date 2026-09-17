@@ -126,7 +126,7 @@ class ImeBufferGuardsTest {
     }
 
     /**
-     * D3=A 좁히기(P10) — 커서 대조는 [Cursor.samePositionAs] 라 affinity 만 다른 커서는
+     * 논리 위치 전용 비교 — 커서 대조는 [Cursor.samePositionAs] 라 affinity 만 다른 커서는
      * OUT_OF_BAND_REMOVAL 을 내지 않는다(같은 논리 위치 — 다른 조건(접미 일치)이 성립하면
      * 건전).
      */

@@ -1156,14 +1156,14 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // G14 — hitTestText 생산 규칙: X 초과 arm 만 Upstream 을 싣는다 (AC2·AC5, P3)
+    // G14 — hitTestText 생산 규칙: X 초과 arm 만 Upstream 을 싣는다
     // =============================================================
 
     /**
      * 실 [hitTestInLineLayout] 의 X 초과 arm(`locateXInLine` fallthrough — 마지막 segment 의
      * 끝으로 clamp)이 낸 offset 만 그 라인의 upstream 경계와 일치해 [CursorAffinity.Upstream]
      * 을 싣는다는 생산 규칙 자체를 겨눈다 — stub 이 주입한 값을 그대로 읽는 전파 가드(G9)와
-     * 역할이 분리된다(§2.11.2).
+     * 역할이 분리된다.
      *
      * 4/4/3 분할("ABCDEFGHIJK" 11자), `MockTextMeasurement`(1자 = 1,000 EMU), margins 0 →
      * line 0 폭 4,000 EMU. line 0 오른쪽 여백(x = 6,000 > 4,000)을 탭하면 charOffset == 4(현행
@@ -1207,7 +1207,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     /**
-     * AC5 leg — 페이지 fit 경계도 같은 X 초과 arm 생산 규칙을 공유한다(D4=B, wrap 경계와 페이지
+     * 페이지 경계 leg — 페이지 fit 경계도 같은 X 초과 arm 생산 규칙을 공유한다(ADR-0107, wrap 경계와
      * fit 경계가 같은 offset 클래스). "AAAABBBB"(4 줄 × 2자)를 2줄만 fit 하는 페이지에 놓으면
      * `lastFitCharInPara = 4` — 부모의 마지막 가시 줄(line 1)의 오른쪽 여백(x = 6,000 > 2,000)을
      * 탭하면 charOffset == 4(fit 경계) 이고 affinity == Upstream 이다.

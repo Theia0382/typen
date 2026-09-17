@@ -152,7 +152,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
      *
      * - Down 1: line 0 → line 1(5 chars, width 5,000, 비말단). goalX(10,000) >= width → 그
      *   줄 끝 `lineEndCaretOffset(1) = 17`(I-EE8) 에 **upstream** 으로 착지 → **offset 17**.
-     * - Down 2: 커서가 upstream(17) 이므로 `findParagraphLocation` 의 정규화(P1)가
+     * - Down 2: 커서가 upstream(17) 이므로 `findParagraphLocation` 의 정규화가
      *   `upstreamLineIndexOrNull(17) == 1` 을 찾아 이 커서를 line 1(끝)로 귀속한다 — line 2
      *   시작으로 오독되지 않는다. Down 은 그 다음 line(line 2, 12 chars, width 12,000, 말단)
      *   으로 정상 진행하고, goalX(10,000) < width(12,000) 라 그 줄 안 col 10 지점(x=10,000)
@@ -162,7 +162,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
      *   line 2 내부라 Up 은 그 앞 line 1(비말단) 로 착지, goalX(10,000) >= width(5,000) →
      *   그 줄 끝 **upstream** 상한 **17**.
      * - Up 2: 슬롯이 (document, cursor=17-upstream) 로 다시 일치해 goalX(10,000) 를 물려받는다.
-     *   upstream(17) 이 P1 정규화로 line 1(끝)에 귀속되므로 Up 은 그 앞 line 0(비말단) 로
+     *   upstream(17) 이 정규화로 line 1(끝)에 귀속되므로 Up 은 그 앞 line 0(비말단) 로
      *   착지, goalX(10,000) < width(12,000) → col 10 지점 `floor(10,000/1,000)=10` → **offset
      *   10**(downstream) — 시작 열(10)로 정확히 복귀한다(테스트명이 약속하는 진짜 라운드트립).
      *
@@ -229,7 +229,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
      * `EditorCommand.ExtendSelection` 도 [injectGoalX] 의 주입 대상이라(ADR-0087), 첫 Shift+Down
      * 이 슬롯에 저장한 goal X(10,000)를 둘째 Shift+Down 이 그대로 물려받아 위 "Down Down Up Up
      * 라운드트립" 테스트의 Down 1·Down 2 와 **같은 offset 진행**(17 → 27 — upstream(17) 이
-     * P1 정규화로 line 1 끝에 귀속돼 Down 이 line 2 안 col 10 지점으로 정상 진행한다, 위
+     * 정규화로 line 1 끝에 귀속돼 Down 이 line 2 안 col 10 지점으로 정상 진행한다, 위
      * 라운드트립 테스트 KDoc 참조)을 보인다 — anchor(선택 시작점, offset 10)는 두 번의 확장
      * 동안 고정이고 focus 만 이동한다.
      */
@@ -296,7 +296,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
      * cursor 만 slot 의 17 과 달라짐) → Up.
      *
      * 슬롯은 (document, cursor=17-upstream, goalX=10,000) 인데 현재 cursor 는 16-downstream
-     * (D8 — Left 는 항상 downstream)이라 charOffset 부터 다르므로 쌍이 불일치 — 주입되지
+     * (Left 는 항상 downstream)이라 charOffset 부터 다르므로 쌍이 불일치 — 주입되지
      * 않고 엔진이 offset 16(line 1 내부, lineStart 12, x=(16-12)*1,000=4,000) 를 새로
      * 캡처한다. Up 이동: line 1 → line 0, goalX(4,000) < width(12,000) → offset = 0 +
      * floor(4,000/1,000) = **4**(이전 goal X 10,000 을 물려받았다면 10 이 나왔을 값과
@@ -326,18 +326,18 @@ class EditorViewModelVerticalGoalIntegrationTest {
     // =================================================================================
 
     /**
-     * offset 10 → Down → 17-upstream(goalX 10,000 슬롯 저장, document 인스턴스 D1) →
-     * `InsertText("X")` → cursor 18-upstream(D7 — InsertText 는 항상 upstream 을 싣는다),
-     * document 인스턴스 D2(D1 !== D2) → Up.
+     * offset 10 → Down → 17-upstream(goalX 10,000 슬롯 저장, document 인스턴스 ①) →
+     * `InsertText("X")` → cursor 18-upstream(InsertText 는 항상 upstream 을 싣는다),
+     * document 인스턴스 ②(① !== ②) → Up.
      *
      * `RegistryLineBreaker` 는 paragraph id 로만 등록 조회하므로 삽입 후에도 같은 12/5/12
      * 격자를 그대로 돌려준다. 삽입 지점 커서는 `charOffset + len` = 17 + 1 = **18** 에
      * upstream 을 싣지만, 18 은 어느 비말단 line 의 `endCharOffset` 도 아니라(line 1 끝은
-     * 17, line 2 는 말단) P1 정규화가 이 upstream 을 기각하고 downstream 과 같은 결과로
+     * 17, line 2 는 말단) 정규화가 이 upstream 을 기각하고 downstream 과 같은 결과로
      * 되돌린다(I-CUR3) — line 2 내부(`[17,29)`)라 line 경계 모호성이 없다. x = (18-17)*1,000
      * = **1,000**.
      *
-     * 슬롯은 (D1, cursor=17-upstream, goalX=10,000) 인데 현재 document 는 D2(D1 !== D2) 라
+     * 슬롯은 (문서 ①, cursor=17-upstream, goalX=10,000) 인데 현재 document 는 ②(① !== ②) 라
      * 쌍이 불일치 — 주입되지 않고 엔진이 offset 18(line 2, x=1,000)을 새로 캡처한다. Up
      * 이동: line 2 → line 1, goalX(1,000) < width(line 1 = 5,000) → offset = lineStart(1)=12
      * + floor(1,000/1,000) = **13**(이전 goal X 10,000 을 물려받았다면 17 이 나왔을 값, 삽입
@@ -373,9 +373,9 @@ class EditorViewModelVerticalGoalIntegrationTest {
      * `LineStart` → Up.
      *
      * `LineStart` 는 `locateVisualLine(…, cursor.affinity)` 로 현재 시각 라인을 구한다 —
-     * cursor 가 upstream(17) 이므로 P1 정규화가 `upstreamLineIndexOrNull(17) == 1` 을 찾아
+     * cursor 가 upstream(17) 이므로 정규화가 `upstreamLineIndexOrNull(17) == 1` 을 찾아
      * **line 1**(끝이 이 offset) 로 귀속한다(위 라운드트립 테스트 KDoc 참조). `LineStart`
-     * 의 목적지는 그 line 1 의 시작 **12**(downstream 고정, D8) — line 2 시작(17)이 아니다.
+     * 의 목적지는 그 line 1 의 시작 **12**(downstream 고정) — line 2 시작(17)이 아니다.
      * 그 결과 cursor(12)가 슬롯이 기억하는 cursor(17-upstream)와 달라져 (document, cursor,
      * goalX) 쌍이 깨진다 — Home 축 불일치가 실제로 재현된다. Up 은 슬롯을 물려받지 못하고
      * offset 12(line 1 시작, x=0)를 새로 캡처해, goalX(0) < width(line 0 = 12,000) → line 0
@@ -407,7 +407,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
      *
      * `LineEnd` 이동 후 cursor(17-upstream)가 슬롯이 기억하는 cursor(14-downstream)와 달라져
      * 쌍이 깨진다 — Up 이 슬롯을 주입하지 않고 새로 캡처한다. cursor 가 upstream(17) 이므로
-     * P1 정규화가 line 1(끝) 로 귀속하고, `locateVisualLine` 이 그 줄 끝 X(5 chars × 1,000 =
+     * 정규화가 line 1(끝) 로 귀속하고, `locateVisualLine` 이 그 줄 끝 X(5 chars × 1,000 =
      * 5,000)를 낸다. Up 이동: line 1 → line 0, goalX(5,000) < width(12,000) → offset =
      * floor(5,000/1,000) = **5**(이전 goal X 2,000 을 물려받았다면 14 가 나왔을 값, 원래 열 2
      * 와도 다르다).

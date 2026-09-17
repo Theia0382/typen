@@ -86,9 +86,9 @@ class LayoutEngineImplVerticalNeighborTest {
     // ==================== ⓑ I-EE8 wrap 경계 상한 — 비말단·말단 공통 endCharOffset ====================
 
     /**
-     * D6=A(I-EE8) — 비말단 line 의 상한은 `endCharOffset` 그대로(clamp 없음)다. line 1(12자,
+     * I-EE8(ADR-0108) — 비말단 line 의 상한은 `endCharOffset` 그대로(clamp 없음)다. line 1(12자,
      * `startCharOffset` 12 + 5자 = `endCharOffset` 17)에 정확히 닿는다. 그 자리는 line 1 의
-     * wrap 경계 끝이라 압축된 [CursorAffinity] 는 [CursorAffinity.Upstream] 이다(§3.5 압축 규칙).
+     * wrap 경계 끝이라 압축된 [CursorAffinity] 는 [CursorAffinity.Upstream] 이다(압축 규칙).
      */
     @Test
     fun `b - goal exceeding a non-terminal line width lands on lineEndCaretOffset with Upstream affinity`() {
@@ -111,7 +111,7 @@ class LayoutEngineImplVerticalNeighborTest {
     /**
      * G7 신설 — 부모 fit 경계(G5 픽스처 "AAAABBBB" 4×2, 부모 2줄 fit, `lastFit = 4`)에서 Up
      * 착지가 그 경계에 정확히 닿으면 압축된 [CursorAffinity] 가 [CursorAffinity.Upstream] 이다
-     * (D4=B — wrap 경계와 페이지 fit 경계가 같은 압축 규칙을 공유한다). 자식 EphemeralPage 의
+     * (ADR-0107 — wrap 경계와 페이지 fit 경계가 같은 압축 규칙을 공유한다). 자식 EphemeralPage 의
      * line 0(char [4,6))에서 Up 하면 부모의 마지막 가시 line(line 1, `endCharOffset = 4`)으로
      * 착지한다.
      */
@@ -149,7 +149,7 @@ class LayoutEngineImplVerticalNeighborTest {
      * G5 픽스처(g2 와 동일 조립, "AAAABBBB" 4×2, 부모 2줄 fit)의 반대 방향 — 부모의 마지막 가시
      * line(line 1, `endCharOffset = 4`) 끝에 선 [CursorAffinity.Upstream] 커서에서 Down 하면,
      * `location.displayPage` 가 부모인 채로 후보 라인 전진이 자식의 첫 가시 line(line 2, offset
-     * [4,6))까지 이어져야 한다(§2.4.2 fail-loud 3지점 실주행 — AC5 × AC3 교차). goalX 500 은
+     * [4,6))까지 이어져야 한다(fail-loud 3지점 실주행 — 페이지 경계 × 상하 이동 교차). goalX 500 은
      * line 2 width(2,000) 안이라 경계 압축이 개입하지 않는 무보정 착지다.
      */
     @Test
@@ -465,7 +465,7 @@ class LayoutEngineImplVerticalNeighborTest {
             assertThat(neighbor.lineIndex).isEqualTo(0)
             assertThat(neighbor.charOffset).isEqualTo(7)
             // 단일 9자 line(B 격자) 안 내부 offset 이라 upstream 경계가 아니다 — 재확인이 이
-            // 값을 다시 압축해도 Downstream 그대로임을 pin(§2.4.5 개정 원장).
+            // 값을 다시 압축해도 Downstream 그대로임을 pin 한다.
             assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Downstream)
             val caret = fixture.engineB.resolveCaretPosition(
                 fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity
@@ -506,7 +506,7 @@ class LayoutEngineImplVerticalNeighborTest {
         assertThat(neighbor.lineIndex).isEqualTo(1)
         assertThat(neighbor.charOffset).isEqualTo(7)
         // B 격자 line 1 은 `[5,4]` 분할의 line 1([5,9), 4 chars) 안 내부 offset(lineStart 5) —
-        // upstream 경계가 아니다(§2.4.5 개정 원장).
+        // upstream 경계가 아니다.
         assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Downstream)
         val caret = fixture.engineB.resolveCaretPosition(
             fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity
@@ -534,7 +534,7 @@ class LayoutEngineImplVerticalNeighborTest {
         assertThat(neighbor.lineIndex).isEqualTo(0)
         assertThat(neighbor.charOffset).isEqualTo(7)
         // 재확인 대상 7 은 line 0([8,1] 분할, endCharOffset 8) 내부 offset — upstream 경계(8)가
-        // 아니다(§2.4.5 개정 원장).
+        // 아니다.
         assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Downstream)
         val caret = fixture.engineB.resolveCaretPosition(
             fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity
@@ -565,7 +565,7 @@ class LayoutEngineImplVerticalNeighborTest {
             assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
             assertThat(neighbor.lineIndex).isEqualTo(0)
             assertThat(neighbor.charOffset).isEqualTo(7)
-            // 단일 9자 line 안 내부 offset — upstream 경계가 아니다(§2.4.5 개정 원장).
+            // 단일 9자 line 안 내부 offset — upstream 경계가 아니다.
             assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Downstream)
             val caret = fixture.engineB.resolveCaretPosition(
                 fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity
@@ -597,7 +597,7 @@ class LayoutEngineImplVerticalNeighborTest {
         assertThat(neighbor.lineIndex).isEqualTo(1)
         assertThat(neighbor.charOffset).isEqualTo(7)
         // line 1 은 0자 줄(endCharOffset == lineStart == 7) — upstreamLineIndexOrNull(7) 이 그
-        // 0자 줄을 건너뛰어 후보 라인이 1 이 아니게 되므로(P9), 이 압축은 Downstream 이다.
+        // 0자 줄을 건너뛰어 후보 라인이 1 이 아니게 되므로, 이 압축은 Downstream 이다.
         assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Downstream)
     }
 

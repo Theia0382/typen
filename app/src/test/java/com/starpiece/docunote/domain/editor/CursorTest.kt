@@ -53,7 +53,7 @@ class CursorTest {
     }
 
     // =================================================================================
-    // affinity — 기본값·자동 equals·samePositionAs(D2=A·D3=A)
+    // affinity — 기본값·자동 equals·samePositionAs(ADR-0106)
     // =================================================================================
 
     @Test
@@ -62,7 +62,7 @@ class CursorTest {
         assertEquals(CursorAffinity.Downstream, cursor.affinity)
     }
 
-    /** data class 자동 equals — affinity 도 동등 판정에 포함된다(D3=A, 좁히지 않는 기본형). */
+    /** data class 자동 equals — affinity 도 동등 판정에 포함된다(ADR-0106, 좁히지 않는 기본형). */
     @Test
     fun `data equality distinguishes cursors that differ only in affinity`() {
         val upstream = Cursor(paragraphIdSample, charOffset = 5, affinity = CursorAffinity.Upstream)

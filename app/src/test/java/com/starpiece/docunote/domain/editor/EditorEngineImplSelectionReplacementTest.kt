@@ -64,7 +64,7 @@ class EditorEngineImplSelectionReplacementTest {
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
         assertEquals("HeXorld", paragraphText(result.document, builder.paragraphIds[0]))
-        // D7=A — InsertText 결과 caret 은 무조건 upstream(P24).
+        // ADR-0106 — InsertText 결과 caret 은 무조건 upstream.
         assertEquals(Cursor(builder.paragraphIds[0], 3, CursorAffinity.Upstream), result.cursor)
         assertTrue(result.selection.isCollapsed)
         assertTrue(engine.canUndo)
@@ -151,7 +151,7 @@ class EditorEngineImplSelectionReplacementTest {
         val paragraphs = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first.flow.paragraphs
         assertEquals(1, paragraphs.size)
         assertEquals("HeXld", paragraphs.single().plainText())
-        // D7=A — InsertText 결과 caret 은 무조건 upstream(P24).
+        // ADR-0106 — InsertText 결과 caret 은 무조건 upstream.
         assertEquals(Cursor(builder.paragraphIds[0], 3, CursorAffinity.Upstream), result.cursor)
         assertTrue(result.selection.isCollapsed)
         assertTrue(engine.canUndo)

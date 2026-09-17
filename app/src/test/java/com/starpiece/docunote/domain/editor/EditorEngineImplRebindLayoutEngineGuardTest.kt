@@ -219,7 +219,7 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         editor.rebindLayoutEngine(chain.engineB)
 
         val hitB = editor.resolveCursorAtPoint(chain.document, chain.middleChild.id, point)
-        // B 격자 line1([4,5), 비말단, 폭 1,000)의 X 초과 clamp 산출이라 P3 압축이 upstream 을
+        // B 격자 line1([4,5), 비말단, 폭 1,000)의 X 초과 clamp 산출이라 압축 규칙이 upstream 을
         // 싣는다 — offset 5 는 line1 의 endCharOffset.
         assertThat(hitB).isEqualTo(Cursor(chain.p2.id, 5, CursorAffinity.Upstream))
     }

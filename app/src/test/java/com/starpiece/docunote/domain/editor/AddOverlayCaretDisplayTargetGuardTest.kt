@@ -238,8 +238,8 @@ class AddOverlayCaretDisplayTargetGuardTest {
 
     /**
      * `charOffset == lastFitCharInPara`(20) seam offset 의 **Downstream** 커서는 자식 밴드로
-     * 결정론 수렴한다(안전 대조 leg — Downstream 기준 경계 분기는 D4=B 로도 무변경). Upstream
-     * 이면 부모로 수렴함은 아래 D9=A 신설 leg 가 덮는다(Planning §3.3-5 규약, D9=A).
+     * 결정론 수렴한다(안전 대조 leg — Downstream 기준 경계 분기는 축 도입 뒤에도 무변경). Upstream
+     * 이면 부모로 수렴함은 아래 신설 leg 가 덮는다(ADR-0107 5항).
      */
     @Test
     fun `CaretDisplayPage resolves a seam offset (charOffset equals lastFitCharInPara) to the child band`() {
@@ -268,7 +268,7 @@ class AddOverlayCaretDisplayTargetGuardTest {
     }
 
     /**
-     * D9=A 픽스처 — "AAAABBBB"(8자, 4 line × 2자, line height 50,000) 단일 문단, 부모
+     * 표시 페이지 수렴 픽스처 — "AAAABBBB"(8자, 4 line × 2자, line height 50,000) 단일 문단, 부모
      * 2-line fit(height 100,000 → `lastFitCharInPara = 4`, line 1 의 `endCharOffset`),
      * 자식 [EphemeralPage] 가 char `[4,8)` 를 담당한다 — Stage 3 가 이미 확정한
      * `LayoutEngineImplCursorSliceConsumptionTest` 의 "AAAABBBB" 픽스처와 동일 산식
@@ -311,13 +311,13 @@ class AddOverlayCaretDisplayTargetGuardTest {
     }
 
     /**
-     * D9=A — fit 경계 offset(4) 의 **Upstream** 커서는 부모 [PermanentPage] 로 수렴한다.
-     * caret 이 보이는 페이지(부모)와 이미지가 들어가는 페이지가 같다는 D4=B·D9=A 의 약속을
+     * ADR-0107 — fit 경계 offset(4) 의 **Upstream** 커서는 부모 [PermanentPage] 로 수렴한다.
+     * caret 이 보이는 페이지(부모)와 이미지가 들어가는 페이지가 같다는 ADR-0107 의 약속을
      * 파괴적 명령(이미지 삽입)에서 직접 검증한다 — 자식은 promote 되지 않고 EphemeralPage
      * 그대로 남는다.
      */
     @Test
-    fun `CaretDisplayPage resolves an Upstream fit-boundary cursor to the parent page without promoting the child band (D9=A)`() {
+    fun `CaretDisplayPage resolves an Upstream fit-boundary cursor to the parent page without promoting the child band (ADR-0107)`() {
         val fixture = d9Fixture()
         val cursor = Cursor(paragraphId = fixture.paragraphId, charOffset = 4, affinity = CursorAffinity.Upstream)
         val selection = Selection.collapsed(cursor)
@@ -348,9 +348,9 @@ class AddOverlayCaretDisplayTargetGuardTest {
      * ([EditorEngineImpl.resolveCursorAtPoint])로 산출해 같은 결선(부모 귀속)을 확인한다.
      * line 1(`[2,4)`, 폭 2,000)의 폭을 넘는 X 로 그 줄 행(y=75,000)을 탭하면
      * [locateXInLine] 의 X 초과 arm 이 line 1 끝(offset 4)으로 clamp 되고, 그 offset 이
-     * 비말단 line 1 의 `endCharOffset` 과 일치해 P3 압축이 upstream 을 싣는다(G14 와 같은
+     * 비말단 line 1 의 `endCharOffset` 과 일치해 압축 규칙이 upstream 을 싣는다(G14 와 같은
      * 산식 — 여기서는 그 upstream 이 AddOverlay 로 실제로 이어짐을 확인한다) —
-     * false-green 해소(§2.11.5 KDoc 대조).
+     * false-green 해소(KDoc 대조).
      */
     @Test
     fun `a tap-derived Upstream cursor at the fit boundary resolves CaretDisplayPage to the parent, not the child`() {

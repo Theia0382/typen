@@ -2446,11 +2446,11 @@ class EditorViewModelTest {
  }
 
  // ========================================
- // verticalGoal 슬롯 — D11=A affinity-only 변화의 무효화 (goal X 슬롯 흡수)
+ // verticalGoal 슬롯 — affinity 만 바뀐 이동도 슬롯을 무효화한다
  // ========================================
 
  /**
- * D11=A: `verticalGoal` 슬롯의 유효성 판정(`it.cursor == _cursor.value`)은 [Cursor] 의
+ * `verticalGoal` 슬롯의 유효성 판정(`it.cursor == _cursor.value`)은 [Cursor] 의
  * data class 자동 `equals` 를 그대로 쓴다 — 코드 변경이 없다. [Cursor.affinity] 가 그
  * `equals` 의 비교 필드 중 하나이므로, offset·paragraphId 가 완전히 같아도 affinity 만
  * 달라지면 슬롯이 무효화되어야 한다. 이 원자적 사실 자체는 [CursorTest] 의 `equals` 순수
@@ -2467,7 +2467,7 @@ class EditorViewModelTest {
  *   달라 값 불일치이므로 goalXInContent 가 미주입(null)으로 전달된다.
  */
  @Test
- fun `D11=A verticalGoal 슬롯 — affinity 만 다른 cursor 는 값 불일치로 무효화되고 완전 동일 cursor 는 생존한다`() =
+ fun `verticalGoal 슬롯 — affinity 만 다른 cursor 는 값 불일치로 무효화되고 완전 동일 cursor 는 생존한다`() =
  runTest {
  fun carriesGoalX(expected: Long?): (EditorCommand) -> Boolean = { command ->
  command is EditorCommand.MoveCursor &&

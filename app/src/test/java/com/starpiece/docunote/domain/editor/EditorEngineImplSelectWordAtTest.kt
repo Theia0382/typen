@@ -164,7 +164,7 @@ class EditorEngineImplSelectWordAtTest {
 
     /**
      * C-1 — long-press(SelectWordAt) 도 탭과 같은 규칙 — hit 의 affinity 가 `hitCursor` 로
-     * 그대로 승계된다(§2.6). stub 전파 가드다 — 생산 규칙은 실엔진 가드(G14)가 잰다.
+     * 그대로 승계된다. stub 전파 가드다 — 생산 규칙은 실엔진 가드(G14)가 잰다.
      */
     @Test
     fun `SelectWordAt on margin caret placement propagates the hit's Upstream affinity to the placed cursor (C-1)`() {

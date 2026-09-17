@@ -440,7 +440,7 @@ class EditorEngineIntegrationTest {
      *
      * # SSoT 식별자 lookup
      *
-     * Editor Spec §6.1: cursor 의 논리 위치는 (paragraphId, charOffset) 이며 paragraphId 가 유일
+     * Editor Spec §6.1(참고): cursor 의 논리 위치는 (paragraphId, charOffset) 이며 paragraphId 가 유일
      * SSoT 식별자입니다. paragraph 인스턴스가 reflow 로 다른 PermanentPage 로 이동해도
      * paragraphId 가 보존되므로 cursor 안정 추적이 가능합니다 — 페이지 정체는 소비 시점에
      * 산출합니다(ADR-0031, ADR-0037).

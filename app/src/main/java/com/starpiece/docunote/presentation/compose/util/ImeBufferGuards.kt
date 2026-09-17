@@ -148,7 +148,7 @@ internal fun assessImeMappingHealth(
     val textBeforeCursor = observation.textBeforeCursor
         ?: return ImeRejectReason.CURSOR_UNRESOLVED
 
-    // ④ 밖에서 바뀐 모델 위의 제거는 거부(D7) — 그 외에는 접미 일치 검사. 커서 대조는
+    // ④ 밖에서 바뀐 모델 위의 제거는 거부 — 그 외에는 접미 일치 검사. 커서 대조는
     // samePositionAs(affinity 무감) — 같은 논리 위치에서의 affinity 변화(예: caret 이동 없는
     // Up/Down clamp 재캡처)만으로 OUT_OF_BAND 를 발화시키지 않는다.
     val cursorOrVersionMismatch = expectation != null &&

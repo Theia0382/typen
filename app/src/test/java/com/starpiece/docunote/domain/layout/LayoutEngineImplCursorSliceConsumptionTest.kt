@@ -119,7 +119,7 @@ class LayoutEngineImplCursorSliceConsumptionTest {
      * caret 의 displayPage(`CaretPosition.pageId`)를 부모 ↔ 자식으로 가른다 — 페이지 귀속
      * 자체가 틀리는 결함(264 축)과 같은 페이지 안 Y 좌표가 틀리는 결함(본 이슈 축)을 구분하는
      * 지점을 직접 pin. 같은 offset 4 를 Upstream 으로 물으면 이 분기가 뒤집혀 부모로 귀속되고,
-     * 이는 아래 `atBoundaryUpstream` leg 가 담당한다(G5, D4=B).
+     * 이는 아래 `atBoundaryUpstream` leg 가 담당한다(G5, ADR-0107).
      */
     @Test
     fun `resolveCaretPosition attributes displayPage to the parent just before the fit boundary and to the child at it`() {
@@ -168,10 +168,10 @@ class LayoutEngineImplCursorSliceConsumptionTest {
         // 정렬 계약(AC2) 의 정직한 리터럴.
         assertThat(atBoundary.rect.top).isEqualTo(0L)
 
-        // G5(D4=B) 확장 — 같은 경계 offset 4 를 Upstream 으로 물으면 정규화가 부모 자신의
+        // G5(ADR-0107) 확장 — 같은 경계 offset 4 를 Upstream 으로 물으면 정규화가 부모 자신의
         // line 격자에서 upstreamLineIndexOrNull(4) == line1(비말단, endCharOffset 4) 을 찾아
         // effectiveAffinity 가 Upstream 으로 성립하고, 부모 fit 술어가 inclusiveEnd 로 그
-        // 경계를 포함해(D4=B) 여전히 **부모**로 귀속된다 — Downstream 의 "자식" 답과 갈린다.
+        // 경계를 포함해(ADR-0107) 여전히 **부모**로 귀속된다 — Downstream 의 "자식" 답과 갈린다.
         val atBoundaryUpstream = engine.resolveCaretPosition(
             document, paragraph.id, charOffset = 4, affinity = CursorAffinity.Upstream
         )
@@ -183,18 +183,18 @@ class LayoutEngineImplCursorSliceConsumptionTest {
     }
 
     // =============================================================
-    // G6(D10=A) — 자식 EphemeralPage ↔ 자식 EphemeralPage 이음매도 affinity 정의역
+    // G6(ADR-0107) — 자식 EphemeralPage ↔ 자식 EphemeralPage 이음매도 affinity 정의역
     // =============================================================
 
     /**
      * "AAAABBBBCCCCDDDD"(16자, 4 줄 × 4자) — 부모는 line0 만 fit(height 50,000), 자식₁
      * (middleChild)이 line1+line2(char [4,12)), 자식₂(lastChild)가 line3(char [12,16))을
      * 각각 담당한다. 이음매 offset 12 는 middleChild 의 **마지막 가시 줄**(line2)의 끝이자
-     * lastChild 의 시작이다 — D10=A 로 자식↔자식 경계도 정의역에 포함되므로, Upstream 은
-     * 앞 자식(middleChild)의 그 줄 끝에 귀속된다(첫 매칭 자식이 이긴다, D10=A 근거).
+     * lastChild 의 시작이다 — 자식↔자식 경계도 정의역에 포함되므로(ADR-0107), Upstream 은
+     * 앞 자식(middleChild)의 그 줄 끝에 귀속된다(첫 매칭 자식이 이긴다).
      */
     @Test
-    fun `resolveCaretPosition attributes the child-to-child seam to the preceding child under Upstream (D10=A)`() {
+    fun `resolveCaretPosition attributes the child-to-child seam to the preceding child under Upstream (ADR-0107)`() {
         val paragraph = paragraphWith("AAAABBBBCCCCDDDD")
         val breaker = RegistryLineBreaker()
         breaker.register(

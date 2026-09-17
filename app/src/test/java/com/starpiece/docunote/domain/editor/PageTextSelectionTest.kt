@@ -259,11 +259,11 @@ class PageTextSelectionTest {
     }
 
     /**
-     * P23 — collapsed 면 [affinity] 도 보존한다(하이라이트 정규화가 소비 시점의 caret 축까지
+     * collapsed 면 [affinity] 도 보존한다(하이라이트 정규화가 소비 시점의 caret 축까지
      * 바꾸지 않는다).
      */
     @Test
-    fun `anchorPoint preserves the cursor's own affinity when selection is collapsed (P23)`() {
+    fun `anchorPoint preserves the cursor's own affinity when selection is collapsed`() {
         val paragraphs = listOf(paragraphOf("Hello"))
         val page = permanentPageOf(paragraphs)
         val document = documentOf(page)
@@ -276,12 +276,12 @@ class PageTextSelectionTest {
     }
 
     /**
-     * P23 — 비-collapsed 면 정렬 start 를 Downstream 으로 정규화한다. start 자신이 Upstream
+     * 비-collapsed 면 정렬 start 를 Downstream 으로 정규화한다. start 자신이 Upstream
      * 이어도 결과는 Downstream — 하이라이트 시작(반개구간 첫 글자)과 표시 페이지 판정이 갈리지
      * 않게 하는 처분이다(ADR-0093).
      */
     @Test
-    fun `anchorPoint normalizes the document-order start to Downstream even when it carries Upstream (P23)`() {
+    fun `anchorPoint normalizes the document-order start to Downstream even when it carries Upstream`() {
         val paragraphs = listOf(paragraphOf("Hello"), paragraphOf("World"))
         val page = permanentPageOf(paragraphs)
         val document = documentOf(page)
@@ -330,7 +330,7 @@ class PageTextSelectionTest {
     }
 
     /**
-     * P10 좁히기 대상 ② — [samePositionAs] 로 판정하므로 focus 가 upstream 이어도(같은 논리
+     * 논리 위치 전용 비교 — [samePositionAs] 로 판정하므로 focus 가 upstream 이어도(같은 논리
      * 위치) 여전히 전부 선택으로 판정한다(예: 줄 끝 upstream 커서로 전체 선택 완료).
      */
     @Test

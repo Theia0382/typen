@@ -286,12 +286,12 @@ class EditorEngineImplSelectPageTextTest {
     }
 
     // =================================================================================
-    // ⑨ D9=A — collapsed 커서의 Upstream affinity 가 SelectPageText·DeletePage 의 표시 페이지
+    // ⑨ ADR-0107 — collapsed 커서의 Upstream affinity 가 SelectPageText·DeletePage 의 표시 페이지
     // 해상 질의로 그대로 전달된다 (caret 이 보이는 페이지 = 대상 페이지, ADR-0093).
     // =================================================================================
 
     @Test
-    fun `⑨ SelectPageText passes a collapsed cursor's Upstream affinity through to resolveCaretPosition (D9=A)`() {
+    fun `⑨ SelectPageText passes a collapsed cursor's Upstream affinity through to resolveCaretPosition (ADR-0107)`() {
         val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
         stubCaretOn(builder.permanentPageIds.first())
         val cursor = EditorEngineFixtures.cursorAt(builder, 0, 5).copy(affinity = CursorAffinity.Upstream)
@@ -308,7 +308,7 @@ class EditorEngineImplSelectPageTextTest {
     }
 
     @Test
-    fun `⑨ DeletePage passes a collapsed cursor's Upstream affinity through to resolveCaretPosition (D9=A)`() {
+    fun `⑨ DeletePage passes a collapsed cursor's Upstream affinity through to resolveCaretPosition (ADR-0107)`() {
         val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
         stubCaretOn(builder.permanentPageIds.first())
         val cursor = EditorEngineFixtures.cursorAt(builder, 0, 5).copy(affinity = CursorAffinity.Upstream)
@@ -325,11 +325,11 @@ class EditorEngineImplSelectPageTextTest {
     }
 
     /**
-     * P23 — 비-collapsed selection 은 anchorPoint 가 정렬 start 를 Downstream 으로 정규화하므로,
+     * 비-collapsed selection 은 anchorPoint 가 정렬 start 를 Downstream 으로 정규화하므로,
      * start 커서 자신이 Upstream 이어도 질의에는 Downstream 이 전달된다(음성 leg).
      */
     @Test
-    fun `⑨ SelectPageText normalizes a non-collapsed selection's start to Downstream regardless of its own affinity (P23)`() {
+    fun `⑨ SelectPageText normalizes a non-collapsed selection's start to Downstream regardless of its own affinity`() {
         val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
         stubCaretOn(builder.permanentPageIds.first())
         val startPoint = EditorEngineFixtures.cursorAt(builder, 0, 1).copy(affinity = CursorAffinity.Upstream)

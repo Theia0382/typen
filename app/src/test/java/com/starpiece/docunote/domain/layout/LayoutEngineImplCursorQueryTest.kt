@@ -646,7 +646,7 @@ class LayoutEngineImplCursorQueryTest {
     }
 
     // =============================================================
-    // G3 — resolveCaretPosition affinity 축 (AC1·AC2, D4=B 정규화)
+    // G3 — resolveCaretPosition affinity 축 (줄 끝 겨냥·줄 끝 여백 탭, 페이지 경계 정규화 포함)
     // =============================================================
 
     /**
@@ -688,13 +688,13 @@ class LayoutEngineImplCursorQueryTest {
     }
 
     // =============================================================
-    // G8 — 강제 1문자 줄의 upstream caret X 초과 수용 (D12=A)
+    // G8 — 강제 1문자 줄의 upstream caret X 초과 수용
     // =============================================================
 
     /**
      * `[1,4]` 분할(5자 "ABCDE") — line 0 이 1문자뿐이다. contentArea 폭을 500 EMU(1문자
      * advance 1,000 EMU 보다 좁음)로 두어 "강제 1문자 줄이 contentArea 를 넘는" 퇴화 구성을
-     * 흉내낸다. D12=A(수용) — upstream caret 은 글리프 advance 끝에 정직하게 서고 clamp 하지
+     * 흉내낸다. 수용 — upstream caret 은 글리프 advance 끝에 정직하게 서고 clamp 하지
      * 않는다: `(pid, 1, Upstream).rect.left == 1_000L`(contentArea.width 500 을 넘는다).
      */
     @Test
