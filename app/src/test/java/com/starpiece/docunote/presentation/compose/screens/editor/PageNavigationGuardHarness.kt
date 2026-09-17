@@ -31,6 +31,7 @@ import com.starpiece.docunote.di.presentationModule
 import com.starpiece.docunote.di.viewModelModule
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -40,14 +41,20 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import kotlinx.coroutines.CoroutineScope
@@ -146,6 +153,54 @@ internal object PageNavigationGuardHarness {
         val pages = (1..pageCount).map { page(paragraph("page$it")) }
         return Document(id = DocumentId.generate(), pages = pages, metadata = null)
     }
+
+    /**
+     * 1 페이지(margins 0) + [ShapeElement] RECTANGLE 1 개로 구성된 정적 문서 — element 트리거
+     * (release 시점 IME 세션 비활성화, DOCUNOTE-254 D3·P15) 가드 전용 fixture
+     * ([ResolveHitPageOutRealResolverTest] `shapeAt` 헬퍼와 동형 구성). 요소는 페이지 경계·핸들
+     * 영역과 겹치지 않도록 안쪽에 여유를 두고 배치한다(좌 100px·상 200px, 150×150px, 페이지
+     * 400×900px 안). [ShapeFixture.elementCenterPageLocalPx] 는 이 요소 body 중앙의 페이지-local
+     * px 좌표다 — 호출측이 [contentAnchorRootX]/[contentAnchorRootY] 를 더해 root 좌표로 사상한다.
+     */
+    fun buildStaticDocumentWithShape(): ShapeFixture {
+        val shapeId = ElementId.generate()
+        val leftPx = 100L
+        val topPx = 200L
+        val rightPx = 250L
+        val bottomPx = 350L
+        val bounds = RectEMU(
+            left = leftPx * EMU_PER_PX,
+            top = topPx * EMU_PER_PX,
+            right = rightPx * EMU_PER_PX,
+            bottom = bottomPx * EMU_PER_PX
+        )
+        val shape = ShapeElement(
+            id = shapeId,
+            bounds = bounds,
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(bounds.left, bounds.top), PointEMU(bounds.right, bounds.bottom))
+            ),
+            style = ShapeStyle.DEFAULT
+        )
+        val singlePage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = listOf(shape),
+            flow = TextFlow(listOf(paragraph("page1"))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(singlePage), metadata = null)
+        val centerPx = Offset((leftPx + rightPx) / 2f, (topPx + bottomPx) / 2f)
+        return ShapeFixture(document, shapeId, centerPx)
+    }
+
+    data class ShapeFixture(
+        val document: Document,
+        val shapeId: ElementId,
+        val elementCenterPageLocalPx: Offset
+    )
 
     /**
      * [pageSettings] 와 동일 폭·margin 이나 높이만 [heightPx] 로 바꾼 [PageSettings] — 이종 높이

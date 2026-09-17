@@ -153,13 +153,26 @@ class TextSelectionImeBufferWiringSourceGateTest {
                 """onTextSelectionDispatching\s*=\s*\{\s*imeCoordinator\.finalizeComposingIfActive\(\)\s*\}"""
             )
 
+        val dispatchedBlock = TEXT_SELECTION_DISPATCHED_BLOCK_REGEX.find(editorScreenSource)?.groupValues?.get(1)
         assertWithMessage(
-            "EditorScreen.kt 소스에서 onTextSelectionDispatched = { imeCoordinator.resetBuffer() }" +
-                " 실 호출부를 찾지 못했다 — TextLongPress dispatch 직후 buffer reset 결선이" +
-                " 제거됐거나 다른 대상으로 치환됐다. 이는 결선 드리프트 신호이지 오탐이 아니다"
-        )
-            .that(editorScreenSource)
-            .containsMatch("""onTextSelectionDispatched\s*=\s*\{\s*imeCoordinator\.resetBuffer\(\)\s*\}""")
+            "EditorScreen.kt 소스에서 onTextSelectionDispatched = { … } 블록을 찾지 못했다 —" +
+                " TextLongPress dispatch 직후 buffer reset·세션 활성 결선이 제거됐거나 다른" +
+                " 형태로 치환됐다. 이는 결선 드리프트 신호이지 오탐이 아니다"
+        ).that(dispatchedBlock).isNotNull()
+
+        assertWithMessage(
+            "EditorScreen.kt 소스의 onTextSelectionDispatched 블록에서 imeCoordinator.resetBuffer()" +
+                " 가 첫 문장이 아니다(블록=$dispatchedBlock) — TextLongPress dispatch 직후 buffer" +
+                " reset 이 IME 세션 활성화보다 먼저 실행돼야 한다(editor Spec §18.8 순서 규율)"
+        ).that(dispatchedBlock!!.trim()).startsWith("imeCoordinator.resetBuffer()")
+
+        assertWithMessage(
+            "EditorScreen.kt 소스의 onTextSelectionDispatched 블록에서" +
+                " activateImeSession(ImeSessionTrigger.LONG_PRESS) 후행 호출을 찾지 못했다" +
+                "(블록=$dispatchedBlock) — long-press 로 단어가 선택/배치될 때 IME 세션을" +
+                " 활성화하는 D5 결선이 제거됐거나 다른 대상으로 치환됐다. 이는 결선 드리프트" +
+                " 신호이지 오탐이 아니다"
+        ).that(dispatchedBlock).contains("activateImeSession(ImeSessionTrigger.LONG_PRESS)")
     }
 
     /**
@@ -211,6 +224,13 @@ class TextSelectionImeBufferWiringSourceGateTest {
         // 호출 블록 추출 — 여는 괄호부터 "같은 들여쓰기의 닫는 괄호" 까지 백레퍼런스로 앵커한다.
         private val EXECUTE_ACTIONS_CALL_BLOCK_REGEX =
             Regex("""(?m)^([ \t]+)executeActions\(\n((?:.*\n)+?)\1\)""")
+
+        // onTextSelectionDispatched 블록 추출(P20, DOCUNOTE-254 D5) — 여는 중괄호부터 200자
+        // 안의 첫 닫는 중괄호까지. `imeCoordinator.resetBuffer()` 가 첫 문장이고
+        // `activateImeSession(ImeSessionTrigger.LONG_PRESS)` 가 그 뒤에 있는지를 두 단언으로
+        // 편다 — exact-match 가 아니라 포함 형태라 다른 문장이 더 있어도 실 결선이면 통과한다.
+        private val TEXT_SELECTION_DISPATCHED_BLOCK_REGEX =
+            Regex("""onTextSelectionDispatched\s*=\s*\{([\s\S]{0,200}?)\}""")
 
         private val PUMP_LOOP_DECLARATION_REGEX = Regex(
             """private suspend fun AwaitPointerEventScope\.pumpLoop\(""" +
