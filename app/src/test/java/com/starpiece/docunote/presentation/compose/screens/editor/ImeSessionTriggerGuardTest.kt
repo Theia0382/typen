@@ -13,7 +13,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -85,34 +84,17 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         store.keys().mapNotNull { key -> store.get(key) as? ImageViewModel }.singleOrNull()
             ?: error("ViewModelStore 안 ImageViewModel 을 정확히 1개 찾지 못했다 (keys=${store.keys()})")
 
-    /**
-     * focus 를 쥔 텍스트 필드(`EditableText` semantics 보유 — readOnly 여부와 무관하게 `BasicTextField`
-     * 가 항상 방출) 가 정확히 1개임을 고정하고 그 노드를 돌려준다. `isFocused()` 단독 계수를 쓰지
-     * 않는 이유는 텍스트 context 메뉴 Popup 이 떠 있으면 Popup root 의 메뉴 항목이 별도 focus
-     * 소유자로 함께 잡히기 때문이다(그 항목은 텍스트 필드가 아니라 이 필터에서 빠진다). focus
-     * 상실 회귀(0개)는 그대로 실패한다.
-     */
-    private fun focusedTextFieldNode(message: String): SemanticsNode {
-        val focusedFields = composeTestRule
-            .onAllNodes(isFocused() and SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
-            .fetchSemanticsNodes()
-        assertWithMessage(
-            "$message — focus 를 쥔 텍스트 필드가 정확히 1개여야 한다(focus 상실 회귀 의심, 실측 ${focusedFields.size}개)"
-        ).that(focusedFields).hasSize(1)
-        return focusedFields.single()
-    }
+    /** [PageNavigationGuardHarness.focusedTextFieldNode] 위임 — 세션 오라클 1벌 공유(P63). */
+    private fun focusedTextFieldNode(message: String): SemanticsNode =
+        PageNavigationGuardHarness.focusedTextFieldNode(composeTestRule, message)
 
-    private fun assertSessionActive(message: String) {
-        val field = focusedTextFieldNode(message)
-        assertWithMessage("$message — focus 소유 IME 필드가 SetText 액션을 갖지 않는다(세션 비활성)")
-            .that(hasSetTextAction().matches(field)).isTrue()
-    }
+    /** [PageNavigationGuardHarness.assertSessionActive] 위임 — 세션 오라클 1벌 공유(P63). */
+    private fun assertSessionActive(message: String) =
+        PageNavigationGuardHarness.assertSessionActive(composeTestRule, message)
 
-    private fun assertSessionInactive(message: String) {
-        val field = focusedTextFieldNode(message)
-        assertWithMessage("$message — focus 소유 IME 필드가 SetText 액션을 갖는다(세션 활성)")
-            .that(hasSetTextAction().matches(field)).isFalse()
-    }
+    /** [PageNavigationGuardHarness.assertSessionInactive] 위임 — 세션 오라클 1벌 공유(P63). */
+    private fun assertSessionInactive(message: String) =
+        PageNavigationGuardHarness.assertSessionInactive(composeTestRule, message)
 
     private fun extendSelectionByWord(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(

@@ -6,9 +6,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -17,6 +20,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -718,5 +723,79 @@ internal object PageNavigationGuardHarness {
                 "viewport=${viewportRect.width}x${viewportRect.height}) — 하네스 페이지 기하가 " +
                 "실측 viewport 대비 너무 크다"
         ).that(widthFit >= 1.0f && heightFit >= 1.0f).isTrue()
+    }
+
+    /**
+     * `ViewCompat.dispatchApplyWindowInsets` 로 주입할 [WindowInsetsCompat] 을 조립한다 —
+     * ime·systemBars 인셋 주입 호출부(`WindowInsetsInjectionProbeTest`·`EditorInsetSingleCountGuardTest`·
+     * `CaretFollowScrollGuardTest`)의 인라인 `WindowInsetsCompat.Builder` 중복을 걷어낸다.
+     *
+     * 계약(그대로 유지 — 호출부가 이 문면에 기대는 의미론):
+     * - `bottomPx == 0 ∧ !plantImeAtZero`(기본값) 면 ime 타입을 **아예 심지 않는다**
+     *   ([EditorInsetSingleCountGuardTest] 가 규정한 기존 의미론 승계 — "0 이면 ime 를 아예
+     *   심지 않는다").
+     * - `bottomPx != 0` 이면 bottom 인셋 `Insets.of(0, 0, 0, bottomPx)` 를 심고
+     *   `setVisible(ime(), true)` 를 함께 심는다(키보드 표출 프레임 시뮬레이션).
+     * - `plantImeAtZero == true` 면(`bottomPx` 와 무관하게) bottom 0 인셋과
+     *   `setVisible(ime(), false)` 를 **명시 주입**한다 — "심지 않음" 과 "0 을 명시 주입"은
+     *   플랫폼 Builder 의 타입별 기본 가시성이 앱 통제 밖이라 구분해야 하며, 하강 에지(키보드
+     *   표출→비표출) leg 전용 축이다.
+     * - `systemBars == true` 면 statusBars top=40px · navigationBars L10/R20/B30px 4변을
+     *   함께 심는다(`EditorInsetSingleCountGuardTest` 리터럴 승계).
+     */
+    fun imeInsets(
+        bottomPx: Int = 0,
+        plantImeAtZero: Boolean = false,
+        systemBars: Boolean = false,
+    ): WindowInsetsCompat {
+        val builder = WindowInsetsCompat.Builder()
+        if (systemBars) {
+            builder
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 40, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(10, 0, 20, 30))
+        }
+        when {
+            bottomPx != 0 -> builder
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, bottomPx))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+            plantImeAtZero -> builder
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 0))
+                .setVisible(WindowInsetsCompat.Type.ime(), false)
+        }
+        return builder.build()
+    }
+
+    /**
+     * focus 를 쥔 텍스트 필드(`EditableText` semantics 보유 — readOnly 여부와 무관하게
+     * `BasicTextField` 가 항상 방출) 가 정확히 1개임을 고정하고 그 노드를 돌려준다. `isFocused()`
+     * 단독 계수를 쓰지 않는 이유는 텍스트 context 메뉴 Popup 이 떠 있으면 Popup root 의 메뉴 항목이
+     * 별도 focus 소유자로 함께 잡히기 때문이다(그 항목은 텍스트 필드가 아니라 이 필터에서 빠진다).
+     * focus 상실 회귀(0개)는 그대로 실패한다.
+     *
+     * [ImeSessionTriggerGuardTest] 의 원래 `private fun`(세션 오라클 1벌)을 승격한 것이다 —
+     * 복제본이 늘면 한 벌의 드리프트가 그 파일만 조용히 vacuous 로 만든다.
+     */
+    fun focusedTextFieldNode(composeTestRule: ComposeTestRule, message: String): SemanticsNode {
+        val focusedFields = composeTestRule
+            .onAllNodes(isFocused() and SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+            .fetchSemanticsNodes()
+        assertWithMessage(
+            "$message — focus 를 쥔 텍스트 필드가 정확히 1개여야 한다(focus 상실 회귀 의심, 실측 ${focusedFields.size}개)"
+        ).that(focusedFields).hasSize(1)
+        return focusedFields.single()
+    }
+
+    /** IME 세션이 활성(focus 필드가 `SetText` 액션을 가짐)임을 단언한다. [focusedTextFieldNode] 참조. */
+    fun assertSessionActive(composeTestRule: ComposeTestRule, message: String) {
+        val field = focusedTextFieldNode(composeTestRule, message)
+        assertWithMessage("$message — focus 소유 IME 필드가 SetText 액션을 갖지 않는다(세션 비활성)")
+            .that(hasSetTextAction().matches(field)).isTrue()
+    }
+
+    /** IME 세션이 비활성(focus 필드가 `SetText` 액션을 갖지 않음)임을 단언한다. [focusedTextFieldNode] 참조. */
+    fun assertSessionInactive(composeTestRule: ComposeTestRule, message: String) {
+        val field = focusedTextFieldNode(composeTestRule, message)
+        assertWithMessage("$message — focus 소유 IME 필드가 SetText 액션을 갖는다(세션 활성)")
+            .that(hasSetTextAction().matches(field)).isFalse()
     }
 }

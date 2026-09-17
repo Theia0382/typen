@@ -2,9 +2,11 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 
 import android.content.Context
 import android.view.View
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -62,10 +64,7 @@ class WindowInsetsInjectionProbeTest : BaseTest() {
 
     /** 주입 ime 인셋 — bottom=300px, visible=true (키보드 표출 프레임 시뮬레이션). */
     private fun buildInjectedImeInsets(): WindowInsetsCompat =
-        WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 300))
-            .setVisible(WindowInsetsCompat.Type.ime(), true)
-            .build()
+        PageNavigationGuardHarness.imeInsets(bottomPx = 300)
 
     @Test
     fun `밀도 전제 — mdpi qualifiers 는 density 1_0 을 만든다`() {
@@ -138,5 +137,52 @@ class WindowInsetsInjectionProbeTest : BaseTest() {
             "주입 ime bottom(300px) 이 WindowInsets.ime.getBottom() 에 반영되지 않았다 " +
                 "— ime 인셋 주입 경로가 이 하네스에서 성립하지 않는다"
         ).that(observedImeBottomPx).isEqualTo(300)
+    }
+
+    /**
+     * D8 하강 에지 관측(`InsetsListener.onApplyWindowInsets` 가 `prepared`/`runningAnimation`
+     * 분기 이전에 무조건 부르는 `WindowInsetsHolder.updateImeAnimationTarget`)이 이 하네스에서
+     * 실행 증거로 성립하는지를 격리해 잰다 — composition 에서 `imeAnimationTarget` 값을 직접
+     * 읽는 이 형상은 값-읽기를 피하는 프로덕션 규율(R35)의 예외이며, 이 프로브에 한정된다.
+     *
+     * RED 면 이 자기진단이 하네스 한계를 뜻하므로, D8 본가드(T23)는 JVM 포기 대상으로
+     * 좁아지고 실기기 판정면 단독으로 넘어간다(S10 이 이 결과를 읽는다).
+     */
+    @OptIn(ExperimentalLayoutApi::class)
+    @Test
+    fun `주입된 ime 인셋이 WindowInsets_imeAnimationTarget 에 반영된다`() {
+        lateinit var capturedView: View
+        var observedTargetBottomPx = -1
+
+        composeTestRule.setContent {
+            capturedView = LocalView.current
+            observedTargetBottomPx = WindowInsets.imeAnimationTarget.getBottom(LocalDensity.current)
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(
+                capturedView,
+                PageNavigationGuardHarness.imeInsets(bottomPx = 300),
+            )
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage(
+            "주입 ime bottom(300px) 이 WindowInsets.imeAnimationTarget.getBottom() 에 반영되지 " +
+                "않았다 — T24 RED(하네스 한계, D8 본가드 T23 은 JVM 포기 대상으로 좁아진다)"
+        ).that(observedTargetBottomPx).isEqualTo(300)
+
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(
+                capturedView,
+                PageNavigationGuardHarness.imeInsets(bottomPx = 0, plantImeAtZero = true),
+            )
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage(
+            "0 명시 재주입이 WindowInsets.imeAnimationTarget.getBottom() 을 0 으로 되돌리지 않았다"
+        ).that(observedTargetBottomPx).isEqualTo(0)
     }
 }

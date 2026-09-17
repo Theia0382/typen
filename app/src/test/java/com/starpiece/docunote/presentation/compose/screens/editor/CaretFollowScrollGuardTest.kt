@@ -10,9 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -822,10 +820,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         composeTestRule.runOnUiThread {
             ViewCompat.dispatchApplyWindowInsets(
                 capturedView,
-                WindowInsetsCompat.Builder()
-                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, IME_BOTTOM_PX))
-                    .setVisible(WindowInsetsCompat.Type.ime(), true)
-                    .build()
+                PageNavigationGuardHarness.imeInsets(bottomPx = IME_BOTTOM_PX),
             )
         }
         composeTestRule.waitForIdle()
@@ -887,10 +882,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         composeTestRule.runOnUiThread {
             ViewCompat.dispatchApplyWindowInsets(
                 capturedView,
-                WindowInsetsCompat.Builder()
-                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, IME_BOTTOM_PX_L15))
-                    .setVisible(WindowInsetsCompat.Type.ime(), true)
-                    .build()
+                PageNavigationGuardHarness.imeInsets(bottomPx = IME_BOTTOM_PX_L15),
             )
         }
         composeTestRule.waitForIdle()
