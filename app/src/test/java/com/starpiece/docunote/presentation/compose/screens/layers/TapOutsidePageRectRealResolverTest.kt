@@ -16,8 +16,8 @@ import io.mockk.verify
 import org.junit.Test
 
 /**
- * [dispatchTapAtContentPixel] / [dispatchSelectWordAtContentPixel] 의 D6=B(페이지 사각형 밖 —
- * 문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) 판정을 실 [ViewportManagerImpl] 좌표 변환으로
+ * [dispatchTapAtContentPixel] / [dispatchSelectWordAtContentPixel] 의 페이지 사각형 밖(editor Spec
+ * §18.8·§24.5 — 문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) 판정을 실 [ViewportManagerImpl] 좌표 변환으로
  * 검증한다([TapOutsidePageCollapseGuardTest]/[SelectWordAtDispatchTest] 는 resolver 를 stub 해
  * 판정 함수 자체를 단위 검증하는 반면, 이 클래스는 `contentPixelToPageLocalEMU` +
  * `contentPixelToOwnerPageLocalEMU` 두 실 변환의 합성이 fixture 기하에서 실제로 정합하는지
@@ -79,20 +79,6 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         assertThat(result.onTapOutsidePageCalls).isEqualTo(0)
     }
 
-    /**
-     * 수기 독립 리터럴이 실측(코드 산식 재도출이 아닌 손 계산 —
-     * `899 * (914_400 / 160) = 5_137_785`)과 어긋나는 한 지점(`(200f, 899f)`) 전용 — 타입만
-     * 좁힌다(어떤 [EditorCommand.MoveCursor] 든 1건).
-     */
-    private fun assertInsideTapWithAnyMoveCursor(contentX: Float, contentY: Float) {
-        val result = tap(contentX, contentY)
-        verify(exactly = 1) {
-            result.editorViewModel.dispatch(match { it is EditorCommand.MoveCursor })
-        }
-        assertThat(result.onTapDispatchedCalls).isEqualTo(1)
-        assertThat(result.onTapOutsidePageCalls).isEqualTo(0)
-    }
-
     @Test
     fun `tap outside page rect collapses and notifies onTapOutsidePage`() {
         assertOutsideTap(-10f, 100f)
@@ -107,9 +93,8 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         assertInsideTap(0f, 100f, PointEMU(0, 571_500))
         assertInsideTap(399f, 100f, PointEMU(2_280_285, 571_500))
         assertInsideTap(400f, 100f, PointEMU(2_286_000, 571_500))
-        // (200f, 899f) 의 Y 리터럴은 수기 계산(899 * 5,715 = 5,137,785)이 지시받은 값
-        // (5,138,385)과 어긋나 좁히지 않는다 — Fix-up 배치 지시 원문의 불일치, 커밋 메시지 참조.
-        assertInsideTapWithAnyMoveCursor(200f, 899f)
+        // 세로 하단 경계 직전 — 899 * 5,715 = 5,137,785 (page height 5,143,500 미만, clamp 비적용).
+        assertInsideTap(200f, 899f, PointEMU(1_143_000, 5_137_785))
     }
 
     @Test
