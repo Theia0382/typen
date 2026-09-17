@@ -348,6 +348,14 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * 유지하며, 조상 Box onPreviewKeyEvent 는 그 상태에서도 항상 focus 를 쥔 자손이 있어야
  * 발화하므로(focus-무관 도달) [handleEditorPreviewKey] 의 라우팅 전제는 그대로 유지된다.
  *
+ * focus 는 위 결선으로 상시 유지되고, IME 세션(editor Spec §18.8)은 `imeSessionActive` state 가
+ * `readOnly` 로 그 위에서 켜고 끈다(D1=B) — focus 획득과 세션 활성은 별개 축이다. 진입
+ * 이중 결선(`LaunchedEffect(Unit)` 의 첫 focus 요청 + [ImeFocusReclaimEffect] 의 조건부 재획득)은
+ * 세션 축과 무관하게 그대로이며, 둘 다 readOnly 여부와 무관하게 그 필드에 focus 를 준다.
+ * 프레임워크 의존 — foundation 1.7.3 `CoreTextField` 의 writeable `snapshotFlow`(K3),
+ * `TextFieldKeyInput.process` 의 `editable` 게이트(K8), `KeyCommand.TAB` 의 `editsText`
+ * 분기(K9), compose-ui 1.7.3 `FocusOwnerImpl`(R5) — BOM 상향 시 재실측 의무가 있다.
+ *
  * # callback dispatch + Snackbar + formattingState
  *
  * - [ToolbarPanel] 의 텍스트 서식 4 callback
@@ -1189,6 +1197,11 @@ fun EditorScreen(
     //
     // ## Compose IME 활성화
     // BasicTextField 의 size 1.dp + alpha 0f 가 IME 활성화에 충분한 measurable bounds 를 제공한다.
+    //
+    // ## IME 세션 활성 축 (editor Spec §18.8)
+    // `imeSessionActive` state 가 BasicTextField 의 readOnly 를 켜고 끈다(D1=B) — focus 결선
+    //   (위 focus 획득/재획득 절)과는 독립된 축이다. `activateImeSession`/`deactivateImeSession`
+    //   헬퍼(아래 IME keyboard controller 절 뒤)가 유일한 write 경로다.
     // ================================================================================
 
     // IME composing buffer coordinator.
@@ -1221,6 +1234,11 @@ fun EditorScreen(
     // IME 필드 focus 상태 — 조건부 재획득 판정([shouldReclaimImeFocus])의 원천 입력.
     var imeHasFocus by remember { mutableStateOf(false) }
 
+    // IME 세션 활성 축(editor Spec §18.8) — focus 는 상시 유지하되, 이 state 가 invisible
+    //   BasicTextField 의 readOnly 를 켜고 꺼 텍스트 편집 의도를 표현한다(D1=B). plain
+    //   remember(rememberSaveable 비대상) — 화면 진입·재생성마다 비활성으로 시작한다.
+    var imeSessionActive by remember { mutableStateOf(false) }
+
     // first composition focus — IME 필드가 기본 focus 소유자가 된다.
     LaunchedEffect(Unit) {
         imeFocusRequester.requestFocus()
@@ -1238,6 +1256,29 @@ fun EditorScreen(
         editableFocusClaims = editableFocusClaimState.claims,
         imeFocusRequester = imeFocusRequester,
     )
+
+    // IME 세션 전이 헬퍼(editor Spec §18.8) — 둘 다 멱등이라 가드 없이 호출해도 안전하며, 로그는
+    //   실제 전이 시에만 찍힌다. deactivate 는 composing 강제 commit(finalizeComposingIfActive) →
+    //   선택 접기(collapseSelectionIfActive, 비활성⇒collapsed 불변식) → state write 순서를
+    //   지킨다.
+    val activateImeSession: (ImeSessionTrigger) -> Unit = { trigger ->
+        if (!imeSessionActive) {
+            imeSessionActive = true
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorScreen", "imeSession transition=Inactive→Active trigger=$trigger")
+            }
+        }
+    }
+    val deactivateImeSession: (ImeSessionTrigger) -> Unit = { trigger ->
+        imeCoordinator.finalizeComposingIfActive()
+        editorViewModel.collapseSelectionIfActive()
+        if (imeSessionActive) {
+            imeSessionActive = false
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorScreen", "imeSession transition=Active→Inactive trigger=$trigger")
+            }
+        }
+    }
 
     // IME keyboard controller.
     //   EditorInputLayer(tap 경로) onTapDispatched callback
@@ -1343,6 +1384,7 @@ fun EditorScreen(
                 EditorCanvas(
                     document = document,
                     inputMode = inputMode,
+                    imeSessionActive = imeSessionActive,
                     renderingPipeline = editorDependencies.renderingPipeline,
                     viewportCalculator = editorDependencies.viewportCalculator,
                     inputCoordinateResolver = editorDependencies.inputCoordinateResolver,
@@ -1386,7 +1428,9 @@ fun EditorScreen(
                     // reset 시점은 tap → MoveCursor dispatch 즉시이며,
                     // 다음 onValueChange 가 oldText="" 로 시작하여 suffix-stripping 정확성을 보장한다.
                     // ====================================================================
+                    onTapOutsidePage = { deactivateImeSession(ImeSessionTrigger.TAP_OUTSIDE_PAGE) },
                     onTapDispatched = {
+                        activateImeSession(ImeSessionTrigger.TAP)
                         imeFocusRequester.requestFocus()
                         keyboardController?.show()
                         imeCoordinator.resetBuffer()
@@ -1826,6 +1870,11 @@ fun EditorScreen(
             // 발화하려면 항상 focus 를 쥔 자손이 있어야 한다). tap 시 onTapDispatched 가
             // imeFocusRequester.requestFocus()(idempotent) + keyboardController?.show() 로 soft
             // keyboard 를 표출한다.
+            //
+            // ## IME 세션
+            // readOnly = !imeSessionActive(D1=B) — 세션 비활성 중에는 focus 를 쥔 채로도 편집
+            // 불가(foundation 1.7.3 editable 게이트, K8/K9)가 되어 소프트 키보드 자동 표출을
+            // 막는다. 4 인자 미지정 계약·EditorInfo 계약은 세션 활성 중에는 불변이다.
             // ============================================================================
             BasicTextField(
                 value = imeCoordinator.bufferValue,
@@ -1839,6 +1888,7 @@ fun EditorScreen(
                     }
                     imeCoordinator.onImeValueChange(newValue)
                 },
+                readOnly = !imeSessionActive,
                 modifier = Modifier
                     .size(1.dp)
                     .alpha(0f)
@@ -1852,13 +1902,6 @@ fun EditorScreen(
             )
         }
     }
-
-    // 미사용 변수 보존 — keyboardController 는
-    //   EditorInputLayer(tap 경로) onTapDispatched callback 결선 시점에
-    //   keyboardController?.show() 를 호출하여 cascading 한다. 여기서는 LocalSoftwareKeyboardController
-    //   의 CompositionLocal 추출 + 변수 보존만 수행한다.
-    @Suppress("UNUSED_EXPRESSION")
-    keyboardController
 }
 
 // ====================================================================================
@@ -2303,6 +2346,21 @@ internal enum class PageNavRequest { PREVIOUS_PAGE, NEXT_PAGE, FIRST_PAGE, LAST_
  * host 콜백(`onCutAction`/`onCopyAction`/`onPasteAction`)으로 위임한다.
  */
 internal enum class ClipboardAction { Cut, Copy, Paste }
+
+/**
+ * IME 세션 전이 로그 앵커(editor Spec §18.8) — `activateImeSession`/`deactivateImeSession` 이
+ * 실제 전이 시에만 찍는 DEBUG 로그의 trigger 라벨이다. 진입은 초기값이 이미 비활성이라 전이가
+ * 없으므로 `ENTRY` 값을 두지 않는다.
+ */
+private enum class ImeSessionTrigger {
+    TAP,
+    LONG_PRESS,
+    SHAPE_TOOL,
+    STROKE_RELEASE,
+    ERASER_RELEASE,
+    ELEMENT_RELEASE,
+    TAP_OUTSIDE_PAGE,
+}
 
 /**
  * bare-key(Ctrl 미눌림) 라우팅 판정 결과.
