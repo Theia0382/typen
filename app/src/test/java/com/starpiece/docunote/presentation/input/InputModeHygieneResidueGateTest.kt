@@ -6,8 +6,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * C-3(a)·P14(a)·D7=A 위생 잔존 게이트 — 죽은 `InputMode` 전환 콜백과 존재하지 않는 패키지
- * 참조, 제거된 손글씨 전용 `InputMode` 값(D7=A)의 문자열 잔존을 `git ls-files` 우주 전체에서
+ * `InputMode` 위생 잔존 게이트 — 죽은 `InputMode` 전환 콜백과 존재하지 않는 패키지
+ * 참조, 제거된 손글씨 전용 `InputMode` 값의 문자열 잔존을 `git ls-files` 우주 전체에서
  * 구조적으로 검사한다.
  *
  * # 세 축
@@ -18,7 +18,7 @@ import java.io.File
  * - **존재하지 않는 패키지 참조 부재** — [InputMode] KDoc `@see` 가 과거 가리키던 `ui.editor`/
  *   `ui.toolbar` 패키지 오지목을 실제 패키지로 정정한 뒤, `app/src/main` 전체에서 이 죽은
  *   패키지 접두사가 사라졌음을 검사한다.
- * - **손글씨 전용 값 부재(D7=A)** — sealed 계층에서 그 값 자체를 제거했으므로 `app/src/main`·
+ * - **손글씨 전용 값 부재** — sealed 계층(`TextInput`/`ShapeDrawing` 2값)에서 그 값 자체를 제거했으므로 `app/src/main`·
  *   `app/src/test`·`app/src/androidTest` 전 우주에서 그 식별자가 0 회 출현한다(주석·KDoc·
  *   문자열 리터럴 포함 — 재도입 유혹을 막기 위해 코드 행으로 좁히지 않는다).
  *
@@ -110,17 +110,17 @@ class InputModeHygieneResidueGateTest {
         val hits = mainFiles.flatMap { linesMatchingIn(it, STALE_UI_PACKAGE_REGEX) }
 
         assertWithMessage(
-            "존재하지 않는 com.starpiece.docunote.ui. 패키지 오지목이 남아 있다(P14(a) 위반)\n" +
+            "존재하지 않는 com.starpiece.docunote.ui. 패키지 오지목이 남아 있다\n" +
                 hits.joinToString("\n") { it.describe() }
         ).that(hits).isEmpty()
     }
 
     @Test
-    fun `제거된 손글씨 전용 InputMode 값의 식별자가 main-test-androidTest 전 우주에서 0행이다 (D7=A)`() {
+    fun `제거된 손글씨 전용 InputMode 값의 식별자가 main-test-androidTest 전 우주에서 0행이다`() {
         val hits = fullUniverseFiles.flatMap { linesMatchingIn(it, REMOVED_HANDWRITING_VALUE_REGEX) }
 
         assertWithMessage(
-            "제거된 손글씨 전용 InputMode 값의 문자열 잔존을 검출했다(D7=A 위반)\n" +
+            "제거된 손글씨 전용 InputMode 값의 문자열 잔존을 검출했다(sealed 2값 계층 위반)\n" +
                 hits.joinToString("\n") { it.describe() }
         ).that(hits).isEmpty()
     }

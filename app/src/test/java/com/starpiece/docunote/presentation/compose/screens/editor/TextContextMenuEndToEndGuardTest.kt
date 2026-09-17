@@ -434,7 +434,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
 
-        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6) — 진입 직후 세션이 비활성이면 Shift+→(커서
+        // IME 세션 프렐류드(editor Spec §18.8) — 진입 직후 세션이 비활성이면 Shift+→(커서
         //   의존, bare Handle)가 조상 Box 선행 블록에서 삼켜진다(editor Spec §18.8). 페이지
         //   안 실 tap 으로 먼저 활성화한 뒤 사전조건을 dispatch한다(프렐류드 tap 이 커서를
         //   옮기므로 사전조건보다 앞이어야 한다).
@@ -512,7 +512,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
 
-        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6) — 진입 직후 세션이 비활성이라 IME 필드에
+        // IME 세션 프렐류드(editor Spec §18.8) — 진입 직후 세션이 비활성이라 IME 필드에
         //   SetText 액션이 없다. 페이지 안 실 tap 으로 먼저 활성화한 뒤 사전조건을 dispatch한다
         //   (프렐류드 tap 이 커서를 옮기므로 사전조건보다 앞이어야 한다).
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
@@ -591,7 +591,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         composeTestRule.waitForIdle()
 
-        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6) — 진입 직후 세션이 비활성이라 IME 필드에
+        // IME 세션 프렐류드(editor Spec §18.8) — 진입 직후 세션이 비활성이라 IME 필드에
         //   SetText 액션이 없다. Ctrl+A 는 커서 위치와 무관하게 표시 페이지 전체를 선택하므로
         //   프렐류드 tap 의 커서 이동은 아래 오라클에 영향이 없다.
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
@@ -834,11 +834,12 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 점이다(1차 근거 — 재현: `DiagTest` 스파이크, 미커밋).
      * 대신 [GrowthPageTapCursorGuardTest]/[DocumentGrowthPanGuardTest] 가 이미 이 문제를 우회해
      * 확립한 지점 — 페이지 썸네일 패널·ToolbarPanel 탭 노드로 역산하는
-     * [PageNavigationGuardHarness.measureViewportRect] + "top-pinned"(offsetY=0) 전제를
-     * 재사용하되, `down` 지점 앵커는 실측이 갈린 X 축에서 [PageNavigationGuardHarness.contentAnchorRootX]
-     * 로 옮긴다 — 페이지 사각형 좌변의 root X 는 380(center-pivot `offsetX = (400 − 920)/2 = −260`
-     * → `120 + 260 = 380`)이라 viewport 좌변(120)과 다르다. Y 는 top-pinned 이므로
-     * [PageNavigationGuardHarness.contentAnchorRootY] 로 함께 앵커한다. 이 fixture 의
+     * [PageNavigationGuardHarness.measureViewportRect] 를 fit 전제 확인에 재사용하되, `down` 지점
+     * 앵커는 두 축 모두 실측 페이지 원점([PageNavigationGuardHarness.contentAnchorRootX]/
+     * [PageNavigationGuardHarness.contentAnchorRootY])으로 잡는다 — 1 페이지 fixture 는 두 축 다
+     * center-pivot 이라 페이지 사각형 좌변의 root X 는 380(`offsetX = (400 − 920)/2 = −260` →
+     * `120 + 260 = 380`)으로 viewport 좌변(120)과 다르고, 상변의 root Y 도 222(`offsetY =
+     * (900 − 1216)/2 = −158` → `64 + 158 = 222`)로 viewport 상변(64)과 다르다(top-pinned 아님). 이 fixture 의
      * page(400×900px, dpi=160)는 [PageNavigationGuardHarness.PAGE_WIDTH_PX]/`PAGE_HEIGHT_PX` 와
      * 정확히 같은 치수다. `down` 지점은 페이지 원점에서 (200,200)px — shape(`0..100_000 EMU`
      * ≈ `0..17.5px`)와 겹치지 않고 page 범위(0..400 × 0..900) 안에 확실히 든다.

@@ -136,8 +136,8 @@ class CaretFollowScrollGuardTest : BaseTest() {
         PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
 
     /**
-     * [EditorCanvasTestTags.CONTENT_ANCHOR] 좌상단의 화면(root) 상 X 좌표 — D6=B(페이지 사각형
-     * 밖 tap 은 세션 종료) 도입 뒤 페이지 안 tap 좌표 앵커에 쓴다.
+     * [EditorCanvasTestTags.CONTENT_ANCHOR] 좌상단의 화면(root) 상 X 좌표 — 페이지 사각형
+     * 밖 tap 이 세션 종료 tap(editor Spec §18.8)이 된 뒤 페이지 안 tap 좌표 앵커에 쓴다.
      * [PageNavigationGuardHarness.contentAnchorRootX] 로 위임한다.
      */
     private fun contentAnchorRootX(): Float =
@@ -302,7 +302,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
         PageNavigationGuardHarness.measureViewportRect(composeTestRule)
 
-        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6, P7) — 프렐류드 없이는 caret 이 애초에 (세션
+        // IME 세션 프렐류드(editor Spec §18.8) — 프렐류드 없이는 caret 이 애초에 (세션
         //   비활성 때문에) 부재해, 아래 "caret 노드가 부재해야 한다" 단언이 미해상 커서와
         //   무관하게 항상 참인 vacuous 단언이 된다. 활성화 뒤 setDocument 가 badCursor 로 다시
         //   덮어쓰므로 프렐류드의 커서 이동은 이후 오라클에 영향이 없다.
@@ -594,7 +594,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val rootYBeforeTap = contentAnchorRootY()
 
         // 화면 하단 경계 straddle line 탭 — content_y = viewportH − 2(가시 최하단 근접).
-        // D6=B — 좌우 회색은 세션 종료 tap 이므로 실측 페이지 사각형 좌변(contentAnchorRootX)을
+        // 좌우 회색은 세션 종료 tap 이므로(editor Spec §18.8) 실측 페이지 사각형 좌변(contentAnchorRootX)을
         //   기준으로 앵커한다.
         val touchX = contentAnchorRootX() + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
         val tapRootY = viewportRect.top + viewportRect.height - 2f
@@ -1053,9 +1053,9 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
 
-        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6, P7·P29) — 프렐류드 없이는 caret 이 애초에
+        // IME 세션 프렐류드(editor Spec §18.8) — 프렐류드 없이는 caret 이 애초에
         //   (세션 비활성 때문에) 부재해, 아래 "caret 이 표시되면 안 된다"(선택 게이트) 단언이
-        //   세션 게이트와 뒤섞여 P29(선택 게이트 ≠ 세션 게이트)를 검증하지 못하는 vacuous
+        //   세션 게이트와 뒤섞여 "선택 게이트 ≠ 세션 게이트" 를 검증하지 못하는 vacuous
         //   단언이 된다. 뒤이은 setDocument 가 커서·선택을 다시 세우므로 프렐류드의 커서
         //   이동은 이후 오라클에 영향이 없다.
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
@@ -1211,7 +1211,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
                 "$rootYAfterPan, 실측=$rootYAfterSelection)"
         ).that(rootYAfterSelection.toDouble()).isWithin(1.0).of(rootYAfterPan.toDouble())
 
-        // D6=B — 좌우 회색은 세션 종료 tap 이므로 실측 페이지 사각형 좌변(contentAnchorRootX)을
+        // 좌우 회색은 세션 종료 tap 이므로(editor Spec §18.8) 실측 페이지 사각형 좌변(contentAnchorRootX)을
         //   기준으로 앵커한다.
         val tapX = contentAnchorRootX() + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
         val tapRootY = contentAnchorRootY() + cumulativeHeightPx - 50f

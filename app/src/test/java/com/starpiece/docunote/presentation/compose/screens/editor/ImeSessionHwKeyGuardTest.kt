@@ -39,14 +39,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * IME 세션 비활성 상태의 하드웨어 키 물리(editor Spec §18.8, DOCUNOTE-254 D1·D4) 실호스팅
- * 가드 — 세션 비활성 중 문자 키(K8)·Tab(K9) 이 D1=B 의 `readOnly` 물리로 폐기됨을(T11·T12),
- * 커서 의존 키가 P6 비활성 키 처분 순수 함수(D4)로 삼켜지고 커서 비의존 5종은 위임됨을(T10),
+ * IME 세션 비활성 상태의 하드웨어 키 물리(editor Spec §18.8 "비활성 키 처분") 실호스팅
+ * 가드 — 세션 비활성 중 문자 키(K8)·Tab(K9) 이 `readOnly` 물리로 폐기됨을(T11·T12),
+ * 커서 의존 키가 비활성 키 처분 순수 함수로 삼켜지고 커서 비의존 5종은 위임됨을(T10),
  * Back·VolumeUp 등 무관 키가 회귀 없음을(T13) 확인한다. 이 클래스는 [PageNavigationGuardHarness]
- * 가 hostEditor 직후 IME 필드가 곧 focus 소유자라는 전제(D1=B — focus 는 상시 유지) 위에서 그
+ * 가 hostEditor 직후 IME 필드가 곧 focus 소유자라는 전제(ADR-0105 — focus 는 상시 유지) 위에서 그
  * 필드에 직접 키를 주입한다.
  *
- * T11·T12 의 비활성 leg 는 readOnly 물리(D1)만의 것이지 P6 비활성 키 처분 순수 함수(resolveInactiveSessionKeyDisposition)의
+ * T11·T12 의 비활성 leg 는 readOnly 물리만의 것이지 비활성 키 처분 순수 함수(resolveInactiveSessionKeyDisposition)의
  * 것이 아니다 — 조상 Box `onPreviewKeyEvent` 는 문자 키·Tab 을 오늘도 `PassThrough` 로 그대로
  * 흘려보내고, `readOnly` 가 그 아래 BasicTextField 안에서 foundation `TextFieldKeyInput.process`
  * 의 `editable` 게이트(K8)·`KeyCommand.TAB editsText` 조건(K9)으로 폐기한다. T10 은 그 앞
@@ -71,7 +71,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
     ): Int = (editorViewModel.document.value.pages.first() as PermanentPage).flow.paragraphs.size
 
     /**
-     * T11(K8·D1) — 비활성 상태에서 KEYCODE_A 를 IME 필드에 주입해도 첫 문단 텍스트가 불변이다
+     * T11(K8) — 비활성 상태에서 KEYCODE_A 를 IME 필드에 주입해도 첫 문단 텍스트가 불변이다
      * (문자 키는 앱이 판정하지 않고 readOnly BasicTextField 가 그대로 폐기한다).
      *
      * 양성 대조 — Active 프렐류드 뒤 같은 키는 실제로 문자를 삽입한다. 이 대조가 JVM 에서
@@ -122,7 +122,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
     }
 
     /**
-     * T12(K9·D1) — 비활성 상태에서 Tab 을 주입해도 첫 문단 텍스트에 `\t` 가 삽입되지 않는다
+     * T12(K9) — 비활성 상태에서 Tab 을 주입해도 첫 문단 텍스트에 `\t` 가 삽입되지 않는다
      * (readOnly 필드에서는 foundation `KeyCommand.TAB` 의 `editsText` 분기가 성립하지 않는다).
      */
     @Test
@@ -163,8 +163,8 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
     }
 
     // ================================================================================
-    // T10(D4 종단) — 비활성 세션에서 커서 의존 키는 삼켜지고(Swallow), 커서 비의존 5종은
-    // 위임된다(Delegate). T11/T12 와 달리 조상 Box 의 처분(P6)이 소비해 BasicTextField 에
+    // T10(비활성 키 처분 종단) — 비활성 세션에서 커서 의존 키는 삼켜지고(Swallow), 커서 비의존 5종은
+    // 위임된다(Delegate). T11/T12 와 달리 조상 Box 의 처분 선행 블록이 소비해 BasicTextField 에
     // 도달조차 하지 않는지를 잰다.
     // ================================================================================
 
@@ -261,8 +261,8 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
 
     /**
      * T10 — 비활성 상태에서 Ctrl+Z(커서 비의존, Undo)는 위임(Delegate)되어 실제로 undo 를
-     * 실행하되, 세션은 여전히 비활성이므로 caret 은 뜨지 않는다(P7 게이트) — Undo 로 이동한
-     * cursor 는 추종 규칙(P17)이 발화해도 caret 자체가 미마운트다.
+     * 실행하되, 세션은 여전히 비활성이므로 caret 은 뜨지 않는다(caret 세션 게이트) — Undo 로 이동한
+     * cursor 는 커서 추종 규칙(renderer Spec §20.1)이 발화해도 caret 자체가 미마운트다.
      */
     @Test
     fun inactiveSession_ctrlZDelegatesUndo_plainTextRevertsAndCaretStaysAbsent() {
@@ -285,7 +285,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
             "비활성 상태에서 Ctrl+Z 가 위임되지 못했다(undo 미실행, T10). 기대=$textBefore, " +
                 "실제=${firstParagraphPlainText(editorViewModel)}"
         ).that(firstParagraphPlainText(editorViewModel)).isEqualTo(textBefore)
-        assertWithMessage("Ctrl+Z 위임 뒤에도 세션이 비활성인데 caret 이 나타났다(P7 게이트 위반)")
+        assertWithMessage("Ctrl+Z 위임 뒤에도 세션이 비활성인데 caret 이 나타났다(caret 세션 게이트 위반)")
             .that(composeTestRule.onAllNodesWithTag(CursorLayerTestTags.CARET_CANVAS).fetchSemanticsNodes())
             .isEmpty()
         assertWithMessage("Ctrl+Z 뒤 selection 이 collapsed 가 아니다")
@@ -326,7 +326,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
      * T10 — 비활성 상태에서 Ctrl+Home(커서 비의존, JumpFirstPage)은 위임(Delegate)되어 page1
      * (top-pin)로 직접 점프한다(먼저 PageDown 으로 page2 로 옮겨 실제 이동이 일어나는 위치에서
      * 잰다). 오라클 리터럴은 [KeyboardPageNavigationGuardTest] 의 Ctrl+Home top-pin 산식과
-     * 동형(수기 독립)이며, 비활성 상태이므로 caret 은 뜨지 않는다(P7 게이트).
+     * 동형(수기 독립)이며, 비활성 상태이므로 caret 은 뜨지 않는다(caret 세션 게이트).
      */
     @Test
     fun inactiveSession_ctrlHomeDelegatesJumpFirstPage() {
@@ -351,7 +351,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
             "비활성 상태에서 Ctrl+Home 이 page1(top-pin) 로 점프하지 못했다(위임 미작동, T10). " +
                 "실측 root Y=${anchor.y}, 기대 root Y=$expectedRootYAtTop"
         ).that(anchor.y.toDouble()).isWithin(1.0).of(expectedRootYAtTop.toDouble())
-        assertWithMessage("Ctrl+Home 위임 뒤에도 세션이 비활성인데 caret 이 나타났다(P7 게이트 위반)")
+        assertWithMessage("Ctrl+Home 위임 뒤에도 세션이 비활성인데 caret 이 나타났다(caret 세션 게이트 위반)")
             .that(composeTestRule.onAllNodesWithTag(CursorLayerTestTags.CARET_CANVAS).fetchSemanticsNodes())
             .isEmpty()
     }
@@ -382,8 +382,130 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
             .that(editorViewModel.cursor.value).isEqualTo(cursorBefore)
     }
 
+    /**
+     * T10 — 비활성 상태에서 Ctrl+Y(커서 비의존, Redo)는 위임(Delegate)되어 직전 Ctrl+Z 로 되돌린
+     * 편집을 다시 적용한다. 사전조건으로 InsertText → Ctrl+Z(위임 undo, 위 leg 가 봉인) 를 거쳐
+     * redo 가 실제로 일어나는 위치에서 잰다. 세션은 여전히 비활성이라 caret 은 뜨지 않는다.
+     */
+    @Test
+    fun inactiveSession_ctrlYDelegatesRedo_plainTextReappliesAndCaretStaysAbsent() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val textBefore = firstParagraphPlainText(editorViewModel)
+
+        editorViewModel.dispatch(EditorCommand.InsertText("x"))
+        composeTestRule.waitForIdle()
+        val textAfterInsert = firstParagraphPlainText(editorViewModel)
+        assertWithMessage("전제 — InsertText(\"x\") 가 첫 문단 텍스트를 바꾸지 않았다")
+            .that(textAfterInsert).isNotEqualTo(textBefore)
+
+        val imeFieldNode = composeTestRule.onNode(isFocused())
+        imeFieldNode.performKeyPress(keyDown(NativeKeyEvent.KEYCODE_Z, metaState = NativeKeyEvent.META_CTRL_ON))
+        composeTestRule.waitForIdle()
+        assertWithMessage("전제 — Ctrl+Z 위임 undo 가 텍스트를 되돌리지 못했다")
+            .that(firstParagraphPlainText(editorViewModel)).isEqualTo(textBefore)
+
+        imeFieldNode.performKeyPress(keyDown(NativeKeyEvent.KEYCODE_Y, metaState = NativeKeyEvent.META_CTRL_ON))
+        composeTestRule.waitForIdle()
+
+        assertWithMessage(
+            "비활성 상태에서 Ctrl+Y 가 위임되지 못했다(redo 미실행, T10). 기대=$textAfterInsert, " +
+                "실제=${firstParagraphPlainText(editorViewModel)}"
+        ).that(firstParagraphPlainText(editorViewModel)).isEqualTo(textAfterInsert)
+        assertWithMessage("Ctrl+Y 위임 뒤에도 세션이 비활성인데 caret 이 나타났다(caret 세션 게이트 위반)")
+            .that(composeTestRule.onAllNodesWithTag(CursorLayerTestTags.CARET_CANVAS).fetchSemanticsNodes())
+            .isEmpty()
+        composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
+        composeTestRule.onNode(isFocused()).assert(hasSetTextAction().not())
+    }
+
+    /**
+     * T10 — 비활성 상태에서 Ctrl+End(커서 비의존, JumpLastPage)는 위임(Delegate)되어 마지막 페이지
+     * (page3, bottom-pin)로 직접 점프한다. 오라클 리터럴은 [KeyboardPageNavigationGuardTest] 의
+     * Ctrl+End bottom-pin 산식과 동형(수기 독립) — `maxOffsetY = 3×PAGE_HEIGHT_PX − viewportHeight`,
+     * 기대 root Y = `viewportRect.top − maxOffsetY`. 비활성 상태이므로 caret 은 뜨지 않는다.
+     */
+    @Test
+    fun inactiveSession_ctrlEndDelegatesJumpLastPage() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        PageNavigationGuardHarness.hostEditor(composeTestRule)
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val cumulativeHeightPx = 3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val maxOffsetY = (cumulativeHeightPx - viewportRect.height).coerceAtLeast(0f)
+        val expectedRootYAtBottom = viewportRect.top - maxOffsetY
+
+        composeTestRule.onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.MoveEnd) } }
+        composeTestRule.waitForIdle()
+
+        val anchor = composeTestRule
+            .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+            .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero)
+        assertWithMessage(
+            "비활성 상태에서 Ctrl+End 가 page3(bottom-pin) 로 점프하지 못했다(위임 미작동, T10). " +
+                "실측 root Y=${anchor.y}, 기대 root Y=$expectedRootYAtBottom"
+        ).that(anchor.y.toDouble()).isWithin(1.0).of(expectedRootYAtBottom.toDouble())
+        assertWithMessage("Ctrl+End 위임 뒤에도 세션이 비활성인데 caret 이 나타났다(caret 세션 게이트 위반)")
+            .that(composeTestRule.onAllNodesWithTag(CursorLayerTestTags.CARET_CANVAS).fetchSemanticsNodes())
+            .isEmpty()
+    }
+
+    /**
+     * T10 — 비활성 상태에서 Ctrl+X/C/V(커서 의존, Clipboard)는 삼켜져(Swallow) host 클립보드 액션이
+     * 한 번도 호출되지 않고 문서도 불변이다. [RecordingTextClipboardHost] 로 호출 계수를 직접
+     * 관측한다 — `EditorScreenHost` 는 `onCopyAction` 등을 selection 상태와 무관하게 host 로
+     * 직결하므로, 삼킴이 풀리면 collapsed selection 에서도 계수가 오른다(오라클 비공허).
+     */
+    @Test
+    fun inactiveSession_ctrlXCVAreSwallowed_hostClipboardNeverCalled() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val host = RecordingTextClipboardHost()
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val textBefore = firstParagraphPlainText(editorViewModel)
+
+        val imeFieldNode = composeTestRule.onNode(isFocused())
+        for (keyCode in listOf(NativeKeyEvent.KEYCODE_X, NativeKeyEvent.KEYCODE_C, NativeKeyEvent.KEYCODE_V)) {
+            imeFieldNode.performKeyPress(keyDown(keyCode, metaState = NativeKeyEvent.META_CTRL_ON))
+            composeTestRule.waitForIdle()
+        }
+
+        assertWithMessage("비활성 상태에서 Ctrl+X 가 host.cut() 을 호출했다(삼킴 미작동, T10)")
+            .that(host.cutCalls).isEqualTo(0)
+        assertWithMessage("비활성 상태에서 Ctrl+C 가 host.copy() 를 호출했다(삼킴 미작동, T10)")
+            .that(host.copyCalls).isEqualTo(0)
+        assertWithMessage("비활성 상태에서 Ctrl+V 가 host.paste() 를 호출했다(삼킴 미작동, T10)")
+            .that(host.pasteCalls).isEqualTo(0)
+        assertWithMessage("비활성 상태에서 Ctrl+X/C/V 뒤 첫 문단 텍스트가 바뀌었다. 전=$textBefore")
+            .that(firstParagraphPlainText(editorViewModel)).isEqualTo(textBefore)
+        composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
+        composeTestRule.onNode(isFocused()).assert(hasSetTextAction().not())
+    }
+
+    /** Ctrl+X/C/V 삼킴 leg 의 양성 대조 — Active 프렐류드 뒤 같은 Ctrl+C 는 host.copy() 를 정확히 1회 호출한다. */
+    @Test
+    fun activeSession_ctrlCReachesHost_positiveControl() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val host = RecordingTextClipboardHost()
+        PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+
+        val imeFieldNode = composeTestRule.onNode(isFocused() and hasSetTextAction())
+        imeFieldNode.performKeyPress(keyDown(NativeKeyEvent.KEYCODE_C, metaState = NativeKeyEvent.META_CTRL_ON))
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("양성 대조 실패 — Active 상태에서 Ctrl+C 가 host.copy() 에 도달하지 못했다")
+            .that(host.copyCalls).isEqualTo(1)
+    }
+
     // ================================================================================
-    // T13 — 회귀 대조군(RED 아님 — 선재 가드 봉인). Back·VolumeUp 처럼 P6 판정 밖의 키가
+    // T13 — 회귀 대조군(RED 아님 — 선재 가드 봉인). Back·VolumeUp 처럼 처분 판정 밖의 키가
     // 이번 변경으로 흔들리지 않는지 확인한다.
     // ================================================================================
 
@@ -416,7 +538,7 @@ class ImeSessionHwKeyGuardTest : BaseTest() {
     }
 
     /**
-     * T13(b) — 실호스팅: VolumeUp(P6 라우팅표 밖 키)만 주입해도 IME 필드의 `SetText` 액션 유무·
+     * T13(b) — 실호스팅: VolumeUp(라우팅표 밖 키)만 주입해도 IME 필드의 `SetText` 액션 유무·
      * 문서·cursor·selection 이 전부 무변화다. Back 은 `BackHandler` 가 비활성(`EditorScreen.kt:991`)
      * 이라 Activity 기본 `onBackPressed` 로 흘러 finish 될 수 있어 "무변화" 가 finish 동결과
      * 구분되지 않으므로 실호스팅에 넣지 않는다.

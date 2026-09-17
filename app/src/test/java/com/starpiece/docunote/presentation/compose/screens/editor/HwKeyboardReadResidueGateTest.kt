@@ -6,13 +6,13 @@ import org.junit.Test
 import java.io.File
 
 /**
- * HW 키보드 연결 여부 무판독(editor Spec §18.8, DOCUNOTE-254 D2=A) 소스 구조 잔존 게이트 —
+ * HW 키보드 연결 여부 무판독(editor Spec §18.8 "HW 연결 무판독") 소스 구조 잔존 게이트 —
  * `LocalConfiguration`/`hardKeyboardHidden`/`InputDevice`/`KeyCharacterMap`/`InputManager`
  * 계열 API 를 `app/src/main` 어디도 읽지 않음을 상시 검사한다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
- * D2=A 는 "판독 코드 0" 이라는 **부재**를 계약으로 삼는다 — 부재는 동작 오라클로 증명할 수
+ * 이 계약은 "판독 코드 0" 이라는 **부재**를 계약으로 삼는다 — 부재는 동작 오라클로 증명할 수
  * 없으므로([com.starpiece.docunote.domain.document.model.PageExtentResidueSourceGateTest] 류
  * 선례와 동일하게) `git ls-files` 우주 전체를 구조적 정규식으로 스캔해 0 을 직접 확인한다.
  *
@@ -102,7 +102,7 @@ class HwKeyboardReadResidueGateTest {
         val hits = scannedFiles.flatMap { regexHitsIn(it, HW_READ_FAMILY_REGEX) }
 
         assertWithMessage(
-            "HW 키보드 연결 판독 family 잔존을 검출했다(D2=A 위반) — HW 키보드 연결 여부를 읽지" +
+            "HW 키보드 연결 판독 family 잔존을 검출했다(editor Spec §18.8 위반) — HW 키보드 연결 여부를 읽지" +
                 " 않는다는 계약이 깨졌다. 읽기가 정당하면 이 게이트의 family 정규식을 갱신하라\n" +
                 hits.joinToString("\n") { it.describe() }
         ).that(hits).isEmpty()

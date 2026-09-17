@@ -165,7 +165,7 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
 
         PageNavigationGuardHarness.hostEditor(composeTestRule)
 
-        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6, P7) — 진입 직후 세션이 비활성이면 caret 이
+        // IME 세션 프렐류드(editor Spec §18.8) — 진입 직후 세션이 비활성이면 caret 이
         //   렌더되지 않는다. 페이지 안 실 tap 으로 활성화해 본 가드의 관측 대상(caret 노드
         //   재등장)을 세션 축과 분리한다.
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
@@ -230,7 +230,7 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
 
         PageNavigationGuardHarness.hostEditor(composeTestRule)
 
-        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6, P7) — 진입 직후 세션이 비활성이면 caret 이
+        // IME 세션 프렐류드(editor Spec §18.8) — 진입 직후 세션이 비활성이면 caret 이
         //   렌더되지 않는다. 페이지 안 실 tap 으로 활성화해 본 가드의 관측 대상(culling 에 의한
         //   caret 이탈·재등장)을 세션 축과 분리한다.
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)

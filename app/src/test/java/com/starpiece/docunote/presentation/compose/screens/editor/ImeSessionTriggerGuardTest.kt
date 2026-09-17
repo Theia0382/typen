@@ -4,6 +4,7 @@ import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -29,6 +30,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -45,11 +47,17 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * IME 세션 활성 축(editor Spec §18.8, DOCUNOTE-254 D3=D·D5=A) 비텍스트 트리거·long-press 활성
- * 실호스팅 가드 — 도형 도구 선택(즉시)·element/손글씨/지우개 release·페이지 밖 tap(D6=B) 이
- * 세션을 비활성화하고(P15·P21), long-press 로 `SelectWordAt` 이 dispatch 되면 결과와 무관하게
- * 세션이 활성화됨(D5)을 `EditorScreenHost` 실호스팅으로 봉인한다. C-1(claim 필드 왕복)·Popup
+ * IME 세션 활성 축(editor Spec §18.8 전이 표) 비텍스트 트리거·long-press 활성
+ * 실호스팅 가드 — 도형 도구 선택(즉시)·element/손글씨/지우개 release·페이지 밖 tap 이
+ * 세션을 비활성화하고, long-press 로 `SelectWordAt` 이 dispatch 되면 결과와 무관하게
+ * 세션이 활성화됨을 `EditorScreenHost` 실호스팅으로 봉인한다. claim 필드 왕복·Popup
  * 앵커·툴바 탭 전환은 세션 상태를 바꾸지 않는 회귀 대조 leg 다.
+ *
+ * # 오라클
+ *
+ * [assertSessionActive]/[assertSessionInactive] 는 focus 를 쥔 텍스트 필드가 정확히 1개임을 먼저
+ * 고정한 뒤 그 노드의 `SetText` 액션 유무로 세션을 판정한다 — focus 소유자가 사라져도 참이 되는
+ * "SetText 노드 없음" 형태의 vacuous 오라클을 피해, focus 상실 회귀와 세션 미종료를 구분한다.
  *
  * @see PageNavigationGuardHarness
  */
@@ -73,16 +81,37 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         store.keys().mapNotNull { key -> store.get(key) as? HandwritingViewModel }.singleOrNull()
             ?: error("ViewModelStore 안 HandwritingViewModel 을 정확히 1개 찾지 못했다 (keys=${store.keys()})")
 
+    private fun resolveImageViewModel(store: ViewModelStore): ImageViewModel =
+        store.keys().mapNotNull { key -> store.get(key) as? ImageViewModel }.singleOrNull()
+            ?: error("ViewModelStore 안 ImageViewModel 을 정확히 1개 찾지 못했다 (keys=${store.keys()})")
+
+    /**
+     * focus 를 쥔 텍스트 필드(`EditableText` semantics 보유 — readOnly 여부와 무관하게 `BasicTextField`
+     * 가 항상 방출) 가 정확히 1개임을 고정하고 그 노드를 돌려준다. `isFocused()` 단독 계수를 쓰지
+     * 않는 이유는 텍스트 context 메뉴 Popup 이 떠 있으면 Popup root 의 메뉴 항목이 별도 focus
+     * 소유자로 함께 잡히기 때문이다(그 항목은 텍스트 필드가 아니라 이 필터에서 빠진다). focus
+     * 상실 회귀(0개)는 그대로 실패한다.
+     */
+    private fun focusedTextFieldNode(message: String): SemanticsNode {
+        val focusedFields = composeTestRule
+            .onAllNodes(isFocused() and SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+            .fetchSemanticsNodes()
+        assertWithMessage(
+            "$message — focus 를 쥔 텍스트 필드가 정확히 1개여야 한다(focus 상실 회귀 의심, 실측 ${focusedFields.size}개)"
+        ).that(focusedFields).hasSize(1)
+        return focusedFields.single()
+    }
+
     private fun assertSessionActive(message: String) {
-        val nodes = composeTestRule.onAllNodes(isFocused() and hasSetTextAction()).fetchSemanticsNodes()
-        assertWithMessage("$message — IME 필드가 SetText 액션을 갖지 않는다(세션 비활성)")
-            .that(nodes).isNotEmpty()
+        val field = focusedTextFieldNode(message)
+        assertWithMessage("$message — focus 소유 IME 필드가 SetText 액션을 갖지 않는다(세션 비활성)")
+            .that(hasSetTextAction().matches(field)).isTrue()
     }
 
     private fun assertSessionInactive(message: String) {
-        val nodes = composeTestRule.onAllNodes(isFocused() and hasSetTextAction()).fetchSemanticsNodes()
-        assertWithMessage("$message — IME 필드가 SetText 액션을 갖는다(세션 활성)")
-            .that(nodes).isEmpty()
+        val field = focusedTextFieldNode(message)
+        assertWithMessage("$message — focus 소유 IME 필드가 SetText 액션을 갖는다(세션 활성)")
+            .that(hasSetTextAction().matches(field)).isFalse()
     }
 
     private fun extendSelectionByWord(editorViewModel: EditorViewModel) {
@@ -97,7 +126,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     }
 
     // ================================================================================
-    // T15(a) — 도형 도구 선택(즉시, SHAPE_TOOL) + 토글 해제 leg(P5, 비트리거)
+    // T15(a) — 도형 도구 선택(즉시, SHAPE_TOOL) + 토글 해제 leg(비트리거)
     // ================================================================================
 
     @Test
@@ -120,14 +149,14 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
 
         // 같은 도구 재선택(toggle off, ShapeDrawing → TextInput 복귀) — 세션은 계속 비활성이다
-        // (P5, 비트리거 회귀 대조 leg — 활성화하는 트리거가 없으므로 전환 자체는 세션에 무관하다).
+        // (비트리거 회귀 대조 leg — 활성화하는 트리거가 없으므로 전환 자체는 세션에 무관하다).
         shapeRadioButtons.onFirst().performClick()
         composeTestRule.waitForIdle()
-        assertSessionInactive("T15a — 도구 토글 해제 뒤에도 세션은 비활성이어야 한다(P5)")
+        assertSessionInactive("T15a — 도구 토글 해제 뒤에도 세션은 비활성이어야 한다(토글 해제는 비트리거)")
     }
 
     // ================================================================================
-    // T15(b) — element grab(진행 중 유지) → release(ELEMENT_RELEASE) → 페이지 밖 tap(①′, 2차 B9)
+    // T15(b) — element grab(진행 중 유지) → release(ELEMENT_RELEASE) → 페이지 밖 tap(①′ 좌우 회색)
     // ================================================================================
 
     @Test
@@ -144,7 +173,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         val downX = pageLeftX + fixture.elementCenterPageLocalPx.x
         val downY = pageTopY + fixture.elementCenterPageLocalPx.y
 
-        // 분할 주입(R18) — down + moveBy(슬롭 초과) + waitForIdle 로 중간 프레임을 확보해 grab
+        // 분할 주입 — down + moveBy(슬롭 초과) + waitForIdle 로 중간 프레임을 확보해 grab
         // 진행 중(release 전) 세션 유지를 관측한 뒤, 별도 호출로 up 을 주입한다.
         composeTestRule.onRoot().performTouchInput { down(Offset(downX, downY)) }
         composeTestRule.onRoot().performTouchInput { moveBy(Offset(60f, 60f)) }
@@ -161,8 +190,8 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         assertWithMessage("전제 — release 뒤에도 element 선택은 유지돼야 한다(SELECTED 로 복귀, 해제 아님)")
             .that(shapeViewModel.selectedShapeId.value).isEqualTo(fixture.shapeId)
 
-        // ①′ 갈래(2차 B9) — 선택된 element 가 있는 채로 페이지 사각형 밖(우 회색) tap 하면 선택이
-        //   해제되고, 세션은 계속 비활성이다(D6=B, S1 산출 `dispatchTapAtContentPixel` deselect).
+        // ①′ 갈래 — 선택된 element 가 있는 채로 페이지 사각형 밖(우 회색) tap 하면 선택이
+        //   해제되고, 세션은 계속 비활성이다(어댑터 `dispatchTapAtContentPixel` 의 deselect).
         val touchX = pageLeftX + PageNavigationGuardHarness.PAGE_WIDTH_PX + 30f
         val touchY = pageTopY + 100f
         composeTestRule.onRoot().performTouchInput { click(Offset(touchX, touchY)) }
@@ -171,6 +200,42 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         assertWithMessage("T15b — 페이지 밖 tap 이 선택된 element 를 해제해야 한다")
             .that(shapeViewModel.selectedShapeId.value).isNull()
         assertSessionInactive("T15b — 페이지 밖 tap 뒤에도 세션은 비활성이어야 한다")
+    }
+
+    // ================================================================================
+    // T15(b′) — image element grab(진행 중 유지) → release(ELEMENT_RELEASE) — 트리거 술어의
+    //   `selectedImageId` 갈래(shape 갈래 T15b 와 대칭)
+    // ================================================================================
+
+    @Test
+    fun `T15b-image image element grab keeps session active mid-drag, release deactivates it`() {
+        val fixture = PageNavigationGuardHarness.buildStaticDocumentWithImage()
+        PageNavigationGuardHarness.startTestKoin(fixture.document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val imageViewModel = resolveImageViewModel(store)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        assertSessionActive("사전조건(T15b-image) — 프렐류드 뒤 세션이 활성이어야 한다")
+
+        val pageLeftX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
+        val pageTopY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val downX = pageLeftX + fixture.elementCenterPageLocalPx.x
+        val downY = pageTopY + fixture.elementCenterPageLocalPx.y
+
+        composeTestRule.onRoot().performTouchInput { down(Offset(downX, downY)) }
+        composeTestRule.onRoot().performTouchInput { moveBy(Offset(60f, 60f)) }
+        composeTestRule.waitForIdle()
+
+        assertSessionActive("T15b-image — image grab 진행 중(release 전)에는 세션이 활성 상태로 유지돼야 한다")
+        assertWithMessage("전제 — image grab 진행 중 이미지가 선택돼야 한다")
+            .that(imageViewModel.selectedImageId.value).isEqualTo(fixture.imageId)
+
+        composeTestRule.onRoot().performTouchInput { up() }
+        composeTestRule.waitForIdle()
+
+        assertSessionInactive("T15b-image — image release 직후 세션이 비활성이어야 한다(ELEMENT_RELEASE)")
+        assertWithMessage("전제 — release 뒤에도 image 선택은 유지돼야 한다(SELECTED 로 복귀, 해제 아님)")
+            .that(imageViewModel.selectedImageId.value).isEqualTo(fixture.imageId)
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
     }
 
     // ================================================================================
@@ -248,11 +313,11 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     }
 
     // ================================================================================
-    // T15(e) — C-1: claim 필드(여백mm) 왕복은 세션 상태를 바꾸지 않는다(회귀 대조군)
+    // T15(e) — claim 필드(여백mm) 왕복은 세션 상태를 바꾸지 않는다(회귀 대조군)
     // ================================================================================
 
     @Test
-    fun `T15e C1 claim field round trip does not change session state`() {
+    fun `T15e claim field round trip does not change session state`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(1)
         PageNavigationGuardHarness.startTestKoin(document)
         PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -326,11 +391,11 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     }
 
     // ================================================================================
-    // T16 — D5: long-press 로 SelectWordAt 이 dispatch 되면 결과와 무관하게 세션이 활성화된다
+    // T16 — long-press 로 SelectWordAt 이 dispatch 되면 결과와 무관하게 세션이 활성화된다
     // ================================================================================
 
     /**
-     * Robolectric 텍스트 measurement 퇴화(R52, [TextContextMenuEndToEndGuardTest] E2E-X1-b 와
+     * Robolectric 텍스트 measurement 퇴화([TextContextMenuEndToEndGuardTest] E2E-X1-b 와
      * 동형 사유)로 어느 glyph 를 겨눠도 `charOffset` 이 clamp 될 수 있어 outcome 을 미리 못박을
      * 수 없다 — page hit 성공을 뜻하는 두 outcome(`WordSelected`/`WordAbsentCaretPlaced`) 위에서
      * 분기해 각각의 오라클(SELECTION_CANVAS/CARET_CANVAS)을 확인한다. 좌표가 어긋나 `Empty`
@@ -386,7 +451,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
                 "(실측 outcome=$lastOutcome)"
         ).that(lastOutcome).isAnyOf(ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced)
 
-        assertSessionActive("$legLabel — long-press 뒤 세션이 활성이어야 한다(D5, outcome=$lastOutcome)")
+        assertSessionActive("$legLabel — long-press 뒤 세션이 활성이어야 한다(outcome=$lastOutcome)")
         when (lastOutcome) {
             ExecutionOutcome.WordSelected ->
                 composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
@@ -397,7 +462,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     }
 
     // ================================================================================
-    // T21 — P16: 모든 Active→Inactive 트리거 뒤 selection 은 collapsed 다(비-collapsed 선先 세팅)
+    // T21 — 불변식: 모든 Active→Inactive 트리거 뒤 selection 은 collapsed 다(비-collapsed 선先 세팅)
     // ================================================================================
 
     @Test

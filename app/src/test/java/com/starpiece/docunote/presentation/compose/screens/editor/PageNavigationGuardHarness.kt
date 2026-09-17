@@ -32,6 +32,7 @@ import com.starpiece.docunote.di.viewModelModule
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -156,7 +157,7 @@ internal object PageNavigationGuardHarness {
 
     /**
      * 1 페이지(margins 0) + [ShapeElement] RECTANGLE 1 개로 구성된 정적 문서 — element 트리거
-     * (release 시점 IME 세션 비활성화, DOCUNOTE-254 D3·P15) 가드 전용 fixture
+     * (release 시점 IME 세션 비활성화, editor Spec §18.8) 가드 전용 fixture
      * ([ResolveHitPageOutRealResolverTest] `shapeAt` 헬퍼와 동형 구성). 요소는 페이지 경계·핸들
      * 영역과 겹치지 않도록 안쪽에 여유를 두고 배치한다(좌 100px·상 200px, 150×150px, 페이지
      * 400×900px 안). [ShapeFixture.elementCenterPageLocalPx] 는 이 요소 body 중앙의 페이지-local
@@ -199,6 +200,48 @@ internal object PageNavigationGuardHarness {
     data class ShapeFixture(
         val document: Document,
         val shapeId: ElementId,
+        val elementCenterPageLocalPx: Offset
+    )
+
+    /**
+     * [buildStaticDocumentWithShape] 의 image 갈래 — 같은 기하(좌 100px·상 200px, 150×150px)에
+     * [ImageElement] 1 개를 둔다. `referenceKey` 의 바이트는 어디에도 등록하지 않으므로 렌더는
+     * placeholder 로 떨어지지만, 선택·grab 히트테스트는 `bounds` 만 보므로 element 트리거 가드의
+     * image 갈래(`selectedImageId` 기반 release 관측)를 실호스팅으로 재는 데 충분하다.
+     */
+    fun buildStaticDocumentWithImage(): ImageFixture {
+        val imageId = ElementId.generate()
+        val leftPx = 100L
+        val topPx = 200L
+        val rightPx = 250L
+        val bottomPx = 350L
+        val image = ImageElement(
+            id = imageId,
+            bounds = RectEMU(
+                left = leftPx * EMU_PER_PX,
+                top = topPx * EMU_PER_PX,
+                right = rightPx * EMU_PER_PX,
+                bottom = bottomPx * EMU_PER_PX
+            ),
+            zOrder = 0,
+            referenceKey = "media/ime-session-trigger-guard.png",
+            mimeType = "image/png"
+        )
+        val singlePage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = listOf(image),
+            flow = TextFlow(listOf(paragraph("page1"))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(singlePage), metadata = null)
+        val centerPx = Offset((leftPx + rightPx) / 2f, (topPx + bottomPx) / 2f)
+        return ImageFixture(document, imageId, centerPx)
+    }
+
+    data class ImageFixture(
+        val document: Document,
+        val imageId: ElementId,
         val elementCenterPageLocalPx: Offset
     )
 
@@ -590,7 +633,7 @@ internal object PageNavigationGuardHarness {
 
     /**
      * [EditorCanvasTestTags.CONTENT_ANCHOR] 좌상단의 화면(root) 상 X 좌표 — 페이지 사각형 좌변의
-     * 실측 root X(D6=B 페이지 밖 tap 판정 가드가 tap 좌표를 앵커하는 공용 지점). 실호스팅
+     * 실측 root X(페이지 밖 tap 판정 가드가 tap 좌표를 앵커하는 공용 지점). 실호스팅
      * 실측에서 `w1280dp-h1280dp-land-mdpi` + 좌측 패널 120px + 우측 툴바 240px 기하에서 이
      * 값이 예측식(뷰포트 폭 920px, 페이지 폭 400px, center-pivot `offsetX = (400 − 920)/2 = −260`
      * → `120 + 260 = 380`)과 1px 이내로 일치했다 — [contentAnchorRootY] 의 X 대응.
@@ -623,9 +666,9 @@ internal object PageNavigationGuardHarness {
     }
 
     /**
-     * IME 세션을 페이지 안 실 tap 으로 활성화한다(PP-6 좌표 — 페이지 사각형 좌변
+     * IME 세션을 페이지 안 실 tap 으로 활성화한다(실측 앵커 좌표 — 페이지 사각형 좌변
      * [contentAnchorRootX] + [PAGE_WIDTH_PX]/2, [contentAnchorRootY] + 100). [hostEditor] 직후
-     * 진입 세션이 비활성(DOCUNOTE-254 D1~D6)이 되면서, 세션 활성을 전제하던 기존 실호스팅
+     * 진입 세션이 비활성(editor Spec §18.8)이 되면서, 세션 활성을 전제하던 기존 실호스팅
      * 가드(`TextContextMenuEndToEndGuardTest` S12/S14·`CaretViewportTransitionRemountGuardTest`·
      * `CaretFollowScrollGuardTest`)가 필요로 하는 공용 프렐류드다 — 프렐류드 tap 이 커서를
      * 옮기므로, 각 사전조건(dispatch) 은 이 호출 **뒤**에 둔다.

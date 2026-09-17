@@ -19,7 +19,7 @@ import org.junit.Test
 
 /**
  * [dispatchTapAtContentPixel] 의 여백(페이지 밖, `hit == null`) tap 소거 결선 + 페이지 사각형 밖
- * (D6=B, `hit` 는 성립하되 좌우 회색) tap 소거 결선 단위 검증 — `EditorInputLayer` pointer pump
+ * (editor Spec §24.5 ①, `hit` 는 성립하되 좌우 회색) tap 소거 결선 단위 검증 — `EditorInputLayer` pointer pump
  * 전체를 호스팅하지 않고, resolver 를 stub 해 이 함수 하나만 관측한다([SelectWordAtDispatchTest]
  * 동형).
  *

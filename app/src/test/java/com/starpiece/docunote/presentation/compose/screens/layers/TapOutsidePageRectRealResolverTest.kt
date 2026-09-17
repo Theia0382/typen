@@ -138,7 +138,12 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             pointerType = PointerType.Touch,
             onDispatched = { onDispatchedCalls++ }
         )
-        verify(exactly = 1) { editorViewModel.dispatch(any()) }
+        // 수기 독립 리터럴 — (200px, 100px) × 5,715 EMU/px = (1,143,000, 571,500), page 1(margins 0).
+        verify(exactly = 1) {
+            editorViewModel.dispatch(
+                EditorCommand.SelectWordAt(document.pages.first().id, PointEMU(1_143_000, 571_500))
+            )
+        }
         assertThat(onDispatchedCalls).isEqualTo(1)
     }
 

@@ -348,12 +348,12 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * 발화하므로(focus-무관 도달) [handleEditorPreviewKey] 의 라우팅 전제는 그대로 유지된다.
  *
  * focus 는 위 결선으로 상시 유지되고, IME 세션(editor Spec §18.8)은 `imeSessionActive` state 가
- * `readOnly` 로 그 위에서 켜고 끈다(D1=B) — focus 획득과 세션 활성은 별개 축이다. 진입
+ * `readOnly` 로 그 위에서 켜고 끈다(ADR-0105) — focus 획득과 세션 활성은 별개 축이다. 진입
  * 이중 결선(`LaunchedEffect(Unit)` 의 첫 focus 요청 + [ImeFocusReclaimEffect] 의 조건부 재획득)은
  * 세션 축과 무관하게 그대로이며, 둘 다 readOnly 여부와 무관하게 그 필드에 focus 를 준다.
  * 프레임워크 의존 — foundation 1.7.3 `CoreTextField` 의 writeable `snapshotFlow`(K3),
  * `TextFieldKeyInput.process` 의 `editable` 게이트(K8), `KeyCommand.TAB` 의 `editsText`
- * 분기(K9), compose-ui 1.7.3 `FocusOwnerImpl`(R5) — BOM 상향 시 재실측 의무가 있다.
+ * 분기(K9), compose-ui 1.7.3 `FocusOwnerImpl` — BOM 상향 시 재실측 의무가 있다.
  *
  * # callback dispatch + Snackbar + formattingState
  *
@@ -1198,7 +1198,7 @@ fun EditorScreen(
     // BasicTextField 의 size 1.dp + alpha 0f 가 IME 활성화에 충분한 measurable bounds 를 제공한다.
     //
     // ## IME 세션 활성 축 (editor Spec §18.8)
-    // `imeSessionActive` state 가 BasicTextField 의 readOnly 를 켜고 끈다(D1=B) — focus 결선
+    // `imeSessionActive` state 가 BasicTextField 의 readOnly 를 켜고 끈다(ADR-0105) — focus 결선
     //   (위 focus 획득/재획득 절)과는 독립된 축이다. `activateImeSession`/`deactivateImeSession`
     //   헬퍼(아래 IME keyboard controller 절 뒤)가 유일한 write 경로다.
     // ================================================================================
@@ -1234,7 +1234,7 @@ fun EditorScreen(
     var imeHasFocus by remember { mutableStateOf(false) }
 
     // IME 세션 활성 축(editor Spec §18.8) — focus 는 상시 유지하되, 이 state 가 invisible
-    //   BasicTextField 의 readOnly 를 켜고 꺼 텍스트 편집 의도를 표현한다(D1=B). plain
+    //   BasicTextField 의 readOnly 를 켜고 꺼 텍스트 편집 의도를 표현한다(ADR-0105). plain
     //   remember(rememberSaveable 비대상) — 화면 진입·재생성마다 비활성으로 시작한다.
     var imeSessionActive by remember { mutableStateOf(false) }
 
@@ -1279,13 +1279,13 @@ fun EditorScreen(
         }
     }
 
-    // IME 세션 비텍스트 트리거 관측 블록(editor Spec §18.8, D3=D) — 도형 도구는 onShapeTypeChanged
+    // IME 세션 비텍스트 트리거 관측 블록(editor Spec §18.8 Active→Inactive 표) — 도형 도구는 onShapeTypeChanged
     //   에서 즉시 처리하므로 여기 없다. element·손글씨·지우개는 release/cancel 시점 관측이 필요해
     //   effect 로 둔다. 헬퍼 선언 뒤에 둔다 — 지역 람다 deactivateImeSession 은 선언 이전에 참조할
     //   수 없다. 읽는 state(selectedShapeId/selectedImageId/anyElementTransformActive/
     //   handwritingViewModel)는 전부 이 지점보다 앞서 선언돼 있다.
     //
-    //   element(P15) — ElementGrab/ElementTap 은 같은 동기 패스에서 first-select + 조작을
+    //   element(release 시점) — ElementGrab/ElementTap 은 같은 동기 패스에서 first-select + 조작을
     //   완주하므로, (selected, transforming) 이 (true, false) 로 안정되는 프레임이 곧 release
     //   (또는 첫 선택으로 조작 없이 끝난 tap) 다. 재-grab/resize/rotate 도 isTransforming 왕복으로
     //   release 에 재발화한다(멱등).
@@ -1296,7 +1296,7 @@ fun EditorScreen(
         }
     }
 
-    //   손글씨·지우개(P15·P21) — 두 흐름은 수명이 독립이라 effect 를 흐름별로 하나씩 둔다. 각
+    //   손글씨·지우개(커서 소멸 시점) — 두 흐름은 수명이 독립이라 effect 를 흐름별로 하나씩 둔다. 각
     //   prev 는 non-null→null 전이만 잡는다(down/up 이 한 프레임에 처리되는 스트로크는 중간
     //   프레임이 없어 이 전이가 소실될 수 있다 — 다음 스트로크에서 회복). 지우개는 eraserCursor
     //   가 release/cancel 외에 owner band 이탈 프레임에도 null 이 되므로, 그 전이 시점은
@@ -1943,7 +1943,7 @@ fun EditorScreen(
             // keyboard 를 표출한다.
             //
             // ## IME 세션
-            // readOnly = !imeSessionActive(D1=B) — 세션 비활성 중에는 focus 를 쥔 채로도 편집
+            // readOnly = !imeSessionActive(editor Spec §18.8) — 세션 비활성 중에는 focus 를 쥔 채로도 편집
             // 불가(foundation 1.7.3 editable 게이트, K8/K9)가 되어 소프트 키보드 자동 표출을
             // 막는다. 4 인자 미지정 계약·EditorInfo 계약은 세션 활성 중에는 불변이다.
             // ============================================================================

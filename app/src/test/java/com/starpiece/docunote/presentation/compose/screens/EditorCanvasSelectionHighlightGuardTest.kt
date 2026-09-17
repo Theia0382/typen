@@ -160,7 +160,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
     }
 
     /**
-     * D4·P7 — collapsed selection(caret 자격 fixture)이라도 IME 세션 비활성이면 caret 이
+     * caret 세션 게이트(editor Spec §18.8) — collapsed selection(caret 자격 fixture)이라도 IME 세션 비활성이면 caret 이
      * 마운트되지 않는다. collapsed fixture 는 애초 [SelectionLayerTestTags.SELECTION_CANVAS] 를
      * 방출하지 않으므로 그 단언은 게이트 유무와 무관하게 항상 참(vacuous)이라 여기서는 세우지
      * 않는다 — 비-collapsed fixture 로 그 축은 [textInput_selected_sessionInactive_keepsSelectionHidesCaret]
@@ -194,7 +194,7 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
     }
 
     /**
-     * P29 양성 대조 — 세션 비활성 게이트가 caret 에만 걸리고 [SelectionLayer] 배치로 새지
+     * 양성 대조 — 세션 비활성 게이트가 caret 에만 걸리고 [SelectionLayer] 배치로 새지
      * 않았음을 봉인한다. 세션 게이트를 `SelectionLayer` 조건에 잘못 걸면 이 테스트가 RED 가 된다.
      */
     @Test

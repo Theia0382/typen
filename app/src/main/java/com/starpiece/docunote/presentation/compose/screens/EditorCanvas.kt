@@ -1220,7 +1220,7 @@ fun EditorCanvas(
                     //   모두 non-null 시 진입(구 "레이어 내부 early-return" 과 동치 — resolveCaretPosition
                     //   null 판정이 hoist 로 이전됐다). [selectionFragments.isEmpty()] 게이트(P20) —
                     //   비-collapsed 선택 하이라이트가 보이는 동안 깜빡이는 caret 을 동시에 그리지
-                    //   않는다. [imeSessionActive] 게이트(P7) — IME 세션 비활성 중에는 슬롯
+                    //   않는다. [imeSessionActive] 게이트(editor Spec §18.8 caret 결합) — IME 세션 비활성 중에는 슬롯
                     //   자체를 미마운트한다(ADR-0027/0028 정합, [SelectionLayer] 는 이 축과 무관).
                     if (cursor != null && caretPosition != null &&
                         selectionFragments.isEmpty() && imeSessionActive

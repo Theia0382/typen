@@ -23,6 +23,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import org.koin.compose.KoinContext
@@ -34,17 +35,17 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * IME 세션 활성 축(editor Spec §18.8, DOCUNOTE-254 D1~D6) 진입·페이지 tap·페이지 밖 tap 실호스팅
- * 가드 — `EditorScreenHost` 진입 직후 세션이 **비활성**으로 존재하며(AC1), 페이지 안 명시 tap
- * 만이 활성화하고(AC2·AC3), 페이지 사각형 밖 tap 이 다시 비활성화함(D3=D·D6=B)을 실 IME 필드
- * semantics 로 봉인한다.
+ * IME 세션 활성 축(editor Spec §18.8) 진입·페이지 tap·페이지 밖 tap 실호스팅
+ * 가드 — `EditorScreenHost` 진입 직후 세션이 **비활성**으로 존재하며, 페이지 안 명시 tap
+ * 만이 활성화하고, 페이지 사각형 밖 tap 이 다시 비활성화함(editor Spec §18.8·§24.5)을 실 IME
+ * 필드 semantics 로 봉인한다. 페이지 안 여백 띠 tap 은 세션을 활성화하는 인접 안전 대조다.
  *
  * # 오라클
  *
- * 세션 활성/비활성은 `readOnly` 결선(D1=B)이 낳는 IME 필드 semantics 두 축으로 관측한다 —
+ * 세션 활성/비활성은 `readOnly` 결선(ADR-0105)이 낳는 IME 필드 semantics 두 축으로 관측한다 —
  * `hasSetTextAction()`(foundation 1.7.3 `CoreTextField` 의 `editable = enabled && !readOnly` 게이트,
  * `SetText`/`InsertTextAtCursor`/`IsEditable` 을 함께 게이트) 과 `isEditable()`. caret 은
- * [CursorLayerTestTags.CARET_CANVAS] 존재 여부(P7 게이트)로 함께 확인한다. 소프트 키보드
+ * [CursorLayerTestTags.CARET_CANVAS] 존재 여부(caret 세션 게이트)로 함께 확인한다. 소프트 키보드
  * 가시성 자체는 JVM 오라클이 없어 실기기 검증 항목으로 잔존한다.
  *
  * @see PageNavigationGuardHarness
@@ -58,9 +59,9 @@ class ImeSessionEntryGuardTest : BaseTest() {
     val composeTestRule = createComposeRule()
 
     /**
-     * T1(AC1·AC2·D1·P2) — `hostEditor` 직후(진입 직후) IME 세션이 비활성이다: IME 필드에
+     * T1 — `hostEditor` 직후(진입 직후) IME 세션이 비활성이다: IME 필드에
      * `SetText` 액션이 없고 편집 불가이며, caret 노드가 부재하고, focus 소유자는 여전히 정확히
-     * 1개(D1=B 의 물리 — focus 는 유지되고 세션만 readOnly 로 꺼진다)다.
+     * 1개(ADR-0105 의 물리 — focus 는 유지되고 세션만 readOnly 로 꺼진다)다.
      */
     @Test
     fun entry_sessionIsInactive() {
@@ -77,7 +78,7 @@ class ImeSessionEntryGuardTest : BaseTest() {
     }
 
     /**
-     * T2(AC3·P4) — PP-6 좌표(페이지 안, `contentAnchorRootX + 200`, `contentAnchorRootY + 100`)
+     * T2 — 페이지 안 실측 앵커 좌표(`contentAnchorRootX + 200`, `contentAnchorRootY + 100`)
      * 실 tap 이 세션을 활성화한다: IME 필드가 `SetText` 액션·편집 가능을 얻고, caret 이 표시되며,
      * 커서가 실제로 이동한다. 이 leg 는 pre-fix(commit ①)·post-fix(commit ②) 모두 GREEN 이어야
      * 하는 인접 안전 대조다 — `readOnly = true` 로 하드코딩해 오라클을 우회하면 이 leg 가 RED 로
@@ -104,7 +105,7 @@ class ImeSessionEntryGuardTest : BaseTest() {
     }
 
     /**
-     * T3(D3=D·D6=B) — T2 로 세션을 활성화한 뒤, 페이지 사각형 밖 tap(①′ 좌·우 회색 · ① 위/아래 띠)
+     * T3 — T2 로 세션을 활성화한 뒤, 페이지 사각형 밖 tap(①′ 좌·우 회색 · ① 위/아래 띠)
      * 이 세션을 다시 비활성화한다: `SetText` 부재·caret 부재·selection collapsed·커서 불변(직전
      * 활성화 직후 값과 동일 — 페이지 밖 tap 은 커서를 옮기지 않는다).
      */
@@ -171,6 +172,50 @@ class ImeSessionEntryGuardTest : BaseTest() {
         }
     }
 
+    /**
+     * T3 인접 안전 대조 — 페이지 **안** 하단 여백 띠 tap 은 페이지 밖 tap 이 아니라 텍스트 tap 이다
+     * (editor Spec §24.5 ②): `MoveCursor(Coordinate)` 가 미해상 NoOp 으로 떨어지더라도 tap 경로가
+     * 완주해 세션을 활성화한다. 비활성에서 시작하면 활성으로 전이하고(첫 leg), 이미 활성이면
+     * 활성을 유지한다(둘째 leg — 여백 띠를 페이지 밖으로 오판해 세션을 종료하는 회귀를 잡는다).
+     * fixture 는 하단 여백 100px 1 페이지, tap 은 페이지 원점 아래 `900 − 50` px(여백 띠 안,
+     * [PageMarginBandTapCollapseGuardTest] 와 동일 좌표).
+     */
+    @Test
+    fun tapOnInsidePageMarginBand_activatesAndKeepsSession() {
+        val document = PageNavigationGuardHarness.buildStaticDocumentWithBottomMargin(pageCount = 1, bottomMarginPx = 100f)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        composeTestRule.onNode(isFocused()).assert(hasSetTextAction().not())
+
+        val tapX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
+            PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        val tapY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) +
+            PageNavigationGuardHarness.PAGE_HEIGHT_PX - 50f
+
+        // 첫 leg — 비활성에서 여백 띠 tap → 활성.
+        composeTestRule.onRoot().performTouchInput { click(Offset(tapX, tapY)) }
+        composeTestRule.waitForIdle()
+
+        val outcomeAfterFirstTap = editorViewModel.lastOutcome.value
+        assertWithMessage("전제 — 여백 띠 tap 이 MoveCursor(Coordinate) 미해상 NoOp 을 내지 못했다(outcome=$outcomeAfterFirstTap)")
+            .that(outcomeAfterFirstTap.isMoveCursorCoordinateUnresolvable()).isTrue()
+        composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
+        composeTestRule.onNode(isFocused())
+            .assert(hasSetTextAction())
+            .assert(isEditable())
+
+        // 둘째 leg — 활성 상태에서 같은 여백 띠 tap → 활성 유지(페이지 밖 오판 회귀 대조).
+        composeTestRule.onRoot().performTouchInput { click(Offset(tapX, tapY)) }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
+        composeTestRule.onNode(isFocused())
+            .assert(hasSetTextAction())
+            .assert(isEditable())
+    }
+
     private fun assertSessionInactiveAfterTapOutside(
         editorViewModel: EditorViewModel,
         cursorAfterActivation: Cursor,
@@ -188,7 +233,7 @@ class ImeSessionEntryGuardTest : BaseTest() {
     }
 
     /**
-     * T22(P2, 조건부) — `StateRestorationTester` 로 재생성을 에뮬레이트하면 세션이 비활성으로
+     * T22(조건부) — `StateRestorationTester` 로 재생성을 에뮬레이트하면 세션이 비활성으로
      * 리셋된다(`rememberSaveable` 비대상 — plain `remember`). [hostEditor] 는 자신의
      * `composeTestRule.setContent` 를 소유해 `StateRestorationTester.setContent` 로 대체할 수
      * 없으므로, 같은 조립 경계([hostEditor] KDoc "조립 경계")를 그대로 손으로 재현한다.

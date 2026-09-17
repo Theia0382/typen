@@ -16,7 +16,7 @@ import org.junit.Test
 
 /**
  * 비활성 IME 세션에서 도달한 KeyDown 의 처분 판정 SSoT [resolveInactiveSessionKeyDisposition]
- * 단위 테스트(editor Spec §18.8, DOCUNOTE-254 D4·P6·P23) — [CtrlShortcutAction]/[BareKeyRoute]
+ * 단위 테스트(editor Spec §18.8 "비활성 키 처분" 표) — [CtrlShortcutAction]/[BareKeyRoute]
  * 라우팅 결과(이미 산출된 값)를 입력으로 받아 커서 비의존 5종(Undo/Redo/PageNavigate/
  * JumpFirstPage/JumpLastPage)은 [InactiveSessionKeyDisposition.Delegate], 커서 의존 키
  * (Handle/Clipboard/Cut/Copy/Paste/SelectAll)는 [InactiveSessionKeyDisposition.Swallow], 그 외

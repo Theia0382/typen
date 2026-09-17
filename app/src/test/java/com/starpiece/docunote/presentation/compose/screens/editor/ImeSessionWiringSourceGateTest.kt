@@ -6,7 +6,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * IME 세션 활성 축(editor Spec §18.8, DOCUNOTE-254 D1) **결선 좌표** 소스 드리프트 게이트 —
+ * IME 세션 활성 축(editor Spec §18.8) **결선 좌표** 소스 드리프트 게이트 —
  * `imeSessionActive` state 가 실제로 `readOnly`·`EditorCanvas`·`onTapDispatched`·전이 헬퍼에
  * 결선되는지를 pin 한다.
  *
@@ -29,14 +29,14 @@ class ImeSessionWiringSourceGateTest {
 
     private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
 
-    /** (a) invisible BasicTextField 블록의 readOnly 가 세션 state 의 부정에 결선된다(D1=B). */
+    /** (a) invisible BasicTextField 블록의 readOnly 가 세션 state 의 부정에 결선된다(ADR-0105). */
     @Test
     fun basicTextFieldReadOnlyIsWiredToTheSessionState() {
         val block = extractBasicTextFieldBlock()
 
         assertWithMessage(
             "EditorScreen 소스의 IME 통로 BasicTextField( 블록에서 readOnly = !imeSessionActive" +
-                " 결선을 찾지 못했다 — D1=B 의 물리(세션 토글이 readOnly 를 켜고 끈다)가 끊겼다." +
+                " 결선을 찾지 못했다 — 세션 토글이 readOnly 를 켜고 끈다는 물리(ADR-0105)가 끊겼다." +
                 " 실제 블록=$block"
         )
             .that(block)
@@ -63,7 +63,7 @@ class ImeSessionWiringSourceGateTest {
             .containsMatch("""onTapOutsidePage\s*=""")
     }
 
-    /** (c) onTapDispatched 콜백 본문 첫 문장이 세션을 활성화한다(P4 — tap 경로 순서 보존). */
+    /** (c) onTapDispatched 콜백 본문 첫 문장이 세션을 활성화한다(tap 경로 0단계 — 순서 보존). */
     @Test
     fun onTapDispatchedActivatesSessionAsItsFirstStatement() {
         assertWithMessage(
@@ -78,7 +78,7 @@ class ImeSessionWiringSourceGateTest {
 
     /**
      * (d) deactivateImeSession 헬퍼 본문이 composing 강제 commit → 선택 접기 → state write
-     * 순서를 지킨다(P8·P16 — 비활성 ⇒ collapsed 불변식).
+     * 순서를 지킨다(editor Spec §18.8 — 비활성 ⇒ collapsed 불변식).
      */
     @Test
     fun deactivateImeSessionFinalizesComposingThenCollapsesSelectionBeforeStateWrite() {
@@ -86,7 +86,7 @@ class ImeSessionWiringSourceGateTest {
 
         assertWithMessage(
             "EditorScreen 소스의 deactivateImeSession 람다 본문이 finalizeComposingIfActive() →" +
-                " collapseSelectionIfActive() 순서를 지키지 않는다 — P8·P16 위반. 실제 블록=$block"
+                " collapseSelectionIfActive() 순서를 지키지 않는다 — editor Spec §18.8 위반. 실제 블록=$block"
         )
             .that(block)
             .containsMatch(

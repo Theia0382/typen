@@ -26,7 +26,7 @@ import org.junit.Test
  *
  * fixture 는 [PageNavigationGuardHarness.buildStaticDocument] 1페이지(400×900px, dpi 160 —
  * widthEmu = 2_286_000)를 그대로 쓴다([TapOutsidePageCollapseGuardTest] 동형) — 페이지 사각형
- * 밖 long-press 무시(D6=B, P35) 판정이 `Document.findPage` 로 실 페이지 폭을 조회한다.
+ * 밖 long-press 무시(editor Spec §18.8) 판정이 `Document.findPage` 로 실 페이지 폭을 조회한다.
  */
 class SelectWordAtDispatchTest : BaseTest() {
 
