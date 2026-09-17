@@ -1280,6 +1280,49 @@ fun EditorScreen(
         }
     }
 
+    // IME 세션 비텍스트 트리거 관측 블록(editor Spec §18.8, D3=D) — 도형 도구는 onShapeTypeChanged
+    //   에서 즉시 처리하므로 여기 없다. element·손글씨·지우개는 release/cancel 시점 관측이 필요해
+    //   effect 로 둔다. 헬퍼 선언 뒤에 둔다 — 지역 람다 deactivateImeSession 은 선언 이전에 참조할
+    //   수 없다. 읽는 state(selectedShapeId/selectedImageId/anyElementTransformActive/
+    //   handwritingViewModel)는 전부 이 지점보다 앞서 선언돼 있다.
+    //
+    //   element(P15) — ElementGrab/ElementTap 은 같은 동기 패스에서 first-select + 조작을
+    //   완주하므로, (selected, transforming) 이 (true, false) 로 안정되는 프레임이 곧 release
+    //   (또는 첫 선택으로 조작 없이 끝난 tap) 다. 재-grab/resize/rotate 도 isTransforming 왕복으로
+    //   release 에 재발화한다(멱등).
+    val elementSelected = selectedShapeId != null || selectedImageId != null
+    LaunchedEffect(elementSelected, anyElementTransformActive) {
+        if (elementSelected && !anyElementTransformActive) {
+            deactivateImeSession(ImeSessionTrigger.ELEMENT_RELEASE)
+        }
+    }
+
+    //   손글씨·지우개(P15·P21) — 두 흐름은 수명이 독립이라 effect 를 흐름별로 하나씩 둔다. 각
+    //   prev 는 non-null→null 전이만 잡는다(down/up 이 한 프레임에 처리되는 스트로크는 중간
+    //   프레임이 없어 이 전이가 소실될 수 있다 — 다음 스트로크에서 회복). 지우개는 eraserCursor
+    //   가 release/cancel 외에 owner band 이탈 프레임에도 null 이 되므로, 그 전이 시점은
+    //   엄밀히는 "커서 소멸" 이다(band 복귀 뒤 재소멸 시 재전이는 멱등).
+    val liveStroke by handwritingViewModel.liveStroke.collectAsState()
+    val eraserCursor by handwritingViewModel.eraserCursor.collectAsState()
+
+    val liveStrokeActive = liveStroke != null
+    val prevLiveStrokeActive = remember { mutableStateOf(false) }
+    LaunchedEffect(liveStrokeActive) {
+        if (prevLiveStrokeActive.value && !liveStrokeActive) {
+            deactivateImeSession(ImeSessionTrigger.STROKE_RELEASE)
+        }
+        prevLiveStrokeActive.value = liveStrokeActive
+    }
+
+    val eraserCursorActive = eraserCursor != null
+    val prevEraserCursorActive = remember { mutableStateOf(false) }
+    LaunchedEffect(eraserCursorActive) {
+        if (prevEraserCursorActive.value && !eraserCursorActive) {
+            deactivateImeSession(ImeSessionTrigger.ERASER_RELEASE)
+        }
+        prevEraserCursorActive.value = eraserCursorActive
+    }
+
     // IME keyboard controller.
     //   EditorInputLayer(tap 경로) onTapDispatched callback
     //   에서 keyboardController?.show() 를 호출하여 cascading 한다.
@@ -1535,7 +1578,10 @@ fun EditorScreen(
                     // IME 동기 훅 2개 — TextLongPress → SelectWordAt dispatch 직전/직후
                     //   (방향키 경로 onFinalizeComposing/onResetBuffer 와 동형, P21).
                     onTextSelectionDispatching = { imeCoordinator.finalizeComposingIfActive() },
-                    onTextSelectionDispatched = { imeCoordinator.resetBuffer() },
+                    onTextSelectionDispatched = {
+                        imeCoordinator.resetBuffer()
+                        activateImeSession(ImeSessionTrigger.LONG_PRESS)
+                    },
                     // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) 결선 — 위 pageJumpRequest/currentPageId
                     //   state 를 하향/상향 각각 배선한다. 인덱스 산출은 여기서 하지 않는다(사상은
                     //   currentPageIndex 단일 위치, PageThumbnailPanel 호출부).
@@ -1710,6 +1756,7 @@ fun EditorScreen(
                         } else {
                             shapeViewModel.setShapeType(shapeType)
                             inputMode = InputMode.ShapeDrawing
+                            deactivateImeSession(ImeSessionTrigger.SHAPE_TOOL)
                             if (BuildConfig.DEBUG) {
                                 Log.d(
                                     "EditorScreen",
