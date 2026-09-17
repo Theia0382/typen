@@ -107,9 +107,9 @@ Editor 는 모델 mutation 결과를 새 `Document` 인스턴스로 반환합니
 | `promote(document, ephemeralPageId, newOverlay)` | EphemeralPage 에 비텍스트 overlay 추가 시점 (`newOverlay` non-null). 자식 보유 PermanentPage 삭제(§8.7 (b))에서 첫 자식을 승계 격상시킬 때도 호출 — 이때는 `newOverlay = null` (overlay 없는 순수 구조 격상) |
 | `split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` | 페이지 나누기 (§8.4) — cursor 위치에서 PermanentPage 분할 |
 | `merge(document, anchorPermanentPageId, mergedPermanentPageId)` | 페이지 합치기 (§8.5) — 인접 두 PermanentPage 결합 |
-| `resolveCaretPosition(document, paragraphId, charOffset)` | cursor 화면 좌표 조회 (caret rendering / scroll-to-cursor). 영-길이 단어 범위에서 표출되는 컨텍스트 메뉴의 기준 rect 산출에도 호출한다 (§24.4) |
-| `locateVisualLine(document, paragraphId, charOffset)` | 커서가 놓인 시각 라인(wrap 라인)의 시작/끝 caret 상한과 contentArea-local caret X 조회 — 수직 이동(Up/Down)의 목표 X 캡처 + `LineStart`/`LineEnd` 이동(§23)의 공급원 |
-| `resolveVerticalNeighbor(document, paragraphId, charOffset, direction, goalXInContent)` | 시각 라인 상하 이동(Up/Down) — 목표 X(goal X) 를 보존하며 위/아래 인접 시각 라인을 탐색. `PermanentPage` 흐름 경계를 내부에서 횡단하고 문서 끝에서만 null 반환(§23) |
+| `resolveCaretPosition(document, paragraphId, charOffset, affinity)` | cursor 화면 좌표 조회 (caret rendering / scroll-to-cursor). 영-길이 단어 범위에서 표출되는 컨텍스트 메뉴의 기준 rect 산출에도 호출한다 (§24.4) |
+| `locateVisualLine(document, paragraphId, charOffset, affinity)` | 커서가 놓인 시각 라인(wrap 라인)의 시작/끝 caret 상한과 contentArea-local caret X 조회 — 수직 이동(Up/Down)의 목표 X 캡처 + `LineStart`/`LineEnd` 이동(§23)의 공급원 |
+| `resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)` | 시각 라인 상하 이동(Up/Down) — 목표 X(goal X) 를 보존하며 위/아래 인접 시각 라인을 탐색. `PermanentPage` 흐름 경계를 내부에서 횡단하고 문서 끝에서만 null 반환(§23) |
 | `resolveSelectionBounds(document, ...)` | selection 영역 화면 좌표 조회 — long-press 단어 선택의 하이라이트 렌더(§24.3)와 컨텍스트 메뉴 anchor 산출(§24.4). 히트 지점이 실제 글자 box 안인지의 판정(§24.1)도 같은 API 의 단일 문자 범위 질의로 수행한다 |
 | `hitTestText(document, pageId, pointPageLocal)` | 사용자 좌표 → (paragraphId, charOffset) 매핑 (탭 / 클릭으로 cursor 이동) |
 | `hitTestOverlay(document, pageId, pointPageLocal)` | 사용자 좌표 → overlay element 매핑 (element 선택) |
@@ -319,9 +319,9 @@ data class Selection(
     val anchor: Cursor,
     val focus: Cursor
 ) {
-    /** anchor.paragraphId == focus.paragraphId && anchor.charOffset == focus.charOffset */
+    /** anchor.samePositionAs(focus) — 논리 위치만 비교하며 affinity 에는 무감하다 (§3.1) */
     val isCollapsed: Boolean
-        get() = anchor.paragraphId == focus.paragraphId && anchor.charOffset == focus.charOffset
+        get() = anchor.samePositionAs(focus)
 
     /** 동일 paragraph 안 charOffset 순서로 앞서는 cursor. cross-paragraph 면 anchor 반환 (호출자가 Document 기반 helper 로 정확한 정렬 결정). */
     fun start(): Cursor
@@ -348,7 +348,7 @@ override fun queryCaretScreenPosition(
     document: Document,
     cursor: Cursor
 ): CaretPosition? = layoutEngine.resolveCaretPosition(
-    document, cursor.paragraphId, cursor.charOffset)
+    document, cursor.paragraphId, cursor.charOffset, cursor.affinity)
 ```
 
 반환된 `CaretPosition.pageId` 는 그 호출 시점의 **표시 페이지**입니다 — cursor 자신에는 반영하지 않습니다 (2-tuple 계약, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)). 페이지 정체가 필요한 매 소비 시점마다 이 함수를 다시 호출해 재해석합니다 (§6.1).
@@ -404,7 +404,11 @@ fun insertText(
 
     //  5. cursor 위치 갱신 (charOffset += text.length). 커서는 페이지 정체를 보유하지
     //   않으므로 재매핑 대상이 없다 — 표시 페이지가 필요한 소비자가 소비 시점에 산출한다 (§6.1).
-    val newCursor = cursor.copy(charOffset = cursor.charOffset + text.length)
+    //   affinity 는 Upstream 으로 조립한다 — 줄 끝 입력 직후 caret 을 방금 친 글자 뒤에
+    //   그리기 위함이며, 규칙과 무효 Upstream 의 처분은 §23.4 가 소유한다.
+    val newCursor = cursor.copy(
+        charOffset = cursor.charOffset + text.length,
+        affinity = CursorAffinity.Upstream)
 
     return reflowedDocument to newCursor
 ```
@@ -782,7 +786,8 @@ fun addOverlay(
     val resolvedPageId: PageId? = when target
         is AddOverlay.Target.Page -> target.pageId
         is AddOverlay.Target.CaretDisplayPage ->
-            layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)?.pageId
+            layoutEngine.resolveCaretPosition(
+                document, cursor.paragraphId, cursor.charOffset, cursor.affinity)?.pageId
 
     //  resolvedPageId 는 선행 명령의 mutation 으로 소멸했거나(공급형 dangling) 애초에
     //   해상되지 않았을(해상형 실패) 수 있다 — crash 대신 폴백 사다리로 귀속을 보존한다
@@ -973,7 +978,8 @@ reflow 는 paragraph 인스턴스 자체를 이동시키지 않습니다 — par
 fun queryDisplayPage(
     document: Document, cursor: Cursor
 ): CaretPosition?
-    return layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
+    return layoutEngine.resolveCaretPosition(
+        document, cursor.paragraphId, cursor.charOffset, cursor.affinity)
     //  null 이면 paragraph 가 모델에서 제거된 경우 (예: 빈 paragraph 가 Backspace 로 흡수) —
     //   호출자가 그 상황에 맞는 정책으로 대응 (crash 아님 — 명령 진입부의 paragraphId
     //   미해상은 도메인 내부에서 NoOp 강등 + 관측성 채록으로 처리한다)
@@ -1222,8 +1228,13 @@ fun splitPageAtCursor(
             ?: return SplitFailed("Split failed at entry: paragraphId not found (stale cursor)")
     //  query 가 null 이면 anchor 자신으로 폴백한다 — anchor 는 splitOrigin 자격
     //   (PermanentPage 자신)을 구조적으로 충족하므로 항상 유효한 값이다.
+    //   affinity 는 Downstream 고정이다 — 축이 갈리는 자리(페이지 fit 경계)에서는
+    //   0 < charOffset < 문단 길이 가 강제되어 아래 1 의 paragraph 중간 분기가 이 값을
+    //   재산출로 덮고, 그 재산출 질의의 offset 은 leftPart 말단이라 Upstream 이 소비
+    //   질의에 기각된다 — 어느 값을 넘겨도 산출이 같다 (§3.1).
     var splitOriginPageId =
-        layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)?.pageId
+        layoutEngine.resolveCaretPosition(
+            document, cursor.paragraphId, cursor.charOffset, CursorAffinity.Downstream)?.pageId
             ?: P.id
 
     //  1. paragraph 경계 정렬 (charOffset 이 paragraph 끝이 아니면 paragraph split 선행).
@@ -1264,7 +1275,8 @@ fun splitPageAtCursor(
         //   (leftPart)을 가정한다; 함께 넘기는 charOffset 은 leftPart 안에서만 유효하고
         //   rightPart 길이를 넘을 수 있다.
         splitOriginPageId =
-            layoutEngine.resolveCaretPosition(document, leftPart.id, cursor.charOffset)?.pageId
+            layoutEngine.resolveCaretPosition(
+                document, leftPart.id, cursor.charOffset, CursorAffinity.Downstream)?.pageId
                 ?: P.id
 
     //  2. trivial split 차단 — splitParaIndex 가 정렬 후 P 의 flow 양 끝이면 분할 무의미 → NoOp
@@ -2713,7 +2725,7 @@ data class CursorPolicy(
 | `EditorEngine.execute(document, cursor, selection, command)` | `EditorCommand` 실행 — 단일 사용자 액션 = 단일 transaction (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:execute` |
 | `EditorEngine.undo` / `EditorEngine.redo` | Undo / Redo 적용 (§10) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:undo` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:redo` |
 | `EditorEngine.beginUndoGroup` / `EditorEngine.commitUndoGroup` / `EditorEngine.cancelUndoGroup` / `EditorEngine.isUndoGroupActive` | IME composing 을 단일 Undo entry 로 묶는 group 위임 API — 시작 / 확정(단일 entry push) / 취소(첫 snapshot 반환, UndoStack 무변동) / 활성 여부 (§10.2.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:beginUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:commitUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:cancelUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:isUndoGroupActive` |
-| `EditorEngine.queryCaretScreenPosition` / `EditorEngine.querySelectionBounds` | caret / selection 화면 좌표 query (§3.3). `queryCaretScreenPosition` 은 받은 `Cursor` 의 `affinity`(§3.1)를 그대로 `LayoutEngine.resolveCaretPosition` 에 전달한다 — 프로덕션 호출은 0 이며(caret 렌더는 `EditorCanvas` → `LayoutEngine` 직결), 재바인딩 가드 테스트가 유일한 계약 소비자다 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:queryCaretScreenPosition` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:querySelectionBounds` |
+| `EditorEngine.queryCaretScreenPosition` / `EditorEngine.querySelectionBounds` | caret / selection 화면 좌표 query (§3.3). `queryCaretScreenPosition` 은 받은 `Cursor` 의 `affinity`(§3.1)를 그대로 `LayoutEngine.resolveCaretPosition` 에 전달한다 — 프로덕션 호출은 0 이며(caret 렌더는 `EditorCanvas` → `LayoutEngine` 직결), 계약 소비자는 테스트뿐이다(재바인딩 가드·위임 인자 가드) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:queryCaretScreenPosition` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:querySelectionBounds` |
 | `EditorEngine.extractSelectedText(document, selection)` | selection 범위의 plain text 추출 — collapsed 면 `""`, 문단 경계는 `"\n"` (§24.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:extractSelectedText` |
 | `EditorEngine.canSelectPageText(document, cursor, selection)` | `SelectPageText` 활성 술어 — 대상 페이지에 선택 가능 텍스트가 있고 아직 전부 선택돼 있지 않으면 `true`(default `false`, §13.1·§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canSelectPageText` |
 | `EditorEngine.resolveDisplayPageId(document, cursor, selection)` | 선택 인지 표시 페이지 해상 — 전체 선택·페이지 삭제·삭제 확인 게이팅의 공유 합성 지점(default `null`, §13.1·§8.7.1·§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveDisplayPageId` |
@@ -2843,7 +2855,7 @@ data class CursorPolicy(
 | [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) | Activity 구성 변경 처리 정책 — HW 키보드 축 자체 처리와 잔여 재생성 경로의 보장 범위 | §11.2 의 `installDocument` 멱등 가드와 `adoptRelayout` 진입로가 대응하는 "Activity 재생성" 을 어느 구성 변경 축에서 발생시킬지, 그리고 발생한 재생성에서 무엇을 보장하고 무엇을 리셋되는 성질로 수용할지를 함께 정한 결정 — 하드웨어 키보드 연결/해제 축을 Activity 자체 처리로 옮기고, 잔여 경로의 보장 범위를 ViewModel 보유 상태와 `rememberSaveable` 상태·백스택으로 한정하며, composition 이탈 시 열린 composing Undo group(§10.2.3) 의 종결을 그 보장에 포함시킨다. 뷰포트·조합 버퍼의 시각 상태 등은 그 경로에서 리셋되는 수용된 성질로 남긴다 |
 | [ADR-0056](/Docs/Decisions/ADR-0056-저장실패Snackbar의상주표출계약) | 저장 실패 Snackbar 의 상주 표출 계약 (action 은 continuation 을 재개하지 않는다) | §21.6 ②의 "표출 구조"·"상주 표출"·action 부착 조건과 §22 "상주 표출" 용어의 결정 근거 — 표출 descriptor(seam)·공유 host content(렌더)·투영 값 교체(재시도 결과 반영) 3자 분담으로 재시도·동일 확정값에서의 재생성을 없앤다. 문면·action 가용성이 바뀌는 교체와 dismiss 후 재무장 재표출에는 등장 창이 계약상 남는다 |
 | [ADR-0057](/Docs/Decisions/ADR-0057-억제기준선의표출기간추적) | 억제 기준선의 표출 기간 추적 (ADR-0053 3항 캡처 시점 부분 대체) | §21.6 ②의 dismiss 억제 기준선 서술(표출 개시 캡처 + 표출 기간 중 전진)과 §22 "억제 해제 identity" 용어 갱신의 결정 근거 — dismiss 는 그때까지 통지된 편집분 전부를 억제하고 그 뒤 새 편집분의 확정 실패에서만 재무장한다(D22) |
-| [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) | 시각 라인 이웃 해상의 LayoutEngine 소유 — 복합 질의 계약과 wrap 경계 caret 상한 | §2.2 가 호출하는 `LayoutEngine.locateVisualLine`/`resolveVerticalNeighbor` 신설과, §23 전체(시각 라인 이동·wrap 경계 caret 상한 `I-EE2`·경계 정책)가 그 질의를 소비하는 근거 — 시각 라인 식별·이웃 열거·X↔offset 역매핑은 Layout 이 소유하고 Editor 는 line/Y 를 직접 산출하지 않는다(ADR-0036 정합) |
+| [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) | 시각 라인 이웃 해상의 LayoutEngine 소유 — 복합 질의 계약과 wrap 경계 caret 상한 | §2.2 가 호출하는 `LayoutEngine.locateVisualLine`/`resolveVerticalNeighbor` 신설과, §23 전체(시각 라인 이동·wrap 경계 caret 상한 `I-EE8`·경계 정책)가 그 질의를 소비하는 근거 — 시각 라인 식별·이웃 열거·X↔offset 역매핑은 Layout 이 소유하고 Editor 는 line/Y 를 직접 산출하지 않는다(ADR-0036 정합) |
 | [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) | 목표 X(goal X)의 Application 보유와 도메인 표면 왕복 | §11.1 `CursorTarget.Direction.goalXInContent` · §13.1 `EditorResult.goalXInContent` · §11.2 `EditorViewModel.verticalGoal` 슬롯과 dispatch Phase 2/5 결선의 결정 근거 — 무효화는 명령 표가 아니라 (Document 인스턴스, Cursor 값) 쌍 결합(`I-EE3`, §23.2)이다 |
 | [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) | 커서 방향 이동의 PermanentPage 흐름 횡단 — Up/Down·Left/Right 대칭 | §23.3 이 규정하는 비변이 커서 이동의 흐름 경계 횡단 정책(Up/Down 은 `resolveVerticalNeighbor` 내부 횡단, Left/Right 는 `Document.findPreviousPermanentPage`/`findNextPermanentPage` 반복 적용)의 결정 근거 — I-FP5(reflow 격리·Backspace 병합 차단)는 변이 명령 전용이며 비변이 이동을 제약하지 않는다는 해석을 확정한다 |
 | [ADR-0064](/Docs/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) | 시각 라인 이웃 산출 커서의 표시 페이지 정합 — 후보 라인 안 귀속 구간 보정 | §23.3 의 산출 커서 정합 문단이 LayoutEngine 내부 보정에 기대는 근거 — Editor 는 표시 페이지 재확인을 하지 않는다 |
@@ -2880,7 +2892,7 @@ data class CursorPolicy(
 | [ADR-0103](/Docs/Decisions/ADR-0103-용지치수범위재설정과프리셋적용값사전고지) | 용지 치수 범위 100~1,500mm 재설정 — 여백 프리셋 무접힘 고정점과 프리셋 적용값 사전 고지 | §26.4 의 입력 범위 수치(100 ~ 1,500 mm) · 하한이 가장 넓은 기본 여백 프리셋의 무접힘 고정점이라는 성질 · 카탈로그 수치를 규범에 두지 않는 규정 형태 · 상한의 ISO 216 위치 서술, §26.8 의 프리셋 적용값 사전 고지(두 드롭다운 · 라벨과 발행값이 다를 때만 · 예고값 = 발행값), §26.7 의 폰트 축 도달 경로(48 pt · 72 pt — 줄 높이 배수 기준 임계 산정)의 결정 근거. [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) 의 Decision Outcome 1항(범위 수치와 그 근거)을 부분 대체하며, 본문 20 mm 양축 보장과 UI 강제 / 모델 무강제 비대칭(2~8항)은 ADR-0101 그대로다 |
 | [ADR-0104](/Docs/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) | D-pad 클래스 하드웨어 키보드의 navigation 축 자체 처리 — 관측 축 선언 경계의 적용 (ADR-0055 보완) | §11.2 의 `installDocument` 멱등 가드와 `adoptRelayout` 진입로가 대응하는 "Activity 재생성" 이 발생하는 구성 변경 축에서, D-pad 클래스 하드웨어 키보드의 연결·해제가 keyboard·keyboardHidden 과 함께 세우는 navigation 축을 Activity 자체 처리로 옮긴 결정 — [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) 가 "실제 관측이 생겼을 때 새 결정으로 다룬다" 고 예약한 경계 조항의 적용이며, 잔여 경로의 보장 범위·수용된 성질과 §2.3.4 composition 이탈 연동은 그 결정 그대로다 |
 | [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 — focus 유지 · 세션 토글, 하드웨어 키보드 무판독, 페이지 밖 tap 종료 | §18.8 전체(IME 세션 활성 축의 정의·전이 트리거·비활성 키 처분·HW 연결 무판독)와 §2.3.1(tap 시 세션 활성화 선행)·§9.5(long-press 세션 활성화·페이지 밖 long-press 무시)·§24.5 "여백 tap" ①(세션 종료 통지)의 결정 근거 — focus 는 상시 유지하고 invisible `BasicTextField` 의 `readOnly` 로 IME 세션만 토글하며, 하드웨어 키보드 연결 여부는 판독하지 않는다. [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 의 focus 재획득 규약은 그대로 유효하며 본 결정은 그 위에 직교하는 축을 더한다 |
-| [ADR-0106](/Docs/Decisions/ADR-0106-wrap경계커서affinity축도입과소비시점정규화) | wrap 경계 커서 affinity 축 도입 — `Cursor` 3번째 필드와 소비 시점 정규화 | §3.1 의 `Cursor.affinity` 필드·`samePositionAs` 명명 술어, §22 의 `affinity`·`upstream`/`downstream` 용어, §23.4·§23.5 의 caret 생산·상한 규칙, §24.1 의 `SelectWordAt` 승계 규칙의 결정 근거 — 커서에서 페이지 정체를 소거한다는 [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)의 골격은 그대로 두고 "`Cursor` 는 2-tuple 이다" 라는 형상 서술만 대체한다 |
+| [ADR-0106](/Docs/Decisions/ADR-0106-wrap경계커서affinity축도입과소비시점정규화) | wrap 경계 커서 affinity 축 도입 — `Cursor` 3번째 필드와 소비 시점 정규화 | §3.1 의 `Cursor.affinity` 필드·`samePositionAs` 명명 술어, §4.1 의 줄 끝 입력 직후 커서 조립, §22 의 `affinity`·`upstream`/`downstream` 용어, §23.4·§23.5 의 caret 생산·상한 규칙, §24.1 의 `SelectWordAt` 승계 규칙의 결정 근거 — 커서에서 페이지 정체를 소거한다는 [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)의 골격은 그대로 두고 "`Cursor` 는 2-tuple 이다" 라는 형상 서술만 대체한다 |
 | [ADR-0107](/Docs/Decisions/ADR-0107-affinity정의역의페이지fit경계포함) | affinity 정의역의 페이지 fit 경계 포함 — 앞 페이지 마지막 가시 줄의 끝 | §24.1 이 승계하는 `TextHitResult.affinity` 가 wrap 경계뿐 아니라 페이지 fit 경계(부모 PermanentPage ↔ 자식 EphemeralPage, 자식 ↔ 자식 이음매)에도 같은 규칙으로 적용되는 근거 — 표시 페이지 산출 자체가 이 축의 소비자가 된다는 계약 확장이며, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 4항의 "경계 offset 은 자식 밴드로 수렴" 결과 조항을 대체한다 |
 | [ADR-0108](/Docs/Decisions/ADR-0108-시각라인caret상한의endCharOffset승격) | 시각 라인 caret 상한의 `endCharOffset` 승격 — 한 글자 깎기 폐기와 새 불변식 | §23.4 `I-EE8`(구 `I-EE2` 폐기)·§23.5 `LineEnd` 해상의 결정 근거 — 비말단 라인의 caret 상한을 `endCharOffset - 1` 로 깎던 플랫폼 패리티 clamp 를 폐기하고 `endCharOffset` 그대로 승격한다. Shift+End 선택 끝점이 한 글자 넓어지는 귀결을 동반한다 |
 
@@ -3371,8 +3383,10 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 별도 리셋 표를 두지 않는다 — 문서를 바꾸는 모든 조작(`applyResult` 의 새 `Document` 인스턴스 대입, `setDocument` 의 3 진입점)과 커서를 옮기는 모든 조작이 쌍 불일치로 자동 무효화한다(§11.2). 슬롯은 `EditorResult.goalXInContent` 가 non-null 인 결과(수직 이동의 성공·clamp)에서만 갱신되고, 그 외 명령(`InsertText`/`NoOp` 등)은 슬롯을 건드리지 않는다.
 
+**`Cursor` 값 동등의 범위**: 쌍 비교의 값 축은 `Cursor` 의 세 필드 전부이며 `affinity`(§3.1)를 포함한다 — 논리 위치가 그대로이고 `affinity` 만 바뀌는 이동도 쌍 불일치로 슬롯을 무효화한다([ADR-0106](/Docs/Decisions/ADR-0106-wrap경계커서affinity축도입과소비시점정규화)). `affinity` 무감 비교(`Cursor.samePositionAs`)는 이 판정에 쓰이지 않는다.
+
 **수용된 이탈**: 다음 두 국면은 쌍이 계속 일치해 이전 goal X 가 유지된다 — 실질 피해가 없는 값 동등성 국면이라 별도 처분을 두지 않는다.
-- 커서 값이 원위치로 돌아오는 왕복(예: Left→Right, 같은 offset 을 다시 탭).
+- 커서 값이 원위치로 돌아오는 왕복(예: Left→Right, 같은 offset 을 다시 탭). 단 wrap 경계에서는 성립하지 않는다 — Left/Right 산출 커서의 `affinity` 는 항상 `CursorAffinity.Downstream` 이므로, `Upstream` 을 기점으로 한 왕복은 값 불일치로 슬롯이 무효화된다.
 - 커서 값이 아예 바뀌지 않는 조작(예: 이미 라인 시작에 있는 커서에서 bare Home) — 결과 `EditorResult.goalXInContent` 가 null 이므로 슬롯도 갱신되지 않을 뿐, 무효화되지도 않는다.
 
 이 수용 이탈 때문에 §9.4/§23.5 의 "Home/End 는 goal X 를 무효화한다" 는 서술은 **커서 값이 실제로 바뀌는 경우**로 한정된다.
@@ -3403,11 +3417,13 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 비말단 라인의 그 자리(`endCharOffset`)는 `findLineIndexForOffset` 의 엄격 사상만으로는 다음 라인 시작에 귀속된다 — `Cursor.affinity = CursorAffinity.Upstream` 이 그 자리를 앞 줄 끝으로 겨냥하는 표현이며, 유효성은 `ParagraphLineLayout.upstreamLineIndexOrNull` 이 소비 시점에 판정한다(§3.1 · [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §10.1). 빈 라인과 1 자 라인에서는 하한 `lineStart` 가 유지된다.
 
+**입력 직후 커서의 조립**: `EditorCommand.InsertText` 가 산출하는 커서는 `CursorAffinity.Upstream` 으로 조립된다 — 줄을 꽉 채운 입력에서 caret 이 방금 친 글자 바로 뒤에 그려지게 하기 위함이다(§4.1). 엔진은 라인 격자를 알지 못하므로 경계 여부를 가리지 않고 항상 `Upstream` 을 싣고, 그 offset 이 실제 wrap·페이지 fit 경계가 아니면 소비 질의가 `Downstream` 과 같은 결과로 되돌린다(§3.1). 반대로 글자를 없애는 입력(`DeleteBackward` 등)과 문단 분할 산출 커서는 `Upstream` 을 실을 근거가 없어 `CursorAffinity.Downstream` 으로 조립된다.
+
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:lineEndCaretOffset`
 
 ### 23.5 LineStart / LineEnd — bare Home / End [계약]
 
-`MoveDirection.LineStart`/`MoveDirection.LineEnd` 는 granularity 를 보지 않고 `locateVisualLine` 의 시각 라인 시작/끝 caret 상한(§23.4)으로 해상한다 — 문단 시작/끝이 아니라 **시각 라인** 시작/끝이다(문단이 wrap 되어 있으면 `MoveDirection.ParagraphStart`/`MoveDirection.ParagraphEnd` 와 다른 결과). `MoveDirection.LineStart` 는 `(lineStartCharOffset, CursorAffinity.Downstream)` 으로, `MoveDirection.LineEnd` 는 `(VisualLineBounds.lineEndCaretOffset, VisualLineBounds.lineEndAffinity)` 로 커서를 조립한다 — 비말단 라인의 `MoveDirection.LineEnd` 는 그 줄의 끝을 겨냥하는 `CursorAffinity.Upstream` 이 실린다(§23.4). Presentation 은 bare(Ctrl 미눌림) Home/End 키를 `EditorCommand.MoveCursor(LineStart/LineEnd, Line)` 로 결선한다(§9.4) — Ctrl+Home/End 는 뷰포트 페이지 전환(첫/마지막 page)이며 이 결선과 무관하다 — 시각 라인 해상은 뷰포트·`pageJumpRequest`·`CursorLayer` 어느 쪽에도 관여하지 않는다. 라우팅 판정(`resolveBareKeyRoute`)은 `shiftPressed` 를 인자로 받으므로 Shift+Home/End 는 같은 `MoveDirection.LineStart`/`MoveDirection.LineEnd` target 을 실은 `EditorCommand.ExtendSelection` 을 dispatch 한다 — anchor 는 보존되고 focus 만 시각 라인 시작/끝으로 이동한다(§23.6). composing commit guard 는 Home/End 를 bare 전용 집합으로만 확정 대상에 넣어(§9.3), Ctrl+Home/End 를 포함한 기존 8 키(`navigationOrControlKeys`)의 판정을 바꾸지 않는다.
+`MoveDirection.LineStart`/`MoveDirection.LineEnd` 는 granularity 를 보지 않고 `locateVisualLine` 의 시각 라인 시작/끝 caret 상한(§23.4)으로 해상한다 — 문단 시작/끝이 아니라 **시각 라인** 시작/끝이다(문단이 wrap 되어 있으면 `MoveDirection.ParagraphStart`/`MoveDirection.ParagraphEnd` 와 다른 결과). `MoveDirection.LineStart` 는 `(lineStartCharOffset, CursorAffinity.Downstream)` 으로, `MoveDirection.LineEnd` 는 `(VisualLineBounds.lineEndCaretOffset, VisualLineBounds.lineEndAffinity)` 로 커서를 조립한다 — 비말단 라인의 `MoveDirection.LineEnd` 는 그 줄의 끝을 겨냥하는 `CursorAffinity.Upstream` 이 실린다(§23.4). Presentation 은 bare(Ctrl 미눌림) Home/End 키를 `EditorCommand.MoveCursor(LineStart/LineEnd, Line)` 로 결선한다(§9.4) — Ctrl+Home/End 는 뷰포트 페이지 전환(첫/마지막 page)이며 이 결선과 무관하다 — 시각 라인 해상은 뷰포트·`pageJumpRequest`·`CursorLayer` 어느 쪽에도 관여하지 않는다. 라우팅 판정(`resolveBareKeyRoute`)은 `shiftPressed` 를 인자로 받으므로 Shift+Home/End 는 같은 `MoveDirection.LineStart`/`MoveDirection.LineEnd` target 을 실은 `EditorCommand.ExtendSelection` 을 dispatch 한다 — anchor 는 보존되고 focus 만 시각 라인 시작/끝으로 이동한다(§23.6) — 비말단 라인의 Shift+End 는 focus 를 `I-EE8` 상한(`endCharOffset`, §23.4)까지 옮기므로 선택 끝점에 그 라인의 마지막 글자가 포함된다([ADR-0108](/Docs/Decisions/ADR-0108-시각라인caret상한의endCharOffset승격)). composing commit guard 는 Home/End 를 bare 전용 집합으로만 확정 대상에 넣어(§9.3), Ctrl+Home/End 를 포함한 기존 8 키(`navigationOrControlKeys`)의 판정을 바꾸지 않는다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveBareKeyRoute` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:bareOnlyComposingGuardKeys` · `app/src/main/java/com/starpiece/docunote/domain/editor/CursorTarget.kt:MoveDirection`
 
@@ -3732,7 +3748,7 @@ Android 의 IME 는 여러 편집 명령을 `beginBatchEdit` … `endBatchEdit` 
 
 **기대 상태와 재기준선**: `ImeModelExpectation(cursor, documentVersion)` 은 두 지점에서 다시 잡힌다 — ① `resetBuffer`/`resyncBufferToModel` 말미(빈 값 대입 직후 관측), ② `onImeValueChange` 의 dispatch 루프 말미(자기 dispatch 반영 직후 관측) — 이 갈래는 사상 명령이 0 건인 항등 값에서도 지나가므로 재기준선은 그때도 갱신된다. 하드웨어 키 경로(Handle)의 dispatch 는 coordinator 를 지나지 않으므로 ① 이 그 경로의 유일한 재기준선 지점이다.
 
-**건전성 술어** (`assessImeMappingHealth` — ①~⑤ 는 규칙 식별자이고, 실제 평가 순서는 ①②⑤③④ 다. 순수 삽입은 ② 직후 ⑤ 로 조기 건전 판정되어 ③④ 에 도달하지 않는다): ① 항등(제거·삽입 모두 없음)이면 건전. ② 편집 구간의 공통 접미 길이가 0 이 아니면(`suffixLength != 0`) 버퍼 중간 편집 — `MID_BUFFER_EDIT` 로 거부(삭제·삽입·치환 어느 축이든 버퍼 끝이 아닌 편집은 커서 위치 사상이 불건전하다는 한 조건으로 덮는다). ③ 제거가 있을 때만: 관측 창이 술어 자신의 상한(64자, `IME_PRECEDING_TEXT_WINDOW`) 미만이거나 제거 길이가 그 상한을 넘으면 `WINDOW_EXCEEDED`, 커서 직전 텍스트가 미해상(`null`)이면 `CURSOR_UNRESOLVED`. ④ 기대 상태와 관측이 (커서 또는 문서 세대 표식에서) 불일치하고 **제거가 동반**되면 `OUT_OF_BAND_REMOVAL`(ADR-0085 — 문서 세대 표식은 텍스트 무관 변경에도 전진하므로 불일치 단독은 거부 사유가 아니다) — 기대 상태가 아직 없으면(재기준선 부재) 이 불일치 검사는 면제된다. 불일치가 없거나 면제되면 제거된 문자열이 관측한 커서 직전 텍스트의 접미와 일치하는지 대조해 불일치면 `PRECEDING_TEXT_MISMATCH`. 이 접미 대조는 fail-closed 최후 항이다 — buffer 와 모델 tail 이 동기인 한 접미 불일치는 성립하지 않고, 밖에서 바뀐 모델은 문서 세대 표식이 모든 모델 변이에서 단조 전진하므로 ④ 전단이 먼저 걸러낸다. 그래서 이 사유의 거부가 어댑터 층에서 성립하는 경로는 buffer 가 stale 로 남는 국면(아래 "밖에서 바뀐 모델 위의 처분")뿐이며, 규칙 자체의 오라클은 순수 판정층이 소유한다. ⑤ 순수 삽입(제거 없음)은 기대 상태 일치 여부와 무관하게 건전 — 모델 커서가 착지의 진실이며 삽입은 기존 문자를 지우지 못한다.
+**건전성 술어** (`assessImeMappingHealth` — ①~⑤ 는 규칙 식별자이고, 실제 평가 순서는 ①②⑤③④ 다. 순수 삽입은 ② 직후 ⑤ 로 조기 건전 판정되어 ③④ 에 도달하지 않는다): ① 항등(제거·삽입 모두 없음)이면 건전. ② 편집 구간의 공통 접미 길이가 0 이 아니면(`suffixLength != 0`) 버퍼 중간 편집 — `MID_BUFFER_EDIT` 로 거부(삭제·삽입·치환 어느 축이든 버퍼 끝이 아닌 편집은 커서 위치 사상이 불건전하다는 한 조건으로 덮는다). ③ 제거가 있을 때만: 관측 창이 술어 자신의 상한(64자, `IME_PRECEDING_TEXT_WINDOW`) 미만이거나 제거 길이가 그 상한을 넘으면 `WINDOW_EXCEEDED`, 커서 직전 텍스트가 미해상(`null`)이면 `CURSOR_UNRESOLVED`. ④ 기대 상태와 관측이 (커서 또는 문서 세대 표식에서) 불일치하고 **제거가 동반**되면 `OUT_OF_BAND_REMOVAL`(ADR-0085 — 문서 세대 표식은 텍스트 무관 변경에도 전진하므로 불일치 단독은 거부 사유가 아니다). 이때 커서 불일치는 `Cursor.samePositionAs` 기준이다 — 논리 위치만 비교하는 `affinity` 무감 판정이라(§3.1) 같은 자리에서 `affinity` 만 바뀐 것은 불일치로 세지 않는다. 기대 상태가 아직 없으면(재기준선 부재) 이 불일치 검사는 면제된다. 불일치가 없거나 면제되면 제거된 문자열이 관측한 커서 직전 텍스트의 접미와 일치하는지 대조해 불일치면 `PRECEDING_TEXT_MISMATCH`. 이 접미 대조는 fail-closed 최후 항이다 — buffer 와 모델 tail 이 동기인 한 접미 불일치는 성립하지 않고, 밖에서 바뀐 모델은 문서 세대 표식이 모든 모델 변이에서 단조 전진하므로 ④ 전단이 먼저 걸러낸다. 그래서 이 사유의 거부가 어댑터 층에서 성립하는 경로는 buffer 가 stale 로 남는 국면(아래 "밖에서 바뀐 모델 위의 처분")뿐이며, 규칙 자체의 오라클은 순수 판정층이 소유한다. ⑤ 순수 삽입(제거 없음)은 기대 상태 일치 여부와 무관하게 건전 — 모델 커서가 착지의 진실이며 삽입은 기존 문자를 지우지 못한다.
 
 **밖에서 바뀐 모델 위의 처분**(ADR-0085): 기대 불일치가 있는 상태에서 **제거**가 오면 거부 + 재동기 — 사용자는 그 1타를 잃지만 모델은 손상되지 않는다. 기대 불일치가 있는 상태에서 **순수 삽입**은 dispatch 되어 모델 커서에 착지한다 — 단 그 dispatch 도 재기준선을 다시 잡으므로, 불일치 신호는 그 1건으로 소비되고 buffer 는 관측되지 않은 stale 텍스트를 유지한 채 남을 수 있다. 그 뒤의 잔여 방어는 규칙 ④ 후단(접미 내용 일치 단독)이며, 실제 손상 지점(삽입분을 넘는 제거)에서는 여전히 거부된다.
 
