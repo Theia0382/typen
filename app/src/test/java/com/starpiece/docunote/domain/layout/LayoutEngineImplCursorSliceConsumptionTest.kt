@@ -22,6 +22,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -147,8 +148,8 @@ class LayoutEngineImplCursorSliceConsumptionTest {
             metadata = null
         )
 
-        val justBeforeBoundary = engine.resolveCaretPosition(document, paragraph.id, charOffset = 3)
-        val atBoundary = engine.resolveCaretPosition(document, paragraph.id, charOffset = 4)
+        val justBeforeBoundary = engine.resolveCaretPosition(document, paragraph.id, charOffset = 3, affinity = CursorAffinity.Downstream)
+        val atBoundary = engine.resolveCaretPosition(document, paragraph.id, charOffset = 4, affinity = CursorAffinity.Downstream)
 
         assertThat(justBeforeBoundary).isNotNull()
         assertThat(justBeforeBoundary!!.pageId).isEqualTo(parentPermanent.id)
@@ -222,7 +223,7 @@ class LayoutEngineImplCursorSliceConsumptionTest {
         val (document, _, y2Id) = buildDocumentWithMismatchedSliceOwner()
 
         val exception = assertThrows(IllegalStateException::class.java) {
-            engine.resolveCaretPosition(document, y2Id, charOffset = 0)
+            engine.resolveCaretPosition(document, y2Id, charOffset = 0, affinity = CursorAffinity.Downstream)
         }
         assertThat(exception.message).contains("paraIndex=2")
         assertThat(exception.message).contains("slice entry missing")

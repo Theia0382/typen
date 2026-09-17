@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
@@ -174,6 +175,8 @@ interface LayoutEngine {
      * @param document 입력 Document (paragraphId 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
      * @param charOffset paragraph 안 0-based char offset
+     * @param affinity [charOffset] 의 시각 축 — wrap 경계에서 앞 줄(Upstream) / 다음 줄(Downstream)
+     *        중 어느 줄을 겨냥하는지. 기본값 없음(P17) — 호출부의 명시 배선을 컴파일이 강제한다.
      * @return [VisualLineBounds], 또는 null — 문단이 Document 안에 없거나, charOffset 이 속한 라인
      *         격자가 비어 lineIndex 가 [ParagraphLineLayout.lines] 밖인 경우 (방어 경로 — 현행
      *         [ILineBreaker] 는 빈 문단에도 1행을 내므로 production 도달 불가)
@@ -181,7 +184,8 @@ interface LayoutEngine {
     fun locateVisualLine(
         document: Document,
         paragraphId: ParagraphId,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): VisualLineBounds?
 
     /**
@@ -217,6 +221,7 @@ interface LayoutEngine {
      * @param document 입력 Document
      * @param paragraphId 현재 커서가 놓인 paragraph 식별자
      * @param charOffset paragraph 안 0-based char offset (현재 커서 위치)
+     * @param affinity [charOffset] 의 시각 축 — 기점 라인 해상에 쓰인다. 기본값 없음(P17)
      * @param direction 탐색 방향
      * @param goalXInContent 보존할 목표 X 좌표 (contentArea-local EMU)
      * @return [VisualLineNeighbor], 또는 null (그 방향으로 더 이상 시각 라인이 없음 — 문서 끝)
@@ -228,6 +233,7 @@ interface LayoutEngine {
         document: Document,
         paragraphId: ParagraphId,
         charOffset: Int,
+        affinity: CursorAffinity,
         direction: VerticalDirection,
         goalXInContent: Long
     ): VisualLineNeighbor?
@@ -377,12 +383,14 @@ interface LayoutEngine {
      * 본 default body 는 null 반환 (위 정책 #2 — nullable query 의 합리적 무흠집 default —
      * caller 는 null 을 "caret 위치 매핑 불가" 로 해석).
      *
+     * @param affinity [charOffset] 의 시각 축. 기본값 없음(P17)
      * @return caret 의 화면 좌표 [CaretPosition], 또는 null (default body / paragraph 미발견).
      */
     fun resolveCaretPosition(
         document: Document,
         paragraphId: ParagraphId,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): CaretPosition? = null
 
     /**

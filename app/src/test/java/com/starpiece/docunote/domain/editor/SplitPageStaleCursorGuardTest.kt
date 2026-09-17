@@ -397,7 +397,8 @@ class SplitPageStaleCursorGuardTest {
                 layoutEngine.resolveCaretPosition(
                     settingsResult.document,
                     settingsResult.cursor.paragraphId,
-                    settingsResult.cursor.charOffset
+                    settingsResult.cursor.charOffset,
+                    settingsResult.cursor.affinity
                 )?.pageId
             )
             .isEqualTo(ids0[1])

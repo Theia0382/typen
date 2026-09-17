@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -100,7 +101,8 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
 
         // 전제 확인(구조 오라클) — A 자신의 관점에서 착지 offset 6 은 line1(A 의 [4,3,2] 경계
         // 4/7 안). 이 값이 아래 B 관점과 다름을 보여 fixture 가 실제로 발산함을 확인한다.
-        assertThat(engineA.locateVisualLine(down.document, paragraph.id, 6)!!.lineIndex).isEqualTo(1)
+        assertThat(engineA.locateVisualLine(down.document, paragraph.id, 6, CursorAffinity.Downstream)!!.lineIndex)
+            .isEqualTo(1)
 
         // gen-2(B) — 같은 문단을 [3,3,3] 균등 분할(경계 char 3/6/9)로 등록한 cold 엔진. offset 6
         // 은 B 의 line1([3,6)) 의 **비말단 경계**(endCharOffset=6) 라 다음 라인(line2)에 귀속된다
@@ -111,10 +113,20 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
 
         // B 격자 기준 손계산 독립 리터럴 — lineIndex 2(경계 귀속) · rect.top = line0+line1 높이
         // 합(50,000+50,000=100,000) · pageId = 단일 PermanentPage.
-        val locationUnderB = engineB.locateVisualLine(down.document, paragraph.id, down.cursor.charOffset)!!
+        val locationUnderB = engineB.locateVisualLine(
+            down.document,
+            paragraph.id,
+            down.cursor.charOffset,
+            down.cursor.affinity
+        )!!
         assertThat(locationUnderB.lineIndex).isEqualTo(2)
 
-        val caretUnderB = engineB.resolveCaretPosition(down.document, paragraph.id, down.cursor.charOffset)!!
+        val caretUnderB = engineB.resolveCaretPosition(
+            down.document,
+            paragraph.id,
+            down.cursor.charOffset,
+            down.cursor.affinity
+        )!!
         assertThat(caretUnderB.rect.top).isEqualTo(100_000L)
         // pageId 축은 이 픽스처에서 판별력이 없다 — 단일 PermanentPage(자식 0, 위 require 로
         // 확정)라 non-null 인 한 parent.id 외의 값을 가질 수 없다(non-null 확인용). pageId 축의
@@ -184,7 +196,12 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         assertThat(down.cursor.charOffset).isEqualTo(8)
         assertThat(down.goalXInContent).isEqualTo(8_000L)
 
-        val caret = fixture.engineB.resolveCaretPosition(down.document, down.cursor.paragraphId, down.cursor.charOffset)
+        val caret = fixture.engineB.resolveCaretPosition(
+            down.document,
+            down.cursor.paragraphId,
+            down.cursor.charOffset,
+            down.cursor.affinity
+        )
         assertThat(caret).isNotNull()
         assertThat(caret!!.pageId).isEqualTo(fixture.lastChild.id)
     }

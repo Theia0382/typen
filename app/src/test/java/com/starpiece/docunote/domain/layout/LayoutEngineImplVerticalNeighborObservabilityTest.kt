@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.VerticalDirection
 import org.junit.Test
 
@@ -60,7 +61,7 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         val logger = RecordingLogger()
         val engine = newEngine(breaker, logger)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 5, VerticalDirection.Down, 1_000L)
+        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L)
 
         assertThat(neighbor).isNotNull()
         assertThat(neighbor!!.lineIndex).isEqualTo(2)
@@ -82,7 +83,7 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         val logger = RecordingLogger()
         val engine = newEngine(breaker, logger)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 10, VerticalDirection.Down, 0L)
+        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 10, CursorAffinity.Downstream, VerticalDirection.Down, 0L)
 
         assertThat(neighbor).isNull()
         assertThat(logger.debugs).isEmpty()
@@ -106,7 +107,7 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         val logger = RecordingLogger()
         val engine = newEngine(capturedBreakerB!!, logger)
 
-        val neighbor = engine.resolveVerticalNeighbor(chain.document, chain.p2.id, 0, VerticalDirection.Down, 0L)
+        val neighbor = engine.resolveVerticalNeighbor(chain.document, chain.p2.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 0L)
 
         assertThat(neighbor).isNotNull()
         assertThat(neighbor!!.lineIndex).isEqualTo(1)

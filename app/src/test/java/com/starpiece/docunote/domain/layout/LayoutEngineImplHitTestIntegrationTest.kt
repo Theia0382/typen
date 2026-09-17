@@ -324,7 +324,8 @@ class LayoutEngineImplHitTestIntegrationTest {
         val result = anonymousEngine.resolveCaretPosition(
             document = document,
             paragraphId = ParagraphId.generate(),
-            charOffset = 0
+            charOffset = 0,
+            affinity = com.starpiece.docunote.domain.layout.model.CursorAffinity.Downstream
         )
         assertThat(result).isNull()
     }
@@ -608,13 +609,15 @@ class LayoutEngineImplHitTestIntegrationTest {
         override fun locateVisualLine(
             document: Document,
             paragraphId: ParagraphId,
-            charOffset: Int
+            charOffset: Int,
+            affinity: com.starpiece.docunote.domain.layout.model.CursorAffinity
         ): com.starpiece.docunote.domain.layout.model.VisualLineBounds? = null
 
         override fun resolveVerticalNeighbor(
             document: Document,
             paragraphId: ParagraphId,
             charOffset: Int,
+            affinity: com.starpiece.docunote.domain.layout.model.CursorAffinity,
             direction: com.starpiece.docunote.domain.layout.model.VerticalDirection,
             goalXInContent: Long
         ): com.starpiece.docunote.domain.layout.model.VisualLineNeighbor? = null

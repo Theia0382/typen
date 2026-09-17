@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -44,7 +45,7 @@ class LayoutEngineImplVisualLineBoundsTest {
         val paragraphId = (document.pages.first() as com.starpiece.docunote.domain.document.model.PermanentPage)
             .flow.paragraphs.first().id
 
-        val location = engine.locateVisualLine(document, paragraphId, 5)!!
+        val location = engine.locateVisualLine(document, paragraphId, 5, CursorAffinity.Downstream)!!
 
         assertThat(location.lineIndex).isEqualTo(1)
         assertThat(location.lineStartCharOffset).isEqualTo(4)
@@ -58,7 +59,7 @@ class LayoutEngineImplVisualLineBoundsTest {
         val paragraphId = (document.pages.first() as com.starpiece.docunote.domain.document.model.PermanentPage)
             .flow.paragraphs.first().id
 
-        val location = engine.locateVisualLine(document, paragraphId, 4)!!
+        val location = engine.locateVisualLine(document, paragraphId, 4, CursorAffinity.Downstream)!!
 
         assertThat(location.lineIndex).isEqualTo(1)
         assertThat(location.xInContent).isEqualTo(0L)
@@ -70,7 +71,7 @@ class LayoutEngineImplVisualLineBoundsTest {
         val paragraphId = (document.pages.first() as com.starpiece.docunote.domain.document.model.PermanentPage)
             .flow.paragraphs.first().id
 
-        val location = engine.locateVisualLine(document, paragraphId, 11)!!
+        val location = engine.locateVisualLine(document, paragraphId, 11, CursorAffinity.Downstream)!!
 
         assertThat(location.lineIndex).isEqualTo(2)
         assertThat(location.lineStartCharOffset).isEqualTo(8)
@@ -82,7 +83,7 @@ class LayoutEngineImplVisualLineBoundsTest {
     fun `unknown paragraphId returns null`() {
         val (engine, document) = fourFourThreeFixture()
 
-        val location = engine.locateVisualLine(document, ParagraphId.generate(), 0)
+        val location = engine.locateVisualLine(document, ParagraphId.generate(), 0, CursorAffinity.Downstream)
 
         assertThat(location).isNull()
     }

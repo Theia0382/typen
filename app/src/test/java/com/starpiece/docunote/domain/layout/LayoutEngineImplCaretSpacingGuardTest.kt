@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -50,7 +51,12 @@ class LayoutEngineImplCaretSpacingGuardTest {
         val page = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(p0, p1))
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
-        val caret = engine.resolveCaretPosition(document = doc, paragraphId = p1.id, charOffset = 0)
+        val caret = engine.resolveCaretPosition(
+            document = doc,
+            paragraphId = p1.id,
+            charOffset = 0,
+            affinity = CursorAffinity.Downstream
+        )
 
         assertThat(caret).isNotNull()
         assertThat(caret!!.rect.top).isEqualTo(75_000L)

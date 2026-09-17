@@ -21,6 +21,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -131,7 +132,7 @@ class LayoutEngineImplCursorQueryTest {
         )
 
         // caret at paragraph 1 ("World") line 시작 (charOffset = 0)
-        val caretPosition = engine.resolveCaretPosition(document, paragraphs[1].id, charOffset = 0)
+        val caretPosition = engine.resolveCaretPosition(document, paragraphs[1].id, charOffset = 0, affinity = CursorAffinity.Downstream)
         assertThat(caretPosition).isNotNull()
         assertThat(caretPosition!!.pageId).isEqualTo(page.id)
         // paragraph 1 의 contentArea-local Y = paragraph 0 height (50,000 EMU)
@@ -163,7 +164,7 @@ class LayoutEngineImplCursorQueryTest {
         )
 
         // caret at paragraph 0 line 끝 (charOffset = 5)
-        val caretPosition = engine.resolveCaretPosition(document, paragraphs[0].id, charOffset = 5)
+        val caretPosition = engine.resolveCaretPosition(document, paragraphs[0].id, charOffset = 5, affinity = CursorAffinity.Downstream)
         assertThat(caretPosition).isNotNull()
         assertThat(caretPosition!!.pageId).isEqualTo(page.id)
         // segment.widthEMU 누적 + 부분 폭 0 (charOffsetInSegment == segmentLength)
@@ -215,7 +216,7 @@ class LayoutEngineImplCursorQueryTest {
         // PermanentPage 의 fit 영역 안 paraIndex 인 경우 PermanentPage 우선이지만, paraIndex
         // 가 fit 영역 밖 (자식 chain 안) 인 경우만 EphemeralPage 반환. 본 테스트는 largePageSettings
         // 로 paragraph 0 ~ 3 모두 fit → 본 테스트는 P 우선 분기로 진입 — caret.pageId = parentPermanent.id.
-        val caretPosition = engine.resolveCaretPosition(document, parentParagraphs[2].id, charOffset = 0)
+        val caretPosition = engine.resolveCaretPosition(document, parentParagraphs[2].id, charOffset = 0, affinity = CursorAffinity.Downstream)
         assertThat(caretPosition).isNotNull()
         // paragraph 2 가 PermanentPage fit 영역 안 (largePageSettings) → P 우선
         assertThat(caretPosition!!.pageId).isEqualTo(parentPermanent.id)
@@ -260,7 +261,7 @@ class LayoutEngineImplCursorQueryTest {
         )
 
         // caret at paragraph 2 ("CC") — fit 영역 밖 → EphemeralPage 안.
-        val caretPosition = engine.resolveCaretPosition(document, parentParagraphs[2].id, charOffset = 0)
+        val caretPosition = engine.resolveCaretPosition(document, parentParagraphs[2].id, charOffset = 0, affinity = CursorAffinity.Downstream)
         assertThat(caretPosition).isNotNull()
         assertThat(caretPosition!!.pageId).isEqualTo(ephemeralId)
         // EphemeralPage 안 paragraph 2 의 contentArea-local Y = 0 (viewport 첫 paragraph)
@@ -524,7 +525,7 @@ class LayoutEngineImplCursorQueryTest {
         )
 
         val unknownParagraphId = ParagraphId.generate()
-        val caretPosition = engine.resolveCaretPosition(document, unknownParagraphId, charOffset = 0)
+        val caretPosition = engine.resolveCaretPosition(document, unknownParagraphId, charOffset = 0, affinity = CursorAffinity.Downstream)
         assertThat(caretPosition).isNull()
     }
 
@@ -581,7 +582,7 @@ class LayoutEngineImplCursorQueryTest {
             metadata = null
         )
 
-        val caretPosition = engine.resolveCaretPosition(document, emptyParagraph.id, charOffset = 0)
+        val caretPosition = engine.resolveCaretPosition(document, emptyParagraph.id, charOffset = 0, affinity = CursorAffinity.Downstream)
         assertThat(caretPosition).isNotNull()
         assertThat(caretPosition!!.pageId).isEqualTo(page.id)
         // 빈 paragraph 의 caret = paragraph 시작 (xOffset = 0, yOffset = 0)

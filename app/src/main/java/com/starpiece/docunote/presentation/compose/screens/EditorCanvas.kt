@@ -420,7 +420,8 @@ fun EditorCanvas(
             layoutEngine.resolveCaretPosition(
                 document = document,
                 paragraphId = cursor.paragraphId,
-                charOffset = cursor.charOffset
+                charOffset = cursor.charOffset,
+                affinity = cursor.affinity
             ).also {
                 if (BuildConfig.DEBUG) {
                     Log.d(

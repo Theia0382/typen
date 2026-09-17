@@ -102,7 +102,14 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         // 보조 확인 — queryCaretScreenPosition 은 재바인딩된 layoutEngine.resolveCaretPosition 을
         // 그대로 위임하므로 이 등식은 결선을 재확인할 뿐, 판정 하중은 위 pageId 리터럴에 있다.
         assertThat(editor.queryCaretScreenPosition(afterRebind.document, afterRebind.cursor))
-            .isEqualTo(chain.engineB.resolveCaretPosition(afterRebind.document, chain.p2.id, 5))
+            .isEqualTo(
+                chain.engineB.resolveCaretPosition(
+                    afterRebind.document,
+                    chain.p2.id,
+                    5,
+                    afterRebind.cursor.affinity
+                )
+            )
         assertThat(editor.queryCaretScreenPosition(afterRebind.document, afterRebind.cursor)!!.pageId)
             .isEqualTo(chain.middleChild.id)
     }

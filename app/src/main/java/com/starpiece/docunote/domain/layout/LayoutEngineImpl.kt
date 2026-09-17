@@ -29,6 +29,7 @@ import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
@@ -4580,7 +4581,8 @@ class LayoutEngineImpl(
     override fun resolveCaretPosition(
         document: Document,
         paragraphId: ParagraphId,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): CaretPosition? {
         // Step 1 — paragraph 위치 (containingPermanentPage, paraIndexInPermanentPage, displayPage) 식별
         val location = findParagraphLocation(document, paragraphId, charOffset) ?: return null
@@ -4678,7 +4680,8 @@ class LayoutEngineImpl(
     override fun locateVisualLine(
         document: Document,
         paragraphId: ParagraphId,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): VisualLineBounds? {
         val location = findParagraphLocation(document, paragraphId, charOffset) ?: return null
         val paragraph = location.containingPermanentPage.flow.paragraphs[location.paraIndexInPermanentPage]
@@ -4693,7 +4696,8 @@ class LayoutEngineImpl(
             lineIndex = lineIndex,
             lineStartCharOffset = lineStart,
             lineEndCaretOffset = lineLayout.caretOffsetAtLineEnd(lineIndex),
-            xInContent = x
+            xInContent = x,
+            lineEndAffinity = CursorAffinity.Downstream
         )
     }
 
@@ -4725,6 +4729,7 @@ class LayoutEngineImpl(
         document: Document,
         paragraphId: ParagraphId,
         charOffset: Int,
+        affinity: CursorAffinity,
         direction: VerticalDirection,
         goalXInContent: Long
     ): VisualLineNeighbor? {
@@ -4822,7 +4827,12 @@ class LayoutEngineImpl(
                 "line=${candidate.lineIndex}) resolved=$resolvedCharOffset reconciled=$reconciledCharOffset " +
                 "engine=${identityHex(this)}"
         )
-        return VisualLineNeighbor(targetParagraph.id, candidate.lineIndex, reconciledCharOffset)
+        return VisualLineNeighbor(
+            targetParagraph.id,
+            candidate.lineIndex,
+            reconciledCharOffset,
+            CursorAffinity.Downstream
+        )
     }
 
     /**
@@ -5012,7 +5022,8 @@ class LayoutEngineImpl(
         paragraphId: ParagraphId,
         charOffset: Int
     ): PointEMU? {
-        val caret = resolveCaretPosition(document, paragraphId, charOffset) ?: return null
+        val caret = resolveCaretPosition(document, paragraphId, charOffset, CursorAffinity.Downstream)
+            ?: return null
         if (caret.pageId != pageId) return null
         return PointEMU(x = caret.rect.left, y = caret.rect.top)
     }

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 
 /**
  * Editor 의 현재 cursor 위치 — `(paragraphId, charOffset)` 2-tuple.
@@ -14,6 +15,9 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  * - [charOffset] 은 paragraph 안 0-based char 인덱스 입니다. paragraph 의 모든 [Run.text]
  *   를 concat 한 문자열의 인덱스로 정의되며, Run 경계와는 무관합니다. reflow 영향이 0
  *   입니다 (paragraph 내부 char 자체는 reflow 가 변경하지 않음).
+ * - [affinity] 는 wrap 경계·페이지 fit 경계 offset 에서 caret 을 앞 줄 끝(Upstream)과 다음
+ *   줄 시작(Downstream) 중 어디에 그릴지를 정하는 시각 축이다. 소비 질의(`LayoutEngine`)가
+ *   유효성을 판정하며, 무효한 Upstream 은 Downstream 과 같은 결과를 낸다.
  *
  * **불변식**:
  * - I-CUR1: [charOffset] 은 0 이상 — `init` 블록에서 검증.
@@ -22,6 +26,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  *
  * @property paragraphId cursor 가 위치한 paragraph 의 [ParagraphId] (유일 SSoT 식별자).
  * @property charOffset paragraph 안 0-based char 인덱스. Run 경계 무관.
+ * @property affinity wrap·페이지 fit 경계에서의 caret 시각 축. 기본값 [CursorAffinity.Downstream].
  *
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec</a>
  * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a> —
@@ -31,9 +36,19 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  */
 data class Cursor(
     val paragraphId: ParagraphId,
-    val charOffset: Int
+    val charOffset: Int,
+    val affinity: CursorAffinity = CursorAffinity.Downstream
 ) {
     init {
         require(charOffset >= 0) { "charOffset must be non-negative, was $charOffset" }
     }
+
+    /**
+     * [paragraphId] 와 [charOffset] 만으로 논리 위치 동등을 판정한다 — [affinity] 무감.
+     *
+     * caret 이 실제로 같은 자리에 그려지는지를 묻는 것이 아니라, 편집 명령이 겨냥하는 문서
+     * 안 위치가 같은지를 묻는 소비자(IME 왕복 대조, 선택 영역 경계 대조)가 쓴다.
+     */
+    fun samePositionAs(other: Cursor): Boolean =
+        paragraphId == other.paragraphId && charOffset == other.charOffset
 }

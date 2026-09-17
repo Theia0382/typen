@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.VerticalDirection
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -67,11 +68,11 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
         val engine = newEngine(breaker)
 
-        val down = engine.resolveVerticalNeighbor(document, para.id, 5, VerticalDirection.Down, 1_000L)!!
+        val down = engine.resolveVerticalNeighbor(document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L)!!
         assertThat(down.lineIndex).isEqualTo(2)
         assertThat(down.charOffset).isEqualTo(9)
 
-        val up = engine.resolveVerticalNeighbor(document, para.id, 5, VerticalDirection.Up, 1_000L)!!
+        val up = engine.resolveVerticalNeighbor(document, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Up, 1_000L)!!
         assertThat(up.lineIndex).isEqualTo(0)
         assertThat(up.charOffset).isEqualTo(1)
     }
@@ -87,7 +88,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
         val engine = newEngine(breaker)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 0, VerticalDirection.Down, 10_000L)!!
+        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 10_000L)!!
 
         assertThat(neighbor.lineIndex).isEqualTo(1)
         assertThat(neighbor.charOffset).isEqualTo(16)
@@ -102,7 +103,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
         val engine = newEngine(breaker)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 12, VerticalDirection.Down, 10_000L)!!
+        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 12, CursorAffinity.Downstream, VerticalDirection.Down, 10_000L)!!
 
         assertThat(neighbor.lineIndex).isEqualTo(2)
         assertThat(neighbor.charOffset).isEqualTo(27)
@@ -117,7 +118,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
         val engine = newEngine(breaker)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 0, VerticalDirection.Down, 10_000L)!!
+        val neighbor = engine.resolveVerticalNeighbor(document, para.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 10_000L)!!
 
         assertThat(neighbor.lineIndex).isEqualTo(1)
         assertThat(neighbor.charOffset).isEqualTo(17)
@@ -136,14 +137,14 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
         val engine = newEngine(breaker)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, p1.id, 2, VerticalDirection.Down, 2_000L)!!
+        val neighbor = engine.resolveVerticalNeighbor(document, p1.id, 2, CursorAffinity.Downstream, VerticalDirection.Down, 2_000L)!!
 
         assertThat(neighbor.paragraphId).isEqualTo(p2.id)
         assertThat(neighbor.lineIndex).isEqualTo(0)
         assertThat(neighbor.charOffset).isEqualTo(2)
 
         // Up 대칭 — spacing 은 여전히 Y 산식에 무관, 같은 픽스처에서 p2 offset 2 Up → p1 line 0.
-        val up = engine.resolveVerticalNeighbor(document, p2.id, 2, VerticalDirection.Up, 2_000L)!!
+        val up = engine.resolveVerticalNeighbor(document, p2.id, 2, CursorAffinity.Downstream, VerticalDirection.Up, 2_000L)!!
 
         assertThat(up.paragraphId).isEqualTo(p1.id)
         assertThat(up.lineIndex).isEqualTo(0)
@@ -172,7 +173,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
         val engine = newEngine(breaker)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, p2.id, 1, VerticalDirection.Up, 2_500L)!!
+        val neighbor = engine.resolveVerticalNeighbor(document, p2.id, 1, CursorAffinity.Downstream, VerticalDirection.Up, 2_500L)!!
 
         assertThat(neighbor.paragraphId).isEqualTo(p1.id)
         assertThat(neighbor.lineIndex).isEqualTo(2)
@@ -192,14 +193,14 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
         val engine = newEngine(breaker)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, nonEmpty.id, 1, VerticalDirection.Down, 500L)!!
+        val neighbor = engine.resolveVerticalNeighbor(document, nonEmpty.id, 1, CursorAffinity.Downstream, VerticalDirection.Down, 500L)!!
 
         assertThat(neighbor.paragraphId).isEqualTo(empty.id)
         assertThat(neighbor.charOffset).isEqualTo(0)
 
         // Up 대칭 — empty 에서 Up 하면 nonEmpty (4 char, W = 1,000 EMU/글자) 로 진입. goalX
         // 1,500 → floor(1,500 / 1,000) = 1.
-        val up = engine.resolveVerticalNeighbor(document, empty.id, 0, VerticalDirection.Up, 1_500L)!!
+        val up = engine.resolveVerticalNeighbor(document, empty.id, 0, CursorAffinity.Downstream, VerticalDirection.Up, 1_500L)!!
 
         assertThat(up.paragraphId).isEqualTo(nonEmpty.id)
         assertThat(up.lineIndex).isEqualTo(0)
@@ -217,8 +218,8 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
         val engine = newEngine(breaker)
 
-        assertThat(engine.resolveVerticalNeighbor(document, para.id, 10, VerticalDirection.Down, 0L)).isNull()
-        assertThat(engine.resolveVerticalNeighbor(document, para.id, 1, VerticalDirection.Up, 0L)).isNull()
+        assertThat(engine.resolveVerticalNeighbor(document, para.id, 10, CursorAffinity.Downstream, VerticalDirection.Down, 0L)).isNull()
+        assertThat(engine.resolveVerticalNeighbor(document, para.id, 1, CursorAffinity.Downstream, VerticalDirection.Up, 0L)).isNull()
     }
 
     // ==================== ⓕ 흐름 횡단 — contentArea-local goal X 가 다른 margin 페이지에서도 보존 ====================
@@ -250,7 +251,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page1, page2))
         val engine = newEngine(breaker)
 
-        val neighbor = engine.resolveVerticalNeighbor(document, p1.id, 1, VerticalDirection.Down, 7_000L)!!
+        val neighbor = engine.resolveVerticalNeighbor(document, p1.id, 1, CursorAffinity.Downstream, VerticalDirection.Down, 7_000L)!!
 
         assertThat(neighbor.paragraphId).isEqualTo(p2.id)
         assertThat(neighbor.lineIndex).isEqualTo(0)
@@ -268,15 +269,15 @@ class LayoutEngineImplVerticalNeighborTest {
         val parent = fixture.parent
         val child = fixture.child
 
-        val down = engine.resolveVerticalNeighbor(laidOut, para.id, 5, VerticalDirection.Down, 1_000L)!!
+        val down = engine.resolveVerticalNeighbor(laidOut, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L)!!
         assertThat(down.lineIndex).isEqualTo(2)
         assertThat(down.charOffset).isEqualTo(9)
-        assertThat(engine.resolveCaretPosition(laidOut, down.paragraphId, down.charOffset)!!.pageId).isEqualTo(child.id)
+        assertThat(engine.resolveCaretPosition(laidOut, down.paragraphId, down.charOffset, down.affinity)!!.pageId).isEqualTo(child.id)
 
-        val up = engine.resolveVerticalNeighbor(laidOut, para.id, 9, VerticalDirection.Up, 1_000L)!!
+        val up = engine.resolveVerticalNeighbor(laidOut, para.id, 9, CursorAffinity.Downstream, VerticalDirection.Up, 1_000L)!!
         assertThat(up.lineIndex).isEqualTo(1)
         assertThat(up.charOffset).isEqualTo(5)
-        assertThat(engine.resolveCaretPosition(laidOut, up.paragraphId, up.charOffset)!!.pageId).isEqualTo(parent.id)
+        assertThat(engine.resolveCaretPosition(laidOut, up.paragraphId, up.charOffset, up.affinity)!!.pageId).isEqualTo(parent.id)
     }
 
     // ==================== ⓗ EMPTY entry 건너뛰기 (교차 격자) ====================
@@ -311,6 +312,7 @@ class LayoutEngineImplVerticalNeighborTest {
             fixture.document,
             fixture.p1.id,
             7,
+            CursorAffinity.Downstream,
             VerticalDirection.Down,
             3_000L
         )!!
@@ -319,7 +321,7 @@ class LayoutEngineImplVerticalNeighborTest {
         assertThat(neighbor.lineIndex).isEqualTo(0)
         assertThat(neighbor.charOffset).isEqualTo(7)
 
-        val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset)!!
+        val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity)!!
         assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
         assertThat(caret.rect.top).isEqualTo(0L)
     }
@@ -337,12 +339,12 @@ class LayoutEngineImplVerticalNeighborTest {
 
         for (goalX in 0L..6_000L step 1_000L) {
             val neighbor = fixture.engineB.resolveVerticalNeighbor(
-                fixture.document, fixture.p1.id, 7, VerticalDirection.Down, goalX
+                fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, goalX
             )!!
             assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
             assertThat(neighbor.lineIndex).isEqualTo(0)
             assertThat(neighbor.charOffset).isEqualTo(7)
-            val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset)!!
+            val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity)!!
             assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
             assertThat(caret.rect.top).isEqualTo(0L)
         }
@@ -350,11 +352,11 @@ class LayoutEngineImplVerticalNeighborTest {
         // 무보정 경계 — 역매핑 자체가 이미 lastChild 의 raw 구간 [7, MAX) 안이면 보정이
         // 개입하지 않는다 (기존 ⓗ AC3(b) 대조군과 같은 축).
         val atSeven = fixture.engineB.resolveVerticalNeighbor(
-            fixture.document, fixture.p1.id, 7, VerticalDirection.Down, 7_000L
+            fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, 7_000L
         )!!
         assertThat(atSeven.charOffset).isEqualTo(7)
         val atEight = fixture.engineB.resolveVerticalNeighbor(
-            fixture.document, fixture.p1.id, 7, VerticalDirection.Down, 8_000L
+            fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, 8_000L
         )!!
         assertThat(atEight.charOffset).isEqualTo(8)
     }
@@ -372,13 +374,13 @@ class LayoutEngineImplVerticalNeighborTest {
         )
 
         val neighbor = fixture.engineB.resolveVerticalNeighbor(
-            fixture.document, fixture.p2.id, 0, VerticalDirection.Down, 0L
+            fixture.document, fixture.p2.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 0L
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
         assertThat(neighbor.lineIndex).isEqualTo(1)
         assertThat(neighbor.charOffset).isEqualTo(7)
-        val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset)!!
+        val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity)!!
         assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
         assertThat(caret.rect.top).isEqualTo(0L)
     }
@@ -395,13 +397,13 @@ class LayoutEngineImplVerticalNeighborTest {
         )
 
         val neighbor = fixture.engineB.resolveVerticalNeighbor(
-            fixture.document, fixture.p1.id, 7, VerticalDirection.Down, 3_000L
+            fixture.document, fixture.p1.id, 7, CursorAffinity.Downstream, VerticalDirection.Down, 3_000L
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
         assertThat(neighbor.lineIndex).isEqualTo(0)
         assertThat(neighbor.charOffset).isEqualTo(7)
-        val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset)!!
+        val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity)!!
         assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
     }
 
@@ -423,12 +425,12 @@ class LayoutEngineImplVerticalNeighborTest {
 
         for (goalX in 0L..6_000L step 1_000L) {
             val neighbor = fixture.engineB.resolveVerticalNeighbor(
-                fixture.document, trailingParagraph.id, 0, VerticalDirection.Up, goalX
+                fixture.document, trailingParagraph.id, 0, CursorAffinity.Downstream, VerticalDirection.Up, goalX
             )!!
             assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
             assertThat(neighbor.lineIndex).isEqualTo(0)
             assertThat(neighbor.charOffset).isEqualTo(7)
-            val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset)!!
+            val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity)!!
             assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
             assertThat(caret.rect.top).isEqualTo(0L)
         }
@@ -449,7 +451,7 @@ class LayoutEngineImplVerticalNeighborTest {
         )
 
         val neighbor = fixture.engineB.resolveVerticalNeighbor(
-            fixture.document, fixture.p2.id, 3, VerticalDirection.Down, 0L
+            fixture.document, fixture.p2.id, 3, CursorAffinity.Downstream, VerticalDirection.Down, 0L
         )!!
 
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
@@ -469,7 +471,7 @@ class LayoutEngineImplVerticalNeighborTest {
         val engine = newEngine(breaker)
 
         assertThrows(IllegalStateException::class.java) {
-            engine.resolveVerticalNeighbor(document, ParagraphId.generate(), 0, VerticalDirection.Down, 0L)
+            engine.resolveVerticalNeighbor(document, ParagraphId.generate(), 0, CursorAffinity.Downstream, VerticalDirection.Down, 0L)
         }
     }
 
@@ -494,12 +496,12 @@ class LayoutEngineImplVerticalNeighborTest {
         val document = LayoutEngineV2Fixtures.document(pages = listOf(page1, page2, page3))
         val engine = newEngine(breaker)
 
-        val up = engine.resolveVerticalNeighbor(document, p3.id, 2, VerticalDirection.Up, 2_500L)!!
+        val up = engine.resolveVerticalNeighbor(document, p3.id, 2, CursorAffinity.Downstream, VerticalDirection.Up, 2_500L)!!
         assertThat(up.paragraphId).isEqualTo(p1.id)
         assertThat(up.lineIndex).isEqualTo(0)
         assertThat(up.charOffset).isEqualTo(2)
 
-        val down = engine.resolveVerticalNeighbor(document, p1.id, 1, VerticalDirection.Down, 3_500L)!!
+        val down = engine.resolveVerticalNeighbor(document, p1.id, 1, CursorAffinity.Downstream, VerticalDirection.Down, 3_500L)!!
         assertThat(down.paragraphId).isEqualTo(p3.id)
         assertThat(down.lineIndex).isEqualTo(0)
         assertThat(down.charOffset).isEqualTo(3)

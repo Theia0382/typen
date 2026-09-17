@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -53,13 +54,13 @@ class LayoutEngineImplImprintEngineOracleTest {
         )
         val editorB = EditorEngineImpl(layoutEngine = chain.engineB)
         val cursor = Cursor(chain.p2.id, 5)
-        assertThat(chain.engineA.locateVisualLine(chain.document, chain.p2.id, 5)!!.lineIndex).isEqualTo(1)
+        assertThat(chain.engineA.locateVisualLine(chain.document, chain.p2.id, 5, CursorAffinity.Downstream)!!.lineIndex).isEqualTo(1)
 
         val down1 = editorB.execute(chain.document, cursor, Selection.collapsed(cursor), moveDown(goalXInContent = 0L))
         assertThat(down1.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down1.cursor.paragraphId).isEqualTo(chain.p2.id)
         assertThat(down1.cursor.charOffset).isEqualTo(7)
-        assertThat(chain.engineA.locateVisualLine(down1.document, chain.p2.id, 7)!!.lineIndex).isEqualTo(2)
+        assertThat(chain.engineA.locateVisualLine(down1.document, chain.p2.id, 7, CursorAffinity.Downstream)!!.lineIndex).isEqualTo(2)
 
         val down2 = editorB.execute(
             down1.document,
@@ -92,19 +93,19 @@ class LayoutEngineImplImprintEngineOracleTest {
         )
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(5)
-        assertThat(chain.engineA.locateVisualLine(result.document, chain.p2.id, result.cursor.charOffset)!!.lineIndex)
+        assertThat(chain.engineA.locateVisualLine(result.document, chain.p2.id, result.cursor.charOffset, CursorAffinity.Downstream)!!.lineIndex)
             .isEqualTo(1)
 
         result = editorB.execute(result.document, result.cursor, Selection.collapsed(result.cursor), moveDown(goalXInContent = 0L))
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(6)
-        assertThat(chain.engineA.locateVisualLine(result.document, chain.p2.id, result.cursor.charOffset)!!.lineIndex)
+        assertThat(chain.engineA.locateVisualLine(result.document, chain.p2.id, result.cursor.charOffset, CursorAffinity.Downstream)!!.lineIndex)
             .isEqualTo(1)
 
         result = editorB.execute(result.document, result.cursor, Selection.collapsed(result.cursor), moveDown(goalXInContent = 0L))
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(result.cursor.charOffset).isEqualTo(7)
-        assertThat(chain.engineA.locateVisualLine(result.document, chain.p2.id, result.cursor.charOffset)!!.lineIndex)
+        assertThat(chain.engineA.locateVisualLine(result.document, chain.p2.id, result.cursor.charOffset, CursorAffinity.Downstream)!!.lineIndex)
             .isEqualTo(2)
     }
 
@@ -120,20 +121,20 @@ class LayoutEngineImplImprintEngineOracleTest {
         )
         val editorB = EditorEngineImpl(layoutEngine = chain.engineB)
 
-        assertThat(chain.engineA.locateVisualLine(chain.document, chain.p2.id, 7)!!.lineIndex).isEqualTo(2)
+        assertThat(chain.engineA.locateVisualLine(chain.document, chain.p2.id, 7, CursorAffinity.Downstream)!!.lineIndex).isEqualTo(2)
         val upCursor = Cursor(chain.p2.id, 7)
         val up = editorB.execute(chain.document, upCursor, Selection.collapsed(upCursor), moveUp(goalXInContent = 0L))
         assertThat(up.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(up.cursor.paragraphId).isEqualTo(chain.p2.id)
         assertThat(up.cursor.charOffset).isEqualTo(6)
         assertThat(editorB.queryCaretScreenPosition(up.document, up.cursor)!!.pageId).isEqualTo(chain.middleChild.id)
-        assertThat(chain.engineA.locateVisualLine(up.document, chain.p2.id, 6)!!.lineIndex).isEqualTo(1)
+        assertThat(chain.engineA.locateVisualLine(up.document, chain.p2.id, 6, CursorAffinity.Downstream)!!.lineIndex).isEqualTo(1)
 
         val downCursor = Cursor(chain.p1.id, 0)
         val down = editorB.execute(chain.document, downCursor, Selection.collapsed(downCursor), moveDown(goalXInContent = 0L))
         assertThat(down.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(down.cursor.paragraphId).isEqualTo(chain.p1.id)
         assertThat(down.cursor.charOffset).isEqualTo(3)
-        assertThat(chain.engineA.locateVisualLine(down.document, chain.p1.id, 3)!!.lineIndex).isEqualTo(1)
+        assertThat(chain.engineA.locateVisualLine(down.document, chain.p1.id, 3, CursorAffinity.Downstream)!!.lineIndex).isEqualTo(1)
     }
 }

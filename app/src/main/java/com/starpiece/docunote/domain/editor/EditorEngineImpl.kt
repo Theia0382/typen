@@ -37,6 +37,7 @@ import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PromotionResult
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
@@ -928,7 +929,8 @@ class EditorEngineImpl(
      */
     override fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? {
         val point = PageTextSelection.anchorPoint(document, cursor, selection)
-        return layoutEngine.resolveCaretPosition(document, point.paragraphId, point.charOffset)?.pageId
+        return layoutEngine.resolveCaretPosition(document, point.paragraphId, point.charOffset, point.affinity)
+            ?.pageId
     }
 
     /**
@@ -1035,7 +1037,8 @@ class EditorEngineImpl(
         layoutEngine.resolveCaretPosition(
             document = document,
             paragraphId = cursor.paragraphId,
-            charOffset = cursor.charOffset
+            charOffset = cursor.charOffset,
+            affinity = cursor.affinity
         )
 
     /**
@@ -2373,7 +2376,7 @@ class EditorEngineImpl(
                     )
             EditorCommand.AddOverlay.Target.CaretDisplayPage -> {
                 val displayId = layoutEngine
-                    .resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
+                    .resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset, cursor.affinity)
                     ?.pageId
                 displayId?.let { document.findPage(it) }
                     ?: resolveOverlayFallbackPage(
@@ -3265,7 +3268,8 @@ class EditorEngineImpl(
         val caret = layoutEngine.resolveCaretPosition(
             document = document,
             paragraphId = cursor.paragraphId,
-            charOffset = cursor.charOffset
+            charOffset = cursor.charOffset,
+            affinity = CursorAffinity.Downstream
         )
         return SplitEntryResolution(
             anchorPermanent = anchor,
@@ -3447,7 +3451,8 @@ class EditorEngineImpl(
                 splitOriginPageId = layoutEngine.resolveCaretPosition(
                     document = reconsolidated,
                     paragraphId = leftPart.id,
-                    charOffset = cursor.charOffset
+                    charOffset = cursor.charOffset,
+                    affinity = CursorAffinity.Downstream
                 )?.pageId ?: anchorPermanent.id
             }
         }
@@ -4675,7 +4680,7 @@ class EditorEngineImpl(
         cursor: Cursor,
         direction: MoveDirection
     ): ResolvedTarget? {
-        val location = layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset)
+        val location = layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset, cursor.affinity)
         if (location == null) {
             logger.debug(
                 TAG,
@@ -4726,7 +4731,7 @@ class EditorEngineImpl(
         goalXInContent: Long?
     ): ResolvedTarget? {
         if (granularity != MoveGranularity.Line) return null
-        val location = layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset)
+        val location = layoutEngine.locateVisualLine(document, cursor.paragraphId, cursor.charOffset, cursor.affinity)
         if (location == null) {
             logger.debug(
                 TAG,
@@ -4740,6 +4745,7 @@ class EditorEngineImpl(
             document = document,
             paragraphId = cursor.paragraphId,
             charOffset = cursor.charOffset,
+            affinity = cursor.affinity,
             direction = direction,
             goalXInContent = goalX
         )

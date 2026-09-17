@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
 
@@ -89,7 +90,8 @@ class PromotionAndQueryIntegrationTest {
         val caretPosition = engine.resolveCaretPosition(
             document = promotedDocument,
             paragraphId = firstExtractedParagraphId,
-            charOffset = 0
+            charOffset = 0,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(caretPosition).isNotNull()
         // I-FP3: caret 의 pageId 가 promotedPermanent 의 PageId (== 원래 ephemeralPage.id) 와 일치
@@ -198,7 +200,8 @@ class PromotionAndQueryIntegrationTest {
         val caretPosition = engine.resolveCaretPosition(
             document = promotedDocument,
             paragraphId = middlePreservedParagraphId,
-            charOffset = 0
+            charOffset = 0,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(caretPosition).isNotNull()
         // I-FP3: caret pageId == promotedPermanent.id (== 원래 ephemeralPage.id)
@@ -216,7 +219,8 @@ class PromotionAndQueryIntegrationTest {
         val newStartSideCaret = engine.resolveCaretPosition(
             document = promotedDocument,
             paragraphId = newStartSideParagraphId,
-            charOffset = 0
+            charOffset = 0,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(newStartSideCaret).isNotNull()
         assertThat(newStartSideCaret!!.pageId).isEqualTo(originalEphemeralPageId)

@@ -97,7 +97,7 @@ class CaretFollowLatchGuardTest : BaseTest() {
      * 첫 줄) 전제를 단언하고 (b) lineHeight 를 실패 메시지에 남긴다.
      */
     private fun queryCaretRect(layoutEngine: LayoutEngine, document: Document, cursor: Cursor): RectEMU {
-        val caret = layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
+        val caret = layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset, cursor.affinity)
             ?: error("전제 — caret 해상 실패(cursor=$cursor)")
         val lineHeightEmu = caret.rect.bottom - caret.rect.top
         assertWithMessage(
