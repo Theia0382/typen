@@ -434,6 +434,12 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
 
+        // IME 세션 프렐류드(DOCUNOTE-254 D1~D6) — 진입 직후 세션이 비활성이면 Shift+→(커서
+        //   의존, bare Handle)가 조상 Box 선행 블록에서 삼켜진다(editor Spec §18.8). 페이지
+        //   안 실 tap 으로 먼저 활성화한 뒤 사전조건을 dispatch한다(프렐류드 tap 이 커서를
+        //   옮기므로 사전조건보다 앞이어야 한다).
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+
         editorViewModel.dispatch(
             EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.ParagraphStart, MoveGranularity.Character))
         )
@@ -441,7 +447,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertWithMessage("사전조건 — 커서가 collapsed 상태로 문단 시작에 있어야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
 
-        val imeFieldNode = composeTestRule.onNode(isFocused())
+        val imeFieldNode = composeTestRule.onNode(isFocused() and hasSetTextAction())
         imeFieldNode.performKeyPress(
             keyDown(NativeKeyEvent.KEYCODE_DPAD_RIGHT, metaState = NativeKeyEvent.META_SHIFT_ON)
         )
