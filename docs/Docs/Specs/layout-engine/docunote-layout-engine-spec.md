@@ -1284,23 +1284,39 @@ class MergeFailureException(message: String, cause: Throwable? = null) : Runtime
 
 ### 10.1 paragraph 위치 query (Editor → LayoutEngine) [계약]
 
-LayoutEngine 은 (paragraphId, charOffset) → (PageId, RectEMU) 매핑을 expose 합니다. Editor 는 cursor 위치 변경 시 또는 reflow 직후 이 query 로 caret 의 실 화면 좌표를 갱신합니다.
+LayoutEngine 은 (paragraphId, charOffset, affinity) → (PageId, RectEMU) 매핑을 expose 합니다. Editor 는 cursor 위치 변경 시 또는 reflow 직후 이 query 로 caret 의 실 화면 좌표를 갱신합니다.
+
+같은 논리 위치(paragraphId, charOffset)가 시각적으로 둘 이상의 위치에 대응할 수 있다면(wrap 경계·페이지 fit 경계), `affinity` 가 그 여럿 중 하나를 고른다 — VS Code `normalizePosition` 이 동일 문제를 "같은 위치로 투영되는 시각 위치 여럿 중 `affinity` 가 하나를 고른다" 로 다루는 것과 같은 형태다. `affinity` 는 힌트일 뿐이라 이 질의가 소비 시점에 유효성을 판정하며(P1), 무효한 `Upstream`(그 격자에서 경계가 아닌 offset)은 `Downstream` 과 같은 결과를 낸다.
 
 **의사코드**:
 
 ```
 fun resolveCaretPosition(
-    document: Document, paragraphId: ParagraphId, charOffset: Int
+    document: Document, paragraphId: ParagraphId, charOffset: Int, affinity: CursorAffinity
 ): CaretPosition?
-    //  paragraphId 가 속한 (owner PermanentPage, 절대 paraIndex, displayPage) 판정 — displayPage
-    //  는 P 자신(직접 표시) 또는 자식 EphemeralPage(viewport 표시) 중 정확히 1개.
-    val (P, paraIndex, displayPage) = findParagraphLocation(document, paragraphId, charOffset)
-        ?: return null
+    //  paragraphId 가 속한 (owner PermanentPage, 절대 paraIndex, displayPage, effectiveAffinity) 판정.
+    //  displayPage 는 P 자신(직접 표시) 또는 자식 EphemeralPage(viewport 표시) 중 정확히 1개.
+    //  effectiveAffinity 는 affinity 정규화(D4=B, P1) 산출값 — 페이지·라인 귀속 양쪽이 이 한 값에서
+    //  파생된다(아래 findParagraphLocation 서술 참조).
+    var (P, paraIndex, displayPage, effectiveAffinity) =
+        findParagraphLocation(document, paragraphId, charOffset, affinity) ?: return null
     val paragraph = P.flow.paragraphs[paraIndex]
 
-    //  displayPage 안에서 paragraph 의 line / column 위치 산출
-    val lineLayout = getOrComputeLineLayout(paragraph, computeContentArea(displayPage.pageSettings).width)
-    val (lineIndex, xOffsetEmu) = locateOffsetInLineLayout(lineLayout, charOffset)
+    //  displayPage 안에서 paragraph 의 line layout 조회 (렌더 격자)
+    var lineLayout = getOrComputeLineLayout(paragraph, computeContentArea(displayPage.pageSettings).width)
+
+    //  P26 — 격자 불일치 방어. effectiveAffinity 가 Upstream 인데 이 렌더 격자에서 charOffset 이
+    //  비말단·비공 라인의 끝이 아니면(정규화 격자와 렌더 격자가 I-EP2 전제를 어긴 문서), warn 을
+    //  남기고 Downstream 으로 재질의해 페이지까지 현행에 결정론적으로 수렴시킨다. I-EP2 가
+    //  성립하는 정상 문서에서는 이 조건이 참이 될 수 없다.
+    if effectiveAffinity == Upstream && lineLayout.upstreamLineIndexOrNull(charOffset) == null
+        logger.warn("caret grid divergence …")
+        (P, paraIndex, displayPage, effectiveAffinity) =
+            findParagraphLocation(document, paragraphId, charOffset, Downstream)!!
+        lineLayout = getOrComputeLineLayout(paragraph, computeContentArea(displayPage.pageSettings).width)
+
+    //  경계 offset 은 effectiveAffinity 가 앞/다음 라인을 가른다 — 단일 정의 resolveLineIndex
+    val lineIndex = lineLayout.resolveLineIndex(charOffset, effectiveAffinity)
 
     //  표시 슬라이스 entry lookup — Y 배치·line 범위의 단일 생산자 (§13.5 computePageTextSlice)
     val slice = computePageTextSlice(document, displayPage.id)
@@ -1309,15 +1325,25 @@ fun resolveCaretPosition(
         ?: error("slice entry missing for paraIndex")               // 불변식 위반 — fail-loud
     //  EMPTY entry(경계 스냅이 이 문단을 이 격자에서 완전히 절단) 도달도 같은 등급의 불변식
     //  위반이다 — 빈 범위의 `.first` 는 예외 없이 1(IntRange.EMPTY = 1..0)을 돌려주어 caret 이
-    //  조용히 오배치되므로, 아래 clamp 에 진입하기 전에 끊는다.
+    //  조용히 오배치되므로, 아래 clamp 에 진입하기 전에 끊는다. **effectiveAffinity 정규화가
+    //  참이면 이 도달은 구조적으로 불가능하다** — fit 술어·자식 chain 술어의 `inclusiveEnd` 가
+    //  같은 effectiveAffinity 에서 파생되므로(아래 findParagraphLocation 서술), disambiguate 된
+    //  entry 는 언제나 경계 라인을 가시 범위에 포함한다.
     if entry.visibleLines.isEmpty()
         error("slice entry has empty visibleLines")                 // 불변식 위반 — fail-loud
 
-    //  entry.visibleLines.first 보다 앞선 line 은 이 displayPage 의 viewport 밖 — effective line 으로 clamp
+    //  entry.visibleLines.first 보다 앞선 line 은 이 displayPage 의 viewport 밖 — effective line 으로
+    //  clamp. 정규화가 참인 정상 경로에서 이 clamp 는 구조적으로 no-op 이며, 전제가 깨진 방어
+    //  arm 에서만 실제로 무는 안전망(261 계약)으로 남긴다.
     val effectiveLineIndex = max(lineIndex, entry.visibleLines.first)
     val lineTopOffsetInViewport = computeLineTopOffsetInViewport(
         lineLayout, viewportLineStart = entry.visibleLines.first, targetLineIndex = effectiveLineIndex)
     val targetLine = lineLayout.lines[effectiveLineIndex]
+
+    //  X 입력은 effectiveLineIndex 확정 **이후**에만 그 라인 기준으로 산출한다 — X 와 Y 가 항상
+    //  같은 라인에서 나오게 한다. 방어 arm(위 clamp 가 실제로 무는 형상)에서는 이 재산출이 caret
+    //  을 effectiveLineIndex 줄머리로 옮기는 거동 변경이며, 그 자리에도 warn 을 남긴다.
+    val (_, xOffsetEmu) = locateOffsetInLineLayout(lineLayout, effectiveLineIndex, charOffset)
 
     //  Page-local EMU rect 산출 — entry.topYInContent 는 이 문단의 spaceBefore 를
     //  이미 가산한 값 (§3.4.1 재적용 규약)
@@ -1331,11 +1357,11 @@ fun resolveCaretPosition(
     return CaretPosition(displayPage.id, caretRect, targetLine.baselineOffset)
 ```
 
-`findParagraphLocation(document, paragraphId, charOffset)` 은 LayoutEngine 구현 안의 내부 helper 이며 (Document 의 공개 API 가 아닙니다), `(containingPermanentPage, paraIndexInPermanentPage, displayPage)` 3-tuple 을 반환합니다. `P` 의 fit 경계(`charOffset < lastFitCharInPara` 비교)로 이 charOffset 이 `P` 의 직접 표시 영역인지 자식 EphemeralPage viewport 인지 disambiguate 합니다 (I-PP4 가 자식 chain 의 인접 결합을 보장하므로 자식 후보는 최대 1개) — 표시 슬라이스 산출(Y 배치·line 범위)은 하지 않습니다, 그 책임은 아래 `computePageTextSlice` 에 있습니다. 자식 chain 안의 disambiguate 는 각 자식 `EphemeralPage.flowRange` 의 원본 char 값(스냅 없음)으로 그 문단 안 구간 `[startCharInPara, endCharInPara)`(첫 문단이면 시작 char 부터, 마지막 문단이면 끝 char 직전까지, 그 사이 문단은 전 offset)에 대한 소속 비교로 결정하며, 어느 자식 구간에도 속하지 않는 offset(문단 끝점)은 그 문단을 cover 한 마지막 자식으로 귀속합니다 — 이 raw 구간과 §13.5 의 스냅된 `visibleLines` 가 같은 line 을 가리키는 것은 그 `flowRange` 가 소비 엔진과 같은 line 격자에서 만들어졌을 때(§3.4.2 규칙 2 의 조건절)뿐입니다. 격자가 다르면 raw 귀속과 표시 귀속이 갈릴 수 있으며, 그 처분은 소비자별 계약이 규정합니다 — `resolveVerticalNeighbor` 는 산출 offset 을 그 표시 페이지의 귀속 구간(자식이면 위 raw 구간)으로 보정하고(§13.1), caret 은 점 질의라 EMPTY 도달에서 아래 fail-loud 를 유지하며 폴백을 두지 않습니다.
+`findParagraphLocation(document, paragraphId, charOffset, affinity)` 은 LayoutEngine 구현 안의 내부 helper 이며 (Document 의 공개 API 가 아닙니다), `(containingPermanentPage, paraIndexInPermanentPage, displayPage, effectiveAffinity)` 4-tuple 을 반환합니다. `affinity` 가 `Upstream` 이면, 이 문단의 소유 `PermanentPage` 자신의 line 격자에서 `charOffset` 이 비말단·비공 라인의 끝인지 `ParagraphLineLayout.upstreamLineIndexOrNull` 로 먼저 검사해 `effectiveAffinity` 를 정한다 — `Downstream` 요청은 이 조회 없이 즉시 `Downstream` 이다(선택 경로 비용 0, D4=B·P1). `effectiveAffinity` 가 `P` 의 fit 경계(`charOffset < lastFitCharInPara`, `effectiveAffinity == Upstream` 이면 `<=`)와 자식 chain 경계(`[startCharInPara, endCharInPara)`, `Upstream` 이면 끝 포함) 양쪽의 판정 기준을 함께 정해, 이 charOffset 이 `P` 의 직접 표시 영역인지 자식 EphemeralPage viewport 인지 disambiguate 한다(I-PP4 가 자식 chain 의 인접 결합을 보장하므로 자식 후보는 최대 1개, 첫 매칭 자식이 이긴다) — 표시 슬라이스 산출(Y 배치·line 범위)은 하지 않습니다, 그 책임은 아래 `computePageTextSlice` 에 있습니다. 이 정규화 격자(소유 `PermanentPage`)가 소비 시점 렌더 격자(표시 `Page`)와 같다는 전제는 I-EP2(`EphemeralPage.kt` 관계 불변식)이며, 그 전제가 깨진 문서의 방어는 위 의사코드의 P26 이 맡습니다. 자식 chain 안의 disambiguate 는 각 자식 `EphemeralPage.flowRange` 의 원본 char 값(스냅 없음)으로 그 문단 안 구간에 대한 소속 비교로 결정하며, 어느 자식 구간에도 속하지 않는 offset(문단 끝점)은 그 문단을 cover 한 마지막 자식으로 귀속합니다 — 이 raw 구간과 §13.5 의 스냅된 `visibleLines` 가 같은 line 을 가리키는 것은 그 `flowRange` 가 소비 엔진과 같은 line 격자에서 만들어졌을 때(§3.4.2 규칙 2 의 조건절)뿐입니다. 격자가 다르면 raw 귀속과 표시 귀속이 갈릴 수 있으며, 그 처분은 소비자별 계약이 규정합니다 — `resolveVerticalNeighbor` 는 산출 offset 을 그 표시 페이지의 귀속 구간(자식이면 위 raw 구간)으로 보정하고(§13.1), caret 은 점 질의라 EMPTY 도달에서 아래 fail-loud 를 유지하며 폴백을 두지 않습니다.
 
-`computePageTextSlice` 가 반환하는 entry 는 caret 이 이미 disambiguate 한 `displayPage` 1곳을 묻는 **점 질의**입니다. 따라서 위 의사코드의 fail-loud 는 3건 — 슬라이스 null · entry 부재 · EMPTY entry 도달 — 이며, 셋 모두 정상 상태에서 발생하지 않는 불변식 위반이므로 silent fallback 대신 fail-loud 로 처리합니다. 세 번째가 앞의 둘과 같은 등급인 이유는, EMPTY entry 자체는 다른 소비자에게 정당 입력이지만(§3.4.1 · §13.5) (질의 엔진의 격자로 산출된 슬라이스에 한해) `findParagraphLocation` 이 이 문단을 이 `displayPage` 로 disambiguate 했다는 것은 그 문단의 표시 line 이 이 페이지에 있다는 뜻이라 EMPTY 도달이 곧 모순이기 때문입니다 — 빈 범위의 `.first` 는 예외 없이 1(`IntRange.EMPTY` = `1..0`)을 돌려주므로, 끊지 않으면 caret 이 조용히 오배치됩니다. 격자가 갈린 경우의 EMPTY 도달은 모순이 아니라 발산의 증상이며, 그래도 폴백 대신 fail-loud 를 유지합니다(조용한 오배치가 더 나쁩니다). §10.2 의 selection 경로(`resolveSelectionBounds`)가 entry 부재·EMPTY 를 "해당 displayPage skip" 으로 처리하는 것과 다른 이유는, selection 은 여러 displayPage 를 순회하는 **반복 질의**라 부재가 정상 입력이기 때문입니다.
+`computePageTextSlice` 가 반환하는 entry 는 caret 이 이미 disambiguate 한 `displayPage` 1곳을 묻는 **점 질의**입니다. 따라서 위 의사코드의 fail-loud 는 3건 — 슬라이스 null · entry 부재 · EMPTY entry 도달 — 이며, 셋 모두 정상 상태에서 발생하지 않는 불변식 위반이므로 silent fallback 대신 fail-loud 로 처리합니다. 세 번째가 앞의 둘과 같은 등급인 이유는, EMPTY entry 자체는 다른 소비자에게 정당 입력이지만(§3.4.1 · §13.5) (질의 엔진의 격자로 산출된 슬라이스에 한해) `findParagraphLocation` 이 이 문단을 이 `displayPage` 로 disambiguate 했다는 것은 그 문단의 표시 line 이 이 페이지에 있다는 뜻이라 EMPTY 도달이 곧 모순이기 때문입니다 — 빈 범위의 `.first` 는 예외 없이 1(`IntRange.EMPTY` = `1..0`)을 돌려주므로, 끊지 않으면 caret 이 조용히 오배치됩니다. **`effectiveAffinity` 정규화가 참인 경로에서는 이 EMPTY 도달이 구조적으로 불가능합니다** — fit·자식 chain 두 술어의 `inclusiveEnd` 가 같은 `effectiveAffinity` 에서 파생되므로, disambiguate 된 entry 는 경계 라인을 항상 가시 범위에 포함합니다. 격자가 갈린 경우(정규화가 거짓으로 되돌아가는 경우)의 EMPTY 도달은 모순이 아니라 발산의 증상이며, 그래도 폴백 대신 fail-loud 를 유지합니다(조용한 오배치가 더 나쁩니다). §10.2 의 selection 경로(`resolveSelectionBounds`)가 entry 부재·EMPTY 를 "해당 displayPage skip" 으로 처리하는 것과 다른 이유는, selection 은 여러 displayPage 를 순회하는 **반복 질의**라 부재가 정상 입력이기 때문입니다.
 
-`locateOffsetInLineLayout` 은 `ParagraphLineLayout.findLineIndexForOffset(charOffset)` 으로 line 인덱스 산출 후, line 안의 segment 들을 순회하면서 segment 의 누적 폭 + segment 안의 부분 폭 (`textMeasurement.measureTextWidth(format, text, segStart, charOffsetInSeg)`) 으로 X 좌표 산출.
+`locateOffsetInLineLayout` 은 대상 line 안의 segment 들을 순회하면서 segment 의 누적 폭 + segment 안의 부분 폭 (`textMeasurement.measureTextWidth(format, text, segStart, charOffsetInSeg)`) 으로 X 좌표 산출 — line 인덱스는 위에서 이미 확정된 `effectiveLineIndex` 를 그대로 받으며 재산출하지 않습니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:resolveCaretPosition`
 
@@ -1450,7 +1476,7 @@ fun computeTextExtentPageLocal(
 - **y 성분** — 슬라이스가 이미 싣는 `topYInContent` · `partialHeight` 에서만 나옵니다. `top = contentArea.top + min(topYInContent)` 인 이유는 `spaceBefore < 0` 인 문단(로드 문서에서만 도달 — `ParagraphFormat` 은 음수를 거부하지 않는다)에서 첫 entry 의 top 이 음수가 되어 텍스트가 상 여백에 그려질 때 그 자리가 찍히게 하려는 것입니다. 정상 문서는 `topYInContent ≥ 0` 이라 `top ≥ contentArea.top` 이고 관측 불변입니다.
 - **x 성분 — 문단 전체 `maxLineWidth`** — extent 의 `right` 는 그 페이지에 **가시인** line 의 폭 최댓값이 아니라 비-EMPTY entry 문단들의 **전 line** 폭 최댓값(`ParagraphLineLayout.maxLineWidth`, §3.2.1)입니다. 근거는 정렬 안전입니다 — 문단 정렬 기준 폭이 이 값이라(CENTER / RIGHT 의 line 시작 X 를 이 폭 안에서 계산 — §3.2.2) 글리프 advance 박스가 `[contentArea.left, contentArea.left + maxLineWidth)` 밖으로 나가지 않는 것은 이 값일 때만 보장됩니다. RIGHT 정렬에서는 모든 line 의 우단이 `left + maxLineWidth` 로 같으므로 이 값은 보수적 상계이지 임의 확장이 아닙니다. **편차의 크기와 귀결**: 문단이 페이지를 걸치고 **그 문단의 최대 폭 line 이 다른 페이지에 있을 때만** 게이트가 이 페이지에 보이는 텍스트보다 넓어집니다 — 그만큼 이 페이지의 여백 띠가 x 축에서 잠식됩니다. 모든 line 폭이 `contentWidthEmu` 안에 드는 문서에서는 extent ⊆ contentArea 라 관측 차이가 **0** 이고, 차이가 관측되는 유일한 구성인 강제 1문자에서는 line 마다 1 글자라 편차 상한이 **한 글리프 advance 차**입니다. 대안(가시 line 마다 정렬 기준 우단 `lineStartX + line.width` 의 최댓값)은 "그 페이지" 정의역을 정확히 지키지만 정렬 오프셋 산식을 렌더 층과 도메인 층 두 곳에 복제해야 하므로 두지 않습니다. 이 성분은 extent 의 **경계**에만 관여합니다 — 게이트 통과 뒤 x 를 char offset 으로 바꾸는 in-line 매핑(segment 폭 누적)은 정렬 오프셋을 모르며, 그 성질은 게이트와 무관하게 같습니다.
 - **강제 1문자 폭 계약 의존** — x 성분은 `ILineBreaker` 가 강제 1문자 line 의 `width` 를 `contentWidthEmu` 로 접지 않는다는 §3.2.1 의 계약 위에서만 페이지 경계까지 닿습니다. 그 계약이 깨지면 게이트의 x 성분은 `contentWidthEmu` 로 조용히 회귀합니다.
-- **게이트 통과 뒤의 산술은 무변경** — `yInContent ≥ contentArea.height` 인 점은 강제된 줄의 entry 스캔(`y < topYInContent + partialHeight`)에 안착하고, `xInContent ≥ contentWidthEmu` 인 점은 segment 누적 폭 안에서 char offset 을 내거나 마지막 segment 끝으로 clamp 됩니다. 새 offset 의미론을 도입하지 않습니다.
+- **게이트 통과 뒤의 산술은 무변경** — `yInContent ≥ contentArea.height` 인 점은 강제된 줄의 entry 스캔(`y < topYInContent + partialHeight`)에 안착하고, `xInContent ≥ contentWidthEmu` 인 점은 segment 누적 폭 안에서 char offset 을 내거나 마지막 segment 끝으로 clamp 됩니다. offset 의미론은 그대로이며, 산출 `TextHitResult.affinity` 가 이 X 초과 arm 에서만 `CursorAffinity.Upstream` 을 싣습니다(그 산출 offset 이 비말단 라인의 `endCharOffset` 과 같아지기 때문 — §13.1 `hitTestText`).
 - **산출 위치** — 텍스트 extent 는 `PageTextSlice` 의 필드가 아니라 `hitTestText` 안의 helper 가 슬라이스 + line layout 에서 산출합니다(extent 의 유일 소비처가 이 게이트다). `computePageTextSlice` 가 entry 마다 이미 Tier 1(§12.1)을 채운 직후 같은 키로 다시 읽으므로 조회는 warm hit 이 구성상 보장됩니다 — O(entries) 해시 조회이며 줄바꿈 재산출은 없습니다. 탭·long-press 경로 한정이며 매 프레임 렌더 경로에는 없습니다.
 
 `hitTestInLineLayout` 은 line 의 baselineOffset 을 기준으로 Y hit line 산출 후 line.segments 를 순회하면서 segment 의 누적 폭 안에 X 가 들어가는 segment 식별, 그 segment 안에서 `textMeasurement.breakText(...)` 로 charOffset 산출. non-null 반환이므로 clamp arm 의 재호출도 non-null 을 낳습니다.
@@ -1647,11 +1673,15 @@ interface LayoutEngine {
     /**
      * cursor / caret 의 화면 좌표 query.
      * Editor 가 cursor 위치 변경 / reflow 직후 호출.
+     *
+     * @param affinity charOffset 의 시각 축 — wrap·페이지 fit 경계에서 앞/다음 라인 중 어느
+     *        쪽을 겨냥하는지. 기본값 없음(P17) — 호출부의 명시 배선을 컴파일이 강제한다.
      */
     fun resolveCaretPosition(
         document: Document,
         paragraphId: ParagraphId,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): CaretPosition?
 
     /**
@@ -1715,16 +1745,26 @@ interface LayoutEngine {
 
     /**
      * (paragraphId, charOffset) 이 놓인 시각 라인 (wrap 라인) 의 사실 — 시작 offset · 그 라인 위
-     * 마지막 caret offset · contentArea-local caret X. 문단이 Document 안에 없으면 null. 라인 격자가
-     * 비어 산출 lineIndex 가 lines 밖으로 떨어지면 역시 null 이다 (방어 경로 — 현행 ILineBreaker 는
-     * 빈 문단에도 1 행을 내므로 production 경로에서는 도달하지 않는다). 표시
-     * 페이지 정체는 싣지 않는다 (§10.1 이 권위). 경계 offset (비말단 라인의 endCharOffset) 은
-     * `ParagraphLineLayout.findLineIndexForOffset` 과 같이 다음 라인에 귀속된다.
+     * 마지막 caret offset · contentArea-local caret X (xInContent 좌표계 성립 전제는
+     * VisualLineBounds 참조). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위). 경계 offset (비말단
+     * 라인의 endCharOffset) 의 귀속은 affinity 가 정한다 — Downstream 이면
+     * `ParagraphLineLayout.findLineIndexForOffset` 과 같이 다음 라인, Upstream 이고 그 경계가
+     * 유효하면 그 앞 라인(`ParagraphLineLayout.upstreamLineIndexOrNull`).
+     *
+     * @param document 입력 Document (paragraphId 검색용)
+     * @param paragraphId 조회 대상 paragraph 식별자
+     * @param charOffset paragraph 안 0-based char offset
+     * @param affinity charOffset 의 시각 축 — wrap 경계에서 앞 줄(Upstream) / 다음 줄(Downstream)
+     *        중 어느 줄을 겨냥하는지. 기본값 없음(P17) — 호출부의 명시 배선을 컴파일이 강제한다.
+     * @return VisualLineBounds, 또는 null — 문단이 Document 안에 없거나, charOffset 이 속한 라인
+     *         격자가 비어 lineIndex 가 lines 밖인 경우 (방어 경로 — 현행 ILineBreaker 는 빈 문단에도
+     *         1행을 내므로 production 도달 불가)
      */
     fun locateVisualLine(
         document: Document,
         paragraphId: ParagraphId,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): VisualLineBounds?
 
     /**
@@ -1734,13 +1774,15 @@ interface LayoutEngine {
      * 순서로 표시 페이지를 ±1 전진한다 — 부모↔자식 EphemeralPage 경계와 PermanentPage (흐름)
      * 경계를 모두 넘는다. 문서 끝까지 후보가 없을 때만 null (그 방향으로 시각 라인 없음).
      * goalXInContent 는 contentArea-local EMU 이며 페이지가 바뀌어도 그대로 적용된다. 산출
-     * charOffset 은 [lineStartCharOffset, caretOffsetAtLineEnd] 안이다 — goalXInContent 가 대상
-     * 라인 width 이상이면 caretOffsetAtLineEnd (비말단 라인은 endCharOffset - 1), 아니면
-     * hitTestText 와 같은 X→offset 산식 (floor). 산출 offset 이 후보 라인의 표시 페이지로
-     * 귀속되지 않으면(resolveCaretPosition 의 문단 위치 해상이 다른 표시 페이지를 고르는 교차
-     * 세대 이음매 형상) 같은 라인 안에서 그 페이지의 raw 귀속 구간과의 교집합 중 가장 가까운
-     * offset 으로 보정한다 — 착지 라인은 바뀌지 않고 X 만 이동하며, goal X 는 입력값 그대로
-     * 보존된다. 입력 문단이 Document 안에 없거나, 입력 커서가
+     * charOffset 은 [lineStartCharOffset, lineEndCaretOffset] 안이다 — goalXInContent 가 대상
+     * 라인 width 이상이면 lineEndCaretOffset(말단·비말단을 가리지 않는 그 라인의 endCharOffset
+     * 그대로 — I-EE8), 아니면 hitTestText 와 같은 X→offset 산식 (floor). 착지 커서의 affinity 는
+     * 그 (line, offset) 쌍을 `ParagraphLineLayout.affinityForLine` 으로 재압축한 값이다. 산출
+     * offset 이 후보 라인의 표시 페이지로 귀속되지 않으면(resolveCaretPosition 의 문단 위치 해상이
+     * 다른 표시 페이지를 고르는 교차 세대 이음매 형상) 같은 라인 안에서 그 페이지의 raw 귀속
+     * 구간과의 교집합 중 가장 가까운 offset 으로 보정하고 그 (line, 보정된 offset) 쌍으로 affinity
+     * 를 다시 압축한다 — 착지 라인은 바뀌지 않고 X 만 이동하며, goal X 는 입력값 그대로 보존된다.
+     * 입력 문단이 Document 안에 없거나, 입력 커서가
      * 놓인 표시 페이지의 슬라이스에서 그 문단 entry 가 없거나 EMPTY 이면 resolveCaretPosition 과
      * 같은 불변식 위반이므로 fail-loud (IllegalStateException) — 질의 안에서 얻은 표시 페이지
      * 식별자가 document.pages 에서 사라진 내부 모순도 같은 등급이다. 이 질의의 null 은 "문서 끝"
@@ -1757,11 +1799,14 @@ interface LayoutEngine {
      * 고르는 표시 페이지는 이 보장의 범위 밖이다. 재확인은 표시 슬라이스를 다시 조립하지 않고
      * 상수 횟수의 귀속 질의로 끝난다 (호출 횟수의 수치 상한은 이 [계약] 절이 아니라 구현
      * KDoc (reconcileCharOffsetWithDisplayPage) 과 ADR-0064 Decision Outcome 이 소유한다).
+     *
+     * @param affinity charOffset 의 시각 축 — 기점 라인 해상에 쓰인다. 기본값 없음(P17)
      */
     fun resolveVerticalNeighbor(
         document: Document,
         paragraphId: ParagraphId,
         charOffset: Int,
+        affinity: CursorAffinity,
         direction: VerticalDirection,
         goalXInContent: Long
     ): VisualLineNeighbor?
@@ -1810,7 +1855,8 @@ data class TextHitResult(
     val paragraphIndex: Int,     // PermanentPage.flow.paragraphs 안 절대 인덱스
     val lineIndex: Int,
     val segmentIndex: Int,
-    val charOffset: Int          // paragraph 안 charOffset (run 경계 무관)
+    val charOffset: Int,         // paragraph 안 charOffset (run 경계 무관)
+    val affinity: CursorAffinity = CursorAffinity.Downstream  // wrap 경계 여백을 hit 했을 때만 Upstream
 )
 
 /** 수직 방향(위/아래) 시각 라인 탐색 방향 — layout-local 열거형 (domain/editor 의 MoveDirection 을 domain/layout 이 import 하지 않기 위함, 의존 방향 editor → layout 단방향 유지). */
@@ -1828,8 +1874,9 @@ data class VisualLineBounds(
     val paragraphId: ParagraphId,
     val lineIndex: Int,               // ParagraphLineLayout.lines 안 0-based 인덱스 (findLineIndexForOffset 결과)
     val lineStartCharOffset: Int,     // 이 라인의 시작 offset (lineStartCharOffset 결과)
-    val lineEndCaretOffset: Int,      // 이 라인 위에 그려지는 마지막 caret offset (caretOffsetAtLineEnd 결과)
-    val xInContent: Long              // 입력 charOffset 의 caret X — contentArea-local EMU
+    val lineEndCaretOffset: Int,      // 이 라인 위에 그려지는 마지막 caret offset (lineEndCaretOffset 결과, I-EE8)
+    val xInContent: Long,             // 입력 charOffset 의 caret X — contentArea-local EMU
+    val lineEndAffinity: CursorAffinity  // lineEndCaretOffset 의 시각 축 — 비말단이면 Upstream, 말단이면 Downstream. End 명령의 (offset, affinity) 조립 통로. 기본값 없음
 )
 
 /**
@@ -1841,7 +1888,8 @@ data class VisualLineBounds(
 data class VisualLineNeighbor(
     val paragraphId: ParagraphId,     // 착지한 시각 라인이 속한 paragraph 식별자
     val lineIndex: Int,               // 착지한 문단 격자 안 0-based 라인 인덱스
-    val charOffset: Int               // 착지 offset — [lineStartCharOffset, caretOffsetAtLineEnd] 안으로 clamp 됨
+    val charOffset: Int,              // 착지 offset — [lineStartCharOffset, lineEndCaretOffset] 안으로 clamp 됨 (I-EE8)
+    val affinity: CursorAffinity      // charOffset 의 시각 축 — reconcile 후 재압축된 값. 기본값 없음
 )
 
 /** 한 Page 가 표시하는 텍스트의 문단별 line 슬라이스 — "페이지 표시 슬라이스" 의 유일 표현. */
@@ -1947,15 +1995,15 @@ interface ILineBreaker {
 | `split(document, permanentPageId, splitParaIndex, splitOriginPageId, cursorCharOffset)` | 페이지 나누기 commit-or-throw (§8.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:split` |
 | `merge(document, anchorPermanentPageId, mergedPermanentPageId)` | 인접 두 PermanentPage 결합 commit-or-throw (§9.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:merge` |
 | `queryCursorPageLocalPosition(document, pageId, paragraphId, charOffset)` | 분할선 산출용 cursor Page-local 좌표 (§8.4) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:queryCursorPageLocalPosition` |
-| `resolveCaretPosition(document, paragraphId, charOffset)` | caret 의 (PageId, RectEMU, baseline) 산출 (§10.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
+| `resolveCaretPosition(document, paragraphId, charOffset, affinity)` | caret 의 (PageId, RectEMU, baseline) 산출 — `affinity` 는 wrap·페이지 fit 경계에서 앞/다음 라인 중 어느 쪽을 겨냥하는지의 힌트이며 기본값 없음(P17) (§10.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | `resolveSelectionBounds(document, start…, end…)` | selection 의 PageId 별 RectEMU fragment list (§10.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
 | `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset — 적중 게이트는 `contentArea ∪ (텍스트 extent ∩ page bounds)` 이며(텍스트 extent 의 x 성분은 그 페이지 비-EMPTY entry 문단들의 `maxLineWidth` 최댓값 — 가시 line 이 아니라 문단 전체 기준), 정상 경로에서 게이트 안은 라인 아래 clamp 로 non-null. null 은 게이트 밖(텍스트 extent 밖 여백 · 페이지 밖) · Page 미발견 · orphan · 가시 line 0 · 슬라이스 owner 재해석 실패(프로그래밍 오류 — 유효 Document 에서 도달 불가). 게이트의 extent 항이 슬라이스에서 산출되므로 슬라이스·owner 해석이 게이트보다 앞이다 — 여백 탭도 그 비용을 먼저 지불한다(탭·long-press 경로 한정) (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
 | `computePageTextSlice(document, pageId)` | [PageId] 가 표시하는 문단별 `visibleLines`(line 범위)·`topYInContent`(배치 Y, `spaceBefore` 가산 후)·`partialHeight`(부분 높이)를 [PageTextSlice] 로 반환 — 렌더 / hit-test(§11.1) / caret·selection(§10.1) 이 공유하는 표시 슬라이스의 단일 생산자. `PermanentPage` 는 fit 경계(`lastFitParaIndex`/`lastFitCharInPara`)까지, `EphemeralPage` 는 자기 `flowRange` 가 가리키는 구간을 **소비 엔진의 line 격자로 스냅한** 구간까지 절단한다 — `flowRange` 는 표시 경계의 정본이 아니라 이 스냅의 입력일 뿐이다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 부모 fit 경계는 자기 검증된 metric(§3.4.2 규칙 3)이며, 부모↔첫 자식 이음매의 line 수준 보존은 I-LE3(§3.4.2 규칙 2)가 규정하고, 첫 자식 산출 시 불일치는 warning 으로 채록된다(§3.4.2 규칙 4). 스냅은 `ParagraphLineLayout.findLineBoundaryIndex`(§3.4.1 — "endCharOffset ≤ charOffset 인 line 수") 를 부모 end/자식 start 양쪽에 적용해 유도하며, 저장된 `flowRange` char 경계가 소비 격자 line 의 **내부**에 떨어지는 경우(교차 엔진 발산 또는 legacy 퇴화 경계) 그 line 은 자식 쪽에만 온전히 실리고 부모는 그 앞에서 절단된다 — 이중 렌더·결락 없이 서로소+합집합이 구성상 성립한다. `spaceBefore` 는 각 문단의 첫 표시 entry 진입 시 재소비한다(§3.4.1 재적용 규약). `lines.isEmpty()` 문단이거나 스냅 절단으로 이 격자에서 표시할 line 이 하나도 남지 않는 문단은 `visibleLines = IntRange.EMPTY` / `partialHeight = 0` 이며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 — `lines.isEmpty()` 원인에서는 fit 산식(§3.4)이 같은 문단의 `spaceBefore` · `spaceAfter` 를 모두 가산하므로 두 산출이 어긋나며(§3.4.1 의 의도된 비대칭), 스냅 절단이 말미 경계로 떨어지는 원인에서는 fit 도 어느 것도 소비하지 않아 대칭이다(§3.4.2 규칙 1). 이 spacing 축은 line 배정 보존(I-LE3 — §3.4.2 규칙 2)과 별개 축이다. 소비자는 `EMPTY` entry 를 정당 입력으로 처리해야 한다 — 렌더는 `renderParagraph` 진입 즉시 return([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.2.1·§5.1 — Renderer 층에 EMPTY 전용 분기는 없다), hit-test 는 그 entry 를 명시적으로 건너뛰고(§11.1), caret 질의는 도달 시 fail-loud, selection 은 그 displayPage 를 skip 한다. null 은 default body / Page 미발견 / EphemeralPage orphan (부모 lookup 실패). PermanentPage 의 fit 경계가 metric cache miss 상태면 `ensurePageBoundaryMetric` 경유 동기 재산출을 유발할 수 있다 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 | `hitTestOverlay(document, pageId, pointPageLocal)` | Page-local 좌표 → 최상위 overlay element (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `computeContentArea(pageSettings)` | margins 적용 후 텍스트 영역 산출 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | paragraph line layout 조회 (캐시 우선, §12.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |
-| `locateVisualLine(document, paragraphId, charOffset)` | (paragraphId, charOffset) 이 놓인 시각 라인의 시작/끝 caret offset·contentArea-local caret X 사실. 문단 미발견은 null — 라인 격자가 비어 산출 lineIndex 가 `lines` 밖으로 떨어지는 경우도 null 이다(방어 경로 — 현행 `ILineBreaker` 는 빈 문단에도 1 행을 내므로 production 경로에서는 도달하지 않는다). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` |
-| `resolveVerticalNeighbor(document, paragraphId, charOffset, direction, goalXInContent)` | 시각 라인의 위/아래 인접 라인을 표시 슬라이스 순회로 찾아 goalXInContent 를 역매핑 — 부모↔자식 EphemeralPage 경계와 PermanentPage 흐름 경계를 모두 내부 횡단. 문서 끝만 null, 착지 offset 은 [lineStartCharOffset, caretOffsetAtLineEnd] 로 clamp(wrap 경계 caret 상한 — 규칙 자체는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.4 `I-EE2` 가 소유하고, 본 모듈의 `ParagraphLineLayout.caretOffsetAtLineEnd` 가 그 코드 정의처다). 문단 미발견 / entry 부재 / EMPTY / 질의 안에서 얻은 표시 페이지 식별자가 `document.pages` 에서 사라진 내부 모순은 `resolveCaretPosition` 과 같은 불변식 위반이므로 fail-loud(`kotlin.IllegalStateException`) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다. 산출 커서는 **같은 엔진 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지와 산출 offset 의 귀속(§10.1)이 어긋나면 같은 라인 안에서 그 표시 페이지의 귀속 구간과의 교집합 중 가장 가까운 offset 으로 보정한다(재확인은 귀속 불일치 전건에 발동한다 — 보장은 후보 라인의 char 구간과 귀속 구간이 겹치는 경계 스냅 EMPTY 축에서 성립하고, 격자 발산의 dup/loss 축은 역매핑값 그대로다. 다른 인스턴스가 같은 커서를 해상할 때 고르는 표시 페이지는 이 보장 밖이다). 착지 offset 의 상한 규칙(I-EE2)은 보정 뒤에도 유지된다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
+| `locateVisualLine(document, paragraphId, charOffset, affinity)` | (paragraphId, charOffset) 이 놓인 시각 라인의 시작/끝 caret offset(`lineEndAffinity` 동반)·contentArea-local caret X 사실. `affinity` 가 경계 offset 의 귀속을 정한다 — `Downstream` 이면 다음 라인, 유효한 `Upstream` 이면 그 앞 라인(기본값 없음, P17). 문단 미발견은 null — 라인 격자가 비어 산출 lineIndex 가 `lines` 밖으로 떨어지는 경우도 null 이다(방어 경로 — 현행 `ILineBreaker` 는 빈 문단에도 1 행을 내므로 production 경로에서는 도달하지 않는다). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` |
+| `resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)` | 시각 라인의 위/아래 인접 라인을 표시 슬라이스 순회로 찾아 goalXInContent 를 역매핑 — 부모↔자식 EphemeralPage 경계와 PermanentPage 흐름 경계를 모두 내부 횡단. `affinity` 는 기점 라인 해상에 쓰인다(기본값 없음, P17). 문서 끝만 null, 착지 offset 은 `[lineStartCharOffset, lineEndCaretOffset]` 로 clamp(wrap 경계 caret 상한 — 규칙 자체는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.4 `I-EE8` 이 소유하고, 본 모듈의 `ParagraphLineLayout.lineEndCaretOffset` 가 그 코드 정의처다). 착지 커서의 `affinity` 는 그 (line, offset) 쌍을 `ParagraphLineLayout.affinityForLine` 으로 재압축한 값이며, 보정이 일어나면 보정된 (line, offset) 쌍으로 다시 압축한다. 문단 미발견 / entry 부재 / EMPTY / 질의 안에서 얻은 표시 페이지 식별자가 `document.pages` 에서 사라진 내부 모순은 `resolveCaretPosition` 과 같은 불변식 위반이므로 fail-loud(`kotlin.IllegalStateException`) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다. 산출 커서는 **같은 엔진 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지와 산출 offset 의 귀속(§10.1)이 어긋나면 같은 라인 안에서 그 표시 페이지의 귀속 구간과의 교집합 중 가장 가까운 offset 으로 보정한다(재확인은 귀속 불일치 전건에 발동한다 — 보장은 후보 라인의 char 구간과 귀속 구간이 겹치는 경계 스냅 EMPTY 축에서 성립하고, 격자 발산의 dup/loss 축은 역매핑값 그대로다. 다른 인스턴스가 같은 커서를 해상할 때 고르는 표시 페이지는 이 보장 밖이다). 착지 offset 의 상한 규칙(I-EE8)은 보정 뒤에도 유지된다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `invalidateAllCaches()` | Tier 1 + Tier 3 캐시 전체 무효화 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:invalidateAllCaches` |
 
 ---
@@ -2032,7 +2080,8 @@ interface ILineBreaker {
 | I-LE3 | 표시 경계 보존 불변식 — 부모 PermanentPage 슬라이스와 첫 자식 EphemeralPage 슬라이스의 이음매는 line 수준에서 연속이다. boundary metric 의 산출 원본 자기 검증이 같은 측정 밀도의 엔진 세대가 갈리는 구간에서도 이 보존을 성립시킨다(측정 밀도가 다른 격자 발산은 범위 밖) (§3.4.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:ensurePageBoundaryMetric` |
 | 시각 라인 (wrap 라인) | 한 paragraph 가 줄 바꿈으로 나뉜 표시 단위 하나 — `ParagraphLineLayout.lines` 의 원소 1개. 커서 상하 이동이 다루는 이동 단위이며 텍스트 문단 그 자체와는 다른 층위다 (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:LineInfo` |
 | 시각 라인 이웃 | `resolveVerticalNeighbor` 가 찾는, 현재 시각 라인의 위/아래에 인접한 시각 라인 — 표시 슬라이스 순회로 문단 경계·페이지 경계(부모↔자식 EphemeralPage·PermanentPage 흐름)를 모두 내부 횡단해 찾는다. 문서 끝에서만 이웃이 없다 (§13.1). 산출 offset 은 표시 페이지 정합을 위해 후보 라인 안에서 보정될 수 있다(§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
-| wrap 경계 caret 상한 | 시각 라인 위에 그려지는 마지막 caret offset — 말단 라인은 `endCharOffset` 그대로, 비말단 라인은 `endCharOffset - 1`(하한 `lineStartCharOffset`). 규칙의 정의는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.4 `I-EE2` 가 소유하며, 본 모듈은 그 코드 정의처(`ParagraphLineLayout.caretOffsetAtLineEnd`)를 제공하고 수직 이동 착지 offset 을 이 상한으로 clamp 한다 (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:caretOffsetAtLineEnd` |
+| wrap 경계 caret 상한 | 시각 라인 위에 그려지는 마지막 caret offset — 말단·비말단을 가리지 않고 그 라인의 `endCharOffset` 그대로다(하한은 `lineStartCharOffset`). 비말단 라인의 그 자리는 `Cursor.affinity = Upstream` 으로 표현된다. 규칙의 정의는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.4 `I-EE8` 이 소유하며, 본 모듈은 그 코드 정의처(`ParagraphLineLayout.lineEndCaretOffset`)를 제공하고 수직 이동 착지 offset 을 이 상한으로 clamp 한다 (§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:lineEndCaretOffset` |
+| 경계 offset | 비말단 시각 라인의 `endCharOffset` — 그 라인의 끝이면서 다음 라인의 시작인 정수. `affinity` 가 이 두 시각 자리 중 어느 쪽으로 그릴지를 가른다(§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:upstreamLineIndexOrNull` |
 | 텍스트 extent (적중) | 한 Page 의 표시 슬라이스가 실제로 그리는 텍스트의 page-local bounding box — `left = contentArea.left` · `top = contentArea.top + min(topYInContent)` · `right = contentArea.left + max(문단 maxLineWidth)` · `bottom = contentArea.top + max(topYInContent + partialHeight)`, 비-EMPTY entry 전수 기준(없으면 부재). x 성분은 그 페이지 가시 line 이 아니라 문단 전체의 line 폭 최댓값이다 (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeTextExtentPageLocal` |
 | 적중 게이트 | `hitTestText` 가 텍스트 해상을 시도하는 정의역 — `contentArea ∪ (텍스트 extent ∩ page bounds)`. 게이트 밖(텍스트가 없는 여백 띠 · 페이지 밖)은 null 이고, 게이트 안은 entry 직접 hit 또는 라인 아래 clamp 로 non-null 이다. page bounds 는 렌더의 텍스트 clip 과 같은 산식 `PageSize.toRectEMU()` 다 (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:hitTestText` |
 
@@ -2072,6 +2121,9 @@ interface ILineBreaker {
 | [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) | 용지 치수와 여백의 제품 실용 범위 채택 — 본문 20 mm 양축 보장과 UI 강제 / 모델 무강제 비대칭 | §3.4 의 퇴화 구성 도달 경로가 폰트 축과 로드 경로 둘로 규정되는 근거이자, 엔진이 상류 UI 의 좁힘에 의존하지 않는다는 계약 무변경 명시의 근거 — 상류 좁힘일 뿐이므로 [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 강제 1줄 계약은 대체되지 않는다. 화면 입력 범위의 수치 자체(Decision Outcome 1항)는 [ADR-0103](/Docs/Decisions/ADR-0103-용지치수범위재설정과프리셋적용값사전고지) 이 재설정한다 |
 | [ADR-0102](/Docs/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) | 강제 1줄·1문자의 페이지 경계 가시성 — 텍스트 clip 의 page bounds 확장과 적중 게이트의 텍스트 extent 확장 | §3.4 의 강제 배치 line 이 페이지 경계까지 보인다는 거동 문면, §11.1 의 적중 게이트 `contentArea ∪ (텍스트 extent ∩ page bounds)` · 텍스트 extent 산출 · x 성분을 가시 line 이 아닌 문단 전체 `maxLineWidth` 로 잡은 편차와 귀결, §3.2.1 의 강제 1문자 `width` 계약(게이트가 그 값을 소비하므로 구현 사실에서 계약으로 승격)의 결정 근거 — 렌더의 텍스트 clip([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3)과 게이트의 `∩ page bounds` 항이 page bounds 산식 하나(`PageSize.toRectEMU()`)를 공유하며, 텍스트가 없는 여백 띠는 계속 미해상으로 남긴다. [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 Decision Outcome 2항을 부분 대체한다 |
 | [ADR-0103](/Docs/Decisions/ADR-0103-용지치수범위재설정과프리셋적용값사전고지) | 용지 치수 범위 100~1,500mm 재설정 — 여백 프리셋 무접힘 고정점과 프리셋 적용값 사전 고지 | §3.4 의 퇴화 구성 도달 경로(폰트 축)가 전제하는 화면 입력 하한 100mm 의 근거 — 하한은 가장 넓은 기본 여백 프리셋을 사방에 적용해도 본문 하한이 접힘 없이 남는 고정점이며, 엔진 계약(I-P2 만 요구 · 상류 강제 무의존)은 그대로다. [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) 의 Decision Outcome 1항을 부분 대체하며, 퇴화 구성에 닿는 폰트 프리셋의 임계 산정(줄 높이 배수 기준)도 이 원장이 소유한다 |
+| [ADR-0106](/Docs/Decisions/ADR-0106-wrap경계커서affinity축도입과소비시점정규화) | wrap 경계 커서 affinity 축 도입 — `Cursor` 3번째 필드와 소비 시점 정규화 | §13.1 의 `locateVisualLine`/`resolveVerticalNeighbor`/`resolveCaretPosition` 3 질의가 `affinity` 를 필수 인자로 받는 근거(P17 — 기본값 없음), §17 의 `affinity`·`upstream`/`downstream` 용어의 결정 근거 — `CursorAffinity` 타입은 본 모듈(`domain/layout/model`)이 소유한다(P16) |
+| [ADR-0107](/Docs/Decisions/ADR-0107-affinity정의역의페이지fit경계포함) | affinity 정의역의 페이지 fit 경계 포함 — 앞 페이지 마지막 가시 줄의 끝 | §10.1 의 `findParagraphLocation` 정규화(`effectiveAffinity`)가 fit 경계·자식 chain 경계의 `inclusiveEnd` 를 함께 정하는 근거 — [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 4항의 "경계 offset 은 자식 밴드로 수렴" 결과 조항을 대체하고, [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) 이 규정한 표시 페이지 미탑재 조항은 그대로 유지한다 |
+| [ADR-0108](/Docs/Decisions/ADR-0108-시각라인caret상한의endCharOffset승격) | 시각 라인 caret 상한의 `endCharOffset` 승격 — 한 글자 깎기 폐기와 새 불변식 | §17 "wrap 경계 caret 상한" 행의 정의 갱신([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.4 `I-EE8`)과 §13.5 `resolveVerticalNeighbor` 행의 착지 offset 상한 갱신의 결정 근거 — [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) 의 wrap 경계 caret 상한 조항과 [ADR-0064](/Docs/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) 의 상한 기준점 조항(2항·5항)을 부분 대체하며, `reconcileCharOffsetWithDisplayPage`(§13.1)의 상한 기준점만 `lineEndCaretOffset` 으로 바뀌고 재확인 ≤ 2회 등 나머지 형태는 유지한다 |
 
 ---
 
