@@ -83,8 +83,8 @@ class EditorEngineImplKeyMoveObservabilityTest {
         assertThat(call.tag).isEqualTo("EditorEngineImpl")
         assertThat(call.message).isEqualTo(
             "VerticalMove dir=Down from=(p=${para.id.raw.take(8)},off=5) " +
-                "to=(p=${result.cursor.paragraphId.raw.take(8)},off=${result.cursor.charOffset}) " +
-                "neighbor=hit goalX=1000 engine=${identityHex(layoutEngine)}"
+                "to=(p=${result.cursor.paragraphId.raw.take(8)},off=${result.cursor.charOffset},aff=Downstream) " +
+                "line=2 neighbor=hit goalX=1000 engine=${identityHex(layoutEngine)}"
         )
     }
 
@@ -109,8 +109,8 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val call = logger.debugs.single()
         assertThat(call.message).isEqualTo(
             "VerticalMove dir=Down from=(p=${para.id.raw.take(8)},off=9) " +
-                "to=(p=${result.cursor.paragraphId.raw.take(8)},off=11) " +
-                "neighbor=null(clamp) goalX=1000 engine=${identityHex(layoutEngine)}"
+                "to=(p=${result.cursor.paragraphId.raw.take(8)},off=11,aff=Downstream) " +
+                "line=2 neighbor=null(clamp) goalX=1000 engine=${identityHex(layoutEngine)}"
         )
     }
 
@@ -158,7 +158,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         assertThat(startLogger.debugs).hasSize(1)
         assertThat(startLogger.debugs.single().message).isEqualTo(
             "LineMove dir=LineStart from=(p=${para.id.raw.take(8)},off=5) " +
-                "to=(p=${para.id.raw.take(8)},off=4) line=1 engine=${identityHex(layoutEngine)}"
+                "to=(p=${para.id.raw.take(8)},off=4,aff=Downstream) line=1 engine=${identityHex(layoutEngine)}"
         )
 
         val endLogger = RecordingLogger()
@@ -170,7 +170,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         assertThat(endLogger.debugs).hasSize(1)
         assertThat(endLogger.debugs.single().message).isEqualTo(
             "LineMove dir=LineEnd from=(p=${para.id.raw.take(8)},off=5) " +
-                "to=(p=${para.id.raw.take(8)},off=8) line=1 engine=${identityHex(layoutEngine)}"
+                "to=(p=${para.id.raw.take(8)},off=8,aff=Upstream) line=1 engine=${identityHex(layoutEngine)}"
         )
     }
 
@@ -218,7 +218,7 @@ class EditorEngineImplKeyMoveObservabilityTest {
         assertThat(hitLogger.debugs).hasSize(1)
         assertThat(hitLogger.debugs.single().message).isEqualTo(
             "CursorAtPoint page=${pageId.raw.take(8)} pt=(1000,10000) " +
-                "to=(p=${para.id.raw.take(8)},off=1) line=0 engine=${identityHex(layoutEngine)}"
+                "to=(p=${para.id.raw.take(8)},off=1,aff=Downstream) line=0 engine=${identityHex(layoutEngine)}"
         )
 
         val missLogger = RecordingLogger()

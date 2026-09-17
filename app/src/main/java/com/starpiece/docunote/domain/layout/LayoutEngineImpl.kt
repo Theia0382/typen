@@ -4881,10 +4881,10 @@ class LayoutEngineImpl(
         val reconciledAffinity = targetLayout.affinityForLine(candidate.lineIndex, reconciledCharOffset)
         logger.debug(
             TAG,
-            "VerticalNeighbor dir=$direction from=(p=${paragraphId.raw.take(8)},off=$charOffset) " +
+            "VerticalNeighbor dir=$direction from=(p=${paragraphId.raw.take(8)},off=$charOffset,aff=$affinity) " +
                 "candidate=(page=${candidate.displayPageId.raw.take(8)},para=${candidate.paraIndex}," +
                 "line=${candidate.lineIndex}) resolved=$resolvedCharOffset reconciled=$reconciledCharOffset " +
-                "engine=${identityHex(this)}"
+                "aff=$reconciledAffinity engine=${identityHex(this)}"
         )
         return VisualLineNeighbor(
             targetParagraph.id,

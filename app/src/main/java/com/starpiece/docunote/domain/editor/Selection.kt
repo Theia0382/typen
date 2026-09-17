@@ -9,8 +9,8 @@ package com.starpiece.docunote.domain.editor
  * - [focus] 는 selection 의 끝점 — drag / Shift+방향키로 이동되는 활성 끝점.
  *
  * **isCollapsed 정의**:
- * `anchor.paragraphId == focus.paragraphId && anchor.charOffset == focus.charOffset` 이면 true
- * (이때 selection 은 단순 cursor 와 동치 — 시각적 selection rectangle 면적 0).
+ * [Cursor.samePositionAs] 로 `anchor` 와 `focus` 의 논리 위치가 같으면 true(affinity 무감 —
+ * 이때 selection 은 단순 cursor 와 동치 — 시각적 selection rectangle 면적 0).
  *
  * **start / end 의미**:
  * paragraph 순서 / charOffset 순서로 앞서는 쪽이 [start], 뒤서는 쪽이 [end] 입니다.
@@ -34,11 +34,12 @@ data class Selection(
     /**
      * selection 이 단순 cursor 와 동치인지 여부.
      *
-     * `anchor.paragraphId == focus.paragraphId && anchor.charOffset == focus.charOffset` 이면 true.
-     * 이때 시각적 selection rectangle 면적은 0 입니다.
+     * [Cursor.samePositionAs] 로 판정 — affinity 가 달라도(예: 같은 offset 을 upstream/
+     * downstream 두 방향에서 도달) 논리 위치가 같으면 true. 이때 시각적 selection rectangle
+     * 면적은 0 입니다.
      */
     val isCollapsed: Boolean
-        get() = anchor.paragraphId == focus.paragraphId && anchor.charOffset == focus.charOffset
+        get() = anchor.samePositionAs(focus)
 
     /**
      * 동일 paragraph 안 charOffset 순서로 앞서는 [Cursor] 반환.

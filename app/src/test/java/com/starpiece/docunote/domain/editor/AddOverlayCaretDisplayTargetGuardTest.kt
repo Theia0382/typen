@@ -17,6 +17,10 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
 
 /**
@@ -233,8 +237,9 @@ class AddOverlayCaretDisplayTargetGuardTest {
     }
 
     /**
-     * `charOffset == lastFitCharInPara`(20) seam 탭 후의 CaretDisplayPage 삽입은 항상 자식
-     * 밴드로 결정론 수렴한다 (Planning §3.3-5 규약).
+     * `charOffset == lastFitCharInPara`(20) seam offset 의 **Downstream** 커서는 자식 밴드로
+     * 결정론 수렴한다(안전 대조 leg — Downstream 기준 경계 분기는 D4=B 로도 무변경). Upstream
+     * 이면 부모로 수렴함은 아래 D9=A 신설 leg 가 덮는다(Planning §3.3-5 규약, D9=A).
      */
     @Test
     fun `CaretDisplayPage resolves a seam offset (charOffset equals lastFitCharInPara) to the child band`() {
@@ -260,6 +265,115 @@ class AddOverlayCaretDisplayTargetGuardTest {
         val promotedPage = result.document.pages.first { it.id == scenario.childBandId }
         assertThat(promotedPage).isInstanceOf(PermanentPage::class.java)
         assertThat((promotedPage as PermanentPage).overlays.map { it.id }).contains(newOverlay.id)
+    }
+
+    /**
+     * D9=A 픽스처 — "AAAABBBB"(8자, 4 line × 2자, line height 50,000) 단일 문단, 부모
+     * 2-line fit(height 100,000 → `lastFitCharInPara = 4`, line 1 의 `endCharOffset`),
+     * 자식 [EphemeralPage] 가 char `[4,8)` 를 담당한다 — Stage 3 가 이미 확정한
+     * `LayoutEngineImplCursorSliceConsumptionTest` 의 "AAAABBBB" 픽스처와 동일 산식
+     * (그 테스트의 `atBoundaryUpstream` 이 `(pid,4,Upstream)` → 부모, `rect.left=2_000L`,
+     * `rect.top=50_000L` 을 이미 pin 했다 — 이 값들을 이 파일이 재계상하지 않는다).
+     */
+    private class D9Fixture(
+        val document: Document,
+        val layoutEngine: LayoutEngineImpl,
+        val paragraphId: ParagraphId,
+        val parentId: PageId,
+        val childId: PageId
+    )
+
+    private fun d9Fixture(): D9Fixture {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "AAAABBBB")
+        val breaker = RegistryLineBreaker()
+        breaker.register(paragraph, segmentedLineLayout(paragraph, List(4) { 50_000L }))
+        val layoutEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val ephemeralId = PageId.generate()
+        val parent = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 100_000L, heightEmu = 100_000L),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(paragraph)),
+            ephemeralPageIds = listOf(ephemeralId)
+        )
+        val child = EphemeralPage(
+            id = ephemeralId,
+            pageSettings = parent.pageSettings,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 4, endParaIndex = 0, endCharInPara = 8)
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(parent, child), metadata = null)
+        return D9Fixture(document, layoutEngine, paragraph.id, parent.id, ephemeralId)
+    }
+
+    /**
+     * D9=A — fit 경계 offset(4) 의 **Upstream** 커서는 부모 [PermanentPage] 로 수렴한다.
+     * caret 이 보이는 페이지(부모)와 이미지가 들어가는 페이지가 같다는 D4=B·D9=A 의 약속을
+     * 파괴적 명령(이미지 삽입)에서 직접 검증한다 — 자식은 promote 되지 않고 EphemeralPage
+     * 그대로 남는다.
+     */
+    @Test
+    fun `CaretDisplayPage resolves an Upstream fit-boundary cursor to the parent page without promoting the child band (D9=A)`() {
+        val fixture = d9Fixture()
+        val cursor = Cursor(paragraphId = fixture.paragraphId, charOffset = 4, affinity = CursorAffinity.Upstream)
+        val selection = Selection.collapsed(cursor)
+        val newOverlay = EditorEngineFixtures.newImageOverlay()
+        val editorEngine = EditorEngineImpl(layoutEngine = fixture.layoutEngine)
+
+        val result = editorEngine.execute(
+            document = fixture.document,
+            cursor = cursor,
+            selection = selection,
+            command = EditorCommand.AddOverlay(
+                target = EditorCommand.AddOverlay.Target.CaretDisplayPage,
+                element = newOverlay
+            )
+        )
+
+        val parentAfter = result.document.pages.first { it.id == fixture.parentId } as PermanentPage
+        assertThat(parentAfter.overlays.map { it.id }).contains(newOverlay.id)
+        val childAfter = result.document.pages.first { it.id == fixture.childId }
+        assertThat(childAfter).isInstanceOf(EphemeralPage::class.java)
+
+        assertThat(editorEngine.resolveDisplayPageId(fixture.document, cursor, selection)).isEqualTo(fixture.parentId)
+    }
+
+    /**
+     * 탭 유래 leg — 같은 fit 경계의 Upstream 커서를 손조립이 아니라 실제 hit-test
+     * ([EditorEngineImpl.resolveCursorAtPoint])로 산출해 같은 결선(부모 귀속)을 확인한다.
+     * line 1(`[2,4)`, 폭 2,000)의 폭을 넘는 X 로 그 줄 행(y=75,000)을 탭하면
+     * [locateXInLine] 의 X 초과 arm 이 line 1 끝(offset 4)으로 clamp 되고, 그 offset 이
+     * 비말단 line 1 의 `endCharOffset` 과 일치해 P3 압축이 upstream 을 싣는다(G14 와 같은
+     * 산식 — 여기서는 그 upstream 이 AddOverlay 로 실제로 이어짐을 확인한다) —
+     * false-green 해소(§2.11.5 KDoc 대조).
+     */
+    @Test
+    fun `a tap-derived Upstream cursor at the fit boundary resolves CaretDisplayPage to the parent, not the child`() {
+        val fixture = d9Fixture()
+        val editorEngine = EditorEngineImpl(layoutEngine = fixture.layoutEngine)
+
+        val tapCursor = editorEngine.resolveCursorAtPoint(fixture.document, fixture.parentId, PointEMU(x = 6_000L, y = 75_000L))
+        assertThat(tapCursor).isEqualTo(Cursor(fixture.paragraphId, 4, CursorAffinity.Upstream))
+
+        val newOverlay = EditorEngineFixtures.newImageOverlay()
+        val result = editorEngine.execute(
+            document = fixture.document,
+            cursor = tapCursor!!,
+            selection = Selection.collapsed(tapCursor),
+            command = EditorCommand.AddOverlay(
+                target = EditorCommand.AddOverlay.Target.CaretDisplayPage,
+                element = newOverlay
+            )
+        )
+
+        val parentAfter = result.document.pages.first { it.id == fixture.parentId } as PermanentPage
+        assertThat(parentAfter.overlays.map { it.id }).contains(newOverlay.id)
+        val childAfter = result.document.pages.first { it.id == fixture.childId }
+        assertThat(childAfter).isInstanceOf(EphemeralPage::class.java)
     }
 
     // =================================================================================

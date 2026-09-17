@@ -6,6 +6,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -119,6 +120,33 @@ class ImeBufferGuardsTest {
         val span = ImeEditSpan(prefixLength = 2, removedText = "c", insertedText = "", suffixLength = 0)
         val expectation = ImeModelExpectation(Cursor(p1, 3), 1L)
         val observation = ImeModelObservation(Cursor(p2, 0), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation, observation))
+            .isEqualTo(ImeRejectReason.OUT_OF_BAND_REMOVAL)
+    }
+
+    /**
+     * D3=A 좁히기(P10) — 커서 대조는 [Cursor.samePositionAs] 라 affinity 만 다른 커서는
+     * OUT_OF_BAND_REMOVAL 을 내지 않는다(같은 논리 위치 — 다른 조건(접미 일치)이 성립하면
+     * 건전).
+     */
+    @Test
+    fun `HG-6b - 제거 + 기대 커서가 affinity 만 다르면 OUT_OF_BAND_REMOVAL 아님(samePositionAs)`() {
+        val span = ImeEditSpan(prefixLength = 2, removedText = "c", insertedText = "", suffixLength = 0)
+        val expectation = ImeModelExpectation(Cursor(p1, 3, CursorAffinity.Upstream), 1L)
+        val observation = ImeModelObservation(Cursor(p1, 3, CursorAffinity.Downstream), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
+
+        assertThat(assessImeMappingHealth(span, expectation, observation)).isNull()
+    }
+
+    /** vacuous 차단 leg — 같은 affinity 라도 charOffset 이 다르면(논리 위치 자체가 다름)
+     * 여전히 OUT_OF_BAND_REMOVAL 이다. HG-6b 가 "affinity 만" 무감함을 정확히 겨눈 것이지
+     * 대조 술어가 통째로 무력화된 게 아님을 확인한다. */
+    @Test
+    fun `HG-6c - 제거 + 기대 커서가 charOffset 도 다르면 여전히 OUT_OF_BAND_REMOVAL`() {
+        val span = ImeEditSpan(prefixLength = 2, removedText = "c", insertedText = "", suffixLength = 0)
+        val expectation = ImeModelExpectation(Cursor(p1, 3, CursorAffinity.Upstream), 1L)
+        val observation = ImeModelObservation(Cursor(p1, 4, CursorAffinity.Upstream), 1L, "abc", IME_PRECEDING_TEXT_WINDOW)
 
         assertThat(assessImeMappingHealth(span, expectation, observation))
             .isEqualTo(ImeRejectReason.OUT_OF_BAND_REMOVAL)

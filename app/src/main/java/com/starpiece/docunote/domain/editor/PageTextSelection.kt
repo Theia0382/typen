@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 
 /**
  * "표시 페이지가 담는 텍스트 전체" 를 [Selection] 으로 산출하는 순수 함수 모음 — 전체 선택
@@ -26,13 +27,20 @@ internal object PageTextSelection {
      * 선택 인지 표시 페이지(페이지 삭제 대상)·전체 선택 범위·`CollapseSelection` 착지가
      * 공유하는 기준점 — editor Spec §24.5·§24.8.
      *
-     * [selection] 이 collapsed 면 [cursor] 그대로. 아니면 [orderSelectionByDocumentPosition]
-     * 으로 Document 순서 정렬한 start — cursor(= focus)가 아니라 시작점을 기준으로 삼는
+     * [selection] 이 collapsed 면 [cursor] 그대로(affinity 포함 보존). 아니면
+     * [orderSelectionByDocumentPosition] 으로 Document 순서 정렬한 start 를 `affinity =
+     * Downstream` 으로 정규화해 반환한다 — cursor(= focus)가 아니라 시작점을 기준으로 삼는
      * 이유는 focus 가 페이지 경계 tuple 에 놓일 수 있어 그 표시 페이지가 다음 페이지로
-     * 귀속될 수 있기 때문이다(시작 tuple 은 항상 그 페이지 자신으로 귀속된다).
+     * 귀속될 수 있기 때문이다(시작 tuple 은 항상 그 페이지 자신으로 귀속된다). Downstream
+     * 정규화는 하이라이트 시작(반개구간 첫 글자)이 그려지는 페이지와 표시 페이지 판정이
+     * 갈리지 않게 한다(ADR-0093 "하이라이트된 장 = 파괴되는 장").
      */
     fun anchorPoint(document: Document, cursor: Cursor, selection: Selection): Cursor =
-        if (selection.isCollapsed) cursor else orderSelectionByDocumentPosition(document, selection).start
+        if (selection.isCollapsed) {
+            cursor
+        } else {
+            orderSelectionByDocumentPosition(document, selection).start.copy(affinity = CursorAffinity.Downstream)
+        }
 
     /**
      * [pageId] 가 표시하는 텍스트 전체의 범위 — anchor = 시작, focus = 끝(정규형). 텍스트가
@@ -114,9 +122,13 @@ internal object PageTextSelection {
      * 값 동일한가 — anchor/focus 방향 무관.
      *
      * [range] 는 [rangeOf] 산출물(anchor = 시작, focus = 끝, 정규화된 값)을 가정합니다.
+     *
+     * 비교는 [Cursor.samePositionAs] 로 affinity 무감이다 — [selection] 의 끝점이 어느
+     * affinity 로 도달했든(예: 줄 끝 upstream 커서로 전체 선택) 논리 위치만 같으면 전부
+     * 선택된 것으로 판정한다.
      */
     fun isFullySelected(document: Document, selection: Selection, range: Selection): Boolean {
         val ordered = orderSelectionByDocumentPosition(document, selection)
-        return ordered.start == range.anchor && ordered.end == range.focus
+        return ordered.start.samePositionAs(range.anchor) && ordered.end.samePositionAs(range.focus)
     }
 }

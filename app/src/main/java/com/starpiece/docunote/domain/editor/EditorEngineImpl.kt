@@ -777,7 +777,7 @@ class EditorEngineImpl(
                 selection = selection,
                 outcome = ExecutionOutcome.NoOp(SELECT_WORD_AT_UNRESOLVABLE_REASON)
             )
-        val hitCursor = Cursor(hit.paragraphId, hit.charOffset)
+        val hitCursor = Cursor(hit.paragraphId, hit.charOffset, hit.affinity)
         val onGlyph = isPointOnGlyphAt(document, pageId, hit, pointPageLocal)
         val range = if (onGlyph) {
             WordBoundaryResolver.wordRangeAt(paragraph.plainText(), hit.charOffset)
@@ -1027,9 +1027,14 @@ class EditorEngineImpl(
     /**
      * spec §3.3 / §10 / §13.1 — caret 화면 좌표 query.
      *
-     * **AC4 핵심 — identifier-based lookup**: cursor 의 [Cursor.paragraphId] 와 [Cursor.charOffset]
-     * 만으로 LayoutEngine 에 query 합니다. [Cursor] 는 페이지 정체를 보유하지 않으며 query
-     * 결과의 [CaretPosition.pageId] 가 표시 페이지의 유일 권위입니다 (ADR-0031, ADR-0037).
+     * **AC4 핵심 — identifier-based lookup**: cursor 의 [Cursor.paragraphId] · [Cursor.charOffset] ·
+     * [Cursor.affinity] 만으로 LayoutEngine 에 query 합니다. [Cursor] 는 페이지 정체를 보유하지
+     * 않으며 query 결과의 [CaretPosition.pageId] 가 표시 페이지의 유일 권위입니다 (ADR-0031,
+     * ADR-0037).
+     *
+     * 프로덕션 호출 0 — 재바인딩 가드 테스트(`EditorEngineImplRebindLayoutEngineGuardTest` 등)가
+     * 이 계약의 소비자다. 프로덕션 caret 경로는 `EditorCanvas` → `LayoutEngine.resolveCaretPosition`
+     * 로 직결되며 이 함수를 거치지 않는다.
      *
      * @return [LayoutEngine.resolveCaretPosition] 결과. paragraph 가 Document 에서 제거된 경우 null.
      */
@@ -1102,12 +1107,13 @@ class EditorEngineImpl(
         }
         val cursor = Cursor(
             paragraphId = hitResult.paragraphId,
-            charOffset = hitResult.charOffset
+            charOffset = hitResult.charOffset,
+            affinity = hitResult.affinity
         )
         logger.debug(
             TAG,
             "CursorAtPoint page=${pageId.raw.take(8)} pt=(${pointPageLocal.x},${pointPageLocal.y}) " +
-                "to=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
+                "to=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset},aff=${cursor.affinity}) " +
                 "line=${hitResult.lineIndex} engine=${identityHex(layoutEngine)}"
         )
         return cursor
@@ -1238,7 +1244,10 @@ class EditorEngineImpl(
             invalidatedParagraphIds = setOf(cursor.paragraphId)
         )
 
-        val newCursor = cursor.copy(charOffset = cursor.charOffset + text.length)
+        // D7=A — 꽉 찬 비말단 줄 끝에 문자를 입력한 직후 caret 은 upstream(방금 친 글자 바로
+        // 뒤)에 그린다. 엔진은 라인 격자를 모르므로 무조건 Upstream 을 싣고, 그 offset 이
+        // 실제 wrap 경계가 아니면 소비 질의(P1)가 Downstream 과 같은 결과로 되돌린다(P24).
+        val newCursor = cursor.copy(charOffset = cursor.charOffset + text.length, affinity = CursorAffinity.Upstream)
         return EditorResult(
             document = reflowedDocument,
             cursor = newCursor,
@@ -1727,7 +1736,9 @@ class EditorEngineImpl(
             invalidatedParagraphIds = setOf(impact.paragraphId)
         )
 
-        val newCursor = cursor.copy(charOffset = cursor.charOffset - 1)
+        // 삭제 뒤 caret 은 항상 그 자리의 downstream 자리다(D8/P5) — 삭제는 wrap 경계를
+        // 만드는 입력이 아니라 없애는 입력이라 Upstream 을 실을 근거가 없다.
+        val newCursor = cursor.copy(charOffset = cursor.charOffset - 1, affinity = CursorAffinity.Downstream)
         return EditorResult(
             document = reflowedDocument,
             cursor = newCursor,
@@ -2315,9 +2326,11 @@ class EditorEngineImpl(
      *   없이 그대로** 사용합니다(band 는 명령 인자 권위 — cursor 재해석으로 대체하면 오히려
      *   획 귀속이 어긋납니다).
      * - [EditorCommand.AddOverlay.Target.CaretDisplayPage] (해상형): 이미지 삽입이 사용합니다.
-     *   [layoutEngine].`resolveCaretPosition`([cursor].paragraphId, [cursor].charOffset) 으로
-     *   커서 표시 페이지 권위를 dispatch 시점에 1 회 산출합니다 — 경계 offset
-     *   (`charOffset == lastFitCharInPara`) 은 자식 밴드로 결정론 수렴합니다 (editor Spec §5).
+     *   [layoutEngine].`resolveCaretPosition`([cursor].paragraphId, [cursor].charOffset,
+     *   [cursor].affinity) 으로 커서 표시 페이지 권위를 dispatch 시점에 1 회 산출합니다 —
+     *   경계 offset (`charOffset == lastFitCharInPara`) 은 [cursor] 가 Downstream 이면 자식
+     *   밴드로, Upstream 이면 앞 페이지(부모 또는 앞 자식)로 수렴합니다 — caret 이 보이는
+     *   페이지와 이미지가 들어가는 페이지가 항상 같다는 뜻입니다(D9=A, editor Spec §5).
      *
      * # 폴백 사다리 — 두 target 형태 공통 (ADR-0031 규정 4 후반부)
      *
@@ -2950,9 +2963,13 @@ class EditorEngineImpl(
                     "promoted Document"
             )
         return if (cursor.charOffset < leftLength) {
+            // affinity 는 승계(명시 없음) — leftPart 는 원 격자의 접두라 wrap 경계가
+            // 그대로 보존된다.
             cursor.copy(paragraphId = leftId)
         } else {
-            cursor.copy(paragraphId = rightId, charOffset = cursor.charOffset - leftLength)
+            // 우측(격상 페이지 선두, offset 0)은 항상 downstream — 그 자리는 문단 시작이라
+            // upstream(앞 문단 끝) 의미가 성립하지 않는다.
+            cursor.copy(paragraphId = rightId, charOffset = cursor.charOffset - leftLength, affinity = CursorAffinity.Downstream)
         }
     }
 
@@ -4658,7 +4675,8 @@ class EditorEngineImpl(
         MoveDirection.Right -> resolveRightDirectionalCursor(document, cursor, granularity)?.let { ResolvedTarget(it) }
         MoveDirection.LineStart -> resolveLineEdgeCursor(document, cursor, MoveDirection.LineStart)
         MoveDirection.LineEnd -> resolveLineEdgeCursor(document, cursor, MoveDirection.LineEnd)
-        MoveDirection.ParagraphStart -> ResolvedTarget(cursor.copy(charOffset = 0))
+        // 문단 시작은 항상 downstream(D8/P5) — 그 자리에 앞 라인 끝의 의미가 없다.
+        MoveDirection.ParagraphStart -> ResolvedTarget(cursor.copy(charOffset = 0, affinity = CursorAffinity.Downstream))
         MoveDirection.ParagraphEnd -> resolveParagraphEndCursor(document, cursor)?.let { ResolvedTarget(it) }
         MoveDirection.DocumentStart -> resolveDocumentStartCursor(document)?.let { ResolvedTarget(it) }
         MoveDirection.DocumentEnd -> resolveDocumentEndCursor(document)?.let { ResolvedTarget(it) }
@@ -4689,16 +4707,22 @@ class EditorEngineImpl(
             )
             return null
         }
-        val newCharOffset = if (direction == MoveDirection.LineStart) {
-            location.lineStartCharOffset
+        // LineStart 는 라인 시작(항상 그 라인 자신 — Downstream 고정, P5), LineEnd 는 I-EE8
+        // 상한(lineEndCaretOffset)과 그 자리의 압축 affinity(D6·D5) 를 그대로 싣는다.
+        val newCharOffset: Int
+        val newAffinity: CursorAffinity
+        if (direction == MoveDirection.LineStart) {
+            newCharOffset = location.lineStartCharOffset
+            newAffinity = CursorAffinity.Downstream
         } else {
-            location.lineEndCaretOffset
+            newCharOffset = location.lineEndCaretOffset
+            newAffinity = location.lineEndAffinity
         }
-        val newCursor = cursor.copy(charOffset = newCharOffset)
+        val newCursor = cursor.copy(charOffset = newCharOffset, affinity = newAffinity)
         logger.debug(
             TAG,
             "LineMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
-                "to=(p=${newCursor.paragraphId.raw.take(8)},off=${newCursor.charOffset}) " +
+                "to=(p=${newCursor.paragraphId.raw.take(8)},off=${newCursor.charOffset},aff=${newCursor.affinity}) " +
                 "line=${location.lineIndex} engine=${identityHex(layoutEngine)}"
         )
         return ResolvedTarget(newCursor)
@@ -4749,19 +4773,26 @@ class EditorEngineImpl(
             direction = direction,
             goalXInContent = goalX
         )
-        val newCursor = neighbor?.let { Cursor(it.paragraphId, it.charOffset) }
-            ?: cursor.copy(
-                charOffset = if (direction == VerticalDirection.Up) {
-                    location.lineStartCharOffset
-                } else {
-                    location.lineEndCaretOffset
-                }
-            )
+        // clamp 갈래(neighbor null, 문서 끝)는 현재 라인의 시작(Up, Downstream 고정 — P5) /
+        // I-EE8 상한(Down, 그 자리의 압축 affinity)으로 착지한다 — D6·D5.
+        val clampCharOffset: Int
+        val clampAffinity: CursorAffinity
+        if (direction == VerticalDirection.Up) {
+            clampCharOffset = location.lineStartCharOffset
+            clampAffinity = CursorAffinity.Downstream
+        } else {
+            clampCharOffset = location.lineEndCaretOffset
+            clampAffinity = location.lineEndAffinity
+        }
+        val newCursor = neighbor?.let { Cursor(it.paragraphId, it.charOffset, it.affinity) }
+            ?: cursor.copy(charOffset = clampCharOffset, affinity = clampAffinity)
+        val landedLineIndex = neighbor?.lineIndex ?: location.lineIndex
         logger.debug(
             TAG,
             "VerticalMove dir=$direction from=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
-                "to=(p=${newCursor.paragraphId.raw.take(8)},off=${newCursor.charOffset}) " +
-                "neighbor=${if (neighbor != null) "hit" else "null(clamp)"} goalX=$goalX engine=${identityHex(layoutEngine)}"
+                "to=(p=${newCursor.paragraphId.raw.take(8)},off=${newCursor.charOffset},aff=${newCursor.affinity}) " +
+                "line=$landedLineIndex neighbor=${if (neighbor != null) "hit" else "null(clamp)"} " +
+                "goalX=$goalX engine=${identityHex(layoutEngine)}"
         )
         return ResolvedTarget(newCursor, goalX)
     }
@@ -4785,7 +4816,8 @@ class EditorEngineImpl(
         if (granularity != MoveGranularity.Character) return null
 
         if (cursor.charOffset > 0) {
-            return cursor.copy(charOffset = cursor.charOffset - 1)
+            // D8/P5 — Left/Right 는 스톨 없이 offset ±1, 산출은 항상 downstream.
+            return cursor.copy(charOffset = cursor.charOffset - 1, affinity = CursorAffinity.Downstream)
         }
 
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId) ?: return null
@@ -4833,7 +4865,8 @@ class EditorEngineImpl(
         val paragraphLength = currentParagraph.runs.sumOf { it.text.length }
 
         if (cursor.charOffset < paragraphLength) {
-            return cursor.copy(charOffset = cursor.charOffset + 1)
+            // D8/P5 — Left/Right 는 스톨 없이 offset ±1, 산출은 항상 downstream.
+            return cursor.copy(charOffset = cursor.charOffset + 1, affinity = CursorAffinity.Downstream)
         }
 
         if (paragraphIndex < paragraphs.lastIndex) {
@@ -4854,7 +4887,8 @@ class EditorEngineImpl(
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId) ?: return null
         val currentParagraph = ownerLookup.first.flow.paragraphs[ownerLookup.second]
         val paragraphLength = currentParagraph.runs.sumOf { it.text.length }
-        return cursor.copy(charOffset = paragraphLength)
+        // D8/P5 — ParagraphEnd 는 항상 downstream (Left/Right/ParagraphStart 와 동일 규약).
+        return cursor.copy(charOffset = paragraphLength, affinity = CursorAffinity.Downstream)
     }
 
     /**

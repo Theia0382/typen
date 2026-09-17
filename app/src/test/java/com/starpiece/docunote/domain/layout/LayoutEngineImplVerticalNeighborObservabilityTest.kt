@@ -70,9 +70,10 @@ class LayoutEngineImplVerticalNeighborObservabilityTest {
         val call = logger.debugs.single()
         assertThat(call.tag).isEqualTo("LayoutEngineImpl")
         assertThat(call.message).isEqualTo(
-            "VerticalNeighbor dir=Down from=(p=${para.id.raw.take(8)},off=5) " +
+            "VerticalNeighbor dir=Down from=(p=${para.id.raw.take(8)},off=5,aff=Downstream) " +
                 "candidate=(page=${document.pages.first().id.raw.take(8)},para=0,line=${neighbor.lineIndex}) " +
-                "resolved=${neighbor.charOffset} reconciled=${neighbor.charOffset} engine=${identityHex(engine)}"
+                "resolved=${neighbor.charOffset} reconciled=${neighbor.charOffset} " +
+                "aff=${neighbor.affinity} engine=${identityHex(engine)}"
         )
     }
 

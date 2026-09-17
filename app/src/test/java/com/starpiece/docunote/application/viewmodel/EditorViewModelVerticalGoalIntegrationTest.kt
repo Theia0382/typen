@@ -150,22 +150,21 @@ class EditorViewModelVerticalGoalIntegrationTest {
     /**
      * 12/5/12 문서, offset 10(line 0, col 10 → x=10,000) 에서 시작.
      *
-     * - Down 1: line 0 → line 1(5 chars, width 5,000). goalX(10,000) >= width → 비말단 상한
-     *   `lineEndCaretOffset(1) = endCharOffset(1) = 17`(I-EE8, clamp 없음) → **offset 17**.
-     * - Down 2: `EditorEngineImpl` 이 아직 이 커서에 [CursorAffinity.Upstream] 을 싣지 않는
-     *   국면이라(그 배선은 이 이슈의 후속 Stage 소관), 이 원시 offset 17 은 `locateVisualLine`
-     *   의 기본 [CursorAffinity.Downstream] 으로 line 1 의 끝이 아니라 **line 2 의 시작**으로
-     *   읽힌다. line 2 는 슬라이스의 마지막 가시 line 이라 Down 은 더 내려갈 line 이 없어
-     *   문서 끝 clamp(`lineEndCaretOffset(2) = 29`)로 떨어진다 → **offset 29**.
-     * - Up 1: 슬롯이 (document, cursor=29, goalX=10,000) 로 일치해 goalX 를 그대로 물려받는다.
-     *   offset 29 도 같은 이유로 line 2 로 읽혀 Up 은 그 앞 line 1 로 착지, goalX(10,000) >=
-     *   width(5,000) → 상한 **17**.
-     * - Up 2: 슬롯이 (document, cursor=17, goalX=10,000) 로 다시 일치한다. offset 17 도 역시
-     *   line 2 의 시작으로 읽혀 Up 은 다시 line 1 로 착지해 같은 상한 **17** 에 머문다 — line 1
-     *   의 끝(upstream)과 line 2 의 시작(downstream)이 같은 정수라 Up/Down 이 이 offset 에서
-     *   진동한다. 이 진동은 D7(`InsertText` 의 upstream 결과)·D8(Left/Right 의 downstream
-     *   결과) 가 실제 호출부에 배선되는 후속 Stage 에서 해소된다 — 이 Stage 는 정규화·귀속
-     *   SSoT 만 세운다.
+     * - Down 1: line 0 → line 1(5 chars, width 5,000, 비말단). goalX(10,000) >= width → 그
+     *   줄 끝 `lineEndCaretOffset(1) = 17`(I-EE8) 에 **upstream** 으로 착지 → **offset 17**.
+     * - Down 2: 커서가 upstream(17) 이므로 `findParagraphLocation` 의 정규화(P1)가
+     *   `upstreamLineIndexOrNull(17) == 1` 을 찾아 이 커서를 line 1(끝)로 귀속한다 — line 2
+     *   시작으로 오독되지 않는다. Down 은 그 다음 line(line 2, 12 chars, width 12,000, 말단)
+     *   으로 정상 진행하고, goalX(10,000) < width(12,000) 라 그 줄 안 col 10 지점(x=10,000)
+     *   으로 역매핑돼 `lineStart(2)=17 + floor(10,000/1,000)=10` → **offset 27**(비경계 —
+     *   downstream).
+     * - Up 1: 슬롯이 (document, cursor=27) 로 일치해 goalX(10,000) 를 물려받는다. offset 27 은
+     *   line 2 내부라 Up 은 그 앞 line 1(비말단) 로 착지, goalX(10,000) >= width(5,000) →
+     *   그 줄 끝 **upstream** 상한 **17**.
+     * - Up 2: 슬롯이 (document, cursor=17-upstream) 로 다시 일치해 goalX(10,000) 를 물려받는다.
+     *   upstream(17) 이 P1 정규화로 line 1(끝)에 귀속되므로 Up 은 그 앞 line 0(비말단) 로
+     *   착지, goalX(10,000) < width(12,000) → col 10 지점 `floor(10,000/1,000)=10` → **offset
+     *   10**(downstream) — 시작 열(10)로 정확히 복귀한다(테스트명이 약속하는 진짜 라운드트립).
      *
      * 무회귀: 이 4 회 dispatch 동안 `documentVersion` 은 MoveCursor 가 Document 인스턴스를
      * 바꾸지 않으므로 불변, `selection` 은 매번 collapsed, `canUndo`/`canRedo` 는 MoveCursor 가
@@ -184,13 +183,13 @@ class EditorViewModelVerticalGoalIntegrationTest {
         assertThat(viewModel.cursor.value.charOffset).isEqualTo(17)
 
         viewModel.dispatch(moveCursor(MoveDirection.Down))
-        assertThat(viewModel.cursor.value.charOffset).isEqualTo(29)
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(27)
 
         viewModel.dispatch(moveCursor(MoveDirection.Up))
         assertThat(viewModel.cursor.value.charOffset).isEqualTo(17)
 
         viewModel.dispatch(moveCursor(MoveDirection.Up))
-        assertThat(viewModel.cursor.value.charOffset).isEqualTo(17)
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(10)
 
         assertThat(viewModel.documentVersion.value).isEqualTo(versionAfterSetup)
         assertThat(viewModel.selection.value.isCollapsed).isTrue()
@@ -229,10 +228,10 @@ class EditorViewModelVerticalGoalIntegrationTest {
      *
      * `EditorCommand.ExtendSelection` 도 [injectGoalX] 의 주입 대상이라(ADR-0087), 첫 Shift+Down
      * 이 슬롯에 저장한 goal X(10,000)를 둘째 Shift+Down 이 그대로 물려받아 위 "Down Down Up Up
-     * 라운드트립" 테스트와 **같은 offset 진행**(17 → 29 — line 1 끝의 upstream/line 2 시작의
-     * downstream 이 같은 정수라 이 Stage 에서는 Down 이 두 번째 호출에서 문서 끝으로 건너뛴다,
-     * 위 라운드트립 테스트 KDoc 참조)을 보인다 — anchor(선택 시작점, offset 10)는 두 번의
-     * 확장 동안 고정이고 focus 만 이동한다.
+     * 라운드트립" 테스트의 Down 1·Down 2 와 **같은 offset 진행**(17 → 27 — upstream(17) 이
+     * P1 정규화로 line 1 끝에 귀속돼 Down 이 line 2 안 col 10 지점으로 정상 진행한다, 위
+     * 라운드트립 테스트 KDoc 참조)을 보인다 — anchor(선택 시작점, offset 10)는 두 번의 확장
+     * 동안 고정이고 focus 만 이동한다.
      */
     @Test
     fun `Shift+Down 연속 2회 — 선택이 확장되며 goal X 열이 보존된다`() = runTest {
@@ -249,9 +248,9 @@ class EditorViewModelVerticalGoalIntegrationTest {
         assertThat(viewModel.selection.value.isCollapsed).isFalse()
 
         viewModel.dispatch(extendSelection(MoveDirection.Down))
-        assertThat(viewModel.cursor.value.charOffset).isEqualTo(29)
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(27)
         assertThat(viewModel.selection.value.anchor.charOffset).isEqualTo(10)
-        assertThat(viewModel.selection.value.focus.charOffset).isEqualTo(29)
+        assertThat(viewModel.selection.value.focus.charOffset).isEqualTo(27)
 
         assertThat(viewModel.canUndo.value).isFalse()
         assertThat(viewModel.canRedo.value).isFalse()
@@ -261,13 +260,13 @@ class EditorViewModelVerticalGoalIntegrationTest {
      * 위와 같은 시작에서 `ExtendSelection(Down)` 1회(offset 17, 슬롯에 goal X 10,000 저장) 뒤
      * bare `MoveCursor(Down)` 을 dispatch한다.
      *
-     * `MoveCursor` 는 selection 을 무시하고 현재 커서(=직전 확장의 focus, 17)에서만 이동하며
-     * 결과 selection 을 collapse 한다(선택 대체 프롤로그(editor Spec §4.1.4)의 대상 4명령에
-     * `MoveCursor` 는 포함되지 않으므로 비-collapsed selection 위에서도 그대로 이 경로를
-     * 탄다). 슬롯의 goal X(10,000)는 명령 종류가 바뀌어도 (document, cursor) 쌍이 일치하는
-     * 한 이어져, 위 라운드트립 테스트의 2번째 Down 과 같은 offset(29 — line 1 끝/line 2 시작이
-     * 같은 정수라 문서 끝으로 건너뛴다)에 착지한다 — Shift+Down → bare Down 전환에서도 열이
-     * 끊기지 않는다.
+     * `MoveCursor` 는 selection 을 무시하고 현재 커서(=직전 확장의 focus, upstream 17)에서만
+     * 이동하며 결과 selection 을 collapse 한다(선택 대체 프롤로그(editor Spec §4.1.4)의 대상
+     * 4명령에 `MoveCursor` 는 포함되지 않으므로 비-collapsed selection 위에서도 그대로 이
+     * 경로를 탄다). 슬롯의 goal X(10,000)는 명령 종류가 바뀌어도 (document, cursor) 쌍이
+     * 일치하는 한 이어져, 위 라운드트립 테스트의 Down 2 와 같은 offset(27 — upstream(17) 이
+     * line 1 끝에 귀속돼 Down 이 line 2 안 col 10 지점으로 진행한다)에 착지한다 — Shift+Down
+     * → bare Down 전환에서도 열이 끊기지 않는다.
      */
     @Test
     fun `Shift+Down 이후 bare Down — 선택이 collapse 되며 goal X 열이 이어진다`() = runTest {
@@ -283,9 +282,9 @@ class EditorViewModelVerticalGoalIntegrationTest {
 
         viewModel.dispatch(moveCursor(MoveDirection.Down))
 
-        assertThat(viewModel.cursor.value.charOffset).isEqualTo(29)
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(27)
         assertThat(viewModel.selection.value.isCollapsed).isTrue()
-        assertThat(viewModel.selection.value.anchor.charOffset).isEqualTo(29)
+        assertThat(viewModel.selection.value.anchor.charOffset).isEqualTo(27)
     }
 
     // =================================================================================
@@ -296,11 +295,12 @@ class EditorViewModelVerticalGoalIntegrationTest {
      * offset 10 → Down → 17(goalX 10,000 슬롯 저장) → Left(char) → 16(document 동일 인스턴스,
      * cursor 만 slot 의 17 과 달라짐) → Up.
      *
-     * 슬롯은 (document, cursor=17, goalX=10,000) 인데 현재 cursor 는 16 라 쌍이 불일치 —
-     * 주입되지 않고 엔진이 offset 16(line 1 내부 — Left 는 D8 배선 전이라 여전히 downstream,
-     * lineStart 12, x=(16-12)*1,000=4,000) 를 새로 캡처한다. Up 이동: line 1 → line 0,
-     * goalX(4,000) < width(12,000) → offset = 0 + floor(4,000/1,000) = **4**(이전 goal X
-     * 10,000 을 물려받았다면 10 이 나왔을 값과 다르다).
+     * 슬롯은 (document, cursor=17-upstream, goalX=10,000) 인데 현재 cursor 는 16-downstream
+     * (D8 — Left 는 항상 downstream)이라 charOffset 부터 다르므로 쌍이 불일치 — 주입되지
+     * 않고 엔진이 offset 16(line 1 내부, lineStart 12, x=(16-12)*1,000=4,000) 를 새로
+     * 캡처한다. Up 이동: line 1 → line 0, goalX(4,000) < width(12,000) → offset = 0 +
+     * floor(4,000/1,000) = **4**(이전 goal X 10,000 을 물려받았다면 10 이 나왔을 값과
+     * 다르다).
      */
     @Test
     fun `Left 이후 Up — 커서 축 불일치로 goal X 가 재캡처된다`() = runTest {
@@ -326,19 +326,22 @@ class EditorViewModelVerticalGoalIntegrationTest {
     // =================================================================================
 
     /**
-     * offset 10 → Down → 17(goalX 10,000 슬롯 저장, document 인스턴스 D1) → `InsertText("X")`
-     * → cursor 18, document 인스턴스 D2(D1 !== D2) → Up.
+     * offset 10 → Down → 17-upstream(goalX 10,000 슬롯 저장, document 인스턴스 D1) →
+     * `InsertText("X")` → cursor 18-upstream(D7 — InsertText 는 항상 upstream 을 싣는다),
+     * document 인스턴스 D2(D1 !== D2) → Up.
      *
      * `RegistryLineBreaker` 는 paragraph id 로만 등록 조회하므로 삽입 후에도 같은 12/5/12
-     * 격자를 그대로 돌려준다. `InsertText` 는 D7 배선 전이라(이 Stage 의 범위 밖) 삽입 지점
-     * 커서를 여전히 `charOffset + len` 으로만 조립한다 — offset 17 + 1 = **18**, line 2
-     * 내부(`[17,29)`)라 line 경계 모호성이 없다. x = (18-17)*1,000 = **1,000**.
+     * 격자를 그대로 돌려준다. 삽입 지점 커서는 `charOffset + len` = 17 + 1 = **18** 에
+     * upstream 을 싣지만, 18 은 어느 비말단 line 의 `endCharOffset` 도 아니라(line 1 끝은
+     * 17, line 2 는 말단) P1 정규화가 이 upstream 을 기각하고 downstream 과 같은 결과로
+     * 되돌린다(I-CUR3) — line 2 내부(`[17,29)`)라 line 경계 모호성이 없다. x = (18-17)*1,000
+     * = **1,000**.
      *
-     * 슬롯은 (D1, cursor=17, goalX=10,000) 인데 현재 document 는 D2(D1 !== D2) 라 쌍이
-     * 불일치 — 주입되지 않고 엔진이 offset 18(line 2, x=1,000)을 새로 캡처한다. Up 이동:
-     * line 2 → line 1, goalX(1,000) < width(line 1 = 5,000) → offset = lineStart(1)=12 +
-     * floor(1,000/1,000) = **13**(이전 goal X 10,000 을 물려받았다면 17 이 나왔을 값, 삽입 전
-     * 원래 열 10 과도 다르다).
+     * 슬롯은 (D1, cursor=17-upstream, goalX=10,000) 인데 현재 document 는 D2(D1 !== D2) 라
+     * 쌍이 불일치 — 주입되지 않고 엔진이 offset 18(line 2, x=1,000)을 새로 캡처한다. Up
+     * 이동: line 2 → line 1, goalX(1,000) < width(line 1 = 5,000) → offset = lineStart(1)=12
+     * + floor(1,000/1,000) = **13**(이전 goal X 10,000 을 물려받았다면 17 이 나왔을 값, 삽입
+     * 전 원래 열 10 과도 다르다).
      */
     @Test
     fun `InsertText 이후 Up — document 축 불일치로 goal X 가 재캡처된다`() = runTest {
@@ -366,15 +369,17 @@ class EditorViewModelVerticalGoalIntegrationTest {
     // =================================================================================
 
     /**
-     * offset 10 → Down → 17(goalX 10,000 슬롯 저장, slot cursor=17) → `LineStart` → Up.
+     * offset 10 → Down → 17-upstream(goalX 10,000 슬롯 저장, slot cursor=17-upstream) →
+     * `LineStart` → Up.
      *
-     * `LineStart` 는 `locateVisualLine(…, Downstream)`(cursor.affinity 배선은 후속 Stage 소관)
-     * 으로 현재 시각 라인을 구한다 — offset 17 은 downstream 으로 **line 2 의 시작**으로
-     * 읽히므로(위 라운드트립 테스트 KDoc 참조) `LineStart` 의 목적지도 line 2 의 시작인 **17**
-     * 이다 — 수치상 변화가 없다. 그 결과 cursor(17)가 슬롯이 기억하는 cursor(17)와 여전히
-     * 같아 (document, cursor, goalX) 쌍이 **깨지지 않는다** — 이 테스트가 원래 겨냥한 "Home
-     * 축 불일치" 는 후속 Stage 가 line 1 끝의 upstream 해석을 배선해야 재현된다. Up 은 슬롯의
-     * goalX(10,000)를 그대로 물려받아 line 1 로 착지, goalX >= width(5,000) → 상한 **17**.
+     * `LineStart` 는 `locateVisualLine(…, cursor.affinity)` 로 현재 시각 라인을 구한다 —
+     * cursor 가 upstream(17) 이므로 P1 정규화가 `upstreamLineIndexOrNull(17) == 1` 을 찾아
+     * **line 1**(끝이 이 offset) 로 귀속한다(위 라운드트립 테스트 KDoc 참조). `LineStart`
+     * 의 목적지는 그 line 1 의 시작 **12**(downstream 고정, D8) — line 2 시작(17)이 아니다.
+     * 그 결과 cursor(12)가 슬롯이 기억하는 cursor(17-upstream)와 달라져 (document, cursor,
+     * goalX) 쌍이 깨진다 — Home 축 불일치가 실제로 재현된다. Up 은 슬롯을 물려받지 못하고
+     * offset 12(line 1 시작, x=0)를 새로 캡처해, goalX(0) < width(line 0 = 12,000) → line 0
+     * 의 col 0 → **offset 0**.
      */
     @Test
     fun `Down 이후 LineStart, Up — Home 축 불일치로 goal X 가 재캡처된다`() = runTest {
@@ -388,23 +393,24 @@ class EditorViewModelVerticalGoalIntegrationTest {
         assertThat(viewModel.cursor.value.charOffset).isEqualTo(17)
 
         viewModel.dispatch(moveCursor(MoveDirection.LineStart))
-        assertThat(viewModel.cursor.value.charOffset).isEqualTo(17)
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(12)
 
         viewModel.dispatch(moveCursor(MoveDirection.Up))
 
-        assertThat(viewModel.cursor.value.charOffset).isEqualTo(17)
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(0)
     }
 
     /**
-     * offset 2 → Down → 14(goalX 2,000 슬롯 저장, slot cursor=14) → `LineEnd` → 17(시각 라인
-     * 끝, I-EE8 — clamp 없이 `endCharOffset` 그대로, cursor 가 슬롯의 14 와 달라짐) → Up.
+     * offset 2 → Down → 14-downstream(goalX 2,000 슬롯 저장, slot cursor=14-downstream) →
+     * `LineEnd` → 17-upstream(시각 라인 끝, I-EE8 — clamp 없이 `endCharOffset` 그대로,
+     * `lineEndAffinity` 로 upstream 이 실린다, cursor 가 슬롯의 14 와 달라짐) → Up.
      *
-     * `LineEnd` 이동 후 cursor(17)가 슬롯이 기억하는 cursor(14)와 달라져 쌍이 깨진다 — Up 이
-     * 슬롯을 주입하지 않고 offset 17 을 새로 캡처한다. `LineEnd` 배선 전이라(D6 는 이
-     * Stage 의 SSoT, LineEnd 의 upstream 결과 배선은 후속 Stage) cursor.affinity 는 여전히
-     * downstream — offset 17 은 **line 2 의 시작**으로 읽혀 x=(17-17)*1,000=**0**. Up 이동:
-     * line 2 → line 1, goalX(0) < width(5,000) → offset = lineStart(1)=12 + floor(0/1,000) =
-     * **12**(이전 goal X 2,000 을 물려받았다면 14 가 나왔을 값, 원래 열 2 와도 다르다).
+     * `LineEnd` 이동 후 cursor(17-upstream)가 슬롯이 기억하는 cursor(14-downstream)와 달라져
+     * 쌍이 깨진다 — Up 이 슬롯을 주입하지 않고 새로 캡처한다. cursor 가 upstream(17) 이므로
+     * P1 정규화가 line 1(끝) 로 귀속하고, `locateVisualLine` 이 그 줄 끝 X(5 chars × 1,000 =
+     * 5,000)를 낸다. Up 이동: line 1 → line 0, goalX(5,000) < width(12,000) → offset =
+     * floor(5,000/1,000) = **5**(이전 goal X 2,000 을 물려받았다면 14 가 나왔을 값, 원래 열 2
+     * 와도 다르다).
      */
     @Test
     fun `Down 이후 LineEnd, Up — End 축 불일치로 goal X 가 재캡처된다`() = runTest {
@@ -422,7 +428,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
 
         viewModel.dispatch(moveCursor(MoveDirection.Up))
 
-        assertThat(viewModel.cursor.value.charOffset).isEqualTo(12)
+        assertThat(viewModel.cursor.value.charOffset).isEqualTo(5)
     }
 
     // =================================================================================

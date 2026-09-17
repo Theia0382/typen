@@ -426,8 +426,9 @@ fun EditorCanvas(
                 if (BuildConfig.DEBUG) {
                     Log.d(
                         "EditorCanvas",
-                        "caret cursor=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
-                            "page=${it?.pageId?.raw?.take(8)} engine=${identityHex(layoutEngine)}"
+                        "caret cursor=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}," +
+                            "aff=${cursor.affinity}) page=${it?.pageId?.raw?.take(8)} top=${it?.rect?.top} " +
+                            "engine=${identityHex(layoutEngine)}"
                     )
                 }
             }

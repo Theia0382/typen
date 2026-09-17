@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -257,6 +258,41 @@ class PageTextSelectionTest {
         assertEquals(focus, point)
     }
 
+    /**
+     * P23 — collapsed 면 [affinity] 도 보존한다(하이라이트 정규화가 소비 시점의 caret 축까지
+     * 바꾸지 않는다).
+     */
+    @Test
+    fun `anchorPoint preserves the cursor's own affinity when selection is collapsed (P23)`() {
+        val paragraphs = listOf(paragraphOf("Hello"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val cursor = Cursor(paragraphs[0].id, 2, CursorAffinity.Upstream)
+
+        val point = PageTextSelection.anchorPoint(document, cursor, Selection.collapsed(cursor))
+
+        assertEquals(cursor, point)
+        assertEquals(CursorAffinity.Upstream, point.affinity)
+    }
+
+    /**
+     * P23 — 비-collapsed 면 정렬 start 를 Downstream 으로 정규화한다. start 자신이 Upstream
+     * 이어도 결과는 Downstream — 하이라이트 시작(반개구간 첫 글자)과 표시 페이지 판정이 갈리지
+     * 않게 하는 처분이다(ADR-0093).
+     */
+    @Test
+    fun `anchorPoint normalizes the document-order start to Downstream even when it carries Upstream (P23)`() {
+        val paragraphs = listOf(paragraphOf("Hello"), paragraphOf("World"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val anchor = Cursor(paragraphs[0].id, 1, CursorAffinity.Upstream)
+        val focus = Cursor(paragraphs[1].id, 2)
+
+        val point = PageTextSelection.anchorPoint(document, focus, Selection(anchor, focus))
+
+        assertEquals(Cursor(paragraphs[0].id, 1, CursorAffinity.Downstream), point)
+    }
+
     // =================================================================================
     // isFullySelected
     // =================================================================================
@@ -291,6 +327,21 @@ class PageTextSelectionTest {
         val partial = Selection(anchor = range.anchor, focus = Cursor(paragraphs[0].id, 2))
 
         assertFalse(PageTextSelection.isFullySelected(document, partial, range))
+    }
+
+    /**
+     * P10 좁히기 대상 ② — [samePositionAs] 로 판정하므로 focus 가 upstream 이어도(같은 논리
+     * 위치) 여전히 전부 선택으로 판정한다(예: 줄 끝 upstream 커서로 전체 선택 완료).
+     */
+    @Test
+    fun `isFullySelected is true when the focus carries Upstream affinity but the same logical position (samePositionAs)`() {
+        val paragraphs = listOf(paragraphOf("Hello"), paragraphOf("World"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val range = PageTextSelection.rangeOf(document, page.id)!!
+        val upstreamFocus = Selection(anchor = range.anchor, focus = range.focus.copy(affinity = CursorAffinity.Upstream))
+
+        assertTrue(PageTextSelection.isFullySelected(document, upstreamFocus, range))
     }
 
     @Test
