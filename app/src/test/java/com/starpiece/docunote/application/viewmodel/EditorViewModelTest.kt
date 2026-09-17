@@ -25,6 +25,7 @@ import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -2442,6 +2443,132 @@ class EditorViewModelTest {
  verify(exactly = 1) {
  editorEngine.execute(any(), any(), any(), EditorCommand.InsertNewPageAfter(ownerId))
  }
+ }
+
+ // ========================================
+ // verticalGoal 슬롯 — D11=A affinity-only 변화의 무효화 (goal X 슬롯 흡수)
+ // ========================================
+
+ /**
+ * D11=A: `verticalGoal` 슬롯의 유효성 판정(`it.cursor == _cursor.value`)은 [Cursor] 의
+ * data class 자동 `equals` 를 그대로 쓴다 — 코드 변경이 없다. [Cursor.affinity] 가 그
+ * `equals` 의 비교 필드 중 하나이므로, offset·paragraphId 가 완전히 같아도 affinity 만
+ * 달라지면 슬롯이 무효화되어야 한다. 이 원자적 사실 자체는 [CursorTest] 의 `equals` 순수
+ * 단위 가드가, ViewModel 관통 시의 실제 착지 offset 변화는
+ * [EditorViewModelVerticalGoalIntegrationTest] 의 Down·Down·Up·Up 라운드트립이 이미
+ * 실측했다 — 본 테스트는 그 사실이 이 ViewModel 의 `verticalGoal` 슬롯 비교식을 통과하는
+ * 지점을 mockk 로 화이트박스 대조하는 2-leg 로 좁힌다.
+ *
+ * - Leg 1(생존): 첫 Down 결과 cursor 의 affinity(Upstream)를 그대로 유지한 채 둘째 Down 을
+ *   dispatch 하면(완전 동일 [Cursor]) 슬롯의 goal X 가 주입된다.
+ * - Leg 2(무효화): offset·paragraphId 는 그대로이고 affinity 만 Downstream 으로 바뀐 결과
+ *   (goalXInContent 없는 방향 dispatch — Phase 5 규약상 null 결과는 슬롯 자체를 건드리지
+ *   않는다)가 끼어든 뒤의 셋째 Down 은 `_cursor.value` 가 슬롯의 cursor 와 affinity 만
+ *   달라 값 불일치이므로 goalXInContent 가 미주입(null)으로 전달된다.
+ */
+ @Test
+ fun `D11=A verticalGoal 슬롯 — affinity 만 다른 cursor 는 값 불일치로 무효화되고 완전 동일 cursor 는 생존한다`() =
+ runTest {
+ fun carriesGoalX(expected: Long?): (EditorCommand) -> Boolean = { command ->
+ command is EditorCommand.MoveCursor &&
+ command.target is CursorTarget.Direction &&
+ (command.target as CursorTarget.Direction).goalXInContent == expected
+ }
+
+ val afterFirstDown = initialCursor.copy(charOffset = 5, affinity = CursorAffinity.Upstream)
+ every {
+ editorEngine.execute(initialDocument, initialCursor, initialSelection, match(carriesGoalX(null)))
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = afterFirstDown,
+ selection = Selection.collapsed(afterFirstDown),
+ outcome = ExecutionOutcome.Success,
+ goalXInContent = 10_000L
+ )
+ viewModel.dispatch(
+ EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
+ )
+ assertEquals(afterFirstDown, viewModel.cursor.value)
+
+ // Leg 1(생존) — _cursor.value 가 슬롯의 cursor(afterFirstDown, affinity=Upstream) 와
+ // 완전 동일하므로 다음 Down 은 저장된 goal X 10_000L 을 주입받는다.
+ val afterSecondDown = afterFirstDown.copy(charOffset = 9, affinity = CursorAffinity.Upstream)
+ every {
+ editorEngine.execute(
+ initialDocument,
+ afterFirstDown,
+ Selection.collapsed(afterFirstDown),
+ match(carriesGoalX(10_000L))
+ )
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = afterSecondDown,
+ selection = Selection.collapsed(afterSecondDown),
+ outcome = ExecutionOutcome.Success,
+ goalXInContent = 20_000L
+ )
+ viewModel.dispatch(
+ EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
+ )
+ verify(exactly = 1) {
+ editorEngine.execute(
+ initialDocument,
+ afterFirstDown,
+ Selection.collapsed(afterFirstDown),
+ match(carriesGoalX(10_000L))
+ )
+ }
+ assertEquals(afterSecondDown, viewModel.cursor.value)
+
+ // Leg 2(무효화) — offset·paragraphId 는 afterSecondDown 과 동일하되 affinity 만
+ // Downstream 으로 뒤집힌 cursor 를 돌리는 비수직 dispatch(Right — goalXInContent 기본
+ // null 결과라 슬롯 자체는 그대로 남는다).
+ val affinityFlippedCursor = afterSecondDown.copy(affinity = CursorAffinity.Downstream)
+ val rightCommand = EditorCommand.MoveCursor(
+ CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)
+ )
+ every {
+ editorEngine.execute(initialDocument, afterSecondDown, Selection.collapsed(afterSecondDown), rightCommand)
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = affinityFlippedCursor,
+ selection = Selection.collapsed(affinityFlippedCursor),
+ outcome = ExecutionOutcome.Success
+ // goalXInContent 기본 null — Right 는 수직 이동이 아니다.
+ )
+ viewModel.dispatch(rightCommand)
+ assertEquals(affinityFlippedCursor, viewModel.cursor.value)
+
+ // 슬롯은 여전히 (initialDocument, afterSecondDown[affinity=Upstream], 20_000L) 인데
+ // _cursor.value 는 affinityFlippedCursor[affinity=Downstream] — 값 불일치로 무효화되어
+ // 다음 Down 은 goalXInContent null 로 전달된다.
+ val afterThirdDown = affinityFlippedCursor.copy(charOffset = 13)
+ every {
+ editorEngine.execute(
+ initialDocument,
+ affinityFlippedCursor,
+ Selection.collapsed(affinityFlippedCursor),
+ match(carriesGoalX(null))
+ )
+ } returns EditorResult(
+ document = initialDocument,
+ cursor = afterThirdDown,
+ selection = Selection.collapsed(afterThirdDown),
+ outcome = ExecutionOutcome.Success,
+ goalXInContent = 30_000L
+ )
+ viewModel.dispatch(
+ EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
+ )
+ verify(exactly = 1) {
+ editorEngine.execute(
+ initialDocument,
+ affinityFlippedCursor,
+ Selection.collapsed(affinityFlippedCursor),
+ match(carriesGoalX(null))
+ )
+ }
+ assertEquals(afterThirdDown, viewModel.cursor.value)
  }
 
  /**
