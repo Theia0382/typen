@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 중 "주입 대상은 커서 이동 명령 하나" 1항 — [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome 중 "주입 대상은 커서 이동 명령 하나" 1항 — [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장) 로 부분 대체 · "수용된 이탈" 항의 "같은 offset 재탭" 조항 — [ADR-0111](/Docs/Decisions/ADR-0111-커서값동등확장의목표X슬롯흡수) 로 부분 대체 · 쌍 결합 무효화 구조와 나머지 이탈 사례는 유효) |
 | 결정일 | 2026-09-02 |
 | 이슈 | DOCUNOTE-261 |
 | 관련 모듈 | Text Editor, UI 조립 (Editor) |

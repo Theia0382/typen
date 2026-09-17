@@ -351,7 +351,7 @@ override fun queryCaretScreenPosition(
     document, cursor.paragraphId, cursor.charOffset, cursor.affinity)
 ```
 
-반환된 `CaretPosition.pageId` 는 그 호출 시점의 **표시 페이지**입니다 — cursor 자신에는 반영하지 않습니다 (2-tuple 계약, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)). 페이지 정체가 필요한 매 소비 시점마다 이 함수를 다시 호출해 재해석합니다 (§6.1).
+반환된 `CaretPosition.pageId` 는 그 호출 시점의 **표시 페이지**입니다 — cursor 자신에는 반영하지 않습니다 (페이지 정체 비보유 계약, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)). 페이지 정체가 필요한 매 소비 시점마다 이 함수를 다시 호출해 재해석합니다 (§6.1).
 
 ---
 
@@ -972,7 +972,7 @@ fun replaceOverlay(
 
 ### 6.1 Reflow 후 cursor 유지 (paragraphId 권위·표시 소비 시점 산출) [목표 설계]
 
-reflow 는 paragraph 인스턴스 자체를 이동시키지 않습니다 — paragraph 가 표시되는 Page (PermanentPage 직접 영역 또는 자식 EphemeralPage 의 viewport) 는 바뀔 수 있지만, `cursor.paragraphId` 는 그 이동과 무관하게 그대로 유효합니다 (2-tuple 계약, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)). **Editor 는 reflow 후 cursor 를 갱신하지 않습니다** — 페이지 정체가 필요한 소비자가 필요한 순간마다 아래 함수를 호출해 그 시점의 표시 페이지를 산출합니다.
+reflow 는 paragraph 인스턴스 자체를 이동시키지 않습니다 — paragraph 가 표시되는 Page (PermanentPage 직접 영역 또는 자식 EphemeralPage 의 viewport) 는 바뀔 수 있지만, `cursor.paragraphId` 는 그 이동과 무관하게 그대로 유효합니다 (페이지 정체 비보유 계약, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)). **Editor 는 reflow 후 cursor 를 갱신하지 않습니다** — 페이지 정체가 필요한 소비자가 필요한 순간마다 아래 함수를 호출해 그 시점의 표시 페이지를 산출합니다.
 
 ```
 fun queryDisplayPage(
@@ -1218,7 +1218,7 @@ fun insertNewPageAfter(
 fun splitPageAtCursor(
     document: Document, cursor: Cursor
 ): Pair<Document, Cursor>
-    //  0. 진입 재해석 — 커서는 페이지 정체를 보유하지 않으므로(2-tuple, ADR-0037)
+    //  0. 진입 재해석 — 커서는 페이지 정체를 보유하지 않으므로(ADR-0037)
     //   cursor.paragraphId(SSoT) 로부터 두 값을 각각 권위 산출한다.
     //     - anchor P  = paragraph 를 소유한 PermanentPage (소유권 권위)
     //     - splitOrigin = 그 caret 이 실제로 표시되는 페이지 (표시 권위)
@@ -1406,7 +1406,7 @@ fun mergeAdjacentPages(
 
 cursor 가 합치기 전 anchor PermanentPage 안이었다면 그대로 유지됩니다 (paragraphId 가 보존되며 anchor PermanentPage 안에서 paragraph 위치 변경 없음).
 
-cursor 가 합치기 전 merged PermanentPage 안이었다면, merged 의 paragraph 들이 anchor.flow.paragraphs 끝에 append 되므로 paragraphId 추적만으로 cursor 가 자동으로 합쳐진 anchor PermanentPage 안의 같은 paragraph / charOffset 으로 재배치됩니다 (§7.2 의 ParagraphId-based lookup). cursor 는 paragraphId 만으로 추적되므로 (2-tuple 계약) 별도 페이지 필드 갱신은 없습니다.
+cursor 가 합치기 전 merged PermanentPage 안이었다면, merged 의 paragraph 들이 anchor.flow.paragraphs 끝에 append 되므로 paragraphId 추적만으로 cursor 가 자동으로 합쳐진 anchor PermanentPage 안의 같은 paragraph / charOffset 으로 재배치됩니다 (§7.2 의 ParagraphId-based lookup). cursor 는 paragraphId 만으로 추적되므로 (페이지 정체 비보유 계약) 별도 페이지 필드 갱신은 없습니다.
 
 selection 이 활성 상태였다면 합치기 후 selection 은 해제됩니다 (selection 이 양쪽 페이지에 걸쳤다면 cross-PermanentPage selection 자체가 미지원이므로 사실상 현재 페이지 안에서만 가능했고, 합치기 후 단일 PermanentPage 안 selection 은 의미적으로 재구성하지 않고 해제하는 것이 안전).
 
@@ -2895,6 +2895,8 @@ data class CursorPolicy(
 | [ADR-0106](/Docs/Decisions/ADR-0106-wrap경계커서affinity축도입과소비시점정규화) | wrap 경계 커서 affinity 축 도입 — `Cursor` 3번째 필드와 소비 시점 정규화 | §3.1 의 `Cursor.affinity` 필드·`samePositionAs` 명명 술어, §4.1 의 줄 끝 입력 직후 커서 조립, §22 의 `affinity`·`upstream`/`downstream` 용어, §23.4·§23.5 의 caret 생산·상한 규칙, §24.1 의 `SelectWordAt` 승계 규칙의 결정 근거 — 커서에서 페이지 정체를 소거한다는 [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)의 골격은 그대로 두고 "`Cursor` 는 2-tuple 이다" 라는 형상 서술만 대체한다 |
 | [ADR-0107](/Docs/Decisions/ADR-0107-affinity정의역의페이지fit경계포함) | affinity 정의역의 페이지 fit 경계 포함 — 앞 페이지 마지막 가시 줄의 끝 | §24.1 이 승계하는 `TextHitResult.affinity` 가 wrap 경계뿐 아니라 페이지 fit 경계(부모 PermanentPage ↔ 자식 EphemeralPage, 자식 ↔ 자식 이음매)에도 같은 규칙으로 적용되는 근거 — 표시 페이지 산출 자체가 이 축의 소비자가 된다는 계약 확장이며, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 4항의 "경계 offset 은 자식 밴드로 수렴" 결과 조항을 대체한다 |
 | [ADR-0108](/Docs/Decisions/ADR-0108-시각라인caret상한의endCharOffset승격) | 시각 라인 caret 상한의 `endCharOffset` 승격 — 한 글자 깎기 폐기와 새 불변식 | §23.4 `I-EE8`(구 `I-EE2` 폐기)·§23.5 `LineEnd` 해상의 결정 근거 — 비말단 라인의 caret 상한을 `endCharOffset - 1` 로 깎던 플랫폼 패리티 clamp 를 폐기하고 `endCharOffset` 그대로 승격한다. Shift+End 선택 끝점이 한 글자 넓어지는 귀결을 동반한다 |
+| [ADR-0110](/Docs/Decisions/ADR-0110-파괴적명령대상의표시페이지산출이affinity를따름) | 파괴적 명령 대상의 표시 페이지 산출이 affinity 를 따름 — 보이는 장이 곧 대상 장 | §5.2 의 `AddOverlay.Target` caret 표시 페이지 해상과 §8.7.1 의 페이지 삭제 대상 해상이 커서의 `affinity` 를 질의에 전달하는 근거 — [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 의 "대상은 커서의 표시 장 그대로" 규칙을 페이지 경계까지 지킨다(규칙 대체 아님). 선택이 있을 때의 기점은 Downstream 으로 정규화한다 |
+| [ADR-0111](/Docs/Decisions/ADR-0111-커서값동등확장의목표X슬롯흡수) | 커서 값 동등 확장의 목표 X 슬롯 흡수 — 시각 자리가 바뀌면 열을 재캡처한다 | §23.2 `I-EE3` 의 "`Cursor` 값 동등의 범위" 문면과 그 수용된 이탈 한정의 결정 근거 — [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) 의 "같은 offset 재탭" 이탈 조항을 부분 대체하고 쌍 결합 무효화 구조는 유지한다 |
 
 ---
 
