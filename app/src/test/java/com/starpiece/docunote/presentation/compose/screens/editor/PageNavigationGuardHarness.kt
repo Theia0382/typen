@@ -12,8 +12,11 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -563,6 +566,21 @@ internal object PageNavigationGuardHarness {
             ).that(mainArea).isNotEqualTo(runnerUpArea)
         }
         return composeTestRule.onNode(SemanticsMatcher("메인 콘텐츠 root(id=${mainRoot.id})") { it.id == mainRoot.id })
+    }
+
+    /**
+     * IME 세션을 페이지 안 실 tap 으로 활성화한다(PP-6 좌표 — 페이지 사각형 좌변
+     * [contentAnchorRootX] + [PAGE_WIDTH_PX]/2, [contentAnchorRootY] + 100). [hostEditor] 직후
+     * 진입 세션이 비활성(DOCUNOTE-254 D1~D6)이 되면서, 세션 활성을 전제하던 기존 실호스팅
+     * 가드(`TextContextMenuEndToEndGuardTest` S12/S14·`CaretViewportTransitionRemountGuardTest`·
+     * `CaretFollowScrollGuardTest`)가 필요로 하는 공용 프렐류드다 — 프렐류드 tap 이 커서를
+     * 옮기므로, 각 사전조건(dispatch) 은 이 호출 **뒤**에 둔다.
+     */
+    fun activateImeSessionByPageTap(composeTestRule: ComposeContentTestRule) {
+        val touchX = contentAnchorRootX(composeTestRule) + PAGE_WIDTH_PX / 2f
+        val touchY = contentAnchorRootY(composeTestRule) + 100f
+        composeTestRule.onRoot().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.waitForIdle()
     }
 
     /**
