@@ -46,6 +46,18 @@ class ParagraphLineLayoutLineBoundsTest {
     }
 
     @Test
+    fun `lineEndCaretOffset returns 4-8-11 for 4-4-3 split, unclamped and coexisting with caretOffsetAtLineEnd`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
+        val layout = segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 4, 3))
+
+        // 신 메서드는 endCharOffset 그대로라 구 caretOffsetAtLineEnd(3/7/11, 위 테스트)와 값이
+        // 다르다 — 같은 픽스처에서 두 메서드가 공존하며 각자의 계약을 지킨다.
+        assertThat(layout.lineEndCaretOffset(0)).isEqualTo(4)
+        assertThat(layout.lineEndCaretOffset(1)).isEqualTo(8)
+        assertThat(layout.lineEndCaretOffset(2)).isEqualTo(11)
+    }
+
+    @Test
     fun `4-4-3 split satisfies endCharOffset-equals-cumulative-segment-chars premise`() {
         val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
         val layout = segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 4, 3))

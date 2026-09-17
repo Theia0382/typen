@@ -169,6 +169,83 @@ data class ParagraphLineLayout(
     }
 
     /**
+     * lineIndex 줄의 segment 문자 수 — `endCharOffset - lineStartCharOffset(lineIndex)`.
+     *
+     * [LineInfo.endCharOffset] 이 그 줄까지 segment 문자수 누적과 같다는 전제([LineInfo] 클래스
+     * KDoc "산출 정책")에서, 이 값은 그 줄 자체의 segment 문자수와 같다.
+     *
+     * @param lineIndex 줄 인덱스 (0-based)
+     * @return 그 줄의 segment 문자 수 (0 이면 빈 줄)
+     */
+    private fun lineCharCount(lineIndex: Int): Int =
+        lines[lineIndex].endCharOffset - lineStartCharOffset(lineIndex)
+
+    /**
+     * offset 이 비말단·비공 줄의 [LineInfo.endCharOffset] 인지를 판정하는 정규화 술어 — wrap 경계
+     * upstream affinity 정의의 단일 정의처.
+     *
+     * [findLineIndexForOffset] 이 그 offset 을 사상하는 줄(Downstream, `d`)의 **앞** 줄부터
+     * 거슬러 올라가며, 0자 줄(다음 문자를 하나도 담지 않아 그 자체로는 wrap 경계가 아닌 줄)을
+     * 건너뛴다. 거슬러 올라간 줄이 존재하고 그 줄의 `endCharOffset` 이 정확히 이 offset 과
+     * 같으면 그 줄 인덱스를, 아니면(offset 이 말단이거나 줄 내부이거나 문단 첫 offset 이거나)
+     * `null` 을 낸다.
+     *
+     * @param offset paragraph 안 0-based char offset
+     * @return upstream 으로 그려질 수 있는 비말단·비공 줄의 인덱스, 없으면 `null`
+     */
+    fun upstreamLineIndexOrNull(offset: Int): Int? {
+        val downstreamIndex = findLineIndexForOffset(offset)
+        var candidate = downstreamIndex - 1
+        while (candidate >= 0 && lineCharCount(candidate) == 0) {
+            candidate--
+        }
+        return if (candidate >= 0 && lines[candidate].endCharOffset == offset) candidate else null
+    }
+
+    /**
+     * offset 을 [affinity] 축에 따라 시각 라인 인덱스로 사상한다 — wrap 경계 char→line 사상의
+     * 프로덕션 진입점.
+     *
+     * [CursorAffinity.Upstream] 이고 [upstreamLineIndexOrNull] 이 값을 내면 그 줄, 아니면(무효한
+     * upstream 요청 포함) [findLineIndexForOffset] 의 Downstream 원시 사상으로 접힌다.
+     *
+     * @param offset paragraph 안 0-based char offset
+     * @param affinity 그 offset 을 그릴 축
+     * @return offset 이 놓인 시각 라인 인덱스 (0-based)
+     */
+    fun resolveLineIndex(offset: Int, affinity: CursorAffinity): Int =
+        if (affinity == CursorAffinity.Upstream) {
+            upstreamLineIndexOrNull(offset) ?: findLineIndexForOffset(offset)
+        } else {
+            findLineIndexForOffset(offset)
+        }
+
+    /**
+     * lineIndex·offset 쌍에서 [CursorAffinity] 1비트를 압축한다 — 생산 시점 압축 규칙의 단일
+     * 정의.
+     *
+     * `lineIndex` 가 그 offset 의 [upstreamLineIndexOrNull] 과 같으면 [CursorAffinity.Upstream],
+     * 아니면 [CursorAffinity.Downstream].
+     *
+     * @param lineIndex 그 offset 이 실제로 그려진 시각 라인 인덱스
+     * @param offset paragraph 안 0-based char offset
+     * @return 그 (lineIndex, offset) 쌍이 표현하는 affinity
+     */
+    fun affinityForLine(lineIndex: Int, offset: Int): CursorAffinity =
+        if (upstreamLineIndexOrNull(offset) == lineIndex) CursorAffinity.Upstream else CursorAffinity.Downstream
+
+    /**
+     * lineIndex 줄 위에 그려지는 마지막 caret offset — `lines[lineIndex].endCharOffset` 그대로.
+     *
+     * 말단·비말단을 가리지 않는다 — 비말단 줄의 그 자리는 [CursorAffinity.Upstream] 커서로
+     * 표현되므로 값 자체에 clamp 가 필요 없다.
+     *
+     * @param lineIndex 줄 인덱스 (0-based)
+     * @return 그 줄의 `endCharOffset`
+     */
+    fun lineEndCaretOffset(lineIndex: Int): Int = lines[lineIndex].endCharOffset
+
+    /**
      * 특정 줄의 시작 Y 오프셋 (EMU, Paragraph 상단 기준)
      *
      * 0번째 줄부터 lineIndex-1번째 줄까지의 lineHeight를 합산한다.
