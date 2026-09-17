@@ -1521,7 +1521,7 @@ private fun isTapOutsidePageRect(
  * @param pointerType 호출부의 `PointerInputChange.type`. debug 로그에만 소비된다.
  * @param onDispatched [EditorCommand.SelectWordAt] dispatch 직후 호출되는 callback. hit miss
  *   (`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지 않는다) 또는 페이지 사각형 밖
- *   (editor Spec §9.5 — [isTapOutsidePageRect] true) 시에는 dispatch 자체가 없으므로 호출되지 않는다.
+ *   (editor Spec §18.8 — [isTapOutsidePageRect] true) 시에는 dispatch 자체가 없으므로 호출되지 않는다.
  */
 internal fun dispatchSelectWordAtContentPixel(
     documentProvider: () -> Document,
@@ -1559,7 +1559,7 @@ internal fun dispatchSelectWordAtContentPixel(
         return
     }
 
-    // 페이지 사각형 밖 long-press 는 무시한다(editor Spec §9.5, ADR-0105) — 같은 회색 지점에서 tap 은 세션을
+    // 페이지 사각형 밖 long-press 는 무시한다(editor Spec §18.8, ADR-0105) — 같은 회색 지점에서 tap 은 세션을
     // 종료하는데 long-press 가 단어 선택을 dispatch 해 세션을 활성화하면 가시 모순이 된다.
     // 세션·선택 모두 무변경(collapse 도 호출하지 않는다 — long-press 는 종료 의도의 표현이 아니다).
     if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, contentX, contentY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {

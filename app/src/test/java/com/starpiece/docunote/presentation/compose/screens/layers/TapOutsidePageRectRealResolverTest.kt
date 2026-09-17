@@ -16,8 +16,9 @@ import io.mockk.verify
 import org.junit.Test
 
 /**
- * [dispatchTapAtContentPixel] / [dispatchSelectWordAtContentPixel] 의 페이지 사각형 밖(editor Spec
- * §18.8·§24.5 — 문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) 판정을 실 [ViewportManagerImpl] 좌표 변환으로
+ * [dispatchTapAtContentPixel] / [dispatchSelectWordAtContentPixel] 의 페이지 사각형 밖
+ * (editor Spec §18.8·§24.5 — 문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) 판정을 실
+ * [ViewportManagerImpl] 좌표 변환으로
  * 검증한다([TapOutsidePageCollapseGuardTest]/[SelectWordAtDispatchTest] 는 resolver 를 stub 해
  * 판정 함수 자체를 단위 검증하는 반면, 이 클래스는 `contentPixelToPageLocalEMU` +
  * `contentPixelToOwnerPageLocalEMU` 두 실 변환의 합성이 fixture 기하에서 실제로 정합하는지
