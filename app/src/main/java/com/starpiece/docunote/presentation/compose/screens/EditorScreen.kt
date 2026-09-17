@@ -2674,6 +2674,22 @@ internal fun resolveCtrlShortcut(
     }
 }
 
+// ====================================================================================
+// helper — 비활성 IME 세션 키 처분 판정 (조상 Box.onPreviewKeyEvent 선행 블록 SSoT)
+// ====================================================================================
+
+/** 비활성 세션에서 도달한 KeyDown 의 처분 — 키 표를 갖지 않고 라우팅 결과만 분류한다(editor Spec §18.8). */
+internal enum class InactiveSessionKeyDisposition { Delegate, Swallow, Untouched }
+
+/**
+ * [ctrl] 은 Ctrl 눌림일 때 [resolveCtrlShortcut] 결과, [bare] 는 그 밖일 때 [resolveBareKeyRoute] 결과 —
+ * 호출부가 정확히 하나만 non-null 로 넘긴다. 둘 다 null 이면 [InactiveSessionKeyDisposition.Untouched].
+ */
+internal fun resolveInactiveSessionKeyDisposition(
+    ctrl: CtrlShortcutAction?,
+    bare: BareKeyRoute?,
+): InactiveSessionKeyDisposition = InactiveSessionKeyDisposition.Untouched
+
 //   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
 //   (public) 에 있으며, [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
 //   를 현행 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.
