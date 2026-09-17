@@ -29,7 +29,7 @@ enum class VerticalDirection { Up, Down }
  * @property paragraphId 조회 대상 paragraph 식별자
  * @property lineIndex [ParagraphLineLayout.lines] 안 0-based 라인 인덱스 ([ParagraphLineLayout.findLineIndexForOffset] 결과)
  * @property lineStartCharOffset 이 라인의 시작 offset ([ParagraphLineLayout.lineStartCharOffset] 결과)
- * @property lineEndCaretOffset 이 라인 위에 그려지는 마지막 caret offset ([ParagraphLineLayout.caretOffsetAtLineEnd] 결과)
+ * @property lineEndCaretOffset 이 라인 위에 그려지는 마지막 caret offset ([ParagraphLineLayout.lineEndCaretOffset] 결과)
  * @property xInContent 입력 charOffset 의 caret X — contentArea-local EMU
  * @property lineEndAffinity [lineEndCaretOffset] 의 시각 축 — 이 라인이 비말단이면
  *   [CursorAffinity.Upstream], 말단이면 [CursorAffinity.Downstream]. End 명령이 (offset, affinity)

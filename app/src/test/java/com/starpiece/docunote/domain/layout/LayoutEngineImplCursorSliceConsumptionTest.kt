@@ -161,6 +161,75 @@ class LayoutEngineImplCursorSliceConsumptionTest {
         // 자식의 flowRange 시작 line(line2, [4,6))이 곧 자식 slice 의 첫 가시 line — contentArea.top
         // 정렬 계약(AC2) 의 정직한 리터럴.
         assertThat(atBoundary.rect.top).isEqualTo(0L)
+
+        // G5(D4=B) 확장 — 같은 경계 offset 4 를 Upstream 으로 물으면 정규화가 부모 자신의
+        // line 격자에서 upstreamLineIndexOrNull(4) == line1(비말단, endCharOffset 4) 을 찾아
+        // effectiveAffinity 가 Upstream 으로 성립하고, 부모 fit 술어가 inclusiveEnd 로 그
+        // 경계를 포함해(D4=B) 여전히 **부모**로 귀속된다 — Downstream 의 "자식" 답과 갈린다.
+        val atBoundaryUpstream = engine.resolveCaretPosition(document, paragraph.id, charOffset = 4, affinity = CursorAffinity.Upstream)
+        assertThat(atBoundaryUpstream).isNotNull()
+        assertThat(atBoundaryUpstream!!.pageId).isEqualTo(parentPermanent.id)
+        // line1(offset [2,4))의 caret X — 2 chars * 1,000 EMU/char.
+        assertThat(atBoundaryUpstream.rect.left).isEqualTo(2_000L)
+        assertThat(atBoundaryUpstream.rect.top).isEqualTo(50_000L)
+    }
+
+    // =============================================================
+    // G6(D10=A) — 자식 EphemeralPage ↔ 자식 EphemeralPage 이음매도 affinity 정의역
+    // =============================================================
+
+    /**
+     * "AAAABBBBCCCCDDDD"(16자, 4 줄 × 4자) — 부모는 line0 만 fit(height 50,000), 자식₁
+     * (middleChild)이 line1+line2(char [4,12)), 자식₂(lastChild)가 line3(char [12,16))을
+     * 각각 담당한다. 이음매 offset 12 는 middleChild 의 **마지막 가시 줄**(line2)의 끝이자
+     * lastChild 의 시작이다 — D10=A 로 자식↔자식 경계도 정의역에 포함되므로, Upstream 은
+     * 앞 자식(middleChild)의 그 줄 끝에 귀속된다(첫 매칭 자식이 이긴다, D10=A 근거).
+     */
+    @Test
+    fun `resolveCaretPosition attributes the child-to-child seam to the preceding child under Upstream (D10=A)`() {
+        val paragraph = paragraphWith("AAAABBBBCCCCDDDD")
+        val breaker = RegistryLineBreaker()
+        breaker.register(paragraph, segmentedLineLayout(paragraph, List(4) { 50_000L }, charSplits = listOf(4, 4, 4, 4)))
+        val engine = newEngine(breaker)
+        val middleChildId = PageId.generate()
+        val lastChildId = PageId.generate()
+        val parentPermanent = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings(heightEmu = 50_000L),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)),
+            ephemeralPageIds = listOf(middleChildId, lastChildId)
+        )
+        val middleChild = EphemeralPage(
+            id = middleChildId,
+            pageSettings = pageSettings(heightEmu = 50_000L),
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 4, endParaIndex = 0, endCharInPara = 12)
+        )
+        val lastChild = EphemeralPage(
+            id = lastChildId,
+            pageSettings = pageSettings(heightEmu = 50_000L),
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 12, endParaIndex = 0, endCharInPara = 16)
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parentPermanent, middleChild, lastChild),
+            metadata = null
+        )
+
+        val seamDownstream = engine.resolveCaretPosition(document, paragraph.id, charOffset = 12, affinity = CursorAffinity.Downstream)
+        assertThat(seamDownstream).isNotNull()
+        assertThat(seamDownstream!!.pageId).isEqualTo(lastChildId)
+        // 현행(자식₂ 첫머리) — line3 의 top 은 lastChild 자신의 viewport 시작이라 0.
+        assertThat(seamDownstream.rect.top).isEqualTo(0L)
+
+        val seamUpstream = engine.resolveCaretPosition(document, paragraph.id, charOffset = 12, affinity = CursorAffinity.Upstream)
+        assertThat(seamUpstream).isNotNull()
+        assertThat(seamUpstream!!.pageId).isEqualTo(middleChildId)
+        // middleChild 안 line2(자신의 viewport 두 번째 줄)의 top — line1 높이(50,000) 그대로.
+        assertThat(seamUpstream.rect.top).isEqualTo(50_000L)
+        assertThat(seamUpstream.rect.left).isEqualTo(4_000L)
     }
 
     // =============================================================

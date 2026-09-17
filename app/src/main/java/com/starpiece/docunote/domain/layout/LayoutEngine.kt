@@ -169,8 +169,9 @@ interface LayoutEngine {
      * (paragraphId, charOffset) 이 놓인 시각 라인 (wrap 라인) 의 사실 — 시작 offset · 그 라인 위 마지막 caret offset ·
      * contentArea-local caret X ([xInContent][VisualLineBounds.xInContent] 좌표계 성립 전제는
      * [VisualLineBounds] 참조). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위). 경계 offset (비말단
-     * 라인의 endCharOffset) 은 [ParagraphLineLayout.findLineIndexForOffset] 과 같이 다음 라인에
-     * 귀속된다.
+     * 라인의 endCharOffset) 의 귀속은 [affinity] 가 정한다 — [CursorAffinity.Downstream] 이면
+     * [ParagraphLineLayout.findLineIndexForOffset] 과 같이 다음 라인, [CursorAffinity.Upstream]
+     * 이고 그 경계가 유효하면 그 앞 라인([ParagraphLineLayout.upstreamLineIndexOrNull]).
      *
      * @param document 입력 Document (paragraphId 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
@@ -197,9 +198,11 @@ interface LayoutEngine {
      *
      * goalXInContent 는 contentArea-local EMU 이며 페이지가 바뀌어도 그대로 적용된다 (좌표계 성립
      * 전제는 [VisualLineBounds] 참조). 산출
-     * charOffset 은 `[lineStartCharOffset, caretOffsetAtLineEnd]` 안이다 — goalXInContent 가 대상
-     * 라인 width 이상이면 `caretOffsetAtLineEnd`(비말단 라인은 `endCharOffset - 1`), 아니면
-     * [hitTestText] 와 같은 X→offset 산식 (floor). 산출 offset 이 후보 라인의 표시 페이지로
+     * charOffset 은 `[lineStartCharOffset, lineEndCaretOffset]` 안이다 — goalXInContent 가 대상
+     * 라인 width 이상이면 `lineEndCaretOffset`(말단·비말단을 가리지 않는 그 라인의
+     * `endCharOffset` 그대로 — I-EE8), 아니면 [hitTestText] 와 같은 X→offset 산식 (floor). 착지
+     * 커서의 [CursorAffinity] 는 그 (line, offset) 쌍을 [ParagraphLineLayout.affinityForLine] 으로
+     * 재압축한 값이다. 산출 offset 이 후보 라인의 표시 페이지로
      * 귀속되지 않으면([resolveCaretPosition] 의 문단 위치 해상이 다른 표시 페이지를 고르는 교차
      * 세대 이음매 형상) 같은 라인 안에서 그 페이지의 raw 귀속 구간과의 교집합 중 가장 가까운
      * offset 으로 보정한다 — 착지 라인은 바뀌지 않고 X 만 이동하며, goal X 는 입력값 그대로

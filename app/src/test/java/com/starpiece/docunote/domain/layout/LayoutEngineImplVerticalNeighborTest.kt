@@ -3,6 +3,8 @@ package com.starpiece.docunote.domain.layout
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
@@ -79,8 +81,13 @@ class LayoutEngineImplVerticalNeighborTest {
 
     // ==================== ⓑ D5 wrap 경계 상한 — 비말단 clamp vs 말단 exact ====================
 
+    /**
+     * D6=A(I-EE8) — 비말단 line 의 상한은 `endCharOffset` 그대로(clamp 없음)라 line 1(5 chars,
+     * `endCharOffset` 8+... 실제로는 12+5=17)에 정확히 닿는다. 그 자리는 line 1 의 wrap 경계
+     * 끝이라 압축된 [CursorAffinity] 는 [CursorAffinity.Upstream] 이다(§3.5 압축 규칙).
+     */
     @Test
-    fun `b - goal exceeding a non-terminal line width clamps to caretOffsetAtLineEnd (endCharOffset minus 1)`() {
+    fun `b - goal exceeding a non-terminal line width lands on lineEndCaretOffset with Upstream affinity`() {
         val breaker = RegistryLineBreaker()
         val para = LayoutEngineV2Fixtures.paragraph(text = charText(29))
         breaker.register(para, segmentedLineLayout(para, List(3) { 50_000L }, charSplits = listOf(12, 5, 12)))
@@ -91,7 +98,43 @@ class LayoutEngineImplVerticalNeighborTest {
         val neighbor = engine.resolveVerticalNeighbor(document, para.id, 0, CursorAffinity.Downstream, VerticalDirection.Down, 10_000L)!!
 
         assertThat(neighbor.lineIndex).isEqualTo(1)
-        assertThat(neighbor.charOffset).isEqualTo(16)
+        assertThat(neighbor.charOffset).isEqualTo(17)
+        assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Upstream)
+    }
+
+    /**
+     * G7 신설 — 부모 fit 경계(G5 픽스처 "AAAABBBB" 4×2, 부모 2줄 fit, `lastFit = 4`)에서 Up
+     * 착지가 그 경계에 정확히 닿으면 압축된 [CursorAffinity] 가 [CursorAffinity.Upstream] 이다
+     * (D4=B — wrap 경계와 페이지 fit 경계가 같은 압축 규칙을 공유한다). 자식 EphemeralPage 의
+     * line 0(char [4,6))에서 Up 하면 부모의 마지막 가시 line(line 1, `endCharOffset = 4`)으로
+     * 착지한다.
+     */
+    @Test
+    fun `g2 - Up landing exactly on the parent fit boundary compresses to Upstream affinity`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "AAAABBBB")
+        val breaker = RegistryLineBreaker()
+        breaker.register(paragraph, segmentedLineLayout(paragraph, listOf(50_000L, 50_000L, 50_000L, 50_000L)))
+        val engine = newEngine(breaker)
+        val ephemeralId = PageId.generate()
+        val parentPermanent = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 1_000_000L, heightEmu = 100_000L),
+            paragraphs = listOf(paragraph),
+            ephemeralPageIds = listOf(ephemeralId)
+        )
+        val ephemeralPage = LayoutEngineV2Fixtures.ephemeralPage(
+            id = ephemeralId,
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 1_000_000L, heightEmu = 100_000L),
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 4, endParaIndex = 0, endCharInPara = 8)
+        )
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(parentPermanent, ephemeralPage))
+
+        // 자식의 첫 가시 line(line 2, offset 4)에서 Up — 같은 entry 안 위 line 이 없어 부모의
+        // 마지막 가시 line(line 1)으로 전진한다. goalX 는 line 1 width(2,000) 이상으로 둬 상한
+        // (lineEndCaretOffset(1) = 4)에 정확히 닿게 한다.
+        val neighbor = engine.resolveVerticalNeighbor(document, paragraph.id, 4, CursorAffinity.Downstream, VerticalDirection.Up, 10_000L)!!
+
+        assertThat(neighbor.charOffset).isEqualTo(4)
+        assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Upstream)
     }
 
     @Test
@@ -344,6 +387,9 @@ class LayoutEngineImplVerticalNeighborTest {
             assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
             assertThat(neighbor.lineIndex).isEqualTo(0)
             assertThat(neighbor.charOffset).isEqualTo(7)
+            // 단일 9자 line(B 격자) 안 내부 offset 이라 upstream 경계가 아니다 — 재확인이 이
+            // 값을 다시 압축해도 Downstream 그대로임을 pin(§2.4.5 개정 원장).
+            assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Downstream)
             val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity)!!
             assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
             assertThat(caret.rect.top).isEqualTo(0L)
@@ -380,6 +426,9 @@ class LayoutEngineImplVerticalNeighborTest {
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
         assertThat(neighbor.lineIndex).isEqualTo(1)
         assertThat(neighbor.charOffset).isEqualTo(7)
+        // B 격자 line 1 은 `[5,4]` 분할의 line 1([5,9), 4 chars) 안 내부 offset(lineStart 5) —
+        // upstream 경계가 아니다(§2.4.5 개정 원장).
+        assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Downstream)
         val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity)!!
         assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
         assertThat(caret.rect.top).isEqualTo(0L)
@@ -387,8 +436,8 @@ class LayoutEngineImplVerticalNeighborTest {
 
     /**
      * 말단 line 이 1자([8,1]) — 역매핑 c=3 은 middleChild 로 귀속돼 불일치하고, 보정 교집합은
-     * line 0 이 비말단이라 `caretOffsetAtLineEnd = 8-1 = 7` 로 clamp 돼 `[0,7] ∩ [7,MAX) = [7,7]`
-     * 한 점으로 좁혀진다 — Option A(2 칸 점프) 없이 정확히 7 로 보정된다.
+     * line 0 이 비말단이라 `lineEndCaretOffset = 8`(I-EE8, clamp 없음) 이라 `[0,8] ∩ [7,MAX) =
+     * [7,8]` 로 좁혀진다 — Option A(2 칸 점프) 없이 정확히 7 로 보정된다.
      */
     @Test
     fun `AC7c - a 1-char terminal line boundary corrects without a 2-slot jump`() {
@@ -403,6 +452,9 @@ class LayoutEngineImplVerticalNeighborTest {
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
         assertThat(neighbor.lineIndex).isEqualTo(0)
         assertThat(neighbor.charOffset).isEqualTo(7)
+        // 재확인 대상 7 은 line 0([8,1] 분할, endCharOffset 8) 내부 offset — upstream 경계(8)가
+        // 아니다(§2.4.5 개정 원장).
+        assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Downstream)
         val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity)!!
         assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
     }
@@ -430,6 +482,8 @@ class LayoutEngineImplVerticalNeighborTest {
             assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
             assertThat(neighbor.lineIndex).isEqualTo(0)
             assertThat(neighbor.charOffset).isEqualTo(7)
+            // 단일 9자 line 안 내부 offset — upstream 경계가 아니다(§2.4.5 개정 원장).
+            assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Downstream)
             val caret = fixture.engineB.resolveCaretPosition(fixture.document, neighbor.paragraphId, neighbor.charOffset, neighbor.affinity)!!
             assertThat(caret.pageId).isEqualTo(fixture.lastChild.id)
             assertThat(caret.rect.top).isEqualTo(0L)
@@ -439,7 +493,7 @@ class LayoutEngineImplVerticalNeighborTest {
     /**
      * (방어 분기, R1) 비말단 0 자 줄에서 보정 교집합이 공집합이 되는 경로 — B 의 p2 격자를
      * `[7,0,2]`(line 1 이 char 7 에서 시작·종료하는 비말단 0 자 줄)로 등록하면, middleChild 관점
-     * p2 line 1 의 `[lineStartCharOffset, caretOffsetAtLineEnd] = [7,7]` 이 middleChild 의 raw
+     * p2 line 1 의 `[lineStartCharOffset, lineEndCaretOffset] = [7,7]` 이 middleChild 의 raw
      * 구간 `[0,7)`(`last = 6`)과 겹치지 않는다 — `lo(7) > hi(6)`. 이 경로는 예외를 던지지 않고
      * 역매핑값을 그대로 반환한다(보정 미개입) — 그 값을 소비 시점에 재질의하면 여전히 fail-loud
      * 할 수 있음이 현행 거동으로 남는다(D8=B 의 범위 밖, layout-engine spec §10.1).
@@ -457,6 +511,9 @@ class LayoutEngineImplVerticalNeighborTest {
         assertThat(neighbor.paragraphId).isEqualTo(fixture.p2.id)
         assertThat(neighbor.lineIndex).isEqualTo(1)
         assertThat(neighbor.charOffset).isEqualTo(7)
+        // line 1 은 0자 줄(endCharOffset == lineStart == 7) — upstreamLineIndexOrNull(7) 이 그
+        // 0자 줄을 건너뛰어 후보 라인이 1 이 아니게 되므로(P9), 이 압축은 Downstream 이다.
+        assertThat(neighbor.affinity).isEqualTo(CursorAffinity.Downstream)
     }
 
     // ==================== ⓘ 문단 미발견 — fail-loud (P22, null 이 아니다) ====================

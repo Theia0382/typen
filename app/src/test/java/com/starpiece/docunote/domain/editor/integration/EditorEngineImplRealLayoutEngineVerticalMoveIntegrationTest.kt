@@ -460,7 +460,8 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
             EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineEnd, MoveGranularity.Line))
         )
         assertThat(lineEnd.outcome).isEqualTo(ExecutionOutcome.Success)
-        assertThat(lineEnd.cursor.charOffset).isEqualTo(7)
+        // I-EE8 — clamp 없이 line 1 의 endCharOffset(8) 그대로(구 7).
+        assertThat(lineEnd.cursor.charOffset).isEqualTo(8)
 
         val lineEndTerminal = engine.execute(
             document, Cursor(para.id, 9), Selection.collapsed(Cursor(para.id, 9)),

@@ -165,11 +165,12 @@ class EditorEngineImplKeyMoveObservabilityTest {
         val endEngine = EditorEngineImpl(layoutEngine = layoutEngine, logger = endLogger)
         val lineEnd = endEngine.execute(document, cursor, Selection.collapsed(cursor), moveCursor(MoveDirection.LineEnd))
         assertThat(lineEnd.outcome).isEqualTo(ExecutionOutcome.Success)
-        assertThat(lineEnd.cursor.charOffset).isEqualTo(7)
+        // I-EE8 — clamp 없이 line 1 의 endCharOffset(8) 그대로(구 7).
+        assertThat(lineEnd.cursor.charOffset).isEqualTo(8)
         assertThat(endLogger.debugs).hasSize(1)
         assertThat(endLogger.debugs.single().message).isEqualTo(
             "LineMove dir=LineEnd from=(p=${para.id.raw.take(8)},off=5) " +
-                "to=(p=${para.id.raw.take(8)},off=7) line=1 engine=${identityHex(layoutEngine)}"
+                "to=(p=${para.id.raw.take(8)},off=8) line=1 engine=${identityHex(layoutEngine)}"
         )
     }
 

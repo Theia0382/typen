@@ -25,10 +25,14 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.MockVaryingLineWidthBreaker
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -1149,5 +1153,85 @@ class LayoutEngineImplHitTestTest {
         assertThat(result).isNotNull()
         assertThat(result!!.paragraphIndex).isEqualTo(0)
         assertThat(result.lineIndex).isEqualTo(0)
+    }
+
+    // =============================================================
+    // G14 — hitTestText 생산 규칙: X 초과 arm 만 Upstream 을 싣는다 (AC2·AC5, P3)
+    // =============================================================
+
+    /**
+     * 실 [hitTestInLineLayout] 의 X 초과 arm(`locateXInLine` fallthrough — 마지막 segment 의
+     * 끝으로 clamp)이 낸 offset 만 그 라인의 upstream 경계와 일치해 [CursorAffinity.Upstream]
+     * 을 싣는다는 생산 규칙 자체를 겨눈다 — stub 이 주입한 값을 그대로 읽는 전파 가드(G9)와
+     * 역할이 분리된다(§2.11.2).
+     *
+     * 4/4/3 분할("ABCDEFGHIJK" 11자), `MockTextMeasurement`(1자 = 1,000 EMU), margins 0 →
+     * line 0 폭 4,000 EMU. line 0 오른쪽 여백(x = 6,000 > 4,000)을 탭하면 charOffset == 4(현행
+     * 커밋 거동, 비말단 line 0 의 `endCharOffset`) **그리고** affinity == Upstream(신설,
+     * `affinityForLine(0, 4) == Upstream`).
+     */
+    @Test
+    fun `hitTestText X-exceeding a non-terminal line's width compresses to Upstream affinity`() {
+        val breaker = RegistryLineBreaker()
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
+        breaker.register(paragraph, segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
+        val page = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 400_000L, heightEmu = 200_000L),
+            paragraphs = listOf(paragraph)
+        )
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+
+        // ⑴ 행동 — line 0(폭 4,000) 오른쪽 여백을 탭.
+        val exceedingLine0 = engine.hitTestText(document, page.id, PointEMU(x = 6_000L, y = 25_000L))
+        assertThat(exceedingLine0).isNotNull()
+        assertThat(exceedingLine0!!.charOffset).isEqualTo(4)
+        assertThat(exceedingLine0.affinity).isEqualTo(CursorAffinity.Upstream)
+
+        // ⑵ 대조 — line 0 내부(x = 1,500)는 upstream 경계가 아니다.
+        val insideLine0 = engine.hitTestText(document, page.id, PointEMU(x = 1_500L, y = 25_000L))
+        assertThat(insideLine0).isNotNull()
+        assertThat(insideLine0!!.charOffset).isEqualTo(1)
+        assertThat(insideLine0.affinity).isEqualTo(CursorAffinity.Downstream)
+
+        // ⑶ 대조 — 말단 line 2 여백(x = 6,000 > 3,000)은 정규화가 기각한다(offset 11 은 문단
+        // 끝 — 다음 줄이 없다).
+        val exceedingTerminalLine2 = engine.hitTestText(document, page.id, PointEMU(x = 6_000L, y = 125_000L))
+        assertThat(exceedingTerminalLine2).isNotNull()
+        assertThat(exceedingTerminalLine2!!.charOffset).isEqualTo(11)
+        assertThat(exceedingTerminalLine2.affinity).isEqualTo(CursorAffinity.Downstream)
+    }
+
+    /**
+     * AC5 leg — 페이지 fit 경계도 같은 X 초과 arm 생산 규칙을 공유한다(D4=B, wrap 경계와 페이지
+     * fit 경계가 같은 offset 클래스). "AAAABBBB"(4 줄 × 2자)를 2줄만 fit 하는 페이지에 놓으면
+     * `lastFitCharInPara = 4` — 부모의 마지막 가시 줄(line 1)의 오른쪽 여백(x = 6,000 > 2,000)을
+     * 탭하면 charOffset == 4(fit 경계) 이고 affinity == Upstream 이다.
+     */
+    @Test
+    fun `hitTestText X-exceeding the parent's last fit line at a page fit boundary also compresses to Upstream`() {
+        val breaker = RegistryLineBreaker()
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "AAAABBBB")
+        breaker.register(paragraph, segmentedLineLayout(paragraph, listOf(50_000L, 50_000L, 50_000L, 50_000L)))
+        val page = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 10_000L, heightEmu = 100_000L),
+            paragraphs = listOf(paragraph)
+        )
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+
+        val exceedingLastFitLine = engine.hitTestText(document, page.id, PointEMU(x = 6_000L, y = 75_000L))
+
+        assertThat(exceedingLastFitLine).isNotNull()
+        assertThat(exceedingLastFitLine!!.charOffset).isEqualTo(4)
+        assertThat(exceedingLastFitLine.affinity).isEqualTo(CursorAffinity.Upstream)
     }
 }

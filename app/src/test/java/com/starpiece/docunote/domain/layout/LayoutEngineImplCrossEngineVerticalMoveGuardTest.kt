@@ -135,6 +135,54 @@ class LayoutEngineImplCrossEngineVerticalMoveGuardTest {
         assertThat(caretUnderB.pageId).isEqualTo(parent.id)
     }
 
+    // ==================== G15 — stale Upstream 커서의 교차 엔진 소비 (R2) ====================
+
+    /**
+     * 단일 PermanentPage(자식 없음, overflow 없음)에 같은 문단 "GGGHHHIII"(9자)를 두 엔진에
+     * 서로 다른 격자로 등록한다 — 격자 A 는 `[4,3,2]`(offset 4 가 line 0 의 upstream 경계),
+     * 격자 B 는 단일 9자 line(wrap 경계가 전혀 없음). 격자 A 에서 유효한
+     * `Cursor(paragraphId, 4, Upstream)` 를 **그 커서를 산출하지 않은** 엔진 B 의
+     * `resolveCaretPosition` 에 그대로 넣는다.
+     *
+     * `findParagraphLocation` 의 정규화는 **질의를 받은 엔진 자신의** line 격자로 수행되므로
+     * (P1 — "검사는 질의를 받은 엔진 인스턴스의 격자를 본다"), B 아래에서는
+     * `upstreamLineIndexOrNull(4)` 가 B 자신의 단일 line 격자에서 `null`(offset 4 는 그 9자
+     * line 내부)이라 `effectiveAffinity` 가 즉시 Downstream 으로 정규화된다 — P26 의 격자
+     * 불일치 재질의(같은 엔진 안 정규화 격자 vs 렌더 격자의 불일치)가 개입할 필요조차 없다.
+     * 그 결과 예외 없이 `(paragraphId, 4, Downstream)` 질의와 완전히 같은 [CaretPosition] 이
+     * 나온다.
+     */
+    @Test
+    fun `G15 - a stale Upstream cursor from one engine resolves under another engine's own grid without throwing`() {
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "GGGHHHIII")
+        val breakerA = RegistryLineBreaker()
+        breakerA.register(paragraph, segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 3, 2)))
+        val breakerB = RegistryLineBreaker()
+        breakerB.register(paragraph, segmentedLineLayout(paragraph, listOf(50_000L)))
+        val page = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 400_000L, heightEmu = 400_000L),
+            paragraphs = listOf(paragraph)
+        )
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engineA = newLayoutEngine(breakerA)
+        val engineB = newLayoutEngine(breakerB)
+
+        val viaUpstream = engineB.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Upstream)
+        val viaDownstream = engineB.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Downstream)
+
+        assertThat(viaUpstream).isNotNull()
+        assertThat(viaUpstream).isEqualTo(viaDownstream)
+
+        // 인접 안전 대조 — 이 커서를 실제로 산출한 격자 A(engineA) 로 해상하면 Upstream 이 살아
+        // line 0 끝(x = 4,000)에 선다. B 아래에서만 Downstream 으로 수렴하는 것은 B 자신의
+        // 격자 때문이지, 값 자체가 무효화된 것이 아니다.
+        val viaEngineA = engineA.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Upstream)
+        assertThat(viaEngineA).isNotNull()
+        assertThat(viaEngineA!!.pageId).isEqualTo(page.id)
+        assertThat(viaEngineA.rect.left).isEqualTo(4_000L)
+        assertThat(viaEngineA.rect.top).isEqualTo(0L)
+    }
+
     // ==================== AC3(b) — EMPTY entry 교차 격자 전진 종단 ====================
 
     private class EmptyEntryChainFixture(

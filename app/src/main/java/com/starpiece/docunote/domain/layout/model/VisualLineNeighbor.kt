@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  *
  * @property paragraphId 착지한 시각 라인이 속한 paragraph 식별자
  * @property lineIndex 착지한 문단 격자 안 0-based 라인 인덱스
- * @property charOffset 착지 offset — `[lineStartCharOffset, caretOffsetAtLineEnd]` 안으로 clamp 됨
+ * @property charOffset 착지 offset — `[lineStartCharOffset, lineEndCaretOffset]` 안으로 clamp 됨
  * @property affinity [charOffset] 의 시각 축 — reconcile 후 재압축된 값. 기본값 없음 — 조립
  *   지점은 항상 명시한다.
  *

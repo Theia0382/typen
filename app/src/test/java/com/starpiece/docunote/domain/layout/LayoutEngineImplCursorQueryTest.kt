@@ -18,9 +18,12 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
@@ -622,5 +625,89 @@ class LayoutEngineImplCursorQueryTest {
             endCharOffset = 2
         )
         assertThat(fragments).isEmpty()
+    }
+
+    // =============================================================
+    // G3 — resolveCaretPosition affinity 축 (AC1·AC2, D4=B 정규화)
+    // =============================================================
+
+    /**
+     * 4/4/3 분할("ABCDEFGHIJK" 11자), margins 0, `MockTextMeasurement`(1자 = 1,000 EMU).
+     * `(pid, 4, Upstream)` 은 line 0 의 upstream 경계(offset 4 == line 0 의 endCharOffset)라
+     * line 0 끝(x = 4,000)에 선다 — line 1 로 사상하는 Downstream 원시와 갈린다.
+     */
+    @Test
+    fun `resolveCaretPosition at a non-terminal line-end boundary with Upstream lands on that line's end`() {
+        val breaker = RegistryLineBreaker()
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJK")
+        breaker.register(paragraph, segmentedLineLayout(paragraph, List(3) { 50_000L }, charSplits = listOf(4, 4, 3)))
+        val page = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 400_000L, heightEmu = 400_000L),
+            paragraphs = listOf(paragraph)
+        )
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+
+        val upstream = engine.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Upstream)
+        assertThat(upstream).isNotNull()
+        assertThat(upstream!!.rect.left).isEqualTo(4_000L)
+        assertThat(upstream.rect.top).isEqualTo(0L)
+
+        // 안전 대조 ⑴ — 같은 offset 을 Downstream 으로 물으면 line 1 시작(x = 0).
+        val downstream = engine.resolveCaretPosition(document, paragraph.id, 4, CursorAffinity.Downstream)
+        assertThat(downstream).isNotNull()
+        assertThat(downstream!!.rect.left).isEqualTo(0L)
+
+        // 안전 대조 ⑵ — 말단 offset(11, 문단 끝)은 Upstream 요청도 정규화가 기각해
+        // Downstream 과 같은 값(line 2 내부, x = 3,000)이 된다.
+        val terminalUpstream = engine.resolveCaretPosition(document, paragraph.id, 11, CursorAffinity.Upstream)
+        assertThat(terminalUpstream).isNotNull()
+        assertThat(terminalUpstream!!.rect.left).isEqualTo(3_000L)
+    }
+
+    // =============================================================
+    // G8 — 강제 1문자 줄의 upstream caret X 초과 수용 (D12=A)
+    // =============================================================
+
+    /**
+     * `[1,4]` 분할(5자 "ABCDE") — line 0 이 1문자뿐이다. contentArea 폭을 500 EMU(1문자
+     * advance 1,000 EMU 보다 좁음)로 두어 "강제 1문자 줄이 contentArea 를 넘는" 퇴화 구성을
+     * 흉내낸다. D12=A(수용) — upstream caret 은 글리프 advance 끝에 정직하게 서고 clamp 하지
+     * 않는다: `(pid, 1, Upstream).rect.left == 1_000L`(contentArea.width 500 을 넘는다).
+     */
+    @Test
+    fun `resolveCaretPosition on a forced 1-char non-terminal line accepts an Upstream caret X past contentArea width`() {
+        val breaker = RegistryLineBreaker()
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "ABCDE")
+        breaker.register(paragraph, segmentedLineLayout(paragraph, List(2) { 50_000L }, charSplits = listOf(1, 4)))
+        val page = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = PageSettings(
+                pageSize = PageSize(widthEmu = 500L, heightEmu = 400_000L),
+                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            ),
+            paragraphs = listOf(paragraph)
+        )
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(page))
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+
+        val upstream = engine.resolveCaretPosition(document, paragraph.id, 1, CursorAffinity.Upstream)
+        assertThat(upstream).isNotNull()
+        assertThat(upstream!!.rect.left).isEqualTo(1_000L)
+        assertThat(upstream.rect.top).isEqualTo(0L)
+
+        // 안전 대조 — 같은 offset 을 Downstream 으로 물으면 line 1 시작(top 이 line 0 높이만큼
+        // 내려가고 left 는 그 line 의 시작인 0).
+        val downstream = engine.resolveCaretPosition(document, paragraph.id, 1, CursorAffinity.Downstream)
+        assertThat(downstream).isNotNull()
+        assertThat(downstream!!.rect.top).isEqualTo(50_000L)
+        assertThat(downstream.rect.left).isEqualTo(0L)
     }
 }
