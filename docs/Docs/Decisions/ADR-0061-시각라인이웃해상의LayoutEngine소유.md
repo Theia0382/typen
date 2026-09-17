@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 의 "wrap 경계 caret 상한" 조항 — [ADR-0108](/Docs/Decisions/ADR-0108-시각라인caret상한의endCharOffset승격) 로 부분 대체 · 2항의 역매핑 산출 조항은 [ADR-0064](/Docs/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) 로 이미 부분 대체 · 나머지 조항은 유효) |
 | 결정일 | 2026-09-02 |
 | 이슈 | DOCUNOTE-261 |
 | 관련 모듈 | Layout, Text Editor |
