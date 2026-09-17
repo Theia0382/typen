@@ -755,13 +755,15 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * (paragraphId, charOffset) 2 필드 호출 정보 — [resolveCaretPositionCalls] (AC4 검증) 와
-     * [locateVisualLineCalls] 가 공유하는 중립 기록 타입이다.
+     * (paragraphId, charOffset, affinity) 3 필드 호출 정보 — [resolveCaretPositionCalls] (AC4
+     * 검증) 와 [locateVisualLineCalls] 가 공유하는 중립 기록 타입이다.
      *
      * @property paragraphId 호출 시점의 paragraphId 인자 (identifier-based lookup SSoT).
      * @property charOffset 호출 시점의 charOffset 인자.
      * @property affinity 호출 시점의 affinity 인자. 기본값 [CursorAffinity.Downstream] — 축을
-     *   보지 않는 기존 단언을 호환 유지한다.
+     *   보지 않는 기존 단언을 호환 유지한다. 기본값을 쓰는 단언은 축을 전혀 검증하지 않으므로,
+     *   축 자체는 affinity 를 **명시**하는 단언(`EditorEngineImplSelectPageTextTest` 의 3 leg)
+     *   만이 검증한다.
      */
     data class ParagraphOffsetCall(
         val paragraphId: ParagraphIdAlias,

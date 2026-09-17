@@ -1248,6 +1248,12 @@ class EditorEngineImpl(
         // ADR-0106 — 꽉 찬 비말단 줄 끝에 문자를 입력한 직후 caret 은 upstream(방금 친 글자 바로
         // 뒤)에 그린다. 엔진은 라인 격자를 모르므로 무조건 Upstream 을 싣고, 그 offset 이
         // 실제 wrap 경계가 아니면 소비 질의의 정규화가 Downstream 과 같은 결과로 되돌린다.
+        //
+        // 외부 선례와 반대 방향인 이유: CodeMirror 는 입력 직후 assoc 를 0 으로 리셋해 축을
+        // 버린다. 그 편집기는 줄 끝이 공백 접힘·소프트 랩 옵션에 따라 "글자가 없는 자리" 일 수
+        // 있어 앞 줄 끝을 고집할 근거가 약하지만, 우리 격자는 char-fill 이라 모든 wrap 경계가
+        // 의미 있는 글자 바로 뒤다 — 방금 친 글자가 보이는 자리에 caret 을 두는 것이 사용자
+        // 관측과 일치한다.
         val newCursor = cursor.copy(charOffset = cursor.charOffset + text.length, affinity = CursorAffinity.Upstream)
         return EditorResult(
             document = reflowedDocument,

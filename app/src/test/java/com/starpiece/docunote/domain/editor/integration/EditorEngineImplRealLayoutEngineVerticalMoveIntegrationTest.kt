@@ -463,6 +463,19 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         assertThat(lineEnd.outcome).isEqualTo(ExecutionOutcome.Success)
         // I-EE8 — clamp 없이 line 1 의 endCharOffset(8) 그대로(구 7).
         assertThat(lineEnd.cursor.charOffset).isEqualTo(8)
+        // 관통 — 그 커서가 실제로 **그 줄 끝**에 그려진다. 4/4/3 격자에서 line 1 의 top 은 line 0
+        // 높이 50,000, X 는 line 1 의 4자 폭 4,000 이다(수기 리터럴).
+        assertThat(lineEnd.cursor.affinity).isEqualTo(CursorAffinity.Upstream)
+        val lineEndCaret = engine.queryCaretScreenPosition(lineEnd.document, lineEnd.cursor)
+        assertThat(lineEndCaret).isNotNull()
+        assertThat(lineEndCaret!!.rect.top).isEqualTo(50_000L)
+        assertThat(lineEndCaret.rect.left).isEqualTo(4_000L)
+        // 대조 — 같은 offset 을 Downstream 으로 들고 있으면 다음 줄 첫머리에 그려진다.
+        val downstreamAtSameOffset = Cursor(para.id, 8, CursorAffinity.Downstream)
+        val downstreamCaret = engine.queryCaretScreenPosition(lineEnd.document, downstreamAtSameOffset)
+        assertThat(downstreamCaret).isNotNull()
+        assertThat(downstreamCaret!!.rect.top).isEqualTo(100_000L)
+        assertThat(downstreamCaret.rect.left).isEqualTo(0L)
 
         val lineEndTerminal = engine.execute(
             document, Cursor(para.id, 9), Selection.collapsed(Cursor(para.id, 9)),

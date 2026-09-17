@@ -390,7 +390,7 @@ class AddOverlayCaretDisplayTargetGuardTest {
     // 못하므로 `resolveCaretPosition` 이 Step 1(`findParagraphLocation`)에서 `null` 을
     // 반환한다 — paragraph 자체는 그 PermanentPage 가 실제로 보유하는 완전히 유효한
     // 참조라는 점이 중요하다(문단 자체가 없는 경우가 아니라 해상 산식이 실패하는 경우).
-    // 강제 1줄 배치 계약(layout-engine Spec §3.4, D9=A) 도입 이후에는 정상 breaker 아래의
+    // 강제 1줄 배치 계약(layout-engine Spec §3.4, ADR-0096) 도입 이후에는 정상 breaker 아래의
     // 퇴화 contentArea 로는 이 null 경로에 더 이상 도달하지 못하므로(강제 진행이 그 경로를
     // 흡수한다), 이 leg 은 "경계 paragraph + 누락된 자식" 구성으로 해상 실패를 재현한다.
     // =================================================================================

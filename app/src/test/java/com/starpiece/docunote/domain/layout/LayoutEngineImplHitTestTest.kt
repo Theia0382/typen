@@ -1207,10 +1207,15 @@ class LayoutEngineImplHitTestTest {
     }
 
     /**
-     * 페이지 경계 leg — 페이지 fit 경계도 같은 X 초과 arm 생산 규칙을 공유한다(ADR-0107, wrap 경계와
-     * fit 경계가 같은 offset 클래스). "AAAABBBB"(4 줄 × 2자)를 2줄만 fit 하는 페이지에 놓으면
-     * `lastFitCharInPara = 4` — 부모의 마지막 가시 줄(line 1)의 오른쪽 여백(x = 6,000 > 2,000)을
-     * 탭하면 charOffset == 4(fit 경계) 이고 affinity == Upstream 이다.
+     * 부모 PermanentPage 의 마지막 가시 줄 leg — "AAAABBBB"(4 줄 × 2자)를 2줄만 fit 하는 페이지에
+     * 놓으면 `lastFitCharInPara = 4` 이고, 그 줄(line 1)의 오른쪽 여백(x = 6,000 > 2,000)을 탭하면
+     * charOffset == 4 이고 affinity == Upstream 이다.
+     *
+     * **판별 범위의 한정**: 이 leg 이 재는 것은 "그 자리에서도 wrap 규칙이 그대로 적용된다" 까지다
+     * — 이 문서에는 자식 EphemeralPage 가 없어 fit 제약은 기대값에 하중을 주지 않는다(높이를 키워
+     * fit 경계를 없애도 같은 y 가 같은 line 1 로 사상돼 결과가 같다). 페이지 경계의 **귀속**(어느
+     * 페이지의 줄 끝인가)은 `LayoutEngineImplCursorSliceConsumptionTest` 가, 자식 이음매의 탭 유래
+     * 산출은 바로 아래 자식 EphemeralPage leg 이 각각 덮는다.
      */
     @Test
     fun `hitTestText X-exceeding the parent's last fit line at a page fit boundary also compresses to Upstream`() {
@@ -1233,5 +1238,76 @@ class LayoutEngineImplHitTestTest {
         assertThat(exceedingLastFitLine).isNotNull()
         assertThat(exceedingLastFitLine!!.charOffset).isEqualTo(4)
         assertThat(exceedingLastFitLine.affinity).isEqualTo(CursorAffinity.Upstream)
+    }
+
+    /**
+     * 자식 EphemeralPage 이음매 leg — 앞 자식의 마지막 가시 줄 오른쪽 여백을 탭했을 때 산출
+     * `TextHitResult` 가 그 줄 끝 offset 과 [CursorAffinity.Upstream] 을 함께 낸다(ADR-0107).
+     *
+     * 픽스처는 캐스케이딩 정합을 그대로 지킨다 — "AAAABBBBCCCCDDDDEEEEFFFF"(24자, 6 줄 × 4자,
+     * 줄 높이 50,000), 전 페이지 높이 100,000 이라 페이지마다 정확히 2 줄이 들어간다. 부모는
+     * line 0~1(char `[0, 8)`), 앞 자식(middleChild)이 line 2~3(char `[8, 16)`), 뒤 자식
+     * (lastChild)이 line 4~5(char `[16, 24)`)를 담는다. 각 줄 폭은 4,000 EMU 이고 페이지 폭은
+     * 10,000 EMU 라 줄 오른쪽에 여백이 있다.
+     *
+     * 이 leg 은 손조립 커서가 아니라 **탭 좌표**에서 출발한다 — 앞 자식의 마지막 가시 줄(line 3,
+     * 자기 viewport y `[50,000, 100,000)`) 오른쪽 여백(x = 6,000 > 4,000)을 탭하면 이음매 offset
+     * 16 과 Upstream 이 함께 나온다.
+     */
+    @Test
+    fun `hitTestText X-exceeding the preceding child's last visible line at a child seam compresses to Upstream`() {
+        val breaker = RegistryLineBreaker()
+        val paragraph = LayoutEngineV2Fixtures.paragraph(text = "AAAABBBBCCCCDDDDEEEEFFFF")
+        breaker.register(
+            paragraph,
+            segmentedLineLayout(paragraph, List(6) { 50_000L }, charSplits = listOf(4, 4, 4, 4, 4, 4))
+        )
+        val settings = LayoutEngineV2Fixtures.smallPageSettings(widthEmu = 10_000L, heightEmu = 100_000L)
+        val middleChildId = PageId.generate()
+        val lastChildId = PageId.generate()
+        val parentPermanent = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = settings,
+            paragraphs = listOf(paragraph),
+            ephemeralPageIds = listOf(middleChildId, lastChildId)
+        )
+        val middleChild = EphemeralPage(
+            id = middleChildId,
+            pageSettings = settings,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 8, endParaIndex = 0, endCharInPara = 16)
+        )
+        val lastChild = EphemeralPage(
+            id = lastChildId,
+            pageSettings = settings,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 16, endParaIndex = 0, endCharInPara = 24)
+        )
+        val document = LayoutEngineV2Fixtures.document(
+            pages = listOf(parentPermanent, middleChild, lastChild)
+        )
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = breaker,
+            cacheConfig = LayoutCacheConfig.default()
+        )
+
+        // ⑴ 행동 — 앞 자식의 마지막 가시 줄(line 3) 오른쪽 여백.
+        val seamMargin = engine.hitTestText(document, middleChildId, PointEMU(x = 6_000L, y = 75_000L))
+        assertThat(seamMargin).isNotNull()
+        assertThat(seamMargin!!.lineIndex).isEqualTo(3)
+        assertThat(seamMargin.charOffset).isEqualTo(16)
+        assertThat(seamMargin.affinity).isEqualTo(CursorAffinity.Upstream)
+
+        // ⑵ 대조 — 같은 줄 내부(x = 1,500)는 경계가 아니다(line 3 은 char [12, 16)).
+        val insideSeamLine = engine.hitTestText(document, middleChildId, PointEMU(x = 1_500L, y = 75_000L))
+        assertThat(insideSeamLine).isNotNull()
+        assertThat(insideSeamLine!!.charOffset).isEqualTo(13)
+        assertThat(insideSeamLine.affinity).isEqualTo(CursorAffinity.Downstream)
+
+        // ⑶ 대조 — 뒤 자식의 말단 줄(line 5) 여백은 문단 끝이라 정규화가 기각한다.
+        val lastChildMargin = engine.hitTestText(document, lastChildId, PointEMU(x = 6_000L, y = 75_000L))
+        assertThat(lastChildMargin).isNotNull()
+        assertThat(lastChildMargin!!.charOffset).isEqualTo(24)
+        assertThat(lastChildMargin.affinity).isEqualTo(CursorAffinity.Downstream)
     }
 }

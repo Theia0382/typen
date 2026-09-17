@@ -55,6 +55,15 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
         assertThat(engine.resolveCaretPosition(laidOut, up.paragraphId, up.charOffset, up.affinity)!!.pageId)
             .isEqualTo(parent.id)
         assertThat(counter.callCount).isEqualTo(warmCount)
+
+        // Upstream 기점 — 정규화가 소유 PermanentPage 격자를 한 번 더 조회하지만 그 폭은 이미
+        // warm 캐시에 있는 값이라 line layout 산출은 0 회다(경계 offset 4 = line 0 의 끝).
+        val fromUpstream = engine.resolveVerticalNeighbor(
+            laidOut, para.id, 4, CursorAffinity.Upstream, VerticalDirection.Down, 1_000L
+        )!!
+        assertThat(fromUpstream.lineIndex).isEqualTo(1)
+        assertThat(fromUpstream.charOffset).isEqualTo(5)
+        assertThat(counter.callCount).isEqualTo(warmCount)
     }
 
     /**

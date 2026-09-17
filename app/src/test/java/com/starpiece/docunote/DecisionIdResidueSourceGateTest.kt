@@ -153,6 +153,7 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/domain/editor/SelectionFormatTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/integration/EditorEngineImplRealLayoutEngineInsertTextAffinityTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/integration/EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest.kt",
+            "src/test/java/com/starpiece/docunote/domain/layout/LayoutEngineImplGridDivergenceDefenseTest.kt",
             "src/test/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayoutAffinityTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/DeletePageConfirmDialogTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/PageMarginBandTapCollapseGuardTest.kt",
