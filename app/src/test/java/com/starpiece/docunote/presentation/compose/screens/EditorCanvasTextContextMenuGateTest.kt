@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
 /**
  * T-P5 — [EditorCanvas] 안 텍스트 context menu Popup 게이트 검증. `Selection`/`Caret` 두 anchor
  * 경로 수렴([com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors]),
- * 비-TextInput 모드(ShapeDrawing) 게이팅(P4), 빈 액션 목록 미표시를 실 [EditorCanvas] 호스팅으로
+ * 비-TextInput 모드(ShapeDrawing) 게이팅, 빈 액션 목록 미표시를 실 [EditorCanvas] 호스팅으로
  * 확인한다.
  *
  * @see EditorCanvas
