@@ -2,8 +2,8 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.presentation.compose.editor.applyEditableFocusClaimDelta
 import com.starpiece.docunote.presentation.compose.editor.shouldReclaimImeFocus
+import com.starpiece.docunote.presentation.compose.util.applyEditableFocusClaimDelta
 import org.junit.Test
 
 /**
