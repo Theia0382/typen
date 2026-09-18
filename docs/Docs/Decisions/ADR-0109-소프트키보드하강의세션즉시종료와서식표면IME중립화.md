@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome "색상 코드 입력은 팝업 밖으로 나온다" 항의 선택 접힘 — [ADR-0119](/Docs/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) 로 부분 대체) |
 | 결정일 | 2026-09-18 |
 | 이슈 | DOCUNOTE-254 |
 | 관련 모듈 | UI 조립 (Editor), Rendering (EditorCanvas caret 게이트), Text Editor (선택 소거) |
