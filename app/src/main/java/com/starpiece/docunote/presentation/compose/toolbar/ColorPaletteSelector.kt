@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -62,20 +63,28 @@ private val TriggerArrowIconSize = 12.dp
  * 도메인·커밋 상태가 아니므로 P11 의 "상태 비보유"에 저촉되지 않는다.
  *
  * **팝업**: 트리거를 감싸는 `Box` 안에 [ColorPalettePopup] 을 앵커한다 (`LibraryItemCard.kt`
- * 의 `Box { IconButton + DropdownMenu }` 형상과 동형 — §2.2.3).
+ * 의 `Box { IconButton + DropdownMenu }` 형상과 동형 — §2.2.3). 팝업은 스와치 그리드와
+ * "사용자 지정…" 항목만 갖는 non-focusable 창이다 — 커스텀 피커(HSV·HEX)는 팝업 밖 인라인
+ * 절([CustomColorPickerSection])에 있다.
+ *
+ * **인라인 절 열기/닫기**: "사용자 지정…" 탭은 팝업을 닫고(`expanded = false`) 절을 펼친다
+ * (`customPickerVisible = true`, 기본 접힘). 닫기는 절 헤더의 접기 버튼뿐이다. 절은 이
+ * 컴포넌트가 hoist 하는 지역 상태([customPickerVisible])이며 호출부로 상향하지 않는다.
  *
  * **조건부 노출 게이트는 호출부 잔류** — ERASER 숨김·`FillType.SOLID` 게이트·border
  * non-null 등은 전부 호출부 콜백·분기가 소유하며 이 컴포넌트는 관여하지 않는다.
  *
- * @param palette 전체 프리셋 팔레트 (표면별 주입 — D10=A: 5집합 무변경)
+ * @param palette 전체 프리셋 팔레트 (표면별 주입)
  * @param currentColor 현재 색 (표면별 소스 파생)
  * @param onColorSelected 단일 커밋 콜백 — 커밋 4계열은 호출부 소유
  * @param surfaceTag 트리거 testTag 식별자 — `"textColor"`|`"penColor"`|`"lineColor"`|
  *   `"fillColor"`|`"imageBorderColor"`
  * @param modifier [Modifier]
  * @param presetIndices 인라인 노출 3색의 palette 인덱스
- * @param customAlpha 커스텀 피커 산출색 합성 alpha (Stage 4 `HsvColorField` 배선분 — 현재
- *   인라인 행에는 무영향)
+ * @param customAlpha 커스텀 피커 산출색 합성 alpha — [CustomColorPickerSection] 으로 관통
+ * @param onFocusClaimChanged 인라인 HEX 필드의 편집형 양보(claim) 신호 — 호출부(탭 컴포저블)
+ *   가 편집 화면까지 그대로 관통한다. 기본값(`{}`)은 이 컴포넌트를 단독 호스팅하는 계약
+ *   테스트가 배선 없이도 동작하게 한다.
  */
 @Composable
 internal fun ColorPaletteSelector(
@@ -86,37 +95,54 @@ internal fun ColorPaletteSelector(
     modifier: Modifier = Modifier,
     presetIndices: List<Int> = listOf(0, 1, 2),
     customAlpha: Int = 0xFF,
+    onFocusClaimChanged: (Boolean) -> Unit = {},
 ) {
     // 팝업 open 상태 — 임시 UI 상태 (도메인 무접촉, LibraryItemCard.kt:229-242 동형).
     var expanded by remember { mutableStateOf(false) }
+    // 인라인 커스텀 피커 절 가시 여부 — 기본 접힘.
+    var customPickerVisible by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        presetIndices.forEach { index ->
-            val swatchColor = palette[index]
-            ColorButton(
-                color = swatchColor,
-                selected = swatchColor == currentColor,
-                onClick = { onColorSelected(swatchColor) },
-            )
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            presetIndices.forEach { index ->
+                val swatchColor = palette[index]
+                ColorButton(
+                    color = swatchColor,
+                    selected = swatchColor == currentColor,
+                    onClick = { onColorSelected(swatchColor) },
+                )
+            }
+            Box {
+                PaletteTrigger(
+                    currentColor = currentColor,
+                    surfaceTag = surfaceTag,
+                    onClick = { expanded = !expanded },
+                )
+                ColorPalettePopup(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    palette = palette,
+                    currentColor = currentColor,
+                    onColorSelected = onColorSelected,
+                    onCustomPickerRequested = {
+                        expanded = false
+                        customPickerVisible = true
+                    },
+                )
+            }
         }
-        Box {
-            PaletteTrigger(
+        if (customPickerVisible) {
+            CustomColorPickerSection(
                 currentColor = currentColor,
-                surfaceTag = surfaceTag,
-                onClick = { expanded = !expanded },
-            )
-            ColorPalettePopup(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                palette = palette,
-                currentColor = currentColor,
-                onColorSelected = onColorSelected,
                 customAlpha = customAlpha,
+                onColorSelected = onColorSelected,
+                onFocusClaimChanged = onFocusClaimChanged,
+                onCollapse = { customPickerVisible = false },
             )
         }
     }
