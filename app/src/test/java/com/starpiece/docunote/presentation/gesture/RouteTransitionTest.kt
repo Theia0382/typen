@@ -5,6 +5,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
@@ -58,7 +59,7 @@ class RouteTransitionTest : BaseTest() {
         touchSlop = 8f
     )
 
-    /** 7 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
+    /** 8 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
     private val allStates: List<GestureState> = listOf(
         GestureState.Idle,
         GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
@@ -66,7 +67,8 @@ class RouteTransitionTest : BaseTest() {
         GestureState.ZoomPan(p0),
         GestureState.Handwriting(p0, PointerKind.Stylus),
         GestureState.ShapeDrawing(p0, p0),
-        GestureState.ElementManipulating(elementHit(), p0)
+        GestureState.ElementManipulating(elementHit(), p0),
+        GestureState.SelectionDragging(SelectionEdge.End, p0)
     )
 
     private val multi = GestureEvent.MultiFingerMove(
@@ -78,7 +80,7 @@ class RouteTransitionTest : BaseTest() {
     // ── 불변식 1: 2-finger 승격 최우선 (모든 상태) ──────────────────────────────────
 
     @Test
-    fun `MultiFingerMove promotes to ZoomPan from every one of the seven states`() {
+    fun `MultiFingerMove promotes to ZoomPan from every one of the eight states`() {
         for (state in allStates) {
             val t = engine.process(state, multi, ctx())
             assertThat(t.newState).isInstanceOf(GestureState.ZoomPan::class.java)
@@ -102,7 +104,7 @@ class RouteTransitionTest : BaseTest() {
     // ── 불변식 2: 시스템 취소 차순위 (모든 상태) ────────────────────────────────────
 
     @Test
-    fun `Cancel returns to Idle from every one of the seven states`() {
+    fun `Cancel returns to Idle from every one of the eight states`() {
         for (state in allStates) {
             val t = engine.process(state, GestureEvent.Cancel, ctx())
             assertThat(t.newState).isEqualTo(GestureState.Idle)
@@ -118,6 +120,7 @@ class RouteTransitionTest : BaseTest() {
                 is GestureState.Handwriting -> GestureAction.StrokeCancel
                 is GestureState.ShapeDrawing -> GestureAction.ShapeDrawCancel
                 is GestureState.ElementManipulating -> GestureAction.ElementCancel
+                is GestureState.SelectionDragging -> GestureAction.SelectionDragEnd
                 else -> GestureAction.None
             }
             assertThat(actions.single()).isEqualTo(expected)
@@ -131,7 +134,8 @@ class RouteTransitionTest : BaseTest() {
         val expectedHead = mapOf(
             GestureState.Handwriting(p0, PointerKind.Stylus) to GestureAction.StrokeCancel,
             GestureState.ShapeDrawing(p0, p0) to GestureAction.ShapeDrawCancel,
-            GestureState.ElementManipulating(elementHit(), p0) to GestureAction.ElementCancel
+            GestureState.ElementManipulating(elementHit(), p0) to GestureAction.ElementCancel,
+            GestureState.SelectionDragging(SelectionEdge.End, p0) to GestureAction.SelectionDragEnd
         )
         for ((state, head) in expectedHead) {
             val actions = engine.process(state, multi, ctx()).actions

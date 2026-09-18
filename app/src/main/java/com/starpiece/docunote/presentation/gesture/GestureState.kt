@@ -1,15 +1,18 @@
 package com.starpiece.docunote.presentation.gesture
 
 import com.starpiece.docunote.domain.common.input.PointerKind
+import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.PointPx
 
 /**
- * 통합 제스처 엔진의 유한 상태 기계(FSM) 상태 — 7개 arm.
+ * 통합 제스처 엔진의 유한 상태 기계(FSM) 상태 — 8개 arm.
  *
- * Idle / SingleTouch / Panning / ZoomPan / Handwriting / ShapeDrawing / ElementManipulating.
+ * Idle / SingleTouch / Panning / ZoomPan / Handwriting / ShapeDrawing / ElementManipulating /
+ * SelectionDragging.
  *
  * 진행 좌표는 화면 px([PointPx]) 로 표현하고, element grab base 만 page-local EMU([GrabBase]) 로
  * 표현한다 — 이 단위 비대칭은 의도적이다(진행 좌표는 zoom 무관 화면 물리 거리, base 는 문서 좌표계).
+ * 선택 드래그([SelectionDragging])도 진행 좌표는 화면 px 다.
  */
 sealed interface GestureState {
 
@@ -83,6 +86,19 @@ sealed interface GestureState {
      */
     data class ElementManipulating(
         val hit: HitTarget.Element,
+        val currentPos: PointPx
+    ) : GestureState
+
+    /**
+     * 텍스트 선택 확장 드래그 진행 — 선택 핸들 grab 또는 long-press 유지 드래그 진입.
+     *
+     * [edge] 는 잡은 끝(Document 순서 시작/끝), [currentPos] 는 현재 위치(화면 px).
+     *
+     * @property edge 잡은 선택 끝
+     * @property currentPos 현재 위치 (화면 px)
+     */
+    data class SelectionDragging(
+        val edge: SelectionEdge,
         val currentPos: PointPx
     ) : GestureState
 }

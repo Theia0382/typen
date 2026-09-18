@@ -16,6 +16,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @property shapeAvailable 도형 그리기 가능 여부 (어댑터 shapeViewModel != null baking)
  * @property hitTarget down 시점 hit 판정 결과 (grab base 전용 page-local 좌표 포함)
  * @property touchSlop 이동 판정 임계 (화면 px 물리 거리)
+ * @property tapCount 이 down 이 속한 tap 사슬의 누적 탭 횟수 (어댑터 baking, 기본 1)
  */
 data class GestureContext(
     val inputMode: InputMode,
@@ -23,5 +24,6 @@ data class GestureContext(
     val fingerAsPenEnabled: Boolean,
     val shapeAvailable: Boolean,
     val hitTarget: HitTarget,
-    val touchSlop: Float
+    val touchSlop: Float,
+    val tapCount: Int = 1
 )

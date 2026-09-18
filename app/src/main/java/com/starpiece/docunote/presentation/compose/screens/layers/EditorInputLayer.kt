@@ -2045,6 +2045,18 @@ private fun executeActions(
                 }
             }
 
+            // ── Selection drag — 실행 라우팅 결선 전 placeholder(exhaustive when 컴파일 유지) ──
+            is GestureAction.SelectionHandleGrab,
+            is GestureAction.SelectionDragTo,
+            GestureAction.SelectionDragEnd,
+            is GestureAction.TextMultiTap -> {
+                // 선택 드래그·다중 탭 확장의 실행부가 아직 결선되지 않았다. 결선 전까지는
+                // defensive no-op — consume 도 하지 않는다.
+                if (BuildConfig.DEBUG) {
+                    Log.w(TAG, "executeActions: 선택 드래그 액션이 미결선 상태에서 산출됨 — $action")
+                }
+            }
+
             GestureAction.None -> {
                 // no-op.
             }

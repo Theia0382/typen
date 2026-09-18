@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.gesture
 
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 
 /**
@@ -41,4 +42,14 @@ sealed interface HitTarget {
 
     /** page hit 실패(문서 여백) 또는 hit 판정이 무의미한 2-finger 진입. */
     data object Empty : HitTarget
+
+    /**
+     * 텍스트 선택 핸들(잡은 끝) 위 hit.
+     *
+     * down 시점 핸들 중심 px 는 싣지 않는다 — grab 오프셋은 grab 시점에 기하 provider 를 재질의해
+     * focus 기준점으로 계산하므로, 여기서는 어느 끝을 잡았는지 식별 키([edge])만 필요하다.
+     *
+     * @property edge 잡은 선택 끝
+     */
+    data class SelectionHandle(val edge: SelectionEdge) : HitTarget
 }
