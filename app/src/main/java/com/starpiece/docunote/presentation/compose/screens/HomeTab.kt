@@ -366,7 +366,7 @@ fun FontSizeDropdown(
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                 // 앵커는 focus 를 쥐지 않는다(editor Spec §18.9 — 편집 표면의 IME 중립).
                 // 앵커가 focus 를 얻으면 문서 IME 필드가 focus 를 잃어 소프트 키보드가
-                // 내려가고, 그 하강 에지가 IME 세션을 종료시킨다(§18.8).
+                // 내려가고, 그 하강 에지가 IME 세션을 종료시킨다(editor Spec §18.8).
                 .focusProperties { canFocus = false }
                 .fillMaxWidth()
         )
