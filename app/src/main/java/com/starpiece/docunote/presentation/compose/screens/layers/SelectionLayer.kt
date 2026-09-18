@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -14,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.presentation.compose.theme.TextSelectionColors
 import com.starpiece.docunote.presentation.rendering.PageViewport
 
 /**
@@ -33,7 +33,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *    [com.starpiece.docunote.domain.layout.LayoutEngine] 인스턴스로 hoist하며, 본 Composable
  *    은 이미 산출된 [fragments] 만 소비한다.
  * 2. **반투명 하이라이트 렌더** ([drawSelectionHighlightContent]) — 변환된 rect 마다
- *    `MaterialTheme.colorScheme.primary` 를 alpha 0.35 로 채운 사각형을 그린다.
+ *    [TextSelectionColors.highlight] 색으로 채운 사각형을 그린다.
  *
  * # 위임 계약 (좌표 산식 단일화)
  *
@@ -80,7 +80,7 @@ fun SelectionLayer(
     val rects = remember(fragments, pageViewports, positionCalculator) {
         computeSelectionScreenRects(fragments, pageViewports, positionCalculator)
     }
-    val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    val highlightColor = TextSelectionColors.highlight()
 
     Canvas(
         modifier = modifier
