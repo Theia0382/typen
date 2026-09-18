@@ -111,7 +111,39 @@ class ImeSessionWiringSourceGateTest {
     }
 
     /**
-     * (g) 정규식 양성/음성 자기 대조 — 위 다섯 판정식이 실제로 매치 능력을 보유함을 리터럴로
+     * (g) 편집형 claim 획득 관측자가 `editableFocusClaimState.claims` 를 읽고, claim 획득 시
+     * `deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)` 로 이어짐을 pin 한다
+     * (editor Spec §18.8, D13=A).
+     */
+    @Test
+    fun editableFieldClaimObserverReadsClaimsAndDeactivatesWithEditableFieldClaimTrigger() {
+        assertWithMessage(
+            "EditorScreen 소스에서 LaunchedEffect(editableFocusClaimState.claims) 블록 안" +
+                " deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM) 결선을 찾지 못했다 —" +
+                " 편집형 claim 획득 관측자가 제거됐거나 채널/트리거 라벨이 바뀌었다"
+        )
+            .that(editorScreenSource)
+            .containsMatch(EDITABLE_FIELD_CLAIM_REGEX)
+    }
+
+    /**
+     * (h) ON_PAUSE 관측자가 `Lifecycle.Event.ON_PAUSE` 를 읽고
+     * `deactivateImeSession(ImeSessionTrigger.APP_PAUSE)` 로 이어짐을 pin 한다(editor Spec §18.8,
+     * D11=A).
+     */
+    @Test
+    fun appPauseObserverReadsOnPauseEventAndDeactivatesWithAppPauseTrigger() {
+        assertWithMessage(
+            "EditorScreen 소스에서 Lifecycle.Event.ON_PAUSE 블록 안" +
+                " deactivateImeSession(ImeSessionTrigger.APP_PAUSE) 결선을 찾지 못했다 —" +
+                " 앱 이탈 관측자가 제거됐거나 채널/트리거 라벨이 바뀌었다"
+        )
+            .that(editorScreenSource)
+            .containsMatch(APP_PAUSE_OBSERVER_REGEX)
+    }
+
+    /**
+     * (i) 정규식 양성/음성 자기 대조 — 위 판정식들이 실제로 매치 능력을 보유함을 리터럴로
      * 직접 확인한다([GesturePurityGateTest] 의 자기 대조 형태와 동형).
      */
     @Test
@@ -158,6 +190,40 @@ class ImeSessionWiringSourceGateTest {
                     "if (!visible && imeSessionActive) {\n" +
                     "deactivateImeSession(ImeSessionTrigger.APP_PAUSE)\n" +
                     "}\n}"
+            )
+        ).isFalse()
+
+        val editableFieldClaimRegex = Regex(EDITABLE_FIELD_CLAIM_REGEX)
+        assertThat(
+            editableFieldClaimRegex.containsMatchIn(
+                "LaunchedEffect(editableFocusClaimState.claims) {\n" +
+                    "if (editableFocusClaimState.claims > 0 && imeSessionActive) {\n" +
+                    "deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)\n" +
+                    "}\n}"
+            )
+        ).isTrue()
+        assertThat(
+            editableFieldClaimRegex.containsMatchIn(
+                "LaunchedEffect(editableFocusClaimState.claims) {\n" +
+                    "if (editableFocusClaimState.claims > 0 && imeSessionActive) {\n" +
+                    "deactivateImeSession(ImeSessionTrigger.APP_PAUSE)\n" +
+                    "}\n}"
+            )
+        ).isFalse()
+
+        val appPauseObserverRegex = Regex(APP_PAUSE_OBSERVER_REGEX)
+        assertThat(
+            appPauseObserverRegex.containsMatchIn(
+                "if (event == Lifecycle.Event.ON_PAUSE && imeSessionActive) {\n" +
+                    "deactivateImeSession(ImeSessionTrigger.APP_PAUSE)\n" +
+                    "}"
+            )
+        ).isTrue()
+        assertThat(
+            appPauseObserverRegex.containsMatchIn(
+                "if (event == Lifecycle.Event.ON_PAUSE && imeSessionActive) {\n" +
+                    "deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)\n" +
+                    "}"
             )
         ).isFalse()
     }
@@ -250,5 +316,13 @@ class ImeSessionWiringSourceGateTest {
         /** (f) 하강 시작 에지 관측자 결선 — [keyboardDismissEdgeObserverReadsImeAnimationTargetAndDeactivatesWithKeyboardDismissedTrigger] 참조. */
         private const val KEYBOARD_DISMISS_EDGE_REGEX =
             """snapshotFlow \{[\s\S]{0,120}?imeAnimationTarget[\s\S]{0,300}?deactivateImeSession\(ImeSessionTrigger\.KEYBOARD_DISMISSED\)"""
+
+        /** (g) 편집형 claim 획득 관측자 결선 — [editableFieldClaimObserverReadsClaimsAndDeactivatesWithEditableFieldClaimTrigger] 참조. */
+        private const val EDITABLE_FIELD_CLAIM_REGEX =
+            """LaunchedEffect\(editableFocusClaimState\.claims\)[\s\S]{0,300}?deactivateImeSession\(ImeSessionTrigger\.EDITABLE_FIELD_CLAIM\)"""
+
+        /** (h) 앱 이탈(ON_PAUSE) 관측자 결선 — [appPauseObserverReadsOnPauseEventAndDeactivatesWithAppPauseTrigger] 참조. */
+        private const val APP_PAUSE_OBSERVER_REGEX =
+            """Lifecycle\.Event\.ON_PAUSE[\s\S]{0,300}?deactivateImeSession\(ImeSessionTrigger\.APP_PAUSE\)"""
     }
 }

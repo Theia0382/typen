@@ -22,8 +22,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
@@ -537,16 +539,23 @@ internal object PageNavigationGuardHarness {
      * @param clipboardHost `LocalTextClipboardHost` 로 provide 할 [TextClipboardHost]. 기본값은
      * fail-fast 한 `FailingTextClipboardHost` 이므로, 클립보드 액션(Cut/Copy/Paste/Delete)을
      * 관측하는 테스트는 `RecordingTextClipboardHost` 를 주입해야 한다.
+     * @param clipboardHost `LocalTextClipboardHost` 로 provide 할 [TextClipboardHost]. 기본값은
+     * fail-fast 한 `FailingTextClipboardHost` 이므로, 클립보드 액션(Cut/Copy/Paste/Delete)을
+     * 관측하는 테스트는 `RecordingTextClipboardHost` 를 주입해야 한다.
+     * @param lifecycleOwner non-null 이면 `LocalLifecycleOwner` 로 provide 한다(기본 null — 기존
+     * 호출부는 무변경). `ON_PAUSE` 등 lifecycle 이벤트를 hosted 로 구동하려는 호출부가 쓴다.
      * @param viewCapture non-null 이면 조립 root [View] 를 컴포지션 시점에 넘겨받는다(기본 null —
      * 기존 호출부는 무변경). `ViewCompat.dispatchApplyWindowInsets` 로 WindowInsets(예: IME)를
-     * 주입하려는 호출부(`CaretFollowScrollGuardTest` L14)가 쓴다. 파라미터 순서는 두 호출 형태가
+     * 주입하려는 호출부(`CaretFollowScrollGuardTest` L14)가 쓴다. 파라미터 순서는 호출 형태들이
      * 함께 성립하도록 고정한다 — `clipboardHost` 는 위치 인자로 넘기는 호출부
      * (`TextContextMenuEndToEndGuardTest`)가 있어 2번째여야 하고, `viewCapture` 는 trailing lambda
-     * 로 넘기는 호출부(`CaretFollowScrollGuardTest` L14)가 있어 마지막이어야 한다.
+     * 로 넘기는 호출부(`CaretFollowScrollGuardTest` L14)가 있어 마지막이어야 한다 — `lifecycleOwner`
+     * 는 그 사이 3번째에 둔다.
      */
     fun hostEditor(
         composeTestRule: ComposeContentTestRule,
         clipboardHost: TextClipboardHost = FailingTextClipboardHost,
+        lifecycleOwner: LifecycleOwner? = null,
         viewCapture: ((View) -> Unit)? = null,
     ): ViewModelStore {
         val store = ViewModelStore()
@@ -563,7 +572,13 @@ internal object PageNavigationGuardHarness {
                     LocalViewModelStoreOwner provides owner,
                     LocalTextClipboardHost provides clipboardHost,
                 ) {
-                    EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                    if (lifecycleOwner != null) {
+                        CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                            EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                        }
+                    } else {
+                        EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                    }
                 }
             }
         }

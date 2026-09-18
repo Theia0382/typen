@@ -24,6 +24,9 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
@@ -49,8 +52,10 @@ import org.robolectric.annotation.Config
  * IME 세션 활성 축(editor Spec §18.8 전이 표) 비텍스트 트리거·long-press 활성
  * 실호스팅 가드 — 도형 도구 선택(즉시)·element/손글씨/지우개 release·페이지 밖 tap 이
  * 세션을 비활성화하고, long-press 로 `SelectWordAt` 이 dispatch 되면 결과와 무관하게
- * 세션이 활성화됨을 `EditorScreenHost` 실호스팅으로 봉인한다. claim 필드 왕복·Popup
- * 앵커·툴바 탭 전환은 세션 상태를 바꾸지 않는 회귀 대조 leg 다.
+ * 세션이 활성화됨을 `EditorScreenHost` 실호스팅으로 봉인한다. claim 필드(여백mm) 진입은
+ * 활성 세션을 비활성화하는 트리거다(EDITABLE_FIELD_CLAIM) — 비활성 사전에서는 상태를
+ * 바꾸지 않는 회귀 대조 leg 다. Popup 앵커·툴바 탭 전환은 세션 상태를 바꾸지 않는
+ * 회귀 대조 leg 다.
  *
  * # 오라클
  *
@@ -295,24 +300,26 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     }
 
     // ================================================================================
-    // T15(e) — claim 필드(여백mm) 왕복은 세션 상태를 바꾸지 않는다(회귀 대조군)
+    // T15(e) — claim 필드(여백mm) 진입은 활성 세션을 비활성화한다(EDITABLE_FIELD_CLAIM)
     // ================================================================================
 
     @Test
-    fun `T15e claim field round trip does not change session state`() {
+    fun `T15e claim field entry deactivates active session, leaves inactive session unchanged`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(1)
         PageNavigationGuardHarness.startTestKoin(document)
         PageNavigationGuardHarness.hostEditor(composeTestRule)
 
-        // 비활성 사전 — 왕복 뒤에도 비활성이어야 한다.
+        // 비활성 사전 — 왕복 뒤에도 비활성이어야 한다(회귀 대조 leg).
         performClaimRoundTrip()
         assertSessionInactive("T15e(비활성 사전) — claim 왕복 뒤 세션은 여전히 비활성이어야 한다")
 
-        // 활성 사전 — 왕복 뒤에도 활성이어야 한다(K1 재상승 증거는 실기기 검증 항목, 이 오라클 밖).
+        // 활성 사전 — claim 획득 순간(D13=A) 세션이 비활성화되고, Done 뒤 reclaim 으로 focus 만
+        // 문서 필드로 돌아온다(K1 재상승 증거는 실기기 검증 항목, 이 오라클 밖).
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
         assertSessionActive("사전조건(T15e 활성) — 프렐류드 뒤 세션이 활성이어야 한다")
         performClaimRoundTrip()
-        assertSessionActive("T15e(활성 사전) — claim 왕복 뒤 세션은 여전히 활성이어야 한다")
+        assertSessionInactive("T15e(활성 사전) — claim 획득 순간 세션이 비활성화되어야 한다(EDITABLE_FIELD_CLAIM)")
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
         composeTestRule.onNodeWithText("좌측").assertIsNotFocused()
         composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
     }
@@ -525,9 +532,80 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
     }
 
+    // ================================================================================
+    // T27 — ON_PAUSE 는 활성 세션을 비활성화한다(APP_PAUSE, D11=A)
+    // ================================================================================
+
+    @Test
+    fun `T27a ON_PAUSE deactivates active session`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val owner = ImeSessionPauseTestLifecycleOwner().apply { registry.currentState = Lifecycle.State.RESUMED }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, lifecycleOwner = owner)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        extendSelectionByWord(editorViewModel)
+        composeTestRule.waitForIdle()
+        assertSessionActive("사전조건(T27a) — 프렐류드 뒤 세션이 활성이어야 한다")
+
+        composeTestRule.runOnUiThread {
+            owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+        composeTestRule.waitForIdle()
+
+        assertSessionInactive("T27a — ON_PAUSE 뒤 세션이 비활성이어야 한다(APP_PAUSE)")
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
+        assertWithMessage("T27a — ON_PAUSE 뒤 selection 이 collapsed 여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+    }
+
+    /**
+     * `ON_RESUME` 만으로는 세션을 비활성화하지 않는다(회귀 대조 leg). owner 를 [Lifecycle.State.STARTED]
+     * 로 세워 `addObserver` up-sync 만으로는 `ON_RESUME` 이 발화하지 않게 한 뒤,
+     * `handleLifecycleEvent(ON_RESUME)` 로 실제 `STARTED → RESUMED` 전이를 일으켜 판별력을
+     * 확보한다([TextSelectionPauseCollapseEffectTest] 동형 기법 — owner 를 처음부터 RESUMED 로
+     * 세우면 이 전이가 state==next 조기 return 으로 no-op 이 되어 판별력이 없다).
+     */
+    @Test
+    fun `T27b ON_RESUME does not deactivate active session`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val owner = ImeSessionPauseTestLifecycleOwner().apply { registry.currentState = Lifecycle.State.STARTED }
+        PageNavigationGuardHarness.hostEditor(composeTestRule, lifecycleOwner = owner)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        assertSessionActive("사전조건(T27b) — 프렐류드 뒤 세션이 활성이어야 한다")
+
+        composeTestRule.runOnUiThread {
+            owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("T27b — STARTED→RESUMED 실 전이가 일어나야 한다(판별력 확보)")
+            .that(owner.registry.currentState).isEqualTo(Lifecycle.State.RESUMED)
+        assertSessionActive("T27b — ON_RESUME 뒤에도 세션이 활성이어야 한다(회귀 대조)")
+    }
+
+    /** `lifecycleOwner` 주입 + 초기 composition 진입만으로는 세션 상태가 바뀌지 않는다(회귀 대조 leg). */
+    @Test
+    fun `T27c lifecycleOwner entry alone does not change session state`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val owner = ImeSessionPauseTestLifecycleOwner().apply { registry.currentState = Lifecycle.State.RESUMED }
+        PageNavigationGuardHarness.hostEditor(composeTestRule, lifecycleOwner = owner)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+
+        assertSessionActive("T27c — lifecycleOwner 주입 + 진입만으로는 세션 상태가 바뀌지 않아야 한다")
+    }
+
     private companion object {
         /** 실 long-press 가상시간 경과분 — [CaretFollowScrollGuardTest] 의 종단 가드와 동형 산식. */
         private val longPressTimeoutMillis: Long =
             android.view.ViewConfiguration.getLongPressTimeout().toLong()
     }
+}
+
+/** [LifecycleRegistry] 를 테스트가 직접 구동하는 최소 [LifecycleOwner] — T27 ON_PAUSE/ON_RESUME 전이 leg 전용. */
+private class ImeSessionPauseTestLifecycleOwner : LifecycleOwner {
+    val registry: LifecycleRegistry = LifecycleRegistry.createUnsafe(this)
+    override val lifecycle: Lifecycle get() = registry
 }
