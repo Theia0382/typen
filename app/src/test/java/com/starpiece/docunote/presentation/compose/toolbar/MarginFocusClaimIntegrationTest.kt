@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
 import android.view.KeyEvent as NativeKeyEvent
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -18,10 +19,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -66,8 +69,11 @@ import org.robolectric.annotation.Config
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
 class MarginFocusClaimIntegrationTest : BaseTest() {
 
+    // T43(b) 의 Back 닫힘 leg 가 activity.onBackPressedDispatcher 에 닿아야 하므로
+    // createComposeRule() (Robolectric 합성 activity) 대신 실 ComponentActivity 를 호스트한다
+    // — 두 rule 의 조립 의미는 동일하다.
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val imeTag = "ime"
 
@@ -131,7 +137,10 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
                         .size(1.dp)
                         .alpha(0f)
                         .focusRequester(requester)
-                        .onFocusChanged { imeHasFocus = it.isFocused }
+                        .onFocusChanged {
+                            imeHasFocus = it.isFocused
+                            trace?.add("carrier:${it.isFocused}")
+                        }
                         .testTag(imeTag)
                 )
             }
@@ -416,5 +425,139 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
         )
             .that(emitted.last().pageSize.heightEmu)
             .isEqualTo(7_200_000L)
+    }
+
+    /** 라벨 텍스트로 식별한 mm 필드 노드의 현재 표시값([SemanticsProperties.EditableText]). */
+    private fun fieldValueText(label: String): String? =
+        composeRule.onNodeWithText(label).fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.EditableText)?.text
+
+    // ===== T43·T44 — 앵커 열기의 claim 조건부 clearFocus =====
+
+    /**
+     * T43(a) — 게이트 leg. claim 을 보유하지 않은 평상시(문서 Active, claims==0)에 용지
+     * 앵커를 열어도 캐리어(IME 기본 focus 소유자)가 blur 되지 않고 claim 이벤트가 전혀
+     * 발화하지 않는다 — 앵커 열기는 claim 미보유 상태에 무영향이다. 메뉴는 정상적으로 열린다.
+     *
+     * 캐리어 `assertIsFocused` 는 메뉴가 열린 채의 끝 상태 단언이라 선례가 없다 — 이 leg 가
+     * 이 구현 이전 코드에서 공허 GREEN 인지를 구현 커밋 직전 실행 기록으로 남긴다.
+     */
+    @Test
+    fun t43a_openingAnchorWithoutClaim_doesNotBlurCarrierOrEmitClaimEvents() {
+        val trace = mutableListOf<String>()
+        hostEditorLikeTree(trace = trace)
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        val baseline = trace.size
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val after = trace.drop(baseline)
+        assertWithMessage(
+            "claim 을 보유하지 않은 상태에서 앵커를 열었는데 캐리어가 blur 됐다 — 실제 기록=$after"
+        ).that(after.contains("carrier:false")).isFalse()
+        assertWithMessage(
+            "claim 을 보유하지 않은 상태에서 앵커 열기가 claim 이벤트를 발화했다 — 실제 기록=$after"
+        ).that(after.any { it.startsWith("claim:") }).isFalse()
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A4").assertExists()
+    }
+
+    /**
+     * T43(b) — Back 닫힘 leg. claim 보유 중(좌측 필드 focus + 편집 값 "55" — 무편집 gate
+     * `LayoutTab.kt` `MmTextField.onCommit` 를 지나게 하는 필수 입력)에 앵커를 연 뒤 시스템
+     * Back 으로 닫으면(같은 `onExpandedChange` 람다를 `false` 로 지나는 두 경로 중 하나,
+     * M3 `BackHandler(expanded)`) 그 닫는 행위 자체는 claim 을 해제하지도 commit 을
+     * 발화하지도 않는다 — 편집 중 텍스트("55")가 그대로 남는다.
+     *
+     * Back 구동 직전 전제 단언 3건(A4 항목 존재 · 좌측 focus · `hasEnabledCallbacks()`)을
+     * 두어, 전제가 Robolectric 에서 깨지면 공허가 아니라 전제 단언 RED 로 드러나게 한다.
+     */
+    @Test
+    fun t43b_backDismissWhileClaimHeld_doesNotCommitOrReleaseClaim() {
+        val trace = mutableListOf<String>()
+        hostEditorLikeTree(trace = trace)
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").performTextReplacement("55")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // 전제 단언 3건 — Back 구동 직전.
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A4").assertExists()
+        composeRule.onNodeWithText("좌측").assertIsFocused()
+        assertWithMessage("메뉴가 열려 있는데 onBackPressedDispatcher 에 활성 콜백이 없다")
+            .that(composeRule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+            .isTrue()
+
+        val baseline = trace.size
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+
+        val after = trace.drop(baseline)
+        assertWithMessage("Back 닫힘이 claim 을 해제했다 — 실제 기록=$after")
+            .that(after.count { it == "claim:false" }).isEqualTo(0)
+        assertWithMessage("Back 닫힘이 commit 을 발화했다 — 실제 기록=$after")
+            .that(after.count { it == "commit" }).isEqualTo(0)
+        composeRule.onNodeWithText("좌측").assertIsFocused()
+        assertWithMessage("Back 닫힘 뒤 편집 중 텍스트가 존치되지 않았다 — 실제=\"${fieldValueText("좌측")}\"")
+            .that(fieldValueText("좌측"))
+            .isEqualTo("55")
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ITEM_PREFIX + "A4").assertDoesNotExist()
+    }
+
+    /**
+     * T44 — 양성 leg. claim 보유 중(좌측 필드 focus + 편집 값 "55")에 앵커를 열면 claim
+     * 해제가 commit 보다 먼저 일어나고, commit 이 정확히 1건 · 정확한 값으로 착지하며, 메뉴가
+     * 열린 상태에서 실 [ImeFocusReclaimEffect] 결선을 거쳐 캐리어가 focus 를 되찾는다 — 끝
+     * 상태 `assertIsFocused` 는 [t43a_openingAnchorWithoutClaim_doesNotBlurCarrierOrEmitClaimEvents]
+     * 가 공허 GREEN 여부를 먼저 확인한 것과 같은 자동 판정면이다.
+     */
+    @Test
+    fun t44_openingAnchorWithClaimHeld_releasesClaimBeforeCommitAndLandsExactlyOnce() {
+        val trace = mutableListOf<String>()
+        val emitted = mutableListOf<PageSettings>()
+        hostEditorLikeTree(trace = trace, onMarginsChanged = { emitted += it })
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").performTextReplacement("55")
+        composeRule.waitForIdle()
+
+        trace.clear()
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val releaseIndex = trace.indexOf("claim:false")
+        val commitIndex = trace.indexOf("commit")
+        assertWithMessage("claim 해제와 커밋이 둘 다 관측돼야 한다 — 실제 기록=$trace")
+            .that(releaseIndex >= 0 && commitIndex >= 0)
+            .isTrue()
+        assertWithMessage("claim 해제가 커밋보다 먼저 일어나야 한다 — 실제 기록=$trace")
+            .that(releaseIndex)
+            .isLessThan(commitIndex)
+        assertWithMessage("commit 이 정확히 1건이 아니다 — 실제 기록=$trace")
+            .that(trace.count { it == "commit" })
+            .isEqualTo(1)
+        assertWithMessage(
+            "commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — 실제=" +
+                "${emitted.lastOrNull()?.margins}"
+        )
+            .that(emitted.lastOrNull()?.margins?.left)
+            .isEqualTo(1_980_000L)
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
     }
 }
