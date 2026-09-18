@@ -3040,7 +3040,7 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 ### 18.9 편집 표면의 IME 중립 [계약]
 
-서식을 고르는 표면(툴바 드롭다운 · 색상 팔레트)은 **IME 중립**이다 — 열고 닫고 고르는 동안 소프트 키보드 · IME 세션 · caret · 선택이 모두 그대로 유지된다. §18.8 이 소프트 키보드 하강을 세션 종료 트리거로 삼으므로, 이 표면들이 키보드를 잠깐이라도 내리면 선택이 접혀 서식을 적용할 대상 자체가 사라진다. 중립성은 하강을 사후에 가려내는 방식이 아니라 **하강이 일어나지 않는 구조**로 확보한다 — 가려낼 대상이 없으면 가려내는 규칙도 필요 없다. 결정 근거는 [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 소유하며 본 절은 계약 서술만 담는다.
+서식을 고르는 표면(툴바 드롭다운 · 색상 팔레트)은 **IME 중립**이다 — 문서가 focus 를 쥔 상태에서 열고 닫고 고르는 동안 소프트 키보드 · IME 세션 · caret · 선택이 모두 그대로 유지된다(편집형 필드가 focus 를 쥔 동안의 용지 · 여백 앵커 열기만 아래 확정 규약을 따른다). §18.8 이 소프트 키보드 하강을 세션 종료 트리거로 삼으므로, 이 표면들이 키보드를 잠깐이라도 내리면 선택이 접혀 서식을 적용할 대상 자체가 사라진다. 중립성은 하강을 사후에 가려내는 방식이 아니라 **하강이 일어나지 않는 구조**로 확보한다 — 가려낼 대상이 없으면 가려내는 규칙도 필요 없다. 결정 근거는 [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 소유하며 본 절은 계약 서술만 담는다.
 
 **드롭다운 앵커는 focus 를 갖지 않는다**. 드롭다운 골격은 펼침 시점에 앵커 필드에 focus 를 요청하는데, 그 요청이 성립하면 IME 기본 focus 소유자(§18.1)가 focus 를 잃어 프레임워크가 입력 세션을 닫는다 — 곧 하강이다. 툴바의 세 앵커(용지 · 여백 프리셋 · 글꼴 크기)는 `focusProperties { canFocus = false }` 로 focus 를 수용하지 않아 그 요청이 무위로 끝난다. 앵커는 편집형 필드가 아니므로 양보 신호(§18.2)도 올리지 않으며, 표시값 · 펼침 동작 · 항목 선택 경로는 그대로다.
 
@@ -3386,7 +3386,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | IME 세션 활성 / 비활성 | invisible `BasicTextField` 의 `readOnly` 로 토글되는 축(§18.8) — focus 보유와는 독립이며, 활성일 때만 caret 이 그려지고 문자 입력·소프트 키보드가 성립한다. 소프트 키보드 하강 · 앱 전환 · 편집형 필드 진입에서 비활성으로 떨어지고, §18.9 의 IME 중립 표면 조작은 이 축을 건드리지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(`imeSessionActive`) |
 | 커서 비의존 명령 | 세션 비활성 중에도 위임(Delegate)되는 5종 — Undo·Redo·PageNavigate(PageUp/Down)·JumpFirstPage·JumpLastPage(Ctrl+Home/End). 실행이 현재 caret 위치를 참조하지 않는다는 성질을 공유한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveInactiveSessionKeyDisposition` |
 | 페이지 밖 tap | 페이지 사각형 밖(문서 세로 extent 밖, 또는 hit 은 성립하되 좌우 회색)에서 발생하는 tap — IME 세션을 종료하고 활성 선택을 접는다(§18.8, §24.5 "여백 tap" ①) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:isTapOutsidePageRect` |
-| IME 중립 표면 | 열고 닫고 고르는 동안 소프트 키보드 · IME 세션 · caret · 선택을 유지하는 서식 조작 표면 — 툴바 드롭다운(앵커가 focus 를 수용하지 않는다 — 편집형 필드가 focus 를 쥔 동안의 용지 · 여백 앵커 열기는 그 필드의 focus 를 해제해 값을 확정한다, §18.9)과 색상 팔레트 팝업(focus 를 갖지 않는 별도 window)이 이에 해당한다(§18.9) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` |
+| IME 중립 표면 | 문서가 focus 를 쥔 상태에서 열고 닫고 고르는 동안 소프트 키보드 · IME 세션 · caret · 선택을 유지하는 서식 조작 표면 — 툴바 드롭다운(앵커가 focus 를 수용하지 않는다 — 편집형 필드가 focus 를 쥔 동안의 용지 · 여백 앵커 열기는 그 필드의 focus 를 해제해 값을 확정한다, §18.9)과 색상 팔레트 팝업(focus 를 갖지 않는 별도 window)이 이에 해당한다(§18.9) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` |
 | 소프트 키보드 하강 에지 | 소프트 키보드가 표출에서 비표출로 넘어가기 **시작**하는 프레임 — 인셋 애니메이션의 목표값이 0 이 되는 시점이며 애니메이션이 끝나는 시점이 아니다. §18.8 세션 종료 트리거의 관측 채널이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(`imeAnimationTarget` 관측) |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
