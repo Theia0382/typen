@@ -188,8 +188,9 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
 
     /**
      * T42(a) — HOME 표면의 HEX 즉시 commit 은 Done 없이도 [EditorViewModel.pendingFormat]
-     * 에 즉시 반영되고, collapsed selection 이므로 [EditorEngineImpl] 이 NoOp 처리해 Undo entry 를
-     * 남기지 않는다(F5-U). 문자 단위 입력만으로 판정한다 — `performImeAction()` 호출 없음.
+     * 에 즉시 반영되고, collapsed selection 위 서식 명령은 [EditorEngineImpl] 이 NoOp 처리해
+     * Undo entry 를 남기지 않는다(push 0). 문자 단위 입력(6키)만으로 판정한다 —
+     * `performImeAction()` 호출 없음.
      *
      * 하네스 정적 문서의 기본 텍스트 색은 0x1976D2 와 달라야 한다(값 멱등 게이트·"마지막 값
      * 우선" 병합의 비공허 전제) — 착수 시 이를 먼저 확인한다.
@@ -219,8 +220,10 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("palettePicker-hex").performTextClearance()
-        composeTestRule.onNodeWithTag("palettePicker-hex").performTextInput("1976D2")
-        composeTestRule.waitForIdle()
+        for (ch in "1976D2") {
+            composeTestRule.onNodeWithTag("palettePicker-hex").performTextInput(ch.toString())
+            composeTestRule.waitForIdle()
+        }
 
         assertWithMessage("T42(a) — Done 없이 문자 단위 입력만으로 pendingFormat 이 즉시 반영돼야 한다")
             .that(editorViewModel.pendingFormat.value?.color).isEqualTo(0xFF1976D2.toInt())

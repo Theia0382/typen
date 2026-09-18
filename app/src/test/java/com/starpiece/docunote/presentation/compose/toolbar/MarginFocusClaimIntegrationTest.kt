@@ -470,7 +470,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
      * 자체는 아무 필드도 blur 하지 않는다 — T43(a) 와 같은 전제) 메뉴가 열린 채로 좌측
      * 여백 필드를 눌러 claim 을 얻고 편집(값 "55" — 무편집 gate `LayoutTab.kt`
      * `MmTextField.onCommit` 를 지나게 하는 필수 입력)한 뒤 시스템 Back 으로 메뉴를 닫으면
-     * (같은 `onExpandedChange` 람다를 `false` 로 지나는 두 경로 중 하나, M3
+     * (같은 `onExpandedChange` 람다를 `false` 로 지나는 두 경로 중 하나, Material 3
      * `BackHandler(expanded)`) 그 닫는 행위 자체는 claim 을 해제하지도 commit 을
      * 발화하지도 않는다 — 편집 중 텍스트("55")가 그대로 남는다.
      *
@@ -556,6 +556,99 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
             .isEqualTo(1)
         assertWithMessage(
             "commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — 실제=" +
+                "${emitted.lastOrNull()?.margins}"
+        )
+            .that(emitted.lastOrNull()?.margins?.left)
+            .isEqualTo(1_980_000L)
+        composeRule.onNodeWithTag(imeTag).assertIsFocused()
+    }
+
+    // ===== T43(c)·T44(b) — 여백 앵커 leg (용지 앵커와 대칭, 두 훅이 각자 자동 판정면을 갖는다) =====
+
+    /**
+     * T43(c) — 여백 앵커의 Back 닫힘 leg. [t43b_backDismissWhileClaimHeld_doesNotCommitOrReleaseClaim]
+     * 과 같은 시나리오를 여백 프리셋 앵커([LayoutTabTestTags.MARGIN_PRESET_ANCHOR])에서 수행한다
+     * — 용지 앵커 leg 만으로는 `MarginPresetDropdown` 훅의 열림 갈래 게이트가 자동 판정면
+     * 밖에 남기 때문이다. 메뉴 항목은 CUSTOM seed 와 무관하게 `NORMAL` 이 항상 존재한다.
+     */
+    @Test
+    fun t43c_backDismissOfMarginMenuWhileClaimHeld_doesNotCommitOrReleaseClaim() {
+        val trace = mutableListOf<String>()
+        hostEditorLikeTree(trace = trace)
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").performTextReplacement("55")
+        composeRule.waitForIdle()
+
+        // 전제 단언 3건 — Back 구동 직전.
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + "NORMAL").assertExists()
+        composeRule.onNodeWithText("좌측").assertIsFocused()
+        assertWithMessage("여백 메뉴가 열려 있는데 onBackPressedDispatcher 에 활성 콜백이 없다")
+            .that(composeRule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
+            .isTrue()
+
+        val baseline = trace.size
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+
+        val after = trace.drop(baseline)
+        assertWithMessage("여백 메뉴 Back 닫힘이 claim 을 해제했다 — 실제 기록=$after")
+            .that(after.count { it == "claim:false" }).isEqualTo(0)
+        assertWithMessage("여백 메뉴 Back 닫힘이 commit 을 발화했다 — 실제 기록=$after")
+            .that(after.count { it == "commit" }).isEqualTo(0)
+        composeRule.onNodeWithText("좌측").assertIsFocused()
+        assertWithMessage("Back 닫힘 뒤 편집 중 텍스트가 존치되지 않았다 — 실제=\"${fieldValueText("좌측")}\"")
+            .that(fieldValueText("좌측"))
+            .isEqualTo("55")
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ITEM_PREFIX + "NORMAL").assertDoesNotExist()
+    }
+
+    /**
+     * T44(b) — 여백 앵커의 양성 leg. [t44_openingAnchorWithClaimHeld_releasesClaimBeforeCommitAndLandsExactlyOnce]
+     * 와 같은 오라클(claim 해제 < commit · commit 정확히 1건 · 좌측 1,980,000 EMU · 캐리어 재획득)을
+     * 여백 프리셋 앵커에서 잰다 — `MarginPresetDropdown` 에 결선된 `onOpening` 이 실제로 focus 를
+     * 해제하는지의 자동 판정면이다(결선을 빈 람다로 바꾸면 commit 0 으로 RED).
+     */
+    @Test
+    fun t44b_openingMarginAnchorWithClaimHeld_releasesClaimBeforeCommitAndLandsExactlyOnce() {
+        val trace = mutableListOf<String>()
+        val emitted = mutableListOf<PageSettings>()
+        hostEditorLikeTree(trace = trace, onMarginsChanged = { emitted += it })
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").performTextReplacement("55")
+        composeRule.waitForIdle()
+
+        trace.clear()
+        composeRule.onNodeWithTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val releaseIndex = trace.indexOf("claim:false")
+        val commitIndex = trace.indexOf("commit")
+        assertWithMessage("여백 앵커 — claim 해제와 커밋이 둘 다 관측돼야 한다 — 실제 기록=$trace")
+            .that(releaseIndex >= 0 && commitIndex >= 0)
+            .isTrue()
+        assertWithMessage("여백 앵커 — claim 해제가 커밋보다 먼저 일어나야 한다 — 실제 기록=$trace")
+            .that(releaseIndex)
+            .isLessThan(commitIndex)
+        assertWithMessage("여백 앵커 — commit 이 정확히 1건이 아니다 — 실제 기록=$trace")
+            .that(trace.count { it == "commit" })
+            .isEqualTo(1)
+        assertWithMessage(
+            "여백 앵커 — commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — 실제=" +
                 "${emitted.lastOrNull()?.margins}"
         )
             .that(emitted.lastOrNull()?.margins?.left)

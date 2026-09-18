@@ -140,7 +140,7 @@ fun LayoutTab(
         onFocusClaimChanged(focused)
     }
     // 용지·여백 앵커가 열리기 직전 — 이 탭의 필드가 focus 를 쥐고 있으면 그 focus 를 해제해
-    // blur 단독 commit 규약(§26.4)대로 편집 중 값을 확정시킨다(editor Spec §18.9).
+    // blur 단독 commit 규약(editor Spec §26.4)대로 편집 중 값을 확정시킨다(editor Spec §18.9).
     val yieldOwnClaim: () -> Unit = { if (ownClaims.claims > 0) focusManager.clearFocus() }
 
     Column(
@@ -463,6 +463,13 @@ internal fun presetClampNotice(before: PageMargins, after: PageMargins): String?
 
 // ===== 하위 Composable =====
 
+/**
+ * 용지 크기 드롭다운 — 앵커는 focus 를 쥐지 않는다(editor Spec §18.9).
+ *
+ * @param onOpening 메뉴가 **열리는** 갈래에서만, `expanded` 기록 직전에 호출한다 — 닫힘 경로
+ *   (밖 tap · 항목 선택 · 시스템 Back)에서는 호출하지 않는다. 호출자는 이 탭의 mm 필드가 focus
+ *   를 쥔 동안에만 focus 를 해제하는 람다를 넘긴다(편집 중 값 확정 — editor Spec §18.9).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PageSizeDropdown(
@@ -477,7 +484,7 @@ private fun PageSizeDropdown(
     ExposedDropdownMenuBox(
         expanded = expanded,
         // 열림 갈래에서만 호출한다 — 시스템 Back 닫힘이 이 같은 람다를 false 로 지나므로
-        // (M3 골격이 BackHandler(expanded) { onExpandedChange(false) } 를 등록한다) 게이트가
+        // (Material 3 골격이 BackHandler(expanded) { onExpandedChange(false) } 를 등록한다) 게이트가
         // 없으면 닫는 행위가 focus 를 해제하는 계약 밖 부수효과가 된다.
         onExpandedChange = { if (it) onOpening(); expanded = it },
         modifier = modifier
@@ -559,6 +566,12 @@ private fun PageSizeDropdown(
     }
 }
 
+/**
+ * 여백 프리셋 드롭다운 — 앵커는 focus 를 쥐지 않는다(editor Spec §18.9).
+ *
+ * @param onOpening 메뉴가 **열리는** 갈래에서만, `expanded` 기록 직전에 호출한다 — 닫힘 경로
+ *   (밖 tap · 항목 선택 · 시스템 Back)에서는 호출하지 않는다. [PageSizeDropdown] 과 같은 규약.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MarginPresetDropdown(
@@ -573,7 +586,7 @@ private fun MarginPresetDropdown(
     ExposedDropdownMenuBox(
         expanded = expanded,
         // 열림 갈래에서만 호출한다 — 시스템 Back 닫힘이 이 같은 람다를 false 로 지나므로
-        // (M3 골격이 BackHandler(expanded) { onExpandedChange(false) } 를 등록한다) 게이트가
+        // (Material 3 골격이 BackHandler(expanded) { onExpandedChange(false) } 를 등록한다) 게이트가
         // 없으면 닫는 행위가 focus 를 해제하는 계약 밖 부수효과가 된다.
         onExpandedChange = { if (it) onOpening(); expanded = it },
         modifier = modifier

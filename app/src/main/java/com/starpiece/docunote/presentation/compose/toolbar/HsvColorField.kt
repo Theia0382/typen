@@ -223,16 +223,24 @@ private fun SvField(
  * commit 과 같으면 재emit 하지 않음)가 필터 탈락 문자 입력·같은 값 재타이핑을 걸러낸다. 6자를
  * 넘는 편집(중간 삽입 포함)은 절사하지 않고 **거부**한다 — 필드 상태를 그대로 두어 사용자가
  * 치지 않은 6자리가 뜻하지 않게 commit 되는 것을 막는다(`MmTextField` 의 초과 입력 거부 규약과
- * 동형). Done 은 이제 commit 하지 않는다 — 유효 6자리는 이미 commit 되어 있고 부분 입력은 값이
- * 아니므로, Done 은 부분 입력 오류만 표시하고 focus 를 해제한다. `OutlinedTextField` 선례 —
- * `LayoutTab.kt:329,:387,:613` · `HomeTab.kt:347` · `RenameDialog.kt:64`.
+ * 동형). 8자리 ARGB(`FF1976D2`)를 통째로 붙여넣는 것도 같은 규칙으로 **통째 거부**되며 이는
+ * 의도된 거동이다 — 절사였다면 앞 6자 `FF1976` 이라는 엉뚱한 색이 즉시 commit 된다. Done 은
+ * 이제 commit 하지 않는다 — 유효 6자리는 이미 commit 되어 있고 부분 입력은 값이 아니므로, Done
+ * 은 부분 입력 오류만 표시하고 focus 를 해제한다. Done · blur 뒤에도 부분 입력 텍스트는 그대로
+ * 존치되며(복원하지 않는다), 다음 외부 색 변경의 재동기 때 그 색의 텍스트로 대체된다.
+ * `OutlinedTextField` 선례 — `LayoutTab.kt:329,:387,:613` · `HomeTab.kt:347` ·
+ * `RenameDialog.kt:64`.
  *
- * **재동기와 자기 발 commit 제외** — [synced] 는 이 필드와 마지막으로 동기된 RGB 를 담는
+ * **재동기와 자기 발 commit 제외** — `synced` 는 이 필드와 마지막으로 동기된 RGB 를 담는
  * 비스냅샷 홀더다(`remember` 슬롯 read-then-write 회피 — [HsvColorField] 의 `hueState` 동기
  * 블록과 같은 이유). 외부 색 변경(프리셋 탭·HSV commit·절 재펼침)이 오면 `color` 가
- * [synced] 와 달라져 `remember(color)` 가 텍스트를 재동기하지만, 자기 발 commit 은 emit 하기
- * 직전 [synced] 에 먼저 기록되므로 그 재동기에서 제외된다 — commit 직후 같은 프레임에 들어온
- * 후속 편집이 재키잉으로 되돌아가지 않는다.
+ * `synced` 와 달라져 `remember(color)` 가 텍스트를 재동기하지만, 자기 발 commit 은 emit 하기
+ * 직전 `synced` 에 먼저 기록되므로 그 재동기에서 제외된다 — commit 직후 같은 프레임에 들어온
+ * 후속 편집이 재키잉으로 되돌아가지 않는다. 이 제외 규칙은 JVM 자동 가드 없이 이 설계 근거로만
+ * 방어된다 — Robolectric 은 연속된 semantics text action 사이에서 재구성을 이미 flush 해 두어
+ * "commit 직후 프레임 없이 들어온 후속 편집" 이라는 경쟁 윈도우를 테스트로 열 수 없다(게이트를
+ * 뺀 재키잉 형으로 바꿔 실행해도 GREEN 이라 판정면이 되지 못한다). 실기기에서는 6번째 문자
+ * 직후의 Backspace 연타가 이 축의 관측 수단이다.
  *
  * [onFocusClaimChanged] 는 편집 화면 인라인 절(`CustomColorPickerSection`)에서 focus 획득/상실
  * 신호를 편집형 claim 채널([com.starpiece.docunote.presentation.compose.util.editableFocusClaim])로

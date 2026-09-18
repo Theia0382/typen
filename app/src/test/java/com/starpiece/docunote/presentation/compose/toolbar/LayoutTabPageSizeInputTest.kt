@@ -707,7 +707,7 @@ class LayoutTabPageSizeInputTest : BaseTest() {
      * 결선), 그 claim 상실이 commit 보다 먼저 일어나며, commit 이 정확히 1건·정확한 값으로
      * 착지함을 같은 trace 리스트(선후 비교 가능 — 별도 리스트 둘로는 선후를 잴 수 없다)로
      * 잰다. 끝 상태 focus 단독 오라클(과거 `assertIsNotFocused`)은 대리 관측이라 재앵커했다
-     * — claim 이벤트 자체가 계약(D16=A)의 직접 측정면이다.
+     * — claim 이벤트 자체가 editor Spec §26.4 blur 단독 commit 계약의 직접 측정면이다.
      */
     @OptIn(ExperimentalTestApi::class)
     @Test
