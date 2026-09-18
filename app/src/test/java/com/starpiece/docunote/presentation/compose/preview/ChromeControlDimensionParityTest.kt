@@ -137,6 +137,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
                     onColorSelected = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -153,6 +154,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
                     fingerAsPenEnabled = true,
                     onPenConfigChanged = {},
                     onFingerAsPenEnabledChanged = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -169,6 +171,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
                     currentShapeStyle = ShapeStyle.DEFAULT,
                     onShapeTypeChanged = {},
                     onShapeStyleChanged = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

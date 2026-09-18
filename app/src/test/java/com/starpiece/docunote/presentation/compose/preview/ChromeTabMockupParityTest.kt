@@ -397,7 +397,8 @@ class ChromeTabMockupParityTest : BaseTest() {
                 onFormatChanged = {},
                 onFontSizeChanged = {},
                 onAlignmentChanged = {},
-                onColorSelected = {}
+                onColorSelected = {},
+                onFocusClaimChanged = {}
             )
         }
     }
@@ -410,7 +411,8 @@ class ChromeTabMockupParityTest : BaseTest() {
                 currentPenConfig = PenConfig.default(),
                 fingerAsPenEnabled = true,
                 onPenConfigChanged = {},
-                onFingerAsPenEnabledChanged = {}
+                onFingerAsPenEnabledChanged = {},
+                onFocusClaimChanged = {}
             )
         }
     }
@@ -423,7 +425,8 @@ class ChromeTabMockupParityTest : BaseTest() {
                 selectedShapeType = ShapeType.RECTANGLE,
                 currentShapeStyle = ShapeStyle.DEFAULT,
                 onShapeTypeChanged = {},
-                onShapeStyleChanged = {}
+                onShapeStyleChanged = {},
+                onFocusClaimChanged = {}
             )
         }
     }
@@ -447,7 +450,8 @@ class ChromeTabMockupParityTest : BaseTest() {
                 currentPenConfig = PenConfig.highlighter(),
                 fingerAsPenEnabled = true,
                 onPenConfigChanged = {},
-                onFingerAsPenEnabledChanged = {}
+                onFingerAsPenEnabledChanged = {},
+                onFocusClaimChanged = {}
             )
         }
     }
@@ -460,7 +464,8 @@ class ChromeTabMockupParityTest : BaseTest() {
                 currentPenConfig = PenConfig().withPenType(PenType.ERASER),
                 fingerAsPenEnabled = true,
                 onPenConfigChanged = {},
-                onFingerAsPenEnabledChanged = {}
+                onFingerAsPenEnabledChanged = {},
+                onFocusClaimChanged = {}
             )
         }
     }
@@ -473,7 +478,8 @@ class ChromeTabMockupParityTest : BaseTest() {
                 selectedShapeType = ShapeType.RECTANGLE,
                 currentShapeStyle = ShapeStyle.DEFAULT.withFillType(FillType.SOLID),
                 onShapeTypeChanged = {},
-                onShapeStyleChanged = {}
+                onShapeStyleChanged = {},
+                onFocusClaimChanged = {}
             )
         }
     }
@@ -488,7 +494,8 @@ class ChromeTabMockupParityTest : BaseTest() {
                 onShapeTypeChanged = {},
                 onShapeStyleChanged = {},
                 selectedImageStyle = ImageStyle(border = LineStyle()),
-                onImageStyleChanged = {}
+                onImageStyleChanged = {},
+                onFocusClaimChanged = {}
             )
         }
     }

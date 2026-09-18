@@ -93,6 +93,7 @@ internal fun CustomColorPickerSection(
         HexColorField(
             color = pickerRgb,
             onColorChanged = ::commitFromPicker,
+            onFocusClaimChanged = onFocusClaimChanged,
         )
     }
 }

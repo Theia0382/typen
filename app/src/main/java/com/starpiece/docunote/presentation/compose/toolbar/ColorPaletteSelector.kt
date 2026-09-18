@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +72,11 @@ private val TriggerArrowIconSize = 12.dp
  * (`customPickerVisible = true`, 기본 접힘). 닫기는 절 헤더의 접기 버튼뿐이다. 절은 이
  * 컴포넌트가 hoist 하는 지역 상태([customPickerVisible])이며 호출부로 상향하지 않는다.
  *
+ * **Back 복원**: 팝업이 non-focusable 이라 시스템 Back 을 창으로 받지 못하므로,
+ * `BackHandler(enabled = expanded)` 로 팝업 열림 동안 Back 을 소비해 닫는다 — 편집 화면의
+ * 다른 `BackHandler` 보다 나중에 컴포지션되어 `OnBackPressedDispatcher` 의 LIFO 로 우선
+ * 소비된다. 인라인 절은 화면 콘텐츠 트리 안이라 Back 대상이 아니다(헤더 버튼으로 닫는다).
+ *
  * **조건부 노출 게이트는 호출부 잔류** — ERASER 숨김·`FillType.SOLID` 게이트·border
  * non-null 등은 전부 호출부 콜백·분기가 소유하며 이 컴포넌트는 관여하지 않는다.
  *
@@ -101,6 +107,8 @@ internal fun ColorPaletteSelector(
     var expanded by remember { mutableStateOf(false) }
     // 인라인 커스텀 피커 절 가시 여부 — 기본 접힘.
     var customPickerVisible by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = expanded) { expanded = false }
 
     Column(modifier = modifier) {
         Row(

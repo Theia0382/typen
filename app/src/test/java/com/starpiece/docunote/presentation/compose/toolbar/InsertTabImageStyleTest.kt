@@ -139,6 +139,7 @@ class InsertTabImageStyleTest : BaseTest() {
                     cropActive = cropActive,
                     onEnterCrop = onEnterCrop,
                     onCommitCrop = onCommitCrop,
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

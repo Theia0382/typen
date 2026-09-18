@@ -52,6 +52,7 @@ class DrawTabScrollStructureTest : BaseTest() {
                     fingerAsPenEnabled = true,
                     onPenConfigChanged = {},
                     onFingerAsPenEnabledChanged = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

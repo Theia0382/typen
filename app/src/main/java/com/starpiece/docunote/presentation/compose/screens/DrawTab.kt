@@ -87,6 +87,8 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onFingerAsPenEnabledChanged Section 0 Switch 의 toggle 시 호출. 호출자
  *   ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]) 가 rememberSaveable
  *   state 갱신을 책임진다.
+ * @param onFocusClaimChanged 색상 팔레트 인라인 HEX 필드의 편집형 양보(claim) 신호 — 필수
+ *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,6 +99,7 @@ fun DrawTab(
     fingerAsPenEnabled: Boolean,
     onPenConfigChanged: (PenConfig) -> Unit,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit,
+    onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     // currentInputMode 시그니처 보존: Section 0 Switch UI 의 value binding 이
@@ -240,6 +243,7 @@ fun DrawTab(
                 },
                 surfaceTag = "penColor",
                 customAlpha = customAlpha,
+                onFocusClaimChanged = onFocusClaimChanged,
             )
         }
 
@@ -401,7 +405,8 @@ fun DrawTabPenPreview() {
             currentPenConfig = PenConfig.default(),  // PEN 타입
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -419,7 +424,8 @@ fun DrawTabPressurePenPreview() {
             currentPenConfig = PenConfig.pressurePen(color = PenColors.RED).withWidth(5f),
             fingerAsPenEnabled = false,
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -437,7 +443,8 @@ fun DrawTabHighlighterPreview() {
             currentPenConfig = PenConfig.highlighter(HighlighterColors.YELLOW),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -455,7 +462,8 @@ fun DrawTabDarkPreview() {
             currentPenConfig = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(12f),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -473,7 +481,8 @@ fun DrawTabBluePreview() {
             currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(3f),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -493,7 +502,8 @@ fun DrawTabEraserPreview() {
             currentPenConfig = PenConfig.eraser(),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -511,7 +521,8 @@ fun DrawTabEraserDarkPreview() {
             currentPenConfig = PenConfig.eraser(),
             fingerAsPenEnabled = true,
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }

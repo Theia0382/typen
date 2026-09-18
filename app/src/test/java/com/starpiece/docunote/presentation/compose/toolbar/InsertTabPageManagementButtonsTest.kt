@@ -63,6 +63,7 @@ class InsertTabPageManagementButtonsTest : BaseTest() {
                     onPageInsertRequested = onPageInsertRequested,
                     onPageDeleteRequested = onPageDeleteRequested,
                     canDeleteCurrentPage = canDeleteCurrentPage,
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

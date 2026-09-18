@@ -289,14 +289,17 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
 
     /**
      * C-5f (G-b) — mm 필드 focus 중 HW Enter 를 누르면 필드가 focus 를 잃고, IME 기본 소유자
-     * (invisible `BasicTextField`)가 focus 를 회수한다 — 문서 키 라우팅 복귀의 충분조건
-     * (`isEditableFieldFocused` 의 `claims`/`imeHasFocus` 두 항이 동시에 붕괴, C-5b 오라클
-     * 선례 동형). 조상은 `.onPreviewKeyEvent { false }` 스텁이라 command 축은 관측하지 않는다
-     * — 그 축은 실기기 관측 항목으로 회수한다.
+     * (invisible `BasicTextField`)가 focus 를 회수하며(claim 해제 축), `editableFocusClaim`
+     * 의 claim 토글 → `onLoseFocus`(=onCommit) 순서 보존에 따라 입력값이 commit 된다(commit
+     * 값 축) — 문서 키 라우팅 복귀의 충분조건(`isEditableFieldFocused` 의
+     * `claims`/`imeHasFocus` 두 항이 동시에 붕괴, C-5b 오라클 선례 동형). 조상은
+     * `.onPreviewKeyEvent { false }` 스텁이라 command 축은 관측하지 않는다 — 그 축은 실기기
+     * 관측 항목으로 회수한다.
      */
     @Test
     fun c5f_enterOnMarginField_blursAndReclaimsIme() {
-        hostEditorLikeTree()
+        val emitted = mutableListOf<PageSettings>()
+        hostEditorLikeTree(onMarginsChanged = { emitted += it })
 
         tabNode("LAYOUT", "레이아웃").performClick()
         composeRule.waitForIdle()
@@ -305,10 +308,19 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("좌측").assertIsFocused()
 
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("55")
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithText("좌측").performKeyPress(keyDown(NativeKeyEvent.KEYCODE_ENTER))
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(imeTag).assertIsFocused()
+        assertWithMessage(
+            "HW Enter 로 commit 된 좌측 여백이 입력값 55mm(1,980,000 EMU)와 다르다 — 실제=" +
+                "${emitted.lastOrNull()?.margins}"
+        )
+            .that(emitted.lastOrNull()?.margins?.left)
+            .isEqualTo(1_980_000L)
     }
 
     /**

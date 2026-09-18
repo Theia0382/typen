@@ -22,7 +22,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
@@ -45,6 +43,7 @@ import com.starpiece.docunote.domain.layout.CoordinateValidator
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.util.editableFocusClaim
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -869,9 +868,10 @@ private fun PageSizeInputFields(
  * 양보(claim) 신호의 생산자.
  *
  * focus 획득/상실마다 [onFocusClaimChanged] 를 발화해(획득=true/상실=false, 실제 전이에서만
- * — `claiming` 대조로 중복 발화 방지) IME 기본 focus 소유자의 조건부 재획득을 억제·해제한다.
- * `DisposableEffect` 는 focus 를 쥔 채 필드가 컴포지션에서 이탈(LAYOUT 탭 이탈 등)해도
- * claim 이 stale 로 남지 않도록 release 를 보증한다.
+ * — 중복 발화 방지) IME 기본 focus 소유자의 조건부 재획득을 억제·해제한다. 발화 관용구는
+ * [com.starpiece.docunote.presentation.compose.util.editableFocusClaim] 1곳이며(claim
+ * 토글 + dispose 시 stale claim 해제 — 필드가 컴포지션에서 이탈해도 release 를 보증), HEX
+ * 커스텀 색상 필드가 같은 관용구를 공유한다.
  *
  * Enter(HW)·소프트 "완료"(`ImeAction.Done`)는 [LocalFocusManager] 의 `clearFocus()` 로
  * **편집 종료 신호만** 발화한다 — commit 트리거는 `onFocusChanged` 의 blur 단독이며(단일
@@ -912,7 +912,6 @@ private fun MmTextField(
     onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var claiming by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     OutlinedTextField(
         value = value,
@@ -929,19 +928,8 @@ private fun MmTextField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        modifier = modifier.onFocusChanged { focusState ->
-            if (focusState.isFocused != claiming) {
-                claiming = focusState.isFocused
-                onFocusClaimChanged(focusState.isFocused)
-            }
-            if (!focusState.isFocused) {
-                onCommit()
-            }
-        }
+        modifier = modifier.editableFocusClaim(onFocusClaimChanged, onLoseFocus = onCommit)
     )
-    DisposableEffect(Unit) {
-        onDispose { if (claiming) onFocusClaimChanged(false) }
-    }
 }
 
 /** [MmTextField] 입력 필터 — 정수 문자열(빈 문자열 포함)만 통과한다(ASCII 숫자). */

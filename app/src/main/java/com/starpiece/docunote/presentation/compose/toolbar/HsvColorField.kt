@@ -30,10 +30,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.presentation.compose.util.editableFocusClaim
 
 /** SV 2D 면 높이 (폭은 호출부 `fillMaxWidth()`). */
 private val SvFieldHeight = 160.dp
@@ -221,17 +223,26 @@ private fun SvField(
  * 유효성이 결정된다. `OutlinedTextField` 선례 — `LayoutTab.kt:329,:387,:613` ·
  * `HomeTab.kt:347` · `RenameDialog.kt:64`.
  *
+ * [onFocusClaimChanged] 는 편집 화면 인라인 절(`CustomColorPickerSection`)에서 focus 획득/상실
+ * 신호를 편집형 claim 채널([com.starpiece.docunote.presentation.compose.util.editableFocusClaim])로
+ * 올려 mm 필드와 같은 SSoT 로 합류시킨다 — 기본값(`{}`)이 있어 팝업 밖 단독 호스팅(예: 이
+ * 컴포저블 자체의 계약 테스트)은 배선 없이도 그대로 동작한다. done 은 [tryCommit] 뒤
+ * `clearFocus()` 로 이어져 claim 을 해제한다(mm 필드 동형).
+ *
  * @param color 현재 조작색 (RGB, `0x00RRGGBB`) — 필드 초기 표시값
  * @param onColorChanged 커밋 콜백 — RGB 만 전달(alpha 미포함)
+ * @param onFocusClaimChanged 편집형 양보(claim) 신호 — focus 실전이에서만 발화
  */
 @Composable
 internal fun HexColorField(
     color: Int,
     onColorChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onFocusClaimChanged: (Boolean) -> Unit = {},
 ) {
     var text by remember(color) { mutableStateOf(rgbToHexText(color)) }
     var isError by remember(color) { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
     fun tryCommit() {
         val parsed = text.toRgbOrNull()
@@ -251,7 +262,8 @@ internal fun HexColorField(
         },
         modifier = modifier
             .fillMaxWidth()
-            .testTag("palettePicker-hex"),
+            .testTag("palettePicker-hex")
+            .editableFocusClaim(onFocusClaimChanged),
         label = { Text("HEX") },
         prefix = { Text("#") },
         singleLine = true,
@@ -262,7 +274,7 @@ internal fun HexColorField(
             null
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { tryCommit() }),
+        keyboardActions = KeyboardActions(onDone = { tryCommit(); focusManager.clearFocus() }),
     )
 }
 

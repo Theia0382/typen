@@ -64,6 +64,7 @@ class DrawTabColorMemoryWiringTest : BaseTest() {
                         colorMemory = updatedMemory
                     },
                     onFingerAsPenEnabledChanged = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

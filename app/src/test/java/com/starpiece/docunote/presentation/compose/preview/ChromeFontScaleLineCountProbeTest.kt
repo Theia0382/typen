@@ -227,6 +227,7 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
                         fingerAsPenEnabled = true,
                         onPenConfigChanged = {},
                         onFingerAsPenEnabledChanged = {},
+                        onFocusClaimChanged = {},
                         modifier = Modifier.width(240.dp)
                     )
                     LayoutTab(
@@ -241,6 +242,7 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
                         currentShapeStyle = ShapeStyle.DEFAULT,
                         onShapeTypeChanged = {},
                         onShapeStyleChanged = {},
+                        onFocusClaimChanged = {},
                         modifier = Modifier.width(240.dp)
                     )
                 }
@@ -276,6 +278,7 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
                     onShapeStyleChanged = {},
                     selectedImageStyle = ImageStyle(border = null),
                     onImageStyleChanged = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -300,6 +303,7 @@ class ChromeFontScaleLineCountProbeTest : BaseTest() {
                     onShapeStyleChanged = {},
                     selectedImageStyle = ImageStyle(border = LineStyle()),
                     onImageStyleChanged = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

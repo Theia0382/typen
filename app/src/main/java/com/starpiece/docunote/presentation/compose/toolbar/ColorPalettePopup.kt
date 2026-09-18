@@ -34,8 +34,10 @@ private val PopupOuterWidth = PopupContentWidth + PopupContentPadding * 2
 /**
  * 색상 선택 팝업 — material3 `DropdownMenu`(raw content) 채택 (§2.2.3).
  *
- * 앵커 상대 위치·전이 애니메이션을 자동 획득하고(KISS), `PopupProperties(focusable = true)`
- * 로 앵커한다. 팝업은 별도 window 라 208dp 패널 폭 측정 제약 밖이다.
+ * 앵커 상대 위치·전이 애니메이션을 자동 획득하고(KISS), `PopupProperties(focusable = false)`
+ * 로 창이 IME 타깃을 가져가지 않게 한다 — 편집 화면이 IME 를 계속 소유해 스와치 탭·프리셋
+ * 선택 중에도 문서 편집 세션이 끊기지 않는다. 팝업은 별도 window 라 208dp 패널 폭 측정
+ * 제약 밖이다.
  *
  * **구성** ([PopupContentWidth] = 216dp 콘텐츠 폭 Column):
  * 1. 전체 팔레트 그리드 — 4열 × 48dp 슬롯, `spacedBy(8dp)`, [SwatchTagScheme.POPUP] 태그.
@@ -69,7 +71,7 @@ internal fun ColorPalettePopup(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true),
+        properties = PopupProperties(focusable = false),
         modifier = modifier,
     ) {
         Column(

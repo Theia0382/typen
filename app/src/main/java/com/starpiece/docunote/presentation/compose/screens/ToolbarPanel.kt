@@ -117,8 +117,9 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  *   단순 중계. `null` 은 명시 의도 미주입(파생 판정만 사용)
  * @param onMarginPresetSelected 여백 프리셋 선택 콜백 (LAYOUT 탭용) — [LayoutTab] 파라미터
  *   단순 중계
- * @param onFocusClaimChanged 사용자 정의 여백 mm 필드의 편집형 양보(claim) 신호 (LAYOUT 탭용)
- *   — [LayoutTab] 파라미터 단순 중계. IME 기본 focus 소유자의 조건부 재획득 판정을 구동한다.
+ * @param onFocusClaimChanged 편집형 필드(사용자 정의 여백·용지 mm — [LayoutTab], 색상 팔레트
+ *   인라인 HEX — [HomeTab]/[DrawTab]/[InsertTab] 의 [ColorPaletteSelector])의 편집형 양보(claim)
+ *   신호. 4탭 전부에 단순 중계된다. IME 기본 focus 소유자의 조건부 재획득 판정을 구동한다.
  * @param onTabSelected 탭이 실제로 바뀔 때만 새 인덱스로 호출(재탭 미발화). 필수 파라미터 —
  *   기본값(no-op)은 결선 누락을 침묵시킨다.
  * @param modifier Modifier
@@ -235,6 +236,7 @@ fun ToolbarPanel(
                 onFontSizeChanged = onFontSizeChanged,
                 onAlignmentChanged = onAlignmentChanged,
                 onColorSelected = onColorSelected,
+                onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.fillMaxWidth()
             )
             1 -> DrawTab(
@@ -243,6 +245,7 @@ fun ToolbarPanel(
                 fingerAsPenEnabled = fingerAsPenEnabled,
                 onPenConfigChanged = onPenConfigChanged,
                 onFingerAsPenEnabledChanged = onFingerAsPenEnabledChanged,
+                onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.fillMaxWidth()
             )
             2 -> InsertTab(
@@ -260,6 +263,7 @@ fun ToolbarPanel(
                 onPageInsertRequested = onPageInsertRequested,
                 onPageDeleteRequested = onPageDeleteRequested,
                 canDeleteCurrentPage = canDeleteCurrentPage,
+                onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.fillMaxWidth()
             )
             3 -> LayoutTab(

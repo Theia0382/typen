@@ -95,6 +95,7 @@ class ChromeVPadRowRealNodeGrowthPinTest : BaseTest() {
                         fingerAsPenEnabled = true,
                         onPenConfigChanged = {},
                         onFingerAsPenEnabledChanged = {},
+                        onFocusClaimChanged = {},
                         modifier = Modifier.width(240.dp)
                     )
                     InsertTab(
@@ -103,6 +104,7 @@ class ChromeVPadRowRealNodeGrowthPinTest : BaseTest() {
                         currentShapeStyle = ShapeStyle.DEFAULT,
                         onShapeTypeChanged = {},
                         onShapeStyleChanged = {},
+                        onFocusClaimChanged = {},
                         modifier = Modifier.width(240.dp)
                     )
                 }

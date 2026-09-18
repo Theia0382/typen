@@ -73,6 +73,7 @@ class ChromeFontScaleClassBHeightRegressionPinTest : BaseTest() {
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
                     onColorSelected = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

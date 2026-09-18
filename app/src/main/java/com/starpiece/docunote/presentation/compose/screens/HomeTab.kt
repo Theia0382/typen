@@ -75,6 +75,8 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onFontSizeChanged 폰트 크기 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
  * @param onColorSelected 텍스트 색상 선택 콜백
+ * @param onFocusClaimChanged 색상 팔레트 인라인 HEX 필드의 편집형 양보(claim) 신호 — 필수
+ *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
  * @param modifier Modifier
  */
 @Composable
@@ -89,6 +91,7 @@ fun HomeTab(
     onFontSizeChanged: (Float) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
     onColorSelected: (Int) -> Unit,
+    onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -225,6 +228,7 @@ fun HomeTab(
             onColorSelected = onColorSelected,
             surfaceTag = "textColor",
             presetIndices = listOf(0, 4, 8),
+            onFocusClaimChanged = onFocusClaimChanged,
         )
     }
 }
@@ -247,7 +251,8 @@ fun HomeTabPreview() {
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},
-            onColorSelected = {}
+            onColorSelected = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -270,7 +275,8 @@ fun HomeTabBoldPreview() {
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},
-            onColorSelected = {}
+            onColorSelected = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -293,7 +299,8 @@ fun HomeTabAllFormatsPreview() {
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},
-            onColorSelected = {}
+            onColorSelected = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -316,7 +323,8 @@ fun HomeTabDarkPreview() {
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},
-            onColorSelected = {}
+            onColorSelected = {},
+            onFocusClaimChanged = {}
         )
     }
 }
