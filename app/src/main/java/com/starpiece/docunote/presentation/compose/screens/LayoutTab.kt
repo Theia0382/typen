@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -473,6 +474,7 @@ private fun PageSizeDropdown(
             colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
             modifier = Modifier
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .focusProperties { canFocus = false }
                 .fillMaxWidth()
                 .testTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
         )
@@ -559,6 +561,7 @@ private fun MarginPresetDropdown(
             colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
             modifier = Modifier
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .focusProperties { canFocus = false }
                 .fillMaxWidth()
                 .testTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)
         )
