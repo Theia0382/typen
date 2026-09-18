@@ -101,6 +101,19 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     private fun assertSessionInactive(message: String) =
         PageNavigationGuardHarness.assertSessionInactive(composeTestRule, message)
 
+    /**
+     * [PageNavigationGuardHarness.activateImeSessionByPageTap] 과 같은 좌표를 [mainContentRootNode]
+     * 로 주입한다 — HEX claim 필드가 focus 를 쥔 상태에서 인라인 커스텀 색상 절이 `isRoot()`
+     * 노드를 추가로 띄우는 국면에서는 `onRoot()`(하네스 원본이 쓰는 형태) 가 모호해진다(T48).
+     */
+    private fun tapDocumentDisambiguatingPopupRoot() {
+        val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
+            PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        val touchY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 100f
+        composeTestRule.mainContentRootNode().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.waitForIdle()
+    }
+
     private fun extendSelectionByWord(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(
             EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.ParagraphStart, MoveGranularity.Character))
@@ -356,6 +369,55 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         assertSessionActive("T15f — Popup 열기·닫기 왕복 뒤에도 세션은 활성이어야 한다(focus 복귀 포함)")
+    }
+
+    // ================================================================================
+    // T48 — 색상 HEX claim 필드 focus 중 Done 없이 문서를 다시 tap 하면 세션이 Active 로
+    //   전이하고 caret focus 가 되돌아온다(AC11 회귀 leg)
+    // ================================================================================
+
+    /**
+     * T48 — HEX claim 필드가 focus 를 쥔 상태에서 Done 없이 문서를 다시 tap 하면, 세션이
+     * Active 로 전이하고 문서 IME 캐리어가 focus 를 가지며 HEX 필드는 focus 를 잃는다. focus 를
+     * 쥔 `EditableText` 노드는 항상 정확히 1개다(재획득·claim 필드 focus 이중 보유 없음).
+     *
+     * pre-fix·post-fix 모두 GREEN(vacuous) — Robolectric 은 프레임워크 IME 재바인딩의 배치
+     * 접힘(hide 유무)을 재현하지 않으므로 이 leg 의 판정면이 아니다. 프레임워크 배치 접힘의
+     * 정본은 실기기 F1-R(`startInputInner` IS_TEXT_EDITOR 반복 · `HIDE_SOFT_INPUT_BY_INSETS_API`
+     * 0)이며, 이 leg 는 focus · 세션 종단의 회귀 방지 전용이다. long-press 변형은 이 하네스에
+     * long-press 프렐류드가 없어 미신설이다 — 세션 활성 전이 effect 의 키가 세션 상태 자체라
+     * 트리거(tap·long-press)를 가리지 않으므로, 그 JVM 판정면은 [ImeSessionWiringSourceGateTest]
+     * G-② ②가 담당한다.
+     */
+    @Test
+    fun `T48 claim 필드 focus 중 Done 없이 문서를 tap 하면 세션이 Active 로 전이하고 caret focus 가 되돌아온다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        PageNavigationGuardHarness.hostEditor(composeTestRule)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+
+        composeTestRule.onNodeWithTag("paletteTrigger-textColor").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-hex").performClick()
+        composeTestRule.waitForIdle()
+
+        PageNavigationGuardHarness.assertDocumentSessionInactiveIgnoringOtherFocus(
+            composeTestRule, "사전조건(T48) — HEX claim 진입 순간 문서 세션이 비활성이어야 한다"
+        )
+        composeTestRule.onNodeWithTag("palettePicker-hex").assertIsFocused()
+
+        // Done 없이 문서 재-tap(인라인 커스텀 절이 띄운 추가 root 로 onRoot() 가 모호해지므로
+        // mainContentRootNode() 로 직접 주입한다).
+        tapDocumentDisambiguatingPopupRoot()
+
+        assertSessionActive("T48 — Done 없이 문서 tap 뒤 세션이 Active 로 전이해야 한다")
+        val carrier = PageNavigationGuardHarness.documentImeCarrierNode(composeTestRule)
+        assertWithMessage("T48 — 문서 IME 캐리어가 focus 를 가져야 한다")
+            .that(isFocused().matches(carrier)).isTrue()
+        composeTestRule.onNodeWithTag("palettePicker-hex").assertIsNotFocused()
+        composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
     }
 
     // ================================================================================

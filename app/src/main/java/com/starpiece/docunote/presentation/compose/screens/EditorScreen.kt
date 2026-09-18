@@ -319,13 +319,14 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * # IME 결선
  *
  * - **EditorInputLayer(tap 경로) onTapDispatched**:
- *   [EditorCanvas] 호출 site 의 `onTapDispatched` callback 본문에서 invisible BasicTextField 의
- *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 +
- *   `imeCoordinator` buffer reset 을 수행하여, tap → IME 활성화 path 의 단일 진입점이 된다
- *   (imeFocusRequester 는 이미 IME 기본 focus 소유자이므로 재요청은 idempotent 이며,
- *   tap → MoveCursor dispatch 는 변경되지 않는다). `.show()` 자체는 세션 재활성화가 readOnly
- *   해제만으로 프레임워크 표출을 여는 통상 경로에서는 no-op 이고, IME 인셋의 하강 시작 에지를
- *   전달하지 않는 기기의 표출 폴백으로만 쓰인다.
+ *   [EditorCanvas] 호출 site 의 `onTapDispatched` callback 본문에서 세션 활성화(`activateImeSession`) +
+ *   `LocalSoftwareKeyboardController.show()` 호출 + `imeCoordinator` buffer reset 을 수행하여,
+ *   tap → IME 활성화 path 의 단일 진입점이 된다(tap → MoveCursor dispatch 는 변경되지 않는다).
+ *   invisible BasicTextField 의 focus 요청은 이 callback 에 없다 — 세션 활성 전이가 composition
+ *   에 반영된 뒤 별도 effect(`LaunchedEffect(imeSessionActive)`, editor Spec §18.3)가 수행하며,
+ *   이미 Active 인 tap 은 focus 를 다시 요청하지 않는다. `.show()` 자체는 세션 재활성화가
+ *   readOnly 해제만으로 프레임워크 표출을 여는 통상 경로에서는 no-op 이고, IME 인셋의 하강
+ *   시작 에지를 전달하지 않는 기기의 표출 폴백으로만 쓰인다.
  *
  * - **onPreviewKeyEvent 결선 (공통 조상 Box)**:
  *   외장 키보드 시점의 키 처리를 [handleEditorPreviewKey] 로 위임한다(부수효과가 콜백 인자로
@@ -1186,8 +1187,8 @@ fun EditorScreen(
     // - `imeFocusRequester` 는 invisible BasicTextField 전용 FocusRequester 로, 이 필드가 편집
     //   화면의 **IME 기본 focus 소유자**다. Row 는 focus 에 참여하지 않는다. 편집형 양보 claim
     //   보유자(mm 필드 등)가 focus 를 쥔 동안은 재요청이 억제되어 그 필드가 focus 를 유지한다.
-    // - EditorInputLayer(tap 경로) 의 onTapDispatched 가 imeFocusRequester + keyboardController 를
-    //   호출하여 IME 를 활성화시킨다 (필드가 이미 focus 를 쥐고 있으면 idempotent).
+    // - EditorInputLayer(tap 경로) 의 onTapDispatched 가 세션을 활성화한다(activateImeSession) —
+    //   IME 기본 focus 소유자의 focus 요청은 세션 활성 전이 effect(§18.3)가 수행한다.
     //
     // ## focus 획득/재획득 결선
     // - `LaunchedEffect(Unit)` — first composition 시점 IME 필드가 focus 를 점유한다.
@@ -1289,6 +1290,16 @@ fun EditorScreen(
             if (BuildConfig.DEBUG) {
                 Log.d("EditorScreen", "imeSession transition=Active→Inactive trigger=$trigger")
             }
+        }
+    }
+
+    // 세션 활성 전이 → IME 기본 focus 소유자 focus 요청(editor Spec §18.3) — 활성이 composition 에
+    //   반영된 뒤 실행되어야 문서 BasicTextField 의 focus 콜백이 writeable(readOnly=false) 람다를
+    //   본다. 편집형 필드가 focus 를 쥔 채 전이하면 그 필드의 입력 세션 종료와 문서 입력 세션
+    //   시작이 한 프레임 배치로 접혀 하강이 없다. 트리거(tap·long-press)를 가리지 않는다.
+    LaunchedEffect(imeSessionActive) {
+        if (imeSessionActive) {
+            imeFocusRequester.requestFocus()
         }
     }
 
@@ -1533,12 +1544,14 @@ fun EditorScreen(
                     //   (EditorDependencies 의 동일 인스턴스 활용).
                     layoutEngine = editorDependencies.layoutEngine,
                     // ====================================================================
-                    // onTapDispatched callback 결선.
+                    // onTapDispatched callback 결선 — focus 요청은 세션 활성 전이 effect 로
+                    // 항상 지연된다.
                     //
                     // ## callback 본문
-                    // 1. **imeFocusRequester.requestFocus()** —
-                    //    invisible BasicTextField 에 focus 를 부여하여 Compose IME activation
-                    //    chain 에 진입한다 (BasicTextField 가 focus 시 InputConnection 생성).
+                    // 1. **activateImeSession(ImeSessionTrigger.TAP)** — 세션을 Active 로
+                    //    전이한다. IME 기본 focus 소유자의 focus 요청은 이 callback 에 없다 —
+                    //    활성이 composition 에 반영된 뒤 별도 effect(`LaunchedEffect(imeSessionActive)`,
+                    //    editor Spec §18.3)가 수행하며, 이미 Active 인 tap 은 무발화(멱등)다.
                     // 2. **keyboardController?.show()** — 세션 재활성화 뒤 readOnly 해제만으로
                     //    프레임워크가 표출을 여는 통상 경로에서는 no-op 이다. IME 인셋의 하강
                     //    시작 에지가 전달되지 않는 기기(세션은 Active 인 채 키보드만 사라져
@@ -1550,12 +1563,10 @@ fun EditorScreen(
                     //    ImeTextDiff suffix-stripping 의 정확한 diff 산출을 보장한다
                     //    (tap 전 buffer 잔존 영향 0).
                     //
-                    // ## BasicTextField focus
-                    // invisible BasicTextField/imeFocusRequester 는 IME 기본 focus 소유자이므로,
-                    // 본 callback 안 imeFocusRequester.requestFocus() 는 idempotent 재요청 + IME show
-                    // 진입점이다 (tap → focus 확정 → IME show). 키 처리 onPreviewKeyEvent 는 공통 조상
-                    // Box 에 배선되어 BasicTextField 가 focus 를 쥔 상태에서도 조상-우선 preview 로 항상
-                    // 먼저 발화한다 (focus-무관 도달).
+                    // ## 키 처리
+                    // 키 처리 onPreviewKeyEvent 는 공통 조상 Box 에 배선되어 invisible
+                    // BasicTextField 가 focus 를 쥔 상태에서도 조상-우선 preview 로 항상 먼저
+                    // 발화한다(focus-무관 도달).
                     //
                     // ## buffer reset 의 buffer 영향
                     // reset 시점은 tap → MoveCursor dispatch 즉시이며,
@@ -1564,15 +1575,13 @@ fun EditorScreen(
                     onTapOutsidePage = { deactivateImeSession(ImeSessionTrigger.TAP_OUTSIDE_PAGE) },
                     onTapDispatched = {
                         activateImeSession(ImeSessionTrigger.TAP)
-                        imeFocusRequester.requestFocus()
                         keyboardController?.show()
                         imeCoordinator.resetBuffer()
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "onTapDispatched: " +
-                                    "imeFocusRequester.requestFocus + keyboardController.show + " +
-                                    "buffer reset"
+                                "onTapDispatched: keyboardController.show + buffer reset; " +
+                                    "focus request deferred to session effect"
                             )
                         }
                     },
@@ -1999,10 +2008,12 @@ fun EditorScreen(
             // `LaunchedEffect(Unit)` 가 first composition 에 focus 를 점유하고, `.onFocusChanged` →
             // `imeHasFocus` state → [ImeFocusReclaimEffect] 가 편집형 양보(claim) 보유자가 없는 한
             // transient focus 상실 시 자동 재요청으로 회복한다 (조상 Box onPreviewKeyEvent 가
-            // 발화하려면 항상 focus 를 쥔 자손이 있어야 한다). tap 시 onTapDispatched 가
-            // imeFocusRequester.requestFocus()(idempotent) + keyboardController?.show() 로 soft
-            // keyboard 를 표출한다 — 세션 재활성화 자체는 readOnly 해제만으로 프레임워크가
-            // 열고, show() 는 IME 인셋 하강 에지를 관측하지 못하는 기기의 표출 폴백이다.
+            // 발화하려면 항상 focus 를 쥔 자손이 있어야 한다). 세션 활성 전이 effect
+            // (`LaunchedEffect(imeSessionActive)`, editor Spec §18.3)가 활성이 composition 에
+            // 반영된 뒤 이 필드의 focus 를 요청한다(tap·long-press 공통, 이미 Active 인 전이는
+            // 무발화). tap 시 onTapDispatched 는 keyboardController?.show() 로 soft keyboard 를
+            // 표출한다 — 세션 재활성화 자체는 readOnly 해제만으로 프레임워크가 열고, show() 는
+            // IME 인셋 하강 에지를 관측하지 못하는 기기의 표출 폴백이다.
             //
             // ## IME 세션
             // readOnly = !imeSessionActive(editor Spec §18.8) — 세션 비활성 중에는 focus 를 쥔 채로도 편집

@@ -69,11 +69,44 @@ class ImeSessionWiringSourceGateTest {
         assertWithMessage(
             "EditorScreen 소스에서 onTapDispatched = { 블록의 첫 문장이" +
                 " activateImeSession(ImeSessionTrigger.TAP) 가 아니다 — tap 경로가 세션을 먼저" +
-                " 활성화하지 않으면 이어지는 requestFocus/show 가 비활성 readOnly 필드에" +
-                " 적용된다"
+                " 활성화하지 않으면 이어지는 show · buffer reset 이 비활성 세션 위에서 수행되고," +
+                " 세션 활성 전이 결선(effect)의 focus 요청도 이 전이에서 비롯되므로 순서가" +
+                " 무너진다"
         )
             .that(editorScreenSource)
             .containsMatch("""onTapDispatched\s*=\s*\{\s*\n\s*activateImeSession\(ImeSessionTrigger\.TAP\)""")
+    }
+
+    /**
+     * G-②-① `onTapDispatched` 콜백 블록 안에 `imeFocusRequester.requestFocus()` 가 없다 —
+     * focus 요청이 tap 경로에서 세션 활성 전이 effect 로 옮겨졌음을 pin 한다(항상 지연).
+     */
+    @Test
+    fun onTapDispatchedBlockNoLongerRequestsFocusDirectly() {
+        val block = extractOnTapDispatchedBlock()
+
+        assertWithMessage(
+            "EditorScreen 소스의 onTapDispatched = { … } 블록 안에" +
+                " imeFocusRequester.requestFocus() 가 남아 있다 — focus 요청이 세션 활성 전이" +
+                " effect(LaunchedEffect(imeSessionActive))로 옮겨지지 않았다. 실제 블록=$block"
+        )
+            .that(block)
+            .doesNotContainMatch("""imeFocusRequester\.requestFocus\(\)""")
+    }
+
+    /**
+     * G-②-② 세션 활성 전이 effect(`LaunchedEffect(imeSessionActive)`)가
+     * `imeFocusRequester.requestFocus()` 를 결선한다(tap · long-press 공통 키).
+     */
+    @Test
+    fun sessionActiveTransitionEffectRequestsImeFocus() {
+        assertWithMessage(
+            "EditorScreen 소스에서 LaunchedEffect(imeSessionActive) { … " +
+                " imeFocusRequester.requestFocus() } 결선을 찾지 못했다 — 세션 활성 전이가 IME" +
+                " 기본 focus 소유자의 focus 요청을 지연 결선하지 않는다"
+        )
+            .that(editorScreenSource)
+            .containsMatch(SESSION_ACTIVE_EFFECT_FOCUS_REQUEST_REGEX)
     }
 
     /**
@@ -225,6 +258,42 @@ class ImeSessionWiringSourceGateTest {
                     "}"
             )
         ).isFalse()
+
+        val sessionEffectFocusRequestRegex = Regex(SESSION_ACTIVE_EFFECT_FOCUS_REQUEST_REGEX)
+        assertThat(
+            sessionEffectFocusRequestRegex.containsMatchIn(
+                "LaunchedEffect(imeSessionActive) {\n" +
+                    "if (imeSessionActive) {\n" +
+                    "imeFocusRequester.requestFocus()\n" +
+                    "}\n}"
+            )
+        ).isTrue()
+        assertThat(
+            sessionEffectFocusRequestRegex.containsMatchIn(
+                "LaunchedEffect(Unit) {\n" +
+                    "imeFocusRequester.requestFocus()\n" +
+                    "}"
+            )
+        ).isFalse()
+
+        val onTapDispatchedBlockRegex = Regex(ON_TAP_DISPATCHED_BLOCK_REGEX)
+        val positiveTapBlockLiteral =
+            "onTapDispatched = {\n" +
+                "                        activateImeSession(ImeSessionTrigger.TAP)\n" +
+                "                        keyboardController?.show()\n" +
+                "                    }"
+        val positiveMatch = onTapDispatchedBlockRegex.find(positiveTapBlockLiteral)
+        assertThat(positiveMatch).isNotNull()
+        assertThat(positiveMatch!!.value.contains("imeFocusRequester.requestFocus()")).isFalse()
+
+        val negativeTapBlockLiteral =
+            "onTapDispatched = {\n" +
+                "                        activateImeSession(ImeSessionTrigger.TAP)\n" +
+                "                        imeFocusRequester.requestFocus()\n" +
+                "                    }"
+        val negativeMatch = onTapDispatchedBlockRegex.find(negativeTapBlockLiteral)
+        assertThat(negativeMatch).isNotNull()
+        assertThat(negativeMatch!!.value.contains("imeFocusRequester.requestFocus()")).isTrue()
     }
 
     /**
@@ -308,6 +377,19 @@ class ImeSessionWiringSourceGateTest {
         return editorScreenSource.substring(braceStart, blockEnd + 1)
     }
 
+    /**
+     * `onTapDispatched = {` 부터 들여쓰기 앵커(`\n` + 공백 20개 + `}`)까지를 잘라낸다 —
+     * [ON_TAP_DISPATCHED_BLOCK_REGEX] 참조.
+     */
+    private fun extractOnTapDispatchedBlock(): String {
+        val match = Regex(ON_TAP_DISPATCHED_BLOCK_REGEX).find(editorScreenSource)
+        assertWithMessage(
+            "EditorScreen 소스에서 onTapDispatched = { … } 블록(들여쓰기 앵커 20칸 닫는 중괄호까지)을" +
+                " 찾지 못했다"
+        ).that(match).isNotNull()
+        return match!!.value
+    }
+
     private companion object {
         private const val EDITOR_SCREEN_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
@@ -323,5 +405,13 @@ class ImeSessionWiringSourceGateTest {
         /** (g) 앱 이탈(ON_PAUSE) 관측자 결선 — [appPauseObserverReadsOnPauseEventAndDeactivatesWithAppPauseTrigger] 참조. */
         private const val APP_PAUSE_OBSERVER_REGEX =
             """Lifecycle\.Event\.ON_PAUSE[\s\S]{0,300}?deactivateImeSession\(ImeSessionTrigger\.APP_PAUSE\)"""
+
+        /** G-②-① `onTapDispatched` 블록 추출 앵커 — [extractOnTapDispatchedBlock] 참조. */
+        private const val ON_TAP_DISPATCHED_BLOCK_REGEX =
+            """onTapDispatched\s*=\s*\{[\s\S]*?\n {20}\}"""
+
+        /** G-②-② 세션 활성 전이 effect 의 focus 요청 결선 — [sessionActiveTransitionEffectRequestsImeFocus] 참조. */
+        private const val SESSION_ACTIVE_EFFECT_FOCUS_REQUEST_REGEX =
+            """LaunchedEffect\(imeSessionActive\)\s*\{[\s\S]{0,200}?imeFocusRequester\.requestFocus\(\)"""
     }
 }
