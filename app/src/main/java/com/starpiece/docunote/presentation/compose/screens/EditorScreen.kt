@@ -5,9 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +31,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
@@ -105,6 +109,7 @@ import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
 import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -316,7 +321,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 +
  *   `imeCoordinator` buffer reset 을 수행하여, tap → IME 활성화 path 의 단일 진입점이 된다
  *   (imeFocusRequester 는 이미 IME 기본 focus 소유자이므로 재요청은 idempotent 이며,
- *   tap → MoveCursor dispatch 는 변경되지 않는다).
+ *   tap → MoveCursor dispatch 는 변경되지 않는다). `.show()` 자체는 세션 재활성화가 readOnly
+ *   해제만으로 프레임워크 표출을 여는 통상 경로에서는 no-op 이고, IME 인셋의 하강 시작 에지를
+ *   전달하지 않는 기기의 표출 폴백으로만 쓰인다.
  *
  * - **onPreviewKeyEvent 결선 (공통 조상 Box)**:
  *   외장 키보드 시점의 키 처리를 [handleEditorPreviewKey] 로 위임한다(부수효과가 콜백 인자로
@@ -394,6 +401,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
  *   합류시키지 않는 경우(호스트 미결선·테스트) 기존 거동과 항등이도록 한다.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(
     editorViewModel: EditorViewModel,
@@ -1322,6 +1330,23 @@ fun EditorScreen(
         prevEraserCursorActive.value = eraserCursorActive
     }
 
+    //   소프트 키보드 하강 시작 에지(editor Spec §18.8) — 입력 의도가 없어졌다는 신호이므로
+    //   유예·pending·타이머 없이 즉시 세션을 비활성화한다. 채널은 `imeAnimationTarget`
+    //   (하강 **시작** 에지, `isImeVisible` 의 애니메이션 종료 대비 지연이 없다) 이며,
+    //   composition 에서는 ValueInsets 객체만 받고 값은 snapshotFlow 안에서 읽어 인셋
+    //   프레임마다 재구성을 일으키지 않는다. HW 키보드만 연결돼 소프트 키보드 전이가 없으면
+    //   에지 자체가 없어 트리거도 없다.
+    val imeAnimationTargetInsets = WindowInsets.imeAnimationTarget
+    LaunchedEffect(Unit) {
+        snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }
+            .distinctUntilChanged()
+            .collect { visible ->
+                if (!visible && imeSessionActive) {
+                    deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)
+                }
+            }
+    }
+
     // IME keyboard controller.
     //   EditorInputLayer(tap 경로) onTapDispatched callback
     //   에서 keyboardController?.show() 를 호출하여 cascading 한다.
@@ -1480,9 +1505,11 @@ fun EditorScreen(
                     // 1. **imeFocusRequester.requestFocus()** —
                     //    invisible BasicTextField 에 focus 를 부여하여 Compose IME activation
                     //    chain 에 진입한다 (BasicTextField 가 focus 시 InputConnection 생성).
-                    // 2. **keyboardController?.show()** — soft keyboard 를
-                    //    명시 호출한다 (focus 만으로는 일부 단말 / IME 에서 미표시되는 회귀
-                    //    회피). nullable safe-call (CompositionLocal 미제공 환경 안전성).
+                    // 2. **keyboardController?.show()** — 세션 재활성화 뒤 readOnly 해제만으로
+                    //    프레임워크가 표출을 여는 통상 경로에서는 no-op 이다. IME 인셋의 하강
+                    //    시작 에지가 전달되지 않는 기기(세션은 Active 인 채 키보드만 사라져
+                    //    재탭이 readOnly 를 바꾸지 못하는 경우)의 표출 폴백으로 존치한다.
+                    //    nullable safe-call (CompositionLocal 미제공 환경 안전성).
                     // 3. **imeCoordinator.resetBuffer()** —
                     //    buffer reset. tap → MoveCursor dispatch 시점에 reset 한다. 다음
                     //    onValueChange 가 oldText="" / newText="입력문자" 등으로 진입하여
@@ -1940,7 +1967,8 @@ fun EditorScreen(
             // transient focus 상실 시 자동 재요청으로 회복한다 (조상 Box onPreviewKeyEvent 가
             // 발화하려면 항상 focus 를 쥔 자손이 있어야 한다). tap 시 onTapDispatched 가
             // imeFocusRequester.requestFocus()(idempotent) + keyboardController?.show() 로 soft
-            // keyboard 를 표출한다.
+            // keyboard 를 표출한다 — 세션 재활성화 자체는 readOnly 해제만으로 프레임워크가
+            // 열고, show() 는 IME 인셋 하강 에지를 관측하지 못하는 기기의 표출 폴백이다.
             //
             // ## IME 세션
             // readOnly = !imeSessionActive(editor Spec §18.8) — 세션 비활성 중에는 focus 를 쥔 채로도 편집
@@ -2437,6 +2465,9 @@ private enum class ImeSessionTrigger {
     ERASER_RELEASE,
     ELEMENT_RELEASE,
     TAP_OUTSIDE_PAGE,
+    KEYBOARD_DISMISSED,
+    APP_PAUSE,
+    EDITABLE_FIELD_CLAIM,
 }
 
 /**
