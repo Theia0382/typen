@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
@@ -272,7 +273,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
     /**
      * T46(a) — HOME 에서 HEX 로 정한 색이 문서 텍스트에 입혀지는 본체 시나리오. HEX 6자 커밋 뒤
      * **Done 없이** 문서를 tap(재개)하면 `MoveCursor` 가 `resumesEditing = true` 를 실어
-     * pendingFormat 을 보존한다(editor Spec §4.3.3.3). 재개 tap 뒤 첫 [EditorCommand.InsertText]
+     * pendingFormat 을 보존한다(참고: editor Spec §4.3.3.3). 재개 tap 뒤 첫 [EditorCommand.InsertText]
      * 가 그 색으로 착지하고, Undo 로 되돌릴 수 있다.
      */
     @Test
@@ -346,7 +347,8 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
 
     /**
      * T46(b) — 대조군. Active 중(무 claim) 서식 선언 뒤 다른 위치 tap 은 통상 이동
-     * (`resumesEditing = false`)이라 현행대로 pendingFormat 을 해제한다(§4.3.3.3 현행 유지).
+     * (`resumesEditing = false`)이라 현행대로 pendingFormat 을 해제한다(참고: editor Spec §4.3.3.3
+     * 현행 유지).
      */
     @Test
     fun `Active 중 서식 선언 뒤 다른 위치 tap은 통상 이동이라 pendingFormat을 해제한다`() {
@@ -374,7 +376,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
      * 즉시 바뀌며(Undo 1) 선택은 range 로 유지된다. Done 뒤에는 claim 이 해제되며 접힌다.
      */
     @Test
-    fun `T50 선택 범위가 있으면 HEX 유효값이 즉시 그 범위에 적용된다`() {
+    fun `선택 범위가 있으면 HEX 유효값이 즉시 그 범위에 적용된다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(1)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -423,13 +425,14 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
     }
 
     /**
-     * T50-u — T50 의 range 적용을 Undo 하면 색이 복원되고, 엔진 규약대로 선택은 collapse 된다
-     * (§2.1 ⑥). collapsed selection 위에서 이어 치는 유효값은 collapsed 라 pendingFormat(β) 로
-     * 간다. HEX 필드 텍스트가 Undo 뒤 커서 run 색(구색)으로 재동기되는 사실과는 무관하다 —
-     * 이 leg 는 clearance 로 입력을 시작하므로 그 재동기 값을 단언하지 않는다.
+     * T50-u — T50 의 range 적용을 Undo 하면 색이 복원되고, 엔진 규약대로 선택은 collapse 된다.
+     * collapsed selection 위에서 이어 치는 유효값은 collapsed 라 pendingFormat(β) 로 간다. HEX
+     * 필드 텍스트가 Undo 뒤 커서 run 색(구색)으로 재동기되는 사실(`HsvColorField` 의 외부 색
+     * 변경 재동기)과는 무관하다 — 이 leg 는 clearance 로 입력을 시작하므로 그 재동기 값을
+     * 단언하지 않는다.
      */
     @Test
-    fun `T50-u Undo 뒤 색이 복원되고 선택은 collapse 되며 다음 값은 pending으로 간다`() {
+    fun `range 적용 Undo 뒤 색이 복원되고 선택은 collapse 되며 다음 값은 pending으로 간다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(1)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -486,7 +489,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
      * 텍스트 measurement 퇴화 — [ImeSessionTriggerGuardTest] T16a KDoc 참조).
      */
     @Test
-    fun `T51 HEX claim 중 다른 단어 long-press는 세션 활성 전이 순서에서 그 선택을 지킨다`() {
+    fun `HEX claim 중 다른 단어 long-press는 세션 활성 전이 순서에서 그 선택을 지킨다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(1)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -494,18 +497,18 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
 
         establishSelectionThenClaimHexField(editorViewModel)
 
-        // [ImeSessionTriggerGuardTest] T16a 와 동일 좌표(contentAnchorRootX/Y + 10f). commit ①
-        //   에서 이 좌표의 HEAD outcome 을 먼저 실측했다 — WordAbsentCaretPlaced 로 귀결됐고,
-        //   [CaretFollowScrollGuardTest] 의 폭 비율 0.5 좌표(viewportRect.left 기준)로도
-        //   WordSelected 결정론화를 시도했으나 이 시나리오(단일 페이지, claim 중 인라인 절이
-        //   추가 root 를 띄운 배치)에서는 page hit 자체가 성립하지 않아(outcome 이 이전 명령의
-        //   잔존값 Success 로 남아 갱신되지 않음) 되돌렸다 — 2갈래 형을 유지한다(§3.1 T51 비고
-        //   "m2 hosted kill 0 — 소스 게이트 단독" 조건에 해당, Stage Worklog 명시).
+        // [ImeSessionTriggerGuardTest] T16a 와 동일 좌표(contentAnchorRootX/Y + 10f). 이 배치에서는
+        //   T16a 좌표도, [CaretFollowScrollGuardTest] 의 폭 비율 0.5 좌표(viewportRect.left 기준)도
+        //   WordSelected 에 닿지 않는다(후자는 page hit 자체가 성립하지 않아 outcome 이 갱신되지
+        //   않는다) — 그래서 2갈래 형이며, 해제 분기의 Active 게이트 판별은 소스 게이트
+        //   [ImeSessionWiringSourceGateTest] 가 담당한다. 실행된 갈래는 표준 출력에 남긴다.
         val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) + 10f
         val touchY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 10f
-        // HEX claim 진입으로 인라인 커스텀 색상 절이 추가 root 를 띄운 상태라 onRoot() 가
-        //   모호해진다(T48 tapDocumentDisambiguatingPopupRoot() 와 동형 사유) — 면적 최대
-        //   root 로 특정한다.
+        // 선택 A 가 보존된 상태라 텍스트 context 메뉴 Popup 이, 그리고 HEX 필드 tap-focus 직후라 그
+        //   필드의 cursor handle Popup 이 root 를 더 띄운다 — onRoot() 가 모호하므로 면적 최대
+        //   root 로 특정한다([PageNavigationGuardHarness.mainContentRootNode]).
+        assertWithMessage("전제 — Popup root 가 있어 isRoot() 노드는 2개 이상이다")
+            .that(composeTestRule.onAllNodes(isRoot()).fetchSemanticsNodes().size).isAtLeast(2)
         composeTestRule.mainContentRootNode().performTouchInput { down(Offset(touchX, touchY)) }
         composeTestRule.mainClock.advanceTimeBy(longPressTimeoutMillis + 200L)
         composeTestRule.waitForIdle()
@@ -522,12 +525,16 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
         composeTestRule.onAllNodes(isFocused() and SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
             .assertCountEquals(1)
         when (lastOutcome) {
-            ExecutionOutcome.WordSelected ->
+            ExecutionOutcome.WordSelected -> {
+                println("T51 branch=WordSelected outcome=$lastOutcome")
                 assertWithMessage(
                     "T51 — WordSelected 갈래는 해제 분기가 Active 게이트로 침묵해 선택 B 를 지켜야 한다"
                 ).that(editorViewModel.selection.value.isCollapsed).isFalse()
-            ExecutionOutcome.WordAbsentCaretPlaced ->
+            }
+            ExecutionOutcome.WordAbsentCaretPlaced -> {
+                println("T51 branch=WordAbsentCaretPlaced outcome=$lastOutcome")
                 composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
+            }
             else -> error("unreachable — 위 isAnyOf 단언이 먼저 실패한다")
         }
 
@@ -541,11 +548,11 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
 
     /**
      * T54 — 혼합 상태(claim 중 range 선택 + 텍스트 컨텍스트 메뉴) 에서 메뉴 "복사" 항목을
-     * 눌러도 non-focusable 팝업이라 HEX focus 를 빼앗지 않는다(R62). 복사는 선택("page1")을
+     * 눌러도 non-focusable 팝업이라 HEX focus 를 빼앗지 않는다. 복사는 선택("page1")을
      * 그대로 host 로 넘기고, `collapseSelectionIfActive()` 허브가 선택·메뉴를 접는다.
      */
     @Test
-    fun `T54 혼합 상태 메뉴 복사는 선택을 접고 HEX focus를 유지한다`() {
+    fun `혼합 상태 메뉴 복사는 선택을 접고 HEX focus를 유지한다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(1)
         PageNavigationGuardHarness.startTestKoin(document)
         val host = RecordingTextClipboardHost().apply { canPasteResult = false }

@@ -360,7 +360,10 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * focus 는 위 결선으로 상시 유지되고, IME 세션(editor Spec §18.8)은 `imeSessionActive` state 가
  * `readOnly` 로 그 위에서 켜고 끈다(ADR-0105) — focus 획득과 세션 활성은 별개 축이다. 진입
  * 이중 결선(`LaunchedEffect(Unit)` 의 첫 focus 요청 + [ImeFocusReclaimEffect] 의 조건부 재획득)은
- * 세션 축과 무관하게 그대로이며, 둘 다 readOnly 여부와 무관하게 그 필드에 focus 를 준다.
+ * 세션 축과 무관하게 그대로이며, 둘 다 readOnly 여부와 무관하게 그 필드에 focus 를 준다. 그 위에
+ * 세션 활성 전이 effect(`LaunchedEffect(imeSessionActive)`, editor Spec §18.3)가 세 번째 focus 요청
+ * 결선으로 얹힌다 — 비활성→활성 전이 시점에만 요청하며(정의역 분리), 정상 활성 상태의 focus 보유는
+ * 재획득 결선이 담보한다.
  * 프레임워크 의존 — foundation 1.7.3 `CoreTextField` 의 writeable `snapshotFlow`(K3),
  * `TextFieldKeyInput.process` 의 `editable` 게이트(K8), `KeyCommand.TAB` 의 `editsText`
  * 분기(K9), compose-ui 1.7.3 `FocusOwnerImpl` — BOM 상향 시 재실측 의무가 있다.
@@ -1188,7 +1191,7 @@ fun EditorScreen(
     //   화면의 **IME 기본 focus 소유자**다. Row 는 focus 에 참여하지 않는다. 편집형 양보 claim
     //   보유자(mm 필드 등)가 focus 를 쥔 동안은 재요청이 억제되어 그 필드가 focus 를 유지한다.
     // - EditorInputLayer(tap 경로) 의 onTapDispatched 가 세션을 활성화한다(activateImeSession) —
-    //   IME 기본 focus 소유자의 focus 요청은 세션 활성 전이 effect(§18.3)가 수행한다.
+    //   IME 기본 focus 소유자의 focus 요청은 세션 활성 전이 effect(editor Spec §18.3)가 수행한다.
     //
     // ## focus 획득/재획득 결선
     // - `LaunchedEffect(Unit)` — first composition 시점 IME 필드가 focus 를 점유한다.
@@ -1373,10 +1376,11 @@ fun EditorScreen(
     //   2→1 재발화는 선게이트로 무발화(멱등). claims 는 [editableFocusClaimState](SSoT) —
     //   여백 4면·용지 CUSTOM 2필드와 색상 HEX 필드가 이 카운터에 합류한다(editor Spec §18.8
     //   "편집형 claim 획득" 행의 3종과 같은 열거). 이 비활성화는 선택을 접지 않는다
-    //   ([deactivateImeSession] 의 트리거 분기) — claim 해제(claims 0→0 유지 ∧ 세션 비활성)
-    //   순간 비로소 아래 else-if 가 그 선택을 접는다. 레벨 형(prev 미추적)을 쓰는 이유는 claim
-    //   분기와 문법을 맞추고 신규 state 를 두지 않기 위해서다 — 첫 composition(claims=0 ·
-    //   Inactive)에서 한 번 더 불려도 이미 collapsed 라 dispatch 는 없다.
+    //   ([deactivateImeSession] 의 트리거 분기) — claim 해제(claims 1→0 ∧ 세션 비활성 — 레벨 형
+    //   술어는 claims == 0 ∧ !imeSessionActive) 순간 비로소 아래 else-if 가 그 선택을 접는다.
+    //   레벨 형(prev 미추적)을 쓰는 이유는 claim 분기와 문법을 맞추고 신규 state 를 두지 않기
+    //   위해서다 — 첫 composition(claims=0 · Inactive)에서 한 번 더 불려도 이미 collapsed 라
+    //   dispatch 는 없다.
     LaunchedEffect(editableFocusClaimState.claims) {
         if (editableFocusClaimState.claims > 0 && imeSessionActive) {
             deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)

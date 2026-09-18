@@ -6,7 +6,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 재개 tap 의 서식 의도 보존 배관(editor Spec §4.3.3.3) **결선 좌표** 소스 드리프트 게이트 —
+ * 재개 tap 의 서식 의도 보존 배관(참고: editor Spec §4.3.3.3) **결선 좌표** 소스 드리프트 게이트 —
  * `EditorCanvas` 가 `EditorInputLayer` 에 세션 축 provider 를 실제로 넘기고,
  * `EditorInputLayer` 가 그 provider 의 부정을 `MoveCursor.resumesEditing` 에 실제로 싣는지를
  * pin 한다.

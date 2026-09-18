@@ -1297,7 +1297,9 @@ class EditorViewModelTest {
 
  /**
  * T47(a): resumesEditing=true 인 [EditorCommand.MoveCursor] 는 pendingFormat 을 해제하지
- * 않는다 — caret 없는 상태의 tap 은 이동이 아니라 배치다(Editor spec §4.3.3.3).
+ * 않는다 — caret 없는 상태의 tap 은 이동이 아니라 배치다(참고: Editor spec §4.3.3.3). 기본값
+ * (`resumesEditing = false`)의 해제 대조는 T-V4(`MoveCursor(target)` → pending null)가 그대로
+ * 담당한다 — 대조 leg 를 신설하지 않고 인용한다.
  */
  @Test
  fun `T47(a) resumesEditing이 true인 MoveCursor는 pendingFormat을 보존한다`() = runTest {
@@ -1345,7 +1347,7 @@ class EditorViewModelTest {
 
  val result = injectGoalX(command, 42L)
 
- assert(result is EditorCommand.MoveCursor) { "Expected MoveCursor, got $result" }
+ assertTrue("Expected MoveCursor, got $result", result is EditorCommand.MoveCursor)
  val moveResult = result as EditorCommand.MoveCursor
  assertEquals(true, moveResult.resumesEditing)
  assertEquals(42L, (moveResult.target as CursorTarget.Direction).goalXInContent)
@@ -1360,7 +1362,7 @@ class EditorViewModelTest {
 
  val result = injectGoalX(command, 42L)
 
- assert(result is EditorCommand.ExtendSelection) { "Expected ExtendSelection, got $result" }
+ assertTrue("Expected ExtendSelection, got $result", result is EditorCommand.ExtendSelection)
  val extendResult = result as EditorCommand.ExtendSelection
  assertEquals(42L, (extendResult.target as CursorTarget.Direction).goalXInContent)
  }

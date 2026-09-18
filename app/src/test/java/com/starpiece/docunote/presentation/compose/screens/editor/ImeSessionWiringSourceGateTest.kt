@@ -95,8 +95,9 @@ class ImeSessionWiringSourceGateTest {
     }
 
     /**
-     * G-②-② 세션 활성 전이 effect(`LaunchedEffect(imeSessionActive)`)가
-     * `imeFocusRequester.requestFocus()` 를 결선한다(tap · long-press 공통 키).
+     * G-②-② 세션 활성 전이 effect(`LaunchedEffect(imeSessionActive)`)가 양성 가드
+     * `if (imeSessionActive)` 아래에서 `imeFocusRequester.requestFocus()` 를 결선한다(tap ·
+     * long-press 공통 키). 가드가 반전되거나 빠진 형상은 매치하지 않는다.
      */
     @Test
     fun sessionActiveTransitionEffectRequestsImeFocus() {
@@ -147,7 +148,8 @@ class ImeSessionWiringSourceGateTest {
     }
 
     /**
-     * G-④-② 편집형 claim 해제(claims 0→0 유지 ∧ 세션 비활성) 관측 분기가
+     * G-④-② 편집형 claim 해제(claims 1→0 ∧ 세션 비활성 — 레벨 형 술어 claims == 0 ∧
+     * !imeSessionActive) 관측 분기가
      * `collapseSelectionIfActive()` 로 이어짐을 pin 한다(claim 을 벗어난 선택을
      * 접는 유일한 신규 결선).
      */
@@ -306,6 +308,21 @@ class ImeSessionWiringSourceGateTest {
         assertThat(
             sessionEffectFocusRequestRegex.containsMatchIn(
                 "LaunchedEffect(Unit) {\n" +
+                    "imeFocusRequester.requestFocus()\n" +
+                    "}"
+            )
+        ).isFalse()
+        assertThat(
+            sessionEffectFocusRequestRegex.containsMatchIn(
+                "LaunchedEffect(imeSessionActive) {\n" +
+                    "if (!imeSessionActive) {\n" +
+                    "imeFocusRequester.requestFocus()\n" +
+                    "}\n}"
+            )
+        ).isFalse()
+        assertThat(
+            sessionEffectFocusRequestRegex.containsMatchIn(
+                "LaunchedEffect(imeSessionActive) {\n" +
                     "imeFocusRequester.requestFocus()\n" +
                     "}"
             )
@@ -479,9 +496,13 @@ class ImeSessionWiringSourceGateTest {
         private const val ON_TAP_DISPATCHED_BLOCK_REGEX =
             """onTapDispatched\s*=\s*\{[\s\S]*?\n {20}\}"""
 
-        /** G-②-② 세션 활성 전이 effect 의 focus 요청 결선 — [sessionActiveTransitionEffectRequestsImeFocus] 참조. */
+        /**
+         * G-②-② 세션 활성 전이 effect 의 focus 요청 결선 — [sessionActiveTransitionEffectRequestsImeFocus]
+         * 참조. 양성 가드 `if (imeSessionActive)` 까지 pin 한다 — 가드가 반전(`if (!imeSessionActive)`)
+         * 되거나 빠지면 매치하지 않는다.
+         */
         private const val SESSION_ACTIVE_EFFECT_FOCUS_REQUEST_REGEX =
-            """LaunchedEffect\(imeSessionActive\)\s*\{[\s\S]{0,200}?imeFocusRequester\.requestFocus\(\)"""
+            """LaunchedEffect\(imeSessionActive\)\s*\{\s*if\s*\(imeSessionActive\)\s*\{?[\s\S]{0,120}?imeFocusRequester\.requestFocus\(\)"""
 
         /** G-④-① 헬퍼의 claim 트리거 조건부 collapse — [deactivateImeSessionSkipsCollapseForEditableFieldClaimTrigger] 참조. */
         private const val DEACTIVATE_HELPER_CLAIM_GUARD_REGEX =

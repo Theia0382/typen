@@ -13,7 +13,9 @@ import java.io.File
  *
  * 특정 ID 문자열을 나열해 막는 denylist 는 새 ID 가 추가될 때마다 누수된다. 대신 ID *형태*
  * (letter 축 D/P/AC/R/RC/M + 숫자, `C-숫자-숫자`, `UDQ-숫자`, `Planning-숫자`,
- * `Investigation-숫자`, "worklog"(대소문자 무관), "/Worklogs/") 를 구조적으로 매칭해 앞으로
+ * `Investigation-숫자`, "worklog"(대소문자 무관), "/Worklogs/", 그리고 guard-first 의 commit
+ * 순서 서술 "commit①" · "commit②"(원문자 앞 공백 유무 무관 — 실재하는 commit 객체가 아니라
+ * 작업 과정 서술이다) 를 구조적으로 매칭해 앞으로
  * 신설될 ID 도 자동으로 걸린다. family 정의는 [ID_RESIDUE_FAMILY] 상수 1곳이 SSoT다 — 코드
  * 저장소 루트의 층 1 diff-scope 스크립트(`tools/decision_id_sweep.py`)가 이 상수를 이 파일의
  * 소스에서 그대로 추출해 컴파일해 쓰며, family 사본은 어디에도 존재하지 않는다.
@@ -111,8 +113,12 @@ class DecisionIdResidueSourceGateTest {
             .that(ID_RESIDUE_REGEX.containsMatchIn(strippedProse))
             .isTrue()
 
-        // ⓓ family 의 letter+숫자 축 전부(RC 포함) · C-숫자-숫자 축 · 작업 기록 단어(대소문자 무관)가 매치된다.
-        val positiveTokens = listOf("R" + "C2", "C-" + "242" + "-3", "M" + "26", "work" + "log", "WORK" + "LOG")
+        // ⓓ family 의 letter+숫자 축 전부(RC 포함) · C-숫자-숫자 축 · 작업 기록 단어(대소문자 무관) ·
+        //   guard-first commit 순서 서술이 매치된다.
+        val positiveTokens = listOf(
+            "R" + "C2", "C-" + "242" + "-3", "M" + "26", "work" + "log", "WORK" + "LOG",
+            "com" + "mit ①", "com" + "mit②",
+        )
         for (token in positiveTokens) {
             assertWithMessage("family 가 양성 토큰을 놓쳤다: $token")
                 .that(ID_RESIDUE_REGEX.containsMatchIn(token))
@@ -196,7 +202,7 @@ class DecisionIdResidueSourceGateTest {
          * 단어 문자로 보는 Unicode 경계라, 숫자 뒤에 한글이 직결된 형상에서 두 엔진의 판정이
          * 갈리기 때문이다. 좌측 경계는 이미 ASCII 클래스라 두 엔진에서 동일하다.
          */
-        private val ID_RESIDUE_FAMILY = """(?<![A-Za-z0-9_\-])(?:D|P|AC|R|RC|M)[0-9]{1,3}(?![A-Za-z0-9_])|(?<![A-Za-z0-9_\-])C-[0-9]{2,3}-[0-9]{1,2}|UDQ-[0-9]+|Planning-[0-9]|Investigation-[0-9]|(?i:worklog)|/Worklogs/"""
+        private val ID_RESIDUE_FAMILY = """(?<![A-Za-z0-9_\-])(?:D|P|AC|R|RC|M)[0-9]{1,3}(?![A-Za-z0-9_])|(?<![A-Za-z0-9_\-])C-[0-9]{2,3}-[0-9]{1,2}|UDQ-[0-9]+|Planning-[0-9]|Investigation-[0-9]|(?i:worklog)|/Worklogs/|commit\s?[①②]"""
 
         private val ID_RESIDUE_REGEX = Regex(ID_RESIDUE_FAMILY)
     }

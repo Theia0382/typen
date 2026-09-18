@@ -245,8 +245,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param imeSessionActive IME 세션 활성 축 (EditorScreen 의 hoist state, invisible
  *   BasicTextField `readOnly` 와 동일 SSoT 를 공유). caret 게이트의 입력 — false 면 [CursorLayer]
  *   가 미마운트된다 (선택 하이라이트 [SelectionLayer] 는 이 축과 무관 — 세션 비활성 중에도 진행
- *   중인 선택은 그대로 보인다). default `true` — 호출자가 세션 축을 갖지 않는 단독 호스팅
- *   (테스트 등)에서는 caret 이 오늘과 동일하게 표시된다.
+ *   중인 선택은 그대로 보인다). 같은 값이 `rememberUpdatedState` 를 거쳐 [EditorInputLayer] 의
+ *   `imeSessionActiveProvider` 로도 내려가 재개 tap 판정([EditorCommand.MoveCursor] 의
+ *   `resumesEditing = !active`)의 원천이기도 하다. default `true` — 호출자가 세션 축을 갖지 않는
+ *   단독 호스팅(테스트 등)에서는 caret 이 오늘과 동일하게 표시되고 모든 tap 이 통상 이동이다.
  * @param renderingPipeline 매체 무관 단일 진입점 ([com.starpiece.docunote.di.EditorDependencies.renderingPipeline]).
  * @param viewportManager 가시 영역 산출 + transform clamp + cumulative content size 산출 책임
  *   ([com.starpiece.docunote.di.EditorDependencies.viewportManager]). stateless overload

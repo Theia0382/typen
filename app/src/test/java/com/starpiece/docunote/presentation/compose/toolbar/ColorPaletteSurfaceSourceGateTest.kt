@@ -257,7 +257,7 @@ class ColorPaletteSurfaceSourceGateTest {
          * `PopupProperties\(([\s\S]{0,200}?)\n {8}\)` 는 여는 괄호 뒤 개행 + 정확히 공백 8칸 + `)`
          * 형상(대상 `AnchoredContextMenuPopup.kt` 가 다중행)을 요구한다. 치환 대상
          * `ColorPalettePopup.kt:75` 는 `properties = PopupProperties(focusable = true),` **단일행**
-         * 이라 그 형상에 매치되지 않는다 — 그대로 이식하면 commit ①·② 양쪽에서 "블록 미발견"
+         * 이라 그 형상에 매치되지 않는다 — 그대로 이식하면 가드 선작성·구현 양쪽에서 "블록 미발견"
          * RED 가 나 guard-first 판정이 무의미해진다. 중첩 괄호가 없는 전제([PopupProperties] 의
          * 인자에 함수 호출이 없다)를 쓰는 이 판정식은 단일행·다중행 양 형상을 수용한다.
          */

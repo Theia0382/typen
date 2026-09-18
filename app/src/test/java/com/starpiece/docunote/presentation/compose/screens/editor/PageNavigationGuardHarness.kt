@@ -660,10 +660,11 @@ internal object PageNavigationGuardHarness {
         .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero).x
 
     /**
-     * 면적이 가장 넓은 `isRoot()` 노드 — 메인 콘텐츠 root. 텍스트 context 메뉴 Popup 이 이미
-     * 표출된 상태에서는 `isRoot()` 노드가 2 개(메인 콘텐츠 root + Popup root) 라 `onRoot()` 가
-     * 모호해지는데, Popup 은 메뉴 크기만큼만 차지해 면적이 항상 더 작으므로 면적 최대 root 로
-     * 골라내면 모호성이 사라진다(실측: `Failed to inject touch input` 진단 출력상 메인
+     * 면적이 가장 넓은 `isRoot()` 노드 — 메인 콘텐츠 root. Popup 이 표출된 상태에서는 `isRoot()`
+     * 노드가 둘 이상(메인 콘텐츠 root + Popup root 들)이라 `onRoot()` 가 모호해지는데 — 텍스트
+     * context 메뉴 Popup, tap-focus 직후 텍스트 필드의 cursor handle Popup(첫 문자 입력 전까지
+     * 유지) 이 실측된 예다 — Popup 은 자기 크기만큼만 차지해 면적이 항상 더 작으므로 면적 최대
+     * root 로 골라내면 모호성이 사라진다(실측: `Failed to inject touch input` 진단 출력상 메인
      * 콘텐츠 root 만 면적이 viewport 전체와 일치).
      */
     fun mainContentRootNode(composeTestRule: ComposeTestRule): SemanticsNodeInteraction {

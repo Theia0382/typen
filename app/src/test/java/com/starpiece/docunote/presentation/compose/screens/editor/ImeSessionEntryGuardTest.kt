@@ -80,7 +80,7 @@ class ImeSessionEntryGuardTest : BaseTest() {
     /**
      * T2 — 페이지 안 실측 앵커 좌표(`contentAnchorRootX + 200`, `contentAnchorRootY + 100`)
      * 실 tap 이 세션을 활성화한다: IME 필드가 `SetText` 액션·편집 가능을 얻고, caret 이 표시되며,
-     * 커서가 실제로 이동한다. 이 leg 는 pre-fix(commit ①)·post-fix(commit ②) 모두 GREEN 이어야
+     * 커서가 실제로 이동한다. 이 leg 는 세션 축 도입 전후 모두 GREEN 이어야
      * 하는 인접 안전 대조다 — `readOnly = true` 로 하드코딩해 오라클을 우회하면 이 leg 가 RED 로
      * 그 우회를 잡아낸다.
      */

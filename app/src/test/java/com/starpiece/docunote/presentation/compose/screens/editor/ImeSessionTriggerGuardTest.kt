@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
@@ -103,8 +104,11 @@ class ImeSessionTriggerGuardTest : BaseTest() {
 
     /**
      * [PageNavigationGuardHarness.activateImeSessionByPageTap] 과 같은 좌표를 [mainContentRootNode]
-     * 로 주입한다 — HEX claim 필드가 focus 를 쥔 상태에서 인라인 커스텀 색상 절이 `isRoot()`
-     * 노드를 추가로 띄우는 국면에서는 `onRoot()`(하네스 원본이 쓰는 형태) 가 모호해진다(T48).
+     * 로 주입한다. HEX claim 필드를 tap 으로 focus 한 직후에는 그 필드의 cursor handle Popup 이
+     * `isRoot()` 노드를 하나 더 띄워(21×25px, 첫 문자 입력 전까지 유지 — 실측) `onRoot()`(하네스
+     * 원본이 쓰는 형태)가 모호해진다. 팔레트 팝업 자체는 "사용자 지정…" 탭으로 이미 닫혀 있고
+     * 커스텀 절은 인라인이라 root 를 늘리지 않는다 — 6자 입력 뒤 tap 하는 T46(a) 가 `onRoot()` 로
+     * 통과하는 것은 handle 이 입력과 함께 사라지기 때문이다.
      */
     private fun tapDocumentDisambiguatingPopupRoot() {
         val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
@@ -418,7 +422,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
 
     // ================================================================================
     // T48 — 색상 HEX claim 필드 focus 중 Done 없이 문서를 다시 tap 하면 세션이 Active 로
-    //   전이하고 caret focus 가 되돌아온다(AC11 회귀 leg)
+    //   전이하고 caret focus 가 되돌아온다(claim 필드 focus 중 재-tap 회귀 leg)
     // ================================================================================
 
     /**
@@ -428,7 +432,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
      *
      * pre-fix·post-fix 모두 GREEN(vacuous) — Robolectric 은 프레임워크 IME 재바인딩의 배치
      * 접힘(hide 유무)을 재현하지 않으므로 이 leg 의 판정면이 아니다. 프레임워크 배치 접힘의
-     * 정본은 실기기 F1-R(`startInputInner` IS_TEXT_EDITOR 반복 · `HIDE_SOFT_INPUT_BY_INSETS_API`
+     * 정본은 실기기 판정(`startInputInner` IS_TEXT_EDITOR 반복 · `HIDE_SOFT_INPUT_BY_INSETS_API`
      * 0)이며, 이 leg 는 focus · 세션 종단의 회귀 방지 전용이다. long-press 변형은 이 하네스에
      * long-press 프렐류드가 없어 미신설이다 — 세션 활성 전이 effect 의 키가 세션 상태 자체라
      * 트리거(tap·long-press)를 가리지 않으므로, 그 JVM 판정면은 [ImeSessionWiringSourceGateTest]
@@ -453,8 +457,12 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         )
         composeTestRule.onNodeWithTag("palettePicker-hex").assertIsFocused()
 
-        // Done 없이 문서 재-tap(인라인 커스텀 절이 띄운 추가 root 로 onRoot() 가 모호해지므로
-        // mainContentRootNode() 로 직접 주입한다).
+        assertWithMessage(
+            "전제(T48) — HEX 필드 tap-focus 직후에는 그 필드의 cursor handle Popup 이 root 를 하나 더" +
+                " 띄워 isRoot() 노드가 2개 이상이다(onRoot() 모호 — 하네스 공용 선택자가 필요한 이유)"
+        ).that(composeTestRule.onAllNodes(isRoot()).fetchSemanticsNodes().size).isAtLeast(2)
+
+        // Done 없이 문서 재-tap — 면적 최대 root 로 특정해 주입한다(위 전제).
         tapDocumentDisambiguatingPopupRoot()
 
         assertSessionActive("T48 — Done 없이 문서 tap 뒤 세션이 Active 로 전이해야 한다")
