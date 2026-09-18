@@ -482,4 +482,19 @@ class EditorEngineImplBufferableTest {
 
         assertFalse("AlignSelectionFocus must not be debounce-buffered", result)
     }
+
+    // =================================================================================
+    // SelectTextUnitAt (bufferable=false, 방어적 — 실제로는 도달 불가) — G10
+    // =================================================================================
+
+    @Test
+    fun `isBufferable returns false for SelectTextUnitAt`() {
+        val method = EditorEngineImpl::class.java.declaredMethods.single { it.name == "isBufferable" }
+        method.isAccessible = true
+        val command = EditorCommand.SelectTextUnitAt(PageId.generate(), PointEMU(0, 0), TextSelectionUnit.Sentence)
+
+        val result = method.invoke(engine, command) as Boolean
+
+        assertFalse("SelectTextUnitAt must not be debounce-buffered", result)
+    }
 }

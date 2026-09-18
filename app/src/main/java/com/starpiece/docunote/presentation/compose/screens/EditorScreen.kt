@@ -2177,7 +2177,8 @@ internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (o
     }
     ExecutionOutcome.Success, is ExecutionOutcome.BackspaceNoOp,
     is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp,
-    ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced, null -> null
+    ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced,
+    is ExecutionOutcome.TextUnitSelected, is ExecutionOutcome.TextUnitAbsentCaretPlaced, null -> null
 }
 
 /**

@@ -181,6 +181,29 @@ sealed interface EditorCommand {
     data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
 
     /**
+     * 지점 기반 텍스트 단위 선택 — 더블탭(문장) · 트리플탭(문단) escalation.
+     *
+     * [pointPageLocal] 이 가리키는 글자가 속한 [unit] 범위(문장 / 문단, `Word` 는
+     * `SelectWordAt` 어휘와 결과 동등)의 경계를 산출해 selection 을 그 범위로 설정합니다.
+     * 그 지점에 [unit] 범위가 없으면(공백 · 구두점 · 빈 문단 · 글자 box 밖) cursor 만 그
+     * 지점에 배치하고 selection 은 collapse 됩니다.
+     *
+     * [pageId] + page-local EMU 만 싣습니다 (화면 좌표 → page-local 변환은 presentation
+     * 어댑터 책임).
+     *
+     * editor Spec §24.1, ADR-0116.
+     *
+     * @property pageId 히트 테스트 대상 [PageId].
+     * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
+     * @property unit 산출할 범위 단위.
+     */
+    data class SelectTextUnitAt(
+        val pageId: PageId,
+        val pointPageLocal: PointEMU,
+        val unit: TextSelectionUnit
+    ) : EditorCommand
+
+    /**
      * selection 의 anchor / focus 역할을 정렬 — 잡은 끝을 focus 로 만든다.
      *
      * 핸들 드래그가 "잡은 끝을 계속 움직인다"를 표현하려면 `ExtendSelection` 이 옮기는

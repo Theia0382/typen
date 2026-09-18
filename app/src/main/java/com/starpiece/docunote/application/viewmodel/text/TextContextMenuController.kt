@@ -12,12 +12,13 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * 파생 규칙(우선순위 순): ① selection 이 비-collapsed 면 [TextContextMenuRequest.Selection] — 신호
  * 수명이 selection 수명과 같아, 선택이 살아 있는 동안 다른 어떤 outcome 이 와도 메뉴가 유지된다.
- * ② selection 이 collapsed 이고 outcome 이 [ExecutionOutcome.WordAbsentCaretPlaced] 면
- * [TextContextMenuRequest.Caret] — 1회성. ③ 그 밖(collapsed ∧ Caret 아님) → `null`(소거). ①·②는
- * [com.starpiece.docunote.domain.editor.EditorEngine] 의 반환 형상에서 서로소다 — `WordAbsentCaretPlaced`
- * 는 항상 collapsed selection 을 함께 반환하므로 우선순위는 형식적 안전장치일 뿐이다.
+ * ② selection 이 collapsed 이고 outcome 이 [ExecutionOutcome.WordAbsentCaretPlaced] 또는
+ * [ExecutionOutcome.TextUnitAbsentCaretPlaced] 면 [TextContextMenuRequest.Caret] — 1회성.
+ * ③ 그 밖(collapsed ∧ Caret 아님) → `null`(소거). ①·②는
+ * [com.starpiece.docunote.domain.editor.EditorEngine] 의 반환 형상에서 서로소다 — 두 caret 배치
+ * outcome 은 항상 collapsed selection 을 함께 반환하므로 우선순위는 형식적 안전장치일 뿐이다.
  *
- * editor Spec §24.4(신호 파생 규칙) / §24.5(소거 트리거)의 구현.
+ * editor Spec §24.4(신호 파생 규칙) / §24.5(소거 트리거)의 구현, ADR-0116.
  */
 class TextContextMenuController {
 
@@ -48,7 +49,8 @@ class TextContextMenuController {
     internal fun applyOutcome(outcome: ExecutionOutcome, selection: Selection) {
         _request.value = when {
             !selection.isCollapsed -> TextContextMenuRequest.Selection
-            outcome is ExecutionOutcome.WordAbsentCaretPlaced -> TextContextMenuRequest.Caret
+            outcome is ExecutionOutcome.WordAbsentCaretPlaced ||
+                outcome is ExecutionOutcome.TextUnitAbsentCaretPlaced -> TextContextMenuRequest.Caret
             else -> null
         }
     }
