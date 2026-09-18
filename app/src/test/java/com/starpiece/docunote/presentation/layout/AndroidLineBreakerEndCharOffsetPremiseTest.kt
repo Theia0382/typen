@@ -13,7 +13,7 @@ import com.starpiece.docunote.domain.layout.fixtures.cumulativeSegmentChars
 import org.junit.Test
 
 /**
- * `ParagraphLineLayout.caretOffsetAtLineEnd`/`lineStartCharOffset` 성립 전제
+ * `ParagraphLineLayout.lineEndCaretOffset`/`lineStartCharOffset` 성립 전제
  * (`endCharOffset == Σ segment 문자수`) 가 실 [AndroidLineBreaker] 산출에서 성립함을 검증한다.
  *
  * [com.starpiece.docunote.domain.layout.model.ParagraphLineLayoutLineBoundsTest] 의 전제
@@ -32,7 +32,7 @@ import org.junit.Test
  * 채로 완결되는 비말단 0자 줄이 실제로 산출됨을 봉인한다.
  *
  * @see com.starpiece.docunote.domain.layout.model.ParagraphLineLayoutLineBoundsTest
- * @see com.starpiece.docunote.domain.layout.model.ParagraphLineLayout.caretOffsetAtLineEnd
+ * @see com.starpiece.docunote.domain.layout.model.ParagraphLineLayout.lineEndCaretOffset
  */
 class AndroidLineBreakerEndCharOffsetPremiseTest : BaseTest() {
 

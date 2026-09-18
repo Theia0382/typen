@@ -86,7 +86,7 @@ data class CurrentPageSettings(
  * [combine]).
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
- * 2. [cursor] — 현재 [Cursor] (paragraphId / charOffset 2-tuple)
+ * 2. [cursor] — 현재 [Cursor] (논리 위치 paragraphId / charOffset + 시각 축 affinity)
  * 3. [selection] — 현재 [Selection] (anchor / focus 2 cursor)
  * 4. [documentVersion] — Document 인스턴스 변경 카운터
  * 5. [lastOutcome] — 직전 dispatch 의 [ExecutionOutcome] (사용자 피드백 / 토스트 / 로깅)
@@ -224,7 +224,8 @@ class EditorViewModel(
  /**
  * 현재 [Cursor] — caret rendering / IME composing buffer 위치 결정 source.
  *
- * (paragraphId / charOffset) 2-tuple. [EditorCommand.MoveCursor] /
+ * 논리 위치 (paragraphId / charOffset) 에 시각 축 [Cursor.affinity] 를 더한 3필드.
+ * [EditorCommand.MoveCursor] /
  * [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] / [EditorCommand.InsertParagraphBreak]
  * 등의 dispatch 결과로 갱신됩니다.
  */
@@ -922,12 +923,13 @@ class EditorViewModel(
  *
  * # cursor 는 재정착 대상이 아니다
  *
- * [Cursor] 는 `(paragraphId, charOffset)` 2-tuple 이며 페이지 정체를 보유하지 않는다
+ * [Cursor] 의 논리 위치 `(paragraphId, charOffset)` 는 페이지 정체를 보유하지 않는다
  * (ADR-0037). 재-layout 은 PermanentPage id·flow(문단·Run)를 보존하고 자식
- * [EphemeralPage] chain 형상만 바꾸므로, chain 이 어떻게 재구성되든 cursor 가 가리키는
- * 좌표는 그대로 유효하다 — 페이지 정체가 필요한 소비자가 소비 시점에
- * `findOwningPermanentPage`(소유) / `LayoutEngine.resolveCaretPosition`(표시) 으로 산출한다.
- * 따라서 본 진입로는 현재 cursor 를 그대로 넘긴다.
+ * [EphemeralPage] chain 형상만 바꾸므로, chain 이 어떻게 재구성되든 논리 위치는 그대로
+ * 유효하다 — 페이지 정체가 필요한 소비자가 소비 시점에 `findOwningPermanentPage`(소유) /
+ * `LayoutEngine.resolveCaretPosition`(표시) 으로 산출한다. [Cursor.affinity] 는 힌트일
+ * 뿐이라(I-CUR3) 새 격자에서도 그대로 들고 있어도 안전하다 — 소비 질의가 그 시점의
+ * 라인 격자로 유효성을 다시 판정한다. 따라서 본 진입로는 현재 cursor 를 그대로 넘긴다.
  *
  * # install 2 진입로와의 관계
  *

@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
@@ -159,6 +160,33 @@ class EditorEngineImplSelectWordAtTest {
         assertEquals(ExecutionOutcome.WordAbsentCaretPlaced, result.outcome)
         assertEquals(Cursor(paragraphId, 2), result.cursor)
         assertEquals(Selection.collapsed(Cursor(paragraphId, 2)), result.selection)
+    }
+
+    /**
+     * C-1 — long-press(SelectWordAt) 도 탭과 같은 규칙 — hit 의 affinity 가 `hitCursor` 로
+     * 그대로 승계된다. stub 전파 가드다 — 생산 규칙은 실엔진 가드(G14)가 잰다.
+     */
+    @Test
+    fun `SelectWordAt on margin caret placement propagates the hit's Upstream affinity to the placed cursor (C-1)`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val pageId = builder.permanentPageIds[0]
+        val paragraphId = builder.paragraphIds[0]
+        val cursor = Cursor(paragraphId, 0)
+        val selection = Selection.collapsed(cursor)
+        stubLayoutEngine.stubTextHitResult = TextHitResult(
+            paragraphId = paragraphId, paragraphIndex = 0, lineIndex = 0, segmentIndex = 0, charOffset = 4,
+            affinity = CursorAffinity.Upstream
+        )
+        stubLayoutEngine.stubSelectionBounds = emptyList()
+
+        val result = engine.execute(
+            builder.document, cursor, selection,
+            EditorCommand.SelectWordAt(pageId, PointEMU(500, 50))
+        )
+
+        assertEquals(ExecutionOutcome.WordAbsentCaretPlaced, result.outcome)
+        assertEquals(Cursor(paragraphId, 4, CursorAffinity.Upstream), result.cursor)
+        assertEquals(Selection.collapsed(Cursor(paragraphId, 4, CursorAffinity.Upstream)), result.selection)
     }
 
     @Test

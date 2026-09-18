@@ -420,13 +420,15 @@ fun EditorCanvas(
             layoutEngine.resolveCaretPosition(
                 document = document,
                 paragraphId = cursor.paragraphId,
-                charOffset = cursor.charOffset
+                charOffset = cursor.charOffset,
+                affinity = cursor.affinity
             ).also {
                 if (BuildConfig.DEBUG) {
                     Log.d(
                         "EditorCanvas",
-                        "caret cursor=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}) " +
-                            "page=${it?.pageId?.raw?.take(8)} engine=${identityHex(layoutEngine)}"
+                        "caret cursor=(p=${cursor.paragraphId.raw.take(8)},off=${cursor.charOffset}," +
+                            "aff=${cursor.affinity}) page=${it?.pageId?.raw?.take(8)} top=${it?.rect?.top} " +
+                            "engine=${identityHex(layoutEngine)}"
                     )
                 }
             }

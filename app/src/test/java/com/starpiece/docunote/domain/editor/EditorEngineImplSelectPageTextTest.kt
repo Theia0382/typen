@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
@@ -280,6 +281,69 @@ class EditorEngineImplSelectPageTextTest {
 
         assertEquals(
             listOf(StubLayoutEngine.ParagraphOffsetCall(startPoint.paragraphId, startPoint.charOffset)),
+            stubLayoutEngine.resolveCaretPositionCalls
+        )
+    }
+
+    // =================================================================================
+    // ⑨ ADR-0107 — collapsed 커서의 Upstream affinity 가 SelectPageText·DeletePage 의 표시 페이지
+    // 해상 질의로 그대로 전달된다 (caret 이 보이는 페이지 = 대상 페이지, ADR-0093).
+    // =================================================================================
+
+    @Test
+    fun `⑨ SelectPageText passes a collapsed cursor's Upstream affinity through to resolveCaretPosition (ADR-0107)`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
+        stubCaretOn(builder.permanentPageIds.first())
+        val cursor = EditorEngineFixtures.cursorAt(builder, 0, 5).copy(affinity = CursorAffinity.Upstream)
+        val selection = Selection.collapsed(cursor)
+
+        engine.execute(builder.document, cursor, selection, EditorCommand.SelectPageText)
+
+        assertEquals(
+            listOf(
+                StubLayoutEngine.ParagraphOffsetCall(cursor.paragraphId, cursor.charOffset, CursorAffinity.Upstream)
+            ),
+            stubLayoutEngine.resolveCaretPositionCalls
+        )
+    }
+
+    @Test
+    fun `⑨ DeletePage passes a collapsed cursor's Upstream affinity through to resolveCaretPosition (ADR-0107)`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
+        stubCaretOn(builder.permanentPageIds.first())
+        val cursor = EditorEngineFixtures.cursorAt(builder, 0, 5).copy(affinity = CursorAffinity.Upstream)
+        val selection = Selection.collapsed(cursor)
+
+        engine.execute(builder.document, cursor, selection, EditorCommand.DeletePage)
+
+        assertEquals(
+            listOf(
+                StubLayoutEngine.ParagraphOffsetCall(cursor.paragraphId, cursor.charOffset, CursorAffinity.Upstream)
+            ),
+            stubLayoutEngine.resolveCaretPositionCalls
+        )
+    }
+
+    /**
+     * 비-collapsed selection 은 anchorPoint 가 정렬 start 를 Downstream 으로 정규화하므로,
+     * start 커서 자신이 Upstream 이어도 질의에는 Downstream 이 전달된다(음성 leg).
+     */
+    @Test
+    fun `⑨ SelectPageText normalizes a non-collapsed selection's start to Downstream regardless of its own affinity`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(listOf("Hello", "World"))
+        stubCaretOn(builder.permanentPageIds.first())
+        val startPoint = EditorEngineFixtures.cursorAt(builder, 0, 1).copy(affinity = CursorAffinity.Upstream)
+        val endPoint = EditorEngineFixtures.cursorAt(builder, 1, 3)
+        val selection = Selection(anchor = startPoint, focus = endPoint)
+
+        engine.execute(builder.document, endPoint, selection, EditorCommand.SelectPageText)
+
+        assertEquals(
+            listOf(
+                StubLayoutEngine.ParagraphOffsetCall(
+                    startPoint.paragraphId, startPoint.charOffset, CursorAffinity.Downstream
+                )
+            ),
             stubLayoutEngine.resolveCaretPositionCalls
         )
     }

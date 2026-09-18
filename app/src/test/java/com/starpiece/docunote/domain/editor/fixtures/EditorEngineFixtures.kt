@@ -30,6 +30,7 @@ import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -754,15 +755,20 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * (paragraphId, charOffset) 2 필드 호출 정보 — [resolveCaretPositionCalls] (AC4 검증) 와
-     * [locateVisualLineCalls] 가 공유하는 중립 기록 타입이다.
+     * (paragraphId, charOffset, affinity) 3 필드 호출 정보 — [resolveCaretPositionCalls] (AC4
+     * 검증) 와 [locateVisualLineCalls] 가 공유하는 중립 기록 타입이다.
      *
      * @property paragraphId 호출 시점의 paragraphId 인자 (identifier-based lookup SSoT).
      * @property charOffset 호출 시점의 charOffset 인자.
+     * @property affinity 호출 시점의 affinity 인자. 기본값 [CursorAffinity.Downstream] — 축을
+     *   보지 않는 기존 단언을 호환 유지한다. 기본값을 쓰는 단언은 축을 전혀 검증하지 않으므로,
+     *   축 자체는 affinity 를 **명시**하는 단언(`EditorEngineImplSelectPageTextTest` 의 3 leg)
+     *   만이 검증한다.
      */
     data class ParagraphOffsetCall(
         val paragraphId: ParagraphIdAlias,
-        val charOffset: Int
+        val charOffset: Int,
+        val affinity: CursorAffinity = CursorAffinity.Downstream
     )
 
     /**
@@ -770,6 +776,7 @@ internal class StubLayoutEngine : LayoutEngine {
      *
      * @property paragraphId 호출 시점의 paragraphId 인자.
      * @property charOffset 호출 시점의 charOffset 인자.
+     * @property affinity 호출 시점의 affinity 인자. 기본값 [CursorAffinity.Downstream].
      * @property direction 호출 시점의 direction 인자.
      * @property goalXInContent 호출 시점의 goalXInContent 인자.
      */
@@ -777,7 +784,8 @@ internal class StubLayoutEngine : LayoutEngine {
         val paragraphId: ParagraphIdAlias,
         val charOffset: Int,
         val direction: VerticalDirection,
-        val goalXInContent: Long
+        val goalXInContent: Long,
+        val affinity: CursorAffinity = CursorAffinity.Downstream
     )
 
     /**
@@ -1162,10 +1170,11 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun resolveCaretPosition(
         document: Document,
         paragraphId: ParagraphIdAlias,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): CaretPosition? {
         resolveCaretPositionCalls.add(
-            ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset)
+            ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset, affinity = affinity)
         )
         return stubCaretPosition
     }
@@ -1235,9 +1244,12 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun locateVisualLine(
         document: Document,
         paragraphId: ParagraphIdAlias,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): VisualLineBounds? {
-        locateVisualLineCalls.add(ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset))
+        locateVisualLineCalls.add(
+            ParagraphOffsetCall(paragraphId = paragraphId, charOffset = charOffset, affinity = affinity)
+        )
         return null
     }
 
@@ -1248,6 +1260,7 @@ internal class StubLayoutEngine : LayoutEngine {
         document: Document,
         paragraphId: ParagraphIdAlias,
         charOffset: Int,
+        affinity: CursorAffinity,
         direction: VerticalDirection,
         goalXInContent: Long
     ): VisualLineNeighbor? {
@@ -1256,7 +1269,8 @@ internal class StubLayoutEngine : LayoutEngine {
                 paragraphId = paragraphId,
                 charOffset = charOffset,
                 direction = direction,
-                goalXInContent = goalXInContent
+                goalXInContent = goalXInContent,
+                affinity = affinity
             )
         )
         return null

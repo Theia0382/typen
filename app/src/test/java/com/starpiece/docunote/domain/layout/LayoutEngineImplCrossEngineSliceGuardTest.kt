@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Assert.assertThrows
@@ -390,7 +391,12 @@ class LayoutEngineImplCrossEngineSliceGuardTest {
 
         // pre-fix: 예외 없이 (잘못된) CaretPosition 을 반환한다 — assertThrows 자체가 RED.
         val exception = assertThrows(IllegalStateException::class.java) {
-            fixture.engine.resolveCaretPosition(fixture.document, fixture.p0.id, charOffset = 2)
+            fixture.engine.resolveCaretPosition(
+                fixture.document,
+                fixture.p0.id,
+                charOffset = 2,
+                affinity = CursorAffinity.Downstream
+            )
         }
 
         // 예외 타입만으로는 resolveCaretPosition 의 다른 fail-loud 경로(slice null / entry

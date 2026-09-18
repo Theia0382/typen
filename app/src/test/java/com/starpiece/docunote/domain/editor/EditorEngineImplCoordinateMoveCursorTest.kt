@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.editor
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 import org.junit.Assert.assertEquals
@@ -109,7 +110,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
         // A1.1 — outcome = Success
         assertEquals(ExecutionOutcome.Success, result.outcome)
 
-        // A1.2 — Cursor 매핑 정합 (Cursor 는 paragraphId / charOffset 2-tuple — 페이지 정체
+        // A1.2 — Cursor 매핑 정합 (Cursor 의 논리 위치는 paragraphId / charOffset — 페이지 정체
         // 무보유. targetPageId 는 hitTestText 호출 인자 정합으로 A3 이 별도 검증한다).
         assertEquals(builder.paragraphIds.first(), result.cursor.paragraphId)
         assertEquals(7, result.cursor.charOffset)
@@ -124,6 +125,43 @@ class EditorEngineImplCoordinateMoveCursorTest {
 
         // A1.4 — Document 무변동 (referential identity)
         assertSame(builder.document, result.document)
+    }
+
+    // =================================================================================
+    // A1b (G9) — hit 의 Upstream affinity 가 결과 Cursor 로 그대로 전파된다 (stub 전파 가드 —
+    // 생산 규칙(X 초과 arm 이 실제로 Upstream 을 싣는지)은 실엔진 가드(G14, Stage 3)가 잰다.
+    // =================================================================================
+
+    @Test
+    fun `MoveCursor with Coordinate target propagates the hit's Upstream affinity to the resulting Cursor`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val originalCursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
+        val originalSelection = Selection.collapsed(originalCursor)
+        val targetPageId = builder.permanentPageIds.first()
+
+        stubLayoutEngine.stubTextHitResult = TextHitResult(
+            paragraphId = builder.paragraphIds.first(),
+            paragraphIndex = 0,
+            lineIndex = 0,
+            segmentIndex = 0,
+            charOffset = 4,
+            affinity = CursorAffinity.Upstream
+        )
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = originalCursor,
+            selection = originalSelection,
+            command = EditorCommand.MoveCursor(
+                target = CursorTarget.Coordinate(pageId = targetPageId, pointPageLocal = PointEMU(x = 100, y = 100))
+            )
+        )
+
+        assertEquals(Cursor(builder.paragraphIds.first(), 4, CursorAffinity.Upstream), result.cursor)
+        assertEquals(
+            Cursor(builder.paragraphIds.first(), 4, CursorAffinity.Upstream),
+            engine.resolveCursorAtPoint(builder.document, targetPageId, PointEMU(x = 100, y = 100))
+        )
     }
 
     // =================================================================================

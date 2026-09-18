@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
 
@@ -13,7 +14,7 @@ import org.junit.Test
  *
  * 픽스처는 전부 [LayoutEngineV2Fixtures.crossGridEmptyEntryChain]([CrossGridEmptyEntryChain.engineA]
  * 가 문서를 각인한 warm 엔진, `p2LayoutUnderB` 로 구동하는 [CrossGridEmptyEntryChain.engineB] 가
- * 발산 격자 — Stage 18 산출)에서 가져온다. 오라클 리터럴은 재계산하지 않는다 — 이 클래스가
+ * 발산 격자)에서 가져온다. 오라클 리터럴은 재계산하지 않는다 — 이 클래스가
  * 커밋되기 전 별도로 관측해 소스에 상수로 고정한 값이다(T-12a′ 의 `pre` · T-12c′ 의 두 hit
  * charOffset · T-12b 의 caret pageId).
  */
@@ -102,7 +103,14 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         // 보조 확인 — queryCaretScreenPosition 은 재바인딩된 layoutEngine.resolveCaretPosition 을
         // 그대로 위임하므로 이 등식은 결선을 재확인할 뿐, 판정 하중은 위 pageId 리터럴에 있다.
         assertThat(editor.queryCaretScreenPosition(afterRebind.document, afterRebind.cursor))
-            .isEqualTo(chain.engineB.resolveCaretPosition(afterRebind.document, chain.p2.id, 5))
+            .isEqualTo(
+                chain.engineB.resolveCaretPosition(
+                    afterRebind.document,
+                    chain.p2.id,
+                    5,
+                    afterRebind.cursor.affinity
+                )
+            )
         assertThat(editor.queryCaretScreenPosition(afterRebind.document, afterRebind.cursor)!!.pageId)
             .isEqualTo(chain.middleChild.id)
     }
@@ -151,10 +159,10 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
     // =================================================================================
 
     /**
-     * `(p2,5)` 의 LineStart/LineEnd 는 A 격자(`[4,3,2]`, line1=`[4,7)`)로는 4·6 이고, B 격자
-     * (`[5,4]`, line1=`[5,9)` 가 말단 줄)로는 5·9(말단 줄이라 `lineEndCaretOffset` 이 곧
-     * `endCharOffset`)다. rebind 전 A 값을 먼저 관측해 두 격자의 차를 같은 테스트 안에서
-     * 고정한다.
+     * `(p2,5)` 의 LineStart/LineEnd 는 A 격자(`[4,3,2]`, line1=`[4,7)`, 비말단)로는 4·7(I-EE8 —
+     * clamp 없이 `endCharOffset` 그대로, 구 6) 이고, B 격자(`[5,4]`, line1=`[5,9)` 가 말단 줄)로는
+     * 5·9(말단 줄이라 `lineEndCaretOffset` 이 곧 `endCharOffset`, clamp 유무와 무관)다. rebind
+     * 전 A 값을 먼저 관측해 두 격자의 차를 같은 테스트 안에서 고정한다.
      */
     @Test
     fun `T-12c - LineStart and LineEnd switch grids across rebinding`() {
@@ -169,7 +177,7 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         assertThat(startA.cursor.charOffset).isEqualTo(4)
         val endA = editor.execute(chain.document, cursor, Selection.collapsed(cursor), moveLineEnd())
         assertThat(endA.outcome).isEqualTo(ExecutionOutcome.Success)
-        assertThat(endA.cursor.charOffset).isEqualTo(6)
+        assertThat(endA.cursor.charOffset).isEqualTo(7)
 
         editor.rebindLayoutEngine(chain.engineB)
 
@@ -211,6 +219,8 @@ class EditorEngineImplRebindLayoutEngineGuardTest {
         editor.rebindLayoutEngine(chain.engineB)
 
         val hitB = editor.resolveCursorAtPoint(chain.document, chain.middleChild.id, point)
-        assertThat(hitB).isEqualTo(Cursor(chain.p2.id, 5))
+        // B 격자 line1([4,5), 비말단, 폭 1,000)의 X 초과 clamp 산출이라 압축 규칙이 upstream 을
+        // 싣는다 — offset 5 는 line1 의 endCharOffset.
+        assertThat(hitB).isEqualTo(Cursor(chain.p2.id, 5, CursorAffinity.Upstream))
     }
 }

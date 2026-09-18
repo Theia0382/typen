@@ -15,6 +15,8 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  * @property lineIndex hit 한 line 의 0-based index (해당 paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout.lines] 안)
  * @property segmentIndex hit 한 [com.starpiece.docunote.domain.layout.model.LineSegment] 의 0-based index (해당 line 의 segments 안)
  * @property charOffset hit 위치의 paragraph-안 char offset (0-based, [com.starpiece.docunote.domain.layout.model.LineInfo.endCharOffset] 정합)
+ * @property affinity [charOffset] 의 시각 축 — wrap 경계 여백을 hit 했을 때만 [CursorAffinity.Upstream].
+ *   기본값 [CursorAffinity.Downstream] (production 산출은 항상 명시한다).
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine.hitTestText
  */
@@ -23,5 +25,6 @@ data class TextHitResult(
     val paragraphIndex: Int,
     val lineIndex: Int,
     val segmentIndex: Int,
-    val charOffset: Int
+    val charOffset: Int,
+    val affinity: CursorAffinity = CursorAffinity.Downstream
 )

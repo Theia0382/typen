@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.layout.fixtures.CountingLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.VerticalDirection
 import org.junit.Test
 
@@ -36,17 +37,32 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
         assertThat(warmCount).isGreaterThan(0)
 
         // 부모 마지막 line(line 1, offset [4,8)) 에서 Down → 자식 line(line 2) 진입.
-        val down = engine.resolveVerticalNeighbor(laidOut, para.id, 5, VerticalDirection.Down, 1_000L)!!
+        val down = engine.resolveVerticalNeighbor(
+            laidOut, para.id, 5, CursorAffinity.Downstream, VerticalDirection.Down, 1_000L
+        )!!
         assertThat(down.lineIndex).isEqualTo(2)
         assertThat(down.charOffset).isEqualTo(9)
-        assertThat(engine.resolveCaretPosition(laidOut, down.paragraphId, down.charOffset)!!.pageId).isEqualTo(child.id)
+        assertThat(engine.resolveCaretPosition(laidOut, down.paragraphId, down.charOffset, down.affinity)!!.pageId)
+            .isEqualTo(child.id)
         assertThat(counter.callCount).isEqualTo(warmCount)
 
         // 자식 첫(유일) line 에서 Up → 부모 line 1 복귀.
-        val up = engine.resolveVerticalNeighbor(laidOut, para.id, 9, VerticalDirection.Up, 1_000L)!!
+        val up = engine.resolveVerticalNeighbor(
+            laidOut, para.id, 9, CursorAffinity.Downstream, VerticalDirection.Up, 1_000L
+        )!!
         assertThat(up.lineIndex).isEqualTo(1)
         assertThat(up.charOffset).isEqualTo(5)
-        assertThat(engine.resolveCaretPosition(laidOut, up.paragraphId, up.charOffset)!!.pageId).isEqualTo(parent.id)
+        assertThat(engine.resolveCaretPosition(laidOut, up.paragraphId, up.charOffset, up.affinity)!!.pageId)
+            .isEqualTo(parent.id)
+        assertThat(counter.callCount).isEqualTo(warmCount)
+
+        // Upstream 기점 — 정규화가 소유 PermanentPage 격자를 한 번 더 조회하지만 그 폭은 이미
+        // warm 캐시에 있는 값이라 line layout 산출은 0 회다(경계 offset 4 = line 0 의 끝).
+        val fromUpstream = engine.resolveVerticalNeighbor(
+            laidOut, para.id, 4, CursorAffinity.Upstream, VerticalDirection.Down, 1_000L
+        )!!
+        assertThat(fromUpstream.lineIndex).isEqualTo(1)
+        assertThat(fromUpstream.charOffset).isEqualTo(5)
         assertThat(counter.callCount).isEqualTo(warmCount)
     }
 
@@ -70,6 +86,7 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
             fixture.document,
             fixture.p1.id,
             7,
+            CursorAffinity.Downstream,
             VerticalDirection.Down,
             3_000L
         )!!
@@ -81,6 +98,7 @@ class LayoutEngineImplVerticalNeighborCostGuardTest {
             fixture.document,
             fixture.p1.id,
             7,
+            CursorAffinity.Downstream,
             VerticalDirection.Down,
             3_000L
         )!!

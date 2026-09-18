@@ -28,6 +28,7 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -460,7 +461,21 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
             EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineEnd, MoveGranularity.Line))
         )
         assertThat(lineEnd.outcome).isEqualTo(ExecutionOutcome.Success)
-        assertThat(lineEnd.cursor.charOffset).isEqualTo(7)
+        // I-EE8 — clamp 없이 line 1 의 endCharOffset(8) 그대로(구 7).
+        assertThat(lineEnd.cursor.charOffset).isEqualTo(8)
+        // 관통 — 그 커서가 실제로 **그 줄 끝**에 그려진다. 4/4/3 격자에서 line 1 의 top 은 line 0
+        // 높이 50,000, X 는 line 1 의 4자 폭 4,000 이다(수기 리터럴).
+        assertThat(lineEnd.cursor.affinity).isEqualTo(CursorAffinity.Upstream)
+        val lineEndCaret = engine.queryCaretScreenPosition(lineEnd.document, lineEnd.cursor)
+        assertThat(lineEndCaret).isNotNull()
+        assertThat(lineEndCaret!!.rect.top).isEqualTo(50_000L)
+        assertThat(lineEndCaret.rect.left).isEqualTo(4_000L)
+        // 대조 — 같은 offset 을 Downstream 으로 들고 있으면 다음 줄 첫머리에 그려진다.
+        val downstreamAtSameOffset = Cursor(para.id, 8, CursorAffinity.Downstream)
+        val downstreamCaret = engine.queryCaretScreenPosition(lineEnd.document, downstreamAtSameOffset)
+        assertThat(downstreamCaret).isNotNull()
+        assertThat(downstreamCaret!!.rect.top).isEqualTo(100_000L)
+        assertThat(downstreamCaret.rect.left).isEqualTo(0L)
 
         val lineEndTerminal = engine.execute(
             document, Cursor(para.id, 9), Selection.collapsed(Cursor(para.id, 9)),
@@ -475,6 +490,24 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         )
         assertThat(lineStartBoundary.outcome).isEqualTo(ExecutionOutcome.Success)
         assertThat(lineStartBoundary.cursor.charOffset).isEqualTo(4)
+
+        // 경계 offset 4 는 affinity 로 소속 줄이 갈린다 — Upstream 은 line0(끝) 이라
+        // LineStart 가 0, Downstream 은 line1(시작) 이라 LineStart 가 그대로 4(위 leg 와 동일).
+        val upstreamCursor = Cursor(para.id, 4, CursorAffinity.Upstream)
+        val lineStartFromUpstream = engine.execute(
+            document, upstreamCursor, Selection.collapsed(upstreamCursor),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineStart, MoveGranularity.Line))
+        )
+        assertThat(lineStartFromUpstream.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(lineStartFromUpstream.cursor.charOffset).isEqualTo(0)
+
+        val downstreamCursor = Cursor(para.id, 4, CursorAffinity.Downstream)
+        val lineStartFromDownstream = engine.execute(
+            document, downstreamCursor, Selection.collapsed(downstreamCursor),
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.LineStart, MoveGranularity.Line))
+        )
+        assertThat(lineStartFromDownstream.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(lineStartFromDownstream.cursor.charOffset).isEqualTo(4)
     }
 
     /**

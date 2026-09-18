@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -63,7 +64,8 @@ class EditorEngineImplSelectionReplacementTest {
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
         assertEquals("HeXorld", paragraphText(result.document, builder.paragraphIds[0]))
-        assertEquals(Cursor(builder.paragraphIds[0], 3), result.cursor)
+        // ADR-0106 — InsertText 결과 caret 은 무조건 upstream.
+        assertEquals(Cursor(builder.paragraphIds[0], 3, CursorAffinity.Upstream), result.cursor)
         assertTrue(result.selection.isCollapsed)
         assertTrue(engine.canUndo)
         val undone = engine.execute(result.document, result.cursor, result.selection, EditorCommand.Undo)
@@ -149,7 +151,8 @@ class EditorEngineImplSelectionReplacementTest {
         val paragraphs = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first.flow.paragraphs
         assertEquals(1, paragraphs.size)
         assertEquals("HeXld", paragraphs.single().plainText())
-        assertEquals(Cursor(builder.paragraphIds[0], 3), result.cursor)
+        // ADR-0106 — InsertText 결과 caret 은 무조건 upstream.
+        assertEquals(Cursor(builder.paragraphIds[0], 3, CursorAffinity.Upstream), result.cursor)
         assertTrue(result.selection.isCollapsed)
         assertTrue(engine.canUndo)
         val undone = engine.execute(result.document, result.cursor, result.selection, EditorCommand.Undo)

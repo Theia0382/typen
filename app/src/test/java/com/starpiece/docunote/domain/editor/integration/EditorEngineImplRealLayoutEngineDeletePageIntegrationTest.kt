@@ -23,6 +23,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Before
 import org.junit.Test
@@ -127,7 +128,12 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         assertThat(result.selection.isCollapsed).isTrue()
         // 표시 권위 — 승계 페이지(childId, I-FP3 로 PageId 승계)로 재산출된다(ADR-0037).
         assertThat(
-            layoutEngine.resolveCaretPosition(result.document, result.cursor.paragraphId, result.cursor.charOffset)
+            layoutEngine.resolveCaretPosition(
+                result.document,
+                result.cursor.paragraphId,
+                result.cursor.charOffset,
+                result.cursor.affinity
+            )
                 ?.pageId
         ).isEqualTo(childId)
     }
@@ -202,7 +208,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val survivingCaret = layoutEngine.resolveCaretPosition(
             document = result.document,
             paragraphId = promoted.flow.paragraphs.first().id,
-            charOffset = 0
+            charOffset = 0,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(survivingCaret).isNotNull()
         assertThat(survivingCaret!!.pageId).isEqualTo(promoted.id)
@@ -367,7 +374,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val boundaryCaret = layoutEngine.resolveCaretPosition(
             document = materializedDocument,
             paragraphId = boundaryParagraph.id,
-            charOffset = child.flowRange.startCharInPara
+            charOffset = child.flowRange.startCharInPara,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(boundaryCaret).isNotNull()
         assertThat(boundaryCaret!!.pageId).isEqualTo(childId)
@@ -378,7 +386,8 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         val ownerCaret = layoutEngine.resolveCaretPosition(
             document = materializedDocument,
             paragraphId = ownerLastFitParagraph.id,
-            charOffset = ownerLastFitCharOffset
+            charOffset = ownerLastFitCharOffset,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(ownerCaret).isNotNull()
         assertThat(ownerCaret!!.pageId).isEqualTo(parentId)
@@ -502,7 +511,12 @@ class EditorEngineImplRealLayoutEngineDeletePageIntegrationTest {
         // 표시 권위 — 접합점은 재계산된 자식 chain 의 유일 자식(firstChildId, id pool 재사용)
         // 으로 재산출된다(ADR-0037).
         assertThat(
-            layoutEngine.resolveCaretPosition(result.document, result.cursor.paragraphId, result.cursor.charOffset)
+            layoutEngine.resolveCaretPosition(
+                result.document,
+                result.cursor.paragraphId,
+                result.cursor.charOffset,
+                result.cursor.affinity
+            )
                 ?.pageId
         ).isEqualTo(firstChildId)
     }

@@ -111,7 +111,7 @@ class CaretFollowScrollGuardTest : BaseTest() {
         val layoutEngine = scope.get<EditorDependencies>().layoutEngine
         val document = editorViewModel.document.value
         val cursor = editorViewModel.cursor.value
-        val caret = layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset)
+        val caret = layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset, cursor.affinity)
             ?: error("전제 — caret 해상 실패(cursor=$cursor)")
         val lineHeightEmu = caret.rect.bottom - caret.rect.top
         // expectFirstLine 값과 무관하게 항상 성립해야 하는 전제(followup ③′) — false 경로에서도

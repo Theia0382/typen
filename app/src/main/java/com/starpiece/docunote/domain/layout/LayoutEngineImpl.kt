@@ -29,6 +29,7 @@ import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
@@ -4328,12 +4329,15 @@ class LayoutEngineImpl(
         // === Step 2·3: X→(segment, charOffset) 역매핑 (locateXInLine 위임) ===
         val (hitSegmentIndex, charOffset) = locateXInLine(lineLayout, hitLineIndex, xInContent)
 
+        // affinity 압축 — X 초과 arm 이 낸 offset 만 그 라인의 upstream 경계와 일치해
+        // Upstream 을 싣는다. 라인 내부·빈 문단 fallback 은 항상 Downstream.
         return TextHitResult(
             paragraphId = paragraph.id,
             paragraphIndex = paragraphIndex,
             lineIndex = hitLineIndex,
             segmentIndex = hitSegmentIndex,
-            charOffset = charOffset
+            charOffset = charOffset,
+            affinity = lineLayout.affinityForLine(hitLineIndex, charOffset)
         )
     }
 
@@ -4525,13 +4529,20 @@ class LayoutEngineImpl(
      * # 알고리즘 (의사코드)
      *
      * ```
-     * 1. findParagraphLocation(paragraphId, charOffset) 으로 paragraph 가 표시되는 displayPage
-     *    + paraIndexInPermanentPage + charOffsetInDisplay 식별 (paragraph 한 페이지 초과 케이스 disambiguate)
+     * 1. findParagraphLocation(paragraphId, charOffset, affinity) 으로 paragraph 가 표시되는
+     *    displayPage + paraIndexInPermanentPage + effectiveAffinity 식별 (paragraph 한 페이지
+     *    초과 케이스 · 페이지 fit 경계 disambiguate — ADR-0107)
      * 2. contentArea 산출 + ParagraphLineLayout 조회 (Tier 1 cache hit 보장)
-     * 3. line index + line 안 char offset 결정 (findLineIndexForOffset)
-     * 4. line 안 segment 누적 X + segment 안 부분 폭 산출 (textMeasurement.measureTextWidth 위임)
-     * 5. paragraphTopInDisplay 산출 (computePageTextSlice 의 entry lookup — entry.topYInContent)
-     * 6. caret RectEMU 빌드 (left = contentArea.left + xOffset, top = contentArea.top +
+     * 2.5. 격자 불일치 방어 — effectiveAffinity 가 Upstream 인데 이 렌더 격자에서 그 경계가
+     *      (I-EP2 위반) warn 후 Downstream 으로 재질의해 displayPage 까지 되돌린다
+     * 3. line index 결정 (resolveLineIndex(charOffset, effectiveAffinity) — 경계 offset 은 축이
+     *    앞/다음 라인을 가른다)
+     * 4. entry lookup (computePageTextSlice) 으로 viewport 시작 line 확정, effectiveLineIndex 로
+     *    coerce (정상 경로에서는 no-op)
+     * 5. effectiveLineIndex 라인 기준으로 line 안 char offset + segment 누적 X 산출
+     *    (textMeasurement.measureTextWidth 위임)
+     * 6. paragraphTopInDisplay 산출 (computePageTextSlice 의 entry lookup — entry.topYInContent)
+     * 7. caret RectEMU 빌드 (left = contentArea.left + xOffset, top = contentArea.top +
      *    paragraphTopInDisplay + lineTopOffset, width = CARET_WIDTH_EMU, height = line.lineHeight)
      * ```
      *
@@ -4570,6 +4581,8 @@ class LayoutEngineImpl(
      * @param document 입력 Document (paragraphId 검색용)
      * @param paragraphId cursor 가 위치한 paragraph 식별자
      * @param charOffset paragraph 안 0-based char offset (cursor 위치)
+     * @param affinity [charOffset] 이 wrap 경계 · 페이지 fit 경계일 때 앞/다음 라인 중 어느
+     *        쪽을 겨냥하는지 — 기본값 없음(호출부의 명시 배선을 컴파일이 강제한다)
      * @return caret 의 [CaretPosition] (displayPage Page-local EMU 좌표) 또는 null
      *         (paragraph 가 Document 안에 없거나 displayPage 식별 실패)
      * @throws IllegalStateException disambiguate 된 displayPage 의 슬라이스에 이 paragraph 의
@@ -4580,35 +4593,45 @@ class LayoutEngineImpl(
     override fun resolveCaretPosition(
         document: Document,
         paragraphId: ParagraphId,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): CaretPosition? {
         // Step 1 — paragraph 위치 (containingPermanentPage, paraIndexInPermanentPage, displayPage) 식별
-        val location = findParagraphLocation(document, paragraphId, charOffset) ?: return null
-        val displayPage = location.displayPage
+        var location = findParagraphLocation(document, paragraphId, charOffset, affinity) ?: return null
         val paragraph = location.containingPermanentPage.flow.paragraphs[location.paraIndexInPermanentPage]
+        val safeCharOffset = charOffset.coerceAtLeast(0)
 
         // Step 2 — contentArea + line layout 조회 (Tier 1 cache hit / miss)
         //    (-8 = C 정합): getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu
         // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
-        val contentArea = computeContentArea(displayPage.pageSettings)
-        val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
+        var displayPage = location.displayPage
+        var contentArea = computeContentArea(displayPage.pageSettings)
+        var lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
 
-        // Step 3 — line index + line 안 char offset 결정
-        // charOffset 은 paragraph 안 절대 char offset (0-based, 0 ~ paragraph textLength).
-        // findLineIndexForOffset 이 charOffset 이 속한 line 의 index 반환 (boundary 케이스에서
-        // 다음 line 으로 자연 매핑).
-        val safeCharOffset = charOffset.coerceAtLeast(0)
-        val lineIndex = lineLayout.findLineIndexForOffset(safeCharOffset)
-        val line = lineLayout.lines.getOrNull(lineIndex) ?: return null
-        val lineStartCharOffset = lineLayout.lineStartCharOffset(lineIndex)
-        val charOffsetInLine = (safeCharOffset - lineStartCharOffset).coerceAtLeast(0)
+        // 격자 불일치 방어(ADR-0107). 정규화 격자(소유 PermanentPage)와 이 렌더 격자(표시
+        // 페이지)가 I-EP2 전제대로 일치하면 이 조건은 절대 참이 되지 않는다
+        // — 전제가 깨진 문서에서만 발동해 페이지까지 Downstream 으로 되돌린다(조용한
+        // 흡수 대신 결정론적 수렴).
+        if (location.effectiveAffinity == CursorAffinity.Upstream &&
+            lineLayout.upstreamLineIndexOrNull(safeCharOffset) == null
+        ) {
+            logger.warning(
+                TAG,
+                "caret grid divergence paraIndex=${location.paraIndexInPermanentPage} " +
+                    "displayPage=${displayPage.id.raw} offset=$safeCharOffset"
+            )
+            location = findParagraphLocation(document, paragraphId, charOffset, CursorAffinity.Downstream)
+                ?: return null
+            displayPage = location.displayPage
+            contentArea = computeContentArea(displayPage.pageSettings)
+            lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
+        }
 
-        // Step 4 — line 안 segment 누적 X + segment 안 부분 폭 산출 (textMeasurement 위임)
-        // segment.widthEMU 는 EMU 단위 — line 안 누적 X 산출에 직접 사용. segment 안 부분 폭은
-        // textMeasurement.measureTextWidth (EMU 반환) 로 segment 안 부분 폭 산출.
-        val xOffsetEmu = computeXOffsetInLine(line, charOffsetInLine)
+        // Step 3 — line index 결정 (경계 offset 은 effectiveAffinity 가 앞/다음 라인을 가른다)
+        val lineIndex = lineLayout.resolveLineIndex(safeCharOffset, location.effectiveAffinity)
+        if (lineIndex !in lineLayout.lines.indices) return null
 
-        // Step 5 — paragraphTopInDisplay 산출 (computePageTextSlice entry lookup — ADR-0036 단일 생산자)
+        // Step 4 — paragraphTopInDisplay 산출 (computePageTextSlice entry lookup — ADR-0036 단일 생산자)
         // entry 부재는 findParagraphLocation 이 이미 확정한 displayPage 안에 이 paragraph 의 슬라이스
         // 항목이 없다는 뜻 — caret 은 이미 disambiguate 된 displayPage 1곳을 묻는 점 질의이므로
         // 부재가 불변식 위반이다. fail-loud (§3.4 caret 처분 — selection 의 skip 처분과 다르다).
@@ -4626,7 +4649,8 @@ class LayoutEngineImpl(
         // `.first` 가 예외 없이 1(IntRange.EMPTY 는 1..0)을 돌려줘 caret 이 조용히 오배치된다
         // — findParagraphLocation 이 이 paraIndex 를 이 displayPage 로 disambiguate 했다는 것은
         // 그 문단의 표시 line 이 있어야 한다는 뜻이므로, EMPTY 도달은 entry 부재와 동급의
-        // 불변식 위반이다. fail-loud.
+        // 불변식 위반이다. fail-loud. (정규화가 참인 경로에서는 이 arm 이
+        // 구조적으로 도달 불가하다 — ADR-0107 3항, 가드 G15.)
         if (entry.visibleLines.isEmpty()) {
             throw IllegalStateException(
                 "Internal: slice entry has empty visibleLines for paraIndex=${location.paraIndexInPermanentPage} " +
@@ -4635,24 +4659,41 @@ class LayoutEngineImpl(
         }
         val paragraphTopInDisplay = entry.topYInContent
 
-        // Step 6 — line 의 paragraph-local Y 산출 (paragraph 의 line 0 기준)
+        // Step 5 — viewport 안 line 위치 확정 (effectiveLineIndex). 이 확정 *이후*에만
+        // X 입력(line·lineStart·charOffsetInLine·xOffsetEmu)을 산출한다. entry.startChar 의
+        // findLineBoundaryIndex 산출과 lineIndex 가 같은 격자에서 나오므로(ADR-0107 2항),
+        // charOffset 이 이 entry 의 raw 구간 안이면 coerce 는 구조적으로 no-op 이다 — 그
+        // 전제가 깨진 방어 arm(격자 발산 문서)에서만 실제로 무는 안전망으로
+        // 남긴다(261 계약).
+        val viewportLineStart = entry.visibleLines.first
+        val effectiveLineIndex = lineIndex.coerceAtLeast(viewportLineStart)
+        if (effectiveLineIndex != lineIndex) {
+            logger.warning(
+                TAG,
+                "caret coerce bite lineIndex=$lineIndex viewportLineStart=$viewportLineStart " +
+                    "paraIndex=${location.paraIndexInPermanentPage}"
+            )
+        }
+        val resolvedLineIndex = effectiveLineIndex.coerceIn(lineLayout.lines.indices)
+        val targetLine = lineLayout.lines[resolvedLineIndex]
+        val targetLineStartCharOffset = lineLayout.lineStartCharOffset(resolvedLineIndex)
+        val targetCharOffsetInLine = (safeCharOffset - targetLineStartCharOffset).coerceAtLeast(0)
+
+        // Step 6 — line 안 segment 누적 X + segment 안 부분 폭 산출 (textMeasurement 위임)
+        // segment.widthEMU 는 EMU 단위 — line 안 누적 X 산출에 직접 사용. segment 안 부분 폭은
+        // textMeasurement.measureTextWidth (EMU 반환) 로 segment 안 부분 폭 산출.
+        val xOffsetEmu = computeXOffsetInLine(targetLine, targetCharOffsetInLine)
+
+        // Step 7 — line 의 paragraph-local Y 산출 (paragraph 의 line 0 기준)
         // EphemeralPage viewport 안 paragraph 의 경우, viewport 시작 line 까지의 누적 height 가
         // paragraphTopInDisplay 에 이미 반영되었으므로 lineTopOffset 은 paragraph 시작 line 0 기준.
-        // 단, EphemeralPage viewport 의 첫 paragraph 가 viewport 시작 line 보다 위에서 시작하는
-        // line 들의 height 를 빼야 하므로 별도 보정 필요 — entry.visibleLines.first 를 그대로 소비.
-        val viewportLineStart = entry.visibleLines.first
-        // viewportLineStart 가 hit line 보다 크면 caret 이 viewport 밖 (= 사용자 cursor 가 다른
-        // displayPage 에 표시되어야 함) — 호출자 정상 시나리오에서는 발생 불가 (findParagraphLocation
-        // 이 disambiguate 함). 안전 fallback 으로 viewportLineStart 사용.
-        val effectiveLineIndex = lineIndex.coerceAtLeast(viewportLineStart)
         val lineTopOffsetInViewport = computeLineTopOffsetInViewport(
             lineLayout = lineLayout,
             viewportLineStart = viewportLineStart,
             targetLineIndex = effectiveLineIndex
         )
-        val targetLine = lineLayout.lines.getOrNull(effectiveLineIndex) ?: line
 
-        // Step 7 — caret RectEMU 빌드 (Page-local EMU)
+        // Step 8 — caret RectEMU 빌드 (Page-local EMU)
         val caretLeft = contentArea.left + xOffsetEmu
         val caretTop = contentArea.top + paragraphTopInDisplay + lineTopOffsetInViewport
         val caretRect = RectEMU(
@@ -4678,22 +4719,45 @@ class LayoutEngineImpl(
     override fun locateVisualLine(
         document: Document,
         paragraphId: ParagraphId,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): VisualLineBounds? {
-        val location = findParagraphLocation(document, paragraphId, charOffset) ?: return null
+        var location = findParagraphLocation(document, paragraphId, charOffset, affinity) ?: return null
         val paragraph = location.containingPermanentPage.flow.paragraphs[location.paraIndexInPermanentPage]
-        val contentArea = computeContentArea(location.displayPage.pageSettings)
-        val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
-        val lineIndex = lineLayout.findLineIndexForOffset(charOffset.coerceAtLeast(0))
+        val safeCharOffset = charOffset.coerceAtLeast(0)
+        var contentArea = computeContentArea(location.displayPage.pageSettings)
+        var lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
+
+        // 격자 불일치 방어(resolveCaretPosition 과 같은 논증 — ADR-0107 4항).
+        if (location.effectiveAffinity == CursorAffinity.Upstream &&
+            lineLayout.upstreamLineIndexOrNull(safeCharOffset) == null
+        ) {
+            logger.warning(
+                TAG,
+                "caret grid divergence paraIndex=${location.paraIndexInPermanentPage} " +
+                    "displayPage=${location.displayPage.id.raw} offset=$safeCharOffset"
+            )
+            location = findParagraphLocation(document, paragraphId, charOffset, CursorAffinity.Downstream)
+                ?: return null
+            contentArea = computeContentArea(location.displayPage.pageSettings)
+            lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
+        }
+
+        val lineIndex = lineLayout.resolveLineIndex(safeCharOffset, location.effectiveAffinity)
         val line = lineLayout.lines.getOrNull(lineIndex) ?: return null
         val lineStart = lineLayout.lineStartCharOffset(lineIndex)
-        val x = computeXOffsetInLine(line, (charOffset - lineStart).coerceAtLeast(0))
+        // X 는 현행 그대로 이 라인 안 char offset 산식을 쓴다 — upstream 이면 charOffsetInLine 이
+        // 그 라인의 전체 segment 문자수와 같아, 별도 산식 없이 그 라인 끝 X 가 그대로
+        // 나온다(ADR-0106).
+        val x = computeXOffsetInLine(line, (safeCharOffset - lineStart).coerceAtLeast(0))
+        val lineEndCaretOffset = lineLayout.lineEndCaretOffset(lineIndex)
         return VisualLineBounds(
             paragraphId = paragraphId,
             lineIndex = lineIndex,
             lineStartCharOffset = lineStart,
-            lineEndCaretOffset = lineLayout.caretOffsetAtLineEnd(lineIndex),
-            xInContent = x
+            lineEndCaretOffset = lineEndCaretOffset,
+            xInContent = x,
+            lineEndAffinity = lineLayout.affinityForLine(lineIndex, lineEndCaretOffset)
         )
     }
 
@@ -4725,10 +4789,11 @@ class LayoutEngineImpl(
         document: Document,
         paragraphId: ParagraphId,
         charOffset: Int,
+        affinity: CursorAffinity,
         direction: VerticalDirection,
         goalXInContent: Long
     ): VisualLineNeighbor? {
-        val location = findParagraphLocation(document, paragraphId, charOffset)
+        val location = findParagraphLocation(document, paragraphId, charOffset, affinity)
             ?: error(
                 "resolveVerticalNeighbor: paragraph not found (paragraphId=${paragraphId.raw}, " +
                     "charOffset=$charOffset) — 정상 경로는 locateVisualLine 이 먼저 같은 인자로 " +
@@ -4739,7 +4804,7 @@ class LayoutEngineImpl(
         val contentArea = computeContentArea(displayPage.pageSettings)
         val paragraph = location.containingPermanentPage.flow.paragraphs[paraIndex]
         val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
-        val lineIndex = lineLayout.findLineIndexForOffset(charOffset.coerceAtLeast(0))
+        val lineIndex = lineLayout.resolveLineIndex(charOffset.coerceAtLeast(0), location.effectiveAffinity)
 
         val slice = computePageTextSlice(document, displayPage.id)
             ?: throw IllegalStateException(
@@ -4804,25 +4869,33 @@ class LayoutEngineImpl(
         val targetLayout = getOrComputeLineLayout(targetParagraph, candidate.contentArea.width)
         val targetLine = targetLayout.lines[candidate.lineIndex]
         val resolvedCharOffset = if (goalXInContent >= targetLine.width) {
-            targetLayout.caretOffsetAtLineEnd(candidate.lineIndex)
+            targetLayout.lineEndCaretOffset(candidate.lineIndex)
         } else {
             locateXInLine(targetLayout, candidate.lineIndex, goalXInContent).second
                 .coerceIn(
                     targetLayout.lineStartCharOffset(candidate.lineIndex),
-                    targetLayout.caretOffsetAtLineEnd(candidate.lineIndex)
+                    targetLayout.lineEndCaretOffset(candidate.lineIndex)
                 )
         }
         val reconciledCharOffset = reconcileCharOffsetWithDisplayPage(
             document, candidate, targetParagraph.id, targetLayout, resolvedCharOffset
         )
+        // reconcile 이 offset 을 보정했을 수 있으므로, 반환 affinity 는 그 최종 offset 에서
+        // 다시 압축한다("보정 후 재압축" — 보정이 조용한 no-op 이 되는 것을 막는다).
+        val reconciledAffinity = targetLayout.affinityForLine(candidate.lineIndex, reconciledCharOffset)
         logger.debug(
             TAG,
-            "VerticalNeighbor dir=$direction from=(p=${paragraphId.raw.take(8)},off=$charOffset) " +
+            "VerticalNeighbor dir=$direction from=(p=${paragraphId.raw.take(8)},off=$charOffset,aff=$affinity) " +
                 "candidate=(page=${candidate.displayPageId.raw.take(8)},para=${candidate.paraIndex}," +
                 "line=${candidate.lineIndex}) resolved=$resolvedCharOffset reconciled=$reconciledCharOffset " +
-                "engine=${identityHex(this)}"
+                "aff=$reconciledAffinity engine=${identityHex(this)}"
         )
-        return VisualLineNeighbor(targetParagraph.id, candidate.lineIndex, reconciledCharOffset)
+        return VisualLineNeighbor(
+            targetParagraph.id,
+            candidate.lineIndex,
+            reconciledCharOffset,
+            reconciledAffinity
+        )
     }
 
     /**
@@ -4835,12 +4908,15 @@ class LayoutEngineImpl(
      *   `when` 완결을 위한 total-function arm 이며, 부모 표시 페이지의 재확인 불일치는 구조적으로
      *   불가능하다(입력 커서와 (a)/(b) arm 후보가 같은 [ensurePageBoundaryMetric] 산출을 공유).
      *
-     * @return raw char 구간(end exclusive), 또는 null([paraIndex] 가 [displayPage] 밖)
+     * @param inclusiveEnd 이 문단의 이음매 offset 을 [displayPage] 에 포함할지 — 호출자
+     *        [reconcileCharOffsetWithDisplayPage] 가 재확인 대상 offset 의 압축 affinity 로 정한다
+     * @return raw char 구간, 또는 null([paraIndex] 가 [displayPage] 밖)
      */
-    private fun rawCharRangeOnDisplayPage(displayPage: Page, paraIndex: Int): IntRange? = when (displayPage) {
-        is PermanentPage -> parentFitCharRange(ensurePageBoundaryMetric(displayPage), paraIndex)
-        is EphemeralPage -> displayPage.flowRange.rawCharRangeInParagraph(paraIndex)
-    }
+    private fun rawCharRangeOnDisplayPage(displayPage: Page, paraIndex: Int, inclusiveEnd: Boolean): IntRange? =
+        when (displayPage) {
+            is PermanentPage -> parentFitCharRange(ensurePageBoundaryMetric(displayPage), paraIndex, inclusiveEnd)
+            is EphemeralPage -> displayPage.flowRange.rawCharRangeInParagraph(paraIndex, inclusiveEnd)
+        }
 
     /**
      * [resolveVerticalNeighbor] 이 재확인의 재료로 쓰는 술어 — [charOffset] 이 귀속 권위
@@ -4853,21 +4929,27 @@ class LayoutEngineImpl(
      * [resolveCaretPosition] 과 같은 권위를 X·Y 산출(슬라이스 재조립 + [ITextMeasurement] 위임)
      * 없이 소비한다.
      *
+     * @param affinity [charOffset] 이 압축하는 [CursorAffinity] — 재확인은 이 축까지 포함해
+     *        귀속 권위와 같은 조건으로 판정한다(ADR-0107). 기본값 없음 — 호출자가 매번
+     *        압축한 값을 명시한다
      * @return [charOffset] 의 귀속 표시 페이지가 [displayPageId] 와 같으면 true
      */
     private fun isAttributedToDisplayPage(
         document: Document,
         paragraphId: ParagraphId,
         charOffset: Int,
+        affinity: CursorAffinity,
         displayPageId: PageId
-    ): Boolean = findParagraphLocation(document, paragraphId, charOffset)?.displayPage?.id == displayPageId
+    ): Boolean = findParagraphLocation(document, paragraphId, charOffset, affinity)?.displayPage?.id == displayPageId
 
     /**
      * 후보 라인 [candidate] 의 역매핑 산출 [resolvedCharOffset] 을 그 라인의 표시 페이지
      * ([VerticalLineCandidate.displayPageId])와 재확인·정합시킨다(D8=B, ADR-0064).
      *
-     * ⑴ [resolvedCharOffset] 이 표시 페이지로 귀속되면 그대로 반환(재확인 1회) — 격자 일치
-     * 형상의 유일 경로. ⑵ 아니면 `[lineStartCharOffset(lineIndex), caretOffsetAtLineEnd(lineIndex)]
+     * ⑴ [resolvedCharOffset] 이 그 (line, offset) 쌍이 압축하는 [CursorAffinity] 로 표시
+     * 페이지에 귀속되면 그대로 반환(재확인 1회) — 격자 일치 형상의 유일 경로.
+     * ⑵ 아니면
+     * `[lineStartCharOffset(lineIndex), lineEndCaretOffset(lineIndex)]
      * ∩ rawCharRangeOnDisplayPage` 로 clamp 한 값(교집합 안 최근접값)으로 재확인한다:
      * 교집합이 비면(비말단 0자 줄 — [ILineBreaker] 계약이 금지하지 않으며 `AndroidLineBreaker`
      * 는 firstLineIndent 가 contentWidth 이상일 때 실제로 산출한다, AC7d 가드) [resolvedCharOffset]
@@ -4882,7 +4964,7 @@ class LayoutEngineImpl(
      * 판정과는 무관하다(기존 fail-loud ⑤ `:4663` 과 같은 등급).
      *
      * @return 정합된 charOffset — `[lineStartCharOffset(candidate.lineIndex),
-     *         caretOffsetAtLineEnd(candidate.lineIndex)]` 안을 벗어나지 않는다
+     *         lineEndCaretOffset(candidate.lineIndex)]` 안을 벗어나지 않는다
      */
     private fun reconcileCharOffsetWithDisplayPage(
         document: Document,
@@ -4891,22 +4973,32 @@ class LayoutEngineImpl(
         targetLayout: ParagraphLineLayout,
         resolvedCharOffset: Int
     ): Int {
-        if (isAttributedToDisplayPage(document, targetParagraphId, resolvedCharOffset, candidate.displayPageId)) {
+        val resolvedAffinity = targetLayout.affinityForLine(candidate.lineIndex, resolvedCharOffset)
+        if (isAttributedToDisplayPage(
+                document, targetParagraphId, resolvedCharOffset, resolvedAffinity, candidate.displayPageId
+            )
+        ) {
             return resolvedCharOffset
         }
         val displayPage = document.pages.firstOrNull { it.id == candidate.displayPageId }
             ?: throw IllegalStateException(
                 "Internal: candidate displayPage not found (displayPageId=${candidate.displayPageId.raw})"
             )
-        val rawRange = rawCharRangeOnDisplayPage(displayPage, candidate.paraIndex) ?: return resolvedCharOffset
+        val rawRange = rawCharRangeOnDisplayPage(
+            displayPage, candidate.paraIndex, resolvedAffinity == CursorAffinity.Upstream
+        ) ?: return resolvedCharOffset
         val lineFirst = targetLayout.lineStartCharOffset(candidate.lineIndex)
-        val lineLast = targetLayout.caretOffsetAtLineEnd(candidate.lineIndex)
+        val lineLast = targetLayout.lineEndCaretOffset(candidate.lineIndex)
         val lo = maxOf(lineFirst, rawRange.first)
         val hi = minOf(lineLast, rawRange.last)
         if (lo > hi) return resolvedCharOffset
         val corrected = resolvedCharOffset.coerceIn(lo, hi)
         if (corrected == resolvedCharOffset) return resolvedCharOffset
-        return if (isAttributedToDisplayPage(document, targetParagraphId, corrected, candidate.displayPageId)) {
+        val correctedAffinity = targetLayout.affinityForLine(candidate.lineIndex, corrected)
+        return if (isAttributedToDisplayPage(
+                document, targetParagraphId, corrected, correctedAffinity, candidate.displayPageId
+            )
+        ) {
             corrected
         } else {
             resolvedCharOffset
@@ -5012,7 +5104,8 @@ class LayoutEngineImpl(
         paragraphId: ParagraphId,
         charOffset: Int
     ): PointEMU? {
-        val caret = resolveCaretPosition(document, paragraphId, charOffset) ?: return null
+        val caret = resolveCaretPosition(document, paragraphId, charOffset, CursorAffinity.Downstream)
+            ?: return null
         if (caret.pageId != pageId) return null
         return PointEMU(x = caret.rect.left, y = caret.rect.top)
     }
@@ -5081,9 +5174,12 @@ class LayoutEngineImpl(
         endCharOffset: Int
     ): List<SelectionFragment> {
         // Step 1 — start / end ParagraphLocation 식별 (charOffset disambiguate)
-        val startLocation = findParagraphLocation(document, startParagraphId, startCharOffset)
-            ?: return emptyList()
-        val endLocation = findParagraphLocation(document, endParagraphId, endCharOffset)
+        // 선택 산출은 affinity 를 받지 않는다 — Downstream 명시로 산출을
+        // 문자 그대로 보존한다(split 기준점과 같은 사유 — 종전 산출 보존, ADR-0107 5항).
+        val startLocation = findParagraphLocation(
+            document, startParagraphId, startCharOffset, CursorAffinity.Downstream
+        ) ?: return emptyList()
+        val endLocation = findParagraphLocation(document, endParagraphId, endCharOffset, CursorAffinity.Downstream)
             ?: return emptyList()
 
         // Step 2 — multi-PermanentPage selection 분기
@@ -5227,16 +5323,31 @@ class LayoutEngineImpl(
      * Tier 3 [boundaryMetricCache] 활용 — [ensurePageBoundaryMetric] 으로 fresh hit 보장(산출
      * 원본 자기 검증).
      *
+     * # affinity 정규화 (ADR-0106 · ADR-0107)
+     *
+     * [affinity] 가 [CursorAffinity.Upstream] 이면, 이 문단의 소유 [PermanentPage] 자신의
+     * `pageSettings` 로 얻은 line 격자에서 `charOffset` 이 비말단·비공 라인의 `endCharOffset`
+     * 인지를 [ParagraphLineLayout.upstreamLineIndexOrNull] 로 먼저 검사한다 — 그 결과
+     * ([ParagraphLocation.effectiveAffinity])가 부모 fit 술어([parentFitCharRange])와 자식
+     * chain 술어([FlowRange.rawCharRangeInParagraph]) 양쪽의 `inclusiveEnd` 를 함께 결정해,
+     * 페이지 귀속과 라인 귀속이 같은 정규화 값에서 파생된다(ADR-0107 2항). 이 정규화 격자(소유
+     * PermanentPage)가 소비 시점 렌더 격자(표시 Page)와 같다는 전제는 I-EP2 다 — 그 전제가
+     * 깨진 문서의 방어는 [resolveCaretPosition]·[locateVisualLine] 의 재질의가 맡는다.
+     *
      * @param document 입력 Document
      * @param paragraphId 검색 대상 paragraph 식별자
      * @param charOffset paragraph 안 0-based char offset (paragraph 한 페이지 초과 disambiguate 용)
+     * @param affinity charOffset 이 wrap 경계일 때 앞 라인(Upstream) / 다음 라인(Downstream) 중
+     *        어느 쪽을 겨냥하는지 — 기본값 없음, 페이지 fit 경계도 같은 축을
+     *        받는다(ADR-0107)
      * @return 식별된 [ParagraphLocation] 또는 null (paragraph 가 어느 PermanentPage 에도 없음 또는
      *         자식 chain 안에서도 미발견 — I-PP4 위반 케이스 시)
      */
     private fun findParagraphLocation(
         document: Document,
         paragraphId: ParagraphId,
-        charOffset: Int
+        charOffset: Int,
+        affinity: CursorAffinity
     ): ParagraphLocation? {
         for (page in document.pages) {
             if (page !is PermanentPage) continue
@@ -5244,21 +5355,32 @@ class LayoutEngineImpl(
             if (paraIndex < 0) continue
 
             val metric = ensurePageBoundaryMetric(page)
-            val lastFitParaIndex = metric.lastFitParaIndex
-            val lastFitCharInPara = metric.lastFitCharInPara
 
-            // Case 1: paragraph 가 완전히 P fit 안
-            val isFullyInPFit = paraIndex < lastFitParaIndex
-            // Case 2: paragraph 가 P fit + 자식 분할 (boundary paragraph)
-            val isBoundaryParagraph = paraIndex == lastFitParaIndex && lastFitCharInPara > 0
-            // Case 2 안에서 charOffset 이 P fit 영역 안 (< lastFitCharInPara) 이면 P 안
-            val isCursorInPFit = isBoundaryParagraph && charOffset < lastFitCharInPara
+            // 정규화 — Upstream 요청일 때만 소유 PermanentPage 자신의 line 격자를 조회한다
+            // (Downstream 요청은 조회 없이 즉시 Downstream — 선택 경로 비용 0).
+            val effectiveAffinity = if (affinity == CursorAffinity.Upstream) {
+                val ownerContentArea = computeContentArea(page.pageSettings)
+                val paragraph = page.flow.paragraphs[paraIndex]
+                val ownerLineLayout = getOrComputeLineLayout(paragraph, ownerContentArea.width)
+                if (ownerLineLayout.upstreamLineIndexOrNull(charOffset) != null) {
+                    CursorAffinity.Upstream
+                } else {
+                    CursorAffinity.Downstream
+                }
+            } else {
+                CursorAffinity.Downstream
+            }
+            val inclusiveEnd = effectiveAffinity == CursorAffinity.Upstream
 
-            if (isFullyInPFit || isCursorInPFit) {
+            // 부모 fit 술어 — 인라인 비교를 range 의 contains 로 접은 단일
+            // 정의(parentFitCharRange).
+            val fitRange = parentFitCharRange(metric, paraIndex, inclusiveEnd)
+            if (fitRange != null && charOffset in fitRange) {
                 return ParagraphLocation(
                     containingPermanentPage = page,
                     paraIndexInPermanentPage = paraIndex,
-                    displayPage = page
+                    displayPage = page,
+                    effectiveAffinity = effectiveAffinity
                 )
             }
 
@@ -5267,13 +5389,15 @@ class LayoutEngineImpl(
                 document = document,
                 parent = page,
                 paraIndex = paraIndex,
-                charOffset = charOffset
+                charOffset = charOffset,
+                inclusiveEnd = inclusiveEnd
             ) ?: return null
 
             return ParagraphLocation(
                 containingPermanentPage = page,
                 paraIndexInPermanentPage = paraIndex,
-                displayPage = childEphemeralPage
+                displayPage = childEphemeralPage,
+                effectiveAffinity = effectiveAffinity
             )
         }
         return null
@@ -5305,6 +5429,8 @@ class LayoutEngineImpl(
      * @param parent 부모 PermanentPage
      * @param paraIndex paragraph 의 paraIndex
      * @param charOffset paragraph 안 char offset
+     * @param inclusiveEnd 자식 chain 이음매 offset 을 그 앞 자식에 포함할지 — Upstream 정규화가
+     *        참일 때만 true(ADR-0107 — 첫 매칭 자식이 이기므로 앞 자식이 이긴다)
      * @return charOffset 을 cover 하는 자식 EphemeralPage, 없으면 마지막 매칭 자식 (boundary 케이스)
      *         또는 null (어느 자식도 cover 안 함 — I-PP4 위반 케이스)
      */
@@ -5312,12 +5438,13 @@ class LayoutEngineImpl(
         document: Document,
         parent: PermanentPage,
         paraIndex: Int,
-        charOffset: Int
+        charOffset: Int,
+        inclusiveEnd: Boolean
     ): EphemeralPage? {
         var lastMatchingChild: EphemeralPage? = null
         for (childId in parent.ephemeralPageIds) {
             val child = document.pages.firstOrNull { it.id == childId } as? EphemeralPage ?: continue
-            val range = child.flowRange.rawCharRangeInParagraph(paraIndex) ?: continue
+            val range = child.flowRange.rawCharRangeInParagraph(paraIndex, inclusiveEnd) ?: continue
             lastMatchingChild = child
             if (charOffset in range) {
                 return child
@@ -5361,8 +5488,9 @@ class LayoutEngineImpl(
         val result = mutableListOf<Page>()
         val metric = ensurePageBoundaryMetric(parentPermanentPage)
 
-        // P fit 영역에 일부라도 포함되는지 검사
-        if (parentFitCharRange(metric, paraIndex) != null) {
+        // P fit 영역에 일부라도 포함되는지 검사 — 선택 산출은 affinity 를 받지 않는다
+        // (`inclusiveEnd = false` 고정): 산출이 문자 그대로 같아야 하는 계약이다.
+        if (parentFitCharRange(metric, paraIndex, inclusiveEnd = false) != null) {
             result.add(parentPermanentPage)
         }
 
@@ -5767,6 +5895,12 @@ internal data class ParagraphSplitInfo(
  *   기준으로 수행. viewport 시작 line index 는 이 컨테이너가 보유하지 않는다 — caret / selection
  *   소비자가 [LayoutEngineImpl.computePageTextSlice] 의 entry(`visibleLines.first`)로 직접 얻는다
  *   (표시 슬라이스 단일 생산자 — ADR-0036).
+ * @property effectiveAffinity 정규화된 [CursorAffinity] — 요청 affinity 가
+ *   [CursorAffinity.Upstream] 이고 소유 [containingPermanentPage] 의 line 격자에서 그 charOffset 이
+ *   비말단·비공 라인의 `endCharOffset` 일 때만 [CursorAffinity.Upstream], 그 외(요청이
+ *   Downstream 이거나 Upstream 요청이 무효)에는 [CursorAffinity.Downstream]. [displayPage]
+ *   와 [paraIndexInPermanentPage] 는 이 값에서 파생된 같은 판단을 공유한다 — 페이지 귀속과
+ *   라인 귀속이 서로 다른 정규화를 쓰지 않는다(ADR-0107 2항).
  *
  * # 동작 정밀
  *
@@ -5790,7 +5924,8 @@ internal data class ParagraphSplitInfo(
 private data class ParagraphLocation(
     val containingPermanentPage: PermanentPage,
     val paraIndexInPermanentPage: Int,
-    val displayPage: Page
+    val displayPage: Page,
+    val effectiveAffinity: CursorAffinity
 )
 
 // ============================================================================
@@ -5818,23 +5953,28 @@ private fun FlowRange.coversParaIndex(paraIndex: Int): Boolean =
  * paragraph 면 `endCharInPara` 까지(exclusive), 아니면 `Int.MAX_VALUE` 까지(paragraph 의 모든
  * char).
  */
-private fun FlowRange.rawCharRangeInParagraph(paraIndex: Int): IntRange? {
+private fun FlowRange.rawCharRangeInParagraph(paraIndex: Int, inclusiveEnd: Boolean): IntRange? {
     if (!coversParaIndex(paraIndex)) return null
     val start = if (paraIndex == startParaIndex) startCharInPara else 0
-    val endExclusive = if (paraIndex == endParaIndex) endCharInPara else Int.MAX_VALUE
-    return start until endExclusive
+    val end = if (paraIndex == endParaIndex) endCharInPara else Int.MAX_VALUE
+    return if (paraIndex == endParaIndex && inclusiveEnd) start..end else start until end
 }
 
 /**
- * [metric] 이 표현하는 부모 fit 경계가 [paraIndex] 에 부여하는 raw char 구간(end exclusive) —
+ * [metric] 이 표현하는 부모 fit 경계가 [paraIndex] 에 부여하는 raw char 구간 —
  * [LayoutEngineImpl.findDisplayPagesForParaIndex] 가 복제해 두던 fit 술어의 range 형 정의.
  *
- * [paraIndex] 가 fit 경계 전이면 문단 전체(`[0, MAX)`), fit 경계 paragraph 이며 fit 문자수가
- * 0 초과면 그 앞부분(`[0, lastFitCharInPara)`), 그 외에는 이 부모로 귀속되지 않는다(null).
+ * [paraIndex] 가 fit 경계 전이면 문단 전체([Int.MIN_VALUE], `MAX)` — 호출부
+ * ([LayoutEngineImpl.findParagraphLocation])가 `charOffset` 을 coerce 하기 전에 이 술어를
+ * 묻으므로 음수 입력도 이 arm 을 통과해야 한다), fit 경계 paragraph 이며 fit 문자수가 0
+ * 초과면 그 앞부분(`[0, lastFitCharInPara)`, [inclusiveEnd] 면 그 경계 문자까지 포함한
+ * `[0, lastFitCharInPara]` — upstream 정규화가 그 경계 offset 을 이 부모로 남긴다, ADR-0107),
+ * 그 외에는 이 부모로 귀속되지 않는다(null).
  */
-private fun parentFitCharRange(metric: PageBoundaryMetric, paraIndex: Int): IntRange? = when {
-    paraIndex < metric.lastFitParaIndex -> 0 until Int.MAX_VALUE
-    paraIndex == metric.lastFitParaIndex && metric.lastFitCharInPara > 0 -> 0 until metric.lastFitCharInPara
+private fun parentFitCharRange(metric: PageBoundaryMetric, paraIndex: Int, inclusiveEnd: Boolean): IntRange? = when {
+    paraIndex < metric.lastFitParaIndex -> Int.MIN_VALUE until Int.MAX_VALUE
+    paraIndex == metric.lastFitParaIndex && metric.lastFitCharInPara > 0 ->
+        if (inclusiveEnd) 0..metric.lastFitCharInPara else 0 until metric.lastFitCharInPara
     else -> null
 }
 

@@ -29,8 +29,15 @@ enum class VerticalDirection { Up, Down }
  * @property paragraphId 조회 대상 paragraph 식별자
  * @property lineIndex [ParagraphLineLayout.lines] 안 0-based 라인 인덱스 ([ParagraphLineLayout.findLineIndexForOffset] 결과)
  * @property lineStartCharOffset 이 라인의 시작 offset ([ParagraphLineLayout.lineStartCharOffset] 결과)
- * @property lineEndCaretOffset 이 라인 위에 그려지는 마지막 caret offset ([ParagraphLineLayout.caretOffsetAtLineEnd] 결과)
+ * @property lineEndCaretOffset 이 라인 위에 그려지는 마지막 caret offset
+ *   ([ParagraphLineLayout.lineEndCaretOffset] 결과)
  * @property xInContent 입력 charOffset 의 caret X — contentArea-local EMU
+ * @property lineEndAffinity [lineEndCaretOffset] 의 시각 축 — [ParagraphLineLayout.affinityForLine]
+ *   `(lineIndex, lineEndCaretOffset)` 의 압축값이다: 이 라인이 비말단이며 0자 줄이 아니면
+ *   [CursorAffinity.Upstream], 말단이거나 0자 줄이면 [CursorAffinity.Downstream]
+ *   ([ParagraphLineLayout.upstreamLineIndexOrNull] 이 0자 줄을 후보에서 건너뛴다). End 명령이
+ *   (offset, affinity) 쌍으로 caret 을 조립하는 통로다. 기본값 없음 — 조립 지점은 항상
+ *   명시한다.
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngine.locateVisualLine
  */
@@ -39,5 +46,6 @@ data class VisualLineBounds(
     val lineIndex: Int,
     val lineStartCharOffset: Int,
     val lineEndCaretOffset: Int,
-    val xInContent: Long
+    val xInContent: Long,
+    val lineEndAffinity: CursorAffinity
 )

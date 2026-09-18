@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures
 import com.starpiece.docunote.domain.layout.fixtures.SplitMergeFixtures
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
@@ -322,7 +323,8 @@ class LayoutEngineSplitMergeIntegrationTest {
         val caretInOriginal = engine.resolveCaretPosition(
             document = splitResultDocument,
             paragraphId = originalFirstParaId,
-            charOffset = 0
+            charOffset = 0,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(caretInOriginal).isNotNull()
         assertThat(caretInOriginal!!.pageId).isEqualTo(originalPermanentPageId)
@@ -334,7 +336,8 @@ class LayoutEngineSplitMergeIntegrationTest {
         val caretInNew = engine.resolveCaretPosition(
             document = splitResultDocument,
             paragraphId = newFirstParaId,
-            charOffset = 0
+            charOffset = 0,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(caretInNew).isNotNull()
         assertThat(caretInNew!!.pageId).isEqualTo(newPermanentPage.id)
@@ -350,7 +353,8 @@ class LayoutEngineSplitMergeIntegrationTest {
         val caretInNewSecond = engine.resolveCaretPosition(
             document = splitResultDocument,
             paragraphId = newSecondParaId,
-            charOffset = 0
+            charOffset = 0,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(caretInNewSecond).isNotNull()
         assertThat(caretInNewSecond!!.pageId).isEqualTo(newPermanentPage.id)
@@ -406,7 +410,8 @@ class LayoutEngineSplitMergeIntegrationTest {
         val caretInOriginal = engine.resolveCaretPosition(
             document = splitResultDocument,
             paragraphId = originalFirstParaId,
-            charOffset = 0
+            charOffset = 0,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(caretInOriginal).isNotNull()
         assertThat(caretInOriginal!!.pageId).isEqualTo(originalPermanentPageId)
@@ -415,7 +420,8 @@ class LayoutEngineSplitMergeIntegrationTest {
         val caretInNew = engine.resolveCaretPosition(
             document = splitResultDocument,
             paragraphId = newFirstParaId,
-            charOffset = 0
+            charOffset = 0,
+            affinity = CursorAffinity.Downstream
         )
         assertThat(caretInNew).isNotNull()
         assertThat(caretInNew!!.pageId).isEqualTo(newPermanentPage.id)
@@ -481,7 +487,8 @@ class LayoutEngineSplitMergeIntegrationTest {
             val caret = engine.resolveCaretPosition(
                 document = mergeResultDocument,
                 paragraphId = paragraph.id,
-                charOffset = 0
+                charOffset = 0,
+                affinity = CursorAffinity.Downstream
             )
             assertThat(caret).isNotNull()
             // caret 의 pageId 가 결과 Document 안 어떤 page 에 속함 (PermanentPage 또는 EphemeralPage)

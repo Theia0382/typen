@@ -25,6 +25,7 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.CountingLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.assertDisplayConservation
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import org.junit.Test
 
@@ -192,7 +193,7 @@ class LayoutEngineImplCrossGenerationBoundaryMetricGuardTest {
         val pNewId = parent1.flow.paragraphs[2].id
 
         // pNew 의 line 0("jkl")은 gen-1 의 새 fit(부모가 pNew char 0..3 까지 표시)에 포함된다.
-        val caret = engineB.resolveCaretPosition(v1, pNewId, 0)
+        val caret = engineB.resolveCaretPosition(v1, pNewId, 0, CursorAffinity.Downstream)
         assertWithMessage("gen-2 가 신설 문단(pNew)의 caret 을 해석하지 못했다").that(caret).isNotNull()
         assertWithMessage(
             "gen-2 의 caret displayPage 가 부모 PermanentPage 가 아니다 — stale 부모 metric 을 " +

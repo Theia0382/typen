@@ -183,8 +183,9 @@ interface EditorEngine {
     /**
      * 사용자 좌표 → cursor 매핑 — 탭 / 클릭으로 cursor 이동 시 호출.
      *
-     * 내부적으로 [LayoutEngine.hitTestText] 로 위임됩니다. 매핑 결과는 [Cursor] 의 2-tuple
-     * (`paragraphId` / `charOffset`) 로 표현되며, [pageId] 는 hit test 대상 Page 를 지정하는
+     * 내부적으로 [LayoutEngine.hitTestText] 로 위임됩니다. 매핑 결과는 [Cursor] 의 논리 위치
+     * (`paragraphId` / `charOffset`) 와 시각 축 `affinity` 로 표현되며 (축은 hit 결과의 것을
+     * 그대로 승계합니다), [pageId] 는 hit test 대상 Page 를 지정하는
      * 입력일 뿐 결과 [Cursor] 는 페이지 정체를 보유하지 않습니다. 사용자 입력 좌표
      * [pointPageLocal] 가 paragraph 의 char range 안에 정확히 매핑되지 않는 경우 (예: 빈 영역
      * 클릭) null 을 반환합니다.

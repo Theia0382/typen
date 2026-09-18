@@ -139,6 +139,7 @@ class DecisionIdResidueSourceGateTest {
         private val NEWLY_CREATED_FILES = listOf(
             "src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt",
             "src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt",
+            "src/main/java/com/starpiece/docunote/domain/layout/model/CursorAffinity.kt",
             "src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt",
             "src/test/java/com/starpiece/docunote/DecisionIdResidueSourceGateTest.kt",
             "src/test/java/com/starpiece/docunote/application/viewmodel/EditorViewModelPendingFormatContinuationTest.kt",
@@ -150,7 +151,10 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/domain/editor/EditorEngineImplSelectionReplacementTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/PageTextSelectionTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/SelectionFormatTest.kt",
+            "src/test/java/com/starpiece/docunote/domain/editor/integration/EditorEngineImplRealLayoutEngineInsertTextAffinityTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/integration/EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest.kt",
+            "src/test/java/com/starpiece/docunote/domain/layout/LayoutEngineImplGridDivergenceDefenseTest.kt",
+            "src/test/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayoutAffinityTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/DeletePageConfirmDialogTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/PageMarginBandTapCollapseGuardTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardWiringSourceGateTest.kt",
