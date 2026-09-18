@@ -539,9 +539,6 @@ internal object PageNavigationGuardHarness {
      * @param clipboardHost `LocalTextClipboardHost` 로 provide 할 [TextClipboardHost]. 기본값은
      * fail-fast 한 `FailingTextClipboardHost` 이므로, 클립보드 액션(Cut/Copy/Paste/Delete)을
      * 관측하는 테스트는 `RecordingTextClipboardHost` 를 주입해야 한다.
-     * @param clipboardHost `LocalTextClipboardHost` 로 provide 할 [TextClipboardHost]. 기본값은
-     * fail-fast 한 `FailingTextClipboardHost` 이므로, 클립보드 액션(Cut/Copy/Paste/Delete)을
-     * 관측하는 테스트는 `RecordingTextClipboardHost` 를 주입해야 한다.
      * @param lifecycleOwner non-null 이면 `LocalLifecycleOwner` 로 provide 한다(기본 null — 기존
      * 호출부는 무변경). `ON_PAUSE` 등 lifecycle 이벤트를 hosted 로 구동하려는 호출부가 쓴다.
      * @param viewCapture non-null 이면 조립 root [View] 를 컴포지션 시점에 넘겨받는다(기본 null —
@@ -755,7 +752,7 @@ internal object PageNavigationGuardHarness {
      *   `setVisible(ime(), false)` 를 **명시 주입**한다 — "심지 않음" 과 "0 을 명시 주입"은
      *   플랫폼 Builder 의 타입별 기본 가시성이 앱 통제 밖이라 구분해야 하며, 하강 에지(키보드
      *   표출→비표출) leg 전용 축이다.
-     * - `systemBars == true` 면 statusBars top=40px · navigationBars L10/R20/B30px 4변을
+     * - `systemBars == true` 면 statusBars top=40px · navigationBars 좌 10 · 우 20 · 하 30px 4변을
      *   함께 심는다(`EditorInsetSingleCountGuardTest` 리터럴 승계).
      */
     fun imeInsets(
@@ -812,5 +809,42 @@ internal object PageNavigationGuardHarness {
         val field = focusedTextFieldNode(composeTestRule, message)
         assertWithMessage("$message — focus 소유 IME 필드가 SetText 액션을 갖는다(세션 활성)")
             .that(hasSetTextAction().matches(field)).isFalse()
+    }
+
+    /**
+     * 문서 IME 캐리어 필드(`EditorScreen` 의 `readOnly = !imeSessionActive` invisible
+     * `BasicTextField`)를 focus 여부와 무관하게 지목한다 — `.size(1.dp).alpha(0f)` 로 고정된
+     * 1x1px 노드라는 물리 치수로 유일 식별한다.
+     *
+     * [focusedTextFieldNode] 계열이 쓸 수 없는 국면 전용이다: **문서가 아닌 편집형 필드**(색상
+     * HEX·여백 mm)가 focus 를 쥐고 있으면 "focus 를 쥔 EditableText 필드가 정확히 1개" 라는
+     * 전제가 그 필드 쪽으로 옮겨가 문서 세션을 판정할 수 없다. 그 순간의 세션 판정은 캐리어
+     * 자신의 `SetText` 액션 유무로 직접 잰다.
+     *
+     * 세션 오라클을 이 하네스 한 벌로 유지하기 위해 [ImeSessionColorSurfaceGuardTest] 의
+     * `private fun` 을 승격한 것이다 — 판정 규칙이 갈린 사본이 늘면 그 파일만 조용히 드리프트한다.
+     * 1x1px 전제가 깨지면 `singleOrNull` 이 null 을 돌려 침묵이 아니라 RED 로 터진다.
+     */
+    fun documentImeCarrierNode(composeTestRule: ComposeTestRule): SemanticsNode {
+        val editableFields = composeTestRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+            .fetchSemanticsNodes()
+        val carrier = editableFields.singleOrNull { it.size.width <= 2 && it.size.height <= 2 }
+        assertWithMessage(
+            "EditableText 보유 노드 중 1x1px 문서 IME 캐리어 필드를 정확히 1개 찾지 못했다" +
+                "(전체 실측 ${editableFields.size}개, 크기=${editableFields.map { it.size }}) —" +
+                " 캐리어 지목이 깨졌다"
+        ).that(carrier).isNotNull()
+        return carrier!!
+    }
+
+    /**
+     * 다른 편집형 필드가 focus 를 쥔 국면에서 **문서** 세션이 비활성임을 단언한다.
+     * [documentImeCarrierNode] 의 `SetText` 부재로 판정하므로 focus 소유자가 누구든 무관하다.
+     */
+    fun assertDocumentSessionInactiveIgnoringOtherFocus(composeTestRule: ComposeTestRule, message: String) {
+        val carrier = documentImeCarrierNode(composeTestRule)
+        assertWithMessage("$message — 문서 IME 캐리어 필드가 SetText 액션을 갖는다(세션 활성)")
+            .that(hasSetTextAction().matches(carrier)).isFalse()
     }
 }

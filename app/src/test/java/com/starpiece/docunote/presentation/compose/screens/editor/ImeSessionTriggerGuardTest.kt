@@ -89,15 +89,15 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         store.keys().mapNotNull { key -> store.get(key) as? ImageViewModel }.singleOrNull()
             ?: error("ViewModelStore 안 ImageViewModel 을 정확히 1개 찾지 못했다 (keys=${store.keys()})")
 
-    /** [PageNavigationGuardHarness.focusedTextFieldNode] 위임 — 세션 오라클 1벌 공유(P63). */
+    /** [PageNavigationGuardHarness.focusedTextFieldNode] 위임 — 세션 오라클은 하네스가 단일 진실 공급원이다(복제는 false-green 통로). */
     private fun focusedTextFieldNode(message: String): SemanticsNode =
         PageNavigationGuardHarness.focusedTextFieldNode(composeTestRule, message)
 
-    /** [PageNavigationGuardHarness.assertSessionActive] 위임 — 세션 오라클 1벌 공유(P63). */
+    /** [PageNavigationGuardHarness.assertSessionActive] 위임 — 세션 오라클은 하네스가 단일 진실 공급원이다(복제는 false-green 통로). */
     private fun assertSessionActive(message: String) =
         PageNavigationGuardHarness.assertSessionActive(composeTestRule, message)
 
-    /** [PageNavigationGuardHarness.assertSessionInactive] 위임 — 세션 오라클 1벌 공유(P63). */
+    /** [PageNavigationGuardHarness.assertSessionInactive] 위임 — 세션 오라클은 하네스가 단일 진실 공급원이다(복제는 false-green 통로). */
     private fun assertSessionInactive(message: String) =
         PageNavigationGuardHarness.assertSessionInactive(composeTestRule, message)
 
@@ -313,7 +313,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         performClaimRoundTrip()
         assertSessionInactive("T15e(비활성 사전) — claim 왕복 뒤 세션은 여전히 비활성이어야 한다")
 
-        // 활성 사전 — claim 획득 순간(D13=A) 세션이 비활성화되고, Done 뒤 reclaim 으로 focus 만
+        // 활성 사전 — claim 획득 순간(editor Spec §18.8 Active→Inactive 표) 세션이 비활성화되고, Done 뒤 reclaim 으로 focus 만
         // 문서 필드로 돌아온다(K1 재상승 증거는 실기기 검증 항목, 이 오라클 밖).
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
         assertSessionActive("사전조건(T15e 활성) — 프렐류드 뒤 세션이 활성이어야 한다")
@@ -533,7 +533,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     }
 
     // ================================================================================
-    // T27 — ON_PAUSE 는 활성 세션을 비활성화한다(APP_PAUSE, D11=A)
+    // T27 — ON_PAUSE 는 활성 세션을 비활성화한다(APP_PAUSE, editor Spec §18.8 Active→Inactive 표)
     // ================================================================================
 
     @Test
@@ -555,7 +555,11 @@ class ImeSessionTriggerGuardTest : BaseTest() {
 
         assertSessionInactive("T27a — ON_PAUSE 뒤 세션이 비활성이어야 한다(APP_PAUSE)")
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
-        assertWithMessage("T27a — ON_PAUSE 뒤 selection 이 collapsed 여야 한다")
+        // 선택 접기는 이 관측자 고유 결과가 아니라 호스트의 기존 ON_PAUSE 효과
+        // ([TextSelectionPauseCollapseEffect])와 공유하는 결과다 — 관측자가 없어도 성립하므로
+        // 판별력은 위 assertSessionInactive·CARET_CANVAS 부재가 담당한다. 두 경로가 같은
+        // 이벤트에서 모순된 결과를 내지 않음을 고정하는 정합 단언으로만 남긴다.
+        assertWithMessage("T27a — ON_PAUSE 뒤 selection 이 collapsed 여야 한다(호스트 효과와 공유 결과)")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
     }
 
@@ -583,6 +587,38 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         assertWithMessage("T27b — STARTED→RESUMED 실 전이가 일어나야 한다(판별력 확보)")
             .that(owner.registry.currentState).isEqualTo(Lifecycle.State.RESUMED)
         assertSessionActive("T27b — ON_RESUME 뒤에도 세션이 활성이어야 한다(회귀 대조)")
+    }
+
+    /**
+     * 앱 이탈로 꺼진 세션은 복귀(`ON_RESUME`)해도 되살아나지 않는다 — "복귀 복원 없음" 축의
+     * 직접 판정면이다. [T27b] 는 활성 사전에서 `ON_RESUME` 이 끄지 않음을 재고, 이 leg 는
+     * 비활성 사전(=ON_PAUSE 로 꺼진 뒤)에서 `ON_RESUME` 이 켜지 않음을 잰다. 두 극성을 모두
+     * 세워야 "ON_RESUME 는 세션 축을 건드리지 않는다" 가 닫힌다(editor Spec §18.8).
+     */
+    @Test
+    fun `T27d ON_RESUME after ON_PAUSE keeps the session inactive`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val owner = ImeSessionPauseTestLifecycleOwner().apply { registry.currentState = Lifecycle.State.RESUMED }
+        PageNavigationGuardHarness.hostEditor(composeTestRule, lifecycleOwner = owner)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        assertSessionActive("사전조건(T27d) — 프렐류드 뒤 세션이 활성이어야 한다")
+
+        composeTestRule.runOnUiThread {
+            owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+        composeTestRule.waitForIdle()
+        assertSessionInactive("사전조건(T27d) — ON_PAUSE 로 세션이 비활성이어야 한다")
+
+        composeTestRule.runOnUiThread {
+            owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("T27d — STARTED→RESUMED 실 전이가 일어나야 한다(판별력 확보)")
+            .that(owner.registry.currentState).isEqualTo(Lifecycle.State.RESUMED)
+        assertSessionInactive("T27d — 복귀(ON_RESUME) 뒤에도 세션은 비활성으로 남아야 한다(복원 없음)")
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
     }
 
     /** `lifecycleOwner` 주입 + 초기 composition 진입만으로는 세션 상태가 바뀌지 않는다(회귀 대조 leg). */

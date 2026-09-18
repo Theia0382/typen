@@ -53,8 +53,11 @@ class ColorPaletteSurfaceSourceGateTest {
 
     /**
      * (c) HOME·DRAW·INSERT(×3) 의 `ColorPaletteSelector(` 호출 5곳 전부가
-     * `onFocusClaimChanged = onFocusClaimChanged` 를 관통한다 — 기본값 없는 claim 채널이 5곳
-     * 중 하나라도 누락되면 그 표면의 인라인 HEX 는 조용히 입력 불가가 된다(침묵 단선).
+     * `onFocusClaimChanged = onFocusClaimChanged` 를 관통한다 — `ColorPaletteSelector` 의
+     * 이 파라미터는 단독 호스팅 계약 테스트를 위해 기본값 `{}` 를 갖는다. 그래서 호출부가
+     * 인자를 빠뜨려도 **컴파일이 막아주지 않고**, 그 표면의 인라인 HEX 만 조용히 claim 을
+     * 올리지 못한 채 문서 세션을 끊지 못한다(침묵 단선). 컴파일러가 잡지 못하는 이 누락을
+     * 잡는 것이 이 게이트의 존재 이유이므로, 기본값을 지우지 않는 한 삭제해선 안 된다.
      */
     @Test
     fun allFiveColorPaletteSelectorCallSitesPassThroughFocusClaimChanged() {
@@ -96,7 +99,24 @@ class ColorPaletteSurfaceSourceGateTest {
     }
 
     /**
-     * (e) 정규식 양성/음성 자기 대조 — 판정식이 실제로 매치 능력을 보유함을 리터럴로 직접
+     * (e) `ColorPalettePopup` 안에 텍스트 입력 필드가 없다 — non-focusable 창 안의 텍스트
+     * 필드는 focus 표시를 얻고도 키 입력이 문서로 새는 반쪽 상태가 되므로 금지한다
+     * (editor Spec §18.9 [계약]). 커스텀 피커를 팝업 밖 인라인 절로 이관한 결정이 이 규범의
+     * 집행 형태이며, 누군가 HEX 필드를 팝업으로 되돌려도 (a) flags 판정과 (c)(d) claim 배선은
+     * 전부 GREEN 으로 남는다 — 그 복귀를 잡는 유일한 판정면이 이 leg 다.
+     */
+    @Test
+    fun colorPalettePopupContainsNoTextInputField() {
+        val matches = TEXT_FIELD_REGEX.findAll(popupSource).map { it.value }.toList()
+        assertWithMessage(
+            "ColorPalettePopup.kt 소스에 텍스트 입력 필드 호출이 있다 — non-focusable 창 안의" +
+                " 텍스트 필드는 입력이 문서로 새는 반쪽 상태가 된다(editor Spec §18.9 위반)." +
+                " 커스텀 피커는 팝업 밖 인라인 절([CustomColorPickerSection])에 둔다 — 실측=$matches"
+        ).that(matches).isEmpty()
+    }
+
+    /**
+     * (f) 정규식 양성/음성 자기 대조 — 판정식이 실제로 매치 능력을 보유함을 리터럴로 직접
      * 확인한다([ImeSessionWiringSourceGateTest] 의 자기 대조 형태와 동형).
      */
     @Test
@@ -130,6 +150,13 @@ class ColorPaletteSurfaceSourceGateTest {
         val editableFocusClaimRegex = Regex("""\.editableFocusClaim\(""")
         assertThat(editableFocusClaimRegex.containsMatchIn(".editableFocusClaim(onFocusClaimChanged)")).isTrue()
         assertThat(editableFocusClaimRegex.containsMatchIn(".onFocusChanged { }")).isFalse()
+
+        // (e) — 텍스트 필드 호출 형태만 잡고, 이름에 TextField 가 섞인 식별자·주석 산문은 잡지 않는다.
+        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        HexColorField(")).isFalse()
+        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        OutlinedTextField(")).isTrue()
+        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        BasicTextField(")).isTrue()
+        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        TextField(")).isTrue()
+        assertThat(TEXT_FIELD_REGEX.containsMatchIn(" * 이 팝업은 TextField 를 두지 않는다")).isFalse()
     }
 
     /**
@@ -235,5 +262,12 @@ class ColorPaletteSurfaceSourceGateTest {
          * 인자에 함수 호출이 없다)를 쓰는 이 판정식은 단일행·다중행 양 형상을 수용한다.
          */
         private val POPUP_PROPERTIES_REGEX = Regex("""PopupProperties\(([^()]{0,200}?)\)""")
+
+        /**
+         * 텍스트 입력 컴포저블 **호출** 형태 — 줄머리 공백 뒤 곧바로 오는 `…TextField(` 만
+         * 잡는다. 앞에 식별자 문자가 붙는 형태(`HexColorField(`)와 주석 산문 안의 언급은
+         * 제외되므로, 구조적 금지(팝업 창 안 텍스트 필드)만 검출한다.
+         */
+        private val TEXT_FIELD_REGEX = Regex("""(?m)^\s*(?:[A-Z][A-Za-z]*)?TextField\(""")
     }
 }

@@ -73,7 +73,8 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
 
     private fun hostEditorLikeTree(
         initialSettings: PageSettings = PageSettings(),
-        onMarginsChanged: (PageSettings) -> Unit = {}
+        onMarginsChanged: (PageSettings) -> Unit = {},
+        trace: MutableList<String>? = null,
     ): FocusHandles {
         lateinit var imeRequester: FocusRequester
         composeRule.setContent {
@@ -110,11 +111,15 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
                     currentPageSettings = settings,
                     onPageSettingsChanged = { newSettings ->
                         settings = newSettings
+                        trace?.add("commit")
                         onMarginsChanged(newSettings)
                     },
                     selectedMarginPreset = preset,
                     onMarginPresetSelected = { preset = it },
-                    onFocusClaimChanged = claimState::onClaimChanged,
+                    onFocusClaimChanged = { claiming ->
+                        trace?.add("claim:$claiming")
+                        claimState.onClaimChanged(claiming)
+                    },
                     onTabSelected = {},
                     modifier = Modifier.width(240.dp)
                 )
@@ -321,6 +326,46 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
         )
             .that(emitted.lastOrNull()?.margins?.left)
             .isEqualTo(1_980_000L)
+    }
+
+    /**
+     * C-5g — focus 상실 시 **claim 해제가 커밋보다 먼저** 일어난다. 나머지 leg 들은 "커밋 값" 과
+     * "claim 해제" 가 둘 다 일어났는지만 재고 둘의 선후는 재지 않는데, claim 획득이 IME 세션
+     * 종료 트리거로 승격된 뒤로는 이 선후가 관측 가능한 차이가 됐다 — 커밋이 먼저 발화하면
+     * 커밋으로 유발된 재구성이 claim 해제 이전에 흘러 세션·focus 축이 한 프레임 어긋난다.
+     *
+     * 순서는 `Modifier.editableFocusClaim` 이 claim 토글과 `onLoseFocus` 를 **한**
+     * `FocusEventModifierNode` 안에 두는 구조로만 보증되므로(노드를 둘로 쪼개면 Compose 의
+     * focus 이벤트 전파 순서에 맡겨진다), 그 구조가 깨지면 이 leg 만 RED 가 된다. 두 콜백을
+     * 공용 기록 리스트 1개에 시각순으로 남겨 판정한다.
+     */
+    @Test
+    fun c5g_focusLoss_releasesClaimBeforeCommit() {
+        val trace = mutableListOf<String>()
+        hostEditorLikeTree(trace = trace)
+
+        tabNode("LAYOUT", "레이아웃").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("좌측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("좌측").performScrollTo().performTextReplacement("55")
+        composeRule.waitForIdle()
+
+        trace.clear()
+        composeRule.onNodeWithText("우측").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val releaseIndex = trace.indexOf("claim:false")
+        val commitIndex = trace.indexOf("commit")
+        assertWithMessage("claim 해제와 커밋이 둘 다 관측돼야 한다 — 실제 기록=$trace")
+            .that(releaseIndex >= 0 && commitIndex >= 0)
+            .isTrue()
+        assertWithMessage(
+            "focus 상실 시 claim 해제가 커밋보다 먼저 일어나야 한다 — 실제 기록=$trace"
+        )
+            .that(releaseIndex)
+            .isLessThan(commitIndex)
     }
 
     /**

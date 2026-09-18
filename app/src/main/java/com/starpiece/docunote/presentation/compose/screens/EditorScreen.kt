@@ -1254,9 +1254,12 @@ fun EditorScreen(
         imeFocusRequester.requestFocus()
     }
 
-    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. 생산자는 LayoutTab 의 여백 4면과 용지
-    // 2필드 — 4홉 콜백(MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→
-    // ToolbarPanel→EditorScreen)으로 이 상태까지 상향된다(하단 ToolbarPanel 호출부 참조).
+    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. 생산자는 두 갈래다(editor Spec §18.8
+    // "편집형 claim 획득" 행): LayoutTab 의 여백 4면·용지 CUSTOM 2필드가 4홉 콜백
+    // (MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→ToolbarPanel→EditorScreen)
+    // 으로, 색상 HEX 필드가 HomeTab/DrawTab/InsertTab→ColorPaletteSelector→
+    // CustomColorPickerSection→HexColorField 경로로 같은 카운터에 합류한다(하단 ToolbarPanel
+    // 호출부 참조). 두 갈래 모두 Modifier.editableFocusClaim 단일 관용구를 쓴다.
     val editableFocusClaimState = rememberEditableFocusClaimState()
 
     // 자동 재획득(reclaim) path — 판정은 [ImeFocusReclaimEffect] 내부의 [shouldReclaimImeFocus]
@@ -1290,11 +1293,15 @@ fun EditorScreen(
         }
     }
 
-    // IME 세션 비텍스트 트리거 관측 블록(editor Spec §18.8 Active→Inactive 표) — 도형 도구는 onShapeTypeChanged
-    //   에서 즉시 처리하므로 여기 없다. element·손글씨·지우개는 release/cancel 시점 관측이 필요해
+    // IME 세션 비텍스트 트리거 관측 블록(editor Spec §18.8 Active→Inactive 표) — 관측자 6종을
+    //   담는다: element release · 손글씨 release · 지우개 release · 소프트 키보드 하강 시작 에지 ·
+    //   편집형 claim 획득 · 앱 이탈(ON_PAUSE). 도형 도구는 onShapeTypeChanged 에서, 페이지 밖
+    //   tap 은 어댑터 콜백에서 즉시 처리하므로 여기 없다. element·손글씨·지우개는 release/cancel
+    //   시점 관측이 필요해, 나머지 3종은 인셋·카운터·lifecycle 이라는 외부 신호원을 구독해야 해서
     //   effect 로 둔다. 헬퍼 선언 뒤에 둔다 — 지역 람다 deactivateImeSession 은 선언 이전에 참조할
     //   수 없다. 읽는 state(selectedShapeId/selectedImageId/anyElementTransformActive/
-    //   handwritingViewModel)는 전부 이 지점보다 앞서 선언돼 있다.
+    //   handwritingViewModel/density/editableFocusClaimState/LocalLifecycleOwner)는 전부 이 지점
+    //   보다 앞서 선언돼 있거나 이 블록 안에서 조회한다.
     //
     //   element(release 시점) — ElementGrab/ElementTap 은 같은 동기 패스에서 first-select + 조작을
     //   완주하므로, (selected, transforming) 이 (true, false) 로 안정되는 프레임이 곧 release
@@ -1350,10 +1357,11 @@ fun EditorScreen(
             }
     }
 
-    //   편집형 필드 claim 획득(editor Spec §18.8) — 여백·용지 mm 필드 진입 순간(claims 0→1)
-    //   은 문서 caret 이 존재할 이유가 없으므로 세션을 즉시 비활성화한다. 1→2(필드 간 이동)·
+    //   편집형 필드 claim 획득(editor Spec §18.8) — 여백·용지 mm 필드와 색상 HEX 필드의 진입
+    //   순간(claims 0→1)은 문서 caret 이 존재할 이유가 없으므로 세션을 즉시 비활성화한다. 1→2(필드 간 이동)·
     //   2→1 재발화는 선게이트로 무발화(멱등). claims 는 [editableFocusClaimState](SSoT) —
-    //   여백 4면·용지 CUSTOM 2필드가 4홉 콜백으로 이 카운터에 합류한다.
+    //   여백 4면·용지 CUSTOM 2필드와 색상 HEX 필드가 이 카운터에 합류한다(editor Spec §18.8
+    //   "편집형 claim 획득" 행의 3종과 같은 열거).
     LaunchedEffect(editableFocusClaimState.claims) {
         if (editableFocusClaimState.claims > 0 && imeSessionActive) {
             deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)

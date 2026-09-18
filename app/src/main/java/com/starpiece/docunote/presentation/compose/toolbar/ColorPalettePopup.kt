@@ -32,7 +32,7 @@ private val PopupContentWidth = ToolbarDimens.SwatchTouchSlot * 4 + ToolbarDimen
 private val PopupOuterWidth = PopupContentWidth + PopupContentPadding * 2
 
 /**
- * 색상 선택 팝업 — material3 `DropdownMenu`(raw content) 채택 (§2.2.3).
+ * 색상 선택 팝업 — material3 `DropdownMenu`(raw content) 채택.
  *
  * 앵커 상대 위치·전이 애니메이션을 자동 획득하고(KISS), `PopupProperties(focusable = false)`
  * 로 창이 IME 타깃을 가져가지 않게 한다 — 편집 화면이 IME 를 계속 소유해 스와치 탭·프리셋
@@ -41,7 +41,7 @@ private val PopupOuterWidth = PopupContentWidth + PopupContentPadding * 2
  *
  * **구성** ([PopupContentWidth] = 216dp 콘텐츠 폭 Column):
  * 1. 전체 팔레트 그리드 — 4열 × 48dp 슬롯, `spacedBy(8dp)`, [SwatchTagScheme.POPUP] 태그.
- *    탭 1회로 [onColorSelected] + [onDismissRequest] (1탭 커밋 — P13).
+ *    탭 1회로 [onColorSelected] + [onDismissRequest] (1탭 커밋 — 확정 단계를 두지 않는다).
  * 2. (확장점) — "최근 사용 색" 행 확장점. 별도 API 선구현 없음(YAGNI) — Column 절 삽입만으로
  *    확장 가능한 평면 구조.
  * 3. "사용자 지정…" 항목 — 탭하면 [onCustomPickerRequested] 를 호출한다. 커스텀 피커

@@ -109,6 +109,14 @@ class ImeSessionKeyboardDismissGuardTest : BaseTest() {
         )
     }
 
+    /**
+     * leg② — 비활성 사전에서 하강 에지를 주입해도 비활성으로 남는다. 관측자 유무와 무관하게
+     * 성립하므로 구현 전후 모두 GREEN 이며, **판별 대상은 극성 역전뿐**이다 — 관측자가 `!visible`
+     * 대신 `visible` 을 게이트로 삼거나 `activateImeSession` 을 부르는 형상이면 이 leg 만 RED 가
+     * 된다. 판별력 있는 본가드는 활성 사전에서 하강 에지를 주입하는
+     * `T23 keyboard dismiss start edge deactivates ime session immediately` 쪽이다. 이 구분을
+     * 지우면 vacuous leg 로 오인된다.
+     */
     @Test
     fun `T23 leg2 inactive precondition, 300 to 0 injection leaves the session inactive`() {
         PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildStaticDocument(1))

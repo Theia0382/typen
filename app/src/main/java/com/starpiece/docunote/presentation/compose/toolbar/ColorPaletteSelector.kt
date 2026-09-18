@@ -61,10 +61,10 @@ private val TriggerArrowIconSize = 12.dp
  * **트리거**: 4번째 슬롯 — 48dp 슬롯 + 36dp 현재색 원(스와치와 동일 시각 규칙) + 우하단
  * `ArrowDropDown` 배지. `clickable(role = Button)` 이며 `Role.RadioButton` 이 아니다 (목업
  * `Role.RadioButton` 계수 오염 방지). 내부 `expanded` 상태는 팝업 가시성 전용 임시 UI 상태로,
- * 도메인·커밋 상태가 아니므로 P11 의 "상태 비보유"에 저촉되지 않는다.
+ * 도메인·커밋 상태가 아니므로 이 컴포넌트의 "상태 비보유" 규약에 저촉되지 않는다.
  *
  * **팝업**: 트리거를 감싸는 `Box` 안에 [ColorPalettePopup] 을 앵커한다 (`LibraryItemCard.kt`
- * 의 `Box { IconButton + DropdownMenu }` 형상과 동형 — §2.2.3). 팝업은 스와치 그리드와
+ * 의 `Box { IconButton + DropdownMenu }` 형상과 동형). 팝업은 스와치 그리드와
  * "사용자 지정…" 항목만 갖는 non-focusable 창이다 — 커스텀 피커(HSV·HEX)는 팝업 밖 인라인
  * 절([CustomColorPickerSection])에 있다.
  *

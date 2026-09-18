@@ -95,7 +95,7 @@ class ImeSessionWiringSourceGateTest {
     }
 
     /**
-     * (f) 소프트 키보드 하강 시작 에지 관측자가 `snapshotFlow` 로 `imeAnimationTarget` 을 읽고,
+     * (e) 소프트 키보드 하강 시작 에지 관측자가 `snapshotFlow` 로 `imeAnimationTarget` 을 읽고,
      * 하강 시 `deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)` 로 이어짐을 pin 한다
      * (editor Spec §18.8).
      */
@@ -111,9 +111,9 @@ class ImeSessionWiringSourceGateTest {
     }
 
     /**
-     * (g) 편집형 claim 획득 관측자가 `editableFocusClaimState.claims` 를 읽고, claim 획득 시
+     * (f) 편집형 claim 획득 관측자가 `editableFocusClaimState.claims` 를 읽고, claim 획득 시
      * `deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)` 로 이어짐을 pin 한다
-     * (editor Spec §18.8, D13=A).
+     * (editor Spec §18.8 Active→Inactive 표).
      */
     @Test
     fun editableFieldClaimObserverReadsClaimsAndDeactivatesWithEditableFieldClaimTrigger() {
@@ -127,9 +127,8 @@ class ImeSessionWiringSourceGateTest {
     }
 
     /**
-     * (h) ON_PAUSE 관측자가 `Lifecycle.Event.ON_PAUSE` 를 읽고
-     * `deactivateImeSession(ImeSessionTrigger.APP_PAUSE)` 로 이어짐을 pin 한다(editor Spec §18.8,
-     * D11=A).
+     * (g) ON_PAUSE 관측자가 `Lifecycle.Event.ON_PAUSE` 를 읽고
+     * `deactivateImeSession(ImeSessionTrigger.APP_PAUSE)` 로 이어짐을 pin 한다(editor Spec §18.8 Active→Inactive 표).
      */
     @Test
     fun appPauseObserverReadsOnPauseEventAndDeactivatesWithAppPauseTrigger() {
@@ -143,7 +142,7 @@ class ImeSessionWiringSourceGateTest {
     }
 
     /**
-     * (i) 정규식 양성/음성 자기 대조 — 위 판정식들이 실제로 매치 능력을 보유함을 리터럴로
+     * (h) 정규식 양성/음성 자기 대조 — 위 판정식들이 실제로 매치 능력을 보유함을 리터럴로
      * 직접 확인한다([GesturePurityGateTest] 의 자기 대조 형태와 동형).
      */
     @Test
@@ -313,15 +312,15 @@ class ImeSessionWiringSourceGateTest {
         private const val EDITOR_SCREEN_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
 
-        /** (f) 하강 시작 에지 관측자 결선 — [keyboardDismissEdgeObserverReadsImeAnimationTargetAndDeactivatesWithKeyboardDismissedTrigger] 참조. */
+        /** (e) 하강 시작 에지 관측자 결선 — [keyboardDismissEdgeObserverReadsImeAnimationTargetAndDeactivatesWithKeyboardDismissedTrigger] 참조. */
         private const val KEYBOARD_DISMISS_EDGE_REGEX =
             """snapshotFlow \{[\s\S]{0,120}?imeAnimationTarget[\s\S]{0,300}?deactivateImeSession\(ImeSessionTrigger\.KEYBOARD_DISMISSED\)"""
 
-        /** (g) 편집형 claim 획득 관측자 결선 — [editableFieldClaimObserverReadsClaimsAndDeactivatesWithEditableFieldClaimTrigger] 참조. */
+        /** (f) 편집형 claim 획득 관측자 결선 — [editableFieldClaimObserverReadsClaimsAndDeactivatesWithEditableFieldClaimTrigger] 참조. */
         private const val EDITABLE_FIELD_CLAIM_REGEX =
             """LaunchedEffect\(editableFocusClaimState\.claims\)[\s\S]{0,300}?deactivateImeSession\(ImeSessionTrigger\.EDITABLE_FIELD_CLAIM\)"""
 
-        /** (h) 앱 이탈(ON_PAUSE) 관측자 결선 — [appPauseObserverReadsOnPauseEventAndDeactivatesWithAppPauseTrigger] 참조. */
+        /** (g) 앱 이탈(ON_PAUSE) 관측자 결선 — [appPauseObserverReadsOnPauseEventAndDeactivatesWithAppPauseTrigger] 참조. */
         private const val APP_PAUSE_OBSERVER_REGEX =
             """Lifecycle\.Event\.ON_PAUSE[\s\S]{0,300}?deactivateImeSession\(ImeSessionTrigger\.APP_PAUSE\)"""
     }

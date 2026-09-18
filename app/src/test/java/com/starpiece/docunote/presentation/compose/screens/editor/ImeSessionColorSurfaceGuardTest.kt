@@ -3,15 +3,18 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -20,6 +23,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
+import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,35 +58,6 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
     }
 
     /**
-     * `readOnly = !imeSessionActive` IME 통로 [BasicTextField][androidx.compose.foundation.text.BasicTextField]
-     * (`EditorScreen.kt` `value = imeCoordinator.bufferValue` 앵커 — 1dp·alpha 0 의 숨은 IME
-     * 캐리어 필드) 를 focus 여부와 무관하게 지목한다. [PageNavigationGuardHarness.assertSessionInactive]
-     * 의 `focusedTextFieldNode` 오라클은 "focus 를 쥔 EditableText 필드가 정확히 1개" 를
-     * 전제하는데, HEX 필드가 focus 를 쥔 순간에는 그 전제가 HEX 쪽으로 옮겨가(HEX 는 readOnly
-     * 토글이 없는 상시-편집 가능 필드라 `SetText` 액션이 항상 있다) 문서 세션 판정에 쓸 수
-     * 없다 — 그 순간의 세션 판정은 caret 부재([CursorLayerTestTags.CARET_CANVAS])와 이 필드
-     * 자신의 `SetText` 부재로 직접 잰다.
-     */
-    private fun documentImeCarrierFieldSetTextPresent(): Boolean {
-        val editableFields = composeTestRule
-            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
-            .fetchSemanticsNodes()
-        // 캐리어는 `.size(1.dp).alpha(0f)` 로 고정된 1x1px 노드다(EditorScreen.kt 의 IME 통로
-        // BasicTextField) — HOME 표면에는 ExposedDropdownMenuBox 앵커류의 read-only
-        // OutlinedTextField 도 EditableText 를 갖는 동명 후보가 섞이므로, testTag 배제가 아니라
-        // 이 물리적 크기로 유일하게 지목한다.
-        val carrier = editableFields.singleOrNull {
-            it.size.width <= 2 && it.size.height <= 2
-        }
-        assertWithMessage(
-            "EditableText 보유 노드 중 1x1px 문서 IME 캐리어 필드를 정확히 1개 찾지 못했다" +
-                "(전체 실측 ${editableFields.size}개, 크기=${editableFields.map { it.size }}) —" +
-                " 캐리어 지목이 깨졌다"
-        ).that(carrier).isNotNull()
-        return hasSetTextAction().matches(carrier!!)
-    }
-
-    /**
      * T32 — HOME "사용자 지정…" → HEX 클릭은 claim 채널로 IME 기본 focus 재획득을 억제해
      * HEX 가 focus 를 유지하고, 그 순간(claims 0→1) 문서 세션은 이미 비활성이다(caret 소거 ∧
      * 문서 캐리어 필드 `SetText` 부재). 이어 유효 HEX 입력 뒤 완료(Done)하면 HEX 가 focus 를
@@ -108,10 +83,14 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
 
         composeTestRule.onNodeWithTag("palettePicker-hex").assertIsFocused()
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
-        assertWithMessage(
-            "T32 — HEX 필드 claim 획득 순간(claims 0→1) 문서 IME 캐리어 필드가 SetText 액션을" +
-                " 갖는다(세션이 비활성화되지 않았다 — EDITABLE_FIELD_CLAIM)"
-        ).that(documentImeCarrierFieldSetTextPresent()).isFalse()
+        PageNavigationGuardHarness.assertDocumentSessionInactiveIgnoringOtherFocus(
+            composeTestRule,
+            "T32 — HEX 필드 claim 획득 순간(claims 0→1) 문서 세션이 비활성화되지 않았다"
+        )
+        // focus 배타 — HEX 가 focus 를 쥔 순간에도 focus 소유자는 정확히 1개여야 한다. 이 leg 는
+        // 선택을 세우지 않는 프렐류드라 텍스트 컨텍스트 메뉴가 뜨지 않으므로, 원시 isFocused()
+        // 전역 계수가 오탐하지 않는다(T33 이 이 계수를 쓸 수 없는 사유와 대비된다).
+        composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
 
         composeTestRule.onNodeWithTag("palettePicker-hex").performTextInput("FF0000")
         composeTestRule.onNodeWithTag("palettePicker-hex").performImeAction()
@@ -158,6 +137,50 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
             composeTestRule, "T33 — 팝업 스와치 탭 뒤에도 세션은 활성이어야 한다(회귀 대조군)"
         )
         assertWithMessage("T33 — 팝업 스와치 탭 뒤에도 selection 은 비-collapsed 여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+    }
+
+    /**
+     * 인라인 커스텀 피커의 HSV 면(Hue 슬라이더·SV 면)은 focus 를 요구하지 않는 `pointerInput`
+     * 전용 표면이라 편집형 claim 채널을 타지 않는다 — 조작 중 문서 세션·선택·caret 이 그대로
+     * 유지된다(editor Spec §18.9). 커스텀 피커가 팝업(별도 창)에서 편집 화면과 **같은 창**
+     * 안 인라인 절로 옮겨온 뒤로는 HSV 컨트롤의 focusable 이 문서 focus 소유자와 같은 창에서
+     * 경쟁할 수 있으므로, "claim 을 안 탄다" 는 논거만으로는 닫히지 않는다 — 이 leg 가 인라인
+     * 위상에서 직접 잰다.
+     *
+     * Robolectric 은 실 IME 창 거동을 재현하지 않으므로 키보드 표출 자체는 이 leg 의 판정면이
+     * 아니다(실기기 소관). 여기서 잡는 회귀는 HSV 조작이 focus 를 빼앗아 claim·세션 축을
+     * 건드리는 형상이다.
+     */
+    @Test
+    fun `인라인 HSV 조작은 세션과 선택을 그대로 둔다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        extendSelectionByWord(editorViewModel)
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건(HSV) — 비-collapsed selection 이 성립해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+
+        composeTestRule.onNodeWithTag("paletteTrigger-textColor").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("palettePicker-hue").performTouchInput { swipeRight() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-sv").performTouchInput { swipeRight() }
+        composeTestRule.waitForIdle()
+
+        PageNavigationGuardHarness.assertSessionActive(
+            composeTestRule, "HSV — Hue·SV 조작 뒤에도 문서 세션은 활성이어야 한다"
+        )
+        // 선택이 서 있는 동안 caret 은 의도적으로 그려지지 않는다(`SelectionLayer` 가 대신
+        // 하이라이트를 그린다) — 유지 축의 시각 증거는 선택 레이어 존속으로 잰다.
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
+        assertWithMessage("HSV — Hue·SV 조작 뒤에도 selection 은 비-collapsed 여야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
     }
 

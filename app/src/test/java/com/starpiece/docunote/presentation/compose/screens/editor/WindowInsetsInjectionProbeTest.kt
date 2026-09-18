@@ -140,13 +140,14 @@ class WindowInsetsInjectionProbeTest : BaseTest() {
     }
 
     /**
-     * D8 하강 에지 관측(`InsetsListener.onApplyWindowInsets` 가 `prepared`/`runningAnimation`
+     * 소프트 키보드 하강 시작 에지 관측(`InsetsListener.onApplyWindowInsets` 가 `prepared`/`runningAnimation`
      * 분기 이전에 무조건 부르는 `WindowInsetsHolder.updateImeAnimationTarget`)이 이 하네스에서
      * 실행 증거로 성립하는지를 격리해 잰다 — composition 에서 `imeAnimationTarget` 값을 직접
-     * 읽는 이 형상은 값-읽기를 피하는 프로덕션 규율(R35)의 예외이며, 이 프로브에 한정된다.
+     * 읽는 이 형상은 composition 에서 인셋 값을 읽지 않는 프로덕션 규율의 예외이며, 이 프로브에
+     * 한정된다.
      *
-     * RED 면 이 자기진단이 하네스 한계를 뜻하므로, D8 본가드(T23)는 JVM 포기 대상으로
-     * 좁아지고 실기기 판정면 단독으로 넘어간다(S10 이 이 결과를 읽는다).
+     * RED 면 이 자기진단이 하네스 한계를 뜻하므로, 하강 에지 본가드([ImeSessionKeyboardDismissGuardTest])는
+     * JVM 포기 대상으로 좁아지고 실기기 판정면 단독으로 넘어간다.
      */
     @OptIn(ExperimentalLayoutApi::class)
     @Test
@@ -170,7 +171,7 @@ class WindowInsetsInjectionProbeTest : BaseTest() {
 
         assertWithMessage(
             "주입 ime bottom(300px) 이 WindowInsets.imeAnimationTarget.getBottom() 에 반영되지 " +
-                "않았다 — T24 RED(하네스 한계, D8 본가드 T23 은 JVM 포기 대상으로 좁아진다)"
+                "않았다 — 하네스 한계(하강 에지 본가드는 JVM 포기 대상으로 좁아진다)"
         ).that(observedTargetBottomPx).isEqualTo(300)
 
         composeTestRule.runOnUiThread {
