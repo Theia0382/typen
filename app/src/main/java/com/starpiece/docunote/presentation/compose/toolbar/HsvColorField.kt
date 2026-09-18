@@ -218,19 +218,31 @@ private fun SvField(
 /**
  * HEX 입력 필드 — 6자리 `RRGGBB` + 선행 `#` 표시.
  *
- * IME done 에서 파싱 성공 시 [onColorChanged] 1회 commit, 실패 시 에러 표시만(재commit 없음).
- * 입력 중 문자는 hex 아님을 즉시 걸러내(0-9/A-F, 6자리 상한) done 시점에는 길이 체크만으로
- * 유효성이 결정된다. `OutlinedTextField` 선례 — `LayoutTab.kt:329,:387,:613` ·
- * `HomeTab.kt:347` · `RenameDialog.kt:64`.
+ * 유효 6자리가 되는 순간 [onColorChanged] 를 즉시 commit 한다(HSV 면·슬라이더의 "제스처 종료 =
+ * commit" 과 같은 축 — 여기서는 "6번째 문자 입력 = commit"). 값 멱등 게이트(파싱값이 직전
+ * commit 과 같으면 재emit 하지 않음)가 필터 탈락 문자 입력·같은 값 재타이핑을 걸러낸다. 6자를
+ * 넘는 편집(중간 삽입 포함)은 절사하지 않고 **거부**한다 — 필드 상태를 그대로 두어 사용자가
+ * 치지 않은 6자리가 뜻하지 않게 commit 되는 것을 막는다(`MmTextField` 의 초과 입력 거부 규약과
+ * 동형). Done 은 이제 commit 하지 않는다 — 유효 6자리는 이미 commit 되어 있고 부분 입력은 값이
+ * 아니므로, Done 은 부분 입력 오류만 표시하고 focus 를 해제한다. `OutlinedTextField` 선례 —
+ * `LayoutTab.kt:329,:387,:613` · `HomeTab.kt:347` · `RenameDialog.kt:64`.
+ *
+ * **재동기와 자기 발 commit 제외** — [synced] 는 이 필드와 마지막으로 동기된 RGB 를 담는
+ * 비스냅샷 홀더다(`remember` 슬롯 read-then-write 회피 — [HsvColorField] 의 `hueState` 동기
+ * 블록과 같은 이유). 외부 색 변경(프리셋 탭·HSV commit·절 재펼침)이 오면 `color` 가
+ * [synced] 와 달라져 `remember(color)` 가 텍스트를 재동기하지만, 자기 발 commit 은 emit 하기
+ * 직전 [synced] 에 먼저 기록되므로 그 재동기에서 제외된다 — commit 직후 같은 프레임에 들어온
+ * 후속 편집이 재키잉으로 되돌아가지 않는다.
  *
  * [onFocusClaimChanged] 는 편집 화면 인라인 절(`CustomColorPickerSection`)에서 focus 획득/상실
  * 신호를 편집형 claim 채널([com.starpiece.docunote.presentation.compose.util.editableFocusClaim])로
  * 올려 mm 필드와 같은 SSoT 로 합류시킨다 — 기본값(`{}`)이 있어 팝업 밖 단독 호스팅(예: 이
- * 컴포저블 자체의 계약 테스트)은 배선 없이도 그대로 동작한다. done 은 [tryCommit] 뒤
- * `clearFocus()` 로 이어져 claim 을 해제한다(mm 필드 동형).
+ * 컴포저블 자체의 계약 테스트)은 배선 없이도 그대로 동작한다. claim 관용구를 mm 필드와
+ * 공유하되 확정 시점은 다르다 — 이 필드는 유효 6자리가 되는 순간 확정하며 blur 로 확정하지
+ * 않는다.
  *
- * @param color 현재 조작색 (RGB, `0x00RRGGBB`) — 필드 초기 표시값
- * @param onColorChanged 커밋 콜백 — RGB 만 전달(alpha 미포함)
+ * @param color 현재 조작색 (RGB, `0x00RRGGBB`) — 필드 초기 표시값 및 외부 재동기 기준
+ * @param onColorChanged 커밋 콜백 — RGB 만 전달(alpha 미포함), 유효 6자리 도달 순간마다 발화
  * @param onFocusClaimChanged 편집형 양보(claim) 신호 — focus 실전이에서만 발화
  */
 @Composable
@@ -240,25 +252,39 @@ internal fun HexColorField(
     modifier: Modifier = Modifier,
     onFocusClaimChanged: (Boolean) -> Unit = {},
 ) {
-    var text by remember(color) { mutableStateOf(rgbToHexText(color)) }
-    var isError by remember(color) { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
-
-    fun tryCommit() {
-        val parsed = text.toRgbOrNull()
-        if (parsed != null) {
+    var text by remember { mutableStateOf(rgbToHexText(color)) }
+    var isError by remember { mutableStateOf(false) }
+    // 마지막으로 이 필드와 동기된 RGB — 자기 발 commit 과 외부 색 변경 양쪽이 쓴다.
+    val synced = remember { intArrayOf(color and 0x00FFFFFF) }
+    // 외부 색 변경(프리셋 탭·HSV commit·절 재펼침)에만 텍스트를 재동기한다 — 자기 발 commit 은
+    // synced 에 먼저 기록되므로 여기서 걸러져, commit 직후 프레임에 들어온 후속 편집이
+    // 되돌아가지 않는다.
+    remember(color) {
+        val rgb = color and 0x00FFFFFF
+        if (rgb != synced[0]) {
+            synced[0] = rgb
+            text = rgbToHexText(rgb)
             isError = false
-            onColorChanged(parsed)
-        } else {
-            isError = true
         }
+        rgb
     }
+    val focusManager = LocalFocusManager.current
 
     OutlinedTextField(
         value = text,
         onValueChange = { newValue ->
-            text = newValue.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(6)
-            isError = false
+            val filtered = newValue.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }
+            // 6자를 넘는 편집은 절사하지 않고 거부한다(필드 무변경) — 절사는 caret 중간
+            // 삽입에서 사용자가 치지 않은 6자리를 만들어 그 값을 commit 하게 된다.
+            if (filtered.length <= 6) {
+                text = filtered
+                isError = false
+                val parsed = filtered.toRgbOrNull()
+                if (parsed != null && parsed != synced[0]) {
+                    synced[0] = parsed
+                    onColorChanged(parsed)
+                }
+            }
         },
         modifier = modifier
             .fillMaxWidth()
@@ -274,7 +300,10 @@ internal fun HexColorField(
             null
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { tryCommit(); focusManager.clearFocus() }),
+        keyboardActions = KeyboardActions(onDone = {
+            if (text.length != 6) isError = true
+            focusManager.clearFocus()
+        }),
     )
 }
 

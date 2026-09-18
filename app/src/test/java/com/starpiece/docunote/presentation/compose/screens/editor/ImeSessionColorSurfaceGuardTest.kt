@@ -12,12 +12,14 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
@@ -182,6 +184,48 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
         composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
         assertWithMessage("HSV — Hue·SV 조작 뒤에도 selection 은 비-collapsed 여야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
+    }
+
+    /**
+     * T42(a) — HOME 표면의 HEX 즉시 commit 은 Done 없이도 [EditorViewModel.pendingFormat]
+     * 에 즉시 반영되고, collapsed selection 이므로 [EditorEngineImpl] 이 NoOp 처리해 Undo entry 를
+     * 남기지 않는다(F5-U). 문자 단위 입력만으로 판정한다 — `performImeAction()` 호출 없음.
+     *
+     * 하네스 정적 문서의 기본 텍스트 색은 0x1976D2 와 달라야 한다(값 멱등 게이트·"마지막 값
+     * 우선" 병합의 비공허 전제) — 착수 시 이를 먼저 확인한다.
+     */
+    @Test
+    fun `HEX 문자 단위 입력은 Done 없이 pendingFormat에 즉시 반영되고 Undo를 남기지 않는다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.waitForIdle()
+
+        val initialColor = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first().runs.first().format.color
+        assertWithMessage("사전조건 — 하네스 기본 텍스트 색이 입력 리터럴(0x1976D2)과 같으면 " +
+            "값 멱등 게이트가 이 leg 를 공허하게 만든다")
+            .that(initialColor).isNotEqualTo(0xFF1976D2.toInt())
+        assertWithMessage("사전조건 — 프렐류드 뒤 canUndo 는 false 여야 한다")
+            .that(editorViewModel.canUndo.value).isFalse()
+
+        composeTestRule.onNodeWithTag("paletteTrigger-textColor").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-hex").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        composeTestRule.onNodeWithTag("palettePicker-hex").performTextInput("1976D2")
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("T42(a) — Done 없이 문자 단위 입력만으로 pendingFormat 이 즉시 반영돼야 한다")
+            .that(editorViewModel.pendingFormat.value?.color).isEqualTo(0xFF1976D2.toInt())
+        assertWithMessage("T42(a) — collapsed selection 위 pendingFormat 반영은 NoOp 이라 Undo 를 남기지 않는다")
+            .that(editorViewModel.canUndo.value).isFalse()
     }
 
     private companion object {

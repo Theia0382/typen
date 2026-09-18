@@ -29,7 +29,9 @@ import androidx.compose.ui.platform.testTag
  * 조작 중이던 값이 폐기되고 새 base 에서 다시 시작한다(팝업 시절과 동일 의미론).
  *
  * **커밋** — `(customAlpha shl 24) or rgb` 로 합성해 [onColorSelected] 를 호출한다. commit
- * 후에도 절은 유지된다(연속 미세조정 허용, 닫기는 헤더의 접기 버튼 전용).
+ * 후에도 절은 유지된다(연속 미세조정 허용, 닫기는 헤더의 접기 버튼 전용). 색상 코드 필드는
+ * 유효 6자리가 되는 순간 commit 하고, 색 고르기 면은 제스처 종료마다 commit 한다 — 두 표면
+ * 모두 확정 키 없이 조작 단위 종료 = commit 1회다.
  *
  * **열기/닫기** — 이 컴포저블 자신은 가시성을 소유하지 않는다(호출부
  * [ColorPaletteSelector] 가 `customPickerVisible` 로 제어). 헤더의 접기 버튼이 [onCollapse] 를
