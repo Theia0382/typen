@@ -365,6 +365,8 @@ class EditorEngineImpl(
 
         is EditorCommand.SelectWordAt ->
             executeSelectWordAt(document, cursor, selection, command.pageId, command.pointPageLocal)
+        is EditorCommand.AlignSelectionFocus ->
+            executeAlignSelectionFocus(document, cursor, selection, command.edge)
         EditorCommand.CollapseSelection ->
             executeCollapseSelection(document, cursor, selection)
         EditorCommand.DeleteSelection ->
@@ -669,6 +671,7 @@ class EditorEngineImpl(
             is EditorCommand.MoveCursor,
             is EditorCommand.ExtendSelection,
             is EditorCommand.SelectWordAt,
+            is EditorCommand.AlignSelectionFocus,
             EditorCommand.CollapseSelection,
             EditorCommand.SelectPageText -> return false
             else -> Unit
@@ -699,8 +702,8 @@ class EditorEngineImpl(
      * 사용자가 개별 동작 단위로 Undo 할 수 있도록 합니다.
      *
      * push 대상이 아닌 command (Undo / Redo / RollbackToSnapshot / MoveCursor /
-     * ExtendSelection / SelectWordAt / CollapseSelection / SelectPageText) 는
-     * [shouldRecordUndo] 에서 이미 걸러지므로 본 함수에 도달하지 않습니다. 방어적으로
+     * ExtendSelection / SelectWordAt / AlignSelectionFocus / CollapseSelection /
+     * SelectPageText) 는 [shouldRecordUndo] 에서 이미 걸러지므로 본 함수에 도달하지 않습니다. 방어적으로
      * false 를 반환합니다 (만약 도달하더라도 별도 entry 로 push — 안전 방향).
      *
      * @param command 판정 대상 [EditorCommand].
@@ -734,6 +737,7 @@ class EditorEngineImpl(
         is EditorCommand.MoveCursor -> false
         is EditorCommand.ExtendSelection -> false
         is EditorCommand.SelectWordAt -> false
+        is EditorCommand.AlignSelectionFocus -> false
         EditorCommand.CollapseSelection -> false
         EditorCommand.SelectPageText -> false
     }
@@ -799,6 +803,48 @@ class EditorEngineImpl(
             cursor = focus,
             selection = Selection(anchor = anchor, focus = focus),
             outcome = ExecutionOutcome.WordSelected
+        )
+    }
+
+    /**
+     * editor Spec §24.9 — [EditorCommand.AlignSelectionFocus] 실행부.
+     *
+     * [selection] 을 Document 순서로 정렬(`orderSelectionByDocumentPosition`)해 [edge] 가
+     * 가리키는 끝(시작 / 끝)을 얻는다. 그 끝이 이미 [Selection.focus] 면 정렬할 것이 없어
+     * `NoOp`. 아니면 anchor / focus 를 그대로 맞바꾼다 — 각 `Cursor` 인스턴스(affinity 포함)를
+     * 재계산 없이 교환할 뿐이다. Document 는 무변동이며 cursor 는 새 focus 로 갱신된다.
+     */
+    private fun executeAlignSelectionFocus(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        edge: SelectionEdge
+    ): EditorResult {
+        if (selection.isCollapsed) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("AlignSelectionFocus selection collapsed")
+            )
+        }
+        val ordered = orderSelectionByDocumentPosition(document, selection)
+        val target = if (edge == SelectionEdge.Start) ordered.start else ordered.end
+        if (selection.focus.samePositionAs(target)) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("AlignSelectionFocus already focus")
+            )
+        }
+        val newFocus = selection.anchor
+        val newAnchor = selection.focus
+        return EditorResult(
+            document = document,
+            cursor = newFocus,
+            selection = Selection(anchor = newAnchor, focus = newFocus),
+            outcome = ExecutionOutcome.Success
         )
     }
 

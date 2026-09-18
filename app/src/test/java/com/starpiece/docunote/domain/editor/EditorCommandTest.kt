@@ -101,7 +101,7 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `sealed interface exhaustive when covers all 24 commands`() {
+    fun `sealed interface exhaustive when covers all 25 commands`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
         val sampleCommand: EditorCommand = EditorCommand.SplitPageAtCursor
         val branchName: String = when (sampleCommand) {
@@ -114,6 +114,7 @@ class EditorCommandTest {
             is EditorCommand.MoveCursor -> "MoveCursor"
             is EditorCommand.ExtendSelection -> "ExtendSelection"
             is EditorCommand.SelectWordAt -> "SelectWordAt"
+            is EditorCommand.AlignSelectionFocus -> "AlignSelectionFocus"
             is EditorCommand.CollapseSelection -> "CollapseSelection"
             is EditorCommand.DeleteSelection -> "DeleteSelection"
             is EditorCommand.SelectPageText -> "SelectPageText"

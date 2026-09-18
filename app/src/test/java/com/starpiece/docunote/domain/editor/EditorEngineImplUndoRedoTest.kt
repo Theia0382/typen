@@ -423,4 +423,25 @@ class EditorEngineImplUndoRedoTest {
             ?.first?.flow?.paragraphs?.first { it.id == builder.paragraphIds[0] }!!
         assertEquals("Hello", undoneParagraph.runs.joinToString("") { it.text })
     }
+
+    // =================================================================================
+    // §10 — AlignSelectionFocus 는 push 0 (selection 만 변경, Document 무변동)
+    // =================================================================================
+
+    @Test
+    fun `AlignSelectionFocus should not push to UndoStack (no mutation)`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(
+            paragraphTexts = listOf("Hello", "World")
+        )
+        val anchor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 1)
+        val focus = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 1, charOffset = 3)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        engine.execute(
+            builder.document, focus, selection,
+            EditorCommand.AlignSelectionFocus(SelectionEdge.Start)
+        )
+
+        assertFalse("AlignSelectionFocus should not push to UndoStack", undoStack.canUndo)
+    }
 }
