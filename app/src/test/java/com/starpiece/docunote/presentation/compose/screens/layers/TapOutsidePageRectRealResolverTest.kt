@@ -50,7 +50,8 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             contentY = contentY,
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ }
+            onTapOutsidePage = { onTapOutsidePageCalls++ },
+            resumesEditing = false
         )
         return TapResult(editorViewModel, onTapDispatchedCalls, onTapOutsidePageCalls)
     }

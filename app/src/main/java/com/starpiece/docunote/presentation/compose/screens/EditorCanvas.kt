@@ -276,9 +276,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   게이트되어 cursor 와 무관하게 진입한다.
  * @param editorViewModel [com.starpiece.docunote.application.viewmodel.EditorViewModel].
  *   [EditorInputLayer] 의 dispatch 인자. nullable — null 시 [EditorInputLayer] 진입 0.
- * @param onTapDispatched tap 후 IME 활성화 callback (호출자가 invisible BasicTextField 의
- *   focusRequester / SoftwareKeyboardController.show / TextFieldValue reset 수행).
- *   default `{}` — 호출자 생략 시 IME 활성화 0.
+ * @param onTapDispatched tap 후 세션 활성화 · IME 표시 폴백 · buffer reset callback (호출자가
+ *   세션 활성 · SoftwareKeyboardController.show(폴백) · TextFieldValue reset 수행 — focus
+ *   요청은 호스트의 세션 활성 전이 결선(`imeSessionActive` 키 [LaunchedEffect])이 담당).
+ *   default `{}` — 호출자 생략 시 세션 활성화 0.
  * @param onTapOutsidePage 페이지 사각형 밖 tap 통지 callback ([EditorInputLayer] 의
  *   `dispatchTapAtContentPixel` 이 문서 세로 extent 밖이거나 페이지 안이나 좌우 회색일 때 호출,
  *   `onTapDispatched` 와 상호배타). 마크 래핑 없이 그대로 하향 전달 — 이 콜백은 커서를 옮기지
@@ -593,6 +594,10 @@ fun EditorCanvas(
     val currentCursor by rememberUpdatedState(cursor)
     val currentInputMode by rememberUpdatedState(inputMode)
     val currentSelectionFragments by rememberUpdatedState(selectionFragments)
+
+    // 세션 활성 축의 fresh read — EditorInputLayer 로 내려가는 imeSessionActiveProvider 가
+    //   재컴포지션 지연 없이 매 tap 시점 최신 값을 본다(재개 tap 판정, editor Spec §11.1).
+    val currentImeSessionActive by rememberUpdatedState(imeSessionActive)
 
     // 포인터 배치 마크 래핑 — [EditorInputLayer.onTapDispatched] 하향 콜백을 지역 래핑해
     //   파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtContentPixel` 은 `MoveCursor` dispatch
@@ -1408,6 +1413,7 @@ fun EditorCanvas(
                 dpi = dpi,
                 onTapDispatched = onTapDispatchedWithFollowMark,
                 onTapOutsidePage = onTapOutsidePage,
+                imeSessionActiveProvider = { currentImeSessionActive },
                 onTextSelectionDispatching = onTextSelectionDispatching,
                 onTextSelectionDispatched = onTextSelectionDispatchedWithFollowMark,
                 // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로

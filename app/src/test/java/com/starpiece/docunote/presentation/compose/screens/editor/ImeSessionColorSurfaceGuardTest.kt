@@ -24,6 +24,7 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import org.junit.Rule
@@ -229,6 +230,105 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
             .that(editorViewModel.pendingFormat.value?.color).isEqualTo(0xFF1976D2.toInt())
         assertWithMessage("T42(a) — collapsed selection 위 pendingFormat 반영은 NoOp 이라 Undo 를 남기지 않는다")
             .that(editorViewModel.canUndo.value).isFalse()
+    }
+
+    /**
+     * T46(a) — HOME 에서 HEX 로 정한 색이 문서 텍스트에 입혀지는 본체 시나리오. HEX 6자 커밋 뒤
+     * **Done 없이** 문서를 tap(재개)하면 `MoveCursor` 가 `resumesEditing = true` 를 실어
+     * pendingFormat 을 보존한다(editor Spec §4.3.3.3). 재개 tap 뒤 첫 [EditorCommand.InsertText]
+     * 가 그 색으로 착지하고, Undo 로 되돌릴 수 있다.
+     */
+    @Test
+    fun `HEX 문자 단위 입력 뒤 Done 없이 재개 tap하면 pendingFormat이 보존되고 첫 입력에 적용된다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.waitForIdle()
+
+        val initialColor = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first().runs.first().format.color
+        assertWithMessage("사전조건 — 하네스 기본 텍스트 색이 입력 리터럴(0x1976D2)과 같으면 " +
+            "값 멱등 게이트가 이 leg 를 공허하게 만든다")
+            .that(initialColor).isNotEqualTo(0xFF1976D2.toInt())
+        assertWithMessage("사전조건 — 프렐류드 뒤 canUndo 는 false 여야 한다")
+            .that(editorViewModel.canUndo.value).isFalse()
+
+        composeTestRule.onNodeWithTag("paletteTrigger-textColor").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-hex").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        for (ch in "1976D2") {
+            composeTestRule.onNodeWithTag("palettePicker-hex").performTextInput(ch.toString())
+            composeTestRule.waitForIdle()
+        }
+        assertWithMessage("중간 확인 — 문자 단위 입력만으로 pendingFormat 이 즉시 반영돼야 한다")
+            .that(editorViewModel.pendingFormat.value?.color).isEqualTo(0xFF1976D2.toInt())
+
+        // Done 없이 문서 재개 tap.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+
+        assertWithMessage("① RED 축 — 재개 tap 뒤 pendingFormat 이 해제됐다(resumesEditing 미보존)")
+            .that(editorViewModel.pendingFormat.value?.color).isEqualTo(0xFF1976D2.toInt())
+        PageNavigationGuardHarness.assertSessionActive(
+            composeTestRule, "② 재개 tap 뒤 문서 세션은 활성이어야 한다"
+        )
+        assertWithMessage("③ 재개 tap 자체는 Undo 대상이 아니다")
+            .that(editorViewModel.canUndo.value).isFalse()
+
+        editorViewModel.dispatch(EditorCommand.InsertText("Ω"))
+
+        val cursorParagraphId = editorViewModel.cursor.value.paragraphId
+        val paragraphAfterInsert = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first { it.id == cursorParagraphId }
+        assertWithMessage("④ 첫 입력이 보존된 pendingFormat 색으로 착지해야 한다")
+            .that(
+                paragraphAfterInsert.runs.any {
+                    it.text.contains("Ω") && it.format.color == 0xFF1976D2.toInt()
+                }
+            ).isTrue()
+        assertWithMessage("⑤ 첫 입력이 pendingFormat 을 소비해야 한다")
+            .that(editorViewModel.pendingFormat.value).isNull()
+        assertWithMessage("⑥ 소비 뒤 canUndo 는 true 여야 한다")
+            .that(editorViewModel.canUndo.value).isTrue()
+
+        editorViewModel.undo()
+
+        val paragraphAfterUndo = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first { it.id == cursorParagraphId }
+        assertWithMessage("⑦ undo 뒤 삽입 문자가 사라져야 한다")
+            .that(paragraphAfterUndo.runs.any { it.text.contains("Ω") }).isFalse()
+        assertWithMessage("⑦ undo 뒤 pendingFormat 도 null 이어야 한다(⑤ 소비로 이미 null — 보완 단언)")
+            .that(editorViewModel.pendingFormat.value).isNull()
+    }
+
+    /**
+     * T46(b) — 대조군. Active 중(무 claim) 서식 선언 뒤 다른 위치 tap 은 통상 이동
+     * (`resumesEditing = false`)이라 현행대로 pendingFormat 을 해제한다(§4.3.3.3 현행 유지).
+     */
+    @Test
+    fun `Active 중 서식 선언 뒤 다른 위치 tap은 통상 이동이라 pendingFormat을 해제한다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.waitForIdle()
+
+        editorViewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true)))
+        assertWithMessage("사전조건(T46(b)) — Active 중 서식 선언 뒤 pendingFormat 이 non-null 이어야 한다")
+            .that(editorViewModel.pendingFormat.value).isNotNull()
+
+        // Active 중 tap(resumesEditing = false) — 이동으로 해제.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+
+        assertWithMessage("T46(b) — Active 중 tap 뒤 pendingFormat 은 해제돼야 한다(대조군)")
+            .that(editorViewModel.pendingFormat.value).isNull()
     }
 
     private companion object {

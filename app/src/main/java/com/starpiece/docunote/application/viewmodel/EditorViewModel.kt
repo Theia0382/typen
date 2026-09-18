@@ -704,7 +704,8 @@ class EditorViewModel(
  * # 처리 흐름 (5-phase pending format + goal X 통합)
  *
  * **Phase 1**: [shouldClearPendingFormat] 으로 본 [command] 가 [pendingFormat] 해제 대상인지
- * 사전 판정. 해제 예외 목록은 [shouldClearPendingFormat] 참조.
+ * 사전 판정. 해제 예외 목록은 [shouldClearPendingFormat] 참조 — [EditorCommand.MoveCursor] 는
+ * `resumesEditing` 값에 따라 예외 여부가 갈린다(재개 배치는 보존, 통상 이동은 해제).
  *
  * **Phase 2**: 두 독립 command 재작성을 순서대로 적용.
  * - [EditorCommand.InsertText] 이고 [pendingFormat] 이 non-null 이면 [consumePendingFormat]
@@ -1089,6 +1090,10 @@ class EditorViewModel(
  * - [EditorCommand.InsertParagraphBreak]: **보존** — 토글 의도는 Enter 를 넘어 새 문단의
  *   첫 [EditorCommand.InsertText] 에 적용된다 (carrier base 위에 patch overlay). MoveCursor
  *   등 다른 해제 조건은 그대로 적용되므로 전역 sticky 는 아니다.
+ * - [EditorCommand.MoveCursor]`(resumesEditing = true)`: **보존** — caret 이 없는 상태에서
+ *   문서를 tap 하는 것은 이동이 아니라 배치다. 배치는 편집 세션이 없는 동안(claim 필드 편집
+ *   중 · Back 하강 후 · 앱 전환 후 등) 선언된 서식 의도를 지우지 않는다.
+ *   `resumesEditing = false`(기본값)면 통상 이동이라 나머지 command 와 동일하게 해제된다.
  * - **나머지 모든 command**: [_pendingFormat] 이 non-null 이면 해제 대상.
  *
  * @param command dispatch 될 [EditorCommand].
@@ -1100,6 +1105,7 @@ class EditorViewModel(
  is EditorCommand.ApplyTextFormat -> false
  is EditorCommand.RollbackToSnapshot -> false
  EditorCommand.InsertParagraphBreak -> false
+ is EditorCommand.MoveCursor -> !command.resumesEditing && _pendingFormat.value != null
  else -> _pendingFormat.value != null
  }
 
@@ -1387,9 +1393,9 @@ private fun CursorTarget.Direction.isVerticalMove(): Boolean =
 internal fun injectGoalX(command: EditorCommand, goalX: Long): EditorCommand = when (command) {
  is EditorCommand.MoveCursor ->
  (command.target as? CursorTarget.Direction)?.takeIf { it.isVerticalMove() }
- ?.let { EditorCommand.MoveCursor(it.copy(goalXInContent = goalX)) } ?: command
+ ?.let { command.copy(target = it.copy(goalXInContent = goalX)) } ?: command
  is EditorCommand.ExtendSelection ->
  (command.target as? CursorTarget.Direction)?.takeIf { it.isVerticalMove() }
- ?.let { EditorCommand.ExtendSelection(it.copy(goalXInContent = goalX)) } ?: command
+ ?.let { command.copy(target = it.copy(goalXInContent = goalX)) } ?: command
  else -> command
 }

@@ -68,7 +68,8 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             contentY = 999f,
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ }
+            onTapOutsidePage = { onTapOutsidePageCalls++ },
+            resumesEditing = false
         )
 
         verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
@@ -121,7 +122,8 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             contentY = 50f,
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ }
+            onTapOutsidePage = { onTapOutsidePageCalls++ },
+            resumesEditing = false
         )
 
         verify(exactly = 1) {
@@ -179,7 +181,8 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             contentY = 100f,
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ }
+            onTapOutsidePage = { onTapOutsidePageCalls++ },
+            resumesEditing = false
         )
 
         verify(exactly = 1) { editorViewModel.collapseSelectionIfActive() }
@@ -231,7 +234,8 @@ class TapOutsidePageCollapseGuardTest : BaseTest() {
             contentY = 100f,
             pointerType = PointerType.Touch,
             onTapDispatched = { onTapDispatchedCalls++ },
-            onTapOutsidePage = { onTapOutsidePageCalls++ }
+            onTapOutsidePage = { onTapOutsidePageCalls++ },
+            resumesEditing = false
         )
 
         verify(exactly = 1) {
