@@ -350,6 +350,51 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     }
 
     // ================================================================================
+    // T52 — 여백 mm 필드 claim 도 편집형 claim 균일 규칙대로 선택을 보존한다(HEX 한정이 아니다)
+    // ================================================================================
+
+    /**
+     * T52 — LAYOUT 탭이 열린 채 본문을 선택한 뒤 여백 mm 필드에 들어가도(claim 채널이 필드
+     * 종류를 가리지 않아 균일 적용), 그 선택이 접히지 않고 남는다. Enter 로 값을 커밋해
+     * claim 을 벗어나면(blur) 그 순간 접힌다.
+     */
+    @Test
+    fun `T52 여백 mm 필드 claim 도 편집형 claim 균일 규칙대로 선택을 보존한다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        // 탭 전환이 선택을 접으므로(:1960) 선택은 탭 전환 뒤에 세운다.
+        composeTestRule.onNodeWithContentDescription("레이아웃").performClick()
+        composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        extendSelectionByWord(editorViewModel)
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건(T52) — 비-collapsed selection 이 성립해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+
+        composeTestRule.onNodeWithText("좌측").performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("T52 — 여백 mm 필드 claim 진입 뒤에도 선택은 range 여야 한다(균일 적용)")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
+        PageNavigationGuardHarness.assertDocumentSessionInactiveIgnoringOtherFocus(
+            composeTestRule, "T52 — mm 필드 claim 중에도 문서 세션은 비활성이어야 한다"
+        )
+
+        val enterKeyDown = NativeKeyEvent(NativeKeyEvent.ACTION_DOWN, NativeKeyEvent.KEYCODE_ENTER)
+        composeTestRule.onNodeWithText("좌측").performKeyPress(KeyEvent(enterKeyDown))
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("T52 — mm 필드 claim 해제(Enter 커밋) 뒤 선택이 collapse 돼야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
+        assertSessionInactive("T52 — Enter 커밋 뒤 세션은 비활성인 채여야 한다(재상승 없음)")
+    }
+
+    // ================================================================================
     // T15(f) — Popup 앵커(PAGE_SIZE_ANCHOR) 열기·닫기 왕복은 세션 상태를 바꾸지 않는다(회귀 대조군)
     // ================================================================================
 
@@ -513,7 +558,8 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     }
 
     // ================================================================================
-    // T21 — 불변식: 모든 Active→Inactive 트리거 뒤 selection 은 collapsed 다(비-collapsed 선先 세팅)
+    // T21 — 불변식: 편집형 claim 획득을 제외한 모든 Active→Inactive 트리거 뒤 selection 은
+    //   collapsed 다(비-collapsed 선先 세팅) — claim 획득의 선택 보존은 T50 계열 소관.
     // ================================================================================
 
     @Test

@@ -111,7 +111,7 @@ class ImeSessionWiringSourceGateTest {
 
     /**
      * (d) deactivateImeSession 헬퍼 본문이 composing 강제 commit → 선택 접기 → state write
-     * 순서를 지킨다(editor Spec §18.8 — 비활성 ⇒ collapsed 불변식).
+     * 순서를 지킨다(editor Spec §18.8 — 비활성 ∧ claim 0 ⇒ collapsed 불변식).
      */
     @Test
     fun deactivateImeSessionFinalizesComposingThenCollapsesSelectionBeforeStateWrite() {
@@ -125,6 +125,41 @@ class ImeSessionWiringSourceGateTest {
             .containsMatch(
                 """finalizeComposingIfActive\(\)[\s\S]{0,300}?collapseSelectionIfActive\(\)"""
             )
+    }
+
+    /**
+     * G-④-① `deactivateImeSession` 헬퍼가 `EDITABLE_FIELD_CLAIM` 트리거에서는 선택을 접지 않는다
+     * (editor Spec §18.8 "claim 획득은 선택을 접지 않는다") — 헬퍼 본문에 트리거 조건부
+     * `collapseSelectionIfActive()` 호출이 있어야 한다.
+     */
+    @Test
+    fun deactivateImeSessionSkipsCollapseForEditableFieldClaimTrigger() {
+        val block = extractDeactivateImeSessionBlock()
+
+        assertWithMessage(
+            "EditorScreen 소스의 deactivateImeSession 람다 본문에서" +
+                " if (trigger != ImeSessionTrigger.EDITABLE_FIELD_CLAIM) collapseSelectionIfActive()" +
+                " 결선을 찾지 못했다 — 편집형 claim 획득이 선택을 접지 않는 결선이 없다." +
+                " 실제 블록=$block"
+        )
+            .that(block)
+            .containsMatch(DEACTIVATE_HELPER_CLAIM_GUARD_REGEX)
+    }
+
+    /**
+     * G-④-② 편집형 claim 해제(claims 0→0 유지 ∧ 세션 비활성) 관측 분기가
+     * `collapseSelectionIfActive()` 로 이어짐을 pin 한다(claim 을 벗어난 선택을
+     * 접는 유일한 신규 결선).
+     */
+    @Test
+    fun editableFieldClaimReleaseObserverCollapsesSelectionWhenSessionInactive() {
+        assertWithMessage(
+            "EditorScreen 소스에서 LaunchedEffect(editableFocusClaimState.claims) 블록 안" +
+                " claims == 0 && !imeSessionActive 해제 분기의 collapseSelectionIfActive() 결선을" +
+                " 찾지 못했다 — claim 해제 뒤 선택을 접는 관측 분기가 없다"
+        )
+            .that(editorScreenSource)
+            .containsMatch(CLAIM_RELEASE_COLLAPSE_REGEX)
     }
 
     /**
@@ -294,6 +329,40 @@ class ImeSessionWiringSourceGateTest {
         val negativeMatch = onTapDispatchedBlockRegex.find(negativeTapBlockLiteral)
         assertThat(negativeMatch).isNotNull()
         assertThat(negativeMatch!!.value.contains("imeFocusRequester.requestFocus()")).isTrue()
+
+        val deactivateHelperClaimGuardRegex = Regex(DEACTIVATE_HELPER_CLAIM_GUARD_REGEX)
+        assertThat(
+            deactivateHelperClaimGuardRegex.containsMatchIn(
+                "if (trigger != ImeSessionTrigger.EDITABLE_FIELD_CLAIM) editorViewModel.collapseSelectionIfActive()"
+            )
+        ).isTrue()
+        assertThat(
+            deactivateHelperClaimGuardRegex.containsMatchIn(
+                "editorViewModel.collapseSelectionIfActive()"
+            )
+        ).isFalse()
+
+        val claimReleaseCollapseRegex = Regex(CLAIM_RELEASE_COLLAPSE_REGEX)
+        assertThat(
+            claimReleaseCollapseRegex.containsMatchIn(
+                "LaunchedEffect(editableFocusClaimState.claims) {\n" +
+                    "if (editableFocusClaimState.claims > 0 && imeSessionActive) {\n" +
+                    "deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)\n" +
+                    "} else if (editableFocusClaimState.claims == 0 && !imeSessionActive) {\n" +
+                    "editorViewModel.collapseSelectionIfActive()\n" +
+                    "}\n}"
+            )
+        ).isTrue()
+        assertThat(
+            claimReleaseCollapseRegex.containsMatchIn(
+                "LaunchedEffect(editableFocusClaimState.claims) {\n" +
+                    "if (editableFocusClaimState.claims > 0 && imeSessionActive) {\n" +
+                    "deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)\n" +
+                    "} else if (editableFocusClaimState.claims == 0) {\n" +
+                    "editorViewModel.collapseSelectionIfActive()\n" +
+                    "}\n}"
+            )
+        ).isFalse()
     }
 
     /**
@@ -413,5 +482,13 @@ class ImeSessionWiringSourceGateTest {
         /** G-②-② 세션 활성 전이 effect 의 focus 요청 결선 — [sessionActiveTransitionEffectRequestsImeFocus] 참조. */
         private const val SESSION_ACTIVE_EFFECT_FOCUS_REQUEST_REGEX =
             """LaunchedEffect\(imeSessionActive\)\s*\{[\s\S]{0,200}?imeFocusRequester\.requestFocus\(\)"""
+
+        /** G-④-① 헬퍼의 claim 트리거 조건부 collapse — [deactivateImeSessionSkipsCollapseForEditableFieldClaimTrigger] 참조. */
+        private const val DEACTIVATE_HELPER_CLAIM_GUARD_REGEX =
+            """if\s*\(trigger\s*!=\s*ImeSessionTrigger\.EDITABLE_FIELD_CLAIM\)\s*editorViewModel\.collapseSelectionIfActive\(\)"""
+
+        /** G-④-② claim 해제 관측 분기의 collapse — [editableFieldClaimReleaseObserverCollapsesSelectionWhenSessionInactive] 참조. */
+        private const val CLAIM_RELEASE_COLLAPSE_REGEX =
+            """LaunchedEffect\(editableFocusClaimState\.claims\)[\s\S]{0,400}?claims\s*==\s*0\s*&&\s*!imeSessionActive\)\s*\{\s*editorViewModel\.collapseSelectionIfActive\(\)"""
     }
 }

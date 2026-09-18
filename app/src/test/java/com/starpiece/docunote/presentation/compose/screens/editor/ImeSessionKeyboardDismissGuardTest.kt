@@ -82,7 +82,7 @@ class ImeSessionKeyboardDismissGuardTest : BaseTest() {
             "T23 — 하강 시작 에지(>0→0) 뒤 세션이 즉시 비활성화돼야 한다",
         )
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
-        assertWithMessage("T23 — 세션 비활성화는 선택을 접어야 한다(비활성 ⇒ collapsed 불변식)")
+        assertWithMessage("T23 — 세션 비활성화는 선택을 접어야 한다(비활성 ∧ claim 0 ⇒ collapsed 불변식)")
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
         composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
     }

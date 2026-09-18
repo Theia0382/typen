@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -7,24 +8,29 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import org.junit.Rule
@@ -58,6 +64,37 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
                 EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
             )
         }
+    }
+
+    /**
+     * T50 계열(T50 · T50-u · T51 · T54) 공용 프렐류드 — 선택("page1")을 세우고 팔레트 →
+     * 사용자 지정 → HEX 클릭으로 claim 을 건다. HEX claim 진입 뒤에도 선택이 range 로 유지됨
+     * 을 여기서 확정해, 각 시나리오가 그 전제 위에서 자신의 조작만 잇는다.
+     */
+    private fun establishSelectionThenClaimHexField(editorViewModel: EditorViewModel) {
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        extendSelectionByWord(editorViewModel)
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 비-collapsed selection(\"page1\")이 성립해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        assertWithMessage("사전조건 — 선택 텍스트가 \"page1\" 이어야 한다")
+            .that(editorViewModel.selectedText()).isEqualTo("page1")
+
+        composeTestRule.onNodeWithTag("paletteTrigger-textColor").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-hex").performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("① RED 축 — HEX claim 진입 뒤 선택이 range 로 유지돼야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
+        PageNavigationGuardHarness.assertDocumentSessionInactiveIgnoringOtherFocus(
+            composeTestRule, "HEX claim 중에도 문서 세션은 비활성이어야 한다"
+        )
+        composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("palettePicker-hex").assertIsFocused()
     }
 
     /**
@@ -331,11 +368,217 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
             .that(editorViewModel.pendingFormat.value).isNull()
     }
 
+    /**
+     * T50 — 선택 범위가 있으면 HEX 유효 6자리 커밋이 그 범위에 즉시 적용된다.
+     * claim 진입(HEX click)이 더 이상 선택을 접지 않고, 문자 단위 입력만으로 문서 텍스트 색이
+     * 즉시 바뀌며(Undo 1) 선택은 range 로 유지된다. Done 뒤에는 claim 이 해제되며 접힌다.
+     */
+    @Test
+    fun `T50 선택 범위가 있으면 HEX 유효값이 즉시 그 범위에 적용된다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        val initialColor = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first().runs.first().format.color
+        assertWithMessage("사전조건 — 하네스 기본 텍스트 색이 입력 리터럴(0x1976D2)과 같으면 " +
+            "값 멱등 게이트가 이 leg 를 공허하게 만든다")
+            .that(initialColor).isNotEqualTo(0xFF1976D2.toInt())
+        assertWithMessage("사전조건 — canUndo 는 false 여야 한다")
+            .that(editorViewModel.canUndo.value).isFalse()
+
+        establishSelectionThenClaimHexField(editorViewModel)
+
+        composeTestRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        for (ch in "1976D2") {
+            composeTestRule.onNodeWithTag("palettePicker-hex").performTextInput(ch.toString())
+            composeTestRule.waitForIdle()
+        }
+
+        val paragraphAfterApply = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first()
+        assertWithMessage("② T50 — 선택 범위 전체가 즉시 그 색으로 칠해져야 한다")
+            .that(paragraphAfterApply.runs.all { it.format.color == 0xFF1976D2.toInt() }).isTrue()
+        assertWithMessage("② T50 — 문단 텍스트는 변형 없이 그대로 \"page1\" 이어야 한다")
+            .that(paragraphAfterApply.runs.joinToString("") { it.text }).isEqualTo("page1")
+        assertWithMessage("③ T50 — range 적용은 Undo 대상이어야 한다")
+            .that(editorViewModel.canUndo.value).isTrue()
+        assertWithMessage("④ T50 — 적용 뒤에도 선택은 range 로 유지돼야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        assertWithMessage("⑤ T50 — range 적용은 pendingFormat 경로가 아니다")
+            .that(editorViewModel.pendingFormat.value).isNull()
+
+        composeTestRule.onNodeWithTag("palettePicker-hex").performImeAction()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("palettePicker-hex").assertIsNotFocused()
+        assertWithMessage("⑥ T50 — Done 뒤 선택이 collapse 돼야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
+        PageNavigationGuardHarness.assertSessionInactive(
+            composeTestRule,
+            "T50 — Done 뒤 문서 필드가 focus 만 되찾고 세션은 비활성인 채여야 한다(재상승 없음)"
+        )
+    }
+
+    /**
+     * T50-u — T50 의 range 적용을 Undo 하면 색이 복원되고, 엔진 규약대로 선택은 collapse 된다
+     * (§2.1 ⑥). collapsed selection 위에서 이어 치는 유효값은 collapsed 라 pendingFormat(β) 로
+     * 간다. HEX 필드 텍스트가 Undo 뒤 커서 run 색(구색)으로 재동기되는 사실과는 무관하다 —
+     * 이 leg 는 clearance 로 입력을 시작하므로 그 재동기 값을 단언하지 않는다.
+     */
+    @Test
+    fun `T50-u Undo 뒤 색이 복원되고 선택은 collapse 되며 다음 값은 pending으로 간다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        val initialColor = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first().runs.first().format.color
+        assertWithMessage("사전조건 — 하네스 기본 텍스트 색이 입력 리터럴(0x1976D2)과 같으면 " +
+            "값 멱등 게이트가 이 leg 를 공허하게 만든다")
+            .that(initialColor).isNotEqualTo(0xFF1976D2.toInt())
+
+        establishSelectionThenClaimHexField(editorViewModel)
+
+        composeTestRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        for (ch in "1976D2") {
+            composeTestRule.onNodeWithTag("palettePicker-hex").performTextInput(ch.toString())
+            composeTestRule.waitForIdle()
+        }
+        assertWithMessage("중간 확인(T50-u) — range 적용은 Undo 대상이어야 한다")
+            .that(editorViewModel.canUndo.value).isTrue()
+        assertWithMessage("중간 확인(T50-u) — 적용 뒤에도 선택은 range 로 유지돼야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+
+        editorViewModel.undo()
+
+        val paragraphAfterUndo = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first()
+        assertWithMessage("T50-u — Undo 뒤 첫 run 색이 사전조건 색으로 복원돼야 한다")
+            .that(paragraphAfterUndo.runs.first().format.color).isEqualTo(initialColor)
+        assertWithMessage("T50-u — Undo 뒤 canUndo 는 false 여야 한다")
+            .that(editorViewModel.canUndo.value).isFalse()
+        assertWithMessage("T50-u — Undo 는 엔진 규약대로 선택을 collapse 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        assertWithMessage("T50-u — Undo 뒤 pendingFormat 은 null 이어야 한다")
+            .that(editorViewModel.pendingFormat.value).isNull()
+
+        composeTestRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        for (ch in "FF0000") {
+            composeTestRule.onNodeWithTag("palettePicker-hex").performTextInput(ch.toString())
+            composeTestRule.waitForIdle()
+        }
+
+        assertWithMessage("T50-u — collapsed selection 위 다음 유효값은 pendingFormat 으로 간다(β)")
+            .that(editorViewModel.pendingFormat.value?.color).isEqualTo(0xFFFF0000.toInt())
+        assertWithMessage("T50-u — collapsed selection 위 pendingFormat 반영은 NoOp 이라 Undo 를 남기지 않는다")
+            .that(editorViewModel.canUndo.value).isFalse()
+    }
+
+    /**
+     * T51 — 세션 활성 전이 지연 focus effect 와 claim 선택 보존의 순서 회귀 leg. HEX claim 중(선택 A 보존)
+     * 다른 단어를 long-press 하면 `SelectWordAt` 이 그 결과 selection 으로 세션을 Active 로
+     * 전이시킨다 — 접힘 해제 관측 분기는 Active 게이트로 침묵해 새 선택(B)을 지킨다.
+     * `WordAbsentCaretPlaced` 갈래는 판별력이 없어 outcome 만 로그·분기 기록한다(Robolectric
+     * 텍스트 measurement 퇴화 — [ImeSessionTriggerGuardTest] T16a KDoc 참조).
+     */
+    @Test
+    fun `T51 HEX claim 중 다른 단어 long-press는 세션 활성 전이 순서에서 그 선택을 지킨다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionThenClaimHexField(editorViewModel)
+
+        // [ImeSessionTriggerGuardTest] T16a 와 동일 좌표(contentAnchorRootX/Y + 10f). commit ①
+        //   에서 이 좌표의 HEAD outcome 을 먼저 실측했다 — WordAbsentCaretPlaced 로 귀결됐고,
+        //   [CaretFollowScrollGuardTest] 의 폭 비율 0.5 좌표(viewportRect.left 기준)로도
+        //   WordSelected 결정론화를 시도했으나 이 시나리오(단일 페이지, claim 중 인라인 절이
+        //   추가 root 를 띄운 배치)에서는 page hit 자체가 성립하지 않아(outcome 이 이전 명령의
+        //   잔존값 Success 로 남아 갱신되지 않음) 되돌렸다 — 2갈래 형을 유지한다(§3.1 T51 비고
+        //   "m2 hosted kill 0 — 소스 게이트 단독" 조건에 해당, Stage Worklog 명시).
+        val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) + 10f
+        val touchY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 10f
+        // HEX claim 진입으로 인라인 커스텀 색상 절이 추가 root 를 띄운 상태라 onRoot() 가
+        //   모호해진다(T48 tapDocumentDisambiguatingPopupRoot() 와 동형 사유) — 면적 최대
+        //   root 로 특정한다.
+        composeTestRule.mainContentRootNode().performTouchInput { down(Offset(touchX, touchY)) }
+        composeTestRule.mainClock.advanceTimeBy(longPressTimeoutMillis + 200L)
+        composeTestRule.waitForIdle()
+
+        val lastOutcome = editorViewModel.lastOutcome.value
+        assertWithMessage(
+            "T51 — long-press 가 page hit 성공으로 SelectWordAt 을 엔진까지 통과시켜야 한다" +
+                "(실측 outcome=$lastOutcome)"
+        ).that(lastOutcome).isAnyOf(ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced)
+        PageNavigationGuardHarness.assertSessionActive(
+            composeTestRule, "T51 — long-press 뒤 세션이 Active 로 전이해야 한다(outcome=$lastOutcome)"
+        )
+        composeTestRule.onNodeWithTag("palettePicker-hex").assertIsNotFocused()
+        composeTestRule.onAllNodes(isFocused() and SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+            .assertCountEquals(1)
+        when (lastOutcome) {
+            ExecutionOutcome.WordSelected ->
+                assertWithMessage(
+                    "T51 — WordSelected 갈래는 해제 분기가 Active 게이트로 침묵해 선택 B 를 지켜야 한다"
+                ).that(editorViewModel.selection.value.isCollapsed).isFalse()
+            ExecutionOutcome.WordAbsentCaretPlaced ->
+                composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
+            else -> error("unreachable — 위 isAnyOf 단언이 먼저 실패한다")
+        }
+
+        composeTestRule.mainContentRootNode().performTouchInput { up() }
+        composeTestRule.waitForIdle()
+    }
+
+    /** [PageNavigationGuardHarness.mainContentRootNode] 위임 — Popup 표출 중 `onRoot()` 모호성 회피. */
+    private fun ComposeTestRule.mainContentRootNode() =
+        PageNavigationGuardHarness.mainContentRootNode(this)
+
+    /**
+     * T54 — 혼합 상태(claim 중 range 선택 + 텍스트 컨텍스트 메뉴) 에서 메뉴 "복사" 항목을
+     * 눌러도 non-focusable 팝업이라 HEX focus 를 빼앗지 않는다(R62). 복사는 선택("page1")을
+     * 그대로 host 로 넘기고, `collapseSelectionIfActive()` 허브가 선택·메뉴를 접는다.
+     */
+    @Test
+    fun `T54 혼합 상태 메뉴 복사는 선택을 접고 HEX focus를 유지한다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionThenClaimHexField(editorViewModel)
+        assertWithMessage("사전조건(T54) — HEX claim 중에도 선택 텍스트가 \"page1\" 이어야 한다")
+            .that(editorViewModel.selectedText()).isEqualTo("page1")
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(host.copyCalls).isEqualTo(1)
+        assertWithMessage("T54 — host 가 그 EditorViewModel 인스턴스를 받아야 한다")
+            .that(host.lastViewModel).isSameInstanceAs(editorViewModel)
+        assertWithMessage("T54 — 복사 뒤 선택이 collapse 돼야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        PageNavigationGuardHarness.assertDocumentSessionInactiveIgnoringOtherFocus(
+            composeTestRule, "T54 — 복사 뒤에도 문서 세션은 비활성이어야 한다(HEX focus 유지)"
+        )
+        composeTestRule.onNodeWithTag("palettePicker-hex").assertIsFocused()
+    }
+
     private companion object {
         /** `paletteColor-` 접두 그리드 스와치 노드 전건 매처 — [ColorPaletteSelectorTest] 동형. */
         private val SwatchNodesMatcher =
             SemanticsMatcher("testTag starts with paletteColor-") {
                 it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("paletteColor-") == true
             }
+
+        /** 실 long-press 가상시간 경과분 — [ImeSessionTriggerGuardTest] 와 동형 산식. */
+        private val longPressTimeoutMillis: Long =
+            android.view.ViewConfiguration.getLongPressTimeout().toLong()
     }
 }

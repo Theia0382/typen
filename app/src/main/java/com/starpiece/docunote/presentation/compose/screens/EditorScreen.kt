@@ -1272,8 +1272,9 @@ fun EditorScreen(
 
     // IME 세션 전이 헬퍼(editor Spec §18.8) — 둘 다 멱등이라 가드 없이 호출해도 안전하며, 로그는
     //   실제 전이 시에만 찍힌다. deactivate 는 composing 강제 commit(finalizeComposingIfActive) →
-    //   선택 접기(collapseSelectionIfActive, 비활성⇒collapsed 불변식) → state write 순서를
-    //   지킨다.
+    //   선택 접기(collapseSelectionIfActive, 비활성 ∧ claim 0 ⇒ collapsed 불변식) → state write
+    //   순서를 지킨다. 선택 접기는 claim 획득을 제외한다 — claim 중 선택은 서식 표면의 적용
+    //   대상으로 남고 claim 해제 관측이 접는다(editor Spec §18.9).
     val activateImeSession: (ImeSessionTrigger) -> Unit = { trigger ->
         if (!imeSessionActive) {
             imeSessionActive = true
@@ -1284,7 +1285,7 @@ fun EditorScreen(
     }
     val deactivateImeSession: (ImeSessionTrigger) -> Unit = { trigger ->
         imeCoordinator.finalizeComposingIfActive()
-        editorViewModel.collapseSelectionIfActive()
+        if (trigger != ImeSessionTrigger.EDITABLE_FIELD_CLAIM) editorViewModel.collapseSelectionIfActive()
         if (imeSessionActive) {
             imeSessionActive = false
             if (BuildConfig.DEBUG) {
@@ -1371,10 +1372,16 @@ fun EditorScreen(
     //   순간(claims 0→1)은 문서 caret 이 존재할 이유가 없으므로 세션을 즉시 비활성화한다. 1→2(필드 간 이동)·
     //   2→1 재발화는 선게이트로 무발화(멱등). claims 는 [editableFocusClaimState](SSoT) —
     //   여백 4면·용지 CUSTOM 2필드와 색상 HEX 필드가 이 카운터에 합류한다(editor Spec §18.8
-    //   "편집형 claim 획득" 행의 3종과 같은 열거).
+    //   "편집형 claim 획득" 행의 3종과 같은 열거). 이 비활성화는 선택을 접지 않는다
+    //   ([deactivateImeSession] 의 트리거 분기) — claim 해제(claims 0→0 유지 ∧ 세션 비활성)
+    //   순간 비로소 아래 else-if 가 그 선택을 접는다. 레벨 형(prev 미추적)을 쓰는 이유는 claim
+    //   분기와 문법을 맞추고 신규 state 를 두지 않기 위해서다 — 첫 composition(claims=0 ·
+    //   Inactive)에서 한 번 더 불려도 이미 collapsed 라 dispatch 는 없다.
     LaunchedEffect(editableFocusClaimState.claims) {
         if (editableFocusClaimState.claims > 0 && imeSessionActive) {
             deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)
+        } else if (editableFocusClaimState.claims == 0 && !imeSessionActive) {
+            editorViewModel.collapseSelectionIfActive()
         }
     }
 
@@ -2463,7 +2470,8 @@ internal enum class ClipboardAction { Cut, Copy, Paste }
 /**
  * IME 세션 전이 로그 앵커(editor Spec §18.8) — `activateImeSession`/`deactivateImeSession` 이
  * 실제 전이 시에만 찍는 DEBUG 로그의 trigger 라벨이다. 진입은 초기값이 이미 비활성이라 전이가
- * 없으므로 `ENTRY` 값을 두지 않는다.
+ * 없으므로 `ENTRY` 값을 두지 않는다. `EDITABLE_FIELD_CLAIM` 은 선택을 접지 않는 유일한
+ * 트리거다 — 그 선택은 claim 해제 관측이 대신 접는다.
  */
 private enum class ImeSessionTrigger {
     TAP,
