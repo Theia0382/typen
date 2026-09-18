@@ -95,7 +95,23 @@ class ImeSessionWiringSourceGateTest {
     }
 
     /**
-     * (e) 정규식 양성/음성 자기 대조 — 위 네 판정식이 실제로 매치 능력을 보유함을 리터럴로
+     * (f) 소프트 키보드 하강 시작 에지 관측자가 `snapshotFlow` 로 `imeAnimationTarget` 을 읽고,
+     * 하강 시 `deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)` 로 이어짐을 pin 한다
+     * (editor Spec §18.8).
+     */
+    @Test
+    fun keyboardDismissEdgeObserverReadsImeAnimationTargetAndDeactivatesWithKeyboardDismissedTrigger() {
+        assertWithMessage(
+            "EditorScreen 소스에서 snapshotFlow { … imeAnimationTarget … } 뒤 이어지는" +
+                " deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED) 결선을 찾지 못했다 —" +
+                " 소프트 키보드 하강 시작 에지 관측자가 제거됐거나 채널/트리거 라벨이 바뀌었다"
+        )
+            .that(editorScreenSource)
+            .containsMatch(KEYBOARD_DISMISS_EDGE_REGEX)
+    }
+
+    /**
+     * (g) 정규식 양성/음성 자기 대조 — 위 다섯 판정식이 실제로 매치 능력을 보유함을 리터럴로
      * 직접 확인한다([GesturePurityGateTest] 의 자기 대조 형태와 동형).
      */
     @Test
@@ -122,6 +138,26 @@ class ImeSessionWiringSourceGateTest {
         assertThat(
             orderRegex.containsMatchIn(
                 "editorViewModel.collapseSelectionIfActive()\nimeCoordinator.finalizeComposingIfActive()"
+            )
+        ).isFalse()
+
+        val keyboardDismissEdgeRegex = Regex(KEYBOARD_DISMISS_EDGE_REGEX)
+        assertThat(
+            keyboardDismissEdgeRegex.containsMatchIn(
+                "snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }\n" +
+                    ".collect { visible ->\n" +
+                    "if (!visible && imeSessionActive) {\n" +
+                    "deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)\n" +
+                    "}\n}"
+            )
+        ).isTrue()
+        assertThat(
+            keyboardDismissEdgeRegex.containsMatchIn(
+                "snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }\n" +
+                    ".collect { visible ->\n" +
+                    "if (!visible && imeSessionActive) {\n" +
+                    "deactivateImeSession(ImeSessionTrigger.APP_PAUSE)\n" +
+                    "}\n}"
             )
         ).isFalse()
     }
@@ -210,5 +246,9 @@ class ImeSessionWiringSourceGateTest {
     private companion object {
         private const val EDITOR_SCREEN_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+
+        /** (f) 하강 시작 에지 관측자 결선 — [keyboardDismissEdgeObserverReadsImeAnimationTargetAndDeactivatesWithKeyboardDismissedTrigger] 참조. */
+        private const val KEYBOARD_DISMISS_EDGE_REGEX =
+            """snapshotFlow \{[\s\S]{0,120}?imeAnimationTarget[\s\S]{0,300}?deactivateImeSession\(ImeSessionTrigger\.KEYBOARD_DISMISSED\)"""
     }
 }

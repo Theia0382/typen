@@ -163,6 +163,7 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/HwKeyboardReadResidueGateTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionEntryGuardTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionHwKeyGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionKeyboardDismissGuardTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionTriggerGuardTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionWiringSourceGateTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/InactiveSessionKeyDispositionTest.kt",
