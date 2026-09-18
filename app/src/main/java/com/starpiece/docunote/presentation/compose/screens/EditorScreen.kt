@@ -49,6 +49,9 @@ import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -1345,6 +1348,30 @@ fun EditorScreen(
                     deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)
                 }
             }
+    }
+
+    //   편집형 필드 claim 획득(editor Spec §18.8) — 여백·용지 mm 필드 진입 순간(claims 0→1)
+    //   은 문서 caret 이 존재할 이유가 없으므로 세션을 즉시 비활성화한다. 1→2(필드 간 이동)·
+    //   2→1 재발화는 선게이트로 무발화(멱등). claims 는 [editableFocusClaimState](SSoT) —
+    //   여백 4면·용지 CUSTOM 2필드가 4홉 콜백으로 이 카운터에 합류한다.
+    LaunchedEffect(editableFocusClaimState.claims) {
+        if (editableFocusClaimState.claims > 0 && imeSessionActive) {
+            deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)
+        }
+    }
+
+    //   앱 이탈(editor Spec §18.8) — SAF·홈·화면 off 등으로 ON_PAUSE 에 도달하면 세션을
+    //   즉시 비활성화한다. 복귀 시 복원은 하지 않는다. [TextSelectionPauseCollapseEffect] 동형
+    //   이되, 세션 state·헬퍼가 이 함수의 지역 스코프라 여기 인라인으로 둔다.
+    val imeSessionPauseLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(imeSessionPauseLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE && imeSessionActive) {
+                deactivateImeSession(ImeSessionTrigger.APP_PAUSE)
+            }
+        }
+        imeSessionPauseLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { imeSessionPauseLifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // IME keyboard controller.
