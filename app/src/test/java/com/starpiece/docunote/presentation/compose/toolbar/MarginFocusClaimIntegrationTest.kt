@@ -466,10 +466,12 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
     }
 
     /**
-     * T43(b) — Back 닫힘 leg. claim 보유 중(좌측 필드 focus + 편집 값 "55" — 무편집 gate
-     * `LayoutTab.kt` `MmTextField.onCommit` 를 지나게 하는 필수 입력)에 앵커를 연 뒤 시스템
-     * Back 으로 닫으면(같은 `onExpandedChange` 람다를 `false` 로 지나는 두 경로 중 하나,
-     * M3 `BackHandler(expanded)`) 그 닫는 행위 자체는 claim 을 해제하지도 commit 을
+     * T43(b) — Back 닫힘 leg. claims==0 인 평상시에 용지 앵커를 먼저 연 뒤(그래서 이 열기
+     * 자체는 아무 필드도 blur 하지 않는다 — T43(a) 와 같은 전제) 메뉴가 열린 채로 좌측
+     * 여백 필드를 눌러 claim 을 얻고 편집(값 "55" — 무편집 gate `LayoutTab.kt`
+     * `MmTextField.onCommit` 를 지나게 하는 필수 입력)한 뒤 시스템 Back 으로 메뉴를 닫으면
+     * (같은 `onExpandedChange` 람다를 `false` 로 지나는 두 경로 중 하나, M3
+     * `BackHandler(expanded)`) 그 닫는 행위 자체는 claim 을 해제하지도 commit 을
      * 발화하지도 않는다 — 편집 중 텍스트("55")가 그대로 남는다.
      *
      * Back 구동 직전 전제 단언 3건(A4 항목 존재 · 좌측 focus · `hasEnabledCallbacks()`)을
@@ -483,12 +485,12 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
         tabNode("LAYOUT", "레이아웃").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         composeRule.onNodeWithText("좌측").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("좌측").performTextReplacement("55")
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // 전제 단언 3건 — Back 구동 직전.

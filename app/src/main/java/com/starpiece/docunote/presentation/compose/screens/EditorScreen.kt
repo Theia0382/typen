@@ -2187,8 +2187,8 @@ private fun SimpleTextFormat.toTextFormatPatch(): TextFormatPatch = TextFormatPa
  *
  * 편집형 필드(양보 claim 보유자)가 focus 를 쥐고 있는 동안은 재요청을 억제한다 —
  * `editableFocusClaims == 0` 이 아니면 편집형 보유자가 있다는 뜻이므로 재요청하지 않는다.
- * 비편집 위젯(앵커·IconButton·Tab traversal 등)은 claim 을 걸지 않으므로, 그 경로는 오늘과
- * 동일하게 즉시 회수된다(순수 협착 — 편집형 외 전 경로 무변경).
+ * 앵커는 focus 를 얻지 않는다(editor Spec §18.9); IconButton·Tab traversal 등 그 밖의
+ * 비편집 위젯은 claim 을 걸지 않으므로 즉시 회수된다(순수 협착 — 편집형 외 전 경로 무변경).
  *
  * @param imeHasFocus IME 기본 focus 소유자의 현재 focus 보유 여부.
  * @param editableFocusClaims 편집형 필드의 양보 claim 카운터. 0 이 아니면 재요청을 억제한다.

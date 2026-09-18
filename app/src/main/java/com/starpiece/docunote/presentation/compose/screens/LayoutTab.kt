@@ -44,6 +44,7 @@ import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.compose.util.editableFocusClaim
+import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -110,7 +111,8 @@ import kotlin.math.roundToInt
  * @param onFocusClaimChanged 사용자 정의 여백 4면·용지 폭·높이 mm 필드의 편집형 양보(claim)
  *   신호. 필드가 focus 를 획득/상실(또는 dispose)할 때마다 발화하며, 호출부(EditorScreen)
  *   까지 4홉으로 상향돼 IME 기본 focus 소유자의 조건부 재획득 판정(`shouldReclaimImeFocus`)
- *   을 구동한다.
+ *   을 구동한다. 이 탭이 자기 앵커 열기 판정용으로 같은 신호를 지역 집계(tee)한다 — 신호
+ *   자체는 그대로 상향한다.
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -128,6 +130,18 @@ fun LayoutTab(
     // 발행 정규화 단일 관문 — 이 함수 하나만 onPageSettingsChanged 를 직접 호출한다.
     // 아래 6 발행 지점은 전부 이 함수를 거친다(editor Spec §26.4, T21 구조 pin).
     fun publish(settings: PageSettings) = onPageSettingsChanged(settings.withContentFloor())
+
+    val focusManager = LocalFocusManager.current
+    val ownClaims = rememberEditableFocusClaimState()
+    // 이 탭 하위 편집형 필드의 양보 상태를 함께 집계(tee)한다 — 신호를 걸러내거나 바꾸지 않고
+    // 그대로 상향하며, 판단(아래 yieldOwnClaim)은 이 탭 자신의 앵커에만 쓴다(editor Spec §18.2).
+    val teeFocusClaim: (Boolean) -> Unit = { focused ->
+        ownClaims.onClaimChanged(focused)
+        onFocusClaimChanged(focused)
+    }
+    // 용지·여백 앵커가 열리기 직전 — 이 탭의 필드가 focus 를 쥐고 있으면 그 focus 를 해제해
+    // blur 단독 commit 규약(§26.4)대로 편집 중 값을 확정시킨다(editor Spec §18.9).
+    val yieldOwnClaim: () -> Unit = { if (ownClaims.claims > 0) focusManager.clearFocus() }
 
     Column(
         modifier = modifier
@@ -160,6 +174,7 @@ fun LayoutTab(
                     publish(currentPageSettings.applyPagePreset(preset))
                 }
             },
+            onOpening = yieldOwnClaim,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -170,7 +185,7 @@ fun LayoutTab(
                 onPageSizeChanged = { newPageSize ->
                     publish(currentPageSettings.withPageSize(newPageSize))
                 },
-                onFocusClaimChanged = onFocusClaimChanged
+                onFocusClaimChanged = teeFocusClaim
             )
         }
 
@@ -257,6 +272,7 @@ fun LayoutTab(
                     publish(currentPageSettings.applyMarginPreset(preset))
                 }
             },
+            onOpening = yieldOwnClaim,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -281,7 +297,7 @@ fun LayoutTab(
                         )
                     )
                 },
-                onFocusClaimChanged = onFocusClaimChanged
+                onFocusClaimChanged = teeFocusClaim
             )
         }
     }
@@ -453,13 +469,17 @@ private fun PageSizeDropdown(
     currentPreset: PageSizePreset,
     currentPageSettings: PageSettings,
     onPresetSelected: (PageSizePreset) -> Unit,
+    onOpening: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
 
     ExposedDropdownMenuBox(
         expanded = expanded,
-        onExpandedChange = { expanded = it },
+        // 열림 갈래에서만 호출한다 — 시스템 Back 닫힘이 이 같은 람다를 false 로 지나므로
+        // (M3 골격이 BackHandler(expanded) { onExpandedChange(false) } 를 등록한다) 게이트가
+        // 없으면 닫는 행위가 focus 를 해제하는 계약 밖 부수효과가 된다.
+        onExpandedChange = { if (it) onOpening(); expanded = it },
         modifier = modifier
     ) {
         OutlinedTextField(
@@ -475,7 +495,9 @@ private fun PageSizeDropdown(
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                 // 앵커는 focus 를 쥐지 않는다(editor Spec §18.9 — 편집 표면의 IME 중립).
                 // 앵커가 focus 를 얻으면 문서 IME 필드가 focus 를 잃어 소프트 키보드가
-                // 내려가고, 그 하강 에지가 IME 세션을 종료시킨다(editor Spec §18.8).
+                // 내려가고, 그 하강 에지가 IME 세션을 종료시킨다(editor Spec §18.8). 이 탭의
+                // mm 필드가 focus 를 쥔 동안 앵커가 열리면 그 focus 를 먼저 해제해 편집 중
+                // 값을 확정한다(editor Spec §18.9 · §26.4).
                 .focusProperties { canFocus = false }
                 .fillMaxWidth()
                 .testTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR)
@@ -543,13 +565,17 @@ private fun MarginPresetDropdown(
     currentPreset: MarginPreset,
     currentPageSettings: PageSettings,
     onPresetSelected: (MarginPreset) -> Unit,
+    onOpening: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var expanded by remember { mutableStateOf(false) }
 
     ExposedDropdownMenuBox(
         expanded = expanded,
-        onExpandedChange = { expanded = it },
+        // 열림 갈래에서만 호출한다 — 시스템 Back 닫힘이 이 같은 람다를 false 로 지나므로
+        // (M3 골격이 BackHandler(expanded) { onExpandedChange(false) } 를 등록한다) 게이트가
+        // 없으면 닫는 행위가 focus 를 해제하는 계약 밖 부수효과가 된다.
+        onExpandedChange = { if (it) onOpening(); expanded = it },
         modifier = modifier
     ) {
         OutlinedTextField(
@@ -565,7 +591,9 @@ private fun MarginPresetDropdown(
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                 // 앵커는 focus 를 쥐지 않는다(editor Spec §18.9 — 편집 표면의 IME 중립).
                 // 앵커가 focus 를 얻으면 문서 IME 필드가 focus 를 잃어 소프트 키보드가
-                // 내려가고, 그 하강 에지가 IME 세션을 종료시킨다(editor Spec §18.8).
+                // 내려가고, 그 하강 에지가 IME 세션을 종료시킨다(editor Spec §18.8). 이 탭의
+                // mm 필드가 focus 를 쥔 동안 앵커가 열리면 그 focus 를 먼저 해제해 편집 중
+                // 값을 확정한다(editor Spec §18.9 · §26.4).
                 .focusProperties { canFocus = false }
                 .fillMaxWidth()
                 .testTag(LayoutTabTestTags.MARGIN_PRESET_ANCHOR)
@@ -877,15 +905,16 @@ private fun PageSizeInputFields(
  * — 중복 발화 방지) IME 기본 focus 소유자의 조건부 재획득을 억제·해제한다. 발화 관용구는
  * [com.starpiece.docunote.presentation.compose.util.editableFocusClaim] 1곳이며(claim
  * 토글 + dispose 시 stale claim 해제 — 필드가 컴포지션에서 이탈해도 release 를 보증), HEX
- * 커스텀 색상 필드가 같은 관용구를 공유한다.
+ * 커스텀 색상 필드가 같은 claim 관용구를 공유하되 확정 시점은 다르다 — 색상 코드 필드는
+ * 유효 6자리가 되는 순간 확정하며 blur 로 확정하지 않는다.
  *
- * Enter(HW)·소프트 "완료"(`ImeAction.Done`)는 [LocalFocusManager] 의 `clearFocus()` 로
- * **편집 종료 신호만** 발화한다 — commit 트리거는 `onFocusChanged` 의 blur 단독이며(단일
- * 진실 공급원), Enter/Done 은 그 blur 를 유발할 뿐 commit 을 직접 호출하지 않는다. 키보드
- * 가시 거동은 `hide()` 를 병기하지 않고 IME 기본 소유자 회수(claim 해제 → 문서 편집용
- * IME 세션 전환)에 위임한다. **이 형태는 mm 필드의 blur 단독 commit 이라는 단일 진실
- * 공급원에 종속된 결선이므로, `onDone` 에서 commit 을 직접 호출하는 다른 필드의 결선을 이
- * 컴포저블의 선례로 삼지 않는다.**
+ * Enter(HW)·소프트 "완료"(`ImeAction.Done`)·같은 탭의 용지·여백 드롭다운 열기는
+ * [LocalFocusManager] 의 `clearFocus()` 로 **편집 종료 신호만** 발화한다 — commit 트리거는
+ * `onFocusChanged` 의 blur 단독이며(단일 진실 공급원), Enter/Done/앵커 열기는 그 blur 를
+ * 유발할 뿐 commit 을 직접 호출하지 않는다. 키보드 가시 거동은 `hide()` 를 병기하지 않고
+ * IME 기본 소유자 회수(claim 해제 → 문서 편집용 IME 세션 전환)에 위임한다. **이 형태는 mm
+ * 필드의 blur 단독 commit 이라는 단일 진실 공급원에 종속된 결선이므로, 완료 액션에서
+ * commit 을 직접 호출하는 결선은 이 필드의 선례가 아니다.**
  *
  * 단위는 섹션 라벨이 표기한다(`"용지 크기 (mm)"`·`"여백 (mm)"`, D19) — 필드 자체는 단위를
  * 갖지 않는다.
