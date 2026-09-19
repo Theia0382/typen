@@ -428,7 +428,7 @@ class EditorEngineImplUndoRedoTest {
     }
 
     // =================================================================================
-    // editor Spec §10 — AlignSelectionFocus 는 push 0 (selection 만 변경, Document 무변동)
+    // AlignSelectionFocus 는 push 0 (selection 만 변경, Document 무변동 — 참고: editor Spec §10)
     // =================================================================================
 
     @Test
@@ -449,7 +449,7 @@ class EditorEngineImplUndoRedoTest {
     }
 
     // =================================================================================
-    // editor Spec §10 — SelectTextUnitAt 은 push 0 (selection 만 변경, Document 무변동) — G10
+    // SelectTextUnitAt 은 push 0 (selection 만 변경, Document 무변동 — 참고: editor Spec §10) — G10
     // =================================================================================
 
     @Test
