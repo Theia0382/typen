@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performMouseInput
@@ -336,6 +337,7 @@ class TextMultiTapRoutingTest : BaseTest() {
      * chain 이 살아남아, 뒤이은 단일 tap 이 부당하게 tapCount 2(`SelectTextUnitAt`)로
      * escalate 한다.
      */
+    @OptIn(ExperimentalTestApi::class)
     @Test
     fun `a mouse gesture within the chain window cuts the tap chain`() {
         val document = a5PageDoc()
