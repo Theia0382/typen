@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * [com.starpiece.docunote.domain.editor.EditorEngine] 의 반환 형상에서 서로소다 — 두 caret 배치
  * outcome 은 항상 collapsed selection 을 함께 반환하므로 우선순위는 형식적 안전장치일 뿐이다.
  *
- * editor Spec §24.4(신호 파생 규칙) / §24.5(소거 트리거)의 구현, ADR-0116.
+ * editor Spec §24.4 / §24.5(신호 파생 규칙 / 소거 트리거)의 구현, ADR-0116.
  */
 class TextContextMenuController {
 

@@ -119,8 +119,9 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *
  * editor Spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 단어·문장·문단 부재 caret 배치 /
  * 표시 페이지 전체 선택):
- *   - §24.1 [executeSelectTextUnit] — [isPointOnGlyphAt] 로 글자 위 판별 후 [TextBoundaryResolver]
- *     위임으로 단어 / 문장 / 문단 경계 조회 + selection 확립, 범위 부재 시 caret 배치
+ *   - editor Spec §24.10 / §24.1(단어 공용 게이트는 §24.1) [executeSelectTextUnit] —
+ *     [isPointOnGlyphAt] 로 글자 위 판별 후 [TextBoundaryResolver] 위임으로 단어 / 문장 /
+ *     문단 경계 조회 + selection 확립, 범위 부재 시 caret 배치
  *     ([ExecutionOutcome.WordAbsentCaretPlaced] / [ExecutionOutcome.TextUnitAbsentCaretPlaced]).
  *     [executeSelectWordAt] 은 `unit = Word` 위임(어휘만 분리, 로직 사본 없음).
  *   - §24.2 [extractSelectedText] — [SelectionText] 위임 선택 plain text 추출.
@@ -631,7 +632,8 @@ class EditorEngineImpl(
      *     본 명령들은 stack 자체를 조작하므로 push 시 무한 loop / 부정합 발생.
      *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — cursor / selection
      *     만 변경, Document mutation 0. Undo/Redo 대상이 아님 (사용자 액션 직관 정합).
-     *   - [EditorCommand.SelectWordAt] / [EditorCommand.CollapseSelection] /
+     *   - [EditorCommand.SelectWordAt] / [EditorCommand.SelectTextUnitAt] /
+     *     [EditorCommand.AlignSelectionFocus] / [EditorCommand.CollapseSelection] /
      *     [EditorCommand.SelectPageText] — selection 만 변경, Document mutation 0. 위와
      *     동일 사유로 push 0.
      *
@@ -777,7 +779,8 @@ class EditorEngineImpl(
     )
 
     /**
-     * editor Spec §24.1 — 지점 기반 텍스트 단위 선택. [EditorCommand.SelectWordAt] (long-press,
+     * editor Spec §24.10 / §24.1(단어 공용 게이트는 §24.1) — 지점 기반 텍스트 단위 선택.
+     * [EditorCommand.SelectWordAt] (long-press,
      * `unit = Word`) 과 [EditorCommand.SelectTextUnitAt] (더블탭 `Sentence` · 트리플탭
      * `Paragraph`) 의 공용 실행부다.
      *

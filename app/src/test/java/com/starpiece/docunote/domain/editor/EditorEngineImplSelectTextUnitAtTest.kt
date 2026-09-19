@@ -133,6 +133,7 @@ class EditorEngineImplSelectTextUnitAtTest {
         assertEquals(ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Sentence), result.outcome)
         assertEquals(Cursor(paragraphId, 7), result.selection.anchor)
         assertEquals(Cursor(paragraphId, 13), result.selection.focus)
+        assertEquals(Cursor(paragraphId, 13), result.cursor)
     }
 
     // =================================================================================
