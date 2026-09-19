@@ -460,13 +460,24 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
      * ADR-0117 동기 사례 — 핸들 grab 이 아니라 밴드 안 하단 단어 long-press(Timeout, WordSelected)도
      * 같은 armed-by-exit 게이트를 탄다. Timeout 진입 자체는 [beginSelectionDrag] 만 호출하고
      * `executeSelectionDragFrame` 을 아직 돌리지 않으므로([TextLongPressExecuteGuardTest] G24
-     * 동형 — "이어지는 move 가 ExtendSelection 을 1 회 dispatch"), Timeout 뒤 정지 상태로 tick
-     * 만 흘려보내면 armed=false(밴드 밖을 거친 적 없음)라 스크롤도 추가 dispatch 도 일어나지
-     * 않고, 그 뒤 실제 move 한 번이 `ExtendSelection` 을 1 건만 낸다.
+     * 동형 — "이어지는 move 가 ExtendSelection 을 1 회 dispatch"), 밴드 안 소이동으로 첫 드래그
+     * 프레임을 만든 뒤 정지 상태로 tick 을 흘려보내도 armed=false(밴드 밖을 거친 적 없음)라
+     * 스크롤도 추가 dispatch 도 일어나지 않는다. 그 뒤 밴드 밖을 한 번 거쳐 재진입하면 같은
+     * 정지 tick 이 100px(클래스 KDoc 리터럴)을 pan 한다 — 두 반쪽이 함께 있어야 "무동작"이
+     * 게이트 때문이지 tick 부재 때문이 아님이 갈린다.
+     *
+     * # anchors 픽스처
+     *
+     * [beginSelectionDrag] 는 provider 가 null 이면 arm 을 세우지 않으므로(프로덕션은 SelectWordAt
+     * 직후 같은 세대 layoutEngine 질의로 anchors 를 얻는다) provider 가 anchors 를 돌려줘야 한다.
+     * 단 down 지점이 End 핸들 원(반지름 24px hit) 안이면 hit 이 `Text` 가 아니라 `SelectionHandle`
+     * 이 되어 long-press 경로가 아니게 되므로, 시각 anchor(`end`)는 down 에서 멀리 두고 grab
+     * 오프셋 기준점(`endFocusRef`)만 down 지점에 둔다(grabOffset = 0 → target = pointerPx).
      */
     @Test
     fun `밴드 안 하단 단어 long-press timeout 진입도 armed 전까지 무동작이다`() {
         val document = tallPageDoc(3000f)
+        val pageId = document.pages.first().id
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         val selectionFlow = MutableStateFlow(
             Selection(anchor = Cursor(ParagraphId.generate(), 0), focus = Cursor(ParagraphId.generate(), 5))
@@ -481,6 +492,14 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         val viewportManager = ViewportManagerImpl()
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
         val longPressTimeoutMillis = android.view.ViewConfiguration.getLongPressTimeout().toLong()
+        val downPx = Offset(300f, 1190f)
+        // 시각 anchor 는 down 에서 멀리(원 중심 (62.5, 112.5)), focusRef 는 down 지점 그대로.
+        val anchors = SelectionHandleAnchors(
+            start = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
+            end = PageAnchoredPoint(pageId, PointEMU(pxToEmu(50f), pxToEmu(100f))),
+            startFocusRef = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
+            endFocusRef = PageAnchoredPoint(pageId, PointEMU(pxToEmu(downPx.x), pxToEmu(downPx.y)))
+        )
 
         composeTestRule.setContent {
             val density = LocalDensity.current
@@ -503,7 +522,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
                     },
                     viewportCalculator = viewportManager,
                     viewportSizeProvider = { IntSize(nodeWidthPx.toInt(), nodeHeightPx.toInt()) },
-                    selectionHandleAnchorsProvider = { null },
+                    selectionHandleAnchorsProvider = { anchors },
                     onSelectionDragActiveChanged = { dragActiveEvents.add(it) },
                     modifier = Modifier.testTag(tag)
                 )
@@ -512,13 +531,22 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
 
         // 밴드 안 하단(바닥에서 10px) 단어 위 long-press — 이동 없이 timeout 대기.
         composeTestRule.onNodeWithTag(tag).performTouchInput {
-            down(Offset(300f, 1190f))
+            down(downPx)
         }
         composeTestRule.mainClock.advanceTimeBy(longPressTimeoutMillis + 200L)
         composeTestRule.waitForIdle()
 
-        assertThat(dragActiveEvents).containsExactly(true).inOrder()
-        val dispatchedAtArm = dispatched.size
+        assertWithMessage("Timeout(WordSelected) 진입이 드래그 arm 을 세워야 한다(dispatched=$dispatched)")
+            .that(dragActiveEvents).containsExactly(true).inOrder()
+        assertThat(dispatched.count { it is EditorCommand.SelectWordAt }).isEqualTo(1)
+
+        // 밴드 안 소이동 — 첫 드래그 프레임(ExtendSelection 1건), 여전히 밴드 안이라 armed=false.
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            moveBy(Offset(10f, 0f))
+        }
+        composeTestRule.waitForIdle()
+        assertThat(dispatched.count { it is EditorCommand.ExtendSelection }).isEqualTo(1)
+        val dispatchedBeforeIdleTicks = dispatched.size
 
         // 정지 상태로 tick 만 흘려보낸다 — armed=false 라 무동작이어야 한다.
         composeTestRule.mainClock.autoAdvance = false
@@ -528,17 +556,27 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         assertWithMessage("armed 전인데도 viewport 가 움직였다(callCount=${probe.callCount})")
             .that(probe.callCount).isEqualTo(0)
         assertWithMessage("정지 tick 만으로 ExtendSelection 이 추가로 나가면 안 된다")
-            .that(dispatched.size).isEqualTo(dispatchedAtArm)
+            .that(dispatched.size).isEqualTo(dispatchedBeforeIdleTicks)
 
-        // 실제 move 한 번 — ExtendSelection 1건만.
+        // 밴드 밖 경유(armed) → 재진입(바닥에서 10px, 스텝 0) → 같은 정지 tick 이 100px 을 pan 한다.
         composeTestRule.mainClock.autoAdvance = true
         composeTestRule.onNodeWithTag(tag).performTouchInput {
-            moveBy(Offset(10f, 0f))
-            up()
+            moveTo(Offset(310f, 600f))
+            moveTo(Offset(310f, 1190f))
         }
         composeTestRule.waitForIdle()
+        assertWithMessage("재진입 프레임 자체는 스텝을 내지 않는다").that(probe.state.offsetY).isEqualTo(0f)
 
-        assertThat(dispatched.count { it is EditorCommand.ExtendSelection }).isEqualTo(1)
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(80L)
+        composeTestRule.waitForIdle()
+        assertWithMessage("밴드 밖 경유 뒤 재진입 tick 10 회가 100px(±0.5) 을 pan 해야 한다 — 실측=${probe.state.offsetY}")
+            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(100.0)
+
+        composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+        assertThat(dragActiveEvents).containsExactly(true, false).inOrder()
     }
 
     /**

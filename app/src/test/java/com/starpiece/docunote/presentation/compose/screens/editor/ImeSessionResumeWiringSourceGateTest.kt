@@ -54,19 +54,21 @@ class ImeSessionResumeWiringSourceGateTest {
 
     /**
      * ② `EditorInputLayer.kt` 에 `resumesEditing = !imeSessionActiveProvider()` 결선이 정확히
-     * 2건(`dispatchTapAtContentPixel` 의 `Deselect` · `TextTap` 호출부) 존재한다.
+     * 3건(`dispatchTapAtContentPixel` 의 `Deselect` · `TextTap` 호출부, 그리고 `TextMultiTap` 의
+     * 미발생 낙하 — 지점 기반 단위 선택이 hit null·페이지 사각형 밖으로 불성립하면 단일 tap
+     * 처분으로 낙하하는 같은 함수 호출부, editor Spec §24.10) 존재한다.
      */
     @Test
-    fun resumesEditingWiringAppearsExactlyTwice() {
+    fun resumesEditingWiringAppearsExactlyThreeTimes() {
         val matches = RESUMES_EDITING_WIRING_REGEX.findAll(editorInputLayerSource).count()
 
         assertWithMessage(
             "EditorInputLayer 소스에서 resumesEditing = !imeSessionActiveProvider() 결선이" +
-                " 정확히 2건(Deselect · TextTap 호출부)이어야 하는데 ${matches}건 발견됐다 —" +
-                " 두 호출부 중 하나가 누락됐거나 새 호출부가 배관 없이 추가됐다"
+                " 정확히 3건(Deselect · TextTap · TextMultiTap 미발생 낙하 호출부)이어야 하는데 ${matches}건 발견됐다 —" +
+                " 세 호출부 중 하나가 누락됐거나 새 호출부가 배관 없이 추가됐다"
         )
             .that(matches)
-            .isEqualTo(2)
+            .isEqualTo(3)
     }
 
     /**
@@ -210,7 +212,7 @@ class ImeSessionResumeWiringSourceGateTest {
         private const val IME_SESSION_ACTIVE_PROVIDER_WIRING_REGEX =
             """imeSessionActiveProvider\s*=\s*\{\s*currentImeSessionActive\s*\}"""
 
-        /** ② EditorInputLayer 안 resumesEditing 배관(정확히 2건). */
+        /** ② EditorInputLayer 안 resumesEditing 배관(정확히 3건). */
         private val RESUMES_EDITING_WIRING_REGEX = Regex("""resumesEditing\s*=\s*!imeSessionActiveProvider\(\)""")
 
         /** ③ dispatchTapAtContentPixel 본문의 MoveCursor 생성 배관. */
