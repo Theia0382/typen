@@ -14,7 +14,7 @@ import org.junit.Test
 /**
  * [DefaultGestureEngine] 의 **라우팅 우선순위 불변식** 회귀 게이트.
  *
- * `GestureEngineTest` 가 7 상태 × 6 이벤트 = 42 셀의 개별 전이를 그룹별로 덮는다면, 본 테스트는
+ * `GestureEngineTest` 가 8 상태 × 6 이벤트 = 48 셀의 개별 전이를 그룹별로 덮는다면, 본 테스트는
  * `process()` 의 **분기 우선순위 자체**(어느 규칙이 어느 규칙보다 먼저 매칭되는가)를 상태 전수
  * 순회로 고정한다. 이 우선순위가 깨지면 진행 제스처가 2-finger / 시스템 취소에 선점되지 못해
  * stroke / shape / element 조작이 viewport 변형과 충돌하는 회귀가 발생한다.

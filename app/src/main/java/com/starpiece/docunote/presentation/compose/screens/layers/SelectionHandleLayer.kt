@@ -61,14 +61,15 @@ fun SelectionHandleLayer(
             .fillMaxSize()
             .testTag(SelectionHandleLayerTestTags.HANDLE_CANVAS)
     ) {
-        val sizePx = SelectionHandleMetrics.HANDLE_SIZE_DP.dp.toPx() / scaleProvider()
-        val centers = computeSelectionHandleCenters(fragments, pageViewports, positionCalculator, sizePx)
-        centers?.start?.let {
-            drawSelectionHandle(this, selectionHandleDrawSpec(it, SelectionEdge.Start, sizePx), handleColor)
-        }
-        centers?.end?.let {
-            drawSelectionHandle(this, selectionHandleDrawSpec(it, SelectionEdge.End, sizePx), handleColor)
-        }
+        val specs = selectionHandleDrawSpecs(
+            fragments = fragments,
+            pageViewports = pageViewports,
+            positionCalculator = positionCalculator,
+            handleSizePx = SelectionHandleMetrics.HANDLE_SIZE_DP.dp.toPx(),
+            scale = scaleProvider()
+        )
+        specs.start?.let { drawSelectionHandle(this, it, handleColor) }
+        specs.end?.let { drawSelectionHandle(this, it, handleColor) }
     }
 }
 
@@ -109,6 +110,42 @@ internal fun computeSelectionHandleCenters(
     return SelectionHandleCenters(
         start = centerFor(anchors.start, SelectionEdge.Start),
         end = centerFor(anchors.end, SelectionEdge.End)
+    )
+}
+
+/**
+ * [computeSelectionHandleCenters] 의 중심 산출 결과를 [selectionHandleDrawSpec] 으로 draw
+ * 사양까지 완성한 [SelectionHandleLayer] draw 데이터 — 시작·끝 각각(culling 시 `null`).
+ */
+internal data class SelectionHandleDrawSpecs(val start: HandleDrawSpec?, val end: HandleDrawSpec?)
+
+/**
+ * 시작·끝 핸들의 draw 사양(원 + 모서리 사각형) — [SelectionHandleLayer] 의 `Canvas` 블록이
+ * 그 결과만 그리도록, 배율 역보정부터 draw 사양 합성까지 이 함수 하나로 수렴한다.
+ *
+ * [handleSizePx] 는 화면 배율(zoom)과 무관한 시각 크기(dp→pixel 환산값)이고, 핸들이 놓이는
+ * content space 는 화면 배율만큼 확대돼 있으므로 실제로 그릴 크기는 [handleSizePx] 를
+ * [scale] 로 나눈 값이다 — 이 나눗셈이 빠지면 화면 배율에 따라 핸들이 커지거나 작아진다.
+ *
+ * @param handleSizePx 핸들 원의 시각 지름 — 배율 보정 전(pixel, dp→px 환산값).
+ * @param scale 현재 화면 배율(zoom).
+ * @return 시작·끝 각각의 draw 사양(culling 또는 anchor 부재 시 `null`).
+ *
+ * @see computeSelectionHandleCenters
+ * @see selectionHandleDrawSpec
+ */
+internal fun selectionHandleDrawSpecs(
+    fragments: List<SelectionFragment>,
+    pageViewports: List<PageViewport>,
+    positionCalculator: PositionCalculator,
+    handleSizePx: Float,
+    scale: Float
+): SelectionHandleDrawSpecs {
+    val sizePx = handleSizePx / scale
+    val centers = computeSelectionHandleCenters(fragments, pageViewports, positionCalculator, sizePx)
+    return SelectionHandleDrawSpecs(
+        start = centers?.start?.let { selectionHandleDrawSpec(it, SelectionEdge.Start, sizePx) },
+        end = centers?.end?.let { selectionHandleDrawSpec(it, SelectionEdge.End, sizePx) }
     )
 }
 

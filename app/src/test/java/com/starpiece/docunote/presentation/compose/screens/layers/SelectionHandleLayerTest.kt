@@ -70,6 +70,54 @@ class SelectionHandleLayerTest : BaseTest() {
     }
 
     /**
+     * [selectionHandleDrawSpecs] 의 배율 역보정(`handleSizePx / scale`) 자체를 재는 leg —
+     * 위 테스트와 같은 fixture(rect `(10,20,50,30)` · pageTop=100)에 `handleSizePx=25`·
+     * `scale=2` 를 주면 실제 그릴 크기는 `25 / 2 = 12.5`(반지름 6.25)로 위 leg 와 같은 중심
+     * 값에 수렴한다 — 이 나눗셈이 빠지면(`handleSizePx` 그대로 25 사용) 반지름이 12.5 가 되어
+     * 이 값들과 어긋난다.
+     */
+    @Test
+    fun `selectionHandleDrawSpecs divides handleSizePx by scale before computing draw specs`() {
+        val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
+        val pageId = document.pages[0].id
+        val fragment = SelectionFragment(pageId = pageId, rects = listOf(RectEMU(10L, 20L, 50L, 30L)))
+        val pageViewport = PageViewport(page = document.pages[0], pageTopContentPx = 100f)
+
+        val scaled = selectionHandleDrawSpecs(
+            fragments = listOf(fragment),
+            pageViewports = listOf(pageViewport),
+            positionCalculator = identityPositionCalculator,
+            handleSizePx = 25f,
+            scale = 2f
+        )
+        val scaledStart = requireNotNull(scaled.start)
+        val scaledEnd = requireNotNull(scaled.end)
+        assertThat(scaledStart.radiusPx).isWithin(0.001f).of(6.25f)
+        assertThat(scaledStart.circleCenter.x).isWithin(0.001f).of(3.75f)
+        assertThat(scaledStart.circleCenter.y).isWithin(0.001f).of(136.25f)
+        assertThat(scaledEnd.radiusPx).isWithin(0.001f).of(6.25f)
+        assertThat(scaledEnd.circleCenter.x).isWithin(0.001f).of(56.25f)
+        assertThat(scaledEnd.circleCenter.y).isWithin(0.001f).of(136.25f)
+
+        // 대조 leg — scale=1 이면 나눗셈이 no-op 이라 반지름이 handleSizePx 그대로(12.5)다.
+        val unscaled = selectionHandleDrawSpecs(
+            fragments = listOf(fragment),
+            pageViewports = listOf(pageViewport),
+            positionCalculator = identityPositionCalculator,
+            handleSizePx = 25f,
+            scale = 1f
+        )
+        val unscaledStart = requireNotNull(unscaled.start)
+        val unscaledEnd = requireNotNull(unscaled.end)
+        assertThat(unscaledStart.radiusPx).isWithin(0.001f).of(12.5f)
+        assertThat(unscaledStart.circleCenter.x).isWithin(0.001f).of(-2.5f)
+        assertThat(unscaledStart.circleCenter.y).isWithin(0.001f).of(142.5f)
+        assertThat(unscaledEnd.radiusPx).isWithin(0.001f).of(12.5f)
+        assertThat(unscaledEnd.circleCenter.x).isWithin(0.001f).of(62.5f)
+        assertThat(unscaledEnd.circleCenter.y).isWithin(0.001f).of(142.5f)
+    }
+
+    /**
      * culling leg — 두 page 에 걸친 fragment 2개 중 마지막 page(`pB`)의 [PageViewport] 가
      * 없으면 끝 핸들 중심만 `null`(미표시). EMU anchor 는 `pB` 의 rect 우하단이며, 화면 px 로
      * 이미 변환된 목록의 "마지막 rect" 로 대체되지 않는다(culling 오지목 방지).

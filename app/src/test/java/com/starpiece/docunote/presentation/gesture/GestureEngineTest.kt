@@ -355,7 +355,7 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `SingleTouch + Timeout on TextWithElementSelected deselects then signals TextLongPress in order and enters SelectionDragging (D18)`() {
+    fun `SingleTouch + Timeout on TextWithElementSelected deselects then signals TextLongPress in order and enters SelectionDragging (ADR-0081)`() {
         val st = GestureState.SingleTouch(p10, PointerKind.Touch, 1L)
         val t = engine.process(st, timeout(p10), ctx(hitTarget = HitTarget.TextWithElementSelected))
 

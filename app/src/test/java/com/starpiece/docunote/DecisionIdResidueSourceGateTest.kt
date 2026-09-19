@@ -149,6 +149,9 @@ class DecisionIdResidueSourceGateTest {
             "src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt",
             "src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt",
             "src/main/java/com/starpiece/docunote/domain/layout/model/CursorAffinity.kt",
+            "src/main/java/com/starpiece/docunote/domain/editor/SelectionEdge.kt",
+            "src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt",
+            "src/main/java/com/starpiece/docunote/domain/editor/TextSelectionUnit.kt",
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerSection.kt",
             "src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt",
             "src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt",
@@ -167,12 +170,15 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/DecisionIdResidueSourceGateTest.kt",
             "src/test/java/com/starpiece/docunote/application/viewmodel/EditorViewModelPendingFormatContinuationTest.kt",
             "src/test/java/com/starpiece/docunote/application/viewmodel/EditorViewModelSelectionPendingFormatTest.kt",
+            "src/test/java/com/starpiece/docunote/domain/editor/EditorEngineImplAlignSelectionFocusTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/EditorEngineImplDeleteSelectionTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/EditorEngineImplParagraphMergeNormalizationTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/EditorEngineImplRunBoundaryLandingTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/EditorEngineImplSelectPageTextTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/EditorEngineImplSelectionReplacementTest.kt",
+            "src/test/java/com/starpiece/docunote/domain/editor/EditorEngineImplSelectTextUnitAtTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/PageTextSelectionTest.kt",
+            "src/test/java/com/starpiece/docunote/domain/editor/TextBoundaryResolverTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/SelectionFormatTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/integration/EditorEngineImplRealLayoutEngineInsertTextAffinityTest.kt",
             "src/test/java/com/starpiece/docunote/domain/editor/integration/EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest.kt",
@@ -199,6 +205,7 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/layers/TapOutsidePageRectRealResolverTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/input/InputModeHygieneResidueGateTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionEdgeScrollGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenShapeSelectionMirrorEffectGuardTest.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
