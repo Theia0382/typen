@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.core.view.ViewCompat
@@ -21,6 +22,7 @@ import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -37,16 +39,18 @@ import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
+import com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayerTestTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.core.context.GlobalContext
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * DOCUNOTE-252 커서 추종 스크롤 — 실 [EditorScreenHost] 조립 위(`PageNavigationGuardHarness
- * .hostEditor`) guard-first 가드(L1~L18, L8b). 추종 결선이 완료된 현재, 이 가드들은 GREEN 이며
+ * .hostEditor`) guard-first 가드(L1~L18, L8b, G36·G42·G44). 추종 결선이 완료된 현재, 이 가드들은 GREEN 이며
  * 실패는 프로덕션 추종 동작의 회귀를 뜻한다.
  *
  * # 화면 엔진 재질의 (R11 규정)
@@ -104,10 +108,18 @@ class CaretFollowScrollGuardTest : BaseTest() {
      * 오라클 정합성을 해치지 않는다. (b) lineHeight 는 [expectFirstLine] 값과 무관하게 항상
      * 산출해 실패 메시지에 남긴다.
      */
-    private fun resolveCaretPosition(editorViewModel: EditorViewModel, expectFirstLine: Boolean = true): CaretPosition {
+    /**
+     * [PageNavigationGuardHarness.hostEditor] 가 기동한 editor scope 의 실 [LayoutEngine] —
+     * [resolveCaretPosition] 과 G42 의 핸들 좌표 유도가 같은 인스턴스를 재질의한다.
+     */
+    private fun scopedLayoutEngine(): LayoutEngine {
         val scope = GlobalContext.get().getScopeOrNull("editor-${PageNavigationGuardHarness.ITEM_ID}")
             ?: error("전제 — editor scope(editor-${PageNavigationGuardHarness.ITEM_ID}) 를 찾지 못했다")
-        val layoutEngine = scope.get<EditorDependencies>().layoutEngine
+        return scope.get<EditorDependencies>().layoutEngine
+    }
+
+    private fun resolveCaretPosition(editorViewModel: EditorViewModel, expectFirstLine: Boolean = true): CaretPosition {
+        val layoutEngine = scopedLayoutEngine()
         val document = editorViewModel.document.value
         val cursor = editorViewModel.cursor.value
         val caret = layoutEngine.resolveCaretPosition(document, cursor.paragraphId, cursor.charOffset, cursor.affinity)
@@ -1344,6 +1356,196 @@ class CaretFollowScrollGuardTest : BaseTest() {
         PageNavigationGuardHarness.assertSessionInactive(composeTestRule, "우 회색 tap 은 세션을 비활성화해야 한다")
     }
 
+    // ============================================================
+    // G42 — 선택 드래그 영-길이 통과 프레임의 추종 억제(규칙 8)
+    // ============================================================
+
+    /**
+     * G42 — 핸들을 잡아 끄는 동안 focus 가 anchor 를 지나는 **영-길이 통과 프레임**(핸들 교차
+     * 허용 — editor Spec §24.9, ADR-0114)에서는 선택이 collapsed 라 규칙 7 이 열리는데, 그
+     * 프레임의 시각 목표는 드래그 자체이지 caret 추종이 아니므로 규칙 8(`selectionDragActive`,
+     * renderer Spec §20.4 ⑧)이 추종을 억제한다. 억제가 없으면 caret 이 하단 4% inset 안에 있는
+     * 통과 프레임마다 화면이 한 번 점프한다(1줄 점프).
+     *
+     * # 조립 — 가장자리 자동 스크롤과 갈라 세운다(edge 미작동 전제)
+     *
+     * 실 [PageNavigationGuardHarness.buildOverflowingDocument] 위에서 rect 하단이 뷰포트 하단
+     * 4% inset 안에 놓이는 단락 k 전체를 선택하고 end 핸들을 잡는다 — 핸들 원 중심은 하단
+     * 48px 밴드 안이므로 armed-by-exit(renderer Spec §22, ADR-0117)에 따라 **포인터가 up 까지
+     * 밴드 안에만 머무는 한 자동 스크롤은 무장되지 않는다**. 그래서 이 leg 의 rootY 불변은
+     * 규칙 8 하나만 잰다(armed 상태의 같은 교차는 `TextSelectionEdgeScrollGuardTest` 의 이동
+     * 오라클 소관). 전제로 `edgeScroll` 로그 0 을 직접 단언한다.
+     *
+     * # 좌표 유도(오라클이 아니다)
+     *
+     * 단락 k 는 실 LayoutEngine 재질의로 고른다 — top-pinned 초기 배치(rootY == viewport.top)
+     * 에서 content y == viewport-local y 이므로, 단락 끝 caret rect 하단(content px)이
+     * `[vh − 0.04·vh, vh − 12.5)` 에 드는 마지막 단락이다(상한 12.5 = 핸들 원 반지름 — 원
+     * 중심이 뷰포트 안에 있어야 down 이 입력 레이어에 닿는다). end 핸들 원 중심 =
+     * 마지막 selection rect 의 우하단 + (12.5, 12.5)(size 25px · density 1, `E2E-H1` 과 동형).
+     * grab 오프셋은 down 위치 기준(`TextSelectionGestureSession.downPx`)이라 원 중심을 down
+     * 하면 `target = pointer − (12.5, 12.5 + 줄높이/2)` = focusRef 기준이 된다.
+     *
+     * 첫 이동(+40px, 수평)은 슬롭 초과로 grab 을 성립시키되 target x 가 텍스트 폭을 넘어
+     * 문단 끝 clamp 라 selection 이 불변이다. 둘째 이동은 포인터 x 를 `pageLeft + 12.5` 에
+     * 두어 target x = 0(문단 시작, `E2E-H2` 가 x=0 → charOffset 0 을 실측)으로 focus 를
+     * anchor 위에 올린다 — 이것이 영-길이 통과 프레임이다. 두 이동 모두 y 를 바꾸지 않아
+     * 포인터는 밴드 안에 머문다.
+     *
+     * # 오라클 쌍
+     *
+     * - 억제 반: 통과 프레임 뒤(up 전) rootY 가 top-pinned 그대로다. 규칙 8 부재 시 기대값은
+     *   L17 과 같은 산식 `viewport.top − (pageTop + rect.bottom − vh + 0.04·vh)` 로 함께
+     *   기록한다(판별력 전제 — 그 offsetY 가 1 보다 커야 한다).
+     * - 대조 반: release 뒤 같은 줄에서 커서만 한 글자 옮기면(collapsed 유지, 드래그 종료)
+     *   추종이 그 산식대로 발화한다 — 억제가 드래그 진행 프레임 한정임을 같은 caret 줄에서
+     *   보인다.
+     */
+    @Test
+    fun `G42 selection drag zero-length pass frame in the bottom inset does not follow`() {
+        val document = PageNavigationGuardHarness.buildOverflowingDocument()
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        // IME 세션 프렐류드(editor Spec §18.8) — 드래그 프레임은 세션 비활성이면 abort 한다.
+        //   프렐류드 tap 이 뒤따르는 핸들 down 과 tap 사슬로 묶이지 않도록 창을 흘려보낸다.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+
+        val loaded = editorViewModel.document.value
+        val page0 = loaded.pages[0] as PermanentPage
+        assertWithMessage(
+            "전제 — buildOverflowingDocument 가 오버플로 자식을 만들지 못했다(자식 수=" +
+                "${page0.ephemeralPageIds.size})"
+        ).that(page0.ephemeralPageIds).isNotEmpty()
+
+        val rootYTopPinned = contentAnchorRootY()
+        assertWithMessage("전제 — 초기 배치가 top-pinned 이 아니다(rootY=$rootYTopPinned)")
+            .that(rootYTopPinned.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        // ── 단락 k 선택: 끝 caret rect 하단이 [vh − pR, vh − 반지름) 에 드는 마지막 단락.
+        val layoutEngine = scopedLayoutEngine()
+        val vh = viewportRect.height
+        val pR = 0.04f * vh
+        data class Candidate(val paragraphIndex: Int, val caret: CaretPosition, val bottomContentPx: Float)
+        val candidates = page0.flow.paragraphs.mapIndexedNotNull { index, paragraph ->
+            val end = Cursor(paragraph.id, paragraph.textLength())
+            val caret = layoutEngine.resolveCaretPosition(loaded, end.paragraphId, end.charOffset, end.affinity)
+                ?: return@mapIndexedNotNull null
+            Candidate(index, caret, pageTopPx(loaded, caret.pageId) + px(caret.rect.bottom))
+        }
+        val chosen = candidates.lastOrNull {
+            it.bottomContentPx >= vh - pR && it.bottomContentPx + HANDLE_RADIUS_PX < vh - 1f
+        }
+        assertWithMessage(
+            "전제 — 끝 rect 하단이 하단 4% inset [${vh - pR}, ${vh - HANDLE_RADIUS_PX - 1f}) 에 드는 단락이" +
+                " 없다(하단 근처 후보=${candidates.filter { it.bottomContentPx > vh - 100f && it.bottomContentPx < vh + 40f }
+                    .map { "#${it.paragraphIndex}:${it.bottomContentPx}" }})"
+        ).that(chosen).isNotNull()
+        chosen!!
+        val paragraph = page0.flow.paragraphs[chosen.paragraphIndex]
+        val length = paragraph.textLength()
+        val anchorCursor = Cursor(paragraph.id, 0)
+        val focusCursor = Cursor(paragraph.id, length)
+
+        editorViewModel.setDocument(loaded, focusCursor, Selection(anchor = anchorCursor, focus = focusCursor))
+        composeTestRule.waitForIdle()
+        assertWithMessage("전제 — 비-collapsed 선택이 핸들 레이어를 세워야 한다")
+            .that(
+                composeTestRule.onAllNodesWithTag(SelectionHandleLayerTestTags.HANDLE_CANVAS)
+                    .fetchSemanticsNodes()
+            ).isNotEmpty()
+        assertWithMessage("전제 — 선택 주입이 top-pinned 을 흔들면 안 된다(규칙 7)")
+            .that(contentAnchorRootY().toDouble()).isWithin(1.0).of(rootYTopPinned.toDouble())
+
+        // ── end 핸들 원 중심(root px) — 실 selection bounds 의 마지막 rect 우하단 + 반지름.
+        val fragments = layoutEngine.resolveSelectionBounds(loaded, paragraph.id, 0, paragraph.id, length)
+        assertWithMessage("전제 — 단락 k 전체 선택의 fragment 가 정확히 1개(한 페이지)여야 한다(실측=$fragments)")
+            .that(fragments).hasSize(1)
+        val lastRect = fragments.single().rects.last()
+        val pageLeftX = contentAnchorRootX()
+        val endHandleCenter = Offset(
+            x = pageLeftX + px(lastRect.right) + HANDLE_RADIUS_PX,
+            y = rootYTopPinned + pageTopPx(loaded, fragments.single().pageId) + px(lastRect.bottom) + HANDLE_RADIUS_PX
+        )
+        assertWithMessage(
+            "전제(edge 미작동) — 핸들 원 중심이 하단 ${EDGE_BAND_PX}px 밴드 안이어야 armed-by-exit 이 무장을 막는다" +
+                "(center.y=${endHandleCenter.y}, 밴드 상단=${viewportRect.bottom - EDGE_BAND_PX})"
+        ).that(endHandleCenter.y).isAtLeast(viewportRect.bottom - EDGE_BAND_PX)
+        assertWithMessage("전제 — 핸들 원 중심이 뷰포트 안이어야 down 이 입력 레이어에 닿는다")
+            .that(endHandleCenter.y).isLessThan(viewportRect.bottom)
+
+        val expectedOffsetYIfFollowed = pageTopPx(loaded, chosen.caret.pageId) + px(chosen.caret.rect.bottom) - vh + pR
+        assertWithMessage(
+            "전제(판별력) — 규칙 8 부재 시 추종 offsetY($expectedOffsetYIfFollowed) 가 1 이하면 rootY 불변이 자명해진다"
+        ).that(expectedOffsetYIfFollowed).isGreaterThan(1f)
+
+        // ── 프레임 1: 슬롭 초과 수평 이동 → grab 성립, target 은 문단 끝 clamp(선택 불변).
+        val mainRoot = PageNavigationGuardHarness.mainContentRootNode(composeTestRule)
+        mainRoot.performTouchInput {
+            down(endHandleCenter)
+            moveBy(Offset(SLOP_EXCEED_PX, 0f))
+        }
+        composeTestRule.waitForIdle()
+        val grabLogs = ShadowLog.getLogsForTag("EditorInputLayer")
+            .count { it.msg.startsWith("selLifecycle trigger=handleDrag phase=grab") }
+        assertWithMessage("전제 — end 핸들 grab 이 정확히 1회 성립해야 한다").that(grabLogs).isEqualTo(1)
+        assertWithMessage("전제 — 문단 끝 clamp 라 프레임 1 뒤에도 선택 범위가 불변이어야 한다")
+            .that(editorViewModel.selection.value)
+            .isEqualTo(Selection(anchor = anchorCursor, focus = focusCursor))
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
+
+        // ── 프레임 2: 포인터 x → pageLeft + 반지름 ⇒ target x = 0 ⇒ focus == anchor(영-길이 통과 프레임).
+        mainRoot.performTouchInput {
+            moveTo(Offset(pageLeftX + HANDLE_RADIUS_PX, endHandleCenter.y))
+        }
+        composeTestRule.waitForIdle()
+        val passSelection = editorViewModel.selection.value
+        assertWithMessage("전제 — 통과 프레임에서 focus 가 anchor(문단 시작) 위에 올라 collapsed 여야 한다(실측=$passSelection)")
+            .that(passSelection.isCollapsed).isTrue()
+        assertWithMessage("전제 — 통과 프레임의 커서는 단락 k 시작이어야 한다")
+            .that(editorViewModel.cursor.value.samePositionAs(anchorCursor)).isTrue()
+        assertWithMessage("전제 — 통과 프레임에서도 드래그가 계속돼야 한다(abort 없음)")
+            .that(
+                ShadowLog.getLogsForTag("EditorInputLayer")
+                    .count { it.msg.startsWith("selLifecycle trigger=handleDrag phase=abort") }
+            ).isEqualTo(0)
+        assertWithMessage("전제(edge 미작동) — 포인터가 밴드 밖으로 나간 적이 없으므로 edgeScroll 스텝이 0 이어야 한다")
+            .that(ShadowLog.getLogsForTag("EditorInputLayer").count { it.msg.startsWith("edgeScroll ") })
+            .isEqualTo(0)
+
+        val rootYAtPass = contentAnchorRootY()
+        assertWithMessage(
+            "G42 억제 반 — 선택 드래그의 영-길이 통과 프레임에서 추종이 발화했다(규칙 8 부재). rootY 기대=" +
+                "$rootYTopPinned, 실측=$rootYAtPass, 미억제 시 기대=${viewportRect.top - expectedOffsetYIfFollowed}"
+        ).that(rootYAtPass.toDouble()).isWithin(1.0).of(rootYTopPinned.toDouble())
+
+        mainRoot.performTouchInput { up() }
+        composeTestRule.waitForIdle()
+        assertWithMessage("release 자체는 caretFollowKey 를 바꾸지 않으므로 rootY 가 그대로여야 한다")
+            .that(contentAnchorRootY().toDouble()).isWithin(1.0).of(rootYTopPinned.toDouble())
+
+        // ── 대조 반: 드래그가 끝난 뒤 같은 줄에서 커서만 한 글자 옮기면(collapsed) 추종한다.
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+        )
+        composeTestRule.waitForIdle()
+        assertWithMessage("대조 반 전제 — 커서 이동 뒤에도 collapsed 여야 규칙 7 이 열린다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        val caretAfterMove = resolveCaretPosition(editorViewModel, expectFirstLine = false)
+        assertWithMessage("대조 반 전제 — 같은 줄이어야 억제 반과 산식이 같다")
+            .that(caretAfterMove.rect.bottom).isEqualTo(chosen.caret.rect.bottom)
+        val expectedRootYAfterRelease = viewportRect.top - expectedOffsetYIfFollowed
+        val rootYAfterRelease = contentAnchorRootY()
+        assertWithMessage(
+            "G42 대조 반 — 드래그 종료 뒤 같은 줄의 collapsed caret 은 추종해야 한다(기대 rootY=" +
+                "$expectedRootYAfterRelease, 실측=$rootYAfterRelease)"
+        ).that(rootYAfterRelease.toDouble()).isWithin(1.0).of(expectedRootYAfterRelease.toDouble())
+    }
+
     private companion object {
         /** L16 실 long-press 가상시간 경과분 — 242 의 종단 가드와 동형 산식. */
         private val longPressTimeoutMillis: Long =
@@ -1356,6 +1558,22 @@ class CaretFollowScrollGuardTest : BaseTest() {
          * 리터럴 `40`(ms)을 그대로 쓴다(재유도 아님 — 그 함수 자체가 `return 40L` 상수).
          */
         private const val doubleTapMinTimeMillis: Long = 40L
+
+        /**
+         * G42 프렐류드 경과분 — 활성화 tap 이 뒤따르는 핸들 grab down 과 같은 다중-tap 사슬로
+         * 묶이지 않도록 double-tap 판정 창을 흘려보낸다(`TextContextMenuEndToEndGuardTest` 동형).
+         */
+        private val doubleTapTimeoutMillis: Long =
+            android.view.ViewConfiguration.getDoubleTapTimeout().toLong()
+
+        /** G42 — 선택 핸들 시각 크기 25dp(density 1)의 반지름. 원 중심 = anchor + (반지름, 반지름). */
+        private const val HANDLE_RADIUS_PX: Float = 12.5f
+
+        /** G42 — 가장자리 자동 스크롤 밴드 폭 48dp(density 1). */
+        private const val EDGE_BAND_PX: Float = 48f
+
+        /** G42 — 슬롭 초과를 보장하는 첫 이동량(하네스 touchSlop 보다 넉넉히 크다). */
+        private const val SLOP_EXCEED_PX: Float = 40f
 
         /**
          * fitScale=1 유지 상한(실측 viewportH 1216 · MARGIN_FACTOR 0.92 · PAGE_HEIGHT_PX 900
