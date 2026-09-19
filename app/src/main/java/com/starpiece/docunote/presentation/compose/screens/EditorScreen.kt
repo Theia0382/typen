@@ -1052,6 +1052,34 @@ fun EditorScreen(
     }
 
     // ============================================================================
+    // 비-collapsed 텍스트 selection 성립 시 element 선택 대칭 해제(불변식 벨트, ADR-0115) —
+    //   바로 위 effect(element 선택 전이 시 텍스트 selection·메뉴 소거)의 반대 방향 거울이다.
+    //   `elementControllers.deselectAll()` 은 editor dispatch 를 내지 않으므로 왕복 루프가
+    //   없다: 이 effect 는 `selection.isCollapsed` 변화에만 반응하고, 위 effect 는
+    //   `selectedShapeId`/`selectedImageId` 변화에만 반응한다 — 서로 다른 key 를 관찰하는 두
+    //   effect 가 상대의 write 를 되먹임하지 않는다.
+    //
+    //   비활성 세션 아래에서는 도달 경로가 사실상 없다 — 비활성 IME 세션은 Shift+방향키·
+    //   Ctrl+A 를 삼키고(resolveInactiveSessionKeyDisposition), element 선택 중 본문
+    //   long-press 는 ElementDeselect 로 element 선택을 먼저 끄고서야 텍스트 선택이 선다.
+    //   그래도 세션이 활성인 동안 element 를 다시 선택할 수 있는 한(예: element 선택 중 활성
+    //   세션에서의 키보드 선택 확장 경로) 이 effect 가 불변식을 지킨다 — 벨트 자체는 단위
+    //   테스트로만 검증한다.
+    // ============================================================================
+    LaunchedEffect(selection.isCollapsed) {
+        if (!selection.isCollapsed) {
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "EditorScreen",
+                    "selLifecycle trigger=textSelect inputMode=${inputMode.displayName()} " +
+                        "collapsedBefore=false"
+                )
+            }
+            elementControllers.deselectAll()
+        }
+    }
+
+    // ============================================================================
     // P60 element 메뉴 신호 성립 시 텍스트 selection·메뉴 소거.
     //
     // P17-① 은 `selectedShapeId`/`selectedImageId` 를 key 로 하므로, element 가 **이미** 선택된

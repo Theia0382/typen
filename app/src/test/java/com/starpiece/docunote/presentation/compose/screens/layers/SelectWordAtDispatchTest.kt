@@ -6,6 +6,8 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
@@ -14,11 +16,14 @@ import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.junit.Test
 
 /**
- * [dispatchSelectWordAtContentPixel] 단위 검증 (T-P7) — `EditorInputLayer` pointer pump 전체를
- * 호스팅하지 않고, resolver 를 stub 해 이 함수 하나만 관측한다.
+ * [dispatchSelectTextAtContentPixel] 단위 검증(T-P7·G31, `unit = Word` 개명 호출) —
+ * `EditorInputLayer` pointer pump 전체를 호스팅하지 않고, resolver 를 stub 해 이 함수 하나만
+ * 관측한다.
  *
  * `onTapDispatched` 미호출 단언은 이 함수가 그 파라미터 자체를 갖지 않으므로 여기 두지 않는다
  * (그 단언이 항상 참이 되는 vacuous 오라클을 피한다) — P10 검증은
@@ -34,11 +39,14 @@ class SelectWordAtDispatchTest : BaseTest() {
     private val document: Document = PageNavigationGuardHarness.buildStaticDocument(1)
     private val pageId = document.pages.first().id
 
+    /** G31 — hit 성립 시 반환값이 `lastOutcome.value`(mock: WordSelected)다. */
     @Test
-    fun `hit resolved dispatches SelectWordAt with literal pageId and point then calls onDispatched`() {
+    fun `hit resolved dispatches SelectWordAt with literal pageId and point then returns lastOutcome`() {
         val expectedPoint = PointEMU(123_000L, 456_000L)
         val resolver = mockk<InputCoordinateResolver>()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.lastOutcome } returns
+            MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordSelected).asStateFlow()
         every {
             resolver.contentPixelToPageLocalEMU(
                 document = document,
@@ -65,7 +73,7 @@ class SelectWordAtDispatchTest : BaseTest() {
 
         var onDispatchedCalls = 0
 
-        dispatchSelectWordAtContentPixel(
+        val outcome = dispatchSelectTextAtContentPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -76,6 +84,7 @@ class SelectWordAtDispatchTest : BaseTest() {
             contentX = 40f,
             contentY = 50f,
             pointerType = PointerType.Touch,
+            unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }
         )
 
@@ -85,10 +94,12 @@ class SelectWordAtDispatchTest : BaseTest() {
             )
         }
         assertThat(onDispatchedCalls).isEqualTo(1)
+        assertThat(outcome).isEqualTo(ExecutionOutcome.WordSelected)
     }
 
+    /** G31 — hit null(미발생) 이면 반환값이 null 이고 dispatch 0. */
     @Test
-    fun `hit miss dispatches nothing and does not call onDispatched`() {
+    fun `hit miss dispatches nothing and returns null`() {
         val resolver = mockk<InputCoordinateResolver>()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
@@ -105,7 +116,7 @@ class SelectWordAtDispatchTest : BaseTest() {
 
         var onDispatchedCalls = 0
 
-        dispatchSelectWordAtContentPixel(
+        val outcome = dispatchSelectTextAtContentPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -116,15 +127,18 @@ class SelectWordAtDispatchTest : BaseTest() {
             contentX = 999f,
             contentY = 999f,
             pointerType = PointerType.Touch,
+            unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }
         )
 
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
         assertThat(onDispatchedCalls).isEqualTo(0)
+        assertThat(outcome).isNull()
     }
 
+    /** G31 — 254 페이지 사각형 밖(hit 성립·owner-local X 밖) 이면 반환값이 null 이고 dispatch 0. */
     @Test
-    fun `hit resolved but owner-local X outside page rect dispatches nothing and does not call onDispatched`() {
+    fun `hit resolved but owner-local X outside page rect dispatches nothing and returns null`() {
         val resolver = mockk<InputCoordinateResolver>()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every {
@@ -153,7 +167,7 @@ class SelectWordAtDispatchTest : BaseTest() {
 
         var onDispatchedCalls = 0
 
-        dispatchSelectWordAtContentPixel(
+        val outcome = dispatchSelectTextAtContentPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -164,10 +178,12 @@ class SelectWordAtDispatchTest : BaseTest() {
             contentX = -10f,
             contentY = 100f,
             pointerType = PointerType.Touch,
+            unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }
         )
 
         verify(exactly = 0) { editorViewModel.dispatch(any()) }
         assertThat(onDispatchedCalls).isEqualTo(0)
+        assertThat(outcome).isNull()
     }
 }

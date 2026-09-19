@@ -30,6 +30,8 @@ import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -38,6 +40,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredPoint
+import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
@@ -152,11 +156,17 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         val expectedPageId = document.pages.first().id
 
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        // 글리프 폭 퇴화(Robolectric 실 측정) 등으로 실제로는 WordAbsentCaretPlaced 귀결이 흔하다
+        // — 여기서는 그 인접 안전 leg(arm 미진입, G24 ⓐ)를 명시 고정한다. WordSelected leg 는
+        // 별도 테스트(G24)가 담당한다.
+        every { editorViewModel.lastOutcome } returns
+            MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordAbsentCaretPlaced).asStateFlow()
         val events = mutableListOf<String>()
         every { editorViewModel.dispatch(any()) } answers {
             events.add("dispatch")
         }
         var onTapDispatchedCalls = 0
+        var dragActiveCalls = 0
 
         hostAndLongPress(
             document = document,
@@ -164,6 +174,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
             onTapDispatched = { onTapDispatchedCalls++ },
             onTextSelectionDispatching = { events.add("dispatching") },
             onTextSelectionDispatched = { events.add("dispatched") },
+            onSelectionDragActiveChanged = { dragActiveCalls++ },
             downX = insideX,
             downY = insideY
         )
@@ -183,7 +194,76 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         }
         assertThat(onTapDispatchedCalls).isEqualTo(0)
         assertThat(events).containsExactly("dispatching", "dispatch", "dispatched").inOrder()
+        // G24 ⓐ — WordAbsentCaretPlaced 는 arm 에 진입하지 않으므로 드래그 신호가 0 회다.
+        assertThat(dragActiveCalls).isEqualTo(0)
     }
+
+    /**
+     * G24 — `lastOutcome = WordSelected` leg. long-press 로 단어가 실제로 선택되면 손을 떼지
+     * 않고 이어지는 드래그 arm 에 진입해(`beginSelectionDrag`), 이어지는 move 가
+     * `ExtendSelection` 을 1회 dispatch 한다(target = movePx − grabOffset, grabOffset = downPx
+     * − screenPx(단어 끝 focusRef)). `up()` 은 arm 이 남아 있어 이 leg 에 필수다.
+     */
+    @Test
+    fun `long-press with WordSelected outcome enters drag arm and dispatches ExtendSelection on move (G24)`() {
+        val document = a5PageDoc()
+        val expectedPageId = document.pages.first().id
+
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.lastOutcome } returns
+            MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordSelected).asStateFlow()
+        // 이 하네스는 dispatch 를 실제로 selection 에 반영하지 않으므로 이 flow 값은 프레임
+        // 내내 불변이다 — 외부 소거의 값 비교는 값이 바뀔 때만 트리거되므로 collapsed 여부와
+        // 무관하게 이 leg 에서는 트리거되지 않는다.
+        val selectionFlow = MutableStateFlow(Selection.collapsed(stableCursor()))
+        every { editorViewModel.selection } returns selectionFlow.asStateFlow()
+        val dragActiveEvents = mutableListOf<Boolean>()
+
+        // endFocusRef 를 화면 px (200, 300) 에 두는 page-local EMU(dpi 72 · IDENTITY ·
+        // margins 0 · page top 0 → EMU = px * 12700). grabOffset = down(300,300) −
+        // focusRef(200,300) = (100, 0).
+        val endFocusRefEmu = PointEMU(200L * 12_700L, 300L * 12_700L)
+        val anchors = SelectionHandleAnchors(
+            start = PageAnchoredPoint(expectedPageId, endFocusRefEmu),
+            end = PageAnchoredPoint(expectedPageId, endFocusRefEmu),
+            startFocusRef = PageAnchoredPoint(expectedPageId, endFocusRefEmu),
+            endFocusRef = PageAnchoredPoint(expectedPageId, endFocusRefEmu)
+        )
+
+        hostAndLongPress(
+            document = document,
+            editorViewModel = editorViewModel,
+            onTapDispatched = {},
+            onTextSelectionDispatching = {},
+            onTextSelectionDispatched = {},
+            selectionHandleAnchorsProvider = { anchors },
+            onSelectionDragActiveChanged = { dragActiveEvents.add(it) },
+            downX = insideX,
+            downY = insideY,
+            afterTimeout = {
+                moveTo(Offset(insideX + 10f, insideY))
+                up()
+            }
+        )
+
+        // target = move(310,300) − grabOffset(100,0) = (210,300) → EMU (210*12700, 300*12700).
+        val expectedTarget = PointEMU(210L * 12_700L, 300L * 12_700L)
+        verify(exactly = 1) {
+            editorViewModel.dispatch(
+                EditorCommand.ExtendSelection(
+                    com.starpiece.docunote.domain.editor.CursorTarget.Coordinate(expectedPageId, expectedTarget)
+                )
+            )
+        }
+        // 핸들 grab 이 아니라 long-press 유지 드래그 진입이므로 AlignSelectionFocus 는 0 회.
+        verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.AlignSelectionFocus }) }
+        assertThat(dragActiveEvents).containsExactly(true, false).inOrder()
+    }
+
+    private fun stableCursor() = com.starpiece.docunote.domain.editor.Cursor(
+        paragraphId = com.starpiece.docunote.domain.document.model.ParagraphId.generate(),
+        charOffset = 0
+    )
 
     @Test
     fun `long-press outside any page dispatches nothing`() {
@@ -217,6 +297,8 @@ class TextLongPressExecuteGuardTest : BaseTest() {
 
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         every { editorViewModel.document } returns MutableStateFlow(document).asStateFlow()
+        every { editorViewModel.lastOutcome } returns
+            MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordAbsentCaretPlaced).asStateFlow()
         val events = mutableListOf<String>()
         every { editorViewModel.dispatch(any()) } answers { events.add("dispatch") }
         var onTapDispatchedCalls = 0
@@ -319,7 +401,10 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         onTextSelectionDispatched: () -> Unit,
         downX: Float,
         downY: Float,
-        elementControllers: ElementControllerSet? = null
+        elementControllers: ElementControllerSet? = null,
+        selectionHandleAnchorsProvider: () -> SelectionHandleAnchors? = { null },
+        onSelectionDragActiveChanged: (Boolean) -> Unit = {},
+        afterTimeout: (androidx.compose.ui.test.TouchInjectionScope.() -> Unit)? = null
     ) {
         val viewportManager = ViewportManagerImpl()
         val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
@@ -341,6 +426,8 @@ class TextLongPressExecuteGuardTest : BaseTest() {
                     onTapDispatched = onTapDispatched,
                     onTextSelectionDispatching = onTextSelectionDispatching,
                     onTextSelectionDispatched = onTextSelectionDispatched,
+                    selectionHandleAnchorsProvider = selectionHandleAnchorsProvider,
+                    onSelectionDragActiveChanged = onSelectionDragActiveChanged,
                     elementControllers = elementControllers,
                     modifier = Modifier.testTag(tag)
                 )
@@ -352,5 +439,9 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         }
         composeTestRule.mainClock.advanceTimeBy(longPressTimeoutMillis + 200L)
         composeTestRule.waitForIdle()
+        if (afterTimeout != null) {
+            composeTestRule.onNodeWithTag(tag).performTouchInput(afterTimeout)
+            composeTestRule.waitForIdle()
+        }
     }
 }

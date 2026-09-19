@@ -881,6 +881,11 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         }
         composeTestRule.mainClock.advanceTimeBy(longPressTimeoutMillis + 200L)
         composeTestRule.waitForIdle()
+        // up() 위생 — long-press 유지 드래그에서 Timeout 이 WordSelected 귀결이면 손을 떼지 않는 한 드래그
+        // arm 이 남는다(이 하네스는 실 텍스트 측정이라 WordAbsentCaretPlaced 로 귀결되는 편이나,
+        // 관측 집합에 WordSelected 도 열려 있어 arm 잔류를 안전하게 정리한다).
+        composeTestRule.mainContentRootNode().performTouchInput { up() }
+        composeTestRule.waitForIdle()
 
         val lastOutcome = editorViewModel.lastOutcome.value
         assertWithMessage(

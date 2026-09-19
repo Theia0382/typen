@@ -36,9 +36,13 @@ import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import androidx.compose.ui.geometry.Offset
+import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredPoint
+import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.docunote.presentation.gesture.HitTarget
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
@@ -128,6 +132,141 @@ class ResolveHitTest : BaseTest() {
         transformOriginScreenYProvider = { 0f },
         dpi = 160f
     )
+
+    // ========================================
+    // G19 — step1.5 텍스트 선택 핸들 판정
+    // ========================================
+
+    private val startAnchorEmu = PointEMU(1_000L, 2_000L)
+    private val endAnchorEmu = PointEMU(3_000L, 4_000L)
+
+    private fun handleAnchors(
+        start: PointEMU = startAnchorEmu,
+        end: PointEMU = endAnchorEmu
+    ) = SelectionHandleAnchors(
+        start = PageAnchoredPoint(pageId, start),
+        end = PageAnchoredPoint(pageId, end),
+        startFocusRef = PageAnchoredPoint(pageId, start),
+        endFocusRef = PageAnchoredPoint(pageId, end)
+    )
+
+    /** [anchorEmu] 의 정변환 결과를 [screenPx] 로 스텁한다(null 이면 owner page 미발견 모사). */
+    private fun stubHandleScreenPx(anchorEmu: PointEMU, screenPx: Offset?) {
+        every {
+            resolver.pageLocalEmuToScreenPx(
+                document = any(),
+                pageId = pageId,
+                anchor = anchorEmu,
+                dpi = any(),
+                transformStateProvider = any(),
+                transformOriginScreenXProvider = any(),
+                transformOriginScreenYProvider = any()
+            )
+        } returns screenPx
+    }
+
+    private fun resolveWithHandle(
+        downPosition: PointPx,
+        anchorsProvider: () -> SelectionHandleAnchors?,
+        sizePx: Float = 25f,
+        hitRadiusPx: Float = 24f,
+        controllers: ElementControllerSet? = null
+    ): HitTarget = resolveHit(
+        documentProvider = { documentFlow.value },
+        downPosition = downPosition,
+        elementControllers = controllers,
+        inputCoordinateResolver = resolver,
+        transformStateProvider = { TransformState.IDENTITY },
+        transformOriginScreenXProvider = { 0f },
+        transformOriginScreenYProvider = { 0f },
+        dpi = 160f,
+        anchorsProvider = anchorsProvider,
+        selectionHandleSizePx = sizePx,
+        selectionHandleHitRadiusPx = hitRadiusPx
+    )
+
+    @Test
+    fun `resolveHit — 텍스트 핸들 반경 안 down 시 SelectionHandle(End) (G19)`() = runTest {
+        stubResolver(null)
+        // End anchor 화면 px (100,100), size 25 → 원 중심 (112.5,112.5)(half=12.5, End=+half,+half).
+        stubHandleScreenPx(endAnchorEmu, Offset(100f, 100f))
+        stubHandleScreenPx(startAnchorEmu, null)
+
+        val result = resolveWithHandle(
+            downPosition = PointPx(112f, 112f),
+            anchorsProvider = { handleAnchors() }
+        )
+
+        assertEquals(HitTarget.SelectionHandle(SelectionEdge.End), result)
+    }
+
+    @Test
+    fun `resolveHit — 텍스트 핸들 반경 밖 down 시 Text 로 fall-through (G19)`() = runTest {
+        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+        stubHandleScreenPx(endAnchorEmu, Offset(100f, 100f))
+        stubHandleScreenPx(startAnchorEmu, null)
+
+        // 원 중심(112.5,112.5) 로부터 거리 = sqrt(27.5^2+12.5^2) ≈ 30.2 > 24(hitRadius) → miss.
+        val result = resolveWithHandle(
+            downPosition = PointPx(140f, 100f),
+            anchorsProvider = { handleAnchors() }
+        )
+
+        assertEquals(HitTarget.Text, result)
+    }
+
+    @Test
+    fun `resolveHit — 시작·끝 핸들 동률이면 End 를 택한다 (G19 tie-break)`() = runTest {
+        stubResolver(null)
+        // 두 anchor 를 같은 화면 px 로 스텁 — Start 중심 (87.5,112.5), End 중심 (112.5,112.5).
+        // down (100,112.5) 은 두 중심으로부터 정확히 12.5 로 동률.
+        stubHandleScreenPx(startAnchorEmu, Offset(100f, 100f))
+        stubHandleScreenPx(endAnchorEmu, Offset(100f, 100f))
+
+        val result = resolveWithHandle(
+            downPosition = PointPx(100f, 112.5f),
+            anchorsProvider = { handleAnchors() }
+        )
+
+        assertEquals(HitTarget.SelectionHandle(SelectionEdge.End), result)
+    }
+
+    @Test
+    fun `resolveHit — anchorsProvider null 이면 핸들 판정을 건너뛰고 기존 경로로 진행 (G19)`() = runTest {
+        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+
+        val result = resolveWithHandle(
+            downPosition = PointPx(112f, 112f),
+            anchorsProvider = { null }
+        )
+
+        assertEquals(HitTarget.Text, result)
+    }
+
+    @Test
+    fun `resolveHit — element 핸들과 텍스트 핸들이 겹쳐도 element 핸들이 우선(step1) (G19)`() = runTest {
+        // 선택 shape 의 BOTTOM_RIGHT 핸들 down — 기존 TC-InPage-Shape 와 동일 설정에 anchorsProvider
+        // 를 non-null 로 추가해도 step1(element 핸들)이 앞서 결과가 Element 로 유지됨을 봉인한다.
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        val handlePoint = PointEMU(1_000_000, 1_000_000) // BOTTOM_RIGHT
+        stubResolver(PageLocalHit(pageId, handlePoint))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        stubHandleScreenPx(endAnchorEmu, Offset(0f, 0f))
+        stubHandleScreenPx(startAnchorEmu, Offset(0f, 0f))
+
+        val result = resolveWithHandle(
+            downPosition = PointPx(100f, 100f),
+            anchorsProvider = { handleAnchors() },
+            controllers = set
+        )
+
+        assertTrue(result is HitTarget.Element)
+        assertEquals(HandlePosition.BOTTOM_RIGHT, (result as HitTarget.Element).grabbedHandle)
+    }
 
     @Test
     fun `resolveHit — page miss 시 Empty`() = runTest {

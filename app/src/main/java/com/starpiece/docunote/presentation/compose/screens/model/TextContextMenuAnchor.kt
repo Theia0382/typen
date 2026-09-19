@@ -20,7 +20,7 @@ internal data class PageAnchoredRect(val pageId: PageId, val rect: RectEMU)
  * @property pageId 점이 속한 page.
  * @property point page-local EMU 좌표계의 점.
  */
-internal data class PageAnchoredPoint(val pageId: PageId, val point: PointEMU)
+data class PageAnchoredPoint(val pageId: PageId, val point: PointEMU)
 
 /**
  * 텍스트 context menu 상·하 anchor 의 세로 gap(EMU) — 약 2mm.

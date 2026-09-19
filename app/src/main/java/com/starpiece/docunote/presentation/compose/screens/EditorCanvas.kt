@@ -61,6 +61,7 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
@@ -68,11 +69,14 @@ import com.starpiece.docunote.presentation.compose.screens.components.TextContex
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
+import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
+import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
@@ -465,26 +469,34 @@ fun EditorCanvas(
     }
 
     // ============================================================================
-    // 선택 fragment 화면 layoutEngine 질의 hoist (P23) — SelectionLayer 하이라이트 배치와 텍스트
-    //   context menu 의 Selection anchor 산출이 이 한 값을 공유한다. selection 이 null/collapsed
-    //   이거나 [layoutEngine] 이 아직 없으면 빈 list(하이라이트·anchor 모두 미표시). 정렬은 domain
-    //   helper([orderSelectionByDocumentPosition])에 위임 — cross-paragraph anchor/focus 순서를
-    //   이 Composable 이 직접 비교하지 않는다.
+    // 선택 fragment 화면 layoutEngine 질의 — [querySelectionFragments] 공용 local fun 1곳으로
+    //   수렴한다. selection 이 null/collapsed 이거나 [LayoutEngine] 이 아직 없으면 빈 list(하이라이트·
+    //   anchor·핸들 모두 미표시). 정렬은 domain helper([orderSelectionByDocumentPosition])에 위임 —
+    //   cross-paragraph anchor/focus 순서를 이 Composable 이 직접 비교하지 않는다.
+    //
+    //   hoist(remember, 아래)와 핸들 hit anchor provider(뒤 — `rememberUpdatedState` 홀더 경유
+    //   같은 세대 `layoutEngine` 직접 질의)가 이 함수를 함께 호출한다 — 산식 사본 0.
     // ============================================================================
-    val selectionFragments = remember(selection, document, layoutEngine) {
-        val sel = selection
-        if (sel == null || sel.isCollapsed || layoutEngine == null) {
-            emptyList()
-        } else {
-            val ordered = orderSelectionByDocumentPosition(document, sel)
-            layoutEngine.resolveSelectionBounds(
-                document,
-                ordered.start.paragraphId,
-                ordered.start.charOffset,
-                ordered.end.paragraphId,
-                ordered.end.charOffset
-            )
+    fun querySelectionFragments(
+        sel: Selection?,
+        doc: Document,
+        engine: LayoutEngine?
+    ): List<SelectionFragment> {
+        if (sel == null || sel.isCollapsed || engine == null) {
+            return emptyList()
         }
+        val ordered = orderSelectionByDocumentPosition(doc, sel)
+        return engine.resolveSelectionBounds(
+            doc,
+            ordered.start.paragraphId,
+            ordered.start.charOffset,
+            ordered.end.paragraphId,
+            ordered.end.charOffset
+        )
+    }
+
+    val selectionFragments = remember(selection, document, layoutEngine) {
+        querySelectionFragments(selection, document, layoutEngine)
     }
 
     // ============================================================================
@@ -603,6 +615,43 @@ fun EditorCanvas(
     //   재컴포지션 지연 없이 매 tap 시점 최신 값을 본다(재개 tap 판정, editor Spec §11.1).
     val currentImeSessionActive by rememberUpdatedState(imeSessionActive)
 
+    // document / layoutEngine 홀더 — 아래 선택 핸들 anchor provider 와 EditorInputLayer 하향
+    //   documentProvider 가 함께 공유한다(Compose stale closure 표준 함정 회피, currentInputMode
+    //   등과 동형).
+    val currentDocument by rememberUpdatedState(document)
+    val currentLayoutEngine by rememberUpdatedState(layoutEngine)
+
+    // ============================================================================
+    // 선택 드래그 진행 신호 — EditorCanvas-local state. 핸들 grab ~ release/취소 구간(long-press
+    //   유지 드래그 포함) 동안 true 로, 아래 텍스트 context menu 표출 게이트 8항이 이 값을
+    //   직접 참조한다. `EditorInputLayer.onSelectionDragActiveChanged` 가 유일한 writer 다.
+    // ============================================================================
+    var selectionDragActive by remember { mutableStateOf(false) }
+    val currentSelectionDragActive by rememberUpdatedState(selectionDragActive)
+
+    // ============================================================================
+    // 선택 핸들 anchor provider — hoist 된 [selectionFragments] 가 아니라 홀더 경유 **같은
+    //   세대** [currentLayoutEngine] 을 grab 시점(down·Timeout)마다 직접 재질의한다.
+    //   `EditorInputLayer` 의 `pointerInput` 은 이 provider 를 key 로 두지 않으므로(gesture 진행
+    //   중 self-cancel 회피), 캡처된 인스턴스가 첫 composition 것에 고착되지 않으려면 홀더
+    //   경유가 필수다 — hoist 값을 그대로 쓰면 Timeout 직후 첫 move 의 grab 오프셋이 한 프레임
+    //   지연된 기하로 산출돼 무점프 보증이 깨진다. 핸들 표시(가시)와 hit(잡기)는 TextInput
+    //   모드 한정으로 결합된다.
+    // ============================================================================
+    val selectionHandleAnchorsProvider: () -> SelectionHandleAnchors? = {
+        if (currentInputMode is InputMode.TextInput) {
+            editorViewModel?.selection?.value?.takeUnless { it.isCollapsed }?.let { sel ->
+                selectionHandleAnchors(
+                    querySelectionFragments(sel, currentDocument, currentLayoutEngine).flatMap { fragment ->
+                        fragment.rects.map { PageAnchoredRect(fragment.pageId, it) }
+                    }
+                )
+            }
+        } else {
+            null
+        }
+    }
+
     // 포인터 배치 마크 래핑 — [EditorInputLayer.onTapDispatched] 하향 콜백을 지역 래핑해
     //   파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtContentPixel` 은 `MoveCursor` dispatch
     //   직후 무조건 [onTapDispatched] 를 호출하므로(`EditorInputLayer.kt` `awaitEachGesture` tap
@@ -623,7 +672,7 @@ fun EditorCanvas(
     // long-press 배치 마크 래핑(D26=A) — [EditorInputLayer] 하향 [onTextSelectionDispatched] 를
     //   [onTapDispatchedWithFollowMark] 와 **동형**으로 지역 래핑한다. 포인터 배치의 정의는
     //   탭에 한정되지 않는다 — "화면을 직접 찍어(탭·long-press) 커서를 놓는 경로" 전체가 추종
-    //   트리거 집합에서 제외된다(renderer Spec §20.1). `dispatchSelectWordAtContentPixel` 은
+    //   트리거 집합에서 제외된다(renderer Spec §20.1). `dispatchSelectTextAtContentPixel` 은
     //   `SelectWordAt` dispatch **직후** 이 콜백을 호출하므로(`EditorInputLayer.kt`), 호출 시점의
     //   VM `cursor.value` 가 곧 "포인터가 놓은 커서" 다 — `SelectWordAt` 은 단어를 찾으면 그
     //   끝으로, 글자 밖이면 hit 지점으로 커서를 옮긴다.
@@ -681,8 +730,7 @@ fun EditorCanvas(
     //   rememberUpdatedState 로 매 재컴포지션의 최신 스냅샷을 노출하여 long-lived effect 가
     //   최신 document / dpi / contentWidth / calculator 를 관찰하게 한다 (canonical 패턴).
     //   viewportSize / userHasTransformed 는 true mutableStateOf 이므로 snapshotFlow 가 live read —
-    //   별도 wrapping 불필요.
-    val currentDocument by rememberUpdatedState(document)
+    //   별도 wrapping 불필요. (`currentDocument` 홀더는 위에서 선언 — 핸들 anchor provider 도 공유)
     val currentDpi by rememberUpdatedState(dpi)
     val currentContentWidthPx by rememberUpdatedState(cumulativeContentWidthPx)
     val currentViewportCalculator by rememberUpdatedState(viewportCalculator)
@@ -1221,6 +1269,20 @@ fun EditorCanvas(
                                 .fillMaxSize()
                                 .zIndex(2.8f)
                         )
+                        // SelectionHandleLayer (Z=2.9, SelectionLayer 바로 뒤·CursorLayer 앞) —
+                        //   선택 핸들(양 끝 물방울). fragments 는 SelectionLayer 와 같은 hoist
+                        //   [selectionFragments] 를 그대로 공유한다(산식 사본 0 — anchor 유도는
+                        //   selectionHandleAnchors 1곳). 세션(IME 활성) 조건 없음 — 비어 있지
+                        //   않은 선택이면 세션 무관 표시된다.
+                        SelectionHandleLayer(
+                            fragments = selectionFragments,
+                            pageViewports = viewportPages,
+                            positionCalculator = positionCalculator,
+                            scaleProvider = { transformState.scale },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(2.9f)
+                        )
                     }
                     // CursorLayer (Z=3, top — ShapeLayer / ImageLayer 핸들 위에 paint).
                     //   본문 상단에서 hoist 된 [caretPosition] → page-local EMU rect → content
@@ -1430,6 +1492,8 @@ fun EditorCanvas(
                 },
                 viewportCalculator = viewportCalculator,
                 viewportSizeProvider = { viewportSize },
+                selectionHandleAnchorsProvider = selectionHandleAnchorsProvider,
+                onSelectionDragActiveChanged = { selectionDragActive = it },
                 shapeViewModel = shapeViewModel,
                 elementControllers = elementControllers
             )
@@ -1543,9 +1607,15 @@ fun EditorCanvas(
         //   줄바꿈으로 wrap 된 다중 rect 선택 + 고배율에서는 anchor(첫 rect 상단·마지막 rect
         //   하단)가 둘 다 뷰포트 밖인데 중간 rect 는 화면에 보이는 배치가 성립하고, anchor 기준
         //   게이트는 그 경우 "하이라이트만 보이고 메뉴는 숨는" 금지 상태를 스스로 만든다.
+        //
+        // 8항 — 선택 드래그 진행 프레임(핸들 grab 또는 long-press 유지 드래그, arm 이 살아
+        //   있는 구간)에는 메뉴를 숨긴다. release/취소로 [currentSelectionDragActive] 가 내려가면
+        //   그 프레임에 즉시 복귀한다(별도 상태 없음 — 드래그 진행 신호를 그대로 재사용).
         // ============================================================================
         val textMenuRequest = textContextMenuRequest
-        if (textMenuRequest != null && inputMode is InputMode.TextInput && textContextMenuActions.isNotEmpty()) {
+        if (textMenuRequest != null && inputMode is InputMode.TextInput &&
+            textContextMenuActions.isNotEmpty() && !currentSelectionDragActive
+        ) {
             val textMenuRects: List<PageAnchoredRect> = when (textMenuRequest) {
                 TextContextMenuRequest.Selection ->
                     selectionFragments.flatMap { fragment ->

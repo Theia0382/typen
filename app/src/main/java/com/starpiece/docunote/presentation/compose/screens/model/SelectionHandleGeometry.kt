@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.layout.model.bottomRight
  * @property startFocusRef 시작 핸들 grab 오프셋 계산의 기준점(첫 rect 좌측 x · 세로 중앙).
  * @property endFocusRef 끝 핸들 grab 오프셋 계산의 기준점(마지막 rect 우측 x · 세로 중앙).
  */
-internal data class SelectionHandleAnchors(
+data class SelectionHandleAnchors(
     val start: PageAnchoredPoint,
     val end: PageAnchoredPoint,
     val startFocusRef: PageAnchoredPoint,
