@@ -1378,7 +1378,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * E2E-H4 — 가장자리 자동 스크롤의 실 호스팅 종단(AC6). end 핸들을 잡아 뷰포트 하단 밴드
+     * E2E-H4 — 가장자리 자동 스크롤의 실 호스팅 종단. end 핸들을 잡아 뷰포트 하단 밴드
      * 안에 정지시키면 tick 마다 뷰포트가 pan 되고 정지 손가락 아래로 선택이 계속 자란다
      * (renderer Spec §22, ADR-0117). 어댑터 단위 결선(tick 래퍼·Δt 적분·armed-by-exit·문서 끝
      * clamp)은 [TextSelectionEdgeScrollGuardTest] 가 mock VM 위에서 봉인했고, 이 leg 은 실
