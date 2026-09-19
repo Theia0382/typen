@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -45,6 +46,7 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -121,6 +123,14 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      */
     private val doubleTapTimeoutMillis =
         android.view.ViewConfiguration.getDoubleTapTimeout().toLong()
+
+    /**
+     * E2E-T2 더블탭 사슬 창 하한 — `android.view.ViewConfiguration.getDoubleTapMinTime()` 은
+     * 공개 SDK stub 에 없는 hidden API(컴파일 불가)라, compose-ui 1.7.3
+     * `AndroidViewConfiguration.getDoubleTapMinTimeMillis()` 바이트코드로 직접 확인한 리터럴
+     * `40`(ms)을 그대로 쓴다(재유도 아님 — 그 함수 자체가 `return 40L` 상수).
+     */
+    private val doubleTapMinTimeMillis = 40L
 
     /**
      * G8-b′ — Popup 표출 중 `onRoot()` 가 다중 root 로 모호해지는 상황의 메인 콘텐츠 root
@@ -1295,5 +1305,87 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
             .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
         assertWithMessage("교차 드래그가 끝난 뒤 텍스트 메뉴 신호가 null 로 영구화되지 않아야 한다(up 뒤 Selection)")
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+    }
+
+    /**
+     * E2E-T2 — 더블탭 escalation 의 실 호스팅 종단. 같은 지점을 `click` 으로 두 번 두드리되
+     * 사슬 창 안(`doubleTapMinTimeMillis + 10`)의 간격을 둔다 — 둘째 tap 이
+     * `GestureContext.tapCount == 2` 로 baking 되어 `TextMultiTap` 이 `SelectTextUnitAt(Sentence)`
+     * 를 dispatch 한다.
+     *
+     * # 오라클 — outcome 집합(글리프 폭 퇴화 수용, [E2E-X1-b] 동형)
+     *
+     * 클래스 KDoc "신호 수립 사다리" 절의 실측대로 이 environment 의 텍스트 measurement 는
+     * 정확한 glyph hit 을 보장하지 않으므로, `TextUnitSelected(Sentence)` /
+     * `TextUnitAbsentCaretPlaced(Sentence)` 어느 쪽이 나와도 통과시킨다 — 판별력은 "더블탭이
+     * `SelectWordAt`/`MoveCursor` 가 아니라 `Sentence` 단위 경로로 라우팅됐는가"에 있다.
+     *
+     * # 두 훅 호출 순서의 행위 증거
+     *
+     * 실 [EditorScreenHost] 는 `onTextSelectionDispatching`/`onTextSelectionDispatched` 콜백을
+     * 테스트에 노출하지 않는다(그 결선은 [com.starpiece.docunote.presentation.compose.screens.layers.TextMultiTapRoutingTest]
+     * 가 mockk 로 직접 관측한다). 이 실 호스팅 leg 은 그 결선이 실제로 완주함을 IME 세션
+     * 활성(`onTextSelectionDispatched` 가 `activateImeSession` 을 호출해야 도달)으로 간접
+     * 확인한다 — `TextLongPress` 와 같은 두 훅을 재사용하는 설계라 세션 활성이
+     * 관측되면 `onTextSelectionDispatching`(composing finalize) → dispatch →
+     * `onTextSelectionDispatched`(buffer reset·세션 활성) 순서가 깨지지 않았다는 뜻이다.
+     *
+     * # pre-fix RED
+     *
+     * S6 이전에는 두 번째 tap 도 `ctx.tapCount == 1` 로 baking 돼(escalation 미결선)
+     * `TextTap` 만 산출했다 — `lastOutcome` 이 `Success`(MoveCursor) 로 남아 `isAnyOf` 단언이
+     * 실패했다(관측: `expected one of ... but was: Success`). 결선 복원 후 GREEN 전환을 확인했다.
+     */
+    @Test
+    fun `E2E-T2 double tap on the same point routes to sentence selection not a second move cursor`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
+            PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        val touchY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 100f
+
+        composeTestRule.mainContentRootNode().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.mainClock.advanceTimeBy(doubleTapMinTimeMillis + 10)
+        composeTestRule.mainContentRootNode().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.waitForIdle()
+
+        val outcome = editorViewModel.lastOutcome.value
+        assertWithMessage(
+            "더블탭이 Sentence 단위 경로로 라우팅돼야 한다 — 실측 outcome=$outcome"
+        ).that(outcome).isAnyOf(
+            ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Sentence),
+            ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Sentence)
+        )
+        PageNavigationGuardHarness.assertSessionActive(
+            composeTestRule,
+            "더블탭의 onTextSelectionDispatched 가 IME 세션을 활성화해야 한다"
+        )
+    }
+
+    /**
+     * [E2E-T2] 대조 leg — 사슬 창 밖(`doubleTapTimeoutMillis + 1`)의 둘째 tap 은 여전히 단일
+     * tap(`MoveCursor`, `Success`)이다.
+     */
+    @Test
+    fun `second tap beyond the chain window on the same point stays a single tap`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
+            PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        val touchY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 100f
+
+        composeTestRule.mainContentRootNode().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+        composeTestRule.mainContentRootNode().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("창 밖 둘째 tap 은 단일 tap(Success) 이어야 한다")
+            .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
     }
 }

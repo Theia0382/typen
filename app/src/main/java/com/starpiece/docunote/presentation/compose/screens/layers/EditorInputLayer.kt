@@ -272,6 +272,11 @@ fun EditorInputLayer(
                 // 선택 핸들 dp → px 1회 환산 — dp 단위 SSoT 는 SelectionHandleMetrics.
                 val selectionHandleSizePx = SelectionHandleMetrics.HANDLE_SIZE_DP.dp.toPx()
                 val selectionHandleHitRadiusPx = SelectionHandleMetrics.HIT_RADIUS_DP.dp.toPx()
+                // 더블탭 escalation 거리 판정 dp → px 1회 환산.
+                val doubleTapSlopPx = DOUBLE_TAP_SLOP_DP.dp.toPx()
+                // 더블탭·트리플탭 escalation 의 탭 사슬 — pointerInput 스코프 생존(gesture 간
+                //   공유), key 변경 시 이 코루틴 자체가 재시작되어 자동으로 리셋된다.
+                var tapChain: TapChain? = null
 
                 awaitEachGesture {
                     // 텍스트 선택 드래그(핸들 grab·long-press 유지) 실행 캐시 — gesture 당 1개.
@@ -392,13 +397,23 @@ fun EditorInputLayer(
                         selectionHandleSizePx = selectionHandleSizePx,
                         selectionHandleHitRadiusPx = selectionHandleHitRadiusPx
                     )
+                    // 더블탭·트리플탭 escalation — 이 down 이 직전 tap 사슬을 잇는지 1회 판정.
+                    val tapCount = nextTapCount(
+                        chain = tapChain,
+                        downUptimeMillis = firstDown.uptimeMillis,
+                        downPos = downPos,
+                        minIntervalMillis = viewConfiguration.doubleTapMinTimeMillis,
+                        maxIntervalMillis = viewConfiguration.doubleTapTimeoutMillis,
+                        slopPx = doubleTapSlopPx
+                    )
                     val ctx = GestureContext(
                         inputMode = inputMode,
                         pointerKind = pointerKind,
                         fingerAsPenEnabled = fingerAsPenEnabled,
                         shapeAvailable = shapeViewModel != null,
                         hitTarget = hitTarget,
-                        touchSlop = touchSlop
+                        touchSlop = touchSlop,
+                        tapCount = tapCount
                     )
 
                     // element 조작 실행 상태 (drag-loop 가드 holder) — 어댑터-local.
@@ -533,6 +548,12 @@ fun EditorInputLayer(
                             resolvedState
                         }
                         if (state is GestureState.Idle) {
+                            // 더블탭·트리플탭 escalation — 이 gesture 가 tap 으로 끝났으면(tapNote
+                            //   non-null) 사슬을 잇고, 아니면(long-press 유지 arm 이 Cancel 로
+                            //   정리된 경우 등) 사슬을 끊는다.
+                            tapChain = textSession.tapNote?.let {
+                                TapChain(ctx.tapCount, it.uptimeMillis, it.pos)
+                            }
                             return@awaitEachGesture
                         }
                     }
@@ -574,6 +595,13 @@ fun EditorInputLayer(
                         } finally {
                             endSelectionDrag(textSession)
                         }
+                    }
+                    // 더블탭·트리플탭 escalation — (5) 를 거치지 않고(SingleTouch 를 즉시 이탈)
+                    //   (6) 으로 온 gesture(drag/pan/zoom/handle grab 등)도 같은 기준으로 사슬을
+                    //   갱신한다 — 이 경로는 tap 으로 끝나지 않으므로 tapNote 가 null 이라 사슬이
+                    //   끊긴다(드래그 뒤 다음 tap 은 항상 새 사슬).
+                    tapChain = textSession.tapNote?.let {
+                        TapChain(ctx.tapCount, it.uptimeMillis, it.pos)
                     }
                 }
             }
@@ -637,6 +665,10 @@ internal class ElementManipulationSession {
  *   함을 나타내는 플래그. 소비 즉시(pumpLoop 상단) false 로 되돌린다.
  * @property dragActive grab 이 실제로 성립해 arm 이 진행 중인지 — [SelectionHandleGrab] 이
  *   provider null 등으로 미성립이면 false 로 남는다.
+ * @property tapNote 이 gesture 가 tap 으로 끝났을 때(`TextTap`/`Deselect` 가 실제로 dispatch 했거나,
+ *   `TextMultiTap` 이 지점 기반 선택을 실제로 성립시켰을 때)만 기록되는 up 시각·위치 — gesture
+ *   종료 후 다음 tap 사슬([TapChain])의 기준점이 된다. tap 이 아닌 종료(드래그·long-press 유지
+ *   진입·미발생 다중 tap 의 단일 tap 낙하 등)는 `null` 로 남아 사슬을 끊는다.
  */
 internal class TextSelectionGestureSession(
     val anchorsProvider: () -> SelectionHandleAnchors?,
@@ -652,6 +684,81 @@ internal class TextSelectionGestureSession(
     var lastEdgeStepUptimeMs: Long? = null
     var aborted: Boolean = false
     var dragActive: Boolean = false
+    var tapNote: TapNote? = null
+}
+
+/**
+ * tap 사슬([TapChain]) 산출의 기준이 되는 한 tap 의 up 시각·위치.
+ *
+ * @property uptimeMillis 이 tap 의 up 이벤트 가상 시각(ms).
+ * @property pos 이 tap 의 up 화면 px 위치 — 다음 down 과의 거리(slop) 판정 기준점.
+ */
+internal data class TapNote(val uptimeMillis: Long, val pos: PointPx)
+
+/**
+ * 완결된 tap 사슬 — 다음 down 이 이 사슬을 잇는지(더블탭·트리플탭 escalation) 판정하는
+ * [nextTapCount] 의 입력.
+ *
+ * @property count 이 사슬이 지금까지 누적한 탭 횟수([MAX_TAP_COUNT] 상한).
+ * @property upUptimeMillis 사슬의 마지막 tap 의 up 가상 시각(ms).
+ * @property upPos 사슬의 마지막 tap 의 up 화면 px 위치.
+ */
+internal data class TapChain(val count: Int, val upUptimeMillis: Long, val upPos: PointPx)
+
+/** 더블탭·트리플탭 escalation 이 인정하는 탭 사슬의 최대 누적 횟수 — 4번째 이후는 문단 유지. */
+internal const val MAX_TAP_COUNT = 3
+
+/**
+ * 더블탭 escalation 의 거리 판정 상수(dp) — Android `ViewConfiguration` 에는 대응 API 가 없어
+ * 신설한다(Android View `ViewConfiguration.getDoubleTapSlop()` 관례 값). 어댑터가 `pointerInput`
+ * 스코프의 `Density` 로 1회 px 환산해 [nextTapCount] 에 공급한다.
+ */
+internal const val DOUBLE_TAP_SLOP_DP = 100f
+
+/**
+ * 다음 down 이 [chain] 을 잇는지(더블탭·트리플탭 escalation) 판정하는 순수 함수.
+ *
+ * 창 `[minIntervalMillis, maxIntervalMillis]`(직전 tap 의 up 부터 이 down 까지) 안이고, 거리가
+ * [slopPx] 이내(둘째 tap 지점 기준 — [chain] 이 매 tap 마다 갱신되므로 자연히 "직전 tap 대비"가
+ * 된다)면 사슬을 이어 `min(chain.count + 1, `[MAX_TAP_COUNT]`)`, 그 밖(사슬 없음·창 밖·slop 밖)이면
+ * `1`(새 사슬 시작)을 반환한다.
+ *
+ * `internal` — [TextMultiTapPolicyTest] 가 직접 호출해 순수 판정을 검증한다.
+ *
+ * @param chain 직전 tap 이 남긴 사슬. `null` 이면 이 down 은 무조건 새 사슬(`1`)이다.
+ * @param downUptimeMillis 이 down 의 가상 시각(ms).
+ * @param downPos 이 down 의 화면 px 위치.
+ * @param minIntervalMillis 사슬을 잇는 최소 간격(ms) — `ViewConfiguration.doubleTapMinTimeMillis`.
+ * @param maxIntervalMillis 사슬을 잇는 최대 간격(ms) — `ViewConfiguration.doubleTapTimeoutMillis`.
+ * @param slopPx 사슬을 잇는 최대 거리(화면 px, 어댑터가 [DOUBLE_TAP_SLOP_DP] 를 dp→px 로 환산).
+ * @return 이 down 이 속하는 사슬의 누적 탭 횟수.
+ */
+internal fun nextTapCount(
+    chain: TapChain?,
+    downUptimeMillis: Long,
+    downPos: PointPx,
+    minIntervalMillis: Long,
+    maxIntervalMillis: Long,
+    slopPx: Float
+): Int {
+    if (chain == null) return 1
+    val elapsed = downUptimeMillis - chain.upUptimeMillis
+    if (elapsed < minIntervalMillis || elapsed > maxIntervalMillis) return 1
+    if (downPos.distanceTo(chain.upPos) > slopPx) return 1
+    return minOf(chain.count + 1, MAX_TAP_COUNT)
+}
+
+/**
+ * 탭 횟수 → 지점 기반 선택 범위 단위 사상의 단일 위치 — 2 번째 탭은 문장, 3 번째(이상)
+ * 탭은 문단. [MAX_TAP_COUNT] 가 누적을 3 에서 상한하므로 4 번째 이후 탭도 자연히 문단을
+ * 유지한다.
+ *
+ * `count == 1`(단일 tap)은 이 함수의 대상이 아니다 — 어댑터는 `tapCount ≥ 2` 인 down/up 에서만
+ * [GestureAction.TextMultiTap] 을 산출하므로 이 함수는 그 분기에서만 호출된다.
+ */
+internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
+    2 -> TextSelectionUnit.Sentence
+    else -> TextSelectionUnit.Paragraph
 }
 
 /**
@@ -2190,7 +2297,7 @@ private fun executeActions(
                 // 조건 없이 collapseSelectionIfActive() 를 호출하므로, page 밖 Empty 는
                 // 해제(element) + 텍스트 선택·메뉴 소거(collapse) 가 한 탭에 함께 성립한다.
                 elementControllers?.deselectAll()
-                dispatchTapAtContentPixel(
+                val deselectDispatched = dispatchTapAtContentPixel(
                     documentProvider = documentProvider,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
@@ -2205,12 +2312,16 @@ private fun executeActions(
                     onTapOutsidePage = onTapOutsidePage,
                     resumesEditing = !imeSessionActiveProvider()
                 )
+                // 더블탭·트리플탭 escalation — 실제 MoveCursor dispatch 로 끝난 tap 만 사슬을 잇는다.
+                if (deselectDispatched) {
+                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx())
+                }
                 change.consume()
             }
 
             // ── Text ────────────────────────────────────────────────────────────────
             is GestureAction.TextTap -> {
-                dispatchTapAtContentPixel(
+                val tapDispatched = dispatchTapAtContentPixel(
                     documentProvider = documentProvider,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
@@ -2225,6 +2336,10 @@ private fun executeActions(
                     onTapOutsidePage = onTapOutsidePage,
                     resumesEditing = !imeSessionActiveProvider()
                 )
+                // 더블탭·트리플탭 escalation — 실제 MoveCursor dispatch 로 끝난 tap 만 사슬을 잇는다.
+                if (tapDispatched) {
+                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx())
+                }
                 change.consume()
             }
 
@@ -2347,12 +2462,52 @@ private fun executeActions(
                 endSelectionDrag(textSession)
             }
 
-            // ── 더블탭·트리플탭 escalation — 실행 라우팅 결선 전 placeholder(exhaustive
-            //   when 컴파일 유지, S6 이 실 분기로 교체) ────────────────────────────────
+            // ── 더블탭·트리플탭 escalation ────────────────────────────────────────────
             is GestureAction.TextMultiTap -> {
-                if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "executeActions: 다중 탭 escalation 액션이 미결선 상태에서 산출됨 — $action")
+                val unit = textMultiTapUnit(action.count)
+                onTextSelectionDispatching()
+                val outcome = dispatchSelectTextAtContentPixel(
+                    documentProvider = documentProvider,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = inputCoordinateResolver,
+                    transformStateProvider = transformStateProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
+                    dpi = dpi,
+                    contentX = action.pos.x,
+                    contentY = action.pos.y,
+                    pointerType = change.type,
+                    unit = unit,
+                    onDispatched = onTextSelectionDispatched
+                )
+                if (outcome != null) {
+                    // 성립 — 더블탭·트리플탭 사슬은 계속된다.
+                    textSession.tapNote = TapNote(change.uptimeMillis, change.position.toPointPx())
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "TextMultiTap count=${action.count} unit=$unit")
+                    }
+                } else {
+                    // 미발생(hit null · 페이지 사각형 밖) — dispatchTapAtContentPixel 과 같은 두
+                    //   술어라 단일 tap 처분(collapseSelectionIfActive + onTapOutsidePage)으로
+                    //   낙하한다. 이 낙하는 tap 사슬을 잇지 않는다(같은 두 술어에서 이 함수도
+                    //   항상 false 를 반환한다).
+                    dispatchTapAtContentPixel(
+                        documentProvider = documentProvider,
+                        editorViewModel = editorViewModel,
+                        inputCoordinateResolver = inputCoordinateResolver,
+                        transformStateProvider = transformStateProvider,
+                        transformOriginScreenXProvider = transformOriginScreenXProvider,
+                        transformOriginScreenYProvider = transformOriginScreenYProvider,
+                        dpi = dpi,
+                        contentX = action.pos.x,
+                        contentY = action.pos.y,
+                        pointerType = change.type,
+                        onTapDispatched = onTapDispatched,
+                        onTapOutsidePage = onTapOutsidePage,
+                        resumesEditing = !imeSessionActiveProvider()
+                    )
                 }
+                change.consume()
             }
 
             GestureAction.None -> {

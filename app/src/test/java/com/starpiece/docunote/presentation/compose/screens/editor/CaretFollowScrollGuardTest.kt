@@ -28,6 +28,7 @@ import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
@@ -1237,10 +1238,124 @@ class CaretFollowScrollGuardTest : BaseTest() {
         ).that(actualRootY.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
     }
 
+    // ============================================================
+    // G36 / G44 — 더블탭 escalation 의 포인터 배치 마크·미발생 다중 tap 폴백
+    // ============================================================
+
+    /**
+     * G36 — 더블탭이 놓은 caret 도 포인터 배치이므로 추종 트리거 집합에서 제외된다. `TextMultiTap`
+     * 경로는 `TextLongPress` 와 같은 `onTextSelectionDispatched` 훅을 재사용하므로([EditorCanvas]
+     * 의 `onTextSelectionDispatched = onTextSelectionDispatchedWithFollowMark` 단일 결선 —
+     * [com.starpiece.docunote.presentation.compose.screens.editor.TextSelectionImeBufferWiringSourceGateTest]
+     * 가 그 결선을 봉인한다), 이 leg 은 새 코드가 아니라 그 재사용이 실제로 추종까지 이어짐을
+     * 확인한다.
+     *
+     * 구조는 앞선 L16(long-press 포인터 제외 leg)과 동형이다 — 글자 밖 지점을 겨눠 `collapsed`
+     * 귀결을 보장해(그렇지 않으면 규칙 7 이 먼저 억제해 이 leg 이 판별력을 잃는다) 남는 억제
+     * 경로를 마크 하나로 좁힌다.
+     */
+    @Test
+    fun `G36 double tap pointer placement excluded from follow`() {
+        val document = PageNavigationGuardHarness.buildOverflowingDocument()
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page0 = editorViewModel.document.value.pages[0] as PermanentPage
+        assertWithMessage(
+            "전제 — buildOverflowingDocument 가 오버플로 자식을 만들지 못했다(자식 수=" +
+                "${page0.ephemeralPageIds.size})"
+        ).that(page0.ephemeralPageIds).isNotEmpty()
+
+        val rootYBefore = contentAnchorRootY()
+        assertWithMessage("전제 — 초기 배치가 top-pinned 이 아니다(rootY=$rootYBefore)")
+            .that(rootYBefore.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        // L16 과 동형 지점(문단 텍스트 오른쪽 끝을 지난 본문 빈 공간, 화면 하단 경계 근접).
+        val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX * 0.9f
+        val touchY = viewportRect.top + viewportRect.height - 2f
+
+        composeTestRule.onRoot().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.mainClock.advanceTimeBy(doubleTapMinTimeMillis + 10)
+        composeTestRule.onRoot().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.waitForIdle()
+
+        val outcome = editorViewModel.lastOutcome.value
+        assertWithMessage(
+            "전제(판별력) — 글자 밖 더블탭이 TextUnitAbsentCaretPlaced(Sentence) 로 귀결돼야" +
+                " 규칙 7 이 이 leg 을 가리지 않는다. 실측 outcome=$outcome"
+        ).that(outcome).isEqualTo(ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Sentence))
+        assertWithMessage("전제(판별력) — 선택이 collapsed 여야 규칙 7 이 발화할 수 없다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+
+        val caret = resolveCaretPosition(editorViewModel, expectFirstLine = false)
+        val pageTop = pageTopPx(editorViewModel.document.value, caret.pageId)
+        val pR = 0.04f * viewportRect.height
+        val wouldFollowOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        assertWithMessage(
+            "전제(판별력) — 더블탭이 놓은 caret 의 추종 목표 offsetY($wouldFollowOffsetY) 가 0" +
+                " 이하다(rect.top=${caret.rect.top}, rect.bottom=${caret.rect.bottom})"
+        ).that(wouldFollowOffsetY).isGreaterThan(1f)
+
+        val rootYAfter = contentAnchorRootY()
+        assertWithMessage(
+            "G36 — 더블탭 caret 배치가 추종을 발화시켰다(pointerPlacedCursor 마크 누락). rootY" +
+                " 전=$rootYBefore, 후=$rootYAfter, 미제외 시 기대=${viewportRect.top - wouldFollowOffsetY}"
+        ).that(rootYAfter.toDouble()).isWithin(1.0).of(rootYBefore.toDouble())
+    }
+
+    /**
+     * G44 실 호스팅 leg — 지점 기반 선택이 미발생(hit 은 성립하되 페이지 사각형 밖, 우 회색)
+     * 하면 같은 두 술어로 단일 tap 처분(`collapseSelectionIfActive` + `onTapOutsidePage`)에
+     * 낙하하고, 그 낙하는 IME 세션을 비활성화한다(254 `tapOutsidePage_deactivates` 동형).
+     * 첫 tap 은 페이지 우측 안쪽(세션 활성 + 사슬 시작)에 두고, 둘째 tap 은 그로부터 80px
+     * (< 슬롭 100px) 떨어진 우 회색을 사슬 창 안에서 두드린다 — `TextMultiTap` 이 산출되어
+     * `dispatchSelectTextAtContentPixel` 이 미발생으로 낙하하는 경로를 실제로 태운다(mock VM
+     * leg 은 [com.starpiece.docunote.presentation.compose.screens.layers.TextMultiTapRoutingTest]
+     * 가 담당).
+     */
+    @Test
+    fun `G44 second tap into the right margin within the chain falls back and deactivates the session`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        val pageLeftX = contentAnchorRootX()
+        val touchY = contentAnchorRootY() + 100f
+        val firstTouchX = pageLeftX + PageNavigationGuardHarness.PAGE_WIDTH_PX - 50f
+        val secondTouchX = pageLeftX + PageNavigationGuardHarness.PAGE_WIDTH_PX + 30f
+
+        composeTestRule.onRoot().performTouchInput { click(Offset(firstTouchX, touchY)) }
+        composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.assertSessionActive(composeTestRule, "첫 tap 이 세션을 활성화해야 한다")
+        val outcomeAfterFirstTap = editorViewModel.lastOutcome.value
+
+        composeTestRule.mainClock.advanceTimeBy(doubleTapMinTimeMillis + 10)
+        composeTestRule.onRoot().performTouchInput { click(Offset(secondTouchX, touchY)) }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("우 회색 낙하는 SelectTextUnitAt 을 dispatch 하지 않아 outcome 이 첫 tap 값 그대로여야 한다")
+            .that(editorViewModel.lastOutcome.value).isEqualTo(outcomeAfterFirstTap)
+        assertWithMessage("우 회색 tap 은 selection 을 collapse 해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        PageNavigationGuardHarness.assertSessionInactive(composeTestRule, "우 회색 tap 은 세션을 비활성화해야 한다")
+    }
+
     private companion object {
         /** L16 실 long-press 가상시간 경과분 — 242 의 종단 가드와 동형 산식. */
         private val longPressTimeoutMillis: Long =
             android.view.ViewConfiguration.getLongPressTimeout().toLong()
+
+        /**
+         * G36·G44 더블탭 사슬 창 하한 — `android.view.ViewConfiguration.getDoubleTapMinTime()`
+         * 은 공개 SDK stub 에 없는 hidden API(컴파일 불가)라, compose-ui 1.7.3
+         * `AndroidViewConfiguration.getDoubleTapMinTimeMillis()` 바이트코드로 직접 확인한
+         * 리터럴 `40`(ms)을 그대로 쓴다(재유도 아님 — 그 함수 자체가 `return 40L` 상수).
+         */
+        private const val doubleTapMinTimeMillis: Long = 40L
 
         /**
          * fitScale=1 유지 상한(실측 viewportH 1216 · MARGIN_FACTOR 0.92 · PAGE_HEIGHT_PX 900

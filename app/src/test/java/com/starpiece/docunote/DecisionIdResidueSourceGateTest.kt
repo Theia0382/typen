@@ -162,6 +162,8 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/layers/TextSelectionEdgeScrollTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/theme/TextSelectionColorsTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionHandleDragAdapterTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/layers/TextMultiTapPolicyTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/layers/TextMultiTapRoutingTest.kt",
             "src/test/java/com/starpiece/docunote/DecisionIdResidueSourceGateTest.kt",
             "src/test/java/com/starpiece/docunote/application/viewmodel/EditorViewModelPendingFormatContinuationTest.kt",
             "src/test/java/com/starpiece/docunote/application/viewmodel/EditorViewModelSelectionPendingFormatTest.kt",

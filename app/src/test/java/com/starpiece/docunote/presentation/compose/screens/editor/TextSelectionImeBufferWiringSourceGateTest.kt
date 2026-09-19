@@ -117,6 +117,30 @@ class TextSelectionImeBufferWiringSourceGateTest {
         }
     }
 
+    /**
+     * `TextMultiTap` 분기(더블탭·트리플탭 escalation)가 `TextLongPress` 와 같은 두 훅
+     * (`onTextSelectionDispatching()` 호출 · `onDispatched = onTextSelectionDispatched` 실 전달)을
+     * 포함한다 — 이 분기가 다른 변수·리터럴 `{}` 로 훅을 대체하면 더블탭·트리플탭 지점 기반
+     * 선택에서 IME buffer finalize·reset 이 조용히 빠진다.
+     */
+    @Test
+    fun textMultiTapBranchCarriesTheRealTextSelectionHooks() {
+        val block = TEXT_MULTI_TAP_BRANCH_BLOCK_REGEX.find(editorInputLayerSource)?.value
+        assertWithMessage(
+            "EditorInputLayer.kt 에서 is GestureAction.TextMultiTap -> { … } 분기 블록을 찾지 못했다"
+        ).that(block).isNotNull()
+
+        assertWithMessage(
+            "EditorInputLayer.kt 의 TextMultiTap 분기에서 onTextSelectionDispatching() 호출을" +
+                " 찾지 못했다 — 블록=$block"
+        ).that(block!!).contains("onTextSelectionDispatching()")
+
+        assertWithMessage(
+            "EditorInputLayer.kt 의 TextMultiTap 분기에서 onDispatched = onTextSelectionDispatched" +
+                " 실 전달을 찾지 못했다 — 블록=$block"
+        ).that(block).contains("onDispatched = onTextSelectionDispatched")
+    }
+
     /** `pumpLoop` 선언이 `onTextSelectionDispatching`·`onTextSelectionDispatched` 2 인자를 갖는다. */
     @Test
     fun pumpLoopDeclaresTheTwoTextSelectionHookParameters() {
@@ -232,6 +256,12 @@ class TextSelectionImeBufferWiringSourceGateTest {
         // 편다 — exact-match 가 아니라 포함 형태라 다른 문장이 더 있어도 실 결선이면 통과한다.
         private val TEXT_SELECTION_DISPATCHED_BLOCK_REGEX =
             Regex("""onTextSelectionDispatched\s*=\s*\{([\s\S]{0,200}?)\}""")
+
+        // TextMultiTap 분기 블록 추출 — 여는 지점부터 다음 GestureAction.None 분기 직전까지
+        // (같은 들여쓰기의 구조적 이웃 앵커, 선례 EXECUTE_ACTIONS_CALL_BLOCK_REGEX 의 앵커-결속
+        // 사상과 동형).
+        private val TEXT_MULTI_TAP_BRANCH_BLOCK_REGEX =
+            Regex("""(?s)is GestureAction\.TextMultiTap -> \{.*?(?=\n\s+GestureAction\.None ->)""")
 
         private val PUMP_LOOP_DECLARATION_REGEX = Regex(
             """private suspend fun AwaitPointerEventScope\.pumpLoop\(""" +
