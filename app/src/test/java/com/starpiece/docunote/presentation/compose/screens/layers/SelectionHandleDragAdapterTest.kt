@@ -585,6 +585,14 @@ class SelectionHandleDragAdapterTest : BaseTest() {
 
         assertThat(dragActiveEvents).containsExactly(true, false).inOrder()
 
+        // 물리 포인터는 아직 눌려 있다(취소는 coroutine 의 일이지 손가락의 일이 아니다) — 같은
+        //   pointerId 로 새 down 을 넣으려면 먼저 떼야 한다(주입기 규칙: 진행 중 gesture 에 DOWN
+        //   금지). 이 up 은 재기동된 ShapeDrawing coroutine 의 awaitFirstDown 이 무시하는
+        //   비-down 이벤트라 신호에 아무것도 더하지 않는다.
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+        assertThat(dragActiveEvents).containsExactly(true, false).inOrder()
+
         // TextInput 복귀 — 새 pointerInput coroutine 이 정상 재기동해 새 grab 이 성립한다.
         composeTestRule.runOnIdle { inputModeState.value = InputMode.TextInput }
         composeTestRule.waitForIdle()
