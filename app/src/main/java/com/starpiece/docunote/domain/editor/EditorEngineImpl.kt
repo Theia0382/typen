@@ -119,7 +119,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *
  * editor Spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 단어·문장·문단 부재 caret 배치 /
  * 표시 페이지 전체 선택):
- *   - editor Spec §24.10 / §24.1(단어 공용 게이트는 §24.1) [executeSelectTextUnit] —
+ *   - editor Spec §24.10 / §24.1(단어 공용 게이트) [executeSelectTextUnit] —
  *     [isPointOnGlyphAt] 로 글자 위 판별 후 [TextBoundaryResolver] 위임으로 단어 / 문장 /
  *     문단 경계 조회 + selection 확립, 범위 부재 시 caret 배치
  *     ([ExecutionOutcome.WordAbsentCaretPlaced] / [ExecutionOutcome.TextUnitAbsentCaretPlaced]).
@@ -779,7 +779,7 @@ class EditorEngineImpl(
     )
 
     /**
-     * editor Spec §24.10 / §24.1(단어 공용 게이트는 §24.1) — 지점 기반 텍스트 단위 선택.
+     * editor Spec §24.10 / §24.1(단어 공용 게이트) — 지점 기반 텍스트 단위 선택.
      * [EditorCommand.SelectWordAt] (long-press,
      * `unit = Word`) 과 [EditorCommand.SelectTextUnitAt] (더블탭 `Sentence` · 트리플탭
      * `Paragraph`) 의 공용 실행부다.

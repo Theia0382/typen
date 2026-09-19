@@ -191,7 +191,7 @@ sealed interface EditorCommand {
      * [pageId] + page-local EMU 만 싣습니다 (화면 좌표 → page-local 변환은 presentation
      * 어댑터 책임).
      *
-     * editor Spec §24.10 / §24.1(단어 공용 게이트는 §24.1), ADR-0116.
+     * editor Spec §24.10 / §24.1(단어 공용 게이트), ADR-0116.
      *
      * @property pageId 히트 테스트 대상 [PageId].
      * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
