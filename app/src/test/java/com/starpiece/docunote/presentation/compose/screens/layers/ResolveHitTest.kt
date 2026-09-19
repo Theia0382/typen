@@ -150,24 +150,35 @@ class ResolveHitTest : BaseTest() {
         endFocusRef = PageAnchoredPoint(pageId, end)
     )
 
-    /** [anchorEmu] 의 정변환 결과를 [screenPx] 로 스텁한다(null 이면 owner page 미발견 모사). */
-    private fun stubHandleScreenPx(anchorEmu: PointEMU, screenPx: Offset?) {
-        every {
-            resolver.pageLocalEmuToScreenPx(
-                document = any(),
-                pageId = pageId,
-                anchor = anchorEmu,
-                dpi = any(),
-                transformStateProvider = any(),
-                transformOriginScreenXProvider = any(),
-                transformOriginScreenYProvider = any()
-            )
-        } returns screenPx
+    /**
+     * G19 전용 resolver — `pageLocalEmuToScreenPx`(pageId 오버로드)만 anchor → 화면 px 표로 답하고
+     * (표에 없거나 null 이면 owner page 미발견 모사) 나머지 멤버는 mockk [resolver] 에 위임한다.
+     *
+     * mockk 로 스텁하지 않는 이유(실측): 반환형이 value class(`Offset?`)인 함수를 `every {}` 로
+     * 기록하는 순간 mockk 1.13.8 이 boxed 값 산출(`ValueClassSupport.getBoxedValue`)과 자기 자신의
+     * `Offset.unbox-impl` 가로채기 사이에서 무한 재귀해(jstack 1,000+ 프레임 동일 반복) heap 을
+     * 소진한다 — 그 스텁이 있던 4 leg 가 단독 실행에서도 hang 했다. 반환값이 value class 인 멤버는
+     * 손으로 쓴 위임 fake 로만 대체한다.
+     */
+    private class HandleScreenPxResolver(
+        private val delegate: InputCoordinateResolver,
+        private val screenPxByAnchor: Map<PointEMU, Offset?>
+    ) : InputCoordinateResolver by delegate {
+        override fun pageLocalEmuToScreenPx(
+            document: Document,
+            pageId: PageId,
+            anchor: PointEMU,
+            dpi: Float,
+            transformStateProvider: () -> TransformState,
+            transformOriginScreenXProvider: () -> Float,
+            transformOriginScreenYProvider: () -> Float
+        ): Offset? = screenPxByAnchor[anchor]
     }
 
     private fun resolveWithHandle(
         downPosition: PointPx,
         anchorsProvider: () -> SelectionHandleAnchors?,
+        screenPxByAnchor: Map<PointEMU, Offset?> = emptyMap(),
         sizePx: Float = 25f,
         hitRadiusPx: Float = 24f,
         controllers: ElementControllerSet? = null
@@ -175,7 +186,7 @@ class ResolveHitTest : BaseTest() {
         documentProvider = { documentFlow.value },
         downPosition = downPosition,
         elementControllers = controllers,
-        inputCoordinateResolver = resolver,
+        inputCoordinateResolver = HandleScreenPxResolver(resolver, screenPxByAnchor),
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { 0f },
         transformOriginScreenYProvider = { 0f },
@@ -189,12 +200,10 @@ class ResolveHitTest : BaseTest() {
     fun `resolveHit — 텍스트 핸들 반경 안 down 시 SelectionHandle(End) (G19)`() = runTest {
         stubResolver(null)
         // End anchor 화면 px (100,100), size 25 → 원 중심 (112.5,112.5)(half=12.5, End=+half,+half).
-        stubHandleScreenPx(endAnchorEmu, Offset(100f, 100f))
-        stubHandleScreenPx(startAnchorEmu, null)
-
         val result = resolveWithHandle(
             downPosition = PointPx(112f, 112f),
-            anchorsProvider = { handleAnchors() }
+            anchorsProvider = { handleAnchors() },
+            screenPxByAnchor = mapOf(endAnchorEmu to Offset(100f, 100f), startAnchorEmu to null)
         )
 
         assertEquals(HitTarget.SelectionHandle(SelectionEdge.End), result)
@@ -203,13 +212,12 @@ class ResolveHitTest : BaseTest() {
     @Test
     fun `resolveHit — 텍스트 핸들 반경 밖 down 시 Text 로 fall-through (G19)`() = runTest {
         stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
-        stubHandleScreenPx(endAnchorEmu, Offset(100f, 100f))
-        stubHandleScreenPx(startAnchorEmu, null)
 
         // 원 중심(112.5,112.5) 로부터 거리 = sqrt(27.5^2+12.5^2) ≈ 30.2 > 24(hitRadius) → miss.
         val result = resolveWithHandle(
             downPosition = PointPx(140f, 100f),
-            anchorsProvider = { handleAnchors() }
+            anchorsProvider = { handleAnchors() },
+            screenPxByAnchor = mapOf(endAnchorEmu to Offset(100f, 100f), startAnchorEmu to null)
         )
 
         assertEquals(HitTarget.Text, result)
@@ -220,12 +228,10 @@ class ResolveHitTest : BaseTest() {
         stubResolver(null)
         // 두 anchor 를 같은 화면 px 로 스텁 — Start 중심 (87.5,112.5), End 중심 (112.5,112.5).
         // down (100,112.5) 은 두 중심으로부터 정확히 12.5 로 동률.
-        stubHandleScreenPx(startAnchorEmu, Offset(100f, 100f))
-        stubHandleScreenPx(endAnchorEmu, Offset(100f, 100f))
-
         val result = resolveWithHandle(
             downPosition = PointPx(100f, 112.5f),
-            anchorsProvider = { handleAnchors() }
+            anchorsProvider = { handleAnchors() },
+            screenPxByAnchor = mapOf(startAnchorEmu to Offset(100f, 100f), endAnchorEmu to Offset(100f, 100f))
         )
 
         assertEquals(HitTarget.SelectionHandle(SelectionEdge.End), result)
@@ -255,12 +261,11 @@ class ResolveHitTest : BaseTest() {
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
-        stubHandleScreenPx(endAnchorEmu, Offset(0f, 0f))
-        stubHandleScreenPx(startAnchorEmu, Offset(0f, 0f))
 
         val result = resolveWithHandle(
             downPosition = PointPx(100f, 100f),
             anchorsProvider = { handleAnchors() },
+            screenPxByAnchor = mapOf(endAnchorEmu to Offset(0f, 0f), startAnchorEmu to Offset(0f, 0f)),
             controllers = set
         )
 
