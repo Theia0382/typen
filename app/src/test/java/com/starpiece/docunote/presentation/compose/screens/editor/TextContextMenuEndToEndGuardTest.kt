@@ -1060,7 +1060,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val lineHeightPx = 31.11f
 
         // grabOffset 은 down 위치 자체를 기준으로 고정된다([TextSelectionGestureSession.downPx],
-        //   Planning §2.2 ① · editor Spec §24.9) — grab 이 어느 이동 프레임에서 성립하든 target
+        //   editor Spec §24.9) — grab 이 어느 이동 프레임에서 성립하든 target
         //   은 항상 `focusRef + (이 down 이후 누적 이동량)` 이 되므로, slop 초과와 목표 이동을
         //   한 번의 이동에 함께 실어도 된다.
         composeTestRule.mainContentRootNode().performTouchInput {
@@ -1134,7 +1134,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
-     * G26 — D4=B 8항(editor Spec §24.4 게이트 8항, [EditorCanvas] `!currentSelectionDragActive`)
+     * G26 — ADR-0114 8항(editor Spec §24.4 게이트 8항, [EditorCanvas] `!currentSelectionDragActive`)
      * 종단. [documentWithTwoParagraphs] 위에서 [E2E-H1] 과 동일하게 p1 전체를 선택해 메뉴가
      * 표출된 상태를 확립한 뒤, end 핸들을 잡아 끄는 동안(release 전) 메뉴가 사라지고 release
      * 뒤에는 새 범위로 다시 표출됨을 확인한다 — try/finally 로 감싼 [endSelectionDrag] 해제

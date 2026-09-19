@@ -328,7 +328,8 @@ class TextMultiTapRoutingTest : BaseTest() {
     /**
      * tap 사슬 즉시 소비(ADR-0116) — 첫 tap 뒤 사슬 창 안에서 `pointerKind != Touch` 인 gesture
      * (여기서는 Mouse — Robolectric 의 2-finger/Stylus 합성은 이 프로젝트에서 이미 불안정성이
-     * 확인돼 있어 [StrokeDownSelectionCollapseGuardTest] 의 R55 대체 판단을 그대로 따른다)가
+     * 확인돼 있어 [StrokeDownSelectionCollapseGuardTest] 가 이미 채택한 대체 수단 판단을
+     * 그대로 따른다)가
      * 벌어지면 그 gesture 는 pre-gate (2)의 Mouse/Unknown skip 으로 즉시
      * `return@awaitEachGesture` 해 tap 사슬의 자연 종료 지점(tapNote 갱신, :566·:617)을 거치지
      * 않는다. `awaitFirstDown` 직후 사슬을 소비하지 않으면 이 gesture 가 무엇을 했든 stale

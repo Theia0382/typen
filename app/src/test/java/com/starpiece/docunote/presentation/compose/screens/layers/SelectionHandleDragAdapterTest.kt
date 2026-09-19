@@ -167,7 +167,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
             down(Offset(downX, downY))
             // 1차 이동 — touchSlop 을 넘겨 grab 이 성립하는 프레임(Compose 기본 touchSlop 18dp
             //   대비 여유 있는 30px). grabOffset 은 down 위치(300,300) 기준으로 고정된다
-            //   ([TextSelectionGestureSession.downPx], Planning §2.2 ① · editor Spec §24.9) —
+            //   ([TextSelectionGestureSession.downPx], editor Spec §24.9) —
             //   grab 이 이 move 프레임에서 성립해도 오프셋 기준은 이 프레임 위치가 아니다.
             moveBy(Offset(30f, 0f))
             // 2차 이동 — grab 이후의 순수 드래그 진행(추가 10px).

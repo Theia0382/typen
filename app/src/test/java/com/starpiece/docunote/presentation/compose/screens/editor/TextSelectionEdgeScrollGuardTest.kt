@@ -457,7 +457,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
     }
 
     /**
-     * D11 동기 사례 — 핸들 grab 이 아니라 밴드 안 하단 단어 long-press(Timeout, WordSelected)도
+     * ADR-0117 동기 사례 — 핸들 grab 이 아니라 밴드 안 하단 단어 long-press(Timeout, WordSelected)도
      * 같은 armed-by-exit 게이트를 탄다. Timeout 진입 자체는 [beginSelectionDrag] 만 호출하고
      * `executeSelectionDragFrame` 을 아직 돌리지 않으므로([TextLongPressExecuteGuardTest] G24
      * 동형 — "이어지는 move 가 ExtendSelection 을 1 회 dispatch"), Timeout 뒤 정지 상태로 tick

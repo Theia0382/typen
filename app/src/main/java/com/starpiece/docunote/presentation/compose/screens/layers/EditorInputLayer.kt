@@ -675,7 +675,7 @@ internal class ElementManipulationSession {
  * @property imeSessionActiveProvider IME 세션 활성 축 provider(읽기 전용).
  * @property downPx 이 gesture 의 첫 down 화면 px 위치(`awaitFirstDown` 직후 1회 기록, gesture
  *   당 불변) — [beginSelectionDrag] 의 grab 오프셋 기준점이 두 진입점(Timeout 유지 · slop 초과
- *   즉시 이동)에서 항상 down 위치이게 한다(Planning §2.2 ① · editor Spec §24.9).
+ *   즉시 이동)에서 항상 down 위치이게 한다(editor Spec §24.9).
  * @property edge 잡은 선택 끝. grab 이 성립하지 않았으면 `null`.
  * @property grabOffsetPx grab 시점 `downPx − screenPx(focusRef)` — 매 프레임 `target = pointerPx
  *   − grabOffsetPx` 산출의 기준(무점프 보증).
@@ -748,8 +748,8 @@ internal const val MAX_TAP_COUNT = 3
 internal const val DOUBLE_TAP_SLOP_DP = 100f
 
 /**
- * 다음 down 이 [chain] 을 잇는지(더블탭·트리플탭 escalation) 판정하는 순수 함수(editor Spec
- * §24.10 · ADR-0116).
+ * 다음 down 이 [chain] 을 잇는지(더블탭·트리플탭 escalation) 판정하는 순수 함수(editor Spec §24.10
+ * · ADR-0116).
  *
  * 창 `[minIntervalMillis, maxIntervalMillis]`(직전 tap 의 up 부터 이 down 까지) 안이고, 거리가
  * [slopPx] 이내(둘째 tap 지점 기준 — [chain] 이 매 tap 마다 갱신되므로 자연히 "직전 tap 대비"가
@@ -2657,8 +2657,7 @@ private fun executeActions(
  *
  * @param edge 잡은 선택 끝.
  * @param downPx 이 gesture 의 down 위치([TextSelectionGestureSession.downPx]) — 핸들 직접
- *   grab·long-press 유지 드래그 두 진입점 모두 같은 down 위치를 가리킨다(Planning §2.2 ①
- *   · editor Spec §24.9).
+ *   grab·long-press 유지 드래그 두 진입점 모두 같은 down 위치를 가리킨다(editor Spec §24.9).
  */
 internal fun beginSelectionDrag(
     edge: SelectionEdge,
