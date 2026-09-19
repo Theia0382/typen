@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -56,8 +57,8 @@ import org.junit.runner.RunWith
  *
  * # pre-fix RED
  *
- * S6 이전에는 `TextMultiTap` 분기가 `Log.w` 만 남기는 defensive no-op placeholder(S2)였고,
- * `GestureContext.tapCount` 도 항상 기본값 1 로 baking 됐다(`nextTapCount` 미결선) — 그 상태에서는
+ * `TextMultiTap` 분기가 `Log.w` 만 남기는 defensive no-op placeholder 이고 `nextTapCount` 가
+ * 결선되지 않아 `GestureContext.tapCount` 가 항상 기본값 1 로 baking 되는 구현에서는 그 상태에서
  * 두 번째 tap 도 `ctx.tapCount == 1` 이라 엔진이 `TextMultiTap` 대신 `TextTap` 을 냈고,
  * `dispatch(MoveCursor)` 만 두 차례 관측되어 `verify(exactly = 1) { dispatch(SelectTextUnitAt(...)) }`
  * 가 실패했다(`Verification failed: call 1 of 1: ... was not called`) — 실측 후 결선을 복원했다.
@@ -294,19 +295,25 @@ class TextMultiTapRoutingTest : BaseTest() {
     }
 
     /**
-     * G44 mock VM leg — 지점 기반 선택이 미발생(hit null, 문서 세로 extent 밖)이면 같은 두
-     * 술어로 단일 tap 처분(`collapseSelectionIfActive` + `onTapOutsidePage`)에 낙하한다.
-     * `SelectTextUnitAt` dispatch 는 0 이고, 낙하도 tap 사슬을 잇지 않는다.
+     * G44 mock VM leg — 둘째 tap 을 페이지 우측 회색(A5 폭 ≈419.5px 밖, 노드 폭 600px 안)에
+     * 놓는다. band-clamp 는 y 만으로 페이지를 hit 시키므로 `resolveHit` 은 여전히
+     * `HitTarget.Text` 를 내고 tapCount 는 2 로 오른다 — 그래서 이 down 은 실제로 엔진의
+     * `TextMultiTap` 분기까지 도달하고, `isTapOutsidePageRect` 가 이 x 를 페이지 사각형 밖으로
+     * 판정해 그 안의 null 낙하 경로(else 블록)로 떨어진다. 같은 두 술어(hit null · 페이지
+     * 사각형 밖)라 `dispatchTapAtContentPixel` 도 동일하게 낙하해 단일 tap 처분
+     * (`collapseSelectionIfActive` + `onTapOutsidePage`)에 이른다. `SelectTextUnitAt` dispatch
+     * 는 0 이고, 낙하도 tap 사슬을 잇지 않는다.
      */
     @Test
-    fun `second tap outside any page falls back to a single tap and does not extend the chain`() {
+    fun `second tap into the right margin within the chain falls back and deactivates the session`() {
         val document = a5PageDoc()
+        val marginX = 450f
         var onTapOutsidePageCalls = 0
         val harness = host(document, onTapOutsidePage = { onTapOutsidePageCalls++ })
 
         tapAt(insideX, insideY)
         composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
-        tapAt(outsideX, outsideY)
+        tapAt(marginX, insideY)
 
         assertThat(onTapOutsidePageCalls).isEqualTo(1)
         assertThat(harness.dispatched.none { it is EditorCommand.SelectTextUnitAt }).isTrue()
@@ -316,5 +323,34 @@ class TextMultiTapRoutingTest : BaseTest() {
         composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
         tapAt(insideX, insideY)
         assertThat(harness.dispatched.count { it is EditorCommand.MoveCursor }).isEqualTo(2)
+    }
+
+    /**
+     * tap 사슬 즉시 소비(ADR-0116) — 첫 tap 뒤 사슬 창 안에서 `pointerKind != Touch` 인 gesture
+     * (여기서는 Mouse — Robolectric 의 2-finger/Stylus 합성은 이 프로젝트에서 이미 불안정성이
+     * 확인돼 있어 [StrokeDownSelectionCollapseGuardTest] 의 R55 대체 판단을 그대로 따른다)가
+     * 벌어지면 그 gesture 는 pre-gate (2)의 Mouse/Unknown skip 으로 즉시
+     * `return@awaitEachGesture` 해 tap 사슬의 자연 종료 지점(tapNote 갱신, :566·:617)을 거치지
+     * 않는다. `awaitFirstDown` 직후 사슬을 소비하지 않으면 이 gesture 가 무엇을 했든 stale
+     * chain 이 살아남아, 뒤이은 단일 tap 이 부당하게 tapCount 2(`SelectTextUnitAt`)로
+     * escalate 한다.
+     */
+    @Test
+    fun `a mouse gesture within the chain window cuts the tap chain`() {
+        val document = a5PageDoc()
+        val harness = host(document)
+
+        tapAt(insideX, insideY)
+        composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
+        composeTestRule.onNodeWithTag(tag).performMouseInput {
+            press()
+            release()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
+        tapAt(insideX, insideY)
+
+        assertThat(harness.dispatched.count { it is EditorCommand.MoveCursor }).isEqualTo(2)
+        assertThat(harness.dispatched.none { it is EditorCommand.SelectTextUnitAt }).isTrue()
     }
 }

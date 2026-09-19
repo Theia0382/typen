@@ -97,6 +97,136 @@ class SelectWordAtDispatchTest : BaseTest() {
         assertThat(outcome).isEqualTo(ExecutionOutcome.WordSelected)
     }
 
+    /**
+     * G31 — `unit = Sentence`/`Paragraph`(Word 가 아닌 나머지)는 `SelectWordAt` 이 아니라
+     * `SelectTextUnitAt(pageId, point, unit)` 을 dispatch 한다(더블탭·트리플탭 escalation 의
+     * 실제 dispatch 어휘 — editor Spec §24.10 · ADR-0116).
+     */
+    @Test
+    fun `sentence unit dispatches SelectTextUnitAt with sentence literal`() {
+        val expectedPoint = PointEMU(123_000L, 456_000L)
+        val resolver = mockk<InputCoordinateResolver>()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.lastOutcome } returns
+            MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success).asStateFlow()
+        every {
+            resolver.contentPixelToPageLocalEMU(
+                document = document,
+                contentX = 40f,
+                contentY = 50f,
+                dpi = dpi,
+                transformStateProvider = any(),
+                transformOriginScreenXProvider = any(),
+                transformOriginScreenYProvider = any()
+            )
+        } returns PageLocalHit(pageId, expectedPoint)
+        every {
+            resolver.contentPixelToOwnerPageLocalEMU(
+                document = document,
+                contentX = 40f,
+                contentY = 50f,
+                ownerPageId = pageId,
+                dpi = dpi,
+                transformStateProvider = any(),
+                transformOriginScreenXProvider = any(),
+                transformOriginScreenYProvider = any()
+            )
+        } returns PointEMU(123_000L, 456_000L)
+
+        var onDispatchedCalls = 0
+
+        val outcome = dispatchSelectTextAtContentPixel(
+            documentProvider = { document },
+            editorViewModel = editorViewModel,
+            inputCoordinateResolver = resolver,
+            transformStateProvider = { TransformState.IDENTITY },
+            transformOriginScreenXProvider = { 0f },
+            transformOriginScreenYProvider = { 0f },
+            dpi = dpi,
+            contentX = 40f,
+            contentY = 50f,
+            pointerType = PointerType.Touch,
+            unit = TextSelectionUnit.Sentence,
+            onDispatched = { onDispatchedCalls++ }
+        )
+
+        verify(exactly = 1) {
+            editorViewModel.dispatch(
+                EditorCommand.SelectTextUnitAt(
+                    pageId = pageId,
+                    pointPageLocal = expectedPoint,
+                    unit = TextSelectionUnit.Sentence
+                )
+            )
+        }
+        verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.SelectWordAt }) }
+        assertThat(onDispatchedCalls).isEqualTo(1)
+        assertThat(outcome).isEqualTo(ExecutionOutcome.Success)
+    }
+
+    /** G31 — `unit = Paragraph` 도 같은 어휘로 `SelectTextUnitAt` 을 dispatch 한다. */
+    @Test
+    fun `paragraph unit dispatches SelectTextUnitAt with paragraph literal`() {
+        val expectedPoint = PointEMU(123_000L, 456_000L)
+        val resolver = mockk<InputCoordinateResolver>()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.lastOutcome } returns
+            MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success).asStateFlow()
+        every {
+            resolver.contentPixelToPageLocalEMU(
+                document = document,
+                contentX = 40f,
+                contentY = 50f,
+                dpi = dpi,
+                transformStateProvider = any(),
+                transformOriginScreenXProvider = any(),
+                transformOriginScreenYProvider = any()
+            )
+        } returns PageLocalHit(pageId, expectedPoint)
+        every {
+            resolver.contentPixelToOwnerPageLocalEMU(
+                document = document,
+                contentX = 40f,
+                contentY = 50f,
+                ownerPageId = pageId,
+                dpi = dpi,
+                transformStateProvider = any(),
+                transformOriginScreenXProvider = any(),
+                transformOriginScreenYProvider = any()
+            )
+        } returns PointEMU(123_000L, 456_000L)
+
+        var onDispatchedCalls = 0
+
+        val outcome = dispatchSelectTextAtContentPixel(
+            documentProvider = { document },
+            editorViewModel = editorViewModel,
+            inputCoordinateResolver = resolver,
+            transformStateProvider = { TransformState.IDENTITY },
+            transformOriginScreenXProvider = { 0f },
+            transformOriginScreenYProvider = { 0f },
+            dpi = dpi,
+            contentX = 40f,
+            contentY = 50f,
+            pointerType = PointerType.Touch,
+            unit = TextSelectionUnit.Paragraph,
+            onDispatched = { onDispatchedCalls++ }
+        )
+
+        verify(exactly = 1) {
+            editorViewModel.dispatch(
+                EditorCommand.SelectTextUnitAt(
+                    pageId = pageId,
+                    pointPageLocal = expectedPoint,
+                    unit = TextSelectionUnit.Paragraph
+                )
+            )
+        }
+        verify(exactly = 0) { editorViewModel.dispatch(match { it is EditorCommand.SelectWordAt }) }
+        assertThat(onDispatchedCalls).isEqualTo(1)
+        assertThat(outcome).isEqualTo(ExecutionOutcome.Success)
+    }
+
     /** G31 — hit null(미발생) 이면 반환값이 null 이고 dispatch 0. */
     @Test
     fun `hit miss dispatches nothing and returns null`() {

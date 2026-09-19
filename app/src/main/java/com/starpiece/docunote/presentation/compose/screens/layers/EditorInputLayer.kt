@@ -294,6 +294,17 @@ fun EditorInputLayer(
                     )
                     // 첫 down — default Main pass.
                     val firstDown = awaitFirstDown(requireUnconsumed = false)
+                    // grab 오프셋 기준점 — Timeout 유지 진입과 slop 초과 즉시 이동 진입이 같은
+                    //   의미(down 위치)를 갖도록 gesture 당 1회 고정한다([beginSelectionDrag] 참조).
+                    textSession.downPx = firstDown.position.toPointPx()
+                    // 사슬을 즉시 소비한다(ADR-0116) — 아래 pre-gate 4곳(ShapeDrawing·손글씨·
+                    //   Mouse/Unknown skip·초기 2-finger ZoomPan)은 tap 사슬 자연 종료 지점(566·
+                    //   617)을 거치지 않고 return@awaitEachGesture 하므로, tapChain 을 그대로
+                    //   두면 이 gesture 가 무엇이었든 다음 tap 이 stale chain 을 잇는다. 이 down
+                    //   이 실제로 tapCount 판정에 쓰일지는 priorChain 을 nextTapCount 에 넘겨
+                    //   판정한다 — 두 손가락·stroke·도형 등 tap 아닌 종결은 모두 사슬을 끊는다.
+                    val priorChain = tapChain
+                    tapChain = null
 
                     // ── (1) 어댑터 진입 pre-gate (엔진 진입 전 선차단) ─────────────────────
                     // ShapeDrawing 모드 → 도형 그리기 path (PointerType 무관).
@@ -405,7 +416,7 @@ fun EditorInputLayer(
                     )
                     // 더블탭·트리플탭 escalation — 이 down 이 직전 tap 사슬을 잇는지 1회 판정.
                     val tapCount = nextTapCount(
-                        chain = tapChain,
+                        chain = priorChain,
                         downUptimeMillis = firstDown.uptimeMillis,
                         downPos = downPos,
                         minIntervalMillis = viewConfiguration.doubleTapMinTimeMillis,
@@ -662,11 +673,14 @@ internal class ElementManipulationSession {
  * @property onDragActiveChanged [dragActive] 전이를 알리는 콜백(호출자가 텍스트 컨텍스트
  *   메뉴 표출을 게이트한다).
  * @property imeSessionActiveProvider IME 세션 활성 축 provider(읽기 전용).
+ * @property downPx 이 gesture 의 첫 down 화면 px 위치(`awaitFirstDown` 직후 1회 기록, gesture
+ *   당 불변) — [beginSelectionDrag] 의 grab 오프셋 기준점이 두 진입점(Timeout 유지 · slop 초과
+ *   즉시 이동)에서 항상 down 위치이게 한다(Planning §2.2 ① · editor Spec §24.9).
  * @property edge 잡은 선택 끝. grab 이 성립하지 않았으면 `null`.
  * @property grabOffsetPx grab 시점 `downPx − screenPx(focusRef)` — 매 프레임 `target = pointerPx
  *   − grabOffsetPx` 산출의 기준(무점프 보증).
  * @property lastPointerPx 직전 프레임의 화면 px 포인터 위치(가장자리 자동 스크롤 tick 재주입의
- *   재질의 좌표 — 후속 단계가 소비한다).
+ *   재질의 좌표 — [shouldTick] 의 tick 재주입이 소비한다).
  * @property lastChange 직전 처리 프레임의 [PointerInputChange](pumpLoop 의 abort 합성 이벤트
  *   실행에 재사용 — 합성 이벤트에는 새 포인터 change 가 없다).
  * @property lastSelfSelection 직전 자기 dispatch 직후의 selection 값 — 외부 소거 관측의 값
@@ -691,6 +705,7 @@ internal class TextSelectionGestureSession(
     val onDragActiveChanged: (Boolean) -> Unit,
     val imeSessionActiveProvider: () -> Boolean
 ) {
+    var downPx: PointPx? = null
     var edge: SelectionEdge? = null
     var grabOffsetPx: PointPx? = null
     var lastPointerPx: PointPx? = null
@@ -713,7 +728,7 @@ internal data class TapNote(val uptimeMillis: Long, val pos: PointPx)
 
 /**
  * 완결된 tap 사슬 — 다음 down 이 이 사슬을 잇는지(더블탭·트리플탭 escalation) 판정하는
- * [nextTapCount] 의 입력.
+ * [nextTapCount] 의 입력. 사슬 상태 기계·절단 조건은 editor Spec §24.10 · ADR-0116 이 규정한다.
  *
  * @property count 이 사슬이 지금까지 누적한 탭 횟수([MAX_TAP_COUNT] 상한).
  * @property upUptimeMillis 사슬의 마지막 tap 의 up 가상 시각(ms).
@@ -725,14 +740,16 @@ internal data class TapChain(val count: Int, val upUptimeMillis: Long, val upPos
 internal const val MAX_TAP_COUNT = 3
 
 /**
- * 더블탭 escalation 의 거리 판정 상수(dp) — Android `ViewConfiguration` 에는 대응 API 가 없어
- * 신설한다(Android View `ViewConfiguration.getDoubleTapSlop()` 관례 값). 어댑터가 `pointerInput`
- * 스코프의 `Density` 로 1회 px 환산해 [nextTapCount] 에 공급한다.
+ * 더블탭 escalation 의 거리 판정 상수(dp) — Compose `ViewConfiguration` 에 대응 API 가 없어
+ * 본 어댑터가 고유 상수로 둔다(Android View `ViewConfiguration.getDoubleTapSlop()` 관례 값,
+ * editor Spec §24.10 · ADR-0116). 어댑터가 `pointerInput` 스코프의 `Density` 로 1회 px 환산해
+ * [nextTapCount] 에 공급한다.
  */
 internal const val DOUBLE_TAP_SLOP_DP = 100f
 
 /**
- * 다음 down 이 [chain] 을 잇는지(더블탭·트리플탭 escalation) 판정하는 순수 함수.
+ * 다음 down 이 [chain] 을 잇는지(더블탭·트리플탭 escalation) 판정하는 순수 함수(editor Spec
+ * §24.10 · ADR-0116).
  *
  * 창 `[minIntervalMillis, maxIntervalMillis]`(직전 tap 의 up 부터 이 down 까지) 안이고, 거리가
  * [slopPx] 이내(둘째 tap 지점 기준 — [chain] 이 매 tap 마다 갱신되므로 자연히 "직전 tap 대비"가
@@ -765,9 +782,9 @@ internal fun nextTapCount(
 }
 
 /**
- * 탭 횟수 → 지점 기반 선택 범위 단위 사상의 단일 위치 — 2 번째 탭은 문장, 3 번째(이상)
- * 탭은 문단. [MAX_TAP_COUNT] 가 누적을 3 에서 상한하므로 4 번째 이후 탭도 자연히 문단을
- * 유지한다.
+ * 탭 횟수 → 지점 기반 선택 범위 단위 사상의 단일 위치(editor Spec §24.10 · ADR-0116) — 2 번째
+ * 탭은 문장, 3 번째(이상) 탭은 문단. [MAX_TAP_COUNT] 가 누적을 3 에서 상한하므로 4 번째 이후
+ * 탭도 자연히 문단을 유지한다.
  *
  * `count == 1`(단일 tap)은 이 함수의 대상이 아니다 — 어댑터는 `tapCount ≥ 2` 인 down/up 에서만
  * [GestureAction.TextMultiTap] 을 산출하므로 이 함수는 그 분기에서만 호출된다.
@@ -2515,13 +2532,12 @@ private fun executeActions(
             is GestureAction.SelectionHandleGrab -> {
                 // 역할 정렬 1회 — 잡은 끝(Document 순서)이 focus 가 아니면 anchor/focus 를
                 //   교환한다(Undo 비기록·Document 무변동). 이어 grab 오프셋을 계산한다 —
-                //   downPx 는 이 액션이 산출된 프레임의 change 위치(Timeout 경로는 firstDown,
-                //   slop 초과 즉시 진입은 그 move 프레임 자체 — 둘 다 "grab 이 성립한 프레임의
-                //   포인터 위치"라는 같은 의미).
+                //   downPx 는 이 gesture 의 down 위치([TextSelectionGestureSession.downPx],
+                //   Timeout 유지 진입·slop 초과 즉시 진입 두 진입점에서 동일 의미)다.
                 editorViewModel.dispatch(EditorCommand.AlignSelectionFocus(action.hit.edge))
                 beginSelectionDrag(
                     edge = action.hit.edge,
-                    downPx = change.position.toPointPx(),
+                    downPx = textSession.downPx ?: change.position.toPointPx(),
                     textSession = textSession,
                     editorViewModel = editorViewModel,
                     documentProvider = documentProvider,
@@ -2570,7 +2586,7 @@ private fun executeActions(
                 endSelectionDrag(textSession)
             }
 
-            // ── 더블탭·트리플탭 escalation ────────────────────────────────────────────
+            // ── 더블탭·트리플탭 escalation (editor Spec §24.10 · ADR-0116) ──────────────
             is GestureAction.TextMultiTap -> {
                 val unit = textMultiTapUnit(action.count)
                 onTextSelectionDispatching()
@@ -2640,9 +2656,9 @@ private fun executeActions(
  * `hitTestText` 가 다음 줄에 붙어버리는 오차가 생기기 때문이다.
  *
  * @param edge 잡은 선택 끝.
- * @param downPx grab 이 성립한 프레임의 화면 px 포인터 위치 — 핸들 직접 grab 은 그 down/move
- *   프레임의 위치, long-press 유지 드래그는 단어 long-press 의 down 위치(둘 다 "grab 이
- *   성립한 프레임의 포인터 위치"라는 동일 의미).
+ * @param downPx 이 gesture 의 down 위치([TextSelectionGestureSession.downPx]) — 핸들 직접
+ *   grab·long-press 유지 드래그 두 진입점 모두 같은 down 위치를 가리킨다(Planning §2.2 ①
+ *   · editor Spec §24.9).
  */
 internal fun beginSelectionDrag(
     edge: SelectionEdge,
@@ -2679,14 +2695,21 @@ internal fun beginSelectionDrag(
 }
 
 /**
- * 선택 드래그 진행 프레임 — 외부 소거 관측 → 가장자리 자동 스크롤 → grab 오프셋 보상 →
- * [EditorCommand.ExtendSelection] dispatch.
+ * 선택 드래그 진행 프레임 — [TextSelectionGestureSession.lastChange] 선기록 → grab 미성립 방어 →
+ * 외부 소거 관측 → 가장자리 자동 스크롤 → grab 오프셋 보상 → [EditorCommand.ExtendSelection]
+ * dispatch.
+ *
+ * 진입 즉시 [change] 를 [TextSelectionGestureSession.lastChange] 에 기록한다 — 아래 어떤 조기
+ * 반환(grab 미성립·① 외부 소거)이 오더라도 pumpLoop 의 abort 재주입이 재사용할 change 가 이미
+ * 있어야 한다. `edge`/`grabOffsetPx` 가 아직 없으면(grab 미성립) [TextSelectionGestureSession
+ * .aborted] 를 세우고 반환한다.
  *
  * ① 외부 소거 관측 — `(직전 자기 dispatch 직후의 selection 값 ≠ 현재 값) ∧ collapsed` 이거나
  * `!imeSessionActiveProvider()` 이면 [TextSelectionGestureSession.aborted] 를 세우고 dispatch 를
  * 생략한다(검사는 dispatch **앞**).
  *
- * ② 가장자리 자동 스크롤(armed-by-exit, editor Spec §24.9) — [edgeVector] 가 `null`(밴드 밖)이면
+ * ② 가장자리 자동 스크롤(armed-by-exit, renderer Spec §22 · ADR-0117 — editor Spec §24.9 위임) —
+ * [edgeVector] 가 `null`(밴드 밖)이면
  * [TextSelectionGestureSession.edgeArmed] 를 세우고 스텝 타이머를 리셋한다. armed 상태에서 밴드
  * 안이면: 밴드 진입 첫 프레임(`lastEdgeStepUptimeMs == null`)은 타이머만 기동하고(스텝 0), 그
  * 뒤로는 `Δt = clamp(nowMs − lastEdgeStepUptimeMs, 0, MAX_STEP_DT_MS)` 를 [speedPxPerSec]
@@ -2732,9 +2755,19 @@ internal fun executeSelectionDragFrame(
     onViewportTransform: (TransformState) -> Unit,
     viewportCalculator: ViewportCalculator?
 ) {
+    // pumpLoop 의 abort 재주입(⑴)이 재사용할 마지막 change — ①(외부 소거)이 곧바로 return 하는
+    //   첫 프레임에도 값이 있어야 하므로 어떤 조기 반환보다 먼저 기록한다.
+    textSession.lastChange = change
     val edge = textSession.edge
     val grabOffset = textSession.grabOffsetPx
-    if (edge == null || grabOffset == null) return
+    if (edge == null || grabOffset == null) {
+        // SelectionHandleGrab 미성립(provider null 등) — dragActive 는 여전히 false 라 이
+        //   프레임이 실행돼선 안 된다. abort 를 세워 pumpLoop 가 다음 반복에서 Cancel 을
+        //   주입하게 한다 — 세우지 않으면 엔진이 SelectionDragging 에 머물며 포인터를
+        //   release 까지 계속 삼킨다.
+        textSession.aborted = true
+        return
+    }
 
     // ① 외부 소거 관측 — 값 비교(자기 산물이 아닌 collapse) 또는 세션 비활성.
     val currentSelection = editorViewModel.selection.value
@@ -2893,7 +2926,7 @@ internal fun viewportCascade(
  * `ViewportTransform` write helper — 가드(계산기 미배선·viewport 미측정) + [viewportCascade] +
  * (선택) 무변화 write 억제 + [onViewportTransform] 콜백. `viewportCascade(` 직접 호출은 이
  * 함수 하나로 수렴한다 — [executeViewportTransform](1-finger pan · 2-finger pinch)과 가장자리
- * 자동 스크롤(후속 단계에서 결선)이 이 helper 를 공유한다.
+ * 자동 스크롤(pumpLoop 의 tick 합성 이벤트 경로)이 이 helper 를 공유한다.
  *
  * base [TransformState] 는 [transformStateProvider] 가 매 프레임 fresh read 한다(drag 진행 중 외부
  * 변경 정합). [viewportCalculator] 가 null 이거나 viewport pixel 크기가 아직 측정되지 않았으면

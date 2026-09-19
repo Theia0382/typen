@@ -1000,7 +1000,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      *
      * # pre-fix RED
      *
-     * S5 이전에는 `resolveHit` 에 핸들 hit 판정(step1.5)이 없어 이 down 좌표가 `Text` 로
+     * `resolveHit` 에 핸들 hit 판정(step1.5)이 없는 구현에서는 이 down 좌표가 `Text` 로
      * 해상되고 이후 이동이 `Panning`(viewport pan)으로 처리됐다 — selection 이 `[0,5)`에
      * 불변으로 남고 `TransformState` 만 바뀐다(현행 코드에서 관측 재현은 하지 않는다 — 그
      * 결선은 [SelectionHandleDragAdapterTest] KDoc 이 이미 pre-fix RED 로 실측했다).
@@ -1059,16 +1059,12 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val endHandleCenter = Offset(contentAnchorX + 17.5f, contentAnchorY + 43.61f)
         val lineHeightPx = 31.11f
 
-        // grab 은 slop 을 넘긴 **그 이동 이벤트의 위치**를 기준으로 grab 오프셋을 고정한다
-        //   (무점프 보증 — [SelectionHandleDragAdapterTest] KDoc "grabOffset 은 이 프레임 위치
-        //   기준으로 산출된다"). 그래서 down 직후 첫 이동은 slop 만 넘기는 임의량(20px)으로
-        //   따로 떼고, 실제 한 줄만큼의 순증분은 **두 번째** 이동에 싣는다 — 한 번의
-        //   이동으로 slop 초과와 목표 이동을 겸하면 grab 프레임 자체가 그 위치를 "새 기준
-        //   원점"으로 흡수해 순이동이 0 으로 상쇄된다(최초 시도에서 직접 관측 — `target`
-        //   이 매번 focusRef 그대로였다).
+        // grabOffset 은 down 위치 자체를 기준으로 고정된다([TextSelectionGestureSession.downPx],
+        //   Planning §2.2 ① · editor Spec §24.9) — grab 이 어느 이동 프레임에서 성립하든 target
+        //   은 항상 `focusRef + (이 down 이후 누적 이동량)` 이 되므로, slop 초과와 목표 이동을
+        //   한 번의 이동에 함께 실어도 된다.
         composeTestRule.mainContentRootNode().performTouchInput {
             down(endHandleCenter)
-            moveBy(Offset(0f, 20f))
             moveBy(Offset(0f, lineHeightPx))
             up()
         }
@@ -1138,6 +1134,68 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     }
 
     /**
+     * G26 — D4=B 8항(editor Spec §24.4 게이트 8항, [EditorCanvas] `!currentSelectionDragActive`)
+     * 종단. [documentWithTwoParagraphs] 위에서 [E2E-H1] 과 동일하게 p1 전체를 선택해 메뉴가
+     * 표출된 상태를 확립한 뒤, end 핸들을 잡아 끄는 동안(release 전) 메뉴가 사라지고 release
+     * 뒤에는 새 범위로 다시 표출됨을 확인한다 — try/finally 로 감싼 [endSelectionDrag] 해제
+     * 보증([TextSelectionGestureSession]) 이 실제로 신호를 내림을 실 호스팅으로 검증한다.
+     */
+    @Test
+    fun `G26 text context menu hides while a handle drag is in progress and reappears on release`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+
+        val page = editorViewModel.document.value.pages.first() as PermanentPage
+        val p1Id = page.flow.paragraphs[0].id
+
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.DocumentStart, MoveGranularity.Character))
+        )
+        repeat(5) {
+            editorViewModel.dispatch(
+                EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+            )
+        }
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — p1 전체가 선택돼야 한다")
+            .that(editorViewModel.selection.value)
+            .isEqualTo(Selection(anchor = Cursor(p1Id, 0), focus = Cursor(p1Id, 5)))
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM)
+            .assertIsDisplayed()
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
+        val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val endHandleCenter = Offset(contentAnchorX + 17.5f, contentAnchorY + 43.61f)
+        val lineHeightPx = 31.11f
+
+        composeTestRule.mainContentRootNode().performTouchInput {
+            down(endHandleCenter)
+            moveBy(Offset(0f, lineHeightPx))
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM)
+            .assertDoesNotExist()
+
+        composeTestRule.mainContentRootNode().performTouchInput {
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("release 뒤 selection 이 여전히 비-collapsed 여야 메뉴 복귀를 판별할 수 있다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM)
+            .assertIsDisplayed()
+    }
+
+    /**
      * G22 — E2E-H2(시작 핸들, 역할 교환). [documentWithTwoParagraphs] 위에서 p2 전체
      * (`[0,6)`)를 선택한 뒤 start 핸들을 한 줄 위로 드래그해 p1 으로 넘긴다. start 핸들을
      * grab 하면 [EditorCommand.AlignSelectionFocus](Start)가 anchor/focus 를 교환한다 —
@@ -1152,9 +1210,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * p2[0,6) rect = RectEMU(left=0, top=177800, right=34290, bottom=355600)
      * ```
      * start 핸들 원 중심(content px) = `(0/5715-12.5, 355600/5715+12.5)` = `(-12.5, 74.72)`,
-     * root = `(367.5, 296.72)`. [E2E-H1] 과 동형으로 grab 프레임(slop 초과분)과 실제 순증분을
-     * 분리한 2 단 이동을 쓴다 — 한 이동으로 겸하면 grab 프레임이 그 위치를 기준 원점으로
-     * 흡수해 순이동이 0 으로 상쇄된다([E2E-H1] 최초 시도에서 직접 관측).
+     * root = `(367.5, 296.72)`. grabOffset 이 down 위치 자체를 기준으로 고정되므로([E2E-H1]
+     * KDoc) [E2E-H1] 과 동형으로 down 뒤 단일 이동만으로 목표 순증분을 싣는다.
      *
      * grab 오프셋 보정 목표 좌표는 `startFocusRef + (0, -한 줄 높이)` = 실 `LayoutEngine.hitTestText`
      * 프로브(x=0)로 `y=88900`(p1 행 중앙 부근)이 `(paragraphIndex=0, charOffset=0)`으로
@@ -1203,7 +1260,6 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
         composeTestRule.mainContentRootNode().performTouchInput {
             down(startHandleCenter)
-            moveBy(Offset(0f, -20f))
             moveBy(Offset(0f, -lineHeightPx))
             up()
         }
@@ -1283,12 +1339,12 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
         val endHandleCenter = Offset(contentAnchorX + 18.5f, contentAnchorY + 74.72f)
         // 두 줄(62.22px)을 7 개 소프레임(각 8.89px)으로 나눠 실 드래그의 연속 이동을
-        //   흉내낸다 — grab 프레임(-20) 이후 누적 -62.23px 에 도달하는 동안 중간 프레임들이
-        //   p1 안에 안착시키고, 마지막 한두 프레임만 게이트 밖(음수 y)으로 넘어가 no-op
-        //   된다(위 KDoc 실측 근거).
+        //   흉내낸다 — down 이후 누적 -62.23px 에 도달하는 동안 중간 프레임들이 p1 안에
+        //   안착시키고, 마지막 한두 프레임만 게이트 밖(음수 y)으로 넘어가 no-op 된다(위 KDoc
+        //   실측 근거 — grabOffset 은 down 위치 기준으로 고정되므로 slop 초과분을 별도
+        //   프레임으로 뗄 필요가 없다).
         composeTestRule.mainContentRootNode().performTouchInput {
             down(endHandleCenter)
-            moveBy(Offset(0f, -20f))
             repeat(7) { moveBy(Offset(0f, -8.89f)) }
             up()
         }
@@ -1332,7 +1388,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      *
      * # pre-fix RED
      *
-     * S6 이전에는 두 번째 tap 도 `ctx.tapCount == 1` 로 baking 돼(escalation 미결선)
+     * escalation 이 결선되지 않아 두 번째 tap 도 `ctx.tapCount == 1` 로 baking 되는 구현에서는
      * `TextTap` 만 산출했다 — `lastOutcome` 이 `Success`(MoveCursor) 로 남아 `isAnyOf` 단언이
      * 실패했다(관측: `expected one of ... but was: Success`). 결선 복원 후 GREEN 전환을 확인했다.
      */

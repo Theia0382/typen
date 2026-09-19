@@ -184,6 +184,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
  *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
  *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
+ *    | Z=2.9 | [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer] | 선택 핸들(양 끝 물방울) | InputMode = TextInput + 비어있지 않은 selection fragment(세션 무관) |
  *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음(P20) |
  *
  *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] 는 InputMode 결합 분기 외 always-on
@@ -906,7 +907,7 @@ fun EditorCanvas(
     //   수렴한다). `transformState` 는 effect 본문에서 fresh read 만 하고 key 에는 포함하지
     //   않는다 — 포함하면 write 가 재발화를 유발해 자기 루프가 된다.
     //
-    //   무동작 규칙 7종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
+    //   무동작 규칙 8종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
     //   로드·복구·재생성 프레임은 초기 배치 소유) 3: 포인터 배치 커서(D1=B′, 소진은 규칙 1 통과 뒤
     //   — 키가 non-null 로 관측된 프레임에서만 마크를 소비해야 모드 전환·문서 전이창의 중간 null
     //   이 마크를 조용히 삼키는 경로와, 마크가 무한 존속해 같은 커서의 정당한 후속 rect 변화까지
@@ -918,9 +919,12 @@ fun EditorCanvas(
     //   caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어는 `selectionFragments` 다 — caret
     //   비표시 조건은 이제 `selectionFragments.isNotEmpty() ∪ !imeSessionActive` 로 넓어져 더 이상
     //   동연이 아니다. 세션 비활성은 추종 억제 조건이 **아니다** — 비활성 중 Undo/Redo 로 caret 이
-    //   이동하면 추종은 그대로 발화한다(AppBar Undo 와 동형)).
-    //   기존 6 규칙의 순서는 규범이라 재배열하지 않고 7 을 말미에 덧붙인다 — 규칙 6 이 순수 산출
-    //   (write 0)이므로 7 을 그 뒤에 두어도 write 도달 여부는 바뀌지 않는다.
+    //   이동하면 추종은 그대로 발화한다(AppBar Undo 와 동형)). 8: 선택 드래그 진행 프레임
+    //   (`selectionDragActive` — 핸들을 잡아 끄는 동안은 focus 가 매 프레임 이동해도 시각 목표가
+    //   드래그 자체이지 caret 추종이 아니다. release 로 내려가면 다음 caretFollowKey 갱신부터
+    //   다시 발화한다).
+    //   기존 6 규칙의 순서는 규범이라 재배열하지 않고 7·8 을 말미에 덧붙인다 — 규칙 6 이 순수 산출
+    //   (write 0)이므로 그 뒤에 두어도 write 도달 여부는 바뀌지 않는다.
     LaunchedEffect(caretFollowKey) {
         val pointerOrigin = pointerPlacedCursor != null && pointerPlacedCursor == currentCursor
         val key = caretFollowKey ?: return@LaunchedEffect                              // 규칙 1
@@ -953,6 +957,7 @@ fun EditorCanvas(
         )
         if (target == base) return@LaunchedEffect                                      // 규칙 6
         if (currentSelectionFragments.isNotEmpty()) return@LaunchedEffect              // 규칙 7 (D27)
+        if (currentSelectionDragActive) return@LaunchedEffect                          // 규칙 8
         if (BuildConfig.DEBUG) {
             // scale/vpH 는 실기기 M9″ 판정(D12=B — IME 축소 구간에서 배율 불변)의 채록 근거다.
             //   scale 은 이 프레임에 commit 되는 target.scale, vpH 는 유효(축소) viewportSize.height.
