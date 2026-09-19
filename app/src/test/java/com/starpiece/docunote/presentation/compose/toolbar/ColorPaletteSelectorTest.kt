@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -34,22 +35,22 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [ColorPaletteSelector] 인라인 계약분 (Stage 3) + 팝업 계약분(Stage 4 확장 — 그리드·
- * 프리셋 탭 commit/dismiss). 커스텀 피커(Hue/SV/HEX) 자체 계약은 [HsvColorFieldTest] 가
- * 별도로 담당한다.
+ * [ColorPaletteSelector] 인라인 계약 + 팝업 계약(그리드·프리셋 탭 commit/dismiss) + 인라인
+ * 커스텀 피커 절([CustomColorPickerSection]) 열기/닫기·커밋·claim 계약. 커스텀 피커 필드
+ * (Hue/SV/HEX) 자체 계약은 [HsvColorFieldTest] 가 별도로 담당한다.
  *
  * 계약 항목: 4슬롯 48dp bounds · `Arrangement.SpaceEvenly` · `presetIndices` 3색 선택
  * (기본 `[0,1,2]`, HOME `[0,4,8]`) · 선택 `==` 판정 · 태그 체계([SwatchTagScheme] 슬롯·시각
  * 접두 쌍 + `paletteTrigger-`/`paletteTriggerVisual-`) · 시각 원 36dp bounds · CD 이름 ·
  * 프리셋 서로소 · 팝업 open/dismiss · 그리드 노드 수·**전건** 48dp 슬롯 · 프리셋 탭
- * commit+dismiss · 커스텀 커밋의 `customAlpha` 합성(P12)과 팝업 유지 · 체크 tint 합성 판정.
+ * commit+dismiss · 체크 tint 합성 판정 · 인라인 절 열기/닫기(기본 접힘) · HEX 커밋의
+ * `customAlpha` 합성과 절 유지 · HEX focus claim 발화 순서.
  *
- * # guard-first RED (Stage 3 Step1 / Stage 4 Step1)
+ * # guard-first RED
  *
  * [ColorPaletteSelector] 가 빈 스텁(아무 노드도 emit 하지 않음)인 시점에 본 스위트를 실행하면
  * `onNodeWithTag(...).assertExists()`/`getBoundsInRoot()` 전건이 노드 부재로 **단언 실패**
- * (RED) 한다 — 컴파일은 성공한다(스텁 시그니처가 이미 최종 계약과 동일하므로). Stage 4 확장분은
- * [ColorPalettePopup] 이 빈 스텁인 시점에 동일하게 단언 실패로 RED 를 관측한다.
+ * (RED) 한다 — 컴파일은 성공한다(스텁 시그니처가 이미 최종 계약과 동일하므로).
  *
  * # 테스트 환경
  *
@@ -74,6 +75,7 @@ class ColorPaletteSelectorTest : BaseTest() {
         surfaceTag: String = "penColor",
         presetIndices: List<Int> = listOf(0, 1, 2),
         onColorSelected: (Int) -> Unit = {},
+        onFocusClaimChanged: (Boolean) -> Unit = {},
     ) {
         composeRule.setContent {
             DocunoteTheme {
@@ -83,6 +85,7 @@ class ColorPaletteSelectorTest : BaseTest() {
                     onColorSelected = onColorSelected,
                     surfaceTag = surfaceTag,
                     presetIndices = presetIndices,
+                    onFocusClaimChanged = onFocusClaimChanged,
                     modifier = Modifier.width(208.dp)
                 )
             }
@@ -393,16 +396,17 @@ class ColorPaletteSelectorTest : BaseTest() {
         composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(0)
     }
 
+    // ===== 인라인 커스텀 피커 절(팝업 밖 이관) 계약 =====
+
     /**
-     * 커스텀 피커 커밋은 `(customAlpha shl 24) or rgb` 로 합성한다 (P12) — HIGHLIGHTER 표면의
-     * `customAlpha = 0x80` 이 산출 RGB 에 실제로 얹히는지 확인한다.
+     * (i) "사용자 지정…" 탭은 팝업을 닫고 인라인 절을 펼친다. 절의 HEX 필드 커밋은
+     * `(customAlpha shl 24) or rgb` 로 합성하며(HIGHLIGHTER 표면의 `customAlpha = 0x80` 이 산출
+     * RGB 에 실제로 얹히는지 확인한다), 커밋 뒤에도 절은 유지된다(연속 미세조정 허용).
      *
      * HEX 경로를 오라클로 쓴다 — 제스처 좌표 사상을 거치지 않아 입력 RGB 가 결정론적이다.
-     * 아울러 커스텀 커밋은 팝업을 닫지 않는다(연속 미세조정 허용 — 그리드 탭의 1탭 커밋+dismiss
-     * 와 갈리는 지점)는 반대 명제도 같은 시나리오에서 봉인한다.
      */
     @Test
-    fun `커스텀 피커 커밋은 customAlpha를 합성하고 팝업을 유지한다`() {
+    fun `사용자 지정 탭은 팝업을 닫고 인라인 절을 펼치며 HEX 커밋은 customAlpha를 합성하고 절을 유지한다`() {
         var committed: Int? = null
         composeRule.setContent {
             DocunoteTheme {
@@ -420,6 +424,12 @@ class ColorPaletteSelectorTest : BaseTest() {
 
         composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeRule.waitForIdle()
+
+        // 팝업이 닫혔다 — 그리드 노드 0.
+        composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(0)
+        composeRule.onNodeWithTag("palettePicker-hex").assertExists()
 
         composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
         composeRule.onNodeWithTag("palettePicker-hex").performTextInput("1976D2")
@@ -427,7 +437,58 @@ class ColorPaletteSelectorTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(committed).isEqualTo(0x801976D2.toInt())
-        // 팝업 유지 — 그리드 노드가 그대로 살아 있다.
-        composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(PenColors.ALL.size)
+        // 절 유지 — HEX 필드가 그대로 살아 있다.
+        composeRule.onNodeWithTag("palettePicker-hex").assertExists()
+    }
+
+    /** (ii) 인라인 절은 기본 접힘이다 — 평상시 패널에 아무 변화가 없다. */
+    @Test
+    fun `인라인 커스텀 피커 절은 기본 접힘이다`() {
+        setSelector()
+
+        composeRule.onNodeWithTag("palettePicker-hex").assertDoesNotExist()
+        composeRule.onNodeWithTag("palettePicker-preview").assertDoesNotExist()
+    }
+
+    /** (iii) 절 헤더의 접기 버튼은 절을 다시 접는다. */
+    @Test
+    fun `절 헤더의 접기 버튼은 인라인 절을 닫는다`() {
+        setSelector()
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palettePicker-hex").assertExists()
+
+        composeRule.onNodeWithContentDescription("사용자 지정 색 닫기").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("palettePicker-hex").assertDoesNotExist()
+    }
+
+    /**
+     * (iv) HEX 필드 focus 획득/상실이 [onFocusClaimChanged] 를 정확한 순서로 발화한다 —
+     * 클릭(획득) 에서 `true`, IME 완료(Done → `clearFocus()`, 상실)에서 `false`.
+     */
+    @Test
+    fun `HEX 필드 focus 획득 상실은 onFocusClaimChanged를 순서대로 발화한다`() {
+        val claimEvents = mutableListOf<Boolean>()
+        setSelector(onFocusClaimChanged = { claimEvents += it })
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palettePicker-hex").performClick()
+        composeRule.waitForIdle()
+
+        assertThat(claimEvents).isEqualTo(listOf(true))
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("000000")
+        composeRule.onNodeWithTag("palettePicker-hex").performImeAction()
+        composeRule.waitForIdle()
+
+        assertThat(claimEvents).isEqualTo(listOf(true, false))
     }
 }

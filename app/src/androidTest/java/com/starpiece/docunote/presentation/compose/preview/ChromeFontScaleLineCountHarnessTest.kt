@@ -324,7 +324,6 @@ class ChromeFontScaleLineCountHarnessTest {
                         onFontSizeChanged = {},
                         onAlignmentChanged = {},
                         onColorSelected = {},
-                        onInputModeChanged = {},
                         onPenConfigChanged = {},
                         onFocusClaimChanged = {},
                         onTabSelected = {},
@@ -405,15 +404,16 @@ class ChromeFontScaleLineCountHarnessTest {
                             currentShapeStyle = ShapeStyle.DEFAULT,
                             onShapeTypeChanged = {},
                             onShapeStyleChanged = {},
+                            onFocusClaimChanged = {},
                             modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                         )
                         Group1Tab.DRAW -> DrawTab(
-                            currentInputMode = InputMode.HandwritingInput,
+                            currentInputMode = InputMode.ShapeDrawing,
                             currentPenConfig = PenConfig.default(),
                             fingerAsPenEnabled = true,
-                            onInputModeChanged = {},
                             onPenConfigChanged = {},
                             onFingerAsPenEnabledChanged = {},
+                            onFocusClaimChanged = {},
                             // DrawTab 은 이제 InsertTab.kt/LayoutTab.kt 와 동형으로 자신의 루트
                             // Column 에 내부 verticalScroll 을 갖는다(D7=A, DrawTab.kt:119) —
                             // fixture 에서 별도 verticalScroll 을 이어붙이던 특례는 소멸했다.
@@ -515,6 +515,7 @@ class ChromeFontScaleLineCountHarnessTest {
                         onShapeStyleChanged = {},
                         selectedImageStyle = ImageStyle(border = null),
                         onImageStyleChanged = {},
+                        onFocusClaimChanged = {},
                         modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                     )
                     PositiveControlNode(GROUP2_POSITIVE_CONTROL_TAG)
@@ -577,6 +578,7 @@ class ChromeFontScaleLineCountHarnessTest {
                         onShapeStyleChanged = {},
                         selectedImageStyle = ImageStyle(border = LineStyle()),
                         onImageStyleChanged = {},
+                        onFocusClaimChanged = {},
                         modifier = Modifier.width(FIXTURE_WIDTH_DP.dp)
                     )
                     PositiveControlNode(GROUP3_POSITIVE_CONTROL_TAG)

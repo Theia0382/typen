@@ -7,13 +7,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -316,9 +321,13 @@ class HsvColorFieldTest : BaseTest() {
         ).that(hsvOf(liveColor)[0]).isWithin(1f).of(0f)
     }
 
-    /** 유효한 6자리 HEX 입력 후 IME done 은 파싱된 RGB 를 정확히 1회 commit 한다. */
+    /**
+     * 유효 6자리는 입력 즉시 commit 되므로(T40), done 은 이미 commit 된 값을 재commit하지
+     * 않는다 — 값 멱등 게이트(`parsed != synced[0]`)의 pin. done 이 재commit 하면 `emitted`
+     * 가 `[x, x]` 로 이 단언이 RED 가 된다.
+     */
     @Test
-    fun `HEX 6자리 입력 후 done은 파싱된 RGB를 1회 커밋한다`() {
+    fun `HEX 6자리 입력 후 done은 재커밋하지 않는다(멱등)`() {
         val emitted = mutableListOf<Int>()
         setHexField(color = PenColors.BLACK) { emitted += it }
 
@@ -329,6 +338,134 @@ class HsvColorFieldTest : BaseTest() {
 
         assertThat(emitted).containsExactly(0x001976D2)
     }
+
+    /**
+     * T40(즉시 반영) — 유효 6자리가 되는 순간(6번째 문자) commit 이 발화하고, 그 전
+     * 문자들은 commit 하지 않는다. 필터 탈락 문자("Z")·done 은 재commit 없음(값 멱등).
+     * 6자 초과 편집(caret 중간 삽입)의 거부는 별도 leg
+     * [HEX 꽉 찬 필드의 caret 중간 삽입은 절사 없이 거부된다] 가 독립적으로 잰다 — 한 테스트에
+     * 두면 6번째 문자 단언이 먼저 RED 를 내 중간 삽입 축의 실패가 관측되지 않는다.
+     *
+     * seed 는 [PenColors.BLACK](0x000000)로 입력 리터럴(0x1976D2)과 달라야 값 멱등
+     * 게이트(`parsed != synced[0]`)가 첫 commit 을 막지 않는다(비공허 전제).
+     */
+    @Test
+    fun `HEX 문자 단위 입력은 6번째 문자에서만 즉시 커밋한다`() {
+        val emitted = mutableListOf<Int>()
+        setHexField(color = PenColors.BLACK) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+
+        for (ch in "1976D") {
+            composeRule.onNodeWithTag("palettePicker-hex").performTextInput(ch.toString())
+            composeRule.waitForIdle()
+            assertWithMessage("6자리 미만 입력에서 commit 이 발화했다(문자 '$ch' 까지)")
+                .that(emitted).isEmpty()
+        }
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("2")
+        composeRule.waitForIdle()
+        assertWithMessage("6번째 문자(\"2\") 입력 순간 정확히 1회 commit 해야 한다")
+            .that(emitted).containsExactly(0x001976D2)
+
+        // 필터 탈락 문자 — 텍스트·commit 모두 무변화(값 멱등 게이트).
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("Z")
+        composeRule.waitForIdle()
+        assertWithMessage("필터 탈락 문자 입력이 재commit 을 냈다")
+            .that(emitted).hasSize(1)
+
+        // done — 이미 유효 6자리이므로 재commit 하지 않는다.
+        composeRule.onNodeWithTag("palettePicker-hex").performImeAction()
+        composeRule.waitForIdle()
+        assertWithMessage("done 이 이미 commit 된 값을 재commit했다")
+            .that(emitted).hasSize(1)
+    }
+
+    /**
+     * T40 중간 삽입 leg — 꽉 찬 6자리 필드의 caret 을 텍스트 중간(`TextRange(2)`)에 두고 한
+     * 문자를 넣으면 절사가 아니라 거부되어 텍스트·commit 모두 무변화다. 절사 구현이면 `"19A76D"`
+     * 라는 치지 않은 6자리가 필드에 남고(즉시 commit 까지 발화) 이 단언이 RED 가 된다.
+     *
+     * selection 착지를 먼저 단언해 leg 를 자기 증명형으로 둔다 — 착지가 실패하면 "A" 가 끝에
+     * 붙어 7자 거부가 되어 절사·거부 두 구현 모두 `"1976D2"` 로 GREEN 인 공허 leg 가 된다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `HEX 꽉 찬 필드의 caret 중간 삽입은 절사 없이 거부된다`() {
+        val emitted = mutableListOf<Int>()
+        setHexField(color = PenColors.BLACK) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("1976D2")
+        composeRule.waitForIdle()
+        assertWithMessage("사전조건 — 6자리 입력이 1회 commit 돼야 한다")
+            .that(emitted).containsExactly(0x001976D2)
+
+        composeRule.onNodeWithTag("palettePicker-hex")
+            .performTextInputSelection(TextRange(2))
+        composeRule.waitForIdle()
+        assertWithMessage("사전조건 — caret 이 텍스트 중간(2)에 착지하지 않았다")
+            .that(
+                composeRule.onNodeWithTag("palettePicker-hex").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.TextSelectionRange)
+            ).isEqualTo(TextRange(2))
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("A")
+        composeRule.waitForIdle()
+
+        assertWithMessage("6자 초과 편집이 절사돼 뜻하지 않은 값으로 필드가 바뀌었다")
+            .that(
+                composeRule.onNodeWithTag("palettePicker-hex").fetchSemanticsNode()
+                    .config.getOrNull(SemanticsProperties.EditableText)?.text
+            ).isEqualTo("1976D2")
+        assertWithMessage("6자 초과 편집 거부 상황에서 commit 이 발화했다")
+            .that(emitted).hasSize(1)
+    }
+
+    /**
+     * T41(i)(caret 무튐 방지) — 문자 단위 6키 정상 경로에서 텍스트가 입력값 그대로이고 caret 이
+     * 텍스트 끝(`TextRange(6)`)에 있다(caret 대조군 — `liveColor` 단언 없음, 즉시 반영 축은 T40
+     * 이 본다). caret 은 semantics `TextSelectionRange` 로 직접 판독한다.
+     *
+     * `color` prop 은 실 호출부([CustomColorPickerSection] 의 `pickerRgb`)와 동일하게 이
+     * 컴포저블 자신의 [onColorChanged] 로 되먹임되는 로컬 state 로 배선한다 — 고정 `color`
+     * 로는 commit 에 의한 `remember(color)` 재키잉이 전혀 트리거되지 않아 caret 보존을
+     * 확인할 수 없다.
+     */
+    @Test
+    fun `HEX 문자 단위 입력 뒤 caret이 텍스트 끝에 유지된다`() {
+        var liveColor by mutableStateOf(PenColors.BLACK and 0x00FFFFFF)
+        composeRule.setContent {
+            DocunoteTheme {
+                HexColorField(
+                    color = liveColor,
+                    onColorChanged = { liveColor = it },
+                    modifier = Modifier.width(208.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        for (ch in "1976D2") {
+            composeRule.onNodeWithTag("palettePicker-hex").performTextInput(ch.toString())
+            composeRule.waitForIdle()
+        }
+
+        val node = composeRule.onNodeWithTag("palettePicker-hex").fetchSemanticsNode()
+        assertWithMessage("문자 단위 입력 뒤 텍스트가 입력값과 달라졌다 — caret 이 튀며 값이 소실됐다")
+            .that(node.config.getOrNull(SemanticsProperties.EditableText)?.text).isEqualTo("1976D2")
+        assertWithMessage("문자 단위 6키 뒤 caret 이 텍스트 끝(6)에 있지 않다")
+            .that(node.config.getOrNull(SemanticsProperties.TextSelectionRange))
+            .isEqualTo(TextRange(6))
+    }
+
+    // T41(ii)(프레임 경쟁 leg) — 실행 가능성 확인 결과 미채택. `mainClock.autoAdvance = false`
+    // 로 클록을 잡고 "6번째 문자 commit(→ `color` prop 변경) 직후 프레임 없이 곧장 전체삭제"
+    // 순서를 강제해도, `synced` 게이트를 뺀 재키잉 형으로 mutate 한 뒤 실행하면 여전히 GREEN
+    // 이었다(실측 — 두 연속 semantics text action 사이에 Robolectric 이 재구성을 이미 flush 해
+    // 두어 관측 가능한 경쟁 윈도우가 없다). 이 leg 로는 mutation RED 를 낼 수 없어 테스트를
+    // 남기지 않는다 — `synced` 홀더의 재동기 제외 설계 근거는 [HexColorField] KDoc 로 방어한다.
 
     /** 무효 HEX(길이 부족) 입력 후 done 은 commit 없이 에러 안내만 표시한다. */
     @Test

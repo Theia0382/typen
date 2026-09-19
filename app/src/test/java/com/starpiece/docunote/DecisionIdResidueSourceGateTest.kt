@@ -13,7 +13,9 @@ import java.io.File
  *
  * 특정 ID 문자열을 나열해 막는 denylist 는 새 ID 가 추가될 때마다 누수된다. 대신 ID *형태*
  * (letter 축 D/P/AC/R/RC/M + 숫자, `C-숫자-숫자`, `UDQ-숫자`, `Planning-숫자`,
- * `Investigation-숫자`, "worklog"(대소문자 무관), "/Worklogs/") 를 구조적으로 매칭해 앞으로
+ * `Investigation-숫자`, "worklog"(대소문자 무관), "/Worklogs/", 그리고 guard-first 의 commit
+ * 순서 서술 "commit①" · "commit②"(원문자 앞 공백 유무 무관 — 실재하는 commit 객체가 아니라
+ * 작업 과정 서술이다) 를 구조적으로 매칭해 앞으로
  * 신설될 ID 도 자동으로 걸린다. family 정의는 [ID_RESIDUE_FAMILY] 상수 1곳이 SSoT다 — 코드
  * 저장소 루트의 층 1 diff-scope 스크립트(`tools/decision_id_sweep.py`)가 이 상수를 이 파일의
  * 소스에서 그대로 추출해 컴파일해 쓰며, family 사본은 어디에도 존재하지 않는다.
@@ -28,9 +30,9 @@ import java.io.File
  *
  * 이 목록의 파일들은 이 이슈가 **신설**한 파일이라 legacy 잔여가 있을 수 없다 — 그래서
  * diff 의 추가 라인만이 아니라 파일 **전체** 내용에 정규식을 돌려도 과잉 검출이 없다(선례
- * `TextClipboardWiringSourceGateTest` 의 `File(path).readText()` 패턴). 목록은 코드 수정 시점의
- * `git diff --name-status --diff-filter=A <기점>..HEAD -- app/src` 재실행 결과를 그대로 옮긴
- * 것이며, 새 파일이 신설될 때마다 이 목록도 함께 갱신해야 한다 — 이 게이트 자신의 경로도
+ * `TextClipboardWiringSourceGateTest` 의 `File(path).readText()` 패턴). 목록은 등재 이슈마다
+ * `git diff --name-status --diff-filter=A <이슈 기점>..HEAD -- app/src` 재실행 결과를 누적해
+ * 옮긴 것이며, 새 파일이 신설될 때마다 이 목록도 함께 갱신해야 한다 — 이 게이트 자신의 경로도
  * 예외 없이 등재한다(자기 검사 회피 금지).
  *
  * # 리터럴 제거 — 토큰형 리터럴만, 그리고 그 한계
@@ -111,8 +113,12 @@ class DecisionIdResidueSourceGateTest {
             .that(ID_RESIDUE_REGEX.containsMatchIn(strippedProse))
             .isTrue()
 
-        // ⓓ family 의 letter+숫자 축 전부(RC 포함) · C-숫자-숫자 축 · 작업 기록 단어(대소문자 무관)가 매치된다.
-        val positiveTokens = listOf("R" + "C2", "C-" + "242" + "-3", "M" + "26", "work" + "log", "WORK" + "LOG")
+        // ⓓ family 의 letter+숫자 축 전부(RC 포함) · C-숫자-숫자 축 · 작업 기록 단어(대소문자 무관) ·
+        //   guard-first commit 순서 서술이 매치된다.
+        val positiveTokens = listOf(
+            "R" + "C2", "C-" + "242" + "-3", "M" + "26", "work" + "log", "WORK" + "LOG",
+            "com" + "mit ①", "com" + "mit②",
+        )
         for (token in positiveTokens) {
             assertWithMessage("family 가 양성 토큰을 놓쳤다: $token")
                 .that(ID_RESIDUE_REGEX.containsMatchIn(token))
@@ -135,11 +141,17 @@ class DecisionIdResidueSourceGateTest {
     }
 
     private companion object {
-        /** `git diff --name-status --diff-filter=A b464d1ba..HEAD -- app/src` 재실행 결과(신설 파일 전량, 이 게이트 자신 포함). */
+        /**
+         * 등재 이슈별 `git diff --name-status --diff-filter=A <이슈 기점>..HEAD -- app/src` 재실행 결과의
+         * 누적(신설 파일 전량, 이 게이트 자신 포함) — 기점 b464d1ba 분과 기점 3eb08463 분.
+         */
         private val NEWLY_CREATED_FILES = listOf(
             "src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt",
             "src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt",
             "src/main/java/com/starpiece/docunote/domain/layout/model/CursorAffinity.kt",
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerSection.kt",
+            "src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt",
+            "src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt",
             "src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt",
             "src/test/java/com/starpiece/docunote/DecisionIdResidueSourceGateTest.kt",
             "src/test/java/com/starpiece/docunote/application/viewmodel/EditorViewModelPendingFormatContinuationTest.kt",
@@ -156,10 +168,25 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/domain/layout/LayoutEngineImplGridDivergenceDefenseTest.kt",
             "src/test/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayoutAffinityTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/DeletePageConfirmDialogTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/DropdownAnchorFocusGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/DropdownAnchorOpenCommitGuardTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/PageMarginBandTapCollapseGuardTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardWiringSourceGateTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionImeBufferWiringSourceGateTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopupFlagsGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSurfaceSourceGateTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizerTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/HwKeyboardReadResidueGateTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionColorSurfaceGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionEntryGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionHwKeyGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionKeyboardDismissGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionResumeWiringSourceGateTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionTriggerGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ImeSessionWiringSourceGateTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/InactiveSessionKeyDispositionTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/layers/TapOutsidePageRectRealResolverTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/input/InputModeHygieneResidueGateTest.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
@@ -179,7 +206,7 @@ class DecisionIdResidueSourceGateTest {
          * 단어 문자로 보는 Unicode 경계라, 숫자 뒤에 한글이 직결된 형상에서 두 엔진의 판정이
          * 갈리기 때문이다. 좌측 경계는 이미 ASCII 클래스라 두 엔진에서 동일하다.
          */
-        private val ID_RESIDUE_FAMILY = """(?<![A-Za-z0-9_\-])(?:D|P|AC|R|RC|M)[0-9]{1,3}(?![A-Za-z0-9_])|(?<![A-Za-z0-9_\-])C-[0-9]{2,3}-[0-9]{1,2}|UDQ-[0-9]+|Planning-[0-9]|Investigation-[0-9]|(?i:worklog)|/Worklogs/"""
+        private val ID_RESIDUE_FAMILY = """(?<![A-Za-z0-9_\-])(?:D|P|AC|R|RC|M)[0-9]{1,3}(?![A-Za-z0-9_])|(?<![A-Za-z0-9_\-])C-[0-9]{2,3}-[0-9]{1,2}|UDQ-[0-9]+|Planning-[0-9]|Investigation-[0-9]|(?i:worklog)|/Worklogs/|commit\s?[①②]"""
 
         private val ID_RESIDUE_REGEX = Regex(ID_RESIDUE_FAMILY)
     }

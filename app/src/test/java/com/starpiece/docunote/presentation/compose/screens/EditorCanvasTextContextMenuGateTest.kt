@@ -45,7 +45,8 @@ import org.robolectric.annotation.Config
 /**
  * T-P5 — [EditorCanvas] 안 텍스트 context menu Popup 게이트 검증. `Selection`/`Caret` 두 anchor
  * 경로 수렴([com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors]),
- * `HandwritingInput` 게이팅(P4), 빈 액션 목록 미표시를 실 [EditorCanvas] 호스팅으로 확인한다.
+ * 비-TextInput 모드(ShapeDrawing) 게이팅, 빈 액션 목록 미표시를 실 [EditorCanvas] 호스팅으로
+ * 확인한다.
  *
  * @see EditorCanvas
  * @see com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu
@@ -197,11 +198,11 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
     }
 
     /**
-     * 이 축은 항목 집합과 무관(InputMode 우선순위 축 — HandwritingInput 이면 메뉴 자체가
+     * 이 축은 항목 집합과 무관(InputMode 우선순위 축 — ShapeDrawing 이면 메뉴 자체가
      * 렌더되지 않는다)이라 최소 목록(Copy/Paste)을 주입한다.
      */
     @Test
-    fun handwritingInput_selectionRequest_showsNothing() {
+    fun shapeDrawing_selectionRequest_showsNothing() {
         val document = buildDocument()
         val page = document.pages.first() as PermanentPage
         val paragraphId = page.flow.paragraphs.first().id
@@ -216,7 +217,7 @@ class EditorCanvasTextContextMenuGateTest : BaseTest() {
 
         host(
             document = document,
-            inputMode = InputMode.HandwritingInput,
+            inputMode = InputMode.ShapeDrawing,
             layoutEngine = layoutEngine,
             cursor = null,
             selection = Selection(anchor = Cursor(paragraphId, 0), focus = Cursor(paragraphId, 3)),

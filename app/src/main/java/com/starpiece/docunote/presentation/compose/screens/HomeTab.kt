@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.document.model.TextAlignment
@@ -74,6 +75,8 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onFontSizeChanged 폰트 크기 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
  * @param onColorSelected 텍스트 색상 선택 콜백
+ * @param onFocusClaimChanged 색상 팔레트 인라인 HEX 필드의 편집형 양보(claim) 신호 — 필수
+ *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
  * @param modifier Modifier
  */
 @Composable
@@ -88,6 +91,7 @@ fun HomeTab(
     onFontSizeChanged: (Float) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
     onColorSelected: (Int) -> Unit,
+    onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -224,6 +228,7 @@ fun HomeTab(
             onColorSelected = onColorSelected,
             surfaceTag = "textColor",
             presetIndices = listOf(0, 4, 8),
+            onFocusClaimChanged = onFocusClaimChanged,
         )
     }
 }
@@ -246,7 +251,8 @@ fun HomeTabPreview() {
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},
-            onColorSelected = {}
+            onColorSelected = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -269,7 +275,8 @@ fun HomeTabBoldPreview() {
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},
-            onColorSelected = {}
+            onColorSelected = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -292,7 +299,8 @@ fun HomeTabAllFormatsPreview() {
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},
-            onColorSelected = {}
+            onColorSelected = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -315,7 +323,8 @@ fun HomeTabDarkPreview() {
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},
-            onColorSelected = {}
+            onColorSelected = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -355,6 +364,10 @@ fun FontSizeDropdown(
             colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
             modifier = Modifier
                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                // 앵커는 focus 를 쥐지 않는다(editor Spec §18.9 — 편집 표면의 IME 중립).
+                // 앵커가 focus 를 얻으면 문서 IME 필드가 focus 를 잃어 소프트 키보드가
+                // 내려가고, 그 하강 에지가 IME 세션을 종료시킨다(editor Spec §18.8).
+                .focusProperties { canFocus = false }
                 .fillMaxWidth()
         )
 

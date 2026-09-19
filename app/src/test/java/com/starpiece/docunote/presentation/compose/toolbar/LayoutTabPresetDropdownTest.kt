@@ -441,13 +441,24 @@ class LayoutTabPresetDropdownTest : BaseTest() {
 
     // ===== G4 — D3-(i) clamp UI 경유 =====
 
+    /**
+     * 좌·우 입력 리터럴 100mm 과 A5 seed 조합에서 좌 커밋이 본문 하한 상한
+     * (`W − R − F ≤ MAX`)으로 절사되어 우측 clamp 값(1,440,000)이 seed 우측 기본값과
+     * 같아지는 항등이 성립한다 — 리터럴·seed 를 바꾸면 항등이 깨진다. 이 항등 때문에
+     * `onDispatched`(값-무변동 guard 뒤 채널)는 앵커 클릭이 만드는 blur commit에서
+     * 침묵하며, guard **이전**(`onRawInvoked`)이 유일한 발화 증인이다 — 그래서 raw 채널
+     * 증분을 앵커 클릭 전후로 직접 잰다.
+     */
     @Test
     fun `G4 right margin commit lands on clamp literal after left margin commit overflows A5 width`() {
         val emitted = mutableListOf<PageSettings>()
+        val raw = mutableListOf<PageSettings>()
         val seed = PageSettings(
             pageSize = PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5, 148 x 210mm
         )
-        hostLayoutTab(seed, seedPreset = MarginPreset.CUSTOM) { emitted += it }
+        hostLayoutTab(seed, seedPreset = MarginPreset.CUSTOM, onRawInvoked = { raw += it }) {
+            emitted += it
+        }
 
         // 전제 — 명시 CUSTOM 상태로 mm 필드가 이미 노출돼 있다.
         composeRule.onNodeWithText("좌측").performScrollTo().assertExists()
@@ -470,9 +481,16 @@ class LayoutTabPresetDropdownTest : BaseTest() {
         // 5,328,000-3,168,000-720,000=1,440,000 으로 절사된다(D3-(i)).
         composeRule.onNodeWithText("우측").performTextReplacement("100")
         composeRule.waitForIdle()
+        val rawBefore = raw.size
         composeRule.onNodeWithTag(LayoutTabTestTags.PAGE_SIZE_ANCHOR).performScrollTo().performClick()
         composeRule.waitForIdle()
 
+        assertWithMessage(
+            "앵커 클릭이 만드는 blur commit 의 raw 채널(guard 이전) 증분이 정확히 1이 아니다 " +
+                "— 실제=${raw.size - rawBefore}"
+        )
+            .that(raw.size - rawBefore)
+            .isEqualTo(1)
         assertWithMessage(
             "우 100mm commit 후 최종 emit margins.right 가 clamp 리터럴 1,440,000 과 " +
                 "일치해야 한다(예외 없이, D3-(i)) — 실제 margins=${emitted.last().margins}"
@@ -624,7 +642,6 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
                     onColorSelected = {},
-                    onInputModeChanged = {},
                     onPenConfigChanged = {},
                     currentPageSettings = settings,
                     onPageSettingsChanged = { settings = it },
@@ -715,7 +732,6 @@ class LayoutTabPresetDropdownTest : BaseTest() {
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
                     onColorSelected = {},
-                    onInputModeChanged = {},
                     onPenConfigChanged = {},
                     currentPageSettings = settings,
                     onPageSettingsChanged = { settings = it },

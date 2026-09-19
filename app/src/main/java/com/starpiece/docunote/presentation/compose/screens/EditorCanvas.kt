@@ -216,7 +216,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | 2-finger pinch | 무관 | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
  * | 2-finger drag | 무관 | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
  * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작) |
- * | 1-finger tap | Stylus / Eraser | [EditorInputLayer] 손글씨 path (HandwritingInput stroke) |
+ * | 1-finger tap | Stylus / Eraser | [EditorInputLayer] 손글씨 path (InputMode 무관, pre-gate 선차단) |
  *
  * # 좌표 정합 매트릭스
  *
@@ -242,6 +242,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param inputMode 현재 [InputMode] (EditorScreen 의 hoist state). sub-Box 안 시각 Layer 분기
  *   (TextInput → [CursorLayer]) + outer pointerInput Layer 의 [EditorInputLayer] 안 routing
  *   결정에 사용.
+ * @param imeSessionActive IME 세션 활성 축 (EditorScreen 의 hoist state, invisible
+ *   BasicTextField `readOnly` 와 동일 SSoT 를 공유). caret 게이트의 입력 — false 면 [CursorLayer]
+ *   가 미마운트된다 (선택 하이라이트 [SelectionLayer] 는 이 축과 무관 — 세션 비활성 중에도 진행
+ *   중인 선택은 그대로 보인다). 같은 값이 `rememberUpdatedState` 를 거쳐 [EditorInputLayer] 의
+ *   `imeSessionActiveProvider` 로도 내려가 재개 tap 판정([EditorCommand.MoveCursor] 의
+ *   `resumesEditing = !active`)의 원천이기도 하다. default `true` — 호출자가 세션 축을 갖지 않는
+ *   단독 호스팅(테스트 등)에서는 caret 이 오늘과 동일하게 표시되고 모든 tap 이 통상 이동이다.
  * @param renderingPipeline 매체 무관 단일 진입점 ([com.starpiece.docunote.di.EditorDependencies.renderingPipeline]).
  * @param viewportManager 가시 영역 산출 + transform clamp + cumulative content size 산출 책임
  *   ([com.starpiece.docunote.di.EditorDependencies.viewportManager]). stateless overload
@@ -271,9 +278,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   게이트되어 cursor 와 무관하게 진입한다.
  * @param editorViewModel [com.starpiece.docunote.application.viewmodel.EditorViewModel].
  *   [EditorInputLayer] 의 dispatch 인자. nullable — null 시 [EditorInputLayer] 진입 0.
- * @param onTapDispatched tap 후 IME 활성화 callback (호출자가 invisible BasicTextField 의
- *   focusRequester / SoftwareKeyboardController.show / TextFieldValue reset 수행).
- *   default `{}` — 호출자 생략 시 IME 활성화 0.
+ * @param onTapDispatched tap 후 세션 활성화 · IME 표시 폴백 · buffer reset callback (호출자가
+ *   세션 활성 · SoftwareKeyboardController.show(폴백) · TextFieldValue reset 수행 — focus
+ *   요청은 호스트의 세션 활성 전이 결선(`imeSessionActive` 키 [LaunchedEffect])이 담당).
+ *   default `{}` — 호출자 생략 시 세션 활성화 0.
+ * @param onTapOutsidePage 페이지 사각형 밖 tap 통지 callback ([EditorInputLayer] 의
+ *   `dispatchTapAtContentPixel` 이 문서 세로 extent 밖이거나 페이지 안이나 좌우 회색일 때 호출,
+ *   `onTapDispatched` 와 상호배타). 마크 래핑 없이 그대로 하향 전달 — 이 콜백은 커서를 옮기지
+ *   않으므로 추종([caretFollowKey]) 대상이 아니다. default `{}` — 호출자 생략 시 통지 0.
  * @param fingerAsPenEnabled DrawTab Switch toggle state. [EditorInputLayer] 안 PointerType.Touch
  *   처리 분기에 cascading. default `false`.
  * @param penConfig 현재 [PenConfig] (PenType + 색상 + baseWidth). [EditorInputLayer] 의
@@ -359,6 +371,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun EditorCanvas(
     document: Document,
     inputMode: InputMode,
+    imeSessionActive: Boolean = true,
     renderingPipeline: RenderingPipeline,
     viewportCalculator: ViewportCalculator,
     inputCoordinateResolver: InputCoordinateResolver,
@@ -368,6 +381,7 @@ fun EditorCanvas(
     editorViewModel: EditorViewModel? = null,
     layoutEngine: LayoutEngine? = null,
     onTapDispatched: () -> Unit = {},
+    onTapOutsidePage: () -> Unit = {},
     fingerAsPenEnabled: Boolean = false,
     penConfig: PenConfig = PenConfig.default(),
     shapeViewModel: ShapeViewModel? = null,
@@ -584,6 +598,10 @@ fun EditorCanvas(
     val currentCursor by rememberUpdatedState(cursor)
     val currentInputMode by rememberUpdatedState(inputMode)
     val currentSelectionFragments by rememberUpdatedState(selectionFragments)
+
+    // 세션 활성 축의 fresh read — EditorInputLayer 로 내려가는 imeSessionActiveProvider 가
+    //   재컴포지션 지연 없이 매 tap 시점 최신 값을 본다(재개 tap 판정, editor Spec §11.1).
+    val currentImeSessionActive by rememberUpdatedState(imeSessionActive)
 
     // 포인터 배치 마크 래핑 — [EditorInputLayer.onTapDispatched] 하향 콜백을 지역 래핑해
     //   파라미터 추가 0 으로 마크를 얻는다. `dispatchTapAtContentPixel` 은 `MoveCursor` dispatch
@@ -849,8 +867,10 @@ fun EditorCanvas(
     //   와 동일(여백 밴드 안 · 퇴화 밴드 상수 흡수 · 문서 경계 여백 흡수 — write 0·래치 0.
     //   동일값에 래치를 세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다)
     //   7: 선택 활성 프레임(D27=A — 비-collapsed 선택 하이라이트가 보이는 프레임은 P20 게이트로
-    //   caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어를 `selectionFragments` 로 두어
-    //   caret 비표시 조건과 **동연**이 되게 한다 — 같은 값에서 파생하므로 상관이 아니라 동일이다).
+    //   caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어는 `selectionFragments` 다 — caret
+    //   비표시 조건은 이제 `selectionFragments.isNotEmpty() ∪ !imeSessionActive` 로 넓어져 더 이상
+    //   동연이 아니다. 세션 비활성은 추종 억제 조건이 **아니다** — 비활성 중 Undo/Redo 로 caret 이
+    //   이동하면 추종은 그대로 발화한다(AppBar Undo 와 동형)).
     //   기존 6 규칙의 순서는 규범이라 재배열하지 않고 7 을 말미에 덧붙인다 — 규칙 6 이 순수 산출
     //   (write 0)이므로 7 을 그 뒤에 두어도 write 도달 여부는 바뀌지 않는다.
     LaunchedEffect(caretFollowKey) {
@@ -1180,8 +1200,8 @@ fun EditorCanvas(
             //     상단에서 hoist 된 [caretPosition](단일 산출점) → page-local EMU rect → content
             //     space pixel 변환 → blinking caret 표시. defensive guard: cursor / caretPosition
             //     모두 non-null + selectionFragments.isEmpty()(P20, 하이라이트와 caret 동시 표시 차단).
-            //   - HandwritingInput / ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when`
-            //     블록 직후 always-on sibling 으로 placement).
+            //   - ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when` 블록 직후
+            //     always-on sibling 으로 placement).
             //
             // [InkPreviewLayer] (Z=2) / [ShapeLayer] (Z=2.5) / [ImageLayer] (Z=2.7) 는 InputMode
             // 결합 분기 외 always-on placement (sub-Box sibling) — StateFlow non-null 시점에
@@ -1209,8 +1229,11 @@ fun EditorCanvas(
                     //   모두 non-null 시 진입(구 "레이어 내부 early-return" 과 동치 — resolveCaretPosition
                     //   null 판정이 hoist 로 이전됐다). [selectionFragments.isEmpty()] 게이트(P20) —
                     //   비-collapsed 선택 하이라이트가 보이는 동안 깜빡이는 caret 을 동시에 그리지
-                    //   않는다.
-                    if (cursor != null && caretPosition != null && selectionFragments.isEmpty()) {
+                    //   않는다. [imeSessionActive] 게이트(editor Spec §18.8 caret 결합) — IME 세션 비활성 중에는 슬롯
+                    //   자체를 미마운트한다(ADR-0027/0028 정합, [SelectionLayer] 는 이 축과 무관).
+                    if (cursor != null && caretPosition != null &&
+                        selectionFragments.isEmpty() && imeSessionActive
+                    ) {
                         CursorLayer(
                             cursor = cursor,
                             caretPosition = caretPosition,
@@ -1224,12 +1247,6 @@ fun EditorCanvas(
                                 .zIndex(3f)
                         )
                     }
-                }
-                is InputMode.HandwritingInput -> {
-                    // 시각 Layer 영역 비어있음 — InkPreviewLayer 는 inner `when` 블록 직후
-                    //   sub-Box sibling always-on placement. caret 비표시 — TextInput branch 의
-                    //   CursorLayer 진입 차단으로 자연 정합. 본 분기는 후속 HandwritingInput 전용
-                    //   helper overlay 확장점 보존.
                 }
                 is InputMode.ShapeDrawing -> {
                     // 시각 Layer 영역 비어있음 — ShapeLayer 는 inner `when` 블록 직후 sub-Box
@@ -1399,6 +1416,8 @@ fun EditorCanvas(
                 transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y },
                 dpi = dpi,
                 onTapDispatched = onTapDispatchedWithFollowMark,
+                onTapOutsidePage = onTapOutsidePage,
+                imeSessionActiveProvider = { currentImeSessionActive },
                 onTextSelectionDispatching = onTextSelectionDispatching,
                 onTextSelectionDispatched = onTextSelectionDispatchedWithFollowMark,
                 // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로

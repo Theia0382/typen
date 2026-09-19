@@ -149,7 +149,7 @@ class ElementCreationAttributionTest : BaseTest() {
 
         hostAndDrag(
             document = document,
-            inputMode = InputMode.HandwritingInput,
+            inputMode = InputMode.ShapeDrawing,
             penConfig = PenConfig(penType = PenType.PEN),
             shapeViewModel = null,
             handwritingViewModel = hwVm,
@@ -177,7 +177,7 @@ class ElementCreationAttributionTest : BaseTest() {
 
         hostAndDrag(
             document = document,
-            inputMode = InputMode.HandwritingInput,
+            inputMode = InputMode.ShapeDrawing,
             penConfig = PenConfig(penType = PenType.ERASER),
             shapeViewModel = null,
             handwritingViewModel = hwVm,
@@ -224,7 +224,7 @@ class ElementCreationAttributionTest : BaseTest() {
 
         hostAndDrag(
             document = document,
-            inputMode = InputMode.HandwritingInput,
+            inputMode = InputMode.ShapeDrawing,
             penConfig = PenConfig(penType = PenType.ERASER),
             shapeViewModel = null,
             handwritingViewModel = hwVm,

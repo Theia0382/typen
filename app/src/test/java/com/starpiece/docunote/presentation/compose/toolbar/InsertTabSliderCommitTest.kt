@@ -104,6 +104,7 @@ class InsertTabSliderCommitTest : BaseTest() {
                     currentShapeStyle = styleProvider(),
                     onShapeTypeChanged = {},
                     onShapeStyleChanged = onStyleChanged,
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

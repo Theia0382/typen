@@ -28,6 +28,7 @@ import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.common.input.PointerKind
+import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -178,7 +179,8 @@ private const val TAG = "EditorInputLayer"
  *   직접 공급. default `{ 0f }` (pivot top-left). [pointerInput] key 미포함.
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `DpiConstants.densityToDpi(LocalDensity.current.density)`).
  * @param onTapDispatched `TextTap` 의 [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback
- *   (호출자가 invisible BasicTextField 포커스 / IME 표시 수행). default `{}` (IME 활성화 0).
+ *   (호출자가 세션 활성 · IME 표시 폴백 · buffer reset 수행 — focus 요청은 호스트의 세션 활성
+ *   전이 결선이 맡는다). default `{}` (세션 활성화 0).
  * @param onTextSelectionDispatching `TextLongPress` 의 [EditorCommand.SelectWordAt] dispatch **직전**
  *   호출되는 callback(호출자가 IME composing 확정 수행 — focus 요청·키보드 show/hide 는 하지 않는다).
  *   default `{}`.
@@ -186,6 +188,14 @@ private const val TAG = "EditorInputLayer"
  *   호출되는 callback(호출자가 IME buffer reset 수행 — 다음 IME diff 가 stale `oldText` 를 기준으로
  *   산출되는 손상을 막는다). hit miss(`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지
  *   않는다) 시에는 dispatch 자체가 없으므로 호출되지 않는다. default `{}`.
+ * @param onTapOutsidePage 페이지 사각형 밖(문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) tap
+ *   시 호출되는 callback(호출자가 IME 세션 비활성화 수행) — [onTapDispatched] 와 상호배타(같은 tap
+ *   에서 둘 다 호출되지 않는다). default `{}`.
+ * @param imeSessionActiveProvider 현재 IME 세션 활성 축의 fresh read lambda. `TextTap` /
+ *   `Deselect` 의 [EditorCommand.MoveCursor] dispatch 가 이 값의 부정을 `resumesEditing` 에
+ *   싣는다 — 세션이 없는 상태(false)의 tap 은 이동이 아니라 배치이므로 `resumesEditing` 이
+ *   true 가 되어 서식 의도(pendingFormat)를 보존한다(참고: editor Spec §4.3.3.3). default `{ true }`
+ *   = "이미 Active" = 통상 이동 — 호스트가 세션 축을 갖지 않으면 오늘과 동일하게 거동한다.
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — [InputMode.ShapeDrawing] pre-gate 의 [runShapePath]
  *   startDrawing / updateDrawing / commitShape / cancelDrawing 진입점. nullable + default null —
  *   인자 생략 시 ShapeDrawing pre-gate 진입 0 (defensive guard).
@@ -221,6 +231,8 @@ fun EditorInputLayer(
     onTextSelectionDispatching: () -> Unit = {},
     onTextSelectionDispatched: () -> Unit = {},
     onViewportTransform: (TransformState) -> Unit = {},
+    onTapOutsidePage: () -> Unit = {},
+    imeSessionActiveProvider: () -> Boolean = { true },
     viewportCalculator: ViewportCalculator? = null,
     viewportSizeProvider: () -> IntSize = { IntSize.Zero },
     shapeViewModel: ShapeViewModel? = null,
@@ -325,6 +337,8 @@ fun EditorInputLayer(
                             onTextSelectionDispatching = onTextSelectionDispatching,
                             onTextSelectionDispatched = onTextSelectionDispatched,
                             onViewportTransform = onViewportTransform,
+                            onTapOutsidePage = onTapOutsidePage,
+                            imeSessionActiveProvider = imeSessionActiveProvider,
                             viewportCalculator = viewportCalculator,
                             viewportSizeProvider = viewportSizeProvider,
                             session = ElementManipulationSession()
@@ -384,6 +398,8 @@ fun EditorInputLayer(
                         onTextSelectionDispatching = onTextSelectionDispatching,
                         onTextSelectionDispatched = onTextSelectionDispatched,
                         onViewportTransform = onViewportTransform,
+                        onTapOutsidePage = onTapOutsidePage,
+                        imeSessionActiveProvider = imeSessionActiveProvider,
                         viewportCalculator = viewportCalculator,
                         viewportSizeProvider = viewportSizeProvider,
                         session = elementSession
@@ -422,6 +438,8 @@ fun EditorInputLayer(
                                 onTextSelectionDispatching = onTextSelectionDispatching,
                                 onTextSelectionDispatched = onTextSelectionDispatched,
                                 onViewportTransform = onViewportTransform,
+                                onTapOutsidePage = onTapOutsidePage,
+                                imeSessionActiveProvider = imeSessionActiveProvider,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
                                 session = elementSession,
@@ -452,6 +470,8 @@ fun EditorInputLayer(
                                 onTextSelectionDispatching = onTextSelectionDispatching,
                                 onTextSelectionDispatched = onTextSelectionDispatched,
                                 onViewportTransform = onViewportTransform,
+                                onTapOutsidePage = onTapOutsidePage,
+                                imeSessionActiveProvider = imeSessionActiveProvider,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
                                 session = elementSession
@@ -482,6 +502,8 @@ fun EditorInputLayer(
                             onTextSelectionDispatching = onTextSelectionDispatching,
                             onTextSelectionDispatched = onTextSelectionDispatched,
                             onViewportTransform = onViewportTransform,
+                            onTapOutsidePage = onTapOutsidePage,
+                            imeSessionActiveProvider = imeSessionActiveProvider,
                             viewportCalculator = viewportCalculator,
                             viewportSizeProvider = viewportSizeProvider,
                             session = elementSession,
@@ -815,6 +837,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     onTextSelectionDispatching: () -> Unit,
     onTextSelectionDispatched: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
+    onTapOutsidePage: () -> Unit,
+    imeSessionActiveProvider: () -> Boolean,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
     session: ElementManipulationSession,
@@ -853,6 +877,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             onTextSelectionDispatching = onTextSelectionDispatching,
             onTextSelectionDispatched = onTextSelectionDispatched,
             onViewportTransform = onViewportTransform,
+            onTapOutsidePage = onTapOutsidePage,
+            imeSessionActiveProvider = imeSessionActiveProvider,
             viewportCalculator = viewportCalculator,
             viewportSizeProvider = viewportSizeProvider,
             session = session,
@@ -1330,12 +1356,13 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
 /**
  * Touch tap 의 content pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다.
- * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖(hit == null) tap 은 [EditorCommand.MoveCursor]
+ * EditorInputLayer(tap 경로) 가 흡수한다. 페이지 밖 tap — 문서 세로 extent 밖(hit == null) 이거나
+ * hit 은 성립하되 페이지 사각형 좌우 밖(editor Spec §18.8·§24.5, [isTapOutsidePageRect]) — 은 [EditorCommand.MoveCursor]
  * 를 dispatch 하지 않는 대신 [EditorViewModel.collapseSelectionIfActive] 를 호출해 비-collapsed
- * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거한다(여백 tap = 소거 트리거). 히트가 성립하되
- * 텍스트로 해상되지 않는 tap(페이지 안 여백 띠·옆 회색)은 [EditorCommand.MoveCursor] 가
- * dispatch 되고 엔진이 활성 selection 을 시작점으로 접으며, 콜백은 결과 무관 호출된다
- * (editor Spec §24.5).
+ * 선택과 텍스트 컨텍스트 메뉴 신호를 함께 소거하고 [onTapOutsidePage] 로 통지한다(여백 tap = 소거
+ * 트리거). 히트가 성립하고 페이지 사각형 안이나 텍스트로는 해상되지 않는 tap(페이지 안 여백 띠)은
+ * [EditorCommand.MoveCursor] 가 dispatch 되고 엔진이 활성 selection 을 시작점으로 접으며, 콜백은
+ * 결과 무관 호출된다(editor Spec §24.5).
  *
  * `internal` — [dispatchSelectWordAtContentPixel] 과 같은 이유로 테스트가 직접 호출한다.
  *
@@ -1368,6 +1395,12 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  *   자체는 포인터 종류를 구분하지 않는다.
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback. hit miss
  *   (`PageLocalHit` null) 시에는 [EditorCommand.MoveCursor] dispatch 자체가 없으므로 호출되지 않는다.
+ * @param onTapOutsidePage 페이지 사각형 밖(문서 세로 extent 밖 — hit miss, 또는 hit 은 성립하되
+ *   좌우 회색 — [isTapOutsidePageRect] true) tap 에서 호출되는 callback(호출자가 IME 세션
+ *   비활성화 수행). [onTapDispatched] 와 상호배타.
+ * @param resumesEditing dispatch 되는 [EditorCommand.MoveCursor] 에 그대로 실리는 의도 값 —
+ *   caret 이 없는 상태(세션 Inactive)에서의 tap 은 이동이 아니라 배치이므로 true, 통상 이동은
+ *   false. 호출자가 세션 활성 축의 부정(`!imeSessionActiveProvider()`)으로 판정해 싣는다.
  */
 internal fun dispatchTapAtContentPixel(
     documentProvider: () -> Document,
@@ -1380,7 +1413,9 @@ internal fun dispatchTapAtContentPixel(
     contentX: Float,
     contentY: Float,
     pointerType: PointerType,
-    onTapDispatched: () -> Unit
+    onTapDispatched: () -> Unit,
+    onTapOutsidePage: () -> Unit,
+    resumesEditing: Boolean
 ) {
     val hit: PageLocalHit? = inputCoordinateResolver.contentPixelToPageLocalEMU(
         document = documentProvider(),
@@ -1392,8 +1427,9 @@ internal fun dispatchTapAtContentPixel(
         transformOriginScreenYProvider = transformOriginScreenYProvider
     )
 
-    // 정합 — 빈 영역 tap (hit == null) 은 MoveCursor dispatch 0, 대신 비-collapsed 선택·텍스트
-    // 컨텍스트 메뉴 신호를 조건 없이 소거한다(여백 tap 을 소거 트리거로 결선).
+    // 정합 — 빈 영역 tap (hit == null, 문서 세로 extent 밖) 은 MoveCursor dispatch 0, 대신
+    // 비-collapsed 선택·텍스트 컨텍스트 메뉴 신호를 조건 없이 소거하고 페이지 밖 통지를 알린다
+    // (여백 tap 을 소거 트리거로 결선 — editor Spec §18.8).
     if (hit == null) {
         if (BuildConfig.DEBUG) {
             Log.d(
@@ -1402,6 +1438,21 @@ internal fun dispatchTapAtContentPixel(
             )
         }
         editorViewModel.collapseSelectionIfActive()
+        onTapOutsidePage()
+        return
+    }
+
+    // 페이지 사각형 밖(editor Spec §24.5 ①) — hit 은 성립(문서 세로 extent 안)하되 좌우 회색인 tap. 세로는
+    // hit 성립으로 이미 안이므로 X 만 판정한다.
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, contentX, contentY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "tap ignored: outside page rect at content ($contentX, $contentY) — selLifecycle trigger=marginTap collapseIfActive"
+            )
+        }
+        editorViewModel.collapseSelectionIfActive()
+        onTapOutsidePage()
         return
     }
 
@@ -1411,7 +1462,8 @@ internal fun dispatchTapAtContentPixel(
             target = CursorTarget.Coordinate(
                 pageId = hit.pageId,
                 pointPageLocal = hit.point
-            )
+            ),
+            resumesEditing = resumesEditing
         )
     )
 
@@ -1419,7 +1471,7 @@ internal fun dispatchTapAtContentPixel(
         Log.d(
             TAG,
             "MoveCursor dispatched: PointerType=$pointerType, pageId=${hit.pageId.raw}, " +
-                "pageLocalEMU=(${hit.point.x}, ${hit.point.y})"
+                "pageLocalEMU=(${hit.point.x}, ${hit.point.y}), resumesEditing=$resumesEditing"
         )
     }
 
@@ -1428,13 +1480,49 @@ internal fun dispatchTapAtContentPixel(
 }
 
 /**
+ * hit 이 성립한 지점이 그 페이지 사각형의 좌우 밖인지 — [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
+ * (clamp 없음)의 X 를 그 페이지 폭과 비교한다. [Document.findPage] 가 null 이면(production 도달
+ * 불가 — [pageId] 는 같은 문서에서 나온 hit 의 소속 page 다) false 를 반환한다.
+ * [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 가 null(문서 세로 extent 밖)이어도
+ * false 를 반환한다 — 호출부는 hit == null 선반환 뒤라 production 에서는 도달하지 않는다.
+ *
+ * @see isPageLocalXOutsidePage
+ */
+private fun isTapOutsidePageRect(
+    documentProvider: () -> Document,
+    resolver: InputCoordinateResolver,
+    pageId: PageId,
+    contentX: Float,
+    contentY: Float,
+    dpi: Float,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float
+): Boolean {
+    val localX = resolver.contentPixelToOwnerPageLocalEMU(
+        document = documentProvider(),
+        contentX = contentX,
+        contentY = contentY,
+        ownerPageId = pageId,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    )?.x ?: return false
+    return isPageLocalXOutsidePage(
+        localXEmu = localX,
+        pageWidthEmu = documentProvider().findPage(pageId)?.pageSettings?.pageSize?.widthEmu ?: return false
+    )
+}
+
+/**
  * 텍스트 영역 long-press 의 content pixel 좌표를 page-local EMU 로 변환하고
  * [EditorCommand.SelectWordAt] dispatch + [onDispatched] callback 호출의 본문을 분리한다.
  * `internal` — [executeElementContextMenu] 와 같은 이유로 테스트가 직접 호출한다.
  *
  * [dispatchTapAtContentPixel] 과 동형이나, 커서 이동이 아닌 단어 선택 명령을 dispatch 하고
- * `onTapDispatched` 를 호출하지 않는다 — long-press 는 focus 요청·키보드 show/hide 를 하지
- * 않는다(포인터 종류 무관).
+ * `onTapDispatched` 를 호출하지 않는다 — long-press 는 키보드 show/hide 를 하지 않는다(포인터
+ * 종류 무관). focus 는 tap 과 같이 호스트의 세션 활성 전이 결선이 요청한다.
  *
  * @param documentProvider 현재 [Document] 를 제공하는 lambda. 호출 시점 평가 — leaf 인자 위치에서만
  *   `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
@@ -1451,8 +1539,8 @@ internal fun dispatchTapAtContentPixel(
  * @param contentY long-press 의 content space y (px).
  * @param pointerType 호출부의 `PointerInputChange.type`. debug 로그에만 소비된다.
  * @param onDispatched [EditorCommand.SelectWordAt] dispatch 직후 호출되는 callback. hit miss
- *   (`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지 않는다) 시에는 dispatch 자체가
- *   없으므로 호출되지 않는다.
+ *   (`PageLocalHit` null, 방어적 guard — 실 경로에서는 도달하지 않는다) 또는 페이지 사각형 밖
+ *   (editor Spec §18.8 — [isTapOutsidePageRect] true) 시에는 dispatch 자체가 없으므로 호출되지 않는다.
  */
 internal fun dispatchSelectWordAtContentPixel(
     documentProvider: () -> Document,
@@ -1490,6 +1578,19 @@ internal fun dispatchSelectWordAtContentPixel(
         return
     }
 
+    // 페이지 사각형 밖 long-press 는 무시한다(editor Spec §18.8, ADR-0105) — 같은 회색 지점에서 tap 은 세션을
+    // 종료하는데 long-press 가 단어 선택을 dispatch 해 세션을 활성화하면 가시 모순이 된다.
+    // 세션·선택 모두 무변경(collapse 도 호출하지 않는다 — long-press 는 종료 의도의 표현이 아니다).
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, hit.pageId, contentX, contentY, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "long-press ignored: outside page rect at content ($contentX, $contentY)"
+            )
+        }
+        return
+    }
+
     // EditorCommand.SelectWordAt dispatch.
     editorViewModel.dispatch(
         EditorCommand.SelectWordAt(
@@ -1509,6 +1610,14 @@ internal fun dispatchSelectWordAtContentPixel(
     // onDispatched callback 호출.
     onDispatched()
 }
+
+/**
+ * 페이지 사각형 X 술어 — page-local X 가 `[0, pageWidthEmu]` 밖이면 true. 경계값(`0`·`pageWidthEmu`
+ * 자신)은 안. X 원점 지식(전 page 동일 origin)은 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
+ * 가 소유한다 — 이 술어는 그 결과를 폭과 비교만 한다.
+ */
+internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boolean =
+    localXEmu < 0L || localXEmu > pageWidthEmu
 
 /**
  * [InputMode.ShapeDrawing] 입력의 도형 그리기 stroke 본문.
@@ -1759,6 +1868,8 @@ private fun executeActions(
     onTextSelectionDispatching: () -> Unit,
     onTextSelectionDispatched: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
+    onTapOutsidePage: () -> Unit,
+    imeSessionActiveProvider: () -> Boolean,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
     session: ElementManipulationSession,
@@ -1857,7 +1968,9 @@ private fun executeActions(
                     contentX = change.position.x,
                     contentY = change.position.y,
                     pointerType = change.type,
-                    onTapDispatched = onTapDispatched
+                    onTapDispatched = onTapDispatched,
+                    onTapOutsidePage = onTapOutsidePage,
+                    resumesEditing = !imeSessionActiveProvider()
                 )
                 change.consume()
             }
@@ -1875,7 +1988,9 @@ private fun executeActions(
                     contentX = action.pos.x,
                     contentY = action.pos.y,
                     pointerType = change.type,
-                    onTapDispatched = onTapDispatched
+                    onTapDispatched = onTapDispatched,
+                    onTapOutsidePage = onTapOutsidePage,
+                    resumesEditing = !imeSessionActiveProvider()
                 )
                 change.consume()
             }

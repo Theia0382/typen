@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -35,7 +34,7 @@ import org.robolectric.annotation.Config
 /**
  * [LayoutTab] 용지 크기 사용자 정의 폭·높이 mm 필드([PageSizeInputFields]) 회귀 가드 —
  * T29(표출)·T31/T32(commit·여백 clamp 연동)·T33(UI 하한/상한 범위 · 정수 제한 · 로드 값 실값
- * 표시)·T37(IME 상속)·T46(design-preview 보조 오라클).
+ * 표시)·T37(소프트 Done 의 blur 계약)·T46(design-preview 보조 오라클).
  *
  * # 하네스 — raw/dispatched 2채널
  *
@@ -88,15 +87,24 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         composeRule.waitForIdle()
     }
 
-    /** host 가 `currentPageSettings` 를 되먹이지 않는다 — pageSize 는 테스트 전 구간 고정. */
-    private fun hostWithoutFeedback(seed: PageSettings, onEmitted: (PageSettings) -> Unit) {
+    /**
+     * host 가 `currentPageSettings` 를 되먹이지 않는다 — pageSize 는 테스트 전 구간 고정.
+     *
+     * @param onClaim 폭·높이 mm 필드의 편집형 양보(claim) 전이마다(획득=true/상실=false)
+     * 전달받는 캡처 콜백 — 미지정 시 무시.
+     */
+    private fun hostWithoutFeedback(
+        seed: PageSettings,
+        onClaim: (Boolean) -> Unit = {},
+        onEmitted: (PageSettings) -> Unit
+    ) {
         composeRule.setContent {
             DocunoteTheme {
                 LayoutTab(
                     currentPageSettings = seed,
                     onPageSettingsChanged = { onEmitted(it) },
                     selectedPageSizePreset = PageSizePreset.CUSTOM,
-                    onFocusClaimChanged = {},
+                    onFocusClaimChanged = onClaim,
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -692,13 +700,27 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             .isEqualTo("1500")
     }
 
-    // ===== T37 — IME 상속 =====
+    // ===== T37 — 소프트 Done 의 blur 계약 =====
 
+    /**
+     * 소프트 Done 이 폭 필드의 편집형 양보(claim)를 상실시키고([EditableFocusClaimModifier]
+     * 결선), 그 claim 상실이 commit 보다 먼저 일어나며, commit 이 정확히 1건·정확한 값으로
+     * 착지함을 같은 trace 리스트(선후 비교 가능 — 별도 리스트 둘로는 선후를 잴 수 없다)로
+     * 잰다. 끝 상태 focus 단독 오라클(과거 `assertIsNotFocused`)은 대리 관측이라 재앵커했다
+     * — claim 이벤트 자체가 editor Spec §26.4 blur 단독 commit 계약의 직접 측정면이다.
+     */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun `T37 soft done blurs the width field and commits exactly once`() {
         val recorded = mutableListOf<PageSettings>()
-        hostWithoutFeedback(PageSettings()) { recorded += it }
+        val trace = mutableListOf<String>()
+        hostWithoutFeedback(
+            PageSettings(),
+            onClaim = { trace += "claim:$it" }
+        ) {
+            trace += "commit"
+            recorded += it
+        }
 
         composeRule.onNodeWithText("폭").performScrollTo().performClick()
         composeRule.waitForIdle()
@@ -706,14 +728,25 @@ class LayoutTabPageSizeInputTest : BaseTest() {
         composeRule.onNodeWithText("폭").performScrollTo().performTextReplacement("200")
         composeRule.waitForIdle()
 
-        val baseline = recorded.size
+        val traceBaseline = trace.size
+        val recordedBaseline = recorded.size
 
         composeRule.onNodeWithText("폭").performImeAction()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("폭").assertIsNotFocused()
+        val afterTrace = trace.drop(traceBaseline)
+        assertWithMessage(
+            "소프트 완료 직후 첫 claim 이벤트가 \"claim:false\" 가 아니다 — trace=$afterTrace"
+        )
+            .that(afterTrace.firstOrNull { it.startsWith("claim:") })
+            .isEqualTo("claim:false")
+        assertWithMessage(
+            "\"claim:false\" 가 \"commit\" 보다 먼저 발화하지 않았다 — trace=$afterTrace"
+        )
+            .that(afterTrace.indexOf("claim:false"))
+            .isLessThan(afterTrace.indexOf("commit"))
 
-        val afterDone = recorded.drop(baseline)
+        val afterDone = recorded.drop(recordedBaseline)
         assertWithMessage(
             "소프트 완료 이후 commit 증분이 정확히 1건이 아니다 — 실제=${afterDone.size}건 " +
                 "— 값들=$afterDone"

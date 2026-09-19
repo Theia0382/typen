@@ -165,6 +165,11 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
 
         PageNavigationGuardHarness.hostEditor(composeTestRule)
 
+        // IME 세션 프렐류드(editor Spec §18.8) — 진입 직후 세션이 비활성이면 caret 이
+        //   렌더되지 않는다. 페이지 안 실 tap 으로 활성화해 본 가드의 관측 대상(caret 노드
+        //   재등장)을 세션 축과 분리한다.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
 
         // caller chain 관측 실증 — 호출측(EditorCanvas)만이 붙이는 표식 원소(zIndex(3f) 유래)가
@@ -224,6 +229,11 @@ class CaretViewportTransitionRemountGuardTest : BaseTest() {
         PageNavigationGuardHarness.startTestKoin(document)
 
         PageNavigationGuardHarness.hostEditor(composeTestRule)
+
+        // IME 세션 프렐류드(editor Spec §18.8) — 진입 직후 세션이 비활성이면 caret 이
+        //   렌더되지 않는다. 페이지 안 실 tap 으로 활성화해 본 가드의 관측 대상(culling 에 의한
+        //   caret 이탈·재등장)을 세션 축과 분리한다.
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
 
         // 준비 pan — pointerInput coroutine 을 gesture 로 가동한다
         //   (DocumentGrowthPanGuardTest KDoc "첫 pan 이 필수인 이유" 동형 규약 — 작은 이동으로 충분).

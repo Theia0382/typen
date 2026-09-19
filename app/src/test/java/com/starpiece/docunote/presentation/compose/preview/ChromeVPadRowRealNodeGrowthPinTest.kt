@@ -90,12 +90,12 @@ class ChromeVPadRowRealNodeGrowthPinTest : BaseTest() {
             DocunoteTheme {
                 Column {
                     DrawTab(
-                        currentInputMode = InputMode.HandwritingInput,
+                        currentInputMode = InputMode.ShapeDrawing,
                         currentPenConfig = PenConfig.default(),
                         fingerAsPenEnabled = true,
-                        onInputModeChanged = {},
                         onPenConfigChanged = {},
                         onFingerAsPenEnabledChanged = {},
+                        onFocusClaimChanged = {},
                         modifier = Modifier.width(240.dp)
                     )
                     InsertTab(
@@ -104,6 +104,7 @@ class ChromeVPadRowRealNodeGrowthPinTest : BaseTest() {
                         currentShapeStyle = ShapeStyle.DEFAULT,
                         onShapeTypeChanged = {},
                         onShapeStyleChanged = {},
+                        onFocusClaimChanged = {},
                         modifier = Modifier.width(240.dp)
                     )
                 }

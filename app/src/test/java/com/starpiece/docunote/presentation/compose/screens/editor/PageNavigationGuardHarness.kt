@@ -6,16 +6,26 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertWithMessage
@@ -28,6 +38,8 @@ import com.starpiece.docunote.di.presentationModule
 import com.starpiece.docunote.di.viewModelModule
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -37,14 +49,20 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvasTestTags
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import kotlinx.coroutines.CoroutineScope
@@ -143,6 +161,96 @@ internal object PageNavigationGuardHarness {
         val pages = (1..pageCount).map { page(paragraph("page$it")) }
         return Document(id = DocumentId.generate(), pages = pages, metadata = null)
     }
+
+    /**
+     * 1 페이지(margins 0) + [ShapeElement] RECTANGLE 1 개로 구성된 정적 문서 — element 트리거
+     * (release 시점 IME 세션 비활성화, editor Spec §18.8) 가드 전용 fixture
+     * ([ResolveHitPageOutRealResolverTest] `shapeAt` 헬퍼와 동형 구성). 요소는 페이지 경계·핸들
+     * 영역과 겹치지 않도록 안쪽에 여유를 두고 배치한다(좌 100px·상 200px, 150×150px, 페이지
+     * 400×900px 안). [ShapeFixture.elementCenterPageLocalPx] 는 이 요소 body 중앙의 페이지-local
+     * px 좌표다 — 호출측이 [contentAnchorRootX]/[contentAnchorRootY] 를 더해 root 좌표로 사상한다.
+     */
+    fun buildStaticDocumentWithShape(): ShapeFixture {
+        val shapeId = ElementId.generate()
+        val leftPx = 100L
+        val topPx = 200L
+        val rightPx = 250L
+        val bottomPx = 350L
+        val bounds = RectEMU(
+            left = leftPx * EMU_PER_PX,
+            top = topPx * EMU_PER_PX,
+            right = rightPx * EMU_PER_PX,
+            bottom = bottomPx * EMU_PER_PX
+        )
+        val shape = ShapeElement(
+            id = shapeId,
+            bounds = bounds,
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(bounds.left, bounds.top), PointEMU(bounds.right, bounds.bottom))
+            ),
+            style = ShapeStyle.DEFAULT
+        )
+        val singlePage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = listOf(shape),
+            flow = TextFlow(listOf(paragraph("page1"))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(singlePage), metadata = null)
+        val centerPx = Offset((leftPx + rightPx) / 2f, (topPx + bottomPx) / 2f)
+        return ShapeFixture(document, shapeId, centerPx)
+    }
+
+    data class ShapeFixture(
+        val document: Document,
+        val shapeId: ElementId,
+        val elementCenterPageLocalPx: Offset
+    )
+
+    /**
+     * [buildStaticDocumentWithShape] 의 image 갈래 — 같은 기하(좌 100px·상 200px, 150×150px)에
+     * [ImageElement] 1 개를 둔다. `referenceKey` 의 바이트는 어디에도 등록하지 않으므로 렌더는
+     * placeholder 로 떨어지지만, 선택·grab 히트테스트는 `bounds` 만 보므로 element 트리거 가드의
+     * image 갈래(`selectedImageId` 기반 release 관측)를 실호스팅으로 재는 데 충분하다.
+     */
+    fun buildStaticDocumentWithImage(): ImageFixture {
+        val imageId = ElementId.generate()
+        val leftPx = 100L
+        val topPx = 200L
+        val rightPx = 250L
+        val bottomPx = 350L
+        val image = ImageElement(
+            id = imageId,
+            bounds = RectEMU(
+                left = leftPx * EMU_PER_PX,
+                top = topPx * EMU_PER_PX,
+                right = rightPx * EMU_PER_PX,
+                bottom = bottomPx * EMU_PER_PX
+            ),
+            zOrder = 0,
+            referenceKey = "media/ime-session-trigger-guard.png",
+            mimeType = "image/png"
+        )
+        val singlePage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings,
+            overlays = listOf(image),
+            flow = TextFlow(listOf(paragraph("page1"))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(singlePage), metadata = null)
+        val centerPx = Offset((leftPx + rightPx) / 2f, (topPx + bottomPx) / 2f)
+        return ImageFixture(document, imageId, centerPx)
+    }
+
+    data class ImageFixture(
+        val document: Document,
+        val imageId: ElementId,
+        val elementCenterPageLocalPx: Offset
+    )
 
     /**
      * [pageSettings] 와 동일 폭·margin 이나 높이만 [heightPx] 로 바꾼 [PageSettings] — 이종 높이
@@ -431,16 +539,20 @@ internal object PageNavigationGuardHarness {
      * @param clipboardHost `LocalTextClipboardHost` 로 provide 할 [TextClipboardHost]. 기본값은
      * fail-fast 한 `FailingTextClipboardHost` 이므로, 클립보드 액션(Cut/Copy/Paste/Delete)을
      * 관측하는 테스트는 `RecordingTextClipboardHost` 를 주입해야 한다.
+     * @param lifecycleOwner non-null 이면 `LocalLifecycleOwner` 로 provide 한다(기본 null — 기존
+     * 호출부는 무변경). `ON_PAUSE` 등 lifecycle 이벤트를 hosted 로 구동하려는 호출부가 쓴다.
      * @param viewCapture non-null 이면 조립 root [View] 를 컴포지션 시점에 넘겨받는다(기본 null —
      * 기존 호출부는 무변경). `ViewCompat.dispatchApplyWindowInsets` 로 WindowInsets(예: IME)를
-     * 주입하려는 호출부(`CaretFollowScrollGuardTest` L14)가 쓴다. 파라미터 순서는 두 호출 형태가
+     * 주입하려는 호출부(`CaretFollowScrollGuardTest` L14)가 쓴다. 파라미터 순서는 호출 형태들이
      * 함께 성립하도록 고정한다 — `clipboardHost` 는 위치 인자로 넘기는 호출부
      * (`TextContextMenuEndToEndGuardTest`)가 있어 2번째여야 하고, `viewCapture` 는 trailing lambda
-     * 로 넘기는 호출부(`CaretFollowScrollGuardTest` L14)가 있어 마지막이어야 한다.
+     * 로 넘기는 호출부(`CaretFollowScrollGuardTest` L14)가 있어 마지막이어야 한다 — `lifecycleOwner`
+     * 는 그 사이 3번째에 둔다.
      */
     fun hostEditor(
         composeTestRule: ComposeContentTestRule,
         clipboardHost: TextClipboardHost = FailingTextClipboardHost,
+        lifecycleOwner: LifecycleOwner? = null,
         viewCapture: ((View) -> Unit)? = null,
     ): ViewModelStore {
         val store = ViewModelStore()
@@ -457,7 +569,13 @@ internal object PageNavigationGuardHarness {
                     LocalViewModelStoreOwner provides owner,
                     LocalTextClipboardHost provides clipboardHost,
                 ) {
-                    EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                    if (lifecycleOwner != null) {
+                        CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                            EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                        }
+                    } else {
+                        EditorScreenHost(itemId = ITEM_ID, onNavigateUp = {})
+                    }
                 }
             }
         }
@@ -531,10 +649,22 @@ internal object PageNavigationGuardHarness {
         .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero).y
 
     /**
-     * 면적이 가장 넓은 `isRoot()` 노드 — 메인 콘텐츠 root. 텍스트 context 메뉴 Popup 이 이미
-     * 표출된 상태에서는 `isRoot()` 노드가 2 개(메인 콘텐츠 root + Popup root) 라 `onRoot()` 가
-     * 모호해지는데, Popup 은 메뉴 크기만큼만 차지해 면적이 항상 더 작으므로 면적 최대 root 로
-     * 골라내면 모호성이 사라진다(실측: `Failed to inject touch input` 진단 출력상 메인
+     * [EditorCanvasTestTags.CONTENT_ANCHOR] 좌상단의 화면(root) 상 X 좌표 — 페이지 사각형 좌변의
+     * 실측 root X(페이지 밖 tap 판정 가드가 tap 좌표를 앵커하는 공용 지점). 실호스팅
+     * 실측에서 `w1280dp-h1280dp-land-mdpi` + 좌측 패널 120px + 우측 툴바 240px 기하에서 이
+     * 값이 예측식(뷰포트 폭 920px, 페이지 폭 400px, center-pivot `offsetX = (400 − 920)/2 = −260`
+     * → `120 + 260 = 380`)과 1px 이내로 일치했다 — [contentAnchorRootY] 의 X 대응.
+     */
+    fun contentAnchorRootX(composeTestRule: ComposeContentTestRule): Float = composeTestRule
+        .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+        .fetchSemanticsNode().layoutInfo.coordinates.localToRoot(Offset.Zero).x
+
+    /**
+     * 면적이 가장 넓은 `isRoot()` 노드 — 메인 콘텐츠 root. Popup 이 표출된 상태에서는 `isRoot()`
+     * 노드가 둘 이상(메인 콘텐츠 root + Popup root 들)이라 `onRoot()` 가 모호해지는데 — 텍스트
+     * context 메뉴 Popup, tap-focus 직후 텍스트 필드의 cursor handle Popup(첫 문자 입력 전까지
+     * 유지) 이 실측된 예다 — Popup 은 자기 크기만큼만 차지해 면적이 항상 더 작으므로 면적 최대
+     * root 로 골라내면 모호성이 사라진다(실측: `Failed to inject touch input` 진단 출력상 메인
      * 콘텐츠 root 만 면적이 viewport 전체와 일치).
      */
     fun mainContentRootNode(composeTestRule: ComposeTestRule): SemanticsNodeInteraction {
@@ -551,6 +681,21 @@ internal object PageNavigationGuardHarness {
             ).that(mainArea).isNotEqualTo(runnerUpArea)
         }
         return composeTestRule.onNode(SemanticsMatcher("메인 콘텐츠 root(id=${mainRoot.id})") { it.id == mainRoot.id })
+    }
+
+    /**
+     * IME 세션을 페이지 안 실 tap 으로 활성화한다(실측 앵커 좌표 — 페이지 사각형 좌변
+     * [contentAnchorRootX] + [PAGE_WIDTH_PX]/2, [contentAnchorRootY] + 100). [hostEditor] 직후
+     * 진입 세션이 비활성(editor Spec §18.8)이 되면서, 세션 활성을 전제하던 기존 실호스팅
+     * 가드(`TextContextMenuEndToEndGuardTest` S12/S14·`CaretViewportTransitionRemountGuardTest`·
+     * `CaretFollowScrollGuardTest`)가 필요로 하는 공용 프렐류드다 — 프렐류드 tap 이 커서를
+     * 옮기므로, 각 사전조건(dispatch) 은 이 호출 **뒤**에 둔다.
+     */
+    fun activateImeSessionByPageTap(composeTestRule: ComposeContentTestRule) {
+        val touchX = contentAnchorRootX(composeTestRule) + PAGE_WIDTH_PX / 2f
+        val touchY = contentAnchorRootY(composeTestRule) + 100f
+        composeTestRule.onRoot().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.waitForIdle()
     }
 
     /**
@@ -591,5 +736,116 @@ internal object PageNavigationGuardHarness {
                 "viewport=${viewportRect.width}x${viewportRect.height}) — 하네스 페이지 기하가 " +
                 "실측 viewport 대비 너무 크다"
         ).that(widthFit >= 1.0f && heightFit >= 1.0f).isTrue()
+    }
+
+    /**
+     * `ViewCompat.dispatchApplyWindowInsets` 로 주입할 [WindowInsetsCompat] 을 조립한다 —
+     * ime·systemBars 인셋 주입 호출부(`WindowInsetsInjectionProbeTest`·`EditorInsetSingleCountGuardTest`·
+     * `CaretFollowScrollGuardTest`)의 인라인 `WindowInsetsCompat.Builder` 중복을 걷어낸다.
+     *
+     * 계약(그대로 유지 — 호출부가 이 문면에 기대는 의미론):
+     * - `bottomPx == 0 ∧ !plantImeAtZero`(기본값) 면 ime 타입을 **아예 심지 않는다**
+     *   ([EditorInsetSingleCountGuardTest] 가 규정한 기존 의미론 승계 — "0 이면 ime 를 아예
+     *   심지 않는다").
+     * - `bottomPx != 0` 이면 bottom 인셋 `Insets.of(0, 0, 0, bottomPx)` 를 심고
+     *   `setVisible(ime(), true)` 를 함께 심는다(키보드 표출 프레임 시뮬레이션).
+     * - `plantImeAtZero == true` 면(`bottomPx` 와 무관하게) bottom 0 인셋과
+     *   `setVisible(ime(), false)` 를 **명시 주입**한다 — "심지 않음" 과 "0 을 명시 주입"은
+     *   플랫폼 Builder 의 타입별 기본 가시성이 앱 통제 밖이라 구분해야 하며, 하강 에지(키보드
+     *   표출→비표출) leg 전용 축이다.
+     * - `systemBars == true` 면 statusBars top=40px · navigationBars 좌 10 · 우 20 · 하 30px 4변을
+     *   함께 심는다(`EditorInsetSingleCountGuardTest` 리터럴 승계).
+     */
+    fun imeInsets(
+        bottomPx: Int = 0,
+        plantImeAtZero: Boolean = false,
+        systemBars: Boolean = false,
+    ): WindowInsetsCompat {
+        val builder = WindowInsetsCompat.Builder()
+        if (systemBars) {
+            builder
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 40, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(10, 0, 20, 30))
+        }
+        when {
+            bottomPx != 0 -> builder
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, bottomPx))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+            plantImeAtZero -> builder
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 0))
+                .setVisible(WindowInsetsCompat.Type.ime(), false)
+        }
+        return builder.build()
+    }
+
+    /**
+     * focus 를 쥔 텍스트 필드(`EditableText` semantics 보유 — readOnly 여부와 무관하게
+     * `BasicTextField` 가 항상 방출) 가 정확히 1개임을 고정하고 그 노드를 돌려준다. `isFocused()`
+     * 단독 계수를 쓰지 않는 이유는 텍스트 context 메뉴 Popup 이 떠 있으면 Popup root 의 메뉴 항목이
+     * 별도 focus 소유자로 함께 잡히기 때문이다(그 항목은 텍스트 필드가 아니라 이 필터에서 빠진다).
+     * focus 상실 회귀(0개)는 그대로 실패한다.
+     *
+     * [ImeSessionTriggerGuardTest] 의 원래 `private fun`(세션 오라클 1벌)을 승격한 것이다 —
+     * 복제본이 늘면 한 벌의 드리프트가 그 파일만 조용히 vacuous 로 만든다.
+     */
+    fun focusedTextFieldNode(composeTestRule: ComposeTestRule, message: String): SemanticsNode {
+        val focusedFields = composeTestRule
+            .onAllNodes(isFocused() and SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+            .fetchSemanticsNodes()
+        assertWithMessage(
+            "$message — focus 를 쥔 텍스트 필드가 정확히 1개여야 한다(focus 상실 회귀 의심, 실측 ${focusedFields.size}개)"
+        ).that(focusedFields).hasSize(1)
+        return focusedFields.single()
+    }
+
+    /** IME 세션이 활성(focus 필드가 `SetText` 액션을 가짐)임을 단언한다. [focusedTextFieldNode] 참조. */
+    fun assertSessionActive(composeTestRule: ComposeTestRule, message: String) {
+        val field = focusedTextFieldNode(composeTestRule, message)
+        assertWithMessage("$message — focus 소유 IME 필드가 SetText 액션을 갖지 않는다(세션 비활성)")
+            .that(hasSetTextAction().matches(field)).isTrue()
+    }
+
+    /** IME 세션이 비활성(focus 필드가 `SetText` 액션을 갖지 않음)임을 단언한다. [focusedTextFieldNode] 참조. */
+    fun assertSessionInactive(composeTestRule: ComposeTestRule, message: String) {
+        val field = focusedTextFieldNode(composeTestRule, message)
+        assertWithMessage("$message — focus 소유 IME 필드가 SetText 액션을 갖는다(세션 활성)")
+            .that(hasSetTextAction().matches(field)).isFalse()
+    }
+
+    /**
+     * 문서 IME 캐리어 필드(`EditorScreen` 의 `readOnly = !imeSessionActive` invisible
+     * `BasicTextField`)를 focus 여부와 무관하게 지목한다 — `.size(1.dp).alpha(0f)` 로 고정된
+     * 1x1px 노드라는 물리 치수로 유일 식별한다.
+     *
+     * [focusedTextFieldNode] 계열이 쓸 수 없는 국면 전용이다: **문서가 아닌 편집형 필드**(색상
+     * HEX·여백 mm)가 focus 를 쥐고 있으면 "focus 를 쥔 EditableText 필드가 정확히 1개" 라는
+     * 전제가 그 필드 쪽으로 옮겨가 문서 세션을 판정할 수 없다. 그 순간의 세션 판정은 캐리어
+     * 자신의 `SetText` 액션 유무로 직접 잰다.
+     *
+     * 세션 오라클을 이 하네스 한 벌로 유지하기 위해 [ImeSessionColorSurfaceGuardTest] 의
+     * `private fun` 을 승격한 것이다 — 판정 규칙이 갈린 사본이 늘면 그 파일만 조용히 드리프트한다.
+     * 1x1px 전제가 깨지면 `singleOrNull` 이 null 을 돌려 침묵이 아니라 RED 로 터진다.
+     */
+    fun documentImeCarrierNode(composeTestRule: ComposeTestRule): SemanticsNode {
+        val editableFields = composeTestRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+            .fetchSemanticsNodes()
+        val carrier = editableFields.singleOrNull { it.size.width <= 2 && it.size.height <= 2 }
+        assertWithMessage(
+            "EditableText 보유 노드 중 1x1px 문서 IME 캐리어 필드를 정확히 1개 찾지 못했다" +
+                "(전체 실측 ${editableFields.size}개, 크기=${editableFields.map { it.size }}) —" +
+                " 캐리어 지목이 깨졌다"
+        ).that(carrier).isNotNull()
+        return carrier!!
+    }
+
+    /**
+     * 다른 편집형 필드가 focus 를 쥔 국면에서 **문서** 세션이 비활성임을 단언한다.
+     * [documentImeCarrierNode] 의 `SetText` 부재로 판정하므로 focus 소유자가 누구든 무관하다.
+     */
+    fun assertDocumentSessionInactiveIgnoringOtherFocus(composeTestRule: ComposeTestRule, message: String) {
+        val carrier = documentImeCarrierNode(composeTestRule)
+        assertWithMessage("$message — 문서 IME 캐리어 필드가 SetText 액션을 갖는다(세션 활성)")
+            .that(hasSetTextAction().matches(carrier)).isFalse()
     }
 }

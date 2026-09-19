@@ -61,7 +61,6 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  *
  * **InputMode Parameter**:
  * - currentInputMode: EditorScreen에서 명시적으로 전달 (Required)
- * - onInputModeChanged: Callback으로 EditorScreen state 업데이트
  * - DrawTab에 전달하여 스위치 UI 상태 반영
  *
  * **Design Pattern**:
@@ -74,7 +73,7 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * - 4개 탭 UI (HOME, DRAW, INSERT, LAYOUT)
  * - 탭별 도구 컨텐츠 표시
  * - 서식/렌더링 상태 반영
- * - 사용자 액션을 Callback으로 전달 (onFormatChanged, onInputModeChanged 등)
+ * - 사용자 액션을 Callback으로 전달 (onFormatChanged, onShapeTypeChanged 등)
  *
  * ## Recomposition Optimization
  *
@@ -90,7 +89,6 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * @param onFontSizeChanged 폰트 크기 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
  * @param onColorSelected 텍스트 색상 선택 콜백
- * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW/INSERT 탭)
  * @param onPenConfigChanged 펜 설정 변경 콜백 (DRAW 탭)
  * @param selectedShapeType effective 도형 타입 (INSERT 탭용) — 도형 선택 중이면 선택
  *   element 의 shapeType, 비선택이면 다음-그리기 도구 타입 (EditorScreen 이 derive)
@@ -119,8 +117,9 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  *   단순 중계. `null` 은 명시 의도 미주입(파생 판정만 사용)
  * @param onMarginPresetSelected 여백 프리셋 선택 콜백 (LAYOUT 탭용) — [LayoutTab] 파라미터
  *   단순 중계
- * @param onFocusClaimChanged 사용자 정의 여백 mm 필드의 편집형 양보(claim) 신호 (LAYOUT 탭용)
- *   — [LayoutTab] 파라미터 단순 중계. IME 기본 focus 소유자의 조건부 재획득 판정을 구동한다.
+ * @param onFocusClaimChanged 편집형 필드(사용자 정의 여백·용지 mm — [LayoutTab], 색상 팔레트
+ *   인라인 HEX — [HomeTab]/[DrawTab]/[InsertTab] 의 [ColorPaletteSelector])의 편집형 양보(claim)
+ *   신호. 4탭 전부에 단순 중계된다. IME 기본 focus 소유자의 조건부 재획득 판정을 구동한다.
  * @param onTabSelected 탭이 실제로 바뀔 때만 새 인덱스로 호출(재탭 미발화). 필수 파라미터 —
  *   기본값(no-op)은 결선 누락을 침묵시킨다.
  * @param modifier Modifier
@@ -139,7 +138,6 @@ fun ToolbarPanel(
     onFontSizeChanged: (Float) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
     onColorSelected: (Int) -> Unit,
-    onInputModeChanged: (InputMode) -> Unit,
     onPenConfigChanged: (PenConfig) -> Unit,
     selectedShapeType: ShapeType = ShapeType.RECTANGLE,
     currentShapeStyle: ShapeStyle = ShapeStyle.DEFAULT,
@@ -238,15 +236,16 @@ fun ToolbarPanel(
                 onFontSizeChanged = onFontSizeChanged,
                 onAlignmentChanged = onAlignmentChanged,
                 onColorSelected = onColorSelected,
+                onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.fillMaxWidth()
             )
             1 -> DrawTab(
                 currentInputMode = currentInputMode,
                 currentPenConfig = currentPenConfig,
                 fingerAsPenEnabled = fingerAsPenEnabled,
-                onInputModeChanged = onInputModeChanged,
                 onPenConfigChanged = onPenConfigChanged,
                 onFingerAsPenEnabledChanged = onFingerAsPenEnabledChanged,
+                onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.fillMaxWidth()
             )
             2 -> InsertTab(
@@ -264,6 +263,7 @@ fun ToolbarPanel(
                 onPageInsertRequested = onPageInsertRequested,
                 onPageDeleteRequested = onPageDeleteRequested,
                 canDeleteCurrentPage = canDeleteCurrentPage,
+                onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.fillMaxWidth()
             )
             3 -> LayoutTab(
@@ -299,7 +299,6 @@ fun ToolbarPanelPreview() {
             onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {},
-            onInputModeChanged = {},
             onPenConfigChanged = {},
             onFocusClaimChanged = {},
             onTabSelected = {}
@@ -325,7 +324,6 @@ fun ToolbarPanelDarkPreview() {
             onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {},
-            onInputModeChanged = {},
             onPenConfigChanged = {},
             onFocusClaimChanged = {},
             onTabSelected = {}

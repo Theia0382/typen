@@ -1296,6 +1296,78 @@ class EditorViewModelTest {
  }
  }
 
+ /**
+ * T47(a): resumesEditing=true 인 [EditorCommand.MoveCursor] 는 pendingFormat 을 해제하지
+ * 않는다 — caret 없는 상태의 tap 은 이동이 아니라 배치다(참고: Editor spec §4.3.3.3). 기본값
+ * (`resumesEditing = false`)의 해제 대조는 T-V4(`MoveCursor(target)` → pending null)가 그대로
+ * 담당한다 — 대조 leg 를 신설하지 않고 인용한다.
+ */
+ @Test
+ fun `T47(a) resumesEditing이 true인 MoveCursor는 pendingFormat을 보존한다`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ val resumeCommand = EditorCommand.MoveCursor(
+ CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character),
+ resumesEditing = true
+ )
+ every { editorEngine.execute(any(), any(), any(), resumeCommand) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor.copy(charOffset = 1),
+ selection = Selection.collapsed(initialCursor.copy(charOffset = 1)),
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(resumeCommand)
+
+ assertNotNull(viewModel.pendingFormat.value)
+ assertEquals(patch, viewModel.pendingFormat.value)
+ }
+
+ /**
+ * T47(c): [injectGoalX] 는 `command.copy(target = …)` 형이라 [EditorCommand.MoveCursor] 의
+ * `resumesEditing` 필드를 유실하지 않는다 — 재구성 형(`EditorCommand.MoveCursor(it.copy(…))`)은
+ * 명령 필드가 늘 때마다 유실 경로를 만든다(순수 함수 단위 검증, mock 불요).
+ */
+ @Test
+ fun `T47(c) injectGoalX는 MoveCursor의 resumesEditing 필드를 유실하지 않는다`() {
+ val command = EditorCommand.MoveCursor(
+ CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line),
+ resumesEditing = true
+ )
+
+ val result = injectGoalX(command, 42L)
+
+ assertTrue("Expected MoveCursor, got $result", result is EditorCommand.MoveCursor)
+ val moveResult = result as EditorCommand.MoveCursor
+ assertEquals(true, moveResult.resumesEditing)
+ assertEquals(42L, (moveResult.target as CursorTarget.Direction).goalXInContent)
+ }
+
+ /** T47(c) — [EditorCommand.ExtendSelection] 동형. */
+ @Test
+ fun `T47(c) injectGoalX는 ExtendSelection에도 copy 형으로 동형 적용된다`() {
+ val command = EditorCommand.ExtendSelection(
+ CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line)
+ )
+
+ val result = injectGoalX(command, 42L)
+
+ assertTrue("Expected ExtendSelection, got $result", result is EditorCommand.ExtendSelection)
+ val extendResult = result as EditorCommand.ExtendSelection
+ assertEquals(42L, (extendResult.target as CursorTarget.Direction).goalXInContent)
+ }
+
  // ========================================
  // pendingFormat — Enter 생존 (T-V13 ~ T-V15)
  //

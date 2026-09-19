@@ -144,8 +144,12 @@ sealed interface EditorCommand {
      * Editor spec §11.1.
      *
      * @property target cursor 이동 목표 [CursorTarget].
+     * @property resumesEditing 편집 세션이 없는 상태에서 편집을 시작하려고 놓는 배치(true) /
+     *   편집 중의 이동(false) — 호출자가 판정해 싣는 의도 값. 엔진의 cursor 배치 산식은 두 경우
+     *   같다 — 이 값은 서식 적용 의도(pendingFormat)의 해제 정책(참고: Editor spec §4.3.3.3)만 읽는다.
+     *   순수 Kotlin (Android · 세션 개념 비의존).
      */
-    data class MoveCursor(val target: CursorTarget) : EditorCommand
+    data class MoveCursor(val target: CursorTarget, val resumesEditing: Boolean = false) : EditorCommand
 
     /**
      * selection 확장 — anchor 보존 + focus 이동.

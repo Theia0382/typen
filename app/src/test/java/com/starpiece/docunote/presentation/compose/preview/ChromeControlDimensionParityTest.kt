@@ -137,6 +137,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
                     onColorSelected = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -148,12 +149,12 @@ class ChromeControlDimensionParityTest : BaseTest() {
         composeTestRule.setContent {
             DocunoteTheme {
                 DrawTab(
-                    currentInputMode = InputMode.HandwritingInput,
+                    currentInputMode = InputMode.ShapeDrawing,
                     currentPenConfig = penConfig,
                     fingerAsPenEnabled = true,
-                    onInputModeChanged = {},
                     onPenConfigChanged = {},
                     onFingerAsPenEnabledChanged = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }
@@ -170,6 +171,7 @@ class ChromeControlDimensionParityTest : BaseTest() {
                     currentShapeStyle = ShapeStyle.DEFAULT,
                     onShapeTypeChanged = {},
                     onShapeStyleChanged = {},
+                    onFocusClaimChanged = {},
                     modifier = Modifier.width(240.dp)
                 )
             }

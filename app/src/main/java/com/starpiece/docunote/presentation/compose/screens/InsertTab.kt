@@ -98,7 +98,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  * - 채우기 섹션: ShapeType.isClosed == true인 경우에만 표시 (RECTANGLE, ELLIPSE, POLYGON, TEXT_BOX)
  * - 채우기 색상: FillType.SOLID 선택 시에만 표시
  *
- * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
+ * @param currentInputMode 현재 입력 모드 (TextInput/ShapeDrawing)
  * @param selectedShapeType effective 도형 타입 — 도형 선택 중이면 선택 element 의
  *   shapeType, 비선택이면 다음-그리기 도구 타입 (도형 타입 grid selected 강조 비교 —
  *   ShapeDrawing 모드 1차 게이트 하 — 와 채우기 섹션 노출 조건 isClosed 판정에 사용)
@@ -122,6 +122,8 @@ import com.starpiece.docunote.presentation.input.InputMode
  *   다이얼로그 게이팅은 호출자(EditorScreen) 책임이다 — 본 콜백은 항상 삭제 트리거 자체다
  * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 — 문서에 2개 이상의 page 가 남아있는지
  *   (VM 파생 상태, `DocumentLookups.canDeletePage()` 위임)
+ * @param onFocusClaimChanged 색상 팔레트 인라인 HEX 필드의 편집형 양보(claim) 신호 — 필수
+ *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -141,6 +143,7 @@ fun InsertTab(
     onPageInsertRequested: () -> Unit = {},
     onPageDeleteRequested: () -> Unit = {},
     canDeleteCurrentPage: Boolean = false,
+    onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -245,7 +248,8 @@ fun InsertTab(
             // ===== Image 테두리 섹션 (Image 선택 중 — Shape 스타일 그룹 대체) =====
             ImageBorderSection(
                 selectedImageStyle = selectedImageStyle,
-                onImageStyleChanged = onImageStyleChanged
+                onImageStyleChanged = onImageStyleChanged,
+                onFocusClaimChanged = onFocusClaimChanged
             )
 
             // ===== 자르기 (crop) 토글 =====
@@ -287,6 +291,7 @@ fun InsertTab(
                     onShapeStyleChanged(currentShapeStyle.withLineColor(color))
                 },
                 surfaceTag = "lineColor",
+                onFocusClaimChanged = onFocusClaimChanged,
             )
 
             // ===== Section 3: 선 두께 Slider — drag-로컬 state, commit-시점 emit =====
@@ -411,6 +416,7 @@ fun InsertTab(
                             onShapeStyleChanged(currentShapeStyle.withFillColor(color))
                         },
                         surfaceTag = "fillColor",
+                        onFocusClaimChanged = onFocusClaimChanged,
                     )
                 }
             }
@@ -443,12 +449,15 @@ fun InsertTab(
  *
  * @param selectedImageStyle 선택 Image 의 스타일 (표시값 + with* builder base)
  * @param onImageStyleChanged Image 스타일 변경 콜백
+ * @param onFocusClaimChanged 테두리 색상 팔레트 인라인 HEX 필드의 편집형 양보(claim) 신호 —
+ *   [InsertTab] 파라미터 단순 중계
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ImageBorderSection(
     selectedImageStyle: ImageStyle,
-    onImageStyleChanged: (ImageStyle) -> Unit
+    onImageStyleChanged: (ImageStyle) -> Unit,
+    onFocusClaimChanged: (Boolean) -> Unit
 ) {
     // ===== 테두리 토글 (없음 / 있음) =====
     Text(
@@ -501,6 +510,7 @@ private fun ImageBorderSection(
                 onImageStyleChanged(selectedImageStyle.withBorderColor(color))
             },
             surfaceTag = "imageBorderColor",
+            onFocusClaimChanged = onFocusClaimChanged,
         )
 
         // ===== 테두리 두께 Slider — drag-로컬 state, commit-시점 emit =====
@@ -723,7 +733,8 @@ fun InsertTabRectanglePreview() {
             selectedShapeType = ShapeType.RECTANGLE,
             currentShapeStyle = ShapeStyle.DEFAULT,
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -743,7 +754,8 @@ fun InsertTabLinePreview() {
             selectedShapeType = ShapeType.LINE,
             currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.BLUE).withLineWidth(3f),
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -767,7 +779,8 @@ fun InsertTabEllipseFillPreview() {
                 .withDashPattern(LineDash.DASH)
                 .withFillColor(0xFFFFCDD2.toInt()),  // 연한 빨강
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -790,7 +803,8 @@ fun InsertTabArrowDashPreview() {
                 .withLineWidth(5f)
                 .withDashPattern(LineDash.DASH_DOT),
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -808,7 +822,8 @@ fun InsertTabDarkPreview() {
             selectedShapeType = ShapeType.POLYGON,
             currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.ORANGE).withLineWidth(6f),
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -829,7 +844,8 @@ fun InsertTabTextBoxFillPreview() {
                 .withLineWidth(2f)
                 .withFillColor(0xFFFFFFFF.toInt()),  // 흰색
             onShapeTypeChanged = {},
-            onShapeStyleChanged = {}
+            onShapeStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -859,7 +875,8 @@ fun InsertTabImageSelectedPreview() {
                     dashPattern = LineDash.DASH
                 )
             ),
-            onImageStyleChanged = {}
+            onImageStyleChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }

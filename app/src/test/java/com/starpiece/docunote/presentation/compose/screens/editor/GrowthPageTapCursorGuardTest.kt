@@ -110,7 +110,10 @@ class GrowthPageTapCursorGuardTest : BaseTest() {
 
         val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
-        val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        // 좌우 회색은 세션 종료 tap 이므로(editor Spec §18.8), 페이지 안 tap 좌표는 viewportRect 가 아니라
+        //   실측 페이지 사각형 좌변(contentAnchorRootX)을 기준으로 앵커한다.
+        val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
+            PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
 
         // 준비 gesture — pointerInput coroutine 가동([DocumentGrowthPanGuardTest] 클래스 KDoc
         //   "첫 pan 이 필수인 이유" 동형 사유). 아래로(양의 dy) 소폭 이동 — minOffsetY=0 클램프에

@@ -74,23 +74,21 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * | Touch + Switch OFF + InputMode.TextInput | fingerAsPenEnabled = false → EditorInputLayer(tap 경로) 위임 |
  *
  * [InputMode] 자체는 이 Switch 의 영향을 받지 않는다. [InsertTab] / 기타 영역의
- * [currentInputMode] 활용 path 도 영향이 없다 — `onInputModeChanged` callback 은 Section 0
- * Switch 가 호출하지 않으나, ToolbarPanel cascading 정합 및 향후 InputMode toggle UI 재신설
- * 가능성을 위해 시그니처를 보존한다.
+ * [currentInputMode] 활용 path 도 영향이 없다.
  *
- * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing) — Section 0
- *   Switch UI 에는 미반영 (Switch 는 [fingerAsPenEnabled] 와 결선). [InsertTab] 등 타 영역에서의
- *   활용을 위해 시그니처 보존.
+ * @param currentInputMode 현재 입력 모드 (TextInput/ShapeDrawing) — Section 0 Switch UI 에는
+ *   미반영 (Switch 는 [fingerAsPenEnabled] 와 결선). [InsertTab] 등 타 영역에서의 활용을 위해
+ *   시그니처 보존.
  * @param currentPenConfig 현재 펜 설정 (PenType, 색상, 두께 표시용)
  * @param fingerAsPenEnabled Section 0 Switch 의 toggle state 표시용 —
  *   `true` 시 Switch checked. [com.starpiece.docunote.presentation.compose.editor.EditorScreen]
  *   의 rememberSaveable state 가 SSoT.
- * @param onInputModeChanged 입력 모드 변경 콜백 — Section 0 Switch 는 호출하지 않음 (Switch 는
- *   [onFingerAsPenEnabledChanged] 와 결선). ToolbarPanel cascading 정합을 위해 시그니처 보존.
  * @param onPenConfigChanged 펜 설정 변경 콜백
  * @param onFingerAsPenEnabledChanged Section 0 Switch 의 toggle 시 호출. 호출자
  *   ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]) 가 rememberSaveable
  *   state 갱신을 책임진다.
+ * @param onFocusClaimChanged 색상 팔레트 인라인 HEX 필드의 편집형 양보(claim) 신호 — 필수
+ *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,15 +97,11 @@ fun DrawTab(
     currentInputMode: InputMode,
     currentPenConfig: PenConfig,
     fingerAsPenEnabled: Boolean,
-    onInputModeChanged: (InputMode) -> Unit,
     onPenConfigChanged: (PenConfig) -> Unit,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit,
+    onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // onInputModeChanged 시그니처 보존: Section 0 Switch 는 이 콜백을 호출하지 않으나
-    // ToolbarPanel cascading 정합을 위해 보존 — UnusedParameter warning 회피.
-    @Suppress("UNUSED_EXPRESSION")
-    onInputModeChanged
     // currentInputMode 시그니처 보존: Section 0 Switch UI 의 value binding 이
     // fingerAsPenEnabled 와 결선되어 이 인자는 이 Composable 안에서 직접 사용되지 않는다.
     // ToolbarPanel cascading 정합 + InsertTab / 기타 영역의 활용 path 정합을 위해 보존.
@@ -249,6 +243,7 @@ fun DrawTab(
                 },
                 surfaceTag = "penColor",
                 customAlpha = customAlpha,
+                onFocusClaimChanged = onFocusClaimChanged,
             )
         }
 
@@ -398,7 +393,7 @@ private fun PenTypeSegmentedLabelHeightKeepAlive() {
 // ===== Previews =====
 
 /**
- * Preview 1: PEN 모드 (검정, 2pt) - HandwritingInput 모드
+ * Preview 1: PEN 모드 (검정, 2pt)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -406,12 +401,12 @@ private fun PenTypeSegmentedLabelHeightKeepAlive() {
 fun DrawTabPenPreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.default(),  // PEN 타입
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -428,15 +423,15 @@ fun DrawTabPressurePenPreview() {
             currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.pressurePen(color = PenColors.RED).withWidth(5f),
             fingerAsPenEnabled = false,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
 
 /**
- * Preview 3: HIGHLIGHTER 모드 (노랑, 10pt) - HandwritingInput 모드
+ * Preview 3: HIGHLIGHTER 모드 (노랑, 10pt)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -444,18 +439,18 @@ fun DrawTabPressurePenPreview() {
 fun DrawTabHighlighterPreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.YELLOW),
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
 
 /**
- * Preview 4: HIGHLIGHTER 모드 (초록, 12pt) - Dark Theme - HandwritingInput 모드
+ * Preview 4: HIGHLIGHTER 모드 (초록, 12pt) - Dark Theme
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -463,18 +458,18 @@ fun DrawTabHighlighterPreview() {
 fun DrawTabDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(12f),
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
 
 /**
- * Preview 5: PEN 모드 (파랑, 3pt) - HandwritingInput 모드
+ * Preview 5: PEN 모드 (파랑, 3pt)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -482,18 +477,18 @@ fun DrawTabDarkPreview() {
 fun DrawTabBluePreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(3f),
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
 
 /**
- * Preview 6: ERASER 모드 - HandwritingInput 모드
+ * Preview 6: ERASER 모드
  *
  * 지우개 선택 시 색상 팔레트와 두께 조절이 숨겨집니다.
  */
@@ -503,12 +498,12 @@ fun DrawTabBluePreview() {
 fun DrawTabEraserPreview() {
     DocunoteTheme {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.eraser(),
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }
@@ -522,12 +517,12 @@ fun DrawTabEraserPreview() {
 fun DrawTabEraserDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         DrawTab(
-            currentInputMode = InputMode.HandwritingInput,
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.eraser(),
             fingerAsPenEnabled = true,
-            onInputModeChanged = {},
             onPenConfigChanged = {},
-            onFingerAsPenEnabledChanged = {}
+            onFingerAsPenEnabledChanged = {},
+            onFocusClaimChanged = {}
         )
     }
 }

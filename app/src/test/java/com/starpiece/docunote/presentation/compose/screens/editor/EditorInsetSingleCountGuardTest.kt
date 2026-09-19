@@ -9,7 +9,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
@@ -227,17 +226,8 @@ class EditorInsetSingleCountGuardTest : BaseTest() {
      * [imeBottomPx] 가 0 이면(기본값) ime 를 아예 심지 않는다 — 기존 systemBars 4변 leg 는 이
      * 기본값 경로로 무변경 호출을 유지한다. 0 이 아니면 ime bottom 인셋을 표출 상태로 심는다.
      */
-    private fun buildInjectedInsets(imeBottomPx: Int = 0): WindowInsetsCompat {
-        val builder = WindowInsetsCompat.Builder()
-            .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 40, 0, 0))
-            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(10, 0, 20, 30))
-        if (imeBottomPx != 0) {
-            builder
-                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
-                .setVisible(WindowInsetsCompat.Type.ime(), true)
-        }
-        return builder.build()
-    }
+    private fun buildInjectedInsets(imeBottomPx: Int = 0): WindowInsetsCompat =
+        PageNavigationGuardHarness.imeInsets(bottomPx = imeBottomPx, systemBars = true)
 
     @Test
     fun `실 EditorScreenHost 조립에서 주입 systemBars 인셋이 4변 모두 단일 계상된다`() {

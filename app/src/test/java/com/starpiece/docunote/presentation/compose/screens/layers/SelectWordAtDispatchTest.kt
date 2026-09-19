@@ -5,11 +5,10 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.DocumentId
-import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import io.mockk.every
@@ -24,15 +23,19 @@ import org.junit.Test
  * `onTapDispatched` 미호출 단언은 이 함수가 그 파라미터 자체를 갖지 않으므로 여기 두지 않는다
  * (그 단언이 항상 참이 되는 vacuous 오라클을 피한다) — P10 검증은
  * [TextLongPressExecuteGuardTest](실 [EditorInputLayer] 호스팅)가 봉인한다.
+ *
+ * fixture 는 [PageNavigationGuardHarness.buildStaticDocument] 1페이지(400×900px, dpi 160 —
+ * widthEmu = 2_286_000)를 그대로 쓴다([TapOutsidePageCollapseGuardTest] 동형) — 페이지 사각형
+ * 밖 long-press 무시(editor Spec §18.8) 판정이 `Document.findPage` 로 실 페이지 폭을 조회한다.
  */
 class SelectWordAtDispatchTest : BaseTest() {
 
     private val dpi = 160f
-    private val document = Document(id = DocumentId.generate(), pages = emptyList(), metadata = null)
+    private val document: Document = PageNavigationGuardHarness.buildStaticDocument(1)
+    private val pageId = document.pages.first().id
 
     @Test
     fun `hit resolved dispatches SelectWordAt with literal pageId and point then calls onDispatched`() {
-        val expectedPageId = PageId.generate()
         val expectedPoint = PointEMU(123_000L, 456_000L)
         val resolver = mockk<InputCoordinateResolver>()
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
@@ -46,7 +49,19 @@ class SelectWordAtDispatchTest : BaseTest() {
                 transformOriginScreenXProvider = any(),
                 transformOriginScreenYProvider = any()
             )
-        } returns PageLocalHit(expectedPageId, expectedPoint)
+        } returns PageLocalHit(pageId, expectedPoint)
+        every {
+            resolver.contentPixelToOwnerPageLocalEMU(
+                document = document,
+                contentX = 40f,
+                contentY = 50f,
+                ownerPageId = pageId,
+                dpi = dpi,
+                transformStateProvider = any(),
+                transformOriginScreenXProvider = any(),
+                transformOriginScreenYProvider = any()
+            )
+        } returns PointEMU(123_000L, 456_000L)
 
         var onDispatchedCalls = 0
 
@@ -66,7 +81,7 @@ class SelectWordAtDispatchTest : BaseTest() {
 
         verify(exactly = 1) {
             editorViewModel.dispatch(
-                EditorCommand.SelectWordAt(pageId = expectedPageId, pointPageLocal = expectedPoint)
+                EditorCommand.SelectWordAt(pageId = pageId, pointPageLocal = expectedPoint)
             )
         }
         assertThat(onDispatchedCalls).isEqualTo(1)
@@ -100,6 +115,54 @@ class SelectWordAtDispatchTest : BaseTest() {
             dpi = dpi,
             contentX = 999f,
             contentY = 999f,
+            pointerType = PointerType.Touch,
+            onDispatched = { onDispatchedCalls++ }
+        )
+
+        verify(exactly = 0) { editorViewModel.dispatch(any()) }
+        assertThat(onDispatchedCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun `hit resolved but owner-local X outside page rect dispatches nothing and does not call onDispatched`() {
+        val resolver = mockk<InputCoordinateResolver>()
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every {
+            resolver.contentPixelToPageLocalEMU(
+                document = document,
+                contentX = -10f,
+                contentY = 100f,
+                dpi = dpi,
+                transformStateProvider = any(),
+                transformOriginScreenXProvider = any(),
+                transformOriginScreenYProvider = any()
+            )
+        } returns PageLocalHit(pageId, PointEMU(0L, 500_000L))
+        every {
+            resolver.contentPixelToOwnerPageLocalEMU(
+                document = document,
+                contentX = -10f,
+                contentY = 100f,
+                ownerPageId = pageId,
+                dpi = dpi,
+                transformStateProvider = any(),
+                transformOriginScreenXProvider = any(),
+                transformOriginScreenYProvider = any()
+            )
+        } returns PointEMU(-57_150L, 500_000L)
+
+        var onDispatchedCalls = 0
+
+        dispatchSelectWordAtContentPixel(
+            documentProvider = { document },
+            editorViewModel = editorViewModel,
+            inputCoordinateResolver = resolver,
+            transformStateProvider = { TransformState.IDENTITY },
+            transformOriginScreenXProvider = { 0f },
+            transformOriginScreenYProvider = { 0f },
+            dpi = dpi,
+            contentX = -10f,
+            contentY = 100f,
             pointerType = PointerType.Touch,
             onDispatched = { onDispatchedCalls++ }
         )

@@ -55,6 +55,7 @@ class HomeTabScrollStructureTest : BaseTest() {
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
                     onColorSelected = {},
+                    onFocusClaimChanged = {},
                     modifier = modifier
                 )
             }

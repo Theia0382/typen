@@ -5,9 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,16 +21,15 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
@@ -45,6 +47,9 @@ import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -103,8 +108,10 @@ import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChang
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
 import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
+import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -115,16 +122,15 @@ private val InputModeSaver = Saver<InputMode, String>(
     save = { inputMode ->
         when (inputMode) {
             InputMode.TextInput -> "TextInput"
-            InputMode.HandwritingInput -> "HandwritingInput"
             InputMode.ShapeDrawing -> "ShapeDrawing"
         }
     },
     restore = { saved ->
         when (saved) {
             "TextInput" -> InputMode.TextInput
-            "HandwritingInput" -> InputMode.HandwritingInput
             "ShapeDrawing" -> InputMode.ShapeDrawing
-            // 인식 불가 문자열(구버전 Bundle 의 "ElementSelect" 포함)은 기본 모드로 폴백.
+            // 인식 불가 문자열(구버전 Bundle 의 "ElementSelect" 및 제거된 손글씨 전용 값
+            // 포함)은 기본 모드로 폴백.
             else -> InputMode.TextInput
         }
     }
@@ -313,11 +319,14 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * # IME 결선
  *
  * - **EditorInputLayer(tap 경로) onTapDispatched**:
- *   [EditorCanvas] 호출 site 의 `onTapDispatched` callback 본문에서 invisible BasicTextField 의
- *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 +
- *   `imeCoordinator` buffer reset 을 수행하여, tap → IME 활성화 path 의 단일 진입점이 된다
- *   (imeFocusRequester 는 이미 IME 기본 focus 소유자이므로 재요청은 idempotent 이며,
- *   tap → MoveCursor dispatch 는 변경되지 않는다).
+ *   [EditorCanvas] 호출 site 의 `onTapDispatched` callback 본문에서 세션 활성화(`activateImeSession`) +
+ *   `LocalSoftwareKeyboardController.show()` 호출 + `imeCoordinator` buffer reset 을 수행하여,
+ *   tap → IME 활성화 path 의 단일 진입점이 된다(tap → MoveCursor dispatch 는 변경되지 않는다).
+ *   invisible BasicTextField 의 focus 요청은 이 callback 에 없다 — 세션 활성 전이가 composition
+ *   에 반영된 뒤 별도 effect(`LaunchedEffect(imeSessionActive)`, editor Spec §18.3)가 수행하며,
+ *   이미 Active 인 tap 은 focus 를 다시 요청하지 않는다. `.show()` 자체는 세션 재활성화가
+ *   readOnly 해제만으로 프레임워크 표출을 여는 통상 경로에서는 no-op 이고, IME 인셋의 하강
+ *   시작 에지를 전달하지 않는 기기의 표출 폴백으로만 쓰인다.
  *
  * - **onPreviewKeyEvent 결선 (공통 조상 Box)**:
  *   외장 키보드 시점의 키 처리를 [handleEditorPreviewKey] 로 위임한다(부수효과가 콜백 인자로
@@ -347,6 +356,17 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * 편집형 claim 보유자(mm 필드 등)가 focus 를 쥔 동안은 재요청이 억제되어 그 필드가 focus 를
  * 유지하며, 조상 Box onPreviewKeyEvent 는 그 상태에서도 항상 focus 를 쥔 자손이 있어야
  * 발화하므로(focus-무관 도달) [handleEditorPreviewKey] 의 라우팅 전제는 그대로 유지된다.
+ *
+ * focus 는 위 결선으로 상시 유지되고, IME 세션(editor Spec §18.8)은 `imeSessionActive` state 가
+ * `readOnly` 로 그 위에서 켜고 끈다(ADR-0105) — focus 획득과 세션 활성은 별개 축이다. 진입
+ * 이중 결선(`LaunchedEffect(Unit)` 의 첫 focus 요청 + [ImeFocusReclaimEffect] 의 조건부 재획득)은
+ * 세션 축과 무관하게 그대로이며, 둘 다 readOnly 여부와 무관하게 그 필드에 focus 를 준다. 그 위에
+ * 세션 활성 전이 effect(`LaunchedEffect(imeSessionActive)`, editor Spec §18.3)가 세 번째 focus 요청
+ * 결선으로 얹힌다 — 비활성→활성 전이 시점에만 요청하며(정의역 분리), 정상 활성 상태의 focus 보유는
+ * 재획득 결선이 담보한다.
+ * 프레임워크 의존 — foundation 1.7.3 `CoreTextField` 의 writeable `snapshotFlow`(K3),
+ * `TextFieldKeyInput.process` 의 `editable` 게이트(K8), `KeyCommand.TAB` 의 `editsText`
+ * 분기(K9), compose-ui 1.7.3 `FocusOwnerImpl` — BOM 상향 시 재실측 의무가 있다.
  *
  * # callback dispatch + Snackbar + formattingState
  *
@@ -387,6 +407,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
  *   합류시키지 않는 경우(호스트 미결선·테스트) 기존 거동과 항등이도록 한다.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(
     editorViewModel: EditorViewModel,
@@ -412,7 +433,7 @@ fun EditorScreen(
     //   onFingerAsPenEnabledChanged callback → 본 state 갱신 → ToolbarPanel + EditorCanvas +
     //   EditorInputLayer(stroke 경로) 로 cascading.
     // InputMode 와 fingerAsPenEnabled 는 분리된 별도 state 다. InputMode 의 의미
-    //   (TextInput / HandwritingInput / ShapeDrawing) 는 InsertTab 등 타 영역에서 그대로 활용된다.
+    //   (TextInput / ShapeDrawing) 는 InsertTab 등 타 영역에서 그대로 활용된다.
     //
     // ## rememberSaveable 회복
     // process death / configuration change 시 fingerAsPenEnabled 도 InputMode 와 동일하게
@@ -1064,8 +1085,8 @@ fun EditorScreen(
     // 불가능한 stale 선택이 되고 핸들만 화면에 잔존한다.
     //
     // [inputMode] state 변화를 키로 단일 effect 에서 [ModeSelectionGuard] 정책을 적용해, 모드를
-    // 바꾸는 site (onInputModeChanged / onShapeTypeChanged 등)가 여럿이어도 동일 가드가 보장되도록
-    // 한다 (해제 호출 분산 방지, SSoT).
+    // 바꾸는 site (onShapeTypeChanged 진입/토글 해제, 자동 TextInput 복귀 등)가 여럿이어도 동일
+    // 가드가 보장되도록 한다 (해제 호출 분산 방지, SSoT).
     //
     // P17-② — element 와 달리 텍스트 selection 은 TextInput 이 아닌 모드에서도 성립할 수 있으므로
     // (P8), 전환 방향 불문 [EditorViewModel.collapseSelectionIfActive] 를 호출한다. TextInput 으로
@@ -1169,8 +1190,8 @@ fun EditorScreen(
     // - `imeFocusRequester` 는 invisible BasicTextField 전용 FocusRequester 로, 이 필드가 편집
     //   화면의 **IME 기본 focus 소유자**다. Row 는 focus 에 참여하지 않는다. 편집형 양보 claim
     //   보유자(mm 필드 등)가 focus 를 쥔 동안은 재요청이 억제되어 그 필드가 focus 를 유지한다.
-    // - EditorInputLayer(tap 경로) 의 onTapDispatched 가 imeFocusRequester + keyboardController 를
-    //   호출하여 IME 를 활성화시킨다 (필드가 이미 focus 를 쥐고 있으면 idempotent).
+    // - EditorInputLayer(tap 경로) 의 onTapDispatched 가 세션을 활성화한다(activateImeSession) —
+    //   IME 기본 focus 소유자의 focus 요청은 세션 활성 전이 effect(editor Spec §18.3)가 수행한다.
     //
     // ## focus 획득/재획득 결선
     // - `LaunchedEffect(Unit)` — first composition 시점 IME 필드가 focus 를 점유한다.
@@ -1189,6 +1210,11 @@ fun EditorScreen(
     //
     // ## Compose IME 활성화
     // BasicTextField 의 size 1.dp + alpha 0f 가 IME 활성화에 충분한 measurable bounds 를 제공한다.
+    //
+    // ## IME 세션 활성 축 (editor Spec §18.8)
+    // `imeSessionActive` state 가 BasicTextField 의 readOnly 를 켜고 끈다(ADR-0105) — focus 결선
+    //   (위 focus 획득/재획득 절)과는 독립된 축이다. `activateImeSession`/`deactivateImeSession`
+    //   헬퍼(아래 IME keyboard controller 절 뒤)가 유일한 write 경로다.
     // ================================================================================
 
     // IME composing buffer coordinator.
@@ -1221,14 +1247,22 @@ fun EditorScreen(
     // IME 필드 focus 상태 — 조건부 재획득 판정([shouldReclaimImeFocus])의 원천 입력.
     var imeHasFocus by remember { mutableStateOf(false) }
 
+    // IME 세션 활성 축(editor Spec §18.8) — focus 는 상시 유지하되, 이 state 가 invisible
+    //   BasicTextField 의 readOnly 를 켜고 꺼 텍스트 편집 의도를 표현한다(ADR-0105). plain
+    //   remember(rememberSaveable 비대상) — 화면 진입·재생성마다 비활성으로 시작한다.
+    var imeSessionActive by remember { mutableStateOf(false) }
+
     // first composition focus — IME 필드가 기본 focus 소유자가 된다.
     LaunchedEffect(Unit) {
         imeFocusRequester.requestFocus()
     }
 
-    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. 생산자는 LayoutTab 의 여백 4면과 용지
-    // 2필드 — 4홉 콜백(MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→
-    // ToolbarPanel→EditorScreen)으로 이 상태까지 상향된다(하단 ToolbarPanel 호출부 참조).
+    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. 생산자는 두 갈래다(editor Spec §18.8
+    // "편집형 claim 획득" 행): LayoutTab 의 여백 4면·용지 CUSTOM 2필드가 4홉 콜백
+    // (MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→ToolbarPanel→EditorScreen)
+    // 으로, 색상 HEX 필드가 HomeTab/DrawTab/InsertTab→ColorPaletteSelector→
+    // CustomColorPickerSection→HexColorField 경로로 같은 카운터에 합류한다(하단 ToolbarPanel
+    // 호출부 참조). 두 갈래 모두 Modifier.editableFocusClaim 단일 관용구를 쓴다.
     val editableFocusClaimState = rememberEditableFocusClaimState()
 
     // 자동 재획득(reclaim) path — 판정은 [ImeFocusReclaimEffect] 내부의 [shouldReclaimImeFocus]
@@ -1238,6 +1272,136 @@ fun EditorScreen(
         editableFocusClaims = editableFocusClaimState.claims,
         imeFocusRequester = imeFocusRequester,
     )
+
+    // IME 세션 전이 헬퍼(editor Spec §18.8) — 둘 다 멱등이라 가드 없이 호출해도 안전하며, 로그는
+    //   실제 전이 시에만 찍힌다. deactivate 는 composing 강제 commit(finalizeComposingIfActive) →
+    //   선택 접기(collapseSelectionIfActive, 비활성 ∧ claim 0 ⇒ collapsed 불변식) → state write
+    //   순서를 지킨다. 선택 접기는 claim 획득을 제외한다 — claim 중 선택은 서식 표면의 적용
+    //   대상으로 남고 claim 해제 관측이 접는다(editor Spec §18.9).
+    val activateImeSession: (ImeSessionTrigger) -> Unit = { trigger ->
+        if (!imeSessionActive) {
+            imeSessionActive = true
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorScreen", "imeSession transition=Inactive→Active trigger=$trigger")
+            }
+        }
+    }
+    val deactivateImeSession: (ImeSessionTrigger) -> Unit = { trigger ->
+        imeCoordinator.finalizeComposingIfActive()
+        if (trigger != ImeSessionTrigger.EDITABLE_FIELD_CLAIM) editorViewModel.collapseSelectionIfActive()
+        if (imeSessionActive) {
+            imeSessionActive = false
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorScreen", "imeSession transition=Active→Inactive trigger=$trigger")
+            }
+        }
+    }
+
+    // 세션 활성 전이 → IME 기본 focus 소유자 focus 요청(editor Spec §18.3) — 활성이 composition 에
+    //   반영된 뒤 실행되어야 문서 BasicTextField 의 focus 콜백이 writeable(readOnly=false) 람다를
+    //   본다. 편집형 필드가 focus 를 쥔 채 전이하면 그 필드의 입력 세션 종료와 문서 입력 세션
+    //   시작이 한 프레임 배치로 접혀 하강이 없다. 트리거(tap·long-press)를 가리지 않는다.
+    LaunchedEffect(imeSessionActive) {
+        if (imeSessionActive) {
+            imeFocusRequester.requestFocus()
+        }
+    }
+
+    // IME 세션 비텍스트 트리거 관측 블록(editor Spec §18.8 Active→Inactive 표) — 관측자 6종을
+    //   담는다: element release · 손글씨 release · 지우개 release · 소프트 키보드 하강 시작 에지 ·
+    //   편집형 claim 획득 · 앱 이탈(ON_PAUSE). 도형 도구는 onShapeTypeChanged 에서, 페이지 밖
+    //   tap 은 어댑터 콜백에서 즉시 처리하므로 여기 없다. element·손글씨·지우개는 release/cancel
+    //   시점 관측이 필요해, 나머지 3종은 인셋·카운터·lifecycle 이라는 외부 신호원을 구독해야 해서
+    //   effect 로 둔다. 헬퍼 선언 뒤에 둔다 — 지역 람다 deactivateImeSession 은 선언 이전에 참조할
+    //   수 없다. 읽는 state(selectedShapeId/selectedImageId/anyElementTransformActive/
+    //   handwritingViewModel/density/editableFocusClaimState/LocalLifecycleOwner)는 전부 이 지점
+    //   보다 앞서 선언돼 있거나 이 블록 안에서 조회한다.
+    //
+    //   element(release 시점) — ElementGrab/ElementTap 은 같은 동기 패스에서 first-select + 조작을
+    //   완주하므로, (selected, transforming) 이 (true, false) 로 안정되는 프레임이 곧 release
+    //   (또는 첫 선택으로 조작 없이 끝난 tap) 다. 재-grab/resize/rotate 도 isTransforming 왕복으로
+    //   release 에 재발화한다(멱등).
+    val elementSelected = selectedShapeId != null || selectedImageId != null
+    LaunchedEffect(elementSelected, anyElementTransformActive) {
+        if (elementSelected && !anyElementTransformActive) {
+            deactivateImeSession(ImeSessionTrigger.ELEMENT_RELEASE)
+        }
+    }
+
+    //   손글씨·지우개(커서 소멸 시점) — 두 흐름은 수명이 독립이라 effect 를 흐름별로 하나씩 둔다. 각
+    //   prev 는 non-null→null 전이만 잡는다(down/up 이 한 프레임에 처리되는 스트로크는 중간
+    //   프레임이 없어 이 전이가 소실될 수 있다 — 다음 스트로크에서 회복). 지우개는 eraserCursor
+    //   가 release/cancel 외에 owner band 이탈 프레임에도 null 이 되므로, 그 전이 시점은
+    //   엄밀히는 "커서 소멸" 이다(band 복귀 뒤 재소멸 시 재전이는 멱등).
+    val liveStroke by handwritingViewModel.liveStroke.collectAsState()
+    val eraserCursor by handwritingViewModel.eraserCursor.collectAsState()
+
+    val liveStrokeActive = liveStroke != null
+    val prevLiveStrokeActive = remember { mutableStateOf(false) }
+    LaunchedEffect(liveStrokeActive) {
+        if (prevLiveStrokeActive.value && !liveStrokeActive) {
+            deactivateImeSession(ImeSessionTrigger.STROKE_RELEASE)
+        }
+        prevLiveStrokeActive.value = liveStrokeActive
+    }
+
+    val eraserCursorActive = eraserCursor != null
+    val prevEraserCursorActive = remember { mutableStateOf(false) }
+    LaunchedEffect(eraserCursorActive) {
+        if (prevEraserCursorActive.value && !eraserCursorActive) {
+            deactivateImeSession(ImeSessionTrigger.ERASER_RELEASE)
+        }
+        prevEraserCursorActive.value = eraserCursorActive
+    }
+
+    //   소프트 키보드 하강 시작 에지(editor Spec §18.8) — 입력 의도가 없어졌다는 신호이므로
+    //   유예·pending·타이머 없이 즉시 세션을 비활성화한다. 채널은 `imeAnimationTarget`
+    //   (하강 **시작** 에지, `isImeVisible` 의 애니메이션 종료 대비 지연이 없다) 이며,
+    //   composition 에서는 ValueInsets 객체만 받고 값은 snapshotFlow 안에서 읽어 인셋
+    //   프레임마다 재구성을 일으키지 않는다. HW 키보드만 연결돼 소프트 키보드 전이가 없으면
+    //   에지 자체가 없어 트리거도 없다.
+    val imeAnimationTargetInsets = WindowInsets.imeAnimationTarget
+    LaunchedEffect(Unit) {
+        snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }
+            .distinctUntilChanged()
+            .collect { visible ->
+                if (!visible && imeSessionActive) {
+                    deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)
+                }
+            }
+    }
+
+    //   편집형 필드 claim 획득(editor Spec §18.8) — 여백·용지 mm 필드와 색상 HEX 필드의 진입
+    //   순간(claims 0→1)은 문서 caret 이 존재할 이유가 없으므로 세션을 즉시 비활성화한다. 1→2(필드 간 이동)·
+    //   2→1 재발화는 선게이트로 무발화(멱등). claims 는 [editableFocusClaimState](SSoT) —
+    //   여백 4면·용지 CUSTOM 2필드와 색상 HEX 필드가 이 카운터에 합류한다(editor Spec §18.8
+    //   "편집형 claim 획득" 행의 3종과 같은 열거). 이 비활성화는 선택을 접지 않는다
+    //   ([deactivateImeSession] 의 트리거 분기) — claim 해제(claims 1→0 ∧ 세션 비활성 — 레벨 형
+    //   술어는 claims == 0 ∧ !imeSessionActive) 순간 비로소 아래 else-if 가 그 선택을 접는다.
+    //   레벨 형(prev 미추적)을 쓰는 이유는 claim 분기와 문법을 맞추고 신규 state 를 두지 않기
+    //   위해서다 — 첫 composition(claims=0 · Inactive)에서 한 번 더 불려도 이미 collapsed 라
+    //   dispatch 는 없다.
+    LaunchedEffect(editableFocusClaimState.claims) {
+        if (editableFocusClaimState.claims > 0 && imeSessionActive) {
+            deactivateImeSession(ImeSessionTrigger.EDITABLE_FIELD_CLAIM)
+        } else if (editableFocusClaimState.claims == 0 && !imeSessionActive) {
+            editorViewModel.collapseSelectionIfActive()
+        }
+    }
+
+    //   앱 이탈(editor Spec §18.8) — SAF·홈·화면 off 등으로 ON_PAUSE 에 도달하면 세션을
+    //   즉시 비활성화한다. 복귀 시 복원은 하지 않는다. [TextSelectionPauseCollapseEffect] 동형
+    //   이되, 세션 state·헬퍼가 이 함수의 지역 스코프라 여기 인라인으로 둔다.
+    val imeSessionPauseLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(imeSessionPauseLifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE && imeSessionActive) {
+                deactivateImeSession(ImeSessionTrigger.APP_PAUSE)
+            }
+        }
+        imeSessionPauseLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { imeSessionPauseLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // IME keyboard controller.
     //   EditorInputLayer(tap 경로) onTapDispatched callback
@@ -1276,6 +1440,36 @@ fun EditorScreen(
                             "EditorScreen",
                             "selLifecycle key arrived key=${keyEvent.key} type=${keyEvent.type}"
                         )
+                    }
+                    // 비활성 세션 키 처분(editor Spec §18.8) — KeyDown · 편집형 필드 미focus ·
+                    //   세션 비활성일 때만 판정한다. resolveCtrlShortcut/resolveBareKeyRoute 를
+                    //   handleEditorPreviewKey 와 별도로 한 번 더 호출하는 순수 조립이며(결선
+                    //   비용), Swallow 만 여기서 소비하고 Delegate/Untouched 는 그대로
+                    //   handleEditorPreviewKey 로 흘러 오늘과 동일하게 처리된다.
+                    if (keyEvent.type == KeyEventType.KeyDown &&
+                        !imeSessionActive &&
+                        !isEditableFieldFocused(editableFocusClaimState.claims, imeHasFocus)
+                    ) {
+                        val disposition = resolveInactiveSessionKeyDisposition(
+                            ctrl = if (keyEvent.isCtrlPressed) {
+                                resolveCtrlShortcut(
+                                    key = keyEvent.key,
+                                    shiftPressed = keyEvent.isShiftPressed,
+                                    transformActive = anyElementTransformActive,
+                                    isRepeat = keyEvent.nativeKeyEvent.repeatCount > 0,
+                                    editableFieldFocused = false,
+                                )
+                            } else null,
+                            bare = if (!keyEvent.isCtrlPressed) {
+                                resolveBareKeyRoute(
+                                    key = keyEvent.key,
+                                    utf16CodePoint = keyEvent.utf16CodePoint,
+                                    editableFieldFocused = false,
+                                    shiftPressed = keyEvent.isShiftPressed,
+                                )
+                            } else null,
+                        )
+                        if (disposition == InactiveSessionKeyDisposition.Swallow) return@onPreviewKeyEvent true
                     }
                     // 키 처리 인터셉터 — 공통 조상 Box.onPreviewKeyEvent. 본문은 production 소유
                     //   순수 함수 [handleEditorPreviewKey] (D2 pass-through 판정 SSoT)로 위임된다
@@ -1343,6 +1537,7 @@ fun EditorScreen(
                 EditorCanvas(
                     document = document,
                     inputMode = inputMode,
+                    imeSessionActive = imeSessionActive,
                     renderingPipeline = editorDependencies.renderingPipeline,
                     viewportCalculator = editorDependencies.viewportCalculator,
                     inputCoordinateResolver = editorDependencies.inputCoordinateResolver,
@@ -1360,42 +1555,44 @@ fun EditorScreen(
                     //   (EditorDependencies 의 동일 인스턴스 활용).
                     layoutEngine = editorDependencies.layoutEngine,
                     // ====================================================================
-                    // onTapDispatched callback 결선.
+                    // onTapDispatched callback 결선 — focus 요청은 세션 활성 전이 effect 로
+                    // 항상 지연된다.
                     //
                     // ## callback 본문
-                    // 1. **imeFocusRequester.requestFocus()** —
-                    //    invisible BasicTextField 에 focus 를 부여하여 Compose IME activation
-                    //    chain 에 진입한다 (BasicTextField 가 focus 시 InputConnection 생성).
-                    // 2. **keyboardController?.show()** — soft keyboard 를
-                    //    명시 호출한다 (focus 만으로는 일부 단말 / IME 에서 미표시되는 회귀
-                    //    회피). nullable safe-call (CompositionLocal 미제공 환경 안전성).
+                    // 1. **activateImeSession(ImeSessionTrigger.TAP)** — 세션을 Active 로
+                    //    전이한다. IME 기본 focus 소유자의 focus 요청은 이 callback 에 없다 —
+                    //    활성이 composition 에 반영된 뒤 별도 effect(`LaunchedEffect(imeSessionActive)`,
+                    //    editor Spec §18.3)가 수행하며, 이미 Active 인 tap 은 무발화(멱등)다.
+                    // 2. **keyboardController?.show()** — 세션 재활성화 뒤 readOnly 해제만으로
+                    //    프레임워크가 표출을 여는 통상 경로에서는 no-op 이다. IME 인셋의 하강
+                    //    시작 에지가 전달되지 않는 기기(세션은 Active 인 채 키보드만 사라져
+                    //    재탭이 readOnly 를 바꾸지 못하는 경우)의 표출 폴백으로 존치한다.
+                    //    nullable safe-call (CompositionLocal 미제공 환경 안전성).
                     // 3. **imeCoordinator.resetBuffer()** —
                     //    buffer reset. tap → MoveCursor dispatch 시점에 reset 한다. 다음
                     //    onValueChange 가 oldText="" / newText="입력문자" 등으로 진입하여
                     //    ImeTextDiff suffix-stripping 의 정확한 diff 산출을 보장한다
                     //    (tap 전 buffer 잔존 영향 0).
                     //
-                    // ## BasicTextField focus
-                    // invisible BasicTextField/imeFocusRequester 는 IME 기본 focus 소유자이므로,
-                    // 본 callback 안 imeFocusRequester.requestFocus() 는 idempotent 재요청 + IME show
-                    // 진입점이다 (tap → focus 확정 → IME show). 키 처리 onPreviewKeyEvent 는 공통 조상
-                    // Box 에 배선되어 BasicTextField 가 focus 를 쥔 상태에서도 조상-우선 preview 로 항상
-                    // 먼저 발화한다 (focus-무관 도달).
+                    // ## 키 처리
+                    // 키 처리 onPreviewKeyEvent 는 공통 조상 Box 에 배선되어 invisible
+                    // BasicTextField 가 focus 를 쥔 상태에서도 조상-우선 preview 로 항상 먼저
+                    // 발화한다(focus-무관 도달).
                     //
                     // ## buffer reset 의 buffer 영향
                     // reset 시점은 tap → MoveCursor dispatch 즉시이며,
                     // 다음 onValueChange 가 oldText="" 로 시작하여 suffix-stripping 정확성을 보장한다.
                     // ====================================================================
+                    onTapOutsidePage = { deactivateImeSession(ImeSessionTrigger.TAP_OUTSIDE_PAGE) },
                     onTapDispatched = {
-                        imeFocusRequester.requestFocus()
+                        activateImeSession(ImeSessionTrigger.TAP)
                         keyboardController?.show()
                         imeCoordinator.resetBuffer()
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "onTapDispatched: " +
-                                    "imeFocusRequester.requestFocus + keyboardController.show + " +
-                                    "buffer reset"
+                                "onTapDispatched: keyboardController.show + buffer reset; " +
+                                    "focus request deferred to session effect"
                             )
                         }
                     },
@@ -1461,7 +1658,10 @@ fun EditorScreen(
                     // IME 동기 훅 2개 — TextLongPress → SelectWordAt dispatch 직전/직후
                     //   (방향키 경로 onFinalizeComposing/onResetBuffer 와 동형, P21).
                     onTextSelectionDispatching = { imeCoordinator.finalizeComposingIfActive() },
-                    onTextSelectionDispatched = { imeCoordinator.resetBuffer() },
+                    onTextSelectionDispatched = {
+                        imeCoordinator.resetBuffer()
+                        activateImeSession(ImeSessionTrigger.LONG_PRESS)
+                    },
                     // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) 결선 — 위 pageJumpRequest/currentPageId
                     //   state 를 하향/상향 각각 배선한다. 인덱스 산출은 여기서 하지 않는다(사상은
                     //   currentPageIndex 단일 위치, PageThumbnailPanel 호출부).
@@ -1522,11 +1722,6 @@ fun EditorScreen(
                         editorViewModel.dispatch(
                             EditorCommand.ApplyTextFormat(TextFormatPatch(color = argbColor))
                         )
-                    },
-
-                    // 입력 모드
-                    onInputModeChanged = { mode ->
-                        inputMode = mode
                     },
 
                     // onPenConfigChanged state 결선.
@@ -1636,6 +1831,7 @@ fun EditorScreen(
                         } else {
                             shapeViewModel.setShapeType(shapeType)
                             inputMode = InputMode.ShapeDrawing
+                            deactivateImeSession(ImeSessionTrigger.SHAPE_TOOL)
                             if (BuildConfig.DEBUG) {
                                 Log.d(
                                     "EditorScreen",
@@ -1823,9 +2019,17 @@ fun EditorScreen(
             // `LaunchedEffect(Unit)` 가 first composition 에 focus 를 점유하고, `.onFocusChanged` →
             // `imeHasFocus` state → [ImeFocusReclaimEffect] 가 편집형 양보(claim) 보유자가 없는 한
             // transient focus 상실 시 자동 재요청으로 회복한다 (조상 Box onPreviewKeyEvent 가
-            // 발화하려면 항상 focus 를 쥔 자손이 있어야 한다). tap 시 onTapDispatched 가
-            // imeFocusRequester.requestFocus()(idempotent) + keyboardController?.show() 로 soft
-            // keyboard 를 표출한다.
+            // 발화하려면 항상 focus 를 쥔 자손이 있어야 한다). 세션 활성 전이 effect
+            // (`LaunchedEffect(imeSessionActive)`, editor Spec §18.3)가 활성이 composition 에
+            // 반영된 뒤 이 필드의 focus 를 요청한다(tap·long-press 공통, 이미 Active 인 전이는
+            // 무발화). tap 시 onTapDispatched 는 keyboardController?.show() 로 soft keyboard 를
+            // 표출한다 — 세션 재활성화 자체는 readOnly 해제만으로 프레임워크가 열고, show() 는
+            // IME 인셋 하강 에지를 관측하지 못하는 기기의 표출 폴백이다.
+            //
+            // ## IME 세션
+            // readOnly = !imeSessionActive(editor Spec §18.8) — 세션 비활성 중에는 focus 를 쥔 채로도 편집
+            // 불가(foundation 1.7.3 editable 게이트, K8/K9)가 되어 소프트 키보드 자동 표출을
+            // 막는다. 4 인자 미지정 계약·EditorInfo 계약은 세션 활성 중에는 불변이다.
             // ============================================================================
             BasicTextField(
                 value = imeCoordinator.bufferValue,
@@ -1839,6 +2043,7 @@ fun EditorScreen(
                     }
                     imeCoordinator.onImeValueChange(newValue)
                 },
+                readOnly = !imeSessionActive,
                 modifier = Modifier
                     .size(1.dp)
                     .alpha(0f)
@@ -1852,13 +2057,6 @@ fun EditorScreen(
             )
         }
     }
-
-    // 미사용 변수 보존 — keyboardController 는
-    //   EditorInputLayer(tap 경로) onTapDispatched callback 결선 시점에
-    //   keyboardController?.show() 를 호출하여 cascading 한다. 여기서는 LocalSoftwareKeyboardController
-    //   의 CompositionLocal 추출 + 변수 보존만 수행한다.
-    @Suppress("UNUSED_EXPRESSION")
-    keyboardController
 }
 
 // ====================================================================================
@@ -2007,27 +2205,12 @@ private fun SimpleTextFormat.toTextFormatPatch(): TextFormatPatch = TextFormatPa
 // ====================================================================================
 
 /**
- * 편집형 양보(claim) 카운터 증감 — 순서 무관 net 보존.
- *
- * 같은 focus 트랜잭션 안에서 필드 A 의 해제와 필드 B 의 획득이 순서 미보장으로 발화해도
- * (예: A→false, B→true 또는 그 역순) 최종 settled 값이 보존된다 — composition 은 과도 상태를
- * 읽지 않고 두 갱신이 모두 적용된 이후의 값만 관측하기 때문이다. 하한 0 은 이중 release 방어
- * (belt — 정상 경로는 호출부의 `claiming` 플래그 대조로 이미 방지된다).
- *
- * @param current 갱신 전 claim 카운터.
- * @param focused 이 전이가 획득(true)인지 해제(false)인지.
- * @return 갱신된 claim 카운터 (0 이상).
- */
-internal fun applyEditableFocusClaimDelta(current: Int, focused: Boolean): Int =
-    (current + if (focused) 1 else -1).coerceAtLeast(0)
-
-/**
  * IME 기본 focus 소유자(invisible BasicTextField)가 focus 를 재획득(reclaim)해야 하는가.
  *
  * 편집형 필드(양보 claim 보유자)가 focus 를 쥐고 있는 동안은 재요청을 억제한다 —
  * `editableFocusClaims == 0` 이 아니면 편집형 보유자가 있다는 뜻이므로 재요청하지 않는다.
- * 비편집 위젯(앵커·IconButton·Tab traversal 등)은 claim 을 걸지 않으므로, 그 경로는 오늘과
- * 동일하게 즉시 회수된다(순수 협착 — 편집형 외 전 경로 무변경).
+ * 앵커는 focus 를 얻지 않는다(editor Spec §18.9); IconButton·Tab traversal 등 그 밖의
+ * 비편집 위젯은 claim 을 걸지 않으므로 즉시 회수된다(순수 협착 — 편집형 외 전 경로 무변경).
  *
  * @param imeHasFocus IME 기본 focus 소유자의 현재 focus 보유 여부.
  * @param editableFocusClaims 편집형 필드의 양보 claim 카운터. 0 이 아니면 재요청을 억제한다.
@@ -2047,28 +2230,6 @@ internal fun shouldReclaimImeFocus(imeHasFocus: Boolean, editableFocusClaims: In
  */
 internal fun isEditableFieldFocused(editableFocusClaims: Int, imeHasFocus: Boolean): Boolean =
     editableFocusClaims > 0 && !imeHasFocus
-
-/**
- * 편집형 양보(claim) 카운터 보유 — production 소유 SSoT.
- *
- * write 는 [onClaimChanged] 단 1경로다. Boolean 이 아니라 카운터인 이유는
- * [applyEditableFocusClaimDelta] 의 문서를 참조 — 필드 간 focus 이동이 순서 미보장으로
- * 발화해도 settled 값이 보존되기 위함이다.
- */
-@Stable
-internal class EditableFocusClaimState {
-    var claims: Int by mutableIntStateOf(0)
-        private set
-
-    fun onClaimChanged(focused: Boolean) {
-        claims = applyEditableFocusClaimDelta(claims, focused)
-    }
-}
-
-/** [EditableFocusClaimState] 를 composition 에 hoist 한다. */
-@Composable
-internal fun rememberEditableFocusClaimState(): EditableFocusClaimState =
-    remember { EditableFocusClaimState() }
 
 /**
  * IME 기본 focus 소유자(invisible BasicTextField)의 조건부 재획득(reclaim) 결선.
@@ -2120,6 +2281,12 @@ internal fun ComposingFinalizeOnDisposeEffect(imeCoordinator: ImeInputCoordinato
 /**
  * 조상 Box.onPreviewKeyEvent 결선 본문 — 부수효과가 전부 콜백 인자로 노출되는 production 소유
  * 순수 함수.
+ *
+ * IME 세션이 비활성이고 [editableFieldFocused] 도 false 인 KeyDown 은 조상 Box 의 선행 블록
+ * ([resolveInactiveSessionKeyDisposition], editor Spec §18.8)이 이 함수보다 먼저 판정해
+ * 커서 의존 키(Handle/Clipboard/Cut/Copy/Paste/SelectAll)를 이 함수에 도달하기 전에 이미
+ * 소비(consume)한다 — 이 함수는 그 필터를 통과한 나머지(위임 5종 + 세션 활성 + 편집형 필드
+ * focus)만 받으므로 세션 상태 자체는 인자로 받지 않는다.
  *
  * [editableFieldFocused] 가 true 면(편집형 양보 claim 보유자가 IME 기본 focus 소유자 대신
  * focus 를 쥔 상태 — [isEditableFieldFocused]) **전 키를 pass-through**한다: [onCommand] /
@@ -2303,6 +2470,25 @@ internal enum class PageNavRequest { PREVIOUS_PAGE, NEXT_PAGE, FIRST_PAGE, LAST_
  * host 콜백(`onCutAction`/`onCopyAction`/`onPasteAction`)으로 위임한다.
  */
 internal enum class ClipboardAction { Cut, Copy, Paste }
+
+/**
+ * IME 세션 전이 로그 앵커(editor Spec §18.8) — `activateImeSession`/`deactivateImeSession` 이
+ * 실제 전이 시에만 찍는 DEBUG 로그의 trigger 라벨이다. 진입은 초기값이 이미 비활성이라 전이가
+ * 없으므로 `ENTRY` 값을 두지 않는다. `EDITABLE_FIELD_CLAIM` 은 선택을 접지 않는 유일한
+ * 트리거다 — 그 선택은 claim 해제 관측이 대신 접는다.
+ */
+private enum class ImeSessionTrigger {
+    TAP,
+    LONG_PRESS,
+    SHAPE_TOOL,
+    STROKE_RELEASE,
+    ERASER_RELEASE,
+    ELEMENT_RELEASE,
+    TAP_OUTSIDE_PAGE,
+    KEYBOARD_DISMISSED,
+    APP_PAUSE,
+    EDITABLE_FIELD_CLAIM,
+}
 
 /**
  * bare-key(Ctrl 미눌림) 라우팅 판정 결과.
@@ -2614,6 +2800,36 @@ internal fun resolveCtrlShortcut(
         // no-op swallow — 조상 Box 가 소비하여 focus 자손 BasicTextField 에 도달 0 → 진짜 no-op.
         else -> CtrlShortcutAction.Consume
     }
+}
+
+// ====================================================================================
+// helper — 비활성 IME 세션 키 처분 판정 (조상 Box.onPreviewKeyEvent 선행 블록 SSoT)
+// ====================================================================================
+
+/** 비활성 세션에서 도달한 KeyDown 의 처분 — 키 표를 갖지 않고 라우팅 결과만 분류한다(editor Spec §18.8). */
+internal enum class InactiveSessionKeyDisposition { Delegate, Swallow, Untouched }
+
+/**
+ * [ctrl] 은 Ctrl 눌림일 때 [resolveCtrlShortcut] 결과, [bare] 는 그 밖일 때 [resolveBareKeyRoute] 결과 —
+ * 호출부가 정확히 하나만 non-null 로 넘긴다. 둘 다 null 이면 [InactiveSessionKeyDisposition.Untouched].
+ */
+internal fun resolveInactiveSessionKeyDisposition(
+    ctrl: CtrlShortcutAction?,
+    bare: BareKeyRoute?,
+): InactiveSessionKeyDisposition = when {
+    ctrl != null -> when (ctrl) {
+        CtrlShortcutAction.Undo, CtrlShortcutAction.Redo,
+        CtrlShortcutAction.JumpFirstPage, CtrlShortcutAction.JumpLastPage -> InactiveSessionKeyDisposition.Delegate
+        CtrlShortcutAction.Cut, CtrlShortcutAction.Copy, CtrlShortcutAction.Paste,
+        CtrlShortcutAction.SelectAll -> InactiveSessionKeyDisposition.Swallow
+        CtrlShortcutAction.Consume, CtrlShortcutAction.PassThrough -> InactiveSessionKeyDisposition.Untouched
+    }
+    bare != null -> when (bare) {
+        is BareKeyRoute.PageNavigate -> InactiveSessionKeyDisposition.Delegate
+        is BareKeyRoute.Handle, is BareKeyRoute.Clipboard -> InactiveSessionKeyDisposition.Swallow
+        BareKeyRoute.PassThrough -> InactiveSessionKeyDisposition.Untouched
+    }
+    else -> InactiveSessionKeyDisposition.Untouched
 }
 
 //   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
