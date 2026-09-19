@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -74,10 +75,12 @@ import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
+import com.starpiece.docunote.presentation.compose.screens.model.TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
+import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuBottomClearanceEmu
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
@@ -1633,7 +1636,19 @@ fun EditorCanvas(
                 TextContextMenuRequest.Caret ->
                     caretPosition?.let { listOf(PageAnchoredRect(it.pageId, it.rect)) } ?: emptyList()
             }
-            val textMenuAnchors = textContextMenuAnchors(textMenuRects)
+            // 하단 anchor 핸들 여유 — Selection 갈래만. 핸들은 마지막 rect 하단에서 화면 dp 로
+            //   드리우므로(배율 무관, SelectionHandleLayer) 여유도 화면 dp 를 표시 시점 배율로 EMU 화해
+            //   더한다 — 뒤집힌(flip) 배치의 Popup 상단이 핸들 시각 하단 아래에 놓인다. Caret 갈래는
+            //   핸들이 없어 0. 상단 anchor 는 이 값과 무관하다(위쪽 배치 불변).
+            val textMenuBottomClearanceEmu = when (textMenuRequest) {
+                TextContextMenuRequest.Selection -> textContextMenuBottomClearanceEmu(
+                    clearanceScreenPx = with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() },
+                    scale = transformState.scale,
+                    dpi = dpi
+                )
+                TextContextMenuRequest.Caret -> 0L
+            }
+            val textMenuAnchors = textContextMenuAnchors(textMenuRects, textMenuBottomClearanceEmu)
             if (textMenuAnchors != null &&
                 anyTextMenuRectIntersectsViewport(textMenuRects, viewportSize) { pageId, point ->
                     inputCoordinateResolver.pageLocalEmuToScreenPx(

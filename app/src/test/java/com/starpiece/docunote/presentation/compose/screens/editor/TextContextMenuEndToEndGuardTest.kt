@@ -1405,14 +1405,15 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * tick write 는 [EditorCanvas] 의 recomposition 을 만들므로 autoAdvance 상태의 `waitForIdle`
      * 은 문서 끝 clamp 까지 tick 을 계속 굴릴 수 있다. 그래서 밴드 진입 **전에**
      * `mainClock.autoAdvance = false` 로 전환하고, `advanceTimeBy(80)` 으로 tick 을 정확히
-     * 10 회 굴린 뒤 `up()` 으로 드래그를 끝내고 나서야 autoAdvance 를 되돌려 프레임을 흘린다
+     * 5 회 굴린 뒤 `up()` 으로 드래그를 끝내고 나서야 autoAdvance 를 되돌려 프레임을 흘린다
      * (`up()` 은 이벤트 시각을 전진시키지 않아 추가 tick 이 없다 — compose-ui-test 1.7.3
      * `InputDispatcher.enqueueTouchUp` 은 `advanceEventTime` 을 거치지 않는다).
      *
      * # 리터럴 오라클(수기 — `TextSelectionEdgeScroll` 심볼로 산출하지 않는다)
      *
      * 밴드 48px, 바닥까지 10px: penetration = 38/48 = 0.7917, 속도 = 300 + 1200 × 0.7917 =
-     * 1250 px/s(density 1), tick 8ms 당 10px, 10 tick = **100px**. 세로 오라클(문단 단위)은
+     * 1250 px/s(density 1), tick 16ms 당 20px, 5 tick = **100px**(Δt 적분이라 tick 간격과 무관하게
+     * 80ms 의 누적 이동은 100px 이다). 세로 오라클(문단 단위)은
      * tick 뒤 focus 문단 index 가 밴드 진입 프레임의 focus 문단 index 보다 뒤임이다(같은
      * PermanentPage 의 뒤 단락 — 정지 손가락에서 선택이 자란다).
      *
@@ -1424,8 +1425,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * # pre-fix RED(두 축 모두 실측)
      *
      * - tick 래퍼 부재(`shouldTick` 을 항상 false 로 되돌린 프로브): `edgeScroll` 로그 0 → "tick 이
-     *   정확히 10 회" 단언 RED(`expected 10 but was 0`).
-     * - write 미도달(`applyViewportAction` 호출만 건너뛴 프로브): tick 은 10 회 돌지만 rootY 가
+     *   정확히 5 회" 단언 RED(`expected 5 but was 0`).
+     * - write 미도달(`applyViewportAction` 호출만 건너뛴 프로브): tick 은 5 회 돌지만 rootY 가
      *   64.0 그대로 → 리터럴 단언 RED(`expected -36.0 but was 64.0`). 복원 뒤 GREEN.
      */
     @Test
@@ -1504,18 +1505,18 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertWithMessage("전제 — 밴드 진입 프레임의 focus 는 포인터 행(시작 단락보다 뒤)에 있어야 한다(index=$indexAtEntry)")
             .that(indexAtEntry).isGreaterThan(startIndex)
 
-        // ── tick 10 회(8ms × 10) → release → 프레임을 흘려 write 를 관측한다.
+        // ── tick 5 회(16ms × 5) → release → 프레임을 흘려 write 를 관측한다.
         composeTestRule.mainClock.advanceTimeBy(80L)
         val tickLogs = inputLayerLogs().filter { it.startsWith("edgeScroll ") }
         mainRoot.performTouchInput { up() }
         composeTestRule.mainClock.autoAdvance = true
         composeTestRule.waitForIdle()
 
-        assertWithMessage("80ms 동안 tick 이 정확히 10 회 돌아야 한다(실측 로그=$tickLogs)")
-            .that(tickLogs).hasSize(10)
+        assertWithMessage("80ms 동안 tick 이 정확히 5 회 돌아야 한다(실측 로그=$tickLogs)")
+            .that(tickLogs).hasSize(5)
         val rootYAfter = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
         assertWithMessage(
-            "E2E-H4 — 10 회 tick 뒤 뷰포트가 100px(1250px/s × 8ms × 10) 아래로 pan 돼야 한다. rootY 전=" +
+            "E2E-H4 — 5 회 tick 뒤 뷰포트가 100px(1250px/s × 16ms × 5) 아래로 pan 돼야 한다. rootY 전=" +
                 "$rootYTopPinned, 후=$rootYAfter"
         ).that(rootYAfter.toDouble()).isWithin(1.0).of((rootYTopPinned - 100f).toDouble())
 

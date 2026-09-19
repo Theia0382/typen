@@ -96,8 +96,9 @@ import org.robolectric.annotation.Config
  * # 리터럴 산식(수기 — `TextSelectionEdgeScroll` 심볼로 산출하지 않는다)
  *
  * 밴드 폭 48px, 뷰포트 바닥까지 거리 10px 인 지점에서: penetration = (48−10)/48 = 0.791667,
- * 속도 = 300 + (1500−300)×0.791667 = 1250 px/s(density=1, mdpi), 8ms tick 당 스텝 =
- * 1250×8/1000 = 10px. 10 회 tick(80ms) 뒤 누적 이동 = **100px**.
+ * 속도 = 300 + (1500−300)×0.791667 = 1250 px/s(density=1, mdpi), 16ms tick 당 스텝 =
+ * 1250×16/1000 = 20px. 5 회 tick(80ms) 뒤 누적 이동 = **100px** — Δt 적분이라 tick 간격이 바뀌어도
+ * 같은 경과 시간(80ms)의 누적 이동은 100px 로 불변이다(tick 8ms 시절 10px × 10 회와 같은 값).
  *
  * @see EditorInputLayer
  * @see com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleDragAdapterTest
@@ -244,7 +245,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
      * 한 제스처 안에서 여러 번
      * 반복해도(정지 손가락 tick) 그 뒤에 오는 실 포인터 이벤트(move·up)가 정상 배달되는지.
      *
-     * 밴드 안(바닥에서 10px)에서 grab 한 뒤 `mainClock.autoAdvance = false` 로 tick 3 회(24ms)를
+     * 밴드 안(바닥에서 10px)에서 grab 한 뒤 `mainClock.autoAdvance = false` 로 24ms(tick 1 회 발화)를
      * 강제하고, 그 직후 실 `moveBy`(위로 5px, 여전히 밴드 안)와 `up()` 이 예외·행 없이 정상
      * 처리됨을 확인한다 — tick 뒤에도 `onSelectionDragActiveChanged(false)` 가 정확히 도달하면
      * (release 가 이 콜백을 낸다) 반복 tick 이 이후 이벤트 배달을 막지 않았다는 뜻이다.
@@ -266,9 +267,9 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         assertThat(probe.callCount).isEqualTo(0)
 
         composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.mainClock.advanceTimeBy(24L) // tick 3 회(8ms × 3).
+        composeTestRule.mainClock.advanceTimeBy(24L) // 24ms — 16ms tick 1 회 발화.
         composeTestRule.waitForIdle()
-        assertWithMessage("tick 3 회가 pan 을 만들지 못했다(callCount=${probe.callCount})")
+        assertWithMessage("24ms 안의 tick 이 pan 을 만들지 못했다(callCount=${probe.callCount})")
             .that(probe.callCount).isGreaterThan(0)
 
         // tick 뒤 실 move — 반복 tick 이 이후 이벤트 배달을 막지 않아야 한다.
@@ -285,7 +286,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
     }
 
     /**
-     * edge 자동 스크롤 tick — 문서 끝에서 먼 위치(밴드 밖 → 밴드 진입) 뒤 10 회 tick(80ms)이
+     * edge 자동 스크롤 tick — 문서 끝에서 먼 위치(밴드 밖 → 밴드 진입) 뒤 5 회 tick(80ms)이
      * 정확히 100px(수기 리터럴, 클래스 KDoc 산식) 을 pan 한다.
      *
      * pre-fix RED — `executeSelectionDragFrame` 이 armed 전이만 관측하고 스텝을 적용하지 않는
@@ -293,7 +294,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
      * `probe.callCount == 0`(스크롤 전혀 없음)으로 실패했다(실측: RED).
      */
     @Test
-    fun `밴드 진입 뒤 10회 tick 이 100px 를 pan 한다`() {
+    fun `밴드 진입 뒤 80ms 의 tick 이 100px 를 pan 한다`() {
         val editorViewModel = mockNonCollapsedEditorViewModel()
         val probe = TransformProbe()
         val dragActiveEvents = mutableListOf<Boolean>()
@@ -309,10 +310,10 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
             .that(probe.state.offsetY).isEqualTo(0f)
 
         composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.mainClock.advanceTimeBy(80L) // tick 10 회(8ms × 10).
+        composeTestRule.mainClock.advanceTimeBy(80L) // tick 5 회(16ms × 5).
         composeTestRule.waitForIdle()
 
-        assertWithMessage("10 회 tick 뒤 offsetY 가 100px(±0.5) 이어야 한다 — 실측=${probe.state.offsetY}")
+        assertWithMessage("80ms 의 tick 뒤 offsetY 가 100px(±0.5) 이어야 한다 — 실측=${probe.state.offsetY}")
             .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(100.0)
 
         composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
@@ -385,7 +386,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         composeTestRule.mainClock.autoAdvance = false
-        // 200 회 tick(1600ms) — 10px/tick 무제한 누적이면 2000px, maxOffsetY(1800) 를 넘겨 확실히 clamp.
+        // 100 회 tick(1600ms) — 20px/tick 무제한 누적이면 2000px, maxOffsetY(1800) 를 넘겨 확실히 clamp.
         composeTestRule.mainClock.advanceTimeBy(1_600L)
         composeTestRule.waitForIdle()
 
@@ -394,7 +395,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
             .that(probe.state.offsetY.toDouble()).isWithin(0.01).of(maxOffsetY.toDouble())
         val callsAtClamp = probe.callCount
 
-        // 추가 10 회 tick — 이미 clamp 된 뒤라 write 가 하나도 없어야 한다(`skipIfUnchanged`).
+        // 추가 80ms(tick 5 회) — 이미 clamp 된 뒤라 write 가 하나도 없어야 한다(`skipIfUnchanged`).
         composeTestRule.mainClock.advanceTimeBy(80L)
         composeTestRule.waitForIdle()
 
@@ -447,10 +448,10 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         assertThat(probe.state.offsetY).isEqualTo(0f)
 
         composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.mainClock.advanceTimeBy(80L) // 재진입 이후 tick 10 회.
+        composeTestRule.mainClock.advanceTimeBy(80L) // 재진입 이후 80ms(tick 5 회).
         composeTestRule.waitForIdle()
 
-        assertWithMessage("재진입 뒤 10 회 tick 이 100px(±0.5) 를 pan 해야 한다 — 실측=${probe.state.offsetY}")
+        assertWithMessage("재진입 뒤 80ms 의 tick 이 100px(±0.5) 를 pan 해야 한다 — 실측=${probe.state.offsetY}")
             .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(100.0)
 
         composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
@@ -571,7 +572,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.mainClock.advanceTimeBy(80L)
         composeTestRule.waitForIdle()
-        assertWithMessage("밴드 밖 경유 뒤 재진입 tick 10 회가 100px(±0.5) 을 pan 해야 한다 — 실측=${probe.state.offsetY}")
+        assertWithMessage("밴드 밖 경유 뒤 재진입 80ms 의 tick 이 100px(±0.5) 을 pan 해야 한다 — 실측=${probe.state.offsetY}")
             .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(100.0)
 
         composeTestRule.mainClock.autoAdvance = true
@@ -605,7 +606,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.mainClock.advanceTimeBy(160L) // tick 20 회 상당의 시간.
+        composeTestRule.mainClock.advanceTimeBy(160L) // tick 10 회 상당의 시간.
         composeTestRule.waitForIdle()
 
         assertWithMessage("밴드 안에만 머물렀는데 offsetY 가 움직였다(callCount=${probe.callCount})")

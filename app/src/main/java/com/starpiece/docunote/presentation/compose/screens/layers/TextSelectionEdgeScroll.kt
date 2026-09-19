@@ -21,8 +21,18 @@ internal object TextSelectionEdgeScroll {
     /** 뷰포트 경계에 닿았을 때(침투 1)의 최대 속도(dp/s). */
     const val MAX_SPEED_DP_PER_SEC: Float = 1500f
 
-    /** 정지 손가락에서도 스크롤을 이어가는 명목 tick 간격(ms). */
-    const val TICK_MS: Long = 8L
+    /**
+     * 정지 손가락에서도 스크롤을 이어가는 명목 tick 간격(ms) — 한 프레임(120 Hz 8.3 ms · 60 Hz
+     * 16.7 ms)보다 짧거나 같게 둔다.
+     *
+     * 16 ms 는 실기기 계측의 귀결이다 — 8 ms 에서는 tick 마다 viewport write + 선택 확장 dispatch 가
+     * 한 프레임 안에 두 번 들어와 메인 스레드가 포화하고(tick 코루틴의 재개가 프레임 작업 뒤로
+     * 밀려 실 tick 주기가 명목의 약 두 배로 늘어나며 jank 가 누적된다), 16 ms 는 프레임당 dispatch
+     * 를 하나로 묶어 그 포화를 푼다. 스텝은 Δt 적분이라 tick 간격이 바뀌어도 초당 이동량은 같다.
+     * 120 Hz 에서 격프레임 write 가 되는 대가는 수용한다 — 프레임 정렬 합치기가 필요해지면 이
+     * 상수가 아니라 tick 의 시각 소스를 바꾼다.
+     */
+    const val TICK_MS: Long = 16L
 
     /** 한 스텝이 적분할 수 있는 경과 시간의 상한(ms) — 지연된 tick·이벤트의 점프 스텝을 막는다. */
     const val MAX_STEP_DT_MS: Long = 32L
