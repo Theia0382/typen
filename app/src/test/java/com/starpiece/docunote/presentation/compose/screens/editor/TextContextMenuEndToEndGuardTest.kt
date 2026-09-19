@@ -24,6 +24,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
+import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -38,6 +39,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
@@ -47,6 +49,7 @@ import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
+import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -57,8 +60,10 @@ import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * F1 — 텍스트 context menu 의 실 [EditorScreenHost] 종단 가드.
@@ -131,6 +136,15 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * `40`(ms)을 그대로 쓴다(재유도 아님 — 그 함수 자체가 `return 40L` 상수).
      */
     private val doubleTapMinTimeMillis = 40L
+
+    /** [E2E-H4] — 선택 핸들 시각 크기 25dp(density 1)의 반지름. 원 중심 = anchor + (반지름, 반지름). */
+    private val HANDLE_RADIUS_PX = 12.5f
+
+    /** [E2E-H4] — 가장자리 자동 스크롤 밴드 폭 48dp(density 1). */
+    private val EDGE_BAND_PX = 48f
+
+    /** [E2E-H4] — 슬롭 초과를 보장하는 첫 이동량(하네스 touchSlop 보다 넉넉히 크다). */
+    private val SLOP_EXCEED_PX = 40f
 
     /**
      * G8-b′ — Popup 표출 중 `onRoot()` 가 다중 root 로 모호해지는 상황의 메인 콘텐츠 root
@@ -1362,6 +1376,170 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         assertWithMessage("교차 드래그가 끝난 뒤 텍스트 메뉴 신호가 null 로 영구화되지 않아야 한다(up 뒤 Selection)")
             .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
     }
+
+    /**
+     * E2E-H4 — 가장자리 자동 스크롤의 실 호스팅 종단(AC6). end 핸들을 잡아 뷰포트 하단 밴드
+     * 안에 정지시키면 tick 마다 뷰포트가 pan 되고 정지 손가락 아래로 선택이 계속 자란다
+     * (renderer Spec §22, ADR-0117). 어댑터 단위 결선(tick 래퍼·Δt 적분·armed-by-exit·문서 끝
+     * clamp)은 [TextSelectionEdgeScrollGuardTest] 가 mock VM 위에서 봉인했고, 이 leg 은 실
+     * [EditorScreen] 조립에서 그 결선이 실제 [EditorCanvas] 의 transform write 와 실 VM 의
+     * 문단 전이까지 도달함을 확인한다.
+     *
+     * # 조립 — [PageNavigationGuardHarness.buildOverflowingDocument]
+     *
+     * 60 단락 단일 PermanentPage(+ 오버플로 자식) 위에서 세 번째 단락 전체를 선택하고 실
+     * LayoutEngine 재질의로 end 핸들 원 중심(마지막 rect 우하단 + 12.5px)을 구한다 — 핸들은
+     * 뷰포트 상단 근처(밴드 밖)라 grab 프레임에서 곧바로 armed 된다. 첫 이동은 수평 40px
+     * (슬롭 초과·문단 끝 clamp 라 선택 불변)이고, 그 뒤 포인터를 뷰포트 바닥에서 10px 위로
+     * 옮겨 밴드에 진입시킨다(진입 프레임은 스텝 0·타이머 기동).
+     *
+     * # 가상 시계 규약(클래스 KDoc 의 환경 함정 ②)
+     *
+     * tick write 는 [EditorCanvas] 의 recomposition 을 만들므로 autoAdvance 상태의 `waitForIdle`
+     * 은 문서 끝 clamp 까지 tick 을 계속 굴릴 수 있다. 그래서 밴드 진입 **전에**
+     * `mainClock.autoAdvance = false` 로 전환하고, `advanceTimeBy(80)` 으로 tick 을 정확히
+     * 10 회 굴린 뒤 `up()` 으로 드래그를 끝내고 나서야 autoAdvance 를 되돌려 프레임을 흘린다
+     * (`up()` 은 이벤트 시각을 전진시키지 않아 추가 tick 이 없다 — compose-ui-test 1.7.3
+     * `InputDispatcher.enqueueTouchUp` 은 `advanceEventTime` 을 거치지 않는다).
+     *
+     * # 리터럴 오라클(수기 — `TextSelectionEdgeScroll` 심볼로 산출하지 않는다)
+     *
+     * 밴드 48px, 바닥까지 10px: penetration = 38/48 = 0.7917, 속도 = 300 + 1200 × 0.7917 =
+     * 1250 px/s(density 1), tick 8ms 당 10px, 10 tick = **100px**. 세로 오라클(문단 단위)은
+     * tick 뒤 focus 문단 index 가 밴드 진입 프레임의 focus 문단 index 보다 뒤임이다(같은
+     * PermanentPage 의 뒤 단락 — 정지 손가락에서 선택이 자란다).
+     *
+     * # 인접 안전 대조(같은 테스트 안)
+     *
+     * 밴드 밖 정지 상태에서 같은 `advanceTimeBy(80)` 을 먼저 굴려 `edgeScroll` 스텝 0 ·
+     * rootY 불변을 확인한다 — tick 은 밴드 안에서만 돈다.
+     *
+     * # pre-fix RED(두 축 모두 실측)
+     *
+     * - tick 래퍼 부재(`shouldTick` 을 항상 false 로 되돌린 프로브): `edgeScroll` 로그 0 → "tick 이
+     *   정확히 10 회" 단언 RED(`expected 10 but was 0`).
+     * - write 미도달(`applyViewportAction` 호출만 건너뛴 프로브): tick 은 10 회 돌지만 rootY 가
+     *   64.0 그대로 → 리터럴 단언 RED(`expected -36.0 but was 64.0`). 복원 뒤 GREEN.
+     */
+    @Test
+    fun `E2E-H4 end handle held in the bottom edge band auto-scrolls the viewport and keeps extending the selection`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildOverflowingDocument())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+
+        val loaded = editorViewModel.document.value
+        val page0 = loaded.pages[0] as PermanentPage
+        assertWithMessage(
+            "전제 — buildOverflowingDocument 가 오버플로 자식을 만들지 못했다(자식 수=${page0.ephemeralPageIds.size})"
+        ).that(page0.ephemeralPageIds).isNotEmpty()
+        val rootYTopPinned = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        assertWithMessage("전제 — 초기 배치가 top-pinned 이 아니다(rootY=$rootYTopPinned)")
+            .that(rootYTopPinned.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        val startIndex = 2
+        val paragraph = page0.flow.paragraphs[startIndex]
+        val length = paragraph.textLength()
+        val anchorCursor = Cursor(paragraph.id, 0)
+        val focusCursor = Cursor(paragraph.id, length)
+        editorViewModel.setDocument(loaded, focusCursor, Selection(anchor = anchorCursor, focus = focusCursor))
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 세 번째 단락 전체가 선택돼야 한다")
+            .that(editorViewModel.selection.value)
+            .isEqualTo(Selection(anchor = anchorCursor, focus = focusCursor))
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+
+        // end 핸들 원 중심 — 실 LayoutEngine 재질의(좌표 유도, 오라클 아님).
+        val fragments = scopedLayoutEngine().resolveSelectionBounds(loaded, paragraph.id, 0, paragraph.id, length)
+        assertWithMessage("전제 — 단락 전체 선택의 fragment 가 정확히 1개여야 한다(실측=$fragments)")
+            .that(fragments).hasSize(1)
+        assertWithMessage("전제 — 세 번째 단락은 PermanentPage 본체에 있어야 한다(pageTop 0)")
+            .that(fragments.single().pageId).isEqualTo(page0.id)
+        val lastRect = fragments.single().rects.last()
+        val pageLeftX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
+        val endHandleCenter = Offset(
+            x = pageLeftX + emuToPx(lastRect.right) + HANDLE_RADIUS_PX,
+            y = rootYTopPinned + emuToPx(lastRect.bottom) + HANDLE_RADIUS_PX
+        )
+        assertWithMessage("전제 — 핸들 원 중심이 상단 밴드 밖이어야 grab 프레임에서 armed 된다(center.y=${endHandleCenter.y})")
+            .that(endHandleCenter.y - viewportRect.top).isGreaterThan(EDGE_BAND_PX)
+
+        val mainRoot = composeTestRule.mainContentRootNode()
+        mainRoot.performTouchInput {
+            down(endHandleCenter)
+            moveBy(Offset(SLOP_EXCEED_PX, 0f)) // 슬롭 초과 → grab(밴드 밖 → armed), 문단 끝 clamp 라 선택 불변.
+        }
+        composeTestRule.waitForIdle()
+        assertWithMessage("전제 — end 핸들 grab 이 정확히 1회 성립해야 한다")
+            .that(inputLayerLogs().count { it.startsWith("selLifecycle trigger=handleDrag phase=grab") }).isEqualTo(1)
+        assertWithMessage("전제 — 문단 끝 clamp 라 첫 이동 뒤에도 선택이 불변이어야 한다")
+            .that(editorViewModel.selection.value).isEqualTo(Selection(anchor = anchorCursor, focus = focusCursor))
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
+
+        // ── 대조: 밴드 밖 정지 — 같은 80ms 를 굴려도 tick 이 없다.
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(80L)
+        assertWithMessage("대조 — 밴드 밖 정지에서는 edgeScroll 스텝이 없어야 한다")
+            .that(inputLayerLogs().count { it.startsWith("edgeScroll ") }).isEqualTo(0)
+
+        // ── 밴드 진입(바닥에서 10px) — 이 프레임은 스텝 0(타이머 기동).
+        val bandPointer = Offset(endHandleCenter.x + SLOP_EXCEED_PX, viewportRect.bottom - 10f)
+        mainRoot.performTouchInput { moveTo(bandPointer) }
+        assertWithMessage("전제 — 밴드 진입 프레임 자체는 스텝을 내지 않는다")
+            .that(inputLayerLogs().count { it.startsWith("edgeScroll ") }).isEqualTo(0)
+        val focusAtEntry = editorViewModel.selection.value.focus
+        val indexAtEntry = page0.flow.paragraphs.indexOfFirst { it.id == focusAtEntry.paragraphId }
+        assertWithMessage("전제 — 밴드 진입 프레임의 focus 는 포인터 행(시작 단락보다 뒤)에 있어야 한다(index=$indexAtEntry)")
+            .that(indexAtEntry).isGreaterThan(startIndex)
+
+        // ── tick 10 회(8ms × 10) → release → 프레임을 흘려 write 를 관측한다.
+        composeTestRule.mainClock.advanceTimeBy(80L)
+        val tickLogs = inputLayerLogs().filter { it.startsWith("edgeScroll ") }
+        mainRoot.performTouchInput { up() }
+        composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("80ms 동안 tick 이 정확히 10 회 돌아야 한다(실측 로그=$tickLogs)")
+            .that(tickLogs).hasSize(10)
+        val rootYAfter = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        assertWithMessage(
+            "E2E-H4 — 10 회 tick 뒤 뷰포트가 100px(1250px/s × 8ms × 10) 아래로 pan 돼야 한다. rootY 전=" +
+                "$rootYTopPinned, 후=$rootYAfter"
+        ).that(rootYAfter.toDouble()).isWithin(1.0).of((rootYTopPinned - 100f).toDouble())
+
+        val selection = editorViewModel.selection.value
+        val indexAfterTicks = page0.flow.paragraphs.indexOfFirst { it.id == selection.focus.paragraphId }
+        assertWithMessage("anchor 는 시작 단락 시작에 그대로 있어야 한다 — 실측 selection=$selection")
+            .that(selection.anchor).isEqualTo(anchorCursor)
+        assertWithMessage(
+            "정지 손가락에서 선택이 계속 자라야 한다 — tick 뒤 focus 문단 index($indexAfterTicks) 가 밴드 진입 프레임" +
+                "($indexAtEntry) 보다 뒤여야 한다"
+        ).that(indexAfterTicks).isGreaterThan(indexAtEntry)
+        assertWithMessage("교차·clamp 없이 비-collapsed 로 남아야 한다").that(selection.isCollapsed).isFalse()
+        assertWithMessage("드래그 사슬이 Success 로 종단해야 한다")
+            .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
+        assertWithMessage("release 뒤 에는 새 범위로 Selection 신호가 서야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+    }
+
+    /** [E2E-H4] — 하네스 Koin scope 의 실 [LayoutEngine](핸들 좌표 유도 전용, 오라클 산출에 쓰지 않는다). */
+    private fun scopedLayoutEngine(): LayoutEngine {
+        val scope = GlobalContext.get().getScopeOrNull("editor-${PageNavigationGuardHarness.ITEM_ID}")
+            ?: error("전제 — editor scope(editor-${PageNavigationGuardHarness.ITEM_ID}) 를 찾지 못했다")
+        return scope.get<EditorDependencies>().layoutEngine
+    }
+
+    /** [E2E-H4] — 하네스 dpi(160) 의 EMU→px 환산([PageNavigationGuardHarness.EMU_PER_PX]). */
+    private fun emuToPx(emu: Long): Float = emu / PageNavigationGuardHarness.EMU_PER_PX.toFloat()
+
+    /** [E2E-H4] — 어댑터의 `EditorInputLayer` 태그 로그 메시지(ShadowLog). */
+    private fun inputLayerLogs(): List<String> = ShadowLog.getLogsForTag("EditorInputLayer").map { it.msg }
 
     /**
      * E2E-T2 — 더블탭 escalation 의 실 호스팅 종단. 같은 지점을 `click` 으로 두 번 두드리되
