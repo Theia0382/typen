@@ -274,6 +274,10 @@ fun EditorInputLayer(
                 val selectionHandleHitRadiusPx = SelectionHandleMetrics.HIT_RADIUS_DP.dp.toPx()
                 // 더블탭 escalation 거리 판정 dp → px 1회 환산.
                 val doubleTapSlopPx = DOUBLE_TAP_SLOP_DP.dp.toPx()
+                // 가장자리 자동 스크롤 밴드 폭 dp → px 1회 환산 — dp 단위 SSoT 는 TextSelectionEdgeScroll.
+                val edgeBandPx = TextSelectionEdgeScroll.EDGE_BAND_DP.dp.toPx()
+                // 가장자리 자동 스크롤 속도(dp/s → px/s) 환산의 density — PointerInputScope 는 Density.
+                val edgeScrollDensity = density
                 // 더블탭·트리플탭 escalation 의 탭 사슬 — pointerInput 스코프 생존(gesture 간
                 //   공유), key 변경 시 이 코루틴 자체가 재시작되어 자동으로 리셋된다.
                 var tapChain: TapChain? = null
@@ -376,6 +380,8 @@ fun EditorInputLayer(
                             imeSessionActiveProvider = imeSessionActiveProvider,
                             viewportCalculator = viewportCalculator,
                             viewportSizeProvider = viewportSizeProvider,
+                            edgeBandPx = edgeBandPx,
+                            density = edgeScrollDensity,
                             session = ElementManipulationSession(),
                             textSession = textSession
                         )
@@ -451,6 +457,8 @@ fun EditorInputLayer(
                         imeSessionActiveProvider = imeSessionActiveProvider,
                         viewportCalculator = viewportCalculator,
                         viewportSizeProvider = viewportSizeProvider,
+                        edgeBandPx = edgeBandPx,
+                        density = edgeScrollDensity,
                         session = elementSession,
                         textSession = textSession
                     )
@@ -492,6 +500,8 @@ fun EditorInputLayer(
                                 imeSessionActiveProvider = imeSessionActiveProvider,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
+                                edgeBandPx = edgeBandPx,
+                                density = edgeScrollDensity,
                                 session = elementSession,
                                 textSession = textSession,
                                 phase = PumpPhase.FirstDeadlineBounded
@@ -525,6 +535,8 @@ fun EditorInputLayer(
                                 imeSessionActiveProvider = imeSessionActiveProvider,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
+                                edgeBandPx = edgeBandPx,
+                                density = edgeScrollDensity,
                                 session = elementSession,
                                 textSession = textSession
                             )
@@ -588,6 +600,8 @@ fun EditorInputLayer(
                                 imeSessionActiveProvider = imeSessionActiveProvider,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
+                                edgeBandPx = edgeBandPx,
+                                density = edgeScrollDensity,
                                 session = elementSession,
                                 textSession = textSession,
                                 phase = PumpPhase.SecondUnbounded
@@ -658,9 +672,11 @@ internal class ElementManipulationSession {
  * @property lastSelfSelection 직전 자기 dispatch 직후의 selection 값 — 외부 소거 관측의 값
  *   비교 기준.
  * @property edgeArmed 가장자리 자동 스크롤 armed-by-exit 상태 — grab 뒤 포인터가 밴드 밖에
- *   한 번이라도 있었는지(스텝 산출은 후속 단계가 소비하며, 현재는 armed 전이만 관측한다).
- * @property lastEdgeStepUptimeMs 마지막 가장자리 스텝을 적용한 시각(ms, 경과 시간 적분 기준)
- *   — 스텝 산출 자체는 후속 단계에서 결선된다.
+ *   한 번이라도 있었는지. `true` 인 동안만 [shouldTick] 이 tick 을 재주입하고
+ *   [executeSelectionDragFrame] 이 스텝을 적용한다 — 잡은 지점이 이미 밴드 안이면(예: 가장자리
+ *   여백에서 grab) 영영 서지 않아 정지한 손가락에서도 스크롤이 시작되지 않는다.
+ * @property lastEdgeStepUptimeMs 마지막 가장자리 스텝을 적용한 시각(ms, 경과 시간 적분 기준) —
+ *   밴드 진입 첫 프레임에 기동되고(스텝 0), 밴드를 벗어나면 `null` 로 되돌아간다.
  * @property aborted 외부 소거가 관측돼 다음 pumpLoop 반복이 `GestureEvent.Cancel` 을 주입해야
  *   함을 나타내는 플래그. 소비 즉시(pumpLoop 상단) false 로 되돌린다.
  * @property dragActive grab 이 실제로 성립해 arm 이 진행 중인지 — [SelectionHandleGrab] 이
@@ -1091,6 +1107,50 @@ private fun resolveSelfBody(
 }
 
 /**
+ * 이 프레임에서 가장자리 자동 스크롤 tick 을 실 포인터 이벤트와 race 시켜야 하는지 판정하는
+ * 순수 함수 — [state] 가 [GestureState.SelectionDragging] 이고, [TextSelectionGestureSession.edgeArmed]
+ * 가 서 있고([beginSelectionDrag] 이후 armed-by-exit 로 세워진다), 직전 포인터 위치가 현재도
+ * 가장자리 밴드 안([edgeVector] non-null)이며, 직전 처리 프레임의 [PointerInputChange] 가
+ * 존재할 때만 `true`다.
+ *
+ * armed 는 grab 뒤 포인터가 밴드 **밖**에 한 번이라도 있었을 때만 서므로(armed-by-exit), 잡은
+ * 지점이 이미 밴드 안이면(예: 가장자리 여백에서 grab) tick 이 영영 발화하지 않는다 — 손가락이
+ * 정지한 채여도 스크롤이 시작되지 않는다는 뜻이다.
+ */
+internal fun shouldTick(
+    state: GestureState,
+    textSession: TextSelectionGestureSession,
+    viewportSize: IntSize,
+    edgeBandPx: Float
+): Boolean {
+    if (state !is GestureState.SelectionDragging) return false
+    if (!textSession.edgeArmed) return false
+    if (textSession.lastChange == null) return false
+    val lastPointerPx = textSession.lastPointerPx ?: return false
+    return edgeVector(Offset(lastPointerPx.x, lastPointerPx.y), viewportSize, edgeBandPx) != null
+}
+
+/**
+ * 실 포인터 이벤트를 [GestureEvent] 로 분류하는 공용 산식 — 정상 펌프 프레임과 가장자리 tick
+ * race 중 실 이벤트가 도착한 프레임이 이 함수 하나를 공유한다(DRY, 두 경로가 같은 규칙으로
+ * 분류돼야 한다).
+ */
+internal fun classifyGestureEvent(awaited: PointerEvent): Pair<PointerInputChange, GestureEvent> {
+    val change = awaited.changes.first()
+    val pressedCount = awaited.changes.count { it.pressed }
+    val gestureEvent = when {
+        pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPointPx())
+        pressedCount >= 2 -> GestureEvent.MultiFingerMove(
+            centroid = awaited.calculateCentroid(useCurrent = true).toPointPx(),
+            zoomChange = awaited.calculateZoom(),
+            panChange = awaited.calculatePan().toPointPx()
+        )
+        else -> GestureEvent.PointerMove(change.position.toPointPx(), change.pressure)
+    }
+    return change to gestureEvent
+}
+
+/**
  * 단일 입력 펌프 — `awaitPointerEvent` → [GestureEvent] 생성 → [GestureEngine.process] →
  * [executeActions] → 상태 갱신. [GestureState.Idle] 도달 시 종료.
  *
@@ -1115,6 +1175,19 @@ private fun resolveSelfBody(
  * 시킨다. [PumpPhase.SecondUnbounded] 이면 [GestureState.Idle] 도달 시에만 반환한다(drag / pan / zoom
  * 전담). 종료조건 자체는 [shouldExitPump] 가 SSoT 로 판정한다.
  *
+ * # 가장자리 자동 스크롤 tick
+ *
+ * 루프 상단은 세 갈래다 — ⓐ [TextSelectionGestureSession.aborted] 관측(합성 [GestureEvent.Cancel]
+ * 주입) ⓑ [shouldTick] 성립 시 [TextSelectionEdgeScroll.TICK_MS] 로 실 이벤트를 race 시켜, 그
+ * 시간 안에 오면 ⓒ 와 동일 분류([classifyGestureEvent]), 오지 않으면(tick) 직전 포인터 위치로
+ * 합성한 [GestureEvent.PointerMove] 를 재주입한다(엔진이 [GestureAction.SelectionDragTo] 를
+ * 산출 — 어댑터는 이벤트만 주입하고 액션을 합성하지 않는다) ⓒ 그 외 정상 대기. 세 갈래 모두
+ * 같은 [executeActions] 호출 1곳으로 합류한다.
+ *
+ * @param edgeBandPx 가장자리 자동 스크롤 밴드 폭(화면 px) — [shouldTick] 과 [executeSelectionDragFrame]
+ *   가 공유하는 값(어댑터가 [TextSelectionEdgeScroll.EDGE_BAND_DP] 를 1회 dp→px 환산).
+ * @param density 가장자리 자동 스크롤 속도(dp/s → px/s) 환산에 [executeSelectionDragFrame] 이 사용하는
+ *   density.
  * @param phase [PumpPhase.FirstDeadlineBounded] 면 SingleTouch 이탈 즉시 반환(deadline 으로 감쌀 첫 펌프),
  *   [PumpPhase.SecondUnbounded] 면 [GestureState.Idle] 까지 진행(deadline 밖 둘째 펌프).
  * @return 종료 시점 상태. [phase] 가 [PumpPhase.FirstDeadlineBounded] 인 첫 펌프가 SingleTouch 에 머문 채
@@ -1141,6 +1214,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     imeSessionActiveProvider: () -> Boolean,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
+    edgeBandPx: Float,
+    density: Float,
     session: ElementManipulationSession,
     textSession: TextSelectionGestureSession,
     phase: PumpPhase = PumpPhase.SecondUnbounded
@@ -1153,6 +1228,14 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
         //   [textSession.lastChange] 는 그 마지막 프레임의 change 를 그대로 재사용한다(합성
         //   이벤트에는 새 포인터 change 가 없다) — null 이면(도달 불가, abort 이전에 반드시
         //   한 프레임 이상 처리됐어야 한다) 이 반복을 건너뛴다.
+        //
+        // ⓑ 가장자리 자동 스크롤 tick — [shouldTick] 이 성립하면(드래그 진행 중 ∧ armed ∧
+        //   직전 포인터가 밴드 안) 실 이벤트를 [TextSelectionEdgeScroll.TICK_MS] 로 race 시킨다.
+        //   그 시간 안에 실 이벤트가 오면 ⓒ 와 동일하게 분류하고, 오지 않으면(tick) 직전 포인터
+        //   위치로 합성한 [GestureEvent.PointerMove] 를 엔진에 재주입한다 — 엔진이 그 결과로
+        //   [GestureState.SelectionDragging] 을 유지하며 [GestureAction.SelectionDragTo] 를
+        //   산출하므로, 정지한 손가락에서도 매 tick 마다 같은 액션 실행 경로([executeActions] →
+        //   [executeSelectionDragFrame])가 돈다(어댑터가 액션을 직접 합성하지 않는다).
         val change: PointerInputChange
         val event: PointerEvent?
         val gestureEvent: GestureEvent
@@ -1166,20 +1249,28 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             event = null
             gestureEvent = GestureEvent.Cancel
             textSession.aborted = false
+        } else if (shouldTick(state, textSession, viewportSizeProvider(), edgeBandPx)) {
+            val tickPointerPx = requireNotNull(textSession.lastPointerPx)
+            val tickLastChange = requireNotNull(textSession.lastChange)
+            val awaited = withTimeoutOrNull(TextSelectionEdgeScroll.TICK_MS) {
+                awaitPointerEvent(PointerEventPass.Main)
+            }
+            if (awaited == null) {
+                change = tickLastChange
+                event = null
+                gestureEvent = GestureEvent.PointerMove(tickPointerPx, tickLastChange.pressure)
+            } else {
+                val classified = classifyGestureEvent(awaited)
+                change = classified.first
+                event = awaited
+                gestureEvent = classified.second
+            }
         } else {
             val awaited = awaitPointerEvent(PointerEventPass.Main)
-            change = awaited.changes.first()
+            val classified = classifyGestureEvent(awaited)
+            change = classified.first
             event = awaited
-            val pressedCount = awaited.changes.count { it.pressed }
-            gestureEvent = when {
-                pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPointPx())
-                pressedCount >= 2 -> GestureEvent.MultiFingerMove(
-                    centroid = awaited.calculateCentroid(useCurrent = true).toPointPx(),
-                    zoomChange = awaited.calculateZoom(),
-                    panChange = awaited.calculatePan().toPointPx()
-                )
-                else -> GestureEvent.PointerMove(change.position.toPointPx(), change.pressure)
-            }
+            gestureEvent = classified.second
         }
 
         val transition = engine.process(state, gestureEvent, ctx)
@@ -1203,6 +1294,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             imeSessionActiveProvider = imeSessionActiveProvider,
             viewportCalculator = viewportCalculator,
             viewportSizeProvider = viewportSizeProvider,
+            edgeBandPx = edgeBandPx,
+            density = density,
             session = session,
             textSession = textSession,
             event = event
@@ -2211,6 +2304,8 @@ private fun executeActions(
     imeSessionActiveProvider: () -> Boolean,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
+    edgeBandPx: Float,
+    density: Float,
     session: ElementManipulationSession,
     textSession: TextSelectionGestureSession,
     event: PointerEvent? = null
@@ -2440,9 +2535,18 @@ private fun executeActions(
             }
 
             is GestureAction.SelectionDragTo -> {
+                // nowMs — move 는 실 change 의 가상 시각, tick(합성 재주입, event==null)은 마지막
+                //   가장자리 스텝 시각 + 명목 TICK_MS(가상 이벤트에는 실 uptime 이 없다).
+                val nowMs = if (event == null) {
+                    (textSession.lastEdgeStepUptimeMs ?: change.uptimeMillis) +
+                        TextSelectionEdgeScroll.TICK_MS
+                } else {
+                    change.uptimeMillis
+                }
                 executeSelectionDragFrame(
                     pointerPx = action.pos,
                     change = change,
+                    nowMs = nowMs,
                     textSession = textSession,
                     editorViewModel = editorViewModel,
                     documentProvider = documentProvider,
@@ -2451,7 +2555,11 @@ private fun executeActions(
                     transformOriginScreenXProvider = transformOriginScreenXProvider,
                     transformOriginScreenYProvider = transformOriginScreenYProvider,
                     viewportSizeProvider = viewportSizeProvider,
-                    dpi = dpi
+                    dpi = dpi,
+                    edgeBandPx = edgeBandPx,
+                    density = density,
+                    onViewportTransform = onViewportTransform,
+                    viewportCalculator = viewportCalculator
                 )
                 change.consume()
             }
@@ -2571,21 +2679,45 @@ internal fun beginSelectionDrag(
 }
 
 /**
- * 선택 드래그 진행 프레임 — 외부 소거 관측 → grab 오프셋 보상 → [EditorCommand.ExtendSelection]
- * dispatch. 가장자리 자동 스크롤의 밴드 armed 상태 전이만 관측하고, 실제 tick 스텝·pan
- * write 는 결선하지 않는다(스텝 산출·Δt 적분은 이 함수를 그대로 확장하는 후속 단계 소관).
+ * 선택 드래그 진행 프레임 — 외부 소거 관측 → 가장자리 자동 스크롤 → grab 오프셋 보상 →
+ * [EditorCommand.ExtendSelection] dispatch.
  *
  * ① 외부 소거 관측 — `(직전 자기 dispatch 직후의 selection 값 ≠ 현재 값) ∧ collapsed` 이거나
  * `!imeSessionActiveProvider()` 이면 [TextSelectionGestureSession.aborted] 를 세우고 dispatch 를
- * 생략한다(검사는 dispatch **앞**). ② 가장자리 밴드 armed 상태 갱신(armed-by-exit) — 현재는
- * 관측만 하고 스텝을 적용하지 않는다. ③ `target = pointerPx − grabOffsetPx` 를 page-local EMU
- * 로 역변환해 성립하면 [EditorCommand.ExtendSelection] 을 dispatch 한다. ④ 다음 프레임의 외부
- * 소거 판정 기준으로 [TextSelectionGestureSession.lastSelfSelection] /
+ * 생략한다(검사는 dispatch **앞**).
+ *
+ * ② 가장자리 자동 스크롤(armed-by-exit, editor Spec §24.9) — [edgeVector] 가 `null`(밴드 밖)이면
+ * [TextSelectionGestureSession.edgeArmed] 를 세우고 스텝 타이머를 리셋한다. armed 상태에서 밴드
+ * 안이면: 밴드 진입 첫 프레임(`lastEdgeStepUptimeMs == null`)은 타이머만 기동하고(스텝 0), 그
+ * 뒤로는 `Δt = clamp(nowMs − lastEdgeStepUptimeMs, 0, MAX_STEP_DT_MS)` 를 [speedPxPerSec]
+ * (침투 깊이 → dp/s 선형보간 → [density] 로 px/s 환산)에 적분한 [edgeStepPx] 만큼
+ * [applyViewportAction] 으로 pan 한다(`skipIfUnchanged = true` — 문서 끝 등 무변화 write 를
+ * 억제해 래치·recomposition 을 만들지 않는다). 이 write 는 [TextSelectionGestureSession] 이 아닌
+ * [applyViewportAction] 의 [viewportCascade] → `constrainTransform` 을 거치므로 뒤이은 ③ 의
+ * 좌표 역변환이 pan 뒤 transform 을 그대로(fresh read) 반영한다.
+ *
+ * ③ `target = pointerPx − grabOffsetPx` 를 (② 의 pan 을 반영한 fresh) page-local EMU 로
+ * 역변환해 성립하면 [EditorCommand.ExtendSelection] 을 dispatch 한다 — 정지한 손가락이 가장자리
+ * tick 만으로 스크롤 중이어도, 화면이 흐르는 동안 목표점의 문서 좌표가 함께 바뀌므로 매 프레임
+ * (또는 tick)마다 재dispatch 해야 하이라이트가 스크롤을 따라간다.
+ *
+ * ④ 다음 프레임의 외부 소거 판정 기준으로 [TextSelectionGestureSession.lastSelfSelection] /
  * [TextSelectionGestureSession.lastPointerPx] / [TextSelectionGestureSession.lastChange] 를 갱신한다.
+ *
+ * @param nowMs 이 프레임의 가상 시각(ms) — move 는 실 이벤트의 `uptimeMillis`, tick(합성
+ *   재주입)은 마지막 가장자리 스텝 시각 + 명목 [TextSelectionEdgeScroll.TICK_MS](호출부 계산 —
+ *   가상 시계에서는 두 축이 같은 시간축이라 결정론적이다).
+ * @param edgeBandPx 가장자리 밴드 폭(화면 px, 어댑터가 dp→px 1회 환산).
+ * @param density 가장자리 자동 스크롤 속도(dp/s → px/s) 환산의 density.
+ * @param onViewportTransform ② 의 pan write 가 실제로 일어났을 때 호출자에게 전달하는 콜백
+ *   ([applyViewportAction] 로 위임).
+ * @param viewportCalculator ② 의 pan 이 거치는 [ViewportCalculator.constrainTransform] 소스.
+ *   `null` 이면 pan 을 적용하지 않는다([applyViewportAction] 가드).
  */
 internal fun executeSelectionDragFrame(
     pointerPx: PointPx,
     change: PointerInputChange,
+    nowMs: Long,
     textSession: TextSelectionGestureSession,
     editorViewModel: EditorViewModel,
     documentProvider: () -> Document,
@@ -2594,7 +2726,11 @@ internal fun executeSelectionDragFrame(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
     viewportSizeProvider: () -> IntSize,
-    dpi: Float
+    dpi: Float,
+    edgeBandPx: Float,
+    density: Float,
+    onViewportTransform: (TransformState) -> Unit,
+    viewportCalculator: ViewportCalculator?
 ) {
     val edge = textSession.edge
     val grabOffset = textSession.grabOffsetPx
@@ -2613,23 +2749,57 @@ internal fun executeSelectionDragFrame(
         return
     }
 
-    // ② 가장자리 밴드 armed 상태(armed-by-exit) — 밴드 폭(px)은 아직 결선되지 않아
-    //   viewport 치수가 유효할 때만 밴드 밖 관측으로 재무장한다. 실제 스텝·pan write 는
-    //   결선하지 않는다.
+    // ② 가장자리 자동 스크롤(armed-by-exit) — raw 손가락 px 기준(그랩 오프셋 보정 전).
     val viewportSize = viewportSizeProvider()
     if (viewportSize.width > 0 && viewportSize.height > 0) {
         val vector = edgeVector(
             pointerPx = Offset(pointerPx.x, pointerPx.y),
             viewportSize = viewportSize,
-            bandPx = 0f
+            bandPx = edgeBandPx
         )
         if (vector == null) {
             textSession.edgeArmed = true
             textSession.lastEdgeStepUptimeMs = null
+        } else if (textSession.edgeArmed) {
+            val lastStepUptimeMs = textSession.lastEdgeStepUptimeMs
+            if (lastStepUptimeMs == null) {
+                // 밴드 진입 첫 프레임 — 타이머만 기동, 스텝 0(경과 시간이 아직 없다).
+                textSession.lastEdgeStepUptimeMs = nowMs
+            } else {
+                val dtMillis = (nowMs - lastStepUptimeMs)
+                    .coerceIn(0L, TextSelectionEdgeScroll.MAX_STEP_DT_MS)
+                textSession.lastEdgeStepUptimeMs = nowMs
+                val speed = speedPxPerSec(
+                    penetration = vector.penetration,
+                    minSpeed = TextSelectionEdgeScroll.MIN_SPEED_DP_PER_SEC * density,
+                    maxSpeed = TextSelectionEdgeScroll.MAX_SPEED_DP_PER_SEC * density
+                )
+                val stepPx = edgeStepPx(speed, dtMillis)
+                if (stepPx > 0f) {
+                    val panDelta = edgePanDelta(vector.ex to vector.ey, stepPx)
+                    applyViewportAction(
+                        action = GestureAction.ViewportTransform(
+                            centroid = pointerPx,
+                            factor = 1f,
+                            panDelta = panDelta
+                        ),
+                        documentProvider = documentProvider,
+                        transformStateProvider = transformStateProvider,
+                        onViewportTransform = onViewportTransform,
+                        viewportCalculator = viewportCalculator,
+                        viewportSizeProvider = viewportSizeProvider,
+                        dpi = dpi,
+                        skipIfUnchanged = true
+                    )
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "edgeScroll dt=$dtMillis stepPx=$stepPx write=${panDelta}")
+                    }
+                }
+            }
         }
     }
 
-    // ③ grab 오프셋 보상 → ExtendSelection.
+    // ③ grab 오프셋 보상 → ExtendSelection (② 의 pan 이 있었다면 그 뒤 transform 을 fresh read).
     val target = PointPx(pointerPx.x - grabOffset.x, pointerPx.y - grabOffset.y)
     val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
         document = documentProvider(),

@@ -1,0 +1,486 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.IntSize
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.SelectionEdge
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.TextSelectionGestureSession
+import com.starpiece.docunote.presentation.compose.screens.layers.shouldTick
+import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredPoint
+import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
+import com.starpiece.docunote.presentation.gesture.GestureState
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 텍스트 선택 드래그 중 뷰포트 가장자리 자동 스크롤 — pumpLoop tick 래퍼·`executeSelectionDragFrame`
+ * edge 갈래·armed-by-exit·문서 끝 clamp 가드.
+ *
+ * # 조립 — 어댑터 단위(하네스는 [SelectionHandleDragAdapterTest] 동형)
+ *
+ * 실 [EditorInputLayer] pointerInput 펌프를 bare `Box` 위에 호스팅하고, `EditorViewModel` 은
+ * mockk 로 `selection`/`dispatch` 만 관측한다(비-collapsed selection 고정값 — 매 프레임 값이
+ * 바뀌지 않아 외부 소거 오판 없음). `selectionHandleAnchorsProvider` 는 이 파일이 원하는
+ * 화면 px 위치에 End 핸들 원 중심이 정확히 오도록 EMU 좌표를 역산한 고정값을 반환한다
+ * ([fixedEndHandleAnchors]) — 실 텍스트 measurement 를 거치지 않으므로 좌표를 정수 px 로 완전히
+ * 통제한다. `viewportCalculator`/`viewportSizeProvider` 는 실 [ViewportManagerImpl] +
+ * 고정 [IntSize] 를 배선해, 가장자리 자동 스크롤이 만드는 `TransformState.offsetY` 변화를
+ * 그대로 관측한다(`onViewportTransform` 콜백이 호출 횟수까지 셀 수 있는 유일한 지점 — 실
+ * [EditorScreenHost] 종단 호스팅으로는 이 계측이 불가능하다).
+ *
+ * # 리터럴 산식(수기 — `TextSelectionEdgeScroll` 심볼로 산출하지 않는다)
+ *
+ * 밴드 폭 48px, 뷰포트 바닥까지 거리 10px 인 지점에서: penetration = (48−10)/48 = 0.791667,
+ * 속도 = 300 + (1500−300)×0.791667 = 1250 px/s(density=1, mdpi), 8ms tick 당 스텝 =
+ * 1250×8/1000 = 10px. 10 회 tick(80ms) 뒤 누적 이동 = **100px**.
+ *
+ * @see EditorInputLayer
+ * @see com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleDragAdapterTest
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-mdpi")
+class TextSelectionEdgeScrollGuardTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val dpi = 72f
+    private val tag = "edgeScrollInputLayer"
+    private val nodeWidthPx = 600f
+    private val nodeHeightPx = 1200f
+
+    /** 화면 px → EMU(dpi 72, IDENTITY, margins 0, page top 0): EMU = px × 12,700. */
+    private fun pxToEmu(px: Float): Long = Math.round(px * 12_700.0)
+
+    /** 폭 400px(임의) × [heightPx] 단일 단락 [PermanentPage] 1 개 문서. */
+    private fun tallPageDoc(heightPx: Float): Document {
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(
+                pageSize = PageSize(widthEmu = pxToEmu(400f), heightEmu = pxToEmu(heightPx)),
+                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            ),
+            overlays = emptyList(),
+            flow = TextFlow(
+                listOf(
+                    Paragraph(
+                        id = ParagraphId.generate(),
+                        format = ParagraphFormat(),
+                        runs = listOf(Run(id = RunId.generate(), text = "", format = TextFormat()))
+                    )
+                )
+            ),
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf<Page>(page), metadata = null)
+    }
+
+    /**
+     * End 핸들 원 중심이 정확히 [circleCenterPx] 에 오도록 역산한 고정 anchor — 원 중심은
+     * `anchor + (12.5, 12.5)`(size=25px, density=1) 이므로 anchor = center − (12.5, 12.5).
+     * `endFocusRef` 는 grab 오프셋 계산 기준점인데, 이 값도 [circleCenterPx] 와 동일하게 둬
+     * grabOffset = 0(= down 이 곧 grab 프레임 위치일 때 target = pointerPx 그대로)이 되게 한다.
+     * Start 는 이 파일의 어느 테스트도 hit 하지 않도록 원점에 멀리 둔다.
+     */
+    private fun fixedEndHandleAnchors(pageId: PageId, circleCenterPx: Offset): SelectionHandleAnchors {
+        val anchorPx = Offset(circleCenterPx.x - 12.5f, circleCenterPx.y - 12.5f)
+        return SelectionHandleAnchors(
+            start = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
+            end = PageAnchoredPoint(pageId, PointEMU(pxToEmu(anchorPx.x), pxToEmu(anchorPx.y))),
+            startFocusRef = PageAnchoredPoint(pageId, PointEMU(0L, 0L)),
+            endFocusRef = PageAnchoredPoint(pageId, PointEMU(pxToEmu(circleCenterPx.x), pxToEmu(circleCenterPx.y)))
+        )
+    }
+
+    /** `onViewportTransform` 호출 값·횟수를 함께 관측하는 캡처 — 어댑터 pan write 오라클. */
+    private class TransformProbe {
+        var state: TransformState = TransformState.IDENTITY
+        var callCount: Int = 0
+    }
+
+    private fun mockNonCollapsedEditorViewModel(): EditorViewModel {
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        val selectionFlow = MutableStateFlow(
+            Selection(anchor = Cursor(ParagraphId.generate(), 0), focus = Cursor(ParagraphId.generate(), 5))
+        )
+        every { editorViewModel.selection } returns selectionFlow.asStateFlow()
+        return editorViewModel
+    }
+
+    private fun mount(
+        circleCenterPx: Offset,
+        contentHeightPx: Float,
+        probe: TransformProbe,
+        editorViewModel: EditorViewModel,
+        dragActiveEvents: MutableList<Boolean>
+    ): PageId {
+        val document = tallPageDoc(contentHeightPx)
+        val pageId = document.pages.first().id
+        val anchors = fixedEndHandleAnchors(pageId, circleCenterPx)
+        val viewportManager = ViewportManagerImpl()
+        val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            val wDp = with(density) { nodeWidthPx.toDp() }
+            val hDp = with(density) { nodeHeightPx.toDp() }
+            Box(Modifier.size(wDp, hDp)) {
+                EditorInputLayer(
+                    documentProvider = { document },
+                    inputMode = InputMode.TextInput,
+                    fingerAsPenEnabled = false,
+                    penConfig = PenConfig(),
+                    handwritingViewModel = handwritingViewModel,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = viewportManager,
+                    transformStateProvider = { probe.state },
+                    dpi = dpi,
+                    onViewportTransform = {
+                        probe.state = it
+                        probe.callCount++
+                    },
+                    viewportCalculator = viewportManager,
+                    viewportSizeProvider = { IntSize(nodeWidthPx.toInt(), nodeHeightPx.toInt()) },
+                    selectionHandleAnchorsProvider = { anchors },
+                    onSelectionDragActiveChanged = { dragActiveEvents.add(it) },
+                    modifier = Modifier.testTag(tag)
+                )
+            }
+        }
+        return pageId
+    }
+
+    /**
+     * R2 프로브 — `withTimeoutOrNull(TICK_MS){ awaitPointerEvent() }` 를 한 제스처 안에서 여러 번
+     * 반복해도(정지 손가락 tick) 그 뒤에 오는 실 포인터 이벤트(move·up)가 정상 배달되는지.
+     *
+     * 밴드 안(바닥에서 10px)에서 grab 한 뒤 `mainClock.autoAdvance = false` 로 tick 3 회(24ms)를
+     * 강제하고, 그 직후 실 `moveBy`(위로 5px, 여전히 밴드 안)와 `up()` 이 예외·행 없이 정상
+     * 처리됨을 확인한다 — tick 뒤에도 `onSelectionDragActiveChanged(false)` 가 정확히 도달하면
+     * (release 가 이 콜백을 낸다) 반복 tick 이 이후 이벤트 배달을 막지 않았다는 뜻이다.
+     */
+    @Test
+    fun `tick 반복 후 실 이벤트가 정상 배달된다`() {
+        val editorViewModel = mockNonCollapsedEditorViewModel()
+        val probe = TransformProbe()
+        val dragActiveEvents = mutableListOf<Boolean>()
+        // 시작 지점: 밴드 밖(600,600) → grab 프레임에서 armed=true.
+        mount(Offset(300f, 600f), contentHeightPx = 3000f, probe = probe, editorViewModel = editorViewModel, dragActiveEvents = dragActiveEvents)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(300f, 600f))
+            moveBy(Offset(30f, 0f)) // slop 초과 → grab, 여전히 밴드 밖(600,600 근방).
+            moveBy(Offset(0f, 590f)) // 밴드 진입(바닥에서 10px) — 이 프레임은 스텝 0.
+        }
+        composeTestRule.waitForIdle()
+        assertThat(probe.callCount).isEqualTo(0)
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(24L) // tick 3 회(8ms × 3).
+        composeTestRule.waitForIdle()
+        assertWithMessage("tick 3 회가 pan 을 만들지 못했다(callCount=${probe.callCount})")
+            .that(probe.callCount).isGreaterThan(0)
+
+        // tick 뒤 실 move — 반복 tick 이 이후 이벤트 배달을 막지 않아야 한다.
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            moveBy(Offset(0f, -5f))
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("tick 반복 뒤 실 move·up 이 배달되지 못했다(dragActiveEvents=$dragActiveEvents)")
+            .that(dragActiveEvents).containsExactly(true, false).inOrder()
+    }
+
+    /**
+     * edge 자동 스크롤 tick — 문서 끝에서 먼 위치(밴드 밖 → 밴드 진입) 뒤 10 회 tick(80ms)이
+     * 정확히 100px(수기 리터럴, 클래스 KDoc 산식) 을 pan 한다.
+     *
+     * pre-fix RED — S7 이전에는 `executeSelectionDragFrame` 이 armed 전이만 관측하고 스텝을
+     * 적용하지 않았다(`bandPx = 0f` 하드코딩, `applyViewportAction` 미호출) — 이 가드는 그
+     * 상태에서 `probe.callCount == 0`(스크롤 전혀 없음)으로 실패했다(실측: RED).
+     */
+    @Test
+    fun `밴드 진입 뒤 10회 tick 이 100px 를 pan 한다`() {
+        val editorViewModel = mockNonCollapsedEditorViewModel()
+        val probe = TransformProbe()
+        val dragActiveEvents = mutableListOf<Boolean>()
+        mount(Offset(300f, 600f), contentHeightPx = 3000f, probe = probe, editorViewModel = editorViewModel, dragActiveEvents = dragActiveEvents)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(300f, 600f))
+            moveBy(Offset(30f, 0f)) // 밴드 밖(330,600) — armed=true.
+            moveBy(Offset(0f, 590f)) // 밴드 진입(330,1190 — 바닥까지 10px) — 스텝 0.
+        }
+        composeTestRule.waitForIdle()
+        assertWithMessage("밴드 진입 프레임 자체가 스텝을 냈다(스텝은 0 이어야 한다)")
+            .that(probe.state.offsetY).isEqualTo(0f)
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(80L) // tick 10 회(8ms × 10).
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("10 회 tick 뒤 offsetY 가 100px(±0.5) 이어야 한다 — 실측=${probe.state.offsetY}")
+            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(100.0)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * 정지 손가락에서도 tick 마다 [EditorCommand.ExtendSelection] 을 재-dispatch 해 선택이 계속
+     * 자라야 한다(포인터 px 는 고정이어도 pan 으로 그 지점의 문서 좌표가 바뀐다) — 매 dispatch
+     * 대상의 page-local Y(EMU) 가 tick 을 거듭할수록 단조 증가함으로 이를 확인한다(문단 경계가
+     * 없는 단일 문단 fixture 라 문단 전이 자체는 관측하지 않는다 — 세로 좌표 성장이 오라클).
+     */
+    @Test
+    fun `tick 마다 ExtendSelection 목표 Y 가 단조 증가한다`() {
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        val selectionFlow = MutableStateFlow(
+            Selection(anchor = Cursor(ParagraphId.generate(), 0), focus = Cursor(ParagraphId.generate(), 5))
+        )
+        every { editorViewModel.selection } returns selectionFlow.asStateFlow()
+        val dispatched = mutableListOf<EditorCommand>()
+        every { editorViewModel.dispatch(any()) } answers { dispatched.add(firstArg()) }
+        val probe = TransformProbe()
+        val dragActiveEvents = mutableListOf<Boolean>()
+        mount(Offset(300f, 600f), contentHeightPx = 3000f, probe = probe, editorViewModel = editorViewModel, dragActiveEvents = dragActiveEvents)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(300f, 600f))
+            moveBy(Offset(30f, 0f))
+            moveBy(Offset(0f, 590f))
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(80L)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+
+        val targetYs = dispatched
+            .filterIsInstance<EditorCommand.ExtendSelection>()
+            .map { (it.target as CursorTarget.Coordinate).pointPageLocal.y }
+        assertWithMessage("전제 — tick 이 ExtendSelection 을 여러 회 내지 못했다(count=${targetYs.size})")
+            .that(targetYs.size).isAtLeast(5)
+        for (i in 1 until targetYs.size) {
+            assertWithMessage("targetYs[$i]=${targetYs[i]} 가 이전(${targetYs[i - 1]}) 보다 커야 한다 — 전체=$targetYs")
+                .that(targetYs[i]).isGreaterThan(targetYs[i - 1])
+        }
+    }
+
+    /**
+     * 문서 끝 clamp — pan 이 `maxOffsetY`(cumulativeContentHeightPx − viewportHeightPx = 3000 −
+     * 1200 = 1800, [ViewportManagerImpl.constrainTransform] 의 scale=1 clamp 산식, 이 파일이
+     * 재유도하지 않고 클래스 문서 높이·뷰포트 높이의 뺄셈으로 직접 계산한 값)에 도달하면
+     * 그 값에 고정되고, 그 뒤 tick 은 `onViewportTransform` 을 추가 호출하지 않는다
+     * (`applyViewportAction(skipIfUnchanged = true)`).
+     */
+    @Test
+    fun `문서 끝에서 offsetY 가 clamp 되고 추가 write 가 없다`() {
+        val editorViewModel = mockNonCollapsedEditorViewModel()
+        val probe = TransformProbe()
+        val dragActiveEvents = mutableListOf<Boolean>()
+        mount(Offset(300f, 600f), contentHeightPx = 3000f, probe = probe, editorViewModel = editorViewModel, dragActiveEvents = dragActiveEvents)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(300f, 600f))
+            moveBy(Offset(30f, 0f))
+            moveBy(Offset(0f, 590f))
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.mainClock.autoAdvance = false
+        // 200 회 tick(1600ms) — 10px/tick 무제한 누적이면 2000px, maxOffsetY(1800) 를 넘겨 확실히 clamp.
+        composeTestRule.mainClock.advanceTimeBy(1_600L)
+        composeTestRule.waitForIdle()
+
+        val maxOffsetY = 3000f - 1200f
+        assertWithMessage("clamp 도달 뒤 offsetY 가 maxOffsetY(${maxOffsetY}) 여야 한다 — 실측=${probe.state.offsetY}")
+            .that(probe.state.offsetY.toDouble()).isWithin(0.01).of(maxOffsetY.toDouble())
+        val callsAtClamp = probe.callCount
+
+        // 추가 10 회 tick — 이미 clamp 된 뒤라 write 가 하나도 없어야 한다(`skipIfUnchanged`).
+        composeTestRule.mainClock.advanceTimeBy(80L)
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("clamp 뒤 추가 tick 이 onViewportTransform 을 또 불렀다(전=$callsAtClamp, 후=${probe.callCount})")
+            .that(probe.callCount).isEqualTo(callsAtClamp)
+        assertWithMessage("clamp 뒤 offsetY 가 변해서는 안 된다 — 실측=${probe.state.offsetY}")
+            .that(probe.state.offsetY.toDouble()).isWithin(0.01).of(maxOffsetY.toDouble())
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * armed-by-exit — 밴드 안에서 잡으면(밴드 밖을 한 번도 거치지 않음) tick 을 아무리 보내도
+     * 움직이지 않고, 이후 밴드 밖으로 한 번 나갔다 돌아오면(exit → re-entry) 그때부터 움직인다.
+     *
+     * pre-fix RED — S7 이전 `executeSelectionDragFrame` 은 armed 여부와 무관하게 스텝을 내지
+     * 않았으므로(스텝 로직 자체가 없었다) 이 가드의 "재진입 뒤 이동" 단언이 실패했다(실측: RED,
+     * 아래 회귀 절차로 직접 재현·복원).
+     */
+    @Test
+    fun `밴드 안 grab 은 armed 전까지 무동작이고 재진입 뒤 이동한다`() {
+        val editorViewModel = mockNonCollapsedEditorViewModel()
+        val probe = TransformProbe()
+        val dragActiveEvents = mutableListOf<Boolean>()
+        // 시작 지점을 처음부터 밴드 안(바닥에서 10px)에 둔다 — grab 프레임부터 armed=false.
+        mount(Offset(300f, 1190f), contentHeightPx = 3000f, probe = probe, editorViewModel = editorViewModel, dragActiveEvents = dragActiveEvents)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(300f, 1190f))
+            moveBy(Offset(30f, 0f)) // slop 초과 grab — 여전히 밴드 안(330,1190), armed=false 유지.
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(80L) // armed=false 라 tick 자체가 무장되지 않는다.
+        composeTestRule.waitForIdle()
+        assertWithMessage("armed 전인데도 offsetY 가 움직였다(callCount=${probe.callCount})")
+            .that(probe.state.offsetY).isEqualTo(0f)
+
+        composeTestRule.mainClock.autoAdvance = true
+        // 밴드 밖으로 한 번 나간다(330,600) — armed=true 전이, 아직 밴드 밖이라 스텝 없음.
+        composeTestRule.onNodeWithTag(tag).performTouchInput { moveBy(Offset(0f, -590f)) }
+        composeTestRule.waitForIdle()
+        assertThat(probe.state.offsetY).isEqualTo(0f)
+
+        // 다시 밴드 안으로(330,1190) — 이 프레임은 밴드 진입(스텝 0).
+        composeTestRule.onNodeWithTag(tag).performTouchInput { moveBy(Offset(0f, 590f)) }
+        composeTestRule.waitForIdle()
+        assertThat(probe.state.offsetY).isEqualTo(0f)
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(80L) // 재진입 이후 tick 10 회.
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("재진입 뒤 10 회 tick 이 100px(±0.5) 를 pan 해야 한다 — 실측=${probe.state.offsetY}")
+            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(100.0)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * 포인터가 grab 부터 up 까지 가장자리 밴드 안에만 머물면(밖으로 한 번도 나가지 않으면)
+     * `edgeArmed` 가 끝까지 서지 않아 스크롤이 전혀 일어나지 않는다 — 밴드 안에서의 작은
+     * 흔들림(여전히 밴드 안)도 armed 를 세우지 못함을 함께 확인한다.
+     */
+    @Test
+    fun `포인터가 up 까지 밴드 안에만 머물면 스크롤이 전혀 없다`() {
+        val editorViewModel = mockNonCollapsedEditorViewModel()
+        val probe = TransformProbe()
+        val dragActiveEvents = mutableListOf<Boolean>()
+        mount(Offset(300f, 1190f), contentHeightPx = 3000f, probe = probe, editorViewModel = editorViewModel, dragActiveEvents = dragActiveEvents)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(300f, 1190f))
+            moveBy(Offset(30f, 0f)) // grab, 밴드 안(330,1190).
+        }
+        composeTestRule.waitForIdle()
+
+        // 밴드 안에서만 작게 흔든다(여전히 바닥에서 5~15px, 48px 밴드 안).
+        composeTestRule.onNodeWithTag(tag).performTouchInput { moveBy(Offset(0f, -5f)) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(tag).performTouchInput { moveBy(Offset(0f, 5f)) }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(160L) // tick 20 회 상당의 시간.
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("밴드 안에만 머물렀는데 offsetY 가 움직였다(callCount=${probe.callCount})")
+            .that(probe.state.offsetY).isEqualTo(0f)
+        assertWithMessage("밴드 안에만 머물렀는데 onViewportTransform 이 호출됐다")
+            .that(probe.callCount).isEqualTo(0)
+
+        composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("release 뒤에도 offsetY 가 0 이어야 한다 — 실측=${probe.state.offsetY}")
+            .that(probe.state.offsetY).isEqualTo(0f)
+    }
+
+    /**
+     * 스코프 가드 — [shouldTick] 은 [GestureState.SelectionDragging] 상태에서만 tick 을
+     * 허가한다. armed·밴드 조건이 모두 성립해도 상태가 다르면(예: 1-finger pan·element 조작
+     * 진행) 구조적으로 `false`이므로, 그 상태들에서는 pumpLoop 가 tick 을 재주입하지 않는다
+     * (element·손글씨·pan 스코프 무접촉).
+     */
+    @Test
+    fun `shouldTick 은 SelectionDragging 상태에서만 성립한다`() {
+        val session = TextSelectionGestureSession(
+            anchorsProvider = { null },
+            onDragActiveChanged = {},
+            imeSessionActiveProvider = { true }
+        )
+        session.edgeArmed = true
+        session.lastPointerPx = PointPx(300f, 1190f)
+        session.lastChange = mockk(relaxed = true)
+        val viewportSize = IntSize(600, 1200)
+        val edgeBandPx = 48f
+
+        assertWithMessage("대조 — armed+밴드 안+SelectionDragging 은 성립해야 한다")
+            .that(shouldTick(GestureState.SelectionDragging(SelectionEdge.End, PointPx(300f, 1190f)), session, viewportSize, edgeBandPx))
+            .isTrue()
+
+        assertWithMessage("Idle 상태는 armed·밴드 조건이 같아도 성립하면 안 된다")
+            .that(shouldTick(GestureState.Idle, session, viewportSize, edgeBandPx))
+            .isFalse()
+        assertWithMessage("Panning(1-finger pan) 상태는 armed·밴드 조건이 같아도 성립하면 안 된다")
+            .that(shouldTick(GestureState.Panning(PointPx(300f, 1190f)), session, viewportSize, edgeBandPx))
+            .isFalse()
+    }
+}
