@@ -17,6 +17,7 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
 import com.starpiece.docunote.domain.document.model.Document
@@ -657,6 +658,10 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
      * 확인한 `shouldTick` 의 상태 검사가 실 gesture 진입점(pumpLoop)에서도 걸림을, element
      * 조작 스코프로 직접 재현해 확인한다([TextLongPressExecuteGuardTest] A1 의 shape 픽스처
      * 동형 조립).
+     *
+     * 전제 단언 — element 드래그가 실제로 성립했음을 controller 의 `mode == MOVING` 으로 먼저
+     * 고정한다. 이 전제가 없으면 본체 hit 실패로 Idle/long-press 대기에 머문 경우에도
+     * `callCount == 0` 이 그대로 성립해 vacuous 가 된다.
      */
     @Test
     fun `element drag lingering in the edge band does not tick the viewport`() {
@@ -716,6 +721,9 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
             moveBy(Offset(30f, 0f))
         }
         composeTestRule.waitForIdle()
+
+        assertWithMessage("전제 — shape 본체 hit 으로 element 드래그(MOVING)가 성립해야 스코프 가드가 판별력을 갖는다")
+            .that(sc.mode.value).isEqualTo(ElementTransformMode.MOVING)
 
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.mainClock.advanceTimeBy(80L)

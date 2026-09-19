@@ -296,23 +296,32 @@ class TextMultiTapRoutingTest : BaseTest() {
     }
 
     /**
-     * G44 mock VM leg — 둘째 tap 을 페이지 우측 회색(A5 폭 ≈419.5px 밖, 노드 폭 600px 안)에
-     * 놓는다. band-clamp 는 y 만으로 페이지를 hit 시키므로 `resolveHit` 은 여전히
-     * `HitTarget.Text` 를 내고 tapCount 는 2 로 오른다 — 그래서 이 down 은 실제로 엔진의
-     * `TextMultiTap` 분기까지 도달하고, `isTapOutsidePageRect` 가 이 x 를 페이지 사각형 밖으로
-     * 판정해 그 안의 null 낙하 경로(else 블록)로 떨어진다. 같은 두 술어(hit null · 페이지
-     * 사각형 밖)라 `dispatchTapAtContentPixel` 도 동일하게 낙하해 단일 tap 처분
-     * (`collapseSelectionIfActive` + `onTapOutsidePage`)에 이른다. `SelectTextUnitAt` dispatch
-     * 는 0 이고, 낙하도 tap 사슬을 잇지 않는다.
+     * G44 mock VM leg — 첫 tap 을 페이지 우측 가장자리 안쪽(x=380, A5 폭 ≈419.5px 안)에, 둘째 tap
+     * 을 그로부터 70px 떨어진 우측 회색(x=450, 페이지 밖·노드 폭 600px 안)에 놓는다. 70px 는
+     * 사슬 slop([DOUBLE_TAP_SLOP_DP] 100dp = mdpi 100px) 안이라 [nextTapCount] 가 2 를 내고,
+     * band-clamp 는 y 만으로 페이지를 hit 시키므로 `resolveHit` 은 `HitTarget.Text` 를 낸다 —
+     * 그래서 이 down/up 은 실제로 엔진의 `TextMultiTap(count=2)` 분기까지 도달하고,
+     * `isTapOutsidePageRect` 가 이 x 를 페이지 사각형 밖으로 판정해 그 안의 null 낙하 경로
+     * (else 블록)로 떨어진다. 같은 두 술어(hit null · 페이지 사각형 밖)라
+     * `dispatchTapAtContentPixel` 도 동일하게 낙하해 단일 tap 처분(`collapseSelectionIfActive`
+     * + `onTapOutsidePage`)에 이른다. `SelectTextUnitAt` dispatch 는 0 이고, 낙하는 tap 사슬을
+     * 잇지 않는다 — 셋째 tap 을 둘째 tap 과 70px(slop 안) 거리의 페이지 안(x=380)에 두어,
+     * 낙하가 사슬을 이었다면 tapCount 2 → `SelectTextUnitAt` 이 나와 `MoveCursor` 계수 2 가
+     * 깨지도록 판별력을 확보한다.
+     *
+     * 변이 프로브 — `TextMultiTap` 분기의 null 낙하(else 블록)를 no-op 으로 둔 프로덕션에서는
+     * `onTapOutsidePage` 가 0 회로 남아 첫 단언이 RED 다(첫 tap 을 x=300 에 두면 둘째 tap 과
+     * 150px 이라 slop 밖 → 단일 tap 경로 → 낙하 부재에도 GREEN 인 vacuous leg 가 된다).
      */
     @Test
     fun `second tap into the right margin within the chain falls back and deactivates the session`() {
         val document = a5PageDoc()
+        val edgeInsideX = 380f
         val marginX = 450f
         var onTapOutsidePageCalls = 0
         val harness = host(document, onTapOutsidePage = { onTapOutsidePageCalls++ })
 
-        tapAt(insideX, insideY)
+        tapAt(edgeInsideX, insideY)
         composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
         tapAt(marginX, insideY)
 
@@ -320,10 +329,11 @@ class TextMultiTapRoutingTest : BaseTest() {
         assertThat(harness.dispatched.none { it is EditorCommand.SelectTextUnitAt }).isTrue()
         verify(exactly = 1) { harness.editorViewModel.collapseSelectionIfActive() }
 
-        // 낙하는 사슬을 잇지 않는다 — 이어지는 tap 은 새 사슬(단일 tap)이다.
+        // 낙하는 사슬을 잇지 않는다 — 둘째 tap 과 slop 안(70px)인 이어지는 tap 도 새 사슬(단일 tap)이다.
         composeTestRule.mainClock.advanceTimeBy(withinChainWindowMillis)
-        tapAt(insideX, insideY)
+        tapAt(edgeInsideX, insideY)
         assertThat(harness.dispatched.count { it is EditorCommand.MoveCursor }).isEqualTo(2)
+        assertThat(harness.dispatched.none { it is EditorCommand.SelectTextUnitAt }).isTrue()
     }
 
     /**

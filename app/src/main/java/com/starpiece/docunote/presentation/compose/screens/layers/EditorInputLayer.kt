@@ -298,8 +298,8 @@ fun EditorInputLayer(
                     //   의미(down 위치)를 갖도록 gesture 당 1회 고정한다([beginSelectionDrag] 참조).
                     textSession.downPx = firstDown.position.toPointPx()
                     // 사슬을 즉시 소비한다(ADR-0116) — 아래 pre-gate 4곳(ShapeDrawing·손글씨·
-                    //   Mouse/Unknown skip·초기 2-finger ZoomPan)은 tap 사슬 자연 종료 지점(566·
-                    //   617)을 거치지 않고 return@awaitEachGesture 하므로, tapChain 을 그대로
+                    //   Mouse/Unknown skip·초기 2-finger ZoomPan)은 tap 사슬 자연 종료 지점(step5 의
+                    //   Idle 조기 반환 · step6 펌프 종료 직후)을 거치지 않고 return@awaitEachGesture 하므로, tapChain 을 그대로
                     //   두면 이 gesture 가 무엇이었든 다음 tap 이 stale chain 을 잇는다. 이 down
                     //   이 실제로 tapCount 판정에 쓰일지는 priorChain 을 nextTapCount 에 넘겨
                     //   판정한다 — 두 손가락·stroke·도형 등 tap 아닌 종결은 모두 사슬을 끊는다.
@@ -553,7 +553,7 @@ fun EditorInputLayer(
                             )
                             val afterTimeout = timeoutTransition.newState
                             // 손을 떼지 않고 이어지는 드래그 게이트 — long-press 유지 드래그로
-                            // Timeout 이 이제 SelectionDragging 을 낼 수 있다(Text/TextWithElementSelected
+                            // Timeout 이 SelectionDragging 을 낼 수 있다(Text/TextWithElementSelected
                             // 공통). `beginSelectionDrag` 가 실제로 성립(dragActive=true)했을 때만
                             // arm 이 이어지고, 미성립(`WordSelected` 아님 · anchor provider null)은
                             // 어댑터가 `GestureEvent.Cancel` 을 주입해 엔진을 Idle 로 내린다(엔진
@@ -716,6 +716,8 @@ internal class TextSelectionGestureSession(
     var aborted: Boolean = false
     var dragActive: Boolean = false
     var tapNote: TapNote? = null
+    /** grab 시점 gesture 의 `GestureContext.tapCount` — 실기기 로그 앵커 `tapCount=` 값의 원천. */
+    var tapCount: Int = 1
 }
 
 /**
@@ -2479,6 +2481,7 @@ private fun executeActions(
                     beginSelectionDrag(
                         edge = SelectionEdge.End,
                         downPx = action.pos,
+                        tapCount = ctx.tapCount,
                         textSession = textSession,
                         editorViewModel = editorViewModel,
                         documentProvider = documentProvider,
@@ -2538,6 +2541,7 @@ private fun executeActions(
                 beginSelectionDrag(
                     edge = action.hit.edge,
                     downPx = textSession.downPx ?: change.position.toPointPx(),
+                    tapCount = ctx.tapCount,
                     textSession = textSession,
                     editorViewModel = editorViewModel,
                     documentProvider = documentProvider,
@@ -2658,10 +2662,12 @@ private fun executeActions(
  * @param edge 잡은 선택 끝.
  * @param downPx 이 gesture 의 down 위치([TextSelectionGestureSession.downPx]) — 핸들 직접
  *   grab·long-press 유지 드래그 두 진입점 모두 같은 down 위치를 가리킨다(editor Spec §24.9).
+ * @param tapCount 이 gesture 의 `GestureContext.tapCount` — 세션에 실어 로그 앵커에 찍는다(판정 무관).
  */
 internal fun beginSelectionDrag(
     edge: SelectionEdge,
     downPx: PointPx,
+    tapCount: Int,
     textSession: TextSelectionGestureSession,
     editorViewModel: EditorViewModel,
     documentProvider: () -> Document,
@@ -2686,10 +2692,11 @@ internal fun beginSelectionDrag(
     textSession.edge = edge
     textSession.grabOffsetPx = PointPx(downPx.x - focusRefScreenPx.x, downPx.y - focusRefScreenPx.y)
     textSession.lastSelfSelection = editorViewModel.selection.value
+    textSession.tapCount = tapCount
     textSession.dragActive = true
     textSession.onDragActiveChanged(true)
     if (BuildConfig.DEBUG) {
-        Log.d(TAG, "selLifecycle trigger=handleDrag phase=grab edge=$edge tapCount=")
+        Log.d(TAG, "selLifecycle trigger=handleDrag phase=grab edge=$edge tapCount=${textSession.tapCount}")
     }
 }
 
@@ -2776,7 +2783,7 @@ internal fun executeSelectionDragFrame(
     if (selfSelectionChanged || !textSession.imeSessionActiveProvider()) {
         textSession.aborted = true
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "selLifecycle trigger=handleDrag phase=abort edge=$edge tapCount=")
+            Log.d(TAG, "selLifecycle trigger=handleDrag phase=abort edge=$edge tapCount=${textSession.tapCount}")
         }
         return
     }
@@ -2809,7 +2816,7 @@ internal fun executeSelectionDragFrame(
                 val stepPx = edgeStepPx(speed, dtMillis)
                 if (stepPx > 0f) {
                     val panDelta = edgePanDelta(vector.ex to vector.ey, stepPx)
-                    applyViewportAction(
+                    val written = applyViewportAction(
                         action = GestureAction.ViewportTransform(
                             centroid = pointerPx,
                             factor = 1f,
@@ -2824,7 +2831,9 @@ internal fun executeSelectionDragFrame(
                         skipIfUnchanged = true
                     )
                     if (BuildConfig.DEBUG) {
-                        Log.d(TAG, "edgeScroll dt=$dtMillis stepPx=$stepPx write=${panDelta}")
+                        // write=true|false — 문서 끝 clamp 로 transform 이 불변이면(skipIfUnchanged)
+                        //   false. 실기기 '문서 끝 정지' 판정은 이 값의 연속 false 를 읽는다.
+                        Log.d(TAG, "edgeScroll dt=$dtMillis stepPx=$stepPx pan=$panDelta write=${written != null}")
                     }
                 }
             }
@@ -2863,7 +2872,7 @@ internal fun endSelectionDrag(textSession: TextSelectionGestureSession) {
     textSession.dragActive = false
     textSession.onDragActiveChanged(false)
     if (BuildConfig.DEBUG) {
-        Log.d(TAG, "selLifecycle trigger=handleDrag phase=end edge=${textSession.edge} tapCount=")
+        Log.d(TAG, "selLifecycle trigger=handleDrag phase=end edge=${textSession.edge} tapCount=${textSession.tapCount}")
     }
 }
 

@@ -1016,8 +1016,10 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      *
      * `resolveHit` 에 핸들 hit 판정(step1.5)이 없는 구현에서는 이 down 좌표가 `Text` 로
      * 해상되고 이후 이동이 `Panning`(viewport pan)으로 처리됐다 — selection 이 `[0,5)`에
-     * 불변으로 남고 `TransformState` 만 바뀐다(현행 코드에서 관측 재현은 하지 않는다 — 그
-     * 결선은 [SelectionHandleDragAdapterTest] KDoc 이 이미 pre-fix RED 로 실측했다).
+     * 불변으로 남고 `TransformState` 만 바뀐다. `resolveHit` 의 `resolveSelectionHandle` 호출
+     * (step1.5)을 임시 비활성화한 프로브로 E2E-H1·H2·H3 세 케이스가 함께 RED 로 떨어짐을
+     * 실측·복원했다(어댑터 단위의 같은 결선은 [SelectionHandleDragAdapterTest] KDoc 이 별도로
+     * pre-fix RED 를 실측했다).
      *
      * # 인접 안전 대조 leg
      *
@@ -1151,8 +1153,13 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * G26 — ADR-0114 8항(editor Spec §24.4 게이트 8항, [EditorCanvas] `!currentSelectionDragActive`)
      * 종단. [documentWithTwoParagraphs] 위에서 [E2E-H1] 과 동일하게 p1 전체를 선택해 메뉴가
      * 표출된 상태를 확립한 뒤, end 핸들을 잡아 끄는 동안(release 전) 메뉴가 사라지고 release
-     * 뒤에는 새 범위로 다시 표출됨을 확인한다 — try/finally 로 감싼 [endSelectionDrag] 해제
-     * 보증([TextSelectionGestureSession]) 이 실제로 신호를 내림을 실 호스팅으로 검증한다.
+     * 뒤에는 새 범위로 다시 표출됨을 확인한다 — 정상 release 경로(`PointerUp` →
+     * `SelectionDragEnd` → [endSelectionDrag]) 의 신호 하강과 메뉴 복귀를 실 호스팅으로 검증한다.
+     * try/finally 취소 경로(모드 전환으로 코루틴이 취소될 때 finally 가 신호를 내리는 것)는
+     * [SelectionHandleDragAdapterTest] 의 모드 전환 취소 leg 가 담당한다.
+     *
+     * 변이 근거 — [EditorCanvas] 메뉴 게이트의 `&& !currentSelectionDragActive` 항을 제거하면
+     * 드래그 중 프레임에도 COPY_ITEM 이 표출돼 `assertDoesNotExist` 가 RED 다.
      */
     @Test
     fun `G26 text context menu hides while a handle drag is in progress and reappears on release`() {

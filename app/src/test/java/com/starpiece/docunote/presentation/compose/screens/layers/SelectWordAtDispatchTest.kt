@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.junit.Test
 
 /**
- * [dispatchSelectTextAtContentPixel] 단위 검증(T-P7·G31, `unit = Word` 개명 호출) —
+ * [dispatchSelectTextAtContentPixel] 단위 검증(G31, `unit = Word` 개명 호출) —
  * `EditorInputLayer` pointer pump 전체를 호스팅하지 않고, resolver 를 stub 해 이 함수 하나만
  * 관측한다.
  *
