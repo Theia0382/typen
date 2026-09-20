@@ -5,6 +5,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -48,6 +49,14 @@ class GestureCatalogTest : BaseTest() {
     fun `HitTarget Text and Empty are distinct singletons`() {
         assertThat(HitTarget.Text).isNotSameInstanceAs(HitTarget.Empty)
         assertThat(HitTarget.Text).isSameInstanceAs(HitTarget.Text)
+    }
+
+    @Test
+    fun `HitTarget SelectionHandle is structurally equal by edge`() {
+        assertThat(HitTarget.SelectionHandle(SelectionEdge.Start))
+            .isEqualTo(HitTarget.SelectionHandle(SelectionEdge.Start))
+        assertThat(HitTarget.SelectionHandle(SelectionEdge.Start))
+            .isNotEqualTo(HitTarget.SelectionHandle(SelectionEdge.End))
     }
 
     @Test
@@ -98,6 +107,15 @@ class GestureCatalogTest : BaseTest() {
 
         assertThat(actions).containsExactly(GestureAction.ElementCancel)
         assertThat(actions).doesNotContain(GestureAction.ElementRelease)
+    }
+
+    @Test
+    fun `conflict resolver maps SelectionDragging to SelectionDragEnd`() {
+        val actions = GestureConflictResolver.resolveConflict(
+            GestureState.SelectionDragging(SelectionEdge.End, PointPx(3f, 3f))
+        )
+
+        assertThat(actions).containsExactly(GestureAction.SelectionDragEnd)
     }
 
     @Test

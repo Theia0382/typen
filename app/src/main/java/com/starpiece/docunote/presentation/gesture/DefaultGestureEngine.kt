@@ -1,12 +1,13 @@
 package com.starpiece.docunote.presentation.gesture
 
 import com.starpiece.docunote.domain.common.input.PointerKind
+import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.presentation.input.InputMode
 
 /**
  * 통합 순수 제스처 엔진의 기본 구현.
  *
- * [process] 는 7-arm FSM([GestureState]) × 입력 이벤트([GestureEvent]) 전이를 exhaustive 하게
+ * [process] 는 8-arm FSM([GestureState]) × 입력 이벤트([GestureEvent]) 전이를 exhaustive 하게
  * 판정한다. 부작용은 전혀 없다 — consume / timer / dispatch / `TransformState` 변이를 수행하지
  * 않으며, androidx 타입을 import 하지 않는다(순수성 게이트). 동일한 `(prev, event, ctx)` 입력은
  * 항상 동일한 [GestureTransition] 을 반환한다(참조 투명성).
@@ -55,6 +56,7 @@ class DefaultGestureEngine : GestureEngine {
             is GestureState.Handwriting -> fromHandwriting(prev, event)
             is GestureState.ShapeDrawing -> fromShapeDrawing(prev, event)
             is GestureState.ElementManipulating -> fromElementManipulating(prev, event)
+            is GestureState.SelectionDragging -> fromSelectionDragging(prev, event)
         }
     }
 
@@ -85,14 +87,15 @@ class DefaultGestureEngine : GestureEngine {
     /**
      * 시스템 취소 — 진행 제스처를 종료(취소)하고 [GestureState.Idle] 로 복귀.
      *
-     * 진행 제스처의 취소 액션(`StrokeCancel` / `ShapeDrawCancel` / `ElementCancel`)을 산출하며,
-     * 진행 제스처가 없으면 [GestureAction.None] 을 산출한다.
+     * 진행 제스처의 취소 액션(`StrokeCancel` / `ShapeDrawCancel` / `ElementCancel` / `SelectionDragEnd`)을
+     * 산출하며, 진행 제스처가 없으면 [GestureAction.None] 을 산출한다.
      */
     private fun cancelAll(prev: GestureState): GestureTransition {
         val action: GestureAction = when (prev) {
             is GestureState.Handwriting -> GestureAction.StrokeCancel
             is GestureState.ShapeDrawing -> GestureAction.ShapeDrawCancel
             is GestureState.ElementManipulating -> GestureAction.ElementCancel
+            is GestureState.SelectionDragging -> GestureAction.SelectionDragEnd
             else -> GestureAction.None
         }
         return GestureTransition(GestureState.Idle, listOf(action))
@@ -150,14 +153,21 @@ class DefaultGestureEngine : GestureEngine {
     /**
      * [GestureState.SingleTouch] 전이 — 의도 미확정 대기에서 후속 의도 확정.
      *
-     * - [GestureEvent.Timeout] (LONG_PRESS): hit 별 분기 — Element → `ElementContextMenu`,
-     *   Text → `TextLongPress`, TextWithElementSelected → `[ElementDeselect, TextLongPress]`
-     *   (해제 뒤 텍스트 처분 — 순서 유의미), Empty → `None`. (모두 [GestureState.Idle] 로 종료)
+     * - [GestureEvent.Timeout] (LONG_PRESS): hit 별 분기 — Element → `ElementContextMenu`
+     *   ([GestureState.Idle] 로 종료), Text → [GestureState.SelectionDragging](End, downPos) 진입 +
+     *   `TextLongPress`(잡은 채 대기 — 느리게 손을 뗀 뒤 드래그로 확장하는 조작이 죽지 않는다),
+     *   TextWithElementSelected → 같은 arm 진입 + `[ElementDeselect, TextLongPress]`(해제 뒤 텍스트
+     *   처분 — 순서 유의미), SelectionHandle → 같은 arm(hit.edge) 진입 + `SelectionHandleGrab`
+     *   (핸들 위에서 느리게 눌러도 잡은 채 대기), Empty → `None`([GestureState.Idle] 잔류).
      * - [GestureEvent.PointerMove] slop 초과: hit 별 분기 — Element → [GestureState.ElementManipulating]
-     *   (`ElementGrab` + `ElementDragTo`), Text/Empty/TextWithElementSelected → [GestureState.Panning]
-     *   (`ViewportTransform`, factor=1f). slop 이내 → 잔류(`None`).
-     * - [GestureEvent.PointerUp]: hit 별 분기 — Element → `ElementTap`, Text → `TextTap`,
-     *   Empty/TextWithElementSelected → `Deselect`. (모두 [GestureState.Idle] 로 종료)
+     *   (`ElementGrab` + `ElementDragTo`), SelectionHandle → [GestureState.SelectionDragging](hit.edge)
+     *   (`SelectionHandleGrab` + `SelectionDragTo` — element 원형과 동형, tapCount 무관),
+     *   Text/Empty/TextWithElementSelected → [GestureState.Panning] (`ViewportTransform`, factor=1f).
+     *   slop 이내 → 잔류(`None`).
+     * - [GestureEvent.PointerUp]: hit 별 분기 — Element → `ElementTap`, Text → tapCount ≥ 2 면
+     *   `TextMultiTap`, 아니면 `TextTap`, SelectionHandle → tapCount ≥ 2 면 `TextMultiTap`, 아니면
+     *   무동작(`None` — 핸들 위 단일 tap 은 아무 것도 하지 않는다), TextWithElementSelected/Empty →
+     *   `Deselect`(tapCount 무관). (모두 [GestureState.Idle] 로 종료)
      */
     private fun fromSingleTouch(
         prev: GestureState.SingleTouch,
@@ -168,11 +178,19 @@ class DefaultGestureEngine : GestureEngine {
             is HitTarget.Element ->
                 GestureTransition(GestureState.Idle, listOf(GestureAction.ElementContextMenu(hit)))
             is HitTarget.Text ->
-                GestureTransition(GestureState.Idle, listOf(GestureAction.TextLongPress(prev.downPos)))
+                GestureTransition(
+                    GestureState.SelectionDragging(SelectionEdge.End, prev.downPos),
+                    listOf(GestureAction.TextLongPress(prev.downPos))
+                )
             is HitTarget.TextWithElementSelected ->
                 GestureTransition(
-                    GestureState.Idle,
+                    GestureState.SelectionDragging(SelectionEdge.End, prev.downPos),
                     listOf(GestureAction.ElementDeselect, GestureAction.TextLongPress(prev.downPos))
+                )
+            is HitTarget.SelectionHandle ->
+                GestureTransition(
+                    GestureState.SelectionDragging(hit.edge, prev.downPos),
+                    listOf(GestureAction.SelectionHandleGrab(hit))
                 )
             is HitTarget.Empty ->
                 noOp(GestureState.Idle)
@@ -187,6 +205,14 @@ class DefaultGestureEngine : GestureEngine {
                     GestureTransition(
                         GestureState.ElementManipulating(hit, event.pos),
                         listOf(GestureAction.ElementGrab(hit), GestureAction.ElementDragTo(event.pos))
+                    )
+                is HitTarget.SelectionHandle ->
+                    GestureTransition(
+                        GestureState.SelectionDragging(hit.edge, event.pos),
+                        listOf(
+                            GestureAction.SelectionHandleGrab(hit),
+                            GestureAction.SelectionDragTo(event.pos)
+                        )
                     )
                 // hit=Text/Empty/TextWithElementSelected & Touch → 1-finger pan (G15).
                 // ViewportTransform 의 panDelta = 직전(down) 대비 현 프레임 증분.
@@ -208,7 +234,24 @@ class DefaultGestureEngine : GestureEngine {
             is HitTarget.Element ->
                 GestureTransition(GestureState.Idle, listOf(GestureAction.ElementTap(hit)))
             is HitTarget.Text ->
-                GestureTransition(GestureState.Idle, listOf(GestureAction.TextTap(event.pos)))
+                if (ctx.tapCount >= 2) {
+                    GestureTransition(
+                        GestureState.Idle,
+                        listOf(GestureAction.TextMultiTap(event.pos, ctx.tapCount))
+                    )
+                } else {
+                    GestureTransition(GestureState.Idle, listOf(GestureAction.TextTap(event.pos)))
+                }
+            is HitTarget.SelectionHandle ->
+                if (ctx.tapCount >= 2) {
+                    GestureTransition(
+                        GestureState.Idle,
+                        listOf(GestureAction.TextMultiTap(event.pos, ctx.tapCount))
+                    )
+                } else {
+                    // 핸들 위 단일 tap 은 무동작 — TextTap/TextLongPress 어느 것도 내지 않는다.
+                    noOp(GestureState.Idle)
+                }
             is HitTarget.TextWithElementSelected ->
                 GestureTransition(GestureState.Idle, listOf(GestureAction.Deselect))
             is HitTarget.Empty ->
@@ -333,6 +376,35 @@ class DefaultGestureEngine : GestureEngine {
 
         is GestureEvent.PointerUp ->
             GestureTransition(GestureState.Idle, listOf(GestureAction.ElementRelease))
+
+        else -> noOp(prev)
+    }
+
+    // ── SelectionDragging ────────────────────────────────────────────────────────
+
+    /**
+     * [GestureState.SelectionDragging] 전이 — 텍스트 선택 확장 드래그 진행(핸들 grab 또는
+     * long-press 유지 드래그).
+     *
+     * - [GestureEvent.PointerMove] → 잔류(같은 edge), `SelectionDragTo`.
+     * - [GestureEvent.PointerUp] → [GestureState.Idle], `SelectionDragEnd`.
+     *
+     * [GestureEvent.MultiFingerMove] / [GestureEvent.Cancel] 은 `process()` 상단에서 선처리되므로
+     * 여기 도달하지 않는다(각각 [GestureConflictResolver] 를 경유해 `SelectionDragEnd` 산출).
+     * 그 외(PointerDown / Timeout)는 정의되지 않은 입력이라 잔류(`None`).
+     */
+    private fun fromSelectionDragging(
+        prev: GestureState.SelectionDragging,
+        event: GestureEvent
+    ): GestureTransition = when (event) {
+        is GestureEvent.PointerMove ->
+            GestureTransition(
+                GestureState.SelectionDragging(prev.edge, event.pos),
+                listOf(GestureAction.SelectionDragTo(event.pos))
+            )
+
+        is GestureEvent.PointerUp ->
+            GestureTransition(GestureState.Idle, listOf(GestureAction.SelectionDragEnd))
 
         else -> noOp(prev)
     }

@@ -5,7 +5,8 @@ package com.starpiece.docunote.presentation.gesture
  *
  * 액션은 1~2개다(빈 리스트 없음 — 무동작은 `None`). 2개인 경우는 2-finger 승격(종료 액션 +
  * `ViewportTransform`)과 element 선택 중 본문 long-press(`ElementDeselect` + `TextLongPress`)
- * 두 가지이며 순서가 유의미하다.
+ * 두 가지이며 순서가 유의미하다. 그 외 `[SelectionHandleGrab, SelectionDragTo]`(element grab 과
+ * 동형)도 2개다.
  *
  * @property newState 전이 후 상태
  * @property actions 산출 액션 (순서 유의미 — 종료 액션이 viewport 보다 먼저)

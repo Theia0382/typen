@@ -186,6 +186,7 @@ class StrokeDownSelectionCollapseGuardTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     modifier = Modifier.testTag(tag)
                 )
             }

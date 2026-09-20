@@ -5,6 +5,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -14,9 +15,9 @@ import org.junit.Test
 /**
  * [DefaultGestureEngine] 의 순수 FSM 전이 단위 테스트.
  *
- * 7 상태 × 6 이벤트 = 42 셀 전이 매트릭스를 빠짐없이 덮고(상태별 그룹), 분기 조건이 있는 셀
- * (`SingleTouch` 의 hit / pointerKind / inputMode / fingerAsPen)은 전수 검증한다. 또한 참조
- * 투명성(동일 입력 → 동일 출력)을 property 로 검증한다.
+ * 8 상태 × 6 이벤트 = 48 셀 전이 매트릭스를 빠짐없이 덮고(상태별 그룹), 분기 조건이 있는 셀
+ * (`SingleTouch` 의 hit / pointerKind / inputMode / fingerAsPen / tapCount)은 전수 검증한다. 또한
+ * 참조 투명성(동일 입력 → 동일 출력)을 property 로 검증한다.
  *
  * 엔진은 순수 함수이므로 Robolectric / mock 이 불필요하다.
  */
@@ -46,14 +47,16 @@ class GestureEngineTest : BaseTest() {
         fingerAsPenEnabled: Boolean = false,
         shapeAvailable: Boolean = false,
         hitTarget: HitTarget = HitTarget.Empty,
-        touchSlop: Float = slop
+        touchSlop: Float = slop,
+        tapCount: Int = 1
     ) = GestureContext(
         inputMode = inputMode,
         pointerKind = pointerKind,
         fingerAsPenEnabled = fingerAsPenEnabled,
         shapeAvailable = shapeAvailable,
         hitTarget = hitTarget,
-        touchSlop = touchSlop
+        touchSlop = touchSlop,
+        tapCount = tapCount
     )
 
     private fun down(
@@ -79,6 +82,7 @@ class GestureEngineTest : BaseTest() {
     private val handwriting = GestureState.Handwriting(p0, PointerKind.Stylus)
     private val shapeDrawing = GestureState.ShapeDrawing(p0, p0)
     private val elementManipulating = GestureState.ElementManipulating(elementHit(), p0)
+    private val selectionDragging = GestureState.SelectionDragging(SelectionEdge.End, p0)
 
     // ════════════════════════════════════════════════════════════════════════════
     //  상태 1 — Idle (× 6 이벤트)
@@ -266,6 +270,22 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
+    fun `SingleTouch + PointerMove beyond slop on SelectionHandle grabs and drags regardless of tapCount`() {
+        // 핸들 드래그는 element grab 과 동형 — tapCount 는 무관하다(더블탭 창 안에서도 핸들 드래그가
+        // 즉시 선다).
+        val hit = HitTarget.SelectionHandle(SelectionEdge.Start)
+        for (count in listOf(1, 2)) {
+            val t = engine.process(singleTouch, move(pFar), ctx(hitTarget = hit, tapCount = count))
+
+            assertThat(t.newState).isEqualTo(GestureState.SelectionDragging(SelectionEdge.Start, pFar))
+            assertThat(t.actions).containsExactly(
+                GestureAction.SelectionHandleGrab(hit),
+                GestureAction.SelectionDragTo(pFar)
+            ).inOrder()
+        }
+    }
+
+    @Test
     fun `SingleTouch + PointerMove beyond slop on Text starts Panning (G15)`() {
         val t = engine.process(singleTouch, move(pFar), ctx(hitTarget = HitTarget.Text))
 
@@ -316,11 +336,13 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `SingleTouch + Timeout on Text signals TextLongPress (G7)`() {
+    fun `SingleTouch + Timeout on Text enters SelectionDragging and signals TextLongPress (G7)`() {
+        // long-press deadline 은 이제 Idle 로 종결하지 않고 SelectionDragging(End) 으로 진입해
+        // 잡은 채 대기한다(느리게 손을 뗀 뒤 드래그로 확장하는 조작이 죽지 않는다).
         val st = GestureState.SingleTouch(p10, PointerKind.Touch, 1L)
         val t = engine.process(st, timeout(p10), ctx(hitTarget = HitTarget.Text))
 
-        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging(SelectionEdge.End, p10))
         assertThat(t.actions).containsExactly(GestureAction.TextLongPress(p10))
     }
 
@@ -333,15 +355,26 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
-    fun `SingleTouch + Timeout on TextWithElementSelected deselects then signals TextLongPress in order (D18)`() {
+    fun `SingleTouch + Timeout on TextWithElementSelected deselects then signals TextLongPress in order and enters SelectionDragging (ADR-0081)`() {
         val st = GestureState.SingleTouch(p10, PointerKind.Touch, 1L)
         val t = engine.process(st, timeout(p10), ctx(hitTarget = HitTarget.TextWithElementSelected))
 
-        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging(SelectionEdge.End, p10))
         assertThat(t.actions).containsExactly(
             GestureAction.ElementDeselect,
             GestureAction.TextLongPress(p10)
         ).inOrder()
+    }
+
+    @Test
+    fun `SingleTouch + Timeout on SelectionHandle enters SelectionDragging with grab signal`() {
+        val st = GestureState.SingleTouch(p10, PointerKind.Touch, 1L)
+        val hit = HitTarget.SelectionHandle(SelectionEdge.Start)
+        val t = engine.process(st, timeout(p10), ctx(hitTarget = hit))
+
+        // 핸들 위에서 느리게 눌러도 잡은 채 대기 — TextTap/TextLongPress 어느 것도 내지 않는다.
+        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging(SelectionEdge.Start, p10))
+        assertThat(t.actions).containsExactly(GestureAction.SelectionHandleGrab(hit))
     }
 
     // PointerUp — Element / Text / Empty / TextWithElementSelected
@@ -363,6 +396,35 @@ class GestureEngineTest : BaseTest() {
     }
 
     @Test
+    fun `SingleTouch + PointerUp on Text with tapCount 2 or 3 signals TextMultiTap instead of TextTap`() {
+        for (count in listOf(2, 3)) {
+            val t = engine.process(singleTouch, up(p10), ctx(hitTarget = HitTarget.Text, tapCount = count))
+
+            assertThat(t.newState).isEqualTo(GestureState.Idle)
+            assertThat(t.actions).containsExactly(GestureAction.TextMultiTap(p10, count))
+        }
+    }
+
+    @Test
+    fun `SingleTouch + PointerUp on SelectionHandle with tapCount 1 is no-op`() {
+        val hit = HitTarget.SelectionHandle(SelectionEdge.End)
+        val t = engine.process(singleTouch, up(p0), ctx(hitTarget = hit))
+
+        // 핸들 위 단일 tap 은 아무 것도 하지 않는다 — TextTap/TextLongPress 어느 것도 내지 않는다.
+        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `SingleTouch + PointerUp on SelectionHandle with tapCount 3 signals TextMultiTap (triple-tap protection)`() {
+        val hit = HitTarget.SelectionHandle(SelectionEdge.End)
+        val t = engine.process(singleTouch, up(p10), ctx(hitTarget = hit, tapCount = 3))
+
+        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.actions).containsExactly(GestureAction.TextMultiTap(p10, 3))
+    }
+
+    @Test
     fun `SingleTouch + PointerUp on Empty deselects (G8)`() {
         val t = engine.process(singleTouch, up(p0), ctx(hitTarget = HitTarget.Empty))
 
@@ -373,6 +435,18 @@ class GestureEngineTest : BaseTest() {
     @Test
     fun `SingleTouch + PointerUp on TextWithElementSelected deselects (D18 transition 18 preserved)`() {
         val t = engine.process(singleTouch, up(p0), ctx(hitTarget = HitTarget.TextWithElementSelected))
+
+        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.actions).containsExactly(GestureAction.Deselect)
+    }
+
+    @Test
+    fun `SingleTouch + PointerUp on TextWithElementSelected deselects regardless of tapCount`() {
+        val t = engine.process(
+            singleTouch,
+            up(p0),
+            ctx(hitTarget = HitTarget.TextWithElementSelected, tapCount = 2)
+        )
 
         assertThat(t.newState).isEqualTo(GestureState.Idle)
         assertThat(t.actions).containsExactly(GestureAction.Deselect)
@@ -661,11 +735,63 @@ class GestureEngineTest : BaseTest() {
     }
 
     // ════════════════════════════════════════════════════════════════════════════
+    //  상태 8 — SelectionDragging (× 6 이벤트)
+    // ════════════════════════════════════════════════════════════════════════════
+
+    @Test
+    fun `SelectionDragging + PointerDown is no-op`() {
+        val t = engine.process(selectionDragging, down(p10), ctx())
+        assertThat(t.newState).isEqualTo(selectionDragging)
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `SelectionDragging + PointerMove drags and preserves edge`() {
+        val sd = GestureState.SelectionDragging(SelectionEdge.Start, p0)
+        val t = engine.process(sd, move(p10), ctx())
+
+        assertThat(t.newState).isEqualTo(GestureState.SelectionDragging(SelectionEdge.Start, p10))
+        assertThat(t.actions).containsExactly(GestureAction.SelectionDragTo(p10))
+    }
+
+    @Test
+    fun `SelectionDragging + PointerUp ends drag`() {
+        val t = engine.process(selectionDragging, up(p10), ctx())
+        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.actions).containsExactly(GestureAction.SelectionDragEnd)
+    }
+
+    @Test
+    fun `SelectionDragging + Timeout is no-op`() {
+        val t = engine.process(selectionDragging, timeout(), ctx())
+        assertThat(t.newState).isEqualTo(selectionDragging)
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `SelectionDragging + MultiFingerMove ends drag then promotes`() {
+        val t = engine.process(selectionDragging, multi(centroid = p10), ctx())
+
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
+        assertThat(t.actions).containsExactly(
+            GestureAction.SelectionDragEnd,
+            GestureAction.ViewportTransform(p10, factor = 1.2f, panDelta = PointPx(2f, 0f))
+        ).inOrder()
+    }
+
+    @Test
+    fun `SelectionDragging + Cancel ends drag and returns to Idle`() {
+        val t = engine.process(selectionDragging, GestureEvent.Cancel, ctx())
+        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.actions).containsExactly(GestureAction.SelectionDragEnd)
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════
     //  참조 투명성 (property) — 동일 입력 → 동일 출력
     // ════════════════════════════════════════════════════════════════════════════
 
     @Test
-    fun `process is referentially transparent across all 42 cells`() {
+    fun `process is referentially transparent across all 48 cells`() {
         val states = listOf(
             GestureState.Idle,
             singleTouch,
@@ -673,7 +799,8 @@ class GestureEngineTest : BaseTest() {
             zoomPan,
             handwriting,
             shapeDrawing,
-            elementManipulating
+            elementManipulating,
+            selectionDragging
         )
         val events = listOf(
             down(p10, PointerKind.Touch),
@@ -688,8 +815,10 @@ class GestureEngineTest : BaseTest() {
             ctx(hitTarget = HitTarget.Text),
             ctx(hitTarget = HitTarget.TextWithElementSelected),
             ctx(hitTarget = elementHit()),
+            ctx(hitTarget = HitTarget.SelectionHandle(SelectionEdge.Start)),
             ctx(inputMode = InputMode.ShapeDrawing, shapeAvailable = true),
-            ctx(pointerKind = PointerKind.Stylus)
+            ctx(pointerKind = PointerKind.Stylus),
+            ctx(hitTarget = HitTarget.Text, tapCount = 2)
         )
 
         for (s in states) {
@@ -706,9 +835,16 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `every transition yields at least one action`() {
-        // 42 셀 + 분기 전수에서 actions 가 비지 않음(항상 None 이상) — 어댑터 라우팅 누락 방지.
+        // 48 셀 + 분기 전수에서 actions 가 비지 않음(항상 None 이상) — 어댑터 라우팅 누락 방지.
         val states = listOf(
-            GestureState.Idle, singleTouch, panning, zoomPan, handwriting, shapeDrawing, elementManipulating
+            GestureState.Idle,
+            singleTouch,
+            panning,
+            zoomPan,
+            handwriting,
+            shapeDrawing,
+            elementManipulating,
+            selectionDragging
         )
         val events = listOf(down(p10), move(pFar), up(p10), timeout(), multi(), GestureEvent.Cancel)
 

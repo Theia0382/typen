@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -98,5 +99,34 @@ class TextContextMenuControllerTest {
         val controller = TextContextMenuController()
 
         assertNull(controller.request.value)
+    }
+
+    // =================================================================================
+    // G11 — TextUnitAbsentCaretPlaced / TextUnitSelected 도 WordAbsentCaretPlaced /
+    // WordSelected 와 같은 파생 규칙을 따른다(ADR-0116).
+    // =================================================================================
+
+    @Test
+    fun `G11-a TextUnitAbsentCaretPlaced with collapsed selection surfaces Caret`() {
+        val controller = TextContextMenuController()
+
+        controller.applyOutcome(
+            ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Sentence),
+            collapsedSelection
+        )
+
+        assertEquals(TextContextMenuRequest.Caret, controller.request.value)
+    }
+
+    @Test
+    fun `G11-b TextUnitSelected with non-collapsed selection maps to Selection request`() {
+        val controller = TextContextMenuController()
+
+        controller.applyOutcome(
+            ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Paragraph),
+            nonCollapsedSelection
+        )
+
+        assertEquals(TextContextMenuRequest.Selection, controller.request.value)
     }
 }

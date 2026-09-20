@@ -33,6 +33,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
+import com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayerTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -98,6 +99,8 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
+        // G29 — 비-collapsed 선택이면 핸들 Layer 도 함께 마운트된다(SelectionLayer 와 동형 게이트).
+        composeTestRule.onNodeWithTag(SelectionHandleLayerTestTags.HANDLE_CANVAS).assertExists()
         // 기록된 rect == stub fragment rect 전량 — 레이어가 fragment 를 공유 좌표 경로로 실제 흘렸음.
         assertThat(recordingCalculator.documentToScreenRectCalls).containsExactly(stubRect)
     }
@@ -157,6 +160,8 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
+        // G29 — collapsed 선택이면 핸들 Layer 도 마운트되지 않는다.
+        composeTestRule.onNodeWithTag(SelectionHandleLayerTestTags.HANDLE_CANVAS).assertDoesNotExist()
     }
 
     /**
@@ -225,6 +230,8 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
+        // G29 — IME 세션 비활성이어도 핸들은 계속 표시된다(SelectionLayer 와 같은 축 무관).
+        composeTestRule.onNodeWithTag(SelectionHandleLayerTestTags.HANDLE_CANVAS).assertExists()
     }
 
     @Test
@@ -252,6 +259,8 @@ class EditorCanvasSelectionHighlightGuardTest : BaseTest() {
 
         composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
         composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertDoesNotExist()
+        // G29 — ShapeDrawing 모드에서는 핸들도 표시되지 않는다(TextInput 한정).
+        composeTestRule.onNodeWithTag(SelectionHandleLayerTestTags.HANDLE_CANVAS).assertDoesNotExist()
     }
 
     // ==============================

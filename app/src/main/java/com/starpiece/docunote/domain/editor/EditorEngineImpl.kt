@@ -117,10 +117,13 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
  *
- * editor Spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 단어 부재 caret 배치 / 표시 페이지 전체 선택):
- *   - §24.1 [executeSelectWordAt] — [isPointOnGlyphAt] 로 글자 위 판별 후 [WordBoundaryResolver]
- *     위임 단어 경계 조회 + selection 확립, 단어 부재 시 caret 배치
- *     ([ExecutionOutcome.WordAbsentCaretPlaced]).
+ * editor Spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 단어·문장·문단 부재 caret 배치 /
+ * 표시 페이지 전체 선택):
+ *   - editor Spec §24.10 / §24.1(단어 공용 게이트) [executeSelectTextUnit] —
+ *     [isPointOnGlyphAt] 로 글자 위 판별 후 [TextBoundaryResolver] 위임으로 단어 / 문장 /
+ *     문단 경계 조회 + selection 확립, 범위 부재 시 caret 배치
+ *     ([ExecutionOutcome.WordAbsentCaretPlaced] / [ExecutionOutcome.TextUnitAbsentCaretPlaced]).
+ *     [executeSelectWordAt] 은 `unit = Word` 위임(어휘만 분리, 로직 사본 없음).
  *   - §24.2 [extractSelectedText] — [SelectionText] 위임 선택 plain text 추출.
  *   - editor Spec §24.5 [executeCollapseSelection] — selection 을 Document 순서 시작점으로 접음 (context menu
  *     dismiss 등).
@@ -365,6 +368,12 @@ class EditorEngineImpl(
 
         is EditorCommand.SelectWordAt ->
             executeSelectWordAt(document, cursor, selection, command.pageId, command.pointPageLocal)
+        is EditorCommand.SelectTextUnitAt ->
+            executeSelectTextUnit(
+                document, cursor, selection, command.pageId, command.pointPageLocal, command.unit
+            )
+        is EditorCommand.AlignSelectionFocus ->
+            executeAlignSelectionFocus(document, cursor, selection, command.edge)
         EditorCommand.CollapseSelection ->
             executeCollapseSelection(document, cursor, selection)
         EditorCommand.DeleteSelection ->
@@ -623,7 +632,8 @@ class EditorEngineImpl(
      *     본 명령들은 stack 자체를 조작하므로 push 시 무한 loop / 부정합 발생.
      *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — cursor / selection
      *     만 변경, Document mutation 0. Undo/Redo 대상이 아님 (사용자 액션 직관 정합).
-     *   - [EditorCommand.SelectWordAt] / [EditorCommand.CollapseSelection] /
+     *   - [EditorCommand.SelectWordAt] / [EditorCommand.SelectTextUnitAt] /
+     *     [EditorCommand.AlignSelectionFocus] / [EditorCommand.CollapseSelection] /
      *     [EditorCommand.SelectPageText] — selection 만 변경, Document mutation 0. 위와
      *     동일 사유로 push 0.
      *
@@ -651,6 +661,8 @@ class EditorEngineImpl(
      *     무변동.
      *   - [ExecutionOutcome.WordSelected] — selection 만 변경, Document 무변동.
      *   - [ExecutionOutcome.WordAbsentCaretPlaced] — cursor 만 변경, Document 무변동.
+     *   - [ExecutionOutcome.TextUnitSelected] — selection 만 변경, Document 무변동.
+     *   - [ExecutionOutcome.TextUnitAbsentCaretPlaced] — cursor 만 변경, Document 무변동.
      *
      * @param command dispatch 된 [EditorCommand].
      * @param outcome [execute] 결과의 [ExecutionOutcome].
@@ -669,6 +681,8 @@ class EditorEngineImpl(
             is EditorCommand.MoveCursor,
             is EditorCommand.ExtendSelection,
             is EditorCommand.SelectWordAt,
+            is EditorCommand.SelectTextUnitAt,
+            is EditorCommand.AlignSelectionFocus,
             EditorCommand.CollapseSelection,
             EditorCommand.SelectPageText -> return false
             else -> Unit
@@ -686,7 +700,9 @@ class EditorEngineImpl(
             is ExecutionOutcome.MergeFailed,
             is ExecutionOutcome.DeletePageFailed,
             ExecutionOutcome.WordSelected,
-            ExecutionOutcome.WordAbsentCaretPlaced -> false
+            ExecutionOutcome.WordAbsentCaretPlaced,
+            is ExecutionOutcome.TextUnitSelected,
+            is ExecutionOutcome.TextUnitAbsentCaretPlaced -> false
         }
     }
 
@@ -699,9 +715,10 @@ class EditorEngineImpl(
      * 사용자가 개별 동작 단위로 Undo 할 수 있도록 합니다.
      *
      * push 대상이 아닌 command (Undo / Redo / RollbackToSnapshot / MoveCursor /
-     * ExtendSelection / SelectWordAt / CollapseSelection / SelectPageText) 는
-     * [shouldRecordUndo] 에서 이미 걸러지므로 본 함수에 도달하지 않습니다. 방어적으로
-     * false 를 반환합니다 (만약 도달하더라도 별도 entry 로 push — 안전 방향).
+     * ExtendSelection / SelectWordAt / SelectTextUnitAt / AlignSelectionFocus /
+     * CollapseSelection / SelectPageText) 는 [shouldRecordUndo] 에서 이미 걸러지므로 본 함수에
+     * 도달하지 않습니다. 방어적으로 false 를 반환합니다 (만약 도달하더라도 별도 entry 로 push —
+     * 안전 방향).
      *
      * @param command 판정 대상 [EditorCommand].
      * @return true 이면 debounce 대상 (연속 push 시 skip 가능), false 이면 별도 entry 생성.
@@ -734,27 +751,22 @@ class EditorEngineImpl(
         is EditorCommand.MoveCursor -> false
         is EditorCommand.ExtendSelection -> false
         is EditorCommand.SelectWordAt -> false
+        is EditorCommand.SelectTextUnitAt -> false
+        is EditorCommand.AlignSelectionFocus -> false
         EditorCommand.CollapseSelection -> false
         EditorCommand.SelectPageText -> false
     }
 
     // =================================================================================
-    // editor Spec §24 — 텍스트 선택 표면: SelectWordAt / CollapseSelection / extractSelectedText /
-    // DeleteSelection(선택 범위 삭제 코어) / SelectPageText(표시 페이지 전체 선택)
+    // editor Spec §24 — 텍스트 선택 표면: SelectWordAt / SelectTextUnitAt / CollapseSelection /
+    // extractSelectedText / DeleteSelection(선택 범위 삭제 코어) / SelectPageText(표시 페이지
+    // 전체 선택)
     // =================================================================================
 
     /**
-     * editor Spec §24.1 — 지점 기반 단어 선택.
-     *
-     * [pointPageLocal] 을 [LayoutEngine.hitTestText] 로 hit test 한 후, 그 위치가 실제 글자
-     * box 안이면([isPointOnGlyphAt]) [WordBoundaryResolver] 로 단어 경계를 산출해 selection 을
-     * 그 범위로 설정한다. hit test 실패(적중 게이트 밖(텍스트 extent 밖 여백) / page 미발견 /
-     * 빈 슬라이스) 또는 hit 된 paragraph 가 Document 에서 발견되지 않으면 입력을 그대로 보존한
-     * [ExecutionOutcome.NoOp] 을 반환한다. 단어가 없으면(공백 · 구두점 · 빈 문단 · 글자 box
-     * 밖) cursor 만 그 지점에 배치하고 selection 을 collapse 한다.
-     *
-     * cross-PermanentPage clamp 는 발생하지 않는다 — 단어는 단일 문단 안이고 문단은 단일
-     * PermanentPage 소유이기 때문이다.
+     * editor Spec §24.1 — 지점 기반 단어 선택. [executeSelectTextUnit] 의 `unit = Word` 위임
+     * — long-press 어휘([EditorCommand.SelectWordAt])를 유지하기 위한 얇은 래퍼일 뿐, 범위
+     * 산출 로직은 [executeSelectTextUnit] 하나뿐이다(사본 없음).
      */
     private fun executeSelectWordAt(
         document: Document,
@@ -762,6 +774,38 @@ class EditorEngineImpl(
         selection: Selection,
         pageId: PageId,
         pointPageLocal: PointEMU
+    ): EditorResult = executeSelectTextUnit(
+        document, cursor, selection, pageId, pointPageLocal, TextSelectionUnit.Word
+    )
+
+    /**
+     * editor Spec §24.10 / §24.1(단어 공용 게이트) — 지점 기반 텍스트 단위 선택.
+     * [EditorCommand.SelectWordAt] (long-press,
+     * `unit = Word`) 과 [EditorCommand.SelectTextUnitAt] (더블탭 `Sentence` · 트리플탭
+     * `Paragraph`) 의 공용 실행부다.
+     *
+     * [pointPageLocal] 을 [LayoutEngine.hitTestText] 로 hit test 한 후, 그 위치가 실제 글자
+     * box 안이면([isPointOnGlyphAt] — 세 단위가 공유하는 게이트, ADR-0116) [TextBoundaryResolver]
+     * 로 [unit] 에 대응하는 범위(단어 / 문장 / 문단)를 산출해 selection 을 그 범위로 설정한다.
+     * hit test 실패(적중 게이트 밖(텍스트 extent 밖 여백) / page 미발견 / 빈 슬라이스) 또는
+     * hit 된 paragraph 가 Document 에서 발견되지 않으면 입력을 그대로 보존한
+     * [ExecutionOutcome.NoOp] 을 반환한다. 범위가 없으면(공백 · 구두점 · 빈 문단 · 글자 box
+     * 밖) cursor 만 그 지점에 배치하고 selection 을 collapse 한다 — outcome 은 [unit] 이
+     * [TextSelectionUnit.Word] 면 [ExecutionOutcome.WordSelected] /
+     * [ExecutionOutcome.WordAbsentCaretPlaced], 그 외(`Sentence`/`Paragraph`)면
+     * [ExecutionOutcome.TextUnitSelected] / [ExecutionOutcome.TextUnitAbsentCaretPlaced] 로
+     * 갈린다(어휘 보존, ADR-0116).
+     *
+     * cross-PermanentPage clamp 는 발생하지 않는다 — 단어 · 문장 · 문단 모두 단일 문단 안이고
+     * 문단은 단일 PermanentPage 소유이기 때문이다.
+     */
+    private fun executeSelectTextUnit(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        pageId: PageId,
+        pointPageLocal: PointEMU,
+        unit: TextSelectionUnit
     ): EditorResult {
         val hit = layoutEngine.hitTestText(document, pageId, pointPageLocal)
             ?: return EditorResult(
@@ -780,7 +824,14 @@ class EditorEngineImpl(
         val hitCursor = Cursor(hit.paragraphId, hit.charOffset, hit.affinity)
         val onGlyph = isPointOnGlyphAt(document, pageId, hit, pointPageLocal)
         val range = if (onGlyph) {
-            WordBoundaryResolver.wordRangeAt(paragraph.plainText(), hit.charOffset)
+            when (unit) {
+                TextSelectionUnit.Word ->
+                    TextBoundaryResolver.wordRangeAt(paragraph.plainText(), hit.charOffset)
+                TextSelectionUnit.Sentence ->
+                    TextBoundaryResolver.sentenceRangeAt(paragraph.plainText(), hit.charOffset)
+                TextSelectionUnit.Paragraph ->
+                    TextBoundaryResolver.paragraphRange(paragraph.plainText())
+            }
         } else {
             null
         }
@@ -789,7 +840,7 @@ class EditorEngineImpl(
                 document = document,
                 cursor = hitCursor,
                 selection = Selection.collapsed(hitCursor),
-                outcome = ExecutionOutcome.WordAbsentCaretPlaced
+                outcome = textUnitAbsentOutcome(unit)
             )
         }
         val anchor = Cursor(hit.paragraphId, range.start)
@@ -798,7 +849,65 @@ class EditorEngineImpl(
             document = document,
             cursor = focus,
             selection = Selection(anchor = anchor, focus = focus),
-            outcome = ExecutionOutcome.WordSelected
+            outcome = textUnitSelectedOutcome(unit)
+        )
+    }
+
+    /** [unit] 에 대응하는 "범위 선택됨" outcome — [TextSelectionUnit.Word] 는 어휘 보존. */
+    private fun textUnitSelectedOutcome(unit: TextSelectionUnit): ExecutionOutcome =
+        when (unit) {
+            TextSelectionUnit.Word -> ExecutionOutcome.WordSelected
+            TextSelectionUnit.Sentence, TextSelectionUnit.Paragraph ->
+                ExecutionOutcome.TextUnitSelected(unit)
+        }
+
+    /** [unit] 에 대응하는 "범위 부재, caret 배치" outcome — [TextSelectionUnit.Word] 는 어휘 보존. */
+    private fun textUnitAbsentOutcome(unit: TextSelectionUnit): ExecutionOutcome =
+        when (unit) {
+            TextSelectionUnit.Word -> ExecutionOutcome.WordAbsentCaretPlaced
+            TextSelectionUnit.Sentence, TextSelectionUnit.Paragraph ->
+                ExecutionOutcome.TextUnitAbsentCaretPlaced(unit)
+        }
+
+    /**
+     * editor Spec §24.9 — [EditorCommand.AlignSelectionFocus] 실행부.
+     *
+     * [selection] 을 Document 순서로 정렬(`orderSelectionByDocumentPosition`)해 [edge] 가
+     * 가리키는 끝(시작 / 끝)을 얻는다. 그 끝이 이미 [Selection.focus] 면 정렬할 것이 없어
+     * `NoOp`. 아니면 anchor / focus 를 그대로 맞바꾼다 — 각 `Cursor` 인스턴스(affinity 포함)를
+     * 재계산 없이 교환할 뿐이다. Document 는 무변동이며 cursor 는 새 focus 로 갱신된다.
+     */
+    private fun executeAlignSelectionFocus(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        edge: SelectionEdge
+    ): EditorResult {
+        if (selection.isCollapsed) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("AlignSelectionFocus selection collapsed")
+            )
+        }
+        val ordered = orderSelectionByDocumentPosition(document, selection)
+        val target = if (edge == SelectionEdge.Start) ordered.start else ordered.end
+        if (selection.focus.samePositionAs(target)) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("AlignSelectionFocus already focus")
+            )
+        }
+        val newFocus = selection.anchor
+        val newAnchor = selection.focus
+        return EditorResult(
+            document = document,
+            cursor = newFocus,
+            selection = Selection(anchor = newAnchor, focus = newFocus),
+            outcome = ExecutionOutcome.Success
         )
     }
 
@@ -4671,7 +4780,7 @@ class EditorEngineImpl(
      * ParagraphStart/ParagraphEnd, DocumentStart/DocumentEnd)은 granularity 를 소비하지 않는다.
      *
      * - [MoveDirection.Left] / [MoveDirection.Right] : [MoveGranularity.Character] 이외
-     *   granularity 는 모두 null. [EditorCommand.SelectWordAt] 의 [WordBoundaryResolver]
+     *   granularity 는 모두 null. [EditorCommand.SelectWordAt] 의 [TextBoundaryResolver]
      *   (BreakIterator) 산식이 단어 경계의 SSoT이며, 방향키 Word 단위 이동은 여전히 미지원.
      * - [MoveDirection.Up] / [MoveDirection.Down] : [MoveGranularity.Line] 이외 granularity 는
      *   모두 null (Paragraph/Page 단위 수직 이동은 현재 미지원).

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -23,6 +24,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
+import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -37,6 +39,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
@@ -44,6 +47,9 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.TextSelectionUnit
+import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -54,8 +60,10 @@ import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * F1 — 텍스트 context menu 의 실 [EditorScreenHost] 종단 가드.
@@ -113,6 +121,30 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     /** G8-b′ 실 long-press 가상시간 경과분 — [TextLongPressExecuteGuardTest] 와 동형 산식. */
     private val longPressTimeoutMillis =
         android.view.ViewConfiguration.getLongPressTimeout().toLong()
+
+    /**
+     * G21~G23 프렐류드 경과분 — 활성화 tap 이 뒤따르는 핸들 grab down 과 같은 다중-tap 사슬로
+     * 묶이지 않도록(제스처 엔진의 tapCount 상태) double-tap 판정 window 를 흘려보낸다.
+     */
+    private val doubleTapTimeoutMillis =
+        android.view.ViewConfiguration.getDoubleTapTimeout().toLong()
+
+    /**
+     * E2E-T2 더블탭 사슬 창 하한 — `android.view.ViewConfiguration.getDoubleTapMinTime()` 은
+     * 공개 SDK stub 에 없는 hidden API(컴파일 불가)라, compose-ui 1.7.3
+     * `AndroidViewConfiguration.getDoubleTapMinTimeMillis()` 바이트코드로 직접 확인한 리터럴
+     * `40`(ms)을 그대로 쓴다(재유도 아님 — 그 함수 자체가 `return 40L` 상수).
+     */
+    private val doubleTapMinTimeMillis = 40L
+
+    /** [E2E-H4] — 선택 핸들 시각 크기 25dp(density 1)의 반지름. 원 중심 = anchor + (반지름, 반지름). */
+    private val HANDLE_RADIUS_PX = 12.5f
+
+    /** [E2E-H4] — 가장자리 자동 스크롤 밴드 폭 48dp(density 1). */
+    private val EDGE_BAND_PX = 48f
+
+    /** [E2E-H4] — 슬롭 초과를 보장하는 첫 이동량(하네스 touchSlop 보다 넉넉히 크다). */
+    private val SLOP_EXCEED_PX = 40f
 
     /**
      * G8-b′ — Popup 표출 중 `onRoot()` 가 다중 root 로 모호해지는 상황의 메인 콘텐츠 root
@@ -881,6 +913,11 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         }
         composeTestRule.mainClock.advanceTimeBy(longPressTimeoutMillis + 200L)
         composeTestRule.waitForIdle()
+        // up() 위생 — long-press 유지 드래그에서 Timeout 이 WordSelected 귀결이면 손을 떼지 않는 한 드래그
+        // arm 이 남는다(이 하네스는 실 텍스트 측정이라 WordAbsentCaretPlaced 로 귀결되는 편이나,
+        // 관측 집합에 WordSelected 도 열려 있어 arm 잔류를 안전하게 정리한다).
+        composeTestRule.mainContentRootNode().performTouchInput { up() }
+        composeTestRule.waitForIdle()
 
         val lastOutcome = editorViewModel.lastOutcome.value
         assertWithMessage(
@@ -941,4 +978,657 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
     //   가 `Selection` 으로 남았다(관측: `AssertionErrorWithFacts: expected: null but was: Selection`).
     //   팝업 자체 dismiss 결선은 설계상 소거 경로가 아니다(dismissOnClickOutside=false); 밖 tap
     //   소거는 D15 어댑터 경로(G7)가 봉인한다. 실측 채록은 Stage Worklog 참조.
+
+    /**
+     * G21 — E2E-H1(실 호스팅, 세로 오라클). [documentWithTwoParagraphs] 위에서 사다리 A 로
+     * p1 전체("page1", `[0,5)`)를 선택한 뒤, 실 [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer]
+     * end 핸들 원 중심을 실 좌표로 down 하고 한 줄 높이만큼 아래로 드래그해 선택을
+     * p2("second")까지 문단 전이시킨다 — 어댑터 결선(`SelectionHandleGrab`/`SelectionDragTo`)
+     * 자체는 [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleDragAdapterTest]
+     * 가 이미 봉인했고, 이 테스트는 실 [EditorScreen] 호스팅에서 그 결선이 실제로 도달함(hit
+     * 판정 → 어댑터 dispatch → VM 반영 → 하이라이트/메뉴 재렌더 → 클립보드 host)을 종단으로
+     * 확인한다.
+     *
+     * # 좌표 유도(오라클이 아니다 — 실 프로덕션 [com.starpiece.docunote.domain.layout.LayoutEngine]
+     * 로 "핸들이 실제로 그려질 위치"를 구하는 준비 단계다)
+     *
+     * [PageNavigationGuardHarness.startTestKoin] 이 조립한 production Koin 그래프에서
+     * `LayoutEngine`/`AndroidTextMeasurement`/`ILineBreaker` 를 `ViewModelModule` 과 동일한
+     * 인자로 재해상(factory — 매 `get()` 신규 인스턴스지만 순수 함수라 [editorViewModel] 이
+     * 내부에 쥔 인스턴스와 산출이 같다)해 [documentWithTwoParagraphs] 의 두 문단 selection
+     * bounds 를 직접 질의한 1 회성 실측이다(임시 프로브, 이 KDoc 에 관측값만 남긴다):
+     * ```
+     * p1[0,5) rect = RectEMU(left=0, top=0, right=28575, bottom=177800)       // 5 글자 → 1px/글자
+     * p2[0,6) rect = RectEMU(left=0, top=177800, right=34290, bottom=355600)  // 6 글자, 한 줄 아래
+     * contentAnchorRoot = (380, 222)                                          // fitScale=1.0(아래 재확인)
+     * ```
+     * [com.starpiece.docunote.presentation.compose.screens.model.selectionHandleAnchors] ·
+     * [com.starpiece.docunote.presentation.compose.screens.model.selectionHandleCircleCenter]
+     * (size=25px, density=1.0)를 그대로 적용하면 end 핸들 원 중심(content px) =
+     * `(28575/5715+12.5, 177800/5715+12.5)` = `(17.5, 43.61)`, root 좌표 =
+     * `contentAnchorRoot + 그 값` = `(397.5, 265.61)`. 한 줄 높이 = `177800/5715` = `31.11px`
+     * (p1 rect 의 top/bottom 차 — p2 rect 가 그 정확히 두 배 아래에서 시작함으로 재검증됨).
+     * 드래그의 실제 hit-test 목표점은 어댑터의 grab-offset 보정(`focusRef` 기준, 원 중심
+     * 기준이 아니다 — [SelectionHandleDragAdapterTest] KDoc)을 거치므로 한 줄만큼의 이동이
+     * p2 행 중앙 부근에 안착한다(p1 행 중앙 → p2 행 중앙, 대칭 산식).
+     *
+     * # pre-fix RED
+     *
+     * `resolveHit` 에 핸들 hit 판정(step1.5)이 없는 구현에서는 이 down 좌표가 `Text` 로
+     * 해상되고 이후 이동이 `Panning`(viewport pan)으로 처리됐다 — selection 이 `[0,5)`에
+     * 불변으로 남고 `TransformState` 만 바뀐다. `resolveHit` 의 `resolveSelectionHandle` 호출
+     * (step1.5)을 임시 비활성화한 프로브로 E2E-H1·H2·H3 세 케이스가 함께 RED 로 떨어짐을
+     * 실측·복원했다(어댑터 단위의 같은 결선은 [SelectionHandleDragAdapterTest] KDoc 이 별도로
+     * pre-fix RED 를 실측했다).
+     *
+     * # 인접 안전 대조 leg
+     *
+     * 핸들에서 100px 이상 떨어진 순수 페이지 본문을 down 하면 여전히 pan 으로 해상돼 selection
+     * 이 불변이다 — [selectionHandleDrag_awayFromHandle_pansInsteadOfExtendingSelection].
+     *
+     * # 클립보드 오라클 순서
+     *
+     * `editorViewModel.selectedText()` 단언은 COPY 클릭 **이전**에 둔다 — [EditorScreen] 의
+     * `onTextContextMenuAction` 은 `onCopyAction()` 직후 조건 없이
+     * `editorViewModel.collapseSelectionIfActive()` 를 호출하므로([E2E-S3] 가 이미 확인),
+     * 클릭 이후에는 selection 이 이미 collapse 되어 `selectedText()` 가 빈 문자열로 축퇴한다.
+     * 드래그가 실제로 두 문단 텍스트 전체를 선택했는지는 클릭 전 시점에만 의미 있는 오라클이다.
+     */
+    @Test
+    fun `E2E-H1 end handle drag one line down crosses into next paragraph and copies both`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+
+        // 문단 id 는 [PageNavigationGuardHarness.hostEditor] 가 실 [EditorScreenHost] 조립을
+        //   완주(로딩 코루틴 반영)한 뒤 [editorViewModel.document] 에서 읽는다 — `resolveEditorViewModel`
+        //   직후는 로딩 placeholder 문서를 볼 수 있어(레이스), 그 시점에 캡처한 id 는 실제
+        //   dispatch 가 반영하는 문서의 id 와 어긋난다(최초 시도에서 직접 관측).
+        val page = editorViewModel.document.value.pages.first() as PermanentPage
+        val p1Id = page.flow.paragraphs[0].id
+        val p2Id = page.flow.paragraphs[1].id
+
+        // 프렐류드 tap(y=100, 두 문단 행 아래 빈 영역)이 커서를 임의 문단에 착지시킬 수 있어
+        //   [MoveDirection.ParagraphStart] 대신 [MoveDirection.DocumentStart] 로 항상 p1 시작에서
+        //   출발한다(관측: tap 착지 문단에 따라 ParagraphStart 가 p2 시작으로도 귀착했다).
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.DocumentStart, MoveGranularity.Character))
+        )
+        repeat(5) {
+            editorViewModel.dispatch(
+                EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+            )
+        }
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — p1 전체가 선택돼야 한다")
+            .that(editorViewModel.selection.value)
+            .isEqualTo(Selection(anchor = Cursor(p1Id, 0), focus = Cursor(p1Id, 5)))
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
+        val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val endHandleCenter = Offset(contentAnchorX + 17.5f, contentAnchorY + 43.61f)
+        val lineHeightPx = 31.11f
+
+        // grabOffset 은 down 위치 자체를 기준으로 고정된다([TextSelectionGestureSession.downPx],
+        //   editor Spec §24.9) — grab 이 어느 이동 프레임에서 성립하든 target
+        //   은 항상 `focusRef + (이 down 이후 누적 이동량)` 이 되므로, slop 초과와 목표 이동을
+        //   한 번의 이동에 함께 실어도 된다.
+        composeTestRule.mainContentRootNode().performTouchInput {
+            down(endHandleCenter)
+            moveBy(Offset(0f, lineHeightPx))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        val selection = editorViewModel.selection.value
+        assertWithMessage("anchor 는 p1 시작에 그대로 있어야 한다 — 실측 selection=$selection")
+            .that(selection.anchor).isEqualTo(Cursor(p1Id, 0))
+        assertWithMessage("focus 는 문단 전이로 p2 로 넘어가야 한다 — 실측 selection=$selection")
+            .that(selection.focus.paragraphId).isEqualTo(p2Id)
+        assertWithMessage("드래그 사슬이 Success 로 종단해야 한다")
+            .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
+        assertWithMessage("비-collapsed selection 파생으로 Selection 신호가 서야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+        assertWithMessage("확장된 선택이 두 문단 텍스트 전체를 포괄해야 한다(줄바꿈 포함)")
+            .that(editorViewModel.selectedText()).isEqualTo("page1\nsecond")
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(host.copyCalls).isEqualTo(1)
+        assertWithMessage("host 가 그 EditorViewModel 인스턴스를 받아야 한다")
+            .that(host.lastViewModel).isSameInstanceAs(editorViewModel)
+    }
+
+    /**
+     * [E2E-H1] 인접 안전 대조 leg — 핸들에서 100px 이상 떨어진 페이지 본문을 down 하면
+     * 여전히 pan 으로 해상되어 selection 이 불변이다(핸들 hit 판정이 오탐 없이 좁게 걸림을
+     * 확인한다 — hit 판정이 어디서든 걸리는 회귀라면 이 leg 가 RED 로 드러난다).
+     */
+    @Test
+    fun `selectionHandleDrag_awayFromHandle_pansInsteadOfExtendingSelection`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+        // [E2E-H1] 과 동형 사유(DocumentStart) — 프렐류드 tap 착지 문단과 무관하게 p1 에서
+        //   출발해야 "before" 가 결정론적이다.
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.DocumentStart, MoveGranularity.Character))
+        )
+        repeat(5) {
+            editorViewModel.dispatch(
+                EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+            )
+        }
+        composeTestRule.waitForIdle()
+        val before = editorViewModel.selection.value
+
+        val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
+        val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        // end 핸들(content px 17.5,43.6)에서 (100,100) 만큼 떨어진 순수 본문 지점.
+        val awayPoint = Offset(contentAnchorX + 117.5f, contentAnchorY + 143.6f)
+
+        composeTestRule.mainContentRootNode().performTouchInput {
+            down(awayPoint)
+            moveBy(Offset(0f, 31.11f))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("핸들 밖 down 은 pan 으로 해상돼 selection 이 불변이어야 한다")
+            .that(editorViewModel.selection.value).isEqualTo(before)
+    }
+
+    /**
+     * G26 — ADR-0114 8항(editor Spec §24.4 게이트 8항, [EditorCanvas] `!currentSelectionDragActive`)
+     * 종단. [documentWithTwoParagraphs] 위에서 [E2E-H1] 과 동일하게 p1 전체를 선택해 메뉴가
+     * 표출된 상태를 확립한 뒤, end 핸들을 잡아 끄는 동안(release 전) 메뉴가 사라지고 release
+     * 뒤에는 새 범위로 다시 표출됨을 확인한다 — 정상 release 경로(`PointerUp` →
+     * `SelectionDragEnd` → [endSelectionDrag]) 의 신호 하강과 메뉴 복귀를 실 호스팅으로 검증한다.
+     * try/finally 취소 경로(모드 전환으로 코루틴이 취소될 때 finally 가 신호를 내리는 것)는
+     * [SelectionHandleDragAdapterTest] 의 모드 전환 취소 leg 가 담당한다.
+     *
+     * 변이 근거 — [EditorCanvas] 메뉴 게이트의 `&& !currentSelectionDragActive` 항을 제거하면
+     * 드래그 중 프레임에도 COPY_ITEM 이 표출돼 `assertDoesNotExist` 가 RED 다.
+     */
+    @Test
+    fun `G26 text context menu hides while a handle drag is in progress and reappears on release`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+
+        val page = editorViewModel.document.value.pages.first() as PermanentPage
+        val p1Id = page.flow.paragraphs[0].id
+
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.DocumentStart, MoveGranularity.Character))
+        )
+        repeat(5) {
+            editorViewModel.dispatch(
+                EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+            )
+        }
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — p1 전체가 선택돼야 한다")
+            .that(editorViewModel.selection.value)
+            .isEqualTo(Selection(anchor = Cursor(p1Id, 0), focus = Cursor(p1Id, 5)))
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM)
+            .assertIsDisplayed()
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
+        val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val endHandleCenter = Offset(contentAnchorX + 17.5f, contentAnchorY + 43.61f)
+        val lineHeightPx = 31.11f
+
+        composeTestRule.mainContentRootNode().performTouchInput {
+            down(endHandleCenter)
+            moveBy(Offset(0f, lineHeightPx))
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM)
+            .assertDoesNotExist()
+
+        composeTestRule.mainContentRootNode().performTouchInput {
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("release 뒤 selection 이 여전히 비-collapsed 여야 메뉴 복귀를 판별할 수 있다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM)
+            .assertIsDisplayed()
+    }
+
+    /**
+     * G22 — E2E-H2(시작 핸들, 역할 교환). [documentWithTwoParagraphs] 위에서 p2 전체
+     * (`[0,6)`)를 선택한 뒤 start 핸들을 한 줄 위로 드래그해 p1 으로 넘긴다. start 핸들을
+     * grab 하면 [EditorCommand.AlignSelectionFocus](Start)가 anchor/focus 를 교환한다 —
+     * 원래 anchor(=p2,0, 이미 "start" 위치)를 잡았으므로 원래 focus(p2,6)가 새 anchor 로
+     * 고정되고, 원래 anchor(p2,0)가 새 focus 로 드래그 대상이 된다(역할 정렬 명령 자체의 계약).
+     * 드래그 종료
+     * 뒤 실 Shift+→ 로 focus 를 1 문자 더 전진시켜 anchor 가 그대로 고정돼 있음을
+     * 재확인한다([E2E-S8] 과 동형 키 사슬).
+     *
+     * # 좌표 유도 — [E2E-H1] KDoc 의 관측을 그대로 이어쓴다.
+     * ```
+     * p2[0,6) rect = RectEMU(left=0, top=177800, right=34290, bottom=355600)
+     * ```
+     * start 핸들 원 중심(content px) = `(0/5715-12.5, 355600/5715+12.5)` = `(-12.5, 74.72)`,
+     * root = `(367.5, 296.72)`. grabOffset 이 down 위치 자체를 기준으로 고정되므로([E2E-H1]
+     * KDoc) [E2E-H1] 과 동형으로 down 뒤 단일 이동만으로 목표 순증분을 싣는다.
+     *
+     * grab 오프셋 보정 목표 좌표는 `startFocusRef + (0, -한 줄 높이)` = 실 `LayoutEngine.hitTestText`
+     * 프로브(x=0)로 `y=88900`(p1 행 중앙 부근)이 `(paragraphIndex=0, charOffset=0)`으로
+     * 해상됨을 확인했다 — x=0 은 좌측 경계라 [E2E-H1]의 x=28575(문자 폭 전체) clamp 와 달리
+     * 모호함 없이 문단 시작으로 해상된다.
+     */
+    @Test
+    fun `E2E-H2 start handle drag one line up crosses into previous paragraph and swaps roles`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+
+        val page = editorViewModel.document.value.pages.first() as PermanentPage
+        val p1Id = page.flow.paragraphs[0].id
+        val p2Id = page.flow.paragraphs[1].id
+
+        // p2 시작으로 커서를 옮긴다 — DocumentEnd(p2 끝) → ParagraphEnd 소유 문단의 시작.
+        //   프렐류드 tap 착지 문단과 무관하게 항상 p2 에서 결정론적으로 출발한다([E2E-H1] 과
+        //   동형 사유).
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.DocumentEnd, MoveGranularity.Character))
+        )
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.ParagraphStart, MoveGranularity.Character))
+        )
+        repeat(6) {
+            editorViewModel.dispatch(
+                EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+            )
+        }
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — p2 전체가 선택돼야 한다")
+            .that(editorViewModel.selection.value)
+            .isEqualTo(Selection(anchor = Cursor(p2Id, 0), focus = Cursor(p2Id, 6)))
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
+        val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val startHandleCenter = Offset(contentAnchorX - 12.5f, contentAnchorY + 74.72f)
+        val lineHeightPx = 31.11f
+
+        composeTestRule.mainContentRootNode().performTouchInput {
+            down(startHandleCenter)
+            moveBy(Offset(0f, -lineHeightPx))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        val afterDrag = editorViewModel.selection.value
+        assertWithMessage("anchor 는 원래 focus(p2,6)로 교환돼야 한다 — 실측 selection=$afterDrag")
+            .that(afterDrag.anchor).isEqualTo(Cursor(p2Id, 6))
+        assertWithMessage("focus 는 문단 전이로 p1 로 넘어가야 한다 — 실측 selection=$afterDrag")
+            .that(afterDrag.focus.paragraphId).isEqualTo(p1Id)
+        assertWithMessage("드래그 사슬이 Success 로 종단해야 한다")
+            .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
+
+        val imeFieldNode = composeTestRule.onNode(isFocused() and hasSetTextAction())
+        imeFieldNode.performKeyPress(
+            keyDown(NativeKeyEvent.KEYCODE_DPAD_RIGHT, metaState = NativeKeyEvent.META_SHIFT_ON)
+        )
+        composeTestRule.waitForIdle()
+
+        val afterShift = editorViewModel.selection.value
+        assertWithMessage("Shift+→ 뒤에도 anchor 는 그대로 고정돼 있어야 한다 — 실측 selection=$afterShift")
+            .that(afterShift.anchor).isEqualTo(Cursor(p2Id, 6))
+        assertWithMessage("Shift+→ 는 focus 를 같은 문단 안에서 1 문자 전진시켜야 한다")
+            .that(afterShift.focus).isEqualTo(Cursor(p1Id, afterDrag.focus.charOffset + 1))
+    }
+
+    /**
+     * G23 — E2E-H3(교차, 핸들 교차를 허용하는 정책). [documentWithTwoParagraphs] 위에서 p2
+     * 전체(`[0,6)`)를 선택한 뒤 **end** 핸들을 위로 두 줄만큼 드래그해 p1 으로 넘긴다. end
+     * 핸들은 이미 focus 위치라 [EditorCommand.AlignSelectionFocus](End)가 no-op("이미 focus"
+     * 분기)이고 anchor(p2,0)는 그대로 고정된 채 focus 가 anchor **보다 앞선 문단**으로
+     * 건너간다 — anchor/focus 교환 없이 focus < anchor(Document 순서)가 되는, 핸들 교차를
+     * 허용하는 정책의 케이스다(G22 의 "핸들 자체의 역할 교환"과 다른 축).
+     *
+     * 두 줄 이동(한 줄이 아니라)은 목표 지점을 p1 행 중앙보다 위로 확실히 밀어 올려, 교차가
+     * "행 경계 바로 근처"의 우연이 아니라 분명하게 반대편 문단에 안착함을 보인다. 이동은
+     * 실 손가락 드래그처럼 여러 작은 `moveBy` 프레임으로 나눈다 — `hitTestText` 는 페이지
+     * 밖(음수 y)이면 **clamp 가 아니라 null** 을 반환함을 직접 확인했고(프로브 실측),
+     * `executeSelectionDragFrame` 은 `hit == null` 프레임에서 dispatch 를 생략할 뿐 이전
+     * selection 을 되돌리지 않으므로, 한 번에 두 줄을 다 넘기지 않고 프레임을 잘게 쪼개면
+     * "p1 안에 안착한 마지막 유효 프레임"에서 자연히 멈춘다(마지막 한두 프레임은 게이트
+     * 밖으로 넘어가 no-op 이지만 그 직전 프레임이 이미 p1 에 안착시켰다).
+     */
+    @Test
+    fun `E2E-H3 end handle drag two lines up crosses past anchor into previous paragraph`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+
+        val page = editorViewModel.document.value.pages.first() as PermanentPage
+        val p1Id = page.flow.paragraphs[0].id
+        val p2Id = page.flow.paragraphs[1].id
+
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.DocumentEnd, MoveGranularity.Character))
+        )
+        editorViewModel.dispatch(
+            EditorCommand.MoveCursor(CursorTarget.Direction(MoveDirection.ParagraphStart, MoveGranularity.Character))
+        )
+        repeat(6) {
+            editorViewModel.dispatch(
+                EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character))
+            )
+        }
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — p2 전체가 선택돼야 한다")
+            .that(editorViewModel.selection.value)
+            .isEqualTo(Selection(anchor = Cursor(p2Id, 0), focus = Cursor(p2Id, 6)))
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
+        val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val endHandleCenter = Offset(contentAnchorX + 18.5f, contentAnchorY + 74.72f)
+        // 두 줄(62.22px)을 7 개 소프레임(각 8.89px)으로 나눠 실 드래그의 연속 이동을
+        //   흉내낸다 — down 이후 누적 -62.23px 에 도달하는 동안 중간 프레임들이 p1 안에
+        //   안착시키고, 마지막 한두 프레임만 게이트 밖(음수 y)으로 넘어가 no-op 된다(위 KDoc
+        //   실측 근거 — grabOffset 은 down 위치 기준으로 고정되므로 slop 초과분을 별도
+        //   프레임으로 뗄 필요가 없다).
+        composeTestRule.mainContentRootNode().performTouchInput {
+            down(endHandleCenter)
+            repeat(7) { moveBy(Offset(0f, -8.89f)) }
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        val selection = editorViewModel.selection.value
+        assertWithMessage("anchor 는 p2 시작에 교환 없이 그대로 있어야 한다(핸들 교차 허용) — 실측 selection=$selection")
+            .that(selection.anchor).isEqualTo(Cursor(p2Id, 0))
+        assertWithMessage("focus 는 anchor 보다 앞선 p1 으로 건너가야 한다 — 실측 selection=$selection")
+            .that(selection.focus.paragraphId).isEqualTo(p1Id)
+        assertWithMessage("교차 후에도 selection 은 비-collapsed 여야 한다")
+            .that(selection.isCollapsed).isFalse()
+        assertWithMessage("드래그 사슬이 Success 로 종단해야 한다")
+            .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
+        assertWithMessage("교차 드래그가 끝난 뒤 텍스트 메뉴 신호가 null 로 영구화되지 않아야 한다(up 뒤 Selection)")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+    }
+
+    /**
+     * E2E-H4 — 가장자리 자동 스크롤의 실 호스팅 종단. end 핸들을 잡아 뷰포트 하단 밴드
+     * 안에 정지시키면 tick 마다 뷰포트가 pan 되고 정지 손가락 아래로 선택이 계속 자란다
+     * (renderer Spec §22, ADR-0117). 어댑터 단위 결선(tick 래퍼·Δt 적분·armed-by-exit·문서 끝
+     * clamp)은 [TextSelectionEdgeScrollGuardTest] 가 mock VM 위에서 봉인했고, 이 leg 은 실
+     * [EditorScreen] 조립에서 그 결선이 실제 [EditorCanvas] 의 transform write 와 실 VM 의
+     * 문단 전이까지 도달함을 확인한다.
+     *
+     * # 조립 — [PageNavigationGuardHarness.buildOverflowingDocument]
+     *
+     * 60 단락 단일 PermanentPage(+ 오버플로 자식) 위에서 세 번째 단락 전체를 선택하고 실
+     * LayoutEngine 재질의로 end 핸들 원 중심(마지막 rect 우하단 + 12.5px)을 구한다 — 핸들은
+     * 뷰포트 상단 근처(밴드 밖)라 grab 프레임에서 곧바로 armed 된다. 첫 이동은 수평 40px
+     * (슬롭 초과·문단 끝 clamp 라 선택 불변)이고, 그 뒤 포인터를 뷰포트 바닥에서 10px 위로
+     * 옮겨 밴드에 진입시킨다(진입 프레임은 스텝 0·타이머 기동).
+     *
+     * # 가상 시계 규약(클래스 KDoc 의 환경 함정 ②)
+     *
+     * tick write 는 [EditorCanvas] 의 recomposition 을 만들므로 autoAdvance 상태의 `waitForIdle`
+     * 은 문서 끝 clamp 까지 tick 을 계속 굴릴 수 있다. 그래서 밴드 진입 **전에**
+     * `mainClock.autoAdvance = false` 로 전환하고, `advanceTimeBy(80)` 으로 tick 을 정확히
+     * 10 회 굴린 뒤 `up()` 으로 드래그를 끝내고 나서야 autoAdvance 를 되돌려 프레임을 흘린다
+     * (`up()` 은 이벤트 시각을 전진시키지 않아 추가 tick 이 없다 — compose-ui-test 1.7.3
+     * `InputDispatcher.enqueueTouchUp` 은 `advanceEventTime` 을 거치지 않는다).
+     *
+     * # 리터럴 오라클(수기 — `TextSelectionEdgeScroll` 심볼로 산출하지 않는다)
+     *
+     * 밴드 48px, 바닥까지 10px: penetration = 38/48 = 0.7917, 속도 = 300 + 1200 × 0.7917 =
+     * 1250 px/s(density 1), tick 당 dt 8ms(하네스가 `LocalUptimeClock` 에 `mainClock` 을 provide
+     * 하므로 tick 의 Δt 시각과 이벤트 시각이 같은 가상 축 — 타임아웃이 정확히 8ms 간격으로
+     * 재개된다) → 10px, 10 tick = **100px**. 세로 오라클(문단 단위)은
+     * tick 뒤 focus 문단 index 가 밴드 진입 프레임의 focus 문단 index 보다 뒤임이다(같은
+     * PermanentPage 의 뒤 단락 — 정지 손가락에서 선택이 자란다).
+     *
+     * # 인접 안전 대조(같은 테스트 안)
+     *
+     * 밴드 밖 정지 상태에서 같은 `advanceTimeBy(80)` 을 먼저 굴려 `edgeScroll` 스텝 0 ·
+     * rootY 불변을 확인한다 — tick 은 밴드 안에서만 돈다.
+     *
+     * # pre-fix RED(두 축 모두 실측)
+     *
+     * - tick 래퍼 부재(`shouldTick` 을 항상 false 로 되돌린 프로브): `edgeScroll` 로그 0 → "tick 이
+     *   정확히 10 회" 단언 RED(`expected 10 but was 0`).
+     * - write 미도달(`applyViewportAction` 호출만 건너뛴 프로브): tick 은 10 회 돌지만 rootY 가
+     *   64.0 그대로 → 리터럴 단언 RED(`expected -36.0 but was 64.0`). 복원 뒤 GREEN.
+     */
+    @Test
+    fun `E2E-H4 end handle held in the bottom edge band auto-scrolls the viewport and keeps extending the selection`() {
+        PageNavigationGuardHarness.startTestKoin(PageNavigationGuardHarness.buildOverflowingDocument())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+
+        val loaded = editorViewModel.document.value
+        val page0 = loaded.pages[0] as PermanentPage
+        assertWithMessage(
+            "전제 — buildOverflowingDocument 가 오버플로 자식을 만들지 못했다(자식 수=${page0.ephemeralPageIds.size})"
+        ).that(page0.ephemeralPageIds).isNotEmpty()
+        val rootYTopPinned = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        assertWithMessage("전제 — 초기 배치가 top-pinned 이 아니다(rootY=$rootYTopPinned)")
+            .that(rootYTopPinned.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        val startIndex = 2
+        val paragraph = page0.flow.paragraphs[startIndex]
+        val length = paragraph.textLength()
+        val anchorCursor = Cursor(paragraph.id, 0)
+        val focusCursor = Cursor(paragraph.id, length)
+        editorViewModel.setDocument(loaded, focusCursor, Selection(anchor = anchorCursor, focus = focusCursor))
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 세 번째 단락 전체가 선택돼야 한다")
+            .that(editorViewModel.selection.value)
+            .isEqualTo(Selection(anchor = anchorCursor, focus = focusCursor))
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+
+        // end 핸들 원 중심 — 실 LayoutEngine 재질의(좌표 유도, 오라클 아님).
+        val fragments = scopedLayoutEngine().resolveSelectionBounds(loaded, paragraph.id, 0, paragraph.id, length)
+        assertWithMessage("전제 — 단락 전체 선택의 fragment 가 정확히 1개여야 한다(실측=$fragments)")
+            .that(fragments).hasSize(1)
+        assertWithMessage("전제 — 세 번째 단락은 PermanentPage 본체에 있어야 한다(pageTop 0)")
+            .that(fragments.single().pageId).isEqualTo(page0.id)
+        val lastRect = fragments.single().rects.last()
+        val pageLeftX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
+        val endHandleCenter = Offset(
+            x = pageLeftX + emuToPx(lastRect.right) + HANDLE_RADIUS_PX,
+            y = rootYTopPinned + emuToPx(lastRect.bottom) + HANDLE_RADIUS_PX
+        )
+        assertWithMessage("전제 — 핸들 원 중심이 상단 밴드 밖이어야 grab 프레임에서 armed 된다(center.y=${endHandleCenter.y})")
+            .that(endHandleCenter.y - viewportRect.top).isGreaterThan(EDGE_BAND_PX)
+
+        val mainRoot = composeTestRule.mainContentRootNode()
+        mainRoot.performTouchInput {
+            down(endHandleCenter)
+            moveBy(Offset(SLOP_EXCEED_PX, 0f)) // 슬롭 초과 → grab(밴드 밖 → armed), 문단 끝 clamp 라 선택 불변.
+        }
+        composeTestRule.waitForIdle()
+        assertWithMessage("전제 — end 핸들 grab 이 정확히 1회 성립해야 한다")
+            .that(inputLayerLogs().count { it.startsWith("selLifecycle trigger=handleDrag phase=grab") }).isEqualTo(1)
+        assertWithMessage("전제 — 문단 끝 clamp 라 첫 이동 뒤에도 선택이 불변이어야 한다")
+            .that(editorViewModel.selection.value).isEqualTo(Selection(anchor = anchorCursor, focus = focusCursor))
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertDoesNotExist()
+
+        // ── 대조: 밴드 밖 정지 — 같은 80ms 를 굴려도 tick 이 없다.
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(80L)
+        assertWithMessage("대조 — 밴드 밖 정지에서는 edgeScroll 스텝이 없어야 한다")
+            .that(inputLayerLogs().count { it.startsWith("edgeScroll ") }).isEqualTo(0)
+
+        // ── 밴드 진입(바닥에서 10px) — 이 프레임은 스텝 0(타이머 기동).
+        val bandPointer = Offset(endHandleCenter.x + SLOP_EXCEED_PX, viewportRect.bottom - 10f)
+        mainRoot.performTouchInput { moveTo(bandPointer) }
+        assertWithMessage("전제 — 밴드 진입 프레임 자체는 스텝을 내지 않는다")
+            .that(inputLayerLogs().count { it.startsWith("edgeScroll ") }).isEqualTo(0)
+        val focusAtEntry = editorViewModel.selection.value.focus
+        val indexAtEntry = page0.flow.paragraphs.indexOfFirst { it.id == focusAtEntry.paragraphId }
+        assertWithMessage("전제 — 밴드 진입 프레임의 focus 는 포인터 행(시작 단락보다 뒤)에 있어야 한다(index=$indexAtEntry)")
+            .that(indexAtEntry).isGreaterThan(startIndex)
+
+        // ── tick 10 회(8ms × 10) → release → 프레임을 흘려 write 를 관측한다.
+        composeTestRule.mainClock.advanceTimeBy(80L)
+        val tickLogs = inputLayerLogs().filter { it.startsWith("edgeScroll ") }
+        mainRoot.performTouchInput { up() }
+        composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("80ms 동안 tick 이 정확히 10 회 돌아야 한다(실측 로그=$tickLogs)")
+            .that(tickLogs).hasSize(10)
+        val rootYAfter = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        assertWithMessage(
+            "E2E-H4 — 10 회 tick 뒤 뷰포트가 100px(1250px/s × 8ms × 10) 아래로 pan 돼야 한다. rootY 전=" +
+                "$rootYTopPinned, 후=$rootYAfter"
+        ).that(rootYAfter.toDouble()).isWithin(1.0).of((rootYTopPinned - 100f).toDouble())
+
+        val selection = editorViewModel.selection.value
+        val indexAfterTicks = page0.flow.paragraphs.indexOfFirst { it.id == selection.focus.paragraphId }
+        assertWithMessage("anchor 는 시작 단락 시작에 그대로 있어야 한다 — 실측 selection=$selection")
+            .that(selection.anchor).isEqualTo(anchorCursor)
+        assertWithMessage(
+            "정지 손가락에서 선택이 계속 자라야 한다 — tick 뒤 focus 문단 index($indexAfterTicks) 가 밴드 진입 프레임" +
+                "($indexAtEntry) 보다 뒤여야 한다"
+        ).that(indexAfterTicks).isGreaterThan(indexAtEntry)
+        assertWithMessage("교차·clamp 없이 비-collapsed 로 남아야 한다").that(selection.isCollapsed).isFalse()
+        assertWithMessage("드래그 사슬이 Success 로 종단해야 한다")
+            .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
+        assertWithMessage("release 뒤 에는 새 범위로 Selection 신호가 서야 한다")
+            .that(editorViewModel.textContextMenu.request.value).isEqualTo(TextContextMenuRequest.Selection)
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).assertIsDisplayed()
+    }
+
+    /** [E2E-H4] — 하네스 Koin scope 의 실 [LayoutEngine](핸들 좌표 유도 전용, 오라클 산출에 쓰지 않는다). */
+    private fun scopedLayoutEngine(): LayoutEngine {
+        val scope = GlobalContext.get().getScopeOrNull("editor-${PageNavigationGuardHarness.ITEM_ID}")
+            ?: error("전제 — editor scope(editor-${PageNavigationGuardHarness.ITEM_ID}) 를 찾지 못했다")
+        return scope.get<EditorDependencies>().layoutEngine
+    }
+
+    /** [E2E-H4] — 하네스 dpi(160) 의 EMU→px 환산([PageNavigationGuardHarness.EMU_PER_PX]). */
+    private fun emuToPx(emu: Long): Float = emu / PageNavigationGuardHarness.EMU_PER_PX.toFloat()
+
+    /** [E2E-H4] — 어댑터의 `EditorInputLayer` 태그 로그 메시지(ShadowLog). */
+    private fun inputLayerLogs(): List<String> = ShadowLog.getLogsForTag("EditorInputLayer").map { it.msg }
+
+    /**
+     * E2E-T2 — 더블탭 escalation 의 실 호스팅 종단. 같은 지점을 `click` 으로 두 번 두드리되
+     * 사슬 창 안(`doubleTapMinTimeMillis + 10`)의 간격을 둔다 — 둘째 tap 이
+     * `GestureContext.tapCount == 2` 로 baking 되어 `TextMultiTap` 이 `SelectTextUnitAt(Sentence)`
+     * 를 dispatch 한다.
+     *
+     * # 오라클 — outcome 집합(글리프 폭 퇴화 수용, [E2E-X1-b] 동형)
+     *
+     * 클래스 KDoc "신호 수립 사다리" 절의 실측대로 이 environment 의 텍스트 measurement 는
+     * 정확한 glyph hit 을 보장하지 않으므로, `TextUnitSelected(Sentence)` /
+     * `TextUnitAbsentCaretPlaced(Sentence)` 어느 쪽이 나와도 통과시킨다 — 판별력은 "더블탭이
+     * `SelectWordAt`/`MoveCursor` 가 아니라 `Sentence` 단위 경로로 라우팅됐는가"에 있다.
+     *
+     * # 두 훅 호출 순서의 행위 증거
+     *
+     * 실 [EditorScreenHost] 는 `onTextSelectionDispatching`/`onTextSelectionDispatched` 콜백을
+     * 테스트에 노출하지 않는다(그 결선은 [com.starpiece.docunote.presentation.compose.screens.layers.TextMultiTapRoutingTest]
+     * 가 mockk 로 직접 관측한다). 이 실 호스팅 leg 은 그 결선이 실제로 완주함을 IME 세션
+     * 활성(`onTextSelectionDispatched` 가 `activateImeSession` 을 호출해야 도달)으로 간접
+     * 확인한다 — `TextLongPress` 와 같은 두 훅을 재사용하는 설계라 세션 활성이
+     * 관측되면 `onTextSelectionDispatching`(composing finalize) → dispatch →
+     * `onTextSelectionDispatched`(buffer reset·세션 활성) 순서가 깨지지 않았다는 뜻이다.
+     *
+     * # pre-fix RED
+     *
+     * escalation 이 결선되지 않아 두 번째 tap 도 `ctx.tapCount == 1` 로 baking 되는 구현에서는
+     * `TextTap` 만 산출했다 — `lastOutcome` 이 `Success`(MoveCursor) 로 남아 `isAnyOf` 단언이
+     * 실패했다(관측: `expected one of ... but was: Success`). 결선 복원 후 GREEN 전환을 확인했다.
+     */
+    @Test
+    fun `E2E-T2 double tap on the same point routes to sentence selection not a second move cursor`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
+            PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        val touchY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 100f
+
+        composeTestRule.mainContentRootNode().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.mainClock.advanceTimeBy(doubleTapMinTimeMillis + 10)
+        composeTestRule.mainContentRootNode().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.waitForIdle()
+
+        val outcome = editorViewModel.lastOutcome.value
+        assertWithMessage(
+            "더블탭이 Sentence 단위 경로로 라우팅돼야 한다 — 실측 outcome=$outcome"
+        ).that(outcome).isAnyOf(
+            ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Sentence),
+            ExecutionOutcome.TextUnitAbsentCaretPlaced(TextSelectionUnit.Sentence)
+        )
+        PageNavigationGuardHarness.assertSessionActive(
+            composeTestRule,
+            "더블탭의 onTextSelectionDispatched 가 IME 세션을 활성화해야 한다"
+        )
+    }
+
+    /**
+     * [E2E-T2] 대조 leg — 사슬 창 밖(`doubleTapTimeoutMillis + 1`)의 둘째 tap 은 여전히 단일
+     * tap(`MoveCursor`, `Success`)이다.
+     */
+    @Test
+    fun `second tap beyond the chain window on the same point stays a single tap`() {
+        PageNavigationGuardHarness.startTestKoin(documentWithTwoParagraphs())
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
+            PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        val touchY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 100f
+
+        composeTestRule.mainContentRootNode().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.mainClock.advanceTimeBy(doubleTapTimeoutMillis + 1)
+        composeTestRule.mainContentRootNode().performTouchInput { click(Offset(touchX, touchY)) }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("창 밖 둘째 tap 은 단일 tap(Success) 이어야 한다")
+            .that(editorViewModel.lastOutcome.value).isEqualTo(ExecutionOutcome.Success)
+    }
 }

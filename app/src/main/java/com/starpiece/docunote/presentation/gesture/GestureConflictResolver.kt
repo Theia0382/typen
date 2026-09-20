@@ -15,6 +15,7 @@ object GestureConflictResolver {
      * - [GestureState.Handwriting] → `StrokeCancel`
      * - [GestureState.ShapeDrawing] → `ShapeDrawCancel` (진행 도형 폐기)
      * - [GestureState.ElementManipulating] → `ElementCancel` (조작 원복)
+     * - [GestureState.SelectionDragging] → `SelectionDragEnd` (원복 없음 — release 와 공용)
      * - [GestureState.Panning] → empty (1-finger pan → 2-finger 는 viewport 연속, cancel 불요)
      * - 그 외 → empty
      *
@@ -25,6 +26,7 @@ object GestureConflictResolver {
         is GestureState.Handwriting -> listOf(GestureAction.StrokeCancel)
         is GestureState.ShapeDrawing -> listOf(GestureAction.ShapeDrawCancel)
         is GestureState.ElementManipulating -> listOf(GestureAction.ElementCancel)
+        is GestureState.SelectionDragging -> listOf(GestureAction.SelectionDragEnd)
         is GestureState.Panning -> emptyList()
         else -> emptyList()
     }

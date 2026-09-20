@@ -27,7 +27,7 @@ import com.starpiece.docunote.domain.document.model.Run
  * - **EditorEngineImpl.executeInsertText**: 착지 서식 계측(관측 로그) — 삽입 직후 착지 Run
  *   조회를 [findRunIndexAtOffset] 기반 착지 산출과 동일한 조회로 재사용
  *
- * plainText() 의 사용처는 단어 경계 탐색(WordBoundaryResolver)과 선택 텍스트 추출(SelectionText)이다.
+ * plainText() 의 사용처는 텍스트 단위 경계 탐색(TextBoundaryResolver)과 선택 텍스트 추출(SelectionText)이다.
  *
  * # invariant 가정
  *

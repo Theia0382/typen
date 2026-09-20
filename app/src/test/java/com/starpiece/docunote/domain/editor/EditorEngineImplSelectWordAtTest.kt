@@ -135,7 +135,7 @@ class EditorEngineImplSelectWordAtTest {
 
     @Test
     fun `press inside glyph rect but on whitespace resolves to WordAbsentCaretPlaced`() {
-        // "a  b" offset 2 — 이중 공백 중앙(대조군 b, WordBoundaryResolverTest 봉인) → 단어 없음.
+        // "a  b" offset 2 — 이중 공백 중앙(대조군 b, TextBoundaryResolverTest 봉인) → 단어 없음.
         // onGlyph 는 true 로 만들어 판정력이 wordRangeAt 자체에 있음을 분리 확인한다.
         val builder = EditorEngineFixtures.singleParagraphDocument("a  b")
         val pageId = builder.permanentPageIds[0]

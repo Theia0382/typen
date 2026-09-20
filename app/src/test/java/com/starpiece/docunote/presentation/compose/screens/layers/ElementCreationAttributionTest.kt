@@ -286,6 +286,7 @@ class ElementCreationAttributionTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     shapeViewModel = shapeViewModel,
                     modifier = Modifier.testTag(tag)
                 )

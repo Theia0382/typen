@@ -4,7 +4,10 @@ import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.domain.layout.model.TextHitResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -422,5 +425,56 @@ class EditorEngineImplUndoRedoTest {
         val undoneParagraph = afterUndo.document.findOwningPermanentPage(builder.paragraphIds[0])
             ?.first?.flow?.paragraphs?.first { it.id == builder.paragraphIds[0] }!!
         assertEquals("Hello", undoneParagraph.runs.joinToString("") { it.text })
+    }
+
+    // =================================================================================
+    // AlignSelectionFocus 는 push 0 (selection 만 변경, Document 무변동 — 참고: editor Spec §10)
+    // =================================================================================
+
+    @Test
+    fun `AlignSelectionFocus should not push to UndoStack (no mutation)`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(
+            paragraphTexts = listOf("Hello", "World")
+        )
+        val anchor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 1)
+        val focus = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 1, charOffset = 3)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        engine.execute(
+            builder.document, focus, selection,
+            EditorCommand.AlignSelectionFocus(SelectionEdge.Start)
+        )
+
+        assertFalse("AlignSelectionFocus should not push to UndoStack", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // SelectTextUnitAt 은 push 0 (selection 만 변경, Document 무변동 — 참고: editor Spec §10) — G10
+    // =================================================================================
+
+    @Test
+    fun `SelectTextUnitAt should not push to UndoStack (no mutation)`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello World")
+        val pageId = builder.permanentPageIds[0]
+        val paragraphId = builder.paragraphIds[0]
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+        stubLayoutEngine.stubTextHitResult = TextHitResult(
+            paragraphId = paragraphId,
+            paragraphIndex = 0,
+            lineIndex = 0,
+            segmentIndex = 0,
+            charOffset = 0
+        )
+        val glyphRect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        stubLayoutEngine.stubSelectionBounds = listOf(SelectionFragment(pageId, listOf(glyphRect)))
+
+        val result = engine.execute(
+            builder.document, cursor0, selection0,
+            EditorCommand.SelectTextUnitAt(pageId, PointEMU(0, 0), TextSelectionUnit.Sentence)
+        )
+
+        assertEquals(ExecutionOutcome.TextUnitSelected(TextSelectionUnit.Sentence), result.outcome)
+        assertFalse("SelectTextUnitAt should not push to UndoStack", undoStack.canUndo)
     }
 }

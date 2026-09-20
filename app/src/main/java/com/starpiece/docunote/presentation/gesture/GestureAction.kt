@@ -41,6 +41,37 @@ sealed interface GestureAction {
      */
     data class TextLongPress(val pos: PointPx) : GestureAction
 
+    /**
+     * 더블탭 이상(둘째 탭 이상) 신호 — 어댑터가 `EditorCommand.SelectTextUnitAt` 으로 라우팅한다.
+     *
+     * @property pos tap 위치 (화면 px)
+     * @property count 이 tap 이 속한 사슬의 누적 탭 횟수 (2 이상)
+     */
+    data class TextMultiTap(val pos: PointPx, val count: Int) : GestureAction
+
+    // ── Selection drag (핸들 grab / long-press 유지 드래그) ──────────────────────
+    /**
+     * 선택 핸들 grab — 드래그 확장 시작 신호.
+     *
+     * 어댑터가 grab 시점에 기하 provider 를 재질의해 focus 기준점 대비 오프셋을 계산한다.
+     *
+     * @property hit grab 대상 선택 핸들 hit
+     */
+    data class SelectionHandleGrab(val hit: HitTarget.SelectionHandle) : GestureAction
+
+    /**
+     * 선택 드래그 진행 좌표.
+     *
+     * @property pos 현재 위치 (화면 px)
+     */
+    data class SelectionDragTo(val pos: PointPx) : GestureAction
+
+    /**
+     * 선택 드래그 종료 — 정상 release / 2-finger 승격 / 시스템 취소 공용(원복 없음이라 하나로
+     * 족하다).
+     */
+    data object SelectionDragEnd : GestureAction
+
     // ── Stroke (단일 신호 — PEN / ERASER 분기는 어댑터 penConfig) ────────────────
     /**
      * 스트로크 시작.

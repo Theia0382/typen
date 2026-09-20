@@ -175,4 +175,31 @@ sealed interface ExecutionOutcome {
      * editor Spec §24.1 결과 갈래.
      */
     data object WordAbsentCaretPlaced : ExecutionOutcome
+
+    /**
+     * [EditorCommand.SelectTextUnitAt] 의 결과(`Sentence` / `Paragraph`) — 히트 지점의 텍스트
+     * 단위를 selection 으로 설정함.
+     *
+     * cursor 는 범위 끝(focus)에 위치하고, selection 은 그 범위입니다. `Word` 단위는 이 갈래가
+     * 아니라 [WordSelected] 로 귀결됩니다(어휘 동등, `executeSelectTextUnit` 공용 위임).
+     *
+     * editor Spec §24.10 / §24.1(단어 공용 게이트) 결과 갈래, ADR-0116.
+     *
+     * @property unit 산출된 범위 단위.
+     */
+    data class TextUnitSelected(val unit: TextSelectionUnit) : ExecutionOutcome
+
+    /**
+     * [EditorCommand.SelectTextUnitAt] 의 결과(`Sentence` / `Paragraph`) — 히트 지점에 [unit]
+     * 범위가 없어 cursor 만 배치됨.
+     *
+     * 공백 · 구두점 · 빈 문단 위, 또는 히트 지점이 실제 글자 box 밖(마지막 줄 아래 · 줄 끝
+     * 오른쪽 등)인 경우입니다. selection 은 그 지점에서 collapse 됩니다. `Word` 단위는 이
+     * 갈래가 아니라 [WordAbsentCaretPlaced] 로 귀결됩니다.
+     *
+     * editor Spec §24.10 / §24.1(단어 공용 게이트) 결과 갈래, ADR-0116.
+     *
+     * @property unit 요청했던 범위 단위.
+     */
+    data class TextUnitAbsentCaretPlaced(val unit: TextSelectionUnit) : ExecutionOutcome
 }

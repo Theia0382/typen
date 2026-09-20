@@ -181,6 +181,53 @@ sealed interface EditorCommand {
     data class SelectWordAt(val pageId: PageId, val pointPageLocal: PointEMU) : EditorCommand
 
     /**
+     * 지점 기반 텍스트 단위 선택 — 더블탭(문장) · 트리플탭(문단) escalation.
+     *
+     * [pointPageLocal] 이 가리키는 글자가 속한 [unit] 범위(문장 / 문단, `Word` 는
+     * `SelectWordAt` 어휘와 결과 동등)의 경계를 산출해 selection 을 그 범위로 설정합니다.
+     * 그 지점에 [unit] 범위가 없으면(공백 · 구두점 · 빈 문단 · 글자 box 밖) cursor 만 그
+     * 지점에 배치하고 selection 은 collapse 됩니다.
+     *
+     * [pageId] + page-local EMU 만 싣습니다 (화면 좌표 → page-local 변환은 presentation
+     * 어댑터 책임).
+     *
+     * editor Spec §24.10 / §24.1(단어 공용 게이트), ADR-0116.
+     *
+     * @property pageId 히트 테스트 대상 [PageId].
+     * @property pointPageLocal 히트 지점의 page-local EMU 좌표.
+     * @property unit 산출할 범위 단위.
+     */
+    data class SelectTextUnitAt(
+        val pageId: PageId,
+        val pointPageLocal: PointEMU,
+        val unit: TextSelectionUnit
+    ) : EditorCommand
+
+    /**
+     * selection 의 anchor / focus 역할을 정렬 — 잡은 끝을 focus 로 만든다.
+     *
+     * 핸들 드래그가 "잡은 끝을 계속 움직인다"를 표현하려면 `ExtendSelection` 이 옮기는
+     * focus 가 잡은 끝과 같아야 한다. [edge] 가 가리키는 Document 순서 끝(정렬 결과 —
+     * `orderSelectionByDocumentPosition`)이 이미 focus 면 아무 일도 하지 않고, 아니면
+     * anchor 와 focus 를 맞바꾼다 — 각 `Cursor` 인스턴스(affinity 포함)를 그대로 교환할
+     * 뿐 재계산하지 않는다.
+     *
+     * Document 는 변경되지 않는다. cursor 는 새 focus 위치로 갱신된다.
+     *
+     * **NoOp 갈래**: selection 이 collapsed 이면(교환할 두 끝이 없음)
+     * `"AlignSelectionFocus selection collapsed"`, [edge] 가 가리키는 끝이 이미 focus 이면
+     * `"AlignSelectionFocus already focus"` 사유의 [ExecutionOutcome.NoOp] 을 반환하고
+     * selection / cursor 를 입력 그대로 보존한다.
+     *
+     * Undo 에 기록되지 않는다(selection 만 변경, Document 무변동).
+     *
+     * editor Spec §24.9.
+     *
+     * @property edge 잡은 끝의 Document 순서 위치(시작 / 끝).
+     */
+    data class AlignSelectionFocus(val edge: SelectionEdge) : EditorCommand
+
+    /**
      * selection 을 Document 순서 시작점(`PageTextSelection.anchorPoint` — 페이지 삭제·전체
      * 선택과 같은 기준점)으로 collapse 하고 cursor 도 그 지점에 둔다 — Document 무변동.
      *

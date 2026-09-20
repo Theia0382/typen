@@ -7,16 +7,22 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
+import com.starpiece.docunote.domain.editor.TextSelectionUnit
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.junit.Test
 
 /**
- * [dispatchTapAtContentPixel] / [dispatchSelectWordAtContentPixel] 의 페이지 사각형 밖
+ * [dispatchTapAtContentPixel] / [dispatchSelectTextAtContentPixel](`unit = Word`) 의 페이지
+ * 사각형 밖
  * (editor Spec §18.8·§24.5 — 문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) 판정을 실
  * [ViewportManagerImpl] 좌표 변환으로
  * 검증한다([TapOutsidePageCollapseGuardTest]/[SelectWordAtDispatchTest] 는 resolver 를 stub 해
@@ -104,7 +110,7 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
         for ((x, y) in listOf(-10f to 100f, 410f to 100f)) {
             val editorViewModel = mockk<EditorViewModel>(relaxed = true)
             var onDispatchedCalls = 0
-            dispatchSelectWordAtContentPixel(
+            val outcome = dispatchSelectTextAtContentPixel(
                 documentProvider = { document },
                 editorViewModel = editorViewModel,
                 inputCoordinateResolver = resolver,
@@ -115,18 +121,22 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
                 contentX = x,
                 contentY = y,
                 pointerType = PointerType.Touch,
+                unit = TextSelectionUnit.Word,
                 onDispatched = { onDispatchedCalls++ }
             )
             verify(exactly = 0) { editorViewModel.dispatch(any()) }
             assertThat(onDispatchedCalls).isEqualTo(0)
+            assertThat(outcome).isNull()
         }
     }
 
     @Test
     fun `long-press inside page rect dispatches SelectWordAt`() {
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        every { editorViewModel.lastOutcome } returns
+            MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.WordSelected).asStateFlow()
         var onDispatchedCalls = 0
-        dispatchSelectWordAtContentPixel(
+        val outcome = dispatchSelectTextAtContentPixel(
             documentProvider = { document },
             editorViewModel = editorViewModel,
             inputCoordinateResolver = resolver,
@@ -137,6 +147,7 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             contentX = 200f,
             contentY = 100f,
             pointerType = PointerType.Touch,
+            unit = TextSelectionUnit.Word,
             onDispatched = { onDispatchedCalls++ }
         )
         // 수기 독립 리터럴 — (200px, 100px) × 5,715 EMU/px = (1,143,000, 571,500), page 1(margins 0).
@@ -146,6 +157,7 @@ class TapOutsidePageRectRealResolverTest : BaseTest() {
             )
         }
         assertThat(onDispatchedCalls).isEqualTo(1)
+        assertThat(outcome).isEqualTo(ExecutionOutcome.WordSelected)
     }
 
     @Test
