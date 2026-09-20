@@ -153,6 +153,7 @@ class TextMultiTapRoutingTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     onTapOutsidePage = onTapOutsidePage,
                     selectionHandleAnchorsProvider = { harness.anchorsProvider() },
                     modifier = Modifier.testTag(tag)

@@ -1412,7 +1412,9 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * # 리터럴 오라클(수기 — `TextSelectionEdgeScroll` 심볼로 산출하지 않는다)
      *
      * 밴드 48px, 바닥까지 10px: penetration = 38/48 = 0.7917, 속도 = 300 + 1200 × 0.7917 =
-     * 1250 px/s(density 1), tick 8ms 당 10px, 10 tick = **100px**. 세로 오라클(문단 단위)은
+     * 1250 px/s(density 1), tick 당 dt 8ms(하네스가 `LocalUptimeClock` 에 `mainClock` 을 provide
+     * 하므로 tick 의 Δt 시각과 이벤트 시각이 같은 가상 축 — 타임아웃이 정확히 8ms 간격으로
+     * 재개된다) → 10px, 10 tick = **100px**. 세로 오라클(문단 단위)은
      * tick 뒤 focus 문단 index 가 밴드 진입 프레임의 focus 문단 index 보다 뒤임이다(같은
      * PermanentPage 의 뒤 단락 — 정지 손가락에서 선택이 자란다).
      *

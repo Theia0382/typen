@@ -99,6 +99,15 @@ import org.robolectric.annotation.Config
  * 속도 = 300 + (1500−300)×0.791667 = 1250 px/s(density=1, mdpi), 8ms tick 당 스텝 =
  * 1250×8/1000 = 10px. 10 회 tick(80ms) 뒤 누적 이동 = **100px**.
  *
+ * # tick 시각 소스(주입 시계)
+ *
+ * tick 프레임의 Δt 는 명목 8ms 가 아니라 `EditorInputLayer(tickClock = …)` 로 주입한 시계의 실
+ * 경과다(renderer Spec §22 "Δt 적분"). 위 100px 리터럴은 `{ mainClock.currentTime }` 을 주입했을 때
+ * 성립한다 — compose-ui-test 는 이벤트 시각을 `mainClock` 축으로 찍고 `advanceTimeBy(80)` 은
+ * 타임아웃을 정확히 8ms 간격으로 재개시키므로 tick 마다 dt=8 이다. 주입 시계가 명목보다 더
+ * 흘렀을 때의 리터럴(24ms → 30px, 200ms → 상한 32ms → 40px)은 아래 시계 override 두 leg 가
+ * 봉인한다.
+ *
  * @see EditorInputLayer
  * @see com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleDragAdapterTest
  */
@@ -201,7 +210,8 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         contentHeightPx: Float,
         probe: TransformProbe,
         editorViewModel: EditorViewModel,
-        dragActiveEvents: MutableList<Boolean>
+        dragActiveEvents: MutableList<Boolean>,
+        tickClock: () -> Long = { composeTestRule.mainClock.currentTime }
     ): PageId {
         val document = tallPageDoc(contentHeightPx)
         val pageId = document.pages.first().id
@@ -224,6 +234,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { probe.state },
                     dpi = dpi,
+                    tickClock = tickClock,
                     onViewportTransform = {
                         probe.state = it
                         probe.callCount++
@@ -315,6 +326,114 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         assertWithMessage("10 회 tick 뒤 offsetY 가 100px(±0.5) 이어야 한다 — 실측=${probe.state.offsetY}")
             .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(100.0)
 
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * tick 의 Δt 는 명목 8ms 가 아니라 **주입 시계의 실 경과**다(renderer Spec §22 "Δt 적분").
+     *
+     * 밴드 진입 프레임이 타이머를 이벤트 시각 `T`(= 진입 직후의 `mainClock.currentTime`, 같은 축)로
+     * 기동한 뒤, 주입 시계만 `T + 24` 로 옮기고 가상 시계를 정확히 8ms(`ignoreFrameDuration = true`
+     * — 기본 전진은 16ms 프레임 배수로 올림돼 tick 이 2 회 돈다) 전진시켜 tick 을 **정확히 1 회**
+     * 발화시킨다. tick 이 주입 시계를 읽으면 dt = 24 → 스텝 = 1250 × 24 / 1000 = **30px**(수기).
+     * 명목 Δt 구현은 dt = 8 → 10px 이다.
+     *
+     * 이어서 시계를 `T + 32` 로 옮기고 8ms 를 더 전진시키면(두 번째 tick) 타이머가 직전 tick 의
+     * 주입 시각 `T + 24` 로 재동기돼 있으므로 dt = 8 → +10px, 누적 **40px** — tick 의 시각이
+     * 타이머의 새 기준이 됨(실 이동 이벤트와 같은 축에서 이어 적분)을 함께 봉인한다.
+     *
+     * 실기기 대응: 8ms 명목의 실 tick 주기는 10~11ms 이고 약 8Hz 의 +30ms 정지가 얹힌다 — 명목 Δt
+     * 는 이 실 경과를 버려 실효 속도가 명목의 59~64% 로 떨어졌다. 이 leg 은 그 결손이 사라지는
+     * 계약(실 경과 적분)을 리터럴로 고정한다.
+     *
+     * pre-fix RED — tick 시각을 `lastEdgeStepUptimeMs + TICK_MS` 명목으로 산출하던 구현에서는
+     * 첫 단언이 `expected 30.0 but was 10.0` 으로 실패했다(실측: RED, 주입 시계가 무시된다).
+     */
+    @Test
+    fun `tick 의 Δt 는 명목이 아니라 주입 시계의 실 경과다`() {
+        val editorViewModel = mockNonCollapsedEditorViewModel()
+        val probe = TransformProbe()
+        val dragActiveEvents = mutableListOf<Boolean>()
+        var clockOverride: Long? = null
+        mount(
+            Offset(300f, 600f), contentHeightPx = 3000f, probe = probe, editorViewModel = editorViewModel,
+            dragActiveEvents = dragActiveEvents,
+            tickClock = { clockOverride ?: composeTestRule.mainClock.currentTime }
+        )
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(300f, 600f))
+            moveBy(Offset(30f, 0f)) // 밴드 밖(330,600) — armed=true.
+            moveBy(Offset(0f, 590f)) // 밴드 진입(330,1190) — 타이머 기동(스텝 0), 시각 T.
+        }
+        composeTestRule.waitForIdle()
+        assertThat(probe.state.offsetY).isEqualTo(0f)
+        // 진입 이벤트 시각 T — compose-ui-test 는 flush 시 mainClock 을 이벤트 시각까지 전진시킨다.
+        val entryTimeMs = composeTestRule.mainClock.currentTime
+
+        // 주입 시계만 24ms 앞으로 — 가상 시계 8ms 전진으로 tick 1 회.
+        clockOverride = entryTimeMs + 24L
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(8L, ignoreFrameDuration = true)
+        composeTestRule.waitForIdle()
+        assertWithMessage("전제 — 8ms 전진으로 tick 이 정확히 1 회(write 1 회) 돌아야 한다(callCount=${probe.callCount})")
+            .that(probe.callCount).isEqualTo(1)
+        assertWithMessage("tick 의 Δt 는 주입 시계의 실 경과(24ms → 30px) 여야 한다 — 실측=${probe.state.offsetY}")
+            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(30.0)
+
+        // 두 번째 tick — 타이머 기준은 직전 tick 의 주입 시각(T+24). 시계 T+32 → dt=8 → +10px.
+        clockOverride = entryTimeMs + 32L
+        composeTestRule.mainClock.advanceTimeBy(8L, ignoreFrameDuration = true)
+        composeTestRule.waitForIdle()
+        assertWithMessage("전제 — 두 번째 8ms 전진으로 write 가 1 회 더(총 2 회) 있어야 한다(callCount=${probe.callCount})")
+            .that(probe.callCount).isEqualTo(2)
+        assertWithMessage("두 번째 tick 은 직전 tick 시각을 기준으로 dt=8 → 누적 40px 여야 한다 — 실측=${probe.state.offsetY}")
+            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(40.0)
+
+        composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * 인접 대조 — 주입 시계의 경과가 상한(32ms)을 넘으면 그 상한만 적분한다(긴 정지·GC 뒤 점프 방지).
+     *
+     * 진입 시각 `T` 뒤 시계를 `T + 200` 으로 옮기고 tick 1 회 → dt = clamp(200, 0, 32) = 32 →
+     * 스텝 = 1250 × 32 / 1000 = **40px**(수기). 무제한 적분이면 250px, 명목 Δt 면 10px.
+     *
+     * pre-fix RED — 명목 Δt 구현에서 `expected 40.0 but was 10.0` 으로 실패했다(실측: RED).
+     */
+    @Test
+    fun `주입 시계 경과가 상한을 넘으면 32ms 만 적분한다`() {
+        val editorViewModel = mockNonCollapsedEditorViewModel()
+        val probe = TransformProbe()
+        val dragActiveEvents = mutableListOf<Boolean>()
+        var clockOverride: Long? = null
+        mount(
+            Offset(300f, 600f), contentHeightPx = 3000f, probe = probe, editorViewModel = editorViewModel,
+            dragActiveEvents = dragActiveEvents,
+            tickClock = { clockOverride ?: composeTestRule.mainClock.currentTime }
+        )
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(300f, 600f))
+            moveBy(Offset(30f, 0f))
+            moveBy(Offset(0f, 590f)) // 밴드 진입 — 타이머 기동, 시각 T.
+        }
+        composeTestRule.waitForIdle()
+        val entryTimeMs = composeTestRule.mainClock.currentTime
+
+        clockOverride = entryTimeMs + 200L
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.mainClock.advanceTimeBy(8L, ignoreFrameDuration = true)
+        composeTestRule.waitForIdle()
+        assertWithMessage("전제 — tick 이 정확히 1 회 돌아야 한다(callCount=${probe.callCount})")
+            .that(probe.callCount).isEqualTo(1)
+        assertWithMessage("200ms 경과는 상한 32ms 로 잘려 40px 여야 한다(무제한이면 250px, 명목이면 10px) — 실측=${probe.state.offsetY}")
+            .that(probe.state.offsetY.toDouble()).isWithin(0.5).of(40.0)
+
+        composeTestRule.mainClock.autoAdvance = true
         composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
         composeTestRule.waitForIdle()
     }
@@ -517,6 +636,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { probe.state },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     onViewportTransform = {
                         probe.state = it
                         probe.callCount++
@@ -632,7 +752,8 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
         val session = TextSelectionGestureSession(
             anchorsProvider = { null },
             onDragActiveChanged = {},
-            imeSessionActiveProvider = { true }
+            imeSessionActiveProvider = { true },
+            tickClock = { 0L }
         )
         session.edgeArmed = true
         session.lastPointerPx = PointPx(300f, 1190f)
@@ -701,6 +822,7 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { probe.state },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     onViewportTransform = {
                         probe.state = it
                         probe.callCount++

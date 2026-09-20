@@ -154,6 +154,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     onTapDispatched = { onTapDispatchedCalls++ },
                     onTextSelectionDispatched = { onTextSelectionDispatchedCalls++ },
                     selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
@@ -238,6 +239,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
                     modifier = Modifier.testTag(tag)
                 )
@@ -293,6 +295,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
                     modifier = Modifier.testTag(tag)
                 )
@@ -353,6 +356,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
                     onSelectionDragActiveChanged = { dragActiveEvents.add(it) },
                     modifier = Modifier.testTag(tag)
@@ -420,6 +424,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     imeSessionActiveProvider = { imeSessionActive },
                     selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
                     onSelectionDragActiveChanged = { dragActiveEvents.add(it) },
@@ -495,6 +500,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
                     onSelectionDragActiveChanged = { dragActiveEvents.add(it) },
                     modifier = Modifier.testTag(tag)
@@ -564,6 +570,7 @@ class SelectionHandleDragAdapterTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     selectionHandleAnchorsProvider = { endHandleAnchors(pageId) },
                     onSelectionDragActiveChanged = { dragActiveEvents.add(it) },
                     modifier = Modifier.testTag(tag)

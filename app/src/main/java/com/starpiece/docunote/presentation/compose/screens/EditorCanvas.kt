@@ -70,6 +70,7 @@ import com.starpiece.docunote.presentation.compose.screens.components.TextContex
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.LocalUptimeClock
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredRect
@@ -1485,6 +1486,10 @@ fun EditorCanvas(
                 transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
                 transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y },
                 dpi = dpi,
+                // 가장자리 자동 스크롤 tick 의 Δt 시각 소스 — 포인터 이벤트 시각축의 시계
+                //   (프로덕션 SystemClock.uptimeMillis, 테스트 하네스는 mainClock 을 provide).
+                //   EditorInputLayer 인자에 기본값이 없어 배선 누락은 컴파일에서 드러난다.
+                tickClock = LocalUptimeClock.current,
                 onTapDispatched = onTapDispatchedWithFollowMark,
                 onTapOutsidePage = onTapOutsidePage,
                 imeSessionActiveProvider = { currentImeSessionActive },

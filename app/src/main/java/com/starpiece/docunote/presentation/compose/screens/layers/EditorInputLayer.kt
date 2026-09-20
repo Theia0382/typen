@@ -187,6 +187,12 @@ private const val TAG = "EditorInputLayer"
  *   (Py = viewportHeight / 2) 의 fresh read lambda — [TransformState.screenToContent] inverse 에
  *   직접 공급. default `{ 0f }` (pivot top-left). [pointerInput] key 미포함.
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `DpiConstants.densityToDpi(LocalDensity.current.density)`).
+ * @param tickClock 가장자리 자동 스크롤 tick 프레임의 시각 소스 — 정지 손가락의 tick 은 새 포인터
+ *   이벤트가 없으므로 이 시계를 읽어 `Δt` 를 적분한다(renderer Spec §22 "Δt 적분"). 반환값은
+ *   [PointerInputChange.uptimeMillis] 와 **같은 시각축**이어야 한다(축 계약은 [LocalUptimeClock]
+ *   KDoc) — 호출자 EditorCanvas 는 [LocalUptimeClock] 의 현재값을 그대로 내려보낸다. 기본값이
+ *   없는 이유: 배선 누락이 조용한 축 불일치(첫 tick Δt 임의값)로 남지 않고 컴파일에서 드러나게
+ *   하기 위해서다.
  * @param onTapDispatched `TextTap` 의 [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback
  *   (호출자가 세션 활성 · IME 표시 폴백 · buffer reset 수행 — focus 요청은 호스트의 세션 활성
  *   전이 결선이 맡는다). default `{}` (세션 활성화 0).
@@ -243,6 +249,7 @@ fun EditorInputLayer(
     transformOriginScreenXProvider: () -> Float = { 0f },
     transformOriginScreenYProvider: () -> Float = { 0f },
     dpi: Float,
+    tickClock: () -> Long,
     onTapDispatched: () -> Unit = {},
     onTextSelectionDispatching: () -> Unit = {},
     onTextSelectionDispatched: () -> Unit = {},
@@ -290,7 +297,8 @@ fun EditorInputLayer(
                     val textSession = TextSelectionGestureSession(
                         anchorsProvider = selectionHandleAnchorsProvider,
                         onDragActiveChanged = onSelectionDragActiveChanged,
-                        imeSessionActiveProvider = imeSessionActiveProvider
+                        imeSessionActiveProvider = imeSessionActiveProvider,
+                        tickClock = tickClock
                     )
                     // 첫 down — default Main pass.
                     val firstDown = awaitFirstDown(requireUnconsumed = false)
@@ -673,6 +681,10 @@ internal class ElementManipulationSession {
  * @property onDragActiveChanged [dragActive] 전이를 알리는 콜백(호출자가 텍스트 컨텍스트
  *   메뉴 표출을 게이트한다).
  * @property imeSessionActiveProvider IME 세션 활성 축 provider(읽기 전용).
+ * @property tickClock 가장자리 자동 스크롤 tick 프레임(합성 재주입 — 새 포인터 이벤트가 없다)의
+ *   시각 소스. [PointerInputChange.uptimeMillis] 와 같은 시각축이어야 하며(축 계약은
+ *   [LocalUptimeClock]), 실 이동 프레임의 `uptimeMillis` 와 함께 [lastEdgeStepUptimeMs] 한 타이머에
+ *   적분된다 — 두 축이 같으므로 "이동 이벤트의 실 시각과 tick 의 명목 시각이 섞이는" 일이 없다.
  * @property downPx 이 gesture 의 첫 down 화면 px 위치(`awaitFirstDown` 직후 1회 기록, gesture
  *   당 불변) — [beginSelectionDrag] 의 grab 오프셋 기준점이 두 진입점(Timeout 유지 · slop 초과
  *   즉시 이동)에서 항상 down 위치이게 한다(editor Spec §24.9).
@@ -689,8 +701,9 @@ internal class ElementManipulationSession {
  *   한 번이라도 있었는지. `true` 인 동안만 [shouldTick] 이 tick 을 재주입하고
  *   [executeSelectionDragFrame] 이 스텝을 적용한다 — 잡은 지점이 이미 밴드 안이면(예: 가장자리
  *   여백에서 grab) 영영 서지 않아 정지한 손가락에서도 스크롤이 시작되지 않는다.
- * @property lastEdgeStepUptimeMs 마지막 가장자리 스텝을 적용한 시각(ms, 경과 시간 적분 기준) —
- *   밴드 진입 첫 프레임에 기동되고(스텝 0), 밴드를 벗어나면 `null` 로 되돌아간다.
+ * @property lastEdgeStepUptimeMs 마지막 가장자리 스텝을 적용한 시각(ms, 경과 시간 적분 기준 —
+ *   실 이동 프레임은 이벤트 `uptimeMillis`, tick 프레임은 [tickClock] 의 값) — 밴드 진입 첫
+ *   프레임에 기동되고(스텝 0), 밴드를 벗어나면 `null` 로 되돌아간다.
  * @property aborted 외부 소거가 관측돼 다음 pumpLoop 반복이 `GestureEvent.Cancel` 을 주입해야
  *   함을 나타내는 플래그. 소비 즉시(pumpLoop 상단) false 로 되돌린다.
  * @property dragActive grab 이 실제로 성립해 arm 이 진행 중인지 — [SelectionHandleGrab] 이
@@ -703,7 +716,8 @@ internal class ElementManipulationSession {
 internal class TextSelectionGestureSession(
     val anchorsProvider: () -> SelectionHandleAnchors?,
     val onDragActiveChanged: (Boolean) -> Unit,
-    val imeSessionActiveProvider: () -> Boolean
+    val imeSessionActiveProvider: () -> Boolean,
+    val tickClock: () -> Long
 ) {
     var downPx: PointPx? = null
     var edge: SelectionEdge? = null
@@ -1201,7 +1215,10 @@ internal fun classifyGestureEvent(awaited: PointerEvent): Pair<PointerInputChang
  * 시간 안에 오면 ⓒ 와 동일 분류([classifyGestureEvent]), 오지 않으면(tick) 직전 포인터 위치로
  * 합성한 [GestureEvent.PointerMove] 를 재주입한다(엔진이 [GestureAction.SelectionDragTo] 를
  * 산출 — 어댑터는 이벤트만 주입하고 액션을 합성하지 않는다) ⓒ 그 외 정상 대기. 세 갈래 모두
- * 같은 [executeActions] 호출 1곳으로 합류한다.
+ * 같은 [executeActions] 호출 1곳으로 합류한다. [TextSelectionEdgeScroll.TICK_MS] 는 **웨이크업
+ * 상한**일 뿐 tick 프레임의 Δt 가 아니다 — Δt 는 [TextSelectionGestureSession.tickClock] 이 준
+ * 실 시각과 직전 스텝 시각의 차(실 경과)이며, 타임아웃 만료 뒤 메인 스레드 재개가 늦어진 만큼도
+ * 그 경과에 포함된다(상한 [TextSelectionEdgeScroll.MAX_STEP_DT_MS]).
  *
  * @param edgeBandPx 가장자리 자동 스크롤 밴드 폭(화면 px) — [shouldTick] 과 [executeSelectionDragFrame]
  *   가 공유하는 값(어댑터가 [TextSelectionEdgeScroll.EDGE_BAND_DP] 를 1회 dp→px 환산).
@@ -2555,14 +2572,11 @@ private fun executeActions(
             }
 
             is GestureAction.SelectionDragTo -> {
-                // nowMs — move 는 실 change 의 가상 시각, tick(합성 재주입, event==null)은 마지막
-                //   가장자리 스텝 시각 + 명목 TICK_MS(가상 이벤트에는 실 uptime 이 없다).
-                val nowMs = if (event == null) {
-                    (textSession.lastEdgeStepUptimeMs ?: change.uptimeMillis) +
-                        TextSelectionEdgeScroll.TICK_MS
-                } else {
-                    change.uptimeMillis
-                }
+                // nowMs — move 는 실 change 의 uptimeMillis, tick(합성 재주입, event==null)은 주입
+                //   시계(tickClock)의 실 시각. 두 값이 같은 시각축이라(축 계약은 LocalUptimeClock)
+                //   한 타이머에 이어 적분되며, tick 이 명목(TICK_MS)보다 늦게 깨어나도 그 실 경과가
+                //   그대로 스텝에 실린다(상한은 executeSelectionDragFrame 의 MAX_STEP_DT_MS).
+                val nowMs = if (event == null) textSession.tickClock() else change.uptimeMillis
                 executeSelectionDragFrame(
                     pointerPx = action.pos,
                     change = change,
@@ -2733,9 +2747,10 @@ internal fun beginSelectionDrag(
  * ④ 다음 프레임의 외부 소거 판정 기준으로 [TextSelectionGestureSession.lastSelfSelection] /
  * [TextSelectionGestureSession.lastPointerPx] / [TextSelectionGestureSession.lastChange] 를 갱신한다.
  *
- * @param nowMs 이 프레임의 가상 시각(ms) — move 는 실 이벤트의 `uptimeMillis`, tick(합성
- *   재주입)은 마지막 가장자리 스텝 시각 + 명목 [TextSelectionEdgeScroll.TICK_MS](호출부 계산 —
- *   가상 시계에서는 두 축이 같은 시간축이라 결정론적이다).
+ * @param nowMs 이 프레임의 시각(ms) — move 는 실 이벤트의 `uptimeMillis`, tick(합성 재주입)은
+ *   [TextSelectionGestureSession.tickClock] 의 실 시각(호출부 계산). 두 값은 같은 시각축이라
+ *   (축 계약은 [LocalUptimeClock]) 한 타이머에 이어 적분되고, 가상 시계(compose-ui-test) 에서는
+ *   이벤트 시각과 `mainClock` 이 같은 축이라 리터럴이 결정론적이다.
  * @param edgeBandPx 가장자리 밴드 폭(화면 px, 어댑터가 dp→px 1회 환산).
  * @param density 가장자리 자동 스크롤 속도(dp/s → px/s) 환산의 density.
  * @param onViewportTransform ② 의 pan write 가 실제로 일어났을 때 호출자에게 전달하는 콜백

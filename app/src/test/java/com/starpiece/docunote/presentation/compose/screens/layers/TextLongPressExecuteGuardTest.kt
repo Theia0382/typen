@@ -423,6 +423,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
                     inputCoordinateResolver = viewportManager,
                     transformStateProvider = { TransformState.IDENTITY },
                     dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
                     onTapDispatched = onTapDispatched,
                     onTextSelectionDispatching = onTextSelectionDispatching,
                     onTextSelectionDispatched = onTextSelectionDispatched,
