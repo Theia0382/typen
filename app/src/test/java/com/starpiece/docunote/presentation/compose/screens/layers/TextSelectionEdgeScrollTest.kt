@@ -81,10 +81,10 @@ class TextSelectionEdgeScrollTest {
         assertThat(speedPxPerSec(0.5f, 300f, 1500f)).isWithin(0.001f).of(900f)
     }
 
-    /** `edgeStepPx(900, 16)` == 14.4 — tick 명목 간격(16ms)의 스텝. */
+    /** `edgeStepPx(900, 8)` == 7.2 — tick 명목 간격(8ms)의 스텝. */
     @Test
-    fun `edgeStepPx integrates speed over 16ms tick`() {
-        assertThat(edgeStepPx(900f, 16L)).isWithin(0.001f).of(14.4f)
+    fun `edgeStepPx integrates speed over 8ms tick`() {
+        assertThat(edgeStepPx(900f, 8L)).isWithin(0.001f).of(7.2f)
     }
 
     /** `edgeStepPx(1250, 32)` == 40 — 상한 Δt(32ms)의 스텝. */
