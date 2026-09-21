@@ -63,8 +63,9 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * # DPI SSoT 정책 — 래스터·측정 2 역할
  *
  * 본 팩토리는 PDF 경로의 **래스터 DPI** 를 **단일 변수 `targetDPI = PDF_DPI = 72f`** 에서
- * 파생합니다. **측정 DPI** 는 이와 독립인 정준 상수([CanonicalLayoutDpi.DPI], 값은 같은
- * 72f 이지만 다른 SSoT)로 [PaintPool.measurement] 가 고정하며, `targetDPI` 에서 파생되지
+ * 파생합니다. **측정 DPI** 는 이와 독립인 정준 상수
+ * ([com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI], 값은 같은 72f 이지만
+ * 다른 SSoT)로 [PaintPool.measurement] 가 고정하며, `targetDPI` 에서 파생되지
  * 않습니다 — PDF 매체는 측정 DPI == 래스터 DPI (둘 다 72) 라 이 분리가 화면(160)과 달리
  * 관측되지 않을 뿐입니다.
  *

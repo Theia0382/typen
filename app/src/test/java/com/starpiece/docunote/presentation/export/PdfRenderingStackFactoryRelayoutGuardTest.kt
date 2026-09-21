@@ -147,35 +147,31 @@ class PdfRenderingStackFactoryRelayoutGuardTest : BaseTest() {
 
     /**
      * [AC1] 화면 chain 축 (XP-1c — Planning §2.5 G2) — [PdfRenderingStackFactory.create] 의
-     * chain 이 화면 DPI(160) 를 흉내 낸 [CanonicalDpiStackFixtures.screenLikeChain] 과 같은
-     * line 경계를 내는지 검사한다.
+     * chain 이 화면 scope 의 측정 축을 미러링한 [CanonicalDpiStackFixtures.screenLikeChain] 과
+     * 같은 line 경계를 내는지 검사한다.
      *
      * [CanonicalDpiStackFixtures.canonicalDpiDocument] 는 단독 글리프('1'·'J'·'가') 문단이
      * Iter02 Investigation §3.1 실측(72↔160: '1' 61/62 · 'J' 66/68 · '가' 36/37)으로 72↔160
      * 사이 발산이 확정된 픽스처라 [underProvisionedDocument] 대신 이 픽스처를 쓴다(관측
      * 불확실성 없이 바로 채택).
      *
-     * 대조 leg(`screenLikeChain(document, 72f)` == PDF chain)는 같은 DPI 이므로 정준화
-     * 여부와 무관하게 항상 GREEN 이어야 하고, 본 청구(`screenLikeChain(document, 160f)` ==
-     * PDF chain)는 정준 DPI 도입 전에는 RED 가 기대값이다.
+     * 정준 DPI 도입 전에는 화면 미러 chain 이 래스터 160 으로 측정해 이 단언이 RED 였다
+     * (guard-first 관측). 측정 풀이 정준 72 로 고정된 지금 [CanonicalDpiStackFixtures.screenLikeChain]
+     * 은 래스터 DPI 를 받지 않으므로, 이 가드는 팩토리 공개 API 조립이 화면 미러 조립과 같은
+     * 측정 경로를 공유함을 봉인한다. 래스터 160 실 Koin scope 와 팩토리 72 를 맞세우는 교차
+     * 매체 대조는 [com.starpiece.docunote.di.CrossMediaLayoutChainGuardTest] 가 진다.
      */
     @Test
-    fun XP1c_screenLikeChainAt160DiffersFromPdfChainAt72() {
+    fun XP1c_screenLikeChainMatchesPdfChain() {
         val document = CanonicalDpiStackFixtures.canonicalDpiDocument()
         val stack = factory.create(document)
         val pdfDigest = LayoutChainDigest.of(stack.layoutEngine, stack.document)
 
-        val screenLikeAt72 = CanonicalDpiStackFixtures.screenLikeChain(document, rasterDpi = 72f)
+        val screenLike = CanonicalDpiStackFixtures.screenLikeChain(document)
         assertWithMessage(
-            "72dpi screen-like chain 과 PDF(72) chain 은 같은 DPI 이므로 항상 동등해야 한다 " +
-                "(대조 leg). 첫 불일치: ${screenLikeAt72.firstDifference(pdfDigest)}"
-        ).that(screenLikeAt72).isEqualTo(pdfDigest)
-
-        val screenLikeAt160 = CanonicalDpiStackFixtures.screenLikeChain(document, rasterDpi = 160f)
-        assertWithMessage(
-            "화면(160) chain 이 PDF(72) chain 과 같은 line 경계를 내야 한다 (정준 DPI 도입 전에는 " +
-                "실패 예상 — RED 자체가 기대 증거다). 첫 불일치: ${screenLikeAt160.firstDifference(pdfDigest)}"
-        ).that(screenLikeAt160).isEqualTo(pdfDigest)
+            "화면 미러 chain(측정 정준 72)이 PDF chain 과 같은 line 경계를 내야 한다. " +
+                "첫 불일치: ${screenLike.firstDifference(pdfDigest)}"
+        ).that(screenLike).isEqualTo(pdfDigest)
     }
 
     private companion object {

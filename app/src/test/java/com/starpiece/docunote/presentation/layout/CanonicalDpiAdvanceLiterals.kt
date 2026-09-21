@@ -78,11 +78,14 @@ internal object CanonicalDpiAdvanceLiterals {
      * NATIVE(Robolectric) 호스트가 [DEVICE] 와 다른 값을 낼 때만 채우는 관측 열. [DEVICE] 는
      * 절대 덮어쓰지 않는다 — 불일치는 여기 추가하고 이 KDoc 에 그 사실을 남긴다.
      *
-     * 이 Stage 의 NATIVE 실행에서 `DEFAULT@160` 의 'J' widths[0] 한 값만 [TOLERANCE] 를
-     * 벗어났다 — 기기값 11.9219 대 호스트 11.917969(차 0.003931px, 허용 오차 0.00390625px
-     * 를 근소하게 초과). widths[9]=13.0·breakText=68 을 포함한 나머지 17행 54값은 전부
-     * [DEVICE] 와 일치했다 — hinting 이 관여하는 비-`LINEAR@72` 행이라 FreeType 세대 차가
-     * 있을 수 있다는 R3/R-8 의 예상 그대로다.
+     * NATIVE 호스트 관측: `DEFAULT@160` 의 'J' widths[0] 한 값만 [TOLERANCE] 를 벗어난다 —
+     * 기기값 11.9219 대 호스트 11.917969(차 0.003931px). 이 차는 FreeType 26.6 고정소수점의
+     * 정확히 한 눈금(호스트 3051/256 = 11.91796875 대 기기 3052/256 = 11.921875, 1/256 =
+     * 0.00390625px) 에 기기 원장의 4자리 반올림 잔차(0.000025px) 가 더해진 값이라 [TOLERANCE]
+     * (1/256px) 를 근소하게 넘는다 — 원장 리터럴 정밀도의 산물이며 허용 오차는 넓히지 않는다.
+     * 그 행의 widths[9]=13.0·breakText=68 과 나머지 17행(51값)은 전부 [DEVICE] 와 일치한다 —
+     * hinting 이 관여하는 비-`LINEAR@72` 행이라 FreeType 세대 차가 있을 수 있다는 R3/R-8 의
+     * 예상 그대로다.
      */
     val hostObserved: Map<Key, TextWidthsRow> = mapOf(
         Key(Grade.DEFAULT, 160, Glyph.J) to TextWidthsRow(11.917969f, 13.0000f, 68)

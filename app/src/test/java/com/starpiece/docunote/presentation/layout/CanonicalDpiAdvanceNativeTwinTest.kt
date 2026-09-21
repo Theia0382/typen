@@ -29,9 +29,9 @@ import org.robolectric.annotation.GraphicsMode
  * [CanonicalDpiAdvanceLiterals.hostObserved] 에 등록된 값이 있으면 그 값과, 없으면 원장값과
  * 대조한다 — 불일치가 나오면 이 파일을 고치는 대신 `hostObserved` 에 관측값을 추가한다.
  *
- * 실측 결과: 이 Stage 의 NATIVE 실행에서 `DEFAULT@160` 의 'J' widths[0] 한 값만 원장과
- * 갈렸다 — [CanonicalDpiAdvanceLiterals.hostObserved] 에 그 관측값을 기록했고, 나머지 17행은
- * 전부 [CanonicalDpiAdvanceLiterals.DEVICE] 와 일치했다.
+ * NATIVE 호스트 관측: `DEFAULT@160` 의 'J' widths[0] 한 값만 원장과 갈린다 —
+ * [CanonicalDpiAdvanceLiterals.hostObserved] 에 그 관측값이 있고, 나머지 17행(51값)과 그 행의
+ * 나머지 2값은 전부 [CanonicalDpiAdvanceLiterals.DEVICE] 와 일치한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -175,8 +175,8 @@ class CanonicalDpiAdvanceNativeTwinTest : BaseTest() {
 
     /**
      * P13 근거 봉인 — `measureText`(Java 층 `Math.ceil` 이 추가로 올림)와 `getRunAdvance`
-     * (비올림, [PaintPool.measureText] 가 실제로 쓰는 경로)의 차이를 `'1'@LINEAR·72` 에서
-     * 직접 관측한다.
+     * (비올림, [AndroidTextMeasurement.measureTextWidth] 가 실제로 쓰는 경로)의 차이를
+     * `'1'@LINEAR·72` 에서 직접 관측한다.
      */
     @Test
     fun `measureText ceils while getRunAdvance does not, at LINEAR canonical 72dpi`() {

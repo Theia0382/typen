@@ -446,8 +446,8 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 이유는 다음과 같다 — 직접 호출은 결선 자체가 아니라 그 함수의 동작만 검증하므로
      * 프로덕션 결선의 부재를 놓친다.
      *
-     * IME 필드는 실 [EditorScreen] 에 testTag 가 없으므로(별도 태그 신설은 이 Stage 의 files
-     * 범위 밖 — production 무접촉), `isFocused()` 로 "현재 focus 를 쥔 노드"를 직접 찾는다.
+     * IME 필드는 실 [EditorScreen] 에 testTag 가 없으므로(테스트 전용 태그를 production 에
+     * 신설하지 않는다), `isFocused()` 로 "현재 focus 를 쥔 노드"를 직접 찾는다.
      * 하네스 기동 직후에는 경쟁 focus 요청자가 없어(클래스 KDoc "신호 수립 사다리" 참조 —
      * 텍스트 실측 measurement 퇴화와 무관하게, focus 자체는 `LaunchedEffect(Unit)` 이 결정론적으로
      * 점유한다) 그 노드가 유일하다.
@@ -1135,7 +1135,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
 
         val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
         val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
-        // end 핸들(content px 17.5,43.6)에서 (100,100) 만큼 떨어진 순수 본문 지점.
+        // end 핸들(content px 23.611,43.6)에서 (100,100) 만큼 떨어진 순수 본문 지점.
         val awayPoint = Offset(contentAnchorX + 123.611f, contentAnchorY + 143.6f)
 
         composeTestRule.mainContentRootNode().performTouchInput {

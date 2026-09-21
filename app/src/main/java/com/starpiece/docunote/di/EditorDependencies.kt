@@ -37,7 +37,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * ├── PaintPool.raster ← (dpi)
  * ├── AndroidTextMeasurement ← (measurementPaintPool)
  * ├── TextRendererImpl ← (rasterPaintPool) // [TextRenderer] interface 표준 구현
- * ├── PositionCalculator ← (Document, screenDensity, AndroidTextMeasurement)
+ * ├── PositionCalculator ← (screenDensity)
  * ├── LayoutEngine ← (TextMeasurement, LineBreaker, LayoutCacheConfig)
  * ├── ShapeEngine ← (Document)
  * ├── ImageEngine ← (Document)

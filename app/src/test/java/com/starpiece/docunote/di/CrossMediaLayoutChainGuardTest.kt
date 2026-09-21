@@ -38,17 +38,17 @@ import org.robolectric.annotation.GraphicsMode
  * ([com.starpiece.docunote.di.EditorScopeRelayoutAdoptionGuardTest] 동형 조립 — `koin.getOrCreateScope`
  * 로 editor scope 를 얻어 `parametersOf(document)` 로 해상). ② [PdfRenderingStackFactory.create]
  * ③ [ThumbnailRenderingStackFactory.create] 는 공개 API 를 그대로 호출한다. 세 경로 모두
- * 프로덕션 조립 그 자체이며, 정준 DPI 도입(S2) 뒤에도 이 파일은 무수정이다 — 세 조립 모두
- * 공개 API 표면만 쓰기 때문이다.
+ * 프로덕션 조립 그 자체이며 공개 API 표면만 쓰므로, 측정/래스터 조립 방식이 바뀌어도 이
+ * 파일은 손대지 않는다.
  *
- * # pre-fix RED 의 성격
+ * # guard-first 관측 (pre-fix RED)
  *
- * 정준 DPI 미도입 상태에서 화면(160dpi 래스터)과 PDF/썸네일(72dpi 래스터)은 서로 다른 DPI 의
- * `PaintPool` 로 측정까지 수행한다(현재 아키텍처는 측정 풀 = 래스터 풀). Iter02 Investigation
- * §3.1 이 같은 200 자 단독 글리프 줄에서 72/160 DPI 사이 줄당 글자 수가 갈리는 실측
- * ('1' 61/62 · 'J' 66/68 · '가' 36/37) 을 냈으므로, ①↔② 의 `LayoutChainDigest` 는 pre-fix 에서
- * 불일치해야 한다. ②↔③ 은 둘 다 72dpi 이므로 pre-fix·post-fix 모두 동등해야 하며, 이 대조
- * leg 가 GREEN 이어야 digest 비교 자체가 공허하지 않다는 근거가 된다.
+ * 정준 DPI 도입 전에는 화면(160dpi 래스터)과 PDF/썸네일(72dpi 래스터)이 서로 다른 DPI 의
+ * `PaintPool` 로 측정까지 수행했다(측정 풀 = 래스터 풀). Iter02 Investigation §3.1 이 같은
+ * 200 자 단독 글리프 줄에서 72/160 DPI 사이 줄당 글자 수가 갈리는 실측('1' 61/62 · 'J' 66/68 ·
+ * '가' 36/37) 을 냈으므로 ①↔② 의 `LayoutChainDigest` 는 도입 전 불일치했고(RED), 측정 풀이
+ * 정준 72 로 통일된 지금은 동등하다(GREEN). ②↔③ 은 둘 다 72dpi 라 도입 전후 모두 동등하며,
+ * 이 대조 leg 가 GREEN 이어야 digest 비교 자체가 공허하지 않다는 근거가 된다.
  *
  * # 오라클
  *
@@ -126,11 +126,11 @@ class CrossMediaLayoutChainGuardTest : BaseTest() {
                 "첫 불일치: ${pdfDigest.firstDifference(thumbnailDigest)}"
         ).that(pdfDigest).isEqualTo(thumbnailDigest)
 
-        // 본 청구 — 정준 DPI 미도입 상태에서는 화면(160)↔PDF(72) 가 서로 다른 측정 격자로
-        // line 경계를 내므로 불일치한다 (pre-fix RED). S2 뒤에는 측정이 72 로 통일되어 GREEN.
+        // 본 청구 — 화면(래스터 160)↔PDF(래스터 72) 는 같은 측정 격자(정준 72)를 쓰므로 같은
+        // line 경계를 내야 한다 (정준 DPI 도입 전에는 측정 격자가 갈려 RED 였다).
         assertWithMessage(
-            "화면(160)↔PDF(72) chain 이 같은 line 경계를 내야 한다 (정준 DPI 도입 전에는 실패 " +
-                "예상 — RED 자체가 기대 증거다). 첫 불일치: ${screenDigest.firstDifference(pdfDigest)}"
+            "화면(160)↔PDF(72) chain 이 같은 line 경계를 내야 한다 (측정 격자 정준 72 공유). " +
+                "첫 불일치: ${screenDigest.firstDifference(pdfDigest)}"
         ).that(screenDigest).isEqualTo(pdfDigest)
     }
 }

@@ -36,24 +36,24 @@ import kotlin.math.abs
  * `|δ| ≤ 0.5px`, 한글 혼합 문단은 `|δ| ≤ 0.03px × 그 줄의 글리프 수`(도출식 상한 — 항별 절사
  * 오차의 합) 를 상한으로 삼는다.
  *
- * 정준 DPI 미도입 상태에서는 측정 DPI(72, 현재 `measureText` 경유)와 래스터 DPI(280) 가 서로
- * 독립적인 hinted 절사를 겪어 선형 관계가 아니다 — 줄마다 수십 px 의 δ 가 나 RED 가 성립한다.
- * S2(측정을 `getRunAdvance` 로, 두 풀에 LINEAR 플래그로) 이후에는 양쪽이 같은 선형 산식을
- * 공유해 δ 가 서브픽셀 수준으로 줄어든다.
+ * 정준 DPI 도입 전에는 측정 DPI(72, `measureText` 경유)와 래스터 DPI(280) 가 서로 독립적인
+ * hinted 절사를 겪어 선형 관계가 아니었고, 줄마다 수십 px 의 δ 가 나 이 가드는 RED 였다
+ * (guard-first 관측). 측정을 `getRunAdvance` 로, 두 풀을 LINEAR 플래그로 통일한 지금은
+ * 양쪽이 같은 선형 산식을 공유해 δ 가 서브픽셀 수준이다.
  *
  * # 부정 대조
  *
  * `PaintPool` 을 거치지 않은 원시 `Paint`(hinted, LINEAR 미설정, 같은 typeface·textSize)로
  * 같은 비교를 하면 `|δ| ≥ 20px` 인 줄이 반드시 있어야 한다 — 오라클이 실제로 플래그 차이를
- * 감지함을 증명하는 대조군이며, 이 부정 대조는 S2 이후에도 계속 GREEN 이어야 한다(원시
+ * 감지함을 증명하는 대조군이며, 이 부정 대조는 정준화 뒤에도 계속 GREEN 이어야 한다(원시
  * `Paint` 는 풀을 거치지 않으므로 LINEAR 플래그가 붙지 않는다).
  *
- * # leg② — 커닝 경계 (관측 전용, S1 의 RED 판정 근거 아님)
+ * # leg② — 커닝 경계
  *
- * `line.width <= contentWidthEmu + 6,301 EMU × 그 줄의 세그먼트 수` — [D3=A 확정 문면](세그먼트
- * 마지막 글리프의 커닝 경계 잔차) 의 post-fix 계약이다. pre-fix 는 `measureText` 의 Java 층
- * 절사 잔차가 섞여 이 도출이 성립하지 않으므로, guard commit 은 이 leg 를 관측만 하고
- * GREEN/RED 어느 쪽도 S1 의 RED 근거로 쓰지 않는다.
+ * 단독 글리프 문단의 모든 줄에서 `line.width <= contentWidthEmu + 6,301 EMU × 그 줄의 세그먼트
+ * 수` 를 단언한다 — [D3=A 확정 문면](세그먼트 마지막 글리프의 커닝 경계 잔차) 의 상한이다.
+ * 이 도출은 측정이 선형 advance 일 때만 성립한다(`measureText` 의 Java 층 절사 잔차가 섞이면
+ * 성립하지 않는다) 라 guard-first 시점에는 관측만 했고, 정준화 뒤 단언으로 승격했다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -74,7 +74,7 @@ class TextRasterDriftGuardTest : BaseTest() {
         val document = CanonicalDpiStackFixtures.canonicalDpiDocument()
         val parent = document.pages.first() as PermanentPage
 
-        val measurementEngine = CanonicalDpiStackFixtures.measurementStack(fontResolver, MEASUREMENT_DPI)
+        val measurementEngine = CanonicalDpiStackFixtures.measurementStack(fontResolver)
         val contentWidthEmu = measurementEngine.computeContentArea(parent.pageSettings).width
         val rasterPool = CanonicalDpiStackFixtures.rasterPool(RASTER_DPI, fontResolver)
 
@@ -86,8 +86,17 @@ class TextRasterDriftGuardTest : BaseTest() {
             val glyphCount: Int
         )
 
+        data class KerningViolation(
+            val paraIndex: Int,
+            val lineIndex: Int,
+            val widthEmu: Long,
+            val boundEmu: Long,
+            val segmentCount: Int
+        )
+
         val violations = mutableListOf<Violation>()
-        val kerningObservations = mutableListOf<String>()
+        val kerningViolations = mutableListOf<KerningViolation>()
+        var singleGlyphLineCount = 0
 
         parent.flow.paragraphs.forEachIndexed { paraIndex, paragraph ->
             val lineLayout = measurementEngine.getLineLayout(document, paragraph.id, contentWidthEmu)
@@ -113,24 +122,30 @@ class TextRasterDriftGuardTest : BaseTest() {
                 }
 
                 if (isSingleGlyph) {
+                    singleGlyphLineCount++
                     val kerningBoundEmu = contentWidthEmu + KERNING_BOUND_EMU_PER_SEGMENT * line.segments.size
-                    kerningObservations += "para=$paraIndex line=$lineIndex width=${line.width} " +
-                        "bound=$kerningBoundEmu holds=${line.width <= kerningBoundEmu}"
+                    if (line.width > kerningBoundEmu) {
+                        kerningViolations += KerningViolation(
+                            paraIndex, lineIndex, line.width, kerningBoundEmu, line.segments.size
+                        )
+                    }
                 }
             }
         }
 
-        // leg② — 관측만 한다(S1 의 RED 판정 근거로 쓰지 않는다). stdout 에 남겨 구조화 반환이
-        // 인용할 수 있게 한다.
-        println("G3 leg② 커닝 경계 관측(참고, RED 근거 아님): $kerningObservations")
         assertWithMessage(
-            "leg② 관측 전제 — 단독 글리프 문단이 최소 1개는 있어야 관측이 의미를 가진다"
-        ).that(kerningObservations).isNotEmpty()
-
-        assertWithMessage(
-            "G3 leg① 래스터 드리프트 δ 상한 위반(정준 DPI 미도입 — 측정 72 hinted(`measureText`) " +
-                "대 래스터 280 hinted 는 선형 관계가 아니다): $violations"
+            "G3 leg① 래스터 드리프트 δ 상한 위반 (측정 풀 정준 ${MEASUREMENT_DPI}dpi 선형 advance 의 " +
+                "line 폭을 ${RASTER_DPI}dpi 로 환산한 px 대 래스터 풀 getRunAdvance 세그먼트 합): $violations"
         ).that(violations).isEmpty()
+
+        // leg② — 단독 글리프 문단의 line 이 하나도 없으면 커닝 경계 단언이 공허해진다.
+        assertWithMessage(
+            "leg② 전제 — 단독 글리프 문단의 line 이 최소 1개는 있어야 커닝 경계 단언이 의미를 가진다"
+        ).that(singleGlyphLineCount).isGreaterThan(0)
+        assertWithMessage(
+            "G3 leg② 커닝 경계 상한 위반 (line.width > contentWidthEmu + " +
+                "$KERNING_BOUND_EMU_PER_SEGMENT EMU × 세그먼트 수): $kerningViolations"
+        ).that(kerningViolations).isEmpty()
     }
 
     @Test
@@ -142,7 +157,7 @@ class TextRasterDriftGuardTest : BaseTest() {
         assertWithMessage("'J' 단독 글리프 문단 픽스처 전제가 깨졌다")
             .that(jParagraph.runs.single().text.toSet()).containsExactly('J')
 
-        val measurementEngine = CanonicalDpiStackFixtures.measurementStack(fontResolver, MEASUREMENT_DPI)
+        val measurementEngine = CanonicalDpiStackFixtures.measurementStack(fontResolver)
         val contentWidthEmu = measurementEngine.computeContentArea(parent.pageSettings).width
         val lineLayout = measurementEngine.getLineLayout(document, jParagraph.id, contentWidthEmu)
         assertWithMessage("'J' 문단의 line layout 이 null 이다").that(lineLayout).isNotNull()
@@ -171,6 +186,7 @@ class TextRasterDriftGuardTest : BaseTest() {
     }
 
     private companion object {
+        /** 측정 풀의 정준 DPI — 실패 메시지 표기용 (측정 풀 자체는 [com.starpiece.docunote.presentation.layout.PaintPool.measurement] 가 고정). */
         private const val MEASUREMENT_DPI = 72f
         private const val RASTER_DPI = 280f
         private const val SINGLE_GLYPH_DELTA_THRESHOLD_PX = 0.5f

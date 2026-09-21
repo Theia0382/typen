@@ -139,28 +139,23 @@ class ThumbnailRenderingStackFactoryRelayoutGuardTest : BaseTest() {
 
     /**
      * [AC1] 화면 chain 축 (XP-2c — Planning §2.5 G2) — [ThumbnailRenderingStackFactory.create]
-     * 의 chain 이 화면 DPI(160) 를 흉내 낸 [CanonicalDpiStackFixtures.screenLikeChain] 과 같은
-     * line 경계를 내는지 검사한다. [PdfRenderingStackFactoryRelayoutGuardTest.XP1c_screenLikeChainAt160DiffersFromPdfChainAt72]
-     * 동형(두 팩토리는 DPI SSoT 정책이 같다).
+     * 의 chain 이 화면 scope 의 측정 축을 미러링한 [CanonicalDpiStackFixtures.screenLikeChain]
+     * 과 같은 line 경계를 내는지 검사한다.
+     * [PdfRenderingStackFactoryRelayoutGuardTest.XP1c_screenLikeChainMatchesPdfChain] 동형
+     * (두 팩토리는 DPI SSoT 정책이 같다) — 정준 DPI 도입 전 RED 의 성격과 교차 매체 대조를
+     * [com.starpiece.docunote.di.CrossMediaLayoutChainGuardTest] 가 진다는 점도 같다.
      */
     @Test
-    fun XP2c_screenLikeChainAt160DiffersFromThumbnailChainAt72() {
+    fun XP2c_screenLikeChainMatchesThumbnailChain() {
         val document = CanonicalDpiStackFixtures.canonicalDpiDocument()
         val stack = factory.create(document)
         val thumbnailDigest = LayoutChainDigest.of(stack.layoutEngine, stack.document)
 
-        val screenLikeAt72 = CanonicalDpiStackFixtures.screenLikeChain(document, rasterDpi = 72f)
+        val screenLike = CanonicalDpiStackFixtures.screenLikeChain(document)
         assertWithMessage(
-            "72dpi screen-like chain 과 Thumbnail(72) chain 은 같은 DPI 이므로 항상 동등해야 " +
-                "한다 (대조 leg). 첫 불일치: ${screenLikeAt72.firstDifference(thumbnailDigest)}"
-        ).that(screenLikeAt72).isEqualTo(thumbnailDigest)
-
-        val screenLikeAt160 = CanonicalDpiStackFixtures.screenLikeChain(document, rasterDpi = 160f)
-        assertWithMessage(
-            "화면(160) chain 이 Thumbnail(72) chain 과 같은 line 경계를 내야 한다 (정준 DPI " +
-                "도입 전에는 실패 예상 — RED 자체가 기대 증거다). 첫 불일치: " +
-                "${screenLikeAt160.firstDifference(thumbnailDigest)}"
-        ).that(screenLikeAt160).isEqualTo(thumbnailDigest)
+            "화면 미러 chain(측정 정준 72)이 Thumbnail chain 과 같은 line 경계를 내야 한다. " +
+                "첫 불일치: ${screenLike.firstDifference(thumbnailDigest)}"
+        ).that(screenLike).isEqualTo(thumbnailDigest)
     }
 
     private companion object {
