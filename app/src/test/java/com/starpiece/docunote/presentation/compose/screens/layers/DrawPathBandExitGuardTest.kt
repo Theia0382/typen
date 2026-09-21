@@ -34,6 +34,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
@@ -59,9 +60,14 @@ import org.robolectric.annotation.Config
  *
  * # oracle
  *
- * 이벤트 수에 독립적으로, 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다 — 이탈
- * 프레임이 좌표를 흘리면(pre-fix) 캡처 리스트에 down y 보다 작은 값이 섞이거나(도형·손글씨),
- * erase 호출 수가 커서 갱신 호출 수와 어긋난다(지우개, 4:3 vs 3:3).
+ * 캡처된 좌표 sequence 와 시작/종료/취소 호출 횟수로 판별한다 — 이탈 프레임이 좌표를
+ * 흘리면(pre-fix) 캡처 리스트에 down y 보다 작은 값이 섞이거나(도형·손글씨), erase 호출 수가
+ * 커서 갱신 호출 수와 어긋난다(지우개, 4:3 vs 3:3). 이벤트 수와 무관한 판별은 "전 캡처 y ≥ down
+ * y" 와 "마지막 캡처 = 재진입 리터럴" 두 단언이 담당하고, `containsExactly` / `exactly = 3` 의
+ * 정확 개수 단언은 Compose `performTouchInput.moveTo` 가 호출당 move 이벤트를 정확히 1개 보낸다는
+ * 사실(swipe 와 달리 보간 없음 — 본 하네스 GREEN 실측)에 기대는 더 엄격한 형태다(중복 프레임까지
+ * 잡는다). 지우개 leg 의 이탈 프레임 커서 숨김은 up·finally 의 `clearEraserCursor` 와 구분하기
+ * 위해 in-band 지우기 → 숨김 → 재진입 지우기 의 상대 순서로 단언한다(`verifyOrder`).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
@@ -138,7 +144,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
         // 이탈 프레임(y ≈ 800px)의 좌표는 흘러들지 않는다 — 캡처가 정확히 in-band → 재진입
         // 순서로만 존재한다(pre-fix 는 이탈 프레임의 band-local y 도 그대로 섞여 이 등치가 깨진다).
         assertThat(updatePoints.map { it.y }).containsExactly(inBandEmu, reentryEmu).inOrder()
-        assertThat(updatePoints.last().y).isEqualTo(reentryEmu)
+        // 마지막 캡처 = 재진입 리터럴 (x = 300 px = 3,810,000, y = 500 px = 6,350,000).
+        assertThat(updatePoints.last()).isEqualTo(PointEMU(downEmu, reentryEmu))
         updatePoints.forEach { assertThat(it.y).isAtLeast(downEmu) }
     }
 
@@ -168,6 +175,8 @@ class DrawPathBandExitGuardTest : BaseTest() {
         verify(exactly = 0) { hwVm.cancelLiveStroke() }
 
         assertThat(continuedPoints.map { it.y }).containsExactly(inBandEmu, reentryEmu).inOrder()
+        // 마지막 캡처 = 재진입 리터럴 (x = 300 px = 3,810,000, y = 500 px = 6,350,000).
+        assertThat(continuedPoints.last().x).isEqualTo(downEmu)
         assertThat(continuedPoints.last().y).isEqualTo(reentryEmu)
         continuedPoints.forEach { assertThat(it.y).isAtLeast(downEmu) }
     }
@@ -209,8 +218,15 @@ class DrawPathBandExitGuardTest : BaseTest() {
         assertThat(cursorCenters).hasSize(3)
         verify(exactly = cursorCenters.size) { hwVm.updateEraserCursor(ownerPage, any(), any()) }
 
-        // 이탈 프레임(커서 숨김, 250 정책 유지)과 up 프레임에서 커서가 내려간다.
-        verify(atLeast = 1) { hwVm.clearEraserCursor() }
+        // 이탈 프레임에서 커서가 내려간다(커서 숨김 정책 유지 — ADR-0121 결정 3). up 프레임과
+        // runStrokePath 의 finally 도 clearEraserCursor 를 부르므로 총 호출 수(≥ 1)로는 이탈 프레임
+        // 호출을 가려낼 수 없다 — in-band 지우기(5,080,000) 와 재진입 지우기(6,350,000) 사이에
+        // 숨김이 놓이는 상대 순서로 단언한다(그 사이의 clearEraserCursor 는 이탈 프레임 것뿐이다).
+        verifyOrder {
+            hwVm.eraseStrokeElementsAt(ownerPage, any(), inBandEmu, any())
+            hwVm.clearEraserCursor()
+            hwVm.eraseStrokeElementsAt(ownerPage, any(), reentryEmu, any())
+        }
     }
 
     /**

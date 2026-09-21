@@ -1443,7 +1443,10 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 3. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료 (consume 0,
  *      outer Box 의 multi-touch only path 위임).
- *    - **drag** → continueLiveStroke (page-local EMU 변환 + pressure).
+ *    - **drag** → continueLiveStroke (page-local EMU 변환 + pressure). hit == null(문서 세로
+ *      extent 밖) 이거나 hit.pageId != firstHit.pageId(owner band 이탈 프레임) 인 프레임은 점을
+ *      누적하지 않고 건너뛴다 — live stroke 는 유지되고 재진입 프레임의 점이 마지막 in-band 점에
+ *      이어진다.
  *    - **up** → [HandwritingViewModel.endLiveStroke] dispatch (penConfig.penType / color /
  *      baseWidth 인자 — target page 는 startLiveStroke 각인값만을 소비) + change.consume().
  *
@@ -1459,14 +1462,15 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *    [HandwritingViewModel.updateEraserCursor] 를 호출해 시각 커서를 실제 지우기 호출과 완전
  *    동치로 각인한다. targetPageId 는 firstHit.pageId(지운 지점의 band) — eraser 좌표와 동일
  *    page 를 겨냥한다.
- * 2. **drag loop** — awaitPointerEvent(Main pass) 추적 + 매 frame
- *    [HandwritingViewModel.eraseStrokeElementsAt] 호출 (per-frame line-circle hit-test) 직후
- *    hit 이 targetPageId 와 같은 page 면 [HandwritingViewModel.updateEraserCursor] 로 커서를
- *    함께 갱신하고, 다른 page 면(owner band 이탈 프레임) [HandwritingViewModel.clearEraserCursor]
- *    로 커서를 숨긴다(직전 위치 잔상 대신 즉시 숨김 — owner page-local 절대 EMU 계약 준수, 다른
- *    page 의 page-local 좌표를 이 owner 의 pageTop 위에 얹어 그리는 결함 차단). 2-finger 진입
- *    시점은 PEN path 와 동일하게 즉시 gesture 종료 (consume 0 → outer Box pinch zoom + pan 위임)
- *    하되, 그 전에 [HandwritingViewModel.clearEraserCursor] 도 호출한다.
+ * 2. **drag loop** — awaitPointerEvent(Main pass) 추적. hit 이 targetPageId 와 같은 page 인
+ *    프레임에만 [HandwritingViewModel.eraseStrokeElementsAt] 호출 (per-frame line-circle
+ *    hit-test) 직후 **같은 인자**로 [HandwritingViewModel.updateEraserCursor] 를 짝지어 호출한다.
+ *    다른 page 면(owner band 이탈 프레임) 지우기·커서 갱신을 모두 건너뛰고(`hit == null` 과 동형
+ *    skip) [HandwritingViewModel.clearEraserCursor] 로 커서만 숨긴다(직전 위치 잔상 대신 즉시
+ *    숨김 — owner page-local 절대 EMU 계약 준수, 다른 page 의 page-local 좌표를 이 owner 의
+ *    pageTop 위에 얹어 지우거나 그리는 결함 차단). 2-finger 진입 시점은 PEN path 와 동일하게
+ *    즉시 gesture 종료 (consume 0 → outer Box pinch zoom + pan 위임) 하되, 그 전에
+ *    [HandwritingViewModel.clearEraserCursor] 도 호출한다.
  * 3. **up frame** — [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
  *    호출. [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch 0 — ERASER
  *    stroke 자체가 Document 에 추가되지 않음 (라인 지우개 의미 정합).
@@ -1567,9 +1571,10 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     //   per-frame eraseStrokeElementsAt + updateEraserCursor/clearEraserCursor 결선
     //
     // ERASER path 는 startLiveStroke / continueLiveStroke / endLiveStroke / AddOverlay
-    // dispatch 0 (mutation 0 정합) — 매 frame eraseStrokeElementsAt + updateEraserCursor(같은
-    // owner band 프레임) / clearEraserCursor(이탈 프레임·up·2-finger) 만 수행. liveStroke state
-    // 는 `null` 보존(진행 중 stroke 없음), eraserCursor state 는 시각 피드백을 위해 갱신된다.
+    // dispatch 0 (mutation 0 정합) — 같은 owner band 프레임마다 eraseStrokeElementsAt +
+    // updateEraserCursor 쌍 / 이탈 프레임·up·2-finger 는 clearEraserCursor 만 수행(이탈 프레임은
+    // 지우기도 건너뛴다). liveStroke state 는 `null` 보존(진행 중 stroke 없음), eraserCursor
+    // state 는 시각 피드백을 위해 갱신된다.
     // ============================================================================
     if (penConfig.penType == PenType.ERASER) {
         // 취소 안전 clear — `pointerInput` key(fingerAsPenEnabled / inputMode / penConfig /
@@ -1882,9 +1887,9 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
                     handwritingViewModel.clearEraserCursor()
                 }
             }
-            // hit == null (cumulative content 영역 밖) 인 경우도 동일하게 frame skip — 사용자가
-            //   viewport 밖으로 ERASER 를 끌고 나갔다 다시 들어올 때 자연스러운 path 재개(지우기·
-            //   커서 모두 직전 상태 보존).
+            // hit == null (cumulative content 영역 밖) 인 경우도 지우기·커서 갱신은 동일하게
+            //   frame skip 이나, 커서는 숨기지 않고 직전 상태를 보존한다 — 사용자가 viewport 밖으로
+            //   ERASER 를 끌고 나갔다 다시 들어올 때 자연스러운 path 재개.
             change.consume()
         }
     }
@@ -2205,9 +2210,10 @@ internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boole
  *    - **2-finger 진입** → [ShapeViewModel.cancelDrawing] + gesture 종료 (consume 0, outer Box
  *      의 multi-touch only path 에 위임).
  *    - **drag** → [InputCoordinateResolver.contentPixelToPageLocalEMU] 변환 + [ShapeViewModel.updateDrawing]
- *      dispatch (page-local PointEMU). hit == null (cumulative content 영역 밖) 인 경우 frame
- *      skip — 사용자가 viewport 밖으로 끌고 나갔다 다시 들어올 때 자연스러운 path 재개 (도형
- *      end 좌표는 마지막 hit 좌표 보존).
+ *      dispatch (page-local PointEMU). hit == null (cumulative content 영역 밖) 이거나
+ *      hit.pageId != firstHit.pageId (owner band 이탈 프레임) 인 경우 frame skip — 사용자가
+ *      viewport 밖·다른 page 로 끌고 나갔다 다시 들어올 때 자연스러운 path 재개 (도형 end 좌표는
+ *      마지막 in-band hit 좌표 보존, live 상태 유지).
  *    - **up** → [ShapeViewModel.commitShape] dispatch (인자 없음 — target 은 각인된
  *      ownerPageId 만을 소비) + change.consume() + return. ShapeViewModel 본문이 최소 도형 크기
  *      검증 + AddOverlay dispatch 자체 수행.
