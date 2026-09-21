@@ -1655,7 +1655,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             change.consume()
             return
         } else {
-            // drag — continueLiveStroke (page-local EMU 변환).
+            // drag — continueLiveStroke (page-local EMU 변환). owner band(firstHit.pageId) 이탈
+            //   프레임은 hit == null 과 동형으로 skip(아래 조건 참조).
             //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
             //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
             //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
@@ -1669,7 +1670,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                 transformOriginScreenXProvider = transformOriginScreenXProvider,
                 transformOriginScreenYProvider = transformOriginScreenYProvider
             )
-            if (hit != null) {
+            if (hit != null && hit.pageId == firstHit.pageId) {
                 // PointEMU.x/y (Long EMU) → StrokePoint(x: Long, y: Long, ...) 직접 정합 — narrow conversion 0.
                 handwritingViewModel.continueLiveStroke(
                     StrokePoint(
@@ -1679,9 +1680,10 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                     )
                 )
             }
-            // hit == null (cumulative content 영역 밖) 인 경우 누적 skip — stroke 의 마지막
-            //   hit 점을 그대로 보존 (사용자가 viewport 밖으로 stylus 를 끌고 나갔다 다시 들어올
-            //   때 자연스러운 path 재개).
+            // hit == null (cumulative content 영역 밖) 이거나 hit.pageId != firstHit.pageId (owner
+            //   band 이탈 프레임 — 다른 page 의 page-local 좌표는 이 stroke 의 owner 계약을 깬다)
+            //   인 경우 누적 skip — stroke 의 마지막 hit 점을 그대로 보존 (밖으로 나갔다 다시
+            //   들어올 때 자연스러운 path 재개, 같은 live stroke 에 이어진다).
             change.consume()
         }
     }
@@ -1716,11 +1718,12 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *      + gesture 종료 (consume 0, outer Box 의 multi-touch only path 위임).
  *    - **drag, hit.pageId == targetPageId** → 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
  *      호출 직후 **같은 인자**로 [HandwritingViewModel.updateEraserCursor] 호출.
- *    - **drag, hit.pageId != targetPageId** (owner band 이탈 프레임) → 지우기는 여전히
- *      targetPageId 로 수행하나(대상 page 고정은 본 함수의 기존 정책 — 변경 없음), 시각 커서는
- *      [HandwritingViewModel.clearEraserCursor] 로 숨긴다 — 다른 page 의 page-local 좌표를 이
- *      owner 의 pageTop 위에 얹어 그리면(owner page-local 절대 EMU 계약 위반) 커서가 펜에서
- *      떨어져 이전 page 상단으로 튀므로, 직전 유효 위치 보존이 아니라 즉시 숨김을 택한다.
+ *    - **drag, hit.pageId != targetPageId** (owner band 이탈 프레임) → 지우기·커서 갱신을 모두
+ *      건너뛴다(`hit == null` 과 동형 skip — 대상 page 고정 정책은 in-band 프레임에만 적용).
+ *      시각 커서만 [HandwritingViewModel.clearEraserCursor] 로 즉시 숨긴다 — 다른 page 의
+ *      page-local 좌표를 이 owner 의 pageTop 위에 얹어 그리면(owner page-local 절대 EMU 계약
+ *      위반) 커서가 펜에서 떨어져 이전 page 상단으로 튀므로, 직전 유효 위치 보존이 아니라 즉시
+ *      숨김을 택한다.
  *    - **hit == null** (영역 밖) 인 경우 frame skip(지우기·커서 모두 갱신 없음, 직전 상태 보존
  *      — viewport 밖으로 나갔다 다시 들어올 때 자연스러운 path 재개).
  *    - **up** → [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
@@ -1854,18 +1857,17 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
                 transformOriginScreenYProvider = transformOriginScreenYProvider
             )
             if (hit != null) {
-                // PointEMU.x/y (Long EMU) / pointToEMU (Long EMU 반환)
-                //   → eraseStrokeElementsAt(eraserCenterX: Long, eraserCenterY: Long,
-                //   eraserRadius: Long) 직접 정합 — narrow conversion 0.
-                handwritingViewModel.eraseStrokeElementsAt(
-                    pageId = targetPageId,
-                    eraserCenterX = hit.point.x,
-                    eraserCenterY = hit.point.y,
-                    eraserRadius = eraserRadiusEmu
-                )
                 if (hit.pageId == targetPageId) {
-                    // 지운 지점과 owner band 가 같은 프레임 — 커서를 eraseStrokeElementsAt 과
-                    //   같은 인자로 갱신(시각=히트 동일 값 소비).
+                    // 지운 지점과 owner band 가 같은 프레임 — PointEMU.x/y (Long EMU) /
+                    //   pointToEMU (Long EMU 반환) → eraseStrokeElementsAt(eraserCenterX: Long,
+                    //   eraserCenterY: Long, eraserRadius: Long) 직접 정합(narrow conversion 0),
+                    //   커서를 같은 인자로 갱신(시각=히트 동일 값 소비).
+                    handwritingViewModel.eraseStrokeElementsAt(
+                        pageId = targetPageId,
+                        eraserCenterX = hit.point.x,
+                        eraserCenterY = hit.point.y,
+                        eraserRadius = eraserRadiusEmu
+                    )
                     handwritingViewModel.updateEraserCursor(
                         ownerPageId = targetPageId,
                         center = hit.point,
@@ -1873,15 +1875,16 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
                     )
                 } else {
                     // owner band 이탈 프레임 — hit.point 는 다른 page 의 page-local EMU 이므로
-                    //   targetPageId 의 pageTop 위에 얹어 그리면 커서가 이전 page 상단으로
-                    //   튄다(owner page-local 절대 EMU 계약 위반). 직전 위치를 보존하지 않고
-                    //   즉시 숨긴다 — 정지한 잔상이 시각=히트 정합 주장을 오히려 훼손한다.
+                    //   targetPageId 의 pageTop 위에 얹어 지우면(owner page-local 절대 EMU 계약
+                    //   위반) 엉뚱한 page 의 stroke 를 지운다. 지우기·커서 갱신을 모두 건너뛰고
+                    //   (frame skip — hit == null 과 동형), 커서는 즉시 숨긴다 — 정지한 잔상이
+                    //   시각=히트 정합 주장을 오히려 훼손한다.
                     handwritingViewModel.clearEraserCursor()
                 }
             }
-            // hit == null (cumulative content 영역 밖) 인 경우 frame skip — 사용자가 viewport
-            //   밖으로 ERASER 를 끌고 나갔다 다시 들어올 때 자연스러운 path 재개(지우기·커서 모두
-            //   직전 상태 보존).
+            // hit == null (cumulative content 영역 밖) 인 경우도 동일하게 frame skip — 사용자가
+            //   viewport 밖으로 ERASER 를 끌고 나갔다 다시 들어올 때 자연스러운 path 재개(지우기·
+            //   커서 모두 직전 상태 보존).
             change.consume()
         }
     }
@@ -2343,7 +2346,8 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             return
         } else {
             // drag — updateDrawing (page-local PointEMU 변환 → ShapeViewModel.liveShapeState 갱신
-            //   → ShapeLayer 의 collectAsState 자연 시각화 — SSoT 정합).
+            //   → ShapeLayer 의 collectAsState 자연 시각화 — SSoT 정합). owner band(firstHit.pageId)
+            //   이탈 프레임은 hit == null 과 동형으로 skip(아래 조건 참조).
             //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
             //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
             //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
@@ -2357,12 +2361,12 @@ private suspend fun AwaitPointerEventScope.runShapePath(
                 transformOriginScreenXProvider = transformOriginScreenXProvider,
                 transformOriginScreenYProvider = transformOriginScreenYProvider
             )
-            if (hit != null) {
+            if (hit != null && hit.pageId == firstHit.pageId) {
                 shapeViewModel.updateDrawing(hit.point)
             }
-            // hit == null (cumulative content 영역 밖) 인 경우 frame skip — 도형 end 좌표는
-            //   마지막 hit 좌표 보존 (사용자가 viewport 밖으로 끌고 나갔다 다시 들어올 때
-            //   자연스러운 path 재개).
+            // hit == null (cumulative content 영역 밖) 이거나 hit.pageId != firstHit.pageId (owner
+            //   band 이탈 프레임) 인 경우 frame skip — 도형 end 좌표는 마지막 in-band hit 좌표에
+            //   그대로 머문다 (밖으로 끌고 나갔다 다시 들어올 때 자연스러운 path 재개).
             change.consume()
         }
     }

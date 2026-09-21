@@ -31,7 +31,9 @@ import kotlin.math.sqrt
  * [EditorCommand.AddOverlay] target)이 모두 이 단일 값을 소비한다(owner=band 각인 SSoT).
  *
  * @property ownerPageId stroke 를 그리기 시작한 owner page(그린 밴드).
- * @property points page-local EMU 좌표 + 필압 정보가 담긴 누적 [StrokePoint] list.
+ * @property points page-local EMU 좌표 + 필압 정보가 담긴 누적 [StrokePoint] list. 전부
+ *   [ownerPageId] 기준 좌표다 — 호출자([com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer])
+ *   가 owner band 를 이탈한 프레임을 넘기지 않는다.
  */
 data class LiveStrokeState(
     val ownerPageId: PageId,
