@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome **1항**(그리기 좌표 소비 skip 부분)·**2항**·**4항** 과 Consequences 의 "in-band clamp 규약과 대칭"·"page 를 가로지르는 한 획은 그릴 수 없다" 항 — [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) 로 부분 대체 · 1항의 지우기 skip·3항과 나머지 Consequences 는 유효) |
 | 결정일 | 2026-09-21 |
 | 이슈 | DOCUNOTE-258 |
 | 관련 모듈 | Gesture (입력 어댑터), Handwriting, Shape |
