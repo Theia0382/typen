@@ -253,9 +253,10 @@ class ElementTransformController<E : PageElement>(
      * band 원점 혼입 없이 판정합니다.
      *
      * 선택 element context menu 의 Popup anchor 는 element bounds(owner-local 절대 EMU)에서 직접
-     * 산출되어 이 함수를 경유하지 않습니다. ephemeral owner override 가 활성인 순간(회전·이동 drag
-     * 중 cross-page 재귀속이 아직 commit 되지 않은 구간)에는 이 함수가 참조하는 element 의 owner 가
-     * committed owner 기준입니다 — 호출부도 같은 committed owner 로 [point] 를 사상하므로 정합합니다.
+     * 산출되어 이 함수를 경유하지 않습니다. ephemeral owner override 가 활성인 구간(cross-page 재귀속
+     * 뒤 committed 반영 전 settle-gap)에는 [selectedElement] 의 effective 위치가 [ephemeralOwnerPageId]
+     * 기준 page-local 이고([rebaseOwner] 가 transform.offset 으로 재기준), 호출부도 같은
+     * [ephemeralOwnerPageId] 로 [point] 를 사상하므로 그 구간에서도 정합합니다.
      *
      * 선택 element 가 없으면 false — 미선택 element 의 첫 body-tap 선택은 본 경로 미적용
      * (입력 레이어의 pageId-keyed resolve 경유). handle 과 달리 radius 가 불필요합니다(bounds
