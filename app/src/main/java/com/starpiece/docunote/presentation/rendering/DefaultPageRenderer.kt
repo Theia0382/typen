@@ -12,12 +12,12 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
-import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.PageTextSlice
 import com.starpiece.docunote.domain.layout.model.ParagraphSliceEntry
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.layout.toMediaRectF
 
 /**
  * [PageRenderer] 의 표준 구현 — Renderer spec §3.3 / §11.2 정합.
@@ -78,16 +78,20 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 순서로 일어난다는 사실로만 관측된다. `withClip` private 헬퍼가 이 쌍을 담당하며
  * try/finally 로 예외 경로에서도 restore 를 보장한다.
  *
- * EMU → pixel 변환에는 [toMediaRect] private 헬퍼를 사용한다. 스칼라 변환 패턴
- * (EMU × dpi / EMU_PER_INCH) 을 채택한 이유: Android [android.graphics.Paint] API 의
- * `textSize` / `strokeWidth` 는 pixel 단위만 지원하므로, `canvas.scale` 로 EMU
- * 좌표계를 그대로 사용하는 buildMediaMatrix 접근은 Paint 속성과 충돌한다.
+ * EMU → pixel 변환에는 [com.starpiece.docunote.presentation.layout.toMediaRectF] 를 사용한다.
+ * 스칼라 변환 패턴 (EMU × dpi / EMU_PER_INCH) 을 채택한 이유: Android
+ * [android.graphics.Paint] API 의 `textSize` / `strokeWidth` 는 pixel 단위만 지원하므로,
+ * `canvas.scale` 로 EMU 좌표계를 그대로 사용하는 buildMediaMatrix 접근은 Paint 속성과
+ * 충돌한다. 이 rect 산출점은 [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]
+ * 의 live 프리뷰 clip 과 공유한다 — 같은 함수를 같은 dpi 인자로 소비해 두 clip 이 같은 px
+ * 공간에 선다.
  *
  * 이 거부는 본 클래스가 EMU→px 변환 **자체**를 `canvas.scale` 로 수행하지 않는다는
  * 것이지, 호출자가 이미 px 로 그려진 페이지 표면을 다른 표면에 맞춰 넣기 위해 추가하는
  * 변환(예: 썸네일 생성기의 표면-정합 `translate`/`scale`, Editor 의 viewport pan/zoom)
  * 까지 금지하는 것은 아니다 — 그런 호출자 층위 변환이 적용된 뒤에도 본 클래스는 여전히
- * `toMediaRect` 스칼라 변환만으로 그린다(내부 산식 자체는 불변).
+ * [com.starpiece.docunote.presentation.layout.toMediaRectF] 스칼라 변환만으로 그린다(내부
+ * 산식 자체는 불변).
  *
  * # orphan EphemeralPage / owner 재해석 실패 처리 (selective catch)
  *
@@ -146,7 +150,7 @@ class DefaultPageRenderer(
         backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
         val dpi = mediaContext.dpi
-        val pageBoundsPixel = toMediaRect(page.pageSettings.pageSize.toRectEMU(), dpi)
+        val pageBoundsPixel = page.pageSettings.pageSize.toRectEMU().toMediaRectF(dpi)
 
         // 슬라이스 질의 — 렌더·hit-test·caret 이 공유하는 표시 슬라이스의 단일 생산자.
         // null = page 가 Document.pages 에 없거나 EphemeralPage 의 부모 lookup 실패
@@ -346,28 +350,5 @@ class DefaultPageRenderer(
             is ShapeElement -> shapeRenderer.render(canvas, element, mediaContext)
             is ImageElement -> imageRenderer.render(canvas, element, mediaContext)
         }
-    }
-
-    /**
-     * [RectEMU] 를 매체 DPI 기반 pixel [RectF] 로 변환한다.
-     *
-     * 스칼라 변환 패턴 (EMU × dpi / EMU_PER_INCH) 을 적용한다. `canvas.scale` 기반의
-     * buildMediaMatrix 접근을 채택하지 않는 이유: Android [android.graphics.Paint] API 의
-     * `textSize` / `strokeWidth` 는 pixel 단위만 지원하므로, EMU 좌표계를 그대로 Canvas
-     * 에 설정하면 Paint 속성 (글자 크기, 선 두께) 이 매체별 DPI 에 맞지 않게 된다.
-     * 따라서 sub-renderer 들이 pixel 단위로 직접 그리고, clipping 영역도 pixel 단위로
-     * 변환하여 적용한다.
-     *
-     * @param rectEMU 변환 대상 EMU 직사각형 (page-local 좌표).
-     * @param dpi 매체 DPI ([RenderMediaContext.dpi]).
-     * @return pixel 단위 [RectF].
-     */
-    private fun toMediaRect(rectEMU: RectEMU, dpi: Float): RectF {
-        return RectF(
-            CoordinateSystem.emuToPixel(rectEMU.left, dpi),
-            CoordinateSystem.emuToPixel(rectEMU.top, dpi),
-            CoordinateSystem.emuToPixel(rectEMU.right, dpi),
-            CoordinateSystem.emuToPixel(rectEMU.bottom, dpi)
-        )
     }
 }

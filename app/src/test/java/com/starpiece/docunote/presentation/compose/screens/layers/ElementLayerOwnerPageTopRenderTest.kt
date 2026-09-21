@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
 import android.graphics.Canvas
+import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EraserCursorState
@@ -277,10 +278,16 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     // ==================== InkPreviewLayer 프리뷰 (D5-(iii) — 손글씨 축) ====================
 
     /**
-     * PEN 계열 draw 본체([drawInkPreviewContent]) — owner pageTop translate 를 실 draw 경로로
-     * 봉인한다. reusablePath/reusablePaint 는 [BrushPathBuilder.buildPath] /
-     * [BrushPathBuilder.configureLivePaint] 가 in-place 로 채우는 그 인스턴스이므로,
-     * `canvas.drawPath` 캡처가 동일 참조로 호출됨을 함께 확인한다.
+     * PEN 계열 draw 본체([drawInkPreviewContent]) — owner pageTop translate + owner page 사각형
+     * clip 을 실 draw 경로로 봉인한다(Y1, ADR-0127 P9). reusablePath/reusablePaint 는
+     * [BrushPathBuilder.buildPath] / [BrushPathBuilder.configureLivePaint] 가 in-place 로 채우는
+     * 그 인스턴스이므로, `canvas.drawPath` 캡처가 동일 참조로 호출됨을 함께 확인한다.
+     *
+     * clip rect 리터럴([ownerA4ClipPx]) 은 A4 실효 치수(210·297 mm)를 dpi 160 으로 독립 변환한
+     * 값 — `save/translate/clipRect/drawPath/restore` **순서**는 [verifyOrder] 로, `clipRect` 가
+     * **정확히 1회**만 호출됐음은 [verify] `exactly = 1` 로, 그 인자 값은 [slot] 캡처 뒤 4 필드를
+     * [assertThat] `isWithin(0.001f)` 로 독립 대조한다 — `RectF` 는 `emuToPixel` 의 float 곱셈이라
+     * 마지막 ULP 가 리터럴과 어긋날 수 있어 정확 등호(`isEqualTo`)를 쓰지 않는다.
      */
     @Test
     fun inkPreview_penFamily_appliesOwnerPageTopTranslate() {
@@ -289,11 +296,14 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         val reusablePath = android.graphics.Path()
         val reusablePaint = android.graphics.Paint()
         val strokePathGenerator = StrokePathGenerator(dpi)
+        // A4 실효 치수(210·297 mm) 를 dpi 160 으로 독립 변환한 clip 리터럴 — 순변환 재유도 없음.
+        val ownerA4ClipPx = RectF(0f, 0f, 1322.8346f, 1870.8661f)
 
         drawInkPreviewContent(
             canvas = canvas,
             liveStroke = liveStroke,
             ownerPageTopContentPx = ownerP2TopPx,
+            ownerPageClipPx = ownerA4ClipPx,
             penConfig = PenConfig(penType = PenType.PEN),
             strokePathGenerator = strokePathGenerator,
             reusablePath = reusablePath,
@@ -304,9 +314,16 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         verifyOrder {
             canvas.save()
             canvas.translate(0f, ownerP2TopPx)
+            canvas.clipRect(any<RectF>())
             canvas.drawPath(reusablePath, reusablePaint)
             canvas.restore()
         }
+        val clipSlot = slot<RectF>()
+        verify(exactly = 1) { canvas.clipRect(capture(clipSlot)) }
+        assertThat(clipSlot.captured.left).isWithin(0.001f).of(ownerA4ClipPx.left)
+        assertThat(clipSlot.captured.top).isWithin(0.001f).of(ownerA4ClipPx.top)
+        assertThat(clipSlot.captured.right).isWithin(0.001f).of(ownerA4ClipPx.right)
+        assertThat(clipSlot.captured.bottom).isWithin(0.001f).of(ownerA4ClipPx.bottom)
     }
 
     /**

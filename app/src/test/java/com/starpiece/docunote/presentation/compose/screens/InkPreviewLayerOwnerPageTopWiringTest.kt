@@ -30,6 +30,7 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.resolveOwnerPageClipPx
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
@@ -318,6 +319,74 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         //   Canvas 노드가 구성되지 않는다(`?: return` 이 Canvas(...) 호출 이전에 위치).
         verify { resolver.pageTopContentPx(document, unknownOwner, dpi) }
         composeTestRule.onNodeWithTag(tag).assertDoesNotExist()
+    }
+
+    // ==================== resolveOwnerPageClipPx (Y2, ADR-0127 P9) ====================
+
+    /**
+     * [resolveOwnerPageClipPx] 가 **owner 의** page 사각형을 고르는지(혼합 용지 — band 가 아닌
+     * owner) 판별한다. 문서는 `[A4, A5]` 순서라, page-index 로 band 를 잘못 참조하는 결함이면
+     * page[1] 조회가 A4 값을 반환해 이 리터럴과 어긋난다 — 상수 반환 stub 로는 통과 불가.
+     */
+    @Test
+    fun resolveOwnerPageClipPx_forA5Page_returnsA5RectAtDpi72() {
+        val document = mixedA4A5Doc()
+        val dpi72 = 72f
+
+        val clip = resolveOwnerPageClipPx(document, document.pages[1].id, dpi72)
+
+        assertThat(clip).isNotNull()
+        assertThat(clip!!.left).isWithin(0.001f).of(0f)
+        assertThat(clip.top).isWithin(0.001f).of(0f)
+        assertThat(clip.right).isWithin(0.001f).of(419.5276f)
+        assertThat(clip.bottom).isWithin(0.001f).of(595.2756f)
+    }
+
+    /** 같은 문서의 page[0](A4) 는 page[1](A5) 과 다른 값을 반환한다 — band 무관 owner 선택 판별. */
+    @Test
+    fun resolveOwnerPageClipPx_forA4Page_returnsA4RectAtDpi72() {
+        val document = mixedA4A5Doc()
+        val dpi72 = 72f
+
+        val clip = resolveOwnerPageClipPx(document, document.pages[0].id, dpi72)
+
+        assertThat(clip).isNotNull()
+        assertThat(clip!!.left).isWithin(0.001f).of(0f)
+        assertThat(clip.top).isWithin(0.001f).of(0f)
+        assertThat(clip.right).isWithin(0.001f).of(595.2756f)
+        assertThat(clip.bottom).isWithin(0.001f).of(841.8898f)
+    }
+
+    /** owner page 가 [document] 에 없으면 `null` — 호출자([InkPreviewLayer])의 skip 계약(P3). */
+    @Test
+    fun resolveOwnerPageClipPx_forUnknownPageId_returnsNull() {
+        val document = mixedA4A5Doc()
+        val unknownOwner = PageId.generate()
+
+        val clip = resolveOwnerPageClipPx(document, unknownOwner, 72f)
+
+        assertThat(clip).isNull()
+    }
+
+    /** page[0]=A4·page[1]=A5 혼합 용지 문서 — Y2 legs 공용 fixture. */
+    private fun mixedA4A5Doc(): Document {
+        val page0 = pageWith(PageId.generate(), PageSize.A4)
+        val page1 = pageWith(PageId.generate(), PageSize.A5)
+        return Document(id = DocumentId.generate(), pages = listOf<Page>(page0, page1), metadata = null)
+    }
+
+    private fun pageWith(pageId: PageId, size: PageSize): PermanentPage {
+        val base = Document.createEmpty().pages.first() as PermanentPage
+        return PermanentPage(
+            id = pageId,
+            pageSettings = PageSettings(
+                pageSize = size,
+                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            ),
+            overlays = emptyList(),
+            flow = base.flow,
+            ephemeralPageIds = emptyList()
+        )
     }
 
     // ==================== 지원 타입 / fixture ====================

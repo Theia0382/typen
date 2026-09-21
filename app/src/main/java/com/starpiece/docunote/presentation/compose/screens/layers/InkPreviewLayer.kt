@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
+import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -13,10 +14,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.application.viewmodel.EraserCursorState
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.LiveStrokeState
+import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.presentation.layout.toMediaRectF
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 
@@ -169,6 +173,16 @@ fun InkPreviewLayer(
     } else {
         null
     }
+    // owner page 사각형(px) — live 프리뷰가 owner page 밖으로 나간 잉크를 잘라내는 clip 대상.
+    //   pageTop 과 같은 key(ownerId, document, dpi)로 stroke 당 1회만 산출한다. 산출점은 committed
+    //   clip 과 공유하는 toMediaRectF — owner page 가 document 에 없으면 null(그 프레임 skip, P3).
+    val strokeOwnerClipPx = if (strokeOwnerId != null) {
+        remember(strokeOwnerId, document, dpi) {
+            resolveOwnerPageClipPx(document, strokeOwnerId, dpi)
+        }
+    } else {
+        null
+    }
 
     val cursorOwnerId = eraserCursor?.ownerPageId
     val cursorOwnerPageTopContentPx = if (cursorOwnerId != null) {
@@ -183,8 +197,12 @@ fun InkPreviewLayer(
     //   pageTop 미해결) Canvas 노드 자체를 구성하지 않는다 — `0f` fallback 없이 skip(P3), 프리뷰는
     //   매 프레임 재평가되므로 자기 회복적. 중첩 `?.let` 으로 non-null Pair 를 산출해 `!!` 없이도
     //   각 항의 타입을 확정한다.
-    val drawableStroke: Pair<LiveStrokeState, Float>? =
-        liveStroke?.let { stroke -> strokeOwnerPageTopContentPx?.let { top -> stroke to top } }
+    val drawableStroke: Triple<LiveStrokeState, Float, RectF>? =
+        liveStroke?.let { stroke ->
+            strokeOwnerPageTopContentPx?.let { top ->
+                strokeOwnerClipPx?.let { clip -> Triple(stroke, top, clip) }
+            }
+        }
     val drawableCursor: Pair<EraserCursorState, Float>? =
         eraserCursor?.let { cursor -> cursorOwnerPageTopContentPx?.let { top -> cursor to top } }
     if (drawableStroke == null && drawableCursor == null) return
@@ -201,11 +219,12 @@ fun InkPreviewLayer(
     Canvas(modifier = modifier.fillMaxSize()) {
         drawIntoCanvas { composeCanvas ->
             val nativeCanvas = composeCanvas.nativeCanvas
-            drawableStroke?.let { (stroke, ownerPageTopContentPx) ->
+            drawableStroke?.let { (stroke, ownerPageTopContentPx, ownerPageClipPx) ->
                 drawInkPreviewContent(
                     canvas = nativeCanvas,
                     liveStroke = stroke,
                     ownerPageTopContentPx = ownerPageTopContentPx,
+                    ownerPageClipPx = ownerPageClipPx,
                     penConfig = penConfig,
                     strokePathGenerator = strokePathGenerator,
                     reusablePath = reusablePath,
@@ -237,9 +256,13 @@ fun InkPreviewLayer(
  * (mutation 0 정합) 본 함수는 실질적으로 PEN 계열 penType 으로만 호출된다.
  *
  * @param canvas draw 대상 native [android.graphics.Canvas].
- * @param liveStroke 진행 중 stroke 상태(owner + point list).
+ * @param liveStroke 진행 중 stroke 상태(owner + point list) — page 밖(음수 포함) 좌표를 허용한다.
  * @param ownerPageTopContentPx [liveStroke] 의 owner page pageTop(content pixel) — 호출자
  *   ([InkPreviewLayer]) 가 owner 미해결 시 이 함수 자체를 호출하지 않는다(P3 — 0f 대입 경로 없음).
+ * @param ownerPageClipPx [liveStroke] 의 owner page 사각형(pixel) — owner page 밖으로 나간 잉크를
+ *   잘라낸다. committed clip([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])과
+ *   같은 [com.starpiece.docunote.presentation.layout.toMediaRectF] 산출점을 공유한다. 호출자가
+ *   [ownerPageTopContentPx] 와 같은 조건(owner page 발견)에서만 이 함수를 호출한다.
  * @param penConfig 시각화 분기 SSoT.
  * @param strokePathGenerator Path 산출기.
  * @param reusablePath in-place reset + reconfigure 되는 재사용 [android.graphics.Path].
@@ -250,6 +273,7 @@ internal fun drawInkPreviewContent(
     canvas: android.graphics.Canvas,
     liveStroke: LiveStrokeState,
     ownerPageTopContentPx: Float,
+    ownerPageClipPx: RectF,
     penConfig: PenConfig,
     strokePathGenerator: StrokePathGenerator,
     reusablePath: android.graphics.Path,
@@ -282,11 +306,14 @@ internal fun drawInkPreviewContent(
     )
     if (!drawPathRequired) return
 
-    // Step 4 — owner pageTop 주입 + drawPath.
+    // Step 4 — owner pageTop 주입 + owner page 사각형 clip + drawPath.
     //   page Y offset (ownerPageTopContentPx) 은 canvas.translate 로 적용 — page-local pixel →
-    //   content space pixel 변환. 단일 Path drawPath — segment 분리 0.
+    //   content space pixel 변환. translate 뒤 ownerPageClipPx 로 clip 해 owner page 밖으로 나간
+    //   구간을 잘라낸다(그리는 동안·committed 동일 — owner page 밖 좌표는 stroke 에 그대로 남지만
+    //   표시만 잘린다). 단일 Path drawPath — segment 분리 0.
     canvas.save()
     canvas.translate(0f, ownerPageTopContentPx)
+    canvas.clipRect(ownerPageClipPx)
     canvas.drawPath(path, reusablePaint)
     canvas.restore()
 }
@@ -341,6 +368,22 @@ internal fun drawEraserCursorContent(
 
     canvas.drawCircle(centerPx.x, centerPx.y + ownerPageTopContentPx, radiusPx, reusablePaint)
 }
+
+/**
+ * [ownerId] page 의 page-local 사각형(EMU `[0,W]×[0,H]`)을 [dpi] 로 pixel 변환한 clip 대상.
+ *
+ * [com.starpiece.docunote.presentation.rendering.DefaultPageRenderer] 의 committed clip 과 같은
+ * [com.starpiece.docunote.presentation.layout.toMediaRectF] 산출점을 같은 dpi 인자로 소비한다 —
+ * live 프리뷰와 committed 표시가 같은 px 공간에서 잘린다. [ownerId] page 가 [document] 에 없으면
+ * `null`(호출자가 그 프레임의 프리뷰를 skip — 기본 사각형 fallback 없음).
+ *
+ * @param document owner page 조회 대상.
+ * @param ownerId 조회할 owner [PageId].
+ * @param dpi 매체 DPI ([InkPreviewLayer] 의 `dpi` 파라미터와 동일 SSoT).
+ * @return owner page 사각형(pixel) 또는 `null`.
+ */
+internal fun resolveOwnerPageClipPx(document: Document, ownerId: PageId, dpi: Float): RectF? =
+    document.findPage(ownerId)?.pageSettings?.pageSize?.toRectEMU()?.toMediaRectF(dpi)
 
 /** [android.graphics.Paint.alpha] 정수 범위 상한 (0~255) — [EraserCursorDefaults.ALPHA] 비율 변환 계수. */
 private const val MAX_ALPHA_255 = 255
