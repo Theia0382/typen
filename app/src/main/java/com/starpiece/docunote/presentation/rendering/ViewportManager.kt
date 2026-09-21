@@ -758,8 +758,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 3. [CoordinateSystem.pixelToEMU] 로 content-global EMU 환산 (X 는 page-local 그대로).
      *
      * inverse 와 동일 픽셀 누적 순서라 round-trip 정합한다. grab 시점 anchor seed 에만 쓰이며
-     * (매 프레임 아님), [pageId] 는 [localPoint] 의 소속 page 여야 한다 (grab point = band pageId,
-     * rotation center = owner pageId).
+     * (매 프레임 아님), [pageId] 는 [localPoint] 의 소속 page 여야 한다 — pageId 와 point 는 같은
+     * 좌표계 쌍이어야 한다: 선택 element 재-grab(핸들·본체 공통)은 owner 쌍, first-select 는 band 쌍.
      *
      * 반환형은 non-nullable 계약이다. [pageId] 가 [Document.pages] 에 없으면 조용한 phantom 좌표
      * 대신 [IllegalArgumentException] 으로 fail-fast 한다 (precondition 위반 즉시 노출). sibling

@@ -22,7 +22,8 @@ sealed interface HitTarget {
      *
      * @property elementId hit 된 element 식별자
      * @property grabbedHandle null = body grab, non-null = (선택된 element 의) handle grab
-     * @property grabBase down 시점 page-local 좌표 (PageId + PointEMU)
+     * @property grabBase down 시점 page-local 좌표 (PageId + PointEMU — pageId 와 point 는 같은
+     *   좌표계 쌍이다: 선택 element 재-grab(핸들·본체 공통)은 owner 쌍, first-select 는 band 쌍)
      */
     data class Element(
         val elementId: ElementId,

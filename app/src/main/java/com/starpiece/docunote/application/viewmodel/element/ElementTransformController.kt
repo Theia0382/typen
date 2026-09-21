@@ -245,27 +245,23 @@ class ElementTransformController<E : PageElement>(
      * ([rebuilder.inverseTransformPoint]) 을 공유합니다 — handle 은 핸들 좌표 거리 판정,
      * body 는 [RectEMU.contains] 내부 판정으로만 갈립니다(DRY, 단일 page-agnostic 소스).
      *
-     * pageId 를 일절 참조하지 않아 **page-keyed lookup 은 수행하지 않습니다**(handle 동형).
-     * 다만 이것이 **owner≠band 판정 자체의 건전성을 보장하지는 않습니다** — 호출부가 넘기는
-     * [point] 는 hit 이 발생한 band(page) 기준 page-local 좌표일 수 있는 반면 [selectedElement]
-     * 값의 `bounds` 는 element 의 owner page 기준 page-local 좌표이므로, band 와 owner 가 다른
-     * page 면 두 좌표는 같은 원점을 공유하지 않습니다. **발화 조건**: element 의 세로
-     * extent(bounds 높이)가 page 높이 이상이어서, hit 이 owner 아닌 인접 page band 에서 발생하는
-     * 경우. **귀결**: band 원점과 owner 원점이 page 높이 1개분만큼 어긋난 채로
-     * [RectEMU.contains] 판정이 이뤄져, 실제 body 위치를 page 높이 단위로 이동한 위치 기준으로
-     * 판정하는 2차 Y 오차가 발생합니다(false negative/positive 가능).
+     * pageId 를 일절 참조하지 않아 **page-keyed lookup 은 수행하지 않습니다**(handle 동형) — 대신
+     * [point] 가 [selectedElement] 의 `bounds` 와 같은 좌표계라는 전제를 호출부가 책임집니다.
+     * **전제**: [point] 는 element 의 **owner page-local 절대 EMU** 좌표입니다(band 좌표가 아님).
+     * 어댑터(`EditorInputLayer.resolveSelfOwnerLocal`)가 down 좌표를 owner page 기준으로 unclamped
+     * 재해석해 넘기므로, 이 함수는 세로(다른 band)·수평(같은 band, page 밖) 어느 page-out 돌출에도
+     * band 원점 혼입 없이 판정합니다.
      *
      * 선택 element context menu 의 Popup anchor 는 element bounds(owner-local 절대 EMU)에서 직접
-     * 산출되어 이 함수를 경유하지 않습니다 — 따라서 이 오차의 소비처는 이 body-hit 판정 1곳입니다.
-     * 단 ephemeral owner override 가 활성인 순간(회전·이동 drag 중 cross-page 재귀속이 아직
-     * commit 되지 않은 구간)에는 이 함수가 참조하는 element 의 owner 가 committed owner 기준이라,
-     * 그 좁은 구간에서는 page 높이 단위 편차가 여전히 남을 수 있습니다.
+     * 산출되어 이 함수를 경유하지 않습니다. ephemeral owner override 가 활성인 순간(회전·이동 drag
+     * 중 cross-page 재귀속이 아직 commit 되지 않은 구간)에는 이 함수가 참조하는 element 의 owner 가
+     * committed owner 기준입니다 — 호출부도 같은 committed owner 로 [point] 를 사상하므로 정합합니다.
      *
      * 선택 element 가 없으면 false — 미선택 element 의 첫 body-tap 선택은 본 경로 미적용
      * (입력 레이어의 pageId-keyed resolve 경유). handle 과 달리 radius 가 불필요합니다(bounds
      * 내부 판정).
      *
-     * @param point 판정 좌표 (Page-local EMU — hit 이 발생한 band page 기준).
+     * @param point 판정 좌표 (선택 element 의 owner page-local 절대 EMU).
      * @return 선택 element 의 (역변환된) bounds 내부이면 true.
      */
     fun containsBody(point: PointEMU): Boolean {

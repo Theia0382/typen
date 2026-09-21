@@ -202,9 +202,9 @@ interface InputCoordinateResolver {
      *
      * # [pageId] 인자 계약
      *
-     * [localPoint] 의 소속 page 를 명시 전달한다. grab point (band-local 실좌표) 는 band pageId,
-     * owner-local anchor (rotation center) 는 owner pageId 를 넘긴다. point 과 pageId 짝이
-     * 어긋나면 cumulativeTop 이 잘못 가산되어 좌표가 두 page top 차만큼 어긋난다.
+     * [localPoint] 의 소속 page 를 명시 전달한다. pageId 와 point 는 같은 좌표계 쌍이어야 한다 —
+     * 선택 element 재-grab(핸들·본체 공통)은 owner 쌍, first-select 는 band 쌍을 넘긴다. point 과
+     * pageId 짝이 어긋나면 cumulativeTop 이 잘못 가산되어 좌표가 두 page top 차만큼 어긋난다.
      *
      * @param document 누적 산출 대상 [Document].
      * @param pageId [localPoint] 가 속한 page 의 [PageId].
