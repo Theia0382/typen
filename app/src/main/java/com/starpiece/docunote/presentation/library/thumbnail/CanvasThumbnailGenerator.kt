@@ -148,6 +148,8 @@ class CanvasThumbnailGenerator(
         // canvas 는 page-local origin (0, 0) 으로 시작 — 첫 페이지의 좌상단이 canvas 좌상단.
         val firstPage: Page? = document.pages.firstOrNull()
         if (firstPage != null) {
+            // 래스터(EMU→px) 변환 전용 dpi — 텍스트 줄바꿈은 stack 생성 시 정준 DPI 측정
+            // 풀로 이미 재-layout 되어 있으므로 이 값과 무관하다.
             val dpi = stack.positionCalculator.getDPI()
             val mediaContext = RenderMediaContext(
                 target = RenderTarget.Thumbnail,

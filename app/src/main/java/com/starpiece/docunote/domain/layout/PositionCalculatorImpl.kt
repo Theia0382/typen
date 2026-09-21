@@ -31,6 +31,9 @@ import com.starpiece.docunote.domain.layout.model.RectPx
  * @property screenDensity 매체 density (dp scale). 화면 경로는 디바이스 density(대략 1.0 ~ 4.0)
  *                         를 그대로 쓰고, PDF·썸네일 매체 팩토리는 `targetDPI` 역산 density
  *                         (72dpi → 0.45f) 를 주입해 `getDPI() == targetDPI` 를 성립시킵니다.
+ *                         [getDPI] 는 어디까지나 **래스터**(화면·PDF·썸네일 출력) 좌표 변환의
+ *                         DPI 이며, 텍스트 줄바꿈 측정에 쓰이는 정준 DPI(`CanonicalLayoutDpi.DPI`,
+ *                         72f 고정)와는 독립된 값이다.
  *
  * @see PositionCalculator
  * @see LayoutEngine

@@ -31,7 +31,7 @@ object CoordinateSystem {
     // - PageSizePreset.kt — 표준 용지 EMU 산출 (KDoc 산출 공식)
     // - mm 단위 표시 변환 — Presentation LayoutTab.kt 가 파일 범위 private val 로 위임 참조
     // - ImageEngineImpl.kt — EMU_PER_INCH 위임
-    // - AndroidTextMeasurement(dpi) — pixel→EMU 변환 시 DPI 사용
+    // - AndroidTextMeasurement — 측정 풀의 정준 DPI 로 pixel→EMU 변환
     // ─────────────────────────────────────────────────────────────────────
 
     /**
@@ -124,6 +124,9 @@ object CoordinateSystem {
      *   본 const 에서 파생되지 않는다. 두 매체가 주입하는 screenDensity 는
      *   [DpiConstants.dpiToDensity] 를 거치므로 본 const 를 쓰지만, `getDPI() = density × 160`
      *   등식에서 상쇄되어 시각 결과는 본 const 값과 무관하다.
+     * - 본 const 는 어디까지나 **래스터** 변환 default 다. 텍스트 줄바꿈 측정 격자는 이 값과
+     *   완전히 별개인 정준 DPI 상수(`com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi.DPI`,
+     *   72f 고정, 측정 풀 전용)를 쓴다 — 두 상수는 매체·density 변경에도 서로 영향을 주지 않는다.
      *
      * **단위**: dpi (dots per inch)
      *

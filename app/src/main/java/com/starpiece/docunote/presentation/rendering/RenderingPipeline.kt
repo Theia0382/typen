@@ -17,7 +17,8 @@ import com.starpiece.docunote.domain.document.model.Page
  * - 단일 [Page] 렌더링 ([renderPage]) — `PermanentPage` / `EphemeralPage` 분기 결정
  * - 전체 [Document] 의 평탄 페이지 sequence 순회 ([renderDocument]) — PDF Export 등 전체 출력 매체
  * - 가시 영역 (viewport) 안 페이지만 렌더링 ([renderViewport]) — Screen 매체 최적화 진입점
- * - Paint pool / Typeface cache / Bitmap cache 무효화 ([invalidateAllCaches]) — DPI / 폰트 변경 시
+ * - Paint pool / Typeface cache / Bitmap cache 무효화 ([invalidateAllCaches]) — 래스터 DPI 또는
+ *   폰트 자산 변경 시
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
@@ -159,13 +160,15 @@ interface RenderingPipeline {
     /**
      * Paint pool / Typeface cache / Bitmap cache 전체를 무효화한다.
      *
-     * DPI / 폰트 / 색상 공간 등 매체 파라미터가 변경된 경우 호출한다. 본 메서드는 캐시만
+     * 래스터 DPI, 폰트 자산, 색상 공간 등 매체 파라미터가 변경된 경우 호출한다 — 여기서
+     * 무효화되는 [PaintPool] 은 래스터 역할(역할 RASTER) 인스턴스뿐이며, 텍스트 줄바꿈 측정에
+     * 쓰이는 정준 DPI 측정 풀(역할 MEASUREMENT)은 이 무효화 대상이 아니다. 본 메서드는 캐시만
      * 비우며, 다음 [renderPage] / [renderDocument] / [renderViewport] 호출 시 lazy 재생성
      * 된다.
      *
      * # 호출 시점
      *
-     * - DPI 변경 (예: 디스플레이 변경, PDF Export 진입)
+     * - 래스터 DPI 변경 (예: 디스플레이 변경, PDF Export 진입)
      * - Typeface 변경 (예: 사용자 폰트 추가, FontResolver 재초기화)
      * - 색상 공간 변경 (예: WIDE_GAMUT ↔ SRGB 전환)
      * - 메모리 압박 시 명시적 cleanup

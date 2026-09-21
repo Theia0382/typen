@@ -418,6 +418,7 @@ private fun EditorContent(
     //    한 세대를 공유한다.
     DisposableEffect(editorViewModel, document) {
         val installTarget = editorDeps.document
+        Log.d(TAG, "EditorScreenHost install: itemId=${item.id} pages=${editorDeps.document.pages.size}")
         val firstPage = installTarget.pages.first()
         val firstPermanentPage =
             firstPage as? PermanentPage

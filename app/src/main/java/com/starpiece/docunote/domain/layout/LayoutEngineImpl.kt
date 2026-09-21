@@ -115,7 +115,7 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] | (위임) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor]) |
  * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraph) | (위임) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PageId + 자식) |
  * | flowRange 변경 (EphemeralPage) | - | - | [invalidatePageBoundaryFor] 호출은 실질 no-op(EphemeralPage 는 Tier 3 entry 를 갖지 않음) — 표시 경계 정합은 조회 시 경계 스냅(spec §3.4.2 규칙 1·2)이 성립 |
- * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] | (위임 측 정책) | [invalidateAllCaches] |
+ * | 측정 정준 DPI 상수 또는 폰트 자산 변경 (스택 재구성 사건) | [invalidateAllCaches] | (위임 측 정책) | [invalidateAllCaches] |
  *
  * # Domain Layer 순수성
  *
@@ -162,7 +162,7 @@ class LayoutEngineImpl(
      * |--------|------|
      * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] (paragraphId 매칭 evict) |
      * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraphId 전달) |
-     * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] (전체 evict) |
+     * | 측정 정준 DPI 상수 또는 폰트 자산 변경 (스택 재구성 사건) | [invalidateAllCaches] (전체 evict) |
      *
      * # LRU 동작
      *
@@ -198,7 +198,7 @@ class LayoutEngineImpl(
      * | pageSettings 변경 | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PageId + 자식) |
      * | flow.paragraphs 변경 (PermanentPage) | 조회 시 자기 검증 (선택적 조기 evict: [invalidatePageBoundaryFor] 해당 PermanentPageId + 자식) |
      * | flowRange 변경 (EphemeralPage) | 무효화 대상 없음 — [invalidatePageBoundaryFor] 호출은 실질 no-op(EphemeralPage 는 Tier 3 entry 를 갖지 않음). 표시 경계 정합은 조회 시 경계 스냅(spec §3.4.2 규칙 1·2)이 성립 |
-     * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] (전체 evict) |
+     * | 측정 정준 DPI 상수 또는 폰트 자산 변경 (스택 재구성 사건) | [invalidateAllCaches] (전체 evict) |
      */
     private val boundaryMetricCache: PageBoundaryCache = PageBoundaryCache(
         maxEntries = cacheConfig.maxBoundaryMetricEntries
@@ -227,8 +227,8 @@ class LayoutEngineImpl(
      *   - 키: `TextFormat` hash
      *   - 값: `getBaselineOffset(format)` / `getTextHeight(format)` 결과
      *     (Android `Paint.getFontMetrics()` 비용 회피)
-     *   - 무효화: `ITextMeasurement` 구현체 자체의 정책 — 폰트 / DPI 변경 시.
-     *     LayoutEngine 측은 별도 무효화 액션 불필요.
+     *   - 무효화: `ITextMeasurement` 구현체 자체의 정책 — 폰트 자산 또는 측정 정준 DPI 상수
+     *     변경 시. LayoutEngine 측은 별도 무효화 액션 불필요.
      *
      * [LayoutCacheConfig.maxBaselineEntries] (spec default 200) 는 *정보적* 필드 — 실제
      * eviction 은 [textMeasurement] 측 정책 (DIP — 측정 비용 최적화는 측정 abstraction 의 책임).
@@ -364,7 +364,7 @@ class LayoutEngineImpl(
      *
      * # 호출 시점
      *
-     * - `ITextMeasurement` 구현체 변경 (DPI / 폰트 변경)
+     * - `ITextMeasurement` 구현체 변경 (측정 정준 DPI 상수 또는 폰트 자산 변경)
      * - 글로벌 lineSpacing 정책 변경
      * - 디버깅 / 테스트 목적의 강제 무효화
      *
@@ -375,7 +375,7 @@ class LayoutEngineImpl(
      *
      * # 호출자 책임 (Tier 2 동기 evict 필요 시)
      *
-     * 호출자가 폰트 / DPI 변경으로 Tier 2 도 동기 evict 가 필요한 경우, 본 메서드 호출 직전 또는
+     * 호출자가 폰트 자산 또는 측정 정준 DPI 상수 변경으로 Tier 2 도 동기 evict 가 필요한 경우, 본 메서드 호출 직전 또는
      * 직후에 `textMeasurement.clearCache()` 등 [ITextMeasurement] 측 evict API 별도 호출.
      */
     override fun invalidateAllCaches() {

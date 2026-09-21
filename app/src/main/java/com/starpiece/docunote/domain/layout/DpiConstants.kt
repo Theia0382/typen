@@ -26,7 +26,6 @@ package com.starpiece.docunote.domain.layout
  * # 사용 위치
  *
  * - `domain/layout/PositionCalculatorImpl.kt#getDPI()` — `screenDensity → dpi` 변환
- * - `domain/layout/LayoutEngineImpl.kt` — ILineBreaker/ITextMeasurement 위임
  * - `domain/editor/CursorManager.kt` — 단위 혼용 fix
  * - `presentation/export/PdfRenderingStackFactory.kt` — `targetDPI / 160` 역산
  * - `di/ViewModelModule.kt` (2 곳) — Editor / 위젯 DPI 계산
@@ -34,12 +33,17 @@ package com.starpiece.docunote.domain.layout
  * - `presentation/compose/screens/EditorCanvas.kt` (2 곳) — Canvas DPI / fallback
  * - `presentation/compose/screens/layers/InkLayer.kt` (2 곳) — 손글씨 DPI / 반경 계산
  *
+ * 위 사용처는 모두 **래스터** DPI(화면·PDF·썸네일 좌표 변환) 축이다. 텍스트 줄바꿈 측정은
+ * `domain/layout/LayoutEngineImpl.kt` 가 `ITextMeasurement` 로 위임하되, 측정 풀은 본
+ * 객체를 거치지 않고 정준 DPI 상수(`presentation/layout/CanonicalLayoutDpi.DPI`, 72f 고정)로
+ * 직접 생성된다 — density 등식과 독립.
+ *
  * # 정책
  *
  * - **하드코딩 금지**: `density * 160f` 또는 `dpi / 160f` 직접 사용 시 Code Review 차단.
  *   반드시 [densityToDpi] / [dpiToDensity] 헬퍼를 통해서만 변환.
  * - **단일 변경점**: 등식 변경 시 본 객체 1 곳만 수정 (DRY).
- * - **변경 시 영향 범위**: 9 곳 호출 사이트 +
+ * - **변경 시 영향 범위**: 8 곳 호출 사이트 +
  *   화면 렌더링 (Editor / Library 썸네일) + PDF Export 시각 결과 모두 영향.
  *
  * # 단위

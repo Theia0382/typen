@@ -52,6 +52,9 @@ interface PositionCalculator {
      * 갱신되지 않을 수 있으니, 동적 DPI 가 필요한 경우 호출자가 명시적으로 재조회해야
      * 합니다.
      *
+     * 본 DPI 는 EMU ↔ 픽셀의 **래스터** 변환에만 쓰인다 — 텍스트 줄바꿈 측정은 이 값과
+     * 무관하게 정준 DPI(`CanonicalLayoutDpi.DPI`, 72f 고정)를 쓰는 별도 측정 풀이 담당한다.
+     *
      * @return 화면 DPI (일반적으로 72~800 범위)
      *
      * @see DpiConstants.densityToDpi
