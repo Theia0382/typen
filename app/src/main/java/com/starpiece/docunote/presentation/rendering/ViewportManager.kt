@@ -481,7 +481,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 2. 누적 page top 산출로 hit page 검색.
      * 3. Page-local pixel 좌표 산출 (page top 평행 이동).
      * 4. [CoordinateSystem.pixelToEMU] 로 page-local pixel -> EMU 환산.
-     * 5. Page width/height 안으로 clamp.
+     * 5. Page width/height 안으로 clamp ([PointEMU.clampTo] — 그리기 어댑터의 owner 사각형
+     *    clamp 와 공유하는 산출점).
      *
      * @param document 대상 [Document].
      * @param contentX pointer event X 좌표 (px, screen space).
@@ -537,15 +538,11 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
                 val rawEmuX = CoordinateSystem.pixelToEMU(localPixelX, dpi)
                 val rawEmuY = CoordinateSystem.pixelToEMU(localPixelY, dpi)
 
-                val pageWidthEmu = page.pageSettings.pageSize.widthEmu
-                val pageHeightEmu = page.pageSettings.pageSize.heightEmu
-
-                val clampedX = rawEmuX.coerceIn(0L, pageWidthEmu)
-                val clampedY = rawEmuY.coerceIn(0L, pageHeightEmu)
+                val clamped = PointEMU(rawEmuX, rawEmuY).clampTo(page.pageSettings.pageSize.toRectEMU())
 
                 return PageLocalHit(
                     pageId = page.id,
-                    point = PointEMU(clampedX, clampedY)
+                    point = clamped
                 )
             }
 
