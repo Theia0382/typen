@@ -23,6 +23,8 @@ import com.starpiece.docunote.domain.layout.fixtures.assertDisplayConservation
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
+import com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi
+import com.starpiece.docunote.presentation.layout.PaintPoolRole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -288,13 +290,42 @@ class EditorScopeRelayoutAdoptionGuardTest : BaseTest() {
         assertDisplayConservation(deps.layoutEngine, vm.document.value, outputParent)
     }
 
+    /**
+     * G1' — [EditorDependencies.measurementPaintPool]/[EditorDependencies.rasterPaintPool] 의
+     * 존재 이유(두 필드 KDoc "가드 관측 전용")를 오라클로 고정한다. 이 scoped factory 결선이
+     * 실수로 두 풀의 역할·DPI 를 뒤바꿔 조립해도(예: 측정 풀에 매체 DPI 를 먹이거나 래스터
+     * 풀을 정준 DPI 로 고정) 어떤 소스 게이트도 잡지 못하므로 이 값 관측이 유일 커버리지다.
+     *
+     * measurementPaintPool: role == [PaintPoolRole.MEASUREMENT] ∧ dpi == [CanonicalLayoutDpi.DPI]
+     * (72f, 매체 무관 정준 격자). rasterPaintPool: role == [PaintPoolRole.RASTER] ∧
+     * dpi == 160f(mdpi qualifier — 위 밀도 전제와 동일 근거, [com.starpiece.docunote.domain.layout.DpiConstants.densityToDpi]).
+     */
+    @Test
+    fun editorDependenciesExposesMeasurementAndRasterPoolsWithCanonicalRoleAndDpi() {
+        val document = underProvisionedDocument()
+        val koin = GlobalContext.get()
+        scope = koin.getOrCreateScope("editor-guard-scope-g1prime", EDITOR_SCOPE_QUALIFIER)
+        val deps: EditorDependencies = scope.get { parametersOf(document) }
+
+        assertWithMessage("measurementPaintPool 은 역할이 MEASUREMENT 여야 한다")
+            .that(deps.measurementPaintPool.role).isEqualTo(PaintPoolRole.MEASUREMENT)
+        assertWithMessage("measurementPaintPool 의 dpi 는 정준 측정 dpi 로 고정돼야 한다")
+            .that(deps.measurementPaintPool.dpi).isEqualTo(CanonicalLayoutDpi.DPI)
+
+        assertWithMessage("rasterPaintPool 은 역할이 RASTER 여야 한다")
+            .that(deps.rasterPaintPool.role).isEqualTo(PaintPoolRole.RASTER)
+        assertWithMessage("rasterPaintPool 의 dpi 는 매체 dpi(mdpi qualifier)여야 한다")
+            .that(deps.rasterPaintPool.dpi).isEqualTo(160f)
+    }
+
     private companion object {
         private const val ITEM_ID = "00000000-0000-4000-8000-000000000251"
 
         /**
          * 문단당 2~4 line(`unit.repeat((i % 3) + 2)`) × 150 문단 ≈ 450 line — 46 line/page
-         * 개연 추정치로 10페이지 안팎이라 어떤 실 측정에서도 2페이지를 넘는다
-         * (160dpi Editor 경로 실측 pages=11 로 재확인).
+         * 개연 추정치로 10페이지 안팎이라 어떤 실 측정에서도 2페이지를 넘는다(정준 측정
+         * dpi=72f · 래스터 mdpi=160f 경로 재실측 pages=11 로 재확인 — 측정 DPI 전환 전과
+         * 동일한 쪽수).
          */
         private const val PARAGRAPH_COUNT = 150
     }

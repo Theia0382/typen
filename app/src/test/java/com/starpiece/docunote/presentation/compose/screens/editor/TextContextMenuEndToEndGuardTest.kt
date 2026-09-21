@@ -87,7 +87,7 @@ import org.robolectric.shadows.ShadowLog
  *
  * 근본 원인은 좌표 변환이 아니라 Robolectric 실측 텍스트 measurement 의 퇴화다: 실 `EditorDependencies`
  * 의 `layoutEngine.resolveSelectionBounds`(paragraph "page1", 5자)가 돌려준 전체 폭이
- * `right=28575 EMU`(dpi=160 에서 정확히 5px — 글자당 1px)였고, 그 박스의 정중앙 점을 그대로
+ * `right=63500 EMU`(정준 측정 dpi=72f 에서 글자당 12,700 EMU — LEGACY 1px/글자 산식, 5 글자 = 63,500)였고, 그 박스의 정중앙 점을 그대로
  * `layoutEngine.hitTestText` 에 넣어도(좌표 round-trip 을 완전히 우회한 직접 호출) 매번
  * `charOffset=5`(paragraph 끝, clamp)로 귀착했다 — 글리프 `[0,1)`·`[1,2)` 두 위치 모두 동일하게
  * 관측했다. 즉 `resolveSelectionBounds` 가 보고하는 박스와 `hitTestText` 의 실제 hit 판정이
@@ -998,15 +998,15 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 내부에 쥔 인스턴스와 산출이 같다)해 [documentWithTwoParagraphs] 의 두 문단 selection
      * bounds 를 직접 질의한 1 회성 실측이다(임시 프로브, 이 KDoc 에 관측값만 남긴다):
      * ```
-     * p1[0,5) rect = RectEMU(left=0, top=0, right=28575, bottom=177800)       // 5 글자 → 1px/글자
-     * p2[0,6) rect = RectEMU(left=0, top=177800, right=34290, bottom=355600)  // 6 글자, 한 줄 아래
+     * p1[0,5) rect = RectEMU(left=0, top=0, right=63500, bottom=177800)       // 5 글자 × 12,700 EMU(정준 72f, LEGACY 1px/글자)
+     * p2[0,6) rect = RectEMU(left=0, top=177800, right=76200, bottom=355600)  // 6 글자 × 12,700 EMU, 한 줄 아래
      * contentAnchorRoot = (380, 222)                                          // fitScale=1.0(아래 재확인)
      * ```
      * [com.starpiece.docunote.presentation.compose.screens.model.selectionHandleAnchors] ·
      * [com.starpiece.docunote.presentation.compose.screens.model.selectionHandleCircleCenter]
      * (size=25px, density=1.0)를 그대로 적용하면 end 핸들 원 중심(content px) =
-     * `(28575/5715+12.5, 177800/5715+12.5)` = `(17.5, 43.61)`, root 좌표 =
-     * `contentAnchorRoot + 그 값` = `(397.5, 265.61)`. 한 줄 높이 = `177800/5715` = `31.11px`
+     * `(63500/5715+12.5, 177800/5715+12.5)` = `(23.611, 43.61)`, root 좌표 =
+     * `contentAnchorRoot + 그 값` = `(403.611, 265.61)`. 한 줄 높이 = `177800/5715` = `31.11px`
      * (p1 rect 의 top/bottom 차 — p2 rect 가 그 정확히 두 배 아래에서 시작함으로 재검증됨).
      * 드래그의 실제 hit-test 목표점은 어댑터의 grab-offset 보정(`focusRef` 기준, 원 중심
      * 기준이 아니다 — [SelectionHandleDragAdapterTest] KDoc)을 거치므로 한 줄만큼의 이동이
@@ -1072,7 +1072,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
         val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
         val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
-        val endHandleCenter = Offset(contentAnchorX + 17.5f, contentAnchorY + 43.61f)
+        val endHandleCenter = Offset(contentAnchorX + 23.611f, contentAnchorY + 43.61f)
         val lineHeightPx = 31.11f
 
         // grabOffset 은 down 위치 자체를 기준으로 고정된다([TextSelectionGestureSession.downPx],
@@ -1136,7 +1136,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
         val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
         // end 핸들(content px 17.5,43.6)에서 (100,100) 만큼 떨어진 순수 본문 지점.
-        val awayPoint = Offset(contentAnchorX + 117.5f, contentAnchorY + 143.6f)
+        val awayPoint = Offset(contentAnchorX + 123.611f, contentAnchorY + 143.6f)
 
         composeTestRule.mainContentRootNode().performTouchInput {
             down(awayPoint)
@@ -1193,7 +1193,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
         val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
         val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
-        val endHandleCenter = Offset(contentAnchorX + 17.5f, contentAnchorY + 43.61f)
+        val endHandleCenter = Offset(contentAnchorX + 23.611f, contentAnchorY + 43.61f)
         val lineHeightPx = 31.11f
 
         composeTestRule.mainContentRootNode().performTouchInput {
@@ -1228,7 +1228,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      *
      * # 좌표 유도 — [E2E-H1] KDoc 의 관측을 그대로 이어쓴다.
      * ```
-     * p2[0,6) rect = RectEMU(left=0, top=177800, right=34290, bottom=355600)
+     * p2[0,6) rect = RectEMU(left=0, top=177800, right=76200, bottom=355600)  // 6 글자 × 12,700 EMU(정준 72f, LEGACY 1px/글자)
      * ```
      * start 핸들 원 중심(content px) = `(0/5715-12.5, 355600/5715+12.5)` = `(-12.5, 74.72)`,
      * root = `(367.5, 296.72)`. grabOffset 이 down 위치 자체를 기준으로 고정되므로([E2E-H1]
@@ -1236,7 +1236,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      *
      * grab 오프셋 보정 목표 좌표는 `startFocusRef + (0, -한 줄 높이)` = 실 `LayoutEngine.hitTestText`
      * 프로브(x=0)로 `y=88900`(p1 행 중앙 부근)이 `(paragraphIndex=0, charOffset=0)`으로
-     * 해상됨을 확인했다 — x=0 은 좌측 경계라 [E2E-H1]의 x=28575(문자 폭 전체) clamp 와 달리
+     * 해상됨을 확인했다 — x=0 은 좌측 경계라 [E2E-H1]의 x=63500(문자 폭 전체, 정준 72f 측정) clamp 와 달리
      * 모호함 없이 문단 시작으로 해상된다.
      */
     @Test
@@ -1358,7 +1358,7 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
         PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
         val contentAnchorX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule)
         val contentAnchorY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
-        val endHandleCenter = Offset(contentAnchorX + 18.5f, contentAnchorY + 74.72f)
+        val endHandleCenter = Offset(contentAnchorX + 25.833f, contentAnchorY + 74.72f)
         // 두 줄(62.22px)을 7 개 소프레임(각 8.89px)으로 나눠 실 드래그의 연속 이동을
         //   흉내낸다 — down 이후 누적 -62.23px 에 도달하는 동안 중간 프레임들이 p1 안에
         //   안착시키고, 마지막 한두 프레임만 게이트 밖(음수 y)으로 넘어가 no-op 된다(위 KDoc

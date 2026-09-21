@@ -125,6 +125,11 @@ internal object PageNavigationGuardHarness {
      * 1 px = 914_400/160 EMU (dpi=160) — [com.starpiece.docunote.domain.layout.CoordinateSystem]
      * 환산과 동형. `internal` 로 노출해 [CaretFollowScrollGuardTest]/[CaretFollowLatchGuardTest]
      * 의 px 변환 헬퍼가 값을 복제하지 않고 이 상수를 직접 참조하게 한다(단일 권위, C16).
+     *
+     * 역할은 **래스터 160 페이지 기하 · EMU↔px 환산**([PAGE_WIDTH_PX] × `EMU_PER_PX` 로 페이지
+     * 폭을 EMU 로 표현하거나 `px(emu)` 헬퍼가 역변환하는 용도)에 한정된다 — 텍스트 측정(glyph
+     * advance)은 정준 측정 dpi=72f(`CanonicalLayoutDpi.DPI`)를 쓰므로 글자당 폭은 이 상수와
+     * 무관하게 12,700 EMU 다.
      */
     internal const val EMU_PER_PX: Long = 5_715L
 
