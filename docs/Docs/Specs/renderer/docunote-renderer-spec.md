@@ -68,15 +68,15 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 
 ### 1.3 핵심 설계 원칙 [목표 설계]
 
-- **단일 entry point (`renderPage`)**: 매체 무관 동일 함수. 매체별 차이는 `RenderMediaContext` (DPI / dirtyRect / target) 으로만 표현. 매체별 캔버스 변환 트릭 (canvas pre-translate 등) 사용 안 함.
+- **단일 entry point (`renderPage`)**: 매체 무관 동일 함수. 매체별 차이는 `RenderMediaContext` (래스터 DPI / dirtyRect / target) 으로만 표현 — 텍스트 측정 격자는 매체 무관 정준 DPI([Overview](/Docs/Overview) §5.2)라 `RenderMediaContext` 의 인자가 아님. 매체별 캔버스 변환 트릭 (canvas pre-translate 등) 사용 안 함.
 - **Input only consumer**: Renderer 는 Domain Model + LayoutEngine 결과 + 매체 컨텍스트의 함수. Renderer 는 모델을 변경하거나 LayoutEngine 알고리즘을 수행하지 않음. line break / 문단 블록 오프셋 / line-local baseline (`PageTextSlice.topYInContent` · `ParagraphLineLayout.baselineOffset`) 은 LayoutEngine 의 cache 결과를 그대로 사용.
 - **Page 가 영속 모델의 1차 시민**: PermanentPage / EphemeralPage 모두 Document.pages 의 평탄 sequence. Renderer 는 sequence 를 순회하며 각 Page 에 동일 `renderPage` 를 호출. EphemeralPage 의 `flowRange` viewport 도출은 부모 PermanentPage lookup 으로만 표현 (캔버스 변환 0).
 - **합성 순서 결정론**: Background → TextFlow → overlays. overlays 는 `zOrder` ascending 정렬, 같은 zOrder 의 안정 tiebreaker 는 list 순서. 매체 무관 동일.
-- **EMU 입력 / 매체별 출력**: Renderer 의 input 좌표는 EMU. 매체별 단위 (screen px / PDF point / thumbnail px) 변환은 `RenderMediaContext.dpi` 만으로 결정.
+- **EMU 입력 / 매체별 출력**: Renderer 의 input 좌표는 EMU. 매체별 단위 (screen px / PDF point / thumbnail px) 래스터 변환은 `RenderMediaContext.dpi`(래스터 DPI) 만으로 결정. 입력 EMU 를 만든 텍스트 측정은 정준 DPI 에서 수행되어 LayoutEngine 결과로 들어오므로, 래스터 DPI 는 line 격자를 바꾸지 않음.
 - **좌표 변환 단일 권위**: page-local EMU ↔ 매체 px 의 변환 권위는 `CoordinateSystem` (§8.4), content px ↔ screen px 의 zoom/pan 변환 권위는 `TransformState` (§8.6). 두 권위 외 신규 변환 layer 를 도입하지 않음 (§8.6 INV-F).
 - **Sub-renderer SRP**: Text / Stroke / Shape / Image / Background 각각 독립 인터페이스. 새 element type 추가 시 sub-renderer 추가만 필요 (OCP).
 - **Domain Layer 순수성**: Renderer 인터페이스는 Presentation Layer 위치 (`app/src/main/java/com/starpiece/docunote/presentation/rendering/`). Renderer 자체는 Android Canvas / Paint / Path API 를 사용 (Presentation 영역 정당). Domain Layer (Document / Page / TextFlow / Paragraph / `CoordinateSystem` / `TransformState`) 는 플랫폼 의존 0.
-- **PDF 시각 동등성**: Screen / PDF / Thumbnail 모두 동일 entry point + 동일 LayoutEngine cache + 동일 폰트 + 동일 결정론적 Brush 사용. 매체별 차이는 DPI 만.
+- **PDF 시각 동등성**: Screen / PDF / Thumbnail 모두 동일 entry point + 동일 LayoutEngine cache + 동일 폰트 + 동일 결정론적 Brush 사용. 매체별 차이는 래스터 DPI 만 — 측정은 정준 DPI 라 line 격자 · 쪽수까지 매체 공통.
 
 ### 1.4 관련 명세 [위임]
 
@@ -210,14 +210,14 @@ fun renderPage(
 
 ### 3.2 `RenderMediaContext` (매체별 파라미터) [목표 설계]
 
-매체 차이는 본 데이터 클래스로만 표현됩니다.
+매체 차이는 본 데이터 클래스로만 표현됩니다 — 텍스트 측정 격자(정준 DPI)는 매체 차이가 아니므로 여기 실리지 않습니다.
 
 ```kotlin
 /**
  * 매체별 렌더링 파라미터. 동일 renderPage 가 매체에 따라 다르게 동작하는 유일한 입력.
  *
  * @property target 매체 종류 (Screen / Pdf / Thumbnail)
- * @property dpi 매체의 dot-per-inch. EMU → 매체 단위 변환의 유일한 스칼라.
+ * @property dpi 매체의 래스터 dot-per-inch. EMU → 매체 단위 래스터 변환의 유일한 스칼라 — 텍스트 측정 격자는 정준 DPI 이며 이 값과 무관하다.
  * @property dirtyRect 변경된 Page-local 영역 (EMU). null 이면 전체 재렌더. 부분 재렌더 시 sub-renderer 가 자기 bounds ∩ dirtyRect 만 그림.
  * @property reservedColor PDF / Thumbnail 등 색공간 hint (sRGB 가정 시 default).
  */
@@ -859,11 +859,11 @@ Screen / PDF / Thumbnail 의 시각 동등성은 다음 4 가지 메커니즘으
 | 메커니즘 | 효과 |
 |----------|------|
 | **동일 `renderPage` entry point** | 매체별 분기 코드 0. 합성 순서 / sub-renderer 호출 동일 |
-| **동일 LayoutEngine cache** | line break / 문단 블록 오프셋 / line-local baseline 모두 매체 무관 동일 (LayoutEngine 의 cache 가 paragraphId × contentWidthEmu key — 매체별 차이 없음) |
+| **동일 LayoutEngine cache** | line break / 문단 블록 오프셋 / line-local baseline 모두 매체 무관 동일 (측정 격자가 매체 무관 정준 DPI 이고 LayoutEngine 의 cache 가 paragraphId × contentWidthEmu key — 매체별 차이 없음) |
 | **동일 폰트 (앱 내장 임베딩)** | Noto Sans CJK KR / Noto Serif CJK KR / Noto Sans Mono 모두 앱 내장 → 디바이스/매체 무관 동일 글리프 |
 | **동일 결정론적 Brush** | DeterministicBrush 의 Catmull-Rom + variable-width outline + tangent-continuous caps (k=0.75) 가 deterministic — 동일 input 동일 output |
 
-매체별 차이는 **DPI 만**. content px 좌표는 매체 무관 동일하며, 매체 단위 (px / point) 변환은 `RenderMediaContext.dpi` 의 단일 스칼라로 결정됩니다. Screen 매체에만 추가로 content px ↔ screen px 의 zoom/pan 변환 (§8.6) 이 적용되며, 이는 사용자 viewport 조작이지 시각 동등성 대상이 아닙니다 (PDF / Thumbnail 은 zoom/pan 무관 — content px = 매체 px).
+매체별 차이는 **래스터 DPI 만**. content px 좌표는 매체 무관 동일하며, 매체 단위 (px / point) 래스터 변환은 `RenderMediaContext.dpi` 의 단일 스칼라로 결정됩니다. Screen 매체에만 추가로 content px ↔ screen px 의 zoom/pan 변환 (§8.6) 이 적용되며, 이는 사용자 viewport 조작이지 시각 동등성 대상이 아닙니다 (PDF / Thumbnail 은 zoom/pan 무관 — content px = 매체 px).
 
 ### 7.2 자동 시각 동등성 검증 (Open Issue) [목표 설계]
 
@@ -891,11 +891,11 @@ PSNR / SSIM 기반 픽셀 차이 정량화는 도입하지 않습니다 (1층 �
 | EMU → inch | `inch = emu / 914400` | `EMU_PER_INCH = 914,400` |
 | EMU → cm | `cm = emu / 360000` | `EMU_PER_CM = 360,000` |
 | EMU → PDF point | `point = emu / 12700` | `EMU_PER_PT = 12,700` (1pt = 1/72 inch) |
-| EMU → 매체 px | `px = emu / 914400 * dpi` | 매체 DPI 는 [Overview](/Docs/Overview) §5.2 SSoT 표 (PDF·썸네일 72f 고정, 화면 density×160) — 정의 위치 §8.2 |
+| EMU → 매체 px | `px = emu / 914400 * dpi` | 매체 DPI 는 **래스터** DPI — [Overview](/Docs/Overview) §5.2 SSoT 표 (PDF·썸네일 72f 고정, 화면 density×160), 정의 위치 §8.2. 텍스트 측정 격자의 정준 DPI 는 이 식의 입력이 아니다 |
 
-### 8.2 DPI SSoT (매체별 정의 위치) [계약]
+### 8.2 래스터 DPI SSoT (매체별 정의 위치) [계약]
 
-값의 SSoT 는 [Overview](/Docs/Overview) §5.2 표이며, 본 표는 매체별 **정의 위치(권위 심볼)** 를 지정합니다.
+값의 SSoT 는 [Overview](/Docs/Overview) §5.2 표이며, 본 표는 매체별 **래스터 DPI 의 정의 위치(권위 심볼)** 를 지정합니다.
 
 | 매체 | DPI 정의 위치 (권위 심볼) | 값 |
 |------|---------------|-----|
@@ -903,7 +903,7 @@ PSNR / SSIM 기반 픽셀 차이 정량화는 도입하지 않습니다 (1층 �
 | PDF | `PdfRenderingStackFactory.PDF_DPI` — `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PdfRenderingStackFactory` | 72f (PDF 표준) |
 | Thumbnail | `ThumbnailRenderingStackFactory.THUMBNAIL_DPI` — `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:ThumbnailRenderingStackFactory` (`PositionCalculatorImpl(screenDensity = dpiToDensity(72f))` 경유 `getDPI()` 로 되읽는 1단 우회) | 72f (PDF 와 독립 소유, 값 동일) |
 
-각 매체 진입점 (Screen 의 EditorCanvas / PDF 의 PdfExporter / Thumbnail 의 CanvasThumbnailGenerator) 이 본 표의 권위 심볼을 호출하여 `RenderMediaContext.dpi` 에 전달합니다. Renderer 는 `mediaContext.dpi` 만 읽으며, 직접 DPI 를 산출하지 않습니다. 매체 비교를 위한 값 병기의 본 명세 안 기준 표기는 이 표이며, 다른 절·의사코드의 값 표기는 이 표(및 그 상위 SSoT 인 [Overview](/Docs/Overview) §5.2)를 지목하는 파생 표기입니다 — 값이 바뀌면 SSoT 표와 이 표를 먼저 고칩니다.
+각 매체 진입점 (Screen 의 EditorCanvas / PDF 의 PdfExporter / Thumbnail 의 CanvasThumbnailGenerator) 이 본 표의 권위 심볼을 호출하여 `RenderMediaContext.dpi` 에 전달합니다. Renderer 는 `mediaContext.dpi` 만 읽으며, 직접 DPI 를 산출하지 않습니다. 매체 비교를 위한 값 병기의 본 명세 안 기준 표기는 이 표이며, 다른 절·의사코드의 값 표기는 이 표(및 그 상위 SSoT 인 [Overview](/Docs/Overview) §5.2)를 지목하는 파생 표기입니다 — 값이 바뀌면 SSoT 표와 이 표를 먼저 고칩니다. 측정 격자의 DPI 는 이 표의 매체 값이 아니라 [Overview](/Docs/Overview) §5.2 의 측정 정준 DPI 이며 `AndroidTextMeasurement` 가 측정 풀에서 읽습니다(§9.1) — 매체 진입점은 측정 DPI 를 전달하지 않습니다.
 
 ### 8.3 변환 함수 시그니처 [목표 설계]
 
@@ -928,7 +928,7 @@ fun toMediaRect(rect: RectEMU, mediaContext: RenderMediaContext): RectF
 
 ### 8.4 Sub-renderer 스칼라 변환 계약 (page-local EMU ↔ content px) [목표 설계]
 
-각 sub-renderer 는 입력 좌표를 EMU (page-local) 로 받으며, 내부에서 `CoordinateSystem.emuToPixel(emu, mediaContext.dpi)` 를 호출하여 매체별 단위 (px / point) 로 변환한 후 Canvas drawCall 을 수행한다. Paint 속성 (`textSize`, `strokeWidth` 등) 도 동일한 DPI 기반 pixel 변환을 적용한다. 본 계약은 §8.5 체인의 **page-local EMU ↔ content px** 변환 (1단계) 에 한정되며, content px ↔ screen px 의 zoom/pan 변환 (2단계) 은 §8.6 이 다룬다.
+각 sub-renderer 는 입력 좌표를 EMU (page-local) 로 받으며, 내부에서 `CoordinateSystem.emuToPixel(emu, mediaContext.dpi)` 를 호출하여 매체별 단위 (px / point) 로 변환한 후 Canvas drawCall 을 수행한다. Paint 속성 (`textSize`, `strokeWidth` 등) 도 동일한 래스터 DPI 기반 pixel 변환을 적용한다 (텍스트의 래스터 Paint 는 §9.1 의 래스터 풀이 공급한다). 본 계약은 §8.5 체인의 **page-local EMU ↔ content px** 변환 (1단계) 에 한정되며, content px ↔ screen px 의 zoom/pan 변환 (2단계) 은 §8.6 이 다룬다.
 
 Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의 Paint 속성이 matrix 변환 대상이 아니므로, 스칼라 변환 단일 체계로 통일한다.
 
@@ -939,7 +939,9 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 3. **DRY / SSoT**: `CoordinateSystem.emuToPixel` 단일 함수가 모든 sub-renderer 의 EMU → 매체 단위 변환을 담당한다. 변환 경로가 단일화되어 DRY 를 보장한다.
 4. **Clean Architecture**: `CoordinateSystem` 은 Domain Layer 위치이며, 모든 레이어에서 참조 가능하다. `android.graphics.Matrix` 는 Presentation Layer 전용 타입이므로 Domain Layer 에 정의할 수 없다 (DIP 위반 회피).
 
-매체별 분기 (`Screen/Thumbnail` vs `Pdf`) 는 `dpi` 값 차이로 자연 흡수된다. PDF 매체에서 `dpi = 72f` 를 전달하면 Screen 공식 (`emu * dpi / EMU_PER_INCH`) 이 PDF 공식 (`emu / EMU_PER_PT`) 과 동일한 결과를 산출한다 (`72 / 914400 = 1 / 12700`).
+매체별 분기 (`Screen/Thumbnail` vs `Pdf`) 는 래스터 `dpi` 값 차이로 자연 흡수된다. PDF 매체에서 `dpi = 72f` 를 전달하면 Screen 공식 (`emu * dpi / EMU_PER_INCH`) 이 PDF 공식 (`emu / EMU_PER_PT`) 과 동일한 결과를 산출한다 (`72 / 914400 = 1 / 12700`).
+
+본 계약은 **래스터 축**이다 — 입력 EMU 를 산출한 텍스트 측정은 정준 DPI 격자(§9.1 측정 풀)이며, 텍스트 sub-renderer 가 세그먼트 안에서 래스터 Paint 로 그리는 글리프 advance 와 측정 EMU 의 px 환산 사이의 잔차는 [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 가 상한을 봉인한다(PDF 는 측정 · 래스터 DPI 가 같아 잔차 0).
 
 ### 8.5 좌표 공간 정의 체인 [계약]
 
@@ -1055,13 +1057,13 @@ ReplaceOverlay (editor-spec §5.5) 가 다루는 element 의 EMU 좌표는 §8.5
 
 ## 9. 캐싱 정책 [계약]
 
-§9.1~§9.3 세 캐시의 전역 무효화 진입점은 `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:invalidateAllCaches` 하나이며, §9.4 baseline 캐시는 LayoutEngine 소유라 이 진입점을 공유하지 않습니다. 캐시 인스턴스는 매체 스택마다 각자의 `RenderingPipeline` 이 보유합니다.
+§9.1~§9.3 세 캐시의 전역 무효화 진입점은 `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:invalidateAllCaches` 하나이며(§9.1 · §9.2 는 파이프라인이 보유한 **래스터 풀**의 것), §9.4 baseline 캐시는 LayoutEngine 소유라, 측정 풀의 캐시(§9.2)는 측정 스택 소유라 이 진입점을 공유하지 않습니다. 캐시 인스턴스는 매체 스택마다 각자의 `RenderingPipeline` 이 보유합니다.
 
 ### 9.1 Paint Pool [계약]
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool`
 
-`PaintPool` 은 **텍스트 렌더링 전용**입니다. `TextFormat` 이 적용된 `Paint` 를 공급하는 단일 소재이며, 소비자는 `TextRenderer` (`app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:TextRendererImpl`) 와, baseline/텍스트 폭 측정에 같은 풀을 재사용하는 `AndroidTextMeasurement` (`app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement`) 둘입니다.
+`PaintPool` 은 **텍스트 전용**입니다. `TextFormat` 이 적용된 `Paint` 를 공급하는 단일 소재이며, 인스턴스는 역할(`PaintPoolRole`)별로 둘로 나뉩니다 — **래스터 풀** ↔ `TextRenderer` (`app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRendererImpl.kt:TextRendererImpl`), **측정 풀** ↔ baseline/텍스트 폭 측정의 `AndroidTextMeasurement` (`app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement`). 두 소비자는 서로의 풀을 쓰지 않으며 생성 시 역할을 검사합니다. 역할은 텍스트 플래그 조합의 SSoT 이기도 합니다(아래 "역할별 텍스트 플래그").
 
 **적용 범위**:
 
@@ -1080,9 +1082,11 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **호출자 계약 (수명)**: 반환된 `Paint` 는 **이후 `maxPoolSize` 회의 `acquirePaint` 까지만** 유효합니다. 그 뒤에는 같은 슬롯이 다른 서식으로 덮어써집니다. 반환값을 보관하지 말고 즉시 소비해야 합니다. `releasePaint` 는 API 대칭을 위한 no-op 이며 호출 의무가 없습니다.
 
-**DPI 는 키가 아니라 인스턴스 축**: `dpi` 는 생성자 인자이고 `paint.textSize = fontSizeInPoints * (dpi / POINTS_PER_INCH)` 산출에만 쓰입니다. 매체마다 **별도 `PaintPool` 인스턴스**를 만들어 주입합니다 (화면 = 디바이스 densityDpi / PDF·썸네일 = `targetDPI`) — `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PdfRenderingStackFactory` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:ThumbnailRenderingStackFactory`. 따라서 DPI 변경은 캐시 무효화 사건이 아니라 **스택 재구성** 사건입니다.
+**DPI 와 역할은 키가 아니라 인스턴스 축**: `dpi` 는 생성자 인자이고 `paint.textSize = fontSizeInPoints * (dpi / POINTS_PER_INCH)` 산출에만 쓰입니다. 역할도 인스턴스 축입니다 — **래스터 풀**은 매체마다 별도 인스턴스를 매체 래스터 DPI(화면 = 디바이스 densityDpi / PDF·썸네일 = `targetDPI`, §8.2)로 만들고, **측정 풀**은 매체 무관하게 측정 정준 DPI(`CanonicalLayoutDpi.DPI`, [Overview](/Docs/Overview) §5.2)로 만들며 생성 시 그 값이 고정됩니다(정준값이 아니면 생성이 거부됩니다). 두 풀의 생성 경로는 역할별 팩토리(측정 / 래스터) 하나씩이며, 매체 스택 3곳(화면 · PDF · 썸네일)이 동형으로 조립합니다 — `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PdfRenderingStackFactory` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:ThumbnailRenderingStackFactory`. 따라서 래스터 DPI 변경은 캐시 무효화 사건이 아니라 **스택 재구성** 사건이고, 측정 정준 DPI 는 상수라 변경 사건 자체가 없습니다(상수 또는 폰트 자산이 바뀌면 전 문서의 줄바꿈이 바뀌는 스택 재구성 사건입니다).
 
-**서식 적용의 단일 소재**: `acquirePaint` 가 typeface / textSize / color / underline / strikethrough / fake italic 을 모두 설정합니다. fake italic 은 `paint.textSkewX = ITALIC_SKEW_X` (`-0.25f`) 이며, 앱 내장 폰트가 italic 자산을 동봉하지 않으므로 모든 italic 표현이 이 경로를 탑니다. 렌더러는 밑줄·취소선을 직접 그리지 않습니다 (§5.1).
+**역할별 텍스트 플래그**: 역할이 Paint 의 텍스트 플래그 조합을 정합니다 — **측정 풀 = 선형 advance(`isLinearText = true`)**, **래스터 풀 = 선형 advance + 서브픽셀 위치(`isLinearText = true ∧ isSubpixelText = true`)**. 선형 advance 는 글리프 advance 를 정수 ppem 절사 · 힌팅 반올림에서 떼어내 em 에 선형으로 두므로 측정 격자가 DPI 무관해지고, 같은 산식의 advance 를 래스터 풀도 쓰므로 세그먼트 단위 `drawText`(§5.1)가 유지됩니다. 서브픽셀 위치는 측정에 무영향이라 측정 풀에는 켜지 않고, 래스터 풀에서만 글리프 위치의 정수 px 스냅을 막습니다. `hinting` 은 기본값 유지입니다(선형 advance 아래에서 advance 에 무영향). 플래그는 풀 Paint 생성 시 base 로 설정되고 `acquirePaint` 의 서식 적용에서 재보장됩니다(`textSkewX` 와 같은 이유 — 풀 순환 재사용 누수 방지). 근거는 [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택), 측정↔래스터 잔차의 상한은 [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인).
+
+**서식 적용의 단일 소재**: `acquirePaint` 가 typeface / textSize / color / underline / strikethrough / fake italic / 역할별 텍스트 플래그를 모두 설정합니다. fake italic 은 `paint.textSkewX = ITALIC_SKEW_X` (`-0.25f`) 이며, 앱 내장 폰트가 italic 자산을 동봉하지 않으므로 모든 italic 표현이 이 경로를 탑니다. 렌더러는 밑줄·취소선을 직접 그리지 않습니다 (§5.1).
 
 **통계**: `getStatistics()` 가 획득 횟수와 두 캐시의 hit / miss / 생성 횟수를 `PaintPoolStatistics` 로 노출합니다.
 
@@ -1103,7 +1107,7 @@ Stroke / Shape / Image 는 서식 조합의 카디널리티가 낮아 인스턴�
 
 **FontMetric 캐시**: `getFontMetrics(format)` 이 baseline 산출에 쓰이는 `Paint.FontMetrics` 를 캐시합니다. 키에 `fontSize` 가 추가로 들어가는 것은 metric 이 크기 의존이기 때문입니다.
 
-**무효화**: `clearCache()` 가 두 캐시를 함께 evict 합니다 (메모리 압박 / Document 교체 시). `cleanup()` 은 `clearCache()` + 통계 초기화이며 인스턴스 사용 종료 시 호출합니다. DPI 변경 경로는 §9.1 의 "스택 재구성" 을 따르므로 무효화 대상이 아닙니다.
+**무효화**: `clearCache()` 가 두 캐시를 함께 evict 합니다 (메모리 압박 / Document 교체 시). `cleanup()` 은 `clearCache()` + 통계 초기화이며 인스턴스 사용 종료 시 호출합니다. DPI 변경 경로는 §9.1 의 "스택 재구성" 을 따르므로 무효화 대상이 아닙니다. 두 캐시는 풀 인스턴스마다 있으므로 래스터 풀의 캐시는 렌더 파이프라인의 전역 무효화 진입점(§9 머리)이 비우고, **측정 풀의 캐시는 측정 스택(LayoutEngine 세대) 수명**과 같아 그 진입점을 공유하지 않습니다 — 측정 정준 DPI 상수 또는 폰트 자산 변경은 무효화가 아니라 스택 재구성 사건입니다.
 
 `FontFamily` 의 정의는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 영역입니다.
 
@@ -1767,7 +1771,7 @@ fun export(document: Document, outputStream: OutputStream) {
 
 EMU→point 변환은 `PdfFormat.emuToPoint` (`app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat`), DPI 는 `PdfRenderingStackFactory.PDF_DPI` (§8.2) — 두 상수는 서로 다른 SSoT 다. Renderer 는 `mediaContext.dpi` 만 읽습니다. PDF 매체는 zoom/pan 이 없으므로 `TransformState` 를 적용하지 않습니다 (§8.6 은 Screen 매체 한정).
 
-**쪽수 귀결**: `stack.document` 는 PDF 엔진 자신의 격자로 재-layout 된 chain 이므로, 내보낸 PDF 의 쪽수는 편집기 화면 쪽수와 다를 수 있습니다 — 페이지 분할까지의 매체 간 완전 동일은 측정 정준화([ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리))의 소관이며 본 명세의 계약이 아닙니다.
+**쪽수 귀결**: `stack.document` 는 PDF 엔진 자신이 재-layout 한 chain 이지만, 그 측정 격자는 화면 엔진과 같은 측정 정준 DPI 이므로 정준 앱이 산출한 문서에서는 **PDF 쪽수 = 편집기 쪽수**입니다([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2 규칙 5 — 본 명세는 그 규칙을 소비할 뿐 소유하지 않습니다). 구 앱이 저장한 chain 은 재-layout 이 대체하므로 파일의 저장값과는 다를 수 있습니다. 근거는 [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리).
 
 ### 12.3 Library Thumbnail (CanvasThumbnailGenerator) [계약]
 
@@ -1906,7 +1910,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | §6.1.1 의 content-anchored sub-Box 행·의사코드 주석과 §10.2 무효화 격리 layer 행이 왜 Cursor Layer 를 격리 소비처로 열거하지 않는지의 근거 — 무효화 격리는 소비측(content Canvas) 단독에 배치하고, 저빈도 무효화 원인측(caret blink)에는 격리를 부여하지 않은 채 ADR-0027 의 이산 토글로만 빈도를 절감한다. Cursor Layer 의 draw 무효화는 inner Box 공유 layer 로 버블하되 초당 2회로 한정되며, 그 버블이 content Canvas 의 재기록으로 이어지지 않는 것은 격리 layer 가 여전히 content Canvas 에 있기 때문이다 — ADR-0027 의 이산 토글 결정 자체와 §8.6 의 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §2.2·§3.3·§4.2.1·§4.2.2·§5.1·§11.3 이 규정하는 `LayoutEngine.computePageTextSlice` 소비 계약의 근거 — 페이지가 어느 문단의 어느 line 을 어느 Y 에 표시하는지의 산출을 LayoutEngine 단일 생산자로 접고, Renderer 는 `PageTextSlice.entries` 를 그대로 그리는 소비자로 한정한다(Y 누적·line 산출 코드를 Renderer 가 보유하지 않는다). PermanentPage 는 fit 경계까지, EphemeralPage 는 자기 슬라이스 구간까지만 표시하는 §1.2-C·§4.2 의 분기 서술이 이 결정의 직접 귀결이다 |
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §4.2.1·§4.2.2 가 명시하는 "entries 는 자기정합 line 격자에서 산출됐다는 전제" 와 EMPTY entry 즉시 skip(§5.1), §12.2 의 `stack.document` 렌더 대상 결선의 결정 근거 — 매체 진입점이 재-layout 산출을 폐기하지 않고 그대로 렌더 대상으로 채택하는 ①(본 명세 밖, 스택 조립 소관)과, 저장된 `flowRange` 가 다른 격자에서 온 경우 소비측이 line 경계로 스냅하는 ②([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.1 소관)가 함께 ADR-0036 이 요구하던 "같은 격자" 전제를 성립시킨다 |
-| [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §12.2 가 명시하는 "PDF·썸네일 쪽수는 편집기 쪽수와 다를 수 있다" 문면의 결정 근거 — §8.1/§8.2 의 매체별 DPI(PDF·썸네일 72f 고정 vs 화면 density×160)가 만드는 line 격자 발산 자체는 본 이슈가 해소하지 않고 별도 이슈로 이연했음을 명시한다 |
+| [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) — Superseded by [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | §8.2 · §9.1 이 현행 형태로 채택한 방향("측정은 고정 기준 DPI 의 Paint 로, 매체 DPI 는 래스터화에만")을 확인하되 착수를 별도 이슈로 이연한 결정 — 이연의 종료는 [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) 이며, §12.2 의 쪽수 귀결은 그 종료 결정을 근거로 한다. 이연 중 §8.1/§8.2 의 매체별 DPI 가 line 격자 발산을 만들었다는 사실은 0123 의 Context 가 보존한다 |
 | [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 | §1.5·§8.5 의 6 공간 체인에 TextBlock-local EMU 행을 편입한 근거 — 가산 규칙의 정본을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 로 지정하고, 본 명세 §1.5·§8.5 는 그 권위를 인접 변환 표에서 지정만 한다 |
 | [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 선택 하이라이트 렌더의 전용 레이어 귀속과 화면 엔진 세대 결속 | §1.4 의 위임 문구·§6.1.1 content-anchored sub-Box 행의 Selection Layer 편입·§18.1 의 selection 비적용 문장이 왜 그 형태인지의 근거 — 선택 하이라이트를 렌더 파이프라인에 편입하지 않고 content-anchored sub-Box 의 전용 레이어로 귀속시킨 결정이다. 그 직접 귀결로 `renderViewport` / `renderPage` / `renderDocument` 세 진입점의 시그니처는 선택 상태를 받지 않으며(§3.1·§3.4·§11.1), 매체 공통 경로가 무접촉이므로 PDF·썸네일 출력에 선택이 나타나지 않는다(§12). 기하 공급원을 **화면 합성층이 조립한 `LayoutEngine` 인스턴스**로 고정한 항은 §18.1 이 caret 과 함께 규정하며, §8.5·§8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 (선택은 정변환 인자가 아니다) |
 | [ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) | 커서 추종 스크롤의 트리거 범위와 포인터 배치 제외 | §20.1 트리거 정의의 근거 — 추종의 계기를 caret 의 content-space rect 변화 전체로 잡되 포인터 배치(탭·long-press)를 제외하고, 문서당 첫 관측을 초기 배치에 양보한 결정이다. §20.4 6항의 "사용자 변형 뒤에도 첫 입력이 즉시 추종하며 억제 창을 두지 않는다" 도 이 결정의 두 번째 축이며, §16.3 의 페이지 점프 채널 프로토콜과 §16.2 파생 규칙은 이 결정의 영향을 받지 않는다 (추종은 뷰포트만 옮긴다). 제외 신호의 정의역("포인터로 놓은 커서")은 [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) 이 정밀화한다 |
@@ -1922,6 +1926,9 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) | 텍스트 선택 핸들 드래그 확장 모델과 드래그 중 컨텍스트 메뉴의 프레임 게이트 | §6.1.1 sub-Box 행의 Selection handle Layer 편입의 근거 — 핸들 표시·기하·명령 모델의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.9 이며, 본 명세는 그 레이어가 sub-Box 를 이루는 형제 Layer 집합의 한 자리를 차지한다는 합성 사실만 반영한다 |
 | [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 — 어댑터 tick 연속 write, 48 dp 밴드의 침투 비례 램프, armed-by-exit, 커서 추종과의 정의역 분리 | §22 전체(write 경로·밴드·속도·tick·armed-by-exit·무write 판정·양축·스코프·재dispatch)와 §20.4 8 항 ⑧(선택 드래그 진행 프레임의 추종 제외)의 근거 — 판정 엔진의 의도 산출 밖에서 어댑터가 직접 여는 유일한 뷰포트 write 경로를 커서 추종(§20)과 정의역 분리한 결정이다. §20.1~§20.3 의 트리거·술어·정렬 산식과 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다(추종의 정의 자체는 무변경이며, 그 정의 밖에 새 write 경로가 하나 생긴다) |
 | [ADR-0120](/Docs/Decisions/ADR-0120-가장자리자동스크롤tick의시각을주입시계의실경과로) | 가장자리 자동 스크롤 tick 의 Δt 시각을 주입 시계의 실 경과로 — 웨이크업 상한과 적분 시각의 분리 | §22 "Δt 적분" 의 tick 프레임 시각(주입 시계의 실 시각 · 포인터 이벤트와 같은 시각축 · 기본값 없는 인자 주입)과 "tick 연속" 의 웨이크업 상한/Δt 분리 문면의 근거 — ADR-0117 의 적분 항 중 tick 시각 문장만 대체하며, §22 의 나머지(write 경로·밴드·속도·armed-by-exit·무write 판정·양축·스코프·재dispatch·정의역 분리)는 ADR-0117 소유 그대로다 |
+| [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | §1.3 "매체별 차이는 래스터 DPI 만" · §3.2 `dpi` 의 래스터 한정 · §8.1/§8.2 의 래스터 DPI 표 · §9.1 의 측정 풀 / 래스터 풀 인스턴스 분리 · §12.2 쪽수 귀결의 근거 — 텍스트 측정 격자를 매체 무관 정준 DPI(72f)에 고정하고 Paint 풀을 역할별 두 인스턴스로 나눈 결정이다. 그 직접 귀결로 매체 차이는 래스터 DPI 스칼라 하나로만 남고 line 격자 · 쪽수는 매체 공통이 되며, §8.4 의 스칼라 변환 계약은 래스터 축으로 한정된다. 정준값의 SSoT 는 [Overview](/Docs/Overview) §5.2, 격자 정준성 규칙은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2 가 소유하며, 본 명세의 `renderPage` 진입점 · 합성 순서 · §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다(래스터 DPI 의 소비 형태는 그대로다). [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) 를 대체한다 |
+| [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택) | 텍스트 측정·래스터 Paint 의 선형 advance 채택 — 측정 풀 LINEAR · 래스터 풀 LINEAR+SUBPIXEL · getRunAdvance | §9.1 "역할별 텍스트 플래그" 문단의 근거 — 측정 풀과 래스터 풀 모두 선형 advance 를 쓰고 서브픽셀 위치는 래스터 풀에만 켜며 `hinting` 은 기본값을 유지하기로 한 결정이다. 그 직접 귀결로 §5.1 텍스트 sub-renderer 의 세그먼트 단위 `drawText` 가 측정 EMU 와 같은 산식의 advance 위에서 유지되고, 프레임 경로의 변경은 래스터 Paint 의 플래그뿐이다. 실기기 120Hz 회귀 시 첫 처분은 래스터 풀의 서브픽셀 위치 제거이며, 그래도 회귀면 본 결정과 [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 만 대체된다(측정 정준 DPI 자체는 유지). §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 |
+| [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) | 측정↔래스터 드리프트의 세그먼트 drawText 유지와 상한 봉인 | §5.1 · §4.2.3 의 세그먼트 단위 `drawText` 가 측정 정준화 뒤에도 유지되는 근거이자 §8.4 래스터 축 문단이 지목하는 잔차 상한의 소유자 — 화면 매체에서 측정 Paint(정준 DPI)와 래스터 Paint(매체 DPI)의 크기가 달라 생기는 세그먼트 끝 잔차를 글리프 단위 배치나 캔버스 `scale` 로 없애지 않고, 세그먼트 단위 `drawText` 를 유지한 채 잔차 상한(단독 글리프 문단 줄당 ≤ 0.5px@280dpi · 임의 글리프 ≈ 0.03px/글리프 · PDF 는 0)을 자동 가드로 봉인한 결정이다. §1.3 "매체별 캔버스 변환 트릭 사용 안 함" 과 [ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) 옵션 C 기각 사유가 그대로 보존되며, 텍스트 sub-renderer 의 프레임 경로는 코드 무변경이다 |
 
 ---
 
@@ -1968,6 +1975,8 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | 가장자리 여백 | 가시 영역의 상·하 가장자리를 대칭으로 들여놓아 여백 밴드를 만드는 양 — viewport 세로 높이에 대한 **비율**이라 content 축에서는 `factor × viewportHeightPx / scale`, screen 축에서는 배율 무관 상수 높이다 (§20.6) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:FOLLOW_EDGE_INSET_FACTOR` |
 | 포인터 배치 | 화면을 직접 찍어(탭·long-press) **그 지점에** 커서를 놓는 경로 — 찍은 지점이 이미 화면 안이므로 추종 트리거 집합에서 제외된다. 찍은 지점에 커서가 놓이지 않은 tap(텍스트 미해상 tap 이 활성 선택을 시작점으로 접는 경우)은 포인터 배치가 아니다 (§20.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
 | 노드 extent 예산 | 콘텐츠 캔버스 노드 한 축의 px 상한(32,766) — Compose `Constraints` 의 비트 패킹 한계에서 유도한 플랫폼 상수다. 노드 치수 바인딩에만 쓰이며 좌표 공간의 extent 가 아니다 (§21 ⑧) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:MAX_NODE_EXTENT_PX` |
+| 측정 정준 DPI | 텍스트 측정 풀(§9.1)의 Paint 격자 DPI (72) — 기기 · 매체와 무관하게 고정되며 `RenderMediaContext.dpi` 와 역할이 다르다. 정의 정본은 [Overview](/Docs/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
+| 래스터 DPI | `RenderMediaContext.dpi` — EMU → 매체 단위 래스터 변환의 유일한 스칼라이며 래스터 풀(§9.1)의 `textSize` 산출에 쓰인다. 매체별 값의 정의 위치는 §8.2, 정의 정본은 [Overview](/Docs/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
 
 ---
 

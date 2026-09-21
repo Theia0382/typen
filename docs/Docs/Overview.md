@@ -90,7 +90,7 @@ flowchart LR
 |---|---|---|
 | 시각 일관성 | 시스템 폰트를 쓰지 않고 폰트를 앱에 내장한다 (OEM 별 폰트 차이 제거) | [ADR-0007](/Docs/Decisions/ADR-0007-앱내장폰트채택) |
 | 시각 일관성 | 손글씨를 플랫폼 잉크 API 가 아니라 결정론적 벡터 브러시로 생성한다 (같은 입력 → 같은 path) | [ADR-0005](/Docs/Decisions/ADR-0005-자체벡터브러시엔진채택) |
-| 시각 일관성 | 화면 · PDF · 썸네일이 같은 렌더 파이프라인을 매체별 스택으로 재사용하고, 매체 차이는 DPI 스칼라 하나로 국한한다 (§5.2) | — |
+| 시각 일관성 | 화면 · PDF · 썸네일이 같은 렌더 파이프라인을 매체별 스택으로 재사용하고, 텍스트 측정은 정준 DPI 로 고정하며 매체 차이는 래스터 DPI 스칼라 하나로 국한한다 (§5.2) | [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) |
 | 데이터 무결성 | 문서 구조를 표현할 수 있는 자체 ZIP 컨테이너(`.dnote`)를 쓰고, 알 수 없는 키를 무시하는 Loose 호환으로 스키마를 진화시킨다 | [ADR-0004](/Docs/Decisions/ADR-0004-dnote자체포맷채택), [ADR-0003](/Docs/Decisions/ADR-0003-KotlinxSerialization채택) |
 | 데이터 무결성 | 쓰기는 임시 파일 → 최종 위치 이동의 원자적 절차 + 체크섬으로 부분 기록을 배제한다 | [ADR-0006](/Docs/Decisions/ADR-0006-SAF앱전용내부저장소) |
 | 좌표 재현성 | 전 모듈이 정수 EMU 하나만 쓰고, 변환 상수와 위치 계산을 단일 권위에 모은다 (§5.2) | [ADR-0009](/Docs/Decisions/ADR-0009-EMU정수좌표단위채택) |
@@ -207,7 +207,7 @@ flowchart TB
 
 ### 5.1 좌표 체계
 
-전 모듈은 **정수 EMU** 하나를 좌표 단위로 쓴다 (ISO/IEC 29500). 기준 상수는 1 inch = 914,400 · 1 cm = 360,000 · 1 mm = 36,000 · 1 pt = 12,700 EMU 이며, 이 값들과 EMU ↔ 픽셀 / 포인트 변환의 유일 권위는 §5.2 표가 지정한다. 매체(화면 · PDF · 썸네일)의 차이는 변환에 들어가는 DPI 스칼라 하나로만 나타난다.
+전 모듈은 **정수 EMU** 하나를 좌표 단위로 쓴다 (ISO/IEC 29500). 기준 상수는 1 inch = 914,400 · 1 cm = 360,000 · 1 mm = 36,000 · 1 pt = 12,700 EMU 이며, 이 값들과 EMU ↔ 픽셀 / 포인트 변환의 유일 권위는 §5.2 표가 지정한다. 매체(화면 · PDF · 썸네일)의 차이는 **래스터** 변환에 들어가는 DPI 스칼라 하나로만 나타나고, 텍스트 측정(줄바꿈 · fit · caret)은 매체 무관 **정준 DPI** 에서 수행한다 — 두 DPI 는 역할이 다른 별개 권위이며 §5.2 표가 각각 지정한다 ([ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리)).
 
 문서 좌표는 여러 공간을 거친다(Domain EMU ↔ TextBlock-local EMU ↔ page-local EMU ↔ content px ↔ screen px ↔ Compose Offset). **공간 체인의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §1.5 · §8.5 이며 여기서 중복 정의하지 않는다.**
 
@@ -231,8 +231,9 @@ flowchart TB
 | density ↔ DPI 등식 (× 160) | `DpiConstants` | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:DpiConstants` |
 | 위치 계산 (문서 좌표 산출 — EMU → 화면 픽셀 변환) | `PositionCalculator` | `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` |
 | 텍스트 hit test (화면 좌표 → 커서 위치) | `LayoutEngine.hitTestText` | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
-| PDF 렌더 DPI (72) | `PdfRenderingStackFactory.PDF_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PDF_DPI` |
-| 썸네일 렌더 DPI (72) | `ThumbnailRenderingStackFactory.THUMBNAIL_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:THUMBNAIL_DPI` |
+| 레이아웃 측정 정준 DPI (72) — 텍스트 줄바꿈 · fit · caret 측정 격자, 화면 · PDF · 썸네일 공통 | `CanonicalLayoutDpi.DPI` (PDF · 썸네일 래스터 DPI 와 값이 같으나 역할이 다른 별개 권위 — 서로 import 하지 않는다) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
+| PDF 래스터 DPI (72) | `PdfRenderingStackFactory.PDF_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:PDF_DPI` |
+| 썸네일 래스터 DPI (72) | `ThumbnailRenderingStackFactory.THUMBNAIL_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:THUMBNAIL_DPI` |
 | EMU → PDF point 변환 | `PdfFormat.emuToPoint` (EMU 상수는 `CoordinateSystem` 위임) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:emuToPoint` |
 | 뷰포트 정변환 (zoom · pan) | `TransformState` | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
 | 편집 명령 진입점 | `EditorViewModel.dispatch` | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
@@ -260,6 +261,8 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 ### 5.3 결정론성
 
 같은 입력은 어느 기기에서도 같은 시각 결과를 내야 한다. 이를 위해 텍스트는 **앱 내장 폰트**만 쓰고(시스템 폰트 미사용), 손글씨는 **결정론적 벡터 브러시**가 입력점에서 path 를 생성한다(플랫폼 잉크 API 미사용). 두 축이 함께 성립해야 PDF Export 와 썸네일이 화면과 같은 그림이 된다 — 어느 한쪽이 기기 의존이면 결정론은 무너진다.
+
+텍스트 줄바꿈 · 페이지네이션은 **정준 측정 DPI 와 선형 advance** 로 기기 · 매체 무관하다 — 같은 문서는 어느 기기 · 매체(화면 · PDF · 썸네일)에서도 같은 line 격자와 쪽수를 낸다 ([ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리), [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택)). 예외는 앱 내장 폰트 서브셋 밖 글리프(시스템 fallback)와 단어 분절축([ADR-0073](/Docs/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재))이다.
 
 ### 5.4 keystone 계약 2건
 
@@ -303,6 +306,8 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 | 결정론적 브러시 | 같은 입력점 · 같은 설정이면 항상 같은 path 를 내는 스트로크 생성 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/DeterministicBrush.kt:DeterministicBrush` |
 | keystone 계약 | 모듈을 가로지르며 위반이 조용한 붕괴로 나타나 단일 권위를 문서와 테스트가 함께 강제하는 계약 (§5.4) | — |
 | SSoT | 어떤 값 · 규약의 정의가 존재하는 유일한 위치 (§5.2) | — |
+| 측정 정준 DPI | 텍스트 줄바꿈 · fit · caret 측정에 쓰는 Paint 격자의 DPI (72) — 기기 · 매체와 무관하게 고정된 값이며 래스터 DPI 와 역할이 다르다 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
+| 래스터 DPI | EMU → 매체 단위(화면 px · PDF point · 썸네일 px) 래스터 변환에 쓰는 매체별 DPI — 화면은 density × 160, PDF · 썸네일은 72. 측정 격자에는 관여하지 않는다 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
 
 ---
 
