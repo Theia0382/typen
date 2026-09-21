@@ -551,7 +551,9 @@ fun renderShapeElement(canvas: Canvas, element: ShapeElement)
 
 ```
 fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
-    val dstRect = toMediaRect(element.bounds, mediaContext)
+    dstRect.set(   // 풀링 RectF 재사용 — §8.4 스칼라 변환 4회 (CoordinateSystem.emuToPixel, dpi = mediaContext.dpi)
+        emuToPixel(element.bounds.left, dpi), emuToPixel(element.bounds.top, dpi),
+        emuToPixel(element.bounds.right, dpi), emuToPixel(element.bounds.bottom, dpi))
     val bitmap = imageBitmapCache.get(element.referenceKey, byteSource)  // ImageBitmapCache, §9.3 — 실패 시 null
     withElementTransform(canvas, element.transform, element.bounds, dpi) {
         if (bitmap != null) {
@@ -590,7 +592,9 @@ fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMedia
         left = 0, top = 0,
         right = pageSettings.pageSize.widthEmu,
         bottom = pageSettings.pageSize.heightEmu)
-    val mediaBounds = toMediaRect(pageBoundsPageLocal, mediaContext)
+    val mediaBounds = RectF(   // §8.4 스칼라 변환 4회 — 자기 산식 없음
+        emuToPixel(pageBoundsPageLocal.left, mediaContext.dpi), emuToPixel(pageBoundsPageLocal.top, mediaContext.dpi),
+        emuToPixel(pageBoundsPageLocal.right, mediaContext.dpi), emuToPixel(pageBoundsPageLocal.bottom, mediaContext.dpi))
 
     when (pageSettings.background) is
         Plain  -> canvas.drawRect(mediaBounds, paintPool.getFillPaint(background.color, mediaContext))

@@ -383,7 +383,7 @@ class HandwritingViewModel(
 
 ### 4.3 Live Stroke 생명주기 [목표 설계]
 
-**LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태. `points` 는 전부 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖(음수 포함) 좌표를 허용한다 — 첫 점은 페이지 사각형 안이고(시작 게이트), 표시는 owner page 사각형으로 잘린다(committed·프리뷰 동일). 호출자(입력 어댑터)는 첫 hit band 를 벗어난 프레임도 owner 기준으로 무clamp 사상해 그대로 넘기므로 획은 page 경계를 가로질러 이어지고, 재진입 점이 경계점에 곧장 붙는 납작한 구간은 생기지 않는다. 건너뛰는 프레임은 owner 사상 자체가 성립하지 않는 경우(문서 세로 누적 extent 밖)뿐이며 그때도 live 상태와 마지막 점은 보존되므로 이탈은 취소가 아니다.
+**LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태. `points` 는 전부 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖(음수 포함) 좌표를 허용한다 — 첫 점은 페이지 사각형 안이고(시작 게이트), 표시는 owner page 사각형으로 잘린다(committed·프리뷰 동일). 호출자(입력 어댑터)는 첫 hit band 를 벗어난 프레임도 owner 기준으로 무clamp 사상해 그대로 넘기므로 획은 page 경계를 가로질러 이어지고, 재진입 점이 경계점에 곧장 붙는 납작한 구간은 생기지 않는다. 건너뛰는 프레임은 owner 사상 자체가 성립하지 않는 경우(문서 세로 누적 extent 밖, 또는 owner page 가 문서에서 조회되지 않는 방어 경로)뿐이며 그때도 live 상태와 마지막 점은 보존되므로 이탈은 취소가 아니다.
 
 시작 정의역: 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 live stroke 는 시작되지 않는다.
 
