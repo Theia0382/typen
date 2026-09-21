@@ -52,7 +52,11 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * 3. **page-local EMU → content space pixel 변환** —
  *    [BrushPathBuilder.buildPath] 의 [StrokePathGenerator] 활용 path 가 page-local EMU →
  *    page-local pixel 변환을 담당 ([com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel]
- *    SSoT). 본 Layer 는 owner pageTop 만 [android.graphics.Canvas.translate] 로 적용.
+ *    SSoT). 본 Layer 는 owner pageTop 을 [android.graphics.Canvas.translate] 로 적용하고, owner
+ *    page 사각형([resolveOwnerPageClipPx] — committed clip 과 같은
+ *    [com.starpiece.docunote.presentation.layout.toMediaRectF] 산출점)으로
+ *    [android.graphics.Canvas.clipRect] 해 page 밖으로 나간 잉크를 표시에서만 잘라낸다(저장 좌표
+ *    무가공 — [LiveStrokeState.points] 는 page 밖 좌표를 허용한다).
  * 4. **PenType 분기 시각화** ([drawInkPreviewContent] 위임):
  *    - **PEN / HIGHLIGHTER** → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간) +
  *      [android.graphics.Paint.Style.STROKE] + [android.graphics.Paint.Cap.ROUND] +
@@ -84,9 +88,9 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *   endLiveStroke / cancelLiveStroke / eraseStrokeElementsAt / updateEraserCursor /
  *   clearEraserCursor dispatch.
  * - **InkPreviewLayer (본 Composable)**: [HandwritingViewModel.liveStroke] +
- *   [HandwritingViewModel.eraserCursor] 구독 + owner pageTop 해석 + [BrushPathBuilder] /
- *   [PositionCalculator] 활용 path / paint 산출 + drawIntoCanvas → nativeCanvas.drawPath /
- *   drawCircle.
+ *   [HandwritingViewModel.eraserCursor] 구독 + owner pageTop·owner page 사각형 clip 해석 +
+ *   [BrushPathBuilder] / [PositionCalculator] 활용 path / paint 산출 + drawIntoCanvas →
+ *   nativeCanvas.clipRect / drawPath / drawCircle.
  *
  * 두 Layer 는 EditorCanvas 의 Box 안 sibling 으로 placement 되며, [HandwritingViewModel] 의
  * [HandwritingViewModel.liveStroke] / [HandwritingViewModel.eraserCursor] StateFlow 가 두 Layer
@@ -100,6 +104,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * | page-local EMU ([com.starpiece.docunote.domain.handwriting.model.StrokePoint]) | [StrokePathGenerator.generateOutlinePath] / [StrokePathGenerator.generateCenterPath] 안 [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] | [com.starpiece.docunote.domain.layout.CoordinateSystem] SSoT |
  * | page-local pixel ([android.graphics.Path] 안) | nativeCanvas.translate(0f, ownerPageTopContentPx) | [InputCoordinateResolver.pageTopContentPx] SSoT |
  * | content space pixel ([android.graphics.Canvas.drawPath] 적용) | 결과 좌표 = ownerPageTopContentPx + page-local pixel | [InputCoordinateResolver.pageTopContentPx] SSoT |
+ * | owner page 사각형 clip(page-local EMU `[0,W]×[0,H]` → pixel) | [resolveOwnerPageClipPx] → [com.starpiece.docunote.presentation.layout.toMediaRectF], translate 뒤 [android.graphics.Canvas.clipRect] | committed clip([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])과 같은 `toMediaRectF` 산출점·같은 dpi |
  * | ERASER 커서 중심(page-local EMU, [com.starpiece.docunote.application.viewmodel.EraserCursorState.center]) | [PositionCalculator.documentToScreenPixel] + ownerPageTopContentPx 가산 | [PositionCalculator] SSoT |
  * | ERASER 커서 반경(EMU, [com.starpiece.docunote.application.viewmodel.EraserCursorState.radiusEmu]) | [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] with [PositionCalculator.getDPI] | [PositionCalculator] dpi 단일 권위 |
  *
@@ -110,7 +115,9 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * 1. 각 상태가 `null` 이면 그 항은 표시 0(진행 중 stroke/커서 없음).
  * 2. 각 상태의 owner pageTop 해석([InputCoordinateResolver.pageTopContentPx])이 `null`(owner
  *    page 가 document 에 없음 — 병적 일시 상태)이면 그 항만 그 프레임 skip — `0f` fallback 을
- *    두지 않는다. 프리뷰는 매 프레임 재평가되므로 skip 은 자기 회복적이다.
+ *    두지 않는다. stroke 항은 owner page 사각형 clip([resolveOwnerPageClipPx])도 같은 key 로
+ *    산출하며 같은 조건(owner page 미발견)에서 `null` 이라 함께 skip 된다 — 기본 사각형 fallback
+ *    없음. 프리뷰는 매 프레임 재평가되므로 skip 은 자기 회복적이다.
  *
  * 두 항이 모두 skip 조건이면(둘 다 `null` 이거나 owner pageTop 미해결) 본 Composable 은
  * `Canvas` 노드 자체를 구성하지 않고 return 한다.
@@ -118,8 +125,8 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
  *   의 명시 인자). 본 Layer 는 [HandwritingViewModel.liveStroke] / [HandwritingViewModel.eraserCursor]
  *   StateFlow 만 collect (mutation 0).
- * @param document owner pageTop 해석 대상 [Document] — [InputCoordinateResolver.pageTopContentPx]
- *   호출의 재료.
+ * @param document owner pageTop 해석·owner page 사각형 clip 조회 대상 [Document] —
+ *   [InputCoordinateResolver.pageTopContentPx] / [resolveOwnerPageClipPx] 호출의 재료.
  * @param inputCoordinateResolver owner pageTop 해석 SSoT.
  *   [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 선택 도형/이미지 owner
  *   항과 동일 산출원.
