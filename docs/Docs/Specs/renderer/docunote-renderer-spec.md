@@ -106,7 +106,7 @@ Renderer 의 좌표는 6 단계 공간 체인으로 정의됩니다. 인접 공�
 | Thumbnail 출력 단위 (px) | `px = emu / 914400 * dpi` | 매체 DPI 는 [Overview](/Docs/Overview) §5.2 SSoT 표 (PDF·썸네일 72f 고정, 화면 density×160) — 정의 위치 §8.2 |
 | 변환 상수 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_PT = 12,700`, `EMU_PER_CM = 360,000` |
 
-Renderer 자체는 매체별 DPI 만 보유합니다. EMU 변환 상수는 Domain Layer 의 `CoordinateSystem` 을 그대로 호출합니다 (DRY / SSoT). content px ↔ screen px 의 zoom/pan 변환은 Domain Layer 의 `TransformState` (Android 타입 의존 0) 가 유일 권위이며, Screen 매체에서만 적용됩니다 (PDF / Thumbnail 은 content px = 매체 px 로 zoom/pan 무관).
+Renderer 자체는 매체별 래스터 DPI 만 보유합니다. EMU 변환 상수는 Domain Layer 의 `CoordinateSystem` 을 그대로 호출합니다 (DRY / SSoT). content px ↔ screen px 의 zoom/pan 변환은 Domain Layer 의 `TransformState` (Android 타입 의존 0) 가 유일 권위이며, Screen 매체에서만 적용됩니다 (PDF / Thumbnail 은 content px = 매체 px 로 zoom/pan 무관).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`
 
@@ -574,7 +574,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 - **풀링 `borderPaint` per-call 재설정**: `borderPaint` 는 `STROKE` + antiAlias 고정 초기화 풀링 인스턴스이며, 가변 속성 (color / strokeWidth / cap / join / pathEffect) 은 `LinePaintConfigurator.configure` 가 매 호출 전부 재설정합니다 — element 간 속성 누수 없음.
 - **stroke 정렬**: `STROKE` `drawRect` 는 stroke 중심 정렬입니다 (Shape 외곽선 / 핸들 렌더와 동일 거동).
 - **placeholder 미적용**: 테두리 drawRect 가 bitmap non-null 분기 내부에만 존재하므로 placeholder (회색 박스 + X 오류 진단 시각) 에는 스타일이 결합하지 않습니다.
-- **매체 동등성**: Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유하며 DPI 만 매체별 주입됩니다 (§8.2 DPI SSoT) — 테두리도 본문 단일성으로 매체 시각 동등이 보장됩니다.
+- **매체 동등성**: Editor / PDF / Thumbnail / ephemeral 매체가 동일 본문을 공유하며 래스터 DPI 만 매체별 주입됩니다 (§8.2 래스터 DPI SSoT) — 테두리도 본문 단일성으로 매체 시각 동등이 보장됩니다.
 
 `imageBitmapCache.get(referenceKey, byteSource)` (`ImageBitmapCache.get` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`) 는 §9.3 의 정책을 따릅니다. `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) 영역.
 
@@ -1247,7 +1247,7 @@ interface RenderingPipeline {
         skipElementIds: Set<ElementId> = emptySet()
     )
 
-    /** Paint pool / Typeface cache / Bitmap cache 전체 무효화. DPI / 폰트 변경 시 호출. */
+    /** Paint pool / Typeface cache / Bitmap cache 전체 무효화. 래스터 DPI 또는 폰트 자산 변경 시 호출 (래스터 풀 한정 — §9 머리). */
     fun invalidateAllCaches()
 }
 ```
