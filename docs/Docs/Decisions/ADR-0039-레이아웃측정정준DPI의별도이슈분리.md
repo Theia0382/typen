@@ -2,11 +2,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Superseded by [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) |
 | 결정일 | 2026-08-28 |
 | 이슈 | DOCUNOTE-269 |
 | 관련 모듈 | Layout, Rendering, Export, Library |
-| 대체 | — |
+| 대체 | [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) 이 본 결정을 대체 (이연의 종료 — 재개봉 조건 발동) |
 
 ## Context
 
