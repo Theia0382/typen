@@ -47,6 +47,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleMetrics
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleCircleCenter
@@ -66,6 +67,7 @@ import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
+import com.starpiece.docunote.presentation.rendering.clampTo
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.atan2
 
@@ -324,7 +326,8 @@ fun EditorInputLayer(
                             transformStateProvider = transformStateProvider,
                             transformOriginScreenXProvider = transformOriginScreenXProvider,
                             transformOriginScreenYProvider = transformOriginScreenYProvider,
-                            dpi = dpi
+                            dpi = dpi,
+                            onTapOutsidePage = onTapOutsidePage
                         )
                         return@awaitEachGesture
                     }
@@ -353,7 +356,8 @@ fun EditorInputLayer(
                             transformStateProvider = transformStateProvider,
                             transformOriginScreenXProvider = transformOriginScreenXProvider,
                             transformOriginScreenYProvider = transformOriginScreenYProvider,
-                            dpi = dpi
+                            dpi = dpi,
+                            onTapOutsidePage = onTapOutsidePage
                         )
                         return@awaitEachGesture
                     }
@@ -1437,23 +1441,28 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *
  * # 본문 흡수 path — PEN / PRESSURE_PEN / HIGHLIGHTER
  *
- * 1. **first hit** — inputCoordinateResolver.contentPixelToPageLocalEMU 위임. hit miss 시 gesture 종료.
+ * 1. **first hit + 시작 게이트** — inputCoordinateResolver.contentPixelToPageLocalEMU 위임. hit
+ *    miss 시 gesture 종료. hit 이 성립해도 그 지점이 [isTapOutsidePageRect] 로 페이지 사각형
+ *    밖이면 [onTapOutsidePage] 를 호출하고 gesture 를 종료한다(D7 — 그리기·지우기 시작은 페이지
+ *    사각형 안 down 에서만 일어난다. 이 게이트는 ERASER 분기 진입 **앞** 이라 지우개도 함께
+ *    덮는다).
  * 2. **startLiveStroke** — firstHit.pageId(그린 band) 를 owner 로 각인 + first hit 의 page-local
  *    EMU + pressure 로 [HandwritingViewModel.startLiveStroke] dispatch (owner=band 각인).
  * 3. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료 (consume 0,
  *      outer Box 의 multi-touch only path 위임).
- *    - **drag** → continueLiveStroke (page-local EMU 변환 + pressure). hit == null(문서 세로
- *      extent 밖) 이거나 hit.pageId != firstHit.pageId(owner band 이탈 프레임) 인 프레임은 점을
- *      누적하지 않고 건너뛴다 — live stroke 는 유지되고 재진입 프레임의 점이 마지막 in-band 점에
- *      이어진다.
+ *    - **drag** → [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
+ *      로 매 프레임 owner-local 로 사상해 절단 없이 continueLiveStroke 한다 — page 밖(음수 포함)
+ *      좌표도 그대로 누적된다(D4). null(문서 세로 extent 밖)인 프레임만 점을 누적하지 않고
+ *      건너뛴다 — live stroke 는 유지되고 재진입 프레임의 점이 마지막 점에 이어진다. 표시(렌더
+ *      clip)는 committed·프리뷰 모두 owner page 사각형으로 잘린다([InkPreviewLayer] clip).
  *    - **up** → [HandwritingViewModel.endLiveStroke] dispatch (penConfig.penType / color /
  *      baseWidth 인자 — target page 는 startLiveStroke 각인값만을 소비) + change.consume().
  *
  * # ERASER 분기
  *
- * [PenConfig.penType] 가 [PenType.ERASER] 인 경우 firstHit 산출 직후 ERASER path 로 routing
- * 한다. ERASER path 의 본문은 PEN / PRESSURE_PEN / HIGHLIGHTER path 와 완전히 분리되며
+ * [PenConfig.penType] 가 [PenType.ERASER] 인 경우 firstHit + 시작 게이트 통과 직후 ERASER path
+ * 로 routing 한다. ERASER path 의 본문은 PEN / PRESSURE_PEN / HIGHLIGHTER path 와 완전히 분리되며
  * ([HandwritingViewModel.liveStroke] mutation 0 정합) 다음 동작을 수행한다:
  *
  * 1. **first frame eraseStrokeElementsAt + updateEraserCursor** — firstHit 의 page-local EMU
@@ -1521,6 +1530,9 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ * @param onTapOutsidePage first hit 이 페이지 사각형 밖(D7 게이트)일 때 호출되는 callback — 호출자가
+ *   IME 세션 비활성화를 수행한다(editor Spec §24.5 여백 tap ① 과 같은 처분, P14). ERASER 를 포함한
+ *   모든 penType 이 이 게이트를 공유한다.
  */
 private suspend fun AwaitPointerEventScope.runStrokePath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
@@ -1531,7 +1543,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     transformStateProvider: () -> TransformState,
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
-    dpi: Float
+    dpi: Float,
+    onTapOutsidePage: () -> Unit
 ) {
     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
     // outer Box 의 multi-touch only path 에 위임한다.
@@ -1563,6 +1576,21 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                     "(${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
             )
         }
+        return
+    }
+
+    // 시작 게이트(D7) — first hit 이 성립해도 그 지점이 페이지 사각형 밖(좌우 회색)이면 그리기·
+    //   지우기를 시작하지 않는다. ERASER 분기 진입 앞이므로 지우개도 함께 덮인다(P14 — 여백 tap
+    //   ① 과 같은 처분으로 정렬, onTapOutsidePage 로 IME 세션 종료 통지).
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit.pageId, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "runStrokePath: start gated (outside page rect) at content " +
+                    "(${firstDown.position.x}, ${firstDown.position.y}) penType=${penConfig.penType} — 여백 tap ① 처분"
+            )
+        }
+        onTapOutsidePage()
         return
     }
 
@@ -1660,35 +1688,36 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             change.consume()
             return
         } else {
-            // drag — continueLiveStroke (page-local EMU 변환). owner band(firstHit.pageId) 이탈
-            //   프레임은 hit == null 과 동형으로 skip(아래 조건 참조).
+            // drag — owner(firstHit.pageId) 기준 page-local EMU 로 매 프레임 무clamp 연장(D4) —
+            //   band 재해석 없음(ADR-0010). page 밖(음수 포함) 좌표도 절단 없이 그대로 누적되며,
+            //   표시만 owner page 사각형으로 잘린다(committed clip / 프리뷰 clip).
             //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
             //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
             //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
             //   anchor 변화 시점에도 closure stale capture 차단).
-            val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+            val ownerLocal = inputCoordinateResolver.contentPixelToOwnerPageLocalEMU(
                 document = documentProvider(),
                 contentX = change.position.x,
                 contentY = change.position.y,
+                ownerPageId = firstHit.pageId,
                 dpi = dpi,
                 transformStateProvider = transformStateProvider,
                 transformOriginScreenXProvider = transformOriginScreenXProvider,
                 transformOriginScreenYProvider = transformOriginScreenYProvider
             )
-            if (hit != null && hit.pageId == firstHit.pageId) {
+            if (ownerLocal != null) {
                 // PointEMU.x/y (Long EMU) → StrokePoint(x: Long, y: Long, ...) 직접 정합 — narrow conversion 0.
                 handwritingViewModel.continueLiveStroke(
                     StrokePoint(
-                        x = hit.point.x,
-                        y = hit.point.y,
+                        x = ownerLocal.x,
+                        y = ownerLocal.y,
                         pressure = change.pressure.coerceIn(0.0f, 1.0f)
                     )
                 )
             }
-            // hit == null (cumulative content 영역 밖) 이거나 hit.pageId != firstHit.pageId (owner
-            //   band 이탈 프레임 — 다른 page 의 page-local 좌표는 이 stroke 의 owner 계약을 깬다)
-            //   인 경우 누적 skip — stroke 의 마지막 hit 점을 그대로 보존 (밖으로 나갔다 다시
-            //   들어올 때 자연스러운 path 재개, 같은 live stroke 에 이어진다).
+            // null (문서 세로 누적 extent 밖 / owner page 미발견) 인 프레임만 누적 skip — stroke 의
+            //   마지막 점을 그대로 보존(밖으로 나갔다 다시 들어올 때 자연스러운 path 재개, 같은
+            //   live stroke 에 이어진다).
             change.consume()
         }
     }
@@ -1696,6 +1725,9 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
 
 /**
  * [PenType.ERASER] 입력의 per-frame line-eraser 본문.
+ *
+ * caller([runStrokePath])가 first hit 직후 페이지 사각형 밖 down 을 시작 게이트(D7)로 걸러낸
+ * 뒤에만 진입한다 — 본 함수 자체는 그 판정을 반복하지 않는다.
  *
  * # 책임
  *
@@ -2195,8 +2227,10 @@ internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boole
  *
  * # 본문
  *
- * 1. **first hit** — [InputCoordinateResolver.contentPixelToPageLocalEMU] 위임. hit miss 시 gesture 종료
- *    (cumulative content 영역 밖 — 도형 그리기 시작 0).
+ * 1. **first hit + 시작 게이트** — [InputCoordinateResolver.contentPixelToPageLocalEMU] 위임. hit
+ *    miss 시 gesture 종료(cumulative content 영역 밖 — 도형 그리기 시작 0). hit 이 성립해도 그
+ *    지점이 [isTapOutsidePageRect] 로 페이지 사각형 밖이면 [onTapOutsidePage] 를 호출하고
+ *    gesture 를 종료한다(D7 — 그리기 시작은 페이지 사각형 안 down 에서만 일어난다).
  * 2. **owner=band 각인** — firstHit.pageId(도형을 그린 band). geometry 를 표현한 band 가 곧
  *    owner 이며, [ShapeViewModel.startDrawing] 이 이 값을
  *    [com.starpiece.docunote.application.viewmodel.LiveShapeState.ownerPageId] 로 1회 각인한다
@@ -2209,11 +2243,11 @@ internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boole
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [ShapeViewModel.cancelDrawing] + gesture 종료 (consume 0, outer Box
  *      의 multi-touch only path 에 위임).
- *    - **drag** → [InputCoordinateResolver.contentPixelToPageLocalEMU] 변환 + [ShapeViewModel.updateDrawing]
- *      dispatch (page-local PointEMU). hit == null (cumulative content 영역 밖) 이거나
- *      hit.pageId != firstHit.pageId (owner band 이탈 프레임) 인 경우 frame skip — 사용자가
- *      viewport 밖·다른 page 로 끌고 나갔다 다시 들어올 때 자연스러운 path 재개 (도형 end 좌표는
- *      마지막 in-band hit 좌표 보존, live 상태 유지).
+ *    - **drag** → [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
+ *      로 owner-local 무clamp 사상 뒤 owner page 사각형(`ownerPageRectEmu`)으로 축별
+ *      `clampTo`(D5) — 이탈한 축만 경계에 고정되고 다른 축은 포인터를 그대로 따른다(in-band 는
+ *      항등). [ShapeViewModel.updateDrawing] dispatch. null(문서 세로 누적 extent 밖 / owner
+ *      page 미발견)인 프레임만 frame skip — 도형 end 좌표는 마지막 점 보존, live 상태 유지.
  *    - **up** → [ShapeViewModel.commitShape] dispatch (인자 없음 — target 은 각인된
  *      ownerPageId 만을 소비) + change.consume() + return. ShapeViewModel 본문이 최소 도형 크기
  *      검증 + AddOverlay dispatch 자체 수행.
@@ -2251,6 +2285,8 @@ internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boole
  *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
  *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ * @param onTapOutsidePage first hit 이 페이지 사각형 밖(D7 게이트)일 때 호출되는 callback — 호출자가
+ *   IME 세션 비활성화를 수행한다(editor Spec §24.5 여백 tap ① 과 같은 처분, P14).
  *
  * @see ShapeViewModel.startDrawing
  * @see ShapeViewModel.updateDrawing
@@ -2266,7 +2302,8 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     transformStateProvider: () -> TransformState,
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
-    dpi: Float
+    dpi: Float,
+    onTapOutsidePage: () -> Unit
 ) {
     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
     //   outer Box 의 multi-touch only path 에 위임 (runStrokePath
@@ -2299,6 +2336,21 @@ private suspend fun AwaitPointerEventScope.runShapePath(
                     "(${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
             )
         }
+        return
+    }
+
+    // 1.5. 시작 게이트(D7) — first hit 이 성립해도 그 지점이 페이지 사각형 밖(좌우 회색)이면
+    //    도형 그리기를 시작하지 않는다(P14 — 여백 tap ① 과 같은 처분으로 정렬, onTapOutsidePage
+    //    로 IME 세션 종료 통지).
+    if (isTapOutsidePageRect(documentProvider, inputCoordinateResolver, firstHit.pageId, firstDown.position.x, firstDown.position.y, dpi, transformStateProvider, transformOriginScreenXProvider, transformOriginScreenYProvider)) {
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "runShapePath: start gated (outside page rect) at content " +
+                    "(${firstDown.position.x}, ${firstDown.position.y}) — 여백 tap ① 처분"
+            )
+        }
+        onTapOutsidePage()
         return
     }
 
@@ -2351,32 +2403,44 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             change.consume()
             return
         } else {
-            // drag — updateDrawing (page-local PointEMU 변환 → ShapeViewModel.liveShapeState 갱신
-            //   → ShapeLayer 의 collectAsState 자연 시각화 — SSoT 정합). owner band(firstHit.pageId)
-            //   이탈 프레임은 hit == null 과 동형으로 skip(아래 조건 참조).
+            // drag — owner(firstHit.pageId) 기준 page-local EMU 로 무clamp 사상한 뒤 owner page
+            //   사각형으로 축별 clampTo(D5) — 이탈한 축만 경계에 고정되고 다른 축은 포인터를
+            //   그대로 따른다(in-band 는 항등). ShapeViewModel.liveShapeState 갱신 → ShapeLayer 의
+            //   collectAsState 자연 시각화(SSoT 정합).
             //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
             //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
             //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
             //   anchor 변화 시점에도 closure stale capture 차단).
-            val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+            val ownerLocal = inputCoordinateResolver.contentPixelToOwnerPageLocalEMU(
                 document = documentProvider(),
                 contentX = change.position.x,
                 contentY = change.position.y,
+                ownerPageId = firstHit.pageId,
                 dpi = dpi,
                 transformStateProvider = transformStateProvider,
                 transformOriginScreenXProvider = transformOriginScreenXProvider,
                 transformOriginScreenYProvider = transformOriginScreenYProvider
             )
-            if (hit != null && hit.pageId == firstHit.pageId) {
-                shapeViewModel.updateDrawing(hit.point)
+            val ownerRect = ownerPageRectEmu(documentProvider, firstHit.pageId)
+            if (ownerLocal != null && ownerRect != null) {
+                shapeViewModel.updateDrawing(ownerLocal.clampTo(ownerRect))
             }
-            // hit == null (cumulative content 영역 밖) 이거나 hit.pageId != firstHit.pageId (owner
-            //   band 이탈 프레임) 인 경우 frame skip — 도형 end 좌표는 마지막 in-band hit 좌표에
-            //   그대로 머문다 (밖으로 끌고 나갔다 다시 들어올 때 자연스러운 path 재개).
+            // null (문서 세로 누적 extent 밖 / owner page 미발견) 인 프레임만 frame skip — 도형
+            //   end 좌표는 마지막 점에 그대로 머문다(밖으로 끌고 나갔다 다시 들어올 때 자연스러운
+            //   path 재개).
             change.consume()
         }
     }
 }
+
+/**
+ * owner page 사각형(page-local EMU `[0,W]×[0,H]`) — [documentProvider] 를 leaf 에서
+ * 역참조한다(§2.2.1 leaf 역참조 규율 — 초기식이 `ownerPageRectEmu(` 로 시작해 지역 고정
+ * 정규식 검출을 피한다). [pageId] 가 [Document.pages] 에 없으면 null(production 도달 불가 —
+ * [pageId] 는 같은 문서에서 나온 [PageLocalHit] 의 소속 page 다).
+ */
+private fun ownerPageRectEmu(documentProvider: () -> Document, pageId: PageId): RectEMU? =
+    documentProvider().findPage(pageId)?.pageSettings?.pageSize?.toRectEMU()
 
 /**
  * 엔진이 산출한 [GestureAction] 리스트를 실행처로 라우팅하고 consume 을 적용한다.

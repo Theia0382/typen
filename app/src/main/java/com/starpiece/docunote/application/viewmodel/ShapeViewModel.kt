@@ -42,9 +42,10 @@ enum class ShapeDrawingMode {
  *
  * @property shapeType 그리기 중인 도형 타입
  * @property start 시작점 (EMU, 그리기 시작한 owner page 의 page-local 절대 좌표)
- * @property end 현재 끝점 (EMU, 최신 in-band Touch Move 위치 — 동일 owner page-local 좌표계.
- *   호출자([com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer])가 owner band 를
- *   이탈한 프레임을 넘기지 않으므로 마지막 in-band 점에 머문다)
+ * @property end 현재 끝점 (EMU, owner page-local 좌표계). 호출자
+ *   ([com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer])가 owner-local
+ *   무clamp 사상 뒤 owner page 사각형으로 축별 clamp 한 값을 넘긴다 — 이탈한 축만 경계에 고정되고
+ *   다른 축은 포인터를 그대로 따른다(in-band 는 항등).
  * @property style 적용할 도형 스타일
  * @property ownerPageId 도형을 그리기 시작한 owner page(그린 밴드) — [ShapeViewModel.startDrawing]
  *   시점의 first-hit band 로 1회 각인되며, 진행 중 프리뷰([ShapeLayer])의 owner pageTop 해석과 종료

@@ -321,7 +321,9 @@ class DrawPathBandExitGuardTest : BaseTest() {
             up()
         }
 
-        assertThat(continuedPoints).containsExactly(PointEMU(outsideXEmu, inBandEmu))
+        assertThat(continuedPoints).hasSize(1)
+        assertThat(continuedPoints.first().x).isEqualTo(outsideXEmu)
+        assertThat(continuedPoints.first().y).isEqualTo(inBandEmu)
         assertThat(outsideXEmu).isGreaterThan(widthA5Emu)
     }
 
