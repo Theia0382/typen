@@ -555,8 +555,8 @@ data class LiveShapeState(
 
 **흐름**:
 
-1. **`startDrawing(ownerPageId, startEMU)`**: mode = DRAWING, `LiveShapeState` 생성 (start == end == startEMU, `ownerPageId` 1회 각인)
-2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (Compose recomposition 트리거, `ownerPageId` 는 보존). `end` 는 `ownerPageId` 기준 page-local — 호출자는 첫 hit band 를 벗어난 프레임을 건너뛴다(그 동안 `end` 는 마지막 in-band 점에 머물고, 재진입 프레임부터 같은 live 상태에 이어진다)
+1. **`startDrawing(ownerPageId, startEMU)`**: mode = DRAWING, `LiveShapeState` 생성 (start == end == startEMU, `ownerPageId` 1회 각인). 시작은 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 `startDrawing` 이 호출되지 않는다
+2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (Compose recomposition 트리거, `ownerPageId` 는 보존). `end` 는 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형으로 축별 clamp 된다(이탈 축만 경계 고정, 다른 축은 포인터 추종 — in-band 는 항등) — 호출자(입력 어댑터)가 owner 기준으로 무clamp 사상한 점을 owner 사각형에 clamp 해 넘기며, 건너뛰는 프레임은 owner 사상 자체가 성립하지 않는 경우(문서 세로 누적 extent 밖)뿐이다(그 동안 `end` 는 마지막 점에 머물고 같은 live 상태에 이어진다)
 3. **`commitShape()`**:
    - 최소 크기 검증 (`start.distanceTo(end) < MIN_SHAPE_SIZE_EMU` → 91440 EMU, 약 1mm)
    - `shapeEngine.buildShape()` 호출
@@ -859,9 +859,10 @@ class EditorDependencies(
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | `ShapeElement` 가 `PageElement` 를 구현해 element 귀속 계약을 경유해 따르는 근거 — 본 문서는 이 계약을 직접 규정하지 않고 상속만 한다 |
 | [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | `ShapeViewModel`/controller 가 `EditorCommand` dispatch 를 소비하는 근거 — 본 문서는 `ShapeViewModel` 의 dispatch 소비 경유로만 관계한다 (§4.4·§4.5) |
 | [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 선택 하이라이트 렌더의 전용 레이어 귀속과 화면 엔진 세대 결속 | 간접 — 텍스트 선택 하이라이트 레이어에 배정된 Z 슬롯(`SelectionLayer` Z=2.8)이 §5.3 ShapeLayer 의 Z-Order 행에 반영되는 근거. `ShapeLayer` 자체의 Z 값(2.5f)·렌더 대상·좌표 계약은 이 결정으로 바뀌지 않는다 |
-| [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기·지우기 drag 경로의 owner band 구속 — 첫 hit band 를 벗어난 프레임은 좌표 소비·지우기·커서 갱신을 모두 건너뛴다 | §4.4 의 `LiveShapeState.end` 가 `ownerPageId` 기준 page-local 이라는 전제(이탈 프레임을 호출자가 건너뜀)의 결정 근거 — 처분은 입력 어댑터가 지고 `updateDrawing` 시그니처는 band 를 모른다 |
+| [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기·지우기 drag 경로의 owner band 구속 — 첫 hit band 를 벗어난 프레임은 좌표 소비·지우기·커서 갱신을 모두 건너뛴다 | 도형 그리기 항(§4.4 의 `LiveShapeState.end` 이탈 프레임 skip)은 ADR-0127 이 대체해 본 문서와의 직접 관계는 남지 않는다 — 유효하게 남은 항은 지우개뿐이며 그 소유는 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 이다. 처분은 입력 어댑터가 지고 `updateDrawing` 시그니처는 band 를 모른다는 구조는 그대로다 |
+| [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) | 그리기 drag 의 owner 기준 연속 사상 — 손글씨는 page 밖으로 연장하고 표시만 자르며, 도형은 owner 사각형으로 축별 clamp 하고, 시작은 페이지 사각형 안에서만 | §4.4 의 `LiveShapeState.end` 가 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형으로 축별 clamp 된다는 전제와 시작 정의역(페이지 사각형 안 down 만 — 여백 tap ① 처분)의 결정 근거 |
 
-그리기 drag 의 band 구속은 ADR-0121 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
+그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 
 ---
 

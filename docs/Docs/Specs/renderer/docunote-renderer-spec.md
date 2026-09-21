@@ -248,7 +248,7 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
     backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
     // 텍스트·element 두 블록이 같은 rect 를 소비한다 — 여백은 renderTextFlow 의 배치 입력이지 clip 이 아니다
-    val pageBoundsClip = toMediaRect(page.pageSettings.pageSize.toRectEMU(), mediaContext)
+    val pageBoundsClip = page.pageSettings.pageSize.toRectEMU().toMediaRectF(mediaContext.dpi)  // §8.3 — 프리뷰 clip 과 공유하는 단일 산출점
 
     // 표시 슬라이스 질의 — PermanentPage 는 fit 경계까지, EphemeralPage 는 자기 flowRange
     // 구간까지의 분기 산출을 LayoutEngine.computePageTextSlice (§2.2) 가 전담한다. null 은
@@ -920,8 +920,12 @@ fun emuToMedia(emu: Long, mediaContext: RenderMediaContext): Float =
             emu.toFloat() / CoordinateSystem.EMU_PER_PT
     }
 
-/** Page-local RectEMU 를 매체 단위 RectF 로 변환. */
-fun toMediaRect(rect: RectEMU, mediaContext: RenderMediaContext): RectF
+/**
+ * Page-local RectEMU 를 매체 단위 RectF 로 변환 — 4 변을 스칼라 변환에 위임하는 조립뿐 자기 산식 없음.
+ * presentation/layout 소재. committed page bounds clip(§3.3)과 진행 중 손글씨 프리뷰 clip 이
+ * 같은 dpi 로 이 함수 하나를 공유한다(프리뷰 clip 규칙은 Handwriting Spec §5.5 소유).
+ */
+fun RectEMU.toMediaRectF(dpi: Float): RectF
 ```
 
 `CoordinateSystem.EMU_PER_INCH` / `CoordinateSystem.EMU_PER_PT` 는 Domain Layer 의 단일 정의를 사용합니다 (DRY / SSoT).
@@ -1612,6 +1616,8 @@ interface InputCoordinateResolver {
 `screenToContent` 는 center-pivot pivot `(Px, Py)` 를 forward 와 공유하므로 (§8.6 INV-D), 정변환과 동일 `TransformState` 인스턴스의 정/역이며 round-trip 가역성 (INV-E) 이 성립합니다. 위 시그니처의 단일 함수 합성은 transformStateProvider 에서 읽은 `scale` / `offset` 과 center-pivot screen point `(Px, Py)` 를 정·역이 동일하게 소비합니다.
 
 선언 전량은 여섯 이름 일곱 선언이다 — 역변환 `contentPixelToPageLocalEMU` / `contentPixelToContentGlobalEMU` / `contentPixelToOwnerPageLocalEMU`, 정변환 `pageLocalToContentGlobalEMU` / `pageLocalEmuToScreenPx`(`elementId` 키 · `pageId` 키 두 overload), 그리고 page 세로 원점 `pageTopContentPx`. 위 코드 블록은 그중 대표 역변환 하나만 발췌한 것이다.
+
+page-local 사상 5단계의 사각형 clamp 산출점은 인터페이스 선언이 아닌 동반 helper(`app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:clampTo` — `PointEMU.clampTo(RectEMU)`, 축별 닫힌 구간 clamp) 하나이며, 그리기 어댑터의 owner 사각형 clamp 가 같은 helper 를 소비한다 — 어댑터의 산식 복제 금지.
 
 **center-pivot screen point provider**: `transformOriginScreenXProvider` / `transformOriginScreenYProvider` 는 `ViewportPivot.center(viewportSize) = (w/2, h/2)` (presentation SSoT) 를 `screenToContent` 의 pivot `(Px, Py)` 로 전달합니다. default `{ 0f }` 는 origin=0 (pivot-naive) 역변환과 동치입니다 (테스트 / IDENTITY 경로). center-pivot 모델 (INV-D) 에서 provider 는 forward graphicsLayer 가 인코딩하는 center-pivot `(Px, Py)` 와 동일 값을 공급하므로 **활성 유지가 필수**입니다 — 폐기하면 forward (center-pivot) 와 inverse (origin=0) 의 pivot 불일치로 round-trip 이 깨지고 collapse 회귀가 발생하므로, provider 시그니처는 동결합니다.
 

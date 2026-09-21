@@ -383,7 +383,9 @@ class HandwritingViewModel(
 
 ### 4.3 Live Stroke 생명주기 [목표 설계]
 
-**LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태. `points` 는 전부 `ownerPageId` 기준 page-local EMU 이며, 호출자는 첫 hit band 를 벗어난 프레임의 점을 넘기지 않는다(그 프레임은 건너뛰고 재진입 점부터 이어진다) — live 상태는 유지되고 마지막 in-band 점이 보존되므로 이탈은 취소가 아니며, 경계점–재진입점 구간은 다른 세그먼트와 같은 보간 규칙을 따른다.
+**LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태. `points` 는 전부 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖(음수 포함) 좌표를 허용한다 — 첫 점은 페이지 사각형 안이고(시작 게이트), 표시는 owner page 사각형으로 잘린다(committed·프리뷰 동일). 호출자(입력 어댑터)는 첫 hit band 를 벗어난 프레임도 owner 기준으로 무clamp 사상해 그대로 넘기므로 획은 page 경계를 가로질러 이어지고, 재진입 점이 경계점에 곧장 붙는 납작한 구간은 생기지 않는다. 건너뛰는 프레임은 owner 사상 자체가 성립하지 않는 경우(문서 세로 누적 extent 밖)뿐이며 그때도 live 상태와 마지막 점은 보존되므로 이탈은 취소가 아니다.
+
+시작 정의역: 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 live stroke 는 시작되지 않는다.
 
 ```kotlin
 data class LiveStrokeState(
@@ -432,7 +434,7 @@ clearEraserCursor()                                → _eraserCursor = null
 ```
 
 - `radiusEmu` 는 `eraseStrokeElementsAt` 에 넘어가는 값을 **그대로** 운반한다 — 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치한다 (SSoT — 산식 이중화 0).
-- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다. drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 pageTop 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 시각 커서와 실제 지우기가 같은 프레임 집합에서만 일어나고, 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
+- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다(시작은 손글씨와 같은 게이트 — 페이지 사각형 안 down 만). drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 pageTop 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 시각 커서와 실제 지우기가 같은 프레임 집합에서만 일어나고, 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
 - clear 는 drag 종료(up) / 2-finger 진입 / band 이탈 프레임에서 일어나며, gesture coroutine 이 중도 취소되는 경로에서도 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단).
 
 ### 4.4 allStrokeElements 집계 [목표 설계]
@@ -660,7 +662,7 @@ fun InkPreviewLayer(
 1. `liveStroke` / `eraserCursor` StateFlow 독립 구독 (`collectAsStateWithLifecycle`) — 두 상태는 수명이 독립이다(ERASER 는 `liveStroke` 를 갱신하지 않는다).
 2. 각 상태의 `ownerPageId` 를 `inputCoordinateResolver.pageTopContentPx` 로 해석해 미해결 시 그 프레임을 skip 한다 — 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18.1(본 레이어는 그 소비자다).
 3. PenType 분기 시각화:
-   - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `BrushPathBuilder.buildLiveStrokeElement` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `nativeCanvas.drawPath`
+   - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `BrushPathBuilder.buildLiveStrokeElement` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `save` → `translate(0, ownerPageTopContentPx)` → `clipRect(owner page 사각형)` → `nativeCanvas.drawPath` → `restore`. clip rect 는 owner page 의 `PageSize.toRectEMU()` 를 `RectEMU.toMediaRectF(dpi)` 로 환산한 값이며 stroke 당 1회 산출한다 — owner page 를 문서에서 찾지 못하면 그 프레임을 skip 한다(기본 사각형 fallback 없음). `points` 가 페이지 사각형 밖으로 나가도(§4.3) 프리뷰는 committed stroke 와 같은 사각형으로 잘린다.
    - **ERASER 커서**: `positionCalculator.documentToScreenPixel` + owner pageTop 가산으로 중심을, `CoordinateSystem.emuToPixel(radiusEmu, positionCalculator.getDPI())` 로 실제 히트 반경을 그대로 환산해 `drawCircle` (EraserCursorDefaults SSoT — 시각 원과 실제 지워지는 범위가 동일 값 소비로 일치)
 
 **좌표 변환 경로**:
@@ -669,6 +671,7 @@ fun InkPreviewLayer(
 |------|-----------|------|
 | Page-local EMU → Page-local pixel | StrokePathGenerator 안 `CoordinateSystem.emuToPixel` | CoordinateSystem |
 | Page-local pixel → Content space pixel | `nativeCanvas.translate(0f, ownerPageTopContentPx)` | `InputCoordinateResolver.pageTopContentPx` |
+| owner page 사각형 clip rect (page-local EMU → pixel) | `PageSize.toRectEMU()` → `RectEMU.toMediaRectF(dpi)` (translate 뒤 `clipRect`) | committed clip 과 공유 — `DefaultPageRenderer` 의 page bounds clip 과 같은 산출점·같은 `dpi` |
 | ERASER 커서 중심(EMU) → Content space pixel | `positionCalculator.documentToScreenPixel` + owner `pageTopContentPx` 가산 | PositionCalculator + `InputCoordinateResolver.pageTopContentPx` |
 | ERASER 커서 반경(EMU) → pixel | `CoordinateSystem.emuToPixel(radiusEmu, positionCalculator.getDPI())` | CoordinateSystem, dpi 는 PositionCalculator 단일 권위 |
 
@@ -679,6 +682,9 @@ fun InkPreviewLayer(
 | Path | `remember { Path() }` + in-place reset |
 | Paint | `remember { Paint() }` + in-place reset |
 | StrokePathGenerator | `remember(dpi) { StrokePathGenerator(dpi) }` |
+| clip rect | `remember(ownerId, document, dpi)` — stroke 당 1회 산출, point 갱신마다 재산출하지 않음 |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:drawInkPreviewContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:resolveOwnerPageClipPx` · `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidGeometryConversions.kt:toMediaRectF`(clip rect 단일 산출점 — committed clip `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:render` 과 공유)
 
 ### 5.6 EraserCursorDefaults [목표 설계]
 
@@ -704,6 +710,7 @@ ERASER cursor **스타일** 정책 SSoT.
 | strokeWidth | calculateWidth(pressure=0f) → pointToPixel | 동일 | 동등 |
 | color | element.color | element.color | 동등 |
 | alpha | profile.alpha | profile.alpha | 동등 |
+| 표시 범위 | owner page 사각형 clip(`toMediaRectF`) | 동일 | 동등 |
 
 ---
 
@@ -856,7 +863,8 @@ graph TD
 |---|---|---|
 | [ADR-0005](/Docs/Decisions/ADR-0005-자체벡터브러시엔진채택) | 자체 벡터 브러시 엔진 채택 (Android Ink API 폐기) | §3 이 규정하는 `DeterministicBrush` 결정론적 알고리즘과 §5.3 Catmull-Rom outline path 채택의 결정 근거 |
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §2.1·§2.2 가 규정하는 `StrokeElement.bounds` / `StrokePoint.x,y` 의 owner page-local 절대 EMU 좌표계 채택 근거 |
-| [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기·지우기 drag 경로의 owner band 구속 — 첫 hit band 를 벗어난 프레임은 좌표 소비·지우기·커서 갱신을 모두 건너뛴다 | §4.3 의 `LiveStrokeState.points` 가 전부 `ownerPageId` 기준이라는 전제(이탈 프레임의 점을 호출자가 넘기지 않음)와 `EraserCursorState` 의 이탈 프레임 처분(지우기·커서 갱신 skip + 숨김, 지우기 대상 page 의 첫 hit band 고정)의 결정 근거 — 처분은 입력 어댑터가 지고 `continueLiveStroke` · `eraseStrokeElementsAt` 시그니처는 band 를 모른다 |
+| [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기·지우기 drag 경로의 owner band 구속 — 첫 hit band 를 벗어난 프레임은 좌표 소비·지우기·커서 갱신을 모두 건너뛴다 | 지우개 항만 유효 — §4.3 의 `EraserCursorState` 이탈 프레임 처분(지우기·커서 갱신 skip + 숨김, 지우기 대상 page 의 첫 hit band 고정)의 결정 근거. 그리기(`LiveStrokeState.points`) 항은 ADR-0127 이 대체한다 — 처분은 입력 어댑터가 지고 `continueLiveStroke` · `eraseStrokeElementsAt` 시그니처는 band 를 모른다 |
+| [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) | 그리기 drag 의 owner 기준 연속 사상 — 손글씨는 page 밖으로 연장하고 표시만 자르며, 도형은 owner 사각형으로 축별 clamp 하고, 시작은 페이지 사각형 안에서만 | §4.3 의 `LiveStrokeState.points` 가 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖 좌표를 허용한다는 전제, 시작 정의역(페이지 사각형 안 down 만 — 여백 tap ① 처분), §5.5 프리뷰 clip 의 rect 산출점을 committed clip 과 공유한다는 규칙(`toMediaRectF`)의 결정 근거 |
 
 ---
 
