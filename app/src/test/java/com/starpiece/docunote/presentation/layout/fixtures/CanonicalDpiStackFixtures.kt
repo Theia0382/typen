@@ -27,15 +27,15 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *
  * # 왜 이 파일 하나에 모으는가
  *
- * 측정/래스터 풀을 분리하는 구현(S2)이 바꾸는 생성 경로는 딱 세 곳 — [screenLikeChain] ·
- * [measurementStack] · [rasterPool] 의 함수 **본문**뿐이다. 가드 파일들은 이 세 함수와
- * [LayoutChainDigest.of] · [canonicalDpiDocument] 만 참조하고 `PaintPool` / `AndroidTextMeasurement`
- * 생성자를 직접 부르지 않는다 — 그래서 S2 는 이 파일 한 곳만 고치면 전 가드가 동시에
- * GREEN 으로 넘어간다.
+ * 측정/래스터 풀을 만드는 경로는 이 파일의 [screenLikeChain] · [measurementStack] ·
+ * [rasterPool] 세 함수뿐이다. 가드 파일들은 이 세 함수와 [LayoutChainDigest.of] ·
+ * [canonicalDpiDocument] 만 참조하고 `PaintPool` / `AndroidTextMeasurement` 생성자를 직접
+ * 부르지 않는다 — 그래서 측정/래스터 조립 방식이 바뀌어도 이 파일 한 곳만 고치면 전 가드가
+ * 함께 넘어간다.
  *
- * guard commit(S1) 시점의 세 함수 본문은 **현행 생성자**(`PaintPool(dpi, fontResolver)` ·
- * `AndroidTextMeasurement(paintPool, dpi)`)를 그대로 쓴다 — 측정/래스터 역할이 아직 갈라지지
- * 않은 현재 코드를 그대로 반영한다.
+ * [screenLikeChain] · [measurementStack] 은 측정을 [PaintPool.measurement] (정준 DPI) 로
+ * 고정한다 — 두 함수의 `rasterDpi` 매개변수는 line 경계에 더 이상 관여하지 않으며, 호출부의
+ * named-argument 형태를 보존하기 위해서만 남아 있다.
  */
 internal object CanonicalDpiStackFixtures {
 
@@ -44,13 +44,20 @@ internal object CanonicalDpiStackFixtures {
      * (현행 아키텍처의 실제 모습). [document] 를 이 chain 자신의 엔진으로 재-layout 한 뒤
      * [LayoutChainDigest] 로 환산한다.
      *
+     * 측정은 [PaintPool.measurement] (정준 DPI) 로 고정된다 — [rasterDpi] 는 이제 측정에
+     * 영향을 주지 않는다(그것이 이 chain 이 화면(160)↔PDF/썸네일(72) 사이에서도 같은 line
+     * 경계를 내는 이유). 화면 scope 조립을 완전히 미러링하려면 래스터 풀도 만들어야 하지만,
+     * [LayoutChainDigest] 는 측정 유래 값(line·segment EMU)만 담으므로 래스터 풀은 이 함수
+     * 결과에 관여하지 않는다 — [rasterDpi] 는 호출부의 named-argument 호환을 위해 남는다.
+     *
      * @param document 재-layout 대상 원본 문서
-     * @param rasterDpi 이 chain 의 유일한 DPI (화면 대조에는 160f, PDF/썸네일 대조에는 72f)
+     * @param rasterDpi 대조하려는 매체의 래스터 DPI (화면 대조에는 160f, PDF/썸네일 대조에는
+     *   72f) — line 경계에는 영향을 주지 않는다
      */
     fun screenLikeChain(document: Document, rasterDpi: Float): LayoutChainDigest {
         val fontResolver = FontResolver(ApplicationProvider.getApplicationContext<Context>().assets)
-        val paintPool = PaintPool(rasterDpi, fontResolver)
-        val textMeasurement = AndroidTextMeasurement(paintPool, rasterDpi)
+        val measurementPaintPool = PaintPool.measurement(fontResolver)
+        val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement)
         val layoutEngine: LayoutEngine = LayoutEngineImpl(
             textMeasurement = textMeasurement,
@@ -63,14 +70,17 @@ internal object CanonicalDpiStackFixtures {
     /**
      * 측정 전용 [LayoutEngine] — [rasterPool] 과 독립된 조립이다. G3 의 line layout 산출원.
      *
+     * 측정은 [PaintPool.measurement] (정준 DPI) 로 고정된다 — [rasterDpi] 는 더 이상 측정에
+     * 쓰이지 않는다(호출부는 항상 정준값을 넘긴다 — named-argument 호환을 위해 시그니처는
+     * 유지한다).
+     *
      * @param fontResolver 폰트 해석기 (호출부가 재사용하도록 인자로 받는다 — 이 함수는 스스로
      *   생성하지 않는다)
-     * @param rasterDpi 이 측정 스택의 DPI. 현행 아키텍처는 측정·래스터가 한 풀을 공유하므로
-     *   측정 전용 DPI 라는 개념이 아직 없다 — 호출부가 대조하려는 매체의 DPI 를 그대로 넘긴다
+     * @param rasterDpi 미사용 (시그니처 보존용) — 측정은 항상 정준 DPI
      */
     fun measurementStack(fontResolver: FontResolver, rasterDpi: Float): LayoutEngine {
-        val paintPool = PaintPool(rasterDpi, fontResolver)
-        val textMeasurement = AndroidTextMeasurement(paintPool, rasterDpi)
+        val measurementPaintPool = PaintPool.measurement(fontResolver)
+        val textMeasurement = AndroidTextMeasurement(measurementPaintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement)
         return LayoutEngineImpl(textMeasurement = textMeasurement, lineBreaker = lineBreaker)
     }
@@ -82,7 +92,7 @@ internal object CanonicalDpiStackFixtures {
      * @param dpi 래스터 매체 DPI
      * @param fontResolver 폰트 해석기
      */
-    fun rasterPool(dpi: Float, fontResolver: FontResolver): PaintPool = PaintPool(dpi, fontResolver)
+    fun rasterPool(dpi: Float, fontResolver: FontResolver): PaintPool = PaintPool.raster(dpi, fontResolver)
 
     /**
      * G1·G2·G3 공용 픽스처 문서 — 단독 글리프 문단 3종('1'·'J'·'가')과 한글 혼합 문단을

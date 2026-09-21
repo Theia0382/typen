@@ -10,6 +10,7 @@ import com.starpiece.docunote.presentation.layout.CachedFontMetrics
 import com.starpiece.docunote.presentation.layout.FontMetricKey
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.layout.PaintPoolRole
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
@@ -44,7 +45,7 @@ class PaintPoolFontMetricCacheTest : BaseTest() {
         }
         val screenDensity = 1.0f
         val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
-        paintPool = PaintPool(dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10, maxFontMetricCache = 50)
+        paintPool = PaintPool(PaintPoolRole.RASTER, dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10, maxFontMetricCache = 50)
     }
 
     // ===== Section 1: FontMetricKey Tests =====

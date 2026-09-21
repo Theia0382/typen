@@ -32,8 +32,9 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * 사용 예:
  * ```kotlin
  * val fontResolver = FontResolver(context.assets)
- * val paintPool = PaintPool(dpi, fontResolver)
- * val paint = paintPool.acquirePaint(textFormat)
+ * val measurementPool = PaintPool.measurement(fontResolver)
+ * val rasterPool = PaintPool.raster(dpi, fontResolver)
+ * val paint = rasterPool.acquirePaint(textFormat)
  * canvas.drawText(text, x, y, paint)
  * // release() 불필요 (자동 재사용)
  * ```
@@ -41,7 +42,16 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * 모든 Typeface 로딩을 [FontResolver] 통해 일원화 (앱 내장 폰트 + fallback chain).
  * Italic 은 Typeface 자체에 미반영 — Paint.textSkewX 로 처리 (fake italic).
  *
- * @property dpi 매체 DPI (화면 densityDpi / PDF·썸네일 targetDPI = 72f)
+ * # 역할 — 측정 풀과 래스터 풀
+ *
+ * [role] 이 이 풀의 DPI 제약과 텍스트 플래그를 정한다 (Renderer Spec §9.1).
+ * [PaintPoolRole.MEASUREMENT] 풀은 [companion] 의 [measurement] 로만 만들며 [init] 이
+ * `dpi == `[CanonicalLayoutDpi.DPI] 를 강제한다 — 줄바꿈·fit·caret 측정은 매체 DPI 와
+ * 무관한 정준 격자에서만 이뤄진다. [PaintPoolRole.RASTER] 풀은 [raster] 로 만들며 매체 DPI
+ * (화면 densityDpi / PDF·썸네일 targetDPI)를 그대로 받는다.
+ *
+ * @property role 이 풀의 역할 — [PaintPoolRole.MEASUREMENT] 는 DPI 가 정준값으로 고정된다
+ * @property dpi 이 풀의 DPI (측정 풀은 항상 [CanonicalLayoutDpi.DPI], 래스터 풀은 매체 DPI)
  * @property fontResolver 폰트 해석기 (앱 내장 폰트 + fallback chain)
  * @property maxPoolSize Paint 풀 크기 (기본 10)
  * @property maxTypefaceCache Typeface 캐시 크기 (기본 20)
@@ -52,13 +62,36 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
  */
 class PaintPool(
-    private val dpi: Float,
+    val role: PaintPoolRole,
+    val dpi: Float,
     private val fontResolver: FontResolver,
     private val maxPoolSize: Int = DEFAULT_POOL_SIZE,
     private val maxTypefaceCache: Int = DEFAULT_TYPEFACE_CACHE_SIZE,
     private val maxFontMetricCache: Int = DEFAULT_FONTMETRIC_CACHE_SIZE
 ) {
+    init {
+        if (role == PaintPoolRole.MEASUREMENT) {
+            require(dpi == CanonicalLayoutDpi.DPI) {
+                "measurement pool must use canonical dpi ${CanonicalLayoutDpi.DPI}, got $dpi"
+            }
+        }
+    }
+
     companion object {
+        /**
+         * 줄바꿈·fit·caret 측정 전용 풀을 만든다. DPI 는 항상 [CanonicalLayoutDpi.DPI] —
+         * 매체와 무관한 정준 격자에서 측정한다 (레이아웃 결정론의 유일한 입력).
+         */
+        fun measurement(fontResolver: FontResolver): PaintPool =
+            PaintPool(PaintPoolRole.MEASUREMENT, CanonicalLayoutDpi.DPI, fontResolver)
+
+        /**
+         * 매체 래스터 전용 풀을 만든다. [dpi] 는 화면 densityDpi 또는 PDF·썸네일 targetDPI —
+         * 매체마다 다른 값을 받는다.
+         */
+        fun raster(dpi: Float, fontResolver: FontResolver): PaintPool =
+            PaintPool(PaintPoolRole.RASTER, dpi, fontResolver)
+
         /**
          * 기본 Paint 풀 크기
          *
@@ -141,6 +174,8 @@ class PaintPool(
     private val paintPool: Array<Paint> = Array(maxPoolSize) {
         Paint().apply {
             isAntiAlias = true  // 모든 Paint 공통 설정
+            isLinearText = role.linearText
+            isSubpixelText = role.subpixelText
         }
     }
 
@@ -310,6 +345,10 @@ class PaintPool(
 
         // 안티앨리어싱 (이미 풀 생성 시 설정했지만 명시적 유지)
         paint.isAntiAlias = true
+
+        // 텍스트 플래그 — 역할이 정한다 (풀 순환 누수 방지, textSkewX 와 같은 이유로 재보장)
+        paint.isLinearText = role.linearText
+        paint.isSubpixelText = role.subpixelText
 
         // 밑줄 설정
         paint.isUnderlineText = format.underline

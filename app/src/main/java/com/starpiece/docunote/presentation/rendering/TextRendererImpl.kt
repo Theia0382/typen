@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.layout.PaintPoolRole
 
 /**
  * [TextRenderer] 의 표준 구현.
@@ -70,8 +71,9 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *
  * 약식 식별자 (`TR`, `Renderer`) 사용 금지. Renderer spec §11.3 의 도메인 명명 강제.
  *
- * @property paintPool [Paint] / Typeface / FontMetric 풀링 위임 — 이미 fake italic /
- *                     underline / strikethrough / color 처리를 단일 책임으로 흡수한다.
+ * @property paintPool 래스터 풀 ([PaintPoolRole.RASTER]) — [Paint] / Typeface / FontMetric
+ *                     풀링 위임. 이미 fake italic / underline / strikethrough / color 처리를
+ *                     단일 책임으로 흡수한다.
  *
  * @see TextRenderer
  * @see PaintPool
@@ -80,6 +82,12 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 class TextRendererImpl(
     private val paintPool: PaintPool
 ) : TextRenderer {
+
+    init {
+        require(paintPool.role == PaintPoolRole.RASTER) {
+            "TextRendererImpl requires a RASTER pool, got ${paintPool.role}"
+        }
+    }
 
     override fun renderParagraph(
         canvas: Canvas,
