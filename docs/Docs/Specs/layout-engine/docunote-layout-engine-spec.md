@@ -96,9 +96,9 @@ LayoutEngine 자체는 EMU 만 다룹니다. 픽셀 변환 (DPI 적용) 은 Rend
 
 ### 2.1 ITextMeasurement (텍스트 측정 abstraction) [계약]
 
-LayoutEngine 은 텍스트 폭 / 높이 / line-break 위치 측정을 `ITextMeasurement` 인터페이스로 위임합니다. Presentation Layer 가 Android Paint 기반으로 구현 (`AndroidTextMeasurement`), 테스트 시 Mock 구현 사용.
+LayoutEngine 은 텍스트 폭 / 높이 / line-break 위치 측정을 `ITextMeasurement` 인터페이스로 위임합니다. Presentation Layer 가 Android Paint 기반으로 구현 (`AndroidTextMeasurement`), 테스트 시 Mock 구현 사용. 측정 Paint 는 매체·기기 DPI 와 무관한 **측정 정준 DPI**(§17 — 정의 정본은 [Overview](/Docs/Overview) §5.2) 격자에서 **선형 advance** 로 폭을 내며(§3.4.2 규칙 5), 픽셀 변환에 쓰이는 매체 DPI 는 이 abstraction 에 들어오지 않습니다(§1.4).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt:ITextMeasurement` · `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt:ITextMeasurement` · `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement` · `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi`
 
 ```kotlin
 interface ITextMeasurement {
@@ -434,9 +434,11 @@ if (startLine == lines.size) {           // 말미 경계
 
 **규칙 4 — 관측.** 첫 자식 EphemeralPage 의 슬라이스를 산출할 때 부모의 boundary metric 이 자기 검증을 통과한 상태로 캐시에 있으면, 부모 end 와 자식 start 를 각각 line 경계로 스냅해 비교하고 불일치를 invariant ID `I-LE3` 과 함께 경고로 채록한다. 부모 metric 이 없거나 원본이 어긋나 있으면 재산출을 유발하지 않고 관측을 건너뛴다(§12.3 의 성능 계약). 채록은 같은 부모에 대해 불일치 튜플 조합이 바뀔 때만 발생한다. 기본 로거는 무동작이므로(§13.2) 관측은 로거를 주입한 조립에서만 남는다.
 
+**규칙 5 — 측정 격자 정준성.** `ITextMeasurement` 구현은 매체·기기 DPI 와 무관한 **정준 측정 격자** — 측정 정준 DPI(§17)의 Paint 와 선형 advance — 에서 폭·경계를 산출한다. 따라서 정준 앱(정준 측정 격자로 layout 을 산출하는 앱 — 이하 같다)이 산출한 하나의 문서에 대해 매체(화면 · PDF · 썸네일)와 기기 사이의 줄바꿈 · 쪽수는 같다. 규칙 2 는 매체 사이의 쪽수 동일을 주장하지 않으며, 그 주장은 본 규칙이 정준 앱 산출 문서에 한해 한다. 구 앱 산출 문서의 저장 chain(`flowRange`)은 [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) 규정 1 의 진입점 재-layout 이 대체하고, 앱 내장 폰트 서브셋 밖 글리프(시스템 fallback)와 단어 분절축([ADR-0073](/Docs/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재))은 이 규칙의 밖이다. 픽셀 변환(매체 DPI 적용)은 §1.4 대로 Renderer 호출 측 책임이며 측정 격자에는 관여하지 않는다 — 정준값의 정의 정본은 [Overview](/Docs/Overview) §5.2, 측정 Paint 의 플래그·풀 역할 계약은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §9.1 이 소유한다. 근거는 [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택).
+
 **소비자.** 렌더 · hit test · caret · selection 은 표시 슬라이스를 소비하며 본 절의 보존을 전제할 수 있다. EphemeralPage 를 대상으로 하는 페이지 삭제는 표시 슬라이스가 아니라 raw `flowRange` 를 삭제 범위로 소비한다 — 스냅이 적용되지 않으므로 둘의 일치는 정렬 입력에서만 성립하며, 말미 경계 자식은 문자 0 개와 문단 구분 1 개를 덮어 삭제 결과가 문단 병합이 된다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeFitRangeForViewport` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:ensurePageBoundaryMetric` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:snapToLineBoundaryTuple` · `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndex` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndexOrNull`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeFitRangeForViewport` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:ensurePageBoundaryMetric` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:snapToLineBoundaryTuple` · `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndex` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndexOrNull` · (규칙 5) `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement` · `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi`
 
 ---
 
@@ -1542,7 +1544,7 @@ Editor 의 일반적인 호출 패턴 (참고용):
 | `paragraph.runs` 변경 (텍스트 입력 / 삭제) | 해당 paragraphId 캐시 |
 | `paragraph.format` 변경 (alignment / lineSpacing / indent / fontSize 등) | 해당 paragraphId 캐시 |
 | `pageSettings` 변경 (margins / pageSize) → contentWidthEmu 변경 | 해당 PermanentPage 의 모든 paragraph 캐시 |
-| `ITextMeasurement` 구현 변경 (DPI / 폰트 변경) | 전체 캐시 |
+| 측정 정준 DPI 상수 또는 폰트 자산 변경 = 전 문서 줄바꿈 변경 (`ITextMeasurement` 스택 재구성 사건) | 전체 캐시 |
 
 ### 12.2 Run baseline 캐시 [목표 설계]
 
@@ -1552,7 +1554,7 @@ Editor 의 일반적인 호출 패턴 (참고용):
 
 **값 (ITextMeasurement 측 권장)**: `getBaselineOffset(format)` / `getTextHeight(format)` 결과 (Android Paint.getFontMetrics() 비용 회피).
 
-**무효화 트리거**: `ITextMeasurement` 구현체 자체의 정책 — 폰트 / DPI 변경 시. LayoutEngine 측은 별도 무효화 액션 불필요.
+**무효화 트리거**: `ITextMeasurement` 구현체 자체의 정책 — 측정 정준 DPI 상수 또는 폰트 자산 변경은 전 문서 줄바꿈 변경이자 스택 재구성 사건이며, 측정 풀 캐시의 수명은 측정 스택의 수명과 같다. 측정 풀은 매체 DPI 를 받지 않으므로(§3.4.2 규칙 5) 매체 전환 · 기기 density 변경은 이 캐시의 무효화 사유가 아니다. LayoutEngine 측은 별도 무효화 액션 불필요.
 
 ### 12.3 Page boundary metric 캐시 [목표 설계]
 
@@ -1574,13 +1576,15 @@ Editor 의 일반적인 호출 패턴 (참고용):
 | pageSettings 변경 | O (해당 PermanentPage 의 모든 paragraph) | - | O (해당 PageId + 자식) |
 | flowRange 변경 (EphemeralPage) | - | - | - |
 | 격상 (Promotion) | O (이동된 paragraph 의 cache key 변경) | - | O (P + promoted + promoted 의 자식) |
-| ITextMeasurement 변경 | O (전체) | O (전체) | O (전체) |
+| 측정 정준 DPI 상수 또는 폰트 자산 변경 (ITextMeasurement 스택 재구성 사건) | O (전체) | O (전체) | O (전체) |
 
 **§12.2 열은 위임처의 캐시 거동입니다** — §12.2 대로 Run baseline 캐시는 LayoutEngine 이 보유하지 않고 `ITextMeasurement` 구현이 소유하므로, 이 열의 `O` 는 LayoutEngine 이 수행하는 무효화 액션이 아니라 위임처에서 무효화되어야 하는 범위를 뜻합니다.
 
 **§12.3 열의 `O (PermanentPage + 자식)` 은 조회 시 자기 검증(§3.4.2 규칙 3)이 대조하는 대상을 가리킵니다** — 이 열에 열거된 변경으로 entry 의 산출 원본 `flow` 가 새 인스턴스가 되면, 명시 무효화가 없어도 다음 조회의 자기 검증이 stale 을 판별해 재산출합니다.
 
 **`flowRange 변경 (EphemeralPage)` 행에는 무효화 대상이 없습니다**: EphemeralPage 는 Tier 3 entry 를 갖지 않으므로(store 는 PermanentPage layout 산출 1개) `invalidatePageBoundaryFor(EphemeralPageId)` 호출은 실질 no-op 이며, 표시 경계 정합은 조회 시 경계 스냅(§3.4.2 규칙 1·2)이 성립시킵니다.
+
+**`측정 정준 DPI 상수 또는 폰트 자산 변경` 행은 스택 재구성 사건입니다** — 측정 격자는 매체 DPI 와 무관하므로(§3.4.2 규칙 5) 매체 전환(화면 ↔ PDF ↔ 썸네일)·기기 density 변경은 이 행의 트리거가 아니며, 상수·자산 변경은 전 문서의 줄바꿈을 바꾸는 사건이라 세 tier 전체 evict 로 흡수합니다.
 
 캐시 무효화는 보수적으로 적용합니다. 잘못된 stale 사용은 시각적 결함 / hit test 오작동의 직접 원인이 됩니다.
 
@@ -1952,9 +1956,9 @@ data class LayoutCacheConfig(
 
 ### 13.3 ITextMeasurement interface (Presentation Layer 구현) [계약]
 
-§2.1 의 시그니처와 동일합니다. 인터페이스는 Domain Layer 에, 구현체는 Presentation Layer 에 있습니다.
+§2.1 의 시그니처와 동일합니다. 인터페이스는 Domain Layer 에, 구현체는 Presentation Layer 에 있습니다. 구현체 `AndroidTextMeasurement` 는 측정 전용 Paint 풀 하나만 받으며(DPI 인자 없음 — DPI 는 그 풀이 보유한 측정 정준 DPI 를 읽는다), 풀의 역할이 측정용이 아니면 생성이 거부됩니다. 폭은 세그먼트 `[start, end)` 를 셰이핑 컨텍스트로 하는 선형 advance(정수 px 올림 없음)를 EMU 로 변환한 값이고, 매체 DPI(화면 density · PDF · 썸네일)는 구현체에 들어오지 않습니다(§3.4.2 규칙 5). 근거는 [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택).
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt:ITextMeasurement`, `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement`.
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ITextMeasurement.kt:ITextMeasurement`, `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement`, `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi`.
 
 ```kotlin
 interface ITextMeasurement {
@@ -2088,6 +2092,7 @@ interface ILineBreaker {
 | 경계 offset | 비말단 시각 라인의 `endCharOffset` — 그 라인의 끝이면서 다음 라인의 시작인 정수. `affinity` 가 이 두 시각 자리 중 어느 쪽으로 그릴지를 가른다(§13.1). 다음 문자를 하나도 담지 않는 0자 라인은 그 자체가 앞 줄이 될 수 없어 후보에서 제외되므로, 앞에 0자 라인만 있는 offset 은 경계 offset 이 아니다 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:upstreamLineIndexOrNull` |
 | 텍스트 extent (적중) | 한 Page 의 표시 슬라이스가 실제로 그리는 텍스트의 page-local bounding box — `left = contentArea.left` · `top = contentArea.top + min(topYInContent)` · `right = contentArea.left + max(문단 maxLineWidth)` · `bottom = contentArea.top + max(topYInContent + partialHeight)`, 비-EMPTY entry 전수 기준(없으면 부재). x 성분은 그 페이지 가시 line 이 아니라 문단 전체의 line 폭 최댓값이다 (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeTextExtentPageLocal` |
 | 적중 게이트 | `hitTestText` 가 텍스트 해상을 시도하는 정의역 — `contentArea ∪ (텍스트 extent ∩ page bounds)`. 게이트 밖(텍스트가 없는 여백 띠 · 페이지 밖)은 null 이고, 게이트 안은 entry 직접 hit 또는 라인 아래 clamp 로 non-null 이다. page bounds 는 렌더의 텍스트 clip 과 같은 산식 `PageSize.toRectEMU()` 다 (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:hitTestText` |
+| 측정 정준 DPI | `ITextMeasurement` 구현이 폭·경계를 재는 Paint 격자의 DPI (72) — 기기 · 매체와 무관하게 고정된 값이며, 픽셀 변환에 쓰는 매체(래스터) DPI 와 역할이 다르다. 정의 정본은 [Overview](/Docs/Overview) §5.6 (§3.4.2 규칙 5) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 
 컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않습니다.
 
@@ -2111,7 +2116,7 @@ interface ILineBreaker {
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §13.5 의 `computePageTextSlice` 질의 신설과, §3.4 의 `computeFitRange` → `computeFitRangeForViewport` 위임(fit 산식 1벌화), §10.1·§11.1 이 각자의 Y·line 산식을 버리고 이 질의의 소비자로 전환한 근거 — 렌더 / hit-test / caret·selection 이 공유하던 네 벌의 산출을 도메인 단일 생산자로 접은 결정이다 |
 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §7.1/§7.2 의 `promote` 반환 표면(`PromotionResult(document, splitMappings)`)과 호출자 재매핑 의무의 결정 근거 — 격상 시작 경계 분할로 소멸하는 원본 ParagraphId 를 엔진이 좌/우 사상으로 노출하고, 커서·selection 재매핑 책임은 호출자(Editor)가 진다 |
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §3.4.1 의 경계 스냅 산식(`findLineBoundaryIndex`)·EMPTY entry 규약과, [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.6 이 규정하는 `flowRange` 지위(표시 경계의 정본 → cold·로드 경로에서 재-layout 으로 대체되는 파생 힌트)의 결정 근거 — ADR-0036 이 미기재 전제로 두었던 "부모 end 와 자식 start 가 같은 line 격자" 를 진입점 재-layout 채택(① — 본 명세 밖, 매체·DI 조립 소관)과 소비측 경계 스냅(② — 본 명세 §3.4.1·§13.5 소관)이 함께 성립시킨다 |
-| [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) | §1.4 가 규정하는 "픽셀 변환(DPI 적용)은 Renderer 호출 측 책임" 과 §13.3 `ITextMeasurement` 구현체(매체별 DPI 로 line 분할을 측정)가 만드는 근본 불일치를 본 ADR 이 별도 이슈로 이연했음을 명시하는 근거 — ADR-0038 의 스냅(§3.4.1)은 그 불일치가 만드는 이중 렌더·결락 **증상**만 구조로 소거하고, 격자 자체의 기기·매체 간 불일치라는 **원인**은 본 명세의 범위 밖으로 남는다 |
+| [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) — Superseded by [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | §1.4 가 규정하는 "픽셀 변환(DPI 적용)은 Renderer 호출 측 책임" 과 §13.3 `ITextMeasurement` 구현체가 매체별 DPI 로 line 분할을 측정하던 형상 사이의 근본 불일치를 확인하되 착수를 별도 이슈로 이연한 결정 — 이연의 종료는 [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) 이며, §3.4.2 규칙 5 · §13.3 의 정준 측정 격자가 그 종료 결정의 산출이다. ADR-0038 의 스냅(§3.4.1)은 그 불일치가 만드는 이중 렌더·결락 **증상**만 구조로 소거하는 상보재로 그대로 유효하고, 이연 중 격자 자체의 기기·매체 간 불일치라는 **원인**이 본 명세의 범위 밖에 남아 있었다는 사실은 0123 의 Context 가 보존한다 |
 | [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §3.2.1 의 빈 paragraph 측정 기준이 고정 기본 서식이 아니라 그 문단이 보유한 carrier Run 의 서식이 되는 근거 — 승계 서식이 빈 줄의 표시 높이·baseline 에도 반영된다. carrier 자체의 시드·정리 계약은 editor Spec §20 이 소유하고 본 명세는 측정 소비측이다 |
 | [ADR-0058](/Docs/Decisions/ADR-0058-표시경계보존불변식과boundarymetric자기검증) | 표시 경계 보존 불변식(I-LE3)과 boundary metric 의 산출 원본 자기 검증 (ADR-0038·0055 보완) | §3.4.2 의 규칙 1~4(생산측 시작 line 과 말미 경계 · I-LE3 표시 경계 보존 · boundary metric 산출 원본 자기 검증 · 이음매 불일치 관측)와 §2.3 의 `Logger` outbound 의존 신설의 결정 근거 — ADR-0038 규정 1(진입점 재-layout 이 담당하는 이음매)의 보장 범위를 진입 이후 같은 측정 밀도의 편집·렌더 엔진 세대가 갈리는 구간까지 보완하고(측정 밀도가 다른 격자 발산은 범위 밖), ADR-0055 가 열거한 잔여 재생성 경로 보장 목록에 신세대 렌더 엔진의 부모 boundary metric 정합을 편입한다 |
 | [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 (ADR-0036 보완) | §1.4 의 TextBlock-local ↔ Page-local 가산 규칙 행이 본 문서를 정본으로 확정하는 근거 — 생산자는 `LayoutEngine.computePageTextSlice`(배치 Y)·`computeContentArea`(원점), Renderer Spec §1.5·§8.5 체인 표는 이 권위를 지정만 한다 |
@@ -2129,6 +2134,9 @@ interface ILineBreaker {
 | [ADR-0107](/Docs/Decisions/ADR-0107-affinity정의역의페이지fit경계포함) | affinity 정의역의 페이지 fit 경계 포함 — 앞 페이지 마지막 가시 줄의 끝 | §10.1 의 `findParagraphLocation` 정규화(`effectiveAffinity`)가 fit 경계·자식 chain 경계의 `inclusiveEnd` 를 함께 정하는 근거 — [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 4항의 "경계 offset 은 자식 밴드로 수렴" 결과 조항을 대체하고, [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) 이 규정한 표시 페이지 미탑재 조항은 그대로 유지한다 |
 | [ADR-0108](/Docs/Decisions/ADR-0108-시각라인caret상한의endCharOffset승격) | 시각 라인 caret 상한의 `endCharOffset` 승격 — 한 글자 깎기 폐기와 새 불변식 | §17 "wrap 경계 caret 상한" 행의 정의 갱신([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.4 `I-EE8`)과 §13.5 `resolveVerticalNeighbor` 행의 착지 offset 상한 갱신의 결정 근거 — [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) 의 wrap 경계 caret 상한 조항과 [ADR-0064](/Docs/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) 의 상한 기준점 조항(2항·5항)을 부분 대체하며, `reconcileCharOffsetWithDisplayPage`(§13.1)의 상한 기준점만 `lineEndCaretOffset` 으로 바뀌고 재확인 ≤ 2회 등 나머지 형태는 유지한다 |
 | [ADR-0112](/Docs/Decisions/ADR-0112-퇴화구성upstreamcaretX의본문폭초과수용) | 퇴화 구성 upstream caret X 의 본문 폭 초과 수용 — 좌표 정의를 늘리지 않는다 | §10.1 이 caret X 에 폭 clamp 를 두지 않고 정규화 술어가 격자 상수를 참조하지 않는 근거 — 본문 폭이 한 글자 advance 보다 좁아 강제 1문자가 배치된 줄([ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택))에서 그 줄 끝 upstream caret 의 X 가 `contentArea` 를 넘는 것을 계약으로 수용하며, 적중 게이트의 같은 처분([ADR-0102](/Docs/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장))과 같은 방향이다 |
+| [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | §3.4.2 규칙 5(측정 격자 정준성) · §2.1/§13.3 의 구현체 문면(측정 전용 풀 하나 · DPI 인자 없음) · §12.1/§12.2/§12.4 의 무효화 문면(측정 정준 DPI 상수 또는 폰트 자산 변경 = 스택 재구성 사건) · §17 "측정 정준 DPI" 용어의 근거 — 텍스트 측정 격자를 매체·기기 무관 정준 DPI(72f)에 고정하고 측정 Paint 풀을 래스터 풀과 분리한 결정이다. 그 직접 귀결로 정준 앱이 산출한 문서의 줄바꿈 · 쪽수가 매체·기기 공통이 되고, §1.4 의 "픽셀 변환(DPI 적용)은 Renderer 호출 측 책임" 은 측정 격자에 매체 DPI 가 관여하지 않으므로 문면 그대로 참이 된다. 규칙 2(I-LE3)는 문면 그대로이며 매체 간 쪽수 동일의 주장은 규칙 5 가 정준 앱 산출 문서에 한해 한다. 정준값의 SSoT 는 [Overview](/Docs/Overview) §5.2, 풀 역할·플래그의 계약은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §9.1 이 소유한다. [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) 를 대체한다 |
+| [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택) | 텍스트 측정·래스터 Paint 의 선형 advance 채택 — 측정 풀 LINEAR · 래스터 풀 LINEAR+SUBPIXEL · getRunAdvance | §2.1 · §13.3 이 측정 Paint 의 폭 산출을 "선형 advance · 정수 px 올림 없음 · 세그먼트 셰이핑 컨텍스트" 로 규정하는 근거 — 정준 격자의 정의 자체가 "72dpi 의 hinted 정수 px" 가 아니라 "선형 advance × pt" 이므로, §3.2.1 line break 가 소비하는 `breakText` · `measureTextWidth` 산출은 FreeType 세대 · HWUI ppem 절사 · 힌팅에 무관하다. 플래그 조합의 SSoT(풀 역할)는 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §9.1 이 소유하며, 본 명세는 그 산출을 EMU 로 받을 뿐이다 |
+| [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) | 측정↔래스터 드리프트의 세그먼트 drawText 유지와 상한 봉인 | 규칙 5 의 정준 측정 격자와 화면 래스터 격자의 차가 본 명세의 EMU 산출 밖(렌더 측 잔차)에 놓이는 근거 — 화면 매체에서 측정 Paint(정준 DPI)와 래스터 Paint(매체 DPI)의 advance 차는 렌더러가 세그먼트 단위 `drawText` 를 유지한 채 상한을 봉인하며, 본 명세의 line · segment · caret · hit-test EMU 는 그 잔차와 무관하게 측정 격자 하나에서 나온다. §3.2.1 의사코드에서 `breakText` 는 run 잔여를, 세그먼트 폭 `measureTextWidth` 는 세그먼트만을 셰이핑 컨텍스트로 삼아 생기는 커닝 경계 항(`line.width` 가 세그먼트마다 ≤ \|kern\| 만큼 본문 폭을 넘을 수 있음)은 측정↔래스터 잔차가 아니라 fit 판정 폭과 세그먼트 폭 합의 차이며 정준화·플래그와 무관하게 현행 그대로 남는다 — 정상 구성의 `maxLineWidth ≤ contentWidthEmu`(§3.2.1)는 이 항만큼 느슨해질 수 있고 그 상한도 이 ADR 이 봉인한다 |
 
 ---
 
