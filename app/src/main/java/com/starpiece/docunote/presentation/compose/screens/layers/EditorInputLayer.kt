@@ -32,9 +32,7 @@ import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.common.input.PointerKind
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
@@ -422,6 +420,9 @@ fun EditorInputLayer(
                         selectionHandleSizePx = selectionHandleSizePx,
                         selectionHandleHitRadiusPx = selectionHandleHitRadiusPx
                     )
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "downHit target=$hitTarget")
+                    }
                     // 더블탭·트리플탭 escalation — 이 down 이 직전 tap 사슬을 잇는지 1회 판정.
                     val tapCount = nextTapCount(
                         chain = priorChain,
@@ -821,10 +822,13 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  *    를 호출한다. owner page 밖(cross-band / 수평 page-out)으로 돌출한 핸들도 포착한다. 핸들이 잡히면
  *    [HitTarget.Element] (grabbedHandle non-null). shape → image 순서 무영향(전역 단일 선택).
  * 2. content-pixel → page-local EMU 변환. miss(어느 page 도 hit X) → [HitTarget.Empty].
- * 3. self-body 판정 — 선택된 element 의 재-grab body([resolveSelfBody]). hit → [HitTarget.Element]
- *    (grabbedHandle null).
+ * 3. self-body 판정 — 선택된 element 의 재-grab body([resolveSelfBody], handle 과 동일한 owner-local
+ *    unclamped 사상). hit → [HitTarget.Element] (grabbedHandle null). page 를 넘어선 돌출부(세로·
+ *    수평)도 실 기하 안이면 재-grab 된다.
  * 4. first-select body 판정 — 미선택 element 첫 tap. [ElementControllerSet.resolve] 의 hit
- *    (단, select 람다 미실행). body hit → [HitTarget.Element] (grabbedHandle null).
+ *    (단, select 람다 미실행)을 먼저 구하고, hit 을 찾은 경우에 한해 페이지 사각형 안
+ *    (`isTapOutsidePageRect` false)일 때 [HitTarget.Element] (grabbedHandle null) — 사각형 밖
+ *    down 은 미선택 element 의 첫 선택을 일으키지 않는다.
  * 5. element miss + 선택 존재 — page hit 성공. element 해제 의도 + 텍스트 처분 대상이므로
  *    [HitTarget.TextWithElementSelected].
  * 6. element miss + 선택 없음 — cursor 배치 가능 영역이므로 [HitTarget.Text].
@@ -933,22 +937,51 @@ internal fun resolveHit(
 
     if (elementControllers != null) {
         // 3. self-body — 이미 선택된 element 의 재-grab 한정 page-agnostic body 판정.
-        //    handle 과 동일 소스(selectedElement 라이브 geometry)로 page-keyed resolve 를 건너뛴다
-        //    (page-keyed lookup 미수행 — 단 owner≠band 비교 자체의 건전성 보증은 아니다.
-        //    resolveSelfBody KDoc 참조). grabBase 는 firstHit.toGrabBase()(band pageId + band-local)
-        //    로 body grab 의 clean 쌍 — grab seed 좌표계 정합의 전제. page-keyed resolve 보다 우선.
-        val selfHit = resolveSelfBody(
+        //    handle 과 동일 소스(resolveSelfOwnerLocal 의 owner-local unclamped 사상 +
+        //    selectedElement 라이브 geometry)로 판정하므로 page-keyed lookup 을 수행하지 않고,
+        //    band 와 owner 가 달라도 실 기하 안이면 hit 한다. grabBase 는 owner 쌍(ownerPageId,
+        //    ownerLocal) — 핸들 grab 과 동일한 clean 쌍이라 grab seed 좌표계가 항상 정합한다.
+        //    page-keyed resolve(step4)보다 우선.
+        resolveSelfBody(
             elementControllers.shapeController,
+            documentProvider,
+            downPosition,
+            inputCoordinateResolver,
+            transformStateProvider,
+            transformOriginScreenXProvider,
+            transformOriginScreenYProvider,
+            dpi
+        )?.let { return it }
+        resolveSelfBody(
             elementControllers.imageController,
-            firstHit
-        )
-        if (selfHit != null) {
-            return selfHit
-        }
+            documentProvider,
+            downPosition,
+            inputCoordinateResolver,
+            transformStateProvider,
+            transformOriginScreenXProvider,
+            transformOriginScreenYProvider,
+            dpi
+        )?.let { return it }
 
-        // 4. first-select body 판정 — 미선택 element 첫 tap. resolve 의 hit element(select 람다 미실행).
+        // 4. first-select body 판정 — 미선택 element 첫 tap. resolve 의 hit element(select 람다
+        //    미실행)을 먼저 구하고, hit 을 찾은 경우에 한해 페이지 사각형 안(`isTapOutsidePageRect`
+        //    false)으로 게이트한다 — 사각형 밖 down 은 미선택 element 의 첫 선택을 일으키지 않는다.
+        //    게이트를 resolve 뒤에 두어, 선택 없는 텍스트 tap 에는 owner-local 사상 호출이 추가되지
+        //    않는다(TC-NoSelection 이 이 순서를 봉인).
         val resolution = elementControllers.resolve(firstHit.pageId, firstHit.point)
-        if (resolution != null) {
+        if (resolution != null &&
+            !isTapOutsidePageRect(
+                documentProvider,
+                inputCoordinateResolver,
+                firstHit.pageId,
+                downPosition.x,
+                downPosition.y,
+                dpi,
+                transformStateProvider,
+                transformOriginScreenXProvider,
+                transformOriginScreenYProvider
+            )
+        ) {
             return HitTarget.Element(resolution.element.id, null, firstHit.toGrabBase())
         }
 
@@ -1020,6 +1053,52 @@ private fun resolveSelectionHandle(
 }
 
 /**
+ * 선택 element 의 owner page 기준 unclamped down 좌표 — 핸들·본체 self-hit 판정이 공유하는 clean
+ * owner 쌍 산출.
+ *
+ * owner pageId 는 [ElementTransformController.ephemeralOwnerPageId](render 와 동일 라이브 SSoT
+ * 인스턴스)로 식별하고, 좌표는 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](clamp
+ * 없음)로 그 owner page 기준 unclamped 로 사상한다. 반환값 자체가 이미 `(pageId, point)` 가 같은
+ * 좌표계를 공유하는 clean 쌍이므로, 호출부가 이를 그대로 [GrabBase] 로 소비하면 하류 grab
+ * seed([InputCoordinateResolver.pageLocalToContentGlobalEMU])가 pageId 앞 누적 높이를 가산할 때
+ * 오차 0 로 정합한다.
+ *
+ * 선택 element 가 없거나([selectedId] null) owner page 미발견 / 문서 세로 extent 밖(사상 null)이면
+ * null 을 반환한다.
+ *
+ * @param controller owner 식별원([ephemeralOwnerPageId]) + 좌표 사상 대상 controller (shape 또는 image).
+ * @param documentProvider 좌표 사상 대상을 제공하는 lambda. 호출 시점 평가 — leaf 인자
+ *   위치([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 호출식)에서만 `documentProvider()`
+ *   로 역참조하고 지역 고정하지 않는다.
+ * @param downPosition down content-pixel 좌표.
+ * @param inputCoordinateResolver owner-page-local unclamped 좌표 사상.
+ * @return clean owner 쌍 [GrabBase], owner 미발견 / 세로 extent 밖이면 null.
+ */
+private fun resolveSelfOwnerLocal(
+    controller: ElementTransformController<*>,
+    documentProvider: () -> Document,
+    downPosition: PointPx,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float
+): GrabBase? {
+    val ownerPageId = controller.ephemeralOwnerPageId.value ?: return null
+    val ownerLocal = inputCoordinateResolver.contentPixelToOwnerPageLocalEMU(
+        document = documentProvider(),
+        contentX = downPosition.x,
+        contentY = downPosition.y,
+        ownerPageId = ownerPageId,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    ) ?: return null
+    return GrabBase(ownerPageId, ownerLocal)
+}
+
+/**
  * 선택 element 재-grab 의 page-agnostic 핸들 grab 산출 — 부작용 0 ([HitTarget] 만 산출).
  *
  * [resolveHit] 의 step1(page-local 변환 앞)에서 호출되어, owner page 밖(cross-band 상향/하향 = owner
@@ -1063,19 +1142,18 @@ private fun resolveSelfHandle(
     dpi: Float
 ): HitTarget.Element? {
     val selectedId = controller.selectedId.value ?: return null
-    val ownerPageId = controller.ephemeralOwnerPageId.value ?: return null
-    val ownerLocal = inputCoordinateResolver.contentPixelToOwnerPageLocalEMU(
-        document = documentProvider(),
-        contentX = downPosition.x,
-        contentY = downPosition.y,
-        ownerPageId = ownerPageId,
-        dpi = dpi,
+    val base = resolveSelfOwnerLocal(
+        controller = controller,
+        documentProvider = documentProvider,
+        downPosition = downPosition,
+        inputCoordinateResolver = inputCoordinateResolver,
         transformStateProvider = transformStateProvider,
         transformOriginScreenXProvider = transformOriginScreenXProvider,
-        transformOriginScreenYProvider = transformOriginScreenYProvider
+        transformOriginScreenYProvider = transformOriginScreenYProvider,
+        dpi = dpi
     ) ?: return null
-    val handle = controller.findHandleAt(ownerLocal, handleRadius) ?: return null
-    return HitTarget.Element(selectedId, handle, GrabBase(ownerPageId, ownerLocal))
+    val handle = controller.findHandleAt(base.point, handleRadius) ?: return null
+    return HitTarget.Element(selectedId, handle, base)
 }
 
 /**
@@ -1083,60 +1161,64 @@ private fun resolveSelfHandle(
  *
  * [resolveHit] 의 step3(page-local 변환 뒤·step4 page-keyed body resolve 앞)에서 호출되어, 이미 선택된
  * element 의 본체 down 을 page-keyed [ElementControllerSet.resolve] 경로로 보내지 않고 별도로
- * 판정한다. handle 판정([ElementTransformController.findHandleAt])과 동일하게 선택 element 의 라이브
- * geometry([ElementTransformController.containsBody])만으로 판정하므로 element 의 owner pageId 를
- * 일절 참조하지 않는다 — 즉 **page-keyed lookup 은 수행하지 않는다**.
+ * 판정한다. [resolveSelfHandle] 과 동일한 소스([resolveSelfOwnerLocal] 의 owner-local unclamped
+ * 사상)로 down 을 [controller] 의 owner page 기준 좌표로 사상한 뒤
+ * [ElementTransformController.containsBody] 로 판정하므로, 판정 좌표와 element bounds(owner
+ * page-local 절대 EMU — [ElementTransformController.containsBody] 전제)가 항상 같은 원점을
+ * 공유한다 — page-keyed lookup 은 수행하지 않는다.
  *
- * 다만 이것이 **owner≠band 판정 자체가 건전함을 뜻하지는 않는다** — 아래에서 넘기는 [firstHit]
- * 의 `point` 는 hit 이 발생한 band(page) 기준 page-local 좌표이고, [containsBody] 가 대조하는
- * element bounds 는 owner page 기준 page-local 좌표이므로, band 와 owner 가 다른 page 면 두
- * 좌표는 같은 원점을 공유하지 않는다. **발화 조건**: element 의 세로 extent(bounds 높이)가 page
- * 높이 이상이어서 down 이 owner 아닌 인접 page band 에서 발생하는 경우. **귀결**: band 원점과
- * owner 원점이 page 높이 1개분만큼 어긋난 채로 [containsBody] 판정이 이뤄져, 실제 body 위치를
- * page 높이 단위로 이동한 위치 기준으로 판정하는 2차 Y 오차가 발생한다(false negative/positive
- * 가능).
+ * **정의역**: 선택 element 의 owner page 세로 extent 밖으로 돌출한 부분(다른 band 에서도 발화 —
+ * 세로)뿐 아니라, owner page 폭 좌우로 돌출한 부분(같은 band 라도 발화 — 수평. page-local 변환의
+ * X clamp 로 band-local 판정은 그 구간에서 절단되지만 owner-local 은 절단되지 않는다)까지 실
+ * 기하 안이면 hit 한다. **선택된 element 에 한정**한다 — 미선택 element 의 첫 body-tap
+ * 선택(first-select)은 이 함수를 경유하지 않고 [resolveHit] step4 의 page-keyed
+ * [ElementControllerSet.resolve] 로 처리된다.
  *
- * 선택 element context menu 의 Popup anchor 는 element bounds(owner-local 절대 EMU)에서 직접
- * 산출되어 이 함수를 경유하지 않는다 — 따라서 이 오차의 소비처는 이 self-hit 판정 1곳이다. 단
- * ephemeral owner override 가 활성인 순간(회전·이동 drag 중 cross-page 재귀속이 아직 commit 되지
- * 않은 구간)에는 controller 가 참조하는 element 의 owner 가 committed owner 기준이라, 그 좁은
- * 구간에서는 page 높이 단위 편차가 여전히 남을 수 있다.
+ * [resolveSelfOwnerLocal] 이 null(owner page 미발견 / 문서 세로 extent 밖)이면 즉시 null 을
+ * 반환한다 — [resolveHit] step2 의 `firstHit` non-null 이 이미 세로 extent 안을 함의하므로
+ * production 에서는 도달 불가한 방어 분기다.
  *
- * cross-type 단일 선택 불변(전역에서 shape·image 중 최대 1개만 선택)으로 [containsBody] true 후보
- * controller 는 최대 1개다. 따라서 shape→image 판정 순서는 결과에 영향이 없으며(동시 후보 0),
- * [resolveHit] step1 handle 판정 순서(shape→image)와 동일하게 두어 코드 일관성을 유지한다.
+ * [containsBody] true 이면 baked [ElementTransformController.selectedId] 와
+ * [resolveSelfOwnerLocal] 이 산출한 clean owner 쌍으로 [HitTarget.Element] (grabbedHandle=null,
+ * body grab)을 산출한다. owner 쌍은 [resolveSelfHandle] 의 handle grab 과 동일한 좌표계이므로,
+ * 하류 grab seed([executeElementGrab] 의 `pageLocalToContentGlobalEMU`)가 pageId 앞 누적 높이를
+ * 가산할 때 grab pointer 의 참 content-global 과 오차 0 로 정합한다.
  *
- * [containsBody] true 이면 baked [ElementTransformController.selectedId] 와 down 이 hit 한 band
- * ([firstHit] 의 [PageLocalHit.toGrabBase]) 로 [GrabBase] 를 구성해 [HitTarget.Element]
- * (grabbedHandle=null, body grab)을 산출한다. `grabBase` 를 `firstHit.toGrabBase()`(band pageId +
- * band-local point) 로 두는 이유는, 산출 [GrabBase] 가 하류 grab seed([executeElementGrab] 의
- * `pageLocalToContentGlobalEMU`) 의 좌표계 기준이기 때문이다 — pageId 와 point 가 **같은 band**
- * 여야 승격이 grab pointer 의 참 content-global 과 정합(오차 0)하고 handle grab 과 동일한 clean 쌍이
- * 된다. owner pageId 와 band-local point 의 불일치 쌍은 seed 를 `cumulativeTop(band) -
- * cumulativeTop(owner)` 만큼 어긋나게 해 첫 drag 프레임 점프를 유발한다.
+ * 선택 element 가 없거나([selectedId] null) [containsBody] false 이면 null 을 반환해 self-hit
+ * 미발화 → [resolveHit] 가 step4(page-keyed resolve)로 진행한다(미선택 element 의 첫 body-tap 선택
+ * 경로 보존).
  *
- * 선택 element 가 없으면(둘 다 [containsBody] false) null 을 반환해 self-hit 미발화 →
- * [resolveHit] 가 step4(page-keyed resolve)로 진행한다(미선택 element 의 첫 body-tap 선택 경로 보존).
- *
- * @param shapeController shape 선택 SSoT.
- * @param imageController image 선택 SSoT.
- * @param firstHit down 이 hit 한 band 와 band-local 좌표 ([PageLocalHit]). body 판정은 `point`,
- *                 grab seed 는 `pageId`+`point` 를 함께 사용한다.
+ * @param controller body self-hit 판정 대상 controller (shape 또는 image). shape→image 두 번
+ *   호출되며, cross-type 단일 선택 불변(전역 최대 1개 선택)으로 동시 hit 후보는 없다.
+ * @param documentProvider owner-page-local 좌표 사상 대상을 제공하는 lambda. 호출 시점 평가 — leaf
+ *   인자 위치에서만 `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
+ * @param downPosition down content-pixel 좌표.
+ * @param inputCoordinateResolver owner-page-local unclamped 좌표 사상.
  * @return self-hit [HitTarget.Element], 미발화 시 null.
  */
 private fun resolveSelfBody(
-    shapeController: ElementTransformController<ShapeElement>,
-    imageController: ElementTransformController<ImageElement>,
-    firstHit: PageLocalHit
+    controller: ElementTransformController<*>,
+    documentProvider: () -> Document,
+    downPosition: PointPx,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
+    dpi: Float
 ): HitTarget.Element? {
-    val selectedId = when {
-        shapeController.selectedElement.value != null && shapeController.containsBody(firstHit.point) ->
-            shapeController.selectedId.value
-        imageController.selectedElement.value != null && imageController.containsBody(firstHit.point) ->
-            imageController.selectedId.value
-        else -> return null
-    } ?: return null
-    return HitTarget.Element(selectedId, null, firstHit.toGrabBase())
+    val selectedId = controller.selectedId.value ?: return null
+    val base = resolveSelfOwnerLocal(
+        controller = controller,
+        documentProvider = documentProvider,
+        downPosition = downPosition,
+        inputCoordinateResolver = inputCoordinateResolver,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider,
+        dpi = dpi
+    ) ?: return null
+    if (!controller.containsBody(base.point)) return null
+    return HitTarget.Element(selectedId, null, base)
 }
 
 /**
@@ -3081,7 +3163,8 @@ internal fun executeElementGrab(
     session.activeController = controller
     session.grabbedHandle = hit.grabbedHandle
     // grab POINT (grabBase.pageId page-local 실좌표) → content-global : grabBase.pageId 기준 seed.
-    // 핸들 grab 은 owner-local, body grab 은 band-local — 어느 경로든 grabBase.pageId 로 통일 사상.
+    // 핸들 grab·body self re-grab 은 owner 쌍, first-select 는 band 쌍(사각형 안이라 clamp 항등) —
+    // 어느 경로든 grabBase.pageId 가 point 의 좌표계와 일치하는 clean 쌍이라 seed 오차가 없다.
     val grabGlobal = inputCoordinateResolver.pageLocalToContentGlobalEMU(
         document = documentProvider(),
         pageId = grabBase.pageId,
@@ -3092,8 +3175,9 @@ internal fun executeElementGrab(
     session.previousHit = grabGlobal
     controller.beginTransform()
     // rotation center (owner-local anchor) → content-global : grab base 의 라이브 owner pageId 재사용.
-    // grabBase.pageId 는 핸들 grab 시 산출된 라이브 owner (non-null) 이므로 grab POINT seed 와 owner
-    // 소스를 단일화한다 — owner offset 을 가산해야 각도 산식이 정합.
+    // 핸들 grab·body self re-grab 의 grabBase.pageId 는 element owner 이므로 owner offset 이 정확히
+    // 가산된다. first-select 의 grabBase.pageId(band)도 사각형 안이라 owner 와 동일해 각도 산식이
+    // 정합한다.
     val rawRotationCenter = controller.rotationCenter()
     session.rotationCenter = rawRotationCenter?.let {
         inputCoordinateResolver.pageLocalToContentGlobalEMU(
@@ -3110,8 +3194,8 @@ internal fun executeElementGrab(
  * body first-select 은 [ElementControllerSet.resolve] 경유(select 선행).
  *
  * handle grab 과 body self re-grab(baked `elementId == selectedId`)은 이미 선택된 element 의 재-grab
- * 이므로 page-keyed resolve 를 건너뛰고 controller 를 직접 매핑한다 — self-hit(page-agnostic)이 산출한
- * grabBase 의 owner≠band miss 에 면역이고 select 재실행이 없다. 미선택 element 의 첫 body-tap 만
+ * 이므로 page-keyed resolve 를 건너뛰고 controller 를 직접 매핑한다 — grabBase 가 owner 쌍이라
+ * page-keyed resolve 자체가 불필요하고 select 재실행도 없다. 미선택 element 의 첫 body-tap 만
  * resolve 로 controller 를 얻고 [ElementControllerSet.Resolution.select] 로 선택 진입(반대 type
  * deselect + VM hook)을 선행한다. select 부작용은 first-select 분기에만 있고 직접 매핑 분기는 부작용 0.
  */
