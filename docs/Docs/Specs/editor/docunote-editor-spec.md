@@ -2926,6 +2926,7 @@ data class CursorPolicy(
 | [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 — 어댑터 tick 연속 write, 48 dp 밴드의 침투 비례 램프, armed-by-exit, 커서 추종과의 정의역 분리 | §24.9 의 가장자리 자동 스크롤 위임 문구와 §22 "가장자리 밴드" 용어의 결정 근거 — 산식·write 경로의 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §22 이며, 본 문서는 그 위임만 소유한다. 커서 추종 결정군([ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외)·[ADR-0072](/Docs/Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리)·[ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입))과는 병립하며 대체하지 않는다 |
 | [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) | IME 세션 활성 전이의 지연 focus 요청과 편집 재개 tap 의 서식 의도 보존 | §18.3 의 세션 활성 ⇒ focus 보유 불변식과 전이 결선의 focus 요청 시점, §9.5 · §2.3.1 의 tap 순서, §4.3.3.3 편집 재개 배치 예외의 결정 근거 — [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) 의 재획득 규약은 그대로이며 그 결정의 "캔버스 탭에 의한 회수" 는 활성 상태의 재획득 규약이 담당하는 해석으로 읽는다. [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 원천 제거 원칙을 편집형 필드→문서 복귀에 적용 확장하고, [ADR-0113](/Docs/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 의 색상 코드 즉시 확정이 문서 텍스트에 닿는 경로를 연다(본 결정으로는 세 결정의 상태 · 대체 행이 바뀌지 않는다 — [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) · [ADR-0113](/Docs/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 의 부분 대체 부기는 [ADR-0119](/Docs/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) 소관) |
 | [ADR-0119](/Docs/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) | 편집형 claim 획득의 문서 선택 보존과 색상 코드 유효값의 선택 범위 즉시 적용 | §18.8 claim 행과 불변식의 양보 조건, §18.9 색상 코드 필드의 선택 범위 적용, §24.5 편집형 claim 획득 · 해제 두 행의 결정 근거 — [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 색상 코드 경로 선택 접힘과 [ADR-0113](/Docs/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 의 문서 텍스트 색 되돌리기 부재를 부분 대체한다(두 결정의 나머지 항은 유효). [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) 과는 병립한다 — 그 결정이 범위 밖으로 둔 "선택 범위 위 즉시 적용" 을 이 결정이 채택한다 |
+| [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) | 선택 element 의 page-agnostic 조작 도달성 — 핸들·본체 판정은 owner page 기준 unclamped, 첫 선택은 페이지 사각형 안 page-keyed | §26.5 의 "이미 선택된 element 가 아니면 조작으로 닿을 수 없다" 와 "선택 테두리 안쪽은 본체가 보이지 않아도 잡힌다" 두 문면의 결정 근거 — 이미 선택된 element 의 핸들·본체 self-hit 는 owner page 기준 unclamped 좌표로 판정하고(다른 page 위·page 좌우 밖 포함) 그 재-grab 의 grabBase 는 owner 좌표계 쌍이며, 미선택 element 의 첫 선택은 down 이 떨어진 page 의 사각형 안에서만 page-keyed 로 일어난다. 페이지 사각형 밖 down 의 처분은 §24.5 "여백 tap" ① 과 같은 술어(§22 "페이지 밖 tap")를 쓴다. [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) 의 owner page-local 절대 EMU 계약과 [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속) 의 어댑터 좌표 사상 책임을 준수하며, 선택 element 조작과 정의역이 다른 그리기·지우기 drag 의 band 구속은 [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip)(handwriting · shape Spec 소관)이 소유한다 |
 
 ---
 
@@ -3977,7 +3978,11 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 ### 26.5 페이지 밖으로 나간 element [계약]
 
-치수 변경으로 페이지 밖에 놓이게 된 element 는 좌표가 보정되지 않는다 — element 기하는 owner 페이지 기준 절대 좌표이고 페이지 치수는 그 좌표의 정의에 들어가지 않기 때문이다. 그 element 는 잘려 보이지 않고 조작으로 닿을 수도 없으나 모델에는 그대로 남으며, 치수를 되돌리면 다시 보인다.
+치수 변경으로 페이지 밖에 놓이게 된 element 는 좌표가 보정되지 않는다 — element 기하는 owner 페이지 기준 절대 좌표이고 페이지 치수는 그 좌표의 정의에 들어가지 않기 때문이다. 그 element 의 본체는 잘려 보이지 않고, **이미 선택된 element 가 아니면** 조작으로 닿을 수도 없다(페이지 사각형 밖의 down 은 element 첫 선택을 일으키지 않는다). 이미 선택된 element 는 선택 테두리와 핸들이 페이지 밖에서도 그려지며, 그 안쪽은 본체가 보이지 않아도 핸들·본체 모두 잡힌다. 어느 경우든 그 element 는 모델에 그대로 남으며, 치수를 되돌리면 다시 보인다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:isTapOutsidePageRect` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:containsBody`
+
+관련 ADR: [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(§17).
 
 ### 26.6 페이지 패널의 표시 한계 [계약]
 

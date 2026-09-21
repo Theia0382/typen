@@ -383,7 +383,7 @@ class HandwritingViewModel(
 
 ### 4.3 Live Stroke 생명주기 [목표 설계]
 
-**LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태.
+**LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태. `points` 는 전부 `ownerPageId` 기준 page-local EMU 이며, 호출자는 첫 hit band 를 벗어난 프레임의 점을 넘기지 않는다(그 프레임은 건너뛰고 재진입 점부터 이어진다) — live 상태는 유지되고 마지막 in-band 점이 보존되므로 이탈은 취소가 아니며, 경계점–재진입점 구간은 다른 세그먼트와 같은 보간 규칙을 따른다.
 
 ```kotlin
 data class LiveStrokeState(
@@ -432,7 +432,7 @@ clearEraserCursor()                                → _eraserCursor = null
 ```
 
 - `radiusEmu` 는 `eraseStrokeElementsAt` 에 넘어가는 값을 **그대로** 운반한다 — 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치한다 (SSoT — 산식 이중화 0).
-- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다. drag 가 그 band 를 벗어난 프레임에서는 상태를 갱신하지 않고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 pageTop 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. (지우기 대상 page 고정은 별개 정책으로 변경되지 않는다.)
+- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다. drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 pageTop 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 시각 커서와 실제 지우기가 같은 프레임 집합에서만 일어나고, 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
 - clear 는 drag 종료(up) / 2-finger 진입 / band 이탈 프레임에서 일어나며, gesture coroutine 이 중도 취소되는 경로에서도 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단).
 
 ### 4.4 allStrokeElements 집계 [목표 설계]
@@ -856,6 +856,7 @@ graph TD
 |---|---|---|
 | [ADR-0005](/Docs/Decisions/ADR-0005-자체벡터브러시엔진채택) | 자체 벡터 브러시 엔진 채택 (Android Ink API 폐기) | §3 이 규정하는 `DeterministicBrush` 결정론적 알고리즘과 §5.3 Catmull-Rom outline path 채택의 결정 근거 |
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §2.1·§2.2 가 규정하는 `StrokeElement.bounds` / `StrokePoint.x,y` 의 owner page-local 절대 EMU 좌표계 채택 근거 |
+| [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기·지우기 drag 경로의 owner band 구속 — 첫 hit band 를 벗어난 프레임은 좌표 소비·지우기·커서 갱신을 모두 건너뛴다 | §4.3 의 `LiveStrokeState.points` 가 전부 `ownerPageId` 기준이라는 전제(이탈 프레임의 점을 호출자가 넘기지 않음)와 `EraserCursorState` 의 이탈 프레임 처분(지우기·커서 갱신 skip + 숨김, 지우기 대상 page 의 첫 hit band 고정)의 결정 근거 — 처분은 입력 어댑터가 지고 `continueLiveStroke` · `eraseStrokeElementsAt` 시그니처는 band 를 모른다 |
 
 ---
 
