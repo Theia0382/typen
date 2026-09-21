@@ -205,7 +205,8 @@ private const val TAG = "EditorInputLayer"
  *   않는다) 시에는 dispatch 자체가 없으므로 호출되지 않는다. default `{}`.
  * @param onTapOutsidePage 페이지 사각형 밖(문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) tap
  *   시 호출되는 callback(호출자가 IME 세션 비활성화 수행) — [onTapDispatched] 와 상호배타(같은 tap
- *   에서 둘 다 호출되지 않는다). default `{}`.
+ *   에서 둘 다 호출되지 않는다). 그리기·지우기 도구의 첫 down 이 페이지 사각형 밖이면(시작 게이트)
+ *   그 down 도 아무 것도 시작하지 않고 이 callback 으로 통지된다 — 여백 tap 과 같은 처분. default `{}`.
  * @param imeSessionActiveProvider 현재 IME 세션 활성 축의 fresh read lambda. `TextTap` /
  *   `Deselect` 의 [EditorCommand.MoveCursor] dispatch 가 이 값의 부정을 `resumesEditing` 에
  *   싣는다 — 세션이 없는 상태(false)의 tap 은 이동이 아니라 배치이므로 `resumesEditing` 이
@@ -2434,9 +2435,11 @@ private suspend fun AwaitPointerEventScope.runShapePath(
 }
 
 /**
- * owner page 사각형(page-local EMU `[0,W]×[0,H]`) — [documentProvider] 를 leaf 에서
- * 역참조한다(§2.2.1 leaf 역참조 규율 — 초기식이 `ownerPageRectEmu(` 로 시작해 지역 고정
- * 정규식 검출을 피한다). [pageId] 가 [Document.pages] 에 없으면 null(production 도달 불가 —
+ * owner page 사각형(page-local EMU `[0,W]×[0,H]`) — [documentProvider] 를 leaf 인자 위치에서
+ * 역참조한다. 어댑터가 `documentProvider()` 의 파생·체이닝 결과를 지역 변수에 고정하면 stale
+ * 문서가 되살아나므로(`ProviderFreshnessUnitGuardTest` leg B 의 구조 정규식이 그 형태를 검출한다)
+ * 호출부는 `ownerPageRectEmu(documentProvider, …)` 로 받는다 — [isTapOutsidePageRect] 의 명명 인자
+ * 역참조와 같은 합법형이다. [pageId] 가 [Document.pages] 에 없으면 null(production 도달 불가 —
  * [pageId] 는 같은 문서에서 나온 [PageLocalHit] 의 소속 page 다).
  */
 private fun ownerPageRectEmu(documentProvider: () -> Document, pageId: PageId): RectEMU? =
