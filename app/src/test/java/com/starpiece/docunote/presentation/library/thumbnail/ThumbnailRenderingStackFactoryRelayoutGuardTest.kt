@@ -20,6 +20,8 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.fixtures.assertDisplayConservation
 import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.layout.fixtures.CanonicalDpiStackFixtures
+import com.starpiece.docunote.presentation.layout.fixtures.LayoutChainDigest
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -131,6 +133,32 @@ class ThumbnailRenderingStackFactoryRelayoutGuardTest : BaseTest() {
 
         // ⑷ 표시 경계 보존(I-LE3) — 서로소 + 합집합 + 부모↔첫 자식 이음매 연속.
         assertDisplayConservation(stack.layoutEngine, stack.document, outputParent)
+    }
+
+    /**
+     * [AC1] 화면 chain 축 (XP-2c — Planning §2.5 G2) — [ThumbnailRenderingStackFactory.create]
+     * 의 chain 이 화면 DPI(160) 를 흉내 낸 [CanonicalDpiStackFixtures.screenLikeChain] 과 같은
+     * line 경계를 내는지 검사한다. [PdfRenderingStackFactoryRelayoutGuardTest.XP1c_screenLikeChainAt160DiffersFromPdfChainAt72]
+     * 동형(두 팩토리는 DPI SSoT 정책이 같다).
+     */
+    @Test
+    fun XP2c_screenLikeChainAt160DiffersFromThumbnailChainAt72() {
+        val document = CanonicalDpiStackFixtures.canonicalDpiDocument()
+        val stack = factory.create(document)
+        val thumbnailDigest = LayoutChainDigest.of(stack.layoutEngine, stack.document)
+
+        val screenLikeAt72 = CanonicalDpiStackFixtures.screenLikeChain(document, rasterDpi = 72f)
+        assertWithMessage(
+            "72dpi screen-like chain 과 Thumbnail(72) chain 은 같은 DPI 이므로 항상 동등해야 " +
+                "한다 (대조 leg). 첫 불일치: ${screenLikeAt72.firstDifference(thumbnailDigest)}"
+        ).that(screenLikeAt72).isEqualTo(thumbnailDigest)
+
+        val screenLikeAt160 = CanonicalDpiStackFixtures.screenLikeChain(document, rasterDpi = 160f)
+        assertWithMessage(
+            "화면(160) chain 이 Thumbnail(72) chain 과 같은 line 경계를 내야 한다 (정준 DPI " +
+                "도입 전에는 실패 예상 — RED 자체가 기대 증거다). 첫 불일치: " +
+                "${screenLikeAt160.firstDifference(thumbnailDigest)}"
+        ).that(screenLikeAt160).isEqualTo(thumbnailDigest)
     }
 
     private companion object {
