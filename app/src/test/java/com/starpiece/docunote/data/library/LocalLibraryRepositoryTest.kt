@@ -2013,7 +2013,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(isolatedCache.get("stale-item")).isNull()
  val marker = File(thumbDir, ".render-contract")
  assertThat(marker.exists()).isTrue()
- assertThat(marker.readText().trim()).isEqualTo("3")
+ assertThat(marker.readText().trim()).isEqualTo("4")
  newScope.cancel()
  }
 
@@ -2029,7 +2029,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  thumbDir.mkdirs()
  val preservedFile = File(thumbDir, "preserved-item.webp")
  preservedFile.writeBytes(byteArrayOf(4, 5, 6))
- File(thumbDir, ".render-contract").writeText("3")
+ File(thumbDir, ".render-contract").writeText("4")
 
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
@@ -2089,7 +2089,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(staleFile.exists()).isFalse()
  val marker = File(thumbDir, ".render-contract")
  assertThat(marker.exists()).isTrue()
- assertThat(marker.readText().trim()).isEqualTo("3")
+ assertThat(marker.readText().trim()).isEqualTo("4")
  newScope.cancel()
  }
 
@@ -2161,7 +2161,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(staleFile.exists()).isFalse()
  assertThat(marker.exists()).isTrue()
- assertThat(marker.readText().trim()).isEqualTo("3")
+ assertThat(marker.readText().trim()).isEqualTo("4")
  // (2) purge 가 새 항목의 생성보다 뒤에 실행됐다면 아래 파일도 함께 지워졌을 것이다.
  val newItemThumb = File(thumbDir, "${item.id}.webp")
  assertThat(newItemThumb.exists()).isTrue()
