@@ -592,13 +592,18 @@ class ResolveHitTest : BaseTest() {
     // 명시한다 — forward 산식 재유도(replica) 금지. self-hit 재-grab 은 owner-local unclamped
     // 재해석(resolveSelfOwnerLocal)으로 baking 되어 handle grab 과 동일 clean 쌍이므로,
     // grabBase.pageId 는 down 이 hit 한 band page 가 아니라 element owner page 다.
+    //
+    // 단 owner-local 사상 자체는 스텁(stubOwnerLocal)이라 band-local ↔ owner-local 좌표 재해석
+    // 결함은 이 하네스에서 관측되지 않는다 — 그 관측(false-green 차단)은 실 ViewportManagerImpl
+    // 결합의 ResolveHitSelfBodyOwnerLocalTest 가 담당하고, 아래 TC-D3-GREEN 2건은 "self-hit 가
+    // page-keyed miss 를 면역한다" + "grabBase 는 owner 쌍이다" 계약 형태만 봉인한다.
     // ========================================
 
     @Test
     fun `resolveHit — owner=band 실 hitTestOverlay 선택 shape body press → Element (TC-D3-SUCCEED)`() = runTest {
-        // 단일 PermanentPage(owner=band) + 선택 shape — resolveHit 은 step3.5 self-hit
-        //   (resolveSelfBody: selectedElement!=null && containsBody true)에서 먼저 산출하므로
-        //   step3(elementControllers.resolve→realHitTestOverlay)에 도달하지 않는다 → realHitTestOverlay
+        // 단일 PermanentPage(owner=band) + 선택 shape — resolveHit 은 step3 self-hit
+        //   (resolveSelfBody: selectedId!=null && containsBody(owner-local) true)에서 먼저 산출하므로
+        //   step4(elementControllers.resolve→realHitTestOverlay)에 도달하지 않는다 → realHitTestOverlay
         //   콜백은 본 케이스에서 미호출(short-circuit). 본 케이스가 봉인하는 것은 (1) self-hit 우선
         //   산출 (2) owner=band grabBase.pageId 정합 (3) 실 LayoutEngineImpl 결합 시 비충돌이다.
         //   owner=band page-keyed 실결합 FIND(realHitTestOverlay 가 element 를 반환)의 GREEN 봉인은
@@ -628,7 +633,7 @@ class ResolveHitTest : BaseTest() {
         // owner=PermanentPage P1(선택 shape), down-band=PermanentPage P2(빈 overlays). 실
         //   hitTestOverlay(P2, point) 는 P2.overlays(빈)에서 검색 → null(page-keyed miss).
         //   self-hit(page-agnostic containsBody, selectedElement 라이브 geometry)가 우선 산출하여
-        //   Element(grabBase.pageId = down band=P2) → GREEN(self-hit 면역 입증).
+        //   Element(grabBase = owner 쌍(P1, owner-local)) → GREEN(self-hit 면역 입증).
         //
         //   self-hit 이 없으면 실 hitTestOverlay(P2) null → step5 TextWithElementSelected 가 되어
         //   본 단정(HitTarget.Element)이 실패한다(self-hit 면역 판별 속성).
@@ -888,6 +893,9 @@ class ResolveHitTest : BaseTest() {
     fun `resolveHit — 선택 없음 → resolveSelfHandle skip(owner-local 미호출) → 기존 firstHit 경로 (TC-NoSelection)`() = runTest {
         // 선택이 없으면 resolveSelfHandle 은 selectedId null 로 즉시 skip — owner-local 사상을 호출조차
         //   하지 않고 기존 firstHit(page-local) 경로로 진행한다. page hit + 선택 없음 → Text.
+        //   step4 의 페이지 사각형 게이트(isTapOutsidePageRect — 같은 owner-local 사상 소비)는 resolve
+        //   가 element 를 찾았을 때만 평가되므로, hitTestOverlay null 인 본 케이스에서는 호출 0 이
+        //   유지된다 — 아래 verify(exactly = 0) 가 "게이트는 resolve hit 뒤에만" 순서를 봉인한다.
         stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)

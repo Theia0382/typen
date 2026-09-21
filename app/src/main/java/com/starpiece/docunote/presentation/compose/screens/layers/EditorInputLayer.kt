@@ -1066,7 +1066,7 @@ private fun resolveSelectionHandle(
  * 선택 element 가 없거나([selectedId] null) owner page 미발견 / 문서 세로 extent 밖(사상 null)이면
  * null 을 반환한다.
  *
- * @param controller owner 식별원([ephemeralOwnerPageId]) + 좌표 사상 대상 controller (shape 또는 image).
+ * @param controller owner 식별원([ephemeralOwnerPageId])을 제공하는 선택 SSoT controller (shape 또는 image).
  * @param documentProvider 좌표 사상 대상을 제공하는 lambda. 호출 시점 평가 — leaf 인자
  *   위치([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 호출식)에서만 `documentProvider()`
  *   로 역참조하고 지역 고정하지 않는다.

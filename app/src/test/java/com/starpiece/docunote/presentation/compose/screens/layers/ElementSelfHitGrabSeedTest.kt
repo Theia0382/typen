@@ -67,9 +67,12 @@ import kotlin.math.abs
  * (좌표 변환 SSoT)와 정합함을 봉인한다. 점프 크기(band offset)는 오라클에 인코딩하지 않는다 —
  * "0 + pixel 변위" 만으로 판별하므로 forward 산식 재유도(replica)가 아니다.
  *
- * pre-fix(GrabBase(owner, band-local)) 에서는 첫 프레임 Δy = `cumulativeTop(band)`(owner=page0
- * 이므로 A4 page 높이)만큼 점프해 RED, D3(GrabBase(band, band-local) 일관 쌍) 후 GREEN. shape·image
- * 대칭으로 [resolveSelfBody] 의 두 controller 분기를 각각 겨냥한다.
+ * 불일치 쌍 GrabBase(owner, band-local) 이면 첫 프레임 Δy = `cumulativeTop(band)`(owner=page0
+ * 이므로 A4 page 높이)만큼 점프해 RED 다. 현행 self-hit 는 [resolveSelfBody] 가 owner-local
+ * unclamped 재해석으로 GrabBase(owner, owner-local) clean 쌍을 굽고, 미선택 first-select 만 band 쌍
+ * (페이지 사각형 안이라 clamp 항등)을 굽는다 — 어느 쪽이든 pageId 와 point 가 같은 좌표계라 첫 프레임
+ * 점프가 0 이다. shape·image 대칭으로 [resolveSelfBody] 의 두 controller 호출을 각각 겨냥하며, 혼합
+ * 용지 leg 는 band 폭 X clamp 가 seed 에 섞이지 않음(X 점프 0)을 추가로 봉인한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ElementSelfHitGrabSeedTest : BaseTest() {
@@ -186,7 +189,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
      * ① self-hit body 산출(grabbedHandle=null) ② 첫 프레임 점프 부재 ③ net Δ = pixel 변위를 봉인한다.
      */
     private fun assertSelfHitBodyGrabAlignment(ctx: SelfHitContext, document: Document, elementId: ElementId) {
-        // band=page1 안 body-local 좌표 (600k, 600k) — element bounds(300k..1300k) 내부(self-hit 발화).
+        // band=page1 안 band-local (600k, 600k) — owner-local 로는 (600k, H_A4 + 600k ≈ 11,292,000) 이며
+        //   element bounds(300k..1,300k × 300k..11,992,000) 내부라 owner-local 재해석에서 self-hit 가 발화한다.
         val bandLocalEmu = 600_000L
         val downX = CoordinateSystem.emuToPixel(bandLocalEmu, dpi)
         val downY = page0HeightPx + CoordinateSystem.emuToPixel(bandLocalEmu, dpi)
@@ -209,8 +213,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         ctx.grab(element, document)
         frames.forEach { ctx.drag(document, it) }
 
-        // ② 첫 프레임(down 재입력) 점프 부재 — grab seed 가 (band, band-local) 일관 쌍이면 curHit==grab.
-        //    pre-fix(owner, band-local) 이면 Δy = cumulativeTop(page1) = A4 높이 → tol 초과 RED.
+        // ② 첫 프레임(down 재입력) 점프 부재 — grab seed 가 (owner, owner-local) clean 쌍이면 curHit==grab.
+        //    불일치 쌍(owner, band-local) 이면 Δy = cumulativeTop(page1) = A4 높이 → tol 초과 RED.
         assertThat(abs(ctx.moveDeltaX.first())).isAtMost(tol)
         assertThat(abs(ctx.moveDeltaY.first())).isAtMost(tol)
 
