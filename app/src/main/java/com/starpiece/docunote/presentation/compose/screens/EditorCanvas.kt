@@ -73,6 +73,7 @@ import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLaye
 import com.starpiece.docunote.presentation.compose.screens.layers.LocalUptimeClock
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
+import com.starpiece.docunote.presentation.compose.screens.model.ElementHandleMetrics
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
@@ -1570,11 +1571,24 @@ fun EditorCanvas(
                     ?: selectedImageElement?.takeIf { it.id == contextMenuRequest.elementId }
                         ?.let { it.bounds to it.transform }
             if (geo != null) {
+                // 상·하 gap — 회전 핸들 원 전체를 비우는 상단(52dp 상당) / 핸들 반지름만 비우는
+                //   하단(12dp 상당)을 화면 dp 로 두고 표시 시점 배율로 EMU 화한다(텍스트 메뉴 여유
+                //   산출과 동형 3단 — dp → 화면 px(Density) → page-local EMU(screenLengthToPageLocalEmu)).
+                val menuTopGapEmu = screenLengthToPageLocalEmu(
+                    screenPx = with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() },
+                    scale = transformState.scale,
+                    dpi = dpi
+                )
+                val menuBottomGapEmu = screenLengthToPageLocalEmu(
+                    screenPx = with(density) { ElementHandleMetrics.MENU_BOTTOM_GAP_DP.dp.toPx() },
+                    scale = transformState.scale,
+                    dpi = dpi
+                )
                 val (anchorEmu, anchorBottomEmu) = selectedElementMenuAnchors(
                     geo.first,
                     geo.second,
-                    topGapEmu = 180_000L,
-                    bottomGapEmu = 180_000L
+                    topGapEmu = menuTopGapEmu,
+                    bottomGapEmu = menuBottomGapEmu
                 )
                 val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
                     document = document,
