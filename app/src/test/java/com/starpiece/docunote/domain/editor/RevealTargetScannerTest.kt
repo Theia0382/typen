@@ -268,6 +268,28 @@ class RevealTargetScannerTest {
         assertThat(result).isNull()
     }
 
+    @Test
+    fun `f - reversed direction (full-recalc generation as before) also yields null`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val layoutEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val reconstructed = layoutEngine.layoutDocument(original)
+
+        // 프로덕션 undo 의 실제 인자 방향 — before 가 직전 복원의 전체 재계산 산출이고,
+        // after 가 편집 당시의 국소 reflow 산출이라 세대가 어긋난다. 위 leg 와 방향만 반대이며,
+        // 알고리즘이 after 쪽 페이지를 훑는 구조라 방향 대칭성은 단언 없이는 자명하지 않다.
+        val originalPage = original.pages.first { it.id == parentId } as PermanentPage
+        val reconstructedPage = reconstructed.pages.first { it.id == parentId } as PermanentPage
+        assertThat(reconstructedPage).isNotSameInstanceAs(originalPage)
+
+        val result = computeRevealTarget(before = reconstructed, after = original)
+
+        assertThat(result).isNull()
+    }
+
     // =================================================================================
     // (g) 무변동 → null
     // =================================================================================

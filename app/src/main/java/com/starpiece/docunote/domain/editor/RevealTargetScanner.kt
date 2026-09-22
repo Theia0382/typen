@@ -29,7 +29,7 @@ import com.starpiece.docunote.domain.document.model.textLength
  * 그마저 없으면(공집합 변경 — `PromotionFailed` 처럼 Document 무변동인데 push 된 entry)
  * `null` 이다.
  *
- * # 거짓 양성 차단 (§4항 d)
+ * # 거짓 양성 차단 (위 우선순위 3)
  *
  * [Document]·[PermanentPage]·[PageElement]·[com.starpiece.docunote.domain.document.model.TextFlow]·
  * [Paragraph] 는 전부 평범한 `class` 로 `equals` override 가 없다 — `==` 는 이미 참조
@@ -44,8 +44,9 @@ import com.starpiece.docunote.domain.document.model.textLength
  * 문서 순서 첫 대상 하나만 낸다 — 화면은 하나뿐이고, 나머지 대상은 버린다.
  *
  * @param before 복원 직전 문서(재계산 전)
- * @param after 복원 직후 문서(재계산 전 — 호출자가 재계산 후 문서를 넘기면 우선순위 3 의
- *              래퍼 흡수에 더 크게 의존하게 될 뿐 결과 자체는 달라지지 않는다)
+ * @param after 복원 직후 문서 — 호출자는 **재계산 전** 문서를 넘긴다. 재계산 후 문서를 넘겨도
+ *              결과 자체는 같지만, 자식 chain 보유 페이지가 전량 새 인스턴스가 되어 무변동
+ *              페이지까지 우선순위 3 의 래퍼 흡수에만 의존하게 된다
  * @return 산출된 [RevealTarget], 변경이 없으면 `null`
  */
 internal fun computeRevealTarget(before: Document, after: Document): RevealTarget? {
