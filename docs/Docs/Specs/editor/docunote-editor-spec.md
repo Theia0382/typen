@@ -2929,6 +2929,7 @@ data class CursorPolicy(
 | [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) | 선택 element 의 page-agnostic 조작 도달성 — 핸들·본체 판정은 owner page 기준 unclamped, 첫 선택은 페이지 사각형 안 page-keyed | §26.5 의 "이미 선택된 element 가 아니면 조작으로 닿을 수도 없다" 와 "그 안쪽은 본체가 보이지 않아도 핸들·본체 모두 잡힌다"(선택 테두리 안쪽) 두 문면의 결정 근거 — 이미 선택된 element 의 핸들·본체 self-hit 는 owner page 기준 unclamped 좌표로 판정하고(다른 page 위·page 좌우 밖 포함) 그 재-grab 의 grabBase 는 owner 좌표계 쌍이며, 미선택 element 의 첫 선택은 down 이 떨어진 page 의 사각형 안에서만 page-keyed 로 일어난다. 페이지 사각형 밖 down 의 처분은 §24.5 "여백 tap" ① 과 같은 술어(§22 "페이지 밖 tap")를 쓴다. [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) 의 owner page-local 절대 EMU 계약과 [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속) 의 어댑터 좌표 사상 책임을 준수하며, 선택 element 조작과 정의역이 다른 그리기·지우기 drag 의 band 구속은 [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip)(handwriting · shape Spec 소관)이 소유한다 |
 | [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | §2.2 가 위임하는 `layoutDocument` 산출과 §11.2 `adoptRelayout` 이 채택하는 재-layout 산출이 기기 density · 매체와 무관하게 같은 line 격자(줄바꿈 · 쪽수)에 놓이는 근거 — 텍스트 측정 격자를 매체 무관 정준 DPI(72f)에 고정하고 Paint 풀을 측정 / 래스터 두 인스턴스로 나눈 결정이다. 그 직접 귀결로 재생성 뒤의 재-layout 은 세대 통일([ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩))만 남기고 격자 발산은 만들지 않으며, §24.3 · §24.4 의 동일 화면 엔진 인스턴스 불변식([ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속))은 격자가 아니라 인스턴스 정체를 재는 규약이라 그대로다. 본 명세의 명령 dispatch(§1.3 · §4) · 커서 · 선택 계약과 `EditorCommand` 표면은 이 결정의 영향을 받지 않는다(도메인 시그니처 무변경). 정준값의 SSoT 는 [Overview](/Docs/Overview) §5.2, 격자 정준성 규칙은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2 가 소유한다. [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) 를 대체한다 |
 | [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 — 릴리스 노트 고지, 자동 재저장 없음 | §11.2 의 `installDocument` 가 성공 시 `markInstalled` 로 dirty 를 초기화하는 규율(§12.1)과 §21 의 "편집분만 격리 보존" 전제가 "자동 재저장 없음" 의 근거다 — 구 앱이 저장한 문서는 [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) 규정 1 의 진입점 재-layout 이 열 때 자동 흡수하되 그 산출은 clean 으로 설치되므로 편집 없이 닫으면 파일이 바뀌지 않고, 재-layout 된 chain 은 사용자 편집 뒤 자동 저장(§12)으로만 파일에 실린다(§11.2 의 `adoptRelayout` 이 dirty 를 유지하는 규칙도 같은 원칙이다 — 재-layout 이 정규화한 내용은 이미 dirty 인 세션의 다음 저장에 실린다). 앱 안에는 고지 · 마커 · 다이얼로그를 두지 않으므로 §8 의 사용자 UI 액션과 §21.6 의 표출 규약에 신설 항목이 없다. 복구 스냅샷 주입(§21.4, [ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론))의 clean 마킹 우회와는 별개 축이다. [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) Consequences 의 cold 엔진 fit 어긋남 서술을 "구 앱 산출 문서의 저장값 한정" 으로 좁히는 정정도 이 결정이 소유한다 |
+| [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 — hit 24 dp · 회전 오프셋 40 dp · 메뉴 gap 비대칭 (52/12 dp) · 고배율 hit 하한 폐기 | §27 전체(dp 규격 · 세 소비자 단일 원천 · 환산 두 갈래 · 오프셋 불변식 · 겹침 최근접 · 메뉴 gap 비대칭 · 성립 조건)와 §24.9 hit 순서 문단의 element 핸들 최근접 문면, §24.4 배치 3분할 1 단의 element gap 비대칭 문면의 결정 근거 — 보이는 크기 · 잡히는 크기 · 회전 오프셋 세 값이 서로 다른 단위와 서로 다른 배율 결합식으로 흩어져 있던 것을 한 dp 원천으로 통합하고, 반경 안 첫 매치 반환을 최근접으로 바꾼 결정이다. [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 텍스트 선택 핸들 dp 규약을 element 축으로 **부분 확장**하며 대체하지 않는다 — §24.9 의 텍스트 핸들 규격 · 동률 End tie-break 는 그대로다. [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) 의 판정 정의역(owner page 기준 unclamped self-hit · 첫 선택의 페이지 사각형 한정)도 그대로이며, 이 결정은 그 정의역 안에서 쓰이는 반경 · 오프셋의 **단위**만 바꾼다. DOCUNOTE-248 이 확정한 element 메뉴의 anchor base 점 · 배치 사다리 · Popup 골격은 바뀌지 않는다 |
 
 ---
 
@@ -3403,7 +3404,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 텍스트 컨텍스트 메뉴 신호 (`TextContextMenuRequest`) | 메뉴 **종류만** 싣는 표출 신호(`Selection` / `Caret`) — `Selection` 은 비-collapsed selection 의 파생이라 수명이 그 선택과 결속되고, `Caret` 은 1 회성이다. 기하는 싣지 않고 소비측이 표시 시점에 산출한다(§24.4). 선택 element 메뉴 신호와 타입이 달라 값 병합이 성립하지 않으며, 화면 hub 가 element 메뉴 신호가 non-null 인 동안 텍스트 신호를 렌더용으로 `null` 하향해(`resolveRenderedTextContextMenuRequest`) 표출 공존을 배제한다 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuRequest.kt:TextContextMenuRequest` |
 | 선택 fragment (`SelectionFragment`) | 정의는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §13.1 이 소유한다 (선택 기하를 산출하는 모듈이 용어의 본가). 본 문서에서는 하이라이트 렌더(§24.3)와 메뉴 anchor 산출(§24.4)이 공유하는 질의 산출물로 쓴다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
 | anchor 세로 gap | 텍스트 컨텍스트 메뉴의 상·하 anchor 를 기준 rect 에서 각각 위·아래로 물리는 EMU 간격(약 2mm, §24.4) — 선택 element 의 회전 핸들 오프셋과 별개 상수다(텍스트 selection·caret 에는 회전 핸들이 없어 그 상수의 근거가 성립하지 않는다) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU` |
-| 하단 anchor 핸들 여유 | 비-collapsed selection 메뉴의 하단 anchor 에만 더하는 화면 dp 고정 여유(선택 핸들 시각 지름 25 dp + 여백 4 dp, §24.4) — 메뉴가 선택 아래로 뒤집혀 놓일 때 Popup 상단이 핸들 시각 하단 아래에 오게 한다. 표시 시점 배율로 나눠 page-local EMU 로 환산하므로 화면에서는 배율 무관 일정하다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuBottomClearanceEmu` |
+| 하단 anchor 핸들 여유 | 비-collapsed selection 메뉴의 하단 anchor 에만 더하는 화면 dp 고정 여유(선택 핸들 시각 지름 25 dp + 여백 4 dp, §24.4) — 메뉴가 선택 아래로 뒤집혀 놓일 때 Popup 상단이 핸들 시각 하단 아래에 오게 한다. 표시 시점 배율로 나눠 page-local EMU 로 환산하므로 화면에서는 배율 무관 일정하다. 그 환산 함수는 element 선택 chrome (§27) 과 공유하는 화면 길이 → page-local EMU 권위다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP` · `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthEmuConversions.kt:screenLengthToPageLocalEmu` |
 | 기대 에코 (expected echo) | IME 배치 flush 가 뒤늦게 올리는, 앱이 방금 자기 손으로 닫은 조합 텍스트와 동일한 값 — 새 입력이 아니라 배치 잔존물이므로 dispatch·대입·통지 없이 흡수한다(§25.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:expectedEcho` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:isExpectedEcho` |
 | IME 배치 경계 (batch boundary) | IME 가 여러 편집 명령을 `beginBatchEdit`~`endBatchEdit` 로 묶어 한 번에 flush 하는 경계 — 앱은 이 경계 진행 여부를 질의할 공개 API 를 갖지 않는다(§25.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveBareKeyRoute` |
 | 재동기 (resync) | coordinator 버퍼를 빈 값으로 되돌려 모델과의 정합을 다시 세우는 동작 — 거부된 값 뒤(`resyncBufferToModel`) 또는 자기 dispatch 뒤 버퍼가 모델 커서 직전 텍스트의 접미가 아니게 된 뒤(§25.3) 발생하며, 재정합 직후 관측한 모델 상태로 기대 상태를 다시 기준선 잡는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resyncBufferToModel` |
@@ -3426,6 +3427,8 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | escalation 단위 (문장 / 문단) | 더블탭이 겨냥하는 문장, 트리플탭(4 회 이상은 문단 유지)이 겨냥하는 문단 — `TextSelectionUnit` 이 표현하는 범위 종류이며 산식은 `TextBoundaryResolver.sentenceRangeAt`/`paragraphRange`(§24.10) | `app/src/main/java/com/starpiece/docunote/domain/editor/TextSelectionUnit.kt:TextSelectionUnit` |
 | tap 사슬 | 연속된 tap 을 창(`[doubleTapMinTimeMillis, doubleTapTimeoutMillis]`)·거리(slop 100 dp) 안에서 이어 세는 어댑터 상태 — 사슬이 이어질 때마다 tap 횟수가 올라 escalation 단위를 사상한다(§24.10) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:nextTapCount` |
 | 가장자리 밴드 | 텍스트 선택 드래그 중 포인터가 뷰포트 가장자리로부터 이 폭(48 dp) 안에 들어오면 자동 스크롤이 무장하는 판정대 — 침투 깊이에 비례해 300~1,500 dp/s 로 속도가 오른다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §22) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/TextSelectionEdgeScroll.kt:TextSelectionEdgeScroll` |
+| 선택 chrome (화면 상수) | 선택된 도형·이미지 위에 그려지는 편집 표면 일체 — 8 방향 resize 핸들 · 회전 핸들 · 선택 bounding box 테두리 · crop 미리보기 외곽선과 모서리 마크. 크기가 문서 길이가 아니라 화면 dp 로 규정되어 배율(zoom)과 무관하게 화면에서 같은 크기로 보이고 같은 면적으로 잡힌다(§27). 텍스트 선택 핸들(§24.9)과 같은 규약을 쓰되 dp 상수는 서로 독립이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ElementHandleMetrics` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome` |
+| 회전 핸들 오프셋 (화면 dp) | 회전 핸들 중심이 선택 bounding box 상단 중앙에서 위로 떨어지는 거리(40 dp) — 화면 상수라 hit 반경(24 dp) · 핸들 시각 반지름(8 dp) 과의 비가 배율 무관이며, 그 덕분에 회전 핸들 중심이 어떤 배율에서도 인접 상단 중앙 핸들의 hit 원 밖에 있다(§27). 텍스트 컨텍스트 메뉴의 anchor 세로 gap 과는 무관한 별개 축이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ROTATION_HANDLE_OFFSET_DP` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -3672,7 +3675,7 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 | 분할 | 소유 |
 |---|---|
-| 1. anchor 정의 (상·하 base 점, page-local EMU — 텍스트 `Selection` 은 하단 anchor 에 핸들 여유 가산) | `textContextMenuAnchors` (텍스트, 여유 EMU 환산은 `textContextMenuBottomClearanceEmu`) / 기하 산출 (element) |
+| 1. anchor 정의 (상·하 base 점, page-local EMU — 텍스트 `Selection` 은 하단 anchor 에 핸들 여유 가산, element 는 상·하 **비대칭** 화면 dp gap 을 물린다) | `textContextMenuAnchors` (텍스트, 여유 EMU 환산은 `screenLengthToPageLocalEmu`) / `selectedElementMenuAnchors` (element — 상단 52 dp · 하단 12 dp 를 같은 환산 함수로 EMU 화해 필수 인자로 받는다. 위쪽에만 회전 핸들이 있어 비대칭이며, 산식과 근거는 §27) |
 | 2. 좌표 산출 (page-local EMU → viewport-local px) | `EditorCanvas` — `InputCoordinateResolver.pageLocalEmuToScreenPx` 의 `pageId` 키 형태 |
 | 3. 재기준 + 배치 분기 (원점 가산 · y 정규화 · 사다리 3분기 · 가로 중앙 정렬 · 양변 clamp) | `AnchorPositionProvider` |
 
@@ -3696,7 +3699,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 7. anchor 공급 표의 rect 목록(`Selection` 은 선택 fragment 의 rect 전량, `Caret` 은 caret rect) 중 **하나 이상이 뷰포트 rect 와 교차**함 — 선택이 통째로 뷰포트 밖으로 나가면 메뉴도 숨고, 돌아오면 다시 표출된다. 술어를 anchor 두 점이 아니라 rect 전체로 잡는 이유: anchor 는 첫 rect 상단·마지막 rect 하단이므로 줄바꿈으로 wrap 된 다중 rect 선택에서는 두 anchor 가 모두 뷰포트 밖인데 중간 rect 는 화면에 보이는 배치가 성립하고, anchor 기준 술어는 그 경우 2 항이 금지하는 "메뉴 없이 하이라이트만" 을 스스로 만든다. 메뉴가 선택 수명 내내 상주하므로(§24.5) pan/zoom 으로 선택이 뷰포트를 벗어나는 구간은 상시적이며, 이 항이 없으면 배치 3분할 3 단(사다리 배치)의 세로 clamp 비대칭이 "선택은 안 보이는데 메뉴만 뷰포트 상단에 붙어 잔존" 하는 인공물로 노출된다
 8. **선택 드래그 진행 프레임이 아님**(핸들 grab 또는 long-press 유지 드래그 프레임 포함 — arm 이 살아 있는 구간 전체, §24.9) — release·취소로 복귀하면 그 프레임에 즉시 다시 표출된다(별도 상태 없음, 드래그 진행 신호를 그대로 재사용). 트리거 단위로는 2 항을 충족한다 — release 로 조작이 끝나면 그 자리에 메뉴가 선다. 귀결: 단어 선택 long-press 의 메뉴는 **손을 뗄 때** 선다([ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트))
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuRequest.kt:TextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:applyOutcome` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveTextContextMenuActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:isTextContextMenuActionEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveRenderedTextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAction.kt:TextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuBottomClearanceEmu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt:TextContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchorPositionProvider.kt:AnchorPositionProvider` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:anyTextMenuRectIntersectsViewport` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleCutFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleCopyFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handlePasteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleDeleteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:canPasteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt:normalizeClipboardLineBreaks` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:DeleteSelection` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:TextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent`(`LocalTextClipboardHost` 를 읽어 잘라내기·복사·붙여넣기·삭제·활성 술어를 화면에 결선하는 지점) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(메뉴 항목 액션 hub — 전체 선택 arm) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`(8 항 게이트 — `selectionDragActive`) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`(`onSelectionDragActiveChanged` 콜백 발화 지점)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuRequest.kt:TextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/TextContextMenuController.kt:applyOutcome` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveTextContextMenuActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:isTextContextMenuActionEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveRenderedTextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAction.kt:TextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP` · `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthEmuConversions.kt:screenLengthToPageLocalEmu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt:TextContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchorPositionProvider.kt:AnchorPositionProvider` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:anyTextMenuRectIntersectsViewport` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleCutFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleCopyFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handlePasteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleDeleteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:canPasteFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt:normalizeClipboardLineBreaks` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:DeleteSelection` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:TextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent`(`LocalTextClipboardHost` 를 읽어 잘라내기·복사·붙여넣기·삭제·활성 술어를 화면에 결선하는 지점) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(메뉴 항목 액션 hub — 전체 선택 arm) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`(8 항 게이트 — `selectionDragActive`) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`(`onSelectionDragActiveChanged` 콜백 발화 지점)
 
 ### 24.5 소거 트리거 [계약]
 
@@ -3793,7 +3796,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 핸들 크기는 화면 배율(zoom)과 무관하게 항상 같은 dp 로 보이고 잡힌다 — 시각 지름 25 dp, hit 판정 반경 24 dp(`SelectionHandleMetrics`). 두 값 모두 dp 가 SSoT 이며 pixel 환산은 소비자가 각자의 `Density` 로 수행한다. culling 으로 화면에서 사라진 페이지(끝 페이지 등)에 속한 핸들은 그 페이지 자체가 그려지지 않으므로 함께 미표시된다.
 
-**hit 순서**: `resolveHit` 의 판정 순서는 element 핸들(선택 도형·이미지의 crop/resize/rotate 핸들) → 텍스트 선택 핸들 → body 다(§24.1 의 element 우선 순서를 그대로 잇는다). 텍스트 선택 핸들 판정은 두 핸들의 화면 px 원 중심과 down 지점의 유클리드 거리를 재서 hit 반경 이내인 후보 중 더 가까운 쪽을 택하고, 거리가 같으면(동률) **End** 핸들을 tie-break 로 택한다. 이 판정은 tap 횟수와 무관하다 — 더블탭·트리플탭 보호(§24.10)는 hit 단계가 아니라 Up 판정에서 이뤄진다.
+**hit 순서**: `resolveHit` 의 판정 순서는 element 핸들(선택 도형·이미지의 crop/resize/rotate 핸들) → 텍스트 선택 핸들 → body 다(§24.1 의 element 우선 순서를 그대로 잇는다). element 핸들 판정도 같은 형태의 최근접이다 — hit 반경 안 후보 중 핸들 중심까지의 거리가 최소인 것을 택하고, 거리가 같으면 핸들 집합의 순회 순서가 앞선 쪽을 택한다(§27 — 동률 tie-break 축이 텍스트 핸들의 End 우선과 다르다). 텍스트 선택 핸들 판정은 두 핸들의 화면 px 원 중심과 down 지점의 유클리드 거리를 재서 hit 반경 이내인 후보 중 더 가까운 쪽을 택하고, 거리가 같으면(동률) **End** 핸들을 tie-break 로 택한다. 이 판정은 tap 횟수와 무관하다 — 더블탭·트리플탭 보호(§24.10)는 hit 단계가 아니라 Up 판정에서 이뤄진다.
 
 **두 진입점**
 
@@ -4009,6 +4012,86 @@ Editor 좌측 페이지 패널은 페이지별 용지 · 방향을 반영하지 
 - 고지는 **지금 상태 기준의 예고**다 — 같은 프리셋이 문서마다 다른 고지를 달 수 있고, 현재 페이지 설정이 바뀌면 문면도 바뀐다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:presetClampNotice` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:pagePresetMarginPreview` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:marginPresetPreview` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MarginPresetDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:LayoutTabTestTags` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:applyPagePreset` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:applyMarginPreset` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:withContentFloor` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:clampedTo` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/MarginPreset.kt:MarginPreset`
+
+---
+
+## 27. element 선택 chrome 의 화면 상수 규격 [계약]
+
+선택된 도형·이미지 위에 그려지는 편집 표면(선택 chrome)과 그 판정 반경, 선택 element 컨텍스트 메뉴의 세로 gap 은 전부 **화면 dp** 규격이다 — 화면 배율(zoom)이 몇이든 화면에서 같은 크기로 보이고 같은 면적으로 잡힌다. 텍스트 선택 핸들이 §24.9 에서 쓰는 규약(dp 가 SSoT · 겹침은 최근접)을 element 축으로 확장한 것이며, 두 계열의 dp 상수는 값이 같아도 서로 독립이다.
+
+### 27.1 dp 규격과 세 소비자 [계약]
+
+| 대상 | dp | 성격 |
+|---|---|---|
+| 핸들 원 시각 반지름 | 8 | 그려지는 길이 |
+| 핸들 원 테두리 두께 | 2 | 그려지는 길이 |
+| 선택 bounding box 테두리 두께 | 1.5 | 그려지는 길이 |
+| crop 미리보기 외곽선 두께 | 1.5 | 그려지는 길이 |
+| crop 모서리 마크 길이 | 16 | 그려지는 길이 |
+| crop 모서리 마크 두께 | 3 | 그려지는 길이 |
+| 핸들 hit 판정 반경 | 24 | 판정 길이 (지름 48 dp = 최소 터치 타깃) |
+| 회전 핸들 오프셋 | 40 | 좌표 (bounding box 상단 중앙에서 위로) |
+| 메뉴 상단 gap | 52 (= 40 + 8 + 4) | 좌표 |
+| 메뉴 하단 gap | 12 (= 8 + 4) | 좌표 |
+
+이 표가 규격의 **단일 원천**이며, 세 소비자가 여기서 갈라진다 — ① 렌더(핸들·테두리·crop 마크를 그린다) ② hit 판정(어느 핸들을 잡았는지 고른다) ③ 메뉴 배치(컨텍스트 메뉴 anchor 를 물린다). 소비자가 자기 상수를 따로 두지 않으므로 "보이는 자리 ≠ 잡히는 자리" 가 성립할 수 없다. 메뉴 gap 두 값은 다른 행에서 합성되며(오프셋·반지름·순수 여백 4 dp), 그 합성식의 보유처도 이 원천 하나다 — 소비자·테스트는 합성 결과를 값으로만 쓰고 산식을 재구성하지 않는다.
+
+텍스트 선택 핸들(§24.9)의 hit 반경 24 dp 와 값이 같지만 **별개 상수**다. 같은 값인 근거는 외부 가이드라인(최소 터치 타깃)이지 코드가 소유한 지식이 아니며, 물방울 핸들 한 쌍과 한 element 위 최대 9 개 원은 서로 다른 UI 객체다 — 한쪽만 조정해도 다른 쪽이 조용히 따라 움직이지 않는다. 메뉴 여백 4 dp 와 텍스트 메뉴의 핸들 여유 여백도 같은 이유로 독립이다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ElementHandleMetrics`
+
+### 27.2 환산 두 갈래 [계약]
+
+dp 는 소비 시점에 두 갈래로 환산되며, 어느 쪽도 배율을 인자로 더 받지 않는 형태로 소비자에게 전달된다.
+
+| 갈래 | 대상 | 산식 | 결과 |
+|---|---|---|---|
+| 그려지는 길이 | 핸들 반지름 · 두 테두리 두께 · crop 마크 2 값 · crop 외곽선 | `dp → 화면 px(소비자 Density) ÷ 표시 배율` | content px |
+| 좌표 · 판정 길이 | hit 반경 · 회전 핸들 오프셋 · 메뉴 상·하 gap | `dp → 화면 px(소비자 Density) ÷ 표시 배율 → page-local EMU` | page-local EMU |
+
+첫 갈래의 결과가 content px 인 이유는 chrome 이 viewport 변환(zoom/pan) **안쪽** 레이어에서 그려지기 때문이다 — 미리 배율로 나눠 두면 상위 변환이 다시 곱해 화면에서 상쇄된다. 둘째 갈래의 EMU 환산 권위는 함수 하나이며 텍스트 메뉴 하단 여유(§24.4)와 공유한다([Overview](/Docs/Overview) §5.2). 길이 환산이므로 viewport offset·transformOrigin 항은 개입하지 않는다.
+
+배율은 **draw 시점에** 읽는다 — 레이어가 배율을 Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로, read 지점을 lambda 로 draw scope 까지 미룬다. hit 축은 입력 어댑터가 down 프레임의 배율로 같은 환산을 수행해 domain 판정 함수에 EMU 로 주입한다 — domain 은 dp·Density·배율을 모르고 EMU 만 안다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:elementHandleChrome` · `:elementCropChrome` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome` · `:ResolvedCropChrome` · `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthEmuConversions.kt:screenLengthToPageLocalEmu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit`
+
+### 27.3 회전 핸들 오프셋 불변식 [계약]
+
+**`회전 핸들 오프셋 ≥ hit 반경 + 핸들 시각 반지름`** (40 ≥ 24 + 8).
+
+세 값이 같은 dp 원천에서 같은 배율 역보정을 받으므로 서로의 비가 배율과 무관하다. 따라서 회전 핸들 중심은 **어떤 배율에서도** 인접한 상단 중앙 핸들의 hit 원 밖에 있고, 회전 핸들 정중앙 tap 은 전 배율에서 회전으로 판정된다. 값이 아니라 이 **관계**가 계약이다 — hit 반경을 올리면 오프셋도 함께 올려야 하며, 그 강제는 컴파일이 아니라 가드 테스트가 진다.
+
+hit 반경에는 배율별 하한·상한을 두지 않는다. 전 배율에서 시각 크기와 hit 반경이 같은 화면 상수를 따르므로, 배율 2 에서 EMU 반경이 배율 1 의 절반이 되는 것은 화면 반경이 일정하다는 뜻이다. 귀결로 폭·높이가 약 48 dp(= hit 반경 × 2) 이하인 element 는 중심을 눌러도 코너 핸들이 먼저 잡혀 본체 드래그가 어렵다 — 구제 경로는 확대다. 화면 상수화 이후에는 확대할수록 핸들이 element 대비 상대적으로 작아져 본체 면적이 실제로 드러난다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/model/HandlePosition.kt:boundsHandlePositions` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt:renderHandles`
+
+### 27.4 겹침 최근접 판정 [계약]
+
+hit 반경 안에 핸들이 둘 이상 들어오면 **중심까지의 거리가 최소인 핸들**을 택하고, 거리가 같으면 **핸들 집합의 순회 순서가 앞선 쪽**을 택한다. resize 핸들 집합(8 방향 + 회전)과 crop 핸들 집합(crop 창 8 방향) 양쪽에 같은 규칙이 적용된다.
+
+최근접은 반경 확대의 **전제**다 — 반경이 24 dp 로 커지면 작은 element 나 작은 crop 창의 코너 근방에서 후보가 셋까지 늘고, 반경 안 첫 매치를 반환하는 판정은 그때 순회 순서라는 암묵 사실에 답을 맡긴다. 순회 순서는 핸들 집합 정의의 부수 효과이지 계약이 아니므로, 판정의 본류를 거리로 옮기고 순서는 동률 tie-break 로만 남긴다.
+
+동률 tie-break 축이 텍스트 선택 핸들(§24.9)의 **End 우선**과 다르다 — 텍스트 핸들은 두 개뿐이라 의미 있는 끝을 직접 지정할 수 있지만, element 핸들 집합은 최대 9 개이고 그중 어느 쪽이 "의미 있는" 지가 상황마다 달라 순회 순서를 규칙으로 명문화한다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/model/HandlePosition.kt:findHandleAt` · `:boundsHandlePositions` · `:cropHandlePositions` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:findHandleAt`
+
+### 27.5 메뉴 세로 gap 비대칭 [계약]
+
+선택 element 컨텍스트 메뉴의 상·하 anchor 는 회전 AABB 의 상·하 중앙 base 점에서 각각 **상단 52 dp · 하단 12 dp** 물러난다. 비대칭의 근거는 회전 핸들이 위쪽에만 있다는 사실 하나다 — 위쪽은 오프셋(40) + 핸들 반지름(8) + 순수 여백(4)만큼 비워야 회전 핸들 시각 원 **전체**가 메뉴 밖에 놓이고, 아래쪽은 회전 핸들이 없으므로 핸들 반지름(8) + 여백(4)이면 족하다. 두 값은 필수 인자로 주입되며 anchor 산출 함수는 자기 상수를 보유하지 않는다.
+
+base 점 산출(회전 4 꼭짓점의 AABB 상·하 중앙)·배치 사다리·Popup 골격은 §24.4 의 배치 3분할이 그대로 소유한다 — 이 절이 정하는 것은 base 점에서 물러나는 **거리의 단위와 대칭성**뿐이다. 텍스트 메뉴의 anchor 세로 gap(§24.4)은 EMU 상수이고 배율에 비례해 화면에서 늘고 주는 별개 축이다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementMenuAnchor.kt:selectedElementMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+
+### 27.6 성립 조건과 매체 비출력 [계약]
+
+**매체 비출력**: chrome 은 renderer 생성자가 아니라 **메서드 인자**로만 들어온다. 편집 화면 레이어만 핸들·crop 프리뷰 렌더 메서드를 호출하고 PDF · 썸네일 렌더 경로는 호출하지 않으므로, 선택 chrome 은 매체 출력물에 나타나지 않는다. 이 사실은 매체 경로 소스에 해당 심볼군이 0 회 등장함을 구조 게이트가 검사해 봉인한다.
+
+**조건부 성립**: 화면 상수성은 element 자신의 변형 배율이 1 인 경우에 성립한다. `ElementTransform` 의 scale 은 렌더에서 캔버스 배율로, hit 에서 좌표 역변환으로 적용되고 chrome 길이·판정 반경에는 적용되지 않으므로, scale ≠ 1 인 element 위에서는 chrome 이 그 배율만큼 함께 확대되어 보이고 같은 비율로 잡힌다. 현행 UI 의 리사이즈는 `bounds` 재작성으로 처리해 신규 element 의 scale 은 1 이며, 이 비대칭의 해소는 본 절의 범위 밖이다 — 계약이 무조건 성립한다고 적으면 거짓이 된다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:renderCropPreview` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:ElementTransform`
+
+관련 ADR: [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정)(주 소유) · [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트)(텍스트 축 원 규약 — 본 절이 부분 확장하며 대체하지 않는다) · [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(판정 정의역, 무대체)(§17).
 
 ---
 

@@ -236,6 +236,7 @@ flowchart TB
 | 썸네일 래스터 DPI (72) | `ThumbnailRenderingStackFactory.THUMBNAIL_DPI` | `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:THUMBNAIL_DPI` |
 | EMU → PDF point 변환 | `PdfFormat.emuToPoint` (EMU 상수는 `CoordinateSystem` 위임) | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:emuToPoint` |
 | 뷰포트 정변환 (zoom · pan) | `TransformState` | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
+| 화면 길이 → page-local EMU 환산 (표시 시점 배율 나눗셈 — 텍스트 컨텍스트 메뉴 하단 핸들 여유 · element 핸들 hit 반경 · 회전 핸들 오프셋 · element 메뉴 세로 gap 공통. 화면 dp 로 규정된 길이를 문서 좌표계에 놓아야 하는 소비자는 전부 이 함수를 거친다 — 점 좌표의 역변환이 아니라 **길이** 환산이므로 viewport offset · transformOrigin 항은 개입하지 않는다) | `screenLengthToPageLocalEmu` | `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthEmuConversions.kt:screenLengthToPageLocalEmu` |
 | 편집 명령 진입점 | `EditorViewModel.dispatch` | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
 | element 기하 공간 | `PageElement.bounds` (owner page-local 절대 EMU) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:bounds` |
 | 페이지 표면 extent (실효 치수 — 방향은 `widthEmu > heightEmu` 파생, 화면 · PDF · 썸네일 전 매체 공통) | `PageSettings.pageSize` | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |

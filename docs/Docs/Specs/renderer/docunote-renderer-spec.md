@@ -545,6 +545,8 @@ fun renderShapeElement(canvas: Canvas, element: ShapeElement)
 
 도형 종류 6종 (`ShapeType.LINE` / `RECTANGLE` / `ELLIPSE` / `ARROW` / `POLYGON` / `TEXT_BOX`) 의 정의는 [shape Spec](/Docs/Specs/shape/docunote-shape-spec) 영역. 실시간 프리뷰(드로잉 중 임시 도형)는 `renderLiveShape` 가 별도 담당 — 캐시를 쓰지 않고 채우기 alpha 를 50% 감소해 그립니다.
 
+선택 편집 chrome (핸들 · 선택 테두리) 을 그리는 `renderHandles` 는 크기 규격을 상수로 갖지 않고 **호출자가 배율 역보정해 넘긴 chrome 인자**로 받습니다 — 화면 축 길이이므로 §8.4 스칼라 변환이 아니라 §8.6 배율을 나눈 값이 들어오며, 편집 화면 레이어만 이 메서드를 호출합니다 (PDF · 썸네일 경로는 호출하지 않아 chrome 이 매체 출력물에 나타나지 않습니다). 규격 정본은 [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 입니다.
+
 ### 5.4 ImageRenderer [목표 설계]
 
 `ImageElement` 의 시각화. `referenceKey` 로 `.dnote` `media/` 의 이미지 데이터를 조회한 후 디코딩된 Bitmap 을 그리고, `style.border` 가 설정된 경우 테두리를 함께 그립니다.
@@ -581,6 +583,8 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 `imageBitmapCache.get(referenceKey, byteSource)` (`ImageBitmapCache.get` — `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache`) 는 §9.3 의 정책을 따릅니다. `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) 영역.
 
 `ImageStyle.crop` 은 `src` Rect 부분영역 클립으로 렌더에 적용됩니다 — 계약 정본은 [Image Spec](/Docs/Specs/image/docunote-image-spec) §2.4·§5.1.
+
+선택 편집 chrome 을 그리는 `renderHandles` 와 crop 편집 프리뷰를 그리는 `renderCropPreview` 는 크기 규격을 상수로 갖지 않고 **호출자가 배율 역보정해 넘긴 chrome 인자**로 받습니다 (ShapeRenderer §5.3 과 동형) — 화면 축 길이이므로 §8.6 배율을 나눈 값이 들어오며, 편집 화면 레이어만 두 메서드를 호출합니다. 규격 정본은 [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 입니다.
 
 ### 5.5 BackgroundRenderer [목표 설계]
 
@@ -655,7 +659,7 @@ object LinePaintConfigurator {
 | **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), viewport clip (`clipToBounds()` — 콘텐츠는 viewport rect 를 넘지 않는다). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded — 노드 extent 예산 절사값, §21 ⑧)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(originFractionX, originFractionY))` — content px → screen px zoom/pan 변환 GPU 합성. `transformOrigin` 은 viewport 중앙 screen point `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 padded layer 크기로 정규화한 fraction (center-pivot, §8.6) | content px → screen px |
 | **content Canvas** | Document content 출력 (`renderViewport`). `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합. `drawInvalidationIsolation()` 로 draw 무효화 격리 layer 보유 (transform-neutral compositing 전용 — 기하 identity, 정변환 인자 0) | content px (zoom 무관) |
-| **content-anchored sub-Box** | Cursor / Selection / Selection handle / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(노드 extent 예산 절사값)` 로 content origin 정합 — 원값(cumW·cumH)은 좌표·pan·입력·컬링이 소비합니다 (§21 ⑧). Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
+| **content-anchored sub-Box** | Cursor / Selection / Selection handle / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(노드 extent 예산 절사값)` 로 content origin 정합 — 원값(cumW·cumH)은 좌표·pan·입력·컬링이 소비합니다 (§21 ⑧). handle Layer 가 그리는 선택 chrome 의 시각 크기는 이 content px 공간에 놓이되 **배율 역보정된 화면 상수**입니다 — 배율을 draw 시점에 읽어 dp 규격을 나눠 넣으므로 상위 `graphicsLayer` 가 zoom 을 다시 곱해도 화면 크기가 일정합니다 ([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27). Cursor Layer 의 blink draw 무효화는 inner Box 공유 layer 로 버블하되, 점멸이 이산 토글이라 반주기당 1회(초당 2회)로 한정됩니다 — content Canvas 는 자체 격리 layer 로 이 버블에서 재기록되지 않습니다 | content px (zoom 무관) |
 | **input Layer (EditorInputLayer)** | pointer 좌표 → page-local EMU 역변환 (graphicsLayer **외부**, outer Box 직접 자식). 역변환은 §11.9 InputCoordinateResolver 가 담당 | screen px → page-local EMU |
 
 ```kotlin
@@ -948,6 +952,8 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 4. **Clean Architecture**: `CoordinateSystem` 은 Domain Layer 위치이며, 모든 레이어에서 참조 가능하다. `android.graphics.Matrix` 는 Presentation Layer 전용 타입이므로 Domain Layer 에 정의할 수 없다 (DIP 위반 회피).
 
 매체별 분기 (`Screen/Thumbnail` vs `Pdf`) 는 래스터 `dpi` 값 차이로 자연 흡수된다. PDF 매체에서 `dpi = 72f` 를 전달하면 Screen 공식 (`emu * dpi / EMU_PER_INCH`) 이 PDF 공식 (`emu / EMU_PER_PT`) 과 동일한 결과를 산출한다 (`72 / 914400 = 1 / 12700`).
+
+화면 축(2단계) 길이의 환산도 자기 산식을 두지 않는다 — 화면 dp 로 규정된 길이(선택 chrome 크기 · 핸들 hit 반경 · 메뉴 gap)는 소비자의 `Density` 로 화면 px 화한 뒤 §8.6 의 표시 배율을 나누고, 그 결과에 위와 같은 스칼라 변환을 적용해 content px 또는 page-local EMU 를 얻는다 (권위는 [Overview](/Docs/Overview) §5.2 의 화면 길이 → page-local EMU 환산 행, 규격 정본은 [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27).
 
 본 계약은 **래스터 축**이다 — 입력 EMU 를 산출한 텍스트 측정은 정준 DPI 격자(§9.1 측정 풀)이며, 텍스트 sub-renderer 가 세그먼트 안에서 래스터 Paint 로 그리는 글리프 advance 와 측정 EMU 의 px 환산 사이의 잔차는 [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 가 상한을 봉인한다(PDF 는 측정 · 래스터 DPI 가 같아 잔차 0).
 
@@ -1939,6 +1945,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | §1.3 "매체별 차이는 래스터 DPI 만" · §3.2 `dpi` 의 래스터 한정 · §8.1/§8.2 의 래스터 DPI 표 · §9.1 의 측정 풀 / 래스터 풀 인스턴스 분리 · §12.2 쪽수 귀결의 근거 — 텍스트 측정 격자를 매체 무관 정준 DPI(72f)에 고정하고 Paint 풀을 역할별 두 인스턴스로 나눈 결정이다. 그 직접 귀결로 매체 차이는 래스터 DPI 스칼라 하나로만 남고 line 격자 · 쪽수는 매체 공통이 되며, §8.4 의 스칼라 변환 계약은 래스터 축으로 한정된다. 정준값의 SSoT 는 [Overview](/Docs/Overview) §5.2, 격자 정준성 규칙은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2 가 소유하며, 본 명세의 `renderPage` 진입점 · 합성 순서 · §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다(래스터 DPI 의 소비 형태는 그대로다). [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) 를 대체한다 |
 | [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택) | 텍스트 측정·래스터 Paint 의 선형 advance 채택 — 측정 풀 LINEAR · 래스터 풀 LINEAR+SUBPIXEL · getRunAdvance | §9.1 "역할별 텍스트 플래그" 문단의 근거 — 측정 풀과 래스터 풀 모두 선형 advance 를 쓰고 서브픽셀 위치는 래스터 풀에만 켜며 `hinting` 은 기본값을 유지하기로 한 결정이다. 그 직접 귀결로 §5.1 텍스트 sub-renderer 의 세그먼트 단위 `drawText` 가 측정 EMU 와 같은 산식의 advance 위에서 유지되고, 프레임 경로의 변경은 래스터 Paint 의 플래그뿐이다. 실기기 120Hz 회귀 시 첫 처분은 래스터 풀의 서브픽셀 위치 제거이며, 그래도 회귀면 본 결정과 [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 만 대체된다(측정 정준 DPI 자체는 유지). §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) | 측정↔래스터 드리프트의 세그먼트 drawText 유지와 상한 봉인 | §5.1 · §4.2.3 의 세그먼트 단위 `drawText` 가 측정 정준화 뒤에도 유지되는 근거이자 §8.4 래스터 축 문단이 지목하는 잔차 상한의 소유자 — 화면 매체에서 측정 Paint(정준 DPI)와 래스터 Paint(매체 DPI)의 크기가 달라 생기는 세그먼트 끝 잔차를 글리프 단위 배치나 캔버스 `scale` 로 없애지 않고, 세그먼트 단위 `drawText` 를 유지한 채 잔차 상한(단독 글리프 문단 줄당 ≤ 0.5px@280dpi · 임의 글리프 ≈ 0.03px/글리프 · PDF 는 0)을 자동 가드로 봉인한 결정이다. §1.3 "매체별 캔버스 변환 트릭 사용 안 함" 과 [ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) 옵션 C 기각 사유가 그대로 보존되며, 텍스트 sub-renderer 의 프레임 경로는 코드 무변경이다 |
+| [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 | §5.3 · §5.4 의 chrome 인자 축, §6.1.1 sub-Box 행의 배율 역보정 문면, §8.4 화면 축 길이 환산 문단의 근거 — 선택 편집 chrome 의 크기 규격을 content px · EMU 상수에서 화면 dp 원천으로 옮기고, 그 환산을 §8.6 배율 나눗셈 + 스칼라 변환 합성으로 고정한 결정이다. 규격 정본은 [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이 소유한다. `renderPage` 진입점 · §3.3 합성 알고리즘 · §8.5 · §8.6 의 좌표 변환 계약 · 래스터 DPI 체계는 이 결정의 영향을 받지 않는다 — chrome 은 생성자가 아니라 메서드 인자로만 들어오므로 PDF · 썸네일 스택의 조립도 바뀌지 않는다 |
 
 ---
 

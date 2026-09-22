@@ -601,7 +601,7 @@ data class LiveShapeState(
 interface ShapeRenderer {
     fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext)
     fun renderLiveShape(canvas: Canvas, type: ShapeType, start: PointEMU, end: PointEMU, style: ShapeStyle)
-    fun renderHandles(canvas: Canvas, element: ShapeElement)
+    fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome)
     fun invalidatePath(id: ElementId)
 }
 ```
@@ -610,14 +610,16 @@ interface ShapeRenderer {
 |--------|--------|------|
 | `render` | `DefaultPageRenderer` (RenderingPipeline) | 완성된 도형 렌더링 (Path 캐시 사용) |
 | `renderLiveShape` | `ShapeLayer` Composable | 그리기 중 실시간 프리뷰 (캐시 미사용, 채우기 50% 투명) |
-| `renderHandles` | `ShapeLayer` Composable | 선택 도형의 편집 핸들 (8 resize + 1 rotation) |
+| `renderHandles` | `ShapeLayer` Composable | 선택 도형의 편집 핸들 (8 resize + 1 rotation). 크기 규격 (핸들 반지름 · 핸들 테두리 두께 · 선택 bounding box 테두리 두께 · 회전 핸들 오프셋) 은 호출자가 넘기는 `chrome` 이 전부 정한다 — 렌더러는 자기 크기 상수를 보유하지 않는다 |
 | `invalidatePath` | 현재 production callsite 0 (API 표면) | 지정 `ElementId` 의 Path 캐시 항목을 능동 무효화(멱등). geometry 변화는 합성 key 불일치로 이미 구조적 auto-miss 이므로, 그와 무관하게 능동 무효화가 필요한 경우를 위한 표면 |
 
 **좌표 계약**: element의 모든 vertex/control point는 **page-local EMU** 기준. 호출자가 상위 multi-page 변환 담당. pixel 변환은 `RenderMediaContext.dpi`를 통해 구현체 내부에서 수행.
 
 **매체 시각 동등성**: Editor / Thumbnail / PDF 모두 동일 `ShapeElement` 입력에 대해 시각 동등 결과 보장.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:ShapeRenderer`.
+**chrome 주입 계약**: `renderHandles` 의 `chrome` 은 화면 dp 규격을 표시 시점 viewport 배율로 이미 나눈 값이다 — 길이 3 종 (핸들 반지름 · 핸들 테두리 두께 · 선택 테두리 두께) 은 content px 이고 회전 핸들 오프셋은 page-local EMU 다. 따라서 이 메서드는 배율을 인자로 받지 않으며, 그려진 chrome 은 배율이 몇이든 화면에서 같은 크기다. 규격의 단일 원천과 배율 역보정 산식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이 소유한다. 이 메서드의 호출자는 편집 화면 레이어뿐이며 PDF · 썸네일 렌더 경로는 호출하지 않는다 — 선택 chrome 은 매체 출력물에 나타나지 않는다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:ShapeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome`.
 
 ### 5.2 ShapeRendererImpl [계약]
 
@@ -665,7 +667,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 
 **renderLiveShape**: 캐시 미사용, 채우기 alpha 50% 감소 (`alpha * 0.5`).
 
-**renderHandles**: `HandleRenderer.renderHandles(canvas, bounds, transform, dpi)` 위임. 핸들 좌표는 `HandlePosition.boundsHandlePositions`에서 EMU로 계산.
+**renderHandles**: `HandleRenderer.renderHandles(canvas, bounds, transform, dpi, chrome)` 위임 — 받은 `chrome` 을 그대로 통과시키고 자체 가공하지 않는다. 핸들 좌표는 `HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu)` 에서 EMU 로 계산하며, 회전 핸들 오프셋도 `chrome` 이 실어 온다 (렌더가 그리는 회전 핸들 자리와 hit 판정이 읽는 자리가 같은 값을 공유한다).
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/shape/rendering/ShapeRendererImpl.kt:ShapeRendererImpl`.
 
@@ -684,6 +686,7 @@ fun ShapeLayer(
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
     transformState: TransformState = TransformState.IDENTITY,
+    scaleProvider: () -> Float,
     modifier: Modifier = Modifier
 )
 ```
@@ -697,9 +700,11 @@ fun ShapeLayer(
 | 대상 | 조건 | 호출 메서드 |
 |------|------|------------|
 | 실시간 프리뷰 | `liveShapeState != null` **&&** `liveShapeOwnerPageTopContentPx != null` | `shapeRenderer.renderLiveShape()` |
-| 편집 핸들 | `selectedShapeElement != null` **&&** `ownerPageTopContentPx != null` | `shapeRenderer.renderHandles()` |
+| 편집 핸들 | `selectedShapeElement != null` **&&** `ownerPageTopContentPx != null` | `shapeRenderer.renderHandles()` — chrome 은 draw 시점에 해상 |
 
 **렌더링하지 않는 대상**: 완성된 도형 (RenderingPipeline -> DefaultPageRenderer 경로에서 처리).
+
+**`scaleProvider` 의 역할**: 표시 시점 viewport 배율을 **draw 시점에** 읽는 lambda 이며 기본값을 두지 않는다. Canvas draw 블록은 `Density` 를 함께 갖고 있으므로 그 자리에서 화면 dp 규격을 배율 역보정해 핸들 chrome 으로 해상한다 — 배율을 Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 read 지점을 draw 로 미룬다. `transformState` 와 역할이 다르다: `transformState` 는 이 Layer 자신의 Canvas 변환을 끄기 위한 명시 고정 (IDENTITY — 배율은 상위 `graphicsLayer` 가 단독 전담) 이고, 배율값은 오직 chrome 크기 역보정에만 쓰인다. 기본값을 두면 배선 누락이 컴파일을 통과해 핸들이 다시 배율에 비례해 확대되므로 필수 인자다. 규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27.
 
 **Canvas Transform**: `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 사용. Content EMU -> Screen Pixel 좌표 변환.
 
@@ -861,8 +866,9 @@ class EditorDependencies(
 | [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 선택 하이라이트 렌더의 전용 레이어 귀속과 화면 엔진 세대 결속 | 간접 — 텍스트 선택 하이라이트 레이어에 배정된 Z 슬롯(`SelectionLayer` Z=2.8)이 §5.3 ShapeLayer 의 Z-Order 행에 반영되는 근거. `ShapeLayer` 자체의 Z 값(2.5f)·렌더 대상·좌표 계약은 이 결정으로 바뀌지 않는다 |
 | [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기·지우기 drag 경로의 owner band 구속 — 첫 hit band 를 벗어난 프레임은 좌표 소비·지우기·커서 갱신을 모두 건너뛴다 | 본 문서의 절을 직접 규정하지 않는다 — 도형 그리기 drag(§4.4)는 ADR-0127 이 규정하고, 이 ADR 의 유효 항(지우개 이탈 프레임 처분)은 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 소유다. 처분은 입력 어댑터가 지고 `updateDrawing` 시그니처는 band 를 모른다는 구조 전제는 ADR-0127 과 공유한다 |
 | [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) | 그리기 drag 의 owner 기준 연속 사상 — 손글씨는 page 밖으로 연장하고 표시만 자르며, 도형은 owner 사각형으로 축별 clamp 하고, 시작은 페이지 사각형 안에서만 | §4.4 의 `LiveShapeState.end` 가 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형으로 축별 clamp 된다는 전제와 시작 정의역(페이지 사각형 안 down 만 — 여백 tap ① 처분)의 결정 근거 |
+| [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 — hit 24 dp · 회전 오프셋 40 dp · 메뉴 gap 비대칭 (52/12 dp) · 고배율 hit 하한 폐기 | §5.1 `renderHandles` 의 `chrome` 인자와 §5.2 위임 서술의 `rotationHandleOffsetEmu` 소비, §5.3 `scaleProvider` 필수 인자의 결정 근거 — 도형 선택 chrome 의 크기 규격이 content px · EMU 상수에서 화면 dp 원천으로 옮겨졌다. 규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이며 [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 **부분 확장** (대체 아님) 이다. `ShapeElement` 모델 · 좌표 계약 · 렌더 순서는 이 결정으로 바뀌지 않는다 |
 
-그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
+그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 
 ---
 

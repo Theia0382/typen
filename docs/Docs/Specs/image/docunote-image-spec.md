@@ -365,7 +365,7 @@ interface ImageByteSink {
 | `ImageByteSourceResolver.resolveBytes` | referenceKey → raw byte read-only 조회 (§2.5) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:resolveBytes` |
 | `ImageByteSink.storeBytes` | referenceKey → raw byte 등록 (§2.6) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:storeBytes` |
 | `MediaBytesStore` 공개 API | in-memory byte store (resolveBytes/storeBytes/removeBytes/clear/keys/size) — 공개 메서드 목록은 §3.1 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` |
-| `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
+| `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
 | `ImageViewModel` 공개 API | 삽입/선택/변환/crop/스타일 편집 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
 | `ImageViewModel.transformController` | 입력 레이어의 drag-loop 직접 구동 + `ElementControllerSet` 조립용 controller 노출 (§4.1) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:transformController` |
 
@@ -691,20 +691,27 @@ fun updateSelectedImageStyle(style: ImageStyle)
 ```kotlin
 interface ImageRenderer {
     fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
-    fun renderHandles(canvas: Canvas, element: ImageElement)
-    fun renderCropPreview(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
+    fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome)
+    fun renderCropPreview(
+        canvas: Canvas,
+        element: ImageElement,
+        mediaContext: RenderMediaContext,
+        cropChrome: ResolvedCropChrome
+    )
 }
 ```
 
 | 메서드 | 책임 |
 |--------|------|
 | `render` | committed `ImageElement` 렌더링 (Bitmap 디코딩 + Transform 적용 + `style.crop` 부분영역 clip + placeholder fallback) |
-| `renderHandles` | 선택된 이미지의 편집 핸들 렌더링 (8 ResizeHandle + 1 RotationHandle) |
-| `renderCropPreview` | crop 편집-중 프리뷰 렌더링 — `render` 와 divergent 한 편집 전용 경로: full-source frame `F` 를 `bounds`+`style.crop` 으로부터 역산(`ImageCropGeometry.uncrop`)해 전체 소스 + crop 창 밖 dim overlay + crop 창 outline + crop 조정 핸들을 그린다. `render`/`renderHandles` 시그니처·committed draw 경로는 변경하지 않는다(SRP) |
+| `renderHandles` | 선택된 이미지의 편집 핸들 렌더링 (8 ResizeHandle + 1 RotationHandle). 크기 규격 (핸들 반지름 · 핸들 테두리 두께 · 선택 테두리 두께 · 회전 핸들 오프셋) 은 호출자가 넘기는 `chrome` 이 전부 정한다 |
+| `renderCropPreview` | crop 편집-중 프리뷰 렌더링 — `render` 와 divergent 한 편집 전용 경로: full-source frame `F` 를 `bounds`+`style.crop` 으로부터 역산(`ImageCropGeometry.uncrop`)해 전체 소스 + crop 창 밖 dim overlay + crop 창 outline + crop 조정 핸들을 그린다. `render`/`renderHandles` 의 committed draw 경로는 변경하지 않는다(SRP). crop 외곽선 두께와 모서리 마크의 길이 · 두께는 호출자가 넘기는 `cropChrome` 이 정한다 |
 
 **매체 시각 동등성**: Editor / Thumbnail / PDF 매체 모두 동일 `ImageElement` 입력에 대해 시각 동등 결과 보장.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer`
+**chrome 주입 계약**: `chrome` / `cropChrome` 은 화면 dp 규격을 표시 시점 viewport 배율로 이미 나눈 값이다 — 그려지는 길이는 content px 이고 회전 핸들 오프셋만 page-local EMU 다. 두 메서드는 배율을 인자로 받지 않으며, 그려진 chrome 은 배율이 몇이든 화면에서 같은 크기다. 규격의 단일 원천과 배율 역보정 산식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이 소유한다. 두 메서드의 호출자는 편집 화면 레이어뿐이며 PDF · 썸네일 렌더 경로는 호출하지 않는다 — 선택 chrome 과 crop 마커는 매체 출력물에 나타나지 않는다. 매체 시각 동등성은 `render` 가 그리는 committed 본체의 성질이며 편집 chrome 은 그 대상이 아니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedCropChrome`
 
 ### 5.2 ImageRendererImpl [목표 설계]
 
@@ -762,13 +769,13 @@ Bitmap 디코딩 실패 시 시각적 fallback.
 
 #### 5.2.3 편집 핸들 렌더링 (renderHandles) [목표 설계]
 
-`HandleRenderer`에 위임. `HandleRenderer.renderHandles(canvas, bounds, transform, dpi)` 호출.
+`HandleRenderer`에 위임. `HandleRenderer.renderHandles(canvas, bounds, transform, dpi, chrome)` 호출 — 받은 `chrome` 을 그대로 통과시키고 자체 가공하지 않는다.
 
-**핸들 구성**: 8 ResizeHandle + 1 RotationHandle (`HandlePosition.boundsHandlePositions` SSoT).
+**핸들 구성**: 8 ResizeHandle + 1 RotationHandle (`HandlePosition.boundsHandlePositions(bounds, chrome.rotationHandleOffsetEmu)` SSoT — 회전 핸들 오프셋도 `chrome` 이 실어 온다).
 
-**핸들 시각**: 흰색 채우기 원 (배경) + 파란색 테두리 원 (전경), 반경 8px, 테두리 2px.
+**핸들 시각**: 흰색 채우기 원 (배경) + 파란색 테두리 원 (전경). 색은 `HandleRenderer` 가 고정하고, 반지름 (8 dp) · 테두리 두께 (2 dp) · 선택 bounding box 테두리 두께 (1.5 dp) 는 화면 dp 규격을 배율 역보정한 `chrome` 값이다 — 배율이 몇이든 화면 크기가 같다. 규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27.
 
-**Shape/Image 통합 SSoT**: ShapeRendererImpl과 동일 HandleRenderer 위임 path를 통해 동일 핸들 시각 보장.
+**Shape/Image 통합 SSoT**: ShapeRendererImpl과 동일 HandleRenderer 위임 path를 통해 동일 핸들 시각 보장. 두 렌더러가 받는 `chrome` 도 같은 dp 원천에서 해상되므로 크기까지 동일하다.
 
 #### 5.2.4 Paint 풀링 (GC 압력 제거) [목표 설계]
 
@@ -842,6 +849,7 @@ fun ImageLayer(
     imageRenderer: ImageRenderer,
     transformState: TransformState = TransformState.IDENTITY,
     cropPreviewActive: Boolean = false,
+    scaleProvider: () -> Float,
     modifier: Modifier = Modifier
 )
 ```
@@ -857,6 +865,7 @@ fun ImageLayer(
 | `imageRenderer` | 이미지 렌더러 (EditorDependencies에서 주입) |
 | `transformState` | 줌/패닝 변환 상태 (Content -> Screen 변환). IDENTITY 바인딩 |
 | `cropPreviewActive` | crop 편집 중 — committed·resize-핸들 경로 대신 편집 전용 프리뷰(full source + dim + crop 창 outline + crop 핸들)를 그린다 |
+| `scaleProvider` | 표시 시점 viewport 배율을 **draw 시점에** 읽는 lambda (기본값 없음). Canvas draw 블록이 보유한 `Density` 와 함께 읽어 핸들 chrome · crop chrome 을 해상한다 — 배율을 Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 read 지점을 draw 로 미룬다. `transformState` 와 역할이 다르다: 그 인자는 이 Layer 자신의 Canvas 변환을 끄기 위한 IDENTITY 고정이고, 배율값은 오직 chrome 크기 역보정에만 쓰인다. 기본값을 두면 배선 누락이 컴파일을 통과해 핸들이 다시 배율에 비례해 확대되므로 필수 인자다 (규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27) |
 
 **렌더링 흐름**:
 
@@ -900,21 +909,29 @@ Shape/Image 모듈이 공유.
 
 ```kotlin
 class HandleRenderer {
-    fun renderHandles(canvas: Canvas, bounds: RectEMU, transform: ElementTransform, dpi: Float)
+    fun renderHandles(
+        canvas: Canvas,
+        bounds: RectEMU,
+        transform: ElementTransform,
+        dpi: Float,
+        chrome: ResolvedHandleChrome
+    )
     fun cleanup()
 }
 ```
 
-**핸들 시각 SSoT**:
+**핸들 시각 규격의 소유**: 색만 이 클래스가 고정하고, 크기는 전부 `chrome` 이 실어 온다 — 이 클래스는 크기 상수를 보유하지 않는다.
 
-| 상수 | 값 |
-|------|-----|
-| `HANDLE_RADIUS_PX` | 8f |
-| `HANDLE_STROKE_WIDTH_PX` | 2f |
-| 채우기 | 흰색 (`Color.WHITE`) |
-| 테두리 | 파란색 (`Color.BLUE`) |
+| 항목 | 값 | 소유 |
+|------|-----|------|
+| 채우기 | 흰색 (`Color.WHITE`) | `HandleRenderer` 필드 고정 |
+| 테두리 색 | 파란색 (`Color.BLUE`) | `HandleRenderer` 필드 고정 |
+| 핸들 원 반지름 | 8 dp | 화면 dp 규격 — `chrome.handleRadiusPx` (배율 역보정된 content px) |
+| 핸들 원 테두리 두께 | 2 dp | 화면 dp 규격 — `chrome.handleStrokeWidthPx` |
+| 선택 bounding box 테두리 두께 | 1.5 dp | 화면 dp 규격 — `chrome.boundsBorderStrokeWidthPx` |
+| 회전 핸들 오프셋 | 40 dp | 화면 dp 규격 — `chrome.rotationHandleOffsetEmu` (page-local EMU 로 환산된 좌표) |
 
-Paint 풀링으로 GC 압력 제거. ShapeRendererImpl + ImageRendererImpl이 동일 인스턴스 패턴으로 사용.
+dp 규격의 단일 원천과 배율 역보정 산식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이 소유한다. Paint 풀링으로 GC 압력을 제거하되, 두께 2 종은 색·style 과 달리 매 호출 `chrome` 값으로 재설정한다 (화면 상수라 호출마다 값이 다를 수 있다). ShapeRendererImpl + ImageRendererImpl이 동일 인스턴스 패턴으로 사용.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt:HandleRenderer`
 
@@ -1063,6 +1080,7 @@ graph LR
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | 직접 — `ImageElement.bounds` 가 owner PermanentPage 의 page-local EMU 좌표계를 사용하는 근거 (§6.1) |
 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 직접 — `insertImage` 의 삽입 대상 페이지가 커서(`pageId` 미보유) 가 아닌 dispatch 시점 도메인 해상(`Target.CaretDisplayPage`)으로 결정되는 계약의 근거 (§4.4) |
 | [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 간접 — 텍스트 선택 하이라이트 레이어에 배정된 Z 슬롯(`SelectionLayer` Z=2.8)이 §5.4 ImageLayer 의 Z-Index 행에 반영되는 근거. `ImageLayer` 자체의 Z 값(2.7f)·책임·좌표 계약은 이 결정으로 바뀌지 않는다 |
+| [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | 직접 — §5.1 두 메서드의 chrome 인자, §5.2.3 핸들 시각의 dp 규격, §5.4 `scaleProvider` 필수 인자, §5.5 `HandleRenderer` 의 크기 상수 소멸의 결정 근거. 이미지 선택 chrome 과 crop 마커의 크기 규격이 content px 상수에서 화면 dp 원천으로 옮겨졌고, 핸들 겹침 판정이 최근접으로 바뀌었다. 규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이며 [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 **부분 확장** (대체 아님) 이다. `ImageElement` 모델 · 좌표 계약 · crop 산식은 이 결정으로 바뀌지 않는다 |
 
 ## 11. 관련 코드 위치 [계약]
 
@@ -1085,7 +1103,9 @@ graph LR
 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt` | Bitmap LRU 캐시 (§5.3) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt` | 선택 이미지 핸들/프리뷰 Composable (§5.4) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/CanvasTransformHelper.kt` | Element/Viewport transform 공유 유틸 (§5.5) |
-| `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt` | 편집 핸들 공유 렌더러 (§5.5) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt` | 편집 핸들 공유 렌더러 — 색만 보유하고 크기는 주입받는다 (§5.5) |
+| `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt` | 배율 역보정이 끝난 핸들 · crop chrome 값 타입 (§5.1) |
+| `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt` | element 선택 chrome 의 화면 dp SSoT 와 배율 역보정 해상 함수 — 규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt` | `LineStyle` → `Paint` 변환 SSoT (§5.5) |
 
 ---
