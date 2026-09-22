@@ -1570,7 +1570,12 @@ fun EditorCanvas(
                     ?: selectedImageElement?.takeIf { it.id == contextMenuRequest.elementId }
                         ?.let { it.bounds to it.transform }
             if (geo != null) {
-                val (anchorEmu, anchorBottomEmu) = selectedElementMenuAnchors(geo.first, geo.second)
+                val (anchorEmu, anchorBottomEmu) = selectedElementMenuAnchors(
+                    geo.first,
+                    geo.second,
+                    topGapEmu = 180_000L,
+                    bottomGapEmu = 180_000L
+                )
                 val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
                     document = document,
                     elementId = contextMenuRequest.elementId,

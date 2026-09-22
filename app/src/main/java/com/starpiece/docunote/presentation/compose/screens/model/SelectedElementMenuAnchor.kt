@@ -57,7 +57,9 @@ import com.starpiece.docunote.domain.layout.model.topRight
  */
 internal fun selectedElementMenuAnchors(
     bounds: RectEMU,
-    transform: ElementTransform
+    transform: ElementTransform,
+    topGapEmu: Long,
+    bottomGapEmu: Long
 ): Pair<PointEMU, PointEMU> {
     val corners = listOf(bounds.topLeft, bounds.topRight, bounds.bottomLeft, bounds.bottomRight)
         .map { transform.apply(it, bounds.centerX, bounds.centerY) }
