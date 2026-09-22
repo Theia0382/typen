@@ -67,9 +67,12 @@ import kotlin.math.abs
  * (좌표 변환 SSoT)와 정합함을 봉인한다. 점프 크기(band offset)는 오라클에 인코딩하지 않는다 —
  * "0 + pixel 변위" 만으로 판별하므로 forward 산식 재유도(replica)가 아니다.
  *
- * pre-fix(GrabBase(owner, band-local)) 에서는 첫 프레임 Δy = `cumulativeTop(band)`(owner=page0
- * 이므로 A4 page 높이)만큼 점프해 RED, D3(GrabBase(band, band-local) 일관 쌍) 후 GREEN. shape·image
- * 대칭으로 [resolveSelfBody] 의 두 controller 분기를 각각 겨냥한다.
+ * 불일치 쌍 GrabBase(owner, band-local) 이면 첫 프레임 Δy = `cumulativeTop(band)`(owner=page0
+ * 이므로 A4 page 높이)만큼 점프해 RED 다. 현행 self-hit 는 [resolveSelfBody] 가 owner-local
+ * unclamped 재해석으로 GrabBase(owner, owner-local) clean 쌍을 굽고, 미선택 first-select 만 band 쌍
+ * (페이지 사각형 안이라 clamp 항등)을 굽는다 — 어느 쪽이든 pageId 와 point 가 같은 좌표계라 첫 프레임
+ * 점프가 0 이다. shape·image 대칭으로 [resolveSelfBody] 의 두 controller 호출을 각각 겨냥하며, 혼합
+ * 용지 leg 는 band 폭 X clamp 가 seed 에 섞이지 않음(X 점프 0)을 추가로 봉인한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ElementSelfHitGrabSeedTest : BaseTest() {
@@ -102,11 +105,15 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
 
     /**
      * shape self-hit: owner=page0 shape 를 band=page1 body 에서 재-grab → 첫 프레임 점프 부재 +
-     * net Δ = pixel 변위. pre-fix RED(첫 프레임 Δy ≈ A4 높이 점프).
+     * net Δ = pixel 변위. bounds 세로 extent(11,692,000)는 owner-local 재해석 이후의 참 hit
+     * (down y ≈ H_A4 + 600,000)을 담기 위한 값이다 — pre-fix 의 band-local 비교(600,000)도 이
+     * bounds 안에 있어 self-hit 자체는 두 버전 모두 GREEN 으로 발화한다(결함 관측은
+     * [ResolveHitSelfBodyOwnerLocalTest] 가 담당). 본 가드가 고정하는 것은 self-hit 발화 뒤의
+     * grabBase 좌표계 정합(첫 프레임 점프 0)뿐이다.
      */
     @Test
     fun `shape self-hit body grab at owner not band seeds no first-frame jump`() = runTest {
-        val shape = shapeAt(300_000, 300_000, 1_300_000, 1_300_000)
+        val shape = shapeAt(300_000, 300_000, 1_300_000, 11_992_000)
         val document = docWith(shape)
         documentFlow.value = document
         val ctx = context(backgroundScope)
@@ -117,17 +124,60 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
 
     /**
      * image self-hit: owner=page0 image 를 band=page1 body 에서 재-grab → [resolveSelfBody] image
-     * 분기. shape 미선택으로 image 분기만 발화한다. 첫 프레임 점프 부재 + net Δ = pixel 변위.
+     * 분기. shape 미선택으로 image 분기만 발화한다. 첫 프레임 점프 부재 + net Δ = pixel 변위. bounds
+     * 확장 근거는 shape leg 와 동일(참 hit 을 담는 세로 extent).
      */
     @Test
     fun `image self-hit body grab at owner not band seeds no first-frame jump`() = runTest {
-        val image = imageAt(300_000, 300_000, 1_300_000, 1_300_000)
+        val image = imageAt(300_000, 300_000, 1_300_000, 11_992_000)
         val document = docWith(image)
         documentFlow.value = document
         val ctx = context(backgroundScope)
         ctx.imageController.select(image.id)
 
         assertSelfHitBodyGrabAlignment(ctx, document, image.id)
+    }
+
+    /**
+     * 혼합 용지 X 점프: owner=page0(A4, W=7,560,000) shape 를 band=page1(A5, W=5,328,000) 우측
+     * 경계에 걸치도록 둔다. page-local 변환은 band 폭으로 X 를 절단하므로(`ViewportManager.kt:543`),
+     * pre-fix 의 grabBase(band pageId + band-local X, X 절단됨)는 down 의 참 content-global X
+     * 와 ≈672,750 EMU 어긋나 첫 drag 프레임에 X 점프를 낸다. owner-local 재해석(D1=A)은 X 를
+     * 절단하지 않으므로 이 점프가 사라진다.
+     */
+    @Test
+    fun `shape self-hit body grab across mixed paper widths seeds no first-frame X jump`() = runTest {
+        val shape = shapeAt(4_500_000, 300_000, 6_500_000, 13_000_000)
+        val document = docWith(shape)
+        documentFlow.value = document
+        val ctx = context(backgroundScope)
+        ctx.shapeController.select(shape.id)
+
+        // band(page1=A5) 우측 경계(5,328,000)를 넘는 x_content=1050px(=6,000,750 EMU) — band-local
+        // 은 5,328,000 으로 절단되지만 owner-local 은 절단되지 않는다.
+        val down = PointPx(1050f, page0HeightPx + 300f)
+        val frames = listOf(
+            down,
+            PointPx(1150f, page0HeightPx + 450f),
+            PointPx(1250f, page0HeightPx + 600f)
+        )
+
+        val hit = ctx.resolveDown(document, down)
+        assertThat(hit).isInstanceOf(HitTarget.Element::class.java)
+        val element = hit as HitTarget.Element
+        assertThat(element.grabbedHandle).isNull()
+        assertThat(element.elementId).isEqualTo(shape.id)
+
+        ctx.grab(element, document)
+        frames.forEach { ctx.drag(document, it) }
+
+        assertThat(abs(ctx.moveDeltaX.first())).isAtMost(tol)
+        assertThat(abs(ctx.moveDeltaY.first())).isAtMost(tol)
+
+        val expectedNetDx = CoordinateSystem.pixelToEMU(200f, dpi)
+        val expectedNetDy = CoordinateSystem.pixelToEMU(300f, dpi)
+        assertThat(abs(ctx.moveDeltaX.sum() - expectedNetDx)).isAtMost(tol)
+        assertThat(abs(ctx.moveDeltaY.sum() - expectedNetDy)).isAtMost(tol)
     }
 
     // ==============================
@@ -139,7 +189,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
      * ① self-hit body 산출(grabbedHandle=null) ② 첫 프레임 점프 부재 ③ net Δ = pixel 변위를 봉인한다.
      */
     private fun assertSelfHitBodyGrabAlignment(ctx: SelfHitContext, document: Document, elementId: ElementId) {
-        // band=page1 안 body-local 좌표 (600k, 600k) — element bounds(300k..1300k) 내부(self-hit 발화).
+        // band=page1 안 band-local (600k, 600k) — owner-local 로는 (600k, H_A4 + 600k ≈ 11,292,000) 이며
+        //   element bounds(300k..1,300k × 300k..11,992,000) 내부라 owner-local 재해석에서 self-hit 가 발화한다.
         val bandLocalEmu = 600_000L
         val downX = CoordinateSystem.emuToPixel(bandLocalEmu, dpi)
         val downY = page0HeightPx + CoordinateSystem.emuToPixel(bandLocalEmu, dpi)
@@ -162,8 +213,8 @@ class ElementSelfHitGrabSeedTest : BaseTest() {
         ctx.grab(element, document)
         frames.forEach { ctx.drag(document, it) }
 
-        // ② 첫 프레임(down 재입력) 점프 부재 — grab seed 가 (band, band-local) 일관 쌍이면 curHit==grab.
-        //    pre-fix(owner, band-local) 이면 Δy = cumulativeTop(page1) = A4 높이 → tol 초과 RED.
+        // ② 첫 프레임(down 재입력) 점프 부재 — grab seed 가 (owner, owner-local) clean 쌍이면 curHit==grab.
+        //    불일치 쌍(owner, band-local) 이면 Δy = cumulativeTop(page1) = A4 높이 → tol 초과 RED.
         assertThat(abs(ctx.moveDeltaX.first())).isAtMost(tol)
         assertThat(abs(ctx.moveDeltaY.first())).isAtMost(tol)
 

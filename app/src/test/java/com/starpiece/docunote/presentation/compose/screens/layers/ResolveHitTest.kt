@@ -43,6 +43,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import androidx.compose.ui.geometry.Offset
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredPoint
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
+import com.starpiece.docunote.presentation.gesture.GrabBase
 import com.starpiece.docunote.presentation.gesture.HitTarget
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
@@ -571,10 +572,11 @@ class ResolveHitTest : BaseTest() {
         assertEquals(HitTarget.TextWithElementSelected, resolve(set))
     }
 
-    // D3=B(grab seed 좌표계를 down band 로 baking) 이후 resolveSelfBody 는 element 의 owner pageId
-    // 를 일절 참조하지 않는다(findOwnerPageId 제거). 따라서 pre-fix 의 'owner==null 가드' self-hit
-    // 미산출 계약은 소멸했으며 이를 봉인하던 케이스는 제거한다 — self-hit 이 down band grabBase 로
-    // Element 를 산출하는 계약은 TC-D3-SUCCEED / TC-D3-GREEN 이 봉인한다.
+    // resolveSelfBody 는 element 의 owner pageId 를 findOwnerPageId 로 직접 lookup 하지 않는다 —
+    // controller.ephemeralOwnerPageId(라이브 owner 식별원)를 거쳐 owner-local 좌표로 재해석한 뒤
+    // containsBody 에 넘길 뿐이다. 따라서 'owner==null 가드' self-hit 미산출 계약은 없으며 이를
+    // 봉인하던 케이스는 제거한다 — self-hit 이 owner 쌍 grabBase 로 Element 를 산출하는 계약은
+    // TC-D3-SUCCEED / TC-D3-GREEN 이 봉인한다.
 
     // ========================================
     // D3 false-green 재앵커링 (실 LayoutEngineImpl.hitTestOverlay + 실 document 결합)
@@ -586,17 +588,22 @@ class ResolveHitTest : BaseTest() {
     // 실 LayoutEngineImpl 를 직접 결합해, owner≠band 에서 page-keyed resolve 가 실제로 miss
     // 함을 입증하고 self-hit(page-agnostic) 가 그 miss 를 면역함을 GREEN 으로 봉인한다.
     //
-    // 기대값은 독립 리터럴(HitTarget.Element / grabbedHandle null / grabBase.pageId == down
-    // band page)로 명시한다 — forward 산식 재유도(replica) 금지. self-hit 재-grab 은
-    // firstHit.toGrabBase()(down band pageId + band-local point)로 baking 되어 handle grab 과
-    // 동일 clean 쌍이므로, grabBase.pageId 는 owner page 가 아니라 down 이 hit 한 band page 다.
+    // 기대값은 독립 리터럴(HitTarget.Element / grabbedHandle null / grabBase == 클린 owner 쌍)로
+    // 명시한다 — forward 산식 재유도(replica) 금지. self-hit 재-grab 은 owner-local unclamped
+    // 재해석(resolveSelfOwnerLocal)으로 baking 되어 handle grab 과 동일 clean 쌍이므로,
+    // grabBase.pageId 는 down 이 hit 한 band page 가 아니라 element owner page 다.
+    //
+    // 단 owner-local 사상 자체는 스텁(stubOwnerLocal)이라 band-local ↔ owner-local 좌표 재해석
+    // 결함은 이 하네스에서 관측되지 않는다 — 그 관측(false-green 차단)은 실 ViewportManagerImpl
+    // 결합의 ResolveHitSelfBodyOwnerLocalTest 가 담당하고, 아래 TC-D3-GREEN 2건은 "self-hit 가
+    // page-keyed miss 를 면역한다" + "grabBase 는 owner 쌍이다" 계약 형태만 봉인한다.
     // ========================================
 
     @Test
     fun `resolveHit — owner=band 실 hitTestOverlay 선택 shape body press → Element (TC-D3-SUCCEED)`() = runTest {
-        // 단일 PermanentPage(owner=band) + 선택 shape — resolveHit 은 step3.5 self-hit
-        //   (resolveSelfBody: selectedElement!=null && containsBody true)에서 먼저 산출하므로
-        //   step3(elementControllers.resolve→realHitTestOverlay)에 도달하지 않는다 → realHitTestOverlay
+        // 단일 PermanentPage(owner=band) + 선택 shape — resolveHit 은 step3 self-hit
+        //   (resolveSelfBody: selectedId!=null && containsBody(owner-local) true)에서 먼저 산출하므로
+        //   step4(elementControllers.resolve→realHitTestOverlay)에 도달하지 않는다 → realHitTestOverlay
         //   콜백은 본 케이스에서 미호출(short-circuit). 본 케이스가 봉인하는 것은 (1) self-hit 우선
         //   산출 (2) owner=band grabBase.pageId 정합 (3) 실 LayoutEngineImpl 결합 시 비충돌이다.
         //   owner=band page-keyed 실결합 FIND(realHitTestOverlay 가 element 를 반환)의 GREEN 봉인은
@@ -626,16 +633,21 @@ class ResolveHitTest : BaseTest() {
         // owner=PermanentPage P1(선택 shape), down-band=PermanentPage P2(빈 overlays). 실
         //   hitTestOverlay(P2, point) 는 P2.overlays(빈)에서 검색 → null(page-keyed miss).
         //   self-hit(page-agnostic containsBody, selectedElement 라이브 geometry)가 우선 산출하여
-        //   Element(grabBase.pageId = down band=P2) → GREEN(self-hit 면역 입증).
+        //   Element(grabBase = owner 쌍(P1, owner-local)) → GREEN(self-hit 면역 입증).
         //
         //   self-hit 이 없으면 실 hitTestOverlay(P2) null → step5 TextWithElementSelected 가 되어
         //   본 단정(HitTarget.Element)이 실패한다(self-hit 면역 판별 속성).
-        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        // 세로 extent(101,000,000) ≥ Δ(bigPageSettings 의 page 높이 100,000,000) — owner-local
+        //   재해석 이후의 참 hit(owner-local y ≈ 100,500,000)을 담기 위한 bounds.
+        val shape = shapeAt(0, 0, 1_000_000, 101_000_000, zOrder = 0)
         val (document, ownerPageId, bandPageId) = ownerNotBandDocument(listOf(shape))
         documentFlow.value = document
         val bodyPoint = PointEMU(500_000, 500_000)
         // firstHit.pageId = P2(band) — owner(P1)≠band(P2) 강제.
         stubResolver(PageLocalHit(bandPageId, bodyPoint))
+        // owner-local 참값 override — band-local(500k,500k) + Δ(owner P1 앞 누적 100,000,000).
+        val ownerLocalPoint = PointEMU(500_000, 100_500_000)
+        stubOwnerLocal(ownerLocalPoint)
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
@@ -651,9 +663,9 @@ class ResolveHitTest : BaseTest() {
         val element = result as HitTarget.Element
         assertEquals(shape.id, element.elementId)
         assertNull(element.grabbedHandle)
-        // self-hit grabBase.pageId = firstHit.toGrabBase().pageId = down band(P2), owner(P1) 아님
-        //   (D3=B: grab seed 좌표계를 down band 로 baking 해 handle grab 과 clean 쌍 유지).
-        assertEquals(bandPageId, element.grabBase.pageId)
+        // self-hit grabBase = owner 쌍(ownerPageId, owner-local) — handle grab 과 동일한 clean 쌍
+        //   (owner-local unclamped 재해석, down band(P2) 가 아니다).
+        assertEquals(GrabBase(ownerPageId, ownerLocalPoint), element.grabBase)
     }
 
     @Test
@@ -662,12 +674,14 @@ class ResolveHitTest : BaseTest() {
         //   EphemeralPage 정합은 'down-band 가 EphemeralPage(P2)로 해석' 케이스로 검증한다. 실
         //   hitTestOverlay(P2=EphemeralPage, point) 는 `is EphemeralPage → null`(overlays 항상 빈,
         //   I-EP1) → page-keyed miss. self-hit 가 owner=PermanentPage(P1) geometry 로 면역.
-        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
-        // owner(P1) 는 self-hit grabBase 에 미사용(D3=B: grabBase.pageId = down band) → 구조분해 skip.
-        val (document, _, ephemeralBandId) = ownerNotEphemeralBandDocument(listOf(image))
+        // 세로 extent(101,000,000) ≥ Δ — TC-D3-GREEN 과 동일 근거(ephemeralBand 도 bigPageSettings).
+        val image = imageAt(0, 0, 1_000_000, 101_000_000, zOrder = 0)
+        val (document, ownerPageId, ephemeralBandId) = ownerNotEphemeralBandDocument(listOf(image))
         documentFlow.value = document
         val bodyPoint = PointEMU(500_000, 500_000)
         stubResolver(PageLocalHit(ephemeralBandId, bodyPoint))
+        val ownerLocalPoint = PointEMU(500_000, 100_500_000)
+        stubOwnerLocal(ownerLocalPoint)
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
@@ -683,9 +697,9 @@ class ResolveHitTest : BaseTest() {
         val element = result as HitTarget.Element
         assertEquals(image.id, element.elementId)
         assertNull(element.grabbedHandle)
-        // self-hit grabBase.pageId = firstHit.toGrabBase().pageId = down band(EphemeralPage),
-        //   owner(P1) 아님 (D3=B grab seed 좌표계 정합).
-        assertEquals(ephemeralBandId, element.grabBase.pageId)
+        // self-hit grabBase = owner 쌍(ownerPageId, owner-local) — down band(EphemeralPage) 가
+        //   아니라 element owner(PermanentPage P1) 기준(owner-local unclamped 재해석).
+        assertEquals(GrabBase(ownerPageId, ownerLocalPoint), element.grabBase)
     }
 
     @Test
@@ -879,6 +893,9 @@ class ResolveHitTest : BaseTest() {
     fun `resolveHit — 선택 없음 → resolveSelfHandle skip(owner-local 미호출) → 기존 firstHit 경로 (TC-NoSelection)`() = runTest {
         // 선택이 없으면 resolveSelfHandle 은 selectedId null 로 즉시 skip — owner-local 사상을 호출조차
         //   하지 않고 기존 firstHit(page-local) 경로로 진행한다. page hit + 선택 없음 → Text.
+        //   step4 의 페이지 사각형 게이트(isTapOutsidePageRect — 같은 owner-local 사상 소비)는 resolve
+        //   가 element 를 찾았을 때만 평가되므로, hitTestOverlay null 인 본 케이스에서는 호출 0 이
+        //   유지된다 — 아래 verify(exactly = 0) 가 "게이트는 resolve hit 뒤에만" 순서를 봉인한다.
         stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)

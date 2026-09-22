@@ -481,7 +481,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 2. 누적 page top 산출로 hit page 검색.
      * 3. Page-local pixel 좌표 산출 (page top 평행 이동).
      * 4. [CoordinateSystem.pixelToEMU] 로 page-local pixel -> EMU 환산.
-     * 5. Page width/height 안으로 clamp.
+     * 5. Page width/height 안으로 clamp ([PointEMU.clampTo] — 그리기 어댑터의 owner 사각형
+     *    clamp 와 공유하는 산출점).
      *
      * @param document 대상 [Document].
      * @param contentX pointer event X 좌표 (px, screen space).
@@ -537,15 +538,11 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
                 val rawEmuX = CoordinateSystem.pixelToEMU(localPixelX, dpi)
                 val rawEmuY = CoordinateSystem.pixelToEMU(localPixelY, dpi)
 
-                val pageWidthEmu = page.pageSettings.pageSize.widthEmu
-                val pageHeightEmu = page.pageSettings.pageSize.heightEmu
-
-                val clampedX = rawEmuX.coerceIn(0L, pageWidthEmu)
-                val clampedY = rawEmuY.coerceIn(0L, pageHeightEmu)
+                val clamped = PointEMU(rawEmuX, rawEmuY).clampTo(page.pageSettings.pageSize.toRectEMU())
 
                 return PageLocalHit(
                     pageId = page.id,
-                    point = PointEMU(clampedX, clampedY)
+                    point = clamped
                 )
             }
 
@@ -758,8 +755,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 3. [CoordinateSystem.pixelToEMU] 로 content-global EMU 환산 (X 는 page-local 그대로).
      *
      * inverse 와 동일 픽셀 누적 순서라 round-trip 정합한다. grab 시점 anchor seed 에만 쓰이며
-     * (매 프레임 아님), [pageId] 는 [localPoint] 의 소속 page 여야 한다 (grab point = band pageId,
-     * rotation center = owner pageId).
+     * (매 프레임 아님), [pageId] 는 [localPoint] 의 소속 page 여야 한다 — pageId 와 point 는 같은
+     * 좌표계 쌍이어야 한다: 선택 element 재-grab(핸들·본체 공통)은 owner 쌍, first-select 는 band 쌍.
      *
      * 반환형은 non-nullable 계약이다. [pageId] 가 [Document.pages] 에 없으면 조용한 phantom 좌표
      * 대신 [IllegalArgumentException] 으로 fail-fast 한다 (precondition 위반 즉시 노출). sibling

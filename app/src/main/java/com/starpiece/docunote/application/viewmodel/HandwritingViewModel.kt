@@ -31,7 +31,10 @@ import kotlin.math.sqrt
  * [EditorCommand.AddOverlay] target)이 모두 이 단일 값을 소비한다(owner=band 각인 SSoT).
  *
  * @property ownerPageId stroke 를 그리기 시작한 owner page(그린 밴드).
- * @property points page-local EMU 좌표 + 필압 정보가 담긴 누적 [StrokePoint] list.
+ * @property points page-local EMU 좌표 + 필압 정보가 담긴 누적 [StrokePoint] list. 전부
+ *   [ownerPageId] 기준 연속 사상이다 — 호출자([com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer])
+ *   가 owner band 를 벗어난 프레임도 무clamp 로 그대로 넘긴다(페이지 밖·음수 좌표 허용). 첫 점은
+ *   페이지 사각형 안(시작 게이트)이고, 표시는 committed·프리뷰 모두 owner page 사각형으로 잘린다.
  */
 data class LiveStrokeState(
     val ownerPageId: PageId,
@@ -268,10 +271,12 @@ class HandwritingViewModel(
      * 지워지는 대상이 있는 위치" 라는 커서의 시각=히트 정합 주장을 오히려 훼손하기 때문이다.
      */
     fun clearEraserCursor() {
-        _eraserCursor.value = null
-        if (BuildConfig.DEBUG) {
+        // 상태 전이 시에만 로그 — 이미 null 인 상태에서의 중복 호출(이탈 프레임 연속·finally
+        //   defensive 호출 등)은 로그 소음이라 대입은 무조건 유지하되 로그만 전이 조건을 건다.
+        if (BuildConfig.DEBUG && _eraserCursor.value != null) {
             Log.d(TAG, "clearEraserCursor")
         }
+        _eraserCursor.value = null
     }
 
     /**

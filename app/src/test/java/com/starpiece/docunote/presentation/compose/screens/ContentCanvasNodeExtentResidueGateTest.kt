@@ -220,7 +220,7 @@ class ContentCanvasNodeExtentResidueGateTest {
     }
 
     @Test
-    fun `F4 - 자식 Layer 5종과 CONTENT_CANVAS 본문은 허용 예외 3건 외 자기 노드 크기를 읽지 않는다`() {
+    fun `F4 - 자식 Layer 5종과 CONTENT_CANVAS 본문은 허용 예외 4건 외 자기 노드 크기를 읽지 않는다`() {
         val layerFiles = LAYER_FILE_NAMES.map { name ->
             mainFiles.firstOrNull { it.name == name } ?: error("$name 을 app/src/main 스캔 우주에서 찾지 못했다")
         }
@@ -422,9 +422,15 @@ class ContentCanvasNodeExtentResidueGateTest {
 
         /** F4 허용 예외 — (파일명, trim 된 줄 텍스트) 쌍. 개수까지 pin(§2.7). */
         private val ALLOWED_F4_EXCEPTIONS: List<Pair<String, String>> = listOf(
+            // drawRect 의 명명 인자 `size =` — DrawScope 크기 read 가 아니다.
             "SelectionLayer.kt" to "size = Size(rect.width, rect.height)",
+            // native Canvas 획득 — `drawContext.size` 가 아니다.
             "ShapeLayer.kt" to "canvas = drawContext.canvas.nativeCanvas,",
-            "ImageLayer.kt" to "canvas = drawContext.canvas.nativeCanvas,"
+            // native Canvas 획득 — `drawContext.size` 가 아니다.
+            "ImageLayer.kt" to "canvas = drawContext.canvas.nativeCanvas,",
+            // native Canvas 의 clip — 인자는 owner page 사각형(`resolveOwnerPageClipPx` → `toMediaRectF`),
+            // DrawScope `size` 파생이 아니다.
+            "InkPreviewLayer.kt" to "canvas.clipRect(ownerPageClipPx)"
         )
 
         // ---- F5 ----

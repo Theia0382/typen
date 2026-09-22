@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
  * Content-pixel -> page-local / content-global EMU 변환 interface.
@@ -202,9 +203,9 @@ interface InputCoordinateResolver {
      *
      * # [pageId] 인자 계약
      *
-     * [localPoint] 의 소속 page 를 명시 전달한다. grab point (band-local 실좌표) 는 band pageId,
-     * owner-local anchor (rotation center) 는 owner pageId 를 넘긴다. point 과 pageId 짝이
-     * 어긋나면 cumulativeTop 이 잘못 가산되어 좌표가 두 page top 차만큼 어긋난다.
+     * [localPoint] 의 소속 page 를 명시 전달한다. pageId 와 point 는 같은 좌표계 쌍이어야 한다 —
+     * 선택 element 재-grab(핸들·본체 공통)은 owner 쌍, first-select 는 band 쌍을 넘긴다. point 과
+     * pageId 짝이 어긋나면 cumulativeTop 이 잘못 가산되어 좌표가 두 page top 차만큼 어긋난다.
      *
      * @param document 누적 산출 대상 [Document].
      * @param pageId [localPoint] 가 속한 page 의 [PageId].
@@ -346,3 +347,13 @@ data class PageLocalHit(
     val pageId: PageId,
     val point: PointEMU
 )
+
+/**
+ * 닫힌 사각형 `[left,right]×[top,bottom]` 로의 축별 clamp — page-local 사상 5단계와 그리기
+ * 어댑터의 owner 사각형 clamp 가 공유하는 단일 산출점. 경계값은 안이다.
+ *
+ * @param rect clamp 대상 사각형 (page-local EMU).
+ * @return 각 축을 [rect] 경계 안으로 자른 [PointEMU]. in-bound 입력은 항등.
+ */
+internal fun PointEMU.clampTo(rect: RectEMU): PointEMU =
+    PointEMU(x.coerceIn(rect.left, rect.right), y.coerceIn(rect.top, rect.bottom))
