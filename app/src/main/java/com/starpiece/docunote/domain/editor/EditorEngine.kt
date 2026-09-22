@@ -104,7 +104,7 @@ interface EditorEngine {
      *
      * **[EditorResult.revealTarget]**:
      * 복원 직전 [currentDocument] 와 복원 직후(재계산 전) snapshot 문서의 identity diff 로
-     * 산출된 [RevealTarget] 을 싣습니다(`/Docs/Decisions/ADR-0129-되돌림대상산출권위`) —
+     * 산출된 [RevealTarget] 을 싣습니다(`/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로`) —
      * UndoStack empty(NoOp) 인 경우는 `null` 입니다.
      *
      * @param currentDocument 현재 [Document] 인스턴스 (RedoStack snapshot push 용).
