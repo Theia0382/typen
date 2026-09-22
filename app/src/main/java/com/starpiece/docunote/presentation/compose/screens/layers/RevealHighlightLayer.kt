@@ -98,6 +98,12 @@ internal object RevealHighlightColors {
     /**
      * 강조 채움 색 — `tertiary` 를 `[PEAK_ALPHA] × [factor]` 로 반투명화한다.
      *
+     * [RevealHighlightLayer] 는 본 함수를 **`factor = 1f`(피크) 로만** 호출한다 — 본 함수가
+     * `@Composable` 이라 draw 람다(비-Composable `DrawScope`) 안에서 부를 수 없으므로, 피크 색을
+     * composition 에서 한 번 얻고 그 alpha 에 [revealFadeFactor] 결과를 draw 람다 안에서 곱한다
+     * (최종 alpha 는 `fill(factor)` 직접 호출과 같은 `PEAK_ALPHA × factor` 다). 매 프레임 변하는
+     * 값을 composition 에서 읽지 않는 이 형태가 무효화를 draw-only 로 국한한다.
+     *
      * @param factor [revealFadeFactor] 가 산출하는 `0f`..`1f` 알파 계수.
      */
     @Composable
