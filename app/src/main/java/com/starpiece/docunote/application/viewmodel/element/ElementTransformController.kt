@@ -233,7 +233,7 @@ class ElementTransformController<E : PageElement>(
         val handles = if (cropping) {
             HandlePosition.cropHandlePositions(element.bounds)
         } else {
-            HandlePosition.boundsHandlePositions(element.bounds)
+            HandlePosition.boundsHandlePositions(element.bounds, HandlePosition.ROTATION_HANDLE_OFFSET.toLong())
         }
         return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, radius)
     }

@@ -186,12 +186,19 @@ enum class HandlePosition(
          * 동일하게 중복되어 있던 코드를 공통 함수로 추출했습니다.
          *
          * @param bounds 요소의 바운딩 박스 (EMU 좌표)
+         * @param rotationHandleOffsetEmu 회전 핸들을 바운딩 박스 상단에서 위로 띄우는 오프셋
+         *   (EMU). 기본값을 두지 않는다 — 렌더 축과 hit 축 중 한쪽이 배선을 잊어도 컴파일이
+         *   통과하면 "보이는 자리 ≠ 잡히는 자리" 회귀가 조용히 되살아난다. 호출자가 화면
+         *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 주입한다.
          * @return HandlePosition -> PointEMU 매핑 (9개: 8방향 + ROTATION)
          *
          * @see com.starpiece.docunote.domain.document.model.ShapeElement
          * @see com.starpiece.docunote.domain.document.model.ImageElement
          */
-        fun boundsHandlePositions(bounds: RectEMU): Map<HandlePosition, PointEMU> {
+        fun boundsHandlePositions(
+            bounds: RectEMU,
+            rotationHandleOffsetEmu: Long
+        ): Map<HandlePosition, PointEMU> {
             return mapOf(
                 TOP_LEFT to PointEMU(bounds.left, bounds.top),
                 TOP_CENTER to PointEMU(bounds.centerX, bounds.top),
@@ -201,7 +208,7 @@ enum class HandlePosition(
                 BOTTOM_LEFT to PointEMU(bounds.left, bounds.bottom),
                 BOTTOM_CENTER to PointEMU(bounds.centerX, bounds.bottom),
                 BOTTOM_RIGHT to PointEMU(bounds.right, bounds.bottom),
-                ROTATION to PointEMU(bounds.centerX, bounds.top - ROTATION_HANDLE_OFFSET)
+                ROTATION to PointEMU(bounds.centerX, bounds.top - rotationHandleOffsetEmu)
             )
         }
 
@@ -232,7 +239,11 @@ enum class HandlePosition(
          * 핸들 히트 테스트 (#2)
          *
          * 지정한 좌표에 위치한 핸들을 찾습니다.
-         * 터치 좌표와 각 핸들 좌표 사이의 유클리드 거리가 radius 이내인 첫 번째 핸들을 반환합니다.
+         * 반경 안에 있는 후보가 여럿이면 거리가 가장 짧은(최근접) 핸들을 반환합니다 — 판정
+         * 원의 겹침을 단순 순회 순서(첫 매치)가 아니라 최근접으로 가른다. 거리가 동률이면
+         * [handles] 의 순회 순서상 먼저 나온 핸들을 반환합니다([boundsHandlePositions] 는
+         * TOP_LEFT → … → BOTTOM_RIGHT → ROTATION, [cropHandlePositions] 는 CROP_TOP_LEFT →
+         * … → CROP_BOTTOM_RIGHT 순으로 그 순서가 tie-break 규칙이 됩니다).
          *
          * 호출자는 역변환(inverseTransformPoint)을 수행한 후의 좌표를 전달해야 합니다.
          * 즉, 이 함수는 원본 geometry 공간의 좌표를 기대합니다.
@@ -258,12 +269,18 @@ enum class HandlePosition(
         ): HandlePosition? {
             // x/y(Long) ↔ PointEMU(Long) 동형 정합.
             val testPoint = PointEMU(x, y)
+            var best: HandlePosition? = null
+            var bestDistance = Double.MAX_VALUE
             for ((handle, point) in handles) {
-                if (point.distanceTo(testPoint) <= radius) {
-                    return handle
+                val distance = point.distanceTo(testPoint)
+                // distance < bestDistance(등호 없음) — 동률이면 먼저 순회한 쪽을 유지해
+                // "동률 시 순회 순서 먼저" tie-break 를 보장한다.
+                if (distance <= radius && distance < bestDistance) {
+                    best = handle
+                    bestDistance = distance
                 }
             }
-            return null
+            return best
         }
     }
 }

@@ -21,7 +21,7 @@ class HandlePositionNearestHitTest : BaseTest() {
         // TOP_CENTER = (500000, 0). 질의점 (500000, -180000) 과의 거리 — TOP_CENTER 180,000 / ROTATION 0.
         // 반경 200,000 안에 둘 다 든다. 순회 순서(TOP_LEFT..BOTTOM_RIGHT..ROTATION)상 TOP_CENTER 가
         // ROTATION 보다 먼저 나오므로 첫 매치는 TOP_CENTER 이지만, 최근접은 거리 0 인 ROTATION 이다.
-        val handles = HandlePosition.boundsHandlePositions(bounds)
+        val handles = HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = 180_000L)
 
         val result = HandlePosition.findHandleAt(
             x = 500_000L,
@@ -38,7 +38,7 @@ class HandlePositionNearestHitTest : BaseTest() {
         // BOTTOM_CENTER = (500000, 1000000), BOTTOM_RIGHT = (1000000, 1000000).
         // 질의점 (750000, 1000000) 과의 거리 — 둘 다 250,000 로 동률.
         // 순회 순서상 BOTTOM_CENTER 가 BOTTOM_RIGHT 보다 먼저 나오므로 동률 시 BOTTOM_CENTER 를 반환한다.
-        val handles = HandlePosition.boundsHandlePositions(bounds)
+        val handles = HandlePosition.boundsHandlePositions(bounds, rotationHandleOffsetEmu = 180_000L)
 
         val result = HandlePosition.findHandleAt(
             x = 750_000L,

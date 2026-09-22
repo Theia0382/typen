@@ -180,7 +180,7 @@ class HandleRenderer {
             canvas.drawRect(borderLeft, borderTop, borderRight, borderBottom, boundsBorderPaint)
 
             // 8 ResizeHandle + 1 RotationHandle
-            val handles = HandlePosition.boundsHandlePositions(bounds)
+            val handles = HandlePosition.boundsHandlePositions(bounds, HandlePosition.ROTATION_HANDLE_OFFSET.toLong())
             for ((_, point) in handles) {
                 // emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
                 val px = CoordinateSystem.emuToPixel(point.x, dpi)
