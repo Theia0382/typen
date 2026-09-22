@@ -57,7 +57,8 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * PdfRenderingStackFactory) 에서는 캐시 무효화가 불필요하므로 null 전달이 자연스럽다.
  *
  * @property pageRenderer 한 [Page] 의 합성을 위임하는 [PageRenderer] 구현체.
- * @property paintPool [PaintPool] 캐시 참조. null 이면 [invalidateAllCaches] 시 skip.
+ * @property paintPool 래스터 [PaintPool] 캐시 참조 (역할 RASTER — 텍스트 줄바꿈 측정에 쓰이는
+ *                     정준 DPI 측정 풀과는 별개 인스턴스). null 이면 [invalidateAllCaches] 시 skip.
  * @property imageBitmapCache [ImageBitmapCache] 참조. null 이면 [invalidateAllCaches] 시 skip.
  *
  * @see RenderingPipeline

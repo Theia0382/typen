@@ -78,6 +78,13 @@ import kotlinx.serialization.Serializable
  *                     이 함수로 소비 격자의 line 경계에 스냅한다. wire 직렬화·`DnoteFormatVersion`
  *                     은 이 지위 변경과 무관하게 그대로다.
  *
+ *                     **정준 DPI 도입 이후 격자 구분**: 정준 앱(측정 정준 DPI 상수로 layout 을
+ *                     산출하는 앱 버전)이 만든 문서는 화면·PDF·썸네일 세 엔진이 같은 측정 격자를
+ *                     쓰므로 이 값이 가리키는 line 경계가 전 엔진 공통이다. 반면 그 이전 앱
+ *                     버전(엔진마다 다른 density 기반 DPI 로 측정)이 만든 문서는 이 값이 그
+ *                     구 엔진 고유의 외래 격자일 수 있어, 위에서 말한 재-layout·스냅 경로가
+ *                     여전히 필요하다.
+ *
  * @see Page
  * @see PermanentPage
  * @see TextFlow

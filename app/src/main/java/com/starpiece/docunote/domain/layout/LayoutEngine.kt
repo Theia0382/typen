@@ -246,7 +246,8 @@ interface LayoutEngine {
     /**
      * 캐시 전체 무효화 (Tier 1 + Tier 3).
      *
-     * 호출 시점: ITextMeasurement 구현 변경 / 폰트 변경 / 글로벌 lineSpacing 정책 변경.
+     * 호출 시점: ITextMeasurement 구현 변경 / 측정 정준 DPI 상수 또는 폰트 자산 변경 /
+     * 글로벌 lineSpacing 정책 변경.
      */
     fun invalidateAllCaches()
 

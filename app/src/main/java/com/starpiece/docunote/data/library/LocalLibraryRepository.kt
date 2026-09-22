@@ -201,7 +201,7 @@ class LocalLibraryRepository(
  * [LibraryIndexFile.CURRENT_SCHEMA_VERSION] (인덱스 필드 스키마 축)과는 무관한 별도
  * 축이다 — 이름이 "schema" 를 쓰지 않는 이유이기도 하다.
  */
- private const val THUMBNAIL_RENDER_CONTRACT_VERSION = 3
+ private const val THUMBNAIL_RENDER_CONTRACT_VERSION = 4
 
  /**
  * 렌더 규약 버전 마커 파일명. [thumbnailDir] 하위에 위치한다

@@ -133,7 +133,9 @@ class PdfExporterImpl(
                 //    산출을 실어 반환한다 — 렌더 대상은 항상 stack.document (표시 경계 자기정합).
                 val stack = pdfRenderingStackFactory.create(document = document)
 
-                // 2. 진입점 — RenderMediaContext 로 매체 차이 표현
+                // 2. 진입점 — RenderMediaContext 로 매체 차이 표현. dpi 는 래스터(EMU→pt) 변환
+                //    전용 — 텍스트 줄바꿈은 위 stack 생성 시 정준 DPI 측정 풀로 이미 재-layout
+                //    되어 stack.document 에 반영돼 있으므로 이 dpi 값과 무관하다.
                 val mediaContext = RenderMediaContext(
                     target = RenderTarget.Pdf,
                     dpi = PdfRenderingStackFactory.PDF_DPI,

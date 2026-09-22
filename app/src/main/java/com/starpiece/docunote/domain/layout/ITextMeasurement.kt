@@ -21,8 +21,8 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  *
  * 사용 예:
  * ```kotlin
- * // Presentation Layer에서 주입
- * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, dpi)
+ * // Presentation Layer에서 주입 — 측정 전용 풀(정준 DPI)만 받는다
+ * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool)
  * val lineBreaker: ILineBreaker = AndroidLineBreaker(textMeasurement)
  *
  * // Domain Layer에서 사용

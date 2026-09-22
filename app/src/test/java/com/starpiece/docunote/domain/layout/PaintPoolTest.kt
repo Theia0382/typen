@@ -6,8 +6,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.presentation.layout.CanonicalLayoutDpi
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.layout.PaintPoolRole
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -28,7 +30,8 @@ import org.robolectric.annotation.Config
  *
  * #  변경 사항
  *
- * - **생성자 변경 반영**: `PaintPool(dpi, fontResolver, ...)` —  [FontResolver] 의존성 추가.
+ * - **생성자 변경 반영**: `PaintPool(role, dpi, fontResolver, ...)` —  [FontResolver] 의존성 추가,
+ *   [PaintPoolRole] 역할 인자 추가(측정/래스터 풀 분리).
  * - **mockk FontResolver 사용**: 단위 테스트는 실제 폰트 로드 비용 회피 — `Typeface.DEFAULT`/Bold 반환.
  * - **PP-NEW-1 ~ 5 추가**:  변경 동작 (FontResolver 위임 + Italic textSkewX) 회귀 검증.
  *
@@ -56,7 +59,7 @@ class PaintPoolTest : BaseTest() {
 
         val screenDensity = 1.0f
         val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
-        paintPool = PaintPool(dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10)
+        paintPool = PaintPool(PaintPoolRole.RASTER, dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10)
     }
 
     // ========== 기존 시나리오 (회귀 보장) ==========
@@ -267,6 +270,7 @@ class PaintPoolTest : BaseTest() {
     fun `PP-NEW-5 LRU cache covers 12 combinations with bold and italic keys distinct`() {
         // 12 조합 모두 보존 가능한 PaintPool (maxTypefaceCache = 20, 운영 기본값)
         val largePool = PaintPool(
+            role = PaintPoolRole.RASTER,
             dpi = CoordinateSystem.DEFAULT_DPI,
             fontResolver = fontResolver,
             maxPoolSize = 5,
@@ -298,4 +302,34 @@ class PaintPoolTest : BaseTest() {
         assertEquals(0.5f, statsAfterSecond.cacheHitRate, 0.0001f)
     }
 
+    // ========== PP-ROLE (측정/래스터 역할 분리 — 순수 Kotlin 검사, LEGACY 안전) ==========
+
+    /**
+     * PP-ROLE: [PaintPoolRole.MEASUREMENT] 풀은 정준 DPI([CanonicalLayoutDpi.DPI]) 가 아닌
+     * DPI 로 만들 수 없다 — [PaintPool.init] 이 강제한다.
+     */
+    @Test(expected = IllegalArgumentException::class)
+    fun `PP-ROLE measurement role rejects non-canonical dpi`() {
+        PaintPool(PaintPoolRole.MEASUREMENT, 160f, fontResolver)
+    }
+
+    /**
+     * PP-ROLE: [PaintPool.measurement] 로 만든 풀은 항상 정준 DPI·[PaintPoolRole.MEASUREMENT].
+     */
+    @Test
+    fun `PP-ROLE measurement factory fixes canonical dpi and role`() {
+        val pool = PaintPool.measurement(fontResolver)
+        assertEquals(CanonicalLayoutDpi.DPI, pool.dpi)
+        assertEquals(PaintPoolRole.MEASUREMENT, pool.role)
+    }
+
+    /**
+     * PP-ROLE: [PaintPool.raster] 로 만든 풀은 넘긴 매체 DPI 를 그대로 가진다.
+     */
+    @Test
+    fun `PP-ROLE raster factory keeps the given media dpi`() {
+        val pool = PaintPool.raster(280f, fontResolver)
+        assertEquals(280f, pool.dpi)
+        assertEquals(PaintPoolRole.RASTER, pool.role)
+    }
 }

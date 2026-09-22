@@ -200,7 +200,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * # DPI 정합
  *
  * [RenderMediaContext.dpi] 는 [DpiConstants.densityToDpi]([LocalDensity.current].density) 로
- * 산출 — Compose 의 dp ↔ px 변환 단위와 정합 (mdpi 160 등식은 [DpiConstants] 에 귀속).
+ * 산출 — Compose 의 dp ↔ px 변환 단위와 정합 (mdpi 160 등식은 [DpiConstants] 에 귀속). 이 값은
+ * **래스터** 변환 DPI 다 — 텍스트 줄바꿈 측정은 이 화면 density 와 무관한 정준 DPI
+ * (`CanonicalLayoutDpi.DPI`, 72f 고정) 측정 풀이 이미 layout 산출에 반영한 결과를 그대로 그릴
+ * 뿐이다.
  * [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx`
  * 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
  *

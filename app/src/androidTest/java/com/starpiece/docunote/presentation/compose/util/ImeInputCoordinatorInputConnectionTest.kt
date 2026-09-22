@@ -32,7 +32,6 @@ import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
-import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
@@ -107,12 +106,12 @@ class ImeInputCoordinatorInputConnectionTest {
      */
     private fun buildRealPipeline() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val screenDensity = context.resources.displayMetrics.density
-        val dpi = DpiConstants.densityToDpi(screenDensity)
 
         val fontResolver = FontResolver(context.assets)
-        val paintPool = PaintPool(dpi, fontResolver)
-        val textMeasurement = AndroidTextMeasurement(paintPool, dpi)
+        // 측정 전용 풀 — 정준 DPI 고정. 이 하네스는 텍스트 측정/줄바꿈만 구동하므로 매체
+        // (화면) DPI 는 필요 없다.
+        val paintPool = PaintPool.measurement(fontResolver)
+        val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement)
         val layoutEngine = LayoutEngineImpl(textMeasurement, lineBreaker)
 

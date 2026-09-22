@@ -1,12 +1,12 @@
 package com.starpiece.docunote.di
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.layout.ITextMeasurement
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
-import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
@@ -33,10 +33,11 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *
  * ```
  * EditorDependencies (Document 기반)
- * ├── PaintPool ← (dpi)
- * ├── AndroidTextMeasurement ← (PaintPool)
- * ├── TextRendererImpl ← (PaintPool) // [TextRenderer] interface 표준 구현
- * ├── PositionCalculator ← (Document, screenDensity, AndroidTextMeasurement)
+ * ├── PaintPool.measurement ← () // 정준 DPI 고정
+ * ├── PaintPool.raster ← (dpi)
+ * ├── AndroidTextMeasurement ← (measurementPaintPool)
+ * ├── TextRendererImpl ← (rasterPaintPool) // [TextRenderer] interface 표준 구현
+ * ├── PositionCalculator ← (screenDensity)
  * ├── LayoutEngine ← (TextMeasurement, LineBreaker, LayoutCacheConfig)
  * ├── ShapeEngine ← (Document)
  * ├── ImageEngine ← (Document)
@@ -48,9 +49,13 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *
  * @property document 이 scope 의 유일한 렌더·install 대상이며, scope 엔진 격자로 재-layout 된
  * 산출이다 ([LayoutEngine.layoutDocument] 산출 — 디스크 원본이 아니다).
- * @property paintPool Paint 객체 풀 (DPI 기반)
- * @property textMeasurement 텍스트 측정기
- * @property textRenderer 텍스트 렌더러 ([TextRendererImpl] — 표준 구현)
+ * @property measurementPaintPool 측정 전용 Paint 객체 풀 (정준 DPI 고정) — **가드 관측
+ * 전용**이다. 렌더는 [rasterPaintPool] 경유만, 측정은 [textMeasurement] 경유만 허용한다 —
+ * 이 필드에서 직접 Paint 를 꺼내 측정/래스터를 섞는 소비자를 붙이지 않는다.
+ * @property rasterPaintPool 래스터 전용 Paint 객체 풀 (매체 DPI 기반) — **가드 관측 전용**
+ * (위와 동일 원칙).
+ * @property textMeasurement 텍스트 측정기 ([measurementPaintPool] 경유)
+ * @property textRenderer 텍스트 렌더러 ([TextRendererImpl] — 표준 구현, [rasterPaintPool] 경유)
  * @property positionCalculator 좌표 변환
  * @property layoutEngine 레이아웃 계산기
  * @property shapeEngine 도형 CRUD 엔진
@@ -66,8 +71,9 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  */
 data class EditorDependencies(
  val document: Document,
- val paintPool: PaintPool,
- val textMeasurement: AndroidTextMeasurement,
+ val measurementPaintPool: PaintPool,
+ val rasterPaintPool: PaintPool,
+ val textMeasurement: ITextMeasurement,
  val textRenderer: TextRendererImpl,
  val positionCalculator: PositionCalculator,
  val layoutEngine: LayoutEngine,

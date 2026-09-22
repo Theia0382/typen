@@ -57,7 +57,19 @@ import com.starpiece.docunote.domain.editor.UndoStack
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.core.parameter.parametersOf
+import org.koin.core.qualifier.Qualifier
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
+
+/**
+ * 측정 전용 [PaintPool] ([PaintPoolRole.MEASUREMENT]) 의 Koin qualifier — 정준 DPI 고정.
+ */
+private val MEASUREMENT_PAINT_POOL: Qualifier = named("measurementPaintPool")
+
+/**
+ * 래스터 전용 [PaintPool] ([PaintPoolRole.RASTER]) 의 Koin qualifier — 매체 DPI 를 받는다.
+ */
+private val RASTER_PAINT_POOL: Qualifier = named("rasterPaintPool")
 
 /**
  * ViewModel Layer 의존성 모듈
@@ -73,7 +85,7 @@ import org.koin.dsl.module
  * ```
  * EditorViewModel ← (EditorEngine, initialDocument)
  * EditorEngine ← (LayoutEngine, UndoStack, CursorPolicy)
- * EditorDependencies (scoped) ← Document → 12개 하위 의존성 묶음
+ * EditorDependencies (scoped) ← Document → 13개 하위 의존성 묶음
  * ```
  *
  * 사용 예시:
@@ -110,19 +122,29 @@ val viewModelModule = module {
  }
 
  /**
- * PaintPool Factory
+ * 측정 전용 PaintPool Factory ([MEASUREMENT_PAINT_POOL])
  *
- * DPI를 기반으로 Paint 객체들을 관리합니다.
+ * DPI 는 항상 정준값([CanonicalLayoutDpi.DPI]) — 매체 DPI 를 받지 않는다.
  * Document와 독립적이지만, 매번 새로 생성해야 합니다.
  *
  * FontResolver 의존성 주입:
  * - 모든 Typeface 로딩이 FontResolver 를 통해 일원화
  * - 앱 내장 폰트 + fallback chain 적용된 Typeface 획득
- *
- * @param dpi DPI 값 (DpiConstants.densityToDpi(screenDensity))
  */
- factory { (dpi: Float) ->
- PaintPool(dpi, get<FontResolver>())
+ factory(MEASUREMENT_PAINT_POOL) {
+ PaintPool.measurement(get<FontResolver>())
+ }
+
+ /**
+ * 래스터 전용 PaintPool Factory ([RASTER_PAINT_POOL])
+ *
+ * 매체 DPI 를 기반으로 Paint 객체들을 관리합니다.
+ * Document와 독립적이지만, 매번 새로 생성해야 합니다.
+ *
+ * @param dpi 매체 DPI 값 (DpiConstants.densityToDpi(screenDensity) / PDF·썸네일 targetDPI)
+ */
+ factory(RASTER_PAINT_POOL) { (dpi: Float) ->
+ PaintPool.raster(dpi, get<FontResolver>())
  }
 
  /**
@@ -138,7 +160,7 @@ val viewModelModule = module {
  * dpi 인자는 더 이상 ctor 에 직접 주입되지 않고 [RenderMediaContext.dpi] 로 매체별
  * 흡수됩니다.
  *
- * @param paintPool PaintPool 인스턴스
+ * @param paintPool 래스터 풀 인스턴스 ([RASTER_PAINT_POOL])
  */
  factory<V2TextRenderer> { (paintPool: PaintPool) ->
  TextRendererImpl(paintPool)
@@ -161,13 +183,12 @@ val viewModelModule = module {
  * AndroidTextMeasurement Factory
  *
  * 텍스트 측정을 담당합니다.
- * 내부에서 pixel 측정 후 EMU 변환을 수행하므로 DPI 주입이 필요합니다.
+ * DPI 는 [paintPool] 의 정준 DPI 에서만 읽으므로 별도 DPI 주입이 필요 없습니다.
  *
- * @param paintPool PaintPool 인스턴스
- * @param dpi DPI 값 (pixel → EMU 변환용)
+ * @param paintPool 측정 전용 PaintPool 인스턴스 ([MEASUREMENT_PAINT_POOL])
  */
- factory { (paintPool: PaintPool, dpi: Float) ->
- AndroidTextMeasurement(paintPool, dpi)
+ factory { (paintPool: PaintPool) ->
+ AndroidTextMeasurement(paintPool)
  }
 
  /**
@@ -192,7 +213,7 @@ val viewModelModule = module {
  *
  * @param textMeasurement ITextMeasurement 인스턴스
  */
- factory<ILineBreaker> { (textMeasurement: AndroidTextMeasurement) ->
+ factory<ILineBreaker> { (textMeasurement: ITextMeasurement) ->
  AndroidLineBreaker(textMeasurement)
  }
 
@@ -423,7 +444,7 @@ val viewModelModule = module {
  * # scoped vs factory 정책
  *
  * - **scoped**: EditorDependencies — scope close에 묶이는 SSoT
- * - **factory (변경 없음)**: 12개 하위 의존성 (PaintPool, TextRenderer, ...) —
+ * - **factory (변경 없음)**: 13개 하위 의존성 (PaintPool, TextRenderer, ...) —
  * scope 내부에서 한 번씩 호출되어 scoped EditorDependencies가 캡슐화하므로
  * 결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache는 single 유지)
  *
@@ -437,7 +458,7 @@ val viewModelModule = module {
  /**
  * EditorDependencies (scoped)
  *
- * Document를 parametersOf로 전달받아 12개 의존성 그래프를 구축합니다.
+ * Document를 parametersOf로 전달받아 13개 의존성 그래프를 구축합니다.
  * scope close 는 EditorDependencies 의 참조만 끊습니다. layoutEngine 은 EditorViewModel 이
  * 보유한 EditorEngine 이 참조로 붙드는 협력자입니다 — Activity 재생성으로 신규 scope 가
  * 조립되면 EditorScreenHost 의 install 결선이 EditorViewModel.adoptRelayout 을 호출해 그
@@ -450,12 +471,13 @@ val viewModelModule = module {
  scoped { (document: Document) ->
  val context = androidContext()
  val screenDensity = context.resources.displayMetrics.density
- // DpiConstants.densityToDpi SSoT 위임
+ // DpiConstants.densityToDpi SSoT 위임 — 래스터(화면) DPI. 측정은 정준 DPI 로 독립.
  val dpi = DpiConstants.densityToDpi(screenDensity)
- // 의존성 생성 (명확한 순서)
- val paintPool: PaintPool = get { parametersOf(dpi) }
- val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool, dpi) }
- val textRenderer: V2TextRenderer = get { parametersOf(paintPool) }
+ // 의존성 생성 (명확한 순서) — 측정 풀(정준 72f)과 래스터 풀(화면 dpi)을 분리한다.
+ val measurementPaintPool: PaintPool = get(MEASUREMENT_PAINT_POOL)
+ val rasterPaintPool: PaintPool = get(RASTER_PAINT_POOL) { parametersOf(dpi) }
+ val textMeasurement: AndroidTextMeasurement = get { parametersOf(measurementPaintPool) }
+ val textRenderer: V2TextRenderer = get { parametersOf(rasterPaintPool) }
  val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
  // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다 (기존 호출-후-폐기 계산 제거).
@@ -486,8 +508,8 @@ val viewModelModule = module {
  }
 
  // RenderingPipeline (매체 무관 단일 진입점 — 4 메서드)
- // paintPool + imageBitmapCache 캐시 참조 주입 → invalidateAllCaches 실제 동작.
- val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer, paintPool, imageBitmapCache) }
+ // rasterPaintPool + imageBitmapCache 캐시 참조 주입 → invalidateAllCaches 실제 동작.
+ val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer, rasterPaintPool, imageBitmapCache) }
 
  // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)
  // 단일 인스턴스가 두 interface 를 구현. EditorCanvas 는 ViewportCalculator 에만,
@@ -502,7 +524,8 @@ val viewModelModule = module {
 
  EditorDependencies(
  document = laidOutDocument,
- paintPool = paintPool,
+ measurementPaintPool = measurementPaintPool,
+ rasterPaintPool = rasterPaintPool,
  textMeasurement = textMeasurement,
  textRenderer = textRendererImpl,
  positionCalculator = positionCalculator,

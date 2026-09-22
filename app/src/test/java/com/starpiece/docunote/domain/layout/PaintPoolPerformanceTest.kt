@@ -11,6 +11,7 @@ import android.graphics.Typeface
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.layout.PaintPoolRole
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertTrue
@@ -54,7 +55,7 @@ class PaintPoolPerformanceTest : BaseTest() {
         }
         val screenDensity = 1.0f
         val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
-        paintPool = PaintPool(dpi, fontResolver)
+        paintPool = PaintPool(PaintPoolRole.RASTER, dpi, fontResolver)
     }
 
     /**
