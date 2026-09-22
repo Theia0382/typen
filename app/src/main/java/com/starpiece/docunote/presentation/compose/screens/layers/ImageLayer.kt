@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.compose.screens.model.elementCropChrome
+import com.starpiece.docunote.presentation.compose.screens.model.elementHandleChrome
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
@@ -87,10 +89,10 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   true 면 committed·resize-핸들 경로 대신 [ImageRenderer.renderCropPreview] (full source + dim +
  *   crop 창 outline + crop 조정 핸들) 만 그린다. crop 핸들이 프리뷰 내부에서 그려지므로 이때
  *   resize [ImageRenderer.renderHandles] 는 호출하지 않는다.
- * @param handleChrome 표시 시점 배율로 역보정된 선택 핸들·테두리 시각 규격 — 화면에서 항상 같은
- *   dp 크기로 보이도록 [imageRenderer]`.renderHandles` 에 그대로 전달한다.
- * @param cropChrome 표시 시점 배율로 역보정된 crop outline·조정 핸들 마커의 시각 규격 —
- *   [imageRenderer]`.renderCropPreview` 에 그대로 전달한다.
+ * @param scaleProvider 표시 시점 viewport 배율(zoom) — draw 시점에 읽어(recomposition 없이) 선택
+ *   핸들·테두리·crop chrome 의 화면 dp 규격을 역보정한다(zoom 이 몇이든 화면에서 항상 같은 크기).
+ *   기본값을 두지 않는다 — 배선을 잊으면 핸들이 zoom 에 비례해 확대되는, 본 파라미터가 고치려는
+ *   바로 그 증상이 조용히 되살아난다.
  * @param modifier Compose Modifier (zIndex 등 외부에서 설정)
  *
  * @see com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer ShapeLayer 패턴 참조
@@ -107,8 +109,7 @@ fun ImageLayer(
     imageRenderer: ImageRenderer,
     transformState: TransformState = TransformState.IDENTITY,
     cropPreviewActive: Boolean = false,
-    handleChrome: ResolvedHandleChrome,
-    cropChrome: ResolvedCropChrome,
+    scaleProvider: () -> Float,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -116,6 +117,10 @@ fun ImageLayer(
             // 실 draw 본체를 순수 함수([drawImageLayerContent])에 위임한다 — @Composable plumbing 과
             // draw 로직을 분리(SRP)하여, owner pageTop 주입 정합을 recording Canvas 로 구동·검증할 수
             // 있게 한다(테스트 가드가 replica 아닌 실 draw 경로를 구동).
+            // handleChrome/cropChrome 해상은 draw 시점(DrawScope = Density)에서 scaleProvider() 를
+            // 읽어 수행한다 — Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로
+            // lambda 로 미룬다.
+            val scale = scaleProvider()
             drawImageLayerContent(
                 canvas = drawContext.canvas.nativeCanvas,
                 selectedImageElement = selectedImageElement,
@@ -125,8 +130,8 @@ fun ImageLayer(
                 imageRenderer = imageRenderer,
                 transformState = transformState,
                 cropPreviewActive = cropPreviewActive,
-                handleChrome = handleChrome,
-                cropChrome = cropChrome
+                handleChrome = elementHandleChrome(this, scale, mediaContext.dpi),
+                cropChrome = elementCropChrome(this, scale)
             )
         }
     }

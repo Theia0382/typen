@@ -169,7 +169,9 @@ class ImageRendererImpl(
         //
         // [renderCropPreview] 가 그리는 dim overlay / crop 창 outline / crop 조정 핸들의
         // 시각 표현을 단일 진실 공급원으로 응집한다. 편집 전용 경로이므로 committed 렌더
-        // (Editor / PDF / Thumbnail) 에는 영향이 없다.
+        // (Editor / PDF / Thumbnail) 에는 영향이 없다. outline 두께·마커 길이·두께는 화면
+        // 상수(dp)라 색·형태만 여기 두고, 수치는 [ResolvedCropChrome] 이 표시 시점 배율로
+        // 역보정해 매 호출 주입한다.
         // ─────────────────────────────────────────────────────────────────────
 
         /**
@@ -185,25 +187,10 @@ class ImageRendererImpl(
         const val CROP_OUTLINE_COLOR_ARGB = 0xFFFFFFFF.toInt()
 
         /**
-         * crop 창 outline stroke 두께 (px).
-         */
-        const val CROP_OUTLINE_STROKE_WIDTH_PX = 1.5f
-
-        /**
          * crop 조정 핸들 색상 (ARGB) — 검정 마커. resize 핸들(흰 채우기 + 파란 테두리 원)과
          * 시각을 구분한다 (Word 식 코너/변 마커).
          */
         const val CROP_HANDLE_COLOR_ARGB = 0xFF000000.toInt()
-
-        /**
-         * crop 조정 핸들 마커 길이 (px) — 코너 L 자 / 변 바의 길이.
-         */
-        const val CROP_HANDLE_MARK_LENGTH_PX = 16f
-
-        /**
-         * crop 조정 핸들 마커 두께 (px).
-         */
-        const val CROP_HANDLE_MARK_THICKNESS_PX = 3f
     }
 
     // ========== Paint 풀링 (GC 압력 제거) ==========
@@ -285,13 +272,13 @@ class ImageRendererImpl(
     }
 
     /**
-     * crop 창 outline Paint (재사용) — 흰색 실선 사각형.
+     * crop 창 outline Paint (재사용) — 흰색 실선 사각형. 두께는 화면 상수라
+     * [renderCropPreview] 호출마다 주입된 `cropChrome` 값으로 재설정한다.
      */
     private val cropOutlinePaint = Paint().apply {
         isAntiAlias = true
         color = CROP_OUTLINE_COLOR_ARGB
         style = Paint.Style.STROKE
-        strokeWidth = CROP_OUTLINE_STROKE_WIDTH_PX
     }
 
     /**
@@ -476,6 +463,9 @@ class ImageRendererImpl(
         mediaContext: RenderMediaContext,
         cropChrome: ResolvedCropChrome
     ) {
+        // outline 두께는 화면 상수라 호출마다 주입값으로 재설정한다(색·style 은 필드 초기화 시점 고정).
+        cropOutlinePaint.strokeWidth = cropChrome.outlineStrokeWidthPx
+
         // full-source frame F 역산 — committed bounds + crop 분율 → 소스 전체 가상 프레임.
         val frame = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
 
@@ -548,8 +538,8 @@ class ImageRendererImpl(
      */
     private fun drawCropHandles(canvas: Canvas, cropRect: RectEMU, cropChrome: ResolvedCropChrome) {
         val handles = HandlePosition.cropHandlePositions(cropRect)
-        val half = CROP_HANDLE_MARK_THICKNESS_PX / 2f
-        val len = CROP_HANDLE_MARK_LENGTH_PX
+        val half = cropChrome.markThicknessPx / 2f
+        val len = cropChrome.markLengthPx
         for ((handle, point) in handles) {
             val px = CoordinateSystem.emuToPixel(point.x, dpi)
             val py = CoordinateSystem.emuToPixel(point.y, dpi)
