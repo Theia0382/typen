@@ -367,6 +367,42 @@ class EditorViewModel(
  */
  val pendingFormat: StateFlow<TextFormatPatch?> = _pendingFormat.asStateFlow()
 
+ private val _revealRequest = MutableStateFlow<RevealRequest?>(null)
+ /**
+ * Undo / Redo 복원이 낸 되돌림 지점 — 뷰포트 추종·강조 소비자에게 내리는 단발 요청.
+ *
+ * # 생명주기
+ *
+ * - **생산**: [applyResult] 말미에서 [EditorResult.revealTarget] 이 non-null 이면
+ *   [revealSequence] 를 1 증가시켜 [RevealRequest] 로 감싼다. mutation 명령이나
+ *   RollbackToSnapshot([EditorCommand.RollbackToSnapshot], IME composing cancel 의 단일
+ *   진입점)은 [EditorResult.revealTarget] 이 언제나 `null` 이므로 본 상태를 건드리지 않는다
+ *   ([EditorResult.revealTarget] KDoc 참조).
+ * - **소비**: 뷰포트 추종·강조 소비자가 [onRevealHandled] 로 소진한다 — 소진 전까지는 값이
+ *   남아 있으며, 그동안 커서 추종 effect 는 이 값의 비-null 을 억제 조건으로 삼는다(renderer
+ *   Spec §20.4 규칙 ⑨).
+ * - **리셋**: [setDocument] 호출 시(문서 전환 / 외부 install) null 로 되돌린다 — 옛 문서의
+ *   요청이 새 문서로 새어 들어가지 않는다.
+ *
+ * # sequence 가 필요한 이유
+ *
+ * [RevealRequest.sequence] KDoc 참조 — 같은 대상값을 내는 연속 Undo/Redo 가 값 동치로
+ * 삼켜지는 것을 막는다.
+ */
+ val revealRequest: StateFlow<RevealRequest?> = _revealRequest.asStateFlow()
+
+ /** [_revealRequest] 에 부여할 다음 일련번호 — 1부터 증가. */
+ private var revealSequence: Long = 0L
+
+ /**
+ * [revealRequest] 소진 — 뷰포트 추종·강조 소비자가 요청을 처리한 뒤 호출해 null 로 되돌린다.
+ *
+ * 이미 null 인 상태에서의 재호출은 무해한 no-op(재대입)이다.
+ */
+ fun onRevealHandled() {
+ _revealRequest.value = null
+ }
+
  /** 마지막 수직 이동이 산출한 goal X 와 그것이 결합된 (Document 인스턴스, Cursor 값) 쌍 — P3 무효화 단위. */
  private data class VerticalGoal(val document: Document, val cursor: Cursor, val goalXInContent: Long)
 
@@ -820,6 +856,8 @@ class EditorViewModel(
  _lastOutcome.value = ExecutionOutcome.Success
  textContextMenu.applyOutcome(ExecutionOutcome.Success, selection)
  _pendingFormat.value = null
+ // 문서 전환 시 옛 문서의 되돌림 지점 요청이 새 문서로 새지 않도록 리셋.
+ _revealRequest.value = null
  // 외부 문서 install 직후 가용 상태 확정 (신규 engine = 빈 stack → false).
  sampleUndoAvailability()
  }
@@ -1214,6 +1252,11 @@ class EditorViewModel(
  logImeRelevantOutcomeIfAny(result.outcome)
  // 모든 mutation / Undo / Redo / RollbackToSnapshot dispatch 결과의 UndoStack 변동을 반영.
  sampleUndoAvailability()
+ // Undo / Redo 가 낸 되돌림 지점을 단발 요청으로 하향 — RollbackToSnapshot 등 그 외
+ // 명령은 revealTarget 이 언제나 null 이라 본 블록이 발화하지 않는다.
+ result.revealTarget?.let { target ->
+ _revealRequest.value = RevealRequest(++revealSequence, target)
+ }
  }
 
  /**
