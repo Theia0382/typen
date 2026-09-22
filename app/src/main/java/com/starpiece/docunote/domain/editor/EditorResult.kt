@@ -29,6 +29,11 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
  * @property goalXInContent 수직 이동([EditorCommand.MoveCursor] 의 [CursorTarget.Direction] Up/Down)
  *   결과의 실효 목표 X 좌표(캡처값 또는 clamp 후 보존값) — contentArea-local EMU. 그 외 명령과
  *   NoOp / SelectionClamped 는 `null`.
+ * @property revealTarget [EditorCommand.Undo] / [EditorCommand.Redo] 가 복원한 변경 지점 —
+ *   뷰포트 추종·강조가 향할 자리. 복원 전 문서와 복원 직후(재계산 전) 문서의 identity diff로
+ *   산출된다([computeRevealTarget]). UndoStack/RedoStack 이 비어 NoOp 인 경우와
+ *   [EditorCommand.RollbackToSnapshot](IME composing cancel 의 단일 진입점)은 `null` — 그 외
+ *   명령은 언제나 `null`.
  *
  * @see EditorCommand
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
@@ -38,7 +43,8 @@ data class EditorResult(
     val cursor: Cursor,
     val selection: Selection,
     val outcome: ExecutionOutcome,
-    val goalXInContent: Long? = null
+    val goalXInContent: Long? = null,
+    val revealTarget: RevealTarget? = null
 )
 
 /**

@@ -638,6 +638,16 @@ internal class StubLayoutEngine : LayoutEngine {
     val layoutDocumentCalls: MutableList<Document> = mutableListOf()
 
     /**
+     * `layoutDocument` 반환값을 가로채는 훅 — 기본값은 항등(`{ it }`)이라 기존 소비자는
+     * 입력 그대로 되돌려받는 현행 거동을 그대로 유지한다.
+     *
+     * `undo`/`redo` 의 `revealTarget` 산출이 재계산 전 snapshot 문서(C-D1)를 diff 의 `after`
+     * 로 쓰는지, 재계산 후 문서를 쓰는지는 일반 fixture 로 구별되지 않는다(두 경우 diff 결과가
+     * 같다) — 이 훅에 항등이 아닌 변환을 주입해 두 구현을 실제로 갈라 보이게 한다.
+     */
+    var layoutDocumentTransform: (Document) -> Document = { it }
+
+    /**
      * `split` 호출 기록 — 단위 테스트가 verify 시 사용 (§8.4
      * SplitPageAtCursor 의 LayoutEngine 위임 검증 영역).
      *
@@ -846,7 +856,7 @@ internal class StubLayoutEngine : LayoutEngine {
 
     override fun layoutDocument(document: Document): Document {
         layoutDocumentCalls.add(document)
-        return document
+        return layoutDocumentTransform(document)
     }
 
     override fun applyTextFlowChange(

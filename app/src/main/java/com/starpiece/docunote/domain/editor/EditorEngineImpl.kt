@@ -557,7 +557,8 @@ class EditorEngineImpl(
             document = recalculatedDocument,
             cursor = snapshot.cursor,
             selection = Selection.collapsed(snapshot.cursor),
-            outcome = ExecutionOutcome.Success
+            outcome = ExecutionOutcome.Success,
+            revealTarget = computeRevealTarget(before = currentDocument, after = snapshot.document)
         )
     }
 
@@ -600,7 +601,8 @@ class EditorEngineImpl(
             document = recalculatedDocument,
             cursor = snapshot.cursor,
             selection = Selection.collapsed(snapshot.cursor),
-            outcome = ExecutionOutcome.Success
+            outcome = ExecutionOutcome.Success,
+            revealTarget = computeRevealTarget(before = currentDocument, after = snapshot.document)
         )
     }
 
@@ -1120,8 +1122,15 @@ class EditorEngineImpl(
      * 에서는 모델 / cursor / selection 이 갱신되는 정상 dispatch 이므로
      * [ExecutionOutcome.Success] 를 반환합니다.
      *
+     * **[EditorResult.revealTarget] 은 언제나 `null`**:
+     * [undo]/[redo] 와 재계산 위임 형태가 같지만, 본 메서드는 한글 조합 취소마다 dispatch
+     * 되는 경로이므로 뷰포트 추종·강조 신호를 싣지 않습니다 — 신호가 새면 조합 중 화면이
+     * 튀어 입력이 망가집니다. 사용자 되돌림([undo]/[redo])과 조합 취소는 같은 복원 형태를
+     * 쓰지만 다른 사건입니다.
+     *
      * @param snapshot 복원 대상 [DocumentSnapshot] — composing 시작 시점에 보존된 (Document, Cursor, Selection).
-     * @return [snapshot] 의 모델 / cursor / selection 을 그대로 보유한 [EditorResult].
+     * @return [snapshot] 의 모델 / cursor / selection 을 그대로 보유한 [EditorResult]
+     *   ([EditorResult.revealTarget] 은 `null`).
      */
     private fun executeRollbackToSnapshot(snapshot: DocumentSnapshot): EditorResult {
         val recalculatedDocument = layoutEngine.layoutDocument(snapshot.document)
