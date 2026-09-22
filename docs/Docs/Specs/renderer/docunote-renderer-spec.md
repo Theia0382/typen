@@ -2206,6 +2206,10 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 노출은 **뷰포트 전용 write 와 합성층 오버레이 렌더**로 이뤄집니다 — 편집 명령을 신설하지 않고 dispatch 를 경유하지 않으며(§20.4 7항과 같은 성질), 배치 술어·산식은 §20.2·§20.3 을 그대로 재사용합니다(§23.3).
 
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeBringIntoViewTransform`
+
+관련 ADR: [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(대상 산출 권위 — 주 소유) · [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전)(Undo·Redo 프레임의 배치 소유 이전과 산식 재사용) · [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)(강조의 형상·색 역할·시간 축 소유)(§17).
+
 ### 23.1 트리거·채널 [계약]
 
 **계기는 Undo·Redo dispatch 의 결과**입니다 — 포인터·키 이벤트 자체가 아니며, caret 좌표의 변화도 아닙니다(§20 의 트리거와 다른 축입니다). 되돌림을 일으킨 표면(하드웨어 Ctrl+Z·AppBar 버튼)은 계기를 가르지 않습니다. 복원이 문서를 실제로 바꾸지 않았으면 계기가 서지 않습니다(§23.2 공집합).
@@ -2284,10 +2288,6 @@ Undo·Redo 프레임의 뷰포트 배치 권위는 **본 절에 있습니다** �
 ### 23.7 모듈 용어 [위임]
 
 → §19.
-
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeBringIntoViewTransform`
-
-관련 ADR: [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(대상 산출 권위 — 주 소유) · [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전)(Undo·Redo 프레임의 배치 소유 이전과 산식 재사용) · [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)(강조의 형상·색 역할·시간 축 소유)(§17).
 
 ---
 
