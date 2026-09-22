@@ -14,14 +14,18 @@ import kotlinx.serialization.Serializable
  * 이를 통해 크기 조절 로직에서 방향별 분기 없이 부호 곱셈으로 통일된 처리가 가능합니다.
  * CROP_\* 핸들은 대응 resize 핸들과 부호를 공유하되 좌표·시각·라우팅이 분리됩니다.
  *
- * 사용 위치:
- * - ShapeElement / ImageElement: 핸들 좌표 계산 및 히트 테스트
- * - ShapeRenderer / ImageRenderer: 핸들 렌더링
- * - ShapeViewModel / ImageViewModel: 핸들 드래그 시 크기 조절/회전 처리
- * - [Companion.boundsHandlePositions]: 바운딩 박스 기반 8방향+회전 핸들 좌표 일괄 계산
- * - [Companion.cropHandlePositions]: crop 창 8방향 crop 핸들 좌표 일괄 계산
+ * 호출 사슬 (판정 → 실행 → 렌더 3단):
+ * - [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]: 화면 dp
+ *   (hit 반경 24dp·회전 오프셋 40dp)를 표시 시점 배율로 역보정한 EMU 값을 산출해
+ *   `ElementTransformController.findHandleAt` 에 전달(라우팅)
+ * - [com.starpiece.docunote.application.viewmodel.element.ElementTransformController]:
+ *   그 역보정 EMU 값으로 [Companion.findHandleAt] · [Companion.boundsHandlePositions] ·
+ *   [Companion.cropHandlePositions] 를 호출해 핸들 판정(hit test)과 드래그 시 크기 조절/
+ *   회전/crop 처리를 수행(실행)
+ * - [com.starpiece.docunote.presentation.rendering.util.HandleRenderer] (ShapeRendererImpl/
+ *   ImageRendererImpl 이 위임): [Companion.boundsHandlePositions] · [Companion.cropHandlePositions]
+ *   로 화면 dp 규격의 렌더 좌표를 산출(렌더 — PDF·썸네일 경로는 이 호출부를 갖지 않는다)
  * - [isCropHandle] / [Companion.CROP_HANDLES]: crop 핸들 판별
- * - [Companion.findHandleAt]: 좌표 기반 핸들 히트 테스트
  */
 @Serializable
 enum class HandlePosition(
@@ -137,17 +141,6 @@ enum class HandlePosition(
     companion object {
 
         // ========== 공유 상수 (#4) ==========
-
-        /**
-         * 회전 핸들의 바운딩 박스 상단으로부터의 오프셋 (EMU, 약 5mm)
-         *
-         * 회전 핸들은 바운딩 박스 상단 중앙에서 이 오프셋만큼 위쪽에 배치됩니다.
-         * ShapeElement, ImageElement 등 모든 선택/변환 가능한 요소에서 공통으로 사용합니다.
-         *
-         * 원래 ShapeElement.Companion, ImageElement.Companion에 각각 중복 정의되어 있던 상수를
-         * 공유 인프라로 추출했습니다.
-         */
-        const val ROTATION_HANDLE_OFFSET = 180000
 
         /**
          * crop 핸들 집합 (8방향)

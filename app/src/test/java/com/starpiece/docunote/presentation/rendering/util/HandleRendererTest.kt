@@ -42,7 +42,7 @@ class HandleRendererTest : BaseTest() {
 
     /** 구 하드코딩 상수(HANDLE_RADIUS_PX=8 / HANDLE_STROKE_WIDTH_PX=2 / BOUNDS_BORDER_STROKE_WIDTH_PX=1.5)
      * 와 동값인 chrome — 이 값 자체가 검증 대상이 아닌 leg([renderHandles_drawsBoundsBorder_once] 등)
-     * 는 회전 오프셋도 구 상수([HandlePosition.ROTATION_HANDLE_OFFSET])와 동값으로 둔다. */
+     * 는 회전 오프셋도 구 상수(180,000 EMU)와 동값으로 둔다. */
     private val legacyChrome = ResolvedHandleChrome(
         handleRadiusPx = 8f,
         handleStrokeWidthPx = 2f,

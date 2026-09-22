@@ -25,9 +25,10 @@ data class PageAnchoredPoint(val pageId: PageId, val point: PointEMU)
 /**
  * 텍스트 context menu 상·하 anchor 의 세로 gap(EMU) — 약 2mm.
  *
- * 선택 element context menu 의 [com.starpiece.docunote.domain.layout.model.HandlePosition.ROTATION_HANDLE_OFFSET]
- * (5mm)을 재사용하지 않는다 — 텍스트 selection/caret 에는 회전 핸들이 존재하지 않아 그 상수가
- * 표현하는 "회전 핸들과 겹치지 않는 최소 거리" 의 근거가 성립하지 않는다.
+ * 선택 element context menu 의 상단 gap([ElementHandleMetrics.MENU_TOP_GAP_DP])과 값도 근거도
+ * 다르다 — 그 값은 회전 핸들과 겹치지 않는 화면 dp 여유를 표현하지만, 텍스트 selection/caret 에는
+ * 회전 핸들이 존재하지 않아 그 근거가 성립하지 않는다. 이 상수는 순수 시각 여유(2mm)로 독립
+ * 산정한다.
  */
 internal const val TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU: Long = 72_000L
 
