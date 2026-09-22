@@ -1,0 +1,347 @@
+package com.starpiece.docunote.domain.editor
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import org.junit.Test
+
+/**
+ * 단위 테스트 — [computeRevealTarget].
+ *
+ * 문서 fixture 를 이 파일 안에서 직접 구성한다(다른 fixture 객체를 재사용하지 않는다 —
+ * `EditorEngineFixtures` / `LayoutEngineV2Fixtures` 는 각자의 소비자 시나리오에 맞춰 조립된
+ * 것이라, identity diff 전용 리터럴 기대값에는 이 파일이 직접 손으로 구성한 최소 fixture가
+ * 더 정확하다). 예외는 leg f — 실 [LayoutEngineImpl] 재계산을 경유해야 하므로
+ * [LayoutEngineV2Fixtures.overflowDocument] 를 그대로 쓴다.
+ */
+class RevealTargetScannerTest {
+
+    // =================================================================================
+    // 공용 fixture builder
+    // =================================================================================
+
+    private fun paragraph(text: String, id: ParagraphId = ParagraphId.generate()): Paragraph =
+        Paragraph(
+            id = id,
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
+        )
+
+    private fun permanentPage(
+        id: PageId = PageId.generate(),
+        pageSettings: PageSettings = PageSettings.DEFAULT,
+        overlays: List<PageElement> = emptyList(),
+        paragraphs: List<Paragraph>,
+        ephemeralPageIds: List<PageId> = emptyList()
+    ): PermanentPage = PermanentPage(
+        id = id,
+        pageSettings = pageSettings,
+        overlays = overlays,
+        flow = TextFlow(paragraphs = paragraphs),
+        ephemeralPageIds = ephemeralPageIds
+    )
+
+    private fun document(pages: List<Page>): Document =
+        Document(id = DocumentId.generate(), pages = pages, metadata = null)
+
+    private fun stroke(id: ElementId, bounds: RectEMU): StrokeElement = StrokeElement(
+        id = id,
+        bounds = bounds,
+        zOrder = 0,
+        penType = PenType.PEN,
+        color = 0xFF000000.toInt(),
+        baseWidth = 1f,
+        points = listOf(
+            StrokePoint(x = bounds.left, y = bounds.top, pressure = 1f, timestamp = 0L),
+            StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1f, timestamp = 1L)
+        )
+    )
+
+    // =================================================================================
+    // (a) 텍스트 1문단 변경 → ParagraphSpan
+    // =================================================================================
+
+    @Test
+    fun `a - single paragraph text change yields ParagraphSpan for that paragraph`() {
+        val pageId = PageId.generate()
+        val p1Id = ParagraphId.generate()
+        val p2Id = ParagraphId.generate()
+        val beforeP1 = paragraph("Hello", id = p1Id)
+        val p2 = paragraph("World", id = p2Id) // 두 버전에서 동일 인스턴스로 재사용 — 무변경 대조.
+        val beforePage = permanentPage(id = pageId, paragraphs = listOf(beforeP1, p2))
+        val beforeDoc = document(listOf(beforePage))
+
+        val afterP1 = paragraph("Hello!", id = p1Id) // 같은 id, 새 인스턴스 — 실 변경.
+        val afterPage = permanentPage(id = pageId, paragraphs = listOf(afterP1, p2))
+        val afterDoc = document(listOf(afterPage))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isEqualTo(
+            RevealTarget(
+                ownerPageId = pageId,
+                area = RevealArea.ParagraphSpan(
+                    startParagraphId = p1Id,
+                    startCharOffset = 0,
+                    endParagraphId = p1Id,
+                    endCharOffset = 6
+                )
+            )
+        )
+    }
+
+    // =================================================================================
+    // (b) overlay 추가·삭제·이동 → Bounds(합집합 리터럴)
+    // =================================================================================
+
+    @Test
+    fun `b - overlay add, delete and move together yield union of changed bounds`() {
+        val pageId = PageId.generate()
+        val paragraphs = listOf(paragraph("Body"))
+
+        val movedId = ElementId.generate()
+        val deletedId = ElementId.generate()
+        val addedId = ElementId.generate()
+
+        val movedBefore = stroke(movedId, RectEMU(0L, 0L, 100L, 100L))
+        val deletedBefore = stroke(deletedId, RectEMU(200L, 200L, 300L, 300L))
+        val beforePage = permanentPage(
+            id = pageId,
+            overlays = listOf(movedBefore, deletedBefore),
+            paragraphs = paragraphs
+        )
+        val beforeDoc = document(listOf(beforePage))
+
+        val movedAfter = stroke(movedId, RectEMU(50L, 50L, 150L, 150L)) // 같은 id, 새 인스턴스(이동).
+        val addedAfter = stroke(addedId, RectEMU(400L, 0L, 500L, 100L)) // 신설.
+        val afterPage = permanentPage(
+            id = pageId,
+            overlays = listOf(movedAfter, addedAfter), // deletedBefore 삭제됨.
+            paragraphs = paragraphs
+        )
+        val afterDoc = document(listOf(afterPage))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        // union(moved.after=50,50,150,150 / deleted.before=200,200,300,300 / added.after=400,0,500,100)
+        //   left=min(50,200,400)=50, top=min(50,200,0)=0, right=max(150,300,500)=500, bottom=max(150,300,100)=300
+        assertThat(result).isEqualTo(
+            RevealTarget(
+                ownerPageId = pageId,
+                area = RevealArea.Bounds(RectEMU(50L, 0L, 500L, 300L))
+            )
+        )
+    }
+
+    // =================================================================================
+    // (c) pageSettings 변경 → WholePage
+    // =================================================================================
+
+    @Test
+    fun `c - pageSettings change yields WholePage`() {
+        val pageId = PageId.generate()
+        val paragraphs = listOf(paragraph("Body"))
+        val beforeSettings = PageSettings.DEFAULT
+        val afterSettings = beforeSettings.copy(margins = beforeSettings.margins.copy(top = 2_000_000L))
+        // sanity: 실질적으로 다른 값 (data class 값 동치가 diff 조건이므로).
+        assertThat(afterSettings).isNotEqualTo(beforeSettings)
+
+        val beforePage = permanentPage(id = pageId, pageSettings = beforeSettings, paragraphs = paragraphs)
+        val afterPage = permanentPage(id = pageId, pageSettings = afterSettings, paragraphs = paragraphs)
+        val beforeDoc = document(listOf(beforePage))
+        val afterDoc = document(listOf(afterPage))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isEqualTo(RevealTarget(ownerPageId = pageId, area = RevealArea.WholePage))
+    }
+
+    // =================================================================================
+    // (d) 페이지 추가 → WholePage
+    // =================================================================================
+
+    @Test
+    fun `d - page added by this restore yields WholePage for the new page`() {
+        val existingId = PageId.generate()
+        val existingParagraphs = listOf(paragraph("Existing"))
+        val existingPage = permanentPage(id = existingId, paragraphs = existingParagraphs)
+        val beforeDoc = document(listOf(existingPage))
+
+        val newPageId = PageId.generate()
+        val newPage = permanentPage(id = newPageId, paragraphs = listOf(paragraph("New")))
+        // existingPage 는 두 버전에서 동일 인스턴스 — 무변경 대조.
+        val afterDoc = document(listOf(existingPage, newPage))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isEqualTo(RevealTarget(ownerPageId = newPageId, area = RevealArea.WholePage))
+    }
+
+    // =================================================================================
+    // (e) 페이지 삭제 → 슬롯 위치 페이지의 WholePage
+    // =================================================================================
+
+    @Test
+    fun `e - page deleted by this restore yields WholePage for the page at that slot`() {
+        val page1Id = PageId.generate()
+        val page2Id = PageId.generate() // 이 되돌림이 지운 페이지 (슬롯 index 1).
+        val page3Id = PageId.generate()
+        val page1 = permanentPage(id = page1Id, paragraphs = listOf(paragraph("One")))
+        val page2 = permanentPage(id = page2Id, paragraphs = listOf(paragraph("Two")))
+        val page3 = permanentPage(id = page3Id, paragraphs = listOf(paragraph("Three")))
+        val beforeDoc = document(listOf(page1, page2, page3))
+
+        // page1 / page3 는 인스턴스 보존(무변경), page2 만 사라졌다 — 그 슬롯(index 1)의
+        // after 페이지는 page3.
+        val afterDoc = document(listOf(page1, page3))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isEqualTo(RevealTarget(ownerPageId = page3Id, area = RevealArea.WholePage))
+    }
+
+    @Test
+    fun `e - deleting the last page maps to the last surviving slot (coerceAtMost)`() {
+        val page1Id = PageId.generate()
+        val page2Id = PageId.generate() // 마지막 페이지 — 이 되돌림이 지운다.
+        val page1 = permanentPage(id = page1Id, paragraphs = listOf(paragraph("One")))
+        val page2 = permanentPage(id = page2Id, paragraphs = listOf(paragraph("Two")))
+        val beforeDoc = document(listOf(page1, page2))
+
+        val afterDoc = document(listOf(page1)) // page1 인스턴스 보존.
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        // 슬롯 index 1 은 after 에서 lastIndex(0) 로 coerce.
+        assertThat(result).isEqualTo(RevealTarget(ownerPageId = page1Id, area = RevealArea.WholePage))
+    }
+
+    // =================================================================================
+    // (f) 실 LayoutEngineImpl.layoutDocument 를 통과시킨 문서 vs 원본 → null
+    //     (거짓 양성 차단의 본체 — 우선순위 3 "래퍼만 다르면 건너뛴다"를 실 재계산으로 봉인)
+    // =================================================================================
+
+    @Test
+    fun `f - real LayoutEngineImpl reflow of an unchanged document yields null`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val layoutEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val reconstructed = layoutEngine.layoutDocument(original)
+
+        // sanity — 재계산이 실제로 새 PermanentPage 인스턴스를 만들었음을 실측한다(그렇지
+        // 않으면 beforePage === afterPage 로 우선순위 3 을 거치지도 않고 스킵되어 leg 가
+        // vacuous 해진다).
+        val originalPage = original.pages.first { it.id == parentId } as PermanentPage
+        val reconstructedPage = reconstructed.pages.first { it.id == parentId } as PermanentPage
+        assertThat(reconstructedPage).isNotSameInstanceAs(originalPage)
+        assertThat(reconstructedPage.ephemeralPageIds).isNotEmpty() // 자식 chain 이 실제로 형성됨.
+
+        val result = computeRevealTarget(before = original, after = reconstructed)
+
+        assertThat(result).isNull()
+    }
+
+    // =================================================================================
+    // (g) 무변동 → null
+    // =================================================================================
+
+    @Test
+    fun `g - identical document (same instance) yields null`() {
+        val pageId = PageId.generate()
+        val page = permanentPage(id = pageId, paragraphs = listOf(paragraph("Unchanged")))
+        val doc = document(listOf(page))
+
+        val result = computeRevealTarget(before = doc, after = doc)
+
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `g - no PermanentPage differs (only ephemeral-only detail varies) yields null`() {
+        val pageId = PageId.generate()
+        val paragraphs = listOf(paragraph("Same"))
+        val overlays = listOf(stroke(ElementId.generate(), RectEMU(0L, 0L, 10L, 10L)))
+        val settings = PageSettings.DEFAULT
+        // 두 PermanentPage 인스턴스는 다르지만 overlays/flow/pageSettings 모두 값·인스턴스가
+        // 동일하게 재구성된 경우 — 어떤 우선순위도 걸리지 않아야 한다.
+        val flow = TextFlow(paragraphs = paragraphs)
+        val beforePage = PermanentPage(
+            id = pageId, pageSettings = settings, overlays = overlays, flow = flow, ephemeralPageIds = emptyList()
+        )
+        val afterPage = PermanentPage(
+            id = pageId, pageSettings = settings, overlays = overlays, flow = flow, ephemeralPageIds = emptyList()
+        )
+        assertThat(afterPage).isNotSameInstanceAs(beforePage)
+
+        val result = computeRevealTarget(before = document(listOf(beforePage)), after = document(listOf(afterPage)))
+
+        assertThat(result).isNull()
+    }
+
+    // =================================================================================
+    // (h) 반환 ownerPageId 는 언제나 PermanentPage id
+    // =================================================================================
+
+    @Test
+    fun `h - ownerPageId always refers to the owning PermanentPage even when an EphemeralPage is present`() {
+        val parentId = PageId.generate()
+        val childId = PageId.generate()
+        val paragraphs = listOf(paragraph("Parent body"))
+        val child = EphemeralPage(
+            id = childId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 0, startCharInPara = 0, endParaIndex = 1, endCharInPara = 0)
+        )
+
+        val beforeParent = permanentPage(
+            id = parentId,
+            paragraphs = paragraphs,
+            ephemeralPageIds = listOf(childId)
+        )
+        val beforeDoc = document(listOf(beforeParent, child))
+
+        val newStrokeId = ElementId.generate()
+        val afterParent = permanentPage(
+            id = parentId,
+            overlays = listOf(stroke(newStrokeId, RectEMU(0L, 0L, 10L, 10L))),
+            paragraphs = paragraphs,
+            ephemeralPageIds = listOf(childId)
+        )
+        // child 는 두 버전에서 동일 인스턴스 — 무변경 대조.
+        val afterDoc = document(listOf(afterParent, child))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(parentId)
+        assertThat(result.ownerPageId).isNotEqualTo(childId)
+    }
+}

@@ -406,6 +406,61 @@ class RectEMUTest : BaseTest() {
     //   RectEMU.contains Long range testcase
     // ========================================================================
 
+    // ========================================================================
+    // RectEMU.union 테스트
+    // ========================================================================
+
+    @Test
+    fun `union of disjoint rects returns bounding box covering both`() {
+        // Given: 서로 교차하지 않는 두 rect
+        val rectA = RectEMU(0L, 0L, 100L, 100L)
+        val rectB = RectEMU(200L, 200L, 300L, 300L)
+
+        // When
+        val result = rectA.union(rectB)
+
+        // Then: 둘을 모두 포함하는 최소 bounding rect
+        assertThat(result).isEqualTo(RectEMU(0L, 0L, 300L, 300L))
+    }
+
+    @Test
+    fun `union where one rect fully contains the other returns the containing rect`() {
+        // Given: rectB 가 rectA 를 완전히 포함
+        val rectA = RectEMU(100L, 100L, 200L, 200L)
+        val rectB = RectEMU(0L, 0L, 300L, 300L)
+
+        // When
+        val result = rectA.union(rectB)
+
+        // Then: 더 큰 쪽(rectB)과 동일
+        assertThat(result).isEqualTo(rectB)
+    }
+
+    @Test
+    fun `union of partially overlapping rects returns bounding box of extremes`() {
+        // Given: 부분 겹침 두 rect
+        val rectA = RectEMU(0L, 0L, 150L, 150L)
+        val rectB = RectEMU(50L, 50L, 200L, 200L)
+
+        // When
+        val result = rectA.union(rectB)
+
+        // Then: left/top 은 min, right/bottom 은 max
+        assertThat(result).isEqualTo(RectEMU(0L, 0L, 200L, 200L))
+    }
+
+    @Test
+    fun `union with itself returns an equal rect`() {
+        // Given: 자기 자신과의 union
+        val rect = RectEMU(10L, 20L, 300L, 400L)
+
+        // When
+        val result = rect.union(rect)
+
+        // Then: 동일한 좌표
+        assertThat(result).isEqualTo(rect)
+    }
+
     @Test
     fun `contains handles large EMU coordinates safely (Long range)`() {
         // Given: 대규모 좌표 (A0 페이지 + multi-page 누적 영역, > 2^31 가능)
