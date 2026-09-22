@@ -10,6 +10,7 @@ import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 
@@ -90,6 +91,8 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   render() / renderLiveShape() / renderHandles() 메서드를 호출합니다.
  * @param transformState 줌/패닝 변환 상태.
  *   Canvas Transform으로 Content -> Screen 좌표 변환에 사용합니다.
+ * @param handleChrome 표시 시점 배율로 역보정된 선택 핸들·테두리 시각 규격 — 화면에서 항상 같은
+ *   dp 크기로 보이도록 [shapeRenderer]`.renderHandles` 에 그대로 전달한다.
  * @param modifier Compose Modifier (zIndex 등 외부에서 설정)
  *
  * @see com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer InkPreviewLayer 패턴 참조
@@ -107,6 +110,7 @@ fun ShapeLayer(
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
     transformState: TransformState = TransformState.IDENTITY,
+    handleChrome: ResolvedHandleChrome,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -123,7 +127,8 @@ fun ShapeLayer(
                 ownerPageTopContentPx = ownerPageTopContentPx,
                 mediaContext = mediaContext,
                 shapeRenderer = shapeRenderer,
-                transformState = transformState
+                transformState = transformState,
+                handleChrome = handleChrome
             )
         }
     }
@@ -156,7 +161,8 @@ internal fun drawShapeLayerContent(
     ownerPageTopContentPx: Float?,
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
-    transformState: TransformState
+    transformState: TransformState,
+    handleChrome: ResolvedHandleChrome
 ) {
     // 1. liveShape 실시간 프리뷰 렌더링 (Canvas Transform 적용)
     // 사용자가 터치/드래그로 도형을 그리고 있는 동안의 실시간 프리뷰입니다.
@@ -221,7 +227,7 @@ internal fun drawShapeLayerContent(
             if (shapeEphemeralActive) {
                 shapeRenderer.render(canvas, selectedShapeElement, mediaContext)
             }
-            shapeRenderer.renderHandles(canvas, selectedShapeElement)
+            shapeRenderer.renderHandles(canvas, selectedShapeElement, handleChrome)
             canvas.restore()
         }
     }

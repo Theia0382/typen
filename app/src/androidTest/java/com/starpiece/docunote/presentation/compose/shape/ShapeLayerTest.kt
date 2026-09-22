@@ -28,6 +28,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.shape.fixtures.makeShapeElement
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.Rule
@@ -54,6 +55,15 @@ class ShapeLayerTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    /** 본 파일의 오라클(레이어 구성·상태 전달)과 무관한 임의 핸들 chrome 리터럴 — 신설 필수 인자
+     * 배선만 확인한다(Canvas 내부 렌더의 정확성은 ShapeRenderingTest 소관). */
+    private val handleChrome = ResolvedHandleChrome(
+        handleRadiusPx = 8f,
+        handleStrokeWidthPx = 2f,
+        boundsBorderStrokeWidthPx = 1.5f,
+        rotationHandleOffsetEmu = 228_600L
+    )
 
     /**
      * 테스트용 ShapeRendererImpl 생성
@@ -99,6 +109,7 @@ class ShapeLayerTest {
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    handleChrome = handleChrome,
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -140,6 +151,7 @@ class ShapeLayerTest {
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    handleChrome = handleChrome,
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -179,6 +191,7 @@ class ShapeLayerTest {
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    handleChrome = handleChrome,
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -227,6 +240,7 @@ class ShapeLayerTest {
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    handleChrome = handleChrome,
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -275,6 +289,7 @@ class ShapeLayerTest {
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = transformState,
+                    handleChrome = handleChrome,
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -316,6 +331,7 @@ class ShapeLayerTest {
                         mediaContext = testMediaContext(),
                         shapeRenderer = renderer,
                         transformState = TransformState.IDENTITY,
+                        handleChrome = handleChrome,
                         modifier = Modifier.testTag("shapeLayer_${type.name}")
                     )
                 }
@@ -356,6 +372,7 @@ class ShapeLayerTest {
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    handleChrome = handleChrome,
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -509,6 +526,7 @@ class ShapeLayerTest {
                     mediaContext = media,
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    handleChrome = handleChrome,
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }
@@ -568,6 +586,7 @@ class ShapeLayerTest {
                     mediaContext = media,
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
+                    handleChrome = handleChrome,
                     modifier = Modifier.testTag("shapeLayer")
                 )
             }

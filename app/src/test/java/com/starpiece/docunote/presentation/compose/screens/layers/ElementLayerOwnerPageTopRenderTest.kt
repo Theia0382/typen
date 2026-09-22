@@ -38,6 +38,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
@@ -114,6 +116,18 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
 
     private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
 
+    /** 본 파일의 오라클(owner pageTop translate)과 무관한 임의 chrome 리터럴 — 값 자체는 검증 대상이
+     * 아니고 신설 필수 인자 배선만 확인한다. */
+    private val handleChrome = ResolvedHandleChrome(
+        handleRadiusPx = 8f,
+        handleStrokeWidthPx = 2f,
+        boundsBorderStrokeWidthPx = 1.5f,
+        rotationHandleOffsetEmu = 228_600L
+    )
+
+    /** [handleChrome] 과 동일 근거의 임의 crop chrome 리터럴. */
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
+
     // ==================== ShapeLayer ephemeral 렌더 ====================
 
     @Test
@@ -131,7 +145,8 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageTopContentPx = ownerP2TopPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY
+            transformState = TransformState.IDENTITY,
+            handleChrome = handleChrome
         )
 
         // 본체(ephemeral-active) + 핸들이 owner pageTop translate 안에서 그려진다.
@@ -139,7 +154,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             canvas.save()
             canvas.translate(0f, ownerP2TopPx)
             shapeRenderer.render(canvas, shape, mediaContext)
-            shapeRenderer.renderHandles(canvas, shape)
+            shapeRenderer.renderHandles(canvas, shape, handleChrome)
             canvas.restore()
         }
         assertCapturedPageTop(canvas)
@@ -161,13 +176,14 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageTopContentPx = ownerP2TopPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY
+            transformState = TransformState.IDENTITY,
+            handleChrome = handleChrome
         )
 
         verifyOrder {
             canvas.save()
             canvas.translate(0f, ownerP2TopPx)
-            shapeRenderer.renderHandles(canvas, shape)
+            shapeRenderer.renderHandles(canvas, shape, handleChrome)
             canvas.restore()
         }
         // 본체는 그리지 않는다(선택 순간엔 핸들만).
@@ -198,7 +214,8 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageTopContentPx = null,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY
+            transformState = TransformState.IDENTITY,
+            handleChrome = handleChrome
         )
 
         verifyOrder {
@@ -234,7 +251,8 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageTopContentPx = selectedTopPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY
+            transformState = TransformState.IDENTITY,
+            handleChrome = handleChrome
         )
 
         // liveShape 블록은 liveShapeOwnerPageTopContentPx(ownerP2TopPx)만 소비.
@@ -246,7 +264,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         //   블록 혼동 시 이 순서가 성립하지 않는다.
         verifyOrder {
             canvas.translate(0f, selectedTopPx)
-            shapeRenderer.renderHandles(canvas, selected)
+            shapeRenderer.renderHandles(canvas, selected, handleChrome)
         }
     }
 
@@ -269,7 +287,8 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageTopContentPx = null,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
-            transformState = TransformState.IDENTITY
+            transformState = TransformState.IDENTITY,
+            handleChrome = handleChrome
         )
 
         verify(exactly = 0) { shapeRenderer.renderLiveShape(any(), any(), any(), any(), any()) }
@@ -387,14 +406,16 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageTopContentPx = ownerP2TopPx,
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
-            transformState = TransformState.IDENTITY
+            transformState = TransformState.IDENTITY,
+            handleChrome = handleChrome,
+            cropChrome = cropChrome
         )
 
         verifyOrder {
             canvas.save()
             canvas.translate(0f, ownerP2TopPx)
             imageRenderer.render(canvas, image, mediaContext)
-            imageRenderer.renderHandles(canvas, image)
+            imageRenderer.renderHandles(canvas, image, handleChrome)
             canvas.restore()
         }
         assertCapturedPageTop(canvas)
@@ -413,13 +434,15 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             ownerPageTopContentPx = ownerP2TopPx,
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
-            transformState = TransformState.IDENTITY
+            transformState = TransformState.IDENTITY,
+            handleChrome = handleChrome,
+            cropChrome = cropChrome
         )
 
         verifyOrder {
             canvas.save()
             canvas.translate(0f, ownerP2TopPx)
-            imageRenderer.renderHandles(canvas, image)
+            imageRenderer.renderHandles(canvas, image, handleChrome)
             canvas.restore()
         }
         verify(exactly = 0) { imageRenderer.render(any(), any(), any()) }

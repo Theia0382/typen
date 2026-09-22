@@ -82,12 +82,15 @@ interface ShapeRenderer {
      * 선택된 도형의 편집 핸들 (리사이즈 + 회전) 을 렌더링한다.
      *
      * 핸들 위치는 [ShapeElement.bounds] 기반으로 산출되며, 흰색 채우기 + 파란색 테두리의
-     * 원으로 표시된다.
+     * 원으로 표시된다. 시각 크기(반지름·테두리 두께·회전 오프셋)는 [chrome] 이 호출부의 화면
+     * dp 규격을 표시 시점 배율로 역보정해 넘긴 값을 그대로 쓴다 — 배율(zoom)이 몇이든 화면에서
+     * 항상 같은 크기로 보인다.
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ShapeElement]
+     * @param chrome 표시 시점 배율로 역보정된 핸들·테두리 시각 규격.
      */
-    fun renderHandles(canvas: Canvas, element: ShapeElement)
+    fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome)
 
     /**
      * 지정 [id] 의 도형 Path 캐시 항목을 능동 무효화한다.

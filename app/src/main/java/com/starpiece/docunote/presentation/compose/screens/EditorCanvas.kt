@@ -74,6 +74,8 @@ import com.starpiece.docunote.presentation.compose.screens.layers.LocalUptimeClo
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredRect
+import com.starpiece.docunote.presentation.compose.screens.model.elementCropChrome
+import com.starpiece.docunote.presentation.compose.screens.model.elementHandleChrome
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP
@@ -431,6 +433,13 @@ fun EditorCanvas(
             dpi = dpi
         )
     }
+
+    // element 선택 핸들·crop 마커의 화면 dp 규격 해상 — ShapeLayer / ImageLayer 로 그대로 전달한다.
+    //   scale 은 아직 1f 고정이다(표시 시점 배율 역보정은 후속 커밋에서 두 Layer 의 Canvas 블록이
+    //   scaleProvider 로 draw 시점에 직접 읽어 recomposition 없이 반영한다 — 이 시점엔 값이 미소비
+    //   상태라 배율 인자를 여기서 앞당겨 두지 않는다).
+    val elementHandleChromeValue = remember(density, dpi) { elementHandleChrome(density, scale = 1f, dpi = dpi) }
+    val elementCropChromeValue = remember(density) { elementCropChrome(density, scale = 1f) }
 
     // caret 위치 단일 산출점 (hoist) — [cursor] / [document] / [layoutEngine] 변화에 재평가.
     //   TextInput branch 의 [CursorLayer] 호출 인자이자(아래 InputMode 분기), 커서 추종 스크롤
@@ -1408,6 +1417,7 @@ fun EditorCanvas(
                     mediaContext = mediaContext,
                     shapeRenderer = shapeRenderer,
                     transformState = TransformState.IDENTITY,
+                    handleChrome = elementHandleChromeValue,
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2.5f)
@@ -1442,6 +1452,8 @@ fun EditorCanvas(
                     imageRenderer = imageRenderer,
                     transformState = TransformState.IDENTITY,
                     cropPreviewActive = imageCropPreviewActive,
+                    handleChrome = elementHandleChromeValue,
+                    cropChrome = elementCropChromeValue,
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2.7f)

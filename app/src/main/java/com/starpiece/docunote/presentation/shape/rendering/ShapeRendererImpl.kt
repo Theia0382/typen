@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 import com.starpiece.docunote.presentation.rendering.util.LinePaintConfigurator
@@ -375,17 +376,19 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ShapeElement]
+     * @param chrome 표시 시점 배율로 역보정된 핸들·테두리 시각 규격.
      *
      * @see HandleRenderer.renderHandles
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
-    override fun renderHandles(canvas: Canvas, element: ShapeElement) {
+    override fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
         // HandleRenderer 위임
         handleRenderer.renderHandles(
             canvas = canvas,
             bounds = element.bounds,
             transform = element.transform,
-            dpi = dpi
+            dpi = dpi,
+            chrome = chrome
         )
     }
 

@@ -15,6 +15,8 @@ import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 import com.starpiece.docunote.presentation.rendering.util.LinePaintConfigurator
@@ -423,11 +425,12 @@ class ImageRendererImpl(
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ImageElement]
+     * @param chrome 표시 시점 배율로 역보정된 핸들·테두리 시각 규격.
      *
      * @see HandleRenderer.renderHandles
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
-    override fun renderHandles(canvas: Canvas, element: ImageElement) {
+    override fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome) {
         // 핸들 위치·선택 테두리·transform pivot 모두 가시 crop-window 중심(element.bounds) 기준이다 —
         // committed 본체 렌더([renderImageElement])와 동일 pivot 이라 본체·핸들이 정합한다. crop==null
         // 이면 bounds 가 곧 full frame 이라 무-crop 무회귀.
@@ -435,7 +438,8 @@ class ImageRendererImpl(
             canvas = canvas,
             bounds = element.bounds,
             transform = element.transform,
-            dpi = dpi
+            dpi = dpi,
+            chrome = chrome
         )
     }
 
@@ -464,11 +468,13 @@ class ImageRendererImpl(
      * @param mediaContext 매체 target context. EMU→Pixel 변환의 실제 DPI 원천은 생성자 주입
      *                     `this.dpi`(committed `render()` 와 동일 규약: `this.dpi == mediaContext.dpi`
      *                     가정, DPI SSoT)이며 본 파라미터를 직접 참조하지 않는다.
+     * @param cropChrome 표시 시점 배율로 역보정된 crop outline·조정 핸들 마커의 시각 규격.
      */
     override fun renderCropPreview(
         canvas: Canvas,
         element: ImageElement,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        cropChrome: ResolvedCropChrome
     ) {
         // full-source frame F 역산 — committed bounds + crop 분율 → 소스 전체 가상 프레임.
         val frame = ImageCropGeometry.uncrop(element.bounds, element.style.crop)
@@ -511,7 +517,7 @@ class ImageRendererImpl(
             // crop 창 outline.
             canvas.drawRect(cLeft, cTop, cRight, cBottom, cropOutlinePaint)
             // crop 조정 핸들 (Word 식 코너/변 마커).
-            drawCropHandles(canvas, element.bounds)
+            drawCropHandles(canvas, element.bounds, cropChrome)
         }
     }
 
@@ -537,8 +543,10 @@ class ImageRendererImpl(
      *
      * 코너(부호 둘 다 non-zero)는 두 변 방향 안쪽으로 뻗는 L 자, 변 중앙은 해당 변에 정렬된 단일
      * bar 로 그려 resize 핸들(흰 채우기 + 파란 테두리 원)과 시각을 구분한다 (Word 식 마커).
+     *
+     * @param cropChrome 표시 시점 배율로 역보정된 마커 길이·두께 시각 규격.
      */
-    private fun drawCropHandles(canvas: Canvas, cropRect: RectEMU) {
+    private fun drawCropHandles(canvas: Canvas, cropRect: RectEMU, cropChrome: ResolvedCropChrome) {
         val handles = HandlePosition.cropHandlePositions(cropRect)
         val half = CROP_HANDLE_MARK_THICKNESS_PX / 2f
         val len = CROP_HANDLE_MARK_LENGTH_PX

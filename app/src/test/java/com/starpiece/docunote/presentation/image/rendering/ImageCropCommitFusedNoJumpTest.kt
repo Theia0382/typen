@@ -26,6 +26,7 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +100,9 @@ import org.robolectric.RobolectricTestRunner
 class ImageCropCommitFusedNoJumpTest : BaseTest() {
 
     private val dpi = 160f
+
+    /** 본 파일의 오라클(커밋 융합 무점프)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
 
     /** off-center crop — F.center ≠ bounds.center. */
     private val baseCrop = ImageCrop(0.1f, 0.1f, 0.6f, 0.6f)
@@ -223,7 +227,7 @@ class ImageCropCommitFusedNoJumpTest : BaseTest() {
 
     /** full-source frame F pixel 코너를 [el] 의 편집 프리뷰 CTM 으로 사상한 화면 좌표. */
     private fun previewBody(el: ImageElement): FloatArray {
-        val ctm = captureCtm { c -> renderer().renderCropPreview(c, el, mediaContext()) }
+        val ctm = captureCtm { c -> renderer().renderCropPreview(c, el, mediaContext(), cropChrome) }
         return fCornersPixel.copyOf().also { ctm.toMatrix().mapPoints(it) }
     }
 

@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 
 /**
  * 선택된 요소의 편집 핸들 렌더링 공유 유틸리티
@@ -42,8 +43,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * // ShapeRenderer 또는 ImageRenderer에서
  * private val handleRenderer = HandleRenderer()
  *
- * fun renderHandles(canvas: Canvas, element: ShapeElement) {
- *     handleRenderer.renderHandles(canvas, element.bounds, element.transform, dpi)
+ * fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
+ *     handleRenderer.renderHandles(canvas, element.bounds, element.transform, dpi, chrome)
  * }
  * ```
  *
@@ -154,6 +155,7 @@ class HandleRenderer {
      *   9 핸들 위치·transform pivot 의 단일 기준.
      * @param transform 요소 transform — element 의 `transform` 필드 직접 전달
      * @param dpi 화면 DPI (EMU → Pixel 변환용)
+     * @param chrome 호출부가 화면 dp 규격을 표시 시점 배율로 역보정해 넘기는 시각 규격.
      *
      * @see HandlePosition.boundsHandlePositions
      * @see com.starpiece.docunote.domain.document.model.ShapeElement
@@ -163,7 +165,8 @@ class HandleRenderer {
         canvas: Canvas,
         bounds: RectEMU,
         transform: ElementTransform,
-        dpi: Float
+        dpi: Float,
+        chrome: ResolvedHandleChrome
     ) {
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,

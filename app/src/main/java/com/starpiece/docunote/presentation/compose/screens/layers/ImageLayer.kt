@@ -10,6 +10,8 @@ import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 
 /**
@@ -85,6 +87,10 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   true 면 committed·resize-핸들 경로 대신 [ImageRenderer.renderCropPreview] (full source + dim +
  *   crop 창 outline + crop 조정 핸들) 만 그린다. crop 핸들이 프리뷰 내부에서 그려지므로 이때
  *   resize [ImageRenderer.renderHandles] 는 호출하지 않는다.
+ * @param handleChrome 표시 시점 배율로 역보정된 선택 핸들·테두리 시각 규격 — 화면에서 항상 같은
+ *   dp 크기로 보이도록 [imageRenderer]`.renderHandles` 에 그대로 전달한다.
+ * @param cropChrome 표시 시점 배율로 역보정된 crop outline·조정 핸들 마커의 시각 규격 —
+ *   [imageRenderer]`.renderCropPreview` 에 그대로 전달한다.
  * @param modifier Compose Modifier (zIndex 등 외부에서 설정)
  *
  * @see com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer ShapeLayer 패턴 참조
@@ -101,6 +107,8 @@ fun ImageLayer(
     imageRenderer: ImageRenderer,
     transformState: TransformState = TransformState.IDENTITY,
     cropPreviewActive: Boolean = false,
+    handleChrome: ResolvedHandleChrome,
+    cropChrome: ResolvedCropChrome,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -116,7 +124,9 @@ fun ImageLayer(
                 mediaContext = mediaContext,
                 imageRenderer = imageRenderer,
                 transformState = transformState,
-                cropPreviewActive = cropPreviewActive
+                cropPreviewActive = cropPreviewActive,
+                handleChrome = handleChrome,
+                cropChrome = cropChrome
             )
         }
     }
@@ -146,7 +156,9 @@ internal fun drawImageLayerContent(
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
     transformState: TransformState,
-    cropPreviewActive: Boolean = false
+    cropPreviewActive: Boolean = false,
+    handleChrome: ResolvedHandleChrome,
+    cropChrome: ResolvedCropChrome
 ) {
     // 선택된 이미지의 선택 영역 테두리 + 편집 핸들 렌더링 (Canvas Transform 적용)
     // bounds 4변 테두리와 리사이즈/회전 핸들을 표시합니다.
@@ -174,7 +186,7 @@ internal fun drawImageLayerContent(
                 // crop 편집 중 — committed·resize-핸들 경로 대신 편집 전용 프리뷰를 그린다
                 // (full source + dim + crop 창 outline + crop 조정 핸들). crop 핸들은
                 // renderCropPreview 내부에서 그리므로 resize renderHandles 는 호출하지 않는다.
-                imageRenderer.renderCropPreview(canvas, selectedImageElement, mediaContext)
+                imageRenderer.renderCropPreview(canvas, selectedImageElement, mediaContext, cropChrome)
             } else {
                 // ephemeral-body — ephemeral-active 동안에만 본체를 ephemeral 소스로 그린다.
                 // 게이팅 술어(imageEphemeralActive) = isEphemeralActive(mode∈TRANSFORMING OR
@@ -184,7 +196,7 @@ internal fun drawImageLayerContent(
                 if (imageEphemeralActive) {
                     imageRenderer.render(canvas, selectedImageElement, mediaContext)
                 }
-                imageRenderer.renderHandles(canvas, selectedImageElement)
+                imageRenderer.renderHandles(canvas, selectedImageElement, handleChrome)
             }
             canvas.restore()
         }
