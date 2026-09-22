@@ -1,0 +1,234 @@
+package com.starpiece.docunote.presentation.compose.screens
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.RevealArea
+import com.starpiece.docunote.domain.editor.RevealTarget
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightBand
+import org.junit.Test
+
+/**
+ * 단위 테스트 — [resolveRevealGeometry].
+ *
+ * 실 [LayoutEngineImpl] 로 [RevealTarget] 의 세 [RevealArea] 갈래(Bounds / ParagraphSpan /
+ * WholePage)를 해상하고, 각 갈래의 미해상 `null` 을 검증한다. [resolveRevealGeometry] 자체를
+ * 다시 호출해 기대값을 만들지 않는다 — `ParagraphSpan`/`WholePage` 갈래의 기대값은
+ * [LayoutEngineImpl.resolveSelectionBounds]/[LayoutEngineImpl.computeContentArea] 를 테스트가
+ * **독립적으로 직접 호출**해 얻은 결과([RectEMU.union] 은 이미 별도 리터럴로 검증된 Stage 1
+ * 산식이므로 그 결과를 합치는 데만 재사용한다 — `resolveRevealGeometry` 의 분기 로직 자체를
+ * 재유도하지 않는다)로 구성한다.
+ */
+class RevealGeometryResolverTest {
+
+    private fun newEngine(lineHeight: Long = 50_000L) = LayoutEngineImpl(
+        textMeasurement = MockTextMeasurement(),
+        lineBreaker = MockSingleLineBreaker(singleLineHeight = lineHeight),
+        cacheConfig = LayoutCacheConfig.default()
+    )
+
+    private fun newMultiLineEngine(linesPerParagraph: Int) = LayoutEngineImpl(
+        textMeasurement = MockTextMeasurement(),
+        lineBreaker = MockMultiLineBreaker(linesPerParagraph = linesPerParagraph),
+        cacheConfig = LayoutCacheConfig.default()
+    )
+
+    private fun pageSettings(marginsZero: Boolean = true): PageSettings = PageSettings(
+        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
+        margins = if (marginsZero) {
+            PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+        } else {
+            PageMargins(top = 100_000L, right = 50_000L, bottom = 100_000L, left = 50_000L)
+        }
+    )
+
+    private fun paragraph(text: String): Paragraph = Paragraph(
+        id = ParagraphId.generate(),
+        format = ParagraphFormat(),
+        runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
+    )
+
+    private fun singleParagraphDocument(text: String, settings: PageSettings = pageSettings()): Pair<Document, Paragraph> {
+        val p = paragraph(text)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = settings,
+            overlays = emptyList(),
+            flow = TextFlow(listOf(p)),
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null) to p
+    }
+
+    // =================================================================================
+    // Bounds
+    // =================================================================================
+
+    @Test
+    fun `Bounds — 대상 페이지가 있으면 band 은 rect 그대로`() {
+        val (document, _) = singleParagraphDocument("Hello")
+        val pageId = document.pages.first().id
+        val rect = RectEMU(left = 10_000L, top = 20_000L, right = 30_000L, bottom = 40_000L)
+        val target = RevealTarget(ownerPageId = pageId, area = RevealArea.Bounds(rect))
+
+        val geometry = resolveRevealGeometry(target, document, newEngine())
+
+        assertThat(geometry).isEqualTo(
+            RevealGeometry(
+                bandPageId = pageId,
+                bandRect = rect,
+                bands = listOf(RevealHighlightBand(pageId, listOf(rect)))
+            )
+        )
+    }
+
+    @Test
+    fun `Bounds — 대상 페이지가 문서에 없으면 null`() {
+        val (document, _) = singleParagraphDocument("Hello")
+        val rect = RectEMU(left = 0L, top = 0L, right = 1_000L, bottom = 1_000L)
+        val target = RevealTarget(ownerPageId = PageId.generate(), area = RevealArea.Bounds(rect))
+
+        val geometry = resolveRevealGeometry(target, document, newEngine())
+
+        assertThat(geometry).isNull()
+    }
+
+    // =================================================================================
+    // ParagraphSpan
+    // =================================================================================
+
+    @Test
+    fun `ParagraphSpan — 단일 fragment 단일 rect 는 그 rect 를 band 로`() {
+        val engine = newEngine()
+        val (document, p) = singleParagraphDocument("Hello")
+        val pageId = document.pages.first().id
+        val target = RevealTarget(
+            ownerPageId = pageId,
+            area = RevealArea.ParagraphSpan(
+                startParagraphId = p.id, startCharOffset = 0,
+                endParagraphId = p.id, endCharOffset = p.runs.sumOf { it.text.length }
+            )
+        )
+
+        // 독립 재질의 — resolveRevealGeometry 를 호출하지 않고 같은 엔진에 직접 질의해
+        // 기대값을 얻는다(오라클이 SUT 를 우회하지 않는다).
+        val expectedFragments = engine.resolveSelectionBounds(
+            document, p.id, 0, p.id, p.runs.sumOf { it.text.length }
+        )
+        assertThat(expectedFragments).hasSize(1)
+        assertThat(expectedFragments[0].rects).hasSize(1)
+
+        val geometry = resolveRevealGeometry(target, document, engine)
+
+        assertThat(geometry).isEqualTo(
+            RevealGeometry(
+                bandPageId = pageId,
+                bandRect = expectedFragments[0].rects[0],
+                bands = listOf(RevealHighlightBand(pageId, expectedFragments[0].rects))
+            )
+        )
+    }
+
+    @Test
+    fun `ParagraphSpan — 한 fragment 안 여러 rect 는 합집합을 band 로`() {
+        val engine = newMultiLineEngine(linesPerParagraph = 2)
+        val (document, p) = singleParagraphDocument("HelloWorld")
+        val pageId = document.pages.first().id
+        val target = RevealTarget(
+            ownerPageId = pageId,
+            area = RevealArea.ParagraphSpan(
+                startParagraphId = p.id, startCharOffset = 0,
+                endParagraphId = p.id, endCharOffset = p.runs.sumOf { it.text.length }
+            )
+        )
+
+        val expectedFragments = engine.resolveSelectionBounds(
+            document, p.id, 0, p.id, p.runs.sumOf { it.text.length }
+        )
+        assertThat(expectedFragments).hasSize(1)
+        assertThat(expectedFragments[0].rects.size).isGreaterThan(1)
+        val expectedUnion = expectedFragments[0].rects.reduce { acc, rect -> acc.union(rect) }
+
+        val geometry = resolveRevealGeometry(target, document, engine)
+
+        assertThat(geometry).isEqualTo(
+            RevealGeometry(
+                bandPageId = pageId,
+                bandRect = expectedUnion,
+                bands = listOf(RevealHighlightBand(pageId, expectedFragments[0].rects))
+            )
+        )
+    }
+
+    @Test
+    fun `ParagraphSpan — 해상 실패(paragraph 미발견)면 null`() {
+        val (document, _) = singleParagraphDocument("Hello")
+        val pageId = document.pages.first().id
+        val danglingId = ParagraphId.generate()
+        val target = RevealTarget(
+            ownerPageId = pageId,
+            area = RevealArea.ParagraphSpan(
+                startParagraphId = danglingId, startCharOffset = 0,
+                endParagraphId = danglingId, endCharOffset = 0
+            )
+        )
+
+        val geometry = resolveRevealGeometry(target, document, newEngine())
+
+        assertThat(geometry).isNull()
+    }
+
+    // =================================================================================
+    // WholePage
+    // =================================================================================
+
+    @Test
+    fun `WholePage — 대상 페이지가 있으면 band 은 computeContentArea 결과`() {
+        val engine = newEngine()
+        val settings = pageSettings(marginsZero = false)
+        val (document, _) = singleParagraphDocument("Hello", settings)
+        val pageId = document.pages.first().id
+        val target = RevealTarget(ownerPageId = pageId, area = RevealArea.WholePage)
+
+        // 독립 재질의 — computeContentArea 를 직접 호출해 기대값을 얻는다.
+        val expectedContentArea = engine.computeContentArea(settings)
+
+        val geometry = resolveRevealGeometry(target, document, engine)
+
+        assertThat(geometry).isEqualTo(
+            RevealGeometry(
+                bandPageId = pageId,
+                bandRect = expectedContentArea,
+                bands = listOf(RevealHighlightBand(pageId, listOf(expectedContentArea)))
+            )
+        )
+    }
+
+    @Test
+    fun `WholePage — 대상 페이지가 문서에 없으면 null`() {
+        val (document, _) = singleParagraphDocument("Hello")
+        val target = RevealTarget(ownerPageId = PageId.generate(), area = RevealArea.WholePage)
+
+        val geometry = resolveRevealGeometry(target, document, newEngine())
+
+        assertThat(geometry).isNull()
+    }
+}

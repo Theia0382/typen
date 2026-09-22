@@ -536,6 +536,11 @@ fun EditorScreen(
     val cursor by editorViewModel.cursor.collectAsState()
     val lastOutcome by editorViewModel.lastOutcome.collectAsState()
 
+    // Undo/Redo 되돌림 지점 노출 단발 요청 — [EditorViewModel] 소유 `StateFlow`(출처가
+    //   [pageJumpRequest]와 다르다, EditorCanvas KDoc 의 revealRequest 절 참조). EditorCanvas
+    //   가 소비 후 onRevealHandled 로 null 하향을 위임한다(같은 소비·clear 프로토콜).
+    val revealRequest by editorViewModel.revealRequest.collectAsState()
+
     // 텍스트 selection + context menu 신호 collect — [cursor] 와 동형(화면이 EditorCanvas 로
     //   하향해 fragment 기하 질의의 입력 식별자로만 쓴다, P23). 메뉴 신호는
     //   [EditorViewModel.textContextMenu] 가 dispatch 결과의 selection·outcome 에서 파생한다.
@@ -1695,6 +1700,12 @@ fun EditorScreen(
                     //   currentPageIndex 단일 위치, PageThumbnailPanel 호출부).
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null },
+                    // Undo/Redo 되돌림 지점 노출(D2=A·D3=B) 결선 — 소진은
+                    //   [EditorViewModel.onRevealHandled] 로 위임한다(ViewModel 소유 상태의
+                    //   clear 는 ViewModel 자신의 메서드를 거친다 — 로컬 var 인 pageJumpRequest
+                    //   와 달리 화면이 직접 null 대입하지 않는다).
+                    revealRequest = revealRequest,
+                    onRevealHandled = { editorViewModel.onRevealHandled() },
                     onCurrentPageChanged = { currentPageId = it },
                     shapeRenderer = editorDependencies.shapeRenderer,
                     imageRenderer = editorDependencies.imageRenderer,
