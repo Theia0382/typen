@@ -35,8 +35,8 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
-import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.RevealRequest
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
@@ -190,13 +190,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | always-on (handwritingViewModel non-null) |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
  *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
+ *    | Z=2.75 | [RevealHighlightLayer] | Undo/Redo 되돌림 지점 일시 강조 (채움 + 페이드) | always-on (강조 대상 없으면 draw 0 — InputMode 무관) |
  *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
  *    | Z=2.9 | [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer] | 선택 핸들(양 끝 물방울) | InputMode = TextInput + 비어있지 않은 selection fragment(세션 무관) |
  *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음(P20) |
  *
- *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] 는 InputMode 결합 분기 외 always-on
- *    placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling → zoom + pan 시 page
- *    따라감. 두 핸들 Layer 의 [transformState] 인자에 [TransformState.IDENTITY] 명시 →
+ *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] / [RevealHighlightLayer] 는 InputMode 결합
+ *    분기 외 always-on placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling →
+ *    zoom + pan 시 page 따라감. 두 핸들 Layer 의 [transformState] 인자에 [TransformState.IDENTITY] 명시 →
  *    `withViewportTransform` isIdentity 분기로 자체 transform short-circuit (이중 적용 차단).
  *
  *
@@ -1024,6 +1025,10 @@ fun EditorCanvas(
             onRevealHandled()                                                          // S3 (P7 공집합 포함)
             return@LaunchedEffect
         }
+        // base 분기의 viewportSize 인자는 [centerBasisSize] 다(D12=B) — 위 추종 effect 와 같은
+        //   basis 여야 center write 가 commit 하는 기준 transform 과 멱등이 유지된다(IME 미표출
+        //   프레임에서는 `centerBasisSize == viewportSize` 라 이 분기가 항등이다). 이동 산출
+        //   자체의 viewportSize 인자는 아래 호출처럼 유효(축소) 높이를 쓴다.
         val base = if (userHasTransformed) {
             transformState
         } else {

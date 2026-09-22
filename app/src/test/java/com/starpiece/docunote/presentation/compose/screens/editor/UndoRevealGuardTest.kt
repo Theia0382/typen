@@ -284,6 +284,13 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
 
     // ============================================================
     // G5 — AC3·AC5, 여백 밴드 안 대상은 이동 0 + 강조 노드 존재 (pre-fix RED — 노드 부재)
+    //
+    // 노드 단언의 판별 범위 — `REVEAL_CANVAS` 는 always-on sibling(z=2.75, InputMode 분기 밖)
+    //   이라 결선 이후에는 강조 대상 유무와 무관하게 존재한다. 따라서 이 단언이 봉인하는 것은
+    //   **강조 Layer 가 EditorCanvas 트리에 결선되어 있다**는 사실(pre-fix 에는 노드 자체가
+    //   없었다)이지, 이 Undo 프레임에 강조가 실제로 발화했다는 사실이 아니다. 알파 곡선 자체는
+    //   RevealFadeFactorTest(정책 층)·RevealFadeIdiomVirtualTimeProbeTest(구동 층)가 봉인하고,
+    //   "눈에 보이는 강조" 판정은 실기기 항목(R14·R6b·R16) 소관이다.
     // ============================================================
 
     @Test

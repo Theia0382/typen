@@ -196,6 +196,62 @@ class RevealGeometryResolverTest {
         assertThat(geometry).isNull()
     }
 
+    /**
+     * 여러 [PermanentPage] 에 걸친 selection — `resolveSelectionBounds` 가 page 당 fragment 를
+     * 낸다. band 는 **첫** fragment, bands 는 **전** fragment 라는 규정을 이 leg 가 갈라 본다 —
+     * fragment 가 1 개뿐인 위 leg 들만으로는 "첫" 과 "전" 이 구별되지 않는다(first / last / all
+     * 이 모두 같은 결과를 낸다). 기대값의 page 식별자는 fixture 가 만든 리터럴 식별자이며
+     * [resolveRevealGeometry] 의 산출을 재유도하지 않는다.
+     */
+    @Test
+    fun `ParagraphSpan — 여러 page 에 걸치면 band 는 첫 fragment, bands 는 전 fragment`() {
+        val engine = newEngine()
+        val p1 = paragraph("Hello")
+        val p2 = paragraph("World")
+        fun page(paragraphOfPage: Paragraph) = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = pageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(listOf(paragraphOfPage)),
+            ephemeralPageIds = emptyList()
+        )
+        val firstPage = page(p1)
+        val secondPage = page(p2)
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(firstPage, secondPage),
+            metadata = null
+        )
+        val endOffset = p2.runs.sumOf { it.text.length }
+        val target = RevealTarget(
+            ownerPageId = firstPage.id,
+            area = RevealArea.ParagraphSpan(
+                startParagraphId = p1.id, startCharOffset = 0,
+                endParagraphId = p2.id, endCharOffset = endOffset
+            )
+        )
+
+        val expectedFragments = engine.resolveSelectionBounds(document, p1.id, 0, p2.id, endOffset)
+        assertThat(expectedFragments).hasSize(2)
+        assertThat(expectedFragments[0].pageId).isEqualTo(firstPage.id)
+        assertThat(expectedFragments[1].pageId).isEqualTo(secondPage.id)
+
+        val geometry = resolveRevealGeometry(target, document, engine)
+
+        // band = 첫 fragment — 둘째 page 가 아님을 함께 단언해 "first" 를 갈라 본다.
+        assertThat(geometry?.bandPageId).isEqualTo(firstPage.id)
+        assertThat(geometry?.bandPageId).isNotEqualTo(secondPage.id)
+        assertThat(geometry?.bandRect)
+            .isEqualTo(expectedFragments[0].rects.reduce { acc, rect -> acc.union(rect) })
+        // bands = 전 fragment — 첫 것만 싣지 않는다.
+        assertThat(geometry?.bands).isEqualTo(
+            listOf(
+                RevealHighlightBand(firstPage.id, expectedFragments[0].rects),
+                RevealHighlightBand(secondPage.id, expectedFragments[1].rects)
+            )
+        )
+    }
+
     // =================================================================================
     // WholePage
     // =================================================================================
