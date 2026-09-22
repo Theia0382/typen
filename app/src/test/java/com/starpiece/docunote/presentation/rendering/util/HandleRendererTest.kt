@@ -5,8 +5,10 @@ import android.graphics.Paint
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,5 +130,48 @@ class HandleRendererTest : BaseTest() {
         verify(exactly = 2) {
             canvas.drawCircle(any(), match { abs(it - (-47f)) < 0.001f }, 3.5f, any())
         }
+    }
+
+    /**
+     * 주입된 [ResolvedHandleChrome] 의 **선 두께 2종** 이 실제 그리기에 쓰인 [Paint] 에 반영된다(AC1).
+     *
+     * 반지름·회전 오프셋은 좌표·크기 인자로 드러나 [renderHandles_injectedChrome_appliesRadiusAndRotationOffset]
+     * 가 잡지만, 두께는 [Paint] 필드 대입이라 그리기 인자 어디에도 나타나지 않는다 — 대입 두 줄
+     * (`handlePaint.strokeWidth` / `boundsBorderPaint.strokeWidth`)이 사라지면 Paint 기본값 `0f`
+     * (hairline)로 조용히 퇴화하고, 서로 맞바꿔 대입해도 그리기 호출 수·좌표는 동일하다. 이 leg 은
+     * 실제 [Canvas] 호출이 받은 Paint 를 캡처해 두 두께를 **서로 다른 값**(0.5 / 0.25)으로 대조하므로
+     * 누락·교차 대입 양쪽을 모두 RED 로 만든다.
+     *
+     * 핸들 원은 흰 채우기(FILL) + 파란 테두리(STROKE) 2원이므로 STROKE style 인 Paint 만 두께 검사
+     * 대상이다(FILL Paint 의 strokeWidth 는 렌더에 관여하지 않는다).
+     */
+    @Test
+    fun `renderHandles_injectedChrome_appliesStrokeWidths`() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val renderer = HandleRenderer()
+        val chrome = ResolvedHandleChrome(
+            handleRadiusPx = 3.5f,
+            handleStrokeWidthPx = 0.5f,
+            boundsBorderStrokeWidthPx = 0.25f,
+            rotationHandleOffsetEmu = 268_605L
+        )
+
+        renderer.renderHandles(canvas, bounds, ElementTransform.IDENTITY, dpi, chrome)
+
+        // 선택 테두리(drawRect)는 boundsBorderStrokeWidthPx 로 그려진다.
+        val borderPaint = slot<Paint>()
+        verify(exactly = 1) {
+            canvas.drawRect(any<Float>(), any(), any(), any(), capture(borderPaint))
+        }
+        assertThat(borderPaint.captured.strokeWidth).isEqualTo(0.25f)
+
+        // 핸들 테두리 원(STROKE)은 handleStrokeWidthPx 로 그려진다 — 9 핸들 × 1 STROKE 원.
+        val circlePaints = mutableListOf<Paint>()
+        verify(exactly = 18) {
+            canvas.drawCircle(any(), any(), any(), capture(circlePaints))
+        }
+        val strokePaints = circlePaints.filter { it.style == Paint.Style.STROKE }
+        assertThat(strokePaints).hasSize(9)
+        assertThat(strokePaints.map { it.strokeWidth }.toSet()).containsExactly(0.5f)
     }
 }

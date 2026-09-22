@@ -414,6 +414,9 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.select(image.id)
         controller.enterCropMode()
 
+        // 반경 1 EMU 는 의도한 선택이다 — 이 leg 의 검증 축은 **pivot** 이고, 반경을 production 값
+        //   (24dp = 137,160 @ dpi 160)으로 키우면 pivot 이 137,160 EMU 어긋나도 통과하는 느슨한
+        //   오라클이 된다. 겹침(최근접) 축은 바로 아래 leg 과 HandlePositionNearestHitTest 가 소유한다.
         assertEquals(
             HandlePosition.CROP_BOTTOM_RIGHT,
             controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 1, rotationHandleOffsetEmu = 228_600L)
@@ -454,6 +457,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(image.id)  // SELECTED (CROPPING 아님).
 
+        // 반경 1 EMU 는 의도한 선택이다 — pivot 정밀 오라클(사유는 CROPPING leg 주석과 동일).
         assertEquals(
             HandlePosition.BOTTOM_RIGHT,
             controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 1, rotationHandleOffsetEmu = 228_600L)

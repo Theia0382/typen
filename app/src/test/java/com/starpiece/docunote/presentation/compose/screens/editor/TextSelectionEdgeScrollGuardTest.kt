@@ -838,8 +838,15 @@ class TextSelectionEdgeScrollGuardTest : BaseTest() {
 
         // shape 본체(200~380, 1100~1200) 안 down — self-body hit → ElementDragging.
         // slop 초과 이동은 여전히 하단 밴드 안(1190).
+        //
+        // x = 245 인 이유: 핸들 hit 반경은 화면 상수 24 dp 이고, dpi 72 · density 1 에서 EMU 로
+        // 304,800(= 24 px)이다. 본체 안이라도 어느 핸들 중심에서 24 px 안이면 body 가 아니라 그
+        // 핸들이 잡혀 전제(MOVING)가 깨진다 — 예컨대 (300, 1190) 은 BOTTOM_CENTER(290, 1200)에서
+        // 약 14.1 px 이라 RESIZING 이 된다. (245, 1190) 은 가장 가까운 핸들
+        // (BOTTOM_LEFT(200,1200) · BOTTOM_CENTER(290,1200))에서도 약 46.1 px 로 반경 밖이면서
+        // 하단 밴드(뷰포트 1200 − 48 = 1152 이하) 안이라, 이 가드가 보려는 상태를 그대로 만든다.
         composeTestRule.onNodeWithTag(tag).performTouchInput {
-            down(Offset(300f, 1190f))
+            down(Offset(245f, 1190f))
             moveBy(Offset(30f, 0f))
         }
         composeTestRule.waitForIdle()

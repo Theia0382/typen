@@ -18,7 +18,10 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * @param scale 표시 시점 viewport 배율(> 0).
  * @param dpi 화면 DPI([com.starpiece.docunote.domain.layout.DpiConstants.densityToDpi]).
  * @return page-local EMU 길이(버림).
- * @throws IllegalArgumentException [scale] 이 0 이하면.
+ * @throws IllegalArgumentException [scale] 이 0 이하이거나, 위임 대상
+ *   [CoordinateSystem.pixelToEMU] 가 거부하는 입력일 때 — [screenPx] 가 NaN·Infinite 이거나
+ *   [dpi] 가 유효 범위 밖이면 그 안의 검증이 던진다(호출부가 화면 Density·표시 배율에서
+ *   유도한 유한값·양의 DPI 를 넘기면 발화하지 않는다).
  */
 internal fun screenLengthToPageLocalEmu(screenPx: Float, scale: Float, dpi: Float): Long {
     require(scale > 0f) { "scale must be positive: $scale" }

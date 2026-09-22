@@ -420,84 +420,156 @@ class ResolveHitTest : BaseTest() {
 
     // ========================================
     // 핸들 hit 반경·회전 오프셋 화면 상수화 (G5·G6·G7, AC2·AC3)
+    //
+    // 세 가드는 각각 여러 배율·거리 leg 으로 계약을 덮는데, 한 @Test 안에 순차 leg 으로 묶으면
+    // JUnit 이 **첫 실패에서 중단** 해 나머지 leg 의 전환(RED→GREEN)이 개별 관측되지 않는다.
+    // 그래서 leg 마다 @Test 를 분리하고, 각 leg 이 자기 stub 을 명시해 앞 leg 의 stub 을 물려받는
+    // 순서 의존도 끊는다 — 어느 leg 이 무너져도 그 leg 만 RED 로 지목된다.
     // ========================================
 
-    @Test
-    fun `resolveHit — 회전 핸들 정중앙 tap 은 전 zoom 에서 ROTATION (G5, 불변식의 영구 오라클)`() = runTest {
-        // 오프셋 40dp·반경 24dp 화면 상수를 dpi 160 에서 EMU 화한 정중앙 질의점 — 세 zoom 모두
-        //   TOP_CENTER 거리(=오프셋) > 반경, ROTATION 거리 0 이라 항상 ROTATION 이어야 한다(AC3 불변식).
+    /** G5 공통 픽스처 — 선택된 이미지 1개. page-local 사상은 null 이라 핸들은 owner-local 로만 판정된다. */
+    private fun rotationCenterFixture(scope: kotlinx.coroutines.CoroutineScope): ElementControllerSet {
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(image))
         stubResolver(null)
-        val sc = shapeController(backgroundScope)
-        val ic = imageController(backgroundScope)
+        val sc = shapeController(scope)
+        val ic = imageController(scope)
         ic.select(image.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
-
-        // scale 0.25 — 오프셋 914,400 EMU(40dp/0.25) · 반경 548,640 EMU(24dp/0.25).
-        stubOwnerLocal(PointEMU(500_000, -914_400))
-        val atQuarter = resolve(set, scale = 0.25f) as HitTarget.Element
-        assertEquals(HandlePosition.ROTATION, atQuarter.grabbedHandle)
-
-        // scale 1 — 오프셋 228,600 EMU(40dp) · 반경 137,160 EMU(24dp).
-        stubOwnerLocal(PointEMU(500_000, -228_600))
-        val atOne = resolve(set, scale = 1f) as HitTarget.Element
-        assertEquals(HandlePosition.ROTATION, atOne.grabbedHandle)
-
-        // scale 4 — 오프셋 57,150 EMU(40dp/4) · 반경 34,290 EMU(24dp/4).
-        stubOwnerLocal(PointEMU(500_000, -57_150))
-        val atFour = resolve(set, scale = 4f) as HitTarget.Element
-        assertEquals(HandlePosition.ROTATION, atFour.grabbedHandle)
+        return ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
     }
 
-    @Test
-    fun `resolveHit — element 핸들 hit 반경 화면 상수 HIT-MISS 4 leg (G6, AC2)`() = runTest {
+    /** G6 공통 픽스처 — 선택된 도형 1개(bounds 0..1,000,000, BOTTOM_RIGHT = (1,000,000, 1,000,000)). */
+    private fun selectedShapeFixture(scope: kotlinx.coroutines.CoroutineScope): ElementControllerSet {
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
-        val sc = shapeController(backgroundScope)
-        val ic = imageController(backgroundScope)
+        val sc = shapeController(scope)
+        val ic = imageController(scope)
         sc.select(shape.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        return ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+    }
 
-        // ① 거리 120,000 @ scale 1(반경 137,160 = 24dp) → HIT.
-        stubResolver(PageLocalHit(pageId, PointEMU(1_000_000 - 120_000, 1_000_000)))
-        val leg1 = resolve(set, scale = 1f) as HitTarget.Element
-        assertEquals(HandlePosition.BOTTOM_RIGHT, leg1.grabbedHandle)
+    /** G7 공통 픽스처 — 선택된 이미지 1개(G6 와 동형 bounds·핸들 배치, image 축 동형 확인용). */
+    private fun selectedImageFixture(scope: kotlinx.coroutines.CoroutineScope): ElementControllerSet {
+        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        val sc = shapeController(scope)
+        val ic = imageController(scope)
+        ic.select(image.id)
+        return ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> image })
+    }
 
-        // ② 거리 200,000 @ scale 0.5(반경 274,320 = 24dp/0.5) → HIT.
-        stubResolver(PageLocalHit(pageId, PointEMU(1_000_000 - 200_000, 1_000_000)))
-        val leg2 = resolve(set, scale = 0.5f) as HitTarget.Element
-        assertEquals(HandlePosition.BOTTOM_RIGHT, leg2.grabbedHandle)
+    /** BOTTOM_RIGHT 핸들(1,000,000, 1,000,000)에서 X 축으로 [distanceEmu] 만큼 떨어진 질의점을 주입한다. */
+    private fun stubDistanceFromBottomRight(distanceEmu: Long) {
+        stubResolver(PageLocalHit(pageId, PointEMU(1_000_000 - distanceEmu, 1_000_000)))
+    }
 
-        // ③ 거리 200,000 @ scale 1(반경 137,160) → MISS(반경이 무한정 커지지 않는 안전 대조 — 같은
-        //    stub 점을 scale 만 바꿔 재사용한다).
-        val leg3 = resolve(set, scale = 1f) as HitTarget.Element
-        assertNull(leg3.grabbedHandle)
+    // G5 — 회전 핸들 정중앙 tap 은 전 zoom 에서 ROTATION (AC3 불변식의 영구 오라클).
+    //   오프셋 40dp·반경 24dp 를 dpi 160 에서 EMU 화한 정중앙 질의점 — 어느 배율에서도 TOP_CENTER
+    //   거리(= 오프셋)가 반경보다 크고 ROTATION 거리는 0 이라 항상 ROTATION 이어야 한다.
+    //   불변식 40 ≥ 24 + 8(dp)이 무너지면 이 세 leg 이 배율별로 따로 RED 가 된다.
 
-        // ④ 거리 70,000 @ scale 2(반경 68,580 = 24dp/2) → MISS(C-2: 고배율 하한 폐기).
-        stubResolver(PageLocalHit(pageId, PointEMU(1_000_000 - 70_000, 1_000_000)))
-        val leg4 = resolve(set, scale = 2f) as HitTarget.Element
-        assertNull(leg4.grabbedHandle)
+    @Test
+    fun `resolveHit — 회전 핸들 정중앙 tap 은 scale 0_25 에서 ROTATION (G5-1, AC3)`() = runTest {
+        // 오프셋 914,400 EMU(40dp/0.25) · 반경 548,640 EMU(24dp/0.25).
+        val set = rotationCenterFixture(backgroundScope)
+        stubOwnerLocal(PointEMU(500_000, -914_400))
+
+        val hit = resolve(set, scale = 0.25f) as HitTarget.Element
+
+        assertEquals(HandlePosition.ROTATION, hit.grabbedHandle)
     }
 
     @Test
-    fun `resolveHit — 이미지 element 핸들 hit 반경 화면 상수 HIT-MISS 2 leg (G7, AC2 image 동형)`() = runTest {
-        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
-        documentFlow.value = documentWith(listOf(image))
-        val sc = shapeController(backgroundScope)
-        val ic = imageController(backgroundScope)
-        ic.select(image.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> image })
+    fun `resolveHit — 회전 핸들 정중앙 tap 은 scale 1 에서 ROTATION (G5-2, AC3)`() = runTest {
+        // 오프셋 228,600 EMU(40dp) · 반경 137,160 EMU(24dp).
+        val set = rotationCenterFixture(backgroundScope)
+        stubOwnerLocal(PointEMU(500_000, -228_600))
 
-        // ① 거리 120,000 @ scale 1(반경 137,160) → HIT.
-        stubResolver(PageLocalHit(pageId, PointEMU(1_000_000 - 120_000, 1_000_000)))
-        val leg1 = resolve(set, scale = 1f) as HitTarget.Element
-        assertEquals(HandlePosition.BOTTOM_RIGHT, leg1.grabbedHandle)
+        val hit = resolve(set, scale = 1f) as HitTarget.Element
 
-        // ④ 거리 70,000 @ scale 2(반경 68,580) → MISS(C-2).
-        stubResolver(PageLocalHit(pageId, PointEMU(1_000_000 - 70_000, 1_000_000)))
-        val leg4 = resolve(set, scale = 2f) as HitTarget.Element
-        assertNull(leg4.grabbedHandle)
+        assertEquals(HandlePosition.ROTATION, hit.grabbedHandle)
+    }
+
+    @Test
+    fun `resolveHit — 회전 핸들 정중앙 tap 은 scale 4 에서 ROTATION (G5-3, AC3)`() = runTest {
+        // 오프셋 57,150 EMU(40dp/4) · 반경 34,290 EMU(24dp/4).
+        val set = rotationCenterFixture(backgroundScope)
+        stubOwnerLocal(PointEMU(500_000, -57_150))
+
+        val hit = resolve(set, scale = 4f) as HitTarget.Element
+
+        assertEquals(HandlePosition.ROTATION, hit.grabbedHandle)
+    }
+
+    // G6 — element(도형) 핸들 hit 반경이 화면 상수임을 HIT/MISS 대칭 4 leg 으로 봉인한다(AC2).
+    //   반경 EMU = 24dp ÷ scale 이므로, 같은 화면 거리는 어느 배율에서도 같은 판정을 내야 한다.
+
+    @Test
+    fun `resolveHit — 도형 핸들 거리 120,000 @ scale 1 은 HIT (G6-1, AC2)`() = runTest {
+        // 반경 137,160(24dp @ scale 1) > 거리 120,000 → HIT.
+        val set = selectedShapeFixture(backgroundScope)
+        stubDistanceFromBottomRight(120_000)
+
+        val hit = resolve(set, scale = 1f) as HitTarget.Element
+
+        assertEquals(HandlePosition.BOTTOM_RIGHT, hit.grabbedHandle)
+    }
+
+    @Test
+    fun `resolveHit — 도형 핸들 거리 200,000 @ scale 0_5 은 HIT (G6-2, AC2 저배율 확대)`() = runTest {
+        // 반경 274,320(24dp/0.5) > 거리 200,000 → HIT. 저배율에서 EMU 반경이 커져야 화면 크기가 같다.
+        val set = selectedShapeFixture(backgroundScope)
+        stubDistanceFromBottomRight(200_000)
+
+        val hit = resolve(set, scale = 0.5f) as HitTarget.Element
+
+        assertEquals(HandlePosition.BOTTOM_RIGHT, hit.grabbedHandle)
+    }
+
+    @Test
+    fun `resolveHit — 도형 핸들 거리 200,000 @ scale 1 은 MISS (G6-3, 반경 무한 확대 안전 대조)`() = runTest {
+        // 반경 137,160(24dp @ scale 1) < 거리 200,000 → MISS. G6-2 와 같은 거리를 배율만 바꿔 대조하되,
+        //   stub 은 이 leg 이 직접 세운다(앞 leg 의 stub 재사용 금지 — 순서 의존 차단).
+        val set = selectedShapeFixture(backgroundScope)
+        stubDistanceFromBottomRight(200_000)
+
+        val hit = resolve(set, scale = 1f) as HitTarget.Element
+
+        assertNull(hit.grabbedHandle)
+    }
+
+    @Test
+    fun `resolveHit — 도형 핸들 거리 70,000 @ scale 2 는 MISS (G6-4, C-2 고배율 하한 폐기)`() = runTest {
+        // 반경 68,580(24dp/2) < 거리 70,000 → MISS. 구 코드의 고배율 하한(coerceAtLeast 91,440)이
+        //   살아 있으면 91,440 > 70,000 이라 HIT 가 되어 이 leg 만 RED 가 된다 — C-2 의 전용 오라클.
+        val set = selectedShapeFixture(backgroundScope)
+        stubDistanceFromBottomRight(70_000)
+
+        val hit = resolve(set, scale = 2f) as HitTarget.Element
+
+        assertNull(hit.grabbedHandle)
+    }
+
+    // G7 — image 축 동형(AC2). controller 종류가 달라도 같은 반경 계약을 따른다.
+
+    @Test
+    fun `resolveHit — 이미지 핸들 거리 120,000 @ scale 1 은 HIT (G7-1, AC2 image 동형)`() = runTest {
+        val set = selectedImageFixture(backgroundScope)
+        stubDistanceFromBottomRight(120_000)
+
+        val hit = resolve(set, scale = 1f) as HitTarget.Element
+
+        assertEquals(HandlePosition.BOTTOM_RIGHT, hit.grabbedHandle)
+    }
+
+    @Test
+    fun `resolveHit — 이미지 핸들 거리 70,000 @ scale 2 는 MISS (G7-2, C-2 image 동형)`() = runTest {
+        val set = selectedImageFixture(backgroundScope)
+        stubDistanceFromBottomRight(70_000)
+
+        val hit = resolve(set, scale = 2f) as HitTarget.Element
+
+        assertNull(hit.grabbedHandle)
     }
 
     // ========================================

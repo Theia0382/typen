@@ -111,7 +111,7 @@ class ShapeViewModel(
 
         /**
          * 최소 도형 크기 (EMU). 이 크기 미만의 도형은 의도하지 않은 탭으로 간주하고 무시
-         * 합니다. 91440 EMU = 약 1mm.
+         * 합니다. 91,440 EMU = 0.1 inch = 약 2.54mm (914,400 EMU = 1 inch).
          */
         private const val MIN_SHAPE_SIZE_EMU = 91440.0
     }

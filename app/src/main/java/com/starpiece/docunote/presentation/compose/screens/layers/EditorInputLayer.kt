@@ -903,14 +903,14 @@ internal fun resolveHit(
         // 크기를 유지하려면 EMU 반경이 작아지는 것이 옳다(C-2). scale 단일 출처는
         // transformStateProvider(SSoT). 좌표계 무관 — page-agnostic 확장에도 불변.
         val scale = transformStateProvider().scale
-        val handleRadius = screenLengthToPageLocalEmu(elementHandleHitRadiusPx, scale, dpi).toInt()
+        val handleRadiusEmu = screenLengthToPageLocalEmu(elementHandleHitRadiusPx, scale, dpi).toInt()
         val rotationHandleOffsetEmu = screenLengthToPageLocalEmu(elementRotationHandleOffsetPx, scale, dpi)
         resolveSelfHandle(
             controller = elementControllers.shapeController,
             documentProvider = documentProvider,
             downPosition = downPosition,
             inputCoordinateResolver = inputCoordinateResolver,
-            handleRadius = handleRadius,
+            handleRadiusEmu = handleRadiusEmu,
             rotationHandleOffsetEmu = rotationHandleOffsetEmu,
             transformStateProvider = transformStateProvider,
             transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -922,7 +922,7 @@ internal fun resolveHit(
             documentProvider = documentProvider,
             downPosition = downPosition,
             inputCoordinateResolver = inputCoordinateResolver,
-            handleRadius = handleRadius,
+            handleRadiusEmu = handleRadiusEmu,
             rotationHandleOffsetEmu = rotationHandleOffsetEmu,
             transformStateProvider = transformStateProvider,
             transformOriginScreenXProvider = transformOriginScreenXProvider,
@@ -1150,7 +1150,9 @@ private fun resolveSelfOwnerLocal(
  *   호출식)에서만 `documentProvider()` 로 역참조하고 지역 고정하지 않는다.
  * @param downPosition down content-pixel 좌표.
  * @param inputCoordinateResolver owner-page-local unclamped 좌표 사상.
- * @param handleRadius zoom 보정된 핸들 판정 반경(EMU).
+ * @param handleRadiusEmu 핸들 판정 반경(EMU) — 호출부가 24 dp 화면 상수를 표시 시점 배율로
+ *   역보정([screenLengthToPageLocalEmu])해 넘긴다. 저배율에서 커지고 고배율에서 작아져
+ *   화면에서는 배율과 무관하게 같은 크기로 잡힌다(고배율 하한 없음).
  * @param rotationHandleOffsetEmu 회전 핸들이 bounds 상단에서 떨어지는 오프셋(EMU) —
  *   [ElementTransformController.findHandleAt] 로 그대로 전달한다.
  * @return 핸들 grab [HitTarget.Element] (grabbedHandle non-null), 미발화 시 null.
@@ -1160,7 +1162,7 @@ private fun resolveSelfHandle(
     documentProvider: () -> Document,
     downPosition: PointPx,
     inputCoordinateResolver: InputCoordinateResolver,
-    handleRadius: Int,
+    handleRadiusEmu: Int,
     rotationHandleOffsetEmu: Long,
     transformStateProvider: () -> TransformState,
     transformOriginScreenXProvider: () -> Float,
@@ -1178,7 +1180,7 @@ private fun resolveSelfHandle(
         transformOriginScreenYProvider = transformOriginScreenYProvider,
         dpi = dpi
     ) ?: return null
-    val handle = controller.findHandleAt(base.point, handleRadius, rotationHandleOffsetEmu) ?: return null
+    val handle = controller.findHandleAt(base.point, handleRadiusEmu, rotationHandleOffsetEmu) ?: return null
     return HitTarget.Element(selectedId, handle, base)
 }
 
@@ -2242,7 +2244,7 @@ internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boole
  * [ShapeViewModel.updateDrawing] (3) drag up [ShapeViewModel.commitShape] path 를 수행한다.
  *
  * [ShapeViewModel.commitShape] 본문은 최소 도형 크기 검증 ([ShapeViewModel] 의 `MIN_SHAPE_SIZE_EMU`
- * — 91440 EMU ≈ 1mm) + [EditorCommand.AddOverlay] dispatch 를 자체 수행 — 본 helper 는 별도
+ * — 91,440 EMU = 0.1 inch ≈ 2.54mm) + [EditorCommand.AddOverlay] dispatch 를 자체 수행 — 본 helper 는 별도
  * dispatch path 부재 (책임 분리 — ShapeViewModel = 도형 산출 + dispatch SSoT). dispatch target 은
  * [ShapeViewModel.startDrawing] 이 각인한 [com.starpiece.docunote.application.viewmodel.LiveShapeState.ownerPageId]
  * 만을 소비하며, 본 helper 는 [ShapeViewModel.commitShape] 에 별도 pageId 를 전달하지 않는다.

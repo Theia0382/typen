@@ -164,18 +164,12 @@ enum class HandlePosition(
          *
          * 선형 도형(LINE, ARROW)은 이 함수 대신 LINE_START/LINE_END 핸들을 직접 계산합니다.
          *
-         * 원래 ShapeElement.getHandlePositions()와 ImageElement.getHandlePositions()에
-         * 동일하게 중복되어 있던 코드를 공통 함수로 추출했습니다.
-         *
          * @param bounds 요소의 바운딩 박스 (EMU 좌표)
          * @param rotationHandleOffsetEmu 회전 핸들을 바운딩 박스 상단에서 위로 띄우는 오프셋
          *   (EMU). 기본값을 두지 않는다 — 렌더 축과 hit 축 중 한쪽이 배선을 잊어도 컴파일이
          *   통과하면 "보이는 자리 ≠ 잡히는 자리" 회귀가 조용히 되살아난다. 호출자가 화면
          *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 주입한다.
          * @return HandlePosition -> PointEMU 매핑 (9개: 8방향 + ROTATION)
-         *
-         * @see com.starpiece.docunote.domain.document.model.ShapeElement
-         * @see com.starpiece.docunote.domain.document.model.ImageElement
          */
         fun boundsHandlePositions(
             bounds: RectEMU,
@@ -230,9 +224,6 @@ enum class HandlePosition(
          * 호출자는 역변환(inverseTransformPoint)을 수행한 후의 좌표를 전달해야 합니다.
          * 즉, 이 함수는 원본 geometry 공간의 좌표를 기대합니다.
          *
-         * 원래 ShapeElement.getHandleAt()와 ImageElement.getHandleAt()에
-         * 동일하게 중복되어 있던 순회+거리 비교 로직을 추출했습니다.
-         *
          * @param x 검사할 X 좌표 (EMU, Long — 역변환 완료된 좌표)
          * @param y 검사할 Y 좌표 (EMU, Long — 역변환 완료된 좌표)
          * @param handles 핸들 위치 맵 ([boundsHandlePositions] resize 핸들 / [cropHandlePositions]
@@ -240,9 +231,6 @@ enum class HandlePosition(
          * @param radius 핸들 판정 반경 (EMU 길이, Int). 기본값을 두지 않는다 — 호출자가 화면
          *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 명시 주입해야 한다.
          * @return 해당 위치의 HandlePosition, 없으면 null
-         *
-         * @see com.starpiece.docunote.domain.document.model.ShapeElement
-         * @see com.starpiece.docunote.domain.document.model.ImageElement
          */
         fun findHandleAt(
             x: Long,
