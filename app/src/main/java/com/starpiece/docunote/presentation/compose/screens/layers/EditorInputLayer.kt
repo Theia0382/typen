@@ -48,6 +48,7 @@ import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.compose.screens.model.ElementHandleMetrics
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleMetrics
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleCircleCenter
@@ -64,6 +65,7 @@ import com.starpiece.docunote.presentation.gesture.TimeoutKind
 import com.starpiece.docunote.presentation.gesture.shouldExitPump
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
+import com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
@@ -280,6 +282,9 @@ fun EditorInputLayer(
                 // 선택 핸들 dp → px 1회 환산 — dp 단위 SSoT 는 SelectionHandleMetrics.
                 val selectionHandleSizePx = SelectionHandleMetrics.HANDLE_SIZE_DP.dp.toPx()
                 val selectionHandleHitRadiusPx = SelectionHandleMetrics.HIT_RADIUS_DP.dp.toPx()
+                // element 핸들 hit 반경·회전 오프셋 dp → px 1회 환산 — dp 단위 SSoT 는 ElementHandleMetrics.
+                val elementHandleHitRadiusPx = ElementHandleMetrics.HIT_RADIUS_DP.dp.toPx()
+                val elementRotationHandleOffsetPx = ElementHandleMetrics.ROTATION_HANDLE_OFFSET_DP.dp.toPx()
                 // 더블탭 escalation 거리 판정 dp → px 1회 환산.
                 val doubleTapSlopPx = DOUBLE_TAP_SLOP_DP.dp.toPx()
                 // 가장자리 자동 스크롤 밴드 폭 dp → px 1회 환산 — dp 단위 SSoT 는 TextSelectionEdgeScroll.
@@ -421,6 +426,8 @@ fun EditorInputLayer(
                         transformOriginScreenXProvider = transformOriginScreenXProvider,
                         transformOriginScreenYProvider = transformOriginScreenYProvider,
                         dpi = dpi,
+                        elementHandleHitRadiusPx = elementHandleHitRadiusPx,
+                        elementRotationHandleOffsetPx = elementRotationHandleOffsetPx,
                         anchorsProvider = selectionHandleAnchorsProvider,
                         selectionHandleSizePx = selectionHandleSizePx,
                         selectionHandleHitRadiusPx = selectionHandleHitRadiusPx
@@ -858,9 +865,10 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  * `internal` 가시성 — Compose scope 비의존 순수 변환이라 모듈 내 단위 테스트로 select 부작용 0 을 검증한다.
  *
  * @param elementHandleHitRadiusPx element(도형·이미지) 선택 핸들 hit 판정 반경의 화면 px 입력(어댑터가
- *   dp→px 로 1회 환산). 24 dp 상당.
+ *   dp→px 로 1회 환산, 24 dp 상당). 기본값을 두지 않는다 — 배선을 잊으면 반경이 조용히 사라지는
+ *   회귀를 컴파일로 차단한다.
  * @param elementRotationHandleOffsetPx element 회전 핸들이 bounds 상단에서 떨어지는 화면 px 입력(어댑터가
- *   dp→px 로 1회 환산). 40 dp 상당.
+ *   dp→px 로 1회 환산, 40 dp 상당). 기본값을 두지 않는다(사유는 위와 동일).
  * @param anchorsProvider 현재 텍스트 선택 핸들의 시각 anchor·grab 오프셋 기준점 provider(fresh-read).
  *   `null` 이면(TextInput 이 아니거나 선택이 collapsed) 핸들 판정을 건너뛴다. default `{ null }`.
  * @param selectionHandleSizePx 핸들 원의 시각 지름(화면 px, 어댑터가 dp→px 로 1회 환산). default `0f`.
@@ -876,8 +884,8 @@ internal fun resolveHit(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
-    elementHandleHitRadiusPx: Float = 24f,
-    elementRotationHandleOffsetPx: Float = 40f,
+    elementHandleHitRadiusPx: Float,
+    elementRotationHandleOffsetPx: Float,
     anchorsProvider: () -> SelectionHandleAnchors? = { null },
     selectionHandleSizePx: Float = 0f,
     selectionHandleHitRadiusPx: Float = 0f
@@ -888,14 +896,15 @@ internal fun resolveHit(
     //    선택 불변(전역 최대 1개 선택)으로 결과에 무영향. 핸들 미명중이면 각 controller 가 null 을 반환해
     //    이하 body/first-select/deselect 라우팅으로 정상 fall-through 한다.
     if (elementControllers != null) {
-        // zoom 보정 반경 — 저배율(scale<1)에서 화면상 일정 px 잡기 면적을 유지하도록 EMU 반경을
-        // 1/scale 로 확대한다. 고배율(scale>1)에서 반경이 절대값 미만으로 축소돼 잡기 어려워지는
-        // 회귀는 DEFAULT_HANDLE_RADIUS 하한으로 차단한다(저배율 확대만 적용). scale 단일 출처는
+        // 화면 상수 hit 반경·회전 오프셋 — 24 dp·40 dp 화면 규격을 표시 시점 배율(scale)로 EMU
+        // 역보정한다(screenLengthToPageLocalEmu = px/scale 를 EMU 화). 저배율(scale<1)에서 EMU
+        // 반경이 커지고 고배율(scale>1)에서 작아져, 화면에서는 항상 같은 크기로 보이고 잡힌다.
+        // 고배율에서의 하한(coerceAtLeast)은 두지 않는다 — 화면 상수 계약상 고배율일수록 화면
+        // 크기를 유지하려면 EMU 반경이 작아지는 것이 옳다(C-2). scale 단일 출처는
         // transformStateProvider(SSoT). 좌표계 무관 — page-agnostic 확장에도 불변.
         val scale = transformStateProvider().scale
-        val handleRadius = (HandlePosition.DEFAULT_HANDLE_RADIUS / scale).toInt()
-            .coerceAtLeast(HandlePosition.DEFAULT_HANDLE_RADIUS)
-        val rotationHandleOffsetEmu = HandlePosition.ROTATION_HANDLE_OFFSET.toLong()
+        val handleRadius = screenLengthToPageLocalEmu(elementHandleHitRadiusPx, scale, dpi).toInt()
+        val rotationHandleOffsetEmu = screenLengthToPageLocalEmu(elementRotationHandleOffsetPx, scale, dpi)
         resolveSelfHandle(
             controller = elementControllers.shapeController,
             documentProvider = documentProvider,

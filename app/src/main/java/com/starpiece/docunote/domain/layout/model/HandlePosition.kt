@@ -150,17 +150,6 @@ enum class HandlePosition(
         const val ROTATION_HANDLE_OFFSET = 180000
 
         /**
-         * 핸들 판정 기본 반경 (EMU, 약 1mm)
-         *
-         * [findHandleAt]에서 터치 좌표와 핸들 좌표 사이의 거리가 이 반경 이내이면
-         * 해당 핸들이 탭된 것으로 판정합니다.
-         *
-         * 원래 ShapeElement.Companion, ImageElement.Companion에 각각 중복 정의되어 있던 상수를
-         * 공유 인프라로 추출했습니다.
-         */
-        const val DEFAULT_HANDLE_RADIUS = 91440
-
-        /**
          * crop 핸들 집합 (8방향)
          *
          * crop 편집 mode(CROPPING)에서 노출되는 crop 창 조정 핸들의 집합입니다.
@@ -255,7 +244,8 @@ enum class HandlePosition(
          * @param y 검사할 Y 좌표 (EMU, Long — 역변환 완료된 좌표)
          * @param handles 핸들 위치 맵 ([boundsHandlePositions] resize 핸들 / [cropHandlePositions]
          *                crop 핸들 / 커스텀 핸들) — 호출자가 mode 에 따라 선택해 전달
-         * @param radius 핸들 판정 반경 (EMU 길이, Int). 기본값 [DEFAULT_HANDLE_RADIUS]
+         * @param radius 핸들 판정 반경 (EMU 길이, Int). 기본값을 두지 않는다 — 호출자가 화면
+         *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 명시 주입해야 한다.
          * @return 해당 위치의 HandlePosition, 없으면 null
          *
          * @see com.starpiece.docunote.domain.document.model.ShapeElement
@@ -265,7 +255,7 @@ enum class HandlePosition(
             x: Long,
             y: Long,
             handles: Map<HandlePosition, PointEMU>,
-            radius: Int = DEFAULT_HANDLE_RADIUS
+            radius: Int
         ): HandlePosition? {
             // x/y(Long) ↔ PointEMU(Long) 동형 정합.
             val testPoint = PointEMU(x, y)
