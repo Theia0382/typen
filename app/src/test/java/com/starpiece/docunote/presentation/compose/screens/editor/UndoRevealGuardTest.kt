@@ -1,0 +1,470 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.di.EditorDependencies
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightLayerTestTags
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
+
+/**
+ * DOCUNOTE-294 되돌림(Undo/Redo) 지점 가시화 — 실 [EditorScreenHost] 조립 위
+ * ([PageNavigationGuardHarness.hostEditor]) guard-first 가드(G1·G2·G3·G5·G-R9).
+ *
+ * # 오라클 규율
+ *
+ * 어느 가드도 [com.starpiece.docunote.presentation.rendering.ViewportCalculator
+ * .computeBringIntoViewTransform] 을 호출해 기대값을 만들지 않는다. 기대값은
+ * [PageNavigationGuardHarness] 의 고정 기하(scale=1 전제, `assertFitScaleIsOne` 이 매 leg 에서
+ * 그 전제를 스스로 단언한다)와 renderer Spec §20.3 의 scale=1 퇴화식(`offsetY = bandTop − p` /
+ * `bandBottom + p − viewportHeightPx`, `p = FOLLOW_EDGE_INSET_FACTOR × viewportHeight`)으로
+ * 손계산한다 — [CaretFollowScrollGuardTest] 의 규율과 같다.
+ *
+ * # "RED" 의 두 종류
+ *
+ * G1·G3·G5·G-R9(leg①·②)는 **현재 HEAD(Stage 5 결선 이전)에서 pre-fix RED 를 실측**한 가드다 —
+ * 결선이 없으므로 Undo/Redo 가 화면을 전혀 움직이지 않는다(G1: `AddOverlay`/`undo` 는 cursor 를
+ * 건드리지 않아 `CaretFollowKey`(`data class`) 값이 동일해 추종 `LaunchedEffect` 조차 재시작하지
+ * 않는다 / G3: 규칙 4 가 비-TextInput 모드를 이미 봉쇄한다 / G5: `RevealHighlightLayerTestTags
+ * .REVEAL_CANVAS` 노드 자체가 없다(Stage 4 는 Layer 를 신설만 하고 배치하지 않았다) / G-R9: reveal
+ * 경로 자체가 없어 착지가 caret 밴드로 수렴하고 억제 채록도 없다). G2 는 **판별력이 없다** —
+ * 현재도 일반 추종이 우연히 같은 caret 밴드로 이동시키므로 pre-fix 에도 GREEN 이며, 회귀
+ * 방지용으로만 둔다(문면 명시).
+ *
+ * @see PageNavigationGuardHarness
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private fun px(emu: Long): Float = emu / PageNavigationGuardHarness.EMU_PER_PX.toFloat()
+
+    private fun scopedLayoutEngine(): LayoutEngine {
+        val scope = GlobalContext.get().getScopeOrNull("editor-${PageNavigationGuardHarness.ITEM_ID}")
+            ?: error("전제 — editor scope 를 찾지 못했다")
+        return scope.get<EditorDependencies>().layoutEngine
+    }
+
+    private fun contentAnchorRootY(): Float = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+
+    private fun panToTop(viewportRect: Rect) {
+        val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        composeTestRule.onRoot().performTouchInput {
+            swipe(
+                start = Offset(touchX, viewportRect.top + 20f),
+                end = Offset(touchX, viewportRect.top + 20f + 5_000f),
+                durationMillis = 300
+            )
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    private fun panToBottom(viewportRect: Rect, cumulativeHeightPx: Float) {
+        val touchX = viewportRect.left + PageNavigationGuardHarness.PAGE_WIDTH_PX / 2f
+        composeTestRule.onRoot().performTouchInput {
+            swipe(
+                start = Offset(touchX, viewportRect.top + viewportRect.height - 20f),
+                end = Offset(touchX, viewportRect.top + viewportRect.height - 20f - (cumulativeHeightPx + viewportRect.height)),
+                durationMillis = 300
+            )
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    private fun rectangleShape(bounds: RectEMU) = ShapeElement(
+        id = ElementId.generate(),
+        bounds = bounds,
+        zOrder = 0,
+        shapeType = ShapeType.RECTANGLE,
+        geometry = ShapeGeometry(
+            vertices = listOf(PointEMU(bounds.left, bounds.top), PointEMU(bounds.right, bounds.bottom))
+        ),
+        style = ShapeStyle.DEFAULT
+    )
+
+    // ============================================================
+    // G1 — AC2·AC4, overlay entry undo (pre-fix RED)
+    // ============================================================
+
+    @Test
+    fun `G1 AC2-AC4 overlay entry undo`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page3 = document.pages[2]
+        val leftPx = 100L
+        val topPx = 200L
+        val rightPx = 250L
+        val bottomPx = 350L
+        val bounds = RectEMU(
+            left = leftPx * PageNavigationGuardHarness.EMU_PER_PX,
+            top = topPx * PageNavigationGuardHarness.EMU_PER_PX,
+            right = rightPx * PageNavigationGuardHarness.EMU_PER_PX,
+            bottom = bottomPx * PageNavigationGuardHarness.EMU_PER_PX
+        )
+
+        editorViewModel.dispatch(
+            EditorCommand.AddOverlay(
+                target = EditorCommand.AddOverlay.Target.Page(page3.id),
+                element = rectangleShape(bounds)
+            )
+        )
+        composeTestRule.waitForIdle()
+
+        panToTop(viewportRect)
+        val rootYAfterPan = contentAnchorRootY()
+        assertWithMessage(
+            "전제 — pan 뒤 offsetY=0(뷰포트 top)이어야 한다(실측=$rootYAfterPan, 기대=${viewportRect.top})"
+        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val bandBottomPx = pageTop + bottomPx.toFloat()
+        val pR = 0.04f * viewportRect.height
+        val expectedOffsetY = bandBottomPx - viewportRect.height + pR
+        assertWithMessage(
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(1f)
+        val expectedRootY = viewportRect.top - expectedOffsetY
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "G1 AC2/AC4 — overlay entry undo 뒤 되돌림 밴드(page3 shape bounds)로 뷰포트가 이동해야 " +
+                "한다(기대 rootY=$expectedRootY, 실측=$actualRootY)"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+    }
+
+    // ============================================================
+    // G2 — AC2 텍스트 축, 판별력 없음(회귀 방지용, pre-fix 에도 GREEN)
+    // ============================================================
+
+    @Test
+    fun `G2 AC2 텍스트 축 회귀방지용 판별력없음`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page3Paragraph = (document.pages[2] as PermanentPage).flow.paragraphs.first()
+        val endCursor = Cursor(paragraphId = page3Paragraph.id, charOffset = page3Paragraph.textLength())
+        editorViewModel.setDocument(document, endCursor, Selection.collapsed(endCursor))
+        composeTestRule.waitForIdle()
+
+        editorViewModel.dispatch(EditorCommand.InsertText(text = "X"))
+        composeTestRule.waitForIdle()
+
+        panToTop(viewportRect)
+
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val layoutEngine = scopedLayoutEngine()
+        val restoredDocument = editorViewModel.document.value
+        val restoredCursor = editorViewModel.cursor.value
+        val caret = layoutEngine.resolveCaretPosition(
+            restoredDocument, restoredCursor.paragraphId, restoredCursor.charOffset, restoredCursor.affinity
+        ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
+        assertWithMessage("전제 — caret 이 page3 첫(유일) 줄이어야 한다(top==0)").that(caret.rect.top).isEqualTo(0L)
+
+        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val pR = 0.04f * viewportRect.height
+        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        val expectedRootY = viewportRect.top - expectedOffsetY
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "G2 AC2 텍스트 축(판별력 없음 — 일반 추종이 우연히 같은 자리로 옮긴다, 회귀 방지용) — " +
+                "기대 rootY=$expectedRootY, 실측=$actualRootY"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+    }
+
+    // ============================================================
+    // G3 — C-2(N14), 도형 도구 무장 중에도 undo 가 화면을 움직인다 (pre-fix RED)
+    // ============================================================
+
+    @Test
+    fun `G3 C2 도형도구 무장중에도 undo 가 화면을 움직인다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page3Paragraph = (document.pages[2] as PermanentPage).flow.paragraphs.first()
+        val endCursor = Cursor(paragraphId = page3Paragraph.id, charOffset = page3Paragraph.textLength())
+        editorViewModel.setDocument(document, endCursor, Selection.collapsed(endCursor))
+        composeTestRule.waitForIdle()
+
+        editorViewModel.dispatch(EditorCommand.InsertText(text = "X"))
+        composeTestRule.waitForIdle()
+
+        panToTop(viewportRect)
+
+        // InputMode.ShapeDrawing 무장 — INSERT 탭 → 사각형 도구(기존 semantics, 라벨은 locator 다
+        // — 오라클이 아니다. G3 의 모드 진입은 프로덕션 변경 0 으로 성립한다).
+        composeTestRule.onNodeWithContentDescription("삽입").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription("사각형").performClick()
+        composeTestRule.waitForIdle()
+
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val layoutEngine = scopedLayoutEngine()
+        val restoredDocument = editorViewModel.document.value
+        val restoredCursor = editorViewModel.cursor.value
+        val caret = layoutEngine.resolveCaretPosition(
+            restoredDocument, restoredCursor.paragraphId, restoredCursor.charOffset, restoredCursor.affinity
+        ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
+
+        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val pR = 0.04f * viewportRect.height
+        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        assertWithMessage(
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(1f)
+        val expectedRootY = viewportRect.top - expectedOffsetY
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "G3 C-2 — ShapeDrawing 무장 중에도 Undo 되돌림 밴드로 이동해야 한다(방침 P5, InputMode " +
+                "게이트 없음) — 기대 rootY=$expectedRootY, 실측=$actualRootY"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+    }
+
+    // ============================================================
+    // G5 — AC3·AC5, 여백 밴드 안 대상은 이동 0 + 강조 노드 존재 (pre-fix RED — 노드 부재)
+    // ============================================================
+
+    @Test
+    fun `G5 AC3-AC5 여백밴드 안 대상은 이동 0, 강조 노드는 존재`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page1 = document.pages[0]
+        val leftPx = 100L
+        val topPx = 400L
+        val rightPx = 250L
+        val bottomPx = 550L
+        val bounds = RectEMU(
+            left = leftPx * PageNavigationGuardHarness.EMU_PER_PX,
+            top = topPx * PageNavigationGuardHarness.EMU_PER_PX,
+            right = rightPx * PageNavigationGuardHarness.EMU_PER_PX,
+            bottom = bottomPx * PageNavigationGuardHarness.EMU_PER_PX
+        )
+        val pR = 0.04f * viewportRect.height
+        val insetBottom = viewportRect.height - pR
+        assertWithMessage(
+            "전제 — band(top=$topPx, bottom=$bottomPx) 가 여백 밴드 안(insetTop=$pR..insetBottom=" +
+                "$insetBottom)이어야 AC5 no-op 을 판별한다"
+        ).that(topPx.toFloat() >= pR && bottomPx.toFloat() <= insetBottom).isTrue()
+
+        val rootYBefore = contentAnchorRootY()
+
+        editorViewModel.dispatch(
+            EditorCommand.AddOverlay(
+                target = EditorCommand.AddOverlay.Target.Page(page1.id),
+                element = rectangleShape(bounds)
+            )
+        )
+        composeTestRule.waitForIdle()
+
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val rootYAfter = contentAnchorRootY()
+        assertWithMessage(
+            "G5 AC5 — 여백 밴드 안 대상은 이동 0 이어야 한다(기대=$rootYBefore, 실측=$rootYAfter)"
+        ).that(rootYAfter.toDouble()).isWithin(1.0).of(rootYBefore.toDouble())
+
+        composeTestRule.onNodeWithTag(RevealHighlightLayerTestTags.REVEAL_CANVAS).assertExists()
+    }
+
+    // ============================================================
+    // G-R9 — 규칙 ⑨(D6=A), 2 leg. 단독 판별 불가(R11)라 leg①(착지=되돌림 밴드) + leg②
+    //   (추종 채록 0건)로 나눈다.
+    // ============================================================
+
+    private data class MultiParagraphFixture(val document: Document, val paragraphs: List<Paragraph>)
+
+    /**
+     * page1(900px, filler 1 문단) + page2(2000px — 뷰포트보다 큰 페이지, 5 문단 "AAAAA".."EEEEE")
+     * 문서. [PageNavigationGuardHarness.assertFitScaleIsOne] 의 기본 전제(첫 페이지 900px)를
+     * 그대로 성립시키기 위해 짧은 페이지를 **첫 페이지**로 둔다(스펙의 예시 순서(2000,900)와
+     * 반대 — scale=1 퇴화식 전제를 지키기 위한 선택이며, 검증 대상(규칙 ⑨)과는 무관하다).
+     */
+    private fun buildMultiParagraphFixture(): MultiParagraphFixture {
+        val fillerSettings = PageSettings(
+            pageSize = PageSize(
+                widthEmu = PageNavigationGuardHarness.PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX,
+                heightEmu = PageNavigationGuardHarness.PAGE_HEIGHT_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX
+            ),
+            margins = PageMargins(left = 0L, top = 0L, right = 0L, bottom = 0L)
+        )
+        val tallSettings = fillerSettings.copy(
+            pageSize = fillerSettings.pageSize.copy(heightEmu = 2_000L * PageNavigationGuardHarness.EMU_PER_PX)
+        )
+        fun paragraph(text: String) = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
+        )
+        val fillerParagraph = paragraph("filler")
+        val fillerPage = PermanentPage(
+            id = PageId.generate(), pageSettings = fillerSettings, overlays = emptyList(),
+            flow = TextFlow(listOf(fillerParagraph)), ephemeralPageIds = emptyList()
+        )
+        val fiveParagraphs = listOf("AAAAA", "BBBBB", "CCCCC", "DDDDD", "EEEEE").map { paragraph(it) }
+        val tallPage = PermanentPage(
+            id = PageId.generate(), pageSettings = tallSettings, overlays = emptyList(),
+            flow = TextFlow(fiveParagraphs), ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(fillerPage, tallPage), metadata = null)
+        return MultiParagraphFixture(document, fiveParagraphs)
+    }
+
+    /**
+     * G-R9 두 leg 이 공유하는 셋업 — p1..p3(문서 순서 2~4번째 문단) selection 삭제 → 문서 바닥으로
+     * pan(복원 범위가 뷰포트 밖 위로 이탈) → 반환은 (editorViewModel, viewportRect, restored 전
+     * paragraphs) 이며 호출자가 undo() 를 호출한다(leg② 가 그 직전 [ShadowLog.clear] 를 끼워야
+     * 하므로 undo 자체는 셋업에 포함하지 않는다).
+     */
+    private fun setUpGR9Scenario(): Triple<EditorViewModel, Rect, MultiParagraphFixture> {
+        val fixture = buildMultiParagraphFixture()
+        val document = fixture.document
+        val paragraphs = fixture.paragraphs
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val p1 = paragraphs[1]
+        val p3 = paragraphs[3]
+        val anchorCursor = Cursor(paragraphId = p1.id, charOffset = 0)
+        val focusCursor = Cursor(paragraphId = p3.id, charOffset = p3.textLength())
+        editorViewModel.setDocument(document, focusCursor, Selection(anchor = anchorCursor, focus = focusCursor))
+        composeTestRule.waitForIdle()
+
+        editorViewModel.dispatch(EditorCommand.DeleteSelection)
+        composeTestRule.waitForIdle()
+
+        panToBottom(viewportRect, 900f + 2_000f)
+
+        return Triple(editorViewModel, viewportRect, fixture)
+    }
+
+    @Test
+    fun `G-R9 leg1 규칙9 착지는 되돌림 밴드`() {
+        val (editorViewModel, viewportRect, fixture) = setUpGR9Scenario()
+        val p1 = fixture.paragraphs[1]
+        val p3 = fixture.paragraphs[3]
+
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val layoutEngine = scopedLayoutEngine()
+        val restoredDocument = editorViewModel.document.value
+        val fragments = layoutEngine.resolveSelectionBounds(restoredDocument, p1.id, 0, p3.id, p3.textLength())
+        assertWithMessage("전제 — p1..p3 selection 이 1 fragment(같은 PermanentPage) 여야 한다")
+            .that(fragments).hasSize(1)
+        val bandRect = fragments[0].rects.reduce { acc, r -> acc.union(r) }
+
+        val pageTop = PageNavigationGuardHarness.PAGE_HEIGHT_PX // tallPage 는 2번째 page(index1)
+        val pR = 0.04f * viewportRect.height
+        val maxOffsetY = (900f + 2_000f - viewportRect.height).coerceAtLeast(0f)
+        val expectedOffsetYBand = (pageTop + px(bandRect.top) - pR).coerceIn(0f, maxOffsetY)
+        val expectedRootYBand = viewportRect.top - expectedOffsetYBand
+
+        // 판별력 — caret(p3, 복원 selection 의 focus)기준 착지와 달라야 leg① 이 "배치 권위 =
+        //   되돌림 밴드" 를 실제로 갈라 보인다(R11).
+        val restoredCursor = editorViewModel.cursor.value
+        val caret = layoutEngine.resolveCaretPosition(
+            restoredDocument, restoredCursor.paragraphId, restoredCursor.charOffset, restoredCursor.affinity
+        ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
+        val expectedOffsetYCaret = (pageTop + px(caret.rect.top) - pR).coerceIn(0f, maxOffsetY)
+        val expectedRootYCaret = viewportRect.top - expectedOffsetYCaret
+        assertWithMessage(
+            "전제(판별력, R11) — band 기대 rootY($expectedRootYBand) 와 caret 기대 rootY(" +
+                "$expectedRootYCaret) 가 달라야 한다"
+        ).that(kotlin.math.abs(expectedRootYBand - expectedRootYCaret)).isGreaterThan(1f)
+
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "G-R9 leg① — Undo 프레임의 배치 권위는 되돌림 밴드다(기대(밴드)=$expectedRootYBand, " +
+                "실측=$actualRootY, caret 기대=$expectedRootYCaret)"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootYBand.toDouble())
+    }
+
+    @Test
+    fun `G-R9 leg2 규칙9 는 추종 채록을 억제한다`() {
+        val (editorViewModel, _, _) = setUpGR9Scenario()
+
+        // 되돌림 프레임 하나만 관측 — 셋업 중 발생했을 수 있는 이전 "follow offsetY " 로그를
+        //   지운다(leg② 는 이 프레임의 채록 유무만 본다).
+        ShadowLog.clear()
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val followLogs = ShadowLog.getLogsForTag("EditorCanvas")
+            .count { it.msg.startsWith("follow offsetY ") }
+        assertWithMessage(
+            "G-R9 leg② — 되돌림 프레임에 추종(\"follow offsetY \") 채록이 없어야 한다(규칙 ⑨, " +
+                "실측 로그 수=$followLogs)"
+        ).that(followLogs).isEqualTo(0)
+    }
+}
