@@ -421,6 +421,27 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     @Test
+    fun `findHandleAt — CROPPING 겹침은 최근접 판정(D2 = A) — 24 dp 반경 주입 시 첫 매치가 아닌 최근접 반환`() = runTest {
+        // croppedScaledImage: crop window(bounds)=(0,0)-(200000,200000), bounds 중심 pivot·scale2 역변환.
+        // 화면점 (300000,300000) → local (200000,200000) = crop 코너(BOTTOM_RIGHT local) 정합.
+        // radius=137,160(24dp @ dpi 160, D1=A 예정값)로 확대하면 반경 내 후보가 3개로 늘어난다:
+        //   CROP_BOTTOM_RIGHT 거리 0 / CROP_MIDDLE_RIGHT 거리 100,000 / CROP_BOTTOM_CENTER 거리 100,000
+        //   (그 밖 TOP_RIGHT·BOTTOM_LEFT 200,000, TOP_CENTER·MIDDLE_LEFT 223,607, TOP_LEFT 282,843 는 밖).
+        // 순회 순서(TOP_LEFT..MIDDLE_RIGHT..BOTTOM_RIGHT)상 첫 매치는 5번째인 CROP_MIDDLE_RIGHT 이지만,
+        // 최근접은 거리 0 인 CROP_BOTTOM_RIGHT 다 — 겹침 최근접(D2 = A) 판정의 영구 오라클.
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+
+        assertEquals(
+            HandlePosition.CROP_BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(300_000L, 300_000L), radius = 137_160)
+        )
+    }
+
+    @Test
     fun `findHandleAt — SELECTED resize 핸들 hit 은 committed bounds 중심 pivot 으로 판정 (uniform)`() = runTest {
         // 동일 fixture(cropped+scale2), SELECTED(CROPPING 아님) → resize 핸들 + committed 본체 렌더와
         // 동일한 bounds 중심(가시 crop-window 중심) pivot(uniform). committed 렌더가 bounds 중심 pivot 을

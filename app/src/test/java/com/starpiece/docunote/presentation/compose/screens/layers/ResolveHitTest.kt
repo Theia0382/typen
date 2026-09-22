@@ -846,6 +846,28 @@ class ResolveHitTest : BaseTest() {
     }
 
     @Test
+    fun `resolveHit — 저배율(scale 0_4) 회전 중심 tap 은 겹침 최근접 판정으로 ROTATION (D2 = A, 258 K 재현)`() = runTest {
+        // ROTATION handle = (500000, 0-180000) = (500000, -180000). scale 0.4 의 zoom 보정 반경
+        //   = (91440/0.4)=228600 → TOP_CENTER(500000,0) 와의 거리 180,000 도 반경 안에 든다.
+        //   구현 전(첫 매치): TOP_CENTER 가 순회 순서상 ROTATION 보다 먼저라 TOP_CENTER 를 오판(258 K).
+        //   최근접 판정: 회전 중심 tap 은 거리 0 인 ROTATION 을 반환한다.
+        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        stubOwnerLocal(PointEMU(500_000, -180_000))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        ic.select(image.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        val result = resolve(set, scale = 0.4f)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(image.id, element.elementId)
+        assertEquals(HandlePosition.ROTATION, element.grabbedHandle)
+    }
+
+    @Test
     fun `resolveHit — page-out crop 핸들 grab (CROPPING mode) → Element (TC-PageOut-Crop)`() = runTest {
         // CROPPING mode → findHandleAt 이 cropHandlePositions 를 택일. crop=null 이라 cropRect=bounds
         //   → CROP_BOTTOM_RIGHT=(1000000,1000000). page-out(page-local null) 에서도 owner-local 로 포착.
