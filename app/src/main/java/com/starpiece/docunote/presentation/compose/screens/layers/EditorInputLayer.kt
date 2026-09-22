@@ -857,6 +857,10 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  *
  * `internal` 가시성 — Compose scope 비의존 순수 변환이라 모듈 내 단위 테스트로 select 부작용 0 을 검증한다.
  *
+ * @param elementHandleHitRadiusPx element(도형·이미지) 선택 핸들 hit 판정 반경의 화면 px 입력(어댑터가
+ *   dp→px 로 1회 환산). 24 dp 상당.
+ * @param elementRotationHandleOffsetPx element 회전 핸들이 bounds 상단에서 떨어지는 화면 px 입력(어댑터가
+ *   dp→px 로 1회 환산). 40 dp 상당.
  * @param anchorsProvider 현재 텍스트 선택 핸들의 시각 anchor·grab 오프셋 기준점 provider(fresh-read).
  *   `null` 이면(TextInput 이 아니거나 선택이 collapsed) 핸들 판정을 건너뛴다. default `{ null }`.
  * @param selectionHandleSizePx 핸들 원의 시각 지름(화면 px, 어댑터가 dp→px 로 1회 환산). default `0f`.
@@ -872,6 +876,8 @@ internal fun resolveHit(
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
     dpi: Float,
+    elementHandleHitRadiusPx: Float = 24f,
+    elementRotationHandleOffsetPx: Float = 40f,
     anchorsProvider: () -> SelectionHandleAnchors? = { null },
     selectionHandleSizePx: Float = 0f,
     selectionHandleHitRadiusPx: Float = 0f
@@ -889,12 +895,14 @@ internal fun resolveHit(
         val scale = transformStateProvider().scale
         val handleRadius = (HandlePosition.DEFAULT_HANDLE_RADIUS / scale).toInt()
             .coerceAtLeast(HandlePosition.DEFAULT_HANDLE_RADIUS)
+        val rotationHandleOffsetEmu = HandlePosition.ROTATION_HANDLE_OFFSET.toLong()
         resolveSelfHandle(
             controller = elementControllers.shapeController,
             documentProvider = documentProvider,
             downPosition = downPosition,
             inputCoordinateResolver = inputCoordinateResolver,
             handleRadius = handleRadius,
+            rotationHandleOffsetEmu = rotationHandleOffsetEmu,
             transformStateProvider = transformStateProvider,
             transformOriginScreenXProvider = transformOriginScreenXProvider,
             transformOriginScreenYProvider = transformOriginScreenYProvider,
@@ -906,6 +914,7 @@ internal fun resolveHit(
             downPosition = downPosition,
             inputCoordinateResolver = inputCoordinateResolver,
             handleRadius = handleRadius,
+            rotationHandleOffsetEmu = rotationHandleOffsetEmu,
             transformStateProvider = transformStateProvider,
             transformOriginScreenXProvider = transformOriginScreenXProvider,
             transformOriginScreenYProvider = transformOriginScreenYProvider,
@@ -1133,6 +1142,8 @@ private fun resolveSelfOwnerLocal(
  * @param downPosition down content-pixel 좌표.
  * @param inputCoordinateResolver owner-page-local unclamped 좌표 사상.
  * @param handleRadius zoom 보정된 핸들 판정 반경(EMU).
+ * @param rotationHandleOffsetEmu 회전 핸들이 bounds 상단에서 떨어지는 오프셋(EMU) —
+ *   [ElementTransformController.findHandleAt] 로 그대로 전달한다.
  * @return 핸들 grab [HitTarget.Element] (grabbedHandle non-null), 미발화 시 null.
  */
 private fun resolveSelfHandle(
@@ -1141,6 +1152,7 @@ private fun resolveSelfHandle(
     downPosition: PointPx,
     inputCoordinateResolver: InputCoordinateResolver,
     handleRadius: Int,
+    rotationHandleOffsetEmu: Long,
     transformStateProvider: () -> TransformState,
     transformOriginScreenXProvider: () -> Float,
     transformOriginScreenYProvider: () -> Float,
@@ -1157,7 +1169,7 @@ private fun resolveSelfHandle(
         transformOriginScreenYProvider = transformOriginScreenYProvider,
         dpi = dpi
     ) ?: return null
-    val handle = controller.findHandleAt(base.point, handleRadius) ?: return null
+    val handle = controller.findHandleAt(base.point, handleRadius, rotationHandleOffsetEmu) ?: return null
     return HitTarget.Element(selectedId, handle, base)
 }
 

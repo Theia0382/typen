@@ -217,11 +217,15 @@ class ElementTransformController<E : PageElement>(
      *
      * @param point grab 판정 좌표 (Page-local EMU, 화면 공간).
      * @param radius 핸들 판정 반경 (EMU). 기본값 [HandlePosition.DEFAULT_HANDLE_RADIUS].
+     * @param rotationHandleOffsetEmu 회전 핸들이 bounds 상단에서 떨어지는 오프셋(EMU). 기본값
+     *   [HandlePosition.ROTATION_HANDLE_OFFSET]. crop mode 에선 무시됩니다(crop 핸들 집합에
+     *   회전 핸들이 없음).
      * @return grab 된 [HandlePosition], 없으면 null.
      */
     fun findHandleAt(
         point: PointEMU,
-        radius: Int = HandlePosition.DEFAULT_HANDLE_RADIUS
+        radius: Int = HandlePosition.DEFAULT_HANDLE_RADIUS,
+        rotationHandleOffsetEmu: Long = HandlePosition.ROTATION_HANDLE_OFFSET.toLong()
     ): HandlePosition? {
         val element = _selectedElement.value ?: return null
         val cropping = _mode.value == ElementTransformMode.CROPPING
@@ -233,7 +237,7 @@ class ElementTransformController<E : PageElement>(
         val handles = if (cropping) {
             HandlePosition.cropHandlePositions(element.bounds)
         } else {
-            HandlePosition.boundsHandlePositions(element.bounds, HandlePosition.ROTATION_HANDLE_OFFSET.toLong())
+            HandlePosition.boundsHandlePositions(element.bounds, rotationHandleOffsetEmu)
         }
         return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, radius)
     }
