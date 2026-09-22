@@ -374,7 +374,7 @@ interface ImageByteSink {
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
 | `CoordinateSystem.pixelToEMU` / `.emuToPixel` / `.pointToPixel` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
-| `RectEMU` / `ElementTransform` / `HandlePosition` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` |
+| `RectEMU` / `ElementTransform` / `HandlePosition` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) · 핸들 hit 반경 · 회전 오프셋 · 겹침 판정 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/HandlePosition.kt:HandlePosition` |
 | `PageElement` / `ImageElement` / `ElementId` / `DomainInvariantViolation` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
 | `LineStyle` / `LineDash` (`ImageStyle.border` 재사용) | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:LineStyle` |
 | `EditorCommand.AddOverlay` / `.RemoveOverlay` / `.ReplaceOverlay`, dispatch 계약 | [Overview](/Docs/Overview) §5.4 · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |

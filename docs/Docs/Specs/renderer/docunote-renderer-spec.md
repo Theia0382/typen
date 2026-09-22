@@ -546,7 +546,7 @@ fun renderShapeElement(canvas: Canvas, element: ShapeElement)
 
 도형 종류 6종 (`ShapeType.LINE` / `RECTANGLE` / `ELLIPSE` / `ARROW` / `POLYGON` / `TEXT_BOX`) 의 정의는 [shape Spec](/Docs/Specs/shape/docunote-shape-spec) 영역. 실시간 프리뷰(드로잉 중 임시 도형)는 `renderLiveShape` 가 별도 담당 — 캐시를 쓰지 않고 채우기 alpha 를 50% 감소해 그립니다.
 
-선택 편집 chrome (핸들 · 선택 테두리) 을 그리는 `renderHandles` 는 크기 규격을 상수로 갖지 않고 **호출자가 배율 역보정해 넘긴 chrome 인자**로 받습니다 — 화면 축 길이이므로 §8.4 스칼라 변환이 아니라 §8.6 배율을 나눈 값이 들어오며, 편집 화면 레이어만 이 메서드를 호출합니다 (PDF · 썸네일 경로는 호출하지 않아 chrome 이 매체 출력물에 나타나지 않습니다). 규격 정본은 [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 입니다.
+선택 편집 chrome (핸들 · 선택 테두리) 을 그리는 `renderHandles` 는 크기 규격을 상수로 갖지 않고 **호출자가 배율 역보정해 넘긴 chrome 인자**로 받습니다 — 화면 축 길이라 §8.6 의 표시 배율을 나눈 뒤 넘어오며, 그 결과 단위는 두 갈래입니다: 그려지는 길이 3 종 (핸들 반지름 · 핸들 테두리 두께 · 선택 테두리 두께) 은 content px 이고, 회전 핸들 오프셋은 그 content px 에 §8.4 스칼라 변환을 적용한 page-local EMU 입니다 (§8.4 말미의 화면 축 길이 환산 문단과 같은 경로). 편집 화면 레이어만 이 메서드를 호출합니다 (PDF · 썸네일 경로는 호출하지 않아 chrome 이 매체 출력물에 나타나지 않습니다). 규격 정본은 [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 입니다.
 
 ### 5.4 ImageRenderer [목표 설계]
 
@@ -585,7 +585,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 
 `ImageStyle.crop` 은 `src` Rect 부분영역 클립으로 렌더에 적용됩니다 — 계약 정본은 [Image Spec](/Docs/Specs/image/docunote-image-spec) §2.4·§5.1.
 
-선택 편집 chrome 을 그리는 `renderHandles` 와 crop 편집 프리뷰를 그리는 `renderCropPreview` 는 크기 규격을 상수로 갖지 않고 **호출자가 배율 역보정해 넘긴 chrome 인자**로 받습니다 (ShapeRenderer §5.3 과 동형) — 화면 축 길이이므로 §8.6 배율을 나눈 값이 들어오며, 편집 화면 레이어만 두 메서드를 호출합니다. 규격 정본은 [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 입니다.
+선택 편집 chrome 을 그리는 `renderHandles` 와 crop 편집 프리뷰를 그리는 `renderCropPreview` 는 크기 규격을 상수로 갖지 않고 **호출자가 배율 역보정해 넘긴 chrome 인자**로 받습니다 (ShapeRenderer §5.3 과 동형) — 화면 축 길이라 §8.6 의 표시 배율을 나눈 뒤 넘어오고, 그려지는 길이(핸들 반지름 · 선 두께 · crop 마커 길이·두께)는 content px, 회전 핸들 오프셋만 §8.4 스칼라 변환을 거친 page-local EMU 입니다. 편집 화면 레이어만 두 메서드를 호출합니다. 규격 정본은 [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 입니다.
 
 ### 5.5 BackgroundRenderer [목표 설계]
 
