@@ -81,10 +81,10 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
-import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuBottomClearanceEmu
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
+import com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -1649,8 +1649,8 @@ fun EditorCanvas(
             //   더한다 — 뒤집힌(flip) 배치의 Popup 상단이 핸들 시각 하단 아래에 놓인다. Caret 갈래는
             //   핸들이 없어 0. 상단 anchor 는 이 값과 무관하다(위쪽 배치 불변).
             val textMenuBottomClearanceEmu = when (textMenuRequest) {
-                TextContextMenuRequest.Selection -> textContextMenuBottomClearanceEmu(
-                    clearanceScreenPx = with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() },
+                TextContextMenuRequest.Selection -> screenLengthToPageLocalEmu(
+                    screenPx = with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() },
                     scale = transformState.scale,
                     dpi = dpi
                 )

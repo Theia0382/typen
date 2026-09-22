@@ -98,7 +98,7 @@ import org.robolectric.shadows.ShadowWindowManagerImpl
  * `setContent` 안에서 전환한다(테스트당 `setContent` 1 회 제약).
  *
  * @see com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
- * @see com.starpiece.docunote.presentation.compose.screens.model.textContextMenuBottomClearanceEmu
+ * @see com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
