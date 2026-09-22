@@ -1901,6 +1901,22 @@ fun applyRedo(currentDocument, currentCursor, currentSelection): EditorResult
 
 snapshot 의 selection 은 복원하지 않습니다 — Undo / Redo 의 결과 selection 은 언제나 `snapshot.cursor` 에서 collapsed 입니다 (`Document` 안 ParagraphId 가 보존되므로 그 cursor 는 유효). 범위 선택 위에 서식을 적용한 뒤 되돌려도 선택은 되살아나지 않습니다. `RollbackToSnapshot` 은 snapshot 전량을 복원합니다.
 
+### 10.4 복원 뒤 되돌림 지점 노출 [계약]
+
+Undo / Redo 의 복원 결과는 **무엇이 바뀌었는가** 를 함께 운반합니다 — `EditorResult` 의 기본값 있는 선택 필드(`revealTarget`, §13.1)이며, 화면은 이 값으로 되돌림 지점을 뷰포트 안에 들여오고 그 영역을 일시 강조합니다. 커서를 옮기지 않는 손글씨 · 도형 · 이미지의 되돌림도 같은 필드로 대상을 얻습니다.
+
+**산출 자리와 인자**: 대상은 `undo` / `redo` 본문에서 산출합니다. 복원 직전의 현재 문서와 복원 대상 snapshot 의 문서를 대조하는 identity diff 이며, 대조의 `after` 인자는 **재계산 전 문서**(snapshot 의 문서)입니다 — §10.3 의 전체 재계산 산출을 넣지 않습니다. 재계산 산출을 넣으면 전체 재계산이 자식 chain 보유 PermanentPage 를 전량 새 인스턴스로 만들어, 실제로는 바뀌지 않은 page 까지 재계산 세대 흡수 규칙에만 의존하게 됩니다. 대조 알고리즘과 좁히기 우선순위의 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 입니다.
+
+**정의역 한정**: `RollbackToSnapshot`(§11.1)은 같은 복원 형태(snapshot 복원 + §10.3 전체 재계산 + `ExecutionOutcome.Success`)를 쓰지만 이 신호를 **싣지 않습니다**. 그 명령은 IME 조합 취소가 보존 snapshot(§10.1 `cancelGroup` 의 반환값)으로 되돌리는 단일 진입점이라 한글 조합이 취소될 때마다 dispatch 되며, 여기서 노출이 발화하면 조합 중 화면이 튀어 입력 자체가 망가집니다. 사용자 되돌림과 조합 취소는 같은 복원 형태를 쓰는 **다른 사건**이고, 이 구별은 코드 형태가 아니라 본 계약이 지킵니다.
+
+**빈 stack**: `undoStack.undo` / `redo` 가 null 을 돌려주어 `NoOp` 으로 반환하는 갈래도 이 신호를 싣지 않습니다.
+
+**대상 축**: 실리는 page 식별자는 언제나 PermanentPage 의 것입니다 — 오버플로 자식 EphemeralPage 의 식별자는 전체 재계산에서 재발급될 수 있어 복원 후 문서에서 해상되지 않을 수 있습니다.
+
+**표시 책임의 위임**: 뷰포트 배치와 강조 렌더는 본 문서의 영역이 아닙니다 — 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23 이 소유합니다. `UndoStack` 의 push 정책 · 흡수 규칙 · 복원 순서(§10.1 · §10.2)와 §10.3 의 재계산 협력은 이 신호의 영향을 받지 않습니다 — 되돌림 대상은 복원 결과에서 파생될 뿐 이력의 자료형을 바꾸지 않습니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:undo` · `:redo` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt:computeRevealTarget` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget`
+
 ---
 
 ## 11. ViewModel 통합 [목표 설계]
@@ -2539,10 +2555,10 @@ interface EditorEngine {
         command:   EditorCommand
     ): EditorResult
 
-    /** Undo 적용. */
+    /** Undo 적용. 복원 결과에 되돌림 대상(§10.4)을 동반한다. */
     fun undo(currentDocument: Document, currentCursor: Cursor, currentSelection: Selection): EditorResult
 
-    /** Redo 적용. */
+    /** Redo 적용. 복원 결과에 되돌림 대상(§10.4)을 동반한다. */
     fun redo(currentDocument: Document, currentCursor: Cursor, currentSelection: Selection): EditorResult
 
     /**
@@ -2626,8 +2642,11 @@ data class EditorResult(
     val cursor:    Cursor,
     val selection: Selection,
     val outcome:   ExecutionOutcome,
-    val goalXInContent: Long? = null   // 수직 이동(Up/Down) 결과의 실효 목표 X (캡처 또는 clamp 보존값).
+    val goalXInContent: Long? = null,  // 수직 이동(Up/Down) 결과의 실효 목표 X (캡처 또는 clamp 보존값).
                                         //   그 외 명령·NoOp 은 null (§23.2) — 목표 설계, 아래 참조
+    val revealTarget: RevealTarget? = null
+                                        // Undo / Redo 가 복원한 변경 지점 — 화면 노출 신호 (§10.4).
+                                        //   그 외 명령·NoOp·RollbackToSnapshot 은 null
 )
 
 /**
@@ -2801,6 +2820,8 @@ data class CursorPolicy(
 | Cursor 모델 | `app/src/main/java/com/starpiece/docunote/domain/editor/Cursor.kt` |
 | Selection 모델 | `app/src/main/java/com/starpiece/docunote/domain/editor/Selection.kt` |
 | EditorResult / ExecutionOutcome | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt` |
+| RevealTarget / RevealArea (되돌림 대상 모델 — §10.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt` |
+| RevealTargetScanner (복원 전후 identity diff — 되돌림 대상 산출) | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt` |
 | TextFormatPatch | `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatPatch.kt` |
 | DocumentLookups (top-level extension SSoT) | `app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt` |
 | ImeTextDiff helper (suffix-stripping diff) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeTextDiff.kt` |
@@ -2930,6 +2951,7 @@ data class CursorPolicy(
 | [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | §2.2 가 위임하는 `layoutDocument` 산출과 §11.2 `adoptRelayout` 이 채택하는 재-layout 산출이 기기 density · 매체와 무관하게 같은 line 격자(줄바꿈 · 쪽수)에 놓이는 근거 — 텍스트 측정 격자를 매체 무관 정준 DPI(72f)에 고정하고 Paint 풀을 측정 / 래스터 두 인스턴스로 나눈 결정이다. 그 직접 귀결로 재생성 뒤의 재-layout 은 세대 통일([ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩))만 남기고 격자 발산은 만들지 않으며, §24.3 · §24.4 의 동일 화면 엔진 인스턴스 불변식([ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속))은 격자가 아니라 인스턴스 정체를 재는 규약이라 그대로다. 본 명세의 명령 dispatch(§1.3 · §4) · 커서 · 선택 계약과 `EditorCommand` 표면은 이 결정의 영향을 받지 않는다(도메인 시그니처 무변경). 정준값의 SSoT 는 [Overview](/Docs/Overview) §5.2, 격자 정준성 규칙은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2 가 소유한다. [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) 를 대체한다 |
 | [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 — 릴리스 노트 고지, 자동 재저장 없음 | §11.2 의 `installDocument` 가 성공 시 `markInstalled` 로 dirty 를 초기화하는 규율(§12.1)과 §21 의 "편집분만 격리 보존" 전제가 "자동 재저장 없음" 의 근거다 — 구 앱이 저장한 문서는 [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) 규정 1 의 진입점 재-layout 이 열 때 자동 흡수하되 그 산출은 clean 으로 설치되므로 편집 없이 닫으면 파일이 바뀌지 않고, 재-layout 된 chain 은 사용자 편집 뒤 자동 저장(§12)으로만 파일에 실린다(§11.2 의 `adoptRelayout` 이 dirty 를 유지하는 규칙도 같은 원칙이다 — 재-layout 이 정규화한 내용은 이미 dirty 인 세션의 다음 저장에 실린다). 앱 안에는 고지 · 마커 · 다이얼로그를 두지 않으므로 §8 의 사용자 UI 액션과 §21.6 의 표출 규약에 신설 항목이 없다. 복구 스냅샷 주입(§21.4, [ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론))의 clean 마킹 우회와는 별개 축이다. [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) Consequences 의 cold 엔진 fit 어긋남 서술을 "구 앱 산출 문서의 저장값 한정" 으로 좁히는 정정도 이 결정이 소유한다 |
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 — hit 24 dp · 회전 오프셋 40 dp · 메뉴 gap 비대칭 (52/12 dp) · 고배율 hit 하한 폐기 | §27 전체(dp 규격 · 세 소비자 단일 원천 · 환산 두 갈래 · 오프셋 불변식 · 겹침 최근접 · 메뉴 gap 비대칭 · 성립 조건)와 §24.9 hit 순서 문단의 element 핸들 최근접 문면, §24.4 배치 3분할 1 단의 element gap 비대칭 문면의 결정 근거 — 보이는 크기 · 잡히는 크기 · 회전 오프셋 세 값이 서로 다른 단위와 서로 다른 배율 결합식으로 흩어져 있던 것을 한 dp 원천으로 통합하고, 반경 안 첫 매치 반환을 최근접으로 바꾼 결정이다. [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 텍스트 선택 핸들 dp 규약을 element 축으로 **부분 확장**하며 대체하지 않는다 — §24.9 의 텍스트 핸들 규격 · 동률 End tie-break 는 그대로다. [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) 의 판정 정의역(owner page 기준 unclamped self-hit · 첫 선택의 페이지 사각형 한정)도 그대로이며, 이 결정은 그 정의역 안에서 쓰이는 반경 · 오프셋의 **단위**만 바꾼다. DOCUNOTE-248 이 확정한 element 메뉴의 anchor base 점 · 배치 사다리 · Popup 골격은 바뀌지 않는다 |
+| [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) | 되돌림 지점의 산출 권위를 복원 전후 문서 identity diff 로 | §10.4 전항(산출 자리와 `after` 인자 제약 · `RollbackToSnapshot` 정의역 한정 · 빈 stack 갈래 · 대상 축 · 표시 위임)과 §13.1 `EditorResult` 의 선택 필드 1개 확장, §22 "되돌림 대상" 용어의 결정 근거 — 되돌림이 무엇을 바꿨는지를 이력 entry 의 종류가 아니라 복원 전후 문서 인스턴스의 대조로 산출하기로 한 결정이다. 그 직접 귀결로 §10.1 의 `DocumentSnapshot` 자료형과 `UndoStack` 의 push 정책 · 흡수 규칙 · 복원 순서가 무변경으로 남고, 확장은 `EditorResult` 의 기본값 있는 선택 필드 하나로 닫힌다(`goalXInContent` 와 같은 형태 — [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복)). 복원 뒤의 뷰포트 배치와 강조 렌더는 본 문서의 영역이 아니며 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23 이 소유한다 — 그 배치 소유의 이전은 [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전), 강조의 형상 · 시간 축은 [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) 이 규정한다 |
 
 ---
 
@@ -3429,6 +3451,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 가장자리 밴드 | 텍스트 선택 드래그 중 포인터가 뷰포트 가장자리로부터 이 폭(48 dp) 안에 들어오면 자동 스크롤이 무장하는 판정대 — 침투 깊이에 비례해 300~1,500 dp/s 로 속도가 오른다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §22) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/TextSelectionEdgeScroll.kt:TextSelectionEdgeScroll` |
 | 선택 chrome (화면 상수) | 선택된 도형·이미지 위에 그려지는 편집 표면 일체 — 8 방향 resize 핸들 · 회전 핸들 · 선택 bounding box 테두리 · crop 미리보기 외곽선과 모서리 마크. 크기가 문서 길이가 아니라 화면 dp 로 규정되어 배율(zoom)과 무관하게 화면에서 같은 크기로 보이고 같은 면적으로 잡힌다(§27). 텍스트 선택 핸들(§24.9)과 같은 규약을 쓰되 dp 상수는 서로 독립이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ElementHandleMetrics` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome` |
 | 회전 핸들 오프셋 (화면 dp) | 회전 핸들 중심이 선택 bounding box 상단 중앙에서 위로 떨어지는 거리(40 dp) — 화면 상수라 hit 반경(24 dp) · 핸들 시각 반지름(8 dp) 과의 비가 배율 무관이며, 그 덕분에 회전 핸들 중심이 어떤 배율에서도 인접 상단 중앙 핸들의 hit 원 밖에 있다(§27). 텍스트 컨텍스트 메뉴의 anchor 세로 gap 과는 무관한 별개 축이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ROTATION_HANDLE_OFFSET_DP` |
+| 되돌림 대상 (RevealTarget) | Undo / Redo 가 복원한 변경 지점을 owner PermanentPage 와 영역(요소 bounds 합집합 · 문단 범위 · 페이지 전체)으로 기술하는 값 — 복원 결과가 선택 필드로 운반하고 화면이 소비한다(§10.4). 표시(뷰포트 배치 · 강조 렌더)의 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23 이다 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 

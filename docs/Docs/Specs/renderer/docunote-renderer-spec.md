@@ -1946,6 +1946,9 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택) | 텍스트 측정·래스터 Paint 의 선형 advance 채택 — 측정 풀 LINEAR · 래스터 풀 LINEAR+SUBPIXEL · getRunAdvance | §9.1 "역할별 텍스트 플래그" 문단의 근거 — 측정 풀과 래스터 풀 모두 선형 advance 를 쓰고 서브픽셀 위치는 래스터 풀에만 켜며 `hinting` 은 기본값을 유지하기로 한 결정이다. 그 직접 귀결로 §5.1 텍스트 sub-renderer 의 세그먼트 단위 `drawText` 가 측정 EMU 와 같은 산식의 advance 위에서 유지되고, 프레임 경로의 변경은 래스터 Paint 의 플래그뿐이다. 실기기 120Hz 회귀 시 첫 처분은 래스터 풀의 서브픽셀 위치 제거이며, 그래도 회귀면 본 결정과 [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) 만 대체된다(측정 정준 DPI 자체는 유지). §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) | 측정↔래스터 드리프트의 세그먼트 drawText 유지와 상한 봉인 | §5.1 · §4.2.3 의 세그먼트 단위 `drawText` 가 측정 정준화 뒤에도 유지되는 근거이자 §8.4 래스터 축 문단이 지목하는 잔차 상한의 소유자 — 화면 매체에서 측정 Paint(정준 DPI)와 래스터 Paint(매체 DPI)의 크기가 달라 생기는 세그먼트 끝 잔차를 글리프 단위 배치나 캔버스 `scale` 로 없애지 않고, 세그먼트 단위 `drawText` 를 유지한 채 잔차 상한(단독 글리프 문단 줄당 ≤ 0.5px@280dpi · 임의 글리프 ≈ 0.03px/글리프 · PDF 는 0)을 자동 가드로 봉인한 결정이다. §1.3 "매체별 캔버스 변환 트릭 사용 안 함" 과 [ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) 옵션 C 기각 사유가 그대로 보존되며, 텍스트 sub-renderer 의 프레임 경로는 코드 무변경이다 |
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 | §5.3 · §5.4 의 chrome 인자 축, §6.1.1 sub-Box 행의 배율 역보정 문면, §8.4 화면 축 길이 환산 문단의 근거 — 선택 편집 chrome 의 크기 규격을 content px · EMU 상수에서 화면 dp 원천으로 옮기고, 그 환산을 §8.6 배율 나눗셈 + 스칼라 변환 합성으로 고정한 결정이다. 규격 정본은 [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이 소유한다. `renderPage` 진입점 · §3.3 합성 알고리즘 · §8.5 · §8.6 의 좌표 변환 계약 · 래스터 DPI 체계는 이 결정의 영향을 받지 않는다 — chrome 은 생성자가 아니라 메서드 인자로만 들어오므로 PDF · 썸네일 스택의 조립도 바뀌지 않는다 |
+| [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) | 되돌림 지점의 산출 권위를 복원 전후 문서 identity diff 로 | §23.2 대상 산출 권위 전항(재계산 전 문서 대조 · owner PermanentPage 축 · 좁히기 우선순위 · 래퍼만 다른 재계산 세대의 흡수 · 영역 미정의 시 페이지 전체 · 다중 변경의 문서 순서 첫 대상 · 공집합 no-op)의 근거 — 되돌림 이력 entry 의 종류를 읽지 않고 복원 전후 문서 인스턴스의 대조로 대상을 정한 결정이다. 그 직접 귀결로 §23.3 이 소비하는 밴드의 page 식별자가 언제나 PermanentPage 축에 놓여, 대상 page 가 복원 후 문서에서 해상되지 않아 §20.3 no-op ②(대상 `PageId` 미발견)로 조용히 흡수되는 경로가 닫힌다. 조합 취소(IME composing cancel) 복원의 제외는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.4 가 소유하며, §20.1 의 트리거 정의와 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
+| [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전) | Undo·Redo 프레임의 뷰포트 배치 소유를 커서 추종에서 되돌림 노출로 이전 | §20.1 비발화 목록의 Undo·Redo 문면 · §20.4 8 항 ⑨ · §23.1 · §23.3 · §23.6 의 근거 — 되돌림 프레임의 배치 권위를 커서 추종에서 되돌림 노출로 옮기고, 그 배치를 §20.2 술어 · §20.3 정렬 산식의 **재사용**(배율 · 가로 offset 불변의 최소 이동)으로 채운 결정이다. 그 직접 귀결로 §20.4 8 항의 무동작 규칙이 여덟에서 아홉으로 늘고 ①~⑧ 의 선후는 재배열되지 않으며, 되돌림 프레임에서는 복원된 caret 의 좌표 변화가 추종의 계기가 되지 않는다. [ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) 의 트리거 정의는 대체되지 않는다 — 추종의 정의 자체는 무변경이고 한 프레임 집합의 소유만 옮긴다. §20.3 의 정렬 산식과 §8.6 의 가역 변환 계약도 이 결정의 영향을 받지 않는다 |
+| [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) | 되돌림 강조의 채움·페이드 형상과 시간 축 Layer 소유 | §23.4 강조 렌더 전항(전용 Layer 귀속 · z 자리 · 채움 형상 · 색 역할 · hold 후 선형 페이드 · 시간 축의 Layer 소유 · 알파의 draw 람다 read · 격리 layer 미부여 · 매체 무오염 · 조정 규약)과 §23.5 「산출 결과가 base 와 동일해도 강조는 발화」의 근거 — 강조를 렌더 파이프라인이 아니라 편집 화면 합성층의 전용 Layer 에 귀속시키고, 그 Layer 가 시간 축을 소유하게 한 결정이다. 그 직접 귀결로 `renderDocument` / `renderPage` / `renderViewport` 세 진입점의 시그니처가 강조 상태를 받지 않아 PDF · 썸네일 출력에 강조가 나타나지 않는다(§12). 격리 layer 를 부여하지 않는 항은 [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) 의 처분과 같은 방향이며, 구체 수치(지속 · 피크 알파)는 이 결정이 고정하지 않고 코드 상수가 소유한다. §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 |
 
 ---
 
@@ -1994,6 +1997,9 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | 노드 extent 예산 | 콘텐츠 캔버스 노드 한 축의 px 상한(32,766) — Compose `Constraints` 의 비트 패킹 한계에서 유도한 플랫폼 상수다. 노드 치수 바인딩에만 쓰이며 좌표 공간의 extent 가 아니다 (§21 ⑧) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:MAX_NODE_EXTENT_PX` |
 | 측정 정준 DPI | 텍스트 측정 풀(§9.1)의 Paint 격자 DPI (72) — 기기 · 매체와 무관하게 고정되며 `RenderMediaContext.dpi` 와 역할이 다르다. 정의 정본은 [Overview](/Docs/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 | 래스터 DPI | `RenderMediaContext.dpi` — EMU → 매체 단위 래스터 변환의 유일한 스칼라이며 래스터 풀(§9.1)의 `textSize` 산출에 쓰인다. 매체별 값의 정의 위치는 §8.2, 정의 정본은 [Overview](/Docs/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
+| 되돌림 지점 노출 (reveal) | Undo·Redo 가 복원한 변경 지점을 뷰포트 안으로 들여오고 그 영역을 일시 강조하는 단발 동작 — 문서 모델을 변경하지 않으며 편집 명령 진입점을 경유하지 않는다 (§23) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` |
+| 되돌림 대상 | 되돌림이 문서의 어디를 바꿨는지를 owner PermanentPage 와 영역(요소 bounds 합집합 · 문단 범위 · 페이지 전체)으로 기술하는 값 — 정의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.4 이며 본 명세는 소비 계약(§23.2·§23.3)만 규정한다 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` |
+| 강조 밴드 | 되돌림 영역을 한 page 단위로 묶은 page-local EMU rect 목록 — 강조 Layer 가 §23.4 의 변환으로 화면 px 채움 rect 를 만든다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightBand` |
 
 ---
 
@@ -2026,7 +2032,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 
 **모드 한정과 비대칭**: 발화는 `InputMode.TextInput` 에 한정합니다 — caret 이 그려지지 않는 비-`InputMode.TextInput`(도형 그리기) 모드에서 뷰포트가 움직이면 사용자에게 인과가 없는 이동이며, 스타일러스·finger-as-pen 손글씨(InputMode 무관)의 진행 중 stroke 도 망칩니다. 반면 **caret 해상 자체는 모드와 무관하게 상시** 수행됩니다. 이 비대칭은 의도된 것입니다 — 해상을 모드로 가르면 키가 모드에 따라 `null` ↔ non-null 로 오가며 **모드 복귀 프레임 자체가 발화**하게 되어 "모드 전환은 발화 계기가 아니다" 가 깨집니다. 모드 한정의 대가(비-`InputMode.TextInput` 모드에서 커서가 화면 밖에 남는 것)는 복귀 후 첫 타건이 정정합니다.
 
-**비발화 목록** (키가 변하지 않아 평가 자체가 없음): pan / zoom, 사이드바 페이지 점프, 커서를 옮기지 않는 페이지 네비게이션, 손글씨·도형·이미지 편집. IME 세션 **전이**([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8)는 caret rect 를 바꾸지 않으므로 키가 변하지 않아 비발화입니다. 세션 **비활성 중** caret 이동(Undo·Redo)은 발화합니다 — 세션은 추종 억제 조건이 아닙니다(caret 이 그려지지 않는 것은 렌더 게이트일 뿐, 추종 평가와는 별개입니다).
+**비발화 목록** (키가 변하지 않아 평가 자체가 없음): pan / zoom, 사이드바 페이지 점프, 커서를 옮기지 않는 페이지 네비게이션, 손글씨·도형·이미지 편집 — 이들의 **되돌림·다시 실행** 프레임에서는 §23 이 뷰포트를 배치합니다. IME 세션 **전이**([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8)는 caret rect 를 바꾸지 않으므로 키가 변하지 않아 비발화입니다. **Undo·Redo 프레임은 본 절의 대상이 아닙니다** — 그 프레임의 뷰포트 배치는 §23 의 되돌림 지점 노출이 전담하며, 복원된 caret 의 이동은 추종의 계기가 되지 않습니다(§20.4 8 항 ⑨). 세션 활성 여부는 여전히 추종의 억제 조건이 아닙니다 — caret 이 그려지지 않는 것은 렌더 게이트일 뿐이며, 세션 비활성 중의 다른 caret 이동 경로는 그대로 발화합니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
@@ -2097,7 +2103,7 @@ insetBottom   = visibleTop + visibleH - p
 5. **동일값 무write·무래치** — 산출 결과가 base 와 같으면 (여백 밴드 안 · 퇴화 구간 상수 흡수 · 문서 경계 여백 흡수) write 도 래치도 하지 않습니다. 무동작 프레임에 사용자 변형 의미를 부여하면 이후 재측정 (분할 화면 진입 등) 의 초기 배치가 영구 소진됩니다.
 6. **래치** — write 가 실제로 일어난 프레임에서만 초기 배치 재적용 가드를 사용자 변형과 동급으로 set 합니다 (§16.3 5항과 동형). 사용자가 뷰포트를 옮긴 뒤에도 **첫 입력이 즉시 추종**하며, 억제 상태나 억제 창을 두지 않습니다 ([ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외)).
 7. **dispatch 비관여** — 추종은 `EditorCommand` 를 신설하지 않고 편집 명령 진입점을 경유하지 않습니다. 문서 모델·Undo 이력·문서 버전·자동 저장 dirty 어디에도 영향이 없습니다.
-8. **무동작 규칙의 순서** — 평가 본문은 다음 8 규칙을 이 순서로 통과할 때만 write 에 도달합니다. ① 키 미해상(caret 미해상 — §20.1) ② 문서당 첫 non-null 키 관측(arming — 그 프레임의 배치 권위는 초기 배치, §20.1) ③ 포인터 배치 커서(§20.1 제외 경로) ④ 비 `InputMode.TextInput` 모드(§20.1 모드 한정) ⑤ viewport 미측정(§20.3 no-op ①) ⑥ 산출 결과가 base 와 동일(위 5항) ⑦ 선택 활성 — 비-collapsed 선택의 `SelectionFragment` 가 비어 있지 않음(§18.1 의 `SelectionLayer` 공급원과 **같은 값**). 두 선후는 **규범**이며 재배열은 계약 위반입니다. **포인터 배치 마크의 소진은 ① 통과 직후**입니다 — §20.1 이 규정한 두 실패(앞당기면 중간 프레임의 미해상이 마크를 삼켜 포인터 배치가 뒤늦게 추종으로 새고, 미루면 잔류 마크가 같은 커서의 정당한 후속 rect 변화를 영구 억제)가 각각 그 앞뒤에 있습니다. **arming(②)은 ③④⑤ 세 게이트보다 앞**입니다 — 뒤로 옮기면 포인터 배치·비 `InputMode.TextInput`·미측정 프레임이 arming 을 소진하지 않아, 그 뒤에 오는 **정당한 첫 입력 프레임**이 arming 을 대신 소진하며 조용히 억제됩니다. **⑦ 은 열거의 말미**입니다 — ①~⑥ 의 선후가 규범이므로 그 사이에 끼우지 않으며, ⑥ 이 순수 산출(write 0)이라 뒤에 두어도 write 도달 여부가 달라지지 않습니다. 선택이 활성인 프레임은 caret 이 그려지지 않아 추종의 시각 목표가 없고, 그 프레임에서 정렬하면 **보이지 않는 밴드**를 향해 화면이 움직입니다. 술어는 caret 비표시 판정과 **같은 값**(선택 fragment)에서 파생합니다 — 상관이 아니라 동일이므로 한쪽만 바뀌어 어긋나지 않습니다. **⑧ 선택 드래그 진행** — 텍스트 선택 핸들 grab 또는 long-press 유지 드래그가 진행 중인 프레임([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.9)에도 write 를 건너뜁니다. 술어는 ⑦ 이 참조하는 선택 fragment 신호가 아니라 그 진행 자체를 EditorCanvas 가 hoist 한 별도 신호이며(추가 상태는 그 하나뿐, 새 판정 산식은 없습니다), 선택 양 끝이 교차해 통과하는 순간의 영-길이 selection 프레임에서 caret 이 잠깐 다시 그려지는 틈이 생겨도 그 틈을 계기로 화면이 움직이지 않도록 봉쇄합니다. **선택 드래그 중 뷰포트 이동은 본 절의 추종이 아니라 §22 의 write 입니다** — 정의역이 분리되며, 그 write 는 이 8 규칙의 어느 것도 거치지 않습니다.
+8. **무동작 규칙의 순서** — 평가 본문은 다음 9 규칙을 이 순서로 통과할 때만 write 에 도달합니다. ① 키 미해상(caret 미해상 — §20.1) ② 문서당 첫 non-null 키 관측(arming — 그 프레임의 배치 권위는 초기 배치, §20.1) ③ 포인터 배치 커서(§20.1 제외 경로) ④ 비 `InputMode.TextInput` 모드(§20.1 모드 한정) ⑤ viewport 미측정(§20.3 no-op ①) ⑥ 산출 결과가 base 와 동일(위 5항) ⑦ 선택 활성 — 비-collapsed 선택의 `SelectionFragment` 가 비어 있지 않음(§18.1 의 `SelectionLayer` 공급원과 **같은 값**). 두 선후는 **규범**이며 재배열은 계약 위반입니다. **포인터 배치 마크의 소진은 ① 통과 직후**입니다 — §20.1 이 규정한 두 실패(앞당기면 중간 프레임의 미해상이 마크를 삼켜 포인터 배치가 뒤늦게 추종으로 새고, 미루면 잔류 마크가 같은 커서의 정당한 후속 rect 변화를 영구 억제)가 각각 그 앞뒤에 있습니다. **arming(②)은 ③④⑤ 세 게이트보다 앞**입니다 — 뒤로 옮기면 포인터 배치·비 `InputMode.TextInput`·미측정 프레임이 arming 을 소진하지 않아, 그 뒤에 오는 **정당한 첫 입력 프레임**이 arming 을 대신 소진하며 조용히 억제됩니다. **⑦ 은 열거의 말미**입니다 — ①~⑥ 의 선후가 규범이므로 그 사이에 끼우지 않으며, ⑥ 이 순수 산출(write 0)이라 뒤에 두어도 write 도달 여부가 달라지지 않습니다. 선택이 활성인 프레임은 caret 이 그려지지 않아 추종의 시각 목표가 없고, 그 프레임에서 정렬하면 **보이지 않는 밴드**를 향해 화면이 움직입니다. 술어는 caret 비표시 판정과 **같은 값**(선택 fragment)에서 파생합니다 — 상관이 아니라 동일이므로 한쪽만 바뀌어 어긋나지 않습니다. **⑧ 선택 드래그 진행** — 텍스트 선택 핸들 grab 또는 long-press 유지 드래그가 진행 중인 프레임([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.9)에도 write 를 건너뜁니다. 술어는 ⑦ 이 참조하는 선택 fragment 신호가 아니라 그 진행 자체를 EditorCanvas 가 hoist 한 별도 신호이며(추가 상태는 그 하나뿐, 새 판정 산식은 없습니다), 선택 양 끝이 교차해 통과하는 순간의 영-길이 selection 프레임에서 caret 이 잠깐 다시 그려지는 틈이 생겨도 그 틈을 계기로 화면이 움직이지 않도록 봉쇄합니다. **선택 드래그 중 뷰포트 이동은 본 절의 추종이 아니라 §22 의 write 입니다** — 정의역이 분리되며, 그 write 는 이 9 규칙의 어느 것도 거치지 않습니다. **⑨ Undo·Redo 프레임** — 되돌림 지점 노출 요청(§23)이 미소진인 프레임에는 write 를 건너뜁니다. 그 프레임의 배치 권위는 §23 에 있으며, 복원된 caret 밴드와 되돌림 영역 밴드가 다를 때(예: 여러 문단 범위의 되돌림) 두 경로가 같은 프레임에 서로 다른 목표로 write 하는 것을 막습니다. 두 경로가 같은 프레임에 순차로 쓰면 §20.3 출발점 무관성 때문에 **착지값은 대개 같아지지만**, 추종의 write 는 래치(위 6항)를 동반하므로 이 절의 "동일값 무write·무래치"(5항)가 §23 의 무이동 프레임에서 깨집니다 — ⑨ 는 그 깨짐을 막습니다. ⑧ 과 같은 **말미 추가**이며 ①~⑧ 의 선후는 재배열하지 않습니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`(⑧ 신호원 — `onSelectionDragActiveChanged`)
 
@@ -2191,6 +2197,97 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/TextSelectionEdgeScroll.kt:TextSelectionEdgeScroll` · `:edgeVector` · `:speedPxPerSec` · `:edgeStepPx` · `:edgePanDelta` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:shouldTick` · `:pumpLoop` · `:executeSelectionDragFrame` · `:applyViewportAction` · `:classifyGestureEvent` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:constrainTransform`
 
 관련 ADR: [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리)(주 소유) · [ADR-0120](/Docs/Decisions/ADR-0120-가장자리자동스크롤tick의시각을주입시계의실경과로)(tick 프레임의 Δt 시각 — 주입 시계의 실 경과) · [ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) · [ADR-0072](/Docs/Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리) · [ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입)(관련, 무대체)(§17).
+
+---
+
+## 23. 되돌림 지점 노출 (Undo/Redo) [계약]
+
+본 절은 Undo·Redo 가 복원한 지점을 뷰포트 안으로 들여오고 그 변경 영역을 일시 강조하는 계약을 규정합니다. §20 의 커서 추종·§22 의 선택 드래그 가장자리 자동 스크롤에 이은 **셋째 뷰포트 write 경로**이며, 세 경로는 정의역이 분리됩니다(§23.6).
+
+노출은 **뷰포트 전용 write 와 합성층 오버레이 렌더**로 이뤄집니다 — 편집 명령을 신설하지 않고 dispatch 를 경유하지 않으며(§20.4 7항과 같은 성질), 배치 술어·산식은 §20.2·§20.3 을 그대로 재사용합니다(§23.3).
+
+### 23.1 트리거·채널 [계약]
+
+**계기는 Undo·Redo dispatch 의 결과**입니다 — 포인터·키 이벤트 자체가 아니며, caret 좌표의 변화도 아닙니다(§20 의 트리거와 다른 축입니다). 되돌림을 일으킨 표면(하드웨어 Ctrl+Z·AppBar 버튼)은 계기를 가르지 않습니다. 복원이 문서를 실제로 바꾸지 않았으면 계기가 서지 않습니다(§23.2 공집합).
+
+**채널은 단발 요청**이며 §16.3 페이지 점프 채널과 같은 요청–소비–clear 프로토콜을 씁니다 — 소비 지점이 배치·강조를 마치면 요청을 즉시 clear 하고, clear 되지 않은 요청은 다음 프레임에 재평가됩니다(§23.5).
+
+**요청에는 연속 번호가 실립니다.** 대상 기술만으로는 같은 값의 연속 요청이 구별되지 않아, 값 동치로 conflate 하는 채널·effect 키가 둘째 요청을 삼킵니다 — 같은 도형을 두 번 옮긴 것을 두 번 되돌리면 대상 rect 가 같습니다. 연속 번호는 그 삼킴을 막아 **매 되돌림이 다시 발화**하게 하며, §23.4 취소·교체 규약의 전제입니다.
+
+문서를 전환하면 미소진 요청은 폐기됩니다 — 구 문서의 대상이 새 문서의 좌표로 새지 않습니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/RevealRequest.kt:RevealRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:revealRequest` · `:onRevealHandled`
+
+### 23.2 대상 산출 권위 [계약]
+
+대상은 **복원 전후 `Document` 의 identity diff** 로 산출합니다 — 되돌림 이력 entry 의 종류를 읽지 않고, 두 문서 인스턴스를 대조해 실제로 달라진 자리를 찾습니다. 그래서 커서를 옮기지 않는 손글씨·도형·이미지 되돌림도 같은 경로로 대상을 얻습니다.
+
+- **`after` 는 재계산 전 문서**입니다 — 복원 대상 snapshot 의 문서이며, 전체 재-layout 산출이 아닙니다.
+- **대상 축은 owner PermanentPage** 입니다 — 오버플로 자식 EphemeralPage 는 대조 대상이 아니고(overlay 를 보유하지 않으며 식별자가 전체 재계산에서 재발급될 수 있습니다), 반환되는 page 식별자는 언제나 PermanentPage 의 것입니다. 이 한정으로 대상 page 가 복원 후 문서에서 해상되지 않아 배치가 §20.3 no-op ② 로 조용히 흡수되는 경로가 닫힙니다.
+- **좁히기 우선순위**는 overlay → flow → pageSettings 입니다. overlay 는 요소 식별자 대칭차와 인스턴스 상이를 합쳐 변경 요소를 모으고 그 `bounds` 를 **합집합**해 영역으로 삼으며(같은 page 의 page-local 절대 EMU 이므로 합집합이 성립합니다), flow 는 문단 식별자 대조로 **문단 범위**를, pageSettings 는 값 비교로 **페이지 전체**를 냅니다.
+- **래퍼만 다르면 건너뜁니다** — page 인스턴스가 새 것이어도 overlay·flow·pageSettings 가 모두 같으면 대상이 아닙니다. 복원 경로의 전체 재계산과 일반 편집의 국소 reflow 가 서로 다른 재계산 세대를 남기므로, 이 규칙이 없으면 바뀌지 않은 page 가 거짓 대상이 됩니다.
+- **영역이 정의되지 않는 대상은 대상 page 의 본문 영역 전체**입니다 — page 신설·삭제와 페이지 설정 변경이 이 갈래입니다.
+- **다중 변경은 문서 순서 첫 대상 하나**만 냅니다 — 화면은 하나이며, §20.3 「둘 다 이탈 = 위 정렬 우선」과 같은 방향입니다.
+- **공집합은 no-op** 입니다 — 문서가 실제로 달라지지 않은 복원(격상 실패 entry 등)은 요청을 만들지 않습니다.
+
+**조합 취소(IME composing cancel)의 복원은 본 절의 계기가 아닙니다** — 같은 복원 형태(snapshot 복원 + 전체 재계산 + 성공 반환)를 쓰지만 다른 사건이며, 그 정의역 한정은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.4 가 소유합니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt:computeRevealTarget` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget`
+
+### 23.3 배치 산식 [위임]
+
+배치는 §20.2 여백 밴드 술어와 §20.3 정렬 산식(`FOLLOW-Y′`)을 **그대로 재사용**합니다 — 본 절은 새 술어도 새 산식도 두지 않습니다. 대상 영역을 owner page-local 밴드로 환산해 §20.3 이 규정하는 같은 산출에 넘기며, `offsetX`·`scale` 보존(세로 축 단독 이동)·clamp 경유 불변식·CLAMP-FREE 3갈래·사각지대 2갈래를 모두 승계합니다.
+
+산출 결과가 base 와 같으면 write 가 없습니다 — 대상이 이미 여백 밴드 안이면 화면은 움직이지 않습니다(§23.5). 대상 영역이 여백 밴드 높이보다 크면 §20.3 「둘 다 이탈 = 위 정렬 우선」에 따라 영역의 top 만 맞고 아래는 화면 밖에 남습니다 — 최소 이동 배치의 귀결입니다.
+
+base 분기는 §20.4 1항과 같습니다 — 사용자 변형이 있었으면 현재 `TransformState`, 없었으면 초기 배치 산출이 기준이며, write 가 실제로 일어난 프레임에서만 래치가 섭니다(§20.4 6항).
+
+### 23.4 강조 렌더 [계약]
+
+강조는 편집 화면 합성층의 **전용 Compose Layer** 가 그립니다 — content-anchored sub-Box(§6.1.1)의 형제 레이어로 z = 2.75 에 놓여 element 핸들(2.7)보다 위, 선택 하이라이트(2.8)·선택 핸들(2.9)·caret(3)보다 아래입니다. 배치는 `InputMode` 분기 **밖**의 always-on sibling 이므로 도형 도구·손글씨 도구가 무장한 상태에서도 같은 강조가 발화합니다.
+
+**형상은 영역 rect 채움**입니다 — 테두리가 아니라 면을 칠하며, 좌표 변환은 선택 하이라이트와 같은 공용 함수(page-local EMU → `PageViewport` 조회 → content 축 px + owner pageTop 가산, 미가시 page 는 culling)를 씁니다. 색은 선택 하이라이트·element 선택 chrome 어느 것과도 역할이 겹치지 않는 별도 색 역할(`tertiary`)을 피크 알파와 함께 쓰며, 되돌림 강조는 조작 대상이 아니라 일시 통지라는 성격이 그 분리의 이유입니다.
+
+**시간 축은 Layer 자신이 소유**합니다 — 요청은 시작 시각을 싣지 않고 대상만 기술합니다. 알파 계수는 피크 유지(hold) 구간 뒤 **선형** 감소(fade) 구간을 지나 0 이 되는 순수 곡선 함수 하나가 소유하고, 프레임 클록 루프가 그 함수를 구동합니다. 현행 값은 hold 400 ms · fade 400 ms(총 800 ms) · 피크 알파 0.30 입니다.
+
+**취소·교체 규약**: 새 요청이 오면 강조 상태가 통째로 교체되고 진행 중이던 시간 축은 취소된 뒤 **알파 피크에서 다시 시작**합니다 — 잔여 알파를 이어받지 않으므로 연타의 매 회가 같은 밝기로 보입니다. 취소된 축은 종료 통지에 도달하지 않으며(도달하면 직전 대상이 새 대상을 지우는 경합이 됩니다), 자연 종료한 축만 강조 상태를 비웁니다.
+
+**무효화 범위**: 알파 계수는 draw 람다 안에서만 read 되므로 재합성 없이 draw 만 다시 돕니다 — caret 가시성의 read 위치(§6.1.1)와 같은 형태입니다. 강조 Canvas 에는 **draw 무효화 격리 layer 를 부여하지 않습니다**(§10.2 의 격리 소비처에 이 Layer 가 없는 이유) — 가시 영역 이탈 후 복귀에서 다시 그려지지 않는 회귀가 같은 구조에서 재현될 수 있고, 본문 Canvas 의 재기록은 그쪽 자신의 격리가 이미 막습니다.
+
+**매체 무오염**: 강조는 `RenderingPipeline` 밖의 합성층 레이어이므로 `renderDocument` / `renderPage` / `renderViewport` 만 경유하는 PDF·썸네일 출력에는 구조적으로 나타나지 않습니다(§12).
+
+**조정 규약**: 지속 시간 두 값(hold·fade — 총 지속은 둘의 합이며 별도 상수를 두지 않습니다)과 피크 알파 한 값의 조정은 코드 상수에서 이뤄지며, 본 절의 수치 서술은 그 상수의 현행 값을 미러합니다(§20.6 여백 상수·§22 밴드 상수와 같은 조정 규약) — 조정 시 함께 갱신합니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightLayer` · `:revealFadeFactor` · `:REVEAL_HOLD_MS` · `:REVEAL_FADE_MS` · `:RevealHighlightColors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageLocalScreenRects.kt:computePageLocalScreenRects`
+
+### 23.5 무동작 규칙 [계약]
+
+| 갈래 | 처분 |
+|---|---|
+| 요청 없음 | 평가 자체가 없습니다 |
+| viewport 미측정 | 배치·강조 모두 건너뛰고 요청을 **소진하지 않습니다** — 측정되는 프레임에 재평가됩니다 (§20.3 no-op ① 과 같은 조건) |
+| 기하 미해상 (대상 page 나 문단 범위가 현재 문서에서 해상되지 않음) | 채록한 뒤 요청을 **소진**합니다 — 고착을 만들지 않습니다 |
+| 산출 결과가 base 와 동일 | 뷰포트 write 는 0 이지만 **강조는 발화**합니다 |
+
+마지막 갈래가 강조를 발화시키는 것은 규범입니다 — "이미 화면 안이면 움직이지 않는다" 와 "무엇이 바뀌었는지 보인다" 는 별개 요구이며, 이동 없이 강조만 뜨는 것이 정확한 거동입니다.
+
+공집합 대상(§23.2)은 요청 자체가 만들어지지 않으므로 이 표의 갈래에 들어오지 않습니다.
+
+### 23.6 §20 과의 정의역 분리 [계약]
+
+Undo·Redo 프레임의 뷰포트 배치 권위는 **본 절에 있습니다** — §20 은 §20.4 8 항 ⑨ 로 그 프레임의 write 를 비우고, 복원된 caret 의 좌표 변화는 추종의 계기가 되지 않습니다(§20.1). 복원 범위가 여러 문단이면 되돌림 영역 밴드와 복원 caret 밴드가 서로 다른 목표를 내므로, 두 경로가 같은 프레임에 순차로 쓰는 것을 구조적으로 막습니다.
+
+본 절은 §20 의 **모드 게이트와 arming 을 복제하지 않습니다** — §20.1 의 모드 한정(§20.4 8 항 ④)과 문서당 첫 관측 억제(같은 항 ②)는 caret 추종의 성질입니다. 되돌림은 사용자가 명시적으로 일으킨 단발 사건이므로 모드와 무관하게 발화하고, 문서 진입 직후의 첫 되돌림에서도 발화합니다.
+
+§22 의 선택 드래그 가장자리 자동 스크롤과도 정의역이 분리됩니다 — 그쪽은 포인터 체류를 계기로 제스처 경로가 여는 write 이며, 트리거·목적·write 경로가 모두 다릅니다.
+
+### 23.7 모듈 용어 [위임]
+
+→ §19.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeBringIntoViewTransform`
+
+관련 ADR: [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(대상 산출 권위 — 주 소유) · [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전)(Undo·Redo 프레임의 배치 소유 이전과 산식 재사용) · [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)(강조의 형상·색 역할·시간 축 소유)(§17).
 
 ---
 
