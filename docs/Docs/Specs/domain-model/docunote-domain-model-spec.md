@@ -942,7 +942,7 @@ data class PointPx(
 
 - **TextFlow 는 PermanentPage 에 종속**합니다. 각 PermanentPage 가 자기 흐름을 직접 소유합니다.
 - **EphemeralPage 는 부모 PermanentPage 의 흐름의 viewport** 입니다. 자기 흐름을 보유하지 않으며, `flowRange` 로 부모 흐름의 paragraph 인덱스 범위를 가리킵니다.
-- **PermanentPage 들 간 텍스트 흐름은 격리**됩니다. 한 PermanentPage 안의 Backspace / Delete / Insert / 서식 변경 등 편집 작업의 영향 범위는 그 PermanentPage 의 `flow` 와 자식 EphemeralPage 들로 한정됩니다.
+- **PermanentPage 들 간 텍스트 흐름은 격리**됩니다 — 격리는 "흐름을 잇지 않는다" 입니다. 한 지점에서 일어나는 Backspace / Delete / Insert / 서식 변경 등 편집 작업의 영향 범위는 그 지점을 소유한 PermanentPage 의 `flow` 와 자식 EphemeralPage 들로 한정됩니다. 여러 흐름에 걸친 선택 범위의 편집(범위 삭제 · 서식 적용)은 흐름마다 자기 구간에만 적용되며, 문단을 흐름 너머로 합치거나 옮기지 않고 모든 PermanentPage 를 남깁니다 ([ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) — 흐름 구간의 정의와 소비 규칙은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §6.3).
 
 ### 4.2 격상 (Promotion) — EphemeralPage → PermanentPage [목표 설계]
 
@@ -1150,6 +1150,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 | §1.4 의 TextBlock-local EMU 행이 정의 정본을 [Overview](/Docs/Overview) §5.6 에, page-local 과의 가산 규칙 정본을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 에 두는 근거 — 모델에 없는 유령 필드 대신 실존 심볼(`PageTextSlice.topYInContent`)로 교체한 결정과 동일 뿌리 |
 | [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §3.10 이 `PageSettings` 에서 방향 필드를 두지 않고 `PageSize.isWide` 파생 술어로 방향을 표현하는 근거, 그리고 `withPageSize` 단일 관문이 §5.2 I-P2 위반 인스턴스의 생성 경로를 막는 규칙의 근거 |
 | [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) | 용지 치수와 여백의 제품 실용 범위 채택 — 본문 20 mm 양축 보장과 UI 강제 / 모델 무강제 비대칭 | §3.10 `PageMargins.clampedTo(pageSize, minContentEmu)` 가 최소 본문 여유를 파라미터로 받고 그 기본값을 `I_P2_MIN_CONTENT_EMU` 로 두는 근거 — 절사 산식의 소유는 본 모델이고 제품 수치(본문 20 mm)의 소유는 호출자(UI)라는 경계를 고정한다. §5.2 I-P2 와 로드 경로는 이 경계의 바깥이며, 화면 입력 범위 밖 치수·본문 20 mm 미만인 문서도 모델이 그대로 수용한다([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26.4 가 화면 발행 경계를 규정) |
+| [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) | 흐름 횡단 텍스트 선택의 개방과 범위 편집의 흐름별 구간 처리 — 구조 보존·비접합 | §4.1 셋째 항(흐름 격리 = 흐름을 잇지 않음)의 결정 근거 — 여러 흐름에 걸친 선택 범위의 편집이 흐름마다 자기 구간에만 적용되고 PermanentPage 를 합치거나 없애지 않으므로, I-FP5(§5.9)의 흐름 격리는 흐름 횡단 편집 아래에서도 그대로 성립한다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §3.9 의 `bounds` 의미(변환을 갖는 자식에서 변환 이전 기준 사각형)와 표시 rect(`displayBoundsEmu`)의 자식 종류 분기 소유, §11 "표시 rect" 용어의 근거 — 되돌림 대상이 변경 요소 자체를 운반하고 표시 기하는 합성층이 소유하기로 하면서, 화면에 보이는 외접 사각형의 자식 종류 분기를 모델 계층 한 곳(포괄 갈래 없음)에, 꼭짓점 변환 산식을 `ElementTransform` 한 곳에 둔 결정이다. `PageElement` 의 필드 · 불변식(§5.8) · wire 형상은 이 결정으로 바뀌지 않는다 |
 
 ---

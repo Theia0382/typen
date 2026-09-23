@@ -313,7 +313,7 @@ data class Cursor(
 
 ### 3.2 selection 표현 (anchor + focus) [계약]
 
-selection 은 **anchor (시작점) + focus (끝점)** 의 두 cursor 로 표현됩니다. `Selection` 은 `data class` 로 표현하며 자체 invariant 검증을 갖지 않습니다 — anchor / focus 가 같은 PermanentPage 안인지의 검증은 `Document` 를 필요로 하므로 모델 생성자가 강제할 수 없고, §6.3 의 `isWithinSinglePermanentPage(document)` 로 명령 실행 시점에 수행됩니다.
+selection 은 **anchor (시작점) + focus (끝점)** 의 두 cursor 로 표현됩니다. `Selection` 은 `data class` 로 표현하며 자체 invariant 검증을 갖지 않습니다 — anchor 와 focus 는 서로 다른 PermanentPage(흐름)에 속할 수 있고(§6.3), 두 끝의 Document 순서 정렬이나 흐름별 구간 분해처럼 `Document` 를 필요로 하는 판정은 모델 생성자가 아니라 selection 을 소비하는 명령·질의가 소비 시점에 수행합니다.
 
 ```kotlin
 data class Selection(
@@ -336,7 +336,7 @@ data class Selection(
 
 isCollapsed selection 은 단순 cursor 와 동치 (시각적으로 selection rectangle 0). LayoutEngine.resolveSelectionBounds 호출 시 빈 list 반환.
 
-**cross-PermanentPage selection 차단**: §6.3 에서 정의.
+**흐름 횡단 selection**: anchor 와 focus 가 서로 다른 PermanentPage 에 속하는 selection 의 생산·소비 규칙은 §6.3 에서 정의.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/Selection.kt:Selection`.
 
@@ -437,13 +437,15 @@ selection 이 비-collapsed 인 상태에서 `InsertText`(text 가 빈 문자열
 | `InsertText` | 접합점(선택 삭제의 커서 착지 지점)에 삽입 | `command.overrideFormat ?: insertionBase` |
 | `InsertParagraphBreak` | 접합점에서 문단 분리 | 새 문단 첫 문자의 seed 서식 = `insertionBase` |
 
+**흐름 횡단 선택 위 대체**: 접합점은 언제나 정렬된 선택 시작점이다. 선택이 여러 흐름(PermanentPage)에 걸쳐 있으면 선택 삭제가 흐름마다 자기 구간만 지우고 흐름을 잇지 않으므로(§4.2.4), 본 동작은 시작 흐름의 그 지점에서 일어나고 뒤 흐름들은 각자의 잔여를 그대로 남긴다 — 끝 흐름의 텍스트가 시작 흐름으로 당겨 오지 않는다. 삽입 base 는 선택 첫 문자(시작 흐름)에서 캡처한다. 흐름 경계만 덮은 선택(지울 글자가 0)은 선택 삭제가 문서를 바꾸지 않고 성공하므로 본 동작이 시작점에서 그대로 이어진다 — 입력이 삼켜지지 않는다.
+
 빈 `InsertText`(`text.isEmpty()`)는 대체 대상이 아니다 — 대체하면 "문서는 바뀌었는데 push 0" 구멍이 생기므로, 기존 빈 텍스트 NoOp 계약(§4.1.2)을 그대로 유지하며 프롤로그를 거치지 않는다.
 
-**강등**: 선택 삭제 자체가 `ExecutionOutcome.NoOp` 로 강등되면(§4.2.4 의 4갈래) 본 동작 전체가 그 결과 그대로 NoOp — 본 동작은 시도되지 않는다. 반대로 선택 삭제가 성공한 뒤 본 동작이 강등되는 경우(접합점 문단 미해상 — 구조상 도달 불가)는 document 가 이미 변경됐으므로 `ExecutionOutcome.Success` 로 승격하고 경고를 채록한다.
+**강등**: 선택 삭제 자체가 `ExecutionOutcome.NoOp` 로 강등되면(§4.2.4 의 사전 검사) 본 동작 전체가 그 결과 그대로 NoOp — 본 동작은 시도되지 않는다. 반대로 선택 삭제가 성공한 뒤 본 동작이 강등되는 경우(접합점 문단 미해상 — 구조상 도달 불가)는 document 가 이미 변경됐으므로 `ExecutionOutcome.Success` 로 승격하고 경고를 채록한다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:execute` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:replaceSelectionIfNeeded` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:continueAfterReplacement` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase`
 
-관련 ADR: [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction)(§17).
+관련 ADR: [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) · [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리)(흐름 횡단 선택 위 대체)(§17).
 
 ### 4.2 Delete / Backspace [목표 설계]
 
@@ -568,26 +570,27 @@ fun deleteBackward(
 
 ### 4.2.4 선택 범위 삭제 — `DeleteSelection` 과 선택 위 Backspace/Delete [계약]
 
-`EditorCommand.DeleteSelection`(무인자)은 현재 selection 범위를 삭제한다. anchor / focus 를 Document 순서로 정렬한 뒤 그 범위의 텍스트를 지우고, 커서는 범위 시작(= 접합점)에서 collapse 된다.
+`EditorCommand.DeleteSelection`(무인자)은 현재 selection 범위를 삭제한다. anchor / focus 를 Document 순서로 정렬한 뒤 그 범위의 텍스트를 지우고, 커서는 범위 시작(= 접합점)에서 collapse 된다. 범위가 여러 흐름(PermanentPage)에 걸쳐 있으면 흐름마다 자기 구간만 지우고 흐름을 잇지 않는다(아래 "흐름별 구간 삭제").
 
-**사전 검사 4갈래** — 아래 중 하나라도 성립하면 `ExecutionOutcome.NoOp(reason)` 으로 강등하고 document/cursor/selection 을 입력 그대로 보존한다.
+**사전 검사 3갈래** — 아래 중 하나라도 성립하면 `ExecutionOutcome.NoOp(reason)` 으로 강등하고 document/cursor/selection 을 입력 그대로 보존한다.
 
 1. `selection.isCollapsed`
 2. 정렬된 시작·끝 어느 쪽이든 소유 `PermanentPage` 로 해상되지 않음(정렬 helper `orderSelectionEndpoints` 의 동일 문단 단축 갈래는 owner 해상을 하지 않고도 non-null 을 돌리므로, 실행부가 `findOwningPermanentPage` 로 양 끝점을 각각 명시 재검사한다 — non-null 을 owner 해상 보장으로 오독하지 않는다)
-3. cross-PermanentPage selection(시작·끝의 owner 가 다름) — 정책값과 무관한 미지원 연산(코어가 owner 한 곳의 flow 만 다룬다)
-4. 어느 쪽 offset 이든 그 문단 길이 상한을 벗어남
+3. 어느 쪽 offset 이든 그 끝점 문단(시작점은 시작 흐름, 끝점은 끝 흐름의 문단)의 길이 상한을 벗어남
 
-**코어와 reflow**: owner-local `FlowCharSpan`(시작/끝 문단 index·char offset 4정수)으로 사상해 `deleteFlowCharRange` 코어를 호출한다 — 코어는 정규화 없는 순수 범위 삭제이며, DeletePage 전용 선행 break 소비 정규화(`normalizeBandForDeletion`, §8.7.4)는 이 경로를 거치지 않는다(§20.3 이 소유). 결과 paragraph 리스트로 owner 를 교체한 뒤 `layoutEngine.applyTextFlowChange` 로 reflow 한다(R15 — reflow 는 코어 호출자의 의무이며 생략하면 캐시가 삭제 전 줄 구성으로 착지한다).
+**흐름별 구간 삭제와 reflow**: 정렬된 범위를 `Document.flowSegmentsBetween` 으로 흐름 구간(§22)으로 나눈다 — 시작 흐름은 시작점부터 흐름 끝까지, 사이 흐름은 전부, 끝 흐름은 흐름 머리부터 끝점까지이며, 문단이 없는 흐름은 건너뛴다. 빈 구간(시작 = 끝)은 버린다. 남은 구간마다 owner-local `FlowCharSpan`(시작/끝 문단 index·char offset 4정수)으로 사상해 `deleteFlowCharRange` 코어를 호출하고 그 owner 를 결과 paragraph 리스트로 교체한다 — 코어는 정규화 없는 순수 범위 삭제이며, DeletePage 전용 선행 break 소비 정규화(`normalizeBandForDeletion`, §8.7.4)는 이 경로를 거치지 않는다(§20.3 이 소유). 흐름끼리는 잇지 않는다 — 시작 흐름은 시작점 뒤가, 끝 흐름은 끝점 앞이 지워지고, 사이 흐름에는 첫 문단 식별자를 승계한 빈 문단 하나가 남는다. PermanentPage · overlays · `pageSettings` 는 모두 존치한다. reflow 는 바뀐 흐름의 owner 전부(`changedPermanentPageIds`)와 각 접합 문단(`invalidatedParagraphIds`)을 **한 번의** `layoutEngine.applyTextFlowChange` 로 요청한다 — reflow 는 코어 호출자의 의무이며 생략하면 캐시가 삭제 전 줄 구성으로 착지한다.
 
-**커서 착지**: 접합점(head 잔여 문단 id · 시작 offset)에 collapse — `deleteFlowCharRange` 의 접합 규칙과 동형이다.
+**흐름 경계만 덮은 선택**: 구간이 전부 비면(앞 흐름 마지막 문단 끝 ~ 다음 흐름 첫 문단 머리처럼 지울 글자가 0) 문서는 입력 인스턴스 그대로이고 reflow 요청도 없이 `ExecutionOutcome.Success` 로 시작점에 collapse 한다 — 선택 대체 프롤로그(§4.1.4)가 본 동작을 시작점에서 잇기 위해 필요한 성공이다. 이 경로에서도 Undo entry 가 하나 쌓인다(문서 내용은 같다).
+
+**커서 착지**: 정렬된 시작점에 collapse — 시작 흐름 구간의 접합점(`deleteFlowCharRange` 의 접합 규칙: head 잔여 문단 id · 시작 offset)과 같은 값이므로, 시작점이 흐름 끝이라 시작 흐름 구간이 비어 버려져도 같은 식으로 성립한다.
 
 **Backspace/Delete 는 선택 삭제가 완결 동작**: §4.1.4 의 프롤로그가 선택 위 `DeleteBackward`/`DeleteForward` 도 가로채며, 이 둘의 본 동작은 항등(continuation 없음)이다 — 선택 삭제 위에 앞/뒤 1글자를 추가로 지우면 "선택 삭제 하나" 라는 사용자 의도를 벗어난다.
 
-**Undo/buffer**: `shouldRecordUndo` 는 다른 mutation 명령과 동형으로 `else` 낙하 + outcome 판정(exempt 등록 없음 — NoOp 이면 자동으로 push 0). `isBufferable(DeleteSelection) = false`(exhaustive `when` 강제) — 독립 dispatch(메뉴 "삭제"·잘라내기)는 항상 별도 entry.
+**Undo/buffer**: `shouldRecordUndo` 는 다른 mutation 명령과 동형으로 `else` 낙하 + outcome 판정(exempt 등록 없음 — NoOp 이면 자동으로 push 0). 흐름 횡단 삭제도 단일 dispatch 이므로 Undo 1단위로 전 흐름이 복원된다. `isBufferable(DeleteSelection) = false`(exhaustive `when` 강제) — 독립 dispatch(메뉴 "삭제"·잘라내기)는 항상 별도 entry.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:DeleteSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeDeleteSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:deleteFlowCharRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:FlowCharSpan` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:orderSelectionEndpoints`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:DeleteSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeDeleteSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:deleteFlowCharRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:FlowCharSpan` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:orderSelectionEndpoints` · `app/src/main/java/com/starpiece/docunote/domain/document/FlowSegments.kt:flowSegmentsBetween`
 
-관련 ADR: [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction)(§17).
+관련 ADR: [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) · [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리)(흐름별 구간 삭제·비접합)(§17).
 
 ### 4.3 Format (서식 적용) [목표 설계]
 
@@ -601,39 +604,48 @@ selection 범위에 `TextFormat` 또는 `ParagraphFormat` 을 적용합니다. s
 fun applyTextFormat(
     document: Document, selection: Selection, formatPatch: TextFormatPatch
 ): Pair<Document, Selection>
-    //  1. selection 이 cross-PermanentPage 인지 검증 (§6.3)
-    require(selection.isWithinSinglePermanentPage(document)) {
-        "Cross-PermanentPage selection not supported" }
+    //  1. selection 을 Document 순서로 정렬해 흐름(PermanentPage)별 구간으로 나눈다 (§6.3).
+    //   어느 끝점이든 소유 PermanentPage 로 해상되지 않으면 crash 가 아니라 NoOp 강등이다.
+    //   선택이 여러 흐름에 걸치면 구간이 여럿이며, 2~4 를 구간마다 그 owner 에 적용한다.
+    val (start, end) = orderSelectionEndpoints(document, selection)
+        ?: return NoOp("cursor-paragraph-unresolvable(${selection.anchor.paragraphId.raw})")
+    val segments = document.flowSegmentsBetween(
+        start.paragraphId, start.charOffset, end.paragraphId, end.charOffset)
+        ?: return NoOp("cursor-paragraph-unresolvable(${start.paragraphId.raw})")
 
-    val (parentPermanent, _) =
-        document.findOwningPermanentPage(selection.start().paragraphId)!!
+    var updatedDocument = document
+    val invalidatedParagraphIds = mutableSetOf<ParagraphId>()
+    for segment in segments
+        val parentPermanent = segment.owner
 
-    //  2. selection 이 걸치는 paragraph 들 식별
-    val paragraphIds = collectParagraphsInRange(parentPermanent.flow,
-        selection.start().paragraphId, selection.start().charOffset,
-        selection.end().paragraphId,   selection.end().charOffset)
+        //  2. 구간이 걸치는 paragraph 들 식별 — owner 안 startParaIndex..endParaIndex
+        val paragraphIds = parentPermanent.flow.paragraphs
+            .slice(segment.startParaIndex..segment.endParaIndex).map { it.id }
 
-    //  3. 각 paragraph 의 Run 컬렉션을 selection 범위에 맞춰 분할 + format 적용
-    val updatedParagraphs = paragraphIds.map { paraId ->
-        val paragraph = document.findParagraph(paraId)!!
-        val (segStartOffset, segEndOffset) = clipSelectionToParagraph(
-            selection, paragraph, paragraphIds, paraId)
-        val splitParagraph = splitRunsAtCharOffset(paragraph, segStartOffset, segEndOffset)
-        val formattedParagraph = applyFormatToRunRange(
-            splitParagraph, segStartOffset, segEndOffset, formatPatch)
-        mergeAdjacentSameFormatRuns(formattedParagraph)
-    }
+        //  3. 각 paragraph 의 Run 컬렉션을 구간 범위에 맞춰 분할 + format 적용
+        //   (시작 문단은 구간 시작 offset 부터, 끝 문단은 구간 끝 offset 까지, 중간 문단은 전체)
+        val updatedParagraphs = paragraphIds.map { paraId ->
+            val paragraph = document.findParagraph(paraId)!!
+            val (segStartOffset, segEndOffset) = clipSegmentToParagraph(
+                segment, paragraph, paraId)
+            val splitParagraph = splitRunsAtCharOffset(paragraph, segStartOffset, segEndOffset)
+            val formattedParagraph = applyFormatToRunRange(
+                splitParagraph, segStartOffset, segEndOffset, formatPatch)
+            mergeAdjacentSameFormatRuns(formattedParagraph)
+        }
 
-    //  4. parentPermanent 의 flow.paragraphs 에 updated paragraphs 반영
-    val updatedFlow = replaceParagraphsInFlow(parentPermanent.flow, updatedParagraphs)
-    val updatedPermanent = parentPermanent.copy(flow = updatedFlow)
-    val updatedDocument = document.replacePage(parentPermanent.id, updatedPermanent)
+        //  4. parentPermanent 의 flow.paragraphs 에 updated paragraphs 반영 — 흐름끼리는 잇지 않는다
+        val updatedFlow = replaceParagraphsInFlow(parentPermanent.flow, updatedParagraphs)
+        val updatedPermanent = parentPermanent.copy(flow = updatedFlow)
+        updatedDocument = updatedDocument.replacePage(parentPermanent.id, updatedPermanent)
+        invalidatedParagraphIds += paragraphIds
 
-    //  5. LayoutEngine reflow — format 변경은 line layout / page boundary 에 영향 가능
+    //  5. LayoutEngine reflow — 바뀐 흐름 전부를 한 번에 요청한다
+    //   (format 변경은 line layout / page boundary 에 영향 가능)
     val reflowed = layoutEngine.applyTextFlowChange(
         updatedDocument,
-        changedPermanentPageIds = setOf(parentPermanent.id),
-        invalidatedParagraphIds = paragraphIds.toSet())
+        changedPermanentPageIds = segments.map { it.owner.id }.toSet(),
+        invalidatedParagraphIds = invalidatedParagraphIds)
 
     //  6. selection 은 그대로 유효 (§6.1) — 서식 적용은 Run 경계만 바꾸고 paragraph 의
     //   concat 문자열을 바꾸지 않으므로 두 endpoint 의 charOffset 이 보존되고,
@@ -643,7 +655,7 @@ fun applyTextFormat(
 
 `splitRunsAtCharOffset`(`LayoutEngineImpl` 소재)는 paragraph 의 Run 들을 charOffset 위치에서 분할 (Run.text 와 Run.format 만 갈라짐, RunId 는 분할된 두 조각 중 한쪽이 승계 + 새 RunId 발급). `mergeAdjacentSameFormatRuns`(`EditorEngineImpl` 소재)는 인접 Run 의 format 이 정확히 동일하면 텍스트 concat + 단일 Run 으로 병합.
 
-ParagraphFormat 적용 (alignment / lineSpacing / firstLineIndent 등) 은 paragraph 단위로 paragraph.format 만 교체하며 Run 분할 / 병합은 발생하지 않습니다.
+ParagraphFormat 적용 (alignment / lineSpacing / firstLineIndent 등) 은 paragraph 단위로 paragraph.format 만 교체하며 Run 분할 / 병합은 발생하지 않습니다. 대상 문단은 selection 이 collapsed 면 커서 문단 하나이고, 비-collapsed 면 위 1 단계의 흐름 구간마다 시작 문단부터 끝 문단까지입니다(끝 offset 이 0 이어도 끝 문단을 포함) — 흐름 횡단 selection 이어도 같은 한 번의 reflow 와 Undo 1단위로 적용됩니다.
 
 #### 4.3.2 Selection / cursor 분기 (TextFormatPatch dispatch 정합) [목표 설계]
 
@@ -1013,32 +1025,33 @@ fun remapCursorAfterPromotion(
 
 `splitMappings` 에 없는 paragraphId(격상 대상 EphemeralPage 의 자식이 아니었거나 시작 경계에서 분할되지 않은 paragraph)는 재매핑 없이 그대로 유효합니다 — §6.1 과 마찬가지로 표시 페이지가 필요하면 소비 시점에 다시 산출합니다.
 
-### 6.3 cross-PermanentPage selection 차단 [목표 설계]
+### 6.3 흐름 횡단 selection [목표 설계]
 
-selection 의 anchor.paragraphId 와 focus.paragraphId 가 서로 다른 PermanentPage 에 owned 되는 경우 (cross-PermanentPage selection) 는 차단합니다 (YAGNI).
+selection 의 anchor 와 focus 는 서로 다른 PermanentPage(흐름)에 속할 수 있습니다. 흐름 경계는 "새 페이지 삽입" 이 만든 경계와 넘친 장의 격상(§5)이 만든 경계를 가리지 않으며, 어느 쪽도 화면에서 자동 분할 경계와 구별되지 않습니다 — selection 은 이 경계에서 멈추지 않습니다 ([ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리)).
 
-**검증 알고리즘**:
+**생산 — 경계에서 끝점을 되돌리지 않는다**:
 
-```
-fun Selection.isWithinSinglePermanentPage(document: Document): Boolean
-    val anchorOwner = document.findOwningPermanentPage(anchor.paragraphId)?.first
-    val focusOwner  = document.findOwningPermanentPage(focus.paragraphId)?.first
-    return anchorOwner != null && anchorOwner.id == focusOwner?.id
-```
-
-이 확장은 Editor 구현체 안의 private 확장으로만 존재합니다 — `EditorEngine` 표면(§13.1)에 노출되지 않으며, 검증 시점은 selection 을 만들거나 확장하는 명령의 실행 안입니다.
-
-cross-PermanentPage selection 시도 시 Editor 의 정책:
-
-| 시도 | 정책 |
+| 생산자 | 규칙 |
 |------|------|
-| 키보드 Shift + 화살표 / Shift + 클릭으로 cross-PermanentPage 확장 | selection 확장 거부 — 같은 PermanentPage 안 boundary 까지로 clamp |
-| 마우스 / 터치 드래그로 cross-PermanentPage 확장 (선택 핸들 드래그·long-press 유지 드래그 포함, §24.9 — 같은 `ExtendSelection` dispatch) | selection focus 를 같은 PermanentPage 안 boundary 까지로 clamp |
-| long-press 단어 선택 (§24.1) | clamp 갈래가 발생하지 않는다 — 단어 범위는 단일 문단 안이고 문단은 단일 PermanentPage 소유이므로 위 술어가 항상 참이다 |
-| 더블탭·트리플탭 텍스트 단위 선택 (`SelectTextUnitAt`, §24.10) | clamp 갈래가 발생하지 않는다 — 문장·문단 범위 모두 단일 문단 안이므로 위 술어가 항상 참이다 |
-| 전체 선택 (Ctrl+A · 메뉴, §24.8) | clamp 갈래가 발생하지 않는다 — 대상은 항상 표시 페이지 범위로 한정되어 항상 한 흐름 안의 부분 구간이므로 위 술어가 항상 참이다. 흐름·문서 전체 선택은 이 절의 범위 밖(§24.8) |
-| Format 적용 시 cross-PermanentPage selection 입력 | `IllegalArgumentException` (호출자가 §6.3 의 invariant 검증 의무) |
-| `DeleteSelection`(§4.2.4) 실행 시 cross-PermanentPage selection 입력 | `ExecutionOutcome.NoOp` 강등(파괴 연산은 dispatch 코루틴으로 예외를 새게 하지 않는다 — Format 과의 비대칭 사유는 §4.2.4) |
+| 키보드 Shift + 화살표 · Shift + Home/End (§9.4) | `ExtendSelection(Direction)` 의 focus 는 같은 target 의 `MoveCursor` 해상(§23.3 흐름 횡단 포함) 착지점 그대로다 — 흐름을 넘어 확장·축소·교차한다 |
+| 선택 핸들 드래그 · long-press 유지 드래그 (§24.9 — 같은 `ExtendSelection(Coordinate)` dispatch) | hit 된 지점이 어느 흐름이든 그대로 focus 가 된다 |
+| long-press 단어 선택 (§24.1) · 더블탭·트리플탭 텍스트 단위 선택 (§24.10) | 단어·문장·문단 범위는 단일 문단 안이라 언제나 한 흐름 안에서 성립한다 — 흐름 횡단은 그 뒤의 확장으로 생긴다 |
+| 전체 선택 (Ctrl+A · 메뉴, §24.8) | 선택이 텍스트를 두 장 이상의 시각 페이지에 걸치면 걸친 장 전부로 넓힌다 — 결과는 흐름을 걸칠 수 있다 |
+
+`ExtendSelection` 은 anchor 의 문단이 어느 PermanentPage 에도 속하지 않을 때만 `ExecutionOutcome.NoOp` 으로 강등합니다 — 소비 시점 재해석에 실패한 식별자의 처분([ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석))이며 흐름 경계와 무관합니다.
+
+**소비 — 흐름별 구간**: 범위 소비자는 Document 순서로 정렬한 selection 을 흐름 구간(§22)으로 나눠 처리합니다. 분해 규칙은 `Document.flowSegmentsBetween` 하나가 정의합니다 — 시작 흐름은 시작점부터 흐름 끝까지, 사이 흐름은 전부, 끝 흐름은 흐름 머리부터 끝점까지이며, 문단이 없는 흐름은 건너뜁니다. 선택 하이라이트 산출(`LayoutEngine.resolveSelectionBounds`)과 편집 소비자가 이 분해를 공유합니다.
+
+| 소비자 | 흐름 횡단 selection 의 처분 |
+|------|------|
+| 선택 하이라이트 · 선택 핸들 · 텍스트 메뉴 anchor (§24.3 · §24.9 · §24.4) | 흐름 구간마다 표시 페이지별 fragment 를 산출해 잇는다 — 전 구간에 표출된다 |
+| 추출 — 복사·잘라내기의 텍스트 (§24.2) | 흐름 경계는 줄바꿈 1자, 문단이 없는 흐름은 기여 0 |
+| 범위 삭제 · 잘라내기 · 선택 대체 (§4.2.4 · §4.1.4) | 흐름마다 자기 구간만 지우고 흐름을 잇지 않는다 — PermanentPage · overlays · `pageSettings` 존치, 커서는 선택 시작점, reflow 1회, Undo 1단위 |
+| 서식 적용 (§4.3.1) | 흐름마다 자기 구간에 적용한다 — reflow 1회, Undo 1단위 |
+| 전체 선택 (§24.8) | 걸친 시각 페이지 판정이 흐름 구간 위에서 이뤄진다 |
+| 페이지 단위 명령 (§8.1 · §8.6.4 · §8.7.1) | 대상은 선택 시작점 기준이다 — 페이지 삭제는 선택 인지 표시 페이지, LAYOUT 표시·적용과 새 페이지 삽입은 선택 시작점 소유 PermanentPage |
+
+**흐름 격리와의 관계**: 흐름 격리([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §4.1, I-FP5)는 "흐름을 잇지 않는다" 입니다 — 흐름 횡단 편집은 흐름마다 자기 구간 안에서만 일어나고 문단을 흐름 너머로 합치거나 옮기지 않습니다. PermanentPage 첫 문자의 Backspace no-op(§4.2.2)은 그대로입니다. 흐름 경계만 덮은 selection(지울 글자가 0)은 복사하면 줄바꿈 하나, 지우면 문서 무변동 성공 뒤 시작점 collapse 입니다(§4.2.4).
 
 ---
 
@@ -1132,13 +1145,17 @@ class EditorViewModel(
 
 사용자 의도: "현재 페이지 다음에 새 빈 페이지 삽입".
 
+**대상 (anchor)**: "현재 페이지" 는 선택이 있으면 선택 시작점(Document 순서로 앞선 끝점)의 소유 PermanentPage, 선택이 없으면 커서 소유 PermanentPage 입니다 — LAYOUT 탭의 대상(§8.6.4)과 같은 기준점이며, 호출자(ViewModel)가 `PageTextSelection.anchorOwner` 로 해상해 `InsertNewPageAfter(anchorPageId)` 에 싣습니다. 새 PermanentPage 는 그 페이지의 자식 chain 뒤에 섭니다. 흐름 횡단 selection 에서 커서(= focus)가 뒤 흐름에 있어도 새 페이지는 선택이 시작된 장 뒤에 섭니다 ([ADR-0135](/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지)).
+
+**새 첫 문단의 문자 서식**: 새 첫 문단은 빈 문단 carrier(§20) 하나를 싣습니다. 그 서식은 선택이 있으면 선택 대체가 쓰는 삽입 base(`SelectionFormat.insertionBase` — 선택 첫 문자를 포함하는 Run 의 서식, §4.1.4), 선택이 없으면 커서 위치의 실효 서식(§20.2 승계 기준 F)이고, 어느 쪽도 해상되지 않으면 문서 기본 서식(§20.5)입니다. 서식 원천은 anchor 인자와 무관하게 selection · cursor 로 정해집니다 — production 진입점에서는 anchor 도 같은 기준점에서 오므로 원천 문단은 언제나 anchor 페이지의 흐름에 속합니다 ([ADR-0137](/Docs/Decisions/ADR-0137-선택중새페이지첫문단서식원천은선택시작점)). 선택된 텍스트는 지우지 않습니다 — 이 명령은 선택 대체 명령이 아닙니다.
+
 #### 8.1.1 알고리즘 [목표 설계]
 
 **의사코드**:
 
 ```
 fun insertNewPageAfter(
-    document: Document, anchorPageId: PageId
+    document: Document, cursor: Cursor, selection: Selection, anchorPageId: PageId
 ): Pair<Document, Cursor>
     //  anchorPageId 는 명령 인자로 흘러든 파생 식별자다 — 문서에서 소멸했을 수 있으므로
     //   fail-loud 조회 대신 단일 조회 + 무음 강등으로 처리한다 (ADR-0031).
@@ -1150,11 +1167,20 @@ fun insertNewPageAfter(
     //  새 페이지의 PageSettings 결정 — anchorOwner 의 PageSettings 사본 (또는 디폴트)
     val newPageSettings = anchorOwner.pageSettings
 
-    //  새 PermanentPage 생성 (빈 흐름)
+    //  새 첫 문단의 carrier 서식 — 선택이 있으면 삽입 base, 없으면 커서 위치의 실효 서식
+    //   (§8.1 도입부). anchorPageId 와 무관하다.
+    val inheritedFormat = (
+        if selection.isCollapsed
+            document.findParagraph(cursor.paragraphId)?.findRunAtOffset(cursor.charOffset)?.format
+        else
+            SelectionFormat.insertionBase(document, selection)
+        ) ?: TextFormat.DOCUMENT_DEFAULT
+
+    //  새 PermanentPage 생성 (빈 흐름 — carrier 1개를 실은 빈 문단)
     val firstParagraph = Paragraph(
         id = ParagraphId.generate(),
         format = ParagraphFormat.default(),
-        runs = emptyList())
+        runs = listOf(Run(RunId.generate(), "", inheritedFormat)))
     val newPermanent = PermanentPage(
         id = PageId.generate(),
         pageSettings = newPageSettings,
@@ -1183,7 +1209,7 @@ fun insertNewPageAfter(
 
 #### 8.1.2 cursor 이동 정책 [목표 설계]
 
-새 페이지 추가 후 cursor 를 새 페이지의 첫 paragraph 의 charOffset 0 으로 이동합니다. 사용자가 새 페이지 추가 액션을 호출했다는 것은 즉시 새 페이지에서 입력하려는 의도로 해석합니다.
+새 페이지 추가 후 cursor 를 새 페이지의 첫 paragraph 의 charOffset 0 으로 이동하고, selection 도 그 지점으로 접습니다. 사용자가 새 페이지 추가 액션을 호출했다는 것은 즉시 새 페이지에서 입력하려는 의도로 해석합니다.
 
 ### 8.2 글쓰기 (Insert delegate) [목표 설계]
 
@@ -1327,7 +1353,7 @@ fun splitPageAtCursor(
 
 페이지 나누기 후 cursor 는 새 PermanentPage P' 의 첫 paragraph 의 charOffset 0 으로 이동합니다 — 사용자가 분할을 호출한 의도가 분할 후 후반부에서 입력을 이어가려는 것으로 해석합니다.
 
-selection 이 활성 상태였다면 분할 후 selection 은 해제됩니다 (cross-PermanentPage selection 차단 — §6.3 와 일관).
+selection 이 활성 상태였다면 분할 후 selection 은 새 cursor 하나로 접힙니다 — 분할은 selection 의 두 끝을 서로 다른 PermanentPage 로 갈라 놓을 수 있으나(그런 selection 자체는 유효하다 — §6.3), 분할 뒤의 범위를 재구성하지 않고 접는 편이 명령 의도(분할 지점 뒤에서 입력을 잇는다)에 맞습니다.
 
 #### 8.4.4 invariant 보장 [목표 설계]
 
@@ -1410,7 +1436,7 @@ cursor 가 합치기 전 anchor PermanentPage 안이었다면 그대로 유지�
 
 cursor 가 합치기 전 merged PermanentPage 안이었다면, merged 의 paragraph 들이 anchor.flow.paragraphs 끝에 append 되므로 paragraphId 추적만으로 cursor 가 자동으로 합쳐진 anchor PermanentPage 안의 같은 paragraph / charOffset 으로 재배치됩니다 (§7.2 의 ParagraphId-based lookup). cursor 는 paragraphId 만으로 추적되므로 (페이지 정체 비보유 계약) 별도 페이지 필드 갱신은 없습니다.
 
-selection 이 활성 상태였다면 합치기 후 selection 은 해제됩니다 (selection 이 양쪽 페이지에 걸쳤다면 cross-PermanentPage selection 자체가 미지원이므로 사실상 현재 페이지 안에서만 가능했고, 합치기 후 단일 PermanentPage 안 selection 은 의미적으로 재구성하지 않고 해제하는 것이 안전).
+selection 이 활성 상태였다면 합치기 후 selection 은 새 cursor 로 접힙니다 — selection 이 두 페이지에 걸쳐 있었어도(§6.3) 합치기 뒤의 범위를 재구성하지 않습니다. 합치기는 paragraphId 를 보존하므로 두 끝이 한 흐름 안의 유효 위치로 남지만, 흐름 구조가 바뀐 뒤의 선택을 의미적으로 이어 갈 근거가 없어 접는 편이 안전합니다.
 
 #### 8.5.4 PageSettings 충돌 정책 [목표 설계]
 
@@ -1434,7 +1460,7 @@ anchor 와 merged 의 PageSettings 가 다를 경우 **anchor 의 PageSettings �
 
 트리거: 명시 사용자 액션 (LAYOUT 탭 페이지 설정 컨트롤). 모델 변경 명령 (`EditorCommand.ApplyPageSettings`) 으로 dispatch.
 
-호출자는 dispatch 전에 두 가지를 대조합니다. 첫째, 새 설정의 조립 base 가 대상 PermanentPage 의 현재 설정과 같은지 확인합니다 — 다르면 조립 전제가 낡은 것이므로 dispatch 하지 않습니다 (사용자가 건드리지 않은 축이 낡은 값으로 덮어써지는 것을 막습니다). 둘째, 새 설정이 대상의 현재 설정과 값이 같으면 dispatch 하지 않습니다 — 본 명령은 무변동 입력에도 성공 결과와 새 Undo 엔트리를 만들므로, 값 무변동 입력의 차단은 엔진이 아니라 호출자의 의무입니다. 대상 PermanentPage 를 커서로부터 해상하는 규칙은 §8.6.4 가 규정합니다.
+호출자는 dispatch 전에 두 가지를 대조합니다. 첫째, 새 설정의 조립 base 가 대상 PermanentPage 의 현재 설정과 같은지 확인합니다 — 다르면 조립 전제가 낡은 것이므로 dispatch 하지 않습니다 (사용자가 건드리지 않은 축이 낡은 값으로 덮어써지는 것을 막습니다). 둘째, 새 설정이 대상의 현재 설정과 값이 같으면 dispatch 하지 않습니다 — 본 명령은 무변동 입력에도 성공 결과와 새 Undo 엔트리를 만들므로, 값 무변동 입력의 차단은 엔진이 아니라 호출자의 의무입니다. 대상 PermanentPage 를 해상하는 규칙은 §8.6.4 가 규정합니다.
 
 #### 8.6.1 알고리즘 [목표 설계]
 
@@ -1479,7 +1505,7 @@ PageSettings 의 contentArea (페이지 크기 / 마진) 변화는 paragraph 의
 
 EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으로, 직접 변경 불가 입니다. EphemeralPage.id 가 `ApplyPageSettings.pageId` 로 입력될 경우 Editor 는 모델 변경 없이 `ExecutionOutcome.NoOp(reason)` 을 반환합니다.
 
-호출자(ViewModel)는 dispatch 전에 대상 PermanentPage 를 커서로부터 해상할 책임이 있습니다. 해상 입력은 `cursor.paragraphId` 이며, `Document.findOwningPermanentPage(cursor.paragraphId)` 가 산출하는 소유 PermanentPage 가 대상입니다 — 커서가 EphemeralPage 밴드에 표시 중이어도 EphemeralPage 는 Paragraph 인스턴스를 보유하지 않으므로 paragraphId 재해석이 1-hop 으로 부모 PermanentPage 를 산출합니다 ([ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) §Decision Outcome 3 — 커서는 페이지 필드를 보유하지 않습니다). 해상이 실패하면 호출자는 dispatch 하지 않고 관측성 채록 후 무시합니다 — EphemeralPage.id·미발견 pageId 입력의 엔진 NoOp 은 이 호출자 의무의 2차 방어입니다.
+호출자(ViewModel)는 dispatch 전에 대상 PermanentPage 를 해상할 책임이 있습니다. 대상은 **선택 시작점 소유 PermanentPage** 입니다 — 기준점은 선택이 있으면 Document 순서로 앞선 끝점(`PageTextSelection.anchorPoint` — 페이지 삭제 · 전체 선택 · 선택 접기와 같은 기준점), 선택이 없으면 커서이며, 그 문단을 `Document.findOwningPermanentPage` 로 1-hop 해상한 소유 PermanentPage 가 대상입니다. 이 해상은 `PageTextSelection.anchorOwner` 하나가 소유하고, ViewModel 은 선택을 다시 정렬하지 않고 이 질의에 위임합니다. 한 흐름 안의 selection 은 두 끝의 소유 페이지가 같으므로 결과가 선택 유무와 무관하고, 흐름 횡단 selection 에서는 커서(= focus)가 어느 흐름에 있든 선택이 시작된 장이 대상입니다 ([ADR-0135](/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지)). 기준점이 EphemeralPage 밴드에 표시 중이어도 EphemeralPage 는 Paragraph 인스턴스를 보유하지 않으므로 paragraphId 재해석이 1-hop 으로 부모 PermanentPage 를 산출합니다 ([ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) §Decision Outcome 3 — 커서는 페이지 필드를 보유하지 않습니다). 해상이 실패하면 호출자는 dispatch 하지 않고 관측성 채록 후 무시합니다 — EphemeralPage.id·미발견 pageId 입력의 엔진 NoOp 은 이 호출자 의무의 2차 방어입니다.
 
 ### 8.7 페이지 삭제 (Page Delete) [목표 설계]
 
@@ -1681,7 +1707,7 @@ if (!editableFieldFocused &&
 | Enter (IME / NumPad) | `EditorCommand.InsertParagraphBreak` dispatch — 조합 활성 중이면 IME 가 이 키 이벤트를 소비한 뒤 `sendKeyEvent` 로 재주입한다(HW·소프트 공용, HoneyBoard 형). 재주입은 IME 배치 경계 안(§25.1)에서 일어나므로 이 키가 도착하는 시점과 조합이 실제로 닫히는 시점이 어긋날 수 있으며, 그 어긋남의 방어는 §25.2 가 규정한다. 텍스트 채널로 `commitText("\n")` 이 도착하는 경로(Gboard 형)는 이 표 밖 — §9.2 경로로 도달해 도메인 개행 SSoT(§4.1.2)로 착지한다 |
 | 화살표 (Left/Right — Character, Up/Down — 시각 라인) | `EditorCommand.MoveCursor(direction)` dispatch — cursor 이동 (모델 변경 없음). Up/Down 은 목표 X(goal X) 를 보존한다(§23) |
 | Home / End (bare — Ctrl 미눌림) | `EditorCommand.MoveCursor(LineStart/LineEnd)` dispatch — 현재 시각 라인의 시작/끝으로 이동(§23.5). Shift+Home/End 는 아래 행과 동형(`resolveBareKeyRoute(shift)`)으로 같은 target 을 실은 `EditorCommand.ExtendSelection` 을 dispatch 한다 |
-| Shift + 화살표 | `EditorCommand.ExtendSelection(direction)` dispatch — plain `MoveCursor` 와 같은 `resolveCursorTarget` 을 공유하므로 Up/Down 포함 도메인 해상은 이미 가능했고(§23.6), 이 키 결선(`resolveBareKeyRoute` 가 `shiftPressed` 를 인자로 받아 Shift 눌림이면 `ExtendSelection`, 아니면 `MoveCursor` 로 갈리는 `directionRoute` 헬퍼)이 존재한다. anchor 보존·focus 이동은 `ExtendSelection` 실행부(도메인)의 책임이다. selection 렌더는 §24.3 이 규정하며, 그 렌더가 소비하는 selection 은 이 결선 · long-press 단어 선택(§24.1) · 전체 선택(§24.8) 이 만든다(§24 도입부). §6.3 의 cross-PermanentPage 차단(focus 를 같은 PermanentPage 안 boundary 로 clamp)이 적용된다 |
+| Shift + 화살표 | `EditorCommand.ExtendSelection(direction)` dispatch — plain `MoveCursor` 와 같은 `resolveCursorTarget` 을 공유하므로 Up/Down 포함 도메인 해상은 이미 가능했고(§23.6), 이 키 결선(`resolveBareKeyRoute` 가 `shiftPressed` 를 인자로 받아 Shift 눌림이면 `ExtendSelection`, 아니면 `MoveCursor` 로 갈리는 `directionRoute` 헬퍼)이 존재한다. anchor 보존·focus 이동은 `ExtendSelection` 실행부(도메인)의 책임이다. selection 렌더는 §24.3 이 규정하며, 그 렌더가 소비하는 selection 은 이 결선 · long-press 단어 선택(§24.1) · 전체 선택(§24.8) 이 만든다(§24 도입부). focus 는 흐름(PermanentPage) 경계에서 되돌려지지 않는다 — 새 페이지 삽입·격상으로 생긴 경계를 넘어 확장·축소·교차한다(§6.3) |
 | Ctrl+X | `ClipboardAction.Cut` dispatch — `EditorScreen` 이 host 콜백(`onCutAction`)으로 위임한다(§24.4). Shift/transform/repeat 게이트는 Z/Y 와 동일 보수 정책(Consume) |
 | Ctrl+C | `ClipboardAction.Copy` dispatch — `onCopyAction` 위임. 같은 보수 정책 |
 | Ctrl+V | `ClipboardAction.Paste` dispatch — `onPasteAction` 위임. 같은 보수 정책 |
@@ -1689,7 +1715,7 @@ if (!editableFieldFocused &&
 | Tab / Shift+Tab | indent / outdent (paragraph format 변경 — §4.3) |
 | Ctrl+B / Ctrl+I / Ctrl+U | TextFormat 토글 (§4.3) |
 | Ctrl+Z / Ctrl+Y | Undo / Redo (§10) |
-| Ctrl+A | `EditorCommand.SelectPageText` dispatch — selection = 선택 시작점(collapsed 면 커서)의 **표시 페이지**가 표시하는 텍스트 전체(§24.8). PermanentPage 흐름 전체·문서 전체가 아니다. 조합 확정·buffer reset 은 Undo/Redo 와 동형. Ctrl+Shift+A·transform 중·held repeat 는 무동작 소비 |
+| Ctrl+A | `EditorCommand.SelectPageText` dispatch — selection 이 텍스트를 두 장 이상의 시각 페이지에 걸쳐 있으면 걸친 장 전부, 아니면 선택 시작점(collapsed 면 커서)의 **표시 페이지**가 표시하는 텍스트 전체(§24.8). PermanentPage 흐름 전체·문서 전체가 아니다. 조합 확정·buffer reset 은 Undo/Redo 와 동형. Ctrl+Shift+A·transform 중·held repeat 는 무동작 소비 |
 | Page Up / Page Down | 뷰포트 페이지 전환 — 이전/다음 page 로 이동 ([renderer Spec §16](/Docs/Specs/renderer/docunote-renderer-spec) 동일 배치 정책). **`EditorCommand` 를 생성하지 않는다** — 문서 모델은 불변이며 뷰포트만 이동한다. 연속 hold/연타 시 대상이 순차 전진한다 (§18.4) |
 | Ctrl+Home / Ctrl+End | 뷰포트 페이지 전환 — 첫/마지막 page 로 이동 (동일 배치 정책, 동일 command 비생성) |
 | Modifier 단독 (Shift / Ctrl / Alt / Meta) | `false` return → `BasicTextField` 위임 |
@@ -1991,17 +2017,20 @@ sealed interface EditorCommand {
     data object CollapseSelection : EditorCommand
 
     /**
-     * 현재 selection 범위 삭제 — Document 갱신 + reflow (§4.2.4). collapsed selection ·
-     * cross-PermanentPage selection 은 NoOp. 비-collapsed selection 위 InsertText /
-     * DeleteBackward / DeleteForward / InsertParagraphBreak dispatch 시 `execute` 의 공통
-     * 프롤로그가 본 명령과 동등한 삭제를 먼저 수행한 뒤 본 동작을 잇는다(§4.1.4).
+     * 현재 selection 범위 삭제 — Document 갱신 + reflow (§4.2.4). collapsed selection 은 NoOp.
+     * 선택이 여러 흐름(PermanentPage)에 걸쳐 있으면 흐름별 구간으로 나뉘어 각자 지워지고,
+     * 흐름끼리는 잇지 않고 페이지 구조를 그대로 보존한다. 비-collapsed selection 위
+     * InsertText / DeleteBackward / DeleteForward / InsertParagraphBreak dispatch 시 `execute`
+     * 의 공통 프롤로그가 본 명령과 동등한 삭제를 먼저 수행한 뒤 본 동작을 잇는다(§4.1.4).
      */
     data object DeleteSelection : EditorCommand
 
     /**
-     * 표시 페이지 텍스트 전체 선택 — 무인자(§24.8). 대상은 선택 시작점(collapsed 면 커서)의
-     * 표시 페이지. 성공 시 selection 은 그 페이지 텍스트 전체(문단 break 는 범위 밖)로 설정되고
-     * 커서는 범위 끝(focus)에 놓인다. 텍스트가 없거나 이미 전부 선택돼 있으면 NoOp.
+     * 전체 선택 — 무인자(§24.8). 선택이 텍스트를 걸친 시각 페이지가 2장 이상이면 대상은 그 전
+     * 구간(첫 걸친 페이지의 시작 ~ 마지막 걸친 페이지의 끝, 흐름 무관), 아니면 선택 시작점
+     * (collapsed 면 커서)의 표시 페이지 텍스트 전체. 성공 시 selection 은 그 범위(문단 break 는
+     * 범위 밖)로 설정되고 커서는 범위 끝(focus)에 놓인다. 선택할 텍스트가 없거나 이미 전부
+     * 선택돼 있으면 NoOp.
      */
     data object SelectPageText : EditorCommand
 
@@ -2069,7 +2098,7 @@ sealed interface EditorCommand {
         val element: PageElement
     ) : EditorCommand
 
-    /** 새 페이지 추가 (anchor 페이지 다음). */
+    /** 새 페이지 추가 (anchor 페이지 다음). 첫 문단 서식 원천은 selection · cursor (§8.1). */
     data class InsertNewPageAfter(val anchorPageId: PageId) : EditorCommand
 
     /** 페이지 나누기 — cursor 위치에서 PermanentPage 분할 (§8.4). */
@@ -2293,9 +2322,9 @@ class EditorViewModel(
 | `canDeleteCurrentPage: StateFlow<Boolean>` | document | 도메인 `canDeletePage()` 위임 |
 | `isCurrentPageContentEmpty: StateFlow<Boolean>` | document + cursor + selection | 선택 인지 표시 페이지 (§8.7.1) |
 | `deleteTargetPageNumber: StateFlow<Int?>` | document + cursor + selection | 선택 인지 표시 페이지의 1-based 평탄 번호 — 해상 실패면 null (§8.7.7) |
-| `currentPageSettings: StateFlow<CurrentPageSettings>` | document + cursor | owner 정규화 (§8.6.4) — owner PageId 와 PageSettings 의 원자 쌍 |
+| `currentPageSettings: StateFlow<CurrentPageSettings>` | document + cursor + selection | 선택 시작점(선택이 없으면 커서) 소유 PermanentPage (§8.6.4 — `PageTextSelection.anchorOwner` 위임) — owner PageId 와 PageSettings 의 원자 쌍 |
 
-`applyPageSettingsToCurrentPage(basePageSettings, newPageSettings)` 헬퍼는 대상 해상(§8.6.4)·조립 base 대조·값 무변동 차단(§8.6)을 dispatch 전에 수행하는 `ApplyPageSettings` 의 유일한 조립 진입점입니다. 해상은 `document.value`/`cursor.value` 동기 스냅숏에서 이뤄집니다 — 해상·guard·dispatch 의 인자가 한 스냅숏에서 원자 결정돼야 하며, 파생 flow 의 재방출 지연이 끼면 판정 기준이 갈릴 수 있기 때문입니다.
+`applyPageSettingsToCurrentPage(basePageSettings, newPageSettings)` 헬퍼는 대상 해상(§8.6.4)·조립 base 대조·값 무변동 차단(§8.6)을 dispatch 전에 수행하는 `ApplyPageSettings` 의 유일한 조립 진입점입니다. 해상은 `document.value`/`cursor.value`/`selection.value` 동기 스냅숏에서 `currentPageSettings` 와 같은 질의(`PageTextSelection.anchorOwner`)로 이뤄집니다 — 해상·guard·dispatch 의 인자가 한 스냅숏에서 원자 결정돼야 하며, 파생 flow 의 재방출 지연이 끼면 판정 기준이 갈릴 수 있기 때문입니다. 새 페이지 삽입 진입점 `insertNewPageAfterCurrentPage()` 도 같은 스냅숏·같은 질의로 anchor 를 정합니다(§8.1).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:EditorViewModel`.
 
@@ -2574,20 +2603,22 @@ interface EditorEngine {
 
     /**
      * selection 범위의 plain text 추출 (복사 액션의 소스). collapsed 면 "".
-     * 문단 경계는 "\n" (§24.2). default body 없음 — 무동작 fallback 은 빈 복사 결함이다.
+     * 문단 경계와 흐름(PermanentPage) 경계는 "\n" (§24.2). default body 없음 — 무동작
+     * fallback 은 빈 복사 결함이다.
      */
     fun extractSelectedText(document: Document, selection: Selection): String
 
     /**
-     * `EditorCommand.SelectPageText` 활성 술어(§24.8) — UI 활성 술어 표면. default `false`
-     * 는 fake 호환(구현체 재정의 전 항상 비활성)이다.
+     * `EditorCommand.SelectPageText` 활성 술어(§24.8) — UI 활성 술어 표면. 대상 범위(선택이
+     * 걸친 시각 페이지가 2장 이상이면 그 전 구간, 아니면 표시 페이지 하나)가 있고 아직 전부
+     * 선택돼 있지 않으면 true. default `false` 는 fake 호환(구현체 재정의 전 항상 비활성)이다.
      */
     fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean = false
 
     /**
      * 선택 인지 표시 페이지(§8.7.1·§24.8) — 선택이 있으면 그 시작점, collapsed 면 커서의
-     * 표시 페이지. 전체 선택·페이지 삭제·삭제 확인 게이팅이 공유하는 단일 합성 지점.
-     * default `null` 은 fake 호환(구현체 재정의 전 해상 실패 취급)이다.
+     * 표시 페이지. 전체 선택의 한 장 갈래·페이지 삭제·삭제 확인 게이팅이 공유하는 단일 합성
+     * 지점. default `null` 은 fake 호환(구현체 재정의 전 해상 실패 취급)이다.
      */
     fun resolveDisplayPageId(document: Document, cursor: Cursor, selection: Selection): PageId? = null
 
@@ -2668,9 +2699,6 @@ sealed interface ExecutionOutcome {
     /** PermanentPage 의 첫 char 에서 Backspace — no-op (cross-PermanentPage 차단 §4.2.3). */
     data class BackspaceNoOp(val reason: String) : ExecutionOutcome
 
-    /** cross-PermanentPage selection 시도 — clamp 또는 거부. */
-    data class SelectionClamped(val reason: String) : ExecutionOutcome
-
     /** 페이지 나누기 실패 (§8.4) — Document 무변동, UI 가 분할 실패 안내. */
     data class SplitFailed(val cause: SplitFailureException) : ExecutionOutcome
 
@@ -2712,7 +2740,6 @@ class DeletePageFailureException(message: String, cause: Throwable) : RuntimeExc
 | `MergeFailed(cause)` | 표시 (합치기 실패 안내) |
 | `DeletePageFailed(cause)` | 표시 ("페이지 삭제 실패: …" — §8.7.6) |
 | `BackspaceNoOp(reason)` | silent (informational — 사용자가 Backspace 가 멈춘 것을 즉각 인지) |
-| `SelectionClamped(reason)` | silent (informational) |
 | `NoOp(reason)` | silent (informational) |
 
 RemoveOverlay / ReplaceOverlay 의 정상 path 는 `Success` (silent), 비적용 path 는 `NoOp(reason)` (silent) 로 위 매트릭스에 자연 포함됩니다 — element 조작 / 제거는 사용자 입력 흐름 안에서 자명하므로 별도 Snackbar 가 없습니다.
@@ -2735,7 +2762,6 @@ EditorEngine 의 표준 구현체. Domain Layer 에 위치하며 `android.*` 등
 class EditorEngineImpl(
     private var layoutEngine: LayoutEngine,
     private val undoStack: UndoStack = DefaultUndoStack(),
-    private val cursorPolicy: CursorPolicy = CursorPolicy.default(),
     private val logger: Logger = NoOpLogger
 ) : EditorEngine {
     // §4 ~ §10 의 알고리즘 구현
@@ -2743,18 +2769,21 @@ class EditorEngineImpl(
     // 가변 상태는 layoutEngine 참조 하나 — 세션 상태 0, Main 스레드 한정, 재바인딩은 adoptRelayout 에서만
 }
 
-/** Undo buffering window 등 정책 설정. */
+/**
+ * Undo buffering window 정책. 편집 엔진 조립부(DI)가 insertBufferWindowMs 를
+ * DefaultUndoStack 의 buffering window 로 넘긴다 — EditorEngineImpl 은 이 인스턴스를
+ * 직접 받지 않는다.
+ */
 data class CursorPolicy(
-    val insertBufferWindowMs: Long,
-    val crossPermanentSelectionAllowed: Boolean  //  기본값 false
+    val insertBufferWindowMs: Long
 ) {
     companion object {
-        fun default(): CursorPolicy = CursorPolicy(
-            insertBufferWindowMs           = 800,
-            crossPermanentSelectionAllowed = false)
+        fun default(): CursorPolicy = CursorPolicy(insertBufferWindowMs = 800)
     }
 }
 ```
+
+selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설정이 아니라 고정 규칙이다(§6.3) — 엔진·정책 어느 쪽에도 그 스위치가 없다.
 
 ### 13.5 Inbound — 제공하는 API [계약]
 
@@ -2766,16 +2795,17 @@ data class CursorPolicy(
 | `EditorEngine.undo` / `EditorEngine.redo` | Undo / Redo 적용 (§10). 복원 결과에 되돌림 대상(`EditorResult.revealTarget`)을 동반한다 — 빈 stack `NoOp` 과 `RollbackToSnapshot` 은 `null` (§10.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:undo` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:redo` |
 | `EditorEngine.beginUndoGroup` / `EditorEngine.commitUndoGroup` / `EditorEngine.cancelUndoGroup` / `EditorEngine.isUndoGroupActive` | IME composing 을 단일 Undo entry 로 묶는 group 위임 API — 시작 / 확정(단일 entry push) / 취소(첫 snapshot 반환, UndoStack 무변동) / 활성 여부 (§10.2.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:beginUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:commitUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:cancelUndoGroup` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:isUndoGroupActive` |
 | `EditorEngine.queryCaretScreenPosition` / `EditorEngine.querySelectionBounds` | caret / selection 화면 좌표 query (§3.3). `queryCaretScreenPosition` 은 받은 `Cursor` 의 `affinity`(§3.1)를 그대로 `LayoutEngine.resolveCaretPosition` 에 전달한다 — 프로덕션 호출은 0 이며(caret 렌더는 `EditorCanvas` → `LayoutEngine` 직결), 계약 소비자는 테스트뿐이다(재바인딩 가드·위임 인자 가드) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:queryCaretScreenPosition` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:querySelectionBounds` |
-| `EditorEngine.extractSelectedText(document, selection)` | selection 범위의 plain text 추출 — collapsed 면 `""`, 문단 경계는 `"\n"` (§24.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:extractSelectedText` |
-| `EditorEngine.canSelectPageText(document, cursor, selection)` | `SelectPageText` 활성 술어 — 대상 페이지에 선택 가능 텍스트가 있고 아직 전부 선택돼 있지 않으면 `true`(default `false`, §13.1·§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canSelectPageText` |
-| `EditorEngine.resolveDisplayPageId(document, cursor, selection)` | 선택 인지 표시 페이지 해상 — 전체 선택·페이지 삭제·삭제 확인 게이팅의 공유 합성 지점(default `null`, §13.1·§8.7.1·§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveDisplayPageId` |
-| `EditorCommand.DeleteSelection` | 현재 selection 범위 삭제 — Document 갱신 + reflow, Undo 1단위(§4.2.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:DeleteSelection` |
+| `EditorEngine.extractSelectedText(document, selection)` | selection 범위의 plain text 추출 — collapsed 면 `""`, 문단 경계와 흐름(PermanentPage) 경계는 `"\n"` (§24.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:extractSelectedText` |
+| `EditorEngine.canSelectPageText(document, cursor, selection)` | `SelectPageText` 활성 술어 — 대상 범위(선택이 텍스트를 걸친 시각 페이지가 2장 이상이면 그 전 구간, 아니면 표시 페이지 하나)에 선택 가능 텍스트가 있고 아직 전부 선택돼 있지 않으면 `true` — 명령의 무동작 조건과 정확한 여집합(default `false`, §13.1·§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canSelectPageText` |
+| `EditorEngine.resolveDisplayPageId(document, cursor, selection)` | 선택 인지 표시 페이지 해상 — 전체 선택의 한 장 갈래·페이지 삭제·삭제 확인 게이팅의 공유 합성 지점(default `null`, §13.1·§8.7.1·§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveDisplayPageId` |
+| `EditorCommand.DeleteSelection` | 현재 selection 범위 삭제 — Document 갱신 + reflow, Undo 1단위. 여러 흐름(PermanentPage)에 걸친 범위는 흐름마다 자기 구간만 지우고 흐름을 잇지 않는다(§4.2.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:DeleteSelection` |
 | `EditorEngine.resolveCursorAtPoint` | 사용자 좌표 → cursor 매핑 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveCursorAtPoint` |
 | `EditorEngine.rebindLayoutEngine(layoutEngine)` | 재-layout 채택 시 편집 엔진의 LayoutEngine 참조를 신규 인스턴스로 교체 — 히스토리·조합 그룹·정책 승계, default body 없음(§13.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:rebindLayoutEngine` |
 | `EditorViewModel.adoptRelayout(document, layoutEngine)` | 외부 install 축의 재-layout 채택 진입로 — 재바인딩 → setDocument 순서 고정, dirty 유지(§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` |
 | `EditorCommand` sealed interface — Insert / Delete / Format / AddOverlay / RemoveOverlay / ReplaceOverlay / 페이지 나누기·합치기·삭제·설정 변경 등 사용자 의도의 전 변형 | 모든 모델 mutation 의 유일한 입력 표면 (§1.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
 | `EditorViewModel.dispatch(command)` | 단일 명령 dispatch 진입점 — 모든 사용자 mutation 이 경유하는 SSoT (§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
-| `EditorCommand.SelectWordAt(pageId, pointPageLocal)` / `EditorCommand.CollapseSelection` / `EditorCommand.SelectPageText` | 지점 기반 단어 선택 / selection collapse / 표시 페이지 텍스트 전체 선택 — 텍스트 선택 표면의 세 명령 어휘 (§24.1 · §24.5 · §24.8). 셋 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` |
+| `EditorViewModel.currentPageSettings` / `EditorViewModel.applyPageSettingsToCurrentPage(basePageSettings, newPageSettings)` / `EditorViewModel.insertNewPageAfterCurrentPage()` | LAYOUT 탭 표시·적용과 새 페이지 삽입의 대상 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 를 `PageTextSelection.anchorOwner` 로 해상한다. `currentPageSettings` 는 document · cursor · selection 세 입력의 파생이다 (§8.1 · §8.6.4 · §11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:insertNewPageAfterCurrentPage` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:anchorOwner` |
+| `EditorCommand.SelectWordAt(pageId, pointPageLocal)` / `EditorCommand.CollapseSelection` / `EditorCommand.SelectPageText` | 지점 기반 단어 선택 / selection collapse / 전체 선택(걸친 시각 페이지 전 구간 또는 표시 페이지 한 장) — 텍스트 선택 표면의 세 명령 어휘 (§24.1 · §24.5 · §24.8). 셋 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` |
 | `EditorCommand.SelectTextUnitAt(pageId, pointPageLocal, unit)` / `EditorCommand.AlignSelectionFocus(edge)` | 더블탭·트리플탭 텍스트 단위 선택(`SelectWordAt` 과 같은 결과 어휘로 문장·문단을 산출) / 핸들 드래그가 잡은 끝을 focus 로 정렬하는 선행 명령 — 텍스트 선택 핸들 드래그·escalation 의 두 명령 어휘 (§24.9 · §24.10). 둘 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` |
 | `EditorViewModel.textContextMenu` / `EditorViewModel.selectedText()` / `EditorViewModel.canSelectPageText()` / `EditorViewModel.collapseSelectionIfActive()` | 텍스트 컨텍스트 메뉴 신호 채널(dispatch 결과의 **selection·outcome** 파생·소거) / 선택 텍스트 질의(복사 소스) / 전체 선택 활성 질의(도메인 `canSelectPageText` 위임, 메뉴 표출 프레임 한정 pull) / `Caret` 1 회성 신호 소거 + 조건부 collapse dispatch — **명시 소거 트리거 전량**(§24.5)의 단일 진입점 (§24.4 · §24.2 · §24.5 · §24.8) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` |
 | `EditorViewModel.revealRequest` / `EditorViewModel.onRevealHandled()` | 되돌림 지점 노출 신호 채널 — `undo`/`redo` 결과의 `revealTarget`(§10.4)에 연속 번호를 붙여 단발 요청으로 방출하고, 소비자가 배치·강조를 마치면 `onRevealHandled()` 로 소진한다. 연속 번호·소진·문서 전환 폐기의 채널 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.1 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:revealRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:onRevealHandled` |
@@ -2839,7 +2869,8 @@ data class CursorPolicy(
 | SelectionText (선택 범위 → plain text 순수 함수) | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionText.kt` |
 | SelectionOrdering (selection 문서 순서 정렬 SSoT) | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt` |
 | SelectionFormat (삽입 base 서식 산출 SSoT) | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt` |
-| PageTextSelection (표시 페이지 텍스트 범위 산식 SSoT) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt` |
+| PageTextSelection (전체 선택 범위 산식 · 선택 인지 기준점과 그 소유 페이지 SSoT) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt` |
+| FlowSegments (선택 범위의 흐름 구간 분해 SSoT — Editor·LayoutEngine 공용) | `app/src/main/java/com/starpiece/docunote/domain/document/FlowSegments.kt` |
 | ClipboardTextNormalizer (클립보드 개행 정규화) | `app/src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt` |
 | TextContextMenuRequest / TextContextMenuController (텍스트 메뉴 신호 채널) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/text/` |
 | SelectionLayer (선택 하이라이트 렌더) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionLayer.kt` |
@@ -2879,7 +2910,7 @@ data class CursorPolicy(
 | [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) | 커서 식별자 계약 — paragraphId 권위, 소비 시점 재해석 | §6.1(reflow 후 cursor 유지 — paragraphId 그대로, 표시 페이지는 소비 시점 산출)·§6.2(격상 후 splitMappings 재매핑)의 결정 근거, §5.2 overlay 귀속 폴백 사다리, §8.1.1 새 페이지 삽입 anchor 조회, §8.4 페이지 나누기 진입 검증, §8.6.4 페이지 설정 변경 호출자의 대상 PermanentPage 해상의 소비 정책 근거 — 페이지 정체가 필요한 소비자는 fail-loud 직접 조회 대신 paragraphId 기반 소비 시점 재해석을 경유하고 재해석 실패는 crash 가 아니라 강등 outcome 으로 처리한다. §8.7.1 의 DeletePage 대상 해상(`resolveCaretPosition` 의 `CaretPosition.pageId` = 표시 페이지, owner 정규화 폴백 없음)은 이 계약의 "소비 시점 재해석" 산출 권위 분리(§Decision Outcome 3)를 그대로 적용한 것 — 새 재해석 규칙이 아니다. cursor 자체에서 페이지 식별자가 완전히 소거된 필드 형태(2-tuple)는 [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약)의 보완 범위다 |
 | [ADR-0032](/Docs/Decisions/ADR-0032-페이지삭제의파괴적명령화와자식승계의미론) | 페이지 삭제의 파괴적 명령화와 자식 승계 의미론 | §8.7 전체(대상 해상 · D1 (a)~(d) 의미론 · 자식 승계 · 마지막 페이지 가드)와 §11.1 `EditorCommand.DeletePage`, §13.1.1 `DeletePageFailed` Snackbar 행의 결정 근거 — 신규 파괴적 `DeletePage` 명령 도입과, 병합(§8.5)과의 역할 분담(삭제=파괴·자식 승계·마지막 페이지 보호 / 병합=이전 페이지 흡수)을 규정한다 |
 | [ADR-0033](/Docs/Decisions/ADR-0033-분할overlay분배의분할선과좌표계규약) | 분할 overlay 분배의 분할선과 좌표계 규약 | §2.2 의 `LayoutEngine.split` 호출과 §8.4.1 의 문단 경계 정렬 3분기가 실어 보내는 인자의 의미 근거 — 좌표 해석과 분할선 산출은 전부 LayoutEngine 이 소유하고 Editor 는 좌표를 산출하지 않으며, 문단 끝 분할과 문단 중간 분할이 엔진 수신 인자로 동형이므로 anchor 표시 국면의 문단 끝 분할만 경계 분할 정규형(`cursorCharOffset = 0`)으로 인코딩해 두 국면을 분리한다 |
-| [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | §11.2 `currentPageSettings` 가 커서 소유 PermanentPage 를 따르게 되면서 여백 프리셋 명시 의도(`selectedMarginPreset`, Presentation 상태 — ADR-0019)가 owner 전환 시 대상 페이지 margins 로 재-seed 되는 근거 — 재-seed 트리거는 owner PageId 전환으로만 한정되고, 같은 페이지 안 값 변화(mm 편집·Undo)로는 발화하지 않는다 |
+| [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | §11.2 `currentPageSettings` 가 대상 PermanentPage 를 따르게 되면서 여백 프리셋 명시 의도(`selectedMarginPreset`, Presentation 상태 — ADR-0019)가 owner 전환 시 대상 페이지 margins 로 재-seed 되는 근거 — 재-seed 트리거는 owner PageId 전환으로만 한정되고, 같은 페이지 안 값 변화(mm 편집·Undo)로는 발화하지 않는다. 트리거 기준 "커서 소유 PermanentPage" 는 선택이 있는 국면에서 [ADR-0135](/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 부분 대체한다(기준 = 선택 시작점 소유 페이지, 구현 규칙은 유효) |
 | [ADR-0035](/Docs/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.4/§8.5 의 트리거가 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유, §11.2 파생 StateFlow 표에서 `canMergeWithPreviousPage` 가 빠진 이유의 결정 근거 — ADR-0032 Decision Outcome 5항(합치기·삭제 병존 서술)을 부분 대체한다 |
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §2.2 가 위임하는 `LayoutEngine.computePageTextSlice` 소비 계약(렌더/hit-test/caret·selection 공유 생산자)의 상위 근거 — Editor 자신은 line 산출을 직접 하지 않고 이 단일 생산자를 소비한다 |
 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §3.1 의 `Cursor` 2-tuple 정의, §5.2 의 `AddOverlay.Target` 공급형/해상형 이원화, §5.3·§6.1·§6.2 의 cursor 유지/재매핑 정책의 결정 근거 — ADR-0031 을 보완(비역전)하며, 필드 제거는 ADR-0031 의 대안 A/B/C 밖의 제4안이다 |
@@ -2902,7 +2933,7 @@ data class CursorPolicy(
 | [ADR-0057](/Docs/Decisions/ADR-0057-억제기준선의표출기간추적) | 억제 기준선의 표출 기간 추적 (ADR-0053 3항 캡처 시점 부분 대체) | §21.6 ②의 dismiss 억제 기준선 서술(표출 개시 캡처 + 표출 기간 중 전진)과 §22 "억제 해제 identity" 용어 갱신의 결정 근거 — dismiss 는 그때까지 통지된 편집분 전부를 억제하고 그 뒤 새 편집분의 확정 실패에서만 재무장한다(D22) |
 | [ADR-0061](/Docs/Decisions/ADR-0061-시각라인이웃해상의LayoutEngine소유) | 시각 라인 이웃 해상의 LayoutEngine 소유 — 복합 질의 계약과 wrap 경계 caret 상한 | §2.2 가 호출하는 `LayoutEngine.locateVisualLine`/`resolveVerticalNeighbor` 신설과, §23 전체(시각 라인 이동·wrap 경계 caret 상한 `I-EE8`·경계 정책)가 그 질의를 소비하는 근거 — 시각 라인 식별·이웃 열거·X↔offset 역매핑은 Layout 이 소유하고 Editor 는 line/Y 를 직접 산출하지 않는다(ADR-0036 정합) |
 | [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) | 목표 X(goal X)의 Application 보유와 도메인 표면 왕복 | §11.1 `CursorTarget.Direction.goalXInContent` · §13.1 `EditorResult.goalXInContent` · §11.2 `EditorViewModel.verticalGoal` 슬롯과 dispatch Phase 2/5 결선의 결정 근거 — 무효화는 명령 표가 아니라 (Document 인스턴스, Cursor 값) 쌍 결합(`I-EE3`, §23.2)이다 |
-| [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) | 커서 방향 이동의 PermanentPage 흐름 횡단 — Up/Down·Left/Right 대칭 | §23.3 이 규정하는 비변이 커서 이동의 흐름 경계 횡단 정책(Up/Down 은 `resolveVerticalNeighbor` 내부 횡단, Left/Right 는 `Document.findPreviousPermanentPage`/`findNextPermanentPage` 반복 적용)의 결정 근거 — I-FP5(reflow 격리·Backspace 병합 차단)는 변이 명령 전용이며 비변이 이동을 제약하지 않는다는 해석을 확정한다 |
+| [ADR-0063](/Docs/Decisions/ADR-0063-커서방향이동의PermanentPage흐름횡단) | 커서 방향 이동의 PermanentPage 흐름 횡단 — Up/Down·Left/Right 대칭 | §23.3 이 규정하는 비변이 커서 이동의 흐름 경계 횡단 정책(Up/Down 은 `resolveVerticalNeighbor` 내부 횡단, Left/Right 는 `Document.findPreviousPermanentPage`/`findNextPermanentPage` 반복 적용)의 결정 근거 — I-FP5(reflow 격리·Backspace 병합 차단)는 변이 명령 전용이며 비변이 이동을 제약하지 않는다는 해석을 확정한다. Consequences 마지막 항(변이 명령은 흐름 경계에서 멈춘다는 비대칭)은 선택 범위 편집에 한해 [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) 가 부분 대체한다 |
 | [ADR-0064](/Docs/Decisions/ADR-0064-시각라인이웃산출커서의표시페이지정합보정) | 시각 라인 이웃 산출 커서의 표시 페이지 정합 — 후보 라인 안 귀속 구간 보정 | §23.3 의 산출 커서 정합 문단이 LayoutEngine 내부 보정에 기대는 근거 — Editor 는 표시 페이지 재확인을 하지 않는다 |
 | [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) | 편집 엔진 LayoutEngine 참조의 재생성 시 재바인딩 — 편집·질의·렌더 세대 통일 | §13.1 `EditorEngine.rebindLayoutEngine` 신설과 §11.2 `adoptRelayout(document, layoutEngine)` 의 재바인딩 → 설치 순서 고정의 결정 근거 — 재생성 뒤 편집·질의·렌더가 같은 `LayoutEngine` 세대를 공유하도록 협력자 참조를 재바인딩하며, §1.3 의 dispatch 관문 바깥 범주(외부 install 축)가 Document 뿐 아니라 그 문서를 각인한 LayoutEngine 참조까지 아우르게 넓힌다 |
 | [ADR-0068](/Docs/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택) | 텍스트 선택 표면의 자체 Compose Popup 채택 — 플랫폼 ActionMode·텍스트 툴바 배제와 메뉴 골격 공용화 | §24.4 의 메뉴 표면이 플랫폼 텍스트 툴바가 아니라 자체 Compose `Popup` 인 근거이자, 그 Popup 골격(`AnchoredContextMenuPopup`)과 배치 3분할을 선택 element 메뉴와 공유하도록 공용화한 근거 — Editor 가 글자를 직접 그려 플랫폼 선택 도구가 붙지 않는다는 구조에서 나온다 |
@@ -2918,14 +2949,14 @@ data class CursorPolicy(
 | [ADR-0083](/Docs/Decisions/ADR-0083-IME버퍼정합의coordinator모델관측재동기) | IME 버퍼 정합의 소유 — 모델 관측형 재동기와 순수 건전성 술어, 명령 dispatch SSoT 비승격 | §25.3(버퍼↔모델 정합 — 관측 공급자·기대 상태·재기준선·건전성 술어·tail 정합 재동기, `I-EE5`)의 결정 근거 — 명령 dispatch SSoT(ADR-0012)의 경계를 명시하며 그것을 대체하지 않는다. Decision Outcome 중 "문단 경계 횡단" 1항은 [ADR-0092](/Docs/Decisions/ADR-0092-재동기트리거의버퍼모델tail정합정밀화) 가 부분 대체한다(그 외 항은 유효) |
 | [ADR-0084](/Docs/Decisions/ADR-0084-IME통로필드의EditorInfo계약유지) | IME 통로 필드의 EditorInfo 계약 유지 — 여러 줄 + 엔터 액션 없음 + 액션 미지정, 액션 채널 비결선 | §25.4(IME 통로 필드의 EditorInfo 계약 — MULTI_LINE ∧ NO_ENTER_ACTION ∧ action UNSPECIFIED, 액션 채널 비결선)의 결정 근거 |
 | [ADR-0085](/Docs/Decisions/ADR-0085-기대상태불일치의제거동반한정거부) | IME 값 거부 조건의 제거 동반 한정 — 기대 상태 불일치 단독은 거부 사유가 아니다 | §25.3 의 건전성 술어 규칙 ④(`OUT_OF_BAND_REMOVAL` 은 제거 동반 시에만 성립, 순수 삽입은 기대 불일치와 무관하게 통과)의 결정 근거 — 문서 세대 표식의 텍스트 무관 전진이 정상 조작마다 첫 자모를 유실시키는 것을 막는다 |
-| [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) | 선택 대체 semantics 의 도메인 단일 transaction — dispatch 레벨 공통 프롤로그와 IME buffer 불변식 | §4.1.4·§4.2.4(선택 대체 프롤로그와 `DeleteSelection`)·§24.7(`I-EE7`)의 결정 근거 — 대체 semantics 를 화면 어댑터의 2-dispatch 합성이 아니라 실행 관문 프롤로그(도메인 단일 transaction)에 두어 되돌리기 1단위·재귀 삽입 경로 무재발화·IME buffer 불변식을 함께 확보한다. Decision Outcome 2항 뒤 절("되돌리기 사슬이 대체 지점에서 끊긴다")의 후방 반쪽은 [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) 가 부분 대체한다(그 외 항은 유효) |
-| [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장) | 키보드 선택 확장 결선과 목표 X 주입 대상의 확장 — Shift+방향키가 만드는 두 번째 선택 생산자 | §9.4 Shift+화살표 행·§23.6(결선과 goal X 주입)의 결정 근거 — `resolveBareKeyRoute` 가 Shift 눌림을 인자로 받아 `ExtendSelection` 을 dispatch 하고, 목표 X 주입 대상을 `MoveCursor` 에서 수직 `ExtendSelection` 까지 넓힌다(슬롯 형상·무효화 조건은 무변경). "전체 선택은 범위 밖" 1항은 [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) 이 부분 대체한다 |
-| [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) | 전체 선택의 범위 — 커서 표시 페이지(시각 페이지) 단위 한정과 텍스트 메뉴 편입 | §24.8(`SelectPageText`)·§9.4 Ctrl+A 행·§24.4 항목 표(전체 선택 편입)의 결정 근거 — 전체 선택의 대상을 문서 전체·흐름 전체가 아니라 **현재 시각 페이지**로 한정한다(사용자가 인지하는 유일한 단위). 대상 페이지 권위는 페이지 삭제와 같은 `EditorEngine.resolveDisplayPageId`(선택 인지 합성 — 해상 자체는 `LayoutEngine.resolveCaretPosition`), 인자 없는 단일 명령, 끝점은 문단 break 제외 정규형. Consequences 의 커서 소비자 수용 항("커서를 대상으로 삼는 다른 기능이 다음 장을 가리킨다")은 [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 가 부분 대체한다(그 외 Decision Outcome 항은 유효) |
+| [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction) | 선택 대체 semantics 의 도메인 단일 transaction — dispatch 레벨 공통 프롤로그와 IME buffer 불변식 | §4.1.4·§4.2.4(선택 대체 프롤로그와 `DeleteSelection`)·§24.7(`I-EE7`)의 결정 근거 — 대체 semantics 를 화면 어댑터의 2-dispatch 합성이 아니라 실행 관문 프롤로그(도메인 단일 transaction)에 두어 되돌리기 1단위·재귀 삽입 경로 무재발화·IME buffer 불변식을 함께 확보한다. Decision Outcome 2항 뒤 절("되돌리기 사슬이 대체 지점에서 끊긴다")의 후방 반쪽은 [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) 가, "강등" 항의 "서로 다른 페이지 흐름에 걸쳐 있으면" 조건은 [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) 가 부분 대체한다(그 외 항은 유효) |
+| [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장) | 키보드 선택 확장 결선과 목표 X 주입 대상의 확장 — Shift+방향키가 만드는 두 번째 선택 생산자 | §9.4 Shift+화살표 행·§23.6(결선과 goal X 주입)의 결정 근거 — `resolveBareKeyRoute` 가 Shift 눌림을 인자로 받아 `ExtendSelection` 을 dispatch 하고, 목표 X 주입 대상을 `MoveCursor` 에서 수직 `ExtendSelection` 까지 넓힌다(슬롯 형상·무효화 조건은 무변경). "전체 선택은 범위 밖" 1항은 [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) 이, "clamp 된 결과에는 목표 X 를 싣지 않는다" 항은 [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) 가 부분 대체한다 |
+| [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) | 전체 선택의 범위 — 커서 표시 페이지(시각 페이지) 단위 한정과 텍스트 메뉴 편입 | §24.8(`SelectPageText`)·§9.4 Ctrl+A 행·§24.4 항목 표(전체 선택 편입)의 결정 근거 — 전체 선택의 대상을 문서 전체·흐름 전체가 아니라 **현재 시각 페이지**로 한정한다(사용자가 인지하는 유일한 단위). 대상 페이지 권위는 페이지 삭제와 같은 `EditorEngine.resolveDisplayPageId`(선택 인지 합성 — 해상 자체는 `LayoutEngine.resolveCaretPosition`), 인자 없는 단일 명령, 끝점은 문단 break 제외 정규형. Consequences 의 커서 소비자 수용 항("커서를 대상으로 삼는 다른 기능이 다음 장을 가리킨다")은 [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 가 부분 대체한다. 결정 C 의 "현재 시각 페이지 한 장" 범위와 2항 대상 해상 · 6항 흐름 횡단 유보 · Consequences 셋째 (−) 항 첫 문장은 선택이 텍스트를 두 장 이상에 걸친 국면에 한해 [ADR-0136](/Docs/Decisions/ADR-0136-전체선택의걸친시각페이지전구간확장) 이 부분 대체한다(시각 페이지 단위라는 본지와 그 외 Decision Outcome 항은 유효) |
 | [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §8.6 이 갱신하는 `PageSettings` 에 방향 축이 없고 페이지 크기 하나가 실효 치수로 남는 근거이자, §26.3 의 방향 파생·전치 토글 의미론의 결정 근거 — 방향은 저장 필드가 아니라 치수 대소에서 파생되며, 크기를 바꾸는 모든 경로가 여백 clamp 를 동반한 단일 관문을 지난다 |
-| [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §26.1·§26.2 의 승계·합치기 처분과 §26.6 페이지 패널 한계가 "페이지마다 설정이 다를 수 있다" 를 전제로 서술되는 근거 — 배치 규약 자체(세로 누적·좌측 정렬·초기 맞춤 기준)의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §21 이며 본 문서는 승계 축만 소유한다 |
-| [ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) | 임의 페이지 치수 입력 UI 노출 — 용지 사용자 정의 항목 열거와 의도 채널 수명 분리 | §26.4 전체(사용자 정의 항목 노출 · 폭·높이 2 필드 · 명시 의도 채널의 일회성 수명 · 입력 범위의 집행 경계)와 §26.3 의 방향 컨트롤 표출 조건의 결정 근거 — 여백 프리셋 의도 채널([ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속)·[ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed))과 소유 위치·수명이 갈리는 이유를 소유한다. Decision Outcome 5항의 범위 유도 근거는 [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) 이 부분 대체한다(집행 경계 원칙은 유효) |
+| [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §26.1·§26.2 의 승계·합치기 처분과 §26.6 페이지 패널 한계가 "페이지마다 설정이 다를 수 있다" 를 전제로 서술되는 근거 — 배치 규약 자체(세로 누적·좌측 정렬·초기 맞춤 기준)의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §21 이며 본 문서는 승계 축만 소유한다. 적용 형태 1항의 대상 정의 "커서가 놓인 사용자 생성 페이지" 는 선택이 있는 국면에서 [ADR-0135](/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 부분 대체한다(§8.6.4) |
+| [ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명) | 임의 페이지 치수 입력 UI 노출 — 용지 사용자 정의 항목 열거와 의도 채널 수명 분리 | §26.4 전체(사용자 정의 항목 노출 · 폭·높이 2 필드 · 명시 의도 채널의 일회성 수명 · 입력 범위의 집행 경계)와 §26.3 의 방향 컨트롤 표출 조건의 결정 근거 — 여백 프리셋 의도 채널([ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속)·[ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed))과 소유 위치·수명이 갈리는 이유를 소유한다. Decision Outcome 5항의 범위 유도 근거는 [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) 이 부분 대체한다(집행 경계 원칙은 유효). 6항의 재판정 기준 "커서가 다른 페이지로 옮겨가면" 은 선택이 있는 국면에서 [ADR-0135](/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 부분 대체한다(기준 = LAYOUT 대상 페이지의 전환, §26.4) |
 | [ADR-0092](/Docs/Decisions/ADR-0092-재동기트리거의버퍼모델tail정합정밀화) | 재동기 트리거의 버퍼↔모델 tail 정합 정밀화 — 문단 경계 횡단 판정의 대체 | §25.2(재동기 무장 원천)·§25.3(버퍼↔모델 tail 정합 재동기, `I-EE5`)·§22(재동기 용어)의 결정 근거 — 재동기 트리거를 "자기 dispatch 가 문단 경계를 넘었는가" 에서 "자기 dispatch 뒤 모델 커서 직전 텍스트가 버퍼(창 정규화)의 접미가 아니게 됐는가" 로 전면 치환한다. 페이지 전체 대체 뒤 첫 조합이 불필요하게 끊기던 결함과 같은 문단 안 stale 이 새지 않던 결함을 한 규칙으로 함께 덮는다 |
-| [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) | 파괴적 페이지 명령의 대상 권위 — 선택 인지 표시 페이지로의 통일 | §8.5("삭제와의 대상 해상 비대칭")·§8.7 도입·§8.7.1(대상 해상)·§8.7.7(삭제 확인 게이트)·§11.2(`isCurrentPageContentEmpty`)의 결정 근거 — 페이지 삭제와 그 확인 게이팅의 대상 권위를 커서에서 **선택 인지 표시 페이지**(`EditorEngine.resolveDisplayPageId` — collapsed 면 커서, 아니면 선택 시작점)로 통일한다. 전체 선택 뒤 페이지 삭제가 선택한 장이 아니라 커서가 놓인 다음 장을 지우던 어긋남을 없앤다. Consequences 의 접힘 뒤 경계 잔류 수용 항은 [ADR-0097](/Docs/Decisions/ADR-0097-선택소거착지의Document순서시작점규약) 가 부분 대체한다 |
+| [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) | 파괴적 페이지 명령의 대상 권위 — 선택 인지 표시 페이지로의 통일 | §8.5("삭제와의 대상 해상 비대칭")·§8.7 도입·§8.7.1(대상 해상)·§8.7.7(삭제 확인 게이트)·§11.2(`isCurrentPageContentEmpty`)의 결정 근거 — 페이지 삭제와 그 확인 게이팅의 대상 권위를 커서에서 **선택 인지 표시 페이지**(`EditorEngine.resolveDisplayPageId` — collapsed 면 커서, 아니면 선택 시작점)로 통일한다. 전체 선택 뒤 페이지 삭제가 선택한 장이 아니라 커서가 놓인 다음 장을 지우던 어긋남을 없앤다. Consequences 의 접힘 뒤 경계 잔류 수용 항은 [ADR-0097](/Docs/Decisions/ADR-0097-선택소거착지의Document순서시작점규약) 가 부분 대체한다. 같은 기준점을 비파괴 페이지 명령(LAYOUT·새 페이지 삽입)으로 넓히는 확장은 [ADR-0135](/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 소유하고, 셋째 항 중 전체 선택 범위 산출이 선택 인지 표시 장 질의를 부르는 부분은 선택이 두 장 이상에 걸친 국면에서 [ADR-0136](/Docs/Decisions/ADR-0136-전체선택의걸친시각페이지전구간확장) 이 부분 대체한다 |
 | [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) | 선택 대체 뒤 되돌리기 사슬의 후방 흡수 허용 — 전방 차단 한정 | §4.1.4(선택 대체 chain 절단)·§10.1(`push` 두 축)·§10.2.2(debounce 알고리즘·`chainable`)·§10.2.3(group barrier-after)의 결정 근거 — 선택 대체 dispatch 의 전방 차단(barrier-before)은 유지하되 후방(barrier-after)은 본 동작이 `InsertText`/`InsertParagraphBreak` 일 때만 풀어, 대체 직후 이어 치는 타이핑이 같은 되돌리기 항목으로 흡수되게 한다 |
 | [ADR-0095](/Docs/Decisions/ADR-0095-Run경계착지정책의단일소유) | Run 경계 착지 정책의 단일 소유 — Run 조회 SSoT 로의 삽입 실행부 수렴 | §4.1.2(`insertText` 알고리즘)·§20.2(승계 기준 F)·§20.6(소비 — 착지)의 결정 근거 — Run 경계 착지 정책의 정의처를 `findRunIndexAtOffset` 한 곳으로 수렴시켜, 굵은 낱말을 두 글자로 바꿔 쓸 때 둘째 글자부터 평문으로 떨어지던 결함(조회 규칙과 삽입 실행부 규칙의 불일치)을 없앤다 |
 | [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) | 퇴화 구성의 강제 1줄 진행 채택 — 미지원 규정의 계약 전환과 페이지 수 무상한 수용 | §8.7.4 의 "결과 flow 비지 않음" 전제가 퇴화 구성에서도 유지되고 선행 break 정규화 폴백의 도달 조건이 결함 breaker 하나로 좁혀지는 근거이자, §26.7 이 페이지 설정 UI 에 상류 차단을 두지 않는 근거. 강제된 줄의 가시 범위와 적중 정의역(Decision Outcome 2항)은 [ADR-0102](/Docs/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) 가 부분 대체한다(§24.5 "여백 tap" ② 의 정의역 축소) |
@@ -2944,7 +2975,7 @@ data class CursorPolicy(
 | [ADR-0110](/Docs/Decisions/ADR-0110-파괴적명령대상의표시페이지산출이affinity를따름) | 파괴적 명령 대상의 표시 페이지 산출이 affinity 를 따름 — 보이는 장이 곧 대상 장 | §5.2 의 `AddOverlay.Target` caret 표시 페이지 해상과 §8.7.1 의 페이지 삭제 대상 해상이 커서의 `affinity` 를 질의에 전달하는 근거 — [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 의 "대상은 커서의 표시 장 그대로" 규칙을 페이지 경계까지 지킨다(규칙 대체 아님). 선택이 있을 때의 기점은 Downstream 으로 정규화한다 |
 | [ADR-0111](/Docs/Decisions/ADR-0111-커서값동등확장의목표X슬롯흡수) | 커서 값 동등 확장의 목표 X 슬롯 흡수 — 시각 자리가 바뀌면 열을 재캡처한다 | §23.2 `I-EE3` 의 "`Cursor` 값 동등의 범위" 문면과 그 수용된 이탈 한정의 결정 근거 — [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) 의 "같은 offset 재탭" 이탈 조항을 부분 대체하고 쌍 결합 무효화 구조는 유지한다 |
 | [ADR-0113](/Docs/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) | 편집형 필드 focus 중 드롭다운 앵커 열기의 편집 중 값 확정과 색상 코드 필드의 유효값 즉시 확정 | §18.9 의 편집형 필드 focus 중 앵커 열기 확정 · 글꼴 크기 앵커 제외 · 색상 코드 필드의 유효값 즉시 확정, §26.4 의 focus 해제 원인 열거의 결정 근거 — [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 서식 표면 IME 중립(문서가 focus 를 쥔 규제)과 정의역이 다른 규약을 병립시킨다(0109 의 상태 · 대체 행은 그대로다) |
-| [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) | 텍스트 선택 핸들 드래그 확장 모델과 드래그 중 컨텍스트 메뉴의 프레임 게이트 — 길게 누르기 유지 드래그 진입점 통합 · 화면 dp 고정 · 교차 허용 · 메뉴 숨김 | §24.9 전체(핸들 표시 대상·기하·hit 순서·명령 경로·두 진입점·교차 허용·2-finger/취소·외부 소거·IME 세션 무접촉)와 §24.4 표출 게이트 8 항(드래그 진행 프레임 메뉴 숨김)의 결정 근거 — long-press 유지 드래그를 핸들 arm 의 두 번째 진입점으로 통합하고, 잡은 끝을 `AlignSelectionFocus` 로 focus 에 정렬한 뒤 `ExtendSelection` 프레임을 반복 dispatch 하는 두 명령 모델을 확정하며, 진행 중에는 메뉴를 숨기고 release 로 복귀시킨다 |
+| [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) | 텍스트 선택 핸들 드래그 확장 모델과 드래그 중 컨텍스트 메뉴의 프레임 게이트 — 길게 누르기 유지 드래그 진입점 통합 · 화면 dp 고정 · 교차 허용 · 메뉴 숨김 | §24.9 전체(핸들 표시 대상·기하·hit 순서·명령 경로·두 진입점·교차 허용·2-finger/취소·외부 소거·IME 세션 무접촉)와 §24.4 표출 게이트 8 항(드래그 진행 프레임 메뉴 숨김)의 결정 근거 — long-press 유지 드래그를 핸들 arm 의 두 번째 진입점으로 통합하고, 잡은 끝을 `AlignSelectionFocus` 로 focus 에 정렬한 뒤 `ExtendSelection` 프레임을 반복 dispatch 하는 두 명령 모델을 확정하며, 진행 중에는 메뉴를 숨기고 release 로 복귀시킨다. "범위" 항의 clamp 승계 문장과 Consequences (+) 둘째 항의 clamp 부분은 [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) 가 부분 대체한다(드래그는 흐름 경계에서 멈추지 않는다) |
 | [ADR-0115](/Docs/Decisions/ADR-0115-비collapsed텍스트선택성립시element선택대칭해제) | 비어 있지 않은 텍스트 선택이 성립하면 요소 선택을 해제하는 대칭 규칙 | §24.5 "비-collapsed 텍스트 선택 성립" 행의 결정 근거 — element 선택 전이가 텍스트 선택을 접는 기존 규칙의 반대 방향을 대칭으로 세워, 현재 IME 세션 축 아래에서 도달 경로가 소멸한 뒤에도 불변식 벨트로 유지한다 |
 | [ADR-0116](/Docs/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) | 더블탭·트리플탭 텍스트 단위 선택(escalation) — 문장·문단 사상, 글자 위 게이트 공유, 단일 tap 즉시 배치와 둘째 tap 재판정 | §24.10 전체(tap 사슬·단위 사상·단일 tap 즉시·글자 위 판정·문장 trim·문단 정규형·4 번째 tap 이후 처분·미발생 다중 tap 의 낙하)의 결정 근거이자, §24.1 이 승계하는 `isPointOnGlyphAt` 게이트를 문장·문단 단위까지 공유시키는 근거 — [ADR-0073](/Docs/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재) 의 단어 경계 위임을 문장 단위로 확장한다 |
 | [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 — 어댑터 tick 연속 write, 48 dp 밴드의 침투 비례 램프, armed-by-exit, 커서 추종과의 정의역 분리 | §24.9 의 가장자리 자동 스크롤 위임 문구와 §22 "가장자리 밴드" 용어의 결정 근거 — 산식·write 경로의 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §22 이며, 본 문서는 그 위임만 소유한다. 커서 추종 결정군([ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외)·[ADR-0072](/Docs/Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리)·[ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입))과는 병립하며 대체하지 않는다 |
@@ -2955,6 +2986,10 @@ data class CursorPolicy(
 | [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 — 릴리스 노트 고지, 자동 재저장 없음 | §11.2 의 `installDocument` 가 성공 시 `markInstalled` 로 dirty 를 초기화하는 규율(§12.1)과 §21 의 "편집분만 격리 보존" 전제가 "자동 재저장 없음" 의 근거다 — 구 앱이 저장한 문서는 [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) 규정 1 의 진입점 재-layout 이 열 때 자동 흡수하되 그 산출은 clean 으로 설치되므로 편집 없이 닫으면 파일이 바뀌지 않고, 재-layout 된 chain 은 사용자 편집 뒤 자동 저장(§12)으로만 파일에 실린다(§11.2 의 `adoptRelayout` 이 dirty 를 유지하는 규칙도 같은 원칙이다 — 재-layout 이 정규화한 내용은 이미 dirty 인 세션의 다음 저장에 실린다). 앱 안에는 고지 · 마커 · 다이얼로그를 두지 않으므로 §8 의 사용자 UI 액션과 §21.6 의 표출 규약에 신설 항목이 없다. 복구 스냅샷 주입(§21.4, [ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론))의 clean 마킹 우회와는 별개 축이다. [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) Consequences 의 cold 엔진 fit 어긋남 서술을 "구 앱 산출 문서의 저장값 한정" 으로 좁히는 정정도 이 결정이 소유한다 |
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 — hit 24 dp · 회전 오프셋 40 dp · 메뉴 gap 비대칭 · 고배율 hit 하한 폐기 | §27 전체(dp 규격 · 세 소비자 단일 원천 · 환산 두 갈래 · 오프셋 불변식 · 겹침 최근접 · 메뉴 gap 비대칭 · 성립 조건)와 §24.9 hit 순서 문단의 element 핸들 최근접 문면, §24.4 배치 3분할 1 단의 element gap 비대칭 문면의 결정 근거 — 보이는 크기 · 잡히는 크기 · 회전 오프셋 세 값이 서로 다른 단위와 서로 다른 배율 결합식으로 흩어져 있던 것을 한 dp 원천으로 통합하고, 반경 안 첫 매치 반환을 최근접으로 바꾼 결정이다. [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 텍스트 선택 핸들 dp 규약을 element 축으로 **부분 확장**하며 대체하지 않는다 — §24.9 의 텍스트 핸들 규격 · 동률 End tie-break 는 그대로다. [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) 의 판정 정의역(owner page 기준 unclamped self-hit · 첫 선택의 페이지 사각형 한정)도 그대로이며, 이 결정은 그 정의역 안에서 쓰이는 반경 · 오프셋의 **단위**만 바꾼다. DOCUNOTE-248 이 확정한 element 메뉴의 anchor base 점 · 배치 사다리 · Popup 골격은 바뀌지 않는다 |
 | [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) | 되돌림 지점의 산출 권위를 복원 전후 문서 identity diff 로 | §10.4 전항(산출 자리와 `after` 인자 제약 · `RollbackToSnapshot` 정의역 한정 · 빈 stack 갈래 · 대상 축 · 표시 위임)과 §13.1 `EditorResult` 의 선택 필드 1개 확장, §22 "되돌림 대상" 용어의 결정 근거 — 되돌림이 무엇을 바꿨는지를 이력 entry 의 종류가 아니라 복원 전후 문서 인스턴스의 대조로 산출하기로 한 결정이다. 그 직접 귀결로 §10.1 의 `DocumentSnapshot` 자료형과 `UndoStack` 의 push 정책 · 흡수 규칙 · 복원 순서가 무변경으로 남고, 확장은 `EditorResult` 의 기본값 있는 선택 필드 하나로 닫힌다(`goalXInContent` 와 같은 형태 — [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복)). 복원 뒤의 뷰포트 배치와 강조 렌더는 본 문서의 영역이 아니며 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23 이 소유한다 — 그 배치 소유의 이전은 [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전), 강조의 형상 · 시간 축은 [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) 이 규정한다 |
+| [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) | 흐름 횡단 텍스트 선택의 개방과 범위 편집의 흐름별 구간 처리 — 구조 보존·비접합 | §6.3 전체(흐름 횡단 selection 의 생산·소비 규칙)·§4.1.4(흐름 횡단 선택 위 대체)·§4.2.4(흐름별 구간 삭제·흐름 경계만 덮은 선택)·§4.3.1(흐름별 구간 서식 적용)·§24.2(흐름 경계 = 줄바꿈)·§9.4 Shift+화살표 행·§23.6(흐름 횡단 확장의 goal X)·§24.9(드래그의 흐름 경계 무정지)의 결정 근거 — 선택 생산자는 흐름 경계에서 끝점을 되돌리지 않고, 범위 소비자는 선택을 흐름 구간으로 나눠 흐름마다 자기 구간만 처리하며 흐름을 잇지 않는다(모든 페이지 존치). 분해 규칙은 하이라이트 산출과 편집 소비자가 공유하는 정의 하나다 |
+| [ADR-0135](/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) | 선택 중 페이지 단위 비파괴 명령의 대상 — 선택 시작점 소유 페이지 | §8.1(새 페이지 삽입 위치)·§8.6.4(LAYOUT 대상 해상)·§11.2(`currentPageSettings`·`applyPageSettingsToCurrentPage`)·§13.5 해당 행·§26.4 명시 선택의 수명 항의 결정 근거 — 선택이 있으면 LAYOUT 표시·적용과 새 페이지 삽입의 대상은 선택 시작점 소유 PermanentPage 이고(선택이 없으면 커서 소유), 여백·용지 의도 채널의 재판정 기준도 이 대상 페이지의 전환이다. 페이지 삭제의 선택 인지 기준점([ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일))을 비파괴 명령으로 확장한다 |
+| [ADR-0136](/Docs/Decisions/ADR-0136-전체선택의걸친시각페이지전구간확장) | 전체 선택의 걸친 시각 페이지 확장 — 선택이 두 장 이상에 걸쳐 있으면 걸친 장 전부 | §24.8(두 갈래 합성·걸침 판정·재입력 고정점)·§9.4 Ctrl+A 행·§13.5 `canSelectPageText` 행의 결정 근거 — 선택이 텍스트를 두 장 이상의 시각 페이지에 걸치면 흐름과 무관하게 전체 선택이 걸친 장 전부를 잡고, 그 밖에는 선택 시작점의 표시 페이지 한 장을 잡는다. 실행과 활성 술어가 합성 지점 하나를 공유해 정확한 여집합을 이룬다 |
+| [ADR-0137](/Docs/Decisions/ADR-0137-선택중새페이지첫문단서식원천은선택시작점) | 선택 중 새 페이지 삽입의 첫 문단 문자 서식 원천 — 선택 시작점(삽입 base) | §8.1(새 첫 문단 서식)·§20.3 새 페이지 삽입 행·§22 "삽입 base" 행의 결정 근거 — 선택이 있으면 새 페이지 첫 문단의 carrier 서식은 선택 대체가 쓰는 삽입 base 이고, 선택이 없으면 커서 위치의 실효 서식이다. 선택 국면에서 새 페이지의 위치와 서식 원천이 같은 기준점으로 모인다 |
 | [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §22 "되돌림 대상" 용어의 문단 범위가 그 범위에서 사라진 텍스트를 함께 운반한다는 정의의 근거 — 0 자로 붕괴한 텍스트 되돌림 대상의 밴드 폭을 사라진 텍스트의 측정 폭으로 매기기 위해, 대상이 좌표 대신 텍스트 조각을 운반하게 한 결정이다. 그 직접 귀결로 대상 모델의 동치 비교가 그 텍스트 조각 목록을 포함한다. §10.4 의 산출 자리 · `after` 인자 · 정의역 한정과 `UndoStack` 의 push 정책 · 흡수 규칙 · 복원 순서는 이 결정의 영향을 받지 않으며, 밴드의 폭 · 자리 산식과 미해상 처분은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.5 가 소유한다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §22 "되돌림 대상" 용어의 overlay 영역 정의(변경 요소 자체를 운반하고 좌표를 고르지 않음)와 §2.5 Outbound 의 `ElementTransform.transformedAabb` 의존의 근거 — 도메인은 무엇이 바뀌었는지만 운반하고 표시 기하는 합성층이 소유하며, 변환 꼭짓점 · 외접 사각형 산식은 좌표 계산의 권위인 레이아웃 계층에 한 번만 둔다는 결정이다. 선택 메뉴 anchor(§24.4 · §27)의 base 점 산출은 그 단일 산식을 소비하며 산출값은 이 결정으로 바뀌지 않는다. 강조 형상의 종류별 정책은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 가 소유한다 |
 
@@ -3207,14 +3242,14 @@ carrier 의 format 은 새 산식이 아니라 커서 위치 실효 서식 조�
 |------|-----------|-----------------|
 | 문단 끝/내부 분할의 빈 rightPart, Run 경계 중간 분할의 조건부 선두 | paragraph 분할(Enter·내부 개행 공용) | F(원본, charOffset) — override 전달 시 그 값 우선 |
 | 문단 시작 분할의 빈 leftPart | 동일 | F(원본, 0) = 원본 첫 Run (override 미적용) |
-| 새 페이지 삽입 첫 문단 | 새 페이지 삽입 | 커서 위치 실효 서식 F(커서 문단, cursor.charOffset), 없으면 §20.5 문서 기본 상수 |
+| 새 페이지 삽입 첫 문단 | 새 페이지 삽입 | 선택이 있으면 삽입 base(`SelectionFormat.insertionBase`, §4.1.4), 없으면 커서 위치 실효 서식 F(커서 문단, cursor.charOffset) — 어느 쪽도 해상되지 않으면 §20.5 문서 기본 상수 (§8.1) |
 | 문단의 마지막 글자 삭제 | 문자 삭제(한글 IME 조합의 Replace 연쇄 포함) | F(삭제 전 paragraph, absoluteCharOffset) — 삭제된 Run 과 항상 같은 값 |
-| flow 범위 삭제의 접합(EphemeralPage 삭제 · 선택 범위 삭제) | flow 범위 삭제(joined 가 빈 경우) | F(원본 start 문단, startCharInPara) |
+| flow 범위 삭제의 접합(EphemeralPage 삭제 · 선택 범위 삭제 — 흐름 횡단 선택은 흐름 구간마다) | flow 범위 삭제(joined 가 빈 경우) | F(원본 start 문단, startCharInPara) |
 | (범위 밖) 레이아웃 재분할의 빈 paragraph | — 시드 미적용 | — (§20.1 규범 주체 한정 근거) |
 
 paragraph 분할 알고리즘 자체(§4.1·§8.4)는 변경되지 않는다 — 시드는 각 소비처(위 표의 경로) 수준에서 수행된다. §8.4 페이지 나누기(Page Split)는 좌우 part 가 모두 비어있지 않은 형상만 만들므로 이 표의 시드 대상이 아니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeInsertParagraphBreak` (분할 경로 시드) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:deleteCharAtOffset` (마지막 글자 삭제 경로 시드) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:deleteFlowCharRange` (flow 범위 삭제 접합 경로 시드 — EphemeralPage 삭제·선택 범위 삭제 공용).
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeInsertParagraphBreak` (분할 경로 시드) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:deleteCharAtOffset` (마지막 글자 삭제 경로 시드) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:deleteFlowCharRange` (flow 범위 삭제 접합 경로 시드 — EphemeralPage 삭제·선택 범위 삭제 공용) · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeInsertNewPageAfter` (새 페이지 삽입 첫 문단 시드).
 
 ### 20.4 정리(흡수) 규칙 — zero-length garbage 봉쇄 [계약]
 
@@ -3437,11 +3472,13 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 재동기 (resync) | coordinator 버퍼를 빈 값으로 되돌려 모델과의 정합을 다시 세우는 동작 — 거부된 값 뒤(`resyncBufferToModel`) 또는 자기 dispatch 뒤 버퍼가 모델 커서 직전 텍스트의 접미가 아니게 된 뒤(§25.3) 발생하며, 재정합 직후 관측한 모델 상태로 기대 상태를 다시 기준선 잡는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resyncBufferToModel` |
 | 건전성 술어 (mapping health) | 도착한 IME 값의 편집 구간이 버퍼→모델 사상으로 안전하게 착지할 수 있는지 판정하는 순수 함수 — 버퍼 중간 편집·문단 경계 밖 제거·창 초과·커서 미해상을 거부 사유로 분류한다(§25.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:assessImeMappingHealth` |
 | 앱 발 재시작 (app-initiated restart) | coordinator 의 프로그래밍적 버퍼 대입(비어 있지 않던 버퍼를 비움)이 Compose `EditingBuffer` 와의 불일치를 만들어 유발하는 IME 세션 재시작 — 그 창의 IME 입력은 플랫폼이 무음 폐기한다(known limitation, §25.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:updateBuffer` |
-| 삽입 base | 선택 대체·재입력 시 새 Run 의 base 서식. 비-collapsed 는 **선택 첫 문자를 포함하는 길이>0 Run**(전방 경계 — 그 offset 이후 실 문자가 없으면 F 로 폴백)이며, 분리 지점 조회인 **승계 기준 F**(경계에서 직전 Run)와 값이 다를 수 있다 — 적용 범위는 삽입 base 한정(§4.1.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase` |
+| 삽입 base | 선택 대체·재입력 시 새 Run 의 base 서식이자, 선택 중 새 페이지 삽입의 첫 문단 carrier 서식. 비-collapsed 는 **선택 첫 문자를 포함하는 길이>0 Run**(전방 경계 — 그 offset 이후 실 문자가 없으면 F 로 폴백)이며, 분리 지점 조회인 **승계 기준 F**(경계에서 직전 Run)와 값이 다를 수 있다 — 적용 범위는 선택 대체(§4.1.4)와 선택 중 새 페이지 첫 문단(§8.1) 두 경로 한정 | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase` |
 | 선택 대체 프롤로그 | 비-collapsed selection 위 텍스트 변경 4명령(`InsertText`·`DeleteBackward`·`DeleteForward`·`InsertParagraphBreak`)의 dispatch 레벨 선행 범위 삭제(§4.1.4·§4.2.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:replaceSelectionIfNeeded` |
 | 표시 페이지 텍스트 범위 | 한 표시 페이지가 표시하는 owner flow 안 텍스트 구간을 `Selection` 으로 사상한 값(anchor = 시작, focus = 끝점 정규형, §24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` |
 | 끝점 정규형 | flow 끝형 `(size,0)` 과 문단 경계형 `(Q,0)` 을 직전 문단 끝 `Cursor` 로 접는 규칙 — 문단 break 를 범위 밖에 둔다(§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` |
-| 선택 인지 표시 페이지 | 선택이 있으면 그 선택이 시작된 지점(Document 순서 시작점), collapsed 면 커서 — 두 갈래 모두 표시 페이지는 소비 시점 산출이다. 전체 선택(§24.8)·페이지 삭제·삭제 확인 게이팅(§8.7.1·§8.7.7)이 공유하는 단일 합성 지점 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveDisplayPageId` |
+| 선택 인지 표시 페이지 | 선택이 있으면 그 선택이 시작된 지점(Document 순서 시작점), collapsed 면 커서 — 두 갈래 모두 표시 페이지는 소비 시점 산출이다. 전체 선택의 한 장 갈래(§24.8)·페이지 삭제·삭제 확인 게이팅(§8.7.1·§8.7.7)이 공유하는 단일 합성 지점. 같은 기준점의 소유 PermanentPage 는 LAYOUT 표시·적용과 새 페이지 삽입의 대상이다(§8.6.4 · §8.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveDisplayPageId` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:anchorOwner` |
+| 흐름 구간 | Document 순서로 정렬한 selection 범위가 한 흐름(PermanentPage) 안에서 차지하는 부분 — 시작 흐름은 시작점부터 흐름 끝까지, 사이 흐름은 전부, 끝 흐름은 흐름 머리부터 끝점까지이며 문단이 없는 흐름은 구간을 만들지 않는다. 선택 하이라이트 산출과 범위 편집 소비자(추출·삭제·서식·전체 선택)가 공유하는 분해 단위다(§6.3) | `app/src/main/java/com/starpiece/docunote/domain/document/FlowSegments.kt:flowSegmentsBetween` · `:FlowSegment` |
+| 걸친 페이지 | selection 이 텍스트를 걸친 시각 페이지(PermanentPage 자신 또는 그 자식 EphemeralPage) — 흐름 구간과 그 장의 텍스트 범위(끝점 정규형)가 문서 위치 순서로 겹치면 걸친 것이다. 장 안의 문단 break 만 덮어도 걸치고, 장의 마지막 글자 뒤에서 시작하는 구간은 그 장에 걸치지 않으며, 흐름 경계만 덮은 selection 은 어느 장에도 걸치지 않는다. 두 장 이상이면 전체 선택이 걸친 장 전부로 넓어진다(§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:spannedRange` |
 | IME 세션 활성 / 비활성 | invisible `BasicTextField` 의 `readOnly` 로 토글되는 축(§18.8) — focus 보유와는 독립이며, 활성일 때만 caret 이 그려지고 문자 입력·소프트 키보드가 성립한다. 소프트 키보드 하강 · 앱 전환 · 편집형 필드 진입에서 비활성으로 떨어지고, §18.9 의 IME 중립 표면 조작은 이 축을 건드리지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(`imeSessionActive`) |
 | 커서 비의존 명령 | 세션 비활성 중에도 위임(Delegate)되는 5종 — Undo·Redo·PageNavigate(PageUp/Down)·JumpFirstPage·JumpLastPage(Ctrl+Home/End). 실행이 현재 caret 위치를 참조하지 않는다는 성질을 공유한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveInactiveSessionKeyDisposition` |
 | 페이지 밖 tap | 페이지 사각형 밖(문서 세로 extent 밖, 또는 hit 은 성립하되 좌우 회색)에서 발생하는 tap — IME 세션을 종료하고 활성 선택을 접는다(§18.8, §24.5 "여백 tap" ①) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:isTapOutsidePageRect` |
@@ -3526,7 +3563,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ### 23.6 ExtendSelection 과의 해상 공유와 goal X 주입 [계약]
 
-`executeMoveCursor` 와 `executeExtendSelection` 은 같은 `resolveCursorTarget`(따라서 §23.1~§23.5 의 Up/Down·LineStart/LineEnd 해상 전부)을 공유한다 — `ExtendSelection(Direction(Up/Down))` 도 `MoveCursor` 와 동일한 해상을 쓴다. Shift+방향키(§9.4)가 `resolveBareKeyRoute(shiftPressed)` 로 이 명령을 dispatch 하므로, `EditorViewModel.dispatch` 의 Phase 2b `injectGoalX(command, goalX)`(§11.2)는 `MoveCursor` 뿐 아니라 수직 `CursorTarget.Direction` 을 실은 `ExtendSelection` 에도 goal X 를 주입한다 — 명령 종류는 보존된다(재작성이 `MoveCursor` 로 갈아치우지 않는다). 슬롯의 형상·무효화 조건((Document 인스턴스, Cursor 값) 쌍 결합, `I-EE3`)은 바꾸지 않는다 — 실행 결과의 커서 자리에 selection 의 focus 가 실려 화면 상태로 착지하므로, 기존 쌍 결합이 focus 끝점을 그대로 추적해 Shift+아래 연쇄와 맨 아래 화살표가 같은 슬롯을 공유한다(열 연속성). `executeExtendSelection` 의 `SelectionClamped` 갈래는 focus 를 다른 라인으로 끌어당길 수 있으므로 `goalXInContent` 를 항상 `null` 로 돌린다 — clamp 이전 라인 기준의 goal X 를 실으면 열이 어긋난 값이 슬롯에 남기 때문이다. 단어 선택(`SelectWordAt`)은 별도 경로로 dispatch 되며 주입 대상이 아니다.
+`executeMoveCursor` 와 `executeExtendSelection` 은 같은 `resolveCursorTarget`(따라서 §23.1~§23.5 의 Up/Down·LineStart/LineEnd 해상 전부)을 공유한다 — `ExtendSelection(Direction(Up/Down))` 도 `MoveCursor` 와 동일한 해상을 쓴다. Shift+방향키(§9.4)가 `resolveBareKeyRoute(shiftPressed)` 로 이 명령을 dispatch 하므로, `EditorViewModel.dispatch` 의 Phase 2b `injectGoalX(command, goalX)`(§11.2)는 `MoveCursor` 뿐 아니라 수직 `CursorTarget.Direction` 을 실은 `ExtendSelection` 에도 goal X 를 주입한다 — 명령 종류는 보존된다(재작성이 `MoveCursor` 로 갈아치우지 않는다). 슬롯의 형상·무효화 조건((Document 인스턴스, Cursor 값) 쌍 결합, `I-EE3`)은 바꾸지 않는다 — 실행 결과의 커서 자리에 selection 의 focus 가 실려 화면 상태로 착지하므로, 기존 쌍 결합이 focus 끝점을 그대로 추적해 Shift+아래 연쇄와 맨 아래 화살표가 같은 슬롯을 공유한다(열 연속성). `executeExtendSelection` 은 흐름(PermanentPage) 경계에서 focus 를 되돌리지 않으므로(§6.3) 해상된 goal X 를 그대로 싣는다 — 흐름을 넘는 Shift+아래 연쇄도 같은 target 의 `MoveCursor` 와 같은 열을 이어 간다. anchor 미해상 강등(`NoOp`)은 goal X 를 싣지 않는다. 단어 선택(`SelectWordAt`)은 별도 경로로 dispatch 되며 주입 대상이 아니다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeExtendSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveCursorTarget` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:injectGoalX` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveBareKeyRoute`
 
@@ -3589,9 +3626,9 @@ return rects 중 하나라도 pointPageLocal 을 포함
 
 `hitTestText` 의 `charOffset` 은 언제나 "그 지점이 속한 글자의 왼쪽 경계" 이므로 `[offset, offset + 1)` 의 selection rect 가 곧 그 글자의 box 다. 마지막 줄 아래(Y 밖) · 줄 끝 오른쪽(빈 range → rect 없음) · wrap 줄 끝(다음 글자가 다음 줄) · 빈 문단 · 들여쓰기 왼쪽 여백이 모두 이 포함 검사 하나로 걸러진다. 판정은 `LayoutEngine` 공개 API 만 쓴다. 이 분류("wrap 줄 끝 = 글자 없음")는 그대로 유지된다 — 단어 부재 시 배치되는 caret 은 `hitTestText` 산출 `TextHitResult.affinity` 를 승계하므로(`WordAbsentCaretPlaced` 행), wrap 줄 끝 여백의 long-press 는 탭과 같은 자리(그 줄의 끝)에 caret 을 둔다.
 
-**cross-PermanentPage clamp 미발생**
+**한 흐름 안 범위**
 
-단어 범위는 단일 문단 안이고 문단은 단일 PermanentPage 소유이므로 §6.3 의 술어가 항상 참이다 — `SelectWordAt` 실행부에는 clamp 갈래가 없다. 이음매 단어(PermanentPage → 자식 EphemeralPage)는 clamp 대상이 아니며 `resolveSelectionBounds` 가 표시 페이지별 fragment 로 쪼갠다.
+단어 범위는 단일 문단 안이고 문단은 단일 PermanentPage 소유이므로 단어 선택은 언제나 한 흐름 안에서 성립한다 — 흐름 횡단 selection(§6.3)은 단어 선택 뒤의 확장(§24.9 long-press 유지 드래그 등)으로만 생긴다. 이음매 단어(PermanentPage → 자식 EphemeralPage)는 `resolveSelectionBounds` 가 표시 페이지별 fragment 로 쪼갠다.
 
 **Undo·buffer·IME**
 
@@ -3614,18 +3651,26 @@ return rects 중 하나라도 pointPageLocal 을 포함
 |---|---|
 | collapsed selection | `""` |
 | 같은 문단 안 범위 | 그 문단 plain text 의 `[start.charOffset, end.charOffset)` substring |
-| 같은 PermanentPage 안 여러 문단 | 문단들을 `"\n"` 으로 join — 첫 문단은 `start.charOffset` 부터, 마지막 문단은 `end.charOffset` 까지, 중간 문단은 전체 |
-| 서로 다른 PermanentPage 소유 | `""` — `CursorPolicy.crossPermanentSelectionAllowed = false` 로 그런 selection 의 생성 자체가 차단되어 도달하지 않는 경로다 |
+| 같은 흐름(PermanentPage) 안 여러 문단 | 문단들을 `"\n"` 으로 join — 첫 문단은 `start.charOffset` 부터, 마지막 문단은 `end.charOffset` 까지, 중간 문단은 전체 |
+| 여러 흐름에 걸친 범위 | 흐름 구간(§22)마다 위 규칙으로 문단들을 잇고, 구간끼리도 `"\n"` 으로 잇는다 — 흐름 경계는 줄바꿈 1자다. 문단이 없는 흐름은 구간을 만들지 않아 아무것도 보태지 않는다 |
+| 흐름 경계만 덮은 범위(앞 흐름 마지막 문단 끝 ~ 다음 흐름 첫 문단 머리) | `"\n"` — 두 구간이 모두 비어 구간 사이의 줄바꿈만 남는다 |
+| 시작·끝 문단이 어느 PermanentPage 에도 없음 | `""` |
 
-문단 순회는 소유 `PermanentPage` 의 `flow.paragraphs` 를 대상으로 한다 — `EphemeralPage` 는 `flow` 를 보유하지 않고 `flowRange` 만 가지므로 `Document.pages` 직접 순회는 타입상 성립하지 않는다.
+문단 조각은 그 문단 plain text 길이로 offset 을 clamp 한 뒤 자른다. 문단 순회는 흐름 구간의 owner `PermanentPage` 의 `flow.paragraphs` 를 대상으로 한다 — `EphemeralPage` 는 `flow` 를 보유하지 않고 `flowRange` 만 가지므로 `Document.pages` 직접 순회는 타입상 성립하지 않는다.
+
+흐름 경계를 줄바꿈으로 적으므로, 흐름을 넘는 범위를 잘라내 같은 자리에 붙여 넣으면 원래 구조로 돌아오지 않는다 — 일반 텍스트 클립보드는 흐름 경계를 싣지 못해 붙여넣기(§4.1.4 선택 대체)가 끝 흐름의 텍스트를 시작 흐름 안의 새 문단으로 넣는다.
+
+**흐름 구간 분해 소유**: selection 범위를 흐름 구간으로 나누는 규칙은 `Document.flowSegmentsBetween`(`domain/document`) 하나가 정의한다 — 정렬은 하지 않고 Document 순서로 정렬된 두 점을 받으며, 어느 끝점이든 소유 PermanentPage 로 해상되지 않거나 두 점이 역순이면 `null` 이다. 구간의 char offset 은 범위 검사 없이 실리고, 범위 밖 offset 의 처분(추출 clamp · 삭제 NoOp · 화면 좌표 clamp)은 소비자 정책이다. 소비자는 `LayoutEngine` 의 선택 하이라이트 산출, 본 절의 추출, `DeleteSelection`(§4.2.4), 두 서식 명령(§4.3), 걸친 페이지 판정(§24.8)이다.
 
 **default body 를 두지 않는다.** 무동작 fallback 은 복사가 빈 문자열을 싣는 침묵 결함이 되므로, 구현체가 이 멤버를 반드시 채우도록 추상 멤버로 남긴다(§13.1 `rebindLayoutEngine` 과 같은 근거).
 
 **정렬 helper 소유**
 
-`orderSelectionByDocumentPosition(document, selection): OrderedSelection` 과 그 보조 `absoluteParagraphIndex` 는 `domain/editor/SelectionOrdering.kt` 가 소유하는 **selection 문서 순서 정렬의 단일 SSoT** 다. anchor / focus 의 문서 순서 비교는 `Document.pages` 안 `PermanentPage.flow.paragraphs` 의 문단 index 누적으로 수행한다. 소비자는 일곱이다 — `EditorEngine.querySelectionBounds`, 본 절의 추출, 화면이 선택 기하를 질의하기 전 수행하는 정규화(§24.3), `orderSelectionEndpoints`(§4.2.4 `DeleteSelection` 이 쓰는 owner 해상 전 정렬), `SelectionFormat.insertionBase`(§4.1.4 삽입 base 서식), 그리고 `PageTextSelection.anchorPoint` 와 `PageTextSelection.isFullySelected`(§24.8 대상 페이지 권위·전부 선택 판정). 화면 정규화 소비자(§24.3)가 필수인 이유는 `LayoutEngine.resolveSelectionBounds` 가 역순 입력에 빈 결과를 돌려주고 정상화 책임을 Editor 영역으로 명시하기 때문이다. `orderSelectionEndpoints` 는 이 SSoT 를 감싸는 **null 강등 래퍼(위임)** 위상이다 — 동일 문단 안 selection 은 owner 해상 없이 charOffset 만 비교해 단축하고(owner 해상은 이 갈래에서 수행되지 않으므로 호출자가 그 사실을 알고 별도로 검사해야 한다), 다른 문단 selection 은 SSoT 의 null 전파 변형 `orderSelectionByDocumentPositionOrNull`(양 끝점의 `absoluteParagraphIndex` 를 한 번씩만 구해 하나라도 미해상이면 `null`)에 위임한다 — 새 정렬 알고리즘도 null 검사용 index 재계산도 두지 않는다.
+`orderSelectionByDocumentPosition(document, selection): OrderedSelection` 과 그 보조 `absoluteParagraphIndex` 는 `domain/editor/SelectionOrdering.kt` 가 소유하는 **selection 문서 순서 정렬의 단일 SSoT** 다. anchor / focus 의 문서 순서 비교는 `Document.pages` 안 `PermanentPage.flow.paragraphs` 의 문단 index 누적으로 수행한다. 소비자는 여덟이다 — `EditorEngine.querySelectionBounds`, 본 절의 추출, 화면이 선택 기하를 질의하기 전 수행하는 정규화(§24.3), `AlignSelectionFocus` 의 역할 정렬(§24.9), `orderSelectionEndpoints`(§4.2.4 `DeleteSelection` 과 §4.3 서식 적용이 쓰는 owner 해상 전 정렬), `SelectionFormat.insertionBase`(§4.1.4 삽입 base 서식), 그리고 `PageTextSelection.anchorPoint` 와 `PageTextSelection.isFullySelected`(§24.8 대상 페이지 권위·전부 선택 판정). `PageTextSelection.spannedRange`(§24.8 걸친 페이지 판정)는 아래 null 전파 변형을 직접 쓴다. 화면 정규화 소비자(§24.3)가 필수인 이유는 `LayoutEngine.resolveSelectionBounds` 가 역순 입력에 빈 결과를 돌려주고 정상화 책임을 Editor 영역으로 명시하기 때문이다. `orderSelectionEndpoints` 는 이 SSoT 를 감싸는 **null 강등 래퍼(위임)** 위상이다 — 동일 문단 안 selection 은 owner 해상 없이 charOffset 만 비교해 단축하고(owner 해상은 이 갈래에서 수행되지 않으므로 호출자가 그 사실을 알고 별도로 검사해야 한다), 다른 문단 selection 은 SSoT 의 null 전파 변형 `orderSelectionByDocumentPositionOrNull`(양 끝점의 `absoluteParagraphIndex` 를 한 번씩만 구해 하나라도 미해상이면 `null`)에 위임한다 — 새 정렬 알고리즘도 null 검사용 index 재계산도 두지 않는다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:extractSelectedText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:extractSelectedText` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionText.kt:extract` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPosition` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPositionOrNull` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:absoluteParagraphIndex` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:orderSelectionEndpoints`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:extractSelectedText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:extractSelectedText` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionText.kt:extract` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPosition` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPositionOrNull` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:absoluteParagraphIndex` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:orderSelectionEndpoints` · `app/src/main/java/com/starpiece/docunote/domain/document/FlowSegments.kt:flowSegmentsBetween`
+
+관련 ADR: [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리)(흐름 경계 = 줄바꿈 · 흐름 구간 분해)(§17).
 
 ### 24.3 선택 하이라이트 렌더 — `SelectionLayer` [계약]
 
@@ -3787,11 +3832,18 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resetBuffer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:finalizeComposingIfActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(메뉴 항목 wrapper — finalize/reset 결선 지점) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:beginSelectionDrag`(핸들 드래그 grab) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtContentPixel`(`SelectTextUnitAt` 두 훅)
 
-### 24.8 표시 페이지 텍스트 전체 선택 — `SelectPageText` [계약]
+### 24.8 전체 선택 — `SelectPageText` [계약]
 
-`EditorCommand.SelectPageText`(무인자)는 선택 시작점(collapsed 면 커서)의 **표시 페이지**가 표시하는 텍스트 전체를 selection 으로 세운다. PermanentPage 흐름 전체도, 문서 전체도 아니다 — 사용자가 인지하는 유일한 단위인 "지금 보고 있는 이 장" 을 조작 단위로 삼는다(ADR-0088).
+`EditorCommand.SelectPageText`(무인자)는 **시각 페이지 단위**로 텍스트를 selection 으로 세운다 — 사용자가 인지하는 단위인 "종이 한 장" 을 조작 단위로 삼으며(ADR-0088), 흐름 경계 · 자동 분할 경계 · 격상 경계를 구별하지 않는다. 대상 범위는 두 갈래다(ADR-0136).
 
-**대상 페이지 권위**: 선택 시작점 — collapsed 면 커서, 아니면 Document 순서로 정렬한 시작(`PageTextSelection.anchorPoint`). 그 지점의 표시 페이지는 `EditorEngine.resolveDisplayPageId` 가 산출한다 — 페이지 삭제·삭제 확인 게이팅(§8.7.1·§8.7.7)과 같은 **입력점과 합성 지점**이다. **끝점이 아니라 시작점**을 쓰는 이유는 구조적이다 — 페이지 끝 경계에 놓인 위치는 후행 페이지로 귀속되므로, 끝점을 기준으로 삼으면 전체 선택 직후 "현재 페이지" 가 다음 장으로 바뀌어 아래 활성 술어가 문단 중간에서 끊기는 페이지에서 깨진다.
+1. **걸친 장 전부**: selection 이 텍스트를 두 장 이상의 시각 페이지에 걸쳐 있으면(§22 "걸친 페이지") 첫 걸친 장의 텍스트 처음부터 마지막 걸친 장의 텍스트 끝까지다(`PageTextSelection.spannedRange`). 장마다의 범위 산식은 아래 범위 산식과 같고, 흐름이 달라도 이어진 한 범위다.
+2. **한 장**: 그 밖(collapsed · 한 장 안의 선택 · 걸친 장이 0 인 흐름 경계만 덮은 선택)에는 선택 시작점(collapsed 면 커서)의 **표시 페이지**가 표시하는 텍스트 전체다(`PageTextSelection.rangeOf`).
+
+어느 갈래도 PermanentPage 흐름 전체나 문서 전체를 잡지 않는다.
+
+**걸침 판정** (`PageTextSelection.spannedRange`): Document 순서로 정렬한 selection 을 흐름 구간(§22)으로 나눈 뒤, 구간마다 그 owner 의 시각 페이지(owner 자신과 `ephemeralPageIds` 순의 자식)를 차례로 보며 구간 `[s, e)` 와 그 장의 범위(아래 범위 산식 — 끝점 정규형) `[ps, pe)` 가 owner-local `(문단, char)` 사전식으로 `s < pe ∧ ps < e` 이면 걸친 것으로 친다 — 새 정렬 산식은 없다. 귀결: 장 안의 문단 break 만 덮는 선택도 그 장에 걸치고, 장의 마지막 글자 뒤에서 시작하는 선택은 그 장에 걸치지 않으며, 흐름 경계만 덮은 선택은 어느 장에도 걸치지 않는다. 판정은 `LayoutEngine` 을 부르지 않는다 — 시각 페이지의 범위가 `Document` 의 `flowRange` 로 닫혀 있다.
+
+**한 장 갈래의 대상 페이지 권위**: 선택 시작점 — collapsed 면 커서, 아니면 Document 순서로 정렬한 시작(`PageTextSelection.anchorPoint`). 그 지점의 표시 페이지는 `EditorEngine.resolveDisplayPageId` 가 산출한다 — 페이지 삭제·삭제 확인 게이팅(§8.7.1·§8.7.7)과 같은 **입력점과 합성 지점**이다. **끝점이 아니라 시작점**을 쓰는 이유는 구조적이다 — 페이지 끝 경계에 놓인 위치는 후행 페이지로 귀속되므로, 끝점을 기준으로 삼으면 전체 선택 직후 "현재 페이지" 가 다음 장으로 바뀌어 아래 활성 술어가 문단 중간에서 끊기는 페이지에서 깨진다.
 
 **범위 산식** (`PageTextSelection.rangeOf`):
 
@@ -3800,19 +3852,21 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 - **끝점 정규형**(용어는 §22): raw 끝 tuple 이 `(Q,0)` 이고 `Q` 가 시작 문단 index 보다 크면(문단 경계형 — flow 끝 sentinel `(size,0)` 도 이 규칙에 포섭된다) `(Q−1, len(Q−1))` 로 접어 **문단 break 를 범위 밖에 둔다**. 그 외(문단 내부형, 또는 빈 범위)는 그대로 두되 문단 길이로 clamp 한다. 귀결: 삭제·잘라내기 뒤 그 페이지에 빈 문단 1줄이 남고, 선택 위 타이핑 대체(§4.1.4)는 다음 문단과 합쳐지지 않는다 — MS Word 의 ¶ 관례와 같다.
 - 정규화 후 시작 tuple ≥ 끝 tuple 이면(빈 페이지·빈 범위) `null`. 상한 밖 입력도 `null`.
 
-**결과**: anchor = 시작, focus = 끝(정규형), cursor = focus(단어 선택·selection 확장과 같은 처분), `ExecutionOutcome.Success`. **NoOp 2갈래**(입력 보존): ① 범위 해상 실패(대상 페이지에 선택할 텍스트 없음) ② 이미 전부 선택돼 있음(`PageTextSelection.isFullySelected`).
+**결과**: anchor = 시작, focus = 끝(정규형), cursor = focus(단어 선택·selection 확장과 같은 처분), `ExecutionOutcome.Success`. **NoOp 2갈래**(입력 보존): ① 범위 해상 실패(대상 범위에 선택할 텍스트 없음) ② 이미 전부 선택돼 있음(`PageTextSelection.isFullySelected`).
 
-**활성 술어**: `EditorEngine.canSelectPageText(document, cursor, selection)` = 범위가 존재하고(①의 여집합) 아직 전부 선택돼 있지 않음(②의 여집합) — 명령이 성공(NoOp 아님)할 조건과 정확히 같다. `resolvePageTextRange` 가 `executeSelectPageText` 와 `canSelectPageText` 의 유일 합성 지점이라 술어·실행이 다른 곳에서 재조립되지 않는다.
+**활성 술어**: `EditorEngine.canSelectPageText(document, cursor, selection)` = 합성 범위가 존재하고(①의 여집합) 아직 전부 선택돼 있지 않음(②의 여집합) — 명령이 성공(NoOp 아님)할 조건과 정확히 같다. `resolveSelectAllRange`(= 걸친 장 범위, 없으면 한 장 범위 `resolvePageTextRange`)가 `executeSelectPageText` 와 `canSelectPageText` 의 유일 합성 지점이라 술어·실행이 다른 곳에서 재조립되지 않는다.
+
+**재입력은 고정점**: 걸친 장 전부가 이미 선택돼 있으면 다시 입력해도 NoOp ② 이고 메뉴 항목은 비활성으로 표시된다 — 문서 전체로 승격하지 않는다. 한 장 갈래의 결과는 한 장 안의 선택이라 다음 입력도 같은 장을 가리키므로 역시 고정점이다.
 
 **Undo·buffer**: `shouldRecordUndo` exempt 분기에 `SelectPageText` 를 명시 등록 — Document 무변동이므로 push 0. `isBufferable(SelectPageText) = false`(exhaustive `when`). 선택 대체 프롤로그(§4.1.4)의 대상 4명령에 없으므로 프롤로그의 `else -> false` 낙하가 이 명령을 구조적으로 배제한다 — 코드 변경 없이 자동 배제다.
 
-**한계**: 흐름 전체·문서 전체 선택은 이 명령의 범위 밖이다(§6.3). 한 문단이 두 표시 페이지에 걸치면 페이지 끝에서 끊긴다 — 다음 페이지까지 이어 늘리려면 `ExtendSelection`(§9.4·§23.5)을 쓴다.
+**한계**: 흐름 전체·문서 전체를 한 번에 잡는 단일 조작은 없다. 한 장 갈래에서 한 문단이 두 표시 페이지에 걸치면 페이지 끝에서 끊긴다 — `ExtendSelection`(§9.4·§23.5)으로 선택을 다음 장까지 걸친 뒤 다시 전체 선택하면 걸친 장 전부가 잡힌다. 선택이 장 끝에서 시작해 다음 장 한 장에만 걸치면(걸친 장 1장) 한 장 갈래이므로 선택 시작점이 표시되는 앞 장이 잡힌다. 여러 장을 전체 선택한 뒤의 페이지 삭제는 하이라이트된 장 전부가 아니라 선택 시작점의 장 한 장을 지운다(§8.7.1 — 확인 다이얼로그가 뜨는 갈래에서는 문면이 대상 번호를 밝힌다).
 
 **진입**: Ctrl+A(§9.4) · 텍스트 컨텍스트 메뉴 "전체 선택"(§24.4).
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolvePageTextRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveDisplayPageId` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveDisplayPageId` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:anchorPoint` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:isFullySelected` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:isTextContextMenuActionEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveCtrlShortcut` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveSelectAllRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolvePageTextRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:spannedRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveDisplayPageId` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:resolveDisplayPageId` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:anchorPoint` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:isFullySelected` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:isTextContextMenuActionEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveCtrlShortcut` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey`
 
-관련 ADR: [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정)(§17).
+관련 ADR: [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정) · [ADR-0136](/Docs/Decisions/ADR-0136-전체선택의걸친시각페이지전구간확장)(걸친 장 갈래 · 재입력 고정점)(§17).
 
 ---
 
@@ -3839,7 +3893,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **교차 허용**: 끝 핸들을 시작점보다 앞으로 끌거나 시작 핸들을 끝점보다 뒤로 끌면 selection 이 뒤집혀 유지된다 — `ExtendSelection` 은 anchor 를 그대로 두고 focus 만 옮기므로 교차 자체에 특별한 처리가 없으며, 소비측(§24.2 등)은 언제나 문서 순서 정렬(§24.2 "정렬 helper 소유")로 읽는다. 통과하는 순간에도 선택·메뉴가 소멸하거나 화면이 튀지 않는다(§24.4 8 항 — 진행 프레임은 메뉴가 숨어 있을 뿐 선택 자체는 계속 유효하다).
 
-**§6.3 clamp 승계**: 핸들 드래그·long-press 유지 드래그가 내는 `ExtendSelection` 은 §6.3 "마우스 / 터치 드래그" 행의 clamp 정책을 그대로 따른다 — cross-PermanentPage 로 확장되면 같은 PermanentPage 안 boundary 로 clamp 되며, 이 절은 별도 규칙을 두지 않는다.
+**흐름 경계 무정지**: 핸들 드래그·long-press 유지 드래그가 내는 `ExtendSelection` 은 흐름(PermanentPage) 경계에서 focus 를 되돌리지 않는다(§6.3) — 새 페이지 삽입으로 생긴 경계든 격상으로 생긴 경계든 넘어 확장·축소·교차하며, 하이라이트·양 끝 핸들·release 뒤 메뉴가 전 구간을 기준으로 선다. 이 절은 별도 규칙을 두지 않는다.
 
 **핸들 위 tap · long-press**: 핸들 위에서 이동 없이 tap 하면(tapCount < 2) 무동작이다 — 선택이 그대로 유지된다. 핸들 위 Timeout 은 잡은 채 대기(grab)로 처리되어, 느리게 누른 뒤 끄는 조작이 죽지 않는다. 어느 쪽도 caret 배치나 단어 선택을 내지 않는다. 핸들 위 다중 tap(tapCount ≥ 2)은 §24.10 의 단위 선택으로 처리된다(트리플탭 보호는 이동 여부로 갈린다 — §24.10).
 
@@ -3855,7 +3909,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeAlignSelectionFocus` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionEdge.kt:SelectionEdge` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:SelectionDragging` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:SelectionHandle` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:SelectionHandleGrab` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:SelectionDragTo` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:SelectionDragEnd` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureConflictResolver.kt:GestureConflictResolver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectionHandleGeometry.kt:selectionHandleAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectionHandleGeometry.kt:SelectionHandleMetrics` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionHandleLayer.kt:SelectionHandleLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TextSelectionGestureSession` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:beginSelectionDrag` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeSelectionDragFrame` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:endSelectionDrag`
 
-관련 ADR: [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) · [ADR-0116](/Docs/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정)(long-press 유지 드래그의 진입 조건) · [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리)(가장자리 자동 스크롤 위임)(§17).
+관련 ADR: [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) · [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리)(흐름 경계 무정지) · [ADR-0116](/Docs/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정)(long-press 유지 드래그의 진입 조건) · [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리)(가장자리 자동 스크롤 위임)(§17).
 
 ### 24.10 더블탭·트리플탭 텍스트 단위 선택 [계약]
 
@@ -3881,7 +3935,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **Undo·buffer**: `SelectTextUnitAt` 은 `SelectWordAt`·`SelectPageText` 와 같은 exempt 분기에 등록된다 — Document 무변동, Undo 비기록, `isBufferable(SelectTextUnitAt) = false`.
 
-**cross-PermanentPage clamp 미발생**: 문장·문단 범위 모두 단일 문단 안이므로(§6.3) clamp 갈래가 없다.
+**한 흐름 안 범위**: 문장·문단 범위 모두 단일 문단 안이므로 단위 선택은 언제나 한 흐름 안에서 성립한다 — 흐름 횡단 selection(§6.3)은 그 뒤의 확장으로만 생긴다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:TextUnitSelected` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:TextUnitAbsentCaretPlaced` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectTextUnit` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:sentenceRangeAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:paragraphRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextSelectionUnit.kt:TextSelectionUnit` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:TextMultiTap` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:tapCount` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapNote` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:nextTapCount` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:textMultiTapUnit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:MAX_TAP_COUNT` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:DOUBLE_TAP_SLOP_DP` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtContentPixel`
 
@@ -3998,7 +4052,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 - **commit 트리거는 blur 단독**이다. 표시 텍스트가 커밋된 값의 표시 문자열과 같으면 (무편집 blur · 마운트 시점의 focus 보고) 아무것도 발행하지 않는다. 이 규약은 폭 · 높이 2 필드와 사용자 정의 여백의 4 면 mm 필드에 같이 적용된다. blur 의 원인(완료 액션 · 다른 곳 tap · 같은 탭의 용지 · 여백 드롭다운 열기)은 가리지 않으며, 드롭다운 열기가 그 원인에 드는 근거는 [ADR-0113](/Docs/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) 이 소유한다.
 - **치수 변경은 단일 관문을 지난다** — 새 `pageSize` 와 그 치수 기준으로 clamp 된 `margins` 가 함께 산출되므로 여백이 페이지를 넘는 인스턴스가 만들어지지 않고 (여백 불변식 `I-P2` — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2), 여백 mm 필드의 상한도 다음 렌더에서 새 치수 기준으로 재계산된다.
-- **명시 선택의 수명은 일회성이다** — 사용자 정의를 고른 의도는 **같은 페이지에서 다음 `pageSize` 변화까지만** 유효하다. 값이 커밋되거나 (되돌리기 · 프리셋 적용으로 치수가 바뀌어도 같다) 커서가 다른 페이지로 옮겨가면 표시는 파생 판정으로 돌아간다. 여백 프리셋의 명시 의도가 값 일치와 무관하게 지속되는 것과 다른 수명이며, 두 채널이 갈리는 근거는 §17 의 ADR 행이 소유한다.
+- **명시 선택의 수명은 일회성이다** — 사용자 정의를 고른 의도는 **같은 페이지에서 다음 `pageSize` 변화까지만** 유효하다. 값이 커밋되거나 (되돌리기 · 프리셋 적용으로 치수가 바뀌어도 같다) LAYOUT 의 대상 페이지(선택 시작점 — 선택이 없으면 커서 — 의 소유 PermanentPage, §8.6.4)가 다른 페이지로 전환되면 표시는 파생 판정으로 돌아간다. 뒤에서 앞으로 흐름을 넘어 드래그해 선택 시작점이 앞 흐름으로 들어가는 순간도 이 전환이며, 여백 프리셋 명시 의도도 같은 순간 새 대상 페이지의 값으로 다시 판정된다. 여백 프리셋의 명시 의도가 값 일치와 무관하게 지속되는 것과 다른 수명이며, 두 채널이 갈리는 근거는 §17 의 ADR 행이 소유한다.
 - **파생 복귀**: 입력 값이 프리셋 치수와 일치하면 (전치도 일치로 본다) 앵커는 그 프리셋 라벨로 돌아가고 2 필드는 닫히며 방향 세그먼트가 복귀한다. 편집 도중의 중간 상태가 우연히 일치해도 같다 — 이어서 고치려면 사용자 정의를 한 번 더 고른다.
 - **프리셋 선택은 임의 치수를 덮는다** — 정사각을 포함한 현재 치수가 카탈로그 치수로 대체된다. 복구 경로는 사용자 정의 재선택 + 2 필드 재입력이며, 사용자 정의가 목록에 있으므로 드롭다운을 여는 빈도 자체는 늘어난다.
 - **프리셋 라벨은 이름만이고 카탈로그 치수는 항목 부제다** — 앵커와 항목 첫 줄은 `"A4"` · `"A5"` · `"B5"` · `"Letter"` · `"Legal"` · `"사용자 정의"` 이고, 용지 항목의 둘째 줄이 카탈로그 치수를 `"210 x 297 mm"` 형태(정수 mm 반올림 — Letter 는 `"216 x 279 mm"`, Legal 은 `"216 x 356 mm"`)로 말한다. 사용자 정의 항목에는 부제가 없다. 부제의 치수는 실효 치수가 아니라 카탈로그 치수다 — 실효 297 × 210 mm 인 페이지도 A4 항목의 부제는 "210 x 297 mm" 이며, 실효 방향은 세그먼트의 선택 상태가 말한다. 앵커 문면의 표시 보장 범위: 프리셋 5 종은 기기 글꼴 배율 2.0 까지 앵커 폭 안에 들고, `"사용자 정의"` 는 배율 2.0 한 칸만 예산을 근소하게 넘어 보장 밖이다(글꼴 advance 폭 예산 모델 기준).
