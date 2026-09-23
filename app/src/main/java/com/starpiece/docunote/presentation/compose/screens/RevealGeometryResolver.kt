@@ -67,7 +67,7 @@ internal data class RevealGeometry(
  * | [RevealTarget.area] | 해상 |
  * |---|---|
  * | [RevealArea.Overlays] | [RevealArea.Overlays.overflowChildIndex] 가 있으면 [RevealTarget.ownerPageId] 페이지의 그 순번 오버플로 자식을 표시 page 로(해상 실패 시 `null`), 없으면 [RevealTarget.ownerPageId] 자신. 그 page 가 [document] 에 있으면 각 element 의 표시 rect([com.starpiece.docunote.domain.document.model.displayBoundsEmu]) 합집합을 [RevealGeometry.bandRect] 로, [com.starpiece.docunote.presentation.compose.screens.layers.revealBandShapes] 가 분류한 종류별 형상을 [RevealGeometry.bands] 로 |
- * | [RevealArea.ParagraphSpan] | [LayoutEngine.resolveSelectionBounds] 로 fragment 를 얻어, 있으면 band = 첫 fragment 의 rect 합집합·bands = 전 fragment(`TEXT_SPAN`), 하나도 없으면(붕괴) caret 줄 × 측정 폭 폴백(`TEXT_COLLAPSED_FALLBACK` — [resolveCollapsedParagraphSpanFallback]) |
+ * | [RevealArea.ParagraphSpan] | [LayoutEngine.resolveSelectionBounds] 로 fragment 를 얻어, 있으면 band = 첫 fragment 의 rect 합집합·bands = 전 fragment(`TEXT_SPAN` — fragment 수에 상한이 없다: 큰 변경은 전 fragment 를 강조하고 첫 fragment 로 착지한다), 하나도 없으면(붕괴) caret 줄 × 측정 폭 폴백(`TEXT_COLLAPSED_FALLBACK` — [resolveCollapsedParagraphSpanFallback]) |
  * | [RevealArea.WholePage] | [document] 에서 페이지를 찾아 [LayoutEngine.computeContentArea] 로 본문 영역 rect 를 band 로 |
  *
  * @param target 뷰포트 추종·강조가 향할 되돌림 대상.
@@ -148,8 +148,9 @@ internal fun resolveRevealGeometry(
 
 /**
  * 붕괴 [RevealArea.ParagraphSpan](문자 0 개로 접혀 표시 fragment 를 하나도 못 만드는 대상 —
- * 순수 삭제·빈 문단에 쓴 글자를 도로 지우는 되돌림 포함)의 밴드 폴백. 자리는 범위 시작(삭제
- * 지점)의 caret 이다.
+ * 삭제의 되돌림·문단 분할과 병합의 되돌림·빈 문단 서식의 되돌림)의 밴드 폴백. 자리는 범위
+ * 시작(삭제 지점)의 caret 이며 [CursorAffinity.Downstream] 으로 질의한다 — 삭제 지점이
+ * soft-wrap 경계면 다음 줄의 시작이 자리다.
  *
  * **폭은 이전 세대, 높이·위치는 현재 세대** — [RevealArea.ParagraphSpan.removedRuns] 는
  * `before` 문서에서 온 텍스트(세대 무관, 문자열의 성질)이고, [LayoutEngine.resolveCaretPosition]
@@ -157,7 +158,7 @@ internal fun resolveRevealGeometry(
  * 분리가 "이전 레이아웃 rect 를 그대로 쓰는" 세대 발산(overlay 되돌림 band 가 변환 이전
  * `bounds` 를 읽어 표시 위치와 어긋나던 결함과 동류)을 차단한다.
  *
- * 측정 폭이 `0` 이하(빈 `removedRuns` 포함 — 예: 서식만 바뀐 되돌림)면 본문 폭을 그대로
+ * 측정 폭이 `0` 이하(빈 `removedRuns` 포함 — 예: 문단 분할·병합, 빈 문단 서식의 되돌림)면 본문 폭을 그대로
  * 쓴다. 그 외에는 측정 폭을 본문 폭 상한으로 clamp 한다("본문 폭 상한"). 그 결과 `right <= left`
  * 로 퇴화하면(극단 입력) 폭 0 이하 밴드를 만들지 않도록 본문 영역 전체로 대체한다.
  *

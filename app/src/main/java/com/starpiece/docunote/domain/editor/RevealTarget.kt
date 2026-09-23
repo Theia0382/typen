@@ -54,18 +54,20 @@ sealed interface RevealArea {
     data class Overlays(val elements: List<PageElement>, val overflowChildIndex: Int? = null) : RevealArea
 
     /**
-     * 문단 범위 — **실제로 바뀐 문자 범위 하나**를 가리킨다. 실제 rect 는 재계산 후 문서에
-     * 대한 레이아웃 질의로 해상한다(문단이 표시되는 페이지가 EphemeralPage 일 수 있으므로
-     * 이 시점에는 page-local rect 를 직접 담지 않는다).
+     * 문단 범위 — **실제로 바뀐 문자 범위 하나**를 가리킨다. 한 항목이 떨어진 두 곳을 바꿨으면
+     * 그 사이 무변경 텍스트까지 덮는 하나의 범위다. 실제 rect 는 재계산 후 문서에 대한 레이아웃
+     * 질의로 해상한다(문단이 표시되는 페이지가 EphemeralPage 일 수 있으므로 이 시점에는
+     * page-local rect 를 직접 담지 않는다).
      *
      * @property startParagraphId 범위 시작 문단 id (after 문서 모델 좌표 기준)
      * @property startCharOffset 시작 문단 안 UTF-16 char offset
      * @property endParagraphId 범위 끝 문단 id (after 문서 모델 좌표 기준)
      * @property endCharOffset 끝 문단 안 UTF-16 char offset
      * @property removedRuns 이 범위에서 사라진 before 측 (문자, 서식) 조각 — run 경계에서
-     *   자른 목록(문단 구분자 제외). 문자 0 개로 접히는 범위(순수 삭제·서식만 바뀐 편집의
-     *   붕괴 폴백)에서 표시 rect 해상이 fragment 를 못 만들 때 폭 측정 입력으로 쓰인다.
-     *   기본값 `emptyList()`.
+     *   자른 목록(문단 구분자 제외). run 이 통째로 사라지면 원 [Run] 인스턴스, 일부만 사라지면
+     *   원 run 의 id·서식을 승계한 새 [Run] 이다. 범위가 문자 0 개로 접혀 표시 rect 해상이
+     *   fragment 를 못 만들 때(삭제의 되돌림 — 문단 분할·병합이나 빈 문단 서식 변경의 되돌림은
+     *   사라진 글자가 없어 빈 목록) 폴백 밴드의 폭 측정 입력으로만 쓰인다. 기본값 `emptyList()`.
      */
     data class ParagraphSpan(
         val startParagraphId: ParagraphId,

@@ -143,8 +143,9 @@ class RevealTargetScannerTest {
     }
 
     // =================================================================================
-    // L-R1 — removedRuns 는 변경 문단들의 before 측 run 인스턴스를 문서 순서로 싣는다
-    //   (단일 문단이 0 자로 붕괴하는 되돌림 · 문단째 지워지는 순수 삭제 · 여러 문단·여러 run 의 순서).
+    // L-R1 — removedRuns 는 사라진 조각이다. run 이 통째로 사라지면 그 before 측 run 인스턴스를
+    //   문서 순서로 싣는다(단일 문단이 0 자로 붕괴하는 되돌림 · 문단째 지워지는 순수 삭제 · 여러
+    //   문단·여러 run 의 순서).
     // =================================================================================
 
     @Test
@@ -312,7 +313,7 @@ class RevealTargetScannerTest {
         assertThat(area.removedRuns).isEmpty()
     }
 
-    /** L-T4 의 역방향(Undo) — 사라진 조각이 세 문단에 걸쳐 run 경계로 잘린다(P46). */
+    /** L-T4 의 역방향(Undo) — 사라진 조각이 세 문단에 걸쳐 run 경계로 잘린다. */
     @Test
     fun `L-T5 undoing a multi-paragraph paste narrows to a point and the removed fragments span all three paragraphs`() {
         val pageId = PageId.generate()
@@ -340,7 +341,7 @@ class RevealTargetScannerTest {
     }
 
     /**
-     * L-T12(P46) — L-T5 와 같은 셋업으로 사라진 조각의 인스턴스 정체성을 본다. N1 의 run 은
+     * L-T12 — L-T5 와 같은 셋업으로 사라진 조각의 인스턴스 정체성을 본다. N1 의 run 은
      * 통째로 덮이므로 **원 인스턴스**, X 의 run 은 "P1" 만 덮여 원 run 의 id·서식을 승계한
      * **새** Run 이다.
      */
@@ -385,9 +386,9 @@ class RevealTargetScannerTest {
     }
 
     /**
-     * 문단 분할(Redo) — 글자는 하나도 바뀌지 않고 구분만 생긴다. D15=A: 추가 규칙 없이 한 열
-     * 비교가 그대로 낸 범위(분할 지점 ~ 새 문단 시작)를 쓴다 — 그 범위 자체가 0 자라 표시
-     * 단계에서 붕괴 폴백을 태운다.
+     * 문단 분할(Redo) — 글자는 하나도 바뀌지 않고 구분만 생긴다. 분할·병합에 별도 확장 규칙을
+     * 두지 않으므로 한 열 비교가 그대로 낸 범위(분할 지점 ~ 새 문단 시작)를 쓴다 — 그 범위
+     * 자체가 0 자라 표시 단계에서 분할 지점 한 줄의 붕괴 폴백을 태운다.
      */
     @Test
     fun `L-T7 splitting a paragraph with no character change narrows to the split point`() {
@@ -437,7 +438,7 @@ class RevealTargetScannerTest {
     /**
      * 문단 통째 삭제(Redo) — after 쪽 변경 구간이 문단을 하나도 남기지 않는 순수 삭제다.
      * 자리는 공통 앞 바로 다음 after 문단(C), 사라진 조각은 B 의 run 전체를 **원 인스턴스**로
-     * 싣는다(문자 열 비교를 거치지 않아 잘릴 일이 없다 — P46).
+     * 싣는다(문자 열 비교를 거치지 않아 잘릴 일이 없다).
      */
     @Test
     fun `L-T9 deleting a whole paragraph narrows to the join point and keeps the original run instance`() {
@@ -486,7 +487,7 @@ class RevealTargetScannerTest {
         assertThat(area.removedRuns.map { it.text to it.format }).isEqualTo(listOf("bcde" to TextFormat()))
     }
 
-    /** 서로게이트 쌍(이모지) 가운데를 자르지 않는다(P47 — 코드 포인트 경계 스냅). */
+    /** 서로게이트 쌍(이모지) 가운데를 자르지 않는다(범위 경계는 코드 포인트 경계). */
     @Test
     fun `L-T11 a surrogate pair emoji change snaps to code point boundaries`() {
         val pageId = PageId.generate()
@@ -537,7 +538,8 @@ class RevealTargetScannerTest {
 
     /**
      * 문단 p2·p3 이 A 에서 새 PermanentPage NEW 로 옮겨 갈 뿐(같은 인스턴스) — A 는 무변경으로
-     * 건너뛰고(P33), 구조 변경(NEW 신설) 규칙이 그대로 NEW 페이지 전체를 대상으로 낸다.
+     * 건너뛰고(페이지만 바뀐 문단은 텍스트 변경이 아니다), 구조 변경(NEW 신설) 규칙이 그대로 NEW
+     * 페이지 전체를 대상으로 낸다.
      */
     @Test
     fun `L-P33 paragraphs that only moved to a newly created page are excluded from the owning page's diff`() {
@@ -559,8 +561,8 @@ class RevealTargetScannerTest {
     }
 
     /**
-     * P45 회귀 leg — 빈 문단의 서식 carrier 만 바뀐다(단락 서식은 동일). 0 자 문단 비교에
-     * carrier 를 포함하지 않으면(P34 만 구현) 내용이 동치로 보여 null 이 된다.
+     * 회귀 leg — 빈 문단의 서식 carrier 만 바뀐다(단락 서식은 동일). 0 자 문단의 내용 비교에
+     * carrier 를 포함하지 않으면 두 문단이 내용 동치로 보여 null 이 된다.
      */
     @Test
     fun `L-P45 an empty paragraph whose character-format carrier changes still yields a collapsed target`() {
@@ -593,7 +595,8 @@ class RevealTargetScannerTest {
 
     /**
      * 회귀 leg — 단락 서식만 바뀌고 글자·run 서식은 그대로다. 문자 열 비교만으로는 공통 앞·뒤가
-     * 전부 걷혀 0 폭으로 붕괴한다 — 단락 서식 합집합(§2.4 5 단계)이 문단 전체로 넓혀야 한다.
+     * 전부 걷혀 0 폭으로 붕괴한다 — 단락 서식이 다른 같은 id 문단을 범위에 통째로 합치는 단계가
+     * 문단 전체로 넓혀야 한다.
      */
     @Test
     fun `L-T14 a paragraph-format-only change widens the range to the whole paragraph`() {
@@ -622,6 +625,71 @@ class RevealTargetScannerTest {
         assertThat(area.startCharOffset).isEqualTo(0)
         assertThat(area.endParagraphId).isEqualTo(xId)
         assertThat(area.endCharOffset).isEqualTo(3)
+    }
+
+    /**
+     * 마지막 문단을 통째로 지운 편집(뒤에 남는 문단이 없는 순수 삭제) — 자리는 남은 마지막
+     * 문단 A 의 **끝**(삭제 지점)이고, 사라진 조각은 B 의 run 전체(원 인스턴스)다. 시작으로
+     * 잡으면 긴 A 에서 강조가 삭제 지점과 떨어진 첫 줄에 뜬다.
+     */
+    @Test
+    fun `L-T15 deleting the trailing paragraph narrows to the end of the last remaining paragraph`() {
+        val pageId = PageId.generate()
+        val aId = ParagraphId.generate()
+        val a = paragraph("aaa", id = aId)
+        val beforeB = paragraph("bbb")
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(a, beforeB))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(a))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(aId)
+        assertThat(area.startCharOffset).isEqualTo(3)
+        assertThat(area.endParagraphId).isEqualTo(aId)
+        assertThat(area.endCharOffset).isEqualTo(3)
+        assertThat(area.removedRuns).hasSize(1)
+        assertThat(area.removedRuns[0]).isSameInstanceAs(beforeB.runs[0])
+    }
+
+    /**
+     * 단락 서식만 바뀐 편집(비지 않은 문단)과 빈 문단의 서식 carrier 만 바뀐 편집은 사라진
+     * 글자가 없다 — 두 경우 모두 사라진 조각은 빈 목록이다(범위는 L-T14·L-P45 가 본다).
+     */
+    @Test
+    fun `L-T14b format-only changes carry no removed fragments`() {
+        val pageId = PageId.generate()
+        val xId = ParagraphId.generate()
+        val yId = ParagraphId.generate()
+        val beforeX = Paragraph(
+            id = xId, format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "abc", format = TextFormat()))
+        )
+        val afterX = Paragraph(
+            id = xId, format = ParagraphFormat(firstLineIndent = 100_000L),
+            runs = listOf(Run(id = RunId.generate(), text = "abc", format = TextFormat()))
+        )
+        val beforeY = Paragraph(
+            id = yId, format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "", format = TextFormat(fontSize = 22)))
+        )
+        val afterY = Paragraph(
+            id = yId, format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "", format = TextFormat(fontSize = 60)))
+        )
+
+        val formatOnly = computeRevealTarget(
+            before = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeX)))),
+            after = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterX))))
+        )
+        val carrierOnly = computeRevealTarget(
+            before = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeY)))),
+            after = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterY))))
+        )
+
+        assertThat((formatOnly!!.area as RevealArea.ParagraphSpan).removedRuns).isEmpty()
+        assertThat((carrierOnly!!.area as RevealArea.ParagraphSpan).removedRuns).isEmpty()
     }
 
     // =================================================================================

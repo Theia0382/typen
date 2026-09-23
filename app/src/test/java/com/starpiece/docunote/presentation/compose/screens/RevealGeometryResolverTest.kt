@@ -716,4 +716,37 @@ class RevealGeometryResolverTest {
 
         assertThat(geometry).isNull()
     }
+
+    /**
+     * L-T-L5 — 마지막 문단을 통째로 지운 되돌림(뒤에 남는 문단이 없는 순수 삭제)은 삭제 지점,
+     * 곧 남은 마지막 문단의 **끝**에서 폴백 밴드를 낸다. 리터럴 손계산(1 char = 1,000 EMU · 줄
+     * 높이 50,000 · 여백 0): caret = "aaa" 끝 x 3,000, 폭 = 사라진 "bbb" 3,000 → (3,000, 0, 6,000,
+     * 50,000). 자리를 문단 시작으로 잡으면 (0, 0, 3,000, 50,000) 이 된다.
+     */
+    @Test
+    fun `L-T-L5 undoing a trailing whole-paragraph addition resolves the fallback at the end of the last remaining paragraph`() {
+        val engine = newEngine()
+        val pageId = PageId.generate()
+        val a = paragraphAt(ParagraphId.generate(), "aaa")
+        val b = paragraphAt(ParagraphId.generate(), "bbb")
+        fun docOf(paragraphs: List<Paragraph>) = Document(
+            id = DocumentId.generate(),
+            pages = listOf(
+                PermanentPage(
+                    id = pageId, pageSettings = pageSettings(), overlays = emptyList(),
+                    flow = TextFlow(paragraphs), ephemeralPageIds = emptyList()
+                )
+            ),
+            metadata = null
+        )
+        val before = docOf(listOf(a, b))
+        val after = docOf(listOf(a))
+
+        val target = computeRevealTarget(before = before, after = after)
+        assertThat(target).isNotNull()
+        val geometry = resolveRevealGeometry(target!!, after, engine)
+
+        assertThat(geometry?.bandRect).isEqualTo(RectEMU(3_000L, 0L, 6_000L, 50_000L))
+        assertThat(geometry?.resolution).isEqualTo(RevealResolution.TEXT_COLLAPSED_FALLBACK)
+    }
 }

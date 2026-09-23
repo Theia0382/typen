@@ -32,9 +32,9 @@ internal data class TextChangeRange(
  * 부분 절단하는 방식은 문단 중간에 새 문단이 여럿 끼어드는 편집(예: 여러 줄 붙여넣기)에서
  * 절단면을 못 찾는다.
  *
- * 남은 구간이 after 쪽에 문단을 하나도 남기지 않으면(문단째 삭제) 그 자리(공통 앞 바로 다음
- * after 문단, 없으면 마지막 문단)를 한 점으로 낸다 — 이 갈래는 문자 열 비교를 거치지 않고
- * before 구간 전체를 그대로 사라진 조각으로 삼는다.
+ * 남은 구간이 after 쪽에 문단을 하나도 남기지 않으면(문단째 삭제) 삭제 지점 — 공통 앞 바로
+ * 다음 after 문단의 시작, 그런 문단이 없으면 마지막 문단의 끝 — 을 한 점으로 낸다. 이 갈래는
+ * 문자 열 비교를 거치지 않고 before 구간 전체를 그대로 사라진 조각으로 삼는다.
  *
  * 문단 분할·병합처럼 문자는 하나도 안 바뀌고 문단 구분만 늘거나 줄면, 한 열 비교가 그
  * 구분자 하나만을 변경 폭으로 좁혀 시작·끝이 서로 다른 문단에 걸치는(또는 한 점으로 접히는)
@@ -80,14 +80,21 @@ internal fun changedTextRange(
     if (beforeRange.isEmpty() && afterRange.isEmpty()) return null // 내용 동치 — 대상 없음.
 
     if (afterRange.isEmpty()) {
-        // 순수 삭제 — 변경 구간이 after 에 문단을 하나도 남기지 않는다. 자리는 공통 앞 바로
-        // 다음 after 문단(없으면 마지막 문단), 사라진 조각은 before 구간 전체.
-        val slot = afterParagraphs.getOrNull(pre) ?: afterParagraphs.lastOrNull() ?: return null
+        // 순수 삭제 — 변경 구간이 after 에 문단을 하나도 남기지 않는다. 자리는 삭제 지점이다:
+        // 공통 앞 바로 다음 after 문단의 시작, 그런 문단이 없으면(지운 문단 뒤에 남은 문단이
+        // 없음) 마지막 문단의 끝. 사라진 조각은 before 구간 전체.
+        val following = afterParagraphs.getOrNull(pre)
+        val (slotId, slotOffset) = if (following != null) {
+            following.id to 0
+        } else {
+            val last = afterParagraphs.lastOrNull() ?: return null
+            last.id to last.textLength()
+        }
         return TextChangeRange(
-            startParagraphId = slot.id,
-            startCharOffset = 0,
-            endParagraphId = slot.id,
-            endCharOffset = 0,
+            startParagraphId = slotId,
+            startCharOffset = slotOffset,
+            endParagraphId = slotId,
+            endCharOffset = slotOffset,
             removedRuns = beforeRange.flatMap { it.runs }
         )
     }
