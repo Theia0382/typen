@@ -35,6 +35,10 @@ internal data class FlowSegment(
  * [startParagraphId]/[startCharOffset] 부터 [endParagraphId]/[endCharOffset] 까지의 논리 범위를,
  * 그 범위가 걸치는 흐름(PermanentPage)마다 하나씩의 [FlowSegment] 로 분해한다.
  *
+ * 선택 범위를 흐름별 구간으로 나누는 규칙의 유일한 정의다(ADR-0134 2항) — 선택 하이라이트
+ * 산출(LayoutEngine)과 편집 소비자(추출·범위 삭제·서식 적용)가 모두 이 분해를 공유한다.
+ * 정렬은 하지 않는다 — 호출자가 Document 순서로 정렬한 두 점을 넘긴다.
+ *
  * # 반환이 `null` 인 경우
  *
  * - 두 문단 중 하나라도 어느 [PermanentPage] 에도 속하지 않으면(owner 미해상) `null`.

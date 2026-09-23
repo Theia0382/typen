@@ -459,6 +459,46 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(pageIds).contains(pageB.id)
     }
 
+    /**
+     * 사이 흐름과 문단 0개 흐름을 낀 흐름 횡단 selection — 사이 흐름은 전 문단이 한 fragment
+     * 로, 문단 0개 흐름은 fragment 없이 건너뛰고, fragment 는 Document.pages 순서로 나온다.
+     */
+    @Test
+    fun `resolveSelectionBounds across four PermanentPages covers the middle flow and skips the empty flow`() {
+        val engine = newEngine()
+        val pageAParagraphs = listOf(paragraphWith("PageA"))
+        val pageMParagraphs = listOf(paragraphWith("Mid1"), paragraphWith("Mid2"))
+        val pageBParagraphs = listOf(paragraphWith("PageB"))
+        fun permanentPage(paragraphs: List<Paragraph>) = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs),
+            ephemeralPageIds = emptyList()
+        )
+        val pageA = permanentPage(pageAParagraphs)
+        val pageM = permanentPage(pageMParagraphs)
+        val pageE = permanentPage(emptyList())
+        val pageB = permanentPage(pageBParagraphs)
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(pageA, pageM, pageE, pageB),
+            metadata = null
+        )
+
+        val fragments = engine.resolveSelectionBounds(
+            document = document,
+            startParagraphId = pageAParagraphs[0].id,
+            startCharOffset = 2,
+            endParagraphId = pageBParagraphs[0].id,
+            endCharOffset = 3
+        )
+
+        assertThat(fragments.map { it.pageId }).containsExactly(pageA.id, pageM.id, pageB.id).inOrder()
+        // 사이 흐름 M — 문단 2개(각 1줄) 전부 선택 → rect 2개.
+        assertThat(fragments[1].rects).hasSize(2)
+    }
+
     // =============================================================
     // D7 — queryCursorPageLocalPosition: pageId 일치 검증
     // =============================================================

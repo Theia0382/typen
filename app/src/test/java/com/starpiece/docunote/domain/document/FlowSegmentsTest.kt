@@ -59,7 +59,7 @@ class FlowSegmentsTest {
         val a0 = fixture.paragraphIds[0]
         val b0 = fixture.paragraphIds[4]
 
-        // 입력을 F3 σ 의 거울상으로 뒤집는다 — 시작이 B, 끝이 A.
+        // 정순 선택 (A0,2)→(B0,3) 의 두 점을 뒤집어 넘긴다 — 시작이 B, 끝이 A.
         val segments = document.flowSegmentsBetween(
             startParagraphId = b0,
             startCharOffset = 3,
@@ -111,5 +111,66 @@ class FlowSegmentsTest {
         assertThat(segment.startCharOffset).isEqualTo(1)
         assertThat(segment.endParaIndex).isEqualTo(1)
         assertThat(segment.endCharOffset).isEqualTo(3)
+    }
+
+    @Test
+    fun `same owner reversed paragraph order returns null`() {
+        val fixture = EditorEngineFixtures.crossFlowF3Document()
+        val document = fixture.document
+        val a0 = fixture.paragraphIds[0] // "Hello"
+        val a1 = fixture.paragraphIds[1] // "Alpha"
+
+        val segments = document.flowSegmentsBetween(
+            startParagraphId = a1,
+            startCharOffset = 0,
+            endParagraphId = a0,
+            endCharOffset = 2
+        )
+
+        assertThat(segments).isNull()
+    }
+
+    @Test
+    fun `same paragraph reversed char offsets returns null`() {
+        val fixture = EditorEngineFixtures.crossFlowF3Document()
+        val document = fixture.document
+        val a0 = fixture.paragraphIds[0] // "Hello"
+
+        val segments = document.flowSegmentsBetween(
+            startParagraphId = a0,
+            startCharOffset = 4,
+            endParagraphId = a0,
+            endCharOffset = 1
+        )
+
+        assertThat(segments).isNull()
+    }
+
+    @Test
+    fun `flow boundary only range decomposes into two empty segments`() {
+        val fixture = EditorEngineFixtures.crossFlowF3Document()
+        val document = fixture.document
+        val aId = fixture.permanentPageIds[0]
+        val mId = fixture.permanentPageIds[1]
+        val a1 = fixture.paragraphIds[1] // "Alpha" — 끝(offset 5)
+        val m0 = fixture.paragraphIds[2] // "Mid1" — 머리(offset 0)
+
+        val segments = requireNotNull(
+            document.flowSegmentsBetween(
+                startParagraphId = a1,
+                startCharOffset = 5,
+                endParagraphId = m0,
+                endCharOffset = 0
+            )
+        )
+
+        assertThat(segments).hasSize(2)
+        val (segmentA, segmentM) = segments
+        assertThat(segmentA.owner.id).isEqualTo(aId)
+        assertThat(listOf(segmentA.startParaIndex, segmentA.startCharOffset, segmentA.endParaIndex, segmentA.endCharOffset))
+            .containsExactly(1, 5, 1, 5).inOrder()
+        assertThat(segmentM.owner.id).isEqualTo(mId)
+        assertThat(listOf(segmentM.startParaIndex, segmentM.startCharOffset, segmentM.endParaIndex, segmentM.endCharOffset))
+            .containsExactly(0, 0, 0, 0).inOrder()
     }
 }
