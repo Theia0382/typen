@@ -12,9 +12,10 @@ import org.junit.Test
  *
  * F3 fixture([EditorEngineFixtures.crossFlowF3Document], 흐름 A `["Hello","Alpha"]` · M
  * `["Mid1","Mid2"]` · E(빈 흐름) · B `["World","Beta"]`) 위에서 Shift+방향키(Direction) 와
- * 핸들 드래그(Coordinate) 두 경로 모두 clamp 없이 흐름을 횡단한다 — `executeExtendSelection`
- * 은 `selection.anchor.paragraphId` 가 어느 PermanentPage 에도 없을 때만 NoOp 로 강등되고,
- * 그 외에는 focus 의 흐름 소속과 무관하게 항상 `Success` 다.
+ * 핸들 드래그(Coordinate) 두 경로 모두 clamp 없이 흐름을 횡단한다 — 확장(E-1~E-3)·역방향과
+ * 빈 흐름 건너뜀(E-4·E-5)·경계 너머로의 축소(E-6)·anchor 앞뒤 교차(E-7) 모두 같다.
+ * `executeExtendSelection` 은 `selection.anchor.paragraphId` 가 어느 PermanentPage 에도 없을
+ * 때만 NoOp 로 강등되고, 그 외에는 focus 의 흐름 소속과 무관하게 항상 `Success` 다(ADR-0134).
  */
 class EditorEngineImplCrossFlowExtendSelectionTest {
 
@@ -112,6 +113,95 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
             document = builder.document,
             cursor = anchor,
             selection = Selection.collapsed(anchor),
+            command = EditorCommand.ExtendSelection(
+                target = CursorTarget.Coordinate(
+                    pageId = builder.permanentPageIds[0], // A
+                    pointPageLocal = PointEMU(x = 100, y = 100)
+                )
+            )
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(anchor, result.selection.anchor)
+        assertEquals(builder.paragraphIds[0], result.selection.focus.paragraphId)
+        assertEquals(2, result.selection.focus.charOffset)
+    }
+
+    @Test
+    fun `E-5 collapsed at B0,0 Shift-Left extends focus backward across the empty flow E into M1 end`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val start = Cursor(paragraphId = builder.paragraphIds[4], charOffset = 0) // B0 "World" 시작
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = start,
+            selection = Selection.collapsed(start),
+            command = EditorCommand.ExtendSelection(
+                target = CursorTarget.Direction(MoveDirection.Left, MoveGranularity.Character)
+            )
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(start, result.selection.anchor)
+        assertEquals(builder.paragraphIds[3], result.selection.focus.paragraphId) // M1 "Mid2"
+        assertEquals(4, result.selection.focus.charOffset)
+    }
+
+    @Test
+    fun `E-6 selection A0,2 to M0,1 shrinks back across the A-M flow boundary with two Shift-Left presses`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val anchor = Cursor(paragraphId = builder.paragraphIds[0], charOffset = 2) // A0
+        val focus = Cursor(paragraphId = builder.paragraphIds[2], charOffset = 1) // M0
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
+        val shiftLeft = EditorCommand.ExtendSelection(
+            target = CursorTarget.Direction(MoveDirection.Left, MoveGranularity.Character)
+        )
+
+        val first = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = Selection(anchor = anchor, focus = focus),
+            command = shiftLeft
+        )
+
+        assertEquals(ExecutionOutcome.Success, first.outcome)
+        assertEquals(anchor, first.selection.anchor)
+        assertEquals(builder.paragraphIds[2], first.selection.focus.paragraphId) // M0 시작
+        assertEquals(0, first.selection.focus.charOffset)
+
+        val second = engine.execute(
+            document = first.document,
+            cursor = first.cursor,
+            selection = first.selection,
+            command = shiftLeft
+        )
+
+        assertEquals(ExecutionOutcome.Success, second.outcome)
+        assertEquals(anchor, second.selection.anchor)
+        assertEquals(builder.paragraphIds[1], second.selection.focus.paragraphId) // A1 "Alpha" 끝
+        assertEquals(5, second.selection.focus.charOffset)
+    }
+
+    @Test
+    fun `E-7 handle drag inverts a forward M0,2 to B0,3 selection to a hit in PA before the anchor`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val anchor = Cursor(paragraphId = builder.paragraphIds[2], charOffset = 2) // M0
+        val focus = Cursor(paragraphId = builder.paragraphIds[4], charOffset = 3) // B0
+        val stubLayoutEngine = StubLayoutEngine()
+        stubLayoutEngine.stubTextHitResult = TextHitResult(
+            paragraphId = builder.paragraphIds[0], // A0
+            paragraphIndex = 0,
+            lineIndex = 0,
+            segmentIndex = 0,
+            charOffset = 2
+        )
+        val engine = EditorEngineImpl(layoutEngine = stubLayoutEngine)
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = Selection(anchor = anchor, focus = focus),
             command = EditorCommand.ExtendSelection(
                 target = CursorTarget.Coordinate(
                     pageId = builder.permanentPageIds[0], // A
