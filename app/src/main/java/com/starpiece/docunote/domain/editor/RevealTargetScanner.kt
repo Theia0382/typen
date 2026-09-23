@@ -7,8 +7,8 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.document.model.textLength
 
 /**
  * 복원 전후 두 문서의 **instance identity diff** 로 [RevealTarget] 을 산출한다.
@@ -86,7 +86,7 @@ internal fun computeRevealTarget(before: Document, after: Document): RevealTarge
             return RevealTarget(afterPage.id, RevealArea.Overlays(overlayElements))
         }
 
-        val flowArea = diffFlow(beforePage, afterPage)
+        val flowArea = diffFlow(beforePage, afterPage, identityIndex)
         if (flowArea != null) {
             return RevealTarget(afterPage.id, flowArea)
         }
@@ -135,34 +135,45 @@ private fun isStructuralChange(before: Document, after: Document): Boolean {
 }
 
 /**
- * [before]/[after] 에서 **인스턴스가 다른(또는 한쪽에만 없는) 페이지들**의 overlay element 를
- * [ElementId] 기준으로 전역 색인한다.
+ * [before]/[after] 에서 **인스턴스가 다른(또는 한쪽에만 없는) 페이지들**의 overlay element ·
+ * [PermanentPage.flow] 문단을 각각 [ElementId] / [ParagraphId] 기준으로 전역 색인한다.
  *
- * 같은 인스턴스인 페이지는 overlay 리스트도 같은 인스턴스이므로 element 가 들고 나지 못한다 —
- * 따라서 "다른 페이지로 옮겨 갔다/왔다" 의 상대편은 반드시 인스턴스가 다른 페이지에 있고, 색인을
- * 그 페이지들로 한정해도 판정이 같다. 비용은 변경된 페이지 수에 비례한다(문서당 획 10 만 개
- * 목표에서 매 Undo/Redo 마다 전 문서를 도는 비용을 피한다).
+ * 같은 인스턴스인 페이지는 overlay·문단 리스트도 같은 인스턴스이므로 그 안의 요소·문단이 들고
+ * 나지 못한다 — 따라서 "다른 페이지로 옮겨 갔다/왔다" 의 상대편은 반드시 인스턴스가 다른
+ * 페이지에 있고, 색인을 그 페이지들로 한정해도 판정이 같다. 비용은 변경된 페이지 수에
+ * 비례한다(문서당 획 10 만 개 목표에서 매 Undo/Redo 마다 전 문서를 도는 비용을 피한다).
  *
- * [beforeElements]/[afterElements] 는 각각 `ElementId → (element, 소유 [Page.id])` 맵이다.
+ * [beforeElements]/[afterElements] 는 각각 `ElementId → (element, 소유 [Page.id])` 맵,
+ * [beforeParagraphs]/[afterParagraphs] 는 각각 `ParagraphId → (문단, 소유 [Page.id])` 맵이다
+ * — [EphemeralPage] 는 자기 [com.starpiece.docunote.domain.document.model.TextFlow] 가 없어
+ * 문단 색인에서 제외된다.
  */
 private class RevealIdentityIndex(before: Document, after: Document) {
     val beforeElements: Map<ElementId, Pair<PageElement, PageId>>
     val afterElements: Map<ElementId, Pair<PageElement, PageId>>
+    val beforeParagraphs: Map<ParagraphId, Pair<Paragraph, PageId>>
+    val afterParagraphs: Map<ParagraphId, Pair<Paragraph, PageId>>
 
     init {
-        val beforeAcc = HashMap<ElementId, Pair<PageElement, PageId>>()
-        val afterAcc = HashMap<ElementId, Pair<PageElement, PageId>>()
+        val beforeElementAcc = HashMap<ElementId, Pair<PageElement, PageId>>()
+        val afterElementAcc = HashMap<ElementId, Pair<PageElement, PageId>>()
+        val beforeParagraphAcc = HashMap<ParagraphId, Pair<Paragraph, PageId>>()
+        val afterParagraphAcc = HashMap<ParagraphId, Pair<Paragraph, PageId>>()
         val beforeById = before.pages.associateBy { it.id }
         val afterById = after.pages.associateBy { it.id }
         for (id in beforeById.keys + afterById.keys) {
             val beforePage = beforeById[id]
             val afterPage = afterById[id]
             if (beforePage === afterPage) continue // 같은 인스턴스 — 무변경 페이지, 색인 제외.
-            beforePage?.overlays?.forEach { element -> beforeAcc[element.id] = element to id }
-            afterPage?.overlays?.forEach { element -> afterAcc[element.id] = element to id }
+            beforePage?.overlays?.forEach { element -> beforeElementAcc[element.id] = element to id }
+            afterPage?.overlays?.forEach { element -> afterElementAcc[element.id] = element to id }
+            (beforePage as? PermanentPage)?.flow?.paragraphs?.forEach { p -> beforeParagraphAcc[p.id] = p to id }
+            (afterPage as? PermanentPage)?.flow?.paragraphs?.forEach { p -> afterParagraphAcc[p.id] = p to id }
         }
-        beforeElements = beforeAcc
-        afterElements = afterAcc
+        beforeElements = beforeElementAcc
+        afterElements = afterElementAcc
+        beforeParagraphs = beforeParagraphAcc
+        afterParagraphs = afterParagraphAcc
     }
 }
 
@@ -280,57 +291,34 @@ private fun overlayChangesForDemotedPage(
 
 /**
  * 한 페이지의 [com.starpiece.docunote.domain.document.model.TextFlow] 변경분을
- * [RevealArea.ParagraphSpan] 으로 좁힌다.
+ * **실제로 바뀐 문자 범위 하나**([RevealArea.ParagraphSpan])로 좁힌다.
  *
  * `flow` 인스턴스가 같으면(참조 동일) 이 페이지의 텍스트는 무변경이므로 즉시 `null` 이다.
- * 인스턴스가 다르면 `ParagraphId` 기준으로 paragraph 를 대조해 변경분(추가/삭제/인스턴스
- * 상이)을 모으고, [after] 에 남아있는 변경 문단이 있으면 그 중 문서 순서 첫·마지막으로
- * [RevealArea.ParagraphSpan] 을 만든다. 변경분이 [after] 에 전혀 없으면(순수 삭제) [before]
- * 안 삭제 지점의 인덱스를 [after] 의 같은 슬롯(넘치면 마지막)에 매핑해 그 한 문단을 시작·끝
- * 양쪽으로 삼는다(합류 지점이 곧 사용자가 볼 자리). [after] 의 `paragraphs` 가 비어 있으면
- * [RevealArea.WholePage] 로 떨어진다.
- *
- * 두 반환 지점 모두 [RevealArea.ParagraphSpan.removedRuns] 에 변경된 문단들의 **before 측**
- * run 전체(문서 순서)를 싣는다 — 표시 rect 해상이 fragment 를 못 만드는 붕괴 갈래에서 밴드
- * 폭 측정의 입력이 된다(presentation 은 이 값을 재해석하지 않고 그대로 측정에 넘긴다).
+ * 다른 페이지로 옮겨 가거나 옮겨 온 문단은 전역 색인([index])으로 걸러 양쪽 목록에서
+ * 뺀다 — 페이지만 바뀐 문단은 텍스트 변경이 아니다. 남은 [afterParagraphs] 가 비어 있으면
+ * [RevealArea.WholePage] 로 떨어지고, 그렇지 않으면 [changedTextRange] 가 문단 단위 정렬 +
+ * 한 열 비교로 산출한 범위를 그대로 [RevealArea.ParagraphSpan] 에 싣는다.
  */
-private fun diffFlow(before: PermanentPage, after: PermanentPage): RevealArea? {
+private fun diffFlow(before: PermanentPage, after: PermanentPage, index: RevealIdentityIndex): RevealArea? {
     if (before.flow === after.flow) return null
 
-    val beforeParagraphs = before.flow.paragraphs
-    val afterParagraphs = after.flow.paragraphs
-    val beforeMap = beforeParagraphs.associateBy { it.id }
-    val afterMap = afterParagraphs.associateBy { it.id }
-    val changedIds = (beforeMap.keys + afterMap.keys).filter { id -> beforeMap[id] !== afterMap[id] }
-    if (changedIds.isEmpty()) return null
-
-    val changedIdSet = changedIds.toHashSet()
-    val removedRuns = beforeParagraphs.filter { it.id in changedIdSet }.flatMap { it.runs }
-
-    val afterOrder = afterParagraphs.map { it.id }
-    val survivingIndices = changedIds.mapNotNull { id -> afterOrder.indexOf(id).takeIf { it >= 0 } }
-    if (survivingIndices.isNotEmpty()) {
-        val first = afterParagraphs[survivingIndices.min()]
-        val last = afterParagraphs[survivingIndices.max()]
-        return RevealArea.ParagraphSpan(
-            startParagraphId = first.id,
-            startCharOffset = 0,
-            endParagraphId = last.id,
-            endCharOffset = last.textLength(),
-            removedRuns = removedRuns
-        )
+    val beforeParagraphs = before.flow.paragraphs.filterNot { paragraph ->
+        val movedTo = index.afterParagraphs[paragraph.id]
+        movedTo != null && movedTo.first === paragraph && movedTo.second != before.id
+    }
+    val afterParagraphs = after.flow.paragraphs.filterNot { paragraph ->
+        val movedFrom = index.beforeParagraphs[paragraph.id]
+        movedFrom != null && movedFrom.first === paragraph && movedFrom.second != after.id
     }
 
-    // 순수 삭제 — 변경된 문단이 after 에 하나도 남아있지 않다.
     if (afterParagraphs.isEmpty()) return RevealArea.WholePage
-    val beforeOrder = beforeParagraphs.map { it.id }
-    val deletionIndex = changedIds.minOf { id -> beforeOrder.indexOf(id) }
-    val slotParagraph = afterParagraphs[deletionIndex.coerceAtMost(afterParagraphs.lastIndex)]
+
+    val range = changedTextRange(beforeParagraphs, afterParagraphs) ?: return null
     return RevealArea.ParagraphSpan(
-        startParagraphId = slotParagraph.id,
-        startCharOffset = 0,
-        endParagraphId = slotParagraph.id,
-        endCharOffset = slotParagraph.textLength(),
-        removedRuns = removedRuns
+        startParagraphId = range.startParagraphId,
+        startCharOffset = range.startCharOffset,
+        endParagraphId = range.endParagraphId,
+        endCharOffset = range.endCharOffset,
+        removedRuns = range.removedRuns
     )
 }

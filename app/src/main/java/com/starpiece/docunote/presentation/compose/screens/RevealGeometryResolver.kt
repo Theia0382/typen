@@ -147,8 +147,9 @@ internal fun resolveRevealGeometry(
 }
 
 /**
- * 붕괴 [RevealArea.ParagraphSpan](표시 fragment 를 하나도 못 만드는 0 자 대상, 예:
- * 빈 문단에 쓴 글자를 도로 지우는 되돌림)의 밴드 폴백.
+ * 붕괴 [RevealArea.ParagraphSpan](문자 0 개로 접혀 표시 fragment 를 하나도 못 만드는 대상 —
+ * 순수 삭제·빈 문단에 쓴 글자를 도로 지우는 되돌림 포함)의 밴드 폴백. 자리는 범위 시작(삭제
+ * 지점)의 caret 이다.
  *
  * **폭은 이전 세대, 높이·위치는 현재 세대** — [RevealArea.ParagraphSpan.removedRuns] 는
  * `before` 문서에서 온 텍스트(세대 무관, 문자열의 성질)이고, [LayoutEngine.resolveCaretPosition]

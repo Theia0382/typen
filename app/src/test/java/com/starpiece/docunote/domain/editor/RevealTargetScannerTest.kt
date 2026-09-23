@@ -339,6 +339,35 @@ class RevealTargetScannerTest {
         )
     }
 
+    /**
+     * L-T12(P46) — L-T5 와 같은 셋업으로 사라진 조각의 인스턴스 정체성을 본다. N1 의 run 은
+     * 통째로 덮이므로 **원 인스턴스**, X 의 run 은 "P1" 만 덮여 원 run 의 id·서식을 승계한
+     * **새** Run 이다.
+     */
+    @Test
+    fun `L-T12 removed fragments keep the original run instance when fully covered and a new run when partially covered`() {
+        val pageId = PageId.generate()
+        val xId = ParagraphId.generate()
+        val n1Id = ParagraphId.generate()
+        val n2Id = ParagraphId.generate()
+        val beforeX = paragraph("abP1", id = xId)
+        val n1 = paragraph("P2", id = n1Id)
+        val n2 = paragraph("P3cd", id = n2Id)
+        val afterX = paragraph("abcd", id = xId)
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeX, n1, n2))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterX))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.removedRuns).hasSize(3)
+        assertThat(area.removedRuns[1]).isSameInstanceAs(n1.runs[0]) // 통째 덮임 — 원 인스턴스.
+        assertThat(area.removedRuns[0].id).isEqualTo(beforeX.runs[0].id) // 부분 조각 — id 승계.
+        assertThat(area.removedRuns[0].text).isEqualTo("P1")
+        assertThat(area.removedRuns[0].format).isEqualTo(beforeX.runs[0].format)
+    }
+
     /** 같은 id·같은 내용, 인스턴스만 다른 문단 — 내용 동치 편집이라 강조 대상이 없다. */
     @Test
     fun `L-T6 a new instance with identical content yields no target`() {
