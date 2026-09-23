@@ -603,7 +603,7 @@ data class LiveShapeState(
 
 ```kotlin
 interface ShapeRenderer {
-    fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext)
+    fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext, strokeWidthMarginPt: Float = 0f)
     fun renderLiveShape(canvas: Canvas, type: ShapeType, start: PointEMU, end: PointEMU, style: ShapeStyle)
     fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome)
     fun invalidatePath(id: ElementId)
@@ -612,7 +612,7 @@ interface ShapeRenderer {
 
 | 메서드 | 호출자 | 설명 |
 |--------|--------|------|
-| `render` | `DefaultPageRenderer` (RenderingPipeline) · `ShapeLayer` Composable (선택 도형) · 되돌림 강조 Layer (강조 스타일 사본 — [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4) | 완성된 도형 렌더링 (Path 캐시 사용) |
+| `render` | `DefaultPageRenderer` (RenderingPipeline) · `ShapeLayer` Composable (선택 도형) · 되돌림 강조 Layer (강조 스타일 사본 + 선 폭 여유 — [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4) | 완성된 도형 렌더링 (Path 캐시 사용). `strokeWidthMarginPt` 는 선 폭 여유 (아래 선 폭 여유 계약) — 앞의 두 호출자는 넘기지 않는다 (기본값 0) |
 | `renderLiveShape` | `ShapeLayer` Composable | 그리기 중 실시간 프리뷰 (캐시 미사용, 채우기 50% 투명) |
 | `renderHandles` | `ShapeLayer` Composable | 선택 도형의 편집 핸들 (8 resize + 1 rotation). 크기 규격 (핸들 반지름 · 핸들 테두리 두께 · 선택 bounding box 테두리 두께 · 회전 핸들 오프셋) 은 호출자가 넘기는 `chrome` 이 전부 정한다 — 렌더러는 자기 크기 상수를 보유하지 않는다 |
 | `invalidatePath` | 현재 production callsite 0 (API 표면) | 지정 `ElementId` 의 Path 캐시 항목을 능동 무효화(멱등). geometry 변화는 합성 key 불일치로 이미 구조적 auto-miss 이므로, 그와 무관하게 능동 무효화가 필요한 경우를 위한 표면 |
@@ -620,6 +620,8 @@ interface ShapeRenderer {
 **좌표 계약**: element의 모든 vertex/control point는 **page-local EMU** 기준. 호출자가 상위 multi-page 변환 담당. pixel 변환은 `RenderMediaContext.dpi`를 통해 구현체 내부에서 수행.
 
 **매체 시각 동등성**: Editor / Thumbnail / PDF 모두 동일 `ShapeElement` 입력에 대해 시각 동등 결과 보장.
+
+**선 폭 여유 계약**: `render` 의 `strokeWidthMarginPt`(pt, 기본값 0)는 선 — 외곽선과 화살표 머리 — 의 **두께에만** 더하는 총 폭 가산이다(편측은 그 절반). 경로 · 화살표 머리 길이 · 날개각 · dash 간격 · cap/join · 채움은 `element.style` 원본으로 산출하므로 선 폭에 종속된 기하는 여유의 영향을 받지 않는다(§5.2). 음수는 거부한다. 두께만 넓히려는 호출자는 스타일의 선 폭을 바꾸지 않고 이 입력을 쓴다 — 선 폭을 바꾼 스타일은 화살표 머리 길이까지 바꾼다. 모든 구현체는 이 입력을 존중해야 한다.
 
 **chrome 주입 계약**: `renderHandles` 의 `chrome` 은 화면 dp 규격을 표시 시점 viewport 배율로 이미 나눈 값이다 — 길이 3 종 (핸들 반지름 · 핸들 테두리 두께 · 선택 테두리 두께) 은 content px 이고 회전 핸들 오프셋은 page-local EMU 다. 따라서 이 메서드는 배율을 인자로 받지 않으며, 그려진 chrome 은 배율이 몇이든 화면에서 같은 크기다. 규격의 단일 원천과 배율 역보정 산식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이 소유한다. 이 메서드의 호출자는 편집 화면 레이어뿐이며 PDF · 썸네일 렌더 경로는 호출하지 않는다 — 선택 chrome 은 매체 출력물에 나타나지 않는다.
 
@@ -642,12 +644,12 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 
 **렌더링 순서** (renderShapeElement):
 
-1. Geometry 유효성 검증 (`geometry.validate(shapeType)`)
+1. 선 폭 여유 음수 거부 후 Geometry 유효성 검증 (`geometry.validate(shapeType)`)
 2. Path 캐시 조회 또는 생성 (`getOrCreatePath`)
 3. `CanvasTransformHelper.withElementTransform()` 적용 (pivot = bounds 중심)
 4. 채우기 렌더링 (닫힌 도형 + SOLID 채우기인 경우)
-5. 선 렌더링
-6. 화살표 머리 (ARROW 타입만)
+5. 선 렌더링 — 원본 `lineStyle` 로 선 Paint 를 구성한 뒤 두께에만 선 폭 여유를 더한다
+6. 화살표 머리 (ARROW 타입만) — 두께는 5 와 같다
 
 **Path 생성**:
 
@@ -659,13 +661,14 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 | POLYGON (2-vertex preview) | `moveTo` -> `lineTo` -> `lineTo` -> `close()` |
 | POLYGON (N-vertex) | `moveTo(v0)` -> `lineTo(v1)` -> ... -> `lineTo(vN-1)` -> `close()` |
 
-**EMU -> Pixel 변환**: 모든 좌표 변환은 `CoordinateSystem.emuToPixel(emu, dpi)` 사용. 선 두께는 `CoordinateSystem.pointToPixel(pt, dpi)` 사용 (Points -> Pixel).
+**EMU -> Pixel 변환**: 모든 좌표 변환은 `CoordinateSystem.emuToPixel(emu, dpi)` 사용. 선 두께는 `CoordinateSystem.pointToPixel(pt, dpi)` 사용 (Points -> Pixel) — 선 폭 여유도 같은 환산으로 두께에 더한다.
 
-**LineStyle → Paint 변환**: `LinePaintConfigurator.configure` 에 위임합니다(Image 테두리와 공유하는 SSoT). dash 간격 산식(`LineDash` → 간격 배열)의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §5.6 이며 본 문서는 재서술하지 않습니다.
+**LineStyle → Paint 변환**: `LinePaintConfigurator.configure` 에 위임합니다(Image 테두리와 공유하는 SSoT). dash 간격 산식(`LineDash` → 간격 배열)의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §5.6 이며 본 문서는 재서술하지 않습니다. 선 폭 여유는 이 위임이 원본 선 폭으로 Paint 를 구성한 **뒤** 두께에만 더해지므로 dash 간격에 들지 않습니다 — 외곽선과 화살표 머리가 이 한 지점을 거칩니다.
 
 **화살표 머리 렌더링** (ARROW 타입):
 - `atan2`로 시작점 -> 끝점 방향 각도 산출
-- 화살표 머리 길이 = `lineStyle.width * 4` (Points -> Pixel 변환)
+- 화살표 머리 길이 = 원본 `lineStyle.width * 4` (Points -> Pixel 변환) — 선 폭 여유의 영향을 받지 않는다
+- 화살표 머리 두께 = 선 두께 (원본 선 폭 + 선 폭 여유)
 - 각도 +/- 30도 (PI/6 라디안) 방향으로 V자 형태
 - dash 패턴 미적용 (항상 실선)
 
@@ -871,9 +874,10 @@ class EditorDependencies(
 | [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기·지우기 drag 경로의 owner band 구속 — 첫 hit band 를 벗어난 프레임은 좌표 소비·지우기·커서 갱신을 모두 건너뛴다 | 본 문서의 절을 직접 규정하지 않는다 — 도형 그리기 drag(§4.4)는 ADR-0127 이 규정하고, 이 ADR 의 유효 항(지우개 이탈 프레임 처분)은 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 소유다. 처분은 입력 어댑터가 지고 `updateDrawing` 시그니처는 band 를 모른다는 구조 전제는 ADR-0127 과 공유한다 |
 | [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) | 그리기 drag 의 owner 기준 연속 사상 — 손글씨는 page 밖으로 연장하고 표시만 자르며, 도형은 owner 사각형으로 축별 clamp 하고, 시작은 페이지 사각형 안에서만 | §4.4 의 `LiveShapeState.end` 가 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형으로 축별 clamp 된다는 전제와 시작 정의역(페이지 사각형 안 down 만 — 여백 tap ① 처분)의 결정 근거 |
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 — hit 24 dp · 회전 오프셋 40 dp · 메뉴 gap 비대칭 · 고배율 hit 하한 폐기 | §5.1 `renderHandles` 의 `chrome` 인자와 §5.2 위임 서술의 `rotationHandleOffsetEmu` 소비, §5.3 `scaleProvider` 필수 인자의 결정 근거 — 도형 선택 chrome 의 크기 규격이 content px · EMU 상수에서 화면 dp 원천으로 옮겨졌다. 규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이며 [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 **부분 확장** (대체 아님) 이다. `ShapeElement` 모델 · 좌표 계약 · 렌더 순서는 이 결정으로 바뀌지 않는다 |
-| [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §2.6 의 `transformedCorners` / `transformedAabb` 가 변환 꼭짓점 · 외접 사각형 산식의 단일 소유 지점인 근거와, 되돌림 강조가 §5.1 `render` 에 강조 스타일 사본을 넘겨 도형의 자기 윤곽을 그리는 재사용의 근거 — §5.1 인터페이스를 넓히지 않고 경로 산출을 복제하지 않으며, 원본과 같은 요소 식별자 · 기하를 넘기므로 §5.2 의 Path 캐시를 공유한다. 강조 형상 정책의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 이며, `ShapeElement` 모델 · 렌더 순서 · wire 형상은 이 결정으로 바뀌지 않는다 |
+| [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §2.6 의 `transformedCorners` / `transformedAabb` 가 변환 꼭짓점 · 외접 사각형 산식의 단일 소유 지점인 근거와, 되돌림 강조가 §5.1 `render` 에 강조 스타일 사본을 넘겨 도형의 자기 윤곽을 그리는 재사용의 근거 — 경로 산출을 복제하지 않으며, 원본과 같은 요소 식별자 · 기하를 넘기므로 §5.2 의 Path 캐시를 공유한다. Decision Outcome 3항 도형 항의 "renderer 인터페이스를 넓히지 않고" 부분은 [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) 이 부분 대체한다(강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유는 무역전). 강조 형상 정책의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 이며, `ShapeElement` 모델 · 렌더 순서 · wire 형상은 이 결정으로 바뀌지 않는다 |
+| [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) | 도형 renderer 의 선 폭 여유 입력 — 되돌림 강조는 원본 기하에 두께만 더한다 | §5.1 `render` 의 `strokeWidthMarginPt` 입력 · 선 폭 여유 계약 · 호출자 표의 되돌림 강조 Layer 행, §5.2 의 두께 가산 지점(원본 선 스타일로 Paint 를 구성한 뒤)과 화살표 머리 길이의 원본 선 폭 기준의 결정 근거 — 선 폭에 종속된 기하(화살표 머리 길이 · dash 간격)의 권위를 도형 renderer 에 둔 채, 두께만 넓히는 통로를 렌더 호출의 선택 입력으로 연 결정이다. [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) 의 3항 도형 항 중 "renderer 인터페이스를 넓히지 않고" 부분을 부분 대체한다. 기존 호출(`DefaultPageRenderer` · `ShapeLayer`)은 여유를 넘기지 않아 매체 출력과 선택 도형 렌더는 이 결정의 영향을 받지 않으며, `ShapeElement` 모델 · Path 캐시 key · wire 형상도 바뀌지 않는다 |
 
-그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
+그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 
 ---
 
