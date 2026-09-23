@@ -9,7 +9,6 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.canDeletePage
 import com.starpiece.docunote.domain.document.exception.invariantIdOrNull
-import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.isPageContentEmpty
 import com.starpiece.docunote.domain.document.pageNumberOf
 import com.starpiece.docunote.domain.document.model.Document
@@ -28,6 +27,7 @@ import com.starpiece.docunote.domain.editor.INSERT_TEXT_EMPTY_REASON
 import com.starpiece.docunote.domain.editor.MOVE_CURSOR_TARGET_UNRESOLVABLE_REASON
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.OverlayAddResult
+import com.starpiece.docunote.domain.editor.PageTextSelection
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionFormat
 import com.starpiece.docunote.domain.editor.TextFormatPatch
@@ -43,14 +43,16 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * LAYOUT 탭 표시·재-seed 판정용 파생값 — 커서 소유 PermanentPage 의 정체와 설정의 원자 쌍.
+ * LAYOUT 탭 표시·재-seed 판정용 파생값 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 의
+ * 정체와 설정의 원자 쌍.
  *
  * ownerPageId 와 pageSettings 를 한 값으로 묶는 이유: 별도 StateFlow 2개로 나누면 독립
  * 방출 사이에 "신 owner + 구 settings" 짝이 1회 노출될 수 있고, 그 짝으로 여백 프리셋
  * 재-seed 가 발화하면 구 페이지 여백으로 오시드된다. 원자 쌍이 이를 구조 배제한다.
  *
- * @property ownerPageId 커서 소유 PermanentPage 의 id. 해상 실패(전이 창 — 신 document 와
- *   구 cursor 의 1회 조합 등) 시 null — 소비자는 null 을 "판정 보류" 로 다룬다.
+ * @property ownerPageId 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 의 id. 해상
+ *   실패(전이 창 — 신 document 와 구 cursor/selection 의 1회 조합 등) 시 null — 소비자는
+ *   null 을 "판정 보류" 로 다룬다.
  * @property pageSettings 소유 페이지의 설정. 해상 실패 시 [PageSettings.DEFAULT] 폴백.
  */
 data class CurrentPageSettings(
@@ -95,8 +97,9 @@ data class CurrentPageSettings(
  * 8. [canRedo] — Redo 가능 여부 ([EditorEngine] RedoStack 가용 상태 sampling, UI 버튼 source)
  * 9. [canDeleteCurrentPage] — [document] 파생, 페이지 삭제 버튼 enabled
  * 10. [isCurrentPageContentEmpty] — [document] / [cursor] / [selection] 파생, 삭제 확인 다이얼로그 게이팅
- * 11. [currentPageSettings] — [document] / [cursor] 파생, 커서 소유 PermanentPage 의
- *    [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base · 여백 프리셋 재-seed 의 SSoT)
+ * 11. [currentPageSettings] — [document] / [cursor] / [selection] 파생, 선택 시작점(선택이
+ *    없으면 커서) 소유 PermanentPage 의 [CurrentPageSettings] (LAYOUT 탭 표시 · 조립 base ·
+ *    여백 프리셋 재-seed 의 SSoT)
  * 12. [deleteTargetPageNumber] — [document] / [cursor] / [selection] 파생, 삭제 확인 문면에
  *    실을 대상 페이지의 1-based 평탄 번호(nullable)
  *
@@ -520,58 +523,54 @@ class EditorViewModel(
  )
 
  // ========================================
- // LAYOUT 탭 페이지 설정 파생 상태 — 커서 소유 PermanentPage 대상 표시·적용 (D1~D5)
+ // LAYOUT 탭 페이지 설정 파생 상태 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 대상
+ // 표시·적용 (ADR-0135)
  // ========================================
-
- /**
- * 커서 소유 [PermanentPage] 해상 — 입력은 [Cursor.paragraphId] 뿐이다 (`Cursor` 는 페이지
- * 정체를 보유하지 않으므로 소유 페이지는 항상 이 소비 시점 산출로만 얻는다, ADR-0031).
- *
- * [findOwningPermanentPage] 로의 1-hop 위임 — owner 해상 알고리즘 자체는 도메인 SSoT.
- */
- private fun resolveOwnerPermanentPage(doc: Document, cur: Cursor): PermanentPage? =
- doc.findOwningPermanentPage(cur.paragraphId)?.first
 
  /**
  * [currentPageSettings] 계산 본체 — 초기값과 [combine] 변환이 동일 정의를 공유한다
  * (중복 없는 단일 SSoT).
  *
- * owner 해상 실패(전이 창) 시 `(null, PageSettings.DEFAULT)` — 순수 compute 관례를
- * 유지하기 위해 상태 보유·첫 페이지 폴백 어느 쪽도 쓰지 않는다. 전이 창은 [applyResult]
- * 의 document/cursor 연속 대입 직후 재계산이 정정하므로 노출은 최대 1 프레임이다.
+ * 대상 해상은 [PageTextSelection.anchorOwner] 로 1-hop 위임한다 — [sel] 이 collapsed
+ * 면 [cur] 소유 페이지, 흐름을 걸친 선택이면 언제나 선택 시작점(Document 순서 정렬 start)
+ * 소유 페이지다(ADR-0135). owner 해상 실패(전이 창) 시 `(null, PageSettings.DEFAULT)` —
+ * 순수 compute 관례를 유지하기 위해 상태 보유·첫 페이지 폴백 어느 쪽도 쓰지 않는다. 전이
+ * 창은 [applyResult] 의 document/cursor/selection 연속 대입 직후 재계산이 정정하므로
+ * 노출은 최대 1 프레임이다.
  */
- private fun computeCurrentPageSettings(doc: Document, cur: Cursor): CurrentPageSettings {
- val owner = resolveOwnerPermanentPage(doc, cur)
+ private fun computeCurrentPageSettings(doc: Document, cur: Cursor, sel: Selection): CurrentPageSettings {
+ val owner = PageTextSelection.anchorOwner(doc, cur, sel)
  return CurrentPageSettings(owner?.id, owner?.pageSettings ?: PageSettings.DEFAULT)
  }
 
  /**
- * LAYOUT 탭 표시·조립 base·여백 프리셋 재-seed 트리거의 단일 source — 커서 소유
- * [PermanentPage] (owner, [EphemeralPage] 밴드 커서는 부모) 의 정체와 [PageSettings]
- * 원자 쌍.
+ * LAYOUT 탭 표시·조립 base·여백 프리셋 재-seed 트리거의 단일 source — 선택 시작점(선택이
+ * 없으면 커서) 소유 [PermanentPage] (owner, [EphemeralPage] 밴드 커서는 부모) 의 정체와
+ * [PageSettings] 원자 쌍.
  *
  * 표시·무변동 guard·조립 base 대조·대상 dispatch 가 전부 이 값(또는
- * [applyPageSettingsToCurrentPage] 안의 동일 정의 재해상)에서 나오므로, LAYOUT 탭이
- * "커서 페이지가 아닌 다른 페이지" 를 표시·변경하는 경로가 구조적으로 없다.
+ * [applyPageSettingsToCurrentPage] 안의 동일 정의 재해상)에서 나오므로, LAYOUT 탭이 그
+ * 기준과 다른 페이지를 표시·변경하는 경로가 구조적으로 없다.
  *
  * @see applyPageSettingsToCurrentPage
  */
  val currentPageSettings: StateFlow<CurrentPageSettings> =
- combine(document, cursor, ::computeCurrentPageSettings)
+ combine(document, cursor, selection, ::computeCurrentPageSettings)
  .stateIn(
  viewModelScope,
  SharingStarted.Eagerly,
- computeCurrentPageSettings(initialDocument, initialCursor)
+ computeCurrentPageSettings(initialDocument, initialCursor, initialSelection)
  )
 
  /**
- * LAYOUT 탭 페이지 설정 적용 헬퍼 — 커서 소유 [PermanentPage] 대상 해상 + guard + dispatch.
+ * LAYOUT 탭 페이지 설정 적용 헬퍼 — 선택 시작점(선택이 없으면 커서) 소유 [PermanentPage]
+ * 대상 해상 + guard + dispatch.
  *
  * # 대상 해상 (VM 소유)
  *
- * [document] / [cursor] 의 `.value` 동기 스냅숏에서 owner 를 해상한다. 파생 flow 의
- * `.value` 를 읽지 않는다 — 해상·guard·dispatch 인자가 한 스냅숏에서 원자 결정돼야 하고,
- * [combine] 재방출 지연이 끼면 기준이 갈릴 수 있다.
+ * [document] / [cursor] / [selection] 의 `.value` 동기 스냅숏에서 owner 를 해상한다.
+ * 파생 flow 의 `.value` 를 읽지 않는다 — 해상·guard·dispatch 인자가 한 스냅숏에서 원자
+ * 결정돼야 하고, [combine] 재방출 지연이 끼면 기준이 갈릴 수 있다.
  *
  * # 3중 guard (순서 고정)
  *
@@ -591,7 +590,7 @@ class EditorViewModel(
  */
  fun applyPageSettingsToCurrentPage(basePageSettings: PageSettings, newPageSettings: PageSettings) {
  val doc = document.value
- val owner = resolveOwnerPermanentPage(doc, cursor.value)
+ val owner = PageTextSelection.anchorOwner(doc, cursor.value, selection.value)
  if (owner == null) {
  logger.warning(TAG, "applyPageSettingsToCurrentPage skipped: owner unresolved")
  return
@@ -1059,17 +1058,19 @@ class EditorViewModel(
  }
 
  /**
- * 새 페이지 삽입 헬퍼 — 무인자. INSERT 탭 "새 페이지 삽입" 버튼의 dispatch 진입점 (D4=B).
+ * 새 페이지 삽입 헬퍼 — 무인자. INSERT 탭 "새 페이지 삽입" 버튼의 dispatch 진입점.
  *
  * # 대상 해상
  *
- * 커서 소유 [PermanentPage] ([findOwningPermanentPage] 경유 owner 정규화)를
- * [EditorCommand.InsertNewPageAfter] 의 anchor 로 dispatch 한다 — 도메인이 그 자식
- * [EphemeralPage] chain 뒤에 삽입하도록 자동 정규화하므로, 본 헬퍼는 owner 조회 외
- * 별도 대상 해상 부담이 없다. owner 를 못 찾으면(이상 경로) 아무 것도 하지 않는다.
+ * 선택 시작점(선택이 없으면 커서) 소유 [PermanentPage] ([PageTextSelection.anchorOwner]
+ * 경유 owner 정규화)를 [EditorCommand.InsertNewPageAfter] 의 anchor 로 dispatch 한다 —
+ * 도메인이 그 자식 [EphemeralPage] chain 뒤에 삽입하도록 자동 정규화하므로, 본 헬퍼는
+ * owner 조회 외 별도 대상 해상 부담이 없다. owner 를 못 찾으면(이상 경로) 아무 것도 하지
+ * 않는다. 새 첫 문단의 문자 서식 원천은 anchor 와 별개다(선택 시작점 기준,
+ * [SelectionFormat.insertionBase] — `EditorEngineImpl.executeInsertNewPageAfter` 참조).
  */
  fun insertNewPageAfterCurrentPage() {
- val owner = document.value.findOwningPermanentPage(cursor.value.paragraphId)?.first ?: return
+ val owner = PageTextSelection.anchorOwner(document.value, cursor.value, selection.value) ?: return
  dispatch(EditorCommand.InsertNewPageAfter(owner.id))
  }
 

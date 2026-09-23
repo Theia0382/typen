@@ -176,8 +176,8 @@ fun ToolbarPanel(
 
     // 용지 프리셋 명시 상태(의도 채널, one-shot) — ToolbarPanel 자신이 소유한다(여백과 달리
     // EditorScreen 으로 상향하지 않는다, LayoutTab KDoc "# 용지 프리셋 명시 상태" 절 참조).
-    // 리셋 키는 (ownerPageId, pageSize) 두 값이다 — 값이 바뀌거나(커밋·Undo·프리셋 적용) 커서가
-    // 다른 페이지로 옮겨가면(owner 전환) 리셋된다(P33). ToolbarPanel 은 이미 selectedTabIndex 를
+    // 리셋 키는 (ownerPageId, pageSize) 두 값이다 — 값이 바뀌거나(커밋·Undo·프리셋 적용) 대상
+    // 페이지가 전환되면(owner 전환) 리셋된다. ToolbarPanel 은 이미 selectedTabIndex 를
     // rememberSaveable 로 소유하는 sibling 이라 탭 왕복에도 생존한다.
     var selectedPageSizePreset by rememberSaveable(
         ownerPageId, currentPageSettings.pageSize, stateSaver = PageSizePresetSaver

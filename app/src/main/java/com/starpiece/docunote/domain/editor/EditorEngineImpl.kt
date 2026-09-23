@@ -3188,9 +3188,10 @@ class EditorEngineImpl(
      *    위치로 재해석하는 폴백은 의미론을 갖지 않기 때문이다.
      * 2. anchor owner 의 [com.starpiece.docunote.domain.document.model.PageSettings] 를 사본으로
      *    가져와 새 [PermanentPage] 의 PageSettings 로 사용 (spec §8.1.1).
-     * 3. 새 [PermanentPage] 생성 — 빈 [TextFlow] (단일 빈 [Paragraph] 1 개, [cursor] 위치의
-     *    실효 문서 서식(zero-length carrier Run 1 개, [Cursor.paragraphId] 문단의
-     *    [findRunAtOffset] 결과)을 문자 서식 운반체로 시드 — 승계 원천을 찾지 못하면
+     * 3. 새 [PermanentPage] 생성 — 빈 [TextFlow] (단일 빈 [Paragraph] 1 개, [selection] 이
+     *    collapsed 면 [cursor] 문단의 실효 서식(zero-length carrier Run 1 개,
+     *    [Cursor.paragraphId] 문단의 [findRunAtOffset] 결과), 비-collapsed 면
+     *    [SelectionFormat.insertionBase] 를 문자 서식 운반체로 시드 — 승계 원천을 찾지 못하면
      *    [TextFormat.DOCUMENT_DEFAULT] 로 낙하한다).
      * 4. anchor owner 의 자식 [EphemeralPage] chain 직후 위치 ([computeInsertIndexAfter]) 에
      *    새 [PermanentPage] 삽입 — I-D4 (Document.pages 안 자식 EphemeralPage chain 의 sequence
@@ -3209,17 +3210,20 @@ class EditorEngineImpl(
      * 자식 EphemeralPage 들의 sequence 가 깨지지 않습니다 — [computeInsertIndexAfter] 가 그
      * 위치를 계산합니다.
      *
-     * # 새 문단 서식 승계 원천 — [anchorPageId] 무관, [cursor] 문단이 SSoT
+     * # 새 문단 서식 승계 원천 — [anchorPageId] 무관, 선택 시작점(선택이 없으면 [cursor])이 SSoT
      *
-     * 새 [PermanentPage] 첫 문단의 문자 서식 승계 원천은 항상 [cursor] 가 가리키는 문단의
-     * 실효 서식이다 — [anchorPageId] 는 새 페이지의 **삽입 위치**만 결정하고, 서식 승계와는
-     * 무관하다. production 진입점은 anchor 를 커서 owner 로 고정해 두 값이 항상 일치하지만,
+     * 새 [PermanentPage] 첫 문단의 문자 서식 승계 원천은 [anchorPageId] 의 위치와 무관하게
+     * [selection] 하나로 정해진다 — [anchorPageId] 는 새 페이지의 **삽입 위치**만 결정하고,
+     * 서식 승계와는 무관하다. [selection] 이 collapsed 면 [cursor] 가 가리키는 문단의 실효
+     * 서식이고, 비-collapsed 면 [SelectionFormat.insertionBase] — 선택 위 Enter·타이핑 대체가
+     * 쓰는 것과 같은 산식이다. production 진입점(anchor = 선택 시작점 소유 페이지)과 같은
+     * 산식이라, anchor 페이지와 서식 원천은 항상 같은 장을 가리킨다.
      * [EditorCommand.InsertNewPageAfter] 자체는 anchor 를 독립 인자로 받으므로 형식상
-     * anchor ≠ cursor owner 호출이 가능하다 — 그 경우에도 이 함수는 [cursor] 문단의 서식을
-     * 승계 원천으로 삼는다 (삽입 직전 툴바 표시가 [cursor] 기준이므로 Enter 승계와 동일
-     * 산식을 이룬다).
+     * anchor 가 그 산식이 가리키는 페이지와 다른 호출이 가능하다 — 그 경우에도 이 함수는
+     * 위 산식대로 서식 원천을 정한다(삽입 위치와 무관).
      *
      * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
+     * @see <a href="/Docs/Decisions/ADR-0137-선택중새페이지첫문단서식원천은선택시작점">ADR-0137</a>
      */
     private fun executeInsertNewPageAfter(
         document: Document,
@@ -3237,9 +3241,11 @@ class EditorEngineImpl(
                 )
             )
 
-        val inheritedFormat = document.findParagraph(cursor.paragraphId)
-            ?.findRunAtOffset(cursor.charOffset)?.format
-            ?: TextFormat.DOCUMENT_DEFAULT
+        val inheritedFormat = if (selection.isCollapsed) {
+            document.findParagraph(cursor.paragraphId)?.findRunAtOffset(cursor.charOffset)?.format
+        } else {
+            SelectionFormat.insertionBase(document, selection)
+        } ?: TextFormat.DOCUMENT_DEFAULT
         val newFirstParagraph = Paragraph(
             id = ParagraphId.generate(),
             format = ParagraphFormat(),

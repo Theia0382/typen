@@ -386,7 +386,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   읽어 [FormattingViewState] 를 산출한다. EditorViewModel 에 별도 StateFlow 를 두지 않고
  *   Composable 안에서 derive 한다.
  * - LayoutTab 의 PageSettings 변경은 [EditorViewModel] 의 페이지 설정 적용 헬퍼로 중계되어
- *   커서 소유 PermanentPage 에 적용된다. 표시는 [EditorViewModel.currentPageSettings] collect.
+ *   선택 시작점(선택이 없으면 커서) 소유 PermanentPage 에 적용된다. 표시는
+ *   [EditorViewModel.currentPageSettings] collect.
  *
  * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
@@ -478,8 +479,8 @@ fun EditorScreen(
     // EditorViewModel StateFlow 구독
     val document by editorViewModel.document.collectAsState()
 
-    // LAYOUT 탭 대상 페이지 설정 — 커서 소유 PermanentPage(Ephemeral 커서 시 부모) 의
-    //   (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
+    // LAYOUT 탭 대상 페이지 설정 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage
+    //   (Ephemeral 소유 시 부모) 의 (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
     //   (§2.2). seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
     //   currentPageId(뷰포트 세로 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
     //   결선과 무관한 별개 개념이다 — 혼용 금지.
@@ -498,8 +499,8 @@ fun EditorScreen(
     //
     // seed(최초 1회) 는 [editorViewModel] 이 생성자 시점부터 실 document 를 보유하므로
     // (EditorScreenHost → EditorDependencies → EditorViewModel 초기화 인자 결선)
-    // [currentPageSettingsState] 의 Eagerly 초기값이 첫 컴포지션에 이미 커서 소유
-    // PermanentPage 의 실 설정이다. rememberSaveable + 명시 Saver([MarginPresetSaver]) 로
+    // [currentPageSettingsState] 의 Eagerly 초기값이 첫 컴포지션에 이미 선택 시작점(선택이
+    // 없으면 커서) 소유 PermanentPage 의 실 설정이다. rememberSaveable + 명시 Saver([MarginPresetSaver]) 로
     // process death / configuration change 시에도 복원된다.
     // ============================================================================
     var selectedMarginPreset by rememberSaveable(stateSaver = MarginPresetSaver) {
@@ -1706,11 +1707,11 @@ fun EditorScreen(
                 )
 
                 // 우측: 툴바 패널
-                // PageSettings 표시·적용 결선 — EditorViewModel.currentPageSettings 가 SSoT (커서
-                //   소유 PermanentPage). 본 화면은 collect + 중계만 한다. displayedPageSettings 는
-                //   반드시 컴포지션 동결 지역 val 이어야 한다 — 위임 프로퍼티를 콜백 안에서
-                //   직독하면 호출 시점의 최신 값이 읽혀 base 가 조립 세대와 어긋난다(D5⒜ 의 base
-                //   대조가 공허해진다).
+                // PageSettings 표시·적용 결선 — EditorViewModel.currentPageSettings 가 SSoT
+                //   (선택 시작점, 선택이 없으면 커서 소유 PermanentPage). 본 화면은 collect +
+                //   중계만 한다. displayedPageSettings 는 반드시 컴포지션 동결 지역 val 이어야
+                //   한다 — 위임 프로퍼티를 콜백 안에서 직독하면 호출 시점의 최신 값이 읽혀
+                //   applyPageSettingsToCurrentPage 의 base 대조가 조립 세대와 어긋나 공허해진다.
                 val displayedPageSettings = currentPageSettingsState.pageSettings
                 val displayedOwnerPageId = currentPageSettingsState.ownerPageId
                 ToolbarPanel(
