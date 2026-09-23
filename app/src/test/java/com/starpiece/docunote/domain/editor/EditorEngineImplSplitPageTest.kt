@@ -392,12 +392,12 @@ class EditorEngineImplSplitPageTest {
     }
 
     // =================================================================================
-    // S-9 — 분할 후 cursor → newPermanentPage 첫 paragraph charOffset 0 + selection 해제 (D2 = A)
+    // S-9 — 분할 후 cursor → newPermanentPage 첫 paragraph charOffset 0 + selection 해제
     // =================================================================================
 
     /**
-     * 분할 성공 후 cursor 는 새 PermanentPage P' 의 첫 paragraph 의 charOffset 0 으로 이동하며
-     * (D2 = A 정합), selection 은 cursor 위치로 collapsed (spec §8.4.3).
+     * 분할 성공 후 cursor 는 새 PermanentPage P' 의 첫 paragraph 의 charOffset 0 으로 이동하며,
+     * selection 은 cursor 위치로 collapsed (참고: editor Spec §8.4.3).
      */
     @Test
     fun `splitPageAtCursor success should move cursor to new PermanentPage first paragraph charOffset 0`() {
@@ -434,9 +434,9 @@ class EditorEngineImplSplitPageTest {
         assertEquals(firstParagraphInNewPermanent.id, result.cursor.paragraphId)
         assertEquals(0, result.cursor.charOffset)
 
-        // selection 해제 — Selection.collapsed(newCursor) (spec §8.4.3).
+        // selection 해제 — Selection.collapsed(newCursor) (참고: editor Spec §8.4.3).
         assertTrue(
-            "Selection must be collapsed after split (spec §8.4.3)",
+            "Selection must be collapsed after split (참고: editor Spec §8.4.3)",
             result.selection.isCollapsed
         )
         assertEquals(result.cursor, result.selection.anchor)

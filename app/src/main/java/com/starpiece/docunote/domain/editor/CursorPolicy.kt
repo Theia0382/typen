@@ -4,7 +4,7 @@ package com.starpiece.docunote.domain.editor
  * [EditorEngine] 의 동작 정책 — Undo buffering window 등 Editor 의 사용자 입력 처리 정책을
  * 단일 데이터 클래스로 모음.
  *
- * Editor spec §13.4 정합. 편집 엔진 조립부(DI)가 [insertBufferWindowMs] 를 [DefaultUndoStack] 의
+ * 참고: Editor spec §13.4. 편집 엔진 조립부(DI)가 [insertBufferWindowMs] 를 [DefaultUndoStack] 의
  * buffering window 로 넘긴다 — [EditorEngine] 구현은 이 인스턴스를 직접 받지 않는다.
  *
  * # buffering window 의미

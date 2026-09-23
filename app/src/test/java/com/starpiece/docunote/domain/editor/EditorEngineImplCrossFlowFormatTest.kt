@@ -14,7 +14,7 @@ import org.junit.Test
 
 /**
  * 단위 테스트 — 여러 PermanentPage(흐름)에 걸친 selection 위 [EditorCommand.ApplyTextFormat] /
- * [EditorCommand.ApplyParagraphFormat](editor Spec §4.3) 본문.
+ * [EditorCommand.ApplyParagraphFormat] 본문 (참고: editor Spec §4.3).
  *
  * F3 시나리오(흐름 4개: A `["Hello","Alpha"]` · M `["Mid1","Mid2"]`(overlay 1 + PageSettings A5) ·
  * E `[]`(빈 흐름) · B `["World","Beta"]`)에 대해, selection 이 걸치는 구간마다

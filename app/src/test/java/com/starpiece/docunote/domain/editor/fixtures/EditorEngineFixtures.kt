@@ -521,7 +521,7 @@ internal object EditorEngineFixtures {
     )
 
     // =============================================================
-    // §6 — 흐름(PermanentPage) 여러 개에 걸친 시나리오 fixture
+    // 참고: editor Spec §6 — 흐름(PermanentPage) 여러 개에 걸친 시나리오 fixture
     // =============================================================
 
     /**

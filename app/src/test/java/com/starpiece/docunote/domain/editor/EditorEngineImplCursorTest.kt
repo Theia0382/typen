@@ -508,7 +508,7 @@ class EditorEngineImplCursorTest {
     }
 
     /**
-     * AC1 정합 — ExtendSelection 이 PermanentPage 경계를 넘어 확장될 때 clamp 없이 `Success` +
+     * ExtendSelection 이 PermanentPage 경계를 넘어 확장될 때 clamp 없이 `Success` +
      * focus 가 실제 hit 지점(page2)으로 이동한다(ADR-0134).
      */
     @Test

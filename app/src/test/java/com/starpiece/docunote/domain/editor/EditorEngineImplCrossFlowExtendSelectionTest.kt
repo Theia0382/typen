@@ -36,15 +36,15 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
         assertEquals(start, result.selection.anchor)
-        assertEquals(builder.paragraphIds[2], result.selection.focus.paragraphId) // M0 "Mid1"
+        assertEquals(builder.paragraphIds[2], result.selection.focus.paragraphId) // M 흐름 첫 문단 "Mid1"
         assertEquals(0, result.selection.focus.charOffset)
     }
 
     @Test
-    fun `E-2 selection anchored at A1,5 focus M0,0 Shift-Right extends focus one char into M0`() {
+    fun `E-2 selection anchored at A1,5 focus Mid1,0 Shift-Right extends focus one char into Mid1`() {
         val builder = EditorEngineFixtures.crossFlowF3Document()
         val anchor = Cursor(paragraphId = builder.paragraphIds[1], charOffset = 5) // A1 끝
-        val focus = Cursor(paragraphId = builder.paragraphIds[2], charOffset = 0) // M0 시작
+        val focus = Cursor(paragraphId = builder.paragraphIds[2], charOffset = 0) // Mid1 시작
         val selection = Selection(anchor = anchor, focus = focus)
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
 
@@ -128,7 +128,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
     }
 
     @Test
-    fun `E-5 collapsed at B0,0 Shift-Left extends focus backward across the empty flow E into M1 end`() {
+    fun `E-5 collapsed at B0,0 Shift-Left extends focus backward across the empty flow E into Mid2 end`() {
         val builder = EditorEngineFixtures.crossFlowF3Document()
         val start = Cursor(paragraphId = builder.paragraphIds[4], charOffset = 0) // B0 "World" 시작
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
@@ -144,15 +144,15 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
 
         assertEquals(ExecutionOutcome.Success, result.outcome)
         assertEquals(start, result.selection.anchor)
-        assertEquals(builder.paragraphIds[3], result.selection.focus.paragraphId) // M1 "Mid2"
+        assertEquals(builder.paragraphIds[3], result.selection.focus.paragraphId) // M 흐름 둘째 문단 "Mid2"
         assertEquals(4, result.selection.focus.charOffset)
     }
 
     @Test
-    fun `E-6 selection A0,2 to M0,1 shrinks back across the A-M flow boundary with two Shift-Left presses`() {
+    fun `E-6 selection A0,2 to Mid1,1 shrinks back across the A-M flow boundary with two Shift-Left presses`() {
         val builder = EditorEngineFixtures.crossFlowF3Document()
         val anchor = Cursor(paragraphId = builder.paragraphIds[0], charOffset = 2) // A0
-        val focus = Cursor(paragraphId = builder.paragraphIds[2], charOffset = 1) // M0
+        val focus = Cursor(paragraphId = builder.paragraphIds[2], charOffset = 1) // Mid1
         val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
         val shiftLeft = EditorCommand.ExtendSelection(
             target = CursorTarget.Direction(MoveDirection.Left, MoveGranularity.Character)
@@ -167,7 +167,7 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
 
         assertEquals(ExecutionOutcome.Success, first.outcome)
         assertEquals(anchor, first.selection.anchor)
-        assertEquals(builder.paragraphIds[2], first.selection.focus.paragraphId) // M0 시작
+        assertEquals(builder.paragraphIds[2], first.selection.focus.paragraphId) // Mid1 시작
         assertEquals(0, first.selection.focus.charOffset)
 
         val second = engine.execute(
@@ -184,9 +184,9 @@ class EditorEngineImplCrossFlowExtendSelectionTest {
     }
 
     @Test
-    fun `E-7 handle drag inverts a forward M0,2 to B0,3 selection to a hit in PA before the anchor`() {
+    fun `E-7 handle drag inverts a forward Mid1,2 to B0,3 selection to a hit in PA before the anchor`() {
         val builder = EditorEngineFixtures.crossFlowF3Document()
-        val anchor = Cursor(paragraphId = builder.paragraphIds[2], charOffset = 2) // M0
+        val anchor = Cursor(paragraphId = builder.paragraphIds[2], charOffset = 2) // Mid1
         val focus = Cursor(paragraphId = builder.paragraphIds[4], charOffset = 3) // B0
         val stubLayoutEngine = StubLayoutEngine()
         stubLayoutEngine.stubTextHitResult = TextHitResult(

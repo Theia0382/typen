@@ -170,7 +170,9 @@ interface EditorEngine {
      * selection 범위의 plain text 추출 — 복사 등 텍스트 소비 시 호출.
      *
      * [selection] 이 [Selection.isCollapsed] 이면 빈 문자열을 반환합니다. cross-paragraph
-     * selection 은 문단 경계를 `"\n"` 으로 join 합니다.
+     * selection 은 문단 경계를 `"\n"` 으로 join 합니다. selection 이 여러 PermanentPage(흐름)에
+     * 걸치면 흐름 경계도 같은 `"\n"` 1자로 이어지고, 문단이 없는 흐름은 아무것도 보태지
+     * 않습니다(editor Spec §24.2).
      *
      * editor Spec §24.2 / §13.5(Inbound).
      *

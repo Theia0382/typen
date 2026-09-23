@@ -22,8 +22,8 @@ import org.junit.Test
  * - §4.1 InsertText (paragraph 중간 / 끝 / 빈 paragraph / 빈 text 케이스)
  * - §4.2 DeleteBackward (WithinParagraph / MergeWithPreviousParagraph / **NoOp — AC3 핵심**)
  * - §4.2 DeleteForward (paragraph 중간 / 끝 단일 page / 마지막 paragraph 마지막 char)
- * - §4.3.2 ApplyTextFormat (selection 범위 Run 분할 + format 적용 + 흐름 횡단 구간별 적용)
- * - §4.3.1 ApplyParagraphFormat (paragraph 단위 format 단일 교체 + 흐름 횡단 구간별 적용)
+ * - ApplyTextFormat (selection 범위 Run 분할 + format 적용 + 흐름 횡단 구간별 적용, 참고: editor Spec §4.3.2)
+ * - ApplyParagraphFormat (paragraph 단위 format 단일 교체 + 흐름 횡단 구간별 적용, 참고: editor Spec §4.3.1)
  *
  * # AC3 핵심 — cross-PermanentPage Backspace 차단 (I-FP5 강제)
  *
@@ -513,8 +513,9 @@ class EditorEngineImplInsertDeleteTest {
 
     /**
      * ApplyTextFormat 축과 대칭인 흐름 횡단 대조 leg — selection 이 서로 다른 PermanentPage(흐름)
-     * 에 걸치면 §4.3.1 도 §4.3.2 와 동일하게 [com.starpiece.docunote.domain.document.flowSegmentsBetween]
-     * 이 분해한 구간마다 독립적으로 적용된다(흐름끼리는 잇지 않음).
+     * 에 걸치면 ApplyParagraphFormat 도 ApplyTextFormat 과 동일하게
+     * [com.starpiece.docunote.domain.document.flowSegmentsBetween] 이 분해한 구간마다 독립적으로
+     * 적용된다(흐름끼리는 잇지 않음, 참고: editor Spec §4.3.1 · §4.3.2).
      */
     @Test
     fun `applyParagraphFormat with cross-PermanentPage selection should center the per-flow segments`() {

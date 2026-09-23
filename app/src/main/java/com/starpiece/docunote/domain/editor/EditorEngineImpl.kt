@@ -114,7 +114,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *   - §6.1 reflow 후 cursor / selection 은 [Cursor.paragraphId] 로 그대로 안정 추적됩니다 —
  *     페이지 정체는 소비 시점에 [findOwningPermanentPage] 또는 [LayoutEngine.resolveCaretPosition]
  *     으로 산출합니다 (ADR-0031, ADR-0037).
- *   - §6.3 [executeExtendSelection] — selection 은 PermanentPage 경계를 넘어 확장된다.
+ *   - [executeExtendSelection] — selection 은 PermanentPage 경계를 넘어 확장된다(참고: editor Spec §6.3).
  *     anchor 의 paragraph 가 어느 PermanentPage 에도 없을 때만 [degradeCursorUnresolvable] 로
  *     강등된다.
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
@@ -199,7 +199,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * [com.starpiece.docunote.domain.layout.model.CaretPosition.pageId] 를 권위 응답으로 삼습니다 —
  * reflow / 격상 후 외부 참조 (cursor / selection) 가 paragraphId 만으로 안정 추적됩니다.
  *
- * cross-PermanentPage selection 은 clamp 없이 그대로 확장된다(§6.3, ADR-0134) — focus 는
+ * cross-PermanentPage selection 은 clamp 없이 그대로 확장된다(참고: editor Spec §6.3, ADR-0134) — focus 는
  * [resolveCursorTarget] 의 해상값을 그대로 싣고, anchor 의 paragraph 가 어느 PermanentPage 에도
  * 없을 때만 [ExecutionOutcome.NoOp] 으로 강등한다.
  *
@@ -3554,7 +3554,7 @@ class EditorEngineImpl(
      *    EphemeralPage chain 직후 첫 PermanentPage 가 새 P').
      *
      * 5. **selection 해제** — `Selection.collapsed(newCursor)` 로 selection 을 새 cursor
-     *    하나로 접는다 (spec §8.4.3 정합).
+     *    하나로 접는다 (참고: editor Spec §8.4.3).
      *
      * # cursor 소비 정책
      *
@@ -3737,7 +3737,7 @@ class EditorEngineImpl(
             charOffset = 0
         )
 
-        // Step 5 — selection 해제 (spec §8.4.3).
+        // Step 5 — selection 해제 (참고: editor Spec §8.4.3).
         val newSelection = Selection.collapsed(newCursor)
 
         return EditorResult(
@@ -3918,7 +3918,7 @@ class EditorEngineImpl(
      *    - cursor 가 **둘 다 아님** : 그대로 유지 (다른 PermanentPage 의 cursor 는 영향 0).
      *
      * 5. **selection 해제** — `Selection.collapsed(newCursor)` 로 selection 을 새 cursor
-     *    하나로 접는다 (spec §8.5 정합).
+     *    하나로 접는다 (참고: editor Spec §8.5).
      *
      * # invariant 정합
      *
@@ -4000,7 +4000,7 @@ class EditorEngineImpl(
             }
         }
 
-        // Step 5 — selection 해제 (spec §8.5).
+        // Step 5 — selection 해제 (참고: editor Spec §8.5).
         val newSelection = Selection.collapsed(newCursor)
 
         return EditorResult(
@@ -4692,7 +4692,7 @@ class EditorEngineImpl(
      * spec §23.6 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
      *
      * anchor 는 보존하고 focus 만 [target] 으로 이동한다. 이동 결과 selection 이
-     * PermanentPage(흐름) 경계를 넘어도 clamp 하지 않는다(§6.3, ADR-0134) — anchor 의
+     * PermanentPage(흐름) 경계를 넘어도 clamp 하지 않는다(참고: editor Spec §6.3, ADR-0134) — anchor 의
      * paragraph 가 어느 PermanentPage 에도 없을 때만(promote 재매핑 누락 등 방어선)
      * [degradeCursorUnresolvable] 로 강등한다.
      *
