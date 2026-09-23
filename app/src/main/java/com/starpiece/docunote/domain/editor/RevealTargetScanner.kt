@@ -131,6 +131,10 @@ private fun diffOverlays(before: List<PageElement>, after: List<PageElement>): R
  * 안 삭제 지점의 인덱스를 [after] 의 같은 슬롯(넘치면 마지막)에 매핑해 그 한 문단을 시작·끝
  * 양쪽으로 삼는다(합류 지점이 곧 사용자가 볼 자리). [after] 의 `paragraphs` 가 비어 있으면
  * [RevealArea.WholePage] 로 떨어진다.
+ *
+ * 두 반환 지점 모두 [RevealArea.ParagraphSpan.removedRuns] 에 변경된 문단들의 **before 측**
+ * run 전체(문서 순서)를 싣는다 — 표시 rect 해상이 fragment 를 못 만드는 붕괴 갈래에서 밴드
+ * 폭 측정의 입력이 된다(presentation 은 이 값을 재해석하지 않고 그대로 측정에 넘긴다).
  */
 private fun diffFlow(before: PermanentPage, after: PermanentPage): RevealArea? {
     if (before.flow === after.flow) return null
@@ -142,6 +146,9 @@ private fun diffFlow(before: PermanentPage, after: PermanentPage): RevealArea? {
     val changedIds = (beforeMap.keys + afterMap.keys).filter { id -> beforeMap[id] !== afterMap[id] }
     if (changedIds.isEmpty()) return null
 
+    val changedIdSet = changedIds.toHashSet()
+    val removedRuns = beforeParagraphs.filter { it.id in changedIdSet }.flatMap { it.runs }
+
     val afterOrder = afterParagraphs.map { it.id }
     val survivingIndices = changedIds.mapNotNull { id -> afterOrder.indexOf(id).takeIf { it >= 0 } }
     if (survivingIndices.isNotEmpty()) {
@@ -151,7 +158,8 @@ private fun diffFlow(before: PermanentPage, after: PermanentPage): RevealArea? {
             startParagraphId = first.id,
             startCharOffset = 0,
             endParagraphId = last.id,
-            endCharOffset = last.textLength()
+            endCharOffset = last.textLength(),
+            removedRuns = removedRuns
         )
     }
 
@@ -164,6 +172,7 @@ private fun diffFlow(before: PermanentPage, after: PermanentPage): RevealArea? {
         startParagraphId = slotParagraph.id,
         startCharOffset = 0,
         endParagraphId = slotParagraph.id,
-        endCharOffset = slotParagraph.textLength()
+        endCharOffset = slotParagraph.textLength(),
+        removedRuns = removedRuns
     )
 }

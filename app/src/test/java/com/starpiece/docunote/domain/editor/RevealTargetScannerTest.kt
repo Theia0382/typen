@@ -126,6 +126,8 @@ class RevealTargetScannerTest {
 
         val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
 
+        // removedRuns — before 측(beforeP1, "Hello") runs 인스턴스 그대로(참조 동일성). 비붕괴
+        // 갈래에서도 실리지만(정의의 일관성), 붕괴 폴백 소비 갈래 밖이라 여기서는 값 자체만 봉인.
         assertThat(result).isEqualTo(
             RevealTarget(
                 ownerPageId = pageId,
@@ -133,10 +135,58 @@ class RevealTargetScannerTest {
                     startParagraphId = p1Id,
                     startCharOffset = 0,
                     endParagraphId = p1Id,
-                    endCharOffset = 6
+                    endCharOffset = 6,
+                    removedRuns = beforeP1.runs
                 )
             )
         )
+    }
+
+    // =================================================================================
+    // L-R1 — removedRuns 는 변경 문단들의 before 측 run 인스턴스를 문서 순서로 싣는다
+    //   (①-a 단일 빈 문단 되돌림 · ①-c 순수 삭제 — Investigation §3.2 정의역 전수의 두 갈래).
+    // =================================================================================
+
+    @Test
+    fun `L-R1 removedRuns carries before-side run instances for a paragraph that collapses to empty`() {
+        val pageId = PageId.generate()
+        val p1Id = ParagraphId.generate()
+        val p2Id = ParagraphId.generate()
+        val beforeP1 = paragraph("X", id = p1Id) // 되돌리기 직전 — 글자가 있었다.
+        val afterP1 = paragraph("", id = p1Id) // 되돌림 결과 — 0 자로 붕괴.
+        val p2 = paragraph("World", id = p2Id) // 두 버전에서 동일 인스턴스 — 무변경 대조.
+        val beforePage = permanentPage(id = pageId, paragraphs = listOf(beforeP1, p2))
+        val beforeDoc = document(listOf(beforePage))
+        val afterPage = permanentPage(id = pageId, paragraphs = listOf(afterP1, p2))
+        val afterDoc = document(listOf(afterPage))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.removedRuns).hasSize(1)
+        assertThat(area.removedRuns[0]).isSameInstanceAs(beforeP1.runs[0])
+    }
+
+    @Test
+    fun `L-R1 removedRuns carries before-side run instances of the deleted paragraph for a pure deletion`() {
+        val pageId = PageId.generate()
+        val p1Id = ParagraphId.generate()
+        val p2Id = ParagraphId.generate()
+        val beforeP1 = paragraph("Deleted", id = p1Id)
+        val p2 = paragraph("Kept", id = p2Id) // 두 버전에서 동일 인스턴스 — 무변경 대조.
+        val beforePage = permanentPage(id = pageId, paragraphs = listOf(beforeP1, p2))
+        val beforeDoc = document(listOf(beforePage))
+        // 순수 삭제 — p1 이 after 에 전혀 남아있지 않다(합류 지점은 p2).
+        val afterPage = permanentPage(id = pageId, paragraphs = listOf(p2))
+        val afterDoc = document(listOf(afterPage))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.removedRuns).hasSize(1)
+        assertThat(area.removedRuns[0]).isSameInstanceAs(beforeP1.runs[0])
     }
 
     // =================================================================================

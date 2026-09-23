@@ -61,6 +61,11 @@ class EditorEngineImplUndoRevealTargetTest {
             afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo
         )
 
+        // removedRuns — 되돌림 직전 문서(afterInsert.document, "Hello World")의 해당 문단 runs
+        // 인스턴스 그대로(Run 은 참조 동일성).
+        val removedRuns = (afterInsert.document.pages.first { it.id == pageId } as PermanentPage)
+            .flow.paragraphs.first { it.id == paragraphId }.runs
+
         // after(= snapshot.document, 복원된 "Hello")의 paragraphId, 길이 5(endCharOffset).
         assertThat(afterUndo.revealTarget).isEqualTo(
             RevealTarget(
@@ -69,7 +74,8 @@ class EditorEngineImplUndoRevealTargetTest {
                     startParagraphId = paragraphId,
                     startCharOffset = 0,
                     endParagraphId = paragraphId,
-                    endCharOffset = 5
+                    endCharOffset = 5,
+                    removedRuns = removedRuns
                 )
             )
         )
@@ -92,6 +98,11 @@ class EditorEngineImplUndoRevealTargetTest {
             afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo
         )
 
+        // removedRuns — 되돌림 직전 문서(afterUndo.document, "Hello")의 해당 문단 runs 인스턴스
+        // 그대로(Run 은 참조 동일성).
+        val removedRuns = (afterUndo.document.pages.first { it.id == pageId } as PermanentPage)
+            .flow.paragraphs.first { it.id == paragraphId }.runs
+
         // after(= redo 의 snapshot.document, "Hello World" 복원) 의 paragraphId, 길이 11.
         assertThat(afterRedo.revealTarget).isEqualTo(
             RevealTarget(
@@ -100,7 +111,8 @@ class EditorEngineImplUndoRevealTargetTest {
                     startParagraphId = paragraphId,
                     startCharOffset = 0,
                     endParagraphId = paragraphId,
-                    endCharOffset = 11
+                    endCharOffset = 11,
+                    removedRuns = removedRuns
                 )
             )
         )
@@ -227,6 +239,11 @@ class EditorEngineImplUndoRevealTargetTest {
             afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo
         )
 
+        // removedRuns — 되돌림 직전 문서(afterInsert.document, "AX")의 해당 문단 runs 인스턴스
+        // 그대로(Run 은 참조 동일성).
+        val removedRuns = (afterInsert.document.pages.first { it.id == page1Id } as PermanentPage)
+            .flow.paragraphs.first { it.id == paragraph1Id }.runs
+
         // C-D1 판별 — 계약대로면 injectedPageId 가 전혀 등장하지 않고, 실제 변경 페이지(page1)
         // 의 ParagraphSpan 이 나온다.
         assertThat(afterUndo.revealTarget).isEqualTo(
@@ -236,7 +253,8 @@ class EditorEngineImplUndoRevealTargetTest {
                     startParagraphId = paragraph1Id,
                     startCharOffset = 0,
                     endParagraphId = paragraph1Id,
-                    endCharOffset = 1
+                    endCharOffset = 1,
+                    removedRuns = removedRuns
                 )
             )
         )

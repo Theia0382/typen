@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.editor
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
@@ -52,12 +53,17 @@ sealed interface RevealArea {
      * @property startCharOffset 시작 문단 안 char offset
      * @property endParagraphId 범위 끝 문단 id (문서 순서 기준)
      * @property endCharOffset 끝 문단 안 char offset
+     * @property removedRuns 변경된 문단들의 **before 측** [Run] 전체(문서 순서). span 이 덮는
+     *   after 문단이 전부 0 자일 때(붕괴 — 표시 rect 해상이 fragment 를 못 만드는 유일한
+     *   소비 갈래)는 정확히 "이 되돌림으로 사라진 텍스트"와 같다. 비붕괴 갈래에서도 실리지만
+     *   소비되지 않는다 — **붕괴 폴백의 폭 측정 입력으로만** 쓰인다. 기본값 `emptyList()`.
      */
     data class ParagraphSpan(
         val startParagraphId: ParagraphId,
         val startCharOffset: Int,
         val endParagraphId: ParagraphId,
-        val endCharOffset: Int
+        val endCharOffset: Int,
+        val removedRuns: List<Run> = emptyList()
     ) : RevealArea
 
     /**

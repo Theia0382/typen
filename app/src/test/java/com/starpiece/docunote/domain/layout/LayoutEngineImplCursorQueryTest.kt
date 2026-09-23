@@ -728,4 +728,27 @@ class LayoutEngineImplCursorQueryTest {
         assertThat(downstream!!.rect.top).isEqualTo(50_000L)
         assertThat(downstream.rect.left).isEqualTo(0L)
     }
+
+    // =============================================================
+    // L-M1 — measureRunsWidth: run 열의 advance 폭 합(EMU)
+    // =============================================================
+
+    @Test
+    fun `L-M1 measureRunsWidth returns the sum of each run's advance width`() {
+        val engine = newEngine()
+
+        val width = engine.measureRunsWidth(listOf(runWith("Hello"), runWith("!!")))
+
+        // MockTextMeasurement — 1 char = 1,000 EMU → "Hello"(5) + "!!"(2) = 7,000.
+        assertThat(width).isEqualTo(7_000L)
+    }
+
+    @Test
+    fun `L-M1 measureRunsWidth of an empty run list is 0`() {
+        val engine = newEngine()
+
+        val width = engine.measureRunsWidth(emptyList())
+
+        assertThat(width).isEqualTo(0L)
+    }
 }

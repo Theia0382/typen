@@ -1019,11 +1019,19 @@ fun EditorCanvas(
             if (BuildConfig.DEBUG) {
                 // 접두 "reveal " — 추종 채록("follow offsetY ")과 겹치지 않는다(P10, 규칙 9 leg
                 //   ② 전제). 기하 미해상은 사용자에게 "안 움직임" 과 구별되지 않으므로(단서 ㉢)
-                //   무징후로 두지 않는다.
+                //   무징후로 두지 않는다. P7 공집합(요청 자체가 없음)은 이 프레임에 진입하지
+                //   않는다 — 여기 닿는 null 은 전부 진짜 미해상(대상 페이지 소멸 · caret 미해상 ·
+                //   문단 id 소멸)이다(D10=A).
                 Log.d("EditorCanvas", "reveal geometry unresolved target=${request.target}")
             }
-            onRevealHandled()                                                          // S3 (P7 공집합 포함)
+            onRevealHandled()                                                          // S3 (진짜 미해상만)
             return@LaunchedEffect
+        }
+        if (geometry.resolution == RevealResolution.TEXT_COLLAPSED_FALLBACK && BuildConfig.DEBUG) {
+            // 접두 "reveal geometry fallback " — 0 자 되돌림 대상(붕괴 span)이 caret 줄 × 측정
+            //   폭 폴백으로 해상됐다는 채록. 위 "unresolved" 와 다른 접두를 써서 두 사건을
+            //   실기기 로그에서 구별한다(D8=D, §3.6).
+            Log.d("EditorCanvas", "reveal geometry fallback bandRect=${geometry.bandRect}")
         }
         // base 분기의 viewportSize 인자는 [centerBasisSize] 다(D12=B) — 위 추종 effect 와 같은
         //   basis 여야 center write 가 commit 하는 기준 transform 과 멱등이 유지된다(IME 미표출

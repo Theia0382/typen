@@ -6,8 +6,27 @@ import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.editor.RevealArea
 import com.starpiece.docunote.domain.editor.RevealTarget
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightBand
+
+/**
+ * [RevealGeometry.resolution] — [resolveRevealGeometry] 가 어느 [RevealArea] 갈래·경로로
+ * 기하를 해상했는지. `EditorCanvas` 의 채록 3 갈래 분리(P16)와 가드의 판별면이다.
+ */
+internal enum class RevealResolution {
+    /** [RevealArea.Overlays] 갈래. */
+    OVERLAY,
+
+    /** [RevealArea.ParagraphSpan] 갈래 — 표시 fragment 를 정상 해상(비-붕괴). */
+    TEXT_SPAN,
+
+    /** [RevealArea.ParagraphSpan] 갈래 — fragment 가 하나도 없는 붕괴 span 의 caret 줄 폴백. */
+    TEXT_COLLAPSED_FALLBACK,
+
+    /** [RevealArea.WholePage] 갈래. */
+    WHOLE_PAGE
+}
 
 /**
  * [resolveRevealGeometry] 가 산출하는 기하 — 뷰포트 이동([bandPageId]/[bandRect])과 강조
@@ -20,11 +39,13 @@ import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighligh
  *   「위 정렬 우선」과 같은 방향).
  * @property bands [com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightLayer]
  *   가 그리는 강조 rect 묶음 전체 — [bandRect] 와 달리 여러 Page/fragment 에 걸친 영역을 전부 싣는다.
+ * @property resolution 해상 경로 — [RevealResolution] 참조.
  */
 internal data class RevealGeometry(
     val bandPageId: PageId,
     val bandRect: RectEMU,
-    val bands: List<RevealHighlightBand>
+    val bands: List<RevealHighlightBand>,
+    val resolution: RevealResolution
 )
 
 /**
@@ -41,7 +62,7 @@ internal data class RevealGeometry(
  * | [RevealTarget.area] | 해상 |
  * |---|---|
  * | [RevealArea.Overlays] | [document] 에 [RevealTarget.ownerPageId] 페이지가 있으면 각 element 의 표시 rect([com.starpiece.docunote.domain.document.model.displayBoundsEmu]) 합집합을 band 로 |
- * | [RevealArea.ParagraphSpan] | [LayoutEngine.resolveSelectionBounds] 로 fragment 를 얻어, band = 첫 fragment 의 rect 합집합, bands = 전 fragment |
+ * | [RevealArea.ParagraphSpan] | [LayoutEngine.resolveSelectionBounds] 로 fragment 를 얻어, 있으면 band = 첫 fragment 의 rect 합집합·bands = 전 fragment(`TEXT_SPAN`), 하나도 없으면(붕괴) caret 줄 × 측정 폭 폴백(`TEXT_COLLAPSED_FALLBACK` — [resolveCollapsedParagraphSpanFallback]) |
  * | [RevealArea.WholePage] | [document] 에서 페이지를 찾아 [LayoutEngine.computeContentArea] 로 본문 영역 rect 를 band 로 |
  *
  * @param target 뷰포트 추종·강조가 향할 되돌림 대상.
@@ -63,7 +84,8 @@ internal fun resolveRevealGeometry(
             RevealGeometry(
                 bandPageId = target.ownerPageId,
                 bandRect = bandRect,
-                bands = listOf(RevealHighlightBand(target.ownerPageId, rects))
+                bands = listOf(RevealHighlightBand(target.ownerPageId, rects)),
+                resolution = RevealResolution.OVERLAY
             )
         }
 
@@ -75,14 +97,18 @@ internal fun resolveRevealGeometry(
                 endParagraphId = area.endParagraphId,
                 endCharOffset = area.endCharOffset
             )
-            val firstFragment = fragments.firstOrNull() ?: return null
-            if (firstFragment.rects.isEmpty()) return null
-            val bandRect = firstFragment.rects.reduce { acc, rect -> acc.union(rect) }
-            RevealGeometry(
-                bandPageId = firstFragment.pageId,
-                bandRect = bandRect,
-                bands = fragments.map { RevealHighlightBand(it.pageId, it.rects) }
-            )
+            val firstFragment = fragments.firstOrNull()
+            if (firstFragment == null) {
+                resolveCollapsedParagraphSpanFallback(area, document, layoutEngine)
+            } else {
+                val bandRect = firstFragment.rects.reduce { acc, rect -> acc.union(rect) }
+                RevealGeometry(
+                    bandPageId = firstFragment.pageId,
+                    bandRect = bandRect,
+                    bands = fragments.map { RevealHighlightBand(it.pageId, it.rects) },
+                    resolution = RevealResolution.TEXT_SPAN
+                )
+            }
         }
 
         RevealArea.WholePage -> {
@@ -91,8 +117,61 @@ internal fun resolveRevealGeometry(
             RevealGeometry(
                 bandPageId = target.ownerPageId,
                 bandRect = contentArea,
-                bands = listOf(RevealHighlightBand(target.ownerPageId, listOf(contentArea)))
+                bands = listOf(RevealHighlightBand(target.ownerPageId, listOf(contentArea))),
+                resolution = RevealResolution.WHOLE_PAGE
             )
         }
     }
+}
+
+/**
+ * D8=D — 붕괴 [RevealArea.ParagraphSpan](표시 fragment 를 하나도 못 만드는 0 자 대상, 예:
+ * 빈 문단에 쓴 글자를 도로 지우는 되돌림)의 밴드 폴백.
+ *
+ * **폭은 이전 세대, 높이·위치는 현재 세대** — [RevealArea.ParagraphSpan.removedRuns] 는
+ * `before` 문서에서 온 텍스트(세대 무관, 문자열의 성질)이고, [LayoutEngine.resolveCaretPosition]
+ * 의 caret rect 는 [document](재계산 후, 현재 세대)에 대한 질의다. 두 세대를 섞지 않는 이
+ * 분리가 "이전 레이아웃 rect 를 그대로 쓰는" 세대 발산(변환 이전 `bounds` 를 읽던 결함 ②와
+ * 동류)을 차단한다.
+ *
+ * 측정 폭이 `0` 이하(빈 `removedRuns` 포함 — 예: 서식만 바뀐 되돌림, D11=A)면 본문 폭을 그대로
+ * 쓴다. 그 외에는 측정 폭을 본문 폭 상한으로 clamp 한다("본문 폭 상한"). 그 결과 `right <= left`
+ * 로 퇴화하면(극단 입력) 본문 영역 전체로 대체한다(P29 — 폭 0 이하 밴드를 만들지 않는다).
+ *
+ * 밴드 페이지는 `caret.pageId`(표시 페이지 — [com.starpiece.docunote.domain.document.model.EphemeralPage]
+ * 일 수 있다)다. [RevealTarget.ownerPageId](항상 PermanentPage)가 아니다.
+ *
+ * @return 해상된 [RevealGeometry], 또는 `null`(caret 미해상 · 대상 페이지 소멸 — D10=A).
+ */
+private fun resolveCollapsedParagraphSpanFallback(
+    area: RevealArea.ParagraphSpan,
+    document: Document,
+    layoutEngine: LayoutEngine
+): RevealGeometry? {
+    val caret = layoutEngine.resolveCaretPosition(
+        document = document,
+        paragraphId = area.startParagraphId,
+        charOffset = area.startCharOffset,
+        affinity = CursorAffinity.Downstream
+    ) ?: return null
+    val page = document.pages.find { it.id == caret.pageId } ?: return null
+    val contentArea = layoutEngine.computeContentArea(page.pageSettings)
+
+    val measured = layoutEngine.measureRunsWidth(area.removedRuns)
+    val width = if (measured <= 0L) contentArea.width else minOf(measured, contentArea.width)
+
+    val rawLeft = caret.rect.left
+    val rawRight = (rawLeft + width).coerceAtMost(contentArea.right)
+    val (left, right) = if (rawRight <= rawLeft) {
+        contentArea.left to contentArea.right
+    } else {
+        rawLeft to rawRight
+    }
+    val band = RectEMU(left = left, top = caret.rect.top, right = right, bottom = caret.rect.bottom)
+    return RevealGeometry(
+        bandPageId = caret.pageId,
+        bandRect = band,
+        bands = listOf(RevealHighlightBand(caret.pageId, listOf(band))),
+        resolution = RevealResolution.TEXT_COLLAPSED_FALLBACK
+    )
 }

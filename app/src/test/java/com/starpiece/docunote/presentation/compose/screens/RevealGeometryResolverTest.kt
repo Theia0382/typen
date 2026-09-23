@@ -179,7 +179,8 @@ class RevealGeometryResolverTest {
             RevealGeometry(
                 bandPageId = pageId,
                 bandRect = rect,
-                bands = listOf(RevealHighlightBand(pageId, listOf(rect)))
+                bands = listOf(RevealHighlightBand(pageId, listOf(rect))),
+                resolution = RevealResolution.OVERLAY
             )
         )
     }
@@ -282,7 +283,8 @@ class RevealGeometryResolverTest {
             RevealGeometry(
                 bandPageId = pageId,
                 bandRect = expectedFragments[0].rects[0],
-                bands = listOf(RevealHighlightBand(pageId, expectedFragments[0].rects))
+                bands = listOf(RevealHighlightBand(pageId, expectedFragments[0].rects)),
+                resolution = RevealResolution.TEXT_SPAN
             )
         )
     }
@@ -313,7 +315,8 @@ class RevealGeometryResolverTest {
             RevealGeometry(
                 bandPageId = pageId,
                 bandRect = expectedUnion,
-                bands = listOf(RevealHighlightBand(pageId, expectedFragments[0].rects))
+                bands = listOf(RevealHighlightBand(pageId, expectedFragments[0].rects)),
+                resolution = RevealResolution.TEXT_SPAN
             )
         )
     }
@@ -343,6 +346,49 @@ class RevealGeometryResolverTest {
         assertThat(geometry?.bandRect).isEqualTo(
             RectEMU(left = 0L, top = 0L, right = 10_000_000L, bottom = 50_000L)
         )
+    }
+
+    /**
+     * L-A3 — [RevealArea.ParagraphSpan.removedRuns] 에 측정 가능한 텍스트가 있으면, 밴드 폭은
+     * 본문 폭이 아니라 그 **측정 폭**(`MockTextMeasurement` 1 char = 1,000 EMU → "Hello" = 5,000)
+     * 이다 — L-A2 의 본문 폭 리터럴(10,000,000)과의 대조로 판별력을 확보한다. 두 leg 모두
+     * `resolution == TEXT_COLLAPSED_FALLBACK` 을 여기서 함께 봉인한다(L-A2 는 가드 커밋 오라클을
+     * 무수정으로 보존해야 하므로 이 단언을 옮겨 싣는다).
+     */
+    @Test
+    fun `L-A3 removedRuns 가 있으면 밴드 폭은 측정 폭`() {
+        val engine = newEngine()
+        val (document, p) = singleParagraphDocument("")
+        val pageId = document.pages.first().id
+        val removedRun = Run(id = RunId.generate(), text = "Hello", format = TextFormat())
+        val emptySpanTarget = RevealTarget(
+            ownerPageId = pageId,
+            area = RevealArea.ParagraphSpan(
+                startParagraphId = p.id, startCharOffset = 0,
+                endParagraphId = p.id, endCharOffset = 0
+            )
+        )
+        val measuredSpanTarget = RevealTarget(
+            ownerPageId = pageId,
+            area = RevealArea.ParagraphSpan(
+                startParagraphId = p.id, startCharOffset = 0,
+                endParagraphId = p.id, endCharOffset = 0,
+                removedRuns = listOf(removedRun)
+            )
+        )
+
+        val emptyGeometry = resolveRevealGeometry(emptySpanTarget, document, engine)
+        val measuredGeometry = resolveRevealGeometry(measuredSpanTarget, document, engine)
+
+        // vacuous 금지 — L-A2(본문 폭 10,000,000)와 이 leg(측정 폭 5,000)의 밴드 폭이 실제로
+        // 다름을 같은 엔진·같은 fixture 로 스스로 대조한다.
+        assertThat(emptyGeometry?.bandRect?.width).isNotEqualTo(5_000L)
+        assertThat(emptyGeometry?.resolution).isEqualTo(RevealResolution.TEXT_COLLAPSED_FALLBACK)
+
+        assertThat(measuredGeometry?.bandRect).isEqualTo(
+            RectEMU(left = 0L, top = 0L, right = 5_000L, bottom = 50_000L)
+        )
+        assertThat(measuredGeometry?.resolution).isEqualTo(RevealResolution.TEXT_COLLAPSED_FALLBACK)
     }
 
     @Test
@@ -440,7 +486,8 @@ class RevealGeometryResolverTest {
             RevealGeometry(
                 bandPageId = pageId,
                 bandRect = expectedContentArea,
-                bands = listOf(RevealHighlightBand(pageId, listOf(expectedContentArea)))
+                bands = listOf(RevealHighlightBand(pageId, listOf(expectedContentArea))),
+                resolution = RevealResolution.WHOLE_PAGE
             )
         )
     }
