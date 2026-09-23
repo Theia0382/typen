@@ -47,7 +47,7 @@ class EditorEngineImplUndoRevealTargetTest {
     // =================================================================================
 
     @Test
-    fun `Undo carries a revealTarget for the restored paragraph`() {
+    fun `Undo carries a revealTarget for the actually changed character range`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
         val selection0 = Selection.collapsed(cursor0)
@@ -61,24 +61,16 @@ class EditorEngineImplUndoRevealTargetTest {
             afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo
         )
 
-        // removedRuns — 되돌림 직전 문서(afterInsert.document, "Hello World")의 해당 문단 runs
-        // 인스턴스 그대로(Run 은 참조 동일성).
-        val removedRuns = (afterInsert.document.pages.first { it.id == pageId } as PermanentPage)
-            .flow.paragraphs.first { it.id == paragraphId }.runs
-
-        // after(= snapshot.document, 복원된 "Hello")의 paragraphId, 길이 5(endCharOffset).
-        assertThat(afterUndo.revealTarget).isEqualTo(
-            RevealTarget(
-                ownerPageId = pageId,
-                area = RevealArea.ParagraphSpan(
-                    startParagraphId = paragraphId,
-                    startCharOffset = 0,
-                    endParagraphId = paragraphId,
-                    endCharOffset = 5,
-                    removedRuns = removedRuns
-                )
-            )
-        )
+        // "Hello World" → "Hello" — 공통 앞 "Hello"(5 자) 를 걷으면 사라진 조각은 " World" 뿐이고
+        // after 쪽은 그 자리에서 접힌다(순수 삭제).
+        assertThat(afterUndo.revealTarget).isNotNull()
+        val area = afterUndo.revealTarget!!.area as RevealArea.ParagraphSpan
+        assertThat(afterUndo.revealTarget!!.ownerPageId).isEqualTo(pageId)
+        assertThat(area.startParagraphId).isEqualTo(paragraphId)
+        assertThat(area.startCharOffset).isEqualTo(5)
+        assertThat(area.endParagraphId).isEqualTo(paragraphId)
+        assertThat(area.endCharOffset).isEqualTo(5)
+        assertThat(area.removedRuns.map { it.text to it.format }).isEqualTo(listOf(" World" to TextFormat()))
     }
 
     @Test
@@ -98,24 +90,16 @@ class EditorEngineImplUndoRevealTargetTest {
             afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo
         )
 
-        // removedRuns — 되돌림 직전 문서(afterUndo.document, "Hello")의 해당 문단 runs 인스턴스
-        // 그대로(Run 은 참조 동일성).
-        val removedRuns = (afterUndo.document.pages.first { it.id == pageId } as PermanentPage)
-            .flow.paragraphs.first { it.id == paragraphId }.runs
-
-        // after(= redo 의 snapshot.document, "Hello World" 복원) 의 paragraphId, 길이 11.
-        assertThat(afterRedo.revealTarget).isEqualTo(
-            RevealTarget(
-                ownerPageId = pageId,
-                area = RevealArea.ParagraphSpan(
-                    startParagraphId = paragraphId,
-                    startCharOffset = 0,
-                    endParagraphId = paragraphId,
-                    endCharOffset = 11,
-                    removedRuns = removedRuns
-                )
-            )
-        )
+        // "Hello" → "Hello World" — 공통 앞 "Hello" 를 걷으면 after 쪽에만 " World" 가 남는
+        // 순수 삽입이라 removedRuns 는 비어 있다.
+        assertThat(afterRedo.revealTarget).isNotNull()
+        val area = afterRedo.revealTarget!!.area as RevealArea.ParagraphSpan
+        assertThat(afterRedo.revealTarget!!.ownerPageId).isEqualTo(pageId)
+        assertThat(area.startParagraphId).isEqualTo(paragraphId)
+        assertThat(area.startCharOffset).isEqualTo(5)
+        assertThat(area.endParagraphId).isEqualTo(paragraphId)
+        assertThat(area.endCharOffset).isEqualTo(11)
+        assertThat(area.removedRuns).isEmpty()
     }
 
     // =================================================================================
@@ -200,7 +184,7 @@ class EditorEngineImplUndoRevealTargetTest {
      * 단언은 후자 — 전자가 나오면 이 leg 가 실패해 `after` 인자 계약(재계산 전 snapshot 문서)의 위반을 드러낸다.
      */
     @Test
-    fun `Undo revealTarget after argument is the pre-recalculation snapshot document (C-D1)`() {
+    fun `Undo revealTarget after argument is the pre-recalculation snapshot document`() {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument(
             page1ParagraphText = "A",
             page2ParagraphText = "B"
@@ -239,24 +223,15 @@ class EditorEngineImplUndoRevealTargetTest {
             afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo
         )
 
-        // removedRuns — 되돌림 직전 문서(afterInsert.document, "AX")의 해당 문단 runs 인스턴스
-        // 그대로(Run 은 참조 동일성).
-        val removedRuns = (afterInsert.document.pages.first { it.id == page1Id } as PermanentPage)
-            .flow.paragraphs.first { it.id == paragraph1Id }.runs
-
-        // after 인자 판별 — 계약대로면 injectedPageId 가 전혀 등장하지 않고, 실제 변경 페이지(page1)
-        // 의 ParagraphSpan 이 나온다.
-        assertThat(afterUndo.revealTarget).isEqualTo(
-            RevealTarget(
-                ownerPageId = page1Id,
-                area = RevealArea.ParagraphSpan(
-                    startParagraphId = paragraph1Id,
-                    startCharOffset = 0,
-                    endParagraphId = paragraph1Id,
-                    endCharOffset = 1,
-                    removedRuns = removedRuns
-                )
-            )
-        )
+        // after 인자 판별 — 계약대로면 injectedPageId 가 전혀 등장하지 않고, "AX" → "A" 의 실제
+        // 변경 페이지(page1)에서 삭제된 "X" 하나로 접힌 ParagraphSpan 이 나온다.
+        assertThat(afterUndo.revealTarget).isNotNull()
+        val area = afterUndo.revealTarget!!.area as RevealArea.ParagraphSpan
+        assertThat(afterUndo.revealTarget!!.ownerPageId).isEqualTo(page1Id)
+        assertThat(area.startParagraphId).isEqualTo(paragraph1Id)
+        assertThat(area.startCharOffset).isEqualTo(1)
+        assertThat(area.endParagraphId).isEqualTo(paragraph1Id)
+        assertThat(area.endCharOffset).isEqualTo(1)
+        assertThat(area.removedRuns.map { it.text to it.format }).isEqualTo(listOf("X" to TextFormat()))
     }
 }

@@ -23,6 +23,7 @@ import com.starpiece.docunote.domain.editor.RevealArea
 import com.starpiece.docunote.domain.editor.RevealTarget
 import com.starpiece.docunote.domain.editor.computeRevealTarget
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.ILineBreaker
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
@@ -30,6 +31,9 @@ import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.LineSegment
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -544,6 +548,136 @@ class RevealGeometryResolverTest {
                 RevealHighlightBand(secondPage.id, expectedFragments[1].rects.map { RevealBandShape.Rect(it) })
             )
         )
+    }
+
+    // =================================================================================
+    // L-T-L1~L-T-L4 — 산출([computeRevealTarget])→해상([resolveRevealGeometry]) 경계를 실
+    //   LayoutEngineImpl 로 합성 호출한다. 기대 리터럴은 newEngine()/newMultiLineEngine() 의
+    //   기본 fixture(1 char = 1,000 EMU, line height 50,000 EMU, margins 0)로 손계산한다.
+    // =================================================================================
+
+    private fun documentWithParagraph(pageId: PageId, paragraph: Paragraph, settings: PageSettings = pageSettings()): Document {
+        val page = PermanentPage(
+            id = pageId, pageSettings = settings, overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph)), ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    private fun paragraphAt(id: ParagraphId, text: String): Paragraph =
+        Paragraph(id = id, format = ParagraphFormat(), runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat())))
+
+    /**
+     * [MockMultiLineBreaker] 는 [LineInfo.segments] 를 비워 두어, segment 문자수로 줄을 찾는
+     * [LayoutEngineImpl.resolveCaretPosition] 소비 경로(`ParagraphLineLayout.findLineIndexForOffset`)
+     * 가 항상 마지막 줄로 접힌다 — `resolveSelectionBounds` 소비 경로([LineInfo.endCharOffset]
+     * 누적 경계만 봄)만 쓰는 다른 leg 는 이 문제를 드러내지 않는다. 이 fixture 는 caret 경로까지
+     * 정확히 검증하기 위해 `endCharOffset` 과 정합하는 실 segment 를 채운다(단일 run 문단 전용).
+     */
+    private class SegmentedMultiLineBreaker(
+        private val linesPerParagraph: Int,
+        private val lineHeight: Long = 50_000L
+    ) : ILineBreaker {
+        override fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphLineLayout {
+            val run = paragraph.runs.single()
+            val textLength = run.text.length
+            val charsPerLine = if (textLength > 0) (textLength + linesPerParagraph - 1) / linesPerParagraph else 0
+            var cursor = 0
+            val lines = (0 until linesPerParagraph).map { i ->
+                val endChar = minOf(textLength, (i + 1) * charsPerLine)
+                val segments = if (endChar > cursor) {
+                    listOf(
+                        LineSegment(
+                            run = run, startOffset = cursor, endOffset = endChar,
+                            widthEMU = (endChar - cursor) * 1_000L
+                        )
+                    )
+                } else {
+                    emptyList()
+                }
+                cursor = endChar
+                LineInfo(
+                    lineIndex = i, segments = segments, lineHeight = lineHeight,
+                    baselineOffset = (lineHeight * 0.8).toLong(), width = charsPerLine * 1_000L, endCharOffset = endChar
+                )
+            }
+            return ParagraphLineLayout(paragraphId = paragraph.id.raw, lines = lines, totalHeight = lineHeight * linesPerParagraph)
+        }
+    }
+
+    private fun newSegmentedMultiLineEngine(linesPerParagraph: Int) = LayoutEngineImpl(
+        textMeasurement = MockTextMeasurement(),
+        lineBreaker = SegmentedMultiLineBreaker(linesPerParagraph = linesPerParagraph),
+        cacheConfig = LayoutCacheConfig.default()
+    )
+
+    @Test
+    fun `L-T-L1 a pure insertion resolves to the inserted character's line rect`() {
+        val engine = newEngine()
+        val pageId = PageId.generate()
+        val pId = ParagraphId.generate()
+        val before = documentWithParagraph(pageId, paragraphAt(pId, "Hello"))
+        val after = documentWithParagraph(pageId, paragraphAt(pId, "Hello!"))
+
+        val target = computeRevealTarget(before = before, after = after)
+        assertThat(target).isNotNull()
+        val geometry = resolveRevealGeometry(target!!, after, engine)
+
+        assertThat(geometry?.bandRect).isEqualTo(RectEMU(5_000L, 0L, 6_000L, 50_000L))
+        assertThat(geometry?.resolution).isEqualTo(RevealResolution.TEXT_SPAN)
+    }
+
+    @Test
+    fun `L-T-L2 undoing a mid-word insertion resolves to the collapsed-fallback band at the deletion point`() {
+        val engine = newEngine()
+        val pageId = PageId.generate()
+        val pId = ParagraphId.generate()
+        val before = documentWithParagraph(pageId, paragraphAt(pId, "HeXYZllo"))
+        val after = documentWithParagraph(pageId, paragraphAt(pId, "Hello"))
+
+        val target = computeRevealTarget(before = before, after = after)
+        assertThat(target).isNotNull()
+        val geometry = resolveRevealGeometry(target!!, after, engine)
+
+        assertThat(geometry?.bandRect).isEqualTo(RectEMU(2_000L, 0L, 5_000L, 50_000L))
+        assertThat(geometry?.resolution).isEqualTo(RevealResolution.TEXT_COLLAPSED_FALLBACK)
+    }
+
+    @Test
+    fun `L-T-L3 an insertion inside a long paragraph resolves to just the containing line`() {
+        val engine = newMultiLineEngine(linesPerParagraph = 30)
+        val pageId = PageId.generate()
+        val pId = ParagraphId.generate()
+        val before = documentWithParagraph(pageId, paragraphAt(pId, "a".repeat(150) + "b".repeat(147)))
+        val after = documentWithParagraph(pageId, paragraphAt(pId, "a".repeat(150) + "XYZ" + "b".repeat(147)))
+
+        val target = computeRevealTarget(before = before, after = after)
+        assertThat(target).isNotNull()
+        val geometry = resolveRevealGeometry(target!!, after, engine)
+
+        assertThat(geometry?.bandRect?.top).isEqualTo(750_000L)
+        assertThat(geometry?.bandRect?.bottom).isEqualTo(800_000L)
+        assertThat(geometry?.resolution).isEqualTo(RevealResolution.TEXT_SPAN)
+    }
+
+    @Test
+    fun `L-T-L4 undoing an insertion inside a long paragraph resolves to the collapsed fallback on the containing line`() {
+        // MockMultiLineBreaker 는 segment 를 채우지 않아 이 leg 가 거치는 resolveCaretPosition
+        // 경로(줄 찾기가 segment 문자수 기준)를 검증할 수 없다 — SegmentedMultiLineBreaker 를 쓴다.
+        val engine = newSegmentedMultiLineEngine(linesPerParagraph = 30)
+        val pageId = PageId.generate()
+        val pId = ParagraphId.generate()
+        val before = documentWithParagraph(pageId, paragraphAt(pId, "a".repeat(150) + "XYZ" + "b".repeat(147)))
+        val after = documentWithParagraph(pageId, paragraphAt(pId, "a".repeat(150) + "b".repeat(147)))
+
+        val target = computeRevealTarget(before = before, after = after)
+        assertThat(target).isNotNull()
+        val geometry = resolveRevealGeometry(target!!, after, engine)
+
+        assertThat(geometry?.bandRect?.top).isEqualTo(750_000L)
+        assertThat(geometry?.bandRect?.bottom).isEqualTo(800_000L)
+        assertThat(geometry?.bandRect?.width).isEqualTo(3_000L)
+        assertThat(geometry?.resolution).isEqualTo(RevealResolution.TEXT_COLLAPSED_FALLBACK)
     }
 
     // =================================================================================

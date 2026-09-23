@@ -111,7 +111,7 @@ class RevealTargetScannerTest {
     // =================================================================================
 
     @Test
-    fun `a - single paragraph text change yields ParagraphSpan for that paragraph`() {
+    fun `a - single paragraph text change yields ParagraphSpan for the actually changed character range`() {
         val pageId = PageId.generate()
         val p1Id = ParagraphId.generate()
         val p2Id = ParagraphId.generate()
@@ -120,23 +120,23 @@ class RevealTargetScannerTest {
         val beforePage = permanentPage(id = pageId, paragraphs = listOf(beforeP1, p2))
         val beforeDoc = document(listOf(beforePage))
 
-        val afterP1 = paragraph("Hello!", id = p1Id) // 같은 id, 새 인스턴스 — 실 변경.
+        val afterP1 = paragraph("Hello!", id = p1Id) // 같은 id, 새 인스턴스 — "!" 만 덧붙는 삽입.
         val afterPage = permanentPage(id = pageId, paragraphs = listOf(afterP1, p2))
         val afterDoc = document(listOf(afterPage))
 
         val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
 
-        // removedRuns — before 측(beforeP1, "Hello") runs 인스턴스 그대로(참조 동일성). 비붕괴
-        // 갈래에서도 실리지만(정의의 일관성), 붕괴 폴백 소비 갈래 밖이라 여기서는 값 자체만 봉인.
+        // 공통 앞 "Hello" (5 자) 를 걷어내면 after 쪽에만 "!" 가 남는다 — 순수 삽입이라
+        // removedRuns 는 비어 있다.
         assertThat(result).isEqualTo(
             RevealTarget(
                 ownerPageId = pageId,
                 area = RevealArea.ParagraphSpan(
                     startParagraphId = p1Id,
-                    startCharOffset = 0,
+                    startCharOffset = 5,
                     endParagraphId = p1Id,
                     endCharOffset = 6,
-                    removedRuns = beforeP1.runs
+                    removedRuns = emptyList()
                 )
             )
         )
@@ -216,6 +216,383 @@ class RevealTargetScannerTest {
         assertThat(area.removedRuns[0]).isSameInstanceAs(p1Run0)
         assertThat(area.removedRuns[1]).isSameInstanceAs(p1Run1)
         assertThat(area.removedRuns[2]).isSameInstanceAs(beforeP2.runs[0])
+    }
+
+    // =================================================================================
+    // L-T2~L-T14 — 텍스트 입도: 변경 문단 구간을 문단 구분자 포함 한 열로 보고 (문자, 서식)
+    //   공통 앞·뒤를 걷어 실제로 바뀐 문자 범위 하나를 낸다. 모든 fixture 는 특별히 명시하지
+    //   않는 한 단일 run 문단 + TextFormat() — removedRuns 비교는 (text, format) 값으로 한다
+    //   (부분 조각은 새 Run 인스턴스라 참조 동일성 비교가 불가 — L-T9·L-T12 만 인스턴스를 본다).
+    // =================================================================================
+
+    /** 삽입의 Undo — 공통 앞 "He"·공통 뒤 "llo" 를 걷으면 가운데 "XYZ" 만 남는다. */
+    @Test
+    fun `L-T2 undoing a mid-word insertion narrows to the inserted fragment`() {
+        val pageId = PageId.generate()
+        val pId = ParagraphId.generate()
+        val beforeP = paragraph("HeXYZllo", id = pId)
+        val afterP = paragraph("Hello", id = pId)
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeP))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterP))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(pId)
+        assertThat(area.startCharOffset).isEqualTo(2)
+        assertThat(area.endParagraphId).isEqualTo(pId)
+        assertThat(area.endCharOffset).isEqualTo(2)
+        assertThat(area.removedRuns.map { it.text to it.format }).isEqualTo(listOf("XYZ" to TextFormat()))
+    }
+
+    /**
+     * 텍스트는 그대로("Hello World"), run 경계만 바뀌어 뒷부분이 bold 가 된다 — 문자 비교가
+     * 서식까지 토큰에 담으므로 "World" 위치에서 공통 앞이 멈춘다.
+     */
+    @Test
+    fun `L-T3 a run split that only changes formatting narrows to the reformatted run`() {
+        val pageId = PageId.generate()
+        val pId = ParagraphId.generate()
+        val defaultFmt = TextFormat()
+        val boldFmt = TextFormat(bold = true)
+        val beforeP = Paragraph(
+            id = pId,
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "Hello World", format = defaultFmt))
+        )
+        val afterP = Paragraph(
+            id = pId,
+            format = ParagraphFormat(),
+            runs = listOf(
+                Run(id = RunId.generate(), text = "Hello ", format = defaultFmt),
+                Run(id = RunId.generate(), text = "World", format = boldFmt)
+            )
+        )
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeP))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterP))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(pId)
+        assertThat(area.startCharOffset).isEqualTo(6)
+        assertThat(area.endParagraphId).isEqualTo(pId)
+        assertThat(area.endCharOffset).isEqualTo(11)
+        assertThat(area.removedRuns.map { it.text to it.format }).isEqualTo(listOf("World" to defaultFmt))
+    }
+
+    /**
+     * 문단 중간에 여러 문단을 붙여넣는 편집(Redo) — X 의 꼬리 "cd" 는 새 문단 N2 로 옮겨 가
+     * 공통 뒤로 걷힌다. 문단 id 기준 첫·끝 문단만 부분 절단하는 방식은 이 경우 절단면을 못
+     * 찾아 기각했다(한 열 비교만이 시작·끝을 서로 다른 새 문단에 정확히 건다).
+     */
+    @Test
+    fun `L-T4 pasting multiple paragraphs mid-word narrows to the pasted span across new paragraphs`() {
+        val pageId = PageId.generate()
+        val xId = ParagraphId.generate()
+        val n1Id = ParagraphId.generate()
+        val n2Id = ParagraphId.generate()
+        val beforeX = paragraph("abcd", id = xId)
+        val afterX = paragraph("abP1", id = xId)
+        val n1 = paragraph("P2", id = n1Id)
+        val n2 = paragraph("P3cd", id = n2Id)
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeX))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterX, n1, n2))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(xId)
+        assertThat(area.startCharOffset).isEqualTo(2)
+        assertThat(area.endParagraphId).isEqualTo(n2Id)
+        assertThat(area.endCharOffset).isEqualTo(2)
+        assertThat(area.removedRuns).isEmpty()
+    }
+
+    /** L-T4 의 역방향(Undo) — 사라진 조각이 세 문단에 걸쳐 run 경계로 잘린다(P46). */
+    @Test
+    fun `L-T5 undoing a multi-paragraph paste narrows to a point and the removed fragments span all three paragraphs`() {
+        val pageId = PageId.generate()
+        val xId = ParagraphId.generate()
+        val n1Id = ParagraphId.generate()
+        val n2Id = ParagraphId.generate()
+        val beforeX = paragraph("abP1", id = xId)
+        val n1 = paragraph("P2", id = n1Id)
+        val n2 = paragraph("P3cd", id = n2Id)
+        val afterX = paragraph("abcd", id = xId)
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeX, n1, n2))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterX))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(xId)
+        assertThat(area.startCharOffset).isEqualTo(2)
+        assertThat(area.endParagraphId).isEqualTo(xId)
+        assertThat(area.endCharOffset).isEqualTo(2)
+        assertThat(area.removedRuns.map { it.text to it.format }).isEqualTo(
+            listOf("P1" to TextFormat(), "P2" to TextFormat(), "P3" to TextFormat())
+        )
+    }
+
+    /** 같은 id·같은 내용, 인스턴스만 다른 문단 — 내용 동치 편집이라 강조 대상이 없다. */
+    @Test
+    fun `L-T6 a new instance with identical content yields no target`() {
+        val pageId = PageId.generate()
+        val pId = ParagraphId.generate()
+        val beforeP = paragraph("abc", id = pId)
+        val afterP = paragraph("abc", id = pId) // 새 인스턴스, 내용 동일.
+        assertThat(afterP).isNotSameInstanceAs(beforeP)
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeP))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterP))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNull()
+    }
+
+    /**
+     * 문단 분할(Redo) — 글자는 하나도 바뀌지 않고 구분만 생긴다. D15=A: 추가 규칙 없이 한 열
+     * 비교가 그대로 낸 범위(분할 지점 ~ 새 문단 시작)를 쓴다 — 그 범위 자체가 0 자라 표시
+     * 단계에서 붕괴 폴백을 태운다.
+     */
+    @Test
+    fun `L-T7 splitting a paragraph with no character change narrows to the split point`() {
+        val pageId = PageId.generate()
+        val xId = ParagraphId.generate()
+        val yId = ParagraphId.generate()
+        val beforeX = paragraph("abcdef", id = xId)
+        val afterX = paragraph("abc", id = xId)
+        val y = paragraph("def", id = yId)
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeX))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterX, y))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(xId)
+        assertThat(area.startCharOffset).isEqualTo(3)
+        assertThat(area.endParagraphId).isEqualTo(yId)
+        assertThat(area.endCharOffset).isEqualTo(0)
+        assertThat(area.removedRuns).isEmpty()
+    }
+
+    /** L-T7 의 역(병합 Undo) — 범위가 한 문단 안 한 점으로 접힌다. */
+    @Test
+    fun `L-T8 merging two paragraphs with no character change narrows to a point`() {
+        val pageId = PageId.generate()
+        val xId = ParagraphId.generate()
+        val yId = ParagraphId.generate()
+        val beforeX = paragraph("abc", id = xId)
+        val y = paragraph("def", id = yId)
+        val afterX = paragraph("abcdef", id = xId)
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeX, y))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterX))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(xId)
+        assertThat(area.startCharOffset).isEqualTo(3)
+        assertThat(area.endParagraphId).isEqualTo(xId)
+        assertThat(area.endCharOffset).isEqualTo(3)
+        assertThat(area.removedRuns).isEmpty()
+    }
+
+    /**
+     * 문단 통째 삭제(Redo) — after 쪽 변경 구간이 문단을 하나도 남기지 않는 순수 삭제다.
+     * 자리는 공통 앞 바로 다음 after 문단(C), 사라진 조각은 B 의 run 전체를 **원 인스턴스**로
+     * 싣는다(문자 열 비교를 거치지 않아 잘릴 일이 없다 — P46).
+     */
+    @Test
+    fun `L-T9 deleting a whole paragraph narrows to the join point and keeps the original run instance`() {
+        val pageId = PageId.generate()
+        val aId = ParagraphId.generate()
+        val cId = ParagraphId.generate()
+        val a = paragraph("aaa", id = aId)
+        val beforeB = paragraph("bbb")
+        val c = paragraph("ccc", id = cId)
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(a, beforeB, c))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(a, c))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(cId)
+        assertThat(area.startCharOffset).isEqualTo(0)
+        assertThat(area.endParagraphId).isEqualTo(cId)
+        assertThat(area.endCharOffset).isEqualTo(0)
+        assertThat(area.removedRuns).hasSize(1)
+        assertThat(area.removedRuns[0]).isSameInstanceAs(beforeB.runs[0])
+    }
+
+    /**
+     * 떨어진 두 곳(문단 시작 뒤·끝 앞)에 삽입한 편집을 한 entry 로 흡수 — 공통 앞·뒤 트리밍은
+     * 바깥쪽에서만 걷으므로 가운데 무변경 텍스트("bcde")까지 강조 범위에 덮인다(수용).
+     */
+    @Test
+    fun `L-T10 two separated edits absorbed into one entry over-covers the unchanged middle text`() {
+        val pageId = PageId.generate()
+        val pId = ParagraphId.generate()
+        val beforeP = paragraph("abcdef", id = pId)
+        val afterP = paragraph("aXbcdeYf", id = pId)
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeP))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterP))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(pId)
+        assertThat(area.startCharOffset).isEqualTo(1)
+        assertThat(area.endParagraphId).isEqualTo(pId)
+        assertThat(area.endCharOffset).isEqualTo(7)
+        assertThat(area.removedRuns.map { it.text to it.format }).isEqualTo(listOf("bcde" to TextFormat()))
+    }
+
+    /** 서로게이트 쌍(이모지) 가운데를 자르지 않는다(P47 — 코드 포인트 경계 스냅). */
+    @Test
+    fun `L-T11 a surrogate pair emoji change snaps to code point boundaries`() {
+        val pageId = PageId.generate()
+        val pId = ParagraphId.generate()
+        val beforeP = paragraph("a😀b", id = pId) // a😀b
+        val afterP = paragraph("a😁b", id = pId) // a😁b
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeP))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterP))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(pId)
+        assertThat(area.startCharOffset).isEqualTo(1)
+        assertThat(area.endParagraphId).isEqualTo(pId)
+        assertThat(area.endCharOffset).isEqualTo(3)
+        assertThat(area.removedRuns.map { it.text to it.format }).isEqualTo(listOf("😀" to TextFormat()))
+    }
+
+    /**
+     * 문단 통째 삭제(B)와 다른 문단 수정(D→D′)이 한 entry 에 섞인다 — 문단 단위 정렬이 B 의
+     * 슬롯(C 앞)부터 D′ 의 변경까지를 한 구간으로 묶는다(사이 C 는 무변경이지만 과대 강조를
+     * 수용한다 — L-T10 과 같은 종류의 수용).
+     */
+    @Test
+    fun `L-T13 a deleted paragraph and a modified paragraph in one entry share a single range`() {
+        val pageId = PageId.generate()
+        val cId = ParagraphId.generate()
+        val dId = ParagraphId.generate()
+        val a = paragraph("a")
+        val beforeB = paragraph("bbb")
+        val c = paragraph("ccc", id = cId)
+        val beforeD = paragraph("ddd", id = dId)
+        val afterD = paragraph("dXdd", id = dId)
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(a, beforeB, c, beforeD))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(a, c, afterD))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.startParagraphId).isEqualTo(cId)
+        assertThat(area.startCharOffset).isEqualTo(0)
+        assertThat(area.endParagraphId).isEqualTo(dId)
+        assertThat(area.endCharOffset).isEqualTo(2)
+    }
+
+    /**
+     * 문단 p2·p3 이 A 에서 새 PermanentPage NEW 로 옮겨 갈 뿐(같은 인스턴스) — A 는 무변경으로
+     * 건너뛰고(P33), 구조 변경(NEW 신설) 규칙이 그대로 NEW 페이지 전체를 대상으로 낸다.
+     */
+    @Test
+    fun `L-P33 paragraphs that only moved to a newly created page are excluded from the owning page's diff`() {
+        val aId = PageId.generate()
+        val newId = PageId.generate()
+        val p1 = paragraph("p1")
+        val p2 = paragraph("p2")
+        val p3 = paragraph("p3")
+        val beforeA = permanentPage(id = aId, paragraphs = listOf(p1, p2, p3))
+        val beforeDoc = document(listOf(beforeA))
+
+        val afterA = permanentPage(id = aId, paragraphs = listOf(p1)) // p2·p3 이 NEW 로 이동.
+        val newPage = permanentPage(id = newId, paragraphs = listOf(p2, p3)) // 같은 인스턴스.
+        val afterDoc = document(listOf(afterA, newPage))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isEqualTo(RevealTarget(ownerPageId = newId, area = RevealArea.WholePage))
+    }
+
+    /**
+     * P45 회귀 leg — 빈 문단의 서식 carrier 만 바뀐다(단락 서식은 동일). 0 자 문단 비교에
+     * carrier 를 포함하지 않으면(P34 만 구현) 내용이 동치로 보여 null 이 된다.
+     */
+    @Test
+    fun `L-P45 an empty paragraph whose character-format carrier changes still yields a collapsed target`() {
+        val pageId = PageId.generate()
+        val xId = ParagraphId.generate()
+        val beforeX = Paragraph(
+            id = xId,
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "", format = TextFormat(fontSize = 22)))
+        )
+        val afterX = Paragraph(
+            id = xId,
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "", format = TextFormat(fontSize = 60)))
+        )
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeX))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterX))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        // 범위(0 자로 접힌 자리)만 회귀 대상 — removedRuns 는 이 leg 의 판별 축이 아니다.
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(result.ownerPageId).isEqualTo(pageId)
+        assertThat(area.startParagraphId).isEqualTo(xId)
+        assertThat(area.startCharOffset).isEqualTo(0)
+        assertThat(area.endParagraphId).isEqualTo(xId)
+        assertThat(area.endCharOffset).isEqualTo(0)
+    }
+
+    /**
+     * 회귀 leg — 단락 서식만 바뀌고 글자·run 서식은 그대로다. 문자 열 비교만으로는 공통 앞·뒤가
+     * 전부 걷혀 0 폭으로 붕괴한다 — 단락 서식 합집합(§2.4 5 단계)이 문단 전체로 넓혀야 한다.
+     */
+    @Test
+    fun `L-T14 a paragraph-format-only change widens the range to the whole paragraph`() {
+        val pageId = PageId.generate()
+        val xId = ParagraphId.generate()
+        val beforeX = Paragraph(
+            id = xId,
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "abc", format = TextFormat()))
+        )
+        val afterX = Paragraph(
+            id = xId,
+            format = ParagraphFormat(firstLineIndent = 100_000L),
+            runs = listOf(Run(id = RunId.generate(), text = "abc", format = TextFormat()))
+        )
+        val beforeDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(beforeX))))
+        val afterDoc = document(listOf(permanentPage(id = pageId, paragraphs = listOf(afterX))))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        // 범위(문단 전체로 넓혀짐)만 회귀 대상 — removedRuns 는 이 leg 의 판별 축이 아니다.
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(result.ownerPageId).isEqualTo(pageId)
+        assertThat(area.startParagraphId).isEqualTo(xId)
+        assertThat(area.startCharOffset).isEqualTo(0)
+        assertThat(area.endParagraphId).isEqualTo(xId)
+        assertThat(area.endCharOffset).isEqualTo(3)
     }
 
     // =================================================================================
