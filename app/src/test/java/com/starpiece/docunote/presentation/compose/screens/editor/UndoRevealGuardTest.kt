@@ -424,7 +424,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
 
     // ============================================================
     // G8 — 페이지 횡단 이동(RelocateOverlay) 되돌림의 뷰포트 추종 — 대상이 도착 페이지여야
-    //   한다(R-C4). 수리 전 RevealTargetScanner 는 문서 순서를 페이지별로 훑다 첫 페이지에서
+    //   한다. 수리 전 RevealTargetScanner 는 문서 순서를 페이지별로 훑다 첫 페이지에서
     //   즉시 반환해, "옮겨 간" element 의 옛 자리(출발 페이지)가 이미 여백 밴드 안이면 그 자리를
     //   대상으로 잘못 반환하고(false), write 자체가 발생하지 않는다(pre-fix RED).
     // ============================================================
@@ -567,7 +567,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     /**
-     * G8 leg③ — 성공 경로 채록(P49)의 해상 종류·페이지 번호가 실제 대상과 정합한다. G8 leg①
+     * G8 leg③ — 성공 경로 채록("reveal band ")의 해상 종류·페이지 번호가 실제 대상과 정합한다. G8 leg①
      * 과 같은 시나리오(page3 → page1 이동을 되돌려 page3 로 복원)에서 undo 직전 로그를 비우고
      * 채록 1건만 남는지, 그 문면이 실제 착지 페이지(page3, 문서 순서 3번째)와 일치하는지 본다.
      */

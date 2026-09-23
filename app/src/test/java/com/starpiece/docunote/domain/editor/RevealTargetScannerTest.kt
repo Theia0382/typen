@@ -683,7 +683,7 @@ class RevealTargetScannerTest {
     // =================================================================================
 
     /**
-     * `RelocateOverlay` 앞 → 뒤 페이지 이동을 되돌리는 entry 의 동형(R-C4) — 같은 id 도형이
+     * `RelocateOverlay` 앞 → 뒤 페이지 이동을 되돌리는 entry 의 동형 — 같은 id 도형이
      * before 는 page1(transform 변형 상태), after 는 page2(항등, 복원된 상태)에 있다. 도착
      * 페이지(page2)가 첫 대상으로 잡혀야 한다.
      */
@@ -808,6 +808,69 @@ class RevealTargetScannerTest {
         val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
 
         assertThat(result).isEqualTo(RevealTarget(ownerPageId = pageBId, area = RevealArea.WholePage))
+    }
+
+    /**
+     * 되돌림이 건드리지 않은 앞 페이지(두 문서가 **같은 인스턴스**로 공유)에 overlay 가 있고,
+     * 실제 변경은 뒤 페이지의 텍스트다. 같은 인스턴스 페이지의 overlay 는 들고 나지 못하므로
+     * 변경 후보가 아니다 — 대상은 뒤 페이지의 문자 범위("Hello" → "Hello!" 의 "!")여야 한다.
+     * overlay 우선 탐색이 같은 인스턴스 페이지를 건너뛰지 않으면, 전역 색인에 없는 그 페이지의
+     * overlay 가 전부 "신설" 로 오판되어 앞 페이지의 overlay 가 대상으로 잡힌다.
+     */
+    @Test
+    fun `L-X10 an untouched earlier page carrying overlays is not reported when a later page's text changes`() {
+        val page1Id = PageId.generate()
+        val page2Id = PageId.generate()
+        val p2Id = ParagraphId.generate()
+        val untouchedStroke = stroke(ElementId.generate(), RectEMU(0L, 0L, 10L, 10L))
+        val page1 = permanentPage(id = page1Id, overlays = listOf(untouchedStroke), paragraphs = listOf(paragraph("One")))
+
+        val beforePage2 = permanentPage(id = page2Id, paragraphs = listOf(paragraph("Hello", id = p2Id)))
+        val afterPage2 = permanentPage(id = page2Id, paragraphs = listOf(paragraph("Hello!", id = p2Id)))
+        val beforeDoc = document(listOf(page1, beforePage2))
+        val afterDoc = document(listOf(page1, afterPage2))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isEqualTo(
+            RevealTarget(
+                ownerPageId = page2Id,
+                area = RevealArea.ParagraphSpan(
+                    startParagraphId = p2Id,
+                    startCharOffset = 5,
+                    endParagraphId = p2Id,
+                    endCharOffset = 6,
+                    removedRuns = emptyList()
+                )
+            )
+        )
+    }
+
+    /**
+     * L-X10 의 overlay 판 — 같은 인스턴스로 공유된 앞 페이지에 overlay 가 있고, 뒤 페이지에
+     * 도형 하나가 새로 생긴다. 대상은 뒤 페이지의 새 도형 하나다.
+     */
+    @Test
+    fun `L-X11 an untouched earlier page carrying overlays is not reported when a later page gains an overlay`() {
+        val page1Id = PageId.generate()
+        val page2Id = PageId.generate()
+        val untouchedStroke = stroke(ElementId.generate(), RectEMU(0L, 0L, 10L, 10L))
+        val page1 = permanentPage(id = page1Id, overlays = listOf(untouchedStroke), paragraphs = listOf(paragraph("One")))
+        val page2Paragraphs = listOf(paragraph("Two"))
+        val added = shapeAt(ElementId.generate(), RectEMU(100L, 100L, 200L, 200L))
+
+        val beforePage2 = permanentPage(id = page2Id, overlays = emptyList(), paragraphs = page2Paragraphs)
+        val afterPage2 = permanentPage(id = page2Id, overlays = listOf(added), paragraphs = page2Paragraphs)
+        val beforeDoc = document(listOf(page1, beforePage2))
+        val afterDoc = document(listOf(page1, afterPage2))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(page2Id)
+        val elements = (result.area as RevealArea.Overlays).elements
+        assertThat(elements).hasSize(1)
+        assertThat(elements[0]).isSameInstanceAs(added)
     }
 
     // =================================================================================

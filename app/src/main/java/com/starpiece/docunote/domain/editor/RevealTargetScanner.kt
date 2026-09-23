@@ -49,9 +49,11 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
  * 새 인스턴스로 만들되 `pageSettings`/`overlays`/`flow` 는 **인스턴스까지 보존**한다. 3단계
  * 우선순위 3 이 이 사실에 의존해 "래퍼만 다른" 페이지를 실 변경과 구별한다.
  *
- * # 다중 변경(여러 [PermanentPage] 를 함께 바꾼 entry)
+ * # 다중 변경(여러 페이지를 함께 바꾼 entry)
  *
- * 문서 순서 첫 대상 하나만 낸다 — 화면은 하나뿐이고, 나머지 대상은 버린다.
+ * 대상은 하나만 낸다 — 화면은 하나뿐이고, 나머지 대상은 버린다. 구조 변경이 아닌 entry 에서는
+ * overlay 변경이 텍스트·pageSettings 변경보다 먼저 대상이 된다(2단계 — 앞 페이지에 텍스트
+ * 변경이 남아 있어도 뒤 페이지의 요소가 대상일 수 있다). 그 밖에는 문서 순서 첫 대상이다.
  *
  * @param before 복원 직전 문서(재계산 전)
  * @param after 복원 직후 문서 — 호출자는 **재계산 전** 문서를 넘긴다. 재계산 후 문서를 넘겨도
@@ -180,8 +182,9 @@ private class RevealIdentityIndex(before: Document, after: Document) {
 /**
  * [after] 의 페이지(Permanent·Ephemeral 전량)를 문서 순서로 훑어 overlay 변경을 찾는다 —
  * 찾으면 그 자리에서 즉시 반환한다. "무엇이 바뀌었는가" 를 "어느 페이지가 그 변경 순간
- * 소유했는가" 보다 우선해, 페이지 횡단 이동(R-C4)·격상/강등(EphemeralPage ↔ PermanentPage)
- * 동반 entry 를 이 함수가 닫는다.
+ * 소유했는가" 보다 우선해, 페이지 횡단 이동(요소를 앞 페이지에서 뒤 페이지로 되돌려 보내는
+ * 경우 포함)·격상/강등(EphemeralPage ↔ PermanentPage) 동반 entry 를 이 함수가 닫는다.
+ * [before] 와 같은 인스턴스로 공유된 페이지는 건너뛴다 — 그 overlay 는 들고 나지 못한다.
  *
  * - [PermanentPage] `p` — [overlayChangesForPermanentPage] 로 `p` 자신의 overlay 변경을 찾는다.
  * - [EphemeralPage] `e` — `e` 는 [com.starpiece.docunote.domain.document.model.Page.overlays]
@@ -198,6 +201,10 @@ private fun findOverlayTarget(after: Document, before: Document, index: RevealId
     val afterPermanentPages = after.pages.filterIsInstance<PermanentPage>()
 
     for (page in after.pages) {
+        // 두 문서가 같은 인스턴스로 공유하는 페이지 — 그 overlay 는 들고 나지 못해 변경 후보가
+        //   아니다. 전역 색인도 이 페이지를 담지 않으므로, 건너뛰지 않으면 그 overlay 가 전부
+        //   "색인에 없음 = 신설" 로 오판되어 되돌림과 무관한 앞 페이지가 대상으로 잡힌다.
+        if (beforeById[page.id] === page) continue
         when (page) {
             is PermanentPage -> {
                 val beforeSameId = beforeById[page.id] as? PermanentPage
@@ -221,7 +228,8 @@ private fun findOverlayTarget(after: Document, before: Document, index: RevealId
 }
 
 /**
- * [afterPage]([PermanentPage])의 overlay 변경분을 전역 색인([index])으로 판정한다(P32).
+ * [afterPage]([PermanentPage])의 overlay 변경분을 전역 색인([index])으로 판정한다 — 페이지
+ * 안 두 리스트만 대조하면 다른 페이지로 옮겨 간 요소를 "삭제", 옮겨 온 요소를 "추가" 로 오판한다.
  *
  * 후보 id = (`beforePermanentSameId` 자신의 overlay id) + (`afterPage` 자신의 overlay id),
  * 등장 순서로 중복 제거. 각 후보에 대해:

@@ -90,7 +90,7 @@ internal fun resolveRevealGeometry(
             val ownerPage = document.pages.find { it.id == target.ownerPageId } ?: return null
             val displayPageId = if (area.overflowChildIndex != null) {
                 (ownerPage as? PermanentPage)?.ephemeralPageIds?.getOrNull(area.overflowChildIndex)
-                    ?: return null // 오버플로 자식 순번 해상 실패 — 진짜 미해상(D10=A).
+                    ?: return null // 오버플로 자식 순번 해상 실패 — 소유 페이지로 대체하지 않는 진짜 미해상.
             } else {
                 target.ownerPageId
             }

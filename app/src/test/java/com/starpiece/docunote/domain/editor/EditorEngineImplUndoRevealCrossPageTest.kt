@@ -321,7 +321,13 @@ class EditorEngineImplUndoRevealCrossPageTest {
         val cursor0 = Cursor(paragraphId = parent.flow.paragraphs.first().id, charOffset = 0)
         val selection0 = Selection.collapsed(cursor0)
 
-        val afterDelete = engine.execute(laid, cursor0, selection0, EditorCommand.DeletePage)
+        // 삭제될 페이지에 overlay 를 올려 둔다 — 구조 변경 판정을 빠뜨린 구현은 Undo 에서 이 overlay 를
+        // "신설" 로 보아 `(parentId, Overlays)` 를 내므로, 이 준비가 있어야 leg 가 판별력을 갖는다.
+        val afterAdd = engine.execute(
+            laid, cursor0, selection0,
+            EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(parentId), element = newStrokeOverlay())
+        )
+        val afterDelete = engine.execute(afterAdd.document, cursor0, selection0, EditorCommand.DeletePage)
         // 전제 — 첫 자식이 실제로 격상되어 원 parentId 자리를 승계했다.
         assertThat(afterDelete.document.pages.first { it.id == e1Id }).isInstanceOf(PermanentPage::class.java)
 
@@ -330,5 +336,47 @@ class EditorEngineImplUndoRevealCrossPageTest {
 
         val afterRedo = engine.execute(afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo)
         assertThat(afterRedo.revealTarget).isEqualTo(RevealTarget(ownerPageId = e1Id, area = RevealArea.WholePage))
+    }
+
+    // =================================================================================
+    // L-X12 — 되돌림이 건드리지 않은 앞 페이지의 overlay 는 대상이 아니다(실 재계산 사슬).
+    //   되돌림 전후 두 문서는 무변경 페이지를 같은 인스턴스로 공유한다 — 그 페이지의 overlay 가
+    //   변경 후보로 새지 않고, 대상은 실제로 텍스트가 바뀐 뒤 페이지여야 한다.
+    // =================================================================================
+
+    @Test
+    fun `L-X12 undo and redo of a text edit on a later page ignore the overlay on an untouched earlier page`() {
+        val settings = LayoutEngineV2Fixtures.smallPageSettings()
+        val qPara = LayoutEngineV2Fixtures.paragraph(text = "Q")
+        val rPara = LayoutEngineV2Fixtures.paragraph(text = "R")
+        val qPage = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(qPara))
+        val rPage = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(rPara))
+        val laid = layoutEngine.layoutDocument(LayoutEngineV2Fixtures.document(pages = listOf(qPage, rPage)))
+
+        val cursorQ = Cursor(paragraphId = qPara.id, charOffset = 0)
+        val afterAdd = engine.execute(
+            laid, cursorQ, Selection.collapsed(cursorQ),
+            EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(qPage.id), element = newStrokeOverlay())
+        )
+        val cursorR = Cursor(paragraphId = rPara.id, charOffset = 1)
+        val afterInsert = engine.execute(afterAdd.document, cursorR, Selection.collapsed(cursorR), EditorCommand.InsertText("X"))
+        // 전제 — 앞 페이지는 삽입 전후 같은 인스턴스다(그렇지 않으면 이 leg 는 판별 대상 경로를 타지 않는다).
+        assertThat(afterInsert.document.pages.first { it.id == qPage.id })
+            .isSameInstanceAs(afterAdd.document.pages.first { it.id == qPage.id })
+
+        val afterUndo = engine.execute(afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo)
+        assertThat(afterUndo.revealTarget).isNotNull()
+        assertThat(afterUndo.revealTarget!!.ownerPageId).isEqualTo(rPage.id)
+        val undoArea = afterUndo.revealTarget!!.area as RevealArea.ParagraphSpan
+        assertThat(listOf(undoArea.startParagraphId, undoArea.endParagraphId)).containsExactly(rPara.id, rPara.id)
+        assertThat(listOf(undoArea.startCharOffset, undoArea.endCharOffset)).containsExactly(1, 1).inOrder()
+        assertThat(undoArea.removedRuns.map { it.text }).containsExactly("X")
+
+        val afterRedo = engine.execute(afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo)
+        assertThat(afterRedo.revealTarget).isNotNull()
+        assertThat(afterRedo.revealTarget!!.ownerPageId).isEqualTo(rPage.id)
+        val redoArea = afterRedo.revealTarget!!.area as RevealArea.ParagraphSpan
+        assertThat(listOf(redoArea.startCharOffset, redoArea.endCharOffset)).containsExactly(1, 2).inOrder()
+        assertThat(redoArea.removedRuns).isEmpty()
     }
 }

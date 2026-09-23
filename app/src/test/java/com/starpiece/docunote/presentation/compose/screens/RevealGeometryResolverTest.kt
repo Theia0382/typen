@@ -243,7 +243,7 @@ class RevealGeometryResolverTest {
 
     /**
      * L-C2 — 순번이 실제 오버플로 자식 수를 넘으면(재계산 후 사슬이 그 순번을 채우지 못하면)
-     * 진짜 미해상이다(D10=A) — 소유 페이지로 조용히 대체되지 않는다.
+     * 진짜 미해상이다 — 소유 페이지로 조용히 대체되지 않는다(호출자가 미해상 채록 후 요청을 소진한다).
      */
     @Test
     fun `L-C2 overflowChildIndex 해상 실패는 null`() {
