@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.compose.screens
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -13,16 +14,23 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.RevealArea
 import com.starpiece.docunote.domain.editor.RevealTarget
+import com.starpiece.docunote.domain.editor.computeRevealTarget
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightBand
 import org.junit.Test
 
@@ -76,6 +84,57 @@ class RevealGeometryResolverTest {
             ephemeralPageIds = emptyList()
         )
         return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null) to p
+    }
+
+    private fun shapeAt(bounds: RectEMU, transform: ElementTransform = ElementTransform.IDENTITY): ShapeElement =
+        ShapeElement(
+            id = ElementId.generate(),
+            bounds = bounds,
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(bounds.left, bounds.top), PointEMU(bounds.right, bounds.bottom))
+            ),
+            style = ShapeStyle.DEFAULT,
+            transform = transform
+        )
+
+    /**
+     * L-B0 — 산출(domain)→해상(presentation) 경계를 [computeRevealTarget]·[resolveRevealGeometry]
+     * 실 함수로 합성 호출한다(Stage 8 guard — 결함 ②, pre-fix RED. 구현 커밋에서 **무수정** GREEN
+     * 이 되어야 한다 — R17). 이동 이력(`transform.offsetY`)이 있는 [ShapeElement] 가 되돌림으로
+     * 사라지는 시나리오에서, band 좌표는 `bounds` 가 아니라 `bounds + transform` 의 표시 rect
+     * 여야 한다. 현행 `RevealTargetScanner.diffOverlays`(`:116`)는 `.bounds` 를 그대로 읽으므로
+     * Δ 가 반영되지 않는다.
+     */
+    @Test
+    fun `L-B0 산출에서 해상까지 합성 — 이동 이력 element 삭제 되돌림의 band 는 표시 rect`() {
+        val pageId = PageId.generate()
+        val flow = TextFlow(listOf(paragraph("Body")))
+        val bounds = RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 4_000_000L)
+        val delta = 500_000L
+        assertThat(delta).isNotEqualTo(0L) // vacuous 금지 — Δ != 0
+
+        val movedElement = shapeAt(bounds, transform = ElementTransform(offsetY = delta))
+        val beforePage = PermanentPage(
+            id = pageId, pageSettings = pageSettings(), overlays = listOf(movedElement),
+            flow = flow, ephemeralPageIds = emptyList()
+        )
+        val afterPage = PermanentPage(
+            id = pageId, pageSettings = pageSettings(), overlays = emptyList(),
+            flow = flow, ephemeralPageIds = emptyList()
+        )
+        val before = Document(id = DocumentId.generate(), pages = listOf(beforePage), metadata = null)
+        val after = Document(id = DocumentId.generate(), pages = listOf(afterPage), metadata = null)
+
+        val target = computeRevealTarget(before = before, after = after)
+        assertThat(target).isNotNull()
+
+        val geometry = resolveRevealGeometry(target!!, after, newEngine())
+
+        assertThat(geometry?.bandRect).isEqualTo(
+            RectEMU(left = bounds.left, top = bounds.top + delta, right = bounds.right, bottom = bounds.bottom + delta)
+        )
     }
 
     // =================================================================================

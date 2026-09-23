@@ -33,6 +33,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -115,7 +116,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         composeTestRule.waitForIdle()
     }
 
-    private fun rectangleShape(bounds: RectEMU) = ShapeElement(
+    private fun rectangleShape(bounds: RectEMU, transform: ElementTransform = ElementTransform.IDENTITY) = ShapeElement(
         id = ElementId.generate(),
         bounds = bounds,
         zOrder = 0,
@@ -123,7 +124,8 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         geometry = ShapeGeometry(
             vertices = listOf(PointEMU(bounds.left, bounds.top), PointEMU(bounds.right, bounds.bottom))
         ),
-        style = ShapeStyle.DEFAULT
+        style = ShapeStyle.DEFAULT,
+        transform = transform
     )
 
     // ============================================================
@@ -179,6 +181,74 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
             "G1 AC2/AC4 — overlay entry undo 뒤 되돌림 밴드(page3 shape bounds)로 뷰포트가 이동해야 " +
+                "한다(기대 rootY=$expectedRootY, 실측=$actualRootY)"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+    }
+
+    // ============================================================
+    // G6 — AC2, 이동 이력(transform) 있는 element 의 되돌림 밴드는 표시 rect 로 착지한다
+    //   (Stage 8 guard — 결함 ②, pre-fix RED)
+    //
+    // 현행 RevealTargetScanner.diffOverlays 는 .bounds(변환 이전 base rect)를 읽으므로 착지가
+    //   px(bounds.bottom) 기준이 되어 Δ 만큼 어긋난다 — 실기기에서 관측된 +800 px 편차의 단위
+    //   재현. 기대값은 renderer Spec §20.3 scale=1 퇴화식을 손계산하며 computeBringIntoViewTransform
+    //   도 displayBoundsEmu 도 호출하지 않는다.
+    // ============================================================
+
+    @Test
+    fun `G6 AC2 이동이력 element 되돌림 밴드는 표시 rect 로 착지`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page3 = document.pages[2]
+        val leftPx = 100L
+        val topPx = 200L
+        val rightPx = 250L
+        val bottomPx = 350L
+        val bounds = RectEMU(
+            left = leftPx * PageNavigationGuardHarness.EMU_PER_PX,
+            top = topPx * PageNavigationGuardHarness.EMU_PER_PX,
+            right = rightPx * PageNavigationGuardHarness.EMU_PER_PX,
+            bottom = bottomPx * PageNavigationGuardHarness.EMU_PER_PX
+        )
+        val deltaPx = 300L
+        val deltaEmu = deltaPx * PageNavigationGuardHarness.EMU_PER_PX
+        assertWithMessage(
+            "전제(판별력) — px(Δ)=${px(deltaEmu)} 가 1 초과여야 pan 직후(0)와 구분된다"
+        ).that(px(deltaEmu)).isGreaterThan(1f)
+
+        editorViewModel.dispatch(
+            EditorCommand.AddOverlay(
+                target = EditorCommand.AddOverlay.Target.Page(page3.id),
+                element = rectangleShape(bounds, transform = ElementTransform(offsetY = deltaEmu))
+            )
+        )
+        composeTestRule.waitForIdle()
+
+        panToTop(viewportRect)
+        val rootYAfterPan = contentAnchorRootY()
+        assertWithMessage(
+            "전제 — pan 뒤 offsetY=0(뷰포트 top)이어야 한다(실측=$rootYAfterPan, 기대=${viewportRect.top})"
+        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val bandBottomPx = pageTop + px(bounds.bottom + deltaEmu)
+        val pR = 0.04f * viewportRect.height
+        val expectedOffsetY = bandBottomPx - viewportRect.height + pR
+        assertWithMessage(
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(1f)
+        val expectedRootY = viewportRect.top - expectedOffsetY
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "G6 AC2 — 이동 이력 element 의 되돌림 밴드는 표시 rect(bounds + transform)로 착지해야 " +
                 "한다(기대 rootY=$expectedRootY, 실측=$actualRootY)"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
