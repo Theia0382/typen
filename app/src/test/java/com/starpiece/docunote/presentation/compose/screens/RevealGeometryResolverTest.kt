@@ -318,6 +318,33 @@ class RevealGeometryResolverTest {
         )
     }
 
+    /**
+     * L-A2 — 붕괴 span(span 이 덮는 문단이 전부 0 자라 `resolveSelectionBounds` 가 fragment 를
+     * 하나도 못 만드는 경우)도 기하가 해상돼야 한다(D8=D, pre-fix RED — 현행은 `firstOrNull() ?:
+     * return null` 로 여기서 즉시 `null` 이 된다). 기대 리터럴은 `newEngine()` 의 기본 fixture
+     * (margins 0, pageSize 10,000,000×100,000,000 EMU, line height 50,000 EMU)로 손계산한다 —
+     * `resolveCaretPosition` 을 호출해 기대값을 만들지 않는다.
+     */
+    @Test
+    fun `L-A2 0 자 붕괴 span 은 caret 줄 밴드로 해상된다`() {
+        val engine = newEngine()
+        val (document, p) = singleParagraphDocument("")
+        val pageId = document.pages.first().id
+        val target = RevealTarget(
+            ownerPageId = pageId,
+            area = RevealArea.ParagraphSpan(
+                startParagraphId = p.id, startCharOffset = 0,
+                endParagraphId = p.id, endCharOffset = 0
+            )
+        )
+
+        val geometry = resolveRevealGeometry(target, document, engine)
+
+        assertThat(geometry?.bandRect).isEqualTo(
+            RectEMU(left = 0L, top = 0L, right = 10_000_000L, bottom = 50_000L)
+        )
+    }
+
     @Test
     fun `ParagraphSpan — 해상 실패(paragraph 미발견)면 null`() {
         val (document, _) = singleParagraphDocument("Hello")

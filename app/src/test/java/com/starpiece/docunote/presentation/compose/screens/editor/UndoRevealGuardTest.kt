@@ -254,6 +254,170 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     // ============================================================
+    // G7 — AC2·AC3, 0 자로 붕괴하는 되돌림 대상(결함 ①, pre-fix RED)
+    //
+    // 현행 RevealGeometryResolver.resolveRevealGeometry 의 ParagraphSpan 갈래는
+    //   fragments.firstOrNull() ?: return null 이라, span 이 덮는 문단이 전부 0 자로 붕괴하면
+    //   (resolveSelectionBounds 가 charStart>=charEnd 조기 반환으로 fragment 를 못 만든다)
+    //   기하가 null 로 떨어져 이동·강조가 전혀 발화하지 않는다.
+    // ============================================================
+
+    /**
+     * page3 의 flow 를 빈 문단(runs 는 빈 문자열 Run 1개 — 비어 있지 않다) 1개로 치환한 문서.
+     * [PageNavigationGuardHarness.buildStaticDocument] 의 page3 는 비지 않은 문단이라 그대로는
+     * 정의역 밖이다(private 헬퍼라 이 파일이 직접 재구성한다).
+     */
+    private fun buildEmptyParagraphPage3Document(): Document {
+        val base = PageNavigationGuardHarness.buildStaticDocument(3)
+        val page3 = base.pages[2] as PermanentPage
+        val emptyParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "", format = TextFormat()))
+        )
+        val newPage3 = PermanentPage(
+            id = page3.id,
+            pageSettings = page3.pageSettings,
+            overlays = page3.overlays,
+            flow = TextFlow(listOf(emptyParagraph)),
+            ephemeralPageIds = page3.ephemeralPageIds
+        )
+        return Document(id = base.id, pages = listOf(base.pages[0], base.pages[1], newPage3), metadata = base.metadata)
+    }
+
+    @Test
+    fun `G7 leg1 AC2-AC3 0자 되돌림 대상은 caret 줄 밴드로 이동`() {
+        val document = buildEmptyParagraphPage3Document()
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page3 = document.pages[2] as PermanentPage
+        val emptyParagraph = page3.flow.paragraphs.first()
+        val cursor = Cursor(paragraphId = emptyParagraph.id, charOffset = 0)
+        editorViewModel.setDocument(document, cursor, Selection.collapsed(cursor))
+        composeTestRule.waitForIdle()
+
+        editorViewModel.dispatch(EditorCommand.InsertText(text = "X"))
+        composeTestRule.waitForIdle()
+
+        panToTop(viewportRect)
+        val rootYAfterPan = contentAnchorRootY()
+        assertWithMessage(
+            "전제 — pan 뒤 offsetY=0(뷰포트 top)이어야 한다(실측=$rootYAfterPan, 기대=${viewportRect.top})"
+        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val layoutEngine = scopedLayoutEngine()
+        val restoredDocument = editorViewModel.document.value
+        val restoredCursor = editorViewModel.cursor.value
+        val caret = layoutEngine.resolveCaretPosition(
+            restoredDocument, restoredCursor.paragraphId, restoredCursor.charOffset, restoredCursor.affinity
+        ) ?: error("전제 — caret 해상 실패(cursor=$restoredCursor)")
+        assertWithMessage("전제 — caret 이 page3 첫(유일) 줄이어야 한다(top==0)").that(caret.rect.top).isEqualTo(0L)
+
+        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val pR = 0.04f * viewportRect.height
+        val expectedOffsetY = pageTop + px(caret.rect.bottom) - viewportRect.height + pR
+        assertWithMessage(
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(1f)
+        val expectedRootY = viewportRect.top - expectedOffsetY
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "G7 leg① AC2/AC3 — 0 자로 붕괴한 되돌림 대상도 caret 줄 밴드(측정 폭 폴백)로 이동해야 " +
+                "한다(기대 rootY=$expectedRootY, 실측=$actualRootY)"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+    }
+
+    /**
+     * leg① 과 같은 붕괴 시나리오를, caret 줄이 **이미 여백 밴드 안**에 오도록 top margin 을 둔
+     * 1 페이지 문서로 반복한다 — 이동은 0 이어야 하지만(AC5 와 동형), 기하가 해상됐다는 사실은
+     * 채록으로만 판별된다(§3.6). margin 은 pR(viewport 4%) 을 넉넉히 넘는 값으로 고정해 caret
+     * 밴드가 margin 안에 들어오게 한다.
+     */
+    private fun buildEmptyParagraphMarginBandDocument(): Document {
+        val marginTopPx = 300L
+        val settings = PageSettings(
+            pageSize = PageSize(
+                widthEmu = PageNavigationGuardHarness.PAGE_WIDTH_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX,
+                heightEmu = PageNavigationGuardHarness.PAGE_HEIGHT_PX.toLong() * PageNavigationGuardHarness.EMU_PER_PX
+            ),
+            margins = PageMargins(
+                left = 0L, top = marginTopPx * PageNavigationGuardHarness.EMU_PER_PX, right = 0L, bottom = 0L
+            )
+        )
+        val emptyParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "", format = TextFormat()))
+        )
+        val page1 = PermanentPage(
+            id = PageId.generate(), pageSettings = settings, overlays = emptyList(),
+            flow = TextFlow(listOf(emptyParagraph)), ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page1), metadata = null)
+    }
+
+    @Test
+    fun `G7 leg2 AC3 이미 여백밴드 안이면 이동 0 이고 폴백 채록만 남는다`() {
+        val document = buildEmptyParagraphMarginBandDocument()
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page1 = document.pages[0] as PermanentPage
+        val emptyParagraph = page1.flow.paragraphs.first()
+        val cursor = Cursor(paragraphId = emptyParagraph.id, charOffset = 0)
+        editorViewModel.setDocument(document, cursor, Selection.collapsed(cursor))
+        composeTestRule.waitForIdle()
+
+        editorViewModel.dispatch(EditorCommand.InsertText(text = "X"))
+        composeTestRule.waitForIdle()
+
+        val rootYBefore = contentAnchorRootY()
+
+        val layoutEngine = scopedLayoutEngine()
+        val preCaret = layoutEngine.resolveCaretPosition(
+            document, emptyParagraph.id, 0, CursorAffinity.Downstream
+        ) ?: error("전제 — caret 해상 실패")
+        val pR = 0.04f * viewportRect.height
+        val insetBottom = viewportRect.height - pR
+        assertWithMessage(
+            "전제 — caret band(top=${px(preCaret.rect.top)}, bottom=${px(preCaret.rect.bottom)}) 가 " +
+                "여백 밴드 안(insetTop=$pR..insetBottom=$insetBottom)이어야 이동-0 을 판별한다"
+        ).that(px(preCaret.rect.top) >= pR && px(preCaret.rect.bottom) <= insetBottom).isTrue()
+
+        ShadowLog.clear()
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val rootYAfter = contentAnchorRootY()
+        assertWithMessage(
+            "G7 leg② AC3 — 이미 여백 밴드 안이면 이동 0 이어야 한다(기대=$rootYBefore, 실측=$rootYAfter)"
+        ).that(rootYAfter.toDouble()).isWithin(1.0).of(rootYBefore.toDouble())
+
+        val fallbackLogs = ShadowLog.getLogsForTag("EditorCanvas")
+            .count { it.msg.startsWith("reveal geometry fallback ") }
+        val unresolvedLogs = ShadowLog.getLogsForTag("EditorCanvas")
+            .count { it.msg.startsWith("reveal geometry unresolved") }
+        assertWithMessage(
+            "G7 leg② — 0 자 되돌림 대상이 해상되면 폴백 채록이 1건 이상이어야 한다(실측=$fallbackLogs)"
+        ).that(fallbackLogs).isAtLeast(1)
+        assertWithMessage(
+            "G7 leg② — 폴백 갈래에서는 미해상 채록이 없어야 한다(실측=$unresolvedLogs)"
+        ).that(unresolvedLogs).isEqualTo(0)
+
+        composeTestRule.onNodeWithTag(RevealHighlightLayerTestTags.REVEAL_CANVAS).assertExists()
+    }
+
+    // ============================================================
     // G2 — AC2 텍스트 축, 판별력 없음(회귀 방지용, pre-fix 에도 GREEN)
     // ============================================================
 
