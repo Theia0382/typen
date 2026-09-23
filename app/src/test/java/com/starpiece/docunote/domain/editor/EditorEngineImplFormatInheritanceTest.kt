@@ -1095,4 +1095,37 @@ class EditorEngineImplFormatInheritanceTest {
             newParagraph.runs.single().format
         )
     }
+
+    // =================================================================================
+    // G12c — 비-collapsed 선택 위 InsertNewPageAfter 는 선택 시작점의 삽입 base 를 승계한다
+    // =================================================================================
+
+    @Test
+    fun `G12c - 비-collapsed 선택 위 InsertNewPageAfter 는 focus 가 아니라 선택 시작점의 삽입 base 를 carrier 로 시드한다`() {
+        val builder = EditorEngineFixtures.multiRunParagraphForSplit(
+            listOf("Hello" to PLAIN_FMT, "World" to BOLD_48)
+        )
+        val anchor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
+        val focus = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 8)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = selection,
+            command = EditorCommand.InsertNewPageAfter(anchorPageId = builder.permanentPageIds[0])
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val newPermanentPage = result.document.pages[1] as PermanentPage
+        val newParagraph = newPermanentPage.flow.paragraphs.single()
+        assertEquals(1, newParagraph.runs.size)
+        assertEquals("", newParagraph.runs.single().text)
+        assertEquals(
+            "carrier 는 focus(offset 8, World, BOLD_48) 가 아니라 선택 시작점(offset 2, Hello, " +
+                "PLAIN_FMT) 의 삽입 base 를 승계해야 한다",
+            PLAIN_FMT,
+            newParagraph.runs.single().format
+        )
+    }
 }

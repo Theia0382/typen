@@ -457,4 +457,134 @@ class EditorViewModelCurrentPageSettingsTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    // ========================================
+    // T-1~T-4 — 흐름 횡단 선택 중 대상은 선택 시작점 소유 페이지(ADR-0135)
+    // ========================================
+
+    /** T-1~T-4 공용: PA(기본 설정) · PB(A5) 2 PermanentPage 문서. */
+    private fun twoPageDocForCrossFlowTarget(): Triple<Document, PermanentPage, PermanentPage> {
+        val pageA = buildPermanentPage("A0text")
+        val pageB = buildPermanentPage("B0text", pageSettings = a5Settings())
+        val doc = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
+        return Triple(doc, pageA, pageB)
+    }
+
+    @Test
+    fun `T-1 forward 흐름 횡단 선택 중 대상은 anchor(선택 시작점) 소유 PA — focus(PB) 아님`() = runTest {
+        val (doc, pageA, pageB) = twoPageDocForCrossFlowTarget()
+        val cursorA1 = Cursor(paragraphId = pageA.flow.paragraphs[0].id, charOffset = 1)
+        val vm = newViewModel(doc)
+        vm.setDocument(doc, cursorA1, Selection.collapsed(cursorA1))
+
+        layoutEngine.stubTextHitResult = TextHitResult(
+            paragraphId = pageB.flow.paragraphs[0].id,
+            paragraphIndex = 0,
+            lineIndex = 0,
+            segmentIndex = 0,
+            charOffset = 3
+        )
+        vm.dispatch(
+            EditorCommand.ExtendSelection(
+                target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(0L, 0L))
+            )
+        )
+
+        val state = vm.currentPageSettings.value
+        assertEquals(
+            "대상은 선택 시작점(anchor, PA) 소유 페이지다 — cursor(focus, PB) 가 아니다",
+            pageA.id,
+            state.ownerPageId
+        )
+        assertEquals(pageA.pageSettings, state.pageSettings)
+    }
+
+    @Test
+    fun `T-2 T-1 상태에서 applyPageSettingsToCurrentPage 는 PA 만 바꾸고 PB·warning 0`() = runTest {
+        val (doc, pageA, pageB) = twoPageDocForCrossFlowTarget()
+        val cursorA1 = Cursor(paragraphId = pageA.flow.paragraphs[0].id, charOffset = 1)
+        val vm = newViewModel(doc)
+        vm.setDocument(doc, cursorA1, Selection.collapsed(cursorA1))
+        layoutEngine.stubTextHitResult = TextHitResult(
+            paragraphId = pageB.flow.paragraphs[0].id,
+            paragraphIndex = 0,
+            lineIndex = 0,
+            segmentIndex = 0,
+            charOffset = 3
+        )
+        vm.dispatch(
+            EditorCommand.ExtendSelection(
+                target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(0L, 0L))
+            )
+        )
+
+        vm.applyPageSettingsToCurrentPage(basePageSettings = pageA.pageSettings, newPageSettings = a5Settings())
+
+        val resultDoc = vm.document.value
+        assertEquals("PA 만 A5 로 바뀐다", a5Settings(), (resultDoc.pages[0] as PermanentPage).pageSettings)
+        assertEquals("PB 는 불변", pageB.pageSettings, (resultDoc.pages[1] as PermanentPage).pageSettings)
+        assertTrue(
+            "stale base warning 이 없어야 한다 — base 는 실제 대상(PA) 의 현재값과 같다",
+            recordingLogger.warnings.isEmpty()
+        )
+    }
+
+    @Test
+    fun `T-3 T-1 상태에서 insertNewPageAfterCurrentPage 는 PA 뒤에 삽입한다`() = runTest {
+        val (doc, pageA, pageB) = twoPageDocForCrossFlowTarget()
+        val cursorA1 = Cursor(paragraphId = pageA.flow.paragraphs[0].id, charOffset = 1)
+        val vm = newViewModel(doc)
+        vm.setDocument(doc, cursorA1, Selection.collapsed(cursorA1))
+        layoutEngine.stubTextHitResult = TextHitResult(
+            paragraphId = pageB.flow.paragraphs[0].id,
+            paragraphIndex = 0,
+            lineIndex = 0,
+            segmentIndex = 0,
+            charOffset = 3
+        )
+        vm.dispatch(
+            EditorCommand.ExtendSelection(
+                target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(0L, 0L))
+            )
+        )
+
+        vm.insertNewPageAfterCurrentPage()
+
+        val pages = vm.document.value.pages
+        assertEquals(3, pages.size)
+        assertEquals("새 페이지는 PA 뒤에 선다 — PB 앞이 아니다", pageA.id, pages[0].id)
+        assertEquals(pageB.id, pages[2].id)
+    }
+
+    /**
+     * 대조(◇) — backward 확장은 focus 가 언제나 선택 시작점이라, 대상 owner 전이(PB→PA)가
+     * anchor 기준·cursor 기준 양쪽에서 같은 결과를 낸다(회귀 무관 leg).
+     */
+    @Test
+    fun `T-4 backward 흐름 횡단 선택 확장 중 대상은 PB 에서 PA 로 전이한다`() = runTest {
+        val (doc, pageA, pageB) = twoPageDocForCrossFlowTarget()
+        val cursorB0 = Cursor(paragraphId = pageB.flow.paragraphs[0].id, charOffset = 3)
+        val vm = newViewModel(doc)
+        vm.setDocument(doc, cursorB0, Selection.collapsed(cursorB0))
+        assertEquals("확장 전 대상은 PB", pageB.id, vm.currentPageSettings.value.ownerPageId)
+
+        layoutEngine.stubTextHitResult = TextHitResult(
+            paragraphId = pageA.flow.paragraphs[0].id,
+            paragraphIndex = 0,
+            lineIndex = 0,
+            segmentIndex = 0,
+            charOffset = 1
+        )
+        vm.dispatch(
+            EditorCommand.ExtendSelection(
+                target = CursorTarget.Coordinate(pageId = pageA.id, pointPageLocal = PointEMU(0L, 0L))
+            )
+        )
+
+        assertEquals(
+            "focus 가 PA 로 넘어가는 순간 대상도 PA 로 전이한다(R7)",
+            pageA.id,
+            vm.currentPageSettings.value.ownerPageId
+        )
+    }
 }
