@@ -2952,7 +2952,7 @@ data class CursorPolicy(
 | [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) | 선택 element 의 page-agnostic 조작 도달성 — 핸들·본체 판정은 owner page 기준 unclamped, 첫 선택은 페이지 사각형 안 page-keyed | §26.5 의 "이미 선택된 element 가 아니면 조작으로 닿을 수도 없다" 와 "그 안쪽은 본체가 보이지 않아도 핸들·본체 모두 잡힌다"(선택 테두리 안쪽) 두 문면의 결정 근거 — 이미 선택된 element 의 핸들·본체 self-hit 는 owner page 기준 unclamped 좌표로 판정하고(다른 page 위·page 좌우 밖 포함) 그 재-grab 의 grabBase 는 owner 좌표계 쌍이며, 미선택 element 의 첫 선택은 down 이 떨어진 page 의 사각형 안에서만 page-keyed 로 일어난다. 페이지 사각형 밖 down 의 처분은 §24.5 "여백 tap" ① 과 같은 술어(§22 "페이지 밖 tap")를 쓴다. [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) 의 owner page-local 절대 EMU 계약과 [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속) 의 어댑터 좌표 사상 책임을 준수하며, 선택 element 조작과 정의역이 다른 그리기·지우기 drag 의 band 구속은 [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip)(handwriting · shape Spec 소관)이 소유한다 |
 | [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | §2.2 가 위임하는 `layoutDocument` 산출과 §11.2 `adoptRelayout` 이 채택하는 재-layout 산출이 기기 density · 매체와 무관하게 같은 line 격자(줄바꿈 · 쪽수)에 놓이는 근거 — 텍스트 측정 격자를 매체 무관 정준 DPI(72f)에 고정하고 Paint 풀을 측정 / 래스터 두 인스턴스로 나눈 결정이다. 그 직접 귀결로 재생성 뒤의 재-layout 은 세대 통일([ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩))만 남기고 격자 발산은 만들지 않으며, §24.3 · §24.4 의 동일 화면 엔진 인스턴스 불변식([ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속))은 격자가 아니라 인스턴스 정체를 재는 규약이라 그대로다. 본 명세의 명령 dispatch(§1.3 · §4) · 커서 · 선택 계약과 `EditorCommand` 표면은 이 결정의 영향을 받지 않는다(도메인 시그니처 무변경). 정준값의 SSoT 는 [Overview](/Docs/Overview) §5.2, 격자 정준성 규칙은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2 가 소유한다. [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) 를 대체한다 |
 | [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 — 릴리스 노트 고지, 자동 재저장 없음 | §11.2 의 `installDocument` 가 성공 시 `markInstalled` 로 dirty 를 초기화하는 규율(§12.1)과 §21 의 "편집분만 격리 보존" 전제가 "자동 재저장 없음" 의 근거다 — 구 앱이 저장한 문서는 [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) 규정 1 의 진입점 재-layout 이 열 때 자동 흡수하되 그 산출은 clean 으로 설치되므로 편집 없이 닫으면 파일이 바뀌지 않고, 재-layout 된 chain 은 사용자 편집 뒤 자동 저장(§12)으로만 파일에 실린다(§11.2 의 `adoptRelayout` 이 dirty 를 유지하는 규칙도 같은 원칙이다 — 재-layout 이 정규화한 내용은 이미 dirty 인 세션의 다음 저장에 실린다). 앱 안에는 고지 · 마커 · 다이얼로그를 두지 않으므로 §8 의 사용자 UI 액션과 §21.6 의 표출 규약에 신설 항목이 없다. 복구 스냅샷 주입(§21.4, [ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론))의 clean 마킹 우회와는 별개 축이다. [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) Consequences 의 cold 엔진 fit 어긋남 서술을 "구 앱 산출 문서의 저장값 한정" 으로 좁히는 정정도 이 결정이 소유한다 |
-| [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 — hit 24 dp · 회전 오프셋 40 dp · 메뉴 gap 비대칭 (52/12 dp) · 고배율 hit 하한 폐기 | §27 전체(dp 규격 · 세 소비자 단일 원천 · 환산 두 갈래 · 오프셋 불변식 · 겹침 최근접 · 메뉴 gap 비대칭 · 성립 조건)와 §24.9 hit 순서 문단의 element 핸들 최근접 문면, §24.4 배치 3분할 1 단의 element gap 비대칭 문면의 결정 근거 — 보이는 크기 · 잡히는 크기 · 회전 오프셋 세 값이 서로 다른 단위와 서로 다른 배율 결합식으로 흩어져 있던 것을 한 dp 원천으로 통합하고, 반경 안 첫 매치 반환을 최근접으로 바꾼 결정이다. [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 텍스트 선택 핸들 dp 규약을 element 축으로 **부분 확장**하며 대체하지 않는다 — §24.9 의 텍스트 핸들 규격 · 동률 End tie-break 는 그대로다. [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) 의 판정 정의역(owner page 기준 unclamped self-hit · 첫 선택의 페이지 사각형 한정)도 그대로이며, 이 결정은 그 정의역 안에서 쓰이는 반경 · 오프셋의 **단위**만 바꾼다. DOCUNOTE-248 이 확정한 element 메뉴의 anchor base 점 · 배치 사다리 · Popup 골격은 바뀌지 않는다 |
+| [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 — hit 24 dp · 회전 오프셋 40 dp · 메뉴 gap 비대칭 · 고배율 hit 하한 폐기 | §27 전체(dp 규격 · 세 소비자 단일 원천 · 환산 두 갈래 · 오프셋 불변식 · 겹침 최근접 · 메뉴 gap 비대칭 · 성립 조건)와 §24.9 hit 순서 문단의 element 핸들 최근접 문면, §24.4 배치 3분할 1 단의 element gap 비대칭 문면의 결정 근거 — 보이는 크기 · 잡히는 크기 · 회전 오프셋 세 값이 서로 다른 단위와 서로 다른 배율 결합식으로 흩어져 있던 것을 한 dp 원천으로 통합하고, 반경 안 첫 매치 반환을 최근접으로 바꾼 결정이다. [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 텍스트 선택 핸들 dp 규약을 element 축으로 **부분 확장**하며 대체하지 않는다 — §24.9 의 텍스트 핸들 규격 · 동률 End tie-break 는 그대로다. [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) 의 판정 정의역(owner page 기준 unclamped self-hit · 첫 선택의 페이지 사각형 한정)도 그대로이며, 이 결정은 그 정의역 안에서 쓰이는 반경 · 오프셋의 **단위**만 바꾼다. DOCUNOTE-248 이 확정한 element 메뉴의 anchor base 점 · 배치 사다리 · Popup 골격은 바뀌지 않는다 |
 | [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) | 되돌림 지점의 산출 권위를 복원 전후 문서 identity diff 로 | §10.4 전항(산출 자리와 `after` 인자 제약 · `RollbackToSnapshot` 정의역 한정 · 빈 stack 갈래 · 대상 축 · 표시 위임)과 §13.1 `EditorResult` 의 선택 필드 1개 확장, §22 "되돌림 대상" 용어의 결정 근거 — 되돌림이 무엇을 바꿨는지를 이력 entry 의 종류가 아니라 복원 전후 문서 인스턴스의 대조로 산출하기로 한 결정이다. 그 직접 귀결로 §10.1 의 `DocumentSnapshot` 자료형과 `UndoStack` 의 push 정책 · 흡수 규칙 · 복원 순서가 무변경으로 남고, 확장은 `EditorResult` 의 기본값 있는 선택 필드 하나로 닫힌다(`goalXInContent` 와 같은 형태 — [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복)). 복원 뒤의 뷰포트 배치와 강조 렌더는 본 문서의 영역이 아니며 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23 이 소유한다 — 그 배치 소유의 이전은 [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전), 강조의 형상 · 시간 축은 [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) 이 규정한다 |
 
 ---
@@ -3700,7 +3700,7 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 | 분할 | 소유 |
 |---|---|
-| 1. anchor 정의 (상·하 base 점, page-local EMU — 텍스트 `Selection` 은 하단 anchor 에 핸들 여유 가산, element 는 상·하 **비대칭** 화면 dp gap 을 물린다) | `textContextMenuAnchors` (텍스트, 여유 EMU 환산은 `screenLengthToPageLocalEmu`) / `selectedElementMenuAnchors` (element — 상단 52 dp · 하단 12 dp 를 같은 환산 함수로 EMU 화해 필수 인자로 받는다. 위쪽에만 회전 핸들이 있어 비대칭이며, 산식과 근거는 §27) |
+| 1. anchor 정의 (상·하 base 점, page-local EMU — 텍스트 `Selection` 은 하단 anchor 에 핸들 여유 가산, element 는 상·하 **비대칭** 화면 dp gap 을 물린다) | `textContextMenuAnchors` (텍스트, 여유 EMU 환산은 `screenLengthToPageLocalEmu`) / `selectedElementMenuAnchors` (element — 상단 53 dp · 하단 13 dp 를 같은 환산 함수로 EMU 화해 필수 인자로 받는다. 위쪽에만 회전 핸들이 있어 비대칭이며, 산식과 근거는 §27) |
 | 2. 좌표 산출 (page-local EMU → viewport-local px) | `EditorCanvas` — `InputCoordinateResolver.pageLocalEmuToScreenPx` 의 `pageId` 키 형태 |
 | 3. 재기준 + 배치 분기 (원점 가산 · y 정규화 · 사다리 3분기 · 가로 중앙 정렬 · 양변 clamp) | `AnchorPositionProvider` |
 
@@ -4048,18 +4048,19 @@ Editor 좌측 페이지 패널은 페이지별 용지 · 방향을 반영하지 
 
 | 대상 | dp | 성격 |
 |---|---|---|
-| 핸들 원 시각 반지름 | 8 | 그려지는 길이 |
-| 핸들 원 테두리 두께 | 2 | 그려지는 길이 |
+| 핸들 원 path 반지름 | 8 | 그려지는 길이 (원 중심 ~ 테두리 중심선) |
+| 핸들 원 테두리 두께 | 2 | 그려지는 길이 (path 를 가운데 두고 안팎 절반씩) |
+| 핸들 원 시각 바깥 반지름 | 9 (= 8 + 2 ÷ 2) | 파생 — 원 **바깥**을 비우는 산식 전용 |
 | 선택 bounding box 테두리 두께 | 1.5 | 그려지는 길이 |
 | crop 미리보기 외곽선 두께 | 1.5 | 그려지는 길이 |
 | crop 모서리 마크 길이 | 16 | 그려지는 길이 |
 | crop 모서리 마크 두께 | 3 | 그려지는 길이 |
 | 핸들 hit 판정 반경 | 24 | 판정 길이 (지름 48 dp = 최소 터치 타깃) |
 | 회전 핸들 오프셋 | 40 | 좌표 (bounding box 상단 중앙에서 위로) |
-| 메뉴 상단 gap | 52 (= 40 + 8 + 4) | 좌표 |
-| 메뉴 하단 gap | 12 (= 8 + 4) | 좌표 |
+| 메뉴 상단 gap | 53 (= 40 + 9 + 4) | 좌표 |
+| 메뉴 하단 gap | 13 (= 9 + 4) | 좌표 |
 
-이 표가 규격의 **단일 원천**이며, 세 소비자가 여기서 갈라진다 — ① 렌더(핸들·테두리·crop 마크를 그린다) ② hit 판정(어느 핸들을 잡았는지 고른다) ③ 메뉴 배치(컨텍스트 메뉴 anchor 를 물린다). 소비자가 자기 상수를 따로 두지 않으므로 "보이는 자리 ≠ 잡히는 자리" 가 성립할 수 없다. 메뉴 gap 두 값은 다른 행에서 합성되며(오프셋·반지름·순수 여백 4 dp), 그 합성식의 보유처도 이 원천 하나다 — 소비자·테스트는 합성 결과를 값으로만 쓰고 산식을 재구성하지 않는다.
+이 표가 규격의 **단일 원천**이며, 세 소비자가 여기서 갈라진다 — ① 렌더(핸들·테두리·crop 마크를 그린다) ② hit 판정(어느 핸들을 잡았는지 고른다) ③ 메뉴 배치(컨텍스트 메뉴 anchor 를 물린다). 소비자가 자기 상수를 따로 두지 않으므로 "보이는 자리 ≠ 잡히는 자리" 가 성립할 수 없다. 메뉴 gap 두 값은 다른 행에서 합성되며(오프셋 · **시각 바깥** 반지름 · 순수 여백 4 dp), 그 합성식의 보유처도 이 원천 하나다 — 소비자·테스트는 합성 결과를 값으로만 쓰고 산식을 재구성하지 않는다.
 
 텍스트 선택 핸들(§24.9)의 hit 반경 24 dp 와 값이 같지만 **별개 상수**다. 같은 값인 근거는 외부 가이드라인(최소 터치 타깃)이지 코드가 소유한 지식이 아니며, 물방울 핸들 한 쌍과 한 element 위 최대 9 개 원은 서로 다른 UI 객체다 — 한쪽만 조정해도 다른 쪽이 조용히 따라 움직이지 않는다. 메뉴 여백 4 dp 와 텍스트 메뉴의 핸들 여유 여백도 같은 이유로 독립이다.
 
@@ -4082,7 +4083,7 @@ dp 는 소비 시점에 두 갈래로 환산되며, 어느 쪽도 배율을 인�
 
 ### 27.3 회전 핸들 오프셋 불변식 [계약]
 
-**`회전 핸들 오프셋 ≥ hit 반경 + 핸들 시각 반지름`** (40 ≥ 24 + 8).
+**`회전 핸들 오프셋 ≥ hit 반경 + 핸들 원 path 반지름`** (40 ≥ 24 + 8). 시각 바깥 반지름 9 로 재도 `40 ≥ 33` 이라 여유가 남는다.
 
 세 값이 같은 dp 원천에서 같은 배율 역보정을 받으므로 서로의 비가 배율과 무관하다. 따라서 회전 핸들 중심은 **어떤 배율에서도** 인접한 상단 중앙 핸들의 hit 원 밖에 있고, 회전 핸들 정중앙 tap 은 전 배율에서 회전으로 판정된다. 값이 아니라 이 **관계**가 계약이다 — hit 반경을 올리면 오프셋도 함께 올려야 하며, 그 강제는 컴파일이 아니라 가드 테스트가 진다.
 
@@ -4102,7 +4103,9 @@ hit 반경 안에 핸들이 둘 이상 들어오면 **중심까지의 거리가 
 
 ### 27.5 메뉴 세로 gap 비대칭 [계약]
 
-선택 element 컨텍스트 메뉴의 상·하 anchor 는 회전 AABB 의 상·하 중앙 base 점에서 각각 **상단 52 dp · 하단 12 dp** 물러난다. 비대칭의 근거는 회전 핸들이 위쪽에만 있다는 사실 하나다 — 위쪽은 오프셋(40) + 핸들 반지름(8) + 순수 여백(4)만큼 비워야 회전 핸들 시각 원 **전체**가 메뉴 밖에 놓이고, 아래쪽은 회전 핸들이 없으므로 핸들 반지름(8) + 여백(4)이면 족하다. 두 값은 필수 인자로 주입되며 anchor 산출 함수는 자기 상수를 보유하지 않는다.
+선택 element 컨텍스트 메뉴의 상·하 anchor 는 회전 AABB 의 상·하 중앙 base 점에서 각각 **상단 53 dp · 하단 13 dp** 물러난다. 비대칭의 근거는 회전 핸들이 위쪽에만 있다는 사실 하나다 — 위쪽은 오프셋(40) + 핸들 원 시각 바깥 반지름(9) + 순수 여백(4)만큼 비워야 회전 핸들 시각 원 **전체**가 메뉴 밖에 놓이고, 아래쪽은 회전 핸들이 없으므로 시각 바깥 반지름(9) + 여백(4)이면 족하다. 두 값은 필수 인자로 주입되며 anchor 산출 함수는 자기 상수를 보유하지 않는다.
+
+두 산식이 쓰는 반지름은 path 반지름(8)이 아니라 **시각 바깥 반지름**(9)이다 — 테두리는 path 를 가운데 두고 안팎으로 절반씩 얹히므로, path 반지름만 비우면 테두리 바깥 절반(1 dp)이 순수 여백을 잠식해 눈에 보이는 여백이 4 dp 가 아니라 3 dp 가 된다. "회전 핸들 시각 원 **전체**" 라는 이 절의 약속은 칠해지는 마지막 픽셀까지를 뜻한다.
 
 base 점 산출(회전 4 꼭짓점의 AABB 상·하 중앙)·배치 사다리·Popup 골격은 §24.4 의 배치 3분할이 그대로 소유한다 — 이 절이 정하는 것은 base 점에서 물러나는 **거리의 단위와 대칭성**뿐이다. 텍스트 메뉴의 anchor 세로 gap(§24.4)은 EMU 상수이고 배율에 비례해 화면에서 늘고 주는 별개 축이다.
 
