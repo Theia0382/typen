@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.editor.integration
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.editor.Cursor
@@ -501,5 +502,81 @@ class EditorEngineImplRealLayoutEngineSelectionDeleteIntegrationTest {
         // 대체된 결과, 10문단 − 4문단 + 1문단 = 7문단. SelectPageText/InsertText 가 NoOp 으로
         // 퇴화하면 10, 끝점 정규형이 반대 극성이면 6 이 되어 위 리터럴 단정과 별도로 RED 다.
         assertThat(survivor.flow.paragraphs).hasSize(7)
+    }
+
+    // =================================================================================
+    // RL-1 — 자식 chain 을 가진 두 흐름에 걸친 선택 삭제(editor Spec §6.3 흐름 횡단 개방)
+    // =================================================================================
+
+    /**
+     * [LayoutEngineV2Fixtures.overflowDocument] 와 같은 밀도(4 fit/page,
+     * `smallPageSettings(heightEmu = 200_000L)`)의 PermanentPage 2 개로 된 문서 — 각 흐름이
+     * 독립적으로 자식 EphemeralPage 2 개(밴드 `[4,8)`/`[8,10)`)를 형성한다. 흐름 A 는
+     * `"A1".."A10"`, 흐름 B 는 `"B1".."B10"`.
+     */
+    private fun twoFlowOverflowDocument(): Triple<Document, PageId, PageId> {
+        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
+        val flowA = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "A$it") }
+        val flowB = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "B$it") }
+        val pageA = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = flowA)
+        val pageB = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = flowB)
+        val doc = LayoutEngineV2Fixtures.document(pages = listOf(pageA, pageB))
+        return Triple(doc, pageA.id, pageB.id)
+    }
+
+    /**
+     * A 흐름 첫 자식 밴드 안("A5", idx4, offset1)부터 B 흐름 parent 자기 fit 안("B3", idx2,
+     * offset1)까지 걸친 선택을 삭제하면, 두 흐름이 각자 독립적으로 접합·재계산된다 — A 는
+     * "A1~A4" 무변동 + "A5" 머리("A") 접합(5문단, 자식 chain 이 2개에서 1개로 축소), B 는
+     * 선택 밖("B4~B10")이 무변동으로 보존되고 접합 문단("3")이 그 앞에 붙는다(8문단, 자식
+     * chain 이 2개에서 1개로 축소) — [StubLayoutEngine] 의 항등 `applyTextFlowChange` 로는
+     * 표현할 수 없는 실 자식 chain 재계산을 흐름별로 검증한다.
+     */
+    @Test
+    fun `RL-1 - 자식 chain 을 가진 두 흐름에 걸친 선택 삭제는 흐름별로 재계산된다`() {
+        val (rawDocument, pageAId, pageBId) = twoFlowOverflowDocument()
+        val materializedDocument = layoutEngine.layoutDocument(rawDocument)
+        val parentA = materializedDocument.pages.first { it.id == pageAId } as PermanentPage
+        val parentB = materializedDocument.pages.first { it.id == pageBId } as PermanentPage
+        // non-vacuity 선행 단언 — 두 흐름 모두 자식 2개(밴드 [4,8)/[8,10))를 형성했는지.
+        assertThat(parentA.ephemeralPageIds).hasSize(2)
+        assertThat(parentB.ephemeralPageIds).hasSize(2)
+
+        val paragraphsA = parentA.flow.paragraphs
+        val paragraphsB = parentB.flow.paragraphs
+        val anchor = Cursor(paragraphsA[4].id, 1) // "A5" — 첫 자식 밴드 안.
+        val focus = Cursor(paragraphsB[2].id, 1) // "B3" — parent 자기 fit 안.
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        val result = editorEngine.execute(materializedDocument, anchor, selection, EditorCommand.DeleteSelection)
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        val survivorA = result.document.pages.first { it.id == pageAId } as PermanentPage
+        val survivorB = result.document.pages.first { it.id == pageBId } as PermanentPage
+
+        // A 흐름 — "A1~A4" 무변동, "A5" 머리("A")만 남아 접합.
+        assertThat(survivorA.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("A1", "A2", "A3", "A4", "A")
+            .inOrder()
+        // B 흐름 — 선택 시작(idx0)부터 "B3" 앞부분(offset1)까지 삭제, "3" 접합 + "B4~B10" 존치.
+        assertThat(survivorB.flow.paragraphs.map { p -> p.runs.joinToString("") { it.text } })
+            .containsExactly("3", "B4", "B5", "B6", "B7", "B8", "B9", "B10")
+            .inOrder()
+
+        // 흐름별 자식 chain 재계산 — A 는 5문단(4/page)이라 자식 1(밴드 [4,5)), B 는 8문단이라
+        // 자식 1(밴드 [4,8)) — 둘 다 원래의 자식 2개에서 줄었고 서로 다른 밴드다.
+        assertThat(survivorA.ephemeralPageIds).hasSize(1)
+        val survivorAChild = result.document.pages.first { it.id == survivorA.ephemeralPageIds.single() } as EphemeralPage
+        assertThat(survivorAChild.flowRange.startParaIndex).isEqualTo(4)
+        assertThat(survivorAChild.flowRange.endParaIndex).isEqualTo(5)
+
+        assertThat(survivorB.ephemeralPageIds).hasSize(1)
+        val survivorBChild = result.document.pages.first { it.id == survivorB.ephemeralPageIds.single() } as EphemeralPage
+        assertThat(survivorBChild.flowRange.startParaIndex).isEqualTo(4)
+        assertThat(survivorBChild.flowRange.endParaIndex).isEqualTo(8)
+
+        assertThat(result.cursor).isEqualTo(Cursor(paragraphsA[4].id, 1))
+        assertThat(result.selection.isCollapsed).isTrue()
+        DocumentValidator.validate(result.document)
     }
 }
