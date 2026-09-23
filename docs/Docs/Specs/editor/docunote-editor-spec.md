@@ -1038,7 +1038,7 @@ selection 의 anchor 와 focus 는 서로 다른 PermanentPage(흐름)에 속할
 | long-press 단어 선택 (§24.1) · 더블탭·트리플탭 텍스트 단위 선택 (§24.10) | 단어·문장·문단 범위는 단일 문단 안이라 언제나 한 흐름 안에서 성립한다 — 흐름 횡단은 그 뒤의 확장으로 생긴다 |
 | 전체 선택 (Ctrl+A · 메뉴, §24.8) | 선택이 텍스트를 두 장 이상의 시각 페이지에 걸치면 걸친 장 전부로 넓힌다 — 결과는 흐름을 걸칠 수 있다 |
 
-`ExtendSelection` 은 anchor 의 문단이 어느 PermanentPage 에도 속하지 않을 때만 `ExecutionOutcome.NoOp` 으로 강등합니다 — 소비 시점 재해석에 실패한 식별자의 처분([ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석))이며 흐름 경계와 무관합니다.
+흐름 경계는 `ExtendSelection` 의 강등 사유가 아닙니다. `ExtendSelection` 이 `ExecutionOutcome.NoOp` 을 돌리는 갈래는 둘뿐이며 둘 다 흐름 경계와 무관합니다 — target 자체가 해상되지 않는 경우(`MoveCursor` 와 같은 `resolveCursorTarget` 미해상), 그리고 anchor 의 문단이 어느 PermanentPage 에도 속하지 않는 경우(소비 시점 재해석에 실패한 식별자의 처분, [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석))입니다.
 
 **소비 — 흐름별 구간**: 범위 소비자는 Document 순서로 정렬한 selection 을 흐름 구간(§22)으로 나눠 처리합니다. 분해 규칙은 `Document.flowSegmentsBetween` 하나가 정의합니다 — 시작 흐름은 시작점부터 흐름 끝까지, 사이 흐름은 전부, 끝 흐름은 흐름 머리부터 끝점까지이며, 문단이 없는 흐름은 건너뜁니다. 선택 하이라이트 산출(`LayoutEngine.resolveSelectionBounds`)과 편집 소비자가 이 분해를 공유합니다.
 
@@ -1051,7 +1051,7 @@ selection 의 anchor 와 focus 는 서로 다른 PermanentPage(흐름)에 속할
 | 전체 선택 (§24.8) | 걸친 시각 페이지 판정이 흐름 구간 위에서 이뤄진다 |
 | 페이지 단위 명령 (§8.1 · §8.6.4 · §8.7.1) | 대상은 선택 시작점 기준이다 — 페이지 삭제는 선택 인지 표시 페이지, LAYOUT 표시·적용과 새 페이지 삽입은 선택 시작점 소유 PermanentPage |
 
-**흐름 격리와의 관계**: 흐름 격리([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §4.1, I-FP5)는 "흐름을 잇지 않는다" 입니다 — 흐름 횡단 편집은 흐름마다 자기 구간 안에서만 일어나고 문단을 흐름 너머로 합치거나 옮기지 않습니다. PermanentPage 첫 문자의 Backspace no-op(§4.2.2)은 그대로입니다. 흐름 경계만 덮은 selection(지울 글자가 0)은 복사하면 줄바꿈 하나, 지우면 문서 무변동 성공 뒤 시작점 collapse 입니다(§4.2.4).
+**흐름 격리와의 관계**: 흐름 격리([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §4.1, I-FP5)는 "흐름을 잇지 않는다" 입니다 — 흐름 횡단 편집은 흐름마다 자기 구간 안에서만 일어나고 문단을 흐름 너머로 합치거나 옮기지 않습니다. PermanentPage 첫 문자에서의 collapsed Backspace 는 no-op 입니다(§4.2.2). 흐름 경계만 덮은 selection(지울 글자가 0)은 복사하면 줄바꿈 하나, 지우면 문서 무변동 성공 뒤 시작점 collapse 입니다(§4.2.4).
 
 ---
 
@@ -1515,7 +1515,7 @@ EphemeralPage 의 `pageSettings` 는 부모 PermanentPage 의 사본 (I-EP2) 으
 
 #### 8.7.1 대상 해상 (owner 폴백 없음) [목표 설계]
 
-대상은 **선택 인지 표시 페이지**입니다 — 선택이 있으면 그 선택이 시작된 지점(Document 순서 시작점, `PageTextSelection.anchorPoint`), collapsed 면 커서이며, 그 지점을 `EditorEngine.resolveDisplayPageId(document, cursor, selection)` 이 `LayoutEngine.resolveCaretPosition` 으로 해상해 돌려주는 `PageId` 를 그대로 따릅니다 — 전체 선택(§24.8)·삭제 확인 게이팅(§8.7.7)과 공유하는 같은 합성 지점입니다. 커서는 페이지 필드를 보유하지 않으므로 표시 페이지는 언제나 이 소비 시점 산출로만 얻습니다 ([ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) §Decision Outcome 3 — 표시 페이지의 산출 권위는 `resolveCaretPosition`).
+대상은 **선택 인지 표시 페이지**입니다 — 선택이 있으면 그 선택이 시작된 지점(Document 순서 시작점, `PageTextSelection.anchorPoint`), collapsed 면 커서이며, 그 지점을 `EditorEngine.resolveDisplayPageId(document, cursor, selection)` 이 `LayoutEngine.resolveCaretPosition` 으로 해상해 돌려주는 `PageId` 를 그대로 따릅니다 — 전체 선택의 한 장 갈래(§24.8)·삭제 확인 게이팅(§8.7.7)과 공유하는 같은 합성 지점입니다. 커서는 페이지 필드를 보유하지 않으므로 표시 페이지는 언제나 이 소비 시점 산출로만 얻습니다 ([ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석) §Decision Outcome 3 — 표시 페이지의 산출 권위는 `resolveCaretPosition`).
 
 `Document.findOwningPermanentPage` 로의 **owner 정규화 폴백은 없습니다**. 선택 인지 표시 페이지가 어떤 PermanentPage 의 EphemeralPage 밴드 안이면 그 EphemeralPage 자체가 삭제 대상이며, owner PermanentPage 로 대체되지 않습니다 — owner 로 대체하면 "표시 페이지가 무엇인가"라는 질문에 "owner 가 무엇인가"의 답을 대입하는 것이 되어, 파괴 대상이 (c) 의 밴드 범위에서 (b) 의 owner fit 전량 + 첫 자식 격상으로 무음 확대됩니다. `resolveDisplayPageId` 가 null 을 돌려주면 (해상 불가) `ExecutionOutcome.NoOp("DeletePage target unresolvable")` 로 즉시 종료합니다 — 파괴 연산은 대상이 불확실하면 실행하지 않습니다.
 
@@ -3575,7 +3575,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ## 24. 텍스트 선택 표면 — long-press 단어 선택·하이라이트·컨텍스트 메뉴 [계약]
 
-본문 텍스트 위 long-press **와 키보드 선택 확장(§9.4·§23.5), 전체 선택(§24.8)** 이 여는 표면을 규정한다 — 지점 기반 단어 선택 명령(§24.1), 선택 텍스트 추출(§24.2), 선택 하이라이트 렌더(§24.3), 텍스트 컨텍스트 메뉴(§24.4), 소거 트리거(§24.5), 선택 상태의 입력 semantics(§24.6), IME buffer 불변식(§24.7), 표시 페이지 텍스트 전체 선택(§24.8). 결정 근거는 [ADR-0073](/Docs/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재)(단어 경계 산식) · [ADR-0068](/Docs/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택)(메뉴 표면의 형태) · [ADR-0069](/Docs/Decisions/ADR-0069-영길이단어범위의커서배치와붙여넣기전용메뉴)(단어 부재 지점의 처분) · [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속)(하이라이트 렌더의 귀속과 엔진 세대) · [ADR-0074](/Docs/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택)(클립보드 host 결선의 seam) · [ADR-0077](/Docs/Decisions/ADR-0077-텍스트컨텍스트메뉴의선택결속생명주기)(메뉴 수명의 선택 결속) · [ADR-0080](/Docs/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장)(선택 수명의 맥락 이탈 트리거) · [ADR-0081](/Docs/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택)(element 선택 중 본문 long-press 라우팅) · [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction)(선택 대체 semantics 의 도메인 단일 transaction) · [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장)(키보드 선택 확장 결선) · [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정)(전체 선택 범위의 시각 페이지 단위 한정)이 소유하며, 본 절은 계약 서술만 담는다.
+본문 텍스트 위 long-press **와 키보드 선택 확장(§9.4·§23.5), 전체 선택(§24.8)** 이 여는 표면을 규정한다 — 지점 기반 단어 선택 명령(§24.1), 선택 텍스트 추출(§24.2), 선택 하이라이트 렌더(§24.3), 텍스트 컨텍스트 메뉴(§24.4), 소거 트리거(§24.5), 선택 상태의 입력 semantics(§24.6), IME buffer 불변식(§24.7), 전체 선택(§24.8). 결정 근거는 [ADR-0073](/Docs/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재)(단어 경계 산식) · [ADR-0068](/Docs/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택)(메뉴 표면의 형태) · [ADR-0069](/Docs/Decisions/ADR-0069-영길이단어범위의커서배치와붙여넣기전용메뉴)(단어 부재 지점의 처분) · [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속)(하이라이트 렌더의 귀속과 엔진 세대) · [ADR-0074](/Docs/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택)(클립보드 host 결선의 seam) · [ADR-0077](/Docs/Decisions/ADR-0077-텍스트컨텍스트메뉴의선택결속생명주기)(메뉴 수명의 선택 결속) · [ADR-0080](/Docs/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장)(선택 수명의 맥락 이탈 트리거) · [ADR-0081](/Docs/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택)(element 선택 중 본문 long-press 라우팅) · [ADR-0086](/Docs/Decisions/ADR-0086-선택대체semantics의도메인단일transaction)(선택 대체 semantics 의 도메인 단일 transaction) · [ADR-0087](/Docs/Decisions/ADR-0087-키보드선택확장결선과목표X주입대상확장)(키보드 선택 확장 결선) · [ADR-0088](/Docs/Decisions/ADR-0088-전체선택범위의표시페이지단위한정)(전체 선택 범위의 시각 페이지 단위 한정) · [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리)(흐름 횡단 선택과 범위 편집의 흐름별 구간 처리) · [ADR-0136](/Docs/Decisions/ADR-0136-전체선택의걸친시각페이지전구간확장)(전체 선택의 걸친 시각 페이지 확장)이 소유하며, 본 절은 계약 서술만 담는다.
 
 세 층의 게이팅이 서로 다르다는 점이 이 표면의 골격이다 — **실행(명령 dispatch)은 `InputMode` 무관**이고, **하이라이트와 메뉴 표출은 `TextInput` 결합**이다. 이는 tap → cursor 이동이 모드 무관으로 실행되는 한편 caret 은 `TextInput` 분기에서만 그려지는 기존 비대칭을 그대로 승계한 것이며, 모드 전환 시점의 잔존 처분은 §24.5 가 담당한다. IME 세션 활성 축(§18.8)은 이 골격과 직교한다 — `InputMode` 가 바꾸지 않는 별도 축이며, 이 절의 게이팅 서술 어디에도 세션 상태를 조건으로 넣지 않는다.
 
@@ -3654,7 +3654,7 @@ return rects 중 하나라도 pointPageLocal 을 포함
 | 같은 흐름(PermanentPage) 안 여러 문단 | 문단들을 `"\n"` 으로 join — 첫 문단은 `start.charOffset` 부터, 마지막 문단은 `end.charOffset` 까지, 중간 문단은 전체 |
 | 여러 흐름에 걸친 범위 | 흐름 구간(§22)마다 위 규칙으로 문단들을 잇고, 구간끼리도 `"\n"` 으로 잇는다 — 흐름 경계는 줄바꿈 1자다. 문단이 없는 흐름은 구간을 만들지 않아 아무것도 보태지 않는다 |
 | 흐름 경계만 덮은 범위(앞 흐름 마지막 문단 끝 ~ 다음 흐름 첫 문단 머리) | `"\n"` — 두 구간이 모두 비어 구간 사이의 줄바꿈만 남는다 |
-| 시작·끝 문단이 어느 PermanentPage 에도 없음 | `""` |
+| 시작·끝 문단 중 하나라도 어느 PermanentPage 에도 없음 | `""` |
 
 문단 조각은 그 문단 plain text 길이로 offset 을 clamp 한 뒤 자른다. 문단 순회는 흐름 구간의 owner `PermanentPage` 의 `flow.paragraphs` 를 대상으로 한다 — `EphemeralPage` 는 `flow` 를 보유하지 않고 `flowRange` 만 가지므로 `Document.pages` 직접 순회는 타입상 성립하지 않는다.
 
@@ -3721,7 +3721,7 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 **클립보드 상태로 항목을 제거하지 않는다.** 붙여넣기 항목은 언제나 노출하고, 클립보드에 텍스트가 없으면 그 항목을 비활성(Material 3 disabled content 색)으로 표시하며 tap 을 무시한다. 따라서 `Caret` 메뉴는 클립보드 상태와 무관하게 항상 표출된다. 노출 항목 목록(`resolveTextContextMenuActions`)과 항목별 활성 여부(`isTextContextMenuActionEnabled`)가 분리된 두 산출인 것이 이 정책의 형태이며, 메뉴 표면의 원칙은 "노출 = 실동작" 이 아니라 **"활성 항목 = 실동작"** 이다.
 
-활성 술어: **잘라내기·복사·삭제는 항상 활성**이다(`Selection` 갈래는 항상 비-collapsed selection 을 전제하므로 "활성 항목 = 실동작" 이 그대로 성립한다). 붙여넣기는 host 술어를 그대로 반영한다 — host 술어는 `hasPrimaryClip()` 과 `primaryClipDescription` 이 `text/plain` 또는 `text/html` MIME 타입을 보유하는지만 본다. 표준 생성자(`ClipData.newPlainText` / `newHtmlText`)로 만든 클립에서는 활성 여부와 실동작(첫 항목의 `text` 존재)이 정합하며, URI·Intent 클립(`text/uri-list` 등)은 두 MIME 을 모두 갖지 않아 술어가 비활성으로 처분한다. 그런 클립은 첫 항목에 `text` 도 없으므로 이 처분은 실동작과 정합한다. 정합이 깨지는 경우는 둘이며 모두 수용한다 — 표준 생성자를 쓰지 않고 description 에 `text/plain` 을 직접 선언한 클립은 활성이지만 첫 항목에 `text` 가 없어 무동작일 수 있고, 비표준 text 서브타입(`text/csv` 등)에 텍스트를 실은 클립은 실동작이 가능하나 비활성으로 처분된다. 어느 쪽도 클립보드 **내용**을 읽지 않고는 판별할 수 없다. 이 조회는 내용을 읽지 않으므로 플랫폼의 클립보드 접근 알림을 유발하지 않는다. **전체 선택은 `EditorViewModel.canSelectPageText()`(도메인 `EditorEngine.canSelectPageText` 위임)를 표출 프레임에 평가한 값** — 표시 페이지에 선택할 텍스트가 없거나 이미 전부 선택되어 있으면 비활성(흐림 표시, 항목 제거 아님 — 붙여넣기와 같은 처분, §24.8).
+활성 술어: **잘라내기·복사·삭제는 항상 활성**이다(`Selection` 갈래는 항상 비-collapsed selection 을 전제하므로 "활성 항목 = 실동작" 이 그대로 성립한다). 붙여넣기는 host 술어를 그대로 반영한다 — host 술어는 `hasPrimaryClip()` 과 `primaryClipDescription` 이 `text/plain` 또는 `text/html` MIME 타입을 보유하는지만 본다. 표준 생성자(`ClipData.newPlainText` / `newHtmlText`)로 만든 클립에서는 활성 여부와 실동작(첫 항목의 `text` 존재)이 정합하며, URI·Intent 클립(`text/uri-list` 등)은 두 MIME 을 모두 갖지 않아 술어가 비활성으로 처분한다. 그런 클립은 첫 항목에 `text` 도 없으므로 이 처분은 실동작과 정합한다. 정합이 깨지는 경우는 둘이며 모두 수용한다 — 표준 생성자를 쓰지 않고 description 에 `text/plain` 을 직접 선언한 클립은 활성이지만 첫 항목에 `text` 가 없어 무동작일 수 있고, 비표준 text 서브타입(`text/csv` 등)에 텍스트를 실은 클립은 실동작이 가능하나 비활성으로 처분된다. 어느 쪽도 클립보드 **내용**을 읽지 않고는 판별할 수 없다. 이 조회는 내용을 읽지 않으므로 플랫폼의 클립보드 접근 알림을 유발하지 않는다. **전체 선택은 `EditorViewModel.canSelectPageText()`(도메인 `EditorEngine.canSelectPageText` 위임)를 표출 프레임에 평가한 값** — 대상 범위(선택이 텍스트를 두 장 이상의 시각 페이지에 걸쳐 있으면 걸친 장 전부, 아니면 표시 페이지 한 장)에 선택할 텍스트가 없거나 이미 전부 선택되어 있으면 비활성(흐림 표시, 항목 제거 아님 — 붙여넣기와 같은 처분, §24.8).
 
 액션 실동작: 복사는 §24.2 의 추출 결과를 시스템 클립보드에 쓰며, 빈 문자열이면 클립보드를 건드리지 않는다. **잘라내기**는 §24.2 추출 결과를 클립보드에 쓴 뒤 성공했을 때만 `DeleteSelection` 을 dispatch 한다(쓰기 실패 시 삭제를 생략 — 원자성). **삭제**는 `DeleteSelection` 을 dispatch 한다(§4.2.4). 붙여넣기는 클립보드 텍스트(개행 정규화 후)를 `InsertText` 로 dispatch 한다 — 선택 범위가 있으면 §4.1.4 의 선택 대체 프롤로그가 그 범위를 대체한다. **전체 선택**은 `SelectPageText` 를 dispatch 한다(§24.8) — 클립보드 host 무관, Toast 없음, 이어지는 소거 호출 없음(§24.5). 복사 성공 확인 Toast 는 API 33(TIRAMISU) 미만에서만 표출하며 **잘라내기도 동형**이다 — 33 이상은 플랫폼이 자체 복사 확인 UI 를 띄우므로 이중 안내가 된다. API 33 미만의 잘라내기 확인 Toast 는 `DeleteSelection` dispatch 의 결과(outcome)를 보지 않고 표출한다 — 쓰기 성공 뒤 삭제가 강등되는 경우(해상 불가 selection 뿐이라 실사용 노출이 없다)에도 뜬다. **붙여넣기는 확인 Toast 를 두지 않는다** — 삽입 텍스트의 가시화와 커서 추종이 곧 피드백이다. 삭제·전체 선택도 별도 확인 Toast 를 두지 않는다 — 선택 하이라이트의 소멸/성립이 곧 결과 피드백이다. 잘라내기의 쓰기 성공 후 삭제 강등(위 역방향)에서는 클립보드에 쓴 내용이 그대로 유지된다 — 삭제되지 않은 원문과 클립보드가 함께 남으므로 데이터 손실은 없다. 클립보드 쓰기 자체가 예외를 던지는 갈래(`MainActivity.clipboardWriter` 기본 구현이 런타임 예외를 잡아 `false` 로 강등하는 갈래)는 이 계약의 자동 검증 범위 밖이다 — manual 확인 잔여로 남는다.
 
