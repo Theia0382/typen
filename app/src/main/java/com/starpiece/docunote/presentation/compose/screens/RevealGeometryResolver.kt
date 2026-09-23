@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.screens
 
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.editor.RevealArea
 import com.starpiece.docunote.domain.editor.RevealTarget
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -39,7 +40,7 @@ internal data class RevealGeometry(
  *
  * | [RevealTarget.area] | 해상 |
  * |---|---|
- * | [RevealArea.Bounds] | [document] 에 [RevealTarget.ownerPageId] 페이지가 있으면 band = 그 rect 그대로 |
+ * | [RevealArea.Overlays] | [document] 에 [RevealTarget.ownerPageId] 페이지가 있으면 각 element 의 표시 rect([com.starpiece.docunote.domain.document.model.displayBoundsEmu]) 합집합을 band 로 |
  * | [RevealArea.ParagraphSpan] | [LayoutEngine.resolveSelectionBounds] 로 fragment 를 얻어, band = 첫 fragment 의 rect 합집합, bands = 전 fragment |
  * | [RevealArea.WholePage] | [document] 에서 페이지를 찾아 [LayoutEngine.computeContentArea] 로 본문 영역 rect 를 band 로 |
  *
@@ -55,12 +56,14 @@ internal fun resolveRevealGeometry(
     layoutEngine: LayoutEngine
 ): RevealGeometry? {
     return when (val area = target.area) {
-        is RevealArea.Bounds -> {
+        is RevealArea.Overlays -> {
             document.pages.find { it.id == target.ownerPageId } ?: return null
+            val rects = area.elements.map { it.displayBoundsEmu() }
+            val bandRect = rects.reduce { acc, rect -> acc.union(rect) }
             RevealGeometry(
                 bandPageId = target.ownerPageId,
-                bandRect = area.rect,
-                bands = listOf(RevealHighlightBand(target.ownerPageId, listOf(area.rect)))
+                bandRect = bandRect,
+                bands = listOf(RevealHighlightBand(target.ownerPageId, rects))
             )
         }
 

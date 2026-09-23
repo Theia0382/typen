@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
@@ -26,7 +27,12 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
 
 /**
@@ -81,6 +87,25 @@ class RevealTargetScannerTest {
         )
     )
 
+    /**
+     * `bounds` 고정 + `transform` 인자로 이동을 모델링하는 도형 fixture — 프로덕션 이동 경로
+     * ([com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder] 이 `bounds`
+     * 를 바꾸지 않고 `transform` 을 누적하는 것)와 동형이다. `stroke(id, 다른 bounds)` 로 "이동"을
+     * 흉내내던 구 fixture 는 [StrokeElement] 에 `transform` 필드가 없어 프로덕션에 없는 변이였다.
+     */
+    private fun shapeAt(id: ElementId, bounds: RectEMU, transform: ElementTransform = ElementTransform.IDENTITY): ShapeElement =
+        ShapeElement(
+            id = id,
+            bounds = bounds,
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(bounds.left, bounds.top), PointEMU(bounds.right, bounds.bottom))
+            ),
+            style = ShapeStyle.DEFAULT,
+            transform = transform
+        )
+
     // =================================================================================
     // (a) 텍스트 1문단 변경 → ParagraphSpan
     // =================================================================================
@@ -115,11 +140,18 @@ class RevealTargetScannerTest {
     }
 
     // =================================================================================
-    // (b) overlay 추가·삭제·이동 → Bounds(합집합 리터럴)
+    // (b) overlay 추가·삭제·이동(transform) → Overlays(변경 element 목록, after 인스턴스 보존)
     // =================================================================================
 
+    /**
+     * L-B2 — moved 는 `bounds` 고정 + `transform` 만 다른 [ShapeElement](실제 이동 경로와 동형),
+     * deleted/added 는 [stroke]. 산출 `area.elements` 는 살아있는 대상(moved/added)은 **after**
+     * 인스턴스를, 삭제된 대상(deleted)은 **before** 인스턴스를 참조 동일성(`isSameInstanceAs`)으로
+     * 싣는다 — [PageElement] 는 `equals` override 가 없어 참조 동일성이 곧 값 동치다. 순서는
+     * `(beforeMap.keys + afterMap.keys)` 순 — moved → deleted → added.
+     */
     @Test
-    fun `b - overlay add, delete and move together yield union of changed bounds`() {
+    fun `b - overlay add, delete and move(transform) together yield element list with after instances for surviving ids`() {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
 
@@ -127,7 +159,8 @@ class RevealTargetScannerTest {
         val deletedId = ElementId.generate()
         val addedId = ElementId.generate()
 
-        val movedBefore = stroke(movedId, RectEMU(0L, 0L, 100L, 100L))
+        val movedBounds = RectEMU(0L, 0L, 100L, 100L)
+        val movedBefore = shapeAt(movedId, movedBounds) // transform 항등(무변화 상태).
         val deletedBefore = stroke(deletedId, RectEMU(200L, 200L, 300L, 300L))
         val beforePage = permanentPage(
             id = pageId,
@@ -136,7 +169,8 @@ class RevealTargetScannerTest {
         )
         val beforeDoc = document(listOf(beforePage))
 
-        val movedAfter = stroke(movedId, RectEMU(50L, 50L, 150L, 150L)) // 같은 id, 새 인스턴스(이동).
+        // 같은 id · 같은 bounds, transform 만 다르다 — 실제 이동 경로(ShapeElementRebuilder)와 동형.
+        val movedAfter = shapeAt(movedId, movedBounds, transform = ElementTransform(offsetY = 50L))
         val addedAfter = stroke(addedId, RectEMU(400L, 0L, 500L, 100L)) // 신설.
         val afterPage = permanentPage(
             id = pageId,
@@ -147,14 +181,15 @@ class RevealTargetScannerTest {
 
         val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
 
-        // union(moved.after=50,50,150,150 / deleted.before=200,200,300,300 / added.after=400,0,500,100)
-        //   left=min(50,200,400)=50, top=min(50,200,0)=0, right=max(150,300,500)=500, bottom=max(150,300,100)=300
-        assertThat(result).isEqualTo(
-            RevealTarget(
-                ownerPageId = pageId,
-                area = RevealArea.Bounds(RectEMU(50L, 0L, 500L, 300L))
-            )
-        )
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(pageId)
+        val area = result.area
+        assertThat(area).isInstanceOf(RevealArea.Overlays::class.java)
+        val elements = (area as RevealArea.Overlays).elements
+        assertThat(elements).hasSize(3)
+        assertThat(elements[0]).isSameInstanceAs(movedAfter)
+        assertThat(elements[1]).isSameInstanceAs(deletedBefore)
+        assertThat(elements[2]).isSameInstanceAs(addedAfter)
     }
 
     // =================================================================================

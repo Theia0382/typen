@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -15,11 +16,13 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.RevealArea
 import com.starpiece.docunote.domain.editor.RevealTarget
 import com.starpiece.docunote.domain.editor.computeRevealTarget
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
@@ -37,13 +40,14 @@ import org.junit.Test
 /**
  * 단위 테스트 — [resolveRevealGeometry].
  *
- * 실 [LayoutEngineImpl] 로 [RevealTarget] 의 세 [RevealArea] 갈래(Bounds / ParagraphSpan /
+ * 실 [LayoutEngineImpl] 로 [RevealTarget] 의 세 [RevealArea] 갈래(Overlays / ParagraphSpan /
  * WholePage)를 해상하고, 각 갈래의 미해상 `null` 을 검증한다. [resolveRevealGeometry] 자체를
  * 다시 호출해 기대값을 만들지 않는다 — `ParagraphSpan`/`WholePage` 갈래의 기대값은
  * [LayoutEngineImpl.resolveSelectionBounds]/[LayoutEngineImpl.computeContentArea] 를 테스트가
  * **독립적으로 직접 호출**해 얻은 결과([RectEMU.union] 은 이미 별도 리터럴로 검증된 Stage 1
  * 산식이므로 그 결과를 합치는 데만 재사용한다 — `resolveRevealGeometry` 의 분기 로직 자체를
- * 재유도하지 않는다)로 구성한다.
+ * 재유도하지 않는다)로 구성한다. `Overlays` 갈래의 기대값은 전부 손계산 리터럴이다 —
+ * `transformedAabb`/`displayBoundsEmu`/`resolveRevealGeometry` 를 호출해 조립하지 않는다.
  */
 class RevealGeometryResolverTest {
 
@@ -99,6 +103,26 @@ class RevealGeometryResolverTest {
             transform = transform
         )
 
+    private fun strokeAt(bounds: RectEMU): StrokeElement = StrokeElement(
+        id = ElementId.generate(),
+        bounds = bounds,
+        zOrder = 0,
+        penType = PenType.PEN,
+        color = 0xFF000000.toInt(),
+        baseWidth = 1f,
+        points = emptyList()
+    )
+
+    private fun imageAt(bounds: RectEMU, transform: ElementTransform = ElementTransform.IDENTITY): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = bounds,
+            zOrder = 0,
+            referenceKey = "media/img-test.png",
+            mimeType = "image/png",
+            transform = transform
+        )
+
     /**
      * L-B0 — 산출(domain)→해상(presentation) 경계를 [computeRevealTarget]·[resolveRevealGeometry]
      * 실 함수로 합성 호출한다(Stage 8 guard — 결함 ②, pre-fix RED. 구현 커밋에서 **무수정** GREEN
@@ -138,15 +162,16 @@ class RevealGeometryResolverTest {
     }
 
     // =================================================================================
-    // Bounds
+    // Overlays
     // =================================================================================
 
     @Test
-    fun `Bounds — 대상 페이지가 있으면 band 은 rect 그대로`() {
+    fun `Overlays — 대상 페이지가 있으면 band 은 element 표시 rect(항등 변환) 그대로`() {
         val (document, _) = singleParagraphDocument("Hello")
         val pageId = document.pages.first().id
         val rect = RectEMU(left = 10_000L, top = 20_000L, right = 30_000L, bottom = 40_000L)
-        val target = RevealTarget(ownerPageId = pageId, area = RevealArea.Bounds(rect))
+        val element = shapeAt(rect) // transform 항등 — displayBoundsEmu() == bounds == rect
+        val target = RevealTarget(ownerPageId = pageId, area = RevealArea.Overlays(listOf(element)))
 
         val geometry = resolveRevealGeometry(target, document, newEngine())
 
@@ -160,14 +185,70 @@ class RevealGeometryResolverTest {
     }
 
     @Test
-    fun `Bounds — 대상 페이지가 문서에 없으면 null`() {
+    fun `Overlays — 대상 페이지가 문서에 없으면 null`() {
         val (document, _) = singleParagraphDocument("Hello")
         val rect = RectEMU(left = 0L, top = 0L, right = 1_000L, bottom = 1_000L)
-        val target = RevealTarget(ownerPageId = PageId.generate(), area = RevealArea.Bounds(rect))
+        val element = shapeAt(rect)
+        val target = RevealTarget(ownerPageId = PageId.generate(), area = RevealArea.Overlays(listOf(element)))
 
         val geometry = resolveRevealGeometry(target, document, newEngine())
 
         assertThat(geometry).isNull()
+    }
+
+    /**
+     * L-B1′ — 종류별 다중 element(획 · 이동한 도형 · 회전 이미지)의 band 는 각 표시 rect 의
+     * union 이다. 리터럴은 손계산 — 획은 변환 없음(bounds 그대로), 도형은 순수 평행이동, 이미지는
+     * [com.starpiece.docunote.domain.layout.model.ElementTransform] 90° 회전 결과([bounds]=
+     * `ElementDisplayBoundsTest` 와 같은 값을 재사용해 그 손계산 리터럴을 그대로 인용한다 — ±1 EMU
+     * 허용은 같은 파일의 회전 leg 규약을 승계한다)를 각각 손으로 구해 union 한다.
+     */
+    @Test
+    fun `L-B1′ 종류별 다중 element — band 는 각 표시 rect 의 union`() {
+        val (document, _) = singleParagraphDocument("Hello")
+        val pageId = document.pages.first().id
+
+        val strokeBounds = RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L)
+        val strokeEl = strokeAt(strokeBounds) // transform 없음 — displayBoundsEmu == bounds
+
+        val shapeBounds = RectEMU(left = 2_000_000L, top = 6_000_000L, right = 2_500_000L, bottom = 6_500_000L)
+        val shapeDelta = PointEMU(x = 100_000L, y = 200_000L)
+        val shapeEl = shapeAt(shapeBounds, transform = ElementTransform(offsetX = shapeDelta.x, offsetY = shapeDelta.y))
+        // 순수 평행이동 — displayBoundsEmu = shapeBounds + (offsetX, offsetY).
+        val shapeDisplay = RectEMU(
+            left = shapeBounds.left + shapeDelta.x, top = shapeBounds.top + shapeDelta.y,
+            right = shapeBounds.right + shapeDelta.x, bottom = shapeBounds.bottom + shapeDelta.y
+        )
+
+        // ElementDisplayBoundsTest 와 같은 bounds — 그 파일이 이미 손계산·검증한 90° 회전 리터럴을
+        // 재인용한다(재호출 아님 — 상수 재사용).
+        val imageBounds = RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 5_000_000L)
+        val imageEl = imageAt(imageBounds, transform = ElementTransform(rotation = 90f))
+        val imageDisplay = RectEMU(left = 500_000L, top = 2_500_000L, right = 3_500_000L, bottom = 4_500_000L)
+
+        val target = RevealTarget(ownerPageId = pageId, area = RevealArea.Overlays(listOf(strokeEl, shapeEl, imageEl)))
+
+        val geometry = resolveRevealGeometry(target, document, newEngine())
+
+        // union(strokeBounds / shapeDisplay / imageDisplay) — kotlin.math 의 minOf/maxOf 로 손 조립
+        // (RectEMU.union 도 resolveRevealGeometry 도 호출하지 않는다). strokeBounds=(0,0,100_000,100_000),
+        // shapeDisplay=(2_100_000,6_200_000,2_600_000,6_700_000), imageDisplay=(500_000,2_500_000,3_500_000,4_500_000)
+        // → left=0 / top=0 / right=3_500_000 / bottom=6_700_000.
+        val expectedUnion = RectEMU(
+            left = minOf(strokeBounds.left, shapeDisplay.left, imageDisplay.left),
+            top = minOf(strokeBounds.top, shapeDisplay.top, imageDisplay.top),
+            right = maxOf(strokeBounds.right, shapeDisplay.right, imageDisplay.right),
+            bottom = maxOf(strokeBounds.bottom, shapeDisplay.bottom, imageDisplay.bottom)
+        )
+        assertRectEmuWithinTolerance(expectedUnion, geometry?.bandRect ?: error("geometry 는 null 이 아니어야 한다"))
+    }
+
+    /** [ElementTransform.apply] 의 Double 경유 회전 절단(±1 EMU, 사전 규정)을 흡수하는 근접 비교. */
+    private fun assertRectEmuWithinTolerance(expected: RectEMU, actual: RectEMU, toleranceEmu: Long = 1L) {
+        assertThat(kotlin.math.abs(expected.left - actual.left) <= toleranceEmu).isTrue()
+        assertThat(kotlin.math.abs(expected.top - actual.top) <= toleranceEmu).isTrue()
+        assertThat(kotlin.math.abs(expected.right - actual.right) <= toleranceEmu).isTrue()
+        assertThat(kotlin.math.abs(expected.bottom - actual.bottom) <= toleranceEmu).isTrue()
     }
 
     // =================================================================================

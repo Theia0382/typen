@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -29,12 +30,18 @@ data class RevealTarget(val ownerPageId: PageId, val area: RevealArea)
 sealed interface RevealArea {
 
     /**
-     * Page-local EMU 절대 rect — overlay(손글씨 / 도형 / 이미지) 변경이 만든 영역이다.
-     * 여러 overlay 가 함께 바뀌었으면 각 bounds 의 합집합이다.
+     * overlay(손글씨 / 도형 / 이미지) 변경이 만든 영역 — 바뀐 element 자체(무엇이 바뀌었는가,
+     * identity)를 그대로 실어 나른다. 표시 rect·표시 형상 같은 기하 지식은 여기서 계산하지
+     * 않는다(P19) — 그 산출은 presentation 층(`resolveRevealGeometry` / `revealBandShapes`)의
+     * 몫이다. domain 은 "무엇이 바뀌었는가"만 말한다.
      *
-     * @property rect 강조·추종 대상 rect (page-local 절대 EMU)
+     * @property elements 바뀐 element 목록(추가/삭제/이동·스타일 변경 — [PageElement.bounds]
+     *   가 변환 이전 base rect 라 이동은 `bounds` 가 아니라
+     *   [com.starpiece.docunote.domain.document.model.ShapeElement.transform] /
+     *   [com.starpiece.docunote.domain.document.model.ImageElement.transform] 누적으로
+     *   표현된다). 비어 있지 않다 — 빈 list 는 이 갈래를 만들지 않는다.
      */
-    data class Bounds(val rect: RectEMU) : RevealArea
+    data class Overlays(val elements: List<PageElement>) : RevealArea
 
     /**
      * 문단 범위 — 텍스트 변경이 만든 영역이다. 실제 rect 는 재계산 후 문서에 대한 레이아웃

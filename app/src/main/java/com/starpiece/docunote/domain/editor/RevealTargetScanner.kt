@@ -98,24 +98,26 @@ internal fun computeRevealTarget(before: Document, after: Document): RevealTarge
 }
 
 /**
- * 한 페이지의 overlays 변경분을 [RevealArea.Bounds] 로 좁힌다.
+ * 한 페이지의 overlays 변경분을 [RevealArea.Overlays] 로 좁힌다.
  *
  * `ElementId` 기준으로 두 리스트를 대조해, 어느 한쪽에만 있거나(추가/삭제) 양쪽에 있지만
  * 인스턴스가 다른(이동/스타일 변경) element 를 "변경됨"으로 표시한다. `before[id] !== after[id]`
  * 한 조건으로 두 경우(한쪽 부재 · 인스턴스 상이)를 함께 잡는다(부재 쪽은 맵 조회가 `null`
- * 이라 자연히 `!==` 가 참이다).
+ * 이라 자연히 `!==` 가 참이다). 변경된 각 id 에 대해 살아있으면 after 쪽 인스턴스를, 삭제됐으면
+ * before 쪽 인스턴스를 그대로 싣는다 — bounds 를 읽지도 합치지도 않는다(표시 rect 산출은
+ * presentation 이 [com.starpiece.docunote.domain.document.model.displayBoundsEmu] 로 읽는다, P19).
  *
- * @return 변경된 element 가 있으면 그 bounds 들의 합집합, 없으면 `null`
+ * @return 변경된 element 가 있으면 그 목록(`(beforeMap.keys + afterMap.keys)` 순서 — 결정론적),
+ *   없으면 `null`
  */
-private fun diffOverlays(before: List<PageElement>, after: List<PageElement>): RevealArea.Bounds? {
+private fun diffOverlays(before: List<PageElement>, after: List<PageElement>): RevealArea.Overlays? {
     val beforeMap = before.associateBy { it.id }
     val afterMap = after.associateBy { it.id }
     val changedIds = (beforeMap.keys + afterMap.keys).filter { id -> beforeMap[id] !== afterMap[id] }
     if (changedIds.isEmpty()) return null
 
-    val rects = changedIds.map { id -> (afterMap[id] ?: beforeMap.getValue(id)).bounds }
-    val union = rects.reduce { acc, rect -> acc.union(rect) }
-    return RevealArea.Bounds(union)
+    val elements = changedIds.map { id -> afterMap[id] ?: beforeMap.getValue(id) }
+    return RevealArea.Overlays(elements)
 }
 
 /**

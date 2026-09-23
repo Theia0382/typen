@@ -2,8 +2,10 @@ package com.starpiece.docunote.application.viewmodel
 
 import app.cash.turbine.test
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
@@ -12,6 +14,7 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.RevealArea
 import com.starpiece.docunote.domain.editor.RevealTarget
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import io.mockk.every
 import io.mockk.justRun
@@ -49,7 +52,19 @@ class EditorViewModelRevealRequestTest {
 
  private val fixedTarget = RevealTarget(
  ownerPageId = PageId("page-reveal-req"),
- area = RevealArea.Bounds(RectEMU(0L, 0L, 100L, 100L))
+ area = RevealArea.Overlays(
+ listOf(
+ StrokeElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(0L, 0L, 100L, 100L),
+ zOrder = 0,
+ penType = PenType.PEN,
+ color = 0xFF000000.toInt(),
+ baseWidth = 1f,
+ points = emptyList()
+ )
+ )
+ )
  )
 
  @Before
