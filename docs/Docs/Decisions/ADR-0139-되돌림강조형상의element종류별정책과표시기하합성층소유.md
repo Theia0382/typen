@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 3항 도형 항의 "renderer 인터페이스를 넓히지 않고" 부분 — [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) 로 부분 대체 · 강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유와 1·2·4~8항은 유효) |
 | 결정일 | 2026-09-23 |
 | 이슈 | DOCUNOTE-294 |
 | 관련 모듈 | Rendering (Editor 합성층 강조 Layer), Text Editor (domain/editor — 되돌림 대상 운반), Shape (도형 renderer 재사용), Handwriting (획 경로 산출 재사용), Layout (element 변환 꼭짓점·외접 사각형 산식) |
