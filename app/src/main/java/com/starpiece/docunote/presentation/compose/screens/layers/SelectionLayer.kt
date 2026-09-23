@@ -41,8 +41,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * `pageTopContentPx` 가산, viewport 검색은 전량 [computePageLocalScreenRects] 안이며, 본문은 그
  * 호출([computeSelectionScreenRects] 경유)과 하이라이트 색상 읽기(composition),
  * `Canvas { drawSelectionHighlightContent(...) }` 로 구성된다. 좌표 산식이 이 파일 밖으로, 또는
- * 이 Composable 본문 안으로 복제되지 않는다 — [RevealHighlightLayer] 도 같은
- * [computePageLocalScreenRects] 를 공유 소비한다.
+ * 이 Composable 본문 안으로 복제되지 않는다.
  *
  * # page culling·미해결 처리
  *

@@ -7,8 +7,8 @@ import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.presentation.rendering.PageViewport
 
 /**
- * page-local EMU 좌표 [rects] 를 content space pixel [RectPx] list 로 변환한다 — 시각 Layer
- * 2 곳([SelectionLayer], [RevealHighlightLayer])이 공유하는 좌표 변환의 단일 소유처(SSoT).
+ * page-local EMU 좌표 [rects] 를 content space pixel [RectPx] list 로 변환한다 — [SelectionLayer]
+ * 의 텍스트 선택 rect 좌표 변환의 단일 소유처(SSoT).
  *
  * [pageViewports] 안에서 [pageId] 와 일치하는 [PageViewport] 를 찾아, 없으면 결과를 빈 list 로
  * 반환한다(page culling — viewport 밖 page 는 표시하지 않는다). 찾으면 [rects] 각각을
@@ -16,9 +16,15 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * [PageViewport.pageTopContentPx] 를 가산해 cumulative content space 좌표로 맞춘다
  * ([RectPx.left]/[RectPx.right] 는 page 내부 좌표이므로 가산 없음).
  *
- * 본 함수를 소유하는 파일을 어느 한쪽 Layer 파일(`SelectionLayer.kt` 등) 안에 두지 않고 전용
- * 파일로 분리한 이유는, 두 Layer 가 공유하는 함수를 한쪽 Layer 파일이 소유하면 의존이
- * 비대칭해지기 때문이다(SRP·SSoT) — `UptimeClock.kt` 와 같은 전용 소형 파일 선례를 따른다.
+ * [PositionCalculator.documentToScreenRect] 가 음수 EMU 를 `IllegalArgumentException` 으로 거부하므로
+ * [rects] 는 page 안(음수가 아닌 page-local EMU)에 머무는 좌표여야 한다 — 텍스트 선택 rect 는 늘 그렇다.
+ * owner page 밖으로 돌출할 수 있는 element 표시 기하를 그리는 되돌림 강조([RevealHighlightLayer])는
+ * 이 함수를 쓰지 않고 같은 산식([com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel])을
+ * [buildRevealDrawItems] 에서 직접 쓴다.
+ *
+ * 본 함수를 `SelectionLayer.kt` 안이 아니라 전용 파일에 두는 것은 draw 책임과 분리된 순수 좌표
+ * 변환이기 때문이다(SRP — `PageLocalScreenRectsTest` 가 Compose 없이 독립 검증한다). `UptimeClock.kt`
+ * 와 같은 전용 소형 파일 선례를 따른다.
  *
  * @param pageId [rects] 가 속한 Page 의 식별자.
  * @param rects 변환할 page-local EMU 좌표 사각형 list.
@@ -29,7 +35,6 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * @return 변환된 [RectPx] list. [pageId] 가 [pageViewports] 에 없으면 빈 list.
  *
  * @see SelectionLayer
- * @see RevealHighlightLayer
  * @see PositionCalculator.documentToScreenRect
  */
 internal fun computePageLocalScreenRects(

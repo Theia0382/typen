@@ -1540,8 +1540,9 @@ fun EditorCanvas(
             //
             // 책임: Undo/Redo 되돌림 지점 일시 강조(채움 + 페이드, D3=B). InputMode 결합 분기
             // 부재 — 도형 도구 무장 중에도 Undo/Redo 강조가 뜬다(방침 P5, 사용자 확정 C-2).
-            // [revealHighlight] state(위 reveal effect 가 갱신)를 그대로 소비하며, 좌표 산식은
-            // 전량 [computePageLocalScreenRects] 위임([SelectionLayer] 와 공유하는 SSoT).
+            // [revealHighlight] state(위 reveal effect 가 갱신)를 그대로 소비하며, 종류별 표시
+            // 형상의 좌표 변환·draw 는 전량 [buildRevealDrawItems]·[drawRevealHighlightContent]
+            // 위임이다(도형은 [shapeRenderer] 에 강조 스타일 사본을 넘긴다 — null 이면 사각형 폴백).
             //
             // z 근거: element 핸들(2.7)보다 위 — chrome 에 가려지지 않는다. 선택
             // 하이라이트(2.8)·핸들(2.9)·caret(3)보다 아래 — 텍스트 조작 chrome 의 권위를 덮지

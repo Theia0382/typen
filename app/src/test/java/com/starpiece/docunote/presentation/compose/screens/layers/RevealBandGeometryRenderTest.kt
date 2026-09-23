@@ -28,6 +28,7 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
@@ -54,6 +55,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /**
  * D9=C — element 종류별 되돌림 강조 형상의 recording Canvas 가드.
@@ -65,9 +67,10 @@ import org.robolectric.annotation.Config
  * 필드값이 그 호출이 설정한 값과 항상 같다(재사용-mutable 오염 없음).
  *
  * dpi 는 72f 로 고정한다 — `CoordinateSystem.emuToPixel`/`pointToPixel` 이 `emu / 12,700`·pt 항등이
- * 되어 기대값이 손계산 리터럴로 닫힌다. `positionCalculator` 는 그 dpi 로 `documentToScreenRect`/
- * `documentToScreenPixel` 을 직접 계산하는 fake([FixedDpiPositionCalculator]) — 실 구현체를 감싸지
- * 않는다(`densityToDpi` 역산 없이 dpi=72 를 그대로 갖는다).
+ * 되어 기대값이 손계산 리터럴로 닫힌다. `positionCalculator` 는 dpi=72 를 그대로 갖는
+ * fake([FixedDpiPositionCalculator] — rect·quad 변환이 소비하는 것은 `getDPI()` 뿐이다). fake 는 실
+ * 구현체의 음수 EMU 거부를 재현하지 않으므로, owner page 밖 돌출(음수 page-local) 축은 L-S8 이 실
+ * [PositionCalculatorImpl] 로 따로 판별한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -128,7 +131,8 @@ class RevealBandGeometryRenderTest : BaseTest() {
     private fun rectangleShape(
         bounds: RectEMU,
         lineStyle: LineStyle = LineStyle(),
-        shapeType: ShapeType = ShapeType.RECTANGLE
+        shapeType: ShapeType = ShapeType.RECTANGLE,
+        transform: ElementTransform = ElementTransform.IDENTITY
     ): ShapeElement = ShapeElement(
         id = ElementId.generate(),
         bounds = bounds,
@@ -138,7 +142,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
             vertices = listOf(PointEMU(bounds.left, bounds.top), PointEMU(bounds.right, bounds.bottom))
         ),
         style = ShapeStyle(lineStyle = lineStyle),
-        transform = ElementTransform.IDENTITY
+        transform = transform
     )
 
     private fun imageAt(bounds: RectEMU, transform: ElementTransform): ImageElement = ImageElement(
@@ -302,6 +306,33 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(paint.strokeWidth).isEqualTo(8f)
     }
 
+    /**
+     * L-S1b — 획 글로우의 끝단·꺾임은 잉크와 같은 ROUND cap/join 이다. 확정 잉크는
+     * `BrushPathBuilder.configureLivePaint` 가 PEN·HIGHLIGHTER 에 ROUND/ROUND 를 준다 — 글로우가
+     * `Paint.reset()` 기본값(BUTT cap · MITER join)에 머물면 center path 끝점에서 잘려 잉크의 둥근
+     * 끝(잉크 폭 절반)이 글로우 밖으로 튀어나오고, PRESSURE_PEN outline 의 모서리에는 miter 가시가
+     * 돋는다. 세 잉크 종류 전부를 판별한다.
+     */
+    @Test
+    fun `L-S1b 획 글로우는 잉크와 같은 ROUND cap·join 으로 끝단까지 감싼다`() {
+        listOf(PenType.PEN, PenType.HIGHLIGHTER, PenType.PRESSURE_PEN).forEach { penType ->
+            val stroke = strokeAt(
+                RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L),
+                penType = penType
+            )
+            val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
+            val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+            val paint = Paint()
+            val canvas = mockk<Canvas>(relaxed = true)
+            drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, paint, null, mediaContext)
+
+            verify(exactly = 1) { canvas.drawPath(any(), any()) }
+            assertThat(paint.strokeCap).isEqualTo(Paint.Cap.ROUND)
+            assertThat(paint.strokeJoin).isEqualTo(Paint.Join.ROUND)
+        }
+    }
+
     @Test
     fun `L-S2 RECTANGLE 도형은 shapeRenderer 위임으로 강조 스타일 사본이 그려진다`() {
         val shape = rectangleShape(
@@ -332,6 +363,11 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(captured.style.lineStyle.width).isEqualTo(8f)
         assertThat(captured.style.lineStyle.dashPattern).isEqualTo(LineDash.SOLID)
         assertThat(captured.style.fillStyle.type).isEqualTo(FillType.SOLID)
+        // 손계산: factor 1 → 알파 76(0x4C) 그대로 — 선·채움 색은 peakArgb 자체, fillStyle.alpha 는 76
+        // (`configureFillPaint` 가 color 뒤 alpha 를 이 필드로 덮어쓰므로 알파의 권위는 이 값이다).
+        assertThat(captured.style.lineStyle.color).isEqualTo(0x4C112233)
+        assertThat(captured.style.fillStyle.color).isEqualTo(0x4C112233)
+        assertThat(captured.style.fillStyle.alpha).isEqualTo(76)
     }
 
     @Test
@@ -351,6 +387,38 @@ class RevealBandGeometryRenderTest : BaseTest() {
         verify(exactly = 1) { canvas.drawPath(any(), any()) }
         verify(exactly = 0) { shapeRenderer.render(any(), any(), any()) }
         verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
+    }
+
+    /**
+     * L-S3b — 이미지 quad 의 꼭짓점은 **회전이 적용된** 표시 꼭짓점이다. L-S3 은 draw 경로(drawPath·
+     * translate)만 판별하므로 분류가 변환 이전 `bounds` 꼭짓점으로 퇴행해도 GREEN 이다 — 이 leg 이
+     * 그 퇴행을 잡는다. 기대값은 손계산 리터럴이다: center (2_000_000, 3_500_000) 기준 반폭·반높이
+     * (1_000_000, 1_500_000) 의 네 꼭짓점을 90° 회전((dx, dy) → (−dy, dx)), 둘레 순서(topLeft →
+     * topRight → bottomRight → bottomLeft) 유지. 회전의 Double 경유 절단으로 ±1 EMU 를 허용한다
+     * (판별 delta 는 10⁵ EMU 규모).
+     */
+    @Test
+    fun `L-S3b 회전 이미지 quad 꼭짓점은 회전이 적용된 둘레 순서 리터럴`() {
+        val image = imageAt(
+            RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 5_000_000L),
+            transform = ElementTransform(rotation = 90f)
+        )
+
+        val shape = revealBandShapes(listOf(image)).single()
+
+        assertThat(shape).isInstanceOf(RevealBandShape.Quad::class.java)
+        val corners = (shape as RevealBandShape.Quad).corners
+        val expected = listOf(
+            PointEMU(3_500_000L, 2_500_000L), // topLeft 회전 결과
+            PointEMU(3_500_000L, 4_500_000L), // topRight 회전 결과
+            PointEMU(500_000L, 4_500_000L),   // bottomRight 회전 결과
+            PointEMU(500_000L, 2_500_000L)    // bottomLeft 회전 결과
+        )
+        assertThat(corners).hasSize(expected.size)
+        expected.zip(corners).forEach { (e, a) ->
+            assertThat(abs(a.x - e.x)).isAtMost(1L)
+            assertThat(abs(a.y - e.y)).isAtMost(1L)
+        }
     }
 
     // =================================================================================
@@ -408,6 +476,60 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(REVEAL_GLOW_MARGIN_PT).isEqualTo(6f)
         // L-S1 의 strokeWidth 리터럴(8f)은 이 상수 + PEN baseWidth(2f) 손계산과 결착한다.
         assertThat(2f + REVEAL_GLOW_MARGIN_PT).isEqualTo(8f)
+    }
+
+    // =================================================================================
+    // L-S8 — owner page 밖(음수 page-local) 돌출 element — 실 PositionCalculator
+    // =================================================================================
+    //
+    // element 는 이동·회전에 clamp 가 없어 owner page 밖으로 돌출할 수 있다(표시 기하가 음수
+    // page-local EMU 가 된다). 실 [PositionCalculatorImpl.documentToScreenPixel] 은 음수 EMU 를
+    // `IllegalArgumentException` 으로 거부하므로, 강조 변환이 그 경로를 타면 Layer 의 `remember` 에서
+    // 예외가 난다. [FixedDpiPositionCalculator] 는 그 전제를 재현하지 않으므로 이 절만 실 구현체를
+    // 쓴다(density 0.45 → dpi 72 — 전제로 단언).
+
+    /** L-S8a — 회전으로 page 왼쪽 밖까지 돌출한 이미지 quad. */
+    @Test
+    fun `L-S8a page 왼쪽 밖으로 회전 돌출한 이미지 quad 는 실 PositionCalculator 로도 예외 없이 그려진다`() {
+        val realPositionCalculator = PositionCalculatorImpl(screenDensity = 0.45f)
+        assertThat(realPositionCalculator.getDPI()).isEqualTo(72f)
+        // bounds (0, 2_000_000)-(2_000_000, 5_000_000) 을 90° 회전 — 표시 x 범위는
+        // center 1_000_000 ± 반높이 1_500_000 = −500_000 .. 2_500_000 (손계산).
+        val image = imageAt(
+            RectEMU(left = 0L, top = 2_000_000L, right = 2_000_000L, bottom = 5_000_000L),
+            transform = ElementTransform(rotation = 90f)
+        )
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(image)))
+        // 판별 전제 — 분류된 quad 에 음수 page-local 꼭짓점이 실제로 있다.
+        assertThat((band.shapes.single() as RevealBandShape.Quad).corners.minOf { it.x }).isLessThan(0L)
+
+        val items = buildRevealDrawItems(listOf(band), pageViewports, realPositionCalculator, dpi)
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
+
+        verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
+        verify(exactly = 1) { canvas.drawPath(any(), any()) }
+    }
+
+    /** L-S8b — page 왼쪽 밖으로 이동한 도형의 폴백 사각형(renderer 부재). */
+    @Test
+    fun `L-S8b page 왼쪽 밖으로 이동한 도형의 폴백 사각형은 음수 좌표 그대로 그려진다`() {
+        val realPositionCalculator = PositionCalculatorImpl(screenDensity = 0.45f)
+        assertThat(realPositionCalculator.getDPI()).isEqualTo(72f)
+        val shape = rectangleShape(
+            RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L),
+            transform = ElementTransform(offsetX = -254_000L)
+        )
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, realPositionCalculator, dpi)
+
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
+
+        // 손계산: 표시 rect (−254_000, 0, −127_000, 254_000) EMU → dpi 72 에서 (−20, 0, −10, 20) px,
+        // owner page top 가산.
+        verify(exactly = 1) { canvas.drawRect(-20f, 0f + ownerTopPx, -10f, 20f + ownerTopPx, any()) }
+        verify(exactly = 0) { canvas.drawPath(any(), any()) }
     }
 }
 

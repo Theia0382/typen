@@ -61,7 +61,9 @@ internal sealed interface RevealBandShape {
  *
  * 기본 펜 `baseWidth = 2.0pt` 기준 총 8pt(≈2.8mm) 띠가 되어, 잉크가 남은 되돌림(이동·스타일
  * undo)에서는 잉크 밖으로 띠가 보이고 잉크가 사라진 되돌림(삽입 Undo)에서도 인지 가능한 폭의
- * 발광 띠가 남는다. 본 파일이 단독 소유 — 조정 시 이 상수만 바꾼다(실기기 검증 뒤 필요하면).
+ * 발광 띠가 남는다. 본 파일이 단독 소유 — 실기기 검증 뒤 조정이 필요하면 이 상수만 바꾸고, 같은 값을
+ * 손계산 리터럴로 봉인한 `RevealBandGeometryRenderTest` 의 폭 기대값(획·도형 `8f` 와 상수 leg)과
+ * renderer Spec §23.4 의 현행 값 문면을 함께 고친다.
  */
 internal const val REVEAL_GLOW_MARGIN_PT: Float = 6f
 
@@ -171,10 +173,20 @@ internal sealed interface RevealDrawItem {
  * 항([RevealDrawItem])으로 1회 변환한다 — [RevealHighlightLayer] 의 `remember` 가 호출해 프레임마다
  * 재변환하지 않는다.
  *
- * page-local EMU → content pixel 변환은 두 SSoT 로 나뉜다(P20, [RevealHighlightLayer] KDoc 참조) —
- * rect 항은 [PositionCalculator.documentToScreenRect], path/quad 항은
- * [CoordinateSystem.emuToPixel]/[PositionCalculator.documentToScreenPixel](둘 다 같은 화면
- * density 유래라 구성상 동치).
+ * page-local EMU → content pixel 변환의 dpi 권위는 두 갈래다(P20) — rect 항·이미지 quad 꼭짓점은
+ * [PositionCalculator.getDPI], 획 path·글로우 폭은 [dpi] 파라미터([StrokePathGenerator]·
+ * [CoordinateSystem.pointToPixel]). 두 값은 구성상 같다 — [dpi] 는 호출자가
+ * `DpiConstants.densityToDpi(LocalDensity.current.density)` 로 얻고 [PositionCalculator.getDPI] 는
+ * 같은 함수에 `resources.displayMetrics.density` 를 넣은 값이라 같은 화면 density 에서 유래한다.
+ * 도형 항은 [ShapeRenderer] 가 자기 dpi 로 변환하므로 여기서 변환하지 않는다.
+ *
+ * rect·quad 항은 [PositionCalculator.documentToScreenRect]/[PositionCalculator.documentToScreenPixel]
+ * (및 그것을 쓰는 [computePageLocalScreenRects])를 거치지 않고 [CoordinateSystem.emuToPixel] 에
+ * [PositionCalculator.getDPI] 를 넣어 직접 변환한다 — 산식은 같지만, 저 경로는 page-local EMU 가
+ * 음수가 아님을 전제로 음수를 `IllegalArgumentException` 으로 거부한다. 강조 대상 element 는 이동·
+ * 회전에 clamp 가 없어 owner page 왼쪽·위로 돌출할 수 있고(표시 rect·회전 꼭짓점·폴백 사각형이 음수
+ * page-local EMU), 그 예외는 Layer 의 `remember` 안에서 앱을 멈춘다. 텍스트 줄·본문 영역 rect 는
+ * 음수가 되지 않으므로 이 경로로도 결과가 같다.
  *
  * [RevealBandShape.Stroke] 가 [BrushPathBuilder.buildPath] 로 path 산출에 실패하면(ERASER —
  * outline/center path 어느 것도 정의되지 않는다) 그 항은 [element] 의 [displayBoundsEmu] 사각형
@@ -183,8 +195,8 @@ internal sealed interface RevealDrawItem {
  *
  * @param bands 산출된 강조 대상(page-local EMU).
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list.
- * @param positionCalculator page-local EMU → content pixel 변환 SSoT(rect 경로).
- * @param dpi 매체 dpi — path 경로([StrokePathGenerator]/[CoordinateSystem.pointToPixel])의 권위.
+ * @param positionCalculator rect·quad 항 변환의 dpi 권위([PositionCalculator.getDPI]).
+ * @param dpi 매체 dpi — 획 path 경로([StrokePathGenerator]/[CoordinateSystem.pointToPixel])의 권위.
  * @return 변환된 draw 항 list.
  */
 internal fun buildRevealDrawItems(
@@ -196,15 +208,17 @@ internal fun buildRevealDrawItems(
     val strokePathGenerator = StrokePathGenerator(dpi)
     val items = mutableListOf<RevealDrawItem>()
 
-    fun toScreenRect(rect: RectEMU, ownerTop: Float): RectPx {
-        val screenRect = positionCalculator.documentToScreenRect(rect)
-        return RectPx(
-            left = screenRect.left,
-            top = screenRect.top + ownerTop,
-            right = screenRect.right,
-            bottom = screenRect.bottom + ownerTop
-        )
-    }
+    // rect·quad 항의 dpi 권위 — PositionCalculator. 음수 page-local EMU(owner page 밖 돌출)를 거부하지
+    // 않도록 documentToScreen* 대신 같은 산식(emuToPixel)을 직접 쓴다(위 KDoc).
+    val positionDpi = positionCalculator.getDPI()
+    fun emuToPx(emu: Long): Float = CoordinateSystem.emuToPixel(emu, positionDpi)
+
+    fun toScreenRect(rect: RectEMU, ownerTop: Float): RectPx = RectPx(
+        left = emuToPx(rect.left),
+        top = emuToPx(rect.top) + ownerTop,
+        right = emuToPx(rect.right),
+        bottom = emuToPx(rect.bottom) + ownerTop
+    )
 
     bands.forEach { band ->
         val ownerTop = pageViewports.firstOrNull { it.page.id == band.pageId }?.pageTopContentPx
@@ -220,7 +234,7 @@ internal fun buildRevealDrawItems(
                     items += if (path == null) {
                         // ERASER — outline/center path 어느 것도 없다(BrushPathBuilder.buildPath
                         // KDoc). 표시 rect 사각형으로 대체한다.
-                        RevealDrawItem.RectItem(toScreenRect(element.bounds, ownerTop))
+                        RevealDrawItem.RectItem(toScreenRect(element.displayBoundsEmu(), ownerTop))
                     } else if (element.penType == PenType.PRESSURE_PEN) {
                         // 이미 필압이 인코딩된 outline path — FILL_AND_STROKE + 여유 폭만으로
                         // 바깥으로 부풀린다(편측 확장량을 PEN/HIGHLIGHTER 경로와 맞춘다).
@@ -252,8 +266,9 @@ internal fun buildRevealDrawItems(
                 is RevealBandShape.Quad -> {
                     val path = Path()
                     shape.corners.forEachIndexed { index, corner ->
-                        val px = positionCalculator.documentToScreenPixel(corner.x, corner.y)
-                        if (index == 0) path.moveTo(px.x, px.y) else path.lineTo(px.x, px.y)
+                        val x = emuToPx(corner.x)
+                        val y = emuToPx(corner.y)
+                        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     }
                     path.close()
                     items += RevealDrawItem.QuadItem(path, ownerTop)
@@ -319,6 +334,11 @@ internal fun drawRevealHighlightContent(
                 paint.isAntiAlias = true
                 paint.style = item.paintStyle
                 paint.strokeWidth = item.strokeWidthPx
+                // 잉크(BrushPathBuilder.configureLivePaint — PEN·HIGHLIGHTER ROUND/ROUND)와 같은
+                // 끝단·꺾임 — BUTT 이면 글로우가 center path 끝점에서 잘려 잉크의 둥근 끝이 밖으로
+                // 튀어나오고, MITER 이면 PRESSURE_PEN outline 모서리에 가시가 돋는다.
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeJoin = Paint.Join.ROUND
                 paint.color = scaledArgb
                 paint.alpha = scaledAlpha
                 canvas.drawPath(item.path, paint)

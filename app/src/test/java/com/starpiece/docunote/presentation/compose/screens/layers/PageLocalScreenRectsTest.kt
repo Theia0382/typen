@@ -12,8 +12,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * [computePageLocalScreenRects] 좌표 산식 검증(리터럴 오라클) — [SelectionLayer] 와
- * [RevealHighlightLayer] 가 공유하는 page culling·`pageTopContentPx` 가산 산식의 단일 소유처.
+ * [computePageLocalScreenRects] 좌표 산식 검증(리터럴 오라클) — [SelectionLayer] 가 쓰는 page
+ * culling·`pageTopContentPx` 가산 산식의 단일 소유처.
  *
  * `PositionCalculatorImpl` 는 실 프로덕션 구현을 그대로 쓰되, 기대 픽셀 값은 dpi 160 전제
  * 하에서 미리 계산한 상수로 고정한다 — `SelectionLayerScreenRectTest`(`computeSelectionScreenRects`
