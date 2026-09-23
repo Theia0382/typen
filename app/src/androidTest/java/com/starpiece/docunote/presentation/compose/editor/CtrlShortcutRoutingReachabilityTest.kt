@@ -165,7 +165,7 @@ class CtrlShortcutRoutingReachabilityTest {
                     dispatched.add("Paste")
                     true
                 }
-                // Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8, EditorCommand.SelectPageText dispatch).
+                // Ctrl+A — 전체 선택(editor Spec §24.8, EditorCommand.SelectPageText dispatch).
                 CtrlShortcutAction.SelectAll -> {
                     dispatched.add("SelectAll")
                     true

@@ -128,7 +128,7 @@ class CtrlShortcutResolverTest : BaseTest() {
         ).isEqualTo(CtrlShortcutAction.Consume)
     }
 
-    /** CS-5: Ctrl+A(게이트 비활성, editor Spec §24.8) → SelectAll (표시 페이지 텍스트 전체 선택). */
+    /** CS-5: Ctrl+A(게이트 비활성, editor Spec §24.8) → SelectAll (전체 선택). */
     @Test
     fun CS5_ctrlA_inactive_isSelectAll() {
         assertThat(
