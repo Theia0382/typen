@@ -1,6 +1,9 @@
 package com.starpiece.docunote.domain.editor.integration
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -12,18 +15,24 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.fixtures.RegistryLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.segmentedLineLayout
 import org.junit.Test
 
 /**
- * `ExtendSelection` 이 실 [LayoutEngineImpl] 위에서 `PermanentPage`(흐름) 경계를 넘어 selection
- * 을 확장하고, `querySelectionBounds` 가 걸친 흐름 전부의 fragment 를 돌려주는지 관통 검증한다.
+ * 흐름 횡단 선택을 실 [LayoutEngineImpl] 위에서 관통 검증한다.
  *
- * 조립은 `EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest` 의 "T-V3 c" 형상(흐름
- * 2 개, 각 1 문단, `segmentedLineLayout` 1 줄, margins 0 이면 page-local = contentArea-local)
- * 을 그대로 쓴다.
+ * - RL-2: `ExtendSelection` 이 `PermanentPage`(흐름) 경계를 넘어 selection 을 확장하고,
+ *   `querySelectionBounds` 가 걸친 흐름 전부의 fragment 를 돌려준다.
+ * - RL-4~RL-6: `SelectPageText`(전체 선택)가 선택이 텍스트를 걸친 시각 페이지 2장 이상이면
+ *   그 전 구간으로 확장된다(editor Spec §24.8, ADR-0136). RL-5·RL-6 은 실
+ *   [LayoutEngineImpl.layoutDocument] 가 만든 자식 [EphemeralPage] 의 `flowRange` 위에서 판정한다.
+ *
+ * RL-2·RL-4 의 조립은 `EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest` 의 "T-V3 c"
+ * 형상(흐름 2 개, 각 1 문단, `segmentedLineLayout` 1 줄, margins 0 이면 page-local =
+ * contentArea-local)을 그대로 쓴다.
  */
 class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
 
@@ -64,9 +73,10 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
     }
 
     /**
-     * `SelectPageText` 가 실 [LayoutEngineImpl] 산출 문서 구조 위에서(mock 이 아니라 실 흐름·문단
-     * 계산) 흐름 횡단 선택을 걸친 시각 페이지 전 구간(첫 걸친 페이지 시작 ~ 끝 걸친 페이지
-     * 끝, ADR-0136 D4=B)으로 확장하는지 검증한다 — 조립은 RL-2 와 같은 두 흐름·각 1 문단 형상.
+     * 실 [LayoutEngineImpl] 을 결선한 엔진에서 `SelectPageText` 가 흐름 횡단 선택을 걸친 시각
+     * 페이지 전 구간(첫 걸친 페이지 시작 ~ 끝 걸친 페이지 끝, ADR-0136)으로 확장하는지 검증한다
+     * — 조립은 RL-2 와 같은 두 흐름·각 1 문단 형상(자식 페이지 없음). 확장이 없으면 표시 페이지
+     * 해상(실 `resolveCaretPosition`)이 선택 시작점의 pageA 하나로 줄인다.
      */
     @Test
     fun `RL-4 SelectPageText on a cross-flow selection spans the first and last overlapping visual page`() {
@@ -89,6 +99,81 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
         val selection = Selection(Cursor(p1.id, 1), Cursor(p2.id, 2))
         // 독립 리터럴 — 걸친 시각 페이지 pageA·pageB(둘뿐) 의 첫 시작(0) ~ 끝 끝(p2 길이 10).
         val expected = Selection(Cursor(p1.id, 0), Cursor(p2.id, 10))
+
+        val result = engine.execute(document, selection.focus, selection, EditorCommand.SelectPageText)
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.selection).isEqualTo(expected)
+        assertThat(result.cursor).isEqualTo(expected.focus)
+    }
+
+    /**
+     * RL-5·RL-6 공용 — 실 [LayoutEngineImpl.layoutDocument] 가 자식 [EphemeralPage] 를 만든 두
+     * 흐름 문서. 흐름 A 는 `LayoutEngineV2Fixtures.overflowDocument` 와 같은 설정의 10 문단
+     * ("P1"~"P10", 4 fit/page → 자식 밴드 `[4,8)`·`[8,10)`), 흐름 B 는 1 문단("Q1")으로 자식이
+     * 없다. 시각 페이지 순서는 PA · EA1 · EA2 · PB.
+     */
+    private fun overflowTwoFlowLayout(): Triple<LayoutEngineImpl, Document, Pair<PermanentPage, PermanentPage>> {
+        val layoutEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val settings = LayoutEngineV2Fixtures.smallPageSettings(heightEmu = 200_000L)
+        val rawA = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = settings,
+            paragraphs = (1..10).map { LayoutEngineV2Fixtures.paragraph(text = "P$it") }
+        )
+        val rawB = LayoutEngineV2Fixtures.permanentPage(
+            pageSettings = settings,
+            paragraphs = listOf(LayoutEngineV2Fixtures.paragraph(text = "Q1"))
+        )
+        val document = layoutEngine.layoutDocument(LayoutEngineV2Fixtures.document(pages = listOf(rawA, rawB)))
+        val pageA = document.pages.first { it.id == rawA.id } as PermanentPage
+        val pageB = document.pages.first { it.id == rawB.id } as PermanentPage
+        // non-vacuity 선행 단언 — 실 layout 이 흐름 A 에만 자식 2개(밴드 [4,8)·[8,10))를 만들었는지.
+        assertThat(pageA.ephemeralPageIds).hasSize(2)
+        val firstChild = document.pages.first { it.id == pageA.ephemeralPageIds[0] } as EphemeralPage
+        assertThat(firstChild.flowRange.startParaIndex).isEqualTo(4)
+        assertThat(firstChild.flowRange.endParaIndex).isEqualTo(8)
+        assertThat(pageB.ephemeralPageIds).isEmpty()
+        return Triple(layoutEngine, document, pageA to pageB)
+    }
+
+    /**
+     * 같은 흐름의 자동 분할 경계(PA → EA1)를 걸친 선택도 걸친 두 장 전 구간으로 확장된다 — 경계
+     * 종류(흐름 경계 / 자동 분할 경계)와 무관한 "시각 페이지 2장 이상" 기준. 확장이 없으면 선택
+     * 시작점("P2")의 표시 페이지 PA 하나("P1"~"P4")로 줄어든다.
+     */
+    @Test
+    fun `RL-5 SelectPageText on a single-flow selection across an auto-split boundary spans both visual pages`() {
+        val (layoutEngine, document, pages) = overflowTwoFlowLayout()
+        val paragraphs = pages.first.flow.paragraphs
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val selection = Selection(Cursor(paragraphs[1].id, 1), Cursor(paragraphs[5].id, 1)) // "P2"@1 → "P6"@1
+        // 독립 리터럴 — PA 시작("P1"@0) ~ EA1 끝("P8"@2).
+        val expected = Selection(Cursor(paragraphs[0].id, 0), Cursor(paragraphs[7].id, 2))
+
+        val result = engine.execute(document, selection.focus, selection, EditorCommand.SelectPageText)
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.selection).isEqualTo(expected)
+        assertThat(result.cursor).isEqualTo(expected.focus)
+    }
+
+    /**
+     * 흐름 A 의 자식 밴드 안에서 시작해 흐름 B 로 넘어간 선택 — 걸친 시각 페이지 EA1·EA2·PB 세 장
+     * (가운데 EA2 포함)의 첫 시작 ~ 끝 끝으로 확장되고 PA 는 제외된다.
+     */
+    @Test
+    fun `RL-6 SelectPageText on a cross-flow selection from a child band spans three visual pages`() {
+        val (layoutEngine, document, pages) = overflowTwoFlowLayout()
+        val paragraphsA = pages.first.flow.paragraphs
+        val q1 = pages.second.flow.paragraphs.single()
+        val engine = EditorEngineImpl(layoutEngine = layoutEngine)
+        val selection = Selection(Cursor(paragraphsA[5].id, 1), Cursor(q1.id, 1)) // "P6"@1 → "Q1"@1
+        // 독립 리터럴 — EA1 시작("P5"@0) ~ PB 끝("Q1"@2).
+        val expected = Selection(Cursor(paragraphsA[4].id, 0), Cursor(q1.id, 2))
 
         val result = engine.execute(document, selection.focus, selection, EditorCommand.SelectPageText)
 

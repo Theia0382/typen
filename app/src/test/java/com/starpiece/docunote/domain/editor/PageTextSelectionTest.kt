@@ -217,7 +217,7 @@ class PageTextSelectionTest {
     }
 
     // =================================================================================
-    // spannedRange (ADR-0136 D4=B) — F3p: 흐름 A(문단 A0·A1, A1 을 담는 자식 EphemeralPage EA)
+    // spannedRange (ADR-0136) — F3p: 흐름 A(문단 A0·A1, A1 을 담는 자식 EphemeralPage EA)
     // + 흐름 B(문단 B0·B1, 자식 없음).
     // =================================================================================
 
@@ -259,7 +259,7 @@ class PageTextSelectionTest {
     }
 
     @Test
-    fun `spannedRange spans the first and last overlapping visual page across three flow-visual-pages`() {
+    fun `spannedRange spans the first and last overlapping visual page across two flows`() {
         val f3p = f3pDocument()
         val selection = Selection(Cursor(f3p.a1.id, 2), Cursor(f3p.b0.id, 3))
 
@@ -303,6 +303,27 @@ class PageTextSelectionTest {
     fun `spannedRange returns null for a selection that only covers a flow boundary`() {
         val f3p = f3pDocument()
         val selection = Selection(Cursor(f3p.a1.id, 5), Cursor(f3p.b0.id, 0))
+
+        assertNull(PageTextSelection.spannedRange(f3p.document, selection))
+    }
+
+    @Test
+    fun `spannedRange spans three visual pages with a middle page from PA through PB`() {
+        val f3p = f3pDocument()
+        // PA·EA·PB 세 장 모두 1자 이상 걸친다 — 첫 PA 시작 ~ 끝 PB 끝(가운데 EA 는 범위 안).
+        val selection = Selection(Cursor(f3p.a0.id, 2), Cursor(f3p.b0.id, 3))
+
+        val range = PageTextSelection.spannedRange(f3p.document, selection)
+
+        assertEquals(Selection(Cursor(f3p.a0.id, 0), Cursor(f3p.b1.id, 4)), range)
+    }
+
+    @Test
+    fun `spannedRange returns null for a selection that only covers an auto-split page boundary within one flow`() {
+        val f3p = f3pDocument()
+        // PA 끝(a0,5) ~ EA 시작(a1,0) — 같은 흐름 자동 분할 경계의 문단 break 만 덮는다. 경계 종류가
+        // 흐름 경계일 때와 같은 처분(0 장 → null)이다.
+        val selection = Selection(Cursor(f3p.a0.id, 5), Cursor(f3p.a1.id, 0))
 
         assertNull(PageTextSelection.spannedRange(f3p.document, selection))
     }

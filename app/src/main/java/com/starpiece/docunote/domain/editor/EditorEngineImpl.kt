@@ -121,7 +121,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
  *
  * editor Spec §24 (텍스트 선택 표면 — long-press 단어 선택 / 단어·문장·문단 부재 caret 배치 /
- * 표시 페이지 전체 선택):
+ * 전체 선택):
  *   - editor Spec §24.10 / §24.1(단어 공용 게이트) [executeSelectTextUnit] —
  *     [isPointOnGlyphAt] 로 글자 위 판별 후 [TextBoundaryResolver] 위임으로 단어 / 문장 /
  *     문단 경계 조회 + selection 확립, 범위 부재 시 caret 배치
@@ -755,8 +755,7 @@ class EditorEngineImpl(
 
     // =================================================================================
     // editor Spec §24 — 텍스트 선택 표면: SelectWordAt / SelectTextUnitAt / CollapseSelection /
-    // extractSelectedText / DeleteSelection(선택 범위 삭제 코어) / SelectPageText(표시 페이지
-    // 전체 선택)
+    // extractSelectedText / DeleteSelection(선택 범위 삭제 코어) / SelectPageText(전체 선택)
     // =================================================================================
 
     /**
@@ -1070,16 +1069,16 @@ class EditorEngineImpl(
 
     /**
      * editor Spec §24.8 — anchor point(collapsed 면 [cursor], 아니면 정렬 start)의 표시 페이지
-     * 텍스트 범위(①). 해상 실패 · 텍스트 없음이면 `null`. [resolveSelectAllRange] 의 낙하
-     * 갈래로만 쓰인다.
+     * 텍스트 범위. 해상 실패 · 텍스트 없음이면 `null`. [resolveSelectAllRange] 의 낙하 갈래로만
+     * 쓰인다.
      */
     private fun resolvePageTextRange(document: Document, cursor: Cursor, selection: Selection): Selection? =
         resolveDisplayPageId(document, cursor, selection)?.let { PageTextSelection.rangeOf(document, it) }
 
     /**
      * editor Spec §24.8 — 전체 선택([EditorCommand.SelectPageText]) 대상 범위. [selection] 이
-     * 걸친 시각 페이지가 2장 이상이면 그 전 구간([PageTextSelection.spannedRange], ②
-     * — ADR-0136 D4=B), 아니면 표시 페이지 하나([resolvePageTextRange], ①).
+     * 텍스트를 걸친 시각 페이지가 2장 이상이면(흐름 무관) 그 전 구간([PageTextSelection.spannedRange]),
+     * 아니면 표시 페이지 하나([resolvePageTextRange]) — ADR-0136.
      *
      * [executeSelectPageText] 와 [canSelectPageText] 의 유일 합성 지점이다 — 같은 합성을 다른
      * 곳에서 다시 조립하지 않는다.

@@ -2326,7 +2326,7 @@ internal fun ComposingFinalizeOnDisposeEffect(imeCoordinator: ImeInputCoordinato
  * KeyMapping 이 편집을 처리하게 한다. false 면 현행 문서 편집 라우팅을 그대로 수행한다 —
  * composing commit guard (navigation/control 키 입력 시 composing 강제 commit) → Ctrl 조합
  * ([resolveCtrlShortcut] — Ctrl+Z/Y 는 Undo/Redo, Ctrl+X/C/V 는 클립보드 잘라내기/복사/붙여넣기,
- * Ctrl+A 는 표시 페이지 텍스트 전체 선택(editor Spec §24.8), Ctrl+Home/End 는 페이지 전환, 그 외는 no-op
+ * Ctrl+A 는 전체 선택(editor Spec §24.8), Ctrl+Home/End 는 페이지 전환, 그 외는 no-op
  * swallow) → bare-key 라우팅([resolveBareKeyRoute] —
  * 방향키/Home/End 는 shift 여부로 MoveCursor/ExtendSelection, Backspace/Delete/Enter 는
  * dispatch+consume, `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키는 클립보드 위임, Page Up/Down 은
@@ -2405,7 +2405,7 @@ internal fun handleEditorPreviewKey(
                 runClipboardAction(ClipboardAction.Copy, onFinalizeComposing, onClipboardAction, onResetBuffer)
             CtrlShortcutAction.Paste ->
                 runClipboardAction(ClipboardAction.Paste, onFinalizeComposing, onClipboardAction, onResetBuffer)
-            // Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8). 선택 생산자(I-EE7)라 Undo/Redo 와 동형인
+            // Ctrl+A — 전체 선택(editor Spec §24.8). 선택 생산자(I-EE7)라 Undo/Redo 와 동형인
             //   직전 finalize · 직후 reset 규율을 여기서 직접 수행한다.
             CtrlShortcutAction.SelectAll -> {
                 onFinalizeComposing()
@@ -2704,7 +2704,7 @@ internal enum class CtrlShortcutAction {
     /** Ctrl+V — 클립보드 붙여넣기(editor Spec §24.4) [ClipboardAction.Paste] 위임 후 소비. */
     Paste,
 
-    /** Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8) [EditorCommand.SelectPageText] dispatch 후 소비. */
+    /** Ctrl+A — 전체 선택(editor Spec §24.8) [EditorCommand.SelectPageText] dispatch 후 소비. */
     SelectAll,
 
     /**
@@ -2727,7 +2727,7 @@ internal enum class CtrlShortcutAction {
 
 /**
  * Ctrl 조합 단축키 판정 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩) / Ctrl+X = 잘라내기 /
- * Ctrl+C = 복사 / Ctrl+V = 붙여넣기(editor Spec §24.4) / Ctrl+A = 표시 페이지 텍스트 전체 선택
+ * Ctrl+C = 복사 / Ctrl+V = 붙여넣기(editor Spec §24.4) / Ctrl+A = 전체 선택
  * (editor Spec §24.8) / Ctrl+Home = 첫 페이지 전환 / Ctrl+End = 마지막 페이지 전환
  * (참고: editor Spec §9.4 — 뷰포트 전용, command 비생성).
  *
@@ -2804,7 +2804,7 @@ internal fun resolveCtrlShortcut(
             isRepeat -> CtrlShortcutAction.Consume
             else -> CtrlShortcutAction.Paste
         }
-        // Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8). Z/Y 와 동일 보수 정책:
+        // Ctrl+A — 전체 선택(editor Spec §24.8). Z/Y 와 동일 보수 정책:
         //   Shift/transform/repeat 게이트는 Consume(무동작 소비).
         Key.A -> when {
             shiftPressed -> CtrlShortcutAction.Consume

@@ -23,7 +23,8 @@ import org.junit.Test
  * 단위 테스트 — [EditorEngineImpl] 의 [EditorCommand.SelectPageText] 본문 + 활성 술어
  * [EditorEngineImpl.canSelectPageText] (editor Spec §24.8), 그리고 그 둘과
  * [EditorCommand.DeletePage] 가 공유하는 대상 해상 [EditorEngineImpl.resolveDisplayPageId]
- * (editor Spec §24.8, 참고: editor Spec §8.7.1).
+ * (editor Spec §24.8, 참고: editor Spec §8.7.1). A-1~A-6 은 선택이 텍스트를 걸친 시각
+ * 페이지가 2장 이상일 때 대상이 그 전 구간으로 확장되는 갈래(ADR-0136)를 다룬다.
  *
  * [StubLayoutEngine.stubCaretPosition] 으로 표시 페이지를 지정하고, 호출 인자는
  * [StubLayoutEngine.resolveCaretPositionCalls] 로 검증한다.
@@ -350,7 +351,7 @@ class EditorEngineImplSelectPageTextTest {
     }
 
     // =================================================================================
-    // A-1~A-6 — 전체 선택이 걸친 시각 페이지 전 구간으로 확장(ADR-0136 D4=B). F3p 는
+    // A-1~A-6 — 전체 선택이 걸친 시각 페이지 전 구간으로 확장(ADR-0136). F3p 는
     // [EditorEngineFixtures.crossFlowF3pDocument] — 흐름 A(문단 0,1) + 자식 EphemeralPage EA
     // (A 문단 1 을 담음) + 흐름 B(문단 0,1, 자식 없음). paragraphIds 순서는 [A0,A1,B0,B1].
     // =================================================================================
@@ -359,15 +360,17 @@ class EditorEngineImplSelectPageTextTest {
         document.pages.first { it is EphemeralPage }.id
 
     @Test
-    fun `A-1 forward selection spanning three visual pages selects the whole span and lands cursor at focus`() {
+    fun `A-1 forward cross-flow selection spanning two visual pages selects the whole span and lands cursor at focus`() {
         val builder = EditorEngineFixtures.crossFlowF3pDocument()
         stubCaretOn(ephemeralChildIdOf(builder.document))
         val anchor = EditorEngineFixtures.cursorAt(builder, 1, 2) // A1 offset 2
         val focus = EditorEngineFixtures.cursorAt(builder, 2, 3) // B0 offset 3
         val selection = Selection(anchor, focus)
-        // 독립 리터럴 — 걸친 시각 페이지 EA·PM(흐름 B 는 자식이 없어 owner 자신 전체가 1 장)·PB
-        // 중 첫 EA 시작 ~ 끝 PB 끝.
+        // 독립 리터럴 — 걸친 시각 페이지는 EA(흐름 A 의 자식)·PB(흐름 B 는 자식이 없어 owner
+        // 자신 전체가 1 장) 둘이다 — 첫 EA 시작 ~ 끝 PB 끝.
         val expected = Selection(Cursor(builder.paragraphIds[1], 0), Cursor(builder.paragraphIds[3], 4))
+        // 활성 술어는 무동작 판정의 정확한 여집합 — 아직 전부 선택되지 않았으므로 true.
+        assertTrue(engine.canSelectPageText(builder.document, focus, selection))
 
         val result = engine.execute(builder.document, focus, selection, EditorCommand.SelectPageText)
 
@@ -428,7 +431,7 @@ class EditorEngineImplSelectPageTextTest {
         val anchor = EditorEngineFixtures.cursorAt(builder, 0, 2) // A0 offset 2
         val focus = EditorEngineFixtures.cursorAt(builder, 1, 3) // A1 offset 3
         val selection = Selection(anchor, focus)
-        // 걸친 시각 페이지 PA·EA 둘뿐(D4=B) — PA 시작 ~ EA 끝.
+        // 걸친 시각 페이지 PA·EA 둘(같은 흐름의 자동 분할 경계) — PA 시작 ~ EA 끝.
         val expected = Selection(Cursor(builder.paragraphIds[0], 0), Cursor(builder.paragraphIds[1], 5))
 
         val result = engine.execute(builder.document, focus, selection, EditorCommand.SelectPageText)

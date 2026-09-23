@@ -146,13 +146,15 @@ internal object PageTextSelection {
     }
 
     /**
-     * [selection] 이 텍스트를 걸친 시각 페이지가 2장 이상이면 그 전 구간(첫 걸친 페이지의
-     * 시작 ~ 마지막 걸친 페이지의 끝)을, 아니면 `null` 을 돌려준다 — 전체 선택([SelectPageText])
-     * 이 표시 페이지 단위(①) 대신 걸친 페이지 전체(②)로 확장되는 기준(ADR-0136 D4=B).
+     * [selection] 이 텍스트를 걸친 시각 페이지가 2장 이상이면(흐름 무관) 그 전 구간(첫 걸친
+     * 페이지의 시작 ~ 마지막 걸친 페이지의 끝)을, 아니면 `null` 을 돌려준다 — 전체 선택
+     * ([EditorCommand.SelectPageText])이 표시 페이지 하나 대신 걸친 페이지 전체로 확장되는
+     * 기준(ADR-0136). 걸친 페이지가 1장 이하인 선택(한 장 안 선택 · 페이지 경계만 덮은 선택)은
+     * `null` 이다.
      *
      * [selection] 이 collapsed 이거나 정렬·흐름 구간 분해([Document.flowSegmentsBetween])가
-     * 미해상이면 `null` — 호출자([EditorEngineImpl.resolveSelectAllRange])가 표시 페이지 단위
-     * (①)로 낙하한다.
+     * 미해상이면 `null` — 호출자([EditorEngineImpl.resolveSelectAllRange])가 표시 페이지 단위로
+     * 낙하한다.
      *
      * 걸침 판정은 각 흐름 구간의 owner 가 가진 시각 페이지(owner 자신 + `ephemeralPageIds`
      * 순, 각 페이지의 정규형 범위는 [localRangeOf])마다 구간 `[s, e)` 와 페이지 범위 `[ps, pe)`

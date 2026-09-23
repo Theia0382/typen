@@ -612,7 +612,7 @@ internal object EditorEngineFixtures {
     }
 
     /**
-     * 전체 선택이 걸친 시각 페이지 전 구간으로 확장되는지(ADR-0136 D4=B) 검증용 페이지
+     * 전체 선택이 걸친 시각 페이지 전 구간으로 확장되는지(ADR-0136) 검증용 페이지
      * fixture(F3p) — 흐름 A·B 2 개. A 는 자식 [EphemeralPage] 를 가져 시각 페이지 3 장을
      * 만든다.
      *
