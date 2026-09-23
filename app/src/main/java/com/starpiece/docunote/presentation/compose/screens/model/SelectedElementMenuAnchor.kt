@@ -5,11 +5,7 @@ import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.bottomCenter
-import com.starpiece.docunote.domain.layout.model.bottomLeft
-import com.starpiece.docunote.domain.layout.model.bottomRight
 import com.starpiece.docunote.domain.layout.model.topCenter
-import com.starpiece.docunote.domain.layout.model.topLeft
-import com.starpiece.docunote.domain.layout.model.topRight
 
 /**
  * 선택 element (도형 / 이미지) context menu 의 상·하 anchor(page-local EMU, S1')를 산출합니다.
@@ -22,14 +18,10 @@ import com.starpiece.docunote.domain.layout.model.topRight
  *
  * # anchor 정의 — 회전 AABB 상하 중앙 ∓ 회전 핸들 오프셋
  *
- * 1. `bounds` 의 4꼭짓점(topLeft/topRight/bottomLeft/bottomRight)에 [ElementTransform.apply] 를
- *    적용합니다(pivot = `bounds` 중심) — element 가 실제로 화면에 보이는 가시 기하(S1')를 얻습니다.
- * 2. 변환된 4점의 min/max 로 축 정렬 경계 상자(AABB)를 구성합니다. **AABB 산출의 단일 소유 지점은
- *    이 함수입니다** — 코드베이스에 변환 AABB 산출 선례가 없고(신규 도입), min/max 구성이므로
- *    `left ≤ right`·`top ≤ bottom` 이 항상 성립해 [RectEMU] 의 좌표 순서 불변식을 별도 검사 없이
- *    만족합니다(빈 rect·역전 rect 가 구조적으로 발생하지 않음).
- * 3. AABB 의 상단/하단 중앙에서 [HandlePosition.ROTATION_HANDLE_OFFSET](180000 EMU ≈ 5mm)만큼
- *    각각 위/아래로 물러난 점을 상단/하단 anchor 로 반환합니다.
+ * AABB 산출은 [ElementTransform.transformedAabb] 가 단독 소유하며(꼭짓점 변환 자체는
+ * [ElementTransform.transformedCorners] 가 그 유일한 재료), 본 함수는 그 결과의 상단/하단 중앙에서
+ * [HandlePosition.ROTATION_HANDLE_OFFSET](180000 EMU ≈ 5mm)만큼 각각 위/아래로 물러난 점을
+ * 상단/하단 anchor 로 낸다.
  *
  * 어떤 회전 각도에서도 회전 핸들이 AABB 상단을 넘어 돌출하는 양은 이 오프셋 이하이므로(원 중심에서
  * 핸들까지 `h/2 + K`, AABB 상단까지 `(w/2)|sin θ| + (h/2)|cos θ|` — 차는 `K·cos θ − (w/2)|sin θ| ≤
@@ -59,14 +51,7 @@ internal fun selectedElementMenuAnchors(
     bounds: RectEMU,
     transform: ElementTransform
 ): Pair<PointEMU, PointEMU> {
-    val corners = listOf(bounds.topLeft, bounds.topRight, bounds.bottomLeft, bounds.bottomRight)
-        .map { transform.apply(it, bounds.centerX, bounds.centerY) }
-    val aabb = RectEMU(
-        left = corners.minOf { it.x },
-        top = corners.minOf { it.y },
-        right = corners.maxOf { it.x },
-        bottom = corners.maxOf { it.y }
-    )
+    val aabb = transform.transformedAabb(bounds)
     val offset = HandlePosition.ROTATION_HANDLE_OFFSET.toLong()
     val topAnchor = aabb.topCenter.offset(0L, -offset)
     val bottomAnchor = aabb.bottomCenter.offset(0L, offset)

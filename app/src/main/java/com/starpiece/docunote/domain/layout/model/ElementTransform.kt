@@ -252,6 +252,58 @@ data class ElementTransform(
         scaleY = scaleY * other.scaleY
     )
 
+    /**
+     * [bounds] 4꼭짓점에 이 변환을 적용한 결과를 **둘레 순서**
+     * (topLeft → topRight → bottomRight → bottomLeft)로 반환합니다.
+     *
+     * pivot 은 [bounds] 의 중심([RectEMU.centerX]/[RectEMU.centerY]) — [apply] 의 pivot 규약과
+     * 동일하며, Canvas 렌더링에서 회전/스케일의 pivot 으로 같은 중심을 쓰는
+     * [com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper.withElementTransform]
+     * 과도 일치합니다.
+     *
+     * 꼭짓점 변환의 **단일 소유 지점**입니다 — 축 정렬 경계 상자가 필요하면 [transformedAabb]
+     * 를, 회전 사각형(quad) 자체가 필요하면(예: 이미지 표시 윤곽) 이 함수를 직접 씁니다. 둘레
+     * 순서가 아니면 그 점들을 잇는 path 가 자기 교차하므로, 소비자는 반환 순서를 재배열하지
+     * 않고 그대로 사용해야 합니다.
+     *
+     * @param bounds 변환 전 바운딩 박스 (Page-local EMU). 회전/스케일 pivot 은 이 중심.
+     * @return 변환된 4꼭짓점, 둘레 순서(topLeft → topRight → bottomRight → bottomLeft).
+     */
+    fun transformedCorners(bounds: RectEMU): List<PointEMU> {
+        val pivotX = bounds.centerX
+        val pivotY = bounds.centerY
+        return listOf(bounds.topLeft, bounds.topRight, bounds.bottomRight, bounds.bottomLeft)
+            .map { apply(it, pivotX, pivotY) }
+    }
+
+    /**
+     * [bounds] 에 이 변환을 적용한 뒤의 **축 정렬 경계 상자**(AABB) — [transformedCorners] 4점의
+     * min/max 입니다.
+     *
+     * 두 번째 산식이 아니라 [transformedCorners] 를 유일한 재료로 삼는 파생값입니다 — min/max
+     * 는 점 순서에 무관하므로 [transformedCorners] 의 둘레 순서를 그대로 넘겨도 결과가 바뀌지
+     * 않습니다. min/max 로 구성하므로 `left ≤ right`·`top ≤ bottom` 이 항상 성립해 [RectEMU]
+     * 의 좌표 순서 불변식을 별도 검사 없이 만족합니다(빈 rect·역전 rect 가 구조적으로 발생하지
+     * 않음).
+     *
+     * element 가 화면에 실제로 보이는 표시 rect 의 SSoT 재료이며(종류 dispatch 는
+     * [com.starpiece.docunote.domain.document.model.displayBoundsEmu] 가 소유), 선택 메뉴
+     * anchor·되돌림 강조 밴드·뷰포트 착지가 모두 이 함수를 통해서만 회전/스케일이 반영된 경계를
+     * 얻습니다.
+     *
+     * @param bounds 변환 전 바운딩 박스 (Page-local EMU).
+     * @return 변환된 축 정렬 경계 상자 (Page-local EMU).
+     */
+    fun transformedAabb(bounds: RectEMU): RectEMU {
+        val corners = transformedCorners(bounds)
+        return RectEMU(
+            left = corners.minOf { it.x },
+            top = corners.minOf { it.y },
+            right = corners.maxOf { it.x },
+            bottom = corners.maxOf { it.y }
+        )
+    }
+
     companion object {
         /** 항등 변환 (변환 없음) */
         val IDENTITY = ElementTransform()

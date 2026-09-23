@@ -68,3 +68,33 @@ sealed interface PageElement {
      */
     fun translatedY(deltaY: Long): PageElement
 }
+
+/**
+ * element 가 화면에 실제로 보이는 **표시 rect** — [PageElement.bounds] 에 변환을 반영한 결과.
+ *
+ * [PageElement.bounds] 는 변환 이전의 base rect 입니다(move/rotate 는 [ShapeElement.transform] /
+ * [ImageElement.transform] 의 누적으로 표현되고 `bounds` 자체는 불변으로 둡니다). 선택 메뉴
+ * anchor·되돌림 강조 밴드·뷰포트 착지처럼 사용자가 실제로 보는 위치가 필요한 소비자는 `bounds`
+ * 가 아니라 이 함수를 읽어야 합니다.
+ *
+ * sealed `when` 으로 종류를 분기하며 `else` 가 없습니다 — [PageElement] 에 새 자식이 추가되면
+ * 이 함수가 그 종류를 다루지 않는 한 컴파일이 실패합니다. 표시 경로가 필요 없는 종류라면
+ * `bounds` 를 그대로 반환하는 한 줄이 최소 구현입니다.
+ *
+ * - [StrokeElement] — `transform` 필드가 없으므로(손글씨는 좌표 자체가 `points` 에 절대
+ *   Page-local EMU 로 저장됨) `bounds` 를 그대로 반환합니다.
+ * - [ShapeElement] / [ImageElement] — `transform.transformedAabb(bounds)`
+ *   ([com.starpiece.docunote.domain.layout.model.ElementTransform.transformedAabb]) 로,
+ *   변환이 반영된 축 정렬 경계 상자를 반환합니다.
+ *
+ * 꼭짓점 변환 산식 자체는 이 함수가 아니라
+ * [com.starpiece.docunote.domain.layout.model.ElementTransform.transformedCorners] 가 단일
+ * 소유합니다(Layout 모듈) — 이 함수는 element 종류별 dispatch 만 담당합니다.
+ *
+ * @return 변환이 반영된 표시 rect (Page-local EMU).
+ */
+fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
+    is StrokeElement -> bounds
+    is ShapeElement -> transform.transformedAabb(bounds)
+    is ImageElement -> transform.transformedAabb(bounds)
+}
