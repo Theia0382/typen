@@ -26,7 +26,7 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 /**
  * 강조 hold 지속(ms) — 페이드가 시작되기 전 피크 알파(1.0)를 유지하는 구간.
  *
- * D7=B(사용자 확정) 값이다. 총 지속은 본 상수와 [REVEAL_FADE_MS] 의 합이며 별도 상수를 두지
+ * 사용자가 확정한 값이다. 총 지속은 본 상수와 [REVEAL_FADE_MS] 의 합이며 별도 상수를 두지
  * 않는다 — `RevealHighlightLayer.kt` 한 파일이 시간 축 상수 2개를 단독 소유한다(SSoT).
  */
 internal const val REVEAL_HOLD_MS: Long = 400L
@@ -34,7 +34,7 @@ internal const val REVEAL_HOLD_MS: Long = 400L
 /**
  * 강조 페이드 지속(ms) — hold 구간 뒤 알파가 1.0 에서 0.0 으로 선형 감소하는 구간.
  *
- * D7=B(사용자 확정) 값이다. 커브가 선형인 것은 D7 의 선택 대상이 아니라 [revealFadeFactor]
+ * 사용자가 확정한 값이다. 커브가 선형인 것은 그 확정의 선택 대상이 아니라 [revealFadeFactor]
  * 오라클의 전제다 — ease 커브는 기대값이 보간 함수 재유도가 되어 단위 테스트가
  * false-green 여지를 갖게 된다.
  */
@@ -144,7 +144,7 @@ object RevealHighlightLayerTestTags {
  *    ([PositionCalculator.getDPI]), 획 path·글로우 폭은 [dpi] 를 권위로 쓰고, 도형은 [shapeRenderer]
  *    가 자기 dpi 로 그린다. [dpi] 는 호출자가 `DpiConstants.densityToDpi(LocalDensity.current.density)`
  *    로 얻은 값이고 [PositionCalculator.getDPI] 는 같은 함수에 `resources.displayMetrics.density` 를
- *    넣은 값이라 두 권위는 구성상 같다(P20). element 표시 기하는 owner page 밖(음수 page-local EMU)
+ *    넣은 값이라 두 권위는 구성상 같다. element 표시 기하는 owner page 밖(음수 page-local EMU)
  *    으로 돌출할 수 있으므로 음수를 거부하는 [PositionCalculator.documentToScreenRect] 경로는 쓰지
  *    않는다([buildRevealDrawItems] KDoc).
  * 2. **시간 축 구동** — `LaunchedEffect(highlight?.sequence)` 안 `withFrameNanos` 프레임 클록

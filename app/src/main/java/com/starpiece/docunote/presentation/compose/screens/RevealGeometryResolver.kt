@@ -14,7 +14,8 @@ import com.starpiece.docunote.presentation.compose.screens.layers.revealBandShap
 
 /**
  * [RevealGeometry.resolution] — [resolveRevealGeometry] 가 어느 [RevealArea] 갈래·경로로
- * 기하를 해상했는지. `EditorCanvas` 의 채록 3 갈래 분리(P16)와 가드의 판별면이다.
+ * 기하를 해상했는지. `EditorCanvas` 의 채록 3 갈래(미해상 · 폴백 · 일반 추종) 분리와 가드의
+ * 판별면이다.
  */
 internal enum class RevealResolution {
     /** [RevealArea.Overlays] 갈래. */
@@ -37,8 +38,8 @@ internal enum class RevealResolution {
  * @property bandPageId [com.starpiece.docunote.presentation.rendering.ViewportCalculator.computeBringIntoViewTransform]
  *   의 `pageId` 인자로 그대로 넘어가는 대상 Page 식별자.
  * @property bandRect 같은 호출의 `rectPageLocal` 인자 — page-local EMU 절대 rect. 여러
- *   [RevealArea.ParagraphSpan] fragment 에 걸친 경우 **첫 fragment** 의 rect 합집합이다(D2=A
- *   「위 정렬 우선」과 같은 방향).
+ *   [RevealArea.ParagraphSpan] fragment 에 걸친 경우 **첫 fragment** 의 rect 합집합이다
+ *   (「위 정렬 우선」과 같은 방향).
  * @property bands [com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightLayer]
  *   가 그리는 강조 rect 묶음 전체 — [bandRect] 와 달리 여러 Page/fragment 에 걸친 영역을 전부 싣는다.
  * @property resolution 해상 경로 — [RevealResolution] 참조.
@@ -73,7 +74,7 @@ internal data class RevealGeometry(
  * @return 해상된 [RevealGeometry], 또는 `null` — [RevealArea.Overlays]·[RevealArea.WholePage] 는 대상
  *   페이지가 [document] 에 없을 때, [RevealArea.ParagraphSpan] 은 붕괴 폴백의 caret 이 해상되지 않거나
  *   (문단 id 소멸 포함) caret 페이지가 없을 때뿐이다. fragment 가 0 개인 붕괴 span 은 `null` 이 아니라
- *   폴백으로 해상된다. 호출자는 `null` 을 "이동·강조 없음" 으로 처리한다(D10=A).
+ *   폴백으로 해상된다. 호출자는 `null` 을 "이동·강조 없음" 으로 처리한다.
  */
 internal fun resolveRevealGeometry(
     target: RevealTarget,
@@ -133,7 +134,7 @@ internal fun resolveRevealGeometry(
 }
 
 /**
- * D8=D — 붕괴 [RevealArea.ParagraphSpan](표시 fragment 를 하나도 못 만드는 0 자 대상, 예:
+ * 붕괴 [RevealArea.ParagraphSpan](표시 fragment 를 하나도 못 만드는 0 자 대상, 예:
  * 빈 문단에 쓴 글자를 도로 지우는 되돌림)의 밴드 폴백.
  *
  * **폭은 이전 세대, 높이·위치는 현재 세대** — [RevealArea.ParagraphSpan.removedRuns] 는
@@ -142,14 +143,14 @@ internal fun resolveRevealGeometry(
  * 분리가 "이전 레이아웃 rect 를 그대로 쓰는" 세대 발산(변환 이전 `bounds` 를 읽던 결함 ②와
  * 동류)을 차단한다.
  *
- * 측정 폭이 `0` 이하(빈 `removedRuns` 포함 — 예: 서식만 바뀐 되돌림, D11=A)면 본문 폭을 그대로
+ * 측정 폭이 `0` 이하(빈 `removedRuns` 포함 — 예: 서식만 바뀐 되돌림)면 본문 폭을 그대로
  * 쓴다. 그 외에는 측정 폭을 본문 폭 상한으로 clamp 한다("본문 폭 상한"). 그 결과 `right <= left`
- * 로 퇴화하면(극단 입력) 본문 영역 전체로 대체한다(P29 — 폭 0 이하 밴드를 만들지 않는다).
+ * 로 퇴화하면(극단 입력) 폭 0 이하 밴드를 만들지 않도록 본문 영역 전체로 대체한다.
  *
  * 밴드 페이지는 `caret.pageId`(표시 페이지 — [com.starpiece.docunote.domain.document.model.EphemeralPage]
  * 일 수 있다)다. [RevealTarget.ownerPageId](항상 PermanentPage)가 아니다.
  *
- * @return 해상된 [RevealGeometry], 또는 `null`(caret 미해상 · 대상 페이지 소멸 — D10=A).
+ * @return 해상된 [RevealGeometry], 또는 `null`(caret 미해상 · 대상 페이지 소멸).
  */
 private fun resolveCollapsedParagraphSpanFallback(
     area: RevealArea.ParagraphSpan,

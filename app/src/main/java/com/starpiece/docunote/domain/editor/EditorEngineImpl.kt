@@ -140,8 +140,8 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *     [ParagraphId] 발급 + 동일 [com.starpiece.docunote.domain.document.model.ParagraphFormat]
  *     보존 ([splitParagraphAtCharOffset]). cursor 는 rightPart 의 charOffset 0 으로 이동.
  *
- * spec §9 + §11.1:
- *   - §11.1 [executeRollbackToSnapshot] — IME composing cancel path 의 단일 진입점.
+ * 참고: editor Spec §9 · §11.1:
+ *   - editor Spec §11.1 [executeRollbackToSnapshot] — IME composing cancel path 의 단일 진입점.
  *     명시 [DocumentSnapshot] 으로 모델 / cursor / selection 을 복원하고 LayoutEngine 에
  *     전체 재계산을 위임 ([LayoutEngine.layoutDocument]). UndoStack / RedoStack 변동 0.
  *     [EditorCommand.RollbackToSnapshot] 으로 dispatch.
@@ -1121,11 +1121,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §9 + §11.1 — RollbackToSnapshot (IME composing cancel path)
+    // 참고: editor Spec §9 · §11.1 — RollbackToSnapshot (IME composing cancel path)
     // =================================================================================
 
     /**
-     * spec §11.1 · §10.4 — 명시 [snapshot] 으로 rollback. IME composing cancel path 의 단일 진입점.
+     * editor Spec §11.1 · §10.4 — 명시 [snapshot] 으로 rollback. IME composing cancel path 의 단일 진입점.
      *
      * UndoStack 외부 동작:
      * 본 메서드는 UndoStack / RedoStack 에 새 entry 를 push 하지 않습니다. composing 시작

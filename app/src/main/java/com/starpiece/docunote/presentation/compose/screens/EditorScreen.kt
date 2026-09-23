@@ -1700,7 +1700,7 @@ fun EditorScreen(
                     //   currentPageIndex 단일 위치, PageThumbnailPanel 호출부).
                     pageJumpRequest = pageJumpRequest,
                     onPageJumpHandled = { pageJumpRequest = null },
-                    // Undo/Redo 되돌림 지점 노출(D2=A·D3=B) 결선 — 소진은
+                    // Undo/Redo 되돌림 지점 노출(뷰포트 이동 + 강조) 결선 — 소진은
                     //   [EditorViewModel.onRevealHandled] 로 위임한다(ViewModel 소유 상태의
                     //   clear 는 ViewModel 자신의 메서드를 거친다 — 로컬 var 인 pageJumpRequest
                     //   와 달리 화면이 직접 null 대입하지 않는다).

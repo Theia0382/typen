@@ -45,7 +45,7 @@ import org.junit.Test
  * WholePage)를 해상하고, 각 갈래의 미해상 `null` 을 검증한다. [resolveRevealGeometry] 자체를
  * 다시 호출해 기대값을 만들지 않는다 — `ParagraphSpan`/`WholePage` 갈래의 기대값은
  * [LayoutEngineImpl.resolveSelectionBounds]/[LayoutEngineImpl.computeContentArea] 를 테스트가
- * **독립적으로 직접 호출**해 얻은 결과([RectEMU.union] 은 이미 별도 리터럴로 검증된 Stage 1
+ * **독립적으로 직접 호출**해 얻은 결과([RectEMU.union] 은 이미 별도 리터럴로 검증된 합집합
  * 산식이므로 그 결과를 합치는 데만 재사용한다 — `resolveRevealGeometry` 의 분기 로직 자체를
  * 재유도하지 않는다)로 구성한다. `Overlays` 갈래의 기대값은 전부 손계산 리터럴이다 —
  * `transformedAabb`/`displayBoundsEmu`/`resolveRevealGeometry` 를 호출해 조립하지 않는다.
@@ -126,11 +126,12 @@ class RevealGeometryResolverTest {
 
     /**
      * L-B0 — 산출(domain)→해상(presentation) 경계를 [computeRevealTarget]·[resolveRevealGeometry]
-     * 실 함수로 합성 호출한다(Stage 8 guard — 결함 ②, pre-fix RED. 구현 커밋에서 **무수정** GREEN
-     * 이 되어야 한다 — R17). 이동 이력(`transform.offsetY`)이 있는 [ShapeElement] 가 되돌림으로
-     * 사라지는 시나리오에서, band 좌표는 `bounds` 가 아니라 `bounds + transform` 의 표시 rect
-     * 여야 한다. 현행 `RevealTargetScanner.diffOverlays`(`:116`)는 `.bounds` 를 그대로 읽으므로
-     * Δ 가 반영되지 않는다.
+     * 실 함수로 합성 호출하는 가드다(결함 ② — 이동 이력이 있는 element 삭제 되돌림에서 band
+     * 좌표가 변환 전 bounds 로 어긋나는 결함, pre-fix RED). 결함을 고치는 구현 커밋에서는 이
+     * 테스트 자체를 수정하지 않고 그대로 GREEN 이 되어야 한다. 이동 이력(`transform.offsetY`)이
+     * 있는 [ShapeElement] 가 되돌림으로 사라지는 시나리오에서, band 좌표는 `bounds` 가 아니라
+     * `bounds + transform` 의 표시 rect 여야 한다. 현행 `RevealTargetScanner.diffOverlays`(`:116`)는
+     * `.bounds` 를 그대로 읽으므로 Δ 가 반영되지 않는다.
      */
     @Test
     fun `L-B0 산출에서 해상까지 합성 — 이동 이력 element 삭제 되돌림의 band 는 표시 rect`() {
@@ -341,7 +342,7 @@ class RevealGeometryResolverTest {
 
     /**
      * L-A2 — 붕괴 span(span 이 덮는 문단이 전부 0 자라 `resolveSelectionBounds` 가 fragment 를
-     * 하나도 못 만드는 경우)도 기하가 해상돼야 한다(D8=D, pre-fix RED — 현행은 `firstOrNull() ?:
+     * 하나도 못 만드는 경우)도 기하가 해상돼야 한다(pre-fix RED — 현행은 `firstOrNull() ?:
      * return null` 로 여기서 즉시 `null` 이 된다). 기대 리터럴은 `newEngine()` 의 기본 fixture
      * (margins 0, pageSize 10,000,000×100,000,000 EMU, line height 50,000 EMU)로 손계산한다 —
      * `resolveCaretPosition` 을 호출해 기대값을 만들지 않는다.

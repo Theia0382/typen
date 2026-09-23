@@ -105,7 +105,7 @@ internal fun computeRevealTarget(before: Document, after: Document): RevealTarge
  * 한 조건으로 두 경우(한쪽 부재 · 인스턴스 상이)를 함께 잡는다(부재 쪽은 맵 조회가 `null`
  * 이라 자연히 `!==` 가 참이다). 변경된 각 id 에 대해 살아있으면 after 쪽 인스턴스를, 삭제됐으면
  * before 쪽 인스턴스를 그대로 싣는다 — bounds 를 읽지도 합치지도 않는다(표시 rect 산출은
- * presentation 이 [com.starpiece.docunote.domain.document.model.displayBoundsEmu] 로 읽는다, P19).
+ * presentation 이 [com.starpiece.docunote.domain.document.model.displayBoundsEmu] 로 읽는다).
  *
  * @return 변경된 element 가 있으면 그 목록(`(beforeMap.keys + afterMap.keys)` 순서 — 결정론적),
  *   없으면 `null`

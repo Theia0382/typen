@@ -37,9 +37,8 @@ import org.junit.Test
  * 단위 테스트.
  *
  * [EditorEngine] mockk — Domain Layer 격리. [EditorEngineImpl] 이 실제로 [RevealTarget] 을
- * 어떻게 산출하는지는 `RevealTargetScannerTest`(Stage 1) · `EditorEngineImplUndoRevealTargetTest`
- * (Stage 2) 가 전담하고, 본 파일은 그 산출 결과를 [EditorViewModel] 이 정확히 채널로 하향하는지만
- * 검증한다.
+ * 어떻게 산출하는지는 `RevealTargetScannerTest` · `EditorEngineImplUndoRevealTargetTest` 가
+ * 전담하고, 본 파일은 그 산출 결과를 [EditorViewModel] 이 정확히 채널로 하향하는지만 검증한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelRevealRequestTest {

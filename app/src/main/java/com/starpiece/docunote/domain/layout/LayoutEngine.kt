@@ -30,9 +30,9 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  *
  * # 책임
  *
- * 본 인터페이스는 LayoutEngine Spec §13.1 의 17 메서드(책임 H 의 페이지 표시 슬라이스 질의
+ * 본 인터페이스는 layout-engine Spec §13.1 의 17 메서드(책임 H 의 페이지 표시 슬라이스 질의
  * [computePageTextSlice] 와 run 폭 측정 질의 [measureRunsWidth] 포함)를 정의한다. 책임 영역
- * 매트릭스 (spec §1.2):
+ * 매트릭스 (layout-engine Spec §1.2):
  *
  * | 책임 | 영역 | 노출 |
  * |---|---|---|
@@ -43,7 +43,7 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  * | E | 격상 (Promotion — §7) | 시그니처 + default body |
  * | F | 페이지 나누기 (Split — §8) | 시그니처 + default body |
  * | G | 페이지 합치기 (Merge — §9) | 시그니처 + default body |
- * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 / run 폭 측정 query (§10 / §11 / §13.5) | 시그니처 + default body (시각 라인 질의 2종은 완전 본문) |
+ * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 / run 폭 측정 query (참고: layout-engine Spec §10 / §11 / §13.5) | 시그니처 + default body (시각 라인 질의 2종은 완전 본문) |
  * | J | PermanentPage 별 흐름 격리 (I-FP5 — §6.4) | 구현 |
  * | K | 3-tier 캐시 (§12) | 구현 |
  *

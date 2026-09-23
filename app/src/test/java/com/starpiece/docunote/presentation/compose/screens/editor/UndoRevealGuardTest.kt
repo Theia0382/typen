@@ -50,7 +50,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
 
 /**
- * DOCUNOTE-294 되돌림(Undo/Redo) 지점 가시화 — 실 [EditorScreenHost] 조립 위
+ * 되돌림(Undo/Redo) 지점 가시화 — 실 [EditorScreenHost] 조립 위
  * ([PageNavigationGuardHarness.hostEditor]) guard-first 가드(G1·G2·G3·G5·G-R9).
  *
  * # 오라클 규율
@@ -64,12 +64,13 @@ import org.robolectric.shadows.ShadowLog
  *
  * # "RED" 의 두 종류
  *
- * G1·G3·G5·G-R9(leg①·②)는 **현재 HEAD(Stage 5 결선 이전)에서 pre-fix RED 를 실측**한 가드다 —
+ * G1·G3·G5·G-R9(leg①·②)는 **뷰포트 추종·강조 결선 이전 HEAD 에서 pre-fix RED 를 실측**한 가드다 —
  * 결선이 없으므로 Undo/Redo 가 화면을 전혀 움직이지 않는다(G1: `AddOverlay`/`undo` 는 cursor 를
  * 건드리지 않아 `CaretFollowKey`(`data class`) 값이 동일해 추종 `LaunchedEffect` 조차 재시작하지
  * 않는다 / G3: 규칙 4 가 비-TextInput 모드를 이미 봉쇄한다 / G5: `RevealHighlightLayerTestTags
- * .REVEAL_CANVAS` 노드 자체가 없다(Stage 4 는 Layer 를 신설만 하고 배치하지 않았다) / G-R9: reveal
- * 경로 자체가 없어 착지가 caret 밴드로 수렴하고 억제 채록도 없다). G2 는 **판별력이 없다** —
+ * .REVEAL_CANVAS` 노드 자체가 없다(강조 Layer 를 신설만 하고 EditorCanvas 트리에 배치하지
+ * 않았다) / G-R9: reveal 경로 자체가 없어 착지가 caret 밴드로 수렴하고 억제 채록도 없다). G2 는
+ * **판별력이 없다** —
  * 현재도 일반 추종이 우연히 같은 caret 밴드로 이동시키므로 pre-fix 에도 GREEN 이며, 회귀
  * 방지용으로만 둔다(문면 명시).
  *
@@ -129,11 +130,11 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     )
 
     // ============================================================
-    // G1 — AC2·AC4, overlay entry undo (pre-fix RED)
+    // G1 — overlay entry undo, 뷰포트가 되돌림 밴드로 이동해야 한다 (pre-fix RED)
     // ============================================================
 
     @Test
-    fun `G1 AC2-AC4 overlay entry undo`() {
+    fun `G1 overlay entry undo`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -180,14 +181,14 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "G1 AC2/AC4 — overlay entry undo 뒤 되돌림 밴드(page3 shape bounds)로 뷰포트가 이동해야 " +
+            "G1 — overlay entry undo 뒤 되돌림 밴드(page3 shape bounds)로 뷰포트가 이동해야 " +
                 "한다(기대 rootY=$expectedRootY, 실측=$actualRootY)"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
     // ============================================================
-    // G6 — AC2, 이동 이력(transform) 있는 element 의 되돌림 밴드는 표시 rect 로 착지한다
-    //   (Stage 8 guard — 결함 ②, pre-fix RED)
+    // G6 — 이동 이력(transform) 있는 element 의 되돌림 밴드는 표시 rect 로 착지한다
+    //   (결함 ②, pre-fix RED)
     //
     // 현행 RevealTargetScanner.diffOverlays 는 .bounds(변환 이전 base rect)를 읽으므로 착지가
     //   px(bounds.bottom) 기준이 되어 Δ 만큼 어긋난다 — 실기기에서 관측된 +800 px 편차의 단위
@@ -196,7 +197,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     // ============================================================
 
     @Test
-    fun `G6 AC2 이동이력 element 되돌림 밴드는 표시 rect 로 착지`() {
+    fun `G6 이동이력 element 되돌림 밴드는 표시 rect 로 착지`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -248,13 +249,13 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "G6 AC2 — 이동 이력 element 의 되돌림 밴드는 표시 rect(bounds + transform)로 착지해야 " +
+            "G6 — 이동 이력 element 의 되돌림 밴드는 표시 rect(bounds + transform)로 착지해야 " +
                 "한다(기대 rootY=$expectedRootY, 실측=$actualRootY)"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
     // ============================================================
-    // G7 — AC2·AC3, 0 자로 붕괴하는 되돌림 대상(결함 ①, pre-fix RED)
+    // G7 — 0 자로 붕괴하는 되돌림 대상(결함 ①, pre-fix RED)
     //
     // 현행 RevealGeometryResolver.resolveRevealGeometry 의 ParagraphSpan 갈래는
     //   fragments.firstOrNull() ?: return null 이라, span 이 덮는 문단이 전부 0 자로 붕괴하면
@@ -286,7 +287,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     @Test
-    fun `G7 leg1 AC2-AC3 0자 되돌림 대상은 caret 줄 밴드로 이동`() {
+    fun `G7 leg1 0자 되돌림 대상은 caret 줄 밴드로 이동`() {
         val document = buildEmptyParagraphPage3Document()
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -329,15 +330,16 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "G7 leg① AC2/AC3 — 0 자로 붕괴한 되돌림 대상도 caret 줄 밴드(측정 폭 폴백)로 이동해야 " +
+            "G7 leg① — 0 자로 붕괴한 되돌림 대상도 caret 줄 밴드(측정 폭 폴백)로 이동해야 " +
                 "한다(기대 rootY=$expectedRootY, 실측=$actualRootY)"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
     /**
      * leg① 과 같은 붕괴 시나리오를, caret 줄이 **이미 여백 밴드 안**에 오도록 top margin 을 둔
-     * 1 페이지 문서로 반복한다 — 이동은 0 이어야 하지만(AC5 와 동형), 기하가 해상됐다는 사실은
-     * 채록으로만 판별된다(§3.6). margin 은 pR(viewport 4%) 을 넉넉히 넘는 값으로 고정해 caret
+     * 1 페이지 문서로 반복한다 — 이동은 0 이어야 하지만(이미 화면 안이면 이동하지 않는 것과
+     * 동형), 기하가 해상됐다는 사실은 이동으로는 드러나지 않으므로 폴백 로그 채록으로만
+     * 판별된다. margin 은 pR(viewport 4%) 을 넉넉히 넘는 값으로 고정해 caret
      * 밴드가 margin 안에 들어오게 한다.
      */
     private fun buildEmptyParagraphMarginBandDocument(): Document {
@@ -364,7 +366,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     @Test
-    fun `G7 leg2 AC3 이미 여백밴드 안이면 이동 0 이고 폴백 채록만 남는다`() {
+    fun `G7 leg2 이미 여백밴드 안이면 이동 0 이고 폴백 채록만 남는다`() {
         val document = buildEmptyParagraphMarginBandDocument()
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -400,7 +402,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
 
         val rootYAfter = contentAnchorRootY()
         assertWithMessage(
-            "G7 leg② AC3 — 이미 여백 밴드 안이면 이동 0 이어야 한다(기대=$rootYBefore, 실측=$rootYAfter)"
+            "G7 leg② — 이미 여백 밴드 안이면 이동 0 이어야 한다(기대=$rootYBefore, 실측=$rootYAfter)"
         ).that(rootYAfter.toDouble()).isWithin(1.0).of(rootYBefore.toDouble())
 
         val fallbackLogs = ShadowLog.getLogsForTag("EditorCanvas")
@@ -418,11 +420,11 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     // ============================================================
-    // G2 — AC2 텍스트 축, 판별력 없음(회귀 방지용, pre-fix 에도 GREEN)
+    // G2 — 텍스트 축, 판별력 없음(회귀 방지용, pre-fix 에도 GREEN)
     // ============================================================
 
     @Test
-    fun `G2 AC2 텍스트 축 회귀방지용 판별력없음`() {
+    fun `G2 텍스트 축 회귀방지용 판별력없음`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -457,7 +459,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "G2 AC2 텍스트 축(판별력 없음 — 일반 추종이 우연히 같은 자리로 옮긴다, 회귀 방지용) — " +
+            "G2 텍스트 축(판별력 없음 — 일반 추종이 우연히 같은 자리로 옮긴다, 회귀 방지용) — " +
                 "기대 rootY=$expectedRootY, 실측=$actualRootY"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
@@ -511,24 +513,25 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "G3 C-2 — ShapeDrawing 무장 중에도 Undo 되돌림 밴드로 이동해야 한다(방침 P5, InputMode " +
+            "G3 C-2 — ShapeDrawing 무장 중에도 Undo 되돌림 밴드로 이동해야 한다(InputMode " +
                 "게이트 없음) — 기대 rootY=$expectedRootY, 실측=$actualRootY"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
     // ============================================================
-    // G5 — AC3·AC5, 여백 밴드 안 대상은 이동 0 + 강조 노드 존재 (pre-fix RED — 노드 부재)
+    // G5 — 여백 밴드 안 대상은 이동 0 + 강조 노드 존재 (pre-fix RED — 노드 부재)
     //
     // 노드 단언의 판별 범위 — `REVEAL_CANVAS` 는 always-on sibling(z=2.75, InputMode 분기 밖)
     //   이라 결선 이후에는 강조 대상 유무와 무관하게 존재한다. 따라서 이 단언이 봉인하는 것은
     //   **강조 Layer 가 EditorCanvas 트리에 결선되어 있다**는 사실(pre-fix 에는 노드 자체가
     //   없었다)이지, 이 Undo 프레임에 강조가 실제로 발화했다는 사실이 아니다. 알파 곡선 자체는
     //   RevealFadeFactorTest(정책 층)·RevealFadeIdiomVirtualTimeProbeTest(구동 층)가 봉인하고,
-    //   "눈에 보이는 강조" 판정은 실기기 항목(R14·R6b·R16) 소관이다.
+    //   "눈에 보이는 강조" 판정은 이 단위 테스트가 아니라 실기기에서 직접 조작해 확인하는
+    //   항목이다.
     // ============================================================
 
     @Test
-    fun `G5 AC3-AC5 여백밴드 안 대상은 이동 0, 강조 노드는 존재`() {
+    fun `G5 여백밴드 안 대상은 이동 0, 강조 노드는 존재`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(1)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -551,7 +554,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val insetBottom = viewportRect.height - pR
         assertWithMessage(
             "전제 — band(top=$topPx, bottom=$bottomPx) 가 여백 밴드 안(insetTop=$pR..insetBottom=" +
-                "$insetBottom)이어야 AC5 no-op 을 판별한다"
+                "$insetBottom)이어야 이동 0(no-op) 을 판별한다"
         ).that(topPx.toFloat() >= pR && bottomPx.toFloat() <= insetBottom).isTrue()
 
         val rootYBefore = contentAnchorRootY()
@@ -569,15 +572,15 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
 
         val rootYAfter = contentAnchorRootY()
         assertWithMessage(
-            "G5 AC5 — 여백 밴드 안 대상은 이동 0 이어야 한다(기대=$rootYBefore, 실측=$rootYAfter)"
+            "G5 — 여백 밴드 안 대상은 이동 0 이어야 한다(기대=$rootYBefore, 실측=$rootYAfter)"
         ).that(rootYAfter.toDouble()).isWithin(1.0).of(rootYBefore.toDouble())
 
         composeTestRule.onNodeWithTag(RevealHighlightLayerTestTags.REVEAL_CANVAS).assertExists()
     }
 
     // ============================================================
-    // G-R9 — 규칙 ⑨(D6=A), 2 leg. 단독 판별 불가(R11)라 leg①(착지=되돌림 밴드) + leg②
-    //   (추종 채록 0건)로 나눈다.
+    // G-R9 — 규칙 ⑨, 2 leg. 이동만으로는 규칙 ⑨ 발화를 단독 판별할 수 없어(추종이 우연히 같은
+    //   자리로 이동시킬 수 있다) leg①(착지=되돌림 밴드) + leg②(추종 채록 0건)로 나눈다.
     // ============================================================
 
     private data class MultiParagraphFixture(val document: Document, val paragraphs: List<Paragraph>)
@@ -672,7 +675,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val expectedRootYBand = viewportRect.top - expectedOffsetYBand
 
         // 판별력 — caret(p3, 복원 selection 의 focus)기준 착지와 달라야 leg① 이 "배치 권위 =
-        //   되돌림 밴드" 를 실제로 갈라 보인다(R11).
+        //   되돌림 밴드" 를 실제로 갈라 보인다.
         val restoredCursor = editorViewModel.cursor.value
         val caret = layoutEngine.resolveCaretPosition(
             restoredDocument, restoredCursor.paragraphId, restoredCursor.charOffset, restoredCursor.affinity
@@ -680,7 +683,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val expectedOffsetYCaret = (pageTop + px(caret.rect.top) - pR).coerceIn(0f, maxOffsetY)
         val expectedRootYCaret = viewportRect.top - expectedOffsetYCaret
         assertWithMessage(
-            "전제(판별력, R11) — band 기대 rootY($expectedRootYBand) 와 caret 기대 rootY(" +
+            "전제(판별력) — band 기대 rootY($expectedRootYBand) 와 caret 기대 rootY(" +
                 "$expectedRootYCaret) 가 달라야 한다"
         ).that(kotlin.math.abs(expectedRootYBand - expectedRootYCaret)).isGreaterThan(1f)
 

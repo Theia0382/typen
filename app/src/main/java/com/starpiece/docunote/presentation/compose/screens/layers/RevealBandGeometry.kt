@@ -173,7 +173,7 @@ internal sealed interface RevealDrawItem {
  * 항([RevealDrawItem])으로 1회 변환한다 — [RevealHighlightLayer] 의 `remember` 가 호출해 프레임마다
  * 재변환하지 않는다.
  *
- * page-local EMU → content pixel 변환의 dpi 권위는 두 갈래다(P20) — rect 항·이미지 quad 꼭짓점은
+ * page-local EMU → content pixel 변환의 dpi 권위는 두 갈래다 — rect 항·이미지 quad 꼭짓점은
  * [PositionCalculator.getDPI], 획 path·글로우 폭은 [dpi] 파라미터([StrokePathGenerator]·
  * [CoordinateSystem.pointToPixel]). 두 값은 구성상 같다 — [dpi] 는 호출자가
  * `DpiConstants.densityToDpi(LocalDensity.current.density)` 로 얻고 [PositionCalculator.getDPI] 는

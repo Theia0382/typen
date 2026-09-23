@@ -58,7 +58,7 @@ import org.robolectric.annotation.Config
 import kotlin.math.abs
 
 /**
- * D9=C — element 종류별 되돌림 강조 형상의 recording Canvas 가드.
+ * element 종류별 되돌림 강조 형상의 recording Canvas 가드.
  *
  * 실 [revealBandShapes] → [buildRevealDrawItems] → [drawRevealHighlightContent] 를
  * `mockk<Canvas>(relaxed = true)` 로 직접 구동한다(replica 아님 — 선례

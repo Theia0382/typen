@@ -32,7 +32,7 @@ sealed interface RevealArea {
     /**
      * overlay(손글씨 / 도형 / 이미지) 변경이 만든 영역 — 바뀐 element 자체(무엇이 바뀌었는가,
      * identity)를 그대로 실어 나른다. 표시 rect·표시 형상 같은 기하 지식은 여기서 계산하지
-     * 않는다(P19) — 그 산출은 presentation 층(`resolveRevealGeometry` / `revealBandShapes`)의
+     * 않는다 — 그 산출은 presentation 층(`resolveRevealGeometry` / `revealBandShapes`)의
      * 몫이다. domain 은 "무엇이 바뀌었는가"만 말한다.
      *
      * @property elements 바뀐 element 목록(추가/삭제/이동·스타일 변경 — [PageElement.bounds]
