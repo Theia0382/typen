@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.findPreviousNonEmptyFlowPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.findRunIndexAtOffset
+import com.starpiece.docunote.domain.document.flowSegmentsBetween
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -972,10 +973,14 @@ class EditorEngineImpl(
     /**
      * editor Spec §4.2.4 — 현재 selection 범위 삭제.
      *
-     * collapsed selection · 어느 끝점이든 미해상 · cross-PermanentPage · offset 상한 초과는
-     * 모두 [ExecutionOutcome.NoOp] 로 강등한다. 성공 시 커서는 접합점(= 정렬된 시작 문단 id /
-     * 시작 offset — head 승계, [deleteFlowCharRange] 와 동형)에 놓이고 selection 은 그
-     * 지점에서 collapse 된다.
+     * collapsed selection · 어느 끝점이든 미해상 · offset 상한 초과는 [ExecutionOutcome.NoOp]
+     * 로 강등한다. 선택이 하나의 흐름(PermanentPage) 안이면 그 구간만 지우고, 여러 흐름에
+     * 걸쳐 있으면 [com.starpiece.docunote.domain.document.flowSegmentsBetween] 이 분해한
+     * 구간마다 독립적으로 [deleteFlowCharRange] 를 적용한다 — 흐름끼리는 잇지 않고 페이지
+     * 구조를 그대로 보존한다(흐름 격리). 흐름 경계만 덮어 실제 삭제 구간이 없는 선택은
+     * 문서를 바꾸지 않는 [ExecutionOutcome.Success] 다. 성공 시 커서는 언제나 정렬된
+     * 시작점(= 시작 흐름 구간의 접합점과 같은 값, [deleteFlowCharRange] 와 동형)에 놓이고
+     * selection 은 그 지점에서 collapse 된다 — 시작 흐름의 구간이 버려져도 같은 식이 성립한다.
      *
      * 끝점 해상은 [orderSelectionEndpoints] 의 non-null 반환에 기대지 않고 본 함수가 각각
      * [findOwningPermanentPage] 로 명시 검사한다 — 정렬 helper 의 동일 문단 단축 갈래는 owner
@@ -997,31 +1002,58 @@ class EditorEngineImpl(
             ?: return degradeCursorUnresolvable(document, cursor, selection, start.paragraphId, "DeleteSelection")
         val (endOwner, endIndex) = document.findOwningPermanentPage(end.paragraphId)
             ?: return degradeCursorUnresolvable(document, cursor, selection, end.paragraphId, "DeleteSelection")
-        if (startOwner.id != endOwner.id) {
-            return noOpResult(document, cursor, selection, "DeleteSelection cross-PermanentPage selection unsupported")
-        }
         val startLength = startOwner.flow.paragraphs[startIndex].textLength()
-        val endLength = startOwner.flow.paragraphs[endIndex].textLength()
+        val endLength = endOwner.flow.paragraphs[endIndex].textLength()
         if (start.charOffset !in 0..startLength || end.charOffset !in 0..endLength) {
             return noOpResult(document, cursor, selection, "DeleteSelection offset out of paragraph range")
         }
-        val deletion = deleteFlowCharRange(
-            startOwner.flow.paragraphs,
-            FlowCharSpan(startIndex, start.charOffset, endIndex, end.charOffset)
-        )
-        val updatedOwner = PermanentPage(
-            id = startOwner.id,
-            pageSettings = startOwner.pageSettings,
-            overlays = startOwner.overlays,
-            flow = TextFlow(paragraphs = deletion.newParagraphs),
-            ephemeralPageIds = startOwner.ephemeralPageIds
-        )
+        val segments = document.flowSegmentsBetween(
+            startParagraphId = start.paragraphId,
+            startCharOffset = start.charOffset,
+            endParagraphId = end.paragraphId,
+            endCharOffset = end.charOffset
+        ) ?: return degradeCursorUnresolvable(document, cursor, selection, start.paragraphId, "DeleteSelection")
+
+        val nonEmptySegments = segments.filterNot {
+            it.startParaIndex == it.endParaIndex && it.startCharOffset == it.endCharOffset
+        }
+        val newCursor = Cursor(start.paragraphId, start.charOffset)
+        if (nonEmptySegments.isEmpty()) {
+            // 흐름 경계만 덮은 선택(구간이 전부 비어 있음) — 실 삭제가 없으므로 입력
+            // document 인스턴스를 그대로 돌린다.
+            return EditorResult(
+                document = document,
+                cursor = newCursor,
+                selection = Selection.collapsed(newCursor),
+                outcome = ExecutionOutcome.Success
+            )
+        }
+
+        var updatedDocument = document
+        val changedOwnerIds = mutableSetOf<PageId>()
+        val invalidatedParagraphIds = mutableSetOf<ParagraphId>()
+        for (segment in nonEmptySegments) {
+            val deletion = deleteFlowCharRange(
+                segment.owner.flow.paragraphs,
+                FlowCharSpan(segment.startParaIndex, segment.startCharOffset, segment.endParaIndex, segment.endCharOffset)
+            )
+            val updatedOwner = PermanentPage(
+                id = segment.owner.id,
+                pageSettings = segment.owner.pageSettings,
+                overlays = segment.owner.overlays,
+                flow = TextFlow(paragraphs = deletion.newParagraphs),
+                ephemeralPageIds = segment.owner.ephemeralPageIds
+            )
+            updatedDocument = replacePage(updatedDocument, segment.owner.id, updatedOwner)
+            changedOwnerIds += segment.owner.id
+            invalidatedParagraphIds += deletion.invalidatedParagraphIds
+        }
+
         val reflowed = layoutEngine.applyTextFlowChange(
-            replacePage(document, startOwner.id, updatedOwner),
-            changedPermanentPageIds = setOf(startOwner.id),
-            invalidatedParagraphIds = deletion.invalidatedParagraphIds
+            updatedDocument,
+            changedPermanentPageIds = changedOwnerIds,
+            invalidatedParagraphIds = invalidatedParagraphIds
         )
-        val newCursor = Cursor(deletion.joinPoint.paragraphId, deletion.joinPoint.charOffset)
         return EditorResult(
             document = reflowed,
             cursor = newCursor,

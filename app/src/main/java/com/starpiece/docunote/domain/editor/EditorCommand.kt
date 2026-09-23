@@ -242,9 +242,9 @@ sealed interface EditorCommand {
      * 현재 selection 범위 삭제 — Document 갱신 + reflow.
      *
      * collapsed selection 이면 no-op. anchor / focus 를 Document 순서로 정렬한 뒤 그 범위의
-     * 텍스트를 삭제하고, 커서는 범위 시작 위치(= 접합점)로 이동해 collapse 됩니다.
-     * cross-PermanentPage selection 은 지원하지 않는(코어가 owner 한 곳의 flow 만 다루는)
-     * 연산이라 no-op 으로 강등됩니다.
+     * 텍스트를 삭제하고, 커서는 범위 시작 위치(= 접합점)로 이동해 collapse 됩니다. 선택이
+     * 여러 흐름(PermanentPage)에 걸쳐 있으면 흐름별 구간으로 나뉘어 각자 독립적으로
+     * 지워지고, 흐름끼리는 잇지 않고 페이지 구조를 그대로 보존합니다.
      *
      * 비-collapsed selection 위 [InsertText] / [DeleteBackward] / [DeleteForward] /
      * [InsertParagraphBreak] dispatch 시 `execute` 의 공통 프롤로그가 본 명령과 동등한 삭제를
