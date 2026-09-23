@@ -521,15 +521,15 @@ class ElementTransformControllerTest : BaseTest() {
 
     @Test
     fun `findHandleAt — corner handle grab (rotation 0)`() = runTest {
-        // 핸들 판정 반경(DEFAULT_HANDLE_RADIUS = 91440 EMU) 보다 핸들 간 간격이 충분히 큰
-        // 대형 shape — 인접 핸들 오hit 방지 (간격 500000 EMU >> 2*91440).
+        // 핸들 간 간격이 hit 반경(24dp = 137,160 EMU @ dpi 160)보다 충분히 큰 대형 shape —
+        // 인접 핸들 오hit 방지 (간격 500000 EMU >> 2*137,160).
         val shape = shapeElementAt(0, 0, 1_000_000, 1_000_000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
         controller.select(shape.id)
 
-        // BOTTOM_RIGHT handle 좌표 (1000000, 1000000) 정확.
-        val handle = controller.findHandleAt(PointEMU(1_000_000, 1_000_000))
+        // BOTTOM_RIGHT handle 좌표 (1000000, 1000000) 정확 — 거리 0 이라 반경 값과 무관하게 hit.
+        val handle = controller.findHandleAt(PointEMU(1_000_000, 1_000_000), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
 
         assertEquals(HandlePosition.BOTTOM_RIGHT, handle)
     }
@@ -538,24 +538,26 @@ class ElementTransformControllerTest : BaseTest() {
     fun `findHandleAt — 선택 없음 시 null`() = runTest {
         val controller = newController(backgroundScope)
 
-        assertNull(controller.findHandleAt(PointEMU(1000, 1000)))
+        assertNull(controller.findHandleAt(PointEMU(1000, 1000), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L))
     }
 
     @Test
-    fun `findHandleAt — 보정 radius 로 DEFAULT 반경 밖 점도 hit (zoom 보정 전달)`() = runTest {
+    fun `findHandleAt — 주입 반경 밖·안 점의 hit-miss (zoom 보정 전달)`() = runTest {
         val shape = shapeElementAt(0, 0, 1_000_000, 1_000_000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
         controller.select(shape.id)
 
-        // BOTTOM_RIGHT handle 좌표 (1000000, 1000000) 으로부터 DEFAULT_HANDLE_RADIUS(91440) 보다
-        // 멀고(거리 120000), 보정 반경(150000) 보다 가까운 점.
+        // BOTTOM_RIGHT handle 좌표 (1000000, 1000000) 으로부터 거리 120,000 인 점.
         val point = PointEMU(1_000_000 - 120_000, 1_000_000)
 
-        // DEFAULT 반경(기본 인자) 으로는 miss.
-        assertNull(controller.findHandleAt(point))
-        // 보정 반경(저배율 확대) 으로는 hit — controller 가 radius 를 그대로 findHandleAt 에 전달.
-        assertEquals(HandlePosition.BOTTOM_RIGHT, controller.findHandleAt(point, radius = 150_000))
+        // 반경 100,000(거리 120,000 밖) 으로는 miss.
+        assertNull(controller.findHandleAt(point, hitRadiusEmu = 100_000, rotationHandleOffsetEmu = 228_600L))
+        // 반경 150,000(거리 120,000 안) 으로는 hit — controller 가 반경을 그대로 findHandleAt 에 전달.
+        assertEquals(
+            HandlePosition.BOTTOM_RIGHT,
+            controller.findHandleAt(point, hitRadiusEmu = 150_000, rotationHandleOffsetEmu = 228_600L)
+        )
     }
 
     // ========================================

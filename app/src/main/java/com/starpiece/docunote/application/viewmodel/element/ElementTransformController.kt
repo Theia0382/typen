@@ -210,18 +210,26 @@ class ElementTransformController<E : PageElement>(
      * mode 에서는 bounds 8방향 + 회전 [HandlePosition.boundsHandlePositions] (resize 핸들) 을
      * 판정합니다. crop mode 에선 resize 핸들이 미노출되어 hit 반경 중첩 충돌이 원천 차단됩니다.
      *
-     * [radius] 는 핸들 잡기 판정 반경(EMU)으로, 호출 레이어가 화면 배율(scale)에 따라 보정한
-     * 값을 주입합니다 — 저배율에서 화면상 일정 px 의 잡기 면적을 유지하기 위함입니다(zoom 보정).
-     * 좌표는 EMU 공간이지만 화면 잡기 면적은 px 기준이므로, 보정 책임은 scale 을 보유한 입력
-     * 레이어에 있고 controller 는 보정된 반경을 [HandlePosition.findHandleAt] 로 그대로 전달합니다.
+     * [hitRadiusEmu] 와 [rotationHandleOffsetEmu] 는 화면에서 항상 같은 크기로 보이고 잡히는 hit
+     * 반경·회전 오프셋 화면 dp 규격(핸들 hit 24 dp·회전 오프셋 40 dp)을 호출 레이어가 표시 시점
+     * 배율(scale)로 역보정해 EMU 화한 값입니다 — 저배율에서 반경이 화면상 커지고 고배율에서
+     * 작아지도록, EMU 공간에서는 배율에 반비례합니다. 좌표는 EMU 공간이지만 화면 잡기 면적·회전
+     * 핸들 위치는 px 기준이므로, 역보정 책임은 scale 을 보유한 입력 레이어에 있고 controller 는
+     * 역보정된 값을 그대로 [HandlePosition.findHandleAt] · [HandlePosition.boundsHandlePositions]
+     * 로 전달합니다. 두 인자 모두 기본값을 두지 않습니다 — 한쪽이 배선을 잊어도 컴파일이 통과하면
+     * "보이는 자리 ≠ 잡히는 자리" 회귀가 조용히 되살아납니다.
      *
      * @param point grab 판정 좌표 (Page-local EMU, 화면 공간).
-     * @param radius 핸들 판정 반경 (EMU). 기본값 [HandlePosition.DEFAULT_HANDLE_RADIUS].
+     * @param hitRadiusEmu 핸들 판정 반경(EMU) — 화면 24 dp 를 표시 시점 배율로 역보정한 값.
+     * @param rotationHandleOffsetEmu 회전 핸들이 bounds 상단에서 떨어지는 오프셋(EMU) — 화면
+     *   40 dp 를 표시 시점 배율로 역보정한 값. crop mode 에선 무시됩니다(crop 핸들 집합에 회전
+     *   핸들이 없음).
      * @return grab 된 [HandlePosition], 없으면 null.
      */
     fun findHandleAt(
         point: PointEMU,
-        radius: Int = HandlePosition.DEFAULT_HANDLE_RADIUS
+        hitRadiusEmu: Int,
+        rotationHandleOffsetEmu: Long
     ): HandlePosition? {
         val element = _selectedElement.value ?: return null
         val cropping = _mode.value == ElementTransformMode.CROPPING
@@ -233,9 +241,9 @@ class ElementTransformController<E : PageElement>(
         val handles = if (cropping) {
             HandlePosition.cropHandlePositions(element.bounds)
         } else {
-            HandlePosition.boundsHandlePositions(element.bounds)
+            HandlePosition.boundsHandlePositions(element.bounds, rotationHandleOffsetEmu)
         }
-        return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, radius)
+        return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, hitRadiusEmu)
     }
 
     /**

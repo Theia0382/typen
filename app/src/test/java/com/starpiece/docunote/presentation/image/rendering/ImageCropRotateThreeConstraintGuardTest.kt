@@ -15,6 +15,7 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
@@ -55,6 +56,9 @@ import org.robolectric.RobolectricTestRunner
 class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
 
     private val dpi = 160f
+
+    /** 본 파일의 오라클(pivot 3-제약)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
 
     /** off-center crop — cw=ch=0.4, F.center ≠ bounds.center. */
     private val crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.5f, bottom = 0.6f)
@@ -172,7 +176,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
 
     @Test
     fun `제약1 — crop 편집 프리뷰 pivot 은 가시 crop-window 중심(bounds_center)`() {
-        val ctm = captureCtm { c -> rendererWithBitmap().renderCropPreview(c, element(), mediaContext()) }
+        val ctm = captureCtm { c -> rendererWithBitmap().renderCropPreview(c, element(), mediaContext(), cropChrome) }
         assertEquals("preview rotate pivot X == bounds.center", bCenterPixelX, ctm.rotPx!!, tol)
         assertEquals("preview rotate pivot Y == bounds.center", bCenterPixelY, ctm.rotPy!!, tol)
     }
@@ -227,7 +231,7 @@ class ImageCropRotateThreeConstraintGuardTest : BaseTest() {
     private val baseCenterPixelY = 56f
 
     private fun previewBodyCorners(el: ImageElement): FloatArray {
-        val ctm = captureCtm { c -> rendererWithBitmap().renderCropPreview(c, el, mediaContext()) }
+        val ctm = captureCtm { c -> rendererWithBitmap().renderCropPreview(c, el, mediaContext(), cropChrome) }
         val pts = fCornersPixel.copyOf()
         ctm.toMatrix().mapPoints(pts)
         return pts

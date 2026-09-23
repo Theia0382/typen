@@ -63,12 +63,14 @@ interface ImageRenderer {
      * 선택된 이미지의 편집 핸들 (리사이즈 + 회전) 을 렌더링한다.
      *
      * 핸들 위치는 [ImageElement.bounds] 기반으로 산출되며, 흰색 채우기 + 파란색 테두리의
-     * 원으로 표시된다. [ShapeRenderer.renderHandles] 와 동일한 시각을 보장한다.
+     * 원으로 표시된다. [ShapeRenderer.renderHandles] 와 동일한 시각을 보장한다. 시각 크기는
+     * [chrome] 이 호출부의 화면 dp 규격을 표시 시점 배율로 역보정해 넘긴 값을 그대로 쓴다.
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ImageElement]
+     * @param chrome 표시 시점 배율로 역보정된 핸들·테두리 시각 규격.
      */
-    fun renderHandles(canvas: Canvas, element: ImageElement)
+    fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome)
 
     /**
      * crop 편집-중 프리뷰를 렌더링한다 (편집 전용 경로).
@@ -95,6 +97,12 @@ interface ImageRenderer {
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
      * @param element crop 편집 중인 ephemeral [ImageElement] (`bounds` = 현 crop 창, `style.crop` = 분율).
      * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     * @param cropChrome 표시 시점 배율로 역보정된 crop outline·조정 핸들 마커의 시각 규격.
      */
-    fun renderCropPreview(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
+    fun renderCropPreview(
+        canvas: Canvas,
+        element: ImageElement,
+        mediaContext: RenderMediaContext,
+        cropChrome: ResolvedCropChrome
+    )
 }

@@ -374,11 +374,11 @@ class ElementTransformControllerCropTest : BaseTest() {
         // 우하단 좌표 — CROPPING 에서는 CROP_BOTTOM_RIGHT 반환.
         assertEquals(
             HandlePosition.CROP_BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L))
+            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
-        // 회전 핸들 좌표(bounds 상단 위) — crop 맵에 rotation 없음 → null.
-        val rotationY = 0L - HandlePosition.ROTATION_HANDLE_OFFSET
-        assertNull(controller.findHandleAt(PointEMU(500_000L, rotationY)))
+        // 회전 핸들 좌표(bounds 상단 위, 손계산 리터럴) — crop 맵에 rotation 없음 → null.
+        val rotationY = -228_600L
+        assertNull(controller.findHandleAt(PointEMU(500_000L, rotationY), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L))
     }
 
     @Test
@@ -391,7 +391,7 @@ class ElementTransformControllerCropTest : BaseTest() {
         // 동일 좌표가 SELECTED 에서는 resize BOTTOM_RIGHT 반환.
         assertEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L))
+            controller.findHandleAt(PointEMU(1_000_000L, 1_000_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
     }
 
@@ -414,9 +414,33 @@ class ElementTransformControllerCropTest : BaseTest() {
         controller.select(image.id)
         controller.enterCropMode()
 
+        // 반경 1 EMU 는 의도한 선택이다 — 이 leg 의 검증 축은 **pivot** 이고, 반경을 production 값
+        //   (24dp = 137,160 @ dpi 160)으로 키우면 pivot 이 137,160 EMU 어긋나도 통과하는 느슨한
+        //   오라클이 된다. 겹침(최근접) 축은 바로 아래 leg 과 HandlePositionNearestHitTest 가 소유한다.
         assertEquals(
             HandlePosition.CROP_BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(300_000L, 300_000L))
+            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 1, rotationHandleOffsetEmu = 228_600L)
+        )
+    }
+
+    @Test
+    fun `findHandleAt — CROPPING 겹침은 최근접 판정(D2 = A) — 24 dp 반경 주입 시 첫 매치가 아닌 최근접 반환`() = runTest {
+        // croppedScaledImage: crop window(bounds)=(0,0)-(200000,200000), bounds 중심 pivot·scale2 역변환.
+        // 화면점 (300000,300000) → local (200000,200000) = crop 코너(BOTTOM_RIGHT local) 정합.
+        // radius=137,160(24dp @ dpi 160, D1=A 예정값)로 확대하면 반경 내 후보가 3개로 늘어난다:
+        //   CROP_BOTTOM_RIGHT 거리 0 / CROP_MIDDLE_RIGHT 거리 100,000 / CROP_BOTTOM_CENTER 거리 100,000
+        //   (그 밖 TOP_RIGHT·BOTTOM_LEFT 200,000, TOP_CENTER·MIDDLE_LEFT 223,607, TOP_LEFT 282,843 는 밖).
+        // 순회 순서(TOP_LEFT..MIDDLE_RIGHT..BOTTOM_RIGHT)상 첫 매치는 5번째인 CROP_MIDDLE_RIGHT 이지만,
+        // 최근접은 거리 0 인 CROP_BOTTOM_RIGHT 다 — 겹침 최근접(D2 = A) 판정의 영구 오라클.
+        val image = croppedScaledImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+
+        assertEquals(
+            HandlePosition.CROP_BOTTOM_RIGHT,
+            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
     }
 
@@ -433,15 +457,16 @@ class ElementTransformControllerCropTest : BaseTest() {
         val controller = newController(backgroundScope)
         controller.select(image.id)  // SELECTED (CROPPING 아님).
 
+        // 반경 1 EMU 는 의도한 선택이다 — pivot 정밀 오라클(사유는 CROPPING leg 주석과 동일).
         assertEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(300_000L, 300_000L))
+            controller.findHandleAt(PointEMU(300_000L, 300_000L), hitRadiusEmu = 1, rotationHandleOffsetEmu = 228_600L)
         )
         // 구 F 중심 pivot 화면점(-100000)은 uniform bounds 중심 전이 후 BOTTOM_RIGHT 에 더 이상 hit
         // 하지 않는다(bounds 중심 역변환 시 local (0,0) → TOP_LEFT — 변화 입증).
         assertNotEquals(
             HandlePosition.BOTTOM_RIGHT,
-            controller.findHandleAt(PointEMU(-100_000L, -100_000L))
+            controller.findHandleAt(PointEMU(-100_000L, -100_000L), hitRadiusEmu = 137_160, rotationHandleOffsetEmu = 228_600L)
         )
     }
 

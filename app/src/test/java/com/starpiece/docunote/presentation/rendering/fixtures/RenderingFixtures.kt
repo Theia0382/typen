@@ -40,6 +40,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import com.starpiece.docunote.presentation.rendering.TextRenderer
@@ -409,7 +411,7 @@ object RenderingFixtures {
             // no-op for testing
         }
 
-        override fun renderHandles(canvas: Canvas, element: ShapeElement) {
+        override fun renderHandles(canvas: Canvas, element: ShapeElement, chrome: ResolvedHandleChrome) {
             // no-op for testing
         }
 
@@ -441,14 +443,15 @@ object RenderingFixtures {
             callHistory.add(element)
         }
 
-        override fun renderHandles(canvas: Canvas, element: ImageElement) {
+        override fun renderHandles(canvas: Canvas, element: ImageElement, chrome: ResolvedHandleChrome) {
             // no-op for testing
         }
 
         override fun renderCropPreview(
             canvas: Canvas,
             element: ImageElement,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            cropChrome: ResolvedCropChrome
         ) {
             // no-op for testing
         }

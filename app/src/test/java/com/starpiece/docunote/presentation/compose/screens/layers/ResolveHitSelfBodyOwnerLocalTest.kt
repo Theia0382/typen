@@ -304,7 +304,9 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
             transformStateProvider = { TransformState.IDENTITY },
             transformOriginScreenXProvider = { 0f },
             transformOriginScreenYProvider = { 0f },
-            dpi = dpi
+            dpi = dpi,
+            elementHandleHitRadiusPx = 24f,
+            elementRotationHandleOffsetPx = 40f
         )
 
     /**

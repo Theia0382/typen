@@ -195,7 +195,9 @@ class ProviderFreshnessUnitGuardTest : BaseTest() {
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { 0f },
         transformOriginScreenYProvider = { 0f },
-        dpi = 160f
+        dpi = 160f,
+        elementHandleHitRadiusPx = 24f,
+        elementRotationHandleOffsetPx = 40f
     )
 
     /** page id 가 매번 새로운 1-페이지 문서 — 두 fixture 의 신원 차이가 leg A 의 판별축이다. */

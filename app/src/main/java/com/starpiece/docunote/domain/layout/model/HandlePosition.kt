@@ -14,14 +14,18 @@ import kotlinx.serialization.Serializable
  * 이를 통해 크기 조절 로직에서 방향별 분기 없이 부호 곱셈으로 통일된 처리가 가능합니다.
  * CROP_\* 핸들은 대응 resize 핸들과 부호를 공유하되 좌표·시각·라우팅이 분리됩니다.
  *
- * 사용 위치:
- * - ShapeElement / ImageElement: 핸들 좌표 계산 및 히트 테스트
- * - ShapeRenderer / ImageRenderer: 핸들 렌더링
- * - ShapeViewModel / ImageViewModel: 핸들 드래그 시 크기 조절/회전 처리
- * - [Companion.boundsHandlePositions]: 바운딩 박스 기반 8방향+회전 핸들 좌표 일괄 계산
- * - [Companion.cropHandlePositions]: crop 창 8방향 crop 핸들 좌표 일괄 계산
+ * 호출 사슬 (판정 → 실행 → 렌더 3단):
+ * - [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]: 화면 dp
+ *   (hit 반경 24dp·회전 오프셋 40dp)를 표시 시점 배율로 역보정한 EMU 값을 산출해
+ *   `ElementTransformController.findHandleAt` 에 전달(라우팅)
+ * - [com.starpiece.docunote.application.viewmodel.element.ElementTransformController]:
+ *   그 역보정 EMU 값으로 [Companion.findHandleAt] · [Companion.boundsHandlePositions] ·
+ *   [Companion.cropHandlePositions] 를 호출해 핸들 판정(hit test)과 드래그 시 크기 조절/
+ *   회전/crop 처리를 수행(실행)
+ * - [com.starpiece.docunote.presentation.rendering.util.HandleRenderer] (ShapeRendererImpl/
+ *   ImageRendererImpl 이 위임): [Companion.boundsHandlePositions] · [Companion.cropHandlePositions]
+ *   로 화면 dp 규격의 렌더 좌표를 산출(렌더 — PDF·썸네일 경로는 이 호출부를 갖지 않는다)
  * - [isCropHandle] / [Companion.CROP_HANDLES]: crop 핸들 판별
- * - [Companion.findHandleAt]: 좌표 기반 핸들 히트 테스트
  */
 @Serializable
 enum class HandlePosition(
@@ -139,28 +143,6 @@ enum class HandlePosition(
         // ========== 공유 상수 (#4) ==========
 
         /**
-         * 회전 핸들의 바운딩 박스 상단으로부터의 오프셋 (EMU, 약 5mm)
-         *
-         * 회전 핸들은 바운딩 박스 상단 중앙에서 이 오프셋만큼 위쪽에 배치됩니다.
-         * ShapeElement, ImageElement 등 모든 선택/변환 가능한 요소에서 공통으로 사용합니다.
-         *
-         * 원래 ShapeElement.Companion, ImageElement.Companion에 각각 중복 정의되어 있던 상수를
-         * 공유 인프라로 추출했습니다.
-         */
-        const val ROTATION_HANDLE_OFFSET = 180000
-
-        /**
-         * 핸들 판정 기본 반경 (EMU, 약 1mm)
-         *
-         * [findHandleAt]에서 터치 좌표와 핸들 좌표 사이의 거리가 이 반경 이내이면
-         * 해당 핸들이 탭된 것으로 판정합니다.
-         *
-         * 원래 ShapeElement.Companion, ImageElement.Companion에 각각 중복 정의되어 있던 상수를
-         * 공유 인프라로 추출했습니다.
-         */
-        const val DEFAULT_HANDLE_RADIUS = 91440
-
-        /**
          * crop 핸들 집합 (8방향)
          *
          * crop 편집 mode(CROPPING)에서 노출되는 crop 창 조정 핸들의 집합입니다.
@@ -182,16 +164,17 @@ enum class HandlePosition(
          *
          * 선형 도형(LINE, ARROW)은 이 함수 대신 LINE_START/LINE_END 핸들을 직접 계산합니다.
          *
-         * 원래 ShapeElement.getHandlePositions()와 ImageElement.getHandlePositions()에
-         * 동일하게 중복되어 있던 코드를 공통 함수로 추출했습니다.
-         *
          * @param bounds 요소의 바운딩 박스 (EMU 좌표)
+         * @param rotationHandleOffsetEmu 회전 핸들을 바운딩 박스 상단에서 위로 띄우는 오프셋
+         *   (EMU). 기본값을 두지 않는다 — 렌더 축과 hit 축 중 한쪽이 배선을 잊어도 컴파일이
+         *   통과하면 "보이는 자리 ≠ 잡히는 자리" 회귀가 조용히 되살아난다. 호출자가 화면
+         *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 주입한다.
          * @return HandlePosition -> PointEMU 매핑 (9개: 8방향 + ROTATION)
-         *
-         * @see com.starpiece.docunote.domain.document.model.ShapeElement
-         * @see com.starpiece.docunote.domain.document.model.ImageElement
          */
-        fun boundsHandlePositions(bounds: RectEMU): Map<HandlePosition, PointEMU> {
+        fun boundsHandlePositions(
+            bounds: RectEMU,
+            rotationHandleOffsetEmu: Long
+        ): Map<HandlePosition, PointEMU> {
             return mapOf(
                 TOP_LEFT to PointEMU(bounds.left, bounds.top),
                 TOP_CENTER to PointEMU(bounds.centerX, bounds.top),
@@ -201,7 +184,7 @@ enum class HandlePosition(
                 BOTTOM_LEFT to PointEMU(bounds.left, bounds.bottom),
                 BOTTOM_CENTER to PointEMU(bounds.centerX, bounds.bottom),
                 BOTTOM_RIGHT to PointEMU(bounds.right, bounds.bottom),
-                ROTATION to PointEMU(bounds.centerX, bounds.top - ROTATION_HANDLE_OFFSET)
+                ROTATION to PointEMU(bounds.centerX, bounds.top - rotationHandleOffsetEmu)
             )
         }
 
@@ -232,38 +215,43 @@ enum class HandlePosition(
          * 핸들 히트 테스트 (#2)
          *
          * 지정한 좌표에 위치한 핸들을 찾습니다.
-         * 터치 좌표와 각 핸들 좌표 사이의 유클리드 거리가 radius 이내인 첫 번째 핸들을 반환합니다.
+         * 반경 안에 있는 후보가 여럿이면 거리가 가장 짧은(최근접) 핸들을 반환합니다 — 판정
+         * 원의 겹침을 단순 순회 순서(첫 매치)가 아니라 최근접으로 가른다. 거리가 동률이면
+         * [handles] 의 순회 순서상 먼저 나온 핸들을 반환합니다([boundsHandlePositions] 는
+         * TOP_LEFT → … → BOTTOM_RIGHT → ROTATION, [cropHandlePositions] 는 CROP_TOP_LEFT →
+         * … → CROP_BOTTOM_RIGHT 순으로 그 순서가 tie-break 규칙이 됩니다).
          *
          * 호출자는 역변환(inverseTransformPoint)을 수행한 후의 좌표를 전달해야 합니다.
          * 즉, 이 함수는 원본 geometry 공간의 좌표를 기대합니다.
-         *
-         * 원래 ShapeElement.getHandleAt()와 ImageElement.getHandleAt()에
-         * 동일하게 중복되어 있던 순회+거리 비교 로직을 추출했습니다.
          *
          * @param x 검사할 X 좌표 (EMU, Long — 역변환 완료된 좌표)
          * @param y 검사할 Y 좌표 (EMU, Long — 역변환 완료된 좌표)
          * @param handles 핸들 위치 맵 ([boundsHandlePositions] resize 핸들 / [cropHandlePositions]
          *                crop 핸들 / 커스텀 핸들) — 호출자가 mode 에 따라 선택해 전달
-         * @param radius 핸들 판정 반경 (EMU 길이, Int). 기본값 [DEFAULT_HANDLE_RADIUS]
+         * @param radius 핸들 판정 반경 (EMU 길이, Int). 기본값을 두지 않는다 — 호출자가 화면
+         *   상수(dp)를 표시 시점 배율로 보정한 EMU 값을 명시 주입해야 한다.
          * @return 해당 위치의 HandlePosition, 없으면 null
-         *
-         * @see com.starpiece.docunote.domain.document.model.ShapeElement
-         * @see com.starpiece.docunote.domain.document.model.ImageElement
          */
         fun findHandleAt(
             x: Long,
             y: Long,
             handles: Map<HandlePosition, PointEMU>,
-            radius: Int = DEFAULT_HANDLE_RADIUS
+            radius: Int
         ): HandlePosition? {
             // x/y(Long) ↔ PointEMU(Long) 동형 정합.
             val testPoint = PointEMU(x, y)
+            var best: HandlePosition? = null
+            var bestDistance = Double.MAX_VALUE
             for ((handle, point) in handles) {
-                if (point.distanceTo(testPoint) <= radius) {
-                    return handle
+                val distance = point.distanceTo(testPoint)
+                // distance < bestDistance(등호 없음) — 동률이면 먼저 순회한 쪽을 유지해
+                // "동률 시 순회 순서 먼저" tie-break 를 보장한다.
+                if (distance <= radius && distance < bestDistance) {
+                    best = handle
+                    bestDistance = distance
                 }
             }
-            return null
+            return best
         }
     }
 }

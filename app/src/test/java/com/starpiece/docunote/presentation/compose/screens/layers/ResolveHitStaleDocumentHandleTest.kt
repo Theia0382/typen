@@ -163,8 +163,8 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         val image = imageAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectImageLive(image)
 
-        // ROTATION owner-local = (centerX 3M, top 2M − 180000) = (3M, 1_820_000) — in-page.
-        val down = downAtOwnerVisual(3_000_000L, 1_820_000L)
+        // ROTATION owner-local = (centerX 3M, top 2M − 228,600(40dp, scale 1·dpi 160)) = (3M, 1_771_400) — in-page.
+        val down = downAtOwnerVisual(3_000_000L, 1_771_400L)
         assertPreconditions(imageCtl, image.id)
         val result = resolveStale(down, controllerSet())
 
@@ -202,7 +202,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         val shape = shapeAt(2_000_000, 2_000_000, 4_000_000, 4_000_000)
         selectShapeLive(shape)
 
-        val down = downAtOwnerVisual(3_000_000L, 1_820_000L)
+        val down = downAtOwnerVisual(3_000_000L, 1_771_400L)
         assertPreconditions(shapeCtl, shape.id)
         val result = resolveStale(down, controllerSet())
 
@@ -225,7 +225,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         val hit = HitTarget.Element(
             elementId = image.id,
             grabbedHandle = HandlePosition.ROTATION,
-            grabBase = GrabBase(ownerPageId, PointEMU(3_000_000L, 1_820_000L))
+            grabBase = GrabBase(ownerPageId, PointEMU(3_000_000L, 1_771_400L))
         )
         // rawRotationCenter(라이브 selectedElement 기준) — controller.rotationCenter() 는 stale document
         // 와 무관하게 non-null.
@@ -254,7 +254,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         val hit = HitTarget.Element(
             elementId = shape.id,
             grabbedHandle = HandlePosition.ROTATION,
-            grabBase = GrabBase(ownerPageId, PointEMU(3_000_000L, 1_820_000L))
+            grabBase = GrabBase(ownerPageId, PointEMU(3_000_000L, 1_771_400L))
         )
         val rawCenter = requireNotNull(shapeCtl.rotationCenter())
 
@@ -288,7 +288,9 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { 0f },
         transformOriginScreenYProvider = { 0f },
-        dpi = dpi
+        dpi = dpi,
+        elementHandleHitRadiusPx = 24f,
+        elementRotationHandleOffsetPx = 40f
     )
 
     /** vacuous RED 배제 — gate 호출 직전 선택 상태 + ephemeral owner seed 를 확인한다. */

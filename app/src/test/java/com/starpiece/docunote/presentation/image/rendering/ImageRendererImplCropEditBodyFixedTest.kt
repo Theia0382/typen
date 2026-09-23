@@ -16,6 +16,7 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ResolvedCropChrome
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Assert.assertEquals
@@ -91,6 +92,9 @@ import org.robolectric.RobolectricTestRunner
 class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
 
     private val dpi = 160f
+
+    /** 본 파일의 오라클(본체 정지)과 무관한 임의 crop chrome 리터럴 — 신설 필수 인자 배선만 확인. */
+    private val cropChrome = ResolvedCropChrome(outlineStrokeWidthPx = 1.5f, markLengthPx = 16f, markThicknessPx = 3f)
 
     /** 비-항등 선형부 (scale≠1 + rot≠0) — 버그 X 재현 전제. offset 은 프레임별 baked δ 로 주입. */
     private val rotationDeg = 30f
@@ -217,7 +221,7 @@ class ImageRendererImplCropEditBodyFixedTest : BaseTest() {
         every { canvas.scale(any(), any(), any(), any()) } answers {
             cap.scaleX = firstArg(); cap.scaleY = secondArg(); cap.scalePx = arg(2); cap.scalePy = arg(3)
         }
-        rendererWithBitmap(bitmap()).renderCropPreview(canvas, el, mediaContext())
+        rendererWithBitmap(bitmap()).renderCropPreview(canvas, el, mediaContext(), cropChrome)
         return cap
     }
 

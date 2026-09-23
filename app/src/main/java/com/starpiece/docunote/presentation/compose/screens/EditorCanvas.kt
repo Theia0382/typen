@@ -73,6 +73,7 @@ import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLaye
 import com.starpiece.docunote.presentation.compose.screens.layers.LocalUptimeClock
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
+import com.starpiece.docunote.presentation.compose.screens.model.ElementHandleMetrics
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
@@ -81,10 +82,10 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
-import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuBottomClearanceEmu
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
+import com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -1408,6 +1409,7 @@ fun EditorCanvas(
                     mediaContext = mediaContext,
                     shapeRenderer = shapeRenderer,
                     transformState = TransformState.IDENTITY,
+                    scaleProvider = { transformState.scale },
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2.5f)
@@ -1442,6 +1444,7 @@ fun EditorCanvas(
                     imageRenderer = imageRenderer,
                     transformState = TransformState.IDENTITY,
                     cropPreviewActive = imageCropPreviewActive,
+                    scaleProvider = { transformState.scale },
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2.7f)
@@ -1568,7 +1571,26 @@ fun EditorCanvas(
                     ?: selectedImageElement?.takeIf { it.id == contextMenuRequest.elementId }
                         ?.let { it.bounds to it.transform }
             if (geo != null) {
-                val (anchorEmu, anchorBottomEmu) = selectedElementMenuAnchors(geo.first, geo.second)
+                // 상·하 gap — 회전 핸들 원이 보이는 범위 전체를 비우는 상단(53dp 상당) / 핸들 원의
+                //   시각 바깥 반지름만 비우는 하단(13dp 상당)을 화면 dp 로 두고 표시 시점 배율로 EMU
+                //   화한다(텍스트 메뉴 여유 산출과 동형 3단 — dp → 화면 px(Density) → page-local
+                //   EMU(screenLengthToPageLocalEmu)). 두 값의 산식은 ElementHandleMetrics 가 소유한다.
+                val menuTopGapEmu = screenLengthToPageLocalEmu(
+                    screenPx = with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() },
+                    scale = transformState.scale,
+                    dpi = dpi
+                )
+                val menuBottomGapEmu = screenLengthToPageLocalEmu(
+                    screenPx = with(density) { ElementHandleMetrics.MENU_BOTTOM_GAP_DP.dp.toPx() },
+                    scale = transformState.scale,
+                    dpi = dpi
+                )
+                val (anchorEmu, anchorBottomEmu) = selectedElementMenuAnchors(
+                    geo.first,
+                    geo.second,
+                    topGapEmu = menuTopGapEmu,
+                    bottomGapEmu = menuBottomGapEmu
+                )
                 val anchorScreenPx = inputCoordinateResolver.pageLocalEmuToScreenPx(
                     document = document,
                     elementId = contextMenuRequest.elementId,
@@ -1649,8 +1671,8 @@ fun EditorCanvas(
             //   더한다 — 뒤집힌(flip) 배치의 Popup 상단이 핸들 시각 하단 아래에 놓인다. Caret 갈래는
             //   핸들이 없어 0. 상단 anchor 는 이 값과 무관하다(위쪽 배치 불변).
             val textMenuBottomClearanceEmu = when (textMenuRequest) {
-                TextContextMenuRequest.Selection -> textContextMenuBottomClearanceEmu(
-                    clearanceScreenPx = with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() },
+                TextContextMenuRequest.Selection -> screenLengthToPageLocalEmu(
+                    screenPx = with(density) { TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP.dp.toPx() },
                     scale = transformState.scale,
                     dpi = dpi
                 )

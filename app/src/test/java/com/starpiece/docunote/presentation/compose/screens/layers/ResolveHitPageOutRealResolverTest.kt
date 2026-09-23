@@ -146,8 +146,9 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, _, p2) = twoPageDoc(image)
         selectImage(image.id, doc)
 
-        // ROTATION 시각 = (centerX 3M, top 2M − 180000) + offset(0,−3M) = (3M, −1_180_000). Y<0.
-        val down = downAtOwnerVisual(visualLocalXEmu = 3_000_000L, visualLocalYEmu = -1_180_000L)
+        // ROTATION 시각 = (centerX 3M, top 2M − 228,600(40dp, scale 1·dpi 160)) + offset(0,−3M)
+        //   = (3M, −1_228_600). Y<0.
+        val down = downAtOwnerVisual(visualLocalXEmu = 3_000_000L, visualLocalYEmu = -1_228_600L)
         val result = resolve(down, imageSelected(doc))
 
         val element = assertElement(result, image.id)
@@ -218,7 +219,9 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         val (doc, _, p2) = twoPageDoc(shape)
         selectShape(shape.id, doc)
 
-        val down = downAtOwnerVisual(visualLocalXEmu = 3_000_000L, visualLocalYEmu = -1_180_000L)
+        // ROTATION 시각 = (centerX 3M, top 2M − 228,600(40dp, scale 1·dpi 160)) + offset(0,−3M)
+        //   = (3M, −1_228_600).
+        val down = downAtOwnerVisual(visualLocalXEmu = 3_000_000L, visualLocalYEmu = -1_228_600L)
         val result = resolve(down, shapeSelected(doc))
 
         val element = assertElement(result, shape.id)
@@ -342,7 +345,9 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
         transformStateProvider = { TransformState.IDENTITY },
         transformOriginScreenXProvider = { 0f },
         transformOriginScreenYProvider = { 0f },
-        dpi = dpi
+        dpi = dpi,
+        elementHandleHitRadiusPx = 24f,
+        elementRotationHandleOffsetPx = 40f
     )
 
     private fun assertElement(result: HitTarget, expectedId: ElementId): HitTarget.Element {

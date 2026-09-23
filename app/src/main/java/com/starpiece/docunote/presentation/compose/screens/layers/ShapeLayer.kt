@@ -9,7 +9,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.compose.screens.model.elementHandleChrome
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 
@@ -90,6 +92,10 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   render() / renderLiveShape() / renderHandles() 메서드를 호출합니다.
  * @param transformState 줌/패닝 변환 상태.
  *   Canvas Transform으로 Content -> Screen 좌표 변환에 사용합니다.
+ * @param scaleProvider 표시 시점 viewport 배율(zoom) — draw 시점에 읽어(recomposition 없이) 선택
+ *   핸들·테두리의 화면 dp 규격을 역보정한다(zoom 이 몇이든 화면에서 항상 같은 크기). 기본값을 두지
+ *   않는다 — 배선을 잊으면 핸들이 zoom 에 비례해 확대되는, 본 파라미터가 고치려는 바로 그 증상이
+ *   조용히 되살아난다.
  * @param modifier Compose Modifier (zIndex 등 외부에서 설정)
  *
  * @see com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer InkPreviewLayer 패턴 참조
@@ -107,6 +113,7 @@ fun ShapeLayer(
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
     transformState: TransformState = TransformState.IDENTITY,
+    scaleProvider: () -> Float,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -114,6 +121,8 @@ fun ShapeLayer(
             // 실 draw 본체를 순수 함수([drawShapeLayerContent])에 위임한다 — @Composable plumbing 과
             // draw 로직을 분리(SRP)하여, owner pageTop 주입 정합을 recording Canvas 로 구동·검증할 수
             // 있게 한다(AC5 가드가 replica 아닌 실 draw 경로를 구동).
+            // handleChrome 해상은 draw 시점(DrawScope = Density)에서 scaleProvider() 를 읽어 수행한다 —
+            // Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 lambda 로 미룬다.
             drawShapeLayerContent(
                 canvas = drawContext.canvas.nativeCanvas,
                 liveShapeState = liveShapeState,
@@ -123,7 +132,8 @@ fun ShapeLayer(
                 ownerPageTopContentPx = ownerPageTopContentPx,
                 mediaContext = mediaContext,
                 shapeRenderer = shapeRenderer,
-                transformState = transformState
+                transformState = transformState,
+                handleChrome = elementHandleChrome(this, scaleProvider(), mediaContext.dpi)
             )
         }
     }
@@ -156,7 +166,8 @@ internal fun drawShapeLayerContent(
     ownerPageTopContentPx: Float?,
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
-    transformState: TransformState
+    transformState: TransformState,
+    handleChrome: ResolvedHandleChrome
 ) {
     // 1. liveShape 실시간 프리뷰 렌더링 (Canvas Transform 적용)
     // 사용자가 터치/드래그로 도형을 그리고 있는 동안의 실시간 프리뷰입니다.
@@ -221,7 +232,7 @@ internal fun drawShapeLayerContent(
             if (shapeEphemeralActive) {
                 shapeRenderer.render(canvas, selectedShapeElement, mediaContext)
             }
-            shapeRenderer.renderHandles(canvas, selectedShapeElement)
+            shapeRenderer.renderHandles(canvas, selectedShapeElement, handleChrome)
             canvas.restore()
         }
     }

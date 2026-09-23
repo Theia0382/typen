@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.model
 
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.bottomCenter
@@ -26,9 +25,10 @@ data class PageAnchoredPoint(val pageId: PageId, val point: PointEMU)
 /**
  * 텍스트 context menu 상·하 anchor 의 세로 gap(EMU) — 약 2mm.
  *
- * 선택 element context menu 의 [com.starpiece.docunote.domain.layout.model.HandlePosition.ROTATION_HANDLE_OFFSET]
- * (5mm)을 재사용하지 않는다 — 텍스트 selection/caret 에는 회전 핸들이 존재하지 않아 그 상수가
- * 표현하는 "회전 핸들과 겹치지 않는 최소 거리" 의 근거가 성립하지 않는다.
+ * 선택 element context menu 의 상단 gap([ElementHandleMetrics.MENU_TOP_GAP_DP])과 값도 근거도
+ * 다르다 — 그 값은 회전 핸들과 겹치지 않는 화면 dp 여유를 표현하지만, 텍스트 selection/caret 에는
+ * 회전 핸들이 존재하지 않아 그 근거가 성립하지 않는다. 이 상수는 순수 시각 여유(2mm)로 독립
+ * 산정한다.
  */
 internal const val TEXT_CONTEXT_MENU_ANCHOR_GAP_EMU: Long = 72_000L
 
@@ -54,31 +54,11 @@ internal const val TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_MARGIN_DP: Int = 4
  * 단위가 dp 인 이유: 핸들이 화면 dp 로 고정 크기라 여유도 화면 dp 로 고정이어야 어느 배율에서도
  * 겹치지 않는다. EMU 상수로 두면 배율에 비례해 줄어들거나 늘어나 축소 배율에서는 다시 겹치고
  * 확대 배율에서는 메뉴가 선택에서 멀어진다. page-local EMU 환산은
- * [textContextMenuBottomClearanceEmu] 가 표시 시점 배율로 수행한다.
+ * [com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu] 가 표시 시점 배율로
+ * 수행한다.
  */
 internal const val TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP: Int =
     SelectionHandleMetrics.HANDLE_SIZE_DP + TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_MARGIN_DP
-
-/**
- * 화면 px 로 주어진 하단 anchor 여유를 표시 시점 배율의 page-local EMU 길이로 환산한다.
- *
- * 화면 px 길이 ÷ [scale] = content px 길이(zoom 을 벗겨낸 길이)이며, 그 값을
- * [CoordinateSystem.pixelToEMU] 로 EMU 화한다 — 점 좌표의 역변환이 아니라 **길이**의 환산이므로
- * viewport offset·transformOrigin 항은 개입하지 않는다. 결과 EMU 를 anchor 에 더해 같은 배율로
- * 다시 화면에 정변환하면 정확히 [clearanceScreenPx] 만큼 내려간 점이 되므로, 여유는 배율과 무관하게
- * 화면에서 일정하다.
- *
- * @param clearanceScreenPx 화면 px 여유(호출부가 [TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP] 를 자기
- *   `Density` 로 환산한 값).
- * @param scale 표시 시점 viewport 배율(> 0).
- * @param dpi 화면 DPI(`DpiConstants.densityToDpi`).
- * @return page-local EMU 길이(양수, 버림).
- * @throws IllegalArgumentException [scale] 이 0 이하이거나 [dpi] 가 유효 범위 밖이면.
- */
-internal fun textContextMenuBottomClearanceEmu(clearanceScreenPx: Float, scale: Float, dpi: Float): Long {
-    require(scale > 0f) { "scale must be positive: $scale" }
-    return CoordinateSystem.pixelToEMU(clearanceScreenPx / scale, dpi)
-}
 
 /**
  * 문서 순서 rect 목록으로부터 텍스트 context menu 의 (상단 anchor, 하단 anchor) 쌍을 산출한다.
@@ -102,7 +82,8 @@ internal fun textContextMenuBottomClearanceEmu(clearanceScreenPx: Float, scale: 
  *   뜻이며 `null` 을 반환한다.
  * @param bottomClearanceEmu 하단 anchor 에 추가로 더하는 page-local EMU 길이(≥ 0). 비-collapsed
  *   selection 메뉴는 호출부가 [TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP] 를
- *   [textContextMenuBottomClearanceEmu] 로 환산해 넘기고, caret 메뉴(핸들 없음)는 `0` 을 넘긴다.
+ *   [com.starpiece.docunote.presentation.layout.screenLengthToPageLocalEmu] 로 환산해 넘기고,
+ *   caret 메뉴(핸들 없음)는 `0` 을 넘긴다.
  *   기본값을 두지 않는다 — 배선 누락이 컴파일을 통과해 핸들 겹침이 조용히 되살아나는 것을 막는다.
  * @return `(상단 anchor, 하단 anchor)` — 둘 다 page-local EMU. [rects] 가 비어 있으면 `null`.
  * @throws IllegalArgumentException [bottomClearanceEmu] 가 음수면.
