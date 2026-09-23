@@ -68,8 +68,10 @@ internal data class RevealGeometry(
  * @param target 뷰포트 추종·강조가 향할 되돌림 대상.
  * @param document 재계산 후 문서(호출자의 현재 문서).
  * @param layoutEngine page-local rect 해상에 쓰는 [LayoutEngine] 인스턴스.
- * @return 해상된 [RevealGeometry], 또는 `null`(대상 페이지 소멸 · selection 해상 실패 등 — 호출자는
- *   이 갈래를 "이동·강조 없음" 으로 처리한다).
+ * @return 해상된 [RevealGeometry], 또는 `null` — [RevealArea.Overlays]·[RevealArea.WholePage] 는 대상
+ *   페이지가 [document] 에 없을 때, [RevealArea.ParagraphSpan] 은 붕괴 폴백의 caret 이 해상되지 않거나
+ *   (문단 id 소멸 포함) caret 페이지가 없을 때뿐이다. fragment 가 0 개인 붕괴 span 은 `null` 이 아니라
+ *   폴백으로 해상된다. 호출자는 `null` 을 "이동·강조 없음" 으로 처리한다(D10=A).
  */
 internal fun resolveRevealGeometry(
     target: RevealTarget,

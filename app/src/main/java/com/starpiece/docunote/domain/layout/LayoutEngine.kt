@@ -528,8 +528,9 @@ interface LayoutEngine {
     ): PageElement? = null
 
     /**
-     * run 열의 advance 폭 합(EMU) — 되돌림(Undo/Redo) 강조가 문단째 사라진 자리에 밴드 폭을
-     * 매길 때 쓰는 측정 질의. 본문은 [LayoutEngineImpl] 가 보유.
+     * run 열의 advance 폭 합(EMU) — 되돌림(Undo/Redo) 대상이 0 자로 붕괴해 표시 fragment 가 없을 때
+     * (예: 빈 문단에 쓴 글자를 도로 지우는 되돌림) 사라진 텍스트의 폭으로 강조 밴드 폭을 매기는
+     * 측정 질의. 본문은 [LayoutEngineImpl] 가 보유.
      *
      * 측정 격자는 이 엔진 자신의 [com.starpiece.docunote.domain.layout.ITextMeasurement] 권위
      * (측정 정준 DPI 72)다. 줄바꿈·wrap 을 고려하지 않는 **단순 합** — 여러 줄로 나뉘었을 원문의

@@ -144,7 +144,7 @@ class RevealTargetScannerTest {
 
     // =================================================================================
     // L-R1 — removedRuns 는 변경 문단들의 before 측 run 인스턴스를 문서 순서로 싣는다
-    //   (①-a 단일 빈 문단 되돌림 · ①-c 순수 삭제 — Investigation §3.2 정의역 전수의 두 갈래).
+    //   (단일 문단이 0 자로 붕괴하는 되돌림 · 문단째 지워지는 순수 삭제 · 여러 문단·여러 run 의 순서).
     // =================================================================================
 
     @Test
@@ -187,6 +187,35 @@ class RevealTargetScannerTest {
         val area = result!!.area as RevealArea.ParagraphSpan
         assertThat(area.removedRuns).hasSize(1)
         assertThat(area.removedRuns[0]).isSameInstanceAs(beforeP1.runs[0])
+    }
+
+    /**
+     * L-R1 순서 leg — 앞의 두 leg 은 run 이 1개라 "문서 순서" 를 판별하지 못한다. 연속한 두 문단
+     * (첫 문단은 run 2개)이 함께 지워지는 순수 삭제에서 [RevealArea.ParagraphSpan.removedRuns] 가
+     * before 문서의 문단 순서 × 문단 안 run 순서 그대로 `[p1.r0, p1.r1, p2.r0]` 이고, 원소마다 before
+     * 인스턴스와 참조 동일인지 본다. 기대값은 fixture 인스턴스 자체다(다시 조립하지 않는다).
+     */
+    @Test
+    fun `L-R1 removedRuns keeps document order across multiple deleted paragraphs and their runs`() {
+        val pageId = PageId.generate()
+        val p1Run0 = Run(id = RunId.generate(), text = "Ab", format = TextFormat())
+        val p1Run1 = Run(id = RunId.generate(), text = "Cd", format = TextFormat())
+        val beforeP1 = Paragraph(id = ParagraphId.generate(), format = ParagraphFormat(), runs = listOf(p1Run0, p1Run1))
+        val beforeP2 = paragraph("Ef")
+        val kept = paragraph("Kept") // 두 버전에서 동일 인스턴스 — 합류 지점이자 무변경 대조.
+        val beforePage = permanentPage(id = pageId, paragraphs = listOf(beforeP1, beforeP2, kept))
+        val beforeDoc = document(listOf(beforePage))
+        val afterPage = permanentPage(id = pageId, paragraphs = listOf(kept))
+        val afterDoc = document(listOf(afterPage))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        val area = result!!.area as RevealArea.ParagraphSpan
+        assertThat(area.removedRuns).hasSize(3)
+        assertThat(area.removedRuns[0]).isSameInstanceAs(p1Run0)
+        assertThat(area.removedRuns[1]).isSameInstanceAs(p1Run1)
+        assertThat(area.removedRuns[2]).isSameInstanceAs(beforeP2.runs[0])
     }
 
     // =================================================================================

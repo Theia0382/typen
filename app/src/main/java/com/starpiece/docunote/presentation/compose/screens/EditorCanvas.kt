@@ -1030,7 +1030,7 @@ fun EditorCanvas(
         if (geometry.resolution == RevealResolution.TEXT_COLLAPSED_FALLBACK && BuildConfig.DEBUG) {
             // 접두 "reveal geometry fallback " — 0 자 되돌림 대상(붕괴 span)이 caret 줄 × 측정
             //   폭 폴백으로 해상됐다는 채록. 위 "unresolved" 와 다른 접두를 써서 두 사건을
-            //   실기기 로그에서 구별한다(D8=D, §3.6).
+            //   실기기 로그에서 구별한다(D8=D).
             Log.d("EditorCanvas", "reveal geometry fallback bandRect=${geometry.bandRect}")
         }
         // base 분기의 viewportSize 인자는 [centerBasisSize] 다(D12=B) — 위 추종 effect 와 같은
