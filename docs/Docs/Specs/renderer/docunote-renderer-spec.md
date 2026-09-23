@@ -169,12 +169,14 @@ Screen 매체에서는 추가로 Compose `Modifier.graphicsLayer` 가 content px
 | `LayoutEngine.getLineLayout(document, paragraphId, contentWidthEmu)` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |
 | `LayoutEngine.resolveCaretPosition(document, paragraphId, charOffset, affinity)` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
 | `LayoutEngine.resolveSelectionBounds(document, start…, end…)` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
-| `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / `RectEMU` / `PointEMU` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
+| `LayoutEngine.measureRunsWidth(runs)` (§23.5 — 0 자로 붕괴한 텍스트 되돌림 대상의 밴드 폭 = 사라진 텍스트의 측정 폭) | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:measureRunsWidth` |
+| `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / `RectEMU` / `PointEMU` · `PageElement.displayBoundsEmu()` (변환이 반영된 표시 rect — §23.2 착지 사각형의 재료, 정의는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:displayBoundsEmu` |
 | `CoordinateSystem` (EMU ↔ 매체 단위 스칼라 변환) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.13.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | `TransformState` (content px ↔ screen px 가역 변환 — 계약 소유는 본 명세 §8.6) | 본 명세 | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
 | `DpiConstants` (density ↔ DPI 등식) | [Overview](/Docs/Overview) §5.2 SSoT 표 | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:DpiConstants` |
 | `DeterministicBrush` (Brush 종류별 outline 산출 정책) | [handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | `app/src/main/java/com/starpiece/docunote/domain/handwriting/brush/DeterministicBrush.kt:DeterministicBrush` |
 | `ShapeType` / `ShapeStyle` | [shape Spec](/Docs/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt:ShapeType` |
+| `ElementTransform.transformedCorners(bounds)` (§23.4 — 이미지 강조의 회전 사각형 꼭짓점, 둘레 순서) | [shape Spec](/Docs/Specs/shape/docunote-shape-spec) §2.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:transformedCorners` |
 | `ImageBitmapCache` / `ImageByteSourceResolver` | [image Spec](/Docs/Specs/image/docunote-image-spec) | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
 | `LinePaintConfigurator` (본 명세 자체 소유 — §5.6) | 본 명세 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt:LinePaintConfigurator` |
 | `EditorViewModel.lastOutcome` / `ExecutionOutcome.isMoveCursorCoordinateUnresolvable()` (§20.1 제외 경로 판별 — 탭 dispatch 가 커서를 찍은 지점에 놓았는지) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §13.5·§24.5 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isMoveCursorCoordinateUnresolvable` |
@@ -1950,6 +1952,8 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) | 되돌림 지점의 산출 권위를 복원 전후 문서 identity diff 로 | §23.2 대상 산출 권위 전항(재계산 전 문서 대조 · owner PermanentPage 축 · 좁히기 우선순위 · 래퍼만 다른 재계산 세대의 흡수 · 영역 미정의 시 페이지 전체 · 다중 변경의 문서 순서 첫 대상 · 공집합 no-op)의 근거 — 되돌림 이력 entry 의 종류를 읽지 않고 복원 전후 문서 인스턴스의 대조로 대상을 정한 결정이다. 그 직접 귀결로 §23.3 이 소비하는 밴드의 page 식별자가 언제나 PermanentPage 축에 놓여, 대상 page 가 복원 후 문서에서 해상되지 않아 §20.3 no-op ②(대상 `PageId` 미발견)로 조용히 흡수되는 경로가 닫힌다. 조합 취소(IME composing cancel) 복원의 제외는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.4 가 소유하며, §20.1 의 트리거 정의와 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전) | Undo·Redo 프레임의 뷰포트 배치 소유를 커서 추종에서 되돌림 노출로 이전 | §20.1 비발화 목록의 Undo·Redo 문면 · §20.4 8 항 ⑨ · §23.1 · §23.3 · §23.6 의 근거 — 되돌림 프레임의 배치 권위를 커서 추종에서 되돌림 노출로 옮기고, 그 배치를 §20.2 술어 · §20.3 정렬 산식의 **재사용**(배율 · 가로 offset 불변의 최소 이동)으로 채운 결정이다. 그 직접 귀결로 §20.4 8 항의 무동작 규칙이 여덟에서 아홉으로 늘고 ①~⑧ 의 선후는 재배열되지 않으며, 되돌림 프레임에서는 복원된 caret 의 좌표 변화가 추종의 계기가 되지 않는다. [ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) 의 트리거 정의는 대체되지 않는다 — 추종의 정의 자체는 무변경이고 한 프레임 집합의 소유만 옮긴다. §20.3 의 정렬 산식과 §8.6 의 가역 변환 계약도 이 결정의 영향을 받지 않는다 |
 | [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) | 되돌림 강조의 채움·페이드 형상과 시간 축 Layer 소유 | §23.4 강조 렌더 전항(전용 Layer 귀속 · z 자리 · 채움 형상 · 색 역할 · hold 후 선형 페이드 · 시간 축의 Layer 소유 · 알파의 draw 람다 read · 격리 layer 미부여 · 매체 무오염 · 조정 규약)과 §23.5 「산출 결과가 base 와 동일해도 강조는 발화」의 근거 — 강조를 렌더 파이프라인이 아니라 편집 화면 합성층의 전용 Layer 에 귀속시키고, 그 Layer 가 시간 축을 소유하게 한 결정이다. 그 직접 귀결로 `renderDocument` / `renderPage` / `renderViewport` 세 진입점의 시그니처가 강조 상태를 받지 않아 PDF · 썸네일 출력에 강조가 나타나지 않는다(§12). 격리 layer 를 부여하지 않는 항은 [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) 의 처분과 같은 방향이며, 구체 수치(지속 · 피크 알파)는 이 결정이 고정하지 않고 코드 상수가 소유한다. §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 |
+| [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §23.5 「문단 범위가 0 자로 붕괴」 행(caret 줄 × 사라진 텍스트의 측정 폭 밴드 · 0 자면 본문 폭 · 퇴화 방지)과 「기하 미해상」 행(무이동 · 무강조 · 채록 · 소진), §23.2 의 flow 대상이 사라진 텍스트를 함께 운반한다는 항, §2.4 의 `measureRunsWidth` 의존의 근거 — 텍스트 되돌림 대상이 0 자일 때 밴드의 폭과 자리를 서로 다른 출처(운반된 텍스트를 현재 측정 엔진으로 잰 폭 · 현재 레이아웃의 caret 줄)에서 가져와 좌표 세대를 섞지 않고, 끝내 자리를 모르면 다른 자리를 가리키지 않기로 한 결정이다. 0 자 퇴화 갈래의 폭 값은 이 결정이 고정하지 않으며 §23.5 가 현행 값을 규정한다. [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) 의 산출 권위(복원 전후 문서 identity diff)는 그대로이며 이 결정은 그 운반값의 범위만 정한다. §23.3 의 배치 산식과 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
+| [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §23.2 의 overlay 대상이 변경 요소 자체를 운반하고 좌표를 고르지 않는다는 항, §23.4 의 종류별 형상(획 글로우 · 도형 자기 윤곽 · 이미지 회전 사각형 · 텍스트 줄 사각형) · 표시 외접 사각형 폴백 · 기하 1회 산출과 프레임별 그리기 · 경로별 좌표 변환 권위 · 도형 renderer 재사용의 매체 격리 판정, §2.4 의 `displayBoundsEmu` · `transformedCorners` 의존의 근거 — "무엇이 바뀌었는가" 는 도메인이, "어떻게 보이는가" 는 합성층이 소유하도록 층위를 가른 결정이다. [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) 은 대체되지 않는다 — 글로우와 도형 윤곽도 경로를 채운 결과이며, 이 결정은 그 "되돌려진 면적" 근거를 이행한다. 글로우 여유의 구체 값은 이 결정이 고정하지 않고 코드 상수가 소유한다. §23.3 의 배치 산식은 사각형 하나를 받으며 이 결정의 영향을 받지 않는다 |
 
 ---
 
@@ -1999,8 +2003,8 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | 측정 정준 DPI | 텍스트 측정 풀(§9.1)의 Paint 격자 DPI (72) — 기기 · 매체와 무관하게 고정되며 `RenderMediaContext.dpi` 와 역할이 다르다. 정의 정본은 [Overview](/Docs/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 | 래스터 DPI | `RenderMediaContext.dpi` — EMU → 매체 단위 래스터 변환의 유일한 스칼라이며 래스터 풀(§9.1)의 `textSize` 산출에 쓰인다. 매체별 값의 정의 위치는 §8.2, 정의 정본은 [Overview](/Docs/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
 | 되돌림 지점 노출 (reveal) | Undo·Redo 가 복원한 변경 지점을 뷰포트 안으로 들여오고 그 영역을 일시 강조하는 단발 동작 — 문서 모델을 변경하지 않으며 편집 명령 진입점을 경유하지 않는다 (§23) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` |
-| 되돌림 대상 | 되돌림이 문서의 어디를 바꿨는지를 owner PermanentPage 와 영역(요소 bounds 합집합 · 문단 범위 · 페이지 본문 영역 전체)으로 기술하는 값 — 정의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.4 이며 본 명세는 소비 계약(§23.2·§23.3)만 규정한다 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` |
-| 강조 밴드 | 되돌림 영역을 한 page 단위로 묶은 page-local EMU rect 목록 — 강조 Layer 가 §23.4 의 변환으로 화면 px 채움 rect 를 만든다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightBand` |
+| 되돌림 대상 | 되돌림이 문서의 어디를 바꿨는지를 owner PermanentPage 와 영역(변경 요소 자체 · 문단 범위와 그 범위에서 사라진 텍스트 · 페이지 본문 영역 전체)으로 기술하는 값 — 좌표·형상을 싣지 않으며, 착지 사각형과 강조의 표시 기하는 재계산 후 문서에 대한 해상(§23.2·§23.4)이 정한다. 정의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.4 이며 본 명세는 소비 계약(§23.2·§23.3)만 규정한다 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` |
+| 강조 밴드 | 되돌림 영역을 한 page 단위로 묶은 **표시 기하** 목록 — 표시 기하는 대상이 화면에 보이는 형상이며, 대상 종류에 따라 텍스트 줄·본문 영역 사각형, 획 경로, 도형, 이미지 회전 사각형(네 꼭짓점) 중 하나다(§23.4). 좌표는 page-local EMU 이고, 강조 Layer 가 §23.4 의 경로별 변환으로 화면 px 로 옮겨 채운다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightBand` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealBandGeometry.kt:RevealBandShape` |
 
 ---
 
@@ -2209,7 +2213,7 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeBringIntoViewTransform`
 
-관련 ADR: [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(대상 산출 권위 — 주 소유) · [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전)(Undo·Redo 프레임의 배치 소유 이전과 산식 재사용) · [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)(강조의 형상·색 역할·시간 축 소유)(§17).
+관련 ADR: [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(대상 산출 권위 — 주 소유) · [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전)(Undo·Redo 프레임의 배치 소유 이전과 산식 재사용) · [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)(강조의 채움 형상·색 역할·시간 축 소유) · [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵)(0 자 텍스트 대상의 밴드 폭·자리와 미해상 침묵) · [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유)(강조 형상의 종류별 정책과 표시 기하의 합성층 소유)(§17).
 
 ### 23.1 트리거·채널 [계약]
 
@@ -2229,7 +2233,8 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 - **`after` 는 재계산 전 문서**입니다 — 복원 대상 snapshot 의 문서이며, 전체 재-layout 산출이 아닙니다.
 - **대상 축은 owner PermanentPage** 입니다 — 오버플로 자식 EphemeralPage 는 대조 대상이 아니고(overlay 를 보유하지 않으며 식별자가 전체 재계산에서 재발급될 수 있습니다), 반환되는 page 식별자는 언제나 PermanentPage 의 것입니다. 이 한정으로 대상 page 가 복원 후 문서에서 해상되지 않아 배치가 §20.3 no-op ② 로 조용히 흡수되는 경로가 닫힙니다.
-- **좁히기 우선순위**는 overlay → flow → pageSettings 입니다. overlay 는 요소 식별자 대칭차와 인스턴스 상이를 합쳐 변경 요소를 모으고 그 `bounds` 를 **합집합**해 영역으로 삼으며(같은 page 의 page-local 절대 EMU 이므로 합집합이 성립합니다), flow 는 문단 식별자 대조로 **문단 범위**를, pageSettings 는 값 비교로 **페이지 전체**를 냅니다.
+- **좁히기 우선순위**는 overlay → flow → pageSettings 입니다. overlay 는 요소 식별자 대칭차와 인스턴스 상이를 합쳐 변경 요소를 모으고 **그 요소 자체**를 목록으로 싣습니다 — 복원 후에도 있는 요소는 복원 후 인스턴스를, 사라진 요소(삽입의 되돌림)는 복원 전 인스턴스를 실으므로 화면이 문서에서 다시 찾지 않아도 됩니다. flow 는 문단 식별자 대조로 **문단 범위**를 내면서, 변경 문단들이 복원 직전에 담고 있던 텍스트 조각을 문서 순서로 함께 싣습니다 — 범위가 덮는 복원 후 문단이 전부 0 자이면 이것이 정확히 그 되돌림으로 사라진 텍스트이며, 그 갈래의 밴드 폭 입력으로만 쓰입니다(§23.5). pageSettings 는 값 비교로 **페이지 전체**를 냅니다.
+- **대상은 좌표를 고르지 않습니다** — 요소의 `bounds` 는 변환 이전 기준 사각형이며(이동·회전·스케일은 `bounds` 를 바꾸지 않고 요소의 변환에 누적됩니다) 화면에 보이는 자리가 아닙니다. 대상은 무엇이 바뀌었는지(요소 · 문단 범위 · 사라진 텍스트)만 운반하고, 자리와 형상은 재계산 후 문서에 대한 해상이 정합니다. 착지(§23.3)는 사각형 하나를 받습니다 — overlay 대상은 요소마다의 **표시 외접 사각형**(`bounds` 네 꼭짓점에 변환을 적용한 점들의 축 정렬 외접 사각형, [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9)의 합집합, 문단 범위는 첫 표시 page 의 줄 사각형 합집합(0 자로 붕괴하면 §23.5 의 caret 줄 밴드), 페이지 전체는 본문 영역입니다. 강조(§23.4)는 대상 종류별 표시 형상을 씁니다.
 - **래퍼만 다르면 건너뜁니다** — page 인스턴스가 새 것이어도 overlay·flow·pageSettings 가 모두 같으면 대상이 아닙니다. 복원 경로의 전체 재계산과 일반 편집의 국소 reflow 가 서로 다른 재계산 세대를 남기므로, 이 규칙이 없으면 바뀌지 않은 page 가 거짓 대상이 됩니다.
 - **영역이 정의되지 않는 대상은 대상 page 의 본문 영역 전체**입니다 — page 신설·삭제와 페이지 설정 변경이 이 갈래입니다.
 - **다중 변경은 문서 순서 첫 대상 하나**만 냅니다 — 화면은 하나이며, §20.3 「둘 다 이탈 = 위 정렬 우선」과 같은 방향입니다.
@@ -2237,7 +2242,7 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 **조합 취소(IME composing cancel)의 복원은 본 절의 계기가 아닙니다** — 같은 복원 형태(snapshot 복원 + 전체 재계산 + 성공 반환)를 쓰지만 다른 사건이며, 그 정의역 한정은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.4 가 소유합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt:computeRevealTarget` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt:computeRevealTarget` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` · `:RevealArea` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:displayBoundsEmu`
 
 ### 23.3 배치 산식 [위임]
 
@@ -2251,7 +2256,25 @@ base 분기는 §20.4 1항과 같습니다 — 사용자 변형이 있었으면 
 
 강조는 편집 화면 합성층의 **전용 Compose Layer** 가 그립니다 — content-anchored sub-Box(§6.1.1)의 형제 레이어로 z = 2.75 에 놓여 element 핸들(2.7)보다 위, 선택 하이라이트(2.8)·선택 핸들(2.9)·caret(3)보다 아래입니다. 배치는 `InputMode` 분기 **밖**의 always-on sibling 이므로 도형 도구·손글씨 도구가 무장한 상태에서도 같은 강조가 발화합니다.
 
-**형상은 영역 rect 채움**입니다 — 테두리가 아니라 면을 칠하며, 좌표 변환은 선택 하이라이트와 같은 공용 함수(page-local EMU → `PageViewport` 조회 → content 축 px + owner pageTop 가산, 미가시 page 는 culling)를 씁니다. 색은 선택 하이라이트·element 선택 chrome 어느 것과도 역할이 겹치지 않는 별도 색 역할(`tertiary`)을 피크 알파와 함께 쓰며, 되돌림 강조는 조작 대상이 아니라 일시 통지라는 성격이 그 분리의 이유입니다.
+**형상은 채움이며, 무엇을 채우는가는 대상 종류가 정합니다** — 테두리가 아니라 면을 칠하고, 되돌려진 면적을 가리키도록 대상의 표시 기하를 따릅니다.
+
+| 대상 | 형상 |
+|---|---|
+| 텍스트 (문단 범위) | 해상된 줄 사각형 — 0 자로 붕괴한 범위는 §23.5 의 caret 줄 밴드 |
+| 페이지 전체 | 본문 영역 사각형 |
+| 손글씨 획 | 획 경로의 **글로우** — 잉크 경로 산출을 그대로 쓰고, 펜 종류별 잉크 폭에 글로우 여유를 더한 폭으로 그 경로를 칠합니다. 필압 펜은 이미 폭이 인코딩된 outline 폐곡선을 채우면서 같은 편측 여유만큼 바깥으로 부풀립니다. 끝단·꺾임은 잉크와 같은 둥근 형태라 잉크의 둥근 끝이 글로우 밖으로 나오지 않습니다 |
+| 도형 6종 | **자기 윤곽** — 도형 renderer 의 공개 렌더 호출에 강조 스타일 사본을 넘겨 그립니다. 사본은 선 색·채움 색을 강조 색으로, 선 폭을 원본 + 글로우 여유로, 선 패턴을 실선으로 바꾸고 cap·join 은 원본을 유지하며, 요소 식별자·기하·변환은 원본 그대로라 경로 캐시를 공유합니다. 도형 종류별 분기를 강조 쪽에 두지 않습니다 — 열린 도형(선·화살표)은 선 두께가, 닫힌 도형은 채움과 선이 형상이 됩니다 |
+| 이미지 | **회전 사각형** — `bounds` 네 꼭짓점에 변환을 적용한 둘레 순서 4 점을 잇는 면 |
+
+글로우 여유의 현행 값은 **총 폭 가산 6 pt**(편측 3 pt)입니다. 닫힌 도형은 채움과 선이 별개 그리기라 선 폭 안쪽 절반이 채움 위에 한 번 더 합성되어 윤곽 띠가 내부보다 진하게 보이며, 윤곽 강조로서 정상입니다.
+
+**표시 형상을 만들지 못하면 그 요소의 표시 외접 사각형을 채웁니다** — 무발화가 아닙니다. 도형 기하가 그 종류의 최소 꼭짓점 수를 못 채우는 경우(렌더 호출은 그때 아무것도 그리지 않으므로 호출 전에 선판정합니다), 도형 renderer 가 없는 프레임, 경로를 내지 않는 펜 종류(지우개)가 이 갈래이며, 폴백 사각형은 기하 산출 시점에 함께 만들어 두어 그리기 시점에 산식을 돌리지 않습니다. 대상 요소가 여럿이면 각 요소를 같은 규칙으로 그립니다.
+
+**기하는 한 번, 그리기는 프레임마다** — 경로·꼭짓점·폴백 사각형은 강조 대상·가시 page 목록·좌표 변환 입력이 바뀔 때만 산출하고, 프레임마다 도는 것은 알파를 곱한 그리기뿐입니다. 알파는 사각형·획·이미지 항에서는 재사용 페인트에, 도형 항에서는 스타일 사본(선 색 · 채움 색과 채움 알파)에 곱하며, 오프스크린 레이어를 잡지 않습니다.
+
+**좌표 변환은 경로별 권위를 씁니다** — page-local EMU 를 content px 로 옮길 때 사각형과 이미지 꼭짓점은 위치 계산기(`PositionCalculator`)의 dpi 로, 획 경로와 글로우 폭은 Layer 가 받는 dpi 로, 도형은 도형 renderer 자신의 dpi 로 환산합니다. 앞의 두 dpi 는 같은 화면 density 에서 유래해 값이 같습니다. 사각형 항은 owner pageTop 을 가산한 content px 로 두고, 획·도형·이미지 항은 page-local px 로 두어 그리기 시점에 owner pageTop 만큼 평행 이동합니다. 대상 page 가 가시 page 목록에 없으면 그 page 의 항은 만들지 않습니다(culling). 요소는 이동·회전에 clamp 가 없어 owner page 왼쪽·위로 돌출할 수 있으므로(음수 page-local EMU) 변환은 그 값을 절단·거부 없이 받습니다 — 선택 하이라이트의 공용 변환 함수는 비음수 page-local 좌표를 전제로 하므로 강조 Layer 는 그 함수를 쓰지 않습니다. 강조는 요소 본체와 달리 owner page 사각형으로 잘리지 않습니다(선택 chrome 과 같은 규약).
+
+색은 선택 하이라이트·element 선택 chrome 어느 것과도 역할이 겹치지 않는 별도 색 역할(`tertiary`)을 피크 알파와 함께 쓰며, 되돌림 강조는 조작 대상이 아니라 일시 통지라는 성격이 그 분리의 이유입니다.
 
 **시간 축은 Layer 자신이 소유**합니다 — 요청은 시작 시각을 싣지 않고 대상만 기술합니다. 알파 계수는 피크 유지(hold) 구간 뒤 **선형** 감소(fade) 구간을 지나 0 이 되는 순수 곡선 함수 하나가 소유하고, 프레임 클록 루프가 그 함수를 구동합니다. 현행 값은 hold 400 ms · fade 400 ms(총 800 ms) · 피크 알파 0.30 입니다.
 
@@ -2259,11 +2282,11 @@ base 분기는 §20.4 1항과 같습니다 — 사용자 변형이 있었으면 
 
 **무효화 범위**: 알파 계수는 draw 람다 안에서만 read 되므로 재합성 없이 draw 만 다시 돕니다 — caret 가시성의 read 위치(§6.1.1)와 같은 형태입니다. 강조 Canvas 에는 **draw 무효화 격리 layer 를 부여하지 않습니다**(§10.2 의 격리 소비처에 이 Layer 가 없는 이유) — 가시 영역 이탈 후 복귀에서 다시 그려지지 않는 회귀가 같은 구조에서 재현될 수 있고, 본문 Canvas 의 재기록은 그쪽 자신의 격리가 이미 막습니다.
 
-**매체 무오염**: 강조는 `RenderingPipeline` 밖의 합성층 레이어이므로 `renderDocument` / `renderPage` / `renderViewport` 만 경유하는 PDF·썸네일 출력에는 구조적으로 나타나지 않습니다(§12).
+**매체 무오염**: 강조는 `RenderingPipeline` 밖의 합성층 레이어이므로 `renderDocument` / `renderPage` / `renderViewport` 만 경유하는 PDF·썸네일 출력에는 구조적으로 나타나지 않습니다(§12). 도형 강조의 renderer 호출은 편집 화면 전용 renderer 인스턴스에 대한 읽기 위임이지 파이프라인 진입점 호출이 아닙니다 — PDF·썸네일은 각자 renderer 인스턴스를 새로 만들어 쓰므로 경로 캐시도 공유하지 않습니다.
 
-**조정 규약**: 지속 시간 두 값(hold·fade — 총 지속은 둘의 합이며 별도 상수를 두지 않습니다)과 피크 알파 한 값의 조정은 코드 상수에서 이뤄지며, 본 절의 수치 서술은 그 상수의 현행 값을 미러합니다(§20.6 여백 상수·§22 밴드 상수와 같은 조정 규약) — 조정 시 함께 갱신합니다.
+**조정 규약**: 지속 시간 두 값(hold·fade — 총 지속은 둘의 합이며 별도 상수를 두지 않습니다)과 피크 알파 한 값, 글로우 여유 한 값의 조정은 코드 상수에서 이뤄지며, 본 절의 수치 서술은 그 상수의 현행 값을 미러합니다(§20.6 여백 상수·§22 밴드 상수와 같은 조정 규약) — 조정 시 함께 갱신합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightLayer` · `:revealFadeFactor` · `:REVEAL_HOLD_MS` · `:REVEAL_FADE_MS` · `:RevealHighlightColors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageLocalScreenRects.kt:computePageLocalScreenRects`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightLayer` · `:revealFadeFactor` · `:REVEAL_HOLD_MS` · `:REVEAL_FADE_MS` · `:RevealHighlightColors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealBandGeometry.kt:RevealBandShape` · `:revealBandShapes` · `:buildRevealDrawItems` · `:drawRevealHighlightContent` · `:revealHighlightShapeStyle` · `:REVEAL_GLOW_MARGIN_PT`
 
 ### 23.5 무동작 규칙 [계약]
 
@@ -2271,12 +2294,15 @@ base 분기는 §20.4 1항과 같습니다 — 사용자 변형이 있었으면 
 |---|---|
 | 요청 없음 | 평가 자체가 없습니다 |
 | viewport 미측정 | 배치·강조 모두 건너뛰고 요청을 **소진하지 않습니다** — 측정되는 프레임에 재평가됩니다 (§20.3 no-op ① 과 같은 조건) |
-| 기하 미해상 (대상 page 나 문단 범위가 현재 문서에서 해상되지 않음) | 채록한 뒤 요청을 **소진**합니다 — 고착을 만들지 않습니다 |
+| 문단 범위가 0 자로 붕괴 (범위가 덮는 복원 후 문단이 전부 0 자라 해상되는 줄 사각형이 없음 — 빈 문단에 친 글자의 되돌림 · 빈 문단 서식의 되돌림 · 합류 자리가 빈 문단인 삭제의 되돌림) | **미해상이 아닙니다** — 밴드로 해상해 배치·강조합니다. 높이·위치는 범위 시작의 caret 이 놓인 **현재 레이아웃의 줄**이고, 폭은 §23.2 가 운반한 **사라진 텍스트를 현재 측정 엔진으로 잰 값**(본문 폭 상한)이며, 밴드는 caret 에서 오른쪽으로 그 폭만큼이되 본문 오른쪽 끝을 넘지 않습니다. 사라진 텍스트가 0 자(서식만 바뀐 빈 문단의 되돌림)면 폭은 **본문 폭**이라 밴드는 caret 에서 본문 오른쪽 끝까지입니다. 오른쪽 끝이 왼쪽 끝 이하로 퇴화하면 그 줄의 본문 폭 전체로 대체해 폭 0 밴드를 만들지 않습니다. 밴드 page 는 caret 의 표시 page(오버플로 자식일 수 있습니다)이며, 밴드의 어느 좌표 성분도 복원 직전 레이아웃에서 오지 않습니다 — 이전 문서에서 오는 것은 텍스트와 서식뿐입니다. 측정은 줄바꿈을 고려하지 않는 단순 합이라 여러 줄 분량이 사라지면 본문 폭 상한에 걸립니다. 진단 채록은 이 갈래를 기하 미해상과 구별합니다 |
+| 기하 미해상 (대상 page 가 현재 문서에 없음 · 0 자 범위의 caret 이 해상되지 않음 — 문단 식별자 소멸 포함) | 이동·강조 없이 채록한 뒤 요청을 **소진**합니다 — 고착을 만들지 않으며, 자리를 모를 때 다른 자리(페이지 전체 등)를 가리키지 않습니다 |
 | 산출 결과가 base 와 동일 | 뷰포트 write 는 0 이지만 **강조는 발화**합니다 |
 
 마지막 갈래가 강조를 발화시키는 것은 규범입니다 — "이미 화면 안이면 움직이지 않는다" 와 "무엇이 바뀌었는지 보인다" 는 별개 요구이며, 이동 없이 강조만 뜨는 것이 정확한 거동입니다.
 
 공집합 대상(§23.2)은 요청 자체가 만들어지지 않으므로 이 표의 갈래에 들어오지 않습니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` · `:RevealResolution` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ### 23.6 §20 과의 정의역 분리 [계약]
 

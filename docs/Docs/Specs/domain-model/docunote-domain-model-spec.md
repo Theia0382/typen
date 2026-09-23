@@ -374,14 +374,16 @@ sealed interface PageElement {
 | 속성 | 타입 | 의미 |
 |------|------|------|
 | `id` | `ElementId` | element 식별자 (Document 안 유일) |
-| `bounds` | `RectEMU` | Page-local 절대 좌표 (EMU). Page 좌상단 = `(0, 0)` 기준 |
+| `bounds` | `RectEMU` | Page-local 절대 좌표 (EMU). Page 좌상단 = `(0, 0)` 기준. `transform` 을 갖는 자식(`ShapeElement` / `ImageElement`)에서는 **변환 이전 기준 사각형**이다 — 이동·회전·스케일은 `bounds` 를 바꾸지 않고 `transform` 에 누적되므로 화면에 보이는 자리가 아니다 |
 | `zOrder` | `Int` | 같은 Page overlay 안 렌더 순서 (작을수록 아래) |
 
 `translatedY(deltaY: Long): PageElement` — Y 좌표를 EMU 단위로 평행 이동한 새 인스턴스를 반환하는 공개 멤버. `id` / `zOrder` / 좌표 외 필드는 보존되며, 자식 3 종이 각자 구현합니다 (§3.9.1 / §3.9.2 / §3.9.3).
 
+`PageElement.displayBoundsEmu(): RectEMU` — element 가 화면에 실제로 보이는 **표시 rect**(축 정렬 외접 사각형, Page-local EMU)를 반환하는 공개 확장 함수. `StrokeElement` 는 `transform` 이 없어 `bounds` 그대로이고, `ShapeElement` / `ImageElement` 는 `bounds` 네 꼭짓점에 `transform` 을 적용한 점들의 외접 사각형이다 — 꼭짓점 변환 산식은 `ElementTransform.transformedAabb` 가 단일 소유하며 ([Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §2.6) 이 함수는 자식 종류별 분기만 담당한다. 사용자가 보는 위치가 필요한 소비자(되돌림 노출의 착지 사각형 — [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2)는 `bounds` 가 아니라 이 값을 읽는다. 분기에 포괄 갈래가 없으므로 새 자식 종류는 이 함수가 그 종류를 다루기 전까지 컴파일되지 않으며, 변환이 없는 종류의 최소 구현은 `bounds` 를 그대로 반환하는 것이다.
+
 **단일 list + 명시 zOrder** 정책: `Page.overlays: List<PageElement>` 단일 리스트에 모든 element 를 보관하고, 렌더 순서는 `zOrder` 필드로 명시합니다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `:displayBoundsEmu`
 
 #### 3.9.1 StrokeElement [계약]
 
@@ -1148,6 +1150,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유) | 좌표 공간 체인의 TextBlock-local 편입과 가산 규칙 소유 | §1.4 의 TextBlock-local EMU 행이 정의 정본을 [Overview](/Docs/Overview) §5.6 에, page-local 과의 가산 규칙 정본을 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 에 두는 근거 — 모델에 없는 유령 필드 대신 실존 심볼(`PageTextSlice.topYInContent`)로 교체한 결정과 동일 뿌리 |
 | [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §3.10 이 `PageSettings` 에서 방향 필드를 두지 않고 `PageSize.isWide` 파생 술어로 방향을 표현하는 근거, 그리고 `withPageSize` 단일 관문이 §5.2 I-P2 위반 인스턴스의 생성 경로를 막는 규칙의 근거 |
 | [ADR-0101](/Docs/Decisions/ADR-0101-용지치수와여백의제품실용범위채택) | 용지 치수와 여백의 제품 실용 범위 채택 — 본문 20 mm 양축 보장과 UI 강제 / 모델 무강제 비대칭 | §3.10 `PageMargins.clampedTo(pageSize, minContentEmu)` 가 최소 본문 여유를 파라미터로 받고 그 기본값을 `I_P2_MIN_CONTENT_EMU` 로 두는 근거 — 절사 산식의 소유는 본 모델이고 제품 수치(본문 20 mm)의 소유는 호출자(UI)라는 경계를 고정한다. §5.2 I-P2 와 로드 경로는 이 경계의 바깥이며, 화면 입력 범위 밖 치수·본문 20 mm 미만인 문서도 모델이 그대로 수용한다([editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26.4 가 화면 발행 경계를 규정) |
+| [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §3.9 의 `bounds` 의미(변환을 갖는 자식에서 변환 이전 기준 사각형)와 표시 rect(`displayBoundsEmu`)의 자식 종류 분기 소유, §11 "표시 rect" 용어의 근거 — 되돌림 대상이 변경 요소 자체를 운반하고 표시 기하는 합성층이 소유하기로 하면서, 화면에 보이는 외접 사각형의 자식 종류 분기를 모델 계층 한 곳(포괄 갈래 없음)에, 꼭짓점 변환 산식을 `ElementTransform` 한 곳에 둔 결정이다. `PageElement` 의 필드 · 불변식(§5.8) · wire 형상은 이 결정으로 바뀌지 않는다 |
 
 ---
 
@@ -1197,6 +1200,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | 실효 치수 (effective page size) | `PageSettings.pageSize` 가 보유하는 페이지의 실제 너비·높이(§3.10) — 가로 page 는 `widthEmu > heightEmu` 로 저장되며 방향을 담는 별도 필드가 없다. 방향은 `PageSize.isWide` 파생이고 정사각은 wide 가 아니다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
 | carrier Run | 빈 문단의 문자 서식을 운반하는 빈 `text` Run(§3.8 · §5.7 I-R1) — 문단당 최대 1개, 시드·정리 절차는 [editor Spec §20](/Docs/Specs/editor/docunote-editor-spec) 소유 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Run.kt:Run` |
 | invariant ID 체계 | `I-{접두}{번호}` 형식의 모델 불변식 식별자(§5) — 접두는 소속 클래스를 가리키며(`I-D` Document / `I-P` Page 공통 / `I-PP` PermanentPage / `I-EP` EphemeralPage / `I-TF` TextFlow / `I-PA` Paragraph / `I-R` Run / `I-PE` PageElement / `I-FP` Promotion), 문서 이력 전체에서 전역 유일하다(§0) | `app/src/main/java/com/starpiece/docunote/domain/document/exception/DomainInvariantViolation.kt:DomainInvariantViolation` |
+| 표시 rect (display bounds) | element 가 화면에 실제로 보이는 축 정렬 외접 사각형(Page-local EMU, §3.9) — `bounds` 네 꼭짓점에 `transform` 을 적용한 점들의 외접 사각형이며, 변환이 없는 `StrokeElement` 에서는 `bounds` 와 같다. `bounds`(변환 이전 기준 사각형)와 다른 좌표 사실이므로 사용자가 보는 위치가 필요한 소비자는 이 값을 읽는다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:displayBoundsEmu` |
 
 ---
 

@@ -349,8 +349,12 @@ data class ElementTransform(
 | `inverseApply(point, pivotX, pivotY)` | 점에 역변환 적용 (히트 테스트용) |
 | `inverseApplyWithBounds(point, bounds)` | bounds 중심을 pivot으로 사용하는 편의 역변환 |
 | `combine(other)` | 두 변환 결합 (offset 합산, rotation 합산, scale 곱산) |
+| `transformedCorners(bounds)` | `bounds` 네 꼭짓점에 변환을 적용한 점을 **둘레 순서**(좌상 → 우상 → 우하 → 좌하)로 반환. pivot 은 `bounds` 중심 (`apply` 와 같은 규약 — 렌더의 Canvas 변환 pivot 과도 같다). 꼭짓점 변환의 단일 소유 지점이며, 둘레 순서라 그 점들을 이은 경로가 자기 교차하지 않는다 |
+| `transformedAabb(bounds)` | `transformedCorners(bounds)` 4 점의 축 정렬 외접 사각형(min/max) — 변환이 반영된 표시 외접 사각형의 재료. 두 번째 산식이 아니라 `transformedCorners` 의 파생값이며, min/max 구성이라 좌표 순서 불변식이 구조적으로 성립한다 |
 
 **`IDENTITY`**: 항등 변환 상수 (모든 값 기본값).
+
+**표시 기하의 단일 산식**: 이동·회전·스케일은 `bounds` 를 바꾸지 않고 `transform` 에 누적되므로, 화면에 보이는 꼭짓점·외접 사각형이 필요한 소비자(선택 메뉴 anchor · 되돌림 노출의 착지 사각형과 이미지 강조 — [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23)는 모두 위 두 메서드로 얻으며 꼭짓점 변환을 다시 구현하지 않는다. element 종류별 분기(변환이 없는 `StrokeElement` 는 `bounds` 그대로)는 `PageElement.displayBoundsEmu()` 가 소유한다 ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9).
 
 ### 2.7 RectEMU.ensurePositive() [목표 설계]
 
@@ -608,7 +612,7 @@ interface ShapeRenderer {
 
 | 메서드 | 호출자 | 설명 |
 |--------|--------|------|
-| `render` | `DefaultPageRenderer` (RenderingPipeline) | 완성된 도형 렌더링 (Path 캐시 사용) |
+| `render` | `DefaultPageRenderer` (RenderingPipeline) · `ShapeLayer` Composable (선택 도형) · 되돌림 강조 Layer (강조 스타일 사본 — [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4) | 완성된 도형 렌더링 (Path 캐시 사용) |
 | `renderLiveShape` | `ShapeLayer` Composable | 그리기 중 실시간 프리뷰 (캐시 미사용, 채우기 50% 투명) |
 | `renderHandles` | `ShapeLayer` Composable | 선택 도형의 편집 핸들 (8 resize + 1 rotation). 크기 규격 (핸들 반지름 · 핸들 테두리 두께 · 선택 bounding box 테두리 두께 · 회전 핸들 오프셋) 은 호출자가 넘기는 `chrome` 이 전부 정한다 — 렌더러는 자기 크기 상수를 보유하지 않는다 |
 | `invalidatePath` | 현재 production callsite 0 (API 표면) | 지정 `ElementId` 의 Path 캐시 항목을 능동 무효화(멱등). geometry 변화는 합성 key 불일치로 이미 구조적 auto-miss 이므로, 그와 무관하게 능동 무효화가 필요한 경우를 위한 표면 |
@@ -867,8 +871,9 @@ class EditorDependencies(
 | [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기·지우기 drag 경로의 owner band 구속 — 첫 hit band 를 벗어난 프레임은 좌표 소비·지우기·커서 갱신을 모두 건너뛴다 | 본 문서의 절을 직접 규정하지 않는다 — 도형 그리기 drag(§4.4)는 ADR-0127 이 규정하고, 이 ADR 의 유효 항(지우개 이탈 프레임 처분)은 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 소유다. 처분은 입력 어댑터가 지고 `updateDrawing` 시그니처는 band 를 모른다는 구조 전제는 ADR-0127 과 공유한다 |
 | [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) | 그리기 drag 의 owner 기준 연속 사상 — 손글씨는 page 밖으로 연장하고 표시만 자르며, 도형은 owner 사각형으로 축별 clamp 하고, 시작은 페이지 사각형 안에서만 | §4.4 의 `LiveShapeState.end` 가 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형으로 축별 clamp 된다는 전제와 시작 정의역(페이지 사각형 안 down 만 — 여백 tap ① 처분)의 결정 근거 |
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 — hit 24 dp · 회전 오프셋 40 dp · 메뉴 gap 비대칭 · 고배율 hit 하한 폐기 | §5.1 `renderHandles` 의 `chrome` 인자와 §5.2 위임 서술의 `rotationHandleOffsetEmu` 소비, §5.3 `scaleProvider` 필수 인자의 결정 근거 — 도형 선택 chrome 의 크기 규격이 content px · EMU 상수에서 화면 dp 원천으로 옮겨졌다. 규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이며 [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 **부분 확장** (대체 아님) 이다. `ShapeElement` 모델 · 좌표 계약 · 렌더 순서는 이 결정으로 바뀌지 않는다 |
+| [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §2.6 의 `transformedCorners` / `transformedAabb` 가 변환 꼭짓점 · 외접 사각형 산식의 단일 소유 지점인 근거와, 되돌림 강조가 §5.1 `render` 에 강조 스타일 사본을 넘겨 도형의 자기 윤곽을 그리는 재사용의 근거 — §5.1 인터페이스를 넓히지 않고 경로 산출을 복제하지 않으며, 원본과 같은 요소 식별자 · 기하를 넘기므로 §5.2 의 Path 캐시를 공유한다. 강조 형상 정책의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 이며, `ShapeElement` 모델 · 렌더 순서 · wire 형상은 이 결정으로 바뀌지 않는다 |
 
-그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
+그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 
 ---
 
