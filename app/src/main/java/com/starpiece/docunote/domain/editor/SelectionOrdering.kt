@@ -14,9 +14,8 @@ internal data class OrderedSelection(val start: Cursor, val end: Cursor)
  *
  * **paragraph 순서 SSoT**: Document.pages 안 PermanentPage.flow.paragraphs 의
  * paragraph index 누적 (`absoluteParagraphIndex`) 으로 cross-paragraph / cross-PermanentPage
- * 비교를 안전 수행. cross-PermanentPage selection 이 정책상 차단되지만 `CursorPolicy` 가
- * `crossPermanentSelectionAllowed = true` 인 경우 호출 가능하므로 본 helper 도 cross 케이스를
- * 처리합니다.
+ * 비교를 안전 수행. cross-PermanentPage selection 이 항상 허용되므로(ADR-0134) 본 helper 는
+ * cross 케이스를 정규 입력으로 처리합니다.
  *
  * `EditorEngineImpl.querySelectionBounds` / `SelectionText.extract`(editor Spec §24.2) 의 정렬
  * 전처리와, 화면이 조립한 `LayoutEngine` 으로 선택 기하를 질의하는 presentation 소비자

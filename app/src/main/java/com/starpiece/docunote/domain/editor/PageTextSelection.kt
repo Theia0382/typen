@@ -1,23 +1,26 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParentPermanentPage
+import com.starpiece.docunote.domain.document.flowSegmentsBetween
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 
 /**
- * "표시 페이지가 담는 텍스트 전체" 를 [Selection] 으로 산출하는 순수 함수 모음 — 전체 선택
- * ([EditorCommand.SelectPageText])의 범위 SSoT.
+ * "표시 페이지가 담는 텍스트 전체" 또는 "선택이 걸친 시각 페이지 전 구간" 을 [Selection] 으로
+ * 산출하는 순수 함수 모음 — 전체 선택([EditorCommand.SelectPageText])의 범위 SSoT.
  *
  * `SelectionText` / `SelectionOrdering` 과 같은 위치·가시성(`internal object`) — Domain Layer
  * 순수성 유지(`android.*` 의존 0), [Document] 모델만 읽습니다. 표시 페이지의 정체(어느
  * [PageId] 가 화면에 보이는 페이지인가) 는 호출자([EditorEngineImpl])가
- * `LayoutEngine.resolveCaretPosition` 으로 산출해 [rangeOf] 에 넘깁니다 — 본 object 는
- * `LayoutEngine` 의존 0.
+ * `LayoutEngine.resolveCaretPosition` 으로 산출해 [rangeOf] 에 넘깁니다 — [spannedRange] 는
+ * [Document] 와 [Selection] 만으로 닫혀 `LayoutEngine` 의존이 없습니다.
  *
  * editor Spec §24.8.
  */
@@ -43,8 +46,23 @@ internal object PageTextSelection {
         }
 
     /**
-     * [pageId] 가 표시하는 텍스트 전체의 범위 — anchor = 시작, focus = 끝(정규형). 텍스트가
-     * 없거나 해상 불가면 `null`.
+     * 선택 중 페이지 단위 비파괴 명령(LAYOUT 표시·적용·새 [PermanentPage] 삽입의 anchor)의
+     * 대상 — [anchorPoint] 가 가리키는 문단의 소유 [PermanentPage].
+     *
+     * [selection] 이 collapsed 면 [cursor] 소유 페이지, 흐름을 걸친 선택이면 언제나 선택
+     * 시작점(Document 순서 정렬 start) 소유 페이지다 — focus 가 어느 흐름에 있든 대상은
+     * 하나로 고정된다. [anchorPoint] 자체가 [Document] 와 [Selection] 만으로 닫혀 있으므로
+     * `LayoutEngine` 을 부르지 않는다.
+     *
+     * @see <a href="/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지">ADR-0135</a>
+     */
+    fun anchorOwner(document: Document, cursor: Cursor, selection: Selection): PermanentPage? =
+        document.findOwningPermanentPage(anchorPoint(document, cursor, selection).paragraphId)?.first
+
+    /**
+     * [rangeOf] 의 페이지 정규형 산식 본체 — owner + owner-local `(문단 index, char offset)`
+     * tuple 로 반환한다. [rangeOf] 는 이 결과를 [Selection] 으로 옮겨 싣기만 한다([spannedRange]
+     * 도 같은 산식을 owner-local 좌표째로 소비한다 — 산식 사본 0).
      *
      * - [PermanentPage]: `(0,0)` ~ 첫 자식 [EphemeralPage] 의 `flowRange` 시작 tuple(자식이
      *   없으면 flow 끝 `(size,0)`) — 자식 chain 순서 = 흐름 순서(I-PP4 인접 결합)이므로
@@ -60,8 +78,7 @@ internal object PageTextSelection {
      * 정규화 후 시작 tuple ≥ 끝 tuple 이면(빈 페이지 · 빈 범위) `null`. 인덱스 · offset 이
      * 문단 범위 상한을 벗어나는 입력(I-EP4 위반)도 `null`.
      */
-    fun rangeOf(document: Document, pageId: PageId): Selection? {
-        val page = document.findPage(pageId) ?: return null
+    private fun localRangeOf(document: Document, page: Page): LocalRange? {
         val owner: PermanentPage
         val rawStartPara: Int
         val rawStartChar: Int
@@ -83,7 +100,7 @@ internal object PageTextSelection {
                 }
             }
             is EphemeralPage -> {
-                owner = document.findParentPermanentPage(pageId) ?: return null
+                owner = document.findParentPermanentPage(page.id) ?: return null
                 rawStartPara = page.flowRange.startParaIndex
                 rawStartChar = page.flowRange.startCharInPara
                 rawEndPara = page.flowRange.endParaIndex
@@ -111,11 +128,80 @@ internal object PageTextSelection {
 
         if (rawStartPara > endPara || (rawStartPara == endPara && rawStartChar >= endChar)) return null
 
+        return LocalRange(owner, rawStartPara, rawStartChar, endPara, endChar)
+    }
+
+    /**
+     * [pageId] 가 표시하는 텍스트 전체의 범위 — anchor = 시작, focus = 끝(정규형). 텍스트가
+     * 없거나 해상 불가면 `null`. 정규형 산식은 [localRangeOf].
+     */
+    fun rangeOf(document: Document, pageId: PageId): Selection? {
+        val page = document.findPage(pageId) ?: return null
+        val local = localRangeOf(document, page) ?: return null
+        val paragraphs = local.owner.flow.paragraphs
         return Selection(
-            anchor = Cursor(paragraphs[rawStartPara].id, rawStartChar),
-            focus = Cursor(paragraphs[endPara].id, endChar)
+            anchor = Cursor(paragraphs[local.startParaIndex].id, local.startCharOffset),
+            focus = Cursor(paragraphs[local.endParaIndex].id, local.endCharOffset)
         )
     }
+
+    /**
+     * [selection] 이 텍스트를 걸친 시각 페이지가 2장 이상이면(흐름 무관) 그 전 구간(첫 걸친
+     * 페이지의 시작 ~ 마지막 걸친 페이지의 끝)을, 아니면 `null` 을 돌려준다 — 전체 선택
+     * ([EditorCommand.SelectPageText])이 표시 페이지 하나 대신 걸친 페이지 전체로 확장되는
+     * 기준(ADR-0136). 걸친 페이지가 1장 이하인 선택(한 장 안 선택 · 페이지 경계만 덮은 선택)은
+     * `null` 이다.
+     *
+     * [selection] 이 collapsed 이거나 정렬·흐름 구간 분해([Document.flowSegmentsBetween])가
+     * 미해상이면 `null` — 호출자([EditorEngineImpl.resolveSelectAllRange])가 표시 페이지 단위로
+     * 낙하한다.
+     *
+     * 걸침 판정은 각 흐름 구간의 owner 가 가진 시각 페이지(owner 자신 + `ephemeralPageIds`
+     * 순, 각 페이지의 정규형 범위는 [localRangeOf])마다 구간 `[s, e)` 와 페이지 범위 `[ps, pe)`
+     * 가 owner-local `(문단, char)` 사전식으로 겹치는지(`s < pe ∧ ps < e`)를 본다 — 새 정렬
+     * 산식은 0 이다.
+     */
+    fun spannedRange(document: Document, selection: Selection): Selection? {
+        if (selection.isCollapsed) return null
+        val ordered = orderSelectionByDocumentPositionOrNull(document, selection) ?: return null
+        val segments = document.flowSegmentsBetween(
+            ordered.start.paragraphId, ordered.start.charOffset,
+            ordered.end.paragraphId, ordered.end.charOffset
+        ) ?: return null
+
+        val spannedPageIds = mutableListOf<PageId>()
+        for (segment in segments) {
+            val visualPageIds = listOf(segment.owner.id) + segment.owner.ephemeralPageIds
+            for (visualPageId in visualPageIds) {
+                val visualPage = document.findPage(visualPageId) ?: continue
+                val local = localRangeOf(document, visualPage) ?: continue
+                val overlaps =
+                    isBefore(segment.startParaIndex, segment.startCharOffset, local.endParaIndex, local.endCharOffset) &&
+                        isBefore(local.startParaIndex, local.startCharOffset, segment.endParaIndex, segment.endCharOffset)
+                if (overlaps) spannedPageIds += visualPageId
+            }
+        }
+
+        if (spannedPageIds.size < 2) return null
+        val first = rangeOf(document, spannedPageIds.first()) ?: return null
+        val last = rangeOf(document, spannedPageIds.last()) ?: return null
+        return Selection(anchor = first.anchor, focus = last.focus)
+    }
+
+    /** owner-local `(문단 index, char offset)` 사전식 순서 비교 — `(paraA,charA) < (paraB,charB)`. */
+    private fun isBefore(paraA: Int, charA: Int, paraB: Int, charB: Int): Boolean =
+        paraA < paraB || (paraA == paraB && charA < charB)
+
+    /**
+     * [localRangeOf] 반환값 — [rangeOf] 와 [spannedRange] 가 공유하는 owner-local 정규형 범위.
+     */
+    private data class LocalRange(
+        val owner: PermanentPage,
+        val startParaIndex: Int,
+        val startCharOffset: Int,
+        val endParaIndex: Int,
+        val endCharOffset: Int
+    )
 
     /**
      * [selection] 을 Document 순서로 정렬한 `(start, end)` 가 [range] 의 `(anchor, focus)` 와

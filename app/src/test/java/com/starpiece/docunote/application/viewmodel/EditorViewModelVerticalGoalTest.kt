@@ -49,11 +49,9 @@ import org.junit.Test
  * # `ExtendSelection` 동형 (ADR-0087 — `injectGoalX` 가 `MoveCursor`/`ExtendSelection` 을
  * 명령 종류 보존으로 주입)
  *
- * 아래 3 개 테스트가 위 ⓐ~ⓔ 를 `EditorCommand.ExtendSelection`(Shift+방향키) 위에서 재현한다.
- * ⓓⓔ 는 cross-PermanentPage clamp([ExecutionOutcome.SelectionClamped], goalX 항상 `null`)
- * 하나의 이벤트로 합친다 — clamp 는 실패가 아니라 focus 가 실제로 다른 위치로 이동하는
- * 결과이므로, "슬롯이 null 로 지워지지 않는다"(ⓔ) 와 "cursor 가 바뀌어 다음 주입이 무효화된다"
- * (ⓓ) 가 같은 관측(다음 dispatch 가 goalX 를 못 받는다)으로 함께 드러난다.
+ * 아래 4 개 테스트가 위 ⓐ~ⓔ 를 `EditorCommand.ExtendSelection`(Shift+방향키) 위에서 재현한다
+ * — ⓓⓔ 는 `MoveCursor` 쪽과 동일한 형태(사이의 비수직 Left 가 슬롯을 무효화(ⓓ) / NoOp 은
+ * 슬롯을 보존(ⓔ))로 각각 분리 재현한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelVerticalGoalTest {
@@ -410,12 +408,12 @@ class EditorViewModelVerticalGoalTest {
     }
 
     // =================================================================================
-    // ExtendSelection 동형 ⓓⓔ — cross-PermanentPage clamp(SelectionClamped, goalX null) 는
-    // 슬롯을 보존하되(ⓔ) cursor 변경으로 다음 주입을 무효화한다(ⓓ)
+    // ExtendSelection 동형 ⓓ — 사이의 비수직 ExtendSelection(Left) 이 다른 focus 로 귀결하면
+    // 슬롯을 무효화한다
     // =================================================================================
 
     @Test
-    fun `ExtendSelection ⓓⓔ clamp SelectionClamped 결과는 슬롯을 보존하되 커서 변경으로 다음 주입이 무효화된다`() = runTest {
+    fun `ExtendSelection ⓓ 사이의 Left 가 다른 focus 로 귀결하면 슬롯을 무효화한다`() = runTest {
         val anchor = initialCursor
         val afterFirstDown = initialCursor.copy(charOffset = 5)
         val selectionAfterFirstDown = Selection(anchor = anchor, focus = afterFirstDown)
@@ -430,10 +428,62 @@ class EditorViewModelVerticalGoalTest {
         )
         viewModel.dispatch(extendSelection(MoveDirection.Down))
 
-        // ⓔ 를 직접 측정 — goalX null NoOp(cursor 불변)을 한 번 더 끼워 넣어, 슬롯이
-        // (initialDocument, afterFirstDown, 10_000L) 그대로 살아있는지를 "바로 다음 dispatch 가
-        // 여전히 10_000L 주입을 받는가" 로 관측한다. 슬롯이 잘못 지워지면 이 stub 이 매치되지
-        // 않아(주입값이 null 로 바뀌어) MockK 가 답 없는 호출로 실패한다.
+        val afterLeft = afterFirstDown.copy(charOffset = 4)
+        val selectionAfterLeft = Selection(anchor = anchor, focus = afterLeft)
+        val leftCommand = EditorCommand.ExtendSelection(
+            CursorTarget.Direction(MoveDirection.Left, MoveGranularity.Character)
+        )
+        every {
+            editorEngine.execute(initialDocument, afterFirstDown, selectionAfterFirstDown, leftCommand)
+        } returns EditorResult(
+            document = initialDocument,
+            cursor = afterLeft,
+            selection = selectionAfterLeft,
+            outcome = ExecutionOutcome.Success
+            // goalXInContent 기본 null — Left 는 수직 이동이 아니다.
+        )
+        viewModel.dispatch(leftCommand)
+        assertEquals(afterLeft, viewModel.cursor.value)
+
+        every {
+            editorEngine.execute(initialDocument, afterLeft, selectionAfterLeft, match(carriesGoalXExtend(null)))
+        } returns EditorResult(
+            document = initialDocument,
+            cursor = afterLeft.copy(charOffset = 0),
+            selection = Selection(anchor = anchor, focus = afterLeft.copy(charOffset = 0)),
+            outcome = ExecutionOutcome.Success,
+            goalXInContent = 4_000L
+        )
+
+        viewModel.dispatch(extendSelection(MoveDirection.Up))
+
+        verify(exactly = 1) {
+            editorEngine.execute(initialDocument, afterLeft, selectionAfterLeft, match(carriesGoalXExtend(null)))
+        }
+    }
+
+    // =================================================================================
+    // ExtendSelection 동형 ⓔ — NoOp(goalX null) 결과는 슬롯을 건드리지 않는다
+    // =================================================================================
+
+    @Test
+    fun `ExtendSelection ⓔ NoOp goal X null 결과는 직전 유효 슬롯을 그대로 보존한다`() = runTest {
+        val anchor = initialCursor
+        val afterFirstDown = initialCursor.copy(charOffset = 5)
+        val selectionAfterFirstDown = Selection(anchor = anchor, focus = afterFirstDown)
+        every {
+            editorEngine.execute(initialDocument, initialCursor, initialSelection, match(carriesGoalXExtend(null)))
+        } returns EditorResult(
+            document = initialDocument,
+            cursor = afterFirstDown,
+            selection = selectionAfterFirstDown,
+            outcome = ExecutionOutcome.Success,
+            goalXInContent = 10_000L
+        )
+        viewModel.dispatch(extendSelection(MoveDirection.Down))
+
+        // 슬롯이 유효하므로 이 NoOp 호출도 goalXInContent == 10_000L 을 실어 전달된다 — document /
+        // cursor / selection 은 결과에서 변화 없음(NoOp), goalXInContent 도 null 로 되돌아온다.
         every {
             editorEngine.execute(
                 initialDocument,
@@ -451,13 +501,10 @@ class EditorViewModelVerticalGoalTest {
         viewModel.dispatch(extendSelection(MoveDirection.Down))
         assertEquals(afterFirstDown, viewModel.cursor.value)
 
-        // 셋째 Shift+Down — 같은 호출 시그니처를 clamp 결과로 재등록한다(직전 ⓔ stub 을
-        // 덮어씀 — [EditorViewModelVerticalGoalTest] 의 `ⓔ NoOp goal X null 결과는 직전 유효
-        // 슬롯을 그대로 보존한다` 와 동형 재등록 패턴). 슬롯이 여전히 유효해 goal X 10_000L 을
-        // 실어 전달되고, cross-owner clamp 로 귀결한다 — cursor 는 clampedFocus 로 바뀌고
-        // goalXInContent 는 (clamp 계약상) 항상 null.
-        val clampedFocus = afterFirstDown.copy(charOffset = 8)
-        val clampedSelection = Selection(anchor = anchor, focus = clampedFocus)
+        // 슬롯이 여전히 (initialDocument, afterFirstDown, 10_000L) 이므로 다음 Shift+Down 은
+        // 그대로 주입된다.
+        val afterSecondDown = afterFirstDown.copy(charOffset = 9)
+        val selectionAfterSecondDown = Selection(anchor = anchor, focus = afterSecondDown)
         every {
             editorEngine.execute(
                 initialDocument,
@@ -467,35 +514,23 @@ class EditorViewModelVerticalGoalTest {
             )
         } returns EditorResult(
             document = initialDocument,
-            cursor = clampedFocus,
-            selection = clampedSelection,
-            outcome = ExecutionOutcome.SelectionClamped(
-                "Cross-PermanentPage selection clamped to anchor's owner PermanentPage"
-            ),
-            goalXInContent = null
-        )
-
-        viewModel.dispatch(extendSelection(MoveDirection.Down))
-        assertEquals(clampedFocus, viewModel.cursor.value)
-        assertEquals(clampedSelection, viewModel.selection.value)
-
-        // ⓓ — cursor 가 clampedFocus 로 바뀌어 (document, cursor) 쌍이 더는 슬롯과 일치하지
-        // 않으므로, 다음 dispatch 는 주입을 받지 못한다(null).
-        every {
-            editorEngine.execute(initialDocument, clampedFocus, clampedSelection, match(carriesGoalXExtend(null)))
-        } returns EditorResult(
-            document = initialDocument,
-            cursor = clampedFocus.copy(charOffset = 9),
-            selection = Selection(anchor = anchor, focus = clampedFocus.copy(charOffset = 9)),
+            cursor = afterSecondDown,
+            selection = selectionAfterSecondDown,
             outcome = ExecutionOutcome.Success,
-            goalXInContent = 6_000L
+            goalXInContent = 10_000L
         )
 
         viewModel.dispatch(extendSelection(MoveDirection.Down))
 
-        verify(exactly = 1) {
-            editorEngine.execute(initialDocument, clampedFocus, clampedSelection, match(carriesGoalXExtend(null)))
+        verify(exactly = 2) {
+            editorEngine.execute(
+                initialDocument,
+                afterFirstDown,
+                selectionAfterFirstDown,
+                match(carriesGoalXExtend(10_000L))
+            )
         }
+        assertEquals(afterSecondDown, viewModel.cursor.value)
     }
 
     // =================================================================================

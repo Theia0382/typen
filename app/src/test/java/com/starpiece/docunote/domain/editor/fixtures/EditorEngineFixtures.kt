@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -518,6 +519,167 @@ internal object EditorEngineFixtures {
         referenceKey = referenceKey,
         mimeType = "image/png"
     )
+
+    // =============================================================
+    // 참고: editor Spec §6 — 흐름(PermanentPage) 여러 개에 걸친 시나리오 fixture
+    // =============================================================
+
+    /**
+     * [flows] 개수만큼 PermanentPage 를 만들고, 각 PermanentPage 의 흐름에 그 원소(문단 텍스트
+     * 목록, 문단마다 Run 1개)를 싣는다 — 빈 [List] 는 문단 0개(빈 흐름) PermanentPage 가 된다.
+     *
+     * 흐름 횡단 선택·편집(문단 index 가 owner 마다 0 부터 다시 시작하는 시나리오) 검증용 —
+     * [twoPermanentPagesDocument] 의 일반화판(PermanentPage 개수·문단 개수 임의).
+     *
+     * PageSettings·overlay 는 전부 기본값이다 — flow 마다 다른 PageSettings/overlay 가 필요한
+     * 시나리오는 이 결과의 해당 PermanentPage 를 직접 교체해 구성한다.
+     *
+     * @param flows PermanentPage 마다 하나씩, 그 흐름 문단들의 plain text.
+     */
+    fun multiFlowDocument(vararg flows: List<String>): DocumentBuilderResult {
+        val permanentPageIds = mutableListOf<PageId>()
+        val paragraphIds = mutableListOf<ParagraphIdAlias>()
+        val runIds = mutableListOf<RunId>()
+
+        val pages = flows.map { paragraphTexts ->
+            val paragraphs = paragraphTexts.map { text ->
+                val runId = RunId.generate()
+                val paragraphId = ParagraphId.generate()
+                runIds += runId
+                paragraphIds += paragraphId
+                Paragraph(
+                    id = paragraphId,
+                    format = ParagraphFormat(),
+                    runs = listOf(Run(id = runId, text = text, format = TextFormat()))
+                )
+            }
+            val pageId = PageId.generate()
+            permanentPageIds += pageId
+            PermanentPage(
+                id = pageId,
+                pageSettings = defaultPageSettings(),
+                overlays = emptyList(),
+                flow = TextFlow(paragraphs = paragraphs),
+                ephemeralPageIds = emptyList()
+            )
+        }
+
+        val document = Document(id = DocumentId.generate(), pages = pages, metadata = null)
+        return DocumentBuilderResult(
+            document = document,
+            permanentPageIds = permanentPageIds,
+            paragraphIds = paragraphIds,
+            runIds = runIds
+        )
+    }
+
+    /**
+     * 흐름 횡단 선택·편집 표준 시나리오(F3) — 흐름 4개: A `["Hello","Alpha"]` · M
+     * `["Mid1","Mid2"]`(overlay 1개 + PageSettings A5) · E `[]`(빈 흐름) · B
+     * `["World","Beta"]`.
+     *
+     * M 의 overlay·PageSettings 는 [multiFlowDocument] 의 가변 인자로 표현할 수 없어, 그 결과의
+     * M(두 번째 PermanentPage)만 이 함수가 직접 교체해 싣는다 — 나머지 3개 흐름·문단·Run 은
+     * [multiFlowDocument] 그대로다.
+     */
+    fun crossFlowF3Document(): DocumentBuilderResult {
+        val base = multiFlowDocument(
+            listOf("Hello", "Alpha"),
+            listOf("Mid1", "Mid2"),
+            emptyList(),
+            listOf("World", "Beta")
+        )
+        val originalMiddle = base.document.pages[1] as PermanentPage
+        val updatedMiddle = PermanentPage(
+            id = originalMiddle.id,
+            pageSettings = PageSettings(pageSize = PageSize.A5),
+            overlays = listOf(newStrokeOverlay()),
+            flow = originalMiddle.flow,
+            ephemeralPageIds = originalMiddle.ephemeralPageIds
+        )
+        val updatedPages = base.document.pages.toMutableList().also { it[1] = updatedMiddle }
+        val document = Document(
+            id = base.document.id,
+            pages = updatedPages,
+            metadata = base.document.metadata
+        )
+        return DocumentBuilderResult(
+            document = document,
+            permanentPageIds = base.permanentPageIds,
+            paragraphIds = base.paragraphIds,
+            runIds = base.runIds
+        )
+    }
+
+    /**
+     * 전체 선택이 걸친 시각 페이지 전 구간으로 확장되는지(ADR-0136) 검증용 페이지
+     * fixture(F3p) — 흐름 A·B 2 개. A 는 자식 [EphemeralPage] 를 가져 시각 페이지 3 장을
+     * 만든다.
+     *
+     * 흐름 A: 문단 `["Hello","Alpha"]`, 자식 `flowRange` = `(1,0)~(2,0)`("Alpha" 표시) — 시각
+     * 페이지 PA 는 `(A0,0)~(A0,5)`, EA 는 `(A1,0)~(A1,5)` 를 담는다. 흐름 B: 문단
+     * `["World","Beta"]`, 자식 없음 — 시각 페이지 PB 는 `(B0,0)~(B1,4)` 전체를 담는다.
+     *
+     * [DocumentBuilderResult.paragraphIds] 순서는 `[A0,A1,B0,B1]`. [DocumentBuilderResult.permanentPageIds]
+     * 는 `[A,B]`(PermanentPage 2 개뿐) — EphemeralPage EA 의 id 는 `document.pages` 를
+     * `EphemeralPage` 로 필터링해 구한다.
+     */
+    fun crossFlowF3pDocument(): DocumentBuilderResult {
+        val flowAId = PageId.generate()
+        val flowBId = PageId.generate()
+        val childId = PageId.generate()
+
+        val a0Id = ParagraphId.generate()
+        val a1Id = ParagraphId.generate()
+        val b0Id = ParagraphId.generate()
+        val b1Id = ParagraphId.generate()
+        val runA0 = RunId.generate()
+        val runA1 = RunId.generate()
+        val runB0 = RunId.generate()
+        val runB1 = RunId.generate()
+
+        val flowA = PermanentPage(
+            id = flowAId,
+            pageSettings = defaultPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(
+                paragraphs = listOf(
+                    Paragraph(id = a0Id, format = ParagraphFormat(), runs = listOf(Run(id = runA0, text = "Hello", format = TextFormat()))),
+                    Paragraph(id = a1Id, format = ParagraphFormat(), runs = listOf(Run(id = runA1, text = "Alpha", format = TextFormat())))
+                )
+            ),
+            ephemeralPageIds = listOf(childId)
+        )
+        val child = EphemeralPage(
+            id = childId,
+            pageSettings = defaultPageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(startParaIndex = 1, startCharInPara = 0, endParaIndex = 2, endCharInPara = 0)
+        )
+        val flowB = PermanentPage(
+            id = flowBId,
+            pageSettings = defaultPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(
+                paragraphs = listOf(
+                    Paragraph(id = b0Id, format = ParagraphFormat(), runs = listOf(Run(id = runB0, text = "World", format = TextFormat()))),
+                    Paragraph(id = b1Id, format = ParagraphFormat(), runs = listOf(Run(id = runB1, text = "Beta", format = TextFormat())))
+                )
+            ),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(flowA, child, flowB),
+            metadata = null
+        )
+        return DocumentBuilderResult(
+            document = document,
+            permanentPageIds = listOf(flowAId, flowBId),
+            paragraphIds = listOf(a0Id, a1Id, b0Id, b1Id),
+            runIds = listOf(runA0, runA1, runB0, runB1)
+        )
+    }
 }
 
 /**

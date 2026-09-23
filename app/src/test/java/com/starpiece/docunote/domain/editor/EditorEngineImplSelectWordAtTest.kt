@@ -12,7 +12,6 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -125,8 +124,6 @@ class EditorEngineImplSelectWordAtTest {
         assertSame("document instance is preserved — SelectWordAt mutates no model", builder.document, result.document)
         assertEquals(Cursor(paragraphId, 5), result.cursor)
         assertEquals(Selection(Cursor(paragraphId, 0), Cursor(paragraphId, 5)), result.selection)
-        // 단일 문단 = 단일 PermanentPage 소유 — clamp 가 성립할 여지가 없다 (D2=C 근거).
-        assertTrue(result.outcome !is ExecutionOutcome.SelectionClamped)
     }
 
     // =================================================================================

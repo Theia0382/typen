@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
@@ -22,7 +23,8 @@ import org.junit.Test
  * 단위 테스트 — [EditorEngineImpl] 의 [EditorCommand.SelectPageText] 본문 + 활성 술어
  * [EditorEngineImpl.canSelectPageText] (editor Spec §24.8), 그리고 그 둘과
  * [EditorCommand.DeletePage] 가 공유하는 대상 해상 [EditorEngineImpl.resolveDisplayPageId]
- * (editor Spec §24.8, 참고: editor Spec §8.7.1).
+ * (editor Spec §24.8, 참고: editor Spec §8.7.1). A-1~A-6 은 선택이 텍스트를 걸친 시각
+ * 페이지가 2장 이상일 때 대상이 그 전 구간으로 확장되는 갈래(ADR-0136)를 다룬다.
  *
  * [StubLayoutEngine.stubCaretPosition] 으로 표시 페이지를 지정하고, 호출 인자는
  * [StubLayoutEngine.resolveCaretPositionCalls] 로 검증한다.
@@ -346,5 +348,112 @@ class EditorEngineImplSelectPageTextTest {
             ),
             stubLayoutEngine.resolveCaretPositionCalls
         )
+    }
+
+    // =================================================================================
+    // A-1~A-6 — 전체 선택이 걸친 시각 페이지 전 구간으로 확장(ADR-0136). F3p 는
+    // [EditorEngineFixtures.crossFlowF3pDocument] — 흐름 A(문단 0,1) + 자식 EphemeralPage EA
+    // (A 문단 1 을 담음) + 흐름 B(문단 0,1, 자식 없음). paragraphIds 순서는 [A0,A1,B0,B1].
+    // =================================================================================
+
+    private fun ephemeralChildIdOf(document: Document): PageId =
+        document.pages.first { it is EphemeralPage }.id
+
+    @Test
+    fun `A-1 forward cross-flow selection spanning two visual pages selects the whole span and lands cursor at focus`() {
+        val builder = EditorEngineFixtures.crossFlowF3pDocument()
+        stubCaretOn(ephemeralChildIdOf(builder.document))
+        val anchor = EditorEngineFixtures.cursorAt(builder, 1, 2) // A1 offset 2
+        val focus = EditorEngineFixtures.cursorAt(builder, 2, 3) // B0 offset 3
+        val selection = Selection(anchor, focus)
+        // 독립 리터럴 — 걸친 시각 페이지는 EA(흐름 A 의 자식)·PB(흐름 B 는 자식이 없어 owner
+        // 자신 전체가 1 장) 둘이다 — 첫 EA 시작 ~ 끝 PB 끝.
+        val expected = Selection(Cursor(builder.paragraphIds[1], 0), Cursor(builder.paragraphIds[3], 4))
+        // 활성 술어는 무동작 판정의 정확한 여집합 — 아직 전부 선택되지 않았으므로 true.
+        assertTrue(engine.canSelectPageText(builder.document, focus, selection))
+
+        val result = engine.execute(builder.document, focus, selection, EditorCommand.SelectPageText)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(expected, result.selection)
+        assertEquals(expected.focus, result.cursor)
+        assertSame(builder.document, result.document)
+    }
+
+    @Test
+    fun `A-2 re-invoking SelectPageText on the A-1 result should be NoOp already-fully-selected and canSelectPageText false`() {
+        val builder = EditorEngineFixtures.crossFlowF3pDocument()
+        stubCaretOn(ephemeralChildIdOf(builder.document))
+        val fullySpanned = Selection(Cursor(builder.paragraphIds[1], 0), Cursor(builder.paragraphIds[3], 4))
+
+        val result = engine.execute(builder.document, fullySpanned.focus, fullySpanned, EditorCommand.SelectPageText)
+
+        assertEquals(ExecutionOutcome.NoOp("SelectPageText already fully selected"), result.outcome)
+        assertSame(builder.document, result.document)
+        assertFalse(engine.canSelectPageText(builder.document, fullySpanned.focus, fullySpanned))
+    }
+
+    @Test
+    fun `A-3 a backward cross-flow selection resolves to the same spanned range as its forward counterpart`() {
+        val builder = EditorEngineFixtures.crossFlowF3pDocument()
+        stubCaretOn(ephemeralChildIdOf(builder.document))
+        val start = EditorEngineFixtures.cursorAt(builder, 1, 2) // A1 offset 2
+        val end = EditorEngineFixtures.cursorAt(builder, 2, 3) // B0 offset 3
+        val backward = Selection(anchor = end, focus = start)
+        val expected = Selection(Cursor(builder.paragraphIds[1], 0), Cursor(builder.paragraphIds[3], 4))
+
+        val result = engine.execute(builder.document, backward.focus, backward, EditorCommand.SelectPageText)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(expected, result.selection)
+    }
+
+    @Test
+    fun `A-4 a selection starting exactly at a page's normalized end excludes that page from the span`() {
+        val builder = EditorEngineFixtures.crossFlowF3pDocument()
+        stubCaretOn(ephemeralChildIdOf(builder.document))
+        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 5) // A0 offset 5 — PA's exact normalized end
+        val focus = EditorEngineFixtures.cursorAt(builder, 2, 2) // B0 offset 2
+        val selection = Selection(anchor, focus)
+        // PA 는 걸치지 않는다(시작점이 PA 정규형 끝과 정확히 같음) — EA 시작 ~ PB 끝.
+        val expected = Selection(Cursor(builder.paragraphIds[1], 0), Cursor(builder.paragraphIds[3], 4))
+
+        val result = engine.execute(builder.document, focus, selection, EditorCommand.SelectPageText)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(expected, result.selection)
+    }
+
+    @Test
+    fun `A-5 a single-flow selection spanning two visual pages of the same owner expands to the whole owner`() {
+        val builder = EditorEngineFixtures.crossFlowF3pDocument()
+        stubCaretOn(ephemeralChildIdOf(builder.document))
+        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 2) // A0 offset 2
+        val focus = EditorEngineFixtures.cursorAt(builder, 1, 3) // A1 offset 3
+        val selection = Selection(anchor, focus)
+        // 걸친 시각 페이지 PA·EA 둘(같은 흐름의 자동 분할 경계) — PA 시작 ~ EA 끝.
+        val expected = Selection(Cursor(builder.paragraphIds[0], 0), Cursor(builder.paragraphIds[1], 5))
+
+        val result = engine.execute(builder.document, focus, selection, EditorCommand.SelectPageText)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(expected, result.selection)
+    }
+
+    @Test
+    fun `A-6 a selection that only covers a flow boundary falls back to the single display page (no page spanned)`() {
+        val builder = EditorEngineFixtures.crossFlowF3pDocument()
+        val flowAPageId = builder.permanentPageIds[0]
+        stubCaretOn(flowAPageId)
+        val anchor = EditorEngineFixtures.cursorAt(builder, 1, 5) // A1 offset 5 — flow A end
+        val focus = EditorEngineFixtures.cursorAt(builder, 2, 0) // B0 offset 0 — flow B start
+        val selection = Selection(anchor, focus)
+        // 0 장 걸침 — ①(stub 표시 페이지) 로 낙하: PA 범위.
+        val expected = Selection(Cursor(builder.paragraphIds[0], 0), Cursor(builder.paragraphIds[0], 5))
+
+        val result = engine.execute(builder.document, focus, selection, EditorCommand.SelectPageText)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(expected, result.selection)
     }
 }

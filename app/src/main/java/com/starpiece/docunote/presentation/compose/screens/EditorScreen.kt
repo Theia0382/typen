@@ -340,8 +340,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   bare Page Up/Down 은 뷰포트 전용 페이지 전환(consume(true) 이되 EditorCommand 비생성 —
  *   참고: editor Spec §9.4), Ctrl+Z/Y 는 Undo/Redo, Ctrl+Home/End 는 첫/마지막 페이지 전환(동일하게
  *   EditorCommand 비생성), Ctrl+X/C/V 및 `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키는 클립보드
- *   host 위임(editor Spec §24.4 · 참고: §9.4), Ctrl+A 는 표시 페이지 텍스트 전체 선택
- *   (`EditorCommand.SelectPageText` dispatch), 그 외 Ctrl 조합은 no-op swallow(consume),
+ *   host 위임(editor Spec §24.4 · 참고: §9.4), Ctrl+A 는 전체 선택(`EditorCommand.SelectPageText`
+ *   dispatch — 선택이 걸친 시각 페이지가 2장 이상이면 그 전 구간, 아니면 표시 페이지), 그 외
+ *   Ctrl 조합은 no-op swallow(consume),
  *   **문자 키는 조상 Box 에서 소비하지
  *   않고(false return) focus 자손 BasicTextField 의 InputConnection 으로 위임**하여 한글 IME
  *   조합/commit 이 onValueChange path 로 흡수된다 — 문자 InsertText 는 IME onValueChange 단일
@@ -380,12 +381,13 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   NONE no-op drop) / SAF image picker 로 결선된다.
  * - [EditorViewModel.lastOutcome] StateFlow 구독 + [Scaffold] / [SnackbarHost] /
  *   [LaunchedEffect] 분기로 Failed outcome 만 Snackbar 표시한다 (Success / OverlayAdded /
- *   BackspaceNoOp / SelectionClamped / NoOp 은 silent).
+ *   BackspaceNoOp / NoOp 은 silent).
  * - [Document] + [Cursor] 변경 시 [deriveFormattingViewState] 가 cursor 위치의 Run.format 을
  *   읽어 [FormattingViewState] 를 산출한다. EditorViewModel 에 별도 StateFlow 를 두지 않고
  *   Composable 안에서 derive 한다.
  * - LayoutTab 의 PageSettings 변경은 [EditorViewModel] 의 페이지 설정 적용 헬퍼로 중계되어
- *   커서 소유 PermanentPage 에 적용된다. 표시는 [EditorViewModel.currentPageSettings] collect.
+ *   선택 시작점(선택이 없으면 커서) 소유 PermanentPage 에 적용된다. 표시는
+ *   [EditorViewModel.currentPageSettings] collect.
  *
  * @param editorViewModel 단일 [EditorViewModel].
  * @param editorDependencies Editor 공유 의존성.
@@ -477,8 +479,8 @@ fun EditorScreen(
     // EditorViewModel StateFlow 구독
     val document by editorViewModel.document.collectAsState()
 
-    // LAYOUT 탭 대상 페이지 설정 — 커서 소유 PermanentPage(Ephemeral 커서 시 부모) 의
-    //   (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
+    // LAYOUT 탭 대상 페이지 설정 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage
+    //   (Ephemeral 소유 시 부모) 의 (ownerPageId, PageSettings) 원자 쌍. EditorViewModel.currentPageSettings 가 SSoT 다
     //   (§2.2). seed 블록·표시·dispatch 결선이 모두 이 값을 원천으로 삼는다.
     //   currentPageId(뷰포트 세로 중앙 페이지 채널, 아래 var currentPageId 선언)는 이 LAYOUT
     //   결선과 무관한 별개 개념이다 — 혼용 금지.
@@ -497,8 +499,8 @@ fun EditorScreen(
     //
     // seed(최초 1회) 는 [editorViewModel] 이 생성자 시점부터 실 document 를 보유하므로
     // (EditorScreenHost → EditorDependencies → EditorViewModel 초기화 인자 결선)
-    // [currentPageSettingsState] 의 Eagerly 초기값이 첫 컴포지션에 이미 커서 소유
-    // PermanentPage 의 실 설정이다. rememberSaveable + 명시 Saver([MarginPresetSaver]) 로
+    // [currentPageSettingsState] 의 Eagerly 초기값이 첫 컴포지션에 이미 선택 시작점(선택이
+    // 없으면 커서) 소유 PermanentPage 의 실 설정이다. rememberSaveable + 명시 Saver([MarginPresetSaver]) 로
     // process death / configuration change 시에도 복원된다.
     // ============================================================================
     var selectedMarginPreset by rememberSaveable(stateSaver = MarginPresetSaver) {
@@ -1705,11 +1707,11 @@ fun EditorScreen(
                 )
 
                 // 우측: 툴바 패널
-                // PageSettings 표시·적용 결선 — EditorViewModel.currentPageSettings 가 SSoT (커서
-                //   소유 PermanentPage). 본 화면은 collect + 중계만 한다. displayedPageSettings 는
-                //   반드시 컴포지션 동결 지역 val 이어야 한다 — 위임 프로퍼티를 콜백 안에서
-                //   직독하면 호출 시점의 최신 값이 읽혀 base 가 조립 세대와 어긋난다(D5⒜ 의 base
-                //   대조가 공허해진다).
+                // PageSettings 표시·적용 결선 — EditorViewModel.currentPageSettings 가 SSoT
+                //   (선택 시작점, 선택이 없으면 커서 소유 PermanentPage). 본 화면은 collect +
+                //   중계만 한다. displayedPageSettings 는 반드시 컴포지션 동결 지역 val 이어야
+                //   한다 — 위임 프로퍼티를 콜백 안에서 직독하면 호출 시점의 최신 값이 읽혀
+                //   applyPageSettingsToCurrentPage 의 base 대조가 조립 세대와 어긋나 공허해진다.
                 val displayedPageSettings = currentPageSettingsState.pageSettings
                 val displayedOwnerPageId = currentPageSettingsState.ownerPageId
                 ToolbarPanel(
@@ -2204,7 +2206,7 @@ internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (o
         is OverlayAddResult.PromotedAndAdded -> null
     }
     ExecutionOutcome.Success, is ExecutionOutcome.BackspaceNoOp,
-    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp,
+    is ExecutionOutcome.NoOp,
     ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced,
     is ExecutionOutcome.TextUnitSelected, is ExecutionOutcome.TextUnitAbsentCaretPlaced, null -> null
 }
@@ -2324,7 +2326,7 @@ internal fun ComposingFinalizeOnDisposeEffect(imeCoordinator: ImeInputCoordinato
  * KeyMapping 이 편집을 처리하게 한다. false 면 현행 문서 편집 라우팅을 그대로 수행한다 —
  * composing commit guard (navigation/control 키 입력 시 composing 강제 commit) → Ctrl 조합
  * ([resolveCtrlShortcut] — Ctrl+Z/Y 는 Undo/Redo, Ctrl+X/C/V 는 클립보드 잘라내기/복사/붙여넣기,
- * Ctrl+A 는 표시 페이지 텍스트 전체 선택(editor Spec §24.8), Ctrl+Home/End 는 페이지 전환, 그 외는 no-op
+ * Ctrl+A 는 전체 선택(editor Spec §24.8), Ctrl+Home/End 는 페이지 전환, 그 외는 no-op
  * swallow) → bare-key 라우팅([resolveBareKeyRoute] —
  * 방향키/Home/End 는 shift 여부로 MoveCursor/ExtendSelection, Backspace/Delete/Enter 는
  * dispatch+consume, `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키는 클립보드 위임, Page Up/Down 은
@@ -2403,7 +2405,7 @@ internal fun handleEditorPreviewKey(
                 runClipboardAction(ClipboardAction.Copy, onFinalizeComposing, onClipboardAction, onResetBuffer)
             CtrlShortcutAction.Paste ->
                 runClipboardAction(ClipboardAction.Paste, onFinalizeComposing, onClipboardAction, onResetBuffer)
-            // Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8). 선택 생산자(I-EE7)라 Undo/Redo 와 동형인
+            // Ctrl+A — 전체 선택(editor Spec §24.8). 선택 생산자(I-EE7)라 Undo/Redo 와 동형인
             //   직전 finalize · 직후 reset 규율을 여기서 직접 수행한다.
             CtrlShortcutAction.SelectAll -> {
                 onFinalizeComposing()
@@ -2702,7 +2704,7 @@ internal enum class CtrlShortcutAction {
     /** Ctrl+V — 클립보드 붙여넣기(editor Spec §24.4) [ClipboardAction.Paste] 위임 후 소비. */
     Paste,
 
-    /** Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8) [EditorCommand.SelectPageText] dispatch 후 소비. */
+    /** Ctrl+A — 전체 선택(editor Spec §24.8) [EditorCommand.SelectPageText] dispatch 후 소비. */
     SelectAll,
 
     /**
@@ -2725,7 +2727,7 @@ internal enum class CtrlShortcutAction {
 
 /**
  * Ctrl 조합 단축키 판정 — Ctrl+Z = Undo / Ctrl+Y = Redo(단일 Redo 바인딩) / Ctrl+X = 잘라내기 /
- * Ctrl+C = 복사 / Ctrl+V = 붙여넣기(editor Spec §24.4) / Ctrl+A = 표시 페이지 텍스트 전체 선택
+ * Ctrl+C = 복사 / Ctrl+V = 붙여넣기(editor Spec §24.4) / Ctrl+A = 전체 선택
  * (editor Spec §24.8) / Ctrl+Home = 첫 페이지 전환 / Ctrl+End = 마지막 페이지 전환
  * (참고: editor Spec §9.4 — 뷰포트 전용, command 비생성).
  *
@@ -2802,7 +2804,7 @@ internal fun resolveCtrlShortcut(
             isRepeat -> CtrlShortcutAction.Consume
             else -> CtrlShortcutAction.Paste
         }
-        // Ctrl+A — 표시 페이지 텍스트 전체 선택(editor Spec §24.8). Z/Y 와 동일 보수 정책:
+        // Ctrl+A — 전체 선택(editor Spec §24.8). Z/Y 와 동일 보수 정책:
         //   Shift/transform/repeat 게이트는 Consume(무동작 소비).
         Key.A -> when {
             shiftPressed -> CtrlShortcutAction.Consume

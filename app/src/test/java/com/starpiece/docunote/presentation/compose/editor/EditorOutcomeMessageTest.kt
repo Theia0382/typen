@@ -98,7 +98,6 @@ class EditorOutcomeMessageTest {
     fun `무해 outcome 전부 — null 무음`() {
         assertThat(editorOutcomeMessage(ExecutionOutcome.Success)).isNull()
         assertThat(editorOutcomeMessage(ExecutionOutcome.BackspaceNoOp(reason = "empty document"))).isNull()
-        assertThat(editorOutcomeMessage(ExecutionOutcome.SelectionClamped(reason = "out of range"))).isNull()
         assertThat(editorOutcomeMessage(ExecutionOutcome.NoOp(reason = "no-op command"))).isNull()
         assertThat(editorOutcomeMessage(null)).isNull()
     }

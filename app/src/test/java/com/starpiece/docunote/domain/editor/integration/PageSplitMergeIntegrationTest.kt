@@ -8,7 +8,6 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
@@ -84,8 +83,7 @@ class PageSplitMergeIntegrationTest {
         undoStack = DefaultUndoStack()
         editorEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack,
-            cursorPolicy = CursorPolicy.default()
+            undoStack = undoStack
         )
     }
 
@@ -452,7 +450,7 @@ class PageSplitMergeIntegrationTest {
         // Assert — outcome = Success + selection collapsed.
         assertEquals(ExecutionOutcome.Success, afterSplit.outcome)
         assertTrue(
-            "Selection must be collapsed after Split (AC1 — cross-PermanentPage 차단 정합)",
+            "Selection must be collapsed after Split (참고: editor Spec §8.4.3)",
             afterSplit.selection.isCollapsed
         )
         // Selection.collapsed(newCursor) 의 anchor / focus 모두 새 cursor 와 동일.
@@ -505,7 +503,7 @@ class PageSplitMergeIntegrationTest {
         // Assert — outcome = Success + selection collapsed.
         assertEquals(ExecutionOutcome.Success, afterMerge.outcome)
         assertTrue(
-            "Selection must be collapsed after Merge (AC1 — cross-PermanentPage 차단 정합)",
+            "Selection must be collapsed after Merge (참고: editor Spec §8.5)",
             afterMerge.selection.isCollapsed
         )
         assertEquals(afterMerge.cursor, afterMerge.selection.anchor)

@@ -217,6 +217,118 @@ class PageTextSelectionTest {
     }
 
     // =================================================================================
+    // spannedRange (ADR-0136) — F3p: 흐름 A(문단 A0·A1, A1 을 담는 자식 EphemeralPage EA)
+    // + 흐름 B(문단 B0·B1, 자식 없음).
+    // =================================================================================
+
+    private data class F3p(
+        val document: Document,
+        val a0: Paragraph,
+        val a1: Paragraph,
+        val b0: Paragraph,
+        val b1: Paragraph
+    )
+
+    private fun f3pDocument(): F3p {
+        val a0 = paragraphOf("Hello")
+        val a1 = paragraphOf("Alpha")
+        val b0 = paragraphOf("World")
+        val b1 = paragraphOf("Beta")
+        val childId = PageId.generate()
+        val pageA = permanentPageOf(listOf(a0, a1), childIds = listOf(childId))
+        val child = ephemeralPageOf(FlowRange(1, 0, 2, 0), childId)
+        val pageB = permanentPageOf(listOf(b0, b1))
+        val document = documentOf(pageA, child, pageB)
+        return F3p(document, a0, a1, b0, b1)
+    }
+
+    @Test
+    fun `spannedRange returns null for a collapsed selection`() {
+        val f3p = f3pDocument()
+        val cursor = Cursor(f3p.a0.id, 2)
+
+        assertNull(PageTextSelection.spannedRange(f3p.document, Selection.collapsed(cursor)))
+    }
+
+    @Test
+    fun `spannedRange returns null when the selection overlaps only one visual page`() {
+        val f3p = f3pDocument()
+        val selection = Selection(Cursor(f3p.a0.id, 0), Cursor(f3p.a0.id, 3))
+
+        assertNull(PageTextSelection.spannedRange(f3p.document, selection))
+    }
+
+    @Test
+    fun `spannedRange spans the first and last overlapping visual page across two flows`() {
+        val f3p = f3pDocument()
+        val selection = Selection(Cursor(f3p.a1.id, 2), Cursor(f3p.b0.id, 3))
+
+        val range = PageTextSelection.spannedRange(f3p.document, selection)
+
+        assertEquals(Selection(Cursor(f3p.a1.id, 0), Cursor(f3p.b1.id, 4)), range)
+    }
+
+    @Test
+    fun `spannedRange normalizes a backward selection to the same span as its forward counterpart`() {
+        val f3p = f3pDocument()
+        val selection = Selection(Cursor(f3p.b0.id, 3), Cursor(f3p.a1.id, 2))
+
+        val range = PageTextSelection.spannedRange(f3p.document, selection)
+
+        assertEquals(Selection(Cursor(f3p.a1.id, 0), Cursor(f3p.b1.id, 4)), range)
+    }
+
+    @Test
+    fun `spannedRange excludes a page whose normalized end exactly equals the selection start`() {
+        val f3p = f3pDocument()
+        // (a0,5) 는 PA(흐름 A owner 자신) 의 정규형 끝과 정확히 같다 — PA 는 걸치지 않는다.
+        val selection = Selection(Cursor(f3p.a0.id, 5), Cursor(f3p.b0.id, 2))
+
+        val range = PageTextSelection.spannedRange(f3p.document, selection)
+
+        assertEquals(Selection(Cursor(f3p.a1.id, 0), Cursor(f3p.b1.id, 4)), range)
+    }
+
+    @Test
+    fun `spannedRange within a single flow spans two visual pages of the same owner`() {
+        val f3p = f3pDocument()
+        val selection = Selection(Cursor(f3p.a0.id, 2), Cursor(f3p.a1.id, 3))
+
+        val range = PageTextSelection.spannedRange(f3p.document, selection)
+
+        assertEquals(Selection(Cursor(f3p.a0.id, 0), Cursor(f3p.a1.id, 5)), range)
+    }
+
+    @Test
+    fun `spannedRange returns null for a selection that only covers a flow boundary`() {
+        val f3p = f3pDocument()
+        val selection = Selection(Cursor(f3p.a1.id, 5), Cursor(f3p.b0.id, 0))
+
+        assertNull(PageTextSelection.spannedRange(f3p.document, selection))
+    }
+
+    @Test
+    fun `spannedRange spans three visual pages with a middle page from PA through PB`() {
+        val f3p = f3pDocument()
+        // PA·EA·PB 세 장 모두 1자 이상 걸친다 — 첫 PA 시작 ~ 끝 PB 끝(가운데 EA 는 범위 안).
+        val selection = Selection(Cursor(f3p.a0.id, 2), Cursor(f3p.b0.id, 3))
+
+        val range = PageTextSelection.spannedRange(f3p.document, selection)
+
+        assertEquals(Selection(Cursor(f3p.a0.id, 0), Cursor(f3p.b1.id, 4)), range)
+    }
+
+    @Test
+    fun `spannedRange returns null for a selection that only covers an auto-split page boundary within one flow`() {
+        val f3p = f3pDocument()
+        // PA 끝(a0,5) ~ EA 시작(a1,0) — 같은 흐름 자동 분할 경계의 문단 break 만 덮는다. 경계 종류가
+        // 흐름 경계일 때와 같은 처분(0 장 → null)이다.
+        val selection = Selection(Cursor(f3p.a0.id, 5), Cursor(f3p.a1.id, 0))
+
+        assertNull(PageTextSelection.spannedRange(f3p.document, selection))
+    }
+
+    // =================================================================================
     // anchorPoint
     // =================================================================================
 
@@ -291,6 +403,63 @@ class PageTextSelectionTest {
         val point = PageTextSelection.anchorPoint(document, focus, Selection(anchor, focus))
 
         assertEquals(Cursor(paragraphs[0].id, 1, CursorAffinity.Downstream), point)
+    }
+
+    // =================================================================================
+    // anchorOwner
+    // =================================================================================
+
+    @Test
+    fun `anchorOwner returns cursor's owner when selection is collapsed`() {
+        val paragraphs = listOf(paragraphOf("Hello"))
+        val page = permanentPageOf(paragraphs)
+        val document = documentOf(page)
+        val cursor = Cursor(paragraphs[0].id, 2)
+
+        val owner = PageTextSelection.anchorOwner(document, cursor, Selection.collapsed(cursor))
+
+        assertEquals(page.id, owner?.id)
+    }
+
+    @Test
+    fun `anchorOwner returns the first flow's owner for a forward cross-flow selection`() {
+        val pageA = permanentPageOf(listOf(paragraphOf("Hello")))
+        val pageB = permanentPageOf(listOf(paragraphOf("World")))
+        val document = documentOf(pageA, pageB)
+        val anchor = Cursor(pageA.flow.paragraphs[0].id, 1)
+        val focus = Cursor(pageB.flow.paragraphs[0].id, 2)
+
+        val owner = PageTextSelection.anchorOwner(document, focus, Selection(anchor, focus))
+
+        assertEquals(pageA.id, owner?.id)
+    }
+
+    @Test
+    fun `anchorOwner returns the first flow's owner for a backward cross-flow selection`() {
+        val pageA = permanentPageOf(listOf(paragraphOf("Hello")))
+        val pageB = permanentPageOf(listOf(paragraphOf("World")))
+        val document = documentOf(pageA, pageB)
+        val anchor = Cursor(pageB.flow.paragraphs[0].id, 2)
+        val focus = Cursor(pageA.flow.paragraphs[0].id, 1)
+
+        val owner = PageTextSelection.anchorOwner(document, anchor, Selection(anchor, focus))
+
+        assertEquals(
+            "backward 선택의 시작점은 focus 다 — anchorOwner 는 anchor 가 아니라 focus 소유 페이지를 돌린다",
+            pageA.id,
+            owner?.id
+        )
+    }
+
+    @Test
+    fun `anchorOwner returns null when the anchor point's paragraph is unresolvable`() {
+        val page = permanentPageOf(listOf(paragraphOf("Hello")))
+        val document = documentOf(page)
+        val danglingCursor = Cursor(ParagraphId.generate(), 0)
+
+        val owner = PageTextSelection.anchorOwner(document, danglingCursor, Selection.collapsed(danglingCursor))
+
+        assertEquals(null, owner)
     }
 
     // =================================================================================

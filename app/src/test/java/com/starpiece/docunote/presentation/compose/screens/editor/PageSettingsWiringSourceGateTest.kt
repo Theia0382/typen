@@ -160,7 +160,8 @@ class PageSettingsWiringSourceGateTest {
 
         assertWithMessage(
             "ToolbarPanel 의 currentPageSettings 인자가 displayedPageSettings 에 결선돼 있지" +
-                " 않다 — 표시가 커서 소유 페이지 SSoT 를 벗어나면 AC2 가 무너진다. 실제 블록=$block"
+                " 않다 — 표시가 LAYOUT 대상 페이지(선택 시작점, 선택이 없으면 커서 소유) SSoT 를 벗어나면" +
+                " 표시와 적용 대상이 갈린다. 실제 블록=$block"
         )
             .that(block)
             .containsMatch("""currentPageSettings\s*=\s*displayedPageSettings""")

@@ -207,7 +207,7 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `ExecutionOutcome sealed interface exhaustive when covers all 13 variants`() {
+    fun `ExecutionOutcome sealed interface exhaustive when covers all 12 variants`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
         val sampleOutcome: ExecutionOutcome = ExecutionOutcome.SplitFailed(
             SplitFailureException("sample")
@@ -217,7 +217,6 @@ class EditorCommandTest {
             is ExecutionOutcome.OverlayAdded -> "OverlayAdded"
             is ExecutionOutcome.PromotionFailed -> "PromotionFailed"
             is ExecutionOutcome.BackspaceNoOp -> "BackspaceNoOp"
-            is ExecutionOutcome.SelectionClamped -> "SelectionClamped"
             is ExecutionOutcome.NoOp -> "NoOp"
             is ExecutionOutcome.SplitFailed -> "SplitFailed"
             is ExecutionOutcome.MergeFailed -> "MergeFailed"

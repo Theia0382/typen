@@ -84,7 +84,7 @@ private val RASTER_PAINT_POOL: Qualifier = named("rasterPaintPool")
  * 의존성 그래프:
  * ```
  * EditorViewModel ← (EditorEngine, initialDocument)
- * EditorEngine ← (LayoutEngine, UndoStack, CursorPolicy)
+ * EditorEngine ← (LayoutEngine, UndoStack)
  * EditorDependencies (scoped) ← Document → 13개 하위 의존성 묶음
  * ```
  *
@@ -401,8 +401,8 @@ val viewModelModule = module {
  *
  * # 의존성
  * - [LayoutEngine] — reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임 위임
- * - [UndoStack] — Undo / Redo snapshot LIFO 보관소 (default [DefaultUndoStack])
- * - [CursorPolicy] — buffering window / cross-PermanentPage selection 허용 여부
+ * - [UndoStack] — Undo / Redo snapshot LIFO 보관소 (default [DefaultUndoStack], buffering
+ *   window 는 [CursorPolicy.insertBufferWindowMs] 로 구성)
  * - [Logger] — stale 명령 인자 pageId 가 폴백 경로로 흡수될 때의 관측 채널 (root Koin 의
  *   [Logger] 바인딩 재사용)
  *
@@ -419,7 +419,6 @@ val viewModelModule = module {
  EditorEngineImpl(
  layoutEngine = layoutEngine,
  undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
- cursorPolicy = policy,
  logger = get()
  )
  }
@@ -557,7 +556,8 @@ val viewModelModule = module {
  * # 의존성
  *
  * - [EditorEngine] — `factory<EditorEngine>` 가 [EditorDependencies.layoutEngine] 으로 생성한
- * 인스턴스. UndoStack / CursorPolicy 는 [EditorEngineImpl] default 사용.
+ * 인스턴스. UndoStack 은 buffering window([CursorPolicy.insertBufferWindowMs])를 적용해
+ * `factory<EditorEngine>` 이 구성한다.
  * - initialDocument — [EditorDependencies.document] (Editor 진입 시 로드본을 scope 엔진
  * 격자로 재-layout 한 산출).
  * - [AutoSaveDeps] — `libraryRepository`/`saveFailureStore`/`recoverySnapshotStore`/`logger` 는

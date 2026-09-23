@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.findParentPermanentPage
+import com.starpiece.docunote.domain.document.flowSegmentsBetween
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
@@ -5706,36 +5707,24 @@ class LayoutEngineImpl(
      *
      * # 책임
      *
-     * selection 이 두 PermanentPage 에 걸친 경우 (예: 페이지 1 ~ 페이지 3), 각 PermanentPage 안에서
-     * 동일 PermanentPage selection 알고리즘 (`resolveSelectionBounds`) 재귀 호출하여 displayPage 별
-     * [SelectionFragment] list 통합 반환.
-     *
-     * # 알고리즘
-     *
-     * ```
-     * 1. PermanentPage 만 추출 + 인덱스 산출 (startPIdx ~ endPIdx)
-     * 2. 각 PermanentPage 마다:
-     *    - 첫 PermanentPage: (sParaId, sChar) = (startLocation paragraph, startCharOffset),
-     *                       (eParaId, eChar) = (P 마지막 paragraph, paragraph 끝)
-     *    - 중간 PermanentPage: (sParaId, sChar) = (P 첫 paragraph, 0),
-     *                          (eParaId, eChar) = (P 마지막 paragraph, paragraph 끝)
-     *    - 마지막 PermanentPage: (sParaId, sChar) = (P 첫 paragraph, 0),
-     *                            (eParaId, eChar) = (endLocation paragraph, endCharOffset)
-     *    - resolveSelectionBounds 재귀 호출 (동일 PermanentPage 분기 보장 — 무한 루프 차단)
-     * 3. 모든 SelectionFragment list 합치기
-     * ```
+     * selection 이 두 PermanentPage 에 걸친 경우 (예: 페이지 1 ~ 페이지 3), 그 범위를
+     * [Document.flowSegmentsBetween] 로 흐름(PermanentPage)별 구간으로 나눈 뒤, 구간마다 동일
+     * PermanentPage selection 알고리즘 (`resolveSelectionBounds`) 을 재귀 호출하여 displayPage 별
+     * [SelectionFragment] list 를 통합 반환한다.
      *
      * # 무한 루프 차단
      *
-     * 재귀 호출 시 sParaId / eParaId 가 모두 동일 PermanentPage 안에서 발생 — 본 helper 분기로
-     * 진입하지 않음 (start.containingPermanentPage == end.containingPermanentPage). 따라서 1-level 재귀로 자연 종료.
+     * 각 구간의 시작/끝 문단은 그 구간의 owner 안에서만 나오므로, 재귀 호출은 항상 동일
+     * PermanentPage selection 분기(`startLocation.containingPermanentPage.id ==
+     * endLocation.containingPermanentPage.id`)로만 진입한다 — 1-level 재귀로 자연 종료.
      *
      * @param document 입력 Document
      * @param startLocation selection 시작 ParagraphLocation
      * @param startCharOffset selection 시작 char offset
      * @param endLocation selection 끝 ParagraphLocation
      * @param endCharOffset selection 끝 char offset
-     * @return PermanentPage 별 SelectionFragment list 통합
+     * @return PermanentPage 별 SelectionFragment list 통합. [Document.flowSegmentsBetween] 이
+     *   `null`(owner 미해상 또는 역순 selection)이면 빈 list.
      */
     private fun resolveSelectionBoundsAcrossPermanentPages(
         document: Document,
@@ -5744,41 +5733,26 @@ class LayoutEngineImpl(
         endLocation: ParagraphLocation,
         endCharOffset: Int
     ): List<SelectionFragment> {
-        val permanentPages = document.pages.filterIsInstance<PermanentPage>()
-        val startPermanentIndex = permanentPages.indexOf(startLocation.containingPermanentPage)
-        val endPermanentIndex = permanentPages.indexOf(endLocation.containingPermanentPage)
-        if (startPermanentIndex < 0 || endPermanentIndex < 0) return emptyList()
-        if (startPermanentIndex > endPermanentIndex) return emptyList()  // 역순 selection
+        val startParagraphId =
+            startLocation.containingPermanentPage.flow.paragraphs[startLocation.paraIndexInPermanentPage].id
+        val endParagraphId =
+            endLocation.containingPermanentPage.flow.paragraphs[endLocation.paraIndexInPermanentPage].id
+        val segments = document.flowSegmentsBetween(
+            startParagraphId = startParagraphId,
+            startCharOffset = startCharOffset,
+            endParagraphId = endParagraphId,
+            endCharOffset = endCharOffset
+        ) ?: return emptyList()
 
-        val allFragments = mutableListOf<SelectionFragment>()
-        for (idx in startPermanentIndex..endPermanentIndex) {
-            val permanentPage = permanentPages[idx]
-            val firstParagraphInP = permanentPage.flow.paragraphs.firstOrNull() ?: continue
-            val lastParagraphInP = permanentPage.flow.paragraphs.lastOrNull() ?: continue
-            val lastParagraphTextLength = lastParagraphInP.runs.sumOf { it.text.length }
-
-            val sParagraphId = if (idx == startPermanentIndex) {
-                permanentPage.flow.paragraphs[startLocation.paraIndexInPermanentPage].id
-            } else {
-                firstParagraphInP.id
-            }
-            val sChar = if (idx == startPermanentIndex) startCharOffset else 0
-            val eParagraphId = if (idx == endPermanentIndex) {
-                permanentPage.flow.paragraphs[endLocation.paraIndexInPermanentPage].id
-            } else {
-                lastParagraphInP.id
-            }
-            val eChar = if (idx == endPermanentIndex) endCharOffset else lastParagraphTextLength
-
-            allFragments += resolveSelectionBounds(
+        return segments.flatMap { segment ->
+            resolveSelectionBounds(
                 document = document,
-                startParagraphId = sParagraphId,
-                startCharOffset = sChar,
-                endParagraphId = eParagraphId,
-                endCharOffset = eChar
+                startParagraphId = segment.owner.flow.paragraphs[segment.startParaIndex].id,
+                startCharOffset = segment.startCharOffset,
+                endParagraphId = segment.owner.flow.paragraphs[segment.endParaIndex].id,
+                endCharOffset = segment.endCharOffset
             )
         }
-        return allFragments
     }
 
     // =============================================================

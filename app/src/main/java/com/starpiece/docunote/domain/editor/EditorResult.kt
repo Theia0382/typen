@@ -24,11 +24,11 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
  *
  * @property document 새 [Document] 인스턴스.
  * @property cursor 갱신된 [Cursor] (paragraphId / charOffset 재매핑 결과).
- * @property selection 갱신된 [Selection] (collapse / clamp 등의 결과 반영).
+ * @property selection 갱신된 [Selection] (collapse 등의 결과 반영).
  * @property outcome dispatch 결과 [ExecutionOutcome] (사용자 피드백 / 로깅용).
- * @property goalXInContent 수직 이동([EditorCommand.MoveCursor] 의 [CursorTarget.Direction] Up/Down)
+ * @property goalXInContent 수직 이동(`MoveCursor`·`ExtendSelection` 의 [CursorTarget.Direction] Up/Down)
  *   결과의 실효 목표 X 좌표(캡처값 또는 clamp 후 보존값) — contentArea-local EMU. 그 외 명령과
- *   NoOp / SelectionClamped 는 `null`.
+ *   NoOp 는 `null`.
  *
  * @see EditorCommand
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.1</a>
@@ -86,17 +86,6 @@ sealed interface ExecutionOutcome {
      * @property reason no-op 사유의 도메인 명명 (예: `"first-char-of-permanent-page"`).
      */
     data class BackspaceNoOp(val reason: String) : ExecutionOutcome
-
-    /**
-     * selection 이 모델 변경에 의해 clamp 되었음을 알리는 outcome.
-     *
-     * 예: paragraph 가 reflow 로 다른 PermanentPage 로 이동 + selection 이 cross-PermanentPage
-     * 로 의도되지 않게 확장된 경우 — Editor 가 selection 을 owner PermanentPage 안으로
-     * clamp 하고 사용자에게 알립니다.
-     *
-     * @property reason clamp 사유의 도메인 명명.
-     */
-    data class SelectionClamped(val reason: String) : ExecutionOutcome
 
     /**
      * dispatch 가 Document 변경 없이 종료된 케이스 (no-op) — cursor / selection 의 처분은

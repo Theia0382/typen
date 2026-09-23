@@ -120,8 +120,7 @@ class ImeInputCoordinatorInputConnectionTest {
         val policy = CursorPolicy.default()
         val editorEngine = EditorEngineImpl(
             layoutEngine = layoutEngine,
-            undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
-            cursorPolicy = policy,
+            undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs)
         )
 
         viewModel = EditorViewModel(editorEngine = editorEngine, initialDocument = document)

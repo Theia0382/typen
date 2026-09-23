@@ -2,10 +2,15 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.plainText
+import com.starpiece.docunote.domain.editor.fixtures.DocumentBuilderResult
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
@@ -32,7 +37,10 @@ import org.junit.Test
  * - **T47~T50** — 선택 대체 뒤 후속 타이핑의 Undo 흡수(barrier-before/after 두 축) — 삽입
  *   계열 대체는 후속 타이핑을 같은 entry 로 흡수하고, 삭제 계열 대체 / window 초과는 별도
  *   entry 로 남는다(참고: editor Spec §10.2.2).
- * - **T10** — 프롤로그 Aborted(cross-owner) 위 InsertText / DeleteBackward → NoOp, mutation 0.
+ * - **R(흐름 횡단 선택 대체)** — 여러 PermanentPage(흐름)에 걸친 선택 위 InsertText(여러 줄
+ *   붙여넣기 포함) / InsertParagraphBreak / DeleteBackward / DeleteForward 대체가 흐름별 구간
+ *   삭제(페이지 구조 보존) 위에서 이어지고, 새 문단 서식은 삭제 전 선택 첫 문자의 서식을
+ *   승계한다. 흐름 경계만 덮은 선택은 삭제 없이 시작점에 그대로 이어 삽입된다.
  */
 class EditorEngineImplSelectionReplacementTest {
 
@@ -572,48 +580,164 @@ class EditorEngineImplSelectionReplacementTest {
     }
 
     // =================================================================================
-    // T10 — 프롤로그 Aborted(cross-owner)
+    // R — 흐름 횡단 선택 대체(F3: A["Hello","Alpha"] · M["Mid1","Mid2"] · E[] · B["World","Beta"])
     // =================================================================================
 
     @Test
-    fun `InsertText over a cross-owner selection should be aborted to NoOp with zero insertion`() {
-        val cursorPolicy = CursorPolicy.default().copy(crossPermanentSelectionAllowed = true)
-        val crossOwnerEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, cursorPolicy = cursorPolicy)
-        val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page one text", "Page two text")
-        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 3)
-        val focus = EditorEngineFixtures.cursorAt(builder, 1, 4)
+    fun `R-1 InsertText over a cross-flow selection should replace across flows and land after the inserted text`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 2) // (A0,2)
+        val focus = EditorEngineFixtures.cursorAt(builder, 4, 3) // (B0,3)
         val selection = Selection(anchor = anchor, focus = focus)
 
-        val result = crossOwnerEngine.execute(builder.document, anchor, selection, EditorCommand.InsertText("X"))
+        val result = engine.execute(builder.document, anchor, selection, EditorCommand.InsertText("X"))
 
-        assertEquals(
-            ExecutionOutcome.NoOp("DeleteSelection cross-PermanentPage selection unsupported"),
-            result.outcome
-        )
-        assertSame(builder.document, result.document)
-        assertEquals("Page one text", paragraphText(result.document, builder.paragraphIds[0]))
-        assertEquals("Page two text", paragraphText(result.document, builder.paragraphIds[1]))
-        assertFalse(crossOwnerEngine.canUndo)
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals("HeX", paragraphText(result.document, builder.paragraphIds[0]))
+        // ADR-0106 — InsertText 결과 caret 은 무조건 upstream.
+        assertEquals(Cursor(builder.paragraphIds[0], 3, CursorAffinity.Upstream), result.cursor)
+        assertTrue(result.selection.isCollapsed)
+
+        val undone = engine.execute(result.document, result.cursor, result.selection, EditorCommand.Undo)
+        assertEquals(ExecutionOutcome.Success, undone.outcome)
+        assertSame(builder.document, undone.document)
+        assertFalse(engine.canUndo)
     }
 
     @Test
-    fun `DeleteBackward over a cross-owner selection should be aborted to NoOp without deletion`() {
-        val cursorPolicy = CursorPolicy.default().copy(crossPermanentSelectionAllowed = true)
-        val crossOwnerEngine = EditorEngineImpl(layoutEngine = stubLayoutEngine, cursorPolicy = cursorPolicy)
-        val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page one text", "Page two text")
-        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 3)
-        val focus = EditorEngineFixtures.cursorAt(builder, 1, 4)
+    fun `R-2 InsertText over a flow-boundary-only selection should insert at the start point and leave the next flow untouched`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val anchor = EditorEngineFixtures.cursorAt(builder, 1, 5) // (A1,5) — "Alpha" 끝
+        val focus = EditorEngineFixtures.cursorAt(builder, 2, 0) // (Mid1,0)
         val selection = Selection(anchor = anchor, focus = focus)
 
-        val result = crossOwnerEngine.execute(builder.document, anchor, selection, EditorCommand.DeleteBackward)
+        val result = engine.execute(builder.document, anchor, selection, EditorCommand.InsertText("X"))
 
-        assertEquals(
-            ExecutionOutcome.NoOp("DeleteSelection cross-PermanentPage selection unsupported"),
-            result.outcome
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals("AlphaX", paragraphText(result.document, builder.paragraphIds[1]))
+        assertEquals("Mid1", paragraphText(result.document, builder.paragraphIds[2]))
+    }
+
+    @Test
+    fun `R-3 InsertParagraphBreak over a cross-flow selection should split at the start flow's join point`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 2) // (A0,2)
+        val focus = EditorEngineFixtures.cursorAt(builder, 4, 3) // (B0,3)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        val result = engine.execute(builder.document, anchor, selection, EditorCommand.InsertParagraphBreak)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val pageA = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first
+        assertEquals(listOf("He", ""), pageA.flow.paragraphs.map { it.plainText() })
+        assertEquals(builder.paragraphIds[0], pageA.flow.paragraphs[0].id)
+    }
+
+    @Test
+    fun `R-4 DeleteBackward over a cross-flow selection should be identical to DeleteSelection alone`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 2) // (A0,2)
+        val focus = EditorEngineFixtures.cursorAt(builder, 4, 3) // (B0,3)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        val result = engine.execute(builder.document, anchor, selection, EditorCommand.DeleteBackward)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val pageA = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first
+        val pageM = result.document.findOwningPermanentPage(builder.paragraphIds[2])!!.first
+        val pageB = result.document.findOwningPermanentPage(builder.paragraphIds[4])!!.first
+        assertEquals(listOf("He"), pageA.flow.paragraphs.map { it.plainText() })
+        assertEquals(listOf(""), pageM.flow.paragraphs.map { it.plainText() })
+        assertEquals(listOf("ld", "Beta"), pageB.flow.paragraphs.map { it.plainText() })
+        assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
+    }
+
+    /**
+     * F3 의 A 첫 문단 "Hello" 를 "He"(평) + "llo"(굵) 두 Run 으로 바꾼 변형 — 선택 시작점
+     * (A0,2) 뒤 첫 문자('l')의 서식(굵게)이 시작점 앞 문자('e')의 서식(평문)과 다르다.
+     */
+    private fun crossFlowF3WithBoldTailDocument(): DocumentBuilderResult {
+        val base = EditorEngineFixtures.crossFlowF3Document()
+        val pageA = base.document.pages[0] as PermanentPage
+        val originalA0 = pageA.flow.paragraphs[0]
+        val boldTailA0 = Paragraph(
+            id = originalA0.id,
+            format = originalA0.format,
+            runs = listOf(
+                Run(RunId.generate(), "He", TextFormat(bold = false)),
+                Run(RunId.generate(), "llo", TextFormat(bold = true))
+            )
         )
-        assertSame(builder.document, result.document)
-        assertEquals("Page one text", paragraphText(result.document, builder.paragraphIds[0]))
-        assertEquals("Page two text", paragraphText(result.document, builder.paragraphIds[1]))
-        assertFalse(crossOwnerEngine.canUndo)
+        val updatedA = PermanentPage(
+            id = pageA.id,
+            pageSettings = pageA.pageSettings,
+            overlays = pageA.overlays,
+            flow = TextFlow(paragraphs = listOf(boldTailA0) + pageA.flow.paragraphs.drop(1)),
+            ephemeralPageIds = pageA.ephemeralPageIds
+        )
+        val pages = base.document.pages.toMutableList().also { it[0] = updatedA }
+        return base.copy(document = Document(id = base.document.id, pages = pages, metadata = base.document.metadata))
+    }
+
+    @Test
+    fun `R-3b InsertParagraphBreak over a cross-flow selection should seed the new paragraph with the selection's first character format`() {
+        val builder = crossFlowF3WithBoldTailDocument()
+        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 2) // (A0,2) — 선택 첫 문자 'l'(굵게)
+        val focus = EditorEngineFixtures.cursorAt(builder, 4, 3) // (B0,3)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        val result = engine.execute(builder.document, anchor, selection, EditorCommand.InsertParagraphBreak)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val pageA = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first
+        assertEquals(listOf("He", ""), pageA.flow.paragraphs.map { it.plainText() })
+        assertFalse(pageA.flow.paragraphs[0].runs.single().format.bold)
+        // 새 문단 carrier = 삭제 전 선택 첫 문자('l')의 서식 — 접합점 앞 "He"(평문)가 아니다.
+        val newParagraph = pageA.flow.paragraphs[1]
+        assertTrue(newParagraph.runs.single().format.bold)
+        assertEquals(Cursor(newParagraph.id, 0), result.cursor)
+    }
+
+    @Test
+    fun `R-5 DeleteForward over a cross-flow selection should be identical to DeleteSelection alone`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val anchor = EditorEngineFixtures.cursorAt(builder, 4, 3) // (B0,3)
+        val focus = EditorEngineFixtures.cursorAt(builder, 0, 2) // (A0,2)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        val result = engine.execute(builder.document, focus, selection, EditorCommand.DeleteForward)
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val pageA = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first
+        val pageM = result.document.findOwningPermanentPage(builder.paragraphIds[2])!!.first
+        val pageB = result.document.findOwningPermanentPage(builder.paragraphIds[4])!!.first
+        assertEquals(listOf("He"), pageA.flow.paragraphs.map { it.plainText() })
+        assertEquals(listOf(""), pageM.flow.paragraphs.map { it.plainText() })
+        assertEquals(listOf("ld", "Beta"), pageB.flow.paragraphs.map { it.plainText() })
+        assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
+    }
+
+    @Test
+    fun `R-6 multi-line paste over a cross-flow selection should land in the start flow and undo as one unit`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 2) // (A0,2)
+        val focus = EditorEngineFixtures.cursorAt(builder, 4, 3) // (B0,3)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        val result = engine.execute(builder.document, anchor, selection, EditorCommand.InsertText("X\nY"))
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val pageA = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first
+        val pageM = result.document.findOwningPermanentPage(builder.paragraphIds[2])!!.first
+        val pageB = result.document.findOwningPermanentPage(builder.paragraphIds[4])!!.first
+        assertEquals(listOf("HeX", "Y"), pageA.flow.paragraphs.map { it.plainText() })
+        assertEquals(listOf(""), pageM.flow.paragraphs.map { it.plainText() })
+        assertEquals(listOf("ld", "Beta"), pageB.flow.paragraphs.map { it.plainText() })
+        assertEquals(builder.permanentPageIds, result.document.pages.map { it.id })
+
+        val undone = engine.execute(result.document, result.cursor, result.selection, EditorCommand.Undo)
+        assertEquals(ExecutionOutcome.Success, undone.outcome)
+        assertSame(builder.document, undone.document)
+        assertFalse(engine.canUndo)
     }
 }

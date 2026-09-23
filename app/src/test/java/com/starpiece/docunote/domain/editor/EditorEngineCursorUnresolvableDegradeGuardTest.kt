@@ -8,7 +8,6 @@ import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,7 +22,7 @@ import org.junit.Test
  * (promote 재매핑)에서는 도달 불가능한 방어선이므로, 각 leg 는 dangling paragraphId 를
  * 직접 조립한 cursor / selection / [BackspaceImpact] 로 방어선을 직접 구동한다.
  *
- * # leg 구성 (호출부 11곳 전축 커버 + default 정책 throw 채널 대조 leg 2건)
+ * # leg 구성 (호출부 11곳 전축 커버)
  *
  * - **leg a**: InsertText — `cursor.paragraphId` 미해상.
  * - **leg b**: DeleteBackward (`BackspaceImpact.None` when arm) — `cursor.paragraphId` 미해상.
@@ -35,27 +34,16 @@ import org.junit.Test
  * - **leg d**: DeleteForward — `cursor.paragraphId` 미해상.
  * - **leg e-orderNull / e-orderedStart**: ApplyTextFormat — `orderSelectionEndpoints` 자체가
  *   `null` 을 내는 국면(anchor / focus 상이한 paragraph 중 하나 미해상)과, 그 함수가 성공
- *   반환한 뒤 `orderedStart.paragraphId` lookup 이 실패하는 국면(anchor == focus 인 단일
- *   paragraph selection 이 그 자체로 미해상)을 각각 분리 구동한다. cross-PermanentPage
- *   selection 사전 차단(§6.3)을 우회하기 위해 `cursorPolicy.crossPermanentSelectionAllowed`
- *   를 켠 엔진을 사용한다(정책 자체가 노출하는 합법적 구성 — 테스트 우회 아님).
- *
- *   이 두 명령(과 아래 leg f-selection)의 미해상 강등은 `crossPermanentSelectionAllowed = true`
- *   구성에서만 관측된다 — `CursorPolicy.default()`(false, 프로덕션 DI 기본값) 구성에서는
- *   `isWithinSinglePermanentPage` 가 미해상 endpoint 를 owner=null 로 판정해 §6.3 cross-page
- *   precheck 가 강등보다 먼저 발화(`IllegalArgumentException` throw)한다 — 이 throw 채널은
- *   본 모수(11 호출부) 밖의 잔존 국면이며, **leg e-defaultPolicy-orderNull /
- *   e-defaultPolicy-orderedStart** 가 ApplyTextFormat 축에서 default 정책의 이 throw 채널을
- *   명시 봉인한다.
+ *   반환한 뒤 `document.flowSegmentsBetween` 의 owner lookup 이 실패하는 국면(anchor == focus
+ *   인 단일 paragraph selection 이 그 자체로 미해상)을 각각 분리 구동한다.
  * - **leg f**: ApplyParagraphFormat (collapsed selection) — `cursor.paragraphId` 미해상
  *   (owner lookup 실패).
  * - **leg f-selection**: ApplyParagraphFormat (non-collapsed selection, anchor 미해상 +
- *   focus 와 상이 paragraph) — `collectParagraphsInSelection` 이 `orderSelectionEndpoints`
- *   의 `null` 을 그대로 전파하는 별도 호출부. leg e-orderNull 과 동형(crossPermanentSelectionAllowed
- *   를 켜 §6.3 precheck 를 우회).
+ *   focus 와 상이 paragraph) — `orderSelectionEndpoints` 의 `null` 을 그대로 전파하는 별도
+ *   호출부(collapsed 분기의 leg f 와 다른 owner 해상 경로). leg e-orderNull 과 동형.
  * - **leg g**: InsertParagraphBreak — `cursor.paragraphId` 미해상.
- * - **leg h**: ExtendSelection — cross-PermanentPage clamp 진입 후 `anchor.paragraphId` 미해상
- *   (`clampFocusToAnchorOwnerPermanentPage` 의 nullable 반환 경로).
+ * - **leg h**: ExtendSelection — `resolveCursorTarget` 해상 성공 후 `anchor.paragraphId` 자체가
+ *   어느 PermanentPage 에도 없는 국면(`findOwningPermanentPage` 의 null 반환 경로).
  *
  * @see EditorEngineImpl.execute
  * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
@@ -212,11 +200,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val focus = EditorEngineFixtures.cursorAt(builder, 1, 3)
         val selection = Selection(anchor = anchor, focus = focus)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(
-            layoutEngine = StubLayoutEngine(),
-            cursorPolicy = CursorPolicy.default().copy(crossPermanentSelectionAllowed = true),
-            logger = logger
-        )
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
 
         val result = engine.execute(
             document = builder.document,
@@ -247,11 +231,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val focus = Cursor(paragraphId = danglingId, charOffset = 3)
         val selection = Selection(anchor = anchor, focus = focus)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(
-            layoutEngine = StubLayoutEngine(),
-            cursorPolicy = CursorPolicy.default().copy(crossPermanentSelectionAllowed = true),
-            logger = logger
-        )
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
 
         val result = engine.execute(
             document = builder.document,
@@ -270,56 +250,6 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
 
         assertEquals(1, logger.warnings.size)
         assertTrue(logger.warnings.single().message.contains(danglingId.raw))
-    }
-
-    /**
-     * 대조 leg — `leg e-orderNull` 과 동일 fixture 를 `CursorPolicy.default()`(프로덕션 DI
-     * 기본값) 로 구동하면, anchor 미해상으로 `isWithinSinglePermanentPage` 가 false 를 내
-     * §6.3 cross-page precheck 가 `orderSelectionEndpoints` 호출보다 먼저 발화한다 —
-     * 강등이 아니라 `IllegalArgumentException` throw 로 귀결되는 채널을 봉인한다.
-     */
-    @Test
-    fun `leg e-defaultPolicy-orderNull - ApplyTextFormat with unresolvable anchor paragraphId throws via the section 6-3 precheck under the default policy`() {
-        val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
-        val danglingId = ParagraphId.generate()
-        val anchor = Cursor(paragraphId = danglingId, charOffset = 0)
-        val focus = EditorEngineFixtures.cursorAt(builder, 1, 3)
-        val selection = Selection(anchor = anchor, focus = focus)
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
-
-        assertThrows(IllegalArgumentException::class.java) {
-            engine.execute(
-                document = builder.document,
-                cursor = focus,
-                selection = selection,
-                command = EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
-            )
-        }
-    }
-
-    /**
-     * 대조 leg — `leg e-orderedStart` 와 동일 fixture(anchor == focus 인 danglingId, 서로 다른
-     * charOffset)를 `CursorPolicy.default()` 로 구동하면 동일하게 §6.3 precheck 가 먼저
-     * 발화한다 — `orderSelectionEndpoints` 가 anchor == focus 분기로 성공 반환할 여지 자체가
-     * precheck 단계에서 차단된다.
-     */
-    @Test
-    fun `leg e-defaultPolicy-orderedStart - ApplyTextFormat with same unresolvable paragraphId on both endpoints throws via the section 6-3 precheck under the default policy`() {
-        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
-        val danglingId = ParagraphId.generate()
-        val anchor = Cursor(paragraphId = danglingId, charOffset = 0)
-        val focus = Cursor(paragraphId = danglingId, charOffset = 3)
-        val selection = Selection(anchor = anchor, focus = focus)
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine())
-
-        assertThrows(IllegalArgumentException::class.java) {
-            engine.execute(
-                document = builder.document,
-                cursor = anchor,
-                selection = selection,
-                command = EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
-            )
-        }
     }
 
     @Test
@@ -350,10 +280,9 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
 
     /**
      * leg f 는 collapsed selection(owner lookup 실패) 만 구동한다 — non-collapsed selection
-     * 에서 `collectParagraphsInSelection` 이 `orderSelectionEndpoints` 의 `null` 을 전파하는
+     * 에서 `executeApplyParagraphFormat` 이 `orderSelectionEndpoints` 의 `null` 을 강등하는
      * 별도 호출부는 이 leg 이 겨냥한다. leg e-orderNull 과 동형 fixture(anchor 미해상 +
-     * focus 와 상이 paragraph)를 `crossPermanentSelectionAllowed = true` 엔진으로 구동해
-     * §6.3 precheck 를 우회한다.
+     * focus 와 상이 paragraph)다.
      */
     @Test
     fun `leg f-selection - ApplyParagraphFormat with unresolvable anchor paragraphId in a non-collapsed selection degrades to NoOp`() {
@@ -363,11 +292,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val focus = EditorEngineFixtures.cursorAt(builder, 1, 3)
         val selection = Selection(anchor = anchor, focus = focus)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(
-            layoutEngine = StubLayoutEngine(),
-            cursorPolicy = CursorPolicy.default().copy(crossPermanentSelectionAllowed = true),
-            logger = logger
-        )
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
 
         val result = engine.execute(
             document = builder.document,
@@ -417,7 +342,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
     }
 
     @Test
-    fun `leg h - ExtendSelection cross-PermanentPage clamp with unresolvable anchor paragraphId degrades to NoOp`() {
+    fun `leg h - ExtendSelection with unresolvable anchor paragraphId degrades to NoOp`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val danglingId = ParagraphId.generate()
         val anchor = Cursor(paragraphId = danglingId, charOffset = 0)

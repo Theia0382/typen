@@ -207,9 +207,12 @@ class MainActivity : ComponentActivity() {
      * Cut — 선택 텍스트를 클립보드에 쓴 뒤 [EditorCommand.DeleteSelection] 을 dispatch한다.
      *
      * 순서(쓰기 → dispatch)가 원자성 근거다 — 쓰기가 실패하면 삭제를 생략해
-     * "클립보드는 비어 있는데 원문이 삭제됨" 을 막는다. 반대 방향(쓰기는 성공했는데
-     * `DeleteSelection` 이 강등돼 삭제가 일어나지 않는 경우)은 도달 조건이 해상 불가
-     * selection 뿐이라 실사용 노출이 없고 클립보드 내용이 그대로 유지되므로 수용한다.
+     * "클립보드는 비어 있는데 원문이 삭제됨" 을 막는다. 반대로 쓰기는 성공했는데 문서가
+     * 바뀌지 않는 경로가 둘 있다 — 해상 불가 selection
+     * ([com.starpiece.docunote.domain.editor.ExecutionOutcome.NoOp] 강등)과 흐름 경계만
+     * 덮은 선택(실 삭제 구간이 0 개인
+     * [com.starpiece.docunote.domain.editor.ExecutionOutcome.Success]). 둘 다 실사용
+     * 노출이 낮고 클립보드 내용은 그대로 유지되므로 수용한다.
      */
     internal fun handleCutFromHost(editorViewModel: EditorViewModel) {
         val text = editorViewModel.selectedText()

@@ -1,7 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
@@ -21,22 +20,12 @@ class CursorPolicyTest {
             800L,
             policy.insertBufferWindowMs
         )
-        assertFalse(
-            "crossPermanentSelectionAllowed default must be false (Editor spec §6.3 / §13.4)",
-            policy.crossPermanentSelectionAllowed
-        )
     }
 
     @Test
     fun `data class equality based on all fields`() {
-        val policyA = CursorPolicy(
-            insertBufferWindowMs = 1000L,
-            crossPermanentSelectionAllowed = true
-        )
-        val policyB = CursorPolicy(
-            insertBufferWindowMs = 1000L,
-            crossPermanentSelectionAllowed = true
-        )
+        val policyA = CursorPolicy(insertBufferWindowMs = 1000L)
+        val policyB = CursorPolicy(insertBufferWindowMs = 1000L)
 
         assertEquals(policyA, policyB)
         assertEquals(policyA.hashCode(), policyB.hashCode())
@@ -48,11 +37,6 @@ class CursorPolicyTest {
         val modified = original.copy(insertBufferWindowMs = 1200L)
 
         assertEquals(1200L, modified.insertBufferWindowMs)
-        assertEquals(
-            "crossPermanentSelectionAllowed preserved on copy",
-            original.crossPermanentSelectionAllowed,
-            modified.crossPermanentSelectionAllowed
-        )
         assertNotEquals(
             "copy with different field produces non-equal instance",
             original,

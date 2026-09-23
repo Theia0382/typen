@@ -170,7 +170,9 @@ interface EditorEngine {
      * selection 범위의 plain text 추출 — 복사 등 텍스트 소비 시 호출.
      *
      * [selection] 이 [Selection.isCollapsed] 이면 빈 문자열을 반환합니다. cross-paragraph
-     * selection 은 문단 경계를 `"\n"` 으로 join 합니다.
+     * selection 은 문단 경계를 `"\n"` 으로 join 합니다. selection 이 여러 PermanentPage(흐름)에
+     * 걸치면 흐름 경계도 같은 `"\n"` 1자로 이어지고, 문단이 없는 흐름은 아무것도 보태지
+     * 않습니다(editor Spec §24.2).
      *
      * editor Spec §24.2 / §13.5(Inbound).
      *
@@ -287,7 +289,7 @@ interface EditorEngine {
      * 재-layout 채택 시 편집 엔진이 질의·reflow 에 쓰는 [LayoutEngine] 참조를 신규 인스턴스로
      * 바꾼다.
      *
-     * Undo/Redo 히스토리 · 조합 그룹 · [CursorPolicy] · [Logger] 는 그대로 승계됩니다. 호출자는
+     * Undo/Redo 히스토리 · 조합 그룹 · [Logger] 는 그대로 승계됩니다. 호출자는
      * `EditorViewModel.adoptRelayout` 이 유일하며, 재바인딩 뒤 최초 질의 전에 그 엔진이
      * `layoutDocument` 한 [Document] 가 설치되어야 합니다 (호출자 규율 —
      * `EditorViewModel.adoptRelayout` 이 순서를 고정).
@@ -300,11 +302,12 @@ interface EditorEngine {
     fun rebindLayoutEngine(layoutEngine: LayoutEngine)
 
     /**
-     * 표시 페이지 텍스트 전체 선택 가능 여부 — [EditorCommand.SelectPageText] 의 no-op 판정과
-     * 여집합인 활성 술어 단일 정의.
+     * 전체 선택 가능 여부 — [EditorCommand.SelectPageText] 의 no-op 판정과 여집합인 활성 술어
+     * 단일 정의.
      *
-     * [document] / [cursor] / [selection] 으로부터 대상 표시 페이지의 문자 범위를 산출해,
-     * 그 범위가 존재하고 아직 전부 선택돼 있지 않으면 true 를 반환합니다.
+     * [document] / [cursor] / [selection] 으로부터 대상 범위(선택이 걸친 시각 페이지가 2장
+     * 이상이면 그 전 구간, 아니면 표시 페이지 하나)를 산출해, 그 범위가 존재하고 아직 전부
+     * 선택돼 있지 않으면 true 를 반환합니다.
      *
      * default implementation 은 false — 기존 fake / mockk 테스트 호환 ([canUndo] / [canRedo] 와
      * 같은 근거).

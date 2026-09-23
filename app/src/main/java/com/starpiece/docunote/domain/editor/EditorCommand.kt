@@ -242,9 +242,9 @@ sealed interface EditorCommand {
      * 현재 selection 범위 삭제 — Document 갱신 + reflow.
      *
      * collapsed selection 이면 no-op. anchor / focus 를 Document 순서로 정렬한 뒤 그 범위의
-     * 텍스트를 삭제하고, 커서는 범위 시작 위치(= 접합점)로 이동해 collapse 됩니다.
-     * cross-PermanentPage selection 은 지원하지 않는(코어가 owner 한 곳의 flow 만 다루는)
-     * 연산이라 no-op 으로 강등됩니다.
+     * 텍스트를 삭제하고, 커서는 범위 시작 위치(= 접합점)로 이동해 collapse 됩니다. 선택이
+     * 여러 흐름(PermanentPage)에 걸쳐 있으면 흐름별 구간으로 나뉘어 각자 독립적으로
+     * 지워지고, 흐름끼리는 잇지 않고 페이지 구조를 그대로 보존합니다.
      *
      * 비-collapsed selection 위 [InsertText] / [DeleteBackward] / [DeleteForward] /
      * [InsertParagraphBreak] dispatch 시 `execute` 의 공통 프롤로그가 본 명령과 동등한 삭제를
@@ -255,12 +255,14 @@ sealed interface EditorCommand {
     data object DeleteSelection : EditorCommand
 
     /**
-     * 표시 페이지 텍스트 전체 선택 — 무인자.
+     * 전체 선택 — 무인자.
      *
-     * 대상은 선택 시작점(collapsed 면 커서)의 표시 페이지입니다. 성공 시 selection 은 그
-     * 페이지 텍스트 전체 범위(문단 break 는 범위 밖)로 설정되고 커서는 범위 끝(focus)에
-     * 놓입니다. 대상 페이지에 선택할 텍스트가 없거나 이미 전부 선택돼 있으면 no-op(document /
-     * cursor / selection 모두 입력 그대로 보존).
+     * 선택이 텍스트를 걸친 시각 페이지가 2장 이상이면 대상은 그 전 구간(첫 걸친 페이지의
+     * 시작 ~ 마지막 걸친 페이지의 끝, 흐름 무관)이고, 그렇지 않으면(collapsed 포함) 선택
+     * 시작점(collapsed 면 커서)의 표시 페이지 텍스트 전체입니다. 성공 시 selection 은 그
+     * 범위(문단 break 는 범위 밖)로 설정되고 커서는 범위 끝(focus)에 놓입니다. 대상 범위에
+     * 선택할 텍스트가 없거나 이미 전부 선택돼 있으면 no-op(document / cursor / selection 모두
+     * 입력 그대로 보존).
      *
      * editor Spec §24.8.
      */
@@ -448,7 +450,7 @@ sealed interface EditorCommand {
      * Editor spec §8.4. cursor 가 EphemeralPage 안이면 부모 PermanentPage 로 자동 resolve
      * 됩니다. paragraph 중간 cursor 면 paragraph split 선행 후 LayoutEngine.split 호출.
      * 분할 후 cursor 는 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동합니다.
-     * selection 활성 시 해제 (cross-PermanentPage 차단 정합).
+     * selection 활성 시 새 cursor 하나로 접힙니다.
      *
      * **invariant**:
      * - I-FP1 (PermanentPage 단조 증가): 새 PermanentPage 의 PageId 는 단조증가.
@@ -540,7 +542,8 @@ sealed interface EditorCommand {
      * reflow.
      *
      * editor Spec §11.1 의 single dispatch 진입점 정합. EditorViewModel 의 페이지 설정 적용
-     * 헬퍼가 커서 소유 PermanentPage 를 해상해 본 command 로 dispatch 합니다.
+     * 헬퍼가 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 를 해상해 본 command 로
+     * dispatch 합니다.
      *
      * **처리 (executeApplyPageSettings)**:
      * 1. [pageId] 의 [com.starpiece.docunote.domain.document.model.Page] 검색
