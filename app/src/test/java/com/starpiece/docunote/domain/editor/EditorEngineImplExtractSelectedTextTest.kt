@@ -142,4 +142,63 @@ class EditorEngineImplExtractSelectedTextTest {
 
         assertEquals("line\nSecond line", extracted)
     }
+
+    // =================================================================================
+    // 흐름(PermanentPage) 횡단 선택 추출 — F3 fixture(A `["Hello","Alpha"]` · M
+    // `["Mid1","Mid2"]` · E `[]` · B `["World","Beta"]`). 흐름 경계는 줄바꿈 1자, 빈 흐름은
+    // 기여 0.
+    // =================================================================================
+
+    @Test
+    fun `X1 forward selection across three flows joins flow segments with newlines`() {
+        val fixture = EditorEngineFixtures.crossFlowF3Document()
+        val a0 = fixture.paragraphIds[0] // "Hello"
+        val b0 = fixture.paragraphIds[4] // "World"
+        val selection = Selection(Cursor(a0, 2), Cursor(b0, 3))
+
+        val extracted = engine.extractSelectedText(fixture.document, selection)
+
+        assertEquals("llo\nAlpha\nMid1\nMid2\nWor", extracted)
+    }
+
+    @Test
+    fun `X2 backward selection (focus before anchor) across three flows extracts the same forward text`() {
+        val fixture = EditorEngineFixtures.crossFlowF3Document()
+        val a0 = fixture.paragraphIds[0]
+        val b0 = fixture.paragraphIds[4]
+        val selection = Selection(anchor = Cursor(b0, 3), focus = Cursor(a0, 2))
+
+        val extracted = engine.extractSelectedText(fixture.document, selection)
+
+        assertEquals("llo\nAlpha\nMid1\nMid2\nWor", extracted)
+    }
+
+    @Test
+    fun `X3 selection covering only a flow boundary extracts a single newline`() {
+        val fixture = EditorEngineFixtures.crossFlowF3Document()
+        val a1 = fixture.paragraphIds[1] // "Alpha" 끝
+        val m0 = fixture.paragraphIds[2] // "Mid1" 시작
+        val selection = Selection(Cursor(a1, 5), Cursor(m0, 0))
+
+        val extracted = engine.extractSelectedText(fixture.document, selection)
+
+        assertEquals("\n", extracted)
+    }
+
+    @Test
+    fun `X4 empty middle flow paragraph contributes an empty line`() {
+        val fixture = EditorEngineFixtures.multiFlowDocument(
+            listOf("Hello", "Alpha"),
+            listOf(""),
+            emptyList(),
+            listOf("World", "Beta")
+        )
+        val a0 = fixture.paragraphIds[0] // "Hello"
+        val b0 = fixture.paragraphIds[3] // A(2) + M(1) + E(0) 뒤 첫 B 문단 "World"
+        val selection = Selection(Cursor(a0, 2), Cursor(b0, 3))
+
+        val extracted = engine.extractSelectedText(fixture.document, selection)
+
+        assertEquals("llo\nAlpha\n\nWor", extracted)
+    }
 }
