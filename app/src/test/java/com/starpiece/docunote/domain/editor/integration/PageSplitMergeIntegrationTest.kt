@@ -450,7 +450,7 @@ class PageSplitMergeIntegrationTest {
         // Assert — outcome = Success + selection collapsed.
         assertEquals(ExecutionOutcome.Success, afterSplit.outcome)
         assertTrue(
-            "Selection must be collapsed after Split (AC1 — cross-PermanentPage 차단 정합)",
+            "Selection must be collapsed after Split (AC1 — spec §8.4.3)",
             afterSplit.selection.isCollapsed
         )
         // Selection.collapsed(newCursor) 의 anchor / focus 모두 새 cursor 와 동일.
@@ -503,7 +503,7 @@ class PageSplitMergeIntegrationTest {
         // Assert — outcome = Success + selection collapsed.
         assertEquals(ExecutionOutcome.Success, afterMerge.outcome)
         assertTrue(
-            "Selection must be collapsed after Merge (AC1 — cross-PermanentPage 차단 정합)",
+            "Selection must be collapsed after Merge (AC1 — spec §8.5)",
             afterMerge.selection.isCollapsed
         )
         assertEquals(afterMerge.cursor, afterMerge.selection.anchor)

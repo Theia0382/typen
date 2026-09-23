@@ -200,7 +200,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * reflow / 격상 후 외부 참조 (cursor / selection) 가 paragraphId 만으로 안정 추적됩니다.
  *
  * cross-PermanentPage selection 은 clamp 없이 그대로 확장된다(§6.3, ADR-0134) — focus 는
- * [resolveCursorTarget] 의 해상값을 그대로 신고, anchor 의 paragraph 가 어느 PermanentPage 에도
+ * [resolveCursorTarget] 의 해상값을 그대로 싣고, anchor 의 paragraph 가 어느 PermanentPage 에도
  * 없을 때만 [ExecutionOutcome.NoOp] 으로 강등한다.
  *
  * # immutable copy-on-write 정책
@@ -4681,9 +4681,9 @@ class EditorEngineImpl(
      * paragraph 가 어느 PermanentPage 에도 없을 때만(promote 재매핑 누락 등 방어선)
      * [degradeCursorUnresolvable] 로 강등한다.
      *
-     * [resolveCursorTarget] 을 [executeMoveCursor] 와 공유하므로 `Direction(Up/Down, Line)` 도
-     * 도메인에서는 이미 동작한다 — Shift+상하 방향키의 실제 결선(키 → 명령 라우팅)과 selection
-     * 렌더링은 이 이슈 범위 밖이며 이어지는 이슈에서 다룬다.
+     * [resolveCursorTarget] 을 [executeMoveCursor] 와 공유하므로 focus 의 해상(흐름 경계 너머
+     * 착지·`Direction(Up/Down, Line)` 의 수직 이웃 포함)과 결과 goal X 는 같은 target 의 커서
+     * 이동과 같다 — 수직 이동이면 해상된 goal X 를 그대로 싣는다(ADR-0087).
      */
     private fun executeExtendSelection(
         document: Document,

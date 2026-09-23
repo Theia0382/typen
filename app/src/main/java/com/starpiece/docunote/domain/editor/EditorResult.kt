@@ -24,9 +24,9 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
  *
  * @property document 새 [Document] 인스턴스.
  * @property cursor 갱신된 [Cursor] (paragraphId / charOffset 재매핑 결과).
- * @property selection 갱신된 [Selection] (collapse / clamp 등의 결과 반영).
+ * @property selection 갱신된 [Selection] (collapse 등의 결과 반영).
  * @property outcome dispatch 결과 [ExecutionOutcome] (사용자 피드백 / 로깅용).
- * @property goalXInContent 수직 이동([EditorCommand.MoveCursor] 의 [CursorTarget.Direction] Up/Down)
+ * @property goalXInContent 수직 이동(`MoveCursor`·`ExtendSelection` 의 [CursorTarget.Direction] Up/Down)
  *   결과의 실효 목표 X 좌표(캡처값 또는 clamp 후 보존값) — contentArea-local EMU. 그 외 명령과
  *   NoOp 는 `null`.
  *

@@ -511,12 +511,12 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
     }
 
     /**
-     * RL-3(T-V6 반전) — `ExtendSelection(Direction(Down, Line))` 이 `PermanentPage` 경계를
+     * RL-3 — `ExtendSelection(Direction(Down, Line))` 이 `PermanentPage` 경계를
      * 넘을 때 `Success` 로 귀결하고 goal X 를 그대로 실어 나른다(ADR-0134). focus 는 실
      * [LayoutEngine.resolveVerticalNeighbor] 가 경계 너머에서 같은 열로 착지시킨 위치다.
      */
     @Test
-    fun `RL-3 (T-V6 반전) - ExtendSelection Down crosses a PermanentPage boundary carrying goal X across`() {
+    fun `RL-3 - ExtendSelection Down crosses a PermanentPage boundary carrying goal X across`() {
         val breaker = RegistryLineBreaker()
         val p1 = LayoutEngineV2Fixtures.paragraph(text = charText(4))
         val p2 = LayoutEngineV2Fixtures.paragraph(text = charText(5))
@@ -534,6 +534,7 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.selection.anchor).isEqualTo(cursor)
         assertThat(result.selection.focus.paragraphId).isEqualTo(p2.id)
         assertThat(result.selection.focus.charOffset).isEqualTo(2)
         assertThat(result.goalXInContent).isEqualTo(2_000L)

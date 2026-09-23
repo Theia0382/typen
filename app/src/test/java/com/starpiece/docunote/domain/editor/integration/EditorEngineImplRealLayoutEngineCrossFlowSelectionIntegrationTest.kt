@@ -53,7 +53,10 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
         )
 
         assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.selection.anchor).isEqualTo(cursor)
+        // 같은 열(문자 폭 1,000 EMU × 1)로 착지 — clamp 였다면 p1 끝(3)에 머문다.
         assertThat(result.selection.focus.paragraphId).isEqualTo(p2.id)
+        assertThat(result.selection.focus.charOffset).isEqualTo(1)
 
         val fragments = engine.querySelectionBounds(result.document, result.selection)
 

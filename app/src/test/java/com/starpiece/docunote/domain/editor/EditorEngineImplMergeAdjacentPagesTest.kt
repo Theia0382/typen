@@ -419,7 +419,7 @@ class EditorEngineImplMergeAdjacentPagesTest {
 
     /**
      * MergeAdjacentPages 성공 후 selection 은 새 cursor 위치로 collapsed 되어야 한다
-     * (D3 = A 정합, cross-PermanentPage 차단 — §6.3 / §8.5).
+     * (D3 = A 정합, spec §8.5).
      */
     @Test
     fun `mergeAdjacentPages success should collapse selection to new cursor`() {
@@ -454,7 +454,7 @@ class EditorEngineImplMergeAdjacentPagesTest {
         assertEquals(ExecutionOutcome.Success, result.outcome)
         // selection 해제 — collapsed(newCursor).
         assertTrue(
-            "Selection must be collapsed after merge (cross-PermanentPage 차단 정합)",
+            "Selection must be collapsed after merge (spec §8.5)",
             result.selection.isCollapsed
         )
         assertEquals(result.cursor, result.selection.anchor)

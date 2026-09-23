@@ -287,7 +287,7 @@ interface EditorEngine {
      * 재-layout 채택 시 편집 엔진이 질의·reflow 에 쓰는 [LayoutEngine] 참조를 신규 인스턴스로
      * 바꾼다.
      *
-     * Undo/Redo 히스토리 · 조합 그룹 · [CursorPolicy] · [Logger] 는 그대로 승계됩니다. 호출자는
+     * Undo/Redo 히스토리 · 조합 그룹 · [Logger] 는 그대로 승계됩니다. 호출자는
      * `EditorViewModel.adoptRelayout` 이 유일하며, 재바인딩 뒤 최초 질의 전에 그 엔진이
      * `layoutDocument` 한 [Document] 가 설치되어야 합니다 (호출자 규율 —
      * `EditorViewModel.adoptRelayout` 이 순서를 고정).
