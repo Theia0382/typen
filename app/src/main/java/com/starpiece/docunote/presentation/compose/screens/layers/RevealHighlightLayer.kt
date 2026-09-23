@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.layers
 
+import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -11,14 +12,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.PageViewport
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 
 /**
  * 강조 hold 지속(ms) — 페이드가 시작되기 전 피크 알파(1.0)를 유지하는 구간.
@@ -38,15 +41,16 @@ internal const val REVEAL_HOLD_MS: Long = 400L
 internal const val REVEAL_FADE_MS: Long = 400L
 
 /**
- * 되돌림 강조가 한 Page 안에서 채우는 rect 묶음(page-local EMU 좌표) — [RevealHighlight] 의
+ * 되돌림 강조가 한 Page 안에서 그리는 표시 형상 묶음(page-local EMU 좌표) — [RevealHighlight] 의
  * 원소.
  *
- * @property pageId [rects] 가 속한 Page 의 식별자.
- * @property rects page-local EMU 좌표 사각형 list.
+ * @property pageId [shapes] 가 속한 Page 의 식별자.
+ * @property shapes 종류별 표시 형상 list([RevealBandShape] — 획 글로우 / 도형 자기 윤곽 / 이미지
+ *   회전 사각형 / 단순 채움 사각형).
  */
 internal data class RevealHighlightBand(
     val pageId: PageId,
-    val rects: List<RectEMU>
+    val shapes: List<RevealBandShape>
 )
 
 /**
@@ -135,22 +139,25 @@ object RevealHighlightLayerTestTags {
  * 분기 밖, `InkPreviewLayer`/`ShapeLayer`/`ImageLayer` 와 같은 배치)으로 placement 된다.
  * 모드 무관 발화(도형 도구 무장 중에도 Undo/Redo 강조가 뜬다)가 이 배치로 보장된다.
  *
- * 1. **page-local EMU → content space pixel 변환** ([computePageLocalScreenRects] 위임, 좌표
- *    산식 없음 — [SelectionLayer] 와 공유하는 SSoT).
+ * 1. **page-local EMU → content pixel 변환 + 종류별 형상 분류** ([buildRevealDrawItems] 위임,
+ *    1회 산출 — [remember] 가 프레임마다 재변환하지 않는다). rect 항은
+ *    [PositionCalculator.documentToScreenRect]([SelectionLayer] 와 공유하는 SSoT), path/quad
+ *    항은 [com.starpiece.docunote.domain.layout.CoordinateSystem] 의 dpi 권위를 쓴다(P20 —
+ *    구성상 동치, [InkPreviewLayer] KDoc 참조).
  * 2. **시간 축 구동** — `LaunchedEffect(highlight?.sequence)` 안 `withFrameNanos` 프레임 클록
  *    루프가 [revealFadeFactor](정책 층)를 매 프레임 상태(`factor`)에 반영한다(구동 층). 새
  *    요청이 오면(sequence 변경) 진행 중 코루틴이 **취소**되고 즉시 재시작하며, 재시작은
  *    `factor` 를 `revealFadeFactor(0L)` = `1.0` 으로 되돌린다 — 잔여 알파에서 이어받지 않는다.
  *    취소된 코루틴은 [onFadeEnd] 에 도달하지 않는다. 자연 종료(총 지속 경과) 시에만
  *    [onFadeEnd] 가 호출된다.
- * 3. **반투명 채움 렌더** — `factor` 는 draw 람다 안에서만 read 한다([CursorLayer] 의
+ * 3. **종류별 강조 렌더** — `factor` 는 draw 람다 안에서만 read 한다([CursorLayer] 의
  *    `caretVisible` 과 같은 위치 — 무효화가 draw-only 로 국한되어 recomposition 을 유발하지
  *    않는다). 테마 색(`tertiary`) 자체는 composition 에서 한 번 읽고(`peakColor` — factor
- *    무관, 재합성을 유발하지 않는다), 실제 alpha 배율은 draw 람다 안에서 `factor` 를 곱해
- *    산출한다 — [RevealHighlightColors.fill] 이 `@Composable`이라 draw 람다(비-Composable
- *    `DrawScope`) 안에서 직접 호출할 수 없으므로, 피크(factor=1) 색을 composition 에서
- *    한 번 얻고 그 alpha 를 draw 람다 안에서 `factor` 로 스케일한다 — 최종 alpha 값은
- *    `RevealHighlightColors.fill(factor)` 를 직접 호출했을 때와 동일하다(`PEAK_ALPHA × factor`).
+ *    무관, 재합성을 유발하지 않는다) `toArgb()` 로 [drawRevealHighlightContent] 에 넘긴다 —
+ *    그 함수가 매 프레임 `factor` 를 곱해 최종 alpha 를 산출한다(`PEAK_ALPHA × factor`, 종류별
+ *    draw 는 rect/획/도형/quad 4 갈래 — [RevealBandShape] 참조). native [android.graphics.Canvas]
+ *    로 그리므로 [drawIntoCanvas] 로 위임하고, 재사용 [android.graphics.Paint] 는 본
+ *    Composable 의 [remember] 가 소유한다(할당 0).
  *
  * # draw 무효화 격리 미부여
  *
@@ -158,15 +165,15 @@ object RevealHighlightLayerTestTags {
  * (ADR-0028: 격리 layer 는 가시 영역 이탈 후 복귀 시 미표시 회귀를 낳을 수 있고, 본문 Canvas
  * 의 재기록 차단은 그 Canvas 자신의 격리가 이미 맡는다).
  *
- * # 결선 시점(본 Composable 자체의 범위 한정)
- *
- * 본 Composable 은 아직 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 에
- * 배치되지 않는다 — Layer 자체의 신설과 배치(결선)는 별개 작업 단위로 분리되어 있다.
- *
  * @param highlight 현재 강조 대상(없으면 `null` — 아무것도 그리지 않는다).
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list.
  * @param positionCalculator [PositionCalculator] 인스턴스 — page-local EMU 를 content space
- *   pixel 로 변환하는 SSoT.
+ *   pixel 로 변환하는 SSoT(rect 경로).
+ * @param dpi 매체 dpi — path 경로(획 글로우 폭·이미지 quad)의 권위. 호출자
+ *   ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas])의 `dpi` 를 그대로
+ *   받는다.
+ * @param shapeRenderer 도형 항 렌더 위임 대상. `null` 이면 도형도 사각형 폴백으로 그린다.
+ * @param mediaContext [shapeRenderer] 호출에 그대로 전달하는 매체 컨텍스트.
  * @param onFadeEnd 페이드가 **자연 종료**될 때(코루틴 취소로 중단된 경우는 호출되지 않는다)
  *   호출되는 콜백 — 호출자가 [highlight] 를 `null` 로 되돌리는 신호로 쓴다.
  * @param modifier Compose [Modifier] (호출자가 [Modifier.fillMaxSize] 등으로 layout 결정).
@@ -178,7 +185,8 @@ object RevealHighlightLayerTestTags {
  * 같은 가시성을 따른다. 소비자([com.starpiece.docunote.presentation.compose.screens.EditorCanvas])
  * 는 같은 Gradle 모듈이라 접근에 지장이 없다.
  *
- * @see computePageLocalScreenRects
+ * @see buildRevealDrawItems
+ * @see drawRevealHighlightContent
  * @see revealFadeFactor
  * @see RevealHighlightColors
  * @see PageViewport
@@ -188,6 +196,9 @@ internal fun RevealHighlightLayer(
     highlight: RevealHighlight?,
     pageViewports: List<PageViewport>,
     positionCalculator: PositionCalculator,
+    dpi: Float,
+    shapeRenderer: ShapeRenderer?,
+    mediaContext: RenderMediaContext,
     onFadeEnd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -211,15 +222,17 @@ internal fun RevealHighlightLayer(
         onFadeEnd()
     }
 
-    val rects = remember(highlight, pageViewports, positionCalculator) {
-        highlight?.bands.orEmpty().flatMap { band ->
-            computePageLocalScreenRects(band.pageId, band.rects, pageViewports, positionCalculator)
-        }
+    val items = remember(highlight, pageViewports, positionCalculator, dpi) {
+        buildRevealDrawItems(highlight?.bands.orEmpty(), pageViewports, positionCalculator, dpi)
     }
 
     // 피크(factor=1) 색을 composition 에서 한 번만 읽는다 — theme(`tertiary`) 의존 부분만
     // composable 이며, `factor` 자체는 여기서 읽지 않으므로 매 프레임 재합성을 유발하지 않는다.
     val peakColor = RevealHighlightColors.fill(factor = 1f)
+    val peakArgb = peakColor.toArgb()
+
+    // 재사용 Paint — 프레임마다 신규 할당 0 ([drawRevealHighlightContent] 가 in-place 재구성).
+    val reusablePaint = remember { Paint() }
 
     Canvas(
         modifier = modifier
@@ -228,12 +241,15 @@ internal fun RevealHighlightLayer(
     ) {
         val currentFactor = factor
         if (currentFactor <= 0f) return@Canvas
-        val fillColor = peakColor.copy(alpha = peakColor.alpha * currentFactor)
-        rects.forEach { rect ->
-            drawRect(
-                color = fillColor,
-                topLeft = Offset(rect.left, rect.top),
-                size = Size(rect.width, rect.height)
+        drawIntoCanvas { canvas ->
+            drawRevealHighlightContent(
+                canvas = canvas.nativeCanvas,
+                items = items,
+                factor = currentFactor,
+                peakArgb = peakArgb,
+                paint = reusablePaint,
+                shapeRenderer = shapeRenderer,
+                mediaContext = mediaContext
             )
         }
     }

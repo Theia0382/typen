@@ -8,7 +8,9 @@ import com.starpiece.docunote.domain.editor.RevealTarget
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.compose.screens.layers.RevealBandShape
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightBand
+import com.starpiece.docunote.presentation.compose.screens.layers.revealBandShapes
 
 /**
  * [RevealGeometry.resolution] — [resolveRevealGeometry] 가 어느 [RevealArea] 갈래·경로로
@@ -61,7 +63,7 @@ internal data class RevealGeometry(
  *
  * | [RevealTarget.area] | 해상 |
  * |---|---|
- * | [RevealArea.Overlays] | [document] 에 [RevealTarget.ownerPageId] 페이지가 있으면 각 element 의 표시 rect([com.starpiece.docunote.domain.document.model.displayBoundsEmu]) 합집합을 band 로 |
+ * | [RevealArea.Overlays] | [document] 에 [RevealTarget.ownerPageId] 페이지가 있으면 각 element 의 표시 rect([com.starpiece.docunote.domain.document.model.displayBoundsEmu]) 합집합을 [RevealGeometry.bandRect] 로, [com.starpiece.docunote.presentation.compose.screens.layers.revealBandShapes] 가 분류한 종류별 형상을 [RevealGeometry.bands] 로 |
  * | [RevealArea.ParagraphSpan] | [LayoutEngine.resolveSelectionBounds] 로 fragment 를 얻어, 있으면 band = 첫 fragment 의 rect 합집합·bands = 전 fragment(`TEXT_SPAN`), 하나도 없으면(붕괴) caret 줄 × 측정 폭 폴백(`TEXT_COLLAPSED_FALLBACK` — [resolveCollapsedParagraphSpanFallback]) |
  * | [RevealArea.WholePage] | [document] 에서 페이지를 찾아 [LayoutEngine.computeContentArea] 로 본문 영역 rect 를 band 로 |
  *
@@ -86,7 +88,7 @@ internal fun resolveRevealGeometry(
             RevealGeometry(
                 bandPageId = target.ownerPageId,
                 bandRect = bandRect,
-                bands = listOf(RevealHighlightBand(target.ownerPageId, rects)),
+                bands = listOf(RevealHighlightBand(target.ownerPageId, revealBandShapes(area.elements))),
                 resolution = RevealResolution.OVERLAY
             )
         }
@@ -107,7 +109,9 @@ internal fun resolveRevealGeometry(
                 RevealGeometry(
                     bandPageId = firstFragment.pageId,
                     bandRect = bandRect,
-                    bands = fragments.map { RevealHighlightBand(it.pageId, it.rects) },
+                    bands = fragments.map { fragment ->
+                        RevealHighlightBand(fragment.pageId, fragment.rects.map { RevealBandShape.Rect(it) })
+                    },
                     resolution = RevealResolution.TEXT_SPAN
                 )
             }
@@ -119,7 +123,9 @@ internal fun resolveRevealGeometry(
             RevealGeometry(
                 bandPageId = target.ownerPageId,
                 bandRect = contentArea,
-                bands = listOf(RevealHighlightBand(target.ownerPageId, listOf(contentArea))),
+                bands = listOf(
+                    RevealHighlightBand(target.ownerPageId, listOf(RevealBandShape.Rect(contentArea)))
+                ),
                 resolution = RevealResolution.WHOLE_PAGE
             )
         }
@@ -173,7 +179,7 @@ private fun resolveCollapsedParagraphSpanFallback(
     return RevealGeometry(
         bandPageId = caret.pageId,
         bandRect = band,
-        bands = listOf(RevealHighlightBand(caret.pageId, listOf(band))),
+        bands = listOf(RevealHighlightBand(caret.pageId, listOf(RevealBandShape.Rect(band)))),
         resolution = RevealResolution.TEXT_COLLAPSED_FALLBACK
     )
 }

@@ -1,0 +1,356 @@
+package com.starpiece.docunote.presentation.compose.screens.layers
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.document.model.displayBoundsEmu
+import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.RectPx
+import com.starpiece.docunote.domain.shape.model.FillStyle
+import com.starpiece.docunote.domain.shape.model.FillType
+import com.starpiece.docunote.domain.shape.model.LineDash
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.presentation.rendering.PageViewport
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
+
+/**
+ * 되돌림(Undo/Redo) 강조가 element 종류별로 그리는 **표시 기하** — page-local EMU 좌표 전용
+ * (Android 타입 의존 0).
+ *
+ * [PageElement] 의 표시 rect([displayBoundsEmu])는 뷰포트 착지에는 항상 충분하지만("전체가
+ * 화면에 들어왔는가"), 강조가 "무엇이 바뀌었는지" 를 보여주려면 종류별 실제 윤곽이 필요하다 —
+ * 획은 잉크 경로, 도형은 자기 윤곽, 이미지는 회전 사각형. 이 sealed type 이 그 형상 종류를
+ * 표현하고, [revealBandShapes] 가 [PageElement] 로부터 이를 분류한다.
+ *
+ * @see revealBandShapes
+ * @see buildRevealDrawItems
+ */
+internal sealed interface RevealBandShape {
+    /** 단순 채움 사각형 — 텍스트 줄 rect · WholePage 본문 영역 · 형상 정책의 폴백. */
+    data class Rect(val rect: RectEMU) : RevealBandShape
+
+    /** 손글씨 스트로크 — 잉크 경로를 재사용해 글로우로 그린다. */
+    data class Stroke(val element: StrokeElement) : RevealBandShape
+
+    /**
+     * 도형 — [ShapeRenderer.render] 에 강조 스타일 사본을 위임해 자기 윤곽으로 그린다.
+     *
+     * @property fallbackRect [element.geometry] 가 유효(`validate`)하지만 draw 시점에
+     *   `shapeRenderer` 를 구할 수 없을 때 쓰는 폴백 — [element.displayBoundsEmu] 를
+     *   분류 시점에 미리 실어 draw 람다 안 산식을 0으로 만든다.
+     */
+    data class Shape(val element: ShapeElement, val fallbackRect: RectEMU) : RevealBandShape
+
+    /** 회전·스케일이 반영된 이미지 표시 윤곽(둘레 순서 4 꼭짓점). */
+    data class Quad(val corners: List<PointEMU>) : RevealBandShape
+}
+
+/**
+ * 강조 띠의 총 폭 가산량(pt, 편측 확장은 그 절반) — 획·도형 경로의 글로우 여유.
+ *
+ * 기본 펜 `baseWidth = 2.0pt` 기준 총 8pt(≈2.8mm) 띠가 되어, 잉크가 남은 되돌림(이동·스타일
+ * undo)에서는 잉크 밖으로 띠가 보이고 잉크가 사라진 되돌림(삽입 Undo)에서도 인지 가능한 폭의
+ * 발광 띠가 남는다. 본 파일이 단독 소유 — 조정 시 이 상수만 바꾼다(실기기 검증 뒤 필요하면).
+ */
+internal const val REVEAL_GLOW_MARGIN_PT: Float = 6f
+
+/**
+ * [elements] 각각을 표시 형상으로 분류한다.
+ *
+ * 종류 무관 [RevealBandShape.Rect]([PageElement.displayBoundsEmu] 그대로) 하나로만 분류한다 —
+ * 이 채움 사각형 거동은 결함 ②가 수리된 뒤의 현행 강조 표시와 동치다. 종류별 형상(획 글로우 /
+ * 도형 자기 윤곽 / 이미지 회전 사각형) 분류는 이 함수의 몸통만 바뀌면 되도록
+ * [buildRevealDrawItems]/[drawRevealHighlightContent] 가 이미 그 draw 경로를 전량 갖추고 있다
+ * (호출 경로 신설 0 — 분류만 남은 상태).
+ *
+ * @param elements 강조 대상 element list([com.starpiece.docunote.domain.editor.RevealArea.Overlays]
+ *   가 싣는 값).
+ * @return 분류된 표시 형상 list, [elements] 와 순서·크기가 같다.
+ */
+internal fun revealBandShapes(elements: List<PageElement>): List<RevealBandShape> =
+    elements.map { element -> RevealBandShape.Rect(element.displayBoundsEmu()) }
+
+/**
+ * 도형 강조의 스타일 사본 — 원본 [source] 위에 강조 색([argb], 알파 포함)과 글로우 여유
+ * ([REVEAL_GLOW_MARGIN_PT])만 얹은 새 [ShapeStyle] 을 반환한다.
+ *
+ * `dashPattern` 은 원본이 점선이라도 [LineDash.SOLID] 로 강제한다 — 강조는 끊기지 않는 면이어야
+ * 하고, 점선을 유지하면 `LinePaintConfigurator.configure` 가 프레임마다 `DashPathEffect` 를 새로
+ * 할당한다. `capStyle`/`joinStyle` 은 원본을 유지해 자기 윤곽을 그대로 따른다.
+ *
+ * `fillStyle.alpha` 는 [argb] 의 알파 성분을 그대로 옮긴다 — `configureFillPaint` 가 `color` 대입
+ * 뒤 `alpha` 를 `fillStyle.alpha` 로 덮어쓰므로, 알파의 권위는 그 필드다. 열린 도형(LINE·ARROW)은
+ * 채움이 그려지지 않으므로 이 필드는 무해하다.
+ *
+ * @param source 원본 [ShapeElement.style].
+ * @param argb 강조 색(alpha 포함 ARGB) — 이번 프레임의 `PEAK_ALPHA × factor` 가 이미 반영된 값.
+ * @return 강조용 스타일 사본.
+ */
+internal fun revealHighlightShapeStyle(source: ShapeStyle, argb: Int): ShapeStyle {
+    val alpha = (argb ushr 24) and 0xFF
+    return source.copy(
+        lineStyle = source.lineStyle.copy(
+            color = argb,
+            width = source.lineStyle.width + REVEAL_GLOW_MARGIN_PT,
+            dashPattern = LineDash.SOLID
+        ),
+        fillStyle = FillStyle(type = FillType.SOLID, color = argb, alpha = alpha)
+    )
+}
+
+/**
+ * [drawRevealHighlightContent] 가 그리는, page-local content pixel 로 이미 변환된 draw 항 —
+ * [RevealBandShape] 를 [buildRevealDrawItems] 가 1회 변환한 결과([RevealHighlightLayer] 의
+ * `remember` 가 보존해 프레임마다 재변환하지 않는다).
+ *
+ * [RectItem] 은 [rect] 에 owner page top 이 이미 가산돼 있다([computePageLocalScreenRects] 와
+ * 같은 관용구). [StrokeItem]/[QuadItem]/[ShapeItem] 의 `path`/`element` 좌표는 page-local(owner
+ * page top 미가산)이며, [drawRevealHighlightContent] 가 `canvas.translate` 로 그 차이를 흡수한다
+ * ([InkPreviewLayer]/[ShapeLayer] 와 같은 관용구).
+ */
+internal sealed interface RevealDrawItem {
+    /** 텍스트 줄·WholePage 본문·형상 폴백 — 단순 채움 사각형(owner page top 가산 완료). */
+    data class RectItem(val rect: RectPx) : RevealDrawItem
+
+    /**
+     * 획 글로우 — 잉크 path 를 [paintStyle]/[strokeWidthPx] 로 그린다(PEN/HIGHLIGHTER 는
+     * `STROKE` + 잉크 폭 + 여유, PRESSURE_PEN 은 이미 필압이 인코딩된 outline path 를
+     * `FILL_AND_STROKE` + 여유 폭만으로 바깥으로 부풀린다).
+     */
+    data class StrokeItem(
+        val path: Path,
+        val paintStyle: Paint.Style,
+        val strokeWidthPx: Float,
+        val ownerPageTopContentPx: Float
+    ) : RevealDrawItem
+
+    /**
+     * 도형 — draw 시점에 [ShapeRenderer.render] 로 위임한다. `shapeRenderer` 가 없으면
+     * [fallbackRect](owner page top 가산 완료)로 대신 채운다.
+     */
+    data class ShapeItem(
+        val element: ShapeElement,
+        val fallbackRect: RectPx,
+        val ownerPageTopContentPx: Float
+    ) : RevealDrawItem
+
+    /** 이미지 회전 사각형 — 이미 변환된 4 꼭짓점을 잇는 닫힌 path(page-local px). */
+    data class QuadItem(val path: Path, val ownerPageTopContentPx: Float) : RevealDrawItem
+}
+
+/**
+ * page-local EMU 좌표 [bands] 를 [drawRevealHighlightContent] 가 그릴 수 있는 content pixel
+ * 항([RevealDrawItem])으로 1회 변환한다 — [RevealHighlightLayer] 의 `remember` 가 호출해 프레임마다
+ * 재변환하지 않는다.
+ *
+ * page-local EMU → content pixel 변환은 두 SSoT 로 나뉜다(P20, [RevealHighlightLayer] KDoc 참조) —
+ * rect 항은 [PositionCalculator.documentToScreenRect], path/quad 항은
+ * [CoordinateSystem.emuToPixel]/[PositionCalculator.documentToScreenPixel](둘 다 같은 화면
+ * density 유래라 구성상 동치).
+ *
+ * [RevealBandShape.Stroke] 가 [BrushPathBuilder.buildPath] 로 path 산출에 실패하면(ERASER —
+ * outline/center path 어느 것도 정의되지 않는다) 그 항은 [element] 의 [displayBoundsEmu] 사각형
+ * 폴백([RevealDrawItem.RectItem])으로 대체된다. 대상 [PageId][com.starpiece.docunote.domain.document.model.PageId]
+ * 가 [pageViewports] 에 없으면(뷰포트 밖 page — culling) 그 band 는 빈 항 목록을 낸다.
+ *
+ * @param bands 산출된 강조 대상(page-local EMU).
+ * @param pageViewports 현재 가시 영역 안 [PageViewport] list.
+ * @param positionCalculator page-local EMU → content pixel 변환 SSoT(rect 경로).
+ * @param dpi 매체 dpi — path 경로([StrokePathGenerator]/[CoordinateSystem.pointToPixel])의 권위.
+ * @return 변환된 draw 항 list.
+ */
+internal fun buildRevealDrawItems(
+    bands: List<RevealHighlightBand>,
+    pageViewports: List<PageViewport>,
+    positionCalculator: PositionCalculator,
+    dpi: Float
+): List<RevealDrawItem> {
+    val strokePathGenerator = StrokePathGenerator(dpi)
+    val items = mutableListOf<RevealDrawItem>()
+
+    fun toScreenRect(rect: RectEMU, ownerTop: Float): RectPx {
+        val screenRect = positionCalculator.documentToScreenRect(rect)
+        return RectPx(
+            left = screenRect.left,
+            top = screenRect.top + ownerTop,
+            right = screenRect.right,
+            bottom = screenRect.bottom + ownerTop
+        )
+    }
+
+    bands.forEach { band ->
+        val ownerTop = pageViewports.firstOrNull { it.page.id == band.pageId }?.pageTopContentPx
+            ?: return@forEach
+        band.shapes.forEach { shape ->
+            when (shape) {
+                is RevealBandShape.Rect ->
+                    items += RevealDrawItem.RectItem(toScreenRect(shape.rect, ownerTop))
+
+                is RevealBandShape.Stroke -> {
+                    val element = shape.element
+                    val path = BrushPathBuilder.buildPath(element, strokePathGenerator, Path())
+                    items += if (path == null) {
+                        // ERASER — outline/center path 어느 것도 없다(BrushPathBuilder.buildPath
+                        // KDoc). 표시 rect 사각형으로 대체한다.
+                        RevealDrawItem.RectItem(toScreenRect(element.bounds, ownerTop))
+                    } else if (element.penType == PenType.PRESSURE_PEN) {
+                        // 이미 필압이 인코딩된 outline path — FILL_AND_STROKE + 여유 폭만으로
+                        // 바깥으로 부풀린다(편측 확장량을 PEN/HIGHLIGHTER 경로와 맞춘다).
+                        RevealDrawItem.StrokeItem(
+                            path = path,
+                            paintStyle = Paint.Style.FILL_AND_STROKE,
+                            strokeWidthPx = CoordinateSystem.pointToPixel(REVEAL_GLOW_MARGIN_PT, dpi),
+                            ownerPageTopContentPx = ownerTop
+                        )
+                    } else {
+                        val profile = DeterministicBrush.getProfile(element.penType)
+                        val inkWidth = DeterministicBrush.calculateWidth(profile, element.baseWidth, 0f)
+                        RevealDrawItem.StrokeItem(
+                            path = path,
+                            paintStyle = Paint.Style.STROKE,
+                            strokeWidthPx = CoordinateSystem.pointToPixel(inkWidth + REVEAL_GLOW_MARGIN_PT, dpi),
+                            ownerPageTopContentPx = ownerTop
+                        )
+                    }
+                }
+
+                is RevealBandShape.Shape ->
+                    items += RevealDrawItem.ShapeItem(
+                        element = shape.element,
+                        fallbackRect = toScreenRect(shape.fallbackRect, ownerTop),
+                        ownerPageTopContentPx = ownerTop
+                    )
+
+                is RevealBandShape.Quad -> {
+                    val path = Path()
+                    shape.corners.forEachIndexed { index, corner ->
+                        val px = positionCalculator.documentToScreenPixel(corner.x, corner.y)
+                        if (index == 0) path.moveTo(px.x, px.y) else path.lineTo(px.x, px.y)
+                    }
+                    path.close()
+                    items += RevealDrawItem.QuadItem(path, ownerTop)
+                }
+            }
+        }
+    }
+    return items
+}
+
+/**
+ * [items] 를 native [canvas] 에 실제로 그리는 draw 본체 — [RevealHighlightLayer] 의 draw 람다가
+ * 매 프레임 호출한다(항 자체는 [buildRevealDrawItems] 가 이미 1회 산출해 둔 값).
+ *
+ * `factor <= 0f` 이면(페이드 종료 이후) 아무것도 그리지 않는다(draw 호출 0 — 회귀 가드
+ * `L-S5` 의 배타 전제). [peakArgb] 의 알파 성분에 [factor] 를 곱해 이번 프레임의 최종 alpha 를
+ * 산출하고, rect·quad·획 항은 재사용 [paint] 의 필드만 in-place 갱신해 그린다(할당 0). 도형 항은
+ * [ShapeRenderer] 가 자기 `Paint` 를 소유하므로 스타일 사본([revealHighlightShapeStyle])과 그것을
+ * 실은 [ShapeElement] 사본(명시 생성자 — `id`/`bounds`/`zOrder`/`shapeType`/`geometry`/`transform`
+ * 은 원본 인스턴스 그대로, `style` 만 교체)을 프레임마다 구성한다 — `geometry` 인스턴스가 원본과
+ * 같으므로 [ShapeRenderer] 의 path 캐시(geometry 서명 key)가 HIT 한다(`Path` 재생성 0).
+ *
+ * `shapeRenderer == null` 인 도형 항은 [RevealDrawItem.ShapeItem.fallbackRect] 사각형으로 대신
+ * 채운다(폴백 ②, draw 람다 안에서 표시 rect 를 다시 계산하지 않는다).
+ *
+ * @param canvas draw 대상 native [Canvas].
+ * @param items [buildRevealDrawItems] 가 산출한 draw 항.
+ * @param factor 이번 프레임의 페이드 계수(`0f`..`1f`, [revealFadeFactor] 산출).
+ * @param peakArgb 강조 피크 색(alpha 포함 ARGB, `factor` 미반영 — 본 함수가 반영한다).
+ * @param paint 재사용 [Paint] 인스턴스(호출자의 `remember` 소유 — 매 프레임 신규 할당 0).
+ * @param shapeRenderer 도형 항 렌더 위임 대상. `null` 이면 도형도 사각형 폴백으로 그린다.
+ * @param mediaContext [ShapeRenderer.render] 에 그대로 전달하는 매체 컨텍스트.
+ */
+internal fun drawRevealHighlightContent(
+    canvas: Canvas,
+    items: List<RevealDrawItem>,
+    factor: Float,
+    peakArgb: Int,
+    paint: Paint,
+    shapeRenderer: ShapeRenderer?,
+    mediaContext: RenderMediaContext
+) {
+    if (factor <= 0f) return
+    val peakAlpha = (peakArgb ushr 24) and 0xFF
+    val scaledAlpha = (peakAlpha * factor).toInt()
+    val scaledArgb = (peakArgb and 0x00FFFFFF) or (scaledAlpha shl 24)
+
+    items.forEach { item ->
+        when (item) {
+            is RevealDrawItem.RectItem -> {
+                paint.reset()
+                paint.isAntiAlias = true
+                paint.style = Paint.Style.FILL
+                paint.color = scaledArgb
+                paint.alpha = scaledAlpha
+                canvas.drawRect(item.rect.left, item.rect.top, item.rect.right, item.rect.bottom, paint)
+            }
+
+            is RevealDrawItem.StrokeItem -> {
+                canvas.save()
+                canvas.translate(0f, item.ownerPageTopContentPx)
+                paint.reset()
+                paint.isAntiAlias = true
+                paint.style = item.paintStyle
+                paint.strokeWidth = item.strokeWidthPx
+                paint.color = scaledArgb
+                paint.alpha = scaledAlpha
+                canvas.drawPath(item.path, paint)
+                canvas.restore()
+            }
+
+            is RevealDrawItem.QuadItem -> {
+                canvas.save()
+                canvas.translate(0f, item.ownerPageTopContentPx)
+                paint.reset()
+                paint.isAntiAlias = true
+                paint.style = Paint.Style.FILL
+                paint.color = scaledArgb
+                paint.alpha = scaledAlpha
+                canvas.drawPath(item.path, paint)
+                canvas.restore()
+            }
+
+            is RevealDrawItem.ShapeItem -> {
+                if (shapeRenderer == null) {
+                    paint.reset()
+                    paint.isAntiAlias = true
+                    paint.style = Paint.Style.FILL
+                    paint.color = scaledArgb
+                    paint.alpha = scaledAlpha
+                    canvas.drawRect(
+                        item.fallbackRect.left,
+                        item.fallbackRect.top,
+                        item.fallbackRect.right,
+                        item.fallbackRect.bottom,
+                        paint
+                    )
+                } else {
+                    canvas.save()
+                    canvas.translate(0f, item.ownerPageTopContentPx)
+                    val original = item.element
+                    val highlighted = ShapeElement(
+                        id = original.id,
+                        bounds = original.bounds,
+                        zOrder = original.zOrder,
+                        shapeType = original.shapeType,
+                        geometry = original.geometry,
+                        style = revealHighlightShapeStyle(original.style, scaledArgb),
+                        transform = original.transform
+                    )
+                    shapeRenderer.render(canvas, highlighted, mediaContext)
+                    canvas.restore()
+                }
+            }
+        }
+    }
+}

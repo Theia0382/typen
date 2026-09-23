@@ -34,6 +34,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.compose.screens.layers.RevealBandShape
 import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightBand
 import org.junit.Test
 
@@ -179,7 +180,7 @@ class RevealGeometryResolverTest {
             RevealGeometry(
                 bandPageId = pageId,
                 bandRect = rect,
-                bands = listOf(RevealHighlightBand(pageId, listOf(rect))),
+                bands = listOf(RevealHighlightBand(pageId, listOf(RevealBandShape.Rect(rect)))),
                 resolution = RevealResolution.OVERLAY
             )
         )
@@ -279,7 +280,9 @@ class RevealGeometryResolverTest {
             RevealGeometry(
                 bandPageId = pageId,
                 bandRect = expectedFragments[0].rects[0],
-                bands = listOf(RevealHighlightBand(pageId, expectedFragments[0].rects)),
+                bands = listOf(
+                    RevealHighlightBand(pageId, expectedFragments[0].rects.map { RevealBandShape.Rect(it) })
+                ),
                 resolution = RevealResolution.TEXT_SPAN
             )
         )
@@ -311,7 +314,9 @@ class RevealGeometryResolverTest {
             RevealGeometry(
                 bandPageId = pageId,
                 bandRect = expectedUnion,
-                bands = listOf(RevealHighlightBand(pageId, expectedFragments[0].rects)),
+                bands = listOf(
+                    RevealHighlightBand(pageId, expectedFragments[0].rects.map { RevealBandShape.Rect(it) })
+                ),
                 resolution = RevealResolution.TEXT_SPAN
             )
         )
@@ -455,8 +460,8 @@ class RevealGeometryResolverTest {
         // bands = 전 fragment — 첫 것만 싣지 않는다.
         assertThat(geometry?.bands).isEqualTo(
             listOf(
-                RevealHighlightBand(firstPage.id, expectedFragments[0].rects),
-                RevealHighlightBand(secondPage.id, expectedFragments[1].rects)
+                RevealHighlightBand(firstPage.id, expectedFragments[0].rects.map { RevealBandShape.Rect(it) }),
+                RevealHighlightBand(secondPage.id, expectedFragments[1].rects.map { RevealBandShape.Rect(it) })
             )
         )
     }
@@ -482,7 +487,7 @@ class RevealGeometryResolverTest {
             RevealGeometry(
                 bandPageId = pageId,
                 bandRect = expectedContentArea,
-                bands = listOf(RevealHighlightBand(pageId, listOf(expectedContentArea))),
+                bands = listOf(RevealHighlightBand(pageId, listOf(RevealBandShape.Rect(expectedContentArea)))),
                 resolution = RevealResolution.WHOLE_PAGE
             )
         )

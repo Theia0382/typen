@@ -1555,6 +1555,9 @@ fun EditorCanvas(
                 highlight = revealHighlight,
                 pageViewports = viewportPages,
                 positionCalculator = positionCalculator,
+                dpi = dpi,
+                shapeRenderer = shapeRenderer,
+                mediaContext = mediaContext,
                 onFadeEnd = { revealHighlight = null },
                 modifier = Modifier
                     .fillMaxSize()
