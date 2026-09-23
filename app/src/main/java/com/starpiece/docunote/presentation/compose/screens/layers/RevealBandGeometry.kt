@@ -101,8 +101,11 @@ internal fun revealBandShapes(elements: List<PageElement>): List<RevealBandShape
     }
 
 /**
- * 도형 강조의 스타일 사본 — 원본 [source] 위에 강조 색([argb], 알파 포함)과 글로우 여유
- * ([REVEAL_GLOW_MARGIN_PT])만 얹은 새 [ShapeStyle] 을 반환한다.
+ * 도형 강조의 스타일 사본 — 원본 [source] 위에 강조 색([argb], 알파 포함)만 얹은 새 [ShapeStyle] 을
+ * 반환한다. 폭은 원본 그대로 두고, 글로우 여유([REVEAL_GLOW_MARGIN_PT])는
+ * [ShapeRenderer.render] 의 `strokeWidthMarginPt` 입력으로 그릴 때만 더한다 — 경로 형상·화살촉
+ * 길이·dash 간격 같은 폭 종속 기하가 이 스타일 사본의 가산된 폭을 삼켜 버리지 않도록, 여유의 통로를
+ * 렌더러 입력 하나로 좁힌다.
  *
  * `dashPattern` 은 원본이 점선이라도 [LineDash.SOLID] 로 강제한다 — 강조는 끊기지 않는 면이어야
  * 하고, 점선을 유지하면 `LinePaintConfigurator.configure` 가 프레임마다 `DashPathEffect` 를 새로
@@ -121,7 +124,6 @@ internal fun revealHighlightShapeStyle(source: ShapeStyle, argb: Int): ShapeStyl
     return source.copy(
         lineStyle = source.lineStyle.copy(
             color = argb,
-            width = source.lineStyle.width + REVEAL_GLOW_MARGIN_PT,
             dashPattern = LineDash.SOLID
         ),
         fillStyle = FillStyle(type = FillType.SOLID, color = argb, alpha = alpha)
@@ -290,7 +292,8 @@ internal fun buildRevealDrawItems(
  * [ShapeRenderer] 가 자기 `Paint` 를 소유하므로 스타일 사본([revealHighlightShapeStyle])과 그것을
  * 실은 [ShapeElement] 사본(명시 생성자 — `id`/`bounds`/`zOrder`/`shapeType`/`geometry`/`transform`
  * 은 원본 인스턴스 그대로, `style` 만 교체)을 프레임마다 구성한다 — `geometry` 인스턴스가 원본과
- * 같으므로 [ShapeRenderer] 의 path 캐시(geometry 서명 key)가 HIT 한다(`Path` 재생성 0).
+ * 같으므로 [ShapeRenderer] 의 path 캐시(geometry 서명 key)가 HIT 한다(`Path` 재생성 0). 글로우 여유는
+ * [ShapeRenderer.render] 의 `strokeWidthMarginPt` 인자로 전달한다 — 스타일 사본 폭은 원본 그대로다.
  *
  * `shapeRenderer == null` 인 도형 항은 [RevealDrawItem.ShapeItem.fallbackRect] 사각형으로 대신
  * 채운다(draw 람다 안에서 표시 rect 를 다시 계산하지 않는다).
@@ -385,7 +388,10 @@ internal fun drawRevealHighlightContent(
                         style = revealHighlightShapeStyle(original.style, scaledArgb),
                         transform = original.transform
                     )
-                    shapeRenderer.render(canvas, highlighted, mediaContext)
+                    shapeRenderer.render(
+                        canvas, highlighted, mediaContext,
+                        strokeWidthMarginPt = REVEAL_GLOW_MARGIN_PT
+                    )
                     canvas.restore()
                 }
             }

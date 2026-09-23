@@ -84,15 +84,17 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
      * @param element 렌더링할 [ShapeElement] (shapeType / geometry / style / transform).
      * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     * @param strokeWidthMarginPt 선(외곽선·화살촉) 두께에만 더하는 여유(pt). 음수는 거부한다.
      */
     override fun render(
         canvas: Canvas,
         element: ShapeElement,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        strokeWidthMarginPt: Float
     ) {
         // Path 캐싱 + ShapeStyle + arrow head 알고리즘에 위임한다.
         // mediaContext.dpi 와 본 클래스의 dpi 가 동일 가정 (DI Module 책임).
-        renderShapeElement(canvas, element)
+        renderShapeElement(canvas, element, strokeWidthMarginPt)
     }
 
 
@@ -263,8 +265,15 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 렌더링할 ShapeElement
+     * @param strokeWidthMarginPt 선(외곽선·화살촉)의 **두께에만** 더하는 여유(pt). 경로 형상·화살촉
+     *   길이·dash 간격은 [element] 의 원본 `style.lineStyle.width` 기준으로 산출되며 이 값의 영향을
+     *   받지 않는다 — `configureLinePaint` 가 원본 폭으로 Paint 를 구성한 **뒤** `strokeWidth` 에만
+     *   가산한다. 음수는 거부한다.
      */
-    fun renderShapeElement(canvas: Canvas, element: ShapeElement) {
+    fun renderShapeElement(canvas: Canvas, element: ShapeElement, strokeWidthMarginPt: Float = 0f) {
+        require(strokeWidthMarginPt >= 0f) {
+            "strokeWidthMarginPt must be non-negative, was $strokeWidthMarginPt"
+        }
         if (!element.geometry.validate(element.shapeType)) {
             return
         }
@@ -287,13 +296,17 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
                 canvas.drawPath(path, fillPaint)
             }
 
-            // 2. 선 렌더링
+            // 2. 선 렌더링 — dash 간격은 configure 안에서 원본 폭으로 이미 산출됐으므로, 여유는
+            // configure 뒤 두께에만 가산한다.
             configureLinePaint(element.style.lineStyle)
+            if (strokeWidthMarginPt > 0f) {
+                linePaint.strokeWidth += CoordinateSystem.pointToPixel(strokeWidthMarginPt, dpi)
+            }
             canvas.drawPath(path, linePaint)
 
             // 3. 화살표 머리 (ARROW 타입)
             if (element.shapeType == ShapeType.ARROW) {
-                renderArrowHead(canvas, element)
+                renderArrowHead(canvas, element, strokeWidthMarginPt)
             }
         }
     }
@@ -627,11 +640,14 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * @param canvas Android Canvas
      * @param element ARROW 타입 ShapeElement
+     * @param strokeWidthMarginPt 머리 두께에만 더하는 여유(pt). 길이 산식은 원본 폭 기준 무영향.
      */
-    private fun renderArrowHead(canvas: Canvas, element: ShapeElement) {
+    private fun renderArrowHead(canvas: Canvas, element: ShapeElement, strokeWidthMarginPt: Float = 0f) {
         val vertices = element.geometry.vertices
         if (vertices.size < 2) return
-        renderArrowHeadFromPoints(canvas, vertices[0], vertices[1], element.style.lineStyle)
+        renderArrowHeadFromPoints(
+            canvas, vertices[0], vertices[1], element.style.lineStyle, strokeWidthMarginPt
+        )
     }
 
     /**
@@ -648,13 +664,15 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param canvas Android Canvas
      * @param start 화살표 시작점 (EMU)
      * @param end 화살표 끝점 (EMU, 머리 위치)
-     * @param lineStyle 선 스타일 (색상, 두께)
+     * @param lineStyle 선 스타일 (색상, 두께) — 머리 길이 산식은 이 원본 폭만 쓴다.
+     * @param strokeWidthMarginPt 머리 두께에만 더하는 여유(pt). 길이 산식은 무영향.
      */
     private fun renderArrowHeadFromPoints(
         canvas: Canvas,
         start: PointEMU,
         end: PointEMU,
-        lineStyle: LineStyle
+        lineStyle: LineStyle,
+        strokeWidthMarginPt: Float = 0f
     ) {
         //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
         val ex = CoordinateSystem.emuToPixel(end.x, dpi)
@@ -691,6 +709,9 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         // 화살표 머리에는 DashPathEffect를 적용하지 않음 (항상 실선)
         configureLinePaint(lineStyle)
         linePaint.pathEffect = null
+        if (strokeWidthMarginPt > 0f) {
+            linePaint.strokeWidth += CoordinateSystem.pointToPixel(strokeWidthMarginPt, dpi)
+        }
         canvas.drawPath(arrowPath, linePaint)
     }
 }

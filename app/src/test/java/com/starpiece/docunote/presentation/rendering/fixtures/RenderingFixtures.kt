@@ -393,7 +393,8 @@ object RenderingFixtures {
         override fun render(
             canvas: Canvas,
             element: ShapeElement,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            strokeWidthMarginPt: Float
         ) {
             callCount++
             callHistory.add(element)

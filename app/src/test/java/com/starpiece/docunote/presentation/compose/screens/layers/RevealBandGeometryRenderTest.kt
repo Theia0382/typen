@@ -248,7 +248,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 0.5f, peakArgb, Paint(), shapeRenderer, mediaContext)
 
-        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext) }
+        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext, 6f) }
         assertThat(elementSlot.captured.style.fillStyle.alpha).isEqualTo(38)
     }
 
@@ -371,7 +371,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), shapeRenderer, mediaContext)
 
-        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext) }
+        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext, 6f) }
         verify(exactly = 0) { canvas.drawPath(any(), any()) }
         verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
 
@@ -383,8 +383,10 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(captured.bounds).isSameInstanceAs(shape.bounds)
         assertThat(captured.geometry).isSameInstanceAs(shape.geometry)
         assertThat(captured.transform).isSameInstanceAs(shape.transform)
-        // 손계산: 원본 lineStyle.width 2pt + 여유 6pt = 8pt. dashPattern 은 강조에서 SOLID 강제.
-        assertThat(captured.style.lineStyle.width).isEqualTo(8f)
+        // 계약 이동 — 스타일 사본의 폭은 원본(2pt) 그대로다. 여유 6pt 는 위 verify 의 4번째 인자로
+        // 렌더러에 전달되고, 실제 두께(2 + 6 = 8pt)는 ShapeRendererImplStrokeWidthMarginTest 가
+        // 렌더러 계약으로 직접 검증한다. dashPattern 은 강조에서 SOLID 강제.
+        assertThat(captured.style.lineStyle.width).isEqualTo(2f)
         assertThat(captured.style.lineStyle.dashPattern).isEqualTo(LineDash.SOLID)
         assertThat(captured.style.fillStyle.type).isEqualTo(FillType.SOLID)
         // 손계산: factor 1 → 알파 76(0x4C) 그대로 — 선·채움 색은 peakArgb 자체, fillStyle.alpha 는 76
@@ -409,7 +411,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
         verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
         verify(exactly = 1) { canvas.drawPath(any(), any()) }
-        verify(exactly = 0) { shapeRenderer.render(any(), any(), any()) }
+        verify(exactly = 0) { shapeRenderer.render(any(), any(), any(), any()) }
         verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
     }
 
@@ -477,7 +479,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), shapeRenderer, mediaContext)
 
         verify(exactly = 1) { canvas.drawRect(0f, 0f + ownerTopPx, 10f, 20f + ownerTopPx, any()) }
-        verify(exactly = 0) { shapeRenderer.render(any(), any(), any()) }
+        verify(exactly = 0) { shapeRenderer.render(any(), any(), any(), any()) }
     }
 
     @Test
@@ -498,7 +500,10 @@ class RevealBandGeometryRenderTest : BaseTest() {
     @Test
     fun `L-S7 글로우 폭 상수는 REVEAL_GLOW_MARGIN_PT 6pt 단독 소유`() {
         assertThat(REVEAL_GLOW_MARGIN_PT).isEqualTo(6f)
-        // L-S1 의 strokeWidth 리터럴(8f)은 이 상수 + PEN baseWidth(2f) 손계산과 결착한다.
+        // 획 8f = baseWidth(2f) + 여유(6f) — 획은 draw 시점 in-place paint 갱신이라 두 값의 합이
+        // strokeWidth 리터럴(L-S1)로 직접 드러난다. 도형은 원본 폭(예: 2f) + 렌더러 입력 6f 로
+        // 렌더러(ShapeRendererImplStrokeWidthMarginTest)가 두께를 합성한다 — 스타일 사본은
+        // 원본 폭을 그대로 옮길 뿐이다(L-S2).
         assertThat(2f + REVEAL_GLOW_MARGIN_PT).isEqualTo(8f)
     }
 

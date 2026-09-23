@@ -49,8 +49,16 @@ interface ShapeRenderer {
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬해야 한다.
      * @param element 렌더링할 [ShapeElement]. shape kind / vertex / 색상 / stroke style 정보를 담는다.
      * @param mediaContext 매체 (Editor / Thumbnail / PDF) 별 DPI / 색상 공간 / target context.
+     * @param strokeWidthMarginPt 선(외곽선·화살촉)의 **두께에만** 더하는 여유(pt, 총 폭 가산 — 편측은
+     *   절반). 경로 형상·화살촉 길이·dash 간격 같은 선 폭 종속 기하는 [element] 의 원본
+     *   `style.lineStyle.width` 기준으로 산출되며 이 값의 영향을 받지 않는다. 음수는 거부한다.
      */
-    fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext)
+    fun render(
+        canvas: Canvas,
+        element: ShapeElement,
+        mediaContext: RenderMediaContext,
+        strokeWidthMarginPt: Float = 0f
+    )
 
     /**
      * 도형 그리기 중인 실시간 프리뷰를 렌더링한다.
