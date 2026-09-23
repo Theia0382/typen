@@ -4,7 +4,6 @@ import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
  * Undo / Redo 복원이 만든 변경 지점 — 뷰포트 추종·강조가 향할 자리를 나타낸다.

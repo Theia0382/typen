@@ -215,32 +215,28 @@ class RevealGeometryResolverTest {
         val shapeBounds = RectEMU(left = 2_000_000L, top = 6_000_000L, right = 2_500_000L, bottom = 6_500_000L)
         val shapeDelta = PointEMU(x = 100_000L, y = 200_000L)
         val shapeEl = shapeAt(shapeBounds, transform = ElementTransform(offsetX = shapeDelta.x, offsetY = shapeDelta.y))
-        // 순수 평행이동 — displayBoundsEmu = shapeBounds + (offsetX, offsetY).
-        val shapeDisplay = RectEMU(
-            left = shapeBounds.left + shapeDelta.x, top = shapeBounds.top + shapeDelta.y,
-            right = shapeBounds.right + shapeDelta.x, bottom = shapeBounds.bottom + shapeDelta.y
-        )
 
         // ElementDisplayBoundsTest 와 같은 bounds — 그 파일이 이미 손계산·검증한 90° 회전 리터럴을
         // 재인용한다(재호출 아님 — 상수 재사용).
         val imageBounds = RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 5_000_000L)
         val imageEl = imageAt(imageBounds, transform = ElementTransform(rotation = 90f))
-        val imageDisplay = RectEMU(left = 500_000L, top = 2_500_000L, right = 3_500_000L, bottom = 4_500_000L)
 
         val target = RevealTarget(ownerPageId = pageId, area = RevealArea.Overlays(listOf(strokeEl, shapeEl, imageEl)))
 
         val geometry = resolveRevealGeometry(target, document, newEngine())
 
-        // union(strokeBounds / shapeDisplay / imageDisplay) — kotlin.math 의 minOf/maxOf 로 손 조립
-        // (RectEMU.union 도 resolveRevealGeometry 도 호출하지 않는다). strokeBounds=(0,0,100_000,100_000),
-        // shapeDisplay=(2_100_000,6_200_000,2_600_000,6_700_000), imageDisplay=(500_000,2_500_000,3_500_000,4_500_000)
-        // → left=0 / top=0 / right=3_500_000 / bottom=6_700_000.
-        val expectedUnion = RectEMU(
-            left = minOf(strokeBounds.left, shapeDisplay.left, imageDisplay.left),
-            top = minOf(strokeBounds.top, shapeDisplay.top, imageDisplay.top),
-            right = maxOf(strokeBounds.right, shapeDisplay.right, imageDisplay.right),
-            bottom = maxOf(strokeBounds.bottom, shapeDisplay.bottom, imageDisplay.bottom)
-        )
+        // 각 표시 rect 손계산 리터럴 —
+        //   획   (0, 0, 100_000, 100_000)                       : 변환 없음(bounds 그대로)
+        //   도형 (2_100_000, 6_200_000, 2_600_000, 6_700_000)   : 순수 평행이동 (+100_000, +200_000)
+        //   이미지 (500_000, 2_500_000, 3_500_000, 4_500_000)   : 90° 회전(반너비·반높이 교환)
+        // union → left=0 / top=0 / right=3_500_000(이미지 회전이 결정) / bottom=6_700_000(도형 이동이 결정).
+        // 기대값은 리터럴 그대로 둔다 — RectEMU.union·minOf/maxOf 조립·transformedAabb·resolveRevealGeometry
+        // 어느 것으로도 기대값을 재유도하지 않는다.
+        val expectedUnion = RectEMU(left = 0L, top = 0L, right = 3_500_000L, bottom = 6_700_000L)
+        // vacuous 금지 — union 의 right·bottom 이 변환 미반영 값(회전 전 이미지 right, 이동 전 도형 bottom)과
+        // 달라야 transform 반영 여부를 판별한다.
+        assertThat(expectedUnion.right).isNotEqualTo(imageBounds.right)
+        assertThat(expectedUnion.bottom).isNotEqualTo(shapeBounds.bottom)
         assertRectEmuWithinTolerance(expectedUnion, geometry?.bandRect ?: error("geometry 는 null 이 아니어야 한다"))
     }
 
