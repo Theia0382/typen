@@ -4,6 +4,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -14,17 +18,37 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.computeRevealTarget
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.RectPx
+import com.starpiece.docunote.domain.shape.model.LineDash
+import com.starpiece.docunote.domain.shape.model.LineStyle
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.domain.shape.model.FillType
+import com.starpiece.docunote.presentation.compose.screens.resolveRevealGeometry
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,20 +56,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * D9=C — element 종류별 되돌림 강조 형상의 recording Canvas 가드(seam 단계).
+ * D9=C — element 종류별 되돌림 강조 형상의 recording Canvas 가드.
  *
- * 실 [buildRevealDrawItems] → [drawRevealHighlightContent] 를 `mockk<Canvas>(relaxed = true)` 로
- * 직접 구동한다(replica 아님 — 선례 [ElementLayerOwnerPageTopRenderTest]). `Paint` 는 mock 이 아니라
- * 실 인스턴스를 쓰고(Robolectric shadow), 각 leg 이 단일 항 입력이라 draw 호출도 정확히 1 회이므로
- * 호출 직후 read-back 한 필드값이 그 호출이 설정한 값과 항상 같다.
+ * 실 [revealBandShapes] → [buildRevealDrawItems] → [drawRevealHighlightContent] 를
+ * `mockk<Canvas>(relaxed = true)` 로 직접 구동한다(replica 아님 — 선례
+ * [ElementLayerOwnerPageTopRenderTest]). `Paint` 는 mock 이 아니라 실 인스턴스를 쓰고(Robolectric
+ * shadow), 각 leg 이 단일 element 입력이라 draw 호출도 정확히 1 회이므로 호출 직후 read-back 한
+ * 필드값이 그 호출이 설정한 값과 항상 같다(재사용-mutable 오염 없음).
  *
- * 본 단계는 [revealBandShapes] 가 모든 element 를 [RevealBandShape.Rect] 로만 분류하는 현행
- * 거동(결함 ② 수리 이후 강조 표시와 동치)을 봉인한다 — element 종류별 leg(L-S0~L-S3)은
- * [revealBandShapes] 가 종류별로 분류하도록 바뀐 뒤 추가된다.
+ * L-S0~L-S3 은 [revealBandShapes] 가 아직 종류 무관 [RevealBandShape.Rect] 하나로만 분류하는
+ * seam 위에서 pre-fix RED 를 실측한다 — element 종류별 분류가 구현되면 GREEN 이 된다.
  *
- * dpi 는 72f 로 고정한다 — [CoordinateSystem.emuToPixel] 이 `emu / 12,700` 이 되어 기대값이
- * 손계산 리터럴로 닫힌다. `positionCalculator` 는 그 dpi 로 직접 계산하는 fake
- * ([FixedDpiPositionCalculator]).
+ * dpi 는 72f 로 고정한다 — `CoordinateSystem.emuToPixel`/`pointToPixel` 이 `emu / 12,700`·pt 항등이
+ * 되어 기대값이 손계산 리터럴로 닫힌다. `positionCalculator` 는 그 dpi 로 `documentToScreenRect`/
+ * `documentToScreenPixel` 을 직접 계산하는 fake([FixedDpiPositionCalculator]).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -79,6 +103,58 @@ class RevealBandGeometryRenderTest : BaseTest() {
         format = ParagraphFormat(),
         runs = listOf(Run(id = RunId.generate(), text = text, format = TextFormat()))
     )
+
+    private fun strokeAt(
+        bounds: RectEMU,
+        penType: PenType = PenType.PEN,
+        baseWidth: Float = 2f
+    ): StrokeElement = StrokeElement(
+        id = ElementId.generate(),
+        bounds = bounds,
+        zOrder = 0,
+        penType = penType,
+        color = 0xFF000000.toInt(),
+        baseWidth = baseWidth,
+        points = listOf(
+            StrokePoint(x = bounds.left, y = bounds.top, pressure = 0.5f),
+            StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 0.5f)
+        )
+    )
+
+    /**
+     * `RECTANGLE`(`minVertices = 2`) 기본 — 2 꼭짓점으로 유효 도형이 된다. [shapeType] 을
+     * `POLYGON`(`minVertices = 3`)으로 바꾸면 같은 2 꼭짓점이 `validate()` 미달이 되어 형상
+     * 분류가 [RevealBandShape.Rect] 폴백으로 떨어진다(L-S6b — `.dnote` 역직렬화로만 도달
+     * 가능한 정의역, `ShapeElement.init` 은 `validate()` 를 검사하지 않는다).
+     */
+    private fun rectangleShape(
+        bounds: RectEMU,
+        lineStyle: LineStyle = LineStyle(),
+        shapeType: ShapeType = ShapeType.RECTANGLE
+    ): ShapeElement = ShapeElement(
+        id = ElementId.generate(),
+        bounds = bounds,
+        zOrder = 0,
+        shapeType = shapeType,
+        geometry = ShapeGeometry(
+            vertices = listOf(PointEMU(bounds.left, bounds.top), PointEMU(bounds.right, bounds.bottom))
+        ),
+        style = ShapeStyle(lineStyle = lineStyle),
+        transform = ElementTransform.IDENTITY
+    )
+
+    private fun imageAt(bounds: RectEMU, transform: ElementTransform): ImageElement = ImageElement(
+        id = ElementId.generate(),
+        bounds = bounds,
+        zOrder = 0,
+        referenceKey = "media/img-test.png",
+        mimeType = "image/png",
+        transform = transform
+    )
+
+    // =================================================================================
+    // L-S4 · L-S5 — seam(현행 Rect 채움 거동, GREEN-on-arrival)
+    // =================================================================================
 
     @Test
     fun `L-S4 Rect band 는 drawRect 로 그려지고 좌표는 손계산 리터럴과 일치`() {
@@ -120,6 +196,135 @@ class RevealBandGeometryRenderTest : BaseTest() {
         drawRevealHighlightContent(canvas, items, factor = 0.5f, peakArgb, paint, null, mediaContext)
         // peakArgb 알파 0x4C(76) × 0.5 = 38.0 → toInt() = 38 (절사, 반올림 아님).
         assertThat(paint.alpha).isEqualTo(38)
+    }
+
+    // =================================================================================
+    // L-S0~L-S3 — 종류별 형상 가드(pre-fix RED — revealBandShapes 가 종류를 분류하기 전)
+    // =================================================================================
+
+    /**
+     * L-S0 — 산출([computeRevealTarget])→해상([resolveRevealGeometry])→draw 본체
+     * ([drawRevealHighlightContent]) 실 사슬. 2 번째 page 에 있던 PEN 획이 되돌림으로
+     * 사라지는 시나리오 — 종류별 형상이 구현되지 않은 seam 에서는 `drawRect` 로,
+     * 구현 후에는 `drawPath` 로 그려진다.
+     */
+    @Test
+    fun `L-S0 산출에서 draw 본체까지 사슬 — 획 삭제 되돌림은 drawPath 로 그려진다`() {
+        val firstPage = PermanentPage(
+            id = PageId.generate(), pageSettings = pageSettings(), overlays = emptyList(),
+            flow = TextFlow(listOf(paragraph("First"))), ephemeralPageIds = emptyList()
+        )
+        val secondPageId = PageId.generate()
+        val secondFlow = TextFlow(listOf(paragraph("Second")))
+        val stroke = strokeAt(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+        val beforeSecond = PermanentPage(
+            id = secondPageId, pageSettings = pageSettings(), overlays = listOf(stroke),
+            flow = secondFlow, ephemeralPageIds = emptyList()
+        )
+        val afterSecond = PermanentPage(
+            id = secondPageId, pageSettings = pageSettings(), overlays = emptyList(),
+            flow = secondFlow, ephemeralPageIds = emptyList()
+        )
+        val before = Document(id = DocumentId.generate(), pages = listOf(firstPage, beforeSecond), metadata = null)
+        val after = Document(id = DocumentId.generate(), pages = listOf(firstPage, afterSecond), metadata = null)
+
+        val target = computeRevealTarget(before, after)
+        assertThat(target).isNotNull()
+
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val geometry = resolveRevealGeometry(target!!, after, engine)
+        assertThat(geometry).isNotNull()
+
+        val ownerSecondTopPx = 700_000f
+        val viewports = listOf(
+            PageViewport(firstPage, 0f),
+            PageViewport(afterSecond, ownerSecondTopPx)
+        )
+        val items = buildRevealDrawItems(geometry!!.bands, viewports, positionCalculator, dpi)
+
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
+
+        verify(exactly = 1) { canvas.translate(0f, ownerSecondTopPx) }
+        verify(exactly = 1) { canvas.drawPath(any(), any()) }
+        verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `L-S1 PEN 획은 잉크 폭 플러스 여유 폭으로 drawPath 된다`() {
+        val stroke = strokeAt(
+            RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L),
+            penType = PenType.PEN,
+            baseWidth = 2f
+        )
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+        val paint = Paint()
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, paint, null, mediaContext)
+
+        verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
+        verify(exactly = 1) { canvas.drawPath(any(), any()) }
+        verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
+        // 손계산: PEN 폭배율 1 × baseWidth 2pt + 여유 6pt = 8pt, dpi 72 에서 8px.
+        assertThat(paint.style).isEqualTo(Paint.Style.STROKE)
+        assertThat(paint.strokeWidth).isEqualTo(8f)
+    }
+
+    @Test
+    fun `L-S2 RECTANGLE 도형은 shapeRenderer 위임으로 강조 스타일 사본이 그려진다`() {
+        val shape = rectangleShape(
+            RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L),
+            lineStyle = LineStyle(width = 2f, dashPattern = LineDash.DASH)
+        )
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val elementSlot = slot<ShapeElement>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), shapeRenderer, mediaContext)
+
+        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext) }
+        verify(exactly = 0) { canvas.drawPath(any(), any()) }
+        verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
+
+        val captured = elementSlot.captured
+        // ElementId 는 value class — 박싱된 wrapper 인스턴스는 접근마다 새로 만들어질 수 있어
+        // isSameInstanceAs 는 이 타입에 맞지 않는다(Truth 가 그 사실을 직접 경고한다). 값(raw
+        // UUID 문자열) 동일성으로 원본 id 가 그대로 전달됐음을 확인한다.
+        assertThat(captured.id).isEqualTo(shape.id)
+        assertThat(captured.bounds).isSameInstanceAs(shape.bounds)
+        assertThat(captured.geometry).isSameInstanceAs(shape.geometry)
+        assertThat(captured.transform).isSameInstanceAs(shape.transform)
+        // 손계산: 원본 lineStyle.width 2pt + 여유 6pt = 8pt. dashPattern 은 강조에서 SOLID 강제.
+        assertThat(captured.style.lineStyle.width).isEqualTo(8f)
+        assertThat(captured.style.lineStyle.dashPattern).isEqualTo(LineDash.SOLID)
+        assertThat(captured.style.fillStyle.type).isEqualTo(FillType.SOLID)
+    }
+
+    @Test
+    fun `L-S3 회전 이미지는 회전 사각형 quad 로 drawPath 된다`() {
+        val image = imageAt(
+            RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 5_000_000L),
+            transform = ElementTransform(rotation = 90f)
+        )
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(image)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), shapeRenderer, mediaContext)
+
+        verify(exactly = 1) { canvas.translate(0f, ownerTopPx) }
+        verify(exactly = 1) { canvas.drawPath(any(), any()) }
+        verify(exactly = 0) { shapeRenderer.render(any(), any(), any()) }
+        verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
     }
 }
 
