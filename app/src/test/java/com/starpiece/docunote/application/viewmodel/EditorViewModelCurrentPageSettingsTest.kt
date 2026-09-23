@@ -45,8 +45,8 @@ import org.junit.Test
 
 /**
  * [EditorViewModel.currentPageSettings] / [EditorViewModel.applyPageSettingsToCurrentPage] —
- * LAYOUT 탭이 커서 소유 [PermanentPage] 만을 대상으로 표시·적용함을 검증하는 guard-first 단위
- * 가드 (T1~T11).
+ * LAYOUT 탭이 선택 시작점(선택이 없으면 커서) 소유 [PermanentPage] 만을 대상으로 표시·적용함을
+ * 검증하는 guard-first 단위 가드 (T1~T11: 선택 없음, T-1~T-4: 흐름 횡단 선택 — ADR-0135).
  *
  * # 하네스
  *
@@ -489,6 +489,9 @@ class EditorViewModelCurrentPageSettingsTest {
                 target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(0L, 0L))
             )
         )
+        // non-vacuity 선행 단언 — 선택이 실제로 흐름을 넘었다(anchor 는 PA, focus 는 PB 문단).
+        assertEquals(cursorA1, vm.selection.value.anchor)
+        assertEquals(Cursor(paragraphId = pageB.flow.paragraphs[0].id, charOffset = 3), vm.selection.value.focus)
 
         val state = vm.currentPageSettings.value
         assertEquals(
@@ -517,6 +520,9 @@ class EditorViewModelCurrentPageSettingsTest {
                 target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(0L, 0L))
             )
         )
+        // non-vacuity 선행 단언 — 선택이 실제로 흐름을 넘었다(anchor 는 PA, focus 는 PB 문단).
+        assertEquals(cursorA1, vm.selection.value.anchor)
+        assertEquals(Cursor(paragraphId = pageB.flow.paragraphs[0].id, charOffset = 3), vm.selection.value.focus)
 
         vm.applyPageSettingsToCurrentPage(basePageSettings = pageA.pageSettings, newPageSettings = a5Settings())
 
@@ -547,13 +553,20 @@ class EditorViewModelCurrentPageSettingsTest {
                 target = CursorTarget.Coordinate(pageId = pageB.id, pointPageLocal = PointEMU(0L, 0L))
             )
         )
+        // non-vacuity 선행 단언 — 선택이 실제로 흐름을 넘었다(anchor 는 PA, focus 는 PB 문단).
+        assertEquals(cursorA1, vm.selection.value.anchor)
+        assertEquals(Cursor(paragraphId = pageB.flow.paragraphs[0].id, charOffset = 3), vm.selection.value.focus)
 
         vm.insertNewPageAfterCurrentPage()
 
         val pages = vm.document.value.pages
         assertEquals(3, pages.size)
-        assertEquals("새 페이지는 PA 뒤에 선다 — PB 앞이 아니다", pageA.id, pages[0].id)
-        assertEquals(pageB.id, pages[2].id)
+        assertEquals(pageA.id, pages[0].id)
+        assertTrue(
+            "새 페이지는 PA 바로 뒤(index 1)에 선다 — PB 뒤가 아니다",
+            pages[1].id != pageA.id && pages[1].id != pageB.id
+        )
+        assertEquals("PB 는 새 페이지 뒤로 밀린다", pageB.id, pages[2].id)
     }
 
     /**
@@ -582,7 +595,7 @@ class EditorViewModelCurrentPageSettingsTest {
         )
 
         assertEquals(
-            "focus 가 PA 로 넘어가는 순간 대상도 PA 로 전이한다(R7)",
+            "focus 가 PA 로 넘어가는 순간 대상도 PA 로 전이한다(backward 선택의 시작점 = focus)",
             pageA.id,
             vm.currentPageSettings.value.ownerPageId
         )

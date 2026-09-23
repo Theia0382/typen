@@ -2494,8 +2494,9 @@ class EditorViewModelTest {
  }
 
  /**
- * [EditorViewModel.insertNewPageAfterCurrentPage] — 커서 소유 [PermanentPage] 를 anchor 로
- * [EditorCommand.InsertNewPageAfter] 를 dispatch 하는 것과 동치임을 검증한다 (D4=B).
+ * [EditorViewModel.insertNewPageAfterCurrentPage] — 선택이 없을 때 커서 소유 [PermanentPage] 를
+ * anchor 로 [EditorCommand.InsertNewPageAfter] 를 dispatch 하는 것과 동치임을 검증한다(선택 중
+ * 대상은 선택 시작점 소유 페이지 — `EditorViewModelCurrentPageSettingsTest` T-3).
  */
  @Test
  fun `insertNewPageAfterCurrentPage — 커서 소유 PermanentPage 를 anchor 로 InsertNewPageAfter dispatch 와 동치`() =

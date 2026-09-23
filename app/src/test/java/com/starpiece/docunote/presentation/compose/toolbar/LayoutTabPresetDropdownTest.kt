@@ -963,8 +963,8 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     }
 
     /**
-     * T48 — P33 owner 전환 리셋. CUSTOM 클릭으로 필드를 연 뒤 `pageSize` 는 그대로 두고
-     * `ownerPageId` 만 다른 [PageId] 로 바꾸면(커서가 다른 페이지로 이동) 필드가 닫히고
+     * T48 — owner 전환 리셋. CUSTOM 클릭으로 필드를 연 뒤 `pageSize` 는 그대로 두고
+     * `ownerPageId` 만 다른 [PageId] 로 바꾸면(LAYOUT 대상 페이지 전환) 필드가 닫히고
      * 세그먼트가 복귀한다(명시 의도 소멸) — `pageSize` 단일 키였다면 이 전이가 아무 효과도
      * 내지 못했을 것이다(누수 증명). 대조군 — `ownerPageId` 를 바꾸지 않으면 필드가 유지된다.
      */

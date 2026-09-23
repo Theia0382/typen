@@ -438,7 +438,7 @@ class EditorViewModelVerticalGoalIntegrationTest {
     /**
      * P1(margins 0, 3 자 문단) → Down → P2(left margin 500,000, 빈 문단)로 흐름 횡단.
      *
-     * `currentPageSettings` 는 커서 소유 [com.starpiece.docunote.domain.document.model.PermanentPage]
+     * 선택이 없으므로 `currentPageSettings` 는 커서 소유 [com.starpiece.docunote.domain.document.model.PermanentPage]
      * 파생이므로 소유가 P1 → P2 로 바뀌면 즉시 P2 의 margins 로 재산출돼야 하고,
      * `isCurrentPageContentEmpty` 도 표시 페이지가 P2 로 바뀌면서 "빈 문단만 보유" 판정으로
      * 재산출돼야 한다(P1 은 비어있지 않아 false, P2 는 비어있어 true).

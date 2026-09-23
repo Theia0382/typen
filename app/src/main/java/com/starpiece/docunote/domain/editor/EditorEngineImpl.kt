@@ -3215,10 +3215,11 @@ class EditorEngineImpl(
      * [selection] 하나로 정해진다 — [anchorPageId] 는 새 페이지의 **삽입 위치**만 결정하고,
      * 서식 승계와는 무관하다. [selection] 이 collapsed 면 [cursor] 가 가리키는 문단의 실효
      * 서식이고, 비-collapsed 면 [SelectionFormat.insertionBase] — 선택 위 Enter·타이핑 대체가
-     * 쓰는 것과 같은 산식이다. production 진입점(anchor = 선택 시작점 소유 페이지)과 같은
-     * 산식이라, anchor 페이지와 서식 원천은 항상 같은 장을 가리킨다.
+     * 쓰는 것과 같은 산식이다. production 진입점도 같은 기준점(선택 시작점, 선택이 없으면
+     * 커서)의 소유 [PermanentPage] 를 anchor 로 넘기므로, 서식 원천 문단은 언제나 anchor
+     * 페이지의 흐름에 속한다(ADR-0135).
      * [EditorCommand.InsertNewPageAfter] 자체는 anchor 를 독립 인자로 받으므로 형식상
-     * anchor 가 그 산식이 가리키는 페이지와 다른 호출이 가능하다 — 그 경우에도 이 함수는
+     * anchor 가 그 기준점의 소유 페이지와 다른 호출이 가능하다 — 그 경우에도 이 함수는
      * 위 산식대로 서식 원천을 정한다(삽입 위치와 무관).
      *
      * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>

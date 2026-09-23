@@ -1128,4 +1128,60 @@ class EditorEngineImplFormatInheritanceTest {
             newParagraph.runs.single().format
         )
     }
+
+    /**
+     * 흐름 횡단 forward 선택(PA "Hello"@2 → PB "World"@3, 커서 = focus) 위 새 페이지 삽입 — 위치는
+     * 선택 시작점 소유 PA 뒤(ADR-0135)이고, 첫 문단 서식도 같은 시작점의 삽입 base(PA 평문)에서
+     * 온다(ADR-0137). focus 가 있는 PB 의 굵은 서식은 원천이 아니다.
+     */
+    @Test
+    fun `G12d - 흐름 횡단 forward 선택 위 InsertNewPageAfter 는 끝 흐름 focus 가 아니라 시작 흐름 선택 시작점의 삽입 base 를 carrier 로 시드한다`() {
+        val paraA = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "Hello", format = PLAIN_FMT))
+        )
+        val paraB = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "World", format = BOLD_48))
+        )
+        val pageA = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(paraA)),
+            ephemeralPageIds = emptyList()
+        )
+        val pageB = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(paraB)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(pageA, pageB), metadata = null)
+        val anchor = Cursor(paraA.id, 2)
+        val focus = Cursor(paraB.id, 3)
+
+        val result = engine.execute(
+            document = document,
+            cursor = focus,
+            selection = Selection(anchor = anchor, focus = focus),
+            command = EditorCommand.InsertNewPageAfter(anchorPageId = pageA.id)
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        assertEquals(3, result.document.pages.size)
+        assertEquals(pageA.id, result.document.pages[0].id)
+        assertEquals(pageB.id, result.document.pages[2].id)
+        val newParagraph = (result.document.pages[1] as PermanentPage).flow.paragraphs.single()
+        assertEquals("", newParagraph.runs.single().text)
+        assertEquals(
+            "carrier 는 focus(PB \"World\"@3, BOLD_48) 가 아니라 선택 시작점(PA \"Hello\"@2, PLAIN_FMT) 의 " +
+                "삽입 base 를 승계해야 한다",
+            PLAIN_FMT,
+            newParagraph.runs.single().format
+        )
+    }
 }
