@@ -511,13 +511,12 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
     }
 
     /**
-     * R21 봉인 — `ExtendSelection(Direction(Down, Line))` 이 cross-PermanentPage 로
-     * [ExecutionOutcome.SelectionClamped] 를 내는 형상에서 `goalXInContent` 가 `null` 이어야
-     * 한다(P23). 그 갈래는 focus 를 clamp 로 다른 라인까지 끌어당기므로, clamp 이전 라인 기준의
-     * goal X 를 그대로 실으면 다음 수직 이동이 어긋난 열을 물려받는다.
+     * RL-3(T-V6 반전) — `ExtendSelection(Direction(Down, Line))` 이 `PermanentPage` 경계를
+     * 넘을 때 `Success` 로 귀결하고 goal X 를 그대로 실어 나른다(ADR-0134). focus 는 실
+     * [LayoutEngine.resolveVerticalNeighbor] 가 경계 너머에서 같은 열로 착지시킨 위치다.
      */
     @Test
-    fun `T-V6 - ExtendSelection Down that clamps across a PermanentPage boundary carries a null goal X`() {
+    fun `RL-3 (T-V6 반전) - ExtendSelection Down crosses a PermanentPage boundary carrying goal X across`() {
         val breaker = RegistryLineBreaker()
         val p1 = LayoutEngineV2Fixtures.paragraph(text = charText(4))
         val p2 = LayoutEngineV2Fixtures.paragraph(text = charText(5))
@@ -534,7 +533,9 @@ class EditorEngineImplRealLayoutEngineVerticalMoveIntegrationTest {
             EditorCommand.ExtendSelection(CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line))
         )
 
-        assertThat(result.outcome).isInstanceOf(ExecutionOutcome.SelectionClamped::class.java)
-        assertThat(result.goalXInContent).isNull()
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.selection.focus.paragraphId).isEqualTo(p2.id)
+        assertThat(result.selection.focus.charOffset).isEqualTo(2)
+        assertThat(result.goalXInContent).isEqualTo(2_000L)
     }
 }
