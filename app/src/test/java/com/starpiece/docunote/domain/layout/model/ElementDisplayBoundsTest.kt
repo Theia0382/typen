@@ -24,7 +24,7 @@ import kotlin.math.abs
  * [com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAnchorTest]
  * 와 같은 bounds 를 재사용해 두 테스트의 회전 절단 실측이 서로 교차 검증된다.
  *
- * # ±1 EMU 허용 (회전 leg — [SelectedElementMenuAnchorTest] H3·H4 규약 승계)
+ * # ±1 EMU 허용 (회전 leg — `SelectedElementMenuAnchorTest` H3·H4 규약 승계)
  *
  * [ElementTransform.apply] 는 회전을 `Math.toRadians` → `sin`/`cos`(Double) 경유 후
  * `.toLong()` 으로 절단한다. 180°/90° 의 `sin`/`cos` 가 부동소수점 상 정확히 0 이 아니므로

@@ -123,7 +123,7 @@ internal fun computeRevealTarget(before: Document, after: Document): RevealTarge
  *
  * 판정 기준은 [Page.id] 가 상대 문서의 **[Document.pages] 전량**(Permanent·Ephemeral 구분
  * 없이)에 존재하는지다 — 격상([EphemeralPage] → [PermanentPage])은 같은 id 를 승계하므로
- * (`I-FP3`), 격상·강등만으로는 이 판정이 참이 되지 않는다. 참이면 [RevealTargetScanner] 는
+ * (`I-FP3`), 격상·강등만으로는 이 판정이 참이 되지 않는다. 참이면 [computeRevealTarget] 은
  * overlay 우선 탐색([findOverlayTarget])을 건너뛰고 현행 페이지 순서 규칙(3단계)으로만
  * 대상을 낸다 — 그렇지 않으면 신설·삭제된 페이지의 overlay 내용이 "새로 나타난 element" 로
  * 오판되어 페이지 전체 강조가 element 강조로 잘못 좁혀진다.

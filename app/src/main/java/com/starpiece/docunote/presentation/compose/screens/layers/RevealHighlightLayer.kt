@@ -89,8 +89,9 @@ internal fun revealFadeFactor(elapsedMs: Long): Float {
 }
 
 /**
- * 되돌림 강조 채움의 색 토큰 SSoT — [TextSelectionColors] 와 동형 구조(전용 alpha 상수 + 테마
- * 색 역할을 반투명화하는 `@Composable` 함수 1개).
+ * 되돌림 강조 채움의 색 토큰 SSoT —
+ * [TextSelectionColors][com.starpiece.docunote.presentation.compose.theme.TextSelectionColors] 와
+ * 동형 구조(전용 alpha 상수 + 테마 색 역할을 반투명화하는 `@Composable` 함수 1개).
  *
  * `tertiary` 역할을 쓴다 — 선택 하이라이트(`primary` @ 0.35)·선택 핸들(불투명 `primary`)·
  * element 핸들 chrome 어느 것과도 색 역할이 겹치지 않는다(이 색 역할 구분은 사용자가 확정했다).
