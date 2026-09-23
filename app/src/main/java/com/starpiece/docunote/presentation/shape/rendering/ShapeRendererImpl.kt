@@ -296,12 +296,8 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
                 canvas.drawPath(path, fillPaint)
             }
 
-            // 2. 선 렌더링 — dash 간격은 configure 안에서 원본 폭으로 이미 산출됐으므로, 여유는
-            // configure 뒤 두께에만 가산한다.
-            configureLinePaint(element.style.lineStyle)
-            if (strokeWidthMarginPt > 0f) {
-                linePaint.strokeWidth += CoordinateSystem.pointToPixel(strokeWidthMarginPt, dpi)
-            }
+            // 2. 선 렌더링 — 여유는 configure 뒤 두께에만 가산된다(dash 간격은 원본 폭 기준).
+            configureLinePaint(element.style.lineStyle, strokeWidthMarginPt)
             canvas.drawPath(path, linePaint)
 
             // 3. 화살표 머리 (ARROW 타입)
@@ -612,10 +608,18 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * `linePaint.style` (STROKE) / `isAntiAlias` 는 필드 초기화 고정이며
      * [LinePaintConfigurator.configure] 가 건드리지 않습니다 (호출측 소유 계약).
      *
+     * [strokeWidthMarginPt] 는 configure **뒤** `strokeWidth` 에만 더합니다 — dash 간격은 configure
+     * 안에서 원본 폭 기준으로 이미 산출됐으므로 여유의 영향을 받지 않습니다. 외곽선과 화살촉 두 획이
+     * 모두 이 한 지점을 거칩니다.
+     *
      * @param lineStyle 적용할 선 스타일
+     * @param strokeWidthMarginPt 두께에만 더하는 여유(pt, 0 이상 — 음수 거부는 [renderShapeElement]).
      */
-    private fun configureLinePaint(lineStyle: LineStyle) {
+    private fun configureLinePaint(lineStyle: LineStyle, strokeWidthMarginPt: Float = 0f) {
         LinePaintConfigurator.configure(linePaint, lineStyle, dpi)
+        if (strokeWidthMarginPt > 0f) {
+            linePaint.strokeWidth += CoordinateSystem.pointToPixel(strokeWidthMarginPt, dpi)
+        }
     }
 
     /**
@@ -642,7 +646,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param element ARROW 타입 ShapeElement
      * @param strokeWidthMarginPt 머리 두께에만 더하는 여유(pt). 길이 산식은 원본 폭 기준 무영향.
      */
-    private fun renderArrowHead(canvas: Canvas, element: ShapeElement, strokeWidthMarginPt: Float = 0f) {
+    private fun renderArrowHead(canvas: Canvas, element: ShapeElement, strokeWidthMarginPt: Float) {
         val vertices = element.geometry.vertices
         if (vertices.size < 2) return
         renderArrowHeadFromPoints(
@@ -707,11 +711,8 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         }
 
         // 화살표 머리에는 DashPathEffect를 적용하지 않음 (항상 실선)
-        configureLinePaint(lineStyle)
+        configureLinePaint(lineStyle, strokeWidthMarginPt)
         linePaint.pathEffect = null
-        if (strokeWidthMarginPt > 0f) {
-            linePaint.strokeWidth += CoordinateSystem.pointToPixel(strokeWidthMarginPt, dpi)
-        }
         canvas.drawPath(arrowPath, linePaint)
     }
 }

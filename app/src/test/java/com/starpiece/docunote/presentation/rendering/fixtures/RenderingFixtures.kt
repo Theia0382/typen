@@ -47,12 +47,12 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
 /**
  * RenderingFixtures.
  *
- * # 책임 (UDQ-4 = A 정합)
+ * # 책임
  *
  * 본 파일은 [presentation/rendering/integration/] 영역의 통합 테스트가 사용할 fixture
  * (Mock sub-renderer / MockLayoutEngine / Document fixture builder) 를 단일 위치에 응집합니다.
  * `LayoutEngineV2Fixtures` 패턴과 동일한 위치 정책 (presentation Layer) 을
- * 따릅니다 — UDQ-4 = A 결정 정합.
+ * 따릅니다.
  *
  * 순수 no-op 대역은 이 파일 소관이 아닙니다 — 동거 파일
  * [com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline] 이
@@ -198,7 +198,7 @@ object RenderingFixtures {
      * @param parentOverlays 부모 페이지 overlays
      * @param ephemeralPageId 생성할 EphemeralPage 의 ID (orphan 시나리오에서 부모와 unlink 가능)
      * @param parentLinksEphemeral 부모 PermanentPage.ephemeralPageIds 에 본 EphemeralPage 를 link 할지 여부.
-     *                             false 면 orphan 시나리오 (UDQ-3 = C 검증용).
+     *                             false 면 orphan 시나리오 (부모가 링크하지 않는 EphemeralPage 검증용).
      * @return PermanentPage + EphemeralPage 2 페이지 [Document]
      */
     fun buildPermanentPlusEphemeralDocument(

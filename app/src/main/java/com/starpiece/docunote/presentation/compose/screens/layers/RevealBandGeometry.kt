@@ -61,9 +61,12 @@ internal sealed interface RevealBandShape {
  *
  * 기본 펜 `baseWidth = 2.0pt` 기준 총 8pt(≈2.8mm) 띠가 되어, 잉크가 남은 되돌림(이동·스타일
  * undo)에서는 잉크 밖으로 띠가 보이고 잉크가 사라진 되돌림(삽입 Undo)에서도 인지 가능한 폭의
- * 발광 띠가 남는다. 본 파일이 단독 소유 — 실기기 검증 뒤 조정이 필요하면 이 상수만 바꾸고, 같은 값을
- * 손계산 리터럴로 봉인한 `RevealBandGeometryRenderTest` 의 폭 기대값(획·도형 `8f` 와 상수 leg)과
- * renderer Spec §23.4 의 현행 값 문면을 함께 고친다.
+ * 발광 띠가 남는다. 획은 이 값을 draw 항의 선 두께에 직접 싣고([buildRevealDrawItems]), 도형은
+ * 원본 스타일 그대로 [ShapeRenderer.render] 의 `strokeWidthMarginPt` 로 넘겨 렌더러가 두께에만
+ * 더한다([drawRevealHighlightContent]). 본 파일이 단독 소유 — 실기기 검증 뒤 조정이 필요하면 이
+ * 상수만 바꾸고, 같은 값을 손계산 리터럴로 봉인한 `RevealBandGeometryRenderTest` 의 기대값(획 두께
+ * `8f`, 도형 렌더러에 넘기는 여유 `6f`, 실 렌더러로 그린 도형 두께 `8.0`, 상수 단언)과 renderer Spec
+ * §23.4 의 현행 값 문면을 함께 고친다.
  */
 internal const val REVEAL_GLOW_MARGIN_PT: Float = 6f
 

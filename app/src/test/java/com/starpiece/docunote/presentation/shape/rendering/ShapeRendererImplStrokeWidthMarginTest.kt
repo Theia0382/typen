@@ -20,8 +20,11 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.util.LinePaintConfigurator
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -147,8 +150,12 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
         assertThat(headBounds.height()).isWithin(1e-3f).of(8.0f)
     }
 
+    /**
+     * M3 — 점선 도형에 여유를 주어도 dash 효과는 남고 두께만 8pt 가 된다. `DashPathEffect` 는 생성 뒤
+     * 간격을 노출하지 않으므로 이 leg 는 효과의 **존재**만 관측한다 — 간격의 기준 폭은 M3b 가 판별한다.
+     */
     @Test
-    fun `M3 RECTANGLE DASH 는 여유가 두께에만 더해지고 dash 간격은 유지된다`() {
+    fun `M3 RECTANGLE DASH 는 여유가 두께에만 더해지고 dash 효과는 유지된다`() {
         val renderer = ShapeRendererImpl(dpi = 72f)
         val snapshots = mutableListOf<DrawSnapshot>()
         val canvas = capturingCanvas(snapshots)
@@ -165,6 +172,40 @@ class ShapeRendererImplStrokeWidthMarginTest : BaseTest() {
         val line = snapshots[0]
         assertThat(line.strokeWidth).isWithin(1e-3f).of(8.0f)
         assertThat(line.pathEffectPresent).isTrue()
+    }
+
+    /**
+     * M3b — dash 간격 산식([LinePaintConfigurator.dashIntervals])이 받는 기준 폭은 여유를 더하기 **전**
+     * 원본 폭이다. 산식 SSoT 에 들어가는 인자를 관측해, 여유가 configure 앞에서 폭에 합쳐지면(기준
+     * 폭 8px — 간격이 4 배로 벌어진다) RED 가 되도록 판별한다. 산식 자체는 원본 그대로 실행한다.
+     */
+    @Test
+    fun `M3b RECTANGLE DASH 의 dash 간격 기준 폭은 여유 가산 전 원본 폭이다`() {
+        val baseWidths = mutableListOf<Float>()
+        mockkObject(LinePaintConfigurator)
+        try {
+            every { LinePaintConfigurator.dashIntervals(any(), any()) } answers {
+                baseWidths += secondArg<Float>()
+                callOriginal()
+            }
+            val renderer = ShapeRendererImpl(dpi = 72f)
+            val snapshots = mutableListOf<DrawSnapshot>()
+
+            renderer.render(
+                capturingCanvas(snapshots),
+                rectangleElement(width = 2f, dashPattern = LineDash.DASH),
+                mediaContext(dpi = 72f),
+                strokeWidthMarginPt = 6f
+            )
+
+            // 독립 리터럴: 원본 2pt, dpi 72 에서 pointToPixel 항등이라 기준 폭 2.0px(여유 6pt 무관).
+            // 같은 호출의 두께는 2 + 6 = 8.0px 로 합성된다.
+            assertThat(baseWidths).containsExactly(2.0f)
+            assertThat(snapshots.single().strokeWidth).isWithin(1e-3f).of(8.0f)
+            assertThat(snapshots.single().pathEffectPresent).isTrue()
+        } finally {
+            unmockkObject(LinePaintConfigurator)
+        }
     }
 
     @Test

@@ -68,7 +68,9 @@ import kotlin.math.abs
  * `mockk<Canvas>(relaxed = true)` 로 직접 구동한다(replica 아님 — 선례
  * [ElementLayerOwnerPageTopRenderTest]). `Paint` 는 mock 이 아니라 실 인스턴스를 쓰고(Robolectric
  * shadow), 각 leg 이 단일 element 입력이라 draw 호출도 정확히 1 회이므로 호출 직후 read-back 한
- * 필드값이 그 호출이 설정한 값과 항상 같다(재사용-mutable 오염 없음).
+ * 필드값이 그 호출이 설정한 값과 항상 같다(재사용-mutable 오염 없음). 실 [ShapeRendererImpl] 로 도는
+ * L-A0·L-A1 은 예외다 — ARROW 는 선과 화살촉 두 번 그려지고 렌더러가 풀링 `Paint`·캐시 `Path` 를
+ * 재사용하므로, `drawPath` 호출 시점에 `Path` 사본과 두께를 뜬다.
  *
  * dpi 는 72f 로 고정한다 — `CoordinateSystem.emuToPixel`/`pointToPixel` 이 `emu / 12,700`·pt 항등이
  * 되어 기대값이 손계산 리터럴로 닫힌다. `positionCalculator` 는 dpi=72 를 그대로 갖는
@@ -151,9 +153,10 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
     /**
      * ARROW(기본, `minVertices = 2`) 기하 — 끝점이 시작점과 수평(y 불변)이라 화살촉 머리 bounds 를
-     * 손계산으로 닫을 수 있다. `bounds` 의 높이는 `1L`(I-SE1 — 퇴화 도형의 0 초과 보정)이며 vertex
-     * 자체는 y=0 로 수평이다(bounds.bottom 을 재사용하지 않는다 — [rectangleShape] 와 달리 화살촉
-     * 각도 계산이 vertex 에서 직접 나온다).
+     * 손계산으로 닫을 수 있다. vertex 는 y=0 로 수평이라 geometry bounds 의 높이는 0 이지만 `bounds` 는
+     * 높이 `1L` 로 둔다 — I-PE1(폭·높이 > 0)을 만족하는 최소값이고, geometry bounds 와의 차 1 EMU 는
+     * I-SE1 허용오차(`RectEMU.EPSILON`) 안이다. vertex 를 `bounds` 에서 유도하지 않는다([rectangleShape]
+     * 와 달리 화살촉 각도가 vertex 에서 직접 나오므로 수평을 그대로 지켜야 한다).
      */
     private fun arrowShape(
         lineStyle: LineStyle = LineStyle(),
@@ -383,9 +386,9 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(captured.bounds).isSameInstanceAs(shape.bounds)
         assertThat(captured.geometry).isSameInstanceAs(shape.geometry)
         assertThat(captured.transform).isSameInstanceAs(shape.transform)
-        // 계약 이동 — 스타일 사본의 폭은 원본(2pt) 그대로다. 여유 6pt 는 위 verify 의 4번째 인자로
-        // 렌더러에 전달되고, 실제 두께(2 + 6 = 8pt)는 ShapeRendererImplStrokeWidthMarginTest 가
-        // 렌더러 계약으로 직접 검증한다. dashPattern 은 강조에서 SOLID 강제.
+        // 스타일 사본의 폭은 원본(2pt) 그대로다. 여유 6pt 는 위 verify 의 4번째 인자로 렌더러에
+        // 전달되고, 그려진 두께(2 + 6 = 8pt)는 실 렌더러로 도는 L-A0·L-A1 과
+        // ShapeRendererImplStrokeWidthMarginTest 가 검증한다. dashPattern 은 강조에서 SOLID 강제.
         assertThat(captured.style.lineStyle.width).isEqualTo(2f)
         assertThat(captured.style.lineStyle.dashPattern).isEqualTo(LineDash.SOLID)
         assertThat(captured.style.fillStyle.type).isEqualTo(FillType.SOLID)
@@ -501,9 +504,9 @@ class RevealBandGeometryRenderTest : BaseTest() {
     fun `L-S7 글로우 폭 상수는 REVEAL_GLOW_MARGIN_PT 6pt 단독 소유`() {
         assertThat(REVEAL_GLOW_MARGIN_PT).isEqualTo(6f)
         // 획 8f = baseWidth(2f) + 여유(6f) — 획은 draw 시점 in-place paint 갱신이라 두 값의 합이
-        // strokeWidth 리터럴(L-S1)로 직접 드러난다. 도형은 원본 폭(예: 2f) + 렌더러 입력 6f 로
-        // 렌더러(ShapeRendererImplStrokeWidthMarginTest)가 두께를 합성한다 — 스타일 사본은
-        // 원본 폭을 그대로 옮길 뿐이다(L-S2).
+        // strokeWidth 리터럴(L-S1)로 직접 드러난다. 도형은 원본 폭(예: 2f) + 렌더러 입력 6f 를
+        // 렌더러가 두께로 합성한다(L-A0·L-A1 의 8.0, ShapeRendererImplStrokeWidthMarginTest) — 스타일
+        // 사본은 원본 폭을 그대로 옮길 뿐이다(L-S2).
         assertThat(2f + REVEAL_GLOW_MARGIN_PT).isEqualTo(8f)
     }
 
@@ -511,10 +514,11 @@ class RevealBandGeometryRenderTest : BaseTest() {
     // L-A0 · L-A1 — 실 ShapeRendererImpl 로 도는 ARROW 강조 화살촉 (mockk 아님)
     // =================================================================================
     //
-    // 강조 경로(shapeRenderer 위임)는 위 L-S2 등에서 mockk `ShapeRenderer` 로만 검증돼, 실
-    // `ShapeRendererImpl` 의 화살촉 길이 산식(`lineStyle.width * ARROW_HEAD_LENGTH_MULTIPLIER`)이
-    // 강조 스타일 사본의 **가산된** 폭을 그대로 삼키는 결함을 어느 leg 도 잡지 못했다. 본 절은 실
-    // 렌더러로 산출 → 분류 → draw 본체 사슬 전체를 구동해 그 결함을 잡는다.
+    // mockk `ShapeRenderer` 로 도는 L-S2 등은 위임 인자(스타일 사본 · 여유 인자)만 관측하므로, 실
+    // `ShapeRendererImpl` 의 선 폭 종속 기하(화살촉 길이 `lineStyle.width * ARROW_HEAD_LENGTH_MULTIPLIER`)
+    // 가 강조에서도 원본 폭을 쓰는지는 판별하지 못한다. 본 절은 실 렌더러로 산출 → 분류 → draw 본체
+    // 사슬 전체를 구동해 여유가 두께에만 더해지고 화살촉 길이는 원본 폭 기준인지를 판별한다 — 여유가
+    // 스타일 사본의 폭에 합쳐지면 머리 길이가 4 배(높이 32px)가 되어 L-A1 이 RED 다.
 
     /**
      * L-A1 — 실 [ShapeRendererImpl] 로 그려지는 ARROW 강조의 화살촉은 여유가 두께에만 더해지고,
