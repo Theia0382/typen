@@ -2068,14 +2068,15 @@ class EditorEngineImpl(
      * - selection 이 collapsed 면 cursor 위치에 cursor.format 만 갱신 (모델 변경 0). 본 구현
      *   은 단순화를 위해 [ExecutionOutcome.NoOp] 으로 보고 (cursor 의 format 은 별도 state
      *   로 ViewModel 에서 보존, 후속 정책 변경 시 정밀화).
-     * - selection 이 cross-PermanentPage 면 [IllegalArgumentException] throw (spec §6.3).
-     *   cross-PermanentPage 차단 정책은 [CursorPolicy.crossPermanentSelectionAllowed] 가
-     *   false (default) 일 때 강제됩니다.
-     * - selection 이 단일 PermanentPage 안 + 동일 paragraph 면 그 paragraph 안 selection
+     * - selection 이 단일 PermanentPage(흐름) 안 + 동일 paragraph 면 그 paragraph 안 selection
      *   범위의 Run 들을 split / merge 하며 patch 적용.
      * - selection 이 단일 PermanentPage 안 + 다른 paragraph 면 시작 paragraph (start) /
      *   끝 paragraph (end) / 중간 paragraph 들 모두에 patch 적용 (각 paragraph 안 영향
      *   범위 별).
+     * - selection 이 여러 PermanentPage(흐름)에 걸치면
+     *   [com.starpiece.docunote.domain.document.flowSegmentsBetween] 이 분해한 구간마다
+     *   위와 같은 규칙을 독립적으로 적용하고, 영향받은 흐름 전체를 한 번에 reflow 한다 —
+     *   흐름끼리는 잇지 않는다(흐름 격리).
      */
     private fun executeApplyTextFormat(
         document: Document,
@@ -2094,13 +2095,6 @@ class EditorEngineImpl(
             )
         }
 
-        // §6.3 — cross-PermanentPage selection 차단.
-        if (!cursorPolicy.crossPermanentSelectionAllowed && !selection.isWithinSinglePermanentPage(document)) {
-            throw IllegalArgumentException(
-                "Cross-PermanentPage selection is not allowed for ApplyTextFormat (Editor Spec §6.3)"
-            )
-        }
-
         val orderedEndpoints = orderSelectionEndpoints(document, selection)
             ?: return degradeCursorUnresolvable(
                 document = document,
@@ -2110,57 +2104,54 @@ class EditorEngineImpl(
                 commandName = "ApplyTextFormat"
             )
         val (orderedStart, orderedEnd) = orderedEndpoints
-        val ownerLookup = document.findOwningPermanentPage(orderedStart.paragraphId)
-            ?: return degradeCursorUnresolvable(
-                document = document,
-                cursor = cursor,
-                selection = selection,
-                unresolvedParagraphId = orderedStart.paragraphId,
-                commandName = "ApplyTextFormat"
-            )
-        val ownerPermanentPage = ownerLookup.first
-
-        val newParagraphs = ownerPermanentPage.flow.paragraphs.map { paragraph ->
-            val isStartParagraph = paragraph.id == orderedStart.paragraphId
-            val isEndParagraph = paragraph.id == orderedEnd.paragraphId
-            val paragraphLength = paragraph.runs.sumOf { it.text.length }
-
-            when {
-                // selection 이 단일 paragraph 안 — start ~ end 범위만 patch.
-                isStartParagraph && isEndParagraph ->
-                    applyTextFormatToRange(paragraph, orderedStart.charOffset, orderedEnd.charOffset, patch)
-                // start paragraph — start.charOffset ~ paragraphLength 범위 patch.
-                isStartParagraph ->
-                    applyTextFormatToRange(paragraph, orderedStart.charOffset, paragraphLength, patch)
-                // end paragraph — 0 ~ end.charOffset 범위 patch.
-                isEndParagraph ->
-                    applyTextFormatToRange(paragraph, 0, orderedEnd.charOffset, patch)
-                // 중간 paragraph — 전체 범위 patch (start ~ end paragraph 사이).
-                isParagraphBetween(ownerPermanentPage, paragraph.id, orderedStart.paragraphId, orderedEnd.paragraphId) ->
-                    applyTextFormatToRange(paragraph, 0, paragraphLength, patch)
-                // selection 영역 외 paragraph — 변경 없음.
-                else -> paragraph
-            }
-        }
-
-        val updatedPermanentPage = PermanentPage(
-            id = ownerPermanentPage.id,
-            pageSettings = ownerPermanentPage.pageSettings,
-            overlays = ownerPermanentPage.overlays,
-            flow = TextFlow(paragraphs = newParagraphs),
-            ephemeralPageIds = ownerPermanentPage.ephemeralPageIds
+        val segments = document.flowSegmentsBetween(
+            startParagraphId = orderedStart.paragraphId,
+            startCharOffset = orderedStart.charOffset,
+            endParagraphId = orderedEnd.paragraphId,
+            endCharOffset = orderedEnd.charOffset
+        ) ?: return degradeCursorUnresolvable(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            unresolvedParagraphId = orderedStart.paragraphId,
+            commandName = "ApplyTextFormat"
         )
-        val updatedDocument = replacePage(document, ownerPermanentPage.id, updatedPermanentPage)
 
-        val invalidatedParagraphIds = newParagraphs
-            .asSequence()
-            .filter { it !== ownerPermanentPage.flow.paragraphs.first { p -> p.id == it.id } }
-            .map { it.id }
-            .toSet()
+        var updatedDocument = document
+        val changedOwnerIds = mutableSetOf<PageId>()
+        val invalidatedParagraphIds = mutableSetOf<ParagraphId>()
+        for (segment in segments) {
+            val paragraphs = segment.owner.flow.paragraphs
+            val newParagraphs = paragraphs.mapIndexed { index, paragraph ->
+                if (index < segment.startParaIndex || index > segment.endParaIndex) {
+                    paragraph
+                } else {
+                    val rangeStart = if (index == segment.startParaIndex) segment.startCharOffset else 0
+                    val rangeEnd = if (index == segment.endParaIndex) {
+                        segment.endCharOffset
+                    } else {
+                        paragraph.runs.sumOf { it.text.length }
+                    }
+                    applyTextFormatToRange(paragraph, rangeStart, rangeEnd, patch)
+                }
+            }
+            val updatedOwner = PermanentPage(
+                id = segment.owner.id,
+                pageSettings = segment.owner.pageSettings,
+                overlays = segment.owner.overlays,
+                flow = TextFlow(paragraphs = newParagraphs),
+                ephemeralPageIds = segment.owner.ephemeralPageIds
+            )
+            updatedDocument = replacePage(updatedDocument, segment.owner.id, updatedOwner)
+            changedOwnerIds += segment.owner.id
+            invalidatedParagraphIds += newParagraphs
+                .filterIndexed { index, paragraph -> paragraph !== paragraphs[index] }
+                .map { it.id }
+        }
 
         val reflowedDocument = layoutEngine.applyTextFlowChange(
             document = updatedDocument,
-            changedPermanentPageIds = setOf(ownerPermanentPage.id),
+            changedPermanentPageIds = changedOwnerIds,
             invalidatedParagraphIds = invalidatedParagraphIds
         )
 
@@ -2297,8 +2288,13 @@ class EditorEngineImpl(
      * spec §4.3.1 — cursor 또는 selection 의 owner paragraph 들에 [ParagraphFormatPatch] 적용.
      *
      * Run 분할 / 병합은 발생하지 않습니다 (paragraph-level 속성이므로 Run 영향 0).
-     * cross-PermanentPage selection 차단 정책은 [CursorPolicy.crossPermanentSelectionAllowed]
-     * 가 false 일 때 강제됩니다.
+     *
+     * selection 이 collapsed 면 cursor 의 owner paragraph 1 개에만 적용한다. selection 이
+     * 여러 PermanentPage(흐름)에 걸치면
+     * [com.starpiece.docunote.domain.document.flowSegmentsBetween] 이 분해한 구간마다, 그
+     * 구간의 시작 paragraph index 부터 끝 paragraph index 까지(끝 char offset 이 0 이어도
+     * 끝 paragraph 포함)를 독립적으로 적용하고, 영향받은 흐름 전체를 한 번에 reflow 한다 —
+     * 흐름끼리는 잇지 않는다(흐름 격리).
      */
     private fun executeApplyParagraphFormat(
         document: Document,
@@ -2306,65 +2302,110 @@ class EditorEngineImpl(
         selection: Selection,
         patch: ParagraphFormatPatch
     ): EditorResult {
-        // selection 이 collapsed 면 cursor 의 owner paragraph 1 개에만 적용.
-        // selection 이 cross-PermanentPage 면 차단 (cursorPolicy 기준).
-        if (!selection.isCollapsed &&
-            !cursorPolicy.crossPermanentSelectionAllowed &&
-            !selection.isWithinSinglePermanentPage(document)
-        ) {
-            throw IllegalArgumentException(
-                "Cross-PermanentPage selection is not allowed for ApplyParagraphFormat (Editor Spec §6.3)"
-            )
-        }
-
-        val targetParagraphIds: Set<ParagraphId> = if (selection.isCollapsed) {
-            setOf(cursor.paragraphId)
-        } else {
-            collectParagraphsInSelection(document, selection)
+        if (selection.isCollapsed) {
+            val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
                 ?: return degradeCursorUnresolvable(
                     document = document,
                     cursor = cursor,
                     selection = selection,
-                    unresolvedParagraphId = selection.anchor.paragraphId,
+                    unresolvedParagraphId = cursor.paragraphId,
                     commandName = "ApplyParagraphFormat"
                 )
+            val ownerPermanentPage = ownerLookup.first
+            val targetParagraphIds = setOf(cursor.paragraphId)
+
+            val newParagraphs = ownerPermanentPage.flow.paragraphs.map { paragraph ->
+                if (paragraph.id in targetParagraphIds) {
+                    Paragraph(
+                        id = paragraph.id,
+                        format = applyParagraphFormatPatch(paragraph.format, patch),
+                        runs = paragraph.runs
+                    )
+                } else {
+                    paragraph
+                }
+            }
+
+            val updatedPermanentPage = PermanentPage(
+                id = ownerPermanentPage.id,
+                pageSettings = ownerPermanentPage.pageSettings,
+                overlays = ownerPermanentPage.overlays,
+                flow = TextFlow(paragraphs = newParagraphs),
+                ephemeralPageIds = ownerPermanentPage.ephemeralPageIds
+            )
+            val updatedDocument = replacePage(document, ownerPermanentPage.id, updatedPermanentPage)
+
+            val reflowedDocument = layoutEngine.applyTextFlowChange(
+                document = updatedDocument,
+                changedPermanentPageIds = setOf(ownerPermanentPage.id),
+                invalidatedParagraphIds = targetParagraphIds
+            )
+
+            return EditorResult(
+                document = reflowedDocument,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.Success
+            )
         }
 
-        val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
+        val orderedEndpoints = orderSelectionEndpoints(document, selection)
             ?: return degradeCursorUnresolvable(
                 document = document,
                 cursor = cursor,
                 selection = selection,
-                unresolvedParagraphId = cursor.paragraphId,
+                unresolvedParagraphId = selection.anchor.paragraphId,
                 commandName = "ApplyParagraphFormat"
             )
-        val ownerPermanentPage = ownerLookup.first
-
-        val newParagraphs = ownerPermanentPage.flow.paragraphs.map { paragraph ->
-            if (paragraph.id in targetParagraphIds) {
-                Paragraph(
-                    id = paragraph.id,
-                    format = applyParagraphFormatPatch(paragraph.format, patch),
-                    runs = paragraph.runs
-                )
-            } else {
-                paragraph
-            }
-        }
-
-        val updatedPermanentPage = PermanentPage(
-            id = ownerPermanentPage.id,
-            pageSettings = ownerPermanentPage.pageSettings,
-            overlays = ownerPermanentPage.overlays,
-            flow = TextFlow(paragraphs = newParagraphs),
-            ephemeralPageIds = ownerPermanentPage.ephemeralPageIds
+        val (orderedStart, orderedEnd) = orderedEndpoints
+        val segments = document.flowSegmentsBetween(
+            startParagraphId = orderedStart.paragraphId,
+            startCharOffset = orderedStart.charOffset,
+            endParagraphId = orderedEnd.paragraphId,
+            endCharOffset = orderedEnd.charOffset
+        ) ?: return degradeCursorUnresolvable(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            unresolvedParagraphId = orderedStart.paragraphId,
+            commandName = "ApplyParagraphFormat"
         )
-        val updatedDocument = replacePage(document, ownerPermanentPage.id, updatedPermanentPage)
+
+        var updatedDocument = document
+        val changedOwnerIds = mutableSetOf<PageId>()
+        val invalidatedParagraphIds = mutableSetOf<ParagraphId>()
+        for (segment in segments) {
+            val paragraphs = segment.owner.flow.paragraphs
+            val targetIds = paragraphs.subList(segment.startParaIndex, segment.endParaIndex + 1)
+                .map { it.id }
+                .toSet()
+            val newParagraphs = paragraphs.map { paragraph ->
+                if (paragraph.id in targetIds) {
+                    Paragraph(
+                        id = paragraph.id,
+                        format = applyParagraphFormatPatch(paragraph.format, patch),
+                        runs = paragraph.runs
+                    )
+                } else {
+                    paragraph
+                }
+            }
+            val updatedOwner = PermanentPage(
+                id = segment.owner.id,
+                pageSettings = segment.owner.pageSettings,
+                overlays = segment.owner.overlays,
+                flow = TextFlow(paragraphs = newParagraphs),
+                ephemeralPageIds = segment.owner.ephemeralPageIds
+            )
+            updatedDocument = replacePage(updatedDocument, segment.owner.id, updatedOwner)
+            changedOwnerIds += segment.owner.id
+            invalidatedParagraphIds += targetIds
+        }
 
         val reflowedDocument = layoutEngine.applyTextFlowChange(
             document = updatedDocument,
-            changedPermanentPageIds = setOf(ownerPermanentPage.id),
-            invalidatedParagraphIds = targetParagraphIds
+            changedPermanentPageIds = changedOwnerIds,
+            invalidatedParagraphIds = invalidatedParagraphIds
         )
 
         return EditorResult(
@@ -4582,50 +4623,6 @@ class EditorEngineImpl(
 
         val ordered = orderSelectionByDocumentPositionOrNull(document, selection) ?: return null
         return ordered.start to ordered.end
-    }
-
-    /**
-     * paragraphId 가 [startParagraphId] / [endParagraphId] 사이의 paragraph 인지 검사.
-     *
-     * 동일 [PermanentPage] 안 paragraph index 비교 — start < pid < end 인 paragraph 만 true.
-     */
-    private fun isParagraphBetween(
-        permanentPage: PermanentPage,
-        paragraphId: ParagraphId,
-        startParagraphId: ParagraphId,
-        endParagraphId: ParagraphId
-    ): Boolean {
-        val paragraphs = permanentPage.flow.paragraphs
-        val targetIndex = paragraphs.indexOfFirst { it.id == paragraphId }
-        val startIndex = paragraphs.indexOfFirst { it.id == startParagraphId }
-        val endIndex = paragraphs.indexOfFirst { it.id == endParagraphId }
-        if (targetIndex < 0 || startIndex < 0 || endIndex < 0) return false
-        val (lo, hi) = if (startIndex <= endIndex) startIndex to endIndex else endIndex to startIndex
-        return targetIndex in (lo + 1) until hi
-    }
-
-    /**
-     * selection 안 모든 paragraph 의 [ParagraphId] 수집 (start ~ end 사이 inclusive).
-     *
-     * [orderSelectionEndpoints] 가 `null` 이면(anchor / focus 미해상) 동일하게 `null` 을
-     * 전파한다 — 강등은 호출자([executeApplyParagraphFormat])가 수행한다.
-     */
-    private fun collectParagraphsInSelection(
-        document: Document,
-        selection: Selection
-    ): Set<ParagraphId>? {
-        val (start, end) = orderSelectionEndpoints(document, selection) ?: return null
-        if (start.paragraphId == end.paragraphId) return setOf(start.paragraphId)
-
-        val ownerLookup = document.findOwningPermanentPage(start.paragraphId)
-            ?: return setOf(start.paragraphId, end.paragraphId)
-        val paragraphs = ownerLookup.first.flow.paragraphs
-        val startIndex = paragraphs.indexOfFirst { it.id == start.paragraphId }
-        val endIndex = paragraphs.indexOfFirst { it.id == end.paragraphId }
-        if (startIndex < 0 || endIndex < 0) return setOf(start.paragraphId, end.paragraphId)
-
-        val (lo, hi) = if (startIndex <= endIndex) startIndex to endIndex else endIndex to startIndex
-        return paragraphs.subList(lo, hi + 1).map { it.id }.toSet()
     }
 
     // =================================================================================
