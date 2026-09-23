@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.editor
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.plainText
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.editor.fixtures.DocumentBuilderResult
@@ -268,14 +269,16 @@ class EditorEngineImplDeleteSelectionTest {
         assertEquals(listOf(""), pageM.flow.paragraphs.map { it.plainText() })
         assertEquals(builder.paragraphIds[2], pageM.flow.paragraphs.single().id)
         assertEquals(PageSize.A5, pageM.pageSettings.pageSize)
-        assertEquals(1, pageM.overlays.size)
+        val originalMOverlayId = (builder.document.pages[1] as PermanentPage).overlays.single().id
+        assertEquals(listOf(originalMOverlayId), pageM.overlays.map { it.id })
 
         assertEquals(listOf("ld", "Beta"), pageB.flow.paragraphs.map { it.plainText() })
         assertEquals(builder.paragraphIds[4], pageB.flow.paragraphs[0].id)
         assertEquals(builder.paragraphIds[5], pageB.flow.paragraphs[1].id)
 
-        // E(문단 0 흐름)는 구간이 없어 손대지 않는다 — 페이지 4장 전부 존치.
-        assertEquals(4, result.document.pages.size)
+        // E(문단 0 흐름)는 구간이 없어 손대지 않는다 — 페이지 4장이 같은 순서로 전부 존치.
+        assertEquals(builder.permanentPageIds, result.document.pages.map { it.id })
+        assertTrue((result.document.pages[2] as PermanentPage).flow.paragraphs.isEmpty())
 
         assertEquals(Cursor(builder.paragraphIds[0], 2), result.cursor)
         assertTrue(result.selection.isCollapsed)

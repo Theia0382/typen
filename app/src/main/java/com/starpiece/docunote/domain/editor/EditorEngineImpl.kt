@@ -977,8 +977,10 @@ class EditorEngineImpl(
      * 로 강등한다. 선택이 하나의 흐름(PermanentPage) 안이면 그 구간만 지우고, 여러 흐름에
      * 걸쳐 있으면 [com.starpiece.docunote.domain.document.flowSegmentsBetween] 이 분해한
      * 구간마다 독립적으로 [deleteFlowCharRange] 를 적용한다 — 흐름끼리는 잇지 않고 페이지
-     * 구조를 그대로 보존한다(흐름 격리). 흐름 경계만 덮어 실제 삭제 구간이 없는 선택은
-     * 문서를 바꾸지 않는 [ExecutionOutcome.Success] 다. 성공 시 커서는 언제나 정렬된
+     * 구조를 그대로 보존하며, reflow 는 바뀐 흐름 전부를 한 번의
+     * [LayoutEngine.applyTextFlowChange] 로 요청한다(흐름 격리, ADR-0134 3항). 흐름 경계만
+     * 덮어 실제 삭제 구간이 없는 선택은 입력 문서 인스턴스를 그대로 돌리는
+     * [ExecutionOutcome.Success] 다(ADR-0134 6항). 성공 시 커서는 언제나 정렬된
      * 시작점(= 시작 흐름 구간의 접합점과 같은 값, [deleteFlowCharRange] 와 동형)에 놓이고
      * selection 은 그 지점에서 collapse 된다 — 시작 흐름의 구간이 버려져도 같은 식이 성립한다.
      *
