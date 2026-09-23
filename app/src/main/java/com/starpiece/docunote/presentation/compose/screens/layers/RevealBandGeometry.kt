@@ -66,20 +66,37 @@ internal sealed interface RevealBandShape {
 internal const val REVEAL_GLOW_MARGIN_PT: Float = 6f
 
 /**
- * [elements] 각각을 표시 형상으로 분류한다.
+ * [elements] 각각을 종류별 표시 형상으로 분류한다 — sealed `when` 에 `else` 가 없어 [PageElement]
+ * 에 새 자식이 추가되면 컴파일이 실패한다(fail-loud, 표시 경로가 필요 없는 종류의 최소 구현은
+ * `Rect(displayBoundsEmu())` 한 줄).
  *
- * 종류 무관 [RevealBandShape.Rect]([PageElement.displayBoundsEmu] 그대로) 하나로만 분류한다 —
- * 이 채움 사각형 거동은 결함 ②가 수리된 뒤의 현행 강조 표시와 동치다. 종류별 형상(획 글로우 /
- * 도형 자기 윤곽 / 이미지 회전 사각형) 분류는 이 함수의 몸통만 바뀌면 되도록
- * [buildRevealDrawItems]/[drawRevealHighlightContent] 가 이미 그 draw 경로를 전량 갖추고 있다
- * (호출 경로 신설 0 — 분류만 남은 상태).
+ * - [StrokeElement] → [RevealBandShape.Stroke] (ERASER 등 path 산출 불가 종류의 폴백은
+ *   [buildRevealDrawItems] 가 draw 시점 정보로 처리한다 — 여기서는 분류만).
+ * - [ShapeElement] → `geometry.validate(shapeType)` 가 실패하면(예: `.dnote` 역직렬화로만 도달
+ *   가능한 최소 꼭짓점 미달 도형) [RevealBandShape.Rect] 폴백, 통과하면 [RevealBandShape.Shape].
+ *   `renderShapeElement` 가 실패 시 조용히 아무것도 그리지 않으므로(draw 결과로는 알 수 없다)
+ *   호출 **전** 여기서 선판정한다.
+ * - [ImageElement] → [RevealBandShape.Quad] — 꼭짓점 변환은
+ *   [com.starpiece.docunote.domain.layout.model.ElementTransform.transformedCorners] 한 곳만
+ *   소비한다(presentation 안 꼭짓점 변환 산식 0).
  *
  * @param elements 강조 대상 element list([com.starpiece.docunote.domain.editor.RevealArea.Overlays]
  *   가 싣는 값).
- * @return 분류된 표시 형상 list, [elements] 와 순서·크기가 같다.
+ * @return 종류별로 분류된 표시 형상 list, [elements] 와 순서·크기가 같다.
  */
 internal fun revealBandShapes(elements: List<PageElement>): List<RevealBandShape> =
-    elements.map { element -> RevealBandShape.Rect(element.displayBoundsEmu()) }
+    elements.map { element ->
+        when (element) {
+            is StrokeElement -> RevealBandShape.Stroke(element)
+            is ShapeElement ->
+                if (element.geometry.validate(element.shapeType)) {
+                    RevealBandShape.Shape(element, fallbackRect = element.displayBoundsEmu())
+                } else {
+                    RevealBandShape.Rect(element.displayBoundsEmu())
+                }
+            is ImageElement -> RevealBandShape.Quad(element.transform.transformedCorners(element.bounds))
+        }
+    }
 
 /**
  * 도형 강조의 스타일 사본 — 원본 [source] 위에 강조 색([argb], 알파 포함)과 글로우 여유

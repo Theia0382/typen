@@ -167,7 +167,7 @@ class RevealGeometryResolverTest {
     // =================================================================================
 
     @Test
-    fun `Overlays — 대상 페이지가 있으면 band 은 element 표시 rect(항등 변환) 그대로`() {
+    fun `Overlays — 대상 페이지가 있으면 band 은 element 표시 rect(항등 변환) 그대로, 형상은 revealBandShapes 분류`() {
         val (document, _) = singleParagraphDocument("Hello")
         val pageId = document.pages.first().id
         val rect = RectEMU(left = 10_000L, top = 20_000L, right = 30_000L, bottom = 40_000L)
@@ -176,11 +176,16 @@ class RevealGeometryResolverTest {
 
         val geometry = resolveRevealGeometry(target, document, newEngine())
 
+        // shapeAt 는 RECTANGLE(minVertices=2) 을 2 꼭짓점으로 만족하므로 revealBandShapes 가
+        // Shape 로 분류한다(RevealBandShape.Shape 의 element 는 참조 동일 비교 — 같은 element
+        // 인스턴스를 그대로 기대값에 싣는다).
         assertThat(geometry).isEqualTo(
             RevealGeometry(
                 bandPageId = pageId,
                 bandRect = rect,
-                bands = listOf(RevealHighlightBand(pageId, listOf(RevealBandShape.Rect(rect)))),
+                bands = listOf(
+                    RevealHighlightBand(pageId, listOf(RevealBandShape.Shape(element, fallbackRect = rect)))
+                ),
                 resolution = RevealResolution.OVERLAY
             )
         )
@@ -239,6 +244,18 @@ class RevealGeometryResolverTest {
         assertThat(expectedUnion.right).isNotEqualTo(imageBounds.right)
         assertThat(expectedUnion.bottom).isNotEqualTo(shapeBounds.bottom)
         assertRectEmuWithinTolerance(expectedUnion, geometry?.bandRect ?: error("geometry 는 null 이 아니어야 한다"))
+
+        // 형상 종류 — revealBandShapes 가 입력 순서대로 종류별 형상을 낸다(Stroke/Shape/Quad).
+        // 정확한 수치(quad 꼭짓점 등)는 ElementDisplayBoundsTest 가 이미 봉인하므로, 여기서는
+        // sealed 하위타입 자체만 판별한다(수치 재유도 없음).
+        val shapes = geometry?.bands?.single()?.shapes ?: error("bands 는 단일 page 1 band 여야 한다")
+        assertThat(shapes.map { it::class }).containsExactly(
+            RevealBandShape.Stroke::class,
+            RevealBandShape.Shape::class,
+            RevealBandShape.Quad::class
+        ).inOrder()
+        assertThat((shapes[0] as RevealBandShape.Stroke).element).isSameInstanceAs(strokeEl)
+        assertThat((shapes[1] as RevealBandShape.Shape).element).isSameInstanceAs(shapeEl)
     }
 
     /** [ElementTransform.apply] 의 Double 경유 회전 절단(±1 EMU, 사전 규정)을 흡수하는 근접 비교. */

@@ -36,12 +36,12 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.RectPx
+import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.presentation.compose.screens.resolveRevealGeometry
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -64,12 +64,10 @@ import org.robolectric.annotation.Config
  * shadow), 각 leg 이 단일 element 입력이라 draw 호출도 정확히 1 회이므로 호출 직후 read-back 한
  * 필드값이 그 호출이 설정한 값과 항상 같다(재사용-mutable 오염 없음).
  *
- * L-S0~L-S3 은 [revealBandShapes] 가 아직 종류 무관 [RevealBandShape.Rect] 하나로만 분류하는
- * seam 위에서 pre-fix RED 를 실측한다 — element 종류별 분류가 구현되면 GREEN 이 된다.
- *
  * dpi 는 72f 로 고정한다 — `CoordinateSystem.emuToPixel`/`pointToPixel` 이 `emu / 12,700`·pt 항등이
  * 되어 기대값이 손계산 리터럴로 닫힌다. `positionCalculator` 는 그 dpi 로 `documentToScreenRect`/
- * `documentToScreenPixel` 을 직접 계산하는 fake([FixedDpiPositionCalculator]).
+ * `documentToScreenPixel` 을 직접 계산하는 fake([FixedDpiPositionCalculator]) — 실 구현체를 감싸지
+ * 않는다(`densityToDpi` 역산 없이 dpi=72 를 그대로 갖는다).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -198,8 +196,36 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(paint.alpha).isEqualTo(38)
     }
 
+    @Test
+    fun `L-S5b 획 경로 alpha 도 factor 로 스케일된다`() {
+        val stroke = strokeAt(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+        val paint = Paint()
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 0.5f, peakArgb, paint, null, mediaContext)
+
+        assertThat(paint.alpha).isEqualTo(38)
+    }
+
+    @Test
+    fun `L-S5c 도형 강조 스타일 사본의 fillStyle alpha 도 factor 로 스케일된다`() {
+        val shape = rectangleShape(RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L))
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val elementSlot = slot<ShapeElement>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 0.5f, peakArgb, Paint(), shapeRenderer, mediaContext)
+
+        verify(exactly = 1) { shapeRenderer.render(canvas, capture(elementSlot), mediaContext) }
+        assertThat(elementSlot.captured.style.fillStyle.alpha).isEqualTo(38)
+    }
+
     // =================================================================================
-    // L-S0~L-S3 — 종류별 형상 가드(pre-fix RED — revealBandShapes 가 종류를 분류하기 전)
+    // L-S0~L-S3 — 종류별 형상 가드(구현 전 RED, 구현 후 GREEN)
     // =================================================================================
 
     /**
@@ -325,6 +351,63 @@ class RevealBandGeometryRenderTest : BaseTest() {
         verify(exactly = 1) { canvas.drawPath(any(), any()) }
         verify(exactly = 0) { shapeRenderer.render(any(), any(), any()) }
         verify(exactly = 0) { canvas.drawRect(any(), any(), any(), any(), any()) }
+    }
+
+    // =================================================================================
+    // L-S6 · L-S7 — 폴백 3종 · 글로우 폭 상수 회귀
+    // =================================================================================
+
+    @Test
+    fun `L-S6a shapeRenderer 가 null 이면 도형도 폴백 사각형으로 그려진다`() {
+        val shape = rectangleShape(RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L))
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
+
+        verify(exactly = 1) { canvas.drawRect(0f, 0f + ownerTopPx, 10f, 20f + ownerTopPx, any()) }
+        verify(exactly = 0) { canvas.drawPath(any(), any()) }
+    }
+
+    @Test
+    fun `L-S6b POLYGON 최소 꼭짓점 미달 도형은 표시 rect 사각형으로 폴백한다`() {
+        val bounds = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
+        val shape = rectangleShape(bounds, shapeType = ShapeType.POLYGON)
+        // vertexCount=2 < ShapeType.POLYGON.minVertices(3) — validate() 가 false, 분류가 Rect 로 폴백.
+        assertThat(shape.geometry.validate(shape.shapeType)).isFalse()
+
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), shapeRenderer, mediaContext)
+
+        verify(exactly = 1) { canvas.drawRect(0f, 0f + ownerTopPx, 10f, 20f + ownerTopPx, any()) }
+        verify(exactly = 0) { shapeRenderer.render(any(), any(), any()) }
+    }
+
+    @Test
+    fun `L-S6c ERASER 획은 path 산출이 없어 표시 rect 사각형으로 폴백한다`() {
+        val bounds = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
+        val stroke = strokeAt(bounds, penType = PenType.ERASER)
+
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(stroke)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), null, mediaContext)
+
+        verify(exactly = 1) { canvas.drawRect(0f, 0f + ownerTopPx, 10f, 20f + ownerTopPx, any()) }
+        verify(exactly = 0) { canvas.drawPath(any(), any()) }
+    }
+
+    @Test
+    fun `L-S7 글로우 폭 상수는 REVEAL_GLOW_MARGIN_PT 6pt 단독 소유`() {
+        assertThat(REVEAL_GLOW_MARGIN_PT).isEqualTo(6f)
+        // L-S1 의 strokeWidth 리터럴(8f)은 이 상수 + PEN baseWidth(2f) 손계산과 결착한다.
+        assertThat(2f + REVEAL_GLOW_MARGIN_PT).isEqualTo(8f)
     }
 }
 
