@@ -4,7 +4,6 @@ import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.DocumentSnapshot
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -74,8 +73,7 @@ class EditorEngineIntegrationTest {
         undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         editorEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
-            undoStack = undoStack,
-            cursorPolicy = CursorPolicy.default()
+            undoStack = undoStack
         )
     }
 

@@ -22,7 +22,7 @@ import org.junit.Test
  * (promote 재매핑)에서는 도달 불가능한 방어선이므로, 각 leg 는 dangling paragraphId 를
  * 직접 조립한 cursor / selection / [BackspaceImpact] 로 방어선을 직접 구동한다.
  *
- * # leg 구성 (호출부 11곳 전축 커버 + default 정책 대조 leg 2건)
+ * # leg 구성 (호출부 11곳 전축 커버)
  *
  * - **leg a**: InsertText — `cursor.paragraphId` 미해상.
  * - **leg b**: DeleteBackward (`BackspaceImpact.None` when arm) — `cursor.paragraphId` 미해상.
@@ -35,20 +35,15 @@ import org.junit.Test
  * - **leg e-orderNull / e-orderedStart**: ApplyTextFormat — `orderSelectionEndpoints` 자체가
  *   `null` 을 내는 국면(anchor / focus 상이한 paragraph 중 하나 미해상)과, 그 함수가 성공
  *   반환한 뒤 `document.flowSegmentsBetween` 의 owner lookup 이 실패하는 국면(anchor == focus
- *   인 단일 paragraph selection 이 그 자체로 미해상)을 각각 분리 구동한다. `cursorPolicy`
- *   구성(default / `crossPermanentSelectionAllowed = true`)에 무관하게 같은 강등으로
- *   귀결되므로 어느 쪽으로 구동해도 무방하다 — **leg e-defaultPolicy-orderNull /
- *   e-defaultPolicy-orderedStart** 가 default 정책 구성으로 같은 두 국면을 대조 구동한다
- *   (ApplyTextFormat 에는 흐름 횡단 selection 사전 차단이 없어 두 구성이 같은 강등 채널로
- *   귀결됨을 봉인).
+ *   인 단일 paragraph selection 이 그 자체로 미해상)을 각각 분리 구동한다.
  * - **leg f**: ApplyParagraphFormat (collapsed selection) — `cursor.paragraphId` 미해상
  *   (owner lookup 실패).
  * - **leg f-selection**: ApplyParagraphFormat (non-collapsed selection, anchor 미해상 +
  *   focus 와 상이 paragraph) — `orderSelectionEndpoints` 의 `null` 을 그대로 전파하는 별도
  *   호출부(collapsed 분기의 leg f 와 다른 owner 해상 경로). leg e-orderNull 과 동형.
  * - **leg g**: InsertParagraphBreak — `cursor.paragraphId` 미해상.
- * - **leg h**: ExtendSelection — cross-PermanentPage clamp 진입 후 `anchor.paragraphId` 미해상
- *   (`clampFocusToAnchorOwnerPermanentPage` 의 nullable 반환 경로).
+ * - **leg h**: ExtendSelection — `resolveCursorTarget` 해상 성공 후 `anchor.paragraphId` 자체가
+ *   어느 PermanentPage 에도 없는 국면(`findOwningPermanentPage` 의 null 반환 경로).
  *
  * @see EditorEngineImpl.execute
  * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
@@ -205,11 +200,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val focus = EditorEngineFixtures.cursorAt(builder, 1, 3)
         val selection = Selection(anchor = anchor, focus = focus)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(
-            layoutEngine = StubLayoutEngine(),
-            cursorPolicy = CursorPolicy.default().copy(crossPermanentSelectionAllowed = true),
-            logger = logger
-        )
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
 
         val result = engine.execute(
             document = builder.document,
@@ -234,79 +225,6 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
 
     @Test
     fun `leg e-orderedStart - ApplyTextFormat with same unresolvable paragraphId on both endpoints degrades to NoOp`() {
-        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
-        val danglingId = ParagraphId.generate()
-        val anchor = Cursor(paragraphId = danglingId, charOffset = 0)
-        val focus = Cursor(paragraphId = danglingId, charOffset = 3)
-        val selection = Selection(anchor = anchor, focus = focus)
-        val logger = RecordingLogger()
-        val engine = EditorEngineImpl(
-            layoutEngine = StubLayoutEngine(),
-            cursorPolicy = CursorPolicy.default().copy(crossPermanentSelectionAllowed = true),
-            logger = logger
-        )
-
-        val result = engine.execute(
-            document = builder.document,
-            cursor = anchor,
-            selection = selection,
-            command = EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
-        )
-
-        assertEquals(
-            ExecutionOutcome.NoOp("cursor-paragraph-unresolvable(${danglingId.raw})"),
-            result.outcome
-        )
-        assertSame(builder.document, result.document)
-        assertEquals(anchor, result.cursor)
-        assertEquals(selection, result.selection)
-
-        assertEquals(1, logger.warnings.size)
-        assertTrue(logger.warnings.single().message.contains(danglingId.raw))
-    }
-
-    /**
-     * 대조 leg — `leg e-orderNull` 과 동일 fixture 를 `CursorPolicy.default()`(프로덕션 DI
-     * 기본값, override 없음) 로 구동해도 같은 강등으로 귀결됨을 봉인한다 — ApplyTextFormat
-     * 에는 흐름 횡단 selection 사전 차단이 없어 두 `cursorPolicy` 구성이 같은 채널로 귀결된다.
-     */
-    @Test
-    fun `leg e-defaultPolicy-orderNull - ApplyTextFormat with unresolvable anchor paragraphId degrades to NoOp under the default policy`() {
-        val builder = EditorEngineFixtures.twoPermanentPagesDocument("Page1Text", "Page2Text")
-        val danglingId = ParagraphId.generate()
-        val anchor = Cursor(paragraphId = danglingId, charOffset = 0)
-        val focus = EditorEngineFixtures.cursorAt(builder, 1, 3)
-        val selection = Selection(anchor = anchor, focus = focus)
-        val logger = RecordingLogger()
-        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
-
-        val result = engine.execute(
-            document = builder.document,
-            cursor = focus,
-            selection = selection,
-            command = EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
-        )
-
-        assertEquals(
-            ExecutionOutcome.NoOp("cursor-paragraph-unresolvable(${danglingId.raw})"),
-            result.outcome
-        )
-        assertSame(builder.document, result.document)
-        assertEquals(focus, result.cursor)
-        assertEquals(selection, result.selection)
-
-        assertEquals(1, logger.warnings.size)
-        val warning = logger.warnings.single()
-        assertTrue(warning.message.contains(danglingId.raw))
-        assertTrue(warning.message.contains("ApplyTextFormat"))
-    }
-
-    /**
-     * 대조 leg — `leg e-orderedStart` 와 동일 fixture(anchor == focus 인 danglingId, 서로 다른
-     * charOffset)를 `CursorPolicy.default()` 로 구동해도 같은 강등으로 귀결됨을 봉인한다.
-     */
-    @Test
-    fun `leg e-defaultPolicy-orderedStart - ApplyTextFormat with same unresolvable paragraphId on both endpoints degrades to NoOp under the default policy`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val danglingId = ParagraphId.generate()
         val anchor = Cursor(paragraphId = danglingId, charOffset = 0)
@@ -364,8 +282,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
      * leg f 는 collapsed selection(owner lookup 실패) 만 구동한다 — non-collapsed selection
      * 에서 `executeApplyParagraphFormat` 이 `orderSelectionEndpoints` 의 `null` 을 강등하는
      * 별도 호출부는 이 leg 이 겨냥한다. leg e-orderNull 과 동형 fixture(anchor 미해상 +
-     * focus 와 상이 paragraph)다 — ApplyParagraphFormat 에는 흐름 횡단 selection 사전 차단이
-     * 없어 `cursorPolicy` 구성과 무관하게 같은 강등에 도달한다.
+     * focus 와 상이 paragraph)다.
      */
     @Test
     fun `leg f-selection - ApplyParagraphFormat with unresolvable anchor paragraphId in a non-collapsed selection degrades to NoOp`() {
@@ -375,11 +292,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
         val focus = EditorEngineFixtures.cursorAt(builder, 1, 3)
         val selection = Selection(anchor = anchor, focus = focus)
         val logger = RecordingLogger()
-        val engine = EditorEngineImpl(
-            layoutEngine = StubLayoutEngine(),
-            cursorPolicy = CursorPolicy.default().copy(crossPermanentSelectionAllowed = true),
-            logger = logger
-        )
+        val engine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), logger = logger)
 
         val result = engine.execute(
             document = builder.document,
@@ -429,7 +342,7 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
     }
 
     @Test
-    fun `leg h - ExtendSelection cross-PermanentPage clamp with unresolvable anchor paragraphId degrades to NoOp`() {
+    fun `leg h - ExtendSelection with unresolvable anchor paragraphId degrades to NoOp`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
         val danglingId = ParagraphId.generate()
         val anchor = Cursor(paragraphId = danglingId, charOffset = 0)

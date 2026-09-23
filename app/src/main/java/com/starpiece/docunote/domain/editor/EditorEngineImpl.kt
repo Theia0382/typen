@@ -114,7 +114,9 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *   - §6.1 reflow 후 cursor / selection 은 [Cursor.paragraphId] 로 그대로 안정 추적됩니다 —
  *     페이지 정체는 소비 시점에 [findOwningPermanentPage] 또는 [LayoutEngine.resolveCaretPosition]
  *     으로 산출합니다 (ADR-0031, ADR-0037).
- *   - §6.3 [clampFocusToAnchorOwnerPermanentPage] — cross-PermanentPage selection 차단.
+ *   - §6.3 [executeExtendSelection] — selection 은 PermanentPage 경계를 넘어 확장된다.
+ *     anchor 의 paragraph 가 어느 PermanentPage 에도 없을 때만 [degradeCursorUnresolvable] 로
+ *     강등된다.
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
  *
@@ -197,10 +199,9 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * [com.starpiece.docunote.domain.layout.model.CaretPosition.pageId] 를 권위 응답으로 삼습니다 —
  * reflow / 격상 후 외부 참조 (cursor / selection) 가 paragraphId 만으로 안정 추적됩니다.
  *
- * cross-PermanentPage selection 시도 시 [cursorPolicy] 의
- * [CursorPolicy.crossPermanentSelectionAllowed] 가 false (default) 면 §6.3 정합으로 focus 가
- * anchor owner 의 PermanentPage 안 boundary 까지로 clamp + [ExecutionOutcome.SelectionClamped]
- * 보고.
+ * cross-PermanentPage selection 은 clamp 없이 그대로 확장된다(§6.3, ADR-0134) — focus 는
+ * [resolveCursorTarget] 의 해상값을 그대로 신고, anchor 의 paragraph 가 어느 PermanentPage 에도
+ * 없을 때만 [ExecutionOutcome.NoOp] 으로 강등한다.
  *
  * # immutable copy-on-write 정책
  *
@@ -228,22 +229,18 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *                        재-layout 채택 시 [rebindLayoutEngine] 으로 교체됩니다.
  * @property undoStack Undo / Redo snapshot LIFO 보관소. mutation 발생 직전의 [DocumentSnapshot]
  *                     이 자동 push 됩니다. default [DefaultUndoStack].
- * @property cursorPolicy Editor 의 동작 정책 — buffering window / cross-PermanentPage selection
- *                        허용 여부.
  * @property logger stale 명령 인자 pageId 가 폴백 경로로 흡수될 때의 관측 채널 (예:
  *                  [executeAddOverlay] 의 폴백 사다리). default [NoOpLogger] — 기존 조립
  *                  전량 무영향.
  *
  * @see EditorEngine
  * @see UndoStack
- * @see CursorPolicy
  * @see <a href="/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석">ADR-0031</a>
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor Spec §4</a>
  */
 class EditorEngineImpl(
     private var layoutEngine: LayoutEngine,
     private val undoStack: UndoStack = DefaultUndoStack(),
-    private val cursorPolicy: CursorPolicy = CursorPolicy.default(),
     private val logger: Logger = NoOpLogger
 ) : EditorEngine {
 
@@ -654,7 +651,6 @@ class EditorEngineImpl(
      * - **push 0** (mutation 0 인 outcome):
      *   - [ExecutionOutcome.NoOp] — empty text / unresolvable target 등 mutation 0 케이스.
      *   - [ExecutionOutcome.BackspaceNoOp] — I-FP5 강제 no-op.
-     *   - [ExecutionOutcome.SelectionClamped] — selection clamp 만 발생, Document 무변동.
      *   - [ExecutionOutcome.PromotionFailed] — Document 무변동.
      *   - [ExecutionOutcome.SplitFailed] — Split atomic transaction 실패, Document 무변동.
      *   - [ExecutionOutcome.MergeFailed] — Merge atomic transaction 실패, Document 무변동.
@@ -695,7 +691,6 @@ class EditorEngineImpl(
             is ExecutionOutcome.OverlayAdded -> true
             is ExecutionOutcome.NoOp,
             is ExecutionOutcome.BackspaceNoOp,
-            is ExecutionOutcome.SelectionClamped,
             is ExecutionOutcome.PromotionFailed,
             is ExecutionOutcome.SplitFailed,
             is ExecutionOutcome.MergeFailed,
@@ -796,9 +791,6 @@ class EditorEngineImpl(
      * [ExecutionOutcome.WordAbsentCaretPlaced], 그 외(`Sentence`/`Paragraph`)면
      * [ExecutionOutcome.TextUnitSelected] / [ExecutionOutcome.TextUnitAbsentCaretPlaced] 로
      * 갈린다(어휘 보존, ADR-0116).
-     *
-     * cross-PermanentPage clamp 는 발생하지 않는다 — 단어 · 문장 · 문단 모두 단일 문단 안이고
-     * 문단은 단일 PermanentPage 소유이기 때문이다.
      */
     private fun executeSelectTextUnit(
         document: Document,
@@ -3546,8 +3538,8 @@ class EditorEngineImpl(
      *    0 으로 이동. `P'` 식별은 [findSplitTargetPermanent] 가 수행 (anchor 의 자식
      *    EphemeralPage chain 직후 첫 PermanentPage 가 새 P').
      *
-     * 5. **selection 해제** — `Selection.collapsed(newCursor)` 로 cross-PermanentPage
-     *    selection 차단 정합 (§6.3 와 일관, spec §8.4.3 정합).
+     * 5. **selection 해제** — `Selection.collapsed(newCursor)` 로 selection 을 새 cursor
+     *    하나로 접는다 (spec §8.4.3 정합).
      *
      * # cursor 소비 정책
      *
@@ -3730,7 +3722,7 @@ class EditorEngineImpl(
             charOffset = 0
         )
 
-        // Step 5 — selection 해제 (cross-PermanentPage 차단 정합, §6.3 / §8.4.3).
+        // Step 5 — selection 해제 (spec §8.4.3).
         val newSelection = Selection.collapsed(newCursor)
 
         return EditorResult(
@@ -3910,8 +3902,8 @@ class EditorEngineImpl(
      *      자동 추적됨.
      *    - cursor 가 **둘 다 아님** : 그대로 유지 (다른 PermanentPage 의 cursor 는 영향 0).
      *
-     * 5. **selection 해제** — `Selection.collapsed(newCursor)` 로 cross-PermanentPage
-     *    selection 차단 정합 (§6.3 와 일관, spec §8.5 정합).
+     * 5. **selection 해제** — `Selection.collapsed(newCursor)` 로 selection 을 새 cursor
+     *    하나로 접는다 (spec §8.5 정합).
      *
      * # invariant 정합
      *
@@ -3993,7 +3985,7 @@ class EditorEngineImpl(
             }
         }
 
-        // Step 5 — selection 해제 (§6.3 / §8.5).
+        // Step 5 — selection 해제 (spec §8.5).
         val newSelection = Selection.collapsed(newCursor)
 
         return EditorResult(
@@ -4592,15 +4584,6 @@ class EditorEngineImpl(
     )
 
     /**
-     * selection 이 단일 PermanentPage 안인지 검증 (spec §6.3 cross-PermanentPage 차단).
-     */
-    private fun Selection.isWithinSinglePermanentPage(document: Document): Boolean {
-        val anchorOwner = document.findOwningPermanentPage(anchor.paragraphId)?.first
-        val focusOwner = document.findOwningPermanentPage(focus.paragraphId)?.first
-        return anchorOwner != null && focusOwner != null && anchorOwner.id == focusOwner.id
-    }
-
-    /**
      * selection 의 anchor / focus 를 Document 의 paragraph 순서로 정렬 — 작은 쪽이 start.
      *
      * 동일 paragraph 면 charOffset 비교(단축 갈래 — owner 해상을 하지 않고도 non-null 을
@@ -4693,9 +4676,10 @@ class EditorEngineImpl(
     /**
      * spec §23.6 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
      *
-     * anchor 는 보존하고 focus 만 [target] 으로 이동. 이동 결과 selection 이 cross-PermanentPage
-     * 가 되면 (§6.3 정책) focus 를 anchor 의 owner PermanentPage 안 boundary 까지로 clamp +
-     * [ExecutionOutcome.SelectionClamped] 보고.
+     * anchor 는 보존하고 focus 만 [target] 으로 이동한다. 이동 결과 selection 이
+     * PermanentPage(흐름) 경계를 넘어도 clamp 하지 않는다(§6.3, ADR-0134) — anchor 의
+     * paragraph 가 어느 PermanentPage 에도 없을 때만(promote 재매핑 누락 등 방어선)
+     * [degradeCursorUnresolvable] 로 강등한다.
      *
      * [resolveCursorTarget] 을 [executeMoveCursor] 와 공유하므로 `Direction(Up/Down, Line)` 도
      * 도메인에서는 이미 동작한다 — Shift+상하 방향키의 실제 결선(키 → 명령 라우팅)과 selection
@@ -4716,33 +4700,13 @@ class EditorEngineImpl(
         val newFocus = resolved.cursor
         val tentativeSelection = Selection(anchor = selection.anchor, focus = newFocus)
 
-        // §6.3 cross-PermanentPage selection 차단 — clamp.
-        if (!cursorPolicy.crossPermanentSelectionAllowed &&
-            !tentativeSelection.isWithinSinglePermanentPage(document)
-        ) {
-            val clampedFocus = clampFocusToAnchorOwnerPermanentPage(
-                document = document,
-                anchor = selection.anchor,
-                tentativeFocus = newFocus
-            ) ?: return degradeCursorUnresolvable(
+        if (document.findOwningPermanentPage(selection.anchor.paragraphId) == null) {
+            return degradeCursorUnresolvable(
                 document = document,
                 cursor = cursor,
                 selection = selection,
                 unresolvedParagraphId = selection.anchor.paragraphId,
                 commandName = "ExtendSelection"
-            )
-            val clampedSelection = Selection(anchor = selection.anchor, focus = clampedFocus)
-            return EditorResult(
-                document = document,
-                cursor = clampedFocus,
-                selection = clampedSelection,
-                outcome = ExecutionOutcome.SelectionClamped(
-                    "Cross-PermanentPage selection clamped to anchor's owner PermanentPage"
-                ),
-                // clamp 는 focus 를 해상 결과 밖의 다른 라인으로 끌어당기므로, clamp 이전 라인
-                // 기준의 goal X 를 그대로 실으면 다음 수직 이동이 어긋난 열을 물려받는다 — 이
-                // 갈래는 goal X 를 싣지 않는다.
-                goalXInContent = null
             )
         }
 
@@ -5079,62 +5043,6 @@ class EditorEngineImpl(
             paragraphId = lastParagraph.id,
             charOffset = paragraphLength
         )
-    }
-
-    /**
-     * §6.3 정합 — selection 의 [focus] 를 [anchor] 의 owner PermanentPage 안 boundary 까지로 clamp.
-     *
-     * [tentativeFocus] 가 anchor 의 owner PermanentPage 와 다른 PermanentPage 에 owned 된 경우
-     * focus 를 anchor 의 owner PermanentPage 의 첫 / 마지막 paragraph 의 boundary 로 clamp.
-     *
-     * # clamp 정책
-     *
-     * - [tentativeFocus] 의 paragraph 가 anchor owner 의 paragraph 보다 *앞* (다른 PermanentPage)
-     *   인 경우 → anchor owner 의 첫 paragraph 의 charOffset == 0.
-     * - [tentativeFocus] 의 paragraph 가 anchor owner 의 paragraph 보다 *뒤* (다른 PermanentPage)
-     *   인 경우 → anchor owner 의 마지막 paragraph 의 charOffset == paragraphLength.
-     * - tentativeFocus owner 가 anchor owner 와 동일한 경우 → tentativeFocus 그대로 (clamp 무관).
-     * - [anchor] 의 paragraph 가 어느 PermanentPage 에도 해상되지 않으면 `null` — 강등은
-     *   호출자([executeExtendSelection])가 [degradeCursorUnresolvable] 로 수행한다.
-     */
-    private fun clampFocusToAnchorOwnerPermanentPage(
-        document: Document,
-        anchor: Cursor,
-        tentativeFocus: Cursor
-    ): Cursor? {
-        val anchorOwnerLookup = document.findOwningPermanentPage(anchor.paragraphId) ?: return null
-        val anchorOwnerPermanentPage = anchorOwnerLookup.first
-        val focusOwner = document.findOwningPermanentPage(tentativeFocus.paragraphId)?.first
-        if (focusOwner != null && focusOwner.id == anchorOwnerPermanentPage.id) {
-            return tentativeFocus
-        }
-
-        // Document 안 PermanentPage 순서 기준으로 focus 의 owner 가 anchor owner 보다 앞 / 뒤 결정.
-        val anchorOwnerPosition = document.pages.indexOfFirst { it.id == anchorOwnerPermanentPage.id }
-        val tentativeFocusOwnerPosition = if (focusOwner != null) {
-            document.pages.indexOfFirst { it.id == focusOwner.id }
-        } else {
-            // focus paragraph 가 어떤 PermanentPage 에도 없음 — anchor owner 의 시작으로 안전 clamp.
-            -1
-        }
-
-        val clampToOwnerStart = tentativeFocusOwnerPosition in 0 until anchorOwnerPosition
-        return if (clampToOwnerStart) {
-            // anchor owner 의 첫 paragraph 의 charOffset == 0.
-            val firstParagraph = anchorOwnerPermanentPage.flow.paragraphs.first()
-            Cursor(
-                paragraphId = firstParagraph.id,
-                charOffset = 0
-            )
-        } else {
-            // anchor owner 의 마지막 paragraph 의 charOffset == paragraphLength.
-            val lastParagraph = anchorOwnerPermanentPage.flow.paragraphs.last()
-            val lastParagraphLength = lastParagraph.runs.sumOf { it.text.length }
-            Cursor(
-                paragraphId = lastParagraph.id,
-                charOffset = lastParagraphLength
-            )
-        }
     }
 
     // =================================================================================

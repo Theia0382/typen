@@ -448,7 +448,7 @@ sealed interface EditorCommand {
      * Editor spec §8.4. cursor 가 EphemeralPage 안이면 부모 PermanentPage 로 자동 resolve
      * 됩니다. paragraph 중간 cursor 면 paragraph split 선행 후 LayoutEngine.split 호출.
      * 분할 후 cursor 는 새 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동합니다.
-     * selection 활성 시 해제 (cross-PermanentPage 차단 정합).
+     * selection 활성 시 새 cursor 하나로 접힙니다.
      *
      * **invariant**:
      * - I-FP1 (PermanentPage 단조 증가): 새 PermanentPage 의 PageId 는 단조증가.

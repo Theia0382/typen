@@ -1,10 +1,10 @@
 package com.starpiece.docunote.domain.editor
 
 /**
- * [EditorEngine] 의 동작 정책 — Undo buffering window / cross-PermanentPage selection 허용
- * 여부 등 Editor 의 사용자 입력 처리 정책을 단일 데이터 클래스로 모음.
+ * [EditorEngine] 의 동작 정책 — Undo buffering window 등 Editor 의 사용자 입력 처리 정책을
+ * 단일 데이터 클래스로 모음.
  *
- * Editor spec §13.4 정합. EditorEngineImpl 의 생성자 인자로 주입되어 동작을 결정합니다.
+ * Editor spec §13.4 정합.
  *
  * # buffering window 의미
  *
@@ -14,45 +14,31 @@ package com.starpiece.docunote.domain.editor
  * window 안 연속 입력은 같은 Undo snapshot 으로 합쳐지고, window 가 만료되면 새 snapshot 이
  * UndoStack 에 push 됩니다.
  *
- * # cross-PermanentPage selection 정책
- *
- * Editor spec §6.3 의 cross-PermanentPage selection 차단 정책입니다.
- *   - false (default): 사용자가 다른 PermanentPage 의 영역으로 selection 을 확장하려 하면
- *     Editor 가 selection 을 owner PermanentPage 안으로 clamp 하고
- *     [ExecutionOutcome.SelectionClamped] 로 ViewModel 에 보고합니다.
- *   - true: cross-PermanentPage selection 을 허용 (현 단계 미지원, 후속 정책 변경 대비 옵션).
- *
  * # 본 데이터 클래스의 immutability
  *
  * `data class` 의 [copy] 패턴으로 일부 필드만 변경한 새 인스턴스를 생성할 수 있습니다.
- * EditorEngineImpl 은 본 인스턴스를 read-only 로만 사용합니다.
  *
  * @property insertBufferWindowMs bufferable 명령([EditorCommand.InsertText] /
  *                                [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward])의
  *                                연속 입력을 단일 Undo entry 로 묶는 buffering window (ms).
  *                                default 800ms.
- * @property crossPermanentSelectionAllowed cross-PermanentPage selection 허용 여부 — false 면
- *                                §6.3 의 차단 정책 적용. default false.
  *
  * @see EditorEngine
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec">Editor spec §13.4</a>
  */
 data class CursorPolicy(
-    val insertBufferWindowMs: Long,
-    val crossPermanentSelectionAllowed: Boolean
+    val insertBufferWindowMs: Long
 ) {
     companion object {
         /**
          * 기본 [CursorPolicy] 인스턴스 — Editor spec §13.4 의 default 값.
          *
          *   - [insertBufferWindowMs] = 800L (ms) — Insert 입력 buffering window.
-         *   - [crossPermanentSelectionAllowed] = false — §6.3 cross-PermanentPage selection 차단.
          *
          * @return 기본 정책 [CursorPolicy] 인스턴스.
          */
         fun default(): CursorPolicy = CursorPolicy(
-            insertBufferWindowMs = 800L,
-            crossPermanentSelectionAllowed = false
+            insertBufferWindowMs = 800L
         )
     }
 }

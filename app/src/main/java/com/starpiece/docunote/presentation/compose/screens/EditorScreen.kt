@@ -380,7 +380,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   NONE no-op drop) / SAF image picker 로 결선된다.
  * - [EditorViewModel.lastOutcome] StateFlow 구독 + [Scaffold] / [SnackbarHost] /
  *   [LaunchedEffect] 분기로 Failed outcome 만 Snackbar 표시한다 (Success / OverlayAdded /
- *   BackspaceNoOp / SelectionClamped / NoOp 은 silent).
+ *   BackspaceNoOp / NoOp 은 silent).
  * - [Document] + [Cursor] 변경 시 [deriveFormattingViewState] 가 cursor 위치의 Run.format 을
  *   읽어 [FormattingViewState] 를 산출한다. EditorViewModel 에 별도 StateFlow 를 두지 않고
  *   Composable 안에서 derive 한다.
@@ -2204,7 +2204,7 @@ internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (o
         is OverlayAddResult.PromotedAndAdded -> null
     }
     ExecutionOutcome.Success, is ExecutionOutcome.BackspaceNoOp,
-    is ExecutionOutcome.SelectionClamped, is ExecutionOutcome.NoOp,
+    is ExecutionOutcome.NoOp,
     ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced,
     is ExecutionOutcome.TextUnitSelected, is ExecutionOutcome.TextUnitAbsentCaretPlaced, null -> null
 }

@@ -317,8 +317,8 @@ class EditorViewModel(
  * 직전 dispatch 의 [ExecutionOutcome] — 사용자 피드백 / 토스트 / 로깅.
  *
  * UI 측은 본 [StateFlow] 를 구독하여 [ExecutionOutcome.PromotionFailed] /
- * [ExecutionOutcome.BackspaceNoOp] / [ExecutionOutcome.SelectionClamped] 등 사용자 알림이
- * 필요한 outcome 에 토스트 / Snackbar / Haptic feedback 을 연동할 수 있습니다.
+ * [ExecutionOutcome.BackspaceNoOp] 등 사용자 알림이 필요한 outcome 에 토스트 / Snackbar /
+ * Haptic feedback 을 연동할 수 있습니다.
  */
  val lastOutcome: StateFlow<ExecutionOutcome> = _lastOutcome.asStateFlow()
 
