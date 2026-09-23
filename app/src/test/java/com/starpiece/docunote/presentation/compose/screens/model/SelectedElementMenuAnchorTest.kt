@@ -15,13 +15,20 @@ import kotlin.math.abs
  *
  * 선택 element context menu 의 상·하 anchor 정의는 **회전 AABB 상단/하단 중앙에서 호출자가 주입하는
  * `topGapEmu`(상단) / `bottomGapEmu`(하단)만큼 수직으로 물러난 점**이다. 두 값은 서로 다르다 — 상단은
- * 회전 핸들이 그 자리에 있으므로 더 크게(52 dp 상당), 하단은 핸들이 없으므로 더 작게(12 dp 상당)
+ * 회전 핸들이 그 자리에 있으므로 더 크게(53 dp 상당), 하단은 핸들이 없으므로 더 작게(13 dp 상당)
  * 물러난다. 이 파일이 그 dp→EMU 환산을 소유하지 않는다 — 호출자(EditorCanvas)가 화면 dp 를 표시
  * 시점 배율로 EMU 화해 두 값을 주입하고, 이 함수는 순수하게 그 두 EMU 값을 AABB 에 적용만 한다.
  *
- * 아래 리터럴 `topGapEmu = 297_180L` / `bottomGapEmu = 68_580L` 은 그 환산의 실제 산출값(52 dp / 12 dp,
+ * 아래 리터럴 `topGapEmu = 302_895L` / `bottomGapEmu = 74_295L` 은 그 환산의 실제 산출값(53 dp / 13 dp,
  * mdpi 기준)이며, 이 테스트는 그 산출 자체가 아니라 "주입된 두 EMU 값을 AABB 상·하에 비대칭으로
  * 적용하는가" 만 검사한다.
+ *
+ * 두 EMU 리터럴은 **수기 독립 산출**이다 — mdpi(160 dpi)·배율 1 에서 1 dp = 1 px 이고 1 px =
+ * 914,400 / 160 = 5,715 EMU 이므로 53 × 5,715 = 302,895, 13 × 5,715 = 74,295 다. 환산 함수를
+ * 호출해 유도하지 않는다. 직전 값 297,180 / 68,580 은 상·하 gap 이 52 / 12 dp 였을 때의 같은
+ * 산출이며, 그 dp 계약이 회전 핸들 원 테두리의 바깥 절반(1 dp)을 빠뜨려 눈에 보이는 여백이
+ * 4 dp 가 아니라 3 dp 였던 것을 고치면서(DOCUNOTE-259 실기기 DV4) 53 / 13 으로 바뀌었다 —
+ * 아래 기대 좌표는 그 계약 변경에 따른 **재산정**이지 실측에 맞춘 조정이 아니다.
  *
  * 공통 입력 `bounds = RectEMU(1_000_000, 2_000_000, 3_000_000, 5_000_000)`
  * (centerX=2_000_000 / centerY=3_500_000 / width=2_000_000 / height=3_000_000).
@@ -58,15 +65,15 @@ import kotlin.math.abs
 class SelectedElementMenuAnchorTest : BaseTest() {
 
     private val bounds = RectEMU(left = 1_000_000, top = 2_000_000, right = 3_000_000, bottom = 5_000_000)
-    private val topGapEmu = 297_180L
-    private val bottomGapEmu = 68_580L
+    private val topGapEmu = 302_895L
+    private val bottomGapEmu = 74_295L
 
     @Test
     fun `H1 identity — anchor 는 bounds 상하 중앙에서 각자의 gap 만큼 비대칭으로 물러난 점`() {
         val (top, bottom) = selectedElementMenuAnchors(bounds, ElementTransform.IDENTITY, topGapEmu, bottomGapEmu)
 
-        assertEquals(PointEMU(2_000_000, 1_702_820), top)
-        assertEquals(PointEMU(2_000_000, 5_068_580), bottom)
+        assertEquals(PointEMU(2_000_000, 1_697_105), top)
+        assertEquals(PointEMU(2_000_000, 5_074_295), bottom)
     }
 
     @Test
@@ -75,8 +82,8 @@ class SelectedElementMenuAnchorTest : BaseTest() {
 
         val (top, bottom) = selectedElementMenuAnchors(bounds, transform, topGapEmu, bottomGapEmu)
 
-        assertEquals(PointEMU(2_700_000, 1_402_820), top)
-        assertEquals(PointEMU(2_700_000, 4_768_580), bottom)
+        assertEquals(PointEMU(2_700_000, 1_397_105), top)
+        assertEquals(PointEMU(2_700_000, 4_774_295), bottom)
     }
 
     @Test
@@ -85,8 +92,8 @@ class SelectedElementMenuAnchorTest : BaseTest() {
 
         val (top, bottom) = selectedElementMenuAnchors(bounds, transform, topGapEmu, bottomGapEmu)
 
-        assertPointEmuWithinTolerance(PointEMU(2_000_000, 1_702_820), top)
-        assertPointEmuWithinTolerance(PointEMU(2_000_000, 5_068_580), bottom)
+        assertPointEmuWithinTolerance(PointEMU(2_000_000, 1_697_105), top)
+        assertPointEmuWithinTolerance(PointEMU(2_000_000, 5_074_295), bottom)
     }
 
     @Test
@@ -95,8 +102,8 @@ class SelectedElementMenuAnchorTest : BaseTest() {
 
         val (top, bottom) = selectedElementMenuAnchors(bounds, transform, topGapEmu, bottomGapEmu)
 
-        assertPointEmuWithinTolerance(PointEMU(2_000_000, 2_202_820), top)
-        assertPointEmuWithinTolerance(PointEMU(2_000_000, 4_568_580), bottom)
+        assertPointEmuWithinTolerance(PointEMU(2_000_000, 2_197_105), top)
+        assertPointEmuWithinTolerance(PointEMU(2_000_000, 4_574_295), bottom)
     }
 
     @Test
@@ -108,8 +115,8 @@ class SelectedElementMenuAnchorTest : BaseTest() {
         val topDistance = bounds.top - top.y
         val bottomDistance = bottom.y - bounds.bottom
 
-        assertEquals(297_180L, topDistance)
-        assertEquals(68_580L, bottomDistance)
+        assertEquals(302_895L, topDistance)
+        assertEquals(74_295L, bottomDistance)
         assertNotEquals(
             "topGapEmu != bottomGapEmu 인 입력인데 실제 거리가 같다면 비대칭이 반영되지 않은 결함이다",
             topDistance,

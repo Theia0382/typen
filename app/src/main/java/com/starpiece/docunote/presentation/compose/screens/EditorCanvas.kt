@@ -1571,9 +1571,10 @@ fun EditorCanvas(
                     ?: selectedImageElement?.takeIf { it.id == contextMenuRequest.elementId }
                         ?.let { it.bounds to it.transform }
             if (geo != null) {
-                // 상·하 gap — 회전 핸들 원 전체를 비우는 상단(52dp 상당) / 핸들 반지름만 비우는
-                //   하단(12dp 상당)을 화면 dp 로 두고 표시 시점 배율로 EMU 화한다(텍스트 메뉴 여유
-                //   산출과 동형 3단 — dp → 화면 px(Density) → page-local EMU(screenLengthToPageLocalEmu)).
+                // 상·하 gap — 회전 핸들 원이 보이는 범위 전체를 비우는 상단(53dp 상당) / 핸들 원의
+                //   시각 바깥 반지름만 비우는 하단(13dp 상당)을 화면 dp 로 두고 표시 시점 배율로 EMU
+                //   화한다(텍스트 메뉴 여유 산출과 동형 3단 — dp → 화면 px(Density) → page-local
+                //   EMU(screenLengthToPageLocalEmu)). 두 값의 산식은 ElementHandleMetrics 가 소유한다.
                 val menuTopGapEmu = screenLengthToPageLocalEmu(
                     screenPx = with(density) { ElementHandleMetrics.MENU_TOP_GAP_DP.dp.toPx() },
                     scale = transformState.scale,

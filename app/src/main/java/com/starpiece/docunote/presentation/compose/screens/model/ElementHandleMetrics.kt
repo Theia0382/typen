@@ -15,10 +15,16 @@ import com.starpiece.docunote.presentation.rendering.ResolvedHandleChrome
  */
 internal object ElementHandleMetrics {
 
-    /** 핸들 원의 시각 반지름(dp). */
+    /**
+     * 핸들 원의 path 반지름(dp) — 원 중심에서 테두리 **중심선**까지의 거리다.
+     *
+     * 눈에 보이는 바깥 반지름은 이 값이 아니다 — 테두리는 path 를 가운데 두고 안팎으로 반씩
+     * 얹히므로 [HANDLE_STROKE_WIDTH_DP] 의 절반만큼 더 바깥까지 칠해진다. 원 **바깥**을 비워야
+     * 하는 산식은 이 값이 아니라 [HANDLE_VISIBLE_OUTER_RADIUS_DP] 를 쓴다.
+     */
     const val HANDLE_RADIUS_DP: Float = 8f
 
-    /** 핸들 원 테두리 두께(dp). */
+    /** 핸들 원 테두리 두께(dp) — path 를 가운데 두고 안팎으로 절반씩 얹힌다. */
     const val HANDLE_STROKE_WIDTH_DP: Float = 2f
 
     /** 선택 bounding box 테두리 두께(dp). */
@@ -58,21 +64,41 @@ internal object ElementHandleMetrics {
     const val MENU_GAP_MARGIN_DP: Float = 4f
 
     /**
+     * 핸들 원이 화면에서 실제로 차지하는 **시각 바깥 반지름**(dp) = path 반지름 + 테두리 바깥 절반.
+     *
+     * 테두리는 path 를 가운데 두고 안팎으로 반씩 얹히므로, 칠해지는 원의 바깥 끝은
+     * [HANDLE_RADIUS_DP](8) 가 아니라 여기에 [HANDLE_STROKE_WIDTH_DP] 의 절반(1)을 더한 9 dp 다.
+     * 핸들 원 바깥에 여백을 남기는 산식([MENU_TOP_GAP_DP] · [MENU_BOTTOM_GAP_DP])이 path 반지름만
+     * 쓰면 그 절반만큼 여백이 잠식되어, 의도한 [MENU_GAP_MARGIN_DP] 중 1 dp 가 테두리에 먹힌다 —
+     * 실제로 그 누락 때문에 메뉴 카드 하단과 회전 핸들 원의 보이는 끝 사이 여백이 4 dp 가 아니라
+     * 3 dp 로 렌더됐다(DOCUNOTE-259 실기기 검증 DV4, 세 배율 실측 2.83 / 3.06 / 3.58 dp).
+     *
+     * 렌더는 [HANDLE_RADIUS_DP] 를 그대로 쓴다 — Canvas 는 path 반지름을 받아 그리고 테두리를 스스로
+     * 얹으므로, 이 값은 "비워야 하는 영역" 을 계산하는 쪽만 쓴다.
+     */
+    private const val HANDLE_VISIBLE_OUTER_RADIUS_DP: Float =
+        HANDLE_RADIUS_DP + HANDLE_STROKE_WIDTH_DP / 2f
+
+    /**
      * element context menu 상단 anchor 가 bounding box 상단에서 물러나는 화면 여백(dp).
      *
-     * 회전 핸들 원 전체(오프셋 + 반지름)에 순수 여백을 더한 합성값 — 회전 핸들이 상단에만 존재하는
-     * 비대칭이 이 상수 하나로 표현된다. 이 산식(오프셋 + 반지름 + 여백)의 유일한 보유처이며,
-     * 소비자·테스트는 이 값을 리터럴로만 비교한다(산식을 재구성하지 않는다).
+     * 회전 핸들 원이 보이는 범위 전체(오프셋 + 시각 바깥 반지름)에 순수 여백을 더한 합성값 —
+     * 회전 핸들이 상단에만 존재하는 비대칭이 이 상수 하나로 표현된다. 이 산식(오프셋 + 시각 바깥
+     * 반지름 + 여백)의 유일한 보유처이며, 소비자·테스트는 이 값을 리터럴로만 비교한다(산식을
+     * 재구성하지 않는다).
      */
-    const val MENU_TOP_GAP_DP: Float = ROTATION_HANDLE_OFFSET_DP + HANDLE_RADIUS_DP + MENU_GAP_MARGIN_DP
+    const val MENU_TOP_GAP_DP: Float =
+        ROTATION_HANDLE_OFFSET_DP + HANDLE_VISIBLE_OUTER_RADIUS_DP + MENU_GAP_MARGIN_DP
 
     /**
      * element context menu 하단 anchor 가 bounding box 하단에서 물러나는 화면 여백(dp).
      *
-     * 하단에는 회전 핸들이 없으므로 핸들 반지름과 순수 여백만 합한다 — [MENU_TOP_GAP_DP] 보다
-     * 작은 비대칭이 회전 핸들의 존재 여부에서 직접 나온다.
+     * 하단에는 회전 핸들이 없으므로 핸들 원의 시각 바깥 반지름과 순수 여백만 합한다 —
+     * [MENU_TOP_GAP_DP] 보다 작은 비대칭이 회전 핸들의 존재 여부에서 직접 나온다. 시각 바깥
+     * 반지름을 쓰는 근거는 상단과 같다([HANDLE_VISIBLE_OUTER_RADIUS_DP]) — 하단 모서리 핸들도
+     * 테두리 바깥 절반만큼 bounding box 아래로 더 칠해지기 때문이다.
      */
-    const val MENU_BOTTOM_GAP_DP: Float = HANDLE_RADIUS_DP + MENU_GAP_MARGIN_DP
+    const val MENU_BOTTOM_GAP_DP: Float = HANDLE_VISIBLE_OUTER_RADIUS_DP + MENU_GAP_MARGIN_DP
 }
 
 /** [dp] 값을 이 [Density] 로 px 화한 뒤 표시 시점 [scale] 로 나눠, 화면에서 dp 크기로 고정되는 content px 를 낸다. */

@@ -29,17 +29,18 @@ import com.starpiece.docunote.domain.layout.model.topRight
  *    만족합니다(빈 rect·역전 rect 가 구조적으로 발생하지 않음).
  * 3. AABB 상단 중앙에서 [topGapEmu] 만큼 위로, 하단 중앙에서 [bottomGapEmu] 만큼 아래로 물러난 점을
  *    각각 상단/하단 anchor 로 반환합니다. 두 값은 **의도적으로 다릅니다** — 상단에만 회전 핸들이
- *    있어(bounding box 상단 중앙에서 화면 dp 오프셋만큼 떨어져 놓이는 원) 그 핸들 원 전체와 순수
- *    여백을 더한 만큼 더 크게 물러나야 하고, 하단은 핸들이 없어 원 반지름과 순수 여백만 더한 만큼만
- *    물러나면 됩니다. 이 함수는 그 비대칭의 **크기**(dp → EMU 환산)를 모릅니다 — 호출자가 화면 dp
- *    상수를 표시 시점 배율로 EMU 화해 두 인자로 주입하고, 이 함수는 AABB 에 그 두 값을 적용만
- *    합니다(SRP) — 즉 신규 상수는 이 파일에 0 입니다.
+ *    있어(bounding box 상단 중앙에서 화면 dp 오프셋만큼 떨어져 놓이는 원) 그 핸들 원이 보이는 범위
+ *    전체와 순수 여백을 더한 만큼 더 크게 물러나야 하고, 하단은 회전 핸들이 없어 원의 시각 바깥
+ *    반지름과 순수 여백만 더한 만큼만 물러나면 됩니다. 이 함수는 그 비대칭의 **크기**(dp → EMU
+ *    환산)를 모릅니다 — 호출자가 화면 dp 상수를 표시 시점 배율로 EMU 화해 두 인자로 주입하고,
+ *    이 함수는 AABB 에 그 두 값을 적용만 합니다(SRP) — 즉 신규 상수는 이 파일에 0 입니다.
  *
- * 상단 gap 이 회전 핸들 원(오프셋 + 반지름)과 순수 여백을 모두 포함하는 크기로 주입되므로, 어떤
- * 회전 각도에서도 메뉴 상단이 회전 핸들 원과 겹치지 않습니다 — 핸들 원의 중심이 AABB 상단을 넘어
- * 돌출하는 양은 오프셋 값 이하이고(원 중심에서 핸들까지 `h/2 + K`, AABB 상단까지 `(w/2)|sin θ| +
- * (h/2)|cos θ|` — 차는 `K·cos θ − (w/2)|sin θ| ≤ K`, `K` = 회전 오프셋), 상단 gap 은 `K` 에 원 반지름과
- * 여백을 더해 그보다 항상 크기 때문입니다.
+ * 상단 gap 이 회전 핸들 원(오프셋 + 원의 **시각 바깥** 반지름)과 순수 여백을 모두 포함하는 크기로
+ * 주입되므로, 어떤 회전 각도에서도 메뉴 상단이 회전 핸들 원과 겹치지 않습니다 — 핸들 원의 중심이
+ * AABB 상단을 넘어 돌출하는 양은 오프셋 값 이하이고(원 중심에서 핸들까지 `h/2 + K`, AABB 상단까지
+ * `(w/2)|sin θ| + (h/2)|cos θ|` — 차는 `K·cos θ − (w/2)|sin θ| ≤ K`, `K` = 회전 오프셋), 상단 gap 은
+ * `K` 에 시각 바깥 반지름(테두리가 path 바깥으로 얹히는 절반까지 포함)과 여백을 더해 그보다 항상
+ * 크기 때문입니다. 반지름을 path 값으로만 잡으면 테두리 절반만큼 여백이 잠식됩니다.
  *
  * # 회전 element 에서 회전 핸들과의 관계
  *
@@ -58,11 +59,12 @@ import com.starpiece.docunote.domain.layout.model.topRight
  *
  * @param bounds 선택 element 의 `element.bounds` (owner-page-local 절대 EMU, ADR-0010).
  * @param transform 선택 element 의 `element.transform`.
- * @param topGapEmu AABB 상단 중앙에서 위로 물러나는 거리(owner-page-local EMU) — 회전 핸들 원 전체와
- *   순수 여백을 포함하는 화면 dp 규격을 호출자가 EMU 화한 값. 기본값 없음(배선 누락이 조용히
- *   되살아나는 것을 막는다).
- * @param bottomGapEmu AABB 하단 중앙에서 아래로 물러나는 거리(owner-page-local EMU) — 핸들 원 반지름과
- *   순수 여백만 포함하는 화면 dp 규격을 호출자가 EMU 화한 값. [topGapEmu] 보다 작다. 기본값 없음.
+ * @param topGapEmu AABB 상단 중앙에서 위로 물러나는 거리(owner-page-local EMU) — 회전 핸들 원이
+ *   보이는 범위 전체와 순수 여백을 포함하는 화면 dp 규격을 호출자가 EMU 화한 값. 기본값 없음(배선
+ *   누락이 조용히 되살아나는 것을 막는다).
+ * @param bottomGapEmu AABB 하단 중앙에서 아래로 물러나는 거리(owner-page-local EMU) — 핸들 원의 시각
+ *   바깥 반지름과 순수 여백만 포함하는 화면 dp 규격을 호출자가 EMU 화한 값. [topGapEmu] 보다 작다.
+ *   기본값 없음.
  * @return `(상단 anchor, 하단 anchor)` — 둘 다 owner-page-local EMU.
  */
 internal fun selectedElementMenuAnchors(

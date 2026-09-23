@@ -12,7 +12,8 @@ import org.junit.Test
  * | 축 | 단언 |
  * |---|---|
  * | dp 관계 불변식 | `ROTATION_HANDLE_OFFSET_DP >= HIT_RADIUS_DP + HANDLE_RADIUS_DP`(40 ≥ 32) |
- * | 파생 메뉴 gap | `MENU_TOP_GAP_DP == 52f`, `MENU_BOTTOM_GAP_DP == 12f` |
+ * | 파생 메뉴 gap | `MENU_TOP_GAP_DP == 53f`, `MENU_BOTTOM_GAP_DP == 13f` |
+ * | 시각 원 전체 비움 | `상단 gap − 오프셋 − 시각 바깥 반지름 9 ≥ 여백 4`, `하단 gap − 9 ≥ 4` |
  * | 배율 역보정 항등식 | `elementHandleChrome(density, scale, dpi).handleRadiusPx × scale == 8f`(scale 0.25 · 4) |
  * | 배율 역보정 항등식(EMU) | `rotationHandleOffsetEmu × scale == 228_600L`(scale 0.25 · 4) |
  *
@@ -31,11 +32,41 @@ class ElementHandleMetricsTest {
             .isAtLeast(ElementHandleMetrics.HIT_RADIUS_DP + ElementHandleMetrics.HANDLE_RADIUS_DP)
     }
 
-    /** 파생 메뉴 gap 리터럴 — 상단은 회전 핸들 원 전체 + 여백, 하단은 핸들 반지름 + 여백. */
+    /**
+     * 파생 메뉴 gap 리터럴 — 상단은 회전 핸들 원 **시각 전체**(오프셋 + 시각 바깥 반지름) + 여백,
+     * 하단은 시각 바깥 반지름 + 여백.
+     *
+     * 리터럴 53 / 13 은 수기 산출값이다 — 시각 바깥 반지름은 path 반지름 8 dp 가 아니라 여기에
+     * 테두리 2 dp 의 **바깥 절반** 1 dp 를 더한 9 dp 다(stroke 는 path 를 가운데 두고 안팎으로
+     * 반씩 얹힌다). 따라서 상단 = 40 + 9 + 4 = 53, 하단 = 9 + 4 = 13 이다. 직전 값 52 / 12 는
+     * 이 바깥 절반을 빠뜨려 실기기에서 눈에 보이는 여백이 의도한 4 dp 가 아니라 3 dp 였다
+     * (DOCUNOTE-259 실기기 검증 DV4 — 세 배율 실측 2.83 / 3.06 / 3.58 dp). 산식을 정정한 결과의
+     * 재산정이며, 테스트를 실측에 맞춰 느슨하게 만든 것이 아니다.
+     */
     @Test
     fun `derived menu gaps match hand-computed literals`() {
-        assertThat(ElementHandleMetrics.MENU_TOP_GAP_DP).isEqualTo(52f)
-        assertThat(ElementHandleMetrics.MENU_BOTTOM_GAP_DP).isEqualTo(12f)
+        assertThat(ElementHandleMetrics.MENU_TOP_GAP_DP).isEqualTo(53f)
+        assertThat(ElementHandleMetrics.MENU_BOTTOM_GAP_DP).isEqualTo(13f)
+    }
+
+    /**
+     * 메뉴 gap 이 회전 핸들 원의 **보이는** 범위 전체를 비우고도 순수 여백이 남는다는 관계 —
+     * 리터럴 동일성(위 leg)과 달리 "무엇을 비워야 하는가" 라는 의미를 고정한다.
+     *
+     * 기대 쪽 두 수 `9f`(시각 바깥 반지름) · `4f`(순수 여백)는 **수기 리터럴**이다 —
+     * `HANDLE_RADIUS_DP + HANDLE_STROKE_WIDTH_DP / 2` · `MENU_GAP_MARGIN_DP` 로 재조립하면 검사
+     * 대상 산식의 복제가 되어 판별력을 잃는다. 이 leg 은 직전 값(52 / 12)에서는 남는 양이 3 dp 라
+     * RED 이며, 실제로 그 상태에서 RED 를 관측한 뒤 산식을 고쳤다.
+     */
+    @Test
+    fun `menu gaps clear the full visible handle circle`() {
+        val visibleOuterRadiusDp = 9f
+
+        assertThat(
+            ElementHandleMetrics.MENU_TOP_GAP_DP -
+                ElementHandleMetrics.ROTATION_HANDLE_OFFSET_DP - visibleOuterRadiusDp
+        ).isAtLeast(4f)
+        assertThat(ElementHandleMetrics.MENU_BOTTOM_GAP_DP - visibleOuterRadiusDp).isAtLeast(4f)
     }
 
     /**
