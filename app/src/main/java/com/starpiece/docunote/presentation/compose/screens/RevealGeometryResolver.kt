@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.screens
 
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.editor.RevealArea
 import com.starpiece.docunote.domain.editor.RevealTarget
@@ -65,7 +66,7 @@ internal data class RevealGeometry(
  *
  * | [RevealTarget.area] | 해상 |
  * |---|---|
- * | [RevealArea.Overlays] | [document] 에 [RevealTarget.ownerPageId] 페이지가 있으면 각 element 의 표시 rect([com.starpiece.docunote.domain.document.model.displayBoundsEmu]) 합집합을 [RevealGeometry.bandRect] 로, [com.starpiece.docunote.presentation.compose.screens.layers.revealBandShapes] 가 분류한 종류별 형상을 [RevealGeometry.bands] 로 |
+ * | [RevealArea.Overlays] | [RevealArea.Overlays.overflowChildIndex] 가 있으면 [RevealTarget.ownerPageId] 페이지의 그 순번 오버플로 자식을 표시 page 로(해상 실패 시 `null`), 없으면 [RevealTarget.ownerPageId] 자신. 그 page 가 [document] 에 있으면 각 element 의 표시 rect([com.starpiece.docunote.domain.document.model.displayBoundsEmu]) 합집합을 [RevealGeometry.bandRect] 로, [com.starpiece.docunote.presentation.compose.screens.layers.revealBandShapes] 가 분류한 종류별 형상을 [RevealGeometry.bands] 로 |
  * | [RevealArea.ParagraphSpan] | [LayoutEngine.resolveSelectionBounds] 로 fragment 를 얻어, 있으면 band = 첫 fragment 의 rect 합집합·bands = 전 fragment(`TEXT_SPAN`), 하나도 없으면(붕괴) caret 줄 × 측정 폭 폴백(`TEXT_COLLAPSED_FALLBACK` — [resolveCollapsedParagraphSpanFallback]) |
  * | [RevealArea.WholePage] | [document] 에서 페이지를 찾아 [LayoutEngine.computeContentArea] 로 본문 영역 rect 를 band 로 |
  *
@@ -73,9 +74,11 @@ internal data class RevealGeometry(
  * @param document 재계산 후 문서(호출자의 현재 문서).
  * @param layoutEngine page-local rect 해상에 쓰는 [LayoutEngine] 인스턴스.
  * @return 해상된 [RevealGeometry], 또는 `null` — [RevealArea.Overlays]·[RevealArea.WholePage] 는 대상
- *   페이지가 [document] 에 없을 때, [RevealArea.ParagraphSpan] 은 붕괴 폴백의 caret 이 해상되지 않거나
- *   (문단 id 소멸 포함) caret 페이지가 없을 때뿐이다. fragment 가 0 개인 붕괴 span 은 `null` 이 아니라
- *   폴백으로 해상된다. 호출자는 `null` 을 "이동·강조 없음" 으로 처리한다.
+ *   페이지가 [document] 에 없거나([RevealArea.Overlays.overflowChildIndex] 가 있는 경우 그 순번의
+ *   오버플로 자식이 소유 [PermanentPage] 안에 없거나 소유 페이지 자체가 [PermanentPage] 가 아닐 때
+ *   포함), [RevealArea.ParagraphSpan] 은 붕괴 폴백의 caret 이 해상되지 않거나(문단 id 소멸 포함)
+ *   caret 페이지가 없을 때뿐이다. fragment 가 0 개인 붕괴 span 은 `null` 이 아니라 폴백으로 해상된다.
+ *   호출자는 `null` 을 "이동·강조 없음" 으로 처리한다.
  */
 internal fun resolveRevealGeometry(
     target: RevealTarget,
@@ -84,13 +87,22 @@ internal fun resolveRevealGeometry(
 ): RevealGeometry? {
     return when (val area = target.area) {
         is RevealArea.Overlays -> {
-            document.pages.find { it.id == target.ownerPageId } ?: return null
+            val ownerPage = document.pages.find { it.id == target.ownerPageId } ?: return null
+            val displayPageId = if (area.overflowChildIndex != null) {
+                (ownerPage as? PermanentPage)?.ephemeralPageIds?.getOrNull(area.overflowChildIndex)
+                    ?: return null // 오버플로 자식 순번 해상 실패 — 진짜 미해상(D10=A).
+            } else {
+                target.ownerPageId
+            }
+            if (displayPageId != target.ownerPageId) {
+                document.pages.find { it.id == displayPageId } ?: return null
+            }
             val rects = area.elements.map { it.displayBoundsEmu() }
             val bandRect = rects.reduce { acc, rect -> acc.union(rect) }
             RevealGeometry(
-                bandPageId = target.ownerPageId,
+                bandPageId = displayPageId,
                 bandRect = bandRect,
-                bands = listOf(RevealHighlightBand(target.ownerPageId, revealBandShapes(area.elements))),
+                bands = listOf(RevealHighlightBand(displayPageId, revealBandShapes(area.elements))),
                 resolution = RevealResolution.OVERLAY
             )
         }

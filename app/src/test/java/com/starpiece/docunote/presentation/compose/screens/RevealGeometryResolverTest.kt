@@ -25,6 +25,7 @@ import com.starpiece.docunote.domain.editor.computeRevealTarget
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockMultiLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
@@ -200,6 +201,67 @@ class RevealGeometryResolverTest {
         val target = RevealTarget(ownerPageId = PageId.generate(), area = RevealArea.Overlays(listOf(element)))
 
         val geometry = resolveRevealGeometry(target, document, newEngine())
+
+        assertThat(geometry).isNull()
+    }
+
+    /**
+     * L-C1 — [RevealArea.Overlays.overflowChildIndex] 가 있으면 표시 page 는 소유
+     * [PermanentPage] 자신이 아니라 그 순번의 오버플로 자식이다.
+     */
+    @Test
+    fun `L-C1 overflowChildIndex 는 표시 page 를 오버플로 자식으로 옮긴다`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val laid = engine.layoutDocument(original)
+        val parent = laid.pages.first { it.id == parentId } as PermanentPage
+        val childId = parent.ephemeralPageIds[0] // fixture 입력 읽기 — resolveRevealGeometry 재유도 아님.
+
+        val rect = RectEMU(left = 100_000L, top = 200_000L, right = 300_000L, bottom = 400_000L)
+        val stroke = strokeAt(rect)
+        val target = RevealTarget(
+            ownerPageId = parentId,
+            area = RevealArea.Overlays(listOf(stroke), overflowChildIndex = 0)
+        )
+
+        val geometry = resolveRevealGeometry(target, laid, engine)
+
+        assertThat(geometry).isNotNull()
+        assertThat(geometry!!.bandPageId).isEqualTo(childId)
+        assertThat(geometry.bandRect).isEqualTo(rect)
+        assertThat(geometry.bands.single().pageId).isEqualTo(childId)
+        assertThat(geometry.resolution).isEqualTo(RevealResolution.OVERLAY)
+    }
+
+    /**
+     * L-C2 — 순번이 실제 오버플로 자식 수를 넘으면(재계산 후 사슬이 그 순번을 채우지 못하면)
+     * 진짜 미해상이다(D10=A) — 소유 페이지로 조용히 대체되지 않는다.
+     */
+    @Test
+    fun `L-C2 overflowChildIndex 해상 실패는 null`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val laid = engine.layoutDocument(original)
+        val parent = laid.pages.first { it.id == parentId } as PermanentPage
+        // 전제 — 이 문서는 자식 2 개(index 0·1)뿐이다.
+        assertThat(parent.ephemeralPageIds).hasSize(2)
+
+        val rect = RectEMU(left = 0L, top = 0L, right = 1_000L, bottom = 1_000L)
+        val stroke = strokeAt(rect)
+        val target = RevealTarget(
+            ownerPageId = parentId,
+            area = RevealArea.Overlays(listOf(stroke), overflowChildIndex = 2)
+        )
+
+        val geometry = resolveRevealGeometry(target, laid, engine)
 
         assertThat(geometry).isNull()
     }

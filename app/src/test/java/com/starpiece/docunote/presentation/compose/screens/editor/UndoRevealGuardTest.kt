@@ -566,6 +566,67 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }
 
+    /**
+     * G8 leg③ — 성공 경로 채록(P49)의 해상 종류·페이지 번호가 실제 대상과 정합한다. G8 leg①
+     * 과 같은 시나리오(page3 → page1 이동을 되돌려 page3 로 복원)에서 undo 직전 로그를 비우고
+     * 채록 1건만 남는지, 그 문면이 실제 착지 페이지(page3, 문서 순서 3번째)와 일치하는지 본다.
+     */
+    @Test
+    fun `G8 leg3 성공 경로 채록에 해상 종류와 페이지 번호가 남는다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page1 = document.pages[0]
+        val page3 = document.pages[2]
+        val elementId = ElementId.generate()
+        val bounds = RectEMU(
+            left = 100L * PageNavigationGuardHarness.EMU_PER_PX,
+            top = 200L * PageNavigationGuardHarness.EMU_PER_PX,
+            right = 250L * PageNavigationGuardHarness.EMU_PER_PX,
+            bottom = 350L * PageNavigationGuardHarness.EMU_PER_PX
+        )
+
+        editorViewModel.dispatch(
+            EditorCommand.AddOverlay(
+                target = EditorCommand.AddOverlay.Target.Page(page3.id),
+                element = rectangleShape(bounds, id = elementId)
+            )
+        )
+        composeTestRule.waitForIdle()
+        editorViewModel.dispatch(
+            EditorCommand.RelocateOverlay(
+                fromPageId = page3.id,
+                toPageId = page1.id,
+                element = rectangleShape(bounds, id = elementId)
+            )
+        )
+        composeTestRule.waitForIdle()
+        panToTop(viewportRect)
+
+        ShadowLog.clear()
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val bandLogs = ShadowLog.getLogsForTag("EditorCanvas")
+            .filter { it.msg.startsWith("reveal band ") }
+        assertWithMessage(
+            "G8 leg③ — 성공 경로 채록이 정확히 1건이어야 한다(실측=${bandLogs.size})"
+        ).that(bandLogs).hasSize(1)
+        assertWithMessage(
+            "G8 leg③ — 채록에 해상 종류(OVERLAY)와 착지 페이지 번호(3)가 남아야 한다(실측=" +
+                "${bandLogs.firstOrNull()?.msg})"
+        ).that(bandLogs.single().msg).startsWith("reveal band resolution=OVERLAY page#=3 ")
+        val unresolvedLogs = ShadowLog.getLogsForTag("EditorCanvas")
+            .count { it.msg.startsWith("reveal geometry unresolved") }
+        assertWithMessage(
+            "G8 leg③ — 해상이 성공했으므로 미해상 채록은 0 이어야 한다(실측=$unresolvedLogs)"
+        ).that(unresolvedLogs).isEqualTo(0)
+    }
+
     // ============================================================
     // G2 — 텍스트 축, 판별력 없음(회귀 방지용, pre-fix 에도 GREEN)
     // ============================================================

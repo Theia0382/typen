@@ -12,6 +12,8 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.compose.screens.RevealResolution
+import com.starpiece.docunote.presentation.compose.screens.resolveRevealGeometry
 import org.junit.Before
 import org.junit.Test
 
@@ -116,6 +118,58 @@ class EditorEngineImplUndoRevealCrossPageTest {
         val elements = (area as RevealArea.Overlays).elements
         assertThat(elements).hasSize(1)
         assertThat(elements[0]).isSameInstanceAs(stroke)
+    }
+
+    // =================================================================================
+    // L-X4b — L-X4 의 Undo 대상은 overflowChildIndex 로 표시 자리를 운반한다.
+    // =================================================================================
+
+    @Test
+    fun `L-X4b undo target carries the overflow child slot as overflowChildIndex`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val laid = layoutEngine.layoutDocument(original)
+        val parent = laid.pages.first { it.id == parentId } as PermanentPage
+        val e1Id = parent.ephemeralPageIds[0]
+        val cursor0 = Cursor(paragraphId = parent.flow.paragraphs.first().id, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val afterAdd = engine.execute(
+            laid, cursor0, selection0,
+            EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(e1Id), element = newStrokeOverlay())
+        )
+        val afterUndo = engine.execute(afterAdd.document, afterAdd.cursor, afterAdd.selection, EditorCommand.Undo)
+
+        val area = afterUndo.revealTarget!!.area as RevealArea.Overlays
+        assertThat(area.overflowChildIndex).isEqualTo(0)
+    }
+
+    // =================================================================================
+    // L-C3 — 산출(domain) → 해상(presentation) 경계를 실제로 건너 — overflowChildIndex 가
+    //   재계산 후 문서에서 올바른 표시 page(격상 전 EphemeralPage id — 순번이 재계산 뒤 같은
+    //   자식 chain 을 그대로 가리킨다)로 해상되는지 확인한다.
+    // =================================================================================
+
+    @Test
+    fun `L-C3 resolveRevealGeometry resolves the undo target to the pre-promotion child page`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val laid = layoutEngine.layoutDocument(original)
+        val parent = laid.pages.first { it.id == parentId } as PermanentPage
+        val e1Id = parent.ephemeralPageIds[0]
+        val cursor0 = Cursor(paragraphId = parent.flow.paragraphs.first().id, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val afterAdd = engine.execute(
+            laid, cursor0, selection0,
+            EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(e1Id), element = newStrokeOverlay())
+        )
+        val afterUndo = engine.execute(afterAdd.document, afterAdd.cursor, afterAdd.selection, EditorCommand.Undo)
+
+        val geometry = resolveRevealGeometry(afterUndo.revealTarget!!, afterUndo.document, layoutEngine)
+
+        assertThat(geometry).isNotNull()
+        assertThat(geometry!!.bandPageId).isEqualTo(e1Id)
+        assertThat(geometry.bandRect).isEqualTo(RectEMU(left = 100L, top = 100L, right = 200L, bottom = 200L))
+        assertThat(geometry.resolution).isEqualTo(RevealResolution.OVERLAY)
     }
 
     // =================================================================================

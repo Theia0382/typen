@@ -1027,6 +1027,17 @@ fun EditorCanvas(
             onRevealHandled()                                                          // 진짜 미해상만 여기서 소진
             return@LaunchedEffect
         }
+        if (BuildConfig.DEBUG) {
+            // 접두 "reveal band " — "reveal geometry unresolved "·"reveal geometry fallback "·
+            //   "follow offsetY " 어느 것과도 겹치지 않는다. 해상이 성공한 모든 경로(폴백 포함)에
+            //   공통으로 찍혀, 실기기에서 "무엇이 어느 페이지로 착지했는가" 를 스크린샷 없이
+            //   로그만으로 판정하는 유일한 앵커다.
+            val pageNumber = currentDocument.pages.indexOfFirst { it.id == geometry.bandPageId } + 1
+            Log.d(
+                "EditorCanvas",
+                "reveal band resolution=${geometry.resolution} page#=$pageNumber bandRect=${geometry.bandRect}"
+            )
+        }
         if (geometry.resolution == RevealResolution.TEXT_COLLAPSED_FALLBACK && BuildConfig.DEBUG) {
             // 접두 "reveal geometry fallback " — 0 자 되돌림 대상(붕괴 span)이 caret 줄 × 측정
             //   폭 폴백으로 해상됐다는 채록. 위 "unresolved" 와 다른 접두를 써서 두 사건을

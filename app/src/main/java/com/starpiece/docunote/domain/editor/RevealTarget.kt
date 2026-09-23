@@ -40,8 +40,18 @@ sealed interface RevealArea {
      *   [com.starpiece.docunote.domain.document.model.ShapeElement.transform] /
      *   [com.starpiece.docunote.domain.document.model.ImageElement.transform] 누적으로
      *   표현된다). 비어 있지 않다 — 빈 list 는 이 갈래를 만들지 않는다.
+     * @property overflowChildIndex 변경 요소가 표시되던 자리가 [RevealTarget.ownerPageId]
+     *   페이지의 오버플로 자식(`PermanentPage.ephemeralPageIds` 의 0 기반 순번)일 때 그 순번,
+     *   소유 페이지 자신이 표시 자리면 `null`(기본값). 강등(격상의 역방향 — 오버플로 자식이
+     *   [com.starpiece.docunote.domain.document.model.EphemeralPage] 로 되돌아가 그 위 overlay
+     *   가 소유 [com.starpiece.docunote.domain.document.model.PermanentPage] 로만 대상을 낼 수
+     *   있게 된 경우)에서만 쓰인다. **식별자가 아니라 순번**이다 —
+     *   [com.starpiece.docunote.domain.document.model.EphemeralPage] 의 id 는 재계산
+     *   ([com.starpiece.docunote.domain.layout.LayoutEngine.layoutDocument])마다 재발급될 수
+     *   있어 그대로 대상에 실으면 표시 시점에 무동작으로 삼켜지지만, 오버플로 자식 chain 은
+     *   결정론적으로 재구성되므로 순번은 재계산을 넘어 유효하다.
      */
-    data class Overlays(val elements: List<PageElement>) : RevealArea
+    data class Overlays(val elements: List<PageElement>, val overflowChildIndex: Int? = null) : RevealArea
 
     /**
      * 문단 범위 — 텍스트 변경이 만든 영역이다. 실제 rect 는 재계산 후 문서에 대한 레이아웃
