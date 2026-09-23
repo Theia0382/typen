@@ -272,6 +272,139 @@ class RevealTargetScannerTest {
     }
 
     // =================================================================================
+    // L-X1~L-X3 · L-X9 — 문서 전역 identity 로 판정하는 overlay 우선 탐색(페이지 횡단 이동).
+    //   구조(페이지 신설·삭제) 항목은 이 갈래 밖이다(L-X7·L-X8 은 EditorEngineImplUndoRevealCrossPageTest 소관).
+    // =================================================================================
+
+    /**
+     * `RelocateOverlay` 앞 → 뒤 페이지 이동을 되돌리는 entry 의 동형(R-C4) — 같은 id 도형이
+     * before 는 page1(transform 변형 상태), after 는 page2(항등, 복원된 상태)에 있다. 도착
+     * 페이지(page2)가 첫 대상으로 잡혀야 한다.
+     */
+    @Test
+    fun `L-X1 overlay moved forward-to-back yields arrival at the destination page`() {
+        val page1Id = PageId.generate()
+        val page2Id = PageId.generate()
+        val page1Paragraphs = listOf(paragraph("One"))
+        val page2Paragraphs = listOf(paragraph("Two"))
+        val elementId = ElementId.generate()
+        val bounds = RectEMU(0L, 0L, 100L, 100L)
+        val s1 = shapeAt(elementId, bounds, transform = ElementTransform(offsetY = 50L))
+        val s0 = shapeAt(elementId, bounds)
+
+        val beforePage1 = permanentPage(id = page1Id, overlays = listOf(s1), paragraphs = page1Paragraphs)
+        val beforePage2 = permanentPage(id = page2Id, overlays = emptyList(), paragraphs = page2Paragraphs)
+        val beforeDoc = document(listOf(beforePage1, beforePage2))
+
+        val afterPage1 = permanentPage(id = page1Id, overlays = emptyList(), paragraphs = page1Paragraphs)
+        val afterPage2 = permanentPage(id = page2Id, overlays = listOf(s0), paragraphs = page2Paragraphs)
+        val afterDoc = document(listOf(afterPage1, afterPage2))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(page2Id)
+        val elements = (result.area as RevealArea.Overlays).elements
+        assertThat(elements).hasSize(1)
+        assertThat(elements[0]).isSameInstanceAs(s0)
+    }
+
+    /**
+     * L-X1 의 역방향 — 인접 안전 대조(이미 문서 순서 첫 페이지가 도착 페이지라 결과가 같다).
+     */
+    @Test
+    fun `L-X2 overlay moved back-to-forward yields arrival at the earlier page`() {
+        val page1Id = PageId.generate()
+        val page2Id = PageId.generate()
+        val page1Paragraphs = listOf(paragraph("One"))
+        val page2Paragraphs = listOf(paragraph("Two"))
+        val elementId = ElementId.generate()
+        val bounds = RectEMU(0L, 0L, 100L, 100L)
+        val s0 = shapeAt(elementId, bounds)
+        val s1 = shapeAt(elementId, bounds, transform = ElementTransform(offsetY = 50L))
+
+        val beforePage1 = permanentPage(id = page1Id, overlays = emptyList(), paragraphs = page1Paragraphs)
+        val beforePage2 = permanentPage(id = page2Id, overlays = listOf(s0), paragraphs = page2Paragraphs)
+        val beforeDoc = document(listOf(beforePage1, beforePage2))
+
+        val afterPage1 = permanentPage(id = page1Id, overlays = listOf(s1), paragraphs = page1Paragraphs)
+        val afterPage2 = permanentPage(id = page2Id, overlays = emptyList(), paragraphs = page2Paragraphs)
+        val afterDoc = document(listOf(afterPage1, afterPage2))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(page1Id)
+        val elements = (result.area as RevealArea.Overlays).elements
+        assertThat(elements).hasSize(1)
+        assertThat(elements[0]).isSameInstanceAs(s1)
+    }
+
+    /**
+     * 한 entry 가 page1 에서 두 가지를 함께 바꾼다 — element `e` 는 page2 로 옮겨 가고(departure),
+     * element `T` 는 page1 에 남아 인스턴스만 바뀐다(같은 페이지 변경). page1 이 문서 순서 첫
+     * 페이지라 그 자리에서 바로 대상이 잡혀야 하고, 그 목록에는 `T` 만 실려야 한다 — 옮겨 간
+     * `e` 는 도착 페이지(page2)의 몫이지만 page1 이 먼저 반환되어 별도로 보고되지 않는다.
+     */
+    @Test
+    fun `L-X3 mixed entry reports only the same-page change at the first page, not the departed element`() {
+        val page1Id = PageId.generate()
+        val page2Id = PageId.generate()
+        val page1Paragraphs = listOf(paragraph("One"))
+        val page2Paragraphs = listOf(paragraph("Two"))
+        val movedId = ElementId.generate()
+        val tId = ElementId.generate()
+        val movedBounds = RectEMU(0L, 0L, 100L, 100L)
+        val tBounds = RectEMU(200L, 200L, 300L, 300L)
+        val s1Moved = shapeAt(movedId, movedBounds)
+        val tBefore = shapeAt(tId, tBounds)
+        val s0Moved = shapeAt(movedId, movedBounds)
+        val tAfter = shapeAt(tId, tBounds, transform = ElementTransform(offsetY = 10L))
+
+        val beforePage1 = permanentPage(id = page1Id, overlays = listOf(s1Moved, tBefore), paragraphs = page1Paragraphs)
+        val beforePage2 = permanentPage(id = page2Id, overlays = emptyList(), paragraphs = page2Paragraphs)
+        val beforeDoc = document(listOf(beforePage1, beforePage2))
+
+        val afterPage1 = permanentPage(id = page1Id, overlays = listOf(tAfter), paragraphs = page1Paragraphs)
+        val afterPage2 = permanentPage(id = page2Id, overlays = listOf(s0Moved), paragraphs = page2Paragraphs)
+        val afterDoc = document(listOf(afterPage1, afterPage2))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(page1Id)
+        val elements = (result.area as RevealArea.Overlays).elements
+        assertThat(elements).hasSize(1)
+        assertThat(elements[0]).isSameInstanceAs(tAfter)
+    }
+
+    /**
+     * `MergeAdjacentPages` Undo 의 동형 — 구조 변경(pageB 신설) entry 에서, pageA 에서 사라진
+     * 요소 `b1` 이 전역적으로 pageB 로 옮겨 갔을 뿐(소멸이 아님)이라 pageA 의 overlay 변경으로
+     * 잘못 보고돼선 안 된다. 대상은 신설된 pageB 전체다.
+     */
+    @Test
+    fun `L-X9 structural entry excludes an overlay that migrated to a newly restored page`() {
+        val pageAId = PageId.generate()
+        val pageBId = PageId.generate()
+        val pageAParagraphs = listOf(paragraph("A"))
+        val pageBParagraphs = listOf(paragraph("B"))
+        val a1 = stroke(ElementId.generate(), RectEMU(0L, 0L, 10L, 10L))
+        val b1 = stroke(ElementId.generate(), RectEMU(20L, 20L, 30L, 30L))
+
+        val beforePageA = permanentPage(id = pageAId, overlays = listOf(a1, b1), paragraphs = pageAParagraphs)
+        val beforeDoc = document(listOf(beforePageA))
+
+        val afterPageA = permanentPage(id = pageAId, overlays = listOf(a1), paragraphs = pageAParagraphs)
+        val afterPageB = permanentPage(id = pageBId, overlays = listOf(b1), paragraphs = pageBParagraphs)
+        val afterDoc = document(listOf(afterPageA, afterPageB))
+
+        val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isEqualTo(RevealTarget(ownerPageId = pageBId, area = RevealArea.WholePage))
+    }
+
+    // =================================================================================
     // (c) pageSettings 변경 → WholePage
     // =================================================================================
 

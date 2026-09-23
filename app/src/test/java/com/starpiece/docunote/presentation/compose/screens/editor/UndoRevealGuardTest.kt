@@ -116,8 +116,12 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         composeTestRule.waitForIdle()
     }
 
-    private fun rectangleShape(bounds: RectEMU, transform: ElementTransform = ElementTransform.IDENTITY) = ShapeElement(
-        id = ElementId.generate(),
+    private fun rectangleShape(
+        bounds: RectEMU,
+        transform: ElementTransform = ElementTransform.IDENTITY,
+        id: ElementId = ElementId.generate()
+    ) = ShapeElement(
+        id = id,
         bounds = bounds,
         zOrder = 0,
         shapeType = ShapeType.RECTANGLE,
@@ -419,6 +423,150 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     // ============================================================
+    // G8 — 페이지 횡단 이동(RelocateOverlay) 되돌림의 뷰포트 추종 — 대상이 도착 페이지여야
+    //   한다(R-C4). 수리 전 RevealTargetScanner 는 문서 순서를 페이지별로 훑다 첫 페이지에서
+    //   즉시 반환해, "옮겨 간" element 의 옛 자리(출발 페이지)가 이미 여백 밴드 안이면 그 자리를
+    //   대상으로 잘못 반환하고(false), write 자체가 발생하지 않는다(pre-fix RED).
+    // ============================================================
+
+    @Test
+    fun `G8 leg1 앞에서 뒤로 옮긴 되돌림은 도착 페이지로 이동`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page1 = document.pages[0]
+        val page3 = document.pages[2]
+        val elementId = ElementId.generate()
+        val leftPx = 100L
+        val topPx = 200L
+        val rightPx = 250L
+        val bottomPx = 350L
+        val bounds = RectEMU(
+            left = leftPx * PageNavigationGuardHarness.EMU_PER_PX,
+            top = topPx * PageNavigationGuardHarness.EMU_PER_PX,
+            right = rightPx * PageNavigationGuardHarness.EMU_PER_PX,
+            bottom = bottomPx * PageNavigationGuardHarness.EMU_PER_PX
+        )
+
+        editorViewModel.dispatch(
+            EditorCommand.AddOverlay(
+                target = EditorCommand.AddOverlay.Target.Page(page3.id),
+                element = rectangleShape(bounds, id = elementId)
+            )
+        )
+        composeTestRule.waitForIdle()
+
+        editorViewModel.dispatch(
+            EditorCommand.RelocateOverlay(
+                fromPageId = page3.id,
+                toPageId = page1.id,
+                element = rectangleShape(bounds, id = elementId)
+            )
+        )
+        composeTestRule.waitForIdle()
+
+        panToTop(viewportRect)
+        val rootYAfterPan = contentAnchorRootY()
+        assertWithMessage(
+            "전제 — pan 뒤 offsetY=0(뷰포트 top)이어야 한다(실측=$rootYAfterPan, 기대=${viewportRect.top})"
+        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+        assertWithMessage(
+            "전제 — pre-fix 자리(page1, bottomPx=$bottomPx)가 여백 밴드 안이어야 write 억제의 " +
+                "근거가 성립한다(상한=${0.96f * viewportRect.height})"
+        ).that(bottomPx.toFloat()).isAtMost(0.96f * viewportRect.height)
+
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val bandBottomPx = pageTop + bottomPx.toFloat()
+        val pR = 0.04f * viewportRect.height
+        val expectedOffsetY = bandBottomPx - viewportRect.height + pR
+        assertWithMessage(
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(1f)
+        val expectedRootY = viewportRect.top - expectedOffsetY
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "G8 leg① — 앞 → 뒤로 옮긴 되돌림은 도착(page3) 페이지 밴드로 이동해야 한다" +
+                "(기대 rootY=$expectedRootY, 실측=$actualRootY)"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+    }
+
+    @Test
+    fun `G8 leg2 redo 로 다시 옮긴 되돌림도 도착 페이지로 이동`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(3)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+
+        val page1 = document.pages[0]
+        val page3 = document.pages[2]
+        val elementId = ElementId.generate()
+        val leftPx = 100L
+        val topPx = 200L
+        val rightPx = 250L
+        val bottomPx = 350L
+        val deltaPx = 100L
+        val bounds = RectEMU(
+            left = leftPx * PageNavigationGuardHarness.EMU_PER_PX,
+            top = topPx * PageNavigationGuardHarness.EMU_PER_PX,
+            right = rightPx * PageNavigationGuardHarness.EMU_PER_PX,
+            bottom = bottomPx * PageNavigationGuardHarness.EMU_PER_PX
+        )
+        val deltaEmu = deltaPx * PageNavigationGuardHarness.EMU_PER_PX
+
+        editorViewModel.dispatch(
+            EditorCommand.AddOverlay(
+                target = EditorCommand.AddOverlay.Target.Page(page1.id),
+                element = rectangleShape(bounds, id = elementId)
+            )
+        )
+        composeTestRule.waitForIdle()
+
+        editorViewModel.dispatch(
+            EditorCommand.RelocateOverlay(
+                fromPageId = page1.id,
+                toPageId = page3.id,
+                element = rectangleShape(bounds, transform = ElementTransform(offsetY = deltaEmu), id = elementId)
+            )
+        )
+        composeTestRule.waitForIdle()
+
+        editorViewModel.undo()
+        composeTestRule.waitForIdle()
+
+        panToTop(viewportRect)
+        val rootYAfterPan = contentAnchorRootY()
+        assertWithMessage(
+            "전제 — pan 뒤 offsetY=0(뷰포트 top)이어야 한다(실측=$rootYAfterPan, 기대=${viewportRect.top})"
+        ).that(rootYAfterPan.toDouble()).isWithin(1.0).of(viewportRect.top.toDouble())
+
+        editorViewModel.redo()
+        composeTestRule.waitForIdle()
+
+        val pageTop = 2 * PageNavigationGuardHarness.PAGE_HEIGHT_PX
+        val bandBottomPx = pageTop + bottomPx.toFloat() + deltaPx.toFloat()
+        val pR = 0.04f * viewportRect.height
+        val expectedOffsetY = bandBottomPx - viewportRect.height + pR
+        assertWithMessage(
+            "전제(판별력) — 기대 offsetY($expectedOffsetY) 가 1 초과여야 pan 직후(0)와 구분된다"
+        ).that(expectedOffsetY).isGreaterThan(1f)
+        val expectedRootY = viewportRect.top - expectedOffsetY
+        val actualRootY = contentAnchorRootY()
+        assertWithMessage(
+            "G8 leg② — Redo 로 다시 옮긴 되돌림도 도착(page3) 페이지 밴드로 이동해야 한다" +
+                "(기대 rootY=$expectedRootY, 실측=$actualRootY)"
+        ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
+    }
+
+    // ============================================================
     // G2 — 텍스트 축, 판별력 없음(회귀 방지용, pre-fix 에도 GREEN)
     // ============================================================
 
@@ -468,7 +616,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     // ============================================================
 
     @Test
-    fun `G3 C2 도형도구 무장중에도 undo 가 화면을 움직인다`() {
+    fun `G3 도형도구 무장중에도 undo 가 화면을 움직인다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(3)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -512,7 +660,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
         val expectedRootY = viewportRect.top - expectedOffsetY
         val actualRootY = contentAnchorRootY()
         assertWithMessage(
-            "G3 C-2 — ShapeDrawing 무장 중에도 Undo 되돌림 밴드로 이동해야 한다(InputMode " +
+            "G3 — ShapeDrawing 무장 중에도 Undo 되돌림 밴드로 이동해야 한다(InputMode " +
                 "게이트 없음) — 기대 rootY=$expectedRootY, 실측=$actualRootY"
         ).that(actualRootY.toDouble()).isWithin(1.0).of(expectedRootY.toDouble())
     }

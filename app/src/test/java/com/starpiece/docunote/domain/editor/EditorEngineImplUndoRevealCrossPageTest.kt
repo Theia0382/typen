@@ -1,0 +1,280 @@
+package com.starpiece.docunote.domain.editor
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * 단위 테스트 — [computeRevealTarget] 이 EphemeralPage 격상·강등을 가로지르는 [EditorEngineImpl.undo]
+ * / [EditorEngineImpl.redo] 사슬 위에서 올바른 대상을 산출하는지, 그리고 페이지 신설·삭제(구조
+ * 변경) entry 에서는 overlay 우선 탐색이 개입하지 않고 현행 페이지 순서 규칙(페이지 전체 강조)이
+ * 유지되는지를 검증한다.
+ *
+ * [RevealTargetScannerTest] 가 [computeRevealTarget] 자체를 합성 fixture 로 전담하는 것과 달리,
+ * 본 파일은 실 [LayoutEngineImpl] 로 격상([com.starpiece.docunote.domain.layout.LayoutEngine.promote])·
+ * reflow 를 실제로 구동해 그 산출물을 [EditorEngineImpl] 에 흘려 넣는다 — 합성 fixture 로는 만들
+ * 수 없는 EphemeralPage ↔ PermanentPage 세대 전환(자식 chain 형성·PageId 승계)이 정확성의 근거다.
+ */
+class EditorEngineImplUndoRevealCrossPageTest {
+
+    private lateinit var layoutEngine: LayoutEngineImpl
+    private lateinit var undoStack: DefaultUndoStack
+    private lateinit var engine: EditorEngineImpl
+
+    @Before
+    fun setUp() {
+        layoutEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        undoStack = DefaultUndoStack(bufferWindowMs = 0L)
+        engine = EditorEngineImpl(layoutEngine = layoutEngine, undoStack = undoStack)
+    }
+
+    private fun newStrokeOverlay(): StrokeElement {
+        val bounds = RectEMU(left = 100L, top = 100L, right = 200L, bottom = 200L)
+        return StrokeElement(
+            id = ElementId.generate(),
+            bounds = bounds,
+            zOrder = 0,
+            penType = PenType.PEN,
+            color = 0xFF000000.toInt(),
+            baseWidth = 1f,
+            points = listOf(
+                StrokePoint(x = bounds.left, y = bounds.top, pressure = 1f, timestamp = 0L),
+                StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1f, timestamp = 1L)
+            )
+        )
+    }
+
+    // =================================================================================
+    // L-X4 / L-X5 — 격상 promotion 을 가로지르는 AddOverlay 의 Undo(강등)·Redo(재격상)
+    // =================================================================================
+
+    @Test
+    fun `L-X4 undo of an overlay that promoted an overflow page demotes it and reveals the vanished element at the parent`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val laid = layoutEngine.layoutDocument(original)
+        val parent = laid.pages.first { it.id == parentId } as PermanentPage
+        val e1Id = parent.ephemeralPageIds[0]
+        val cursor0 = Cursor(paragraphId = parent.flow.paragraphs.first().id, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val stroke = newStrokeOverlay()
+        val afterAdd = engine.execute(
+            laid, cursor0, selection0,
+            EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(e1Id), element = stroke)
+        )
+        // 전제 — 격상이 실제로 일어나 e1Id 가 PermanentPage 가 됐다(그렇지 않으면 이 leg 는 vacuous).
+        assertThat(afterAdd.document.pages.first { it.id == e1Id }).isInstanceOf(PermanentPage::class.java)
+
+        val afterUndo = engine.execute(afterAdd.document, afterAdd.cursor, afterAdd.selection, EditorCommand.Undo)
+
+        assertThat(afterUndo.revealTarget).isNotNull()
+        assertThat(afterUndo.revealTarget!!.ownerPageId).isEqualTo(parentId)
+        val area = afterUndo.revealTarget!!.area
+        assertThat(area).isInstanceOf(RevealArea.Overlays::class.java)
+        val elements = (area as RevealArea.Overlays).elements
+        assertThat(elements).hasSize(1)
+        assertThat(elements[0]).isSameInstanceAs(stroke)
+    }
+
+    @Test
+    fun `L-X5 redo re-promotes the overflow page and reveals the arrived element at the promoted page`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val laid = layoutEngine.layoutDocument(original)
+        val parent = laid.pages.first { it.id == parentId } as PermanentPage
+        val e1Id = parent.ephemeralPageIds[0]
+        val cursor0 = Cursor(paragraphId = parent.flow.paragraphs.first().id, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val stroke = newStrokeOverlay()
+        val afterAdd = engine.execute(
+            laid, cursor0, selection0,
+            EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(e1Id), element = stroke)
+        )
+        val afterUndo = engine.execute(afterAdd.document, afterAdd.cursor, afterAdd.selection, EditorCommand.Undo)
+
+        val afterRedo = engine.execute(afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo)
+
+        assertThat(afterRedo.revealTarget).isNotNull()
+        assertThat(afterRedo.revealTarget!!.ownerPageId).isEqualTo(e1Id)
+        val area = afterRedo.revealTarget!!.area
+        assertThat(area).isInstanceOf(RevealArea.Overlays::class.java)
+        val elements = (area as RevealArea.Overlays).elements
+        assertThat(elements).hasSize(1)
+        assertThat(elements[0]).isSameInstanceAs(stroke)
+    }
+
+    // =================================================================================
+    // L-X6 — Permanent 페이지에서 overflow 자식(EphemeralPage, 격상 유발)으로 옮기는
+    //   RelocateOverlay 의 Undo(도착 전 자리로 복원, 인접 안전 대조) · Redo(재격상, RED)
+    // =================================================================================
+
+    @Test
+    fun `L-X6 undo of a relocate into an overflow child restores the element at the origin permanent page`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val laid = layoutEngine.layoutDocument(original)
+        val parent = laid.pages.first { it.id == parentId } as PermanentPage
+        val e1Id = parent.ephemeralPageIds[0]
+        val cursor0 = Cursor(paragraphId = parent.flow.paragraphs.first().id, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val elementId = ElementId.generate()
+        val bounds = RectEMU(left = 0L, top = 0L, right = 100L, bottom = 100L)
+        val s0 = StrokeElement(
+            id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
+            color = 0xFF000000.toInt(), baseWidth = 1f,
+            points = listOf(
+                StrokePoint(x = bounds.left, y = bounds.top, pressure = 1f, timestamp = 0L),
+                StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1f, timestamp = 1L)
+            )
+        )
+        val afterAddP = engine.execute(
+            laid, cursor0, selection0,
+            EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(parentId), element = s0)
+        )
+
+        val s1 = StrokeElement(
+            id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
+            color = 0xFF000000.toInt(), baseWidth = 1f,
+            points = listOf(
+                StrokePoint(x = bounds.left, y = bounds.top, pressure = 1f, timestamp = 0L),
+                StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1f, timestamp = 1L)
+            )
+        )
+        val afterRelocate = engine.execute(
+            afterAddP.document, afterAddP.cursor, afterAddP.selection,
+            EditorCommand.RelocateOverlay(fromPageId = parentId, toPageId = e1Id, element = s1)
+        )
+        // 전제 — relocate 대상이 EphemeralPage 였으므로 격상이 일어났다.
+        assertThat(afterRelocate.document.pages.first { it.id == e1Id }).isInstanceOf(PermanentPage::class.java)
+
+        val afterUndo = engine.execute(
+            afterRelocate.document, afterRelocate.cursor, afterRelocate.selection, EditorCommand.Undo
+        )
+
+        assertThat(afterUndo.revealTarget).isEqualTo(
+            RevealTarget(ownerPageId = parentId, area = RevealArea.Overlays(listOf(s0)))
+        )
+    }
+
+    @Test
+    fun `L-X6 redo re-relocates the element into the promoted overflow child`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val laid = layoutEngine.layoutDocument(original)
+        val parent = laid.pages.first { it.id == parentId } as PermanentPage
+        val e1Id = parent.ephemeralPageIds[0]
+        val cursor0 = Cursor(paragraphId = parent.flow.paragraphs.first().id, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val elementId = ElementId.generate()
+        val bounds = RectEMU(left = 0L, top = 0L, right = 100L, bottom = 100L)
+        val s0 = StrokeElement(
+            id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
+            color = 0xFF000000.toInt(), baseWidth = 1f,
+            points = listOf(
+                StrokePoint(x = bounds.left, y = bounds.top, pressure = 1f, timestamp = 0L),
+                StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1f, timestamp = 1L)
+            )
+        )
+        val afterAddP = engine.execute(
+            laid, cursor0, selection0,
+            EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(parentId), element = s0)
+        )
+        val s1 = StrokeElement(
+            id = elementId, bounds = bounds, zOrder = 0, penType = PenType.PEN,
+            color = 0xFF000000.toInt(), baseWidth = 1f,
+            points = listOf(
+                StrokePoint(x = bounds.left, y = bounds.top, pressure = 1f, timestamp = 0L),
+                StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1f, timestamp = 1L)
+            )
+        )
+        val afterRelocate = engine.execute(
+            afterAddP.document, afterAddP.cursor, afterAddP.selection,
+            EditorCommand.RelocateOverlay(fromPageId = parentId, toPageId = e1Id, element = s1)
+        )
+        val afterUndo = engine.execute(
+            afterRelocate.document, afterRelocate.cursor, afterRelocate.selection, EditorCommand.Undo
+        )
+
+        val afterRedo = engine.execute(afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo)
+
+        assertThat(afterRedo.revealTarget).isNotNull()
+        assertThat(afterRedo.revealTarget!!.ownerPageId).isEqualTo(e1Id)
+        val area = afterRedo.revealTarget!!.area
+        assertThat(area).isInstanceOf(RevealArea.Overlays::class.java)
+        val elements = (area as RevealArea.Overlays).elements
+        assertThat(elements).hasSize(1)
+        assertThat(elements[0]).isSameInstanceAs(s1)
+    }
+
+    // =================================================================================
+    // L-X7 — 자식 없는 PermanentPage 삭제(구조 변경) — overlay 우선 탐색이 개입하지 않고
+    //   페이지 전체 강조가 유지된다(회귀 leg — 범위 조건 누락 구현은 이 leg 를 RED 로 만든다).
+    // =================================================================================
+
+    @Test
+    fun `L-X7 delete of a childless page with an overlay still reveals the whole page, not its overlay`() {
+        val settings = LayoutEngineV2Fixtures.smallPageSettings()
+        val qPara = LayoutEngineV2Fixtures.paragraph(text = "Q")
+        val dPara = LayoutEngineV2Fixtures.paragraph(text = "D")
+        val rPara = LayoutEngineV2Fixtures.paragraph(text = "R")
+        val qPage = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(qPara))
+        val dPage = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(dPara))
+        val rPage = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(rPara))
+        val original = LayoutEngineV2Fixtures.document(pages = listOf(qPage, dPage, rPage))
+        val laid = layoutEngine.layoutDocument(original)
+
+        val cursorD = Cursor(paragraphId = dPara.id, charOffset = 0)
+        val selectionD = Selection.collapsed(cursorD)
+        val afterAdd = engine.execute(
+            laid, cursorD, selectionD,
+            EditorCommand.AddOverlay(target = EditorCommand.AddOverlay.Target.Page(dPage.id), element = newStrokeOverlay())
+        )
+        val afterDelete = engine.execute(afterAdd.document, cursorD, selectionD, EditorCommand.DeletePage)
+
+        val afterUndo = engine.execute(afterDelete.document, afterDelete.cursor, afterDelete.selection, EditorCommand.Undo)
+        assertThat(afterUndo.revealTarget).isEqualTo(RevealTarget(ownerPageId = dPage.id, area = RevealArea.WholePage))
+
+        val afterRedo = engine.execute(afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo)
+        assertThat(afterRedo.revealTarget).isEqualTo(RevealTarget(ownerPageId = rPage.id, area = RevealArea.WholePage))
+    }
+
+    // =================================================================================
+    // L-X8 — 자식을 가진 PermanentPage 삭제(첫 자식 격상 승계, 구조 변경) — 삭제·재삭제 모두
+    //   페이지 전체 강조.
+    // =================================================================================
+
+    @Test
+    fun `L-X8 delete of a page with children promotes the first child and still reveals the whole page`() {
+        val (original, parentId) = LayoutEngineV2Fixtures.overflowDocument()
+        val laid = layoutEngine.layoutDocument(original)
+        val parent = laid.pages.first { it.id == parentId } as PermanentPage
+        val e1Id = parent.ephemeralPageIds[0]
+        val cursor0 = Cursor(paragraphId = parent.flow.paragraphs.first().id, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val afterDelete = engine.execute(laid, cursor0, selection0, EditorCommand.DeletePage)
+        // 전제 — 첫 자식이 실제로 격상되어 원 parentId 자리를 승계했다.
+        assertThat(afterDelete.document.pages.first { it.id == e1Id }).isInstanceOf(PermanentPage::class.java)
+
+        val afterUndo = engine.execute(afterDelete.document, afterDelete.cursor, afterDelete.selection, EditorCommand.Undo)
+        assertThat(afterUndo.revealTarget).isEqualTo(RevealTarget(ownerPageId = parentId, area = RevealArea.WholePage))
+
+        val afterRedo = engine.execute(afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo)
+        assertThat(afterRedo.revealTarget).isEqualTo(RevealTarget(ownerPageId = e1Id, area = RevealArea.WholePage))
+    }
+}
