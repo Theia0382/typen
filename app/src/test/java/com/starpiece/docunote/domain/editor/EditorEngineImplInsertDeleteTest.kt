@@ -10,7 +10,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
@@ -23,8 +22,8 @@ import org.junit.Test
  * - §4.1 InsertText (paragraph 중간 / 끝 / 빈 paragraph / 빈 text 케이스)
  * - §4.2 DeleteBackward (WithinParagraph / MergeWithPreviousParagraph / **NoOp — AC3 핵심**)
  * - §4.2 DeleteForward (paragraph 중간 / 끝 단일 page / 마지막 paragraph 마지막 char)
- * - §4.3.2 ApplyTextFormat (selection 범위 Run 분할 + format 적용 + cross-PermanentPage 거부)
- * - §4.3.1 ApplyParagraphFormat (paragraph 단위 format 단일 교체 + cross-PermanentPage 거부)
+ * - §4.3.2 ApplyTextFormat (selection 범위 Run 분할 + format 적용 + 흐름 횡단 구간별 적용)
+ * - §4.3.1 ApplyParagraphFormat (paragraph 단위 format 단일 교체 + 흐름 횡단 구간별 적용)
  *
  * # AC3 핵심 — cross-PermanentPage Backspace 차단 (I-FP5 강제)
  *
@@ -349,7 +348,7 @@ class EditorEngineImplInsertDeleteTest {
     }
 
     @Test
-    fun `applyTextFormat with cross-PermanentPage selection should throw IllegalArgumentException`() {
+    fun `applyTextFormat with cross-PermanentPage selection should bold the per-flow segments`() {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument(
             page1ParagraphText = "PageOne",
             page2ParagraphText = "PageTwo"
@@ -365,20 +364,35 @@ class EditorEngineImplInsertDeleteTest {
         )
         val selection = Selection(anchor = anchor, focus = focus)
 
-        try {
-            engine.execute(
-                document = builder.document,
-                cursor = focus,
-                selection = selection,
-                command = EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
-            )
-            fail("Cross-PermanentPage selection should throw IllegalArgumentException")
-        } catch (expected: IllegalArgumentException) {
-            assertTrue(
-                "Exception message should reference cross-PermanentPage policy",
-                expected.message?.contains("Cross-PermanentPage") == true
-            )
-        }
+        val result = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = selection,
+            command = EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val page1 = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first
+        val page2 = result.document.findOwningPermanentPage(builder.paragraphIds[1])!!.first
+        val paragraph1 = page1.flow.paragraphs.single()
+        val paragraph2 = page2.flow.paragraphs.single()
+
+        // page1 "PageOne" — "Pa"(평) + "geOne"(굵), 흐름 끝까지.
+        assertEquals(2, paragraph1.runs.size)
+        assertEquals("Pa", paragraph1.runs[0].text)
+        assertTrue(!paragraph1.runs[0].format.bold)
+        assertEquals("geOne", paragraph1.runs[1].text)
+        assertTrue(paragraph1.runs[1].format.bold)
+
+        // page2 "PageTwo" — 흐름 머리부터 "Page"(굵) + "Two"(평).
+        assertEquals(2, paragraph2.runs.size)
+        assertEquals("Page", paragraph2.runs[0].text)
+        assertTrue(paragraph2.runs[0].format.bold)
+        assertEquals("Two", paragraph2.runs[1].text)
+        assertTrue(!paragraph2.runs[1].format.bold)
+
+        // 두 흐름은 서로 다른 PermanentPage 로 남는다(흐름 격리 — 잇지 않음).
+        assertEquals(2, result.document.pages.size)
     }
 
     @Test
@@ -498,15 +512,12 @@ class EditorEngineImplInsertDeleteTest {
     }
 
     /**
-     * ApplyTextFormat 축과 대칭인 default 정책 대조 leg — `cursorPolicy` 기본값
-     * ([CursorPolicy.crossPermanentSelectionAllowed] = false) 아래에서 §4.3.1 도 §4.3.2 와 동일하게
-     * cross-PermanentPage selection 을 [IllegalArgumentException] 으로 거부한다.
-     *
-     * 대칭화 근거: paragraph-level 축만 이 정책 대조가 비어 있으면, 차단 게이트가 §4.3.1 에서
-     * 조용히 사라져도(또는 애초에 없어도) 어떤 leg 도 RED 가 되지 않는다.
+     * ApplyTextFormat 축과 대칭인 흐름 횡단 대조 leg — selection 이 서로 다른 PermanentPage(흐름)
+     * 에 걸치면 §4.3.1 도 §4.3.2 와 동일하게 [com.starpiece.docunote.domain.document.flowSegmentsBetween]
+     * 이 분해한 구간마다 독립적으로 적용된다(흐름끼리는 잇지 않음).
      */
     @Test
-    fun `applyParagraphFormat with cross-PermanentPage selection should throw IllegalArgumentException`() {
+    fun `applyParagraphFormat with cross-PermanentPage selection should center the per-flow segments`() {
         val builder = EditorEngineFixtures.twoPermanentPagesDocument(
             page1ParagraphText = "PageOne",
             page2ParagraphText = "PageTwo"
@@ -522,28 +533,29 @@ class EditorEngineImplInsertDeleteTest {
         )
         val selection = Selection(anchor = anchor, focus = focus)
 
-        try {
-            engine.execute(
-                document = builder.document,
-                cursor = focus,
-                selection = selection,
-                command = EditorCommand.ApplyParagraphFormat(
-                    ParagraphFormatPatch(
-                        alignment = com.starpiece.docunote.domain.document.model.TextAlignment.CENTER
-                    )
+        val result = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = selection,
+            command = EditorCommand.ApplyParagraphFormat(
+                ParagraphFormatPatch(
+                    alignment = com.starpiece.docunote.domain.document.model.TextAlignment.CENTER
                 )
             )
-            fail("Cross-PermanentPage selection should throw IllegalArgumentException")
-        } catch (expected: IllegalArgumentException) {
-            assertTrue(
-                "Exception message should reference cross-PermanentPage policy for ApplyParagraphFormat",
-                expected.message?.contains("ApplyParagraphFormat") == true
-            )
-            assertTrue(
-                "Exception message should reference cross-PermanentPage policy",
-                expected.message?.contains("Cross-PermanentPage") == true
-            )
-        }
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val page1 = result.document.findOwningPermanentPage(builder.paragraphIds[0])!!.first
+        val page2 = result.document.findOwningPermanentPage(builder.paragraphIds[1])!!.first
+        assertEquals(
+            com.starpiece.docunote.domain.document.model.TextAlignment.CENTER,
+            page1.flow.paragraphs.single().format.alignment
+        )
+        assertEquals(
+            com.starpiece.docunote.domain.document.model.TextAlignment.CENTER,
+            page2.flow.paragraphs.single().format.alignment
+        )
+        assertEquals(2, result.document.pages.size)
     }
 
     // =================================================================================
