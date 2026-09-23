@@ -62,4 +62,38 @@ class EditorEngineImplRealLayoutEngineCrossFlowSelectionIntegrationTest {
 
         assertThat(fragments.map { it.pageId }).containsExactly(pageA.id, pageB.id).inOrder()
     }
+
+    /**
+     * `SelectPageText` 가 실 [LayoutEngineImpl] 산출 문서 구조 위에서(mock 이 아니라 실 흐름·문단
+     * 계산) 흐름 횡단 선택을 걸친 시각 페이지 전 구간(첫 걸친 페이지 시작 ~ 끝 걸친 페이지
+     * 끝, ADR-0136 D4=B)으로 확장하는지 검증한다 — 조립은 RL-2 와 같은 두 흐름·각 1 문단 형상.
+     */
+    @Test
+    fun `RL-4 SelectPageText on a cross-flow selection spans the first and last overlapping visual page`() {
+        val breaker = RegistryLineBreaker()
+        val p1 = LayoutEngineV2Fixtures.paragraph(text = "ABC")
+        val p2 = LayoutEngineV2Fixtures.paragraph(text = "ABCDEFGHIJ")
+        breaker.register(p1, segmentedLineLayout(p1, listOf(50_000L)))
+        breaker.register(p2, segmentedLineLayout(p2, listOf(50_000L)))
+        val settings = LayoutEngineV2Fixtures.pageSettingsZeroMargin()
+        val pageA = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(p1))
+        val pageB = LayoutEngineV2Fixtures.permanentPage(pageSettings = settings, paragraphs = listOf(p2))
+        val document = LayoutEngineV2Fixtures.document(pages = listOf(pageA, pageB))
+        val engine = EditorEngineImpl(
+            layoutEngine = LayoutEngineImpl(
+                textMeasurement = MockTextMeasurement(),
+                lineBreaker = breaker,
+                cacheConfig = LayoutCacheConfig.default()
+            )
+        )
+        val selection = Selection(Cursor(p1.id, 1), Cursor(p2.id, 2))
+        // 독립 리터럴 — 걸친 시각 페이지 pageA·pageB(둘뿐) 의 첫 시작(0) ~ 끝 끝(p2 길이 10).
+        val expected = Selection(Cursor(p1.id, 0), Cursor(p2.id, 10))
+
+        val result = engine.execute(document, selection.focus, selection, EditorCommand.SelectPageText)
+
+        assertThat(result.outcome).isEqualTo(ExecutionOutcome.Success)
+        assertThat(result.selection).isEqualTo(expected)
+        assertThat(result.cursor).isEqualTo(expected.focus)
+    }
 }
