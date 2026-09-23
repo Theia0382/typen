@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
-import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.document.flowSegmentsBetween
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.plainText
 
@@ -16,43 +16,44 @@ import com.starpiece.docunote.domain.document.plainText
 internal object SelectionText {
 
     /**
-     * [start]~[end] 범위의 plain text. 같은 paragraph 면 그 substring, 다른 paragraph 면
-     * 같은 owner PermanentPage 안 문단들을 `"\n"` 으로 join(첫 문단은 [start.charOffset]
-     * 부터, 마지막 문단은 [end.charOffset] 까지, 중간은 전체).
+     * [start]~[end] 범위의 plain text.
      *
-     * 두 소유 PermanentPage 가 서로 다른 경우는 `CursorPolicy.crossPermanentSelectionAllowed
-     * = false` 로 그런 selection 생성 자체가 차단되어 도달하지 않으므로 `""` 를 반환한다
-     * (도달 불가 경로에 순회 로직을 두지 않는다).
+     * [Document.flowSegmentsBetween] 으로 범위를 흐름(PermanentPage)별 구간으로 나눈 뒤,
+     * 구간마다 그 안의 문단들을 `"\n"` 으로 이어 붙이고, 구간과 구간 사이도 `"\n"` 으로 잇는다.
+     * 두 owner 가 같으면 구간이 1개라 흐름 경계가 끼지 않는다. 구간이 한 owner 의 흐름 시작
+     * ~ 다음 owner 의 흐름 시작처럼 문단을 0개 포함하면(예: 흐름 경계 바로 위만 덮은 선택)
+     * 그 구간의 기여는 빈 문자열이고, 구간 join 의 `"\n"` 만 결과에 남는다.
      *
-     * charOffset 은 각 문단 plain text 길이로 clamp 한 뒤 substring 한다 — LayoutEngine 의
-     * selection rect 클램프 계약(범위 밖 offset 방어)과 동형이다.
+     * 각 문단 조각은 그 문단 plain text 길이로 charOffset 을 clamp 한 뒤 substring 한다 —
+     * LayoutEngine 의 selection rect 클램프 계약(범위 밖 offset 방어)과 동형이다.
+     *
+     * 시작/끝 문단이 어느 PermanentPage 에도 속하지 않거나 두 점이 Document 순서상 역순이면
+     * `""`.
      */
     fun extract(document: Document, start: Cursor, end: Cursor): String {
-        val (startOwner, startIndex) = document.findOwningPermanentPage(start.paragraphId) ?: return ""
-        val (endOwner, endIndex) = document.findOwningPermanentPage(end.paragraphId) ?: return ""
+        val segments = document.flowSegmentsBetween(
+            startParagraphId = start.paragraphId,
+            startCharOffset = start.charOffset,
+            endParagraphId = end.paragraphId,
+            endCharOffset = end.charOffset
+        ) ?: return ""
 
-        if (start.paragraphId == end.paragraphId) {
-            val paragraph = startOwner.flow.paragraphs[startIndex]
-            val text = paragraph.plainText()
-            val startOffset = start.charOffset.coerceIn(0, text.length)
-            val endOffset = end.charOffset.coerceIn(0, text.length)
-            return text.substring(startOffset, endOffset)
-        }
-
-        if (startOwner.id != endOwner.id) return ""
-
-        val builder = StringBuilder()
-        for (index in startIndex..endIndex) {
-            val paragraph = startOwner.flow.paragraphs[index]
-            val text = paragraph.plainText()
-            val slice = when (index) {
-                startIndex -> text.substring(start.charOffset.coerceIn(0, text.length))
-                endIndex -> text.substring(0, end.charOffset.coerceIn(0, text.length))
-                else -> text
+        return segments.joinToString("\n") { segment ->
+            (segment.startParaIndex..segment.endParaIndex).joinToString("\n") { paraIndex ->
+                val paragraph = segment.owner.flow.paragraphs[paraIndex]
+                val text = paragraph.plainText()
+                val sliceStart = if (paraIndex == segment.startParaIndex) {
+                    segment.startCharOffset.coerceIn(0, text.length)
+                } else {
+                    0
+                }
+                val sliceEnd = if (paraIndex == segment.endParaIndex) {
+                    segment.endCharOffset.coerceIn(0, text.length)
+                } else {
+                    text.length
+                }
+                text.substring(sliceStart, sliceEnd)
             }
-            if (index > startIndex) builder.append('\n')
-            builder.append(slice)
         }
-        return builder.toString()
     }
 }
