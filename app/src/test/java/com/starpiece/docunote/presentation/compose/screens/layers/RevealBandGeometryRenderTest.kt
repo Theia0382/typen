@@ -2,6 +2,8 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
@@ -48,6 +50,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
@@ -143,6 +147,26 @@ class RevealBandGeometryRenderTest : BaseTest() {
         ),
         style = ShapeStyle(lineStyle = lineStyle),
         transform = transform
+    )
+
+    /**
+     * ARROW(기본, `minVertices = 2`) 기하 — 끝점이 시작점과 수평(y 불변)이라 화살촉 머리 bounds 를
+     * 손계산으로 닫을 수 있다. `bounds` 의 높이는 `1L`(I-SE1 — 퇴화 도형의 0 초과 보정)이며 vertex
+     * 자체는 y=0 로 수평이다(bounds.bottom 을 재사용하지 않는다 — [rectangleShape] 와 달리 화살촉
+     * 각도 계산이 vertex 에서 직접 나온다).
+     */
+    private fun arrowShape(
+        lineStyle: LineStyle = LineStyle(),
+        shapeType: ShapeType = ShapeType.ARROW
+    ): ShapeElement = ShapeElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(left = 0L, top = 0L, right = 1_270_000L, bottom = 1L),
+        zOrder = 0,
+        shapeType = shapeType,
+        geometry = ShapeGeometry(
+            vertices = listOf(PointEMU(0L, 0L), PointEMU(1_270_000L, 0L))
+        ),
+        style = ShapeStyle(lineStyle = lineStyle)
     )
 
     private fun imageAt(bounds: RectEMU, transform: ElementTransform): ImageElement = ImageElement(
@@ -476,6 +500,72 @@ class RevealBandGeometryRenderTest : BaseTest() {
         assertThat(REVEAL_GLOW_MARGIN_PT).isEqualTo(6f)
         // L-S1 의 strokeWidth 리터럴(8f)은 이 상수 + PEN baseWidth(2f) 손계산과 결착한다.
         assertThat(2f + REVEAL_GLOW_MARGIN_PT).isEqualTo(8f)
+    }
+
+    // =================================================================================
+    // L-A0 · L-A1 — 실 ShapeRendererImpl 로 도는 ARROW 강조 화살촉 (mockk 아님)
+    // =================================================================================
+    //
+    // 강조 경로(shapeRenderer 위임)는 위 L-S2 등에서 mockk `ShapeRenderer` 로만 검증돼, 실
+    // `ShapeRendererImpl` 의 화살촉 길이 산식(`lineStyle.width * ARROW_HEAD_LENGTH_MULTIPLIER`)이
+    // 강조 스타일 사본의 **가산된** 폭을 그대로 삼키는 결함을 어느 leg 도 잡지 못했다. 본 절은 실
+    // 렌더러로 산출 → 분류 → draw 본체 사슬 전체를 구동해 그 결함을 잡는다.
+
+    /**
+     * L-A1 — 실 [ShapeRendererImpl] 로 그려지는 ARROW 강조의 화살촉은 여유가 두께에만 더해지고,
+     * 화살촉 길이·폭은 **원본** 선 폭(`2f`) 기준이어야 한다(강조 사본이 폭을 가산해 버리면 화살촉이
+     * 과대해진다). 기대값은 독립 리터럴 손계산 — 머리 길이 `2 × ARROW_HEAD_LENGTH_MULTIPLIER(4) = 8px`,
+     * 두 날개가 ±30° 로 뻗어 높이 `8px`(`8·sin30°` 의 두 배), 폭 `8·cos30° = 6.9282px`, 오른쪽 끝은
+     * 끝점 `x = 100px`(`1_270_000 EMU / 12_700`, dpi 72 항등) 그대로.
+     */
+    @Test
+    fun `L-A1 실 렌더러로 그려지는 ARROW 강조 화살촉은 원본 선 폭 기준 길이를 갖는다`() {
+        val shape = arrowShape(lineStyle = LineStyle(width = 2f))
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+        val realRenderer = ShapeRendererImpl(dpi = dpi)
+        val paths = mutableListOf<Path>()
+        val strokeWidths = mutableListOf<Float>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        every { canvas.drawPath(any<Path>(), any()) } answers {
+            // 선 경로는 캐시 인스턴스, 머리 경로는 호출마다 새 Path 라 호출 시점 사본을 뜬다.
+            paths += Path(firstArg())
+            strokeWidths += secondArg<Paint>().strokeWidth
+        }
+
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), realRenderer, mediaContext)
+
+        // 선 + 화살촉 — ARROW 는 열린 도형이라 채움 없음.
+        assertThat(paths).hasSize(2)
+        assertThat(strokeWidths[0]).isWithin(1e-3f).of(8.0f)
+        assertThat(strokeWidths[1]).isWithin(1e-3f).of(8.0f)
+
+        val headBounds = RectF()
+        paths[1].computeBounds(headBounds, true)
+        assertThat(headBounds.height()).isWithin(1e-3f).of(8.0f)
+        assertThat(headBounds.width()).isWithin(1e-3f).of(6.9282f)
+        assertThat(headBounds.right).isWithin(1e-3f).of(100.0f)
+    }
+
+    /** L-A0 대조 — 같은 기하의 LINE 은 화살촉이 없어 drawPath 1 회, 두께는 L-A1 과 동일 8px. */
+    @Test
+    fun `L-A0 대조 — 같은 기하 LINE 은 drawPath 1 회 두께 8`() {
+        val shape = arrowShape(lineStyle = LineStyle(width = 2f), shapeType = ShapeType.LINE)
+        val band = RevealHighlightBand(pageId, revealBandShapes(listOf(shape)))
+        val items = buildRevealDrawItems(listOf(band), pageViewports, positionCalculator, dpi)
+
+        val realRenderer = ShapeRendererImpl(dpi = dpi)
+        val strokeWidths = mutableListOf<Float>()
+        val canvas = mockk<Canvas>(relaxed = true)
+        every { canvas.drawPath(any<Path>(), any()) } answers {
+            strokeWidths += secondArg<Paint>().strokeWidth
+        }
+
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), realRenderer, mediaContext)
+
+        assertThat(strokeWidths).hasSize(1)
+        assertThat(strokeWidths[0]).isWithin(1e-3f).of(8.0f)
     }
 
     // =================================================================================
