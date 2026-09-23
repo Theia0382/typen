@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 재-seed 트리거의 기준 "커서 소유 PermanentPage" — 선택이 있는 국면에 한해 [ADR-0135](/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 로 부분 대체 · 1항의 발화 규칙(owner PageId 전환 단독 키·여백 값 비입력)은 유효) |
 | 결정일 | 2026-08-27 |
 | 이슈 | DOCUNOTE-267 |
 | 관련 모듈 | Layout, Text Editor, UI |

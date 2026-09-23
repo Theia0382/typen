@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted (Decision Outcome 2항 뒤 절 "되돌리기 사슬이 대체 지점에서 끊긴다" 의 후방 반쪽 — [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) 로 부분 대체) |
+| 상태 | Accepted (Decision Outcome 2항 뒤 절 "되돌리기 사슬이 대체 지점에서 끊긴다" 의 후방 반쪽 — [ADR-0094](/Docs/Decisions/ADR-0094-선택대체뒤되돌리기사슬의후방흡수허용) 로 부분 대체 · Decision Outcome "강등" 항의 "서로 다른 페이지 흐름에 걸쳐 있으면" 조건 — [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) 로 부분 대체(끝점 미해상 강등과 "강등은 본 동작 전체를 취소한다" 는 유효)) |
 | 결정일 | 2026-09-08 |
 | 이슈 | DOCUNOTE-268 |
 | 관련 모듈 | Text Editor, UI 조립 (Editor) |
