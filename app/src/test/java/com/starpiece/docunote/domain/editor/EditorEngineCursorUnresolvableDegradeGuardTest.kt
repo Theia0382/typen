@@ -22,7 +22,7 @@ import org.junit.Test
  * (promote 재매핑)에서는 도달 불가능한 방어선이므로, 각 leg 는 dangling paragraphId 를
  * 직접 조립한 cursor / selection / [BackspaceImpact] 로 방어선을 직접 구동한다.
  *
- * # leg 구성 (호출부 11곳 전축 커버 + default 정책 throw 채널 대조 leg 2건)
+ * # leg 구성 (호출부 11곳 전축 커버 + default 정책 대조 leg 2건)
  *
  * - **leg a**: InsertText — `cursor.paragraphId` 미해상.
  * - **leg b**: DeleteBackward (`BackspaceImpact.None` when arm) — `cursor.paragraphId` 미해상.
@@ -38,9 +38,9 @@ import org.junit.Test
  *   인 단일 paragraph selection 이 그 자체로 미해상)을 각각 분리 구동한다. `cursorPolicy`
  *   구성(default / `crossPermanentSelectionAllowed = true`)에 무관하게 같은 강등으로
  *   귀결되므로 어느 쪽으로 구동해도 무방하다 — **leg e-defaultPolicy-orderNull /
- *   e-defaultPolicy-orderedStart** 가 default 정책 구성으로 같은 두 국면을 대조 구동한다(§6.3
- *   cross-page precheck 는 ApplyTextFormat 에서 소거됐다 — 두 구성이 더 이상 다른 채널로
- *   갈라지지 않음을 봉인).
+ *   e-defaultPolicy-orderedStart** 가 default 정책 구성으로 같은 두 국면을 대조 구동한다
+ *   (ApplyTextFormat 에는 흐름 횡단 selection 사전 차단이 없어 두 구성이 같은 강등 채널로
+ *   귀결됨을 봉인).
  * - **leg f**: ApplyParagraphFormat (collapsed selection) — `cursor.paragraphId` 미해상
  *   (owner lookup 실패).
  * - **leg f-selection**: ApplyParagraphFormat (non-collapsed selection, anchor 미해상 +
@@ -267,9 +267,8 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
 
     /**
      * 대조 leg — `leg e-orderNull` 과 동일 fixture 를 `CursorPolicy.default()`(프로덕션 DI
-     * 기본값, override 없음) 로 구동해도 같은 강등으로 귀결됨을 봉인한다 — §6.3 cross-page
-     * precheck 가 ApplyTextFormat 에서 소거돼, 두 `cursorPolicy` 구성이 더 이상 다른 채널로
-     * 갈라지지 않는다.
+     * 기본값, override 없음) 로 구동해도 같은 강등으로 귀결됨을 봉인한다 — ApplyTextFormat
+     * 에는 흐름 횡단 selection 사전 차단이 없어 두 `cursorPolicy` 구성이 같은 채널로 귀결된다.
      */
     @Test
     fun `leg e-defaultPolicy-orderNull - ApplyTextFormat with unresolvable anchor paragraphId degrades to NoOp under the default policy`() {
@@ -363,10 +362,10 @@ class EditorEngineCursorUnresolvableDegradeGuardTest {
 
     /**
      * leg f 는 collapsed selection(owner lookup 실패) 만 구동한다 — non-collapsed selection
-     * 에서 `collectParagraphsInSelection` 이 `orderSelectionEndpoints` 의 `null` 을 전파하는
+     * 에서 `executeApplyParagraphFormat` 이 `orderSelectionEndpoints` 의 `null` 을 강등하는
      * 별도 호출부는 이 leg 이 겨냥한다. leg e-orderNull 과 동형 fixture(anchor 미해상 +
-     * focus 와 상이 paragraph)를 `crossPermanentSelectionAllowed = true` 엔진으로 구동해
-     * §6.3 precheck 를 우회한다.
+     * focus 와 상이 paragraph)다 — ApplyParagraphFormat 에는 흐름 횡단 selection 사전 차단이
+     * 없어 `cursorPolicy` 구성과 무관하게 같은 강등에 도달한다.
      */
     @Test
     fun `leg f-selection - ApplyParagraphFormat with unresolvable anchor paragraphId in a non-collapsed selection degrades to NoOp`() {

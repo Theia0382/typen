@@ -20,7 +20,8 @@ import org.junit.Test
  * E `[]`(빈 흐름) · B `["World","Beta"]`)에 대해, selection 이 걸치는 구간마다
  * [com.starpiece.docunote.domain.document.flowSegmentsBetween] 이 분해한 흐름별 구간에
  * 독립적으로 patch 가 적용되고, 영향받은 흐름 전체(A·M·B — E 는 문단 0 개라 구간 없음)가
- * 한 번의 reflow 로 갱신됨을 검증한다. 흐름끼리는 잇지 않는다(흐름 격리 — D1 과 동일 원칙).
+ * 한 번의 reflow 로 갱신됨을 검증한다. 흐름끼리는 잇지 않는다(흐름 격리 — 범위 삭제와 같은
+ * 원칙, ADR-0134 4항).
  */
 class EditorEngineImplCrossFlowFormatTest {
 
@@ -190,5 +191,65 @@ class EditorEngineImplCrossFlowFormatTest {
         assertEquals(TextAlignment.CENTER, pageM.flow.paragraphs[1].format.alignment) // Mid2
         assertEquals(TextAlignment.CENTER, pageB.flow.paragraphs[0].format.alignment) // B0
         assertEquals(TextAlignment.LEFT, pageB.flow.paragraphs[1].format.alignment) // B1 — 선택 밖, 불변
+    }
+
+    @Test
+    fun `F-6 applyTextFormat across three flows should reflow the touched flows in a single applyTextFlowChange`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 2) // (A0,2)
+        val focus = EditorEngineFixtures.cursorAt(builder, 4, 3) // (B0,3)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = selection,
+            command = EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val call = stubLayoutEngine.applyTextFlowChangeCalls.single()
+        // E(문단 0 흐름)는 구간이 없어 changed 에 들지 않는다.
+        assertEquals(
+            setOf(builder.permanentPageIds[0], builder.permanentPageIds[1], builder.permanentPageIds[3]),
+            call.changedPermanentPageIds
+        )
+        // 서식이 바뀐 문단 A0·A1·Mid1·Mid2·B0 — 선택 밖 B1 은 제외.
+        assertEquals(
+            setOf(
+                builder.paragraphIds[0], builder.paragraphIds[1], builder.paragraphIds[2],
+                builder.paragraphIds[3], builder.paragraphIds[4]
+            ),
+            call.invalidatedParagraphIds
+        )
+    }
+
+    @Test
+    fun `F-7 applyParagraphFormat across three flows should reflow the touched flows in a single applyTextFlowChange`() {
+        val builder = EditorEngineFixtures.crossFlowF3Document()
+        val anchor = EditorEngineFixtures.cursorAt(builder, 0, 2) // (A0,2)
+        val focus = EditorEngineFixtures.cursorAt(builder, 4, 3) // (B0,3)
+        val selection = Selection(anchor = anchor, focus = focus)
+
+        val result = engine.execute(
+            document = builder.document,
+            cursor = focus,
+            selection = selection,
+            command = EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(alignment = TextAlignment.CENTER))
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+        val call = stubLayoutEngine.applyTextFlowChangeCalls.single()
+        assertEquals(
+            setOf(builder.permanentPageIds[0], builder.permanentPageIds[1], builder.permanentPageIds[3]),
+            call.changedPermanentPageIds
+        )
+        assertEquals(
+            setOf(
+                builder.paragraphIds[0], builder.paragraphIds[1], builder.paragraphIds[2],
+                builder.paragraphIds[3], builder.paragraphIds[4]
+            ),
+            call.invalidatedParagraphIds
+        )
     }
 }

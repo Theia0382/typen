@@ -2077,8 +2077,9 @@ class EditorEngineImpl(
      *   범위 별).
      * - selection 이 여러 PermanentPage(흐름)에 걸치면
      *   [com.starpiece.docunote.domain.document.flowSegmentsBetween] 이 분해한 구간마다
-     *   위와 같은 규칙을 독립적으로 적용하고, 영향받은 흐름 전체를 한 번에 reflow 한다 —
-     *   흐름끼리는 잇지 않는다(흐름 격리).
+     *   위와 같은 규칙을 독립적으로 적용하고, 영향받은 흐름 전체를 한 번의
+     *   [LayoutEngine.applyTextFlowChange] 로 reflow 한다 — 흐름끼리는 잇지 않는다(흐름 격리,
+     *   ADR-0134 4항).
      */
     private fun executeApplyTextFormat(
         document: Document,
@@ -2291,12 +2292,13 @@ class EditorEngineImpl(
      *
      * Run 분할 / 병합은 발생하지 않습니다 (paragraph-level 속성이므로 Run 영향 0).
      *
-     * selection 이 collapsed 면 cursor 의 owner paragraph 1 개에만 적용한다. selection 이
-     * 여러 PermanentPage(흐름)에 걸치면
-     * [com.starpiece.docunote.domain.document.flowSegmentsBetween] 이 분해한 구간마다, 그
+     * selection 이 collapsed 면 cursor 의 owner paragraph 1 개에만 적용한다. 비-collapsed 면
+     * cursor 를 보지 않고 [com.starpiece.docunote.domain.document.flowSegmentsBetween] 이
+     * 분해한 구간(한 흐름 안이면 1개, 여러 PermanentPage(흐름)에 걸치면 흐름마다 1개)마다 그
      * 구간의 시작 paragraph index 부터 끝 paragraph index 까지(끝 char offset 이 0 이어도
-     * 끝 paragraph 포함)를 독립적으로 적용하고, 영향받은 흐름 전체를 한 번에 reflow 한다 —
-     * 흐름끼리는 잇지 않는다(흐름 격리).
+     * 끝 paragraph 포함)를 독립적으로 적용하고, 영향받은 흐름 전체를 한 번의
+     * [LayoutEngine.applyTextFlowChange] 로 reflow 한다 — 흐름끼리는 잇지 않는다(흐름 격리,
+     * ADR-0134 4항).
      */
     private fun executeApplyParagraphFormat(
         document: Document,
