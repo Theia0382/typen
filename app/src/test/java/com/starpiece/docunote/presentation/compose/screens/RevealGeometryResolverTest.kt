@@ -126,12 +126,12 @@ class RevealGeometryResolverTest {
 
     /**
      * L-B0 — 산출(domain)→해상(presentation) 경계를 [computeRevealTarget]·[resolveRevealGeometry]
-     * 실 함수로 합성 호출하는 가드다(결함 ② — 이동 이력이 있는 element 삭제 되돌림에서 band
-     * 좌표가 변환 전 bounds 로 어긋나는 결함, pre-fix RED). 결함을 고치는 구현 커밋에서는 이
-     * 테스트 자체를 수정하지 않고 그대로 GREEN 이 되어야 한다. 이동 이력(`transform.offsetY`)이
-     * 있는 [ShapeElement] 가 되돌림으로 사라지는 시나리오에서, band 좌표는 `bounds` 가 아니라
-     * `bounds + transform` 의 표시 rect 여야 한다. 현행 `RevealTargetScanner.diffOverlays`(`:116`)는
-     * `.bounds` 를 그대로 읽으므로 Δ 가 반영되지 않는다.
+     * 실 함수로 합성 호출하는 가드다(이동 이력이 있는 element 삭제 되돌림에서 band 좌표가 변환
+     * 전 bounds 로 어긋나는 결함의 pre-fix RED). 결함을 고치는 구현 커밋에서는 이 테스트 자체를
+     * 수정하지 않고 그대로 GREEN 이 되어야 한다. 이동 이력(`transform.offsetY`)이 있는
+     * [ShapeElement] 가 되돌림으로 사라지는 시나리오에서, band 좌표는 `bounds` 가 아니라
+     * `bounds + transform` 의 표시 rect 여야 한다. 수리 전 `RevealTargetScanner.diffOverlays` 는
+     * `.bounds` 를 그대로 읽어 Δ 가 반영되지 않았다.
      */
     @Test
     fun `L-B0 산출에서 해상까지 합성 — 이동 이력 element 삭제 되돌림의 band 는 표시 rect`() {
@@ -342,8 +342,8 @@ class RevealGeometryResolverTest {
 
     /**
      * L-A2 — 붕괴 span(span 이 덮는 문단이 전부 0 자라 `resolveSelectionBounds` 가 fragment 를
-     * 하나도 못 만드는 경우)도 기하가 해상돼야 한다(pre-fix RED — 현행은 `firstOrNull() ?:
-     * return null` 로 여기서 즉시 `null` 이 된다). 기대 리터럴은 `newEngine()` 의 기본 fixture
+     * 하나도 못 만드는 경우)도 기하가 해상돼야 한다(pre-fix RED — 수리 전에는 `firstOrNull() ?:
+     * return null` 로 여기서 즉시 `null` 이 되었다). 기대 리터럴은 `newEngine()` 의 기본 fixture
      * (margins 0, pageSize 10,000,000×100,000,000 EMU, line height 50,000 EMU)로 손계산한다 —
      * `resolveCaretPosition` 을 호출해 기대값을 만들지 않는다.
      */

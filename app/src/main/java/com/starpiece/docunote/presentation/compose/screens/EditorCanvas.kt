@@ -946,11 +946,11 @@ fun EditorCanvas(
     //   이동하면 추종은 그대로 발화한다(AppBar Undo 와 동형)). 8: 선택 드래그 진행 프레임
     //   (`selectionDragActive` — 핸들을 잡아 끄는 동안은 focus 가 매 프레임 이동해도 시각 목표가
     //   드래그 자체이지 caret 추종이 아니다. release 로 내려가면 다음 caretFollowKey 갱신부터
-    //   다시 발화한다). 9: 되돌림(Undo/Redo) 지점 노출 요청 미소진 프레임(단일 경로.
-    //   reveal effect(아래, 본 effect 바로 뒤에 선언)가 같은 프레임에 되돌림 밴드로 이동하므로,
-    //   추종이 먼저 caret 밴드로 write 하면 두 목표가 경합한다. 술어는 `currentRevealRequest`
-    //   (fresh read) — reveal effect 가 같은 프레임에 `onRevealHandled()` 로 소진하므로 억제는
-    //   되돌림 프레임 1개에 한정된다).
+    //   다시 발화한다). 9: 되돌림(Undo/Redo) 지점 노출 요청 미소진 프레임(그 프레임의 뷰포트
+    //   배치는 reveal effect 한 경로만 소유한다 — reveal effect(아래, 본 effect 바로 뒤에 선언)가
+    //   같은 프레임에 되돌림 밴드로 이동하므로, 추종이 먼저 caret 밴드로 write 하면 두 목표가
+    //   경합한다. 술어는 `currentRevealRequest`(fresh read) — reveal effect 가 같은 프레임에
+    //   `onRevealHandled()` 로 소진하므로 억제는 되돌림 프레임 1개에 한정된다).
     //   기존 6 규칙의 순서는 규범이라 재배열하지 않고 7·8·9 를 말미에 덧붙인다 — 규칙 6 이 순수
     //   산출(write 0)이므로 그 뒤에 두어도 write 도달 여부는 바뀌지 않는다.
     //   ⑨ 를 아래 `BuildConfig.DEBUG` 채록 블록보다 **앞**에 두는 배치는 임의 선택이 아니다 —
@@ -1011,20 +1011,20 @@ fun EditorCanvas(
     //   재시작한다.
     var revealHighlight by remember { mutableStateOf<RevealHighlight?>(null) }
     LaunchedEffect(revealRequest, viewportSize) {
-        val request = revealRequest ?: return@LaunchedEffect                           // S1
-        if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // S2 (미소진 유지 — 재측정 시 재시도)
+        val request = revealRequest ?: return@LaunchedEffect                           // 요청 없음 — 무동작
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // viewport 미측정 — 미소진 유지(재측정 시 재시도)
         val resolvedLayoutEngine = currentLayoutEngine ?: return@LaunchedEffect
         val geometry = resolveRevealGeometry(request.target, currentDocument, resolvedLayoutEngine)
         if (geometry == null) {
             if (BuildConfig.DEBUG) {
-                // 접두 "reveal " — 추종 채록("follow offsetY ")과 겹치지 않는다(규칙 9 leg
-                //   ② 전제). 기하 미해상은 사용자에게 "안 움직임" 과 구별되지 않으므로(단서 ㉢)
-                //   무징후로 두지 않는다. 요청 자체가 없는 공집합 갈래는 이 프레임에 진입하지
-                //   않는다 — 여기 닿는 null 은 전부 진짜 미해상(대상 페이지 소멸 · caret 미해상 ·
-                //   문단 id 소멸)이다.
+                // 접두 "reveal " — 추종 채록("follow offsetY ")과 겹치지 않는다(`UndoRevealGuardTest`
+                //   의 G-R9 leg ②가 추종 채록의 부재를 이 접두 매칭으로 판정하므로, 겹치면 그 가드가
+                //   무너진다). 기하 미해상은 사용자에게 "안 움직임" 과 구별되지 않으므로 무징후로 두지
+                //   않는다. 요청 자체가 없는 공집합 갈래는 이 프레임에 진입하지 않는다 — 여기 닿는
+                //   null 은 전부 진짜 미해상(대상 페이지 소멸 · caret 미해상 · 문단 id 소멸)이다.
                 Log.d("EditorCanvas", "reveal geometry unresolved target=${request.target}")
             }
-            onRevealHandled()                                                          // S3 (진짜 미해상만)
+            onRevealHandled()                                                          // 진짜 미해상만 여기서 소진
             return@LaunchedEffect
         }
         if (geometry.resolution == RevealResolution.TEXT_COLLAPSED_FALLBACK && BuildConfig.DEBUG) {
@@ -1061,7 +1061,7 @@ fun EditorCanvas(
         // 이동과 강조의 분리 — 위 이동이 0(target == base)이어도 강조는 발화한다("이미 화면
         //   안이면 이동하지 않는다" 와 "변경 영역이 강조된다" 는 별개 요구이기 때문이다).
         revealHighlight = RevealHighlight(request.sequence, geometry.bands)
-        onRevealHandled()                                                              // S8
+        onRevealHandled()                                                              // 요청 소진
     }
 
     // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged) + viewport clip 면

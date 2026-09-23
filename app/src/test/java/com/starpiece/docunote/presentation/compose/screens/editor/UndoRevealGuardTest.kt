@@ -68,11 +68,10 @@ import org.robolectric.shadows.ShadowLog
  * 결선이 없으므로 Undo/Redo 가 화면을 전혀 움직이지 않는다(G1: `AddOverlay`/`undo` 는 cursor 를
  * 건드리지 않아 `CaretFollowKey`(`data class`) 값이 동일해 추종 `LaunchedEffect` 조차 재시작하지
  * 않는다 / G3: 규칙 4 가 비-TextInput 모드를 이미 봉쇄한다 / G5: `RevealHighlightLayerTestTags
- * .REVEAL_CANVAS` 노드 자체가 없다(강조 Layer 를 신설만 하고 EditorCanvas 트리에 배치하지
- * 않았다) / G-R9: reveal 경로 자체가 없어 착지가 caret 밴드로 수렴하고 억제 채록도 없다). G2 는
- * **판별력이 없다** —
- * 현재도 일반 추종이 우연히 같은 caret 밴드로 이동시키므로 pre-fix 에도 GREEN 이며, 회귀
- * 방지용으로만 둔다(문면 명시).
+ * .REVEAL_CANVAS` 노드 자체가 없다(그 HEAD 에서 강조 Layer 는 신설만 되어 있고 EditorCanvas
+ * 트리에 배치되지 않았다) / G-R9: reveal 경로 자체가 없어 착지가 caret 밴드로 수렴하고 억제
+ * 채록도 없다). G2 는 **판별력이 없다** — 결선 이전에도 일반 추종이 우연히 같은 caret 밴드로
+ * 이동시키므로 pre-fix 에도 GREEN 이며, 회귀 방지용으로만 둔다(문면 명시).
  *
  * @see PageNavigationGuardHarness
  */
@@ -188,10 +187,10 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
 
     // ============================================================
     // G6 — 이동 이력(transform) 있는 element 의 되돌림 밴드는 표시 rect 로 착지한다
-    //   (결함 ②, pre-fix RED)
+    //   (pre-fix RED)
     //
-    // 현행 RevealTargetScanner.diffOverlays 는 .bounds(변환 이전 base rect)를 읽으므로 착지가
-    //   px(bounds.bottom) 기준이 되어 Δ 만큼 어긋난다 — 실기기에서 관측된 +800 px 편차의 단위
+    // 수리 전 RevealTargetScanner.diffOverlays 는 .bounds(변환 이전 base rect)를 읽었으므로 착지가
+    //   px(bounds.bottom) 기준이 되어 Δ 만큼 어긋났다 — 실기기에서 관측된 +800 px 편차의 단위
     //   재현. 기대값은 renderer Spec §20.3 scale=1 퇴화식을 손계산하며 computeBringIntoViewTransform
     //   도 displayBoundsEmu 도 호출하지 않는다.
     // ============================================================
@@ -255,12 +254,12 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     // ============================================================
-    // G7 — 0 자로 붕괴하는 되돌림 대상(결함 ①, pre-fix RED)
+    // G7 — 0 자로 붕괴하는 되돌림 대상(pre-fix RED)
     //
-    // 현행 RevealGeometryResolver.resolveRevealGeometry 의 ParagraphSpan 갈래는
-    //   fragments.firstOrNull() ?: return null 이라, span 이 덮는 문단이 전부 0 자로 붕괴하면
+    // 수리 전 RevealGeometryResolver.resolveRevealGeometry 의 ParagraphSpan 갈래는
+    //   fragments.firstOrNull() ?: return null 이어서, span 이 덮는 문단이 전부 0 자로 붕괴하면
     //   (resolveSelectionBounds 가 charStart>=charEnd 조기 반환으로 fragment 를 못 만든다)
-    //   기하가 null 로 떨어져 이동·강조가 전혀 발화하지 않는다.
+    //   기하가 null 로 떨어져 이동·강조가 전혀 발화하지 않았다.
     // ============================================================
 
     /**
@@ -465,7 +464,7 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     // ============================================================
-    // G3 — C-2(N14), 도형 도구 무장 중에도 undo 가 화면을 움직인다 (pre-fix RED)
+    // G3 — 도형 도구 무장 중에도 undo 가 화면을 움직인다(InputMode 게이트 없음) (pre-fix RED)
     // ============================================================
 
     @Test
@@ -579,8 +578,10 @@ class UndoRevealGuardTest : com.starpiece.docunote.BaseTest() {
     }
 
     // ============================================================
-    // G-R9 — 규칙 ⑨, 2 leg. 이동만으로는 규칙 ⑨ 발화를 단독 판별할 수 없어(추종이 우연히 같은
-    //   자리로 이동시킬 수 있다) leg①(착지=되돌림 밴드) + leg②(추종 채록 0건)로 나눈다.
+    // G-R9 — 규칙 ⑨, 2 leg. 착지만으로는 규칙 ⑨ 를 단독 판별할 수 없다 — reveal effect 가 추종
+    //   effect 뒤에 선언되어 같은 프레임에 추종의 write 를 덮어쓰고, 정렬 결과에 출발 offsetY 가
+    //   남지 않으므로(renderer Spec §20.3 출발점 무관성) ⑨ 가 없어도 최종 착지가 같다. 그래서
+    //   leg①(착지=되돌림 밴드) + leg②(추종 채록 0건 — ⑨ 자체의 판별)로 나눈다.
     // ============================================================
 
     private data class MultiParagraphFixture(val document: Document, val paragraphs: List<Paragraph>)

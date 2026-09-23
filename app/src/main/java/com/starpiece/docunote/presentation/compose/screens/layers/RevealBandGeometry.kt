@@ -283,16 +283,17 @@ internal fun buildRevealDrawItems(
  * [items] 를 native [canvas] 에 실제로 그리는 draw 본체 — [RevealHighlightLayer] 의 draw 람다가
  * 매 프레임 호출한다(항 자체는 [buildRevealDrawItems] 가 이미 1회 산출해 둔 값).
  *
- * `factor <= 0f` 이면(페이드 종료 이후) 아무것도 그리지 않는다(draw 호출 0 — 회귀 가드
- * `L-S5` 의 배타 전제). [peakArgb] 의 알파 성분에 [factor] 를 곱해 이번 프레임의 최종 alpha 를
- * 산출하고, rect·quad·획 항은 재사용 [paint] 의 필드만 in-place 갱신해 그린다(할당 0). 도형 항은
+ * `factor <= 0f` 이면(페이드 종료 이후) 아무것도 그리지 않는다(draw 호출 0 —
+ * `RevealBandGeometryRenderTest` 의 `L-S5` 가 봉인한다). [peakArgb] 의 알파 성분에 [factor] 를 곱해
+ * 이번 프레임의 최종 alpha 를 산출하고, rect·quad·획 항은 재사용 [paint] 의 필드만 in-place 갱신해
+ * 그린다(할당 0). 도형 항은
  * [ShapeRenderer] 가 자기 `Paint` 를 소유하므로 스타일 사본([revealHighlightShapeStyle])과 그것을
  * 실은 [ShapeElement] 사본(명시 생성자 — `id`/`bounds`/`zOrder`/`shapeType`/`geometry`/`transform`
  * 은 원본 인스턴스 그대로, `style` 만 교체)을 프레임마다 구성한다 — `geometry` 인스턴스가 원본과
  * 같으므로 [ShapeRenderer] 의 path 캐시(geometry 서명 key)가 HIT 한다(`Path` 재생성 0).
  *
  * `shapeRenderer == null` 인 도형 항은 [RevealDrawItem.ShapeItem.fallbackRect] 사각형으로 대신
- * 채운다(폴백 ②, draw 람다 안에서 표시 rect 를 다시 계산하지 않는다).
+ * 채운다(draw 람다 안에서 표시 rect 를 다시 계산하지 않는다).
  *
  * @param canvas draw 대상 native [Canvas].
  * @param items [buildRevealDrawItems] 가 산출한 draw 항.

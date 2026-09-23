@@ -93,7 +93,7 @@ internal fun revealFadeFactor(elapsedMs: Long): Float {
  * 색 역할을 반투명화하는 `@Composable` 함수 1개).
  *
  * `tertiary` 역할을 쓴다 — 선택 하이라이트(`primary` @ 0.35)·선택 핸들(불투명 `primary`)·
- * element 핸들 chrome 어느 것과도 색 역할이 겹치지 않는다(사용자 확정 C-3).
+ * element 핸들 chrome 어느 것과도 색 역할이 겹치지 않는다(이 색 역할 구분은 사용자가 확정했다).
  */
 internal object RevealHighlightColors {
     /** 강조 채움의 피크(alpha 배율 1.0 시점) alpha. */

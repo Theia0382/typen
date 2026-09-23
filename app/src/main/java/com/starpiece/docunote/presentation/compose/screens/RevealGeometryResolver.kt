@@ -14,8 +14,9 @@ import com.starpiece.docunote.presentation.compose.screens.layers.revealBandShap
 
 /**
  * [RevealGeometry.resolution] — [resolveRevealGeometry] 가 어느 [RevealArea] 갈래·경로로
- * 기하를 해상했는지. `EditorCanvas` 의 채록 3 갈래(미해상 · 폴백 · 일반 추종) 분리와 가드의
- * 판별면이다.
+ * 기하를 해상했는지. `EditorCanvas` 는 이 값으로 붕괴 폴백 해상([TEXT_COLLAPSED_FALLBACK])만
+ * 따로 채록해(`"reveal geometry fallback "`) 기하 미해상(`null` — `"reveal geometry unresolved "`)
+ * 채록과 구별하고, 가드는 이 값으로 해상 경로를 단언한다.
  */
 internal enum class RevealResolution {
     /** [RevealArea.Overlays] 갈래. */
@@ -39,7 +40,7 @@ internal enum class RevealResolution {
  *   의 `pageId` 인자로 그대로 넘어가는 대상 Page 식별자.
  * @property bandRect 같은 호출의 `rectPageLocal` 인자 — page-local EMU 절대 rect. 여러
  *   [RevealArea.ParagraphSpan] fragment 에 걸친 경우 **첫 fragment** 의 rect 합집합이다
- *   (「위 정렬 우선」과 같은 방향).
+ *   (renderer Spec §20.3 「둘 다 이탈 = 위 정렬 우선」과 같은 방향).
  * @property bands [com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightLayer]
  *   가 그리는 강조 rect 묶음 전체 — [bandRect] 와 달리 여러 Page/fragment 에 걸친 영역을 전부 싣는다.
  * @property resolution 해상 경로 — [RevealResolution] 참조.
@@ -55,7 +56,7 @@ internal data class RevealGeometry(
  * [RevealTarget] 을 뷰포트 이동·강조 표시가 바로 소비할 수 있는 [RevealGeometry] 로 해상한다.
  *
  * [document] 는 **재계산 후 문서**(호출자의 현재 문서)다 — [RevealTarget.ownerPageId] 는
- * 재계산을 지나도 불변인 PermanentPage id 이므로(C-D2) 이 문서에 대한 질의로 항상 유효하게
+ * 재계산을 지나도 불변인 PermanentPage id 이므로 이 문서에 대한 질의로 항상 유효하게
  * 남는다. 실제 표시 페이지(EphemeralPage 일 수 있다)와 line rect 는 이 문서에 대한 별도 질의로만
  * 해상된다 — [document] 가 재계산 전 문서면 그 질의 자체가 성립하지 않는다.
  *
@@ -140,8 +141,8 @@ internal fun resolveRevealGeometry(
  * **폭은 이전 세대, 높이·위치는 현재 세대** — [RevealArea.ParagraphSpan.removedRuns] 는
  * `before` 문서에서 온 텍스트(세대 무관, 문자열의 성질)이고, [LayoutEngine.resolveCaretPosition]
  * 의 caret rect 는 [document](재계산 후, 현재 세대)에 대한 질의다. 두 세대를 섞지 않는 이
- * 분리가 "이전 레이아웃 rect 를 그대로 쓰는" 세대 발산(변환 이전 `bounds` 를 읽던 결함 ②와
- * 동류)을 차단한다.
+ * 분리가 "이전 레이아웃 rect 를 그대로 쓰는" 세대 발산(overlay 되돌림 band 가 변환 이전
+ * `bounds` 를 읽어 표시 위치와 어긋나던 결함과 동류)을 차단한다.
  *
  * 측정 폭이 `0` 이하(빈 `removedRuns` 포함 — 예: 서식만 바뀐 되돌림)면 본문 폭을 그대로
  * 쓴다. 그 외에는 측정 폭을 본문 폭 상한으로 clamp 한다("본문 폭 상한"). 그 결과 `right <= left`

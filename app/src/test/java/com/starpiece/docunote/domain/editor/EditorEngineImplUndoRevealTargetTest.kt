@@ -24,7 +24,7 @@ import org.junit.Test
  * [computeRevealTarget] 자신의 알고리즘 정확성은 [RevealTargetScannerTest] 가 전담한다(순수
  * 함수의 6단계·우선순위는 여기서 재검증하지 않는다). 본 파일은 `undo`/`redo` 본문이 그 함수를
  * **올바른 인자**로 호출해 결과를 [EditorResult] 에 정확히 싣는지, 그리고 [EditorCommand.RollbackToSnapshot]
- * (IME composing cancel 의 단일 진입점, C-D4)이 그 신호를 **절대** 새지 않게 하는지를 검증한다.
+ * (IME composing cancel 의 단일 진입점)이 그 신호를 **절대** 새지 않게 하는지를 검증한다.
  */
 class EditorEngineImplUndoRevealTargetTest {
 
@@ -147,7 +147,7 @@ class EditorEngineImplUndoRevealTargetTest {
     }
 
     // =================================================================================
-    // C-D4 — RollbackToSnapshot(IME composing cancel) 은 revealTarget 을 절대 싣지 않는다
+    // 정의역 한정 — RollbackToSnapshot(IME composing cancel) 은 revealTarget 을 절대 싣지 않는다
     // =================================================================================
 
     /**
@@ -181,7 +181,7 @@ class EditorEngineImplUndoRevealTargetTest {
     }
 
     // =================================================================================
-    // C-D1 판별 leg — after 인자가 snapshot.document(재계산 전) 임을 stub 주입으로 판별한다
+    // after 인자 판별 leg — after 인자가 snapshot.document(재계산 전) 임을 stub 주입으로 판별한다
     // =================================================================================
 
     /**
@@ -197,7 +197,7 @@ class EditorEngineImplUndoRevealTargetTest {
      * - `after = snapshot.document`(계약대로)라면 그 변환은 diff 인자에 전혀 관여하지 않고
      *   **실제 변경 페이지**(InsertText 가 바꾼 페이지)를 낸다.
      *
-     * 단언은 후자 — 전자가 나오면 이 leg 가 실패해 C-D1 위반을 드러낸다.
+     * 단언은 후자 — 전자가 나오면 이 leg 가 실패해 `after` 인자 계약(재계산 전 snapshot 문서)의 위반을 드러낸다.
      */
     @Test
     fun `Undo revealTarget after argument is the pre-recalculation snapshot document (C-D1)`() {
@@ -244,7 +244,7 @@ class EditorEngineImplUndoRevealTargetTest {
         val removedRuns = (afterInsert.document.pages.first { it.id == page1Id } as PermanentPage)
             .flow.paragraphs.first { it.id == paragraph1Id }.runs
 
-        // C-D1 판별 — 계약대로면 injectedPageId 가 전혀 등장하지 않고, 실제 변경 페이지(page1)
+        // after 인자 판별 — 계약대로면 injectedPageId 가 전혀 등장하지 않고, 실제 변경 페이지(page1)
         // 의 ParagraphSpan 이 나온다.
         assertThat(afterUndo.revealTarget).isEqualTo(
             RevealTarget(

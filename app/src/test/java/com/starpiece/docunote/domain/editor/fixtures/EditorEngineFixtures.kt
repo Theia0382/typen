@@ -641,7 +641,7 @@ internal class StubLayoutEngine : LayoutEngine {
      * `layoutDocument` 반환값을 가로채는 훅 — 기본값은 항등(`{ it }`)이라 기존 소비자는
      * 입력 그대로 되돌려받는 현행 거동을 그대로 유지한다.
      *
-     * `undo`/`redo` 의 `revealTarget` 산출이 재계산 전 snapshot 문서(C-D1)를 diff 의 `after`
+     * `undo`/`redo` 의 `revealTarget` 산출이 재계산 전 snapshot 문서를 diff 의 `after`
      * 로 쓰는지, 재계산 후 문서를 쓰는지는 일반 fixture 로 구별되지 않는다(두 경우 diff 결과가
      * 같다) — 이 훅에 항등이 아닌 변환을 주입해 두 구현을 실제로 갈라 보이게 한다.
      */
