@@ -255,12 +255,14 @@ sealed interface EditorCommand {
     data object DeleteSelection : EditorCommand
 
     /**
-     * 표시 페이지 텍스트 전체 선택 — 무인자.
+     * 전체 선택 — 무인자.
      *
-     * 대상은 선택 시작점(collapsed 면 커서)의 표시 페이지입니다. 성공 시 selection 은 그
-     * 페이지 텍스트 전체 범위(문단 break 는 범위 밖)로 설정되고 커서는 범위 끝(focus)에
-     * 놓입니다. 대상 페이지에 선택할 텍스트가 없거나 이미 전부 선택돼 있으면 no-op(document /
-     * cursor / selection 모두 입력 그대로 보존).
+     * 선택이 텍스트를 걸친 시각 페이지가 2장 이상이면 대상은 그 전 구간(첫 걸친 페이지의
+     * 시작 ~ 마지막 걸친 페이지의 끝, 흐름 무관)이고, 그렇지 않으면(collapsed 포함) 선택
+     * 시작점(collapsed 면 커서)의 표시 페이지 텍스트 전체입니다. 성공 시 selection 은 그
+     * 범위(문단 break 는 범위 밖)로 설정되고 커서는 범위 끝(focus)에 놓입니다. 대상 범위에
+     * 선택할 텍스트가 없거나 이미 전부 선택돼 있으면 no-op(document / cursor / selection 모두
+     * 입력 그대로 보존).
      *
      * editor Spec §24.8.
      */

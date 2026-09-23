@@ -340,8 +340,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   bare Page Up/Down 은 뷰포트 전용 페이지 전환(consume(true) 이되 EditorCommand 비생성 —
  *   참고: editor Spec §9.4), Ctrl+Z/Y 는 Undo/Redo, Ctrl+Home/End 는 첫/마지막 페이지 전환(동일하게
  *   EditorCommand 비생성), Ctrl+X/C/V 및 `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키는 클립보드
- *   host 위임(editor Spec §24.4 · 참고: §9.4), Ctrl+A 는 표시 페이지 텍스트 전체 선택
- *   (`EditorCommand.SelectPageText` dispatch), 그 외 Ctrl 조합은 no-op swallow(consume),
+ *   host 위임(editor Spec §24.4 · 참고: §9.4), Ctrl+A 는 전체 선택(`EditorCommand.SelectPageText`
+ *   dispatch — 선택이 걸친 시각 페이지가 2장 이상이면 그 전 구간, 아니면 표시 페이지), 그 외
+ *   Ctrl 조합은 no-op swallow(consume),
  *   **문자 키는 조상 Box 에서 소비하지
  *   않고(false return) focus 자손 BasicTextField 의 InputConnection 으로 위임**하여 한글 IME
  *   조합/commit 이 onValueChange path 로 흡수된다 — 문자 InsertText 는 IME onValueChange 단일

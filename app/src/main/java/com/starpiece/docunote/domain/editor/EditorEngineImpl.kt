@@ -130,9 +130,9 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *   - §24.2 [extractSelectedText] — [SelectionText] 위임 선택 plain text 추출.
  *   - editor Spec §24.5 [executeCollapseSelection] — selection 을 Document 순서 시작점으로 접음 (context menu
  *     dismiss 등).
- *   - editor Spec §24.8 [executeSelectPageText] — 표시 페이지 텍스트 전체 선택. 대상 페이지 범위 산출은
- *     [resolvePageTextRange] → [PageTextSelection.rangeOf] 위임, 활성 술어([canSelectPageText])
- *     와 같은 합성을 공유.
+ *   - editor Spec §24.8 [executeSelectPageText] — 전체 선택. 대상 범위 산출은 [resolveSelectAllRange]
+ *     (걸친 시각 페이지 2장 이상이면 [PageTextSelection.spannedRange], 아니면 [resolvePageTextRange]
+ *     → [PageTextSelection.rangeOf]) 위임, 활성 술어([canSelectPageText])와 같은 합성을 공유.
  *
  * spec §8.1 + §4.1 변형:
  *   - §8.1 [executeInsertNewPageAfter] — anchor 페이지 직후에 빈 PermanentPage 삽입.
@@ -1070,18 +1070,27 @@ class EditorEngineImpl(
 
     /**
      * editor Spec §24.8 — anchor point(collapsed 면 [cursor], 아니면 정렬 start)의 표시 페이지
-     * 텍스트 범위. 해상 실패 · 텍스트 없음이면 `null`.
-     *
-     * [executeSelectPageText] 와 [canSelectPageText] 의 유일 합성 지점이다 — 같은 합성을 다른
-     * 곳에서 다시 조립하지 않는다.
+     * 텍스트 범위(①). 해상 실패 · 텍스트 없음이면 `null`. [resolveSelectAllRange] 의 낙하
+     * 갈래로만 쓰인다.
      */
     private fun resolvePageTextRange(document: Document, cursor: Cursor, selection: Selection): Selection? =
         resolveDisplayPageId(document, cursor, selection)?.let { PageTextSelection.rangeOf(document, it) }
 
     /**
-     * editor Spec §24.8 — 표시 페이지 텍스트 전체 선택 본문.
+     * editor Spec §24.8 — 전체 선택([EditorCommand.SelectPageText]) 대상 범위. [selection] 이
+     * 걸친 시각 페이지가 2장 이상이면 그 전 구간([PageTextSelection.spannedRange], ②
+     * — ADR-0136 D4=B), 아니면 표시 페이지 하나([resolvePageTextRange], ①).
      *
-     * 대상 페이지에 선택할 텍스트가 없거나(범위 해상 실패) 이미 전부 선택돼 있으면
+     * [executeSelectPageText] 와 [canSelectPageText] 의 유일 합성 지점이다 — 같은 합성을 다른
+     * 곳에서 다시 조립하지 않는다.
+     */
+    private fun resolveSelectAllRange(document: Document, cursor: Cursor, selection: Selection): Selection? =
+        PageTextSelection.spannedRange(document, selection) ?: resolvePageTextRange(document, cursor, selection)
+
+    /**
+     * editor Spec §24.8 — 전체 선택 본문.
+     *
+     * 대상 범위에 선택할 텍스트가 없거나(범위 해상 실패) 이미 전부 선택돼 있으면
      * [ExecutionOutcome.NoOp] — document / cursor / selection 모두 입력 그대로 보존한다.
      * 성공 시 selection 은 산출된 범위(anchor = 시작, focus = 끝) 그대로이고 커서는 focus 에
      * 놓인다([executeSelectWordAt] / [executeExtendSelection] 과 같은 처분).
@@ -1091,7 +1100,7 @@ class EditorEngineImpl(
         cursor: Cursor,
         selection: Selection
     ): EditorResult {
-        val range = resolvePageTextRange(document, cursor, selection)
+        val range = resolveSelectAllRange(document, cursor, selection)
             ?: return noOpResult(document, cursor, selection, "SelectPageText no selectable text on display page")
         if (PageTextSelection.isFullySelected(document, selection, range)) {
             return noOpResult(document, cursor, selection, "SelectPageText already fully selected")
@@ -1105,11 +1114,11 @@ class EditorEngineImpl(
     }
 
     /**
-     * editor Spec §24.8 — [EditorCommand.SelectPageText] 활성 술어. [resolvePageTextRange] 로
+     * editor Spec §24.8 — [EditorCommand.SelectPageText] 활성 술어. [resolveSelectAllRange] 로
      * 산출한 범위가 존재하고 아직 전부 선택돼 있지 않으면 true.
      */
     override fun canSelectPageText(document: Document, cursor: Cursor, selection: Selection): Boolean =
-        resolvePageTextRange(document, cursor, selection)?.let { !PageTextSelection.isFullySelected(document, selection, it) }
+        resolveSelectAllRange(document, cursor, selection)?.let { !PageTextSelection.isFullySelected(document, selection, it) }
             ?: false
 
     /**
