@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.repository
 
 import androidx.test.core.app.ApplicationProvider
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
@@ -72,7 +73,7 @@ import java.io.File
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
-class SaveDocumentSerializationBenchmark {
+class SaveDocumentSerializationBenchmark : BaseTest() {
 
     private val serializationBudgetMs = 1_500L
     private val flushBudgetMs = 5_000L
