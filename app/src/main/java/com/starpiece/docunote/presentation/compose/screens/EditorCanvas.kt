@@ -42,6 +42,7 @@ import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.text.TextContextMenuRequest
 import com.starpiece.docunote.domain.common.logging.identityHex
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.DocumentId
@@ -84,6 +85,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.TEXT_CONTEXT_ME
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleAnchors
+import com.starpiece.docunote.presentation.compose.screens.model.toOverlayReorder
 import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
@@ -317,11 +319,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   에서 anchor 를 산출해 [SelectedElementContextMenu] Popup 을 표시한다. null 이거나 id 불일치(stale)
  *   시 메뉴 미표시.
  * @param selectedElementMenuActions context menu 에 노출할 액션 목록. EditorScreen 이 활성 신호의
- *   element type 에 따라 구성한다 (이미지 = 자르기 + 삭제, 도형 = 삭제).
+ *   element type 에 따라 구성한다 (이미지 = 자르기 + 순서 4항목 + 삭제, 도형 = 순서 4항목 + 삭제).
+ * @param isSelectedElementActionEnabled context menu 항목별 실행 가능 여부 술어 — [SelectedElementContextMenu]
+ *   로 그대로 전달된다. 순서 4항목은 대상이 겹침 층 경계(맨 위/맨 아래)에 있으면 흐리게 표시 +
+ *   탭 무시로 처분하는 정책의 근원 술어를 EditorScreen 이 내려보낸다. 자르기 · 삭제는 항상 활성.
+ *   default 는 전 항목 활성.
  * @param onSelectedElementDelete context menu 삭제 액션 hub callback. EditorScreen 의 삭제
  *   dispatch hub 로 위임 (event up, dispatch 직접 호출 금지).
  * @param onSelectedElementCrop context menu 자르기 액션 hub callback. EditorScreen 의 crop 진입
  *   hub 로 위임 (이미지 crop 편집 진입 보조 경로).
+ * @param onSelectedElementReorder context menu 순서 조정 액션 hub callback ([OverlayReorder] 전달).
+ *   EditorScreen 의 순서 조정 dispatch hub 로 위임 (event up, dispatch 직접 호출 금지).
  * @param onSelectedElementDismiss context menu 비-삭제 닫기 (외부 tap 등) hub callback.
  *   EditorScreen 의 닫기 hub 로 위임.
  * @param selection 현재 텍스트 selection (nullable — null/[Selection.isCollapsed] 시 하이라이트·
@@ -413,8 +421,10 @@ fun EditorCanvas(
     selectedElementContextMenuRequest: ContextMenuRequest? = null,
     selectedElementMenuActions: List<SelectedElementMenuAction> =
         listOf(SelectedElementMenuAction.Delete),
+    isSelectedElementActionEnabled: (SelectedElementMenuAction) -> Boolean = { true },
     onSelectedElementDelete: () -> Unit = {},
     onSelectedElementCrop: () -> Unit = {},
+    onSelectedElementReorder: (OverlayReorder) -> Unit = {},
     onSelectedElementDismiss: () -> Unit = {},
     selection: Selection? = null,
     textContextMenuRequest: TextContextMenuRequest? = null,
@@ -1686,8 +1696,10 @@ fun EditorCanvas(
         // 어긋나지 않는다.
         //
         // 액션 (event up) 은 EditorScreen hub 로 위임한다 — 삭제는 [onSelectedElementDelete],
-        // 자르기는 [onSelectedElementCrop] (dispatch 직접 호출 금지). 목록은 활성 신호의 element
-        // type 에 따라 EditorScreen 이 [selectedElementMenuActions] 로 구성한다. 외부 tap
+        // 자르기는 [onSelectedElementCrop], 순서 4항목은 [onSelectedElementReorder] (dispatch 직접
+        // 호출 금지). 순서 4항목은 명시 arm 으로 나열한다 — else arm 은 enum 항목 추가 시 컴파일
+        // 강제를 잃는다. 목록은 활성 신호의 element type 에 따라 EditorScreen 이
+        // [selectedElementMenuActions] 로 구성한다. 외부 tap
         // dismiss 는 Popup onDismissRequest -> EditorScreen 의
         // [onSelectedElementDismiss] hub 로 합류한다 (back / 선택 해제 트리거는 EditorScreen 에 결선).
         // ============================================================================
@@ -1742,10 +1754,19 @@ fun EditorCanvas(
                         anchorScreenPx = anchorScreenPx,
                         anchorBottomScreenPx = anchorBottomScreenPx,
                         actions = selectedElementMenuActions,
+                        isActionEnabled = isSelectedElementActionEnabled,
                         onAction = { action ->
                             when (action) {
                                 SelectedElementMenuAction.Crop -> onSelectedElementCrop()
                                 SelectedElementMenuAction.Delete -> onSelectedElementDelete()
+                                SelectedElementMenuAction.BringToFront ->
+                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
+                                SelectedElementMenuAction.BringForward ->
+                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
+                                SelectedElementMenuAction.SendBackward ->
+                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
+                                SelectedElementMenuAction.SendToBack ->
+                                    onSelectedElementReorder(checkNotNull(action.toOverlayReorder()))
                             }
                         },
                         onDismiss = { onSelectedElementDismiss() }

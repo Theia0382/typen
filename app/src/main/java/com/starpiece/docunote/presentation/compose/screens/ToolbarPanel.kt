@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.TextAlignment
@@ -108,6 +109,10 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * @param onPageInsertRequested 새 페이지 삽입 요청 콜백 (INSERT 탭용)
  * @param onPageDeleteRequested 페이지 삭제 요청 콜백 (INSERT 탭용)
  * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 (INSERT 탭용, VM 파생 상태 단순 중계)
+ * @param enabledReorders 선택 도형/이미지가 겹침 층 안에서 지금 받을 수 있는 [OverlayReorder]
+ *   집합 (INSERT 탭용) — `null` 이면 INSERT "순서" 섹션 자체가 노출되지 않는다
+ *   (EditorScreen 이 도형/이미지 두 VM 의 활성 집합을 병합해 파생)
+ * @param onReorder 순서 조정 버튼 tap 콜백 (INSERT 탭용) — 선택된 [OverlayReorder] 전달
  * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용)
  * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용)
  * @param ownerPageId 현재 표시 대상 [PageSettings] 의 소유 [PageId](LAYOUT 탭용) — 용지
@@ -152,6 +157,8 @@ fun ToolbarPanel(
     onPageInsertRequested: () -> Unit = {},
     onPageDeleteRequested: () -> Unit = {},
     canDeleteCurrentPage: Boolean = false,
+    enabledReorders: Set<OverlayReorder>? = null,
+    onReorder: (OverlayReorder) -> Unit = {},
     // LayoutTab 파라미터
     currentPageSettings: PageSettings = PageSettings(),
     onPageSettingsChanged: (PageSettings) -> Unit = {},
@@ -263,6 +270,8 @@ fun ToolbarPanel(
                 onPageInsertRequested = onPageInsertRequested,
                 onPageDeleteRequested = onPageDeleteRequested,
                 canDeleteCurrentPage = canDeleteCurrentPage,
+                enabledReorders = enabledReorders,
+                onReorder = onReorder,
                 onFocusClaimChanged = onFocusClaimChanged,
                 modifier = Modifier.fillMaxWidth()
             )

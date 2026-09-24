@@ -83,3 +83,11 @@ internal fun AnchoredContextMenuPopup(
         }
     }
 }
+
+/**
+ * [AnchoredContextMenuPopup] 골격을 공유하는 두 메뉴([SelectedElementContextMenu],
+ * [TextContextMenu])가 비활성 항목에 공통으로 적용하는 Material 3 disabled content 표준 alpha
+ * 값 — 항목을 제거하는 대신 흐리게 표시 + 탭 무시로 처분하는 두 메뉴의 공통 정책이 같은 시각
+ * 강도를 쓰도록 값을 한 곳에 둔다(DRY).
+ */
+internal const val CONTEXT_MENU_DISABLED_ALPHA = 0.38f

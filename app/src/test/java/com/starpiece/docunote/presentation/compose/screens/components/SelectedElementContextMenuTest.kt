@@ -4,13 +4,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.OverlayReorder
+import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
+import com.starpiece.docunote.presentation.compose.screens.model.isEnabledFor
+import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuActionsFor
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import org.junit.Rule
 import org.junit.Test
@@ -231,5 +241,125 @@ class SelectedElementContextMenuTest : BaseTest() {
         }
 
         composeRule.onNodeWithText(cropLabel).assertDoesNotExist()
+    }
+
+    // ==================== 겹침 층 순서 조정 4항목 (T-S6-2~4) ====================
+
+    private fun SemanticsNode.flatten(): List<SemanticsNode> {
+        val result = mutableListOf(this)
+        children.forEach { result += it.flatten() }
+        return result
+    }
+
+    /**
+     * [SelectedElementContextMenu] 는 [Popup] 안에 렌더되어 activity 루트와 별개인 semantics
+     * root 를 하나 더 만든다 — `onRoot()` 단독은 두 root 중 어느 쪽인지 모호해 예외를 던지므로,
+     * [tags] 중 하나라도 포함하는 root(= Popup 쪽)를 [isRoot] 전체 목록에서 직접 골라낸다.
+     *
+     * 골라낸 root 서브트리를 문서 순서(pre-order)로 순회해 [tags] 노드의 출현 순서를 반환한다 —
+     * [Column] 이 항목을 emission 순서대로 top-to-bottom 배치하므로, 이 순서가 곧 시각 순서와
+     * 같다(좌표/폭을 직접 재지 않는다 — R13).
+     */
+    private fun observedTagOrder(tags: List<String>): List<String> {
+        val roots = composeRule.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
+        val popupRoot = roots.first { root ->
+            root.flatten().any { it.config.getOrNull(SemanticsProperties.TestTag) in tags }
+        }
+        return popupRoot.flatten()
+            .mapNotNull { node -> node.config.getOrNull(SemanticsProperties.TestTag) }
+            .filter { it in tags }
+    }
+
+    /**
+     * T-S6-2 — actions = 이미지 전체 6항목([selectedElementMenuActionsFor] IMAGE) 전달 시, 노드
+     * 순서가 목록 순서(자르기 → 맨 앞으로 → 앞으로 → 뒤로 → 맨 뒤로 → 삭제)와 같다.
+     */
+    @Test
+    fun `6항목 전달 시 노드 순서가 목록 순서와 같다`() {
+        val expectedOrder = listOf(
+            SelectedElementContextMenuTestTags.CROP_ITEM,
+            SelectedElementContextMenuTestTags.BRING_TO_FRONT_ITEM,
+            SelectedElementContextMenuTestTags.BRING_FORWARD_ITEM,
+            SelectedElementContextMenuTestTags.SEND_BACKWARD_ITEM,
+            SelectedElementContextMenuTestTags.SEND_TO_BACK_ITEM,
+            SelectedElementContextMenuTestTags.DELETE_ITEM
+        )
+
+        composeRule.setContent {
+            DocunoteTheme {
+                SelectedElementContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = selectedElementMenuActionsFor(SelectedElementDeleteTarget.IMAGE),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        assertThat(observedTagOrder(expectedOrder)).isEqualTo(expectedOrder)
+    }
+
+    /**
+     * T-S6-3 — `isActionEnabled` 이 false 를 낸 순서 항목은 비활성 표시되고, 탭 해도 `onAction` 이
+     * 호출되지 않는다.
+     */
+    @Test
+    fun `isActionEnabled가 false인 순서 항목은 비활성 표시 + 탭 무시`() {
+        var actionCount = 0
+        // BringForward·SendBackward·SendToBack 만 활성 — BringToFront 는 겹침 층 맨 위 경계라
+        // 비활성인 상황을 흉내낸다(실 호출부는 enabledReorders 로 이 술어를 산출한다).
+        val enabledReorders = setOf(
+            OverlayReorder.FORWARD,
+            OverlayReorder.BACKWARD,
+            OverlayReorder.TO_BACK
+        )
+
+        composeRule.setContent {
+            DocunoteTheme {
+                SelectedElementContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = selectedElementMenuActionsFor(SelectedElementDeleteTarget.SHAPE),
+                    onAction = { actionCount++ },
+                    onDismiss = {},
+                    isActionEnabled = { it.isEnabledFor(enabledReorders) }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(SelectedElementContextMenuTestTags.BRING_TO_FRONT_ITEM)
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag(SelectedElementContextMenuTestTags.BRING_TO_FRONT_ITEM)
+            .performClick()
+
+        assertThat(actionCount).isEqualTo(0)
+    }
+
+    /**
+     * T-S6-4 — "맨 뒤로" 항목 탭 시 `onAction(SendToBack)` 이 정확히 1회 호출된다.
+     */
+    @Test
+    fun `맨 뒤로 탭 시 onAction에 SendToBack 전달`() {
+        var actioned: SelectedElementMenuAction? = null
+        var actionCount = 0
+
+        composeRule.setContent {
+            DocunoteTheme {
+                SelectedElementContextMenu(
+                    anchorScreenPx = Offset(100f, 100f),
+                    actions = selectedElementMenuActionsFor(SelectedElementDeleteTarget.SHAPE),
+                    onAction = {
+                        actioned = it
+                        actionCount++
+                    },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(SelectedElementContextMenuTestTags.SEND_TO_BACK_ITEM)
+            .performClick()
+
+        assertThat(actioned).isEqualTo(SelectedElementMenuAction.SendToBack)
+        assertThat(actionCount).isEqualTo(1)
     }
 }

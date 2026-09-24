@@ -100,15 +100,15 @@ fun TextContextMenu(
 }
 
 /**
- * 항목 활성 여부에 따른 content color — Material 3 disabled content alpha(0.38) 를 적용한다.
- * [CopyMenuItem] / [PasteMenuItem] 내부 전용.
+ * 항목 활성 여부에 따른 content color — Material 3 disabled content alpha([CONTEXT_MENU_DISABLED_ALPHA])
+ * 를 적용한다. [CopyMenuItem] / [PasteMenuItem] 내부 전용.
  */
 @Composable
 private fun textContextMenuItemColor(enabled: Boolean): Color =
     if (enabled) {
         MaterialTheme.colorScheme.onSurface
     } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = TEXT_CONTEXT_MENU_DISABLED_ALPHA)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = CONTEXT_MENU_DISABLED_ALPHA)
     }
 
 /**
@@ -251,9 +251,6 @@ private fun DeleteMenuItem(enabled: Boolean, onClick: () -> Unit) {
         )
     }
 }
-
-/** Material 3 disabled content 의 표준 alpha 값. */
-private const val TEXT_CONTEXT_MENU_DISABLED_ALPHA = 0.38f
 
 /**
  * [TextContextMenu] 항목 노드 조회용 test tag.

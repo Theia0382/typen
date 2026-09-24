@@ -24,14 +24,19 @@ import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.FlipToBack
+import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -48,9 +53,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.R
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
@@ -74,6 +82,11 @@ import com.starpiece.docunote.presentation.input.InputMode
  *   pointer-up(onValueChangeFinished) 시점에 onShapeStyleChanged 를 1회 emit
  * - Section 4: 선 패턴 (SegmentedButton 4개: 실선/파선/점선/혼합)
  * - Section 5: 채우기 (닫힌 도형만: on/off + ColorPaletteSelector — FILL_PALETTE)
+ *
+ * Section 1 다음, Section 2(또는 Image 테두리 섹션) 앞에는 겹침 층 순서 조정 섹션이 도형·이미지
+ * 선택 공통 위치로 놓입니다 — `enabledReorders` 가 `null`(무선택)이면 섹션 자체가 렌더되지
+ * 않고, non-null 이면 라벨 없는 아이콘 버튼 4개(맨 앞으로/앞으로/뒤로/맨 뒤로)가 한 줄로
+ * 노출됩니다.
  *
  * 도형 타입 선택 시 자동으로 ShapeDrawing 모드로 전환됩니다 (별도 모드 Switch 불필요).
  *
@@ -123,6 +136,11 @@ import com.starpiece.docunote.presentation.input.InputMode
  *   다이얼로그 게이팅은 호출자(EditorScreen) 책임이다 — 본 콜백은 항상 삭제 트리거 자체다
  * @param canDeleteCurrentPage 페이지 삭제 버튼 활성 여부 — 문서에 2개 이상의 page 가 남아있는지
  *   (VM 파생 상태, `DocumentLookups.canDeletePage()` 위임)
+ * @param enabledReorders 선택 도형/이미지가 겹침 층 안에서 지금 받을 수 있는 [OverlayReorder]
+ *   집합 — `null` 이면 "순서" 섹션 자체가 노출되지 않는다(선택 인지 섹션의 선례, 이미지 테두리
+ *   섹션과 같은 형태). non-null 이면 각 방향 버튼의 `enabled` 는 그 [OverlayReorder] 의
+ *   [Set.contains] 여부다(crop 세션 중에는 호출부가 빈 집합을 내려보내 전 버튼 비활성).
+ * @param onReorder 순서 조정 버튼 tap 콜백 — 선택된 [OverlayReorder] 전달
  * @param onFocusClaimChanged 색상 팔레트 인라인 HEX 필드의 편집형 양보(claim) 신호 — 필수
  *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
  * @param modifier Modifier
@@ -144,6 +162,8 @@ fun InsertTab(
     onPageInsertRequested: () -> Unit = {},
     onPageDeleteRequested: () -> Unit = {},
     canDeleteCurrentPage: Boolean = false,
+    enabledReorders: Set<OverlayReorder>? = null,
+    onReorder: (OverlayReorder) -> Unit = {},
     onFocusClaimChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -244,6 +264,49 @@ fun InsertTab(
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        // ===== 겹침 층 순서 조정 섹션 (D3=C 주 진입점, D6=A — 도형·이미지 선택 시에만 노출) =====
+        // 도형·이미지 선택 공통 위치 — 도형 타입 grid 다음, 선택 스타일 블록(이미지 테두리 /
+        // 도형 스타일) 앞. enabledReorders 가 null 이면(무선택) 이 섹션 자체가 렌더되지 않는다.
+        if (enabledReorders != null) {
+            HorizontalDivider()
+
+            Text(
+                text = stringResource(id = R.string.insert_section_order),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                OverlayReorderButton(
+                    icon = Icons.Filled.FlipToFront,
+                    contentDescription = stringResource(id = R.string.menu_bring_to_front),
+                    enabled = OverlayReorder.TO_FRONT in enabledReorders,
+                    onClick = { onReorder(OverlayReorder.TO_FRONT) }
+                )
+                OverlayReorderButton(
+                    icon = Icons.Filled.KeyboardArrowUp,
+                    contentDescription = stringResource(id = R.string.menu_bring_forward),
+                    enabled = OverlayReorder.FORWARD in enabledReorders,
+                    onClick = { onReorder(OverlayReorder.FORWARD) }
+                )
+                OverlayReorderButton(
+                    icon = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = stringResource(id = R.string.menu_send_backward),
+                    enabled = OverlayReorder.BACKWARD in enabledReorders,
+                    onClick = { onReorder(OverlayReorder.BACKWARD) }
+                )
+                OverlayReorderButton(
+                    icon = Icons.Filled.FlipToBack,
+                    contentDescription = stringResource(id = R.string.menu_send_to_back),
+                    enabled = OverlayReorder.TO_BACK in enabledReorders,
+                    onClick = { onReorder(OverlayReorder.TO_BACK) }
+                )
+            }
+        }
 
         if (selectedImageStyle != null) {
             // ===== Image 테두리 섹션 (Image 선택 중 — Shape 스타일 그룹 대체) =====
@@ -581,6 +644,30 @@ private fun ImageBorderSection(
                 }
             }
         }
+    }
+}
+
+/**
+ * 겹침 층 순서 조정 버튼 — 라벨 없는 아이콘 버튼(48dp), [contentDescription] 이 접근성 라벨을
+ * 대신한다. [InsertTab] "순서" 섹션 내부 전용.
+ *
+ * @param enabled false 면 흐리게 표시되고 tap 이 무시된다([IconButton] 의 `enabled` 가 클릭
+ *   처리를 차단). 대상이 그 방향으로 더 옮길 곳이 없으면(겹침 층 경계) 호출부가 `false` 를
+ *   내려보낸다.
+ */
+@Composable
+private fun OverlayReorderButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp)
+    ) {
+        Icon(imageVector = icon, contentDescription = contentDescription)
     }
 }
 
