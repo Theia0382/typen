@@ -35,6 +35,7 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.RevealRequest
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
@@ -71,6 +72,8 @@ import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.LocalUptimeClock
+import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlight
+import com.starpiece.docunote.presentation.compose.screens.layers.RevealHighlightLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayer
 import com.starpiece.docunote.presentation.compose.screens.model.ElementHandleMetrics
@@ -188,13 +191,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | always-on (handwritingViewModel non-null) |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
  *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
+ *    | Z=2.75 | [RevealHighlightLayer] | Undo/Redo 되돌림 지점 일시 강조 (채움 + 페이드) | always-on (강조 대상 없으면 draw 0 — InputMode 무관) |
  *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
  *    | Z=2.9 | [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer] | 선택 핸들(양 끝 물방울) | InputMode = TextInput + 비어있지 않은 selection fragment(세션 무관) |
  *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음(P20) |
  *
- *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] 는 InputMode 결합 분기 외 always-on
- *    placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling → zoom + pan 시 page
- *    따라감. 두 핸들 Layer 의 [transformState] 인자에 [TransformState.IDENTITY] 명시 →
+ *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] / [RevealHighlightLayer] 는 InputMode 결합
+ *    분기 외 always-on placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling →
+ *    zoom + pan 시 page 따라감. 두 핸들 Layer 의 [transformState] 인자에 [TransformState.IDENTITY] 명시 →
  *    `withViewportTransform` isIdentity 분기로 자체 transform short-circuit (이중 적용 차단).
  *
  *
@@ -350,6 +354,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   (요청 State 하향 + 처리 콜백 상향 프로토콜, [selectedElementContextMenuRequest] 와 동형).
  * @param onPageJumpHandled [pageJumpRequest] 소비 완료 통지 callback. 호출자가 요청 state 를
  *   null 로 clear 하는 데 사용한다. default `{}`.
+ * @param revealRequest Undo/Redo 복원이 산출한 되돌림 지점 단발 요청 (null = 요청 없음). non-null
+ *   시 [resolveRevealGeometry] 로 기하를 해상해 [ViewportCalculator
+ *   .computeBringIntoViewTransform] 으로 뷰포트를 옮기고, 해상된 영역을 [RevealHighlightLayer]
+ *   가 채움 + 페이드로 일시 강조한다 — [pageJumpRequest] 와 같은 요청 State 하향 + 처리
+ *   콜백 상향 프로토콜이나, 신호의 출처는 다르다([EditorViewModel.revealRequest] `StateFlow`).
+ * @param onRevealHandled [revealRequest] 소비 완료 통지 callback. default `{}`.
  * @param onCurrentPageChanged 뷰포트 세로 중앙점을 포함하는 페이지가 바뀔 때만 발화하는 상향
  *   통지 callback (파생값 변화 기반 — pan 프레임마다 발화하지 않는다). default `{}`.
  * @param shapeRenderer [ShapeRenderer] 인스턴스 (renderLiveShape / renderHandles). nullable —
@@ -416,6 +426,8 @@ fun EditorCanvas(
     onTextSelectionDispatched: () -> Unit = {},
     pageJumpRequest: PageId? = null,
     onPageJumpHandled: () -> Unit = {},
+    revealRequest: RevealRequest? = null,
+    onRevealHandled: () -> Unit = {},
     onCurrentPageChanged: (PageId) -> Unit = {},
     shapeRenderer: ShapeRenderer? = null,
     imageRenderer: ImageRenderer? = null,
@@ -637,6 +649,11 @@ fun EditorCanvas(
     // ============================================================================
     var selectionDragActive by remember { mutableStateOf(false) }
     val currentSelectionDragActive by rememberUpdatedState(selectionDragActive)
+
+    // 되돌림(Undo/Redo) 지점 노출 요청의 fresh read — 추종 effect 규칙 ⑨가 진행 중
+    //   미소진 요청을 관측하는 데 쓴다(currentCursor 등과 동형, Compose stale closure 표준 함정
+    //   회피). 요청 자체의 소비는 아래 별도 keyed effect(reveal effect)가 전담한다.
+    val currentRevealRequest by rememberUpdatedState(revealRequest)
 
     // ============================================================================
     // 선택 핸들 anchor provider — hoist 된 [selectionFragments] 가 아니라 홀더 경유 **같은
@@ -915,7 +932,7 @@ fun EditorCanvas(
     //   수렴한다). `transformState` 는 effect 본문에서 fresh read 만 하고 key 에는 포함하지
     //   않는다 — 포함하면 write 가 재발화를 유발해 자기 루프가 된다.
     //
-    //   무동작 규칙 8종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
+    //   무동작 규칙 9종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
     //   로드·복구·재생성 프레임은 초기 배치 소유) 3: 포인터 배치 커서(D1=B′, 소진은 규칙 1 통과 뒤
     //   — 키가 non-null 로 관측된 프레임에서만 마크를 소비해야 모드 전환·문서 전이창의 중간 null
     //   이 마크를 조용히 삼키는 경로와, 마크가 무한 존속해 같은 커서의 정당한 후속 rect 변화까지
@@ -930,9 +947,17 @@ fun EditorCanvas(
     //   이동하면 추종은 그대로 발화한다(AppBar Undo 와 동형)). 8: 선택 드래그 진행 프레임
     //   (`selectionDragActive` — 핸들을 잡아 끄는 동안은 focus 가 매 프레임 이동해도 시각 목표가
     //   드래그 자체이지 caret 추종이 아니다. release 로 내려가면 다음 caretFollowKey 갱신부터
-    //   다시 발화한다).
-    //   기존 6 규칙의 순서는 규범이라 재배열하지 않고 7·8 을 말미에 덧붙인다 — 규칙 6 이 순수 산출
-    //   (write 0)이므로 그 뒤에 두어도 write 도달 여부는 바뀌지 않는다.
+    //   다시 발화한다). 9: 되돌림(Undo/Redo) 지점 노출 요청 미소진 프레임(그 프레임의 뷰포트
+    //   배치는 reveal effect 한 경로만 소유한다 — reveal effect(아래, 본 effect 바로 뒤에 선언)가
+    //   같은 프레임에 되돌림 밴드로 이동하므로, 추종이 먼저 caret 밴드로 write 하면 두 목표가
+    //   경합한다. 술어는 `currentRevealRequest`(fresh read) — reveal effect 가 같은 프레임에
+    //   `onRevealHandled()` 로 소진하므로 억제는 되돌림 프레임 1개에 한정된다).
+    //   기존 6 규칙의 순서는 규범이라 재배열하지 않고 7·8·9 를 말미에 덧붙인다 — 규칙 6 이 순수
+    //   산출(write 0)이므로 그 뒤에 두어도 write 도달 여부는 바뀌지 않는다.
+    //   ⑨ 를 아래 `BuildConfig.DEBUG` 채록 블록보다 **앞**에 두는 배치는 임의 선택이 아니다 —
+    //   `"follow offsetY "` 채록은 추종이 write 에 도달했는지의 유일한 외부 관측점이라, ⑨ 를
+    //   채록 뒤에 두면 skip 프레임에도 로그가 남아 그 관측이 무너진다(가드
+    //   `UndoRevealGuardTest` 의 G-R9 leg ②가 이 로그의 부재로 ⑨ 를 단독 판별한다).
     LaunchedEffect(caretFollowKey) {
         val pointerOrigin = pointerPlacedCursor != null && pointerPlacedCursor == currentCursor
         val key = caretFollowKey ?: return@LaunchedEffect                              // 규칙 1
@@ -966,6 +991,7 @@ fun EditorCanvas(
         if (target == base) return@LaunchedEffect                                      // 규칙 6
         if (currentSelectionFragments.isNotEmpty()) return@LaunchedEffect              // 규칙 7 (D27)
         if (currentSelectionDragActive) return@LaunchedEffect                          // 규칙 8
+        if (currentRevealRequest != null) return@LaunchedEffect                        // 규칙 9
         if (BuildConfig.DEBUG) {
             // scale/vpH 는 실기기 M9″ 판정(D12=B — IME 축소 구간에서 배율 불변)의 채록 근거다.
             //   scale 은 이 프레임에 commit 되는 target.scale, vpH 는 유효(축소) viewportSize.height.
@@ -977,6 +1003,77 @@ fun EditorCanvas(
         }
         transformState = target                                                       // 직접 set(self-trip 차단)
         userHasTransformed = true                                                      // 방침 7 래치
+    }
+
+    // 되돌림(Undo/Redo) 지점 노출 — 요청 소비 + 뷰포트 이동 + 강조 대상 갱신. 선언 위치는 위
+    //   추종 effect **바로 뒤** — 재-clamp → 페이지 점프 → 추종 → reveal 순서를 고정한다.
+    //   `revealRequest`/`viewportSize` 를 key 로 두는 재시작형 effect(페이지 점프 effect 와
+    //   동형) — `RevealRequest.sequence` 가 요청마다 바뀌므로 같은 대상값이 연속돼도 매 회
+    //   재시작한다.
+    var revealHighlight by remember { mutableStateOf<RevealHighlight?>(null) }
+    LaunchedEffect(revealRequest, viewportSize) {
+        val request = revealRequest ?: return@LaunchedEffect                           // 요청 없음 — 무동작
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // viewport 미측정 — 미소진 유지(재측정 시 재시도)
+        val resolvedLayoutEngine = currentLayoutEngine ?: return@LaunchedEffect
+        val geometry = resolveRevealGeometry(request.target, currentDocument, resolvedLayoutEngine)
+        if (geometry == null) {
+            if (BuildConfig.DEBUG) {
+                // 접두 "reveal " — 추종 채록("follow offsetY ")과 겹치지 않는다(`UndoRevealGuardTest`
+                //   의 G-R9 leg ②가 추종 채록의 부재를 이 접두 매칭으로 판정하므로, 겹치면 그 가드가
+                //   무너진다). 기하 미해상은 사용자에게 "안 움직임" 과 구별되지 않으므로 무징후로 두지
+                //   않는다. 요청 자체가 없는 공집합 갈래는 이 프레임에 진입하지 않는다 — 여기 닿는
+                //   null 은 전부 진짜 미해상(대상 페이지 소멸 · caret 미해상 · 문단 id 소멸)이다.
+                Log.d("EditorCanvas", "reveal geometry unresolved target=${request.target}")
+            }
+            onRevealHandled()                                                          // 진짜 미해상만 여기서 소진
+            return@LaunchedEffect
+        }
+        if (BuildConfig.DEBUG) {
+            // 접두 "reveal band " — "reveal geometry unresolved "·"reveal geometry fallback "·
+            //   "follow offsetY " 어느 것과도 겹치지 않는다. 해상이 성공한 모든 경로(폴백 포함)에
+            //   공통으로 찍혀, 실기기에서 "무엇이 어느 페이지로 착지했는가" 를 스크린샷 없이
+            //   로그만으로 판정하는 유일한 앵커다.
+            val pageNumber = currentDocument.pages.indexOfFirst { it.id == geometry.bandPageId } + 1
+            Log.d(
+                "EditorCanvas",
+                "reveal band resolution=${geometry.resolution} page#=$pageNumber bandRect=${geometry.bandRect}"
+            )
+        }
+        if (geometry.resolution == RevealResolution.TEXT_COLLAPSED_FALLBACK && BuildConfig.DEBUG) {
+            // 접두 "reveal geometry fallback " — 0 자 되돌림 대상(붕괴 span)이 caret 줄 × 측정
+            //   폭 폴백으로 해상됐다는 채록. 위 "unresolved" 와 다른 접두를 써서 두 사건을
+            //   실기기 로그에서 구별한다.
+            Log.d("EditorCanvas", "reveal geometry fallback bandRect=${geometry.bandRect}")
+        }
+        // base 분기의 viewportSize 인자는 [centerBasisSize] 다 — 위 추종 effect 와 같은
+        //   basis 여야 center write 가 commit 하는 기준 transform 과 멱등이 유지된다(IME 미표출
+        //   프레임에서는 `centerBasisSize == viewportSize` 라 이 분기가 항등이다). 이동 산출
+        //   자체의 viewportSize 인자는 아래 호출처럼 유효(축소) 높이를 쓴다.
+        val base = if (userHasTransformed) {
+            transformState
+        } else {
+            currentViewportCalculator.computeInitialTransform(
+                document = currentDocument,
+                viewportSize = centerBasisSize,
+                dpi = currentDpi
+            )
+        }
+        val target = currentViewportCalculator.computeBringIntoViewTransform(
+            document = currentDocument,
+            pageId = geometry.bandPageId,
+            rectPageLocal = geometry.bandRect,
+            currentTransform = base,
+            viewportSize = viewportSize,
+            dpi = currentDpi
+        )
+        if (target != base) {
+            transformState = target                                                    // 직접 set(self-trip 차단)
+            userHasTransformed = true
+        }
+        // 이동과 강조의 분리 — 위 이동이 0(target == base)이어도 강조는 발화한다("이미 화면
+        //   안이면 이동하지 않는다" 와 "변경 영역이 강조된다" 는 별개 요구이기 때문이다).
+        revealHighlight = RevealHighlight(request.sequence, geometry.bands)
+        onRevealHandled()                                                              // 요청 소진
     }
 
     // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged) + viewport clip 면
@@ -1450,6 +1547,37 @@ fun EditorCanvas(
                         .zIndex(2.7f)
                 )
             }
+
+            // ============================================================================
+            // [RevealHighlightLayer] (Z=2.75) always-on placement — sub-Box sibling.
+            //
+            // 책임: Undo/Redo 되돌림 지점 일시 강조(채움 + 페이드). InputMode 결합 분기
+            // 부재 — 도형 도구 무장 중에도 Undo/Redo 강조가 뜬다(InputMode 와 무관하게 항상
+            // 뜨도록 사용자가 확정했다).
+            // [revealHighlight] state(위 reveal effect 가 갱신)를 그대로 소비하며, 종류별 표시
+            // 형상의 좌표 변환·draw 는 전량 [buildRevealDrawItems]·[drawRevealHighlightContent]
+            // 위임이다(도형은 [shapeRenderer] 에 강조 스타일 사본을 넘긴다 — null 이면 사각형 폴백).
+            //
+            // z 근거: element 핸들(2.7)보다 위 — chrome 에 가려지지 않는다. 선택
+            // 하이라이트(2.8)·핸들(2.9)·caret(3)보다 아래 — 텍스트 조작 chrome 의 권위를 덮지
+            // 않는다.
+            //
+            // onFadeEnd 는 페이드 자연 종료(총 지속 경과) 시에만 호출된다(코루틴 취소로 중단된
+            // 경우는 호출되지 않는다) — 새 요청이 [revealHighlight] 를 이미 통째로 교체했으므로
+            // 무해하다(`RevealHighlightLayer` KDoc 참조).
+            // ============================================================================
+            RevealHighlightLayer(
+                highlight = revealHighlight,
+                pageViewports = viewportPages,
+                positionCalculator = positionCalculator,
+                dpi = dpi,
+                shapeRenderer = shapeRenderer,
+                mediaContext = mediaContext,
+                onFadeEnd = { revealHighlight = null },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(2.75f)
+            )
             } // end content-anchored sub-Box (자식 시각 Layer 좌표 정합 영역)
         }
 

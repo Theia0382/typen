@@ -38,9 +38,10 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * # 위임 계약 (좌표 산식 단일화)
  *
  * 본 Composable 본문에는 좌표 산식이 존재하지 않는다 — `documentToScreenRect` 호출,
- * `pageTopContentPx` 가산, viewport 검색은 전량 [computeSelectionScreenRects] 안이며, 본문은 그
- * 호출과 하이라이트 색상 읽기(composition), `Canvas { drawSelectionHighlightContent(...) }` 로
- * 구성된다. 좌표 산식이 이 파일 밖으로, 또는 이 Composable 본문 안으로 복제되지 않는다.
+ * `pageTopContentPx` 가산, viewport 검색은 전량 [computePageLocalScreenRects] 안이며, 본문은 그
+ * 호출([computeSelectionScreenRects] 경유)과 하이라이트 색상 읽기(composition),
+ * `Canvas { drawSelectionHighlightContent(...) }` 로 구성된다. 좌표 산식이 이 파일 밖으로, 또는
+ * 이 Composable 본문 안으로 복제되지 않는다.
  *
  * # page culling·미해결 처리
  *
@@ -95,14 +96,13 @@ fun SelectionLayer(
  * [fragments](page-local EMU 좌표)를 content space pixel [RectPx] list 로 변환한다 —
  * [SelectionLayer] 좌표 산식의 전부.
  *
- * fragment 별로 [pageViewports] 안에서 같은 [SelectionFragment.pageId] 를 가진
- * [PageViewport] 를 찾아, 없으면 그 fragment 를 결과에서 제외한다(page culling). 찾으면
- * [SelectionFragment.rects] 각각을 [PositionCalculator.documentToScreenRect] 로 변환한 뒤
- * `top`/`bottom` 에 [PageViewport.pageTopContentPx] 를 가산해 cumulative content space 좌표로
- * 맞춘다([RectPx.left]/[RectPx.right] 는 page 내부 좌표이므로 가산 없음).
+ * 산식 자체는 [computePageLocalScreenRects] 에 위임한다(page culling·`pageTopContentPx` 가산
+ * 포함, SSoT) — fragment 별로 그 함수를 호출해 결과를 이어붙일 뿐이다.
  *
  * @return 변환된 [RectPx] list. 순서는 [fragments] → 각 fragment 의 [SelectionFragment.rects]
  *   순서를 보존한다.
+ *
+ * @see computePageLocalScreenRects
  */
 internal fun computeSelectionScreenRects(
     fragments: List<SelectionFragment>,
@@ -110,18 +110,7 @@ internal fun computeSelectionScreenRects(
     positionCalculator: PositionCalculator
 ): List<RectPx> {
     return fragments.flatMap { fragment ->
-        val pageViewport = pageViewports.firstOrNull { it.page.id == fragment.pageId }
-            ?: return@flatMap emptyList()
-
-        fragment.rects.map { rect ->
-            val screenRect = positionCalculator.documentToScreenRect(rect)
-            RectPx(
-                left = screenRect.left,
-                top = screenRect.top + pageViewport.pageTopContentPx,
-                right = screenRect.right,
-                bottom = screenRect.bottom + pageViewport.pageTopContentPx
-            )
-        }
+        computePageLocalScreenRects(fragment.pageId, fragment.rects, pageViewports, positionCalculator)
     }
 }
 

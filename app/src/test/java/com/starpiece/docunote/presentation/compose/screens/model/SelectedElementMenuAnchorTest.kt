@@ -61,6 +61,9 @@ import kotlin.math.abs
  * 기대값은 전부 **리터럴 상수**다 — [ElementTransform.apply] / `RectEMU`·`PointEMU` 의
  * `topCenter`·`bottomCenter`·`centerX` 확장을 호출·참조해 기대값을 조립하지 않는다(헬퍼 내부
  * 구성요소를 오라클로 재사용하면 테스트가 구현의 복제가 되어 판별력을 잃는다).
+ *
+ * AABB 산식은 [ElementTransform.transformedAabb] 가 소유하며 본 테스트는 위임 후 동치를 봉인한다 —
+ * `selectedElementMenuAnchors` 는 그 결과의 상·하 중앙에서 주입된 두 gap 만큼 각각 물러난 점만 낸다.
  */
 class SelectedElementMenuAnchorTest : BaseTest() {
 

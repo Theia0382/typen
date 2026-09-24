@@ -4254,6 +4254,13 @@ class LayoutEngineImpl(
             }
     }
 
+    /**
+     * run 열의 advance 폭 합(EMU) — [textMeasurement] 에 위임하는 단순 합. 줄바꿈·wrap 을
+     * 고려하지 않는다 (LayoutEngine KDoc "measureRunsWidth" 참조).
+     */
+    override fun measureRunsWidth(runs: List<Run>): Long =
+        runs.sumOf { textMeasurement.measureTextWidth(it.format, it.text) }
+
     // ===== helper — Hit Test =====
 
     /**

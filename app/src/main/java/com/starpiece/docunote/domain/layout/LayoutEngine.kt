@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
@@ -29,8 +30,9 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  *
  * # 책임
  *
- * 본 인터페이스는 LayoutEngine Spec §13.1 의 16 메서드(책임 H 의 페이지 표시 슬라이스 질의
- * [computePageTextSlice] 포함)를 정의한다. 책임 영역 매트릭스 (spec §1.2):
+ * 본 인터페이스는 layout-engine Spec §13.1 의 17 메서드(책임 H 의 페이지 표시 슬라이스 질의
+ * [computePageTextSlice] 와 run 폭 측정 질의 [measureRunsWidth] 포함)를 정의한다. 책임 영역
+ * 매트릭스 (layout-engine Spec §1.2):
  *
  * | 책임 | 영역 | 노출 |
  * |---|---|---|
@@ -41,7 +43,7 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  * | E | 격상 (Promotion — §7) | 시그니처 + default body |
  * | F | 페이지 나누기 (Split — §8) | 시그니처 + default body |
  * | G | 페이지 합치기 (Merge — §9) | 시그니처 + default body |
- * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 query (§10 / §11 / §13.5) | 시그니처 + default body (시각 라인 질의 2종은 완전 본문) |
+ * | H | cursor / selection / Hit Test / 페이지 표시 슬라이스 / run 폭 측정 query (참고: layout-engine Spec §10 / §11 / §13.5) | 시그니처 + default body (시각 라인 질의 2종은 완전 본문) |
  * | J | PermanentPage 별 흐름 격리 (I-FP5 — §6.4) | 구현 |
  * | K | 3-tier 캐시 (§12) | 구현 |
  *
@@ -56,8 +58,8 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  *   - [resolveVerticalNeighbor]
  *   - [invalidateAllCaches]
  *
- * 책임 E/F/G/H 의 9 메서드는 interface default body 를 노출하며 [LayoutEngineImpl] 가 완전한
- * 본문 override 를 보유한다. default body 의 fallback 정책은 null / emptyList / error 다:
+ * 책임 E/F/G/H 의 10 메서드는 interface default body 를 노출하며 [LayoutEngineImpl] 가 완전한
+ * 본문 override 를 보유한다. default body 의 fallback 정책은 null / emptyList / error / 0 이다:
  *   - [promote] (default body — `error` throw)
  *   - [split] (default body — `error` throw)
  *   - [merge] (default body — `error` throw)
@@ -67,8 +69,9 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  *   - [hitTestText] (default body — `null`)
  *   - [hitTestOverlay] (default body — `null`)
  *   - [computePageTextSlice] (default body — `null`)
+ *   - [measureRunsWidth] (default body — `0L`)
  *
- * 본 9 메서드의 default body 정책 상세는 아래 "후속 기여 영역" 헤더 KDoc 참조.
+ * 본 10 메서드의 default body 정책 상세는 아래 "후속 기여 영역" 헤더 KDoc 참조.
  *
  * # Domain Layer 순수성
  *
@@ -76,7 +79,7 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  * / `RectEMU` / `PointEMU` / `ParagraphLineLayout` / `CaretPosition` / `SelectionFragment` /
  * `TextHitResult` / `PageBoundaryMetric` / `LayoutCacheConfig` / `PageTextSlice` /
  * `ParagraphSliceEntry` / `PromotionFailureException` / `SplitFailureException` /
- * `MergeFailureException` / `VerticalDirection` / `VisualLineBounds` / `VisualLineNeighbor`)
+ * `MergeFailureException` / `VerticalDirection` / `VisualLineBounds` / `VisualLineNeighbor` / `Run`)
  * 은 Domain Layer 위치 — `android.*` / `androidx.*` 의존 0.
  *
  * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
@@ -253,11 +256,11 @@ interface LayoutEngine {
 
     // ==================== 후속 기여 영역 (책임 E/F/G/H — default body) ====================
     //
-    // 본 영역의 9 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
+    // 본 영역의 10 메서드는 interface 의 default body 로 노출되며, [LayoutEngineImpl] 가 완전한
     // 본문 override 를 보유합니다. default body 의 정책:
     //
     // 1. **runtime 진입 0 보존** — 모든 production 호출 site 는 [LayoutEngineImpl] 의 override
-    //    본문으로 진입합니다 (9 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
+    //    본문으로 진입합니다 (10 메서드 모두 [LayoutEngineImpl] 가 완전한 본문 override 보유).
     //    본 default body 는 다음 시나리오에서만 진입 가능:
     //    - test stub 이 LayoutEngine 을 직접 구현하면서 의도적으로 일부 메서드를 override 하지
     //      않은 경우 (e.g. EditorEngineFixtures.kt 의 [internal class StubLayoutEngine])
@@ -279,6 +282,10 @@ interface LayoutEngine {
     //    - **non-null Document / PromotionResult return → `error()` throw** : `promote`
     //      (PromotionResult 반환) / `split` / `merge` (Document 반환) — mutation operation 의
     //      silent no-op 회피 (caller 가 "atomic transaction 성공" 으로 오인 차단).
+    //    - **Long 측정 질의 → 0** : `measureRunsWidth` (빈 입력·미구현 모두 0 — caller 는 0 을
+    //      "측정 불가/빈 텍스트" 로 해석한다. 0 은 빈 텍스트의 실제 측정값과 구별되지 않으므로,
+    //      본 default body 를 실측정 없이 그대로 두는 구현은 "측정 안 됨"과 "빈 텍스트"를
+    //      혼동시킨다 — 진짜 구현은 반드시 override 해야 한다).
     //
     // 3. 본 default body 정책으로 인해 어떤 호출 site 도 NotImplementedError 를 throw 하지
     //    않으며, tap → cursor placement chain 의 진입 조건을 보장합니다.
@@ -519,4 +526,24 @@ interface LayoutEngine {
         pageId: PageId,
         pointPageLocal: PointEMU
     ): PageElement? = null
+
+    /**
+     * run 열의 advance 폭 합(EMU) — 되돌림(Undo/Redo) 대상이 0 자로 붕괴해 표시 fragment 가 없을 때
+     * (예: 빈 문단에 쓴 글자를 도로 지우는 되돌림) 사라진 텍스트의 폭으로 강조 밴드 폭을 매기는
+     * 측정 질의. 본문은 [LayoutEngineImpl] 가 보유.
+     *
+     * 측정 격자는 이 엔진 자신의 [com.starpiece.docunote.domain.layout.ITextMeasurement] 권위
+     * (측정 정준 DPI 72)다. 줄바꿈·wrap 을 고려하지 않는 **단순 합** — 여러 줄로 나뉘었을 원문의
+     * 실제 표시 폭보다 클 수 있으므로, 호출측이 본문 폭 상한으로 clamp 하는 것을 전제한다.
+     *
+     * # default body fallback
+     *
+     * 본 default body 는 `0L` 반환 (위 정책 #2 — Long 측정 질의의 합리적 무흠집 default).
+     * **`0L` 은 빈 텍스트(runs 가 전부 빈 문자열)의 실제 측정값과 구별되지 않는다** — 호출측이
+     * "측정 안 됨"과 "빈 텍스트"를 이 반환값만으로 가르려 하면 안 된다.
+     *
+     * @param runs 폭을 잴 [Run] 열 (문서 순서).
+     * @return `runs` 전체의 advance 폭 합(EMU), 또는 `0L`(default body — 빈 `runs`도 `0L`).
+     */
+    fun measureRunsWidth(runs: List<Run>): Long = 0L
 }

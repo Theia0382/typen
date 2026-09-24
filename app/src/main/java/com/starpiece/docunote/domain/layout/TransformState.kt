@@ -668,9 +668,10 @@ data class TransformState(
      * `p = verticalPaddingFactor × visibleH` 만큼 대칭으로 들여놓은 **여백 밴드**
      * `[visibleTop + p, visibleTop + visibleH − p]` 로 술어·정렬을 모두 판정한다.
      * 완전 포함(top·bottom 모두 안, 경계 등호는 "안")이면 null — 이동 불요. 위로 이탈이면 밴드 top 을
-     * 여백 밴드 top 에, 아래로 이탈이면 밴드 bottom 을 여백 밴드 bottom 에 정렬한다(둘 다 이탈 = 밴드가
-     * 여백 밴드 높이보다 크면 top 우선). 결과는 raw edge 정렬(`verticalPaddingFactor = 0f`) 값에서
-     * `p` 만큼 안쪽으로 물러난 값과 같다.
+     * 여백 밴드 top 에, 아래로 이탈이면 밴드 bottom 을 여백 밴드 bottom 에 정렬한다. 둘 다 이탈(밴드 top 이
+     * 여백 밴드 top 보다 위이면서 밴드 bottom 이 여백 밴드 bottom 보다 아래)이면 top 우선이다 — 밴드가
+     * 여백 밴드보다 커도 한쪽으로만 벗어나 있으면 그쪽에 정렬한다. 결과는 raw edge 정렬
+     * (`verticalPaddingFactor = 0f`) 값에서 `p` 만큼 안쪽으로 물러난 값과 같다.
      *
      * center-pivot forward 에서 정렬 결과는 `bandTop − p + Py*(1-scale)/scale` /
      * `bandBottom + p − viewportH/scale + Py*(1-scale)/scale` 로 pivot 항이 남는 **scale 의존** 식이다 —

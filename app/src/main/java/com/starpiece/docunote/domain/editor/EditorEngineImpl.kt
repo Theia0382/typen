@@ -143,8 +143,8 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *     [ParagraphId] 발급 + 동일 [com.starpiece.docunote.domain.document.model.ParagraphFormat]
  *     보존 ([splitParagraphAtCharOffset]). cursor 는 rightPart 의 charOffset 0 으로 이동.
  *
- * spec §9 + §11.4:
- *   - §11.4 [executeRollbackToSnapshot] — IME composing cancel path 의 단일 진입점.
+ * 참고: editor Spec §9 · §11.1:
+ *   - editor Spec §11.1 [executeRollbackToSnapshot] — IME composing cancel path 의 단일 진입점.
  *     명시 [DocumentSnapshot] 으로 모델 / cursor / selection 을 복원하고 LayoutEngine 에
  *     전체 재계산을 위임 ([LayoutEngine.layoutDocument]). UndoStack / RedoStack 변동 0.
  *     [EditorCommand.RollbackToSnapshot] 으로 dispatch.
@@ -520,6 +520,17 @@ class EditorEngineImpl(
      *    만으로는 임의 시점으로의 jump rollback 결과 표현 불가.
      * 4. cursor 는 snapshot 의 cursor 를 그대로 보존, selection 은 그 cursor 에서 collapsed 로
      *    돌린다 — 되돌리기는 문서와 커서만 되돌린다.
+     * 5. [computeRevealTarget] 로 되돌림 지점을 산출해 [EditorResult.revealTarget] 에 싣는다
+     *    (2항의 empty 갈래는 `null`).
+     *
+     * # 되돌림 지점 산출의 인자 (계약)
+     *
+     * `before` 는 [currentDocument], `after` 는 **3항의 재계산을 거치지 않은** snapshot 문서다
+     * — 3항이 산출한 문서를 `after` 로 넘기지 않는다. [LayoutEngine.layoutDocument] 는 자식
+     * chain 을 보유한 페이지를 전량 새 인스턴스로 재생성하므로(내용은 그대로), 그 산출물을
+     * 넘기면 실제로는 안 바뀐 페이지까지 "래퍼 인스턴스만 다르면 변경이 아니다" 라는 단
+     * 하나의 규칙에 의존해 걸러야 한다. snapshot 문서를 넘기면 그 의존이 실제로 재계산 세대가
+     * 어긋난 페이지로 한정된다 — 두 선택이 같은 결과를 내더라도 부담이 다르다.
      *
      * # outcome
      *
@@ -527,10 +538,12 @@ class EditorEngineImpl(
      * 모델 / cursor / selection 이 갱신되는 정상 dispatch 이므로 [ExecutionOutcome.Success]
      * 를 반환합니다 (UndoStack empty 케이스만 [ExecutionOutcome.NoOp]).
      *
-     * @param currentDocument 현재 [Document] (UndoStack empty 시 그대로 반환).
+     * @param currentDocument 현재 [Document] (UndoStack empty 시 그대로 반환) — 되돌림 지점
+     *   산출의 `before` 인자이기도 하다.
      * @param currentCursor 현재 [Cursor] (UndoStack empty 시 그대로 반환).
      * @param currentSelection 현재 [Selection] (UndoStack empty 시 그대로 반환).
-     * @return rollback 결과 [EditorResult] (empty 면 입력 그대로 + NoOp outcome).
+     * @return rollback 결과 [EditorResult] (empty 면 입력 그대로 + NoOp outcome +
+     *   [EditorResult.revealTarget] `null`).
      */
     override fun undo(
         currentDocument: Document,
@@ -555,7 +568,8 @@ class EditorEngineImpl(
             document = recalculatedDocument,
             cursor = snapshot.cursor,
             selection = Selection.collapsed(snapshot.cursor),
-            outcome = ExecutionOutcome.Success
+            outcome = ExecutionOutcome.Success,
+            revealTarget = computeRevealTarget(before = currentDocument, after = snapshot.document)
         )
     }
 
@@ -565,15 +579,22 @@ class EditorEngineImpl(
      * [undo] 와 대칭 — [UndoStack.redo] 호출 + [LayoutEngine.layoutDocument] 전체 재계산.
      * RedoStack 이 비어 있으면 [ExecutionOutcome.NoOp] + 입력 인자 그대로 반환.
      *
+     * [EditorResult.revealTarget] 산출도 [undo] 와 완전 대칭이다 — `before` 는
+     * [currentDocument], `after` 는 재계산을 거치지 않은 snapshot 문서이며(그 인자 선택의
+     * 근거는 [undo] KDoc 의 "되돌림 지점 산출의 인자" 절), 전후 비교는 방향을 모르므로 같은
+     * 산출 하나로 양방향이 성립한다. RedoStack empty 갈래는 `null` 이다.
+     *
      * # RedoStack 이 비워지는 케이스
      *
      * - [UndoStack.push] 호출 시 자동 비움 (분기 stack 정책 — Redo branch 0).
      * - 즉, 사용자가 Undo 후 새 mutation 을 발생시키면 직전 Redo branch 가 폐기됩니다.
      *
-     * @param currentDocument 현재 [Document] (RedoStack empty 시 그대로 반환).
+     * @param currentDocument 현재 [Document] (RedoStack empty 시 그대로 반환) — 되돌림 지점
+     *   산출의 `before` 인자이기도 하다.
      * @param currentCursor 현재 [Cursor] (RedoStack empty 시 그대로 반환).
      * @param currentSelection 현재 [Selection] (RedoStack empty 시 그대로 반환).
-     * @return forward 결과 [EditorResult] (empty 면 입력 그대로 + NoOp outcome).
+     * @return forward 결과 [EditorResult] (empty 면 입력 그대로 + NoOp outcome +
+     *   [EditorResult.revealTarget] `null`).
      */
     override fun redo(
         currentDocument: Document,
@@ -598,7 +619,8 @@ class EditorEngineImpl(
             document = recalculatedDocument,
             cursor = snapshot.cursor,
             selection = Selection.collapsed(snapshot.cursor),
-            outcome = ExecutionOutcome.Success
+            outcome = ExecutionOutcome.Success,
+            revealTarget = computeRevealTarget(before = currentDocument, after = snapshot.document)
         )
     }
 
@@ -1133,11 +1155,11 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §9 + §11.4 — RollbackToSnapshot (IME composing cancel path)
+    // 참고: editor Spec §9 · §11.1 — RollbackToSnapshot (IME composing cancel path)
     // =================================================================================
 
     /**
-     * spec §11.4 — 명시 [snapshot] 으로 rollback. IME composing cancel path 의 단일 진입점.
+     * editor Spec §11.1 · §10.4 — 명시 [snapshot] 으로 rollback. IME composing cancel path 의 단일 진입점.
      *
      * UndoStack 외부 동작:
      * 본 메서드는 UndoStack / RedoStack 에 새 entry 를 push 하지 않습니다. composing 시작
@@ -1154,8 +1176,15 @@ class EditorEngineImpl(
      * 에서는 모델 / cursor / selection 이 갱신되는 정상 dispatch 이므로
      * [ExecutionOutcome.Success] 를 반환합니다.
      *
+     * **[EditorResult.revealTarget] 은 언제나 `null`**:
+     * [undo]/[redo] 와 재계산 위임 형태가 같지만, 본 메서드는 한글 조합 취소마다 dispatch
+     * 되는 경로이므로 뷰포트 추종·강조 신호를 싣지 않습니다 — 신호가 새면 조합 중 화면이
+     * 튀어 입력이 망가집니다. 사용자 되돌림([undo]/[redo])과 조합 취소는 같은 복원 형태를
+     * 쓰지만 다른 사건입니다.
+     *
      * @param snapshot 복원 대상 [DocumentSnapshot] — composing 시작 시점에 보존된 (Document, Cursor, Selection).
-     * @return [snapshot] 의 모델 / cursor / selection 을 그대로 보유한 [EditorResult].
+     * @return [snapshot] 의 모델 / cursor / selection 을 그대로 보유한 [EditorResult]
+     *   ([EditorResult.revealTarget] 은 `null`).
      */
     private fun executeRollbackToSnapshot(snapshot: DocumentSnapshot): EditorResult {
         val recalculatedDocument = layoutEngine.layoutDocument(snapshot.document)

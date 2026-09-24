@@ -102,10 +102,16 @@ interface EditorEngine {
      * collapsed 로 접습니다 — 되돌리기·다시 실행은 사용자가 세워둔 선택을 되살리지 않는다는
      * 정책입니다 (`/Docs/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장`).
      *
+     * **[EditorResult.revealTarget]**:
+     * 복원 직전 [currentDocument] 와 복원 직후(재계산 전) snapshot 문서의 identity diff 로
+     * 산출된 [RevealTarget] 을 싣습니다(`/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로`) —
+     * UndoStack empty(NoOp) 인 경우는 `null` 입니다.
+     *
      * @param currentDocument 현재 [Document] 인스턴스 (RedoStack snapshot push 용).
      * @param currentCursor 현재 [Cursor] (RedoStack snapshot push 용).
      * @param currentSelection 현재 [Selection] (RedoStack snapshot push 용).
-     * @return rollback 결과 [EditorResult] (UndoStack empty 면 입력 그대로 + NoOp outcome).
+     * @return rollback 결과 [EditorResult] (UndoStack empty 면 입력 그대로 + NoOp outcome,
+     *   그 외에는 [EditorResult.revealTarget] 이 채워집니다).
      */
     fun undo(
         currentDocument: Document,
@@ -125,10 +131,14 @@ interface EditorEngine {
      *
      * selection 을 복원하지 않고 collapsed 로 접는 근거는 [undo] KDoc 참조.
      *
+     * **[EditorResult.revealTarget]**: [undo] 와 완전 대칭 — 전후 비교는 방향을 모르므로
+     * 같은 diff 산출로 양방향이 성립합니다. RedoStack empty(NoOp) 인 경우는 `null` 입니다.
+     *
      * @param currentDocument 현재 [Document] 인스턴스 (UndoStack snapshot push 용).
      * @param currentCursor 현재 [Cursor] (UndoStack snapshot push 용).
      * @param currentSelection 현재 [Selection] (UndoStack snapshot push 용).
-     * @return rollback 결과 [EditorResult] (RedoStack empty 면 입력 그대로 + NoOp outcome).
+     * @return rollback 결과 [EditorResult] (RedoStack empty 면 입력 그대로 + NoOp outcome,
+     *   그 외에는 [EditorResult.revealTarget] 이 채워집니다).
      */
     fun redo(
         currentDocument: Document,

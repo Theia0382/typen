@@ -4,11 +4,7 @@ import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.bottomCenter
-import com.starpiece.docunote.domain.layout.model.bottomLeft
-import com.starpiece.docunote.domain.layout.model.bottomRight
 import com.starpiece.docunote.domain.layout.model.topCenter
-import com.starpiece.docunote.domain.layout.model.topLeft
-import com.starpiece.docunote.domain.layout.model.topRight
 
 /**
  * 선택 element (도형 / 이미지) context menu 의 상·하 anchor(page-local EMU, S1')를 산출합니다.
@@ -21,13 +17,11 @@ import com.starpiece.docunote.domain.layout.model.topRight
  *
  * # anchor 정의 — 회전 AABB 상하 중앙 ∓ 호출자 주입 gap (비대칭)
  *
- * 1. `bounds` 의 4꼭짓점(topLeft/topRight/bottomLeft/bottomRight)에 [ElementTransform.apply] 를
- *    적용합니다(pivot = `bounds` 중심) — element 가 실제로 화면에 보이는 가시 기하(S1')를 얻습니다.
- * 2. 변환된 4점의 min/max 로 축 정렬 경계 상자(AABB)를 구성합니다. **AABB 산출의 단일 소유 지점은
- *    이 함수입니다** — 코드베이스에 변환 AABB 산출 선례가 없고(신규 도입), min/max 구성이므로
- *    `left ≤ right`·`top ≤ bottom` 이 항상 성립해 [RectEMU] 의 좌표 순서 불변식을 별도 검사 없이
- *    만족합니다(빈 rect·역전 rect 가 구조적으로 발생하지 않음).
- * 3. AABB 상단 중앙에서 [topGapEmu] 만큼 위로, 하단 중앙에서 [bottomGapEmu] 만큼 아래로 물러난 점을
+ * 1. 회전 AABB 는 [ElementTransform.transformedAabb] 가 단독 소유합니다 — `bounds` 의 4꼭짓점에
+ *    변환(pivot = `bounds` 중심)을 적용한 [ElementTransform.transformedCorners] 가 그 유일한
+ *    재료이고, element 가 실제로 화면에 보이는 가시 기하(S1')의 축 정렬 경계 상자입니다. 이 함수는
+ *    AABB 를 직접 조립하지 않습니다.
+ * 2. AABB 상단 중앙에서 [topGapEmu] 만큼 위로, 하단 중앙에서 [bottomGapEmu] 만큼 아래로 물러난 점을
  *    각각 상단/하단 anchor 로 반환합니다. 두 값은 **의도적으로 다릅니다** — 상단에만 회전 핸들이
  *    있어(bounding box 상단 중앙에서 화면 dp 오프셋만큼 떨어져 놓이는 원) 그 핸들 원이 보이는 범위
  *    전체와 순수 여백을 더한 만큼 더 크게 물러나야 하고, 하단은 회전 핸들이 없어 원의 시각 바깥
@@ -73,14 +67,7 @@ internal fun selectedElementMenuAnchors(
     topGapEmu: Long,
     bottomGapEmu: Long
 ): Pair<PointEMU, PointEMU> {
-    val corners = listOf(bounds.topLeft, bounds.topRight, bounds.bottomLeft, bounds.bottomRight)
-        .map { transform.apply(it, bounds.centerX, bounds.centerY) }
-    val aabb = RectEMU(
-        left = corners.minOf { it.x },
-        top = corners.minOf { it.y },
-        right = corners.maxOf { it.x },
-        bottom = corners.maxOf { it.y }
-    )
+    val aabb = transform.transformedAabb(bounds)
     val topAnchor = aabb.topCenter.offset(0L, -topGapEmu)
     val bottomAnchor = aabb.bottomCenter.offset(0L, bottomGapEmu)
     return topAnchor to bottomAnchor
