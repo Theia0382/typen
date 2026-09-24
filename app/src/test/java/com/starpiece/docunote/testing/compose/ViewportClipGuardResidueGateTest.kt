@@ -46,7 +46,11 @@ import java.io.File
  * - **축 5 — 로컬 tolerance 재도입 차단**: [AXIS_5_LOCAL_TOLERANCE_REGEX]. 공용 별칭 상수
  *   대신 가드 로컬에 동일한 값(1.5)의 tolerance 상수를 되살리는 회귀는 축 1·2·3 어디에도
  *   걸리지 않는 사각이었다 — 값이 같은 재도입만 잡는다(다른 값으로 바꾸면 그 자체가 의도적
- *   반경 확장이고, 그 경우 기존 오라클 등식 판정이 흔들리므로 신호가 남는다).
+ *   반경 확장이고, 그 경우 기존 오라클 등식 판정이 흔들리므로 신호가 남는다). 소유자는
+ *   [CLEARANCE_GUARD_FILE_NAME] 하나다 — 텍스트 컨텍스트 메뉴 핸들 여유 가드가 같은 값의
+ *   로컬 tolerance 를 정당 소유한다(Popup `LayoutParams.y` 대 anchor 노드 `localToRoot` 환산
+ *   비교라는 다른 측정 경로의 반올림 허용이며, 이 가드가 지키는 clip 등식 별칭의 용도 반경
+ *   밖이다).
  *
  * 다섯 축 모두의 실패 메시지에 같은 처분 안내를 싣는다 — [DISPOSITION_GUIDANCE]. 병렬로 진행
  * 중인 다른 이슈가 새 test 파일을 추가하다 이 게이트를 건드리는 경우, 그 처분은 이 파일이
@@ -84,6 +88,10 @@ import java.io.File
  * `MIN_OVERFLOW_PX` 상수 사본(추출 대상 심볼을 소비하지 않는 fixture 전용 상수라 공용화하면
  * 오라클 독립성이라는 설계 의도를 해친다), fit-floor 가드 두 파일의 fixture 층 전체(비공용
  * 잔류가 의도). 값을 바꾼 로컬 tolerance 재도입도 같은 부류이며 위 "남는 사각" 절이 소유한다.
+ * 값이 같은(1.5) 재도입은 반경 밖이 아니라 정확히 하나의 소유자 [CLEARANCE_GUARD_FILE_NAME]
+ * 를 pin 한다 — 텍스트 컨텍스트 메뉴 핸들 여유 가드가 같은 값의 로컬 tolerance 를 정당
+ * 소유한다(Popup `LayoutParams.y` 대 anchor 노드 `localToRoot` 환산 비교라는 다른 측정
+ * 경로의 반올림 허용 — clip 등식 별칭의 용도 반경 밖).
  *
  * # 이 파일이 패키지 성격에 남기는 부수 효과
  *
@@ -252,9 +260,14 @@ class ViewportClipGuardResidueGateTest {
     }
 
     @Test
-    fun `축5 로컬 tolerance 재도입 차단 — 전역 0`() {
+    fun `축5 로컬 tolerance 재도입 차단 — 소유자 1 그 밖 0`() {
         val hits = scannedFiles.flatMap { regexHitsIn(it, AXIS_5_LOCAL_TOLERANCE_REGEX) }
-        assertWithMessage(residueMessage("축 5 로컬 tolerance 재도입", hits)).that(hits).isEmpty()
+        val ownerHits = hits.filter { it.file.name == CLEARANCE_GUARD_FILE_NAME }
+        val strayHits = hits.filter { it.file.name != CLEARANCE_GUARD_FILE_NAME }
+
+        assertWithMessage(ownerMismatchMessage("축 5 로컬 tolerance 재도입", CLEARANCE_GUARD_FILE_NAME, ownerHits))
+            .that(ownerHits).hasSize(EXPECTED_AXIS_5_HITS_IN_CLEARANCE_GUARD)
+        assertWithMessage(residueMessage("축 5 로컬 tolerance 재도입", strayHits)).that(strayHits).isEmpty()
     }
 
     /**
@@ -320,11 +333,15 @@ class ViewportClipGuardResidueGateTest {
         private const val NOOP_FILE_NAME = "NoOpRenderingPipeline.kt"
         private const val FIXTURES_FILE_NAME = "RenderingFixtures.kt"
 
+        /** 축 5 의 정당한 두 번째 정의처 — 텍스트 컨텍스트 메뉴 핸들 여유 가드의 로컬 tolerance. */
+        private const val CLEARANCE_GUARD_FILE_NAME = "TextContextMenuHandleClearanceGuardTest.kt"
+
         private const val EXPECTED_AXIS_1_HITS_IN_ASSERTIONS = 2
         private const val EXPECTED_AXIS_2_HITS_PER_OWNER = 1
         private const val EXPECTED_AXIS_3_HITS_IN_ASSERTIONS = 7
         private const val EXPECTED_AXIS_3_HITS_IN_NOOP = 1
         private const val EXPECTED_AXIS_4_HITS_PER_LITERAL = 1
+        private const val EXPECTED_AXIS_5_HITS_IN_CLEARANCE_GUARD = 1
 
         /** 두 test 소스셋과 컴파일에서 제외된 legacy 소스셋 — 축 2 는 이 경로 접두에만 적용한다. */
         private val TEST_SOURCE_SET_PREFIXES = listOf(
