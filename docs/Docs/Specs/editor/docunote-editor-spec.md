@@ -3762,7 +3762,7 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 두 갈래는 `EditorEngine` 의 반환 형상에서 **서로소**다 — `WordAbsentCaretPlaced` 는 항상 collapsed selection 을 함께 돌리므로 우선순위는 형식적 안전장치일 뿐 충돌 케이스가 없다.
 
-`applyOutcome` 은 dispatch 결과 착지점에서 selection 대입 직후 **매 dispatch 마다 정확 1회**, 외부 문서 설치가 1회 호출한다. `Selection` 신호의 수명은 selection 의 수명과 같다 — 선택이 살아 있는 동안 어떤 outcome 이 와도 메뉴가 유지되고, 선택이 collapse 되면 메뉴도 함께 사라진다. `Caret` 신호는 다음 dispatch 또는 명시 소거(§24.5)까지의 1 회성이다. Undo / Redo 는 selection 을 collapsed 로 돌리므로(§10.3) 되돌리기로 `Selection` 신호가 재파생되는 경우는 없다. 신호와 selection 갱신이 같은 결과 처리 안에서 순서대로 일어나므로 메뉴가 자기 표출 프레임에서 스스로 닫히는 경합이 없다. 신호를 어댑터가 아니라 application 이 파생하는 이유는 결과 처리 착지점 한 곳(`applyResult` · 외부 설치의 `setDocument`)이 selection 과 outcome 을 바꾸는 모든 생산자 — 제스처 어댑터 · 하드웨어 키 · IME · 툴바 · Undo/Redo · 외부 문서 설치 — 를 빠짐없이 덮기 때문이다. 어댑터마다 파생을 두면 생산자가 늘 때마다 파생 누락이 생긴다(래치를 두지 않는 이유와 같다).
+`applyOutcome` 은 dispatch 결과 착지점에서 selection 대입 직후 **매 dispatch 마다 정확 1회**, 외부 문서 설치가 1회 호출한다. `Selection` 신호의 수명은 selection 의 수명과 같다 — 선택이 살아 있는 동안 어떤 outcome 이 와도 메뉴가 유지되고, 선택이 collapse 되면 메뉴도 함께 사라진다. `Caret` 신호는 다음 dispatch 또는 명시 소거(§24.5)까지의 1 회성이다. Undo / Redo 는 selection 을 collapsed 로 돌리므로(§10.3) 되돌리기로 `Selection` 신호가 재파생되는 경우는 없다. 신호와 selection 갱신이 같은 결과 처리 안에서 순서대로 일어나므로 메뉴가 자기 표출 프레임에서 스스로 닫히는 경합이 없다. 신호를 어댑터가 아니라 application 이 파생하는 이유는 selection 과 outcome 을 바꾸는 모든 생산자 — 제스처 어댑터 · 하드웨어 키 · IME · 툴바 · Undo/Redo · 외부 문서 설치 — 가 결과 처리 착지점 두 곳(dispatch 의 `applyResult` · 외부 설치의 `setDocument`)만을 거쳐 selection 을 바꾸므로, 그 두 곳에서 파생하면 생산자를 빠짐없이 덮기 때문이다. 어댑터마다 파생을 두면 생산자가 늘 때마다 파생 누락이 생긴다(래치를 두지 않는 이유와 같다).
 
 파생이 상태를 쌓지 않는(래치를 두지 않는) 형태인 것이 규칙의 본체다 — 래치는 선택을 만드는 새 생산자가 늘어날 때마다 "선택은 살아 있는데 메뉴는 없는" 상태를 다시 낳는다.
 
@@ -4005,7 +4005,7 @@ Editor 의 IME 어댑터(`ImeInputCoordinator`)가 소유하는 buffer(`TextFiel
 
 Android 의 IME 는 여러 편집 명령을 `beginBatchEdit` … `endBatchEdit` 로 묶어 배치가 닫힐 때 한꺼번에 편집 화면으로 flush 한다. 조합 중 Enter 를 누르면 일부 IME(HoneyBoard 형)는 `begin → finishComposingText(배치 대기) → sendKeyEvent(Enter, 배치를 우회해 메인 루퍼에 재게시) → end(flush)` 를 발행하며, 관측 조건에서는 재게시된 키 메시지가 flush 보다 먼저 처리된다. 앱은 이 배치 진행 여부를 질의하는 공개 API 를 갖지 않는다 — **앱은 경계를 볼 수 없다.**
 
-편집 명령(Enter 를 포함한 navigation/control 키 전체, §9.3) 은 이 경계와 무관하게 자신의 처리를 완주한다. `finalizeComposingIfActive` 가 조합을 확정하고 `EditorCommand` 가 dispatch 되어 커서가 새 위치로 옮겨진 뒤 `resetBuffer` 가 buffer 를 비운다 — 이 셋은 키 처리 안에서 동기 완주하며 IME 배치의 flush 시점과 독립이다. 그 결과 IME 가 뒤늦게 flush 하는 값(finish 가 배치에 대기시켰던 조합 텍스트 전량)이 이미 비워진 buffer 에 "새 입력" 처럼 도착할 수 있다.
+편집 명령(Enter 를 포함한 navigation/control 키 전체, §9.3) 은 이 경계와 무관하게 자신의 처리를 완주한다. `finalizeComposingIfActive` 가 조합을 확정하고 `EditorCommand` 가 dispatch 되어 커서가 새 위치로 옮겨진 뒤 `resetBuffer` 가 buffer 를 비운다 — 이 셋은 키 처리 안에서 동기 완주하며(그 가운데 dispatch 의 결과 반영 완주는 §11.6 `I-EE9`) IME 배치의 flush 시점과 독립이다. 그 결과 IME 가 뒤늦게 flush 하는 값(finish 가 배치에 대기시켰던 조합 텍스트 전량)이 이미 비워진 buffer 에 "새 입력" 처럼 도착할 수 있다.
 
 **판별자**: 어떤 값 도착이 "배치 잔존물" 인지 "진짜 새 입력" 인지는, 그 값이 도착하기 직전의 buffer 대입이 **직전 조합을 text 보존 상태로 닫았는가** 하나로 판별한다(§25.2). 호출자를 열거하지 않는 이유는 배치 경계의 실제 발현 순서(키가 flush 를 앞서는지, flush 가 키를 앞서는지)가 IME·기기·타이밍에 따라 갈리기 때문이다 — 판별자를 순서 독립 불변식으로 두면 양쪽 순서 모두 같은 규칙으로 흡수된다.
 
@@ -4317,7 +4317,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 ### 28.6 조작 중 · 그리기 미리보기의 표시 [계약]
 
-이동 · 리사이즈 · 회전 중인 도형·이미지와 crop 세션 중인 이미지, 그리고 그리기 중인 도형 미리보기는 합성 순서 밖에서 그려진다 — committed 본체는 합성에서 빠지고 편집 화면의 레이어가 합성 캔버스 전체 위에 그린다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3). 그래서 **그동안만 손글씨 위로 보이고**, 놓거나 crop 세션을 끝내거나 그리기를 확정하는 순간 합성 순서의 자리(손글씨 아래 · 층 안 원래 순서)로 돌아간다. 놓은 뒤 선택이 유지되는 동안에도 그 자리에 머문다 — 조작 layer 의 게이트는 선택 controller 의 조작 mode(`isTransforming`) 하나이고, 놓는 순간의 커밋은 mode 전이와 같은 입력 처리 안에서 이미 반영돼 있다(§11.6). 조작 layer 는 page bounds clip([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3)을 거치지 않으므로 조작 중에는 페이지 밖으로 걸친 부분이 보이고, 놓는 순간 합성 경로의 page bounds clip 에 잘린다. 결함이 아니라 계약된 표시이며, PDF · 썸네일에는 나타나지 않는다.
+이동 · 리사이즈 · 회전 중인 도형·이미지와 crop 세션 중인 이미지, 그리고 그리기 중인 도형 미리보기는 합성 순서 밖에서 그려진다 — committed 본체는 합성에서 빠지고 편집 화면의 레이어가 합성 캔버스 전체 위에 그린다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3). 그래서 **그동안만 손글씨 위로 보이고**, 놓거나 crop 세션을 끝내거나 그리기를 확정하는 순간 합성 순서의 자리(손글씨 아래 · 층 안 원래 순서)로 돌아간다. 놓거나 crop 세션을 끝낸 뒤 선택이 유지되는 동안에도 그 자리에 머문다 — 조작 layer 의 게이트는 선택 controller 의 조작 mode(`isTransforming`) 하나이고, 놓거나 crop 세션을 끝내는 순간의 커밋은 mode 전이와 같은 입력 처리 안에서 이미 반영돼 있다(§11.6). 조작 layer 는 page bounds clip([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3)을 거치지 않으므로 조작 중에는 페이지 밖으로 걸친 부분이 보이고, 놓는 순간 합성 경로의 page bounds clip 에 잘린다. 결함이 아니라 계약된 표시이며, PDF · 썸네일에는 나타나지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:isTransforming`
 
