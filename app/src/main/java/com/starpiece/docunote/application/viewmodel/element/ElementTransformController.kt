@@ -599,8 +599,8 @@ class ElementTransformController<E : PageElement>(
      *
      * # ephemeral owner 인계 (clear 하지 않음)
      *
-     * [ephemeralOwnerPageId] 는 여기서 clear 하지 않습니다 — 커밋 dispatch 는 동기로 끝나고(editor
-     * Spec §11.6 `I-EE9`), 그동안 관찰자는 mode 가 아직 조작 중이라 그 emit 을 건너뜁니다. release
+     * [ephemeralOwnerPageId] 는 여기서 clear 하지 않습니다 — 커밋 dispatch 는 동기로 끝나고
+     * (editor Spec §11.6 `I-EE9`), 그동안 관찰자는 mode 가 아직 조작 중이라 그 emit 을 건너뜁니다. release
      * 직후 ephemeral owner 는 커밋 뒤 committed owner 와 같은 값이므로, ephemeral owner 를 유지한
      * 채 다음 committed document emit 에서 재정합 관찰자가 committed owner 로 재동기화(인계) 합니다.
      *

@@ -539,7 +539,7 @@ fun EditorCanvas(
     //   위치에서 한 번만 산출한 같은 값을 단일 참조한다.
     //
     // 놓는 순간의 커밋([ElementTransformController.finishTransform] / 이미지 crop 커밋)은 mode
-    //   전이보다 먼저, 같은 입력 처리 안에서 반영된다(editor Spec §11.6 `I-EE9`, §28.6). 그래서
+    //   전이보다 먼저, 같은 입력 처리 안에서 반영된다(editor Spec §11.6 `I-EE9`, editor Spec §28.6). 그래서
     //   게이트가 꺼지는 재구성은 이미 커밋된 문서를 본다 — 대기 상태를 두지 않는다.
     //
     // 입력: shapeMode / imageMode(controller.mode) + 선택 element. shapeViewModel / imageViewModel
