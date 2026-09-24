@@ -1,0 +1,156 @@
+package com.starpiece.docunote.data.serializer.dnote
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+
+/**
+ * `.dnote` reader 의 겹침 층 로드 정규화(`normalizedStacking`) 가드.
+ *
+ * writer 가 겹침 층(`StackingTier`) 값을 지키지 않은 구·외래 문서를
+ * [DnoteDocumentSerializer.deserialize] / [DnoteDocumentSerializer.deserializeForRecovery]
+ * 로 읽으면, 구 실효 순서(옛 `zOrder` 오름차순, 동률은 리스트 순서)를 보존한 채 각
+ * element 의 `zOrder` 가 자기 겹침 층 값으로 재배정됨을 검증한다.
+ */
+class DnoteStackNormalizationGuardTest {
+
+    private val referenceKey = "media/img-normalization-guard.png"
+    private val mediaBytes = mapOf(referenceKey to ByteArray(100) { 0xFF.toByte() })
+    private val serializer = DnoteDocumentSerializer(
+        imageByteSourceResolver = object : ImageByteSourceResolver {
+            override fun resolveBytes(referenceKey: String): ByteArray? = mediaBytes[referenceKey]
+        }
+    )
+
+    private val sampleBounds = RectEMU(left = 0, top = 0, right = 100_000, bottom = 100_000)
+
+    private fun image(zOrder: Int, idHint: String): ImageElement = ImageElement(
+        id = ElementId(idHint),
+        bounds = sampleBounds,
+        zOrder = zOrder,
+        referenceKey = referenceKey,
+        mimeType = "image/png"
+    )
+
+    private fun stroke(zOrder: Int, idHint: String): StrokeElement = StrokeElement(
+        id = ElementId(idHint),
+        bounds = sampleBounds,
+        zOrder = zOrder,
+        penType = PenType.PEN,
+        color = 0xFF000000.toInt(),
+        baseWidth = 2.0f,
+        points = listOf(
+            StrokePoint(x = 0, y = 0, pressure = 0.5f, timestamp = 0L),
+            StrokePoint(x = 100_000, y = 100_000, pressure = 0.5f, timestamp = 1L)
+        )
+    )
+
+    private fun shape(zOrder: Int, idHint: String): ShapeElement = ShapeElement(
+        id = ElementId(idHint),
+        bounds = sampleBounds,
+        zOrder = zOrder,
+        shapeType = ShapeType.LINE,
+        geometry = ShapeGeometry(
+            vertices = listOf(
+                PointEMU(sampleBounds.left, sampleBounds.top),
+                PointEMU(sampleBounds.right, sampleBounds.bottom)
+            )
+        ),
+        style = ShapeStyle.DEFAULT
+    )
+
+    private fun wrapInDocument(overlays: List<PageElement>): Document {
+        val initialRun = Run(id = RunId.generate(), text = "", format = TextFormat())
+        val initialParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(initialRun)
+        )
+        val flow = TextFlow(paragraphs = listOf(initialParagraph))
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = overlays,
+            flow = flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
+    }
+
+    private fun serializedBytes(document: Document): ByteArray {
+        val baos = ByteArrayOutputStream()
+        serializer.serialize(document, baos)
+        return baos.toByteArray()
+    }
+
+    // G-S3-1
+    @Test
+    fun `구 문서의 이미지 손글씨 도형이 전부 zOrder 0 이면 로드 시 리스트 순서를 보존한 채 겹침 층 값으로 재배정된다`() {
+        val i = image(zOrder = 0, idHint = "I")
+        val k = stroke(zOrder = 0, idHint = "K")
+        val s = shape(zOrder = 0, idHint = "S")
+        val bytes = serializedBytes(wrapInDocument(listOf(i, k, s)))
+
+        val restored = serializer.deserialize(ByteArrayInputStream(bytes))
+        val overlays = (restored.pages.first() as PermanentPage).overlays
+
+        assertThat(overlays.map { it.id.raw }).containsExactly("I", "K", "S").inOrder()
+        assertThat(overlays.map { it.zOrder }).containsExactly(0, 1, 0).inOrder()
+    }
+
+    // G-S3-2
+    @Test
+    fun `외래 문서의 겹침 층 규칙 위반 zOrder 는 옛 값 오름차순으로 재정렬된 뒤 겹침 층 값으로 재배정된다`() {
+        val k = stroke(zOrder = 0, idHint = "K")
+        val s = shape(zOrder = 5, idHint = "S")
+        val i = image(zOrder = 3, idHint = "I")
+        val bytes = serializedBytes(wrapInDocument(listOf(k, s, i)))
+
+        val restored = serializer.deserialize(ByteArrayInputStream(bytes))
+        val overlays = (restored.pages.first() as PermanentPage).overlays
+
+        assertThat(overlays.map { it.id.raw }).containsExactly("K", "I", "S").inOrder()
+        assertThat(overlays.map { it.zOrder }).containsExactly(1, 0, 0).inOrder()
+    }
+
+    // G-S3-3
+    @Test
+    fun `deserializeForRecovery 도 같은 겹침 층 정규화를 적용한다`() {
+        val i = image(zOrder = 0, idHint = "I")
+        val k = stroke(zOrder = 0, idHint = "K")
+        val s = shape(zOrder = 0, idHint = "S")
+        val bytes = serializedBytes(wrapInDocument(listOf(i, k, s)))
+
+        val restored = serializer.deserializeForRecovery(ByteArrayInputStream(bytes))
+        val overlays = (restored.pages.first() as PermanentPage).overlays
+
+        assertThat(overlays.map { it.id.raw }).containsExactly("I", "K", "S").inOrder()
+        assertThat(overlays.map { it.zOrder }).containsExactly(0, 1, 0).inOrder()
+    }
+}
