@@ -2048,7 +2048,7 @@ interface ILineBreaker {
 
 - **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - **Editor 호출 패턴 명세**: 격상 트리거 detection 시점 / 인스턴스 교체 프로토콜 / cursor 상태 보유 / Backspace 영향 범위 강제
-- **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays zOrder 합성 / EMU → pixel 변환
+- **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays 를 합성 순서(겹침 층 → 층 안 리스트 순서)대로 그리는 절차 / EMU → pixel 변환
 - **`.dnote` schema 직렬화 형식 명세**: sealed class discriminator / 식별자 raw 값 형식 / forward compatibility
 - **테스트 전략 명세**: invariant 정적 검증 / 격상·페이지 나누기·페이지 합치기 알고리즘 단위 테스트 / cascading reflow 테스트 / 시각 회귀
 - **line 단위 page split 정책**: paragraph 가 page boundary 를 넘는 경우 (현재 paragraph 단위 분할만 지원)

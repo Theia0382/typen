@@ -2846,7 +2846,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 
 - **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - **LayoutEngine 동적 알고리즘**: layout 계산 / 자동 EphemeralPage 생성·소멸 / cascading reflow / 격상 atomicity / hit test / 캐싱 — [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
-- **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays zOrder 합성 / EMU → pixel 변환
+- **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays 를 합성 순서(겹침 층 → 층 안 리스트 순서)대로 그리는 절차 / EMU → pixel 변환
 - **`.dnote` schema 직렬화 형식 명세**
 - **Document Management Module 명세**: DocumentRepository 구현 / atomic write / SHA-256 체크섬
 - **Library Module 명세**: 다중 문서 관리 / 인덱스 / 썸네일
@@ -4278,7 +4278,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 - 손글씨는 위 층에 있어도 그 아래 도형·이미지의 첫 선택을 **가리지 않는다** — 손글씨로 주석을 단 도형·이미지와 맨 뒤로 보낸 element 도 첫 tap · long-press 로 잡힌다. 손글씨 위를 눌렀는데 그 아래 이미지가 잡히는 것은 손글씨에 선택 기능이 없다는 사실에 기댄 계약된 거동이다.
 - 같은 층에서 겹친 지점은 **시각상 위 element** 가 잡힌다 — hit 가 렌더와 같은 합성 함수를 쓰므로 층 안 동률에서 렌더와 갈리지 않는다.
 - 후보 술어의 소유자는 선택 해상 계층(`ElementControllerSet` — type → controller 사상)이고, hit 기하(역변환 · bounds 포함 판정)는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §11.2 가 소유한다. 술어 인자에는 기본값이 없다.
-- 이미 선택된 element 의 재-grab 이 z-order 와 무관하게 우선하는 규칙과 페이지 사각형 밖의 down 이 첫 선택을 일으키지 않는 규칙(§26.5)은 그대로다 — 이 절은 첫 선택에서 **어느 element 를 고르는지**만 정한다.
+- 이미 선택된 element 의 재-grab 이 합성 순서와 무관하게 우선하는 규칙과 페이지 사각형 밖의 down 이 첫 선택을 일으키지 않는 규칙(§26.5)은 그대로다 — 이 절은 첫 선택에서 **어느 element 를 고르는지**만 정한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` · `:controllerFor` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay`
 
@@ -4297,7 +4297,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 ### 28.7 Undo 와 되돌림 노출 [계약]
 
 - Success 1회 = Undo entry 1개이며 debounce buffer 대상이 아니다 — "앞으로" 를 세 번 누르면 Undo 도 세 번이다. NoOp 은 entry 를 만들지 않는다.
-- 순서 조정을 되돌리면 element 인스턴스 · 소유 page 가 모두 같고 합성 순서만 달라지므로, 되돌림 노출(§10.4)은 복원 전후의 합성 순서 대조로 대상을 좁힌다. 대상이 이웃 둘 이상을 지나친 이동을 되돌리면 옮긴 element 하나가, 이웃 하나와 자리를 맞바꾼 이동(한 칸 이동 — 층에 둘뿐일 때의 맨 앞으로 · 맨 뒤로 포함)을 되돌리면 **맞바뀐 두 element** 가 각자의 표시 형상으로 강조된다 — 문서 대조만으로는 둘 중 어느 쪽을 옮겼는지 가릴 수 없다. 대조 규칙의 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 이다.
+- 순서 조정을 되돌리면 element 인스턴스 · 소유 page 가 모두 같고 합성 순서만 달라지므로, 되돌림 노출(§10.4)은 복원 전후의 합성 순서 대조로 대상을 좁힌다. 대상이 이웃 둘 이상을 지나친 이동을 되돌리면 옮긴 element 하나가, 이웃 하나와 자리를 맞바꾼 이동(앞으로 · 뒤로, 그리고 층 끝에서 한 칸 떨어진 element 의 맨 앞으로 · 맨 뒤로)을 되돌리면 **맞바뀐 두 element** 가 각자의 표시 형상으로 강조된다 — 문서 대조만으로는 둘 중 어느 쪽을 옮겼는지 가릴 수 없다. 대조 규칙의 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isBufferable` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt:movedByCompositionOrder`
 
