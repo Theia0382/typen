@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -431,6 +432,43 @@ sealed interface EditorCommand {
         val fromPageId: PageId,
         val toPageId: PageId,
         val element: PageElement
+    ) : EditorCommand
+
+    /**
+     * overlay 순서 조정 — 겹침 층 안에서 element 하나를 [reorder] 만큼 옮긴다.
+     *
+     * [pageId] 의 PermanentPage 의 `overlays` 에서 [elementId] 를 [reorder]
+     * ([com.starpiece.docunote.domain.document.OverlayReorder]) 로 옮긴 결과를
+     * `overlays.reordered(elementId, reorder)`(`domain/document/OverlayReorder.kt`)로 구한다.
+     * 대상의 겹침 층([com.starpiece.docunote.domain.document.model.StackingTier])은 바뀌지
+     * 않는다 — 이동은 같은 겹침 층을 공유하는 이웃 범위로 한정된다.
+     *
+     * **이웃은 execute 시점 문서에서 해상된다** — dispatch 가 이 명령을 launch 안에서 실행할
+     * 때 그 시점 문서를 쓰는 비동기성(`EditorViewModel.dispatch`)과 정합한다.
+     *
+     * **outcome** — `EditorResult.outcome`:
+     * - [ExecutionOutcome.Success] — 정상 이동 path (mutation 발생). `flow` / `pageSettings`
+     *   는 인스턴스 보존, cursor / selection 은 전달값 그대로 보존.
+     * - [ExecutionOutcome.NoOp] — Page not found / EphemeralPage 입력 (I-EP1 자명 만족) /
+     *   `overlays.reordered(...)` 가 `null`(대상 부재 또는 이웃 부분열의 끝에 있어 그
+     *   방향으로 더 옮길 곳이 없음) 인 경우. [ReplaceOverlay] 와 동형으로 신규 sealed
+     *   wrapper 신설 0 (YAGNI).
+     *
+     * **reflow 0**: overlays 순서 조정은 텍스트 흐름과 무관하므로 LayoutEngine reflow 호출이
+     * 불필요하며, cursor / selection 은 그대로 보존됩니다.
+     *
+     * **invariant**:
+     * - I-EP1 (EphemeralPage.overlays.isEmpty) — EphemeralPage 입력 시 NoOp, overlays 변동 0.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 원소 재배열만 수행, 추가/제거 0.
+     *
+     * @property pageId 조정 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
+     * @property elementId 이동 대상 element 의 [ElementId].
+     * @property reorder 적용할 순서 연산.
+     */
+    data class ReorderOverlay(
+        val pageId: PageId,
+        val elementId: ElementId,
+        val reorder: OverlayReorder
     ) : EditorCommand
 
     /**

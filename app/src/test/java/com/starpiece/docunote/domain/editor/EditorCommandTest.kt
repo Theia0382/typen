@@ -101,7 +101,7 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `sealed interface exhaustive when covers all 26 commands`() {
+    fun `sealed interface exhaustive when covers all 27 commands`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
         val sampleCommand: EditorCommand = EditorCommand.SplitPageAtCursor
         val branchName: String = when (sampleCommand) {
@@ -123,6 +123,7 @@ class EditorCommandTest {
             is EditorCommand.RemoveOverlay -> "RemoveOverlay"
             is EditorCommand.ReplaceOverlay -> "ReplaceOverlay"
             is EditorCommand.RelocateOverlay -> "RelocateOverlay"
+            is EditorCommand.ReorderOverlay -> "ReorderOverlay"
             is EditorCommand.InsertNewPageAfter -> "InsertNewPageAfter"
             is EditorCommand.SplitPageAtCursor -> "SplitPageAtCursor"
             is EditorCommand.MergeAdjacentPages -> "MergeAdjacentPages"
