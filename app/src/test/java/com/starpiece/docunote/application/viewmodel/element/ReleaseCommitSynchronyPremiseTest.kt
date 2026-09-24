@@ -27,6 +27,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,18 +36,24 @@ import org.robolectric.annotation.Config
 /**
  * element release 커밋이 호출자 반환 전에 이미 반영돼 있다는 전제를 실 main 루퍼에서 고정한다.
  *
- * [EditorViewModel.dispatch] 는 main 스레드 호출에서 그 호출을 벗어나기 전에 결과(Document /
- * mode / [EditorViewModel.documentVersion])를 반영한다(editor Spec §11.6 `I-EE9`). 본 클래스는
+ * [EditorViewModel.dispatch] 는 main 스레드에서, 진행 중인 즉시 실행 구간 밖(이 클래스처럼 테스트
+ * 스레드에서 코루틴 밖으로 부르는 경우)에서 부르면 반환 시점에 결과(Document ·
+ * [EditorViewModel.documentVersion] 등)를 이미 반영해 있다(editor Spec §11.6 `I-EE9`). 본 클래스는
  * [ElementTransformController.finishTransform] / `ImageViewModel.commitImageCrop` 이 그 dispatch
  * 를 호출하는 release 경로 네 종을 실 [EditorViewModel] · [ShapeViewModel] · [ImageViewModel] 로
  * 구동해, 반환 직후 값이 이미 커밋 후 상태라는 사실을 단언한다.
  *
  * `Dispatchers.setMain` 을 부르지 않는다 — 이 클래스 스레드(Robolectric 의 main 루퍼)에서
  * `Dispatchers.Main` 은 그 루퍼로 실행을 위임하는 실 래퍼이므로, `viewModelScope` 의
- * `launch { }` 본문이 호출 스레드에서 즉시 완주한다. 이 클래스가 부르면(테스트 스케줄러가
- * 큐잉을 흡수해) 아래 단언이 지연 상태에서도 통과해 판별력을 잃는다 — 그 판별력 자체는
+ * `launch { }` 본문이 호출 스레드에서 즉시 완주한다. 이 클래스가 부르면 아래 단언은 production 의
+ * `Main.immediate` 가 아니라 테스트 디스패처의 거동을 재게 된다 — `UnconfinedTestDispatcher` 는
+ * production 과 무관하게 본문을 즉시 실행해 단언을 통과시키고(false-green),
+ * `StandardTestDispatcher` 는 본문을 큐에 남겨 단언을 실패시킨다. 반환 직후 단언이 지연 dispatch
+ * 를 실제로 가른다는 판별력은
  * [lS11_4_delayedMainDispatcher_showsDeferredCommitOnlyAfterAdvancing] 가 메서드 국소로
- * 별도 확인한다(이 leg만 예외로 `setMain` 을 쓴다).
+ * 별도 확인한다(이 leg만 예외로 `setMain` 을 쓴다). 같은 JVM 에서 먼저 돈 다른 클래스가
+ * `setMain` 을 원복하지 않고 남긴 테스트 디스패처가 이 클래스의 단언을 오염시키지 않도록, 매 테스트
+ * 전에 `Dispatchers.resetMain()` 으로 실 main 위임 상태를 복구한다.
  *
  * @see EditorViewModel.dispatch
  * @see ElementTransformController.finishTransform
@@ -58,6 +65,13 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
     private lateinit var editorViewModel: EditorViewModel
     private lateinit var shapeViewModel: ShapeViewModel
     private lateinit var imageViewModel: ImageViewModel
+
+    /** 다른 클래스가 남긴 `setMain` 을 걷어 `Dispatchers.Main` 을 실 main 위임 상태로 되돌린다. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Before
+    fun restoreRealMainDispatcher() {
+        Dispatchers.resetMain()
+    }
 
     /** 테스트 스레드가 실 main 루퍼인지 확인한다 — 이 클래스의 모든 단언이 실 main 문맥 위에 선다. */
     private fun assertRunningOnMainLooper() {
@@ -116,6 +130,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
         shapeViewModel.transformController.select(shape.id)
         shapeViewModel.transformController.beginTransform()
         shapeViewModel.transformController.move(457_200L, 0L)
+        assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
         shapeViewModel.transformController.finishTransform()
 
         assertThat(editorViewModel.documentVersion.value).isEqualTo(1L)
@@ -146,6 +161,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
         shapeViewModel.transformController.beginTransform()
         shapeViewModel.transformController.move(0L, 500_000L)
         shapeViewModel.transformController.rebaseOwner(pageBId, 500_000L)
+        assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
         shapeViewModel.transformController.finishTransform()
 
         assertThat(editorViewModel.documentVersion.value).isEqualTo(1L)
@@ -178,6 +194,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
             grab = PointEMU(x = image.bounds.right, y = midY),
             cur = PointEMU(x = image.bounds.right - 50L, y = midY)
         )
+        assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
         imageViewModel.commitImageCrop()
 
         assertThat(editorViewModel.documentVersion.value).isEqualTo(1L)

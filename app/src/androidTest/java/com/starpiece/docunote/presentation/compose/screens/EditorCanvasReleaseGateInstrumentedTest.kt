@@ -60,8 +60,9 @@ import org.junit.runner.RunWith
  * # 겨냥하는 계약
  *
  * 조작 layer 게이트는 선택 controller mode 의 `ElementTransformMode.isTransforming` 단독이다.
- * [ElementTransformController.finishTransform] / `ImageViewModel.commitImageCrop` 의 커밋
- * dispatch 는 mode 전이보다 먼저, 같은 입력 처리 안에서 반영된다(editor Spec §11.6 `I-EE9`).
+ * [com.starpiece.docunote.application.viewmodel.element.ElementTransformController.finishTransform]
+ * / [ImageViewModel.commitImageCrop] 의 커밋 dispatch 는 mode 전이보다 먼저, 같은 입력 처리
+ * 안에서 반영된다(editor Spec §11.6 `I-EE9`).
  * 그래서 mode 가 SELECTED 로 전이하는 시점에는 이미 committed 문서가 그 커밋을 담고 있다 —
  * 게이트가 꺼지는 재구성이 committed 를 그리기 전에 문서가 stale 인 구간이 없다. G-S11-1~4 는
  * 이 사실을 [RenderingPipeline.renderViewport] 가 받는 `skipElementIds` 와 [ShapeLayer] 가
@@ -76,7 +77,7 @@ import org.junit.runner.RunWith
  *    Android main 스레드에 위임하는 래퍼이므로 production 과 동일하게 거동한다 — 호출했다면
  *    dispatch 가 테스트 스케줄러 큐에 먼저 들어가 mode 전이가 그보다 먼저 관측돼 결함이
  *    가려진다.
- * 2. **호출 스레드** — VM 조립과 모든 controller 호출을 [createAndroidComposeRule.runOnUiThread]
+ * 2. **호출 스레드** — VM 조립과 모든 controller 호출을 `composeTestRule.runOnUiThread { }`
  *    안에서 한다. 다른 스레드나 코루틴 경유로 부르면 호출 순서가 뒤집힐 수 있다. G-S11-1 은
  *    release 블록 안에서 `documentVersion` 이 반환 직후 이미 1 증가했음을 함께 단언해 이 순서를
  *    직접 확인한다.
@@ -95,12 +96,22 @@ import org.junit.runner.RunWith
  *    프레임 커밋까지 동기 대기시키므로, 그 뒤에 읽는 기록은 마지막 재구성이 무효화한 draw 를
  *    반영한다. 기록형 구현의 초기값은 `null`(미기록 sentinel)이며, 판정 전에 non-null 을
  *    확인해 draw 가 한 번도 안 돈 상태의 "빈 집합 통과"를 차단한다.
- * 8. **호스팅 매체** — 본 가드는 androidTest 로만 둔다. Robolectric Canvas draw 람다는 실행되지
- *    않으므로(같은 결론이 이미 알려진 다른 Robolectric 회귀 가드에서도 관측됨) 그 위에서는 기록이
+ * 8. **호스팅 매체** — 본 가드는 androidTest 로만 둔다. 이 저장소의 Robolectric Compose 구성
+ *    (`Config(manifest = Config.NONE, sdk = [33])`)에서는 `Canvas` draw 람다가 `waitForIdle()`
+ *    로도 `captureToImage()` 로도 실행되지 않는다 — `CursorLayerBlinkRecompositionGuardTest`
+ *    클래스 KDoc 이 GraphicsMode LEGACY · NATIVE 두 모드에서 실측한 사실이다. 그 위에서는 기록이
  *    항상 비어 판정 자체가 vacuous 해진다.
  *
+ * # 실행
+ *
+ * 기기 instrument 로만 돈다 — 디바이스 락(`flock /tmp/docunote-device.lock`) 구간에서 앱 · 테스트
+ * APK 를 설치하고 두 APK 의 md5 를 대조한 뒤 `adb shell am instrument -w -r -e class
+ * com.starpiece.docunote.presentation.compose.screens.EditorCanvasReleaseGateInstrumentedTest
+ * com.starpiece.docunote.test/androidx.test.runner.AndroidJUnitRunner` 를 실행한다. 7 테스트
+ * (G-S11-1~4 판정 + L-S11-1~3 대조)다.
+ *
  * @see EditorCanvas
- * @see ElementTransformController.finishTransform
+ * @see com.starpiece.docunote.application.viewmodel.element.ElementTransformController.finishTransform
  */
 @RunWith(AndroidJUnit4::class)
 class EditorCanvasReleaseGateInstrumentedTest {
@@ -229,9 +240,9 @@ class EditorCanvasReleaseGateInstrumentedTest {
     }
 
     /**
-     * G-S11-1 · L-S11-1 — same-page 이동 release.
+     * G-S11-1 — same-page 이동 release.
      *
-     * S1 선택 → 조작 중(`lastSkip == {S1}` · 본체 draw `true`, C-5 보존) → release. release
+     * S1 선택 → 조작 중(`lastSkip == {S1}` · 본체 draw `true`, C-5 보존 — `[전제]`) → release. release
      * 블록 안에서 `documentVersion` 이 반환 직후 이미 1 증가했음을 확인한다(함정 2). release
      * 뒤에는 skip 이 비고 본체를 그리지 않는다.
      */
@@ -246,7 +257,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
         }
         forceRedraw()
         val skipDuringTransform = requireSkip("조작 중(G-S11-1)")
-        val bodyDuringTransform = requireBodyDrawn("조작 중(G-S11-1, L-S11-1)")
+        val bodyDuringTransform = requireBodyDrawn("조작 중(G-S11-1)")
 
         var beforeVersion = 0L
         var versionRightAfterRelease = 0L
@@ -273,9 +284,9 @@ class EditorCanvasReleaseGateInstrumentedTest {
     }
 
     /**
-     * G-S11-2 · L-S11-2 — 무변경 crop 커밋.
+     * G-S11-2 — 무변경 crop 커밋.
      *
-     * 이미지 I 선택 → crop 세션 진입(`lastSkip == {I}`, C-5 crop 보존) → 무변경 커밋. 이
+     * 이미지 I 선택 → crop 세션 진입(`lastSkip == {I}`, C-5 crop 보존 — `[전제]`) → 무변경 커밋. 이
      * 시나리오는 dispatch 를 내지 않으므로(변경 없음), 게이트 해제가 mode 전이 자체(SELECTED
      * 복귀)에서 오는지를 별도로 확인한다. `imageRenderer = null` 이라 [ImageLayer] 는 합성되지
      * 않는다 — skip 은 [ImageViewModel] 의 mode 만으로 산출된다는 사실이 이 시나리오가 보이는
@@ -288,7 +299,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
 
         composeTestRule.runOnUiThread { imageViewModel.beginImageCrop() }
         forceRedraw()
-        val skipDuringCrop = requireSkip("crop 세션 중(G-S11-2, L-S11-2)")
+        val skipDuringCrop = requireSkip("crop 세션 중(G-S11-2)")
 
         composeTestRule.runOnUiThread { imageViewModel.commitImageCrop() }
         forceRedraw()
@@ -328,9 +339,10 @@ class EditorCanvasReleaseGateInstrumentedTest {
     /**
      * G-S11-4 — release 뒤 SELECTED→SELECTED 동값 전이(다른 element 재선택).
      *
-     * S1 release 까지 마친 뒤 곧바로 S2 를 선택한다(중간 판정 없음) — mode 가 SELECTED 에서
-     * SELECTED 로 옮기며 값이 바뀌지 않는 전이에서도, 대기 상태를 두지 않는 게이트는 값이 이미
-     * false 인 채로 유지된다.
+     * S1 을 조작 중(`lastSkip == {S1}` — `[전제]`, 함정 6)으로 올린 뒤 release 하고, release 와
+     * 재선택 사이에는 판정하지 않은 채 곧바로 S2 를 선택한다 — mode 가 SELECTED 에서 SELECTED 로
+     * 옮기며 값이 바뀌지 않는 전이에서도, 대기 상태를 두지 않는 게이트는 값이 이미 false 인 채로
+     * 유지된다.
      */
     @Test
     fun gS11_4_selectAnotherElementAfterRelease_gateStaysOff() {
@@ -341,6 +353,7 @@ class EditorCanvasReleaseGateInstrumentedTest {
             shapeViewModel.transformController.move(457_200L, 0L)
         }
         forceRedraw()
+        val skipDuringTransform = requireSkip("조작 중(G-S11-4)")
         composeTestRule.runOnUiThread { shapeViewModel.transformController.finishTransform() }
         forceRedraw()
 
@@ -348,14 +361,57 @@ class EditorCanvasReleaseGateInstrumentedTest {
         forceRedraw()
         val skipAfterReselect = requireSkip("재선택 뒤(G-S11-4)")
 
+        assertWithMessage("[전제] 조작 중 skip").that(skipDuringTransform).isEqualTo(setOf(s1.id))
         assertWithMessage("[놓은 뒤 잔류] skip")
             .that(skipAfterReselect).isEqualTo(emptySet<ElementId>())
     }
 
     /**
+     * L-S11-1 — 조작 중 상승 유지(대조, C-5).
+     *
+     * S1 선택 → begin → move 뒤 release 하지 않고 조작 중 값만 본다 — skip 이 선택 id 하나를 담고
+     * 조작 layer 가 본체를 그린다. 수정 전후 모두 성립해야 하는 대조이므로 판정 단언이 없다.
+     */
+    @Test
+    fun lS11_1_duringMove_gateRaisedAndBodyDrawn() {
+        composeTestRule.runOnUiThread { shapeViewModel.selectShape(s1.id) }
+        forceRedraw()
+
+        composeTestRule.runOnUiThread {
+            shapeViewModel.transformController.beginTransform()
+            shapeViewModel.transformController.move(457_200L, 0L)
+        }
+        forceRedraw()
+        val skip = requireSkip("조작 중(L-S11-1)")
+        val bodyDrawn = requireBodyDrawn("조작 중(L-S11-1)")
+
+        assertWithMessage("조작 중 skip").that(skip).isEqualTo(setOf(s1.id))
+        assertWithMessage("조작 중 본체 draw").that(bodyDrawn).isTrue()
+    }
+
+    /**
+     * L-S11-2 — crop 세션 중 상승 유지(대조, C-5 crop).
+     *
+     * 이미지 I 선택 → crop 세션 진입 뒤 커밋하지 않고 세션 중 값만 본다 — skip 이 I 하나를 담는다.
+     * 수정 전후 모두 성립해야 하는 대조이므로 판정 단언이 없다.
+     */
+    @Test
+    fun lS11_2_duringCropSession_gateRaised() {
+        composeTestRule.runOnUiThread { imageViewModel.selectImage(image.id) }
+        forceRedraw()
+
+        composeTestRule.runOnUiThread { imageViewModel.beginImageCrop() }
+        forceRedraw()
+        val skip = requireSkip("crop 세션 중(L-S11-2)")
+
+        assertWithMessage("crop 세션 중 skip").that(skip).isEqualTo(setOf(image.id))
+    }
+
+    /**
      * L-S11-3 — 무이동 release(대조).
      *
-     * select → begin → move 없이 곧바로 finish — [ElementTransformController.finishTransform]
+     * select → begin → move 없이 곧바로 finish —
+     * [com.starpiece.docunote.application.viewmodel.element.ElementTransformController.finishTransform]
      * 의 `transformed = false` 분기(mode 가 SELECTED 를 벗어난 적이 없음)라 dispatch 가 없다.
      * skip·본체 모두 애초에 켜지지 않았어야 한다.
      */
