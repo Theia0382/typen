@@ -35,6 +35,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
@@ -77,9 +78,9 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
 
     /**
-     * 결선 헬퍼 — 구현 전후 모두 이 함수 본문만 바뀐다(단언 줄은 불변). 구현 전은
-     * [ElementControllerSet] 의 현 2-인자 `hitTestOverlay` 콜백에 실 엔진을 결합, 구현 후는
-     * 3-인자(`isCandidate` forward) 콜백에 결합한다.
+     * 결선 헬퍼 — 단언 줄과 분리된 유일한 결선 지점. [ElementControllerSet] 의 3-인자
+     * `hitTestOverlay` 콜백에 실 엔진을 결합하고 후보 술어(`isCandidate`)는 그대로 넘긴다 —
+     * 술어는 `resolve` 가 정한다.
      */
     private fun realSet(
         overlays: List<PageElement>,
@@ -122,6 +123,21 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         val resolution = set.resolve(pageId, PointEMU(300, 300))
 
         assertSame(b, resolution!!.element)
+    }
+
+    /**
+     * L-S2-2 대조 leg — 점이 손글씨에만 속하면(도형 bounds 밖) `resolve` 는 null 이다. 후보 한정이
+     * 없는 곳에 hit 를 만들어 내지 않음을 본다(후보 한정 전후 모두 GREEN).
+     */
+    @Test
+    fun `L-S2-2 점이 손글씨에만 속하면 resolve 는 null 이다`() = runTest {
+        val shape = shapeAt(100, 100, 500, 500, zOrder = 0)
+        val stroke = strokeAt(0, 0, 600, 600, zOrder = 1)
+        val set = realSet(listOf(shape, stroke), backgroundScope)
+
+        val resolution = set.resolve(pageId, PointEMU(550, 550))
+
+        assertNull(resolution)
     }
 
     // ========================================

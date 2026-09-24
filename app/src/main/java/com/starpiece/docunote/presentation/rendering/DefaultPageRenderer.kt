@@ -41,8 +41,8 @@ import com.starpiece.docunote.presentation.layout.toMediaRectF
  *    를 [Document.pages] 에서 재해석하고, 그 `PermanentPage.flow.paragraphs` 를 슬라이스
  *    `entries` 순서대로 그린다 ([renderTextFlow]). 슬라이스 질의가 `null` 이면 (page
  *    미발견 또는 orphan EphemeralPage) [RenderingException] 을 throw 한다.
- * 3. **Overlays** — [Page.overlays] 를 zOrder ascending 으로 정렬 (Kotlin stable sort 의
- *    안정 tiebreaker = 입력 list 순서) 후 sub-renderer 분배:
+ * 3. **Overlays** — [Page.overlays] 를 합성 순서([inCompositionOrder] — 겹침 층 zOrder
+ *    오름차순, 같은 층 안 = 입력 list 순서)로 정렬한 후 sub-renderer 분배:
  *    - [StrokeElement] → [StrokeRenderer.render]
  *    - [ShapeElement] → [ShapeRenderer.render]
  *    - [ImageElement] → [ImageRenderer.render]
