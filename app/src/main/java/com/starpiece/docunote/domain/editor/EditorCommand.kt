@@ -457,6 +457,13 @@ sealed interface EditorCommand {
      * **reflow 0**: overlays 순서 조정은 텍스트 흐름과 무관하므로 LayoutEngine reflow 호출이
      * 불필요하며, cursor / selection 은 그대로 보존됩니다.
      *
+     * **격상 0**: 대상은 이미 overlays 를 가진 PermanentPage 뿐이라 EphemeralPage 격상 트리거가
+     * 없다 — [AddOverlay] / [RelocateOverlay] 의 EphemeralPage 대상 격상 갈래와 달리 outcome 은
+     * [ExecutionOutcome.OverlayAdded] 가 되지 않는다.
+     *
+     * **Undo**: Success 1회 = Undo entry 1개. debounce buffer 대상이 아니다 — 같은 대상에 연속
+     * dispatch 해도 명령마다 별도 entry 로 쌓인다. NoOp 은 entry 를 만들지 않는다.
+     *
      * **invariant**:
      * - I-EP1 (EphemeralPage.overlays.isEmpty) — EphemeralPage 입력 시 NoOp, overlays 변동 0.
      * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 원소 재배열만 수행, 추가/제거 0.

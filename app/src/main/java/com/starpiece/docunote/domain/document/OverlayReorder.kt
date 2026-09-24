@@ -104,7 +104,7 @@ fun List<PageElement>.reordered(elementId: ElementId, reorder: OverlayReorder): 
 /**
  * [elementId] 를 owner page 안에서 옮길 수 있는 [OverlayReorder] 전 종류를 반환한다.
  *
- * owner page 는 [com.starpiece.docunote.domain.findOwnerPageId] 로 해상한다 — [elementId]
+ * owner page 는 [findOwnerPageId] 로 해상한다 — [elementId]
  * 가 이 Document 안에 없으면(부재) 빈 집합. UI 의 순서 조정 버튼·메뉴 항목 활성 판정이
  * 이 함수를 직접 소비한다(순수 domain 질의 — `EditorEngine` 인터페이스에 별도 메서드를
  * 두지 않는다, [com.starpiece.docunote.domain.document.canDeletePage] 선례).

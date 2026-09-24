@@ -2977,7 +2977,7 @@ class EditorEngineImpl(
      * `overlays.reordered(targetElementId, reorder)`(`domain/document/OverlayReorder.kt`)가
      * `null` 이면(대상 부재, 또는 같은 겹침 층 이웃 부분열의 끝에 있어 그 방향으로 더 옮길
      * 곳이 없음) NoOp — Document 는 입력 인스턴스 그대로 반환합니다(mutation 0). 아니면 그
-     * 결과로 `overlays` 만 교체한 새 [PermanentPage] 로 immutable copy-on-write 하고, [id] /
+     * 결과로 `overlays` 만 교체한 새 [PermanentPage] 로 immutable copy-on-write 하고, [PermanentPage.id] /
      * [PermanentPage.flow] / [PermanentPage.pageSettings] / [PermanentPage.ephemeralPageIds]
      * 는 모두 보존됩니다.
      *

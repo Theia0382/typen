@@ -38,7 +38,11 @@ import org.junit.Test
  *   NoOp 은 `result.document` 가 입력과 같은 인스턴스이고 `canUndo` 가 바뀌지 않는다.
  * - Undo → 원 리스트로 원복, Redo → 재적용.
  * - 연속 두 번의 ReorderOverlay 는 각각 별도 Undo entry (`isBufferable` = false — buffer
- *   대상이 아님).
+ *   대상이 아님). buffer window 가 열린 스택에서 판정하고, 같은 조건의 InsertText 두 번이
+ *   entry 1 로 흡수되는 대조 leg 를 함께 둔다.
+ *
+ * revealTarget(되돌림 노출 대상)은 이 클래스가 단언하지 않는다 — 순서만 바뀐 overlay 의
+ * 되돌림 대상은 되돌림 대조 쪽 테스트가 소유한다.
  */
 class EditorEngineImplReorderOverlayTest {
 
@@ -82,8 +86,8 @@ class EditorEngineImplReorderOverlayTest {
         assertEquals(listOf(i1Id, s1Id, s2Id), updatedPermanentPage.overlays.map { it.id })
         assertSame("flow 인스턴스가 보존돼야 함", scenario.flow, updatedPermanentPage.flow)
         assertSame("pageSettings 인스턴스가 보존돼야 함", scenario.pageSettings, updatedPermanentPage.pageSettings)
-        assertEquals("cursor 가 보존돼야 함", scenario.cursor, result.cursor)
-        assertEquals("selection 이 보존돼야 함", scenario.selection, result.selection)
+        assertSame("cursor 인스턴스가 보존돼야 함", scenario.cursor, result.cursor)
+        assertSame("selection 인스턴스가 보존돼야 함", scenario.selection, result.selection)
     }
 
     // =================================================================================
@@ -220,10 +224,45 @@ class EditorEngineImplReorderOverlayTest {
 
     // =================================================================================
     // T-S4-8 — 연속 두 번의 ReorderOverlay → 별도 Undo entry 2 (buffer 비대상)
+    //
+    // buffer window 가 열린 스택(800ms · 두 dispatch 간격 100ms)에서 돌린다 — window 0 스택에서는
+    // bufferable 명령도 흡수되지 않아 `isBufferable` arm 이 true 여도 entry 2 가 되므로 이 판정의
+    // 판별력이 없다. 대조 leg(같은 스택 조건의 InsertText 두 번 → entry 1)가 창이 실제로 흡수함을
+    // 같은 자리에서 보인다.
     // =================================================================================
 
     @Test
+    fun `control - two InsertText within the same open buffer window collapse into one Undo entry`() {
+        var nowMs = 1_000L
+        val bufferedEngine = EditorEngineImpl(
+            layoutEngine = stubLayoutEngine,
+            undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { nowMs })
+        )
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+
+        val afterFirst = bufferedEngine.execute(
+            builder.document, cursor0, Selection.collapsed(cursor0), EditorCommand.InsertText("A")
+        )
+        nowMs = 1_100L
+        val afterSecond = bufferedEngine.execute(
+            afterFirst.document, afterFirst.cursor, afterFirst.selection, EditorCommand.InsertText("B")
+        )
+
+        val afterUndo = bufferedEngine.execute(
+            afterSecond.document, afterSecond.cursor, afterSecond.selection, EditorCommand.Undo
+        )
+        assertSame("열린 창에서 bufferable 두 번은 entry 1 — 한 번의 Undo 로 원 문서", builder.document, afterUndo.document)
+        assertFalse("entry 가 1 개였으므로 더 되돌릴 것이 없어야 함", bufferedEngine.canUndo)
+    }
+
+    @Test
     fun `two consecutive ReorderOverlay dispatches create two separate Undo entries`() {
+        var nowMs = 1_000L
+        val engine = EditorEngineImpl(
+            layoutEngine = stubLayoutEngine,
+            undoStack = DefaultUndoStack(bufferWindowMs = 800L, timeProvider = { nowMs })
+        )
         val s1Id = ElementId("S1")
         val i1Id = ElementId("I1")
         val s2Id = ElementId("S2")
@@ -240,6 +279,7 @@ class EditorEngineImplReorderOverlayTest {
         )
         assertEquals(ExecutionOutcome.Success, afterFirst.outcome)
 
+        nowMs = 1_100L // 800ms 창 안 — bufferable 이었다면 첫 entry 에 흡수됐을 간격.
         val afterSecond = engine.execute(
             document = afterFirst.document,
             cursor = afterFirst.cursor,

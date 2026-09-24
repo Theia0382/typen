@@ -159,13 +159,26 @@ class OverlayReorderTest {
     }
 
     @Test
-    fun `a solo element in a single-page document is never reorderable`() {
+    fun `a solo element in a one-element list is never reorderable`() {
         val solo = listOf<PageElement>(shape("SOLO"))
 
         OverlayReorder.entries.forEach { op ->
             assertThat(solo.canReorder(ElementId("SOLO"), op)).isFalse()
             assertThat(solo.reordered(ElementId("SOLO"), op)).isNull()
         }
+    }
+
+    @Test
+    fun `a solo graphics element among handwriting is never reorderable`() {
+        // 도형 1 개 + 손글씨 2 개 — 리스트 위치로는 앞뒤가 있지만 같은 겹침 층 부분열은 [SOLO] 뿐이다.
+        val solo = shape("SOLO")
+        val mixed = listOf<PageElement>(k1, solo, k2)
+
+        OverlayReorder.entries.forEach { op ->
+            assertThat(mixed.canReorder(solo.id, op)).isFalse()
+            assertThat(mixed.reordered(solo.id, op)).isNull()
+        }
+        assertThat(documentWith(mixed).enabledReorders(solo.id)).isEmpty()
     }
 
     @Test
