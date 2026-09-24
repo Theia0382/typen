@@ -1,19 +1,21 @@
 package com.starpiece.docunote
 
+import android.os.Looper
 import io.mockk.clearAllMocks
 import io.mockk.unmockkAll
 import org.junit.After
 import org.junit.AfterClass
 import org.koin.core.context.stopKoin
+import org.robolectric.Shadows.shadowOf
 
 /**
  * 모든 테스트의 Base Class
  *
  * 역할:
+ * - Robolectric 환경에서 각 테스트 메서드 실행 후 main Looper 의 대기 작업을 소진
  * - 각 테스트 메서드 실행 후 MockK invocation 기록 정리
+ * - 각 테스트 메서드 실행 후 Koin 정지 (다음 테스트의 중복 시작 방지)
  * - 각 테스트 클래스 완료 후 Mock 객체 완전 제거
- * - OOM 방지를 위한 메모리 관리
- * - 테스트 간 격리 보장
  *
  * 사용법:
  * ```
@@ -33,38 +35,25 @@ import org.koin.core.context.stopKoin
  * }
  * ```
  *
- * 설계 핵심 (Best Practice P0 조치):
- * - @After: clearAllMocks() → 각 테스트 후 invocation 기록 정리
- * - @AfterClass: unmockkAll() → 클래스 완료 후 mock 객체 완전 제거
+ * # Robolectric 러너 상속 의무
  *
- * 설계 변경 이력:
- * - legacy (2025-10-30 15:57): unmockkAll()을 @AfterClass에 배치
- *   → 문제: 각 클래스 완료 후에만 실행되어 메모리 누적
- * - (2025-10-30 17:00): unmockkAll()을 @After로 이동
- *   → 문제: Mock 재생성 오버헤드 증가, 테스트 실행 시간 증가
- * - v3 (2025-10-31 P0 조치): unmockkAll()을 @AfterClass로 복귀
- *   → 해결: Best Practice 준수, Mock 재생성 오버헤드 제거
- *   → 조합: build.gradle.kts forkEvery=100으로 메모리 누적 방지
+ * `@RunWith(RobolectricTestRunner::class)`(또는 `ParameterizedRobolectricTestRunner`·
+ * `AndroidJUnit4`) 로 도는 테스트 클래스는 반드시 이 클래스를 상속해야 한다. main Looper
+ * 소진·Koin 정지 중 하나라도 빠진 테스트가 하나 있으면, 그 테스트가 남긴 대기 작업·Koin
+ * 인스턴스가 같은 JVM 안 이후 테스트 전부를 오염시킨다(순수 JVM 테스트는 이 소진·정지가
+ * 무동작이라 상속해도 해가 없다).
  */
 abstract class BaseTest {
 
     /**
-     * 각 테스트 메서드 실행 후 자동 호출
+     * 각 테스트 메서드 실행 후 자동 호출된다.
      *
-     * 중요: unmockkAll()을 @After에서 호출하여
-     * 각 테스트 후 즉시 mock 객체를 제거합니다.
-     * (@AfterClass는 클래스 완료 후에만 실행되어 메모리 누적 발생)
-     *
-     * Purpose:
-     * - MockK는 모든 mock 호출 기록을 메모리에 저장
-     * - Mock 객체 자체도 메모리를 대량 사용 (relaxed mock의 경우 더욱)
-     * - 754개 테스트가 54개 클래스에 분산되어 있어, @AfterClass만으로는
-     *   클래스 간 실행 중 mock 객체가 메모리에 누적됨
-     * - @After에서 unmockkAll()을 호출하여 각 테스트 후 즉시 제거
-     *
-     * Trade-off:
-     * - 장점: 메모리 누수 근본 차단, OOM 방지
-     * - 단점: Mock 객체 재생성 오버헤드 (실행 시간 소폭 증가 예상)
+     * 가장 먼저 main Looper 의 대기 작업을 소진한다(Robolectric 환경이 아니면 무동작).
+     * 그 작업이 예외를 던지면 그 예외가 전파된다 — 대기 작업은 이 테스트가 설정한 mock 을
+     * 쓰므로, 그 실패는 이 테스트가 남긴 작업의 실패로 귀속된다. `clearAllMocks()`·
+     * `stopKoin()` 은 소진이 던지더라도 반드시 실행되도록 `finally` 에 둔다 —
+     * `stopKoin()` 을 거르면 다음 Robolectric 테스트가 Koin 중복 시작 예외로 연쇄
+     * 실패한다.
      *
      * When to override:
      * - 자식 클래스에서 추가 cleanup 필요 시
@@ -83,34 +72,40 @@ abstract class BaseTest {
      */
     @After
     open fun baseTearDown() {
-        clearAllMocks()  // MockK invocation 기록 정리
-        // unmockkAll()은 @AfterClass로 이동 (Best Practice)
-
-        // Koin 정리 (Robolectric 테스트에서 중복 시작 방지)
         try {
-            stopKoin()
-        } catch (e: Exception) {
-            // Koin이 시작되지 않은 경우 무시
+            drainMainLooper()
+        } finally {
+            clearAllMocks()
+            try {
+                stopKoin()
+            } catch (e: Exception) {
+                // Koin이 시작되지 않은 경우 무시
+            }
         }
+    }
+
+    /**
+     * main Looper 에 지금 바로 실행 가능한 상태로 쌓인 메시지를 모두 실행한다.
+     *
+     * Robolectric 은 테스트 클래스가 도는 동안 main Looper 를 항상 준비해 두지만, 순수
+     * JVM 테스트(`Looper.getMainLooper()` 가 null 을 돌려주는 환경)에서는 아무 일도
+     * 하지 않는다. 가상 시계를 진행시키지는 않는다 — 지연 예약된 작업은 이 소진의 대상이
+     * 아니다.
+     */
+    private fun drainMainLooper() {
+        val mainLooper = Looper.getMainLooper() ?: return
+        shadowOf(mainLooper).idle()
     }
 
     companion object {
         /**
-         * 클래스의 모든 테스트 완료 후 호출
-         *
-         * Best Practice (P0 조치):
-         * - @After: clearAllMocks() → 각 테스트 후 invocation 기록 정리
-         * - @AfterClass: unmockkAll() → 클래스 완료 후 mock 객체 제거
-         *
-         * 이유:
-         * - Mock 객체 재생성 오버헤드 감소 (클래스당 1회만 제거)
-         * - 테스트 간 격리는 clearAllMocks()로 충분히 보장
-         * - 전체 테스트 실행 시간 단축
+         * 클래스의 모든 테스트 완료 후 호출된다. MockK 가 쥔 mock 객체를 완전히 제거해
+         * 클래스 사이 메모리 누적을 막는다.
          */
         @AfterClass
         @JvmStatic
         fun tearDownClass() {
-            unmockkAll()  // Mock 객체 완전 제거
+            unmockkAll()
         }
     }
 }
