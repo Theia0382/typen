@@ -284,6 +284,7 @@ class EditorEngineImplUndoRevealTargetTest {
         val undoArea = afterUndo.revealTarget!!.area as RevealArea.Overlays
         assertThat(undoArea.elements).hasSize(1)
         assertThat(undoArea.elements[0]).isSameInstanceAs(a)
+        assertThat(undoArea.overflowChildIndex).isNull()
 
         val afterRedo = engine.execute(
             afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo
@@ -293,5 +294,6 @@ class EditorEngineImplUndoRevealTargetTest {
         val redoArea = afterRedo.revealTarget!!.area as RevealArea.Overlays
         assertThat(redoArea.elements).hasSize(1)
         assertThat(redoArea.elements[0]).isSameInstanceAs(a)
+        assertThat(redoArea.overflowChildIndex).isNull()
     }
 }

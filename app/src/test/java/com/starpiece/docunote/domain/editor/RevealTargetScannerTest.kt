@@ -1157,7 +1157,7 @@ class RevealTargetScannerTest {
     // =================================================================================
 
     @Test
-    fun `i - composition order change only yields the moved element (front-to-back rotation)`() {
+    fun `i - composition order change only yields the moved element (rotation raising one element to the top)`() {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
         val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
@@ -1178,7 +1178,7 @@ class RevealTargetScannerTest {
     }
 
     @Test
-    fun `i - composition order change only yields the moved element (back-to-front rotation)`() {
+    fun `i - composition order change only yields the moved element (rotation lowering one element to the bottom)`() {
         val pageId = PageId.generate()
         val paragraphs = listOf(paragraph("Body"))
         val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
@@ -1192,9 +1192,10 @@ class RevealTargetScannerTest {
 
         assertThat(result).isNotNull()
         assertThat(result!!.ownerPageId).isEqualTo(pageId)
-        val elements = (result.area as RevealArea.Overlays).elements
-        assertThat(elements).hasSize(1)
-        assertThat(elements[0]).isSameInstanceAs(a)
+        val area = result.area as RevealArea.Overlays
+        assertThat(area.elements).hasSize(1)
+        assertThat(area.elements[0]).isSameInstanceAs(a)
+        assertThat(area.overflowChildIndex).isNull()
     }
 
     @Test
@@ -1210,10 +1211,11 @@ class RevealTargetScannerTest {
 
         assertThat(result).isNotNull()
         assertThat(result!!.ownerPageId).isEqualTo(pageId)
-        val elements = (result.area as RevealArea.Overlays).elements
-        assertThat(elements).hasSize(2)
-        assertThat(elements[0]).isSameInstanceAs(b)
-        assertThat(elements[1]).isSameInstanceAs(a)
+        val area = result.area as RevealArea.Overlays
+        assertThat(area.elements).hasSize(2)
+        assertThat(area.elements[0]).isSameInstanceAs(b)
+        assertThat(area.elements[1]).isSameInstanceAs(a)
+        assertThat(area.overflowChildIndex).isNull()
     }
 
     @Test
@@ -1230,5 +1232,94 @@ class RevealTargetScannerTest {
         val result = computeRevealTarget(before = document(listOf(beforePage)), after = document(listOf(afterPage)))
 
         assertThat(result).isNull()
+    }
+
+    /**
+     * 페이지 구조 변경이 없는 entry(요소 우선 탐색 경로)에서 문서 순서상 앞 페이지의 `x` 가 뒤
+     * 페이지로 옮겨 가고, 앞 페이지에는 `y` 가 그대로 남는다. 앞 페이지는 identity 판정이
+     * 공집합이라 순서 대조까지 내려오는데, 한쪽에만 있는 `x` 를 비교에 넣으면 불일치 창이 생겨
+     * 앞 페이지가 거짓 대상이 된다 — 양쪽 공통 id 로만 비교해야 도착 페이지의 `x` 가 대상이다.
+     * (L-X1 은 출발 페이지가 비어 이 제한의 판별력이 약하고, L-X9 는 구조 변경 경로다.)
+     */
+    @Test
+    fun `L-S7-4 an element departing an earlier page that keeps other overlays yields arrival at the destination page`() {
+        val page1Id = PageId.generate()
+        val page2Id = PageId.generate()
+        val page1Paragraphs = listOf(paragraph("One"))
+        val page2Paragraphs = listOf(paragraph("Two"))
+        val x = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
+        val y = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
+
+        val beforePage1 = permanentPage(id = page1Id, overlays = listOf(x, y), paragraphs = page1Paragraphs)
+        val beforePage2 = permanentPage(id = page2Id, overlays = emptyList(), paragraphs = page2Paragraphs)
+        val afterPage1 = permanentPage(id = page1Id, overlays = listOf(y), paragraphs = page1Paragraphs)
+        val afterPage2 = permanentPage(id = page2Id, overlays = listOf(x), paragraphs = page2Paragraphs)
+
+        val result = computeRevealTarget(
+            before = document(listOf(beforePage1, beforePage2)),
+            after = document(listOf(afterPage1, afterPage2))
+        )
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(page2Id)
+        val area = result.area as RevealArea.Overlays
+        assertThat(area.elements).hasSize(1)
+        assertThat(area.elements[0]).isSameInstanceAs(x)
+        assertThat(area.overflowChildIndex).isNull()
+    }
+
+    /**
+     * 불일치 창이 합성 순서의 안쪽(`i > 0`, `j` < 마지막)에 있는 회전. 손글씨 `k` 는 raw 리스트
+     * 맨 앞에 있지만 합성 순서로는 맨 위라 창 밖이다. before 합성 [a, b, c, d, k] → after 합성
+     * [a, c, d, b, k] — `b` 하나가 도형 층 맨 위로 올라간 회전이다.
+     */
+    @Test
+    fun `L-S7-5 an interior rotation beneath a handwriting element yields only the moved element`() {
+        val pageId = PageId.generate()
+        val paragraphs = listOf(paragraph("Body"))
+        val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
+        val b = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
+        val c = shapeAt(ElementId.generate(), RectEMU(400L, 0L, 500L, 100L))
+        val d = shapeAt(ElementId.generate(), RectEMU(600L, 0L, 700L, 100L))
+        val k = stroke(ElementId.generate(), RectEMU(0L, 200L, 100L, 300L), zOrder = 1)
+        val beforePage = permanentPage(id = pageId, overlays = listOf(k, a, b, c, d), paragraphs = paragraphs)
+        val afterPage = permanentPage(id = pageId, overlays = listOf(k, a, c, d, b), paragraphs = paragraphs)
+
+        val result = computeRevealTarget(before = document(listOf(beforePage)), after = document(listOf(afterPage)))
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(pageId)
+        val area = result.area as RevealArea.Overlays
+        assertThat(area.elements).hasSize(1)
+        assertThat(area.elements[0]).isSameInstanceAs(b)
+        assertThat(area.overflowChildIndex).isNull()
+    }
+
+    /**
+     * 한 원소의 회전으로 설명되지 않는 순서 변화는 불일치 창 전체를 복원 후 합성 순서로 낸다.
+     * before [a, b, c, d, e] → after [a, d, c, b, e] — 창은 인덱스 1..3, 결과 [d, c, b].
+     */
+    @Test
+    fun `L-S7-6 a reorder that is not a single rotation yields the whole mismatch window in restored order`() {
+        val pageId = PageId.generate()
+        val paragraphs = listOf(paragraph("Body"))
+        val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
+        val b = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
+        val c = shapeAt(ElementId.generate(), RectEMU(400L, 0L, 500L, 100L))
+        val d = shapeAt(ElementId.generate(), RectEMU(600L, 0L, 700L, 100L))
+        val e = shapeAt(ElementId.generate(), RectEMU(800L, 0L, 900L, 100L))
+        val beforePage = permanentPage(id = pageId, overlays = listOf(a, b, c, d, e), paragraphs = paragraphs)
+        val afterPage = permanentPage(id = pageId, overlays = listOf(a, d, c, b, e), paragraphs = paragraphs)
+
+        val result = computeRevealTarget(before = document(listOf(beforePage)), after = document(listOf(afterPage)))
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(pageId)
+        val area = result.area as RevealArea.Overlays
+        assertThat(area.elements).hasSize(3)
+        assertThat(area.elements[0]).isSameInstanceAs(d)
+        assertThat(area.elements[1]).isSameInstanceAs(c)
+        assertThat(area.elements[2]).isSameInstanceAs(b)
+        assertThat(area.overflowChildIndex).isNull()
     }
 }
