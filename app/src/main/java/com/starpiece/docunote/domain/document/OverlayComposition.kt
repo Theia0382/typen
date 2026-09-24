@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.document
 import com.starpiece.docunote.domain.document.model.PageElement
 
 /**
- * Domain Model spec §3.9 / §5.8 — overlay 리스트의 합성 순서(아래 → 위) SSoT.
+ * domain-model Spec §3.9 / §5.8 — overlay 리스트의 합성 순서(아래 → 위) SSoT.
  *
  * # 책임
  *

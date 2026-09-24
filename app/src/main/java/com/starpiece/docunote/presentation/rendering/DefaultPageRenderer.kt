@@ -298,8 +298,8 @@ class DefaultPageRenderer(
      * # 합성 순서
      *
      * 겹침 층([com.starpiece.docunote.domain.document.model.StackingTier] zOrder 값) 오름차순
-     * — 같은 층 안 element 들은 입력 list 순서를 그대로 보존한다(stable sort, Renderer spec
-     * §11.2 의 안정 tiebreaker 정합). 순서의 유일 권위는 [inCompositionOrder] 하나이며, hit
+     * — 같은 층 안 element 들은 입력 list 순서를 그대로 보존한다(stable sort). 순서의 유일
+     * 권위는 [inCompositionOrder] 하나이며 (Renderer spec §4.3 참고), hit
      * test([com.starpiece.docunote.domain.layout.LayoutEngine.hitTestOverlay])도 이 순서의
      * 역순을 쓴다.
      *

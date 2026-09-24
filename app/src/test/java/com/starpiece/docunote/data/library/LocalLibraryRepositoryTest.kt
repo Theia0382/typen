@@ -1957,7 +1957,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  // ================================================================
- // D6 — 1회 purge (LLR-PURGE-1~5)
+ // 썸네일 렌더 규약 1회 purge (LLR-PURGE-1~5)
  //
  // 각 테스트는 shared `repository`(setup() 에서 이미 백그라운드 initJob 이 진행 중)와
  // 격리하기 위해, `context.cacheDir` 대신 테스트 전용 하위 디렉터리를 cacheDir 로 주입한
