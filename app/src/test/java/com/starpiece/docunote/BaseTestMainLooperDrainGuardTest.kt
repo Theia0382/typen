@@ -44,7 +44,9 @@ import org.robolectric.annotation.Config
  * - `c` — 새 전역 state 를 만들어 쓰고, main Looper 를 비우지 않은 채 끝난다. 그 직후
  *   main Looper 가 idle 이 아님을 전제로 단언해, 예약이 실제로 섰음을 고정한다.
  * - `d` — `c` 가 남긴 예약이 `BaseTest` teardown 에서 비워졌는지를 관측 절차로 확인한다.
- *   teardown 이 비우지 못했다면 `d` 진입 시점에 예약이 여전히 남아 있다.
+ *   teardown 이 비우지 못했다면 `d` 진입 시점에 예약이 여전히 남아 있고, 실패 메시지의 진단
+ *   값은 `tramp=true frame=true delivered=false appliedSize=0` 이다(두 플래그가 선 채로 남고,
+ *   새 전역 쓰기의 apply 가 관찰자에 한 건도 전달되지 않는다).
  *
  * # 관측 절차의 두 축
  *
@@ -97,7 +99,7 @@ class BaseTestMainLooperDrainGuardTest : BaseTest() {
     }
 
     @Test
-    fun `d observes the drain contract after the previous test's untamed write`() {
+    fun `d observes the drain contract after the previous test's undrained write`() {
         observeTeardownDrainContract()
     }
 

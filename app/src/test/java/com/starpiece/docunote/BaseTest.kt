@@ -35,13 +35,22 @@ import org.robolectric.Shadows.shadowOf
  * }
  * ```
  *
+ * # main Looper 소진이 필요한 이유
+ *
+ * Robolectric 은 테스트 사이 reset 에서 main Looper 의 대기 메시지를 실행하지 않고 버린다.
+ * Compose 의 `AndroidUiDispatcher` 는 샌드박스(클래스로더)마다 하나만 만들어 재사용하는데,
+ * 예약 플래그를 세우고 post 해 둔 콜백이 이렇게 버려지면 플래그가 내려가지 않아 같은
+ * 샌드박스 안에서 다시는 dispatch 하지 않는다 — 그 뒤 전역 snapshot 쓰기의 apply 통지를
+ * 기다리는 Compose 테스트는 idle 에 도달하지 못한다. 그래서 teardown 이 reset 보다 먼저 대기
+ * 메시지를 실행해 비운다. 이 계약의 실행 오라클은 [BaseTestMainLooperDrainGuardTest] 다.
+ *
  * # Robolectric 러너 상속 의무
  *
  * `@RunWith(RobolectricTestRunner::class)`(또는 `ParameterizedRobolectricTestRunner`·
- * `AndroidJUnit4`) 로 도는 테스트 클래스는 반드시 이 클래스를 상속해야 한다. main Looper
- * 소진·Koin 정지 중 하나라도 빠진 테스트가 하나 있으면, 그 테스트가 남긴 대기 작업·Koin
- * 인스턴스가 같은 JVM 안 이후 테스트 전부를 오염시킨다(순수 JVM 테스트는 이 소진·정지가
- * 무동작이라 상속해도 해가 없다).
+ * `AndroidJUnit4`) 로 도는 테스트 클래스는 반드시 이 클래스를 상속해야 한다(강제:
+ * [RobolectricBaseTestSourceGateTest]). main Looper 소진·Koin 정지 중 하나라도 빠진 테스트가
+ * 하나 있으면, 그 테스트가 남긴 대기 작업·Koin 인스턴스가 같은 JVM 안 이후 테스트 전부를
+ * 오염시킨다(순수 JVM 테스트는 이 소진·정지가 무동작이라 상속해도 해가 없다).
  */
 abstract class BaseTest {
 
