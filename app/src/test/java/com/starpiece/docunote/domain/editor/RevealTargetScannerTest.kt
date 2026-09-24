@@ -74,10 +74,10 @@ class RevealTargetScannerTest {
     private fun document(pages: List<Page>): Document =
         Document(id = DocumentId.generate(), pages = pages, metadata = null)
 
-    private fun stroke(id: ElementId, bounds: RectEMU): StrokeElement = StrokeElement(
+    private fun stroke(id: ElementId, bounds: RectEMU, zOrder: Int = 0): StrokeElement = StrokeElement(
         id = id,
         bounds = bounds,
-        zOrder = 0,
+        zOrder = zOrder,
         penType = PenType.PEN,
         color = 0xFF000000.toInt(),
         baseWidth = 1f,
@@ -1149,5 +1149,86 @@ class RevealTargetScannerTest {
         assertThat(result).isNotNull()
         assertThat(result!!.ownerPageId).isEqualTo(parentId)
         assertThat(result.ownerPageId).isNotEqualTo(childId)
+    }
+
+    // =================================================================================
+    // (i) 합성 순서만 바뀐 overlay — id·인스턴스·소유 페이지가 모두 같고 리스트 배열 순서만
+    //     다른 경우. identity 판정은 공집합이라 순서 대조로 좁혀야 대상이 나온다.
+    // =================================================================================
+
+    @Test
+    fun `i - composition order change only yields the moved element (front-to-back rotation)`() {
+        val pageId = PageId.generate()
+        val paragraphs = listOf(paragraph("Body"))
+        val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
+        val b = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
+        val c = shapeAt(ElementId.generate(), RectEMU(400L, 0L, 500L, 100L))
+        val d = shapeAt(ElementId.generate(), RectEMU(600L, 0L, 700L, 100L))
+        val beforePage = permanentPage(id = pageId, overlays = listOf(a, b, c, d), paragraphs = paragraphs)
+        val afterPage = permanentPage(id = pageId, overlays = listOf(b, c, d, a), paragraphs = paragraphs)
+
+        val result = computeRevealTarget(before = document(listOf(beforePage)), after = document(listOf(afterPage)))
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(pageId)
+        val area = result.area as RevealArea.Overlays
+        assertThat(area.elements).hasSize(1)
+        assertThat(area.elements[0]).isSameInstanceAs(a)
+        assertThat(area.overflowChildIndex).isNull()
+    }
+
+    @Test
+    fun `i - composition order change only yields the moved element (back-to-front rotation)`() {
+        val pageId = PageId.generate()
+        val paragraphs = listOf(paragraph("Body"))
+        val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
+        val b = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
+        val c = shapeAt(ElementId.generate(), RectEMU(400L, 0L, 500L, 100L))
+        val d = shapeAt(ElementId.generate(), RectEMU(600L, 0L, 700L, 100L))
+        val beforePage = permanentPage(id = pageId, overlays = listOf(b, c, d, a), paragraphs = paragraphs)
+        val afterPage = permanentPage(id = pageId, overlays = listOf(a, b, c, d), paragraphs = paragraphs)
+
+        val result = computeRevealTarget(before = document(listOf(beforePage)), after = document(listOf(afterPage)))
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(pageId)
+        val elements = (result.area as RevealArea.Overlays).elements
+        assertThat(elements).hasSize(1)
+        assertThat(elements[0]).isSameInstanceAs(a)
+    }
+
+    @Test
+    fun `i - composition order change of an adjacent pair yields both elements in the restored order`() {
+        val pageId = PageId.generate()
+        val paragraphs = listOf(paragraph("Body"))
+        val a = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L))
+        val b = shapeAt(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L))
+        val beforePage = permanentPage(id = pageId, overlays = listOf(a, b), paragraphs = paragraphs)
+        val afterPage = permanentPage(id = pageId, overlays = listOf(b, a), paragraphs = paragraphs)
+
+        val result = computeRevealTarget(before = document(listOf(beforePage)), after = document(listOf(afterPage)))
+
+        assertThat(result).isNotNull()
+        assertThat(result!!.ownerPageId).isEqualTo(pageId)
+        val elements = (result.area as RevealArea.Overlays).elements
+        assertThat(elements).hasSize(2)
+        assertThat(elements[0]).isSameInstanceAs(b)
+        assertThat(elements[1]).isSameInstanceAs(a)
+    }
+
+    @Test
+    fun `L-S7-1 different-tier list position change (composition order unchanged) yields null`() {
+        val pageId = PageId.generate()
+        val paragraphs = listOf(paragraph("Body"))
+        val s = shapeAt(ElementId.generate(), RectEMU(0L, 0L, 100L, 100L)) // GRAPHICS(0)
+        val k = stroke(ElementId.generate(), RectEMU(200L, 0L, 300L, 100L), zOrder = 1) // HANDWRITING(1)
+        val beforePage = permanentPage(id = pageId, overlays = listOf(s, k), paragraphs = paragraphs)
+        // 배열 순서만 뒤집혔을 뿐, 합성 순서(zOrder 오름차순)는 두 경우 모두 [s, k] — 화면·순서
+        // 조정 모두 무변화.
+        val afterPage = permanentPage(id = pageId, overlays = listOf(k, s), paragraphs = paragraphs)
+
+        val result = computeRevealTarget(before = document(listOf(beforePage)), after = document(listOf(afterPage)))
+
+        assertThat(result).isNull()
     }
 }

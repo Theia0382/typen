@@ -1,8 +1,10 @@
 package com.starpiece.docunote.domain.editor
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
@@ -233,5 +235,63 @@ class EditorEngineImplUndoRevealTargetTest {
         assertThat(area.endParagraphId).isEqualTo(paragraph1Id)
         assertThat(area.endCharOffset).isEqualTo(1)
         assertThat(area.removedRuns.map { it.text to it.format }).isEqualTo(listOf("X" to TextFormat()))
+    }
+
+    // =================================================================================
+    // 되돌림 대조 — 합성 순서만 바뀐 overlay(ReorderOverlay 실 dispatch)
+    // =================================================================================
+
+    /**
+     * [A, B, C] 세 도형(같은 겹침 층)에서 A 를 [OverlayReorder.TO_FRONT] 로 옮기면 overlay
+     * id·인스턴스·소유 페이지는 그대로고 합성 순서만 바뀐다 — undo/redo 의 되돌림 대상은
+     * 그 순서 변화를 설명하는 최소 element(A) 하나여야 한다.
+     */
+    @Test
+    fun `Undo and Redo of a ReorderOverlay dispatch carry a revealTarget for the moved element`() {
+        val pageId = PageId.generate()
+        val aId = ElementId.generate()
+        val bId = ElementId.generate()
+        val cId = ElementId.generate()
+        val a = EditorEngineFixtures.newShapeOverlay(elementId = aId)
+        val b = EditorEngineFixtures.newShapeOverlay(elementId = bId)
+        val c = EditorEngineFixtures.newShapeOverlay(elementId = cId)
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = RunId.generate(), text = "Body", format = TextFormat()))
+        )
+        val permanentPage = PermanentPage(
+            id = pageId,
+            pageSettings = EditorEngineFixtures.defaultPageSettings(),
+            overlays = listOf(a, b, c),
+            flow = TextFlow(paragraphs = listOf(paragraph)),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(id = DocumentId.generate(), pages = listOf(permanentPage), metadata = null)
+        val cursor = Cursor(paragraphId = paragraph.id, charOffset = 0)
+        val selection = Selection.collapsed(cursor)
+
+        val afterReorder = engine.execute(
+            document, cursor, selection, EditorCommand.ReorderOverlay(pageId, aId, OverlayReorder.TO_FRONT)
+        )
+        assertThat(afterReorder.outcome).isEqualTo(ExecutionOutcome.Success)
+
+        val afterUndo = engine.execute(
+            afterReorder.document, afterReorder.cursor, afterReorder.selection, EditorCommand.Undo
+        )
+        assertThat(afterUndo.revealTarget).isNotNull()
+        assertThat(afterUndo.revealTarget!!.ownerPageId).isEqualTo(pageId)
+        val undoArea = afterUndo.revealTarget!!.area as RevealArea.Overlays
+        assertThat(undoArea.elements).hasSize(1)
+        assertThat(undoArea.elements[0]).isSameInstanceAs(a)
+
+        val afterRedo = engine.execute(
+            afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo
+        )
+        assertThat(afterRedo.revealTarget).isNotNull()
+        assertThat(afterRedo.revealTarget!!.ownerPageId).isEqualTo(pageId)
+        val redoArea = afterRedo.revealTarget!!.area as RevealArea.Overlays
+        assertThat(redoArea.elements).hasSize(1)
+        assertThat(redoArea.elements[0]).isSameInstanceAs(a)
     }
 }
