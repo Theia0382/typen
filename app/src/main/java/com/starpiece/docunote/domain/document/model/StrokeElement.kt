@@ -100,13 +100,6 @@ class StrokeElement(
     companion object {
 
         /**
-         * 신규 [StrokeElement] 의 default zOrder.
-         *
-         * 같은 Page 안 overlay 렌더 순서 기본값. 모든 StrokeElement 산출 site 의 SSoT.
-         */
-        const val DEFAULT_Z_ORDER = 0
-
-        /**
          * [StrokePoint] list + 펜 속성으로부터 immutable [StrokeElement] 를 산출하는 factory.
          *
          * # bounds 산출 정책 (I-PE1 invariant 보장)
@@ -115,7 +108,8 @@ class StrokeElement(
          * 의 경우 [RectEMU.EPSILON] 만큼의 padding 을 자동 적용하여 I-PE1 (width > 0 && height > 0)
          * invariant 를 보장합니다.
          *
-         * [ElementId.generate] 로 신규 ID 발급, [DEFAULT_Z_ORDER] 로 zOrder 설정.
+         * [ElementId.generate] 로 신규 ID 발급, [StackingTier.HANDWRITING] 의 zOrder 값으로
+         * 손글씨 겹침 층에 배정한다.
          *
          * @param points 스트로크 점 sequence (page-local EMU 좌표 + 필압). 비어있으면 안 됩니다.
          * @param penType 펜 타입 ([PenType]).
@@ -155,7 +149,7 @@ class StrokeElement(
             return StrokeElement(
                 id = ElementId.generate(),
                 bounds = bounds,
-                zOrder = DEFAULT_Z_ORDER,
+                zOrder = StackingTier.HANDWRITING.zOrder,
                 penType = penType,
                 color = color,
                 baseWidth = baseWidth,

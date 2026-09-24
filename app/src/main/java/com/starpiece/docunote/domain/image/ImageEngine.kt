@@ -58,12 +58,14 @@ interface ImageEngine {
      * - **I-PE1**: `bounds.width > 0 && bounds.height > 0` — `widthPixels >= 1 &&
      *   heightPixels >= 1 && dpi > 0` 일 때 자동 보장. 0 이하 input 은 builder 가 throw.
      *
+     * zOrder 는 도형·이미지 겹침 층 값(`StackingTier.GRAPHICS.zOrder`)으로 고정 배정됩니다 —
+     * 호출자가 명시할 수 없습니다(겹침 층을 깨는 인자이기 때문).
+     *
      * @param referenceKey `.dnote` 안 media/ 파트 entry key (예: `media/img-{uuid}.png`).
      * @param mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`).
      * @param widthPixels 이미지 픽셀 너비 (1 이상).
      * @param heightPixels 이미지 픽셀 높이 (1 이상).
      * @param dpi 화면 DPI (EMU 변환용, > 0).
-     * @param zOrder Page.overlays 안 렌더 순서 (기본값 0).
      * @return 새 ElementId 가 발급된 immutable [ImageElement].
      * @throws IllegalArgumentException widthPixels / heightPixels / dpi 가 유효하지 않은 경우.
      */
@@ -72,7 +74,6 @@ interface ImageEngine {
         mimeType: String,
         widthPixels: Int,
         heightPixels: Int,
-        dpi: Float,
-        zOrder: Int = 0
+        dpi: Float
     ): ImageElement
 }
