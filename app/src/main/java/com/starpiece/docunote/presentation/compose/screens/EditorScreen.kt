@@ -893,7 +893,7 @@ fun EditorScreen(
     // 순서 조정 활성 집합([selectedEnabledReorders])은 도형 / 이미지 두 VM 의 `*EnabledReorders`
     // StateFlow 를 병합한 값이다 (cross-type 단일 선택 — 최대 1개 non-null). context menu 활성
     // 술어([selectedElementMenuActionIsEnabled])와 INSERT 탭 전달값이 이 병합값을 공유해, 두
-    // 진입점(D3=C — INSERT 탭 주 + 컨텍스트 메뉴 보조)이 같은 활성 판정을 본다.
+    // 진입점(INSERT 탭이 주 진입점, 컨텍스트 메뉴가 보조 진입점)이 같은 활성 판정을 본다.
     // ============================================================================
     val shapeEnabledReorders by shapeViewModel.shapeEnabledReorders.collectAsState()
     val imageEnabledReorders by imageViewModel.imageEnabledReorders.collectAsState()
@@ -2001,7 +2001,7 @@ fun EditorScreen(
                     },
                     canDeleteCurrentPage = canDeleteCurrentPage,
 
-                    // 겹침 층 순서 조정 (INSERT 탭 "순서" 섹션, D3=C 주 진입점) — 활성 집합은
+                    // 겹침 층 순서 조정 (INSERT 탭 "순서" 섹션 — 주 진입점) — 활성 집합은
                     //   context menu 와 같은 병합값([selectedEnabledReorders]), dispatch 는 같은
                     //   hub([onSelectedElementReorder], 메뉴 경로의 dismiss 없이).
                     enabledReorders = selectedEnabledReorders,

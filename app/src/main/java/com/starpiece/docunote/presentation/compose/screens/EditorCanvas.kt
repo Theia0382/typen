@@ -321,8 +321,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param selectedElementMenuActions context menu 에 노출할 액션 목록. EditorScreen 이 활성 신호의
  *   element type 에 따라 구성한다 (이미지 = 자르기 + 순서 4항목 + 삭제, 도형 = 순서 4항목 + 삭제).
  * @param isSelectedElementActionEnabled context menu 항목별 실행 가능 여부 술어 — [SelectedElementContextMenu]
- *   로 그대로 전달된다. 순서 4항목은 대상이 겹침 층 경계(맨 위/맨 아래)에 있으면 흐리게 표시 +
- *   탭 무시로 처분하는 정책의 근원 술어를 EditorScreen 이 내려보낸다. 자르기 · 삭제는 항상 활성.
+ *   로 그대로 전달된다. 순서 4항목은 대상이 그 방향의 겹침 층 경계(맨 위/맨 아래)에 있거나 조작
+ *   중(자르기 세션 포함)이면 흐리게 표시 + 탭 무시로 처분하는 정책의 근원 술어를 EditorScreen 이
+ *   내려보낸다. 자르기 · 삭제는 항상 활성.
  *   default 는 전 항목 활성.
  * @param onSelectedElementDelete context menu 삭제 액션 hub callback. EditorScreen 의 삭제
  *   dispatch hub 로 위임 (event up, dispatch 직접 호출 금지).

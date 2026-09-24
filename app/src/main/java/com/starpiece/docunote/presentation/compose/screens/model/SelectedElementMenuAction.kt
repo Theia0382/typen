@@ -24,16 +24,26 @@ enum class SelectedElementMenuAction {
      */
     Crop,
 
-    /** 대상과 같은 겹침 층 안에서 맨 뒤(합성 순서상 가장 위)로 옮긴다 — [OverlayReorder.TO_FRONT]. */
+    /**
+     * "맨 앞으로" — 대상을 같은 겹침 층의 맨 위(합성 순서상 층 안 마지막)로 올린다
+     * ([OverlayReorder.TO_FRONT]).
+     */
     BringToFront,
 
-    /** 대상과 같은 겹침 층 안에서 다음 이웃 바로 뒤로 한 칸 옮긴다 — [OverlayReorder.FORWARD]. */
+    /**
+     * "앞으로" — 대상을 같은 겹침 층 안에서 바로 위 이웃 위로 한 칸 올린다 ([OverlayReorder.FORWARD]).
+     */
     BringForward,
 
-    /** 대상과 같은 겹침 층 안에서 이전 이웃 바로 앞으로 한 칸 옮긴다 — [OverlayReorder.BACKWARD]. */
+    /**
+     * "뒤로" — 대상을 같은 겹침 층 안에서 바로 아래 이웃 아래로 한 칸 내린다 ([OverlayReorder.BACKWARD]).
+     */
     SendBackward,
 
-    /** 대상과 같은 겹침 층 안에서 맨 앞(합성 순서상 가장 아래)으로 옮긴다 — [OverlayReorder.TO_BACK]. */
+    /**
+     * "맨 뒤로" — 대상을 같은 겹침 층의 맨 아래(합성 순서상 층 안 처음)로 내린다
+     * ([OverlayReorder.TO_BACK]).
+     */
     SendToBack,
 
     /** 선택 element 삭제 — owner page 의 overlay 에서 제거 + 선택 해제. */
@@ -61,11 +71,11 @@ fun SelectedElementMenuAction.toOverlayReorder(): OverlayReorder? = when (this) 
  *
  * 순서 항목의 활성 판정과 명령의 NoOp 조건이 서로 다른 판정을 갖지 않도록, [enabledReorders] 는
  * 호출부(`ElementTransformController.enabledReorders` → VM 전달)가 [OverlayReorder] 관련
- * 도메인 질의를 그대로 넘긴 값이다. [enabledReorders] 가 `null` 이면(무선택 등) 순서 항목은
- * 전부 비활성.
+ * 도메인 질의를 그대로 넘긴 값이다. 선택이 없으면 `null`, 조작 중(자르기 세션 포함)이면 빈
+ * 집합이라 두 경우 모두 순서 항목은 전부 비활성이다.
  *
- * @param enabledReorders 선택 element 가 지금 받을 수 있는 [OverlayReorder] 집합. `null` 이면
- *   선택이 없거나 조작 상태를 알 수 없는 경우로 순서 항목 전부 비활성.
+ * @param enabledReorders 선택 element 가 지금 받을 수 있는 [OverlayReorder] 집합. `null` 은
+ *   선택 없음을 뜻하며 순서 항목 전부 비활성.
  * @return 이 액션의 tap 이 실동작으로 이어질 수 있으면 true.
  */
 fun SelectedElementMenuAction.isEnabledFor(enabledReorders: Set<OverlayReorder>?): Boolean {
@@ -77,9 +87,9 @@ fun SelectedElementMenuAction.isEnabledFor(enabledReorders: Set<OverlayReorder>?
  * [target] 종류에 대응하는 선택 element context menu 노출 항목을 산출한다.
  *
  * [SelectedElementDeleteTarget.IMAGE] 는 자르기 + 순서 4항목 + 삭제, [SelectedElementDeleteTarget.SHAPE]
- * 는 순서 4항목 + 삭제(자르기는 이미지 전용), [SelectedElementDeleteTarget.NONE] 은 삭제 1항목만
- * (호출부가 비선택 상태에서도 항상 이 함수를 거치는 기존 계약을 보존 — 실제로는 메뉴가 표출되지
- * 않는 상태라 도달하지 않는다).
+ * 는 순서 4항목 + 삭제(자르기는 이미지 전용), [SelectedElementDeleteTarget.NONE] 은 삭제 1항목이다.
+ * NONE 은 활성 메뉴 신호가 없는 상태라 메뉴가 표출되지 않아 이 목록은 화면에 쓰이지 않는다 —
+ * 호출부가 신호 유무와 무관하게 매 합성마다 이 함수로 목록을 산출하므로 전 target 에 값을 둔다.
  *
  * @param target 활성 context menu 신호의 element type SSoT([resolveSelectedElementDeleteTarget]).
  * @return 노출할 [SelectedElementMenuAction] 목록 (렌더 순서 = 메뉴 노드 순서).

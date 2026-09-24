@@ -265,7 +265,7 @@ fun InsertTab(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // ===== 겹침 층 순서 조정 섹션 (D3=C 주 진입점, D6=A — 도형·이미지 선택 시에만 노출) =====
+        // ===== 겹침 층 순서 조정 섹션 (순서 조정의 주 진입점 — 도형·이미지 선택 시에만 노출) =====
         // 도형·이미지 선택 공통 위치 — 도형 타입 grid 다음, 선택 스타일 블록(이미지 테두리 /
         // 도형 스타일) 앞. enabledReorders 가 null 이면(무선택) 이 섹션 자체가 렌더되지 않는다.
         if (enabledReorders != null) {

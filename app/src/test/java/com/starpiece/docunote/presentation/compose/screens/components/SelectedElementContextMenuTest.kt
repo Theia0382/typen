@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -37,6 +38,12 @@ import org.robolectric.annotation.Config
  * | SCM-2 | 삭제 항목 tap | onAction(Delete) 1회 |
  * | SCM-3 | 범위 불변식 | 복제 / 스타일 항목 부재 |
  * | SCM-4 | 신호 null 전이 (닫힘) | 메뉴 conditional 소멸 |
+ * | SCM-5 | actions = [Crop, Delete] 전달 | 자르기 · 삭제 항목 노출 |
+ * | SCM-6 | 자르기 항목 tap | onAction(Crop) 1회 |
+ * | SCM-7 | actions = [Delete] (도형) | 자르기 항목 부재 |
+ * | T-S6-2 | 이미지 6항목 전달 | 노드 순서 = 목록 순서 (자르기 → 맨 앞으로 → 앞으로 → 뒤로 → 맨 뒤로 → 삭제) |
+ * | T-S6-3 | `isActionEnabled` 가 "맨 앞으로" 만 false | 그 항목 비활성 + tap 무시, 나머지 활성 + tap 1회 전달 |
+ * | T-S6-4 | "맨 뒤로" tap | onAction(SendToBack) 1회 |
  *
  * SCM-4 는 호출부 ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]) 가
  * `if (request != null)` conditional 로 메뉴를 표시하는 라이프사이클의 닫힘 측을 재현한다 —
@@ -258,7 +265,8 @@ class SelectedElementContextMenuTest : BaseTest() {
      *
      * 골라낸 root 서브트리를 문서 순서(pre-order)로 순회해 [tags] 노드의 출현 순서를 반환한다 —
      * [Column] 이 항목을 emission 순서대로 top-to-bottom 배치하므로, 이 순서가 곧 시각 순서와
-     * 같다(좌표/폭을 직접 재지 않는다 — R13).
+     * 같다(좌표/폭을 직접 재지 않는다 — Robolectric 의 텍스트 폭이 실기기와 달라 폭·좌표 단언은
+ * 판별력이 없다).
      */
     private fun observedTagOrder(tags: List<String>): List<String> {
         val roots = composeRule.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
@@ -302,10 +310,15 @@ class SelectedElementContextMenuTest : BaseTest() {
     /**
      * T-S6-3 — `isActionEnabled` 이 false 를 낸 순서 항목은 비활성 표시되고, 탭 해도 `onAction` 이
      * 호출되지 않는다.
+     *
+     * 대조 leg: 같은 호스트에서 true 를 낸 나머지 항목은 활성이고, 그중 하나("앞으로")를 탭하면
+     * `onAction` 이 정확히 1회 전달된다 — 비활성 판정이 항목별 술어 결과를 따른다는 것과, 비활성
+     * 항목의 호출 0 이 탭 주입 자체의 실패가 아니라는 것을 한 테스트 안에서 구별한다.
      */
     @Test
     fun `isActionEnabled가 false인 순서 항목은 비활성 표시 + 탭 무시`() {
         var actionCount = 0
+        var actioned: SelectedElementMenuAction? = null
         // BringForward·SendBackward·SendToBack 만 활성 — BringToFront 는 겹침 층 맨 위 경계라
         // 비활성인 상황을 흉내낸다(실 호출부는 enabledReorders 로 이 술어를 산출한다).
         val enabledReorders = setOf(
@@ -319,7 +332,10 @@ class SelectedElementContextMenuTest : BaseTest() {
                 SelectedElementContextMenu(
                     anchorScreenPx = Offset(100f, 100f),
                     actions = selectedElementMenuActionsFor(SelectedElementDeleteTarget.SHAPE),
-                    onAction = { actionCount++ },
+                    onAction = {
+                        actioned = it
+                        actionCount++
+                    },
                     onDismiss = {},
                     isActionEnabled = { it.isEnabledFor(enabledReorders) }
                 )
@@ -332,6 +348,21 @@ class SelectedElementContextMenuTest : BaseTest() {
             .performClick()
 
         assertThat(actionCount).isEqualTo(0)
+
+        // 대조 leg — 술어가 true 인 항목은 활성이고 탭이 전달된다.
+        composeRule.onNodeWithTag(SelectedElementContextMenuTestTags.BRING_FORWARD_ITEM)
+            .assertIsEnabled()
+        composeRule.onNodeWithTag(SelectedElementContextMenuTestTags.SEND_BACKWARD_ITEM)
+            .assertIsEnabled()
+        composeRule.onNodeWithTag(SelectedElementContextMenuTestTags.SEND_TO_BACK_ITEM)
+            .assertIsEnabled()
+        composeRule.onNodeWithTag(SelectedElementContextMenuTestTags.DELETE_ITEM)
+            .assertIsEnabled()
+        composeRule.onNodeWithTag(SelectedElementContextMenuTestTags.BRING_FORWARD_ITEM)
+            .performClick()
+
+        assertThat(actioned).isEqualTo(SelectedElementMenuAction.BringForward)
+        assertThat(actionCount).isEqualTo(1)
     }
 
     /**

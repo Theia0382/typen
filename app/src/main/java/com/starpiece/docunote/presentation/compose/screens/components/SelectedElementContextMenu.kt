@@ -29,8 +29,9 @@ import com.starpiece.docunote.presentation.compose.screens.model.SelectedElement
  * (도형은 순서 4항목 + 삭제, 이미지는 자르기 + 순서 4항목 + 삭제를 호출부가 구성한다 —
  * [com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuActionsFor]).
  * 항목의 실행 가능 여부는 [isActionEnabled] 술어가 결정한다 — 순서 4항목은 대상이 겹침 층 안에서
- * 그 방향으로 더 옮길 곳이 없으면([com.starpiece.docunote.domain.document.enabledReorders]) 흐리게
- * 표시 + 탭 무시로 처분한다([TextContextMenu] 의 "노출 항목과 실행 가능 항목 분리" 정책과 동형).
+ * 그 방향으로 더 옮길 곳이 없거나([com.starpiece.docunote.domain.document.enabledReorders]) 조작
+ * 중(자르기 세션 포함)이면 흐리게 표시 + 탭 무시로 처분한다([TextContextMenu] 의 "노출 항목과
+ * 실행 가능 항목 분리" 정책과 동형).
  * 상태를 보유하지 않으며(state hoisting) anchor 위치 · 항목 목록 · 활성 술어 · callback 만
  * 외부에서 주입받는다 — 표시 여부 / 신호 SSoT 는 호출부 (controller) 가 관리한다.
  *

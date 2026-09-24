@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -23,17 +24,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [InsertTab] 겹침 층 순서 조정 섹션 — 노출 게이트(D6=A) · 방향별 활성(enabledReorders) ·
- * 탭 dispatch 실 노드 검증(T-S6-5).
+ * [InsertTab] 겹침 층 순서 조정 섹션 — 노출 게이트(도형·이미지 선택 시에만 노출) · 방향별
+ * 활성(enabledReorders) · 탭 dispatch 실 노드 검증(T-S6-5).
  *
  * | 시나리오 | oracle |
  * |---------|--------|
- * | `enabledReorders = null` | "순서" 섹션 노드 부재 (4버튼 전부 부재) |
+ * | `enabledReorders = null` (무선택) | "순서" 라벨 · 4버튼 전부 부재 |
+ * | `enabledReorders = {}` (조작 중 — 자르기 세션 포함) | "순서" 라벨 존재, 4버튼 전부 비활성 |
  * | `enabledReorders = {BACKWARD, TO_BACK}` | 맨 앞으로 · 앞으로 비활성, 뒤로 · 맨 뒤로 활성 |
  * | "뒤로" 탭 | `onReorder(BACKWARD)` 정확히 1회 |
  *
- * 버튼은 라벨 없는 아이콘 버튼(D7 확정값 — INSERT 섹션은 contentDescription 만 보유, 컨텍스트
- * 메뉴의 아이콘+라벨과는 다른 표면)이라 [onNodeWithContentDescription] 으로 식별한다.
+ * INSERT 섹션의 버튼은 라벨 없는 아이콘 버튼(contentDescription 만 보유 — 아이콘 + 라벨 행인
+ * 컨텍스트 메뉴와는 다른 표면)이라 [onNodeWithContentDescription] 으로 식별한다.
  *
  * # 테스트 환경
  *
@@ -53,6 +55,7 @@ class InsertTabReorderSectionTest : BaseTest() {
     private val bringForwardLabel = "앞으로"
     private val sendBackwardLabel = "뒤로"
     private val sendToBackLabel = "맨 뒤로"
+    private val sectionLabel = "순서"
 
     private fun setInsertTab(
         enabledReorders: Set<OverlayReorder>?,
@@ -76,16 +79,32 @@ class InsertTabReorderSectionTest : BaseTest() {
     }
 
     /**
-     * `enabledReorders = null`(무선택) 이면 "순서" 섹션 자체가 렌더되지 않는다 — 4버튼 전부 부재.
+     * `enabledReorders = null`(무선택) 이면 "순서" 섹션 자체가 렌더되지 않는다 — 라벨과 4버튼 전부 부재.
      */
     @Test
     fun `enabledReorders가 null이면 섹션 부재`() {
         setInsertTab(enabledReorders = null)
 
+        composeRule.onNodeWithText(sectionLabel).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(bringToFrontLabel).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(bringForwardLabel).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(sendBackwardLabel).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(sendToBackLabel).assertDoesNotExist()
+    }
+
+    /**
+     * `enabledReorders` 가 빈 집합(조작 중 — 자르기 세션 포함)이면 섹션은 그대로 있고 4버튼이 전부
+     * 비활성이다 — 선택이 있는 한 섹션을 숨기지 않고 비활성으로 처분한다.
+     */
+    @Test
+    fun `enabledReorders가 빈 집합이면 섹션은 있고 4버튼 전부 비활성`() {
+        setInsertTab(enabledReorders = emptySet())
+
+        composeRule.onNodeWithText(sectionLabel).performScrollTo().assertExists()
+        composeRule.onNodeWithContentDescription(bringToFrontLabel).assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription(bringForwardLabel).assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription(sendBackwardLabel).assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription(sendToBackLabel).assertIsNotEnabled()
     }
 
     /**
