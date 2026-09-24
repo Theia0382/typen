@@ -1,6 +1,8 @@
 package com.starpiece.docunote.application.viewmodel.element
 
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.document.OverlayReorder
+import com.starpiece.docunote.domain.document.enabledReorders
 import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -15,8 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlin.reflect.KClass
@@ -65,7 +67,7 @@ import kotlin.reflect.KClass
  *
  * @property editorViewModel dispatch + document StateFlow SSoT.
  * @property rebuilder element-고유 변환 산술 전략 (Shape = geometry / Image = scale).
- * @property elementType [allElements] 집계 시 [Document] 의 element 를 자기 타입으로 narrowing
+ * @property elementType [findElement] 조회 시 [Document] 의 element 를 자기 타입으로 narrowing
  *           하기 위한 [KClass].
  * @param scope StateFlow `stateIn` 용 [CoroutineScope] (ViewModel 의 `viewModelScope` 전달).
  */
@@ -91,20 +93,36 @@ class ElementTransformController<E : PageElement>(
      */
     val selectedElement: StateFlow<E?> = _selectedElement.asStateFlow()
 
-    /**
-     * Document 의 모든 [E] 집계 (UI 렌더링 source) — document StateFlow 파생.
-     */
-    val allElements: StateFlow<List<E>> = editorViewModel.document
-        .map { document -> collectElements(document) }
-        .stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = collectElements(editorViewModel.document.value)
-        )
-
     private val _mode = MutableStateFlow(ElementTransformMode.IDLE)
     /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING / CROPPING). */
     val mode: StateFlow<ElementTransformMode> = _mode.asStateFlow()
+
+    /**
+     * 선택 element 가 겹침 층 안에서 지금 받을 수 있는 [OverlayReorder] 집합 — INSERT 탭 순서
+     * 섹션 · 컨텍스트 메뉴 순서 4항목의 활성 판정 SSoT.
+     *
+     * 선택 없음 → `null`(섹션 자체가 노출되지 않는다). [mode] 가 미커밋 ephemeral 을 유통
+     * 중([ElementTransformMode.isTransforming] — MOVING/RESIZING/ROTATING/CROPPING 세션
+     * 전체) → 빈 집합(조작 중에는 순서 조정을 비활성으로 둔다). 그 밖에는 겹침 층 안 이웃
+     * 유무를 [Document.enabledReorders] 에 위임한다. [_selectedId]·[_mode]·
+     * [editorViewModel] 의 document 를 모두 읽으므로 선언 위치는 그 뒤여야 한다(Eagerly
+     * 초기값 산출이 미초기화 프로퍼티에 접근하지 않도록).
+     */
+    val enabledReorders: StateFlow<Set<OverlayReorder>?> = combine(
+        editorViewModel.document,
+        _selectedId,
+        _mode
+    ) { document, selectedId, mode ->
+        computeEnabledReorders(document, selectedId, mode)
+    }.stateIn(
+        scope = scope,
+        started = SharingStarted.Eagerly,
+        initialValue = computeEnabledReorders(
+            document = editorViewModel.document.value,
+            selectedId = _selectedId.value,
+            mode = _mode.value
+        )
+    )
 
     // ==================== ephemeral owner (cross-page 재귀속 SSoT) ====================
 
@@ -511,6 +529,22 @@ class ElementTransformController<E : PageElement>(
         deselect()
     }
 
+    /**
+     * 선택 element 를 겹침 층 안에서 [reorder] 방향으로 옮긴다 — 단일
+     * [EditorCommand.ReorderOverlay] dispatch.
+     *
+     * 선택 없음이거나 [mode] 가 미커밋 ephemeral 을 유통 중
+     * ([ElementTransformMode.isTransforming])이면 no-op ([enabledReorders] 가 이미 이 두 경우를
+     * 빈 결과로 UI 에 알리므로 여기서는 방어만 한다). owner pageId 는 [Document.findOwnerPageId]
+     * 로 식별하며, null 이면 no-op (선택 ↔ document race 보존).
+     */
+    fun reorder(reorder: OverlayReorder) {
+        if (_mode.value.isTransforming) return
+        val id = _selectedId.value ?: return
+        val ownerPageId = editorViewModel.document.value.findOwnerPageId(id) ?: return
+        editorViewModel.dispatch(EditorCommand.ReorderOverlay(ownerPageId, id, reorder))
+    }
+
     // ==================== 라이프사이클 ====================
 
     /**
@@ -655,18 +689,21 @@ class ElementTransformController<E : PageElement>(
     // ==================== Private helpers ====================
 
     /**
-     * Document 의 모든 [Page.overlays] 안 [E] 를 수집합니다.
+     * [enabledReorders] 산출 술어 — 선택 없음 `null`, 조작 중(
+     * [ElementTransformMode.isTransforming]) 빈 집합, 그 밖은 [Document.enabledReorders] 위임.
+     *
+     * [combine] 블록과 `stateIn` 초기값 산출이 같은 판정을 공유하도록 분리한다(선언 순서상
+     * `stateIn` 초기값이 [combine] 최초 emit 보다 먼저 산출되므로, 로직이 두 곳에 흩어지면
+     * SSoT 가 깨진다).
      */
-    private fun collectElements(document: Document): List<E> {
-        val result = mutableListOf<E>()
-        for (page in document.pages) {
-            for (overlay in page.overlays) {
-                val narrowed = elementType.javaObjectType.takeIf { it.isInstance(overlay) }
-                    ?.let { @Suppress("UNCHECKED_CAST") (overlay as E) }
-                if (narrowed != null) result.add(narrowed)
-            }
-        }
-        return result
+    private fun computeEnabledReorders(
+        document: Document,
+        selectedId: ElementId?,
+        mode: ElementTransformMode
+    ): Set<OverlayReorder>? = when {
+        selectedId == null -> null
+        mode.isTransforming -> emptySet()
+        else -> document.enabledReorders(selectedId)
     }
 
     /**

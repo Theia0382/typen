@@ -64,7 +64,7 @@ import org.junit.Test
  * - [ContentResolver] / [ImageEngine] 도 mockk(relaxed = true) — delete / transform
  * path 는 두 의존성을 호출하지 않음 (insert path 만 사용).
  * - `editorViewModel.document` StateFlow 는 [MutableStateFlow] backed 로 stub —
- * [ImageViewModel] init 시점의 `stateIn` eager subscription 정합 (`allImageElements`).
+ * [ImageViewModel] init 시점의 `stateIn` eager subscription 정합 (`imageEnabledReorders`).
  *
  * # 검증 시나리오 매트릭스
  *

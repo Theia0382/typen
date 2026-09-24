@@ -55,7 +55,7 @@ import org.junit.Test
  * - [ShapeEngine] 도 mockk(relaxed = true) — delete / style / transform path 는 ShapeEngine
  * 호출 없음 (builder 는 `commitShape` 의 영역).
  * - `editorViewModel.document` StateFlow 는 [MutableStateFlow] backed 로 stub —
- * [ShapeViewModel] init 시점의 `stateIn` eager subscription 정합 (`allShapeElements`).
+ * [ShapeViewModel] init 시점의 `stateIn` eager subscription 정합 (`shapeEnabledReorders`).
  * - [ShapeElement] 는 data class 가 아니라 reference equality 이므로 dispatch 인자를 slot 으로
  * capture 하여 필드 단위로 검증.
  *
