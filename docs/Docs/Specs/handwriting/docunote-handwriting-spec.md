@@ -137,10 +137,12 @@ StrokeElement.create(
 ```
 
 - `ElementId.generate()`로 신규 ID 발급
-- `DEFAULT_Z_ORDER = 0`
+- `zOrder` = 손글씨 겹침 층 값(`StackingTier.HANDWRITING`, 1) — 호출자가 지정하는 인자는 없다. 손글씨는 항상 도형·이미지(겹침 층 0) 위에 그려진다 ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9)
 - bounds 산출: 포인트의 min/max + 단일 점/정지 stroke 시 `RectEMU.EPSILON` padding 적용
 
 **translatedY(deltaY: Long)**: Page 분할(Split)/결합(Merge) 시 Y 좌표 평행 이동. bounds의 top/bottom과 모든 StrokePoint의 y를 deltaY만큼 이동한 새 인스턴스 반환.
+
+**withZOrder(zOrder: Int)**: 겹침 층 값만 바꾼 인스턴스 반환 — 값이 현재와 같으면 같은 인스턴스, 다르면 `points` 리스트 참조를 그대로 옮긴(복제하지 않은) 새 인스턴스. `.dnote` reader 의 겹침 층 로드 정규화 전용이다 (Domain Model Spec §3.9).
 
 ### 2.2 StrokePoint [목표 설계]
 
@@ -265,8 +267,9 @@ enum class EraserMode {
 
 | 타입 / 메서드 | 시그니처 | 역할 |
 |---|---|---|
-| `StrokeElement.create` | `fun create(points: List<StrokePoint>, penType: PenType, color: Int, baseWidth: Float): StrokeElement` | point 리스트로부터 immutable `StrokeElement` 산출 — bounds 자동 계산 + I-PE1 invariant 보장 (§2.1) |
+| `StrokeElement.create` | `fun create(points: List<StrokePoint>, penType: PenType, color: Int, baseWidth: Float): StrokeElement` | point 리스트로부터 immutable `StrokeElement` 산출 — bounds 자동 계산 + I-PE1 invariant 보장 + 손글씨 겹침 층 값(1) 배정 (§2.1) |
 | `StrokeElement.translatedY` | `fun translatedY(deltaY: Long): StrokeElement` | Page Split / Merge 시 Y 평행 이동된 새 인스턴스 반환 (`PageElement` 공통 계약 override, §2.1) |
+| `StrokeElement.withZOrder` | `fun withZOrder(zOrder: Int): StrokeElement` | 겹침 층 값만 바꾼 인스턴스 반환 — 같은 값이면 같은 인스턴스, `points` 참조 공유 (`PageElement` 공통 계약 override, §2.1) |
 | `PenType` (enum) | `getDefaultWidth()` / `getDefaultMinWidth()` / `getDefaultMaxWidth()` / `supportsVariableWidth()` / `isEraser()` | 펜 타입별 기본값 SSoT — `PenConfig` factory 등이 참조 (§2.3) |
 | `PenConfig` companion | `default()` / `highlighter(color)` / `pressurePen(color)` / `eraser()` | 펜 설정 프리셋 팩토리 (§2.4) |
 | `BrushProfile` | `data class BrushProfile(minWidthFactor, maxWidthFactor, widthMultiplier, alpha, usePressure)` | PenType별 결정론적 렌더링 파라미터 값 타입 (§2.5) |
@@ -281,13 +284,14 @@ enum class EraserMode {
 | 의존 대상 | 소유 모듈 | 관계 |
 |---|---|---|
 | `PageElement`(sealed interface) / `ElementId` | Domain Model (`domain/document/model`) | `StrokeElement` 가 구현하는 sealed 부모 계약 + 식별자 타입 (§2.1) |
+| `StackingTier` | Domain Model (`domain/document/model`) | `StrokeElement.create` 가 배정하는 손글씨 겹침 층 값의 단일 권위 (§2.1) |
 | `RectEMU` | Layout (`domain/layout/model`) | `StrokeElement.bounds` 타입 — `EPSILON` padding 상수 소비 (§2.1) |
 | `CoordinateSystem.emuToPixel` / `pointToPixel` | Layout (`domain/layout`) | EMU → pixel / pt → pixel 변환 SSoT — `StrokePathGenerator`·`BrushPathBuilder` 가 소비 (§5.3·§5.4) |
 | `PositionCalculator.documentToScreenPixel` / `getDPI` | Layout (`domain/layout`) | ERASER 커서 중심 해석 + dpi 단일 권위 (§5.5) |
 | `InputCoordinateResolver.pageTopContentPx` | Rendering (`presentation/rendering`) | owner page pageTop content px 해석 — 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18.1 (§5.5) |
 | `EditorViewModel.dispatch` + `EditorCommand.AddOverlay` / `RemoveOverlay` | Editor (`application/viewmodel`, `domain/editor`) | live stroke commit / 지우개 삭제의 유일 dispatch 진입점 (§4.2·§4.3·§4.5) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:ElementId` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:ElementId` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
 
 ---
 
@@ -834,7 +838,7 @@ graph TD
 
 | Spec | 관련 내용 |
 |------|-----------|
-| [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9.1·§3.9·§3.13.3 | StrokeElement, PageElement, StrokePoint |
+| [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9.1·§3.9·§3.13.3 | StrokeElement, PageElement(겹침 층 · 합성 순서 포함), StrokePoint |
 | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §6.6 | StrokeElement wire format (`@SerialName("stroke")` discriminator) |
 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.3 | StrokeRenderer interface, sub-renderer 계약 |
 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.1 | `EditorCommand.AddOverlay` / `RemoveOverlay` dispatch 정책 |
@@ -865,6 +869,7 @@ graph TD
 | [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §2.1·§2.2 가 규정하는 `StrokeElement.bounds` / `StrokePoint.x,y` 의 owner page-local 절대 EMU 좌표계 채택 근거 |
 | [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기·지우기 drag 경로의 owner band 구속 — 첫 hit band 를 벗어난 프레임은 좌표 소비·지우기·커서 갱신을 모두 건너뛴다 | 지우개 항만 유효 — §4.3 의 `EraserCursorState` 이탈 프레임 처분(지우기·커서 갱신 skip + 숨김, 지우기 대상 page 의 첫 hit band 고정)의 결정 근거. 그리기(`LiveStrokeState.points`) 항은 ADR-0127 이 대체한다 — 처분은 입력 어댑터가 지고 `continueLiveStroke` · `eraseStrokeElementsAt` 시그니처는 band 를 모른다 |
 | [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) | 그리기 drag 의 owner 기준 연속 사상 — 손글씨는 page 밖으로 연장하고 표시만 자르며, 도형은 owner 사각형으로 축별 clamp 하고, 시작은 페이지 사각형 안에서만 | §4.3 의 `LiveStrokeState.points` 가 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖 좌표를 허용한다는 전제, 시작 정의역(페이지 사각형 안 down 만 — 여백 tap ① 처분), §5.5 프리뷰 clip 의 rect 산출점을 committed clip 과 공유한다는 규칙(`toMediaRectF`)의 결정 근거 |
+| [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델 — zOrder = 층 값(도형·이미지 0 · 손글씨 1) + 층 안 리스트 순서, 구 문서의 reader 관용 정규화 | §2.1 의 `StrokeElement.create` 가 손글씨를 도형·이미지 위 겹침 층(`zOrder` 1)에 배정하고 호출자가 지정할 인자를 두지 않는 근거, `withZOrder` 가 로드 정규화 전용으로 `points` 참조를 공유하는 근거 — 손글씨는 선택 기능이 없어 순서 조정 대상이 아니며 항상 도형·이미지 위에 그려진다. 브러시 알고리즘 · 렌더 경로 · `StrokeElement` 의 필드와 wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §5.4 `buildPath` 가 되돌림 강조의 획 글로우 경로로 재사용되는 근거 — 강조가 획 경로(스플라인 · 가변 폭 outline)를 다시 구현하지 않고 잉크와 같은 산출을 쓰도록 한 결정이다. `buildPath` · `configureLivePaint` 의 시그니처와 PenType 분기, `StrokeElement` 모델은 이 결정으로 바뀌지 않으며, 강조 형상 정책의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 다 |
 
 ---

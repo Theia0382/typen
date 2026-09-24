@@ -51,7 +51,7 @@
 - **Forward compatibility**: `Json.ignoreUnknownKeys = true` 로 미지정 필드 무시 → 미래 minor 추가 안전 흡수
 - **신뢰성**: Atomic write (cache → 사용자 URI 복사)
 - **자기 식별**: EPUB 방식 magic bytes (mimetype entry 0)
-- **도메인 모델 1:1 직렬화**: `document.json` 은 Domain Model 의 직렬화 형식. 논리 변환 없음 (sealed class discriminator + value class inline + EMU 좌표 그대로) — 구세대 키의 reader 관용 정규화는 이 원칙의 예외이며 §8.2 가 규정한다
+- **도메인 모델 1:1 직렬화**: `document.json` 은 Domain Model 의 직렬화 형식. 논리 변환 없음 (sealed class discriminator + value class inline + EMU 좌표 그대로) — 구세대 키와 겹침 층 값의 reader 관용 정규화는 이 원칙의 예외이며 §8.2 가 규정한다
 - **Permanent-scoped TextFlow 영속화**: 텍스트 흐름은 PermanentPage 단위로 nested 직렬화. EphemeralPage 는 자기 흐름을 보유하지 않고 `flowRange` 만 직렬화 (표시 시 그대로 소비되는 값이 아니라 로드 후 재-layout 으로 대체되는 파생 힌트 — §6.4)
 
 ### 1.4 단위 / 좌표 [목표 설계]
@@ -408,7 +408,7 @@ JSON 예시:
   },
   "ephemeralPageIds": ["page-uuid-2", "page-uuid-3"],
   "overlays": [
-    { "type": "stroke", "id": "elem-uuid-1", "bounds": { ... }, "zOrder": 0, ... }
+    { "type": "stroke", "id": "elem-uuid-1", "bounds": { ... }, "zOrder": 1, ... }
   ]
 }
 ```
@@ -420,7 +420,7 @@ JSON 예시:
 | `pageSettings` | object | O | §6.7 |
 | `flow` | object | O | §6.3 — 자기 텍스트 흐름. **항상 존재** (빈 흐름이라도 보유, nullable 아님) |
 | `ephemeralPageIds` | array<string> | X (기본 `[]`) | 자식 EphemeralPage 의 PageId 들. 흐름 sequence 순서로 정렬 |
-| `overlays` | array | O | `List<PageElement>` polymorphic (§6.6). 생성자 기본값 없음 — writer 는 빈 배열이라도 명시 기록 |
+| `overlays` | array | O | `List<PageElement>` polymorphic (§6.6). 생성자 기본값 없음 — writer 는 빈 배열이라도 명시 기록. **배열 순서는 같은 `zOrder` 안의 렌더 순서다** — 앞 원소가 아래 (§6.6.1) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage`
 
@@ -717,9 +717,11 @@ sealed interface PageElement {
 | `type` | string | O | discriminator |
 | `id` | string | O | `ElementId.raw` |
 | `bounds` | object | O | §6.10 (RectEMU) |
-| `zOrder` | integer | O | 같은 Page overlay 안 렌더 순서 (작을수록 아래) |
+| `zOrder` | integer | O | 같은 Page overlay 안 렌더 순서 (작을수록 아래). 같은 값끼리는 `overlays` 배열 순서가 렌더 순서다 (앞 원소가 아래) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement`
+**`zOrder` writer 정책 — 겹침 층 값**: writer 는 `zOrder` 에 element 종류가 속한 겹침 층 값만 기록합니다 — `"shape"` · `"image"` 는 `0`(도형·이미지 층), `"stroke"` 는 `1`(손글씨 층) ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 · I-PE3). 같은 층 안의 앞뒤는 `overlays` 배열 순서로 표현하며(I-PE4), 층 값을 지킨 파일의 렌더 순서는 위 표의 규정("`zOrder` 오름차순, 같은 값은 배열 순서") 그대로입니다. reader 는 값 범위를 강제하지 않습니다 — 층 값을 어긴 파일(모든 element 를 `0` 으로 쓴 구 writer 의 파일 포함)은 로드 시 겹침 층 관용 정규화로 흡수하며, 층 안의 앞뒤는 파일의 렌더 순서를 보존하되 손글씨는 도형·이미지 위로 옵니다 (§8.2).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier`
 
 #### 6.6.2 StrokeElement [계약]
 
@@ -762,7 +764,7 @@ JSON:
   "type": "stroke",
   "id": "elem-uuid-1",
   "bounds": { "left": 1000000, "top": 2000000, "right": 1500000, "bottom": 2300000 },
-  "zOrder": 0,
+  "zOrder": 1,
   "penType": "PRESSURE_PEN",
   "color": -16777216,
   "baseWidth": 2.0,
@@ -883,7 +885,7 @@ JSON 예시 (사각형):
   "type": "shape",
   "id": "elem-uuid-2",
   "bounds": { "left": 500000, "top": 500000, "right": 2500000, "bottom": 1500000 },
-  "zOrder": 1,
+  "zOrder": 0,
   "shapeType": "RECTANGLE",
   "geometry": {
     "vertices": [
@@ -949,7 +951,7 @@ JSON (writer 는 `encodeDefaults` + `explicitNulls` 로 `style` 키를 항상 �
   "type": "image",
   "id": "elem-uuid-3",
   "bounds": { "left": 1000000, "top": 3000000, "right": 4000000, "bottom": 5000000 },
-  "zOrder": 2,
+  "zOrder": 0,
   "referenceKey": "media/img-elem-uuid-3.png",
   "mimeType": "image/png",
   "transform": { "offsetX": 0, "offsetY": 0, "rotation": 0.0, "scaleX": 1.0, "scaleY": 1.0 },
@@ -964,7 +966,7 @@ JSON (writer 는 `encodeDefaults` + `explicitNulls` 로 `style` 키를 항상 �
   "type": "image",
   "id": "elem-uuid-4",
   "bounds": { "left": 1000000, "top": 3000000, "right": 4000000, "bottom": 5000000 },
-  "zOrder": 3,
+  "zOrder": 0,
   "referenceKey": "media/img-elem-uuid-4.png",
   "mimeType": "image/png",
   "transform": { "offsetX": 0, "offsetY": 0, "rotation": 0.0, "scaleX": 1.0, "scaleY": 1.0 },
@@ -1215,9 +1217,10 @@ fun createDefaultJson(): Json = Json {
 - **default 명시 인코딩**: writer 는 `encodeDefaults = true` 로 기본값도 명시 인코딩하여, 향후 reader 가 default 변경 (예: `lineSpacing = 1.0` → `1.15`) 을 안전하게 흡수합니다.
 - **prettyPrint 비활성**: `prettyPrint = false` — 파일 크기 최적화 (디버깅보다 효율 우선).
 - **구세대 키 관용 정규화**: `ignoreUnknownKeys` 가 버리기 전에 타입 serializer 가 읽어 정규화하는 키는 `pageSettings.orientation` 하나입니다 (§6.7 — 실효 치수 전치 + 여백 clamp). 그 밖의 미지 키는 그대로 무시합니다.
+- **겹침 층 관용 정규화**: `document.json` 을 역직렬화한 직후, reader 는 각 `PermanentPage.overlays` 를 겹침 층 규칙(§6.6.1)으로 정규화합니다. `zOrder` 가 겹침 층 값과 다른 element 가 하나라도 있는 page 는, 파일의 `zOrder` 로 구한 렌더 순서(오름차순, 같은 값은 배열 순서)를 층별로 보존한 채 배열을 그 순서로 다시 쓰고 각 element 의 `zOrder` 를 층 값으로 맞춥니다 — 모든 element 가 `0` 인 파일은 배열 순서가 그대로이고 손글씨만 `1` 이 됩니다. 이미 층 값을 지킨 page 는 그대로 통과합니다. 정규화는 메모리 안에서만 일어나며 reader 는 파일을 다시 쓰지 않습니다 — 정규형은 그 문서를 다시 저장하는 쓰기(편집 뒤 저장 · 이름 변경처럼 읽은 뒤 저장하는 경로)에만 실립니다. 표준 read(`deserialize`)와 복구 전용 read(`deserializeForRecovery`, §9.3)가 같은 역직렬화 공통부에서 이 정규화를 거치며, 관계 invariant 검증(§9.1)은 정규화된 문서에 대해 수행됩니다. 정규화 규칙(층 배정 · 순서 보존 · 인스턴스 보존)의 정본은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 이며, 본 절은 그 적용 지점이 reader 한 곳이라는 사실만 규정합니다.
 - **명시적 null 직렬화**: `explicitNulls` 는 kotlinx.serialization JSON 기본값 (`true`) 을 별도 설정 없이 사용합니다 — nullable 필드의 null 값이 키 생략이 아닌 명시적 `null` 로 직렬화됩니다 (§6.6.4 `ImageStyle.border` / `crop` 의 null 명시 wire 형상의 근거).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:createDefaultJson`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:createDefaultJson` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserializeCommon`(겹침 층 관용 정규화 적용 지점) · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayStackNormalization.kt:normalizedStacking`
 
 ### 8.3 formatVersion bump 정책 [목표 설계]
 
@@ -1227,6 +1230,7 @@ fun createDefaultJson(): Json = Json {
 | sealed 신규 자식 추가 (예: `"chart"`) | minor |
 | JSON number 폭 변경 (Int ↔ Long, 실사용 범위 변동 없음) | minor (예: 좌표 타입 Int ↔ Long 폭 변경) |
 | 기존 필드 제거 — 구 reader 가 부재 키를 자기 기본값으로 읽어 같은 결과를 내고, 신 reader 가 구 키를 관용 정규화(§8.2)로 흡수하는 경우 | minor |
+| writer 가 기존 필드에 기록하는 값의 범위만 좁히고 구 reader 가 그 파일로 같은 렌더를 내는 경우, 그리고 좁힌 범위를 벗어난 값을 신 reader 가 관용 정규화(§8.2)로 흡수하는 경우 (예: `zOrder` 의 겹침 층 값 — §6.6.1) | 없음 |
 | 위 조건을 채우지 못하는 필드 제거 / 시맨틱 변경 / discriminator 키 변경 | **major** (`2.x` → `3.0`) |
 | `referenceKey` 형식 변경 | **major** |
 | ZIP entry 순서 또는 압축 방식 breaking 변경 | **major** |
@@ -1332,6 +1336,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §6.4 가 규정하는 `flowRange` 의 지위 근거 — wire 필드 자체·직렬화·`DnoteFormatVersion` 은 불변이지만, 소비 시점의 표시 권위는 이 결정에 따라 매체·로드 진입점의 재-layout 산출로 대체된다. §9.1 W-7~W-9 는 그 상위 소비 결정과 무관하게 이 필드 자신의 저장 시점 내부 정합만 검증한다 |
 | [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §6.7 의 `PageSettings` wire 형상(방향 키 없음 · 가로 page 는 `widthEmu > heightEmu`)과 §8.2 의 구세대 키 관용 정규화, §8.3 이 그 필드 제거를 minor 로 판정하는 근거 |
 | [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 — 릴리스 노트 고지, 자동 재저장 없음 | §6.4 가 규정하는 `flowRange` 두 세대(정준 측정 격자의 앱 산출 = 전 엔진 공통 line 경계 / 구 앱 산출 = 외래 격자)를 wire 가 구별하지 않는 근거 — 격자 식별자 · 세대 마커를 wire 에 싣지 않고(`DnoteFormatVersion` 불변, [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) 의 격자 정보 배제 기준 승계) 소비 시점 재-layout([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) 규정 1)이 두 세대를 같은 방식으로 대체하며, 재-layout 된 chain 은 사용자 편집 뒤 자동 저장으로만 파일에 실린다(열기만으로 파일을 다시 쓰지 않음). §9.1 W-7~W-9 는 세대와 무관하게 이 필드 자신의 저장 시점 내부 정합만 검증한다 |
+| [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델 — zOrder = 층 값(도형·이미지 0 · 손글씨 1) + 층 안 리스트 순서, 구 문서의 reader 관용 정규화 | §6.6.1 의 `zOrder` writer 정책(겹침 층 값만 기록)과 §6.2.2 · §6.6.1 이 명문화한 `overlays` 배열 순서(같은 `zOrder` 안의 렌더 순서), §8.2 겹침 층 관용 정규화의 적용 지점(역직렬화 공통부 한 곳 · 파일 재기록 없음), §8.3 이 이 변화를 bump 없음으로 분류하는 근거 — 필드 · 스키마 · `DnoteFormatVersion` 은 이 결정으로 바뀌지 않으며, 검증기는 층 값을 강제하지 않는다(§9.1 에 해당 W 항목 없음) |
 
 ---
 
@@ -1346,8 +1351,8 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | 메서드 | 시그니처 | 역할 |
 |---|---|---|
 | `serialize` | `fun serialize(document: Document, output: OutputStream)` | §3~§8 이 정의하는 wire 형식으로 `Document` 를 직렬화 (§9.2 WR-1~WR-8 보장) |
-| `deserialize` | `fun deserialize(input: InputStream): Document` | wire 형식을 역직렬화 + §9.1 W-1~W-14 wellformedness 전건 검증(`DocumentValidator.validate` 자동 호출) |
-| `deserializeForRecovery` | `fun deserializeForRecovery(input: InputStream): Document` | §9.3 이 규정하는 복구 전용 read 표면 — 컨테이너 구조 검증(W-1·W-10·W-11)은 수행하고 Domain Model invariant 검증(W-2~W-9, W-12~W-14)만 생략 |
+| `deserialize` | `fun deserialize(input: InputStream): Document` | wire 형식을 역직렬화 + §8.2 겹침 층 관용 정규화 + §9.1 W-1~W-14 wellformedness 전건 검증(`DocumentValidator.validate` 자동 호출) |
+| `deserializeForRecovery` | `fun deserializeForRecovery(input: InputStream): Document` | §9.3 이 규정하는 복구 전용 read 표면 — 컨테이너 구조 검증(W-1·W-10·W-11)과 §8.2 겹침 층 관용 정규화는 수행하고 Domain Model invariant 검증(W-2~W-9, W-12~W-14)만 생략 |
 | `FormatDetector.detect` | `fun detect(filename: String, input: InputStream): DocumentFormat` | §2.4 식별 정책(확장자 우선 / magic bytes 폴백)의 구현 진입점 |
 | `DnoteFormat.CURRENT_FORMAT_VERSION` | `val CURRENT_FORMAT_VERSION: DnoteFormatVersion` | writer 가 주입하는 현행 wire 버전 (§5.7·§8.3 의 SSoT — 현재 `"2.7"`) |
 
@@ -1363,9 +1368,10 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 |---|---|---|
 | `Document` / `Page`(`PermanentPage` / `EphemeralPage`) / `TextFlow` / `FlowRange` / `Paragraph` / `Run` / `PageElement`(`StrokeElement` / `ShapeElement` / `ImageElement`) | Domain Model ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)) | 직렬화 대상 — §6 이 이 계층의 wire 형상을 규정 |
 | `DocumentValidator.validate` | Domain Model | reader 가 deserialize 직후 자동 호출하는 관계 invariant 검증 (§9.1) |
+| `normalizedStacking` | Domain Model ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9) | reader 가 `document.json` 역직렬화 직후 호출하는 겹침 층 관용 정규화 (§8.2) — 규칙은 Domain Model 이 소유하고 본 형식은 적용 지점만 제공 |
 | `DnoteFormatVersion` | Document Model ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), 패키지 `domain/document/version`) | wire 버전 SSoT — manifest 의 유일한 버전 필드 (§5.7·§8.3) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` · `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayStackNormalization.kt:normalizedStacking` · `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion`
 
 ## 14. 모듈 용어 [계약]
 
@@ -1393,6 +1399,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersionSerializer.kt` | `DnoteFormatVersion` ↔ JSON String 커스텀 Serializer |
 | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt` | reader 가 deserialize 직후 호출하는 관계 invariant 검증 (§9.1) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt` | `PageSettings` wire 서로게이트 KSerializer + 구세대 `orientation` 키 정규화 (§6.7·§8.2) |
+| `app/src/main/java/com/starpiece/docunote/domain/document/OverlayStackNormalization.kt` | 겹침 층 관용 정규화 규칙 — reader 가 역직렬화 공통부에서 호출 (§6.6.1·§8.2) |
 | `app/src/main/java/com/starpiece/docunote/domain/document/model/` | 직렬화 대상 도메인 모델 전체 (§13.2 Outbound) |
 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt` | `importFromStream` — 본 wire 표면의 대표 Import 소비자 (판정 권위는 [Overview](/Docs/Overview) §5.2) |
 

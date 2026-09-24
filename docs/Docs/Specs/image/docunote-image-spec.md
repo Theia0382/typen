@@ -37,7 +37,7 @@ Image Module은 Docunote 문서에 이미지를 삽입, 변환(이동/크기 조
 - SAF(Storage Access Framework)를 통한 이미지 선택 및 바이너리 로딩
 - 이미지 바이너리의 in-memory 저장 (`referenceKey` 기반)
 - `ImageElement` (PageElement sealed 자식 3/3) 빌드 및 Document overlay 추가
-- 이미지 선택/이동/크기 조절/회전/crop/삭제 상태 머신 관리 (§4.2)
+- 이미지 선택/이동/크기 조절/회전/crop/삭제 상태 머신 관리 (§4.2) + 순서 조정(겹침 층 안 앞뒤, §4.4)
 - 이미지 테두리 스타일(`ImageStyle.border`) + crop 영역(`ImageStyle.crop`) 편집 및 렌더링
 - Bitmap 디코딩 + LRU 캐시 기반 렌더링
 - 편집 핸들 (8 ResizeHandle + 1 RotationHandle, crop 모드에서는 crop 조정 핸들) 렌더링
@@ -154,8 +154,7 @@ interface ImageEngine {
         mimeType: String,
         widthPixels: Int,
         heightPixels: Int,
-        dpi: Float,
-        zOrder: Int = 0
+        dpi: Float
     ): ImageElement
 }
 ```
@@ -169,9 +168,8 @@ interface ImageEngine {
 | `widthPixels` | `Int` | 이미지 픽셀 너비 | >= 1 |
 | `heightPixels` | `Int` | 이미지 픽셀 높이 | >= 1 |
 | `dpi` | `Float` | 화면 DPI (EMU 변환용) | > 0 |
-| `zOrder` | `Int` | Page.overlays 렌더 순서 | 기본값 0 |
 
-**반환**: 새 `ElementId`가 발급된 immutable `ImageElement`.
+**반환**: 새 `ElementId`가 발급된 immutable `ImageElement`. `zOrder` 는 builder 가 도형·이미지 겹침 층 값(`StackingTier.GRAPHICS`, 0)으로 고정 배정하며, 호출자가 `zOrder` 를 지정하는 인자는 없다 — 층을 깨는 값을 넣을 통로를 두지 않는다. 층 값의 권위와 합성 순서 규칙은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 가 소유한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:ImageEngine`
 
@@ -191,6 +189,7 @@ bounds    = RectEMU(left=0, top=0, right=widthEMU, bottom=heightEMU)
 
 - `CoordinateSystem.pixelToEMU` SSoT 위임 (inline 산식 제거, DRY)
 - `ElementId.generate()`로 UUID 기반 식별자 자동 발급
+- `zOrder = StackingTier.GRAPHICS.zOrder` (도형·이미지 겹침 층 값 0) 고정 배정
 - invariant I-PE1 자동 보장: `widthPixels >= 1 && heightPixels >= 1 && dpi > 0` 일 때 `bounds.width > 0 && bounds.height > 0`
 
 **입력 검증**: `require`로 0 이하 input 즉시 throw (`IllegalArgumentException`).
@@ -225,7 +224,7 @@ class ImageElement(
 |---------|------|------|
 | `id` | `ElementId` | Document 내 유일 식별자 (value class, UUID 기반) |
 | `bounds` | `RectEMU` | Page-local EMU 바운딩 박스 — crop 적용 시 **잘린 부분영역** (crop window) 을 표현 (§2.4) |
-| `zOrder` | `Int` | 같은 Page overlay 내 렌더 순서 (작을수록 아래) |
+| `zOrder` | `Int` | 도형·이미지 겹침 층 값(0) — 합성 순서의 1차 키 (작을수록 아래). 같은 층 안의 앞뒤는 `Page.overlays` 리스트 순서가 정하며, 이미지는 항상 손글씨(층 1) 아래에 그려진다 ([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9) |
 | `referenceKey` | `String` | `.dnote` media/ 파트 entry key (`media/img-{uuid}.{ext}`) |
 | `mimeType` | `String` | MIME 타입 (`image/png`, `image/jpeg`, `image/webp`) |
 | `transform` | `ElementTransform` | 아핀 변환 (이동/회전/스케일). 기본값: `IDENTITY` |
@@ -240,6 +239,7 @@ class ImageElement(
 **메서드**:
 
 - `translatedY(deltaY: Long): ImageElement` -- Y축 평행 이동된 새 인스턴스 반환. `id`, `zOrder`, `referenceKey`, `mimeType`, `transform`, `style` 모두 보존. LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용.
+- `withZOrder(zOrder: Int): ImageElement` -- 겹침 층 값만 바꾼 인스턴스 반환. 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`bounds`, `referenceKey`, `mimeType`, `transform`, `style` — crop · 테두리 포함) 보존. `.dnote` reader 의 겹침 층 로드 정규화 전용 (Domain Model Spec §3.9).
 
 **immutability**: `class` (not `data class`)로 선언. 모든 프로퍼티 `val`. 변경 시 새 인스턴스 생성 (copy-on-write).
 
@@ -361,12 +361,12 @@ interface ImageByteSink {
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
-| `ImageEngine.buildImage` | referenceKey/MIME/픽셀크기/DPI → immutable `ImageElement` builder (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:buildImage` |
+| `ImageEngine.buildImage` | referenceKey/MIME/픽셀크기/DPI → immutable `ImageElement` builder, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음 (§2.1) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngine.kt:buildImage` |
 | `ImageByteSourceResolver.resolveBytes` | referenceKey → raw byte read-only 조회 (§2.5) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:resolveBytes` |
 | `ImageByteSink.storeBytes` | referenceKey → raw byte 등록 (§2.6) | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:storeBytes` |
 | `MediaBytesStore` 공개 API | in-memory byte store (resolveBytes/storeBytes/removeBytes/clear/keys/size) — 공개 메서드 목록은 §3.1 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` |
 | `ImageRenderer` (render/renderHandles/renderCropPreview) | Page-local 좌표계 이미지 렌더링 — §5.1 이 계약 표 소유. 편집 chrome (핸들 · crop 마커) 의 크기 규격은 호출자가 표시 시점 배율로 역보정해 인자로 넘긴다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` |
-| `ImageViewModel` 공개 API | 삽입/선택/변환/crop/스타일 편집 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
+| `ImageViewModel` 공개 API | 삽입/선택/변환/crop/스타일 편집/순서 조정 — 공개 메서드 목록은 §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` |
 | `ImageViewModel.transformController` | 입력 레이어의 drag-loop 직접 구동 + `ElementControllerSet` 조립용 controller 노출 (§4.1) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:transformController` |
 
 ### 2.8 Outbound — 의존하는 타 모듈 API [계약]
@@ -376,10 +376,11 @@ interface ImageByteSink {
 | `CoordinateSystem.pixelToEMU` / `.emuToPixel` / `.pointToPixel` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | `RectEMU` / `ElementTransform` / `HandlePosition` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) · 핸들 hit 반경 · 회전 오프셋 · 겹침 판정 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/HandlePosition.kt:HandlePosition` |
 | `PageElement` / `ImageElement` / `ElementId` / `DomainInvariantViolation` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
+| `StackingTier` (이미지가 배정받는 겹침 층 값의 단일 권위) · `OverlayReorder` (순서 연산 종류) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` |
 | `LineStyle` / `LineDash` (`ImageStyle.border` 재사용) | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:LineStyle` |
-| `EditorCommand.AddOverlay` / `.RemoveOverlay` / `.ReplaceOverlay`, dispatch 계약 | [Overview](/Docs/Overview) §5.4 · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
+| `EditorCommand.AddOverlay` / `.RemoveOverlay` / `.ReplaceOverlay` / `.ReorderOverlay`, dispatch 계약 | [Overview](/Docs/Overview) §5.4 · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11 · §28 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
 | `LayoutEngine.resolveCaretPosition` (삽입 대상 페이지 소비 시점 해상) | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) · [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` |
-| `LayoutEngine.hitTestOverlay` (element hit test) | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
+| `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (첫 선택 hit — 합성 순서의 역순에서 후보 술어를 만족하는 첫 element. 후보 술어는 기본값 없는 필수 인자, §4.4 hit test) | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §11.2 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `ElementTransformController` / `ElementControllerSet` (공통 조작 SSoT — Shape 와 공유) | [Overview](/Docs/Overview) §5.4 (문서 없음, 코드가 정본) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` |
 
 ---
@@ -458,7 +459,7 @@ class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
 
 **패키지**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/`
 
-**책임 분리**: 공통 조작(선택/이동/크기 조절/회전/crop/삭제 + dispatch 환류 + 선택 상태)은 `ElementTransformController<ImageElement>` 가 단일 소유(SSoT)하며, `ImageViewModel` 은 controller 를 멤버로 보유하고 공통 표면을 forwarding 한다. ViewModel 잔존 책임은 이미지 *고유* 영역이다 — 이미지 삽입(생성)과 선택 이미지 스타일 변경.
+**책임 분리**: 공통 조작(선택/이동/크기 조절/회전/crop/삭제/순서 조정 + dispatch 환류 + 선택 상태)은 `ElementTransformController<ImageElement>` 가 단일 소유(SSoT)하며, `ImageViewModel` 은 controller 를 멤버로 보유하고 공통 표면을 forwarding 한다. ViewModel 잔존 책임은 이미지 *고유* 영역이다 — 이미지 삽입(생성)과 선택 이미지 스타일 변경.
 
 ```kotlin
 class ImageViewModel(
@@ -546,13 +547,13 @@ stateDiagram-v2
 | `imageMode` | `StateFlow<ElementTransformMode>` | ElementTransformController (forward) | 조작 상태 (§4.2) |
 | `selectedImageId` | `StateFlow<ElementId?>` | ElementTransformController (forward) | 선택된 이미지 ID |
 | `selectedImageElement` | `StateFlow<ImageElement?>` | ElementTransformController (forward) | 선택된 이미지 element (핸들 SSoT) |
-| `allImageElements` | `StateFlow<List<ImageElement>>` | ElementTransformController (forward) | Document 내 모든 ImageElement 집계 (UI 렌더링 source) |
+| `imageEnabledReorders` | `StateFlow<Set<OverlayReorder>?>` | ElementTransformController (`enabledReorders` forward) | 선택 이미지가 겹침 층 안에서 지금 받을 수 있는 순서 연산 집합 — 선택 없음 `null`, 조작 중(이동 · 크기 조절 · 회전 · crop 세션 전체) 빈 집합, 그 밖은 `Document.enabledReorders` 결과. 순서 조정 진입점의 표시 · 활성 판정 source (§4.4 `reorderSelectedImage`) |
 | `imageEphemeralOwnerPageId` | `StateFlow<PageId?>` | ElementTransformController (forward) | 선택 이미지의 ephemeral owner PageId — cross-page 재귀속 override 채널 |
 | `contextMenuRequest` | `StateFlow<ContextMenuRequest?>` | ElementTransformController (forward) | longpress context menu 요청 신호 |
 
-`allImageElements` 는 `editorViewModel.document` Flow 를 controller 내부에서 `map` 하여 모든 `Page.overlays` 에서 `ImageElement` 를 수집한다. ViewModel 은 자체 선택/조작 MutableStateFlow 를 보유하지 않는다 (이중 소유 차단) — `insertMode` 만 유일한 VM-local 예외다.
+`imageEnabledReorders` 는 controller 가 `editorViewModel.document` · 선택 id · 조작 mode 세 흐름을 결합해 파생하며(`SharingStarted.Eagerly` + `stateIn`), 활성 판정 자체는 순서 명령의 무동작 조건과 같은 domain 술어(`Document.enabledReorders` — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9)에 위임한다. ViewModel 은 자체 선택/조작 MutableStateFlow 를 보유하지 않는다 (이중 소유 차단) — `insertMode` 만 유일한 VM-local 예외다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController`
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders`
 
 ### 4.4 공개 API [계약]
 
@@ -601,6 +602,16 @@ fun deleteSelectedImage()
 `ElementTransformController.delete` 위임 — 단일 `EditorCommand.RemoveOverlay` dispatch + deselect.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:deleteSelectedImage`
+
+#### reorderSelectedImage [계약]
+
+```kotlin
+fun reorderSelectedImage(reorder: OverlayReorder)
+```
+
+`ElementTransformController.reorder` 위임 — 선택이 없거나 조작 중(crop 세션 포함)이면 no-op, 그 밖에는 선택 이미지의 owner page 를 해상해 단일 `EditorCommand.ReorderOverlay` 를 dispatch 한다. 이미지는 도형·이미지 겹침 층 안에서만 움직이며(손글씨 위로 올라가지 않는다), 선택은 id 로 유지된다. 활성 여부는 `imageEnabledReorders`(§4.3)가 알린다. 명령의 연산 정의 · 무동작 조건 · Undo 입도와 진입 표면(INSERT 탭 순서 섹션 · 컨텍스트 메뉴)의 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §28 이 소유한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:reorderSelectedImage`
 
 #### dismissContextMenu [계약]
 
@@ -659,7 +670,7 @@ fun updateSelectedImageStyle(style: ImageStyle)
 
 #### hit test [계약]
 
-이미지 element 의 hit test 는 ViewModel 공개 API 가 아니다 — Presentation 합성 site 가 `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal)` (도메인 zOrder 최상위 1개 판정) 을 `ElementControllerSet.resolve` 로 감싸 Shape/Image 공용으로 소비한다 (§2.8 Outbound). `ImageViewModel` 자체는 hit test 메서드를 노출하지 않는다.
+이미지 element 의 hit test 는 ViewModel 공개 API 가 아니다 — Presentation 합성 site 가 `LayoutEngine.hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` (합성 순서의 역순에서 후보 술어를 만족하는 첫 element 1개 판정) 를 `ElementControllerSet.resolve` 로 감싸 Shape/Image 공용으로 소비한다 (§2.8 Outbound). `resolve` 는 후보 술어로 "조작 controller 를 가진 종류"(도형 · 이미지)를 넘기므로, 손글씨 획이 위 층에서 이미지를 덮고 있어도 첫 tap · long-press 는 그 아래 이미지를 잡는다. 같은 겹침 층에서 겹친 지점은 시각상 위(나중에 그려진) element 가 잡힌다. `ImageViewModel` 자체는 hit test 메서드를 노출하지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve`
 
@@ -1051,12 +1062,12 @@ graph LR
 
 | Spec | 관련 영역 |
 |------|----------|
-| [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | PageElement sealed hierarchy, ImageElement / ImageStyle / ImageCrop 정의 (§3.9.3 / §5.8) |
+| [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | PageElement sealed hierarchy, ImageElement / ImageStyle / ImageCrop 정의 (§3.9.3 / §5.8), 겹침 층 · 합성 순서 · 순서 연산 (§3.9) |
 | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | media/ 파트 구조, referenceKey 명명 규칙, ImageElement style wire 형상 (§6.6.4) |
 | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Split/Merge 시 overlay translatedY 사용, hitTestOverlay |
 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | ImageRenderer sub-renderer 정의, 테두리 시각화, LinePaintConfigurator 공유 유틸, owner pageTop 계약 (§18) |
 | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | LineStyle / LineDash 타입 정의 (ImageStyle.border 재사용), ElementTransformMode 공유 |
-| [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | 명령 dispatch 계약 (§11), Image 선택 중 insert 탭 스타일 라우팅 (§11.5) |
+| [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | 명령 dispatch 계약 (§11), Image 선택 중 insert 탭 스타일 라우팅 (§11.5), element 순서 조정 (§28) |
 
 ---
 
@@ -1081,6 +1092,8 @@ graph LR
 | [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 직접 — `insertImage` 의 삽입 대상 페이지가 커서(`pageId` 미보유) 가 아닌 dispatch 시점 도메인 해상(`Target.CaretDisplayPage`)으로 결정되는 계약의 근거 (§4.4) |
 | [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 간접 — 텍스트 선택 하이라이트 레이어에 배정된 Z 슬롯(`SelectionLayer` Z=2.8)이 §5.4 ImageLayer 의 Z-Index 행에 반영되는 근거. `ImageLayer` 자체의 Z 값(2.7f)·책임·좌표 계약은 이 결정으로 바뀌지 않는다 |
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | 직접 — §5.1 두 메서드의 chrome 인자, §5.2.3 핸들 시각의 dp 규격, §5.4 `scaleProvider` 필수 인자, §5.5 `HandleRenderer` 의 크기 상수 소멸의 결정 근거. 이미지 선택 chrome 과 crop 마커의 크기 규격이 content px 상수에서 화면 dp 원천으로 옮겨졌고, 핸들 겹침 판정이 최근접으로 바뀌었다. 규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이며 [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 **부분 확장** (대체 아님) 이다. `ImageElement` 모델 · 좌표 계약 · crop 산식은 이 결정으로 바뀌지 않는다 |
+| [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | 직접 — §2.1 · §2.2 의 `buildImage` 가 `zOrder` 를 도형·이미지 겹침 층 값으로 고정 배정하고 `zOrder` 인자를 두지 않는 근거, §2.3 의 `zOrder` 의미와 `withZOrder`, §4.4 `reorderSelectedImage` 가 이미지를 도형·이미지 층 안에서만 옮기는 근거 — 이미지는 손글씨 위로 올라가지 않는다. 조작 중(이동 · crop 세션 등)에는 선택 이미지 본체를 §5.4 `ImageLayer` 가 합성 캔버스 위 layer 에 그리므로 그동안만 손글씨 위로 보이고 조작을 마치면 손글씨 아래로 돌아가는데, 합성 분할을 두지 않고 이 표시를 받아들인 것도 이 결정의 귀결이다. `ImageElement` 의 필드 · 좌표 계약 · crop 산식 · wire 형상은 이 결정으로 바뀌지 않는다 |
+| [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 직접 — §4.4 hit test 의 계약: `hitTestOverlay` 가 합성 순서의 역순으로 훑고, `ElementControllerSet.resolve` 가 "조작 controller 를 가진 종류" 를 기본값 없는 후보 술어로 넘겨 손글씨가 그 아래 이미지의 첫 선택을 가리지 않는다는 규정의 결정 근거. 이미 선택된 element 의 재-grab 우선([ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 이 결정으로 바뀌지 않는다 |
 
 ## 11. 관련 코드 위치 [계약]
 
@@ -1093,7 +1106,7 @@ graph LR
 | `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt` | `ImageByteSourceResolver`(read, §2.5) / `ImageByteSink`(write, §2.6) — 동일 파일 선언 |
 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt` | in-memory byte store 구현 (§3.1) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt` | 이미지 삽입 + 스타일 편집 ViewModel + `ImageInsertMode` (§4.1·§4.2·§4.4) |
-| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` | 선택/이동/크기/회전/crop/삭제 공통 조작 SSoT — Shape 와 공유 (§4.2·§4.3·§4.4) |
+| `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt` | 선택/이동/크기/회전/crop/삭제/순서 조정 공통 조작 SSoT — Shape 와 공유 (§4.2·§4.3·§4.4) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt` | 공통 조작 상태 머신 enum (§4.2) |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageElementRebuilder.kt` | Image 전용 변형 geometry 재구성 |
 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt` | crop geometry 산식 SSoT (§2.4) |
