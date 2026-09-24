@@ -1,6 +1,7 @@
 package com.starpiece.docunote.application.viewmodel
 
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
@@ -87,6 +88,10 @@ import org.junit.Test
  * (선두 null-guard 최종 방어선).
  * 15. **비승계** — 선택 중 updateSelectedStyle 은 currentStyle(다음-그리기 기본 스타일) 무접촉.
  * 16. **deselect 복원** — 선택 중 updateSelectedStyle 후 deselect 시 선택 전 스타일 복원.
+ *
+ * ## 순서 조정 forward (ReorderOverlay)
+ * 17. **forward** — shapeEnabledReorders 가 controller 활성 집합을 그대로 노출(무선택 null ·
+ * 선택 후 집합), reorderSelectedShape → 단일 ReorderOverlay dispatch.
  *
  * # 비검증 영역 (책임 분리)
  *
@@ -724,6 +729,37 @@ class ShapeViewModelTest : BaseTest() {
  assertEquals(expectedBounds, actual.bounds)
  assertEquals(expectedStyle, actual.style)
  assertEquals(expectedTransform, actual.transform)
+ }
+
+ // ========================================
+ // 순서 조정 forward (ReorderOverlay)
+ // ========================================
+
+ /**
+ * [ShapeViewModel.shapeEnabledReorders] 는 controller 활성 집합의 read-only forward 이고,
+ * [ShapeViewModel.reorderSelectedShape] 는 controller `reorder` 의 thin forward 로 단일
+ * [EditorCommand.ReorderOverlay] 를 발행한다.
+ */
+ @Test
+ fun `reorderSelectedShape — shapeEnabledReorders forward + 단일 ReorderOverlay dispatch`() = runTest {
+ // Arrange — 같은 겹침 층 [S1, S2], S1 선택.
+ val s1 = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ val s2 = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(s1, s2))
+ assertEquals(null, shapeViewModel.shapeEnabledReorders.value)
+ shapeViewModel.selectShape(s1.id)
+ assertEquals(setOf(OverlayReorder.TO_FRONT, OverlayReorder.FORWARD), shapeViewModel.shapeEnabledReorders.value)
+
+ // Act
+ shapeViewModel.reorderSelectedShape(OverlayReorder.FORWARD)
+
+ // Assert — owner pageId + s1.id + FORWARD 로 단일 ReorderOverlay dispatch.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.ReorderOverlay(pageId, s1.id, OverlayReorder.FORWARD))
+ }
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReorderOverlay>())
+ }
  }
 
  // ========================================

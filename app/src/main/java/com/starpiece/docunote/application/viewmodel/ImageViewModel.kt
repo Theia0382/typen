@@ -48,7 +48,7 @@ enum class ImageInsertMode {
  *
  * # 책임 분리
  *
- * 공통 조작(선택 / 이동 / 크기 조절 / 회전 / 삭제 + dispatch 환류 + 선택 상태)은
+ * 공통 조작(선택 / 이동 / 크기 조절 / 회전 / 삭제 / 순서 조정 + dispatch 환류 + 선택 상태)은
  * [ElementTransformController] 가 단일 소유(SSoT)하며, 본 ViewModel 은 controller 를 멤버로
  * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 이미지 *고유* 영역입니다:
  *
@@ -74,6 +74,8 @@ enum class ImageInsertMode {
  *   [ElementTransformController.beginTransform] → 변환 → [ElementTransformController.finishTransform]
  *   라이프사이클을 한 번에 수행하여 단일 [EditorCommand.ReplaceOverlay] dispatch 로 정합됩니다
  *   (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 호출).
+ * - 순서 조정 ([reorderSelectedImage]) 은 [ElementTransformController.reorder] 의 thin forward 로, 단일
+ *   [EditorCommand.ReorderOverlay] dispatch 로 정합됩니다.
  *
  * # referenceKey 발급 정책
  *

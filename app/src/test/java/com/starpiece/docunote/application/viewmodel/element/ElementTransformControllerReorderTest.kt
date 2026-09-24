@@ -12,7 +12,10 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -110,9 +113,12 @@ class ElementTransformControllerReorderTest : BaseTest() {
     @Test
     fun `enabledReorders — 3원소 겹침 층에서 첫 원소 선택은 앞으로 방향 둘만`() = runTest(UnconfinedTestDispatcher()) {
         val s1 = shapeElementAt(0, 0, 1000, 1000)
+        val k1 = strokeElementAt(0, 0, 1000, 1000)
         val i1 = imageElementAt(0, 0, 1000, 1000)
         val s2 = shapeElementAt(0, 0, 1000, 1000)
-        documentFlow.value = documentWithMixedOverlays(listOf(s1, i1, s2))
+        val k2 = strokeElementAt(0, 0, 1000, 1000)
+        // Planning 원장 리스트 L = [S1, K1, I1, S2, K2] (합성 [S1, I1, S2, K1, K2]) — 손글씨는 이웃이 아니다.
+        documentFlow.value = documentWithMixedOverlays(listOf(s1, k1, i1, s2, k2))
         val controller = newShapeController(backgroundScope)
 
         controller.select(s1.id)
@@ -124,9 +130,11 @@ class ElementTransformControllerReorderTest : BaseTest() {
     @Test
     fun `enabledReorders — 3원소 겹침 층에서 가운데 원소 선택은 4방향 전부`() = runTest(UnconfinedTestDispatcher()) {
         val s1 = shapeElementAt(0, 0, 1000, 1000)
+        val k1 = strokeElementAt(0, 0, 1000, 1000)
         val i1 = imageElementAt(0, 0, 1000, 1000)
         val s2 = shapeElementAt(0, 0, 1000, 1000)
-        documentFlow.value = documentWithMixedOverlays(listOf(s1, i1, s2))
+        val k2 = strokeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithMixedOverlays(listOf(s1, k1, i1, s2, k2))
         val controller = newImageController(backgroundScope)
 
         controller.select(i1.id)
@@ -190,6 +198,7 @@ class ElementTransformControllerReorderTest : BaseTest() {
         verify(exactly = 1) {
             editorViewModel.dispatch(EditorCommand.ReorderOverlay(pageId, s1.id, OverlayReorder.FORWARD))
         }
+        verify(exactly = 1) { editorViewModel.dispatch(any<EditorCommand>()) }
     }
 
     // ========================================
@@ -284,6 +293,23 @@ class ElementTransformControllerReorderTest : BaseTest() {
             mimeType = "image/png",
             transform = ElementTransform.IDENTITY,
             style = ImageStyle.DEFAULT
+        )
+    }
+
+    private fun strokeElementAt(left: Int, top: Int, right: Int, bottom: Int): StrokeElement {
+        require(right > left)
+        require(bottom > top)
+        return StrokeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            zOrder = 1,
+            penType = PenType.PEN,
+            color = 0xFF000000.toInt(),
+            baseWidth = 2.0f,
+            points = listOf(
+                StrokePoint(x = left.toLong(), y = top.toLong(), pressure = 0.5f, timestamp = 0L),
+                StrokePoint(x = right.toLong(), y = bottom.toLong(), pressure = 0.5f, timestamp = 1L)
+            )
         )
     }
 

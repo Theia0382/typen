@@ -36,9 +36,11 @@ import kotlin.reflect.KClass
  * - **조작 라이프사이클**: [beginTransform] (grab 스냅샷) → [move] / [resize] / [rotate]
  *   (ephemeral 미리보기, dispatch 0) → [finishTransform] (same-page ReplaceOverlay / cross-page
  *   RelocateOverlay 단일 dispatch) / [cancelTransform] (원복, dispatch 0).
- * - **dispatch 환류**: [finishTransform] / [delete] 가 [EditorViewModel.dispatch] 로
- *   [EditorCommand.ReplaceOverlay] / [EditorCommand.RelocateOverlay] / [EditorCommand.RemoveOverlay]
- *   를 발행. owner pageId 는 [Document.findOwnerPageId] 로 식별.
+ * - **dispatch 환류**: [finishTransform] / [delete] / [reorder] 가 [EditorViewModel.dispatch] 로
+ *   [EditorCommand.ReplaceOverlay] / [EditorCommand.RelocateOverlay] / [EditorCommand.RemoveOverlay] /
+ *   [EditorCommand.ReorderOverlay] 를 발행. owner pageId 는 [Document.findOwnerPageId] 로 식별.
+ * - **순서 조정 활성 집합**: [enabledReorders] — 선택·조작 mode·document 를 결합해 겹침 층 순서
+ *   4연산의 활성 여부를 낸다(판정 자체는 [Document.enabledReorders] 위임).
  * - **선택 핸들 document 재정합**: document StateFlow emit 시 [selectedElement] 를 되돌려진 진실로
  *   재동기화(mode-게이트 reconcile-on-emit) — Undo/Redo 로 document 가 되돌아갈 때 핸들 stale 방지.
  *   관찰자는 클래스 말미 `init` 블록에 정의됩니다.
