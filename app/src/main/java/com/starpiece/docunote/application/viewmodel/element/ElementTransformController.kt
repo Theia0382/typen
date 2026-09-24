@@ -508,8 +508,10 @@ class ElementTransformController<E : PageElement>(
      * drag 라이프사이클을 거치지 않는 단발 element 교체(예: 스타일 변경) 의 진입점입니다. owner
      * pageId 는 [Document.findOwnerPageId] 로 식별하며, null 이면 no-op (선택 ↔ document race
      * 보존 — 핸들 캐시도 무갱신). dispatch 는 동기로 끝난다(editor Spec §11.6 `I-EE9`) — 반환
-     * 시점에 document 는 이미 [updated] 를 담고, 관찰자도 같은 element 로 재정합을 마쳤다.
-     * 뒤이은 [selectedElement] 대입(다음 줄)은 같은 값을 명시로 다시 적는 것입니다.
+     * 시점에 document 는 이미 [updated] 를 담는다. 조작 mode 가 아닐 때(스타일 변경 등) 관찰자는
+     * 같은 element 로 재정합을 마쳤고, [commitCrop] 처럼 CROPPING 중에 불리면 관찰자는 그 emit 을
+     * 건너뛰었으며 [selectedElement] 는 이미 [updated] 다. 어느 쪽이든 뒤이은 [selectedElement]
+     * 대입(다음 줄)은 같은 값을 명시로 다시 적는 것입니다.
      *
      * @param updated 교체할 완성 element (id 는 기존 선택 element 와 동일).
      */
@@ -732,9 +734,9 @@ class ElementTransformController<E : PageElement>(
      * document StateFlow 재정합 — Undo/Redo 등으로 document 가 갱신될 때 선택 핸들을 되돌려진
      * 진실로 재동기화합니다(stale 핸들 방지).
      *
-     * - **변환 활성**(MOVING/RESIZING/ROTATING) 중에는 ephemeral 미리보기가 우선이므로 재정합을
-     *   건너뜁니다(live preview 무간섭). 물리 동시 입력 시 미커밋 ephemeral 이 document 로 덮이는
-     *   꼬임을 차단합니다.
+     * - **변환 활성**([ElementTransformMode.isTransforming] — MOVING/RESIZING/ROTATING/CROPPING)
+     *   중에는 ephemeral 미리보기가 우선이므로 재정합을 건너뜁니다(live preview 무간섭). 물리
+     *   동시 입력 시 미커밋 ephemeral 이 document 로 덮이는 꼬임을 차단합니다.
      * - **IDLE/SELECTED** 에서는 document 를 권위 source 로 삼아 [selectedId] 로 재해결하여
      *   [selectedElement] 를 갱신하고 [ephemeralOwnerPageId] 를 committed owner 로 재동기화합니다
      *   (cross-page relocate commit 인계 지점 — ephemeral owner override 를 되돌려진 진실로 정합).
