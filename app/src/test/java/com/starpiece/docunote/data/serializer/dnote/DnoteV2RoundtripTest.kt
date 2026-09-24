@@ -299,7 +299,8 @@ class DnoteV2RoundtripTest {
 
  val restoredStroke = restoredPage.overlays[0] as StrokeElement
  assertThat(restoredStroke.id).isEqualTo(ElementId("elem-stroke-s3"))
- assertThat(restoredStroke.zOrder).isEqualTo(10)
+ // 정규화: 옛 zOrder(10)가 아니라 StackingTier.HANDWRITING 값(1)으로 재배정된다.
+ assertThat(restoredStroke.zOrder).isEqualTo(1)
  assertThat(restoredStroke.penType).isEqualTo(PenType.PRESSURE_PEN)
  assertThat(restoredStroke.color).isEqualTo(0xFF112233.toInt())
  assertThat(restoredStroke.baseWidth).isEqualTo(2.5f)
@@ -308,7 +309,8 @@ class DnoteV2RoundtripTest {
 
  val restoredShape = restoredPage.overlays[1] as ShapeElement
  assertThat(restoredShape.id).isEqualTo(ElementId("elem-shape-s3"))
- assertThat(restoredShape.zOrder).isEqualTo(20)
+ // 정규화: 옛 zOrder(20)가 아니라 StackingTier.GRAPHICS 값(0)으로 재배정된다.
+ assertThat(restoredShape.zOrder).isEqualTo(0)
  assertThat(restoredShape.shapeType).isEqualTo(ShapeType.RECTANGLE)
  assertThat(restoredShape.geometry.vertices).hasSize(2)
  }

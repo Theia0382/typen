@@ -153,4 +153,19 @@ class DnoteStackNormalizationGuardTest {
         assertThat(overlays.map { it.id.raw }).containsExactly("I", "K", "S").inOrder()
         assertThat(overlays.map { it.zOrder }).containsExactly(0, 1, 0).inOrder()
     }
+
+    // L-S3-1 — 인접 대조 leg: 이미 정규형인 문서는 로드 정규화가 항등이다.
+    @Test
+    fun `이미 겹침 층 정규형인 문서는 로드 후 순서와 값이 그대로다`() {
+        val s = shape(zOrder = 0, idHint = "S")
+        val k = stroke(zOrder = 1, idHint = "K")
+        val i = image(zOrder = 0, idHint = "I")
+        val bytes = serializedBytes(wrapInDocument(listOf(s, k, i)))
+
+        val restored = serializer.deserialize(ByteArrayInputStream(bytes))
+        val overlays = (restored.pages.first() as PermanentPage).overlays
+
+        assertThat(overlays.map { it.id.raw }).containsExactly("S", "K", "I").inOrder()
+        assertThat(overlays.map { it.zOrder }).containsExactly(0, 1, 0).inOrder()
+    }
 }

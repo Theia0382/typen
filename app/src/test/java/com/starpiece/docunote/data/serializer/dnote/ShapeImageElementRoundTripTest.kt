@@ -134,7 +134,7 @@ class ShapeImageElementRoundTripTest {
  val original = ShapeElement(
  id = ElementId.generate(),
  bounds = bounds,
- zOrder = 5,
+ zOrder = 0, // 정규형(StackingTier.GRAPHICS) — round-trip 이 항등(L-S3-1 성질)
  shapeType = ShapeType.POLYGON,
  geometry = polygonGeometry,
  style = ShapeStyle.DEFAULT,
@@ -228,7 +228,7 @@ class ShapeImageElementRoundTripTest {
  val original = ImageElement(
  id = ElementId.generate(),
  bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
- zOrder = 3,
+ zOrder = 0, // 정규형(StackingTier.GRAPHICS) — round-trip 이 항등(L-S3-1 성질)
  referenceKey = "media/img-test-uuid-001.png",
  mimeType = "image/png"
  )
@@ -341,7 +341,7 @@ class ShapeImageElementRoundTripTest {
  assertThat(restoredPage.overlays[2]).isInstanceOf(ShapeElement::class.java)
  assertThat(restoredPage.overlays[3]).isInstanceOf(ImageElement::class.java)
 
- assertThat(restoredPage.overlays.map { it.zOrder }).containsExactly(0, 1, 2, 3).inOrder()
+ assertThat(restoredPage.overlays.map { it.zOrder }).containsExactly(0, 0, 0, 0).inOrder()
  }
 
  // ============================================================
@@ -430,7 +430,7 @@ class ShapeImageElementRoundTripTest {
  val original = ImageElement(
  id = ElementId.generate(),
  bounds = RectEMU(left = 0, top = 0, right = 3000, bottom = 2000),
- zOrder = 1,
+ zOrder = 0, // 정규형(StackingTier.GRAPHICS) — round-trip 이 항등(L-S3-1 성질)
  referenceKey = "media/img-default-style.png",
  mimeType = "image/png"
  )
@@ -454,7 +454,7 @@ class ShapeImageElementRoundTripTest {
  val original = ImageElement(
  id = ElementId.generate(),
  bounds = RectEMU(left = 500, top = 500, right = 4500, bottom = 3500),
- zOrder = 2,
+ zOrder = 0, // 정규형(StackingTier.GRAPHICS) — round-trip 이 항등(L-S3-1 성질)
  referenceKey = "media/img-bordered.png",
  mimeType = "image/png",
  style = borderStyle

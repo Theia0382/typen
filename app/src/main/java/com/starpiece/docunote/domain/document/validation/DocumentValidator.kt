@@ -73,7 +73,11 @@ import com.starpiece.docunote.domain.image.model.ImageCrop
  *   아닌 [List] 이므로 컴파일 타임 보장. 빈 List 도 허용 (spec §5.1 I-D1).
  * - I-PP1 (`flow` not-null): 컴파일 타임 강제 ([PermanentPage.flow] 가 nullable 아님).
  * - I-FP1~5 (격상 algorithm): 144-D 책임.
- * - I-PE2 (`zOrder` 모델 비강제): 모델 차원 강제 0 (spec §5.8 명시).
+ * - I-PE3 (`zOrder` writer 정책 — reader 비강제): writer 는
+ *   `zOrder == StackingTier.of(element).zOrder` 로 기록하나, 모델 차원 강제는 0 —
+ *   `.dnote` reader 가 로드 시 관용 정규화한다(spec §5.8 명시).
+ * - I-PE4 (합성 순서 = 리스트 순서): 같은 겹침 층 안 순서는 `overlays` 리스트 순서 —
+ *   모델 차원 강제 0 (spec §5.8 명시).
  *
  * # Domain Layer 순수성
  *
