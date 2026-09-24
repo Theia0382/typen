@@ -48,7 +48,7 @@ flowchart TB
 | 사용자 확정 결정 (ADR 선별 기준 충족) | ADR 신설 + [Decisions 인덱스](/Docs/Decisions) 행 + 관련 모듈 Spec 의 "관련 ADR" 절 |
 | 결정 역전 | 새 ADR + 구 ADR 의 상태·대체 행 Superseded 표기 + 인덱스 행 |
 | Spec 개정 | 해당 Spec 파일 직접 개정 + Status 가 바뀌면 [Specs 인덱스](/Docs/Specs) 행 |
-| QA 매트릭스 발행·개정 | [QA 인덱스](/Docs/QA) 행 |
+| QA 문서(수동 검증 매트릭스·테스트 실행 정책) 발행·개정 | [QA 인덱스](/Docs/QA) 행 (신설이면 본 인덱스 현행 문서 표 행도) |
 | 문서 파일 이동·개명·폐기 | [Archives 인덱스](/Docs/Archives) 등재 + 문서 게이트 실행으로 링크·등재 잔존 검증 |
 | 문서 규약 변경 (템플릿·등급 표기·앵커 형식·트리거 표) | [Spec 템플릿](/Docs/Specs/spec-template)·[ADR 템플릿](/Docs/Decisions/adr-template) + 문서 게이트(`Docs/docs_gate.py`)의 검사 규칙 + **본 표(파생본)** |
 
@@ -69,7 +69,8 @@ flowchart TB
 | [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | 2층 | 렌더 진입점과 합성 순서·매체별 처리·좌표 공간 체인·Viewport 변환 |
 | [shape Spec](/Docs/Specs/shape/docunote-shape-spec) | 2층 | 도형 element 모델·ShapeEngine·스타일·렌더 |
 | [Decisions 인덱스](/Docs/Decisions) | 원장 | 아키텍처 결정 원장 (ADR 개별 문서는 이 인덱스가 등재) |
-| [QA 인덱스](/Docs/QA) | How-to | 수동 검증 문서 인덱스 — 현행 문서 없음, 향후 테스트 전략 문서의 수신처 |
+| [QA 인덱스](/Docs/QA) | How-to | 테스트 실행·검증 문서 인덱스 — 테스트 실행 정책 등재, 현행 수동 검증 문서 없음 |
+| [테스트 실행 정책](/Docs/QA/테스트실행정책) | How-to | JVM 단위 테스트 전체 실행의 격리 경계·hang 상한·정상 완주 기준선 |
 | [Guidelines 인덱스](/Docs/Guidelines) | How-to | 개발 가이드 목록 |
 | [에러 처리 가이드](/Docs/Guidelines/에러처리가이드) | How-to | 레이어별 예외 타입·Fail-Fast·계약 문서화 관용구 |
 | [Archives 인덱스](/Docs/Archives) | 사료 | 동결 사료군 안내 |
