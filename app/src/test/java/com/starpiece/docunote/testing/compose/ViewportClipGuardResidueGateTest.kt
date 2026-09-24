@@ -88,10 +88,9 @@ import java.io.File
  * `MIN_OVERFLOW_PX` 상수 사본(추출 대상 심볼을 소비하지 않는 fixture 전용 상수라 공용화하면
  * 오라클 독립성이라는 설계 의도를 해친다), fit-floor 가드 두 파일의 fixture 층 전체(비공용
  * 잔류가 의도). 값을 바꾼 로컬 tolerance 재도입도 같은 부류이며 위 "남는 사각" 절이 소유한다.
- * 값이 같은(1.5) 재도입은 반경 밖이 아니라 정확히 하나의 소유자 [CLEARANCE_GUARD_FILE_NAME]
- * 를 pin 한다 — 텍스트 컨텍스트 메뉴 핸들 여유 가드가 같은 값의 로컬 tolerance 를 정당
- * 소유한다(Popup `LayoutParams.y` 대 anchor 노드 `localToRoot` 환산 비교라는 다른 측정
- * 경로의 반올림 허용 — clip 등식 별칭의 용도 반경 밖).
+ * 값이 같은(1.5) 로컬 tolerance 는 반경 밖이 아니다 — 축 5 가 정당 소유자
+ * [CLEARANCE_GUARD_FILE_NAME] 하나를 pin 하고 그 밖의 재도입을 잡는다(소유 근거는 위 축 5
+ * 항목).
  *
  * # 이 파일이 패키지 성격에 남기는 부수 효과
  *
