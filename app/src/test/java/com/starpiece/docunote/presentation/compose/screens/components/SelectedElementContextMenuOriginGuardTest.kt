@@ -241,7 +241,6 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
         val editorViewModel: EditorViewModel = mockk(relaxed = true)
         val documentFlow = MutableStateFlow(document)
         every { editorViewModel.document } returns documentFlow.asStateFlow()
-        every { editorViewModel.documentVersion } returns MutableStateFlow(0L).asStateFlow()
         val shapeEngine: ShapeEngine = mockk(relaxed = true)
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val shapeViewModel: ShapeViewModel
@@ -491,7 +490,6 @@ class SelectedElementContextMenuOriginGuardTest : BaseTest() {
         val editorViewModel: EditorViewModel = mockk(relaxed = true)
         val documentFlow = MutableStateFlow(document)
         every { editorViewModel.document } returns documentFlow.asStateFlow()
-        every { editorViewModel.documentVersion } returns MutableStateFlow(0L).asStateFlow()
         val shapeEngine: ShapeEngine = mockk(relaxed = true)
         Dispatchers.setMain(UnconfinedTestDispatcher())
         val shapeViewModel: ShapeViewModel

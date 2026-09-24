@@ -139,7 +139,6 @@ class SelectedElementContextMenuSeamAndTransformProbeTest : BaseTest() {
         val document = documentWithShape(shape)
         val documentFlow = MutableStateFlow(document)
         every { editorViewModel.document } returns documentFlow.asStateFlow()
-        every { editorViewModel.documentVersion } returns MutableStateFlow(0L).asStateFlow()
 
         // ShapeViewModel.viewModelScope 는 Dispatchers.Main 이 설정돼 있어야 한다(AndroidX
         // ViewModel 표준 요구) — 이 테스트 메서드 범위로만 국소 설정하고 종료 시 원복한다.

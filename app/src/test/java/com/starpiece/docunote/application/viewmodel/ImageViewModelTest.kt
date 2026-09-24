@@ -447,8 +447,8 @@ class ImageViewModelTest : BaseTest() {
  /**
  * transform 직후 selectedImageElement (핸들 SSoT) 가 완성 element 로 동기 갱신.
  *
- * dispatch 의 document StateFlow 갱신은 coroutine 으로 뒤따르나, 핸들 캐시는 dispatch
- * 직후 동기 갱신되어 핸들 렌더링 즉시 정합.
+ * 핸들 캐시는 dispatch 와 같은 호출 안에서 완성 element 로 갱신된다(이 테스트는
+ * EditorViewModel 을 격리하므로 document 반영은 보지 않는다).
  */
  @Test
  fun `transform — 핸들 캐시(selectedImageElement) 가 완성 element 로 동기 갱신`() = runTest {

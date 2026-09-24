@@ -443,8 +443,8 @@ sealed interface EditorCommand {
      * 대상의 겹침 층([com.starpiece.docunote.domain.document.model.StackingTier])은 바뀌지
      * 않는다 — 이동은 같은 겹침 층을 공유하는 이웃 범위로 한정된다.
      *
-     * **이웃은 execute 시점 문서에서 해상된다** — dispatch 가 이 명령을 launch 안에서 실행할
-     * 때 그 시점 문서를 쓰는 비동기성(`EditorViewModel.dispatch`)과 정합한다.
+     * **이웃은 execute 시점 문서에서 해상된다** — 이 명령은 대상 id 와 연산만 싣는 의미 연산이고,
+     * 이웃 스냅샷은 싣지 않는다.
      *
      * **outcome** — `EditorResult.outcome`:
      * - [ExecutionOutcome.Success] — 정상 이동 path (mutation 발생). `flow` / `pageSettings`
