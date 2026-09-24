@@ -97,6 +97,28 @@ class StrokeElement(
         )
     }
 
+    /**
+     * 겹침 층 값만 바꾼 [StrokeElement] 반환 ([PageElement.withZOrder] override).
+     *
+     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [penType] /
+     * [color] / [baseWidth] 를 보존하고 [points] 는 리스트 **참조를 그대로** 옮긴다.
+     *
+     * @param zOrder 새로 배정할 겹침 층 값.
+     * @return [zOrder] 를 가진 [StrokeElement] (값이 같으면 this).
+     */
+    override fun withZOrder(zOrder: Int): StrokeElement {
+        if (zOrder == this.zOrder) return this
+        return StrokeElement(
+            id = id,
+            bounds = bounds,
+            zOrder = zOrder,
+            penType = penType,
+            color = color,
+            baseWidth = baseWidth,
+            points = points
+        )
+    }
+
     companion object {
 
         /**

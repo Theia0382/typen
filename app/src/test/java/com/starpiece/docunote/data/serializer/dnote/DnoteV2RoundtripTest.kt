@@ -270,7 +270,8 @@ class DnoteV2RoundtripTest {
  // 가 외부 media 바이너리 주입 hook 를 제공하기 전이므로, 본 시나리오에서는
  // ImageElement 가 *없는* 형태로 검증 (ImageElement round-trip 자체는 의
  // PolymorphicPageElementSerializationTest 가 Json 만으로 봉인 — 중복 회피).
- // 시나리오 3 의 핵심은 *다형 List + zOrder 보존* 이며 image 는 다음 시나리오에서 제외.
+ // 시나리오 3 의 핵심은 *다형 List + 구 실효 순서 보존*(zOrder 값은 로드 시 겹침 층 값으로
+ // 재배정) 이며 image 는 다음 시나리오에서 제외.
  val perm = PermanentPage(
  id = PageId("perm-s3-1"),
  pageSettings = PageSettings.DEFAULT,

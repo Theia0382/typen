@@ -115,4 +115,26 @@ class ImageElement(
             style = style
         )
     }
+
+    /**
+     * 겹침 층 값만 바꾼 [ImageElement] 반환 ([PageElement.withZOrder] override).
+     *
+     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [referenceKey] /
+     * [mimeType] / [transform] / [style] 을 모두 보존한다.
+     *
+     * @param zOrder 새로 배정할 겹침 층 값.
+     * @return [zOrder] 를 가진 [ImageElement] (값이 같으면 this).
+     */
+    override fun withZOrder(zOrder: Int): ImageElement {
+        if (zOrder == this.zOrder) return this
+        return ImageElement(
+            id = id,
+            bounds = bounds,
+            zOrder = zOrder,
+            referenceKey = referenceKey,
+            mimeType = mimeType,
+            transform = transform,
+            style = style
+        )
+    }
 }

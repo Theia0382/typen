@@ -168,4 +168,23 @@ class DnoteStackNormalizationGuardTest {
         assertThat(overlays.map { it.id.raw }).containsExactly("S", "K", "I").inOrder()
         assertThat(overlays.map { it.zOrder }).containsExactly(0, 1, 0).inOrder()
     }
+
+    // T-S3-7 — 순서 연산 결과(정규형, 리스트상 손글씨가 도형·이미지 앞에 섞인 배열)는
+    // 저장 → 불러오기 뒤 리스트 순서와 값이 그대로다(AC3). 리스트를 겹침 층으로 재정렬하지
+    // 않음을 raw 리스트 순서로 확인한다.
+    @Test
+    fun `순서 연산 결과인 정규형 overlays 는 저장 후 불러와도 리스트 순서와 값이 그대로다`() {
+        val k1 = stroke(zOrder = 1, idHint = "K1")
+        val i0 = image(zOrder = 0, idHint = "I0")
+        val s0 = shape(zOrder = 0, idHint = "S0")
+        val s2 = shape(zOrder = 0, idHint = "S2")
+        val k2 = stroke(zOrder = 1, idHint = "K2")
+        val bytes = serializedBytes(wrapInDocument(listOf(k1, i0, s0, s2, k2)))
+
+        val restored = serializer.deserialize(ByteArrayInputStream(bytes))
+        val overlays = (restored.pages.first() as PermanentPage).overlays
+
+        assertThat(overlays.map { it.id.raw }).containsExactly("K1", "I0", "S0", "S2", "K2").inOrder()
+        assertThat(overlays.map { it.zOrder }).containsExactly(1, 0, 0, 0, 1).inOrder()
+    }
 }

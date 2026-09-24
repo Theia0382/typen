@@ -3,7 +3,6 @@ package com.starpiece.docunote.domain.document
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.StackingTier
-import com.starpiece.docunote.domain.document.model.withZOrder
 
 /**
  * `.dnote` reader 의 겹침 층 로드 정규화 — writer 가 [StackingTier] 값을 지키지 않은
@@ -16,8 +15,9 @@ import com.starpiece.docunote.domain.document.model.withZOrder
  * [com.starpiece.docunote.domain.document.model.PageElement.zOrder] 는 모델 차원에서
  * [StackingTier] 값과의 일치를 강제하지 않는다(writer 정책일 뿐). 본 정규화는 단 하나의
  * 지점 — `.dnote` reader(`DnoteDocumentSerializer.deserializeCommon`) — 에만 적용되고,
- * 정규화 결과를 파일에 즉시 다시 쓰지 않는다. 편집 없이 문서를 열기만 한 세션은 디스크를
- * 건드리지 않으며, 사용자가 실제로 편집해 자동 저장이 실행될 때만 정규형이 저장된다.
+ * reader 는 정규화 결과를 파일에 다시 쓰지 않는다. 편집 없이 문서를 열기만 하면 디스크는
+ * 그대로이고, 정규형은 그 문서를 다시 저장하는 쓰기(편집 뒤 자동 저장, 이름 변경의
+ * 로드 → 저장, 복구본 저장)에 실려서만 파일에 남는다.
  *
  * # 재정렬이 아니라 재배정이다
  *
@@ -37,8 +37,9 @@ import com.starpiece.docunote.domain.document.model.withZOrder
 /**
  * 이 [Document] 의 모든 [PermanentPage] 를 정규화한 새 [Document] 를 반환한다.
  *
- * 바뀐 [PermanentPage] 가 하나도 없으면 [this] 를 그대로 반환한다. [EphemeralPage] 는
- * 건드리지 않는다 — `overlays` 가 항상 빈 리스트(I-EP1)라 정규화 대상이 없다.
+ * 바뀐 [PermanentPage] 가 하나도 없으면 [this] 를 그대로 반환한다.
+ * [com.starpiece.docunote.domain.document.model.EphemeralPage] 는 건드리지 않는다 —
+ * `overlays` 가 항상 빈 리스트(I-EP1)라 정규화 대상이 없다.
  */
 fun Document.normalizedStacking(): Document {
     var changed = false
@@ -59,9 +60,9 @@ fun Document.normalizedStacking(): Document {
  *
  * 모든 원소의 `zOrder` 가 이미 [StackingTier.of] 값과 같으면 [this] 를 그대로 반환한다.
  * 아니면 `overlays` 를 [inCompositionOrder] (구 실효 순서, 옛 `zOrder` 오름차순 stable)로
- * 정렬한 뒤, 각 원소를 [PageElement.withZOrder] 로 자기 겹침 층 값으로 재배정한다 —
- * `zOrder` 가 이미 목표 값인 원소는 [PageElement.withZOrder] 가 그 인스턴스를 그대로
- * 돌려준다.
+ * 정렬한 뒤, 각 원소를 [com.starpiece.docunote.domain.document.model.PageElement.withZOrder]
+ * 로 자기 겹침 층 값으로 재배정한다 — `zOrder` 가 이미 목표 값인 원소는 `withZOrder` 가
+ * 그 인스턴스를 그대로 돌려준다.
  */
 fun PermanentPage.normalizedStacking(): PermanentPage {
     val alreadyNormalized = overlays.all { it.zOrder == StackingTier.of(it).zOrder }

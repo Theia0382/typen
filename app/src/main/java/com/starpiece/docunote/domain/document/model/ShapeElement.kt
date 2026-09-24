@@ -154,4 +154,26 @@ class ShapeElement(
             transform = transform
         )
     }
+
+    /**
+     * 겹침 층 값만 바꾼 [ShapeElement] 반환 ([PageElement.withZOrder] override).
+     *
+     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [shapeType] /
+     * [geometry] / [style] / [transform] 을 모두 보존한다.
+     *
+     * @param zOrder 새로 배정할 겹침 층 값.
+     * @return [zOrder] 를 가진 [ShapeElement] (값이 같으면 this).
+     */
+    override fun withZOrder(zOrder: Int): ShapeElement {
+        if (zOrder == this.zOrder) return this
+        return ShapeElement(
+            id = id,
+            bounds = bounds,
+            zOrder = zOrder,
+            shapeType = shapeType,
+            geometry = geometry,
+            style = style,
+            transform = transform
+        )
+    }
 }

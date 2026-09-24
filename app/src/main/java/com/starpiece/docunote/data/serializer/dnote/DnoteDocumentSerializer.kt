@@ -384,7 +384,8 @@ class DnoteDocumentSerializer(
  * 5′. 겹침 층 관용 정규화 ([com.starpiece.docunote.domain.document.normalizedStacking]) —
  *     writer 가 겹침 층([com.starpiece.docunote.domain.document.model.StackingTier])
  *     값을 지키지 않은 구·외래 문서의 `zOrder` 를 구 실효 순서를 보존한 채 다시 맞춘다.
- *     결과를 파일에 다시 쓰지 않는다(reader 관용 — 사용자가 편집해 자동 저장할 때만 저장).
+ *     reader 는 결과를 파일에 다시 쓰지 않는다(reader 관용 — 정규형은 그 문서를 다시
+ *     저장하는 쓰기(편집 뒤 자동 저장·이름 변경의 로드 → 저장·복구본 저장)에만 실린다).
  * 6. media entry → ImageElement referenceKey resolution + byte sink 등록
  *
  * @throws InvalidDnoteFormatException mimetype 검증 실패
@@ -417,6 +418,7 @@ class DnoteDocumentSerializer(
  ?: throw CorruptedContainerException(
  "document.json 항목이 누락되었습니다 (.dnote 컨테이너 손상)"
  )
+ // 5′. 겹침 층 관용 정규화 (normalizedStacking — 정규형 입력은 같은 인스턴스)
  val document = parseDocument(documentBytes).normalizedStacking()
 
  // 6. 미디어 정합 검증 + byte sink 등록 — ImageElement.referenceKey 가 가리키는 media

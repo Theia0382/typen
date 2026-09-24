@@ -69,58 +69,30 @@ sealed interface PageElement {
      *         외 inline 필드는 모두 보존.
      */
     fun translatedY(deltaY: Long): PageElement
-}
 
-/**
- * element 의 겹침 층 값([zOrder])만 바꾼 새 [PageElement] 인스턴스를 반환한다 —
- * [translatedY] 와 같은 방식으로 자식 sealed 3 종이 각자 전 필드를 재생성해 구현한다.
- *
- * `.dnote` reader 의 로드 정규화(`domain/document/OverlayStackNormalization.kt` 의
- * `normalizedStacking`)가 구·외래 문서의 [zOrder] 를 [StackingTier] 값으로 다시 맞출 때
- * 쓴다.
- *
- * 요청한 [zOrder] 가 현재 값과 같으면 **[this] 를 그대로 반환**한다 — 이미 정규형인
- * element 를 다시 만들지 않기 위한 가드다. [StrokeElement] 는 [StrokeElement.points]
- * 리스트를 새로 만들지 않고 **참조를 그대로 옮긴다** — 손글씨 획이 많은 문서를 로드할 때
- * 이 재생성이 점 리스트 전체를 복제하지 않도록 한다.
- *
- * sealed `when` 에 `else` 가 없다 — [PageElement] 에 새 자식이 추가되면 이 함수가 그
- * 종류의 재생성을 다루지 않는 한 컴파일이 실패한다.
- *
- * @param zOrder 새로 배정할 겹침 층 값.
- * @return [zOrder] 를 가진 [PageElement] — 그 외 필드는 전부 보존.
- */
-fun PageElement.withZOrder(zOrder: Int): PageElement {
-    if (this.zOrder == zOrder) return this
-    return when (this) {
-        is StrokeElement -> StrokeElement(
-            id = id,
-            bounds = bounds,
-            zOrder = zOrder,
-            penType = penType,
-            color = color,
-            baseWidth = baseWidth,
-            points = points
-        )
-        is ShapeElement -> ShapeElement(
-            id = id,
-            bounds = bounds,
-            zOrder = zOrder,
-            shapeType = shapeType,
-            geometry = geometry,
-            style = style,
-            transform = transform
-        )
-        is ImageElement -> ImageElement(
-            id = id,
-            bounds = bounds,
-            zOrder = zOrder,
-            referenceKey = referenceKey,
-            mimeType = mimeType,
-            transform = transform,
-            style = style
-        )
-    }
+    /**
+     * 겹침 층 값([zOrder])만 바꾼 [PageElement] 를 반환합니다 — 로드 정규화 전용 메서드.
+     *
+     * [translatedY] 와 같은 방식으로 sealed 자식 3 종 ([StrokeElement] / [ShapeElement] /
+     * [ImageElement]) 이 각자 전 필드를 재생성해 구현합니다. 추상 멤버이므로 새 자식이
+     * 추가되면 이 메서드를 구현하기 전까지 컴파일이 실패합니다.
+     *
+     * **사용 시나리오**: `.dnote` reader 의 로드 정규화
+     * (`domain/document/OverlayStackNormalization.kt` 의 `normalizedStacking`) 가
+     * 구·외래 문서의 [zOrder] 를 [StackingTier] 값으로 다시 맞출 때 씁니다.
+     *
+     * **identity 보존**: 요청한 값이 현재 [zOrder] 와 같으면 **같은 인스턴스**를 반환합니다
+     * (이미 정규형인 element 를 다시 만들지 않음 — 되돌림 강조의 identity 대조 보호).
+     *
+     * **inline 필드 보존**: [id] / [bounds] / 자식 inline 필드 모두 보존. [StrokeElement] 는
+     * `points` 리스트를 복제하지 않고 **참조를 그대로 옮깁니다** (획이 많은 문서의 로드
+     * 재생성이 점 리스트 전체를 복제하지 않도록).
+     *
+     * @param zOrder 새로 배정할 겹침 층 값.
+     * @return [zOrder] 를 가진 [PageElement] — 값이 같으면 this, 아니면 zOrder 외 필드를
+     *         전부 보존한 새 인스턴스.
+     */
+    fun withZOrder(zOrder: Int): PageElement
 }
 
 /**

@@ -21,8 +21,12 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
@@ -168,10 +172,75 @@ class OverlayStackNormalizationTest {
         assertThat(restored.color).isEqualTo(original.color)
         assertThat(restored.baseWidth).isEqualTo(original.baseWidth)
         assertThat(restored.zOrder).isEqualTo(1)
-        assertThat(restored.points === original.points).isTrue()
+        assertThat(restored.points).isSameInstanceAs(original.points)
     }
 
-    // ===== T-S3-7: 순서 연산 결과 리터럴 — 이미 정규형이면 순서·값 불변 =====
+    // T-S3-6 대조 — 도형·이미지의 재생성도 zOrder 외 필드(기본값이 아닌 transform·style·
+    // geometry 포함)를 하나도 기본값으로 되돌리지 않는다.
+    @Test
+    fun `정규화가 필요한 ShapeElement 와 ImageElement 는 zOrder 외 필드가 기본값이 아닌 채로 보존된다`() {
+        val shapeGeometry = ShapeGeometry(
+            vertices = listOf(PointEMU(10_000, 20_000), PointEMU(90_000, 80_000))
+        )
+        val shape = ShapeElement(
+            id = ElementId("S"),
+            bounds = RectEMU(left = 10_000, top = 20_000, right = 90_000, bottom = 80_000),
+            zOrder = 5,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = shapeGeometry,
+            style = ShapeStyle(lineStyle = LineStyle(color = 0xFF112233.toInt(), width = 4.0f)),
+            transform = ElementTransform(offsetX = 1_000L, offsetY = 2_000L, rotation = 30f, scaleX = 1.5f, scaleY = 0.5f)
+        )
+        val image = ImageElement(
+            id = ElementId("I"),
+            bounds = RectEMU(left = 0, top = 0, right = 50_000, bottom = 40_000),
+            zOrder = 3,
+            referenceKey = "media/img-keep.jpg",
+            mimeType = "image/jpeg",
+            transform = ElementTransform(offsetX = -500L, rotation = 90f),
+            style = ImageStyle(
+                border = LineStyle(color = 0xFF00FF00.toInt(), width = 3.0f),
+                crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f)
+            )
+        )
+
+        val result = page("p1", listOf(shape, image)).normalizedStacking()
+
+        // 옛 zOrder 오름차순 = [I(3), S(5)] 로 재배열된 뒤 둘 다 도형·이미지 층 값 0
+        assertThat(result.overlays.map { it.id.raw }).containsExactly("I", "S").inOrder()
+        val restoredImage = result.overlays[0] as ImageElement
+        val restoredShape = result.overlays[1] as ShapeElement
+
+        assertThat(restoredShape).isNotSameInstanceAs(shape)
+        assertThat(restoredShape.zOrder).isEqualTo(0)
+        assertThat(restoredShape.bounds).isEqualTo(RectEMU(left = 10_000, top = 20_000, right = 90_000, bottom = 80_000))
+        assertThat(restoredShape.shapeType).isEqualTo(ShapeType.RECTANGLE)
+        assertThat(restoredShape.geometry).isEqualTo(
+            ShapeGeometry(vertices = listOf(PointEMU(10_000, 20_000), PointEMU(90_000, 80_000)))
+        )
+        assertThat(restoredShape.style).isEqualTo(
+            ShapeStyle(lineStyle = LineStyle(color = 0xFF112233.toInt(), width = 4.0f))
+        )
+        assertThat(restoredShape.transform).isEqualTo(
+            ElementTransform(offsetX = 1_000L, offsetY = 2_000L, rotation = 30f, scaleX = 1.5f, scaleY = 0.5f)
+        )
+
+        assertThat(restoredImage).isNotSameInstanceAs(image)
+        assertThat(restoredImage.zOrder).isEqualTo(0)
+        assertThat(restoredImage.bounds).isEqualTo(RectEMU(left = 0, top = 0, right = 50_000, bottom = 40_000))
+        assertThat(restoredImage.referenceKey).isEqualTo("media/img-keep.jpg")
+        assertThat(restoredImage.mimeType).isEqualTo("image/jpeg")
+        assertThat(restoredImage.transform).isEqualTo(ElementTransform(offsetX = -500L, rotation = 90f))
+        assertThat(restoredImage.style).isEqualTo(
+            ImageStyle(
+                border = LineStyle(color = 0xFF00FF00.toInt(), width = 3.0f),
+                crop = ImageCrop(left = 0.1f, top = 0.2f, right = 0.8f, bottom = 0.9f)
+            )
+        )
+    }
+
+    // ===== T-S3-7 (domain 고정점): 순서 연산 결과 리터럴 — 이미 정규형이면 순서·값 불변 =====
+    // 저장 → 불러오기 경로의 같은 리터럴은 DnoteStackNormalizationGuardTest 의 T-S3-7 이 소유한다.
 
     @Test
     fun `순서 연산 결과처럼 이미 정규형인 5 원소 overlays 는 순서와 값이 그대로다`() {
