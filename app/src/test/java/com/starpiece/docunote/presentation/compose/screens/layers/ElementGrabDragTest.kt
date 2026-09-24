@@ -97,7 +97,7 @@ class ElementGrabDragTest : BaseTest() {
         sc.select(shape.id)
         // hitTestOverlay 가 호출되면 다른 element 를 반환하도록 두어, 직접 매핑이 resolve 를 우회함을 증명.
         val foreign = shapeAt(0, 0, 1000, 1000, zOrder = 9)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> foreign })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> foreign })
 
         val controller = resolveGrabController(bodyHit(shape.id), set)
 
@@ -114,7 +114,7 @@ class ElementGrabDragTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val controller = resolveGrabController(bodyHit(image.id), set)
 
@@ -130,7 +130,7 @@ class ElementGrabDragTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         // 미선택 상태 — 직접 매핑 분기 미진입, resolve 가 element FIND → select 선행.
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         val controller = resolveGrabController(bodyHit(shape.id), set)
 
@@ -143,7 +143,7 @@ class ElementGrabDragTest : BaseTest() {
     fun `resolveGrabController — 미선택 element 본체 tap 이 resolve miss 면 controller null`() = runTest {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val controller = resolveGrabController(bodyHit(ElementId.generate()), set)
 
@@ -159,7 +159,7 @@ class ElementGrabDragTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> error("handle grab 은 resolve 미호출") })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> error("handle grab 은 resolve 미호출") })
 
         val controller = resolveGrabController(handleHit(shape.id), set)
 

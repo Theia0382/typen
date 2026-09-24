@@ -92,7 +92,7 @@ class OverlayHitCompositionOrderGuardTest {
             ephemeralPageIds = emptyList()
         )
         val document = Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
-        return newEngine().hitTestOverlay(document, page.id, point)
+        return newEngine().hitTestOverlay(document, page.id, point) { true }
     }
 
     @Test

@@ -510,21 +510,31 @@ interface LayoutEngine {
     /**
      * overlay (PageElement) hit test — spec §11.2.
      *
-     * Page-local EMU 좌표가 자유 배치 element ([PageElement]) 에 hit 했는지 검사 + 가장 위
-     * (zOrder 최대) element 반환. 본문은 [LayoutEngineImpl] 가 보유.
+     * Page-local EMU 좌표가 자유 배치 element ([PageElement]) 에 hit 했는지 검사 + 합성 순서
+     * 최상위 후보 element 반환. 후보는 [isCandidate] 가 참인 element 로 한정된다 — 합성 순서
+     * 자체가 높아도 [isCandidate] 가 거짓이면 그 아래 후보를 계속 찾는다. 본문은
+     * [LayoutEngineImpl] 가 보유.
+     *
+     * # 후보 술어에 기본값을 두지 않는 이유
+     *
+     * `{ true }` 가 조용히 기본으로 들어가면, 겹침 층이 더 높은 element(예: 손글씨)가 그 아래
+     * 모든 후보의 첫 선택을 가려도 caller 가 이를 알아채지 못한다. 호출부는 자신이 다룰 수
+     * 있는 element 종류를 [isCandidate] 로 명시해야 한다.
      *
      * # default body fallback
      *
      * 본 default body 는 null 반환 (위 정책 #2 — nullable query 의 합리적 무흠집 default —
      * caller 는 null 을 "어떤 element 에도 hit 없음" 으로 해석).
      *
-     * @return hit 한 [PageElement] (zOrder 가장 큰 것), 또는 null (default body / Page 미발견 /
-     *         어떤 element 의 bounds 에도 hit 안 함).
+     * @param isCandidate 선택 가능 여부 판정 — 참인 element 만 hit 후보로 삼는다.
+     * @return hit 한 [PageElement] (합성 순서 최상위 후보), 또는 null (default body / Page
+     *         미발견 / 어떤 후보의 bounds 에도 hit 안 함).
      */
     fun hitTestOverlay(
         document: Document,
         pageId: PageId,
-        pointPageLocal: PointEMU
+        pointPageLocal: PointEMU,
+        isCandidate: (PageElement) -> Boolean
     ): PageElement? = null
 
     /**

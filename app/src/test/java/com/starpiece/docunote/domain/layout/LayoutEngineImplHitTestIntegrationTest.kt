@@ -369,7 +369,8 @@ class LayoutEngineImplHitTestIntegrationTest {
         val result = anonymousEngine.hitTestOverlay(
             document = document,
             pageId = PageId.generate(),
-            pointPageLocal = PointEMU(x = 100, y = 100)
+            pointPageLocal = PointEMU(x = 100, y = 100),
+            isCandidate = { true }
         )
         assertThat(result).isNull()
     }

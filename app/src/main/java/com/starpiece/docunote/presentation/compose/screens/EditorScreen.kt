@@ -820,11 +820,12 @@ fun EditorScreen(
         ElementControllerSet(
             shapeController = shapeViewModel.transformController,
             imageController = imageViewModel.transformController,
-            hitTestOverlay = { pageId, point ->
+            hitTestOverlay = { pageId, point, isCandidate ->
                 editorDependencies.layoutEngine.hitTestOverlay(
                     editorViewModel.document.value,
                     pageId,
-                    point
+                    point,
+                    isCandidate
                 )
             },
             onSelectShape = { shapeViewModel.selectShape(it) },

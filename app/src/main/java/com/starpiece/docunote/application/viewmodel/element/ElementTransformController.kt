@@ -51,7 +51,7 @@ import kotlin.reflect.KClass
  * # hit 판정은 controller 책임 아님
  *
  * per-type narrowing hit test 표면을 보유하지 않습니다 — hit 단일 권위는 [ElementControllerSet]
- * 의 단일 `hitTestOverlay` 호출 + type-dispatch 입니다(zOrder 정합). controller 는
+ * 의 단일 `hitTestOverlay` 호출 + type-dispatch 입니다(합성 순서 정합). controller 는
  * [ElementControllerSet] 이 type-dispatch 후 호출하는 [select] 진입점만 노출합니다.
  *
  * # drag-중 비동기 정합

@@ -322,7 +322,9 @@ class ResolveHitSelfBodyOwnerLocalTest : BaseTest() {
         val ic = ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
         val set = ElementControllerSet(
             sc, ic,
-            hitTestOverlay = { pid, point -> layoutEngine.hitTestOverlay(documentProvider(), pid, point) }
+            hitTestOverlay = { pid, point, isCandidate ->
+                layoutEngine.hitTestOverlay(documentProvider(), pid, point, isCandidate)
+            }
         )
         return Triple(sc, ic, set)
     }

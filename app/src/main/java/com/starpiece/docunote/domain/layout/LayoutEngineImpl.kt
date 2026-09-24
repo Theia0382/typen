@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.common.logging.identityHex
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.flowSegmentsBetween
+import com.starpiece.docunote.domain.document.inCompositionOrder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
@@ -4193,13 +4194,14 @@ class LayoutEngineImpl(
 
     /**
      * LayoutEngine Spec §11.2 — overlay (PageElement) hit test
-     * (Page-local PointEMU → 가장 위 element).
+     * (Page-local PointEMU → 합성 순서 최상위 후보).
      *
-     * # 책임 (zOrder 역순 + 첫 hit)
+     * # 책임 (합성 역순 + 후보 한정 + 첫 hit)
      *
      * 사용자 좌표 [pointPageLocal] 이 자유 배치 element ([PageElement]) 에 hit 했는지 검사.
-     * 일치 element 가 여러 개인 경우 zOrder **역순** (큰 zOrder = 위 = 먼저 hit) 으로 정렬한
-     * 후 첫 hit element 반환.
+     * [inCompositionOrder] 결과를 뒤집어(합성 순서 최상위부터) [isCandidate] 를 만족하는
+     * element 중 첫 hit element 를 반환한다 — 후보가 아닌 element 는 그 자체가 위에 있어도
+     * 그 아래 후보의 hit 를 막지 않는다.
      *
      * # EphemeralPage 처리 (I-EP1)
      *
@@ -4214,13 +4216,15 @@ class LayoutEngineImpl(
      * @param document hit test 대상 Document
      * @param pageId hit test 대상 Page 의 PageId
      * @param pointPageLocal Page-local EMU 좌표
-     * @return hit 한 [PageElement] (zOrder 가장 큰 것) 또는 null (Page 미발견 / EphemeralPage /
-     *         어떤 element 의 bounds 에도 hit 안 함)
+     * @param isCandidate 선택 가능 여부 판정 — 참인 element 만 hit 후보로 삼는다.
+     * @return hit 한 [PageElement] (합성 순서 최상위 후보) 또는 null (Page 미발견 / EphemeralPage /
+     *         어떤 후보의 bounds 에도 hit 안 함)
      */
     override fun hitTestOverlay(
         document: Document,
         pageId: PageId,
-        pointPageLocal: PointEMU
+        pointPageLocal: PointEMU,
+        isCandidate: (PageElement) -> Boolean
     ): PageElement? {
         // 1. Page 식별
         val page = document.pages.firstOrNull { it.id == pageId } ?: return null
@@ -4228,11 +4232,13 @@ class LayoutEngineImpl(
         // 2. EphemeralPage 분기 — overlays 항상 빈 list (I-EP1) → null
         if (page is EphemeralPage) return null
 
-        // 3. PermanentPage 분기 — overlays 의 zOrder 역순 정렬 후 첫 hit 반환
+        // 3. PermanentPage 분기 — overlays 의 합성 순서 역순에서 후보 중 첫 hit 반환
         val permanentPage = page as? PermanentPage ?: return null
         return permanentPage.overlays
-            .sortedByDescending { it.zOrder }
+            .inCompositionOrder()
+            .asReversed()
             .firstOrNull { element ->
+                if (!isCandidate(element)) return@firstOrNull false
                 // transform 보유 type (Shape/Image) 은 탭점을 element 의 변환으로 역변환한 뒤
                 // raw bounds.contains 로 검사한다. 회전·이동·스케일된 element 의 화면상 가시
                 // 위치를 정확히 hit 하기 위함 (회전 사각형 → 역회전 환원).

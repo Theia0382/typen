@@ -365,7 +365,7 @@ class LayoutEngineImplHitTestTest {
 
         // hit position: 모든 overlay 의 sharedBounds 안.
         val hitPoint = PointEMU(x = 300, y = 300)
-        val result = engine.hitTestOverlay(document, page.id, hitPoint)
+        val result = engine.hitTestOverlay(document, page.id, hitPoint) { true }
 
         assertThat(result).isNotNull()
         assertThat(result).isSameInstanceAs(overlayHigh)  // : zOrder 가장 큰 element
@@ -686,7 +686,7 @@ class LayoutEngineImplHitTestTest {
 
         // 어떤 위치에 hit 해도 EphemeralPage 는 null 반환 (overlays 미보유).
         val hitPoint = PointEMU(x = 100, y = 100)
-        val result = engine.hitTestOverlay(document, ephemeralId, hitPoint)
+        val result = engine.hitTestOverlay(document, ephemeralId, hitPoint) { true }
         assertThat(result).isNull()
     }
 
@@ -747,7 +747,7 @@ class LayoutEngineImplHitTestTest {
 
         // hit position: overlay bounds 밖.
         val hitPoint = PointEMU(x = 500, y = 500)
-        val result = engine.hitTestOverlay(document, page.id, hitPoint)
+        val result = engine.hitTestOverlay(document, page.id, hitPoint) { true }
         assertThat(result).isNull()
     }
 
@@ -839,7 +839,7 @@ class LayoutEngineImplHitTestTest {
 
         // hit position: overlay bounds 안.
         val hitPoint = PointEMU(x = 300, y = 300)
-        val result = engine.hitTestOverlay(document, page.id, hitPoint)
+        val result = engine.hitTestOverlay(document, page.id, hitPoint) { true }
         assertThat(result).isSameInstanceAs(overlay)
     }
 
@@ -865,7 +865,7 @@ class LayoutEngineImplHitTestTest {
 
         val nonExistentPageId = PageId.generate()
         val hitPoint = PointEMU(x = 150, y = 150)
-        val result = engine.hitTestOverlay(document, nonExistentPageId, hitPoint)
+        val result = engine.hitTestOverlay(document, nonExistentPageId, hitPoint) { true }
         assertThat(result).isNull()
     }
 
@@ -897,33 +897,33 @@ class LayoutEngineImplHitTestTest {
 
         // When: right 경계 좌표 hit
         val rightEdgeHit = PointEMU(x = 400L, y = 300L)
-        val resultRight = engine.hitTestOverlay(document, page.id, rightEdgeHit)
+        val resultRight = engine.hitTestOverlay(document, page.id, rightEdgeHit) { true }
 
         // Then: 제외 (반열림 right open) — null
         assertThat(resultRight).isNull()
 
         // When: bottom 경계 좌표 hit
         val bottomEdgeHit = PointEMU(x = 300L, y = 400L)
-        val resultBottom = engine.hitTestOverlay(document, page.id, bottomEdgeHit)
+        val resultBottom = engine.hitTestOverlay(document, page.id, bottomEdgeHit) { true }
 
         // Then: 제외 (반열림 bottom open) — null
         assertThat(resultBottom).isNull()
 
         // When: 우하단 꼭지점 (right + bottom)
         val cornerHit = PointEMU(x = 400L, y = 400L)
-        val resultCorner = engine.hitTestOverlay(document, page.id, cornerHit)
+        val resultCorner = engine.hitTestOverlay(document, page.id, cornerHit) { true }
 
         // Then: 제외 — null
         assertThat(resultCorner).isNull()
 
         // Sanity check: 내부 점 → hit
         val insideHit = PointEMU(x = 300L, y = 300L)
-        val resultInside = engine.hitTestOverlay(document, page.id, insideHit)
+        val resultInside = engine.hitTestOverlay(document, page.id, insideHit) { true }
         assertThat(resultInside).isSameInstanceAs(overlay)
 
         // Sanity check: left / top 경계 (closed) → hit
         val leftTopEdgeHit = PointEMU(x = 200L, y = 200L)
-        val resultLeftTop = engine.hitTestOverlay(document, page.id, leftTopEdgeHit)
+        val resultLeftTop = engine.hitTestOverlay(document, page.id, leftTopEdgeHit) { true }
         assertThat(resultLeftTop).isSameInstanceAs(overlay)
     }
 
@@ -956,17 +956,17 @@ class LayoutEngineImplHitTestTest {
 
         // When: 공유 경계 좌표 (x=400) hit
         val sharedEdgeHit = PointEMU(x = 400L, y = 200L)
-        val result = engine.hitTestOverlay(document, page.id, sharedEdgeHit)
+        val result = engine.hitTestOverlay(document, page.id, sharedEdgeHit) { true }
 
         // Then: B 만 hit (A 의 right 경계 제외 + B 의 left 경계 포함)
         assertThat(result).isSameInstanceAs(overlayB)
 
         // Sanity check: A 내부 (x=300) → A hit
-        val resultA = engine.hitTestOverlay(document, page.id, PointEMU(x = 300L, y = 200L))
+        val resultA = engine.hitTestOverlay(document, page.id, PointEMU(x = 300L, y = 200L)) { true }
         assertThat(resultA).isSameInstanceAs(overlayA)
 
         // Sanity check: B 내부 (x=500) → B hit
-        val resultB = engine.hitTestOverlay(document, page.id, PointEMU(x = 500L, y = 200L))
+        val resultB = engine.hitTestOverlay(document, page.id, PointEMU(x = 500L, y = 200L)) { true }
         assertThat(resultB).isSameInstanceAs(overlayB)
     }
 
@@ -992,14 +992,14 @@ class LayoutEngineImplHitTestTest {
 
         // 가시 위치 중심 = (400000, 200000) — raw bounds (X: 100000~300000) 밖.
         val visibleHit = PointEMU(x = 400000L, y = 200000L)
-        val result = engine.hitTestOverlay(document, pageId, visibleHit)
+        val result = engine.hitTestOverlay(document, pageId, visibleHit) { true }
 
         // translate 역변환 후 (200000, 200000) → raw bounds 안 → hit.
         assertThat(result).isSameInstanceAs(shape)
 
         // 회귀 가드: 원래 raw bounds 중심 (200000, 200000) 은 더 이상 가시 위치 아님 → miss.
         val rawCenterHit = PointEMU(x = 200000L, y = 200000L)
-        assertThat(engine.hitTestOverlay(document, pageId, rawCenterHit)).isNull()
+        assertThat(engine.hitTestOverlay(document, pageId, rawCenterHit) { true }).isNull()
     }
 
     @Test
@@ -1018,7 +1018,7 @@ class LayoutEngineImplHitTestTest {
         // raw-inside (200000, 110000) 을 중심 (200000, 200000) 기준 90°(시계) 회전하면
         //   x = -(110000-200000) + 200000 = 290000,  y = (200000-200000) + 200000 = 200000.
         val visible = PointEMU(290000L, 200000L)
-        val result = engine.hitTestOverlay(document, pageId, visible)
+        val result = engine.hitTestOverlay(document, pageId, visible) { true }
 
         // 역회전 환원 후 raw bounds 안 → hit (회전 사각형 가시 위치 정확 hit).
         assertThat(result).isSameInstanceAs(shape)
@@ -1029,7 +1029,7 @@ class LayoutEngineImplHitTestTest {
         // 동일 가시점이 IDENTITY shape(미회전)에서는 hitTestOverlay miss 임을 강하게 가드.
         val identityShape = newShapeOverlay(bounds = baseBounds, transform = ElementTransform())
         val (identityDoc, identityPage) = documentWithOverlay(identityShape)
-        assertThat(engine.hitTestOverlay(identityDoc, identityPage, visible)).isNull()
+        assertThat(engine.hitTestOverlay(identityDoc, identityPage, visible) { true }).isNull()
     }
 
     @Test
@@ -1046,7 +1046,7 @@ class LayoutEngineImplHitTestTest {
         // 가시 위치: 중심 (200000) 기준 2배 확대된 가장자리 근처 (130000) — raw bounds (150000~250000) 밖.
         // (130000 - 200000)/2 + 200000 = 165000 → raw bounds 안.
         val enlargedHit = PointEMU(x = 130000L, y = 200000L)
-        val result = engine.hitTestOverlay(document, pageId, enlargedHit)
+        val result = engine.hitTestOverlay(document, pageId, enlargedHit) { true }
 
         // scale 역수 분기 단독 (rotate/move 와 독립 경로) → hit.
         assertThat(result).isSameInstanceAs(shape)
@@ -1067,10 +1067,10 @@ class LayoutEngineImplHitTestTest {
 
         // IDENTITY → inverseApplyWithBounds 가 point 그대로 반환 → raw contains 와 비트 동치 (회귀 0).
         val insideHit = PointEMU(x = 200000L, y = 200000L)
-        assertThat(engine.hitTestOverlay(document, pageId, insideHit)).isSameInstanceAs(shape)
+        assertThat(engine.hitTestOverlay(document, pageId, insideHit) { true }).isSameInstanceAs(shape)
 
         val outsideHit = PointEMU(x = 50000L, y = 50000L)
-        assertThat(engine.hitTestOverlay(document, pageId, outsideHit)).isNull()
+        assertThat(engine.hitTestOverlay(document, pageId, outsideHit) { true }).isNull()
     }
 
     // =============================================================
@@ -1091,7 +1091,7 @@ class LayoutEngineImplHitTestTest {
 
         // offsetY = +200000 → 가시 위치 중심 (200000, 400000) — raw bounds (Y: 100000~300000) 밖.
         val visibleHit = PointEMU(x = 200000L, y = 400000L)
-        val result = engine.hitTestOverlay(document, pageId, visibleHit)
+        val result = engine.hitTestOverlay(document, pageId, visibleHit) { true }
 
         // ImageElement translate 역변환 후 raw bounds 안 → hit.
         assertThat(result).isSameInstanceAs(image)
@@ -1111,7 +1111,7 @@ class LayoutEngineImplHitTestTest {
         // 가시 위치 X: 중심 200000 기준 2배 → (130000 - 200000)/2 + 200000 = 165000 (raw 안).
         // raw bounds (X: 150000~250000) 밖인 130000 이 scale 역수 분기 단독으로 hit.
         val resizedHit = PointEMU(x = 130000L, y = 200000L)
-        val result = engine.hitTestOverlay(document, pageId, resizedHit)
+        val result = engine.hitTestOverlay(document, pageId, resizedHit) { true }
 
         assertThat(result).isSameInstanceAs(image)
         assertThat(baseBounds.contains(130000L, 200000L)).isFalse()

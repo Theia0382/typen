@@ -267,7 +267,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         val result = resolveWithHandle(
             downPosition = PointPx(100f, 100f),
@@ -286,7 +286,7 @@ class ResolveHitTest : BaseTest() {
         val set = ElementControllerSet(
             shapeController(backgroundScope),
             imageController(backgroundScope),
-            hitTestOverlay = { _, _ -> null }
+            hitTestOverlay = { _, _, _ -> null }
         )
 
         assertEquals(HitTarget.Empty, resolve(set))
@@ -299,7 +299,7 @@ class ResolveHitTest : BaseTest() {
         stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         val result = resolve(set)
 
@@ -320,7 +320,7 @@ class ResolveHitTest : BaseTest() {
         val set = ElementControllerSet(
             shapeController(backgroundScope),
             imageController(backgroundScope),
-            hitTestOverlay = { _, _ -> null }
+            hitTestOverlay = { _, _, _ -> null }
         )
 
         assertEquals(HitTarget.Text, resolve(set))
@@ -356,7 +356,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         // scale 1: 반경 137,160 → handle hit(grabbedHandle = BOTTOM_RIGHT).
         val atScale1 = resolve(set, scale = 1f)
@@ -383,7 +383,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         // scale 2: 반경 68,580 밖 → handle miss, body 로 fallthrough(grabbedHandle null).
         val result = resolve(set, scale = 2f)
@@ -403,7 +403,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> image })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> image })
 
         // scale 1: 반경 137,160 → image handle hit(BOTTOM_RIGHT).
         val atScale1 = resolve(set, scale = 1f)
@@ -435,7 +435,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(scope)
         val ic = imageController(scope)
         ic.select(image.id)
-        return ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        return ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
     }
 
     /** G6 공통 픽스처 — 선택된 도형 1개(bounds 0..1,000,000, BOTTOM_RIGHT = (1,000,000, 1,000,000)). */
@@ -445,7 +445,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(scope)
         val ic = imageController(scope)
         sc.select(shape.id)
-        return ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        return ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
     }
 
     /** G7 공통 픽스처 — 선택된 이미지 1개(G6 와 동형 bounds·핸들 배치, image 축 동형 확인용). */
@@ -455,7 +455,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(scope)
         val ic = imageController(scope)
         ic.select(image.id)
-        return ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> image })
+        return ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> image })
     }
 
     /** BOTTOM_RIGHT 핸들(1,000,000, 1,000,000)에서 X 축으로 [distanceEmu] 만큼 떨어진 질의점을 주입한다. */
@@ -590,7 +590,7 @@ class ResolveHitTest : BaseTest() {
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
         // body miss — hitTestOverlay null. handle 도 miss(탭점이 handle 반경 밖).
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         assertEquals(HitTarget.TextWithElementSelected, resolve(set))
     }
@@ -604,7 +604,7 @@ class ResolveHitTest : BaseTest() {
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(image))
         ic.select(image.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         assertEquals(HitTarget.TextWithElementSelected, resolve(set))
     }
@@ -615,7 +615,7 @@ class ResolveHitTest : BaseTest() {
         stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         assertEquals(HitTarget.Text, resolve(set))
     }
@@ -636,7 +636,7 @@ class ResolveHitTest : BaseTest() {
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
         // page-keyed resolve miss(hitTestOverlay null) 라도 self-hit 가 우선.
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val result = resolve(set)
 
@@ -658,7 +658,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val result = resolve(set)
 
@@ -680,7 +680,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         // 선택 없음 — self-hit 미진입.
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         val result = resolve(set)
 
@@ -705,7 +705,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         val result = resolve(set)
 
@@ -727,7 +727,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         assertEquals(HitTarget.TextWithElementSelected, resolve(set))
     }
@@ -741,10 +741,10 @@ class ResolveHitTest : BaseTest() {
     // ========================================
     // D3 false-green 재앵커링 (실 LayoutEngineImpl.hitTestOverlay + 실 document 결합)
     //
-    // 직전 self-hit 테스트들은 hitTestOverlay = { _, _ -> shape/null } stub 으로 pageId 를
+    // 직전 self-hit 테스트들은 hitTestOverlay = { _, _, _ -> shape/null } stub 으로 pageId 를
     // 무시한다(false-green) — owner≠band page-keyed miss 경로를 한 번도 실제로 검증하지
     // 못한다. 아래 케이스는 stub 대신 EditorScreen 합성 site 와 동일한 배선
-    // (hitTestOverlay = { pid, point -> engine.hitTestOverlay(document, pid, point) }) 으로
+    // (hitTestOverlay = { pid, point, isCandidate -> engine.hitTestOverlay(document, pid, point, isCandidate) }) 으로
     // 실 LayoutEngineImpl 를 직접 결합해, owner≠band 에서 page-keyed resolve 가 실제로 miss
     // 함을 입증하고 self-hit(page-agnostic) 가 그 miss 를 면역함을 GREEN 으로 봉인한다.
     //
@@ -817,7 +817,7 @@ class ResolveHitTest : BaseTest() {
 
         // 회귀 가드: 실 page-keyed hitTestOverlay(P2, point) 는 owner≠band 라 miss(null).
         val engine = LayoutEngineImpl(MockTextMeasurement(), MockSingleLineBreaker(), LayoutCacheConfig.default())
-        assertNull(engine.hitTestOverlay(document, bandPageId, bodyPoint))
+        assertNull(engine.hitTestOverlay(document, bandPageId, bodyPoint) { true })
 
         assertTrue(result is HitTarget.Element)
         val element = result as HitTarget.Element
@@ -851,7 +851,7 @@ class ResolveHitTest : BaseTest() {
 
         // 회귀 가드: EphemeralPage 밴드 hitTestOverlay 는 항상 null(is EphemeralPage 분기).
         val engine = LayoutEngineImpl(MockTextMeasurement(), MockSingleLineBreaker(), LayoutCacheConfig.default())
-        assertNull(engine.hitTestOverlay(document, ephemeralBandId, bodyPoint))
+        assertNull(engine.hitTestOverlay(document, ephemeralBandId, bodyPoint) { true })
 
         assertTrue(result is HitTarget.Element)
         val element = result as HitTarget.Element
@@ -922,7 +922,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> image })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> image })
 
         val result = resolve(set)
 
@@ -945,7 +945,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         val result = resolve(set)
 
@@ -968,7 +968,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val result = resolve(set)
 
@@ -996,7 +996,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)                          // SELECTED → boundsHandlePositions(ROTATION 포함)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val result = resolve(set)
 
@@ -1019,7 +1019,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         ic.select(image.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val result = resolve(set, scale = 0.4f)
 
@@ -1041,7 +1041,7 @@ class ResolveHitTest : BaseTest() {
         val ic = imageController(backgroundScope)
         ic.select(image.id)
         ic.enterCropMode()
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val result = resolve(set)
 
@@ -1061,7 +1061,7 @@ class ResolveHitTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val result = resolve(set)
 
@@ -1083,7 +1083,7 @@ class ResolveHitTest : BaseTest() {
         stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         assertEquals(HitTarget.Text, resolve(set))
         // 선택 없음 → resolveSelfHandle 즉시 skip(owner-local 사상 미호출) 봉인.
@@ -1107,7 +1107,7 @@ class ResolveHitTest : BaseTest() {
 
         // (a) body 안 down(핸들 미명중, owner-local=center) → self-body body grab(grabbedHandle null).
         stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
-        val bodySet = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val bodySet = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
         val bodyResult = resolve(bodySet)
         assertTrue(bodyResult is HitTarget.Element)
         val bodyElement = bodyResult as HitTarget.Element
@@ -1117,7 +1117,7 @@ class ResolveHitTest : BaseTest() {
         // (b) body 밖 빈 영역 down(핸들·body 미명중) → TextWithElementSelected(element 해제 +
         //     텍스트 처분 라우팅 불변, D18).
         stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
-        val emptySet = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val emptySet = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
         assertEquals(HitTarget.TextWithElementSelected, resolve(emptySet))
     }
 
@@ -1134,13 +1134,13 @@ class ResolveHitTest : BaseTest() {
      */
     private fun realHitTestOverlay(
         documentProvider: () -> Document
-    ): (PageId, PointEMU) -> PageElement? {
+    ): (PageId, PointEMU, (PageElement) -> Boolean) -> PageElement? {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
             cacheConfig = LayoutCacheConfig.default()
         )
-        return { pid, point -> engine.hitTestOverlay(documentProvider(), pid, point) }
+        return { pid, point, isCandidate -> engine.hitTestOverlay(documentProvider(), pid, point, isCandidate) }
     }
 
     /** owner=band 단일 PermanentPage(margins=0 의 큰 page — production hitTestOverlay 가 page 선택 가능). */

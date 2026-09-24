@@ -1400,7 +1400,8 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun hitTestOverlay(
         document: Document,
         pageId: PageId,
-        pointPageLocal: PointEMU
+        pointPageLocal: PointEMU,
+        isCandidate: (PageElement) -> Boolean
     ): PageElement? = null
 
     /**

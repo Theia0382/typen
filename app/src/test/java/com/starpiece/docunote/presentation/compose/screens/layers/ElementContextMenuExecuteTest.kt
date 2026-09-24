@@ -112,7 +112,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
         // type 의 신호까지 실제로 지우는지(P81 순서 불변식)를 이 신호로 재측정한다.
         ic.requestContextMenu(otherImage.id)
         // 미선택 shape — resolve 가 element FIND → first-select 선행.
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         executeElementContextMenu(bodyHit(shape.id), set)
 
@@ -147,7 +147,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
         sc.select(shape.id)
         val originalSelectedId = sc.selectedId.value
         // 오류성 resolve().select() 가 발생하면 selectedId 가 foreign.id 로 뒤집히도록 배선.
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> foreign })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> foreign })
 
         executeElementContextMenu(bodyHit(shape.id), set)
 
@@ -171,7 +171,7 @@ class ElementContextMenuExecuteTest : BaseTest() {
         sc.select(shape.id)
         val originalSelectedId = sc.selectedId.value
         // handle 직접 매핑이면 resolve 자체가 호출되지 않아야 함 — 호출 시 error.
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> error("handle long-press 는 resolve 미호출") })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> error("handle long-press 는 resolve 미호출") })
 
         executeElementContextMenu(handleHit(shape.id), set)
 

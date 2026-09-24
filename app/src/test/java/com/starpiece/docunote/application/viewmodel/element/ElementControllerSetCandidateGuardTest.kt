@@ -94,7 +94,9 @@ class ElementControllerSetCandidateGuardTest : BaseTest() {
         return ElementControllerSet(
             shapeController(scope),
             imageController(scope),
-            hitTestOverlay = { pid, point -> engine.hitTestOverlay(documentFlow.value, pid, point) }
+            hitTestOverlay = { pid, point, isCandidate ->
+                engine.hitTestOverlay(documentFlow.value, pid, point, isCandidate)
+            }
         )
     }
 
