@@ -4,8 +4,10 @@ package com.starpiece.docunote.domain.document.model
  * [PageElement] 종류가 속하는 겹침 층 — 화면·PDF·hit-test 가 공유하는 합성 1차 키.
  *
  * 겹침 층은 두 층으로 나뉜다: 도형·이미지 층([GRAPHICS])이 아래, 손글씨 층([HANDWRITING])
- * 이 위 — 손글씨는 항상 도형·이미지 위에 그려지고 첫 선택 hit 에서 가려지지 않는다
- * ([of] 의 소비자가 [ElementId] 후보를 판정할 때 이 층 값을 1차 키로 쓴다).
+ * 이 위 — 손글씨는 항상 도형·이미지 위에 그려진다. 합성 순서(`inCompositionOrder`)는 이 층
+ * 값을 1차 키로 쓴다. 첫 선택 hit 에서 어떤 element 가 후보인지는 층이 아니라 hit 소비자의
+ * 후보 술어(`ElementControllerSet`)가 정한다 — 손글씨는 후보가 아니어서, 위에 있어도 그 아래
+ * 도형·이미지의 첫 선택을 가리지 않는다.
  *
  * [zOrder] 는 [PageElement.zOrder] 필드에 그대로 실리는 값이다 — 같은 층 안 순서는
  * [PageElement] 를 보유하는 리스트(`PermanentPage.overlays`)의 배열 순서가 정한다.

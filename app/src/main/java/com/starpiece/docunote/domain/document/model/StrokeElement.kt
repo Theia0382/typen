@@ -26,7 +26,7 @@ import kotlinx.serialization.Serializable
  *
  * @property id element 식별자 ([ElementId], Document 안 유일)
  * @property bounds Page-local EMU 바운딩 박스
- * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
+ * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  * @property penType 펜 타입 (PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER)
  * @property color 펜 색상 (ARGB Int)
  * @property baseWidth 펜 기본 굵기 (Points 단위, [PenType.getDefaultWidth] 등 참고)

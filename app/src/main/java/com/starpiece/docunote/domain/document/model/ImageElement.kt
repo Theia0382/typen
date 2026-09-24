@@ -39,7 +39,7 @@ import kotlinx.serialization.Serializable
  *
  * @property id element 식별자 ([ElementId], Document 안 유일)
  * @property bounds Page-local EMU 바운딩 박스 (이미지 시각 크기)
- * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
+ * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  * @property referenceKey `.dnote` 안 media/ 파트 entry key (예: `media/img-{uuid}.png`).
  *                        실제 이미지 바이너리는 `.dnote` media 파트에 저장됨.
  * @property mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`)

@@ -43,7 +43,7 @@ import kotlinx.serialization.Serializable
  * @property id element 식별자 ([ElementId], Document 안 유일)
  * @property bounds Page-local EMU 바운딩 박스 — [geometry] 에서 파생된 캐시 값.
  *                  [geometry].calculateBounds() 와 정합 (I-SE1 invariant, epsilon [RectEMU.EPSILON] 허용).
- * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
+ * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  * @property shapeType 도형 타입 (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW / TEXT_BOX)
  * @property geometry 꼭짓점 / 제어점 (EMU 좌표) — 도형의 **SSoT**.
  *                    [bounds] 는 본 필드에서 파생.

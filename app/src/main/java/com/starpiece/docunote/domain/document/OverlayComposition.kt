@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.document
 import com.starpiece.docunote.domain.document.model.PageElement
 
 /**
- * spec §7.1 / §7.2 — overlay 리스트의 합성 순서(아래 → 위) SSoT.
+ * Domain Model spec §3.9 / §5.8 — overlay 리스트의 합성 순서(아래 → 위) SSoT.
  *
  * # 책임
  *
@@ -21,6 +21,7 @@ import com.starpiece.docunote.domain.document.model.PageElement
  * - 순서 연산(앞으로/뒤로/맨 앞/맨 뒤): "같은 겹침 층 부분열" 을 이 함수의 결과에서 같은
  *   [PageElement.zOrder] 원소를 걸러 얻는다 — 동률 규칙이 바뀌면 순서 연산도 함께 따라오도록,
  *   재유도하지 않고 이 함수 하나에 의존한다.
+ * - 되돌림 대조: undo/redo 의 노출 대상을 좁힐 때 순서만 바뀐 overlay 를 이 순서로 대조한다.
  */
 
 /**
