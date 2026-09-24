@@ -532,23 +532,24 @@ fun EditorCanvas(
     }
 
     // ============================================================================
-    // ephemeral-body·committed skip 게이팅 SSoT — 조작 중(및 release~commit 반영 전) 본체를
-    //   ephemeral 소스로 그리고(ShapeLayer/ImageLayer) committed renderViewport 에서 동일 id 를
-    //   skip 하여 이중 렌더/깜빡임/렌더지연을 제거한다(F1). 본체 ephemeral-body 와 skip 이 동일
-    //   isEphemeralActive 산출값을 단일 참조하도록 본 위치에서 한 번만 산출한다.
+    // ephemeral-body·committed skip 게이팅 SSoT — 조작 중인 본체를 ephemeral 소스로 그리고
+    //   (ShapeLayer/ImageLayer) committed renderViewport 에서 동일 id 를 skip 하여 이중
+    //   렌더/깜빡임/렌더지연을 제거한다(F1). 게이트 값은 선택 controller mode 의
+    //   [ElementTransformMode.isTransforming] 단독이다 — 본체 ephemeral-body 와 skip 이 이
+    //   위치에서 한 번만 산출한 같은 값을 단일 참조한다.
     //
-    // 입력: shapeMode / imageMode(controller.mode) + documentVersion(commit 반영 신호) + 선택 element.
-    //   shapeViewModel / imageViewModel 부재 시 IDLE·null 기본값 → ephemeral-active 0(기존 동작 보존).
+    // 놓는 순간의 커밋([ElementTransformController.finishTransform] / 이미지 crop 커밋)은 mode
+    //   전이보다 먼저, 같은 입력 처리 안에서 반영된다(editor Spec §11.6 `I-EE9`, §28.6). 그래서
+    //   게이트가 꺼지는 재구성은 이미 커밋된 문서를 본다 — 대기 상태를 두지 않는다.
+    //
+    // 입력: shapeMode / imageMode(controller.mode) + 선택 element. shapeViewModel / imageViewModel
+    //   부재 시 IDLE·null 기본값 → ephemeral-active 0(기존 동작 보존).
     // ============================================================================
-    val documentVersion by (editorViewModel?.documentVersion ?: remember { MutableStateFlow(0L) })
-        .collectAsState()
-
     val shapeMode by (shapeViewModel?.shapeMode
         ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
     val selectedShapeElement by (shapeViewModel?.selectedShapeElement
         ?: remember { MutableStateFlow<ShapeElement?>(null) }).collectAsState()
-    val shapeAwaitingCommit = rememberAwaitingCommit(shapeMode, documentVersion)
-    val shapeEphemeralActive = isEphemeralActive(shapeMode, shapeAwaitingCommit)
+    val shapeEphemeralActive = shapeMode.isTransforming
     // 선택 도형의 ephemeral owner override(cross-page 재귀속 채널). idle 은 null → 소비 site 가
     //   `?: document.findOwnerPageId(id)` 로 committed owner 로 fallback(단일 소스 결합).
     val shapeEphemeralOwnerPageId by (shapeViewModel?.shapeEphemeralOwnerPageId
@@ -558,8 +559,7 @@ fun EditorCanvas(
         ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
     val selectedImageElement by (imageViewModel?.selectedImageElement
         ?: remember { MutableStateFlow<ImageElement?>(null) }).collectAsState()
-    val imageAwaitingCommit = rememberAwaitingCommit(imageMode, documentVersion)
-    val imageEphemeralActive = isEphemeralActive(imageMode, imageAwaitingCommit)
+    val imageEphemeralActive = imageMode.isTransforming
     // crop 편집(CROPPING) 프리뷰 게이트 — imageMode.isCropping 단일 참조. true 인 동안 ImageLayer 가
     //   committed·resize-핸들 대신 편집 전용 프리뷰(full source + dim + crop 창 + crop 핸들)를 그린다.
     //   CROPPING 은 isTransforming 에 포함되므로 imageEphemeralActive 도 true → committed viewport
@@ -1917,81 +1917,6 @@ private fun anyTextMenuRectIntersectsViewport(
             left < viewportWidthPx && right > 0f && top < viewportHeightPx && bottom > 0f
         }
     }
-}
-
-/**
- * ephemeral-body·committed skip 게이팅 술어 (게이팅 SSoT).
- *
- * 단순 `mode∈TRANSFORMING` 이 아니라 "ephemeral 이 committed document 와 아직 불일치인 동안" 으로
- * 정의한다 — 조작 중(MOVING / RESIZING / ROTATING) **또는** release 직후 ReplaceOverlay 가
- * documentVersion 에 미반영인 1-cycle([awaitingCommit]).
- *
- * release 시 [ElementTransformController.finishTransform] 은 mode 를 SELECTED 로 **동기 즉시** 전이하나
- * `dispatch(ReplaceOverlay)` 는 비동기다. mode 단독 게이팅이면 mode→SELECTED 순간 ephemeral-body 가
- * 본체를 즉시 중단하고 skip 도 동시 해제되는데 committed document 는 아직 stale → release 직후 1프레임
- * 동안 본체가 "ephemeral 중단 + committed stale" 사이에 빠지는 윈도우가 생긴다. [awaitingCommit] 을
- * OR 로 포함해 commit 이 documentVersion 에 반영될 때까지 ephemeral-body·skip 을 1-cycle 더 유지한다.
- *
- * ephemeral-body([ShapeLayer]/[ImageLayer])와 skip([RenderingPipeline.renderViewport])이 본 동일
- * 산출값을 단일 참조하므로 두 시점이 상시 일치한다.
- */
-private fun isEphemeralActive(mode: ElementTransformMode, awaitingCommit: Boolean): Boolean =
-    mode.isTransforming || awaitingCommit
-
-/**
- * release-frame documentVersion 스냅샷 기반 `awaitingCommit` 산출 (게이팅 SSoT 입력).
- *
- * [mode] 가 조작 중([ElementTransformMode.isTransforming] — MOVING / RESIZING / ROTATING / CROPPING)에서
- * SELECTED 로 전이하는 순간(release / crop 커밋)에 그 프레임의 [documentVersion] 을 스냅샷한다.
- * ReplaceOverlay 커밋이 documentVersion 을 그 스냅샷 초과로 증가시키면 commit 반영 완료로 보고
- * `awaitingCommit→false` 가 된다. 즉 반환값은 "release 했으나 commit 미반영" 인 동안 true 다. crop 은
- * CROPPING→SELECTED(commitCrop) 전이가 동일 경로로 흡수되어, commit 미반영 1-frame 동안 프리뷰 대신
- * committed-form ephemeral 이 유지되므로 settle-gap 깜빡임이 없다. 조작 중에는 false (mode 단독으로
- * [isEphemeralActive] 가 이미 true).
- *
- * 회수(recovery): finishTransform 의 owner-null no-op 경로처럼 release 가 documentVersion 을 증가시키지
- * 않는 경우 commit 신호가 영영 오지 않으므로, mode 가 SELECTED 를 벗어나는(deselect / 재-grab) 다음 전이가
- * 스냅샷을 결정적으로 회수해 stuck-true 를 제거한다.
- *
- * documentVersion 단일 신호원으로 ephemeral-body·skip 해제를 같은 프레임에 정렬한다. (pathCache 무효화는
- * 이 신호와 무관하다 — geometry 합성-key 의 구조적 auto-miss 로 처리되며 documentVersion 에 의존하지 않는다.)
- *
- * @param mode 대상 controller 의 [ElementTransformMode] (ShapeViewModel.shapeMode / ImageViewModel.imageMode).
- * @param documentVersion [EditorViewModel.documentVersion] 현재값.
- * @return release 후 commit 미반영 구간 동안 true.
- */
-@Composable
-private fun rememberAwaitingCommit(mode: ElementTransformMode, documentVersion: Long): Boolean {
-    // release 시점 documentVersion 스냅샷. null = 대기 중 아님(미release 또는 commit 반영 완료).
-    var releaseVersion by remember { mutableStateOf<Long?>(null) }
-    var prevMode by remember { mutableStateOf(mode) }
-
-    // mode 전이(release 검출) + documentVersion 증가(commit 반영 검출)를 단일 effect 에서 처리해
-    // 스냅샷 set/clear 를 같은 신호원에 정렬한다. release 전이 프레임에 스냅샷을 기록하고,
-    // documentVersion 이 그 스냅샷 초과로 증가하면 clear(대기 종료).
-    LaunchedEffect(mode, documentVersion) {
-        val wasTransforming = prevMode.isTransforming
-        if (wasTransforming && mode == ElementTransformMode.SELECTED) {
-            // release 전이 — 이 프레임의 documentVersion 을 스냅샷(이후 초과 증가 = commit 반영).
-            releaseVersion = documentVersion
-        } else {
-            val snapshot = releaseVersion
-            if (snapshot != null &&
-                (documentVersion > snapshot || mode != ElementTransformMode.SELECTED)
-            ) {
-                // 대기 종료 조건 (둘 중 하나):
-                // (a) commit 반영 — documentVersion 이 스냅샷 초과로 증가(정상 release).
-                // (b) 회수(recovery) — mode 가 SELECTED 를 벗어남(deselect→IDLE 또는 재-grab→조작 중).
-                //     finishTransform 의 owner-null no-op 경로는 dispatch 0 → documentVersion 미증가라
-                //     (a) 가 영영 성립하지 않으므로, 다음 mode 전이가 게이팅을 결정적으로 회수해
-                //     stuck-true 를 제거한다(documentVersion 단일 신호원 + mode StateFlow 보조 회수).
-                releaseVersion = null
-            }
-        }
-        prevMode = mode
-    }
-
-    return releaseVersion != null
 }
 
 /**
