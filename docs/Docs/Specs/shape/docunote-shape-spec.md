@@ -705,7 +705,7 @@ fun ShapeLayer(
 )
 ```
 
-`liveShapeOwnerPageTopContentPx` / `ownerPageTopContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner page pageTop(content pixel) 이다. owner 귀속 판정 · null(owner 미해결) 처리(`0f` fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(release-commit 반영 전) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
+`liveShapeOwnerPageTopContentPx` / `ownerPageTopContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner page pageTop(content pixel) 이다. owner 귀속 판정 · null(owner 미해결) 처리(`0f` fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(이동 · 리사이즈 · 회전 — 선택 controller mode 의 `isTransforming`) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
 
 **Z-Order**: `zIndex(2.5f)` -- InkLayer(Z=2) 위, ImageLayer(Z=2.7) · SelectionLayer(Z=2.8) · CursorLayer(Z=3) 아래.
 

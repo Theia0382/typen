@@ -22,7 +22,7 @@
   - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Editor Spec §N" 이 성립하기 위한 전제)
-- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE3`(§23.2) · `I-EE4`(§25.2) · `I-EE5`(§25.3) · `I-EE6`(§25.5) · `I-EE7`(§24.7) · `I-EE8`(§23.4) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE3`(§23.2) · `I-EE4`(§25.2) · `I-EE5`(§25.3) · `I-EE6`(§25.5) · `I-EE7`(§24.7) · `I-EE8`(§23.4) · `I-EE9`(§11.6) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.5 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
@@ -2321,7 +2321,7 @@ class EditorViewModel(
 }
 ```
 
-`viewModelScope.launch` 는 코루틴 안에서 EditorEngine 호출을 실행합니다. EditorEngine 의 호출은 일반적으로 동기 (LayoutEngine 호출 포함) 이지만 ViewModel 이 코루틴 컨텍스트에서 dispatch 하면 향후 비동기 reflow 로의 전환 여지를 보존합니다.
+`viewModelScope.launch` 는 코루틴 안에서 EditorEngine 호출을 실행합니다. `viewModelScope` 는 `Dispatchers.Main.immediate` 위에 있고 본문(EditorEngine · LayoutEngine 호출 포함)에 suspend 지점이 없으므로, main 스레드에서 부른 dispatch 는 그 입력 처리(main 메시지) 안에서 결과 반영까지 끝냅니다 — 다른 즉시 실행 구간 밖에서 부르면 반환 시점에 이미 반영돼 있습니다(§11.6 `I-EE9`).
 
 **dispatch 는 유일한 mutation 진입점입니다** (§1.3 단일 명령 dispatch 진입점 원칙). `dispatch` 가 EditorEngine.execute 를 통해 Document / Cursor / Selection 을 갱신하고 `documentVersion` 을 증가시키므로, 모든 Undo / Redo / snapshot / Auto-save 통합이 이 단일 path 에서 일관 발생합니다. element 조작 ViewModel (Image / Shape) 은 완성 element 를 산출한 뒤 `dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updatedElement))` (§5.5 / §11.1) 로 교체하며, Document 를 직접 치환하지 않습니다. ViewModel 의 Document 직접 치환은 사용자 동작 mutation 이 아닌 **외부 문서 설치** 세 진입점(§1.3)에서만 허용됩니다 — `setDocument` 는 그 공통 위임 대상입니다. `installDocument(sourceKey, document, cursor, selection)` 은 같은 `sourceKey` 로의 재호출을 no-op 으로 만들어(멱등 가드), Activity 재생성으로 host 가 재구성될 때 생존한 ViewModel 의 미저장 편집분이 디스크 구 상태로 덮어써지는 것을 막고, 설치 성공 시 자동 저장의 dirty 를 초기화합니다. `adoptRelayout(document, layoutEngine)` 은 디스크 재독이 아니므로 이 멱등 가드 대상이 아니며, dirty 를 초기화하지 않고 유지합니다(재-layout 이 정규화한 내용의 다음 저장 영속 — [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 재바인딩은 이 위임에 **앞서** 일어나도록 순서가 고정됩니다([ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)). `installRecoveredDocument(sourceKey, document, cursor, selection)` 은 멱등 가드는 `installDocument` 와 공유하되 dirty 는 `adoptRelayout` 처럼 유지합니다(§21.4 — 복구본의 본 파일 영속화가 표준 자동 저장으로 일어나야 하므로). `setDocument` 는 세 진입점 모두에서 UndoStack / RedoStack 을 변동시키지 않으나 (외부 설정은 사용자 mutation 이 아님) `documentVersion` 은 dispatch 와 동일하게 ++ 증가시킵니다 (신규 Document 인스턴스 신호 — Compose recomposition 트리거). dispatch 를 우회한 직접 치환은 `documentVersion` 증가로 Auto-save 는 트리거하더라도 UndoStack push 가 발생하지 않아 Undo / Redo 통합이 손실됩니다.
 
@@ -2478,6 +2478,32 @@ val panelImageStyle = selectedImageElement?.style                          // nu
 **Image 라우팅**: `resolveImageStyleTarget` 순수 helper 가 emit 의 적용 대상을 판정합니다 — Image 선택 중이면 `ImageViewModel.updateSelectedImageStyle` (ReplaceOverlay 단일 dispatch — 선택 element 의 style 교체), 비선택이면 no-op drop 입니다. Image 는 다음-그리기 스타일 상태가 없어 Shape 의 NEXT_DRAW 등가물이 존재하지 않으며, 비선택 분기는 패널 게이트로 정상 흐름에서 도달하지 않는 방어 분기입니다 (emit↔deselect race 방어).
 
 **Undo 입도 결합**: 선택 element 대상 스타일 변경 (Shape / Image 공통) 은 ReplaceOverlay (bufferable = false, §10.2.2) 로 매 dispatch 가 1 Undo entry 입니다. 내용-동일 재적용은 호출측 ViewModel 이 dispatch 전에 차단하며 (§5.5 내용-동일 dirty-guard — Image 는 `ImageStyle` data class 구조적 equality 기준), 연속 조정 UI (두께 Slider) 는 commit 시점 단일 emit 합니다 (§10.2.2).
+
+### 11.6 dispatch 동기 완주 (`I-EE9`) [계약]
+
+> **I-EE9**: main 스레드에서 부른 `EditorViewModel.dispatch` 는 호출한 main 메시지를 벗어나기 전에 결과 반영 — Document · cursor · selection · `documentVersion` · `lastOutcome` · 텍스트 컨텍스트 메뉴 신호(§24.4) — 을 끝낸다. 진행 중인 즉시 실행 구간(다른 `Main.immediate` 코루틴이 디스패처 큐를 거치지 않고 곧바로 실행되고 있는 구간) 밖에서 부르면 — 포인터 입력 처리 · 콜백 · 코루틴 밖 호출이 여기에 든다 — 반환 시점에 이미 반영돼 있다. 그 구간 안에서 중첩으로 부르면 그 구간이 끝나기 전에 반영된다. dispatch 본문(명령 조립 · `EditorEngine.execute` · 결과 반영)에는 suspend 지점을 두지 않고, 다른 스레드로 옮기지도 않는다.
+
+**성립 근거**: dispatch 는 `viewModelScope` 에서 본문을 실행하고, 이 스코프의 디스패처는 `Dispatchers.Main.immediate` 다 — 이미 main 스레드인 호출은 큐를 거치지 않고 그 자리에서 본문을 시작한다. 즉시 실행 구간 안의 중첩 호출은 본문이 그 구간의 이벤트 루프에 들어갔다가 구간이 끝나기 전에 소진된다. `EditorEngine.execute` 는 suspend 함수가 아니고 `EditorViewModel` 에는 suspend 함수가 없으므로, 본문은 한 번 시작하면 중단 없이 끝난다.
+
+**의존처**: 아래 계약은 모두 이 규칙에 기댄다. 각 절이 동기 완주를 서술할 때는 이 절을 정본으로 인용한다.
+
+| # | 의존처 | 기대는 사실 | 위치 |
+|---|---|---|---|
+| 1 | IME 모델 관측(`I-EE5`) | 자기 dispatch 직후 동기로 읽은 모델 관측이 그 결과를 담는다 — 능동 관측 효과를 두지 않는다 | §25.3 |
+| 2 | 편집 엔진의 LayoutEngine 재바인딩 | 명령 실행과 재바인딩이 서로 끼어들지 않는다 — 동기화 장치를 두지 않는 전제다 | §11.2 · [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) |
+| 3 | 포인터 배치 추종 마크 | 탭의 커서 이동 dispatch 가 콜백보다 먼저 끝나, 콜백이 그 dispatch 의 미해상 결과 술어를 읽는다 | [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §20.1 · [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) |
+| 4 | 지점 기반 텍스트 선택의 결과 반환 | long-press 단어 선택 · 다중 tap 선택의 dispatch 직후 읽은 `lastOutcome` 이 그 dispatch 하나의 결과다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtContentPixel` |
+| 5 | 전체 선택 메뉴의 collapse 예외 | `SelectPageText` dispatch 가 반환 전에 비-collapsed selection 을 세워 둔다 | §24.5 |
+| 6 | 앱 일시정지 때의 선택 접기 착지 | `ON_PAUSE` 에서 동기로 부른 선택 접기의 dispatch 가 pause 반환 전에 착지한다 — 본문이 그 자리에서 시작해 중단 없이 끝난다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionPauseCollapseEffect.kt:TextSelectionPauseCollapseEffect` |
+| 7 | element 조작 layer 게이트 | 놓는 순간의 커밋이 mode 전이와 같은 입력 처리 안에서 반영되므로 게이트는 조작 mode 하나다 | §28.6 |
+
+**가드**: 실 main 루퍼에서 dispatch 반환 직후 반영을 단언하는 가드 두 벌이 이 규칙을 봉인한다. 하나는 텍스트 명령용이다 — IME 라우팅 하네스가 dispatch 반환 직후 cursor · `documentVersion` 이 이미 전진해 있음을 단언한다. 다른 하나는 element release 커밋용이다 — 같은 페이지 안 놓기 · 페이지 간 이동 · crop 커밋이 반환 직후 문서에 반영돼 있음을 단언하고, 커밋 없는 종료(취소)가 문서를 바꾸지 않음을 대조한다.
+
+**귀결**: dispatch 본문에 suspend 지점 · 스레드 전환 · 지연 reflow 를 들이는 변경은 위 의존처 전부를 다시 설계하는 일을 동반한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:execute` · 가드 `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorImeEnterRoutingHarnessTest.kt:EditorImeEnterRoutingHarnessTest` · `app/src/test/java/com/starpiece/docunote/application/viewmodel/element/ReleaseCommitSynchronyPremiseTest.kt:ReleaseCommitSynchronyPremiseTest`
+
+관련 ADR: [ADR-0143](/Docs/Decisions/ADR-0143-명령dispatch본문의동기완주계약과비동기전환여지폐기)(§17).
 
 ---
 
@@ -3016,6 +3042,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §22 "되돌림 대상" 용어의 overlay 영역 정의(변경 요소 자체를 운반하고 좌표를 고르지 않음)와 §2.5 Outbound 의 `ElementTransform.transformedAabb` 의존의 근거 — 도메인은 무엇이 바뀌었는지만 운반하고 표시 기하는 합성층이 소유하며, 변환 꼭짓점 · 외접 사각형 산식은 좌표 계산의 권위인 레이아웃 계층에 한 번만 둔다는 결정이다. 선택 메뉴 anchor(§24.4 · §27)의 base 점 산출은 그 단일 산식을 소비하며 산출값은 이 결정으로 바뀌지 않는다. 강조 형상의 종류별 정책은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 가 소유한다 |
 | [ADR-0140](/Docs/Decisions/ADR-0140-텍스트되돌림대상의실제로바뀐문자범위하나와사라진조각) | 텍스트 되돌림 대상의 입도 — 실제로 바뀐 문자 범위 하나와 그 범위에서 사라진 조각 | §10.4 운반값 문단의 문자 범위(복원 후 모델 좌표 · 글자가 남지 않는 되돌림의 접힌 한 점 · 내용 동치 무대상)와 사라진 조각, §22 "되돌림 대상" 용어의 문자 범위 정의의 근거 — 텍스트 되돌림 대상을 변경 문단 전체가 아니라 실제로 바뀐 문자 범위 하나로 좁히고, 대상이 그 범위에서 사라진 (문자, 서식) 조각을 운반하게 한 결정이다. 범위 산출 규칙과 접힌 범위의 밴드 산식은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 · §23.5 가 소유한다. §10.4 의 산출 자리 · `after` 인자 · 정의역 한정과 `UndoStack` 의 push 정책 · 흡수 규칙 · 복원 순서는 이 결정의 영향을 받지 않는다 |
 | [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) | 되돌림 대상 선택의 문서 전역 식별과 비구조 항목의 요소 우선 — 오버플로 자식 순번 운반 | §10.4 운반값 문단의 문서 전역 식별(옮겨진 요소는 도착 page 의 대상)과 대상 축 문단의 오버플로 자식 순번, §22 "되돌림 대상" 용어의 요소 영역 정의의 근거 — 요소와 문단을 문서 전역 식별자로 대조하고, PermanentPage 신설·삭제가 없는 항목에서는 요소 변경을 먼저 대상으로 삼으며, 격상의 되돌림으로 사라진 요소의 표시 자리를 식별자가 아닌 소유 PermanentPage 안 순번으로 운반한 결정이다. [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) 의 다중 변경 문장을 그 국면에 한해 부분 대체하며, 실리는 page 식별자가 언제나 PermanentPage 의 것이라는 대상 축은 그대로다. 대상 선택 순서의 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 이며, `EditorResult` 의 필드 형태와 `UndoStack` 은 이 결정의 영향을 받지 않는다 |
+| [ADR-0143](/Docs/Decisions/ADR-0143-명령dispatch본문의동기완주계약과비동기전환여지폐기) | 명령 dispatch 본문의 동기 완주 계약 — 비동기 전환 여지 폐기와 조작 layer 게이트의 mode 단독 복귀 | §11.6 전체(`I-EE9` — 동기 완주 규칙 · 의존처 · 가드 · 귀결)와 §11.2 의 동기 완주 문장, §28.6 의 조작 layer 게이트 문면(놓은 뒤 선택이 유지되는 동안의 합성 순서 자리 · 놓는 순간의 page bounds clip)의 결정 근거 — dispatch 본문에 suspend 지점 · 스레드 전환 · 지연 reflow 를 두지 않고, 그 사실에 기대는 계약들이 이 규칙 하나를 정본으로 인용하게 한 결정이다. 규칙은 keystone(명령 dispatch SSoT) 조항이 아니라 이 문서의 핵심 규칙이며, 단일 관문 계약([ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT))은 바뀌지 않는다. §24.5 · §25.3 이 적는 동기 완주는 이 규칙의 인용이다. [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) 의 (−) 항이 재검토 조건으로 둔 dispatch 본문의 비동기 전환은 이 결정으로 닫히며, ADR-0066 · [ADR-0083](/Docs/Decisions/ADR-0083-IME버퍼정합의coordinator모델관측재동기) · [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) 은 대체하지 않는다 |
 
 ---
 
@@ -3735,7 +3762,7 @@ fragment 의 rect 는 page-local EMU 다. `PositionCalculator.documentToScreenRe
 
 두 갈래는 `EditorEngine` 의 반환 형상에서 **서로소**다 — `WordAbsentCaretPlaced` 는 항상 collapsed selection 을 함께 돌리므로 우선순위는 형식적 안전장치일 뿐 충돌 케이스가 없다.
 
-`applyOutcome` 은 dispatch 결과 착지점에서 selection 대입 직후 **매 dispatch 마다 정확 1회**, 외부 문서 설치가 1회 호출한다. `Selection` 신호의 수명은 selection 의 수명과 같다 — 선택이 살아 있는 동안 어떤 outcome 이 와도 메뉴가 유지되고, 선택이 collapse 되면 메뉴도 함께 사라진다. `Caret` 신호는 다음 dispatch 또는 명시 소거(§24.5)까지의 1 회성이다. Undo / Redo 는 selection 을 collapsed 로 돌리므로(§10.3) 되돌리기로 `Selection` 신호가 재파생되는 경우는 없다. 신호와 selection 갱신이 같은 결과 처리 안에서 순서대로 일어나므로 메뉴가 자기 표출 프레임에서 스스로 닫히는 경합이 없다. 신호를 어댑터가 아니라 application 이 파생하는 이유는 dispatch 가 비동기라 어댑터 시점의 selection 이 이전 값이기 때문이다.
+`applyOutcome` 은 dispatch 결과 착지점에서 selection 대입 직후 **매 dispatch 마다 정확 1회**, 외부 문서 설치가 1회 호출한다. `Selection` 신호의 수명은 selection 의 수명과 같다 — 선택이 살아 있는 동안 어떤 outcome 이 와도 메뉴가 유지되고, 선택이 collapse 되면 메뉴도 함께 사라진다. `Caret` 신호는 다음 dispatch 또는 명시 소거(§24.5)까지의 1 회성이다. Undo / Redo 는 selection 을 collapsed 로 돌리므로(§10.3) 되돌리기로 `Selection` 신호가 재파생되는 경우는 없다. 신호와 selection 갱신이 같은 결과 처리 안에서 순서대로 일어나므로 메뉴가 자기 표출 프레임에서 스스로 닫히는 경합이 없다. 신호를 어댑터가 아니라 application 이 파생하는 이유는 결과 처리 착지점 한 곳(`applyResult` · 외부 설치의 `setDocument`)이 selection 과 outcome 을 바꾸는 모든 생산자 — 제스처 어댑터 · 하드웨어 키 · IME · 툴바 · Undo/Redo · 외부 문서 설치 — 를 빠짐없이 덮기 때문이다. 어댑터마다 파생을 두면 생산자가 늘 때마다 파생 누락이 생긴다(래치를 두지 않는 이유와 같다).
 
 파생이 상태를 쌓지 않는(래치를 두지 않는) 형태인 것이 규칙의 본체다 — 래치는 선택을 만드는 새 생산자가 늘어날 때마다 "선택은 살아 있는데 메뉴는 없는" 상태를 다시 낳는다.
 
@@ -3809,7 +3836,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 | **여백 tap** | 히트 성립 여부로 두 갈래다. **① 페이지 사각형 밖** — 입력 어댑터가 **조건 없이** `collapseSelectionIfActive()` 를 호출하고 IME 세션을 종료한다(`onTapOutsidePage` 통지 — §18.8). 두 형상을 아우른다: 페이지 히트 자체가 실패하는 **문서 누적 세로 extent 밖**(첫 페이지 위 · 마지막 페이지 아래)과, 히트는 성립하나 그 페이지의 **좌우 사각형 밖**(좌·우 회색 전부 — 여백 값 무관). 그리기·지우기 도구의 첫 down 이 페이지 사각형 밖이면 그 down 도 이 갈래로 처분된다(시작 게이트 — 잉크·도형·지우기를 시작하지 않으며, 시작 정의역의 정본은 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 · [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §4.4). 둘 다 `MoveCursor` 를 dispatch 하지 않으므로 파생 재계산이 일어나지 않으며, 명시 호출이 없으면 선택과 메뉴가 그대로 남는다. 메뉴가 떠 있어도 이 tap 은 팝업에 소비되지 않고 **한 번에** 착지한다(§24.4 Popup 속성 계약). **② 히트 성립 + 텍스트 미해상(페이지 사각형 안)** — `hitTestText` 가 매핑을 돌려주지 않는 지점이다. 그 정의역은 적중 게이트 `contentArea ∪ (그 페이지 텍스트 extent ∩ page bounds)` 의 밖, 즉 **텍스트 extent 밖 여백**이다(게이트와 텍스트 extent 의 정의는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §11.1 이 소유한다). 도달 형상 예시: 텍스트가 그려지지 않은 페이지 안 **상하 여백 띠**와 (여백이 0 보다 클 때) 페이지 안 **좌·우 여백 띠**다 — 페이지 밖 좌우 회색은 ① 갈래(세션 종료)로 먼저 갈린다. 퇴화 구성에서 여백까지 나와 그려진 강제 배치 글자(강제 1 줄 · 강제 1 문자)의 자리는 게이트 안이라 이 갈래가 아니다 — 그 위 tap 은 "본문 텍스트 위 tap" 행이며 캐럿이 그 글자에 놓인다. 어댑터는 `MoveCursor(Coordinate)` 를 dispatch 하고, 엔진이 활성 selection 을 Document 순서 시작점으로 접으며 cursor 도 그 지점으로 옮긴다 — **캐럿은 찍은 지점에 놓이지 않는다**. outcome 은 미해상 `NoOp` 이라 관측 채록은 유지된다. long-press 는 이 갈래가 아니다(§24.1 첫 행 — selection 보존) |
 | **본문 텍스트 위 tap** | 그 tap 이 내는 `MoveCursor` 가 selection 을 collapse 시키고, 그 결과의 파생 재계산이 신호를 소멸시킨다("다음 dispatch" 행과 같은 경로다). 해상에 실패한 tap 의 처분은 "여백 tap" 행 ② 다 |
 | **back** | `collapseSelectionIfActive()` 를 호출한다. back 은 텍스트 메뉴 신호 또는 선택 element 메뉴 신호가 있을 때만 소비되므로, 둘 다 없을 때의 기존 back 동작은 보존된다. 텍스트 메뉴에는 별도 dismiss API 가 없다 — 메뉴가 선택의 파생이므로 선택을 접는 것이 곧 메뉴를 닫는 것이다. 소프트 키보드가 떠 있으면 첫 back 은 시스템이 키보드 하강에 소비하고, 그 하강 에지(§18.8)가 세션 · 선택 · 메뉴를 한 번에 정리한다 — 이 행이 규정하는 back 소비는 키보드가 없는 상태의 back 이다. 편집형 필드가 focus 를 쥔 동안은 첫 back 이 그 필드의 키보드만 내리고(문서 세션은 이미 비활성이라 하강 에지는 무발화) 둘째 back 이 이 행이다 — 양보 중 보존된 선택 · 메뉴는 그때 접힌다. 색상 팔레트 팝업이 떠 있으면 팔레트 자신의 back 처리가 먼저 소비한다(§18.9 — 나중에 등록된 처리가 먼저 불리는 LIFO). 이는 §18.7 의 앱-소유 규범에 대한 **명시 예외**이며, 사유는 focus 를 갖지 않는 창이 back 을 창으로 받지 못해 달리 닫을 수단이 없다는 데 있다. 소프트 키보드와 색상 팔레트가 함께 떠 있으면 두 규칙이 그 순서로 겹친다 — 첫 back 은 시스템이 키보드 하강에 소비하고(팔레트는 그대로 떠 있고, 그 하강 에지가 세션 · 선택 · 메뉴를 정리한다), 둘째 back 은 팔레트가 소비해 닫히며(세션 전이 없음), 그 뒤의 back 이 키보드가 없는 상태의 back 이다. 소프트 키보드가 떠 있는 동안 back 키는 편집 화면보다 IME 가 먼저 받으므로, 앱 안의 back 처리(팔레트 · 이 행)는 어느 것도 키보드 하강보다 앞서 불리지 않는다 |
-| **메뉴 항목 tap** | 액션 실행 후 **전체 선택을 제외한** 항목 종류를 가리지 않고 `collapseSelectionIfActive()` 를 호출한다 — 복사는 선택과 메뉴가 **함께** 소멸하고, 붙여넣기·잘라내기·삭제는 각자의 명령(`InsertText`/`DeleteSelection`)이 이미 selection 을 collapse 시키므로 멱등 호출이다. **전체 선택은 이 호출을 건너뛴다**(§24.8, 이 절 계약의 유일한 예외) — `SelectPageText` dispatch 가 동기 완주해 이 시점에 이미 비-collapsed selection 이 서 있고, 조건 없이 collapse 를 부르면 방금 세운 선택이 즉시 접히기 때문이다 |
+| **메뉴 항목 tap** | 액션 실행 후 **전체 선택을 제외한** 항목 종류를 가리지 않고 `collapseSelectionIfActive()` 를 호출한다 — 복사는 선택과 메뉴가 **함께** 소멸하고, 붙여넣기·잘라내기·삭제는 각자의 명령(`InsertText`/`DeleteSelection`)이 이미 selection 을 collapse 시키므로 멱등 호출이다. **전체 선택은 이 호출을 건너뛴다**(§24.8, 이 절 계약의 유일한 예외) — `SelectPageText` dispatch 가 동기 완주해(§11.6 `I-EE9`) 이 시점에 이미 비-collapsed selection 이 서 있고, 조건 없이 collapse 를 부르면 방금 세운 선택이 즉시 접히기 때문이다 |
 | **툴바 탭 전환** | 탭 패널이 **실제 탭 전이**에서만 올리는 콜백(같은 탭 재-tap 은 미발화)을 화면이 받아 `collapseSelectionIfActive()` 를 호출한다. 탭 전환은 `InputMode` 를 바꾸지 않으므로 모드 전환 트리거가 덮지 못하는 축이다. 이 콜백은 탭 패널 공개 컴포저블의 **필수 파라미터**(기본값 없음)다 — §18.2 공개 파라미터 계약과 같은 이유(기본값을 두면 호출부의 배선 누락이 컴파일을 통과해 소거가 조용히 끊긴다) |
 | **element 선택 전이** | 도형·이미지 선택이 성립하면 `collapseSelectionIfActive()` 를 호출한다 — 텍스트 메뉴 신호와 element 메뉴 신호가 동시에 non-null 로 지속하는 상태를 만들지 않는다 |
 | **비-collapsed 텍스트 선택 성립** | 위 "element 선택 전이" 행의 **대칭**이다([ADR-0115](/Docs/Decisions/ADR-0115-비collapsed텍스트선택성립시element선택대칭해제) — 상호 배제의 양방향화) — 텍스트 selection 이 collapsed 에서 비-collapsed 로 전이하면 element 선택을 해제한다. 이 행은 `collapseSelectionIfActive()` 를 거치지 않는다 — 텍스트 selection 자신은 유지된 채 element 쪽만 해제되는 역방향 벨트이며, 아래 단일 진입점 서술의 대상 밖이다 |
@@ -4004,7 +4031,7 @@ Android 의 IME 는 여러 편집 명령을 `beginBatchEdit` … `endBatchEdit` 
 
 > **I-EE5**: `ImeInputCoordinator.onImeValueChange` 는 도착한 값을 곧바로 사상하지 않는다 — 사용 시점에 동기로 읽은 모델 관측(`observeModel()`)과 직전 기록해 둔 기대 상태를 대조해 `assessImeMappingHealth` 가 건전 판정(`null`)을 돌려줄 때만 dispatch 한다. 위반(비-null 사유)이면 dispatch 0 · buffer 는 빈 값으로 재동기한다.
 
-**관측 공급자**: 생성자 인자 `observeModel: () -> ImeModelObservation` 이 사용 시점마다 `EditorViewModel` 의 `cursor`/`documentVersion` StateFlow 값과 `CursorPrecedingText.textBefore`(도메인 순수 함수 — 커서 소유 문단 안에서만, 문단 경계를 넘지 않는 창 조회)의 결과를 묶어 반환한다. 능동 관측 효과(`LaunchedEffect`/`snapshotFlow`)는 두지 않는다 — `EditorViewModel.dispatch` 가 suspend 지점 없이 `Main.immediate` 에서 동기 완주하므로, dispatch 직후 시점에 관측하면 그 결과가 이미 반영돼 있다.
+**관측 공급자**: 생성자 인자 `observeModel: () -> ImeModelObservation` 이 사용 시점마다 `EditorViewModel` 의 `cursor`/`documentVersion` StateFlow 값과 `CursorPrecedingText.textBefore`(도메인 순수 함수 — 커서 소유 문단 안에서만, 문단 경계를 넘지 않는 창 조회)의 결과를 묶어 반환한다. 능동 관측 효과(`LaunchedEffect`/`snapshotFlow`)는 두지 않는다 — `EditorViewModel.dispatch` 가 suspend 지점 없이 `Main.immediate` 에서 동기 완주하므로(§11.6 `I-EE9`), dispatch 직후 시점에 관측하면 그 결과가 이미 반영돼 있다.
 
 **기대 상태와 재기준선**: `ImeModelExpectation(cursor, documentVersion)` 은 두 지점에서 다시 잡힌다 — ① `resetBuffer`/`resyncBufferToModel` 말미(빈 값 대입 직후 관측), ② `onImeValueChange` 의 dispatch 루프 말미(자기 dispatch 반영 직후 관측) — 이 갈래는 사상 명령이 0 건인 항등 값에서도 지나가므로 재기준선은 그때도 갱신된다. 하드웨어 키 경로(Handle)의 dispatch 는 coordinator 를 지나지 않으므로 ① 이 그 경로의 유일한 재기준선 지점이다.
 
@@ -4290,9 +4317,9 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 ### 28.6 조작 중 · 그리기 미리보기의 표시 [계약]
 
-이동 · 리사이즈 · 회전 중인 도형·이미지와 crop 세션 중인 이미지, 그리고 그리기 중인 도형 미리보기는 합성 순서 밖에서 그려진다 — committed 본체는 합성에서 빠지고 편집 화면의 레이어가 합성 캔버스 전체 위에 그린다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3). 그래서 **그동안만 손글씨 위로 보이고**, 놓거나 crop 세션을 끝내거나 그리기를 확정하는 순간 합성 순서의 자리(손글씨 아래 · 층 안 원래 순서)로 돌아간다. 결함이 아니라 계약된 표시이며, PDF · 썸네일에는 나타나지 않는다.
+이동 · 리사이즈 · 회전 중인 도형·이미지와 crop 세션 중인 이미지, 그리고 그리기 중인 도형 미리보기는 합성 순서 밖에서 그려진다 — committed 본체는 합성에서 빠지고 편집 화면의 레이어가 합성 캔버스 전체 위에 그린다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3). 그래서 **그동안만 손글씨 위로 보이고**, 놓거나 crop 세션을 끝내거나 그리기를 확정하는 순간 합성 순서의 자리(손글씨 아래 · 층 안 원래 순서)로 돌아간다. 놓은 뒤 선택이 유지되는 동안에도 그 자리에 머문다 — 조작 layer 의 게이트는 선택 controller 의 조작 mode(`isTransforming`) 하나이고, 놓는 순간의 커밋은 mode 전이와 같은 입력 처리 안에서 이미 반영돼 있다(§11.6). 조작 layer 는 page bounds clip([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3)을 거치지 않으므로 조작 중에는 페이지 밖으로 걸친 부분이 보이고, 놓는 순간 합성 경로의 page bounds clip 에 잘린다. 결함이 아니라 계약된 표시이며, PDF · 썸네일에는 나타나지 않는다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:isTransforming`
 
 ### 28.7 Undo 와 되돌림 노출 [계약]
 

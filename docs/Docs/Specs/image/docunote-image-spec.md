@@ -870,7 +870,7 @@ fun ImageLayer(
 | 파라미터 | 설명 |
 |---------|------|
 | `selectedImageElement` | 선택된 이미지 (null이면 렌더링 스킵) |
-| `imageEphemeralActive` | 조작 중(release-commit 반영 전) 한정으로 선택 이미지 본체를 ephemeral 소스로 함께 그릴지 게이팅 |
+| `imageEphemeralActive` | 조작 중(이동 · 리사이즈 · 회전 · crop 세션 — `isTransforming`) 한정으로 선택 이미지 본체를 ephemeral 소스로 함께 그릴지 게이팅 |
 | `ownerPageTopContentPx` | 선택 이미지 owner page 의 pageTop(content pixel). 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 |
 | `mediaContext` | 매체(Editor / Thumbnail / PDF) 별 DPI / 색상 공간 context |
 | `imageRenderer` | 이미지 렌더러 (EditorDependencies에서 주입) |
