@@ -137,9 +137,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
   * 전용 [kotlinx.coroutines.test.TestCoroutineScheduler] 를 소유한다.
   *
   * 주입 대상은 썸네일 생성을 실제로 launch 하는 인스턴스다 — [repository](주 인스턴스),
-  * 순서 검증용 `orderingRepo`, purge 격리 검증용 LLR-PURGE-1~3 의 `newRepo` 3곳(각자
+  * 순서 검증용 `orderingRepo`, purge 격리 검증용 LLR-PURGE-1~3·5 의 `newRepo` 4곳(각자
   * 전용 [ThumbnailCache]·격리 디렉터리를 쓰되 결정화를 위해 동일 [testDispatcher] 공유)
-  * 총 5곳이다. 재시작·인덱스 자가 복구만 관측하고 썸네일을 launch 하지 않는 그 외
+  * 총 6곳이다. 재시작·인덱스 자가 복구만 관측하고 썸네일을 launch 하지 않는 그 외
   * `newRepo` 계열(예: LLR-IDX-1)은 주입하지 않는다.
   *
   * 진짜 동시성(real thread race)을 검증하는 테스트(T25 `raceRepo` / LLR-S3-1a
@@ -1957,7 +1957,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  // ================================================================
- // D6 — 1회 purge (LLR-PURGE-1~4)
+ // 썸네일 렌더 규약 1회 purge (LLR-PURGE-1~5)
  //
  // 각 테스트는 shared `repository`(setup() 에서 이미 백그라운드 initJob 이 진행 중)와
  // 격리하기 위해, `context.cacheDir` 대신 테스트 전용 하위 디렉터리를 cacheDir 로 주입한
@@ -2013,7 +2013,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(isolatedCache.get("stale-item")).isNull()
  val marker = File(thumbDir, ".render-contract")
  assertThat(marker.exists()).isTrue()
- assertThat(marker.readText().trim()).isEqualTo("4")
+ assertThat(marker.readText().trim()).isEqualTo("5")
  newScope.cancel()
  }
 
@@ -2029,7 +2029,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  thumbDir.mkdirs()
  val preservedFile = File(thumbDir, "preserved-item.webp")
  preservedFile.writeBytes(byteArrayOf(4, 5, 6))
- File(thumbDir, ".render-contract").writeText("4")
+ File(thumbDir, ".render-contract").writeText("5")
 
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
@@ -2089,7 +2089,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  assertThat(staleFile.exists()).isFalse()
  val marker = File(thumbDir, ".render-contract")
  assertThat(marker.exists()).isTrue()
- assertThat(marker.readText().trim()).isEqualTo("4")
+ assertThat(marker.readText().trim()).isEqualTo("5")
  newScope.cancel()
  }
 
@@ -2161,10 +2161,51 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(staleFile.exists()).isFalse()
  assertThat(marker.exists()).isTrue()
- assertThat(marker.readText().trim()).isEqualTo("4")
+ assertThat(marker.readText().trim()).isEqualTo("5")
  // (2) purge 가 새 항목의 생성보다 뒤에 실행됐다면 아래 파일도 함께 지워졌을 것이다.
  val newItemThumb = File(thumbDir, "${item.id}.webp")
  assertThat(newItemThumb.exists()).isTrue()
+ newScope.cancel()
+ }
+
+ /**
+ * LLR-PURGE-5: 마커가 직전 세대 값("4" — 겹침 층 로드 정규화 도입 이전 렌더 규약)이면
+ * 현재 버전과 불일치이므로 다시 purge 하고 마커를 현재 버전("5")으로 재기록한다.
+ * LLR-PURGE-3 과 같은 구조이나 "1"(축 도입 이전 전체)이 아니라 "4"(바로 이전 세대)
+ * 하나만 어긋난 경우를 별도로 봉인한다.
+ */
+ @Test
+ fun LLR_PURGE_5_previousGenerationMarker_rePurgesAndRewritesMarker() = runTest(testDispatcher) {
+ val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+ val isolatedCacheDir = isolatedThumbnailCacheDir(context)
+ val thumbDir = File(isolatedCacheDir, "library/thumbnails")
+ thumbDir.mkdirs()
+ val staleFile = File(thumbDir, "stale-item.webp")
+ staleFile.writeBytes(byteArrayOf(7, 8, 9))
+ File(thumbDir, ".render-contract").writeText("4")
+
+ val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+ val newRepo = LocalLibraryRepository(
+ fileManager = fileManager,
+ documentRepository = documentRepository,
+ saveFailureStore = saveFailureStore,
+ recoverySnapshotStore = recoverySnapshotStore,
+ indexStore = indexStore,
+ applicationScope = newScope,
+ thumbnailGenerator = thumbnailGenerator,
+ thumbnailCache = ThumbnailCache(),
+ cacheDir = isolatedCacheDir,
+ defaultFileNameGenerator = defaultFileNameGenerator,
+ pdfExporter = pdfExporter,
+ thumbnailDispatcher = testDispatcher,
+ )
+
+ newRepo.get("무관한-id")
+
+ assertThat(staleFile.exists()).isFalse()
+ val marker = File(thumbDir, ".render-contract")
+ assertThat(marker.exists()).isTrue()
+ assertThat(marker.readText().trim()).isEqualTo("5")
  newScope.cancel()
  }
 

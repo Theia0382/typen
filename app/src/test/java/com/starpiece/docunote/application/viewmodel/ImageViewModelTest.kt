@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.graphics.BitmapFactory
 import android.net.Uri
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -64,7 +65,7 @@ import org.junit.Test
  * - [ContentResolver] / [ImageEngine] 도 mockk(relaxed = true) — delete / transform
  * path 는 두 의존성을 호출하지 않음 (insert path 만 사용).
  * - `editorViewModel.document` StateFlow 는 [MutableStateFlow] backed 로 stub —
- * [ImageViewModel] init 시점의 `stateIn` eager subscription 정합 (`allImageElements`).
+ * [ImageViewModel] init 시점의 `stateIn` eager subscription 정합 (`imageEnabledReorders`).
  *
  * # 검증 시나리오 매트릭스
  *
@@ -91,6 +92,10 @@ import org.junit.Test
  * (replace 핸들 캐시 동기 갱신 + 가드 결합).
  * 13. **선택 영역 없음** — selectImage 호출 0 → updateSelectedImageStyle → dispatch 0 + 예외 0
  * (선두 null-guard silent no-op).
+ *
+ * ## 순서 조정 forward (ReorderOverlay)
+ * 14. **forward** — imageEnabledReorders 가 controller 활성 집합을 그대로 노출(무선택 null ·
+ * 선택 후 집합), reorderSelectedImage → 단일 ReorderOverlay dispatch.
  *
  * # 비검증 영역 (책임 분리)
  *
@@ -442,8 +447,8 @@ class ImageViewModelTest : BaseTest() {
  /**
  * transform 직후 selectedImageElement (핸들 SSoT) 가 완성 element 로 동기 갱신.
  *
- * dispatch 의 document StateFlow 갱신은 coroutine 으로 뒤따르나, 핸들 캐시는 dispatch
- * 직후 동기 갱신되어 핸들 렌더링 즉시 정합.
+ * 핸들 캐시는 dispatch 와 같은 호출 안에서 완성 element 로 갱신된다(이 테스트는
+ * EditorViewModel 을 격리하므로 document 반영은 보지 않는다).
  */
  @Test
  fun `transform — 핸들 캐시(selectedImageElement) 가 완성 element 로 동기 갱신`() = runTest {
@@ -744,7 +749,7 @@ class ImageViewModelTest : BaseTest() {
 
  val builtElement = imageElementAt(left = 0, top = 0, right = 800, bottom = 600)
  every {
- imageEngine.buildImage(any(), any(), any(), any(), any(), any())
+ imageEngine.buildImage(any(), any(), any(), any(), any())
  } returns builtElement
 
  val captured = slot<EditorCommand.AddOverlay>()
@@ -769,6 +774,37 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(builtElement, captured.captured.element)
  } finally {
  unmockkStatic(BitmapFactory::class)
+ }
+ }
+
+ // ========================================
+ // 순서 조정 forward (ReorderOverlay)
+ // ========================================
+
+ /**
+ * [ImageViewModel.imageEnabledReorders] 는 controller 활성 집합의 read-only forward 이고,
+ * [ImageViewModel.reorderSelectedImage] 는 controller `reorder` 의 thin forward 로 단일
+ * [EditorCommand.ReorderOverlay] 를 발행한다.
+ */
+ @Test
+ fun `reorderSelectedImage — imageEnabledReorders forward + 단일 ReorderOverlay dispatch`() = runTest {
+ // Arrange — 같은 겹침 층 [I1, I2], I1 선택.
+ val i1 = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ val i2 = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(i1, i2))
+ assertEquals(null, imageViewModel.imageEnabledReorders.value)
+ imageViewModel.selectImage(i1.id)
+ assertEquals(setOf(OverlayReorder.TO_FRONT, OverlayReorder.FORWARD), imageViewModel.imageEnabledReorders.value)
+
+ // Act
+ imageViewModel.reorderSelectedImage(OverlayReorder.FORWARD)
+
+ // Assert — owner pageId + i1.id + FORWARD 로 단일 ReorderOverlay dispatch.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.ReorderOverlay(pageId, i1.id, OverlayReorder.FORWARD))
+ }
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReorderOverlay>())
  }
  }
 

@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.inCompositionOrder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -55,7 +56,7 @@ import org.robolectric.annotation.Config
 /**
  * [DefaultPageRenderer] 단위 테스트.
  *
- * # 검증 매트릭스 (DPR-1 ~ DPR-12)
+ * # 검증 매트릭스 (DPR-1 ~ DPR-13)
  *
  * | ID | 시나리오 | 검증 |
  * |:-:|---|---|
@@ -73,6 +74,7 @@ import org.robolectric.annotation.Config
  * | **DPR-10** | dirtyRect culling — overlay 미교차 skip | StrokeRenderer 호출 수 |
  * | **DPR-11** | Background fallback 호출 (Plain — UDQ-2) | BackgroundRenderer.render 호출 |
  * | **DPR-12** | LineLayout cache miss → entry skip (호출자 책임 정책) | TextRenderer 호출 0 |
+ * | **DPR-13** | 합성 순서(`inCompositionOrder`) 가 겹침 층 교차(도형·이미지 층 < 손글씨 층)로 그려진다 | 3 sub-renderer 교차 verifyOrder |
  *
  * # 격리 / 검증 전략
  *
@@ -1332,6 +1334,38 @@ class DefaultPageRendererTest : BaseTest() {
         // Background 는 정상 호출됨 (paragraph 와 무관)
         verify(exactly = 1) {
             backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
+        }
+    }
+
+    /**
+     * DPR-13: `renderOverlays` 가 [inCompositionOrder] 를 소비해 겹침 층 교차(도형·이미지 층
+     * zOrder=0 < 손글씨 층 zOrder=1) 순으로 sub-renderer 를 호출한다. 입력 list [S, K, I, K2]
+     * (같은 층 안 순서는 list 순서 보존) → 합성 순서 [S, I, K, K2].
+     */
+    @Test
+    fun dpr13_overlays_renderedInCompositionOrder_acrossStackingTiers() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val s = makeShapeElement(id = "s", zOrder = 0)
+        val k = makeStrokeElement(id = "k", zOrder = 1)
+        val i = makeImageElement(id = "i", zOrder = 0)
+        val k2 = makeStrokeElement(id = "k2", zOrder = 1)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(s, k, i, k2),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubSlice(page, page, emptyList())
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verifyOrder {
+            shapeRenderer.render(canvas, s, mediaContext)
+            imageRenderer.render(canvas, i, mediaContext)
+            strokeRenderer.render(canvas, k, mediaContext)
+            strokeRenderer.render(canvas, k2, mediaContext)
         }
     }
 

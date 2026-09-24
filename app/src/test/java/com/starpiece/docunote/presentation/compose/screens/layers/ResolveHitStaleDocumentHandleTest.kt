@@ -332,7 +332,7 @@ class ResolveHitStaleDocumentHandleTest : BaseTest() {
     }
 
     private fun controllerSet(): ElementControllerSet =
-        ElementControllerSet(shapeCtl, imageCtl, hitTestOverlay = { _, _ -> null })
+        ElementControllerSet(shapeCtl, imageCtl, hitTestOverlay = { _, _, _ -> null })
 
     /** live D1 — owner page(P2)에 element 존재. */
     private fun liveDoc(ownerElement: PageElement): Document = Document(

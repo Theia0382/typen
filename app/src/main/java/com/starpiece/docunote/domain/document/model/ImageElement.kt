@@ -39,7 +39,7 @@ import kotlinx.serialization.Serializable
  *
  * @property id element 식별자 ([ElementId], Document 안 유일)
  * @property bounds Page-local EMU 바운딩 박스 (이미지 시각 크기)
- * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
+ * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  * @property referenceKey `.dnote` 안 media/ 파트 entry key (예: `media/img-{uuid}.png`).
  *                        실제 이미지 바이너리는 `.dnote` media 파트에 저장됨.
  * @property mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`)
@@ -108,6 +108,28 @@ class ImageElement(
         return ImageElement(
             id = id,
             bounds = translatedBounds,
+            zOrder = zOrder,
+            referenceKey = referenceKey,
+            mimeType = mimeType,
+            transform = transform,
+            style = style
+        )
+    }
+
+    /**
+     * 겹침 층 값만 바꾼 [ImageElement] 반환 ([PageElement.withZOrder] override).
+     *
+     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [referenceKey] /
+     * [mimeType] / [transform] / [style] 을 모두 보존한다.
+     *
+     * @param zOrder 새로 배정할 겹침 층 값.
+     * @return [zOrder] 를 가진 [ImageElement] (값이 같으면 this).
+     */
+    override fun withZOrder(zOrder: Int): ImageElement {
+        if (zOrder == this.zOrder) return this
+        return ImageElement(
+            id = id,
+            bounds = bounds,
             zOrder = zOrder,
             referenceKey = referenceKey,
             mimeType = mimeType,

@@ -41,9 +41,9 @@ import org.junit.Test
  * # 검증 영역
  *
  * - **단일 hitTestOverlay 호출 + type-dispatch**: resolve 가 콜백 1회 호출 후 element type 으로
- *   올바른 controller 선택 (per-type narrowing 없음).
- * - **zOrder 정합 (mixed-overlap)**: Image 가 Shape 위(높은 zOrder)에 겹친 지점 → Image
- *   controller 선택 (zOrder 최상위). Shape 영구 miss 회귀 부재.
+ *   올바른 controller 선택 (per-type narrowing 없음). 합성 순서·후보 판정 자체는
+ *   [com.starpiece.docunote.domain.layout.LayoutEngineImpl] 가 소유(가드
+ *   `ElementControllerSetCandidateGuardTest`) — 본 파일은 hit 결과의 type-dispatch 만 검증한다.
  * - **miss / 미배선**: 콜백 null → resolve null.
  * - **deselectAll**: 두 controller 선택 해제.
  */
@@ -82,7 +82,7 @@ class ElementControllerSetTest : BaseTest() {
         val shape = shapeAt(0, 0, 1000, 1000, zOrder = 0)
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         val resolution = set.resolve(pageId, PointEMU(500, 500))
 
@@ -96,7 +96,7 @@ class ElementControllerSetTest : BaseTest() {
         val image = imageAt(0, 0, 1000, 1000, zOrder = 0)
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> image })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> image })
 
         val resolution = set.resolve(pageId, PointEMU(500, 500))
 
@@ -105,25 +105,21 @@ class ElementControllerSetTest : BaseTest() {
     }
 
     // ========================================
-    // zOrder 정합 (mixed-overlap)
+    // hit 결과 type-dispatch (mixed-overlap)
     // ========================================
 
     @Test
-    fun `resolve — Image 가 Shape 위(높은 zOrder) 겹침 시 Image 선택 (zOrder 최상위)`() = runTest {
-        // 같은 위치에 Shape(zOrder 0) + Image(zOrder 1) — hitTestOverlay 가 zOrder 최상위
-        // Image 1개를 반환. resolve 는 그 type 으로 imageController 선택 (Shape 영구 miss 부재).
+    fun `resolve — hit 결과가 Image 면 imageController 선택 (Shape 겹침 무관)`() = runTest {
+        // 합성 순서·후보 판정 자체는 실 엔진(LayoutEngineImpl)의 소관이며
+        // ElementControllerSetCandidateGuardTest 가 실측한다 — 본 테스트는 콜백이 이미 정한
+        // hit 결과(Image)를 resolve 가 올바른 controller 로 dispatch 하는지만 본다.
         val shape = shapeAt(0, 0, 1000, 1000, zOrder = 0)
         val image = imageAt(0, 0, 1000, 1000, zOrder = 1)
         documentFlow.value = documentWith(listOf(shape, image))
 
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
-        // hitTestOverlay 모사: zOrder 최상위 element 1개 반환.
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, point ->
-            listOf(shape, image)
-                .filter { it.bounds.contains(point.x, point.y) }
-                .maxByOrNull { it.zOrder }
-        })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> image })
 
         val resolution = set.resolve(pageId, PointEMU(500, 500))
 
@@ -146,7 +142,7 @@ class ElementControllerSetTest : BaseTest() {
         val shapeOnA = shapeAt(0, 0, 1000, 1000, zOrder = 0)
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { requestedPageId, point ->
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { requestedPageId, point, _ ->
             // pageId-scoped: requestedPageId == pageA 일 때만 shapeOnA 후보.
             if (requestedPageId == pageA && shapeOnA.bounds.contains(point.x, point.y)) shapeOnA else null
         })
@@ -166,7 +162,7 @@ class ElementControllerSetTest : BaseTest() {
         val set = ElementControllerSet(
             shapeController(backgroundScope),
             imageController(backgroundScope),
-            hitTestOverlay = { _, _ -> null }
+            hitTestOverlay = { _, _, _ -> null }
         )
 
         assertNull(set.resolve(pageId, PointEMU(500, 500)))
@@ -174,7 +170,7 @@ class ElementControllerSetTest : BaseTest() {
 
     @Test
     fun `resolve — 콜백 미배선(default) 시 null`() = runTest {
-        // default hitTestOverlay = { _, _ -> null } (합성 site 주입 전 안전 no-hit).
+        // default hitTestOverlay = { _, _, _ -> null } (합성 site 주입 전 안전 no-hit).
         val set = ElementControllerSet(shapeController(backgroundScope), imageController(backgroundScope))
 
         assertNull(set.resolve(pageId, PointEMU(500, 500)))
@@ -214,7 +210,7 @@ class ElementControllerSetTest : BaseTest() {
         var selectedViaHook: ElementId? = null
         val set = ElementControllerSet(
             sc, ic,
-            hitTestOverlay = { _, _ -> shape },
+            hitTestOverlay = { _, _, _ -> shape },
             onSelectShape = { selectedViaHook = it }
         )
 
@@ -235,7 +231,7 @@ class ElementControllerSetTest : BaseTest() {
         var selectedViaHook: ElementId? = null
         val set = ElementControllerSet(
             sc, ic,
-            hitTestOverlay = { _, _ -> image },
+            hitTestOverlay = { _, _, _ -> image },
             onSelectImage = { selectedViaHook = it }
         )
 
@@ -278,7 +274,7 @@ class ElementControllerSetTest : BaseTest() {
         val callOrder = mutableListOf<String>()
         val set = ElementControllerSet(
             sc, ic,
-            hitTestOverlay = { _, _ -> shape },
+            hitTestOverlay = { _, _, _ -> shape },
             onSelectShape = { callOrder.add("selectShape") },
             onDeselectImage = { callOrder.add("deselectImage") }
         )
@@ -298,7 +294,7 @@ class ElementControllerSetTest : BaseTest() {
         val callOrder = mutableListOf<String>()
         val set = ElementControllerSet(
             sc, ic,
-            hitTestOverlay = { _, _ -> image },
+            hitTestOverlay = { _, _, _ -> image },
             onSelectImage = { callOrder.add("selectImage") },
             onDeselectShape = { callOrder.add("deselectShape") }
         )
@@ -323,7 +319,7 @@ class ElementControllerSetTest : BaseTest() {
         assertEquals(image.id, ic.selectedId.value)
 
         // hitTestOverlay 가 Shape 를 반환하도록 모사(zOrder 무관 — 본 검증은 cross-type deselect).
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> shape })
 
         set.resolve(pageId, PointEMU(500, 500))?.select?.invoke()
 

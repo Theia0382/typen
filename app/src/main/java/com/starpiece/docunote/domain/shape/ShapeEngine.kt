@@ -60,20 +60,20 @@ interface ShapeEngine {
      * - **I-PE1**: `bounds.width > 0 && bounds.height > 0` — 단일 점 / 정지 도형의 경우
      *   builder 가 [RectEMU.EPSILON] padding 을 자동 적용합니다.
      *
+     * zOrder 는 도형·이미지 겹침 층 값(`StackingTier.GRAPHICS.zOrder`)으로 고정 배정됩니다 —
+     * 호출자가 명시할 수 없습니다(겹침 층을 깨는 인자이기 때문).
+     *
      * @param type 도형 타입 (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW / TEXT_BOX).
      * @param startEMU 시작점 (page-local EMU).
      * @param endEMU 끝점 (page-local EMU).
      * @param style 도형 스타일 (선 + 채우기). 기본값 [ShapeStyle.DEFAULT].
-     * @param zOrder Page.overlays 안 렌더 순서 (작을수록 아래). 기본값 0 — 호출자가
-     *               필요 시 max(existing zOrder) + 1 로 명시 갱신 가능.
      * @return 새 ElementId 가 발급된 immutable [ShapeElement].
      */
     fun buildShape(
         type: ShapeType,
         startEMU: PointEMU,
         endEMU: PointEMU,
-        style: ShapeStyle = ShapeStyle.DEFAULT,
-        zOrder: Int = 0
+        style: ShapeStyle = ShapeStyle.DEFAULT
     ): ShapeElement
 
 }

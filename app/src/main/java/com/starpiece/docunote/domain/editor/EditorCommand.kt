@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -431,6 +432,50 @@ sealed interface EditorCommand {
         val fromPageId: PageId,
         val toPageId: PageId,
         val element: PageElement
+    ) : EditorCommand
+
+    /**
+     * overlay 순서 조정 — 겹침 층 안에서 element 하나를 [reorder] 만큼 옮긴다.
+     *
+     * [pageId] 의 PermanentPage 의 `overlays` 에서 [elementId] 를 [reorder]
+     * ([com.starpiece.docunote.domain.document.OverlayReorder]) 로 옮긴 결과를
+     * `overlays.reordered(elementId, reorder)`(`domain/document/OverlayReorder.kt`)로 구한다.
+     * 대상의 겹침 층([com.starpiece.docunote.domain.document.model.StackingTier])은 바뀌지
+     * 않는다 — 이동은 같은 겹침 층을 공유하는 이웃 범위로 한정된다.
+     *
+     * **이웃은 execute 시점 문서에서 해상된다** — 이 명령은 대상 id 와 연산만 싣는 의미 연산이고,
+     * 이웃 스냅샷은 싣지 않는다.
+     *
+     * **outcome** — `EditorResult.outcome`:
+     * - [ExecutionOutcome.Success] — 정상 이동 path (mutation 발생). `flow` / `pageSettings`
+     *   는 인스턴스 보존, cursor / selection 은 전달값 그대로 보존.
+     * - [ExecutionOutcome.NoOp] — Page not found / EphemeralPage 입력 (I-EP1 자명 만족) /
+     *   `overlays.reordered(...)` 가 `null`(대상 부재 또는 이웃 부분열의 끝에 있어 그
+     *   방향으로 더 옮길 곳이 없음) 인 경우. [ReplaceOverlay] 와 동형으로 신규 sealed
+     *   wrapper 신설 0 (YAGNI).
+     *
+     * **reflow 0**: overlays 순서 조정은 텍스트 흐름과 무관하므로 LayoutEngine reflow 호출이
+     * 불필요하며, cursor / selection 은 그대로 보존됩니다.
+     *
+     * **격상 0**: 대상은 이미 overlays 를 가진 PermanentPage 뿐이라 EphemeralPage 격상 트리거가
+     * 없다 — [AddOverlay] / [RelocateOverlay] 의 EphemeralPage 대상 격상 갈래와 달리 outcome 은
+     * [ExecutionOutcome.OverlayAdded] 가 되지 않는다.
+     *
+     * **Undo**: Success 1회 = Undo entry 1개. debounce buffer 대상이 아니다 — 같은 대상에 연속
+     * dispatch 해도 명령마다 별도 entry 로 쌓인다. NoOp 은 entry 를 만들지 않는다.
+     *
+     * **invariant**:
+     * - I-EP1 (EphemeralPage.overlays.isEmpty) — EphemeralPage 입력 시 NoOp, overlays 변동 0.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 원소 재배열만 수행, 추가/제거 0.
+     *
+     * @property pageId 조정 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
+     * @property elementId 이동 대상 element 의 [ElementId].
+     * @property reorder 적용할 순서 연산.
+     */
+    data class ReorderOverlay(
+        val pageId: PageId,
+        val elementId: ElementId,
+        val reorder: OverlayReorder
     ) : EditorCommand
 
     /**

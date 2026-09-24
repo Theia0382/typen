@@ -11,6 +11,7 @@ import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -47,7 +48,7 @@ enum class ImageInsertMode {
  *
  * # 책임 분리
  *
- * 공통 조작(선택 / 이동 / 크기 조절 / 회전 / 삭제 + dispatch 환류 + 선택 상태)은
+ * 공통 조작(선택 / 이동 / 크기 조절 / 회전 / 삭제 / 순서 조정 + dispatch 환류 + 선택 상태)은
  * [ElementTransformController] 가 단일 소유(SSoT)하며, 본 ViewModel 은 controller 를 멤버로
  * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 이미지 *고유* 영역입니다:
  *
@@ -59,8 +60,8 @@ enum class ImageInsertMode {
  *
  * # 상태 소유권
  *
- * 선택 상태([selectedImageId] / [selectedImageElement]) · 조작 mode([imageMode]) · element 집계
- * ([allImageElements]) · context menu 신호([contextMenuRequest]) 는 [ElementTransformController]
+ * 선택 상태([selectedImageId] / [selectedImageElement]) · 조작 mode([imageMode]) · 겹침 층 순서
+ * 활성 집합([imageEnabledReorders]) · context menu 신호([contextMenuRequest]) 는 [ElementTransformController]
  * 가 소유하고 ViewModel 은 read-only forward 합니다. ViewModel 은 자체 선택 / 조작 MutableStateFlow
  * 를 보유하지 않습니다 (이중 소유 차단).
  *
@@ -73,6 +74,8 @@ enum class ImageInsertMode {
  *   [ElementTransformController.beginTransform] → 변환 → [ElementTransformController.finishTransform]
  *   라이프사이클을 한 번에 수행하여 단일 [EditorCommand.ReplaceOverlay] dispatch 로 정합됩니다
  *   (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 호출).
+ * - 순서 조정 ([reorderSelectedImage]) 은 [ElementTransformController.reorder] 의 thin forward 로, 단일
+ *   [EditorCommand.ReorderOverlay] dispatch 로 정합됩니다.
  *
  * # referenceKey 발급 정책
  *
@@ -143,11 +146,14 @@ class ImageViewModel(
     /** 선택된 이미지 element (핸들 SSoT, 없으면 null) — controller 소유. */
     val selectedImageElement: StateFlow<ImageElement?> = controller.selectedElement
 
-    /** Document 의 모든 [ImageElement] 집계 (UI 렌더링 source) — controller 소유. */
-    val allImageElements: StateFlow<List<ImageElement>> = controller.allElements
-
     /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING / CROPPING) — controller 소유. */
     val imageMode: StateFlow<ElementTransformMode> = controller.mode
+
+    /**
+     * 선택 이미지가 겹침 층 안에서 지금 받을 수 있는 [OverlayReorder] 집합 (없으면 `null`) —
+     * controller 소유. INSERT 탭 순서 섹션 · 컨텍스트 메뉴 순서 4항목의 활성 판정에 쓴다.
+     */
+    val imageEnabledReorders: StateFlow<Set<OverlayReorder>?> = controller.enabledReorders
 
     /**
      * 선택 이미지의 ephemeral owner [PageId] (없으면 null) — controller 소유.
@@ -295,6 +301,17 @@ class ImageViewModel(
         controller.delete()
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "deleteSelectedImage")
+        }
+    }
+
+    /**
+     * 선택된 이미지를 겹침 층 안에서 [reorder] 방향으로 옮긴다 — [ElementTransformController.reorder]
+     * 위임 (단일 ReorderOverlay dispatch).
+     */
+    fun reorderSelectedImage(reorder: OverlayReorder) {
+        controller.reorder(reorder)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "reorderSelectedImage: $reorder")
         }
     }
 

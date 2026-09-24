@@ -63,13 +63,16 @@ import com.starpiece.docunote.presentation.compose.screens.model.ImageStyleTarge
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementDeleteTarget
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.ShapeStyleTarget
+import com.starpiece.docunote.presentation.compose.screens.model.isEnabledFor
 import com.starpiece.docunote.presentation.compose.screens.model.resolveImageStyleTarget
 import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelImageStyle
 import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelShapeStyle
 import com.starpiece.docunote.presentation.compose.screens.model.resolvePanelShapeType
 import com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget
 import com.starpiece.docunote.presentation.compose.screens.model.resolveShapeStyleTarget
+import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuActionsFor
 import com.starpiece.docunote.di.EditorDependencies
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
@@ -820,11 +823,12 @@ fun EditorScreen(
         ElementControllerSet(
             shapeController = shapeViewModel.transformController,
             imageController = imageViewModel.transformController,
-            hitTestOverlay = { pageId, point ->
+            hitTestOverlay = { pageId, point, isCandidate ->
                 editorDependencies.layoutEngine.hitTestOverlay(
                     editorViewModel.document.value,
                     pageId,
-                    point
+                    point,
+                    isCandidate
                 )
             },
             onSelectShape = { shapeViewModel.selectShape(it) },
@@ -875,29 +879,53 @@ fun EditorScreen(
     }
 
     // ============================================================================
-    // context menu 액션 목록 + 자르기 진입 hub (이미지 전용 보조 진입 경로).
+    // context menu 액션 목록 + 자르기 진입 hub (이미지 전용 보조 진입 경로) + 순서 조정 활성 집합.
     //
-    // 자르기 항목의 노출 판정은 활성 신호([activeContextMenuRequest]) · 삭제 라우팅
+    // 항목 목록의 노출 판정은 활성 신호([activeContextMenuRequest]) · 삭제 라우팅
     // ([onSelectedElementDelete])과 **동일한** 활성 element type SSoT
     // ([resolveSelectedElementDeleteTarget], shape-first tie-break)에서 파생한다 — 활성 type 지식이
     // 한 곳에만 존재해, tie-break 변경 시 제공 액션이 활성 신호 / 삭제 라우팅과 desync 되지 않는다.
-    // 자르기는 IMAGE 일 때만 포함 (crop 은 이미지 전용, 도형 미노출). 자르기 tap 은
-    // [ImageViewModel.beginImageCrop] (CROPPING 진입) + 양 VM dismiss 로 합류한다. 진입 대상
-    // 이미지는 long-press 가 이미 선택했으므로 (executeElementContextMenu 의 first-select)
-    // enterCropMode 의 선택-필요 계약을 충족한다.
+    // [selectedElementMenuActionsFor] 가 목록을 산출한다 (이미지 = 자르기 + 순서 4항목 + 삭제,
+    // 도형 = 순서 4항목 + 삭제). 자르기 tap 은 [ImageViewModel.beginImageCrop] (CROPPING 진입) +
+    // 양 VM dismiss 로 합류한다. 진입 대상 이미지는 long-press 가 이미 선택했으므로
+    // (executeElementContextMenu 의 first-select) enterCropMode 의 선택-필요 계약을 충족한다.
+    //
+    // 순서 조정 활성 집합([selectedEnabledReorders])은 도형 / 이미지 두 VM 의 `*EnabledReorders`
+    // StateFlow 를 병합한 값이다 (cross-type 단일 선택 — 최대 1개 non-null). context menu 활성
+    // 술어([selectedElementMenuActionIsEnabled])와 INSERT 탭 전달값이 이 병합값을 공유해, 두
+    // 진입점(INSERT 탭이 주 진입점, 컨텍스트 메뉴가 보조 진입점)이 같은 활성 판정을 본다.
     // ============================================================================
-    val selectedElementMenuActions = when (
+    val shapeEnabledReorders by shapeViewModel.shapeEnabledReorders.collectAsState()
+    val imageEnabledReorders by imageViewModel.imageEnabledReorders.collectAsState()
+    val selectedEnabledReorders = shapeEnabledReorders ?: imageEnabledReorders
+
+    val selectedElementMenuActions = selectedElementMenuActionsFor(
         resolveSelectedElementDeleteTarget(shapeContextMenuRequest, imageContextMenuRequest)
-    ) {
-        SelectedElementDeleteTarget.IMAGE ->
-            listOf(SelectedElementMenuAction.Crop, SelectedElementMenuAction.Delete)
-        SelectedElementDeleteTarget.SHAPE,
-        SelectedElementDeleteTarget.NONE ->
-            listOf(SelectedElementMenuAction.Delete)
+    )
+    val selectedElementMenuActionIsEnabled: (SelectedElementMenuAction) -> Boolean = {
+        it.isEnabledFor(selectedEnabledReorders)
     }
     val onSelectedElementCrop: () -> Unit = {
         imageViewModel.beginImageCrop()
         // 진입 후 메뉴 닫기 — 양 VM dismiss (cross-type 단일 선택 불변, 소거는 멱등).
+        shapeViewModel.dismissContextMenu()
+        imageViewModel.dismissContextMenu()
+    }
+
+    // ============================================================================
+    // 겹침 층 순서 조정 dispatch hub.
+    //
+    // 선택 없는 쪽 VM 의 `reorderSelectedShape` / `reorderSelectedImage` 는 controller 가 no-op 로
+    // 흡수한다 (cross-type 단일 선택 불변, [ElementTransformController.reorder] 무선택 가드).
+    // INSERT 탭 경로는 이 hub 만 결선하고 (닫을 대상 메뉴가 없다), context menu 경로는 이 hub
+    // 실행 후 양 VM dismiss 를 더한다 (항목 실행 후 메뉴 닫기, [onSelectedElementCrop] 선례).
+    // ============================================================================
+    val onSelectedElementReorder: (OverlayReorder) -> Unit = { reorder ->
+        shapeViewModel.reorderSelectedShape(reorder)
+        imageViewModel.reorderSelectedImage(reorder)
+    }
+    val onSelectedElementMenuReorder: (OverlayReorder) -> Unit = { reorder ->
+        onSelectedElementReorder(reorder)
         shapeViewModel.dismissContextMenu()
         imageViewModel.dismissContextMenu()
     }
@@ -1663,8 +1691,10 @@ fun EditorScreen(
                     //   신호 재-collect 0 (single-collect SSoT 는 EditorScreen).
                     selectedElementContextMenuRequest = activeContextMenuRequest,
                     selectedElementMenuActions = selectedElementMenuActions,
+                    isSelectedElementActionEnabled = selectedElementMenuActionIsEnabled,
                     onSelectedElementDelete = onSelectedElementDelete,
                     onSelectedElementCrop = onSelectedElementCrop,
+                    onSelectedElementReorder = onSelectedElementMenuReorder,
                     onSelectedElementDismiss = onSelectedElementDismiss,
                     // 텍스트 selection + context menu 하향 전달 (state down / event up).
                     //   EditorCanvas 가 화면 layoutEngine 으로 fragment 기하를 질의하고
@@ -1970,6 +2000,12 @@ fun EditorScreen(
                         }
                     },
                     canDeleteCurrentPage = canDeleteCurrentPage,
+
+                    // 겹침 층 순서 조정 (INSERT 탭 "순서" 섹션 — 주 진입점) — 활성 집합은
+                    //   context menu 와 같은 병합값([selectedEnabledReorders]), dispatch 는 같은
+                    //   hub([onSelectedElementReorder], 메뉴 경로의 dismiss 없이).
+                    enabledReorders = selectedEnabledReorders,
+                    onReorder = onSelectedElementReorder,
 
                     currentPageSettings = displayedPageSettings,
                     onPageSettingsChanged = { newPageSettings ->

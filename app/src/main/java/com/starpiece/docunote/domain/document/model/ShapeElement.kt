@@ -43,7 +43,7 @@ import kotlinx.serialization.Serializable
  * @property id element 식별자 ([ElementId], Document 안 유일)
  * @property bounds Page-local EMU 바운딩 박스 — [geometry] 에서 파생된 캐시 값.
  *                  [geometry].calculateBounds() 와 정합 (I-SE1 invariant, epsilon [RectEMU.EPSILON] 허용).
- * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
+ * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  * @property shapeType 도형 타입 (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW / TEXT_BOX)
  * @property geometry 꼭짓점 / 제어점 (EMU 좌표) — 도형의 **SSoT**.
  *                    [bounds] 는 본 필드에서 파생.
@@ -150,6 +150,28 @@ class ShapeElement(
             zOrder = zOrder,
             shapeType = shapeType,
             geometry = translatedGeometry,
+            style = style,
+            transform = transform
+        )
+    }
+
+    /**
+     * 겹침 층 값만 바꾼 [ShapeElement] 반환 ([PageElement.withZOrder] override).
+     *
+     * [zOrder] 가 현재 값과 같으면 this 를 반환한다. 아니면 [id] / [bounds] / [shapeType] /
+     * [geometry] / [style] / [transform] 을 모두 보존한다.
+     *
+     * @param zOrder 새로 배정할 겹침 층 값.
+     * @return [zOrder] 를 가진 [ShapeElement] (값이 같으면 this).
+     */
+    override fun withZOrder(zOrder: Int): ShapeElement {
+        if (zOrder == this.zOrder) return this
+        return ShapeElement(
+            id = id,
+            bounds = bounds,
+            zOrder = zOrder,
+            shapeType = shapeType,
+            geometry = geometry,
             style = style,
             transform = transform
         )

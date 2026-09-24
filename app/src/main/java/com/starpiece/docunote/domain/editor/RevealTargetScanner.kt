@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.inCompositionOrder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -31,8 +32,9 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
  *       ([RevealArea.WholePage]).
  *    2. 같은 id 의 페이지가 있고 두 인스턴스가 참조 동일([Any.equals] 아닌 `===`)하면 →
  *       건너뛴다(무변동).
- *    3. 인스턴스가 다르면 좁힌다 — **overlays → flow → pageSettings** 순. 어느 것도 걸리지
- *       않으면(래퍼 인스턴스만 다른 경우) 건너뛴다.
+ *    3. 인스턴스가 다르면 좁힌다 — **overlays → flow → pageSettings** 순(overlays 는 identity
+ *       변경이 없으면 양쪽 공통 요소의 합성 순서 대조로 다시 좁힌다 — [movedByCompositionOrder]).
+ *       어느 것도 걸리지 않으면(래퍼 인스턴스만 다른 경우) 건너뛴다.
  *
  * 끝까지 대상을 못 찾았으면, [before] 에만 있던 [PermanentPage](이 되돌림이 지운 페이지)의
  * 자리를 [after] 의 같은 슬롯(넘치면 마지막)으로 매핑해 [RevealArea.WholePage] 를 낸다.
@@ -242,6 +244,10 @@ private fun findOverlayTarget(after: Document, before: Document, index: RevealId
  * `beforePermanentSameId` 가 `null` 이면(before 쪽 같은 id 페이지가 없거나 그때는 [PermanentPage]
  * 가 아니었음 — 신설 또는 격상) 후보는 `afterPage` 자신의 overlay id 뿐이다.
  *
+ * 위 판정이 빈 목록이면(신설·소멸·이동 어느 것도 없음 — id·인스턴스·소유 페이지가 모두 같고
+ * 리스트 배열 순서만 달라졌을 수 있는 경우) [movedByCompositionOrder] 로 다시 좁힌다 — 양쪽에
+ * 모두 있는 element 의 합성 순서(겹침 층 → 층 안 리스트 순서)가 바뀌었는지를 본다.
+ *
  * @return 변경된 element 목록(비어 있지 않음), 변경이 없으면 `null`
  */
 private fun overlayChangesForPermanentPage(
@@ -275,7 +281,60 @@ private fun overlayChangesForPermanentPage(
             }
         }
     }
-    return elements.ifEmpty { null }
+    if (elements.isNotEmpty()) return elements
+    if (beforePermanentSameId == null) return null
+    return movedByCompositionOrder(beforePermanentSameId.overlays, afterPage.overlays).ifEmpty { null }
+}
+
+/**
+ * 합성 순서만 바뀐 overlay 의 이동 집합을 산출한다 — [before]/[after] 양쪽에 모두 있는 id 의
+ * 인스턴스는 같은데(호출자가 이미 identity 변경이 없음을 확인했다) 리스트 배열 순서만 달라졌을
+ * 때, 그 순서 변화를 설명하는 최소 element 집합을 낸다.
+ *
+ * [before]/[after] 가 같은 리스트 인스턴스면(`===`) 정렬 비용 없이 즉시 빈 목록을 낸다 — 이
+ * 조기 종료가 없으면 overlay 는 그대로인 페이지(텍스트만 바뀐 되돌림)에서도 매번 정렬이 두 번
+ * 돈다. 그 밖에는 양쪽에 모두 있는 id 로만 좁혀(한쪽에만 있는 id 는 이 페이지의 변경이 아니다
+ * — 다른 페이지로 옮겨 갔거나 온 것은 그 페이지의 몫) [inCompositionOrder] 로 정렬한 뒤
+ * ([before] 를 `b`, [after] 를 `a`) 처음·마지막 불일치 인덱스 `i..j` 를 찾는다. 불일치가 없으면
+ * 빈 목록이다.
+ *
+ * 합성 순서는 인덱스가 작을수록 아래(먼저 그려짐 — 화면상 뒤)다. 창 `[i..j]` 가 한 원소의
+ * 회전으로 설명되면 그 한 원소만 낸다 — `b[i]` 가 위쪽(`j` 자리, 화면상 앞)으로 올라갔거나
+ * `b[j]` 가 아래쪽(`i` 자리, 화면상 뒤)으로 내려갔고, 창 안의 나머지 원소는 그 빈자리를 메우며
+ * 한 칸씩 밀렸을 뿐인 경우다. 두 해석이 동시에 성립하면(인접한 두 원소의 맞바꿈 — 문서
+ * 대조만으로는 어느 쪽이 옮겨졌는지 가릴 수 없다) 두 원소를 `a[i..j]` 순서로 낸다. 어느
+ * 것도 아니면 창 전체를 `a[i..j]` 순서로 낸다. 결과 순서를 복원 후 합성 순서로 고정해 두는
+ * 것은 목록을 리터럴로 대조할 수 있게 하기 위해서다 — 강조는 요소마다 같은 규칙으로 그리므로
+ * 순서가 시각에 영향을 주지 않는다.
+ *
+ * raw 리스트 배열 순서가 아니라 합성 순서로 대조하므로, 서로 다른 겹침 층 원소 사이에서
+ * 리스트 위치만 바뀐 경우(합성 순서·화면 무변화)는 이동으로 잡히지 않는다.
+ *
+ * @return 이동한 element 목록(순서는 위 규칙), 순서 변화가 없으면 빈 목록
+ */
+internal fun movedByCompositionOrder(before: List<PageElement>, after: List<PageElement>): List<PageElement> {
+    if (before === after) return emptyList()
+
+    val afterIds = after.mapTo(HashSet()) { it.id }
+    val commonIds = before.mapNotNullTo(HashSet()) { element -> element.id.takeIf { it in afterIds } }
+    val b = before.filter { it.id in commonIds }.inCompositionOrder()
+    val a = after.filter { it.id in commonIds }.inCompositionOrder()
+    if (b.isEmpty()) return emptyList()
+
+    var i = 0
+    while (i < b.size && b[i] === a[i]) i++
+    if (i == b.size) return emptyList()
+    var j = b.size - 1
+    while (b[j] === a[j]) j--
+
+    val rotatedForward = b[i] === a[j] && (i + 1..j).all { k -> b[k] === a[k - 1] }
+    val rotatedBackward = b[j] === a[i] && (i until j).all { k -> b[k] === a[k + 1] }
+    return when {
+        rotatedForward && rotatedBackward -> listOf(a[i], a[j])
+        rotatedForward -> listOf(b[i])
+        rotatedBackward -> listOf(b[j])
+        else -> a.subList(i, j + 1)
+    }
 }
 
 /**

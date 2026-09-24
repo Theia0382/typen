@@ -1,6 +1,8 @@
 package com.starpiece.docunote.application.viewmodel.element
 
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.document.OverlayReorder
+import com.starpiece.docunote.domain.document.enabledReorders
 import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
@@ -15,8 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlin.reflect.KClass
@@ -34,9 +36,11 @@ import kotlin.reflect.KClass
  * - **조작 라이프사이클**: [beginTransform] (grab 스냅샷) → [move] / [resize] / [rotate]
  *   (ephemeral 미리보기, dispatch 0) → [finishTransform] (same-page ReplaceOverlay / cross-page
  *   RelocateOverlay 단일 dispatch) / [cancelTransform] (원복, dispatch 0).
- * - **dispatch 환류**: [finishTransform] / [delete] 가 [EditorViewModel.dispatch] 로
- *   [EditorCommand.ReplaceOverlay] / [EditorCommand.RelocateOverlay] / [EditorCommand.RemoveOverlay]
- *   를 발행. owner pageId 는 [Document.findOwnerPageId] 로 식별.
+ * - **dispatch 환류**: [finishTransform] / [delete] / [reorder] 가 [EditorViewModel.dispatch] 로
+ *   [EditorCommand.ReplaceOverlay] / [EditorCommand.RelocateOverlay] / [EditorCommand.RemoveOverlay] /
+ *   [EditorCommand.ReorderOverlay] 를 발행. owner pageId 는 [Document.findOwnerPageId] 로 식별.
+ * - **순서 조정 활성 집합**: [enabledReorders] — 선택·조작 mode·document 를 결합해 겹침 층 순서
+ *   4연산의 활성 여부를 낸다(판정 자체는 [Document.enabledReorders] 위임).
  * - **선택 핸들 document 재정합**: document StateFlow emit 시 [selectedElement] 를 되돌려진 진실로
  *   재동기화(mode-게이트 reconcile-on-emit) — Undo/Redo 로 document 가 되돌아갈 때 핸들 stale 방지.
  *   관찰자는 클래스 말미 `init` 블록에 정의됩니다.
@@ -51,21 +55,22 @@ import kotlin.reflect.KClass
  * # hit 판정은 controller 책임 아님
  *
  * per-type narrowing hit test 표면을 보유하지 않습니다 — hit 단일 권위는 [ElementControllerSet]
- * 의 단일 `hitTestOverlay` 호출 + type-dispatch 입니다(zOrder 정합). controller 는
+ * 의 단일 `hitTestOverlay` 호출 + type-dispatch 입니다(합성 순서 정합). controller 는
  * [ElementControllerSet] 이 type-dispatch 후 호출하는 [select] 진입점만 노출합니다.
  *
- * # drag-중 비동기 정합
+ * # 조작 중 재정합 보류
  *
- * 변환 활성(MOVING/RESIZING/ROTATING) 중에는 document 재정합 관찰자가 skip 하고 직전
- * ephemeral([selectedElement] 의 value) 을 base 로 산출합니다 — async dispatch race 와 어긋나는
- * stale 위험 차단(live preview 무간섭). [finishTransform] 가 변환 발생 시 단일 dispatch 하며,
- * owner 미식별(engine NoOp) 시에는 document 가 무변동이므로 ephemeral 을 grab 스냅샷으로 원복하여
- * 핸들 SSoT 를 desync 시키지 않습니다. IDLE/SELECTED 에서는 관찰자가 document 를 권위 source 로
- * 삼아 핸들을 재정합합니다(위 책임 목록 참조).
+ * 변환 활성([ElementTransformMode.isTransforming] — CROPPING 포함, 아래 관찰자가 이 술어를
+ * 읽습니다) 중에는 document 재정합 관찰자가 skip 하고 직전 ephemeral([selectedElement] 의
+ * value) 을 base 로 산출합니다 — 조작 중에 도착한 다른 문서 변경이 미커밋 ephemeral 을 덮지
+ * 않게 하려는 것입니다(live preview 무간섭). [finishTransform] 가 변환 발생 시 단일 dispatch
+ * 하며, owner 미식별(engine NoOp) 시에는 document 가 무변동이므로 ephemeral 을 grab
+ * 스냅샷으로 원복하여 핸들 SSoT 를 desync 시키지 않습니다. IDLE/SELECTED 에서는 관찰자가
+ * document 를 권위 source 로 삼아 핸들을 재정합합니다(위 책임 목록 참조).
  *
  * @property editorViewModel dispatch + document StateFlow SSoT.
  * @property rebuilder element-고유 변환 산술 전략 (Shape = geometry / Image = scale).
- * @property elementType [allElements] 집계 시 [Document] 의 element 를 자기 타입으로 narrowing
+ * @property elementType [findElement] 조회 시 [Document] 의 element 를 자기 타입으로 narrowing
  *           하기 위한 [KClass].
  * @param scope StateFlow `stateIn` 용 [CoroutineScope] (ViewModel 의 `viewModelScope` 전달).
  */
@@ -91,20 +96,36 @@ class ElementTransformController<E : PageElement>(
      */
     val selectedElement: StateFlow<E?> = _selectedElement.asStateFlow()
 
-    /**
-     * Document 의 모든 [E] 집계 (UI 렌더링 source) — document StateFlow 파생.
-     */
-    val allElements: StateFlow<List<E>> = editorViewModel.document
-        .map { document -> collectElements(document) }
-        .stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = collectElements(editorViewModel.document.value)
-        )
-
     private val _mode = MutableStateFlow(ElementTransformMode.IDLE)
     /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING / CROPPING). */
     val mode: StateFlow<ElementTransformMode> = _mode.asStateFlow()
+
+    /**
+     * 선택 element 가 겹침 층 안에서 지금 받을 수 있는 [OverlayReorder] 집합 — INSERT 탭 순서
+     * 섹션 · 컨텍스트 메뉴 순서 4항목의 활성 판정 SSoT.
+     *
+     * 선택 없음 → `null`(섹션 자체가 노출되지 않는다). [mode] 가 미커밋 ephemeral 을 유통
+     * 중([ElementTransformMode.isTransforming] — MOVING/RESIZING/ROTATING/CROPPING 세션
+     * 전체) → 빈 집합(조작 중에는 순서 조정을 비활성으로 둔다). 그 밖에는 겹침 층 안 이웃
+     * 유무를 [Document.enabledReorders] 에 위임한다. [_selectedId]·[_mode]·
+     * [editorViewModel] 의 document 를 모두 읽으므로 선언 위치는 그 뒤여야 한다(Eagerly
+     * 초기값 산출이 미초기화 프로퍼티에 접근하지 않도록).
+     */
+    val enabledReorders: StateFlow<Set<OverlayReorder>?> = combine(
+        editorViewModel.document,
+        _selectedId,
+        _mode
+    ) { document, selectedId, mode ->
+        computeEnabledReorders(document, selectedId, mode)
+    }.stateIn(
+        scope = scope,
+        started = SharingStarted.Eagerly,
+        initialValue = computeEnabledReorders(
+            document = editorViewModel.document.value,
+            selectedId = _selectedId.value,
+            mode = _mode.value
+        )
+    )
 
     // ==================== ephemeral owner (cross-page 재귀속 SSoT) ====================
 
@@ -126,9 +147,11 @@ class ElementTransformController<E : PageElement>(
      * - **[beginTransform]** (grab): committed owner 로 (재)seed.
      * - **[rebaseOwner]** (mid-drag 재귀속): 넘어간 band 로 갱신 + effective 위치를 새 owner
      *   page-local 로 정합(transform.offset 누적, base geometry 불변).
-     * - **commit 인계**(ephemeral-active 창 종료): document 재정합 관찰자가 다음 committed emit 에서
-     *   committed owner 로 재동기화 — [finishTransform] 자체는 건드리지 않아 cross-page settle-gap
-     *   (commit dispatch 후 committed 반영 전) 에 ephemeral 렌더가 어긋나지 않는다.
+     * - **commit 인계**(ephemeral-active 창 종료): [finishTransform] 은 ephemeral owner 를 지우지
+     *   않는다. 커밋 dispatch 는 동기로 끝나고(editor Spec §11.6 `I-EE9`), 그동안 관찰자는 mode 가
+     *   아직 조작 중이라 그 emit 을 건너뛴다. release 직후 ephemeral owner 는 커밋 뒤 committed
+     *   owner 와 같은 값이다(relocate 는 대상 페이지로 옮겨 붙인다). 관찰자는 다음 document emit
+     *   에서 committed owner 로 재동기화한다.
      * - **[cancelTransform]**: committed owner 로 원복(document 무변동).
      * - **[deselect]**: null.
      */
@@ -261,8 +284,8 @@ class ElementTransformController<E : PageElement>(
      * band 원점 혼입 없이 판정합니다.
      *
      * 선택 element context menu 의 Popup anchor 는 element bounds(owner-local 절대 EMU)에서 직접
-     * 산출되어 이 함수를 경유하지 않습니다. ephemeral owner override 가 활성인 구간(cross-page 재귀속
-     * 뒤 committed 반영 전 settle-gap)에는 [selectedElement] 의 effective 위치가 [ephemeralOwnerPageId]
+     * 산출되어 이 함수를 경유하지 않습니다. ephemeral owner override 가 활성인 구간(조작 중
+     * cross-page 재귀속이 일어난 구간)에는 [selectedElement] 의 effective 위치가 [ephemeralOwnerPageId]
      * 기준 page-local 이고([rebaseOwner] 가 transform.offset 으로 재기준), 호출부도 같은
      * [ephemeralOwnerPageId] 로 [point] 를 사상하므로 그 구간에서도 정합합니다.
      *
@@ -484,9 +507,11 @@ class ElementTransformController<E : PageElement>(
      *
      * drag 라이프사이클을 거치지 않는 단발 element 교체(예: 스타일 변경) 의 진입점입니다. owner
      * pageId 는 [Document.findOwnerPageId] 로 식별하며, null 이면 no-op (선택 ↔ document race
-     * 보존 — 핸들 캐시도 무갱신). dispatch 직후 [selectedElement] 를 [updated] 로 동기 갱신하여
-     * 핸들 SSoT 를 즉시 정합시킵니다(dispatch 의 document StateFlow 갱신은 coroutine 으로
-     * 뒤따르나 [updated] 가 완성 element 이므로 시각 일관 보존).
+     * 보존 — 핸들 캐시도 무갱신). dispatch 는 동기로 끝난다(editor Spec §11.6 `I-EE9`) — 반환
+     * 시점에 document 는 이미 [updated] 를 담는다. 조작 mode 가 아닐 때(스타일 변경 등) 관찰자는
+     * 같은 element 로 재정합을 마쳤고, [commitCrop] 처럼 CROPPING 중에 불리면 관찰자는 그 emit 을
+     * 건너뛰었으며 [selectedElement] 는 이미 [updated] 다. 어느 쪽이든 뒤이은 [selectedElement]
+     * 대입(다음 줄)은 같은 값을 명시로 다시 적는 것입니다.
      *
      * @param updated 교체할 완성 element (id 는 기존 선택 element 와 동일).
      */
@@ -509,6 +534,22 @@ class ElementTransformController<E : PageElement>(
             editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, id))
         }
         deselect()
+    }
+
+    /**
+     * 선택 element 를 겹침 층 안에서 [reorder] 방향으로 옮긴다 — 단일
+     * [EditorCommand.ReorderOverlay] dispatch.
+     *
+     * 선택 없음이거나 [mode] 가 미커밋 ephemeral 을 유통 중
+     * ([ElementTransformMode.isTransforming])이면 no-op ([enabledReorders] 가 이미 이 두 경우를
+     * 빈 결과로 UI 에 알리므로 여기서는 방어만 한다). owner pageId 는 [Document.findOwnerPageId]
+     * 로 식별하며, null 이면 no-op (선택 ↔ document race 보존).
+     */
+    fun reorder(reorder: OverlayReorder) {
+        if (_mode.value.isTransforming) return
+        val id = _selectedId.value ?: return
+        val ownerPageId = editorViewModel.document.value.findOwnerPageId(id) ?: return
+        editorViewModel.dispatch(EditorCommand.ReorderOverlay(ownerPageId, id, reorder))
     }
 
     // ==================== 라이프사이클 ====================
@@ -558,10 +599,10 @@ class ElementTransformController<E : PageElement>(
      *
      * # ephemeral owner 인계 (clear 하지 않음)
      *
-     * [ephemeralOwnerPageId] 는 여기서 clear 하지 않습니다 — cross-page settle-gap(commit dispatch
-     * 후 committed 가 신 owner 를 반영하기 전, effective 위치는 이미 새 owner page-local 로 정합됨) 에
-     * 렌더가 어긋나지 않도록, ephemeral owner 를 유지한 채 다음 committed document emit 에서 재정합
-     * 관찰자가 committed owner 로 재동기화(인계) 합니다.
+     * [ephemeralOwnerPageId] 는 여기서 clear 하지 않습니다 — 커밋 dispatch 는 동기로 끝나고
+     * (editor Spec §11.6 `I-EE9`), 그동안 관찰자는 mode 가 아직 조작 중이라 그 emit 을 건너뜁니다. release
+     * 직후 ephemeral owner 는 커밋 뒤 committed owner 와 같은 값이므로, ephemeral owner 를 유지한
+     * 채 다음 committed document emit 에서 재정합 관찰자가 committed owner 로 재동기화(인계) 합니다.
      *
      * # crop 핸들 release defer (single-commit-on-exit)
      *
@@ -655,18 +696,21 @@ class ElementTransformController<E : PageElement>(
     // ==================== Private helpers ====================
 
     /**
-     * Document 의 모든 [Page.overlays] 안 [E] 를 수집합니다.
+     * [enabledReorders] 산출 술어 — 선택 없음 `null`, 조작 중(
+     * [ElementTransformMode.isTransforming]) 빈 집합, 그 밖은 [Document.enabledReorders] 위임.
+     *
+     * [combine] 블록과 `stateIn` 초기값 산출이 같은 판정을 공유하도록 분리한다(선언 순서상
+     * `stateIn` 초기값이 [combine] 최초 emit 보다 먼저 산출되므로, 로직이 두 곳에 흩어지면
+     * SSoT 가 깨진다).
      */
-    private fun collectElements(document: Document): List<E> {
-        val result = mutableListOf<E>()
-        for (page in document.pages) {
-            for (overlay in page.overlays) {
-                val narrowed = elementType.javaObjectType.takeIf { it.isInstance(overlay) }
-                    ?.let { @Suppress("UNCHECKED_CAST") (overlay as E) }
-                if (narrowed != null) result.add(narrowed)
-            }
-        }
-        return result
+    private fun computeEnabledReorders(
+        document: Document,
+        selectedId: ElementId?,
+        mode: ElementTransformMode
+    ): Set<OverlayReorder>? = when {
+        selectedId == null -> null
+        mode.isTransforming -> emptySet()
+        else -> document.enabledReorders(selectedId)
     }
 
     /**
@@ -690,17 +734,18 @@ class ElementTransformController<E : PageElement>(
      * document StateFlow 재정합 — Undo/Redo 등으로 document 가 갱신될 때 선택 핸들을 되돌려진
      * 진실로 재동기화합니다(stale 핸들 방지).
      *
-     * - **변환 활성**(MOVING/RESIZING/ROTATING) 중에는 ephemeral 미리보기가 우선이므로 재정합을
-     *   건너뜁니다(live preview 무간섭). 물리 동시 입력 시 미커밋 ephemeral 이 document 로 덮이는
-     *   꼬임을 차단합니다.
+     * - **변환 활성**([ElementTransformMode.isTransforming] — MOVING/RESIZING/ROTATING/CROPPING)
+     *   중에는 ephemeral 미리보기가 우선이므로 재정합을 건너뜁니다(live preview 무간섭). 물리
+     *   동시 입력 시 미커밋 ephemeral 이 document 로 덮이는 꼬임을 차단합니다.
      * - **IDLE/SELECTED** 에서는 document 를 권위 source 로 삼아 [selectedId] 로 재해결하여
      *   [selectedElement] 를 갱신하고 [ephemeralOwnerPageId] 를 committed owner 로 재동기화합니다
      *   (cross-page relocate commit 인계 지점 — ephemeral owner override 를 되돌려진 진실로 정합).
      *   element 가 document 에서 사라지면(예: Undo of insert) 선택을 해제합니다.
      *
-     * `finishTransform` 직후 settle gap 에서는 동일 값 StateFlow 가 재발행되지 않아 OLD geometry
-     * 로의 역재정합이 발생하지 않습니다(flicker 0) — 유일한 document emit(committed)이 ephemeral 과
-     * 동일값으로 확인 정합되고, Undo 의 document emit(reverted)만이 핸들을 실제로 이동시킵니다.
+     * 포인터 입력에서 오는 release 의 커밋 emit 은 mode 가 아직 조작 중일 때 도착해 건너뛰어집니다.
+     * 다른 즉시 실행 구간 안에서 불려 커밋이 mode 전이 뒤에 반영되더라도, 커밋된 element 는
+     * ephemeral 과 같은 인스턴스로 교체·부착되므로 재정합 결과가 같습니다 — 되돌아가는 재정합이
+     * 없습니다(flicker 0). 핸들을 실제로 이동시키는 emit 은 Undo 등 그 뒤의 문서 변경뿐입니다.
      *
      * 본 관찰자는 상태 property 선언 이후(클래스 말미)에 배치되어, 첫 emit 동기 전달 시 미초기화
      * property 접근을 차단합니다.

@@ -182,7 +182,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val hit = resolve(set)
         assertThat(hit).isEqualTo(HitTarget.TextWithElementSelected)
@@ -200,7 +200,7 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
-        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _, _ -> null })
 
         val hit = resolve(set)
         assertThat(hit).isEqualTo(HitTarget.Text)
@@ -238,7 +238,9 @@ class LongPressRoutingIntegrationTest : BaseTest() {
         // resolveHit 의 body 판정이 production transform-aware hitTestOverlay 를 실제로 호출.
         val set = ElementControllerSet(
             sc, ic,
-            hitTestOverlay = { pid, point -> engineForHit.hitTestOverlay(document, pid, point) }
+            hitTestOverlay = { pid, point, isCandidate ->
+                engineForHit.hitTestOverlay(document, pid, point, isCandidate)
+            }
         )
 
         // 회귀 가드: raw bounds 로는 가시 위치가 miss 였음.

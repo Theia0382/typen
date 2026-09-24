@@ -13,8 +13,10 @@ import kotlinx.serialization.Serializable
  * 현행 자식: [StrokeElement] / [ShapeElement] / [ImageElement] (3 종).
  * `TextBoxElement` / `MathFormulaElement` 는 현재 미작성.
  *
- * **단일 list + 명시 zOrder** 정책: `Page.overlays: List<PageElement>` 단일 리스트에
- * 모든 element 를 보관하고, 렌더 순서는 [zOrder] 필드로 명시합니다 (작을수록 아래).
+ * **단일 list + 겹침 층 zOrder** 정책: `Page.overlays: List<PageElement>` 단일 리스트에
+ * 모든 element 를 보관합니다. [zOrder] 는 [StackingTier] 가 정하는 겹침 층 값(합성 1차
+ * 키 — 도형·이미지 층 < 손글씨 층)이고, 같은 층 안 순서는 이 리스트의 배열 순서로 정해집니다
+ * (합성 순서 함수는 `domain/document/OverlayComposition.kt` 의 `inCompositionOrder`).
  *
  * Domain Layer 순수성 원칙에 따라 본 sealed interface 와 모든 자식은
  * `android.*` / `androidx.*` 의존을 가지지 않습니다.
@@ -24,7 +26,7 @@ import kotlinx.serialization.Serializable
  * @property id element 식별자 ([ElementId], Document 안 유일 — I-D6)
  * @property bounds Page-local EMU 절대 좌표 (Page 좌상단 = `(0, 0)` 기준).
  *                  invariant I-PE1: `bounds.width > 0 && bounds.height > 0`
- * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
+ * @property zOrder 겹침 층 값(합성 1차 키, [StackingTier] 배정 — 작을수록 아래)
  *
  * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9 / §5.8</a>
  * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §8.3 Step 4 / §9.3 Step 4 (translatedY 사용처)</a>
@@ -67,6 +69,30 @@ sealed interface PageElement {
      *         외 inline 필드는 모두 보존.
      */
     fun translatedY(deltaY: Long): PageElement
+
+    /**
+     * 겹침 층 값([zOrder])만 바꾼 [PageElement] 를 반환합니다 — 로드 정규화 전용 메서드.
+     *
+     * [translatedY] 와 같은 방식으로 sealed 자식 3 종 ([StrokeElement] / [ShapeElement] /
+     * [ImageElement]) 이 각자 전 필드를 재생성해 구현합니다. 추상 멤버이므로 새 자식이
+     * 추가되면 이 메서드를 구현하기 전까지 컴파일이 실패합니다.
+     *
+     * **사용 시나리오**: `.dnote` reader 의 로드 정규화
+     * (`domain/document/OverlayStackNormalization.kt` 의 `normalizedStacking`) 가
+     * 구·외래 문서의 [zOrder] 를 [StackingTier] 값으로 다시 맞출 때 씁니다.
+     *
+     * **identity 보존**: 요청한 값이 현재 [zOrder] 와 같으면 **같은 인스턴스**를 반환합니다
+     * (이미 정규형인 element 를 다시 만들지 않음 — 되돌림 강조의 identity 대조 보호).
+     *
+     * **inline 필드 보존**: [id] / [bounds] / 자식 inline 필드 모두 보존. [StrokeElement] 는
+     * `points` 리스트를 복제하지 않고 **참조를 그대로 옮깁니다** (획이 많은 문서의 로드
+     * 재생성이 점 리스트 전체를 복제하지 않도록).
+     *
+     * @param zOrder 새로 배정할 겹침 층 값.
+     * @return [zOrder] 를 가진 [PageElement] — 값이 같으면 this, 아니면 zOrder 외 필드를
+     *         전부 보존한 새 인스턴스.
+     */
+    fun withZOrder(zOrder: Int): PageElement
 }
 
 /**

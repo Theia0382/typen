@@ -211,7 +211,7 @@ class StrokeElementRoundTripTest {
  assertThat(restoredStrokes[2].penType).isEqualTo(PenType.HIGHLIGHTER)
  assertThat(restoredStrokes[3].penType).isEqualTo(PenType.ERASER)
 
- assertThat(restoredStrokes.map { it.zOrder }).containsExactly(0, 1, 2, 3).inOrder()
+ assertThat(restoredStrokes.map { it.zOrder }).containsExactly(1, 1, 1, 1).inOrder()
  }
 
  // ============================================================
@@ -279,7 +279,7 @@ class StrokeElementRoundTripTest {
  right = xs.max(),
  bottom = ys.max()
  ),
- zOrder = 0,
+ zOrder = 1, // 정규형(StackingTier.HANDWRITING) — 이 헬퍼의 round-trip 은 항등(L-S3-1 성질)
  penType = penType,
  color = color,
  baseWidth = baseWidth,

@@ -313,7 +313,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         val elementControllers = ElementControllerSet(
             sc,
             ic,
-            hitTestOverlay = { _, _ -> null },
+            hitTestOverlay = { _, _, _ -> null },
             onDeselectShape = { events.add("deselect"); sc.deselect() },
             onDeselectImage = { ic.deselect() }
         )
@@ -370,7 +370,7 @@ class TextLongPressExecuteGuardTest : BaseTest() {
         val elementControllers = ElementControllerSet(
             sc,
             ic,
-            hitTestOverlay = { _, _ -> null },
+            hitTestOverlay = { _, _, _ -> null },
             onDeselectShape = { deselectShapeCalls++; sc.deselect() },
             onDeselectImage = { deselectImageCalls++; ic.deselect() }
         )

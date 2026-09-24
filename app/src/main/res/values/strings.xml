@@ -103,11 +103,18 @@
     <string name="mvp_phase_2">Phase 2</string>
     <string name="mvp_disabled">비활성</string>
 
-    <!-- Context Menu (DOCUNOTE-33 Phase 3) -->
+    <!-- Context Menu -->
     <string name="menu_cut">잘라내기</string>
     <string name="menu_copy">복사</string>
     <string name="menu_paste">붙여넣기</string>
     <string name="menu_select_all">전체 선택</string>
     <string name="menu_delete">삭제</string>
     <string name="menu_crop">자르기</string>
+
+    <!-- 겹침 층 순서 조정 (선택 element context menu + INSERT 탭 "순서" 섹션 공유) -->
+    <string name="menu_bring_to_front">맨 앞으로</string>
+    <string name="menu_bring_forward">앞으로</string>
+    <string name="menu_send_backward">뒤로</string>
+    <string name="menu_send_to_back">맨 뒤로</string>
+    <string name="insert_section_order">순서</string>
 </resources>

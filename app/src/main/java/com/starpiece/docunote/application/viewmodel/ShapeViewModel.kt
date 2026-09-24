@@ -8,6 +8,7 @@ import com.starpiece.docunote.application.viewmodel.element.ContextMenuRequest
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ShapeElement
@@ -65,7 +66,7 @@ data class LiveShapeState(
  *
  * # 책임 분리
  *
- * 공통 조작(선택 / 이동 / 크기 조절 / 회전 / 삭제 + dispatch 환류 + 선택 상태)은
+ * 공통 조작(선택 / 이동 / 크기 조절 / 회전 / 삭제 / 순서 조정 + dispatch 환류 + 선택 상태)은
  * [ElementTransformController] 가 단일 소유(SSoT)하며, 본 ViewModel 은 controller 를 멤버로
  * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 도형 *고유* 영역입니다:
  *
@@ -78,8 +79,8 @@ data class LiveShapeState(
  *
  * # 상태 소유권
  *
- * 선택 상태([selectedShapeId] / [selectedShapeElement]) · 조작 mode([shapeMode]) · element 집계
- * ([allShapeElements]) · context menu 신호([contextMenuRequest]) 는 [ElementTransformController]
+ * 선택 상태([selectedShapeId] / [selectedShapeElement]) · 조작 mode([shapeMode]) · 겹침 층 순서
+ * 활성 집합([shapeEnabledReorders]) · context menu 신호([contextMenuRequest]) 는 [ElementTransformController]
  * 가 소유하고 ViewModel 은 read-only forward 합니다. ViewModel 은 자체 선택 / 조작 MutableStateFlow
  * 를 보유하지 않습니다 (이중 소유 차단).
  *
@@ -92,6 +93,8 @@ data class LiveShapeState(
  *   [ElementTransformController.beginTransform] → 변환 → [ElementTransformController.finishTransform]
  *   라이프사이클을 한 번에 수행하여 단일 [EditorCommand.ReplaceOverlay] dispatch 로 정합됩니다
  *   (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 호출).
+ * - 순서 조정 ([reorderSelectedShape]) 은 [ElementTransformController.reorder] 의 thin forward 로, 단일
+ *   [EditorCommand.ReorderOverlay] dispatch 로 정합됩니다.
  *
  * @property shapeEngine 도형 빌더 엔진 (DIP — interface 의존, builder-only 책임).
  * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
@@ -143,11 +146,14 @@ class ShapeViewModel(
     /** 선택된 도형 element (핸들 SSoT, 없으면 null) — controller 소유. */
     val selectedShapeElement: StateFlow<ShapeElement?> = controller.selectedElement
 
-    /** Document 의 모든 [ShapeElement] 집계 (UI 렌더링 source) — controller 소유. */
-    val allShapeElements: StateFlow<List<ShapeElement>> = controller.allElements
-
     /** 공통 조작 상태 머신 (IDLE / SELECTED / MOVING / RESIZING / ROTATING) — controller 소유. */
     val shapeMode: StateFlow<ElementTransformMode> = controller.mode
+
+    /**
+     * 선택 도형이 겹침 층 안에서 지금 받을 수 있는 [OverlayReorder] 집합 (없으면 `null`) —
+     * controller 소유. INSERT 탭 순서 섹션 · 컨텍스트 메뉴 순서 4항목의 활성 판정에 쓴다.
+     */
+    val shapeEnabledReorders: StateFlow<Set<OverlayReorder>?> = controller.enabledReorders
 
     /**
      * 선택 도형의 ephemeral owner [PageId] (없으면 null) — controller 소유.
@@ -333,6 +339,17 @@ class ShapeViewModel(
         controller.delete()
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "deleteSelectedShape")
+        }
+    }
+
+    /**
+     * 선택된 도형을 겹침 층 안에서 [reorder] 방향으로 옮긴다 — [ElementTransformController.reorder]
+     * 위임 (단일 ReorderOverlay dispatch).
+     */
+    fun reorderSelectedShape(reorder: OverlayReorder) {
+        controller.reorder(reorder)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "reorderSelectedShape: $reorder")
         }
     }
 

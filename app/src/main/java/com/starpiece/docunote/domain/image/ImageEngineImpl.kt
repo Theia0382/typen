@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.image
 
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.StackingTier
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
@@ -32,8 +33,7 @@ class ImageEngineImpl : ImageEngine {
         mimeType: String,
         widthPixels: Int,
         heightPixels: Int,
-        dpi: Float,
-        zOrder: Int
+        dpi: Float
     ): ImageElement {
         require(widthPixels >= 1) { "widthPixels must be >= 1 (got $widthPixels)" }
         require(heightPixels >= 1) { "heightPixels must be >= 1 (got $heightPixels)" }
@@ -53,7 +53,7 @@ class ImageEngineImpl : ImageEngine {
         return ImageElement(
             id = ElementId.generate(),
             bounds = bounds,
-            zOrder = zOrder,
+            zOrder = StackingTier.GRAPHICS.zOrder,
             referenceKey = referenceKey,
             mimeType = mimeType
         )

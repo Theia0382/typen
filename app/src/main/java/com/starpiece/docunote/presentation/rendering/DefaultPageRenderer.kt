@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
 import android.graphics.RectF
+import com.starpiece.docunote.domain.document.inCompositionOrder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -40,8 +41,8 @@ import com.starpiece.docunote.presentation.layout.toMediaRectF
  *    를 [Document.pages] 에서 재해석하고, 그 `PermanentPage.flow.paragraphs` 를 슬라이스
  *    `entries` 순서대로 그린다 ([renderTextFlow]). 슬라이스 질의가 `null` 이면 (page
  *    미발견 또는 orphan EphemeralPage) [RenderingException] 을 throw 한다.
- * 3. **Overlays** — [Page.overlays] 를 zOrder ascending 으로 정렬 (Kotlin stable sort 의
- *    안정 tiebreaker = 입력 list 순서) 후 sub-renderer 분배:
+ * 3. **Overlays** — [Page.overlays] 를 합성 순서([inCompositionOrder] — 겹침 층 zOrder
+ *    오름차순, 같은 층 안 = 입력 list 순서)로 정렬한 후 sub-renderer 분배:
  *    - [StrokeElement] → [StrokeRenderer.render]
  *    - [ShapeElement] → [ShapeRenderer.render]
  *    - [ImageElement] → [ImageRenderer.render]
@@ -184,8 +185,8 @@ class DefaultPageRenderer(
 
         // 3. element 블록 — page-bounds clip (무조건 실행, overlays 0 이어도 계약 균일).
         // 텍스트 블록을 완전히 벗은(restore) 뒤 재-clip 하는 것이지 중첩이 아니다 — element 의
-        // 실효 clip 이 항상 page bounds 하나이도록 보장한다 (zOrder ascending — Kotlin stable
-        // sort 안정 tiebreaker = list 순서). EphemeralPage 는 overlays.isEmpty() (I-EP1) 이므로
+        // 실효 clip 이 항상 page bounds 하나이도록 보장한다 (합성 순서 = inCompositionOrder,
+        // 같은 겹침 층 안 안정 tiebreaker = list 순서). EphemeralPage 는 overlays.isEmpty() (I-EP1) 이므로
         // sub-renderer 호출은 자연 skip 되지만 clip 계약 자체는 균일하다. skipElementIds 에
         // 포함된 element 는 Editor 가 ephemeral 소스로 직접 그리는 중이므로 이중 렌더 방지를
         // 위해 합성에서 제외한다 (Screen 매체 전용, default emptySet).
@@ -292,12 +293,15 @@ class DefaultPageRenderer(
     }
 
     /**
-     * [overlays] 를 zOrder ascending 순서로 정렬한 뒤 sub-renderer 5 종에 분배한다.
+     * [overlays] 를 [inCompositionOrder] 순서로 정렬한 뒤 sub-renderer 5 종에 분배한다.
      *
-     * # zOrder 정렬 안정 tiebreaker
+     * # 합성 순서
      *
-     * Kotlin 의 [sortedBy] 는 stable sort 이므로 같은 zOrder 의 element 들은 입력 list
-     * 순서를 그대로 보존한다 (Renderer spec §11.2 의 안정 tiebreaker 정합).
+     * 겹침 층([com.starpiece.docunote.domain.document.model.StackingTier] zOrder 값) 오름차순
+     * — 같은 층 안 element 들은 입력 list 순서를 그대로 보존한다(stable sort). 순서의 유일
+     * 권위는 [inCompositionOrder] 하나이며 (Renderer spec §4.3 참고), hit
+     * test([com.starpiece.docunote.domain.layout.LayoutEngine.hitTestOverlay])도 이 순서의
+     * 역순을 쓴다.
      *
      * # dirtyRect culling
      *
@@ -317,7 +321,7 @@ class DefaultPageRenderer(
         mediaContext: RenderMediaContext,
         skipElementIds: Set<ElementId>
     ) {
-        val sortedOverlays = overlays.sortedBy { it.zOrder }
+        val sortedOverlays = overlays.inCompositionOrder()
         val dirtyRect = mediaContext.dirtyRect
         for (element in sortedOverlays) {
             if (element.id in skipElementIds) {

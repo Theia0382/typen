@@ -8,6 +8,7 @@ import com.starpiece.docunote.data.serializer.dnote.io.NoCloseOutputStream
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.normalizedStacking
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
@@ -380,6 +381,11 @@ class DnoteDocumentSerializer(
  * 3. formatVersion 호환성 검증 (Loose, Major 일치) — 현재 Major 2
  * 4. manifest.parts 체크섬 검증 (필수 part 존재 + SHA-256 일치)
  * 5. document.json 역직렬화 (Document, sealed Page / PageElement polymorphic decode)
+ * 5′. 겹침 층 관용 정규화 ([com.starpiece.docunote.domain.document.normalizedStacking]) —
+ *     writer 가 겹침 층([com.starpiece.docunote.domain.document.model.StackingTier])
+ *     값을 지키지 않은 구·외래 문서의 `zOrder` 를 구 실효 순서를 보존한 채 다시 맞춘다.
+ *     reader 는 결과를 파일에 다시 쓰지 않는다(reader 관용 — 정규형은 그 문서를 다시
+ *     저장하는 쓰기(편집 뒤 자동 저장·이름 변경의 로드 → 저장·복구본 저장)에만 실린다).
  * 6. media entry → ImageElement referenceKey resolution + byte sink 등록
  *
  * @throws InvalidDnoteFormatException mimetype 검증 실패
@@ -412,7 +418,8 @@ class DnoteDocumentSerializer(
  ?: throw CorruptedContainerException(
  "document.json 항목이 누락되었습니다 (.dnote 컨테이너 손상)"
  )
- val document = parseDocument(documentBytes)
+ // 5′. 겹침 층 관용 정규화 (normalizedStacking — 정규형 입력은 같은 인스턴스)
+ val document = parseDocument(documentBytes).normalizedStacking()
 
  // 6. 미디어 정합 검증 + byte sink 등록 — ImageElement.referenceKey 가 가리키는 media
  // entry 가 ZIP entries 에 존재하는지 strict 검증 (누락 시 CorruptedContainerException).

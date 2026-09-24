@@ -31,7 +31,9 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.document.model.textLength
+import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.plainText
+import com.starpiece.docunote.domain.document.reordered
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
@@ -359,6 +361,14 @@ class EditorEngineImpl(
             fromPageId = command.fromPageId,
             toPageId = command.toPageId,
             element = command.element
+        )
+        is EditorCommand.ReorderOverlay -> executeReorderOverlay(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            targetPageId = command.pageId,
+            targetElementId = command.elementId,
+            reorder = command.reorder
         )
         is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, selection, command.target)
         is EditorCommand.ExtendSelection ->
@@ -756,6 +766,7 @@ class EditorEngineImpl(
         is EditorCommand.RemoveOverlay -> false
         is EditorCommand.ReplaceOverlay -> false
         is EditorCommand.RelocateOverlay -> false
+        is EditorCommand.ReorderOverlay -> false
         is EditorCommand.InsertNewPageAfter -> false
         EditorCommand.SplitPageAtCursor -> false
         is EditorCommand.MergeAdjacentPages -> false
@@ -2909,6 +2920,94 @@ class EditorEngineImpl(
             id = targetPermanentPage.id,
             pageSettings = targetPermanentPage.pageSettings,
             overlays = updatedOverlays,
+            flow = targetPermanentPage.flow,
+            ephemeralPageIds = targetPermanentPage.ephemeralPageIds
+        )
+        val updatedDocument = replacePage(document, targetPermanentPage.id, updatedPermanentPage)
+        return EditorResult(
+            document = updatedDocument,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * [EditorCommand.ReorderOverlay] 본문 — 대상 page 조회 후 [reorderOverlayInPermanentPage]
+     * 로 위임.
+     */
+    private fun executeReorderOverlay(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPageId: PageId,
+        targetElementId: ElementId,
+        reorder: OverlayReorder
+    ): EditorResult {
+        val targetPage: Page? = document.findPage(targetPageId)
+        if (targetPage == null) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("Page not found: ${targetPageId.raw}")
+            )
+        }
+        return when (targetPage) {
+            is EphemeralPage -> EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("EphemeralPage has no overlays — I-EP1")
+            )
+            is PermanentPage -> reorderOverlayInPermanentPage(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetPermanentPage = targetPage,
+                targetElementId = targetElementId,
+                reorder = reorder
+            )
+        }
+    }
+
+    /**
+     * [PermanentPage] 의 `overlays` 에서 [targetElementId] 를 [reorder] 만큼 옮긴다.
+     *
+     * `overlays.reordered(targetElementId, reorder)`(`domain/document/OverlayReorder.kt`)가
+     * `null` 이면(대상 부재, 또는 같은 겹침 층 이웃 부분열의 끝에 있어 그 방향으로 더 옮길
+     * 곳이 없음) NoOp — Document 는 입력 인스턴스 그대로 반환합니다(mutation 0). 아니면 그
+     * 결과로 `overlays` 만 교체한 새 [PermanentPage] 로 immutable copy-on-write 하고, [PermanentPage.id] /
+     * [PermanentPage.flow] / [PermanentPage.pageSettings] / [PermanentPage.ephemeralPageIds]
+     * 는 모두 보존됩니다.
+     *
+     * overlays 재배열은 텍스트 흐름과 무관하므로
+     * [com.starpiece.docunote.domain.layout.LayoutEngine.applyTextFlowChange] 호출이 불필요
+     * (cursor / selection 보존).
+     */
+    private fun reorderOverlayInPermanentPage(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPermanentPage: PermanentPage,
+        targetElementId: ElementId,
+        reorder: OverlayReorder
+    ): EditorResult {
+        val reorderedOverlays = targetPermanentPage.overlays.reordered(targetElementId, reorder)
+        if (reorderedOverlays == null) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "Element not reorderable: ${targetElementId.raw} ($reorder)"
+                )
+            )
+        }
+        val updatedPermanentPage = PermanentPage(
+            id = targetPermanentPage.id,
+            pageSettings = targetPermanentPage.pageSettings,
+            overlays = reorderedOverlays,
             flow = targetPermanentPage.flow,
             ephemeralPageIds = targetPermanentPage.ephemeralPageIds
         )

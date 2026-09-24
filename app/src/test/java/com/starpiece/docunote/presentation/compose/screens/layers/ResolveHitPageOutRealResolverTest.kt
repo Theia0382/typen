@@ -394,7 +394,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     }
 
     private fun controllerSet(): ElementControllerSet =
-        ElementControllerSet(shapeCtl, imageCtl, hitTestOverlay = { _, _ -> null })
+        ElementControllerSet(shapeCtl, imageCtl, hitTestOverlay = { _, _, _ -> null })
 
     private fun imageSelected(doc: Document): ElementControllerSet = controllerSet()
 

@@ -127,7 +127,8 @@ class LayoutTabPresetDropdownTest : BaseTest() {
      * 이 유실은 **액션 사이 recomposition flush 부재라는 측정 조건 문제**로 격리 확인됐다
      * (디버그 스파이크). 프로덕션 쪽 동형 위험은 이후 닫혔다 — `MarginInputFields` 의
      * `onCommit` 클로저는 상위 `margins` 를 직접 캡처하지 않고 로컬 committed snapshot(상류
-     * 변화 keying)을 읽으므로, 비동기 dispatch 왕복 창 안에서도 직전 commit 값이 다음 commit
+     * 변화 keying)을 읽으므로, 재구성 왕복 창(dispatch 는 동기로 끝나지만 host 가 다음 재구성
+     * 에서야 값을 되먹이는 구간) 안에서도 직전 commit 값이 다음 commit
      * 의 base 가 된다. 실 사용 재현 여부가 "미확인" 이던 상태는
      * [LayoutTabMarginCommitTest] 의 W6/W6-b 가드가 결정론적으로 확정·해소했다. 아래 액션별
      * `waitForIdle` 은 이제 결함 회피가 아니라 **측정 안정성** 목적으로만 유지한다.

@@ -270,7 +270,8 @@ class DnoteV2RoundtripTest {
  // 가 외부 media 바이너리 주입 hook 를 제공하기 전이므로, 본 시나리오에서는
  // ImageElement 가 *없는* 형태로 검증 (ImageElement round-trip 자체는 의
  // PolymorphicPageElementSerializationTest 가 Json 만으로 봉인 — 중복 회피).
- // 시나리오 3 의 핵심은 *다형 List + zOrder 보존* 이며 image 는 다음 시나리오에서 제외.
+ // 시나리오 3 의 핵심은 *다형 List + 구 실효 순서 보존*(zOrder 값은 로드 시 겹침 층 값으로
+ // 재배정) 이며 image 는 다음 시나리오에서 제외.
  val perm = PermanentPage(
  id = PageId("perm-s3-1"),
  pageSettings = PageSettings.DEFAULT,
@@ -299,7 +300,8 @@ class DnoteV2RoundtripTest {
 
  val restoredStroke = restoredPage.overlays[0] as StrokeElement
  assertThat(restoredStroke.id).isEqualTo(ElementId("elem-stroke-s3"))
- assertThat(restoredStroke.zOrder).isEqualTo(10)
+ // 정규화: 옛 zOrder(10)가 아니라 StackingTier.HANDWRITING 값(1)으로 재배정된다.
+ assertThat(restoredStroke.zOrder).isEqualTo(1)
  assertThat(restoredStroke.penType).isEqualTo(PenType.PRESSURE_PEN)
  assertThat(restoredStroke.color).isEqualTo(0xFF112233.toInt())
  assertThat(restoredStroke.baseWidth).isEqualTo(2.5f)
@@ -308,7 +310,8 @@ class DnoteV2RoundtripTest {
 
  val restoredShape = restoredPage.overlays[1] as ShapeElement
  assertThat(restoredShape.id).isEqualTo(ElementId("elem-shape-s3"))
- assertThat(restoredShape.zOrder).isEqualTo(20)
+ // 정규화: 옛 zOrder(20)가 아니라 StackingTier.GRAPHICS 값(0)으로 재배정된다.
+ assertThat(restoredShape.zOrder).isEqualTo(0)
  assertThat(restoredShape.shapeType).isEqualTo(ShapeType.RECTANGLE)
  assertThat(restoredShape.geometry.vertices).hasSize(2)
  }

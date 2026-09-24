@@ -761,19 +761,6 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     // ========================================
-    // allElements
-    // ========================================
-
-    @Test
-    fun `allElements — document 파생 + 자기 타입 narrowing`() = runTest {
-        val shape = shapeElementAt(0, 0, 1000, 1000)
-        documentFlow.value = documentWithOverlays(listOf(shape))
-        val controller = newController(backgroundScope)
-
-        assertEquals(listOf(shape.id), controller.allElements.value.map { it.id })
-    }
-
-    // ========================================
     // document 재정합 (Undo 핸들 재동기 — D6/R2)
     // ========================================
 

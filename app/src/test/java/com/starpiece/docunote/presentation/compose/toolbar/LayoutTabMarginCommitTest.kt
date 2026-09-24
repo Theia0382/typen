@@ -40,7 +40,8 @@ import org.robolectric.annotation.Config
  *
  * # W6 — stale 캡처 (무관 recomposition 강제 포함)
  *
- * host 가 `currentPageSettings` 를 되먹이지 않는 상태(비동기 dispatch 왕복 창 재현)에서
+ * host 가 `currentPageSettings` 를 되먹이지 않는 상태(재구성 왕복 창 재현 — dispatch 는 동기로
+ * 끝나지만 host 가 다음 재구성에서야 값을 되먹이는 구간)에서
  * ⓐ 좌측 필드 commit → ⓑ 우측 필드에 텍스트만 입력(아직 blur 안 함 — `MarginInputFields`
  * 가 우측 텍스트 상태 변경으로 recomposition 됨을 강제) → ⓒ 우측 필드 commit. 두 번째
  * commit(우측)의 emit 이 첫 번째 commit(좌측)의 변경을 포함해야 한다. ⓑ 단계가 없으면
