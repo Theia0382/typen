@@ -112,7 +112,7 @@ Editor 는 모델 mutation 결과를 새 `Document` 인스턴스로 반환합니
 | `resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)` | 시각 라인 상하 이동(Up/Down) — 목표 X(goal X) 를 보존하며 위/아래 인접 시각 라인을 탐색. `PermanentPage` 흐름 경계를 내부에서 횡단하고 문서 끝에서만 null 반환(§23) |
 | `resolveSelectionBounds(document, ...)` | selection 영역 화면 좌표 조회 — long-press 단어 선택의 하이라이트 렌더(§24.3)와 컨텍스트 메뉴 anchor 산출(§24.4). 히트 지점이 실제 글자 box 안인지의 판정(§24.1)도 같은 API 의 단일 문자 범위 질의로 수행한다 |
 | `hitTestText(document, pageId, pointPageLocal)` | 사용자 좌표 → (paragraphId, charOffset) 매핑 (탭 / 클릭으로 cursor 이동) |
-| `hitTestOverlay(document, pageId, pointPageLocal)` | 사용자 좌표 → overlay element 매핑 (element 선택) |
+| `hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` | 사용자 좌표 → overlay element 매핑 (element 첫 선택 — 후보 술어는 선택 가능한 type 이라 손글씨는 가림막이 아니다, §28.4) |
 | `layoutDocument(document)` | Undo / Redo 적용 후 전체 재계산 |
 | `invalidateAllCaches()` | 폰트 자산 또는 측정 정준 DPI 상수 변경(측정 스택 재구성 사건, [LayoutEngine Spec §12.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) 시 |
 
@@ -258,12 +258,13 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
-| `layoutDocument` / `applyTextFlowChange` / `promote` / `split` / `merge` / `hitTestText` / `resolveCaretPosition` / `resolveSelectionBounds` / `locateVisualLine` / `resolveVerticalNeighbor` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:applyTextFlowChange` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:split` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:merge` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
+| `layoutDocument` / `applyTextFlowChange` / `promote` / `split` / `merge` / `hitTestText` / `hitTestOverlay` / `resolveCaretPosition` / `resolveSelectionBounds` / `locateVisualLine` / `resolveVerticalNeighbor` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:LayoutEngine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:applyTextFlowChange` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:promote` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:split` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:merge` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `CursorAffinity` — wrap·페이지 fit 경계에서 caret 이 앞 줄 끝(Upstream)/다음 줄 시작(Downstream) 중 어디를 겨냥하는지의 시각 축 enum. `Cursor.affinity`(§3.1)의 필드 타입이자 위 세 질의(`resolveCaretPosition`/`locateVisualLine`/`resolveVerticalNeighbor`)의 필수 인자 | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/CursorAffinity.kt:CursorAffinity` |
 | `PositionCalculator.documentToScreenRect(rect)` — 선택 하이라이트 fragment rect 의 EMU → content px 변환 (§24.3) | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:documentToScreenRect` |
 | `InputCoordinateResolver.pageLocalEmuToScreenPx(document, pageId, anchor, dpi, …)` — 메뉴 anchor 의 page-local EMU → viewport-local px 변환 (§24.4 배치 3분할 2단계) | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.9.2 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` |
 | `ElementTransform.transformedAabb(bounds)` — 선택 element 컨텍스트 메뉴 anchor 의 base 점(회전 AABB 의 상·하 중앙) 산출 (§24.4 배치 3분할 1단계) | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §2.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:transformedAabb` |
 | `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / 식별자 타입 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
+| `OverlayReorder` · `List<PageElement>.reordered(elementId, reorder)` · `Document.enabledReorders(elementId)` — 겹침 층 안 순서 연산과 그 활성 집합(명령의 NoOp 조건과 같은 판정, §28.1 · §28.2) · `List<PageElement>.inCompositionOrder()` — overlay 합성 순서(되돌림 대상 산출의 합성 순서 대조, §28.7) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §10 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` · `:reordered` · `:enabledReorders` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` |
 | `DocumentValidator.validate(document)` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
 | `LibraryRepository.saveDocument(itemId, document)` | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` |
@@ -2100,6 +2101,19 @@ sealed interface EditorCommand {
         val element: PageElement
     ) : EditorCommand
 
+    /**
+     * overlay 순서 조정 — pageId PermanentPage 의 overlays 안에서 elementId 를 reorder
+     * (맨 앞으로 / 앞으로 / 뒤로 / 맨 뒤로) 만큼 옮김 (§28). 대상의 겹침 층은 바뀌지 않고 같은
+     * 층 이웃 사이에서만 움직이며, 이웃은 execute 시점 문서에서 해상한다. Page 부재 ·
+     * EphemeralPage · 그 방향으로 더 옮길 곳이 없음(대상 부재 포함)은 NoOp (입력 Document 그대로).
+     * reflow 0 · 격상 0 · cursor / selection 보존. Success 1회 = Undo entry 1개 (buffer 비대상).
+     */
+    data class ReorderOverlay(
+        val pageId: PageId,
+        val elementId: ElementId,
+        val reorder: OverlayReorder
+    ) : EditorCommand
+
     /** 새 페이지 추가 (anchor 페이지 다음). 첫 문단 서식 원천은 selection · cursor (§8.1). */
     data class InsertNewPageAfter(val anchorPageId: PageId) : EditorCommand
 
@@ -2804,8 +2818,11 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | `EditorEngine.resolveCursorAtPoint` | 사용자 좌표 → cursor 매핑 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveCursorAtPoint` |
 | `EditorEngine.rebindLayoutEngine(layoutEngine)` | 재-layout 채택 시 편집 엔진의 LayoutEngine 참조를 신규 인스턴스로 교체 — 히스토리·조합 그룹·정책 승계, default body 없음(§13.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:rebindLayoutEngine` |
 | `EditorViewModel.adoptRelayout(document, layoutEngine)` | 외부 install 축의 재-layout 채택 진입로 — 재바인딩 → setDocument 순서 고정, dirty 유지(§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout` |
-| `EditorCommand` sealed interface — Insert / Delete / Format / AddOverlay / RemoveOverlay / ReplaceOverlay / 페이지 나누기·합치기·삭제·설정 변경 등 사용자 의도의 전 변형 | 모든 모델 mutation 의 유일한 입력 표면 (§1.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
+| `EditorCommand` sealed interface — Insert / Delete / Format / AddOverlay / RemoveOverlay / ReplaceOverlay / ReorderOverlay / 페이지 나누기·합치기·삭제·설정 변경 등 사용자 의도의 전 변형 | 모든 모델 mutation 의 유일한 입력 표면 (§1.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:EditorCommand` |
 | `EditorViewModel.dispatch(command)` | 단일 명령 dispatch 진입점 — 모든 사용자 mutation 이 경유하는 SSoT (§11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
+| `EditorCommand.ReorderOverlay(pageId, elementId, reorder)` | 겹침 층 안 순서 조정 — 대상 하나를 같은 층 이웃 사이에서 옮긴다. 더 옮길 곳이 없는 방향 · Page 부재 · EphemeralPage 는 입력 Document 그대로의 `NoOp`, reflow · 격상 0, Success 1회 = Undo 1단위(buffer 비대상) (§28.1 · §28.7) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReorderOverlay` |
+| `ElementTransformController.enabledReorders` / `ElementTransformController.reorder(reorder)` · `ShapeViewModel.shapeEnabledReorders` / `ShapeViewModel.reorderSelectedShape(reorder)` · `ImageViewModel.imageEnabledReorders` / `ImageViewModel.reorderSelectedImage(reorder)` | 선택 element 의 순서 조정 활성 집합(선택 없음 `null` · 조작 중 빈 집합 · 그 밖 도메인 `enabledReorders` 위임)과 단일 `ReorderOverlay` dispatch 진입 — 두 ViewModel 은 controller 로의 얇은 전달이다 (§28.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders` · `:reorder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:shapeEnabledReorders` · `:reorderSelectedShape` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:imageEnabledReorders` · `:reorderSelectedImage` |
+| `ElementControllerSet.resolve(pageId, point)` | element 첫 선택의 body hit 해상 — 합성 순서의 역순에서 조작 controller 를 가진 type(도형 · 이미지)만 후보로 삼아 첫 element 와 그 controller 를 돌려준다. 손글씨는 후보가 아니다 (§28.4) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` |
 | `EditorViewModel.currentPageSettings` / `EditorViewModel.applyPageSettingsToCurrentPage(basePageSettings, newPageSettings)` / `EditorViewModel.insertNewPageAfterCurrentPage()` | LAYOUT 탭 표시·적용과 새 페이지 삽입의 대상 — 선택 시작점(선택이 없으면 커서) 소유 PermanentPage 를 `PageTextSelection.anchorOwner` 로 해상한다. `currentPageSettings` 는 document · cursor · selection 세 입력의 파생이다 (§8.1 · §8.6.4 · §11.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:insertNewPageAfterCurrentPage` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:anchorOwner` |
 | `EditorCommand.SelectWordAt(pageId, pointPageLocal)` / `EditorCommand.CollapseSelection` / `EditorCommand.SelectPageText` | 지점 기반 단어 선택 / selection collapse / 전체 선택(걸친 시각 페이지 전 구간 또는 표시 페이지 한 장) — 텍스트 선택 표면의 세 명령 어휘 (§24.1 · §24.5 · §24.8). 셋 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:CollapseSelection` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectPageText` |
 | `EditorCommand.SelectTextUnitAt(pageId, pointPageLocal, unit)` / `EditorCommand.AlignSelectionFocus(edge)` | 더블탭·트리플탭 텍스트 단위 선택(`SelectWordAt` 과 같은 결과 어휘로 문장·문단을 산출) / 핸들 드래그가 잡은 끝을 focus 로 정렬하는 선행 명령 — 텍스트 선택 핸들 드래그·escalation 의 두 명령 어휘 (§24.9 · §24.10). 둘 다 Undo 비기록·buffer 비대상 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` |
@@ -2989,6 +3006,8 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 — 릴리스 노트 고지, 자동 재저장 없음 | §11.2 의 `installDocument` 가 성공 시 `markInstalled` 로 dirty 를 초기화하는 규율(§12.1)과 §21 의 "편집분만 격리 보존" 전제가 "자동 재저장 없음" 의 근거다 — 구 앱이 저장한 문서는 [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) 규정 1 의 진입점 재-layout 이 열 때 자동 흡수하되 그 산출은 clean 으로 설치되므로 편집 없이 닫으면 파일이 바뀌지 않고, 재-layout 된 chain 은 사용자 편집 뒤 자동 저장(§12)으로만 파일에 실린다(§11.2 의 `adoptRelayout` 이 dirty 를 유지하는 규칙도 같은 원칙이다 — 재-layout 이 정규화한 내용은 이미 dirty 인 세션의 다음 저장에 실린다). 앱 안에는 고지 · 마커 · 다이얼로그를 두지 않으므로 §8 의 사용자 UI 액션과 §21.6 의 표출 규약에 신설 항목이 없다. 복구 스냅샷 주입(§21.4, [ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론))의 clean 마킹 우회와는 별개 축이다. [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) Consequences 의 cold 엔진 fit 어긋남 서술을 "구 앱 산출 문서의 저장값 한정" 으로 좁히는 정정도 이 결정이 소유한다 |
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 — hit 24 dp · 회전 오프셋 40 dp · 메뉴 gap 비대칭 · 고배율 hit 하한 폐기 | §27 전체(dp 규격 · 세 소비자 단일 원천 · 환산 두 갈래 · 오프셋 불변식 · 겹침 최근접 · 메뉴 gap 비대칭 · 성립 조건)와 §24.9 hit 순서 문단의 element 핸들 최근접 문면, §24.4 배치 3분할 1 단의 element gap 비대칭 문면의 결정 근거 — 보이는 크기 · 잡히는 크기 · 회전 오프셋 세 값이 서로 다른 단위와 서로 다른 배율 결합식으로 흩어져 있던 것을 한 dp 원천으로 통합하고, 반경 안 첫 매치 반환을 최근접으로 바꾼 결정이다. [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 텍스트 선택 핸들 dp 규약을 element 축으로 **부분 확장**하며 대체하지 않는다 — §24.9 의 텍스트 핸들 규격 · 동률 End tie-break 는 그대로다. [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) 의 판정 정의역(owner page 기준 unclamped self-hit · 첫 선택의 페이지 사각형 한정)도 그대로이며, 이 결정은 그 정의역 안에서 쓰이는 반경 · 오프셋의 **단위**만 바꾼다. DOCUNOTE-248 이 확정한 element 메뉴의 anchor base 점 · 배치 사다리 · Popup 골격은 바뀌지 않는다 |
 | [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) | 되돌림 지점의 산출 권위를 복원 전후 문서 identity diff 로 | §10.4 전항(산출 자리와 `after` 인자 제약 · `RollbackToSnapshot` 정의역 한정 · 빈 stack 갈래 · 대상 축 · 표시 위임)과 §13.1 `EditorResult` 의 선택 필드 1개 확장, §22 "되돌림 대상" 용어의 결정 근거 — 되돌림이 무엇을 바꿨는지를 이력 entry 의 종류가 아니라 복원 전후 문서 인스턴스의 대조로 산출하기로 한 결정이다. 그 직접 귀결로 §10.1 의 `DocumentSnapshot` 자료형과 `UndoStack` 의 push 정책 · 흡수 규칙 · 복원 순서가 무변경으로 남고, 확장은 `EditorResult` 의 기본값 있는 선택 필드 하나로 닫힌다(`goalXInContent` 와 같은 형태 — [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복)). Decision Outcome 의 다중 변경 문장(문서 순서의 첫 대상 하나)은 PermanentPage 신설·삭제가 없는 항목에서 요소 변경과 텍스트 변경이 섞일 때에 한해 [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) 가 부분 대체한다(산출 권위 · 재계산 전 `after` 인자 · 소유 PermanentPage 축 · 조합 취소 제외는 무역전). 복원 뒤의 뷰포트 배치와 강조 렌더는 본 문서의 영역이 아니며 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23 이 소유한다 — 그 배치 소유의 이전은 [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전), 강조의 형상 · 시간 축은 [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) 이 규정한다 |
+| [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델 — zOrder = 층 값(도형·이미지 0 · 손글씨 1) + 층 안 리스트 순서, 구 문서의 reader 관용 정규화 | §28 전체의 근거 — `ReorderOverlay` 가 대상 하나를 같은 겹침 층 이웃 사이에서만 옮기는 네 연산(한 칸 = 도형·이미지 한 칸, "맨 뒤로" 는 텍스트 위까지) · 끝에 닿은 방향의 `NoOp` 과 같은 술어의 UI 비활성 · 새 element 와 페이지 간 이동의 층 맨 위 자리 · 조작 중과 그리기 미리보기가 손글씨 위로 보이는 표시 귀결 · 되돌림 대조의 합성 순서 갈래(ADR-0129 의 확장이며 대체가 아님). 순서 변경이 명령 dispatch 로만 일어나는 것은 [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) 준수이며, 이 결정이 새로 정한 것이 아니다 |
+| [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 — 손글씨는 가림막이 아니다 | §28.4 의 근거 — 첫 선택이 합성 순서의 역순에서 조작 controller 를 가진 type 만 후보로 삼아, 손글씨 아래 도형·이미지와 뒤로 보낸 element 를 첫 tap · long-press 로 잡을 수 있게 한 결정이다. 후보 술어의 소유는 선택 해상 계층이고 기본값을 두지 않는다. 선택된 element 의 재-grab 우선([ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 대체하지 않는다 |
 | [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) | 흐름 횡단 텍스트 선택의 개방과 범위 편집의 흐름별 구간 처리 — 구조 보존·비접합 | §6.3 전체(흐름 횡단 selection 의 생산·소비 규칙)·§4.1.4(흐름 횡단 선택 위 대체)·§4.2.4(흐름별 구간 삭제·흐름 경계만 덮은 선택)·§4.3.1(흐름별 구간 서식 적용)·§24.2(흐름 경계 = 줄바꿈)·§9.4 Shift+화살표 행·§23.6(흐름 횡단 확장의 goal X)·§24.9(드래그의 흐름 경계 무정지)의 결정 근거 — 선택 생산자는 흐름 경계에서 끝점을 되돌리지 않고, 범위 소비자는 선택을 흐름 구간으로 나눠 흐름마다 자기 구간만 처리하며 흐름을 잇지 않는다(모든 페이지 존치). 분해 규칙은 하이라이트 산출과 편집 소비자가 공유하는 정의 하나다 |
 | [ADR-0135](/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) | 선택 중 페이지 단위 비파괴 명령의 대상 — 선택 시작점 소유 페이지 | §8.1(새 페이지 삽입 위치)·§8.6.4(LAYOUT 대상 해상)·§11.2(`currentPageSettings`·`applyPageSettingsToCurrentPage`)·§13.5 해당 행·§26.4 명시 선택의 수명 항의 결정 근거 — 선택이 있으면 LAYOUT 표시·적용과 새 페이지 삽입의 대상은 선택 시작점 소유 PermanentPage 이고(선택이 없으면 커서 소유), 여백·용지 의도 채널의 재판정 기준도 이 대상 페이지의 전환이다. 페이지 삭제의 선택 인지 기준점([ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일))을 비파괴 명령으로 확장한다 |
 | [ADR-0136](/Docs/Decisions/ADR-0136-전체선택의걸친시각페이지전구간확장) | 전체 선택의 걸친 시각 페이지 확장 — 선택이 두 장 이상에 걸쳐 있으면 걸친 장 전부 | §24.8(두 갈래 합성·걸침 판정·재입력 고정점)·§9.4 Ctrl+A 행·§13.5 `canSelectPageText` 행의 결정 근거 — 선택이 텍스트를 두 장 이상의 시각 페이지에 걸치면 흐름과 무관하게 전체 선택이 걸친 장 전부를 잡고, 그 밖에는 선택 시작점의 표시 페이지 한 장을 잡는다. 실행과 활성 술어가 합성 지점 하나를 공유해 정확한 여집합을 이룬다 |
@@ -3499,6 +3518,9 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 선택 chrome (화면 상수) | 선택된 도형·이미지 위에 그려지는 편집 표면 일체 — 8 방향 resize 핸들 · 회전 핸들 · 선택 bounding box 테두리 · crop 미리보기 외곽선과 모서리 마크. 크기가 문서 길이가 아니라 화면 dp 로 규정되어 배율(zoom)과 무관하게 화면에서 같은 크기로 보이고 같은 면적으로 잡힌다(§27). 텍스트 선택 핸들(§24.9)과 같은 규약을 쓰되 dp 상수는 서로 독립이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ElementHandleMetrics` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt:ResolvedHandleChrome` |
 | 회전 핸들 오프셋 (화면 dp) | 회전 핸들 중심이 선택 bounding box 상단 중앙에서 위로 떨어지는 거리(40 dp) — 화면 상수라 hit 반경(24 dp) · 핸들 시각 반지름(8 dp) 과의 비가 배율 무관이며, 그 덕분에 회전 핸들 중심이 어떤 배율에서도 인접 상단 중앙 핸들의 hit 원 밖에 있다(§27). 텍스트 컨텍스트 메뉴의 anchor 세로 gap 과는 무관한 별개 축이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ROTATION_HANDLE_OFFSET_DP` |
 | 되돌림 대상 (RevealTarget) | Undo / Redo 가 복원한 변경 지점을 owner PermanentPage 와 영역(변경 요소 자체 — 표시 자리가 오버플로 자식이면 그 오버플로 자식 순번과 함께 · 실제로 바뀐 문자 범위와 그 범위에서 사라진 조각 · 페이지 본문 영역 전체)으로 기술하는 값 — 복원 결과가 선택 필드로 운반하고 화면이 소비한다(§10.4). 요소와 문단은 문서 전역 식별자로 대조되어 다른 page 로 옮겨진 요소는 도착 page 의 변경이며, 문자 범위는 복원 후 문서의 모델 좌표(문단 식별자 + UTF-16 오프셋)다. 표시 좌표 · 형상은 골라 싣지 않는다(요소는 자기 기하를 가진 채 그대로 실린다) — 요소의 `bounds` 는 변환 이전 기준 사각형이라 화면에 보이는 자리가 아니며, 화면이 재계산 후 문서에 대한 해상으로 착지 사각형과 강조의 **표시 기하**(대상이 화면에 보이는 형상 — 줄 사각형 · 획 경로 · 도형 · 이미지 회전 사각형)를 정한다. 표시(뷰포트 배치 · 강조 렌더)의 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23 이다 | `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` · `:RevealArea` |
+| 순서 조정 (reorder) | 선택된 도형·이미지 하나를 같은 겹침 층 안에서 앞뒤로 옮기는 네 동작 — 맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로(§28.1). 층을 넘지 않으므로 손글씨 위로 올라가거나 텍스트 뒤로 내려가지 않는다. 겹침 층의 정의는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §11 이 소유한다 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` |
+| 이웃 (순서 조정) | 순서 조정 대상과 같은 겹침 층에 속한 같은 page 의 element 들 — 합성 순서에서 대상과 같은 층 값을 가진 원소만 걸러 낸 부분열이며, "한 칸" 과 "맨 앞 · 맨 뒤" 는 이 부분열 위에서 센다(§28.1) | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:canReorder` |
+| 순서 조정 활성 집합 | 선택 element 가 지금 받을 수 있는 순서 조정 동작의 집합 — 선택이 없으면 없음(`null`), 조작 중이면 빈 집합, 그 밖에는 명령의 `NoOp` 조건과 같은 판정으로 산출한다. 두 진입 표면이 이 한 값을 공유한다(§28.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -4182,6 +4204,104 @@ base 점 산출(회전 4 꼭짓점의 AABB 상·하 중앙)·배치 사다리·P
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:renderCropPreview` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:ElementTransform`
 
 관련 ADR: [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정)(주 소유) · [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트)(텍스트 축 원 규약 — 본 절이 부분 확장하며 대체하지 않는다) · [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(판정 정의역, 무대체)(§17).
+
+---
+
+## 28. element 순서 조정 [계약]
+
+선택된 도형·이미지를 같은 겹침 층 안에서 앞뒤로 옮기는 계약이다. 겹침 층은 페이지 overlay 의 합성 1차 구분으로, 도형·이미지 층이 아래 · 손글씨 층이 위이고 텍스트는 둘 다보다 아래다 — 층의 정의와 element 종류별 층 값 배정은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 · §11 이, 합성 순서(겹침 층 → 층 안 `overlays` 리스트 순서)의 렌더 계약은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3 이 소유한다. 이 절은 그 합성 순서 위에서 사용자가 층 안 앞뒤를 바꾸는 명령 · 활성 판정 · 진입 표면 · 첫 선택 · 표시 귀결 · Undo 를 정한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReorderOverlay` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder`
+
+### 28.1 명령과 네 연산 [계약]
+
+순서 변경은 `EditorCommand.ReorderOverlay(pageId, elementId, reorder)` 단일 명령으로만 일어난다(§1.3 단일 명령 dispatch 진입점). 정의역은 `pageId` PermanentPage 의 `overlays` 하나다 — 다른 page 의 element 와는 앞뒤를 비교하지 않는다.
+
+대상의 **이웃**은 합성 순서에서 대상과 같은 겹침 층 값을 가진 원소만 걸러 낸 부분열이다. 순서 연산은 이 부분열을 합성 순서 함수의 결과에서 거르므로 "층 안 순서 = 리스트 순서" 규칙을 따로 재유도하지 않는다. 네 연산은 이 부분열 위에서 정의된다.
+
+| 연산 | 옮겨 가는 자리 | 더 옮길 곳이 없는 경우 |
+|---|---|---|
+| 맨 앞으로 (`TO_FRONT`) | 부분열 마지막 원소 바로 뒤 — 도형·이미지 층의 맨 위(손글씨 아래) | 대상이 이미 부분열 마지막 |
+| 앞으로 (`FORWARD`) | 바로 위 이웃 바로 뒤 — 도형·이미지 한 칸 | 대상이 이미 부분열 마지막 |
+| 뒤로 (`BACKWARD`) | 바로 아래 이웃 바로 앞 — 도형·이미지 한 칸 | 대상이 이미 부분열 처음 |
+| 맨 뒤로 (`TO_BACK`) | 부분열 첫 원소 바로 앞 — 도형·이미지 층의 맨 아래(텍스트 위) | 대상이 이미 부분열 처음 |
+
+- 대상 하나만 리스트에서 자리를 옮기며 **대상 외 원소의 상대 순서는 바뀌지 않는다**. 다른 층의 원소(손글씨)는 대상이 지나가면서 리스트 인덱스만 밀릴 수 있고, 합성 순서는 층 값이 먼저 가르므로 화면상 자리는 그대로다.
+- 한 칸은 겹침 여부와 무관하게 같은 층의 이웃 한 칸이다 — 대상과 겹치지 않는 element 를 지나치는 한 칸은 화면을 바꾸지 않는다.
+- 층을 넘는 연산은 없다 — 도형·이미지는 손글씨 위로 올라가거나 텍스트 뒤로 내려가지 않는다.
+- 이웃은 **execute 시점 문서**에서 해상한다 — dispatch 가 명령을 실행하는 시점의 문서를 쓰므로 명령을 만든 시점과 실행 시점 사이의 문서 변화와 무관하게 정합한다.
+
+결과:
+
+- **Success** — `overlays` 만 새 순서로 교체한 PermanentPage 로 바꾼다. `flow` · `pageSettings` 는 인스턴스를 그대로 두고 cursor · selection 도 그대로다. 텍스트 흐름과 무관하므로 reflow 가 없고, 대상이 이미 overlay 를 가진 PermanentPage 라 격상도 없다.
+- **NoOp** — Page 부재 · EphemeralPage(`I-EP1` — overlay 가 없다) · 그 방향으로 더 옮길 곳이 없음(대상 부재 포함). 세 경우 모두 입력 Document **인스턴스를 그대로** 돌려준다 — 문서가 dirty 가 되지 않고 Undo entry 도 생기지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReorderOverlay` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeReorderOverlay` · `:reorderOverlayInPermanentPage` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:reordered` · `:canReorder`
+
+### 28.2 활성 집합 — 명령의 NoOp 조건과 같은 판정 [계약]
+
+UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는지와 같은 판정**으로 정한다. "그 방향으로 더 옮길 곳이 있는가" 술어 하나를 명령 실행과 활성 판정이 함께 쓰므로, 누를 수 있는 동작이 아무 일도 하지 않거나 누를 수 없는 동작이 실제로는 가능한 불일치가 생기지 않는다. 도메인 질의(`Document.enabledReorders`)는 대상의 owner page 를 찾아 네 동작 각각에 그 술어를 적용하며, 대상이 없거나 층에 혼자면 빈 집합이다.
+
+선택 element 의 활성 집합은 `ElementTransformController` 가 문서 · 선택 · 조작 상태의 파생으로 소유한다.
+
+| 상태 | 활성 집합 |
+|---|---|
+| 선택 없음 | 없음(`null`) — 진입 표면이 순서 UI 를 드러내지 않는다 |
+| 조작 중 (이동 · 리사이즈 · 회전, 그리고 crop 세션 전체) | 빈 집합 — 네 동작 모두 비활성 |
+| 그 밖 | 도메인 `enabledReorders` 결과 |
+
+실행 진입(`reorder`)도 같은 가드를 가진다 — 선택이 없거나 조작 중이거나 owner page 를 찾지 못하면 아무것도 하지 않고, 그 밖에는 `ReorderOverlay` 를 정확히 한 번 dispatch 한다. 도형 · 이미지 ViewModel 은 활성 집합과 실행 진입을 controller 에 그대로 전달할 뿐 판정을 두지 않는다.
+
+선택은 element 식별자로 유지되므로 순서를 바꾼 뒤에도 같은 element 가 선택 상태로 남고, 활성 집합은 새 순서에서 다시 산출된다 — 끝에 닿은 방향이 그 자리에서 비활성이 된다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:enabledReorders` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders` · `:reorder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:shapeEnabledReorders` · `:reorderSelectedShape` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:imageEnabledReorders` · `:reorderSelectedImage`
+
+### 28.3 진입 표면 두 곳 [계약]
+
+순서 조정에는 두 진입 표면이 있고, 두 표면은 **같은 활성 집합과 같은 실행 진입**을 쓴다 — 표면마다 따로 판정하거나 분기하지 않는다. 도형 · 이미지는 단일 선택이라 두 ViewModel 의 활성 집합 중 많아야 하나만 값이 있고, 그 값이 곧 선택 element 의 활성 집합이다.
+
+| 표면 | 위치 · 모양 | 노출 | 실행 후 |
+|---|---|---|---|
+| INSERT 탭 "순서" 섹션 (주 진입) | 도형 종류 선택 grid 다음 · 선택 스타일 블록(이미지 테두리 · 자르기 / 도형 스타일) 앞. 구분선 + "순서" 라벨 + 아이콘 버튼 4개 한 줄(맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로). 버튼의 접근성 설명은 메뉴 항목 라벨과 같은 문자열 | 도형 · 이미지를 선택했을 때만 섹션이 있다 — 선택이 없으면 섹션 자체가 없다. 도형 · 이미지 선택 모두 같은 자리 | 탭이 그대로 열려 있다 — 반복 조정은 이 표면이 맡는다 |
+| 선택 element 컨텍스트 메뉴 (보조 진입) | long-press 메뉴의 수직 행 4개(아이콘 + 라벨). 이미지는 [자르기 · 맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로 · 삭제] 6행, 도형은 [맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로 · 삭제] 5행 | 메뉴가 뜨면 네 항목이 항상 있다 | 메뉴가 닫힌다 |
+
+**비활성은 숨기지 않고 흐리게 한다** — 활성 집합에 없는 동작은 두 표면 모두 항목을 그대로 두고 흐린 모양(Material 3 disabled content alpha 0.38)으로 표시하며 탭을 무시한다. 노출 목록과 실행 가능 여부를 분리하는 규약은 텍스트 컨텍스트 메뉴의 붙여넣기 항목(§24.4)과 같고, 두 메뉴는 disabled alpha 상수 하나를 공유한다. 조작 중(crop 세션 포함)에는 네 동작이 모두 흐리다.
+
+하드웨어 키보드 단축키는 두지 않는다 — 순서 조정의 진입은 위 두 표면뿐이다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt:InsertTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementMenuAction.kt:selectedElementMenuActionsFor` · `:isEnabledFor` · `:toOverlayReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/SelectedElementContextMenu.kt:SelectedElementContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:CONTEXT_MENU_DISABLED_ALPHA` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`
+
+### 28.4 첫 선택 hit 의 후보 [계약]
+
+선택이 없는 상태에서 element 를 고르는 첫 선택(tap · 미선택 element 의 grab · long-press)은 **합성 순서의 역순에서 선택 가능한 type 만 후보로** 훑는다. 선택 가능한 type 은 조작 controller 를 가진 type — 도형과 이미지 — 이고, 손글씨 획은 후보가 아니다.
+
+- 손글씨는 위 층에 있어도 그 아래 도형·이미지의 첫 선택을 **가리지 않는다** — 손글씨로 주석을 단 도형·이미지와 맨 뒤로 보낸 element 도 첫 tap · long-press 로 잡힌다. 손글씨 위를 눌렀는데 그 아래 이미지가 잡히는 것은 손글씨에 선택 기능이 없다는 사실에 기댄 계약된 거동이다.
+- 같은 층에서 겹친 지점은 **시각상 위 element** 가 잡힌다 — hit 가 렌더와 같은 합성 함수를 쓰므로 층 안 동률에서 렌더와 갈리지 않는다.
+- 후보 술어의 소유자는 선택 해상 계층(`ElementControllerSet` — type → controller 사상)이고, hit 기하(역변환 · bounds 포함 판정)는 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §11.2 가 소유한다. 술어 인자에는 기본값이 없다.
+- 이미 선택된 element 의 재-grab 이 z-order 와 무관하게 우선하는 규칙과 페이지 사각형 밖의 down 이 첫 선택을 일으키지 않는 규칙(§26.5)은 그대로다 — 이 절은 첫 선택에서 **어느 element 를 고르는지**만 정한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` · `:controllerFor` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay`
+
+### 28.5 새 element 와 페이지 간 이동의 자리 [계약]
+
+새로 넣은 도형·이미지와 다른 page 로 옮긴 element 는 대상 page `overlays` 의 끝에 붙으므로 **그 층의 맨 위**에 놓인다 — 손글씨는 여전히 그 위다. 새 손글씨 획도 손글씨 층의 맨 위에 놓인다. 층 값은 생산 시점에 element 종류가 정하며, 이동 · 변형 · 순서 조정은 층 값을 바꾸지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:addOverlayToPermanentPage` · `:executeRelocateOverlay` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier`
+
+### 28.6 조작 중 · 그리기 미리보기의 표시 [계약]
+
+이동 · 리사이즈 · 회전 중인 도형·이미지와 crop 세션 중인 이미지, 그리고 그리기 중인 도형 미리보기는 합성 순서 밖에서 그려진다 — committed 본체는 합성에서 빠지고 편집 화면의 레이어가 합성 캔버스 전체 위에 그린다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3). 그래서 **그동안만 손글씨 위로 보이고**, 놓거나 crop 세션을 끝내거나 그리기를 확정하는 순간 합성 순서의 자리(손글씨 아래 · 층 안 원래 순서)로 돌아간다. 결함이 아니라 계약된 표시이며, PDF · 썸네일에는 나타나지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer`
+
+### 28.7 Undo 와 되돌림 노출 [계약]
+
+- Success 1회 = Undo entry 1개이며 debounce buffer 대상이 아니다 — "앞으로" 를 세 번 누르면 Undo 도 세 번이다. NoOp 은 entry 를 만들지 않는다.
+- 순서 조정을 되돌리면 element 인스턴스 · 소유 page 가 모두 같고 합성 순서만 달라지므로, 되돌림 노출(§10.4)은 복원 전후의 합성 순서 대조로 대상을 좁힌다. 대상이 이웃 둘 이상을 지나친 이동을 되돌리면 옮긴 element 하나가, 이웃 하나와 자리를 맞바꾼 이동(한 칸 이동 — 층에 둘뿐일 때의 맨 앞으로 · 맨 뒤로 포함)을 되돌리면 **맞바뀐 두 element** 가 각자의 표시 형상으로 강조된다 — 문서 대조만으로는 둘 중 어느 쪽을 옮겼는지 가릴 수 없다. 대조 규칙의 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 이다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isBufferable` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt:movedByCompositionOrder`
+
+관련 ADR: [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화)(주 소유 — 겹침 층 모델 · 순서 연산 · 표시 귀결 · 되돌림 대조 갈래) · [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정)(§28.4 첫 선택 후보) · [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT)(명령 dispatch 준수) · [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(재-grab 우선 · 첫 선택 정의역, 무대체) · [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(되돌림 대조 — 확장, 무대체)(§17).
 
 ---
 

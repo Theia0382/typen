@@ -56,7 +56,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 | 책임 | 설명 |
 |------|------|
 | **A. 단일 `renderPage` entry point** | 화면 / PDF / 썸네일 모두 동일 entry point. 매체 차이는 `RenderMediaContext` 만으로 표현 |
-| **B. Page 단위 합성 순서** | Background → TextFlow → overlays (zOrder ascending) 의 결정론적 순서 |
+| **B. Page 단위 합성 순서** | Background → TextFlow → overlays (합성 순서 — 겹침 층 → 층 안 리스트 순서, §4.3) 의 결정론적 순서 |
 | **C. PermanentPage / EphemeralPage 분기** | 둘 다 `LayoutEngine.computePageTextSlice` (§2.2) 가 반환하는 표시 슬라이스를 그대로 소비한다 — PermanentPage 는 자기 `flow.paragraphs` 중 fit 경계까지, EphemeralPage 는 owner PermanentPage 의 `flow.paragraphs` 중 자기 슬라이스가 가리키는 line 범위까지 (§4.2) |
 | **D. Sub-renderer 분배** | Text / Stroke / Shape / Image / Background 각각 SRP 단위 위임 |
 | **E. 매체별 처리** | Screen (120Hz / Viewport / Dirty rect), PDF (PdfDocument API / 벡터 / 폰트 임베딩), Thumbnail (첫 PermanentPage / WEBP) |
@@ -71,7 +71,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 - **단일 entry point (`renderPage`)**: 매체 무관 동일 함수. 매체별 차이는 `RenderMediaContext` (래스터 DPI / dirtyRect / target) 으로만 표현 — 텍스트 측정 격자는 매체 무관 정준 DPI([Overview](/Docs/Overview) §5.2)라 `RenderMediaContext` 의 인자가 아님. 매체별 캔버스 변환 트릭 (canvas pre-translate 등) 사용 안 함.
 - **Input only consumer**: Renderer 는 Domain Model + LayoutEngine 결과 + 매체 컨텍스트의 함수. Renderer 는 모델을 변경하거나 LayoutEngine 알고리즘을 수행하지 않음. line break / 문단 블록 오프셋 / line-local baseline (`PageTextSlice.topYInContent` · `ParagraphLineLayout.baselineOffset`) 은 LayoutEngine 의 cache 결과를 그대로 사용.
 - **Page 가 영속 모델의 1차 시민**: PermanentPage / EphemeralPage 모두 Document.pages 의 평탄 sequence. Renderer 는 sequence 를 순회하며 각 Page 에 동일 `renderPage` 를 호출. EphemeralPage 의 `flowRange` viewport 도출은 부모 PermanentPage lookup 으로만 표현 (캔버스 변환 0).
-- **합성 순서 결정론**: Background → TextFlow → overlays. overlays 는 `zOrder` ascending 정렬, 같은 zOrder 의 안정 tiebreaker 는 list 순서. 매체 무관 동일.
+- **합성 순서 결정론**: Background → TextFlow → overlays. overlays 는 합성 순서 — `zOrder`(겹침 층 값: 도형·이미지 0 · 손글씨 1) 오름차순, 같은 층 안은 `overlays` 리스트 순서(stable) — 로 그리므로 전체 겹침은 텍스트 < 도형·이미지 < 손글씨다. 합성 순서의 유일 권위는 domain 합성 함수 `inCompositionOrder` 이며([Overview](/Docs/Overview) §5.2) Renderer 는 정렬 규칙을 따로 두지 않는다 (§4.3). 매체 무관 동일.
 - **EMU 입력 / 매체별 출력**: Renderer 의 input 좌표는 EMU. 매체별 단위 (screen px / PDF point / thumbnail px) 래스터 변환은 `RenderMediaContext.dpi`(래스터 DPI) 만으로 결정. 입력 EMU 를 만든 텍스트 측정은 정준 DPI 에서 수행되어 LayoutEngine 결과로 들어오므로, 래스터 DPI 는 line 격자를 바꾸지 않음.
 - **좌표 변환 단일 권위**: page-local EMU ↔ 매체 px 의 변환 권위는 `CoordinateSystem` (§8.4), content px ↔ screen px 의 zoom/pan 변환 권위는 `TransformState` (§8.6). 두 권위 외 신규 변환 layer 를 도입하지 않음 (§8.6 INV-F).
 - **Sub-renderer SRP**: Text / Stroke / Shape / Image / Background 각각 독립 인터페이스. 새 element type 추가 시 sub-renderer 추가만 필요 (OCP).
@@ -124,7 +124,7 @@ Renderer 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-
 - `PermanentPage.ephemeralPageIds` — Document.pages 의 평탄 sequence 와 일관된 자식 chain (Renderer 는 sequence 만 순회)
 - `EphemeralPage.flowRange` — 부모 `flow.paragraphs[startParaIndex, endParaIndex)` viewport
 - `Page.pageSettings` — Background 산출 / contentArea 산출 / DPI 기반 좌표 변환 입력
-- `Page.overlays` — zOrder 합성 입력
+- `Page.overlays` — overlay 합성 입력 (합성 순서는 §4.3)
 - `Run.format`, `Paragraph.format` — TextRenderer 의 Paint 산출 입력
 
 Renderer 는 모델을 변경하지 않습니다. 모든 입력은 immutable 로 가정합니다.
@@ -171,6 +171,7 @@ Screen 매체에서는 추가로 Compose `Modifier.graphicsLayer` 가 content px
 | `LayoutEngine.resolveSelectionBounds(document, start…, end…)` | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
 | `LayoutEngine.measureRunsWidth(runs)` (§23.5 — 문자 0 개로 접힌 텍스트 되돌림 대상의 밴드 폭 = 사라진 조각의 측정 폭) | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:measureRunsWidth` |
 | `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / `RectEMU` / `PointEMU` · `PageElement.displayBoundsEmu()` (변환이 반영된 표시 rect — §23.2 착지 사각형의 재료, 정의는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:displayBoundsEmu` |
+| `List<PageElement>.inCompositionOrder()` (§4.3 — overlay 합성 순서의 유일 권위. overlay hit-test · 순서 조정 · §23.2 되돌림 대조가 같은 함수를 공유한다) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` |
 | `CoordinateSystem` (EMU ↔ 매체 단위 스칼라 변환) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.13.6 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | `TransformState` (content px ↔ screen px 가역 변환 — 계약 소유는 본 명세 §8.6) | 본 명세 | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` |
 | `DpiConstants` (density ↔ DPI 등식) | [Overview](/Docs/Overview) §5.2 SSoT 표 | `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:DpiConstants` |
@@ -277,7 +278,7 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
     canvas.save()
     canvas.clipRect(pageBoundsClip)
     try
-        renderOverlays(canvas, page.overlays, mediaContext, skipElementIds)  // §4.3 — zOrder ascending
+        renderOverlays(canvas, page.overlays, mediaContext, skipElementIds)  // §4.3 — 합성 순서 (inCompositionOrder)
     finally
         canvas.restore()
 ```
@@ -402,13 +403,13 @@ LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × cont
 
 `textRenderer.renderParagraph` 의 의사코드는 §5.1 참조.
 
-### 4.3 Overlays (zOrder ascending) [목표 설계]
+### 4.3 Overlays (합성 순서) [목표 설계]
 
-Page 의 overlays 를 zOrder ascending 으로 정렬한 후 순회하며 각 element type 에 맞는 sub-renderer 를 호출합니다. §3.3 이 규정하는 element 블록(page bounds clip — 텍스트 블록과 같은 extent) 안에서 호출되며, 여백(contentArea)은 overlay 의 배치에도 clip 에도 관여하지 않습니다 — 이미지 / 손글씨 / 도형은 텍스트와 마찬가지로 페이지 경계까지 온전히 표시됩니다. element 블록은 overlays 가 빈 리스트여도 무조건 열립니다(page 종류 무관 균일 계약). `skipElementIds` 에 담긴 element 는 dirtyRect 판정보다 먼저 skip 합니다 (Screen 매체의 이중 렌더 방지 — §11.1).
+Page 의 overlays 를 합성 순서(`inCompositionOrder` — 겹침 층 값 `zOrder` 오름차순, 같은 층 안은 `overlays` 리스트 순서)로 정렬한 후 순회하며 각 element type 에 맞는 sub-renderer 를 호출합니다. §3.3 이 규정하는 element 블록(page bounds clip — 텍스트 블록과 같은 extent) 안에서 호출되며, 여백(contentArea)은 overlay 의 배치에도 clip 에도 관여하지 않습니다 — 이미지 / 손글씨 / 도형은 텍스트와 마찬가지로 페이지 경계까지 온전히 표시됩니다. element 블록은 overlays 가 빈 리스트여도 무조건 열립니다(page 종류 무관 균일 계약). `skipElementIds` 에 담긴 element 는 dirtyRect 판정보다 먼저 skip 합니다 (Screen 매체의 이중 렌더 방지 — §11.1).
 
 ```
 fun renderOverlays(canvas, overlays, mediaContext, skipElementIds = emptySet())
-    val sortedOverlays = overlays.sortedBy { it.zOrder }
+    val sortedOverlays = overlays.inCompositionOrder()   // 합성 순서의 유일 권위 — hit-test 는 이 역순
     for (element in sortedOverlays)
         if element.id in skipElementIds
             continue
@@ -424,10 +425,13 @@ fun renderPageElement(canvas: Canvas, element: PageElement, mediaContext: Render
         ImageElement  -> imageRenderer.render(canvas, element, mediaContext)
 ```
 
-**zOrder 정책**:
+**합성 순서 정책 (겹침 층)**:
 
-- 작은 zOrder = 아래, 큰 zOrder = 위 (ascending sort 후 list 앞쪽이 먼저 그려져 아래에 위치)
-- 같은 zOrder 의 안정 tiebreaker: list 순서 (Kotlin `sortedBy` 가 stable sort)
+- `zOrder` 는 **겹침 층 값**입니다 — 도형·이미지 층 0, 손글씨 층 1 이며, element 종류 → 층 값 배정의 권위는 `StackingTier` 하나입니다(정의 정본: [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 · §11). 작은 값 = 아래, 큰 값 = 위(오름차순 정렬 후 앞쪽이 먼저 그려져 아래에 위치)이므로 손글씨는 항상 도형·이미지 위에 그려지고, 텍스트는 element 블록보다 먼저 그려지므로(§3.3) 전체 겹침은 텍스트 < 도형·이미지 < 손글씨입니다
+- 같은 층 안의 앞뒤는 `overlays` 리스트 순서입니다 (Kotlin `sortedBy` 가 stable sort). 사용자의 순서 조정은 이 리스트 순서만 바꾸며 층 값을 바꾸지 않습니다 ([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §28)
+- 합성 순서의 유일 권위는 domain 합성 함수 `inCompositionOrder` 입니다 — overlay hit-test([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §11.2)는 그 역순을, 되돌림 대상 산출(§23.2)은 그 순서를 쓰므로 렌더와 hit 가 같은 층 동률에서 갈리지 않습니다. Renderer 는 정렬 규칙을 자기 쪽에 두지 않습니다
+- Renderer 는 입력 `zOrder` 를 그대로 정렬 키로 씁니다 — 층 규칙을 어긴 값을 가진 구 문서의 전이는 `.dnote` 로드 시 관용 정규화가 맡습니다 ([.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §8.2)
+- 조작 중(이동 · 리사이즈 · 회전 · crop 세션)인 element 와 그리기 중인 도형 미리보기는 이 합성 밖에서 그려집니다 — committed 본체는 `skipElementIds`(§11.1)로 빠지고, 편집 화면 합성층의 레이어(§6.1.1 · §18.1)가 합성 캔버스 전체 위에 그리므로 그동안만 손글씨 위로 보입니다. 확정되면 합성 순서의 자리로 돌아가며, PDF · 썸네일은 이 레이어를 거치지 않습니다
 - EphemeralPage 의 overlays 는 항상 emptyList (Domain Model 의 I-EP1) 이므로 EphemeralPage 의 overlay 합성 결과는 항상 empty
 
 overlay element 의 `bounds` 는 page-local EMU 좌표입니다. element 좌표 자체(이동 offset / 리사이즈 / 회전 / Shape geometry 정점)는 Presentation·Application Layer 가 산출하여 완성된 element 로 Editor 에 전달하며, Editor (Domain Layer) 는 element 좌표를 해석하지 않습니다 ([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §5.5). Renderer 는 그 완성 element 의 page-local EMU 좌표를 §8.5 체인을 따라 매체 px / screen px 로 변환·합성합니다 (§8.6 과의 직교 분담은 §8.6 말미 참조).
@@ -1968,6 +1972,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) | 되돌림 지점의 산출 권위를 복원 전후 문서 identity diff 로 | §23.2 대상 산출 권위 전항(재계산 전 문서 대조 · owner PermanentPage 축 · 좁히기 우선순위 · 래퍼만 다른 재계산 세대의 흡수 · 영역 미정의 시 페이지 전체 · 다중 변경의 문서 순서 첫 대상 · 공집합 no-op)의 근거 — 되돌림 이력 entry 의 종류를 읽지 않고 복원 전후 문서 인스턴스의 대조로 대상을 정한 결정이다. 그 직접 귀결로 §23.3 이 소비하는 밴드의 page 식별자가 언제나 PermanentPage 축에 놓여, 대상 page 가 복원 후 문서에서 해상되지 않아 §20.3 no-op ②(대상 `PageId` 미발견)로 조용히 흡수되는 경로가 닫힌다. Decision Outcome 의 다중 변경 문장(문서 순서의 첫 대상 하나)은 PermanentPage 신설·삭제가 없는 항목에서 요소 변경과 텍스트 변경이 섞일 때에 한해 [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) 가 부분 대체한다(산출 권위 · 재계산 전 `after` 인자 · 소유 PermanentPage 축 · 영역 미정의 항목의 본문 전체 · 공집합 no-op 은 무역전). 조합 취소(IME composing cancel) 복원의 제외는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.4 가 소유하며, §20.1 의 트리거 정의와 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전) | Undo·Redo 프레임의 뷰포트 배치 소유를 커서 추종에서 되돌림 노출로 이전 | §20.1 비발화 목록의 Undo·Redo 문면 · §20.4 8 항 ⑨ · §23.1 · §23.3 · §23.6 의 근거 — 되돌림 프레임의 배치 권위를 커서 추종에서 되돌림 노출로 옮기고, 그 배치를 §20.2 술어 · §20.3 정렬 산식의 **재사용**(배율 · 가로 offset 불변의 최소 이동)으로 채운 결정이다. 그 직접 귀결로 §20.4 8 항의 무동작 규칙이 여덟에서 아홉으로 늘고 ①~⑧ 의 선후는 재배열되지 않으며, 되돌림 프레임에서는 복원된 caret 의 좌표 변화가 추종의 계기가 되지 않는다. [ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) 의 트리거 정의는 대체되지 않는다 — 추종의 정의 자체는 무변경이고 한 프레임 집합의 소유만 옮긴다. §20.3 의 정렬 산식과 §8.6 의 가역 변환 계약도 이 결정의 영향을 받지 않는다 |
 | [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) | 되돌림 강조의 채움·페이드 형상과 시간 축 Layer 소유 | §23.4 강조 렌더 전항(전용 Layer 귀속 · z 자리 · 채움 형상 · 색 역할 · hold 후 선형 페이드 · 시간 축의 Layer 소유 · 알파의 draw 람다 read · 격리 layer 미부여 · 매체 무오염 · 조정 규약)과 §23.5 「산출 결과가 base 와 동일해도 강조는 발화」의 근거 — 강조를 렌더 파이프라인이 아니라 편집 화면 합성층의 전용 Layer 에 귀속시키고, 그 Layer 가 시간 축을 소유하게 한 결정이다. 그 직접 귀결로 `renderDocument` / `renderPage` / `renderViewport` 세 진입점의 시그니처가 강조 상태를 받지 않아 PDF · 썸네일 출력에 강조가 나타나지 않는다(§12). 격리 layer 를 부여하지 않는 항은 [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) 의 처분과 같은 방향이며, 구체 수치(지속 · 피크 알파)는 이 결정이 고정하지 않고 코드 상수가 소유한다. §8.5 · §8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 |
+| [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델 — zOrder = 층 값(도형·이미지 0 · 손글씨 1) + 층 안 리스트 순서, 구 문서의 reader 관용 정규화 | §1.3 합성 순서 결정론 항목과 §4.3 합성 순서 정책(겹침 층 값의 의미 · 층 안 리스트 순서 · 합성 함수 단일 권위 · 조작 중과 그리기 미리보기가 합성 밖 레이어에서 손글씨 위로 보이는 귀결)의 근거이자, §23.2 좁히기 우선순위의 합성 순서 갈래(순서만 바뀐 되돌림을 이동 집합으로 좁힘)의 근거 — 후자는 ADR-0129 대조 항목의 확장이며 대체가 아니다. 렌더 정렬 식(`zOrder` 오름차순 stable)은 이 결정의 영향을 받지 않으므로 `renderPage` 진입점 · §3.3 순차 2블록 clip · 매체별 처리는 영향을 받지 않는다 |
 | [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §23.5 「문자 범위가 문자 0 개로 접힘」 행(caret 줄 × 사라진 텍스트의 측정 폭 밴드 · 사라진 텍스트가 없으면 본문 폭 · 퇴화 방지)과 「기하 미해상」 행(무이동 · 무강조 · 채록 · 소진), §23.2 의 flow 대상이 사라진 텍스트를 함께 운반한다는 항, §2.4 의 `measureRunsWidth` 의존의 근거 — 텍스트 되돌림 대상이 0 자일 때 밴드의 폭과 자리를 서로 다른 출처(운반된 텍스트를 현재 측정 엔진으로 잰 폭 · 현재 레이아웃의 caret 줄)에서 가져와 좌표 세대를 섞지 않고, 끝내 자리를 모르면 다른 자리를 가리키지 않기로 한 결정이다. 0 자 퇴화 갈래의 폭 값은 이 결정이 고정하지 않으며 §23.5 가 현행 값을 규정한다. [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) 의 산출 권위(복원 전후 문서 identity diff)는 그대로이며 이 결정은 그 운반값의 범위만 정한다. 이 폴백의 정의역(문자 0 개로 접히는 모든 문자 범위)과 운반값(그 범위에서 사라진 조각)은 [ADR-0140](/Docs/Decisions/ADR-0140-텍스트되돌림대상의실제로바뀐문자범위하나와사라진조각) 이 정한다. §23.3 의 배치 산식과 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §23.2 의 overlay 대상이 변경 요소 자체를 운반하고 좌표를 고르지 않는다는 항, §23.4 의 종류별 형상(획 글로우 · 도형 자기 윤곽 · 이미지 회전 사각형 · 텍스트 줄 사각형) · 표시 외접 사각형 폴백 · 기하 1회 산출과 프레임별 그리기 · 경로별 좌표 변환 권위 · 도형 renderer 재사용의 매체 격리 판정, §2.4 의 `displayBoundsEmu` · `transformedCorners` · `BrushPathBuilder.buildPath` 의존의 근거 — "무엇이 바뀌었는가" 는 도메인이, "어떻게 보이는가" 는 합성층이 소유하도록 층위를 가른 결정이다. Decision Outcome 3항 도형 항의 "renderer 인터페이스를 넓히지 않고" 부분은 [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) 이 부분 대체한다(강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유는 무역전). [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) 은 대체되지 않는다 — 글로우와 도형 윤곽도 경로를 채운 결과이며, 이 결정은 그 "되돌려진 면적" 근거를 이행한다. 글로우 여유의 구체 값은 이 결정이 고정하지 않고 코드 상수가 소유한다. §23.3 의 배치 산식은 사각형 하나를 받으며 이 결정의 영향을 받지 않는다 |
 | [ADR-0140](/Docs/Decisions/ADR-0140-텍스트되돌림대상의실제로바뀐문자범위하나와사라진조각) | 텍스트 되돌림 대상의 입도 — 실제로 바뀐 문자 범위 하나와 그 범위에서 사라진 조각 | §23.2 의 문자 범위 항 전항(같은 문단 정렬 · 구분자 포함 한 열의 (문자, 서식) 공통 앞·뒤 제거 · 단락 서식의 문단 단위 합집합 · 문단째 없애는 되돌림의 삭제 지점 · 떨어진 편집의 덮는 범위 · 내용 동치 무대상 · 사라진 조각의 run 경계 절단)과 좁히기 우선순위 항의 flow 산출, §23.5 「문자 범위가 문자 0 개로 접힘」 행의 정의역과 자리(범위 시작 — 삭제 지점)의 근거 — 텍스트 강조를 변경 문단 전체가 아니라 실제로 바뀐 문자 범위 하나로 좁힌 결정이다. 글자가 바뀌지 않는 문단 분할·병합의 범위 처리는 이 결정이 고정하지 않으며 §23.2 가 현행 규칙(분할·병합 지점 한 점)을 규정한다. [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵) 의 폭 · 자리 출처 분리와 미해상 침묵은 그대로이며 이 결정은 그 폴백의 정의역을 넓힌다. §23.3 의 배치 산식 · §23.4 의 형상 · §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
@@ -2232,7 +2237,7 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt:resolveRevealGeometry` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeBringIntoViewTransform`
 
-관련 ADR: [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(대상 산출 권위 — 주 소유) · [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전)(Undo·Redo 프레임의 배치 소유 이전과 산식 재사용) · [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)(강조의 채움 형상·색 역할·시간 축 소유) · [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵)(0 자 텍스트 대상의 밴드 폭·자리와 미해상 침묵) · [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유)(강조 형상의 종류별 정책과 표시 기하의 합성층 소유) · [ADR-0140](/Docs/Decisions/ADR-0140-텍스트되돌림대상의실제로바뀐문자범위하나와사라진조각)(텍스트 대상의 입도 — 실제로 바뀐 문자 범위 하나와 사라진 조각) · [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지)(도형 강조의 선 폭 여유 입력) · [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선)(대상 선택의 문서 전역 식별과 page 신설·삭제가 없는 항목의 요소 우선)(§17).
+관련 ADR: [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(대상 산출 권위 — 주 소유) · [ADR-0130](/Docs/Decisions/ADR-0130-UndoRedo프레임의뷰포트배치소유를커서추종에서되돌림노출로이전)(Undo·Redo 프레임의 배치 소유 이전과 산식 재사용) · [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)(강조의 채움 형상·색 역할·시간 축 소유) · [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화)(합성 순서 갈래 — 대조 항목 확장) · [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵)(0 자 텍스트 대상의 밴드 폭·자리와 미해상 침묵) · [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유)(강조 형상의 종류별 정책과 표시 기하의 합성층 소유) · [ADR-0140](/Docs/Decisions/ADR-0140-텍스트되돌림대상의실제로바뀐문자범위하나와사라진조각)(텍스트 대상의 입도 — 실제로 바뀐 문자 범위 하나와 사라진 조각) · [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지)(도형 강조의 선 폭 여유 입력) · [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선)(대상 선택의 문서 전역 식별과 page 신설·삭제가 없는 항목의 요소 우선)(§17).
 
 ### 23.1 트리거·채널 [계약]
 
@@ -2254,7 +2259,7 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 - **대상 축은 owner PermanentPage** 입니다 — 반환되는 page 식별자는 언제나 PermanentPage 의 것입니다. 오버플로 자식 EphemeralPage 의 식별자는 전체 재계산에서 재발급될 수 있어 대상으로 싣지 않으며, 이 한정으로 대상 page 가 복원 후 문서에서 해상되지 않아 배치가 §20.3 no-op ② 로 조용히 흡수되는 경로가 닫힙니다. 변경 요소가 표시되던 자리가 오버플로 자식이면 — 오버플로 page 위에 놓은 첫 요소가 그 page 를 PermanentPage 로 격상시킨 항목을 되돌려, 그 page 가 다시 EphemeralPage 가 되면서 요소가 사라진 경우 — 대상은 소유 PermanentPage 와 함께 그 자식의 **오버플로 자식 순번**(소유 page 의 자식 목록에서 0 기반 순번)을 싣습니다. 순번은 식별자가 아니며, 실제 표시 page 는 재계산 후 문서에서 그 순번으로 해상합니다 — 재계산은 자식 식별자를 순번 기준으로 재사용하므로 같은 내용에서 같은 자리를 가리킵니다.
 - **요소와 문단은 문서 전역으로 식별합니다** — 다른 page 로 옮겨 간 요소는 떠난 page 의 변경이 아니라 도착 page 의 변경이고, page 만 옮긴 같은 문단(같은 인스턴스)은 변경이 아닙니다. 대조 색인은 두 문서에서 인스턴스가 다른 page 로만 만듭니다 — 같은 인스턴스인 page 에는 요소·문단이 드나들 수 없어 판정이 같고, 비용이 바뀐 page 수에 비례합니다.
 - **page 신설·삭제가 없는 항목은 요소 변경을 먼저 찾습니다** — page 신설·삭제 항목은 한 문서의 PermanentPage 식별자가 다른 문서의 page(PermanentPage · EphemeralPage 전량) 어디에도 없는 항목입니다. 격상과 그 되돌림은 격상된 PermanentPage 가 EphemeralPage 의 식별자를 이어받아 양쪽 문서에 같은 식별자가 남으므로 이 항목이 아닙니다. 신설·삭제가 없으면 복원 후 문서의 모든 page 를 문서 순서로 훑어 첫 요소 변경을 대상으로 삼고(두 문서가 같은 인스턴스로 공유하는 page 는 건너뜁니다), 없을 때만 아래 좁히기 우선순위를 적용합니다. 신설·삭제 항목은 이 단계 없이 좁히기 우선순위만 적용하므로, page 신설·삭제의 되돌림은 그 page 에 요소가 있어도 본문 영역 전체입니다(아래 영역 미정의 항).
-- **좁히기 우선순위**는 복원 후 문서의 PermanentPage 를 문서 순서로 훑으며 overlay → flow → pageSettings 입니다. overlay 는 요소 식별자의 문서 전역 대칭차 · 인스턴스 상이 · 소유 page 상이를 합쳐 변경 요소를 모으고 **그 요소 자체**를 목록으로 싣습니다 — 복원 후에도 문서 어딘가에 있는 요소는 복원 후 인스턴스를(다른 page 로 옮겨 갔으면 도착 page 의 대상으로), 문서에서 사라진 요소(삽입의 되돌림)는 복원 전 인스턴스를 실으므로 화면이 문서에서 다시 찾지 않아도 됩니다. flow 는 **실제로 바뀐 문자 범위 하나**를 내면서 그 범위에서 사라진 (문자, 서식) 조각을 함께 싣습니다(아래 문자 범위 항). pageSettings 는 값 비교로 **페이지 전체**를 냅니다.
+- **좁히기 우선순위**는 복원 후 문서의 PermanentPage 를 문서 순서로 훑으며 overlay → flow → pageSettings 입니다. overlay 는 요소 식별자의 문서 전역 대칭차 · 인스턴스 상이 · 소유 page 상이를 합쳐 변경 요소를 모으고 **그 요소 자체**를 목록으로 싣습니다 — 복원 후에도 문서 어딘가에 있는 요소는 복원 후 인스턴스를(다른 page 로 옮겨 갔으면 도착 page 의 대상으로), 문서에서 사라진 요소(삽입의 되돌림)는 복원 전 인스턴스를 실으므로 화면이 문서에서 다시 찾지 않아도 됩니다. 세 조건이 모두 비어도 복원 전후 양쪽에 있는 요소의 합성 순서(겹침 층 → 층 안 목록 순서, §4.3)가 다르면 그 순서 대조의 이동 집합 — 한 요소의 회전이면 그 요소, 인접한 두 요소의 맞바꿈이면 두 요소, 그 밖이면 순서가 어긋난 구간 전체 — 을 변경 요소로 싣습니다(한쪽에만 있는 요소는 비교하지 않고, 다른 층 사이의 목록 위치 변화는 합성 순서가 같아 해당하지 않습니다). flow 는 **실제로 바뀐 문자 범위 하나**를 내면서 그 범위에서 사라진 (문자, 서식) 조각을 함께 싣습니다(아래 문자 범위 항). pageSettings 는 값 비교로 **페이지 전체**를 냅니다.
 - **문자 범위는 바뀐 만큼입니다** — 한 page 의 복원 전후 문단 목록에서 다음 규칙으로 범위 하나를 냅니다.
   - 목록의 앞·뒤에서 **같은 문단**이 이어지는 만큼 걷어 낸 나머지가 변경 구간입니다. 같은 문단은 같은 식별자이면서, 같은 인스턴스이거나 내용 — 단락 서식과 (문자, 문자 서식) 열, 0 자 문단은 그 열 대신 서식 carrier — 이 같은 문단입니다. 식별자가 다르면 내용이 같아도 같은 문단이 아닙니다.
   - 변경 구간을 인접 문단 사이에 구분자 토큰을 둔 한 열의 (문자, 서식) 토큰으로 펼쳐 공통 앞·뒤를 걷어 냅니다 — 복원 후 쪽의 나머지가 범위이고 복원 전 쪽의 나머지가 사라진 조각입니다. 경계는 코드 포인트 경계로 맞춰 서로게이트 쌍을 가르지 않습니다. 범위 좌표는 복원 후 문서의 모델 좌표(문단 식별자 + UTF-16 오프셋)이며 레이아웃 좌표가 아닙니다 — 재계산은 문단의 텍스트와 식별자를 바꾸지 않으므로 재계산 후 문서에 그대로 질의됩니다.
@@ -2272,7 +2277,7 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 **조합 취소(IME composing cancel)의 복원은 본 절의 계기가 아닙니다** — 같은 복원 형태(snapshot 복원 + 전체 재계산 + 성공 반환)를 쓰지만 다른 사건이며, 그 정의역 한정은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.4 가 소유합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt:computeRevealTarget` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTextChangeRange.kt:changedTextRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` · `:RevealArea` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:displayBoundsEmu`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt:computeRevealTarget` · `:movedByCompositionOrder` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTextChangeRange.kt:changedTextRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTarget.kt:RevealTarget` · `:RevealArea` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:displayBoundsEmu`
 
 ### 23.3 배치 산식 [위임]
 

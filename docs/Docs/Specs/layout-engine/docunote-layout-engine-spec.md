@@ -146,6 +146,7 @@ LayoutEngine 의 **출력**은 새 `Document` 인스턴스입니다 (Page 추가
 | 의존 API | 소유 | 코드 대응 |
 |---|---|---|
 | `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `FlowRange` / `Paragraph` / `Run` / `PageSettings` / `PageElement` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
+| `List<PageElement>.inCompositionOrder()` — overlay 합성 순서(겹침 층 → 층 안 리스트 순서). `hitTestOverlay` 가 그 역순을 훑는다 (§11.2 — 렌더와 같은 권위) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` |
 | `Document.findParentPermanentPage(pageId)` — 자식 EphemeralPage 의 부모 검색 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/DocumentLookups.kt:findParentPermanentPage` |
 | `PageSize.toRectEMU()` — page bounds `(0, 0, widthEmu, heightEmu)` 산식 (적중 게이트의 `∩ page bounds` 항, §11.1 — 렌더의 텍스트 clip 과 같은 산식) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:toRectEMU` |
 | `DocumentValidator.validate(document)` — staged Document 의 모델 invariant 통합 검증 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
@@ -1494,27 +1495,33 @@ fun computeTextExtentPageLocal(
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:hitTestText` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeTextExtentPageLocal` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:maxLineWidth` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:toRectEMU`
 
-### 11.2 (PageId, PointEMU) → PageElement (overlays, zOrder 역순) [목표 설계]
+### 11.2 (PageId, PointEMU) → PageElement (overlays, 합성 순서 역순) [목표 설계]
 
-사용자 좌표가 자유 배치 element (`overlays`) 에 hit 했는지 검사합니다.
+사용자 좌표가 자유 배치 element (`overlays`) 에 hit 했는지 검사합니다. 후보는 호출자가 넘기는 후보 술어를 만족하는 element 로 한정됩니다.
 
 **의사코드**:
 
 ```
 fun hitTestOverlay(
-    document: Document, pageId: PageId, pointPageLocal: PointEMU
+    document: Document, pageId: PageId, pointPageLocal: PointEMU,
+    isCandidate: (PageElement) -> Boolean          // 기본값 없음
 ): PageElement?
     val page = document.getPage(pageId)
-    val sortedOverlays = page.overlays.sortedByDescending { it.zOrder }
-    for (element in sortedOverlays)
-        if element.bounds.contains(pointPageLocal)
+    for (element in page.overlays.inCompositionOrder().asReversed())   // 합성 순서의 역순 — 위에서부터
+        if !isCandidate(element)
+            continue                                // 후보가 아니면 가리지 않고 건너뜀
+        val testPoint = 변환을 가진 element(도형 · 이미지)면 pointPageLocal 을 그 변환의 역으로 되돌린 점,
+                        아니면(손글씨) pointPageLocal 그대로
+        if element.bounds.contains(testPoint)
             return element
     return null
 ```
 
-zOrder **역순** 정렬 (큰 zOrder = 위 = 먼저 hit) 로 가장 위에 있는 element 를 반환합니다.
+합성 순서(`inCompositionOrder` — 겹침 층 값 `zOrder` 오름차순, 같은 층 안은 `overlays` 리스트 순서)의 **역순**으로 훑어 후보 중 가장 위에 그려진 element 를 반환합니다. 렌더([Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3)와 같은 합성 함수를 공유하므로, 같은 층에서 겹친 지점도 시각상 위 element 가 먼저 잡힙니다 — hit 쪽에 별도 정렬 규칙을 두지 않습니다.
 
-LayoutEngine 의 hit test 는 element 의 단순 bounds 검사만 수행합니다. element 자체의 정밀 hit test (예: Stroke 의 path 안 hit) 는 element 별 모듈 책임 (Handwriting / Shape / Image 모듈 등). LayoutEngine 은 1차 후보 element 만 반환합니다.
+**후보 술어**: `isCandidate` 가 거짓인 element 는 가림막이 되지 않습니다 — 합성 순서상 위에 있어도 건너뛰고 그 아래 후보를 계속 찾습니다. 어떤 element 가 후보인지는 LayoutEngine 이 정하지 않고 호출자가 정합니다(첫 선택 경로의 술어와 그 귀결은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §28.4). 술어 인자에는 **기본값을 두지 않습니다** — "전부 후보" 가 조용히 들어가면 손글씨 층이 그 아래 모든 도형·이미지의 첫 선택을 가리므로, 호출자가 술어를 빠뜨리면 컴파일 오류가 되게 합니다.
+
+LayoutEngine 의 hit test 는 element 의 bounds 포함 검사만 수행합니다 — 변환(이동 · 회전 · 스케일)을 가진 도형·이미지는 탭 점을 그 변환의 역으로 되돌린 뒤 `bounds` 와 비교하고, 변환이 없는 손글씨는 `bounds` 사각형 그대로 비교합니다. element 자체의 정밀 hit test (예: Stroke 의 path 안 hit) 는 element 별 모듈 책임 (Handwriting / Shape / Image 모듈 등). LayoutEngine 은 1차 후보 element 만 반환합니다.
 
 EphemeralPage 의 overlays 는 항상 emptyList (I-EP1) 이므로 EphemeralPage 의 hit test 는 항상 null 반환.
 
@@ -1727,12 +1734,15 @@ interface LayoutEngine {
     ): PageTextSlice?
 
     /**
-     * overlay (자유 배치 element) hit test. Page-local 좌표 → 가장 위 element (zOrder 역순).
+     * overlay (자유 배치 element) hit test. Page-local 좌표 → 합성 순서의 역순에서 [isCandidate] 를
+     * 만족하는 첫 element (§11.2). 후보가 아닌 element 는 위에 있어도 가림막이 되지 않는다.
+     * [isCandidate] 에는 기본값이 없다 — 호출자가 다룰 수 있는 element 종류를 명시한다.
      */
     fun hitTestOverlay(
         document: Document,
         pageId: PageId,
-        pointPageLocal: PointEMU
+        pointPageLocal: PointEMU,
+        isCandidate: (PageElement) -> Boolean
     ): PageElement?
 
     /**
@@ -2014,7 +2024,7 @@ interface ILineBreaker {
 | `resolveSelectionBounds(document, start…, end…)` | selection 의 PageId 별 RectEMU fragment list (§10.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveSelectionBounds` |
 | `hitTestText(document, pageId, pointPageLocal)` | Page-local 좌표 → paragraph / line / segment / charOffset — 적중 게이트는 `contentArea ∪ (텍스트 extent ∩ page bounds)` 이며(텍스트 extent 의 x 성분은 그 페이지 비-EMPTY entry 문단들의 `maxLineWidth` 최댓값 — 가시 line 이 아니라 문단 전체 기준), 정상 경로에서 게이트 안은 라인 아래 clamp 로 non-null. null 은 게이트 밖(텍스트 extent 밖 여백 · 페이지 밖) · Page 미발견 · orphan · 가시 line 0 · 슬라이스 owner 재해석 실패(프로그래밍 오류 — 유효 Document 에서 도달 불가). 게이트의 extent 항이 슬라이스에서 산출되므로 슬라이스·owner 해석이 게이트보다 앞이다 — 여백 탭도 그 비용을 먼저 지불한다(탭·long-press 경로 한정) (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestText` |
 | `computePageTextSlice(document, pageId)` | [PageId] 가 표시하는 문단별 `visibleLines`(line 범위)·`topYInContent`(배치 Y, `spaceBefore` 가산 후)·`partialHeight`(부분 높이)를 [PageTextSlice] 로 반환 — 렌더 / hit-test(§11.1) / caret·selection(§10.1) 이 공유하는 표시 슬라이스의 단일 생산자. `PermanentPage` 는 fit 경계(`lastFitParaIndex`/`lastFitCharInPara`)까지, `EphemeralPage` 는 자기 `flowRange` 가 가리키는 구간을 **소비 엔진의 line 격자로 스냅한** 구간까지 절단한다 — `flowRange` 는 표시 경계의 정본이 아니라 이 스냅의 입력일 뿐이다 ([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)). 부모 fit 경계는 자기 검증된 metric(§3.4.2 규칙 3)이며, 부모↔첫 자식 이음매의 line 수준 보존은 I-LE3(§3.4.2 규칙 2)가 규정하고, 첫 자식 산출 시 불일치는 warning 으로 채록된다(§3.4.2 규칙 4). 스냅은 `ParagraphLineLayout.findLineBoundaryIndex`(§3.4.1 — "endCharOffset ≤ charOffset 인 line 수") 를 부모 end/자식 start 양쪽에 적용해 유도하며, 저장된 `flowRange` char 경계가 소비 격자 line 의 **내부**에 떨어지는 경우(교차 엔진 발산 또는 legacy 퇴화 경계) 그 line 은 자식 쪽에만 온전히 실리고 부모는 그 앞에서 절단된다 — 이중 렌더·결락 없이 서로소+합집합이 구성상 성립한다. `spaceBefore` 는 각 문단의 첫 표시 entry 진입 시 재소비한다(§3.4.1 재적용 규약). `lines.isEmpty()` 문단이거나 스냅 절단으로 이 격자에서 표시할 line 이 하나도 남지 않는 문단은 `visibleLines = IntRange.EMPTY` / `partialHeight = 0` 이며 `spaceBefore` · `spaceAfter` 를 소비하지 않는다 — `lines.isEmpty()` 원인에서는 fit 산식(§3.4)이 같은 문단의 `spaceBefore` · `spaceAfter` 를 모두 가산하므로 두 산출이 어긋나며(§3.4.1 의 의도된 비대칭), 스냅 절단이 말미 경계로 떨어지는 원인에서는 fit 도 어느 것도 소비하지 않아 대칭이다(§3.4.2 규칙 1). 이 spacing 축은 line 배정 보존(I-LE3 — §3.4.2 규칙 2)과 별개 축이다. 소비자는 `EMPTY` entry 를 정당 입력으로 처리해야 한다 — 렌더는 `renderParagraph` 진입 즉시 return([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.2.1·§5.1 — Renderer 층에 EMPTY 전용 분기는 없다), hit-test 는 그 entry 를 명시적으로 건너뛰고(§11.1), caret 질의는 도달 시 fail-loud, selection 은 그 displayPage 를 skip 한다. null 은 default body / Page 미발견 / EphemeralPage orphan (부모 lookup 실패). PermanentPage 의 fit 경계가 metric cache miss 상태면 `ensurePageBoundaryMetric` 경유 동기 재산출을 유발할 수 있다 (§12.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
-| `hitTestOverlay(document, pageId, pointPageLocal)` | Page-local 좌표 → 최상위 overlay element (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
+| `hitTestOverlay(document, pageId, pointPageLocal, isCandidate)` | Page-local 좌표 → 합성 순서의 역순에서 후보 술어를 만족하는 최상위 overlay element — 후보가 아닌 element 는 건너뛰어 가림막이 되지 않으며, 술어 인자에는 기본값이 없다 (§11.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:hitTestOverlay` |
 | `measureRunsWidth(runs)` | run 열의 advance 폭 합(EMU) — 본 엔진의 측정 권위(`ITextMeasurement` — 측정 정준 DPI · 선형 advance)에 위임하며 신규 산식이 없다. 줄바꿈·wrap 을 고려하지 않는 단순 합이라 호출측이 본문 폭 상한으로 clamp 하는 것을 전제한다. 빈 list 는 `0` 이고 default body 도 `0` 이다(§13.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:measureRunsWidth` |
 | `computeContentArea(pageSettings)` | margins 적용 후 텍스트 영역 산출 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea` |
 | `getLineLayout(document, paragraphId, contentWidthEmu)` | paragraph line layout 조회 (캐시 우선, §12.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:getLineLayout` |
@@ -2145,6 +2155,7 @@ interface ILineBreaker {
 | [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | §3.4.2 규칙 5(측정 격자 정준성) · §2.1/§13.3 의 구현체 문면(측정 전용 풀 하나 · DPI 인자 없음) · §12.1/§12.2/§12.4 의 무효화 문면(측정 정준 DPI 상수 또는 폰트 자산 변경 = 스택 재구성 사건) · §17 "측정 정준 DPI" 용어의 근거 — 텍스트 측정 격자를 매체·기기 무관 정준 DPI(72f)에 고정하고 측정 Paint 풀을 래스터 풀과 분리한 결정이다. 그 직접 귀결로 정준 앱이 산출한 문서의 줄바꿈 · 쪽수가 매체·기기 공통이 되고, §1.4 의 "픽셀 변환(DPI 적용)은 Renderer 호출 측 책임" 은 측정 격자에 매체 DPI 가 관여하지 않으므로 문면 그대로 참이 된다. 규칙 2(I-LE3)는 문면 그대로이며 매체 간 쪽수 동일의 주장은 규칙 5 가 정준 앱 산출 문서에 한해 한다. 정준값의 SSoT 는 [Overview](/Docs/Overview) §5.2, 풀 역할·플래그의 계약은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §9.1 이 소유한다. [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) 를 대체한다 |
 | [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택) | 텍스트 측정·래스터 Paint 의 선형 advance 채택 — 측정 풀 LINEAR · 래스터 풀 LINEAR+SUBPIXEL · getRunAdvance | §2.1 · §13.3 이 측정 Paint 의 폭 산출을 "선형 advance · 정수 px 올림 없음 · 세그먼트 셰이핑 컨텍스트" 로 규정하는 근거 — 정준 격자의 정의 자체가 "72dpi 의 hinted 정수 px" 가 아니라 "선형 advance × pt" 이므로, §3.2.1 line break 가 소비하는 `breakText` · `measureTextWidth` 산출은 FreeType 세대 · HWUI ppem 절사 · 힌팅에 무관하다. 플래그 조합의 SSoT(풀 역할)는 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §9.1 이 소유하며, 본 명세는 그 산출을 EMU 로 받을 뿐이다 |
 | [ADR-0125](/Docs/Decisions/ADR-0125-측정래스터드리프트의세그먼트drawText유지와상한봉인) | 측정↔래스터 드리프트의 세그먼트 drawText 유지와 상한 봉인 | 규칙 5 의 정준 측정 격자와 화면 래스터 격자의 차가 본 명세의 EMU 산출 밖(렌더 측 잔차)에 놓이는 근거 — 화면 매체에서 측정 Paint(정준 DPI)와 래스터 Paint(매체 DPI)의 advance 차는 렌더러가 세그먼트 단위 `drawText` 를 유지한 채 상한을 봉인하며, 본 명세의 line · segment · caret · hit-test EMU 는 그 잔차와 무관하게 측정 격자 하나에서 나온다. §3.2.1 의사코드에서 `breakText` 는 run 잔여를, 세그먼트 폭 `measureTextWidth` 는 세그먼트만을 셰이핑 컨텍스트로 삼아 생기는 커닝 경계 항(`line.width` 가 세그먼트마다 ≤ \|kern\| 만큼 본문 폭을 넘을 수 있음)은 측정↔래스터 잔차가 아니라 fit 판정 폭과 세그먼트 폭 합의 차이며 정준화·플래그와 무관하게 현행 그대로 남는다 — 정상 구성의 `maxLineWidth ≤ contentWidthEmu`(§3.2.1)는 이 항만큼 느슨해질 수 있고 그 상한도 이 ADR 이 봉인한다 |
+| [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 — 손글씨는 가림막이 아니다 | §11.2 의 `hitTestOverlay` 가 렌더와 같은 합성 함수의 역순을 훑는 근거(같은 층 동률에서 시각상 위 element 를 먼저 잡는다)이자, §11.2 · §13.1 · §13.5 의 후보 술어 인자(후보가 아닌 element 는 가림막이 아님 · 기본값 없음)의 근거 — 어떤 element 가 후보인지는 LayoutEngine 이 아니라 호출자가 정하며, bounds 포함 · 역변환의 기하 판정은 이 결정의 영향을 받지 않는다 |
 | [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §13.1 · §13.5 의 `measureRunsWidth` 질의와 §13.1 default body 정책의 Long 측정 query `0` 갈래의 근거 — 0 자로 붕괴한 텍스트 되돌림 대상의 밴드 폭을 사라진 텍스트의 측정 폭으로 매기면서, 측정을 해상부가 이미 의존하는 이 엔진의 공개 질의 하나로 두어 측정 격자([ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택))가 본 모듈 밖으로 새지 않게 한 결정이다. 구현은 엔진 자신의 `ITextMeasurement` 위임이라 신규 산식이 없고, default body 의 `0` 은 빈 텍스트의 측정값과 구별되지 않는다. 밴드의 폭 · 자리 산식과 미해상 처분은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.5 가 소유하며, 본 명세의 줄바꿈 · fit · 표시 슬라이스 산식은 이 결정의 영향을 받지 않는다 |
 
 ---

@@ -239,6 +239,8 @@ flowchart TB
 | 화면 길이 → page-local EMU 환산 (표시 시점 배율 나눗셈 — 텍스트 컨텍스트 메뉴 하단 핸들 여유 · element 핸들 hit 반경 · 회전 핸들 오프셋 · element 메뉴 세로 gap 공통. 화면 dp 로 규정된 길이를 문서 좌표계에 놓아야 하는 소비자는 전부 이 함수를 거친다 — 점 좌표의 역변환이 아니라 **길이** 환산이므로 viewport offset · transformOrigin 항은 개입하지 않는다) | `screenLengthToPageLocalEmu` | `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthEmuConversions.kt:screenLengthToPageLocalEmu` |
 | 편집 명령 진입점 | `EditorViewModel.dispatch` | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` |
 | element 기하 공간 | `PageElement.bounds` (owner page-local 절대 EMU) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:bounds` |
+| overlay 합성 순서 (겹침 층 → 층 안 `overlays` 리스트 순서 — 렌더 · 첫 선택 hit(역순) · 순서 조정의 이웃 · 되돌림 대조가 공유하며 화면 · PDF · 썸네일 공통. 소비자는 정렬 규칙을 따로 두지 않는다) | `inCompositionOrder` | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` |
+| 겹침 층 배정 (element 종류 → `zOrder` 값 — 도형·이미지 0 · 손글씨 1. 생산자와 `.dnote` 로드 정규화가 이 배정을 따른다) | `StackingTier` | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` |
 | 페이지 표면 extent (실효 치수 — 방향은 `widthEmu > heightEmu` 파생, 화면 · PDF · 썸네일 전 매체 공통) | `PageSettings.pageSize` | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
 | 진행 중 프리뷰 owner pageTop 산출 · 커서 추종 목표 밴드의 pageTop 산출 | `InputCoordinateResolver.pageTopContentPx` (가시 한정 `PageViewport` 조회 금지 — 비가시 페이지에도 유효하다) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` |
 | 문서 불변식 검증 | `DocumentValidator` | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:DocumentValidator` |
@@ -300,6 +302,7 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 | TextBlock-local EMU | PermanentPage contentArea 좌상단을 원점으로 하는 EMU 좌표 — 문단 배치 Y 의 공간 (코드 용어 contentArea-local). page-local 과의 가산 규칙 정본은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:topYInContent` |
 | owner page | element 가 귀속된 페이지 — 기하의 원점을 정의한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
 | PageElement | 페이지 오버레이 요소의 공통 타입 (스트로크 · 도형 · 이미지) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
+| 겹침 층 | 페이지 오버레이 요소의 합성 1차 구분 — 도형·이미지 층이 아래, 손글씨 층이 위이고 텍스트는 둘 다보다 아래다. 층은 `zOrder` 값(도형·이미지 0 · 손글씨 1)으로 실리고 같은 층 안의 앞뒤는 `overlays` 리스트 순서다 (정의 정본: [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 · §11) | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` |
 | PermanentPage | 사용자가 만든 페이지 — 문서 구조에 영속한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage` |
 | EphemeralPage | 넘침으로 자동 생성되는 페이지 — 레이아웃 결과로만 존재한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/EphemeralPage.kt:EphemeralPage` |
 | 경계 스냅 | char 경계를 소비 엔진의 line 격자로 정규화하는 절단 — fit 생산과 표시 슬라이스 소비가 같은 변환을 쓴다 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/ParagraphLineLayout.kt:findLineBoundaryIndex` |
