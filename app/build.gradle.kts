@@ -51,8 +51,9 @@ android {
                 it.jvmArgs("-XX:MaxMetaspaceSize=512m")
 
                 // 클래스마다 새 테스트 JVM — Robolectric 샌드박스·androidx 정적 상태가 클래스
-                // 경계를 넘지 않게 한다. forkEvery=0 은 단일 JVM(오염 진단 전용). 병렬 수는
-                // 병렬 세션 시 property 로 낮춘다. 기본값의 정본은 이 두 줄이다.
+                // 경계를 넘지 않게 한다. 오염 진단 전용 단일 JVM 은 forkEvery=0 과
+                // maxParallelForks=1 을 함께 준다(forkEvery=0 만 주면 병렬 수만큼의 JVM 이 클래스를
+                // 나눠 돈다). 병렬 수는 병렬 세션 시 property 로 낮춘다. 기본값의 정본은 이 두 줄이다.
                 it.forkEvery = project.providers.gradleProperty("docunote.unitTest.forkEvery")
                     .map(String::toLong).getOrElse(1L)
                 it.maxParallelForks = project.providers.gradleProperty("docunote.unitTest.maxParallelForks")
