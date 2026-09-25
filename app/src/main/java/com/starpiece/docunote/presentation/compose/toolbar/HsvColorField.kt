@@ -43,7 +43,7 @@ private val SvFieldHeight = 160.dp
 /** SV 면 위치 지시자(thumb) 지름. */
 private val SvThumbDiameter = 20.dp
 
-/** HSV → RGB(alpha 제외) 변환 — 정방향은 ui-graphics `Color.hsv` (2.2.4 — 자체 산식 미신설). */
+/** HSV → RGB(alpha 제외) 변환 — 정방향은 ui-graphics `Color.hsv` 에 위임한다(자체 산식을 두지 않는다). */
 private fun hsvToRgb(hue: Float, sat: Float, value: Float): Int =
     Color.hsv(hue.coerceIn(0f, 360f), sat.coerceIn(0f, 1f), value.coerceIn(0f, 1f))
         .toArgb() and 0x00FFFFFF

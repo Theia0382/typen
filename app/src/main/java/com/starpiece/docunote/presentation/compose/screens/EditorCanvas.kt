@@ -500,8 +500,9 @@ fun EditorCanvas(
     //   세로 성분만으로 줄이지 않는다)·`pageTopPx`(비가시 페이지에도 유효한 SSoT,
     //   [InputCoordinateResolver.pageOriginContentPx] 의 세로 성분만 — 가로 위치는 보존 계약
     //   이라 키에 싣지 않는다)로 구성한다. `transformState`·`viewportSize`
-    //   는 키에 포함하지 않는다 — 포함하면 pan/zoom·리사이즈마다 재평가되어 자기 루프가 생기고 팬/줌이 이 키를 흔들지 않는다는 전제를 깬다. `document` 인스턴스도 키가 아니다 — 손글씨 stroke 커밋 등
-    //   caret 무관 편집마다 재평가되는 것을 피한다.
+    //   는 키에 포함하지 않는다 — 포함하면 pan/zoom·리사이즈마다 재평가되어 자기 루프가 생기고,
+    //   pan/zoom 이 추종을 일으키지 않아야 한다는 요구도 깨진다. `document` 인스턴스도 키가
+    //   아니다 — 손글씨 stroke 커밋 등 caret 무관 편집마다 재평가되는 것을 피한다.
     val caretFollowKey: CaretFollowKey? = remember(caretPosition, document, dpi) {
         caretPosition?.let { cp ->
             inputCoordinateResolver.pageOriginContentPx(document, cp.pageId, dpi)?.y?.let { pageTop ->
@@ -622,7 +623,8 @@ fun EditorCanvas(
 
     // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, outer Box 의 외곽 size).
     //   IME 표출로 축소된 **유효** 높이 — 재-clamp·컬링·currentVisiblePageId pivot·추종 여백
-    //   분모가 소비하는 SSoT (재-clamp 시에도 값이 바뀌지 않는다).
+    //   분모가 소비하는 SSoT 다 — 초기 center 산식의 기준 높이만 아래 [centerBasisSize] 가
+    //   따로 진다.
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
     // 초기 center(fit) 산식의 기준 높이 — IME inset **이전** 측정 높이다. [viewportSize] 와
@@ -987,9 +989,9 @@ fun EditorCanvas(
     // 커서 추종 스크롤 — [caretFollowKey] 재시작형 keyed effect.
     //   선언 순서 = 재-clamp(위 `LaunchedEffect(cumulativeContentHeightPx, …)`) → 페이지 점프
     //   (위 `LaunchedEffect(pageJumpRequest, …)`) → 추종(본 effect) — 같은 프레임 write 순서를
-    //   고정한다(§2.2 성질 i: 정렬 결과는 출발 offsetY 와 무관하므로 순서와 무관하게 최종값이
-    //   수렴한다). `transformState` 는 effect 본문에서 fresh read 만 하고 key 에는 포함하지
-    //   않는다 — 포함하면 write 가 재발화를 유발해 자기 루프가 된다.
+    //   고정한다(renderer Spec §20.3 출발점 무관성: 정렬 결과는 출발 offsetY 와 무관하므로
+    //   순서와 무관하게 최종값이 수렴한다). `transformState` 는 effect 본문에서 fresh read 만
+    //   하고 key 에는 포함하지 않는다 — 포함하면 write 가 재발화를 유발해 자기 루프가 된다.
     //
     //   무동작 규칙 9종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
     //   로드·복구·재생성 프레임은 초기 배치 소유) 3: 포인터 배치 커서(소진은 규칙 1 통과 뒤
@@ -999,8 +1001,8 @@ fun EditorCanvas(
     //   [caretPosition] 해상 자체는 모드 무관 상시다) 5: viewport 미측정 6: 산출된 target 이 base
     //   와 동일(여백 밴드 안 · 퇴화 밴드 상수 흡수 · 문서 경계 여백 흡수 — write 0·래치 0.
     //   동일값에 래치를 세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다)
-    //   7: 선택 활성 프레임(비-collapsed 선택 하이라이트가 보이는 프레임은 caret·선택 하이라이트 동시 표시 차단 게이트로
-    //   caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어는 `selectionFragments` 다 — caret
+    //   7: 선택 활성 프레임(비-collapsed 선택 하이라이트가 보이는 프레임은 caret·선택
+    //   하이라이트 동시 표시 차단 게이트로 caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어는 `selectionFragments` 다 — caret
     //   비표시 조건은 이제 `selectionFragments.isNotEmpty() ∪ !imeSessionActive` 로 넓어져 더 이상
     //   동연이 아니다. 세션 비활성은 추종 억제 조건이 **아니다** — 비활성 중 Undo/Redo 로 caret 이
     //   이동하면 추종은 그대로 발화한다(AppBar Undo 와 동형)). 8: 선택 드래그 진행 프레임
@@ -1061,7 +1063,7 @@ fun EditorCanvas(
             )
         }
         transformState = target                                                       // 직접 set(self-trip 차단)
-        userHasTransformed = true                                            // 사용자 변형 동급 래치
+        userHasTransformed = true                                                     // 사용자 변형 동급 래치
     }
 
     // 되돌림(Undo/Redo) 지점 노출 — 요청 소비 + 뷰포트 이동 + 강조 대상 갱신. 선언 위치는 위
@@ -1173,10 +1175,10 @@ fun EditorCanvas(
         // ## 산출 — visibleSize / paddedSize
         //
         // visibleWidthPx / visibleHeightPx = [TransformState.visibleSize] (viewport / scale,
-        //   content pixel) — 가시 영역 content 치수의 단일 산출 권위 (참고: renderer Spec §8.6.2 INV-C). 분산
-        //   재계산 대신 Domain SSoT 한 곳에서 산출하며, scale clamp 는 [TransformState.init]
-        //   불변식이 보장한다 (별도 안전망 clamp 불필요). IntSize → Float unwrap 은 presentation
-        //   잔류 (Domain 순수성, DIP).
+        //   content pixel) — 가시 영역 content 치수의 단일 산출 권위
+        //   (참고: renderer Spec §8.6.2 INV-C). 분산 재계산 대신 Domain SSoT 한 곳에서 산출하며,
+        //   scale clamp 는 [TransformState.init] 불변식이 보장한다 (별도 안전망 clamp 불필요).
+        //   IntSize → Float unwrap 은 presentation 잔류 (Domain 순수성, DIP).
         //
         // padded 치수 (= cumulativeContent + 2 * visibleSize) 는 [TransformState.graphicsLayerSpec]
         //   가 동일 [TransformState.visibleSize] 산식을 경유하여 [gfx].paddedWidth/paddedHeight 로
@@ -1206,8 +1208,9 @@ fun EditorCanvas(
         // graphicsLayer 합성 스칼라의 단일 산출 권위 — scale / translation / transformOrigin /
         //   padded 치수를 [TransformState.graphicsLayerSpec] 한 번 호출로 묶어 받는다. 점변환
         //   [TransformState.contentToScreen] (center-pivot) 과 동일 forward 모델을 layer 로 인코딩
-        //   하므로 정변환 권위가 TransformState 단일점에 수렴한다 (참고: renderer Spec §8.6.2 INV-B). IntSize → Float
-        //   unwrap 은 presentation 잔류 (Domain 순수성, DIP).
+        //   하므로 정변환 권위가 TransformState 단일점에 수렴한다
+        //   (참고: renderer Spec §8.6.2 INV-B). IntSize → Float unwrap 은 presentation 잔류
+        //   (Domain 순수성, DIP).
         val gfx = transformState.graphicsLayerSpec(
             viewportWidthPx = viewportSize.width.toFloat(),
             viewportHeightPx = viewportSize.height.toFloat(),
@@ -1391,7 +1394,7 @@ fun EditorCanvas(
             // 위치가 아니라 content 열의 좌상단·높이를 잰다 (폭은 전 page max).
             //
             // span (0,0)~(cumulativeContentW, firstPageH):
-            //   width  = cumulativeContentWidthPx — 전 page 의 max 폭(renderer §11.9.1). 페이지별
+            //   width  = cumulativeContentWidthPx — 전 page 의 max 폭(renderer Spec §11.9.1). 페이지별
             //            폭이 다르면 이 노드는 가장 넓은 page 의 폭을 잰다. centered offsetX 의
             //            contentWidth source 와 동일 (가로 정중앙 cross-check).
             //   height = firstPageContentHeightPx — computeFirstPageContentHeightPx (= centered
@@ -1459,8 +1462,8 @@ fun EditorCanvas(
                     //   본문 상단에서 hoist 된 [caretPosition] → page-local EMU rect → content
                     //   space pixel 변환 → blinking caret 표시. graphicsLayer transform 영역 안 →
                     //   zoom 시 caret 도 page 따라감. defensive guard — cursor / caretPosition
-                    //   모두 non-null 시 진입(구 "레이어 내부 early-return" 과 동치 — resolveCaretPosition
-                    //   null 판정이 hoist 로 이전됐다). [selectionFragments.isEmpty()] 게이트 —
+                    //   모두 non-null 시 진입(caret 미해상은 hoist 된 [caretPosition] 의 null 로
+                    //   표현된다). [selectionFragments.isEmpty()] 게이트 —
                     //   비-collapsed 선택 하이라이트가 보이는 동안 깜빡이는 caret 을 동시에 그리지
                     //   않는다. [imeSessionActive] 게이트(editor Spec §18.8 caret 결합) — IME 세션 비활성 중에는 슬롯
                     //   자체를 미마운트한다(ADR-0027/0028 정합, [SelectionLayer] 는 이 축과 무관).
@@ -1472,8 +1475,7 @@ fun EditorCanvas(
                             caretPosition = caretPosition,
                             pageViewports = viewportPages,
                             // caretRect 의 EMU → content space pixel 변환을 PositionCalculator
-                            //   위임 (기존 CoordinateSystem.emuToPixel 직접 호출 폐기 — SSoT
-                            //   단일화 + DIP 강화).
+                            //   에 위임한다 (좌표 변환 SSoT 단일화 + DIP).
                             positionCalculator = positionCalculator,
                             modifier = Modifier
                                 .fillMaxSize()
