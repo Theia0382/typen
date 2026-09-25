@@ -6,16 +6,17 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 색상 팔레트 서식 표면 IME 중립화·인라인 이관·claim 4홉 배선(editor Spec §18.2·§18.9)의
- * **결선 좌표** 소스 드리프트 게이트 — 값·동작은 실호스팅 가드([ColorPalettePopupFlagsGuardTest] ·
- * [ColorPaletteSelectorTest] · [ImeSessionColorSurfaceGuardTest])가 재고, 이 게이트는 그 값이
- * 실제로 프레임워크·다음 홉에 전달되는지만 구조적 정규식으로 pin 한다
- * ([ImeSessionWiringSourceGateTest] 동형).
+ * 색상 팔레트의 모달 창 이관·claim 배선의 **결선 좌표** 소스 드리프트 게이트 — 값·동작은
+ * 실호스팅 가드([ColorPalettePopupFlagsGuardTest] · [ColorPaletteSelectorTest] ·
+ * [ImeSessionColorSurfaceGuardTest])가 재고, 이 게이트는 그 값이 실제로 프레임워크·다음
+ * 홉에 전달되는지만 구조적 정규식으로 pin 한다([ImeSessionWiringSourceGateTest] 동형).
  */
 class ColorPaletteSurfaceSourceGateTest {
 
     private val popupSource: String by lazy { File(POPUP_SOURCE_PATH).readText() }
     private val selectorSource: String by lazy { File(SELECTOR_SOURCE_PATH).readText() }
+    private val customPickerSource: String by lazy { File(CUSTOM_PICKER_SOURCE_PATH).readText() }
+    private val paletteModalWindowSource: String by lazy { File(PALETTE_MODAL_WINDOW_SOURCE_PATH).readText() }
     private val homeTabSource: String by lazy { File(HOME_TAB_SOURCE_PATH).readText() }
     private val drawTabSource: String by lazy { File(DRAW_TAB_SOURCE_PATH).readText() }
     private val insertTabSource: String by lazy { File(INSERT_TAB_SOURCE_PATH).readText() }
@@ -24,42 +25,67 @@ class ColorPaletteSurfaceSourceGateTest {
     private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
 
-    /** (a) `ColorPalettePopup` 이 `PopupProperties(focusable = false)` 를 채택한다. */
+    /**
+     * (a) `PaletteModalWindow` 가 `PopupProperties(focusable = true, excludeFromSystemGesture =
+     * false)` 를 채택하는 유일한 창 속성 지정점이고, 두 카드 콘텐츠 파일 + [RecentColorRow] +
+     * [ColorPaletteSelector] 어디에도 `Popup(`/`DropdownMenu(`/`Dialog(`/`PopupProperties(`
+     * 호출이 없다 — 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 한 곳뿐이다).
+     */
     @Test
-    fun colorPalettePopupAdoptsNonFocusableProperties() {
-        val block = POPUP_PROPERTIES_REGEX.find(popupSource)?.groupValues?.get(1)
+    fun paletteModalWindowIsTheSoleWindowPropertySite() {
+        val block = POPUP_PROPERTIES_REGEX.find(paletteModalWindowSource)?.groupValues?.get(1)
         assertWithMessage(
-            "ColorPalettePopup.kt 소스에서 PopupProperties( 호출 블록을 찾지 못했다 — 결선이" +
+            "PaletteModalWindow.kt 소스에서 PopupProperties( 호출 블록을 찾지 못했다 — 결선이" +
                 " 제거됐거나 형태가 이탈했다"
         ).that(block).isNotNull()
 
         assertWithMessage(
-            "ColorPalettePopup 의 PopupProperties 가 focusable = false 를 채택하지 않는다 — 팝업이" +
-                " window focus·IME 타깃을 가져가 편집 세션을 끊는다(editor Spec §18.9 위반) —" +
-                " 실제 블록=$block"
+            "PaletteModalWindow 의 PopupProperties 가 focusable = true 를 채택하지 않는다 — 창이" +
+                " window focus·IME 타깃을 갖지 못하면 카드 안 입력이 문서로 새거나 전혀 닿지" +
+                " 않는다 — 실제 블록=$block"
+        ).that(block).containsMatch("""focusable\s*=\s*true""")
+        assertWithMessage(
+            "PaletteModalWindow 의 PopupProperties 가 excludeFromSystemGesture = false 를 채택하지" +
+                " 않는다 — 기본값(true)은 전체 창을 시스템 제스처 제외 영역으로 올려 가장자리" +
+                " 스와이프 Back 을 막는다 — 실제 블록=$block"
+        ).that(block).containsMatch("""excludeFromSystemGesture\s*=\s*false""")
+
+        val universe = listOf(
+            POPUP_SOURCE_PATH to popupSource,
+            CUSTOM_PICKER_SOURCE_PATH to customPickerSource,
+            RECENT_COLOR_ROW_SOURCE_PATH to File(RECENT_COLOR_ROW_SOURCE_PATH).readText(),
+            SELECTOR_SOURCE_PATH to selectorSource,
         )
-            .that(block)
-            .containsMatch("""focusable\s*=\s*false""")
+        universe.forEach { (path, source) ->
+            val matches = FORBIDDEN_WINDOW_CALL_REGEX.findAll(source.stripCommentLines())
+                .map { it.value }
+                .toList()
+            assertWithMessage(
+                "$path 소스에 Popup(/DropdownMenu(/Dialog(/PopupProperties( 호출이 있다 — 카드" +
+                    " 콘텐츠·셀렉터는 창을 만들지 않는다(창은 PaletteModalWindow.kt 한 곳) —" +
+                    " 실측=$matches"
+            ).that(matches).isEmpty()
+        }
     }
 
-    /** (b) `ColorPaletteSelector` 가 팝업 열림 동안 Back 을 소비하는 `BackHandler` 를 갖는다. */
+    /** (b) `ColorPaletteSelector` 소스에 `BackHandler(` 호출이 없다 — `Back` 은 모달 창이 직접 받는다. */
     @Test
-    fun colorPaletteSelectorRegistersBackHandlerWhenExpanded() {
+    fun colorPaletteSelectorHasNoBackHandler() {
         assertWithMessage(
-            "ColorPaletteSelector.kt 소스에서 BackHandler(enabled = expanded) 결선을 찾지 못했다 —" +
-                " 팝업이 non-focusable 이라 시스템 Back 을 창으로 받지 못하므로, 이 결선이 없으면" +
-                " Back 으로 팝업을 닫을 수단이 사라진다"
+            "ColorPaletteSelector.kt 소스에 BackHandler( 호출이 남아 있다 — Back 은 이제 " +
+                "PaletteModalWindow 가 창 자체에서 받으므로(activity dispatcher 비경유), 셀렉터가" +
+                " 별도로 Back 을 소비하면 안 된다"
         )
             .that(selectorSource)
-            .containsMatch("""BackHandler\(enabled\s*=\s*expanded\)""")
+            .doesNotContainMatch("""BackHandler\(""")
     }
 
     /**
      * (c) HOME·DRAW·INSERT(×3) 의 `ColorPaletteSelector(` 호출 5곳 전부가
      * `onFocusClaimChanged = onFocusClaimChanged` 를 관통한다 — `ColorPaletteSelector` 의
      * 이 파라미터는 단독 호스팅 계약 테스트를 위해 기본값 `{}` 를 갖는다. 그래서 호출부가
-     * 인자를 빠뜨려도 **컴파일이 막아주지 않고**, 그 표면의 인라인 HEX 만 조용히 claim 을
-     * 올리지 못한 채 문서 세션을 끊지 못한다(침묵 단선). 컴파일러가 잡지 못하는 이 누락을
+     * 인자를 빠뜨려도 **컴파일이 막아주지 않고**, 그 표면의 색상 팔레트 모달 창만 조용히
+     * claim 을 올리지 못한 채 문서 세션을 끊지 못한다(침묵 단선). 컴파일러가 잡지 못하는 이 누락을
      * 잡는 것이 이 게이트의 존재 이유이므로, 기본값을 지우지 않는 한 삭제해선 안 된다.
      */
     @Test
@@ -87,45 +113,28 @@ class ColorPaletteSurfaceSourceGateTest {
         }
     }
 
-    /** (d) `HexColorField` 가 `Modifier.editableFocusClaim(` 을 결선해 claim 채널에 합류한다. */
+    /**
+     * (d) `HexColorField` 소스에 `.editableFocusClaim(` 결선이 없고(별도 focus 창 안이라
+     * 문서 재획득과 경쟁하지 않는다), `PaletteModalWindow` 가 `EditableFocusClaimHold(` 로
+     * 컴포지션 수명 양보를 쥔다.
+     */
     @Test
-    fun hexColorFieldWiresEditableFocusClaim() {
+    fun hexColorFieldHasNoOwnClaimAndPaletteModalWindowHoldsCompositionLifecycleClaim() {
         val block = extractHexColorFieldBlock()
 
         assertWithMessage(
-            "HsvColorField.kt 소스의 HexColorField 블록에서 .editableFocusClaim( 결선을 찾지" +
-                " 못했다 — HEX 필드가 편집형 claim 채널에 합류하지 않으면 ImeFocusReclaimEffect 가" +
-                " focus 를 즉시 회수해 입력 자체가 불가능해진다. 실제 블록=$block"
+            "HsvColorField.kt 소스의 HexColorField 블록에 .editableFocusClaim( 결선이 남아 있다" +
+                " — 별도 focus 창 안이라 이 필드 자신은 양보를 발화하지 않아야 한다. 실제 블록=$block"
         )
             .that(block)
-            .containsMatch("""\.editableFocusClaim\(""")
-    }
+            .doesNotContainMatch("""\.editableFocusClaim\(""")
 
-    /**
-     * (e) `ColorPalettePopup` 안에 텍스트 입력 필드가 없다 — non-focusable 창 안의 텍스트
-     * 필드는 focus 표시를 얻고도 키 입력이 문서로 새는 반쪽 상태가 되므로 금지한다
-     * (editor Spec §18.9 [계약]). 커스텀 피커를 팝업 밖 인라인 절로 이관한 결정이 이 규범의
-     * 집행 형태이며, 누군가 HEX 필드를 팝업으로 되돌려도 (a) flags 판정과 (c)(d) claim 배선은
-     * 전부 GREEN 으로 남는다 — 그 복귀를 잡는 유일한 판정면이 이 leg 다.
-     *
-     * 검사 우주는 `ColorPalettePopup.kt` 단독이 아니라 그 콘텐츠를 나눠 담는
-     * `RecentColorRow.kt` 도 포함한다 — 팝업 콘텐츠가 여러 파일로 나뉘어도 "팝업 안 텍스트
-     * 필드 금지" 가 새 파일에서 무방비가 되지 않게 한다.
-     */
-    @Test
-    fun colorPalettePopupContainsNoTextInputField() {
-        val universe = listOf(
-            POPUP_SOURCE_PATH to popupSource,
-            RECENT_COLOR_ROW_SOURCE_PATH to File(RECENT_COLOR_ROW_SOURCE_PATH).readText(),
+        assertWithMessage(
+            "PaletteModalWindow.kt 소스에서 EditableFocusClaimHold( 호출을 찾지 못했다 — 모달 창이" +
+                " 컴포지션에 존재하는 동안 양보 1을 쥐지 못하면 열린 동안 문서 IME 세션이 끝나지 않는다"
         )
-        universe.forEach { (path, source) ->
-            val matches = TEXT_FIELD_REGEX.findAll(source).map { it.value }.toList()
-            assertWithMessage(
-                "$path 소스에 텍스트 입력 필드 호출이 있다 — non-focusable 창 안의" +
-                    " 텍스트 필드는 입력이 문서로 새는 반쪽 상태가 된다(editor Spec §18.9 위반)." +
-                    " 커스텀 피커는 팝업 밖 인라인 절([CustomColorPickerSection])에 둔다 — 실측=$matches"
-            ).that(matches).isEmpty()
-        }
+            .that(paletteModalWindowSource)
+            .containsMatch("""EditableFocusClaimHold\(""")
     }
 
     /**
@@ -206,24 +215,36 @@ class ColorPaletteSurfaceSourceGateTest {
      */
     @Test
     fun wiringRegexesMatchPositiveLiteralsAndRejectNegativeOnes() {
-        // (a) 단일행 양성·음성 — ColorPalettePopup.kt:75 의 실 형상은 단일행이다. 블록
+        // (a) 단일행 양성·음성 — PaletteModalWindow.kt 의 실 형상은 단일행이다. 블록
         // 추출([POPUP_PROPERTIES_REGEX])은 `PopupProperties(...)` 존재 자체만 재므로,
-        // "false" 값 판정은 추출된 블록에 focusable=false 정규식을 다시 먹여야 한다
-        // (판정 (a) 가 실제로 쓰는 2단 구조와 동일).
-        val positiveBlock = POPUP_PROPERTIES_REGEX.find("properties = PopupProperties(focusable = false),")
-            ?.groupValues?.get(1)
+        // 값 판정은 추출된 블록에 각 값 정규식을 다시 먹여야 한다(판정 (a) 가 실제로 쓰는
+        // 2단 구조와 동일).
+        val positiveBlock = POPUP_PROPERTIES_REGEX.find(
+            "properties = PopupProperties(focusable = true, excludeFromSystemGesture = false),"
+        )?.groupValues?.get(1)
         assertThat(positiveBlock).isNotNull()
-        assertThat(Regex("""focusable\s*=\s*false""").containsMatchIn(positiveBlock!!)).isTrue()
+        assertThat(Regex("""focusable\s*=\s*true""").containsMatchIn(positiveBlock!!)).isTrue()
+        assertThat(Regex("""excludeFromSystemGesture\s*=\s*false""").containsMatchIn(positiveBlock)).isTrue()
 
-        val negativeBlock = POPUP_PROPERTIES_REGEX.find("properties = PopupProperties(focusable = true),")
+        val negativeBlock = POPUP_PROPERTIES_REGEX.find("properties = PopupProperties(focusable = false),")
             ?.groupValues?.get(1)
         assertThat(negativeBlock).isNotNull()
-        assertThat(Regex("""focusable\s*=\s*false""").containsMatchIn(negativeBlock!!)).isFalse()
+        assertThat(Regex("""focusable\s*=\s*true""").containsMatchIn(negativeBlock!!)).isFalse()
+
+        // (a) 창 부재 판정 — 식별자 경계를 앞에 두어 ColorPalettePopup(/CustomColorPickerPopup(
+        // 선언·호출은 오검출하지 않고, 주석 행은 제외한다.
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("    Popup(")).isTrue()
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("    DropdownMenu(")).isTrue()
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("ColorPalettePopup(")).isFalse()
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("CustomColorPickerPopup(")).isFalse()
+        assertThat(
+            " * Popup( 을 두지 않는다".stripCommentLines().let(FORBIDDEN_WINDOW_CALL_REGEX::containsMatchIn)
+        ).isFalse()
 
         // (b)
-        assertThat(Regex("""BackHandler\(enabled\s*=\s*expanded\)""").containsMatchIn("BackHandler(enabled = expanded) { expanded = false }"))
+        assertThat(Regex("""BackHandler\(""").containsMatchIn("BackHandler(enabled = expanded) { expanded = false }"))
             .isTrue()
-        assertThat(Regex("""BackHandler\(enabled\s*=\s*expanded\)""").containsMatchIn("BackHandler(enabled = menuOpen) { menuOpen = false }"))
+        assertThat(Regex("""BackHandler\(""").containsMatchIn("val paletteMode by remember { mutableStateOf<PaletteModalMode?>(null) }"))
             .isFalse()
 
         // (c)
@@ -231,10 +252,13 @@ class ColorPaletteSurfaceSourceGateTest {
         assertThat(claimRegex.containsMatchIn("onFocusClaimChanged = onFocusClaimChanged,")).isTrue()
         assertThat(claimRegex.containsMatchIn("onFocusClaimChanged = {},")).isFalse()
 
-        // (d)
+        // (d) — 필드 자체 claim 부재 판정과 골격의 컴포지션 수명 claim 판정.
         val editableFocusClaimRegex = Regex("""\.editableFocusClaim\(""")
         assertThat(editableFocusClaimRegex.containsMatchIn(".editableFocusClaim(onFocusClaimChanged)")).isTrue()
         assertThat(editableFocusClaimRegex.containsMatchIn(".onFocusChanged { }")).isFalse()
+        val claimHoldRegex = Regex("""EditableFocusClaimHold\(""")
+        assertThat(claimHoldRegex.containsMatchIn("EditableFocusClaimHold(onFocusClaimChanged)")).isTrue()
+        assertThat(claimHoldRegex.containsMatchIn("editableFocusClaim(onFocusClaimChanged)")).isFalse()
 
         // (g) — 관통 판정은 같은 이름의 인자 전달만 잡고, 기본값·빈 람다·다른 값 전달은 잡지 않는다.
         val recentColorsRegex = Regex(RECENT_COLORS_PASS_THROUGH)
@@ -247,13 +271,6 @@ class ColorPaletteSurfaceSourceGateTest {
         val hostRecordRegex = Regex(HOST_RECORD_WIRING)
         assertThat(hostRecordRegex.containsMatchIn("onRecentColorUsed = recentColorController::record,")).isTrue()
         assertThat(hostRecordRegex.containsMatchIn("onRecentColorUsed = {},")).isFalse()
-
-        // (e) — 텍스트 필드 호출 형태만 잡고, 이름에 TextField 가 섞인 식별자·주석 산문은 잡지 않는다.
-        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        HexColorField(")).isFalse()
-        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        OutlinedTextField(")).isTrue()
-        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        BasicTextField(")).isTrue()
-        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        TextField(")).isTrue()
-        assertThat(TEXT_FIELD_REGEX.containsMatchIn(" * 이 팝업은 TextField 를 두지 않는다")).isFalse()
     }
 
     /**
@@ -353,6 +370,10 @@ class ColorPaletteSurfaceSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt"
         private const val SELECTOR_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt"
+        private const val CUSTOM_PICKER_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt"
+        private const val PALETTE_MODAL_WINDOW_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt"
         private const val HOME_TAB_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt"
         private const val DRAW_TAB_SOURCE_PATH =
@@ -383,18 +404,27 @@ class ColorPaletteSurfaceSourceGateTest {
          * `PopupProperties(` 블록 추출 — 선례([ContextMenuPopupDismissPolicySourceGateTest])의
          * `PopupProperties\(([\s\S]{0,200}?)\n {8}\)` 는 여는 괄호 뒤 개행 + 정확히 공백 8칸 + `)`
          * 형상(대상 `AnchoredContextMenuPopup.kt` 가 다중행)을 요구한다. 치환 대상
-         * `ColorPalettePopup.kt:75` 는 `properties = PopupProperties(focusable = true),` **단일행**
-         * 이라 그 형상에 매치되지 않는다 — 그대로 이식하면 가드 선작성·구현 양쪽에서 "블록 미발견"
-         * RED 가 나 guard-first 판정이 무의미해진다. 중첩 괄호가 없는 전제([PopupProperties] 의
-         * 인자에 함수 호출이 없다)를 쓰는 이 판정식은 단일행·다중행 양 형상을 수용한다.
+         * `PaletteModalWindow.kt` 의 `properties = PopupProperties(focusable = true,
+         * excludeFromSystemGesture = false),` 는 **단일행**이라 그 형상에 매치되지 않는다 — 그대로
+         * 이식하면 가드 선작성·구현 양쪽에서 "블록 미발견" RED 가 나 guard-first 판정이 무의미해진다.
+         * 중첩 괄호가 없는 전제([PopupProperties] 의 인자에 함수 호출이 없다)를 쓰는 이 판정식은
+         * 단일행·다중행 양 형상을 수용한다.
          */
         private val POPUP_PROPERTIES_REGEX = Regex("""PopupProperties\(([^()]{0,200}?)\)""")
 
         /**
-         * 텍스트 입력 컴포저블 **호출** 형태 — 줄머리 공백 뒤 곧바로 오는 `…TextField(` 만
-         * 잡는다. 앞에 식별자 문자가 붙는 형태(`HexColorField(`)와 주석 산문 안의 언급은
-         * 제외되므로, 구조적 금지(팝업 창 안 텍스트 필드)만 검출한다.
+         * 카드 콘텐츠·셀렉터 파일에 창을 만드는 호출이 없음을 재는 부재 판정식 — 식별자 경계
+         * (`(?<![A-Za-z0-9_])`)를 앞에 둬 `ColorPalettePopup(`·`CustomColorPickerPopup(` 같은
+         * 선언·호출을 오검출하지 않는다. 검사 전 [stripCommentLines] 로 주석 행을 제거해 KDoc
+         * 산문 안의 언급도 오검출하지 않는다.
          */
-        private val TEXT_FIELD_REGEX = Regex("""(?m)^\s*(?:[A-Z][A-Za-z]*)?TextField\(""")
+        private val FORBIDDEN_WINDOW_CALL_REGEX =
+            Regex("""(?<![A-Za-z0-9_])(?:Popup|DropdownMenu|Dialog|PopupProperties)\(""")
+
+        /** 행머리 공백 뒤 `*` 또는 `//` 로 시작하는 주석 행을 제거한다. */
+        private fun String.stripCommentLines(): String =
+            lineSequence().filterNot { line -> COMMENT_LINE_REGEX.containsMatchIn(line) }.joinToString("\n")
+
+        private val COMMENT_LINE_REGEX = Regex("""^\s*(?:\*|//)""")
     }
 }

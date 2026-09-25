@@ -152,7 +152,7 @@ class DecisionIdResidueSourceGateTest {
             "src/main/java/com/starpiece/docunote/domain/editor/SelectionEdge.kt",
             "src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt",
             "src/main/java/com/starpiece/docunote/domain/editor/TextSelectionUnit.kt",
-            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerSection.kt",
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt",
             "src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt",
             "src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt",
             "src/main/java/com/starpiece/docunote/presentation/util/ClipboardTextNormalizer.kt",

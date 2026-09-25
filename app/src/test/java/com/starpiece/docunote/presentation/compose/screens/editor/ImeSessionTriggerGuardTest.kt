@@ -14,7 +14,6 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isFocused
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
@@ -24,11 +23,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
+import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -40,6 +41,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import com.starpiece.docunote.presentation.compose.toolbar.LayoutTabTestTags
@@ -104,11 +106,11 @@ class ImeSessionTriggerGuardTest : BaseTest() {
 
     /**
      * [PageNavigationGuardHarness.activateImeSessionByPageTap] 과 같은 좌표를 [mainContentRootNode]
-     * 로 주입한다. HEX claim 필드를 tap 으로 focus 한 직후에는 그 필드의 cursor handle Popup 이
-     * `isRoot()` 노드를 하나 더 띄워(21×25px, 첫 문자 입력 전까지 유지 — 실측) `onRoot()`(하네스
-     * 원본이 쓰는 형태)가 모호해진다. 팔레트 팝업 자체는 "사용자 지정…" 탭으로 이미 닫혀 있고
-     * 커스텀 절은 인라인이라 root 를 늘리지 않는다 — 6자 입력 뒤 tap 하는 T46(a) 가 `onRoot()` 로
-     * 통과하는 것은 handle 이 입력과 함께 사라지기 때문이다.
+     * 로 주입한다 — 텍스트 필드의 cursor handle Popup 이 `isRoot()` 노드를 하나 더 띄워(21×25px,
+     * 첫 문자 입력 전까지 유지 — 실측) `onRoot()`(하네스 원본이 쓰는 형태)가 모호해질 수 있는
+     * 호출부를 위한 공용 선택자다. 색상 팔레트 모달 창(전체 화면 크기)이 열린 동안에는 이
+     * 헬퍼를 쓰지 않는다 — 면적 최대 선택이 동률로 무너지므로, 그런 호출부는 모달 창을
+     * 먼저 닫은 뒤에 이 헬퍼를 쓴다.
      */
     private fun tapDocumentDisambiguatingPopupRoot() {
         val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) +
@@ -358,6 +360,33 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     // ================================================================================
 
     /**
+     * T51 · T52 · T54 공용 프렐류드 — LAYOUT 탭을 열고 선택("page1")을 세운 뒤 여백 mm 필드
+     * ("좌측")에 들어가 claim 을 건다(claim 채널이 필드 종류를 가리지 않아 균일 적용). mm 필드
+     * claim 진입 뒤에도 선택이 range 로 유지됨을 여기서 확정해, 각 시나리오가 그 전제 위에서
+     * 자신의 조작만 잇는다. 탭 전환이 선택을 접으므로 선택은 탭 전환 뒤에 세운다.
+     */
+    private fun establishSelectionThenClaimMarginField(editorViewModel: EditorViewModel) {
+        composeTestRule.onNodeWithContentDescription("레이아웃").performClick()
+        composeTestRule.waitForIdle()
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        extendSelectionByWord(editorViewModel)
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 비-collapsed selection(\"page1\")이 성립해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+
+        composeTestRule.onNodeWithText("좌측").performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("① RED 축 — mm 필드 claim 진입 뒤 선택이 range 로 유지돼야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
+        PageNavigationGuardHarness.assertDocumentSessionInactiveIgnoringOtherFocus(
+            composeTestRule, "mm 필드 claim 중에도 문서 세션은 비활성이어야 한다"
+        )
+        composeTestRule.onNodeWithText("좌측").assertIsFocused()
+    }
+
+    /**
      * T52 — LAYOUT 탭이 열린 채 본문을 선택한 뒤 여백 mm 필드에 들어가도(claim 채널이 필드
      * 종류를 가리지 않아 균일 적용), 그 선택이 접히지 않고 남는다. Enter 로 값을 커밋해
      * claim 을 벗어나면(blur) 그 순간 접힌다.
@@ -369,24 +398,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
 
-        // 탭 전환이 선택을 접으므로(:1960) 선택은 탭 전환 뒤에 세운다.
-        composeTestRule.onNodeWithContentDescription("레이아웃").performClick()
-        composeTestRule.waitForIdle()
-        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
-        extendSelectionByWord(editorViewModel)
-        composeTestRule.waitForIdle()
-        assertWithMessage("사전조건(T52) — 비-collapsed selection 이 성립해야 한다")
-            .that(editorViewModel.selection.value.isCollapsed).isFalse()
-
-        composeTestRule.onNodeWithText("좌측").performClick()
-        composeTestRule.waitForIdle()
-
-        assertWithMessage("T52 — 여백 mm 필드 claim 진입 뒤에도 선택은 range 여야 한다(균일 적용)")
-            .that(editorViewModel.selection.value.isCollapsed).isFalse()
-        composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertExists()
-        PageNavigationGuardHarness.assertDocumentSessionInactiveIgnoringOtherFocus(
-            composeTestRule, "T52 — mm 필드 claim 중에도 문서 세션은 비활성이어야 한다"
-        )
+        establishSelectionThenClaimMarginField(editorViewModel)
 
         val enterKeyDown = NativeKeyEvent(NativeKeyEvent.ACTION_DOWN, NativeKeyEvent.KEYCODE_ENTER)
         composeTestRule.onNodeWithText("좌측").performKeyPress(KeyEvent(enterKeyDown))
@@ -396,6 +408,89 @@ class ImeSessionTriggerGuardTest : BaseTest() {
             .that(editorViewModel.selection.value.isCollapsed).isTrue()
         composeTestRule.onNodeWithTag(SelectionLayerTestTags.SELECTION_CANVAS).assertDoesNotExist()
         assertSessionInactive("T52 — Enter 커밋 뒤 세션은 비활성인 채여야 한다(재상승 없음)")
+    }
+
+    /**
+     * T51 — 세션 활성 전이 지연 focus effect 와 claim 선택 보존의 순서 회귀 leg. mm 필드 claim
+     * 중(선택 A 보존) 다른 단어를 long-press 하면 `SelectWordAt` 이 그 결과 selection 으로 세션을
+     * Active 로 전이시킨다 — 접힘 해제 관측 분기는 Active 게이트로 침묵해 새 선택(B)을 지킨다.
+     * `WordAbsentCaretPlaced` 갈래는 판별력이 없어 outcome 만 로그·분기 기록한다(T16a KDoc 참조).
+     *
+     * 색상 팔레트 모달 창(전체 화면 크기)이 아니라 mm 필드를 생산자로 쓴다 — 팔레트 모달 창은
+     * `mainContentRootNode` 의 면적 최대 root 선택을 동률로 무너뜨리므로, 창이 열리지
+     * 않는 mm 필드 claim 경로만 이 좌표 기반 long-press leg 의 판정면이 될 수 있다.
+     */
+    @Test
+    fun `T51 mm 필드 claim 중 다른 단어 long-press는 세션 활성 전이 순서에서 그 선택을 지킨다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionThenClaimMarginField(editorViewModel)
+
+        val touchX = PageNavigationGuardHarness.contentAnchorRootX(composeTestRule) + 10f
+        val touchY = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule) + 10f
+        composeTestRule.mainContentRootNode().performTouchInput { down(Offset(touchX, touchY)) }
+        composeTestRule.mainClock.advanceTimeBy(longPressTimeoutMillis + 200L)
+        composeTestRule.waitForIdle()
+
+        val lastOutcome = editorViewModel.lastOutcome.value
+        assertWithMessage(
+            "T51 — long-press 가 page hit 성공으로 SelectWordAt 을 엔진까지 통과시켜야 한다" +
+                "(실측 outcome=$lastOutcome)"
+        ).that(lastOutcome).isAnyOf(ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced)
+        assertSessionActive("T51 — long-press 뒤 세션이 Active 로 전이해야 한다(outcome=$lastOutcome)")
+        composeTestRule.onNodeWithText("좌측").assertIsNotFocused()
+        composeTestRule.onAllNodes(isFocused() and SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText))
+            .assertCountEquals(1)
+        when (lastOutcome) {
+            ExecutionOutcome.WordSelected -> {
+                println("T51 branch=WordSelected outcome=$lastOutcome")
+                assertWithMessage(
+                    "T51 — WordSelected 갈래는 해제 분기가 Active 게이트로 침묵해 선택 B 를 지켜야 한다"
+                ).that(editorViewModel.selection.value.isCollapsed).isFalse()
+            }
+            ExecutionOutcome.WordAbsentCaretPlaced -> {
+                println("T51 branch=WordAbsentCaretPlaced outcome=$lastOutcome")
+                composeTestRule.onNodeWithTag(CursorLayerTestTags.CARET_CANVAS).assertExists()
+            }
+            else -> error("unreachable — 위 isAnyOf 단언이 먼저 실패한다")
+        }
+
+        composeTestRule.mainContentRootNode().performTouchInput { up() }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * T54 — 혼합 상태(claim 중 range 선택 + 텍스트 컨텍스트 메뉴) 에서 메뉴 "복사" 항목을
+     * 눌러도 mm 필드 focus 를 빼앗지 않는다. 복사는 선택("page1")을 그대로 host 로 넘기고,
+     * `collapseSelectionIfActive()` 허브가 선택·메뉴를 접는다.
+     */
+    @Test
+    fun `T54 혼합 상태 메뉴 복사는 선택을 접고 mm 필드 focus를 유지한다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val host = RecordingTextClipboardHost().apply { canPasteResult = false }
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule, host)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+
+        establishSelectionThenClaimMarginField(editorViewModel)
+        assertWithMessage("사전조건(T54) — mm 필드 claim 중에도 선택 텍스트가 \"page1\" 이어야 한다")
+            .that(editorViewModel.selectedText()).isEqualTo("page1")
+
+        composeTestRule.onNodeWithTag(TextContextMenuTestTags.COPY_ITEM).performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(host.copyCalls).isEqualTo(1)
+        assertWithMessage("T54 — host 가 그 EditorViewModel 인스턴스를 받아야 한다")
+            .that(host.lastViewModel).isSameInstanceAs(editorViewModel)
+        assertWithMessage("T54 — 복사 뒤 선택이 collapse 돼야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isTrue()
+        PageNavigationGuardHarness.assertDocumentSessionInactiveIgnoringOtherFocus(
+            composeTestRule, "T54 — 복사 뒤에도 문서 세션은 비활성이어야 한다(mm 필드 focus 유지)"
+        )
+        composeTestRule.onNodeWithText("좌측").assertIsFocused()
     }
 
     // ================================================================================
@@ -421,25 +516,24 @@ class ImeSessionTriggerGuardTest : BaseTest() {
     }
 
     // ================================================================================
-    // T48 — 색상 HEX claim 필드 focus 중 Done 없이 문서를 다시 tap 하면 세션이 Active 로
-    //   전이하고 caret focus 가 되돌아온다(claim 필드 focus 중 재-tap 회귀 leg)
+    // T48 — 색상 팔레트 모달 창을 scrim 으로 닫고 문서를 다시 tap 하면 세션이 Active 로
+    //   전이하고 caret focus 가 되돌아온다(모달 창 닫힘 뒤 재-tap 회귀 leg)
     // ================================================================================
 
     /**
-     * T48 — HEX claim 필드가 focus 를 쥔 상태에서 Done 없이 문서를 다시 tap 하면, 세션이
-     * Active 로 전이하고 문서 IME 캐리어가 focus 를 가지며 HEX 필드는 focus 를 잃는다. focus 를
-     * 쥔 `EditableText` 노드는 항상 정확히 1개다(재획득·claim 필드 focus 이중 보유 없음).
+     * T48 — HEX 필드가 focus 를 쥔 모달 창을 scrim 탭으로 닫고 문서를 tap 하면, 세션이 Active
+     * 로 전이하고 문서 IME 캐리어가 focus 를 가진다. focus 를 쥔 `EditableText` 노드는 항상
+     * 정확히 1개다(재획득·모달 창 focus 이중 보유 없음). 모달 창(전체 화면 크기)이 열린 채로는
+     * `mainContentRootNode` 의 면적 최대 root 선택이 동률로 무너지므로, 문서 조작은 반드시
+     * 창을 닫은 뒤에 둔다.
      *
      * pre-fix·post-fix 모두 GREEN(vacuous) — Robolectric 은 프레임워크 IME 재바인딩의 배치
      * 접힘(hide 유무)을 재현하지 않으므로 이 leg 의 판정면이 아니다. 프레임워크 배치 접힘의
      * 정본은 실기기 판정(`startInputInner` IS_TEXT_EDITOR 반복 · `HIDE_SOFT_INPUT_BY_INSETS_API`
-     * 0)이며, 이 leg 는 focus · 세션 종단의 회귀 방지 전용이다. long-press 변형은 이 하네스에
-     * long-press 프렐류드가 없어 미신설이다 — 세션 활성 전이 effect 의 키가 세션 상태 자체라
-     * 트리거(tap·long-press)를 가리지 않으므로, 그 JVM 판정면은 [ImeSessionWiringSourceGateTest]
-     * G-② ②가 담당한다.
+     * 0)이며, 이 leg 는 focus · 세션 종단의 회귀 방지 전용이다.
      */
     @Test
-    fun `T48 claim 필드 focus 중 Done 없이 문서를 tap 하면 세션이 Active 로 전이하고 caret focus 가 되돌아온다`() {
+    fun `T48 모달 창을 scrim으로 닫고 문서를 tap 하면 세션이 Active 로 전이하고 caret focus 가 되돌아온다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(1)
         PageNavigationGuardHarness.startTestKoin(document)
         PageNavigationGuardHarness.hostEditor(composeTestRule)
@@ -453,23 +547,23 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         PageNavigationGuardHarness.assertDocumentSessionInactiveIgnoringOtherFocus(
-            composeTestRule, "사전조건(T48) — HEX claim 진입 순간 문서 세션이 비활성이어야 한다"
+            composeTestRule, "사전조건(T48) — 모달 창 진입 순간 문서 세션이 비활성이어야 한다"
         )
         composeTestRule.onNodeWithTag("palettePicker-hex").assertIsFocused()
 
-        assertWithMessage(
-            "전제(T48) — HEX 필드 tap-focus 직후에는 그 필드의 cursor handle Popup 이 root 를 하나 더" +
-                " 띄워 isRoot() 노드가 2개 이상이다(onRoot() 모호 — 하네스 공용 선택자가 필요한 이유)"
-        ).that(composeTestRule.onAllNodes(isRoot()).fetchSemanticsNodes().size).isAtLeast(2)
+        composeTestRule.onNodeWithTag("paletteModal-scrim")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("palettePicker-hex").assertDoesNotExist()
+        assertSessionInactive("T48 — 닫힌 직후에도 세션은 비활성인 채여야 한다")
 
-        // Done 없이 문서 재-tap — 면적 최대 root 로 특정해 주입한다(위 전제).
+        // 닫힌 뒤라 root 가 하나뿐이다 — 문서 재-tap.
         tapDocumentDisambiguatingPopupRoot()
 
-        assertSessionActive("T48 — Done 없이 문서 tap 뒤 세션이 Active 로 전이해야 한다")
+        assertSessionActive("T48 — 문서 tap 뒤 세션이 Active 로 전이해야 한다")
         val carrier = PageNavigationGuardHarness.documentImeCarrierNode(composeTestRule)
         assertWithMessage("T48 — 문서 IME 캐리어가 focus 를 가져야 한다")
             .that(isFocused().matches(carrier)).isTrue()
-        composeTestRule.onNodeWithTag("palettePicker-hex").assertIsNotFocused()
         composeTestRule.onAllNodes(isFocused()).assertCountEquals(1)
     }
 

@@ -427,7 +427,7 @@ class HsvColorFieldTest : BaseTest() {
      * 텍스트 끝(`TextRange(6)`)에 있다(caret 대조군 — `liveColor` 단언 없음, 즉시 반영 축은 T40
      * 이 본다). caret 은 semantics `TextSelectionRange` 로 직접 판독한다.
      *
-     * `color` prop 은 실 호출부([CustomColorPickerSection] 의 `pickerRgb`)와 동일하게 이
+     * `color` prop 은 실 호출부([CustomColorPickerPopup] 의 `pickerRgb`)와 동일하게 이
      * 컴포저블 자신의 [onColorChanged] 로 되먹임되는 로컬 state 로 배선한다 — 고정 `color`
      * 로는 commit 에 의한 `remember(color)` 재키잉이 전혀 트리거되지 않아 caret 보존을
      * 확인할 수 없다.
