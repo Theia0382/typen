@@ -947,7 +947,7 @@ class DnoteDocumentSerializer(
  /**
  * mimeType → 파일 확장자 매핑.
  *
- * 지원 형식: PNG / JPEG / WebP. (부터 활성화)
+ * 지원 형식: PNG / JPEG / WebP.
  *
  * @throws IllegalArgumentException 지원하지 않는 mimeType
  */

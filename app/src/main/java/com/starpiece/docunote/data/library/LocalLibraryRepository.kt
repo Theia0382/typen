@@ -228,7 +228,9 @@ class LocalLibraryRepository(
  private val thumbnailJobs = ConcurrentHashMap<String, Job>()
 
  /**
- * 첫 로드 완료 여부. mutex.withLock 내에서만 read/write.
+ * 첫 로드 완료 여부. write 는 mutex.withLock 안에서만 한다. mutex 밖의 [ensureLoaded] 는
+ * 잠금 없이 읽는다 — 오래된 `false` 를 읽어도 [initJob] 이 끝났으면 기다리지 않고, 진행
+ * 중이면 그 완료를 기다릴 뿐이라 결과가 같다.
  *
  * init 의 [initJob] 이 비동기로 자가 복구를 수행하지만, race 로 mutation 이 더 먼저
  * lock 을 획득할 수 있으므로 mutation 진입 시 본 flag 를 확인하여 필요 시 직접 로드합니다.

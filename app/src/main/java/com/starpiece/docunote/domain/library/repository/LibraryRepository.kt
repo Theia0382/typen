@@ -171,11 +171,12 @@ interface LibraryRepository {
      *   [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException]
      * - manifest.json 누락 / 파싱 실패 →
      *   [com.starpiece.docunote.domain.exception.CorruptedContainerException]
-     * - 본문(document.json) 역직렬화·검증·버전 비호환 실패 →
-     *   [com.starpiece.docunote.domain.exception.DocumentException] 하위 타입
-     *   ([com.starpiece.docunote.domain.exception.DeserializationException] /
-     *   [com.starpiece.docunote.domain.exception.InvalidDocumentException] /
-     *   [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException] 등)
+     * - 본문 선검증(문서 저장소 로드) 실패 → 로드 예외 그대로. 현행 로드는 형식 버전 비호환 ·
+     *   본문 단계의 컨테이너 손상 · 문서 검증 위반을
+     *   [com.starpiece.docunote.domain.exception.DeserializationException] 으로 감싸 원인
+     *   사슬에 담는다 — [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException]
+     *   · [com.starpiece.docunote.domain.exception.InvalidDocumentException] 이 이 메서드에서
+     *   직접 던져지지 않는다
      * - I/O 실패 → `java.io.IOException` 또는 [com.starpiece.docunote.domain.exception.IOException]
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
@@ -186,11 +187,8 @@ interface LibraryRepository {
      * @throws com.starpiece.docunote.domain.exception.CorruptedContainerException
      *   manifest.json 누락 또는 손상
      * @throws com.starpiece.docunote.domain.exception.DeserializationException
-     *   document.json 역직렬화 실패
-     * @throws com.starpiece.docunote.domain.exception.InvalidDocumentException
-     *   document.json 검증 실패 (구조 불변식 위반)
-     * @throws com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
-     *   document.json 의 schemaVersion 이 호환 범위를 벗어남
+     *   본문 선검증 실패 — 역직렬화 실패, 형식 버전(manifest `formatVersion`) Major 불일치,
+     *   본문 단계의 컨테이너 손상, 문서 검증 위반을 모두 이 예외의 원인 사슬로 전달한다
      * @throws java.io.IOException I/O 실패
      * @throws com.starpiece.docunote.domain.exception.IOException I/O 실패
      */

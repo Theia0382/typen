@@ -56,17 +56,19 @@ import java.util.UUID
  * 2. `os.fd.sync()` 로 tmp 파일 **내용**을 디스크에 내구성 확정(fsync) — rename 이전에
  * 수행하여 AOSP `AtomicFile.finishWrite`(flush → sync → close → rename)와 동형 순서를
  * 유지한다
- * 3. 디스크 풀 사전 체크 (`usableSpace` 기준) — rename 은 동일 볼륨 내 이동이라 추가
- * 공간이 원리상 불요하나, 공개 `InsufficientStorageException` 계약을 보존하는
- * 방어적 체크로 유지한다
+ * 3. 쓰기 뒤 여유 공간 검사 (목적지 볼륨 `usableSpace` < tmp 크기이면
+ * `InsufficientStorageException`) — tmp 작성·동기화가 끝난 뒤의 검사이며, rename 은
+ * 동일 볼륨 내 이동이라 추가 공간이 원리상 불요하다. 공개 계약의
+ * `InsufficientStorageException` 을 내는 방어적 검사다 — 쓰기 도중의 디스크 부족은 이
+ * 검사가 아니라 write 단계의 표준 입출력 예외로 드러난다
  * 4. `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
  * (동일 파일시스템 내 rename — tmp 는 `cacheDir`, target 은 `filesDir` 로 디렉터리는
  * 다르지만 같은 앱 데이터 파티션이다. `ATOMIC_MOVE` 미지원 파일시스템에서는
  * `REPLACE_EXISTING` 단독 move 로 폴백)
  * 5. move 는 tmp 파일을 목적지로 옮기므로 성공 시 tmp 는 그 자리에 남지 않음.
- * 실패(writer 예외 / 디스크 부족 / move 실패) 시에는 tmp 를 best-effort 로 삭제
- * (삭제 실패는 로그만 남기고 전파하지 않음 — 소비자 0건 + purge 루틴 부재로 사문화된
- * "복구용 보존" 계약을 폐기하고, 실패마다 누적되는 tmp 파일을 정리한다)
+ * 실패(writer 예외 / 여유 공간 부족 / move 실패) 시에는 tmp 를 best-effort 로 삭제
+ * (삭제 실패는 로그만 남기고 전파하지 않음 — 실패한 tmp 는 복구용으로 보존하지 않으며,
+ * 실패마다 tmp 파일이 누적되지 않게 한다)
  *
  * rename 은 목적지에 대해 원자적입니다 — 읽기 측(reader)은 어느 시점에도 빈 파일이나
  * 부분적으로 쓰인 파일을 보지 않습니다(구 값 전체 또는 신 값 전체만 관측). 단, 이 단언은
@@ -83,10 +85,10 @@ import java.util.UUID
  * `fd.sync()` 가 던지는 `SyncFailedException`(`java.io.IOException` 하위)은 write 단계의
  * 다른 예외와 동일하게 **원형 그대로 전파**합니다 — 아래 예외 매핑 사다리는 move 단계만
  * 도메인 `IOException` 으로 wrap 하고 write 단계(tmp 작성 + sync)는 wrap 하지 않으므로,
- * sync 전용 wrap 을 추가하지 않는 것이 최소 변경·일관 거동입니다. 지연 할당
- * 파일시스템에서는 디스크 풀이 `usableSpace` 사전 체크보다 먼저 `fd.sync()` 에서 드러날
- * 수 있으나, `InsufficientStorageException` 사전 체크는 원래부터 망라 계약이 아닌
- * 방어적 체크이며 그 계약·위치는 이 변경으로 바뀌지 않습니다.
+ * sync 전용 wrap 을 두지 않는 것이 일관 거동입니다. 지연 할당 파일시스템에서는 디스크
+ * 풀이 쓰기 뒤 여유 공간 검사보다 먼저 `fd.sync()` 에서 드러날 수 있습니다 —
+ * `InsufficientStorageException` 을 내는 여유 공간 검사는 디스크 부족을 망라하는 계약이
+ * 아닌 방어적 검사입니다.
  *
  * @param context Android Context (Application Context 권장)
  */
@@ -122,7 +124,7 @@ class LocalFileManager(
  return withContext(Dispatchers.IO) {
  val targetFile = File(path)
 
- // 사용자 path의 부모 디렉토리 자동 생성 (기존 writeFile 동작 유지)
+ // 목적지 path 의 부모 디렉토리 자동 생성
  targetFile.parentFile?.let { parent ->
  if (!parent.exists() && !parent.mkdirs()) {
  throw IOException("Failed to create parent directory: ${parent.absolutePath}")
@@ -142,9 +144,10 @@ class LocalFileManager(
  os.fd.sync()
  }
 
- // 3) 디스크 풀 사전 체크 (path는 usableSpace 사용 가능)
- // rename 은 동일 볼륨 내 이동이라 추가 공간이 원리상 불요하나, 공개
- // InsufficientStorageException 계약과 기존 가드를 보존하는 방어적 체크로 유지한다.
+ // 3) 쓰기 뒤 여유 공간 검사 (목적지 볼륨 usableSpace 기준)
+ // rename 은 동일 볼륨 내 이동이라 추가 공간이 원리상 불요하나, 공개 계약의
+ // InsufficientStorageException 을 내는 방어적 검사다 — 쓰기 도중의 디스크 부족은
+ // 위 write 단계의 표준 입출력 예외로 이미 전파됐다.
  val available = targetFile.parentFile?.usableSpace ?: 0L
  val tmpSize = tmp.length()
  if (available < tmpSize) {
@@ -171,9 +174,9 @@ class LocalFileManager(
  } finally {
  // 5) moved 는 실패 계약의 판정 축이다: true 면 move 가 tmp 를 target 으로
  // 소비(rename)해 tmp 는 이미 그 자리에 없다 — 정리할 것이 없다.
- // false 면 writer 예외 / 디스크 부족 / move 실패 중 하나이고, 소비자 0건 +
- // purge 루틴 부재로 사문화된 "복구용 보존" 계약을 폐기하고 tmp 를
- // best-effort 로 삭제한다 (삭제 실패는 로그만 — 새 throw 를 만들지 않는다).
+ // false 면 writer 예외 / 여유 공간 부족 / move 실패 중 하나이고, 실패한 tmp 는
+ // 복구용으로 보존하지 않고 best-effort 로 삭제한다 (삭제 실패는 로그만 — 새 throw 를
+ // 만들지 않는다).
  if (!moved) {
  val deleted = tmp.delete()
  Log.d(TAG, "writeAtomic failed, tmp cleanup best-effort (deleted=$deleted): ${tmp.absolutePath}")

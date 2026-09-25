@@ -96,7 +96,10 @@ interface FileManager {
  * # 실패 시 동작
  *
  * - writer 콜백 예외 → tmp 파일 best-effort 삭제, target 미변경
- * - 디스크 부족 (tmp 작성 또는 이동 단계) → tmp best-effort 삭제, target 미변경
+ * - tmp 작성 중 디스크 부족 → 표준 입출력 예외(`java.io.IOException`) 원형 전파, tmp
+ * best-effort 삭제, target 미변경
+ * - 쓰기 뒤 검사에서 목적지 볼륨 여유 공간이 tmp 크기보다 작음 →
+ * [InsufficientStorageException], tmp best-effort 삭제, target 미변경
  * - fsync 실패(`SyncFailedException`) → write 단계 예외와 동형(원형 전파), tmp
  * best-effort 삭제, target 미변경 — fsync 전용 wrap 은 없다
  * - 이동(move) 실패 → tmp best-effort 삭제, target 미변경
@@ -110,7 +113,8 @@ interface FileManager {
  * @param path 저장 경로 (절대 경로)
  * @param writer OutputStream에 데이터를 작성하는 콜백.
  * 콜백 종료 시 OutputStream은 자동으로 close됩니다 (호출자는 close 불필요).
- * @throws InsufficientStorageException tmp 작성 또는 이동(move) 단계에서 디스크 부족
+ * @throws InsufficientStorageException tmp 작성·동기화 뒤 검사에서 목적지 볼륨 여유 공간이
+ * tmp 크기보다 작을 때 (쓰기 도중의 디스크 부족은 표준 입출력 예외로 원형 전파)
  * @throws IOException 파일 쓰기 실패
  *
  * 예시:

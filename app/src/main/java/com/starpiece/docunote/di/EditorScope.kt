@@ -23,8 +23,8 @@ import org.koin.core.qualifier.named
  *
  * # ID 규칙
  *
- * scope 인스턴스의 ID는 [com.starpiece.docunote.domain.library.model.LibraryItem.id] (UUID) 다 —
- * 항상 유효한 UUID 이며 sentinel 값을 쓰지 않는다.
+ * scope 인스턴스의 ID는 `editor-` 접두에 [com.starpiece.docunote.domain.library.model.LibraryItem.id]
+ * (UUID)를 붙인 `editor-{itemId}` 다 — 항목마다 하나이며 sentinel 값을 쓰지 않는다.
  *
  * 같은 itemId로 popBackStack 후 재진입 시 새 scope 인스턴스가 생성된다 (이전 scope는 onDispose로 close됨).
  *

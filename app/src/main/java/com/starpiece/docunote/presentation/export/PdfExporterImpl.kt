@@ -22,24 +22,26 @@ import java.io.OutputStream
  * launcher) 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
  * 강화합니다.
  *
- * # [RenderingPipeline.renderDocument] 진입점
+ * # [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 진입점
  *
  * 본 구현체는
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 진입점을
  * 사용합니다. `onPageBegin` 콜백이 매 페이지 [PdfDocument.startPage]
- * 를 호출하여 새 [Canvas] 를 반환하고, `onPageEnd` 콜백이 [PdfDocument.finishPage] 호출.
+ * 를 호출하여 새 [android.graphics.Canvas] 를 반환하고, `onPageEnd` 콜백이
+ * [PdfDocument.finishPage] 호출.
  *
  * ## 매체 차이 — [RenderMediaContext]
  *
  * Editor / Thumbnail / PDF 매체 차이는 [RenderMediaContext] 만으로 표현됩니다:
- * - `target = `[RenderTarget.PDF]` — PDF 매체 식별
+ * - `target = `[RenderTarget.Pdf]` — PDF 매체 식별
  * - `dpi = 72f` — PDF 표준 (1 point = 1/72 inch)
- * - `colorSpaceHint = `[ColorSpaceHint.SRGB]
+ * - `reservedColor = `[ColorSpaceHint.SRGB]
  * - `dirtyRect = null` — PDF Export 는 전체 페이지 출력
  *
  * # 격리 보장
  *
- * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 [RenderingPipeline] 그래프를
+ * 호출 시마다 [pdfRenderingStackFactory] 가 격리된
+ * [com.starpiece.docunote.presentation.rendering.RenderingPipeline] 그래프를
  * 생성합니다. Editor 의 활성 RenderingPipeline 인스턴스는 절대 재사용하지 않으며,
  * viewport / scale 상태 오염을 회피합니다.
  *
@@ -195,7 +197,8 @@ class PdfExporterImpl(
  * 정합된다.
  *
  * `widthEmu`/`heightEmu` 는 `Long` 이라 [PdfFormat.emuToPoint] 호출(`emu: Int`) 시 `Int` 축소
- * 변환이 일어난다 (기존 동작 승계).
+ * 변환이 일어난다 — 용지 치수 상한(1,500 mm = 54,000,000 EMU)이 `Int` 범위 안이라 값은
+ * 잘리지 않는다.
  *
  * @param page 크기 산출 대상 페이지
  * @return `(widthPt, heightPt)` — [PdfFormat.emuToPoint] 의 Int 버림 나눗셈 결과
