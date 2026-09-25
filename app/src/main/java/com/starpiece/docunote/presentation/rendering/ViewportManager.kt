@@ -825,7 +825,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         val originXEmu = CoordinateSystem.pixelToEMU(origin.x, dpi)
         val originYEmu = CoordinateSystem.pixelToEMU(origin.y, dpi)
 
-        // X·Y 모두 owner 원점 감산 (band-search·clamp 우회) — [contentPixelToPageLocalEMU] 와 같은 convert-then-subtract 순서.
+        // X·Y 모두 owner 원점 감산 (band-search·clamp 우회) — 두 성분 모두 convert-then-subtract
+        // 순서다(X 성분은 [contentPixelToPageLocalEMU] 와 같은 순서).
         return PointEMU(global.x - originXEmu, global.y - originYEmu)
     }
 

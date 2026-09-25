@@ -163,7 +163,10 @@ class ImageViewModel(
      */
     val imageEphemeralOwnerPageId: StateFlow<PageId?> = controller.ephemeralOwnerPageId
 
-    /** longpress context menu 요청 신호 (소비는 EditorCanvas 의 표시 + 액션 dispatch) — controller 소유. */
+    /**
+     * longpress context menu 요청 신호 — controller 소유. 소비는 Editor 화면이다(EditorScreen 이
+     * 수집해 액션 hub 로 잇고, EditorCanvas 가 메뉴를 표시한다).
+     */
     val contextMenuRequest: StateFlow<ContextMenuRequest?> = controller.contextMenuRequest
 
     // ==================== 삽입(생성) 상태 (VM-local) ====================

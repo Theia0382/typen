@@ -678,7 +678,6 @@ class EditorEngineImpl(
      *     [com.starpiece.docunote.domain.editor.OverlayAddResult.PromotionFailed] 케이스도
      *     [ExecutionOutcome.OverlayAdded] 로 wrapping 되지만 Document 무변동 — 그러나 본
      *     단순화 정책에서는 outcome class 동등성으로만 판정 (PromotionFailed 도 push).
-     *     향후 보강 영역에서 정밀 분기 가능.
      *
      * - **push 0** (mutation 0 인 outcome):
      *   - [ExecutionOutcome.NoOp] — empty text / unresolvable target 등 mutation 0 케이스.
@@ -1376,7 +1375,7 @@ class EditorEngineImpl(
      * 7. cursor 를 `text.length` 만큼 전진.
      *
      * @param overrideFormat non-null 이면 cursor 위치의 기존 Run.format 대신 이 format 으로
-     *        새 Run 을 생성합니다 (Pending Format 소비). null 이면 기존 동작 보존.
+     *        새 Run 을 생성합니다 (Pending Format 소비). null 이면 착지 Run 의 format 을 따릅니다.
      */
     private fun executeInsertText(
         document: Document,
@@ -1451,10 +1450,9 @@ class EditorEngineImpl(
      *
      * # 배경
      *
-     * 기존 `TextInputViewModel.insertText` 안 `'\n'` 감지 → `createNewParagraph()`
-     * 자동 호출 책임의 Domain Layer 격상.
-     * 외부 진입점 (Soft IME `commitText("\n")` / 외장 키보드 `onPreviewKeyEvent` Enter / paste /
-     * 향후 LLM API) 무관 단일 진입점 정합 — SRP / SSoT / DIP / DRY.
+     * 텍스트 안 `'\n'` 을 문단 분리로 바꾸는 책임은 Domain Layer 의 이 경로가 단독으로 가진다.
+     * 외부 진입점 (Soft IME `commitText("\n")` / 외장 키보드 `onPreviewKeyEvent` Enter / paste)
+     * 무관 단일 진입점 정합 — SRP / SSoT / DIP / DRY.
      *
      * # 알고리즘
      *
@@ -1558,7 +1556,7 @@ class EditorEngineImpl(
     /**
      * paragraph 안 [charOffset] 위치에 [text] 를 삽입한 새 [Paragraph] 반환.
      *
-     * # 알고리즘 (overrideFormat == null 일 때 — 기존 동작)
+     * # 알고리즘 (overrideFormat == null 일 때 — 착지 Run 서식 승계)
      *
      * 1. paragraph 가 빈 runs (`isEmpty()`) → 새 Run 1 개로 생성된 paragraph 반환
      *    ([TextFormat.DOCUMENT_DEFAULT] 방어 폴백 — carrier 불변식 성립 후에는 무 carrier
@@ -1577,7 +1575,7 @@ class EditorEngineImpl(
      *    삽입. [mergeAdjacentSameFormatRuns] 호출로 불필요한 Run 분할 정리.
      *
      * @param overrideFormat non-null 이면 cursor 위치의 기존 Run.format 대신 이 format 으로
-     *        새 Run 을 생성합니다 (Pending Format 소비). null 이면 기존 동작 보존.
+     *        새 Run 을 생성합니다 (Pending Format 소비). null 이면 착지 Run 의 format 을 따릅니다.
      */
     private fun insertIntoParagraph(
         paragraph: Paragraph,
@@ -3766,7 +3764,7 @@ class EditorEngineImpl(
                 // 보유하면 늘어난 flow 와 승계된 flowRange 사이에 일시 어긋남이 생겨
                 // LayoutEngine.split 의 staged validation(ADR-0023 I-PP3)을 위반할 수 있다
                 // (§2.6). applyTextFlowChange 로 자식 flowRange 를 fit 기준으로 재산출해
-                // 어긋남을 해소한다 — LayoutEngineImpl.split/promote 본문은 무변경.
+                // 어긋남을 해소한다.
                 val reconsolidated = layoutEngine.applyTextFlowChange(
                     document = replacePage(document, anchorPermanent.id, updatedAnchor),
                     changedPermanentPageIds = setOf(anchorPermanent.id)
@@ -3783,7 +3781,8 @@ class EditorEngineImpl(
 
                 // splitOrigin 재산출 — 재정합 reflow 는 자식 chain 길이·문단↔페이지 대응을
                 // 바꿀 수 있어 Step 0 산출값(정렬 전 문서 기준)을 무효화할 수 있으므로 재정합
-                // 후 문서 위에서 다시 산출한다(방침 ⓒ 폴백 동일 적용).
+                // 후 문서 위에서 다시 산출한다(질의가 null 이면 anchor 로 폴백 — 위 재조회와 같은
+                // ADR-0031 소비자 작성 규칙).
                 //
                 // 재산출 인자는 `(leftPart.id, cursor.charOffset)` — rightPart 가 아니다.
                 // 정렬 후 캐럿의 실제 표시 위치는 leftPart 말미이며(leftPart 는 원본
@@ -4710,8 +4709,6 @@ class EditorEngineImpl(
 
     /**
      * [ParagraphFormat] 에 [ParagraphFormatPatch] 적용 — nullable field 만 교체.
-     *
-     * ParagraphFormat indent field Long 격상 완료. spaceBefore / spaceAfter field 추가.
      */
     private fun applyParagraphFormatPatch(
         format: ParagraphFormat,
@@ -5072,7 +5069,7 @@ class EditorEngineImpl(
      *   [com.starpiece.docunote.domain.document.findPreviousNonEmptyFlowPermanentPage] 로 빈 flow
      *   PermanentPage 를 건너뛴 첫 PermanentPage 를 찾아 그 마지막 paragraph 의 끝으로 이동한다.
      *   Document 처음까지 없으면 null.
-     * - granularity != Character → null (향후 보강 영역).
+     * - granularity != Character → null (이 경로는 Character 단위만 해상한다).
      */
     private fun resolveLeftDirectionalCursor(
         document: Document,
@@ -5115,7 +5112,7 @@ class EditorEngineImpl(
      *   [com.starpiece.docunote.domain.document.findNextNonEmptyFlowPermanentPage] 로 빈 flow
      *   PermanentPage 를 건너뛴 다음 PermanentPage 를 찾아 그 첫 paragraph 의 시작으로 이동한다.
      *   Document 끝까지 없으면 null.
-     * - granularity != Character → null (향후 보강 영역).
+     * - granularity != Character → null (이 경로는 Character 단위만 해상한다).
      */
     private fun resolveRightDirectionalCursor(
         document: Document,
