@@ -6,7 +6,7 @@
 |------|------|
 | Date | 2026-09-02 |
 | Status | Draft |
-| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거 / 페이지 나누기·합치기 / 페이지 설정 변경 / cursor·selection 보존 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합) / Editor 화면 focus 계약 / 툴바 탭 패널 정적 구조 계약 / 텍스트 선택 표면 (long-press 단어 선택 · 선택 하이라이트 렌더 · 텍스트 컨텍스트 메뉴) |
+| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거 / 페이지 나누기·합치기 / 페이지 설정 변경 / cursor·selection 보존 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합) / Editor 화면 focus 계약 / 툴바 탭 패널 정적 구조 계약 / 텍스트 선택 표면 (long-press 단어 선택 · 선택 하이라이트 렌더 · 텍스트 컨텍스트 메뉴) / 색상 팔레트 최근 사용 색 (표시 · 기록 · 영속) |
 | Bounded Context | `domain/editor` + `application/viewmodel` |
 | Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) |
 
@@ -3044,6 +3044,8 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) | 되돌림 대상 선택의 문서 전역 식별과 비구조 항목의 요소 우선 — 오버플로 자식 순번 운반 | §10.4 운반값 문단의 문서 전역 식별(옮겨진 요소는 도착 page 의 대상)과 대상 축 문단의 오버플로 자식 순번, §22 "되돌림 대상" 용어의 요소 영역 정의의 근거 — 요소와 문단을 문서 전역 식별자로 대조하고, PermanentPage 신설·삭제가 없는 항목에서는 요소 변경을 먼저 대상으로 삼으며, 격상의 되돌림으로 사라진 요소의 표시 자리를 식별자가 아닌 소유 PermanentPage 안 순번으로 운반한 결정이다. [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) 의 다중 변경 문장을 그 국면에 한해 부분 대체하며, 실리는 page 식별자가 언제나 PermanentPage 의 것이라는 대상 축은 그대로다. 대상 선택 순서의 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 이며, `EditorResult` 의 필드 형태와 `UndoStack` 은 이 결정의 영향을 받지 않는다 |
 | [ADR-0143](/Docs/Decisions/ADR-0143-명령dispatch본문의동기완주계약과비동기전환여지폐기) | 명령 dispatch 본문의 동기 완주 계약 — 비동기 전환 여지 폐기와 조작 layer 게이트의 mode 단독 복귀 | §11.6 전체(`I-EE9` — 동기 완주 규칙 · 의존처 · 가드 · 귀결)와 §11.2 의 동기 완주 문장, §28.6 의 조작 layer 게이트 문면(놓은 뒤 선택이 유지되는 동안의 합성 순서 자리 · 놓는 순간의 page bounds clip)의 결정 근거 — dispatch 본문에 suspend 지점 · 스레드 전환 · 지연 reflow 를 두지 않고, 그 사실에 기대는 계약들이 이 규칙 하나를 정본으로 인용하게 한 결정이다. 규칙은 keystone(명령 dispatch SSoT) 조항이 아니라 이 문서의 핵심 규칙이며, 단일 관문 계약([ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT))은 바뀌지 않는다. §24.5 · §25.3 이 적는 동기 완주는 이 규칙의 인용이다. [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) 의 (−) 항이 재검토 조건으로 둔 dispatch 본문의 비동기 전환은 이 결정으로 닫히며, ADR-0066 · [ADR-0083](/Docs/Decisions/ADR-0083-IME버퍼정합의coordinator모델관측재동기) · [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) 은 대체하지 않는다 |
 | [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 — 최대 폭 변화 시 확대 화면 중심축 고정 · 뷰포트 이동 시 가로 위치 보존 | §24.3 좌표 변환 문단(선택 rect 의 네 변에 페이지 원점을 가산 — 좁은 page 는 `left` / `right` 도 원점의 가로 성분만큼 이동), §18.5 페이지 사각형 X 술어 행(술어는 page-local X 를 폭과 비교만 하고 원점 차감은 소유 페이지 기준 역변환이 소유), §26 도입의 배치 괄호(가로 배치 = 문서 최대 폭 중심축 정렬)의 근거 — 폭이 다른 page 를 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬하고, 페이지 원점을 가로 · 세로 2 차원 값 하나로 받아 적용하게 한 결정이다. 그 귀결로 §18.8 · §24.5 의 페이지 밖 tap(여백 tap ①)은 좁은 page 의 좌 · 우 회색 양쪽에서 대칭으로 성립하고, §24.4 메뉴 anchor 는 `pageLocalEmuToScreenPx` 가 원점을 가산하므로 별도 처분 없이 정합한다. [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) 적용 형태 3항의 가로 배치 문장을 부분 대체하며(세로 누적 · 최대 폭 캔버스 · 초기 맞춤 기준은 ADR-0090 그대로), 배치 규약과 원점 산출 권위의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.4 · §21 이다. §9.4 페이지 전환은 대상 page 로 세로로만 옮기고 가로 위치와 배율을 보존한다(배치 산식 정본 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16.1). `PageSettings` 승계(§26.1 · §26.2) · 명령 dispatch · 커서 · 선택 모델은 이 결정의 영향을 받지 않는다 |
+| [ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | §29.4 최근 사용 색 목록의 영속(사용자 설정 파일 위치 · 손상 시 빈 설정 교체 · 백업 포함 · 읽기·쓰기 예외 흡수의 단일 소유자)과 §29.6 공급 경로(앱 수명 보유자가 값과 기록 콜백만 내린다)의 결정 근거 — 최근 사용 색은 이 계층의 첫 소비자이며, 목록은 문서가 아니라 `.dnote` 에 실리지 않는다 |
+| [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) | 색상 팔레트 최근 사용 색 — 커스텀 피커 절이 닫힐 때 최종 색 1건 기록 · 앱 전역 RGB 목록 6개 | §29 의 주 소유 결정 — 기록 시점(절 닫힘의 최종 확정값 1건 · 일시정지 선기록), 기록 지점을 절의 컴포지션 이탈 한 사건에 결속하는 구조, 앱 전역 RGB 목록과 표면 알파 합성, 최신 우선 6개 1행, 표시 표면 팔레트에 이미 있는 색의 표면별 제외, 기록이 편집 명령이 아니라는 경계(§29.1 · §29.3 · §29.4) |
 
 ---
 
@@ -3193,13 +3195,13 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 **색상 팔레트 팝업은 focus 를 갖지 않는다**(`PopupProperties(focusable = false)`). focus 를 갖는 별도 window 는 IME 타깃과 키 배달 대상을 편집 화면 밖으로 옮겨 §18.3 의 불변식을 깨뜨리고, 그 이전 자체가 하강을 만든다. §18.7 이 공용 메뉴 골격에 세운 규범과 같은 근거이되 팔레트는 그 골격을 쓰지 않으므로 여기서 따로 규정한다. 밖 tap 자기 소거는 유지한다.
 
-**IME 중립 창은 텍스트 필드를 담지 않는다**. focus 없는 창 안의 텍스트 필드는 focus 표시를 얻고도 IME 타깃이 되지 못해, 사용자가 친 글자가 뒤의 문서 본문으로 들어간다 — 보이는 것과 실제가 어긋나는 상태이며 창 속성으로는 구제되지 않는다. 따라서 색상 팔레트 팝업은 스와치 그리드와 "사용자 지정…" 항목만 담고, 색 고르기 면과 색상 코드 입력으로 이루어진 **커스텀 피커는 팝업 밖 화면 안 인라인 절**에 둔다. 그 절은 기본 접힘이며 팝업의 "사용자 지정…" 항목이 펼치고 절 헤더의 접기 버튼이 닫는다 — 평상시 패널 구성은 바뀌지 않는다.
+**IME 중립 창은 텍스트 필드를 담지 않는다**. focus 없는 창 안의 텍스트 필드는 focus 표시를 얻고도 IME 타깃이 되지 못해, 사용자가 친 글자가 뒤의 문서 본문으로 들어간다 — 보이는 것과 실제가 어긋나는 상태이며 창 속성으로는 구제되지 않는다. 따라서 색상 팔레트 팝업은 스와치 그리드 · 최근 사용 색 행(§29 — 행 머리 라벨과 스와치뿐이다) · "사용자 지정…" 항목만 담고, 색 고르기 면과 색상 코드 입력으로 이루어진 **커스텀 피커는 팝업 밖 화면 안 인라인 절**에 둔다. 그 절은 기본 접힘이며 팝업의 "사용자 지정…" 항목이 펼치고 절 헤더의 접기 버튼이 닫는다 — 평상시 패널 구성은 바뀌지 않는다.
 
 **인라인 커스텀 피커의 색상 코드 필드는 편집형 필드다** — 여백 mm 필드와 같은 양보 신호 채널(§18.2)을 쓴다. 신호를 올리지 않으면 §18.1 의 재획득이 focus 를 즉시 되가져가 입력 자체가 성립하지 않는다. 신호를 올리는 순간이 §18.8 의 편집형 claim 획득 트리거이므로, 이 필드에 들어가면 문서 쪽 세션은 끝난다. 세션은 끝나지만 문서 선택은 남는다(§18.8 불변식의 양보 조건) — 선택 범위가 있으면 유효 6자리마다 그 범위에 색이 적용되고(§11.1 `ApplyTextFormat` — 조작 1회 = 되돌리기 1항목, 되돌리기는 선택을 접는다), 선택이 없으면 그 색은 다음 입력의 서식 의도로 남아 문서를 tap 해 편집을 재개해도 소멸하지 않고 재개 뒤 첫 입력에 적용된다(§4.3.3.3 편집 재개 배치). 되돌리기 뒤 이 필드의 텍스트는 커서 위치 run 의 색으로 재동기된다(이 단락 말미의 외부 색 변경 재동기 규칙의 한 경우). 선택 범위 적용의 결정 근거는 [ADR-0119](/Docs/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) 가 소유한다. 양보 신호의 발화 · 해제 관용구(실 전이에서만 토글 · 컴포지션 이탈 시 강제 해제 · focus 상실 후처리)는 편집형 필드들이 하나의 modifier 로 공유한다 — 신호 토글과 상실 후처리를 **한 focus 이벤트 노드**에 담는 것이 계약이다. 노드를 둘로 쪼개면 claim 해제와 값 커밋의 선후가 focus 이벤트 전파 순서에 맡겨지고, 그 선후가 곧 "세션 종료 뒤 커밋" 과 "커밋 뒤 세션 종료" 의 차이가 된다. 색상 코드 필드의 값 확정 시점은 **유효 6자리가 되는 순간**이다 — 여백 mm 필드가 blur 로 확정하는 것과 달리 확정 키가 없으며, 색 고르기 면이 제스처 종료마다 확정하는 것과 같은 규칙(조작 단위 종료 = 확정 1회)이다. 완료 액션은 부분 입력의 오류 표시와 focus 해제만 하고, 6자를 넘는 편집은 거부되며, 같은 값의 재확정은 일어나지 않는다. 외부에서 색이 바뀌면 필드 텍스트는 그 색으로 재동기되되 필드 자신의 확정으로 바뀐 색에는 재동기하지 않는다(편집 중 텍스트 보존).
 
 **back 은 팔레트 자신이 소비한다**. 팝업이 focus 를 갖지 않으므로 back 은 창에 배달되지 않고 Activity 로 흐르는데(§18.7), 팔레트의 열림 여부는 편집 화면이 hoist 하지 않는 지역 상태라 앱 상태가 소거를 대신할 통로가 없다. 그래서 팔레트가 열린 동안에만 활성인 자체 back 처리(`BackHandler(enabled = expanded)`)를 팔레트 안에 둔다 — §18.7 의 "소거 권한은 표면 자신이 아니라 앱 상태가 소유한다" 규범에 대한 **명시 예외**이며, 예외의 범위는 이 표면 하나다. 나중에 등록된 back 처리가 먼저 불리므로(LIFO) 팔레트가 떠 있는 동안에는 팔레트가 소비하고, 닫히면 편집 화면의 기존 back 경로가 그대로 복원된다(§24.5 back 행). 소프트 키보드가 함께 떠 있으면 첫 back 은 시스템이 키보드 하강에 쓰고 팔레트는 그대로 남으며, 팔레트를 닫는 것은 그다음 back 이다 — 이 조합의 소비 순서는 §24.5 back 행이 정본이다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerSection.kt:CustomColorPickerSection` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HsvColorField.kt:HexColorField` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:editableFocusClaim` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MarginPresetDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt:FontSizeDropdown`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerSection.kt:CustomColorPickerSection` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HsvColorField.kt:HexColorField` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:editableFocusClaim` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MarginPresetDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt:FontSizeDropdown`
 
 ---
 
@@ -3549,6 +3551,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 순서 조정 (reorder) | 선택된 도형·이미지 하나를 같은 겹침 층 안에서 앞뒤로 옮기는 네 동작 — 맨 앞으로 · 앞으로 · 뒤로 · 맨 뒤로(§28.1). 층을 넘지 않으므로 손글씨 위로 올라가거나 텍스트 뒤로 내려가지 않는다. 겹침 층의 정의는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §11 이 소유한다 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` |
 | 이웃 (순서 조정) | 순서 조정 대상과 같은 겹침 층에 속한 같은 page 의 element 들 — 합성 순서에서 대상과 같은 층 값을 가진 원소만 걸러 낸 부분열이며, "한 칸" 과 "맨 앞 · 맨 뒤" 는 이 부분열 위에서 센다(§28.1) | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:canReorder` |
 | 순서 조정 활성 집합 | 선택 element 가 지금 받을 수 있는 순서 조정 동작의 집합 — 선택이 없으면 없음(`null`), 조작 중이면 빈 집합, 그 밖에는 명령의 `NoOp` 조건과 같은 판정으로 산출한다. 두 진입 표면이 이 한 값을 공유한다(§28.2) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:enabledReorders` |
+| 최근 사용 색 | 인라인 커스텀 피커로 확정한 색과 팔레트 팝업의 최근 사용 색 행에서 다시 고른 색의 앱 전역 목록 — RGB 24비트 · 최신 우선 · 최대 6개이며 문서 · 표면과 무관하게 하나다. 각 표면은 자기 알파로 합성하고 자기 팔레트에 이미 있는 색을 뺀 결과를 팝업의 한 행으로 보인다. 문서 상태가 아니어서 편집 명령 · Undo · 자동 저장과 무관하다(§29) | `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -4330,6 +4333,81 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isBufferable` · `app/src/main/java/com/starpiece/docunote/domain/editor/RevealTargetScanner.kt:movedByCompositionOrder`
 
 관련 ADR: [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화)(주 소유 — 겹침 층 모델 · 순서 연산 · 표시 귀결 · 되돌림 대조 갈래) · [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정)(§28.4 첫 선택 후보) · [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT)(명령 dispatch 준수) · [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(재-grab 우선 · 첫 선택 정의역, 무대체) · [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로)(되돌림 대조 — 확장, 무대체)(§17).
+
+---
+
+## 29. 색상 팔레트 최근 사용 색 [계약]
+
+색상 팔레트 팝업(§18.9)에 **최근 사용 색 행**을 두는 계약이다 — 무엇을 언제 목록에 기록하는지, 목록을 표면마다 어떻게 보이는지, 목록이 어떻게 남는지를 정한다. 목록은 문서가 아니라 앱 전역 사용자 설정이며, 팔레트를 여는 표면 다섯 곳(글자 색 · 펜 색 · 선 색 · 채우기 색 · 이미지 테두리 색)이 같은 목록 하나를 공유한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy`
+
+### 29.1 표시 — 팝업 안 최근 사용 색 행 [계약]
+
+- **자리** — 팝업의 스와치 그리드와 "사용자 지정…" 항목 사이의 한 행이다. 행 머리에 "최근 사용 색" 라벨(표시 문자열)을 두고, 그 아래에 원형 스와치를 최신 우선으로 왼쪽부터 놓는다.
+- **표면별 표시값** — 목록의 각 RGB 를 그 표면의 알파로 합성한다(형광펜 표면은 반투명, 그 밖의 표면은 불투명 — 커스텀 피커 확정값의 합성과 같은 산식이다). 합성값이 그 표면의 팔레트에 이미 있으면 그 표면의 행에서 뺀다 — 같은 색이 그리드와 최근 행에 함께 뜨지 않는다. 뺀 항목은 목록에서 지워지지 않으므로 다른 표면에서는 보이고, 표면에 따라 보이는 개수가 6 보다 적을 수 있다.
+- **빈 행 없음** — 보일 항목이 0 개면 행도 라벨도 그리지 않는다. 팝업은 그리드와 "사용자 지정…" 항목만으로 이루어진다.
+- **선택 표시** — 합성값이 현재 색과 정확히 같은 스와치가 선택으로 표시된다(그리드와 같은 규칙). 반투명 합성값은 체커보드 위에 그린다.
+- **탭** — 그 표면의 합성값으로 커밋하고 팝업을 닫는다. 그리드 탭과 같은 1 탭 커밋이며, 그 색의 RGB 를 목록 맨 앞으로 옮긴다(§29.3).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:visibleRecentSwatches` · `:composeSurfaceColor` · `:RecentColorRow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector`
+
+### 29.2 기하 — 팝업 폭 고정과 최근 행 슬롯 [계약]
+
+- 팝업 콘텐츠 폭은 **216 dp**(좌우 여백 12 dp 를 더한 외곽 240 dp)이며, 최근 사용 색의 개수와 행의 유무에 관계없이 고정이다. 이 폭은 그리드 4 열(48 dp 터치 슬롯 · 8 dp 간격)이 정한다.
+- 최근 행 스와치는 터치 슬롯 **36 dp** · 슬롯 사이 간격 **0** · 시각 원 지름 **28 dp** 다. 6 개가 콘텐츠 폭을 정확히 채운다(6 × 36 dp = 216 dp).
+- 이 치수는 최근 행에만 쓰인다 — 그리드와 인라인 프리셋 행의 스와치는 48 dp 슬롯 · 36 dp 원 그대로이며, 스와치 컴포넌트의 슬롯 치수를 호출부가 바꾸는 경우는 최근 행 하나뿐이다.
+- 선택 이중 링의 외경(원 지름 + 9 dp = 37 dp)은 슬롯 36 dp 로 잘려 슬롯 밖으로 번지지 않는다 — 간격 0 으로 붙은 이웃 스와치와 겹치지 않는다.
+- 행이 있으면 팝업은 라벨과 행의 높이만큼 길어지고 폭은 그대로다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ColorButton.kt:ColorButton` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ToolbarDimens.kt:ToolbarDimens`
+
+### 29.3 기록 — 대상과 시점 [계약]
+
+기록 대상은 두 가지다. 인라인 프리셋 행과 그리드 탭으로 고른 색은 기록하지 않는다.
+
+| 대상 | 기록 시점 | 기록값 |
+|---|---|---|
+| 인라인 커스텀 피커로 확정한 색 | **절이 닫힐 때** — 절이 열려 있던 동안의 마지막 확정값 1 건. 확정이 한 번도 없었으면 기록하지 않는다 | 확정값의 RGB |
+| 최근 행에서 다시 고른 색 | 탭 즉시 | 그 스와치의 RGB (목록 맨 앞으로 옮겨진다) |
+
+확정은 색 고르기 면의 제스처 종료와 색상 코드 필드의 유효 6 자리 도달이다(§18.9). 절을 연 동안 여러 번 확정해도 기록은 닫힐 때의 마지막 값 하나이며, 절이 열려 있는 동안 최근 행에는 새 색이 보이지 않는다(그 사이 아래의 일시정지 선기록이 일어났으면 그 값은 보인다).
+
+**절 닫힘은 절이 컴포지션에서 사라지는 한 사건이다.** 절 헤더의 접기 버튼, 툴바 탭 전환, 절을 담은 표면의 조건 해제(지우개로 전환 · 채우기 단색 해제 · 열린 도형으로 전환 · 이미지 테두리 없음 · 도형과 이미지 선택 분기 전환), 편집 화면 이탈이 모두 이 사건으로 수렴한다. 기록은 트리거마다 두지 않고 절 컴포저블 자신의 컴포지션 이탈 하나에 결속한다 — 절을 없애는 새 조건이 생겨도 기록이 빠지지 않는다.
+
+**닫힘이 아닌 것** — 절이 남으므로 기록하지 않는다: 편집 대상 전환(다른 텍스트 위치 · 다른 도형), 펜 종류 전환(펜 · 필압 펜 · 형광펜 사이), 확정 자체, 프리셋 · 그리드 · 최근 행 탭. 그래서 절을 연 채 여러 대상에 서로 다른 색을 확정하면 닫을 때 마지막 하나만 기록된다. 기록 대기값은 절이 열려 있는 동안 유지된다 — 외부 색 변경(프리셋 탭 등)으로 피커의 기준색이 다시 잡혀도 이미 확정한 값의 대기는 지워지지 않는다.
+
+**일시정지 선기록** — 절이 열린 채 편집 화면 생명주기가 일시정지(`ON_PAUSE` — 홈 · 다른 앱 전환 · 화면 끔)를 받으면 그 시점의 대기값을 먼저 기록한다. 절은 그대로 열려 있고, 이후 닫힘이 같은 값을 다시 기록해도 목록 규칙(§29.4)상 1 건이다. 이 선기록으로 백그라운드 뒤 프로세스가 회수되어도 색이 남는다. 전경에서 프로세스가 죽는 경우(크래시 · 강제 중지)는 생명주기 신호가 없어 기록되지 않는다 — 이 계약의 커버 밖이다.
+
+**기록은 편집 명령이 아니다** — 목록 기록은 `EditorCommand` dispatch(§11.1)를 거치지 않아 Undo 스택 · 자동 저장 dirty 판정과 무관하다. 색 적용 자체는 기존 커밋 경로를 그대로 탄다. 적용을 되돌려도 목록에서 빠지지 않는다 — 목록은 문서 상태가 아니라 사용 사실이다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerSection.kt:CustomColorPickerSection` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup`
+
+### 29.4 목록 규칙과 영속 [계약]
+
+- **규칙** — 기록값을 RGB(하위 24 비트)로 정규화해 맨 앞에 두고, 같은 RGB 의 기존 항목을 뺀 뒤 앞에서 6 개까지 남긴다. 저장된 목록을 읽을 때도 같은 정규화 · 중복 제거(첫 등장 우선) · 상한을 거친다. 상한 6 은 저장 상한이자 표시 상한이다. 이 규칙의 유일한 정의처는 순수 정책 객체이며, 저장소 구현은 읽기-수정-쓰기 트랜잭션 안에서 그것을 호출만 한다.
+- **범위** — 앱 전역 목록 하나다. 문서 · 표면 · 편집 화면 진입과 무관하며, 표면 알파는 저장하지 않는다.
+- **파일** — 사용자 설정 파일 `filesDir/datastore/user_preferences.json`(typed DataStore · UTF-8 JSON, 목록은 정수 RGB 배열)에 담긴다. 앱을 다시 실행해도 유지되고, `.dnote` 에는 실리지 않는다. 클라우드 백업 · 기기 전송에 포함된다. 쓰기는 scratch 기록 → 파일 fsync → 원자 이동이다([Overview](/Docs/Overview) §5.5).
+- **동시 기록** — 읽기-수정-쓰기는 DataStore 트랜잭션으로 직렬화된다. 두 기록이 겹쳐도 둘 다 남는다.
+- **손상** — 빈 파일 · JSON 이 아닌 내용 · 스키마 불일치는 손상으로 보고 빈 설정으로 교체한다. 목록은 빈 채로 시작해 다음 기록부터 다시 쌓인다. 알 수 없는 키는 무시한다.
+- **실패 흡수** — 관찰과 기록의 I/O 실패는 앱 수명 보유자가 전부 흡수해 로그만 남기며, 팔레트는 예외를 보지 않는다. 관찰이 실패로 끝나면 그 프로세스 동안 행은 비어 있고(다시 구독하지 않는다), 기록 실패는 그 1 건만 잃는다.
+- **수명** — 관찰과 기록은 앱 수명 스코프에서 실행된다. 편집 화면을 여러 번 드나들어도 관찰이 끊기지 않고, 편집 화면이 사라진 뒤에도 진행 중인 기록은 끝까지 간다. 보유자는 편집 화면이 처음 열릴 때 만들어져 곧바로 목록을 읽기 시작하며, 첫 값이 도착하기 전의 관찰값은 빈 목록이라 그동안은 행이 없다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorPolicy.kt:RecentColorPolicy` · `:CAPACITY` · `app/src/main/java/com/starpiece/docunote/domain/preferences/RecentColorRepository.kt:RecentColorRepository` · `app/src/main/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepository.kt:DataStoreRecentColorRepository` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` · `:USER_PREFERENCES_RELATIVE_PATH` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializer.kt:UserPreferencesSerializer` · `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController`
+
+### 29.5 IME 중립 [계약]
+
+최근 사용 색 행은 팝업 안의 스와치이므로 §18.9 의 IME 중립을 그대로 따른다 — 문서가 focus 를 쥔 상태에서 행의 스와치를 탭해도 소프트 키보드 · IME 세션 · caret · 선택이 유지되고, 선택 범위가 있으면 그 범위에 색이 적용된다. 행이 담는 것은 행 머리 라벨과 스와치뿐이라 "IME 중립 창은 텍스트 필드를 담지 않는다"(§18.9)를 지킨다. 기록은 앱 수명 스코프의 비동기 실행뿐이라 focus · 세션 · 선택에 닿지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt:RecentColorRow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup`
+
+### 29.6 공급 경로 [계약]
+
+팔레트 컴포넌트는 목록을 보유하지 않는다 — 목록 값(최신 우선 RGB)과 기록 콜백(RGB) 두 파라미터만 받는다. 편집 화면 호스트가 앱 수명 보유자에게서 목록을 수집해 편집 화면 → 툴바 패널 → 탭(HOME · DRAW · INSERT) → 팔레트로 내리고, 기록 콜백은 같은 경로를 거슬러 보유자의 기록 진입으로 이어진다(이미지 테두리 색은 INSERT 탭 안의 테두리 절을 한 번 더 거친다). 팔레트 · 탭 · 툴바 패널은 두 파라미터에 기본값(빈 목록 · 무동작)을 두어 단독 호스팅이 배선 없이 동작하고, 편집 화면은 기본값 없이 받아 호스트의 결선을 컴파일이 강제한다. 기본값이 있는 홉에서 결선이 끊기는 누락은 팔레트 호출 다섯 곳부터 호스트까지 전 홉의 관통을 검사하는 소스 게이트와, 실제 DI 구성 위에서 편집 화면 호스트를 띄우는 종단 가드가 막는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSurfaceSourceGateTest.kt:ColorPaletteSurfaceSourceGateTest` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/RecentColorEndToEndGuardTest.kt:RecentColorEndToEndGuardTest`
+
+관련 ADR: [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록)(주 소유 — 기록 시점 · 기록 지점의 구조 · 앱 전역 RGB 목록 · 최신 우선 6 개 1 행 · 표면별 제외 · 명령이 아닌 기록) · [ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일)(목록의 영속 — 파일 위치 · 백업 포함 · 손상 교체 · 예외 흡수 · 앱 수명 스코프) · [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화)(팝업의 IME 중립과 커스텀 피커의 인라인 절 — 기록 지점이 그 절이다) · [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT)(명령 dispatch — 문서 상태가 아닌 목록 기록은 그 밖이다)(§17).
 
 ---
 

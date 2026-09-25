@@ -12,7 +12,7 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 |---|---|---|---|
 | dnote | [.dnote 파일 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | Stable | **도입** (절 75개 전건 표기) |
 | domain-model | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | Stable | **도입** (절 56개 전건 표기) |
-| editor | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | Draft | **도입** (절 218개 전건 표기) |
+| editor | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | Draft | **도입** (절 225개 전건 표기) |
 | handwriting | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | Draft | **도입** (절 54개 전건 표기) |
 | image | [Image Spec](/Docs/Specs/image/docunote-image-spec) | Draft | **도입** (절 54개 전건 표기) |
 | layout-engine | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Stable | **도입** (절 81개 전건 표기) |
@@ -41,9 +41,10 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 
 | 모듈 | 코드 패키지 |
 |---|---|
-| UI 조립 (화면 조립 · 내비게이션 · 진입점 · IME 연동) — 탭 패널 정적 구조·Editor 화면 focus 계약은 editor Spec §18·§19, 저장 실패 스냅샷 복구의 재진입 게이트·표출 계약은 §21, 텍스트 선택 표면(선택 하이라이트 레이어 · 텍스트 컨텍스트 메뉴)은 §24, IME 배치 경계와 앱 버퍼 정합(기대 에코 억제 · 모델 관측 재동기)은 §25 가 규정 — 그 외 문서 없음 | `presentation/compose`, `presentation/view`, `presentation/util` |
+| UI 조립 (화면 조립 · 내비게이션 · 진입점 · IME 연동) — 탭 패널 정적 구조·Editor 화면 focus 계약은 editor Spec §18·§19, 저장 실패 스냅샷 복구의 재진입 게이트·표출 계약은 §21, 텍스트 선택 표면(선택 하이라이트 레이어 · 텍스트 컨텍스트 메뉴)은 §24, IME 배치 경계와 앱 버퍼 정합(기대 에코 억제 · 모델 관측 재동기)은 §25, 색상 팔레트 최근 사용 색(팝업 행의 표시 · 탭 커밋 · 커스텀 피커 절 닫힘 기록)은 §29 가 규정 — 그 외 문서 없음 | `presentation/compose`, `presentation/view`, `presentation/util` |
 | 제스처 엔진 | `presentation/gesture`, `presentation/input` |
 | Export (PDF) | `domain/export`, `presentation/export` |
 | Library (다중 문서 관리) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 editor Spec §21 이 규정, 그 외 문서 없음 | `domain/library`, `data/library`, `presentation/library` |
 | 저장·직렬화 구현 (wire 형식만 dnote Spec 소관) | `data/serializer`, `data/file`, `data/repository` |
+| 사용자 설정 (앱 전역 설정 영속) — 팔레트 최근 사용 색의 표시·기록·영속 계약은 editor Spec §29 가 규정, 그 외 문서 없음 | `domain/preferences`, `data/preferences`, `application/preferences` |
 | DI·로깅 기반 | `di`, `domain/common`, `presentation/logging` |
