@@ -69,6 +69,7 @@ flowchart TB
 | [layout-engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | 2층 | 레이아웃 계산·EphemeralPage 생성/소멸·격상 atomicity·Hit Test·캐싱 |
 | [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | 2층 | 렌더 진입점과 합성 순서·매체별 처리·좌표 공간 체인·Viewport 변환 |
 | [shape Spec](/Docs/Specs/shape/docunote-shape-spec) | 2층 | 도형 element 모델·ShapeEngine·스타일·렌더 |
+| [ui-assembly Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) | 2층 | 화면 조립 — 앱 셸(단일 Activity·합성 루트·라우트와 백 스택·외부 열기·테마·표시 서식 유틸)과 Editor 화면 조립(편집 진입 호스트·컴포지션 트리·상태 소유·명령 경로·IME 배치·콘텐츠 캔버스 레이어 스택·뷰포트 writer 중재·툴바 호스팅·표면 목록). 화면의 행동 계약은 기능 Spec 에 위임 |
 | [Decisions 인덱스](/Docs/Decisions) | 원장 | 아키텍처 결정 원장 (ADR 개별 문서는 이 인덱스가 등재) |
 | [QA 인덱스](/Docs/QA) | How-to | 테스트 실행·검증 문서 인덱스 — 테스트 실행 정책 등재, 현행 수동 검증 문서 없음 |
 | [테스트 실행 정책](/Docs/QA/테스트실행정책) | How-to | JVM 단위 테스트 전체 실행의 격리 경계·hang 상한·정상 완주 기준선 |
