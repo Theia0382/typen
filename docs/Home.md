@@ -15,7 +15,7 @@ Docunote 는 Android 태블릿 전용 하이브리드 노트 앱이다. 구조�
 |---|---|
 | [Docs 인덱스](/Docs) | 위계 안내 + 갱신 트리거 + 현행 문서 전량 표 |
 | [Overview](/Docs/Overview) | 시스템 컨텍스트·모듈 지도·횡단 개념 |
-| [Specs 인덱스](/Docs/Specs) | 도메인 8종의 현행 Spec 과 Status |
+| [Specs 인덱스](/Docs/Specs) | 도메인별 현행 Spec 과 Status |
 | [ADR 인덱스](/Docs/Decisions) | 아키텍처 결정 원장 |
 | [QA](/Docs/QA) | 테스트 실행·검증 문서 인덱스 — 테스트 실행 정책 (현행 수동 검증 문서 없음) |
 | [Guidelines](/Docs/Guidelines) | 개발 가이드 (How-to) |

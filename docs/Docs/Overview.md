@@ -181,7 +181,7 @@ flowchart TB
 - **APP → LB 는 자동 저장 오케스트레이션이 만든다.** `application/autosave` 의 `AutoSaveController`/`AutoSaveDeps` 가 `LibraryRepository`·`SaveFailureStore`·`RecoverySnapshotStore`(저장 실패 시점 편집 스냅샷의 격리 보존 포트)·`LibraryItem` 을 import 한다(11건).
 - **DI·로깅 기반은 화살표를 그리지 않는다.** 배선 모듈은 거의 모든 모듈을 참조하므로 선을 그리면 지도가 읽히지 않는다.
 - **Layout ↔ Document Model 은 양방향이다.** 문서 모델이 Layout 의 좌표 값 타입과 변형 표현을 쓰고, Layout 이 문서 구조를 읽는다 (좌표 값 타입·변형 표현의 정의 정본은 §4.2 하단 참조 — 각각 Domain Model Spec §3.13 · Shape Spec §2.6).
-- **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export · 사용자 설정). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
+- **일부 모듈은 여러 레이어에 걸친다** (Library · Image · Handwriting · Shape · Export · 사용자 설정 · Layout · 제스처 엔진). 지도에서는 주 소재 레이어에 두고, 실제 분포는 아래 표의 코드 패키지 경로 열이 보여준다.
 - 모듈 내부 구조(클래스 · 협력 관계)는 그리지 않는다. 그 지식은 모듈 Spec 과 코드가 소유한다.
 
 ### 4.2 모듈 표
@@ -191,7 +191,7 @@ flowchart TB
 | 모듈 | 책임 요약 | 코드 패키지 경로 | 문서 |
 |---|---|---|---|
 | UI 조립 | 화면 조립 · 내비게이션 · 진입점 · IME 연동 · 표시 서식 유틸 | `presentation/compose`, `presentation/view`, `presentation/util` | 탭 패널 정적 구조·Editor 화면 focus 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18·§19 가, 저장 실패 스냅샷 복구의 재진입 게이트·표출 계약은 §21 이, 텍스트 선택 표면(선택 하이라이트 레이어 · 텍스트 컨텍스트 메뉴)은 §24 가, IME 배치 경계와 앱 버퍼 정합(기대 에코 억제 · 모델 관측 재동기)은 §25 가, 색상 팔레트 최근 사용 색(팝업 행의 표시 · 탭 커밋 · 커스텀 피커 절 닫힘 기록)은 §29 가 규정 — 그 외 문서 없음 |
-| 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 충돌 해소). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input` | 문서 없음 |
+| 제스처 엔진 | 포인터 입력의 순수 판정(잡기 · 이동 · 확정 · 충돌 해소). 액션 실행은 하지 않는다 | `presentation/gesture`, `presentation/input`, `domain/common/input` | [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) |
 | 렌더 파이프라인 | 텍스트 · 손글씨 · 도형 · 이미지의 z-order 합성, viewport / 페이지 / 문서 단위 렌더, 뷰포트 변환 소비 | `presentation/rendering` | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) |
 | Export | 문서를 PDF 로 출력 — 격리된 렌더 스택으로 화면과 시각 동등성 유지 | `domain/export`, `presentation/export` | 문서 없음 |
 | 명령 dispatch·화면 상태 | 모든 편집 · 변형 · 서식 변경이 통과하는 단일 관문과 화면 상태 보유, element 변형 제어, 자동 저장 오케스트레이션(dirty 판정 · debounce · 직렬화 · 실패 표면화) | `application/viewmodel`, `application/viewstate`, `application/autosave` | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) (dispatch · ViewModel 통합 범위, §12 auto-save 협력) |
@@ -204,11 +204,13 @@ flowchart TB
 | Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) | `domain/library`, `data/library`, `presentation/library` | 문서 없음 — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21 이 규정 |
 | 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기, 원자적 쓰기 · 체크섬, SAF 파일 I/O, 문서 저장소 구현 | `data/serializer`, `data/file`, `data/repository` | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) — wire 형식 한정. 구현(직렬화기 · 파일 I/O · 저장소)은 문서 없음 |
 | 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(현재 소비자는 팔레트 최근 사용 색 하나) — 목록 규칙의 순수 정책과 소비자별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | 문서 없음 — 팔레트 최근 사용 색의 표시 · 기록 · 영속 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29 가 규정 |
-| DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common`, `presentation/logging` | 문서 없음 |
+| DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common/logging`, `presentation/logging` | 문서 없음 |
 
 "문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 해당 모듈의 현재 유일한 정본은 코드와 KDoc 이며, Spec 신설은 [Specs 인덱스](/Docs/Specs)가 관리하는 후속 대상이다.
 
 좌표 값 타입(`PointEMU`·`RectEMU`·`PointPx`·`RectPx`)의 정의 정본은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.13 이며 코드는 `domain/layout` 에 있다 — 문서 소유와 코드 패키지가 갈리는 사례 중 하나다(그 밖에 Renderer Spec §9.1·§9.2 가 `presentation/layout` 의 `PaintPool`·`FontResolver` 를, Shape Spec §2.6·§2.7 이 `domain/layout/model` 의 `ElementTransform`·`RectEMU` 확장을 규정한다).
+
+`domain/common` 은 모듈이 아니라 두 모듈이 하위 패키지로 나눠 쓰는 상위 패키지다 — `domain/common/input`(포인터 종류 어휘)은 제스처 엔진에, `domain/common/logging`(로깅 추상 · 채록 보조)은 DI·로깅 기반에 속한다.
 
 ---
 
