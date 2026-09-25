@@ -5,9 +5,7 @@ import com.starpiece.docunote.di.dataModule
 import com.starpiece.docunote.di.domainModule
 import com.starpiece.docunote.di.presentationModule
 import com.starpiece.docunote.di.viewModelModule
-import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import org.koin.android.ext.koin.androidContext
-import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
 import org.koin.core.logger.Level
@@ -47,19 +45,6 @@ import org.koin.core.logger.Level
  * ```
  */
 class DocunoteApplication : Application() {
-
-    /**
-     * 문서 저장소
-     *
-     * Clean Architecture:
-     * - Domain Layer의 DocumentRepository 인터페이스 타입
-     * - Data Layer의 LocalDocumentRepository 구현체 주입
-     * - Presentation Layer는 인터페이스만 의존
-     *
-     * Koin DI로 주입받습니다.
-     * by inject()는 lazy injection으로, 처음 접근 시 주입됩니다.
-     */
-    val documentRepository: DocumentRepository by inject()
 
     /**
      * Application 생성 시 초기화

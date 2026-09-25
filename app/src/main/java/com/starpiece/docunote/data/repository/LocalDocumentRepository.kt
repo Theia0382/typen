@@ -261,16 +261,4 @@ class LocalDocumentRepository(
  }
  }
  }
-
- /**
- * 문서 존재 여부 확인 (추가 유틸리티).
- *
- * 지정된 경로에 문서 파일이 존재하는지 확인합니다.
- *
- * @param path 확인할 파일 경로
- * @return 파일이 존재하면 true
- */
- suspend fun documentExists(path: String): Boolean {
- return fileManager.fileExists(path)
- }
 }

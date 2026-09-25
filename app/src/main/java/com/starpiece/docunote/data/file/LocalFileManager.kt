@@ -13,9 +13,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
 
 /**
@@ -325,31 +322,6 @@ class LocalFileManager(
  }
 
  /**
- * 기본 파일 이름 생성 (비라이브러리 용도).
- *
- * 새 문서 생성 시 기본 파일 이름을 생성합니다.
- * 형식: docunote_YYYYMMDD_HHmmss.dnote
- *
- * Prefix 와 확장자를 [com.starpiece.docunote.presentation.view.EditorActivity.generateDefaultFileName]
- * 와 통일하여 단일 진실 공급원(SSoT)을 유지합니다 (DRY).
- *
- * # 라이브러리 용도에서는 [generateLibraryFileName] 사용 권장
- *
- * 라이브러리 항목은 인덱스 자가 복구 (`fileName.removeSuffix(".dnote") = id`)를 위해
- * UUID 기반 파일명이 필요합니다. 본 메서드는 비라이브러리 용도 (예: 외부 export, 테스트 fixture)
- * 에만 사용해야 합니다.
- *
- * @return 생성된 파일 이름 (경로 제외)
- *
- * 예시: "docunote_20260427_143000.dnote"
- */
- fun generateDefaultFileName(): String {
- val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
- .format(Date())
- return "docunote_$timestamp${DnoteFormat.EXTENSION_WITH_DOT}"
- }
-
- /**
  * 라이브러리 항목용 파일 이름 생성
  *
  * 형식: `{id}.dnote` (예: `550e8400-e29b-41d4-a716-446655440000.dnote`).
@@ -377,34 +349,6 @@ class LocalFileManager(
  */
  fun getAbsolutePath(fileName: String): String {
  return File(baseDir, fileName).absolutePath
- }
-
- /**
- * 파일 크기 가져오기.
- *
- * @param path 파일 경로
- * @return 파일 크기 (바이트)
- * @throws FileNotFoundException 파일이 존재하지 않는 경우
- */
- suspend fun getFileSize(path: String): Long {
- return withContext(Dispatchers.IO) {
- val file = File(path)
- if (!file.exists()) {
- throw FileNotFoundException("File not found: $path")
- }
- file.length()
- }
- }
-
- /**
- * 사용 가능한 저장 공간 가져오기.
- *
- * 기본 디렉터리의 사용 가능한 저장 공간을 반환합니다.
- *
- * @return 사용 가능한 공간 (바이트)
- */
- fun getAvailableSpace(): Long {
- return baseDir.usableSpace
  }
 
  /**

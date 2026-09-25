@@ -905,9 +905,6 @@ class DnoteDocumentSerializer(
  }
 
  companion object {
- @Suppress("unused")
- private const val TAG = "DnoteDocumentSerializer"
-
  /** ZIP DEFLATED 압축 강도 (DEFAULT 6). */
  private const val DEFLATE_LEVEL = 6
 
