@@ -127,6 +127,11 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  *   신호. 4탭 전부에 단순 중계된다. IME 기본 focus 소유자의 조건부 재획득 판정을 구동한다.
  * @param onTabSelected 탭이 실제로 바뀔 때만 새 인덱스로 호출(재탭 미발화). 필수 파라미터 —
  *   기본값(no-op)은 결선 누락을 침묵시킨다.
+ * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — HOME·DRAW·INSERT 3탭에
+ *   그대로 관통한다(LAYOUT 탭은 색상 표면이 없어 관통 대상 아님). 기본값(`emptyList()`)은 이
+ *   패널을 단독 호스팅하는 계약 테스트가 배선 없이도 동작하게 한다
+ * @param onRecentColorUsed 최근 행 탭 또는 커스텀 피커 절 닫힘 시 기록할 RGB 콜백 — 위 3탭에
+ *   그대로 관통한다. 기본값(`{}`)은 단독 호스팅 계약 테스트가 배선 없이도 동작하게 한다
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.presentation.compose.editor.EditorScreen InputMode State 소유자
@@ -170,6 +175,8 @@ fun ToolbarPanel(
     // DrawTab Section 0 Switch — fingerAsPenEnabled cascading
     fingerAsPenEnabled: Boolean = false,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
+    recentColors: List<Int> = emptyList(),
+    onRecentColorUsed: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Recomposition 추적
@@ -244,6 +251,8 @@ fun ToolbarPanel(
                 onAlignmentChanged = onAlignmentChanged,
                 onColorSelected = onColorSelected,
                 onFocusClaimChanged = onFocusClaimChanged,
+                recentColors = recentColors,
+                onRecentColorUsed = onRecentColorUsed,
                 modifier = Modifier.fillMaxWidth()
             )
             1 -> DrawTab(
@@ -253,6 +262,8 @@ fun ToolbarPanel(
                 onPenConfigChanged = onPenConfigChanged,
                 onFingerAsPenEnabledChanged = onFingerAsPenEnabledChanged,
                 onFocusClaimChanged = onFocusClaimChanged,
+                recentColors = recentColors,
+                onRecentColorUsed = onRecentColorUsed,
                 modifier = Modifier.fillMaxWidth()
             )
             2 -> InsertTab(
@@ -273,6 +284,8 @@ fun ToolbarPanel(
                 enabledReorders = enabledReorders,
                 onReorder = onReorder,
                 onFocusClaimChanged = onFocusClaimChanged,
+                recentColors = recentColors,
+                onRecentColorUsed = onRecentColorUsed,
                 modifier = Modifier.fillMaxWidth()
             )
             3 -> LayoutTab(

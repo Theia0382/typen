@@ -143,6 +143,12 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @param onReorder 순서 조정 버튼 tap 콜백 — 선택된 [OverlayReorder] 전달
  * @param onFocusClaimChanged 색상 팔레트 인라인 HEX 필드의 편집형 양보(claim) 신호 — 필수
  *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
+ * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — 선 색상·채우기 색상·
+ *   [ImageBorderSection] 테두리 색상 [ColorPaletteSelector] 로 그대로 관통한다. 기본값
+ *   (`emptyList()`)은 이 탭을 단독 호스팅하는 계약 테스트가 배선 없이도 동작하게 한다
+ * @param onRecentColorUsed 최근 행 탭 또는 커스텀 피커 절 닫힘 시 기록할 RGB 콜백 — 위
+ *   [ColorPaletteSelector] 3곳으로 그대로 관통한다. 기본값(`{}`)은 단독 호스팅 계약 테스트가
+ *   배선 없이도 동작하게 한다
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -165,6 +171,8 @@ fun InsertTab(
     enabledReorders: Set<OverlayReorder>? = null,
     onReorder: (OverlayReorder) -> Unit = {},
     onFocusClaimChanged: (Boolean) -> Unit,
+    recentColors: List<Int> = emptyList(),
+    onRecentColorUsed: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -313,7 +321,9 @@ fun InsertTab(
             ImageBorderSection(
                 selectedImageStyle = selectedImageStyle,
                 onImageStyleChanged = onImageStyleChanged,
-                onFocusClaimChanged = onFocusClaimChanged
+                onFocusClaimChanged = onFocusClaimChanged,
+                recentColors = recentColors,
+                onRecentColorUsed = onRecentColorUsed,
             )
 
             // ===== 자르기 (crop) 토글 =====
@@ -356,6 +366,8 @@ fun InsertTab(
                 },
                 surfaceTag = "lineColor",
                 onFocusClaimChanged = onFocusClaimChanged,
+                recentColors = recentColors,
+                onRecentColorUsed = onRecentColorUsed,
             )
 
             // ===== Section 3: 선 두께 Slider — drag-로컬 state, commit-시점 emit =====
@@ -481,6 +493,8 @@ fun InsertTab(
                         },
                         surfaceTag = "fillColor",
                         onFocusClaimChanged = onFocusClaimChanged,
+                        recentColors = recentColors,
+                        onRecentColorUsed = onRecentColorUsed,
                     )
                 }
             }
@@ -515,13 +529,19 @@ fun InsertTab(
  * @param onImageStyleChanged Image 스타일 변경 콜백
  * @param onFocusClaimChanged 테두리 색상 팔레트 인라인 HEX 필드의 편집형 양보(claim) 신호 —
  *   [InsertTab] 파라미터 단순 중계
+ * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — 테두리 색상
+ *   [ColorPaletteSelector] 로 그대로 관통한다. [InsertTab] 파라미터 단순 중계
+ * @param onRecentColorUsed 최근 행 탭 또는 커스텀 피커 절 닫힘 시 기록할 RGB 콜백 —
+ *   [InsertTab] 파라미터 단순 중계
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ImageBorderSection(
     selectedImageStyle: ImageStyle,
     onImageStyleChanged: (ImageStyle) -> Unit,
-    onFocusClaimChanged: (Boolean) -> Unit
+    onFocusClaimChanged: (Boolean) -> Unit,
+    recentColors: List<Int>,
+    onRecentColorUsed: (Int) -> Unit,
 ) {
     // ===== 테두리 토글 (없음 / 있음) =====
     Text(
@@ -575,6 +595,8 @@ private fun ImageBorderSection(
             },
             surfaceTag = "imageBorderColor",
             onFocusClaimChanged = onFocusClaimChanged,
+            recentColors = recentColors,
+            onRecentColorUsed = onRecentColorUsed,
         )
 
         // ===== 테두리 두께 Slider — drag-로컬 state, commit-시점 emit =====

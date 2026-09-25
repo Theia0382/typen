@@ -89,6 +89,12 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *   state 갱신을 책임진다.
  * @param onFocusClaimChanged 색상 팔레트 인라인 HEX 필드의 편집형 양보(claim) 신호 — 필수
  *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
+ * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — [ColorPaletteSelector] 로
+ *   그대로 관통한다. 기본값(`emptyList()`)은 이 탭을 단독 호스팅하는 계약 테스트가 배선 없이도
+ *   동작하게 한다
+ * @param onRecentColorUsed 최근 행 탭 또는 커스텀 피커 절 닫힘 시 기록할 RGB 콜백 —
+ *   [ColorPaletteSelector] 로 그대로 관통한다. 기본값(`{}`)은 단독 호스팅 계약 테스트가 배선
+ *   없이도 동작하게 한다
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -100,6 +106,8 @@ fun DrawTab(
     onPenConfigChanged: (PenConfig) -> Unit,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit,
     onFocusClaimChanged: (Boolean) -> Unit,
+    recentColors: List<Int> = emptyList(),
+    onRecentColorUsed: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // currentInputMode 시그니처 보존: Section 0 Switch UI 의 value binding 이
@@ -244,6 +252,8 @@ fun DrawTab(
                 surfaceTag = "penColor",
                 customAlpha = customAlpha,
                 onFocusClaimChanged = onFocusClaimChanged,
+                recentColors = recentColors,
+                onRecentColorUsed = onRecentColorUsed,
             )
         }
 

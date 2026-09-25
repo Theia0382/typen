@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.autosave.SavingState
+import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
@@ -390,6 +391,11 @@ private fun EditorContent(
     val koin = remember { GlobalContext.get() }
     val pdfExporter: PdfExporter = remember { koin.get() }
 
+    // 1-b. 최근 사용 색 앱 수명 보유자 — 문서·scope 와 무관한 앱 전역 singleton 이므로 item.id
+    //   재구성에도 재조회하지 않는다(remember(Unit) 동형의 무열쇠 remember).
+    val recentColorController: RecentColorController = remember { koin.get() }
+    val recentColors by recentColorController.recentColors.collectAsStateWithLifecycle()
+
     // 2. Koin custom scope 생성
     val scopeId = remember(item.id) { "editor-${item.id}" }
     val editorScope = remember(scopeId) {
@@ -641,6 +647,8 @@ private fun EditorContent(
             onDeleteAction = { clipboardHost.delete(editorViewModel) },
             canPasteFromHost = { clipboardHost.canPaste() },
             imeShrinkPx = imeShrinkPx,
+            recentColors = recentColors,
+            onRecentColorUsed = recentColorController::record,
         )
     }
 }

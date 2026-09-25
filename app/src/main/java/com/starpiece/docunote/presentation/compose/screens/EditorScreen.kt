@@ -411,6 +411,11 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   람다. [EditorCanvas] 로 그대로 통과해 초기 center(fit) 기준 높이 산출에 쓰인다(D12=B) —
  *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
  *   합류시키지 않는 경우(호스트 미결선·테스트) 기존 거동과 항등이도록 한다.
+ * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — [ToolbarPanel] 로 그대로
+ *   중계돼 팔레트 팝업의 최근 행에 쓰인다. 기본값 없음 — 값의 소유자([RecentColorController])는
+ *   호출자([EditorScreenHost])가 관찰하고, 이 Composable 은 값을 만들지 않는다.
+ * @param onRecentColorUsed 최근 행 탭 또는 커스텀 피커 절 닫힘 시 기록할 RGB 콜백 —
+ *   [ToolbarPanel] 로 그대로 중계된다. 기본값 없음 — 기록 실행은 호출자가 소유한다.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -425,6 +430,8 @@ fun EditorScreen(
     canPasteFromHost: () -> Boolean,
     imeShrinkPx: () -> Int = { 0 },
     modifier: Modifier = Modifier,
+    recentColors: List<Int>,
+    onRecentColorUsed: (Int) -> Unit,
 ) {
     // InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
@@ -2055,7 +2062,10 @@ fun EditorScreen(
                             )
                         }
                         editorViewModel.collapseSelectionIfActive()
-                    }
+                    },
+
+                    recentColors = recentColors,
+                    onRecentColorUsed = onRecentColorUsed,
                 )
             }
 
