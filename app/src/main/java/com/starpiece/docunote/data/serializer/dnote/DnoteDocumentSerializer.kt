@@ -45,7 +45,7 @@ import java.util.zip.ZipOutputStream
  * .dnote (ZIP)
  * ├── mimetype (entry 0, STORED, 고정 내용)
  * ├── media/ (선택, STORED)
- * │ └── image-{uuid}.{ext}
+ * │ └── img-{uuid}.{ext}
  * ├── document.json (DEFLATED level 6)
  * └── manifest.json (DEFLATED, 마지막 entry)
  * ```
@@ -476,9 +476,9 @@ class DnoteDocumentSerializer(
  for (page in document.pages) {
  for (element in page.overlays) {
  if (element is ImageElement) {
- // referenceKey 중복 시 마지막 등록 우선 (Document 안 동일 referenceKey 의 다중
- // ImageElement 는 정상 시나리오 — 같은 image 의 다중 placement). put 의
- // 마지막 wins 정책으로 단일 byte payload 가 ZIP entry 로 영속화됨.
+ // referenceKey 중복 시 첫 등록 우선 (Document 안 동일 referenceKey 의 다중
+ // ImageElement 는 정상 시나리오 — 같은 image 의 다중 placement). containsKey 로
+ // 이미 등록된 키는 건너뛰어, 단일 byte payload 가 ZIP entry 로 영속화됨.
  if (imageDataMap.containsKey(element.referenceKey)) continue
 
  val bytes = imageByteSourceResolver.resolveBytes(element.referenceKey)
@@ -932,7 +932,7 @@ class DnoteDocumentSerializer(
  * discriminator 추가. 미등록
  * discriminator (예: `"chart"`) 만나면 [kotlinx.serialization.SerializationException]
  * strict-fail (silent drop 차단). kotlinx.serialization 1.7.x 기본값과 동일하나,
- * .dnote 형식 Spec §8.4 에 따라 명시화하여 향후 라이브러리 버전 변경 시
+ * dnote Spec §8.2 에 따라 명시화하여 향후 라이브러리 버전 변경 시
  * `ALL_JSON_OBJECTS` 등의 변경 위험을 차단.
  */
  @OptIn(ExperimentalSerializationApi::class)

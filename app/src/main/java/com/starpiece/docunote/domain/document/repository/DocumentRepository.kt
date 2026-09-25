@@ -14,20 +14,14 @@ import com.starpiece.docunote.domain.exception.SerializationException
  * 문서의 CRUD(Create, Read, Update, Delete) 작업을 추상화합니다.
  * Clean Architecture의 Repository 패턴을 따릅니다.
  *
- * 현재 기능:
+ * 제공 연산:
  * - 새 문서 생성
- * - 파일에서 문서 로드
- * - 문서를 파일로 저장
- * - 문서 파일 삭제
+ * - `.dnote` 컨테이너에서 문서 로드
+ * - 문서를 `.dnote` 컨테이너로 저장
+ * - `.dnote` 파일 삭제
  *
- * 향후 추가 예정:
- * - 문서 목록 조회
- * - 메타데이터 조회
- * - 자동 저장 (Auto-save)
- * - 버전 히스토리 관리
- * - 클라우드 동기화
- * - 여러 문서 동시 관리
- * - 문서 검색
+ * 단일 문서 I/O 만 다룬다 — 여러 문서 목록 관리·인덱스·썸네일은
+ * [com.starpiece.docunote.domain.library.repository.LibraryRepository] 가 이 위에서 제공한다.
  *
  * 구현체:
  * - LocalDocumentRepository: 로컬 파일 시스템 기반 구현
@@ -65,10 +59,10 @@ interface DocumentRepository {
     /**
      * 파일에서 문서 로드
      *
-     * 지정된 경로의 파일을 읽어 Document 객체로 역직렬화합니다.
-     * 현재 JSON 형식만 지원합니다.
+     * 지정된 경로의 `.dnote` 컨테이너(ZIP: mimetype / media / document.json / manifest.json)를
+     * 읽어 Document 객체로 역직렬화합니다.
      *
-     * @param path 문서 파일 절대 경로 (예: "/storage/emulated/0/Documents/Docunote/doc.json")
+     * @param path `.dnote` 파일 절대 경로 (예: "filesDir/library/{id}.dnote")
      * @return 로드된 Document 객체
      * @throws FileNotFoundException 파일이 존재하지 않는 경우
      * @throws InvalidDocumentException 파일 형식이 올바르지 않거나 검증 실패
@@ -78,7 +72,7 @@ interface DocumentRepository {
      * 예시:
      * ```kotlin
      * try {
-     *     val document = repository.loadDocument("/path/to/document.json")
+     *     val document = repository.loadDocument("/path/to/item.dnote")
      *     // 로드 성공
      * } catch (e: FileNotFoundException) {
      *     // 파일이 없음
@@ -98,8 +92,7 @@ interface DocumentRepository {
     /**
      * 문서를 파일로 저장
      *
-     * Document 객체를 지정된 경로에 직렬화하여 저장합니다.
-     * 현재 JSON 형식으로 저장합니다.
+     * Document 객체를 지정된 경로에 `.dnote` 컨테이너(ZIP)로 직렬화하여 저장합니다.
      *
      * 저장 전 문서 검증:
      * - 최소 1개 이상의 섹션 필요
@@ -107,7 +100,7 @@ interface DocumentRepository {
      * - 모든 요소가 유효해야 함
      *
      * @param document 저장할 Document 객체
-     * @param path 저장 경로 (절대 경로, 예: "/path/to/document.json")
+     * @param path 저장 경로 (절대 경로, 예: "/path/to/item.dnote")
      * @throws InvalidDocumentException 문서 검증 실패 (유효하지 않은 구조)
      * @throws SerializationException 직렬화 중 오류 발생
      * @throws InsufficientStorageException 저장 공간 부족
@@ -118,7 +111,7 @@ interface DocumentRepository {
      * val document = Document.createEmpty()
      * // ... 문서 편집 ...
      * try {
-     *     repository.saveDocument(document, "/path/to/document.json")
+     *     repository.saveDocument(document, "/path/to/item.dnote")
      *     // 저장 성공
      * } catch (e: InvalidDocumentException) {
      *     // 유효하지 않은 문서 구조
@@ -148,7 +141,7 @@ interface DocumentRepository {
      * 예시:
      * ```kotlin
      * try {
-     *     repository.deleteDocument("/path/to/document.json")
+     *     repository.deleteDocument("/path/to/item.dnote")
      *     // 삭제 성공
      * } catch (e: FileNotFoundException) {
      *     // 파일이 이미 없음 (무시 가능)

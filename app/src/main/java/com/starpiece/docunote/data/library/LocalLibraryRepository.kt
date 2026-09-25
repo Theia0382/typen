@@ -66,8 +66,10 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * # 동시성
  *
- * 모든 mutation 은 [Mutex.withLock] 으로 직렬화합니다. 인덱스 SSoT 와 디스크 I/O 의 일관성을
- * 단일 사용자 가정 하에 보장합니다.
+ * `createDocument` / `delete` / `rename` / `importFromStream` / `exportToStream` /
+ * `exportToPdfStream` 은 [Mutex.withLock] 으로 직렬화합니다. [saveDocument] 의 본문 write
+ * 는 이 mutex 밖에서 수행합니다 — 상세는 [saveDocument] KDoc "body write 의 mutex 배치"
+ * 절을 참고하십시오. 단일 사용자 가정 하에 인덱스 SSoT 와 디스크 I/O 의 일관성을 보장합니다.
  *
  * # 자가 복구 알고리즘
  *
@@ -108,10 +110,11 @@ import java.util.concurrent.ConcurrentHashMap
  * |---------|--------|----------|
  * | [createDocument] (내부 자체 호출) | 빈 문서 첫 카드 인상 | 썸네일 비동기 생성 → 인덱스 thumbnailUri / thumbnailUpdatedAt 갱신 |
  * | [rename] (인덱스 즉시 갱신, 썸네일 미트리거) | rename 시점 | LibraryIndex.displayName / modifiedAt / fileSize 즉시 갱신 |
+ * | `importFromStream` (내부 자체 호출) | Import 완료 직후 | 새 항목 인덱스 추가 + 썸네일 비동기 생성 |
  * | Editor 흐름 ([saveDocument], `AutoSaveController` 의 자동 저장 호출) | 자동/수동 저장 | 본문 .dnote write → 썸네일 비동기 재생성 → 인덱스 thumbnailUri / thumbnailUpdatedAt / fileSize 갱신 (modifiedAt 은 보존) |
  *
  * 이 매트릭스로 LibraryIndex 동기화 누락 (Library 그리드 stale 표시) 을 방지합니다 —
- * Library 의 모든 mutation 경로에서 LibraryIndex 가 .dnote 와 동기화됩니다.
+ * 위 표의 경로들에서 LibraryIndex 가 .dnote 와 동기화됩니다.
  *
  * # 썸네일 통합
  *
@@ -122,7 +125,7 @@ import java.util.concurrent.ConcurrentHashMap
  * - 썸네일 경로는 [LibraryItem.thumbnailUri] 에 **상대 경로** (`thumbnails/{id}.webp`) 로 저장됨
  * (cacheDir 시스템 정리 대비)
  * - 생성 완료 시 [LibraryItem.thumbnailUpdatedAt] 을 갱신하고 [LibraryItem.modifiedAt] 은
- * 갱신하지 않는다 (S2) — 썸네일 재생성은 문서 편집이 아니다
+ * 갱신하지 않는다 — 썸네일 재생성은 문서 편집이 아니다
  *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
  * @property documentRepository 단일 문서 I/O 위임 (createDocument / loadDocument / deleteDocument)
@@ -416,15 +419,17 @@ class LocalLibraryRepository(
  *    (suspend, 동기 await). atomic write + SHA-256 + 검증은
  *    `LocalDocumentRepository.saveDocument` 내부에 봉인되어 있으므로 재구현 없이 위임 (SSoT).
  * 4. [launchThumbnailGeneration] 으로 썸네일 재생성 + 인덱스 (thumbnailUri /
- *    thumbnailUpdatedAt / fileSize) 갱신. `modifiedAt` 은 보존한다 (S2) — 썸네일 갱신은
+ *    thumbnailUpdatedAt / fileSize) 갱신. `modifiedAt` 은 보존한다 — 썸네일 갱신은
  *    문서 편집이 아니므로 그리드 정렬 키를 밀어올리지 않는다.
  *
  * # body write 의 mutex 배치
  *
  * 본문 write 는 본 Repository 의 [mutex] 밖에서 수행한다. write 는 atomic (tmp->최종) 이고
  * `sourceUri` 등 인덱스 키를 변경하지 않으므로, 존재 확인 스냅샷 (2단계) 만 [mutex] 로
- * 보호하고 write 후 delete race 는 [launchThumbnailGeneration] 내부 mutex 재확인이 orphan
- * 을 정리한다.
+ * 보호한다. [launchThumbnailGeneration] 내부의 mutex 재확인이 정리하는 것은 그 사이 생성된
+ * 썸네일 파일 하나뿐이다 — write 후 delete 가 겹치는 창에서 본문 자체가 부활하거나 다른
+ * write 를 덮어쓸 가능성은 이 재확인으로 닫히지 않으며, 아래 문단이 그 잔여 창을 그대로
+ * 적는다.
  *
  * 동일 항목의 동시 저장 자체는 본 Repository 가 아니라 **호출자**가 막는다 — 자동 저장
  * 경로의 호출자([com.starpiece.docunote.application.autosave.AutoSaveController] 의 내부
@@ -462,7 +467,7 @@ class LocalLibraryRepository(
  documentRepository.saveDocument(document, item.sourceUri)
 
  // (4) 썸네일 재생성 + 인덱스 (thumbnailUri / thumbnailUpdatedAt / fileSize) 갱신.
- // modifiedAt 은 보존 (S2).
+ // modifiedAt 은 보존한다.
  // 본문 write(await) 완료 후에만 호출 - 본문 영속화 선행 불변식.
  launchThumbnailGeneration(itemId, document)
  return SaveDocumentOutcome.SAVED
@@ -470,7 +475,9 @@ class LocalLibraryRepository(
 
  /**
  * [com.starpiece.docunote.presentation.compose.screens.library.LibraryItemCard] 등 표시
- * 계층이 소비하는 단일-flight 썸네일 보장 API — S3(제2 writer) 구조 해소의 축.
+ * 계층이 소비하는 단일-flight 썸네일 보장 API — 표시 계층의 동기 조회와
+ * [launchThumbnailGeneration] 의 비동기 생성이라는 두 writer 가 같은 파일을 동시에
+ * 만들지 않도록 하는 축이다.
  *
  * # 동작
  *
@@ -543,8 +550,8 @@ class LocalLibraryRepository(
  * 썸네일 백그라운드 생성 작업을 [applicationScope] 에 launch 하고, [itemId] 기준
  * per-id 직렬화([thumbnailJobs] registry)에 chain 한다.
  *
- * 즉시 반환하지 않고 [Job] 을 반환한다 — [awaitThumbnailIdle] / (도메인 `ensureThumbnail`,
- * 별도 Stage) 가 이 Job 에 합류할 수 있다. 반환된 Job 자체는 fire-and-forget 호출자
+ * 즉시 반환하지 않고 [Job] 을 반환한다 — [awaitThumbnailIdle] / [ensureThumbnail] 가 이
+ * Job 에 합류할 수 있다. 반환된 Job 자체는 fire-and-forget 호출자
  * ([createDocument] / [saveDocument] / [importFromStream]) 입장에서는 이전과 동일하게
  * launch-only 로 취급된다 (join 하지 않음).
  *
@@ -555,7 +562,7 @@ class LocalLibraryRepository(
  * 않아 이전 Job 을 취소하면 반쯤 죽은 writer 를 남길 수 있으므로, 순차 완주가 더 단순하고
  * 안전하다 (마지막 실행이 최신 [document] 스냅샷을 그린다).
  *
- * # `CoroutineStart.LAZY` + 완료 핸들러 등록 순서 (R4 — CHM 재진입 회피)
+ * # `CoroutineStart.LAZY` + 완료 핸들러 등록 순서 — `ConcurrentHashMap` 재진입 회피
  *
  * `thumbnailJobs.compute` 의 mapping function **안**에서는 새 [Job] 을 생성해 교체하는
  * 것만 한다 (LAZY 라 아직 시작되지 않는다 — 자기 맵 수정 0). `invokeOnCompletion` 등록과
@@ -623,7 +630,7 @@ class LocalLibraryRepository(
  /**
  * 썸네일 1건을 실제로 생성한다 — [launchThumbnailGeneration] 이 chain 하는 본문.
  *
- * # 원자 교체 (S3 잔여 — webp tmp→rename)
+ * # 원자 교체 (webp tmp→rename)
  *
  * per-id 직렬화 덕에 id 당 tmp 파일 1개로 충분하다. [ThumbnailGenerator] (Presentation)
  * 에는 tmp 파일을 넘겨 렌더+인코딩만 위임하고 ([ThumbnailGenerator] 계약 무변경), 성공 시
@@ -633,14 +640,14 @@ class LocalLibraryRepository(
  * 항상 동일 파일시스템 내 rename 이다. 교체가 실패하면 예외를 흡수하고 썸네일을 갱신하지
  * 않는다 — 본 코루틴은 [applicationScope] 에서 실행되므로 예외가 탈출하면 앱 크래시가 된다.
  *
- * # S1 — 재생성 staleness 무효화
+ * # 재생성 staleness 무효화
  *
  * (1) [thumbnailCache] 메모리 LRU 를 [itemId] 기준으로 무효화한다 — 재생성된 최신
  * 비트맵을 다음 조회가 강제로 디코드하게 한다. (2) [LibraryItem.thumbnailUpdatedAt] 을
  * 생성 완료 시각으로 갱신한다 — 카드 표시 계층이 (경로가 같아도) 이 필드 변화만으로
  * 재조회를 트리거할 수 있다.
  *
- * # S2 — modifiedAt 보존
+ * # modifiedAt 보존
  *
  * [LibraryItem.modifiedAt] 은 건드리지 않는다 — 썸네일 갱신은 문서 편집이 아니므로
  * 그리드 정렬 키(`modifiedAt` 내림차순)를 밀어올리지 않는다.
@@ -672,7 +679,7 @@ class LocalLibraryRepository(
  return
  }
 
- // S1 요인 (1) — 메모리 LRU 무효화 (재생성 경로에도 적용, 기존에는 delete 경로만 호출)
+ // 재생성 staleness 무효화 (1) — 메모리 LRU 무효화 (재생성 경로에도 적용, 기존에는 delete 경로만 호출)
  thumbnailCache.remove(itemId)
 
  // 인덱스 갱신 (mutex 직렬화)
@@ -688,10 +695,10 @@ class LocalLibraryRepository(
  }
  // 썸네일 갱신 시점에도 fileSize 재측정 (.dnote 파일이 외부에서
  // 수정된 경우 — 예: 저장 후 saveDocument 경로 — 동기화).
- // modifiedAt 은 보존한다 (S2) — 썸네일 갱신은 문서 편집이 아니다.
+ // modifiedAt 은 보존한다 — 썸네일 갱신은 문서 편집이 아니다.
  val updated = current.copy(
  thumbnailUri = relativePath,
- thumbnailUpdatedAt = System.currentTimeMillis(), // S1 요인 (2)
+ thumbnailUpdatedAt = System.currentTimeMillis(), // 재생성 staleness 무효화 (2)
  fileSize = File(current.sourceUri).safeLength(),
  )
  _items.update { list -> list.map { if (it.id == itemId) updated else it } }
@@ -732,7 +739,7 @@ class LocalLibraryRepository(
  File(thumbnailDir(), "$itemId$THUMBNAIL_EXTENSION$THUMBNAIL_TMP_SUFFIX")
 
  /**
- * 썸네일 렌더 규약이 바뀐 뒤 남아있는 구세대 비트맵을 1회 소거한다 (D6).
+ * 썸네일 렌더 규약이 바뀐 뒤 남아있는 구세대 비트맵을 1회 소거한다.
  *
  * # 판정
  *
@@ -756,7 +763,7 @@ class LocalLibraryRepository(
  * (`LibraryScreen` 의 `rememberCoroutineScope()` = Main) 에서도 호출되므로 호출자
  * 디스패처에서 블로킹 I/O 를 수행하면 Main 을 막는다.
  *
- * # 호출 지점 (R6 · R12)
+ * # 호출 지점
  *
  * 반드시 [performLoadAndReconcile] 의 **첫 문장**으로 호출한다 — `initJob` 선행이든
  * mutation([ensureLoadedInternal] 경유) 선행이든, 두 진입 경로의 유일한 합류점이
@@ -827,7 +834,7 @@ class LocalLibraryRepository(
  * mutex.withLock 내부에서만 호출해야 합니다 (호출자 책임).
  * idempotent — 여러 번 호출되어도 동일 상태 수렴.
  *
- * # 첫 문장 — [purgeStaleThumbnailsIfNeeded] (D6)
+ * # 첫 문장 — [purgeStaleThumbnailsIfNeeded]
  *
  * `indexStore.load()` 및 `_items.value` 갱신보다 앞서 호출한다 — [initJob] 과
  * [ensureLoadedInternal] 양쪽의 유일한 로드 경로가 본 함수이므로, 이 위치가
@@ -882,8 +889,8 @@ class LocalLibraryRepository(
  /**
  * [itemId] 의 저장 실패 마커([SaveFailureStore])와 복구 스냅샷([RecoverySnapshotStore])을
  * 함께 소거한다 — [delete] 훅과 [reconcileWithFileSystem] 의 Missing 제거 항목 훅이
- * 공유하는 헬퍼다. 각 저장소의 실패는 개별 흡수한다 (I-3) — 한쪽의 실패가 다른 쪽의
- * 소거나 호출자의 판정을 막지 않는다.
+ * 공유하는 헬퍼다. 각 저장소의 실패는 개별 흡수한다(editor Spec §12.1 I-3) — 한쪽의
+ * 실패가 다른 쪽의 소거나 호출자의 판정을 막지 않는다.
  *
  * 함수 전체를 [kotlinx.coroutines.NonCancellable] 로 감싸 취소 요청에도 면역이다 — 두 호출자
  * (삭제 흐름, 로드 경로의 reconcile)는 모두 사용자 화면 이탈과 겹칠 수 있는 코루틴이라,

@@ -11,7 +11,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
- * [SaveFailureStore] 의 마커 파일 기반 구현 (확정 방침 P4).
+ * [SaveFailureStore] 의 마커 파일 기반 구현이다.
  *
  * `filesDir/library/{itemId}.dnote.savefail` 소형 JSON 파일에 실패 시각 + 원인 한 줄만
  * 기록한다 — 문서 본문은 어떤 형태로도 담지 않는다. 실패 스냅샷 보존(검증 우회

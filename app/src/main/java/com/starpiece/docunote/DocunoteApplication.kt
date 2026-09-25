@@ -23,7 +23,7 @@ import org.koin.core.logger.Level
  *
  * Koin 모듈 구성:
  * - dataModule: FileManager, Serializer, Repository
- * - domainModule: UseCase
+ * - domainModule: Logger 등 Domain Layer 인터페이스의 구현 바인딩
  * - presentationModule: Presentation Layer 의존성
  * - viewModelModule: ViewModel
  *
@@ -37,7 +37,7 @@ import org.koin.core.logger.Level
  *
  * Clean Architecture 준수:
  * ```
- * Presentation Layer (EditorActivity)
+ * Presentation Layer (MainActivity, Compose 화면)
  *   ↓ 의존
  * Domain Layer (DocumentRepository 인터페이스)
  *   ↑ 구현

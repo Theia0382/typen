@@ -88,15 +88,6 @@ import java.util.UUID
  * 수 있으나, `InsufficientStorageException` 사전 체크는 원래부터 망라 계약이 아닌
  * 방어적 체크이며 그 계약·위치는 이 변경으로 바뀌지 않습니다.
  *
- * # 추가
- * - Storage Access Framework 추가 통합
- * - 사용자 지정 저장 위치
- * - 파일 브라우저 UI 연동
- *
- * # 추가
- * - Scoped Storage 완전 지원
- * - MediaStore API 통합
- *
  * @param context Android Context (Application Context 권장)
  */
 class LocalFileManager(
@@ -145,7 +136,7 @@ class LocalFileManager(
  FileOutputStream(tmp).use { os ->
  writer(os)
  os.flush()
- // 2) rename 전 내용 내구성 확정 — AtomicFile.finishWrite 순서 동형 (D7=B).
+ // 2) rename 전 내용 내구성 확정 — AtomicFile.finishWrite 순서 동형.
  // SyncFailedException 은 write 단계 예외와 동일하게 원형 전파한다(클래스 KDoc
  // "내구성 계약" 참조) — 여기서 별도로 잡지 않는다.
  os.fd.sync()

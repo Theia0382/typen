@@ -22,7 +22,7 @@ import kotlinx.serialization.Serializable
  * - `type`: 비어 있지 않음 (MIME 타입)
  * - `checksum`: `"sha256:"` prefix + 64자 hex 소문자 (총 71자)
  *
- * @property name ZIP entry 이름 (예: "document.json", "media/image-abc.png")
+ * @property name ZIP entry 이름 (예: "document.json", "media/img-abc.png")
  * @property type MIME 타입 (예: "application/json", "image/png")
  * @property required 필수 여부 (기본값 false — forward compat 친화적)
  * @property checksum 체크섬 ("sha256:" + 64자 hex 소문자)

@@ -12,11 +12,11 @@ import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
  * ```
  * .dnote (ZIP)
  * ├── mimetype          (entry 0, STORED, no compression)
- * ├── manifest.json     (DEFLATED level 6)
+ * ├── media/            (선택, STORED)
+ * │   ├── img-{uuid}.{ext}
+ * │   └── ...
  * ├── document.json     (DEFLATED level 6)
- * └── media/            (선택)
- *     ├── image-{uuid}.png
- *     └── ...
+ * └── manifest.json     (DEFLATED level 6, 마지막 entry)
  * ```
  *
  * 본 object는 상수만 보유하며, 직렬화/역직렬화 로직은 포함하지 않습니다 (SRP).

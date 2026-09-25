@@ -30,7 +30,8 @@ import java.io.OutputStream
  *
  * # 라이프사이클
  *
- * - 인메모리 [kotlinx.coroutines.flow.MutableStateFlow] 기반 (앱 재시작 시 손실)
+ * 구현체는 `library_index.json` 으로 영속화한다 — [kotlinx.coroutines.flow.MutableStateFlow]
+ * 는 그 인덱스를 올린 인메모리 캐시이며, 앱 재시작 시 그 파일에서 다시 로드한다.
  *
  * @see LibraryItem
  * @see com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -42,7 +43,7 @@ interface LibraryRepository {
      *
      * Compose의 `collectAsState()`로 자연스럽게 구독 가능하다.
      *
-     * - 인메모리 `MutableStateFlow` 기반
+     * - `library_index.json` 에서 로드한 [kotlinx.coroutines.flow.MutableStateFlow] 기반
      *
      * @return 항목 목록을 emit하는 hot flow (구독 즉시 현재 값 emit)
      */
@@ -73,7 +74,8 @@ interface LibraryRepository {
     /**
      * 항목을 삭제한다.
      *
-     * - `.dnote` 파일 + 인덱스 항목만 제거
+     * - `.dnote` 파일 + 인덱스 항목을 제거하고, 이어서 디스크·메모리 썸네일과 저장 실패
+     *   마커·복구 스냅샷 사이드카도 함께 정리한다
      *
      * 멱등성: 파일이 이미 디스크에서 사라진 경우에도 인덱스만 정리하고 `true`를 반환한다.
      * 인덱스에서도 항목을 찾지 못한 경우에만 `false`를 반환한다.
@@ -104,10 +106,14 @@ interface LibraryRepository {
      * 2. 항목의 `sourceUri` 로
      *    [com.starpiece.docunote.domain.document.repository.DocumentRepository.saveDocument] 위임
      *    ([com.starpiece.docunote.domain.document.validator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
-     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUri` / `fileSize` / `modifiedAt` 갱신
+     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUri` / `fileSize` 갱신
      *
      * 본문 write (await) 가 백그라운드 썸네일/인덱스 갱신보다 선행 완료되므로, 썸네일 생성
      * 성공/실패와 무관하게 본문은 디스크에 영속화된다.
+     *
+     * `modifiedAt` 은 본 경로에서 갱신되지 않는다 — [createDocument] / [rename] /
+     * [importFromStream] 시점 값을 그대로 보존한다(정렬 키가 문서 편집이 아니라 그
+     * 세 이벤트만 반영한다는 뜻이다). 저장에서도 갱신하는 편이 목표 설계다(참고: Library Spec §3.1).
      *
      * Editor save 경로의 단일 진입점이다.
      *
@@ -207,10 +213,11 @@ interface LibraryRepository {
      * 호출자가 [output] 의 close 책임을 가집니다 (use 블록 권장). 본 메서드는 [java.io.OutputStream.flush]
      * 까지 호출한 뒤 반환합니다 — 호출자의 use 블록이 close 시점에 SAF flush 를 보장합니다.
      *
-     * # Atomic Write
+     * # 비원자 복사
      *
-     * 외부 OutputStream 의 atomic 의미는 SAF 레이어 (CreateDocument 결과 Uri) 가 보장합니다 —
-     * 본 메서드는 단순 byte copy 로 충분합니다 (PdfExporter 패턴 일관).
+     * 본 메서드는 단순 byte copy 다 — 목적지 [OutputStream] 에 대한 원자적 교체를 제공하지
+     * 않는다. 복사 도중 실패하면 SAF 대상 파일에 부분 내용이 남을 수 있고, 본 메서드는 그
+     * 대상 파일을 정리하지 않는다.
      *
      * # 예외 정책
      *

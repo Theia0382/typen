@@ -22,8 +22,8 @@ import org.koin.dsl.module
  *
  * 사용 예시:
  * ```kotlin
- * // Activity에서 주입
- * private val logger: Logger by inject()
+ * // 다른 모듈의 정의 본문에서 생성자 인자로 조회
+ * factory { SomeClass(logger = get<Logger>()) }
  * ```
  */
 val domainModule = module {
