@@ -6,9 +6,9 @@
 |------|------|
 | Date | 2026-06-11 |
 | Status | Stable |
-| Scope | `.dnote` 컨테이너 / `document.json` schema / 다형 직렬화 정책 — wire 형식 한정. 구현(직렬화기 · 파일 I/O · 저장소)은 문서 없음 |
+| Scope | `.dnote` 컨테이너 / `document.json` schema / 다형 직렬화 정책 — wire 형식 한정. 구현(직렬화기 · 파일 I/O · 저장소)은 [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) |
 | Bounded Context | `data/serializer/dnote` |
-| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) |
+| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Storage Spec](/Docs/Specs/storage/docunote-storage-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec) |
 
 ---
 
@@ -49,7 +49,7 @@
 - **단순성 (KISS)**: ZIP + JSON 2-tier (XML 트리 회피)
 - **무결성**: SHA-256 체크섬 (manifest 에 명시) + ZIP CRC32
 - **Forward compatibility**: `Json.ignoreUnknownKeys = true` 로 미지정 필드 무시 → 미래 minor 추가 안전 흡수
-- **신뢰성**: Atomic write (cache → 사용자 URI 복사)
+- **신뢰성**: 파일 쓰기의 원자성 · 내구성은 형식이 아니라 쓰는 쪽이 정한다 — 앱 저장소 안의 `.dnote` 쓰기는 원자 교체와 파일 내용 fsync 를 거치고, 사용자가 고른 외부 위치로의 내보내기는 원자적이지 않다([Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §3 · §6)
 - **자기 식별**: EPUB 방식 magic bytes (mimetype entry 0)
 - **도메인 모델 1:1 직렬화**: `document.json` 은 Domain Model 의 직렬화 형식. 논리 변환 없음 (sealed class discriminator + value class inline + EMU 좌표 그대로) — 구세대 키와 겹침 층 값의 reader 관용 정규화는 이 원칙의 예외이며 §8.2 가 규정한다
 - **Permanent-scoped TextFlow 영속화**: 텍스트 흐름은 PermanentPage 단위로 nested 직렬화. EphemeralPage 는 자기 흐름을 보유하지 않고 `flowRange` 만 직렬화 (표시 시 그대로 소비되는 값이 아니라 로드 후 재-layout 으로 대체되는 파생 힌트 — §6.4)
@@ -228,7 +228,7 @@ writer(`DnoteDocumentSerializer.serialize`)는 `createdAt` 과 `modifiedAt` 에 
 
 #### 5.6.1 SSoT (Single Source of Truth) [목표 설계]
 
-**`Document.metadata.displayName` (Domain Model) 이 displayName 의 단일 진북** 입니다. `manifest.json` 의 `displayName` 은 SSoT 의 직렬화 사본으로, 라이브러리 그리드 / 외부 공유 시점에 `document.json` 전체 파싱 없이 displayName 을 빠르게 읽기 위한 캐시 역할만 합니다.
+**`Document.metadata.displayName` (Domain Model) 이 displayName 의 단일 진북** 입니다. `manifest.json` 의 `displayName` 은 SSoT 의 직렬화 사본으로, `document.json` 전체 파싱 없이 displayName 을 읽기 위한 캐시 역할만 합니다 (읽는 쪽은 §5.6.5).
 
 #### 5.6.2 동기화 책임자 — DocumentRepository [계약]
 
@@ -268,7 +268,7 @@ fun serialize(document: Document, output: OutputStream) {
 | **사용자 / Editor / Library UI** | `Document.metadata.displayName` 변경 (rename / 입력 등) | X |
 | **Application Layer (ViewModel / Use Case)** | `Document.metadata` 갱신 후 `DocumentRepository.saveDocument()` 호출 | X |
 | **저장 경로 (Data Layer — `DocumentRepository.saveDocument` → `DnoteDocumentSerializer.serialize`)** | 저장 시점에 SSoT → manifest.json.displayName 자동 추출·기록 (기록 주체는 직렬화기, 트리거는 저장소) | O (유일) |
-| **manifest.json reader (Library 빠른 리스팅)** | manifest 의 displayName 필드 읽기 (read-only) | X |
+| **manifest.json reader (Library 항목 재구성 · 가져오기 — §5.6.5)** | manifest 의 displayName 필드 읽기 (read-only) | X |
 
 **SRP**: manifest.json 의 displayName 기록 권한은 저장 경로의 직렬화기(`DnoteDocumentSerializer.serialize`) 단일 지점만 보유합니다. Editor / Library / 사용자 입력 path 는 `Document.metadata.displayName` 만 다룹니다 — 이로써 displayName 변경의 진입점이 단일화되고 동기화 누락을 정적으로 방지합니다.
 
@@ -281,11 +281,13 @@ fun serialize(document: Document, output: OutputStream) {
 1. **`document.json` 의 `metadata.displayName` 이 `null` 이 아닌 값으로 존재** → 이 값을 사용 (SSoT)
 2. **그 외** (`metadata` 자체가 없거나 `displayName` 이 `null`) → `manifest.json` 의 `displayName` 사용 (캐시 fallback)
 
-#### 5.6.5 Library 빠른 리스팅 — manifest.json 단독 읽기 [목표 설계]
+#### 5.6.5 manifest.json 단독 읽기 — Library 항목 재구성과 가져오기 [계약]
 
-라이브러리 그리드 / 그리드 카드 표시 시 reader 는 **`manifest.json` 만 읽고 `document.json` 디시리얼라이즈를 건너뛸 수 있습니다**. document.json 은 일반적으로 manifest 보다 훨씬 큰 크기이므로 이 fast path 는 라이브러리 그리드 렌더의 핵심 성능 정책입니다.
+`manifest.json` 만 해석하고 `document.json` 디시리얼라이즈를 건너뛰는 부분 파싱은 Library 가 문서 파일에서 항목을 만들 때 씁니다 — 인덱스 스캔 재구성, reconcile 의 orphan 흡수, Import 의 manifest 게이트입니다([Library Spec](/Docs/Specs/library/docunote-library-spec) §5.3 · §5.4 · §7.1). Library 그리드는 manifest 를 읽지 않습니다 — 카드는 Library 인덱스의 항목 값을 표시합니다([Library Spec](/Docs/Specs/library/docunote-library-spec) §11.2 · §11.3). 현행 부분 파싱은 ZIP 항목을 앞에서부터 차례로 읽으므로, 마지막 항목인 manifest(§3.1)에 닿기 전에 앞선 media · `document.json` 항목의 바이트를 읽어 넘깁니다 — 건너뛰는 것은 `document.json` 의 해석뿐입니다.
 
-이 fast path 가 정확하게 동작하려면 §5.6.2 의 자동 동기화가 필수입니다 — manifest.json.displayName 이 SSoT 와 동기화되어 있지 않으면 그리드에 stale 이름이 표시됩니다.
+`manifest.json.displayName` 이 SSoT 와 어긋나 있으면 이 부분 파싱으로 만든 항목이 어긋난 표시명을 갖습니다 — §5.6.2 의 자동 동기화가 이를 막습니다. 표시명 인자를 받은 Import 는 manifest 표시명 대신 그 인자를 씁니다([Library Spec](/Docs/Specs/library/docunote-library-spec) §7.2).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:parseManifestFromDnote` · `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:rebuildFromScan` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:observeAll`
 
 #### 5.6.6 불일치 발생 시 자가 복구 [목표 설계]
 
@@ -1161,15 +1163,19 @@ JSON:
 
 `ImageElement.referenceKey` 의 값은 ZIP entry name 과 **정확히 일치** 해야 합니다.
 
-### 7.2 지원 MIME / 확장자 [목표 설계]
+### 7.2 MIME / 확장자 [계약]
 
-| MIME | 확장자 |
+writer 와 reader 는 이미지 `mimeType` 을 검사하지 않습니다 — writer 는 `ImageElement.mimeType` 을 그 media entry 의 manifest part `type` 에 그대로 쓰고, 어떤 값이든 거부하지 않습니다([Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §8.2). reader 도 part `type` 이나 entry 이름의 확장자로 이미지를 거부하지 않습니다.
+
+referenceKey 의 `{ext}`(§7.1)는 이미지를 삽입하는 쪽이 삽입 시점의 MIME(문서 선택기가 알려 준 값 — 알 수 없으면 `image/png`)으로 붙입니다. 현행 규칙은 다음과 같으며, 표에 없는 MIME(GIF · HEIC 등)도 `png` 확장자로 이름을 받습니다 — 확장자는 바이트 형식을 보장하지 않습니다.
+
+| 삽입 시점 MIME | 확장자 |
 |------|------|
-| `image/png` | `png` |
-| `image/jpeg` | `jpg` |
-| `image/webp` | `webp` |
+| `jpeg` 또는 `jpg` 를 포함 | `jpg` |
+| `webp` 를 포함 | `webp` |
+| 그 밖 (`image/png` 포함) | `png` |
 
-지원되지 않는 mimeType 은 writer 단계에서 거부됩니다.
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:writeMediaEntries` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:restoreImages` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:generateReferenceKey` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:readBytesAndMetadata`
 
 ### 7.3 압축 [목표 설계]
 
@@ -1260,7 +1266,7 @@ reader 는 역직렬화 후 다음 invariant 를 검증해야 합니다 (Domain 
 | **W-7** | `EphemeralPage.flowRange` 의 `(startParaIndex, startCharInPara) <= (endParaIndex, endCharInPara)` 사전적 비교 (Domain I-EP3) | wellformedness 위반 |
 | **W-8** | `EphemeralPage.flowRange` 의 char range 가 부모 `PermanentPage.flow.paragraphs` 안 유효 — `endParaIndex <= flow.paragraphs.size` 이며, `endParaIndex < flow.paragraphs.size` 인 경우 `endCharInPara <= flow.paragraphs[endParaIndex].textLength`, `endParaIndex == flow.paragraphs.size` 인 경우 `endCharInPara == 0`. 동일 패턴 start (Domain I-EP4) | wellformedness 위반 |
 | **W-9** | 자식 EphemeralPage 들의 `flowRange` 가 char-level 순서대로 정렬, 겹침 없음, gap 없음 — 인접 EphemeralPage 의 `(endParaIndex, endCharInPara)` == 다음 EphemeralPage 의 `(startParaIndex, startCharInPara)` (Domain I-PP4) | wellformedness 위반 |
-| **W-10** | 모든 `ImageElement.referenceKey` 가 ZIP `media/*` entry 와 1:1 매칭 | 누락 시 손상 |
+| **W-10** | 모든 `ImageElement.referenceKey` 마다 그 이름의 ZIP entry 가 존재 — 참조에서 entry 로 가는 방향만 검사하며, 어느 `ImageElement` 도 참조하지 않는 `media/*` entry 는 허용한다(바이트 등록도 하지 않는다) | 누락 시 손상 (`CorruptedContainerException`) |
 | **W-11** | manifest.parts 의 `required = true` entry 가 ZIP 에 존재 + SHA-256 일치 | 손상 |
 | **W-12** | 각 Paragraph 인스턴스가 정확히 하나의 TextFlow 의 `paragraphs` 에만 등장 — 객체 동일성 (IdentityHashMap 기반) (Domain I-TF4) | wellformedness 위반 |
 | **W-13** | Document 안 모든 `ParagraphId` 유일 (Domain I-D7) | wellformedness 위반 |
@@ -1283,7 +1289,7 @@ writer 는 직렬화 시 다음을 보장해야 합니다.
 | **WR-5** | `ImageElement.referenceKey` 와 `media/*` entry name 정확 일치 |
 | **WR-6** | manifest.parts 의 모든 `document.json` / `media/*` entry 에 SHA-256 명시 |
 | **WR-7** | ZIP entry 순서 (mimetype → media/* → document.json → manifest.json) 준수 |
-| **WR-8** | atomic write (cache → 사용자 URI 복사) |
+| **WR-8** | 형식 보장 항목이 아니다 — 형식은 파일 쓰기의 원자성 · 내구성을 규정하지 않는다. 앱 저장소 안의 `.dnote` 쓰기는 저장·직렬화 모듈의 원자 쓰기가 맡고([Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §3 · §6), 사용자가 고른 외부 위치로의 `.dnote` 내보내기는 원자적이지 않다([Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §3 INV-ST7) |
 
 writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을 만족하는 상태에서만 직렬화를 호출하는 것이 호출자 계약입니다. invariant 가 깨진 모델의 직렬화는 수행하지 않습니다 (호출자 버그).
 
@@ -1305,7 +1311,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 - **LayoutEngine 알고리즘**: boundary 검출 / EphemeralPage 자동 생성 / Reflow / 자식 재인덱싱 atomicity
 - **Editor 호출 패턴**: 격상 트리거 detection / 인스턴스 교체 / cursor / selection 보존
 - **RenderingPipeline 합성 알고리즘**: PermanentPage.flow + EphemeralPage.flowRange 결합 시각화
-- **Reader / Writer 구현 명세**: 구체 클래스 / stream pipeline / 예외 매핑 / atomic write 구현 상세
+- **Reader / Writer 구현 명세**: 구체 클래스 / stream pipeline / 예외 매핑 / atomic write 구현 상세 → [Storage Spec](/Docs/Specs/storage/docunote-storage-spec)
 
 ---
 
@@ -1332,7 +1338,7 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
 | [ADR-0044](/Docs/Decisions/ADR-0044-복구전용검증우회read표면격리) | 복구 전용 검증 우회 read 표면의 신설과 단일 지점 격리 | §9.3 이 규정하는 `deserializeForRecovery` — 컨테이너 구조 검증은 유지하고 Domain Model invariant 검증(§9.1 의 일부 W 항목)만 생략하는 reader 변형의 결정 근거 |
-| [ADR-0047](/Docs/Decisions/ADR-0047-writeAtomic전역fsync내구성계약) | writeAtomic 전역 fsync — 저장 경로의 파일 내구성 계약 | §9.2 WR-8 이 규정하는 atomic write 는 `.dnote` 를 사용자 SAF URI 로 복사하는 Export 경로다 — 앱 전용 저장소(`filesDir/library/`) 내부의 본문 write 경로는 이와 구분되는 `LocalFileManager.writeAtomic`(저장·직렬화 모듈 — `data/file`) 이 소유하며, 그 경로가 rename 전 파일 내용 fsync 를 보장하게 된 근거가 본 ADR 이다(디렉터리 엔트리 durability 는 범위 밖) |
+| [ADR-0047](/Docs/Decisions/ADR-0047-writeAtomic전역fsync내구성계약) | writeAtomic 전역 fsync — 저장 경로의 파일 내구성 계약 | 형식은 파일 쓰기의 원자성 · 내구성을 규정하지 않는다(§9.2 WR-8). 앱 전용 저장소(`filesDir/library/`) 안의 `.dnote` 쓰기는 저장·직렬화 모듈의 원자 쓰기 `LocalFileManager.writeAtomic` 이 맡으며, 그 경로가 rename 전 파일 내용 fsync 를 보장하는 근거가 본 ADR 이다(디렉터리 엔트리 durability 는 범위 밖 — [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §3 INV-ST2 · §6). 사용자가 고른 외부 위치로의 `.dnote` 내보내기는 이 원자 쓰기를 거치지 않는다([Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §3 INV-ST7) |
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | §6.4 가 규정하는 `flowRange` 의 지위 근거 — wire 필드 자체·직렬화·`DnoteFormatVersion` 은 불변이지만, 소비 시점의 표시 권위는 이 결정에 따라 매체·로드 진입점의 재-layout 산출로 대체된다. §9.1 W-7~W-9 는 그 상위 소비 결정과 무관하게 이 필드 자신의 저장 시점 내부 정합만 검증한다 |
 | [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §6.7 의 `PageSettings` wire 형상(방향 키 없음 · 가로 page 는 `widthEmu > heightEmu`)과 §8.2 의 구세대 키 관용 정규화, §8.3 이 그 필드 제거를 minor 로 판정하는 근거 |
 | [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 — 릴리스 노트 고지, 자동 재저장 없음 | §6.4 가 규정하는 `flowRange` 두 세대(정준 측정 격자의 앱 산출 = 전 엔진 공통 line 경계 / 구 앱 산출 = 외래 격자)를 wire 가 구별하지 않는 근거 — 격자 식별자 · 세대 마커를 wire 에 싣지 않고(`DnoteFormatVersion` 불변, [ADR-0023](/Docs/Decisions/ADR-0023-오버플로cover불변식합집합모델확정) 의 격자 정보 배제 기준 승계) 소비 시점 재-layout([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) 규정 1)이 두 세대를 같은 방식으로 대체하며, 재-layout 된 chain 은 사용자 편집 뒤 자동 저장으로만 파일에 실린다(열기만으로 파일을 다시 쓰지 않음). §9.1 W-7~W-9 는 세대와 무관하게 이 필드 자신의 저장 시점 내부 정합만 검증한다 |
@@ -1350,15 +1356,16 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 | 메서드 | 시그니처 | 역할 |
 |---|---|---|
-| `serialize` | `fun serialize(document: Document, output: OutputStream)` | §3~§8 이 정의하는 wire 형식으로 `Document` 를 직렬화 (§9.2 WR-1~WR-8 보장) |
+| `serialize` | `fun serialize(document: Document, output: OutputStream)` | §3~§8 이 정의하는 wire 형식으로 `Document` 를 직렬화 — §9.2 의 WR-1 ~ WR-4 · WR-6 · WR-7 을 지킨다. WR-5 는 지켜지지 않을 수 있다: 이미지 바이트 조회가 null 인 referenceKey 는 media entry 없이 계속 쓰므로 참조와 entry 가 어긋난 컨테이너가 나오고, reader 가 그 컨테이너를 W-10 으로 거부한다([Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §8.2). WR-8 은 형식 보장 항목이 아니다 |
 | `deserialize` | `fun deserialize(input: InputStream): Document` | wire 형식을 역직렬화 + §8.2 겹침 층 관용 정규화 + §9.1 W-1~W-14 wellformedness 전건 검증(`DocumentValidator.validate` 자동 호출) |
 | `deserializeForRecovery` | `fun deserializeForRecovery(input: InputStream): Document` | §9.3 이 규정하는 복구 전용 read 표면 — 컨테이너 구조 검증(W-1·W-10·W-11)과 §8.2 겹침 층 관용 정규화는 수행하고 Domain Model invariant 검증(W-2~W-9, W-12~W-14)만 생략 |
-| `FormatDetector.detect` | `fun detect(filename: String, input: InputStream): DocumentFormat` | §2.4 식별 정책(확장자 우선 / magic bytes 폴백)의 구현 진입점 |
+| `FormatDetector.detect` | `fun detect(filename: String, input: InputStream): DocumentFormat` | §2.4 식별 정책(확장자 우선 / magic bytes 폴백)의 구현 — 생산 호출자는 없다 |
+| `FormatDetector.detectByMagic` | `internal fun detectByMagic(input: InputStream): DocumentFormat` | §2.3 magic bytes 검사(ZIP 로컬 헤더 · 첫 entry 이름 · 내용 — 첫 entry 의 STORED 여부는 검사하지 않는다). 실패는 `InvalidDnoteFormatException`. Import 게이트가 파일 이름을 믿지 않고 직접 부르는 식별 진입점이다 |
 | `DnoteFormat.CURRENT_FORMAT_VERSION` | `val CURRENT_FORMAT_VERSION: DnoteFormatVersion` | writer 가 주입하는 현행 wire 버전 (§5.7·§8.3 의 SSoT — 현재 `"2.7"`) |
 
-이 표면의 대표 소비자는 `LocalLibraryRepository.importFromStream` 입니다 — import 수용/거부 판정 권위와 그 게이트 규칙의 정본은 [Overview](/Docs/Overview) §5.2 가 소유하며(해당 소비자는 Library 모듈 소속으로 본 문서의 Bounded Context 밖입니다), 본 문서는 그 판정이 소비하는 wire 표면만 규정합니다.
+이 표면을 부르는 생산 코드는 문서 저장소(`serialize` · `deserialize` — [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §2.1 · §7), 복구 사이드카 저장소(`serialize` · `deserializeForRecovery` — [Library Spec](/Docs/Specs/library/docunote-library-spec) §9.2), Import 게이트(`detectByMagic` — [Library Spec](/Docs/Specs/library/docunote-library-spec) §7.1)입니다. import 수용/거부 판정 권위와 그 게이트 규칙의 정본은 [Overview](/Docs/Overview) §5.2 가 소유하며(게이트의 순서 · 예외는 [Library Spec](/Docs/Specs/library/docunote-library-spec) §7 — 본 문서의 Bounded Context 밖입니다), 본 문서는 그 판정이 소비하는 wire 표면만 규정합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserializeForRecovery` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detect` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:CURRENT_FORMAT_VERSION` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserializeForRecovery` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detect` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detectByMagic` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:CURRENT_FORMAT_VERSION` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:extractAndReplaceImages` · `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:record` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream`
 
 ### 13.2 Outbound — 직렬화 대상 모델 [계약]
 

@@ -425,6 +425,13 @@ class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
 
 **메모리 정책**: 단순 in-memory store. Document close / 다른 문서 진입 시 명시적 `clear` 호출 필요 (Editor scope close 시점). LRU 제한 / disk cache fallback은 후속 영역.
 
+**알려진 제약**: 위 표의 회수 지점에서 바이트를 지우면 저장 파일이 깨질 수 있다 — 직렬화기는 바이트를 찾지 못한 이미지의 media 항목을 빼고 쓰며, 그렇게 쓰인 파일은 참조 검사에서 거부되어 다시 열리지 않는다([Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §8.2 · §8.3).
+
+- **이미지 삭제 시 `removeBytes`**: Undo 는 문서 snapshot 을 복원하므로 삭제된 이미지가 같은 `referenceKey` 로 되살아나지만 바이트는 돌아오지 않는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.1). 되살린 뒤의 저장이 그 이미지의 media 항목 없이 쓰인다.
+- **편집 스코프를 닫을 때 `clear`**: 스코프가 닫힌 뒤에도 같은 문서의 저장이 앱 수명 스코프에서 이어질 수 있다 — 화면 일시 정지 때 시작한 즉시 저장과 저장 실패 알림의 "지금 저장"이다([UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5). 그 저장이 비워진 저장소를 조회하면 같은 누락이 생긴다.
+
+현행 보유 상태(회수 호출 없음)는 [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §4.1 이다.
+
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore`
 
 ### 3.2 .dnote media/ 디렉토리 통합 [목표 설계]

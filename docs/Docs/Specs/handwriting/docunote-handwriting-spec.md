@@ -765,7 +765,7 @@ emu = CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float)
 | 커서 중심 EMU → Content pixel (ERASER cursor) | PositionCalculator.documentToScreenPixel + owner 페이지 원점(`pageOriginContentPx`) 가로·세로 가산 | 내부적으로 CoordinateSystem.emuToPixel 호출 |
 | 커서 반경 EMU → pixel (ERASER cursor) | CoordinateSystem.emuToPixel with `PositionCalculator.getDPI` | 중심과 **같은 dpi 권위**를 소비해야 커서 원 = 실제 지워지는 범위가 성립 |
 | baseWidth Points → pixel (선 굵기) | BrushPathBuilder.configureLivePaint | CoordinateSystem.pointToPixel SSoT 활용 |
-| 사용자 pixel 입력 → Page-local EMU | EditorInputLayer (호출자) | CoordinateSystem.pixelToEMU 활용 |
+| 사용자 입력 화면 px → Page-local EMU | 입력 어댑터 EditorInputLayer (호출자) — [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.9.2 의 역변환에 위임: 첫 점과 지우개 점은 `contentPixelToPageLocalEMU`(그 점의 hit page 기준), 펜 스트로크의 이후 점은 `contentPixelToOwnerPageLocalEMU`(첫 점 page 기준, clamp 없음 — §4.3) | 역변환 안에서 `TransformState.screenToContent` 뒤 `CoordinateSystem.pixelToEMU` 를 합성한다 — 손글씨 · 지우개 경로에서 어댑터는 `pixelToEMU` 를 직접 부르지 않는다. 어댑터의 입력 판정은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §11.1 · §9.1, 배치는 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §14 |
 
 ---
 

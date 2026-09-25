@@ -8,7 +8,7 @@
 | Status | Draft |
 | Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 공간 체인 / 가역 Viewport 변환 / 캐싱 / 순차 2블록 clip (텍스트·element 모두 page bounds) / page-by-page translate / 콘텐츠 캔버스 노드 extent 예산) |
 | Bounded Context | `presentation/rendering` |
-| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) |
+| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec) |
 
 ---
 
@@ -44,9 +44,9 @@ Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Do
 - Domain Model 정적 구조 (클래스 / invariant) — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
 - Editor 사용자 입력 → 모델 변경 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec)
-- `.dnote` 직렬화 형식
-- Library 모듈 (Index / Thumbnail 캐시 자체)
-- PdfExporter 구현 / SAF 통합 (Renderer 와의 협력만 명시, §12.2)
+- `.dnote` 직렬화 형식 — [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec)
+- Library 모듈 (인덱스 · 썸네일의 생성 시점 · 캐시 · 무효화) — [Library Spec](/Docs/Specs/library/docunote-library-spec)
+- PDF 출력 (PDF 문서 생성 시퀀스 · 페이지 박스 · 스레드와 실패 처분) — [Export Spec](/Docs/Specs/export/docunote-export-spec) (Renderer 와의 협력만 §12.2 에 명시)
 - 테스트 전략 (시각 회귀 PSNR / SSIM 등)
 
 ### 1.2 책임 범위 [계약]
@@ -59,7 +59,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 | **B. Page 단위 합성 순서** | Background → TextFlow → overlays (합성 순서 — 겹침 층 → 층 안 리스트 순서, §4.3) 의 결정론적 순서 |
 | **C. PermanentPage / EphemeralPage 분기** | 둘 다 `LayoutEngine.computePageTextSlice` (§2.2) 가 반환하는 표시 슬라이스를 그대로 소비한다 — PermanentPage 는 자기 `flow.paragraphs` 중 fit 경계까지, EphemeralPage 는 owner PermanentPage 의 `flow.paragraphs` 중 자기 슬라이스가 가리키는 line 범위까지 (§4.2) |
 | **D. Sub-renderer 분배** | Text / Stroke / Shape / Image / Background 각각 SRP 단위 위임 |
-| **E. 매체별 처리** | Screen (120Hz / Viewport / Dirty rect), PDF (PdfDocument API / 벡터 / 폰트 임베딩), Thumbnail (첫 PermanentPage / WEBP) |
+| **E. 매체별 처리** | Screen (120Hz / Viewport), PDF (PdfDocument API / 벡터 / 폰트 임베딩), Thumbnail (첫 PermanentPage / WEBP). dirtyRect culling 은 매체 공통 입력이며 현행 생산자는 없다 (§12.1) |
 | **F. 좌표 공간 변환** | page-local EMU → 매체 단위 (pixel / point) 스칼라 변환 + content px ↔ screen px 가역 Viewport 변환 |
 | **G. 캐싱** | Paint Pool / Typeface LRU / Bitmap 캐시. Baseline 캐시는 LayoutEngine 위임 |
 | **H. PDF 시각 동등성 보장** | 동일 entry point + 동일 LayoutEngine 결과 + 동일 폰트 + 동일 결정론적 Brush |
@@ -798,26 +798,7 @@ originFractionY     = originScreenY / paddedHeight
 
 PDF 매체는 zoom/pan 이 없으므로 content px = 매체 point 로, `TransformState` 변환을 적용하지 않습니다 (§8.5 의 content px 공간이 곧 PDF point 공간).
 
-**알고리즘 (의사코드)**:
-
-```
-fun exportToPdf(document: Document, outputStream: OutputStream)
-    val pdfDocument = PdfDocument()
-    for (page in document.pages)
-        val pageInfo = PdfDocument.PageInfo.Builder(
-            widthPt = (page.pageSettings.pageSize.widthEmu / 12700).toInt(),
-            heightPt = (page.pageSettings.pageSize.heightEmu / 12700).toInt(),
-            pageNumber = pageIndex).create()
-        val pdfPage = pdfDocument.startPage(pageInfo)
-        val mediaContext = RenderMediaContext(
-            target = RenderTarget.Pdf,
-            dpi = 72f,  // PDF 표준
-            dirtyRect = null)
-        renderPage(pdfPage.canvas, document, page, mediaContext)
-        pdfDocument.finishPage(pdfPage)
-    pdfDocument.writeTo(outputStream)
-    pdfDocument.close()
-```
+**PDF 문서 생성 시퀀스**: PDF 문서를 만들고, 페이지마다 박스를 산출해 페이지를 열고(`startPage`) 닫으며(`finishPage`), 끝에 출력 스트림에 한 번 기록하고(`writeTo`) 닫는(`close`) 시퀀스와 페이지 박스의 산출은 [Export Spec](/Docs/Specs/export/docunote-export-spec) §3 · §4 가 정합니다 — 박스는 실효 치수를 point 로 정수 버림한 값이라 렌더 좌표의 페이지 extent 보다 1pt 미만 작을 수 있습니다. Renderer 는 그 시퀀스 안에서 페이지마다 받은 Canvas 에 합성만 합니다 (§12.2).
 
 **벡터 그래픽 보장**:
 
@@ -877,7 +858,7 @@ fun generateThumbnail(document: Document, sizePx: IntSize): Bitmap?
 
 썸네일 표면은 첫 page 단독이므로 `PageViewport` 의 원점은 `PointPx.ORIGIN` `(0, 0)` 고정입니다 — 문서에 더 넓은 page 가 있어도 Screen 매체의 문서 최대 폭 중심축 정렬(§3.4)은 썸네일에 적용되지 않습니다. `renderViewport` 는 원점을 문서에서 스스로 산출하지 않고 전달받은 값만 적용하므로(§3.4), 이 고정값이 그대로 표면 원점이 됩니다.
 
-생성된 Bitmap 은 Library 모듈의 디스크 cache (cacheDir, WEBP_LOSSY q=85) 에 저장됩니다 (Library 모듈 영역). fit 배치 산식(`computeContainPlacement`)의 정의는 `app/src/main/java/com/starpiece/docunote/domain/layout/PageSurfaceGeometry.kt:PageSurfaceGeometry` 영역이며, 그 입력 extent 는 §3.3 의 텍스트·element clip extent 와 같은 실효 치수입니다.
+생성된 Bitmap 은 WEBP_LOSSY q=85 로 부호화되어 Library 모듈의 디스크 캐시(cacheDir) 파일이 됩니다. 썸네일의 수명 — 생성 시점 · 디스크 캐시와 메모리 캐시 · 무효화, 그리고 이 절의 매체 정책 · 호출 알고리즘이 바뀔 때 올리는 렌더 규약 버전 — 은 [Library Spec](/Docs/Specs/library/docunote-library-spec) §6 이 정합니다. fit 배치 산식(`computeContainPlacement`)의 정의는 `app/src/main/java/com/starpiece/docunote/domain/layout/PageSurfaceGeometry.kt:PageSurfaceGeometry` 영역이며, 그 입력 extent 는 §3.3 의 텍스트·element clip extent 와 같은 실효 치수입니다.
 
 ---
 
@@ -1836,46 +1817,15 @@ fun EditorCanvas(
 
 `viewportCalculator.getPageViewports` 는 ViewportCalculator 영역 — Renderer 는 `List<PageViewport>` 를 입력으로 받기만 합니다. 각 PageViewport 의 `pageOriginContentPx` 산출 (content px 공간 안 page 좌상단 — 가로 문서 최대 폭 중심축 정렬 · 세로 누적) 은 외부 책임입니다.
 
-**Compose recomposition 과 dirty rect**: `Document` 변경 시 Compose 가 recomposition 을 트리거하며, dirty rect 는 ViewModel 에 의해 propagate 됩니다. RenderingPipeline 은 dirtyRect 를 읽고 sub-renderer 에 전달하여 부분 재렌더 가능합니다.
+**Compose recomposition 과 dirty rect**: `Document` 가 바뀌면 Compose recomposition 으로 content Canvas 가 다시 그려지고, 그때마다 `renderViewport` 가 가시 page 전체를 그립니다 (전체 재렌더). 화면 경로의 `RenderMediaContext` 는 `dirtyRect` 를 지정하지 않아 기본값 null 이고 PDF · 썸네일 진입점도 null 을 넘기므로, non-null `dirtyRect` 를 만드는 호출자가 없습니다. `DefaultPageRenderer` 의 dirtyRect culling (§4.2.1 · §4.3) 은 non-null 입력에서만 동작하므로 현행에는 발현하지 않으며, 변경 영역만 다시 그리는 부분 재렌더는 §6.1 · §10.2 의 목표 설계입니다. 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:dirtyRect` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:renderTextFlow`
 
 ### 12.2 PDF Export (PdfRenderingStack) [계약]
 
-Library 모듈의 `PdfExporter` (Presentation Layer 의 `PdfExporterImpl`) 가 `RenderingPipeline.renderDocument` 를 호출합니다. Renderer 자체는 `android.graphics.pdf.PdfDocument` API 통합을 알지 못합니다 (SRP). PdfExporterImpl 이 callback (`onPageBegin` / `onPageEnd`) 안에서 `android.graphics.pdf.PdfDocument.startPage` / `finishPage` 를 호출하며, `onPageBegin` 의 반환값으로 `android.graphics.pdf.PdfDocument.Page.getCanvas()` 를 RenderingPipeline 에 전달합니다.
+Export 모듈의 PDF 출력 포트 `PdfExporter` (Presentation Layer 의 구현 `PdfExporterImpl`) 가 `RenderingPipeline.renderDocument` 를 호출합니다. Renderer 자체는 `android.graphics.pdf.PdfDocument` API 통합을 알지 못합니다 (SRP) — 페이지 경계의 준비와 마무리는 포트 구현이 두 callback (`onPageBegin` / `onPageEnd`) 으로 맡고, Renderer 는 `onPageBegin` 이 돌려준 페이지 Canvas 에 그 page 를 합성합니다. PDF 문서 생성 · 페이지 박스 산출 · 페이지 열고 닫기(`startPage` / `finishPage`) · 기록(`writeTo`) · 닫기(`close`) 의 시퀀스와 격리 스택 조립은 [Export Spec](/Docs/Specs/export/docunote-export-spec) §3 · §4 가 정합니다. 포트 구현이 넘기는 매체 파라미터는 target `Pdf` · dpi `PdfRenderingStackFactory.PDF_DPI` (72f, §8.2 SSoT 표) · dirtyRect null 이며, 그 의미는 §3.2 · §6.2 입니다.
 
-**렌더 대상은 호출 인자 `document` 가 아니라 `stack.document`**입니다 — `PdfRenderingStackFactory.create(document)` 가 스택 생성 안에서 이미 자기 엔진으로 `document` 를 재-layout 하고, 그 laid-out 산출을 `stack.document` 에 실어 반환합니다([LayoutEngine Spec §13.5](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 소비 전제 — ADR-0038). `renderDocument` 는 그 laid-out 산출만 받으므로, 표시 슬라이스가 소비하는 `flowRange` chain 은 언제나 이 PDF 엔진 자신이 만든 것입니다.
+**렌더 대상은 호출 인자 `document` 가 아니라 `stack.document`**입니다 ([Export Spec](/Docs/Specs/export/docunote-export-spec) §3 INV-EX2) — 스택 생성이 이미 자기 엔진으로 `document` 를 재-layout 하고 그 laid-out 산출을 `stack.document` 에 실어 반환합니다([LayoutEngine Spec §13.5](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 소비 전제 — ADR-0038). `renderDocument` 는 그 laid-out 산출만 받으므로, 표시 슬라이스가 소비하는 `flowRange` chain 은 언제나 이 PDF 엔진 자신이 만든 것입니다.
 
-```kotlin
-// PdfExporterImpl 측 호출 (참고용)
-fun export(document: Document, outputStream: OutputStream) {
-    val pdfDocument = PdfDocument()
-    val pdfMediaContext = RenderMediaContext(
-        target = RenderTarget.Pdf,
-        dpi = PdfRenderingStackFactory.PDF_DPI)  // 72f, §8.2 SSoT 표
-
-    // 재-layout 채택 — stack.document 만이 렌더 대상이다 (호출 인자 document 는
-    // 재-layout 의 입력일 뿐 그대로 렌더되지 않는다).
-    val stack = pdfRenderingStackFactory.create(document = document)
-
-    stack.pipeline.renderDocument(
-        document = stack.document,
-        mediaContext = pdfMediaContext,
-        onPageBegin = { page, pageIndex ->
-            val pageInfo = PdfDocument.PageInfo.Builder(
-                widthPt  = (page.pageSettings.pageSize.widthEmu / 12700).toInt(),
-                heightPt = (page.pageSettings.pageSize.heightEmu / 12700).toInt(),
-                pageIndex + 1).create()
-            val pdfPage = pdfDocument.startPage(pageInfo)
-            pdfPage.canvas
-        },
-        onPageEnd = { _, _ ->
-            // pdfDocument.finishPage 는 startPage 가 반환한 page 를 보유해야 하므로
-            // 실제 구현은 closure 로 page 인스턴스 기억
-        })
-
-    pdfDocument.writeTo(outputStream)
-    pdfDocument.close()
-}
-```
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderDocument` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStack.kt:document`
 
 EMU→point 변환은 `PdfFormat.emuToPoint` (`app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat`), DPI 는 `PdfRenderingStackFactory.PDF_DPI` (§8.2) — 두 상수는 서로 다른 SSoT 다. Renderer 는 `mediaContext.dpi` 만 읽습니다. PDF 매체는 zoom/pan 이 없으므로 `TransformState` 를 적용하지 않습니다 (§8.6 은 Screen 매체 한정).
 
@@ -1885,7 +1835,7 @@ EMU→point 변환은 `PdfFormat.emuToPoint` (`app/src/main/java/com/starpiece/d
 
 Library 모듈의 `CanvasThumbnailGenerator` (`app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator`) 가 첫 Page 를 Bitmap-backed Canvas 에 그립니다. 매체 정책과 호출 알고리즘(고정 `THUMBNAIL_DPI` 72f, 실효 치수 contain-fit(`PageSurfaceGeometry.computeContainPlacement`), `renderViewport` 진입점)의 정의는 §6.3 이 소유합니다 — 본 절은 호출 층위의 책임 경계만 기술합니다.
 
-생성된 Bitmap 은 Library 모듈이 메모리 LRU + 디스크 cacheDir (WEBP_LOSSY q=85) 에 저장합니다. Renderer 는 Bitmap 을 반환만 하며, 캐시 운용은 Library 모듈 영역. 표면-정합 fit 변환도 Renderer 밖(호출자 층위)이므로 `renderPage` / `renderViewport` 본문은 출력 표면 치수를 모릅니다. 호출자가 구성하는 `PageViewport` 의 원점은 `PointPx.ORIGIN` 이며, 첫 page 단독 표면이라 Screen 매체의 문서 최대 폭 중심축 정렬(§3.4)과 무관합니다 (§6.3).
+Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_LOSSY q=85 부호화는 생성기가 하고, 부호화된 파일의 디스크 캐시(cacheDir) · 메모리 LRU 캐시 · 생성 시점 · 무효화 같은 썸네일 수명은 [Library Spec](/Docs/Specs/library/docunote-library-spec) §6 이 정합니다. 표면-정합 fit 변환도 Renderer 밖(호출자 층위)이므로 `renderPage` / `renderViewport` 본문은 출력 표면 치수를 모릅니다. 호출자가 구성하는 `PageViewport` 의 원점은 `PointPx.ORIGIN` 이며, 첫 page 단독 표면이라 Screen 매체의 문서 최대 폭 중심축 정렬(§3.4)과 무관합니다 (§6.3).
 
 ---
 
@@ -1904,12 +1854,12 @@ Library 모듈의 `CanvasThumbnailGenerator` (`app/src/main/java/com/starpiece/d
 - **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - **LayoutEngine 동적 알고리즘**: Layout / Reflow / Promotion atomicity / Hit Test / 캐싱 + page-local EMU 좌표 공간 정의 (좌표 변환은 본 명세 §8.4 / §8.6 에 위임) — [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
 - **Editor 사용자 입력 처리**: 격상 트리거 detection / Backspace 영향 범위 / IME / Undo·Redo / ViewModel 통합 / element 좌표 산술 책임 경계 (§8.6.4 와 직교 분담) — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec)
-- **UI 조립 모듈**: EditorCanvas 가 ViewportCalculator · RenderingPipeline · graphicsLayer · EditorInputLayer 를 조립하는 순서는 [Overview](/Docs/Overview) §4.2 모듈 표가 "문서 없음" 으로 명시한 공백이다. 좌표·변환 계약 본문 (§8.5 / §8.6) 은 본 명세 소유다.
+- **UI 조립 모듈**: EditorCanvas 가 ViewportCalculator · RenderingPipeline · graphicsLayer · EditorInputLayer 를 조립하는 노드 구조 · 레이어 마운트 조건 · 뷰포트 변환의 소비와 writer 중재 — [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §14 · §15. 레이어 합성 모델(§6.1.1)과 좌표·변환 계약 본문 (§8.5 / §8.6) 은 본 명세 소유다.
 - **`.dnote` schema 직렬화 형식 명세**: ZIP container / manifest.json / document.json / media/ — [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec)
-- **Library 모듈**: Index / Thumbnail cache 운용 / Document CRUD (Renderer 와의 협력만 §12.3 에 명시)
-- **PdfExporter 구현**: SAF 통합 / `PdfDocument.startPage` / `finishPage` 시퀀스 (Renderer 와의 협력만 §12.2 에 명시)
+- **Library 모듈**: 인덱스 / 썸네일의 생성 시점 · 캐시 · 무효화 / 문서 CRUD — [Library Spec](/Docs/Specs/library/docunote-library-spec) (Renderer 와의 협력만 §12.3 에 명시)
+- **PDF 출력**: PDF 문서 생성 · `PdfDocument.startPage` / `finishPage` 시퀀스 · 페이지 박스 · 스레드와 실패 처분 — [Export Spec](/Docs/Specs/export/docunote-export-spec) (Renderer 와의 협력만 §12.2 에 명시). 저장 위치 선택과 출력 스트림 개폐는 두 진입점의 몫이다 — [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5 · [Library Spec](/Docs/Specs/library/docunote-library-spec) §11.4
 - **테스트 전략**: 시각 회귀 자동화 (PSNR / SSIM 등 — §7.2 Open Issue) + 가역성 property test 인프라 (§8.6 INV-E 의 계약은 본 명세, 인프라는 별개 트랙)
-- **Compose / GraphicsLayer 최적화**: dirty rect propagation 의 Compose 측 구현 (Renderer 는 dirtyRect 입력만 받음)
+- **화면 매체 파라미터의 구성과 content Canvas 의 draw 무효화 격리**: [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §14.1 · §16.3 — 화면 경로는 `dirtyRect` 를 만들지 않는다 (§12.1). Renderer 는 `dirtyRect` 입력만 받는다
 
 ---
 
