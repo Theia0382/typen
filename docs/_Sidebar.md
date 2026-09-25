@@ -7,6 +7,7 @@
     - [renderer](/Docs/Specs/renderer/docunote-renderer-spec) · [handwriting](/Docs/Specs/handwriting/docunote-handwriting-spec)
     - [shape](/Docs/Specs/shape/docunote-shape-spec) · [image](/Docs/Specs/image/docunote-image-spec)
     - [gesture](/Docs/Specs/gesture/docunote-gesture-spec) · [ui-assembly](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec)
+    - [library](/Docs/Specs/library/docunote-library-spec) · [export](/Docs/Specs/export/docunote-export-spec)
     - [Specs 인덱스](/Docs/Specs)
   - [Decisions (ADR)](/Docs/Decisions)
   - [QA](/Docs/QA)

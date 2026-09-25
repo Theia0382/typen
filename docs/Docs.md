@@ -63,10 +63,12 @@ flowchart TB
 | [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) | 2층 | `.dnote` 컨테이너와 `document.json` schema, 다형 직렬화 정책 |
 | [domain-model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | 2층 | 문서 모델의 정적 구조 — 클래스·시그니처·불변식·책임 분배 |
 | [editor Spec](/Docs/Specs/editor/docunote-editor-spec) | 2층 | 편집 동적 동작 — 입력 반영·격상·페이지 나누기/합치기·IME·Undo/Redo·명령 dispatch, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약, 저장 실패 스냅샷 격리 보존·복구 제안 계약 |
+| [export Spec](/Docs/Specs/export/docunote-export-spec) | 2층 | PDF 출력 — 출력 포트 계약 · 내보내기마다 조립하는 격리 렌더 스택과 재-layout 렌더 대상 · 페이지 박스 산출 · PDF 생성 시퀀스 · 스레드·실패·취소·자원 처분 |
 | [gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) | 2층 | 포인터 입력의 순수 판정 — 상태 기계·전이표·2-finger 승격·충돌 해소·tap 사슬·입력 모드와 pre-gate, 엔진-어댑터 경계 계약 |
 | [handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | 2층 | 스트로크 모델과 결정론적 Brush 알고리즘, 손글씨 렌더 |
 | [image Spec](/Docs/Specs/image/docunote-image-spec) | 2층 | 이미지 element 모델·미디어 저장·변형/crop·렌더 |
 | [layout-engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | 2층 | 레이아웃 계산·EphemeralPage 생성/소멸·격상 atomicity·Hit Test·캐싱 |
+| [library Spec](/Docs/Specs/library/docunote-library-spec) | 2층 | 다중 문서 관리 — 저장소 연산별 실패 계약 · 저장소 레이아웃 · 인덱스 영속과 자가 복구 · 썸네일 수명 · Import 게이트 · 저장 실패 산출물 저장소(마커 · 복구 사이드카) · 동시성, Library 화면의 행동 계약 |
 | [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | 2층 | 렌더 진입점과 합성 순서·매체별 처리·좌표 공간 체인·Viewport 변환 |
 | [shape Spec](/Docs/Specs/shape/docunote-shape-spec) | 2층 | 도형 element 모델·ShapeEngine·스타일·렌더 |
 | [ui-assembly Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) | 2층 | 화면 조립 — 앱 셸(단일 Activity·합성 루트·라우트와 백 스택·외부 열기·테마·표시 서식 유틸)과 Editor 화면 조립(편집 진입 호스트·컴포지션 트리·상태 소유·명령 경로·IME 배치·콘텐츠 캔버스 레이어 스택·뷰포트 writer 중재·툴바 호스팅·표면 목록). 화면의 행동 계약은 기능 Spec 에 위임 |
