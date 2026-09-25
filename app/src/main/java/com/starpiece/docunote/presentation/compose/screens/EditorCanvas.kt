@@ -140,14 +140,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    - inner Box 의 자식으로 안 [Canvas] (modifier = fillMaxSize) — Canvas (0, 0) = padded
  *      origin. drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 로 drawing
  *      origin 을 content origin 으로 이동 → [RenderingPipeline.renderViewport] 의 content-pixel
- *      좌표 (`canvas.translate(0f, pageTopContentPx)`) 가 자연 정합. save/restore wrapper 로 본
- *      frame 안 한정 (다른 frame 호출 영향 차단).
+ *      좌표 (`canvas.translate(o.x, o.y)`, 각 page 의 [PageViewport.pageOriginContentPx]) 가
+ *      자연 정합. save/restore wrapper 로 본 frame 안 한정 (다른 frame 호출 영향 차단).
  *    - inner Box 의 자식으로 content-anchored sub-Box (modifier =
  *      `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)`) — sub-Box origin = inner
  *      Box (visibleW, visibleH) = content origin, sub-Box size = (cumulativeW, cumulativeH).
  *      sub-Box 의 자식 시각 Layer ([CursorLayer] / [InkPreviewLayer] / [ShapeLayer] /
  *      [ImageLayer]) 의 fillMaxSize Layer (0, 0) = content origin → page-local pixel +
- *      pageTopContentPx 좌표 그리기 본문 자연 정합.
+ *      page 원점(x·y) 좌표 그리기 본문 자연 정합.
  *
  * 3. **outer pointerInput Layer — unzoomed input space, viewport 변형 단일 합류.** outer Box 의
  *    직접 자식으로 단일 [EditorInputLayer] 가 always-on placement (graphicsLayer 외부 → pointer
@@ -876,7 +876,7 @@ fun EditorCanvas(
     //   다시 쓰지 않는다 (재유도 금지). center-pivot 에서 화면 중앙은 고정점이므로 결과는
     //   scale 무관이나, 이 값 자체를 재유도하지 않고 순수 inverse 호출로 얻는다.
     //   포함 판정에 페이지 높이가 불필요한 이유: 가시 페이지는 연속이고 중앙점은 viewport 안이므로
-    //   포함 페이지 = "pageTopContentPx ≤ centerY 인 마지막 가시 페이지" 로 닫힌다. 중앙점이 첫
+    //   포함 페이지 = "pageOriginContentPx.y ≤ centerY 인 마지막 가시 페이지" 로 닫힌다. 중앙점이 첫
     //   가시 페이지 top 보다 위인 퇴화(짧은 문서 세로 중앙 수렴 상태)는 `?: first()` 로 첫 가시
     //   페이지 귀속.
     val currentVisiblePageId: PageId? = remember(viewportPages, transformState, viewportSize) {
@@ -889,7 +889,7 @@ fun EditorCanvas(
                 transformOriginX = pivot.x,
                 transformOriginY = pivot.y
             )
-            (viewportPages.lastOrNull { it.pageTopContentPx <= centerContentY }
+            (viewportPages.lastOrNull { it.pageOriginContentPx.y <= centerContentY }
                 ?: viewportPages.first()).page.id
         }
     }
@@ -1147,7 +1147,7 @@ fun EditorCanvas(
         //   graphicsLayer translation = ((-(0) - visibleW) * 1, (-(-visibleH) - visibleH) * 1) =
         //                               (-visibleW, 0)
         //   inner Box (visibleW, visibleH) 시각 위치 = viewport (0, visibleH) (visible 영역 1/2)
-        //   첫 page top-left (pageTopContentPx = 0) = viewport (0, visibleH) (top half = padding
+        //   첫 page 원점(top-left, Y 성분 0) = viewport (0, visibleH) (top half = padding
         //                                              영역 자연 cover, 빈 영역 노출 0)
         // ============================================================================
         val (visibleWidthPx, visibleHeightPx) = transformState.visibleSize(
@@ -1256,7 +1256,7 @@ fun EditorCanvas(
             // Canvas modifier `fillMaxSize` → Canvas (0, 0) = inner Box (0, 0) = padded origin.
             // drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 적용 →
             // drawing origin = inner Box (visibleW, visibleH) = content origin → [RenderingPipeline.renderViewport]
-            // 의 content-pixel 좌표 (`canvas.translate(0f, viewport.pageTopContentPx)`) 자연 정합.
+            // 의 content-pixel 좌표 (`canvas.translate(o.x, o.y)`, viewport.pageOriginContentPx) 자연 정합.
             // save/restore wrapper 로 본 frame 안 한정 — 다른 frame 호출 영향 차단.
             //
             // # draw origin 은 X·Y 동형 layer-local 평행 이동 (변경 0)
@@ -1314,7 +1314,7 @@ fun EditorCanvas(
             //   .size(cumulativeW, cumulativeH) — sub-Box size = content 영역
             //
             // 자식 Layer 의 [Modifier.fillMaxSize] → Layer 영역 = sub-Box 영역, Layer (0, 0) =
-            // sub-Box (0, 0) = content origin → 자식 본문의 `pageViewport.pageTopContentPx +
+            // sub-Box (0, 0) = content origin → 자식 본문의 `pageViewport.pageOriginContentPx +
             // page-local pixel` 좌표 그리기 본문 자연 정합. 자식 Layer 본문 변경 0.
             //
             // graphicsLayer transform 영역 안 (inner Box 자식) → zoom + pan 시 자식 Layer 도

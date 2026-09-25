@@ -12,9 +12,9 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *
  * [pageViewports] 안에서 [pageId] 와 일치하는 [PageViewport] 를 찾아, 없으면 결과를 빈 list 로
  * 반환한다(page culling — viewport 밖 page 는 표시하지 않는다). 찾으면 [rects] 각각을
- * [PositionCalculator.documentToScreenRect] 로 변환한 뒤 `top`/`bottom` 에
- * [PageViewport.pageTopContentPx] 를 가산해 cumulative content space 좌표로 맞춘다
- * ([RectPx.left]/[RectPx.right] 는 page 내부 좌표이므로 가산 없음).
+ * [PositionCalculator.documentToScreenRect] 로 변환한 뒤 [PageViewport.pageOriginContentPx] 를
+ * 네 변에 가산([RectPx.offset]) 해 cumulative content space 좌표로 맞춘다 — x 는 문서 최대 폭
+ * 중심축 정렬(page 내부 좌표인 left/right 도 그만큼 이동), y 는 page top 누적.
  *
  * [PositionCalculator.documentToScreenRect] 가 음수 EMU 를 `IllegalArgumentException` 으로 거부하므로
  * [rects] 는 page 안(음수가 아닌 page-local EMU)에 머무는 좌표여야 한다 — 텍스트 선택 rect 는 늘 그렇다.
@@ -44,14 +44,9 @@ internal fun computePageLocalScreenRects(
     positionCalculator: PositionCalculator
 ): List<RectPx> {
     val pageViewport = pageViewports.firstOrNull { it.page.id == pageId } ?: return emptyList()
+    val origin = pageViewport.pageOriginContentPx
 
     return rects.map { rect ->
-        val screenRect = positionCalculator.documentToScreenRect(rect)
-        RectPx(
-            left = screenRect.left,
-            top = screenRect.top + pageViewport.pageTopContentPx,
-            right = screenRect.right,
-            bottom = screenRect.bottom + pageViewport.pageTopContentPx
-        )
+        positionCalculator.documentToScreenRect(rect).offset(origin.x, origin.y)
     }
 }

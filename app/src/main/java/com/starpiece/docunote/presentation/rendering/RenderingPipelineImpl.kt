@@ -102,14 +102,16 @@ class RenderingPipelineImpl(
         skipElementIds: Set<ElementId>
     ) {
         // 각 page 별로 Canvas.save / Canvas.translate / Canvas.restore 사용 — multi-page
-        // vertical advance 의 SSoT 위임 (PageViewport.pageTopContentPx). page A 의 translate
-        // 가 page B 에 누적되지 않도록 save / restore 로 transform 격리한다.
+        // 격자 병진(가로 문서 최대 폭 중심축 정렬 + 세로 advance) 의 SSoT 위임
+        // (PageViewport.pageOriginContentPx). page A 의 translate 가 page B 에 누적되지 않도록
+        // save / restore 로 transform 격리한다.
         //
         // skipElementIds 는 Screen 매체 전용 — renderPage / renderDocument (PDF / Thumbnail)
         // 경로는 본 인자를 미전달하므로 매체 무관성이 보존된다 (default emptySet).
         viewportPages.forEach { viewport ->
+            val origin = viewport.pageOriginContentPx
             canvas.save()
-            canvas.translate(0f, viewport.pageTopContentPx)
+            canvas.translate(origin.x, origin.y)
             pageRenderer.render(canvas, document, viewport.page, mediaContext, skipElementIds)
             canvas.restore()
         }

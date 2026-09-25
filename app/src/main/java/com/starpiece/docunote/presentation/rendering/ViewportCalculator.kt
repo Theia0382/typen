@@ -55,7 +55,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 interface ViewportCalculator {
 
     /**
-     * 가시 영역 안 Page 들을 각 page 의 cumulative content space page top Y 와 함께 산출한다.
+     * 가시 영역 안 Page 들을 각 page 의 cumulative content space 원점(가로 문서 최대 폭 중심축
+     * 정렬 · 세로 page top)과 함께 산출한다.
      *
      * @param document 렌더링 대상 [Document].
      * @param scrollOffsetY viewport 의 content space top Y (pixel).
@@ -210,7 +211,8 @@ interface ViewportCalculator {
      * 들여놓은 가시 영역) 안으로 최소 이동으로 들여오는 [TransformState] 산출 (얇은 위임).
      *
      * pageTop = [pageTopContentPx][InputCoordinateResolver.pageTopContentPx]
-     * (`cumulativeTopPxBefore` SSoT), 밴드 px = pageTop + `emuLongToPixel(rectPageLocal.top /
+     * ([pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 y 성분 — 가로 위치
+     * 보존 계약이라 y 만 쓴다), 밴드 px = pageTop + `emuLongToPixel(rectPageLocal.top /
      * bottom, dpi)` (page height 환산과 동일 dpi 권위). [TransformState.bringBandIntoViewOffsetY]
      * 에 밴드 px + viewport 크기 +
      * [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center]

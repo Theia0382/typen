@@ -22,6 +22,7 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -150,7 +151,7 @@ class CursorLayerBlinkRecompositionGuardTest : BaseTest() {
         )
         val countingPositionCalculator = CountingPositionCalculator(realPositionCalculator)
 
-        val pageViewports = listOf(PageViewport(page = page, pageTopContentPx = 0f))
+        val pageViewports = listOf(PageViewport(page = page, pageOriginContentPx = PointPx.ORIGIN))
 
         val cursorState = mutableStateOf(cursorA)
         val toggleCount = AtomicInteger(0)

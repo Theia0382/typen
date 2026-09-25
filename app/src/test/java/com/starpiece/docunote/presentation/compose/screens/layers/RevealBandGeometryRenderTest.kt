@@ -95,7 +95,7 @@ class RevealBandGeometryRenderTest : BaseTest() {
         flow = TextFlow(listOf(paragraph("Body"))),
         ephemeralPageIds = emptyList()
     )
-    private val pageViewports = listOf(PageViewport(page, ownerTopPx))
+    private val pageViewports = listOf(PageViewport(page, PointPx(0f, ownerTopPx)))
 
     /** 피크 alpha 0x4C(=76) — factor 스케일이 손계산으로 닫히도록 alpha 를 고정한 리터럴. */
     private val peakArgb = 0x4C112233
@@ -298,8 +298,8 @@ class RevealBandGeometryRenderTest : BaseTest() {
 
         val ownerSecondTopPx = 700_000f
         val viewports = listOf(
-            PageViewport(firstPage, 0f),
-            PageViewport(afterSecond, ownerSecondTopPx)
+            PageViewport(firstPage, PointPx.ORIGIN),
+            PageViewport(afterSecond, PointPx(0f, ownerSecondTopPx))
         )
         val items = buildRevealDrawItems(geometry!!.bands, viewports, positionCalculator, dpi)
 

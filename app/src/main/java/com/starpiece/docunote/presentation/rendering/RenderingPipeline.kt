@@ -128,8 +128,8 @@ interface RenderingPipeline {
      * 로부터 산출한 가시 [PageViewport] list 다 — 본 interface 는 가시성 산출을 책임지지
      * 않는다.
      *
-     * 각 [PageViewport] 는 [Page] 와 cumulative content space 의 page top Y
-     * ([PageViewport.pageTopContentPx]) 를 결합한다.
+     * 각 [PageViewport] 는 [Page] 와 cumulative content space 의 page 원점
+     * ([PageViewport.pageOriginContentPx]) 를 결합한다.
      *
      * # 좌표 계약
      *

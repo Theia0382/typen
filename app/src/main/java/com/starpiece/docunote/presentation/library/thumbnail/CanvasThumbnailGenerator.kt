@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PageSurfaceGeometry
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -179,7 +180,7 @@ class CanvasThumbnailGenerator(
                     viewportPages = listOf(
                         PageViewport(
                             page = firstPage,
-                            pageTopContentPx = 0f
+                            pageOriginContentPx = PointPx.ORIGIN
                         )
                     ),
                     mediaContext = mediaContext

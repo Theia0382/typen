@@ -148,7 +148,7 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         ).that(constrained.offsetY.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
 
         // scrollOffsetY 를 예산 너머(문서 중반부)로 깊이 스크롤한 상태에서 재는다 — 문서 최상단
-        //   (scrollOffsetY=0)에서는 20px 짜리 viewport 가 첫 페이지만 보여줘 pageTopContentPx 가
+        //   (scrollOffsetY=0)에서는 20px 짜리 viewport 가 첫 페이지만 보여줘 pageOriginContentPx.y 가
         //   0 인 채로 끝나 이 단언이 무의미해진다(측정 전제 파손).
         val deepScrollOffsetY = MAX_NODE_EXTENT_PX_LITERAL + 1_000f
         val pageViewports = viewportManager.getPageViewports(
@@ -160,9 +160,9 @@ class NodeExtentBudgetLongDocumentGuardTest : BaseTest() {
         )
         assertWithMessage("전제 — getPageViewports 가 빈 리스트를 반환했다").that(pageViewports).isNotEmpty()
         assertWithMessage(
-            "AC-P2 — getPageViewports 의 마지막 가시 페이지 pageTopContentPx 가 예산 이내로 절사됐다" +
+            "AC-P2 — getPageViewports 의 마지막 가시 페이지 pageOriginContentPx.y 가 예산 이내로 절사됐다" +
                 "(컬링 입력이 원값이어야 한다)."
-        ).that(pageViewports.last().pageTopContentPx.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
+        ).that(pageViewports.last().pageOriginContentPx.y.toDouble()).isGreaterThan(MAX_NODE_EXTENT_PX_LITERAL.toDouble())
 
         val hit = viewportManager.contentPixelToPageLocalEMU(
             document = document,

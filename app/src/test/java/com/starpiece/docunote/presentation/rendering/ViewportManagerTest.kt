@@ -99,7 +99,7 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(viewportPages).hasSize(1)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
-        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
+        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
     }
 
     /**
@@ -125,8 +125,8 @@ class ViewportManagerTest : BaseTest() {
         assertThat(viewportPages).hasSize(2)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
         assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
-        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
-        assertThat(viewportPages[1].pageTopContentPx).isEqualTo(firstPageHeightPx)
+        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
+        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(firstPageHeightPx)
     }
 
     /**
@@ -293,8 +293,8 @@ class ViewportManagerTest : BaseTest() {
         assertThat(viewportPages).hasSize(2)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
         assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
-        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
-        assertThat(viewportPages[1].pageTopContentPx).isEqualTo(firstPageHeightPx)
+        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
+        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(firstPageHeightPx)
     }
 
     // ==============================
@@ -1382,6 +1382,40 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
+     * 가로 위치 보존 — 이종 폭 문서([A4 세로, A4 가로, A5 세로])에서도 `computePageJumpTransform`·
+     * `computeBringIntoViewTransform` 은 offsetX 를 그대로 보존한다(원점 X 가 y 전용 접근자
+     * `pageOriginContentPx(...)?.y` 만 소비하므로 페이지마다 다른 원점 X 가 전혀 관여하지
+     * 않는다). scale=2·viewport 2000×1000 은 위 "preserves offsetX in horizontal pan regime"
+     * leg 와 같은 pan regime 조건(contentWidth 1870.8661 ≥ visibleWidthPx 1000, minOffsetX=−500,
+     * maxOffsetX=370.8661 손계산)이라 startOffsetX(10)가 clamp 범위 안에 있다.
+     */
+    @Test
+    fun `offsetX is preserved across heterogeneous width pages for jump and bringIntoView`() {
+        val document = buildHeterogeneousWidthThreePageDocument()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val startOffsetX = 10f
+
+        val jumped = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = document.pages[2].id, // A5 세로(가장 좁은 page)
+            currentTransform = TransformState(scale = 2f, offsetX = startOffsetX, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(jumped.offsetX - startOffsetX)).isLessThan(0.01f)
+
+        val broughtIntoView = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[0].id, // A4 세로(page1 과 원점 X 가 다른 page)
+            rectPageLocal = bandPx(0f, 20f),
+            currentTransform = TransformState(scale = 2f, offsetX = startOffsetX, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(broughtIntoView.offsetX - startOffsetX)).isLessThan(0.01f)
+    }
+
+    /**
      * ②-b 마지막 page 점프 → bottom-pin (손계산 리터럴, R8).
      *
      * pageTop(idx2)=3741.732, pageHeightPx=1870.866, viewportH=3000 → raw = 3741.732 +
@@ -2107,15 +2141,16 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * ⑭ **누적 등가(C17)** — [getPageViewports] 가 산출하는 각 [PageViewport.pageTopContentPx]
-     * 가 독립 산출점 `pageTopContentPx(document, page.id, dpi)`([InputCoordinateResolver],
+     * ⑭ **누적 등가(C17)** — [getPageViewports] 가 산출하는 각 [PageViewport.pageOriginContentPx]
+     * 가 독립 산출점 `pageOriginContentPx(document, page.id, dpi)`([InputCoordinateResolver],
      * `computeBringIntoViewTransform` 이 내부에서 소비하는 바로 그 SSoT)와 일치함을 전 페이지
-     * 가시(viewportH 6000, cumulative 5612.598 < 6000) 조건에서 봉인한다. 두 산출점이 각자
-     * 별도 누적 loop 를 가지므로(§2.3.2 본문 KDoc) 구조로는 소거되지 않는 등가 규약의 유일한
-     * 방어선이다.
+     * 가시(viewportH 6000, cumulative 5612.598 < 6000) 조건에서 봉인한다. 두 산출점이 같은
+     * [ViewportManagerImpl.forEachPageOrigin] 단일 순회의 같은 가산 순서에서 나오므로
+     * 이제 **정확 등식**(`isEqualTo`)으로 구조 보장을 봉인한다 — 근사(`isLessThan`)는 두 산출점이
+     * 각자 별도 누적 loop 였던 시절의 잔재다.
      */
     @Test
-    fun `getPageViewports pageTopContentPx matches pageTopContentPx SSoT when all pages fully visible`() {
+    fun `getPageViewports pageOriginContentPx matches pageOriginContentPx SSoT when all pages fully visible`() {
         val document = buildThreePagePortraitA4Document()
         val dpi = CoordinateSystem.DEFAULT_DPI
         val viewportSize = IntSize(width = 2000, height = 6000)
@@ -2130,18 +2165,18 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(viewportPages).hasSize(3)
         viewportPages.forEach { viewportPage ->
-            val expected = viewportManager.pageTopContentPx(document, viewportPage.page.id, dpi)
+            val expected = viewportManager.pageOriginContentPx(document, viewportPage.page.id, dpi)
             assertThat(expected).isNotNull()
-            assertThat(kotlin.math.abs(viewportPage.pageTopContentPx - expected!!)).isLessThan(0.01f)
+            assertThat(viewportPage.pageOriginContentPx).isEqualTo(expected)
         }
     }
 
     /**
      * ⑭ 누적 등가(C17) — 부분 가시 케이스(viewportH 1000, page idx0 만 교차). 전건 가시가
-     * 아닌 regime 에서도 두 산출점이 계속 일치함을 추가로 봉인한다.
+     * 아닌 regime 에서도 두 산출점이 계속 정확히 일치함을 추가로 봉인한다.
      */
     @Test
-    fun `getPageViewports pageTopContentPx matches pageTopContentPx SSoT under partial visibility`() {
+    fun `getPageViewports pageOriginContentPx matches pageOriginContentPx SSoT under partial visibility`() {
         val document = buildThreePagePortraitA4Document()
         val dpi = CoordinateSystem.DEFAULT_DPI
         val viewportSize = IntSize(width = 2000, height = 1000)
@@ -2157,9 +2192,39 @@ class ViewportManagerTest : BaseTest() {
         assertThat(viewportPages).isNotEmpty()
         assertThat(viewportPages.size).isLessThan(document.pages.size)
         viewportPages.forEach { viewportPage ->
-            val expected = viewportManager.pageTopContentPx(document, viewportPage.page.id, dpi)
+            val expected = viewportManager.pageOriginContentPx(document, viewportPage.page.id, dpi)
             assertThat(expected).isNotNull()
-            assertThat(kotlin.math.abs(viewportPage.pageTopContentPx - expected!!)).isLessThan(0.01f)
+            assertThat(viewportPage.pageOriginContentPx).isEqualTo(expected)
+        }
+    }
+
+    /**
+     * ⑭ 누적 등가(C17) — 이종 폭 leg([A4 세로, A4 가로, A5 세로] 전 page 가시). 폭이 같은
+     * fixture([buildThreePagePortraitA4Document])에서는 원점 X 등가가 `0f == 0f` 로 자명하므로,
+     * 이 leg 가 X 성분 등가를 비자명하게 만든다(160dpi 손 산출 리터럴).
+     */
+    @Test
+    fun `getPageViewports pageOriginContentPx matches pageOriginContentPx SSoT for heterogeneous widths`() {
+        val document = buildHeterogeneousWidthThreePageDocument()
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        val viewportSize = IntSize(width = 4000, height = 8000)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = 0f,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize,
+            dpi = dpi
+        )
+
+        assertThat(viewportPages).hasSize(3)
+        assertThat(viewportPages[0].pageOriginContentPx.x).isWithin(1e-3f).of(274.01575f)
+        assertThat(viewportPages[1].pageOriginContentPx.x).isWithin(1e-3f).of(0f)
+        assertThat(viewportPages[2].pageOriginContentPx.x).isWithin(1e-3f).of(469.29132f)
+        viewportPages.forEach { viewportPage ->
+            val expected = viewportManager.pageOriginContentPx(document, viewportPage.page.id, dpi)
+            assertThat(expected).isNotNull()
+            assertThat(viewportPage.pageOriginContentPx).isEqualTo(expected)
         }
     }
 
@@ -2382,6 +2447,39 @@ class ViewportManagerTest : BaseTest() {
         return Document(
             id = DocumentId.generate(),
             pages = listOf(buildPage(), buildPage(), buildPage()),
+            metadata = null
+        )
+    }
+
+    /** [A4 세로, A4 가로, A5 세로] 이종 폭 3페이지 fixture — 원점 X 등가 leg 전용. */
+    private fun buildHeterogeneousWidthThreePageDocument(): Document {
+        fun buildPage(size: PageSize): PermanentPage {
+            val run = Run(
+                id = RunId.generate(),
+                text = "",
+                format = SimpleTextFormat().toTextFormat()
+            )
+            val paragraph = Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(run)
+            )
+            val flow = TextFlow(paragraphs = listOf(paragraph))
+            return PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings(pageSize = size, margins = PageMargins.DEFAULT_40MM),
+                overlays = emptyList(),
+                flow = flow,
+                ephemeralPageIds = emptyList()
+            )
+        }
+        return Document(
+            id = DocumentId.generate(),
+            pages = listOf(
+                buildPage(PageSize.A4), // A4 세로
+                buildPage(PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)), // A4 가로
+                buildPage(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)) // A5 세로
+            ),
             metadata = null
         )
     }

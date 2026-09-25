@@ -37,18 +37,14 @@ private const val CARET_BLINK_HALF_PERIOD_MS = 500L
  *    ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas])가 단일 산출점으로
  *    hoist 해 [caretPosition] 인자로 넘긴다(본 Layer 는 질의하지 않는다 — DRY: 동일 질의를 caller
  *    가 다른 목적으로도 재사용하는 소비 site 가 늘어나도 프로덕션 호출 site 는 1곳으로 유지).
- * 2. **page-local EMU → content space pixel 변환** — [PageViewport.pageTopContentPx] 누적 +
- *    [PositionCalculator.documentToScreenRect] 위임.
- *    본 Layer 는 sub-Box 의 자식으로 placement 되어 layout-local = content space 가 정합한다.
+ * 2. **page-local EMU → content space pixel 변환** — [computePageLocalScreenRects] 단일 호출로
+ *    위임한다(page 원점 가산 + [PositionCalculator.documentToScreenRect] 를 그 함수 안에서 수행 —
+ *    본 Layer 본문에는 좌표 산식이 없다). 본 Layer 는 sub-Box 의 자식으로 placement 되어
+ *    layout-local = content space 가 정합한다.
  *
- *    좌표 변환은 [PositionCalculator.documentToScreenRect] 에 위임한다 (SSoT 단일화). caret 의
- *    left/top/bottom 변환은 `documentToScreenRect(caretRect)` 단일 호출로 산출한다 ([RectPx]
- *    left/top/bottom 접근). 내부적으로 `PositionCalculatorImpl.documentToScreenRect` 가
- *    `documentToScreenPixel` × 2 호출로 `CoordinateSystem.emuToPixel` SSoT 를 통과한다.
- *
- *    [PageViewport.pageTopContentPx] (cumulative content space 안에서 본 page 의 top Y, px) 가
- *    본 변환의 SSoT 다. 안 Canvas 의 page-by-page translate 와 동일 누적 정책으로 caret 의
- *    Y 좌표가 정확한 page 의 위치에 그려진다.
+ *    [PageViewport.pageOriginContentPx] (cumulative content space 안에서 본 page 의 좌상단,
+ *    px) 가 본 변환의 SSoT 다. 안 Canvas 의 page-by-page translate 와 동일 누적 정책으로 caret 이
+ *    정확한 page 의 위치에 그려진다.
  *
  *    **graphicsLayer 정책** — sub-Box 는 EditorCanvas 의 graphicsLayer(zoom + pan) 가 적용된 inner
  *    Box 의 자식이다 (안 Canvas 와 sibling). 본 Layer 는 그 sub-Box 의 자식이므로 zoom 합성 영역
@@ -128,28 +124,20 @@ fun CursorLayer(
     positionCalculator: PositionCalculator,
     modifier: Modifier = Modifier
 ) {
-    // Step 2 — caret 의 display PageViewport 검색 (page culling 정합).
-    //   pageViewports 는 가시 영역 안 page list 이므로, caretPosition.pageId 가 본 list 에
-    //   없으면 caret 이 viewport 외 page 에 위치한 것으로 표시 0.
-    val pageViewport = pageViewports.firstOrNull { it.page.id == caretPosition.pageId }
-        ?: return
-
-    // Step 3 — page-local EMU → content space pixel 변환 (pageTopContentPx 누적).
-    //   caret rect 는 page-local EMU 좌표 — page top 의 cumulative content space top Y
-    //   (pageTopContentPx) 를 누적하여 content space pixel 좌표 산출.
-    //
-    //     positionCalculator.documentToScreenRect(caretRect) 단일 호출로 caret 의 left/top/bottom
-    //     변환을 산출 (RectPx left/top/bottom 접근). SSoT 단일화 + DIP 강화. 내부적으로
-    //     PositionCalculatorImpl.documentToScreenRect 가 documentToScreenPixel × 2 호출로
-    //     CoordinateSystem.emuToPixel SSoT 를 통과한다.
-    //
-    //     pageTopContentPx 누적은 호출자 (본 Layer) 의 책임이다 — page 누적 SSoT 는
-    //     ViewportManager / PageViewport 가 담당한다.
-    val caretRect = caretPosition.rect
-    val screenRect = positionCalculator.documentToScreenRect(caretRect)
+    // Step 2·3 — page-local EMU → content space pixel 변환 (page culling 포함).
+    //   computePageLocalScreenRects 하나로 위임한다 — pageViewports 안에 caretPosition.pageId 와
+    //   일치하는 PageViewport 가 없으면(viewport 외 page) 빈 list 를 반환해 caret 표시 0 이 된다.
+    //   caret rect 는 page-local EMU(음수 아님)이므로 그 함수의 documentToScreenRect 전제를
+    //   충족한다.
+    val screenRect = computePageLocalScreenRects(
+        caretPosition.pageId,
+        listOf(caretPosition.rect),
+        pageViewports,
+        positionCalculator
+    ).firstOrNull() ?: return
     val caretLeftPx = screenRect.left
-    val caretTopPx = screenRect.top + pageViewport.pageTopContentPx
-    val caretBottomPx = screenRect.bottom + pageViewport.pageTopContentPx
+    val caretTopPx = screenRect.top
+    val caretBottomPx = screenRect.bottom
 
     // Step 4 — blink 구동 (이산 토글 — 플랫폼 표준 하드 점멸, 1000ms 주기 = 500ms 반주기).
     //   cursor 변경(타이핑·이동) 시 LaunchedEffect 취소·재기동이 곧 "즉시 solid 후 재점멸" 리셋이다.

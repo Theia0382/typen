@@ -102,8 +102,9 @@ internal fun computeSelectionHandleCenters(
 
     fun centerFor(anchor: PageAnchoredPoint, edge: SelectionEdge): Offset? {
         val pageViewport = pageViewports.firstOrNull { it.page.id == anchor.pageId } ?: return null
+        val origin = pageViewport.pageOriginContentPx
         val anchorPx = positionCalculator.documentToScreenPixel(anchor.point.x, anchor.point.y)
-        val anchorContentPx = Offset(anchorPx.x, anchorPx.y + pageViewport.pageTopContentPx)
+        val anchorContentPx = Offset(anchorPx.x + origin.x, anchorPx.y + origin.y)
         return selectionHandleCircleCenter(anchorContentPx, edge, sizePx)
     }
 
