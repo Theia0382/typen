@@ -47,21 +47,35 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true  // Mock android.util.Log for unit tests
             all {
-                // ===== P0 조치: Best Practice 적용 =====
-                it.maxHeapSize = "2048m"  // 1GB → 2GB (OOM 방지)
+                it.maxHeapSize = "2048m"  // OOM 방지
                 it.jvmArgs("-XX:MaxMetaspaceSize=512m")
-                // it.forkEvery = 100  // 제거됨: BaseTest + P2/P3 최적화로 불필요
 
-                // ===== P1 조치: 진단 설정 =====
+                // 클래스마다 새 테스트 JVM — Robolectric 샌드박스·androidx 정적 상태가 클래스
+                // 경계를 넘지 않게 한다. 오염 진단 전용 단일 JVM 은 forkEvery=0 과
+                // maxParallelForks=1 을 함께 준다(forkEvery=0 만 주면 병렬 수만큼의 JVM 이 클래스를
+                // 나눠 돈다). 병렬 수는 병렬 세션 시 property 로 낮춘다. 기본값의 정본은 이 두 줄이다.
+                it.forkEvery = project.providers.gradleProperty("docunote.unitTest.forkEvery")
+                    .map(String::toLong).getOrElse(1L)
+                it.maxParallelForks = project.providers.gradleProperty("docunote.unitTest.maxParallelForks")
+                    .map(String::toInt).getOrElse(4)
+
                 // Heap Dump 자동 생성 (OOM 발생 시)
                 it.jvmArgs(
                     "-XX:+HeapDumpOnOutOfMemoryError",
                     "-XX:HeapDumpPath=${project.buildDir}/test-results/heap-dumps/java_pid%p.hprof"
                 )
 
-                // GC 로깅 활성화 (Java 9+ 형식)
+                // GC 로깅 — fork(워커)마다 별도 파일로 분리한다(그 실행의 워커 수 = 이 디렉터리의
+                // 파일 수). 디렉터리는 실행 시작 시 비우고 새로 만들어 이전 실행분이 누적되지 않는다.
+                // doFirst 클로저는 구성 시점에 계산한 File 만 캡처한다 (project 캡처는
+                // configuration cache 직렬화를 깨뜨린다).
+                val gcLogDir = project.layout.buildDirectory.dir("test-results/gc").get().asFile
+                it.doFirst {
+                    gcLogDir.deleteRecursively()
+                    gcLogDir.mkdirs()
+                }
                 it.jvmArgs(
-                    "-Xlog:gc*:file=${project.buildDir}/test-results/gc.log:time,level,tags"
+                    "-Xlog:gc*:file=${gcLogDir}/gc-%p.log:time,level,tags"
                 )
 
                 // Jacoco 설정

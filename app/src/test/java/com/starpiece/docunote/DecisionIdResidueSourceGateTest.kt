@@ -206,6 +206,8 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/presentation/input/InputModeHygieneResidueGateTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionEdgeScrollGuardTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenShapeSelectionMirrorEffectGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/BaseTestMainLooperDrainGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/RobolectricBaseTestSourceGateTest.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")

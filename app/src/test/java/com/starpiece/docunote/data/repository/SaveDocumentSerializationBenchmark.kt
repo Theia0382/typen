@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.repository
 
 import androidx.test.core.app.ApplicationProvider
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
@@ -72,15 +73,16 @@ import java.io.File
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
-class SaveDocumentSerializationBenchmark {
+class SaveDocumentSerializationBenchmark : BaseTest() {
 
     private val serializationBudgetMs = 1_500L
     private val flushBudgetMs = 5_000L
 
     @Before
     fun setUp() {
-        // 실 Application onCreate 가 startKoin 을 호출하므로, 동일 JVM fork 안
-        // 선행 테스트가 남긴 Koin 상태와 충돌(KoinAppAlreadyStarted)을 방어한다.
+        // 실 Application(DocunoteApplication) 의 onCreate 가 이 메서드보다 먼저 startKoin 을
+        // 호출한다. 이 벤치는 Koin 없이 저장소를 직접 조립하므로 그 Koin 을 여기서 닫고 측정한다
+        // (테스트 뒤 Koin 정지는 BaseTest teardown 이 맡는다).
         stopKoin()
     }
 
