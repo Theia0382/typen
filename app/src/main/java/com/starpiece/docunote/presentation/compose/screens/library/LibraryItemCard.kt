@@ -56,7 +56,7 @@ import java.util.Locale
  * - 단일 [LibraryItem] 을 5:7 비율 카드로 표시 (썸네일 + displayName + fileSize + modifiedAt)
  * - 썸네일 2단 폴백 흐름 수행 (메모리 LRU → [onEnsureThumbnail] 위임)
  * - 카드 클릭 시 [onClick] 콜백 호출 — Editor 진입은 호출자(LibraryScreen)가 라우팅
- * - 우하단 ⋮ IconButton + [DropdownMenu] 로 항목별 액션 (이름 변경 / 내보내기 / 삭제) 노출
+ * - 우하단 ⋮ IconButton + [DropdownMenu] 로 항목별 액션 (이름 변경 / 내보내기 / PDF로 내보내기 / 삭제) 노출
  *
  * # 카드 구조
  *
@@ -127,7 +127,7 @@ import java.util.Locale
  * @param thumbnailCache 메모리 LRU 캐시 (DI by LibraryScreen)
  * @param onEnsureThumbnail `id` → 썸네일 절대 경로(또는 `null`) 콜백. LibraryScreen 이
  *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.ensureThumbnail] 을
- *   닫아 전달한다 (S3 단일 writer — 카드는 Repository 표면을 직접 쥐지 않는다)
+ *   닫아 전달한다 (단일 writer — 카드는 Repository 표면을 직접 쥐지 않는다)
  * @param onClick 카드 클릭 콜백 — LibraryScreen 이 Editor 진입으로 라우팅
  * @param onRename "이름 변경" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
