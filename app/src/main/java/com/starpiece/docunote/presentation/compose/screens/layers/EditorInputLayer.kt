@@ -688,8 +688,8 @@ internal class ElementManipulationSession {
  *
  * 순수 엔진은 arm([GestureState.SelectionDragging])·hit([HitTarget.SelectionHandle])·액션
  * (grab/dragTo/end)만 산출하고, grab 오프셋 계산·외부 소거 관측·가장자리 자동 스크롤 armed
- * 상태·드래그 진행 신호 콜백은 이 holder 가 보유한다(엔진 상태가 SSoT, 본 holder 는 실행
- * 캐시 — [ElementManipulationSession] 과 동형 역할).
+ * 상태·드래그 진행 신호 콜백은 이 holder 가 보유한다 — 어댑터는 엔진 상태의 타입만 판독하고,
+ * 잡은 끝·오프셋 등 payload 는 본 holder 가 원천이다([ElementManipulationSession] 과 동형 역할).
  *
  * @property anchorsProvider 현재 선택 핸들 anchor·grab 오프셋 기준점 provider(gesture 당
  *   고정 — [beginSelectionDrag] 가 grab 시점에 재질의한다).
@@ -701,8 +701,10 @@ internal class ElementManipulationSession {
  *   [LocalUptimeClock]), 실 이동 프레임의 `uptimeMillis` 와 함께 [lastEdgeStepUptimeMs] 한 타이머에
  *   적분된다 — 두 축이 같으므로 "이동 이벤트의 실 시각과 tick 의 명목 시각이 섞이는" 일이 없다.
  * @property downPx 이 gesture 의 첫 down 화면 px 위치(`awaitFirstDown` 직후 1회 기록, gesture
- *   당 불변) — [beginSelectionDrag] 의 grab 오프셋 기준점이 두 진입점(핸들 직접 grab · long-press
- *   유지 드래그 — gesture Spec §8.3)에서 항상 down 위치이게 한다(editor Spec §24.9).
+ *   당 불변) — 핸들 직접 grab 진입의 두 트리거(핸들 위 Timeout 유지 · slop 초과 즉시 이동 —
+ *   gesture Spec §8.3)에서 [beginSelectionDrag] 의 grab 오프셋 기준점이 항상 down 위치이게
+ *   한다(editor Spec §24.9). long-press 유지 드래그 진입은 이 값 대신 액션이 싣는 down 위치를
+ *   넘긴다.
  * @property edge 잡은 선택 끝. grab 이 성립하지 않았으면 `null`.
  * @property grabOffsetPx grab 시점 `downPx − screenPx(focusRef)` — 매 프레임 `target = pointerPx
  *   − grabOffsetPx` 산출의 기준(무점프 보증).
@@ -2681,8 +2683,9 @@ private fun executeActions(
                 )
                 // 단어가 실제로 선택됐을 때만(WordSelected) 손을 떼지 않고 이어지는 드래그
                 //   arm 에 진입한다. 그 밖(WordAbsentCaretPlaced·NoOp·미발생 null)은 dragActive
-                //   가 false 로 남아 호출자(pumpLoop 다음 반복의 게이트)가 Cancel 을 주입해 arm 을
-                //   내린다 — 여기서 엔진 상태를 직접 판단·override 하지 않는다.
+                //   가 false 로 남아 호출자(long-press deadline 경과 직후의 유지 드래그 게이트)가
+                //   Cancel 을 주입해 arm 을 내린다 — 여기서 엔진 상태를 직접 판단·override 하지
+                //   않는다.
                 if (outcome is ExecutionOutcome.WordSelected) {
                     beginSelectionDrag(
                         edge = SelectionEdge.End,
@@ -2742,7 +2745,7 @@ private fun executeActions(
                 // 역할 정렬 1회 — 잡은 끝(Document 순서)이 focus 가 아니면 anchor/focus 를
                 //   교환한다(Undo 비기록·Document 무변동). 이어 grab 오프셋을 계산한다 —
                 //   downPx 는 이 gesture 의 down 위치([TextSelectionGestureSession.downPx],
-                //   Timeout 유지 진입·slop 초과 즉시 진입 두 진입점에서 동일 의미)다.
+                //   Timeout 유지·slop 초과 즉시 이동 두 트리거에서 동일 의미)다.
                 editorViewModel.dispatch(EditorCommand.AlignSelectionFocus(action.hit.edge))
                 beginSelectionDrag(
                     edge = action.hit.edge,
@@ -2788,7 +2791,7 @@ private fun executeActions(
             }
 
             GestureAction.SelectionDragEnd -> {
-                // release / 2-finger 승격 / 시스템 취소 공용(원복 없음) — consume 0(release
+                // release / 2-finger 승격 / 취소 신호 공용(원복 없음) — consume 0(release
                 //   경로의 change 는 이미 PointerUp 판정에서 소비될 필요가 없는 종료 신호).
                 endSelectionDrag(textSession)
             }
@@ -2854,9 +2857,11 @@ private fun executeActions(
  *
  * [anchorsProvider]([TextSelectionGestureSession.anchorsProvider], 같은 세대 `layoutEngine`
  * 직접 질의 provider)가 `null` 을 반환하면(핸들이 이미 사라졌거나 provider 미배선)
- * [TextSelectionGestureSession.dragActive] 를 false 로 남긴다 — 호출자(pumpLoop 다음 반복의
- * 게이트 또는 이 함수를 부르는 `SelectionHandleGrab` 실행부)가 그 미성립을 관측해 arm 을
- * 정리한다(어댑터가 엔진 상태를 직접 override 하지 않는다).
+ * [TextSelectionGestureSession.dragActive] 를 false 로 남긴다 — Timeout 으로 진입한 경우는
+ * long-press deadline 경과 직후의 유지 드래그 게이트가, slop 초과 이동으로 진입한 경우는 같은
+ * 전이의 `SelectionDragTo` 실행([executeSelectionDragFrame] 의 grab 미성립 방어 → 다음 pumpLoop
+ * 반복의 `Cancel` 주입)이 그 미성립을 관측해 arm 을 정리한다(어댑터가 엔진 상태를 직접
+ * override 하지 않는다).
  *
  * grab 오프셋 기준점은 시각 anchor(좌하/우하)가 아니라 [SelectionHandleAnchors.startFocusRef] /
  * [SelectionHandleAnchors.endFocusRef](rect 안쪽 x · 세로 중앙)다 — 시각 anchor 를 그대로 쓰면
@@ -3069,7 +3074,7 @@ internal fun executeSelectionDragFrame(
 }
 
 /**
- * 선택 드래그 종료 — release / 2-finger 승격 / 시스템 취소 공용(원복 없음). [dragActive] 가
+ * 선택 드래그 종료 — release / 2-finger 승격 / 취소 신호 공용(원복 없음). [dragActive] 가
  * 이미 false 면 no-op(grab 미성립·중복 호출 방어).
  */
 internal fun endSelectionDrag(textSession: TextSelectionGestureSession) {

@@ -17,8 +17,8 @@ import com.starpiece.docunote.presentation.input.InputMode
  * 다음 우선순위로 분기한다:
  * 1. **2-finger 승격(최우선)**: 모든 상태에서 [GestureEvent.MultiFingerMove] 는 진행 제스처를
  *    [GestureConflictResolver] 로 종료한 뒤 viewport 변형으로 연속된다.
- * 2. **시스템 취소**: [GestureEvent.Cancel] 은 모든 상태에서 진행 제스처를 종료하고 [GestureState.Idle]
- *    로 복귀한다.
+ * 2. **취소 신호**: [GestureEvent.Cancel](어댑터가 합성하는 중단 신호)은 모든 상태에서 진행 제스처를
+ *    종료하고 [GestureState.Idle] 로 복귀한다.
  * 3. **상태별 전이**: 위 둘에 해당하지 않으면 `prev` 상태별 본 전이 규칙을 적용한다.
  * 4. **미정의 조합**: 어느 규칙에도 매칭되지 않으면 `prev` 를 유지하고 [GestureAction.None] 을 산출한다
  *    (no-op).
@@ -43,7 +43,7 @@ class DefaultGestureEngine : GestureEngine {
             return promoteToZoomPan(prev, event)
         }
 
-        // ── 2. 시스템 취소 (모든 상태) ──────────────────────────────────────────
+        // ── 2. 취소 신호 (모든 상태) ───────────────────────────────────────────
         if (event is GestureEvent.Cancel) {
             return cancelAll(prev)
         }
@@ -86,7 +86,7 @@ class DefaultGestureEngine : GestureEngine {
     }
 
     /**
-     * 시스템 취소 — 진행 제스처를 종료(취소)하고 [GestureState.Idle] 로 복귀.
+     * 취소 신호([GestureEvent.Cancel]) — 진행 제스처를 종료(취소)하고 [GestureState.Idle] 로 복귀.
      *
      * 진행 제스처의 취소 액션(`StrokeCancel` / `ShapeDrawCancel` / `ElementCancel` / `SelectionDragEnd`)을
      * 산출하며, 진행 제스처가 없으면 [GestureAction.None] 을 산출한다.

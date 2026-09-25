@@ -67,7 +67,7 @@ sealed interface GestureAction {
     data class SelectionDragTo(val pos: PointPx) : GestureAction
 
     /**
-     * 선택 드래그 종료 — 정상 release / 2-finger 승격 / 시스템 취소 공용(원복 없음이라 하나로
+     * 선택 드래그 종료 — 정상 release / 2-finger 승격 / 취소 신호 공용(원복 없음이라 하나로
      * 족하다).
      */
     data object SelectionDragEnd : GestureAction

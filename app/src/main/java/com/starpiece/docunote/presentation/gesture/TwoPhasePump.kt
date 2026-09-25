@@ -28,8 +28,8 @@ data class TwoPhasePumpResult(
 )
 
 /**
- * 어댑터 종료조건([shouldExitPump])의 순수 모델 — wall-clock 없이 토큰 시퀀스로 2-펌프 인계를
- * 결정한다.
+ * 어댑터 2-펌프 인계의 순수 모델 — 종료조건 [shouldExitPump] 를 어댑터와 공유하며, wall-clock 없이
+ * 토큰 시퀀스로 2-펌프 인계를 결정한다.
  *
  * 부작용(`awaitPointerEvent` / `executeActions(consume)`)은 본 함수에 포함하지 않는다 — 토큰 공급과
  * 효과 적용은 콜백으로 주입받고, 함수 자신은 `engine.process` + state 전이 + 종료판정 +
