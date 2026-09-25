@@ -114,8 +114,6 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 
 ### 2.2 Outbound — 의존하는 타 모듈 API [계약]
 
-정본 Spec 이 아직 없는 모듈은 [Overview](/Docs/Overview) §4.2 의 해당 행이 소유 문서를 지목한다.
-
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
 | 문서 전체 렌더 진입점 `renderDocument(document, mediaContext, onPageBegin, onPageEnd)` · 표준 구현 `RenderingPipelineImpl` · 페이지 합성 `DefaultPageRenderer` | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3 · §4 · §11.10 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderDocument` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:RenderingPipelineImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` |
