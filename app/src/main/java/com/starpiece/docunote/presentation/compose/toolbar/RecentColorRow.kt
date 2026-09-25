@@ -53,7 +53,12 @@ internal fun visibleRecentSwatches(
     recentRgb: List<Int>,
     palette: List<Int>,
     customAlpha: Int,
-): List<Int> = emptyList() // 가드 commit 스텁 — 구현 commit 에서 실 필터로 교체한다.
+): List<Int> {
+    val paletteSet = palette.toSet()
+    return recentRgb
+        .map { composeSurfaceColor(customAlpha, it) }
+        .filter { it !in paletteSet }
+}
 
 /**
  * 팔레트 팝업의 전체 그리드와 "사용자 지정…" 항목 사이에 놓이는 최근 사용 색 행.

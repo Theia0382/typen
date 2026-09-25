@@ -78,13 +78,38 @@ internal fun CustomColorPickerSection(
     modifier: Modifier = Modifier,
 ) {
     var pickerRgb by remember(currentColor) { mutableStateOf(currentColor and 0x00FFFFFF) }
+    // 절 개방 동안의 마지막 커밋 RGB — currentColor 재키잉에 휩쓸리지 않도록 키 없이 remember.
+    var pendingRecentColor by remember { mutableStateOf<Int?>(null) }
+    val latestOnRecentColorRecorded by rememberUpdatedState(onRecentColorRecorded)
 
     fun commitFromPicker(rgb: Int) {
         pickerRgb = rgb
+        pendingRecentColor = rgb
         onColorSelected((customAlpha shl 24) or rgb)
     }
-    // 가드 commit 스텁 — onRecentColorRecorded 는 아직 아무 경로에서도 호출되지 않는다.
-    // 구현 commit 에서 대기값 추적 + 컴포지션 이탈·ON_PAUSE 기록으로 교체한다.
+
+    // 컴포지션 이탈(접기·탭 전환·표면 조건 해제 등 전부가 이 한 사건으로 수렴) — 대기값이
+    // 있으면 그 시점 기록한다.
+    DisposableEffect(Unit) {
+        onDispose {
+            pendingRecentColor?.let(latestOnRecentColorRecorded)
+        }
+    }
+
+    // 절이 열린 채 화면·앱이 일시정지되면(ON_PAUSE) 선기록한다 — AutoSaveEffect 의 생명주기
+    // flush 와 같은 관용구.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                pendingRecentColor?.let(latestOnRecentColorRecorded)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     Column(
         modifier = modifier
