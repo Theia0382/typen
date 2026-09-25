@@ -204,6 +204,9 @@ dependencies {
     // Serialization
     implementation(libs.kotlinx.serialization.json)
 
+    // DataStore (typed — 사용자 설정 영속화)
+    implementation(libs.androidx.datastore.core)
+
     // Koin DI
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
