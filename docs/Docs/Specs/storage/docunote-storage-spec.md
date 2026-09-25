@@ -200,7 +200,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | `CorruptedContainerException` | 컨테이너 손상 — ZIP 항목 해석 실패 · 잘림, manifest 부재 · 해석 실패, 필수 part 부재 · 체크섬 불일치, `document.json` 부재, 참조된 이미지 항목 부재 | 해석 실패 · 잘림에서만 원인을 담는다 |
 | `UnsupportedFormatVersionException` | manifest 형식 버전의 major 가 현행과 다르다 | 원인 없음 |
 
-역직렬화의 마지막 단계는 도메인 불변식 위반(`DomainInvariantViolation`)을 감싸지 않고 던진다 — 이것은 문서 예외가 아니며, 문서 저장소가 `DeserializationException` 으로 감싸 원인 사슬에 남긴다(§4.2).
+역직렬화는 도메인 불변식 위반(`DomainInvariantViolation`)을 감싸지 않고 던진다 — `document.json` 을 모델로 만드는 시점의 단일 인스턴스 검사(§7.1 의 7)와 표준 읽기 마지막 단계의 관계 불변식 검증(§7.1 의 9) 두 곳에서 난다. 이것은 문서 예외가 아니며, 문서 저장소가 `DeserializationException` 으로 감싸 원인 사슬에 남긴다(§4.2).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:IOException` · `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:InsufficientStorageException` · `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DeserializationException` · `app/src/main/java/com/starpiece/docunote/domain/exception/DnoteException.kt:CorruptedContainerException` · `app/src/main/java/com/starpiece/docunote/domain/exception/DnoteException.kt:UnsupportedFormatVersionException`
 
@@ -250,7 +250,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 
 **메시지** — 파일 연산과 문서 저장소가 만드는 메시지는 진단용 영문이며 절대 경로나 문서 식별자를 담는다. 컨테이너 해석 단계의 메시지는 한국어 진단 문장이다. 어느 쪽도 사용자 문면으로 분류된 값이 아니다 — 문면 분류는 호출자의 몫이다(§1.2).
 
-**취소** — 이 모듈은 디스패처 전환 경계에서만 취소를 관측한다(§5.2). 문서 저장소의 광역 예외 처리는 취소 예외를 따로 구분하지 않으므로, 연산 도중 관측된 취소는 호출자에게 취소가 아니라 문서 예외로 도착한다.
+**취소** — 이 모듈은 디스패처 전환 경계에서만 취소를 관측한다(§5.2). 문서 저장소의 광역 예외 처리는 취소 예외를 따로 구분하지 않으므로, 연산 안에서 파일 연산의 디스패처 전환이 관측한 취소는 호출자에게 취소가 아니라 문서 예외로 도착한다.
 
 | 연산 | 취소가 관측된 자리 | 호출자가 받는 예외 |
 |---|---|---|
@@ -259,7 +259,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 저장 | 원자 쓰기의 진입 또는 복귀 | `SerializationException` |
 | 삭제 | 존재 확인 · 삭제 | 도메인 `IOException` |
 
-어느 경우든 원인 사슬에 취소 예외가 남는다. 원자 쓰기 블록은 정지점이 없어 도중의 취소 요청이 직렬화 · 동기화 · 이동을 멈추지 않는다 — 그래서 복귀에서 관측된 취소는 목적지 교체까지 끝난 뒤일 수 있고, 그 경우 파일은 새 내용으로 바뀌었는데 호출자는 `SerializationException` 을 받는다. 문서 저장소 연산에 들어갈 때 이미 취소돼 있으면(바깥 디스패처 전환의 진입) 취소 예외가 그대로 전파되고, 빈 문서 생성은 언제나 취소를 그대로 전파한다.
+표의 어느 경우든 원인 사슬에 취소 예외가 남는다. 원자 쓰기 블록은 정지점이 없어 도중의 취소 요청이 직렬화 · 동기화 · 이동을 멈추지 않는다 — 그래서 복귀에서 관측된 취소는 목적지 교체까지 끝난 뒤일 수 있고, 그 경우 파일은 새 내용으로 바뀌었는데 호출자는 `SerializationException` 을 받는다. 문서 저장소 연산의 바깥 디스패처 전환이 관측한 취소 — 들어갈 때 이미 취소돼 있었거나, 마지막 파일 연산이 돌아온 뒤에 착지해 복귀에서 관측된 취소 — 는 문서 예외로 바뀌지 않고 취소 예외 그대로 전파되며, 빈 문서 생성은 언제나 취소를 그대로 전파한다.
 
 귀결 — 자동 저장 컨트롤러는 취소 예외를 받았을 때만 저장 시도를 "저장하지 않음" 으로 되돌리므로 이렇게 바뀐 취소를 저장 실패로 처리하고([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §12.3), Library 의 썸네일 확보는 본문 로드 실패로 처리한다([Library Spec](/Docs/Specs/library/docunote-library-spec) §10.4).
 
@@ -367,7 +367,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 4 | manifest 항목을 해석한다 | 없음 · 해석 실패 · 모델 검증 실패 → `CorruptedContainerException` |
 | 5 | 형식 버전의 major 를 현행 버전과 비교한다 | 다르면 `UnsupportedFormatVersionException` |
 | 6 | manifest 가 나열한 part 마다 존재와 SHA-256 을 검사한다 — 필수 part 가 없으면 실패, 선택 part 가 없으면 건너뛴다. manifest 에 나열되지 않은 항목은 체크섬을 검사하지 않는다 | `CorruptedContainerException` |
-| 7 | `document.json` 을 문서로 해석하고 겹침 층 관용 정규화를 적용한다 | 항목 없음 → `CorruptedContainerException`. 해석 실패(모르는 다형 판별값 포함) → `DeserializationException` |
+| 7 | `document.json` 을 문서로 해석하고 겹침 층 관용 정규화를 적용한다 | 항목 없음 → `CorruptedContainerException`. 해석 실패(모르는 다형 판별값 포함) → `DeserializationException`. 모델 생성 시점의 단일 인스턴스 검사 위반 → `DomainInvariantViolation` — 감싸지 않는다 |
 | 8 | 이미지 element 의 참조 키마다 항목이 있는지 검사하고 바이트를 등록한다(§8.3) | 없으면 `CorruptedContainerException` |
 | 9 | (표준 읽기만) 관계 불변식을 검증한다 | `DomainInvariantViolation` — 감싸지 않는다 |
 | 10 | (파일 연산) 스트림을 닫고 문서를 돌려준다 | 3 ~ 9 에서 난 표준 입출력 예외는 도메인 예외로(§4.2) |
