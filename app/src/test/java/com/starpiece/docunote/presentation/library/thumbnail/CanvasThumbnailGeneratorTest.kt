@@ -604,6 +604,19 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
         return Document(id = DocumentId.generate(), pages = listOf(page), metadata = null)
     }
 
+    /** overlay/paragraph 없이 [pageSettingsList] 순서대로 여러 page 를 갖는 최소 문서 — 이종 폭 leg 전용. */
+    private fun minimalMultiPageDocument(vararg pageSettingsList: PageSettings): Document {
+        val pages = pageSettingsList.map { settings ->
+            PermanentPage(
+                id = PageId.generate(),
+                pageSettings = settings,
+                overlays = emptyList(),
+                flow = TextFlow(paragraphs = emptyList())
+            )
+        }
+        return Document(id = DocumentId.generate(), pages = pages, metadata = null)
+    }
+
     /**
      * [renderToCanvas] 가 기록한 `scale`/`translate` 호출.
      *
@@ -682,6 +695,37 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
             assertThat(tx).isWithin(0.01f).of(0f)
             assertThat(ty).isWithin(0.01f).of(0f)
         }
+    }
+
+    /**
+     * 문서가 이종 폭 page 를 담아도 썸네일 표면은 그 최대 폭에 무관하다. 첫 page(A4
+     * 세로, 실효 치수 7,560,000×10,692,000)가 둘째 page(A4 가로, 10,692,000×7,560,000)보다
+     * 좁은 [A4 세로, A4 가로] 2쪽 fixture 에서, 파이프라인 자신의 page-advance translate
+     * ([recordTransform.translateCalls] 의 두 번째 항목 — 표면-정합 translate 다음)가 정확히
+     * `(0f, 0f)` 이어야 한다. 첫 page 를 `renderViewport` 가
+     * [com.starpiece.docunote.domain.layout.model.PointPx.ORIGIN] 로 전달하기 때문이다 —
+     * [com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl.renderViewport] 가
+     * 문서에서 원점을 스스로 산출하는
+     * 회귀(다른 page 의 폭이 썸네일 표면 위치에 새어 들어오는 회귀)가 있었다면 이 값이 0 이 아니게
+     * 된다.
+     */
+    @Test
+    fun heterogeneousWidthDocument_firstPageOriginStaysZero() {
+        val document = minimalMultiPageDocument(
+            PageSettings(pageSize = PageSize.A4, margins = PageMargins.DEFAULT_40MM), // A4 세로(첫 page)
+            PageSettings(
+                pageSize = PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // A4 가로
+                margins = PageMargins.DEFAULT_40MM
+            )
+        )
+        val stack = stackFactory.create(document)
+
+        val recorded = recordTransform(document, stack)
+
+        val pipelinePageAdvance = recorded.translateCalls.getOrNull(1)
+        assertThat(pipelinePageAdvance).isNotNull()
+        assertThat(pipelinePageAdvance!!.first).isWithin(0.01f).of(0f)
+        assertThat(pipelinePageAdvance.second).isWithin(0.01f).of(0f)
     }
 
     /**

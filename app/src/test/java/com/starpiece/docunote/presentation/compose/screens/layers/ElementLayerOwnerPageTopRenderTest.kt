@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 
 import android.graphics.Canvas
 import android.graphics.RectF
+import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EraserCursorState
@@ -113,6 +114,15 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
      * 단일 page 높이 변환([CoordinateSystem.emuToPixel])으로 산출한다.
      */
     private val ownerP2TopPx = CoordinateSystem.emuToPixel(PageSize.A4.heightEmu, dpi)
+
+    /**
+     * owner page(문서 두 번째 page, A5)의 원점 X 독립 리터럴 — [ownerOnPage2Doc] fixture
+     * ([A4, A5], 둘 다 세로) 의 문서 최대 폭(A4) 중심축 정렬. 손 산출(160dpi): A4 폭
+     * 1322.8346px, A5 폭 932.28345px, (1322.8346 − 932.28345) / 2 = 195.27557px.
+     * [committedPipeline_...] leg 전용 — 다른 leg 는 X 를 검증하지 않는다(committed 경로만
+     * 이 파일 범위이며, owner 원점 주입 전 레이어는 이 파일 범위 밖이다).
+     */
+    private val ownerP2LeftPx = 195.27557f
 
     private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
 
@@ -452,9 +462,12 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     // ==================== committed 正本 reference (독립 리터럴, 상호 대조 없음) ====================
 
     /**
-     * committed 경로([RenderingPipelineImpl.renderViewport])는 owner=P2 page 를 pageTop 만큼
-     * translate 한다 — ephemeral 과 **같은** 독립 리터럴([ownerP2TopPx])을 각자 대조(상호 비교 금지).
-     * ephemeral 캡처와 별도 assert 로, 두 경로가 동일 좌표계로 수렴함을 replica 없이 봉인한다.
+     * committed 경로([RenderingPipelineImpl.renderViewport])는 owner(=문서 두 번째 page, A5)
+     * page 를 문서 최대 폭(A4) 중심축 정렬 원점 X([ownerP2LeftPx] — [A4, A5] fixture 의 A5
+     * 원점, 손 산출) + pageTop(Y, [ownerP2TopPx]) 만큼 translate 한다 — ephemeral 과 **같은**
+     * Y 독립 리터럴을 각자 대조(상호 비교 금지). [ViewportManagerImpl.getPageViewports] 의 실
+     * 산출값을 그대로 [RenderingPipelineImpl.renderViewport] 에 넘겨(수기 구성 아님) 원점 X
+     * 판별력을 이 leg 가 진다.
      */
     @Test
     fun committedPipeline_appliesOwnerPageTopTranslate_referenceLiteral() {
@@ -462,14 +475,17 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         val pipeline = RenderingPipelineImpl(pageRenderer)
         val canvas = mockk<Canvas>(relaxed = true)
         val doc = ownerOnPage2Doc()
-        // P2 viewport 의 pageTopContentPx 를 독립 리터럴로 공급(rpi7 패턴).
-        val viewportPages = listOf(
-            PageViewport(page = doc.pages[1], pageTopContentPx = ownerP2TopPx)
+        val viewportPages = ViewportManagerImpl().getPageViewports(
+            document = doc,
+            scrollOffsetY = 0f,
+            transformState = TransformState.IDENTITY,
+            viewportSize = IntSize(4000, 8000),
+            dpi = dpi
         )
 
         pipeline.renderViewport(canvas, doc, viewportPages, mediaContext)
 
-        verify { canvas.translate(0f, ownerP2TopPx) }
+        verify { canvas.translate(ownerP2LeftPx, ownerP2TopPx) }
     }
 
     // ==================== 배선(wiring): resolver 산출값 = 독립 리터럴 ====================

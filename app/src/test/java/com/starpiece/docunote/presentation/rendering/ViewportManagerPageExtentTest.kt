@@ -148,6 +148,50 @@ class ViewportManagerPageExtentTest : BaseTest() {
         assertThat(hitOnPortraitPage!!.pageId).isEqualTo(page1Id)
         assertThat(hitOnPortraitPage.point.x).isEqualTo(7_560_000L) // clamp — X 는 page1 폭까지만.
 
+        // ⓔ page1(좁은 page) band 의 in-page(cx 500·1500)·좌측 clamp(cx 100) 판별 leg — 문서
+        //   최대 폭(A4 가로 1870.8661px) 중심축 정렬의 page1 원점 X(274.01575px = 1,566,000 EMU,
+        //   부록 A 손 산출)를 EMU 로 감산(convert-then-subtract)한 값이어야 한다. cx 1800 leg
+        //   (위)는 중앙 정렬 후에도 clamp 되어(1800px 자체가 page1 폭 7,560,000 EMU 를 넘는 X 영역)
+        //   원점 무지 구현도 우연히 통과하므로 판별력이 없다 — 이 leg 들이 그 판별력을 복원한다.
+        val hitNearLeftOfPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = 500f,
+            contentY = 500f,
+            dpi = dpi,
+            transformStateProvider = identityState,
+            transformOriginScreenXProvider = zeroPivot,
+            transformOriginScreenYProvider = zeroPivot
+        )
+        assertThat(hitNearLeftOfPortraitPage).isNotNull()
+        assertThat(hitNearLeftOfPortraitPage!!.pageId).isEqualTo(page1Id)
+        assertThat(hitNearLeftOfPortraitPage.point.x).isEqualTo(1_291_500L)
+
+        val hitMidOfPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = 1500f,
+            contentY = 500f,
+            dpi = dpi,
+            transformStateProvider = identityState,
+            transformOriginScreenXProvider = zeroPivot,
+            transformOriginScreenYProvider = zeroPivot
+        )
+        assertThat(hitMidOfPortraitPage).isNotNull()
+        assertThat(hitMidOfPortraitPage!!.pageId).isEqualTo(page1Id)
+        assertThat(hitMidOfPortraitPage.point.x).isEqualTo(7_006_500L)
+
+        val hitLeftGrayOfPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = 100f,
+            contentY = 500f,
+            dpi = dpi,
+            transformStateProvider = identityState,
+            transformOriginScreenXProvider = zeroPivot,
+            transformOriginScreenYProvider = zeroPivot
+        )
+        assertThat(hitLeftGrayOfPortraitPage).isNotNull()
+        assertThat(hitLeftGrayOfPortraitPage!!.pageId).isEqualTo(page1Id)
+        assertThat(hitLeftGrayOfPortraitPage.point.x).isEqualTo(0L) // 좌측 clamp.
+
         // ⓓ round-trip — ⓒ page2 결과를 forward 로 되돌려 원 content px 복원.
         val screen = viewportManager.pageLocalEmuToScreenPx(
             document = document,
