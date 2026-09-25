@@ -217,7 +217,7 @@ sequenceDiagram
 | UI-INV5 | **Activity 재생성에서 보장되는 화면 상태는 ViewModel 이 보유한 상태, 저장 · 복원 대상으로 선언된(`rememberSaveable`) 화면 상태, 내비게이션 백 스택이다.** composition 수명 상태(뷰포트 변환 · IME 조합 버퍼 · 대화상자 표시 여부 등)와 Activity 필드(외부 열기 대기 intent)는 재생성 경로에서 리셋되며, 이 리셋은 수용된 성질이다([ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) · [ADR-0104](/Docs/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용)). 재생성이 일어나는 축은 §4.3 | `app/src/main/AndroidManifest.xml` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:pendingViewIntent` · `app/src/test/java/com/starpiece/docunote/presentation/view/MainActivityConfigChangesGuardTest.kt` |
 | UI-INV6 | **CompositionLocal seam 의 기본값.** 호스팅하는 자리가 구현을 provide 해야 하는 seam(`LocalTextClipboardHost`)은 기본값이 즉시 실패다 — provide 없이 편집 화면을 조립하면 조용한 무동작 대신 composition 시점에 실패한다([ADR-0074](/Docs/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택)). 프로덕션 값이 하나로 정해진 seam(`LocalUptimeClock` — 시스템 uptime 시계)은 그 값을 기본값으로 두고 테스트 하네스만 덮는다. 두 seam 모두 세션 중 값이 바뀌지 않아 static CompositionLocal 이다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt:LocalUptimeClock` |
 
-**프레임 단위 상태의 구독 위치 — 현행.** 프레임마다 새 값이 나오는 상태(획 점 · element 드래그 · 도형 미리보기 · 뷰포트 변환)의 구독 위치는 일정하지 않다. 잉크 미리보기 레이어는 라이브 획 · 지우개 커서를 레이어 안에서 구독한다. 반면 Editor 화면 루트는 라이브 획(존재 여부만 쓴다)과 선택 도형 · 이미지 element(드래그 프레임마다 새 값)를 본문에서 읽고, 콘텐츠 캔버스 본문은 도형 미리보기 상태 · 선택 element · 뷰포트 변환을 본문에서 읽는다 — 값이 바뀌는 프레임마다 그 본문이 재구성 대상이 된다. 재구성 비용은 측정되지 않았다. 목표는 §3.1 이다.
+**프레임 단위 상태의 구독 위치 — 현행.** 프레임마다 새 값이 나오는 상태(획 점 · element 드래그 · 도형 미리보기 · 뷰포트 변환)의 구독 위치는 일정하지 않다. 잉크 미리보기 레이어는 라이브 획 · 지우개 커서를 레이어 안에서 구독한다. 반면 Editor 화면 루트는 라이브 획 · 지우개 커서(둘 다 존재 여부만 쓴다)와 선택 도형 · 이미지 element(드래그 프레임마다 새 값)를 본문에서 읽고, 콘텐츠 캔버스 본문은 도형 미리보기 상태 · 선택 element · 뷰포트 변환을 본문에서 읽는다 — 값이 바뀌는 프레임마다 그 본문이 재구성 대상이 된다. 재구성 비용은 측정되지 않았다. 목표는 §3.1 이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
@@ -272,17 +272,18 @@ setContent 가 세우는 최상위 사슬은 바깥에서 안으로 다음 순�
 
 ### 4.4 back 처리 [계약]
 
-back 은 활성 콜백 중 가장 나중에 등록된 것이 받는다. Activity 는 onCreate 에서 항상 활성인 콜백(`finish()`)을 등록하고, 합성 쪽 처리기는 합성 시점에 등록되므로 합성 쪽이 먼저 받는다 — 이 우선순위는 등록 순서에 의존한다.
+back 은 활성 콜백 중 가장 나중에 등록된 것이 받는다. Activity 는 onCreate 에서 항상 활성인 콜백(`finish()`)을 등록하고, 합성 쪽 처리기는 합성 시점에 등록되므로 합성 쪽이 먼저 받는다 — 이 우선순위는 등록 순서에 의존한다. 툴바 표면의 처리기는 Editor 화면 본문보다 나중에 합성되는 툴바 패널 안에서 등록되므로 메뉴 닫기 처리기보다 먼저 받는다.
 
 | 순위 | 처리기 | 활성 조건 | 동작 |
 |---|---|---|---|
-| 1 | Editor 화면의 메뉴 닫기 처리기 | element 컨텍스트 메뉴 신호 또는 텍스트 메뉴 신호가 있을 때 | 메뉴 닫기 · 선택 접기([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5 back 행) |
-| 2 | 내비게이션 호스트의 back 처리 | 백 스택에 이전 항목이 있을 때 | 현재 destination pop |
-| 3 | Activity 콜백 | 항상 | `finish()` |
+| 1 | 툴바 표면의 열림 처리기 — 색상 팔레트 팝업과 드롭다운(글자 크기 · 용지 · 여백 — Material 드롭다운 골격이 열림 동안 처리기를 등록한다) | 그 표면이 열려 있을 때 | 그 표면 닫기 |
+| 2 | Editor 화면의 메뉴 닫기 처리기 | element 컨텍스트 메뉴 신호 또는 텍스트 메뉴 신호가 있을 때 | 메뉴 닫기 · 선택 접기([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5 back 행) |
+| 3 | 내비게이션 호스트의 back 처리 | 백 스택에 이전 항목이 있을 때 | 현재 destination pop |
+| 4 | Activity 콜백 | 항상 | `finish()` |
 
 Library 루트(백 스택 항목 1개)에서 back 을 누르면 Activity 콜백이 Activity 를 종료한다 — Android 12 이상의 루트 런처 Activity 기본 동작(종료하지 않고 task 를 뒤로 보냄)을 따르지 않으며, 다음 진입은 Activity 생성 경로를 탄다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:setupBackPressHandler` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:setupBackPressHandler` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt:FontSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MarginPresetDropdown`
 
 ### 4.5 텍스트 클립보드 host [계약]
 
