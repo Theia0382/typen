@@ -14,6 +14,7 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 | domain-model | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | Stable | **도입** (절 56개 전건 표기) |
 | editor | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | Draft | **도입** (절 225개 전건 표기) |
 | export | [Export Spec](/Docs/Specs/export/docunote-export-spec) | Draft | **도입** (절 17개 전건 표기) |
+| foundation | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) | Draft | **도입** (절 19개 전건 표기) |
 | gesture | [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) | Draft | **도입** (절 42개 전건 표기) |
 | handwriting | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) | Draft | **도입** (절 54개 전건 표기) |
 | image | [Image Spec](/Docs/Specs/image/docunote-image-spec) | Draft | **도입** (절 54개 전건 표기) |
@@ -21,6 +22,7 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 | library | [Library Spec](/Docs/Specs/library/docunote-library-spec) | Draft | **도입** (절 52개 전건 표기) |
 | renderer | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | Draft | **도입** (전건 표기) |
 | shape | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | Draft | **도입** (절 38개 전건 표기) |
+| storage | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) | Draft | **도입** (절 34개 전건 표기) |
 | ui-assembly | [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) | Draft | **도입** (절 79개 전건 표기) |
 
 ### 두 열의 뜻
@@ -45,6 +47,4 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 
 | 모듈 | 코드 패키지 |
 |---|---|
-| 저장·직렬화 구현 (wire 형식만 dnote Spec 소관) | `data/serializer`, `data/file`, `data/repository` |
 | 사용자 설정 (앱 전역 설정 영속) — 팔레트 최근 사용 색의 표시·기록·영속 계약은 editor Spec §29 가 규정, 그 외 문서 없음 | `domain/preferences`, `data/preferences`, `application/preferences` |
-| DI·로깅 기반 | `di`, `domain/common/logging`, `presentation/logging` |

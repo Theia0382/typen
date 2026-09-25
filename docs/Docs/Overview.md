@@ -202,9 +202,9 @@ flowchart TB
 | Shape | 도형 6종 모델 · 스타일(선 · 채우기 · cap / join) · 변형 · 렌더 | `domain/shape`, `presentation/shape` | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) |
 | Image | 이미지 element 모델 · crop · 테두리 · 비트맵 캐시 · 미디어 바이트 저장 | `domain/image`, `presentation/image`, `data/image` | [Image Spec](/Docs/Specs/image/docunote-image-spec) |
 | Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) | `domain/library`, `data/library`, `presentation/library` | [Library Spec](/Docs/Specs/library/docunote-library-spec) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21 이 규정 |
-| 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기, 원자적 쓰기 · 체크섬, SAF 파일 I/O, 문서 저장소 구현 | `data/serializer`, `data/file`, `data/repository` | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) — wire 형식 한정. 구현(직렬화기 · 파일 I/O · 저장소)은 문서 없음 |
+| 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기, 원자적 쓰기 · 체크섬, SAF 파일 I/O, 문서 저장소 구현 | `data/serializer`, `data/file`, `data/repository` | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) |
 | 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(현재 소비자는 팔레트 최근 사용 색 하나) — 목록 규칙의 순수 정책과 소비자별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | 문서 없음 — 팔레트 최근 사용 색의 표시 · 기록 · 영속 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29 가 규정 |
-| DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common/logging`, `presentation/logging` | 문서 없음 |
+| DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common/logging`, `presentation/logging` | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) |
 
 "문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 해당 모듈의 현재 유일한 정본은 코드와 KDoc 이며, Spec 신설은 [Specs 인덱스](/Docs/Specs)가 관리하는 후속 대상이다.
 
@@ -293,14 +293,15 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 | 페이지 경계 캐시 | `app/src/main/java/com/starpiece/docunote/domain/layout/cache/PageBoundaryCache.kt:PageBoundaryCache` |
 | Paint 풀 · Typeface LRU | `app/src/main/java/com/starpiece/docunote/presentation/layout/PaintPool.kt:PaintPool` |
 | 이미지 비트맵 캐시 | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:ImageBitmapCache` |
-| 썸네일 캐시 (메모리 + 디스크) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
+| 썸네일 메모리 캐시 (항목별 비트맵 LRU) | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
+| 썸네일 디스크 캐시 (Library 저장소 소유 — 항목별 부호화 파일) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailDir` |
 | 원자적 파일 이동 (tmp → 최종) | `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt:moveReplacingAtomically` |
 | 원자적 쓰기 내구성 (rename 전 파일 fsync) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:writeAtomic` |
 | 사용자 설정 원자적 쓰기 (DataStore 자체 경로 — scratch 기록 → 파일 fsync → 원자 이동) | `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore` |
 
-캐시는 전부 파생 데이터다 — 비워도 정확성이 달라지지 않아야 하며, 달라진다면 그것은 캐시가 아니라 숨은 상태다.
+캐시는 전부 파생 데이터다 — 비워도 정확성이 달라지지 않아야 하며, 달라진다면 그것은 캐시가 아니라 숨은 상태다. 썸네일 두 캐시의 생성 · 무효화 · 확보는 [Library Spec](/Docs/Specs/library/docunote-library-spec) §6 이 정한다.
 
-**원자적 쓰기 내구성**: `writeAtomic` 은 tmp 파일에 쓴 내용을 rename 하기 전 `fsync` 로 디스크 내구성을 확정한다(`AtomicFile.finishWrite` 순서 동형) — 본문 · 인덱스 · 마커 · 복구 스냅샷 사이드카 등 이 경로를 공유하는 소비자 전체에 일괄 적용된다. 보장 범위는 **파일 내용 1 회 fsync 뿐**이며, 디렉터리 엔트리(rename) 자체의 durability 는 목표 밖이다(과잉 주장 방지). SAF 사용자 URI 로의 export 복사(`.dnote` Export)는 `ContentResolver` 스트림 API 한계로 이 원자 교체 정책을 공유하지 않는다 — 별도 경로다.
+**원자적 쓰기 내구성**: `writeAtomic` 은 tmp 파일에 쓴 내용을 rename 하기 전 `fsync` 로 디스크 내구성을 확정한다(`AtomicFile.finishWrite` 순서 동형) — 본문 · 인덱스 · 마커 · 복구 스냅샷 사이드카 등 이 경로를 공유하는 소비자 전체에 일괄 적용된다. 보장 범위는 **파일 내용 1 회 fsync 뿐**이며, 디렉터리 엔트리(rename) 자체의 durability 는 목표 밖이다(과잉 주장 방지). SAF 사용자 URI 로의 export 복사(`.dnote` Export)는 `ContentResolver` 스트림 API 한계로 이 원자 교체 정책을 공유하지 않는다 — 별도 경로다. 원자 쓰기의 절차와 소비자 전체 목록, 원자 교체만 쓰는 경로(썸네일), 원자 쓰기를 거치지 않는 파일 쓰기의 정본은 [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §6 이다.
 
 사용자 설정 파일(`filesDir/datastore/user_preferences.json`)은 `writeAtomic` 을 거치지 않고 DataStore 자체 쓰기 경로를 쓴다 — 같은 디렉터리의 scratch 파일(`.tmp`)에 기록하고 파일 내용을 fsync 한 뒤 최종 파일로 원자 이동하며, 디렉터리 엔트리는 fsync 하지 않는다. 보장 범위가 `writeAtomic` 과 같은 등급이므로, 앱의 원자적 쓰기 경로는 둘이지만 보장은 약해지지 않는다 ([ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일)).
 
