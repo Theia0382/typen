@@ -143,7 +143,8 @@ class DecisionIdResidueSourceGateTest {
     private companion object {
         /**
          * 등재 이슈별 `git diff --name-status --diff-filter=A <이슈 기점>..HEAD -- app/src` 재실행 결과의
-         * 누적(신설 파일 전량, 이 게이트 자신 포함) — 기점 b464d1ba 분과 기점 3eb08463 분.
+         * 누적(신설 파일 전량, 이 게이트 자신 포함) — 기점 b464d1ba 분과 기점 3eb08463 분, 그리고 기점
+         * c039602d 분.
          */
         private val NEWLY_CREATED_FILES = listOf(
             "src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt",
@@ -208,6 +209,10 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenShapeSelectionMirrorEffectGuardTest.kt",
             "src/test/java/com/starpiece/docunote/BaseTestMainLooperDrainGuardTest.kt",
             "src/test/java/com/starpiece/docunote/RobolectricBaseTestSourceGateTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/rendering/PageOriginPlacementGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/layers/ElementCrossWidthReattributionGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ContentWidthCenterAxisReclampGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/rendering/ContentWidthReclampDecisionTest.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")

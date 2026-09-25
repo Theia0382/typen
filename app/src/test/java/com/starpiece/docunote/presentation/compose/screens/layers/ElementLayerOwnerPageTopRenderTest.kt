@@ -133,7 +133,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
 
     private val mediaContext = RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
 
-    /** 본 파일의 오라클(owner pageTop translate)과 무관한 임의 chrome 리터럴 — 값 자체는 검증 대상이
+    /** 본 파일의 오라클(owner 원점 translate)과 무관한 임의 chrome 리터럴 — 값 자체는 검증 대상이
      * 아니고 신설 필수 인자 배선만 확인한다. */
     private val handleChrome = ResolvedHandleChrome(
         handleRadiusPx = 8f,

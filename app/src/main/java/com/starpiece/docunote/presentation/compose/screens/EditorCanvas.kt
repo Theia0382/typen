@@ -743,9 +743,9 @@ fun EditorCanvas(
     //   [ViewportCalculator.computeFirstPageContentHeightPx] 위임 — [TransformState.centered] 의
     //   pageHeightPx (= 동일 helper) 와 동일 source 이므로 진입 세로 정중앙 (offsetY) cross-check 가
     //   성립한다. cumulative remember 패턴과 동형 (추가 의존성 0 — viewportCalculator/document/dpi
-    //   이미 보유). 첫 페이지 width 는 단일 컬럼 vertical stacking 모델상 page width == cumulative
-    //   content width 이므로 [cumulativeContentWidthPx] 를 X source 로 재사용 (centered offsetX 의
-    //   contentWidth source 와 동일).
+    //   이미 보유). [cumulativeContentWidthPx] 자체가 문서 최대 페이지 폭(가로 중심축 정렬의 기준
+    //   W — 폭이 다른 page 는 그 중심축에 정렬되지 첫 페이지 폭을 따르지 않는다)이라, 별도
+    //   산출 없이 그대로 X source 로 쓴다 (centered offsetX 의 contentWidth source 와 동일).
     val firstPageContentHeightPx = remember(document, dpi) {
         viewportCalculator.computeFirstPageContentHeightPx(document, dpi)
     }
@@ -1378,9 +1378,11 @@ fun EditorCanvas(
             // [FIRST_PAGE_ANCHOR] — 첫 페이지 세로 rect 측정 전용 anchor (폭은 content canvas 폭)
             // (시각 무영향, 테스트 가시성).
             //
-            // CONTENT_ANCHOR (content origin = 첫 페이지 좌상단) 안 자식이므로 origin 이 content
-            // origin 에 정합 → 이 노드의 top-left 와 높이가 첫 페이지의 화면 위치·높이다 (폭은 전
-            // page max).
+            // CONTENT_ANCHOR (content origin = 콘텐츠 열 좌상단 — 최대 폭 page 의 좌단 X · 첫
+            // 페이지 top Y) 안 자식이므로 origin 이 content origin 에 정합한다. 첫 페이지가 문서
+            // 최대 폭 page 면 이 노드의 top-left 가 곧 첫 페이지의 화면 좌상단이지만, 첫 페이지가
+            // 더 좁으면 그 페이지 자신의 좌단은 원점 X 만큼 오른쪽이라 이 노드는 첫 페이지 화면
+            // 위치가 아니라 content 열의 좌상단·높이를 잰다 (폭은 전 page max).
             //
             // span (0,0)~(cumulativeContentW, firstPageH):
             //   width  = cumulativeContentWidthPx — 전 page 의 max 폭(renderer §11.9.1). 페이지별
@@ -2100,9 +2102,10 @@ internal object ContentWidthReclampDecision {
 object EditorCanvasTestTags {
     /**
      * content-anchored sub-Box 태그 — graphicsLayer 가 적용된 inner Box 의 자식으로,
-     * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 페이지 좌상단) 에 정합한다.
-     * 따라서 이 노드의 root 기준 left X 는 화면상 페이지 가로 위치와 동일하다 — 가로 중앙 정렬
-     * 여부(중앙 vs 좌상단)를 결정적으로 측정하는 단일 지점.
+     * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 콘텐츠 열의 좌상단 — 문서
+     * 최대 폭 page 의 좌단 X) 에 정합한다. 따라서 이 노드의 root 기준 left X 는 화면상 콘텐츠 열의
+     * 가로 위치(= 최대 폭 page 의 좌단)와 동일하다 — 가로 중앙 정렬 여부(문서 전체 대칭 vs
+     * 좌상단)를 결정적으로 측정하는 단일 지점.
      *
      * 이 노드의 `size` 는 [ContentCanvasNodeExtentBudget] 으로 절사한 값이다 — 절사 발동 구간의
      * `size.width`/`size.height` 는 원값(cumulative content px)이 아니라 예산 상한이며, 화면상
@@ -2129,8 +2132,10 @@ object EditorCanvasTestTags {
      * 첫 페이지 세로 rect 측정 전용 anchor 태그 (폭은 content canvas 폭) — [CONTENT_ANCHOR]
      * (content origin) 안 자식으로, span `(0,0)~(cumulativeContentW, firstPageH)` 을 차지한다
      * (width = cumulative content width — 전 page 의 max 폭, height = 첫 페이지 content height).
-     * origin 이 content origin (= 첫 페이지 좌상단) 에 정합하므로 이 노드의 top-left 와 높이가
-     * 첫 페이지의 화면 위치·높이다. cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지에서 첫
+     * origin 이 content origin (= 콘텐츠 열 좌상단 — 최대 폭 page 의 좌단 X · 첫 페이지 top Y) 에
+     * 정합한다. 첫 페이지가 문서 최대 폭 page 면 이 노드의 top-left 와 높이가 곧 첫 페이지의 화면
+     * 위치·높이이지만, 첫 페이지가 더 좁으면 그 페이지 자신의 좌단은 원점 X 만큼 오른쪽이다.
+     * cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지에서 첫
      * 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 (AC1) 및 비-소실 (AC2) 검증의 단일
      * 측정 지점으로 분리 부착한다.
      *
