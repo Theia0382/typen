@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -74,25 +75,30 @@ import kotlin.math.roundToInt
  * 플랫폼이 결정), 앵커 좌표는 이 컴포저블이 호출된 자리(트리거를 감싸는 부모 `Box`)의 화면
  * 절대 좌표를 크기 0 [Layout] 의 [androidx.compose.ui.layout.LayoutCoordinates.parentLayoutCoordinates]
  * 로 재고, 카드는 팝업 콘텐츠 루트의 화면 좌표를 뺀 차로 배치한다([placePaletteCard]) — 창
- * 원점이 어긋나도 카드가 앵커에 그대로 붙는다.
+ * 원점이 어긋나도 카드가 앵커에 그대로 붙는다. 두 화면 좌표가 모두 산출되기 전에는 카드를
+ * 배치하지 않는다(보이지 않는다) — 임의 자리에 한 프레임이라도 뜨지 않게 하기 위해서다.
  *
  * # 입력 차단·닫기 수단
  *
  * 창 콘텐츠 루트는 열리면 자동으로 focus 를 갖는다(텍스트 필드가 아니라 `Esc` 수신용). 카드
  * 안 필드가 focus 를 비우면(예: 색상 코드 필드의 `Done`) 창 안에 focus 를 받을 노드가 없어
- * `Esc` 가 죽으므로, 루트가 focus 공백을 감지해 다시 요청한다. 닫기 수단은 X(카드 자체) ·
- * 바깥 탭(포인터 하나 · 카드 밖에서 시작 · 슬롭 안에서 뗌 — 루트 `pointerInput` 이 raw
- * 포인터를 관찰만 하고 소비하지 않아 카드 안 제스처와 경쟁하지 않는다) · `Back`(창이 자체
- * 처리 — 활동의 `OnBackPressedDispatcher` 를 거치지 않는다) · `Esc` · 부모(호출부) 생명주기의
- * `ON_PAUSE` 다. scrim 은 실 터치와 별개로 TalkBack 용 의미 동작 `onClick`(라벨 "닫기")도
- * 낸다.
+ * `Esc` 가 죽으므로, 루트가 자기와 하위를 합친 focus 가 비었음을 관찰해 효과에서 다시
+ * 요청한다. 닫기 수단은 X(카드 자체) · 바깥 탭(포인터 하나 · 카드 밖에서 시작 · 슬롭 안에서
+ * 뗌 — 루트 `pointerInput` 이 raw 포인터를 관찰만 하고 소비하지 않아 카드 안 제스처와 경쟁하지
+ * 않는다) · `Back`(창이 자체 처리 — 활동의 `OnBackPressedDispatcher` 를 거치지 않는다) ·
+ * `Esc` · 부모(호출부) 생명주기의 `ON_PAUSE` 다. scrim 은 실 터치와 별개로 TalkBack 용 의미
+ * 동작 `onClick`(라벨 "닫기")도 낸다. 수명이 긴 관찰자(생명주기 관찰자 · 포인터 판정 루프)도
+ * 닫힘 요청 콜백을 최신 참조로 부른다 — 호출부가 열린 동안 콜백을 바꿔도 첫 컴포지션의 콜백에
+ * 묶이지 않는다.
  *
  * # 양보(claim) 수명
  *
- * 이 컴포저블이 컴포지션에 존재하는 동안 [EditableFocusClaimHold] 로 양보 1을 쥔다 — 별도
- * focus 창이 열려 있는 동안 활동 창의 편집형 필드 재획득 억제에 참여하기 위해서다. 생명주기
- * 관찰은 **부모 컴포지션**에서만 한다 — 팝업 콘텐츠 안의 `LocalLifecycleOwner` 는 창이
- * 승계하는 활동의 것이라, 호출부(편집 화면)의 일시정지 관찰자와 다른 소유자를 본다.
+ * 이 컴포저블이 컴포지션에 존재하는 동안 [EditableFocusClaimHold] 로 양보 1을 쥔다 — 창이
+ * 열린 동안 호출부(편집 화면)가 문서 IME 세션을 끝내되 텍스트 선택을 카드 조작의 적용 대상으로
+ * 보존하고, 닫혀 양보가 풀리면 그 선택을 접게 하는 신호다. 양보 획득은 [Popup] 보다 먼저
+ * 합성되어 창 추가보다 앞선다. 생명주기 관찰은 **부모 컴포지션**에서만 한다 — 팝업 콘텐츠
+ * 안의 `LocalLifecycleOwner` 는 창이 승계하는 활동의 것이라, 호출부(편집 화면)의 일시정지
+ * 관찰자와 다른 소유자를 본다.
  *
  * @param onDismissRequest 위 닫기 수단 전부가 호출하는 닫힘 요청 콜백
  * @param onFocusClaimChanged 컴포지션 수명 동안의 양보 신호
@@ -106,10 +112,12 @@ internal fun PaletteModalWindow(
 ) {
     EditableFocusClaimHold(onFocusClaimChanged)
 
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+
     val parentLifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(parentLifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) onDismissRequest()
+            if (event == Lifecycle.Event.ON_PAUSE) currentOnDismissRequest()
         }
         parentLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { parentLifecycleOwner.lifecycle.removeObserver(observer) }
@@ -152,7 +160,7 @@ internal fun PaletteModalWindow(
         }
 
         val anchor = anchorScreenRect
-        val anchorInContent = if (anchor != null && contentOriginScreen.isSpecified) {
+        val anchorInContent: IntRect? = if (anchor != null && contentOriginScreen.isSpecified) {
             val originX = contentOriginScreen.x.roundToInt()
             val originY = contentOriginScreen.y.roundToInt()
             IntRect(
@@ -162,19 +170,21 @@ internal fun PaletteModalWindow(
                 bottom = anchor.bottom - originY,
             )
         } else {
-            IntRect.Zero
+            null
         }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .onGloballyPositioned { coordinates -> contentOriginScreen = coordinates.positionOnScreen() }
+                // 관찰자를 focus 대상(focusable) 앞에 둔다 — 뒤에 두면 루트 자신이 아니라 하위
+                // 대상의 focus 만 관찰한다.
+                .onFocusChanged { state -> rootHasFocus = state.hasFocus }
                 .focusRequester(focusRequester)
                 .focusable()
-                .onFocusChanged { state -> rootHasFocus = state.hasFocus }
                 .onKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                        onDismissRequest()
+                        currentOnDismissRequest()
                         true
                     } else {
                         false
@@ -200,7 +210,7 @@ internal fun PaletteModalWindow(
                         val distance = (upPosition - downPosition).getDistance()
                         val insideCard = cardWindowRect?.contains(downPosition.round()) == true
                         if (singlePointer && !insideCard && distance <= viewConfiguration.touchSlop) {
-                            onDismissRequest()
+                            currentOnDismissRequest()
                         }
                     }
                 }
@@ -212,7 +222,7 @@ internal fun PaletteModalWindow(
                     .background(MaterialTheme.colorScheme.scrim.copy(alpha = PaletteModalScrimAlpha))
                     .semantics {
                         onClick(label = "닫기") {
-                            onDismissRequest()
+                            currentOnDismissRequest()
                             true
                         }
                     }
@@ -243,13 +253,14 @@ internal fun PaletteModalWindow(
                 },
             ) { measurables, constraints ->
                 val placeable = measurables.single().measure(Constraints())
-                val cardSize = IntSize(placeable.width, placeable.height)
-                val container = IntSize(
-                    width = constraints.maxWidth,
-                    height = (constraints.maxHeight - imeBottomPx).coerceAtLeast(0),
-                )
-                val offset = placePaletteCard(anchorInContent, cardSize, container, verticalMarginPx)
                 layout(constraints.maxWidth, constraints.maxHeight) {
+                    val anchorRect = anchorInContent ?: return@layout
+                    val cardSize = IntSize(placeable.width, placeable.height)
+                    val container = IntSize(
+                        width = constraints.maxWidth,
+                        height = (constraints.maxHeight - imeBottomPx).coerceAtLeast(0),
+                    )
+                    val offset = placePaletteCard(anchorRect, cardSize, container, verticalMarginPx)
                     placeable.placeRelative(offset.x, offset.y)
                 }
             }
