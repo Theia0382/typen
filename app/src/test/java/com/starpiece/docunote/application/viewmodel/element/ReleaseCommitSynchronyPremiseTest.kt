@@ -160,7 +160,7 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
         shapeViewModel.transformController.select(shape.id)
         shapeViewModel.transformController.beginTransform()
         shapeViewModel.transformController.move(0L, 500_000L)
-        shapeViewModel.transformController.rebaseOwner(pageBId, 500_000L)
+        shapeViewModel.transformController.rebaseOwner(pageBId, 0L, 500_000L)
         assertThat(editorViewModel.documentVersion.value).isEqualTo(0L)
         shapeViewModel.transformController.finishTransform()
 

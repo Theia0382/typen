@@ -45,7 +45,8 @@ import org.junit.Test
 import kotlin.math.abs
 
 /**
- * 폭이 다른 page 사이 cross-band 재귀속의 가로 원점 차분 정합 가드 (AC3).
+ * 폭이 다른 page 사이 cross-band 재귀속의 가로 원점 차분 정합 가드 — element 를 문서 최대 폭
+ * 중심축에서 벗어난 폭의 page 사이로 끌 때, 손가락 아래에서 무점프로 연속 이동해야 한다.
  *
  * # 겨냥 결함
  *
