@@ -6,9 +6,9 @@
 |------|------|
 | Date | 2026-09-02 |
 | Status | Draft |
-| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거 / 페이지 나누기·합치기 / 페이지 설정 변경 / cursor·selection 보존 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합) / Editor 화면 focus 계약 / 툴바 탭 패널 정적 구조 계약 / 텍스트 선택 표면 (long-press 단어 선택 · 선택 하이라이트 렌더 · 텍스트 컨텍스트 메뉴) / 색상 팔레트 최근 사용 색 (표시 · 기록 · 영속) |
-| Bounded Context | `domain/editor` + `application/viewmodel` |
-| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) |
+| Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거·순서 조정 / 페이지 나누기·합치기 / 페이지 설정 변경·승계 / cursor·selection 보존·상하 이동 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합 / 저장 실패 스냅샷 보존과 복구 제안) / Editor 화면 focus 계약 / 툴바 탭 패널 정적 구조 계약 / 텍스트 선택 표면 (long-press 단어 선택 · 선택 하이라이트 렌더 · 텍스트 컨텍스트 메뉴 · 선택 핸들 · 다중 tap 단위 선택) / 페이지 설정 표면과 페이지 패널 / element 선택 chrome 의 화면 규격 / 색상 팔레트 최근 사용 색 (표시 · 기록 · 영속). 화면 조립과 포인터 입력 판정은 범위 밖이다(§15) |
+| Bounded Context | Editor (`domain/editor`) · 명령 dispatch·화면 상태 (`application/viewmodel` · `application/viewstate` · `application/autosave`) — Editor 화면 표면(`presentation/compose`)의 행동 계약을 함께 소유한다. 표면을 화면에 붙이는 합성 · 상태 소유 · 결선은 UI 조립 모듈이, 포인터 입력의 판정은 제스처 엔진이 소유한다 |
+| Related | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec), [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec), [Storage Spec](/Docs/Specs/storage/docunote-storage-spec), [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec), [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec), [Shape Spec](/Docs/Specs/shape/docunote-shape-spec), [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) |
 
 ---
 
@@ -2868,20 +2868,21 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 
 ## 15. 본 명세의 범위 [위임]
 
-본 문서는 **Editor 의 동적 동작과 인터페이스 시그니처**를 명세합니다(§18 의 focus 계약·§19 의 툴바 탭 패널 정적 구조 계약 포함). 다음은 별도 명세 영역입니다.
+본 문서는 **Editor 의 동적 동작과 인터페이스 시그니처**, 그리고 **Editor 화면 표면의 행동 계약**을 명세합니다 — focus(§18) · 툴바 탭 패널(§19) · 복구 제안의 재진입 게이트와 표출(§21) · 텍스트 선택 표면(§24) · IME 배치 경계(§25) · 페이지 설정 표면과 페이지 패널(§26) · element 선택 chrome(§27) · 순서 조정 표면(§28) · 색상 팔레트 최근 사용 색(§29). 다음은 별도 명세 영역입니다.
 
 - **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - **LayoutEngine 동적 알고리즘**: layout 계산 / 자동 EphemeralPage 생성·소멸 / cascading reflow / 격상 atomicity / hit test / 캐싱 — [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
-- **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays 를 합성 순서(겹침 층 → 층 안 리스트 순서)대로 그리는 절차 / EMU → pixel 변환
-- **`.dnote` schema 직렬화 형식 명세**
-- **Document Management Module 명세**: DocumentRepository 구현 / atomic write / SHA-256 체크섬
-- **Library Module 명세**: 다중 문서 관리 / 인덱스 / 썸네일
-- **Navigation / Entry Module 명세**: ACTION_VIEW intent 처리 / Library ↔ Editor 라우팅
+- **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays 를 합성 순서(겹침 층 → 층 안 리스트 순서)대로 그리는 절차 / EMU → pixel 변환 — [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec)
+- **`.dnote` schema 직렬화 형식 명세** — [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec)
+- **Document Management Module 명세**: DocumentRepository 구현 / atomic write / SHA-256 체크섬 — [Storage Spec](/Docs/Specs/storage/docunote-storage-spec)
+- **Library Module 명세**: 다중 문서 관리 / 인덱스 / 썸네일 / 저장 실패 마커 · 복구 사이드카 저장소 — [Library Spec](/Docs/Specs/library/docunote-library-spec)
+- **Navigation / Entry Module 명세**: ACTION_VIEW intent 처리 / Library ↔ Editor 라우팅 — [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) 앱 셸 부(§5 · §6)
+- **포인터 입력 판정**: 제스처 상태 기계와 전이표 / hit 해상 순서 / 2-finger 승격 · 충돌 해소 · 취소 / tap 사슬 / 입력 모드와 pre-gate / 엔진-어댑터 경계 계약 — [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec). §24 의 판정 문장은 이 문서의 해당 절을 지목한다
 - **테스트 전략 명세**: invariant 정적 검증 / EditorCommand 단위 테스트 / 격상 트리거 detection 테스트 / IME composing 시나리오 테스트
 - **클립보드 / 드래그 앤 드롭** — 복사·붙여넣기는 §24.4 가 규정, 드래그 앤 드롭은 미도입
 - **페이지 나누기 시 overlay 분할선 교차 케이스 정밀 옵션** (큰 도형 / 손글씨 stroke 의 사용자 선택 — §8.4.2 의 center 기반 기본 정책 외 옵션)
 - **비표준 IME 의 composing preview edge case 처리**
-- **그 외 UI 레이아웃·화면 조립 일반** — 문서 없음(§19 의 탭 패널 계약만 예외)
+- **Editor 화면 조립**: 편집 진입 호스트 / 컴포지션 트리와 3단 레이아웃 / 상태 소유 / 명령 경로 / IME 배치 / 콘텐츠 캔버스 레이어 스택 / 뷰포트 변환 · 좌표 환산 소비 / 툴바 호스팅 / 표면 목록 — [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) Editor 화면 부(§9~§18). 조립 문서가 화면 행동 계약을 이 문서의 절로 위임하는 목록은 그 문서 §1.2 가 가진다([ADR-0148](/Docs/Decisions/ADR-0148-UI조립Spec단일2부구성과화면행동계약의기능Spec귀속))
 
 ---
 
@@ -3046,6 +3047,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 — 최대 폭 변화 시 확대 화면 중심축 고정 · 뷰포트 이동 시 가로 위치 보존 | §24.3 좌표 변환 문단(선택 rect 의 네 변에 페이지 원점을 가산 — 좁은 page 는 `left` / `right` 도 원점의 가로 성분만큼 이동), §18.5 페이지 사각형 X 술어 행(술어는 page-local X 를 폭과 비교만 하고 원점 차감은 소유 페이지 기준 역변환이 소유), §26 도입의 배치 괄호(가로 배치 = 문서 최대 폭 중심축 정렬)의 근거 — 폭이 다른 page 를 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬하고, 페이지 원점을 가로 · 세로 2 차원 값 하나로 받아 적용하게 한 결정이다. 그 귀결로 §18.8 · §24.5 의 페이지 밖 tap(여백 tap ①)은 좁은 page 의 좌 · 우 회색 양쪽에서 대칭으로 성립하고, §24.4 메뉴 anchor 는 `pageLocalEmuToScreenPx` 가 원점을 가산하므로 별도 처분 없이 정합한다. [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) 적용 형태 3항의 가로 배치 문장을 부분 대체하며(세로 누적 · 최대 폭 캔버스 · 초기 맞춤 기준은 ADR-0090 그대로), 배치 규약과 원점 산출 권위의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.4 · §21 이다. §9.4 페이지 전환은 대상 page 로 세로로만 옮기고 가로 위치와 배율을 보존한다(배치 산식 정본 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16.1). `PageSettings` 승계(§26.1 · §26.2) · 명령 dispatch · 커서 · 선택 모델은 이 결정의 영향을 받지 않는다 |
 | [ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | §29.4 최근 사용 색 목록의 영속(사용자 설정 파일 위치 · 손상 시 빈 설정 교체 · 백업 포함 · 읽기·쓰기 예외 흡수의 단일 소유자)과 §29.6 공급 경로(앱 수명 보유자가 값과 기록 콜백만 내린다)의 결정 근거 — 최근 사용 색은 이 계층의 첫 소비자이며, 목록은 문서가 아니라 `.dnote` 에 실리지 않는다 |
 | [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) | 색상 팔레트 최근 사용 색 — 커스텀 피커 절이 닫힐 때 최종 색 1건 기록 · 앱 전역 RGB 목록 6개 | §29 의 주 소유 결정 — 기록 시점(절 닫힘의 최종 확정값 1건 · 일시정지 선기록), 기록 지점을 절의 컴포지션 이탈 한 사건에 결속하는 구조, 앱 전역 RGB 목록과 표면 알파 합성, 최신 우선 6개 1행, 표시 표면 팔레트에 이미 있는 색의 표면별 제외, 기록이 편집 명령이 아니라는 경계(§29.1 · §29.3 · §29.4) |
+| [ADR-0148](/Docs/Decisions/ADR-0148-UI조립Spec단일2부구성과화면행동계약의기능Spec귀속) | UI 조립 Spec 의 단일 2부 구성과 화면 행동 계약의 기능 Spec 귀속 | 메타 Scope · Bounded Context 와 §15 가 Editor 화면 표면의 행동 계약(§18 · §19 · §21 · §24~§29)을 이 문서의 범위로, 그 표면을 화면에 붙이는 합성 · 상태 소유 · 명령 경로 · 결선을 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) 의 범위로 가르는 근거 — 기능 화면의 행동 계약은 그 기능의 Spec 이 소유하고 조립 문서는 행동 계약을 기능 Spec 절로 위임한다. 이 문서의 화면 계약 절은 옮기지 않으며 절 번호를 보존한다 |
 | [ADR-0149](/Docs/Decisions/ADR-0149-제스처판정규칙의제스처Spec소유와어댑터상주판정공시) | 제스처 판정 규칙의 제스처 Spec 소유와 어댑터 상주 판정 공시 | §24.1("element 선택 중 본문 long-press" · "실행층 모드 무관") · §24.9("hit 순서" · "두 진입점" · "핸들 위 tap · long-press" · "2-finger 승격 · 취소" · "Touch 전용") · §24.10("tap 사슬" · "핸들 위 다중 tap" · "미발생 다중 tap" 의 사슬 부분)이 판정을 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) 의 해당 절을 지목하는 한 문장으로 두는 근거 — 제스처 판정 규칙과 엔진-어댑터 경계 계약(이벤트 합성 · pre-gate · 어댑터 상주 판정 · 액션 실행 의무 · 2-펌프)은 Gesture Spec 이 소유하고, 이 문서의 텍스트 선택 절은 명령 · 표면 측 규칙(지점 선택 명령과 결과 · 핸들 표시와 기하 · 선택 정렬과 확장 명령 · 잡기 오프셋 · 외부 소거 관측 · 단위 사상 · 낙하 처분)을 계속 소유하며 절 번호를 보존한다. 코드 대응도 같은 경계로 나뉘어 이 문서에는 명령 · 실행 · 표시 측 앵커만 남는다. 엔진이 입력 모드를 판독하는 배치([ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속))는 이 결정의 영향을 받지 않는다 |
 
 ---
@@ -3354,7 +3356,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ## 21. 저장 실패 스냅샷 격리 보존 + 복구 제안 [계약]
 
-자동 저장 실패(§12.3)가 세션·기기 재시작까지 이어지면 마지막 성공 저장 이후의 편집 내용은 §12.3 의 마커(실패 **사실**)만으로는 되찾을 수 없다. 본 절은 그 최후 방어선 — 실패 시점 편집 문서 **본문**을 본 `.dnote` 와 분리된 위치에 격리 보존하고, Editor 재진입 시 복구를 제안하는 사슬 — 을 규정한다. 결정 근거는 [ADR-0043](/Docs/Decisions/ADR-0043-저장실패스냅샷보존의커버경계)·[ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론)·[ADR-0046](/Docs/Decisions/ADR-0046-복구스냅샷수명정책)·[ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입) 이 소유하며, 본 절은 계약 서술만 담는다. 사이드카 저장소 자체의 구현 계약(경로·2 파일 커밋 프로토콜·세대 대조 산식)은 `RecoverySnapshotStore` 포트(Library 모듈, [Overview §4.2](/Docs/Overview))가 소유하고 여기서 중복 정의하지 않는다.
+자동 저장 실패(§12.3)가 세션·기기 재시작까지 이어지면 마지막 성공 저장 이후의 편집 내용은 §12.3 의 마커(실패 **사실**)만으로는 되찾을 수 없다. 본 절은 그 최후 방어선 — 실패 시점 편집 문서 **본문**을 본 `.dnote` 와 분리된 위치에 격리 보존하고, Editor 재진입 시 복구를 제안하는 사슬 — 을 규정한다. 결정 근거는 [ADR-0043](/Docs/Decisions/ADR-0043-저장실패스냅샷보존의커버경계)·[ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론)·[ADR-0046](/Docs/Decisions/ADR-0046-복구스냅샷수명정책)·[ADR-0048](/Docs/Decisions/ADR-0048-사용자개시1회수동저장액션도입) 이 소유하며, 본 절은 계약 서술만 담는다. 사이드카 저장소 자체의 구현 계약(경로·2 파일 커밋 프로토콜·세대 대조 산식)은 `RecoverySnapshotStore` 포트를 구현하는 Library 모듈의 [Library Spec](/Docs/Specs/library/docunote-library-spec) §9(§9.2 복구 사이드카 · §9.3 세대 대조와 제시 판정)가 소유하고 여기서 중복 정의하지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt:handleSaveFailure`.
 
@@ -3440,7 +3442,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
   - 스냅샷이 손상되어 `readDocument` 가 `null` 을 반환하면 저장소가 이미 양 파일을 소거한 상태이고, host 는 "복구할 수 없습니다" 표출만 하고 표준 경로(디스크 본 로드 또는 `LoadFailedDialog`)로 폴백한다.
 - **폐기** — `clear(item.id)` 호출(흡수) 후 표준 경로로 진입(`Error` 분기는 `onNavigateUp`).
 
-선택 상태는 `rememberSaveable(key = itemId)` 로 보존된다 — 선택 전 이탈(앱 전환·프로세스 종료)은 `EditorContent` 가 composition 되지 않은 상태이므로 자동 저장이 기동한 적이 없고, 따라서 저장 성공 소거 훅(§21.5)이 발화할 수 없다. **미선택 상태에서 사이드카가 무통보로 소멸하는 경로가 이 구조로 원천 차단된다**(불변식 I-EG2 — §21.4.1).
+선택 상태는 `rememberSaveable(key = itemId)` 로 보존된다 — 선택 전 이탈(앱 전환·프로세스 종료)은 `EditorContent` 가 composition 되지 않은 상태이므로 자동 저장이 기동한 적이 없고, 따라서 저장 성공 소거 훅(§21.5)이 발화할 수 없다. 이 렌더 분기 결선(불변식 I-EG2 — §21.4.1)으로 **Editor 쪽 소거 경로는 미선택 사이드카를 지우지 못한다**. 다만 앱 조작 가운데 문서를 남긴 채 미선택 사이드카를 복구 제안 없이 지우는 현행 경로가 Editor 밖에 하나 있다 — Library 의 이름 변경이다. 이름 변경은 본문을 다시 써서 본 파일의 수정 시각을 바꾸므로, 다음 진입의 `findProposable` 이 이를 계보 단절로 판정해 사이드카를 지우고 `null` 을 돌려준다([Library Spec](/Docs/Specs/library/docunote-library-spec) §9.3). 그 진입은 복구 제안 modal 없이 표준 경로로 들어가고, 이름 변경은 저장 실패 마커를 지우지 않으므로 편집 화면에 진입하면 재진입 마커 Snackbar(§21.6 ③)는 표출된다 — 실패 사실은 통보되지만 격리 보존했던 편집분은 되찾을 수 없다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:LoadResult`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog`.
 
