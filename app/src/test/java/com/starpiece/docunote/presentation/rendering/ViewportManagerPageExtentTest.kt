@@ -73,15 +73,15 @@ class ViewportManagerPageExtentTest : BaseTest() {
     }
 
     /**
-     * ⓑ [A4 세로, A4 wide] — 누적 폭·누적 높이·`pageTopContentPx` 가 실효 치수로 정합.
+     * ⓑ [A4 세로, A4 wide] — 누적 폭·누적 높이·`pageOriginContentPx` 의 y 성분이 실효 치수로 정합.
      *
      * 손 산출(160dpi): A4 세로 7,560,000/5,715 = 1322.8346, 10,692,000/5,715 = 1870.8661 /
      * A4 wide 10,692,000/5,715 = 1870.8661, 7,560,000/5,715 = 1322.8346. 누적 폭 =
      * max(1322.8346, 1870.8661) = 1870.8661. 누적 높이 = 1870.8661 + 1322.8346 = 3193.7008.
-     * page2 앞 누적(`pageTopContentPx`) = page1 높이 = 1870.8661.
+     * page2 앞 누적(`pageOriginContentPx` 의 y) = page1 높이 = 1870.8661.
      */
     @Test
-    fun cumulativeWidthAndHeight_andPageTopContentPx_matchEffectiveDimensions() {
+    fun cumulativeWidthAndHeight_andPageOriginContentPx_matchEffectiveDimensions() {
         val document = buildDocument(
             PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4 세로
             PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // A4 wide
@@ -89,7 +89,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
 
         val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
         val heightPx = viewportManager.computeCumulativeContentHeightPx(document, dpi)
-        val page2TopPx = viewportManager.pageTopContentPx(document, document.pages[1].id, dpi)
+        val page2TopPx = viewportManager.pageOriginContentPx(document, document.pages[1].id, dpi)?.y
 
         assertThat(widthPx).isWithin(0.01f).of(1870.8661f)
         assertThat(heightPx).isWithin(0.01f).of(3193.7008f)

@@ -53,11 +53,11 @@ class SelectionLayerScreenRectTest : BaseTest() {
     }
 
     /**
-     * 두 번째 page fragment 는 `pageTopContentPx` 가산으로 `top`/`bottom` 이 그만큼 밀린다 —
-     * pageTop 가산 관측을 첫 page 결과와의 y 차이로 별도 단언한다.
+     * 두 번째 page fragment 는 `pageOriginContentPx` 가산으로 `top`/`bottom` 이 그만큼 밀린다 —
+     * 원점 가산 관측을 첫 page 결과와의 y 차이로 별도 단언한다.
      */
     @Test
-    fun `computeSelectionScreenRects adds pageTopContentPx for second page fragment`() {
+    fun `computeSelectionScreenRects adds pageOriginContentPx for second page fragment`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 2)
         val pageTop = 1000f
         val pageViewports = listOf(

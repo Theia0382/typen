@@ -394,12 +394,12 @@ class ElementCrossPageRelocateTest : BaseTest() {
             val oldOwner = underTest.ephemeralOwnerPageId.value!!
             ctx.preRebaseCenterGlobalPxY =
                 CoordinateSystem.emuToPixel(effectiveCenterY(underTest), dpi) +
-                    viewportManager.pageTopContentPx(document, oldOwner, dpi)!!
+                    viewportManager.pageOriginContentPx(document, oldOwner, dpi)!!.y
             callOriginal()
             val newOwner = underTest.ephemeralOwnerPageId.value!!
             ctx.postRebaseCenterGlobalPxY =
                 CoordinateSystem.emuToPixel(effectiveCenterY(underTest), dpi) +
-                    viewportManager.pageTopContentPx(document, newOwner, dpi)!!
+                    viewportManager.pageOriginContentPx(document, newOwner, dpi)!!.y
             ctx.rebaseCount++
         }
         return ctx

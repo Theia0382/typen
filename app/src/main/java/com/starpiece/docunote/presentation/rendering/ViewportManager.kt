@@ -866,11 +866,6 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         return null
     }
 
-    override fun pageTopContentPx(document: Document, pageId: PageId, dpi: Float): Float? {
-        // page 원점의 세로 성분(y) 만을 반환하는 편의 접근자 — 신규 누적 loop 도입 0 (DRY).
-        return pageOriginContentPx(document, pageId, dpi)?.y
-    }
-
     /**
      * EMU [Long] -> content space pixel 변환 helper (page 치수 + page-local 밴드 EMU 환산 공용).
      *

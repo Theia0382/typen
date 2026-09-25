@@ -300,8 +300,8 @@ class EphemeralIdReflowNotificationGuardTest : BaseTest() {
      *
      * pre-fix(자식 id 전량 재발급): reflow 후 문서에 요청 대상 id 가 더 이상 존재하지 않아
      * [com.starpiece.docunote.presentation.rendering.ViewportManager.computePageJumpTransform]
-     * 의 `pageTopContentPx` 조회가 미발견으로 no-op 되어(`ViewportManager.kt:397`) 점프가
-     * 조용히 소실된다. 자식 chain 길이가 불변인 reflow 아래 순번 재사용이 적용되면 요청 대상
+     * 의 `pageOriginContentPx` 조회가 미발견으로 no-op 되어 점프가 조용히 소실된다. 자식 chain
+     * 길이가 불변인 reflow 아래 순번 재사용이 적용되면 요청 대상
      * id 가 reflow 후에도 존속해 점프가 정상 성립한다.
      */
     @Config(manifest = Config.NONE, sdk = [33], qualifiers = "mdpi")

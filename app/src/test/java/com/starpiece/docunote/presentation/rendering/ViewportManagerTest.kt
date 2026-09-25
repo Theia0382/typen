@@ -80,8 +80,8 @@ class ViewportManagerTest : BaseTest() {
     // ==============================
 
     /**
-     * getPageViewports: 1 페이지 단순 viewport (전체 가시) — 멤버십과 `pageTopContentPx`
-     * 를 함께 봉인한다 (단일 page 는 누적 top 이 0f).
+     * getPageViewports: 1 페이지 단순 viewport (전체 가시) — 멤버십과 `pageOriginContentPx`
+     * 를 함께 봉인한다 (단일 page 는 누적 원점이 (0f, 0f)).
      */
     @Test
     fun `getPageViewports returns single page when fully visible`() {
@@ -104,7 +104,7 @@ class ViewportManagerTest : BaseTest() {
 
     /**
      * getPageViewports: 다중 page 가시 (2 페이지 모두 viewport 교차) — 멤버십·순서와
-     * `pageTopContentPx` 누적 산출(2번째 page top == 첫 page 높이 리터럴)을 함께 봉인한다.
+     * `pageOriginContentPx` 누적 산출(2번째 page top == 첫 page 높이 리터럴)을 함께 봉인한다.
      * 기대값은 A4 세로 높이 리터럴(10,692,000 EMU → px)이며 누적 산출점을 재유도하지 않는다.
      */
     @Test
@@ -148,36 +148,6 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(viewportPages).hasSize(1)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
-    }
-
-    /**
-     * pageTopContentPx(document, pageId, dpi) — 대상 page 앞 누적 높이(content px) 산출. 전체
-     * document 누적 기반이라 owner page 가 viewport 밖이어도 항상 해결한다(scroll/viewport 무관).
-     * 기대값은 A4 세로 높이 리터럴(10,692,000 EMU → px)로, 누적 산출점을 재유도하지 않는다.
-     */
-    @Test
-    fun `pageTopContentPx returns cumulative top before target page`() {
-        val document = buildTwoPagePortraitA4Document()
-        val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
-
-        // 첫 page 앞 누적 = 0.
-        assertThat(viewportManager.pageTopContentPx(document, document.pages[0].id, CoordinateSystem.DEFAULT_DPI))
-            .isEqualTo(0f)
-
-        // 둘째 page 앞 누적 = 첫 page 높이(px) — 독립 리터럴.
-        val secondTop = viewportManager.pageTopContentPx(document, document.pages[1].id, CoordinateSystem.DEFAULT_DPI)
-        assertThat(secondTop).isNotNull()
-        assertThat(kotlin.math.abs(secondTop!! - firstPageHeightPx)).isLessThan(1f)
-    }
-
-    /**
-     * pageTopContentPx — document.pages 에 없는 pageId 는 null.
-     */
-    @Test
-    fun `pageTopContentPx returns null for pageId absent from document`() {
-        val document = buildTwoPagePortraitA4Document()
-        assertThat(viewportManager.pageTopContentPx(document, PageId.generate(), CoordinateSystem.DEFAULT_DPI))
-            .isNull()
     }
 
     // ==============================
@@ -289,7 +259,7 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        // FIX 관측 (production 실측): 멤버십 2건 + 순서 + pageTopContentPx.
+        // FIX 관측 (production 실측): 멤버십 2건 + 순서 + pageOriginContentPx.
         assertThat(viewportPages).hasSize(2)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
         assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)

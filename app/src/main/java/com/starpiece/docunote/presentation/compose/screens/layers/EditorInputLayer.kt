@@ -3480,7 +3480,7 @@ private fun reattributeOwnerIfCrossedBand(
     dpi: Float
 ) {
     val oldOwner = controller.ephemeralOwnerPageId.value ?: return
-    val oldTopPx = inputCoordinateResolver.pageTopContentPx(documentProvider(), oldOwner, dpi) ?: return
+    val oldTopPx = inputCoordinateResolver.pageOriginContentPx(documentProvider(), oldOwner, dpi)?.y ?: return
 
     // element 의 **현 실제(가시) 중심**(owner page-local) → content-global content pixel (owner
     // pageTop 가산). move 는 base geometry([bounds]) 를 고정한 채 [ElementTransform.offset] 에
@@ -3509,7 +3509,7 @@ private fun reattributeOwnerIfCrossedBand(
 
     // Δtop = old/new owner pageTop 차분(px)을 EMU 로 — transform.offset 에 누적해 effective 위치를
     // 새 owner page-local 로 정합하되 절대 content 위치는 불변(page 간 상수 pageTop 차분과 상쇄).
-    val newTopPx = inputCoordinateResolver.pageTopContentPx(documentProvider(), newBand, dpi) ?: return
+    val newTopPx = inputCoordinateResolver.pageOriginContentPx(documentProvider(), newBand, dpi)?.y ?: return
     val deltaYEmu = CoordinateSystem.pixelToEMU(oldTopPx - newTopPx, dpi)
     controller.rebaseOwner(newBand, deltaYEmu)
 }

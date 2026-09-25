@@ -63,6 +63,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
@@ -487,14 +488,15 @@ fun EditorCanvas(
 
     // 커서 추종 스크롤 트리거 키 (hoist) — [caretPosition] 의 content-space rect 를 결정하는
     //   최소 튜플이다. `pageId`·`rect`(전체 — left 만 바뀌는 같은 줄 타이핑도 추종 대상이므로
-    //   세로 성분만으로 줄이지 않는다)·`pageTopContentPx`(비가시 페이지에도 유효한 SSoT,
-    //   [InputCoordinateResolver.pageTopContentPx])로 구성한다. `transformState`·`viewportSize`
+    //   세로 성분만으로 줄이지 않는다)·`pageTopPx`(비가시 페이지에도 유효한 SSoT,
+    //   [InputCoordinateResolver.pageOriginContentPx] 의 세로 성분만 — 가로 위치는 보존 계약
+    //   이라 키에 싣지 않는다)로 구성한다. `transformState`·`viewportSize`
     //   는 키에 포함하지 않는다 — 포함하면 pan/zoom·리사이즈마다 재평가되어 자기 루프와
     //   AC3-a(팬/줌 비유발)를 깬다. `document` 인스턴스도 키가 아니다 — 손글씨 stroke 커밋 등
     //   caret 무관 편집마다 재평가되는 것을 피한다.
     val caretFollowKey: CaretFollowKey? = remember(caretPosition, document, dpi) {
         caretPosition?.let { cp ->
-            inputCoordinateResolver.pageTopContentPx(document, cp.pageId, dpi)?.let { pageTop ->
+            inputCoordinateResolver.pageOriginContentPx(document, cp.pageId, dpi)?.y?.let { pageTop ->
                 CaretFollowKey(cp.pageId, cp.rect, pageTop)
             }
         }
@@ -568,28 +570,28 @@ fun EditorCanvas(
     val imageEphemeralOwnerPageId by (imageViewModel?.imageEphemeralOwnerPageId
         ?: remember { MutableStateFlow<PageId?>(null) }).collectAsState()
 
-    // ephemeral 렌더 레이어(ShapeLayer/ImageLayer)에 하향할 owner page pageTop(content pixel).
+    // ephemeral 렌더 레이어(ShapeLayer/ImageLayer)에 하향할 owner page 원점(content pixel, X·Y).
     //   effective owner = ephemeralOwnerPageId(재귀속 override) ?: findOwnerPageId(committed owner).
-    //   owner page 가 viewport 밖이어도 전체 document 누적 기반 pageTopContentPx 로 항상 해결된다.
+    //   owner page 가 viewport 밖이어도 전체 document 누적 기반 page 원점 산출로 항상 해결된다.
     //   (a) ownerId == null 은 두 하위 경우다 — ① 선택 없음: 그릴 대상 자체가 없어 값이 소비되지
     //       않는다. ② 선택은 있으나 findOwnerPageId 미발견: 이 null 은 (b) 와 마찬가지로 소비
     //       레이어의 블록 미진입(draw 억제)으로 **실제 소비된다** — 값 미사용이 아니다.
-    //   (b) ownerId != null 인데 pageTopContentPx 가 null(owner page 부재) 이면 그 자체를 null 로
-    //       전달한다 — `?: 0f` 로 접지 않는다(P12: 1페이지 밴드 오위치 재생산 통로 폐쇄). 소비
-    //       레이어(ShapeLayer/ImageLayer)가 null 프레임을 그리지 않는다(P3 와 동일 규율).
-    val shapeOwnerPageTopContentPx: Float? = remember(
+    //   (b) ownerId != null 인데 page 원점이 null(owner page 부재) 이면 그 자체를 null 로
+    //       전달한다 — `?: PointPx.ORIGIN` 으로 접지 않는다(1페이지 밴드 오위치 재생산 통로
+    //       폐쇄). 소비 레이어(ShapeLayer/ImageLayer)가 null 프레임을 그리지 않는다.
+    val shapeOwnerOriginPx: PointPx? = remember(
         selectedShapeElement?.id, shapeEphemeralOwnerPageId, document, dpi
     ) {
         val ownerId = shapeEphemeralOwnerPageId
             ?: selectedShapeElement?.id?.let { document.findOwnerPageId(it) }
-        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) }
+        ownerId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
-    val imageOwnerPageTopContentPx: Float? = remember(
+    val imageOwnerOriginPx: PointPx? = remember(
         selectedImageElement?.id, imageEphemeralOwnerPageId, document, dpi
     ) {
         val ownerId = imageEphemeralOwnerPageId
             ?: selectedImageElement?.id?.let { document.findOwnerPageId(it) }
-        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) }
+        ownerId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
 
     // committed 합성에서 제외할 element id set — ephemeral-active 동안 해당 선택 element id 를
@@ -1009,7 +1011,7 @@ fun EditorCanvas(
             Log.d(
                 "EditorCanvas",
                 "follow offsetY ${base.offsetY}→${target.offsetY} key=(page=${key.pageId.raw.take(8)}," +
-                    "rect=${key.rect},pageTop=${key.pageTopContentPx}) scale=${target.scale} vpH=${viewportSize.height}"
+                    "rect=${key.rect},pageTop=${key.pageTopPx}) scale=${target.scale} vpH=${viewportSize.height}"
             )
         }
         transformState = target                                                       // 직접 set(self-trip 차단)
@@ -1443,12 +1445,12 @@ fun EditorCanvas(
             // 책임: live stroke preview + ERASER 시각 커서 시각화 (SRP). InputMode 결합 분기 부재
             // — stylus 입력 = "항상 손글씨" 의미 정합. [HandwritingViewModel.liveStroke] /
             // [HandwritingViewModel.eraserCursor] StateFlow 를 각각 collect →
-            // owner(그린 밴드) pageTop 을 항별로 해석([InputCoordinateResolver.pageTopContentPx],
-            // 레이어 내부 — P6) → PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER) +
+            // owner(그린 밴드) 페이지 원점을 항별로 해석([InputCoordinateResolver.pageOriginContentPx],
+            // 레이어 내부) → PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER) +
             // ERASER 커서 원(실제 히트 반경 소비).
             //
-            // 시각 무영향 보장 — 두 상태 null / owner pageTop 미해결 시 그 항만 skip → 사용자 입력
-            // 0 시점 또는 owner 미해결 병적 일시 상태에서 시각 영향 0(P3, 0f fallback 없음).
+            // 시각 무영향 보장 — 두 상태 null / owner 원점 미해결 시 그 항만 skip → 사용자 입력
+            // 0 시점 또는 owner 미해결 병적 일시 상태에서 시각 영향 0(원점 fallback 없음).
             // graphicsLayer transform 영역 안 → zoom + pan 시 preview stroke 도 page 따라감.
             //
             // defensive guard — handwritingViewModel non-null 시 진입. owner 는 캐럿(cursor)이
@@ -1490,16 +1492,16 @@ fun EditorCanvas(
             // ============================================================================
             if (shapeViewModel != null && shapeRenderer != null) {
                 val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
-                // liveShape 프리뷰의 owner pageTop — LiveShapeState.ownerPageId(그리기 시작 시점
-                //   각인값)만을 소비한다(선택 도형 owner 항과 별도 SSoT, P4). remember key 가
+                // liveShape 프리뷰의 owner 원점 — LiveShapeState.ownerPageId(그리기 시작 시점
+                //   각인값)만을 소비한다(선택 도형 owner 항과 별도 SSoT). remember key 가
                 //   ownerPageId(stroke 중 불변)라 드래그 프레임마다 재해석하지 않는다(120Hz 예산
                 //   무접촉). null(owner 미해결)이면 ShapeLayer 의 liveShape 블록이 그 프레임
-                //   진입하지 않는다(P3 — 0f 대입 경로 자체가 없다).
-                val liveShapeOwnerPageTop: Float? = remember(
+                //   진입하지 않는다(원점 fallback 대입 경로 자체가 없다).
+                val liveShapeOwnerOriginPx: PointPx? = remember(
                     liveShapeState?.ownerPageId, document, dpi
                 ) {
                     liveShapeState?.ownerPageId?.let {
-                        inputCoordinateResolver.pageTopContentPx(document, it, dpi)
+                        inputCoordinateResolver.pageOriginContentPx(document, it, dpi)
                     }
                 }
                 // selectedShapeElement / shapeEphemeralActive / mediaContext 는 상위 스코프에서
@@ -1507,13 +1509,13 @@ fun EditorCanvas(
                 //   ephemeral-body(본 Layer)가 단일 참조한다.
                 ShapeLayer(
                     liveShapeState = liveShapeState,
-                    // P3: null 이면 ShapeLayer 의 liveShape 블록이 진입하지 않는다 — 0f 대입 경로
-                    //   자체가 없다(호출부에서 liveShapeState 를 null 로 치환하는 "두 표현식 동기화"
-                    //   규율에 맡기지 않는다).
-                    liveShapeOwnerPageTopContentPx = liveShapeOwnerPageTop,
+                    // null 이면 ShapeLayer 의 liveShape 블록이 진입하지 않는다 — fallback 대입
+                    //   경로 자체가 없다(호출부에서 liveShapeState 를 null 로 치환하는 "두 표현식
+                    //   동기화" 규율에 맡기지 않는다).
+                    liveShapeOwnerOriginPx = liveShapeOwnerOriginPx,
                     selectedShapeElement = selectedShapeElement,
                     shapeEphemeralActive = shapeEphemeralActive,
-                    ownerPageTopContentPx = shapeOwnerPageTopContentPx,
+                    ownerOriginPx = shapeOwnerOriginPx,
                     mediaContext = mediaContext,
                     shapeRenderer = shapeRenderer,
                     transformState = TransformState.IDENTITY,
@@ -1547,7 +1549,7 @@ fun EditorCanvas(
                 ImageLayer(
                     selectedImageElement = selectedImageElement,
                     imageEphemeralActive = imageEphemeralActive,
-                    ownerPageTopContentPx = imageOwnerPageTopContentPx,
+                    ownerOriginPx = imageOwnerOriginPx,
                     mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
                     transformState = TransformState.IDENTITY,
@@ -1956,8 +1958,10 @@ private data class CenterTrigger(
  * - [pageId] : 오버플로 자식 진입·백스페이스 병합 상향 등 표시 페이지 전환을 포착한다.
  * - [rect] : page-local EMU 전체(top/bottom 뿐 아니라 left 도 포함) — 같은 줄 타이핑은 left 만
  *   바뀌므로, 세로 성분만으로 키를 줄이면 첫 글자 입력이 키 변화로 관측되지 않는다.
- * - [pageTopContentPx] : 커서 페이지 이전 페이지의 `ApplyPageSettings` 등 reflow 로 page-local
- *   rect 는 불변인 채 content rect 만 옮겨지는 경로를 포착한다.
+ * - [pageTopPx] : 커서 페이지 이전 페이지의 `ApplyPageSettings` 등 reflow 로 page-local
+ *   rect 는 불변인 채 content rect 만 옮겨지는 경로를 포착한다. 페이지 원점의 세로 성분만
+ *   싣는다 — 가로 성분을 실으면 다른 페이지의 폭 변화만으로 이 페이지 원점 X 가 바뀌어 caret
+ *   이동과 무관한 재추종이 발화한다(가로 위치는 보존 계약).
  *
  * `transformState`/`viewportSize`/`document` 인스턴스는 의도적으로 제외한다 — 포함하면 pan/zoom·
  * 리사이즈·caret 무관 편집마다 재평가되어 자기 루프 또는 과다 발화가 된다.
@@ -1965,7 +1969,7 @@ private data class CenterTrigger(
 private data class CaretFollowKey(
     val pageId: PageId,
     val rect: RectEMU,
-    val pageTopContentPx: Float
+    val pageTopPx: Float
 )
 
 /**

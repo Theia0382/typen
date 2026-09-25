@@ -141,7 +141,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
         assertThat(result).isNull()
     }
 
-    /** owner page 가 [Document.pages] 에 없으면 null (pageTopContentPx null → 전파). */
+    /** owner page 가 [Document.pages] 에 없으면 null (pageOriginContentPx null → 전파). */
     @Test
     fun `contentPixelToOwnerPageLocalEMU returns null for owner page absent from document`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)

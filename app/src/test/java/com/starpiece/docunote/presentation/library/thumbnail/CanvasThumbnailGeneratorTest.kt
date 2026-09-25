@@ -641,8 +641,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      *
      * # 첫 호출만 기록
      *
-     * `renderViewport`(파이프라인) 은 page advance 목적으로 자신의 `canvas.translate(0f,
-     * pageTopContentPx)` 를 한 번 더 호출한다(썸네일은 `pageTopContentPx = 0f` 라 항등).
+     * `renderViewport`(파이프라인) 은 page advance 목적으로 자신의 `canvas.translate(origin.x,
+     * origin.y)` 를 한 번 더 호출한다(썸네일은 원점이 `PointPx.ORIGIN` 이라 항등).
      * 표면-정합 변환은 그 이전, 즉 **첫 `translate`/`scale` 호출**이므로 이후 호출은 무시한다.
      */
     private fun recordTransform(document: Document, stack: ThumbnailRenderingStack): RecordedTransform {

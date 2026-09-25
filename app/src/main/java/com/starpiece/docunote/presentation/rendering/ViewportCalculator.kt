@@ -210,9 +210,8 @@ interface ViewportCalculator {
      * page-local EMU 밴드를 여백 밴드([TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 상하로
      * 들여놓은 가시 영역) 안으로 최소 이동으로 들여오는 [TransformState] 산출 (얇은 위임).
      *
-     * pageTop = [pageTopContentPx][InputCoordinateResolver.pageTopContentPx]
-     * ([pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 y 성분 — 가로 위치
-     * 보존 계약이라 y 만 쓴다), 밴드 px = pageTop + `emuLongToPixel(rectPageLocal.top /
+     * pageTop = [pageOriginContentPx][InputCoordinateResolver.pageOriginContentPx] 의 y 성분
+     * (가로 위치 보존 계약이라 y 만 쓴다), 밴드 px = pageTop + `emuLongToPixel(rectPageLocal.top /
      * bottom, dpi)` (page height 환산과 동일 dpi 권위). [TransformState.bringBandIntoViewOffsetY]
      * 에 밴드 px + viewport 크기 +
      * [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center]

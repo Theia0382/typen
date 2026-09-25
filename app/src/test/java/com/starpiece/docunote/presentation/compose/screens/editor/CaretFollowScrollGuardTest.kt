@@ -69,7 +69,7 @@ import org.robolectric.shadows.ShadowLog
  * [PageNavigationGuardHarness] 의 모든 fixture 는 페이지 높이가 균일(900px, PermanentPage /
  * EphemeralPage 무관 — 자식은 부모 [PermanentPage.pageSettings] 를 그대로 승계한다)하므로,
  * 임의 페이지의 pageTop 은 `document.pages` 안 순번(0-based) × 900px 로 손계산한다 — 검증 대상
- * `pageTopContentPx` 를 호출하지 않는다(R8).
+ * `pageOriginContentPx` 를 호출하지 않는다(오라클 재유도 회피).
  *
  * # arming leg (L12 전반 / L13) 의 판별력
  *

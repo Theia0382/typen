@@ -30,8 +30,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 3. **page 원점** ([pageOriginContentPx]) — 대상 [PageId] 의 좌상단이 content 공간에서 갖는
  *    위치([PointPx] — x 는 문서 최대 폭 중심축 정렬, y 는 앞선 page 들의 누적 높이) 를 산출한다.
  *    owner≠band element 의 ephemeral 렌더 레이어(owner 원점 주입)와 입력 레이어 (cross-page
- *    재귀속 band 판정) 가 함께 소비한다. [pageTopContentPx] 는 이 값의 세로 성분(y) 만을 반환하는
- *    편의 접근자다.
+ *    재귀속 band 판정) 가 함께 소비한다. 가로 위치를 보존해야 하는 소비자(페이지 점프·커서
+ *    추종)는 이 값의 세로 성분(`.y`)만을 취한다.
  *
  * [pageLocalEmuToScreenPx] 는 page-local EMU anchor 를 viewport-local pixel 로 되돌리는 forward
  * 역이다.
@@ -250,19 +250,6 @@ interface InputCoordinateResolver {
      * @see pageLocalToContentGlobalEMU
      */
     fun pageOriginContentPx(document: Document, pageId: PageId, dpi: Float): PointPx?
-
-    /**
-     * [pageOriginContentPx] 의 세로 성분(y) 만을 반환하는 편의 접근자 — 페이지 점프·커서 추종처럼
-     * 가로 위치를 보존해야 하는 소비자가 쓴다.
-     *
-     * @param document 누적 산출 대상 [Document].
-     * @param pageId pageTop 을 구할 page 의 [PageId].
-     * @param dpi 매체 dpi.
-     * @return [pageId] 의 page 원점 y 성분, 또는 null ([pageId] 가 [Document.pages] 에 없음).
-     *
-     * @see pageOriginContentPx
-     */
-    fun pageTopContentPx(document: Document, pageId: PageId, dpi: Float): Float?
 
     /**
      * Page-local EMU anchor 를 viewport-local pixel [Offset] 으로 변환한다 (forward, owner
