@@ -65,7 +65,9 @@ interface LibraryRepository {
      * 빈 `.dnote` 파일을 즉시 디스크에 작성하고 [LibraryItem]을 발급한다.
      * 호출 측은 반환된 `item.id`로 즉시 `editor/{itemId}`에 navigate할 수 있다.
      *
-     * @param displayName 사용자 표시 이름. `null`이면 파일명에서 파생 (예: `docunote_20260428_115602`).
+     * @param displayName 사용자 표시 이름. `null`이면 기존 표시명과 겹치지 않는 기본 표시명
+     *   (`새 문서`, 겹치면 `새 문서 (2)` · `새 문서 (3)` …)을
+     *   [com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator] 가 만든다.
      * @return 생성된 [LibraryItem] (id 발급 완료, sourceUri에 빈 파일 존재 보장)
      * @throws com.starpiece.docunote.domain.exception.DocumentException 파일 쓰기 실패 등
      */
