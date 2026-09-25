@@ -270,7 +270,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 | `LibraryRepository.saveDocument(itemId, document)` | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` |
 | `RecoverySnapshotStore` (저장 실패 스냅샷 격리 보존 포트) | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:RecoverySnapshotStore` |
 | `SaveFailureStore` (저장 실패 사실 영속 기록 포트) | Library — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/SaveFailureStore.kt:SaveFailureStore` |
-| `TextClipboardHost` (클립보드 잘라내기·복사·붙여넣기·삭제·활성 술어 포트) | Navigation / Entry — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:TextClipboardHost` |
+| `TextClipboardHost` (클립보드 잘라내기·복사·붙여넣기·삭제·활성 술어 포트) | [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §2.1 · §4.5 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:TextClipboardHost` |
 | `Logger` (진단 채록 · stale 폴백 경고, 기본 `NoOpLogger`) | DI · Logging (전담 Spec 없음) | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
 
 Editor 가 제공하는 API (Inbound) 는 §13.5 입니다.
