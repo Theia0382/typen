@@ -3046,6 +3046,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 — 최대 폭 변화 시 확대 화면 중심축 고정 · 뷰포트 이동 시 가로 위치 보존 | §24.3 좌표 변환 문단(선택 rect 의 네 변에 페이지 원점을 가산 — 좁은 page 는 `left` / `right` 도 원점의 가로 성분만큼 이동), §18.5 페이지 사각형 X 술어 행(술어는 page-local X 를 폭과 비교만 하고 원점 차감은 소유 페이지 기준 역변환이 소유), §26 도입의 배치 괄호(가로 배치 = 문서 최대 폭 중심축 정렬)의 근거 — 폭이 다른 page 를 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬하고, 페이지 원점을 가로 · 세로 2 차원 값 하나로 받아 적용하게 한 결정이다. 그 귀결로 §18.8 · §24.5 의 페이지 밖 tap(여백 tap ①)은 좁은 page 의 좌 · 우 회색 양쪽에서 대칭으로 성립하고, §24.4 메뉴 anchor 는 `pageLocalEmuToScreenPx` 가 원점을 가산하므로 별도 처분 없이 정합한다. [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) 적용 형태 3항의 가로 배치 문장을 부분 대체하며(세로 누적 · 최대 폭 캔버스 · 초기 맞춤 기준은 ADR-0090 그대로), 배치 규약과 원점 산출 권위의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.4 · §21 이다. §9.4 페이지 전환은 대상 page 로 세로로만 옮기고 가로 위치와 배율을 보존한다(배치 산식 정본 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16.1). `PageSettings` 승계(§26.1 · §26.2) · 명령 dispatch · 커서 · 선택 모델은 이 결정의 영향을 받지 않는다 |
 | [ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | §29.4 최근 사용 색 목록의 영속(사용자 설정 파일 위치 · 손상 시 빈 설정 교체 · 백업 포함 · 읽기·쓰기 예외 흡수의 단일 소유자)과 §29.6 공급 경로(앱 수명 보유자가 값과 기록 콜백만 내린다)의 결정 근거 — 최근 사용 색은 이 계층의 첫 소비자이며, 목록은 문서가 아니라 `.dnote` 에 실리지 않는다 |
 | [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) | 색상 팔레트 최근 사용 색 — 커스텀 피커 절이 닫힐 때 최종 색 1건 기록 · 앱 전역 RGB 목록 6개 | §29 의 주 소유 결정 — 기록 시점(절 닫힘의 최종 확정값 1건 · 일시정지 선기록), 기록 지점을 절의 컴포지션 이탈 한 사건에 결속하는 구조, 앱 전역 RGB 목록과 표면 알파 합성, 최신 우선 6개 1행, 표시 표면 팔레트에 이미 있는 색의 표면별 제외, 기록이 편집 명령이 아니라는 경계(§29.1 · §29.3 · §29.4) |
+| [ADR-0149](/Docs/Decisions/ADR-0149-제스처판정규칙의제스처Spec소유와어댑터상주판정공시) | 제스처 판정 규칙의 제스처 Spec 소유와 어댑터 상주 판정 공시 | §24.1("element 선택 중 본문 long-press" · "실행층 모드 무관") · §24.9("hit 순서" · "두 진입점" · "핸들 위 tap · long-press" · "2-finger 승격 · 취소" · "Touch 전용") · §24.10("tap 사슬" · "핸들 위 다중 tap" · "미발생 다중 tap" 의 사슬 부분)이 판정을 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) 의 해당 절을 지목하는 한 문장으로 두는 근거 — 제스처 판정 규칙과 엔진-어댑터 경계 계약(이벤트 합성 · pre-gate · 어댑터 상주 판정 · 액션 실행 의무 · 2-펌프)은 Gesture Spec 이 소유하고, 이 문서의 텍스트 선택 절은 명령 · 표면 측 규칙(지점 선택 명령과 결과 · 핸들 표시와 기하 · 선택 정렬과 확장 명령 · 잡기 오프셋 · 외부 소거 관측 · 단위 사상 · 낙하 처분)을 계속 소유하며 절 번호를 보존한다. 코드 대응도 같은 경계로 나뉘어 이 문서에는 명령 · 실행 · 표시 측 앵커만 남는다. 엔진이 입력 모드를 판독하는 배치([ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속))는 이 결정의 영향을 받지 않는다 |
 
 ---
 
@@ -3655,7 +3656,7 @@ cursor 를 focus 에 두는 것은 `ExtendSelection` 과 같은 처분이다. �
 
 **element 선택 중 본문 long-press**
 
-도형 · 이미지가 선택된 상태에서 페이지 히트가 성립하는 지점(element 밖)을 long-press 하면, 제스처 엔진이 **element 선택 해제**와 **텍스트 처분** 두 액션을 이 순서로 산출하고 실행층은 그대로 실행한다(재판정하지 않는다). 해제는 그 element 의 컨텍스트 메뉴 신호도 함께 지운다. 텍스트 처분은 위 3갈래를 그대로 따른다. 페이지 **좌우 옆**의 회색 여백도 히트가 성립하므로 이 규칙 안이다(히트 성립 범위는 §24.5 "여백 tap" 행이 정의한다) — 그곳의 long-press 역시 element 선택을 해제하며, 텍스트 처분은 페이지 폭 안으로 clamp 된 지점에 대해 위 3갈래를 따른다. 히트가 실패하는 곳의 long-press 만 무동작이고 element 선택이 유지된다. image crop 세션 중이면 해제에 앞서 세션이 커밋된다.
+도형 · 이미지가 선택된 상태에서 페이지 히트가 성립하는 지점(element 밖)의 long-press 가 **element 선택 해제**와 **텍스트 처분**을 내는 판정(두 처분의 순서와 실행층의 무재판정 실행)은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §7.2 가 규정한다. 해제는 그 element 의 컨텍스트 메뉴 신호도 함께 지운다. 텍스트 처분은 위 3갈래를 그대로 따른다. 페이지 **좌우 옆**의 회색 여백도 히트가 성립하므로 이 규칙 안이다(히트 성립 범위는 §24.5 "여백 tap" 행이 정의한다) — 그곳의 long-press 역시 element 선택을 해제하며, 텍스트 처분은 페이지 폭 안으로 clamp 된 지점에 대해 위 3갈래를 따른다. 히트가 실패하는 곳의 long-press 만 무동작이고 element 선택이 유지된다. image crop 세션 중이면 해제에 앞서 세션이 커밋된다.
 
 **단어 경계 산식**
 
@@ -3697,9 +3698,9 @@ return rects 중 하나라도 pointPageLocal 을 포함
 
 **실행층 모드 무관**
 
-어댑터는 `InputMode` 게이팅을 추가하지 않는다. 히트 해상에 실패하면(`PageLocalHit` 부재) dispatch 자체를 하지 않는다. long-press 실행 시 down 을 consume 한다 — arm 이 이어지든(§24.9) Cancel 주입으로 종료되든 잔여 포인터를 outer Box 로 흘리지 않는다.
+long-press 실행의 `InputMode` 무게이팅, 히트 해상 실패 시의 무dispatch, down 소비의 판정은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §7.3 이 규정한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:WordSelected` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:WordAbsentCaretPlaced` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isPointOnGlyphAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:SELECT_WORD_AT_UNRESOLVABLE_REASON` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:wordRangeAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:TextUnitRange` · `app/src/main/java/com/starpiece/docunote/domain/document/ParagraphLookups.kt:plainText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtContentPixel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit`(element 선택 중 라우팅의 히트 산출점) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeActions`(TextLongPress 분기 — down consume 지점)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:WordSelected` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:WordAbsentCaretPlaced` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectWordAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isPointOnGlyphAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:SELECT_WORD_AT_UNRESOLVABLE_REASON` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:wordRangeAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:TextUnitRange` · `app/src/main/java/com/starpiece/docunote/domain/document/ParagraphLookups.kt:plainText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtContentPixel`
 
 ### 24.2 선택 텍스트 추출 — `extractSelectedText` [계약]
 
@@ -3936,16 +3937,9 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 핸들 크기는 화면 배율(zoom)과 무관하게 항상 같은 dp 로 보이고 잡힌다 — 시각 지름 25 dp, hit 판정 반경 24 dp(`SelectionHandleMetrics`). 두 값 모두 dp 가 SSoT 이며 pixel 환산은 소비자가 각자의 `Density` 로 수행한다. culling 으로 화면에서 사라진 페이지(끝 페이지 등)에 속한 핸들은 그 페이지 자체가 그려지지 않으므로 함께 미표시된다.
 
-**hit 순서**: `resolveHit` 의 판정 순서는 element 핸들(선택 도형·이미지의 crop/resize/rotate 핸들) → 텍스트 선택 핸들 → body 다(§24.1 의 element 우선 순서를 그대로 잇는다). element 핸들 판정도 같은 형태의 최근접이다 — hit 반경 안 후보 중 핸들 중심까지의 거리가 최소인 것을 택하고, 거리가 같으면 핸들 집합의 순회 순서가 앞선 쪽을 택한다(§27 — 동률 tie-break 축이 텍스트 핸들의 End 우선과 다르다). 텍스트 선택 핸들 판정은 두 핸들의 화면 px 원 중심과 down 지점의 유클리드 거리를 재서 hit 반경 이내인 후보 중 더 가까운 쪽을 택하고, 거리가 같으면(동률) **End** 핸들을 tie-break 로 택한다. 이 판정은 tap 횟수와 무관하다 — 더블탭·트리플탭 보호(§24.10)는 hit 단계가 아니라 Up 판정에서 이뤄진다.
+**hit 순서**: element 핸들 · 텍스트 선택 핸들 · 본문 사이의 hit 판정 순서와 최근접 · 동률 규칙(tap 횟수와 무관함 포함)은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §5.3 이 규정한다. element 핸들 쪽의 hit 반경과 동률 규격은 §27 이 정한다.
 
-**두 진입점**
-
-| 진입점 | 트리거 | 진입 조건 |
-|---|---|---|
-| 핸들 직접 grab | 핸들 위 Timeout(느리게 눌러 대기) 또는 핸들 위 PointerMove slop 초과 | hit 이 텍스트 선택 핸들 |
-| long-press 유지 드래그 | 단어 long-press(Timeout, hit 이 본문 또는 element 선택 중 본문)가 손을 떼지 않고 이어짐 | `SelectWordAt`(unit = Word) dispatch 결과가 **`WordSelected`** 일 때만 — 단어가 없어 caret 만 놓인 경우(`WordAbsentCaretPlaced`)나 미해상은 arm 에 들어가지 않고, 대기 중이던 arm 은 어댑터가 주입하는 `Cancel` 로 즉시 내려간다 |
-
-두 진입점 모두 같은 드래그 진행 상태로 수렴하며, 이후 진행·종료는 완전히 같은 처리를 공유한다. long-press 유지 드래그의 arm 은 항상 **끝(End)** 을 잡은 것으로 시작한다 — 단어 선택 직후 focus 가 그 단어의 끝이기 때문이다.
+**두 진입점**: 드래그는 핸들 직접 grab 과 long-press 유지 드래그 두 진입점에서 열리며, 각 진입점의 트리거 · 진입 조건과 arm 이 잡는 끝의 판정은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §8.3 이 규정한다.
 
 **명령 경로**: grab 프레임에 `EditorCommand.AlignSelectionFocus(edge)` 를 정확히 1 회 dispatch 해 잡은 끝을 focus 로 정렬하고, 이후 진행 프레임마다 `EditorCommand.ExtendSelection(Coordinate(target))` 을 반복 dispatch 한다. `target` 은 이번 프레임 포인터 위치에서 잡기 오프셋(§22 "잡기 오프셋")을 보상한 좌표를 page-local EMU 로 역변환한 값이다 — 이 보상이 없으면 grab 순간 손가락 아래 지점과 실제로 잡힌 문자 경계 사이의 오차만큼 selection 이 갑자기 튄다(무점프 보증). 오프셋 산식은 코드 대응의 `beginSelectionDrag`/`executeSelectionDragFrame` 두 지점이 공유하는 어댑터 한 파일 안 값 하나가 소유한다: `grabOffset = downPx − screenPx(focusRef(edge))`, `target = pointerPx − grabOffset`.
 
@@ -3953,9 +3947,9 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **흐름 경계 무정지**: 핸들 드래그·long-press 유지 드래그가 내는 `ExtendSelection` 은 흐름(PermanentPage) 경계에서 focus 를 되돌리지 않는다(§6.3) — 새 페이지 삽입으로 생긴 경계든 격상으로 생긴 경계든 넘어 확장·축소·교차하며, 하이라이트·양 끝 핸들·release 뒤 메뉴가 전 구간을 기준으로 선다. 이 절은 별도 규칙을 두지 않는다.
 
-**핸들 위 tap · long-press**: 핸들 위에서 이동 없이 tap 하면(tapCount < 2) 무동작이다 — 선택이 그대로 유지된다. 핸들 위 Timeout 은 잡은 채 대기(grab)로 처리되어, 느리게 누른 뒤 끄는 조작이 죽지 않는다. 어느 쪽도 caret 배치나 단어 선택을 내지 않는다. 핸들 위 다중 tap(tapCount ≥ 2)은 §24.10 의 단위 선택으로 처리된다(트리플탭 보호는 이동 여부로 갈린다 — §24.10).
+**핸들 위 tap · long-press**: 텍스트 선택 핸들 위의 무이동 tap · long-press 와 핸들 위 다중 tap 의 판정은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §8.4 · §10 이 규정한다.
 
-**2-finger 승격 · 취소**: 드래그 진행 중 두 번째 손가락이 닿으면 드래그를 즉시 종료한다 — 확장분은 유지되고 원복하지 않으며, 이어서 pinch/pan 이 이어진다. 시스템 취소도 같은 처분이다.
+**2-finger 승격 · 취소**: 드래그 진행 중 두 번째 손가락이 닿거나 취소가 들어올 때의 판정은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §9.1 이 규정한다.
 
 **외부 소거 관측**: 진행 프레임마다 두 신호를 검사해 하나라도 성립하면 그 자리에서 드래그를 접는다(검사는 dispatch **앞**) — ⓐ 직전 자기 dispatch 직후의 selection 값과 현재 값이 다르고(자기 산물이 아닌 변화) 현재가 collapsed(Ctrl+Z 등 외부 write), ⓑ IME 세션이 비활성(소프트 키보드 하강 등 — 값이 바뀌지 않는 세션 종료를 값 비교만으로는 못 잡는 구멍을 메운다). 어느 쪽이든 어댑터가 취소 이벤트를 엔진에 주입해 드래그를 끝낸다.
 
@@ -3963,9 +3957,9 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **가장자리 자동 스크롤**: 드래그 진행 중 포인터가 뷰포트 가장자리에 다가가면 뷰포트가 자동으로 흐른다 — 산식·write 경로의 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §22 이며, 본 절은 그 존재와 커서 추종과의 정의역 분리만 위임한다.
 
-**Touch 전용**: 스타일러스는 핸들 grab 대상에서 제외된다(어댑터 진입 시 스타일러스·지우개 포인터는 엔진 도달 전에 손글씨 경로로 분기하므로) — 핸들은 손가락 조작 표면이다.
+**Touch 전용**: 핸들 grab 에 닿는 포인터 종류의 판정은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §11.1 이 규정한다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeAlignSelectionFocus` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionEdge.kt:SelectionEdge` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:SelectionDragging` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:SelectionHandle` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:SelectionHandleGrab` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:SelectionDragTo` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:SelectionDragEnd` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureConflictResolver.kt:GestureConflictResolver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectionHandleGeometry.kt:selectionHandleAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectionHandleGeometry.kt:SelectionHandleMetrics` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionHandleLayer.kt:SelectionHandleLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TextSelectionGestureSession` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:beginSelectionDrag` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeSelectionDragFrame` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:endSelectionDrag`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AlignSelectionFocus` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeAlignSelectionFocus` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionEdge.kt:SelectionEdge` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectionHandleGeometry.kt:selectionHandleAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectionHandleGeometry.kt:SelectionHandleMetrics` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionHandleLayer.kt:SelectionHandleLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TextSelectionGestureSession` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:beginSelectionDrag` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeSelectionDragFrame` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:endSelectionDrag`
 
 관련 ADR: [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) · [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리)(흐름 경계 무정지) · [ADR-0116](/Docs/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정)(long-press 유지 드래그의 진입 조건) · [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리)(가장자리 자동 스크롤 위임)(§17).
 
@@ -3973,7 +3967,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 같은 지점을 짧은 간격 안에 두 번·세 번 두드리면 각각 문장 · 문단 단위로 selection 이 성립한다 — 단어(long-press)보다 한 단계씩 넓은 단위로 escalation 한다(ADR-0116).
 
-**tap 사슬**: 어댑터가 유지하는 사슬 상태(`TapChain`)가 이 down 이 직전 tap 을 잇는지 판정한다 — 창 `[doubleTapMinTimeMillis(≈40ms), doubleTapTimeoutMillis(≈300ms)]`(직전 tap 의 up 부터 이 down 까지) 안이고 거리가 100 dp(`DOUBLE_TAP_SLOP_DP`, Android View 관례 값 — Compose `ViewConfiguration` 에는 대응 API 가 없어 본 절이 고유 상수로 둔다) 이내면 사슬을 이어 탭 횟수를 하나 올리고, 그 밖(사슬 없음 · 창 밖 · slop 밖)이면 `1`(새 사슬)로 되돌아간다. 누적은 `3`(`MAX_TAP_COUNT`)에서 상한되므로 4 번째 이후 tap 도 자연히 문단 유지다([ADR-0116](/Docs/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) Considered Options 의 Compose `ClicksCounter` 선례). 사슬은 tap 으로 끝난 gesture 에서만 이어진다 — 드래그·pan·zoom·핸들 grab 등 tap 이 아닌 종료는 사슬을 끊는다(다음 tap 은 항상 새 사슬 `1`부터).
+**tap 사슬**: 이 down 이 직전 tap 을 잇는지 — 시간 창 · 거리 · 누적 상한과 사슬을 잇는 gesture 종료 — 의 판정은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §10 이 규정한다.
 
 **단일 tap 즉시 배치, 둘째 tap 부터 재판정**: 매 tap 은 사슬 판정과 무관하게 즉시 `MoveCursor` 로 caret 을 배치한다(§9.5 의 즉시성 그대로) — 탭 횟수가 오르는 것은 그 **다음** 판정에만 영향을 준다. tapCount ≥ 2 인 down/up 에서만 `SelectTextUnitAt` 이 dispatch 되어 그 tap 이 사후적으로 문장/문단 선택으로 **격상**된다. 즉시성 전제(§9.5·ADR-0105)는 유지되며, 단일 tap 지연 대안의 기각 근거는 [ADR-0116](/Docs/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) 이 소유한다.
 
@@ -3985,9 +3979,9 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **문단 범위**: `BreakIterator` 를 쓰지 않고 문단 plain text 전체 `[0, len)` 다 — 문단 break 자체는 범위 밖이다(§24.8 "끝점 정규형"과 같은 관례).
 
-**핸들 위 다중 tap = 단위 선택(Up 판정)**: 텍스트 선택 핸들 위에서 tapCount ≥ 2 인 채로 이동 없이 손을 떼면(Up) `SelectTextUnitAt` 이 성립한다 — 트리플탭 보호는 **hit 단계가 아니라 이 Up 판정**에 있다. 같은 지점에서 이동이 있으면(slop 초과) 핸들 드래그(§24.9)로 간다 — 더블탭 뒤 300 ms 안의 핸들 드래그가 pan 으로 둔갑하지 않는다.
+**핸들 위 다중 tap = 단위 선택(Up 판정)**: 텍스트 선택 핸들 위 다중 tap 이 단위 선택으로 가는지 핸들 드래그(§24.9)로 가는지의 판정은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §10 이 규정한다.
 
-**미발생 다중 tap 은 단일 tap 과 같은 처분**: hit null 이거나 페이지 사각형 밖이면 `SelectTextUnitAt` 은 `null` 을 반환하고, 그 낙하는 §24.5 "여백 tap" 행과 동일(`collapseSelectionIfActive()` + 페이지 밖 IME 세션 종료 통지)하게 처분된다. 이 낙하는 tap 사슬을 잇지 않는다 — 같은 두 술어에서는 단일 tap 처분 함수도 항상 사슬 미갱신을 반환하기 때문이다.
+**미발생 다중 tap 은 단일 tap 과 같은 처분**: hit null 이거나 페이지 사각형 밖이면 `SelectTextUnitAt` 은 `null` 을 반환하고, 그 낙하는 §24.5 "여백 tap" 행과 동일(`collapseSelectionIfActive()` + 페이지 밖 IME 세션 종료 통지)하게 처분된다. 이 낙하가 tap 사슬을 잇는지의 판정은 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §10 이 규정한다.
 
 **훅 재사용**: `SelectTextUnitAt` 의 dispatch 는 `SelectWordAt`(long-press)과 **같은 두 훅**을 쓴다 — dispatch 직전 `onTextSelectionDispatching`(finalize), 직후 `onTextSelectionDispatched`(reset). 세션 활성화는 §18.8 이 규정하는 대로 tap1(선행 단일 tap 의 즉시 배치)에서 이미 성립해 있다 — 더블탭·트리플탭 자체가 별도로 세션을 여닫지 않는다.
 
@@ -3995,7 +3989,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **한 흐름 안 범위**: 문장·문단 범위 모두 단일 문단 안이므로 단위 선택은 언제나 한 흐름 안에서 성립한다 — 흐름 횡단 selection(§6.3)은 그 뒤의 확장으로만 생긴다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:TextUnitSelected` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:TextUnitAbsentCaretPlaced` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectTextUnit` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:sentenceRangeAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:paragraphRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextSelectionUnit.kt:TextSelectionUnit` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:TextMultiTap` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:tapCount` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapNote` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:nextTapCount` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:textMultiTapUnit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:MAX_TAP_COUNT` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:DOUBLE_TAP_SLOP_DP` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtContentPixel`
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:SelectTextUnitAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:TextUnitSelected` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorResult.kt:TextUnitAbsentCaretPlaced` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeSelectTextUnit` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:sentenceRangeAt` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextBoundaryResolver.kt:paragraphRange` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextSelectionUnit.kt:TextSelectionUnit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:textMultiTapUnit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtContentPixel`
 
 관련 ADR: [ADR-0116](/Docs/Decisions/ADR-0116-더블탭트리플탭텍스트단위선택escalation과단일tap즉시배치재판정) · [ADR-0073](/Docs/Decisions/ADR-0073-단어경계산식의플랫폼BreakIterator위임재등재)(문장 경계 산식이 확장하는 원 결정)(§17).
 
