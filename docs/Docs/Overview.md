@@ -213,11 +213,11 @@ flowchart TB
 
 **페이지 표면 extent 는 저장된 `PageSettings.pageSize` 실효 치수 하나다** — 가로 페이지는 `widthEmu > heightEmu` 로 저장될 뿐 별도 방향 규약이 없고, 방향은 두 치수의 대소에서 파생된다. 화면 · PDF · 썸네일 전 매체가 이 하나의 값을 배경 · 콘텐츠 clip · 페이지 박스의 extent 로 함께 소비한다 ([ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택)). 전 매체 소비 규약의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §21, 모델 표현의 정본은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10 이며 여기서 중복 정의하지 않는다.
 
-**모든 page 는 content-global X = 0 을 공유하며, 폭이 다른 page 는 좌측 정렬된다** (가로 중앙 정렬 없음). 계약의 소유자는 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.4 이며 여기서 중복 정의하지 않는다 ([ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유)).
+**page 는 content px 공간에서 세로로 누적되고, 폭이 다른 page 는 문서 최대 폭 중심축에 가로 중앙 정렬된다.** page-local `(0, 0)` 이 content px 공간에서 갖는 위치가 **페이지 원점**(§5.6)이다 — 가로는 `(W − w) / 2`(W = 전 page 최대 폭 = 캔버스 폭, w = 그 page 폭), 세로는 앞 page 높이의 누적이다. 최대 폭 page 의 원점 X 는 0 이고 폭이 모두 같은 문서는 전 page 가 0 이며, content-global 좌표 = page-local 좌표 + 페이지 원점이다. 이 배치는 Editor 화면 한정이다 — PDF 는 page 마다 전용 표면, 썸네일은 첫 page 단독 표면이라 원점 X 항이 없다. 원점은 zoom · pan 과 무관한 page 별 평행 이동이라 §5.4 의 가역 Viewport 변환에 닿지 않는다. 계약의 소유자는 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.4 · §21 이며 여기서 중복 정의하지 않는다 ([ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) — 가로 배치와 원점 권위, [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) — 페이지별 상이 레이아웃 · 세로 누적 · 최대 폭 캔버스).
 
 **element 기하는 소유 페이지 기준 page-local 절대 EMU 다** — 저장 표현은 조작 중에도 이 공간을 유지한다 ([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)).
 
-조작 중(커밋 전) 프리뷰 렌더도 같은 공간 규약을 따른다 — 진행 중 stroke·도형 프리뷰와 ERASER 시각 커서의 geometry 는 owner page-local 절대 EMU 이고, owner pageTop 은 렌더 시점에 §5.2 가 지정한 산출원에서 별도 주입된다 (정본: Renderer Spec §18).
+조작 중(커밋 전) 프리뷰 렌더도 같은 공간 규약을 따른다 — 진행 중 stroke·도형 프리뷰와 ERASER 시각 커서의 geometry 는 owner page-local 절대 EMU 이고, owner 페이지 원점은 렌더 시점에 §5.2 가 지정한 산출원에서 별도 주입된다 (정본: Renderer Spec §18).
 
 **TextBlock-local EMU ↔ page-local EMU 변환의 권위**는 `LayoutEngine.computePageTextSlice`(배치 Y)·`computeContentArea`(원점)이고, 가산 규칙의 정본은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 다 — Renderer Spec §1.5 · §8.5 체인 표는 이 권위를 지정만 한다 ([ADR-0059](/Docs/Decisions/ADR-0059-좌표공간체인TextBlocklocal편입과가산규칙소유)).
 
@@ -242,7 +242,7 @@ flowchart TB
 | overlay 합성 순서 (겹침 층 → 층 안 `overlays` 리스트 순서 — 렌더 · 첫 선택 hit(역순) · 순서 조정의 이웃 · 되돌림 대조가 공유하며 화면 · PDF · 썸네일 공통. 소비자는 정렬 규칙을 따로 두지 않는다) | `inCompositionOrder` | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` |
 | 겹침 층 배정 (element 종류 → `zOrder` 값 — 도형·이미지 0 · 손글씨 1. 생산자와 `.dnote` 로드 정규화가 이 배정을 따른다) | `StackingTier` | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` |
 | 페이지 표면 extent (실효 치수 — 방향은 `widthEmu > heightEmu` 파생, 화면 · PDF · 썸네일 전 매체 공통) | `PageSettings.pageSize` | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
-| 진행 중 프리뷰 owner pageTop 산출 · 커서 추종 목표 밴드의 pageTop 산출 | `InputCoordinateResolver.pageTopContentPx` (가시 한정 `PageViewport` 조회 금지 — 비가시 페이지에도 유효하다) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` |
+| 페이지 원점 (content px 2D — 가로 문서 최대 폭 중심축 정렬 · 세로 누적. committed 렌더 · 입력 정·역변환 · 진행 중 프리뷰 owner 원점 · 커서 추종 목표 밴드가 공통으로 소비하며, 소비자는 원점을 손으로 누적하지 않는다. 페이지 점프 · 커서 추종 · 되돌림 노출은 세로 성분만 쓴다) | `ViewportManagerImpl` 의 단일 순회가 산출한다(캐시 없음) — 가시 page 에는 `PageViewport` 가 운반하고, 비가시 page 를 포함한 조회는 `InputCoordinateResolver.pageOriginContentPx` 가 노출한다. 두 값은 같은 순회에서 나온다 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:ViewportManagerImpl` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageViewport.kt:PageViewport` |
 | 문서 불변식 검증 | `DocumentValidator` | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:DocumentValidator` |
 | `.dnote` wire 버전 | `DnoteFormatVersion` | `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:DnoteFormatVersion` |
 | 폰트 해석 (Typeface · fallback chain) | `FontResolver` | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |
@@ -298,6 +298,7 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 |---|---|---|
 | EMU | 전 모듈 공통 정수 좌표 단위 (1 inch = 914,400) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | page-local 좌표 | 소유 페이지의 좌상단을 원점으로 하는 절대 EMU 좌표 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` |
+| 페이지 원점 | page-local `(0, 0)` 이 Editor 화면의 content px 공간에서 갖는 위치 — 가로는 문서 최대 폭 중심축 정렬(`(W − w) / 2`), 세로는 앞 page 높이의 누적이다. page-local 좌표에 더하면 content-global 좌표가 된다 (§5.1, 산출 권위 §5.2, 계약 정본: [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
 | 실효 치수 | 페이지가 보유하는 실제 너비 · 높이. 가로 페이지는 `widthEmu > heightEmu` 로 저장되며 방향은 별도 필드가 아니라 `PageSize.isWide` 파생이다 (정의 정본: [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.10 · §11) | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSize` |
 | TextBlock-local EMU | PermanentPage contentArea 좌상단을 원점으로 하는 EMU 좌표 — 문단 배치 Y 의 공간 (코드 용어 contentArea-local). page-local 과의 가산 규칙 정본은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/PageTextSlice.kt:topYInContent` |
 | owner page | element 가 귀속된 페이지 — 기하의 원점을 정의한다 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |

@@ -73,7 +73,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 - **Page 가 영속 모델의 1차 시민**: PermanentPage / EphemeralPage 모두 Document.pages 의 평탄 sequence. Renderer 는 sequence 를 순회하며 각 Page 에 동일 `renderPage` 를 호출. EphemeralPage 의 `flowRange` viewport 도출은 부모 PermanentPage lookup 으로만 표현 (캔버스 변환 0).
 - **합성 순서 결정론**: Background → TextFlow → overlays. overlays 는 합성 순서 — `zOrder`(겹침 층 값: 도형·이미지 0 · 손글씨 1) 오름차순, 같은 층 안은 `overlays` 리스트 순서(stable) — 로 그리므로 전체 겹침은 텍스트 < 도형·이미지 < 손글씨다. 합성 순서의 유일 권위는 domain 합성 함수 `inCompositionOrder` 이며([Overview](/Docs/Overview) §5.2) Renderer 는 정렬 규칙을 따로 두지 않는다 (§4.3). 매체 무관 동일.
 - **EMU 입력 / 매체별 출력**: Renderer 의 input 좌표는 EMU. 매체별 단위 (screen px / PDF point / thumbnail px) 래스터 변환은 `RenderMediaContext.dpi`(래스터 DPI) 만으로 결정. 입력 EMU 를 만든 텍스트 측정은 정준 DPI 에서 수행되어 LayoutEngine 결과로 들어오므로, 래스터 DPI 는 line 격자를 바꾸지 않음.
-- **좌표 변환 단일 권위**: page-local EMU ↔ 매체 px 의 변환 권위는 `CoordinateSystem` (§8.4), content px ↔ screen px 의 zoom/pan 변환 권위는 `TransformState` (§8.6). 두 권위 외 신규 변환 layer 를 도입하지 않음 (§8.6 INV-F).
+- **좌표 변환 단일 권위**: page-local EMU ↔ 매체 px 의 스칼라 변환 권위는 `CoordinateSystem` (§8.4), page-local px 을 content px 공간의 제자리로 옮기는 **페이지 원점 병진**(가로 문서 최대 폭 중심축 정렬 · 세로 누적)의 산출 권위는 `ViewportManagerImpl` (§3.4·§11.9.4 — 기존 구현체 안의 단일 순회, 캐시 없음), content px ↔ screen px 의 zoom/pan 변환 권위는 `TransformState` (§8.6). 이 권위들 외 신규 변환 layer 를 도입하지 않음 (§8.6 INV-F).
 - **Sub-renderer SRP**: Text / Stroke / Shape / Image / Background 각각 독립 인터페이스. 새 element type 추가 시 sub-renderer 추가만 필요 (OCP).
 - **Domain Layer 순수성**: Renderer 인터페이스는 Presentation Layer 위치 (`app/src/main/java/com/starpiece/docunote/presentation/rendering/`). Renderer 자체는 Android Canvas / Paint / Path API 를 사용 (Presentation 영역 정당). Domain Layer (Document / Page / TextFlow / Paragraph / `CoordinateSystem` / `TransformState`) 는 플랫폼 의존 0.
 - **PDF 시각 동등성**: Screen / PDF / Thumbnail 모두 동일 entry point + 동일 LayoutEngine cache + 동일 폰트 + 동일 결정론적 Brush 사용. 매체별 차이는 래스터 DPI 만 — 측정은 정준 DPI 라 line 격자 · 쪽수까지 매체 공통.
@@ -94,7 +94,7 @@ Renderer 의 좌표는 6 단계 공간 체인으로 정의됩니다. 인접 공�
 |------|------|------------------|------------------|--------|
 | **Domain EMU** | EMU (Document 절대) | 문단 배치로 TextBlock-local EMU 산출 | LayoutEngine ([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)) — 변환이 아니라 배치 | (도메인) |
 | **TextBlock-local EMU** | EMU (정의: [Overview](/Docs/Overview) §5.6, 가산 규칙 정본: [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4) | contentArea.top 가산 → page-local EMU | `LayoutEngine.computePageTextSlice` (배치 Y 생산) + `LayoutEngine.computeContentArea` (원점 생산) | 정/역 (감산) |
-| **page-local EMU** | EMU (page 좌상단 = `(0, 0)`) | `× emuToPixel(dpi)` → content px | `CoordinateSystem.emuToPixel` (§8.4) | 정/역 (`pixelToEMU`) |
+| **page-local EMU** | EMU (page 좌상단 = `(0, 0)`) | `× emuToPixel(dpi)` + 페이지 원점 병진 → content px | `CoordinateSystem.emuToPixel` (§8.4) 스칼라 + 페이지 원점 `ViewportManagerImpl` 산출 (§3.4) | 정/역 (원점 감산 + `pixelToEMU`) |
 | **content px** | px (dpi 기준, zoom 무관) | `× TransformState.contentToScreen` → screen px | `TransformState.contentToScreen` / `screenToContent` (§8.6) | **정/역 가역 — §8.6 INV-E** |
 | **screen px** | px (viewport 좌표) | Compose graphicsLayer / pointerInput 좌표 | Compose framework (graphicsLayer — §6.1) | (framework) |
 | **Compose Offset** | px (pointerInput event) | 입력 진입 (역변환 시작점) | — | (입력 진입) |
@@ -106,9 +106,9 @@ Renderer 의 좌표는 6 단계 공간 체인으로 정의됩니다. 인접 공�
 | Thumbnail 출력 단위 (px) | `px = emu / 914400 * dpi` | 매체 DPI 는 [Overview](/Docs/Overview) §5.2 SSoT 표 (PDF·썸네일 72f 고정, 화면 density×160) — 정의 위치 §8.2 |
 | 변환 상수 SSoT | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_PT = 12,700`, `EMU_PER_CM = 360,000` |
 
-Renderer 자체는 매체별 래스터 DPI 만 보유합니다. EMU 변환 상수는 Domain Layer 의 `CoordinateSystem` 을 그대로 호출합니다 (DRY / SSoT). content px ↔ screen px 의 zoom/pan 변환은 Domain Layer 의 `TransformState` (Android 타입 의존 0) 가 유일 권위이며, Screen 매체에서만 적용됩니다 (PDF / Thumbnail 은 content px = 매체 px 로 zoom/pan 무관).
+Renderer 자체는 매체별 래스터 DPI 만 보유합니다. EMU 변환 상수는 Domain Layer 의 `CoordinateSystem` 을 그대로 호출합니다 (DRY / SSoT). 페이지 원점은 Renderer 가 산출하지 않고 `PageViewport` 로 전달받아 적용만 합니다 (§3.4) — PDF 는 page 마다 전용 표면이라 원점 병진이 없고, Thumbnail 은 첫 page 단독 표면이라 원점이 `(0, 0)` 입니다. content px ↔ screen px 의 zoom/pan 변환은 Domain Layer 의 `TransformState` (Android 타입 의존 0) 가 유일 권위이며, Screen 매체에서만 적용됩니다 (PDF / Thumbnail 은 content px = 매체 px 로 zoom/pan 무관).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:ViewportManagerImpl` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`
 
 ---
 
@@ -297,25 +297,31 @@ EMU → 매체 단위 변환은 각 sub-renderer 가 `CoordinateSystem.emuToPixe
 
 ### 3.4 viewport 합성 (renderViewport) [계약]
 
-`renderViewport` 는 가시 영역 안 Page 만 그리는 Screen 매체 최적화 진입점입니다. 입력은 `List<PageViewport>` (§11.8) — 각 항목이 Page 와 Canvas content 좌표계 안 page top Y (px) 를 결합합니다. RenderingPipeline 은 page 별 `canvas.save()` / `canvas.translate(0f, pageTopContentPx)` / `canvas.restore()` 로 page 좌표계를 분리한 후 PageRenderer 로 위임합니다 (좌표 변환 책임의 분배 — Canvas content 좌표계 안 page top 산출은 호출자 / ViewportCalculator 책임, page-by-page translate 본문은 Renderer 책임). clip 은 §3.3 이 규정하는 순차 2블록(텍스트·element 모두 page bounds) 이 매체 무관 공통으로 적용되며, `renderViewport` 는 viewport clip 을 분배하지 않습니다 (viewport clip 의 소유자는 Editor 합성층 — outer Box `clipToBounds()`, §6.1.1).
+`renderViewport` 는 가시 영역 안 Page 만 그리는 Screen 매체 최적화 진입점입니다. 입력은 `List<PageViewport>` (§11.8) — 각 항목이 Page 와 그 page 의 **페이지 원점**(page-local `(0, 0)` 이 content px 공간에서 갖는 위치, `PointPx`)을 결합합니다. RenderingPipeline 은 page 별 `canvas.save()` / `canvas.translate(o.x, o.y)` / `canvas.restore()` 로 page 좌표계를 분리한 후 PageRenderer 로 위임합니다 (좌표 변환 책임의 분배 — 페이지 원점 산출은 ViewportCalculator(`ViewportManagerImpl`) 책임, page-by-page translate 본문은 Renderer 책임. Renderer 는 원점을 문서에서 스스로 산출하지 않고 전달받은 값만 적용합니다). clip 은 §3.3 이 규정하는 순차 2블록(텍스트·element 모두 page bounds) 이 매체 무관 공통으로 적용되며, `renderViewport` 는 viewport clip 을 분배하지 않습니다 (viewport clip 의 소유자는 Editor 합성층 — outer Box `clipToBounds()`, §6.1.1).
 
 ```
 fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageViewport>, mediaContext: RenderMediaContext)
     viewportPages.forEach { viewport ->
+        val o = viewport.pageOriginContentPx
         canvas.save()
-        canvas.translate(0f, viewport.pageTopContentPx)  // page-by-page translate
+        canvas.translate(o.x, o.y)  // page-by-page translate (페이지 원점)
         pageRenderer.render(canvas, document, viewport.page, mediaContext)
         canvas.restore()
     }
 ```
 
-`PageViewport.pageTopContentPx` 는 Canvas content 좌표계 (px, dpi 기준, zoom 무관 — §8.5 의 content px 공간) 안 page top Y 이며, page 마다 누적된 content 높이가 그대로 translate Y 로 적용됩니다 — Canvas content 안에서 page 들이 세로로 누적 배치됩니다.
+`PageViewport.pageOriginContentPx` 는 content 좌표계 (px, dpi 기준, zoom 무관 — §8.5 의 content px 공간) 안 page 좌상단이며, 두 성분이 각자의 규칙으로 정해집니다.
 
-**X 축은 translate 하지 않습니다** — 모든 page 가 동일 X origin(content-global X = 0)을 공유하며 `page-local X == content-global X` 가 성립합니다. 폭이 다른 page 가 섞인 문서에서 좁은 page 는 좌측 정렬로 그려지고 우측에 빈 여백을 남깁니다 (가로 중앙 정렬 없음). 역변환(§8.6)·hit-test 의 X 밴드·element 이동도 같은 등식 위에 있습니다. 페이지별 폭 상이의 배치 규약 전체는 §21 이 규정합니다.
+- **세로 (Y)** — 앞선 page 들의 높이 누적입니다. content 안에서 page 들이 페이지 간 간격 없이 세로로 누적 배치됩니다.
+- **가로 (X) — 문서 최대 폭 중심축 정렬** — `(W − w) / 2` 입니다. W 는 전 page 의 max 폭(content 좌표 공간의 폭, §11.9.1 `computeCumulativeContentWidthPx`), w 는 그 page 의 폭입니다. 최대 폭 page 의 원점 X 는 0 이고, 그보다 좁은 page 는 좌·우에 같은 폭의 빈 여백을 남기며 콘텐츠 열의 가운데에 놓입니다. 차를 먼저 구해 반으로 나누므로 폭이 모두 같은 문서는 전 page 의 원점 X 가 **정확히 `0`** 이며, 그 문서에서는 page-local X 와 content-global X 가 비트 단위로 같습니다.
+
+원점은 문서(각 page 의 치수와 순서)와 dpi 만의 함수인 page 별 평행 이동이며 zoom·pan 과 무관합니다 — content px ↔ screen px 가역 변환(§8.6)·center-pivot·노드 extent 예산(§21 ⑧)은 원점을 모르며 영향을 받지 않습니다. content-global 좌표 = page-local 좌표 + 페이지 원점이며, 입력 역변환·hit-test·element 이동·재귀속(§11.9.2)이 같은 원점을 공유합니다. 원점의 산출점은 `ViewportManagerImpl` 안의 **단일 순회** 하나입니다 — 가시 page 의 `PageViewport` 가 운반하는 원점과 `InputCoordinateResolver.pageOriginContentPx` 가 노출하는 원점이 같은 순회·같은 가산 순서에서 나오므로 두 값은 구조적으로 같습니다 (캐시 없음). 원점의 소비자는 원점을 손으로 누적하지 않고 이 값을 받아 적용만 합니다.
+
+이 배치는 **Screen 매체 한정**입니다 — PDF 는 page 마다 전용 표면(§6.2)이라 원점 병진이 없고, Thumbnail 은 첫 page 단독 표면(§6.3)이라 원점이 `(0, 0)` 입니다. 페이지별 폭 상이의 배치 규약 전체는 §21 이 규정합니다.
 
 `renderViewport` 가 입력받는 좌표는 모두 content px 공간이며, content px ↔ screen px 의 zoom/pan 변환은 Renderer 외부의 Compose graphicsLayer 가 합성합니다 (§6.1 / §8.6). 즉 `renderViewport` 본문은 zoom/pan 을 모릅니다 (§8.5 의 2단계 분리 — page-local 그리기는 Renderer, viewport 합성은 graphicsLayer).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageViewport.kt:PageViewport` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU`
 
 ---
 
@@ -663,7 +669,7 @@ object LinePaintConfigurator {
 | dirtyRect | 변경 영역 — Compose recomposition / Editor mutation 결과 |
 | 목표 frame time | < 8.3ms (120Hz) |
 
-**Viewport 기반 렌더링**: ViewportCalculator 가 가시 영역과 교차하는 페이지를 `List<PageViewport>` (page + Canvas content 좌표계 안 page top Y) 로 산출한 후, RenderingPipeline 의 `renderViewport` 진입점에 전달합니다. clip 은 §3.3 의 순차 2블록이 전 매체 공통 적용됩니다.
+**Viewport 기반 렌더링**: ViewportCalculator 가 가시 영역과 교차하는 페이지를 `List<PageViewport>` (page + content px 공간의 페이지 원점, §3.4) 로 산출한 후, RenderingPipeline 의 `renderViewport` 진입점에 전달합니다. clip 은 §3.3 의 순차 2블록이 전 매체 공통 적용됩니다.
 
 #### 6.1.1 Compose 레이어 합성 모델 [목표 설계]
 
@@ -776,7 +782,7 @@ originFractionY     = originScreenY / paddedHeight
 
 `GraphicsLayerSpec` 필드 계약명 (`scale` / `translationX/Y` / `paddedWidth/Height` / `originScreenX/Y` / `originFractionX/Y`) 은 산출 함수가 반환하는 Domain data class 의 필드명과 1:1 대응합니다 (center-pivot origin/fraction 쌍 — `originScreenX/Y` 는 screen-px pivot, `originFractionX/Y` 는 padded 정규화 fraction). content Canvas / sub-Box 의 content origin 정합은 `visibleSize` 보조량 `(visibleW, visibleH)` 를 직접 참조하며 (content px 공간, layer scale 미적용), graphicsLayer `translationX/Y` 의 `-visibleW/H * scale` (screen px 공간) 과 content origin 에서 상쇄됩니다 (§8.6.2 INV-C 의 2단계 분리).
 
-**content 좌표 공간 extent 의 단일 진실 공급원**: Document.pages 의 cumulative content 높이/너비 (px, dpi 기준, zoom 무관) 의 **원값**이 content 좌표 공간의 extent 이며, `ViewportCalculator.computeCumulativeContentHeightPx(document, dpi)` / `computeCumulativeContentWidthPx(document, dpi)` 가 그 SSoT 입니다 (§11.9). 노드 치수는 그 원값을 §21 ⑧ 의 예산으로 절사한 파생값이며, 두 값의 소비처는 갈립니다 — 원값은 좌표 변환·pan 경계·hit-test·컬링이, 절사값은 노드 크기 바인딩만 소비합니다. page 별 `pageTopContentPx` 누적값과 동일한 cumulative 산출 위에 작동하므로 두 산출이 일관됩니다.
+**content 좌표 공간 extent 의 단일 진실 공급원**: Document.pages 의 cumulative content 높이/너비 (px, dpi 기준, zoom 무관) 의 **원값**이 content 좌표 공간의 extent 이며, `ViewportCalculator.computeCumulativeContentHeightPx(document, dpi)` / `computeCumulativeContentWidthPx(document, dpi)` 가 그 SSoT 입니다 (§11.9). 노드 치수는 그 원값을 §21 ⑧ 의 예산으로 절사한 파생값이며, 두 값의 소비처는 갈립니다 — 원값은 좌표 변환·pan 경계·hit-test·컬링이, 절사값은 노드 크기 바인딩만 소비합니다. page 별 원점(`PageViewport.pageOriginContentPx` — 세로는 page 높이 누적, 가로는 이 너비 원값을 중심축 W 로 삼는 정렬, §3.4)도 같은 cumulative 산출 위에 작동하므로 extent 와 원점이 일관됩니다.
 
 **Dirty rect 추적**: Editor 가 변경된 영역을 dirty rect 로 propagate 하면 sub-renderer 가 자기 bounds ∩ dirtyRect 만 그립니다. 변경 외 영역은 이전 frame buffer 가 유지 (Compose Canvas / GraphicsLayer 활용).
 
@@ -864,10 +870,12 @@ fun generateThumbnail(document: Document, sizePx: IntSize): Bitmap?
     canvas.save()
     canvas.translate(placement.offsetXpx, placement.offsetYpx)
     canvas.scale(placement.scale, placement.scale)
-    renderViewport(canvas, document, listOf(PageViewport(page = firstPage, pageTopContentPx = 0f)), mediaContext)
+    renderViewport(canvas, document, listOf(PageViewport(page = firstPage, pageOriginContentPx = PointPx.ORIGIN)), mediaContext)
     canvas.restore()
     return bitmap
 ```
+
+썸네일 표면은 첫 page 단독이므로 `PageViewport` 의 원점은 `PointPx.ORIGIN` `(0, 0)` 고정입니다 — 문서에 더 넓은 page 가 있어도 Screen 매체의 문서 최대 폭 중심축 정렬(§3.4)은 썸네일에 적용되지 않습니다. `renderViewport` 는 원점을 문서에서 스스로 산출하지 않고 전달받은 값만 적용하므로(§3.4), 이 고정값이 그대로 표면 원점이 됩니다.
 
 생성된 Bitmap 은 Library 모듈의 디스크 cache (cacheDir, WEBP_LOSSY q=85) 에 저장됩니다 (Library 모듈 영역). fit 배치 산식(`computeContainPlacement`)의 정의는 `app/src/main/java/com/starpiece/docunote/domain/layout/PageSurfaceGeometry.kt:PageSurfaceGeometry` 영역이며, 그 입력 extent 는 §3.3 의 텍스트·element clip extent 와 같은 실효 치수입니다.
 
@@ -955,7 +963,7 @@ fun RectEMU.toMediaRectF(dpi: Float): RectF
 
 ### 8.4 Sub-renderer 스칼라 변환 계약 (page-local EMU ↔ content px) [목표 설계]
 
-각 sub-renderer 는 입력 좌표를 EMU (page-local) 로 받으며, 내부에서 `CoordinateSystem.emuToPixel(emu, mediaContext.dpi)` 를 호출하여 매체별 단위 (px / point) 로 변환한 후 Canvas drawCall 을 수행한다. Paint 속성 (`textSize`, `strokeWidth` 등) 도 동일한 래스터 DPI 기반 pixel 변환을 적용한다 (텍스트의 래스터 Paint 는 §9.1 의 래스터 풀이 공급한다). 본 계약은 §8.5 체인의 **page-local EMU ↔ content px** 변환 (1단계) 에 한정되며, content px ↔ screen px 의 zoom/pan 변환 (2단계) 은 §8.6 이 다룬다.
+각 sub-renderer 는 입력 좌표를 EMU (page-local) 로 받으며, 내부에서 `CoordinateSystem.emuToPixel(emu, mediaContext.dpi)` 를 호출하여 매체별 단위 (px / point) 로 변환한 후 Canvas drawCall 을 수행한다. Paint 속성 (`textSize`, `strokeWidth` 등) 도 동일한 래스터 DPI 기반 pixel 변환을 적용한다 (텍스트의 래스터 Paint 는 §9.1 의 래스터 풀이 공급한다). 본 계약은 §8.5 체인의 **page-local EMU ↔ content px** 변환 (1단계) 에 한정되며, content px ↔ screen px 의 zoom/pan 변환 (2단계) 은 §8.6 이 다룬다. sub-renderer 는 page-local px 로만 그리며 페이지 원점을 모른다 — page 를 content px 공간의 제자리에 놓는 원점 병진은 `renderViewport` 의 page 별 translate (§3.4) 가 담당한다.
 
 Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의 Paint 속성이 matrix 변환 대상이 아니므로, 스칼라 변환 단일 체계로 통일한다.
 
@@ -980,24 +988,24 @@ Matrix 기반 일괄 변환은 채택하지 않는다 — Android Canvas API 의
 |-----------|-------------|--------|--------|-----------|
 | Domain EMU → TextBlock-local EMU | LayoutEngine | 문단 배치(변환이 아님) | — | 전 매체 |
 | TextBlock-local EMU → page-local EMU | `LayoutEngine.computePageTextSlice` + `computeContentArea` | contentArea.top 가산 (규칙 정본 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §1.4) | 감산 (`hitTestText` 내부) | 전 매체 |
-| page-local EMU ↔ content px | `CoordinateSystem` (§8.4) | `emuToPixel(emu, dpi)` | `pixelToEMU(px, dpi)` | 전 매체 |
+| page-local EMU ↔ content px | `CoordinateSystem` (§8.4) 스칼라 + 페이지 원점 병진 `ViewportManagerImpl` (§3.4) | `emuToPixel(emu, dpi)` + 원점 | 원점 감산 + `pixelToEMU(px, dpi)` (가로 원점은 EMU 화 뒤 EMU 값으로 감산 — §11.9.2) | 전 매체 (원점 병진은 Screen 만 — PDF 는 page 별 전용 표면, Thumbnail 은 원점 `(0, 0)`) |
 | content px ↔ screen px | `TransformState` (§8.6) | `contentToScreen` | `screenToContent` | **Screen 만** |
 | screen px ↔ Compose Offset | Compose framework | graphicsLayer | pointerInput | Screen 만 |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computeContentArea`
 
 #### 8.5.1 정변환 / 역변환의 비대칭 합성 [계약]
 
 좌표 변환은 정변환과 역변환의 **합성 방식이 다르다** — 정변환은 2단계 분리, 역변환은 단일 함수 합성이다.
 
 - **정변환 (그리기 방향, page-local EMU → screen px)**: **2단계 분리 합성**.
-  - 1단계 (page-local EMU → content px): 각 sub-renderer 가 `CoordinateSystem.emuToPixel` 을 개별 호출 (§8.4). Canvas drawCall 좌표가 content px.
+  - 1단계 (page-local EMU → content px): 각 sub-renderer 가 `CoordinateSystem.emuToPixel` 을 개별 호출 (§8.4) 해 page-local px 로 그리고, `renderViewport` 의 page 별 `canvas.translate(o.x, o.y)` (페이지 원점, §3.4) 가 그 page 를 content px 공간의 제자리에 놓는다. Canvas drawCall 좌표가 content px.
   - 2단계 (content px → screen px): Compose `graphicsLayer` 가 GPU layer 수준에서 합성 (§6.1 / §8.6). Renderer 본문은 2단계를 모른다 (zoom/pan 무관).
-- **역변환 (입력 방향, screen px → page-local EMU)**: **단일 함수 합성**. `InputCoordinateResolver.contentPixelToPageLocalEMU` (§11.9) 가 `TransformState.screenToContent` (screen px → content px) + `CoordinateSystem.pixelToEMU` (content px → page-local EMU) 를 한 함수 안에서 순차 합성한다.
+- **역변환 (입력 방향, screen px → page-local EMU)**: **단일 함수 합성**. `InputCoordinateResolver.contentPixelToPageLocalEMU` (§11.9) 가 `TransformState.screenToContent` (screen px → content px) + 페이지 원점 감산 + `CoordinateSystem.pixelToEMU` (content px → page-local EMU) 를 한 함수 안에서 순차 합성한다 (가로·세로의 감산 순서는 §11.9.2).
 
 이 비대칭은 의도적이다 — 정변환 2단계는 GPU 합성으로 120Hz 성능을 확보하고 (page-local 그리기와 zoom/pan 합성을 직교 분리), 역변환 단일 함수는 입력 좌표 매핑의 단일 진입점 (SSoT) 을 보장한다. 두 방향이 같은 `TransformState` 인스턴스의 정/역을 사용하므로 round-trip 가역성 (§8.6 INV-E) 이 성립한다.
 
-조작 중(커밋 전) ephemeral/프리뷰 렌더는 committed 의 per-page translate 를 타지 않고 **owner pageTop 을 별도 주입**받아 같은 content px 공간에 도달한다 (§18).
+조작 중(커밋 전) ephemeral/프리뷰 렌더는 committed 의 per-page translate 를 타지 않고 **owner 페이지 원점을 별도 주입**받아 같은 content px 공간에 도달한다 (§18).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:contentPixelToPageLocalEMU`
 
@@ -1055,7 +1063,7 @@ screen → content → screen
 
 #### 8.6.2 불변식 [목표 설계]
 
-**INV-A — 좌표 공간 정의 + 변환 SSoT**: 좌표 변환은 §1.5 / §8.5 의 6 공간 체인으로 정의되며, 각 인접 변환의 권위는 표의 SSoT 단 하나다. page-local EMU ↔ content px = `CoordinateSystem` (§8.4), content px ↔ screen px = `TransformState` (본 절). 어떤 모듈도 인접 변환을 손으로 재구현하지 않는다.
+**INV-A — 좌표 공간 정의 + 변환 SSoT**: 좌표 변환은 §1.5 / §8.5 의 6 공간 체인으로 정의되며, 각 인접 변환의 권위는 표의 SSoT 단 하나다. page-local EMU ↔ content px = `CoordinateSystem` (§8.4) 스칼라 + 페이지 원점 병진 `ViewportManagerImpl` 산출 (§3.4), content px ↔ screen px = `TransformState` (본 절). 어떤 모듈도 인접 변환을 손으로 재구현하지 않는다 — 페이지 원점도 소비자가 page 높이·폭으로 스스로 누적하지 않고 산출점(`PageViewport` 운반값 또는 `InputCoordinateResolver.pageOriginContentPx`)의 값을 받아 적용한다.
 
 **INV-B — 정변환 단일 권위**: Screen 매체의 content px → screen px 정변환은 `TransformState` 가 유일 권위다. content px → screen px 정변환의 세 표현 — (1) 점변환 `contentToScreen` (center-pivot), (2) Compose `graphicsLayer` 인자 산출 `graphicsLayerSpec`, (3) Canvas 절대-px 합성 헬퍼 `withViewportTransform` — 이 모두 동일 forward 모델 `screen = (content - offset) * scale + Px * (1 - scale)` (`Px = viewport.w/2`, center-pivot) 을 인코딩한다. Compose `graphicsLayer` 인자 (`scale`, `translationX/Y`, `paddedWidth/Height`, `originScreenX/Y`, `originFractionX/Y`) 는 `TransformState.graphicsLayerSpec` 한 곳에서만 산출되며, EditorCanvas 는 graphicsLayer 산식을 재구현하지 않는다. graphicsLayer 는 점 변환이 아니라 layer transform 이므로 `contentToScreen(point)` 를 직접 호출할 수 없고, `TransformState` 가 graphicsLayer 인자 산출 함수 (`graphicsLayerSpec`) 를 제공한다 (신규 변환 클래스가 아니라 기존 `TransformState` 의 메서드 — INV-F 준수). 이 산출 함수는 (`scale`, `offset`) + viewport size + cumulative content size + **노드 extent 예산** (Float 스칼라) 입력의 함수이며 Android 타입을 반환하지 않는다 (`GraphicsLayerSpec` Float 스칼라만 반환 — Compose `TransformOrigin` / `Offset` 미반환) — Domain Layer 순수성 (§1.3) 과 INV-F 가 양립한다. 예산 스칼라의 귀결로 `paddedWidth/Height` 와 `originFractionX/Y` 는 같은 예산으로 절사된 값이고, `translationX/Y` 는 예산에 무의존하다 (§21 ⑧). `GraphicsLayerSpec` 의 필드 계약명은 `scale` / `translationX/Y` / `paddedWidth/Height` / `originScreenX/Y` (center-pivot screen-px pivot) / `originFractionX/Y` (padded 정규화 fraction) 이며, §6.1.1 의사코드 필드명과 1:1 대응한다. graphicsLayer 합성의 GPU 결과 (transformOrigin = `(originFractionX, originFractionY)`, scale = `scale`, translation = `translationX/Y`) 는 점변환 `contentToScreen(c, Px, Py)` (center-pivot, transformOrigin pivot = `(Px, Py)` 공급) 산식과 동일 변환임을 계약으로 강제한다. Canvas 절대-px 합성 헬퍼 `withViewportTransform` 도 동일 center-pivot forward 산식을 소비하며 (자체 origin=0 산식을 보유하지 않음), pivot `(Px, Py)` default `0f` 는 origin=0 forward 와 동치다 — 화면 측 라이브 합성 전체가 center-pivot 단일 forward 모델을 공유한다.
 
@@ -1067,7 +1075,7 @@ screen → content → screen
 
 **INV-E — round-trip 가역성**: `content → screen → content == content` 및 `screen → content → screen == screen` 항등이 부동소수 오차 한계 안에서 성립한다 (§8.6.1 증명). 가역성의 토대는 forward 와 inverse 가 **동일 pivot `(Px, Py)` 를 고정 공유**한다는 점이다 — pivot 항 `Px * (1 - scale)` 이 forward 에서 더해지고 inverse 에서 정확히 같은 양으로 빼지므로 round-trip 에서 소거된다. viewport size 는 pivot `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 통해 변환식에 등장하나, forward/inverse 가 동일 pivot 을 공유하는 한 가역성은 viewport size / padding 보조량 / page 수와 **무관하게** 유지된다 (INV-C 의 padding 식 부재 + 공유 pivot 고정이 가역성을 구조적으로 보장). 가역성은 주석이 아니라 property 로 강제하며, scale ∈ [`MIN_SCALE`, `MAX_SCALE`] 전 범위 / offset 임의 / 공유 pivot `(Px, Py)` 그리드에서 검증한다 (property test 인프라 도입은 별개 검증 트랙 — §7.2).
 
-**INV-F — converter 금지선**: 좌표 변환 SSoT 는 기존 `CoordinateSystem` (EMU ↔ 단위) 과 `TransformState` (content ↔ screen zoom/pan) 두 곳이다. 좌표 변환을 전담하는 신규 layer / 클래스를 도입하지 않는다. 변환의 격상이 필요하면 기존 두 클래스의 메서드를 확장한다 (§8.4 의 'Matrix 일괄 변환 기각' 4 근거와 동형의 금지선). 이 금지선은 좌표 SSoT 의 분열 (변환이 여러 클래스에 흩어져 정/역 일관성을 잃는 것) 을 차단한다.
+**INV-F — converter 금지선**: 좌표 변환 SSoT 는 기존 `CoordinateSystem` (EMU ↔ 단위) 과 `TransformState` (content ↔ screen zoom/pan) 두 곳이며, 페이지 원점 병진(page-local ↔ content 의 page 별 평행 이동)은 기존 구현체 `ViewportManagerImpl` 안의 단일 순회가 산출한다 (§3.4 — 원점 적용 helper 도 두지 않고 소비자가 산출값을 그대로 가산한다). 좌표 변환을 전담하는 신규 layer / 클래스를 도입하지 않는다. 변환의 격상이 필요하면 기존 두 클래스의 메서드를 확장한다 (§8.4 의 'Matrix 일괄 변환 기각' 4 근거와 동형의 금지선). 이 금지선은 좌표 SSoT 의 분열 (변환이 여러 클래스에 흩어져 정/역 일관성을 잃는 것) 을 차단한다.
 
 #### 8.6.3 입력 역변환과의 일관성 [목표 설계]
 
@@ -1250,15 +1258,15 @@ interface RenderingPipeline {
     /**
      * 가시 영역 (viewport) 안 페이지만 그린다. Screen 매체 최적화 진입점.
      *
-     * viewportPages 의 각 PageViewport (§11.8) 는 Page 와 Canvas content 좌표계 안 page top Y (px)
-     * 를 결합한다.
+     * viewportPages 의 각 PageViewport (§11.8) 는 Page 와 그 page 의 원점 (content px 공간 안
+     * page 좌상단 — 가로 문서 최대 폭 중심축 정렬 · 세로 누적, §3.4) 을 결합한다.
      *
-     * RenderingPipeline 은 page 별 canvas.save() / canvas.translate(0f, pageTopContentPx) /
+     * RenderingPipeline 은 page 별 canvas.save() / canvas.translate(o.x, o.y) /
      * canvas.restore() 로 page 좌표계를 분리한 후 PageRenderer 로 위임한다. clip 은 §3.3 의 순차
      * 2블록(텍스트·element 모두 page bounds)이 매체 무관 공통 적용되며 viewport 별로
      * 분배되지 않는다 (viewport 경계 clip 의 소유자는 Editor 합성층이다 — §3.4·§6.1.1).
-     * Canvas content 좌표계 안 page top 산출은 호출자
-     * (ViewModel / Compose / ViewportCalculator) 책임, page-by-page translate 본문은 Renderer 책임.
+     * 페이지 원점 산출은 ViewportCalculator (ViewportManagerImpl) 책임, page-by-page translate
+     * 본문은 Renderer 책임 — 본 함수는 원점을 문서에서 스스로 산출하지 않고 전달받은 값만 적용한다.
      *
      * 입력 좌표는 content px 공간이며, content px → screen px zoom/pan 변환은 Renderer 외부의
      * Compose graphicsLayer 가 합성한다 (§6.1 / §8.6) — 본 함수는 zoom/pan 을 모른다.
@@ -1400,24 +1408,26 @@ enum class ColorSpaceHint { SRGB }
 
 ### 11.8 PageViewport (data class) [목표 설계]
 
-`renderViewport` 의 입력 — Page 와 Canvas content 좌표계 안 page top Y (px) 를 결합.
+`renderViewport` 의 입력 — Page 와 그 page 의 원점 (content px 공간 안 page 좌상단, §3.4) 을 결합.
 
 ```kotlin
 /**
  * 가시 영역 안 한 Page 의 렌더 명세.
  *
  * @property page 그릴 Page (PermanentPage / EphemeralPage)
- * @property pageTopContentPx Canvas content 좌표계 (px, content 공간 — §8.5) 안 page top Y.
- *   RenderingPipeline 이 page 별 `canvas.translate(0f, pageTopContentPx)` 를 통해 page 좌표계 분리.
+ * @property pageOriginContentPx content 좌표계 (px, content 공간 — §8.5) 안 page 좌상단 (PointPx).
+ *   x = 문서 최대 폭 중심축 정렬 ((W − w) / 2), y = 앞선 page 들의 누적 높이 (§3.4).
+ *   RenderingPipeline 이 page 별 `canvas.translate(o.x, o.y)` 를 통해 page 좌표계 분리.
  *   단위는 dpi 기준 content px (zoom 무관 — content px → screen px 변환은 graphicsLayer §8.6 후속 합성).
+ *   기본값이 없다 — 생성자마다 원점을 명시한다.
  */
 data class PageViewport(
     val page: Page,
-    val pageTopContentPx: Float
+    val pageOriginContentPx: PointPx
 )
 ```
 
-PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌표 변환 / page 별 cumulative Y 산출은 외부, Renderer 는 결과 위임.
+PageViewport 의 산출 책임은 외부 (ViewportCalculator — `ViewportManagerImpl` 의 원점 단일 순회) 이며, Renderer 는 결과를 적용만 합니다. 원점 타입 `PointPx` 는 Domain Layer 의 px 좌표 값 타입([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.13)으로, `PageViewport` 는 Compose 타입에 의존하지 않습니다 — 매체 무관 파이프라인 인터페이스(§11.1)의 입력이라 Screen 밖의 Thumbnail 스택도 같은 데이터를 구성하며, 그 원점은 `PointPx.ORIGIN` 입니다 (§6.3).
 
 ### 11.9 ViewportCalculator / InputCoordinateResolver interface (ISP 분리) [계약]
 
@@ -1427,19 +1437,30 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌�
 
 | 소비자 | ViewportCalculator | InputCoordinateResolver |
 |--------|:------------------:|:-----------------------:|
-| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프 배치 — 주 책임) | O (주) | O (부 — `pageTopContentPx`, 도형 liveShape 프리뷰 owner pageTop 주입 + 선택 도형/이미지 ephemeral 렌더 레이어 owner page top 주입) |
-| EditorInputLayer (터치 좌표 변환 — 주 책임) | O (부 — `constrainTransform` 단독, pan/pinch cascade 매 step) | O (주) |
-| InkPreviewLayer (진행 중 손글씨 stroke / ERASER 커서 프리뷰 — §18.1) | — | O (주 — `pageTopContentPx` 직접 호출, 레이어 내부 해석) |
+| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프 배치 + 재-clamp — 주 책임) | O (주) | O (부 — `pageOriginContentPx`, 도형 liveShape 프리뷰 owner 원점 주입 + 선택 도형/이미지 ephemeral 렌더 레이어 owner 원점 주입 + 커서 추종 트리거 키의 원점 세로 성분) |
+| EditorInputLayer (터치 좌표 변환 — 주 책임) | O (부 — `constrainTransform` 단독, pan/pinch cascade 매 step) | O (주 — 역·정변환 + element 재귀속의 old/new owner 원점 `pageOriginContentPx`) |
+| InkPreviewLayer (진행 중 손글씨 stroke / ERASER 커서 프리뷰 — §18.1) | — | O (주 — `pageOriginContentPx` 직접 호출, 레이어 내부 해석) |
 
-두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (8 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 도형 liveShape 프리뷰와 선택 도형/이미지 ephemeral 렌더 레이어의 owner page top 주입에 `InputCoordinateResolver.pageTopContentPx` 를 사용합니다. **InkPreviewLayer 는 예외로 resolver 를 생성 인자로 직접 주입받아 레이어 안에서 owner pageTop 을 해석합니다** — 진행 중 stroke 의 per-point 갱신이 EditorCanvas 재구성을 유발하지 않게 하기 위한 배치이며, 산출원은 EditorCanvas 경로와 동일한 `pageTopContentPx` 하나입니다 (SSoT 는 하나). 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
+두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (9 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 도형 liveShape 프리뷰와 선택 도형/이미지 ephemeral 렌더 레이어의 owner 원점 주입, 커서 추종 트리거 키의 세로 성분 산출에 `InputCoordinateResolver.pageOriginContentPx` 를 사용합니다. **InkPreviewLayer 는 예외로 resolver 를 생성 인자로 직접 주입받아 레이어 안에서 owner 원점을 해석합니다** — 진행 중 stroke 의 per-point 갱신이 EditorCanvas 재구성을 유발하지 않게 하기 위한 배치이며, 산출원은 EditorCanvas 경로와 동일한 `pageOriginContentPx` 하나입니다 (SSoT 는 하나). 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx`
 
 #### 11.9.1 ViewportCalculator [계약]
 
-EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프/추종 배치 transform 산출 + transform clamp (`constrainTransform`) interface (8 메서드). `constrainTransform` 의 직접 호출자는 **둘**, 직접 호출 사이트는 **셋**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 1 곳에서 호출합니다. **EditorCanvas** 안의 직접 호출 사이트는 **2 곳**입니다.
+EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size 산출 + 초기/점프/추종 배치 transform 산출 + transform clamp (`constrainTransform` · `constrainTransformKeepingCenterAxis`) interface (9 메서드). `constrainTransform` 의 직접 호출자는 **둘**, 직접 호출 사이트는 **셋**입니다. **EditorInputLayer** 는 pan/pinch 제스처 매 step 의 `TransformState.zoom`/`pan` cascade 직후 1 곳에서 호출합니다. **EditorCanvas** 안의 직접 호출 사이트는 **2 곳**입니다.
 
 1. **재-clamp write effect** — 문서·viewport 기하가 바뀌었을 때 이미 보유한 `transformState` 를 재-clamp 합니다. `LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize)` (clamp 밴드 산출 입력 3-키 전집합, `transformState` 자신은 키가 아니다 — 제스처·center·pageJump write 재발화 차단). 세로 clamp 밴드와 그 퇴화 수렴 값은 cumulative 높이에서만 파생하므로 첫 page 높이는 이 키 집합에 들지 않습니다. 문서 축소나 viewport 리사이즈로 기존 transform 이 새 clamp 밴드 밖으로 벗어난 stale 상태를, 사용자의 다음 제스처 없이도 그 프레임 안에서 정정합니다.
+
+   **중심축 보존 보정** — 문서 최대 폭 W 가 바뀌면 다른 page 들의 원점 X 도 함께 움직입니다(§3.4). 그래서 이 effect 는 발화마다 직전 발화의 `(문서 식별자, dpi, 최대 폭)` 기준을 보관해 두고, 다음 네 조건이 **모두** 참일 때만 `constrainTransformKeepingCenterAxis` 로 offsetX 에 부호 있는 반-차 `(W′ − W) / 2` 를 더한 뒤 clamp 합니다 — 그 밖의 발화는 `constrainTransform` 을 그대로 직접 호출합니다.
+
+   - 사용자 변형 래치가 서 있음 (pan·pinch·페이지 점프·커서 추종·되돌림 노출이 뷰포트를 옮긴 뒤)
+   - 직전 기준과 같은 문서
+   - 직전 기준과 같은 dpi
+   - 최대 폭이 직전 기준과 다름
+
+   보정량은 원점 X 와 같은 반-차 식(§3.4)이라 편집하지 않은 page 들이 화면에서 가로로 움직이지 않으며, Undo·Redo 로 폭이 되돌아가면 같은 규칙이 반대 부호로 적용됩니다. 보정을 clamp **이전**에 더하므로, 새 문서 폭이 가시 폭보다 작아져 clamp 가 가로 중앙으로 수렴시키는 구간과 폭이 줄어 새 clamp 범위가 offsetX 를 묶는 구간에서는 clamp 결과가 보정값을 흡수합니다.
+
+   래치가 서지 않은 구간은 초기 center write(아래 2 항)가 새 폭 기준 fit 을 절대값으로 다시 쓰므로 보정하지 않습니다 — 두 writer 의 발화 조건이 서로소라, 어느 effect 가 먼저 실행되든 보정은 한 번만 적용됩니다. 문서가 바뀌면 기준을 새 문서의 현재 폭으로 다시 채우므로, 문서 전환 프레임은 보정하지 않고 그 문서 안의 첫 폭 변화부터 보정합니다. 이 effect 는 **뷰포트 writer 중 첫 선언**입니다 — 뒤이어 선언된 페이지 점프·커서 추종·되돌림 노출 effect 는 세로 성분만 쓰고 `transformState` 를 fresh read 하므로, 같은 프레임에서 먼저 반영된 보정 offsetX 를 보존합니다. 보정의 정확성은 이 선언 순서를 전제합니다.
 2. **초기 center write** (§12.1) — `computeInitialTransform` 에 **ime inset 이전 측정 높이**(basis)를 넘겨 배율·중앙 offset 을 산출한 뒤, 그 결과를 **유효 viewport**(ime 축소가 반영된 높이)로 `constrainTransform` 에 1 회 통과시켜 내부 clamp 밴드까지 유효 높이에 맞춥니다 (아래 `computeInitialTransform` 의 "두 공간 규칙"). 두 높이가 같은 프레임(ime 축소량 0)에서 이 합성은 항등 연산입니다.
 
 그 밖의 경로 — 페이지 점프·커서 추종(§16·§20) — 는 `computePageJumpTransform` / `computeBringIntoViewTransform` 을 통해 `constrainTransform` 을 간접 경유합니다.
@@ -1451,7 +1472,8 @@ interface ViewportCalculator {
 
     /**
      * 가시 영역 안 page 들의 PageViewport list.
-     * 각 PageViewport 에 pageTopContentPx (Canvas content 좌표계 안 page top Y) 포함.
+     * 각 PageViewport 에 페이지 원점 pageOriginContentPx (content px 공간 안 page 좌상단 —
+     * 가로 문서 최대 폭 중심축 정렬 · 세로 누적 page top, §3.4) 포함. 가시 판정은 세로 교차만 쓴다.
      *
      * @param document 렌더링 대상 Document.
      * @param scrollOffsetY viewport 의 content space top Y (pixel). 호출자는 transformState.offsetY 전달.
@@ -1474,10 +1496,11 @@ interface ViewportCalculator {
      * offset clamp 는 content space (§8.5) 에서 작동하며, 가역 변환 (§8.6) 과 동일 content 공간 위에 있다.
      * 직접 호출자는 둘, 직접 호출 사이트는 셋이다 — EditorInputLayer (pan/pinch cascade
      * 직후 1 곳) 와 EditorCanvas (2 곳). EditorCanvas 의 두 사이트는 재-clamp write effect
-     * (문서·viewport 기하 변화 3-키 트리거, `transformState` 는 키가 아니다) 와 초기 center
-     * write (computeInitialTransform 결과를 유효 viewport 로 1 회 통과시키는 clamp 합성) 이다.
-     * 페이지 점프·커서 추종은 computePageJumpTransform / computeBringIntoViewTransform 을
-     * 통해 간접 경유한다.
+     * (문서·viewport 기하 변화 3-키 트리거, `transformState` 는 키가 아니다 — 중심축 보존
+     * 보정 조건이 참인 발화는 constrainTransformKeepingCenterAxis 를 대신 경유한다) 와 초기
+     * center write (computeInitialTransform 결과를 유효 viewport 로 1 회 통과시키는 clamp
+     * 합성) 이다. 페이지 점프·커서 추종·중심축 보존 보정은 computePageJumpTransform /
+     * computeBringIntoViewTransform / constrainTransformKeepingCenterAxis 를 통해 간접 경유한다.
      *
      * @param document 렌더링 대상 Document.
      * @param transformState clamp 대상 TransformState.
@@ -1508,8 +1531,9 @@ interface ViewportCalculator {
      * Vertical scrolling 모델에서 가장 넓은 page 가 canvas width 를 결정한다 (max 정책).
      * page 마다 pageSize 가 다를 수 있음을 전제한 정책이다 — 첫 page 폭이 아니라 전 page 의
      * max 이며, 초기 fit (computeInitialTransform) 의 폭 입력도 이 값이고 높이 입력은 첫 page
-     * 높이 (computeFirstPageContentHeightPx) 다 (§21). 반환값은 원값 — 노드 치수 예산
-     * 절사는 소비측 파생이다 (§21 ⑧).
+     * 높이 (computeFirstPageContentHeightPx) 다 (§21). 이 값이 페이지 원점 X 의 중심축 폭
+     * W 다 — 원점 X = (W − w) / 2 (§3.4). 반환값은 원값 — 노드 치수 예산 절사는 소비측
+     * 파생이다 (§21 ⑧).
      *
      * @param document 누적 산출 대상 Document.
      * @param dpi 매체 dpi.
@@ -1557,8 +1581,10 @@ interface ViewportCalculator {
     /**
      * 대상 page 를 viewport 세로 중앙에 배치하는 TransformState 산출 (얇은 위임 —
      * TransformState.pageVerticalCenterOffsetY 로 offsetY 산출 후 constrainTransform 으로 clamp,
-     * §16.1). offsetX·scale 은 currentTransform 값을 보존한다. viewportSize 퇴화 또는
-     * targetPageId 미발견은 currentTransform 그대로 반환한다 (no-op).
+     * §16.1). pageTop 은 대상 page 원점의 세로 성분이며 가로 성분은 쓰지 않는다 —
+     * offsetX·scale 은 currentTransform 값을 보존한다 (폭이 다른 page 로의 점프도 가로 위치를
+     * 옮기지 않는다). viewportSize 퇴화 또는 targetPageId 미발견은 currentTransform 그대로
+     * 반환한다 (no-op).
      *
      * @param document 대상 Document.
      * @param targetPageId 점프 대상 PageId.
@@ -1578,8 +1604,9 @@ interface ViewportCalculator {
     /**
      * page-local EMU 밴드 (caret 등) 를 viewport 세로 여백 밴드 (§20.2·§20.6) 안으로 최소
      * 이동으로 들여오는 TransformState 산출 (얇은 위임 — TransformState.bringBandIntoViewOffsetY
-     * 로 offsetY 를 산출한 뒤 constrainTransform 으로 clamp, §20.3). offsetX·scale 은
-     * currentTransform 값을 보존한다. no-op 은 3갈래다 — viewportSize 퇴화 / pageId 미발견 /
+     * 로 offsetY 를 산출한 뒤 constrainTransform 으로 clamp, §20.3). 밴드의 content Y 는 page
+     * 원점의 세로 성분으로 옮기며, offsetX·scale 은 currentTransform 값을 보존한다 (가로 위치
+     * 보존). no-op 은 3갈래다 — viewportSize 퇴화 / pageId 미발견 /
      * 밴드가 이미 여백 밴드 안 (§20.3). 정렬 산식은 scale 의존이며 세로 중앙 배치(§16.1)와
      * 원리가 다르다.
      *
@@ -1599,12 +1626,35 @@ interface ViewportCalculator {
         viewportSize: IntSize,
         dpi: Float
     ): TransformState
+
+    /**
+     * 문서 최대 폭이 바뀐 확대 상태에서 가로 중심축을 고정한 채 clamp 를 재적용한다 (얇은 위임).
+     * offsetX 에 부호 있는 반-차 (새 최대 폭 − previousContentWidthPx) / 2 — 원점 X 와 같은 식
+     * (§3.4) — 를 더한 뒤 constrainTransform 을 그대로 통과시킨다. 새 최대 폭은 본 메서드가
+     * computeCumulativeContentWidthPx 로 스스로 산출한다 (폭의 권위는 그 메서드 하나).
+     * 호출 여부 (사용자 변형 래치 · 같은 문서 · 같은 dpi · 폭 변화) 는 호출자 (EditorCanvas 재-clamp
+     * write effect, 위 1 항) 가 정하며 본 메서드 자신은 무조건 보정한다.
+     *
+     * @param document 렌더링 대상 Document (새 최대 폭 산출 source).
+     * @param transformState 보정 + clamp 대상 TransformState.
+     * @param previousContentWidthPx 폭 변화 직전의 문서 최대 폭 (px).
+     * @param viewportSize viewport 의 pixel 크기 — 0 이면 transformState 그대로 반환 (constrainTransform 과 동형).
+     * @param dpi 매체 dpi.
+     * @return 중심축 보정 + clamp 통과한 TransformState.
+     */
+    fun constrainTransformKeepingCenterAxis(
+        document: Document,
+        transformState: TransformState,
+        previousContentWidthPx: Float,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState
 }
 ```
 
-`computeCumulativeContentHeightPx` 와 `getPageViewports` 의 cumulative Y 산출은 동일 정의 위에 작동합니다 (page 마다 page height 를 누적한 동일 sequence) — 두 메서드 결과가 서로 일관됩니다 (DRY / SSoT).
+`getPageViewports` 가 운반하는 원점과 `InputCoordinateResolver.pageOriginContentPx` (§11.9.2) 는 `ViewportManagerImpl` 안의 같은 원점 순회에서 같은 가산 순서로 나오므로 비트 단위로 같습니다 (구조 보장 — §20.5). `computeCumulativeContentHeightPx` 는 원점이 아니라 총 높이이며, 같은 순차 가산이라 마지막 page 원점 Y 에 그 page 높이를 더한 값과 일치합니다 (DRY / SSoT).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:constrainTransformKeepingCenterAxis` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:ContentWidthReclampDecision`
 
 #### 11.9.2 InputCoordinateResolver (6 이름 · 7 선언) [목표 설계]
 
@@ -1619,10 +1669,12 @@ interface InputCoordinateResolver {
      * 변환 흐름 (§8.5.1 단일 함수 합성 — §8.6 가역 변환의 역방향):
      * 1. transformStateProvider invoke -> TransformState.screenToContent (center-pivot pivot
      *    (Px, Py) 공급, §8.6 INV-D) 로 screen px -> content px 환산.
-     * 2. 누적 page top 산출로 hit page 검색 (content 공간).
-     * 3. Page-local pixel 좌표 산출 (page top 평행 이동).
-     * 4. CoordinateSystem.pixelToEMU 로 page-local pixel -> EMU 환산 (§8.4 역방향).
-     * 5. Page width/height 안으로 clamp.
+     * 2. 페이지 원점 단일 순회로 hit page 검색 (content 공간 — 세로 밴드 소속만 판정. page 는
+     *    가로로 자기 원점 X 부터 자기 폭만큼 놓이므로 가로 좌표는 page 판정에 쓰지 않는다).
+     * 3. Page-local 좌표 산출 — 세로는 원점 Y 평행 이동 (px 공간에서 감산).
+     * 4. CoordinateSystem.pixelToEMU 로 page-local pixel -> EMU 환산 (§8.4 역방향). 가로는 EMU 화
+     *    뒤 원점 X 의 EMU 값을 감산한다: x = pixelToEMU(unzoomedX) − pixelToEMU(origin.x).
+     * 5. Page width/height 안으로 clamp (좁은 page 좌·우 회색의 점은 그 page 의 좌·우 경계로 접힌다).
      *
      * @param document 대상 Document.
      * @param contentX pointer event X 좌표 (px, screen space).
@@ -1648,7 +1700,22 @@ interface InputCoordinateResolver {
 
 `screenToContent` 는 center-pivot pivot `(Px, Py)` 를 forward 와 공유하므로 (§8.6 INV-D), 정변환과 동일 `TransformState` 인스턴스의 정/역이며 round-trip 가역성 (INV-E) 이 성립합니다. 위 시그니처의 단일 함수 합성은 transformStateProvider 에서 읽은 `scale` / `offset` 과 center-pivot screen point `(Px, Py)` 를 정·역이 동일하게 소비합니다.
 
-선언 전량은 여섯 이름 일곱 선언이다 — 역변환 `contentPixelToPageLocalEMU` / `contentPixelToContentGlobalEMU` / `contentPixelToOwnerPageLocalEMU`, 정변환 `pageLocalToContentGlobalEMU` / `pageLocalEmuToScreenPx`(`elementId` 키 · `pageId` 키 두 overload), 그리고 page 세로 원점 `pageTopContentPx`. 위 코드 블록은 그중 대표 역변환 하나만 발췌한 것이다.
+선언 전량은 여섯 이름 일곱 선언이다 — 역변환 `contentPixelToPageLocalEMU` / `contentPixelToContentGlobalEMU` / `contentPixelToOwnerPageLocalEMU`, 정변환 `pageLocalToContentGlobalEMU` / `pageLocalEmuToScreenPx`(`elementId` 키 · `pageId` 키 두 overload), 그리고 페이지 원점 `pageOriginContentPx`. 위 코드 블록은 그중 대표 역변환 하나만 발췌한 것이다.
+
+**페이지 원점 조회** — `pageOriginContentPx(document, pageId, dpi): PointPx?` 는 대상 page 의 원점(§3.4 — x 는 문서 최대 폭 중심축 정렬, y 는 앞 page 높이 누적)을 반환하며, page 미발견이면 `null` 입니다. 전체 `Document.pages` 순회 기반이라 **비가시 page 에도 유효**합니다 — 가시 page 한정인 `PageViewport` 와 다르며, 비가시 owner 를 해결해야 하는 소비자(진행 중 프리뷰 owner 원점 §18.1 · 커서 추종 목표 밴드 §20.5 · element 재귀속)는 이 조회를 씁니다. 가로 위치를 보존하는 소비자(페이지 점프 §16.1 · 커서 추종 §20.3 · 그 트리거 키 §20.1)는 세로 성분만 취합니다.
+
+**원점 항의 가감 규약** — 각 축은 자기 절삭 순서를 유지하고 원점 항만 더하거나 뺍니다. 가로 원점 항은 EMU 공간에서는 `pixelToEMU(origin.x)` 한 값, px 공간에서는 `origin.x` 입니다.
+
+| 변환 | 가로 (X) | 세로 (Y) |
+|---|---|---|
+| `contentPixelToPageLocalEMU` (역) | `pixelToEMU(unzoomedX) − pixelToEMU(origin.x)` 뒤 page 폭 clamp | `pixelToEMU(unzoomedY − origin.y)` 뒤 page 높이 clamp |
+| `pageLocalEmuToScreenPx` (정) | `emuToPixel(x) + origin.x` → `contentToScreen` | `emuToPixel(y) + origin.y` → `contentToScreen` |
+| `contentPixelToOwnerPageLocalEMU` (역, owner 기준 · clamp 없음) | `global.x − pixelToEMU(origin.x)` | `global.y − pixelToEMU(origin.y)` |
+| `pageLocalToContentGlobalEMU` (정) | `x + pixelToEMU(origin.x)` | `pixelToEMU(emuToPixel(y) + origin.y)` |
+
+귀결: ① 폭이 모두 같은 문서는 `origin.x = 0`, `pixelToEMU(0) = 0` 이라 네 변환의 가로 원점 항이 정확히 소거되고, page-local X 와 content-global X 가 비트 단위로 같습니다. ② `contentPixelToPageLocalEMU` 와 `contentPixelToOwnerPageLocalEMU` 는 pointer 가 owner page 안일 때 **가로 성분이 정확히 같습니다**(같은 convert-then-subtract 순서). 세로 성분은 두 변환의 절삭 순서가 달라(subtract-then-convert 대 convert-then-subtract) 정확 등호가 아니며, float32 정밀도상 page top 이 클수록 차가 커져 수 EMU 에 이릅니다 — hit 판정 반경에 비해 무시할 크기라 판정에는 무해합니다. ③ `pageLocalToContentGlobalEMU` 의 가로는 `contentPixelToOwnerPageLocalEMU` 가로의 정확한 역입니다 — 가로를 세로와 같은 px 왕복 형태로 쓰면 `pixelToEMU(emuToPixel(x))` 절삭 왕복이 끼어 ① 이 깨지므로 EMU 가산 한 단계로 둡니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:contentPixelToPageLocalEMU` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:contentPixelToOwnerPageLocalEMU` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU`
 
 page-local 사상 5단계의 사각형 clamp 산출점은 인터페이스 선언이 아닌 동반 helper(`app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:clampTo` — `PointEMU.clampTo(RectEMU)`, 축별 닫힌 구간 clamp) 하나이며, 그리기 어댑터의 owner 사각형 clamp 가 같은 helper 를 소비한다 — 어댑터의 산식 복제 금지.
 
@@ -1673,13 +1740,15 @@ data class PageLocalHit(
 
 #### 11.9.4 ViewportManagerImpl (구현체) [목표 설계]
 
-단일 구현체가 `ViewportCalculator` 와 `InputCoordinateResolver` 를 모두 구현합니다. 내부 cumulative page top 산출 로직을 공유하여 DRY / SSoT 를 보장합니다.
+단일 구현체가 `ViewportCalculator` 와 `InputCoordinateResolver` 를 모두 구현합니다. 페이지 원점의 **유일한 누적 순회** 하나를 내부에 두어 가시 page 산출(`getPageViewports`)·입력 역변환의 page 판정(`contentPixelToPageLocalEMU`)·원점 조회(`pageOriginContentPx`)가 공유하고, 나머지 원점 소비 경로(정변환 두 종 · owner 기준 역변환 · 페이지 점프 · 커서 추종)는 원점 조회를 경유합니다 — 원점을 누적하는 다른 루프는 없으며 캐시도 두지 않습니다 (DRY / SSoT). 문서 최대 폭 W 는 순회 밖에서 호출당 1 회 산출하고, 원점 X 와 최대 폭 변화 시 중심축 이동량(§11.9.1 1 항)은 같은 부호 있는 반-차 식 하나를 공유합니다.
 
 ```kotlin
 class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
-    // ViewportCalculator 8 메서드 + InputCoordinateResolver 7 선언(6 이름) 구현
+    // ViewportCalculator 9 메서드 + InputCoordinateResolver 7 선언(6 이름) 구현
 }
 ```
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:ViewportManagerImpl`
 
 ---
 
@@ -1699,10 +1768,10 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 | `ShapeRenderer.render(canvas, element, mediaContext, strokeWidthMarginPt = 0f)` | ShapeElement 렌더 (§5.3) — 선 폭 여유는 선 두께에만 더하고 경로 · 화살촉 길이 · dash 간격은 원본 선 폭으로 산출 (§5.3 · §23.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:render` |
 | `ImageRenderer.render(canvas, element, mediaContext)` | ImageElement 렌더 (§5.4) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:render` |
 | `BackgroundRenderer.render(canvas, pageSettings, mediaContext)` | Page 배경 렌더 (§5.5) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:render` |
-| `ViewportCalculator` 8 메서드 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFirstPageContentHeightPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform`) | viewport 산출 + transform clamp + 배치 transform 산출 (초기·점프·추종, §11.9.1·§16.1·§20.3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` |
+| `ViewportCalculator` 9 메서드 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFirstPageContentHeightPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` / `constrainTransformKeepingCenterAxis`) | viewport 산출(가시 page 와 그 페이지 원점) + transform clamp(최대 폭 변화 시 중심축 보존 보정 포함) + 배치 transform 산출 (초기·점프·추종, §11.9.1·§16.1·§20.3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:ViewportCalculator` |
 | `InputCoordinateResolver.contentPixelToPageLocalEMU(...)` | screen px → page-local EMU 입력 역변환 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:contentPixelToPageLocalEMU` |
 | `InputCoordinateResolver.pageLocalEmuToScreenPx(document, pageId, anchor, dpi, …)` — `elementId` 키 overload 포함 2 선언 | page-local EMU anchor → viewport-local px 정변환 — element 핸들·컨텍스트 메뉴 anchor 배치의 유일 산출원 (§11.9.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` |
-| `InputCoordinateResolver.pageTopContentPx(document, pageId, dpi)` | owner page 의 content px 상단 Y 산출 — 진행 중 프리뷰 owner pageTop 의 유일 산출원이자 커서 추종 목표 밴드의 pageTop 산출원 (§11.9.2·§18.1·§20.5) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` |
+| `InputCoordinateResolver.pageOriginContentPx(document, pageId, dpi)` | page 의 페이지 원점(content px `PointPx` — 가로 문서 최대 폭 중심축 정렬 · 세로 누적, 비가시 page 포함, 미발견 `null`) 산출 — 진행 중 프리뷰 owner 원점의 유일 산출원이자 커서 추종 목표 밴드의 pageTop(세로 성분) 산출원 (§11.9.2·§18.1·§20.5) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
 
 `InputCoordinateResolver` 의 나머지 메서드는 §11.9.2 를 참조합니다.
 
@@ -1761,11 +1830,11 @@ fun EditorCanvas(
 |--------|------|--------|
 | **outer Box (viewport)** | viewport size 측정 / viewport clip (`clipToBounds()`) | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | content px → screen px zoom/pan 변환 GPU 합성 (TransformState 도출 인자, §8.6) | content px → screen px |
-| **content Canvas** | Document content 출력. RenderingPipeline 이 page 별 `canvas.translate(0f, pageTopContentPx)` 로 좌표계 분리. draw 무효화 격리 layer 보유 (§6.1.1) | content px (zoom 무관 — §8.5) |
+| **content Canvas** | Document content 출력. RenderingPipeline 이 page 별 `canvas.translate(o.x, o.y)` (페이지 원점, §3.4) 로 좌표계 분리. draw 무효화 격리 layer 보유 (§6.1.1) | content px (zoom 무관 — §8.5) |
 
 위 표는 §6.1.1 레이어 표의 축약 파생입니다 — 레이어 책임의 정본은 §6.1.1 이며, 레이어 구성이 바뀌면 두 표를 함께 갱신합니다.
 
-`viewportCalculator.getPageViewports` 는 ViewportCalculator 영역 — Renderer 는 `List<PageViewport>` 를 입력으로 받기만 합니다. 각 PageViewport 의 `pageTopContentPx` 산출 (Canvas content 좌표계 안 page top Y 누적) 은 외부 책임입니다.
+`viewportCalculator.getPageViewports` 는 ViewportCalculator 영역 — Renderer 는 `List<PageViewport>` 를 입력으로 받기만 합니다. 각 PageViewport 의 `pageOriginContentPx` 산출 (content px 공간 안 page 좌상단 — 가로 문서 최대 폭 중심축 정렬 · 세로 누적) 은 외부 책임입니다.
 
 **Compose recomposition 과 dirty rect**: `Document` 변경 시 Compose 가 recomposition 을 트리거하며, dirty rect 는 ViewModel 에 의해 propagate 됩니다. RenderingPipeline 은 dirtyRect 를 읽고 sub-renderer 에 전달하여 부분 재렌더 가능합니다.
 
@@ -1816,7 +1885,7 @@ EMU→point 변환은 `PdfFormat.emuToPoint` (`app/src/main/java/com/starpiece/d
 
 Library 모듈의 `CanvasThumbnailGenerator` (`app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator`) 가 첫 Page 를 Bitmap-backed Canvas 에 그립니다. 매체 정책과 호출 알고리즘(고정 `THUMBNAIL_DPI` 72f, 실효 치수 contain-fit(`PageSurfaceGeometry.computeContainPlacement`), `renderViewport` 진입점)의 정의는 §6.3 이 소유합니다 — 본 절은 호출 층위의 책임 경계만 기술합니다.
 
-생성된 Bitmap 은 Library 모듈이 메모리 LRU + 디스크 cacheDir (WEBP_LOSSY q=85) 에 저장합니다. Renderer 는 Bitmap 을 반환만 하며, 캐시 운용은 Library 모듈 영역. 표면-정합 fit 변환도 Renderer 밖(호출자 층위)이므로 `renderPage` / `renderViewport` 본문은 출력 표면 치수를 모릅니다.
+생성된 Bitmap 은 Library 모듈이 메모리 LRU + 디스크 cacheDir (WEBP_LOSSY q=85) 에 저장합니다. Renderer 는 Bitmap 을 반환만 하며, 캐시 운용은 Library 모듈 영역. 표면-정합 fit 변환도 Renderer 밖(호출자 층위)이므로 `renderPage` / `renderViewport` 본문은 출력 표면 치수를 모릅니다. 호출자가 구성하는 `PageViewport` 의 원점은 `PointPx.ORIGIN` 이며, 첫 page 단독 표면이라 Screen 매체의 문서 최대 폭 중심축 정렬(§3.4)과 무관합니다 (§6.3).
 
 ---
 
@@ -1851,10 +1920,10 @@ Library 모듈의 `CanvasThumbnailGenerator` (`app/src/main/java/com/starpiece/d
 | 모듈 | 절대 경로 |
 |------|-----------|
 | RenderingPipeline 인터페이스 / 구현 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt` |
-| PageViewport (data class — `page` / `pageTopContentPx` 필드) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageViewport.kt` |
-| ViewportCalculator 인터페이스 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFirstPageContentHeightPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform`) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt` |
-| InputCoordinateResolver 인터페이스 (`contentPixelToPageLocalEMU`) + PageLocalHit | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt` |
-| ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver 구현체) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt` |
+| PageViewport (data class — `page` / `pageOriginContentPx` 필드) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageViewport.kt` |
+| ViewportCalculator 인터페이스 (`getPageViewports` / `constrainTransform` / `computeCumulativeContentHeightPx` / `computeCumulativeContentWidthPx` / `computeFirstPageContentHeightPx` / `computeInitialTransform` / `computePageJumpTransform` / `computeBringIntoViewTransform` / `constrainTransformKeepingCenterAxis`) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt` |
+| InputCoordinateResolver 인터페이스 (`contentPixelToPageLocalEMU` · `pageOriginContentPx` 외) + PageLocalHit | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt` |
+| ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver 구현체 — 페이지 원점 단일 순회) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt` |
 | TextRenderer | `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt` |
 | BackgroundRenderer | `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt` |
 | Stroke path 산출 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokePathGenerator.kt` |
@@ -1894,13 +1963,13 @@ pivot 항은 forward/inverse 양변에서 약분되어 결과에 나타나지 �
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:pageVerticalCenterOffsetY` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computePageJumpTransform`
 
-산출 지점은 `ViewportCalculator.computePageJumpTransform` (§11.9.1) 이며, `offsetX` · `scale` 은 호출 시점 `currentTransform` 값을 보존합니다. 최종 결과는 항상 `constrainTransform` (§11.9.1) 을 경유합니다 — **clamp 경유는 불변식**이며, 이 경유로 인해 첫/마지막 page 근접 점프는 clamp 가 top-pin / bottom-pin 으로 원시 목표를 재정렬할 수 있습니다. clamp 경계 자체는 scale 의존이므로, "두 scale 에서 동일 offsetY" 라는 원시 산식의 scale 무관 성질은 **post-clamp 값에는 적용되지 않습니다** — clamp 접촉 케이스(첫/마지막 page, 저배율)의 실제 도착 offsetY 는 scale 별로 달라질 수 있습니다.
+산출 지점은 `ViewportCalculator.computePageJumpTransform` (§11.9.1) 이며, `offsetX` · `scale` 은 호출 시점 `currentTransform` 값을 보존합니다. 산식의 `pageTopPx` 는 대상 page 원점(§3.4)의 **세로 성분**이며 가로 성분은 쓰지 않습니다 — 폭이 다른 page 로 점프해도 가로 위치는 그대로이며, 확대 상태에서 좁은 page 가 가로로 화면 밖에 있으면 사용자가 가로 pan 으로 찾습니다 ([ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위)). 최종 결과는 항상 `constrainTransform` (§11.9.1) 을 경유합니다 — **clamp 경유는 불변식**이며, 이 경유로 인해 첫/마지막 page 근접 점프는 clamp 가 top-pin / bottom-pin 으로 원시 목표를 재정렬할 수 있습니다. clamp 경계 자체는 scale 의존이므로, "두 scale 에서 동일 offsetY" 라는 원시 산식의 scale 무관 성질은 **post-clamp 값에는 적용되지 않습니다** — clamp 접촉 케이스(첫/마지막 page, 저배율)의 실제 도착 offsetY 는 scale 별로 달라질 수 있습니다.
 
 본 산식은 **목표점이 pivot 인 세로 중앙 배치 전용**입니다 — 페이지 점프·초기 배치·clamp 퇴화 수렴 셋이 그 소비자입니다. 커서 추종(§20)은 목표점이 여백 밴드(§20.6)의 가장자리라 pivot 항이 약분되지 않는 scale 의존 산식(`FOLLOW-Y′`, §20.3)이며, 세로 중앙이 아니라 이탈 방향의 가장자리로 최소 이동합니다 — 두 배치는 재사용 관계가 아니라 원리가 다른 별개 산식입니다 ([ADR-0072](/Docs/Decisions/ADR-0072-커서추종의edge정렬채택과페이지점프세로중앙의원리분리) · [ADR-0075](/Docs/Decisions/ADR-0075-커서추종의비율여백밴드채택과edge정렬여백항도입) · [ADR-0076](/Docs/Decisions/ADR-0076-축소퇴화밴드의문서전체세로중앙수렴)).
 
 ### 16.2 currentPage 파생 [계약]
 
-currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의됩니다. 파생 위치는 EditorCanvas 내부 단일 지점이며(가시 `PageViewport` list 산출 직후), 다른 위치에서의 재유도는 금지됩니다 (SSoT 이중화 방지). 판정은 `pageTopContentPx` 가 화면 중앙점의 content Y 좌표(`TransformState.screenToContent` 로 산출, §8.6 재사용 — 재유도 없음) **이하인 마지막 가시 page** 이며, 중앙점이 첫 가시 page 의 top 보다 위인 경우는 첫 가시 page 로 귀속합니다 — 이 갈래는 **전이 프레임 한정**입니다. 문서 누적 높이가 viewport 보다 작거나 저배율로 clamp 밴드가 공집합인 퇴화 배치(§20.3 CLAMP-FREE ③ 두 갈래)에서는 clamp 가 문서 전체를 세로 중앙에 수렴시켜(§11.9.1) 중앙점이 항상 문서 안(`cumulative / 2`)이므로, 이 귀속이 필요한 것은 재-clamp 가 아직 적용되지 않은 stale transform 프레임뿐입니다. 여기서 viewport 는 캔버스 **측정 높이**이며, 소프트 키보드 표출로 축소된 높이를 그대로 포함합니다(§20.1). 가시 page 는 연속이고 중앙점은 viewport 안이므로, 이 판정에 page 높이는 불필요합니다.
+currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의됩니다. 파생 위치는 EditorCanvas 내부 단일 지점이며(가시 `PageViewport` list 산출 직후), 다른 위치에서의 재유도는 금지됩니다 (SSoT 이중화 방지). 판정은 가시 `PageViewport` 원점의 세로 성분(`pageOriginContentPx.y`)이 화면 중앙점의 content Y 좌표(`TransformState.screenToContent` 로 산출, §8.6 재사용 — 재유도 없음) **이하인 마지막 가시 page** 이며 (가로 성분은 판정에 쓰지 않습니다 — currentPage 는 세로 전용 파생입니다), 중앙점이 첫 가시 page 의 top 보다 위인 경우는 첫 가시 page 로 귀속합니다 — 이 갈래는 **전이 프레임 한정**입니다. 문서 누적 높이가 viewport 보다 작거나 저배율로 clamp 밴드가 공집합인 퇴화 배치(§20.3 CLAMP-FREE ③ 두 갈래)에서는 clamp 가 문서 전체를 세로 중앙에 수렴시켜(§11.9.1) 중앙점이 항상 문서 안(`cumulative / 2`)이므로, 이 귀속이 필요한 것은 재-clamp 가 아직 적용되지 않은 stale transform 프레임뿐입니다. 여기서 viewport 는 캔버스 **측정 높이**이며, 소프트 키보드 표출로 축소된 높이를 그대로 포함합니다(§20.1). 가시 page 는 연속이고 중앙점은 viewport 안이므로, 이 판정에 page 높이는 불필요합니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
@@ -1941,7 +2010,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
-| [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §18 이 규정하는 진행 중 프리뷰 렌더의 owner pageTop 별도 주입 계약의 규범 원천 — element geometry 를 owner page-local 절대 EMU 로 유지하는 이 결정의 Consequences 가 "committed 렌더는 owner pageTop 을 가산하고, 조작 중 ephemeral 렌더는 owner pageTop 을 별도로 주입받아야 한다"는 비대칭을 명시했고, §18.1 은 그 비대칭의 렌더 측 계약을 규정한다 |
+| [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | element geometry = owner page-local 절대 EMU | §18 이 규정하는 진행 중 프리뷰 렌더의 owner 페이지 원점 별도 주입 계약의 규범 원천 — element geometry 를 owner page-local 절대 EMU 로 유지하는 이 결정의 Consequences 가 committed 렌더와 조작 중 ephemeral 렌더의 비대칭(committed 는 page 별 translate 로 owner 의 위치를 얻고, ephemeral 은 owner 의 위치를 별도로 주입받는다)을 명시했고, §18.1 은 그 비대칭의 렌더 측 계약을 규정한다. 주입되는 owner 의 위치가 가로·세로 2D 페이지 원점인 것은 [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 의 귀결이다 |
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | §11.9 소비자 매트릭스가 기술하는 EditorInputLayer → ViewportCalculator / InputCoordinateResolver 호출이 매 호출마다 최신 `Document` 인스턴스를 인자로 받는 신선도 규약의 근거 — 값 전달이 아닌 provider 역참조를 계층 전체에 강제한 결정이며, 렌더/입력 계층의 인터페이스 시그니처 자체(`document: Document` 값 파라미터)는 이 결정으로 변경되지 않는다 |
 | [ADR-0025](/Docs/Decisions/ADR-0025-오버플로자식EphemeralPage식별자의reflow간안정성) | 오버플로 자식 EphemeralPage 식별자의 reflow 간 안정성 (순번 재사용) | §16.2 "경계 교차 시에만 발화" 가 텍스트 입력 중에도 실보장되는 도메인 측 근거 — 오버플로 자식 `PageId` 가 reflow 를 가로질러 안정되어 있어야 §16.2 파생값(currentPage)이 편집 무관하게 불변을 유지하고, 그 위에서 §16.5 의 소실 표시 정책이 "정당 소실"만을 다루게 된다 |
 | [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 | §3.4·§6.1 의 "renderViewport 는 viewport clip 을 분배하지 않는다" 계약이 왜 유지되는지의 근거 — viewport 경계 clip 의 소유자는 Editor 합성층(§6.1.1 의 outer Box)이고, Renderer 가 거는 clip 은 §3.3 의 page-local 순차 2블록에 한정된다. 두 clip 은 좌표 공간과 소유 계층이 달라 직교하며, §3.3 이 그 2블록 기준으로 기술하는 배경 렌더 순서는 합성층 clip 과 무관하게 그대로 유지된다 |
@@ -1958,7 +2027,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0076](/Docs/Decisions/ADR-0076-축소퇴화밴드의문서전체세로중앙수렴) | 축소 퇴화 구간의 문서 전체 세로 중앙 수렴 | §11.9.1 `constrainTransform` 의 세로 퇴화 수렴 값과 §16.1 위임 소비자 ③ 의 근거 — clamp 밴드가 공집합이 되는 퇴화 구간의 수렴 값을 첫 page 세로 중앙에서 문서 전체(cumulative) 세로 중앙으로 옮긴 결정이다. 그 직접 귀결로 **이 결정이 다루는 퇴화 구간**(clamp 밴드 공집합 — `scale * cumulative < viewportHeightPx`, 정의상 축소 갈래)에서 문서가 전량 가시가 되고 비-퇴화 regime 과의 경계에서 값이 연속이며(§16.2 의 퇴화 귀속이 전이 프레임 한정이 되는 근거), §20.3 CLAMP-FREE ③ 이 대입하는 상수가 이 값이다. 퇴화 판정 조건 자체와 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0079](/Docs/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택) | 초기 배치 기준 높이의 IME 인셋 이전 측정 높이 채택 | §11.9.1 `computeInitialTransform` 의 "두 공간 규칙"·직접 호출 사이트 2 항, §20.1 비-키 표 `viewportSize` 행, §16.3 3항·§20.4 1항 base 분기의 멱등 근거 — 소프트 키보드 표출로 캔버스가 축소돼도 맞춤 배율·초기 중앙 배치를 재산출하지 않기로 하고, 그 기준 높이만 ime inset 이전 측정 높이로 분리한 결정이다. 그 직접 귀결로 화면 세로 치수가 **기준 높이(초기 배치 산식 전용)** 와 **유효 높이(그 밖의 모든 소비처 — 재-clamp·컬링·현재 page 파생·추종 여백 분모·pivot)** 로 갈리고, 초기 center write 가 산출 결과를 유효 높이로 한 번 더 `constrainTransform` 에 통과시키면서 §11.9.1 의 직접 호출 사이트가 둘에서 셋으로 늘었다. §20.1 의 트리거 정의(리사이즈는 계기가 아니다)와 §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0089](/Docs/Decisions/ADR-0089-페이지방향의실효치수저장모델채택) | 페이지 방향의 실효 치수 저장 모델 채택 — 방향 필드 폐지와 파생 술어 강등 | §3.3 의 텍스트·element clip extent·§4.1 의 배경 extent·§6.2 의 PDF 페이지 박스·§6.3 의 표면-정합 fit 입력·§12.3 이 모두 하나의 실효 치수로 수렴하는 근거 — 페이지 방향을 별도 필드가 아니라 저장된 치수 자체로 표현하기로 한 결정이다. 그 직접 귀결로 배경만 방향을 반영하고 element clip 은 저장 원값을 쓰던 매체 간 extent 불일치가 소멸하고, 방향 반영 치수를 산출하던 파생 함수가 폐기돼 §6.3 의 fit 입력이 `PageSettings.pageSize` 원값이 된다. §3.3 의 순차 2블록 clip 구조와 §8.5·§8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다 (소비하는 extent 값만 바뀐다) |
-| [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 | §21 전체와 §3.4 의 X 축 문단·§11.9.1 `computeCumulativeContentWidthPx` 의 max 정책 서술의 근거 — 한 문서 안에서 page 마다 용지·여백이 다른 상태를 공식 기능으로 승인하고, 폭이 다른 page 의 가로 배치를 좌측 정렬·X 원점 공유로 확정한 결정이다. 그 직접 귀결로 content Canvas 폭이 전 page 의 max 폭이 되고 초기 fit 이 (max 폭, 첫 page 높이) 의 문서 전역 단일 배율을 유지하며, 역변환·hit-test·element 이동이 `page-local X == content-global X` 등식을 공유한다. 페이지 설정의 승계와 페이지 패널 표시 규약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 이 소유하며, §3.3 의 합성 구조는 이 결정의 영향을 받지 않는다 |
+| [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) | 페이지별 상이 레이아웃의 공식 승인과 좌측 정렬·X 원점 공유 규약 — 가로 배치 문장은 [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 로 부분 대체 | §21 ②·③·⑤·⑥ 과 §3.4 의 세로 누적 문단·§11.9.1 `computeCumulativeContentWidthPx` 의 max 정책 서술의 근거 — 한 문서 안에서 page 마다 용지·여백이 다른 상태를 공식 기능으로 승인하고, page 를 세로로 누적 배치하는 결정이다. 그 직접 귀결로 content Canvas 폭이 전 page 의 max 폭이 되고 초기 fit 이 (max 폭, 첫 page 높이) 의 문서 전역 단일 배율을 유지하며, 실노드 측정 앵커의 폭이 max 폭이다. 폭이 다른 page 의 가로 배치(§3.4 가로 문단·§21 ④)의 근거는 ADR-0145 가 소유한다. 페이지 설정의 승계와 페이지 패널 표시 규약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 이 소유하며, §3.3 의 합성 구조는 이 결정의 영향을 받지 않는다 |
 | [ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) | 콘텐츠 캔버스 노드 extent 의 플랫폼 예산 절사 채택 — 원값·노드 바인딩 파생값 분리 | §21 ⑧·§6.1.1.1·§8.6.2 INV-B 의 예산 절사 입력이 왜 그 형태인지의 근거 — 콘텐츠 캔버스 노드에 바인딩하는 px 치수만 플랫폼 예산으로 절사하고, 좌표 공간의 extent 원값은 그대로 두기로 한 결정이다. ADR-0090 이 소유하는 좌표 규약(§21 ③④ 의 세로 누적 원점·max 폭)과 달리 이 결정은 **노드 치수**만 다루며 좌표 공간은 절사하지 않는다 — 두 행의 경계다. 페이지 수 상한을 두지 않는 [ADR-0096](/Docs/Decisions/ADR-0096-퇴화구성의강제1줄진행채택) 의 계약은 유지된다 |
 | [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) | 미해상 tap 접기 착지의 추종 마크 제외 — 포인터 배치 정의역의 "찍은 지점에 놓은 커서" 한정 | §20.1 제외 경로 판별의 근거 — 포인터 배치를 "찍은 지점에 커서를 놓은 경로" 로 한정해, 텍스트 미해상 tap 이 활성 선택을 시작점으로 접는 부수 착지([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5)를 추종 마크 대상에서 제외한다. 판별 신호원(미해상 `NoOp` 술어)은 Editor 모듈이 소유하며(§2.4 Outbound), 추종 분류 자체는 본 명세가 소유한다 |
 | [ADR-0102](/Docs/Decisions/ADR-0102-강제1줄1문자의페이지경계가시성과적중게이트확장) | 강제 1줄·1문자의 페이지 경계 가시성 — 텍스트 clip 의 page bounds 확장과 적중 게이트의 텍스트 extent 확장 | §3.3 의 텍스트 블록 clip 이 contentArea 가 아니라 page bounds 인 이유와 §4.3·§19 의 "두 블록 같은 extent" 문면의 근거 — 본문 영역이 한 줄·한 글자를 담지 못하는 퇴화 구성에서 강제 배치된 텍스트가 여백에서 잘리지 않고 페이지 경계까지 보이도록, 렌더러의 텍스트 블록 한 지점을 분기 없이 page bounds 로 넓히고 적중 게이트를 `contentArea ∪ (텍스트 extent ∩ page bounds)` 로 함께 넓힌 결정이다. 그 직접 귀결로 두 clip 블록이 같은 extent 를 공유해 순차 2블록 구조의 판별자가 개수·순서 단언으로만 남고(§3.3), 여백은 clip 경계가 아니라 배치 입력이 되며, 잔여 절단은 텍스트가 페이지 밖으로 나가는 구성뿐이다(§3.3 잔여 대역). 배치·슬라이스는 불변이라 §4.2 의 표시 슬라이스 소비와 §8.5·§8.6 의 좌표 변환 계약은 이 결정의 영향을 받지 않는다(잘라내는 범위만 넓어진다). 적중 게이트 축의 계약은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4·§11.1 이 소유하며, 렌더 clip 과 게이트의 페이지 경계 항이 `PageSize.toRectEMU()` 하나를 공유한다는 점만 본 명세 §3.3 이 규정한다 |
@@ -1979,28 +2048,29 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) | 도형 renderer 의 선 폭 여유 입력 — 되돌림 강조는 원본 기하에 두께만 더한다 | §5.3 의 선 폭 여유 문단 · §11.3 `ShapeRenderer.render` 의 넷째 입력 · §11.10 해당 행 · §23.4 도형 행(스타일 사본의 선 폭 · 기하는 원본, 글로우 여유는 renderer 입력)의 근거 — 선 폭에 종속된 기하(화살촉 길이 · dash 간격)의 권위를 도형 renderer 에 둔 채, 두께만 넓히는 통로를 렌더 호출의 선택 입력으로 연 결정이다. [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) 의 3항 도형 항 중 "renderer 인터페이스를 넓히지 않고" 부분을 부분 대체하며, 강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유는 그대로다. 기존 호출(페이지 합성 · 선택 도형 레이어)은 여유를 넘기지 않아 화면 · PDF · 썸네일의 도형 출력과 §3 의 합성 알고리즘은 이 결정의 영향을 받지 않는다 |
 | [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) | 되돌림 대상 선택의 문서 전역 식별과 비구조 항목의 요소 우선 — 오버플로 자식 순번 운반 | §23.2 의 대상 축 항(오버플로 자식 순번) · 문서 전역 식별 항 · page 신설·삭제가 없는 항목의 요소 우선 항 · 대상은 하나 항, §23.4 좌표 변환 문단의 밴드 page, §23.5 기하 미해상 행의 순번 미해상 갈래의 근거 — 요소와 문단을 문서 전역 식별자로 대조하고, PermanentPage 신설·삭제가 없는 항목에서는 요소 변경을 텍스트 변경보다 먼저 대상으로 삼으며, 격상의 되돌림으로 사라진 요소의 표시 자리를 식별자가 아닌 소유 PermanentPage 안 순번으로 운반한 결정이다. [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) 의 다중 변경 문장을 그 국면에 한해 부분 대체하며, 산출 권위 · 재계산 전 `after` 인자 · 소유 PermanentPage 축은 그대로다. page 신설·삭제 되돌림의 본문 전체 강조 · §23.3 의 배치 산식 · §8.6 의 가역 변환 계약은 이 결정의 영향을 받지 않는다 |
 | [ADR-0143](/Docs/Decisions/ADR-0143-명령dispatch본문의동기완주계약과비동기전환여지폐기) | 명령 dispatch 본문의 동기 완주 계약 — 비동기 전환 여지 폐기와 조작 layer 게이트의 mode 단독 복귀 | §20.1 포인터 배치 마크가 기대는 dispatch 동기 완주 전제의 결정 근거 — 탭의 커서 이동 dispatch 가 콜백보다 먼저 끝나므로 콜백이 그 dispatch 의 미해상 결과 술어를 읽어 마크 여부를 판별한다. 규칙의 정본은 [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.6(`I-EE9`)이며, [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) 은 대체하지 않는다 |
+| [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | §3.4 의 페이지 원점 계약(가로 문서 최대 폭 중심축 정렬 · 세로 누적 · 원점 산출의 단일 순회 · Renderer 는 전달받은 원점만 적용)·§21 ④ 가로 배치·§1.3·§1.5·§8.5·§8.6.2 INV-A·INV-F 의 원점 병진 권위·§11.9.2 원점 항 가감 규약·§11.9.1 재-clamp 의 중심축 보존 보정·§16.1·§20.1·§20.5 의 세로 성분 전용 소비·§18.1 의 owner 원점 2D 주입·§6.3·§12.3 의 썸네일 원점 `(0, 0)` 의 근거 — 폭이 다른 page 를 문서 최대 폭 중심축에 가로 중앙 정렬하고(원점 X = (W − w) / 2), 페이지 원점을 content px 2D 값 하나로 두어 렌더·입력 정·역변환·프리뷰·재귀속이 같은 산출점을 소비하게 한 결정이다. 그 직접 귀결로 폭이 같은 문서는 원점 X 가 정확히 0 이고, 가시 page 의 원점과 원점 조회 API 의 등가가 구조로 보장된다. 사용자 확정 적용 형태 둘 — 확대 상태에서 최대 폭이 바뀌면 가로 중심축을 고정한다 · 페이지 점프 · 커서 추종 · 되돌림 노출은 가로 위치를 보존한다 — 이 §11.9.1 1 항과 §16.1·§20.1 로 반영된다. [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) 의 가로 배치 문장을 부분 대체하며, §8.6 의 가역 변환 계약·center-pivot·§21 ⑧ 노드 extent 예산·PDF 합성은 이 결정의 영향을 받지 않는다 |
 
 ---
 
-## 18. 진행 중 프리뷰 렌더의 owner 귀속과 pageTop 주입 [계약]
+## 18. 진행 중 프리뷰 렌더의 owner 귀속과 원점 주입 [계약]
 
 본 절은 두 항으로 분리한다 — 렌더 계약만 renderer 가 소유하고, Application 상태의 수명 규범은 소유 Spec 으로 위임한다. 근거: renderer Spec 자신이 §8.6.4·§13 에서 "element 좌표 산술은 Presentation·Application 책임, 본 명세는 완성 좌표의 변환·합성만" 이라는 직교 분담을 규정하므로, owner 각인 수명까지 renderer 가 단독 소유하면 이후 ViewModel 계약 변경의 갱신 트리거가 renderer Spec 으로만 향한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx`
 
 ### 18.1 프리뷰 렌더 좌표 계약 [계약]
 
 진행 중(커밋 전) 프리뷰 2종(손글씨 live stroke / 도형 liveShape), ERASER 시각 커서, 그리고 element 선택 핸들·crop 편집 프리뷰(`app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:drawImageLayerContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:drawShapeLayerContent`)의 geometry 는 **owner page-local 절대 EMU** — element 저장 공간(ADR-0010)과 동일하다.
 
-프리뷰 draw 는 owner pageTop(content px)을 별도 주입받아 가산한다 — 산출원은 `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` 하나다 (비가시 owner 해결. 가시 한정 `PageViewport` 조회 금지). 그 산출원을 **누가 호출하는가**는 레이어별로 다르다 — 도형 liveShape 은 `EditorCanvas` 가 해석해 인자로 하향하고, 손글씨/ERASER 커서는 `InkPreviewLayer` 가 resolver 를 직접 주입받아 레이어 안에서 해석하며, 선택 핸들·crop 편집 프리뷰는 `EditorCanvas` 가 effective owner 를 해석해 `ImageLayer`/`ShapeLayer` 로 하향한다 (§11.9 소비자 매트릭스). 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다.
+프리뷰 draw 는 owner 페이지 원점(content px 2D `PointPx` — 가로 문서 최대 폭 중심축 정렬 · 세로 누적, §3.4)을 별도 주입받아 두 성분을 함께 적용한다 (`canvas.translate(o.x, o.y)` 또는 좌표에 `o.x` · `o.y` 가산) — 산출원은 `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` 하나다 (비가시 owner 해결. 가시 한정 `PageViewport` 조회 금지). 주입 항은 세로 스칼라가 아니라 2D 원점 하나이므로, 소비 지점은 가로 원점을 따로 조회하지 않는다. 그 산출원을 **누가 호출하는가**는 레이어별로 다르다 — 도형 liveShape 은 `EditorCanvas` 가 해석해 인자로 하향하고, 손글씨/ERASER 커서는 `InkPreviewLayer` 가 resolver 를 직접 주입받아 레이어 안에서 해석하며, 선택 핸들·crop 편집 프리뷰는 `EditorCanvas` 가 effective owner 를 해석해 `ImageLayer`/`ShapeLayer` 로 하향한다 (§11.9 소비자 매트릭스). 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다.
 
-owner pageTop 미해결 시 그 프레임의 프리뷰를 그리지 않는다 — **0f fallback 금지** (오위치 조용 재생산 차단). 미해결은 주입 항의 nullable 타입으로 표현하며 draw 본체의 블록 진입 조건이 된다.
+owner 원점 미해결 시 그 프레임의 프리뷰를 그리지 않는다 — **대체값 fallback 금지**(원점 `(0, 0)` 대입 포함 — 오위치 조용 재생산 차단). 미해결은 주입 항의 nullable 타입으로 표현하며 draw 본체의 블록 진입 조건이 된다.
 
-caret·selection 은 cursor / selection 소속이므로 본 계약 비적용이다 — `CursorLayer` 는 `resolveCaretPosition` 권위 산출(`CaretPosition.pageId`), `SelectionLayer` 는 `resolveSelectionBounds` 권위 산출(`SelectionFragment.pageId`) 기준이다. 두 경로의 기하 공급원은 **화면 합성층이 조립한 같은 `LayoutEngine` 인스턴스**이며, 편집 엔진이 보유한 인스턴스는 이 렌더 경로의 공급원이 아니다 (ADR-0070). 공급원을 소비하는 **배치**는 레이어별로 다르다 — caret 은 합성층(`EditorCanvas`)이 그 인스턴스에 질의해 hoist 한 `CaretPosition` 을 `CursorLayer` 로 하향하고(레이어는 엔진을 인자로 받지 않는다 — 같은 질의를 추종 트리거(§20.5)와 공유하기 위한 단일 산출점), selection 은 `SelectionFragment` 를 산출하는 같은 인스턴스가 공급원이다. 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다.
+caret·selection 은 cursor / selection 소속이므로 본 계약 비적용이다 — `CursorLayer` 는 `resolveCaretPosition` 권위 산출(`CaretPosition.pageId`), `SelectionLayer` 는 `resolveSelectionBounds` 권위 산출(`SelectionFragment.pageId`) 기준이다. 두 경로의 기하 공급원은 **화면 합성층이 조립한 같은 `LayoutEngine` 인스턴스**이며, 편집 엔진이 보유한 인스턴스는 이 렌더 경로의 공급원이 아니다 (ADR-0070). 공급원을 소비하는 **배치**는 레이어별로 다르다 — caret 은 합성층(`EditorCanvas`)이 그 인스턴스에 질의해 hoist 한 `CaretPosition` 을 `CursorLayer` 로 하향하고(레이어는 엔진을 인자로 받지 않는다 — 같은 질의를 추종 트리거(§20.5)와 공유하기 위한 단일 산출점), selection 은 `SelectionFragment` 를 산출하는 같은 인스턴스가 공급원이다. 산출원이 하나이므로 두 배치는 좌표 계약상 동등하다. 두 레이어의 page-local rect → content rect 변환은 가시 `PageViewport` 가 운반한 원점(§3.4)을 사각형 네 변에 가산하는 단일 함수(`app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageLocalScreenRects.kt:computePageLocalScreenRects`)를 공유한다 — caret 도 선택 하이라이트와 같은 변환을 거치며, 표시 page 가 가시 목록에 없으면 그리지 않는다.
 
-ERASER 시각 커서는 실제 히트 반경(EMU)을 상태로 운반받아 동일 값을 시각화하며, 중심·반경이 동일 dpi 권위를 소비한다 — 시각=히트 SSoT.
+ERASER 시각 커서는 실제 히트 반경(EMU)을 상태로 운반받아 동일 값을 시각화하며, 중심·반경이 동일 dpi 권위를 소비한다 — 시각=히트 SSoT. 커서 중심은 page-local px 에 owner 원점의 두 성분을 더한 content px 이다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:drawInkPreviewContent`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:drawEraserCursorContent`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:drawShapeLayerContent`, `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:drawInkPreviewContent`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:drawEraserCursorContent`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:drawShapeLayerContent`, `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:drawImageLayerContent`, `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx`
 
 ### 18.2 owner 각인 규범 [위임]
 
@@ -2014,7 +2084,8 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 |---|---|---|
 | content px | dpi 기준, zoom 무관 Canvas content 좌표계의 px 단위 — §1.5·§8.5 6 공간 체인의 4번째 공간 | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` |
 | page-local EMU | page 좌상단을 `(0, 0)` 으로 하는 EMU 좌표 — 정의 정본은 [Overview](/Docs/Overview) §5.6 | — |
-| owner pageTop | 진행 중(커밋 전) 프리뷰 렌더가 committed per-page translate 대신 별도 주입받는 owner PermanentPage 의 content px 기준 상단 Y (§18.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` |
+| 페이지 원점 | page-local `(0, 0)` 이 content px 공간에서 갖는 위치(`PointPx`) — 가로는 문서 최대 폭 중심축 정렬 `(W − w) / 2`, 세로는 앞 page 높이 누적이며 Screen 매체 한정이다 (§3.4). 정의 정본은 [Overview](/Docs/Overview) §5.6 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
+| owner 페이지 원점 | 진행 중(커밋 전) 프리뷰 렌더가 committed per-page translate 대신 별도 주입받는 owner page 의 페이지 원점 — 가로·세로 두 성분을 함께 적용한다 (§18.1) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` |
 | 순차 2블록 clip | 텍스트 블록과 element 블록을 — 둘 다 page bounds 로 — 완전히 분리된 save/clipRect/restore 쌍으로 순차 적용하는 합성 규약. 두 블록의 extent 가 같으므로 규약의 판별자는 clip 범위가 아니라 쌍의 개수(2)와 비중첩 순서다 (§3.3) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:render` |
 | 표시 슬라이스 소비 | `LayoutEngine.computePageTextSlice` 가 산출하는 `entries` 를 그대로 그리는 소비자 역할 — Renderer 는 Y 누적·line 범위 산출을 직접 수행하지 않는다 (§4.2) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:computePageTextSlice` |
 | currentPage (파생) | 뷰포트 세로 중앙점을 포함하는 page — §16.2 의 판정으로 EditorCanvas 내부 단일 지점에서 산출되는 값 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
@@ -2043,7 +2114,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 
 ### 20.1 트리거 [계약]
 
-**트리거 키**는 caret 의 content-space rect 를 결정하는 최소 3 성분입니다 — 표시 page 의 `PageId`, caret 의 page-local `RectEMU` **전체**, 그 page 의 pageTop (content px). 키가 바뀐 프레임에만 추종이 평가되며, 키가 같은 프레임에는 평가 자체가 일어나지 않습니다.
+**트리거 키**는 caret 의 page-local rect 와 content-space 세로 위치를 결정하는 최소 3 성분입니다 — 표시 page 의 `PageId`, caret 의 page-local `RectEMU` **전체**, 그 page 의 pageTop (페이지 원점의 세로 성분, content px). 키가 바뀐 프레임에만 추종이 평가되며, 키가 같은 프레임에는 평가 자체가 일어나지 않습니다.
 
 - `RectEMU` 는 `left` 를 포함한 전체입니다. 같은 줄에서 글자를 이어 치면 가로 성분만 바뀌지만 그 입력도 추종의 계기입니다 — 사용자가 뷰포트를 옮긴 뒤 **첫 입력**이 즉시 추종하려면 이 변화가 관측되어야 하므로, 세로 성분만으로 키를 줄이지 않습니다.
 - pageTop 성분은 커서 page 위쪽 page 의 설정 변경처럼 page-local rect 를 바꾸지 않고 content-space rect 만 옮기는 경로를 포착합니다.
@@ -2055,6 +2126,7 @@ owner 는 **입력 시작 시점의 first-hit band 가 1회 각인**되고 진�
 | `TransformState` | 추종 write 자신이 재평가를 유발하는 자기 루프가 됩니다. pan / zoom / 페이지 점프 프레임이 비발화인 것도 이 배제의 귀결입니다 |
 | `viewportSize` | 포함하면 리사이즈가 재평가를 일으킵니다. 측정 여부는 키가 아니라 평가 본문의 진입 조건입니다. **소프트 키보드 표출로 캔버스가 줄어드는 것도 이 리사이즈의 한 원천이며 계기가 아닙니다** — 표출 프레임은 정렬하지 않고, 다음 입력이 축소된 viewport 기준으로 정정합니다. 소프트 키보드 표출로 인한 축소는 `viewportSize` 를 줄이지만 **초기 center(fit) 의 기준 높이는 ime inset 이전 측정 높이**이므로 배율과 초기 배치는 재산출되지 않습니다 — 그 프레임에서 반응하는 것은 재-clamp 뿐이며, 사용자 변형 래치 여부와 무관하게 같습니다 ([ADR-0079](/Docs/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택)) |
 | `Document` 인스턴스 | 손글씨 stroke 커밋 등 caret 과 무관한 편집마다 평가가 돌아, caret 이 화면 밖일 때 캔버스가 스스로 움직입니다. 문서는 pageTop 산출 인자로만 소비됩니다 |
+| 페이지 원점의 가로 성분 | 추종 산식(§20.3)에는 가로 항이 없고 추종은 가로 위치를 보존합니다. 가로 성분을 키에 넣으면 다른 page 의 폭 변화(문서 최대 폭 변화)만으로 caret page 의 원점 X 가 바뀌어 평가가 다시 돌고, caret 이 세로로 화면 밖이면 그 편집과 무관한 세로 이동이 생깁니다 ([ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위)) |
 
 **제외 경로 — 포인터 배치**: 화면을 직접 찍어(탭·long-press) 커서를 놓는 경로는 추종 집합에서 제외됩니다. 찍은 지점은 이미 화면 안이고, 경계에 반쯤 걸친 줄을 찍었을 때 화면이 따라 움직이면 사용자가 찍지 않은 곳으로 화면이 튑니다 ([ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외)). 포인터 배치 마크는 두 배치 경로(탭의 커서 이동 dispatch · long-press 의 단어 선택 dispatch) 직후 각각 세워지고 **키가 non-null 로 관측된 프레임에서 소진**됩니다 — 소진을 그보다 앞당기면 중간 프레임의 미해상이 마크를 조용히 삼켜 포인터 배치가 뒤늦게 추종으로 새고, 뒤로 미루면 잔류 마크가 같은 커서의 정당한 후속 rect 변화(reflow·page 삽입)까지 영구 억제합니다. 탭의 마크는 그 dispatch 가 커서를 **찍은 지점에** 놓았을 때만 세워집니다 — 텍스트 미해상 tap 이 활성 선택을 Document 순서 시작점으로 접은 경우([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5)는 착지가 찍은 지점이 아니므로 마크하지 않으며, 접기 착지가 여백 밴드 밖이면 다른 소거 조작과 같이 추종합니다. 판별은 그 dispatch 의 미해상 결과 술어를 읽습니다(dispatch 는 콜백 이전에 동기 완주합니다 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.6 `I-EE9`) ([ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정)).
 
@@ -2120,7 +2192,7 @@ insetBottom   = visibleTop + visibleH - p
 
 **사각지대 2갈래**: 문서 누적 높이가 viewport 보다 작은 짧은 문서와, 저배율에서 clamp 하한이 상한을 넘는 퇴화 구간(위 ③)에서는 `constrainTransform` 이 **문서 전체 세로 중앙 수렴 상수**를 전면 대입해 정렬값을 덮습니다. `scale * cumulative ≤ viewportHeightPx` 인 범위에서는 문서 전체가 화면 안에 들어와 밴드가 잘리지 않으며, 대입 결과가 출발값과 같으므로 write 는 일어나지 않습니다 (§20.4 5항).
 
-**보존**: `offsetX` · `scale` 은 출발 transform 값을 보존합니다 — 추종은 세로 축 단독 이동입니다.
+**보존**: `offsetX` · `scale` 은 출발 transform 값을 보존합니다 — 추종은 세로 축 단독 이동입니다. caret 이 폭이 다른 page 로 넘어가도 가로 위치는 그대로입니다 (§16.1 과 같은 규칙).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:bringBandIntoViewOffsetY` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeBringIntoViewTransform`
 
@@ -2142,12 +2214,12 @@ insetBottom   = visibleTop + visibleH - p
 | 항 | 산출원 | 규약 |
 |---|---|---|
 | caret 밴드 (owner page-local EMU) | `LayoutEngine.resolveCaretPosition` | 화면 합성층이 조립한 `LayoutEngine` 인스턴스가 공급원입니다 — §18.1 의 caret 렌더와 **같은 산출원**이며, 편집 엔진이 보유한 인스턴스는 이 경로의 공급원이 아닙니다 |
-| 목표 밴드의 pageTop (content px) | `InputCoordinateResolver.pageTopContentPx` | 비가시 page 에도 유효한 누적 산출입니다 — 가시 한정 `PageViewport` 조회 금지 (§18.1 과 동일 규약) |
+| 목표 밴드의 pageTop (content px) | `InputCoordinateResolver.pageOriginContentPx` 의 세로 성분 | 비가시 page 에도 유효한 누적 산출입니다 — 가시 한정 `PageViewport` 조회 금지 (§18.1 과 동일 규약). 가로 성분은 쓰지 않습니다 (§20.3 보존) |
 | EMU → pixel 환산 | 호출 인자 `dpi` 단일 권위 | 밴드 환산과 page 치수 환산이 같은 인자 하나에서 파생합니다 |
 
-**등가 규약**: 추종 목표의 pageTop (`InputCoordinateResolver.pageTopContentPx`) 과 caret 표시의 pageTop (`PageViewport` 의 pageTop 필드) 은 **서로 다른 두 산출점**입니다. 두 값의 등가는 구조로 보장되지 않는 **규약**이며 등가 가드가 유일한 방어입니다 — 등가가 깨지면 추종은 caret 이 실제로 그려지는 위치와 다른 밴드를 화면 안으로 들여옵니다.
+**등가의 구조 보장**: 추종 목표의 pageTop (`InputCoordinateResolver.pageOriginContentPx` 의 세로 성분) 과 caret 표시의 원점 (`PageViewport.pageOriginContentPx`) 은 `ViewportManagerImpl` 안의 **같은 원점 순회**가 같은 가산 순서로 산출한 값입니다 (§3.4·§11.9.4) — 두 값의 등가는 규약이 아니라 구조로 성립하며, 등가 가드는 이 공유 구조를 정확 등식으로 봉인합니다. 원점을 누적하는 루프가 둘로 갈리면 등가가 깨지고, 추종은 caret 이 실제로 그려지는 위치와 다른 밴드를 화면 안으로 들여옵니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveCaretPosition` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:getPageViewports`
 
 ### 20.6 가장자리 여백 [계약]
 
@@ -2180,13 +2252,13 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 **② 페이지별 상이 설정** — `pageSize` 와 `margins` 는 page 마다 다를 수 있습니다. 설정 보유의 단위는 PermanentPage 이며, 오버플로 자식 EphemeralPage 는 부모 설정의 사본을 갖습니다 (Domain Model 의 I-EP2). 따라서 한 문서 안에 폭·높이가 다른 page 가 혼재할 수 있고, 렌더·PDF·좌표 변환은 언제나 **그 page 자신의** `pageSettings` 를 읽습니다.
 
-**③ 세로 배치** — page 는 content px 공간에서 각자 높이만큼 순차 누적됩니다 (§3.4 의 `pageTopContentPx`, 누적 산출은 §11.9.1 `computeCumulativeContentHeightPx`).
+**③ 세로 배치** — page 는 content px 공간에서 각자 높이만큼 순차 누적됩니다 (§3.4 의 페이지 원점 세로 성분, 총 높이 산출은 §11.9.1 `computeCumulativeContentHeightPx`).
 
-**④ 가로 배치** — 모든 page 가 content-global X = 0 을 공유하는 좌측 정렬입니다 (§3.4). content 좌표 공간의 폭(원값)은 전 page 의 **max 폭**이며 (§11.9.1 `computeCumulativeContentWidthPx`), 그보다 좁은 page 는 우측에 빈 여백을 남깁니다 — page 별 가로 offset 을 두지 않습니다.
+**④ 가로 배치** — page 는 문서 최대 폭 중심축에 가로 중앙 정렬됩니다 (§3.4). content 좌표 공간의 폭(원값)은 전 page 의 **max 폭** W 이며 (§11.9.1 `computeCumulativeContentWidthPx`), page 원점 X 는 `(W − w) / 2` 입니다 — max 폭 page 는 `0`, 그보다 좁은 page 는 좌·우에 같은 폭의 빈 여백을 남깁니다. 폭이 모두 같은 문서는 전 page 의 원점 X 가 정확히 `0` 입니다. 이 가로 원점은 Screen 매체의 배치이며, PDF·Thumbnail 은 page 별 표면이라 가로 원점 항이 없습니다 (§6.2·§6.3). 편집(용지·방향 변경 · page 삭제 · Undo/Redo)으로 W 가 바뀌면 다른 page 들의 원점 X 도 함께 움직이며, 사용자가 확대·이동한 화면의 가로 고정은 §11.9.1 재-clamp 의 중심축 보존 보정이 맡습니다. 페이지 점프·커서 추종·되돌림 노출은 폭이 다른 page 로 옮겨 가도 가로 위치를 보존합니다 (§16.1·§20.3).
 
 **⑤ 초기 fit** — 문서를 여는 시점의 초기 배치는 폭 입력에 전 page 의 max 폭을, 높이 입력에 첫 page 높이를 씁니다 (§11.9.1 `computeInitialTransform` · `computeFirstPageContentHeightPx`). 배율은 문서 전역 단일값이며 page 별 재-fit 은 없습니다 — 폭 입력이 max 폭이라 가장 넓은 page 도 가로로는 viewport 안에 들어오지만, 높이 입력이 첫 page 높이여서 그보다 높은 뒤쪽 page 는 초기 배치에서 세로로 다 보이지 않습니다. 가로가 잘리는 경우는 `TransformState.MIN_SCALE` (0.25) 하한에 걸려 fit 배율을 더 낮추지 못하는 극단 문서뿐입니다.
 
-**⑥ 실노드 측정 앵커** — content Canvas 노드의 폭을 재는 측정은 ④ 의 max 폭을 **⑧ 의 예산으로 절사한 값**을 잽니다 — 예산 미만이면 max 폭 그대로이며, page 마다 폭이 다르면 이 측정값은 첫 page 폭이 아니라 가장 넓은 page 의 폭입니다. 첫 page 세로 rect 앵커의 높이도 같은 절사를 받으므로, 예산 발동 구간에서 그 앵커의 의미는 `min(첫 page 높이, 예산)` 입니다.
+**⑥ 실노드 측정 앵커** — content Canvas 노드의 폭을 재는 측정은 ④ 의 max 폭을 **⑧ 의 예산으로 절사한 값**을 잽니다 — 예산 미만이면 max 폭 그대로이며, page 마다 폭이 다르면 이 측정값은 첫 page 폭이 아니라 가장 넓은 page 의 폭입니다. 앵커의 좌상단(content origin)은 **콘텐츠 열의 좌상단** — max 폭 page 의 좌단 X · 첫 page 의 top Y — 입니다. 첫 page 가 max 폭 page 이면 첫 page 세로 rect 앵커의 좌상단이 곧 첫 page 의 화면 좌상단이지만, 첫 page 가 더 좁으면 그 page 자신의 좌단은 앵커 좌단에서 원점 X 만큼 오른쪽입니다 — 이 앵커는 첫 page 의 가로 위치가 아니라 콘텐츠 열의 좌상단과 첫 page 높이를 잽니다. 첫 page 세로 rect 앵커의 높이도 같은 절사를 받으므로, 예산 발동 구간에서 그 앵커의 의미는 `min(첫 page 높이, 예산)` 입니다.
 
 **⑦ 위임** — 페이지 설정의 승계(새 page 삽입 · 나누기 · 합치기)와 Editor 페이지 패널의 표시 규약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 이 소유합니다. 본 절은 렌더·뷰포트 측 귀결만 규정합니다.
 
@@ -2194,7 +2266,7 @@ p_screen  = factor * viewportHeightPx              (screen 축 — scale 무관)
 
 **⑨ 화면 입력 상한과 예산의 접점** — 페이지 설정 화면의 용지 치수 입력 범위(100mm ~ 1,500mm, 소유는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26.4)의 상한 1,500mm 는 화면 조작만으로 **⑧ 절사가 발동하는 구성**을 만듭니다. 발동 조건은 두 축으로 갈립니다. ⒜ **원 px 축은 원칙적으로 무발동**입니다 — 한 변 1,500mm 의 content px 는 `54,000,000 / 914,400 × dpi ≈ 59.06 × dpi` 이며(예: 280dpi 에서 약 16,535 px), 이 원값이 예산 32,766 px 를 넘는 것은 `dpi ≥ 554.9`(density ≥ 3.468) 기기뿐입니다. ⒝ **발동은 padded 축에서 `TransformState.MIN_SCALE`(0.25) 근방에서만 일어납니다** — `TransformState.graphicsLayerSpec` 의 padded 치수는 `cumulative + 2 × visible`(visible = viewport / scale)이라 최소 배율에서 visible 이 viewport 의 4배로 늘어나 원 px 가 예산 아래여도 합이 예산을 넘습니다. 절사의 성질은 ⑧ 그대로입니다 — 노드 치수만 절사되고 좌표 변환·pan 경계·hit-test·컬링은 원값을 소비하며, padded 치수와 transformOrigin fraction 이 같은 절사값을 쓰므로 정변환 모델(§8.6)은 불변입니다. `MIN_SCALE` 은 이 구성을 위해 낮추거나 올리지 않습니다 — 최대 줌아웃에서 padded 여유가 예산에 걸리는 것을 수용합니다. 화면 입력 범위는 화면 강제일 뿐 모델·로드 경로는 강제하지 않으므로(범위 밖 치수의 문서는 보정 없이 열린다) ⑧ 의 "page 표면 extent 에 상한을 두지 않는다" 는 그대로이며, 범위 수치와 화면 강제 / 모델 무강제 비대칭의 근거는 [ADR-0103](/Docs/Decisions/ADR-0103-용지치수범위재설정과프리셋적용값사전고지) 이 소유합니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeCumulativeContentWidthPx` · `:computeFirstPageContentHeightPx` · `:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvasTestTags` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:ContentCanvasNodeExtentBudget` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:graphicsLayerSpec`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:computeCumulativeContentWidthPx` · `:computeFirstPageContentHeightPx` · `:computeInitialTransform` · `:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvasTestTags` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:ContentCanvasNodeExtentBudget` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:graphicsLayerSpec`
 
 ---
 
@@ -2308,7 +2380,7 @@ base 분기는 §20.4 1항과 같습니다 — 사용자 변형이 있었으면 
 
 **기하는 한 번, 그리기는 프레임마다** — 경로·꼭짓점·폴백 사각형은 강조 대상·가시 page 목록·좌표 변환 입력이 바뀔 때만 산출하고, 프레임마다 도는 것은 알파를 곱한 그리기뿐입니다. 알파는 사각형·획·이미지 항에서는 재사용 페인트에, 도형 항에서는 스타일 사본(선 색 · 채움 색과 채움 알파)에 곱하며, 오프스크린 레이어를 잡지 않습니다.
 
-**좌표 변환은 경로별 권위를 씁니다** — page-local EMU 를 content px 로 옮길 때 사각형과 이미지 꼭짓점은 위치 계산기(`PositionCalculator`)의 dpi 로, 획 경로와 글로우 폭은 Layer 가 받는 dpi 로, 도형은 도형 renderer 자신의 dpi 로 환산합니다. 앞의 두 dpi 는 같은 화면 density 에서 유래해 값이 같습니다. 모든 항의 기준은 **밴드 page** — 그 밴드가 표시되는 page — 입니다. 요소 항(폴백 사각형 포함)은 보통 owner page 이고, 격상의 되돌림으로 사라진 요소는 그 요소가 표시되던 오버플로 자식입니다(§23.2 대상 축 — 요소 좌표는 격상됐던 page 의 page-local EMU 이며, 격상은 오버플로 자식의 용지 설정을 그대로 이어받으므로 같은 자리의 오버플로 자식에 그대로 놓입니다). 본문 영역은 대상 page, 텍스트 줄은 그 줄이 표시되는 page(오버플로 자식일 수 있습니다)입니다. 사각형 항은 밴드 page 의 상단을 가산한 content px 로 두고, 획·도형·이미지 항은 page-local px 로 두어 그리기 시점에 밴드 page 상단만큼 평행 이동합니다. 밴드 page 가 가시 page 목록에 없으면 그 page 의 항은 만들지 않습니다(culling). 요소는 이동·회전에 clamp 가 없어 owner page 왼쪽·위로 돌출할 수 있으므로(음수 page-local EMU) 변환은 그 값을 절단·거부 없이 받습니다 — 선택 하이라이트의 공용 변환 함수는 비음수 page-local 좌표를 전제로 하므로 강조 Layer 는 그 함수를 쓰지 않습니다. 강조는 요소 본체와 달리 owner page 사각형으로 잘리지 않습니다(선택 chrome 과 같은 규약).
+**좌표 변환은 경로별 권위를 씁니다** — page-local EMU 를 content px 로 옮길 때 사각형과 이미지 꼭짓점은 위치 계산기(`PositionCalculator`)의 dpi 로, 획 경로와 글로우 폭은 Layer 가 받는 dpi 로, 도형은 도형 renderer 자신의 dpi 로 환산합니다. 앞의 두 dpi 는 같은 화면 density 에서 유래해 값이 같습니다. 모든 항의 기준은 **밴드 page** — 그 밴드가 표시되는 page — 입니다. 요소 항(폴백 사각형 포함)은 보통 owner page 이고, 격상의 되돌림으로 사라진 요소는 그 요소가 표시되던 오버플로 자식입니다(§23.2 대상 축 — 요소 좌표는 격상됐던 page 의 page-local EMU 이며, 격상은 오버플로 자식의 용지 설정을 그대로 이어받으므로 같은 자리의 오버플로 자식에 그대로 놓입니다). 본문 영역은 대상 page, 텍스트 줄은 그 줄이 표시되는 page(오버플로 자식일 수 있습니다)입니다. 사각형 항은 밴드 page 의 원점(§3.4 — 가시 `PageViewport` 가 운반한 가로·세로 두 성분)을 네 변에 가산한 content px 로 두고, 획·도형·이미지 항은 page-local px 로 두어 그리기 시점에 밴드 page 원점만큼 평행 이동합니다(`canvas.translate(o.x, o.y)`). 밴드 page 가 가시 page 목록에 없으면 그 page 의 항은 만들지 않습니다(culling). 요소는 이동·회전에 clamp 가 없어 owner page 왼쪽·위로 돌출할 수 있으므로(음수 page-local EMU) 변환은 그 값을 절단·거부 없이 받습니다 — 선택 하이라이트의 공용 변환 함수는 비음수 page-local 좌표를 전제로 하므로 강조 Layer 는 그 함수를 쓰지 않습니다. 강조는 요소 본체와 달리 owner page 사각형으로 잘리지 않습니다(선택 chrome 과 같은 규약).
 
 색은 선택 하이라이트·element 선택 chrome 어느 것과도 역할이 겹치지 않는 별도 색 역할(`tertiary`)을 피크 알파와 함께 쓰며, 되돌림 강조는 조작 대상이 아니라 일시 통지라는 성격이 그 분리의 이유입니다.
 
