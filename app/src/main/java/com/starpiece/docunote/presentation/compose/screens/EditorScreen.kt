@@ -2922,6 +2922,17 @@ internal fun resolveInactiveSessionKeyDisposition(
     else -> InactiveSessionKeyDisposition.Untouched
 }
 
+/**
+ * 소프트 키보드 하강 시작 에지가 선택을 접지 않아야 하는지 판정한다(editor Spec §18.8) —
+ * 편집형 필드([editableFocusClaimState])가 하나 이상 걸려 있는 동안의 하강은 세션은 끝내되
+ * 선택은 보존해야 한다(그 뒤 claim 해제 관측이 그 선택을 대신 접는다). `ImeSessionTrigger` 가
+ * `private enum` 이라 이 함수의 반환형이 될 수 없어 `Boolean` 을 돌려주고, 호출부가
+ * [ImeSessionTrigger.EDITABLE_FIELD_CLAIM] / [ImeSessionTrigger.KEYBOARD_DISMISSED] 중
+ * 고르는 데 쓴다.
+ */
+internal fun keyboardDismissEdgePreservesSelection(editableFocusClaims: Int): Boolean =
+    false // 가드 commit 스텁 — 구현 commit 에서 `editableFocusClaims > 0` 규칙으로 교체한다.
+
 //   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
 //   (public) 에 있으며, [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
 //   를 현행 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.
