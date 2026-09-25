@@ -3470,7 +3470,7 @@ internal fun executeElementDrag(
  * 판정만 하고 transform 산술을 재유도하지 않는다(DRY/SSoT, element 타입 분기 0 → OCP). 판정 시점은
  * move 직후 동일 프레임(렌더가 읽기 전 원자 완결)이다. band 순회는
  * [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY transform 하에서 content pixel ==
- * content-global) 에, owner pageTop 은 [InputCoordinateResolver.pageTopContentPx] SSoT 에 위임한다
+ * content-global) 에, owner 원점은 [InputCoordinateResolver.pageOriginContentPx] SSoT 에 위임한다
  * (신규 누적 loop 0, DRY). 재귀속은 프레임당 조건부 1회 — band 가 실제로 바뀔 때만.
  */
 private fun reattributeOwnerIfCrossedBand(

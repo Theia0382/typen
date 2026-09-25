@@ -64,13 +64,13 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *
  * @param liveShapeState 실시간 도형 프리뷰 상태 (null이면 그리기 중 아님).
  *   ShapeViewModel.liveShapeState를 collectAsState()로 수집하여 전달합니다.
- * @param liveShapeOwnerOriginPx [liveShapeState] 의
+ * @param liveShapeOwnerPageOriginContentPx [liveShapeState] 의
  *   [com.starpiece.docunote.application.viewmodel.LiveShapeState.ownerPageId](그리기 시작 시점
  *   각인된 owner)에 대한 페이지 원점(content pixel, X·Y) — EditorCanvas 가
  *   [com.starpiece.docunote.presentation.rendering.InputCoordinateResolver.pageOriginContentPx] 로
  *   해석해 하향 전달한다. **null(owner 미해결)이면 그 프레임 liveShape 프리뷰 블록이 그려지지
  *   않는다** — 타입으로 강제되는 skip 이며 원점 fallback(1페이지 밴드 오위치 재생산)을 두지 않는다.
- *   선택 도형 owner 항([ownerOriginPx])과 별도 항인 이유는 선택 도형이 InputMode 전환
+ *   선택 도형 owner 항([ownerPageOriginContentPx])과 별도 항인 이유는 선택 도형이 InputMode 전환
  *   후에도 유지돼(EditorCanvas 의 ShapeLayer 배치 규약) "선택 도형 owner ≠ 그리는 밴드 owner" 가
  *   동시 성립할 수 있기 때문이다 — 단일 항 재사용은 값 충돌.
  * @param selectedShapeElement 선택된 도형 요소 (null이면 선택 없음).
@@ -80,14 +80,14 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   `isTransforming` 으로 산출한 값).
  *   true 인 동안에만 [selectedShapeElement] 를 ephemeral 소스로 본체까지 그립니다 — committed
  *   본체 skip 과 동일 술어 단일 참조(게이팅 SSoT). false 면 RenderingPipeline 이 본체를 담당.
- * @param ownerOriginPx 선택 도형 owner page 의 페이지 원점(content pixel, X·Y) — page-local geometry
- *   를 content 좌표로 올리는 원점 offset. 선택 영역 본체/핸들 블록에 `translate(origin.x, origin.y)`
+ * @param ownerPageOriginContentPx 선택 도형 owner page 의 페이지 원점(content pixel, X·Y) —
+ *   page-local geometry 를 content 좌표로 올리는 원점 offset. 선택 영역 본체/핸들 블록에 `translate(origin.x, origin.y)`
  *   단일 항으로 주입되어, owner 페이지의 ephemeral 렌더가 committed 경로
  *   ([com.starpiece.docunote.presentation.rendering.RenderingPipeline] per-page 원점 translate)와
  *   동일 좌표계로 정합한다. EditorCanvas 가 `ephemeralOwnerPageId ?: findOwnerPageId` 로 산출한
  *   effective owner 의 [com.starpiece.docunote.presentation.rendering.InputCoordinateResolver.pageOriginContentPx]
  *   를 하향 전달한다. **null(owner 미해결)이면 그 프레임 선택 영역 블록이 그려지지 않는다**
- *   (원점 fallback 금지 — [liveShapeOwnerOriginPx] 와 동일 규율).
+ *   (원점 fallback 금지 — [liveShapeOwnerPageOriginContentPx] 와 동일 규율).
  * @param mediaContext 렌더 매체 컨텍스트(EditorCanvas 의 remember(dpi) SSoT 하향 전달).
  *   ephemeral-body 의 [ShapeRenderer.render] 호출에 사용합니다.
  * @param shapeRenderer 도형 렌더러 (EditorDependencies에서 주입).
@@ -108,10 +108,10 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 @Composable
 fun ShapeLayer(
     liveShapeState: LiveShapeState?,
-    liveShapeOwnerOriginPx: PointPx?,
+    liveShapeOwnerPageOriginContentPx: PointPx?,
     selectedShapeElement: ShapeElement?,
     shapeEphemeralActive: Boolean,
-    ownerOriginPx: PointPx?,
+    ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
     transformState: TransformState = TransformState.IDENTITY,
@@ -128,10 +128,10 @@ fun ShapeLayer(
             drawShapeLayerContent(
                 canvas = drawContext.canvas.nativeCanvas,
                 liveShapeState = liveShapeState,
-                liveShapeOwnerOriginPx = liveShapeOwnerOriginPx,
+                liveShapeOwnerPageOriginContentPx = liveShapeOwnerPageOriginContentPx,
                 selectedShapeElement = selectedShapeElement,
                 shapeEphemeralActive = shapeEphemeralActive,
-                ownerOriginPx = ownerOriginPx,
+                ownerPageOriginContentPx = ownerPageOriginContentPx,
                 mediaContext = mediaContext,
                 shapeRenderer = shapeRenderer,
                 transformState = transformState,
@@ -149,8 +149,8 @@ fun ShapeLayer(
  * 가드는 동일 함수를 recording Canvas 로 구동해 owner 원점 주입을 검증한다(실 draw 경로 —
  * replica 아님).
  *
- * 선택 영역 블록은 `translate(ownerOriginPx.x, ownerOriginPx.y)` 를, liveShape 프리뷰 블록은
- * `translate(liveShapeOwnerOriginPx.x, liveShapeOwnerOriginPx.y)` 를 각자 별도 항으로 주입해
+ * 선택 영역 블록은 [ownerPageOriginContentPx] 의 `translate(x, y)` 를, liveShape 프리뷰 블록은
+ * [liveShapeOwnerPageOriginContentPx] 의 `translate(x, y)` 를 각자 별도 항으로 주입해
  * page-local geometry 를 owner page 의 content 원점으로 올린다. 본체(ephemeral-active)와 핸들이
  * 동일 translate 블록 안이므로 함께 정합한다. 두 owner 는 서로 다를 수 있어(선택 도형을 유지한 채
  * 다른 band 에 새 도형을 그리는 경우) 항을 분리한다 — 두 원점 인자 중 하나라도 null(owner
@@ -162,10 +162,10 @@ fun ShapeLayer(
 internal fun drawShapeLayerContent(
     canvas: android.graphics.Canvas,
     liveShapeState: LiveShapeState?,
-    liveShapeOwnerOriginPx: PointPx?,
+    liveShapeOwnerPageOriginContentPx: PointPx?,
     selectedShapeElement: ShapeElement?,
     shapeEphemeralActive: Boolean,
-    ownerOriginPx: PointPx?,
+    ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
     transformState: TransformState,
@@ -178,7 +178,7 @@ internal fun drawShapeLayerContent(
     // Canvas Transform으로 Content -> Screen 변환합니다. InkLayer 패턴과 동일한 방식입니다.
     // 진입 조건은 liveShapeState 와 원점이 모두 non-null 일 때만 — 원점 미해결(null) 시
     // 블록 자체가 진입하지 않는다(fallback 대입 경로가 없다. 두 표현식 동기화 규율에 맡기지 않는다).
-    if (liveShapeState != null && liveShapeOwnerOriginPx != null) {
+    if (liveShapeState != null && liveShapeOwnerPageOriginContentPx != null) {
         // CanvasTransformHelper 공유 확장 함수 사용
         // Content -> Screen 변환. transformState = IDENTITY 바인딩 (sub-Box graphicsLayer
         // 가 단일 transform 권위) 이므로 isIdentity short-circuit 으로 no-op 이며,
@@ -193,7 +193,7 @@ internal fun drawShapeLayerContent(
             // 올린다. IDENTITY 바인딩이라 withViewportTransform 자체 save/restore 가 미실행되므로,
             // translate 누출을 막기 위해 블록 내부에서 save/restore 로 격리한다(선택 블록과 동형).
             canvas.save()
-            canvas.translate(liveShapeOwnerOriginPx.x, liveShapeOwnerOriginPx.y)
+            canvas.translate(liveShapeOwnerPageOriginContentPx.x, liveShapeOwnerPageOriginContentPx.y)
             shapeRenderer.renderLiveShape(
                 canvas = canvas,
                 type = liveShapeState.shapeType,
@@ -212,7 +212,7 @@ internal fun drawShapeLayerContent(
     // Canvas Transform으로 Content -> Screen 변환합니다.
     // 진입 조건은 selectedShapeElement 와 원점이 모두 non-null 일 때만 — 원점 미해결(null)
     // 시 블록 자체가 진입하지 않는다(owner 미해결 프레임의 1페이지 밴드 오위치 재생산 차단).
-    if (selectedShapeElement != null && ownerOriginPx != null) {
+    if (selectedShapeElement != null && ownerPageOriginContentPx != null) {
         // transformState = IDENTITY 바인딩 → isIdentity short-circuit no-op.
         // center-pivot 항 (pivotScreen = 0f) 은 IDENTITY 경로 미실행 (이중 적용 차단).
         CanvasTransformHelper.withViewportTransform(
@@ -225,7 +225,7 @@ internal fun drawShapeLayerContent(
             // 올린다. IDENTITY 바인딩이라 withViewportTransform 자체 save/restore 가 미실행되므로,
             // translate 누출을 막기 위해 블록 내부에서 save/restore 로 격리한다.
             canvas.save()
-            canvas.translate(ownerOriginPx.x, ownerOriginPx.y)
+            canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)
             // ephemeral-body — ephemeral-active(조작 mode) 동안에만 본체를 ephemeral 소스로
             // 그린다. 게이팅 술어(shapeEphemeralActive) 는 committed renderViewport 의 skip 과
             // 동일 술어 단일 참조다. 놓는 재구성에서 게이트가 꺼지면 이미 커밋된 문서의 본체를

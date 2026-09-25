@@ -47,7 +47,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 배선 봉인 — element 레이어(ShapeLayer/ImageLayer)에 하향할 `ownerOriginPx` 를 산출하는
+ * 배선 봉인 — element 레이어(ShapeLayer/ImageLayer)에 하향할 `ownerPageOriginContentPx` 를 산출하는
  * **실 [EditorCanvas] remember-블록** 을 실 호스팅으로 구동해, 그 블록이 owner 를 해석하고
  * [InputCoordinateResolver.pageOriginContentPx] 로 원점을 산출하는 경로를 봉인한다.
  *
@@ -63,7 +63,7 @@ import org.robolectric.annotation.Config
  * # 무엇을 봉인하는가 (기존 가드와의 차이)
  *
  * [com.starpiece.docunote.presentation.compose.screens.layers.ElementLayerOwnerPageTopRenderTest]
- * 는 `drawShapeLayerContent` / `drawImageLayerContent` 에 `ownerOriginPx` 를 **직접
+ * 는 `drawShapeLayerContent` / `drawImageLayerContent` 에 `ownerPageOriginContentPx` 를 **직접
  * 주입** 해 draw translate 를 검증한다 — remember-블록(effective owner 해석 → pageOriginContentPx
  * 산출)을 **우회** 한다. 같은 파일의 배선 가드는 resolver 를 **고립** 호출한다.
  * [EditorCanvasRealHostingPlacementTest] 는 shape/imageViewModel·renderer 를 전부 null 로 두어
@@ -76,7 +76,7 @@ import org.robolectric.annotation.Config
  * # 관측 범위 (무엇을 관측하고, 무엇을 하류 가드가 봉인하는가)
  *
  * 본 테스트가 단언하는 것은 remember-블록이 산출해 파라미터에 대입하는 값의 **원천** — resolver
- * 호출 (pageId, 반환값) 이다. 이 원천 → `ownerOriginPx =` 변수 결선 → ShapeLayer/ImageLayer
+ * 호출 (pageId, 반환값) 이다. 이 원천 → `ownerPageOriginContentPx =` 변수 결선 → ShapeLayer/ImageLayer
  * 파라미터 → draw translate 의 **하류 seam** 은
  * [com.starpiece.docunote.presentation.compose.screens.layers.ElementLayerOwnerPageTopRenderTest]
  * (param→draw translate) 와 [EditorCanvasRealHostingPlacementTest] (레이어 배치) 가 각각 봉인한다.
@@ -89,10 +89,10 @@ import org.robolectric.annotation.Config
  *   의 (pageId, 반환값) 를 캡처한다. 테스트가 translate 를 스스로 넣지 않는다 — code-under-test
  *   가 산출한 값을 캡처한다.
  * - **독립 리터럴**: 기대 원점을 owner(두 번째 page) 앞 첫 page(A4) 높이·문서 최대 폭(A4)·owner
- *   page 폭(A5) 로부터 [CoordinateSystem.emuToPixel] **단일 변환** 으로 산출한 [ownerOriginPx]
+ *   page 폭(A5) 로부터 [CoordinateSystem.emuToPixel] **단일 변환** 으로 산출한 [ownerP1OriginPx]
  *   로 고정한다 — 누적 loop 재유도 없음, resolver 재호출로 기대값 유도 없음.
  * - **code-produced 단언만**: (1) 캡처된 call 이 기대 owner page 로 존재하고 (2) 그 반환값이
- *   [ownerOriginPx] (비-`PointPx.ORIGIN`) 임을 단언한다 — 첫-page fallback(원점=0,0) 배제.
+ *   [ownerP1OriginPx] (비-`PointPx.ORIGIN`) 임을 단언한다 — 첫-page fallback(원점=0,0) 배제.
  *   ephemeral 분기는 committed owner page 로의 호출이 **없음** 을 함께 단언해 좌항 우선(override
  *   precedence)을 봉인한다. fixture 상수 간 비교(항진) 는 쓰지 않는다.
  *
@@ -100,7 +100,7 @@ import org.robolectric.annotation.Config
  *
  * owner 원점 주입 이전에는 EditorCanvas 에 이 remember-블록이 없어 resolver 가 선택
  * element / ephemeral override 의 owner 로 호출되지 않았다(주입값 0 / 미결선). 그 상태에서는
- * 캡처가 0 건이므로 "owner 로 [ownerOriginPx] 호출" 단언이 구조적으로 실패(RED)한다.
+ * 캡처가 0 건이므로 "owner 로 [ownerP1OriginPx] 호출" 단언이 구조적으로 실패(RED)한다.
  *
  * # 환경
  *
@@ -108,7 +108,7 @@ import org.robolectric.annotation.Config
  * page 들의 **전체 page 높이**([PageSize.heightEmu]) 누적을 content pixel 로 변환한 값이며 페이지
  * 마진과 무관하다([ViewportManagerImpl] 이 여백을 빼지 않고 page 높이를 누적하기 때문). 기대 원점
  * X 는 문서 최대 폭(A4) 중심축 정렬 반-차([CoordinateSystem.emuToPixel] 로 두 폭을 독립 변환한
- * 값의 차의 절반)다. 두 번째 page 앞엔 A4 한 장뿐이므로 [ownerOriginPx] 는 단일 변환·단일 반-차로
+ * 값의 차의 절반)다. 두 번째 page 앞엔 A4 한 장뿐이므로 [ownerP1OriginPx] 는 단일 변환·단일 반-차로
  * 리터럴이 성립한다. 마진 0 fixture 는 배선 가드 fixture 와의 동형 유지를 위한 것이지 리터럴
  * 성립의 근거가 아니다.
  */
@@ -137,7 +137,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     private val ownerP1LeftPx = 195.27557f
 
     /** owner(두 번째 page) 의 원점([ownerP1LeftPx], [ownerP1TopPx]) — 배선 가드 공통 리터럴. */
-    private val ownerOriginPx = PointPx(ownerP1LeftPx, ownerP1TopPx)
+    private val ownerP1OriginPx = PointPx(ownerP1LeftPx, ownerP1TopPx)
 
     private val viewportWidth = 2000
     private val viewportHeight = 1400
@@ -160,7 +160,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
 
         hostShapeLayer(document, recording, shapeViewModel)
 
-        assertResolverOwnerCall(recording, expectedOwnerId = committedOwner, expectedOriginPx = ownerOriginPx)
+        assertResolverOwnerCall(recording, expectedOwnerId = committedOwner, expectedOriginPx = ownerP1OriginPx)
     }
 
     @Test
@@ -178,7 +178,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
 
         hostImageLayer(document, recording, imageViewModel)
 
-        assertResolverOwnerCall(recording, expectedOwnerId = committedOwner, expectedOriginPx = ownerOriginPx)
+        assertResolverOwnerCall(recording, expectedOwnerId = committedOwner, expectedOriginPx = ownerP1OriginPx)
     }
 
     // ==================== ephemeral 분기 (`?:` 좌항 — override precedence) ====================
@@ -205,7 +205,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         assertResolverOwnerCall(
             recording,
             expectedOwnerId = ephemeralOwner,
-            expectedOriginPx = ownerOriginPx,
+            expectedOriginPx = ownerP1OriginPx,
             forbiddenOwnerId = committedOwner
         )
     }
@@ -229,7 +229,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
         assertResolverOwnerCall(
             recording,
             expectedOwnerId = ephemeralOwner,
-            expectedOriginPx = ownerOriginPx,
+            expectedOriginPx = ownerP1OriginPx,
             forbiddenOwnerId = committedOwner
         )
     }
@@ -239,7 +239,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
     /**
      * liveShape 프리뷰의 owner 원점 산출점([EditorCanvas] 의 liveShape remember-블록)이
      * [LiveShapeState.ownerPageId](그리기 시작 시점 각인값)로 resolver 를 호출함을 봉인한다 —
-     * 선택 도형 owner 항([shapeOwnerOriginPx])과 별도 산출점임을 배선 차원에서
+     * 선택 도형 owner 항([shapeOwnerPageOriginContentPx])과 별도 산출점임을 배선 차원에서
      * 교차 확인한다(선택 element 는 없음 — liveShape 단독 경로).
      *
      * 관측면은 **배선(원천) 축**이다 — 이 Robolectric 호스팅에서는 Compose draw 단계가 구동되지
@@ -265,7 +265,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
 
         hostShapeLayer(document, recording, shapeViewModel)
 
-        assertResolverOwnerCall(recording, expectedOwnerId = liveShapeOwner, expectedOriginPx = ownerOriginPx)
+        assertResolverOwnerCall(recording, expectedOwnerId = liveShapeOwner, expectedOriginPx = ownerP1OriginPx)
     }
 
     /**

@@ -136,7 +136,7 @@ class ElementTransformController<E : PageElement>(
      *
      * ephemeral element 의 **effective 위치**(base geometry + transform.offset)는 항상 이 owner
      * page 를 (0,0) 기준으로 하는 page-local 절대 EMU 이며, 렌더 레이어(ShapeLayer/ImageLayer)가 이
-     * owner 의 `pageTopContentPx` 를 주입해 committed clip 정책과 정합시킨다. 값은 committed owner(문서 진실)를 앞서갈 수 있는 조작-중 override 이며,
+     * owner 의 페이지 원점(`pageOriginContentPx`)을 주입해 committed clip 정책과 정합시킨다. 값은 committed owner(문서 진실)를 앞서갈 수 있는 조작-중 override 이며,
      * 소비자는 `ephemeralOwnerPageId.value ?: document.findOwnerPageId(id)` 로 idle fallback 을
      * 결합한다.
      *

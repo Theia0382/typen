@@ -19,6 +19,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Before
 import org.junit.Test
@@ -148,6 +149,40 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(viewportPages).hasSize(1)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
+    }
+
+    /**
+     * pageOriginContentPx(document, pageId, dpi) — 대상 page 좌상단의 content px. [A4 세로, A5 세로]
+     * 에서 문서 최대 폭 page(A4) 원점은 정확히 `(0f, 0f)`, A5 원점은 x = (1322.8346 − 932.28345) / 2 =
+     * 195.27557, y = A4 높이 1870.8661 이다(160dpi 손 산출 리터럴 — 누적 산출점을 재유도하지 않는다).
+     * 전체 document 누적 기반이라 viewport 와 무관하게 해결된다.
+     */
+    @Test
+    fun `pageOriginContentPx returns max width centered origin and cumulative top per page`() {
+        val document = buildDocumentOfSizes(
+            PageSize.A4, // A4 세로(문서 최대 폭)
+            PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5 세로
+        )
+        val dpi = CoordinateSystem.DEFAULT_DPI
+
+        assertThat(viewportManager.pageOriginContentPx(document, document.pages[0].id, dpi))
+            .isEqualTo(PointPx(0f, 0f))
+
+        val second = viewportManager.pageOriginContentPx(document, document.pages[1].id, dpi)
+        assertThat(second).isNotNull()
+        assertThat(second!!.x).isWithin(1e-3f).of(195.27557f)
+        assertThat(second.y).isWithin(1e-3f).of(1870.8661f)
+    }
+
+    /**
+     * pageOriginContentPx — document.pages 에 없는 pageId 는 null (점프·추종·owner 원점 소비자가 이
+     * null 로 no-op / draw skip 한다).
+     */
+    @Test
+    fun `pageOriginContentPx returns null for pageId absent from document`() {
+        val document = buildTwoPagePortraitA4Document()
+        assertThat(viewportManager.pageOriginContentPx(document, PageId.generate(), CoordinateSystem.DEFAULT_DPI))
+            .isNull()
     }
 
     // ==============================
@@ -2422,7 +2457,14 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /** [A4 세로, A4 가로, A5 세로] 이종 폭 3페이지 fixture — 원점 X 등가 leg 전용. */
-    private fun buildHeterogeneousWidthThreePageDocument(): Document {
+    private fun buildHeterogeneousWidthThreePageDocument(): Document = buildDocumentOfSizes(
+        PageSize.A4, // A4 세로
+        PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // A4 가로
+        PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5 세로
+    )
+
+    /** [sizes] 순서대로 40mm 여백 PermanentPage 를 갖는 문서 — 이종 폭 원점 leg 공용 fixture. */
+    private fun buildDocumentOfSizes(vararg sizes: PageSize): Document {
         fun buildPage(size: PageSize): PermanentPage {
             val run = Run(
                 id = RunId.generate(),
@@ -2445,11 +2487,7 @@ class ViewportManagerTest : BaseTest() {
         }
         return Document(
             id = DocumentId.generate(),
-            pages = listOf(
-                buildPage(PageSize.A4), // A4 세로
-                buildPage(PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L)), // A4 가로
-                buildPage(PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L)) // A5 세로
-            ),
+            pages = sizes.map { buildPage(it) },
             metadata = null
         )
     }

@@ -56,8 +56,8 @@ import org.robolectric.annotation.Config
 
 /**
  * F1 정합 가드 — owner≠첫-page element 의 ephemeral 렌더 레이어(ShapeLayer/ImageLayer)가 owner
- * page 의 원점(content pixel, X·Y)을 draw 좌표에 주입함을 recording Canvas 로 봉인한다(입력·시각
- * 위치 정합, 문서 반영).
+ * page 의 원점(content pixel, X·Y)을 draw 좌표에 주입함을 recording Canvas 로 봉인한다(그려진 위치와
+ * 입력 위치의 정합).
  *
  * # 결함 (pre-fix)
  *
@@ -89,7 +89,7 @@ import org.robolectric.annotation.Config
  * 봉인한다:
  *
  * - **도형 liveShape** — [drawShapeLayerContent] 의 liveShape 블록이 **자기 항**
- *   (`liveShapeOwnerOriginPx`)으로 translate 하는가(선택 도형 항과 서로 다른 리터럴로
+ *   (`liveShapeOwnerPageOriginContentPx`)으로 translate 하는가(선택 도형 항과 서로 다른 리터럴로
  *   고정해 두 항 혼동을 판별) + 그 항이 `null` 이면 `renderLiveShape` 호출 0(skip 회귀).
  * - **손글씨 / ERASER** — [drawInkPreviewContent] 의 PEN 계열 translate,
  *   [drawEraserCursorContent] 의 커서 중심 owner 원점 가산 + 반경의 단일 변환 리터럴 정합
@@ -156,10 +156,10 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawShapeLayerContent(
             canvas = canvas,
             liveShapeState = null,
-            liveShapeOwnerOriginPx = null,
+            liveShapeOwnerPageOriginContentPx = null,
             selectedShapeElement = shape,
             shapeEphemeralActive = true,
-            ownerOriginPx = ownerP2OriginPx,
+            ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
             transformState = TransformState.IDENTITY,
@@ -187,10 +187,10 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawShapeLayerContent(
             canvas = canvas,
             liveShapeState = null,
-            liveShapeOwnerOriginPx = null,
+            liveShapeOwnerPageOriginContentPx = null,
             selectedShapeElement = shape,
             shapeEphemeralActive = false,
-            ownerOriginPx = ownerP2OriginPx,
+            ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
             transformState = TransformState.IDENTITY,
@@ -211,8 +211,8 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
     // ==================== ShapeLayer liveShape 프리뷰 (D5-(iii) — 도형 축) ====================
 
     /**
-     * liveShape 프리뷰 블록 — 선택 도형 owner 항([ownerOriginPx])이 아닌
-     * 별도 항([liveShapeOwnerOriginPx])으로 owner 원점 translate 를 주입한다.
+     * liveShape 프리뷰 블록 — 선택 도형 owner 항([ownerPageOriginContentPx])이 아닌
+     * 별도 항([liveShapeOwnerPageOriginContentPx])으로 owner 원점 translate 를 주입한다.
      */
     @Test
     fun shapeLayer_liveShapePreview_appliesOwnerPageTopTranslate() {
@@ -223,10 +223,10 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawShapeLayerContent(
             canvas = canvas,
             liveShapeState = liveState,
-            liveShapeOwnerOriginPx = liveShapeOriginPx,
+            liveShapeOwnerPageOriginContentPx = liveShapeOriginPx,
             selectedShapeElement = null,
             shapeEphemeralActive = false,
-            ownerOriginPx = null,
+            ownerPageOriginContentPx = null,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
             transformState = TransformState.IDENTITY,
@@ -261,22 +261,22 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawShapeLayerContent(
             canvas = canvas,
             liveShapeState = liveState,
-            liveShapeOwnerOriginPx = liveShapeOriginPx,
+            liveShapeOwnerPageOriginContentPx = liveShapeOriginPx,
             selectedShapeElement = selected,
             shapeEphemeralActive = false,
-            ownerOriginPx = selectedOriginPx,
+            ownerPageOriginContentPx = selectedOriginPx,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
             transformState = TransformState.IDENTITY,
             handleChrome = handleChrome
         )
 
-        // liveShape 블록은 liveShapeOwnerOriginPx(liveShapeOriginPx)만 소비.
+        // liveShape 블록은 liveShapeOwnerPageOriginContentPx(liveShapeOriginPx)만 소비.
         verifyOrder {
             canvas.translate(liveShapeOriginPx.x, liveShapeOriginPx.y)
             shapeRenderer.renderLiveShape(canvas, liveState.shapeType, liveState.start, liveState.end, liveState.style)
         }
-        // 선택 블록은 ownerOriginPx(selectedOriginPx)만 소비 — liveShape 항과 값이 달라
+        // 선택 블록은 ownerPageOriginContentPx(selectedOriginPx)만 소비 — liveShape 항과 값이 달라
         //   블록 혼동 시 이 순서가 성립하지 않는다.
         verifyOrder {
             canvas.translate(selectedOriginPx.x, selectedOriginPx.y)
@@ -297,10 +297,10 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawShapeLayerContent(
             canvas = canvas,
             liveShapeState = liveState,
-            liveShapeOwnerOriginPx = null,
+            liveShapeOwnerPageOriginContentPx = null,
             selectedShapeElement = null,
             shapeEphemeralActive = false,
-            ownerOriginPx = null,
+            ownerPageOriginContentPx = null,
             mediaContext = mediaContext,
             shapeRenderer = shapeRenderer,
             transformState = TransformState.IDENTITY,
@@ -337,7 +337,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawInkPreviewContent(
             canvas = canvas,
             liveStroke = liveStroke,
-            ownerOriginPx = ownerP2OriginPx,
+            ownerPageOriginContentPx = ownerP2OriginPx,
             ownerPageClipPx = ownerA4ClipPx,
             penConfig = PenConfig(penType = PenType.PEN),
             strokePathGenerator = strokePathGenerator,
@@ -392,7 +392,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
         drawEraserCursorContent(
             canvas = canvas,
             eraserCursor = cursor,
-            ownerOriginPx = ownerP2OriginPx,
+            ownerPageOriginContentPx = ownerP2OriginPx,
             positionCalculator = positionCalculator,
             reusablePaint = reusablePaint
         )
@@ -419,7 +419,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             canvas = canvas,
             selectedImageElement = image,
             imageEphemeralActive = true,
-            ownerOriginPx = ownerP2OriginPx,
+            ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
             transformState = TransformState.IDENTITY,
@@ -447,7 +447,7 @@ class ElementLayerOwnerPageTopRenderTest : BaseTest() {
             canvas = canvas,
             selectedImageElement = image,
             imageEphemeralActive = false,
-            ownerOriginPx = ownerP2OriginPx,
+            ownerPageOriginContentPx = ownerP2OriginPx,
             mediaContext = mediaContext,
             imageRenderer = imageRenderer,
             transformState = TransformState.IDENTITY,

@@ -579,14 +579,14 @@ fun EditorCanvas(
     //   (b) ownerId != null 인데 page 원점이 null(owner page 부재) 이면 그 자체를 null 로
     //       전달한다 — `?: PointPx.ORIGIN` 으로 접지 않는다(1페이지 밴드 오위치 재생산 통로
     //       폐쇄). 소비 레이어(ShapeLayer/ImageLayer)가 null 프레임을 그리지 않는다.
-    val shapeOwnerOriginPx: PointPx? = remember(
+    val shapeOwnerPageOriginContentPx: PointPx? = remember(
         selectedShapeElement?.id, shapeEphemeralOwnerPageId, document, dpi
     ) {
         val ownerId = shapeEphemeralOwnerPageId
             ?: selectedShapeElement?.id?.let { document.findOwnerPageId(it) }
         ownerId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
-    val imageOwnerOriginPx: PointPx? = remember(
+    val imageOwnerPageOriginContentPx: PointPx? = remember(
         selectedImageElement?.id, imageEphemeralOwnerPageId, document, dpi
     ) {
         val ownerId = imageEphemeralOwnerPageId
@@ -1497,7 +1497,7 @@ fun EditorCanvas(
                 //   ownerPageId(stroke 중 불변)라 드래그 프레임마다 재해석하지 않는다(120Hz 예산
                 //   무접촉). null(owner 미해결)이면 ShapeLayer 의 liveShape 블록이 그 프레임
                 //   진입하지 않는다(원점 fallback 대입 경로 자체가 없다).
-                val liveShapeOwnerOriginPx: PointPx? = remember(
+                val liveShapeOwnerPageOriginContentPx: PointPx? = remember(
                     liveShapeState?.ownerPageId, document, dpi
                 ) {
                     liveShapeState?.ownerPageId?.let {
@@ -1512,10 +1512,10 @@ fun EditorCanvas(
                     // null 이면 ShapeLayer 의 liveShape 블록이 진입하지 않는다 — fallback 대입
                     //   경로 자체가 없다(호출부에서 liveShapeState 를 null 로 치환하는 "두 표현식
                     //   동기화" 규율에 맡기지 않는다).
-                    liveShapeOwnerOriginPx = liveShapeOwnerOriginPx,
+                    liveShapeOwnerPageOriginContentPx = liveShapeOwnerPageOriginContentPx,
                     selectedShapeElement = selectedShapeElement,
                     shapeEphemeralActive = shapeEphemeralActive,
-                    ownerOriginPx = shapeOwnerOriginPx,
+                    ownerPageOriginContentPx = shapeOwnerPageOriginContentPx,
                     mediaContext = mediaContext,
                     shapeRenderer = shapeRenderer,
                     transformState = TransformState.IDENTITY,
@@ -1549,7 +1549,7 @@ fun EditorCanvas(
                 ImageLayer(
                     selectedImageElement = selectedImageElement,
                     imageEphemeralActive = imageEphemeralActive,
-                    ownerOriginPx = imageOwnerOriginPx,
+                    ownerPageOriginContentPx = imageOwnerPageOriginContentPx,
                     mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
                     transformState = TransformState.IDENTITY,

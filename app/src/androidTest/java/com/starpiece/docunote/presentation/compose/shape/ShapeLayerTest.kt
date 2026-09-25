@@ -96,10 +96,10 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
-                    liveShapeOwnerOriginPx = null,
+                    liveShapeOwnerPageOriginContentPx = null,
                     selectedShapeElement = null,
                     shapeEphemeralActive = false,
-                    ownerOriginPx = PointPx.ORIGIN,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
@@ -138,10 +138,10 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
-                    liveShapeOwnerOriginPx = PointPx.ORIGIN,
+                    liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
                     selectedShapeElement = null,
                     shapeEphemeralActive = false,
-                    ownerOriginPx = PointPx.ORIGIN,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
@@ -178,10 +178,10 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
-                    liveShapeOwnerOriginPx = null,
+                    liveShapeOwnerPageOriginContentPx = null,
                     selectedShapeElement = selectedShape,
                     shapeEphemeralActive = false,
-                    ownerOriginPx = PointPx.ORIGIN,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
@@ -227,10 +227,10 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
-                    liveShapeOwnerOriginPx = PointPx.ORIGIN,
+                    liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
                     selectedShapeElement = selectedShape,
                     shapeEphemeralActive = false,
-                    ownerOriginPx = PointPx.ORIGIN,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
@@ -276,10 +276,10 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = liveState,
-                    liveShapeOwnerOriginPx = PointPx.ORIGIN,
+                    liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
                     selectedShapeElement = null,
                     shapeEphemeralActive = false,
-                    ownerOriginPx = PointPx.ORIGIN,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = transformState,
@@ -318,10 +318,10 @@ class ShapeLayerTest {
                             style = ShapeStyle.DEFAULT,
                             ownerPageId = PageId.generate()
                         ),
-                        liveShapeOwnerOriginPx = PointPx.ORIGIN,
+                        liveShapeOwnerPageOriginContentPx = PointPx.ORIGIN,
                         selectedShapeElement = null,
                         shapeEphemeralActive = false,
-                        ownerOriginPx = PointPx.ORIGIN,
+                        ownerPageOriginContentPx = PointPx.ORIGIN,
                         mediaContext = testMediaContext(),
                         shapeRenderer = renderer,
                         transformState = TransformState.IDENTITY,
@@ -359,10 +359,10 @@ class ShapeLayerTest {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                 ShapeLayer(
                     liveShapeState = null,
-                    liveShapeOwnerOriginPx = null,
+                    liveShapeOwnerPageOriginContentPx = null,
                     selectedShapeElement = lineShape,
                     shapeEphemeralActive = false,
-                    ownerOriginPx = PointPx.ORIGIN,
+                    ownerPageOriginContentPx = PointPx.ORIGIN,
                     mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
@@ -521,10 +521,10 @@ class ShapeLayerTest {
                 Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                     ShapeLayer(
                         liveShapeState = null,
-                        liveShapeOwnerOriginPx = null,
+                        liveShapeOwnerPageOriginContentPx = null,
                         selectedShapeElement = selected.value,
                         shapeEphemeralActive = true,
-                        ownerOriginPx = PointPx.ORIGIN,
+                        ownerPageOriginContentPx = PointPx.ORIGIN,
                         mediaContext = media,
                         shapeRenderer = renderer,
                         transformState = TransformState.IDENTITY,
@@ -584,10 +584,10 @@ class ShapeLayerTest {
                 Box(modifier = Modifier.fillMaxSize().testTag("container")) {
                     ShapeLayer(
                         liveShapeState = null,
-                        liveShapeOwnerOriginPx = null,
+                        liveShapeOwnerPageOriginContentPx = null,
                         selectedShapeElement = selected.value,
                         shapeEphemeralActive = true,
-                        ownerOriginPx = PointPx.ORIGIN,
+                        ownerPageOriginContentPx = PointPx.ORIGIN,
                         mediaContext = media,
                         shapeRenderer = renderer,
                         transformState = TransformState.IDENTITY,
