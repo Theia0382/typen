@@ -2,7 +2,6 @@ package com.starpiece.docunote.data.preferences
 
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.InputStream
 import java.io.OutputStream
@@ -17,10 +16,10 @@ import java.nio.charset.StandardCharsets
  *
  * # 손상 처리
  *
- * 디코드 실패(비 JSON · 역직렬화 스키마 불일치)는 [readFrom] 이 [CorruptionException] 으로
- * 감싸 던진다 — DataStore 는 이 예외를 잡아 손상 처리 핸들러(교체)로 넘긴다. 그 외의
- * 예외(디스크 I/O 등)는 감싸지 않고 그대로 전파한다 — 그것은 데이터 손상이 아니라 파일
- * 시스템 실패이기 때문이다.
+ * 디코드 실패(빈 파일 · 비 JSON · 역직렬화 스키마 불일치)는 [readFrom] 이
+ * [CorruptionException] 으로 감싸 던진다 — DataStore 는 이 예외를 잡아 손상 처리
+ * 핸들러(교체)로 넘긴다. 그 외의 예외(디스크 I/O 등)는 감싸지 않고 그대로 전파한다 — 그것은
+ * 데이터 손상이 아니라 파일 시스템 실패이기 때문이다.
  */
 class UserPreferencesSerializer(private val json: Json) : Serializer<UserPreferencesRecord> {
 
@@ -36,9 +35,9 @@ class UserPreferencesSerializer(private val json: Json) : Serializer<UserPrefere
                 UserPreferencesRecord.serializer(),
                 bytes.toString(StandardCharsets.UTF_8),
             )
-        } catch (e: SerializationException) {
-            throw CorruptionException("사용자 설정 파일을 역직렬화할 수 없다", e)
         } catch (e: IllegalArgumentException) {
+            // SerializationException(비 JSON · 스키마 불일치)은 IllegalArgumentException 의 하위 형이라
+            // 이 한 절이 디코드 실패 전체를 잡는다.
             throw CorruptionException("사용자 설정 파일을 역직렬화할 수 없다", e)
         }
     }

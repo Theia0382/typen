@@ -14,8 +14,9 @@ import java.io.File
 internal const val USER_PREFERENCES_RELATIVE_PATH = "datastore/user_preferences.json"
 
 /**
- * 사용자 설정 [DataStore] 를 만든다 — 사용자 설정 파일 1개당 이 함수의 호출 1회여야 한다(같은
- * 파일에 두 인스턴스를 동시에 열면 DataStore 자체가 `IllegalStateException` 을 던진다).
+ * 사용자 설정 [DataStore] 를 만든다. 같은 파일에 동시에 활성인 인스턴스는 하나뿐이어야 한다 —
+ * 같은 [filesDir] 로 다시 만든 인스턴스는 앞 인스턴스의 [scope] 가 취소된 뒤에만 그 파일을 읽고
+ * 쓸 수 있고, 그 전에 읽거나 쓰면 DataStore 자체가 `IllegalStateException` 을 던진다.
  *
  * Koin 없이도 호출할 수 있는 테스트 진입점이다(임시 디렉터리를 [filesDir] 로 넘기면 그대로
  * 동작).
@@ -23,7 +24,8 @@ internal const val USER_PREFERENCES_RELATIVE_PATH = "datastore/user_preferences.
  * @param filesDir 앱 전용 내부 저장소 루트. [USER_PREFERENCES_RELATIVE_PATH] 를 그 아래에서
  * 해석한다.
  * @param json 레코드 직렬화에 쓰는 `Json` — 호출자가 주입한다(재사용 원칙).
- * @param scope DataStore 의 IO·트랜잭션 실행 스코프.
+ * @param scope DataStore 의 읽기·쓰기 실행 스코프이자 파일 연결의 수명. 이 스코프가 취소돼야
+ * 연결이 닫혀 같은 파일을 새 인스턴스가 열 수 있다.
  */
 fun createUserPreferencesDataStore(
     filesDir: File,

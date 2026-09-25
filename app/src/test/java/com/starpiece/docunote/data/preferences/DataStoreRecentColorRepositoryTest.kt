@@ -19,6 +19,9 @@ import java.io.File
 private const val COLOR_A = 0x1A5E9C
 private const val COLOR_B = 0x2A9D8F
 
+/** 사용자 설정 파일의 `filesDir` 기준 경로 — 제품 상수를 쓰지 않는 독립 리터럴 오라클. */
+private const val PREFERENCES_FILE_PATH = "datastore/user_preferences.json"
+
 /**
  * [DataStoreRecentColorRepository] 의 갱신·영속·재시작·손상·동시성 계약을 검사한다. 오라클은
  * 독립 리터럴(RGB 값·파일 경로)이며 [RecentColorPolicy] 산식을 재유도하지 않는다.
@@ -75,7 +78,7 @@ class DataStoreRecentColorRepositoryTest {
     @Test
     fun corruptedFileFallsBackToEmptyListThenAcceptsNewRecord() = runBlocking {
         LibraryTestEnvironment().use { env ->
-            val prefsFile = File(env.filesDir, USER_PREFERENCES_RELATIVE_PATH)
+            val prefsFile = File(env.filesDir, PREFERENCES_FILE_PATH)
             prefsFile.parentFile?.mkdirs()
             prefsFile.writeText("not json")
 
@@ -116,7 +119,7 @@ class DataStoreRecentColorRepositoryTest {
 
             repository.record(COLOR_A)
 
-            assertThat(File(env.filesDir, USER_PREFERENCES_RELATIVE_PATH).exists()).isTrue()
+            assertThat(File(env.filesDir, PREFERENCES_FILE_PATH).exists()).isTrue()
             assertThat(env.libraryDir.listFiles().orEmpty()).isEmpty()
             scope.cancel()
         }
