@@ -8,7 +8,7 @@
 | Status | Draft |
 | Scope | PDF 출력 — PDF 출력 포트의 계약, 내보내기마다 조립하는 격리 렌더 스택과 재-layout 산출 렌더, 페이지 박스 산출, PDF 생성 시퀀스, 스레드 · 실패 · 취소 · 자원 처분, 두 진입점의 입력 의미 |
 | Bounded Context | Export (`domain/export` · `presentation/export`) — 문서를 PDF 로 내보내는 단방향 출력. 페이지 합성 순서 · sub-renderer · 매체 파라미터의 의미는 렌더 파이프라인이 소유한다 |
-| Related | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| Related | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec) |
 
 ---
 
@@ -54,7 +54,7 @@
 | 페이지 분할(줄바꿈 · fit · EphemeralPage 생성)과 매체 사이 쪽수 동일 | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §3.4.2 · §13.5 |
 | 이미지 바이트를 찾지 못한 이미지의 표시 | [Image Spec](/Docs/Specs/image/docunote-image-spec) §5.2 |
 | Editor 진입점의 저장 위치 선택 · 출력 스트림 개폐 · 결과 표출 | [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5 · §18.3 |
-| Library 진입점의 항목 조회 · 문서 로드 · 저장 위치 선택 · 결과 표출 | Library 모듈 — [Overview](/Docs/Overview) §4.2 의 Library 행이 지목하는 문서 |
+| Library 진입점의 항목 조회 · 문서 로드 · 저장 위치 선택 · 결과 표출 | [Library Spec](/Docs/Specs/library/docunote-library-spec) §8.2 · §11.4 |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderDocument`
 
@@ -177,7 +177,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 
 `export` 는 호출 스레드와 무관하게 본문 전체를 IO 디스패처에서 실행한다 — 스택 조립 · 재-layout · 페이지 렌더라는 CPU 작업과 `writeTo` 의 기록이 같은 디스패처 위에 있다. 본문에는 정지점이 없으므로 한 호출의 스택은 처음부터 끝까지 한 스레드에서만 쓰인다. Paint 풀의 단일 스레드 전제([Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §9.1)는 이 호출 단위 격리(§3 INV-EX1)로 성립한다.
 
-출력 스트림을 여닫는 스레드는 스트림을 여는 쪽이 정한다 — Editor 는 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5, Library 는 Library 모듈 소관이다.
+출력 스트림을 여닫는 스레드는 스트림을 여는 쪽이 정한다 — Editor 는 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5, Library 는 [Library Spec](/Docs/Specs/library/docunote-library-spec) §11.4 다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:pdfExportLauncher` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt:pdfExportLauncher`
 
