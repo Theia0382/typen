@@ -207,7 +207,7 @@ class LayoutEngineImpl(
     )
 
     /**
-     * [detectSeamMismatch] 채록 억제(R16) — 부모 [PageId] 별 마지막으로 채록한
+     * [detectSeamMismatch] 채록 억제 — 부모 [PageId] 별 마지막으로 채록한
      * `(parentEnd, childStart)` 스냅 튜플 조합.
      *
      * 감지 지점은 프레임마다·부모마다 지나는 경로라, 격자 발산이 지속되면 같은 불일치가 매
@@ -2103,7 +2103,7 @@ class LayoutEngineImpl(
      * 본 helper 는 [LayoutEngineImpl.promote] Step 2 안 단 한 번 호출한다 — promote 축의 자식
      * 번역 산식의 단일 진실 공급원이다 (split 축은 `distributeChildrenForSplit` 이 별도 소유).
      *
-     * # 오라클 공백과 T11
+     * # 오라클 공백
      *
      * 둘째 줄의 char 원점 보정은 promote 의 최종 문서에서 관측되지 않는다 — Step 7
      * (`applyTextFlowChange`)의 재유도가 promoted 자식 chain 을 전량 교체하므로, 본 helper 가
@@ -2258,7 +2258,7 @@ class LayoutEngineImpl(
      *    좌표계 안 cursor 의 line top Y — [paragraphIdAtSplitCursor] + `queryCursorPageLocalPosition`,
      *    null 이면 [SplitFailureException]). **측정 프레임**: 이 값은 정렬 *전*(문단 경계 정렬
      *    이전) 레이아웃 기준의 caret line top 이다 — 정렬 후 문서 위에서 재질의하면 rightPart 의
-     *    top(= 이 값 + line 높이)이 나와 값이 달라진다(G3-b·G3-c 가 봉인). Step 4 가 이 값을
+     *    top(= 이 값 + line 높이)이 나와 값이 달라진다(`SplitPageMidParagraphOverflowGuardTest` 가 봉인). Step 4 가 이 값을
      *    직접 쓰는 것은 **mid 국면**뿐이다 — 자식-origin(분배 생략)과 anchor-origin 경계
      *    (`paragraphTopOffsets` 기반 별도 산식)에서는 쓰이지 않는다 (Step 4 참조, ADR-0033).
      * 2. **Step 2** — paragraph 분할 (paragraphs 리스트는 [splitParaIndex] 라는 paragraph
@@ -2471,7 +2471,7 @@ class LayoutEngineImpl(
             // 분배 분할선도 anchor page-local 이거나(경계/mid), 분배 자체가 없다(자식-origin).
             val (overlaysForOriginal, overlaysForNew) = when {
                 splitOriginPage is EphemeralPage ->
-                    // 자식-origin (D2=A): anchor 가시 밴드는 분할 전후 불변이고 I-EP1 로
+                    // 자식-origin: anchor 가시 밴드는 분할 전후 불변이고 I-EP1 로
                     // overlay 는 그 밴드 위에만 존재 — 분배 판정 없이 전량 잔존 (이동 0).
                     Pair(originalPermanentPage.overlays, emptyList())
                 cursorCharOffset == 0 -> {
@@ -2495,7 +2495,7 @@ class LayoutEngineImpl(
                     // anchor-origin mid: 분할선 = 캐럿 line top (Spec §8.4 문면 그대로 — 무변경).
                     // 금지: 이 분기에서 paragraphTopOffsets[splitParaIndex] 를 쓰면 안 된다 —
                     // 엔진이 받는 문서는 정렬 *후* 문서라 그 값은 rightPart 의 top(= 캐럿 line
-                    // top + lineHeight)이고, D3=A 의 "mid 무변경" 문면과 splitLineY 봉인을 깬다.
+                    // top + lineHeight)이고, 위 mid 분기의 "mid 무변경" 문면과 splitLineY 봉인을 깬다.
                     val boundaryMetric = ensurePageBoundaryMetric(originalPermanentPage)
                     distributeOverlaysForSplit(
                         overlays = originalPermanentPage.overlays,
@@ -2868,7 +2868,7 @@ class LayoutEngineImpl(
                         )
                     )
                 }
-                // ③ 경계 절단 재정규화 (Iter02 Option B) — 자식이 분할 경계를 char-level 로
+                // ③ 경계 절단 재정규화 — 자식이 분할 경계를 char-level 로
                 //   걸침. 이관 문단 head 는 newPermanentPage 가 직접 표시하므로 잔존 자식의
                 //   end 를 문서 끝 마커로 절단. Step 9 cascading reflow 가 실 레이아웃에
                 //   재정합 (merge Step 6 동형 원리).
@@ -3696,7 +3696,7 @@ class LayoutEngineImpl(
      * 3. computePageTextSlice(document, pageId) 로 표시 슬라이스 질의 — 렌더 / hit-test /
      *    caret 이 공유하는 단일 생산자 (Page 미발견 / EphemeralPage orphan → null)
      * 4. 적중 게이트 검사 — `contentArea.contains(p) || (textExtent.contains(p) &&
-     *    pageBounds.contains(p))`(D18=B). textExtent 는 [computeTextExtentPageLocal] 이
+     *    pageBounds.contains(p))`. textExtent 는 [computeTextExtentPageLocal] 이
      *    슬라이스에서 산출한다(게이트 밖 → null). 이 순서(슬라이스·owner 해석이 게이트보다
      *    앞)는 현행(게이트가 슬라이스보다 앞)에서 뒤바뀐 것 — 게이트가 결국 null 을 내는
      *    여백 탭도 슬라이스·owner 해석을 선행 지불하지만 탭·long-press 경로 한정이라 수용한다
@@ -3713,7 +3713,7 @@ class LayoutEngineImpl(
      *    ILineBreaker 또는 격자 발산으로 entry 전부 EMPTY 인 방어 분기)에 한정된다.
      * ```
      *
-     * # 라인 아래 clamp (DOCUNOTE-256 — 적중 게이트 전역 적용, D18=B 로 게이트 자체가 확장)
+     * # 라인 아래 clamp (적중 게이트 전역 적용 — 게이트가 hit 실패를 clamp 로 흡수하도록 확장한다)
      *
      * 적중 게이트 안이지만 어떤 entry 에도 hit 하지 못한 경우(순회가 자연 종료된 경우),
      * X 는 그대로 두고 Y 만 슬라이스의 **마지막 entry(마지막 표시 line)** 로 clamp 하여
@@ -3757,8 +3757,8 @@ class LayoutEngineImpl(
      * @param document hit test 대상 Document
      * @param pageId hit test 대상 Page 의 PageId (PermanentPage / EphemeralPage 모두 가능)
      * @param pointPageLocal Page-local EMU 좌표 (Page 좌상단 = `(0, 0)` 기준)
-     * @return hit 한 텍스트 위치의 [TextHitResult]. 적중 게이트 밖(텍스트 extent 밖 여백,
-     *         D18=B) / Page 미발견 / EphemeralPage orphan / `slice.ownerPermanentPageId` 가
+     * @return hit 한 텍스트 위치의 [TextHitResult]. 적중 게이트 밖(텍스트 extent 밖 여백)
+     *         / Page 미발견 / EphemeralPage orphan / `slice.ownerPermanentPageId` 가
      *         `document.pages` 에서 [PermanentPage] 로 해석되지 않는 경우(프로그래밍 오류 —
      *         유효 Document 에서 도달 불가, 위 H 계열 nullable query 의 null 완화 정책을
      *         그대로 따른다) 케이스는 null. 게이트 안이지만 어떤 entry 에도 hit 하지 못한
@@ -3775,7 +3775,7 @@ class LayoutEngineImpl(
         // 1. Page 식별 (Document.pages.firstOrNull)
         val page = document.pages.firstOrNull { it.id == pageId } ?: return null
 
-        // 2. contentArea 산출 (게이트 입력 — bounds 검사는 4단계 게이트로 이동, D18=B).
+        // 2. contentArea 산출 (게이트 입력 — bounds 검사는 4단계 게이트로 이동).
         //    (-8 = C 정합): hitTestInLineLayout(xInContent: Long,
         // yInParagraph: Long) Long 격상으로 PointEMU.x/y(Long) - RectEMU.left/top(Long) = Long 와 동형 정합.
         val contentArea = computeContentArea(page.pageSettings)
@@ -3791,7 +3791,7 @@ class LayoutEngineImpl(
         val ownerParagraphs = owner.flow.paragraphs
 
         // 4. 적중 게이트 — contentArea 안이거나 (텍스트 extent ∩ page bounds) 안이면 hit
-        // 성립(D18=B). contentArea 밖일 때만 extent 를 산출한다 — OR 게이트의 자연 단락 평가이며,
+        // 성립. contentArea 밖일 때만 extent 를 산출한다 — OR 게이트의 자연 단락 평가이며,
         // 정상(fit) 페이지의 흔한 경로(contentArea 안)에서 불필요한 extent 산출을 피한다.
         val insideContentArea = contentArea.contains(pointPageLocal.x, pointPageLocal.y)
         if (!insideContentArea) {
@@ -3857,27 +3857,27 @@ class LayoutEngineImpl(
     }
 
     /**
-     * [hitTestText] 적중 게이트의 텍스트 extent 산출 (D18=B) — `contentArea` 만으로는 놓치는
+     * [hitTestText] 적중 게이트의 텍스트 extent 산출 — `contentArea` 만으로는 놓치는
      * 강제 1줄·1문자를 페이지 경계까지 되찾기 위해, [slice] 가 실제로 그리는 텍스트의
      * page-local bounding box 를 낸다.
      *
      * # 산식
      *
      * 비-EMPTY entry(`visibleLines` 가 [IntRange.EMPTY] 가 아닌 entry) 전수에서:
-     * - `top` = `contentArea.top + min(entry.topYInContent)` — F10(`spaceBefore < 0`, 로드
-     *   전용)에서 음수가 될 수 있다(P93)
+     * - `top` = `contentArea.top + min(entry.topYInContent)` — `spaceBefore < 0`(로드
+     *   전용)에서 음수가 될 수 있다.
      * - `bottom` = `contentArea.top + max(entry.topYInContent + entry.partialHeight)`
      * - `right` = `contentArea.left + max(그 문단 [ParagraphLineLayout.maxLineWidth])` — 확정
-     *   문면("그 페이지 `line.width` 최댓값")보다 넓은 **문단 전체** 최댓값이다(P95). 정렬
+     *   문면("그 페이지 `line.width` 최댓값")보다 넓은 **문단 전체** 최댓값이다. 정렬
      *   안전: CENTER/RIGHT 의 line 시작 X 가 문단 전체 최대 폭 기준(TextRendererImpl)이라
      *   글리프 advance 박스가 `[left, left+maxLineWidth)` 를 넘지 않는 것은 이 값일 때만
      *   보장된다. 편차는 문단이 페이지를 걸치고 최대 폭 line 이 다른 페이지에 있을 때만
-     *   생기며 상한은 강제 1문자에서 한 글리프 advance 차(`T66`)
+     *   생기며 상한은 강제 1문자에서 한 글리프 advance 차다.
      * - `left` = `contentArea.left`
      *
      * 비-EMPTY entry 가 하나도 없으면 `null` (게이트는 contentArea 만으로 판정).
      *
-     * # 산출 위치 — `PageTextSlice` 필드 신설 없음 (P92)
+     * # 산출 위치 — `PageTextSlice` 필드 신설 없음
      *
      * extent 의 유일 소비처는 이 게이트다 — 렌더는 소비하지 않으므로 공유 data class
      * ([PageTextSlice] / [ParagraphSliceEntry])를 넓히지 않고 이 메서드가 슬라이스 +
@@ -4664,7 +4664,7 @@ class LayoutEngineImpl(
         // — findParagraphLocation 이 이 paraIndex 를 이 displayPage 로 disambiguate 했다는 것은
         // 그 문단의 표시 line 이 있어야 한다는 뜻이므로, EMPTY 도달은 entry 부재와 동급의
         // 불변식 위반이다. fail-loud. (정규화가 참인 경로에서는 이 arm 이
-        // 구조적으로 도달 불가하다 — ADR-0107 3항, 가드 G15.)
+        // 구조적으로 도달 불가하다 — ADR-0107 3항, 위 fail-loud 예외가 그 가드다.)
         if (entry.visibleLines.isEmpty()) {
             throw IllegalStateException(
                 "Internal: slice entry has empty visibleLines for paraIndex=${location.paraIndexInPermanentPage} " +
@@ -4792,10 +4792,10 @@ class LayoutEngineImpl(
      *
      * 후보 라인이 발견된 표시 페이지와 역매핑 산출 offset 의 귀속 페이지가 어긋나는 교차 세대
      * 이음매 형상의 재확인·보정은 [isAttributedToDisplayPage]·[reconcileCharOffsetWithDisplayPage]
-     * 로 위임된다(D8=B, ADR-0064).
+     * 로 위임된다(ADR-0064).
      *
-     * 후보 확정 뒤 `reconcileCharOffsetWithDisplayPage` 직후를 `logger.debug` 로 채록한다(AC13
-     * 관측 좌석 ⑶) — 문서 끝(반환 null) 경로는 채록하지 않는다.
+     * 후보 확정 뒤 `reconcileCharOffsetWithDisplayPage` 직후를 `logger.debug` 로 채록한다
+     * — 문서 끝(반환 null) 경로는 채록하지 않는다.
      *
      * @see com.starpiece.docunote.domain.layout.LayoutEngine.resolveVerticalNeighbor
      */
@@ -4958,7 +4958,7 @@ class LayoutEngineImpl(
 
     /**
      * 후보 라인 [candidate] 의 역매핑 산출 [resolvedCharOffset] 을 그 라인의 표시 페이지
-     * ([VerticalLineCandidate.displayPageId])와 재확인·정합시킨다(D8=B, ADR-0064).
+     * ([VerticalLineCandidate.displayPageId])와 재확인·정합시킨다(ADR-0064).
      *
      * ⑴ [resolvedCharOffset] 이 그 (line, offset) 쌍이 압축하는 [CursorAffinity] 로 표시
      * 페이지에 귀속되면 그대로 반환(재확인 1회) — 격자 일치 형상의 유일 경로.

@@ -206,7 +206,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         (minuendPx - subtrahendPx) / 2f
 
     /**
-     * 페이지 원점의 유일한 누적 순회 — [getPageViewports] · [contentPixelToPageLocalEMU] (E1 band
+     * 페이지 원점의 유일한 누적 순회 — [getPageViewports] · [contentPixelToPageLocalEMU] (band
      * 판정) · [pageOriginContentPx] 셋이 공유하는 단일 산출점이다(DRY/SSoT — page-local↔content
      * 원점 seam 3곳을 별개 loop 로 복제하지 않는다).
      *
@@ -521,7 +521,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      *
      * pageTop = [pageOriginContentPx] 의 y 성분([forEachPageOrigin] SSoT 재사용 -- 신규 누적 loop
      * 없음), 밴드 px = pageTop + [emuLongToPixel] (rectPageLocal.top / bottom, dpi) (page
-     * height 환산과 동일 dpi 권위 -- C16). [TransformState.bringBandIntoViewOffsetY] 에 밴드
+     * height 환산과 동일 dpi 권위). [TransformState.bringBandIntoViewOffsetY] 에 밴드
      * px + viewport 크기 + [ViewportPivot.center] pivot 을 전달해 offsetY 를 얻고,
      * [currentTransform] 의 offsetX·scale 은 보존한 뒤 [constrainTransform] 으로 clamp 한다
      * ([computePageJumpTransform] 과 동형 합성). y 성분만 쓰는 것은 가로 위치 보존 계약의 귀결이다.
@@ -568,7 +568,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 3. Page-local pixel Y 좌표 산출 (원점 Y 평행 이동). X 는 EMU 화 이후 원점 X 를 감산한다
      *    (convert-then-subtract — 아래 4).
      * 4. [CoordinateSystem.pixelToEMU] 로 page-local pixel -> EMU 환산. X 는
-     *    `pixelToEMU(unzoomedX) − pixelToEMU(origin.x)` (E3 와 같은 순서라 in-page X 정확 동치).
+     *    `pixelToEMU(unzoomedX) − pixelToEMU(origin.x)` ([contentPixelToOwnerPageLocalEMU] 와 같은 순서라 in-page X 정확 동치).
      * 5. Page width/height 안으로 clamp ([PointEMU.clampTo] — 그리기 어댑터의 owner 사각형
      *    clamp 와 공유하는 산출점).
      *
@@ -825,7 +825,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         val originXEmu = CoordinateSystem.pixelToEMU(origin.x, dpi)
         val originYEmu = CoordinateSystem.pixelToEMU(origin.y, dpi)
 
-        // X·Y 모두 owner 원점 감산 (band-search·clamp 우회) — E1 과 같은 convert-then-subtract 순서.
+        // X·Y 모두 owner 원점 감산 (band-search·clamp 우회) — [contentPixelToPageLocalEMU] 와 같은 convert-then-subtract 순서.
         return PointEMU(global.x - originXEmu, global.y - originYEmu)
     }
 
@@ -908,7 +908,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * [CoordinateSystem.emuToPixel] 에 위임한다. 호출 site 가독성 (dimension/band 변환 의도
      * 명시) 을 위해 보존 — page height/width 산출([computeCumulativeContentHeightPx] 등)과
      * [computeBringIntoViewTransform] 의 밴드 EMU 환산이 동일 dpi 권위로 이 helper 하나를
-     * 공유한다 (C16).
+     * 공유한다.
      */
     private fun emuLongToPixel(emuLong: Long, dpi: Float): Float {
         return CoordinateSystem.emuToPixel(emuLong, dpi)

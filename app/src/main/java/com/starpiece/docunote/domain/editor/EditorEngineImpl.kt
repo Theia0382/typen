@@ -170,7 +170,7 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *   성향과 무관하게 false 로 전달되어 앞뒤 타이핑 chain 을 끊습니다 (참고: editor Spec §10.2.2).
  * - **bufferable = false**: 서식 변경 / 구조 변경 명령 — 각각 별도 Undo entry 로 기록합니다.
  *
- * # AC2 — 격상 트리거 detection (I-FP3 강제)
+ * # 격상 트리거 detection (I-FP3 강제)
  *
  * 사용자가 EphemeralPage 위에 overlay (Stroke / Shape / Image) 를 추가하면 LayoutEngine 의
  * 격상 atomic transaction 이 발동되어 EphemeralPage 가 PermanentPage 로 교체되며 PageId 가
@@ -185,14 +185,14 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * [PromotionFailureException] 이 throw 되며, 본 구현체는 이를 catch 하여 Document 를 무변동
  * 상태로 보존하고 [OverlayAddResult.PromotionFailed] outcome 으로 ViewModel 에 보고합니다.
  *
- * # AC3 — cross-PermanentPage Backspace 차단 (I-FP5 강제)
+ * # cross-PermanentPage Backspace 차단 (I-FP5 강제)
  *
  * cursor 가 owner PermanentPage 의 첫 paragraph 의 charOffset == 0 인 상태에서 Backspace 는
  * [BackspaceImpact.NoOp] 으로 결정되며 Document 무변동 + [ExecutionOutcome.BackspaceNoOp]
  * 으로 ViewModel 에 보고. cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만
  * 허용 (Editor Spec §4.2.3).
  *
- * # AC4 — identifier-based lookup
+ * # identifier-based lookup
  *
  * Editor 의 query 메서드 ([queryCaretScreenPosition] / [querySelectionBounds] /
  * [resolveCursorAtPoint]) 는 모두 [Cursor.paragraphId] / [Cursor.charOffset] SSoT 식별자만으로
@@ -1232,7 +1232,7 @@ class EditorEngineImpl(
     /**
      * spec §10 / §13.1 — selection 영역 query.
      *
-     * **AC4 핵심 — identifier-based lookup**: selection 의 anchor / focus [Cursor.paragraphId]
+     * **identifier-based lookup**: selection 의 anchor / focus [Cursor.paragraphId]
      * 와 [Cursor.charOffset] 만으로 LayoutEngine 에 query 합니다. anchor 와 focus 의 정렬은
      * Document 안 paragraph 순서를 기준으로 [orderSelectionByDocumentPosition] 으로 사전 결정.
      *
@@ -1263,13 +1263,13 @@ class EditorEngineImpl(
      * 적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan / 빈 슬라이스 — 게이트 안
      * 빈 영역은 마지막 표시 line 으로 clamp 되어 hit 한다).
      *
-     * **AC4 정합** — hit test 결과의 [com.starpiece.docunote.domain.layout.model.TextHitResult.paragraphId]
+     * **identifier-based lookup 정합** — hit test 결과의 [com.starpiece.docunote.domain.layout.model.TextHitResult.paragraphId]
      * 와 [com.starpiece.docunote.domain.layout.model.TextHitResult.charOffset] 가 SSoT 식별자다.
      * [pageId] 는 hit test 입력(어느 Page 안에서 히트테스트할지)일 뿐 결과 [Cursor] 는 페이지
      * 정체를 보유하지 않는다.
      *
      * 결과·미스(Page 미발견 / 적중 게이트 밖(텍스트 extent 밖 여백) / EphemeralPage orphan /
-     * 빈 슬라이스) 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵″).
+     * 빈 슬라이스) 두 출구를 모두 `logger.debug` 로 채록한다.
      */
     override fun resolveCursorAtPoint(
         document: Document,
@@ -1729,7 +1729,7 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §4.2 — DeleteBackward / DeleteForward (I-FP5 강제 — AC3 핵심)
+    // editor Spec §4.2(목표 설계 — 참고) — DeleteBackward / DeleteForward (I-FP5 강제)
     // =================================================================================
 
     /**
@@ -2546,13 +2546,13 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §5 — AddOverlay (PermanentPage 단순 추가 vs EphemeralPage 격상 트리거 — AC2 핵심)
+    // editor Spec §5(목표 설계 — 참고) — AddOverlay (PermanentPage 단순 추가 vs EphemeralPage 격상 트리거)
     // =================================================================================
 
     /**
      * spec §5 — [target] 이 산출하는 [Page] 에 [newOverlay] 추가.
      *
-     * # target 산출 (신 D3=B2 — 이원화)
+     * # target 산출 (이원화)
      *
      * - [EditorCommand.AddOverlay.Target.Page] (공급형): 손글씨 / 도형이 획이 떨어진 band 의
      *   ownerPageId 를 dispatch 시점에 이미 확정해 전달합니다 — 문서 안에 유효하면 **재해석
@@ -3766,7 +3766,7 @@ class EditorEngineImpl(
                 // 보유하면 늘어난 flow 와 승계된 flowRange 사이에 일시 어긋남이 생겨
                 // LayoutEngine.split 의 staged validation(ADR-0023 I-PP3)을 위반할 수 있다
                 // (§2.6). applyTextFlowChange 로 자식 flowRange 를 fit 기준으로 재산출해
-                // 어긋남을 해소한다 — LayoutEngineImpl.split/promote 본문은 무변경(R3).
+                // 어긋남을 해소한다 — LayoutEngineImpl.split/promote 본문은 무변경.
                 val reconsolidated = layoutEngine.applyTextFlowChange(
                     document = replacePage(document, anchorPermanent.id, updatedAnchor),
                     changedPermanentPageIds = setOf(anchorPermanent.id)
@@ -3792,7 +3792,7 @@ class EditorEngineImpl(
                 //   - splitOriginPageId 는 LayoutEngineImpl.split Step 4 의 국면 판별(자식-origin
                 //     분배 생략 / anchor-origin 경계 정규형 / mid) 입력이다(ADR-0033). rightPart
                 //     기준이면 실제로는 anchor-origin(leftPart 가 표시하는) 분할이 자식-origin
-                //     국면으로 오판되어, 분배 판정 자체가 생략(D2=A)되면서 anchor 의 overlay 가
+                //     국면으로 오판되어, 분배 판정 자체가 생략되면서 anchor 의 overlay 가
                 //     이관돼야 할 것도 전량 anchor 에 그대로 남는다.
                 //   - LayoutEngine 의 `paragraphIdAtSplitCursor` 는 분할선 직전 문단
                 //     (`splitParaIndex - 1` = leftPart)을 캐럿 문단으로 가정한다.
@@ -4306,7 +4306,7 @@ class EditorEngineImpl(
      * spec §8.7 (b)/(무자식) — 대상이 [PermanentPage] 인 경우의 삭제 본문.
      *
      * [target] 이 자식 [EphemeralPage] 를 보유하면 첫 자식을 [LayoutEngine.promote] 로
-     * 격상시켜 승계한 뒤 (자식 승계 — D1(b)) 그 결과 자식 0 이 된 [target] 을 제거한다.
+     * 격상시켜 승계한 뒤 (자식 승계) 그 결과 자식 0 이 된 [target] 을 제거한다.
      * [LayoutEngine.promote] 는 격상 대상 자식 이후의 후행 형제 전량도 함께 이관하므로
      * (`[E.start, flow 끝)` 추출), [target] 이 자식을 몇 개 보유했든 첫 자식 1 회 격상 호출로
      * 자식 0 상태에 도달한다. 무자식 [target] 이면 격상 없이 곧바로 제거한다.
@@ -4414,7 +4414,7 @@ class EditorEngineImpl(
     /**
      * spec §8.7 (c) — 대상이 [EphemeralPage] 인 경우의 삭제 본문.
      *
-     * D1(c) 의 "promotion 없이"는 최종 상태에 신규 [PermanentPage] 를 만들지 않는다는 결과
+     * "promotion 없이"는 최종 상태에 신규 [PermanentPage] 를 만들지 않는다는 결과
      * 모델 규정이다. [target] 은 자체 paragraph 를 보유하지 않는 owner [PermanentPage] flow
      * 의 파생 표시 슬라이스([EphemeralPage.flowRange] 기반)이므로, "삭제"의 실현은 owner
      * flow 에서 해당 표시 범위의 콘텐츠를 삭제하고([deleteFlowCharRange]) 체인 재계산을 표준
@@ -4957,7 +4957,7 @@ class EditorEngineImpl(
      *
      * [LayoutEngine.locateVisualLine] 이 null(문단이 Document 안에 없거나 charOffset 이 속한 라인
      * 격자 밖 — 방어 경로)이면 [ExecutionOutcome.NoOp]
-     * 로 강등한다 — 결과·null 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵′).
+     * 로 강등한다 — 결과·null 두 출구를 모두 `logger.debug` 로 채록한다.
      */
     private fun resolveLineEdgeCursor(
         document: Document,
@@ -5000,7 +5000,7 @@ class EditorEngineImpl(
      *
      * 1. [LayoutEngine.locateVisualLine] 으로 현재 커서가 놓인 시각 라인을 구한다 — 문단이
      *    Document 안에 없으면 null(NoOp, ADR-0031 강등 동형).
-     * 2. [goalXInContent] 가 주어지면 그대로, 아니면 현재 라인의 caret X 를 새로 캡처한다(P2·P3).
+     * 2. [goalXInContent] 가 주어지면 그대로, 아니면 현재 라인의 caret X 를 새로 캡처한다.
      * 3. [LayoutEngine.resolveVerticalNeighbor] 로 그 방향의 이웃 시각 라인을 찾는다 — 표시
      *    페이지 전환(부모↔자식 EphemeralPage, PermanentPage 흐름)을 내부에서 횡단한다.
      * 4. 이웃이 없으면(문서 끝) 현재 시각 라인의 시작(Up) / 끝(Down) 으로 clamp 한다 — 결과가
@@ -5009,7 +5009,7 @@ class EditorEngineImpl(
      * goal X 는 이웃 탐색 성공이든 clamp 든 항상 결과에 실린다 — 호출자가 다음 수직 이동에
      * 그대로 넘기면 열이 보존된다.
      *
-     * 두 출구를 모두 `logger.debug` 로 채록한다(AC13 관측 좌석 ⑵) — 정상 출구(이웃 hit 또는
+     * 두 출구를 모두 `logger.debug` 로 채록한다 — 정상 출구(이웃 hit 또는
      * clamp)와 [LayoutEngine.locateVisualLine] null 조기 출구를 별도 형식으로 남겨, granularity
      * 게이트(키보드 경로에서 도달 불가)와 구분한다.
      */

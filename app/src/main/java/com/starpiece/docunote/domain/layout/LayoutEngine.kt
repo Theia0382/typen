@@ -272,7 +272,7 @@ interface LayoutEngine {
     //      `computePageTextSlice` 의 null 은 Page 미발견 / EphemeralPage orphan 에 한정된다.
     //      `hitTestText` production
     //      override 는 정상 경로에서 적중 게이트(contentArea 또는 텍스트 extent ∩ page
-    //      bounds, D18=B) 안이면 라인 아래 clamp 로 non-null 을 반환하므로, 그 override 의
+    //      bounds) 안이면 라인 아래 clamp 로 non-null 을 반환하므로, 그 override 의
     //      null 은 적중 게이트 밖(텍스트 extent 밖 여백) / Page 미발견 / EphemeralPage
     //      orphan / 빈 슬라이스(슬라이스에 비-EMPTY entry 없음)에 한정된다. default body
     //      는 언제나 null 이다. 상세는 [LayoutEngineImpl.hitTestText]
@@ -442,7 +442,7 @@ interface LayoutEngine {
      * # override 정합
      *
      * - [LayoutEngineImpl.hitTestText] : production 본문 (PermanentPage / EphemeralPage 분기 +
-     *   적중 게이트 검사(contentArea 또는 텍스트 extent ∩ page bounds, D18=B) + paragraph
+     *   적중 게이트 검사(contentArea 또는 텍스트 extent ∩ page bounds) + paragraph
      *   순회 + line / segment / charOffset 산출 + 게이트 안 miss 시 마지막 표시 line 으로의
      *   Y clamp — 상세는 그 KDoc "라인 아래 clamp" 참조).
      * - [com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement] / [com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker]

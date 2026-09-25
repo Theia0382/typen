@@ -17,7 +17,7 @@ import kotlin.math.roundToLong
  * crop 편집 mode 의 산식(핸들 drag → cropRect 조정, cropRect → 분율, uncrop 역산, clamp/fold)이
  * 여기 한 곳에 모여 있어(SRP) EMU↔분율 이중 정의를 제거합니다(DRY/SSoT).
  *
- * **E3 경계**: crop 판정은 presentation/gesture, crop **산식은 application** — 본 object 가 그 산식.
+ * **경계**: crop 판정은 presentation/gesture, crop **산식은 application** — 본 object 가 그 산식.
  *
  * **좌표 순수성**: crop 산식은 [com.starpiece.docunote.domain.layout.CoordinateSystem](EMU↔pixel DPI
  * 변환)을 우회하는 순수 Float/Long 연산이므로 도메인/애플리케이션 순수성을 보존합니다.
@@ -37,7 +37,7 @@ object ImageCropGeometry {
      * '전체 crop' 판정 및 분율 경계 비교 허용 오차.
      *
      * 핸들을 frame 경계까지 확장하면 분율이 정확히 (0,0,1,1) 이 되나, Float 반올림 여유를 위해
-     * ε 을 둡니다. [normalizeAndFold] 가 (0,0,1,1)±ε 를 무-crop(null)으로 fold 합니다 (D6=B).
+     * ε 을 둡니다. [normalizeAndFold] 가 (0,0,1,1)±ε 를 무-crop(null)으로 fold 합니다.
      */
     const val FOLD_EPSILON: Float = 1e-4f
 
@@ -51,7 +51,7 @@ object ImageCropGeometry {
      * `crop == null`(무-crop)이면 bounds 자체가 full frame 이므로 그대로 반환합니다.
      *
      * malformed crop(음수 / >1 / 역순 / 과소 폭)도 [0,1] clamp + 순서 보정 + [MIN_CROP_FRACTION]
-     * 하한으로 방어 흡수하여 예외 없이(R7/D7=C) 유한 F 를 산출합니다.
+     * 하한으로 방어 흡수하여 예외 없이 유한 F 를 산출합니다.
      *
      * @param bounds committed page-local EMU 경계 (crop window).
      * @param crop image-local 정규화 분율. null = 무-crop.
@@ -59,7 +59,7 @@ object ImageCropGeometry {
      */
     fun uncrop(bounds: RectEMU, crop: ImageCrop?): RectEMU {
         if (crop == null) return bounds
-        // 방어 정규화(R7/D7=C): loose-decode malformed crop(음수 / >1 / 역순 / 과소 폭)도 non-throw 로
+        // 방어 정규화: loose-decode malformed crop(음수 / >1 / 역순 / 과소 폭)도 non-throw 로
         // 흡수한다. 편집 진입 시 committed crop 이 계약 범위 밖일 수 있으므로 [0,1] clamp + 순서 보정
         // 후 소스 폭/높이를 [MIN_CROP_FRACTION] 하한으로 clamp 한다. 이로써 F.width 는 항상
         // bounds.width / MIN_CROP_FRACTION 이하 → adjustCropRect 의 minW <= base.width 불변식이
@@ -162,9 +162,9 @@ object ImageCropGeometry {
      * crop 분율 정규화 + fold — 편집 커밋(생산자) 시 [ImageCrop] 을 계약 범위로 clamp 하고,
      * '전체 crop' 은 무-crop(null)으로 fold 합니다.
      *
-     * - **clamp (D7=C)**: 각 성분 [0..1], 순서 보정(left<right, top<bottom), 최소 분율
+     * - **clamp**: 각 성분 [0..1], 순서 보정(left<right, top<bottom), 최소 분율
      *   [MIN_CROP_FRACTION] 보장.
-     * - **fold (D6=B)**: (0,0,1,1)±[FOLD_EPSILON] → null. 무-crop 표현을 null 로 단일화하여
+     * - **fold**: (0,0,1,1)±[FOLD_EPSILON] → null. 무-crop 표현을 null 로 단일화하여
      *   dirty-guard(`style ==`)·wire 최소성을 일관시킵니다.
      *
      * @param crop 정규화 대상 분율 (편집 산출값 — 계약 위반 값도 허용, 여기서 흡수).
@@ -190,7 +190,7 @@ object ImageCropGeometry {
             t = (b - MIN_CROP_FRACTION).coerceAtLeast(0f)
         }
 
-        // (0,0,1,1)±ε → null fold (D6=B).
+        // (0,0,1,1)±ε → null fold.
         if (l <= FOLD_EPSILON && t <= FOLD_EPSILON &&
             r >= 1f - FOLD_EPSILON && b >= 1f - FOLD_EPSILON
         ) {

@@ -180,7 +180,7 @@ interface ViewportCalculator {
      * 결과에 영향을 주지 않는다 (center-pivot 의 귀결, 확대 상태에서도 항상 순수 세로 중앙 —
      * 페이지가 viewport 보다 크면 페이지 중앙부가 보이는 것이 "중앙 배치"의 자연 귀결이며 분기
      * 조건은 없다). [currentTransform] 의 offsetX·scale 은 보존한다 (가로 위치 불변 + scale
-     * 보존, D3=B).
+     * 보존).
      *
      * [viewportSize] 의 width 또는 height <= 0 이면 [currentTransform] 을 그대로 반환한다
      * ([constrainTransform] no-op 계약과 대칭). [targetPageId] 가 [document] 에 없으면
@@ -232,7 +232,7 @@ interface ViewportCalculator {
      * 예외 없이 [constrainTransform] 을 지난다. 갈래 수가 다르므로 두 메서드는 대칭이 아니다.)
      *
      * 그 밖에는 offsetY 만 교체해 [constrainTransform] 을 경유한다 — offsetX·scale 은 보존된다.
-     * 정렬 산식은 **scale 의존** 이다(가로 위치 불변 + scale 보존, D3=B) — center-pivot 목표점이
+     * 정렬 산식은 **scale 의존** 이다(가로 위치 불변 + scale 보존) — center-pivot 목표점이
      * viewport 0 / height 이라 [TransformState.pageVerticalCenterOffsetY] (목표점 = pivot) 와 달리
      * pivot 항이 소거되지 않는다.
      *

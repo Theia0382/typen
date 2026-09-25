@@ -406,7 +406,7 @@ class EditorViewModel(
  _revealRequest.value = null
  }
 
- /** 마지막 수직 이동이 산출한 goal X 와 그것이 결합된 (Document 인스턴스, Cursor 값) 쌍 — P3 무효화 단위. */
+ /** 마지막 수직 이동이 산출한 goal X 와 그것이 결합된 (Document 인스턴스, Cursor 값) 쌍 — 이 쌍이 바뀌면 goal X 를 무효화한다. */
  private data class VerticalGoal(val document: Document, val cursor: Cursor, val goalXInContent: Long)
 
  /**
@@ -483,12 +483,12 @@ class EditorViewModel(
  }
 
  // ========================================
- // 페이지 관리 파생 상태 (D1 — 삭제 버튼 enabled + 삭제 확인 다이얼로그 게이팅)
+ // 페이지 관리 파생 상태 (삭제 버튼 enabled + 삭제 확인 다이얼로그 게이팅)
  // ========================================
 
  /**
  * 페이지 삭제 버튼 enabled — [com.starpiece.docunote.domain.document.canDeletePage]
- * (도메인 단일 정의, D1(d)) 위임.
+ * (도메인 단일 정의) 위임.
  *
  * 술어 리터럴(`pages.size > 1`)을 본 ViewModel 에 복제하지 않는다 — 정의는 도메인
  * `canDeletePage()` 단일 소유, 집행은 `EditorEngineImpl.executeDeletePage` 의 도메인

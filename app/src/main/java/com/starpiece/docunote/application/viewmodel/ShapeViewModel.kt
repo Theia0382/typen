@@ -163,7 +163,7 @@ class ShapeViewModel(
      */
     val shapeEphemeralOwnerPageId: StateFlow<PageId?> = controller.ephemeralOwnerPageId
 
-    /** longpress context menu 요청 신호 (소비는 E4 영역) — controller 소유. */
+    /** longpress context menu 요청 신호 (소비는 EditorCanvas 의 표시 + 액션 dispatch) — controller 소유. */
     val contextMenuRequest: StateFlow<ContextMenuRequest?> = controller.contextMenuRequest
 
     // ==================== 생성(그리기) 상태 (VM-local) ====================

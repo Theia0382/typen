@@ -171,7 +171,7 @@ class DefaultPageRenderer(
                     "Document ${document.id.raw} for page ${page.id.raw}."
             )
 
-        // 2. 텍스트 블록 — page bounds clip (D17=A, 강제 1줄·1문자는 페이지 경계까지 보인다).
+        // 2. 텍스트 블록 — page bounds clip (강제 1줄·1문자는 페이지 경계까지 보인다).
         withClip(canvas, pageBoundsPixel) {
             renderTextFlow(
                 canvas = canvas,

@@ -44,7 +44,7 @@ import kotlin.reflect.KClass
  * - **선택 핸들 document 재정합**: document StateFlow emit 시 [selectedElement] 를 되돌려진 진실로
  *   재동기화(mode-게이트 reconcile-on-emit) — Undo/Redo 로 document 가 되돌아갈 때 핸들 stale 방지.
  *   관찰자는 클래스 말미 `init` 블록에 정의됩니다.
- * - **E4 신호**: [contextMenuRequest] StateFlow 로 longpress 신호 출력.
+ * - **context menu 신호**: [contextMenuRequest] StateFlow 로 longpress 신호 출력.
  *
  * # element 산출 산술은 controller 책임 아님
  *
@@ -157,10 +157,10 @@ class ElementTransformController<E : PageElement>(
      */
     val ephemeralOwnerPageId: StateFlow<PageId?> = _ephemeralOwnerPageId.asStateFlow()
 
-    // ==================== E4 신호 ====================
+    // ==================== context menu 신호 ====================
 
     private val _contextMenuRequest = MutableStateFlow<ContextMenuRequest?>(null)
-    /** longpress 검출 시 emit 되는 context menu 요청 신호 (소비는 E4 영역). */
+    /** longpress 검출 시 emit 되는 context menu 요청 신호 (소비는 EditorCanvas 의 표시 + 액션 dispatch). */
     val contextMenuRequest: StateFlow<ContextMenuRequest?> = _contextMenuRequest.asStateFlow()
 
     // ==================== grab 스냅샷 (라이프사이클 내부 상태) ====================
@@ -679,7 +679,7 @@ class ElementTransformController<E : PageElement>(
         grabSnapshot = null
     }
 
-    // ==================== E4 신호 트리거 ====================
+    // ==================== context menu 신호 트리거 ====================
 
     /**
      * context menu 요청 — longpress 검출 시 입력 레이어가 호출.
@@ -690,7 +690,7 @@ class ElementTransformController<E : PageElement>(
         _contextMenuRequest.value = ContextMenuRequest(elementId)
     }
 
-    /** context menu 요청 해제 (E4 가 소비 완료 후 호출). */
+    /** context menu 요청 해제 (소비 측이 메뉴 처리를 완료한 후 호출). */
     fun dismissContextMenu() {
         _contextMenuRequest.value = null
     }
