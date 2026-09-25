@@ -14,11 +14,23 @@ object RecentColorPolicy {
      * [rgb] 를 목록 맨 앞에 놓고 [current] 에서 같은 RGB 값(정규화 후)을 제거한 뒤 앞에서
      * [CAPACITY] 개까지만 남긴다. [rgb] 는 알파를 포함해 전달돼도 무방하며 RGB 로 정규화된다.
      */
-    fun record(current: List<Int>, rgb: Int): List<Int> = current
+    fun record(current: List<Int>, rgb: Int): List<Int> {
+        val normalizedRgb = rgb and RGB_MASK
+        val withoutDuplicate = normalize(current).filter { it != normalizedRgb }
+        return (listOf(normalizedRgb) + withoutDuplicate).take(CAPACITY)
+    }
 
     /**
      * [stored] 의 각 원소를 RGB 로 정규화하고 첫 등장을 우선해 중복을 제거한 뒤 앞에서
      * [CAPACITY] 개까지만 남긴다.
      */
-    fun normalize(stored: List<Int>): List<Int> = stored
+    fun normalize(stored: List<Int>): List<Int> {
+        val deduplicated = LinkedHashSet<Int>()
+        for (value in stored) {
+            deduplicated.add(value and RGB_MASK)
+        }
+        return deduplicated.take(CAPACITY)
+    }
+
+    private const val RGB_MASK: Int = 0x00FFFFFF
 }
