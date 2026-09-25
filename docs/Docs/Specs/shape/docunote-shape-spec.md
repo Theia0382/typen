@@ -541,7 +541,7 @@ Koin 이 주입하는 것은 위 2개 의존성뿐입니다 — `ShapeViewModel`
 | `selectedShapeElement` | `ShapeElement?` | `null` | controller (`selectedElement` forward) | 선택된 도형 전체 데이터 (핸들 SSoT) |
 | `shapeMode` | `ElementTransformMode` | `IDLE` | controller (`mode` forward) | 공통 조작 상태 머신 (§4.2) |
 | `shapeEnabledReorders` | `Set<OverlayReorder>?` | `null` | controller (`enabledReorders` forward) | 선택 도형이 겹침 층 안에서 지금 받을 수 있는 순서 연산 집합 — 선택 없음 `null`, 조작 중(이동 · 크기 조절 · 회전) 빈 집합, 그 밖은 `Document.enabledReorders` 결과. 순서 조정 진입점의 표시 · 활성 판정 source (§4.5) |
-| `shapeEphemeralOwnerPageId` | `PageId?` | `null` | controller (`ephemeralOwnerPageId` forward) | 선택 도형의 ephemeral owner page (cross-page 재귀속) |
+| `shapeEphemeralOwnerPageId` | `PageId?` | `null` | controller (`ephemeralOwnerPageId` forward) | 선택 도형의 ephemeral owner page (cross-page 재귀속) — 조작 중 도형 중심이 다른 page 의 세로 band 로 넘어가면 그 page 로 바뀌고, 두 page 원점의 차(가로 · 세로)가 변형 오프셋에 누적되어 절대 위치(content 전역)가 보존된다. 폭이 다른 page 사이에서도 손가락 아래에서 연속으로 움직이고 놓은 뒤 튀지 않는다 |
 | `contextMenuRequest` | `ContextMenuRequest?` | `null` | controller (`contextMenuRequest` forward) | longpress context menu 신호 |
 
 `shapeEnabledReorders` 는 controller 가 `editorViewModel.document` · 선택 id · 조작 mode 세 흐름을 결합해 파생하고, `SharingStarted.Eagerly` + `stateIn` 으로 구독합니다. 활성 판정 자체는 순서 명령의 무동작 조건과 같은 domain 술어(`Document.enabledReorders` — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9)에 위임합니다.
@@ -693,10 +693,10 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer
 @Composable
 fun ShapeLayer(
     liveShapeState: LiveShapeState?,
-    liveShapeOwnerPageTopContentPx: Float?,
+    liveShapeOwnerPageOriginContentPx: PointPx?,
     selectedShapeElement: ShapeElement?,
     shapeEphemeralActive: Boolean,
-    ownerPageTopContentPx: Float?,
+    ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     shapeRenderer: ShapeRenderer,
     transformState: TransformState = TransformState.IDENTITY,
@@ -705,7 +705,7 @@ fun ShapeLayer(
 )
 ```
 
-`liveShapeOwnerPageTopContentPx` / `ownerPageTopContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner page pageTop(content pixel) 이다. owner 귀속 판정 · null(owner 미해결) 처리(`0f` fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(이동 · 리사이즈 · 회전 — 선택 controller mode 의 `isTransforming`) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
+`liveShapeOwnerPageOriginContentPx` / `ownerPageOriginContentPx` 는 각각 진행 중 프리뷰 / 선택 핸들의 owner 페이지 원점(content pixel, 가로 · 세로 2 차원 — 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적)이며, 각 블록은 그 값을 `translate(origin.x, origin.y)` 단일 항으로 주입한다. owner 귀속 판정 · null(owner 미해결) 처리(원점 fallback 금지) · 재정합 규약의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 이다. `shapeEphemeralActive` 는 조작 중(이동 · 리사이즈 · 회전 — 선택 controller mode 의 `isTransforming`) 한정으로 선택 도형 본체를 ephemeral 소스로 함께 그릴지를 게이팅한다.
 
 **Z-Order**: `zIndex(2.5f)` -- InkLayer(Z=2) 위, ImageLayer(Z=2.7) · SelectionLayer(Z=2.8) · CursorLayer(Z=3) 아래.
 
@@ -713,8 +713,8 @@ fun ShapeLayer(
 
 | 대상 | 조건 | 호출 메서드 |
 |------|------|------------|
-| 실시간 프리뷰 | `liveShapeState != null` **&&** `liveShapeOwnerPageTopContentPx != null` | `shapeRenderer.renderLiveShape()` |
-| 편집 핸들 | `selectedShapeElement != null` **&&** `ownerPageTopContentPx != null` | `shapeRenderer.renderHandles()` — chrome 은 draw 시점에 해상 |
+| 실시간 프리뷰 | `liveShapeState != null` **&&** `liveShapeOwnerPageOriginContentPx != null` | `shapeRenderer.renderLiveShape()` |
+| 편집 핸들 | `selectedShapeElement != null` **&&** `ownerPageOriginContentPx != null` | `shapeRenderer.renderHandles()` — chrome 은 draw 시점에 해상 |
 
 **렌더링하지 않는 대상**: 완성된 도형 (RenderingPipeline -> DefaultPageRenderer 경로에서 처리).
 
@@ -722,7 +722,7 @@ fun ShapeLayer(
 
 **Canvas Transform**: `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 사용. Content EMU -> Screen Pixel 좌표 변환.
 
-**Compose 최적화**: 각 블록은 자기 상태(`liveShapeState` / `selectedShapeElement`)가 null 이거나 자기 owner pageTop 항이 null 이면 그리기를 스킵한다 — 두 조건이 결합(conjunctive) 진입 조건이며, 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 이다.
+**Compose 최적화**: 각 블록은 자기 상태(`liveShapeState` / `selectedShapeElement`)가 null 이거나 자기 owner 원점 항이 null 이면 그리기를 스킵한다 — 두 조건이 결합(conjunctive) 진입 조건이며, 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 이다.
 
 **패턴**: `InkPreviewLayer` 패턴 참조 (Canvas.nativeCanvas + TransformState + Box + fillMaxSize).
 
@@ -885,8 +885,9 @@ class EditorDependencies(
 | [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 — 손글씨는 가림막이 아니다 | §4.6 의 hit 계약 — `hitTestOverlay` 가 합성 순서의 역순으로 훑고, `ElementControllerSet.resolve` 가 "조작 controller 를 가진 종류" 를 기본값 없는 후보 술어로 넘겨 손글씨 아래 도형의 첫 선택을 막지 않는다는 규정의 결정 근거. 이미 선택된 element 의 재-grab 우선([ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 이 결정으로 바뀌지 않는다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §2.6 의 `transformedCorners` / `transformedAabb` 가 변환 꼭짓점 · 외접 사각형 산식의 단일 소유 지점인 근거와, 되돌림 강조가 §5.1 `render` 에 강조 스타일 사본을 넘겨 도형의 자기 윤곽을 그리는 재사용의 근거 — 경로 산출을 복제하지 않으며, 원본과 같은 요소 식별자 · 기하를 넘기므로 §5.2 의 Path 캐시를 공유한다. Decision Outcome 3항 도형 항의 "renderer 인터페이스를 넓히지 않고" 부분은 [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) 이 부분 대체한다(강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유는 무역전). 강조 형상 정책의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 이며, `ShapeElement` 모델 · 렌더 순서 · wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) | 도형 renderer 의 선 폭 여유 입력 — 되돌림 강조는 원본 기하에 두께만 더한다 | §5.1 `render` 의 `strokeWidthMarginPt` 입력 · 선 폭 여유 계약 · 호출자 표의 되돌림 강조 Layer 행, §5.2 의 두께 가산 지점(원본 선 스타일로 Paint 를 구성한 뒤)과 화살표 머리 길이의 원본 선 폭 기준의 결정 근거 — 선 폭에 종속된 기하(화살표 머리 길이 · dash 간격)의 권위를 도형 renderer 에 둔 채, 두께만 넓히는 통로를 렌더 호출의 선택 입력으로 연 결정이다. [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) 의 3항 도형 항 중 "renderer 인터페이스를 넓히지 않고" 부분을 부분 대체한다. 기존 호출(`DefaultPageRenderer` · `ShapeLayer`)은 여유를 넘기지 않아 매체 출력과 선택 도형 렌더는 이 결정의 영향을 받지 않으며, `ShapeElement` 모델 · Path 캐시 key · wire 형상도 바뀌지 않는다 |
+| [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | §5.3 `ShapeLayer` 의 두 owner 원점 인자(`liveShapeOwnerPageOriginContentPx` · `ownerPageOriginContentPx`)가 가로 · 세로 2 차원 값이고 각 블록이 단일 `translate` 로 주입하는 근거와, §4.3 `shapeEphemeralOwnerPageId` 의 cross-page 재귀속이 두 page 원점의 가로 · 세로 차를 함께 누적해 절대 위치를 보존하는 근거 — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있다. 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 · §21 이다. `ShapeElement` 의 owner page-local 절대 EMU 좌표계 · `renderLiveShape` 시그니처 · 렌더 순서 · 매체(PDF · 썸네일) 출력 · wire 형상은 이 결정으로 바뀌지 않는다 |
 
-그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
+그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 
 ---
 

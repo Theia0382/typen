@@ -288,10 +288,10 @@ enum class EraserMode {
 | `RectEMU` | Layout (`domain/layout/model`) | `StrokeElement.bounds` 타입 — `EPSILON` padding 상수 소비 (§2.1) |
 | `CoordinateSystem.emuToPixel` / `pointToPixel` | Layout (`domain/layout`) | EMU → pixel / pt → pixel 변환 SSoT — `StrokePathGenerator`·`BrushPathBuilder` 가 소비 (§5.3·§5.4) |
 | `PositionCalculator.documentToScreenPixel` / `getDPI` | Layout (`domain/layout`) | ERASER 커서 중심 해석 + dpi 단일 권위 (§5.5) |
-| `InputCoordinateResolver.pageTopContentPx` | Rendering (`presentation/rendering`) | owner page pageTop content px 해석 — 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18.1 (§5.5) |
+| `InputCoordinateResolver.pageOriginContentPx` | Rendering (`presentation/rendering`) | owner page 의 페이지 원점(content px 2 차원 값 — 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적) 해석 — 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18.1 (§5.5) |
 | `EditorViewModel.dispatch` + `EditorCommand.AddOverlay` / `RemoveOverlay` | Editor (`application/viewmodel`, `domain/editor`) | live stroke commit / 지우개 삭제의 유일 dispatch 진입점 (§4.2·§4.3·§4.5) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:ElementId` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageTopContentPx` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:ElementId` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
 
 ---
 
@@ -438,7 +438,7 @@ clearEraserCursor()                                → _eraserCursor = null
 ```
 
 - `radiusEmu` 는 `eraseStrokeElementsAt` 에 넘어가는 값을 **그대로** 운반한다 — 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치한다 (SSoT — 산식 이중화 0).
-- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다(시작은 손글씨와 같은 게이트 — 페이지 사각형 안 down 만). drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 pageTop 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 시각 커서와 실제 지우기가 같은 프레임 집합에서만 일어나고, 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
+- `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다(시작은 손글씨와 같은 게이트 — 페이지 사각형 안 down 만). drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 페이지 원점 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 시각 커서와 실제 지우기가 같은 프레임 집합에서만 일어나고, 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
 - clear 는 drag 종료(up) / 2-finger 진입 / band 이탈 프레임에서 일어나며, gesture coroutine 이 중도 취소되는 경로에서도 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단).
 
 ### 4.4 allStrokeElements 집계 [목표 설계]
@@ -664,19 +664,19 @@ fun InkPreviewLayer(
 **동작 흐름**:
 
 1. `liveStroke` / `eraserCursor` StateFlow 독립 구독 (`collectAsStateWithLifecycle`) — 두 상태는 수명이 독립이다(ERASER 는 `liveStroke` 를 갱신하지 않는다).
-2. 각 상태의 `ownerPageId` 를 `inputCoordinateResolver.pageTopContentPx` 로 해석해 미해결 시 그 프레임을 skip 한다 — 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18.1(본 레이어는 그 소비자다).
+2. 각 상태의 `ownerPageId` 를 `inputCoordinateResolver.pageOriginContentPx` 로 owner 페이지 원점(content px, 가로·세로 2 차원)에 해석해 미해결 시 그 프레임을 skip 한다 — 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18.1(본 레이어는 그 소비자다). 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있고, 아래 두 시각화는 원점의 두 성분을 함께 적용한다.
 3. PenType 분기 시각화:
-   - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `BrushPathBuilder.buildLiveStrokeElement` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `save` → `translate(0, ownerPageTopContentPx)` → `clipRect(owner page 사각형)` → `nativeCanvas.drawPath` → `restore`. clip rect 는 owner page 의 `PageSize.toRectEMU()` 를 `RectEMU.toMediaRectF(dpi)` 로 환산한 값이며 stroke 당 1회 산출한다 — owner page 를 문서에서 찾지 못하면 그 프레임을 skip 한다(기본 사각형 fallback 없음). `points` 가 페이지 사각형 밖으로 나가도(§4.3) 프리뷰는 committed stroke 와 같은 사각형으로 잘린다.
-   - **ERASER 커서**: `positionCalculator.documentToScreenPixel` + owner pageTop 가산으로 중심을, `CoordinateSystem.emuToPixel(radiusEmu, positionCalculator.getDPI())` 로 실제 히트 반경을 그대로 환산해 `drawCircle` (EraserCursorDefaults SSoT — 시각 원과 실제 지워지는 범위가 동일 값 소비로 일치)
+   - **PEN / PRESSURE_PEN / HIGHLIGHTER**: `BrushPathBuilder.buildLiveStrokeElement` → `buildPath` → `configureLivePaint` → `drawIntoCanvas` → `save` → `translate(origin.x, origin.y)`(owner 페이지 원점 — `ownerPageOriginContentPx`) → `clipRect(owner page 사각형)` → `nativeCanvas.drawPath` → `restore`. clip rect 는 owner page 의 `PageSize.toRectEMU()` 를 `RectEMU.toMediaRectF(dpi)` 로 환산한 값이며 stroke 당 1회 산출한다 — owner page 를 문서에서 찾지 못하면 그 프레임을 skip 한다(기본 사각형 fallback 없음). `points` 가 페이지 사각형 밖으로 나가도(§4.3) 프리뷰는 committed stroke 와 같은 사각형으로 잘린다.
+   - **ERASER 커서**: `positionCalculator.documentToScreenPixel` 결과에 owner 페이지 원점의 가로·세로 성분을 각각 더해 중심을, `CoordinateSystem.emuToPixel(radiusEmu, positionCalculator.getDPI())` 로 실제 히트 반경을 그대로 환산해 `drawCircle` (EraserCursorDefaults SSoT — 시각 원과 실제 지워지는 범위가 동일 값 소비로 일치)
 
 **좌표 변환 경로**:
 
 | 좌표 | 변환 경로 | SSoT |
 |------|-----------|------|
 | Page-local EMU → Page-local pixel | StrokePathGenerator 안 `CoordinateSystem.emuToPixel` | CoordinateSystem |
-| Page-local pixel → Content space pixel | `nativeCanvas.translate(0f, ownerPageTopContentPx)` | `InputCoordinateResolver.pageTopContentPx` |
+| Page-local pixel → Content space pixel | `nativeCanvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)` | `InputCoordinateResolver.pageOriginContentPx` |
 | owner page 사각형 clip rect (page-local EMU → pixel) | `PageSize.toRectEMU()` → `RectEMU.toMediaRectF(dpi)` (translate 뒤 `clipRect`) | committed clip 과 공유 — `DefaultPageRenderer` 의 page bounds clip 과 같은 산출점·같은 `dpi` |
-| ERASER 커서 중심(EMU) → Content space pixel | `positionCalculator.documentToScreenPixel` + owner `pageTopContentPx` 가산 | PositionCalculator + `InputCoordinateResolver.pageTopContentPx` |
+| ERASER 커서 중심(EMU) → Content space pixel | `positionCalculator.documentToScreenPixel` + owner 페이지 원점(`ownerPageOriginContentPx`) 가로·세로 가산 | PositionCalculator + `InputCoordinateResolver.pageOriginContentPx` |
 | ERASER 커서 반경(EMU) → pixel | `CoordinateSystem.emuToPixel(radiusEmu, positionCalculator.getDPI())` | CoordinateSystem, dpi 는 PositionCalculator 단일 권위 |
 
 **GC 최적화**:
@@ -762,7 +762,7 @@ emu = CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float)
 | 변환 path | 주체 | 비고 |
 |-----------|------|------|
 | StrokePoint EMU → Path pixel (PEN/HIGHLIGHTER/PRESSURE_PEN) | StrokePathGenerator | CoordinateSystem.emuToPixel SSoT 활용 |
-| 커서 중심 EMU → Content pixel (ERASER cursor) | PositionCalculator.documentToScreenPixel + owner `pageTopContentPx` 가산 | 내부적으로 CoordinateSystem.emuToPixel 호출 |
+| 커서 중심 EMU → Content pixel (ERASER cursor) | PositionCalculator.documentToScreenPixel + owner 페이지 원점(`pageOriginContentPx`) 가로·세로 가산 | 내부적으로 CoordinateSystem.emuToPixel 호출 |
 | 커서 반경 EMU → pixel (ERASER cursor) | CoordinateSystem.emuToPixel with `PositionCalculator.getDPI` | 중심과 **같은 dpi 권위**를 소비해야 커서 원 = 실제 지워지는 범위가 성립 |
 | baseWidth Points → pixel (선 굵기) | BrushPathBuilder.configureLivePaint | CoordinateSystem.pointToPixel SSoT 활용 |
 | 사용자 pixel 입력 → Page-local EMU | EditorInputLayer (호출자) | CoordinateSystem.pixelToEMU 활용 |
@@ -871,6 +871,7 @@ graph TD
 | [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) | 그리기 drag 의 owner 기준 연속 사상 — 손글씨는 page 밖으로 연장하고 표시만 자르며, 도형은 owner 사각형으로 축별 clamp 하고, 시작은 페이지 사각형 안에서만 | §4.3 의 `LiveStrokeState.points` 가 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖 좌표를 허용한다는 전제, 시작 정의역(페이지 사각형 안 down 만 — 여백 tap ① 처분), §5.5 프리뷰 clip 의 rect 산출점을 committed clip 과 공유한다는 규칙(`toMediaRectF`)의 결정 근거 |
 | [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델 — zOrder = 층 값(도형·이미지 0 · 손글씨 1) + 층 안 리스트 순서, 구 문서의 reader 관용 정규화 | §2.1 의 `StrokeElement.create` 가 손글씨를 도형·이미지 위 겹침 층(`zOrder` 1)에 배정하고 호출자가 지정할 인자를 두지 않는 근거, `withZOrder` 가 로드 정규화 전용으로 `points` 참조를 공유하는 근거 — 손글씨는 선택 기능이 없어 순서 조정 대상이 아니며 항상 도형·이미지 위에 그려진다. 브러시 알고리즘 · 렌더 경로 · `StrokeElement` 의 필드와 wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §5.4 `buildPath` 가 되돌림 강조의 획 글로우 경로로 재사용되는 근거 — 강조가 획 경로(스플라인 · 가변 폭 outline)를 다시 구현하지 않고 잉크와 같은 산출을 쓰도록 한 결정이다. `buildPath` · `configureLivePaint` 의 시그니처와 PenType 분기, `StrokeElement` 모델은 이 결정으로 바뀌지 않으며, 강조 형상 정책의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 다 |
+| [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | §5.5 의 진행 중 stroke 프리뷰와 ERASER 커서가 owner 페이지 원점을 가로·세로 2 차원 값 하나(`InputCoordinateResolver.pageOriginContentPx`)로 받아 두 성분을 함께 적용하는 근거 — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있고, 세로 성분만 더하면 좁은 page 위의 프리뷰와 커서가 실제 입력 위치에서 옆으로 어긋난다. 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18.1 · §21 이다. `StrokeElement` 의 owner page-local 절대 EMU 좌표계 · 브러시 알고리즘 · owner page 사각형 clip 산출 · wire 형상은 이 결정으로 바뀌지 않는다 |
 
 ---
 

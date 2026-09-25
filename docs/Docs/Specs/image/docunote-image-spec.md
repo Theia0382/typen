@@ -548,7 +548,7 @@ stateDiagram-v2
 | `selectedImageId` | `StateFlow<ElementId?>` | ElementTransformController (forward) | 선택된 이미지 ID |
 | `selectedImageElement` | `StateFlow<ImageElement?>` | ElementTransformController (forward) | 선택된 이미지 element (핸들 SSoT) |
 | `imageEnabledReorders` | `StateFlow<Set<OverlayReorder>?>` | ElementTransformController (`enabledReorders` forward) | 선택 이미지가 겹침 층 안에서 지금 받을 수 있는 순서 연산 집합 — 선택 없음 `null`, 조작 중(이동 · 크기 조절 · 회전 · crop 세션 전체) 빈 집합, 그 밖은 `Document.enabledReorders` 결과. 순서 조정 진입점의 표시 · 활성 판정 source (§4.4 `reorderSelectedImage`) |
-| `imageEphemeralOwnerPageId` | `StateFlow<PageId?>` | ElementTransformController (forward) | 선택 이미지의 ephemeral owner PageId — cross-page 재귀속 override 채널 |
+| `imageEphemeralOwnerPageId` | `StateFlow<PageId?>` | ElementTransformController (forward) | 선택 이미지의 ephemeral owner PageId — cross-page 재귀속 override 채널. 조작 중 이미지 중심이 다른 page 의 세로 band 로 넘어가면 이 값이 그 page 로 바뀌고, 두 page 원점의 차(가로 · 세로)가 변형 오프셋에 누적되어 절대 위치(content 전역)가 보존된다 — 폭이 다른 page 사이에서도 손가락 아래에서 연속으로 움직이고 놓은 뒤 튀지 않는다 |
 | `contextMenuRequest` | `StateFlow<ContextMenuRequest?>` | ElementTransformController (forward) | longpress context menu 요청 신호 |
 
 `imageEnabledReorders` 는 controller 가 `editorViewModel.document` · 선택 id · 조작 mode 세 흐름을 결합해 파생하며(`SharingStarted.Eagerly` + `stateIn`), 활성 판정 자체는 순서 명령의 무동작 조건과 같은 domain 술어(`Document.enabledReorders` — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9)에 위임한다. ViewModel 은 자체 선택/조작 MutableStateFlow 를 보유하지 않는다 (이중 소유 차단) — `insertMode` 만 유일한 VM-local 예외다.
@@ -855,7 +855,7 @@ class ImageBitmapCache {
 fun ImageLayer(
     selectedImageElement: ImageElement?,
     imageEphemeralActive: Boolean,
-    ownerPageTopContentPx: Float?,
+    ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
     transformState: TransformState = TransformState.IDENTITY,
@@ -871,7 +871,7 @@ fun ImageLayer(
 |---------|------|
 | `selectedImageElement` | 선택된 이미지 (null이면 렌더링 스킵) |
 | `imageEphemeralActive` | 조작 중(이동 · 리사이즈 · 회전 · crop 세션 — `isTransforming`) 한정으로 선택 이미지 본체를 ephemeral 소스로 함께 그릴지 게이팅 |
-| `ownerPageTopContentPx` | 선택 이미지 owner page 의 pageTop(content pixel). 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 |
+| `ownerPageOriginContentPx` | 선택 이미지 owner page 의 페이지 원점(content pixel, 가로 · 세로 2 차원 — 가로는 문서 최대 폭 중심축 정렬, 세로는 앞 page 높이 누적). 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 |
 | `mediaContext` | 매체(Editor / Thumbnail / PDF) 별 DPI / 색상 공간 context |
 | `imageRenderer` | 이미지 렌더러 (EditorDependencies에서 주입) |
 | `transformState` | 줌/패닝 변환 상태 (Content -> Screen 변환). IDENTITY 바인딩 |
@@ -880,12 +880,12 @@ fun ImageLayer(
 
 **렌더링 흐름**:
 
-1. `selectedImageElement != null` **&&** `ownerPageTopContentPx != null` 일 때만 Canvas 렌더링 실행
+1. `selectedImageElement != null` **&&** `ownerPageOriginContentPx != null` 일 때만 Canvas 렌더링 실행
 2. `CanvasTransformHelper.withViewportTransform(canvas, transformState)` 적용
-3. `canvas.translate(0f, ownerPageTopContentPx)` 로 owner pageTop 주입 (블록 내부 save/restore 로 격리)
+3. `canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)` 로 owner 페이지 원점 주입 — 가로 · 세로 단일 항 (블록 내부 save/restore 로 격리)
 4. `imageRenderer.renderHandles(...)` (및 게이팅에 따라 본체 / crop 프리뷰) 호출
 
-**owner pageTop 계약**: 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 (진행 중 프리뷰 렌더의 owner 귀속과 pageTop 주입) — `ownerPageTopContentPx` 가 `null`(owner 미해결)이면 그 프레임의 블록 자체가 진입하지 않으며 `0f` fallback 은 두지 않는다는 계약을 포함한다.
+**owner 페이지 원점 계약**: 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 (진행 중 프리뷰 렌더의 owner 귀속과 원점 주입) — `ownerPageOriginContentPx` 가 `null`(owner 미해결)이면 그 프레임의 블록 자체가 진입하지 않으며 원점 fallback(0 대입)은 두지 않는다는 계약을 포함한다.
 
 **Compose 최적화**:
 
@@ -1065,7 +1065,7 @@ graph LR
 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | PageElement sealed hierarchy, ImageElement / ImageStyle / ImageCrop 정의 (§3.9.3 / §5.8), 겹침 층 · 합성 순서 · 순서 연산 (§3.9) |
 | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) | media/ 파트 구조, referenceKey 명명 규칙, ImageElement style wire 형상 (§6.6.4) |
 | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Split/Merge 시 overlay translatedY 사용, hitTestOverlay |
-| [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | ImageRenderer sub-renderer 정의, 테두리 시각화, LinePaintConfigurator 공유 유틸, owner pageTop 계약 (§18) |
+| [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | ImageRenderer sub-renderer 정의, 테두리 시각화, LinePaintConfigurator 공유 유틸, owner 페이지 원점 계약 (§18) |
 | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | LineStyle / LineDash 타입 정의 (ImageStyle.border 재사용), ElementTransformMode 공유 |
 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | 명령 dispatch 계약 (§11), Image 선택 중 insert 탭 스타일 라우팅 (§11.5), element 순서 조정 (§28) |
 
@@ -1080,7 +1080,7 @@ graph LR
 | full-source frame (F) | committed crop 상태의 `bounds`(잘린 부분영역)로부터 역산한, 소스 이미지 전체가 놓일 가상 프레임 — crop 재편집 프리뷰의 기준 (§5.1, `ImageCropGeometry.uncrop`) |
 | `ImageInsertMode` | 이미지 *삽입* 라이프사이클 전용 2상태(IDLE/INSERTING) — 조작 상태(`ElementTransformMode`)와 분리 보유 (§4.2) |
 | `ElementTransformMode` | Image/Shape 공통 조작 상태 머신(IDLE/SELECTED/MOVING/RESIZING/ROTATING/CROPPING) — [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) 과 공유. `CROPPING` 은 Image 전용 (§4.2) |
-| owner pageTop | 선택 element 가 귀속된 page 의 content-pixel Y 오프셋 — 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 (§5.4) |
+| owner 페이지 원점 | 선택 element 가 귀속된 page 의 페이지 원점 — 그 page 좌상단의 content-pixel 위치(가로 · 세로 2 차원. 가로는 문서 최대 폭 중심축 정렬이라 최대 폭 page 는 0, 세로는 앞 page 높이 누적) — 계약 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 (§5.4) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageInsertMode` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:ElementTransformMode`
 
@@ -1094,6 +1094,7 @@ graph LR
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | 직접 — §5.1 두 메서드의 chrome 인자, §5.2.3 핸들 시각의 dp 규격, §5.4 `scaleProvider` 필수 인자, §5.5 `HandleRenderer` 의 크기 상수 소멸의 결정 근거. 이미지 선택 chrome 과 crop 마커의 크기 규격이 content px 상수에서 화면 dp 원천으로 옮겨졌고, 핸들 겹침 판정이 최근접으로 바뀌었다. 규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이며 [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 **부분 확장** (대체 아님) 이다. `ImageElement` 모델 · 좌표 계약 · crop 산식은 이 결정으로 바뀌지 않는다 |
 | [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | 직접 — §2.1 · §2.2 의 `buildImage` 가 `zOrder` 를 도형·이미지 겹침 층 값으로 고정 배정하고 `zOrder` 인자를 두지 않는 근거, §2.3 의 `zOrder` 의미와 `withZOrder`, §4.4 `reorderSelectedImage` 가 이미지를 도형·이미지 층 안에서만 옮기는 근거 — 이미지는 손글씨 위로 올라가지 않는다. 조작 중(이동 · crop 세션 등)에는 선택 이미지 본체를 §5.4 `ImageLayer` 가 합성 캔버스 위 layer 에 그리므로 그동안만 손글씨 위로 보이고 조작을 마치면 손글씨 아래로 돌아가는데, 합성 분할을 두지 않고 이 표시를 받아들인 것도 이 결정의 귀결이다. `ImageElement` 의 필드 · 좌표 계약 · crop 산식 · wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 직접 — §4.4 hit test 의 계약: `hitTestOverlay` 가 합성 순서의 역순으로 훑고, `ElementControllerSet.resolve` 가 "조작 controller 를 가진 종류" 를 기본값 없는 후보 술어로 넘겨 손글씨가 그 아래 이미지의 첫 선택을 가리지 않는다는 규정의 결정 근거. 이미 선택된 element 의 재-grab 우선([ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 이 결정으로 바뀌지 않는다 |
+| [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 직접 — §5.4 `ImageLayer` 가 owner 페이지 원점을 가로 · 세로 2 차원 값 하나(`ownerPageOriginContentPx`)로 받아 단일 `translate` 로 주입하는 근거와, §4.3 `imageEphemeralOwnerPageId` 의 cross-page 재귀속이 두 page 원점의 가로 · 세로 차를 함께 누적해 절대 위치를 보존하는 근거 — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있다. 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 · §21 이다. `ImageElement.bounds` 의 owner page-local 절대 EMU 좌표계([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)) · crop 산식 · 매체(PDF · 썸네일) 출력 · wire 형상은 이 결정으로 바뀌지 않는다 |
 
 ## 11. 관련 코드 위치 [계약]
 
