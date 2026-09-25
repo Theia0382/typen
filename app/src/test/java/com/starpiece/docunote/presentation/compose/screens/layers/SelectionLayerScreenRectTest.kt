@@ -89,7 +89,7 @@ class SelectionLayerScreenRectTest : BaseTest() {
 
         // left/right 는 page-local 좌표라 pageTop 가산 대상이 아님 — 두 결과가 동일
         // (원점 x 가 0 인 fixture 라 이 leg 는 y 전용 가산만 관측한다 — x 가산은 아래
-        // `adds pageOriginContentPx xy on all four edges` 가 별도로 봉인).
+        // `computeSelectionScreenRects adds pageOriginContentPx xy on all four edges` 가 별도로 봉인).
         assertThat(rect2.left).isWithin(0.01f).of(rect1.left)
         assertThat(rect2.right).isWithin(0.01f).of(rect1.right)
     }

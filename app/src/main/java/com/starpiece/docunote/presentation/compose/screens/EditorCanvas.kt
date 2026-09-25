@@ -2109,7 +2109,7 @@ object EditorCanvasTestTags {
      *
      * 이 노드의 `size` 는 [ContentCanvasNodeExtentBudget] 으로 절사한 값이다 — 절사 발동 구간의
      * `size.width`/`size.height` 는 원값(cumulative content px)이 아니라 예산 상한이며, 화면상
-     * 페이지 위치(top-left)만 결정적으로 정합한다.
+     * 콘텐츠 열 위치(top-left)만 결정적으로 정합한다.
      */
     const val CONTENT_ANCHOR: String = "editor_canvas_content_anchor"
 

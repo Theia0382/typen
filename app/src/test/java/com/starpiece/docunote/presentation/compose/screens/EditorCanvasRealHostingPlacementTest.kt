@@ -92,7 +92,9 @@ import org.robolectric.annotation.Config
  * 의 content origin 위치에 놓이고 `.size(cumulativeW, cumulativeH)` 로 content 영역 크기를
  * 가진다. 즉 그 노드의 root top-left = 첫 페이지 (content (0,0)) 의 화면 위치, bottom-right =
  * (content (cumW, cumH)) 의 화면 위치다. `localToRoot` 가 graphicsLayer transform 까지 합성하므로
- * 이 측정은 실제 화면에 칠해지는 첫 페이지 사각형과 동일하다.
+ * 이 측정은 실제 화면에 칠해지는 첫 페이지 사각형과 동일하다. content origin 은 콘텐츠 열 좌상단
+ * (문서 최대 폭 page 의 좌단 X · 첫 페이지 top Y)이라, 첫 페이지가 최대 폭보다 좁은 문서에서는 첫
+ * 페이지 좌단이 원점 X 만큼 오른쪽으로 갈린다 — 본 파일은 아래 환경의 단일 A4 문서라 둘이 일치한다.
  *
  * # 환경
  *
