@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -57,6 +58,9 @@ class RecentColorEndToEndGuardTest : BaseTest() {
                 composeTestRule.onAllNodesWithTag("recentColor-textColor-FF1A5E9C")
                     .fetchSemanticsNodes()
             ).isEmpty()
+        assertWithMessage("사전조건 — 최근 사용 색이 없는 첫 팝업에는 최근 행 라벨도 없어야 한다")
+            .that(composeTestRule.onAllNodesWithText("최근 사용 색").fetchSemanticsNodes())
+            .isEmpty()
 
         composeTestRule.onNodeWithTag("palettePicker-custom").performClick()
         composeTestRule.waitForIdle()

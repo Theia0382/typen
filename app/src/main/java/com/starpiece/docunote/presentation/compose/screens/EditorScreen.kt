@@ -2064,6 +2064,8 @@ fun EditorScreen(
                         editorViewModel.collapseSelectionIfActive()
                     },
 
+                    // 팔레트 최근 사용 색 — 호스트가 관찰한 앱 전역 목록과 기록 콜백을 HOME·DRAW·
+                    //   INSERT 팔레트까지 그대로 관통한다(기록은 편집 명령이 아니다).
                     recentColors = recentColors,
                     onRecentColorUsed = onRecentColorUsed,
                 )

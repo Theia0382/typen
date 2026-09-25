@@ -141,16 +141,24 @@ class ColorPaletteSurfaceSourceGateTest {
             "DrawTab.kt" to extractColorPaletteSelectorBlocks(drawTabSource),
             "InsertTab.kt" to extractColorPaletteSelectorBlocks(insertTabSource),
         )
+        // 호출 수 자체를 먼저 고정한다 — 추출 결과가 비면 아래 순회가 아무것도 검사하지 않고 통과한다.
+        val totalBlocks = selectorCallSites.sumOf { it.second.size }
+        assertWithMessage(
+            "ColorPaletteSelector( 호출 블록이 HOME(1)+DRAW(1)+INSERT(3) = 5곳이어야 하는데" +
+                " 실측 $totalBlocks 곳이다 — 파일별 실측=" +
+                selectorCallSites.map { (name, blocks) -> "$name=${blocks.size}" }
+        ).that(totalBlocks).isEqualTo(5)
+
         selectorCallSites.forEach { (fileName, blocks) ->
             blocks.forEachIndexed { i, block ->
                 assertWithMessage(
                     "$fileName 의 ColorPaletteSelector( 호출 [$i] 이" +
                         " recentColors = recentColors 를 관통하지 않는다 — 실제 블록=$block"
-                ).that(block).containsMatch("""recentColors\s*=\s*recentColors""")
+                ).that(block).containsMatch(RECENT_COLORS_PASS_THROUGH)
                 assertWithMessage(
                     "$fileName 의 ColorPaletteSelector( 호출 [$i] 이" +
                         " onRecentColorUsed = onRecentColorUsed 를 관통하지 않는다 — 실제 블록=$block"
-                ).that(block).containsMatch("""onRecentColorUsed\s*=\s*onRecentColorUsed""")
+                ).that(block).containsMatch(RECENT_COLOR_USED_PASS_THROUGH)
             }
         }
 
@@ -159,39 +167,37 @@ class ColorPaletteSurfaceSourceGateTest {
             assertWithMessage(
                 "ToolbarPanel.kt 의 $callPrefix 호출이 recentColors = recentColors 를 관통하지" +
                     " 않는다 — 실제 블록=$block"
-            ).that(block).containsMatch("""recentColors\s*=\s*recentColors""")
+            ).that(block).containsMatch(RECENT_COLORS_PASS_THROUGH)
             assertWithMessage(
                 "ToolbarPanel.kt 의 $callPrefix 호출이 onRecentColorUsed = onRecentColorUsed 를" +
                     " 관통하지 않는다 — 실제 블록=$block"
-            ).that(block).containsMatch("""onRecentColorUsed\s*=\s*onRecentColorUsed""")
+            ).that(block).containsMatch(RECENT_COLOR_USED_PASS_THROUGH)
         }
 
         val imageBorderBlock = extractCallBlock(insertTabSource, "ImageBorderSection(")
         assertWithMessage(
             "InsertTab.kt 의 ImageBorderSection( 호출이 recentColors = recentColors 를 관통하지" +
                 " 않는다 — 실제 블록=$imageBorderBlock"
-        ).that(imageBorderBlock).containsMatch("""recentColors\s*=\s*recentColors""")
+        ).that(imageBorderBlock).containsMatch(RECENT_COLORS_PASS_THROUGH)
         assertWithMessage(
             "InsertTab.kt 의 ImageBorderSection( 호출이 onRecentColorUsed = onRecentColorUsed 를" +
                 " 관통하지 않는다 — 실제 블록=$imageBorderBlock"
-        ).that(imageBorderBlock).containsMatch("""onRecentColorUsed\s*=\s*onRecentColorUsed""")
+        ).that(imageBorderBlock).containsMatch(RECENT_COLOR_USED_PASS_THROUGH)
 
         val editorScreenToolbarPanelBlock = extractCallBlock(editorScreenSource, "ToolbarPanel(")
         assertWithMessage(
             "EditorScreen.kt 의 ToolbarPanel( 호출이 recentColors = recentColors 를 관통하지" +
                 " 않는다 (블록 길이=${editorScreenToolbarPanelBlock.length})"
-        ).that(editorScreenToolbarPanelBlock).containsMatch("""recentColors\s*=\s*recentColors""")
+        ).that(editorScreenToolbarPanelBlock).containsMatch(RECENT_COLORS_PASS_THROUGH)
         assertWithMessage(
             "EditorScreen.kt 의 ToolbarPanel( 호출이 onRecentColorUsed = onRecentColorUsed 를" +
                 " 관통하지 않는다 (블록 길이=${editorScreenToolbarPanelBlock.length})"
-        ).that(editorScreenToolbarPanelBlock).containsMatch("""onRecentColorUsed\s*=\s*onRecentColorUsed""")
+        ).that(editorScreenToolbarPanelBlock).containsMatch(RECENT_COLOR_USED_PASS_THROUGH)
 
         assertWithMessage(
             "EditorScreenHost.kt 소스에서 onRecentColorUsed = recentColorController::record" +
                 " 결선을 찾지 못했다"
-        ).that(editorScreenHostSource).containsMatch(
-            """onRecentColorUsed\s*=\s*recentColorController::record"""
-        )
+        ).that(editorScreenHostSource).containsMatch(HOST_RECORD_WIRING)
     }
 
     /**
@@ -229,6 +235,18 @@ class ColorPaletteSurfaceSourceGateTest {
         val editableFocusClaimRegex = Regex("""\.editableFocusClaim\(""")
         assertThat(editableFocusClaimRegex.containsMatchIn(".editableFocusClaim(onFocusClaimChanged)")).isTrue()
         assertThat(editableFocusClaimRegex.containsMatchIn(".onFocusChanged { }")).isFalse()
+
+        // (g) — 관통 판정은 같은 이름의 인자 전달만 잡고, 기본값·빈 람다·다른 값 전달은 잡지 않는다.
+        val recentColorsRegex = Regex(RECENT_COLORS_PASS_THROUGH)
+        assertThat(recentColorsRegex.containsMatchIn("recentColors = recentColors,")).isTrue()
+        assertThat(recentColorsRegex.containsMatchIn("recentColors = emptyList(),")).isFalse()
+        assertThat(recentColorsRegex.containsMatchIn("recentColors: List<Int> = emptyList(),")).isFalse()
+        val recentColorUsedRegex = Regex(RECENT_COLOR_USED_PASS_THROUGH)
+        assertThat(recentColorUsedRegex.containsMatchIn("onRecentColorUsed = onRecentColorUsed,")).isTrue()
+        assertThat(recentColorUsedRegex.containsMatchIn("onRecentColorUsed = {},")).isFalse()
+        val hostRecordRegex = Regex(HOST_RECORD_WIRING)
+        assertThat(hostRecordRegex.containsMatchIn("onRecentColorUsed = recentColorController::record,")).isTrue()
+        assertThat(hostRecordRegex.containsMatchIn("onRecentColorUsed = {},")).isFalse()
 
         // (e) — 텍스트 필드 호출 형태만 잡고, 이름에 TextField 가 섞인 식별자·주석 산문은 잡지 않는다.
         assertThat(TEXT_FIELD_REGEX.containsMatchIn("        HexColorField(")).isFalse()
@@ -341,6 +359,15 @@ class ColorPaletteSurfaceSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt"
         private const val INSERT_TAB_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt"
+        /** 최근 사용 색 값 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
+        private const val RECENT_COLORS_PASS_THROUGH = """recentColors\s*=\s*recentColors"""
+
+        /** 최근 사용 색 기록 콜백 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
+        private const val RECENT_COLOR_USED_PASS_THROUGH = """onRecentColorUsed\s*=\s*onRecentColorUsed"""
+
+        /** 편집 화면 호스트의 기록 콜백 결선 — 앱 수명 보유자의 기록 함수 참조를 넘기는 형상. */
+        private const val HOST_RECORD_WIRING = """onRecentColorUsed\s*=\s*recentColorController::record"""
+
         private const val HSV_COLOR_FIELD_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HsvColorField.kt"
         private const val RECENT_COLOR_ROW_SOURCE_PATH =
