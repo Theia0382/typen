@@ -821,7 +821,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 
 ### 15.2 writer 와 선언 순서 [계약]
 
-변환을 쓰는 지점(writer)은 여섯이다. 앞의 다섯은 캔버스의 효과이며 소스 선언 순서가 표의 순서다 — 같은 프레임에 재시작한 효과는 이 순서로 실행된다는 전제 위에서 뒤의 writer 가 앞 writer 가 commit 한 값을 읽는다. 현행 선언 순서가 계약이다.
+변환을 쓰는 지점(writer)은 여섯이다. 앞의 다섯은 캔버스의 효과이며 소스 선언 순서가 표의 순서다 — 같은 프레임에 재시작한 효과는 이 순서로 실행된다는 전제 위에서 뒤의 writer 가 앞 writer 가 commit 한 값을 읽는다. 현행 선언 순서가 계약이다. 키 변화로 재시작하는 2~5 의 순서에 기대는 정확성(재-clamp 의 가로 중심축 보정을 뒤 writer 가 보존한다)과, 1 이 캔버스 수명 동안 한 번 시작되어 입력 변화를 수집하는 효과라 이 순서의 영향을 받지 않는 이유는 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.9.1 이 규정한다. 기준값 분기와 래치의 writer 별 규칙은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16.3 · §20.4 · §23.3 이 규정하며, 아래 표는 그 규칙들을 writer 사이에서 대조한 것이다.
 
 | # | writer | 발화 | 기준값 | 사용자 변형 래치 |
 |---|---|---|---|---|
