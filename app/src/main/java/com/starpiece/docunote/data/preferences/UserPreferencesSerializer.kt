@@ -2,9 +2,11 @@ package com.starpiece.docunote.data.preferences
 
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.Serializer
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.charset.StandardCharsets
 
 /**
  * [UserPreferencesRecord] 를 UTF-8 JSON 으로 읽고 쓰는 typed DataStore [Serializer] 다.
@@ -25,10 +27,23 @@ class UserPreferencesSerializer(private val json: Json) : Serializer<UserPrefere
     override val defaultValue: UserPreferencesRecord = UserPreferencesRecord()
 
     override suspend fun readFrom(input: InputStream): UserPreferencesRecord {
-        return defaultValue
+        val bytes = input.readBytes()
+        if (bytes.isEmpty()) {
+            throw CorruptionException("사용자 설정 파일이 비어 있다")
+        }
+        return try {
+            json.decodeFromString(
+                UserPreferencesRecord.serializer(),
+                bytes.toString(StandardCharsets.UTF_8),
+            )
+        } catch (e: SerializationException) {
+            throw CorruptionException("사용자 설정 파일을 역직렬화할 수 없다", e)
+        } catch (e: IllegalArgumentException) {
+            throw CorruptionException("사용자 설정 파일을 역직렬화할 수 없다", e)
+        }
     }
 
     override suspend fun writeTo(t: UserPreferencesRecord, output: OutputStream) {
-        // 구현 전 스텁 — 아무것도 쓰지 않는다.
+        output.write(json.encodeToString(UserPreferencesRecord.serializer(), t).toByteArray(StandardCharsets.UTF_8))
     }
 }

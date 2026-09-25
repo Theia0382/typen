@@ -33,6 +33,7 @@ fun createUserPreferencesDataStore(
     return DataStoreFactory.create(
         serializer = UserPreferencesSerializer(json),
         corruptionHandler = ReplaceFileCorruptionHandler { UserPreferencesRecord() },
+        scope = scope,
     ) {
         File(filesDir, USER_PREFERENCES_RELATIVE_PATH)
     }

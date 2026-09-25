@@ -4,7 +4,8 @@ import androidx.datastore.core.DataStore
 import com.starpiece.docunote.domain.preferences.RecentColorPolicy
 import com.starpiece.docunote.domain.preferences.RecentColorRepository
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * [RecentColorRepository] 를 typed [DataStore] 위에 구현한다.
@@ -17,9 +18,14 @@ class DataStoreRecentColorRepository(
     private val dataStore: DataStore<UserPreferencesRecord>,
 ) : RecentColorRepository {
 
-    override val recentColors: Flow<List<Int>> = flowOf(emptyList())
+    override val recentColors: Flow<List<Int>> =
+        dataStore.data
+            .map { RecentColorPolicy.normalize(it.recentColors) }
+            .distinctUntilChanged()
 
     override suspend fun record(rgb: Int) {
-        // 구현 전 스텁 — 아무것도 기록하지 않는다.
+        dataStore.updateData { current ->
+            current.copy(recentColors = RecentColorPolicy.record(current.recentColors, rgb))
+        }
     }
 }
