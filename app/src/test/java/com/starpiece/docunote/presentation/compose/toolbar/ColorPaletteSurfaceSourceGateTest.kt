@@ -327,10 +327,10 @@ class ColorPaletteSurfaceSourceGateTest {
 
     /**
      * `internal fun HexColorField(` 선언부터 함수 본문이 끝나는(중괄호 깊이 0 복귀) 지점까지를
-     * 잘라낸다 — 같은 파일의 [HsvColorField] 본문과 섞이지 않게 한다. 파라미터 목록 안에
-     * `onFocusClaimChanged: (Boolean) -> Unit = {}` 처럼 빈 람다 기본값이 있어, 선언 뒤 첫
-     * `{` 를 곧장 본문 시작으로 보면 그 빈 `{}` 를 본문으로 오인한다 — 괄호 깊이 계수로
-     * 파라미터 목록을 먼저 건너뛴 뒤에야 진짜 본문 여는 중괄호를 찾는다.
+     * 잘라낸다 — 같은 파일의 [HsvColorField] 본문과 섞이지 않게 한다. 파라미터 목록에 빈 람다
+     * 기본값(`… = {}`)이 들어오면 선언 뒤 첫 `{` 를 곧장 본문 시작으로 보는 판정은 그 빈 `{}` 를
+     * 본문으로 오인한다 — 그 형상이 다시 생겨도 무너지지 않도록 괄호 깊이 계수로 파라미터 목록을
+     * 먼저 건너뛴 뒤에야 진짜 본문 여는 중괄호를 찾는다.
      */
     private fun extractHexColorFieldBlock(): String {
         val declIndex = hsvColorFieldSource.indexOf("internal fun HexColorField(")

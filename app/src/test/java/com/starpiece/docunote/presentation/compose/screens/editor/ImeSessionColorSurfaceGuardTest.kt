@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -33,6 +31,7 @@ import com.starpiece.docunote.domain.preferences.RecentColorRepository
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import com.starpiece.docunote.presentation.compose.toolbar.TextColors
+import com.starpiece.docunote.presentation.compose.toolbar.tapPaletteScrimOutsideCard
 import com.starpiece.docunote.presentation.compose.toolbar.toColorHexTag
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -48,7 +47,8 @@ import org.robolectric.annotation.Config
  * 모달 창이 여는 컴포지션 수명 양보(claim)가 [com.starpiece.docunote.presentation.compose.screens.ImeFocusReclaimEffect]
  * 의 즉시 재획득을 억제해 그 순간 문서 세션이 비활성화됨(T32)을, 그리드·최근 행 탭(창은 열지만
  * 스와치 탭 자체는 커밋과 동시에 닫힘)이 세션·선택에 미치는 영향(T33·최근 행)을, HSV 조작 중
- * 세션·선택이 유지됨을, 그리고 하강 에지·창 claim 순서(G89·G90)를 함께 봉인한다.
+ * 세션·선택이 유지됨을, 그리고 창이 열린 동안의 하강 에지와 한 창 안 카드 교체가 선택을 접지
+ * 않음을 함께 봉인한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
@@ -69,11 +69,12 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
     }
 
     /**
-     * T50 계열(T50 · T50-u) 공용 프렐류드 — 선택("page1")을 세우고 팔레트 → 사용자 지정 →
-     * HEX 클릭으로 모달 창을 연다. 창이 열린 뒤에도 선택이 range 로 유지됨을 여기서 확정해,
-     * 각 시나리오가 그 전제 위에서 자신의 조작만 잇는다.
+     * 모달 창 claim 세션 처분 leg 와 T50 계열(T50 · T50-u)의 공용 프렐류드 — 선택("page1")을
+     * 세우고 팔레트 → 사용자 지정 → HEX 클릭으로 편집 카드를 열어 색상 코드 필드에 focus 를
+     * 둔다. 창이 열린 뒤에도 선택이 range 로 유지됨을 여기서 확정해, 각 시나리오가 그 전제
+     * 위에서 자신의 조작만 잇는다.
      */
-    private fun establishSelectionThenClaimHexField(editorViewModel: EditorViewModel) {
+    private fun establishSelectionThenOpenEditorFocusingHex(editorViewModel: EditorViewModel) {
         PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
         extendSelectionByWord(editorViewModel)
         composeTestRule.waitForIdle()
@@ -115,7 +116,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
         val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
         val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
 
-        establishSelectionThenClaimHexField(editorViewModel)
+        establishSelectionThenOpenEditorFocusingHex(editorViewModel)
 
         // focus 를 쥔 EditableText 노드는 창마다 소유자가 있다 — 모달 창의 HEX 필드 · 활동
         // 창의 IME 캐리어(창 focus 를 잃어도 Compose focus 를 유지한다) 두 곳이라 계수는
@@ -147,19 +148,14 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
     }
 
     /**
-     * T33 — 서식 표면 유지 회귀 대조군. 스와치 탭은 claim 채널을 타지 않으므로(팝업 그리드
-     * 탭은 [ColorPalettePopup] 의 `onColorSelected` 직결, focus 요구 없음) 세션·선택·caret 이
-     * 전부 유지된다. [PageNavigationGuardHarness.assertSessionActive] 는 focus 를 쥔
-     * `EditableText` 필드가 정확히 1개임을 이미 내부에서 강제하므로(문서 필드 focus 배타
-     * 유지), 비-collapsed selection 이 함께 띄우는 텍스트 컨텍스트 메뉴([TextContextMenuController])
-     * 항목의 별도 focus 소유와는 간섭하지 않는다 — 원시 `isFocused()` 전역 계수는 그 메뉴
-     * 항목까지 세어 오탐하므로 쓰지 않는다.
-     * 그리드가 열려 있는 동안에도 이 창이 컴포지션 수명 claim 을 쥐므로, 스와치를
-     * 고르면 즉시 그 색을 범위에 적용·기록하고(그리드 탭은 커밋 콜백이 기록도 겸한다면 그
-     * 값을) 창을 닫는다 — 닫힘이 claim 을 풀어 선택이 collapse 된다.
+     * T33 — 그리드 스와치 탭의 세션·선택 처분. 그리드가 열린 동안에도 모달 창이 컴포지션 수명
+     * claim 을 쥐므로 문서 세션은 창이 열리는 순간 비활성이 되고 선택은 range 로 남는다. 스와치를
+     * 고르면 그 색이 범위에 즉시 적용되고(그리드 탭은 최근 사용 색을 기록하지 않는다) 창이
+     * 닫히며, 닫힘이 claim 을 풀어 선택이 collapse 된다. 원시 `isFocused()` 전역 계수는 비-collapsed
+     * selection 이 함께 띄우는 텍스트 컨텍스트 메뉴 항목까지 세어 오탐하므로 쓰지 않는다.
      *
-     * Robolectric 은 팔레트 창의 실 IME 효과(창 flags)를 재현하지 않으므로 이 leg 는 창
-     * 속성의 증명이 아니라 값·선택 종단의 회귀 대조군이다 — 판정면은 실기기다.
+     * Robolectric 은 팔레트 창의 실 IME 효과(키보드 하강 · 창 겹침)를 재현하지 않으므로 이 leg
+     * 는 창 속성의 증명이 아니라 값·선택·세션 종단의 회귀 대조군이다 — 창 성질의 판정면은 실기기다.
      */
     @Test
     fun `그리드 스와치 탭은 범위를 칠하고 창을 닫아 선택을 접는다`() {
@@ -202,7 +198,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
      * 최근 사용 색 행 스와치 탭은 그리드 스와치 탭과 같은 형상이다(창이 닫혀 선택이 접힌다) —
      * [ColorPalettePopup] 의 `onRecentSwatchSelected` 가 `onColorSelected`(커밋) +
      * `onRecentColorUsed`(기록) 뒤 창을 닫는다. 호스팅 이전에 [RecentColorRepository] 에 직접
-     * 선기록해 최근 행을 채운다 — 절 닫힘 기록 경로 자체(다른 표면 전파·명령 비경유)는
+     * 선기록해 최근 행을 채운다 — 편집 팝업 닫힘 기록 경로 자체(다른 표면 전파·명령 비경유)는
      * [RecentColorEndToEndGuardTest] 가 별도로 봉인한다.
      */
     @Test
@@ -375,8 +371,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
         assertWithMessage("중간 확인 — 문자 단위 입력만으로 pendingFormat 이 즉시 반영돼야 한다")
             .that(editorViewModel.pendingFormat.value?.color).isEqualTo(0xFF1976D2.toInt())
 
-        composeTestRule.onNodeWithTag("paletteModal-scrim")
-            .performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.tapPaletteScrimOutsideCard()
         composeTestRule.waitForIdle()
         PageNavigationGuardHarness.assertSessionInactive(
             composeTestRule, "닫힌 직후 세션은 비활성인 채여야 한다"
@@ -465,7 +460,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
         assertWithMessage("사전조건 — canUndo 는 false 여야 한다")
             .that(editorViewModel.canUndo.value).isFalse()
 
-        establishSelectionThenClaimHexField(editorViewModel)
+        establishSelectionThenOpenEditorFocusingHex(editorViewModel)
 
         composeTestRule.onNodeWithTag("palettePicker-hex").performTextClearance()
         for (ch in "1976D2") {
@@ -530,7 +525,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
             "값 멱등 게이트가 이 leg 를 공허하게 만든다")
             .that(initialColor).isNotEqualTo(0xFF1976D2.toInt())
 
-        establishSelectionThenClaimHexField(editorViewModel)
+        establishSelectionThenOpenEditorFocusingHex(editorViewModel)
 
         composeTestRule.onNodeWithTag("palettePicker-hex").performTextClearance()
         for (ch in "1976D2") {
@@ -578,7 +573,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
     }
 
     /**
-     * G89 — 모달 창이 열린 동안의 소프트 키보드 하강 시작 에지는 range 선택을 접지 않는다
+     * 모달 창이 열린 동안의 소프트 키보드 하강 시작 에지는 range 선택을 접지 않는다
      * (claim 이 걸린 동안의 하강은 세션을 끝내되 선택을 보존하는 트리거로 간다). IME
      * 인셋은 [PageNavigationGuardHarness.imeInsets] 로 `viewCapture` 가 얻은 실 [android.view.View]
      * 위에 주입한다([ImeSessionKeyboardDismissGuardTest] 동형).
@@ -620,7 +615,7 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
     }
 
     /**
-     * G90 — 그리드에서 "사용자 지정…" 으로 카드를 바꿔도(한 창 안 카드 교체 — 창 추가·제거 없음) 세션 비활성과
+     * 그리드에서 "사용자 지정…" 으로 카드를 바꿔도(한 창 안 카드 교체 — 창 추가·제거 없음) 세션 비활성과
      * range 가 그대로 유지된다.
      */
     @Test

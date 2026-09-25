@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,7 +20,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.DpRect
@@ -47,8 +45,9 @@ import org.robolectric.annotation.Config
  * (기본 `[0,1,2]`, HOME `[0,4,8]`) · 선택 `==` 판정 · 태그 체계([SwatchTagScheme] 슬롯·시각
  * 접두 쌍 + `paletteTrigger-`/`paletteTriggerVisual-`) · 시각 원 36dp bounds · CD 이름 ·
  * 프리셋 서로소 · 모달 창 열기/닫기(카드 밖 탭) · 그리드 노드 수·**전건** 48dp 슬롯 · 프리셋 탭
- * commit+dismiss · 체크 tint 합성 판정 · 편집 카드 열기/닫기(기본 접힘) · HEX 커밋의
- * `customAlpha` 합성과 카드 유지 · 창 claim 이벤트 발화 순서.
+ * commit+dismiss · 체크 tint 합성 판정 · 편집 카드 열기/닫기(기본 접힘) · 두 카드 240dp 폭과
+ * 편집 카드 내부 216dp 채움 · HEX 커밋의 `customAlpha` 합성과 카드 유지 · 창 claim 이벤트 발화
+ * 순서.
  *
  * # guard-first RED
  *
@@ -309,8 +308,9 @@ class ColorPaletteSelectorTest : BaseTest() {
     }
 
     /**
-     * 카드 밖(scrim) 탭은 그리드 팝업을 닫는다 — 열린 동안 트리거는 scrim 아래라 실기기에서
-     * 도달할 수 없으므로, 닫기는 scrim 의 의미 동작으로 낸다.
+     * 카드 밖(scrim) 한 점을 실 터치로 누르면 그리드 팝업이 닫히고 창도 사라진다 — 열린 동안
+     * 트리거는 scrim 아래라 실기기에서 도달할 수 없으므로, 트리거 재클릭이 아니라 카드 밖 탭으로
+     * 닫는다.
      */
     @Test
     fun `카드 밖 탭은 그리드 팝업을 닫는다`() {
@@ -320,8 +320,7 @@ class ColorPaletteSelectorTest : BaseTest() {
         composeRule.waitForIdle()
         composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(PenColors.ALL.size)
 
-        composeRule.onNodeWithTag("paletteModal-scrim")
-            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.tapPaletteScrimOutsideCard()
         composeRule.waitForIdle()
         composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(0)
         composeRule.onAllNodes(isRoot()).assertCountEquals(1)
@@ -471,13 +470,45 @@ class ColorPaletteSelectorTest : BaseTest() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("palettePicker-custom").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("palettePicker-hex").assertExists()
+        composeRule.onNodeWithTag("palettePicker-editor").assertExists()
 
         composeRule.onNodeWithContentDescription("사용자 지정 색 닫기").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("palettePicker-editor").assertDoesNotExist()
         composeRule.onNodeWithTag("palettePicker-hex").assertDoesNotExist()
         composeRule.onAllNodes(isRoot()).assertCountEquals(1)
+    }
+
+    /**
+     * 두 카드는 같은 창 안 같은 자리에서 같은 폭이다 — 그리드 카드와 편집 카드의 외곽은 모두
+     * 240dp 이고, 편집 카드 안의 색 고르기 면 · Hue 슬라이더 · 색상 코드 필드는 카드 안쪽 여백
+     * (좌우 12dp)을 뺀 콘텐츠 폭 216dp 를 채운다. 창 골격은 카드를 폭 제약 없이 재므로, 카드가
+     * 폭을 스스로 정하지 않으면 폭을 채우는 요소들이 제 최소 폭으로 오그라든다(면과 슬라이더가
+     * 사실상 보이지 않는다).
+     */
+    @Test
+    fun `편집 카드는 그리드 카드와 같은 240dp 폭이고 면과 슬라이더와 색상 코드가 216dp를 채운다`() {
+        setSelector()
+
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+        assertWithMessage("그리드 카드 외곽 폭")
+            .that(composeRule.onNodeWithTag("paletteModal-card").getBoundsInRoot().widthDp())
+            .isWithin(0.02f).of(240.0f)
+
+        composeRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeRule.waitForIdle()
+        assertWithMessage("편집 카드 외곽 폭")
+            .that(composeRule.onNodeWithTag("paletteModal-card").getBoundsInRoot().widthDp())
+            .isWithin(0.02f).of(240.0f)
+        // 측정 폭(레이아웃 노드 크기)으로 잰다 — Hue 슬라이더의 의미 노드 경계는 최소 터치 영역만큼
+        // 좌우로 넓게 보고돼 레이아웃 폭과 다르다.
+        listOf("palettePicker-sv", "palettePicker-hue", "palettePicker-hex").forEach { tag ->
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val measuredWidthDp = node.layoutInfo.coordinates.size.width / node.layoutInfo.density.density
+            assertWithMessage("$tag 측정 폭").that(measuredWidthDp).isWithin(0.02f).of(216.0f)
+        }
     }
 
     /**

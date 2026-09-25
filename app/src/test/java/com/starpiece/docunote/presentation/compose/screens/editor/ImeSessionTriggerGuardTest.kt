@@ -23,7 +23,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -45,6 +44,7 @@ import com.starpiece.docunote.presentation.compose.screens.components.TextContex
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
 import com.starpiece.docunote.presentation.compose.toolbar.LayoutTabTestTags
+import com.starpiece.docunote.presentation.compose.toolbar.tapPaletteScrimOutsideCard
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -551,8 +551,7 @@ class ImeSessionTriggerGuardTest : BaseTest() {
         )
         composeTestRule.onNodeWithTag("palettePicker-hex").assertIsFocused()
 
-        composeTestRule.onNodeWithTag("paletteModal-scrim")
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        composeTestRule.tapPaletteScrimOutsideCard()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("palettePicker-hex").assertDoesNotExist()
         assertSessionInactive("T48 — 닫힌 직후에도 세션은 비활성인 채여야 한다")

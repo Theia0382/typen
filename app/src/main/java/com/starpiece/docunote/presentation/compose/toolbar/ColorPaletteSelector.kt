@@ -19,6 +19,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,30 +67,32 @@ private enum class PaletteModalMode { GRID, CUSTOM }
  *
  * **트리거**: 4번째 슬롯 — 48dp 슬롯 + 36dp 현재색 원(스와치와 동일 시각 규칙) + 우하단
  * `ArrowDropDown` 배지. `clickable(role = Button)` 이며 `Role.RadioButton` 이 아니다 (목업
- * `Role.RadioButton` 계수 오염 방지). 내부 [paletteMode] 는 팝업 가시성 전용 임시 UI
+ * `Role.RadioButton` 계수 오염 방지). 내부 `paletteMode` 는 팝업 가시성 전용 임시 UI
  * 상태로, 도메인·커밋 상태가 아니므로 이 컴포넌트의 "상태 비보유" 규약에 저촉되지 않는다.
  * 닫혀 있을 때만(`paletteMode == null`) 트리거가 [PaletteModalMode.GRID] 로 연다 — 열린
  * 동안 트리거는 [PaletteModalWindow] 의 scrim 아래라 실기기에서 닿지 않고, 토글로 닫는
- * 분기를 두면 [dismissPalette] 를 거치지 않는 닫힘 경로가 하나 더 생긴다("모든 닫힘은 한
+ * 분기를 두면 `dismissPalette` 를 거치지 않는 닫힘 경로가 하나 더 생긴다("모든 닫힘은 한
  * 깔때기" 를 깨뜨린다).
  *
- * **모달 창**: 트리거를 감싸는 `Box` 안에 [PaletteModalWindow] 하나를 [paletteMode] 가
+ * **모달 창**: 트리거를 감싸는 `Box` 안에 [PaletteModalWindow] 하나를 `paletteMode` 가
  * `null` 이 아닐 때만 띄운다 — 창은 focus 를 갖는 전체 창이며 dim·바깥 탭 닫기·`Back`·`Esc`·
- * 일시정지 닫힘·양보(claim) 수명을 그 골격이 전담한다. 카드는 [paletteMode] 값에 따라
+ * 일시정지 닫힘·양보(claim) 수명을 그 골격이 전담한다. 카드는 `paletteMode` 값에 따라
  * [ColorPalettePopup](스와치 그리드 + 최근 사용 색 행 + "사용자 지정…") 또는
  * [CustomColorPickerPopup](Hue/SV/HEX 편집기) 로 교체되며, 창 자신은 추가·제거되지 않는다
  * (한 창 · 카드 교체 — 양보 수명이 끊기지 않는다). 최근 행에 보일 목록은 [recentColors] 를
- * [visibleRecentSwatches] 로 이 표면의 alpha 합성·자기 팔레트 중복 제외를 거쳐 만든다.
+ * [visibleRecentSwatches] 로 이 표면의 alpha 합성·자기 팔레트 중복 제외를 거쳐 만들고, 최근 행
+ * 탭은 그 합성색을 [onColorSelected] 로 커밋한 뒤 RGB 를 [onRecentColorUsed] 로 바로 넘기고(목록
+ * 맨 앞으로 이동) 창을 닫는다.
  *
- * **기록 대기값**: [pendingRecentColor] 는 편집 카드가 열려 있는 동안의 마지막 확정 RGB 를
+ * **기록 대기값**: `pendingRecentColor` 는 편집 카드가 열려 있는 동안의 마지막 확정 RGB 를
  * 키 없이 담는 지역 버퍼다("상태 비보유" 규약에 저촉되지 않는다 — 목록 자체는 여전히 호출부
- * 값이고, 이 버퍼는 한 번 열린 편집 카드가 사는 동안만 사는 전달 매개일 뿐이다). [flushPending]
- * 이 그 값을 [onRecentColorUsed] 로 기록하고 비운다 — [dismissPalette](모든 닫힘 수단이
- * 거치는 유일한 통로)와 편집 모드 이탈 시 컴포지션이 사라지는 경로(`DisposableEffect`) 양쪽이
- * 이를 호출해, 닫힘 한 번이 기록 최대 한 번으로 수렴한다. 편집 카드의 확정([onPickerCommit])은
- * `paletteMode == CUSTOM` 일 때만 대기값에 반영한다 — [dismissPalette] 가 모드를 먼저 비우므로,
- * 닫힘 요청 뒤 창이 실제로 제거되기 전에 도착하는 확정(포인터 취소로 끝나는 드래그 등)은
- * 적용도 기록도 하지 않는다.
+ * 값이고, 이 버퍼는 한 번 열린 편집 카드가 사는 동안만 사는 전달 매개일 뿐이다). `flushPending`
+ * 이 그 값을 [onRecentColorUsed] 의 최신 참조로 기록하고 비운다 — `dismissPalette`(모든 닫힘
+ * 수단이 거치는 유일한 통로)와 편집 모드 이탈 시 컴포지션이 사라지는 경로(`DisposableEffect`)
+ * 양쪽이 이를 호출해, 닫힘 한 번이 기록 최대 한 번으로 수렴한다. 편집 카드의 확정
+ * ([CustomColorPickerPopup] 의 `onPickerCommit`)은 `paletteMode == CUSTOM` 일 때만 적용하고
+ * 대기값에 반영한다 — `dismissPalette` 가 모드를 먼저 비우므로, 닫힘 요청 뒤 창이 실제로
+ * 제거되기 전에 도착하는 확정(포인터 취소로 끝나는 드래그 등)은 적용도 기록도 하지 않는다.
  *
  * **조건부 노출 게이트는 호출부 잔류** — ERASER 숨김·`FillType.SOLID` 게이트·border
  * non-null 등은 전부 호출부 콜백·분기가 소유하며 이 컴포넌트는 관여하지 않는다.
@@ -108,9 +111,10 @@ private enum class PaletteModalMode { GRID, CUSTOM }
  * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — 이 표면에 보일 목록은
  *   [visibleRecentSwatches] 로 표면 알파 합성·자기 팔레트 중복 제외를 거친다. 기본값
  *   (`emptyList()`)은 단독 호스팅 계약 테스트가 배선 없이도 동작하게 한다
- * @param onRecentColorUsed 편집 카드가 닫힐 때(닫기·바깥 탭·`Back`·`Esc`·일시정지·이 컴포저블
- *   이탈) 기록할 마지막 확정 RGB 콜백 — 확정이 없었으면 호출되지 않는다. 기본값(`{}`)은
- *   단독 호스팅 계약 테스트가 배선 없이도 동작하게 한다
+ * @param onRecentColorUsed 최근 사용 색 기록 콜백(RGB) — 최근 행 탭은 그 색을 즉시, 편집 카드는
+ *   닫힐 때(닫기·바깥 탭·`Back`·`Esc`·일시정지·이 컴포저블 이탈) 열려 있던 동안의 마지막 확정
+ *   값을 한 번 넘긴다(확정이 없었으면 호출하지 않는다). 기본값(`{}`)은 단독 호스팅 계약 테스트가
+ *   배선 없이도 동작하게 한다
  */
 @Composable
 internal fun ColorPaletteSelector(
@@ -134,9 +138,11 @@ internal fun ColorPaletteSelector(
     // 편집 카드가 열려 있는 동안의 마지막 확정 RGB — currentColor 재키잉에 휩쓸리지 않도록 키
     // 없이 remember(자기 커밋 되먹임 내성).
     var pendingRecentColor by remember { mutableStateOf<Int?>(null) }
+    // 편집 모드 이탈 안전망(onDispose)이 편집 모드에 들어선 시점의 콜백에 고착되지 않도록 최신 참조로 부른다.
+    val currentOnRecentColorUsed by rememberUpdatedState(onRecentColorUsed)
 
     fun flushPending() {
-        pendingRecentColor?.let(onRecentColorUsed)
+        pendingRecentColor?.let(currentOnRecentColorUsed)
         pendingRecentColor = null
     }
 
@@ -222,7 +228,7 @@ internal fun ColorPaletteSelector(
 }
 
 /**
- * 인라인 행의 4번째 슬롯 — 현재 색 표시 + 팝업 여닫이 트리거.
+ * 인라인 행의 4번째 슬롯 — 현재 색 표시 + 팝업 열기 트리거(열린 동안에는 창에 가려 닫는 수단이 아니다).
  *
  * `colorButton-` 접두·`Role.RadioButton` 어느 쪽도 아니다(M6/M7 무오염) — 트리거는 "선택
  * 가능한 프리셋"이 아니라 "더 보기" 진입점이라는 의미론 차이를 태그·role 로 반영한다.

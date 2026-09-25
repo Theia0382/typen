@@ -8,7 +8,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,7 +15,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -27,6 +25,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
@@ -104,7 +103,7 @@ class CustomColorPickerRecordTest : BaseTest() {
     }
 
     /** 카드 헤더의 닫기 버튼(X) — 편집 카드와 창을 함께 닫는다. */
-    private fun collapseSection() {
+    private fun closeEditorCard() {
         composeRule.onNodeWithContentDescription("사용자 지정 색 닫기").performClick()
         composeRule.waitForIdle()
     }
@@ -119,7 +118,7 @@ class CustomColorPickerRecordTest : BaseTest() {
     @Test
     fun `커밋 없이 닫으면 기록이 없다`() {
         openCustomPicker()
-        collapseSection()
+        closeEditorCard()
 
         assertThat(recorded).isEmpty()
     }
@@ -136,7 +135,7 @@ class CustomColorPickerRecordTest : BaseTest() {
         commitHex("1A5E9D")
         assertThat(recorded).isEmpty()
 
-        collapseSection()
+        closeEditorCard()
 
         assertThat(recorded).containsExactly(0x1A5E9D)
     }
@@ -172,6 +171,48 @@ class CustomColorPickerRecordTest : BaseTest() {
     }
 
     /**
+     * 편집 카드가 열려 있는 동안 호출부가 기록 콜백을 바꾼 뒤 셀렉터째 이탈하면, 구조적 안전망의
+     * 플러시는 바뀐(최신) 콜백으로 기록한다 — 편집 모드에 들어선 시점의 콜백에 고착되지 않는다.
+     */
+    @Test
+    fun `편집 카드가 열린 동안 바뀐 기록 콜백으로 셀렉터째 이탈 기록이 간다`() {
+        val firstRecorded = mutableListOf<Int>()
+        val latestRecorded = mutableListOf<Int>()
+        val recordToFirst: (Int) -> Unit = { firstRecorded += it }
+        val recordToLatest: (Int) -> Unit = { latestRecorded += it }
+        var useLatest by mutableStateOf(false)
+        var shown by mutableStateOf(true)
+        composeRule.setContent {
+            DocunoteTheme {
+                if (shown) {
+                    ColorPaletteSelector(
+                        palette = PenColors.ALL,
+                        currentColor = PenColors.BLACK,
+                        onColorSelected = {},
+                        surfaceTag = "penColor",
+                        onRecentColorUsed = if (useLatest) recordToLatest else recordToFirst,
+                        modifier = Modifier.width(208.dp)
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palettePicker-custom").performClick()
+        composeRule.waitForIdle()
+        commitHex("1A5E9C")
+
+        useLatest = true
+        composeRule.waitForIdle()
+        shown = false
+        composeRule.waitForIdle()
+
+        assertWithMessage("편집 모드에 들어선 시점의 기록 콜백이 불렸다").that(firstRecorded).isEmpty()
+        assertThat(latestRecorded).containsExactly(0x1A5E9C)
+    }
+
+    /**
      * 카드가 열린 채 `ON_PAUSE` 가 오면(부모 컴포지션 생명주기 — [PaletteModalWindow] 가
      * 관찰하는 그 생명주기) 골격이 즉시 닫힘을 요청해, 그 시점까지의 커밋값이 기록되고 창이
      * 제거된다. 복귀해도 이미 닫혀 있어 추가 기록은 없다.
@@ -181,6 +222,7 @@ class CustomColorPickerRecordTest : BaseTest() {
         val owner = TestLifecycleOwner().apply { registry.currentState = Lifecycle.State.RESUMED }
         openCustomPicker(lifecycleOwner = owner)
         commitHex("1A5E9C")
+        composeRule.onNodeWithTag("palettePicker-editor").assertExists()
 
         composeRule.runOnUiThread {
             owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
@@ -200,8 +242,7 @@ class CustomColorPickerRecordTest : BaseTest() {
         openCustomPicker()
         commitHex("1A5E9D")
 
-        composeRule.onNodeWithTag("paletteModal-scrim")
-            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.tapPaletteScrimOutsideCard()
         composeRule.waitForIdle()
 
         assertThat(recorded).containsExactly(0x1A5E9D)
@@ -251,7 +292,7 @@ class CustomColorPickerRecordTest : BaseTest() {
         composeRule.waitForIdle()
 
         assertThat(committed).hasSize(1)
-        collapseSection()
+        closeEditorCard()
 
         assertThat(recorded).containsExactly(committed.single() and 0x00FFFFFF)
     }
@@ -281,7 +322,7 @@ class CustomColorPickerRecordTest : BaseTest() {
         commitHex("1A5E9C")
         assertThat(committed).isEqualTo(0x801A5E9C.toInt())
 
-        collapseSection()
+        closeEditorCard()
 
         assertThat(recorded).containsExactly(0x1A5E9C)
     }

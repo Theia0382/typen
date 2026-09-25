@@ -13,8 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
-/** 팝업 콘텐츠 내부 여백. */
-private val PopupContentPadding = 12.dp
+/** 카드 콘텐츠 내부 여백 — 그리드 카드와 커스텀 색 편집 카드([CustomColorPickerPopup])가 공유한다. */
+internal val PopupContentPadding = 12.dp
 
 /** 전체 팔레트 그리드 열 수 — 그리드 행 분할([ColorPalettePopup])과 [PopupContentWidth] 산식이 공유한다. */
 private const val PopupGridColumns = 4
@@ -30,8 +30,11 @@ private const val PopupGridColumns = 4
 private val PopupContentWidth =
     ToolbarDimens.SwatchTouchSlot * PopupGridColumns + ToolbarDimens.SwatchGridGap * (PopupGridColumns - 1)
 
-/** 팝업 Column 의 실제 폭 — 콘텐츠 폭 + 좌우 패딩. */
-private val PopupOuterWidth = PopupContentWidth + PopupContentPadding * 2
+/**
+ * 카드 콘텐츠 Column 의 실제 폭 — 콘텐츠 폭 + 좌우 패딩. 커스텀 색 편집 카드
+ * ([CustomColorPickerPopup])도 같은 폭을 써서, 한 창 안에서 카드를 바꿔도 같은 자리 · 같은 폭이다.
+ */
+internal val PopupOuterWidth = PopupContentWidth + PopupContentPadding * 2
 
 /**
  * 색상 선택 카드 콘텐츠 — 스와치 그리드([ColorButton]) + 최근 사용 색 행([RecentColorRow],

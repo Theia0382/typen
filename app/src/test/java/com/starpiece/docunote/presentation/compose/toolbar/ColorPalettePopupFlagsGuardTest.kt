@@ -68,7 +68,7 @@ class ColorPalettePopupFlagsGuardTest : BaseTest() {
             .filter { it.javaClass.simpleName == POPUP_LAYOUT_VIEW_SIMPLE_NAME }
 
     /**
-     * G71 — 트리거 클릭이 여는 창이 채택하는 `WindowManager.LayoutParams.flags` 가
+     * 트리거 클릭이 여는 창이 채택하는 `WindowManager.LayoutParams.flags` 가
      * `FLAG_NOT_FOCUSABLE` 없이 `FLAG_WATCH_OUTSIDE_TOUCH` 를 갖는다(`focusable = true`) —
      * 카드 밖 탭 dismiss 트리거는 받되, focus·IME 타깃은 창이 그대로 갖는다.
      */
@@ -105,7 +105,7 @@ class ColorPalettePopupFlagsGuardTest : BaseTest() {
     }
 
     /**
-     * G72 — 창이 열려 있어도 활동 `onBackPressedDispatcher` 는 활성 콜백을 갖지 않는다(창 자신이
+     * 창이 열려 있어도 활동 `onBackPressedDispatcher` 는 활성 콜백을 갖지 않는다(창 자신이
      * `Back` 을 받는다 — activity dispatcher 비경유). `PopupLayout` view 에 직접 `KEYCODE_BACK`
      * 을 배달하면 창이 닫혀 그리드 노드가 사라진다.
      */
@@ -135,7 +135,7 @@ class ColorPalettePopupFlagsGuardTest : BaseTest() {
     }
 
     /**
-     * G73 — 그리드에서 "사용자 지정…" 으로 넘어가도 `PopupLayout` view 인스턴스가 그대로다(한
+     * 그리드에서 "사용자 지정…" 으로 넘어가도 `PopupLayout` view 인스턴스가 그대로다(한
      * 창 안에서 카드만 교체되고 창 자신은 추가·제거되지 않는다). 교체 뒤에는 편집 카드가 뜨고
      * 그리드 노드는 사라진다.
      */

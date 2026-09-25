@@ -141,7 +141,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  *   섹션과 같은 형태). non-null 이면 각 방향 버튼의 `enabled` 는 그 [OverlayReorder] 의
  *   [Set.contains] 여부다(crop 세션 중에는 호출부가 빈 집합을 내려보내 전 버튼 비활성).
  * @param onReorder 순서 조정 버튼 tap 콜백 — 선택된 [OverlayReorder] 전달
- * @param onFocusClaimChanged 색상 팔레트 모달 창의 편집형 양보(claim) 신호 — 필수
+ * @param onFocusClaimChanged 색상 팔레트 모달 창이 열린 동안의 양보(claim) 신호 — 필수
  *   파라미터(기본값 없음, editor Spec §18.2 [계약]). [ToolbarPanel] 이 그대로 중계한다.
  * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — 선 색상·채우기 색상·
  *   [ImageBorderSection] 테두리 색상 [ColorPaletteSelector] 로 그대로 관통한다. 기본값
@@ -527,7 +527,7 @@ fun InsertTab(
  *
  * @param selectedImageStyle 선택 Image 의 스타일 (표시값 + with* builder base)
  * @param onImageStyleChanged Image 스타일 변경 콜백
- * @param onFocusClaimChanged 테두리 색상 팔레트 모달 창의 편집형 양보(claim) 신호 —
+ * @param onFocusClaimChanged 테두리 색상 팔레트 모달 창이 열린 동안의 양보(claim) 신호 —
  *   [InsertTab] 파라미터 단순 중계
  * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — 테두리 색상
  *   [ColorPaletteSelector] 로 그대로 관통한다. [InsertTab] 파라미터 단순 중계

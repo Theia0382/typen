@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -8,12 +7,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.preferences.RecentColorRepository
+import com.starpiece.docunote.presentation.compose.toolbar.tapPaletteScrimOutsideCard
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -88,8 +87,7 @@ class RecentColorEndToEndGuardTest : BaseTest() {
         // 열려 있는 그리드를 트리거 재클릭으로는 닫을 수 없다. HOME 컴포저블이
         // 컴포지션을 떠나며 이 팝업의 임시 UI 상태(paletteMode)도 함께 소멸하므로 닫지
         // 않아도 안전하지만, 다음 단언 대상과 무관한 열린 창을 남기지 않는다.
-        composeTestRule.onNodeWithTag("paletteModal-scrim")
-            .performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.tapPaletteScrimOutsideCard()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithContentDescription("삽입").performClick()

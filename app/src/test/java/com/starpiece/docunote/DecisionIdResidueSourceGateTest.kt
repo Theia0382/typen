@@ -228,6 +228,7 @@ class DecisionIdResidueSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalPlacementTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindowTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalTestActions.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
