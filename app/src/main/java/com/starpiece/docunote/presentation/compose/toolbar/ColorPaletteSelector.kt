@@ -61,7 +61,10 @@ private val TriggerArrowIconSize = 12.dp
  * **트리거**: 4번째 슬롯 — 48dp 슬롯 + 36dp 현재색 원(스와치와 동일 시각 규칙) + 우하단
  * `ArrowDropDown` 배지. `clickable(role = Button)` 이며 `Role.RadioButton` 이 아니다 (목업
  * `Role.RadioButton` 계수 오염 방지). 내부 `expanded` 상태는 팝업 가시성 전용 임시 UI 상태로,
- * 도메인·커밋 상태가 아니므로 이 컴포넌트의 "상태 비보유" 규약에 저촉되지 않는다.
+ * 도메인·커밋 상태가 아니므로 이 컴포넌트의 "상태 비보유" 규약에 저촉되지 않는다. 팔레트
+ * 재선택을 열린 커스텀 피커 절에 알리는 재선택 통로([PaletteReselectionRelay])도 이
+ * 컴포넌트가 지역 `remember` 로 쥐지만, 색이나 대기값 같은 값을 보관하지 않고 리스너 참조
+ * 1개만 가지는 통로일 뿐이라 같은 "상태 비보유" 규약에 저촉되지 않는다.
  *
  * **팝업**: 트리거를 감싸는 `Box` 안에 [ColorPalettePopup] 을 앵커한다 (`LibraryItemCard.kt`
  * 의 `Box { IconButton + DropdownMenu }` 형상과 동형). 팝업은 스와치 그리드·최근 사용 색 행
@@ -69,14 +72,17 @@ private val TriggerArrowIconSize = 12.dp
  * (HSV·HEX)는 팝업 밖 인라인 절([CustomColorPickerSection])에 있다. 최근 행에 보일 목록은
  * [recentColors] 를 [visibleRecentSwatches] 로 이 표면의 alpha 합성·자기 팔레트 중복 제외를
  * 거쳐 만들고, 최근 행 탭은 그 합성색을 [onColorSelected] 로 커밋한 뒤 RGB 를
- * [onRecentColorUsed] 로 넘긴다(목록 맨 앞으로 이동).
+ * [onRecentColorUsed] 로 넘긴다(목록 맨 앞으로 이동). 인라인 프리셋·팝업 그리드·최근 행 세
+ * 탭은 모두 커밋 전에 열린 커스텀 피커 절에 재선택을 동기로 알리는 한 통로([selectFromPalette]
+ * 지역 함수 → [PaletteReselectionRelay])를 지난다 — 절이 방금 확정한 값을 아직 보여주고 있고
+ * 고른 값이 다르면, 절이 그 값의 기록 대기를 스스로 폐기한다.
  *
  * **인라인 절 열기/닫기**: "사용자 지정…" 탭은 팝업을 닫고(`expanded = false`) 절을 펼친다
  * (`customPickerVisible = true`, 기본 접힘). 사용자가 절을 닫는 수단은 절 헤더의 접기 버튼
  * 뿐이고, 이 컴포넌트의 호출 지점이 컴포지션을 떠나면(탭 전환·표면 조건 해제·편집 화면 이탈)
- * 절도 함께 사라진다 — 둘 다 절 닫힘이며, 절이 열려 있던 동안의 마지막 커밋값이
- * [onRecentColorUsed] 로 기록되는 시점이다. 절은 이 컴포넌트가 hoist 하는 지역 상태
- * ([customPickerVisible])이며 호출부로 상향하지 않는다.
+ * 절도 함께 사라진다 — 둘 다 절 닫힘이며, 절이 열려 있던 동안의 마지막 커밋값(팔레트
+ * 재선택으로 대기에서 폐기되지 않은 값)이 [onRecentColorUsed] 로 기록되는 시점이다. 절은 이
+ * 컴포넌트가 hoist 하는 지역 상태([customPickerVisible])이며 호출부로 상향하지 않는다.
  *
  * **Back 복원**: 팝업이 non-focusable 이라 시스템 Back 을 창으로 받지 못하므로,
  * `BackHandler(enabled = expanded)` 로 팝업 열림 동안 Back 을 소비해 닫는다 — 편집 화면의
@@ -124,6 +130,16 @@ internal fun ColorPaletteSelector(
     val recentSwatches = remember(recentColors, palette, customAlpha) {
         visibleRecentSwatches(recentColors, palette, customAlpha)
     }
+    // 팔레트 재선택을 열린 커스텀 피커 절에 알리는 통로 — 이 표면 하나가 소유하고 다른
+    // 셀렉터와 공유하지 않는다.
+    val reselectionRelay = remember { PaletteReselectionRelay() }
+
+    // 인라인 프리셋·팝업 그리드·최근 행이 공유하는 팔레트 재선택 깔때기 — 커밋보다 먼저
+    // 재선택을 통지한다(절이 아직 확정값을 보여 주고 있을 때만 그 값의 기록 대기를 폐기한다).
+    fun selectFromPalette(argb: Int) {
+        reselectionRelay.notifyReselected(argb)
+        onColorSelected(argb)
+    }
 
     BackHandler(enabled = expanded) { expanded = false }
 
@@ -139,7 +155,7 @@ internal fun ColorPaletteSelector(
                 ColorButton(
                     color = swatchColor,
                     selected = swatchColor == currentColor,
-                    onClick = { onColorSelected(swatchColor) },
+                    onClick = { selectFromPalette(swatchColor) },
                 )
             }
             Box {
@@ -153,7 +169,7 @@ internal fun ColorPaletteSelector(
                     onDismissRequest = { expanded = false },
                     palette = palette,
                     currentColor = currentColor,
-                    onColorSelected = onColorSelected,
+                    onColorSelected = ::selectFromPalette,
                     onCustomPickerRequested = {
                         expanded = false
                         customPickerVisible = true
@@ -161,7 +177,7 @@ internal fun ColorPaletteSelector(
                     recentSwatches = recentSwatches,
                     surfaceTag = surfaceTag,
                     onRecentSwatchSelected = { argb ->
-                        onColorSelected(argb)
+                        selectFromPalette(argb)
                         onRecentColorUsed(argb and 0x00FFFFFF)
                     },
                 )
@@ -174,6 +190,7 @@ internal fun ColorPaletteSelector(
                 onColorSelected = onColorSelected,
                 onFocusClaimChanged = onFocusClaimChanged,
                 onRecentColorRecorded = onRecentColorUsed,
+                reselectionRelay = reselectionRelay,
                 onCollapse = { customPickerVisible = false },
             )
         }
