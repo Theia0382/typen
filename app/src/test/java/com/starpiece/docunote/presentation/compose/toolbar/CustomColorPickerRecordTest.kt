@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -48,19 +49,30 @@ class CustomColorPickerRecordTest : BaseTest() {
     val composeRule = createComposeRule()
 
     private val recorded = mutableListOf<Int>()
+    private val committed = mutableListOf<Int>()
 
+    /**
+     * 실 호스트처럼 커밋값이 곧바로 [ColorPaletteSelector] 의 `currentColor` 로 되돌아오게
+     * 호스팅한다 — 절의 피커 base 는 `currentColor` 를 key 로 재정렬되므로, 현재색이 고정된
+     * 호스트에서는 "커밋·프리셋 탭으로 현재색이 바뀌어도 기록 대기값이 살아남는가" 가 판별되지
+     * 않는다.
+     */
     private fun openCustomPicker(
         palette: List<Int> = PenColors.ALL,
         customAlpha: Int = 0xFF,
         lifecycleOwner: LifecycleOwner? = null,
     ) {
         composeRule.setContent {
+            var currentColor by remember { mutableStateOf(PenColors.BLACK) }
             val content = @androidx.compose.runtime.Composable {
                 DocunoteTheme {
                     ColorPaletteSelector(
                         palette = palette,
-                        currentColor = PenColors.BLACK,
-                        onColorSelected = {},
+                        currentColor = currentColor,
+                        onColorSelected = {
+                            committed += it
+                            currentColor = it
+                        },
                         surfaceTag = "penColor",
                         customAlpha = customAlpha,
                         onRecentColorUsed = { recorded += it },
@@ -170,10 +182,10 @@ class CustomColorPickerRecordTest : BaseTest() {
         composeRule.onNodeWithTag("palettePicker-sv").performTouchInput { up() }
         composeRule.waitForIdle()
 
+        assertThat(committed).hasSize(1)
         collapseSection()
 
-        assertThat(recorded).hasSize(1)
-        assertThat(recorded[0] and 0xFF000000.toInt()).isEqualTo(0)
+        assertThat(recorded).containsExactly(committed.single() and 0x00FFFFFF)
     }
 
     @Test
@@ -206,6 +218,10 @@ class CustomColorPickerRecordTest : BaseTest() {
         assertThat(recorded).containsExactly(0x1A5E9C)
     }
 
+    /**
+     * 커밋 뒤 인라인 프리셋 탭이 호스트의 현재색을 바꿔도(피커 base 재정렬 — 프리셋 탭은 커밋이
+     * 아니라 기록 대상도 아니다) 절 개방 동안의 커밋값 기록 대기는 남는다.
+     */
     @Test
     fun `HEX 커밋 후 인라인 프리셋을 탭해도 대기값은 유지된다`() {
         openCustomPicker()
@@ -213,6 +229,30 @@ class CustomColorPickerRecordTest : BaseTest() {
 
         composeRule.onNodeWithTag("colorButton-${PenColors.RED.toColorHexTag()}").performClick()
         composeRule.waitForIdle()
+        assertThat(committed).containsExactly(0xFF1A5E9C.toInt(), PenColors.RED).inOrder()
+
+        collapseSection()
+
+        assertThat(recorded).containsExactly(0x1A5E9C)
+    }
+
+    /**
+     * 대기값이 현재색을 key 로 재생성되면 안 된다는 판별 leg — 절을 연 뒤 프리셋 탭으로 현재색을
+     * 먼저 바꾸고, 그 다음 커밋하고, 다시 프리셋 탭으로 현재색을 바꾼 뒤 접는다. 대기값 상태가
+     * 현재색이 바뀔 때마다 새로 만들어지면, 절 이탈 시점에 읽히는 상태(절이 처음 뜰 때 잡힌
+     * 것)에는 커밋값이 한 번도 쓰이지 않아 빈 기록이 된다.
+     */
+    @Test
+    fun `현재색이 커밋 앞뒤로 바뀌어도 기록은 그 커밋값이다`() {
+        openCustomPicker()
+        composeRule.onNodeWithTag("colorButton-${PenColors.BLUE.toColorHexTag()}").performClick()
+        composeRule.waitForIdle()
+        commitHex("1A5E9C")
+        composeRule.onNodeWithTag("colorButton-${PenColors.RED.toColorHexTag()}").performClick()
+        composeRule.waitForIdle()
+        assertThat(committed)
+            .containsExactly(PenColors.BLUE, 0xFF1A5E9C.toInt(), PenColors.RED)
+            .inOrder()
 
         collapseSection()
 

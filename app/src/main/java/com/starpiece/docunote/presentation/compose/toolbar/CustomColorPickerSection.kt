@@ -33,14 +33,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
  * key 로 재정렬되므로, 절을 접었다 다시 펼치거나 외부에서 색이 바뀌면(팔레트 프리셋 클릭 등)
  * 조작 중이던 값이 폐기되고 새 base 에서 다시 시작한다(팝업 시절과 동일 의미론).
  *
- * **커밋** — `(customAlpha shl 24) or rgb` 로 합성해 [onColorSelected] 를 호출한다. commit
- * 후에도 절은 유지된다(연속 미세조정 허용, 닫기는 헤더의 접기 버튼 전용). 색상 코드 필드는
- * 유효 6자리가 되는 순간 commit 하고, 색 고르기 면은 제스처 종료마다 commit 한다 — 두 표면
- * 모두 확정 키 없이 조작 단위 종료 = commit 1회다.
+ * **커밋** — 표면 알파 합성 산식 [composeSurfaceColor] 로 합성해 [onColorSelected] 를
+ * 호출한다(미리보기 칩도 같은 산식). commit 후에도 절은 유지된다(연속 미세조정 허용 — commit 이
+ * 절을 닫지 않는다). 색상 코드 필드는 유효 6자리가 되는 순간 commit 하고, 색 고르기 면은 제스처
+ * 종료마다 commit 한다 — 두 표면 모두 확정 키 없이 조작 단위 종료 = commit 1회다.
  *
  * **열기/닫기** — 이 컴포저블 자신은 가시성을 소유하지 않는다(호출부
- * [ColorPaletteSelector] 가 `customPickerVisible` 로 제어). 헤더의 접기 버튼이 [onCollapse] 를
- * 호출할 뿐이다.
+ * [ColorPaletteSelector] 가 `customPickerVisible` 로 제어). 사용자가 절을 닫는 수단은 헤더의
+ * 접기 버튼([onCollapse] 호출)뿐이고, 호출부가 이 컴포저블 호출 자체를 그만두면(탭 전환·표면
+ * 조건 해제·편집 화면 이탈) 절도 함께 사라진다 — 두 경우 모두 아래 최근 사용 색 기록의 "절
+ * 닫힘" 이다.
  *
  * **최근 사용 색 기록** — 이 절이 열려 있는 동안의 마지막 커밋값 1건을 [onRecentColorRecorded]
  * 로 기록한다(커밋이 한 번도 없었으면 기록하지 않는다). 기록 지점은 두 곳이다:
@@ -85,7 +87,7 @@ internal fun CustomColorPickerSection(
     fun commitFromPicker(rgb: Int) {
         pickerRgb = rgb
         pendingRecentColor = rgb
-        onColorSelected((customAlpha shl 24) or rgb)
+        onColorSelected(composeSurfaceColor(customAlpha, rgb))
     }
 
     // 컴포지션 이탈(접기·탭 전환·표면 조건 해제 등 전부가 이 한 사건으로 수렴) — 대기값이
@@ -132,7 +134,7 @@ internal fun CustomColorPickerSection(
             }
         }
         SwatchVisual(
-            color = (customAlpha shl 24) or pickerRgb,
+            color = composeSurfaceColor(customAlpha, pickerRgb),
             diameter = ToolbarDimens.SwatchVisualDiameter,
             drawOutline = true,
             // 미리보기 칩은 색-파생이 아닌 고정 의미 태그를 쓴다(1노드 1태그).

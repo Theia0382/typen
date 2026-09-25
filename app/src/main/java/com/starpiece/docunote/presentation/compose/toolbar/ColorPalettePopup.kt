@@ -18,6 +18,9 @@ import androidx.compose.ui.window.PopupProperties
 /** 팝업 콘텐츠 내부 여백. */
 private val PopupContentPadding = 12.dp
 
+/** 전체 팔레트 그리드 열 수 — 그리드 행 분할([ColorPalettePopup])과 [PopupContentWidth] 산식이 공유한다. */
+private const val PopupGridColumns = 4
+
 /**
  * 팝업 **콘텐츠** 폭 — 4×[ToolbarDimens.SwatchTouchSlot] + 3×[ToolbarDimens.SwatchGridGap] = 216dp.
  *
@@ -26,7 +29,8 @@ private val PopupContentPadding = 12.dp
  * 4번째 열이 `216 − 2×패딩 − 3×(48+8)` 로 눌린다. 패딩은 반드시 이 폭 **바깥**에 더한다
  * ([PopupOuterWidth]).
  */
-private val PopupContentWidth = ToolbarDimens.SwatchTouchSlot * 4 + ToolbarDimens.SwatchGridGap * 3
+private val PopupContentWidth =
+    ToolbarDimens.SwatchTouchSlot * PopupGridColumns + ToolbarDimens.SwatchGridGap * (PopupGridColumns - 1)
 
 /** 팝업 Column 의 실제 폭 — 콘텐츠 폭 + 좌우 패딩. */
 private val PopupOuterWidth = PopupContentWidth + PopupContentPadding * 2
@@ -95,7 +99,7 @@ internal fun ColorPalettePopup(
                 modifier = Modifier.selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(ToolbarDimens.SwatchGridGap),
             ) {
-                palette.chunked(4).forEach { row ->
+                palette.chunked(PopupGridColumns).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(ToolbarDimens.SwatchGridGap)) {
                         row.forEach { swatchColor ->
                             ColorButton(

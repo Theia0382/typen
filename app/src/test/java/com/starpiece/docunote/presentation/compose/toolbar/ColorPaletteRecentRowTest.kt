@@ -87,9 +87,9 @@ class ColorPaletteRecentRowTest : BaseTest() {
             it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("paletteColor-") == true
         }
 
-    // 실 팔레트와 충돌하지 않는 6개의 임의 RGB — 각 값을 0xFF/0x80 alpha 로 합성해도
-    // PenColors/HighlighterColors/TextColors 어느 팔레트와도 우연히 겹치지 않는다.
-    private val sixArbitraryRecent = listOf(0x1A5E9C, 0x2A9D8F, 0x3A0CA3, 0x4CC9F0, 0x5A189A, 0x6A994E)
+    // 사용자 색 6개 — 텍스트·펜·형광펜·선·채우기·이미지 테두리 6표면 팔레트 어느 집합에도 없는
+    // RGB 라, 어느 표면 alpha 로 합성해도 표면 팔레트 중복 제외에 걸리지 않는다.
+    private val sixArbitraryRecent = listOf(0x1A5E9C, 0x2A9D8F, 0x264653, 0xE9C46A, 0xF4A261, 0xE76F51)
 
     @Test
     fun `최근 색이 없으면 행도 라벨도 없다`() {
@@ -110,9 +110,10 @@ class ColorPaletteRecentRowTest : BaseTest() {
         val lefts = hexes.map {
             composeRule.onNodeWithTag("recentColor-penColor-$it").getBoundsInRoot().left.value
         }
-        assertWithMessage("최근 행 노드의 left 좌표가 입력 순서(오름차순)와 일치하지 않는다: $lefts")
+        // 엄격 증가 — 같은 left 에 겹쳐 쌓인 배치(오름차순 비교가 자명하게 참이 되는 형태)도 RED.
+        assertWithMessage("최근 행 노드의 left 좌표가 입력 순서대로 엄격히 증가하지 않는다: $lefts")
             .that(lefts)
-            .isEqualTo(lefts.sorted())
+            .isInStrictOrder()
     }
 
     @Test
@@ -143,22 +144,23 @@ class ColorPaletteRecentRowTest : BaseTest() {
 
     @Test
     fun `최근 행 탭은 색을 커밋하고 최근 색 사용 콜백을 부르며 팝업을 닫는다`() {
-        var committed: Int? = null
-        var used: Int? = null
+        val committed = mutableListOf<Int>()
+        val used = mutableListOf<Int>()
         setSelectorAndOpenPopup(
             palette = HighlighterColors.ALL,
             customAlpha = 0x80,
             recentColors = listOf(0x1A5E9C),
-            onColorSelected = { committed = it },
-            onRecentColorUsed = { used = it },
+            onColorSelected = { committed += it },
+            onRecentColorUsed = { used += it },
         )
 
         val hex = (0x801A5E9C.toInt()).toColorHexTag()
         composeRule.onNodeWithTag("recentColor-penColor-$hex").performClick()
         composeRule.waitForIdle()
 
-        assertThat(committed).isEqualTo(0x801A5E9C.toInt())
-        assertThat(used).isEqualTo(0x1A5E9C)
+        // 탭 1회 = 커밋 1회 + 기록 1회 (합성 ARGB 커밋, RGB 기록).
+        assertThat(committed).containsExactly(0x801A5E9C.toInt())
+        assertThat(used).containsExactly(0x1A5E9C)
         composeRule.onAllNodes(paletteGridNodesMatcher()).assertCountEquals(0)
         composeRule.onAllNodes(recentRowNodesMatcher()).assertCountEquals(0)
     }
@@ -176,6 +178,26 @@ class ColorPaletteRecentRowTest : BaseTest() {
             val bounds = composeRule.onNodeWithTag("recentColor-penColor-$hex").getBoundsInRoot()
             assertWithMessage("recent[$i] width").that(bounds.widthDp()).isWithin(0.02f).of(36.0f)
             assertWithMessage("recent[$i] height").that(bounds.heightDp()).isWithin(0.02f).of(36.0f)
+        }
+    }
+
+    /**
+     * 6칸이 팝업 콘텐츠 폭 216dp 안에 들어가는 근거는 슬롯 36dp 에 더해 **간격 0** 이다 — 이웃
+     * 슬롯의 left 차가 전건 36dp 여야 한다(간격이 끼면 피치가 36dp 를 넘고, 겹치면 모자란다).
+     */
+    @Test
+    fun `최근 행 6노드는 간격 없이 36dp 피치로 이어진다`() {
+        setSelectorAndOpenPopup(recentColors = sixArbitraryRecent)
+
+        val lefts = sixArbitraryRecent.map { rgb ->
+            val hex = (0xFF000000.toInt() or rgb).toColorHexTag()
+            composeRule.onNodeWithTag("recentColor-penColor-$hex").getBoundsInRoot().left.value
+        }
+        lefts.zipWithNext().forEachIndexed { i, (left, nextLeft) ->
+            assertWithMessage("recent[$i] → recent[${i + 1}] 피치 (lefts=$lefts)")
+                .that(nextLeft - left)
+                .isWithin(0.02f)
+                .of(36.0f)
         }
     }
 

@@ -91,7 +91,10 @@ internal enum class SwatchTagScheme(val slotPrefix: String, val visualPrefix: St
  *   `outline`).
  * - 선택: 시각 원을 감싸는 이중 링 — [표면색 간극 2dp] ← [primary 외곽 2.5dp] (외경
  *   `visualDiameter + 9dp`, 기본 45dp ≤ 48dp 슬롯) + 중앙 체크 [ToolbarDimens.SwatchCheckIcon]
- *   (20dp).
+ *   (20dp). 외경이 [touchSlot] 보다 크면 링 박스는 슬롯 크기로 잘린다(`size` 는 들어오는
+ *   제약을 넘지 않는다) — 최근 사용 색 행(시각 원 28dp · 슬롯 36dp)은 외경 37dp 가 36dp 로
+ *   잘려, 간극 링이 primary 링 안쪽 0.5dp 를 덮어 primary 링이 2dp 두께로 보인다. 링은 슬롯
+ *   밖으로 번지지 않으므로 간격 0 으로 붙은 이웃 스와치와 겹치지 않는다.
  * - `alpha < 0xFF` 인 색은 시각 원 안에 6dp 타일 체커보드를 깐 뒤 색을 합성한다.
  *
  * @param color ARGB 색상 값 (Int 형식)

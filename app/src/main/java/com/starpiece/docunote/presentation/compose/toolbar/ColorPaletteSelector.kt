@@ -64,13 +64,19 @@ private val TriggerArrowIconSize = 12.dp
  * 도메인·커밋 상태가 아니므로 이 컴포넌트의 "상태 비보유" 규약에 저촉되지 않는다.
  *
  * **팝업**: 트리거를 감싸는 `Box` 안에 [ColorPalettePopup] 을 앵커한다 (`LibraryItemCard.kt`
- * 의 `Box { IconButton + DropdownMenu }` 형상과 동형). 팝업은 스와치 그리드와
- * "사용자 지정…" 항목만 갖는 non-focusable 창이다 — 커스텀 피커(HSV·HEX)는 팝업 밖 인라인
- * 절([CustomColorPickerSection])에 있다.
+ * 의 `Box { IconButton + DropdownMenu }` 형상과 동형). 팝업은 스와치 그리드·최근 사용 색 행
+ * (최근 색이 있을 때만)·"사용자 지정…" 항목을 갖는 non-focusable 창이다 — 커스텀 피커
+ * (HSV·HEX)는 팝업 밖 인라인 절([CustomColorPickerSection])에 있다. 최근 행에 보일 목록은
+ * [recentColors] 를 [visibleRecentSwatches] 로 이 표면의 alpha 합성·자기 팔레트 중복 제외를
+ * 거쳐 만들고, 최근 행 탭은 그 합성색을 [onColorSelected] 로 커밋한 뒤 RGB 를
+ * [onRecentColorUsed] 로 넘긴다(목록 맨 앞으로 이동).
  *
  * **인라인 절 열기/닫기**: "사용자 지정…" 탭은 팝업을 닫고(`expanded = false`) 절을 펼친다
- * (`customPickerVisible = true`, 기본 접힘). 닫기는 절 헤더의 접기 버튼뿐이다. 절은 이
- * 컴포넌트가 hoist 하는 지역 상태([customPickerVisible])이며 호출부로 상향하지 않는다.
+ * (`customPickerVisible = true`, 기본 접힘). 사용자가 절을 닫는 수단은 절 헤더의 접기 버튼
+ * 뿐이고, 이 컴포넌트의 호출 지점이 컴포지션을 떠나면(탭 전환·표면 조건 해제·편집 화면 이탈)
+ * 절도 함께 사라진다 — 둘 다 절 닫힘이며, 절이 열려 있던 동안의 마지막 커밋값이
+ * [onRecentColorUsed] 로 기록되는 시점이다. 절은 이 컴포넌트가 hoist 하는 지역 상태
+ * ([customPickerVisible])이며 호출부로 상향하지 않는다.
  *
  * **Back 복원**: 팝업이 non-focusable 이라 시스템 Back 을 창으로 받지 못하므로,
  * `BackHandler(enabled = expanded)` 로 팝업 열림 동안 Back 을 소비해 닫는다 — 편집 화면의
