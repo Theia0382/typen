@@ -41,7 +41,9 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * [EditorInputLayer]
  * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (제스처 cascade
  * 경유 — pan/zoom 판정 결과를 clamp), [EditorCanvas] 자신의 재-clamp write effect (문서·viewport
- * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용), 그리고 [EditorCanvas] 자신의 초기 center
+ * 기하 변화 시 사용자 조작과 무관하게 clamp 를 재적용 — 단 문서 최대 폭이 바뀐 사용자 변형
+ * 상태에서는 [constrainTransformKeepingCenterAxis] 가 중심축 보정 뒤 이 메서드를 대신 경유한다),
+ * 그리고 [EditorCanvas] 자신의 초기 center
  * write (`LaunchedEffect` 안 [computeInitialTransform] 호출 결과를 유효 viewport 로 한 번 더
  * clamp 합성 — basis 높이로 산출된 fit 결과를 유효 밴드 안으로 접어 넣는다). [EditorInputLayer] 는
  * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환

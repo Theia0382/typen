@@ -11,8 +11,8 @@ import org.junit.Test
  * 순수 JVM 진리표 단위 테스트 ([CenterTriggerDecisionTest] 와 동형 — Android/Compose 비의존 순수
  * 함수라 Robolectric 없이 plain JUnit 으로 직접 검증한다).
  *
- * 4 조건(직전 스냅숏 존재 · 사용자 변형 상태 · 같은 문서 · 같은 dpi · 폭 변화)을 모두 충족할 때만
- * true — 하나라도 깨지면 false. "래치 false → false" 행이 CenterTrigger 재-fit 과의 이중 적용을
+ * 5 조건(직전 스냅숏 존재 · 사용자 변형 상태 · 같은 문서 · 같은 dpi · 폭 변화)을 모두 충족할 때만
+ * true — 하나라도 깨지면 false(행마다 나머지 4 조건은 참으로 두고 한 조건만 깬다). "래치 false → false" 행이 CenterTrigger 재-fit 과의 이중 적용을
  * effect 실행 순서와 무관하게 차단하는 서로소 근거다.
  *
  * @see ContentWidthReclampDecision

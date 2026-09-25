@@ -63,10 +63,10 @@ import org.robolectric.annotation.Config
  *
  * 기존 center effect(`EditorCanvas.kt` `LaunchedEffect(Unit)`+`snapshotFlow`)는 폭 변화에도
  * 재발화한다(`!userHasTransformed` 게이트). 검증 대상은 그 effect 가 아니라 재-clamp effect 이므로,
- * G10·G10-b·G10-c 는 `pageJumpRequest` 로 1 회 점프해 `userHasTransformed = true` 를 래치한 뒤에만
- * 폭·높이를 dispatch 한다 — 래치 없이 변경하면 기존 center effect 가 재발화해 재-clamp effect
- * 유무와 무관하게 항상 올바른 값이 나와(vacuous) 가드가 무의미해진다. G10-a 는 의도적으로 래치를
- * 생략한 인접 대조 leg 다.
+ * 본 단언 leg·높이 변경 leg·Undo 복귀 leg·문서 전환 leg 는 `pageJumpRequest` 로 1 회 점프해
+ * `userHasTransformed = true` 를 래치한 뒤에만 폭·높이를 dispatch 한다 — 래치 없이 변경하면 기존
+ * center effect 가 재발화해 재-clamp effect 유무와 무관하게 항상 올바른 값이 나와(vacuous) 가드가
+ * 무의미해진다. 래치 없는 leg 는 의도적으로 래치를 생략한 인접 대조 leg 다.
  *
  * # 픽스처 — regime (b) 진입
  *
@@ -86,10 +86,11 @@ import org.robolectric.annotation.Config
  *
  * # pre-fix RED
  *
- * G10 은 재-clamp effect 에 중심축 보정 분기가 없는 pre-fix HEAD 에서 RED 로 실측되었다 —
- * 보정 없이 clamp 만 하면 옛 offsetX(2500, screenX=-250)에 고착되어 기대
- * 리터럴(3500, screenX=-500)과 250px 어긋난다. G10-a/b/c 는 pre-fix 에도 GREEN 인 인접 대조 leg
- * 다(각 테스트 KDoc 참조).
+ * 본 단언 leg(래치 후 최대 폭 확장)는 재-clamp effect 에 중심축 보정 분기가 없는 pre-fix HEAD 에서
+ * RED 로 실측되었다 — 보정 없이 clamp 만 하면 옛 offsetX(2500, screenX=-250)에 고착되어 기대
+ * 리터럴(3500, screenX=-500)과 250px 어긋난다. 래치 없는 leg·높이 변경 leg·Undo 복귀 leg 는
+ * pre-fix 에도 GREEN 인 인접 대조 leg 다(각 구획 주석 참조). 문서 전환 leg 는 보정 분기가 생긴 뒤에
+ * 직전 폭 보관소의 문서별 seed 가 빠지는 회귀를 판별한다.
  *
  * @see DocumentShrinkReclampGuardTest
  */
@@ -118,7 +119,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
     private val centeredOffsetX = (wideWidthPx - viewportWidthPx) / 2f // 2500
 
     // ============================================================
-    // G10 — 래치 후 최대 폭 확장: 중심축 보정이 발화해 offsetX 가 새 중심값(3500)으로 이동한다.
+    // 본 단언 — 래치 후 최대 폭 확장: 중심축 보정이 발화해 offsetX 가 새 중심값(3500)으로 이동한다.
     // ============================================================
 
     @Test
@@ -191,8 +192,11 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // G10-a — 래치 없이 같은 폭 변화: 기존 center effect 가 재-fit 해 같은 결과(3500)에 도달한다
-    //   (재-clamp effect 유무와 무관 — 인접 대조).
+    // 인접 대조 — 래치 없이 같은 폭 변화: 기존 center effect 가 재-fit 해 같은 결과(3500)에 도달한다.
+    //   보정 술어의 래치 조건이 빠지면(이중 적용) 재-fit 3500 위에 보정 +1000 이 겹쳐 4500
+    //   (screenX=-750)이 되어 RED 가 된다 — 단 이 판별은 center effect 가 재-clamp effect 보다 먼저
+    //   쓰는 실행 순서에서만 성립한다(반대 순서면 보정 뒤 재-fit 이 덮어써 GREEN). 실행 순서와
+    //   무관한 봉인은 ContentWidthReclampDecisionTest 의 "사용자 변형 상태가 아니면 false" 행이 진다.
     // ============================================================
 
     @Test
@@ -251,7 +255,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // G10-b — 래치 후 높이만 변경: 폭 불변이라 보정이 발화하지 않는다(인접 대조).
+    // 인접 대조 — 래치 후 높이만 변경: 폭 불변이라 보정이 발화하지 않는다.
     // ============================================================
 
     @Test
@@ -311,7 +315,7 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
     }
 
     // ============================================================
-    // G10-c — 래치 → 확장 → Undo: 대칭 복귀로 옛 중심값(2500)으로 돌아온다(인접 대조).
+    // 인접 대조(대칭 봉인) — 래치 → 확장 → Undo: 대칭 복귀로 옛 중심값(2500)으로 돌아온다.
     // ============================================================
 
     @Test
@@ -382,6 +386,85 @@ class ContentWidthCenterAxisReclampGuardTest : BaseTest() {
             "인접 대조(대칭 봉인) — 확장 후 Undo 뒤 CONTENT_ANCHOR root X 가 옛 중심값(rootX=" +
                 "$expectedRootXAfterUndo) 으로 복귀하지 않았다 (실측=$actualRootXAfterUndo)"
         ).that(actualRootXAfterUndo.toDouble()).isWithin(1.0).of(expectedRootXAfterUndo.toDouble())
+    }
+
+    // ============================================================
+    // 문서 전환 — 높이·폭이 같은 두 문서 A→B 전환 뒤 B 에서 래치·폭 확장: 보정이 B 기준으로 발화한다.
+    //   두 문서의 기하가 같으면 전환 프레임에 재-clamp effect 가 재발화하지 않는다. 직전 폭
+    //   보관소가 문서마다 새로 seed 되지 않으면(문서 키 없는 보관소는 A 의 스냅숏을, null seed 는
+    //   빈 스냅숏을 들고 있어) B 의 첫 폭 변화에서 술어가 false 가 되어 보정이 한 번 누락된다 —
+    //   offsetX 가 2500(screenX=-250)에 고착.
+    // ============================================================
+
+    @Test
+    fun `같은 기하의 문서로 전환한 뒤 래치 후 최대 폭이 확장되면 새 문서 기준으로 보정된다`() {
+        val documentA = buildTwoPageDocument(wideWidthPx, narrowWidthPx, pageHeightPx)
+        val documentB = buildTwoPageDocument(wideWidthPx, narrowWidthPx, pageHeightPx)
+        val editorViewModelA = newEditorViewModel(documentA)
+        val editorViewModelB = newEditorViewModel(documentB)
+        val viewportManager = ViewportManagerImpl()
+
+        var activeViewModel by mutableStateOf(editorViewModelA)
+        var pageJumpRequest by mutableStateOf<PageId?>(null)
+        composeTestRule.setContent {
+            val doc by activeViewModel.document.collectAsState()
+            Box(Modifier.requiredSize(width = viewportWidthPx.dp, height = viewportHeightPx.dp)) {
+                EditorCanvas(
+                    document = doc,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    handwritingViewModel = null,
+                    cursor = null,
+                    editorViewModel = activeViewModel,
+                    layoutEngine = null,
+                    pageJumpRequest = pageJumpRequest,
+                    onPageJumpHandled = { pageJumpRequest = null }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // A → B 전환(같은 높이·폭) 후 B 에서 래치.
+        activeViewModel = editorViewModelB
+        composeTestRule.waitForIdle()
+        pageJumpRequest = documentB.pages.first().id
+        composeTestRule.waitForIdle()
+
+        val viewportRootX = viewportBoxRoot(composeTestRule).x
+        val expectedRootXBeforeExpand = viewportRootX + (-centeredOffsetX * scale + pivotX * (1f - scale))
+        val actualRootXBeforeExpand = contentAnchorRoot(composeTestRule).x
+        assertWithMessage(
+            "전제 — 문서 B 전환·래치 후 offsetX 가 B 의 fit 중앙값(2500)이 아니다 (기대 rootX=" +
+                "$expectedRootXBeforeExpand, 실측=$actualRootXBeforeExpand)"
+        ).that(actualRootXBeforeExpand.toDouble()).isWithin(1.0).of(expectedRootXBeforeExpand.toDouble())
+
+        val pageB0 = documentB.pages.first() as PermanentPage
+        editorViewModelB.dispatch(
+            EditorCommand.ApplyPageSettings(
+                pageId = pageB0.id,
+                pageSettings = pageB0.pageSettings.copy(
+                    pageSize = PageSize(
+                        widthEmu = expandedWidthPx.toLong() * emuPerPx,
+                        heightEmu = pageHeightPx.toLong() * emuPerPx
+                    )
+                )
+            )
+        )
+        composeTestRule.waitForIdle()
+
+        // 본 단언 — B 기준 중심축 보정 offsetX 3500: screenX = -3500*0.25 + 500*0.75 = -500.
+        val expectedOffsetXAfterExpand = 3_500f
+        val expectedRootXAfterExpand = viewportRootX +
+            (-expectedOffsetXAfterExpand * scale + pivotX * (1f - scale))
+        val actualRootXAfterExpand = contentAnchorRoot(composeTestRule).x
+        assertWithMessage(
+            "문서 전환 뒤 B 의 최대 폭 확장에서 중심축 보정(offsetX=3500, rootX=" +
+                "$expectedRootXAfterExpand)이 발화하지 않았다 (실측=$actualRootXAfterExpand) — 직전 폭 " +
+                "보관소의 문서별 seed 누락이면 옛 offsetX(2500)에 고착된다."
+        ).that(actualRootXAfterExpand.toDouble()).isWithin(1.0).of(expectedRootXAfterExpand.toDouble())
     }
 
     // ============================================================

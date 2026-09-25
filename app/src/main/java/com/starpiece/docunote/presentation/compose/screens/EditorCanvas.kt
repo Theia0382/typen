@@ -184,7 +184,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    [com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.constrainTransform] 위임.
  *    이 gesture cascade 는 [ViewportCalculator.constrainTransform] 의 유일한 호출 경로가 아니다 —
  *    문서·viewport 기하 변화(문서 축소 등) 시 본 Composable 이 별도 재-clamp write effect 로
- *    같은 메서드를 **직접** 호출한다 (사용자 조작 여부와 무관, `userHasTransformed` 미관여).
+ *    같은 메서드를 **직접** 호출한다 (clamp 재적용 자체는 사용자 조작 여부와 무관). 예외는 문서
+ *    최대 폭이 바뀐 사용자 변형 상태(`userHasTransformed = true`) 한 가지로, 그때는 가로 중심축
+ *    보정을 먼저 더하는 [ViewportCalculator.constrainTransformKeepingCenterAxis] 를 대신 호출한다
+ *    — `userHasTransformed` 는 그 보정의 발화 게이트([ContentWidthReclampDecision])로만 읽힌다.
  *
  * 7. **InputMode 별 시각 Layer 분기 + always-on placement.** sub-Box 안 시각 Layer:
  *
@@ -856,7 +859,7 @@ fun EditorCanvas(
     //   transformState 는 키가 아니다 — 제스처·center·pageJump write 는 effect 를 재발화시키지 않는다 (120Hz).
     //   userHasTransformed 는 읽기만 한다 — 중심축 보존 보정(ContentWidthReclampDecision)의 게이트다.
     //   CenterTrigger/shouldCenter 는 재사용 불가(세로 기하 미보유 + !userHasTransformed 게이트) →
-    //   별도 키·무술어 effect 로 분리한다.
+    //   별도 키 effect 로 분리한다(clamp 는 매 발화 무조건, 중심축 보정만 술어로 가른다).
     //   뷰포트 writer 중 첫 선언 — 아래 페이지 점프·추종·되돌림 노출 effect 는 이 effect 가 먼저
     //   commit 한 offsetX 를 fresh read 하는 순서를 전제한다.
     LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize) {
@@ -2044,7 +2047,8 @@ internal object CenterTriggerDecision {
  * 보관소([ContentWidthBasisHolder])에 남기는 (문서 · dpi · 폭) 스냅숏이다.
  *
  * @property documentId 스냅숏 시점 문서 id — 문서 전환 프레임을 판별하는 키.
- * @property dpi 스냅숏 시점 매체 dpi — dpi 세대 전환(화면↔다른 매체) 프레임을 판별하는 키.
+ * @property dpi 스냅숏 시점 화면 dpi — 화면 density 가 바뀌어(표시 크기 변경 등) 폭 px 의 격자가
+ *   달라진 프레임을 판별하는 키(격자가 다른 두 폭 px 의 반-차는 중심축 이동량이 아니다).
  * @property contentWidthPx 스냅숏 시점 문서 최대 폭(px, [ViewportCalculator.computeCumulativeContentWidthPx]).
  */
 internal data class ContentWidthBasis(
@@ -2069,8 +2073,8 @@ internal object ContentWidthReclampDecision {
      * seed 되므로 실제로는 도달하지 않는 방어적 분기)이거나 [userHasTransformed] 가 false(문서
      * 전환 직후·초기 진입 등 CenterTrigger 가 절대값을 쓰는 구간)이면 false — 두 writer 의 발화
      * 조건이 서로 소라 이중 적용이 effect 실행 순서와 무관하게 차단된다. 문서·dpi 가 다르면(문서
-     * 전환·매체 세대 전환) 비교 자체가 무의미하므로 false. 폭이 같으면 보정량이 0 이라 false(무해
-     * 하나 불필요한 재-clamp 재계산을 피한다).
+     * 전환·화면 density 변화) 두 폭 px 비교 자체가 무의미하므로 false. 폭이 같으면 보정량이 0
+     * 이라 false(무해하나 불필요한 재-clamp 재계산을 피한다).
      *
      * @param previous 직전 스냅숏 (재-clamp effect 최초 발화 시 이론상 null).
      * @param current 이번 스냅숏.

@@ -2352,8 +2352,155 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
+    // constrainTransformKeepingCenterAxis Tests
+    // ==============================
+    //
+    // 공통 손계산 (viewport 1000×1200, pivotX 500, dpi 160 — 1 px = 5,715 EMU):
+    //   가시 폭 = 1000 / scale. 최대 폭 W 가 가시 폭 이상이면 offsetX 범위 =
+    //   [500·(1−scale)/scale, W − (1000 − 500·(1−scale))/scale] — scale 0.25 에서 [1500, W − 2500],
+    //   scale 1 에서 [0, W − 1000]. W 가 가시 폭보다 작으면 중앙값 (W − 1000)/2 로 수렴.
+    //   보정량 = (새 W − 직전 W)/2 를 offsetX 에 먼저 더한 뒤 위 범위로 clamp.
+
+    /**
+     * 확대 상태(scale 0.25) 에서 최대 폭 6000 → 8000: 옛 중앙값 2500 이 새 중앙값 3500 으로 이동한다.
+     * 보정 없이 clamp 만 하면 2500 이 새 범위 [1500, 5500] 안이라 그대로 남는다(대조).
+     */
+    @Test
+    fun `constrainTransformKeepingCenterAxis moves old center to new center when max width grows while zoomed`() {
+        val document = buildDocumentOfSizes(pxPageSize(8_000, 900), pxPageSize(2_000, 900))
+        val viewportSize = IntSize(width = 1000, height = 1200)
+        val input = TransformState(scale = 0.25f, offsetX = 2_500f, offsetY = 0f)
+
+        val kept = viewportManager.constrainTransformKeepingCenterAxis(
+            document = document,
+            transformState = input,
+            previousContentWidthPx = 6_000f,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val clampOnly = viewportManager.constrainTransform(
+            document = document,
+            transformState = input,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kept.offsetX).isWithin(0.01f).of(3_500f)
+        assertThat(kept.scale).isEqualTo(0.25f)
+        assertThat(clampOnly.offsetX).isWithin(0.01f).of(2_500f)
+    }
+
+    /**
+     * 중앙 수렴 구간(scale 1, W 800 < 가시 폭 1000 — offsetX −100)에서 pan 구간(W 1400)으로 전이:
+     * 옛 중앙값 −100 이 보정 +300 으로 새 중앙값 200 에 도달한다. 보정 없이 clamp 만 하면 범위
+     * [0, 400] 의 하한 0 에 붙는다(대조).
+     */
+    @Test
+    fun `constrainTransformKeepingCenterAxis carries center across regime transition when max width grows`() {
+        val document = buildDocumentOfSizes(pxPageSize(1_400, 900))
+        val viewportSize = IntSize(width = 1000, height = 1200)
+        val input = TransformState(scale = 1f, offsetX = -100f, offsetY = 0f)
+
+        val kept = viewportManager.constrainTransformKeepingCenterAxis(
+            document = document,
+            transformState = input,
+            previousContentWidthPx = 800f,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val clampOnly = viewportManager.constrainTransform(
+            document = document,
+            transformState = input,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kept.offsetX).isWithin(0.01f).of(200f)
+        assertThat(clampOnly.offsetX).isWithin(0.01f).of(0f)
+    }
+
+    /**
+     * 최대 폭 축소(6000 → 4400, scale 0.25, offsetX 3500 = 옛 범위 상한): 보정 −800 으로 2700 이
+     * 되지만 새 범위 [1500, 1900] 의 상한 1900 으로 묶인다 — clamp 만 한 결과와 같다(축소로 범위가
+     * 묶는 위치는 보정 유무와 무관).
+     */
+    @Test
+    fun `constrainTransformKeepingCenterAxis lands on the same bound as clamp-only when max width shrinks`() {
+        val document = buildDocumentOfSizes(pxPageSize(4_400, 900), pxPageSize(2_000, 900))
+        val viewportSize = IntSize(width = 1000, height = 1200)
+        val input = TransformState(scale = 0.25f, offsetX = 3_500f, offsetY = 0f)
+
+        val kept = viewportManager.constrainTransformKeepingCenterAxis(
+            document = document,
+            transformState = input,
+            previousContentWidthPx = 6_000f,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val clampOnly = viewportManager.constrainTransform(
+            document = document,
+            transformState = input,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kept.offsetX).isWithin(0.01f).of(1_900f)
+        assertThat(clampOnly.offsetX).isWithin(0.01f).of(1_900f)
+    }
+
+    /**
+     * 최대 폭 불변: 직전 폭이 같은 산출(현 문서의 [ViewportManagerImpl.computeCumulativeContentWidthPx])
+     * 이면 보정량이 정확히 0 이라 결과가 clamp 만 한 결과와 같다.
+     */
+    @Test
+    fun `constrainTransformKeepingCenterAxis equals constrainTransform when max width is unchanged`() {
+        val document = buildDocumentOfSizes(pxPageSize(6_000, 900), pxPageSize(2_000, 900))
+        val viewportSize = IntSize(width = 1000, height = 1200)
+        val input = TransformState(scale = 0.25f, offsetX = 2_500f, offsetY = 0f)
+        val unchangedWidthPx =
+            viewportManager.computeCumulativeContentWidthPx(document, CoordinateSystem.DEFAULT_DPI)
+
+        val kept = viewportManager.constrainTransformKeepingCenterAxis(
+            document = document,
+            transformState = input,
+            previousContentWidthPx = unchangedWidthPx,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val clampOnly = viewportManager.constrainTransform(
+            document = document,
+            transformState = input,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kept).isEqualTo(clampOnly)
+    }
+
+    /** 미측정 viewport(폭 0)는 [constrainTransform] 과 같이 입력을 그대로 돌려준다(보정 없음). */
+    @Test
+    fun `constrainTransformKeepingCenterAxis returns input unchanged for unmeasured viewport`() {
+        val document = buildDocumentOfSizes(pxPageSize(8_000, 900), pxPageSize(2_000, 900))
+        val input = TransformState(scale = 0.25f, offsetX = 2_500f, offsetY = 0f)
+
+        val kept = viewportManager.constrainTransformKeepingCenterAxis(
+            document = document,
+            transformState = input,
+            previousContentWidthPx = 6_000f,
+            viewportSize = IntSize(width = 0, height = 1200),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kept).isSameInstanceAs(input)
+    }
+
+    // ==============================
     // Helper Methods
     // ==============================
+
+    /** 160 dpi 정수 px 치수의 [PageSize] — 1 px = 5,715 EMU. */
+    private fun pxPageSize(widthPx: Int, heightPx: Int): PageSize =
+        PageSize(widthEmu = widthPx * 5_715L, heightEmu = heightPx * 5_715L)
 
     /**
      * A4 portrait 단일 PermanentPage Document 빌드 helper.
