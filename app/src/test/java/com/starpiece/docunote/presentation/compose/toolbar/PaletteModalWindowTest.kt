@@ -2,10 +2,13 @@ package com.starpiece.docunote.presentation.compose.toolbar
 
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -162,10 +166,10 @@ class PaletteModalWindowTest : BaseTest() {
         open()
 
         val cardCenter = androidx.compose.ui.geometry.Rect(
-            offset = screenPositionOf("paletteModalTestContent") - screenPositionOf("paletteModal-scrim"),
+            offset = screenPositionOf("paletteModal-card") - screenPositionOf("paletteModal-scrim"),
             size = androidx.compose.ui.geometry.Size(
-                sizeOf("paletteModalTestContent").width.toFloat(),
-                sizeOf("paletteModalTestContent").height.toFloat(),
+                sizeOf("paletteModal-card").width.toFloat(),
+                sizeOf("paletteModal-card").height.toFloat(),
             ),
         ).center
 
@@ -230,6 +234,8 @@ class PaletteModalWindowTest : BaseTest() {
         hostWindow()
         open()
 
+        composeTestRule.onNodeWithTag("paletteModal-root").assertIsFocused()
+
         composeTestRule.onNodeWithTag("paletteModal-root")
             .performKeyInput { pressKey(Key.A) }
         composeTestRule.waitForIdle()
@@ -246,23 +252,19 @@ class PaletteModalWindowTest : BaseTest() {
         hostWindow(cardContent = { cardContentWithTextField() })
         open()
 
+        // 색상 코드 필드에 focus 를 준 뒤, Done 버튼이 LocalFocusManager.clearFocus() 를
+        // 불러 "창 안 focus 공백" 을 재현한다(색상 코드 필드의 실제 Done 과 같은 호출).
         composeTestRule.onNodeWithTag("paletteModalTestField").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("paletteModalTestDoneButton").performClick()
+        composeTestRule.waitForIdle()
 
-        composeTestRule.runOnUiThread {
-            composeTestRule.activity.window.decorView.clearFocus()
-        }
-        composeTestRule.onNodeWithTag("paletteModalTestField").performTextInput("z")
-        // clearFocus 는 실제로는 LocalFocusManager.clearFocus() 로 트리거되지만, 테스트는
-        // 색상 코드 필드 Done 과 같은 결과(창 안 focus 공백)를 얻기 위해 필드에서 직접
-        // focus 를 비운다.
-        composeTestRule.onNodeWithTag("paletteModalTestField")
-            .performKeyInput { pressKey(Key.Escape) }
+        composeTestRule.onNodeWithTag("paletteModal-root").assertIsFocused()
 
         composeTestRule.onNodeWithTag("paletteModal-root")
             .performKeyInput { pressKey(Key.Escape) }
         composeTestRule.waitForIdle()
-        assertWithMessage("focus 공백 뒤 루트가 Esc 를 받지 못했다").that(dismissEvents).isNotEmpty()
+        assertWithMessage("focus 공백 뒤 루트가 Esc 를 받지 못했다").that(dismissEvents).hasSize(1)
     }
 
     // ---- G64 — Back ----
@@ -340,8 +342,8 @@ class PaletteModalWindowTest : BaseTest() {
         open()
 
         val anchorPos = screenPositionOf("hostAnchor")
-        val cardPos = screenPositionOf("paletteModalTestContent")
-        val cardSize = sizeOf("paletteModalTestContent")
+        val cardPos = screenPositionOf("paletteModal-card")
+        val cardSize = sizeOf("paletteModal-card")
 
         assertWithMessage("카드 left - 앵커 left != 0").that(cardPos.x - anchorPos.x).isWithin(0.5f).of(0f)
         assertWithMessage("카드 top - 앵커 bottom != 0")
@@ -356,8 +358,8 @@ class PaletteModalWindowTest : BaseTest() {
         open()
 
         val anchorPos = screenPositionOf("hostAnchor")
-        val cardPos = screenPositionOf("paletteModalTestContent")
-        val cardSize = sizeOf("paletteModalTestContent")
+        val cardPos = screenPositionOf("paletteModal-card")
+        val cardSize = sizeOf("paletteModal-card")
 
         assertWithMessage("카드 bottom - 앵커 top != 0")
             .that((cardPos.y + cardSize.height) - anchorPos.y).isWithin(0.5f).of(0f)
@@ -383,11 +385,22 @@ class PaletteModalWindowTest : BaseTest() {
         private fun cardContentWithTextField() {
             Box(Modifier.size(240.dp, 284.dp).testTag("paletteModalTestContent")) {
                 var value by remember { mutableStateOf("") }
-                BasicTextField(
-                    value = value,
-                    onValueChange = { value = it },
-                    modifier = Modifier.testTag("paletteModalTestField"),
-                )
+                val focusManager = LocalFocusManager.current
+                Column {
+                    BasicTextField(
+                        value = value,
+                        onValueChange = { value = it },
+                        modifier = Modifier.testTag("paletteModalTestField"),
+                    )
+                    // 색상 코드 필드의 실제 Done 처리(`LocalFocusManager.clearFocus()`)와
+                    // 같은 호출을 내는 최소 대역 — 창 안 focus 공백을 재현한다.
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .clickable { focusManager.clearFocus() }
+                            .testTag("paletteModalTestDoneButton")
+                    )
+                }
             }
         }
     }
