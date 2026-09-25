@@ -53,6 +53,15 @@ class RecentColorPolicyTest {
     }
 
     @Test
+    fun record_currentHoldsAlphaVariantOfSameRgb_collapsesToSingleFrontEntry() {
+        val current = listOf(0xFF1A5E9C.toInt(), colorB)
+
+        val result = RecentColorPolicy.record(current, colorA)
+
+        assertThat(result).isEqualTo(listOf(colorA, colorB))
+    }
+
+    @Test
     fun normalize_mixedAlphaAndDuplicatesOverCapacity_keepsFirstOccurrenceUpToCapacity() {
         val stored = listOf(0xFF1A5E9C.toInt(), colorA, colorB, 1, 2, 3, 4, 5)
 
