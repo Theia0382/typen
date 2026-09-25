@@ -848,7 +848,7 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  * 핸들 판정(step1)을 page-local 변환(step2) 앞으로 둔 이유는, page-local 변환이 page clamp 로 page 밖
  * 좌표를 owner band 안으로 절단해 owner page 위/좌/우로 돌출한 핸들을 miss 시키기 때문이다. owner-page-local
  * unclamped 좌표는 절단 없이 핸들 geometry 와 직접 비교한다. in-page 핸들은 owner-local 이 page-local 과
- * ≤1 EMU 이내로 동치이므로 기존 판정과 (좌표 허용오차 내) 동일하다.
+ * 동치(X 는 정확, Y 는 절삭 순서 차로 수 EMU 이내)이므로 기존 판정과 (좌표 허용오차 내) 동일하다.
  *
  * [elementControllers] 가 null(element 조작 미배선)이면 element 판정을 건너뛰고 page hit 여부로만
  * [HitTarget.Text] / [HitTarget.Empty] 를 산출한다.
@@ -1135,10 +1135,11 @@ private fun resolveSelfOwnerLocal(
  * rotation 핸들을 이미 택일하므로 세 핸들 family 를 1지점에서 공통 커버한다.
  *
  * grabBase 는 `(ownerPageId, ownerLocalPoint)` clean owner 쌍이다 — grab seed
- * ([InputCoordinateResolver.pageLocalToContentGlobalEMU], [executeElementGrab])가 pageId 앞 누적
- * 높이(cumulativeTop)를 가산할 때 pageId 와 point 가 같은 owner 기준이라야 grab pointer 의 참
- * content-global 을 오차 0 로 낳는다. in-page 핸들은 owner-local 이 band-local 과 ≤1 EMU 이내로
- * 동치이므로 기존 band 쌍 grab 과 (좌표 허용오차 내) 동일하고, page-out 에서만 확장된다.
+ * ([InputCoordinateResolver.pageLocalToContentGlobalEMU], [executeElementGrab])가 pageId 의 page
+ * 원점(X·Y)을 가산할 때 pageId 와 point 가 같은 owner 기준이라야 grab pointer 의 참
+ * content-global 을 오차 0 로 낳는다. in-page 핸들은 owner-local 이 band-local 과 동치(X 는 정확,
+ * Y 는 절삭 순서 차로 수 EMU 이내)이므로 기존 band 쌍 grab 과 (좌표 허용오차 내) 동일하고,
+ * page-out 에서만 확장된다.
  *
  * 선택 element 가 없거나([selectedId] null) owner page 미발견 / 문서 세로 extent 밖(사상 null) /
  * 핸들 미명중이면 null 을 반환해 [resolveHit] 가 이하 body / first-select / deselect 라우팅으로
