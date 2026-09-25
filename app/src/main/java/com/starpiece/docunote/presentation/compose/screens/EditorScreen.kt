@@ -1429,14 +1429,25 @@ fun EditorScreen(
     //   (하강 **시작** 에지, `isImeVisible` 의 애니메이션 종료 대비 지연이 없다) 이며,
     //   composition 에서는 ValueInsets 객체만 받고 값은 snapshotFlow 안에서 읽어 인셋
     //   프레임마다 재구성을 일으키지 않는다. HW 키보드만 연결돼 소프트 키보드 전이가 없으면
-    //   에지 자체가 없어 트리거도 없다.
+    //   에지 자체가 없어 트리거도 없다. 세션은 이 하강에서 언제나 비활성화되지만(키보드
+    //   없는 활성 세션을 남기지 않는다), [keyboardDismissEdgePreservesSelection] 이 편집형
+    //   필드 claim([editableFocusClaimState])이 걸린 동안이라고 판정하면 트리거를
+    //   `EDITABLE_FIELD_CLAIM` 으로 골라 선택을 접지 않는다 — 여백·용지 mm 필드 편집 중 문서
+    //   tap 으로 재개하는 과도 구간처럼 claim 해제 관측(아래 `LaunchedEffect(editableFocusClaimState.claims)`)이
+    //   뒤이어 선택을 접는 경우와 최종 상태가 같다.
     val imeAnimationTargetInsets = WindowInsets.imeAnimationTarget
     LaunchedEffect(Unit) {
         snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }
             .distinctUntilChanged()
             .collect { visible ->
                 if (!visible && imeSessionActive) {
-                    deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)
+                    deactivateImeSession(
+                        if (keyboardDismissEdgePreservesSelection(editableFocusClaimState.claims)) {
+                            ImeSessionTrigger.EDITABLE_FIELD_CLAIM
+                        } else {
+                            ImeSessionTrigger.KEYBOARD_DISMISSED
+                        }
+                    )
                 }
             }
     }
@@ -2565,7 +2576,9 @@ internal enum class ClipboardAction { Cut, Copy, Paste }
  * IME 세션 전이 로그 앵커(editor Spec §18.8) — `activateImeSession`/`deactivateImeSession` 이
  * 실제 전이 시에만 찍는 DEBUG 로그의 trigger 라벨이다. 진입은 초기값이 이미 비활성이라 전이가
  * 없으므로 `ENTRY` 값을 두지 않는다. `EDITABLE_FIELD_CLAIM` 은 선택을 접지 않는 유일한
- * 트리거다 — 그 선택은 claim 해제 관측이 대신 접는다.
+ * 트리거다 — 그 선택은 claim 해제 관측이 대신 접는다. 소프트 키보드 하강 시작 에지도
+ * [keyboardDismissEdgePreservesSelection] 이 편집형 claim 이 걸려 있다고 판정하면 이 트리거를
+ * 골라 선택을 보존한다(하강 자체는 claim 유무와 무관하게 언제나 세션을 끝낸다).
  */
 private enum class ImeSessionTrigger {
     TAP,
@@ -2931,7 +2944,7 @@ internal fun resolveInactiveSessionKeyDisposition(
  * 고르는 데 쓴다.
  */
 internal fun keyboardDismissEdgePreservesSelection(editableFocusClaims: Int): Boolean =
-    false // 가드 commit 스텁 — 구현 commit 에서 `editableFocusClaims > 0` 규칙으로 교체한다.
+    editableFocusClaims > 0
 
 //   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
 //   (public) 에 있으며, [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
