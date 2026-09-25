@@ -203,7 +203,7 @@ writer(`DnoteDocumentSerializer.serialize`)는 `createdAt` 과 `modifiedAt` 에 
 | `format` | string | O | 기본값 `"dnote"` | `== "dnote"` (정확히 일치, 대소문자 구분) | 다른 ZIP 기반 형식과 식별 |
 | `formatVersion` | string | O | 기본값 = 현행 wire 버전(`DnoteFormatVersion.CURRENT`) | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. 본 명세 schema 는 항상 `"2.7"`. Loose Major 호환 — v2.x reader 는 `"2.x"` 모두 수용 |
 | `appVersion` | string | O | 기본값 `""` | 비어있을 수 있음 | `BuildConfig.VERSION_NAME` |
-| `displayName` | string | O | 기본값 `""` | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). 라이브러리 그리드 fast path 와 인덱스 자가 복구에 사용 |
+| `displayName` | string | O | 기본값 `""` | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). Library 가 문서 파일에서 항목을 만들 때(인덱스 스캔 재구성 · orphan 흡수 · 가져오기) 표시명으로 읽는다 — Library 그리드는 이 필드를 읽지 않는다 (§5.6.5) |
 | `createdAt` | string | O | 기본값 `""` | ISO-8601 UTC | writer 가 `Instant.now().toString()` 주입 |
 | `modifiedAt` | string | O | 기본값 `""` | ISO-8601 UTC | 저장 시점 갱신 — writer 는 `createdAt` 과 동일 시각 주입 (§5.2) |
 | `parts` | array | O | 기본값 빈 배열 | 빈 배열 허용 | document.json + media/* 의 메타데이터 |

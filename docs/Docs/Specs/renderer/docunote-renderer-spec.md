@@ -798,7 +798,7 @@ originFractionY     = originScreenY / paddedHeight
 
 PDF 매체는 zoom/pan 이 없으므로 content px = 매체 point 로, `TransformState` 변환을 적용하지 않습니다 (§8.5 의 content px 공간이 곧 PDF point 공간).
 
-**PDF 문서 생성 시퀀스**: PDF 문서를 만들고, 페이지마다 박스를 산출해 페이지를 열고(`startPage`) 닫으며(`finishPage`), 끝에 출력 스트림에 한 번 기록하고(`writeTo`) 닫는(`close`) 시퀀스와 페이지 박스의 산출은 [Export Spec](/Docs/Specs/export/docunote-export-spec) §3 · §4 가 정합니다 — 박스는 실효 치수를 point 로 정수 버림한 값이라 렌더 좌표의 페이지 extent 보다 1pt 미만 작을 수 있습니다. Renderer 는 그 시퀀스 안에서 페이지마다 받은 Canvas 에 합성만 합니다 (§12.2).
+**PDF 문서 생성 시퀀스**: PDF 문서를 만들고, 페이지마다 박스를 산출해 페이지를 열고(`startPage`) 닫으며(`finishPage`), 끝에 출력 스트림에 한 번 기록하고(`writeTo`) 닫는(`close`) 시퀀스와 페이지 박스의 산출은 [Export Spec](/Docs/Specs/export/docunote-export-spec) §3 · §4 가 정합니다 — 박스가 실효 치수를 point 로 정수 버림한 값이라 렌더 좌표의 페이지 extent 보다 1pt 미만 작을 수 있다는 사실도 그 문서의 INV-EX5 가 소유합니다. Renderer 는 그 시퀀스 안에서 페이지마다 받은 Canvas 에 합성만 합니다 (§12.2).
 
 **벡터 그래픽 보장**:
 
