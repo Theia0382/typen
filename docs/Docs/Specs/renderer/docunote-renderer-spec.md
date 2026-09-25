@@ -1075,7 +1075,7 @@ screen → content → screen
 
 **INV-E — round-trip 가역성**: `content → screen → content == content` 및 `screen → content → screen == screen` 항등이 부동소수 오차 한계 안에서 성립한다 (§8.6.1 증명). 가역성의 토대는 forward 와 inverse 가 **동일 pivot `(Px, Py)` 를 고정 공유**한다는 점이다 — pivot 항 `Px * (1 - scale)` 이 forward 에서 더해지고 inverse 에서 정확히 같은 양으로 빼지므로 round-trip 에서 소거된다. viewport size 는 pivot `(Px, Py) = (viewport.w/2, viewport.h/2)` 를 통해 변환식에 등장하나, forward/inverse 가 동일 pivot 을 공유하는 한 가역성은 viewport size / padding 보조량 / page 수와 **무관하게** 유지된다 (INV-C 의 padding 식 부재 + 공유 pivot 고정이 가역성을 구조적으로 보장). 가역성은 주석이 아니라 property 로 강제하며, scale ∈ [`MIN_SCALE`, `MAX_SCALE`] 전 범위 / offset 임의 / 공유 pivot `(Px, Py)` 그리드에서 검증한다 (property test 인프라 도입은 별개 검증 트랙 — §7.2).
 
-**INV-F — converter 금지선**: 좌표 변환 SSoT 는 기존 `CoordinateSystem` (EMU ↔ 단위) 과 `TransformState` (content ↔ screen zoom/pan) 두 곳이며, 페이지 원점 병진(page-local ↔ content 의 page 별 평행 이동)은 기존 구현체 `ViewportManagerImpl` 안의 단일 순회가 산출한다 (§3.4 — 원점 적용 helper 도 두지 않고 소비자가 산출값을 그대로 가산한다). 좌표 변환을 전담하는 신규 layer / 클래스를 도입하지 않는다. 변환의 격상이 필요하면 기존 두 클래스의 메서드를 확장한다 (§8.4 의 'Matrix 일괄 변환 기각' 4 근거와 동형의 금지선). 이 금지선은 좌표 SSoT 의 분열 (변환이 여러 클래스에 흩어져 정/역 일관성을 잃는 것) 을 차단한다.
+**INV-F — converter 금지선**: 좌표 변환 SSoT 는 기존 `CoordinateSystem` (EMU ↔ 단위) 과 `TransformState` (content ↔ screen zoom/pan) 두 곳이며, 페이지 원점 병진(page-local ↔ content 의 page 별 평행 이동)은 기존 구현체 `ViewportManagerImpl` 안의 단일 순회가 산출한다 (§3.4 — 원점을 적용하는 공용 변환 helper 도 두지 않고 소비자가 산출값을 그대로 가산한다. 텍스트 선택·caret 의 rect 변환 함수(§18.1)도 그런 소비자의 하나다). 좌표 변환을 전담하는 신규 layer / 클래스를 도입하지 않는다. 변환의 격상이 필요하면 기존 두 클래스의 메서드를 확장한다 (§8.4 의 'Matrix 일괄 변환 기각' 4 근거와 동형의 금지선). 이 금지선은 좌표 SSoT 의 분열 (변환이 여러 클래스에 흩어져 정/역 일관성을 잃는 것) 을 차단한다.
 
 #### 8.6.3 입력 역변환과의 일관성 [목표 설계]
 
@@ -1460,7 +1460,7 @@ EditorCanvas 가 주로 의존하는 viewport 산출 + cumulative content size �
 
    보정량은 원점 X 와 같은 반-차 식(§3.4)이라 편집하지 않은 page 들이 화면에서 가로로 움직이지 않으며, Undo·Redo 로 폭이 되돌아가면 같은 규칙이 반대 부호로 적용됩니다. 보정을 clamp **이전**에 더하므로, 새 문서 폭이 가시 폭보다 작아져 clamp 가 가로 중앙으로 수렴시키는 구간과 폭이 줄어 새 clamp 범위가 offsetX 를 묶는 구간에서는 clamp 결과가 보정값을 흡수합니다.
 
-   래치가 서지 않은 구간은 초기 center write(아래 2 항)가 새 폭 기준 fit 을 절대값으로 다시 쓰므로 보정하지 않습니다 — 두 writer 의 발화 조건이 서로소라, 어느 effect 가 먼저 실행되든 보정은 한 번만 적용됩니다. 문서가 바뀌면 기준을 새 문서의 현재 폭으로 다시 채우므로, 문서 전환 프레임은 보정하지 않고 그 문서 안의 첫 폭 변화부터 보정합니다. 이 effect 는 **뷰포트 writer 중 첫 선언**입니다 — 뒤이어 선언된 페이지 점프·커서 추종·되돌림 노출 effect 는 세로 성분만 쓰고 `transformState` 를 fresh read 하므로, 같은 프레임에서 먼저 반영된 보정 offsetX 를 보존합니다. 보정의 정확성은 이 선언 순서를 전제합니다.
+   래치가 서지 않은 구간은 초기 center write(아래 2 항)가 새 폭 기준 fit 을 절대값으로 다시 쓰므로 보정하지 않습니다 — 두 writer 의 발화 조건이 서로소라, 어느 effect 가 먼저 실행되든 보정은 한 번만 적용됩니다. 문서가 바뀌면 기준을 새 문서의 현재 폭으로 다시 채우므로, 문서 전환 프레임은 보정하지 않고 그 문서 안의 첫 폭 변화부터 보정합니다. 이 effect 는 **키 변화로 재시작하는 뷰포트 writer effect 중 첫 선언**입니다(재-clamp → 페이지 점프 → 커서 추종 → 되돌림 노출) — 뒤이어 선언된 세 effect 는 세로 성분만 쓰고 `transformState` 를 fresh read 하므로, 같은 프레임에서 먼저 반영된 보정 offsetX 를 보존합니다. 보정의 정확성은 이 선언 순서를 전제합니다. 초기 center write 는 캔버스 수명 동안 한 번 시작되어 입력 변화를 수집하는 effect 로 이보다 앞에 선언되지만 이 순서 밖이며, 발화 조건이 보정과 서로소라 순서가 결과를 가르지 않습니다.
 2. **초기 center write** (§12.1) — `computeInitialTransform` 에 **ime inset 이전 측정 높이**(basis)를 넘겨 배율·중앙 offset 을 산출한 뒤, 그 결과를 **유효 viewport**(ime 축소가 반영된 높이)로 `constrainTransform` 에 1 회 통과시켜 내부 clamp 밴드까지 유효 높이에 맞춥니다 (아래 `computeInitialTransform` 의 "두 공간 규칙"). 두 높이가 같은 프레임(ime 축소량 0)에서 이 합성은 항등 연산입니다.
 
 그 밖의 경로 — 페이지 점프·커서 추종(§16·§20) — 는 `computePageJumpTransform` / `computeBringIntoViewTransform` 을 통해 `constrainTransform` 을 간접 경유합니다.
