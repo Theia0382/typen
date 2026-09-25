@@ -56,9 +56,9 @@ private fun rgbToHsv(rgb: Int): FloatArray {
 }
 
 /**
- * 커스텀 색상 피커 — Hue 슬라이더 + SV 2D 면 (UDQ-2=A).
+ * 커스텀 색상 피커 — Hue 슬라이더 + SV 2D 면.
  *
- * 제스처당 1회 [onColorChanged] commit (P13) — 드래그 중에는 로컬 상태만 갱신하고, 제스처가
+ * 제스처당 1회 [onColorChanged] commit — 드래그 중에는 로컬 상태만 갱신하고, 제스처가
  * 끝나는 시점(Hue 슬라이더 `onValueChangeFinished` / SV 면 pointer-up)에 단 한 번 emit 한다.
  * `remember(color)` 로 로컬 드래그 상태 key 를 잡아, 외부에서 [color] 가 바뀌면(팔레트 프리셋
  * 클릭 등) 진행 중이던 stale 드래그를 폐기하고 새 base 로 재정렬한다 — `InsertTab.kt` 의
@@ -228,8 +228,8 @@ private fun SvField(
  * 이제 commit 하지 않는다 — 유효 6자리는 이미 commit 되어 있고 부분 입력은 값이 아니므로, Done
  * 은 부분 입력 오류만 표시하고 focus 를 해제한다. Done · blur 뒤에도 부분 입력 텍스트는 그대로
  * 존치되며(복원하지 않는다), 다음 외부 색 변경의 재동기 때 그 색의 텍스트로 대체된다.
- * `OutlinedTextField` 선례 — `LayoutTab.kt:329,:387,:613` · `HomeTab.kt:347` ·
- * `RenameDialog.kt:64`.
+ * `OutlinedTextField` 선례 — `LayoutTab.kt` 의 `PageSizeDropdown`·`MarginPresetDropdown`·
+ * `MmTextField`, `HomeTab.kt` 의 `FontSizeDropdown`, `RenameDialog.kt`.
  *
  * **재동기와 자기 발 commit 제외** — `synced` 는 이 필드와 마지막으로 동기된 RGB 를 담는
  * 비스냅샷 홀더다(`remember` 슬롯 read-then-write 회피 — [HsvColorField] 의 `hueState` 동기

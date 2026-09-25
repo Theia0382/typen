@@ -122,7 +122,7 @@ fun ShapeLayer(
         Canvas(modifier = Modifier.fillMaxSize()) {
             // 실 draw 본체를 순수 함수([drawShapeLayerContent])에 위임한다 — @Composable plumbing 과
             // draw 로직을 분리(SRP)하여, owner 원점 주입 정합을 recording Canvas 로 구동·검증할 수
-            // 있게 한다(AC5 가드가 replica 아닌 실 draw 경로를 구동).
+            // 있게 한다(가드가 replica 가 아닌 실 draw 경로를 구동해 관측한다).
             // handleChrome 해상은 draw 시점(DrawScope = Density)에서 scaleProvider() 를 읽어 수행한다 —
             // Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로 lambda 로 미룬다.
             drawShapeLayerContent(

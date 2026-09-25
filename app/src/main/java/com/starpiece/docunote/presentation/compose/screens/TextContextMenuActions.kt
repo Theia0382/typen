@@ -67,7 +67,7 @@ internal fun isTextContextMenuActionEnabled(
  * 배제한다(element 우선).
  *
  * element 우선은 새 정책이 아니다 — element 선택 전이 시 텍스트 selection·메뉴를 소거하는
- * [EditorScreen] 의 P17-① 장치와 element hit 를 텍스트보다 먼저 판정하는 `EditorInputLayer` 의
+ * [EditorScreen] 의 effect 와 element hit 를 텍스트보다 먼저 판정하는 `EditorInputLayer` 의
  * 히트 사다리가 이미 같은 방향이며, 이 함수는 그 방향을 렌더 판정에서 구조화한 것이다.
  *
  * [com.starpiece.docunote.presentation.compose.screens.model.resolveSelectedElementDeleteTarget]

@@ -36,7 +36,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  * - [resetBuffer] 는 buffer 를 빈 [TextFieldValue] 로 [updateBuffer] 대입하기 **전에** 현재
  *   staging 을 캡처해 대입 뒤 [expectedEcho] 로 무장하고, [observeModel] 로 재기준선을 남긴다.
  *
- * # 모델 관측 재동기 (D2)
+ * # 모델 관측 재동기
  *
  * [observeModel] 은 coordinator 가 사용 시점마다 동기로 pull 하는 무인자 공급자다 —
  * composition 캡처 값이 아니라 VM `StateFlow.value` + [com.starpiece.docunote.domain.editor.CursorPrecedingText]
@@ -45,7 +45,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  * 결과를 [expectedModel] 재기준선으로 남겨 다음 IME 값이 밖에서 바뀐 모델 위에 잘못 사상되지
  * 않도록 [assessImeMappingHealth] 로 검사한다. 순수 삽입은 기대 불일치와
  * 무관하게 항상 건전하다고 본다 — 모델 커서가 진실이고 삽입은 그 자리에 착지하며, 제거를
- * 동반한 편집만 접미 일치·기대 일치를 요구한다(D7).
+ * 동반한 편집만 접미 일치·기대 일치를 요구한다.
  *
  * # 계측
  *
@@ -242,8 +242,8 @@ internal class ImeInputCoordinator(
      * 가 모델 tail 과 어긋났을 때([requiresResync]) 호출된다.
      *
      * 대입 **전** [bufferValue] 의 text 를 [expectedEcho] 로 무장한 뒤 buffer 를 빈
-     * [TextFieldValue] 로 [updateBuffer] 대입하고, 재기준선을 남긴다. 확정 D2 문안의
-     * "finalize+reset" 을 한 함수로 합성한 것이므로 무장도 그 합성이 그대로 함의한다 —
+     * [TextFieldValue] 로 [updateBuffer] 대입하고, 재기준선을 남긴다. "finalize+reset" 을
+     * 한 함수로 합성한 것이므로 무장도 그 합성이 그대로 함의한다 —
      * 무장하지 않으면 재동기와 recomposition 사이 창에서 flush 된 배치 잔존물이 빈 버퍼 기준
      * 순수 삽입으로 dispatch 되어 원 증상과 같은 클래스의 stale 삽입이 재발한다. buffer 가 이미
      * 빈 상태였다면(armed == null) 무장하지 않는다.

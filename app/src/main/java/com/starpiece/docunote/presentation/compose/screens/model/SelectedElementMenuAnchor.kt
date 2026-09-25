@@ -7,19 +7,19 @@ import com.starpiece.docunote.domain.layout.model.bottomCenter
 import com.starpiece.docunote.domain.layout.model.topCenter
 
 /**
- * 선택 element (도형 / 이미지) context menu 의 상·하 anchor(page-local EMU, S1')를 산출합니다.
+ * 선택 element (도형 / 이미지) context menu 의 상·하 anchor(page-local EMU)를 산출합니다.
  *
  * 반환은 `(상단 anchor, 하단 anchor)` 쌍이며, 소비측(EditorCanvas)이 각각을
  * [com.starpiece.docunote.presentation.rendering.InputCoordinateResolver.pageLocalEmuToScreenPx]
  * 로 forward 한 뒤 [com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu]
- * 에 공급합니다 — 이 헬퍼는 EMU 단계(S1')에만 관여하며 px 변환·window 재기준·배치 분기는 알지
+ * 에 공급합니다 — 이 헬퍼는 EMU 단계에만 관여하며 px 변환·window 재기준·배치 분기는 알지
  * 못합니다 (SRP).
  *
  * # anchor 정의 — 회전 AABB 상하 중앙 ∓ 호출자 주입 gap (비대칭)
  *
  * 1. 회전 AABB 는 [ElementTransform.transformedAabb] 가 단독 소유합니다 — `bounds` 의 4꼭짓점에
  *    변환(pivot = `bounds` 중심)을 적용한 [ElementTransform.transformedCorners] 가 그 유일한
- *    재료이고, element 가 실제로 화면에 보이는 가시 기하(S1')의 축 정렬 경계 상자입니다. 이 함수는
+ *    재료이고, element 가 실제로 화면에 보이는 가시 기하의 축 정렬 경계 상자입니다. 이 함수는
  *    AABB 를 직접 조립하지 않습니다.
  * 2. AABB 상단 중앙에서 [topGapEmu] 만큼 위로, 하단 중앙에서 [bottomGapEmu] 만큼 아래로 물러난 점을
  *    각각 상단/하단 anchor 로 반환합니다. 두 값은 **의도적으로 다릅니다** — 상단에만 회전 핸들이

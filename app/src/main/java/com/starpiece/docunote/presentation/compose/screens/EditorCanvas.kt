@@ -200,7 +200,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | Z=2.75 | [RevealHighlightLayer] | Undo/Redo 되돌림 지점 일시 강조 (채움 + 페이드) | always-on (강조 대상 없으면 draw 0 — InputMode 무관) |
  *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
  *    | Z=2.9 | [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer] | 선택 핸들(양 끝 물방울) | InputMode = TextInput + 비어있지 않은 selection fragment(세션 무관) |
- *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음(P20) |
+ *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음 |
  *
  *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] / [RevealHighlightLayer] 는 InputMode 결합
  *    분기 외 always-on placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling →
@@ -273,13 +273,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   `resumesEditing = !active`)의 원천이기도 하다. default `true` — 호출자가 세션 축을 갖지 않는
  *   단독 호스팅(테스트 등)에서는 caret 이 오늘과 동일하게 표시되고 모든 tap 이 통상 이동이다.
  * @param renderingPipeline 매체 무관 단일 진입점 ([com.starpiece.docunote.di.EditorDependencies.renderingPipeline]).
- * @param viewportManager 가시 영역 산출 + transform clamp + cumulative content size 산출 책임
- *   ([com.starpiece.docunote.di.EditorDependencies.viewportManager]). stateless overload
+ * @param viewportCalculator 가시 영역 산출 + transform clamp + cumulative content size 산출 책임
+ *   ([com.starpiece.docunote.di.EditorDependencies.viewportCalculator]). stateless overload
  *   ([ViewportCalculator.getPageViewports] / [ViewportCalculator.constrainTransform] /
- *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx` /
- *   [InputCoordinateResolver.contentPixelToPageLocalEMU]) 사용 — Compose unidirectional data flow 정합.
- *   [ViewportCalculator.constrainTransform] 은 [EditorInputLayer] 로의 cascading(간접) 뿐 아니라
- *   본 Composable 의 재-clamp write effect 로도 직접 호출된다.
+ *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx`)
+ *   사용 — Compose unidirectional data flow 정합. [ViewportCalculator.constrainTransform] 은
+ *   [EditorInputLayer] 로의 cascading(간접) 뿐 아니라 본 Composable 의 재-clamp write effect 로도
+ *   직접 호출된다.
+ * @param inputCoordinateResolver content-pixel → page-local EMU 변환 책임
+ *   ([com.starpiece.docunote.di.EditorDependencies.inputCoordinateResolver]). stateless overload
+ *   ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 사용.
  * @param positionCalculator [PositionCalculator] 인스턴스. [CursorLayer] 의 caret EMU →
  *   content space pixel 변환 위임의 SSoT 이자, [InkPreviewLayer] 의 ERASER 시각 커서 중심 변환
  *   ([PositionCalculator.documentToScreenPixel]) + 그 커서 반경의 dpi 권위
@@ -317,6 +320,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   nullable + default null — null 시 [ShapeLayer] 진입 0.
  * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자.
  *   nullable + default null — null 시 [ImageLayer] 진입 0.
+ * @param elementControllers element 조작 controller 묶음 + hit 판정 단일 권위
+ *   ([com.starpiece.docunote.application.viewmodel.element.ElementControllerSet]). 입력 레이어가
+ *   type-무관 단일 진입점으로 사용한다. nullable + default null — null 시 element 선택·변형 경로 비활성.
  * @param selectedElementContextMenuRequest EditorScreen 이 single-collect 한 선택 element context
  *   menu 통합 신호 (대상 element id 만 전달 — 기하 무포함). non-null + id 가 선택 element SSoT
  *   (`selectedShapeElement`/`selectedImageElement`) 와 대조 일치 시 그 element 의 bounds + transform
@@ -339,7 +345,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   EditorScreen 의 닫기 hub 로 위임.
  * @param selection 현재 텍스트 selection (nullable — null/[Selection.isCollapsed] 시 하이라이트·
  *   메뉴 anchor 산출 0). 본 Composable 이 화면 [layoutEngine] 으로 selection fragment 를 질의하는
- *   유일 입력 식별자다 (P23 — ViewModel 파생 기하를 두지 않는다).
+ *   유일 입력 식별자다 — ViewModel 파생 기하를 두지 않는다.
  * @param textContextMenuRequest 텍스트 context menu 표시 신호 — 화면 hub 가 파생한 **렌더용** 값이다.
  *   [TextContextMenuRequest.Selection] 이면 selection fragment 전체를, [TextContextMenuRequest.Caret]
  *   이면 [cursor] 위치의 caret rect 를 anchor 로 [TextContextMenu] Popup 을 표시한다. null 이면
@@ -494,8 +500,7 @@ fun EditorCanvas(
     //   세로 성분만으로 줄이지 않는다)·`pageTopPx`(비가시 페이지에도 유효한 SSoT,
     //   [InputCoordinateResolver.pageOriginContentPx] 의 세로 성분만 — 가로 위치는 보존 계약
     //   이라 키에 싣지 않는다)로 구성한다. `transformState`·`viewportSize`
-    //   는 키에 포함하지 않는다 — 포함하면 pan/zoom·리사이즈마다 재평가되어 자기 루프와
-    //   AC3-a(팬/줌 비유발)를 깬다. `document` 인스턴스도 키가 아니다 — 손글씨 stroke 커밋 등
+    //   는 키에 포함하지 않는다 — 포함하면 pan/zoom·리사이즈마다 재평가되어 자기 루프가 생기고 팬/줌이 이 키를 흔들지 않는다는 전제를 깬다. `document` 인스턴스도 키가 아니다 — 손글씨 stroke 커밋 등
     //   caret 무관 편집마다 재평가되는 것을 피한다.
     val caretFollowKey: CaretFollowKey? = remember(caretPosition, document, dpi) {
         caretPosition?.let { cp ->
@@ -539,7 +544,7 @@ fun EditorCanvas(
     // ============================================================================
     // ephemeral-body·committed skip 게이팅 SSoT — 조작 중인 본체를 ephemeral 소스로 그리고
     //   (ShapeLayer/ImageLayer) committed renderViewport 에서 동일 id 를 skip 하여 이중
-    //   렌더/깜빡임/렌더지연을 제거한다(F1). 게이트 값은 선택 controller mode 의
+    //   렌더/깜빡임/렌더지연을 제거한다. 게이트 값은 선택 controller mode 의
     //   [ElementTransformMode.isTransforming] 단독이다 — 본체 ephemeral-body 와 skip 이 이
     //   위치에서 한 번만 산출한 같은 값을 단일 참조한다.
     //
@@ -617,10 +622,10 @@ fun EditorCanvas(
 
     // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, outer Box 의 외곽 size).
     //   IME 표출로 축소된 **유효** 높이 — 재-clamp·컬링·currentVisiblePageId pivot·추종 여백
-    //   분모가 소비하는 SSoT (D12=B, 무변경).
+    //   분모가 소비하는 SSoT (재-clamp 시에도 값이 바뀌지 않는다).
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
-    // 초기 center(fit) 산식의 기준 높이 — IME inset **이전** 측정 높이(D12=B). [viewportSize] 와
+    // 초기 center(fit) 산식의 기준 높이 — IME inset **이전** 측정 높이다. [viewportSize] 와
     //   같은 `onSizeChanged` 콜백 안에서 [imeShrinkPx] 를 더해 확정한다(같은 프레임 layout —
     //   프레임 스큐 0). `imeShrinkPx()` 가 0 이면 [viewportSize] 와 항등이라 기존 거동을
     //   보존한다. `computeInitialTransform` 의 `viewportSize` 인자 3 곳(center write·페이지
@@ -636,12 +641,12 @@ fun EditorCanvas(
     // 커서 추종 스크롤 — 상태 3종. `followArmed` 는 문서(`document.id`)당 첫 non-null
     //   [caretFollowKey] 관측을 억제하는 arming 가드 — 로드·복구 주입·재생성 프레임은 초기 배치가
     //   소유하고 추종은 그 이후 caret 변화부터 발화한다([document.id] 키잉으로 문서 전환마다
-    //   자동 재무장). `pointerPlacedCursor` 는 탭으로 배치된 커서를 표시하는 마크(D1=B′, 포인터
+    //   자동 재무장). `pointerPlacedCursor` 는 탭으로 배치된 커서를 표시하는 마크(포인터
     //   배치는 추종 제외) — [onTapDispatchedWithFollowMark] 와 [onTextSelectionDispatchedWithFollowMark]
-    //   가 쓰고(탭·long-press 두 배치 경로, D26=A) 추종 effect 규칙 3 이 소비한다.
+    //   가 쓰고(탭·long-press 두 배치 경로) 추종 effect 규칙 3 이 소비한다.
     //   `currentCursor`/`currentInputMode`/`currentSelectionFragments` 는 장기 effect 의 최신값
     //   capture (`currentDocument` 등과 동형 — Compose stale closure 표준 함정 회피).
-    //   `currentSelectionFragments` 는 추종 effect 규칙 7 이 소비한다(D27=A).
+    //   `currentSelectionFragments` 는 추종 effect 규칙 7 이 소비한다.
     var followArmed by remember(document.id) { mutableStateOf(false) }
     var pointerPlacedCursor by remember { mutableStateOf<Cursor?>(null) }
     val currentCursor by rememberUpdatedState(cursor)
@@ -711,7 +716,7 @@ fun EditorCanvas(
         onTapDispatched()
     }
 
-    // long-press 배치 마크 래핑(D26=A) — [EditorInputLayer] 하향 [onTextSelectionDispatched] 를
+    // long-press 배치 마크 래핑 — [EditorInputLayer] 하향 [onTextSelectionDispatched] 를
     //   [onTapDispatchedWithFollowMark] 와 **동형**으로 지역 래핑한다. 포인터 배치의 정의는
     //   탭에 한정되지 않는다 — "화면을 직접 찍어(탭·long-press) 커서를 놓는 경로" 전체가 추종
     //   트리거 집합에서 제외된다(renderer Spec §20.1). `dispatchSelectTextAtContentPixel` 은
@@ -789,7 +794,7 @@ fun EditorCanvas(
     //   측정 중간 프레임이 IDENTITY(offsetX=0)를 commit·소진하고 height 완료로 재발화하지 못해
     //   같은 좌상단 고착이 height 축에서 재현된다. 결과 동일 재center 는 distinctUntilChanged 가 흡수.
     //   트리거 키·가드는 [viewportSize] 가 아니라 [centerBasisSize](IME inset 이전 측정 높이)를
-    //   쓴다(D12=B) — 그래야 IME 표출로 [viewportSize] 만 줄고 basis 는 불변인 프레임에서 트리거
+    //   쓴다 — 그래야 IME 표출로 [viewportSize] 만 줄고 basis 는 불변인 프레임에서 트리거
     //   자체가 재방출되지 않는다(재-fit 억제가 collect 본문 진입 이전 단계에서 성립).
     LaunchedEffect(Unit) {
         snapshotFlow {
@@ -817,7 +822,7 @@ fun EditorCanvas(
                     //   가드는 set 안 함 → false 복귀 / 문서 swap 재center 보존.
                     //   최신 스냅샷 (currentDocument/currentDpi/currentViewportCalculator) 사용 —
                     //   swap 후에도 새 문서 기준 center 산식.
-                    //   viewportSize = centerBasisSize(D12=B, basis 기준 fit·offset 산출) →
+                    //   viewportSize = centerBasisSize(basis 기준 fit·offset 산출) →
                     //   그 결과를 다시 viewportSize = viewportSize(유효 높이)로 clamp 합성한다 —
                     //   computeInitialTransform 내부도 constrainTransform 으로 끝나므로 그
                     //   내부 clamp 밴드까지 basis 가 아닌 유효 밴드로 맞춘다. imeShrinkPx()==0
@@ -833,7 +838,7 @@ fun EditorCanvas(
                         dpi = currentDpi
                     )
                     if (BuildConfig.DEBUG) {
-                        // M9″ 실기기 판정(D12=B — IME 표출 구간 배율 불변)의 채록 근거 — basis 가
+                        // 실기기 판정(IME 표출 구간 배율 불변)의 채록 근거 — basis 가
                         //   축소 전후 상수인지, 그 결과 fit(scale) 이 흔들리지 않는지를 직접 남긴다.
                         Log.d(
                             "EditorCanvas",
@@ -869,7 +874,8 @@ fun EditorCanvas(
         val previous = reclampWidthBasis.last
         val current = ContentWidthBasis(currentDocument.id, currentDpi, cumulativeContentWidthPx)
         reclampWidthBasis.last = current
-        // center 전례(:566-599)와 동형의 직접 set — 콜백(onViewportTransform) 미경유 (self-trip 차단).
+        // 위 CenterTrigger 수집 effect 의 center write(`transformState = centered`)와 동형의
+        //   직접 set — 콜백(onViewportTransform) 미경유 (self-trip 차단).
         transformState = if (
             ContentWidthReclampDecision.keepsCenterAxis(previous, current, userHasTransformed)
         ) {
@@ -912,7 +918,7 @@ fun EditorCanvas(
         )
     }
 
-    // currentPage 파생 — D4=A: 뷰포트 세로 중앙점을 포함하는 페이지 (viewportPages 기반).
+    // currentPage 파생 — 뷰포트 세로 중앙점을 포함하는 페이지 (viewportPages 기반).
     //   파생 위치는 이 지점 단일 (다른 곳의 재유도는 SSoT 이중화이므로 금지). 중앙점의 content Y
     //   산출은 domain 역변환 (TransformState.screenToContent) 을 재사용한다 — 산식을 손으로
     //   다시 쓰지 않는다 (재유도 금지). center-pivot 에서 화면 중앙은 고정점이므로 결과는
@@ -941,18 +947,18 @@ fun EditorCanvas(
         currentVisiblePageId?.let(onCurrentPageChanged)
     }
 
-    // 사이드바 → 뷰포트 하향 요청 소비 — 페이지 점프 (D2=A 단발 요청 이벤트, D3=B 세로 중앙 배치).
+    // 사이드바 → 뷰포트 하향 요청 소비 — 페이지 점프 (단발 요청 이벤트, 세로 중앙 배치).
     //   요청 State 하향 + 처리 콜백 상향 프로토콜 (selectedElementContextMenuRequest 동형).
     //   측정 게이트: viewportSize 가 아직 0(width 또는 height)이면 보류한다(clear 하지 않음) —
     //   CenterTriggerDecision.shouldCenter 와 동일 측정 조건(width>0 && height>0)을 공유한다.
     //   viewportSize 는 State 이므로 측정 완료 시 key 재발화로 자동 재시도한다 — snapshotFlow
     //   불요(본 effect 는 key 재시작형이라 stale 이 원천 불가).
-    //   R4/R5 base 분기: userHasTransformed 가 아직 false(초기 가로 중앙 center 미적용)면
+    //   base 분기: userHasTransformed 가 아직 false(초기 가로 중앙 center 미적용)면
     //   computeInitialTransform 을 기준 transform 으로 먼저 산출해 점프 offsetY 만 덮어쓴다 —
-    //   center write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(D5=A 로 첫 렌더 직후 키
+    //   center write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(첫 렌더 직후 키
     //   입력이 가능해져 발생 확률이 상향됨) 초기 가로 중앙 정렬이 소실되지 않는다. center 적용
     //   후에도 이 분기는 동일 초기값을 재산출해 무해(멱등). viewportSize 인자는 [centerBasisSize]
-    //   다(D12=B) — center write 가 commit 하는 기준 transform 과 동일 basis 여야 멱등이 유지된다.
+    //   다 — center write 가 commit 하는 기준 transform 과 동일 basis 여야 멱등이 유지된다.
     LaunchedEffect(pageJumpRequest, viewportSize) {
         val request = pageJumpRequest ?: return@LaunchedEffect
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect
@@ -972,13 +978,13 @@ fun EditorCanvas(
             viewportSize = viewportSize,
             dpi = currentDpi
         )
-        // 방침 6 — 사용자 변형과 동급 (C12). center write 는 콜백(onViewportTransform) 미경유
-        //   직접 set 이므로 self-trip 이 없다 — 점프는 gesture 경로가 아니다.
+        // 페이지 점프의 center write 도 사용자 변형과 동급으로 처리한다 — 콜백(onViewportTransform)
+        //   미경유 직접 set 이므로 self-trip 이 없다 — 점프는 gesture 경로가 아니다.
         userHasTransformed = true
         onPageJumpHandled()
     }
 
-    // 커서 추종 스크롤 — [caretFollowKey] 재시작형 keyed effect (D1=B′·D2=A·D3=B·D4=A·D5=A).
+    // 커서 추종 스크롤 — [caretFollowKey] 재시작형 keyed effect.
     //   선언 순서 = 재-clamp(위 `LaunchedEffect(cumulativeContentHeightPx, …)`) → 페이지 점프
     //   (위 `LaunchedEffect(pageJumpRequest, …)`) → 추종(본 effect) — 같은 프레임 write 순서를
     //   고정한다(§2.2 성질 i: 정렬 결과는 출발 offsetY 와 무관하므로 순서와 무관하게 최종값이
@@ -986,14 +992,14 @@ fun EditorCanvas(
     //   않는다 — 포함하면 write 가 재발화를 유발해 자기 루프가 된다.
     //
     //   무동작 규칙 9종(순서대로) — 1: 키 미해상(caret 미해상) 2: 문서당 첫 non-null 관측(arming,
-    //   로드·복구·재생성 프레임은 초기 배치 소유) 3: 포인터 배치 커서(D1=B′, 소진은 규칙 1 통과 뒤
+    //   로드·복구·재생성 프레임은 초기 배치 소유) 3: 포인터 배치 커서(소진은 규칙 1 통과 뒤
     //   — 키가 non-null 로 관측된 프레임에서만 마크를 소비해야 모드 전환·문서 전이창의 중간 null
     //   이 마크를 조용히 삼키는 경로와, 마크가 무한 존속해 같은 커서의 정당한 후속 rect 변화까지
-    //   억제하는 경로를 모두 피한다) 4: 비-TextInput 모드(D5=A — 발화는 TextInput 한정이나
+    //   억제하는 경로를 모두 피한다) 4: 비-TextInput 모드(발화는 TextInput 한정이나
     //   [caretPosition] 해상 자체는 모드 무관 상시다) 5: viewport 미측정 6: 산출된 target 이 base
     //   와 동일(여백 밴드 안 · 퇴화 밴드 상수 흡수 · 문서 경계 여백 흡수 — write 0·래치 0.
     //   동일값에 래치를 세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다)
-    //   7: 선택 활성 프레임(D27=A — 비-collapsed 선택 하이라이트가 보이는 프레임은 P20 게이트로
+    //   7: 선택 활성 프레임(비-collapsed 선택 하이라이트가 보이는 프레임은 caret·선택 하이라이트 동시 표시 차단 게이트로
     //   caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어는 `selectionFragments` 다 — caret
     //   비표시 조건은 이제 `selectionFragments.isNotEmpty() ∪ !imeSessionActive` 로 넓어져 더 이상
     //   동연이 아니다. 세션 비활성은 추종 억제 조건이 **아니다** — 비활성 중 Undo/Redo 로 caret 이
@@ -1020,10 +1026,10 @@ fun EditorCanvas(
             return@LaunchedEffect                                                      // 규칙 2
         }
         if (pointerOrigin) return@LaunchedEffect                                       // 규칙 3
-        if (currentInputMode !is InputMode.TextInput) return@LaunchedEffect            // 규칙 4 (D5)
+        if (currentInputMode !is InputMode.TextInput) return@LaunchedEffect            // 규칙 4
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // 규칙 5
-        // base 분기의 viewportSize 인자는 [centerBasisSize] 다(D12=B) — center write 가
-        //   commit 하는 기준 transform 과 동일 basis 여야 멱등이 유지된다(§4.3 표 근거).
+        // base 분기의 viewportSize 인자는 [centerBasisSize] 다 — center write 가
+        //   commit 하는 기준 transform 과 동일 basis 여야 멱등이 유지된다.
         val base = if (userHasTransformed) {
             transformState
         } else {
@@ -1042,11 +1048,11 @@ fun EditorCanvas(
             dpi = currentDpi
         )
         if (target == base) return@LaunchedEffect                                      // 규칙 6
-        if (currentSelectionFragments.isNotEmpty()) return@LaunchedEffect              // 규칙 7 (D27)
+        if (currentSelectionFragments.isNotEmpty()) return@LaunchedEffect              // 규칙 7
         if (currentSelectionDragActive) return@LaunchedEffect                          // 규칙 8
         if (currentRevealRequest != null) return@LaunchedEffect                        // 규칙 9
         if (BuildConfig.DEBUG) {
-            // scale/vpH 는 실기기 M9″ 판정(D12=B — IME 축소 구간에서 배율 불변)의 채록 근거다.
+            // scale/vpH 는 실기기 판정(IME 축소 구간에서 배율 불변)의 채록 근거다.
             //   scale 은 이 프레임에 commit 되는 target.scale, vpH 는 유효(축소) viewportSize.height.
             Log.d(
                 "EditorCanvas",
@@ -1055,7 +1061,7 @@ fun EditorCanvas(
             )
         }
         transformState = target                                                       // 직접 set(self-trip 차단)
-        userHasTransformed = true                                                      // 방침 7 래치
+        userHasTransformed = true                                            // 사용자 변형 동급 래치
     }
 
     // 되돌림(Undo/Redo) 지점 노출 — 요청 소비 + 뷰포트 이동 + 강조 대상 갱신. 선언 위치는 위
@@ -1157,7 +1163,7 @@ fun EditorCanvas(
                 viewportSize = newSize
                 // imeShrinkPx() 는 이 콜백 안에서만 호출한다 — 그래야 이 프레임의 layout
                 //   축소량과 같은 프레임의 인셋 증분이 짝을 이뤄 basis 가 애니메이션 내내
-                //   상수로 유지된다(D12=B §4.2 — 값 파라미터가 아닌 지연 람다를 쓰는 이유).
+                //   상수로 유지된다 — 값 파라미터가 아닌 지연 람다를 쓰는 이유다.
                 centerBasisSize = IntSize(newSize.width, newSize.height + imeShrinkPx())
             }
     ) {
@@ -1167,7 +1173,7 @@ fun EditorCanvas(
         // ## 산출 — visibleSize / paddedSize
         //
         // visibleWidthPx / visibleHeightPx = [TransformState.visibleSize] (viewport / scale,
-        //   content pixel) — 가시 영역 content 치수의 단일 산출 권위 (C1 해소, INV-C). 분산
+        //   content pixel) — 가시 영역 content 치수의 단일 산출 권위 (참고: renderer Spec §8.6.2 INV-C). 분산
         //   재계산 대신 Domain SSoT 한 곳에서 산출하며, scale clamp 는 [TransformState.init]
         //   불변식이 보장한다 (별도 안전망 clamp 불필요). IntSize → Float unwrap 은 presentation
         //   잔류 (Domain 순수성, DIP).
@@ -1200,7 +1206,7 @@ fun EditorCanvas(
         // graphicsLayer 합성 스칼라의 단일 산출 권위 — scale / translation / transformOrigin /
         //   padded 치수를 [TransformState.graphicsLayerSpec] 한 번 호출로 묶어 받는다. 점변환
         //   [TransformState.contentToScreen] (center-pivot) 과 동일 forward 모델을 layer 로 인코딩
-        //   하므로 정변환 권위가 TransformState 단일점에 수렴한다 (C2 해소, INV-B). IntSize → Float
+        //   하므로 정변환 권위가 TransformState 단일점에 수렴한다 (참고: renderer Spec §8.6.2 INV-B). IntSize → Float
         //   unwrap 은 presentation 잔류 (Domain 순수성, DIP).
         val gfx = transformState.graphicsLayerSpec(
             viewportWidthPx = viewportSize.width.toFloat(),
@@ -1412,7 +1418,7 @@ fun EditorCanvas(
             //     [CursorLayer] (Z=3, caret 이 도형/이미지 핸들 위에 표시 자연 정합). caret 은 본문
             //     상단에서 hoist 된 [caretPosition](단일 산출점) → page-local EMU rect → content
             //     space pixel 변환 → blinking caret 표시. defensive guard: cursor / caretPosition
-            //     모두 non-null + selectionFragments.isEmpty()(P20, 하이라이트와 caret 동시 표시 차단).
+            //     모두 non-null + selectionFragments.isEmpty()(하이라이트와 caret 동시 표시 차단).
             //   - ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when` 블록 직후
             //     always-on sibling 으로 placement).
             //
@@ -1454,7 +1460,7 @@ fun EditorCanvas(
                     //   space pixel 변환 → blinking caret 표시. graphicsLayer transform 영역 안 →
                     //   zoom 시 caret 도 page 따라감. defensive guard — cursor / caretPosition
                     //   모두 non-null 시 진입(구 "레이어 내부 early-return" 과 동치 — resolveCaretPosition
-                    //   null 판정이 hoist 로 이전됐다). [selectionFragments.isEmpty()] 게이트(P20) —
+                    //   null 판정이 hoist 로 이전됐다). [selectionFragments.isEmpty()] 게이트 —
                     //   비-collapsed 선택 하이라이트가 보이는 동안 깜빡이는 caret 을 동시에 그리지
                     //   않는다. [imeSessionActive] 게이트(editor Spec §18.8 caret 결합) — IME 세션 비활성 중에는 슬롯
                     //   자체를 미마운트한다(ADR-0027/0028 정합, [SelectionLayer] 는 이 축과 무관).
@@ -1702,7 +1708,7 @@ fun EditorCanvas(
         }
 
         // ============================================================================
-        // 선택 element context menu (N2 Popup) — window 좌표로 정변환해 상단 중앙 배치.
+        // 선택 element context menu — window 좌표로 정변환해 상단 중앙 배치.
         //
         // [selectedElementContextMenuRequest] (대상 element id 만 전달 — 기하 무포함) 를 선택
         // element SSoT([selectedShapeElement]/[selectedImageElement])와 타입 보존 id 대조해 그
@@ -1728,7 +1734,7 @@ fun EditorCanvas(
         // 재합성으로 동일하게 추종한다.
         //
         // ## Popup 은 graphicsLayer 영역 밖 (outer Box 직접 자식)
-        // forward 산출값은 viewport-local px(S3) 다 — [SelectedElementContextMenu] 의 provider 가
+        // forward 산출값은 viewport-local px 다 — [SelectedElementContextMenu] 의 provider 가
         // Popup 을 emit 한 outer Box 의 `anchorBounds`(window 내 위치 + 크기)로 재기준한다. 이
         // `anchorBounds` 는 원점(오프셋) 뿐 아니라 배치 clamp 영역(가로: 썸네일 패널
         // + start 인셋 / 우측 ToolbarPanel, 세로: AppBar + 상태바 인셋)도 함께 지는 이중 하중이다.
@@ -1822,12 +1828,12 @@ fun EditorCanvas(
 
         // ============================================================================
         // 텍스트 context menu Popup — 선택 fragment 경로 / caret 경로가 [textContextMenuAnchors]
-        //   (D2=C, editor Spec §24.4)로 수렴한다. 두 경로 모두 같은 [layoutEngine] 인스턴스(P23)에서 rect 를
+        //   (editor Spec §24.4)로 수렴한다. 두 경로 모두 같은 [layoutEngine] 인스턴스에서 rect 를
         //   얻고, [InputCoordinateResolver.pageLocalEmuToScreenPx] 의 pageId 키 overload 로
         //   viewport-local px 로 forward 한다 — 선택 element context menu 블록과 동일한
         //   정의(anchor helper) / 산출(이 블록) / 재기준(Popup provider) 3단 구조.
         //
-        // TextInput 게이트 — SelectionLayer 하이라이트와 같은 InputMode 조건(P4 결합). 이 조건은
+        // TextInput 게이트 — SelectionLayer 하이라이트와 같은 InputMode 조건. 이 조건은
         //   "하이라이트 없이 메뉴만" 뿐 아니라 그 역("메뉴 없이 하이라이트만") 도 트리거 단위로
         //   금지한다(editor Spec §24.4 게이트 2항) — anchor 산출·px 변환 실패(게이트 4·5항)는
         //   selection 과 독립이라 프레임 단위 예외다. [textContextMenuActions] 가 빈 목록이면
@@ -1995,7 +2001,7 @@ private data class CenterTrigger(
 
 /**
  * 커서 추종 스크롤 트리거 키 — [CaretPosition] 의 content-space rect 가 바뀌는 모든 경로
- * (D1=B′)를 관측하기 위한 최소 튜플.
+ * 를 관측하기 위한 최소 튜플.
  *
  * - [pageId] : 오버플로 자식 진입·백스페이스 병합 상향 등 표시 페이지 전환을 포착한다.
  * - [rect] : page-local EMU 전체(top/bottom 뿐 아니라 left 도 포함) — 같은 줄 타이핑은 left 만
@@ -2136,7 +2142,7 @@ object EditorCanvasTestTags {
      * 정합한다. 첫 페이지가 문서 최대 폭 page 면 이 노드의 top-left 와 높이가 곧 첫 페이지의 화면
      * 위치·높이이지만, 첫 페이지가 더 좁으면 그 페이지 자신의 좌단은 원점 X 만큼 오른쪽이다.
      * cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지에서 첫
-     * 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 (AC1) 및 비-소실 (AC2) 검증의 단일
+     * 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 및 비-소실 검증의 단일
      * 측정 지점으로 분리 부착한다.
      *
      * 이 노드의 `size` 도 [ContentCanvasNodeExtentBudget] 으로 절사한 값이다 — 절사 발동 구간에서
