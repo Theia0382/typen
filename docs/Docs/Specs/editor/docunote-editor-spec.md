@@ -34,13 +34,14 @@
 
 Docunote 의 **Editor 동적 동작**을 정의합니다. 본 명세는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 의 정적 구조와 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) 의 알고리즘 위에서 Editor 가 책임지는 동작 — 사용자 입력 → 모델 변경 명령 변환, 격상 (Promotion) 트리거 detection, Backspace 영향 범위 강제, 페이지 나누기 / 합치기 / 설정 변경, cursor / selection 위치 보존, IME 처리, Undo / Redo, ViewModel 통합, Editor 화면 focus 계약, 툴바 탭 패널 정적 구조 계약 — 을 다룹니다.
 
-본 명세는 Editor 의 책임 / 호출 프로토콜 / 인터페이스 시그니처에 한정합니다 — 이에 더해, Editor 화면을 구성하는 툴바 탭 패널의 정적 구조 계약(§19)을 포함합니다. 다음은 별도 명세 영역입니다 (§15 참조).
+본 명세는 Editor 의 책임 / 호출 프로토콜 / 인터페이스 시그니처와 Editor 화면 표면의 행동 계약(focus · 툴바 탭 패널 · 텍스트 선택 표면 등 — 절 목록은 §15)을 다룹니다. 화면 조립과 포인터 입력 판정은 다루지 않습니다. 다음은 별도 명세 영역입니다 (전체 목록은 §15).
 
 - Domain Model 정적 구조 (클래스 / invariant) — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec)
 - LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec)
-- RenderingPipeline 합성 알고리즘
-- `.dnote` 직렬화 형식
-- Library Module / Document Management Module
+- RenderingPipeline 합성 알고리즘 — [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec)
+- `.dnote` 직렬화 형식 — [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec)
+- Library Module / Document Management Module — [Library Spec](/Docs/Specs/library/docunote-library-spec) · [Storage Spec](/Docs/Specs/storage/docunote-storage-spec)
+- 화면 조립 · 포인터 입력 판정 — [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) · [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec)
 - 테스트 전략
 
 ### 1.2 책임 범위 [목표 설계]
@@ -3378,7 +3379,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 
 ### 21.2 `RecoverySnapshotStore` 소비 계약 (Editor/UI 조립 측) [계약]
 
-포트 자체(5 연산 — `record` / `findProposable` / `readDocument` / `clear` / `purgeOrphans`)의 시그니처와 예외 계약은 Library 모듈(`app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt`)이 소유한다. 본 절은 그 포트를 소비하는 두 지점의 계약만 규정한다.
+포트 자체(5 연산 — `record` / `findProposable` / `readDocument` / `clear` / `purgeOrphans`)의 시그니처와 예외 계약은 Library 모듈(`app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt`)이 소유한다 — 정본은 [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.1 · §2.3 이다. 본 절은 그 포트를 소비하는 두 지점의 계약만 규정한다.
 
 - **`AutoSaveController`**: 생성자에 `recoverySnapshotStore: RecoverySnapshotStore` 를 추가해 협력자가 7 개가 된다. `record` / `clear` 만 소비하며(§21.3), `findProposable` / `readDocument` / `purgeOrphans` 는 소비하지 않는다.
 - **`EditorScreenHost`**(Presentation): `findProposable` / `readDocument` / `clear` 3 연산을 직접 소비한다(§21.4). 이 지점은 `EditorContent`(= `EditorViewModel` 생성) **이전** 시점이라 Application seam 이 존재하지 않는다 — host 가 도메인 포트를 직접 호출하는 것이 **수용 편차**다.
@@ -3462,7 +3463,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 세대 불일치·본 파일 부재 | `findProposable` 내부 | 제시하지 않고 즉시 cull |
 | 손상 payload | `readDocument` 내부 | 제시하지 않고 즉시 cull |
 
-보존 기한(자동 만료)은 없다 — 항목당 최신 1 세대만 유지되고(신규 실패가 구 세대를 원자 교체), 소멸은 위 표의 처분 지점을 통해서만 일어난다. 세대 대조 산식(mtime 기준선)과 파일 배치는 `RecoverySnapshotStore` 구현(Library 모듈)이 소유한다.
+보존 기한(자동 만료)은 없다 — 항목당 최신 1 세대만 유지되고(신규 실패가 구 세대를 원자 교체), 소멸은 위 표의 처분 지점을 통해서만 일어난다. 세대 대조 산식(mtime 기준선)과 파일 배치는 `RecoverySnapshotStore` 구현(Library 모듈)이 소유한다 — 정본은 [Library Spec](/Docs/Specs/library/docunote-library-spec) §9.2 · §9.3 이며, 본 파일의 수정 시각을 바꾸는 쓰기(이름 변경 포함)가 세대 불일치로 판정되는 경로는 §21.4 가 적는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt:AutoSaveController`.
 
