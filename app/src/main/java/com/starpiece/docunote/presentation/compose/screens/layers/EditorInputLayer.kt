@@ -3495,8 +3495,9 @@ private fun reattributeOwnerIfCrossedBand(
     val centerContentPxY = CoordinateSystem.emuToPixel(effectiveCenter.y, dpi) + old.y
 
     // content-global center 가 속한 band 재판정 — IDENTITY transform 이라 content pixel 이 곧
-    // content-global. band 는 세로 Y 누적으로만 결정되므로(:457) X 는 band 선택에 무영향(가산은
-    // content-global 정합을 위한 것일 뿐, 아래 판정 술어가 X 를 읽지 않는다).
+    // content-global. band 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 세로 Y 누적
+    // 소속 판정으로만 결정되므로 X 는 band 선택에 무영향이다(원점 X 가산은 content-global 정합을
+    // 위한 것일 뿐, band 판정 술어가 X 를 읽지 않는다).
     val newBand = inputCoordinateResolver.contentPixelToPageLocalEMU(
         document = documentProvider(),
         contentX = centerContentPxX,

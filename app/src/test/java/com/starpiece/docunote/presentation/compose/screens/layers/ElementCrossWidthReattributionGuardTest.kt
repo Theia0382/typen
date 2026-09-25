@@ -31,6 +31,7 @@ import com.starpiece.docunote.presentation.gesture.HitTarget
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +71,12 @@ import kotlin.math.abs
  *
  * pre-fix([reattributeOwnerIfCrossedBand] 가 Y 변위만 넘기는 상태)에서는 owner-local X 가
  * 5,000,000 로 남아 위 두 리터럴 모두 어긋난다(RED).
+ *
+ * 역방향(좁은 page → 넓은 page)도 같은 차분이 부호만 바뀌어 성립해야 한다 — page0(A4 세로, 원점
+ * X = 1,566,000 EMU)의 owner-local X 3,434,000(= content-global 5,000,000) shape 를 수직으로만 끌어
+ * page1(A4 가로, 원점 X = 0)로 넘기면 owner-local X 가 5,000,000(= 3,434,000 + ΔX(1,566,000 − 0))
+ * 이 되고, 새 owner 기준 content-global 도 5,000,000 이다. 차분을 빠뜨리면 owner-local X 가
+ * 3,434,000 에 남는다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ElementCrossWidthReattributionGuardTest : BaseTest() {
@@ -103,10 +110,71 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         val document = Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
         documentFlow.value = document
 
+        // down = shape 중심(owner=page0, 원점 X=0 이라 content px == owner-local px).
+        val shapeController = grabAndDragVertically(
+            document = document,
+            shape = shape,
+            downX = CoordinateSystem.emuToPixel(5_000_000L, dpi),
+            downY = CoordinateSystem.emuToPixel(7_000_000L, dpi),
+            scope = backgroundScope
+        )
+
+        assertThat(shapeController.ephemeralOwnerPageId.value).isEqualTo(page1.id)
+
+        val ownerLocalCenter = shapeController.rotationCenter()!!
+        assertThat(abs(ownerLocalCenter.x - 3_434_000L)).isAtMost(2L)
+
+        val globalCenter =
+            viewportManager.pageLocalToContentGlobalEMU(document, page1.id, ownerLocalCenter, dpi)
+        assertThat(abs(globalCenter.x - 5_000_000L)).isAtMost(2L)
+    }
+
+    @Test
+    fun `역방향 수직 크로싱 — 좁은 page 에서 넓은 page 로 넘어가도 절대 위치를 보존한다`() = runTest {
+        // page0 = A4 세로(원점 X = 1,566,000 EMU) · page1 = A4 가로(문서 최대 폭, 원점 X = 0).
+        //   shape 중심 owner-local (3,434,000, 10,400,000) — content-global X 5,000,000, page0 하단
+        //   (높이 10,692,000) 근처라 아래로 100px(571,500 EMU) 끌면 band 가 page1 로 바뀐다.
+        val shape = shapeAt(left = 3_234_000, top = 10_200_000, right = 3_634_000, bottom = 10_600_000)
+        val page0 = page(PageId.generate(), PageSize.A4, listOf(shape))
+        val page1 = page(PageId.generate(), PageSize.A4.transposed(), emptyList())
+        val document = Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
+        documentFlow.value = document
+
+        // down X = content-global 5,000,000 EMU(= page0 원점 X 1,566,000 + owner-local 3,434,000).
+        val shapeController = grabAndDragVertically(
+            document = document,
+            shape = shape,
+            downX = CoordinateSystem.emuToPixel(5_000_000L, dpi),
+            downY = CoordinateSystem.emuToPixel(10_400_000L, dpi),
+            scope = backgroundScope
+        )
+
+        assertThat(shapeController.ephemeralOwnerPageId.value).isEqualTo(page1.id)
+
+        val ownerLocalCenter = shapeController.rotationCenter()!!
+        assertThat(abs(ownerLocalCenter.x - 5_000_000L)).isAtMost(2L)
+
+        val globalCenter =
+            viewportManager.pageLocalToContentGlobalEMU(document, page1.id, ownerLocalCenter, dpi)
+        assertThat(abs(globalCenter.x - 5_000_000L)).isAtMost(2L)
+    }
+
+    /**
+     * [shape] 를 select → 실 [resolveHit] → [executeElementGrab] → [executeElementDrag] 사슬로 down
+     * (downX, downY) 에서 **수직으로만** 100px · 200px 끌고, 그 shape 의 컨트롤러를 돌려준다
+     * (IDENTITY transform — content px == 화면 px).
+     */
+    private fun grabAndDragVertically(
+        document: Document,
+        shape: ShapeElement,
+        downX: Float,
+        downY: Float,
+        scope: CoroutineScope
+    ): ElementTransformController<ShapeElement> {
         val shapeController =
-            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, backgroundScope)
+            ElementTransformController(editorViewModel, ShapeElementRebuilder(), ShapeElement::class, scope)
         val imageController =
-            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, backgroundScope)
+            ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
         val set = ElementControllerSet(shapeController, imageController)
         val session = ElementManipulationSession()
 
@@ -114,9 +182,6 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         // hitTestOverlay 배선은 본 가드의 관심사가 아니다.
         shapeController.select(shape.id)
 
-        // down = shape 중심(owner=page0, 원점 X=0 이라 content px == owner-local px).
-        val downX = CoordinateSystem.emuToPixel(5_000_000L, dpi)
-        val downY = CoordinateSystem.emuToPixel(7_000_000L, dpi)
         val down = PointPx(downX, downY)
 
         val hit = resolveHit(
@@ -152,15 +217,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
                 dpi = dpi
             )
         }
-
-        assertThat(shapeController.ephemeralOwnerPageId.value).isEqualTo(page1.id)
-
-        val ownerLocalCenter = shapeController.rotationCenter()!!
-        assertThat(abs(ownerLocalCenter.x - 3_434_000L)).isAtMost(2L)
-
-        val globalCenter =
-            viewportManager.pageLocalToContentGlobalEMU(document, page1.id, ownerLocalCenter, dpi)
-        assertThat(abs(globalCenter.x - 5_000_000L)).isAtMost(2L)
+        return shapeController
     }
 
     private fun shapeAt(left: Long, top: Long, right: Long, bottom: Long): ShapeElement =
