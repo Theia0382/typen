@@ -435,6 +435,570 @@ chrome 은 SERIF · MONOSPACE 를 조립하지 않는다. 문서 본문의 폰�
 
 ---
 
+## 9. 편집 진입 호스트 [계약]
+
+코드 대응(대표 앵커 — 편집 진입 호스트 · 편집 콘텐츠): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent`
+
+Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트는 항목 id 로 문서를 읽고(§9.1), 로드 결과와 복구 제안에 따라 화면을 가르고(§9.2), 편집 콘텐츠에서 편집 스코프와 편집 ViewModel 을 얻어(§9.3) 문서를 설치한 뒤(§9.4), 앱 바 · 저장 실패 알림 · 수명주기 효과를 결선하고(§9.5) Editor 화면을 합성한다(§10). 복구 게이트의 행동 계약(필수 선택 · 복구 · 폐기의 의미)은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.4 가, 저장 실패 표출은 §21.6 이 규정한다 — 본 절은 그 분기와 결선의 자리를 규정한다.
+
+### 9.1 로드 경로 [계약]
+
+호스트는 Koin 전역 컨텍스트에서 Library 저장소 · 문서 저장소 · 복구 스냅샷 저장소 · 저장 실패 기록 저장소 · 앱 수명 코루틴 스코프를 조회해 composition 동안 보유한다. 로드는 항목 id 를 키로 한 상태 생산 효과가 IO 에서 한 번 수행한다.
+
+1. Library 저장소에서 항목을 조회한다 — 예외면 실패(항목 없음 · 복구 제안 없음), 결과가 없으면 항목 없음.
+2. 항목의 원본 경로로 `loadDocument` 를 부른다 — 성공이면 성공, 예외면 실패(항목 있음). 두 경우 모두 `findProposable` 로 제시 가능한 복구 스냅샷을 조회해 결과에 싣는다.
+
+결과가 나오기 전은 로딩이다. 문서는 도메인 포트로만 읽는다 — 호스트는 파일 I/O 나 직렬화를 조립하지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:LoadResult` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:LibraryRepository` · `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:loadDocument` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:findProposable`
+
+### 9.2 로드 결과와 화면 분기 [계약]
+
+| 로드 결과 | 복구 제안 | 사용자 선택 | 화면 |
+|---|---|---|---|
+| 로딩 | — | — | 가운데 진행 표시 |
+| 항목 없음 | — | — | 로드 실패 대화상자("항목을 찾을 수 없습니다") — 닫으면 위로 이동 |
+| 성공 | 없음 | — | 편집 콘텐츠(디스크 문서) |
+| 성공 | 있음 | 미선택 | 진행 표시 위에 복구 제안 대화상자 |
+| 성공 | 있음 | 복구 | 스냅샷 읽기 — 정상이면 편집 콘텐츠(복구 문서), 손상이면 알림과 함께 편집 콘텐츠(디스크 문서) |
+| 성공 | 있음 | 폐기 | 편집 콘텐츠(디스크 문서) |
+| 실패(항목 있음) | 있음 | 미선택 | 진행 표시 위에 복구 제안 대화상자 — 문면 앞에 열기 실패 사유 |
+| 실패(항목 있음) | 있음 | 복구 | 스냅샷 읽기 — 정상이면 편집 콘텐츠(복구 문서), 손상이면 알림과 함께 로드 실패 대화상자 |
+| 실패(항목 있음) | 있음 | 폐기 | 폐기 선택이 위로 이동을 부른다 — 선택이 폐기로 남은 동안은 로드 실패 대화상자 |
+| 실패 | 없음 또는 항목 없음 | — | 로드 실패 대화상자(열기 실패 사유) |
+
+- 사용자 선택은 항목 id 를 키로 한 `rememberSaveable` 상태(미선택 · 복구 · 폐기를 문자열로 저장)라 Activity 재생성에서 복원된다(UI-INV5). 선택 전에는 편집 콘텐츠를 합성하지 않으므로 자동 저장도 기동하지 않는다.
+- 폐기는 앱 수명 스코프에서 스냅샷 소거를 시작하고(실패는 삼킨다) 선택을 폐기로 둔다.
+- 스냅샷 읽기는 복구가 선택됐을 때만 IO 에서 수행하며, 읽는 동안은 진행 표시다.
+- 복구 제안 문면의 실패 시각 · 사유는 저장 실패 기록이 있으면 그것을, 없으면 스냅샷 메타를 쓴다. 저장 실패 기록은 복구 제안이 있는 진입에서만 조회한다.
+- 열기 실패 사유 문면은 원인 사슬에 도메인 불변식 위반이 있으면 "문서 검증 실패 (불변식 id)", 아니면 "문서 열기 실패: 메시지" 다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:RecoveredSnapshotContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:resolveRecoveryFailureInfo` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:composeRecoveryProposalMessage` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:formatLoadFailureReason` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/LoadFailedDialog.kt:LoadFailedDialog`
+
+### 9.3 편집 스코프와 ViewModel 의 수명 [계약]
+
+편집 콘텐츠가 합성되면 다음 순서로 편집 세션의 의존을 얻는다.
+
+1. 편집 스코프 — id `editor-{항목 id}` 와 한정자 `EDITOR_SCOPE_QUALIFIER` 로 Koin 스코프를 얻거나 만든다.
+2. 스코프 공유 의존 — 스코프에서 로드 문서를 인자로 `EditorDependencies` 를 얻는다. 이 묶음의 문서는 스코프의 LayoutEngine 이 재-layout 한 산출이다([Overview](/Docs/Overview) §5.2 렌더·install 대상 문서 산출 행).
+3. 편집 ViewModel — `koinViewModel` 로 (스코프 공유 의존, 항목 id)를 인자로 얻는다. 소유자는 합성 자리의 ViewModel 저장소 소유자, 즉 내비게이션 백 스택 항목이다(§5.2).
+
+두 수명은 다르다. 편집 스코프의 수명은 편집 콘텐츠 composition 이다 — composition 을 떠날 때 스코프를 닫는다. 편집 ViewModel 과 Editor 화면이 얻는 손글씨 · 도형 · 이미지 ViewModel(§10.1)은 백 스택 항목이 pop 될 때까지 산다. 그래서 Activity 재생성처럼 composition 만 새로 서면, 같은 ViewModel 이 새 스코프의 새 의존 묶음(새 LayoutEngine)과 만난다 — 그 처리는 §9.4 다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/di/EditorScope.kt:EDITOR_SCOPE_QUALIFIER` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:EditorViewModel`
+
+### 9.4 편집 세션 주입 [계약]
+
+편집 ViewModel 과 로드 문서를 키로 한 효과가 합성 직후 설치를 시도한다.
+
+1. 설치 대상은 디스크에서 읽은 문서가 아니라 스코프 공유 의존의 문서(스코프 LayoutEngine 의 재-layout 산출)다([ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅)).
+2. 초기 커서는 첫 페이지의 첫 문단 0 오프셋, 초기 선택은 그 커서로 접힌 선택이다. 첫 페이지가 영구 페이지가 아니면 즉시 실패한다.
+3. 복구 문서로 들어왔으면 `installRecoveredDocument`, 아니면 `installDocument` 를 부른다. 둘 다 같은 항목으로 이미 설치된 ViewModel 이면 아무것도 하지 않고 거짓을 돌려준다(두 진입로의 의미는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.4 · [ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론)).
+4. 거짓이면(재생성으로 같은 ViewModel 을 다시 만난 경우) ViewModel 의 현재 문서를 새 스코프의 LayoutEngine 으로 재-layout 한 산출을 그 엔진과 함께 `adoptRelayout` 으로 채택한다. 디스크를 다시 읽지 않으므로 세션 편집분을 덮지 않고, 편집 엔진의 LayoutEngine 참조가 같은 엔진으로 바뀐다([ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩)).
+
+설치 · 채택은 명령 dispatch 가 아니라 세션 주입이다(UI-INV1).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:installDocument` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:installRecoveredDocument` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:adoptRelayout`
+
+### 9.5 호스트가 결선하는 효과 [계약]
+
+| 결선 | 동작 | 행동 계약 정본 |
+|---|---|---|
+| 자동 저장 생명주기 어댑터 | `ON_PAUSE` 에 앱 수명 스코프에서 취소 면역으로 즉시 저장을 시작하고, composition 을 떠날 때 메인 스레드에서 즉시 저장이 끝날 때까지 블로킹한다 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §12.2 |
+| 앱 전환 시 선택 접기 | `ON_PAUSE` 에 활성 텍스트 선택을 접는다 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5 |
+| 표시명 | Library 저장소 항목 목록 흐름에서 이 항목의 표시명을 읽고, 목록에 없으면 로드 시점 항목의 표시명을 쓴다. 구독 흐름은 재구성마다 `observeAll` 을 다시 불러 얻는다 | — |
+| 저장 상태 | 자동 저장의 저장 상태를 구독해 앱 바와 저장 실패 Snackbar 에 하향한다. "지금 저장" 활성값은 재구성마다 한 번 산출해 두 표면이 같은 값을 본다 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 |
+| 수동 저장 위임 | 앱 수명 스코프에서 즉시 저장을 시작하고 실패를 삼킨다 — 화면 이탈이 진행 중인 저장을 끊지 않는다([ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약)). 앱 바 오류 팝업과 저장 실패 Snackbar 가 이 위임 하나를 공유한다 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 |
+| 저장 실패 알림 | 표출 seam 이 저장 상태를 호스트 Snackbar 에 표출한다. 복구를 채택해 들어온 진입이 아니면 진입 시 한 번 지난 세션의 저장 실패 기록을 같은 호스트에 표출한다 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 ② · ③ |
+| 되돌리기 가용 | 편집 ViewModel 의 되돌리기 · 다시 실행 가용 상태를 구독해 앱 바에 하향한다 | — |
+| PDF 내보내기 | 문서 선택기(생성, PDF MIME)로 저장 위치를 받으면 그 시점의 편집 문서를 PDF 출력 포트로 내보내고 결과를 Toast 로 알린다(§18.3). 출력 스트림을 열고 닫는 일은 호스트의 composition 코루틴 스코프(메인)에서, 출력 자체는 포트가 IO 에서 수행한다. 제안 파일명은 표시명을 `sanitizeForFileName` 으로 정리한 뒤 `.pdf` 를 붙인다 | Export 모듈 — [Overview](/Docs/Overview) §4.2 |
+| 클립보드 host | `LocalTextClipboardHost` 를 읽어 다섯 동작을 편집 ViewModel 과 묶은 콜백으로 Editor 화면에 넘긴다(§4.5 · UI-INV6) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.4 |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/AutoSaveEffect.kt:AutoSaveEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionPauseCollapseEffect.kt:TextSelectionPauseCollapseEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:SaveFailureSnackbarEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailurePresentation.kt:isManualSaveEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter`
+
+---
+
+## 10. 화면 컴포지션 트리와 3단 레이아웃 [계약]
+
+코드 대응(대표 앵커 — Editor 화면 · 콘텐츠 캔버스): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+
+### 10.1 컴포지션 트리 [계약]
+
+```text
+EditorScreenHost
+└─ EditorContent            편집 스코프 · 편집 ViewModel · 호스트 효과 (§9)
+   └─ Scaffold              상단 = 앱 바 · Snackbar = 저장 실패 host · 콘텐츠 인셋 = 시스템 바 ∪ IME (§10.3)
+      └─ EditorScreen       보조 ViewModel 3종 · element 조작 묶음 · IME coordinator · 명령 허브 (§11~§13)
+         └─ Scaffold        Snackbar = 명령 결과 host
+            └─ Box          키 인터셉터 — Row 와 IME 통로 필드의 공통 조상 (§10.2)
+               ├─ Row       3단 레이아웃
+               │  ├─ PageThumbnailPanel   120 dp (§18.5)
+               │  ├─ EditorCanvas         나머지 폭 (§14 · §15)
+               │  └─ ToolbarPanel         240 dp — HOME · DRAW · INSERT · LAYOUT 탭 (§17)
+               ├─ DeletePageConfirmDialog 삭제 확인 표시 중에만 (§18.2)
+               └─ IME 통로 필드            1 dp · 투명 (§13)
+```
+
+Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 로 얻는다 — 셋 다 편집 ViewModel 을 인자로 받고, 이미지 ViewModel 은 화면 dpi 도 받는다(§16.3). element 조작 묶음 `ElementControllerSet` 은 Editor 화면이 조립한다 — 도형 · 이미지 ViewModel 의 조작 controller, 편집 스코프 LayoutEngine 의 overlay hit 질의(호출 시점 문서로 질의), 두 ViewModel 의 선택 · 해제 메서드를 묶는다. 이 묶음은 두 ViewModel · LayoutEngine · 편집 ViewModel 을 키로 기억되어 문서가 바뀌어도 다시 조립되지 않는다 — 입력 어댑터의 포인터 입력 키에 이 묶음이 들어가므로, 다시 조립되면 진행 중 gesture 가 재시작된다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:elementControllers` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:ElementControllerSet` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel`
+
+### 10.2 3단 레이아웃과 키 인터셉터 [계약]
+
+- 3단 레이아웃은 화면 전체를 채우는 Row 이며 안쪽 Scaffold 의 콘텐츠 여백을 적용한다. 왼쪽 페이지 패널은 120 dp, 가운데 콘텐츠 캔버스는 남은 폭 전부, 오른쪽 툴바 패널은 240 dp 이고 셋 다 높이 전체를 쓴다.
+- 키 인터셉터는 Row 와 IME 통로 필드의 공통 조상 Box 의 preview 키 처리기다 — focus 를 쥔 자손(IME 통로 필드 또는 편집형 필드)보다 먼저 키를 본다. Row 는 focus 에 참여하지 않는다. 처리 순서는 ① KeyDown 이고 IME 세션이 비활성이며 편집형 필드가 focus 를 쥐지 않았으면 비활성 세션 키 처분을 판정해 삼킴만 여기서 소비하고 ② 그 밖에는 순수 함수 `handleEditorPreviewKey` 에 위임한다. 키의 의미와 처분은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §9.4 · §18.4 · §18.8 이 규정한다.
+- IME 통로 필드는 Row 의 형제로 Box 좌상단에 놓인다 — 1 dp · 투명이라 Row 의 가시 영역을 가리지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveInactiveSessionKeyDisposition` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:isEditableFieldFocused`
+
+### 10.3 창 인셋 [계약]
+
+- 호스트 Scaffold 의 콘텐츠 인셋은 Scaffold 기본 인셋(시스템 바)과 IME 인셋의 union(변마다 최댓값)이다 — 소프트 키보드가 뜨면 편집 화면 전체가 그 위로 줄어든다. 합이 아니라 union 이어서 IME 뒤에 가려진 내비게이션 바 여백이 이중으로 더해지지 않는다.
+- 호스트는 받은 콘텐츠 여백을 Editor 화면 modifier 에 적용하면서 네 변을 소비한 것으로 신고한다. Editor 화면은 이 modifier 를 안쪽 Scaffold 에 그대로 싣고, 안쪽 Scaffold 는 신고된 소비만큼 자기 기본 인셋을 빼 이중 계상을 피한다. 이 자기 보정은 Compose Material 3 구현(BOM 2024.09.03)의 거동에 기대며, 인셋 단일 계상 가드 테스트가 콘텐츠 원점의 기하로 감시한다. 안쪽 Scaffold 는 명령 결과 Snackbar host 하나를 위해 존재한다.
+- IME 로 인한 추가 축소량(콘텐츠 인셋 하단 − 기본 인셋 하단)은 값이 아니라 지연 람다로 콘텐츠 캔버스까지 하향한다. 캔버스는 viewport 크기 변경 콜백 안에서 이 람다를 불러 IME 표출 이전 높이를 초기 배치 기준 크기로 삼는다(§15.2, [ADR-0079](/Docs/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택)) — 같은 layout 프레임의 인셋 값을 읽으므로 프레임 어긋남이 없다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:centerBasisSize` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorInsetSingleCountGuardTest.kt`
+
+---
+
+## 11. 상태 소유 지도 [계약]
+
+코드 대응(대표 앵커 — 상태 보유자): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
+
+### 11.1 보유 형태별 상태 [계약]
+
+| 보유 형태 | 보유자 | 상태 | Activity 재생성 |
+|---|---|---|---|
+| 편집 ViewModel 상태 흐름 | 편집 ViewModel | Editor 화면이 구독 — 문서 · 문서 버전 · 커서 · 선택 · 최근 명령 결과 · 대기 서식 · 현재 페이지 설정 · 페이지 삭제 가능 · 현재 페이지 비어 있음 · 삭제 대상 페이지 번호 · 되돌림 노출 요청 · 텍스트 메뉴 신호 / 호스트가 구독 — 저장 상태 · 되돌리기 · 다시 실행 가용 | 보존 |
+| 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 수명 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 라이브 획 · 지우개 커서 / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
+| 저장 · 복원 상태(`rememberSaveable`) | Editor 화면 | 입력 모드 · 손가락 펜 · 펜 설정 · 펜 종류별 색 기억 · 여백 프리셋 의도 · 직전 여백 seed owner | 복원 |
+| 〃 | 툴바 패널 | 선택 탭 · 용지 프리셋 의도(owner 페이지 · 용지 치수를 키로 — 둘 중 하나가 바뀌면 초기화) | 복원 |
+| 〃 | 편집 진입 호스트 | 복구 제안 선택(항목 id 키) | 복원 |
+| composition 상태(`remember`) | Editor 화면 | 삭제 확인 표시 · 페이지 점프 요청 · 현재 페이지 id · 현재 페이지 번호 캐시 · IME coordinator(조합 버퍼) · IME focus 요청자 · IME 필드 focus 여부 · IME 세션 활성 · 편집형 양보 카운터 · element 조작 묶음 | 리셋 |
+| 〃 | 콘텐츠 캔버스 | 뷰포트 변환 · viewport 크기 · 초기 배치 기준 크기 · 사용자 변형 래치 · 커서 추종 arming · 포인터 배치 마크 · 선택 드래그 진행 · 되돌림 강조 | 리셋 |
+| 〃 | 입력 어댑터 | tap 사슬 — 포인터 입력 코루틴의 지역 상태라 입력 키가 바뀌어도 리셋된다 | 리셋 |
+| Koin 편집 스코프 | 편집 진입 호스트 | 스코프 공유 의존(재-layout 문서 · LayoutEngine · 렌더 스택 · 좌표 해석기 · 렌더러) | 새 스코프 |
+
+- 뷰포트 변환은 콘텐츠 캔버스의 UI 전용 상태다([Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §12.1 · UI-INV2). ViewModel 이 갖지 않는다.
+- IME 조합 버퍼의 단일 소유자는 IME coordinator 이고([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §2.3.3 · §25), coordinator 는 Editor 화면 composition 수명이다. IME 세션은 새 composition 마다 비활성으로 시작한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8).
+- 페이지 점프 요청과 현재 페이지 id 는 문서 id 가 바뀌면 비운다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:InputModeSaver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:PenConfigSaver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:transformState` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain`
+
+### 11.2 하향과 상향 [계약]
+
+- 상태는 Editor 화면이 구독해 값으로 내려 보내고, 사용자 입력은 콜백으로 올라온다. 툴바 탭 · 페이지 패널 · 대화상자 · 메뉴 Composable 은 ViewModel 을 받지 않는다. ViewModel 을 직접 받는 하위는 셋이다 — 콘텐츠 캔버스(편집 · 손글씨 · 도형 · 이미지 ViewModel — 콜백 시점 최신값 읽기와 하위 레이어 결선), 잉크 미리보기 레이어(손글씨 ViewModel — 라이브 획 · 지우개 커서를 레이어 안에서 구독), 입력 어댑터(편집 · 손글씨 · 도형 ViewModel — 액션 실행).
+- 장수명 효과와 포인터 입력 코루틴이 읽는 값(문서 · 커서 · 입력 모드 · 선택 fragment · IME 세션 활성 · 되돌림 요청 · LayoutEngine 등)은 `rememberUpdatedState` 홀더를 거쳐 읽는다. 입력 어댑터에 넘기는 문서도 이 홀더를 역참조하는 provider 다([ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격)). 뷰포트 변환 · viewport 크기 · 변환 원점도 입력 어댑터에는 provider 로 넘기고 포인터 입력 키에 넣지 않는다 — 키가 바뀌면 진행 중 gesture 가 재시작된다.
+- 요청 채널은 "요청 state 하향 + 처리 콜백 상향" 이다. 페이지 점프 요청은 Editor 화면이 소유하고 처리 통지를 받아 비운다. 되돌림 노출 요청은 편집 ViewModel 이 소유하고 처리 통지를 ViewModel 메서드로 넘겨 비운다. 현재 페이지는 콘텐츠 캔버스가 파생해 올려 보낸다(§15.4). 채널 프로토콜은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16.3 · §23.1 이 규정한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:currentDocument` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:onRevealHandled`
+
+---
+
+## 12. 명령 경로와 허브 [계약]
+
+코드 대응(대표 앵커 — 명령 단일 관문 · Editor 화면): `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`
+
+### 12.1 입력 경로 [계약]
+
+| 경로 | 결선 | 도착 |
+|---|---|---|
+| 하드웨어 키 | 공통 조상 Box → 비활성 세션 키 처분 → `handleEditorPreviewKey` | `dispatch` · 페이지 점프 요청(명령이 아니다 — §15.2) · 클립보드 host · IME coordinator 의 조합 확정 · 버퍼 초기화(§13.4) |
+| IME | IME 통로 필드 값 변경 → IME coordinator | 판정이 dispatch 일 때만 `dispatch`([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §2.3.3) |
+| 포인터 | 입력 어댑터 → 제스처 엔진 판정 → 액션 실행 | `dispatch` · 손글씨 · 도형 ViewModel · element 조작 묶음 · 뷰포트 writer — 액션별 실행처는 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §7.1 |
+| 툴바 | 탭 입력 → 툴바 패널 → Editor 화면 허브(§12.2) | `dispatch` · 내부에서 dispatch 하는 ViewModel 메서드 · 보조 ViewModel 메서드 · Editor 화면 지역 상태 |
+| 컨텍스트 메뉴 | 메뉴 항목 → Editor 화면 허브 | 클립보드 host · `dispatch` · 선택 접기 · 보조 ViewModel 메서드 |
+| 앱 바 | 호스트 결선 | 편집 ViewModel `undo` · `redo`(내부 dispatch) · 즉시 저장 · PDF 내보내기 |
+| 클립보드 host | Activity 구현(§4.5) | `dispatch` |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:onImeValueChange` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:undo` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:redo`
+
+### 12.2 명령 허브 [계약]
+
+여러 표면이 합류하는 동작은 Editor 화면이 지역 콜백(명령 허브)으로 한 번 정의해 표면에 넘긴다.
+
+| 허브 | 합류 표면 | 동작 |
+|---|---|---|
+| element 삭제 | element 메뉴 | 삭제 라우터(§12.3)가 고른 쪽 ViewModel 의 선택 삭제를 부른 뒤 두 ViewModel 의 메뉴 신호를 모두 지운다 |
+| element 자르기 | element 메뉴 | 이미지 crop 편집에 들어간 뒤 두 메뉴 신호를 지운다 |
+| element 순서 조정 | INSERT 탭 "순서" · element 메뉴 | 두 ViewModel 의 선택 순서 조정을 모두 부른다(선택이 없는 쪽은 무동작). 메뉴 경로만 이어서 두 메뉴 신호를 지운다 |
+| element 메뉴 닫기 | element 메뉴 밖 tap · back | 두 메뉴 신호를 지운다 |
+| 텍스트 메뉴 항목 | 텍스트 메뉴 | 잘라내기 · 복사 · 붙여넣기 · 삭제는 클립보드 host 로, 전체 선택은 `SelectPageText` dispatch 로 간다. 전체 선택이 아니면 이어서 선택을 접는다 |
+| 텍스트 메뉴 닫기 | 텍스트 메뉴 · back | 선택을 접는다 |
+| 서식 토글 | HOME 굵게 · 기울임 · 밑줄 · 취소선 | 커서 위치 서식(툴바 표시값)에서 해당 토글 하나만 뒤집은 문자 서식을 받아, 7 필드(글꼴 · 크기 · 굵게 · 기울임 · 밑줄 · 취소선 · 색) 전부를 명시 값으로 채운 `ApplyTextFormat` 으로 dispatch 한다 — 선택 범위가 있으면 범위 안 텍스트 전부의 7 필드가 이 값이 된다 |
+| 글자 크기 · 글자 색 | HOME | 그 필드 하나만 채운 `ApplyTextFormat` 을 dispatch 한다 |
+| 문단 정렬 | HOME | `ApplyParagraphFormat` 을 dispatch 한다 — 결선만 있고 호출하는 컨트롤이 없다(§17.2) |
+| 도형 도구 | INSERT | 도형 그리기 모드에서 같은 도구를 다시 고르면 입력 모드를 텍스트 입력으로 되돌린다(도구는 유지). 아니면 도구를 정하고 입력 모드를 도형 그리기로 바꾼 뒤 IME 세션을 끈다 |
+| 도형 · 이미지 스타일 | INSERT | 스타일 라우터(§12.3)가 고른 대상에 적용한다 |
+| crop 토글 · 이미지 삽입 | INSERT | crop 편집 진입 · 커밋 / 시스템 이미지 선택기(§18.4)의 결과를 이미지 ViewModel 삽입에 넘긴다 |
+| 새 페이지 · 페이지 삭제 | INSERT | `insertNewPageAfterCurrentPage` / 현재 페이지가 비어 있으면 `deleteCurrentPage` 를 즉시, 아니면 삭제 확인 대화상자(§18.2)를 연다 |
+| 페이지 설정 | LAYOUT | 표시 중인 페이지 설정을 기준값으로 `applyPageSettingsToCurrentPage(기준값, 새 값)` 을 부른다 — 기준값은 합성 시점에 고정한 값이다 |
+| 의도 채널 · 모드 · 펜 | LAYOUT 여백 프리셋 · DRAW | Editor 화면 지역 상태를 갱신한다(§17.3) — dispatch 없음 |
+| 탭 전환 | 툴바 패널 | 선택을 접는다 |
+
+문서를 바꾸는 허브는 전부 `dispatch` 또는 내부에서 dispatch 하는 ViewModel · controller 메서드에 도달한다(UI-INV1). 명령의 의미는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec)(서식 §4.3 · 페이지 §8 · 텍스트 메뉴 §24.4 · 전체 선택 §24.8 · 순서 조정 §28)과 [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) · [Image Spec](/Docs/Specs/image/docunote-image-spec) 이 소유한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementDelete` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementCrop` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementMenuReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementDismiss` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onTextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onTextContextMenuDismiss` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:toTextFormatPatch` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:insertNewPageAfterCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deleteCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage`
+
+### 12.3 스타일 · 삭제 라우터 [계약]
+
+| 라우터 | 입력 | 결과 |
+|---|---|---|
+| `resolveShapeStyleTarget` | 선택 도형 | 있으면 선택 element — 선택 도형의 스타일을 교체하는 명령 dispatch. 없으면 다음 그리기 — 도형 ViewModel 의 기본 스타일 갱신(dispatch 없음) |
+| `resolveImageStyleTarget` | 선택 이미지 | 있으면 선택 element — 선택 이미지의 스타일 교체. 없으면 무동작 |
+| `resolveSelectedElementDeleteTarget` | 도형 · 이미지 메뉴 신호 | 도형 신호가 있으면 도형, 아니면 이미지 신호가 있으면 이미지, 둘 다 없으면 없음. element 메뉴 항목 목록도 같은 판정으로 고른다 |
+
+패널 표시값(`resolvePanelShapeStyle` · `resolvePanelShapeType` · `resolvePanelImageStyle`)과 라우팅 판정은 한 번 구독한 같은 선택 element 값에서 파생된다 — 표시와 적용 대상이 갈라지지 않는다. 스타일 패널 표시값 파생의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.5 다. 라우터는 Compose 에 의존하지 않는 순수 함수다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedShapeStyleRouter.kt:resolveShapeStyleTarget` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedShapeStyleRouter.kt:resolvePanelShapeStyle` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedImageStyleRouter.kt:resolveImageStyleTarget` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedImageStyleRouter.kt:resolvePanelImageStyle` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementDeleteRouter.kt:resolveSelectedElementDeleteTarget` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementMenuAction.kt:selectedElementMenuActionsFor`
+
+### 12.4 선택 수명의 결선 [계약]
+
+텍스트 선택 · element 선택 · 메뉴의 상호 소거는 Editor 화면의 효과와 허브가 결선한다. 소거 트리거의 행동 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5 가 규정한다.
+
+| 관측 | 처분 |
+|---|---|
+| 도형 · 이미지 선택 id 의 변화로 element 선택 성립 | 텍스트 선택 · 메뉴 접기 |
+| 비어 있지 않은 텍스트 선택 성립 | element 선택 모두 해제([ADR-0115](/Docs/Decisions/ADR-0115-비collapsed텍스트선택성립시element선택대칭해제)) |
+| element 메뉴 신호 성립 | 텍스트 선택 · 메뉴 접기 |
+| 입력 모드 변화 | 텍스트 입력이 아닌 모드로 들어가면 element 선택 해제(`ModeSelectionGuard`), 방향과 무관하게 텍스트 선택 접기 |
+| 도형 그리기 수명이 그리기 → 대기로 전이하고 입력 모드가 도형 그리기 | 입력 모드를 텍스트 입력으로 되돌린다 |
+| 툴바 탭 전환 | 텍스트 선택 접기 |
+| back(메뉴 신호가 있을 때만) | element 메뉴 닫기 · 텍스트 선택 접기(§4.4) |
+| 앱 전환 | 텍스트 선택 접기(§9.5) |
+
+선택 접기는 편집 ViewModel `collapseSelectionIfActive`(caret 메뉴 신호를 지우고, 선택이 비어 있지 않으면 `CollapseSelection` 을 dispatch)이고, element 선택 해제는 element 조작 묶음의 `deselectAll` 이다. 해제는 편집 dispatch 를 내지 않으므로 두 방향의 효과가 서로를 되먹이지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:deselectAll` · `app/src/main/java/com/starpiece/docunote/presentation/input/ModeSelectionGuard.kt:shouldDeselectOnEnter`
+
+---
+
+## 13. IME 연동의 배치 [계약]
+
+코드 대응(대표 앵커 — IME coordinator · Editor 화면): `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:ImeInputCoordinator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`
+
+IME 판정과 불변식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §2.3.3(값 변경 판정 사슬) · §9.3(조합 확정 가드) · §18(focus · IME 세션) · §25(배치 경계 · 버퍼 정합)가 규정한다. 본 절은 그 구성 요소를 누가 어디에 보유하고 어디서 결선하는지를 규정한다.
+
+### 13.1 구성 요소와 소유 [계약]
+
+| 요소 | 소유 · 위치 | 결선 |
+|---|---|---|
+| IME coordinator(조합 버퍼의 단일 소유자) | Editor 화면 composition 의 `remember` — ViewModel 이 아니다 | 주입 람다 셋 — 명령 dispatch(편집 ViewModel `dispatch`) · 조합 상태 통지(`notifyComposingStateChanged`) · 모델 관측(커서 · 문서 버전 · 커서 앞 텍스트 창) |
+| IME 통로 필드 | Editor 화면 Box 안 Row 의 형제(§10.2) | 값 = coordinator 버퍼, 값 변경 → coordinator, 읽기 전용 = IME 세션 비활성, 1 dp · 투명, focus 요청자와 focus 변화 관측 부착 |
+| composition 이탈 시 조합 확정 | Editor 화면 | 열린 조합을 확정하는 dispose 효과 |
+
+coordinator 가 composition 수명이므로 Activity 재생성에서 조합 버퍼는 리셋된다(UI-INV5). 호스트의 앱 바는 coordinator 에 닿지 않는다(§13.4).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:imeCoordinator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:IME_PRECEDING_TEXT_WINDOW` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:ComposingFinalizeOnDisposeEffect` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:notifyComposingStateChanged`
+
+### 13.2 focus 결선 [계약]
+
+- 첫 합성에서 IME 통로 필드에 focus 를 요청한다.
+- 재획득 효과는 필드가 focus 를 잃었고 편집형 양보 카운터가 0 이면 다시 요청한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.1 · [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화)).
+- 편집형 양보 카운터는 Editor 화면이 보유하고, 툴바 패널의 양보 신호 콜백으로 여백 · 용지 mm 필드와 색상 HEX 필드의 양보를 받는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.2).
+- IME 세션 활성 전이 효과가 활성이 composition 에 반영된 뒤 필드에 focus 를 요청한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.3 · [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존)).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:ImeFocusReclaimEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReclaimImeFocus` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:EditableFocusClaimState` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:editableFocusClaim`
+
+### 13.3 IME 세션 상태와 트리거 결선 [계약]
+
+IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 경로는 지역 람다 둘(활성화 · 비활성화)뿐이다. 비활성화는 조합 확정 → 선택 접기(편집형 양보 획득 트리거는 건너뛴다) → 상태 쓰기 순서다. 상태 값은 콘텐츠 캔버스(caret 게이트)와 입력 어댑터(최신값 provider)에 하향한다. 전이 트리거는 10종이고 결선 위치는 다음과 같다.
+
+| 트리거 | 방향 | 결선 위치 |
+|---|---|---|
+| 페이지 안 텍스트 tap | 활성 | 캔버스의 tap 통지 콜백 — 활성화 · 소프트 키보드 표출 요청 · 버퍼 초기화 |
+| long-press · 다중 tap 단위 선택 | 활성 | 캔버스의 텍스트 선택 dispatch 완료 콜백 — 버퍼 초기화 · 활성화 |
+| 도형 도구 선택 | 비활성 | 도형 도구 허브(§12.2) |
+| 페이지 밖 tap | 비활성 | 캔버스의 페이지 밖 tap 콜백 |
+| element 선택 · 조작 release | 비활성 | (선택 있음 · 조작 없음) 관측 효과 |
+| 손글씨 스트로크 · 지우개(2종) | 비활성 | 라이브 획 · 지우개 커서의 있음 → 없음 전이를 각각 관측하는 효과 — Editor 화면이 두 상태를 구독한다(§3 현행 문단) |
+| 소프트 키보드 하강 | 비활성 | IME 인셋 애니메이션 목표값 관측 효과 — 인셋 값은 snapshot 흐름 안에서만 읽어 인셋 프레임마다 재구성하지 않는다 |
+| 편집형 양보 획득 | 비활성 | 양보 카운터 관측 효과 — 카운터가 0 으로 돌아왔을 때 세션이 비활성이면 선택을 접는다 |
+| 앱 전환 | 비활성 | 수명주기 `ON_PAUSE` 관측 |
+
+전이의 의미와 불변식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8 · [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 이 규정한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:imeSessionActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:activateImeSession` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:deactivateImeSession`
+
+### 13.4 조합 확정과 버퍼 초기화의 결선 지점 [계약]
+
+| 진입점 | 결선 |
+|---|---|
+| 하드웨어 키 | 이동 · 제어 키(방향키 · Backspace · Delete · Enter 계열, Ctrl 없는 Home · End)는 처리 전에 조합을 확정한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §9.3). 되돌리기 · 다시 실행 · 전체 선택 단축키는 확정 → dispatch → 버퍼 초기화, 잘라내기 · 붙여넣기는 확정 → 클립보드 host → 초기화이고 복사는 둘 다 없다. 그 밖의 명령 키는 dispatch → 초기화, 페이지 이동 키는 둘 다 없다. 편집형 필드가 focus 를 쥔 동안의 처분은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.4 |
+| 텍스트 메뉴 | 전체 선택이면 먼저 확정하고, 복사가 아니면 동작 뒤 초기화한다 |
+| long-press · 다중 tap | dispatch 직전 확정, 직후 초기화 |
+| 캔버스 tap | `MoveCursor` dispatch 뒤 tap 통지 콜백에서 초기화 |
+| IME 세션 비활성화 | 확정 |
+| 앱 바 되돌리기 · 다시 실행 | 결선 없음 — 편집 ViewModel `undo` · `redo` 만 부른다(조합 중인 경우의 귀결은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.2.3) |
+| 툴바 명령(서식 · 크기 · 색 · 페이지 · 도형 · 이미지) | 결선 없음 |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:finalizeComposingIfActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resetBuffer`
+
+---
+
+## 14. 콘텐츠 캔버스 레이어 스택 [계약]
+
+코드 대응(대표 앵커 — 콘텐츠 캔버스): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
+
+콘텐츠 캔버스의 레이어 합성 모델(레이어별 책임 · 좌표계)의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §6.1.1 이다. 본 절은 그 모델 위의 구체 노드 · 레이어 목록 · 마운트 조건을 규정한다.
+
+### 14.1 노드 구조 [계약]
+
+1. **viewport 노드** — 콘텐츠 캔버스가 받은 modifier 위에 viewport clip 과 크기 관측을 붙인다(clip 의 소유 — [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유)). 크기 콜백이 viewport 크기와 초기 배치 기준 크기(폭은 viewport 폭, 높이는 viewport 높이 + IME 추가 축소량 — §10.3)를 함께 갱신한다.
+2. **변환 노드** — TopStart 정렬 · 상한 없는 wrap 으로 layout 원점을 viewport 좌상단에 고정하고, 노드 치수를 `graphicsLayerSpec` 이 낸 padded 치수로 강제하며, 같은 산출의 배율 · 이동 · 변환 원점으로 graphicsLayer 를 건다(UI-INV2).
+3. **본문 Canvas** — 변환 노드를 채우며 draw 무효화 격리 layer 를 가진다([ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리)). 가시 크기만큼 평행 이동한 뒤 `renderViewport` 에 문서 · 가시 페이지 · 화면 매체 · 합성 제외 element(§14.3)를 넘겨 문서 본문을 그린다.
+4. **콘텐츠 앵커 노드** — 가시 크기만큼 offset 하고, 크기는 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 값이다. 그 안에 첫 페이지 측정 앵커 노드(그리지 않는다)와 시각 레이어(§14.2)가 놓인다.
+5. **입력 어댑터** — 변환 노드 밖, viewport 노드의 직접 자식이다(화면 px).
+6. **컨텍스트 메뉴** 두 종 — viewport 노드 안에서 화면 px anchor 로 연다(§14.4).
+
+누적 콘텐츠 치수의 원값은 좌표 · pan 경계 · 컬링 · 재배치 트리거가 쓰고, 절사값은 노드 치수 인자에만 쓴다([ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) · [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §21).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:graphicsLayerSpec` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:visibleSize` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/DrawInvalidationIsolation.kt:drawInvalidationIsolation` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:ContentCanvasNodeExtentBudget`
+
+### 14.2 레이어 z 순서와 마운트 조건 [계약]
+
+| z | 레이어 | 마운트 조건 | 그리는 것 |
+|---|---|---|---|
+| 콘텐츠 앵커 노드 아래 | 본문 Canvas | 항상 | 텍스트 · 손글씨 · 도형 · 이미지의 committed 본문 |
+| 2 | `InkPreviewLayer` | 손글씨 ViewModel 인자가 있음 | 라이브 획 미리보기 · 지우개 커서 — 두 상태를 레이어 안에서 구독한다 |
+| 2.5 | `ShapeLayer` | 도형 ViewModel · 도형 렌더러 인자가 있음 | 도형 그리기 미리보기 · 선택 도형 chrome · 조작 중 본체. 미리보기 상태는 캔버스 본문이 구독해 넘긴다 |
+| 2.7 | `ImageLayer` | 이미지 ViewModel · 이미지 렌더러 인자가 있음 | 선택 이미지 chrome · 조작 중 본체 · crop 편집 미리보기 |
+| 2.75 | `RevealHighlightLayer` | 항상 | 되돌림 강조 — 강조가 없으면 그리지 않는다. 입력 모드와 무관하다([ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유)) |
+| 2.8 | `SelectionLayer` | 텍스트 입력 모드 ∧ 선택 fragment 가 있음 | 선택 하이라이트([ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속)) |
+| 2.9 | `SelectionHandleLayer` | 위와 같음 — IME 세션과 무관 | 선택 핸들 |
+| 3 | `CursorLayer` | 텍스트 입력 모드 ∧ 커서와 caret 위치가 해상됨 ∧ 선택 fragment 가 없음 ∧ IME 세션 활성 | caret |
+| 변환 노드 밖 | `EditorInputLayer` | 손글씨 ViewModel · 커서 · 편집 ViewModel 인자가 모두 있음 | — (포인터 입력) |
+
+- 도형 그리기 모드에는 그 모드 전용 레이어가 없다 — 텍스트 입력 전용 세 레이어가 빠질 뿐이다.
+- 콘텐츠 캔버스의 파라미터 42개 중 36개가 기본값을 가진다. ViewModel · 렌더러 · 커서는 기본값이 null 이라 호출부가 빠뜨리면 위 조건에 따라 해당 레이어가 조용히 마운트되지 않는다(입력 어댑터 포함). Editor 화면은 전부 넘긴다.
+- 선택 fragment 와 caret 위치는 캔버스가 편집 스코프의 LayoutEngine 에 직접 질의해 한 곳에서 산출한다 — ViewModel 파생 상태를 두지 않는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.3). caret 위치는 입력 모드와 무관하게 늘 산출된다(커서 추종 키의 원천 — §15.2).
+- chrome 을 그리는 레이어는 배율을 draw 시점에 provider 로 읽는다(§16.2). 도형 · 이미지 레이어에는 뷰포트 변환 인자를 항등 변환으로 고정해 넘긴다([Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §5.3 · [Image Spec](/Docs/Specs/image/docunote-image-spec) §5.4).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:caretPosition` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:selectionFragments` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:InkPreviewLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealHighlightLayer.kt:RevealHighlightLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionLayer.kt:SelectionLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionHandleLayer.kt:SelectionHandleLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/CursorLayer.kt:CursorLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`
+
+### 14.3 조작 중 element 의 렌더 인계 [계약]
+
+선택 element 가 조작(이동 · 크기 · 회전 · crop) 중이면 그 본체는 도형 · 이미지 레이어가 조작 중 값으로 그리고, 본문 Canvas 는 같은 id 를 합성에서 제외한다. 게이트는 도형 · 이미지 조작 mode 의 "조작 중" 여부 하나이며, 레이어와 합성 제외 목록이 이 값을 함께 읽는다([ADR-0143](/Docs/Decisions/ADR-0143-명령dispatch본문의동기완주계약과비동기전환여지폐기)). 놓는 순간의 커밋은 mode 전이와 같은 입력 처리 안에서 반영되므로, 게이트가 꺼지는 재구성은 커밋된 문서를 본다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.6). crop 편집도 조작 중에 포함되며, 그 동안 이미지 레이어는 편집 전용 미리보기를 그린다.
+
+조작 중 본체와 도형 그리기 미리보기를 그릴 owner 페이지 원점은 조작 중 owner(페이지 경계를 넘는 재귀속)를 먼저, 없으면 문서상 owner 를 써서 `pageOriginContentPx` 로 얻는다. owner 페이지를 찾지 못하면 원점을 null 로 넘기고 레이어는 그 프레임을 그리지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:skipElementIds` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx`
+
+### 14.4 컨텍스트 메뉴 표면 [계약]
+
+| 메뉴 | 표출 조건 | anchor |
+|---|---|---|
+| element 메뉴 | element 메뉴 신호가 있고, 신호의 element 가 현재 선택 도형 또는 선택 이미지이며, 두 anchor 가 화면 px 로 해상됨 | 선택 element 의 bounds · 변형과 화면 dp 세로 gap(§16.2)으로 page-local anchor 둘을 정하고 `pageLocalEmuToScreenPx` 로 정변환한다 |
+| 텍스트 메뉴 | 렌더 게이트를 통과한 신호가 있고(element 메뉴 신호가 있으면 비워진다), 텍스트 입력 모드이며, 항목이 있고, 선택 드래그 중이 아니며, anchor 가 해상되고, 기준 rect 중 하나가 viewport 와 교차 | 선택이면 선택 fragment rect 에, caret 이면 caret rect 에서 anchor 둘을 정하고(선택이면 하단에 화면 dp 핸들 여유를 더한다) 정변환한다 |
+
+두 메뉴는 focus 를 갖지 않는 공용 Popup 골격을 공유하고([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.7 · [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약)), 밖 tap 으로 스스로 닫히는 것은 element 메뉴뿐이다. 항목 · 활성 · 소거의 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.4 · §24.5 · §28.3 이 규정한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/SelectedElementContextMenu.kt:SelectedElementContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/TextContextMenu.kt:TextContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveRenderedTextContextMenuRequest` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementMenuAnchor.kt:selectedElementMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/TextContextMenuAnchor.kt:textContextMenuAnchors` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx`
+
+---
+
+## 15. 뷰포트 변환 소비와 writer 중재 [계약]
+
+코드 대응(대표 앵커 — 뷰포트 변환 보유 · 정변환 권위): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:transformState` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`
+
+뷰포트 변환은 콘텐츠 캔버스의 composition 상태다(UI-INV2). clamp · 페이지 점프 · 커서 추종 · 가장자리 자동 스크롤 · 되돌림 노출의 산식은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.9.1 · §16 · §20 · §22 · §23 이 소유한다. 본 절은 소비 지점과 writer 사이의 순서 · 래치를 규정한다.
+
+### 15.1 소비 지점 [계약]
+
+| 소비 | 읽는 방식 |
+|---|---|
+| 가시 페이지 산출 | `getPageViewports` 에 문서 · 세로 offset · 변환 · viewport 크기 · dpi 를 넘긴다 — 캔버스 본문에서 읽는다 |
+| 변환 노드 인자 | `visibleSize` · `graphicsLayerSpec` — 캔버스 본문에서 읽는다 |
+| 현재 페이지 파생 | viewport 중앙점을 `screenToContent` 로 역변환한다 — 캔버스 본문에서 읽는다(§15.4) |
+| 입력 역변환 | 입력 어댑터에 변환 · 변환 원점 provider 로 넘겨 사용 시점에 읽는다 |
+| 메뉴 anchor 정변환 | `pageLocalEmuToScreenPx` 에 변환 provider 로 넘긴다 |
+| chrome 길이 역보정 | 레이어에는 배율 provider(draw 시점), 메뉴 gap · 여유 환산에는 배율 값(§16.2) |
+
+캔버스 본문이 변환을 값으로 읽으므로, 변환이 바뀌는 프레임마다 캔버스 본문이 재구성 대상이 된다(§3 현행 문단).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:viewportPages` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:getPageViewports` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:screenToContent`
+
+### 15.2 writer 와 선언 순서 [계약]
+
+변환을 쓰는 지점(writer)은 여섯이다. 앞의 다섯은 캔버스의 효과이며 소스 선언 순서가 표의 순서다 — 같은 프레임에 재시작한 효과는 이 순서로 실행된다는 전제 위에서 뒤의 writer 가 앞 writer 가 commit 한 값을 읽는다. 현행 선언 순서가 계약이다.
+
+| # | writer | 발화 | 기준값 | 사용자 변형 래치 |
+|---|---|---|---|---|
+| 1 | 초기 배치 | 장수명 효과가 (초기 배치 기준 폭 · 높이, 누적 콘텐츠 폭, 래치, 문서 id) 의 변화를 관측 — 래치가 거짓이고 초기 배치 기준 크기와 누적 콘텐츠 폭이 모두 0 보다 클 때만 쓴다 | 없음 — `computeInitialTransform` 을 초기 배치 기준 크기로 산출해 현재 viewport 크기로 clamp 한다 | 세우지 않는다 |
+| 2 | 재-clamp | 누적 콘텐츠 높이 · 폭, viewport 크기의 변화 | 현재 변환 | 읽기만 한다 — 래치가 참이고 문서 최대 폭이 바뀌었으면 가로 중심축을 보존하는 clamp([ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위)), 아니면 일반 clamp |
+| 3 | 페이지 점프 | 페이지 점프 요청 · viewport 크기의 변화 — 요청이 있고 viewport 가 측정됐을 때 | 래치가 참이면 현재 변환, 거짓이면 초기 배치 산출 | 세운다 · 처리 통지 |
+| 4 | 커서 추종 | 커서 추종 키(caret 페이지 · caret rect · 그 페이지 top)의 변화 | 3 과 같은 분기 | 이동이 있을 때만 세운다 |
+| 5 | 되돌림 노출 | 되돌림 요청 · viewport 크기의 변화 | 3 과 같은 분기 | 이동이 있을 때만 세운다 · 강조는 이동 여부와 무관하게 갱신 · 처리 통지 |
+| 6 | 제스처 | 입력 어댑터의 뷰포트 액션 실행 — pinch · pan · 선택 드래그 가장자리 자동 스크롤 tick([ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리)) | 현재 변환 | 세운다 |
+
+- 커서 추종의 무동작 규칙(문서당 첫 관측의 arming · 포인터 배치 커서 · 텍스트 입력 모드 한정 · viewport 미측정 · 결과 동일 · 선택 활성 · 선택 드래그 중 · 미처리 되돌림 요청)은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §20 · §23 이 규정한다.
+- 포인터 배치 마크는 캔버스가 tap 통지와 텍스트 선택 dispatch 완료 콜백을 감싸 기록한다 — 커서가 바뀌었고, tap 이면 히트 실패로 선택을 접은 착지가 아닐 때만 기록한다([ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) · [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정)).
+- 페이지 점프 요청은 사이드바 항목 tap 과 페이지 이동 키가 만든다. 키 경로는 처리 전 요청이 남아 있으면 그 대상에서 다음 대상을 산출한다 — 연속 키가 같은 대상을 다시 요청하지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:CenterTriggerDecision` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:ContentWidthReclampDecision` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:onTapDispatchedWithFollowMark` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:navigatePage` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeInitialTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computePageJumpTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:computeBringIntoViewTransform` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:constrainTransformKeepingCenterAxis` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:applyViewportAction`
+
+### 15.3 사용자 변형 래치 [계약]
+
+사용자 변형 래치는 문서 id 가 바뀌면 거짓으로 돌아간다. 참이면 초기 배치가 쓰지 않고, 페이지 점프 · 커서 추종 · 되돌림 노출은 현재 변환을 기준값으로 삼는다. 거짓인 동안 세 writer 는 초기 배치 기준 크기로 산출한 초기 배치를 기준값으로 삼는다 — 초기 배치가 아직 commit 되지 않은 프레임에 들어와도 가로 중앙 정렬이 사라지지 않는다. 초기 배치 · 재-clamp 는 래치를 세우지 않으므로 이후의 초기 배치 재발화(viewport 재측정 · 문서 전환)를 막지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:userHasTransformed`
+
+### 15.4 현재 페이지 파생과 상향 통지 [계약]
+
+현재 페이지는 viewport 중앙점의 content Y 이하에 원점이 있는 마지막 가시 페이지이고, 그런 페이지가 없으면 첫 가시 페이지다 — 파생 지점은 캔버스 한 곳이다. 이 값이 바뀔 때만 키 효과가 올려 보내며, Editor 화면은 페이지 id 를 1 기반 번호로 사상해(현재 페이지 번호 캐시 — 페이지가 사라지면 직전 번호를 유지한다) 페이지 패널에 넘긴다. 정의와 사상 정책은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16.2 · §16.5 가 규정한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:currentVisiblePageId` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/CurrentPageIndexMapping.kt:CurrentPageIndexCache`
+
+---
+
+## 16. 좌표·길이 환산 소비 [계약]
+
+코드 대응(대표 앵커 — 명목 위치 계산 권위 · 길이 환산): `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` · `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthEmuConversions.kt:screenLengthToPageLocalEmu`
+
+위치 계산 · 화면 길이 환산 · 페이지 원점의 권위 지정은 [Overview](/Docs/Overview) §5.2 가 소유한다. 본 절은 UI 조립 코드가 그 환산을 현재 어떻게 소비하는지를 규정한다(UI-INV3).
+
+### 16.1 위치 환산 [계약]
+
+| 소비자 | 환산 경로 | 입력 정의역 |
+|---|---|---|
+| caret · 선택 하이라이트 | `PositionCalculator.documentToScreenRect` 에 가시 페이지 원점을 더한다 | page 안(음수 없음) — `PositionCalculator` 는 음수 page-local 입력에 예외를 던진다 |
+| 선택 핸들 중심 | `PositionCalculator.documentToScreenPixel` 에 가시 페이지 원점을 더한다 | page 안 |
+| 지우개 커서 | 중심은 `PositionCalculator.documentToScreenPixel`, 반경은 `CoordinateSystem.emuToPixel`(`PositionCalculator` 의 dpi) | 중심은 page 사각형으로 clamp 된 역변환 결과 |
+| 되돌림 강조 기하 | `CoordinateSystem.emuToPixel`(`PositionCalculator` 의 dpi)을 직접 불러 가시 페이지 원점을 더한다 | 음수 허용 — page 밖으로 나간 element 를 그리기 위해 `PositionCalculator` 를 거치지 않는다 |
+| element 이동 중 owner 재귀속 판정 | `CoordinateSystem.emuToPixel`(화면 dpi)을 직접 불러 `pageOriginContentPx` 를 더한다 | 음수 허용 |
+| 조작 중 · 그리기 미리보기의 owner 원점 · 커서 추종 페이지 top | `InputCoordinateResolver.pageOriginContentPx` | 비가시 페이지 포함 |
+| 메뉴 anchor · 텍스트 핸들 hit anchor | `InputCoordinateResolver.pageLocalEmuToScreenPx`(뷰포트 정변환 포함) | — |
+
+`PositionCalculator` 를 거치는 소비자는 page 안 입력만 다루는 셋이고, 음수 page-local 을 다루는 둘은 같은 산식 함수를 직접 부른다 — 산식은 한 함수지만 dpi 인자와 페이지 원점 가산은 소비자마다 스스로 조립한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/PageLocalScreenRects.kt:computePageLocalScreenRects` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionHandleLayer.kt:computeSelectionHandleCenters` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:drawEraserCursorContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealBandGeometry.kt:buildRevealDrawItems` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:reattributeOwnerIfCrossedBand` · `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:documentToScreenRect` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:emuToPixel`
+
+### 16.2 화면 길이 환산 [계약]
+
+| 길이 | 환산 | 소비자 |
+|---|---|---|
+| element chrome 의 핸들 반지름 · 테두리 · crop chrome | dp → px 를 draw 시점 배율로 나눈 content px | 도형 · 이미지 레이어 |
+| 텍스트 선택 핸들 크기 | dp → px 를 배율로 나눈 content px | 선택 핸들 레이어 |
+| 회전 핸들 오프셋(그리기) | `screenLengthToPageLocalEmu` | 도형 · 이미지 레이어 |
+| element 핸들 hit 반경 · 회전 핸들 오프셋(hit) | `screenLengthToPageLocalEmu` | 입력 어댑터의 hit 해상 |
+| element 메뉴 세로 gap · 텍스트 메뉴 하단 핸들 여유 | `screenLengthToPageLocalEmu` | 캔버스의 메뉴 anchor 산출 |
+| 텍스트 선택 핸들 hit | 핸들 anchor 를 화면 px 로 정변환해 화면 px 거리로 비교 | 입력 어댑터의 hit 해상 |
+
+dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` 이고, 환산 두 갈래의 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27.2 · [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) 이 규정한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:elementHandleChrome` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:elementCropChrome` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionHandleLayer.kt:selectionHandleDrawSpecs` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:ElementHandleMetrics` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectionHandleGeometry.kt:SelectionHandleMetrics`
+
+### 16.3 dpi 의 출처 [계약]
+
+화면 dpi 는 합성 시점 density 에 `DpiConstants.densityToDpi` 를 적용해 얻는다 — 콘텐츠 캔버스(화면 매체 · 입력 어댑터 · 레이어로 하향)와 Editor 화면(이미지 ViewModel 생성 인자)이 각자 산출한다. `PositionCalculator` 의 dpi 는 편집 스코프 조립 때 디스플레이 metrics 의 density 로 정해져 같은 화면 density 에서 유래한다. 이미지 ViewModel 은 dpi 를 생성 인자로 한 번 받으므로, ViewModel 이 살아남는 재생성(density 변경 포함) 뒤에도 생성 당시 dpi 로 삽입 이미지 크기를 산출한다 — 캔버스와 입력 어댑터는 합성마다 새로 읽은 dpi 를 쓴다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/layout/DpiConstants.kt:densityToDpi` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:ImageViewModel`
+
+---
+
+## 17. 툴바 패널 호스팅 [계약]
+
+코드 대응(대표 앵커 — 툴바 패널): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
+
+탭 패널의 스크롤은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §19, 페이지 설정 표면은 §26, 순서 조정 표면은 §28.3, 색상 선택 표면의 IME 중립은 §18.9, 팔레트 최근 사용 색은 §29 가 규정한다. 본 절은 패널의 구성과 결선을 규정한다.
+
+### 17.1 패널 구성과 탭 [계약]
+
+툴바 패널은 아이콘 탭 넷(홈 · 그리기 · 삽입 · 레이아웃)의 탭 줄 아래에 선택된 탭 하나의 내용을 폭 전체로 그린다. 선택 탭 인덱스는 패널의 `rememberSaveable` 상태이고, 탭 전환 콜백은 인덱스가 실제로 바뀔 때만 부른다(Editor 화면은 이때 선택을 접는다 — §12.4).
+
+- 패널은 Editor 화면이 문서 버전마다 새로 만든 렌더 상태 값을 파라미터로 받지만 본문은 이 값을 읽지 않는다.
+- 패널은 재구성마다 재구성 횟수를 로그로 남긴다 — 빌드 종류로 거르지 않는다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarRenderingState.kt:ToolbarRenderingState`
+
+### 17.2 탭별 입력과 결선 [계약]
+
+| 탭 | 입력 | Editor 화면 결선 |
+|---|---|---|
+| HOME | 글자 크기 · 서식 토글 4종 · 글자 색 · 편집형 양보 | 서식 · 크기 · 색 허브(§12.2). 문단 정렬 콜백은 결선돼 있으나 탭에 정렬 컨트롤이 없고 "정렬" 제목만 그려진다 |
+| DRAW | 펜 종류 · 펜 색 · 펜 두께 · 손가락 펜 스위치 · 편집형 양보 | 펜 설정(펜 종류별 색 기억과 함께 갱신) · 손가락 펜 — Editor 화면 저장 · 복원 상태(§17.3) |
+| INSERT | 도형 도구 · 도형 스타일 · 이미지 스타일(이미지 선택 중에는 이미지 섹션으로 전환 — crop 토글 포함) · 이미지 삽입 · 새 페이지 · 페이지 삭제(삭제 가능 여부로 활성) · 순서 조정(선택 element 가 있을 때만 섹션 표시) · 편집형 양보 | 도형 · 이미지 · 페이지 · 순서 허브(§12.2) |
+| LAYOUT | 표시 페이지 설정(방향 · 용지 · 여백) · 용지 프리셋 의도 · 여백 프리셋 의도 · 편집형 양보 | 페이지 설정 허브(§12.2) · 의도 채널(§17.3) |
+
+편집형 양보 신호는 네 탭 모두 같은 콜백으로 Editor 화면의 양보 카운터에 모인다(§13.2).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt:HomeTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt:DrawTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt:InsertTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:LayoutTab`
+
+### 17.3 의도 채널과 도구 상태의 소유 [계약]
+
+| 상태 | 소유 | 규칙 |
+|---|---|---|
+| 여백 프리셋 의도 | Editor 화면 `rememberSaveable` | 여백 드롭다운 선택으로만 바뀐다(dispatch 없음). 표시 페이지 설정의 owner 페이지가 바뀌면 그 페이지 여백으로 다시 seed 한다 — 직전 owner 도 저장 · 복원해 복원 직후를 owner 변화로 오판하지 않는다([ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) · [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed)) |
+| 용지 프리셋 의도 | 툴바 패널 `rememberSaveable` | owner 페이지 · 용지 치수를 키로 삼아 둘 중 하나가 바뀌면 초기화된다([ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명)) |
+| 표시 페이지 설정 | 편집 ViewModel | 선택 시작점(선택이 없으면 커서) 소유 영구 페이지의 (owner 페이지 id, 페이지 설정) 쌍을 구독해 LAYOUT 탭에 넘긴다 |
+| 입력 모드 · 손가락 펜 · 펜 설정 · 펜 종류별 색 기억 | Editor 화면 `rememberSaveable` | 펜 설정 변경은 펜 종류별 색 기억과 함께 한 번에 해상한다 |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReseedMarginPreset` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenTypeColorMemory.kt:resolvePenConfigChange`
+
+---
+
+## 18. 표면 목록 [계약]
+
+코드 대응(대표 앵커 — 앱 바 · Editor 화면): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:EditorAppBar` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`
+
+### 18.1 앱 바 [계약]
+
+앱 바는 호스트 Scaffold 의 상단 표면이다. 제목은 표시명(한 줄, 넘치면 말줄임)이고, 뒤로 버튼은 위로 이동이다. 동작 영역은 앞에서부터 되돌리기 · 다시 실행(가용 상태로 활성), 저장 상태 표시, 더보기 메뉴다.
+
+- 저장 상태 표시 — 저장 중이면 진행 표시, 실패면 오류 아이콘이 드롭다운("에러 전문 보기" · "지금 저장")을 열고 대기면 아무것도 없다. "에러 전문 보기" 는 저장 실패 전문 대화상자를 연다. "지금 저장" 은 호스트가 하향한 활성값으로 활성화되고 수동 저장 위임을 부른다([ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개)).
+- 더보기 메뉴 — "PDF로 내보내기" 하나이며 PDF 저장 위치 선택기를 연다(§9.5).
+
+저장 상태 표면의 행동 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 이 규정한다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:EditorAppBar` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:composeSaveFailureMessage`
+
+### 18.2 대화상자 [계약]
+
+| 대화상자 | 보유 | 표시 조건 | 닫기 |
+|---|---|---|---|
+| 복구 제안 | 편집 진입 호스트 | §9.2 | 밖 tap · back 으로 닫히지 않는다 — 복구 · 폐기 중 하나를 골라야 한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.4 · [ADR-0046](/Docs/Decisions/ADR-0046-복구스냅샷수명정책)) |
+| 로드 실패 | 편집 진입 호스트 | §9.2 | 확인 · 밖 tap · back 모두 위로 이동 |
+| 페이지 삭제 확인 | Editor 화면 | 페이지 삭제 요청 ∧ 현재 페이지가 비어 있지 않음 | 삭제(오류 색)는 `deleteCurrentPage` 뒤 닫기, 취소 · 밖 tap · back 은 닫기만 한다. 문면에 대상 페이지 번호를 적는다(번호가 없으면 "이 페이지" — [ADR-0098](/Docs/Decisions/ADR-0098-페이지삭제확인문면의대상번호표기) · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §8.7.7) |
+| 저장 실패 전문 | 앱 바 | 오류 드롭다운 "에러 전문 보기" | 닫기 버튼 · 밖 tap · back |
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/LoadFailedDialog.kt:LoadFailedDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/DeletePageConfirmDialog.kt:DeletePageConfirmDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:EditorAppBar`
+
+### 18.3 알림 — Snackbar 와 Toast [계약]
+
+| 알림 | 채널 | 조건 · 문면 |
+|---|---|---|
+| 명령 결과 | Editor 화면 안쪽 Scaffold 의 Snackbar | 최근 명령 결과가 바뀔 때 `editorOutcomeMessage` 가 문면을 내는 결과만 표출한다 — 페이지 격상 · 나누기 · 합치기 · 삭제 실패와 overlay 추가 중 격상 실패([ADR-0029](/Docs/Decisions/ADR-0029-격상실패표면화및관측성정책)). 성공 · 무해 결과는 문면이 없다 |
+| 저장 실패 | 호스트 Scaffold 의 Snackbar | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 ② — 앱 소유 표출 descriptor 를 host content 가 action · 닫기 버튼과 함께 그린다(action 부착 조건은 §21.6) |
+| 지난 세션 저장 실패 | 호스트 Scaffold 의 Snackbar | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 ③ — 기본 Snackbar 렌더 |
+| PDF 내보내기 결과 | Toast(호스트) | "PDF 내보내기 완료" / "PDF 내보내기 실패" |
+| 스냅샷 손상 | Toast(호스트) | "스냅샷이 손상되어 복구할 수 없습니다" |
+
+두 Snackbar 채널은 UI-INV4 대로 분리된다. 클립보드 확인 Toast 는 앱 셸이 띄운다(§4.5).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:editorOutcomeMessage` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarHost.kt:SaveFailureSnackbarHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:SaveFailureSnackbarVisuals` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent`
+
+### 18.4 팝업과 시스템 선택기 [계약]
+
+| 표면 | 여는 자리 | 비고 |
+|---|---|---|
+| element 메뉴 · 텍스트 메뉴 | 콘텐츠 캔버스(§14.4) | 메뉴 골격(`components/`)은 Editor 화면만 소비한다 — 자체 Popup([ADR-0068](/Docs/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택)) · focus 없음 |
+| 색상 팔레트 팝업 | 툴바의 색상 선택 표면 | 행동 계약 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 · §29 |
+| 앱 바 드롭다운(저장 오류 · 더보기) | 앱 바(§18.1) | focus 를 가질 수 있는 별도 window 표면 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.7 |
+| 시스템 이미지 선택기 | INSERT 이미지 삽입 허브 | 내용 가져오기, MIME `image/*`. 결과 Uri 를 이미지 ViewModel 삽입에 넘긴다 — 삽입 위치 판정은 dispatch 시점 도메인 소관([Image Spec](/Docs/Specs/image/docunote-image-spec)) |
+| 시스템 문서 생성 선택기 | 앱 바 PDF 내보내기 | PDF MIME, 제안 파일명(§9.5) |
+
+메뉴가 떠 있을 때의 back 은 Editor 화면의 back 처리기가 받는다(§4.4 · §12.4).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:imagePickerLauncher` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:insertImage`
+
+### 18.5 페이지 패널 [계약]
+
+페이지 패널은 1 부터 페이지 수(최소 1)까지의 번호를 세로 목록으로 그린다. 항목은 번호만 그리는 고정 비율(가로 : 세로 = 0.7) 카드다 — 페이지 미리보기 렌더가 없고 페이지별 용지 · 방향을 반영하지 않는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26.6). 현재 페이지(§15.4) 항목을 강조하고, 현재 페이지가 바뀌면 그 항목까지 목록을 애니메이션 스크롤한다. 항목 tap 은 번호를 페이지 id 로 사상해 페이지 점프 요청을 세운다(§15.2 · [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16).
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/PageThumbnailPanel.kt:PageThumbnailPanel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ThumbnailItem.kt:ThumbnailItem`
+
+---
+
 ## 19. 모듈 용어 [계약]
 
 | 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
@@ -446,6 +1010,18 @@ chrome 은 SERIF · MONOSPACE 를 조립하지 않는다. 문서 본문의 폰�
 | 제공 의무 | 기본값이 즉시 실패인 CompositionLocal seam 을 호스팅하는 자리가 반드시 provide 해야 하는 의무(UI-INV6) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt:LocalTextClipboardHost` |
 | chrome 폰트 | 앱 UI 표면의 텍스트에 쓰는 단일 SANS 패밀리 — 문서 본문 폰트와 별개다(§7.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/theme/DocunoteFontFamily.kt:buildDocunoteSansFontFamily` |
 | 표시 서식 유틸 | 화면 표시 · 파일명 제안 · 알림 문면을 만드는 순수 함수 묶음(§8) | `app/src/main/java/com/starpiece/docunote/presentation/util/` |
+| 편집 콘텐츠 | 편집 진입 호스트가 로드 분기를 통과한 뒤 합성하는 Composable — 편집 스코프 · 편집 ViewModel · 호스트 효과 · 앱 바 · Editor 화면을 담는다(§9) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` |
+| 진입 게이트 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §22 의 "진입 전 게이트" — 본 문서는 그 분기의 합성 위치를 §9.2 로 규정한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` |
+| 3단 레이아웃 | Editor 화면의 가로 3분할 — 페이지 패널 120 dp · 콘텐츠 캔버스 나머지 폭 · 툴바 패널 240 dp(§10.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` |
+| 키 인터셉터 | 3단 레이아웃과 IME 통로 필드의 공통 조상에 둔 preview 키 처리기 — focus 를 쥔 자손보다 먼저 키를 본다(§10.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey` |
+| 명령 허브 | 여러 표면이 합류하는 동작을 Editor 화면이 한 번 정의해 표면에 넘기는 지역 콜백(§12.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementDelete` |
+| 스타일 · 삭제 라우터 | 선택 상태에서 스타일 적용 대상과 삭제 대상을 고르는 순수 함수(§12.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedShapeStyleRouter.kt:resolveShapeStyleTarget` |
+| 콘텐츠 캔버스 | 뷰포트 변환을 보유하고 문서 본문 · 시각 레이어 · 입력 어댑터 · 컨텍스트 메뉴를 합성하는 Composable(§14 · §15) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
+| 레이어 스택 | 콘텐츠 앵커 노드 안 시각 레이어의 z 순서와 마운트 조건(§14.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
+| 조작 중 렌더 인계 | 조작 중인 element 의 본체를 도형 · 이미지 레이어가 그리고 본문 Canvas 가 같은 id 를 합성에서 빼는 규칙(§14.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:skipElementIds` |
+| 렌더 게이트 | element 메뉴 신호가 있으면 텍스트 메뉴 신호를 표출 판정에서만 비우는 하향값 — 항목 · 활성 · back 판정은 원 신호를 본다(§14.4) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt:resolveRenderedTextContextMenuRequest` |
+| 뷰포트 writer | 뷰포트 변환을 쓰는 여섯 지점 — 초기 배치 · 재-clamp · 페이지 점프 · 커서 추종 · 되돌림 노출 · 제스처(§15.2) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:transformState` |
+| 사용자 변형 래치 | 페이지 점프 · 커서 추종 · 되돌림 노출 · 제스처 중 하나가 뷰포트를 옮긴 적이 있는지 기록하는 불리언 — 문서가 바뀌면 거짓으로 돌아가고, 참이면 초기 배치가 쓰지 않는다(§15.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:userHasTransformed` |
 
 ---
 
@@ -456,15 +1032,43 @@ chrome 은 SERIF · MONOSPACE 를 조립하지 않는다. 문서 본문의 폰�
 | [ADR-0148](/Docs/Decisions/ADR-0148-UI조립Spec단일2부구성과화면행동계약의기능Spec귀속) | UI 조립 Spec 의 단일 2부 구성과 화면 행동 계약의 기능 Spec 귀속 | 본 문서의 두 부 구성과 부 경계(§1.1), 행동 계약의 기능 Spec 위임(§1.2) |
 | [ADR-0002](/Docs/Decisions/ADR-0002-JetpackCompose전면전환) | Jetpack Compose 전면 전환 | 단일 Activity 위 Compose 합성(§4) |
 | [ADR-0007](/Docs/Decisions/ADR-0007-앱내장폰트채택) | 앱 내장 폰트 채택 | chrome 타이포그래피도 같은 내장 폰트 자산을 쓴다(§7.2) |
-| [ADR-0011](/Docs/Decisions/ADR-0011-가역Viewport변환계약) | 가역 Viewport 변환 계약 (keystone ①) | 정변환 · 역변환 권위의 소비(UI-INV2) |
-| [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | 편집 세션 문서 변이의 단일 경로(UI-INV1) |
-| [ADR-0013](/Docs/Decisions/ADR-0013-ViewportCenterPivot채택) | Viewport center-pivot 채택 | 정변환 권위의 pivot 정책(UI-INV2) |
-| [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속) | 제스처 엔진 presentation 귀속 | 캔버스 입력의 판정 · 라우팅 · 실행 분리(§1.3 ④) |
+| [ADR-0011](/Docs/Decisions/ADR-0011-가역Viewport변환계약) | 가역 Viewport 변환 계약 (keystone ①) | 정변환 · 역변환 권위의 소비(UI-INV2 · §15) |
+| [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | 편집 세션 문서 변이의 단일 경로(UI-INV1 · §12) |
+| [ADR-0013](/Docs/Decisions/ADR-0013-ViewportCenterPivot채택) | Viewport center-pivot 채택 | 정변환 권위의 pivot 정책(UI-INV2 · §15.1) |
+| [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속) | 제스처 엔진 presentation 귀속 | 캔버스 입력의 판정 · 라우팅 · 실행 분리(§1.3 ④ · §12.1 · §14.2) |
+| [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 | 여백 · 용지 프리셋 의도를 화면 상태로 보유(§17.3) |
+| [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | IME 통로 필드의 focus 재획득 결선(§13.2) |
+| [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | 입력 어댑터에 넘기는 문서 provider(§11.2) |
+| [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 | viewport 노드의 clip(§14.1) |
+| [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | 본문 Canvas 만 격리 layer 를 가진다(§14.1) |
+| [ADR-0029](/Docs/Decisions/ADR-0029-격상실패표면화및관측성정책) | 격상 실패의 사용자 표면화와 관측성 | 명령 결과 Snackbar(§18.3) |
+| [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed | 여백 프리셋 의도의 재-seed(§17.3) |
+| [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체 · 로드 진입점의 재-layout 채택 | 설치 대상이 스코프 재-layout 산출(§9.4) |
 | [ADR-0040](/Docs/Decisions/ADR-0040-Import필터하이브리드정책) | Import picker MIME 필터 하이브리드 정책 | 외부 열기 필터는 안내이고 판정은 Import 게이트다(§6.1) |
+| [ADR-0045](/Docs/Decisions/ADR-0045-복구실행의편집세션주입의미론) | 복구 실행의 편집 세션 주입 의미론 | 복구 진입로의 설치(§9.4) |
+| [ADR-0046](/Docs/Decisions/ADR-0046-복구스냅샷수명정책) | 복구 스냅샷의 수명 정책 | 진입 전 필수 선택 분기(§9.2 · §18.2) |
+| [ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약) | 사용자 개시 저장의 장수명 scope 실행 계약 | 수동 저장 위임의 실행 스코프(§9.5) |
 | [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) | 테스트가 요구하는 프로덕션 seam 의 허용 원칙 | 클립보드 쓰기 seam(§4.5) · CompositionLocal seam(UI-INV6) |
-| [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) | Activity 구성 변경 처리 정책과 잔여 재생성 경로의 보장 범위 | 구성 변경 선언과 재생성 보장 범위(§4.3 · UI-INV5) |
+| [ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개) | 저장 실패 재시도 표면의 이중화 — AppBar Error 팝업 중개 | 앱 바 저장 오류 드롭다운(§18.1) |
+| [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) | Activity 구성 변경 처리 정책과 잔여 재생성 경로의 보장 범위 | 구성 변경 선언과 재생성 보장 범위(§4.3 · UI-INV5 · §11.1) |
+| [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) | 편집 엔진 LayoutEngine 참조의 재생성 시 재바인딩 | 재생성 시 재-layout 채택(§9.3 · §9.4) |
+| [ADR-0068](/Docs/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택) | 텍스트 선택 표면의 자체 Compose Popup 채택 | 컨텍스트 메뉴 골격(§14.4 · §18.4) |
+| [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 선택 하이라이트 렌더의 전용 레이어 귀속과 화면 엔진 세대 결속 | 선택 하이라이트 레이어와 선택 fragment 질의 위치(§14.2) |
+| [ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) | 커서 추종 스크롤의 트리거 범위와 포인터 배치 제외 | 포인터 배치 마크(§15.2) |
 | [ADR-0074](/Docs/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택) | 텍스트 클립보드 host 결선의 CompositionLocal seam 채택 | 클립보드 host 의 배치 · 제공 의무 · 즉시 실패 기본값(§4.5 · UI-INV6) |
+| [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) | 컨텍스트 메뉴 Popup 의 non-focusable 전역 규약 | 메뉴 골격의 focus 무보유(§14.4) |
+| [ADR-0079](/Docs/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택) | 초기 배치 기준 높이의 IME 인셋 이전 측정 높이 채택 | IME 추가 축소량 람다와 초기 배치 기준 크기(§10.3 · §15.2) |
+| [ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) | 콘텐츠 캔버스 노드 extent 의 플랫폼 예산 절사 채택 | 노드 치수 절사와 원값의 분리(§14.1) |
+| [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) | 미해상 tap 접기 착지의 추종 마크 제외 | 포인터 배치 마크의 제외 조건(§15.2) |
 | [ADR-0104](/Docs/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) | D-pad 클래스 하드웨어 키보드의 navigation 축 자체 처리 | 구성 변경 선언의 navigation 축(§4.3) |
+| [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | IME 세션 상태와 트리거 결선(§13.3) |
+| [ADR-0115](/Docs/Decisions/ADR-0115-비collapsed텍스트선택성립시element선택대칭해제) | 비어 있지 않은 텍스트 선택이 성립하면 요소 선택을 해제하는 대칭 규칙 | 선택 수명 결선(§12.4) |
+| [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 | 제스처 writer 의 tick(§15.2) |
+| [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) | IME 세션 활성 전이의 지연 focus 요청과 편집 재개 tap 의 서식 의도 보존 | 활성 전이 뒤 focus 요청(§13.2) |
+| [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 | 화면 길이 환산(§16.2) |
+| [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) | 되돌림 강조의 채움 · 페이드 형상과 시간 축 Layer 소유 | 되돌림 강조 레이어의 배치(§14.2) |
+| [ADR-0143](/Docs/Decisions/ADR-0143-명령dispatch본문의동기완주계약과비동기전환여지폐기) | 명령 dispatch 본문의 동기 완주 계약과 조작 layer 게이트의 mode 단독 복귀 | 조작 중 렌더 인계의 게이트(§14.3) |
+| [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | 재-clamp 의 가로 중심축 보존과 페이지 원점 소비(§15.2 · §16.1) |
 
 ---
 
@@ -481,3 +1085,13 @@ chrome 은 SERIF · MONOSPACE 를 조립하지 않는다. 문서 본문의 폰�
 | Editor destination 진입 호스트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt` |
 | Library destination 화면 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt` |
 | Editor 화면 전용 메뉴 골격 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/` |
+| Editor 화면 (컴포지션 루트 · 명령 허브 · 키 라우팅) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt` |
+| 콘텐츠 캔버스 (뷰포트 변환 · 레이어 스택 · 메뉴 anchor) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/CurrentPageIndexMapping.kt` |
+| 편집 진입 호스트 부속 (생명주기 효과 · 저장 실패 표출 · 앱 바 · 대화상자) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/` |
+| 시각 레이어 · 입력 어댑터 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/` |
+| 화면 모델 (메뉴 항목 · anchor · 핸들 기하 · chrome 규격 · 라우터) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/` |
+| 툴바 패널 · 탭 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ColorButton.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextColors.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarRenderingState.kt` |
+| 툴바 부품 (색상 팔레트 · 아이콘 · 치수 · 펜 색 기억) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/` |
+| 페이지 패널 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/PageThumbnailPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ThumbnailItem.kt` |
+| 텍스트 메뉴 항목 산출 · 렌더 게이트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt` |
+| IME · focus 유틸 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/` |
