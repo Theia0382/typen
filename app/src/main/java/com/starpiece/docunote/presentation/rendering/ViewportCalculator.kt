@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
  *
  * [EditorCanvas][com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 를 주 소비자로
- * 하는 8 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
+ * 하는 9 메서드를 분리한 ISP (Interface Segregation Principle) 정합 interface.
  *
  * # 책임
  *
@@ -31,10 +31,13 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 8. **밴드 bring-into-view transform 산출** ([computeBringIntoViewTransform]) -- page-local
  *    EMU 밴드를 여백 밴드(상하 [TransformState.FOLLOW_EDGE_INSET_FACTOR] 만큼 들여놓은 가시
  *    영역) 안으로 최소 이동으로 들여오는 transform + clamp 를 합성한 얇은 위임.
+ * 9. **중심축 보존 재-clamp** ([constrainTransformKeepingCenterAxis]) -- 문서 최대 폭이 바뀐
+ *    확대 상태에서, 옛 최대 폭 기준 offsetX 를 새 최대 폭 중심축으로 이동시키는 보정을 더한 뒤
+ *    [constrainTransform] 으로 clamp 하는 얇은 위임.
  *
  * # ISP 소비자 매트릭스 (수용된 긴장)
  *
- * [EditorCanvas] 는 8 메서드 모두를 소비한다. [constrainTransform] 의 직접 호출자는 셋이다 —
+ * [EditorCanvas] 는 9 메서드 모두를 소비한다. [constrainTransform] 의 직접 호출자는 셋이다 —
  * [EditorInputLayer]
  * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (제스처 cascade
  * 경유 — pan/zoom 판정 결과를 clamp), [EditorCanvas] 자신의 재-clamp write effect (문서·viewport
@@ -44,7 +47,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 그 한 메서드만을 목적으로 본 인터페이스에 의존한다 — content-pixel -> page-local EMU 변환
  * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 별도로 [InputCoordinateResolver] 를
  * 사용하지만, transform clamp 자체는 본 인터페이스가 유일한 공급원이기 때문이다 (ISP 긴장은
- * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 8 메서드 전부의 실 소비자). 단일
+ * [EditorInputLayer] 쪽에만 남는다 — [EditorCanvas] 는 9 메서드 전부의 실 소비자). 단일
  * [ViewportManagerImpl] 이 두 interface 를 구현하며, 이 긴장은 추가 인터페이스 분할 없이 수용한다
  * (구현체 단일 — LSP 대체 후보 0, 분할 시 DI/배선/fake 3중화 비용이 ISP 순도보다 크다).
  *
@@ -266,6 +269,37 @@ interface ViewportCalculator {
         pageId: PageId,
         rectPageLocal: RectEMU,
         currentTransform: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState
+
+    /**
+     * 문서 최대 폭이 바뀐 확대 상태에서 가로 중심축을 고정한 채 clamp 를 재적용한다 (얇은 위임).
+     *
+     * 보정량은 원점 X 산출과 같은 부호 있는 반-차 식(새 최대 폭 − [previousContentWidthPx] 의
+     * 절반)이다 — 폭이 늘면 옛 중심을 새 중심축으로 밀어내고(양수), 폭이 줄면 당긴다(음수).
+     * [transformState] 의 offsetX 에 그 보정을 더한 뒤 [constrainTransform] 을 그대로 통과시켜
+     * clamp 밴드 안으로 접는다 — 보정을 clamp **이전**에 더하므로, clamp 가 새 중앙값으로
+     * 수렴하는 구간(문서가 viewport 보다 작은 상태로 전이)에서는 보정값이 clamp 결과에 흡수되어
+     * 무관해진다.
+     *
+     * 호출 여부(사용자 변형 상태·같은 문서·같은 dpi·폭 변화 게이트)는 호출자([EditorCanvas] 재-clamp
+     * effect)가 정한다 — 본 메서드 자신은 무조건 보정을 더한다.
+     *
+     * @param document 렌더링 대상 [Document] (새 최대 폭 산출 source).
+     * @param transformState 보정 + clamp 대상 [TransformState].
+     * @param previousContentWidthPx 보정 직전(폭 변화 이전) 문서 최대 폭 (px).
+     * @param viewportSize viewport pixel 크기 -- 0 이면 [transformState] 를 그대로 반환
+     *   ([constrainTransform] no-op 계약과 동형).
+     * @param dpi 매체 dpi (새 최대 폭 환산 + clamp boundary 정합 source).
+     * @return 중심축 보정 + clamp 통과한 [TransformState].
+     *
+     * @see constrainTransform
+     */
+    fun constrainTransformKeepingCenterAxis(
+        document: Document,
+        transformState: TransformState,
+        previousContentWidthPx: Float,
         viewportSize: IntSize,
         dpi: Float
     ): TransformState

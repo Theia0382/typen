@@ -843,20 +843,57 @@ fun EditorCanvas(
             }
     }
 
+    // 직전 문서 최대 폭 보관소 — 문서마다 **현재 폭으로 seed** 한다(재-clamp effect 아래).
+    //   보관소를 null 로 시작하거나 문서 키 없이 두면, 높이·폭이 우연히 같은 두 문서를 오갈 때
+    //   effect 가 재발화하지 않아 새 문서의 첫 폭 변화에서 중심축 보정이 한 번 누락된다.
+    //   composition 에서 읽지 않는 순수 보관소(State 아님)라 재구성 유발이 없다.
+    val reclampWidthBasis = remember(document.id) {
+        ContentWidthBasisHolder(ContentWidthBasis(document.id, dpi, cumulativeContentWidthPx))
+    }
+
     // 재-clamp write effect — 문서·viewport 기하 변화 시 transform 을 clamp 밴드 안으로 정정 (renderer Spec §11.9.1).
     //   키 = clamp 밴드 산출 입력의 완전집합 3개 (cumulative 2산출 + viewportSize 와 1:1).
     //   transformState 는 키가 아니다 — 제스처·center·pageJump write 는 effect 를 재발화시키지 않는다 (120Hz).
-    //   userHasTransformed 는 읽지도 쓰지도 않는다 — 재-clamp 는 사용자 조작 여부와 무관한 기하 정합이다.
+    //   userHasTransformed 는 읽기만 한다 — 중심축 보존 보정(ContentWidthReclampDecision)의 게이트다.
     //   CenterTrigger/shouldCenter 는 재사용 불가(세로 기하 미보유 + !userHasTransformed 게이트) →
     //   별도 키·무술어 effect 로 분리한다.
+    //   뷰포트 writer 중 첫 선언 — 아래 페이지 점프·추종·되돌림 노출 effect 는 이 effect 가 먼저
+    //   commit 한 offsetX 를 fresh read 하는 순서를 전제한다.
     LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize) {
+        // 문서 최대 폭 변화 시 확대 상태의 가로 중심축을 고정한다 — CenterTrigger 재-fit 과의
+        //   이중 적용은 `userHasTransformed=false` 구간을 배제하는 술어가 effect 실행 순서와
+        //   무관하게 막는다(그 구간은 CenterTrigger 가 절대값을 쓴다).
+        val previous = reclampWidthBasis.last
+        val current = ContentWidthBasis(currentDocument.id, currentDpi, cumulativeContentWidthPx)
+        reclampWidthBasis.last = current
         // center 전례(:566-599)와 동형의 직접 set — 콜백(onViewportTransform) 미경유 (self-trip 차단).
-        transformState = currentViewportCalculator.constrainTransform(
-            document = currentDocument,
-            transformState = transformState,
-            viewportSize = viewportSize,
-            dpi = currentDpi
-        )
+        transformState = if (
+            ContentWidthReclampDecision.keepsCenterAxis(previous, current, userHasTransformed)
+        ) {
+            val beforeOffsetX = transformState.offsetX
+            val kept = currentViewportCalculator.constrainTransformKeepingCenterAxis(
+                document = currentDocument,
+                transformState = transformState,
+                previousContentWidthPx = previous!!.contentWidthPx,
+                viewportSize = viewportSize,
+                dpi = currentDpi
+            )
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "EditorCanvas",
+                    "reclamp keep-axis W ${previous.contentWidthPx}→${current.contentWidthPx} " +
+                        "offsetX $beforeOffsetX→${kept.offsetX}"
+                )
+            }
+            kept
+        } else {
+            currentViewportCalculator.constrainTransform(
+                document = currentDocument,
+                transformState = transformState,
+                viewportSize = viewportSize,
+                dpi = currentDpi
+            )
+        }
     }
 
     // 가시 [PageViewport] list — `transformState.offsetY` 를 scrollOffsetY 인자로 결선
@@ -2000,6 +2037,55 @@ internal object CenterTriggerDecision {
         userHasTransformed: Boolean
     ): Boolean =
         viewportWidth > 0 && viewportHeight > 0 && contentWidthPx > 0f && !userHasTransformed
+}
+
+/**
+ * 문서 최대 폭 재-clamp 보정의 직전 기준값 — 재-clamp effect 가 매 재발화마다 [reclampWidthBasis]
+ * 보관소([ContentWidthBasisHolder])에 남기는 (문서 · dpi · 폭) 스냅숏이다.
+ *
+ * @property documentId 스냅숏 시점 문서 id — 문서 전환 프레임을 판별하는 키.
+ * @property dpi 스냅숏 시점 매체 dpi — dpi 세대 전환(화면↔다른 매체) 프레임을 판별하는 키.
+ * @property contentWidthPx 스냅숏 시점 문서 최대 폭(px, [ViewportCalculator.computeCumulativeContentWidthPx]).
+ */
+internal data class ContentWidthBasis(
+    val documentId: DocumentId,
+    val dpi: Float,
+    val contentWidthPx: Float
+)
+
+/** [ContentWidthBasis] 의 composition 비관측 보관소 — `State` 가 아니므로 갱신이 재구성을 유발하지 않는다. */
+private class ContentWidthBasisHolder(var last: ContentWidthBasis)
+
+/**
+ * 최대 폭 변화 시 확대 상태 가로 중심축 고정([constrainTransformKeepingCenterAxis][ViewportCalculator.constrainTransformKeepingCenterAxis])
+ * 발화 가드 술어 — Android/Compose 비의존 순수 함수 ([CenterTriggerDecision] 과 동형).
+ */
+internal object ContentWidthReclampDecision {
+    /**
+     * 사용자 변형 상태(확대/이동 등으로 clamp 가 수동 위치를 보존해야 하는 상태) + 같은 문서 +
+     * 같은 dpi + 폭 변화 4 조건을 모두 충족할 때만 중심축 보정을 발화한다.
+     *
+     * [previous] 가 null(재-clamp effect 최초 발화 — [ContentWidthBasisHolder] 는 항상 현재 폭으로
+     * seed 되므로 실제로는 도달하지 않는 방어적 분기)이거나 [userHasTransformed] 가 false(문서
+     * 전환 직후·초기 진입 등 CenterTrigger 가 절대값을 쓰는 구간)이면 false — 두 writer 의 발화
+     * 조건이 서로 소라 이중 적용이 effect 실행 순서와 무관하게 차단된다. 문서·dpi 가 다르면(문서
+     * 전환·매체 세대 전환) 비교 자체가 무의미하므로 false. 폭이 같으면 보정량이 0 이라 false(무해
+     * 하나 불필요한 재-clamp 재계산을 피한다).
+     *
+     * @param previous 직전 스냅숏 (재-clamp effect 최초 발화 시 이론상 null).
+     * @param current 이번 스냅숏.
+     * @param userHasTransformed 사용자 pan/zoom/점프/추종/되돌림 발생 가드.
+     * @return 4 조건을 모두 충족하면 true.
+     */
+    fun keepsCenterAxis(
+        previous: ContentWidthBasis?,
+        current: ContentWidthBasis,
+        userHasTransformed: Boolean
+    ): Boolean =
+        previous != null && userHasTransformed &&
+            previous.documentId == current.documentId &&
+            previous.dpi == current.dpi &&
+            previous.contentWidthPx != current.contentWidthPx
 }
 
 /**

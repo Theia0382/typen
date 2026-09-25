@@ -384,6 +384,40 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
+     * 문서 최대 폭이 바뀐 확대 상태에서 가로 중심축을 고정한 채 clamp 를 재적용한다 (얇은 위임,
+     * [ViewportCalculator.constrainTransformKeepingCenterAxis]).
+     *
+     * 보정량은 [halfDifferencePx] (새 최대 폭, [previousContentWidthPx]) — [forEachPageOrigin] 의
+     * page 원점 X 산출과 같은 식을 공유한다(DRY). [transformState] 의 offsetX 에 그 보정을 더한
+     * 뒤 [constrainTransform] 을 그대로 통과시킨다 — 문서가 viewport 보다 작아 clamp 가 새
+     * 중앙값을 전면 대입하는 구간에서는 보정값이 그 대입에 흡수되어 무관해진다(옛 offsetX 를
+     * 기준 삼지 않으므로).
+     *
+     * 측정 게이트는 [constrainTransform] 의 (width<=0 || height<=0) 계약과 동일하다 — 본
+     * 메서드가 그 계약을 상속한다.
+     *
+     * @see ViewportCalculator.constrainTransformKeepingCenterAxis
+     */
+    override fun constrainTransformKeepingCenterAxis(
+        document: Document,
+        transformState: TransformState,
+        previousContentWidthPx: Float,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) {
+            return transformState
+        }
+        val shift = halfDifferencePx(computeCumulativeContentWidthPx(document, dpi), previousContentWidthPx)
+        return constrainTransform(
+            document = document,
+            transformState = transformState.copy(offsetX = transformState.offsetX + shift),
+            viewportSize = viewportSize,
+            dpi = dpi
+        )
+    }
+
+    /**
      * 첫 페이지 전체가 viewport 정중앙에 보이는 초기 배치 [TransformState] 산출 (얇은 위임).
      *
      * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi),
