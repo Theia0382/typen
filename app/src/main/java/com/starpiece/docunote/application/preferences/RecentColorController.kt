@@ -4,8 +4,10 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.preferences.RecentColorRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 private const val LOG_TAG = "RecentColorController"
@@ -33,7 +35,12 @@ class RecentColorController(
      * 최신 사용 우선 RGB 목록. [repository] 관찰이 I/O 실패로 예외를 던지면 오류를 남기고
      * 빈 목록으로 대체한다 — 그 프로세스 동안 다시 구독하지 않는다.
      */
-    val recentColors: StateFlow<List<Int>> = MutableStateFlow(emptyList())
+    val recentColors: StateFlow<List<Int>> = repository.recentColors
+        .catch { throwable ->
+            logger.error(LOG_TAG, "최근 사용 색 관찰 실패 — 빈 목록으로 대체", throwable)
+            emit(emptyList())
+        }
+        .stateIn(applicationScope, SharingStarted.Eagerly, emptyList())
 
     /**
      * [rgb] 를 최근 사용 색 목록 맨 앞에 기록한다. [applicationScope] 에서 비동기로
@@ -43,6 +50,7 @@ class RecentColorController(
     fun record(rgb: Int) {
         applicationScope.launch {
             try {
+                repository.record(rgb)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
