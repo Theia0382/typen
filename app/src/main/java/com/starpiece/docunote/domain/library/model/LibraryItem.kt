@@ -26,8 +26,11 @@ import kotlinx.serialization.Serializable
  *   시 갱신 — saveDocument 경로는 보존한다. 참고: Library Spec §3.1)
  * @property thumbnailUri 썸네일 **상대 경로** (예: `thumbnails/{id}.webp`). `cacheDir/library/` 기준.
  *   `null` 은 "썸네일 미생성/실패" 의미. 이 필드는 쓰기 전용이다 — Library UI 는 이 값을 읽지
- *   않고 `itemId` 로 썸네일 존재를 확인해 캐시·디스크에서 직접 가져온다.
- * @property previewText 미리보기 텍스트. 읽기·쓰기 어디에도 쓰이지 않는다(미사용 필드)
+ *   않고, [id] 로 메모리 캐시를 조회한 뒤 없으면
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.ensureThumbnail] 이
+ *   돌려준 경로에서 디코드한다.
+ * @property previewText 미리보기 텍스트. 앱 코드 어디에서도 값을 채우거나 읽지 않는 미사용
+ *   필드다(인덱스 직렬화 스키마에만 남아 있다)
  * @property fileSize `.dnote` 파일의 바이트 단위 크기.
  *   `null` = 미측정 (구 인덱스 schemaVersion 1 호환 — `default = null` 로 forward-compat 보장).
  *   Library UI 카드의 메타 영역 표시용. 음수일 수 없습니다 (`require(fileSize >= 0L)`).

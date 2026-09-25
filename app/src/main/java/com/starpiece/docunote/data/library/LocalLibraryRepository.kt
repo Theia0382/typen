@@ -66,10 +66,12 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * # 동시성
  *
- * `createDocument` / `delete` / `rename` / `importFromStream` / `exportToStream` /
- * `exportToPdfStream` 은 [Mutex.withLock] 으로 직렬화합니다. [saveDocument] 의 본문 write
- * 는 이 mutex 밖에서 수행합니다 — 상세는 [saveDocument] KDoc "body write 의 mutex 배치"
- * 절을 참고하십시오. 단일 사용자 가정 하에 인덱스 SSoT 와 디스크 I/O 의 일관성을 보장합니다.
+ * `createDocument` / `delete` / `rename` / `importFromStream` 은 연산 전체를 [Mutex.withLock]
+ * 안에서 수행해 서로 직렬화합니다. `exportToStream` / `exportToPdfStream` 은 인덱스 조회만
+ * mutex 안에서 하고, 바이트 복사·PDF 변환은 mutex 밖에서 합니다. [saveDocument] 는 존재
+ * 확인만 mutex 안에서 하고 본문 write 는 mutex 밖에서 수행합니다 — 상세는 [saveDocument]
+ * KDoc "body write 의 mutex 배치" 절을 참고하십시오. 이 배치는 동시 편집자가 없는 단일
+ * 사용자 가정에 기대며, mutex 밖 구간과 겹치는 창은 그 절이 적습니다.
  *
  * # 자가 복구 알고리즘
  *
@@ -427,9 +429,10 @@ class LocalLibraryRepository(
  * 본문 write 는 본 Repository 의 [mutex] 밖에서 수행한다. write 는 atomic (tmp->최종) 이고
  * `sourceUri` 등 인덱스 키를 변경하지 않으므로, 존재 확인 스냅샷 (2단계) 만 [mutex] 로
  * 보호한다. [launchThumbnailGeneration] 내부의 mutex 재확인이 정리하는 것은 그 사이 생성된
- * 썸네일 파일 하나뿐이다 — write 후 delete 가 겹치는 창에서 본문 자체가 부활하거나 다른
- * write 를 덮어쓸 가능성은 이 재확인으로 닫히지 않으며, 아래 문단이 그 잔여 창을 그대로
- * 적는다.
+ * 썸네일 파일 하나뿐이다 — 존재 확인과 본문 write 사이에 [delete] 가 끼면 write 가 삭제된
+ * `.dnote` 파일을 다시 만들고, 인덱스에 없는 그 파일은 다음 로드의 [reconcileWithFileSystem]
+ * 이 orphan 으로 흡수해 삭제한 항목이 목록에 되돌아온다. 이 창은 이 재확인으로 닫히지 않는다.
+ * [rename] 과 겹치는 창은 아래 문단이 적는다.
  *
  * 동일 항목의 동시 저장 자체는 본 Repository 가 아니라 **호출자**가 막는다 — 자동 저장
  * 경로의 호출자([com.starpiece.docunote.application.autosave.AutoSaveController] 의 내부
@@ -475,9 +478,9 @@ class LocalLibraryRepository(
 
  /**
  * [com.starpiece.docunote.presentation.compose.screens.library.LibraryItemCard] 등 표시
- * 계층이 소비하는 단일-flight 썸네일 보장 API — 표시 계층의 동기 조회와
- * [launchThumbnailGeneration] 의 비동기 생성이라는 두 writer 가 같은 파일을 동시에
- * 만들지 않도록 하는 축이다.
+ * 계층이 소비하는 단일-flight 썸네일 보장 API — 표시 계층이 요청할 때의 생성도
+ * 생성·저장·Import 뒤의 비동기 생성과 같은 [launchThumbnailGeneration] per-id registry 를
+ * 거치게 해, 썸네일 파일의 writer 를 그 registry 하나로 모으는 축이다.
  *
  * # 동작
  *
@@ -552,8 +555,8 @@ class LocalLibraryRepository(
  *
  * 즉시 반환하지 않고 [Job] 을 반환한다 — [awaitThumbnailIdle] / [ensureThumbnail] 가 이
  * Job 에 합류할 수 있다. 반환된 Job 자체는 fire-and-forget 호출자
- * ([createDocument] / [saveDocument] / [importFromStream]) 입장에서는 이전과 동일하게
- * launch-only 로 취급된다 (join 하지 않음).
+ * ([createDocument] / [saveDocument] / [importFromStream]) 입장에서는 launch-only 로
+ * 취급된다 (join 하지 않음).
  *
  * # per-id 순차 완주 (latest-wins 아님)
  *
@@ -611,8 +614,8 @@ class LocalLibraryRepository(
  * 등록된 전체 썸네일 생성 [Job] 의 완료를 기다린다 (테스트·검증용 관측 API).
  *
  * 도메인 인터페이스에 올리지 않는다 — 생산 소비자가 없고(테스트만 구체 타입
- * [LocalLibraryRepository] 를 직접 보유), 도메인 `ensureThumbnail` (별도 Stage) 은
- * 생산 소비자가 있어 도메인에 올라간다는 점과 대비된다.
+ * [LocalLibraryRepository] 를 직접 보유), 생산 소비자가 있어 도메인에 올라간
+ * [ensureThumbnail] 과 대비된다.
  *
  * # 데드락 방지 규칙
  *
@@ -679,7 +682,7 @@ class LocalLibraryRepository(
  return
  }
 
- // 재생성 staleness 무효화 (1) — 메모리 LRU 무효화 (재생성 경로에도 적용, 기존에는 delete 경로만 호출)
+ // 재생성 staleness 무효화 (1) — 메모리 LRU 무효화 (delete 경로와 이 재생성 경로가 모두 호출)
  thumbnailCache.remove(itemId)
 
  // 인덱스 갱신 (mutex 직렬화)
@@ -894,7 +897,7 @@ class LocalLibraryRepository(
  *
  * 함수 전체를 [kotlinx.coroutines.NonCancellable] 로 감싸 취소 요청에도 면역이다 — 두 호출자
  * (삭제 흐름, 로드 경로의 reconcile)는 모두 사용자 화면 이탈과 겹칠 수 있는 코루틴이라,
- * 정리 도중 취소되면 두 저장소 중 하나만 소거된 채 orphan 으로 남는 결함이 있었다.
+ * 정리 도중 취소되면 두 저장소 중 하나만 소거된 채 orphan 으로 남는다 — 이 감쌈이 그것을 막는다.
  * [com.starpiece.docunote.application.autosave.AutoSaveController] 의 성공 소거 사슬과
  * 동형의 처분이다 — 형태 유사(NonCancellable 로 감싼 2연쇄 clear)만 공유할 뿐 계층·로거·
  * 흡수 폭(Throwable/Exception)이 달라 공통 헬퍼로 승격하지 않는다.
@@ -1143,12 +1146,11 @@ class LocalLibraryRepository(
  * 2. 내부 .dnote → [output] 으로 byte stream 복사 (zero-cost)
  * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파, Logcat 으로 디버깅)
  *
- * # Atomic Write
+ * # 비원자 복사
  *
- * 외부 OutputStream 의 atomic 의미는 SAF 레이어 (CreateDocument 결과 Uri 가
- * commit 시점에 처리) 가 보장하므로 본 메서드는 단순 byte copy 로 충분합니다.
- * tmp → uri 단계는 호출자 (Presentation Layer 의 ContentResolver.openOutputStream
- * + use 블록) 가 자연 처리합니다.
+ * 본 메서드는 단순 byte copy 다 — [output] 목적지에 대한 원자적 교체를 제공하지 않는다.
+ * 복사 도중 실패하면 SAF 대상 파일에 부분 내용이 남을 수 있고, 본 메서드도 호출자도 그
+ * 대상 파일을 정리하지 않는다.
  *
  * # 자원 관리
  *
@@ -1173,7 +1175,7 @@ class LocalLibraryRepository(
 
  // 2. 내부 .dnote → 외부 OutputStream 으로 byte stream 복사
  // 호출자가 OutputStream 직접 보유 → ContentResolver 의존 제거.
- // SAF atomic 의미는 호출자의 ContentResolver use 블록 close 시점에 보장됨.
+ // 비원자 복사 — 실패 시 대상 파일에 부분 내용이 남을 수 있다(KDoc "비원자 복사").
  return try {
  withContext(Dispatchers.IO) {
  FileInputStream(File(item.sourceUri)).use { input ->

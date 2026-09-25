@@ -118,8 +118,9 @@ import java.io.OutputStream
  * 은 취소 요청의 착지를 막을 뿐 명시적으로 던져진 CE 를 삼키지 않는다) — 이 rethrow 는
  * 더 이상 "저장이 취소됐다"가 아니라 "스토어 구현이 이상 동작했다"는 방어 신호다. 실패 기록 →
  * 확정 재전이 구간 안에서 이 rethrow 가 일어나면 그 구간의 두 번째 [SavingState.Error] 전이
- * (확정 재전이)에 도달하지 못한 채 예외가 전파된다 — I-8("1차 전이가 방출되면 확정 재전이도
- * 반드시 방출된다")의 두 번째 예외이며, 이 경로에서는 실패 Snackbar 표출이 의존하는
+ * (확정 재전이)에 도달하지 못한 채 예외가 전파된다 — editor Spec §21.3 I-8
+ * ("1차 전이가 방출되면 확정 재전이도 반드시 방출된다")의 두 번째 예외이며, 이 경로에서는
+ * 실패 Snackbar 표출이 의존하는
  * `settled` 확정값이 세워지지 않아 표출 유예가 해소되지 않는다.
  *
  * 실패 기록 → 확정 재전이 구간은 `viewModelScope` 취소(`onCleared`) 이후에도 완주하므로,
@@ -198,8 +199,9 @@ class AutoSaveController(
      *
      * [recordedFailureVersion] 과 동형의 두 번째 memo 축이다. [flushNow] 는
      * [lastFailedVersion] 재진입 경계를 우회하므로, 이 memo 가 없으면 dispose 마다 전체
-     * 문서(media 포함 완전 .dnote 사본)가 재직렬화된다 — 실패 version 당 스냅샷 직렬화를
-     * 최대 1회로 제한하는 것이 C-1 ANR 예산의 핵심 완충이다.
+     * 문서(media 포함 완전 .dnote 사본)가 재직렬화된다 — `onDispose` flush 는 Main 스레드를
+     * 막은 채 도므로, 실패 version 당 스냅샷 직렬화를 최대 1회로 제한하는 것이 그 경로 ANR
+     * 예산의 핵심 완충이다.
      */
     private val recordedSnapshotVersion = MutableStateFlow(-1L)
 
@@ -410,7 +412,7 @@ class AutoSaveController(
                     if (ok) recordedSnapshotVersion.value = version
                     ok
                 } else {
-                    true // 같은 version 재실패(flushNow 재시도) — 이미 보존됨, 재직렬화 없음 (C-1)
+                    true // 같은 version 재실패(flushNow 재시도) — 이미 보존됨, 재직렬화 없음 (dispose ANR 예산)
                 }
                 _savingState.value = SavingState.Error(
                     reason,
