@@ -1,5 +1,6 @@
 package com.starpiece.docunote.di
 
+import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -23,11 +24,12 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /**
  * 실 [dataModule] 이 사용자 설정 [DataStore] · [RecentColorRepository] 를 올바르게 결선하는지,
- * 그리고 Koin 재기동(하네스가 실행 사이 재현하는 형상)을 넘어 파일 연결이 풀리는지를
- * 검사한다.
+ * Koin 재기동(하네스가 실행 사이 재현하는 형상)을 넘어 파일 연결이 풀리는지, 그리고 실 결선의
+ * `Json` 이 모르는 필드가 있는 파일을 손상으로 교체하지 않는지를 검사한다.
  *
  * `applicationScope` 는 가장자리 모듈로 [Dispatchers.Unconfined] 스코프로 덮어써
  * (`PageNavigationGuardHarness.kt` 동형) DataStore 를 그 스코프에 결속시킨다. 같은
@@ -84,5 +86,24 @@ class RecentColorDataModuleWiringTest : BaseTest() {
 
         assertThat(repository2.recentColors.first()).isEqualTo(listOf(0x1A5E9C))
         scope2.cancel()
+    }
+
+    /**
+     * (c) 전방 호환 leg — 실 결선이 주입하는 `Json` 이 모르는 필드를 무시해, 더 새 앱 버전이
+     * 필드를 더해 쓴 사용자 설정 파일을 손상으로 교체(빈 목록)하지 않고 그대로 읽는다.
+     */
+    @Test
+    fun realWiringReadsFileWithUnknownFieldWithoutReplacingIt() = runBlocking {
+        val filesDir = ApplicationProvider.getApplicationContext<Context>().filesDir
+        val prefsFile = File(filesDir, "datastore/user_preferences.json")
+        prefsFile.parentFile?.mkdirs()
+        prefsFile.writeText("{\"recentColors\":[1728156],\"futureKey\":1}")
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        bootWithApplicationScope(scope)
+        val repository = GlobalContext.get().get<RecentColorRepository>()
+
+        assertThat(repository.recentColors.first()).isEqualTo(listOf(0x1A5E9C))
+        scope.cancel()
     }
 }
