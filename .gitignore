@@ -14,3 +14,4 @@ local.properties
 /CLAUDE.md
 /Tests
 /.vscode
+__pycache__/
