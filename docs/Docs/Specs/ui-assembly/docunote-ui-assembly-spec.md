@@ -8,7 +8,7 @@
 | Status | Draft |
 | Scope | UI 조립 — 앱 셸(단일 Activity · 합성 루트 · 라우트와 백 스택 · 외부 열기 · 테마 · 표시 서식 유틸)과 Editor 화면 조립(편집 진입 호스트 · 컴포지션 트리 · 상태 소유 · 명령 경로 · IME 배치 · 콘텐츠 캔버스 레이어 스택 · 뷰포트 변환 소비 · 좌표 환산 소비 · 툴바 호스팅 · 표면 목록). 화면의 행동 계약은 기능 Spec 이 소유하고, 본 문서는 합성 · 상태 소유 · 명령 경로 · 결선을 규정한다 |
 | Bounded Context | UI 조립 (`presentation/compose` · `presentation/view` · `presentation/util`) — 편집 명령 · 뷰포트 변환 · 좌표 환산 · IME 판정의 권위를 소비만 하고 소유하지 않는다 |
-| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec), [Shape Spec](/Docs/Specs/shape/docunote-shape-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec) |
+| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec), [Shape Spec](/Docs/Specs/shape/docunote-shape-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec) |
 
 ---
 
@@ -71,8 +71,8 @@
 | 뷰포트 변환의 보유와 ViewModel · Compose 협력 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §12.1 |
 | 사이드바 페이지 전환 · 커서 추종 스크롤 · 선택 드래그 가장자리 자동 스크롤 · 되돌림 지점 노출 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16 · §20 · §22 · §23 |
 | 포인터 입력 판정과 엔진-어댑터 경계 계약 | [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) |
-| Library 화면의 행동 계약(그리드 · 정렬 · 카드 메뉴 · 대화상자 · 문서 선택기 결선 · 빈 상태) | Library 모듈 — [Overview](/Docs/Overview) §4.2 의 Library 행이 지목하는 문서 |
-| PDF 출력 | Export 모듈 — [Overview](/Docs/Overview) §4.2 의 Export 행이 지목하는 문서 |
+| Library 화면의 행동 계약(그리드 · 정렬 · 카드 메뉴 · 대화상자 · 문서 선택기 결선 · 빈 상태) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §11 |
+| PDF 출력 | [Export Spec](/Docs/Specs/export/docunote-export-spec) |
 | 외부 문서 Import 의 수용 / 거부 판정 | [Overview](/Docs/Overview) §5.2 (import 판정 권위 행) |
 
 **Editor 화면 전용 메뉴 골격**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/` 의 메뉴 골격(anchor 기반 Popup · anchor 위치 산출 · 텍스트 메뉴 · element 메뉴)은 Editor 화면만 소비한다 — 조립은 Editor 화면 부가, 행동 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.7 · §24.4 · §28.3 이 규정한다.
@@ -195,10 +195,10 @@ sequenceDiagram
 | 화면 길이 → page-local EMU 환산 `screenLengthToPageLocalEmu` | Layout — [Overview](/Docs/Overview) §5.2 (화면 길이 환산 행) | `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthEmuConversions.kt:screenLengthToPageLocalEmu` |
 | 앱 내장 폰트 자산 경로 상수 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §9.2 | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_NOTO_SANS_CJK_REGULAR` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_NOTO_SANS_CJK_BOLD` |
 | 포인터 입력 판정(제스처 엔진) · 입력 모드 `InputMode` | [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEngine.kt:GestureEngine` · `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:InputMode` |
-| Library 저장소 포트 `LibraryRepository` · 저장 실패 사실 `SaveFailureStore` · 복구 스냅샷 `RecoverySnapshotStore` · 항목 `LibraryItem` · 썸네일 메모리 캐시 `ThumbnailCache` (Library 화면이 Data 계층 구체 클래스를 직접 참조한다) | Library — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:LibraryRepository` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/SaveFailureStore.kt:SaveFailureStore` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:RecoverySnapshotStore` · `app/src/main/java/com/starpiece/docunote/domain/library/model/LibraryItem.kt:LibraryItem` · `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
+| Library 저장소 포트 `LibraryRepository` · 저장 실패 사실 `SaveFailureStore` · 복구 스냅샷 `RecoverySnapshotStore` · 항목 `LibraryItem` · 썸네일 메모리 캐시 `ThumbnailCache` (Library 화면이 Data 계층 구체 클래스를 직접 참조한다) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.1 · §6.6 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:LibraryRepository` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/SaveFailureStore.kt:SaveFailureStore` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:RecoverySnapshotStore` · `app/src/main/java/com/starpiece/docunote/domain/library/model/LibraryItem.kt:LibraryItem` · `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
 | 문서 로드 포트 `DocumentRepository.loadDocument` | 저장·직렬화 — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:loadDocument` |
 | `.dnote` 확장자 상수 — Data 계층 구체 클래스를 직접 참조한다 | 저장·직렬화 — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:DnoteFormat` |
-| PDF 출력 포트 `PdfExporter` · PDF 확장자 · MIME 상수 `PdfFormat` | Export — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` |
+| PDF 출력 포트 `PdfExporter` · PDF 확장자 · MIME 상수 `PdfFormat` | [Export Spec](/Docs/Specs/export/docunote-export-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` |
 | 문서 예외 계층 `DocumentException` (Import 실패 분류의 입력) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` |
 | 편집 스코프 한정자 `EDITOR_SCOPE_QUALIFIER` · 스코프 공유 의존 `EditorDependencies` · 앱 수명 코루틴 스코프 · 로깅 보조 `identityHex` | DI·로깅 기반 — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/di/EditorScope.kt:EDITOR_SCOPE_QUALIFIER` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/IdentityHex.kt:identityHex` |
 
@@ -306,7 +306,7 @@ Editor 화면의 클립보드 동작(잘라내기 · 복사 · 붙여넣기 · �
 
 | 라우트 | 인자 | 화면 | 행동 계약 |
 |---|---|---|---|
-| `library` (시작 destination) | — | Library 화면 | Library 모듈 — [Overview](/Docs/Overview) §4.2 |
+| `library` (시작 destination) | — | Library 화면 | [Library Spec](/Docs/Specs/library/docunote-library-spec) §11 |
 | `editor/{itemId}` | `itemId` — 문자열, Library 항목 id | 편집 진입 호스트(§9) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) 의 화면 계약 절 + 본 문서 Editor 화면 부 |
 
 `itemId` 는 언제나 존재하는 Library 항목의 id 이고 센티널 값을 쓰지 않는다 — 새 문서는 Library 저장소가 항목을 만든 뒤, 외부 열기는 Import 가 항목을 등재한 뒤에 그 id 로 이동한다(두 경로 모두 저장소가 UUID 를 발급한다). Editor 라우트 문자열은 빌더 `AppRoutes.editor(itemId)` 로만 만든다. 인자가 없으면 destination 이 즉시 실패한다. destination 에는 전환 애니메이션을 지정하지 않아 Compose Navigation 의 기본 전환이 적용된다.
@@ -512,7 +512,7 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 | 수동 저장 위임 | 앱 수명 스코프에서 즉시 저장을 시작하고 실패를 삼킨다 — 화면 이탈이 진행 중인 저장을 끊지 않는다([ADR-0050](/Docs/Decisions/ADR-0050-사용자개시저장의장수명scope실행계약)). 앱 바 오류 팝업과 저장 실패 Snackbar 가 이 위임 하나를 공유한다 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 |
 | 저장 실패 알림 | 표출 seam 이 저장 상태를 호스트 Snackbar 에 표출한다. 복구를 채택해 들어온 진입이 아니면 진입 시 한 번 지난 세션의 저장 실패 기록을 같은 호스트에 표출한다 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 ② · ③ |
 | 되돌리기 가용 | 편집 ViewModel 의 되돌리기 · 다시 실행 가용 상태를 구독해 앱 바에 하향한다 | — |
-| PDF 내보내기 | 문서 선택기(생성, PDF MIME)로 저장 위치를 받으면 그 시점의 편집 문서를 PDF 출력 포트로 내보내고 결과를 Toast 로 알린다(§18.3). 출력 스트림을 열고 닫는 일은 호스트의 composition 코루틴 스코프(메인)에서, 출력 자체는 포트가 IO 에서 수행한다. 제안 파일명은 표시명을 `sanitizeForFileName` 으로 정리한 뒤 `.pdf` 를 붙인다 | Export 모듈 — [Overview](/Docs/Overview) §4.2 |
+| PDF 내보내기 | 문서 선택기(생성, PDF MIME)로 저장 위치를 받으면 그 시점의 편집 문서를 PDF 출력 포트로 내보내고 결과를 Toast 로 알린다(§18.3). 출력 스트림을 열고 닫는 일은 호스트의 composition 코루틴 스코프(메인)에서, 출력 자체는 포트가 IO 에서 수행한다. 제안 파일명은 표시명을 `sanitizeForFileName` 으로 정리한 뒤 `.pdf` 를 붙인다 | [Export Spec](/Docs/Specs/export/docunote-export-spec) §2.1 · §5 |
 | 클립보드 host | `LocalTextClipboardHost` 를 읽어 다섯 동작을 편집 ViewModel 과 묶은 콜백으로 Editor 화면에 넘긴다(§4.5 · UI-INV6) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.4 |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/AutoSaveEffect.kt:AutoSaveEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionPauseCollapseEffect.kt:TextSelectionPauseCollapseEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:SaveFailureSnackbarEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailurePresentation.kt:isManualSaveEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter`
