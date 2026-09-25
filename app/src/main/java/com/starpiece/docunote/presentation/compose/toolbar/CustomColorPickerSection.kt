@@ -65,7 +65,9 @@ internal class PaletteReselectionRelay {
  *
  * **수명** — [pickerRgb] 는 이 절이 화면에 떠 있는 구간 한정 임시 UI 상태다. [currentColor] 를
  * key 로 재정렬되므로, 절을 접었다 다시 펼치거나 외부에서 색이 바뀌면(팔레트 프리셋 클릭 등)
- * 조작 중이던 값이 폐기되고 새 base 에서 다시 시작한다(팝업 시절과 동일 의미론).
+ * 조작 중이던 값이 폐기되고 새 base 에서 다시 시작한다(팝업 시절과 동일 의미론). 이는 피커가
+ * 보이는 값의 재정렬이며, 기록 대기값은 이 재정렬로 바뀌지 않는다(대기값의 폐기는 아래 "재선택
+ * 폐기" 조건에서만 일어난다).
  *
  * **커밋** — 표면 알파 합성 산식 [composeSurfaceColor] 로 합성해 [onColorSelected] 를
  * 호출한다(미리보기 칩도 같은 산식). commit 후에도 절은 유지된다(연속 미세조정 허용 — commit 이
@@ -126,8 +128,9 @@ internal fun CustomColorPickerSection(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 상태 객체를 이름으로 들고 있는 이유는 재선택 리스너(첫 컴포지션에서 한 번만 등록)가 매
-    // 컴포지션마다 새로 만들어지는 이 객체가 아니라 "현재" 객체를 가리키게 하기 위함이다.
+    // 상태 객체를 이름으로 들고 있는 이유는 재선택 리스너(첫 컴포지션에서 한 번만 등록)가,
+    // currentColor 가 바뀔 때마다 새로 만들어지는 이 객체의 첫 인스턴스가 아니라 "현재"
+    // 인스턴스를 읽게 하기 위함이다(아래 홀더 경유).
     val pickerRgbState = remember(currentColor) { mutableStateOf(currentColor and 0x00FFFFFF) }
     var pickerRgb by pickerRgbState
     // 재선택 리스너가 재구성 없이 최신 pickerRgb 값을 직접 읽기 위한 홀더.

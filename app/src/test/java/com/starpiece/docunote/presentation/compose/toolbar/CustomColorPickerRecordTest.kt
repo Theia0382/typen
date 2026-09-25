@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -122,7 +121,7 @@ class CustomColorPickerRecordTest : BaseTest() {
         composeRule.waitForIdle()
     }
 
-    /** 트리거를 다시 눌러 팝업을 연다 — "사용자 지정…" 탭이 이미 팝업을 닫혔기 때문에 필요. */
+    /** 트리거를 다시 눌러 팝업을 연다 — "사용자 지정…" 탭이 이미 팝업을 닫았기 때문에 필요하다. */
     private fun openPopup() {
         composeRule.onNodeWithTag("paletteTrigger-penColor").performClick()
         composeRule.waitForIdle()
@@ -473,7 +472,7 @@ class CustomColorPickerRecordTest : BaseTest() {
 
         collapseSection()
 
-        assertThat(recorded).containsExactly(0x1A5E9C, 0x2A9D8F)
+        assertThat(recorded).containsExactly(0x1A5E9C, 0x2A9D8F).inOrder()
     }
 
     /**

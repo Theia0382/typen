@@ -187,8 +187,10 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
 
     /**
      * 최근 사용 색 행 스와치 탭은 팝업 그리드 탭과 같은 claim 무관 경로다(T33 과 동형) —
-     * [ColorPalettePopup] 의 `onRecentSwatchSelected` 가 `onColorSelected` 를 직결하고 focus 를
-     * 요구하지 않으므로, 세션·선택·caret 이 전부 유지된 채로 그 색이 선택 범위에 적용된다.
+     * [ColorPalettePopup] 의 `onRecentSwatchSelected` 는 셀렉터의 팔레트 재선택 깔때기(열린
+     * 커스텀 피커 절이 있으면 그 절에 재선택을 알리고 — 많아야 상태 쓰기 1회 — `onColorSelected`
+     * 로 커밋)와 최근 사용 색 기록 콜백만 거치고 focus 를 요구하지 않으므로, 세션·선택·caret 이
+     * 전부 유지된 채로 그 색이 선택 범위에 적용된다.
      * 호스팅 이전에 [RecentColorRepository] 에 직접 선기록해 최근 행을 채운다 — 절 닫힘 기록
      * 경로 자체(다른 표면 전파·명령 비경유)는 [RecentColorEndToEndGuardTest] 가 별도로 봉인한다.
      */
