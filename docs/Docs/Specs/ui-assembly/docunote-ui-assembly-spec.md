@@ -8,7 +8,7 @@
 | Status | Draft |
 | Scope | UI 조립 — 앱 셸(단일 Activity · 합성 루트 · 라우트와 백 스택 · 외부 열기 · 테마 · 표시 서식 유틸)과 Editor 화면 조립(편집 진입 호스트 · 컴포지션 트리 · 상태 소유 · 명령 경로 · IME 배치 · 콘텐츠 캔버스 레이어 스택 · 뷰포트 변환 소비 · 좌표 환산 소비 · 툴바 호스팅 · 표면 목록). 화면의 행동 계약은 기능 Spec 이 소유하고, 본 문서는 합성 · 상태 소유 · 명령 경로 · 결선을 규정한다 |
 | Bounded Context | UI 조립 (`presentation/compose` · `presentation/view` · `presentation/util`) — 편집 명령 · 뷰포트 변환 · 좌표 환산 · IME 판정의 권위를 소비만 하고 소유하지 않는다 |
-| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec), [Shape Spec](/Docs/Specs/shape/docunote-shape-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec) |
+| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec), [Shape Spec](/Docs/Specs/shape/docunote-shape-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec), [Storage Spec](/Docs/Specs/storage/docunote-storage-spec), [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) |
 
 ---
 
@@ -181,8 +181,6 @@ sequenceDiagram
 
 ### 2.2 Outbound — 의존하는 타 모듈 API [계약]
 
-정본 Spec 이 아직 없는 모듈은 [Overview](/Docs/Overview) §4.2 의 해당 행이 소유 문서를 지목한다.
-
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
 | 편집 명령 단일 관문 `dispatch` · 편집 상태 흐름(문서 · 문서 버전 · 커서 · 선택 · 최근 명령 결과 등) · 선택 텍스트 추출 `selectedText` | 명령 dispatch · 화면 상태 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:lastOutcome` |
@@ -196,13 +194,13 @@ sequenceDiagram
 | 앱 내장 폰트 자산 경로 상수 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §9.2 | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_NOTO_SANS_CJK_REGULAR` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:ASSET_NOTO_SANS_CJK_BOLD` |
 | 포인터 입력 판정(제스처 엔진) · 입력 모드 `InputMode` | [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEngine.kt:GestureEngine` · `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:InputMode` |
 | Library 저장소 포트 `LibraryRepository` · 저장 실패 사실 `SaveFailureStore` · 복구 스냅샷 `RecoverySnapshotStore` · 항목 `LibraryItem` · 썸네일 메모리 캐시 `ThumbnailCache` (Library 화면이 Data 계층 구체 클래스를 직접 참조한다) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.1 · §6.6 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:LibraryRepository` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/SaveFailureStore.kt:SaveFailureStore` · `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:RecoverySnapshotStore` · `app/src/main/java/com/starpiece/docunote/domain/library/model/LibraryItem.kt:LibraryItem` · `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:ThumbnailCache` |
-| 문서 로드 포트 `DocumentRepository.loadDocument` | 저장·직렬화 — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:loadDocument` |
-| `.dnote` 확장자 상수 — Data 계층 구체 클래스를 직접 참조한다 | 저장·직렬화 — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:DnoteFormat` |
+| 문서 로드 포트 `DocumentRepository.loadDocument` | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §2.1 · §4.2 | `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:loadDocument` |
+| `.dnote` 확장자 상수 — Data 계층 구체 클래스를 직접 참조한다 | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) — 형식 상수의 wire 의미는 [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §13.1 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:DnoteFormat` |
 | PDF 출력 포트 `PdfExporter` · PDF 확장자 · MIME 상수 `PdfFormat` | [Export Spec](/Docs/Specs/export/docunote-export-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` |
 | 문서 예외 계층 `DocumentException` (Import 실패 분류의 입력) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` |
-| 편집 스코프 한정자 `EDITOR_SCOPE_QUALIFIER` · 스코프 공유 의존 `EditorDependencies` · 앱 수명 코루틴 스코프 · 로깅 보조 `identityHex` | DI·로깅 기반 — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/di/EditorScope.kt:EDITOR_SCOPE_QUALIFIER` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/IdentityHex.kt:identityHex` |
+| 편집 스코프 한정자 `EDITOR_SCOPE_QUALIFIER` · 스코프 공유 의존 `EditorDependencies` · 앱 수명 코루틴 스코프 · 로깅 보조 `identityHex` | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §2.1 · §2.3 · §3 | `app/src/main/java/com/starpiece/docunote/di/EditorScope.kt:EDITOR_SCOPE_QUALIFIER` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/IdentityHex.kt:identityHex` |
 
-화면 Composable 은 Koin 전역 컨텍스트에서 의존을 직접 조회한다(내비게이션 호스트 · Library 화면 · 편집 진입 호스트) — 주입 경로의 배선은 DI·로깅 기반 모듈이 소유한다.
+화면 Composable 은 Koin 전역 컨텍스트에서 의존을 직접 조회한다(내비게이션 호스트 · Library 화면 · 편집 진입 호스트) — 주입 경로의 배선과 의존 획득의 현행은 [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §3 이 규정한다.
 
 ---
 

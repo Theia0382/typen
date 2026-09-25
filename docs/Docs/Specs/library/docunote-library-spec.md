@@ -8,7 +8,7 @@
 | Status | Draft |
 | Scope | Library — 다중 문서 관리(생성 · 삭제 · 이름 변경 · 편집 저장 · Import · 내보내기)의 공개 인터페이스와 연산별 실패 계약, 저장소 레이아웃, 인덱스 영속과 자가 복구, 썸네일 수명, Import 게이트의 순서, 저장 실패 산출물 저장소(저장 실패 마커 · 복구 사이드카), 동시성과 스레딩, Library 화면의 행동 계약 |
 | Bounded Context | Library (`domain/library` · `data/library` · `presentation/library`) — Library 화면(`presentation/compose/screens/library`)의 행동 계약을 함께 소유하며, 화면이 라우트에 붙는 조립은 UI 조립 모듈이 소유한다 |
-| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec) |
+| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [Storage Spec](/Docs/Specs/storage/docunote-storage-spec), [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) |
 
 ---
 
@@ -54,7 +54,7 @@
 | 대상 | 정본 |
 |---|---|
 | `.dnote` 컨테이너 wire 형식(항목 순서 · manifest 스키마 · 표시명 동기화의 책임자) | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §3.1 · §5.2 · §5.6.2 |
-| 문서 직렬화기 · 원자적 쓰기 · 파일 I/O · 문서 저장소 구현과 문서 예외의 발생 규칙 | 저장·직렬화 모듈 — [Overview](/Docs/Overview) §4.2 의 저장·직렬화 행이 지목하는 문서 |
+| 문서 직렬화기 · 원자적 쓰기 · 파일 I/O · 문서 저장소 구현과 문서 예외의 발생 규칙 | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §2.1 · §4 · §6 |
 | 외부 `.dnote` Import 의 수용 / 거부 판정 권위 | [Overview](/Docs/Overview) §5.2 (import 판정 권위 행) — 본 문서는 게이트 순서 · 예외 · 파일 무접촉만 규정한다(§7) |
 | 저장 실패 복구 사슬의 기록 시점 · 재진입 게이트 · 표출 · 처분 지점 전체 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21 — 본 문서는 두 저장소의 구현 계약(§9) |
 | 자동 저장의 dirty 판정 · 저장 직렬화 · 실패 표면화 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §12 |
@@ -184,23 +184,21 @@ sequenceDiagram
 
 ### 2.2 Outbound — 의존하는 타 모듈 API [계약]
 
-정본 Spec 이 아직 없는 모듈은 [Overview](/Docs/Overview) §4.2 의 해당 행이 소유 문서를 지목한다.
-
 | 의존 API | 소유 모듈 (Spec) | 코드 대응 |
 |---|---|---|
-| 문서 저장소 포트 — 빈 문서 생성 · 로드 · 저장 · 삭제 | 저장·직렬화 — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:DocumentRepository` |
-| 원자 쓰기 `writeAtomic` · 스트림 읽기 `readStream` · 원자 교체 `moveReplacingAtomically` · 라이브러리 디렉터리 `getDefaultDirectory` · 본문 파일 이름 `generateLibraryFileName` · 절대 경로 `getAbsolutePath` | 저장·직렬화 — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/data/file/FileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/docunote/data/file/FileManager.kt:readStream` · `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt:moveReplacingAtomically` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getDefaultDirectory` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:generateLibraryFileName` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getAbsolutePath` |
-| magic 게이트 `FormatDetector.detectByMagic` · 형식 상수 `DnoteFormat`(확장자 · manifest 항목 이름 · vendor MIME) · manifest 모델 `DnoteManifest` | wire — [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §2 · §5, 구현 — 저장·직렬화 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detectByMagic` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:DnoteFormat` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt:DnoteManifest` |
-| 사이드카 payload 직렬화 `serialize` · 복구 전용 검증 생략 읽기 `deserializeForRecovery` | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §9.3, 구현 — 저장·직렬화 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserializeForRecovery` |
+| 문서 저장소 포트 — 빈 문서 생성 · 로드 · 저장 · 삭제 | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §2.1 · §4.2 | `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:DocumentRepository` |
+| 원자 쓰기 `writeAtomic` · 스트림 읽기 `readStream` · 원자 교체 `moveReplacingAtomically` · 라이브러리 디렉터리 `getDefaultDirectory` · 본문 파일 이름 `generateLibraryFileName` · 절대 경로 `getAbsolutePath` | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §2.1 · §6 | `app/src/main/java/com/starpiece/docunote/data/file/FileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/docunote/data/file/FileManager.kt:readStream` · `app/src/main/java/com/starpiece/docunote/data/file/AtomicFileMove.kt:moveReplacingAtomically` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getDefaultDirectory` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:generateLibraryFileName` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getAbsolutePath` |
+| magic 게이트 `FormatDetector.detectByMagic` · 형식 상수 `DnoteFormat`(확장자 · manifest 항목 이름 · vendor MIME) · manifest 모델 `DnoteManifest` | wire — [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §2 · §5, 구현 — [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §9 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/FormatDetector.kt:detectByMagic` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:DnoteFormat` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteManifest.kt:DnoteManifest` |
+| 사이드카 payload 직렬화 `serialize` · 복구 전용 검증 생략 읽기 `deserializeForRecovery` | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §9.3, 구현 — [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §7.2 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:serialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserializeForRecovery` |
 | 문서 모델 `Document` · 메타데이터 `DocumentMetadata` · 문서 예외 계층 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.1 · §3.11 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` · `app/src/main/java/com/starpiece/docunote/domain/document/model/DocumentMetadata.kt:DocumentMetadata` · `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` |
 | PDF 출력 포트 `PdfExporter.export` · PDF 확장자 · MIME 상수 | [Export Spec](/Docs/Specs/export/docunote-export-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` |
 | 썸네일 격리 렌더 — 렌더 진입 `renderViewport` · 재-layout `layoutDocument` · 폰트 해석 · 이미지 바이트 조회 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §6.3 · §12.3 · [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) · [Image Spec](/Docs/Specs/image/docunote-image-spec) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:layoutDocument` · `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageByteSourceResolver.kt:ImageByteSourceResolver` |
 | 표시 서식 유틸 — 파일 크기 표기 · 저장 제안 파일명 · Import 실패 문면 | [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §8 | `app/src/main/java/com/starpiece/docunote/presentation/util/FileSizeFormatter.kt:formatFileSize` · `app/src/main/java/com/starpiece/docunote/presentation/util/DisplayNameSanitizer.kt:sanitizeForFileName` · `app/src/main/java/com/starpiece/docunote/presentation/util/ImportFailureMessages.kt:importFailureMessage` |
-| 앱 수명 코루틴 스코프 · 캐시 디렉터리 · 배선 | DI·로깅 기반 — [Overview](/Docs/Overview) §4.2 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` |
+| 앱 수명 코루틴 스코프 · 캐시 디렉터리 · 배선 | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §2.3 · §3 | `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` |
 
 ### 2.3 연산별 실패 계약 [계약]
 
-실패를 알리는 방식은 연산마다 다르다 — 예외 전파 · `false` · `null` · 흡수(로그만 남기고 계속). 모든 변경 연산 · 썸네일 완료 · reconcile 의 **인덱스 파일 저장 실패는 흡수**되며(LIB-INV2) 아래 표에는 따로 적지 않는다. 문서 저장소 연산 도중 착지한 취소는 문서 저장소가 문서 예외(역직렬화 · 직렬화 · I/O)로 바꿔 던질 수 있다 — 예외 변환 규칙은 저장·직렬화 모듈 소관이며, 아래 "취소" 는 Library 연산이 취소를 직접 받는 경우를 뜻한다.
+실패를 알리는 방식은 연산마다 다르다 — 예외 전파 · `false` · `null` · 흡수(로그만 남기고 계속). 모든 변경 연산 · 썸네일 완료 · reconcile 의 **인덱스 파일 저장 실패는 흡수**되며(LIB-INV2) 아래 표에는 따로 적지 않는다. 문서 저장소 연산 도중 착지한 취소는 문서 저장소가 문서 예외(역직렬화 · 직렬화 · I/O)로 바꿔 던질 수 있다 — 예외 변환 규칙은 [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §4.2 · §4.3 이 규정하며, 아래 "취소" 는 Library 연산이 취소를 직접 받는 경우를 뜻한다.
 
 | 연산 | 성공 | 실패 · 예외 | 실패 뒤 상태 |
 |---|---|---|---|
@@ -285,7 +283,7 @@ sequenceDiagram
 | `cacheDir/library/thumbnails/.render-contract` | 썸네일 렌더 규약 버전 마커(§6.5) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:THUMBNAIL_RENDER_CONTRACT_MARKER` |
 | `cacheDir/dnote-import/import-*.dnote` | Import 스테이징 파일(§7.1) — 연산이 끝나면 지운다. 프로세스가 도중에 죽어 남은 파일을 회수하는 절차는 없다 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importTmpDir` |
 
-본문 · 인덱스 · 마커 · 사이드카 쓰기는 모두 원자 쓰기(임시 파일에 쓰고 목적지로 교체)를 거친다 — 원자 쓰기의 스테이징 위치와 내구성 보장은 저장·직렬화 모듈 소관이다([ADR-0047](/Docs/Decisions/ADR-0047-writeAtomic전역fsync내구성계약)). 썸네일 캐시와 Import 스테이징은 캐시 디렉터리의 파생 · 임시 데이터이며, 썸네일은 사라져도 다시 만든다(§6.4).
+본문 · 인덱스 · 마커 · 사이드카 쓰기는 모두 원자 쓰기(임시 파일에 쓰고 목적지로 교체)를 거친다 — 원자 쓰기의 스테이징 위치 · 절차와 내구성 보장은 [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §6 이 규정한다([ADR-0047](/Docs/Decisions/ADR-0047-writeAtomic전역fsync내구성계약)). 썸네일 캐시와 Import 스테이징은 캐시 디렉터리의 파생 · 임시 데이터이며, 썸네일은 사라져도 다시 만든다(§6.4).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailFileFor` · `app/src/main/res/xml/data_extraction_rules.xml`
 

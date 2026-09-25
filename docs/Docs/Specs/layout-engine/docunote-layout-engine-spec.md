@@ -152,7 +152,7 @@ LayoutEngine 의 **출력**은 새 `Document` 인스턴스입니다 (Page 추가
 | `DocumentValidator.validate(document)` — staged Document 의 모델 invariant 통합 검증 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
 | `ITextMeasurement` 구현 (텍스트 폭·높이·baseline·breakText) | Presentation Layer 구현체 — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidTextMeasurement.kt:AndroidTextMeasurement` |
 | `ILineBreaker` 구현 (줄 분할) | Presentation Layer 구현체 — 전담 Spec 없음 | `app/src/main/java/com/starpiece/docunote/presentation/layout/AndroidLineBreaker.kt:AndroidLineBreaker` |
-| `Logger` (경고 채록 · 시각 라인 이웃 해상 진단 채록, 기본 `NoOpLogger`) | DI · Logging (전담 Spec 없음) | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
+| `Logger` (경고 채록 · 시각 라인 이웃 해상 진단 채록, 기본 `NoOpLogger`) | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §2.1 · §5.1 | `app/src/main/java/com/starpiece/docunote/domain/common/logging/Logger.kt:Logger` |
 
 `ITextMeasurement`·`ILineBreaker`·`Logger` 는 생성자로 주입되는 추상이며, 모듈 지도([Overview](/Docs/Overview) §4.1)가 DI·로깅 기반에 화살표를 표기하지 않는 면제는 본 절에는 적용되지 않는다.
 
