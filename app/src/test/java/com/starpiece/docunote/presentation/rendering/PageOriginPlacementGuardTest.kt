@@ -177,9 +177,9 @@ class PageOriginPlacementGuardTest : BaseTest() {
 
     /**
      * [A4 세로(첫 page), A4 가로] owner=page0(A4 세로) — cx 0/100 은 원점 X(1,566,000 EMU)
-     * 감산으로 음수(page 밖)가 되어 RED, cx 1800 은 중앙 정렬 후에도 page 폭(7,560,000 EMU)
-     * 밖이라 `isPageLocalXOutsidePage` 술어는 pre/post 동일(GREEN 인접) — 값 자체
-     * (10,287,000 → 8,721,000) 는 원점 감산으로 달라진다.
+     * 감산으로 음수(page 밖)가 되어 RED(cx 100 은 `isPageLocalXOutsidePage` 술어도 true — 좌측 회색이
+     * 페이지 밖으로 처분됨), cx 1800 은 중앙 정렬 후에도 page 폭(7,560,000 EMU) 밖이라 그 술어는
+     * pre/post 동일(GREEN 인접) — 값 자체(10,287,000 → 8,721,000) 는 원점 감산으로 달라진다.
      */
     @Test
     fun contentPixelToOwnerPageLocalEMU_subtractsPageOriginXInEmuDomain() {
@@ -226,6 +226,9 @@ class PageOriginPlacementGuardTest : BaseTest() {
         )
         assertThat(hitNearLeft).isNotNull()
         assertWithinEmu(hitNearLeft!!.x, -994_500L)
+        // 좌측 회색(page0 좌단 274.01575px 보다 왼쪽) — 우측 회색(cx 1800)과 대칭으로 페이지 밖 처분.
+        //   원점 무지 구현은 571,500(page 안)이라 이 술어가 false 가 된다.
+        assertThat(isPageLocalXOutsidePage(hitNearLeft.x, page0WidthEmu)).isTrue()
     }
 
     // ==============================
@@ -255,8 +258,9 @@ class PageOriginPlacementGuardTest : BaseTest() {
     /**
      * [A4 세로 ×2](폭 동일) — hit-test(inverse) · forward(screen) · owner-local(inverse) ·
      * page-local→content-global(forward) 네 경로 모두 원점 X 가 정확히 `0f`(EMU 로는 `0`)라
-     * 현행(pre-fix)과 **비트 동일**하다. Long EMU 값은 `isEqualTo` 정확 비교, px(Float) 값은
-     * 부동소수 표현 안정성을 위해 근접 비교한다(원점 0 가산/감산이라 실질은 항등).
+     * 현행(pre-fix)과 **비트 동일**하다. EMU(Long)·px(Float) 모두 `isEqualTo` 정확 비교다 — px 값
+     * 174.97812f 는 `emuToPixel(1,000,000)` 의 float32 표현 그 자체라 원점 `+0f` 가산 뒤에도 같은
+     * 비트여야 한다.
      */
     @Test
     fun equalWidthDocument_fourConversionsMatchBitExactly() {
@@ -286,7 +290,7 @@ class PageOriginPlacementGuardTest : BaseTest() {
             transformOriginScreenYProvider = zeroPivot
         )
         assertThat(forwardScreen).isNotNull()
-        assertThat(forwardScreen!!.x).isWithin(1e-3f).of(174.97812f)
+        assertThat(forwardScreen!!.x).isEqualTo(174.97812f)
 
         val ownerLocal = viewportManager.contentPixelToOwnerPageLocalEMU(
             document = document,

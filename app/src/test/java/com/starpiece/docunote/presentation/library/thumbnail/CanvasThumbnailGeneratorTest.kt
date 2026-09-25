@@ -702,12 +702,11 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
      * 세로, 실효 치수 7,560,000×10,692,000)가 둘째 page(A4 가로, 10,692,000×7,560,000)보다
      * 좁은 [A4 세로, A4 가로] 2쪽 fixture 에서, 파이프라인 자신의 page-advance translate
      * ([recordTransform.translateCalls] 의 두 번째 항목 — 표면-정합 translate 다음)가 정확히
-     * `(0f, 0f)` 이어야 한다. 첫 page 를 `renderViewport` 가
-     * [com.starpiece.docunote.domain.layout.model.PointPx.ORIGIN] 로 전달하기 때문이다 —
-     * [com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl.renderViewport] 가
-     * 문서에서 원점을 스스로 산출하는
-     * 회귀(다른 page 의 폭이 썸네일 표면 위치에 새어 들어오는 회귀)가 있었다면 이 값이 0 이 아니게
-     * 된다.
+     * `(0f, 0f)` 이어야 한다. 썸네일 생성기가 첫 page 를
+     * [com.starpiece.docunote.domain.layout.model.PointPx.ORIGIN] 원점으로 `renderViewport` 에 넘기고,
+     * [com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl.renderViewport] 는 넘겨받은
+     * 원점만 소비하기 때문이다 — `renderViewport` 가 문서에서 원점을 스스로 산출하는 회귀(다른 page
+     * 의 폭이 썸네일 표면 위치에 새어 들어오는 회귀)가 있었다면 x 가 274.01575 가 된다.
      */
     @Test
     fun heterogeneousWidthDocument_firstPageOriginStaysZero() {
@@ -724,8 +723,8 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
 
         val pipelinePageAdvance = recorded.translateCalls.getOrNull(1)
         assertThat(pipelinePageAdvance).isNotNull()
-        assertThat(pipelinePageAdvance!!.first).isWithin(0.01f).of(0f)
-        assertThat(pipelinePageAdvance.second).isWithin(0.01f).of(0f)
+        assertThat(pipelinePageAdvance!!.first).isEqualTo(0f)
+        assertThat(pipelinePageAdvance.second).isEqualTo(0f)
     }
 
     /**

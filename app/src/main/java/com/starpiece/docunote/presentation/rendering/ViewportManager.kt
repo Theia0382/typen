@@ -171,7 +171,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * Document 의 모든 Page 의 max width 를 산출하여 cumulative content space 의 content width
      * 를 환산한다.
      *
-     * Vertical scrolling 모델에서 모든 페이지가 동일한 X 영역을 공유하므로 가장 넓은 페이지가
+     * Vertical scrolling 모델에서 모든 페이지는 폭이 가장 넓은 페이지를 기준으로 한 단일 콘텐츠 열의
+     * 가로 중심축에 정렬되어 놓이므로(각 page 원점 X 는 [forEachPageOrigin] 산출) 가장 넓은 페이지가
      * canvas width 를 결정한다 (max 정책). Height 는 sum 정책 ([computeCumulativeContentHeightPx]).
      *
      * 반환값은 **원값**이다. 노드 치수 예산 절사는 소비측(EditorCanvas) 의 파생이며 이 값 자체는
@@ -585,7 +586,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
             if (unzoomedY >= topPx && unzoomedY < pageBottom) {
                 val localPixelY = unzoomedY - topPx
 
-                val rawEmuX = CoordinateSystem.pixelToEMU(unzoomedX, dpi) - CoordinateSystem.pixelToEMU(originXPx, dpi)
+                val rawEmuX = CoordinateSystem.pixelToEMU(unzoomedX, dpi) -
+                    CoordinateSystem.pixelToEMU(originXPx, dpi)
                 val rawEmuY = CoordinateSystem.pixelToEMU(localPixelY, dpi)
 
                 val clamped = PointEMU(rawEmuX, rawEmuY).clampTo(page.pageSettings.pageSize.toRectEMU())

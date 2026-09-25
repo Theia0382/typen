@@ -106,9 +106,11 @@ class ViewportManagerPageExtentTest : BaseTest() {
      *
      * 손 산출: page2 band 진입 시 localPixelY = 2500 − 1870.8661 = 629.1339,
      * rawEmuY = 629.1339 × 5,715 = 3,595,500.28 → 버림 3,595,500 (CoordinateSystem.pixelToEMU
-     * 는 toLong 버림). localPixelX = 1800 그대로,
+     * 는 toLong 버림). page2 는 문서 최대 폭 page 라 원점 X 가 0 이므로
      * rawEmuX = 1800 × 5,715 = 10,287,000(정확) — page2 폭(10,692,000) 안이라 미clamp.
-     * 같은 X 를 page1 대역(폭 7,560,000)에 넣으면 `coerceIn(0, 7,560,000)` 으로 7,560,000 clamp.
+     * 같은 X 를 page1 대역(폭 7,560,000)에 넣으면 page1 원점 X((1870.8661 − 1322.8346) / 2 =
+     * 274.01575px → × 5,715 = 1,566,000 EMU)를 EMU 화 이후 감산해 10,287,000 − 1,566,000 =
+     * 8,721,000 이 되고, `coerceIn(0, 7,560,000)` 으로 7,560,000 clamp.
      */
     @Test
     fun contentPixelToPageLocalEMU_clampsOnlyOnNarrowerPageBand_andRoundTrips() {
@@ -150,9 +152,11 @@ class ViewportManagerPageExtentTest : BaseTest() {
 
         // ⓔ page1(좁은 page) band 의 in-page(cx 500·1500)·좌측 clamp(cx 100) 판별 leg — 문서
         //   최대 폭(A4 가로 1870.8661px) 중심축 정렬의 page1 원점 X(274.01575px = 1,566,000 EMU,
-        //   부록 A 손 산출)를 EMU 로 감산(convert-then-subtract)한 값이어야 한다. cx 1800 leg
-        //   (위)는 중앙 정렬 후에도 clamp 되어(1800px 자체가 page1 폭 7,560,000 EMU 를 넘는 X 영역)
-        //   원점 무지 구현도 우연히 통과하므로 판별력이 없다 — 이 leg 들이 그 판별력을 복원한다.
+        //   위 KDoc 손 산출)를 EMU 로 감산(convert-then-subtract)한 값이어야 한다: cx 500 →
+        //   2,857,500 − 1,566,000 = 1,291,500 · cx 1500 → 8,572,500 − 1,566,000 = 7,006,500 ·
+        //   cx 100 → 571,500 − 1,566,000 < 0 → 0 clamp. cx 1800 leg(위)는 중앙 정렬 후에도
+        //   clamp 되어(8,721,000 > page1 폭 7,560,000) 원점 무지 구현도 우연히 통과하므로 판별력이
+        //   없다 — 이 leg 들이 그 판별력을 복원한다.
         val hitNearLeftOfPortraitPage = viewportManager.contentPixelToPageLocalEMU(
             document = document,
             contentX = 500f,

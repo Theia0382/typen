@@ -630,6 +630,41 @@ class RevealBandGeometryRenderTest : BaseTest() {
         verify(exactly = 1) { canvas.drawRect(-20f, 0f + ownerTopPx, -10f, 20f + ownerTopPx, any()) }
         verify(exactly = 0) { canvas.drawPath(any(), any()) }
     }
+
+    /**
+     * L-S9 — owner page 원점 x·y 가 모두 0 이 아니면(`PointPx(37f, 500f)`, 축 뒤바뀜 판별용 서로
+     * 다른 값) 사각형 항목은 네 변 전부에, 획·회전 이미지 quad·도형 항목은 `canvas.translate` 의
+     * x·y 양쪽에 원점이 실린다. 위 leg 들은 원점 x 가 0 인 fixture 라 x 가산 누락을 판별하지 못한다.
+     *
+     * 손계산(dpi 72 → emu / 12,700): rect (0,0,127_000,254_000) → (0,0,10,20)px, 원점 가산 →
+     * (37, 500, 47, 520). 한 band 에 사각형·PEN 획·회전 이미지·RECTANGLE 도형을 함께 실어 한 번 그린다 —
+     * translate 는 획·quad·도형 3 항목에서 각 1 회.
+     */
+    @Test
+    fun `L-S9 page 원점 x·y 는 사각형 네 변과 획·quad·도형 translate 양축에 실린다`() {
+        val originViewports = listOf(PageViewport(page, PointPx(37f, 500f)))
+        val rect = RectEMU(left = 0L, top = 0L, right = 127_000L, bottom = 254_000L)
+        val stroke = strokeAt(RectEMU(left = 0L, top = 0L, right = 100_000L, bottom = 100_000L))
+        val image = imageAt(
+            RectEMU(left = 1_000_000L, top = 2_000_000L, right = 3_000_000L, bottom = 5_000_000L),
+            transform = ElementTransform(rotation = 90f)
+        )
+        val shape = rectangleShape(RectEMU(left = 0L, top = 0L, right = 200_000L, bottom = 200_000L))
+        val band = RevealHighlightBand(
+            pageId,
+            listOf(RevealBandShape.Rect(rect)) + revealBandShapes(listOf(stroke, image, shape))
+        )
+        val items = buildRevealDrawItems(listOf(band), originViewports, positionCalculator, dpi)
+
+        val shapeRenderer = mockk<ShapeRenderer>(relaxed = true)
+        val canvas = mockk<Canvas>(relaxed = true)
+        drawRevealHighlightContent(canvas, items, factor = 1f, peakArgb, Paint(), shapeRenderer, mediaContext)
+
+        verify(exactly = 1) { canvas.drawRect(37f, 500f, 47f, 520f, any()) }
+        verify(exactly = 3) { canvas.translate(37f, 500f) }
+        verify(exactly = 0) { canvas.translate(0f, any()) }
+        verify(exactly = 1) { shapeRenderer.render(canvas, any(), mediaContext, 6f) }
+    }
 }
 
 /**

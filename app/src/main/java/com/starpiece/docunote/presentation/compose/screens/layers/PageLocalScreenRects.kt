@@ -8,7 +8,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 
 /**
  * page-local EMU 좌표 [rects] 를 content space pixel [RectPx] list 로 변환한다 — [SelectionLayer]
- * 의 텍스트 선택 rect 좌표 변환의 단일 소유처(SSoT).
+ * 의 텍스트 선택 rect 와 [CursorLayer] 의 caret rect 가 공유하는 page-local → content 좌표 변환의
+ * 단일 소유처(SSoT). 두 Layer 본문에는 page 원점 가산이 없다.
  *
  * [pageViewports] 안에서 [pageId] 와 일치하는 [PageViewport] 를 찾아, 없으면 결과를 빈 list 로
  * 반환한다(page culling — viewport 밖 page 는 표시하지 않는다). 찾으면 [rects] 각각을
@@ -17,7 +18,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * 중심축 정렬(page 내부 좌표인 left/right 도 그만큼 이동), y 는 page top 누적.
  *
  * [PositionCalculator.documentToScreenRect] 가 음수 EMU 를 `IllegalArgumentException` 으로 거부하므로
- * [rects] 는 page 안(음수가 아닌 page-local EMU)에 머무는 좌표여야 한다 — 텍스트 선택 rect 는 늘 그렇다.
+ * [rects] 는 page 안(음수가 아닌 page-local EMU)에 머무는 좌표여야 한다 — 텍스트 선택 rect 와 caret
+ * rect 는 늘 그렇다.
  * owner page 밖으로 돌출할 수 있는 element 표시 기하를 그리는 되돌림 강조([RevealHighlightLayer])는
  * 이 함수를 쓰지 않고 같은 산식([com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel])을
  * [buildRevealDrawItems] 에서 직접 쓴다.
@@ -35,6 +37,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * @return 변환된 [RectPx] list. [pageId] 가 [pageViewports] 에 없으면 빈 list.
  *
  * @see SelectionLayer
+ * @see CursorLayer
  * @see PositionCalculator.documentToScreenRect
  */
 internal fun computePageLocalScreenRects(

@@ -47,7 +47,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # ISP 분리 근거
  *
- * 본 interface 는 좌표 재해석 + page 세로 원점 offset 만 노출하며, viewport 산출 / transform clamp
+ * 본 interface 는 좌표 재해석 + page 원점만 노출하며, viewport 산출 / transform clamp
  * 등 viewport 라이프사이클은 [ViewportCalculator] 가 담당한다. 소비자(입력 레이어 [EditorInputLayer]
  * + ephemeral 렌더 레이어)는 자신의 책임에 해당하는 interface 에만 의존한다 (ISP). 단일
  * [ViewportManagerImpl] 이 두 interface 를 함께 구현한다.
@@ -133,7 +133,7 @@ interface InputCoordinateResolver {
      * [PointEMU] 로 변환한다 (inverse).
      *
      * [contentPixelToPageLocalEMU] 와 달리 band-search 로 소속 page 를 판정하지 않고 [ownerPageId]
-     * 를 직접 세로 원점 기준으로 삼는다. page bound clamp 도 적용하지 않으므로, pointer 가
+     * 의 page 원점을 직접 기준으로 삼는다. page bound clamp 도 적용하지 않으므로, pointer 가
      * [ownerPageId] page 밖 (음수 / page 폭·높이 초과) 을 가리켜도 좌표를 절단 없이 산출한다 —
      * owner page 밖 (cross-band / page 위 돌출) 으로 뻗은 핸들 grab 좌표의 목적지다.
      *
@@ -147,8 +147,9 @@ interface InputCoordinateResolver {
      * ownerLocal.y = global.y - pixelToEMU(pageOriginContentPx(ownerPageId).y)
      * ```
      *
-     * [pageLocalToContentGlobalEMU]([ownerPageId], ownerLocal) 의 역이다 — 그 forward
-     * (`global.y = ownerLocal.y + pageTopEmu`) 를 round-trip 항등 (round 오차 이내) 으로 되돌린다.
+     * [pageLocalToContentGlobalEMU]([ownerPageId], ownerLocal) 의 역이다 — 그 forward 의 X
+     * (`global.x = ownerLocal.x + pixelToEMU(origin.x)`, EMU 가산 한 단계) 는 정확히, Y (px 누적 뒤
+     * EMU 환산) 는 round-trip 항등 (round 오차 이내) 으로 되돌린다.
      *
      * # [contentPixelToPageLocalEMU] 와의 in-page 동치
      *
@@ -170,7 +171,7 @@ interface InputCoordinateResolver {
      * @param document 대상 [Document]. 빈 pages 는 null.
      * @param contentX pointer event X 좌표 (px, screen space).
      * @param contentY pointer event Y 좌표 (px, screen space).
-     * @param ownerPageId page-local 세로 원점 기준으로 삼을 [PageId] (선택 element 의 owner page).
+     * @param ownerPageId page-local 원점 기준으로 삼을 [PageId] (선택 element 의 owner page).
      * @param dpi 매체 dpi.
      * @param transformStateProvider [TransformState] 를 제공하는 lambda. 매 호출 fresh read.
      * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
@@ -212,7 +213,7 @@ interface InputCoordinateResolver {
      *
      * [localPoint] 의 소속 page 를 명시 전달한다. pageId 와 point 는 같은 좌표계 쌍이어야 한다 —
      * 선택 element 재-grab(핸들·본체 공통)은 owner 쌍, first-select 는 band 쌍을 넘긴다. point 과
-     * pageId 짝이 어긋나면 cumulativeTop 이 잘못 가산되어 좌표가 두 page top 차만큼 어긋난다.
+     * pageId 짝이 어긋나면 다른 page 의 원점이 가산되어 좌표가 두 page 원점 차만큼 어긋난다.
      *
      * @param document 누적 산출 대상 [Document].
      * @param pageId [localPoint] 가 속한 page 의 [PageId].
