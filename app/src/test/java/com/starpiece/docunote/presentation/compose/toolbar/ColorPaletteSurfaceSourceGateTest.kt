@@ -20,6 +20,9 @@ class ColorPaletteSurfaceSourceGateTest {
     private val drawTabSource: String by lazy { File(DRAW_TAB_SOURCE_PATH).readText() }
     private val insertTabSource: String by lazy { File(INSERT_TAB_SOURCE_PATH).readText() }
     private val hsvColorFieldSource: String by lazy { File(HSV_COLOR_FIELD_SOURCE_PATH).readText() }
+    private val toolbarPanelSource: String by lazy { File(TOOLBAR_PANEL_SOURCE_PATH).readText() }
+    private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
+    private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
 
     /** (a) `ColorPalettePopup` 이 `PopupProperties(focusable = false)` 를 채택한다. */
     @Test
@@ -104,15 +107,91 @@ class ColorPaletteSurfaceSourceGateTest {
      * (editor Spec §18.9 [계약]). 커스텀 피커를 팝업 밖 인라인 절로 이관한 결정이 이 규범의
      * 집행 형태이며, 누군가 HEX 필드를 팝업으로 되돌려도 (a) flags 판정과 (c)(d) claim 배선은
      * 전부 GREEN 으로 남는다 — 그 복귀를 잡는 유일한 판정면이 이 leg 다.
+     *
+     * 검사 우주는 `ColorPalettePopup.kt` 단독이 아니라 그 콘텐츠를 나눠 담는
+     * `RecentColorRow.kt` 도 포함한다 — 팝업 콘텐츠가 여러 파일로 나뉘어도 "팝업 안 텍스트
+     * 필드 금지" 가 새 파일에서 무방비가 되지 않게 한다.
      */
     @Test
     fun colorPalettePopupContainsNoTextInputField() {
-        val matches = TEXT_FIELD_REGEX.findAll(popupSource).map { it.value }.toList()
+        val universe = listOf(
+            POPUP_SOURCE_PATH to popupSource,
+            RECENT_COLOR_ROW_SOURCE_PATH to File(RECENT_COLOR_ROW_SOURCE_PATH).readText(),
+        )
+        universe.forEach { (path, source) ->
+            val matches = TEXT_FIELD_REGEX.findAll(source).map { it.value }.toList()
+            assertWithMessage(
+                "$path 소스에 텍스트 입력 필드 호출이 있다 — non-focusable 창 안의" +
+                    " 텍스트 필드는 입력이 문서로 새는 반쪽 상태가 된다(editor Spec §18.9 위반)." +
+                    " 커스텀 피커는 팝업 밖 인라인 절([CustomColorPickerSection])에 둔다 — 실측=$matches"
+            ).that(matches).isEmpty()
+        }
+    }
+
+    /**
+     * (g) 최근 사용 색 값·콜백이 팔레트 호출 5곳(HOME·DRAW·INSERT×3) + `ToolbarPanel` 의
+     * HOME·DRAW·INSERT 3탭 호출 + `InsertTab` 의 `ImageBorderSection(` 호출 + `EditorScreen`
+     * 의 `ToolbarPanel(` 호출 + `EditorScreenHost` 의 결선까지 전 홉을 관통한다 — 각 파라미터가
+     * 기본값을 갖는 홉마다 컴파일이 누락을 막아주지 않으므로, 관통을 구조적으로 pin 한다.
+     */
+    @Test
+    fun recentColorValueAndCallbackPassThroughAllHops() {
+        val selectorCallSites = listOf(
+            "HomeTab.kt" to extractColorPaletteSelectorBlocks(homeTabSource),
+            "DrawTab.kt" to extractColorPaletteSelectorBlocks(drawTabSource),
+            "InsertTab.kt" to extractColorPaletteSelectorBlocks(insertTabSource),
+        )
+        selectorCallSites.forEach { (fileName, blocks) ->
+            blocks.forEachIndexed { i, block ->
+                assertWithMessage(
+                    "$fileName 의 ColorPaletteSelector( 호출 [$i] 이" +
+                        " recentColors = recentColors 를 관통하지 않는다 — 실제 블록=$block"
+                ).that(block).containsMatch("""recentColors\s*=\s*recentColors""")
+                assertWithMessage(
+                    "$fileName 의 ColorPaletteSelector( 호출 [$i] 이" +
+                        " onRecentColorUsed = onRecentColorUsed 를 관통하지 않는다 — 실제 블록=$block"
+                ).that(block).containsMatch("""onRecentColorUsed\s*=\s*onRecentColorUsed""")
+            }
+        }
+
+        listOf("HomeTab(", "DrawTab(", "InsertTab(").forEach { callPrefix ->
+            val block = extractCallBlock(toolbarPanelSource, callPrefix)
+            assertWithMessage(
+                "ToolbarPanel.kt 의 $callPrefix 호출이 recentColors = recentColors 를 관통하지" +
+                    " 않는다 — 실제 블록=$block"
+            ).that(block).containsMatch("""recentColors\s*=\s*recentColors""")
+            assertWithMessage(
+                "ToolbarPanel.kt 의 $callPrefix 호출이 onRecentColorUsed = onRecentColorUsed 를" +
+                    " 관통하지 않는다 — 실제 블록=$block"
+            ).that(block).containsMatch("""onRecentColorUsed\s*=\s*onRecentColorUsed""")
+        }
+
+        val imageBorderBlock = extractCallBlock(insertTabSource, "ImageBorderSection(")
         assertWithMessage(
-            "ColorPalettePopup.kt 소스에 텍스트 입력 필드 호출이 있다 — non-focusable 창 안의" +
-                " 텍스트 필드는 입력이 문서로 새는 반쪽 상태가 된다(editor Spec §18.9 위반)." +
-                " 커스텀 피커는 팝업 밖 인라인 절([CustomColorPickerSection])에 둔다 — 실측=$matches"
-        ).that(matches).isEmpty()
+            "InsertTab.kt 의 ImageBorderSection( 호출이 recentColors = recentColors 를 관통하지" +
+                " 않는다 — 실제 블록=$imageBorderBlock"
+        ).that(imageBorderBlock).containsMatch("""recentColors\s*=\s*recentColors""")
+        assertWithMessage(
+            "InsertTab.kt 의 ImageBorderSection( 호출이 onRecentColorUsed = onRecentColorUsed 를" +
+                " 관통하지 않는다 — 실제 블록=$imageBorderBlock"
+        ).that(imageBorderBlock).containsMatch("""onRecentColorUsed\s*=\s*onRecentColorUsed""")
+
+        val editorScreenToolbarPanelBlock = extractCallBlock(editorScreenSource, "ToolbarPanel(")
+        assertWithMessage(
+            "EditorScreen.kt 의 ToolbarPanel( 호출이 recentColors = recentColors 를 관통하지" +
+                " 않는다 (블록 길이=${editorScreenToolbarPanelBlock.length})"
+        ).that(editorScreenToolbarPanelBlock).containsMatch("""recentColors\s*=\s*recentColors""")
+        assertWithMessage(
+            "EditorScreen.kt 의 ToolbarPanel( 호출이 onRecentColorUsed = onRecentColorUsed 를" +
+                " 관통하지 않는다 (블록 길이=${editorScreenToolbarPanelBlock.length})"
+        ).that(editorScreenToolbarPanelBlock).containsMatch("""onRecentColorUsed\s*=\s*onRecentColorUsed""")
+
+        assertWithMessage(
+            "EditorScreenHost.kt 소스에서 onRecentColorUsed = recentColorController::record" +
+                " 결선을 찾지 못했다"
+        ).that(editorScreenHostSource).containsMatch(
+            """onRecentColorUsed\s*=\s*recentColorController::record"""
+        )
     }
 
     /**
@@ -174,6 +253,19 @@ class ColorPaletteSurfaceSourceGateTest {
             searchFrom = start + "ColorPaletteSelector".length
         }
         return blocks
+    }
+
+    /**
+     * `callPrefix`(예: `"ToolbarPanel("`, 여는 괄호까지 포함)로 시작하는 첫 호출을 괄호 깊이
+     * 계수로 블록 추출한다. 호출을 정확히 1개만 기대한다 — 후보가 여럿인 소스는 개별 호출부가
+     * 각자의 `indexOf` 오프셋으로 특정해야 한다.
+     */
+    private fun extractCallBlock(source: String, callPrefix: String): String {
+        val start = source.indexOf(callPrefix)
+        assertWithMessage(
+            "소스에서 $callPrefix 호출을 찾지 못했다 — 결선이 제거됐거나 형태가 이탈했다"
+        ).that(start).isAtLeast(0)
+        return extractBalancedBlockFrom(source, start, callPrefix.length - 1)
     }
 
     private fun extractBalancedBlockFrom(source: String, start: Int, openLength: Int): String {
@@ -251,6 +343,14 @@ class ColorPaletteSurfaceSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt"
         private const val HSV_COLOR_FIELD_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HsvColorField.kt"
+        private const val RECENT_COLOR_ROW_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt"
+        private const val TOOLBAR_PANEL_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt"
+        private const val EDITOR_SCREEN_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+        private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
 
         /**
          * `PopupProperties(` 블록 추출 — 선례([ContextMenuPopupDismissPolicySourceGateTest])의

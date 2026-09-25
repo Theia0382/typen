@@ -11,6 +11,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -31,12 +32,15 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.preferences.RecentColorRepository
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenuTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayerTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.SelectionLayerTestTags
+import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -179,6 +183,47 @@ class ImeSessionColorSurfaceGuardTest : BaseTest() {
         )
         assertWithMessage("T33 — 팝업 스와치 탭 뒤에도 selection 은 비-collapsed 여야 한다")
             .that(editorViewModel.selection.value.isCollapsed).isFalse()
+    }
+
+    /**
+     * 최근 사용 색 행 스와치 탭은 팝업 그리드 탭과 같은 claim 무관 경로다(T33 과 동형) —
+     * [ColorPalettePopup] 의 `onRecentSwatchSelected` 가 `onColorSelected` 를 직결하고 focus 를
+     * 요구하지 않으므로, 세션·선택·caret 이 전부 유지된 채로 그 색이 선택 범위에 적용된다.
+     * 호스팅 이전에 [RecentColorRepository] 에 직접 선기록해 최근 행을 채운다 — 절 닫힘 기록
+     * 경로 자체(다른 표면 전파·명령 비경유)는 [RecentColorEndToEndGuardTest] 가 별도로 봉인한다.
+     */
+    @Test
+    fun `최근 사용 색 행 탭은 세션과 선택을 유지한 채 선택 범위에 그 색을 적용한다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(1)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val repository = GlobalContext.get().get<RecentColorRepository>()
+        runBlocking { repository.record(0x2A9D8F) }
+
+        val store = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(store)
+        PageNavigationGuardHarness.activateImeSessionByPageTap(composeTestRule)
+        extendSelectionByWord(editorViewModel)
+        composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 비-collapsed selection 이 성립해야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+
+        composeTestRule.onNodeWithTag("paletteTrigger-textColor").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithTag("recentColor-textColor-FF2A9D8F")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("recentColor-textColor-FF2A9D8F").performClick()
+        composeTestRule.waitForIdle()
+
+        PageNavigationGuardHarness.assertSessionActive(
+            composeTestRule, "최근 사용 색 행 탭 뒤에도 세션은 활성이어야 한다"
+        )
+        assertWithMessage("최근 사용 색 행 탭 뒤에도 selection 은 비-collapsed 여야 한다")
+            .that(editorViewModel.selection.value.isCollapsed).isFalse()
+        val paragraphAfterApply = (editorViewModel.document.value.pages.first() as PermanentPage)
+            .flow.paragraphs.first()
+        assertWithMessage("선택 범위 전체가 그 색으로 칠해져야 한다")
+            .that(paragraphAfterApply.runs.all { it.format.color == 0xFF2A9D8F.toInt() }).isTrue()
     }
 
     /**
