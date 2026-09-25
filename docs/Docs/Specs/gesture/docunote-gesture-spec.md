@@ -8,7 +8,7 @@
 | Status | Draft |
 | Scope | 제스처 엔진 — 포인터 입력의 순수 판정(상태 기계 · 전이표 · 2-finger 승격 · 충돌 해소 · 취소), 입출력 어휘, 2-펌프와 long-press deadline, tap 사슬, 입력 모드와 pre-gate, 엔진-어댑터 경계 계약(이벤트 합성 · 액션 실행 의무 · 어댑터 상주 판정과 그 production 도달성) |
 | Bounded Context | 제스처 엔진 (`presentation/gesture` · `presentation/input` · `domain/common/input`) — 판정만 하고 실행하지 않는다 |
-| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec), [Shape Spec](/Docs/Specs/shape/docunote-shape-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) |
+| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec), [Shape Spec](/Docs/Specs/shape/docunote-shape-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
 
 ---
 
@@ -71,7 +71,7 @@
 | element 변형 산식(이동 · 크기 조절 · 회전 · 자르기) | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §4 · [Image Spec](/Docs/Specs/image/docunote-image-spec) §4 |
 | element 선택 chrome 의 화면 규격과 핸들 겹침 최근접 판정 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 |
 | 첫 선택 hit 의 후보 술어 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §28.4 |
-| 입력 어댑터의 화면 조립 배선(마운트 · 결선 · 상태 소유) | UI 조립 모듈 — [Overview](/Docs/Overview) §4.2 |
+| 입력 어댑터의 화면 조립 배선(마운트 · 결선 · 상태 소유) | [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §11 · §14 |
 
 ### 1.3 종단 시나리오 [계약]
 
