@@ -218,6 +218,8 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/data/preferences/UserPreferencesSerializerTest.kt",
             "src/test/java/com/starpiece/docunote/data/preferences/DataStoreRecentColorRepositoryTest.kt",
             "src/test/java/com/starpiece/docunote/di/RecentColorDataModuleWiringTest.kt",
+            "src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt",
+            "src/test/java/com/starpiece/docunote/application/preferences/RecentColorControllerTest.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
