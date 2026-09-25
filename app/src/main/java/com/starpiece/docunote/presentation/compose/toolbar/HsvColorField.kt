@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.presentation.compose.util.editableFocusClaim
 
 /** SV 2D 면 높이 (폭은 호출부 `fillMaxWidth()`). */
 private val SvFieldHeight = 160.dp
@@ -56,12 +55,12 @@ private fun rgbToHsv(rgb: Int): FloatArray {
 }
 
 /**
- * 커스텀 색상 피커 — Hue 슬라이더 + SV 2D 면 (UDQ-2=A).
+ * 커스텀 색상 피커 — Hue 슬라이더 + SV 2D 면.
  *
- * 제스처당 1회 [onColorChanged] commit (P13) — 드래그 중에는 로컬 상태만 갱신하고, 제스처가
+ * 제스처당 1회 [onColorChanged] commit — 드래그 중에는 로컬 상태만 갱신하고, 제스처가
  * 끝나는 시점(Hue 슬라이더 `onValueChangeFinished` / SV 면 pointer-up)에 단 한 번 emit 한다.
- * `remember(color)` 로 로컬 드래그 상태 key 를 잡아, 외부에서 [color] 가 바뀌면(팔레트 프리셋
- * 클릭 등) 진행 중이던 stale 드래그를 폐기하고 새 base 로 재정렬한다 — `InsertTab.kt` 의
+ * `remember(color)` 로 로컬 드래그 상태 key 를 잡아, 외부에서 [color] 가 바뀌면(편집 카드
+ * 재열기 등) 진행 중이던 stale 드래그를 폐기하고 새 base 로 재정렬한다 — `InsertTab.kt` 의
  * 선 두께 Slider 선례(`remember(currentShapeStyle)`)와 동일 의미론.
  *
  * SV 면은 백색→hue 가로 그라디언트(채도) 위에 투명→흑 세로 그라디언트(명도)를 겹쳐 그린다.
@@ -233,7 +232,7 @@ private fun SvField(
  *
  * **재동기와 자기 발 commit 제외** — `synced` 는 이 필드와 마지막으로 동기된 RGB 를 담는
  * 비스냅샷 홀더다(`remember` 슬롯 read-then-write 회피 — [HsvColorField] 의 `hueState` 동기
- * 블록과 같은 이유). 외부 색 변경(프리셋 탭·HSV commit·절 재펼침)이 오면 `color` 가
+ * 블록과 같은 이유). 외부 색 변경(HSV commit·편집 카드 재열기)이 오면 `color` 가
  * `synced` 와 달라져 `remember(color)` 가 텍스트를 재동기하지만, 자기 발 commit 은 emit 하기
  * 직전 `synced` 에 먼저 기록되므로 그 재동기에서 제외된다 — commit 직후 같은 프레임에 들어온
  * 후속 편집이 재키잉으로 되돌아가지 않는다. 이 제외 규칙은 JVM 자동 가드 없이 이 설계 근거로만
@@ -242,29 +241,27 @@ private fun SvField(
  * 뺀 재키잉 형으로 바꿔 실행해도 GREEN 이라 판정면이 되지 못한다). 실기기에서는 6번째 문자
  * 직후의 Backspace 연타가 이 축의 관측 수단이다.
  *
- * [onFocusClaimChanged] 는 편집 화면 인라인 절(`CustomColorPickerSection`)에서 focus 획득/상실
- * 신호를 편집형 claim 채널([com.starpiece.docunote.presentation.compose.util.editableFocusClaim])로
- * 올려 mm 필드와 같은 SSoT 로 합류시킨다 — 기본값(`{}`)이 있어 팝업 밖 단독 호스팅(예: 이
- * 컴포저블 자체의 계약 테스트)은 배선 없이도 그대로 동작한다. claim 관용구를 mm 필드와
- * 공유하되 확정 시점은 다르다 — 이 필드는 유효 6자리가 되는 순간 확정하며 blur 로 확정하지
- * 않는다.
+ * 이 필드는 편집형 양보(claim) 채널([com.starpiece.docunote.presentation.compose.util.editableFocusClaim])
+ * 에 스스로 합류하지 않는다 — [CustomColorPickerPopup] 이 열리는 [PaletteModalWindow] 가 별도
+ * focus 창이라, 창이 컴포지션에 존재하는 동안 내내 양보 1을 쥐는 컴포지션 수명형 관용구
+ * ([com.starpiece.docunote.presentation.compose.util.EditableFocusClaimHold])로 양보가 이미
+ * 성립해 있다. 이 필드가 focus 를 얻거나 잃어도 활동 창의 IME 기본 focus 소유자와 경쟁할 일이
+ * 없다(창이 다르다) — 그래서 mm 필드와 달리 이 필드 자신의 focus 실전이는 양보를 발화하지 않는다.
  *
  * @param color 현재 조작색 (RGB, `0x00RRGGBB`) — 필드 초기 표시값 및 외부 재동기 기준
  * @param onColorChanged 커밋 콜백 — RGB 만 전달(alpha 미포함), 유효 6자리 도달 순간마다 발화
- * @param onFocusClaimChanged 편집형 양보(claim) 신호 — focus 실전이에서만 발화
  */
 @Composable
 internal fun HexColorField(
     color: Int,
     onColorChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    onFocusClaimChanged: (Boolean) -> Unit = {},
 ) {
     var text by remember { mutableStateOf(rgbToHexText(color)) }
     var isError by remember { mutableStateOf(false) }
     // 마지막으로 이 필드와 동기된 RGB — 자기 발 commit 과 외부 색 변경 양쪽이 쓴다.
     val synced = remember { intArrayOf(color and 0x00FFFFFF) }
-    // 외부 색 변경(프리셋 탭·HSV commit·절 재펼침)에만 텍스트를 재동기한다 — 자기 발 commit 은
+    // 외부 색 변경(HSV commit·편집 카드 재열기)에만 텍스트를 재동기한다 — 자기 발 commit 은
     // synced 에 먼저 기록되므로 여기서 걸러져, commit 직후 프레임에 들어온 후속 편집이
     // 되돌아가지 않는다.
     remember(color) {
@@ -296,8 +293,7 @@ internal fun HexColorField(
         },
         modifier = modifier
             .fillMaxWidth()
-            .testTag("palettePicker-hex")
-            .editableFocusClaim(onFocusClaimChanged),
+            .testTag("palettePicker-hex"),
         label = { Text("HEX") },
         prefix = { Text("#") },
         singleLine = true,

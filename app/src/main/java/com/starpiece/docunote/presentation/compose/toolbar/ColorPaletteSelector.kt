@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +15,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +34,12 @@ private val TriggerBadgeDiameter = 14.dp
 
 /** 트리거 배지 안의 화살표 아이콘 크기. */
 private val TriggerArrowIconSize = 12.dp
+
+/**
+ * 셀렉터가 [PaletteModalWindow] 안에 띄우는 카드 — 스와치 그리드("사용자 지정…" 항목 포함) 또는
+ * 커스텀 색 편집기. `null` 은 닫힘(팝업 가시성과 같은 부류의 임시 UI 상태 — 도메인 무접촉).
+ */
+private enum class PaletteModalMode { GRID, CUSTOM }
 
 /**
  * 색상 선택 표면 공통 표면 — stateless. `SelectedElementContextMenu` 선례의 3요소(상태
@@ -60,34 +66,30 @@ private val TriggerArrowIconSize = 12.dp
  *
  * **트리거**: 4번째 슬롯 — 48dp 슬롯 + 36dp 현재색 원(스와치와 동일 시각 규칙) + 우하단
  * `ArrowDropDown` 배지. `clickable(role = Button)` 이며 `Role.RadioButton` 이 아니다 (목업
- * `Role.RadioButton` 계수 오염 방지). 내부 `expanded` 상태는 팝업 가시성 전용 임시 UI 상태로,
- * 도메인·커밋 상태가 아니므로 이 컴포넌트의 "상태 비보유" 규약에 저촉되지 않는다. 팔레트
- * 재선택을 열린 커스텀 피커 절에 알리는 재선택 통로([PaletteReselectionRelay])도 이
- * 컴포넌트가 지역 `remember` 로 쥐지만, 색이나 대기값 같은 값을 보관하지 않고 리스너 참조
- * 1개만 가지는 통로일 뿐이라 같은 "상태 비보유" 규약에 저촉되지 않는다.
+ * `Role.RadioButton` 계수 오염 방지). 내부 [paletteMode] 는 팝업 가시성 전용 임시 UI
+ * 상태로, 도메인·커밋 상태가 아니므로 이 컴포넌트의 "상태 비보유" 규약에 저촉되지 않는다.
+ * 닫혀 있을 때만(`paletteMode == null`) 트리거가 [PaletteModalMode.GRID] 로 연다 — 열린
+ * 동안 트리거는 [PaletteModalWindow] 의 scrim 아래라 실기기에서 닿지 않고, 토글로 닫는
+ * 분기를 두면 [dismissPalette] 를 거치지 않는 닫힘 경로가 하나 더 생긴다("모든 닫힘은 한
+ * 깔때기" 를 깨뜨린다).
  *
- * **팝업**: 트리거를 감싸는 `Box` 안에 [ColorPalettePopup] 을 앵커한다 (`LibraryItemCard.kt`
- * 의 `Box { IconButton + DropdownMenu }` 형상과 동형). 팝업은 스와치 그리드·최근 사용 색 행
- * (최근 색이 있을 때만)·"사용자 지정…" 항목을 갖는 non-focusable 창이다 — 커스텀 피커
- * (HSV·HEX)는 팝업 밖 인라인 절([CustomColorPickerSection])에 있다. 최근 행에 보일 목록은
- * [recentColors] 를 [visibleRecentSwatches] 로 이 표면의 alpha 합성·자기 팔레트 중복 제외를
- * 거쳐 만들고, 최근 행 탭은 그 합성색을 [onColorSelected] 로 커밋한 뒤 RGB 를
- * [onRecentColorUsed] 로 넘긴다(목록 맨 앞으로 이동). 인라인 프리셋·팝업 그리드·최근 행 세
- * 탭은 모두 커밋 전에 열린 커스텀 피커 절에 재선택을 동기로 알리는 한 통로([selectFromPalette]
- * 지역 함수 → [PaletteReselectionRelay])를 지난다 — 절이 방금 확정한 값을 아직 보여주고 있고
- * 고른 값이 다르면, 절이 그 값의 기록 대기를 스스로 폐기한다.
+ * **모달 창**: 트리거를 감싸는 `Box` 안에 [PaletteModalWindow] 하나를 [paletteMode] 가
+ * `null` 이 아닐 때만 띄운다 — 창은 focus 를 갖는 전체 창이며 dim·바깥 탭 닫기·`Back`·`Esc`·
+ * 일시정지 닫힘·양보(claim) 수명을 그 골격이 전담한다. 카드는 [paletteMode] 값에 따라
+ * [ColorPalettePopup](스와치 그리드 + 최근 사용 색 행 + "사용자 지정…") 또는
+ * [CustomColorPickerPopup](Hue/SV/HEX 편집기) 로 교체되며, 창 자신은 추가·제거되지 않는다
+ * (한 창 · 카드 교체 — 양보 수명이 끊기지 않는다). 최근 행에 보일 목록은 [recentColors] 를
+ * [visibleRecentSwatches] 로 이 표면의 alpha 합성·자기 팔레트 중복 제외를 거쳐 만든다.
  *
- * **인라인 절 열기/닫기**: "사용자 지정…" 탭은 팝업을 닫고(`expanded = false`) 절을 펼친다
- * (`customPickerVisible = true`, 기본 접힘). 사용자가 절을 닫는 수단은 절 헤더의 접기 버튼
- * 뿐이고, 이 컴포넌트의 호출 지점이 컴포지션을 떠나면(탭 전환·표면 조건 해제·편집 화면 이탈)
- * 절도 함께 사라진다 — 둘 다 절 닫힘이며, 절이 열려 있던 동안의 마지막 커밋값(팔레트
- * 재선택으로 대기에서 폐기되지 않은 값)이 [onRecentColorUsed] 로 기록되는 시점이다. 절은 이
- * 컴포넌트가 hoist 하는 지역 상태([customPickerVisible])이며 호출부로 상향하지 않는다.
- *
- * **Back 복원**: 팝업이 non-focusable 이라 시스템 Back 을 창으로 받지 못하므로,
- * `BackHandler(enabled = expanded)` 로 팝업 열림 동안 Back 을 소비해 닫는다 — 편집 화면의
- * 다른 `BackHandler` 보다 나중에 컴포지션되어 `OnBackPressedDispatcher` 의 LIFO 로 우선
- * 소비된다. 인라인 절은 화면 콘텐츠 트리 안이라 Back 대상이 아니다(헤더 버튼으로 닫는다).
+ * **기록 대기값**: [pendingRecentColor] 는 편집 카드가 열려 있는 동안의 마지막 확정 RGB 를
+ * 키 없이 담는 지역 버퍼다("상태 비보유" 규약에 저촉되지 않는다 — 목록 자체는 여전히 호출부
+ * 값이고, 이 버퍼는 한 번 열린 편집 카드가 사는 동안만 사는 전달 매개일 뿐이다). [flushPending]
+ * 이 그 값을 [onRecentColorUsed] 로 기록하고 비운다 — [dismissPalette](모든 닫힘 수단이
+ * 거치는 유일한 통로)와 편집 모드 이탈 시 컴포지션이 사라지는 경로(`DisposableEffect`) 양쪽이
+ * 이를 호출해, 닫힘 한 번이 기록 최대 한 번으로 수렴한다. 편집 카드의 확정([onPickerCommit])은
+ * `paletteMode == CUSTOM` 일 때만 대기값에 반영한다 — [dismissPalette] 가 모드를 먼저 비우므로,
+ * 닫힘 요청 뒤 창이 실제로 제거되기 전에 도착하는 확정(포인터 취소로 끝나는 드래그 등)은
+ * 적용도 기록도 하지 않는다.
  *
  * **조건부 노출 게이트는 호출부 잔류** — ERASER 숨김·`FillType.SOLID` 게이트·border
  * non-null 등은 전부 호출부 콜백·분기가 소유하며 이 컴포넌트는 관여하지 않는다.
@@ -99,15 +101,16 @@ private val TriggerArrowIconSize = 12.dp
  *   `"fillColor"`|`"imageBorderColor"`
  * @param modifier [Modifier]
  * @param presetIndices 인라인 노출 3색의 palette 인덱스
- * @param customAlpha 커스텀 피커 산출색 합성 alpha — [CustomColorPickerSection] 으로 관통
- * @param onFocusClaimChanged 인라인 HEX 필드의 편집형 양보(claim) 신호 — 호출부(탭 컴포저블)
- *   가 편집 화면까지 그대로 관통한다. 기본값(`{}`)은 이 컴포넌트를 단독 호스팅하는 계약
- *   테스트가 배선 없이도 동작하게 한다.
+ * @param customAlpha 커스텀 피커 산출색 합성 alpha — [CustomColorPickerPopup] 으로 관통
+ * @param onFocusClaimChanged 색상 팔레트 모달 창이 열린 동안의 컴포지션 수명 양보(claim) 신호 —
+ *   호출부(탭 컴포저블)가 편집 화면까지 그대로 관통한다. 기본값(`{}`)은 이 컴포넌트를 단독
+ *   호스팅하는 계약 테스트가 배선 없이도 동작하게 한다
  * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — 이 표면에 보일 목록은
  *   [visibleRecentSwatches] 로 표면 알파 합성·자기 팔레트 중복 제외를 거친다. 기본값
  *   (`emptyList()`)은 단독 호스팅 계약 테스트가 배선 없이도 동작하게 한다
- * @param onRecentColorUsed 최근 행 탭 또는 커스텀 피커 절 닫힘 시 기록할 RGB 콜백. 기본값
- *   (`{}`)은 단독 호스팅 계약 테스트가 배선 없이도 동작하게 한다
+ * @param onRecentColorUsed 편집 카드가 닫힐 때(닫기·바깥 탭·`Back`·`Esc`·일시정지·이 컴포저블
+ *   이탈) 기록할 마지막 확정 RGB 콜백 — 확정이 없었으면 호출되지 않는다. 기본값(`{}`)은
+ *   단독 호스팅 계약 테스트가 배선 없이도 동작하게 한다
  */
 @Composable
 internal fun ColorPaletteSelector(
@@ -122,26 +125,32 @@ internal fun ColorPaletteSelector(
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
 ) {
-    // 팝업 open 상태 — 임시 UI 상태 (도메인 무접촉, LibraryItemCard.kt:229-242 동형).
-    var expanded by remember { mutableStateOf(false) }
-    // 인라인 커스텀 피커 절 가시 여부 — 기본 접힘.
-    var customPickerVisible by remember { mutableStateOf(false) }
+    // 모달 카드 — null 은 닫힘(임시 UI 상태, 도메인 무접촉 — LibraryItemCard.kt:229-242 동형).
+    var paletteMode by remember { mutableStateOf<PaletteModalMode?>(null) }
     // 이 표면에 보일 최근 사용 색 — 원본 목록·이 표면 팔레트·alpha 가 바뀔 때만 재계산한다.
     val recentSwatches = remember(recentColors, palette, customAlpha) {
         visibleRecentSwatches(recentColors, palette, customAlpha)
     }
-    // 팔레트 재선택을 열린 커스텀 피커 절에 알리는 통로 — 이 표면 하나가 소유하고 다른
-    // 셀렉터와 공유하지 않는다.
-    val reselectionRelay = remember { PaletteReselectionRelay() }
+    // 편집 카드가 열려 있는 동안의 마지막 확정 RGB — currentColor 재키잉에 휩쓸리지 않도록 키
+    // 없이 remember(자기 커밋 되먹임 내성).
+    var pendingRecentColor by remember { mutableStateOf<Int?>(null) }
 
-    // 인라인 프리셋·팝업 그리드·최근 행이 공유하는 팔레트 재선택 깔때기 — 커밋보다 먼저
-    // 재선택을 통지한다(절이 아직 확정값을 보여 주고 있을 때만 그 값의 기록 대기를 폐기한다).
-    fun selectFromPalette(argb: Int) {
-        reselectionRelay.notifyReselected(argb)
-        onColorSelected(argb)
+    fun flushPending() {
+        pendingRecentColor?.let(onRecentColorUsed)
+        pendingRecentColor = null
     }
 
-    BackHandler(enabled = expanded) { expanded = false }
+    /** 모든 닫힘 수단(X·바깥 탭·`Back`·`Esc`·일시정지)이 거치는 유일한 통로 — 동기 플러시 뒤 모드를 비운다. */
+    fun dismissPalette() {
+        flushPending()
+        paletteMode = null
+    }
+
+    // 편집 모드를 벗어나는 모든 경로(닫기 포함 — dismissPalette 가 이미 비웠다면 무해한
+    // no-op)와 셀렉터째 이탈을 한 사건으로 수렴하는 구조적 안전망.
+    DisposableEffect(paletteMode == PaletteModalMode.CUSTOM) {
+        onDispose { flushPending() }
+    }
 
     Column(modifier = modifier) {
         Row(
@@ -155,44 +164,59 @@ internal fun ColorPaletteSelector(
                 ColorButton(
                     color = swatchColor,
                     selected = swatchColor == currentColor,
-                    onClick = { selectFromPalette(swatchColor) },
+                    onClick = { onColorSelected(swatchColor) },
                 )
             }
             Box {
                 PaletteTrigger(
                     currentColor = currentColor,
                     surfaceTag = surfaceTag,
-                    onClick = { expanded = !expanded },
+                    onClick = { if (paletteMode == null) paletteMode = PaletteModalMode.GRID },
                 )
-                ColorPalettePopup(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                    palette = palette,
-                    currentColor = currentColor,
-                    onColorSelected = ::selectFromPalette,
-                    onCustomPickerRequested = {
-                        expanded = false
-                        customPickerVisible = true
-                    },
-                    recentSwatches = recentSwatches,
-                    surfaceTag = surfaceTag,
-                    onRecentSwatchSelected = { argb ->
-                        selectFromPalette(argb)
-                        onRecentColorUsed(argb and 0x00FFFFFF)
-                    },
-                )
+                if (paletteMode != null) {
+                    PaletteModalWindow(
+                        onDismissRequest = ::dismissPalette,
+                        onFocusClaimChanged = onFocusClaimChanged,
+                    ) {
+                        when (paletteMode) {
+                            PaletteModalMode.GRID -> ColorPalettePopup(
+                                palette = palette,
+                                currentColor = currentColor,
+                                onColorSelected = { argb ->
+                                    onColorSelected(argb)
+                                    dismissPalette()
+                                },
+                                onCustomPickerRequested = {
+                                    pendingRecentColor = null
+                                    paletteMode = PaletteModalMode.CUSTOM
+                                },
+                                recentSwatches = recentSwatches,
+                                surfaceTag = surfaceTag,
+                                onRecentSwatchSelected = { argb ->
+                                    onColorSelected(argb)
+                                    onRecentColorUsed(argb and 0x00FFFFFF)
+                                    dismissPalette()
+                                },
+                            )
+                            PaletteModalMode.CUSTOM -> CustomColorPickerPopup(
+                                currentColor = currentColor,
+                                customAlpha = customAlpha,
+                                onPickerCommit = { rgb ->
+                                    // 닫힘 요청 뒤 창이 실제로 제거되기 전에 도착하는 확정은
+                                    // 적용도 기록도 하지 않는다 — dismissPalette 가 모드를
+                                    // 먼저 비우므로 이 가드가 그 창을 가른다.
+                                    if (paletteMode == PaletteModalMode.CUSTOM) {
+                                        pendingRecentColor = rgb
+                                        onColorSelected(composeSurfaceColor(customAlpha, rgb))
+                                    }
+                                },
+                                onClose = ::dismissPalette,
+                            )
+                            null -> Unit
+                        }
+                    }
+                }
             }
-        }
-        if (customPickerVisible) {
-            CustomColorPickerSection(
-                currentColor = currentColor,
-                customAlpha = customAlpha,
-                onColorSelected = onColorSelected,
-                onFocusClaimChanged = onFocusClaimChanged,
-                onRecentColorRecorded = onRecentColorUsed,
-                reselectionRelay = reselectionRelay,
-                onCollapse = { customPickerVisible = false },
-            )
         }
     }
 }
