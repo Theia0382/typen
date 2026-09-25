@@ -72,7 +72,12 @@ sealed interface GestureEvent {
         val pos: PointPx
     ) : GestureEvent
 
-    /** 시스템 취소(입력 무효화). */
+    /**
+     * 어댑터가 합성해 주입하는 취소 신호 — 플랫폼 시스템 취소가 아니다.
+     *
+     * 어댑터는 선택 드래그 미성립과 드래그 진행 중 외부 소거 관측 두 경우에만 이 이벤트를 만든다.
+     * 플랫폼이 포인터를 취소할 때는 이미 소비된 [PointerUp] 으로 들어오며 이 이벤트로 사상하지 않는다.
+     */
     data object Cancel : GestureEvent
 }
 

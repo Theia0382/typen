@@ -27,8 +27,9 @@ import com.starpiece.docunote.presentation.input.InputMode
  *
  * 손글씨 선차단(Stylus / Eraser / 손가락-펜)과 [InputMode.ShapeDrawing] 모드 분기는 어댑터의 진입
  * pre-gate 가 담당한다(엔진 `process` 호출 전). 따라서 [GestureState.Idle] + [GestureEvent.PointerDown]
- * 의 손글씨 / 도형 분기는 어댑터가 해당 모드의 첫 이벤트를 주입했을 때의 전이를 기술한 것이며, 본
- * 엔진은 그 조건을 결정론적으로 재평가해 동일한 결과를 낸다(property 테스트 정합).
+ * 의 손글씨 / 도형 분기는 pre-gate 가 그 모드의 첫 이벤트를 주입한 상황을 기술한 것이며, 실제로는
+ * pre-gate 가 해당 이벤트를 손글씨·도형 경로로 직접 보내 이 분기 자체가 production 에서 도달되지
+ * 않는다.
  */
 class DefaultGestureEngine : GestureEngine {
 
@@ -214,7 +215,7 @@ class DefaultGestureEngine : GestureEngine {
                             GestureAction.SelectionDragTo(event.pos)
                         )
                     )
-                // hit=Text/Empty/TextWithElementSelected & Touch → 1-finger pan (G15).
+                // hit=Text/Empty/TextWithElementSelected & Touch → 1-finger pan.
                 // ViewportTransform 의 panDelta = 직전(down) 대비 현 프레임 증분.
                 is HitTarget.Text, is HitTarget.Empty, is HitTarget.TextWithElementSelected ->
                     GestureTransition(
@@ -298,7 +299,9 @@ class DefaultGestureEngine : GestureEngine {
      *
      * [GestureEvent.MultiFingerMove] 는 process() 상단에서 선처리되므로 여기 도달하지 않는다.
      *
-     * - [GestureEvent.PointerUp] (포인터 수 < 2 복귀) → [GestureState.Idle] (`None`).
+     * - [GestureEvent.PointerUp] (모든 포인터가 떨어짐) → [GestureState.Idle] (`None`).
+     * - [GestureEvent.PointerMove] (포인터 1개만 남음 — 어댑터는 이 경우를 `PointerUp` 이 아니라
+     *   `PointerMove` 로 분류한다) → 잔류(`None`, 이 상태에서 무시).
      */
     private fun fromZoomPan(
         prev: GestureState.ZoomPan,
@@ -390,8 +393,9 @@ class DefaultGestureEngine : GestureEngine {
      * - [GestureEvent.PointerUp] → [GestureState.Idle], `SelectionDragEnd`.
      *
      * [GestureEvent.MultiFingerMove] / [GestureEvent.Cancel] 은 `process()` 상단에서 선처리되므로
-     * 여기 도달하지 않는다(각각 [GestureConflictResolver] 를 경유해 `SelectionDragEnd` 산출).
-     * 그 외(PointerDown / Timeout)는 정의되지 않은 입력이라 잔류(`None`).
+     * 여기 도달하지 않는다 — `MultiFingerMove` 는 [GestureConflictResolver] 를 경유해, `Cancel` 은
+     * [cancelAll] 을 경유해 각각 `SelectionDragEnd` 를 산출한다. 그 외(PointerDown / Timeout)는
+     * 정의되지 않은 입력이라 잔류(`None`).
      */
     private fun fromSelectionDragging(
         prev: GestureState.SelectionDragging,
