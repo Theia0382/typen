@@ -490,9 +490,9 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 ### 8.5 조기 종결 뒤 잔여 포인터 [계약]
 
-어댑터가 손가락이 닿아 있는 동안 gesture 를 끝내는 경우 — `Timeout` 이 `Idle` 을 낸 경우(`Empty` · `Element` 컨텍스트 메뉴), §4.2 ⓐ 로 arm 이 내려간 경우, pre-gate 의 무시(§11.1), 그리기 경로의 2-finger 처분(§9.1) — gesture 처리는 **모든 포인터가 떨어질 때까지** 기다리며, 그동안의 남은 이동과 추가 포인터는 어떤 처리기도 받지 않는다. 편집 캔버스의 포인터 처리기는 이 입력 어댑터 하나다. 따라서 이 구간에서는 pan · pinch 가 일어나지 않는다.
+어댑터가 손가락이 닿아 있는 동안 gesture 를 끝내는 경우 — `Timeout` 이 `Idle` 을 낸 경우(`Empty` · `Element` 컨텍스트 메뉴), §4.2 ⓐ 로 arm 이 내려간 경우, pre-gate 의 무시(§11.1), 그리기 경로의 시작 게이트 미통과(첫 지점이 문서 세로 extent 밖이거나 페이지 사각형 밖 — 게이트의 정본은 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 · [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §4.4), 그리기 경로의 2-finger 처분(§9.1) — gesture 처리는 **모든 포인터가 떨어질 때까지** 기다리며, 그동안의 남은 이동과 추가 포인터는 어떤 처리기도 받지 않는다. 편집 캔버스의 포인터 처리기는 이 입력 어댑터 하나다. 따라서 이 구간에서는 pan · pinch 가 일어나지 않는다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath`
 
 ---
 
