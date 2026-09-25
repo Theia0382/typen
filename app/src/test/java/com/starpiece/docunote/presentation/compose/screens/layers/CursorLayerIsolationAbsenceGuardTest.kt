@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.CaretPosition
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -162,7 +163,7 @@ class CursorLayerIsolationAbsenceGuardTest : BaseTest() {
         )
 
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
-        val pageViewports = listOf(PageViewport(page = page, pageTopContentPx = 0f))
+        val pageViewports = listOf(PageViewport(page = page, pageOriginContentPx = PointPx.ORIGIN))
 
         composeTestRule.setContent {
             CursorLayer(

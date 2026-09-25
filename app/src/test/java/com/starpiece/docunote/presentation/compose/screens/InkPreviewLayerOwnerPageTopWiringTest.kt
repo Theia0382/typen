@@ -29,6 +29,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.resolveOwnerPageClipPx
 import com.starpiece.docunote.presentation.input.InputMode
@@ -48,22 +49,22 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * D3 손글씨 축 — 원천(wiring) 봉인. [presentation.compose.screens.layers.InkPreviewLayer] 의 owner
- * pageTop 산출점([InputCoordinateResolver.pageTopContentPx])이 캐럿의 표시 페이지가 아니라
+ * 손글씨 축 — 원천(wiring) 봉인. [presentation.compose.screens.layers.InkPreviewLayer] 의 owner
+ * 원점 산출점([InputCoordinateResolver.pageOriginContentPx])이 캐럿의 표시 페이지가 아니라
  * **그린 밴드**(드래그가 시작된 page)로 호출됨을, 실 [EditorCanvas] 호스팅 + 실 pointer 주입으로
  * 봉인한다.
  *
  * # 오라클 설계
  *
  * - **실 산출 경로 구동(직접 주입 우회 금지)**: [RecordingInputCoordinateResolver] 로 실
- *   [ViewportManagerImpl] 을 감싸 EditorCanvas 가 실제 호출한 `pageTopContentPx` 의 (pageId,
+ *   [ViewportManagerImpl] 을 감싸 EditorCanvas 가 실제 호출한 `pageOriginContentPx` 의 (pageId,
  *   반환값) 쌍을 캡처한다.
  * - **실 pointer pump**: 실 [HandwritingViewModel] + 실 `EditorInputLayer`(EditorCanvas 내부 배선)
- *   를 캐럿(P0)과 다른 band(P1)에 down→move 주입으로 구동한다 — [ElementCreationAttributionTest]
- *   가 이미 pre-fix 코드로 "owner = 그린 밴드" 계약을 동일 방식으로 표현함을 Planning 이 실측
- *   확인했다.
- * - **code-produced 단언만**: 캡처된 call 중 P1(그린 band) 로의 호출 존재 + P0(캐럿) 로의 호출
- *   부재를 단언한다 — fixture 상수 간 비교(항진)는 쓰지 않는다.
+ *   를 캐럿(첫 page)과 다른 band(두 번째 page)에 down→move 주입으로 구동한다 —
+ *   [ElementCreationAttributionTest] 가 이미 pre-fix 코드로 "owner = 그린 밴드" 계약을 동일
+ *   방식으로 표현함을 Planning 이 실측 확인했다.
+ * - **code-produced 단언만**: 캡처된 call 중 두 번째 page(그린 band) 로의 호출 존재 + 첫 page(캐럿)
+ *   로의 호출 부재를 단언한다 — fixture 상수 간 비교(항진)는 쓰지 않는다.
  *
  * # 터치 좌표 산출 (테스트 setup 전용 — SUT 오라클과 무관)
  *
@@ -72,20 +73,20 @@ import org.robolectric.annotation.Config
  * (`EditorCanvas.kt` :506-510). 본 테스트는 **동일 [ViewportManagerImpl] 인스턴스**로 동일 인자를
  * 미리 호출해 그 결과를 재현하고, [com.starpiece.docunote.domain.layout.TransformState.contentToScreen]
  * (production forward 함수, pivot = [ViewportPivot.center] — EditorCanvas 의
- * `transformOriginScreenXProvider`/`YProvider` 와 동일 SSoT)으로 "P1 밴드 안 content 점"을 실제
- * 주입할 screen 점으로 정변환한다. 이 계산은 **터치 주입 좌표를 구하는 테스트 하네스 설정**이며,
- * 단언 자체(캡처된 pageId 가 P1 인가)는 forward 산식과 무관한 별도 오라클이다 — 오라클 재유도가
- * 아니다.
+ * `transformOriginScreenXProvider`/`YProvider` 와 동일 SSoT)으로 "두 번째 page 밴드 안 content 점"을
+ * 실제 주입할 screen 점으로 정변환한다. 이 계산은 **터치 주입 좌표를 구하는 테스트 하네스 설정**이며,
+ * 단언 자체(캡처된 pageId 가 두 번째 page 인가)는 forward 산식과 무관한 별도 오라클이다 — 오라클
+ * 재유도가 아니다.
  *
  * # pre-fix RED
  *
  * pre-fix [presentation.compose.screens.layers.InkPreviewLayer] 는 `pageViewports.firstOrNull
  * { it.page.id == targetPageId }` (targetPageId = 당시 Cursor 가 보유하던 pageId 필드) 로
  * owner 를 결정하며
- * [InputCoordinateResolver.pageTopContentPx] 를 전혀 호출하지 않는다. shape/imageViewModel 을
- * null 로 두면 EditorCanvas 의 다른 `pageTopContentPx` 호출 경로(선택 도형/이미지 owner 항)도
- * 열리지 않으므로, pre-fix 상태에서는 캡처가 **0 건**이다 — "P1 로 호출됨" 단언이 구조적으로
- * 실패(RED)한다. pre-fix 소스 전문 / 실행 명령·SHA / 실패 출력 전문은 Stage 4 Worklog 에 채록한다.
+ * [InputCoordinateResolver.pageOriginContentPx] 를 전혀 호출하지 않는다. shape/imageViewModel 을
+ * null 로 두면 EditorCanvas 의 다른 `pageOriginContentPx` 호출 경로(선택 도형/이미지 owner 항)도
+ * 열리지 않으므로, pre-fix 상태에서는 캡처가 **0 건**이다 — "두 번째 page 로 호출됨" 단언이
+ * 구조적으로 실패(RED)한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -168,11 +169,11 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        // P1(그린 band) 로 pageTopContentPx 호출이 존재 — InkPreviewLayer 의 owner remember-블록이
-        //   liveStroke.ownerPageId 로 resolver 를 호출했다는 원천 증거.
-        assertThat(recording.pageTopCalls.any { it.pageId == page1Id }).isTrue()
-        // P0(캐럿) 로의 호출은 없음 — cursor 소스 회귀 차단.
-        assertThat(recording.pageTopCalls.any { it.pageId == page0Id }).isFalse()
+        // 두 번째 page(그린 band) 로 pageOriginContentPx 호출이 존재 — InkPreviewLayer 의 owner
+        //   remember-블록이 liveStroke.ownerPageId 로 resolver 를 호출했다는 원천 증거.
+        assertThat(recording.originCalls.any { it.pageId == page1Id }).isTrue()
+        // 첫 page(캐럿) 로의 호출은 없음 — cursor 소스 회귀 차단.
+        assertThat(recording.originCalls.any { it.pageId == page0Id }).isFalse()
     }
 
     /**
@@ -231,7 +232,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         handwritingViewModel.continueLiveStroke(StrokePoint(x = 1000L, y = 1000L, pressure = 1.0f))
         composeTestRule.waitForIdle()
 
-        assertThat(recording.pageTopCalls.any { it.pageId == page1Id }).isTrue()
+        assertThat(recording.originCalls.any { it.pageId == page1Id }).isTrue()
     }
 
     /**
@@ -250,7 +251,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         val handwritingViewModel = HandwritingViewModel(editorViewModel)
 
         val resolver = mockk<InputCoordinateResolver>(relaxed = true)
-        every { resolver.pageTopContentPx(any(), any(), any()) } returns 0f
+        every { resolver.pageOriginContentPx(any(), any(), any()) } returns PointPx.ORIGIN
 
         val tag = "ink_preview_canvas"
         composeTestRule.setContent {
@@ -270,12 +271,12 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         handwritingViewModel.continueLiveStroke(StrokePoint(x = 1000L, y = 1000L, pressure = 1.0f))
         composeTestRule.waitForIdle()
 
-        verify { resolver.pageTopContentPx(document, ownerId, dpi) }
+        verify { resolver.pageOriginContentPx(document, ownerId, dpi) }
         composeTestRule.onNodeWithTag(tag).assertExists()
     }
 
     /**
-     * P3 skip 정합(배선 축) — [InputCoordinateResolver.pageTopContentPx] 가 `null`(owner page 가
+     * skip 정합(배선 축) — [InputCoordinateResolver.pageOriginContentPx] 가 `null`(owner page 가
      * document 에 없는 병적 일시 상태)을 반환하면 [InkPreviewLayer] 는 draw Canvas 노드 자체를
      * 구성하지 않는다 — `0f` fallback 부활의 배선 축 회귀 가드. 판별력은 위 양성 대조
      * ([inkPreview_ownerPageTopResolved_composesPreviewCanvas])가 세운다.
@@ -290,7 +291,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
         val handwritingViewModel = HandwritingViewModel(editorViewModel)
 
         val resolver = mockk<InputCoordinateResolver>(relaxed = true)
-        every { resolver.pageTopContentPx(any(), any(), any()) } returns null
+        every { resolver.pageOriginContentPx(any(), any(), any()) } returns null
 
         val tag = "ink_preview_canvas"
         composeTestRule.setContent {
@@ -312,7 +313,7 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
 
         // resolver 는 unknownOwner 로 호출됐다(owner 해석 자체는 시도됨) — 그러나 null 반환이라
         //   Canvas 노드가 구성되지 않는다(`?: return` 이 Canvas(...) 호출 이전에 위치).
-        verify { resolver.pageTopContentPx(document, unknownOwner, dpi) }
+        verify { resolver.pageOriginContentPx(document, unknownOwner, dpi) }
         composeTestRule.onNodeWithTag(tag).assertDoesNotExist()
     }
 
@@ -386,18 +387,19 @@ class InkPreviewLayerOwnerPageTopWiringTest : BaseTest() {
 
     // ==================== 지원 타입 / fixture ====================
 
-    /** 실 [ViewportManagerImpl] 을 감싸 [pageTopContentPx] 호출을 캡처하는 데코레이터(실 산출 위임). */
+    /** 실 [ViewportManagerImpl] 을 감싸 [InputCoordinateResolver.pageOriginContentPx] 호출을
+     *  캡처하는 데코레이터(실 산출 위임). */
     private class RecordingInputCoordinateResolver(
         private val delegate: ViewportManagerImpl
     ) : InputCoordinateResolver by delegate {
 
-        data class PageTopCall(val pageId: PageId, val result: Float?)
+        data class OriginCall(val pageId: PageId, val result: PointPx?)
 
-        val pageTopCalls = mutableListOf<PageTopCall>()
+        val originCalls = mutableListOf<OriginCall>()
 
-        override fun pageTopContentPx(document: Document, pageId: PageId, dpi: Float): Float? {
-            val result = delegate.pageTopContentPx(document, pageId, dpi)
-            pageTopCalls.add(PageTopCall(pageId, result))
+        override fun pageOriginContentPx(document: Document, pageId: PageId, dpi: Float): PointPx? {
+            val result = delegate.pageOriginContentPx(document, pageId, dpi)
+            originCalls.add(OriginCall(pageId, result))
             return result
         }
     }

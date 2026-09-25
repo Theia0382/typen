@@ -51,8 +51,9 @@ import org.robolectric.annotation.Config
  *
  * # 측정 source — 실 production [EditorCanvasTestTags.FIRST_PAGE_ANCHOR] 노드
  *
- * 첫 페이지 anchor 는 [EditorCanvasTestTags.CONTENT_ANCHOR] (content origin = 첫 페이지 좌상단)
- * 안 자식으로, span `(0,0)~(firstPageW, firstPageH)` 을 차지한다. 따라서 이 노드의 root-space rect
+ * 첫 페이지 anchor 는 [EditorCanvasTestTags.CONTENT_ANCHOR] (content origin = 콘텐츠 열 좌상단 —
+ * 본 파일 전 fixture 가 단일 A4 폭이라 첫 페이지 좌상단과 일치) 안 자식으로, span
+ * `(0,0)~(firstPageW, firstPageH)` 을 차지한다. 따라서 이 노드의 root-space rect
  * 가 곧 첫 페이지의 화면 rect 다 (좌표 변환 0). cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지
  * 에서 첫 페이지 세로중앙을 직접 측정할 수 없으므로 (cumulative bottom 이 첫 페이지 bottom 이 아님),
  * 첫 페이지 전용 anchor 를 분리 부착해 측정한다.

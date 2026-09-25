@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.presentation.compose.screens.model.elementCropChrome
 import com.starpiece.docunote.presentation.compose.screens.model.elementHandleChrome
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
@@ -71,15 +72,15 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   `isTransforming` 으로 산출한 값).
  *   true 인 동안에만 [selectedImageElement] 를 ephemeral 소스로 본체까지 그립니다 — committed
  *   본체 skip 과 동일 술어 단일 참조(게이팅 SSoT). false 면 RenderingPipeline 이 본체를 담당.
- * @param ownerPageTopContentPx 선택 이미지 owner page 의 pageTop(content pixel) — page-local
- *   geometry 를 content 좌표로 올리는 세로 원점 offset. 선택 영역 본체/핸들 블록에
- *   `translate(0, pageTop)` 단일 항으로 주입되어, owner≠첫-page 이미지의 ephemeral 렌더가
+ * @param ownerPageOriginContentPx 선택 이미지 owner page 의 페이지 원점(content pixel, X·Y) — page-local
+ *   geometry 를 content 좌표로 올리는 원점 offset. 선택 영역 본체/핸들 블록에
+ *   `translate(origin.x, origin.y)` 단일 항으로 주입되어, owner 페이지의 ephemeral 렌더가
  *   committed 경로([com.starpiece.docunote.presentation.rendering.RenderingPipeline] per-page
- *   pageTop translate)와 동일 좌표계로 정합한다. EditorCanvas 가 `ephemeralOwnerPageId ?:
+ *   원점 translate)와 동일 좌표계로 정합한다. EditorCanvas 가 `ephemeralOwnerPageId ?:
  *   findOwnerPageId` 로 산출한 effective owner 의
- *   [com.starpiece.docunote.presentation.rendering.InputCoordinateResolver.pageTopContentPx]
+ *   [com.starpiece.docunote.presentation.rendering.InputCoordinateResolver.pageOriginContentPx]
  *   를 하향 전달한다. **null(owner 미해결)이면 그 프레임 선택 영역 블록이 그려지지 않는다**
- *   (`0f` fallback 금지 — 1페이지 밴드 오위치 재생산 차단, [ShapeLayer] 의 동일 규율과 정합).
+ *   (원점 fallback 금지 — 1페이지 밴드 오위치 재생산 차단, [ShapeLayer] 의 동일 규율과 정합).
  * @param mediaContext 렌더 매체 컨텍스트(EditorCanvas 의 remember(dpi) SSoT 하향 전달).
  *   ephemeral-body 의 [ImageRenderer.render] 호출에 사용합니다.
  * @param imageRenderer 이미지 렌더러 (EditorDependencies에서 주입).
@@ -105,7 +106,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 fun ImageLayer(
     selectedImageElement: ImageElement?,
     imageEphemeralActive: Boolean,
-    ownerPageTopContentPx: Float?,
+    ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
     transformState: TransformState = TransformState.IDENTITY,
@@ -116,7 +117,7 @@ fun ImageLayer(
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             // 실 draw 본체를 순수 함수([drawImageLayerContent])에 위임한다 — @Composable plumbing 과
-            // draw 로직을 분리(SRP)하여, owner pageTop 주입 정합을 recording Canvas 로 구동·검증할 수
+            // draw 로직을 분리(SRP)하여, owner 원점 주입 정합을 recording Canvas 로 구동·검증할 수
             // 있게 한다(테스트 가드가 replica 아닌 실 draw 경로를 구동).
             // handleChrome/cropChrome 해상은 draw 시점(DrawScope = Density)에서 scaleProvider() 를
             // 읽어 수행한다 — Composable 인자로 직접 읽으면 zoom 프레임마다 recomposition 이 발생하므로
@@ -126,7 +127,7 @@ fun ImageLayer(
                 canvas = drawContext.canvas.nativeCanvas,
                 selectedImageElement = selectedImageElement,
                 imageEphemeralActive = imageEphemeralActive,
-                ownerPageTopContentPx = ownerPageTopContentPx,
+                ownerPageOriginContentPx = ownerPageOriginContentPx,
                 mediaContext = mediaContext,
                 imageRenderer = imageRenderer,
                 transformState = transformState,
@@ -140,25 +141,25 @@ fun ImageLayer(
 
 /**
  * [ImageLayer] 의 실 draw 본체 — Android [android.graphics.Canvas] 위에 선택 이미지의 owner
- * pageTop 정합 본체/핸들을 그린다.
+ * 원점 정합 본체/핸들을 그린다.
  *
  * @Composable [ImageLayer] 가 `drawContext.canvas.nativeCanvas` 로 이 함수를 호출하며, 렌더 정합
- * 가드는 동일 함수를 recording Canvas 로 구동해 owner pageTop 주입을 검증한다(실 draw 경로 —
+ * 가드는 동일 함수를 recording Canvas 로 구동해 owner 원점 주입을 검증한다(실 draw 경로 —
  * replica 아님).
  *
- * 선택 영역 블록은 `translate(0, [ownerPageTopContentPx])` 를 단일 항으로 주입해 page-local
- * geometry 를 owner page 의 content 세로 원점으로 올린다. 본체(ephemeral-active)와 핸들이 동일
+ * 선택 영역 블록은 [ownerPageOriginContentPx] 의 `translate(x, y)` 를 단일 항으로 주입해 page-local
+ * geometry 를 owner page 의 content 원점으로 올린다. 본체(ephemeral-active)와 핸들이 동일
  * translate 블록 안이므로 함께 정합한다. [transformState] = IDENTITY 바인딩이라
  * [CanvasTransformHelper.withViewportTransform] 는 save/restore 없이 block 만 실행하므로, translate
  * 격리는 블록 내부 [android.graphics.Canvas.save]/[android.graphics.Canvas.restore] 로 보장한다.
- * [ownerPageTopContentPx] 가 null(owner 미해결)이면 블록 자체가 진입하지 않는다(`0f` fallback
+ * [ownerPageOriginContentPx] 가 null(owner 미해결)이면 블록 자체가 진입하지 않는다(원점 fallback
  * 금지 — 1페이지 밴드 오위치 재생산 차단).
  */
 internal fun drawImageLayerContent(
     canvas: android.graphics.Canvas,
     selectedImageElement: ImageElement?,
     imageEphemeralActive: Boolean,
-    ownerPageTopContentPx: Float?,
+    ownerPageOriginContentPx: PointPx?,
     mediaContext: RenderMediaContext,
     imageRenderer: ImageRenderer,
     transformState: TransformState,
@@ -171,9 +172,9 @@ internal fun drawImageLayerContent(
     // 핸들 좌표는 HandlePosition.boundsHandlePositions()에서 EMU로 제공되므로,
     // ImageRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
     // Canvas Transform으로 Content -> Screen 변환합니다.
-    // 진입 조건은 selectedImageElement 와 pageTop 이 모두 non-null 일 때만 — pageTop 미해결(null)
-    // 시 블록 자체가 진입하지 않는다(P12 — owner 미해결 프레임의 1페이지 밴드 오위치 재생산 차단).
-    if (selectedImageElement != null && ownerPageTopContentPx != null) {
+    // 진입 조건은 selectedImageElement 와 원점이 모두 non-null 일 때만 — 원점 미해결(null)
+    // 시 블록 자체가 진입하지 않는다(owner 미해결 프레임의 1페이지 밴드 오위치 재생산 차단).
+    if (selectedImageElement != null && ownerPageOriginContentPx != null) {
         // CanvasTransformHelper 공유 확장 함수 사용. transformState = IDENTITY 바인딩
         // → isIdentity short-circuit no-op. center-pivot 항 (pivotScreen = 0f) 은
         // IDENTITY 경로 미실행 (이중 적용 차단).
@@ -183,11 +184,11 @@ internal fun drawImageLayerContent(
             pivotScreenX = 0f,
             pivotScreenY = 0f
         ) {
-            // owner pageTop 주입 — page-local geometry 를 owner page 의 content 세로 원점으로
+            // owner 원점 주입 — page-local geometry 를 owner page 의 content 원점으로
             // 올린다. IDENTITY 바인딩이라 withViewportTransform 자체 save/restore 가 미실행되므로,
             // translate 누출을 막기 위해 블록 내부에서 save/restore 로 격리한다.
             canvas.save()
-            canvas.translate(0f, ownerPageTopContentPx)
+            canvas.translate(ownerPageOriginContentPx.x, ownerPageOriginContentPx.y)
             if (cropPreviewActive) {
                 // crop 편집 중 — committed·resize-핸들 경로 대신 편집 전용 프리뷰를 그린다
                 // (full source + dim + crop 창 outline + crop 조정 핸들). crop 핸들은

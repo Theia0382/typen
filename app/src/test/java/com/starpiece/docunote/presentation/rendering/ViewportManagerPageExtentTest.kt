@@ -73,15 +73,15 @@ class ViewportManagerPageExtentTest : BaseTest() {
     }
 
     /**
-     * ⓑ [A4 세로, A4 wide] — 누적 폭·누적 높이·`pageTopContentPx` 가 실효 치수로 정합.
+     * ⓑ [A4 세로, A4 wide] — 누적 폭·누적 높이·`pageOriginContentPx` 의 y 성분이 실효 치수로 정합.
      *
      * 손 산출(160dpi): A4 세로 7,560,000/5,715 = 1322.8346, 10,692,000/5,715 = 1870.8661 /
      * A4 wide 10,692,000/5,715 = 1870.8661, 7,560,000/5,715 = 1322.8346. 누적 폭 =
      * max(1322.8346, 1870.8661) = 1870.8661. 누적 높이 = 1870.8661 + 1322.8346 = 3193.7008.
-     * page2 앞 누적(`pageTopContentPx`) = page1 높이 = 1870.8661.
+     * page2 앞 누적(`pageOriginContentPx` 의 y) = page1 높이 = 1870.8661.
      */
     @Test
-    fun cumulativeWidthAndHeight_andPageTopContentPx_matchEffectiveDimensions() {
+    fun cumulativeWidthAndHeight_andPageOriginContentPx_matchEffectiveDimensions() {
         val document = buildDocument(
             PageSize(widthEmu = 7_560_000L, heightEmu = 10_692_000L), // A4 세로
             PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L) // A4 wide
@@ -89,7 +89,7 @@ class ViewportManagerPageExtentTest : BaseTest() {
 
         val widthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
         val heightPx = viewportManager.computeCumulativeContentHeightPx(document, dpi)
-        val page2TopPx = viewportManager.pageTopContentPx(document, document.pages[1].id, dpi)
+        val page2TopPx = viewportManager.pageOriginContentPx(document, document.pages[1].id, dpi)?.y
 
         assertThat(widthPx).isWithin(0.01f).of(1870.8661f)
         assertThat(heightPx).isWithin(0.01f).of(3193.7008f)
@@ -106,9 +106,11 @@ class ViewportManagerPageExtentTest : BaseTest() {
      *
      * 손 산출: page2 band 진입 시 localPixelY = 2500 − 1870.8661 = 629.1339,
      * rawEmuY = 629.1339 × 5,715 = 3,595,500.28 → 버림 3,595,500 (CoordinateSystem.pixelToEMU
-     * 는 toLong 버림). localPixelX = 1800 그대로,
+     * 는 toLong 버림). page2 는 문서 최대 폭 page 라 원점 X 가 0 이므로
      * rawEmuX = 1800 × 5,715 = 10,287,000(정확) — page2 폭(10,692,000) 안이라 미clamp.
-     * 같은 X 를 page1 대역(폭 7,560,000)에 넣으면 `coerceIn(0, 7,560,000)` 으로 7,560,000 clamp.
+     * 같은 X 를 page1 대역(폭 7,560,000)에 넣으면 page1 원점 X((1870.8661 − 1322.8346) / 2 =
+     * 274.01575px → × 5,715 = 1,566,000 EMU)를 EMU 화 이후 감산해 10,287,000 − 1,566,000 =
+     * 8,721,000 이 되고, `coerceIn(0, 7,560,000)` 으로 7,560,000 clamp.
      */
     @Test
     fun contentPixelToPageLocalEMU_clampsOnlyOnNarrowerPageBand_andRoundTrips() {
@@ -147,6 +149,52 @@ class ViewportManagerPageExtentTest : BaseTest() {
         assertThat(hitOnPortraitPage).isNotNull()
         assertThat(hitOnPortraitPage!!.pageId).isEqualTo(page1Id)
         assertThat(hitOnPortraitPage.point.x).isEqualTo(7_560_000L) // clamp — X 는 page1 폭까지만.
+
+        // ⓔ page1(좁은 page) band 의 in-page(cx 500·1500)·좌측 clamp(cx 100) 판별 leg — 문서
+        //   최대 폭(A4 가로 1870.8661px) 중심축 정렬의 page1 원점 X(274.01575px = 1,566,000 EMU,
+        //   위 KDoc 손 산출)를 EMU 로 감산(convert-then-subtract)한 값이어야 한다: cx 500 →
+        //   2,857,500 − 1,566,000 = 1,291,500 · cx 1500 → 8,572,500 − 1,566,000 = 7,006,500 ·
+        //   cx 100 → 571,500 − 1,566,000 < 0 → 0 clamp. cx 1800 leg(위)는 중앙 정렬 후에도
+        //   clamp 되어(8,721,000 > page1 폭 7,560,000) 원점 무지 구현도 우연히 통과하므로 판별력이
+        //   없다 — 이 leg 들이 그 판별력을 복원한다.
+        val hitNearLeftOfPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = 500f,
+            contentY = 500f,
+            dpi = dpi,
+            transformStateProvider = identityState,
+            transformOriginScreenXProvider = zeroPivot,
+            transformOriginScreenYProvider = zeroPivot
+        )
+        assertThat(hitNearLeftOfPortraitPage).isNotNull()
+        assertThat(hitNearLeftOfPortraitPage!!.pageId).isEqualTo(page1Id)
+        assertThat(hitNearLeftOfPortraitPage.point.x).isEqualTo(1_291_500L)
+
+        val hitMidOfPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = 1500f,
+            contentY = 500f,
+            dpi = dpi,
+            transformStateProvider = identityState,
+            transformOriginScreenXProvider = zeroPivot,
+            transformOriginScreenYProvider = zeroPivot
+        )
+        assertThat(hitMidOfPortraitPage).isNotNull()
+        assertThat(hitMidOfPortraitPage!!.pageId).isEqualTo(page1Id)
+        assertThat(hitMidOfPortraitPage.point.x).isEqualTo(7_006_500L)
+
+        val hitLeftGrayOfPortraitPage = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = 100f,
+            contentY = 500f,
+            dpi = dpi,
+            transformStateProvider = identityState,
+            transformOriginScreenXProvider = zeroPivot,
+            transformOriginScreenYProvider = zeroPivot
+        )
+        assertThat(hitLeftGrayOfPortraitPage).isNotNull()
+        assertThat(hitLeftGrayOfPortraitPage!!.pageId).isEqualTo(page1Id)
+        assertThat(hitLeftGrayOfPortraitPage.point.x).isEqualTo(0L) // 좌측 clamp.
 
         // ⓓ round-trip — ⓒ page2 결과를 forward 로 되돌려 원 content px 복원.
         val screen = viewportManager.pageLocalEmuToScreenPx(

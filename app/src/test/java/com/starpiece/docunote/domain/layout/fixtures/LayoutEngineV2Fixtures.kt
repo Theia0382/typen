@@ -173,7 +173,7 @@ internal object LayoutEngineV2Fixtures {
      * `LayoutEngineImplEphemeralIdStabilityTest`(leg a·b·c·f-3) /
      * `PromotedPageRenderReachabilityTest` / `LayoutEngineImplPromoteSlotPreservationTest`
      * (leg A·B) / `EditorEngineAddOverlayImagePromotionSlotTest` /
-     * `PromotedDocumentReadingOrderParityTest` / `PromotedPageTopContentPxGuardTest` 가 모두 이
+     * `PromotedDocumentReadingOrderParityTest` / `PromotedPageOriginGuardTest` 가 모두 이
      * 함수를 경유한다 (복제 재생성 방지). 같은 파일의 leg d(15 paragraph)는 [overflowDocument15]
      * 소관, leg e(6 paragraph + 명시 빈 range 자식)는 별도 구성이라 본 함수 소관이 아니다.
      *

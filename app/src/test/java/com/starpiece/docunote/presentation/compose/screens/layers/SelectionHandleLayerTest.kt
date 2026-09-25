@@ -48,7 +48,7 @@ class SelectionHandleLayerTest : BaseTest() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
         val fragment = SelectionFragment(pageId = pageId, rects = listOf(RectEMU(10L, 20L, 50L, 30L)))
-        val pageViewport = PageViewport(page = document.pages[0], pageTopContentPx = 100f)
+        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 100f))
 
         val centers = computeSelectionHandleCenters(
             fragments = listOf(fragment),
@@ -70,6 +70,35 @@ class SelectionHandleLayerTest : BaseTest() {
     }
 
     /**
+     * 원점 x 가 0 이 아니면(`PointPx(37f, 100f)`) 핸들 중심 X 에도 가산된다 — 스칼라 pageTop
+     * 시절(Y 만 가산)과의 축 구분을 봉인한다. 같은 fixture(rect `(10,20,50,30)`) 에 원점만
+     * 바꾼 leg — 시작 anchor(10,30)+원점(37,100)=(47,130)→중심 Start=(47−6.25,136.25),
+     * 끝 anchor(50,30)+원점=(87,130)→중심 End=(87+6.25,136.25)(손계산).
+     */
+    @Test
+    fun `computeSelectionHandleCenters adds page origin x to handle centers`() {
+        val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
+        val pageId = document.pages[0].id
+        val fragment = SelectionFragment(pageId = pageId, rects = listOf(RectEMU(10L, 20L, 50L, 30L)))
+        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(37f, 100f))
+
+        val centers = computeSelectionHandleCenters(
+            fragments = listOf(fragment),
+            pageViewports = listOf(pageViewport),
+            positionCalculator = identityPositionCalculator,
+            sizePx = 12.5f
+        )
+
+        assertThat(centers).isNotNull()
+        val start = requireNotNull(requireNotNull(centers).start)
+        val end = requireNotNull(requireNotNull(centers).end)
+        assertThat(start.x).isWithin(0.001f).of(40.75f)
+        assertThat(start.y).isWithin(0.001f).of(136.25f)
+        assertThat(end.x).isWithin(0.001f).of(93.25f)
+        assertThat(end.y).isWithin(0.001f).of(136.25f)
+    }
+
+    /**
      * [selectionHandleDrawSpecs] 의 배율 역보정(`handleSizePx / scale`) 자체를 재는 leg —
      * 위 테스트와 같은 fixture(rect `(10,20,50,30)` · pageTop=100)에 `handleSizePx=25`·
      * `scale=2` 를 주면 실제 그릴 크기는 `25 / 2 = 12.5`(반지름 6.25)로 위 leg 와 같은 중심
@@ -81,7 +110,7 @@ class SelectionHandleLayerTest : BaseTest() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
         val pageId = document.pages[0].id
         val fragment = SelectionFragment(pageId = pageId, rects = listOf(RectEMU(10L, 20L, 50L, 30L)))
-        val pageViewport = PageViewport(page = document.pages[0], pageTopContentPx = 100f)
+        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx(0f, 100f))
 
         val scaled = selectionHandleDrawSpecs(
             fragments = listOf(fragment),
@@ -131,7 +160,7 @@ class SelectionHandleLayerTest : BaseTest() {
             SelectionFragment(pageId = pageA, rects = listOf(RectEMU(10L, 20L, 50L, 30L))),
             SelectionFragment(pageId = pageB, rects = listOf(RectEMU(0L, 0L, 100L, 100L)))
         )
-        val pageViewports = listOf(PageViewport(page = document.pages[0], pageTopContentPx = 0f))
+        val pageViewports = listOf(PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN))
 
         val centers = computeSelectionHandleCenters(
             fragments = fragments,

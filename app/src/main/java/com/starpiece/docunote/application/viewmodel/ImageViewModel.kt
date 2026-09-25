@@ -158,7 +158,7 @@ class ImageViewModel(
     /**
      * 선택 이미지의 ephemeral owner [PageId] (없으면 null) — controller 소유.
      *
-     * cross-page 재귀속 override 채널로, ephemeral 렌더 레이어가 owner page 의 pageTop 주입에
+     * cross-page 재귀속 override 채널로, ephemeral 렌더 레이어가 owner page 의 원점 주입에
      * 사용한다. idle fallback 은 소비자가 `?: document.findOwnerPageId(id)` 로 결합한다.
      */
     val imageEphemeralOwnerPageId: StateFlow<PageId?> = controller.ephemeralOwnerPageId

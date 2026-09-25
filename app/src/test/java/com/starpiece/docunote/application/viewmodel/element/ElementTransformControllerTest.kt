@@ -181,7 +181,7 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     @Test
-    fun `rebaseOwner — owner 갱신 + geometry Y-only rebase (X 불변)`() = runTest {
+    fun `rebaseOwner — owner 갱신 + geometry X·Y rebase`() = runTest {
         val shape = shapeElementAt(0, 0, 1000, 1000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
@@ -189,14 +189,14 @@ class ElementTransformControllerTest : BaseTest() {
         controller.beginTransform()
         val newOwner = PageId.generate()
 
-        controller.rebaseOwner(newOwner, 5000L)
+        controller.rebaseOwner(newOwner, 3_000L, 5_000L)
 
         // owner 가 새 band 로 갱신.
         assertEquals(newOwner, controller.ephemeralOwnerPageId.value)
-        // geometry 는 Y-only rebase — offsetY 만 5000, offsetX 불변(0).
+        // geometry 는 X·Y rebase — offsetX +3000, offsetY +5000.
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
-        assertEquals(0L, ephemeral!!.transform.offsetX)
+        assertEquals(3000L, ephemeral!!.transform.offsetX)
         assertEquals(5000L, ephemeral.transform.offsetY)
     }
 
@@ -208,7 +208,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.select(shape.id)
         controller.beginTransform()
         // 재귀속이 앞서 owner 를 다른 band 로 옮긴 상태.
-        controller.rebaseOwner(PageId.generate(), 5000L)
+        controller.rebaseOwner(PageId.generate(), 0L, 5000L)
 
         controller.cancelTransform()
 
@@ -224,7 +224,7 @@ class ElementTransformControllerTest : BaseTest() {
             val controller = newController(backgroundScope)
             controller.select(shape.id)
             // stale owner 시뮬레이션 — 재귀속이 owner 를 document 에 없는 band 로 옮겨둔 상태.
-            controller.rebaseOwner(PageId.generate(), 0L)
+            controller.rebaseOwner(PageId.generate(), 0L, 0L)
 
             // SELECTED-idle 에서 document 재emit → 재정합 관찰자가 committed owner 로 재동기화.
             documentFlow.value = documentWithOverlays(listOf(shape))

@@ -63,6 +63,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
@@ -140,14 +141,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    - inner Box 의 자식으로 안 [Canvas] (modifier = fillMaxSize) — Canvas (0, 0) = padded
  *      origin. drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 로 drawing
  *      origin 을 content origin 으로 이동 → [RenderingPipeline.renderViewport] 의 content-pixel
- *      좌표 (`canvas.translate(0f, pageTopContentPx)`) 가 자연 정합. save/restore wrapper 로 본
- *      frame 안 한정 (다른 frame 호출 영향 차단).
+ *      좌표 (`canvas.translate(o.x, o.y)`, 각 page 의 [PageViewport.pageOriginContentPx]) 가
+ *      자연 정합. save/restore wrapper 로 본 frame 안 한정 (다른 frame 호출 영향 차단).
  *    - inner Box 의 자식으로 content-anchored sub-Box (modifier =
  *      `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)`) — sub-Box origin = inner
  *      Box (visibleW, visibleH) = content origin, sub-Box size = (cumulativeW, cumulativeH).
  *      sub-Box 의 자식 시각 Layer ([CursorLayer] / [InkPreviewLayer] / [ShapeLayer] /
  *      [ImageLayer]) 의 fillMaxSize Layer (0, 0) = content origin → page-local pixel +
- *      pageTopContentPx 좌표 그리기 본문 자연 정합.
+ *      page 원점(x·y) 좌표 그리기 본문 자연 정합.
  *
  * 3. **outer pointerInput Layer — unzoomed input space, viewport 변형 단일 합류.** outer Box 의
  *    직접 자식으로 단일 [EditorInputLayer] 가 always-on placement (graphicsLayer 외부 → pointer
@@ -183,7 +184,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    [com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.constrainTransform] 위임.
  *    이 gesture cascade 는 [ViewportCalculator.constrainTransform] 의 유일한 호출 경로가 아니다 —
  *    문서·viewport 기하 변화(문서 축소 등) 시 본 Composable 이 별도 재-clamp write effect 로
- *    같은 메서드를 **직접** 호출한다 (사용자 조작 여부와 무관, `userHasTransformed` 미관여).
+ *    같은 메서드를 **직접** 호출한다 (clamp 재적용 자체는 사용자 조작 여부와 무관). 예외는 문서
+ *    최대 폭이 바뀐 사용자 변형 상태(`userHasTransformed = true`) 한 가지로, 그때는 가로 중심축
+ *    보정을 먼저 더하는 [ViewportCalculator.constrainTransformKeepingCenterAxis] 를 대신 호출한다
+ *    — `userHasTransformed` 는 그 보정의 발화 게이트([ContentWidthReclampDecision])로만 읽힌다.
  *
  * 7. **InputMode 별 시각 Layer 분기 + always-on placement.** sub-Box 안 시각 Layer:
  *
@@ -487,14 +491,15 @@ fun EditorCanvas(
 
     // 커서 추종 스크롤 트리거 키 (hoist) — [caretPosition] 의 content-space rect 를 결정하는
     //   최소 튜플이다. `pageId`·`rect`(전체 — left 만 바뀌는 같은 줄 타이핑도 추종 대상이므로
-    //   세로 성분만으로 줄이지 않는다)·`pageTopContentPx`(비가시 페이지에도 유효한 SSoT,
-    //   [InputCoordinateResolver.pageTopContentPx])로 구성한다. `transformState`·`viewportSize`
+    //   세로 성분만으로 줄이지 않는다)·`pageTopPx`(비가시 페이지에도 유효한 SSoT,
+    //   [InputCoordinateResolver.pageOriginContentPx] 의 세로 성분만 — 가로 위치는 보존 계약
+    //   이라 키에 싣지 않는다)로 구성한다. `transformState`·`viewportSize`
     //   는 키에 포함하지 않는다 — 포함하면 pan/zoom·리사이즈마다 재평가되어 자기 루프와
     //   AC3-a(팬/줌 비유발)를 깬다. `document` 인스턴스도 키가 아니다 — 손글씨 stroke 커밋 등
     //   caret 무관 편집마다 재평가되는 것을 피한다.
     val caretFollowKey: CaretFollowKey? = remember(caretPosition, document, dpi) {
         caretPosition?.let { cp ->
-            inputCoordinateResolver.pageTopContentPx(document, cp.pageId, dpi)?.let { pageTop ->
+            inputCoordinateResolver.pageOriginContentPx(document, cp.pageId, dpi)?.y?.let { pageTop ->
                 CaretFollowKey(cp.pageId, cp.rect, pageTop)
             }
         }
@@ -568,28 +573,28 @@ fun EditorCanvas(
     val imageEphemeralOwnerPageId by (imageViewModel?.imageEphemeralOwnerPageId
         ?: remember { MutableStateFlow<PageId?>(null) }).collectAsState()
 
-    // ephemeral 렌더 레이어(ShapeLayer/ImageLayer)에 하향할 owner page pageTop(content pixel).
+    // ephemeral 렌더 레이어(ShapeLayer/ImageLayer)에 하향할 owner page 원점(content pixel, X·Y).
     //   effective owner = ephemeralOwnerPageId(재귀속 override) ?: findOwnerPageId(committed owner).
-    //   owner page 가 viewport 밖이어도 전체 document 누적 기반 pageTopContentPx 로 항상 해결된다.
+    //   owner page 가 viewport 밖이어도 전체 document 누적 기반 page 원점 산출로 항상 해결된다.
     //   (a) ownerId == null 은 두 하위 경우다 — ① 선택 없음: 그릴 대상 자체가 없어 값이 소비되지
     //       않는다. ② 선택은 있으나 findOwnerPageId 미발견: 이 null 은 (b) 와 마찬가지로 소비
     //       레이어의 블록 미진입(draw 억제)으로 **실제 소비된다** — 값 미사용이 아니다.
-    //   (b) ownerId != null 인데 pageTopContentPx 가 null(owner page 부재) 이면 그 자체를 null 로
-    //       전달한다 — `?: 0f` 로 접지 않는다(P12: 1페이지 밴드 오위치 재생산 통로 폐쇄). 소비
-    //       레이어(ShapeLayer/ImageLayer)가 null 프레임을 그리지 않는다(P3 와 동일 규율).
-    val shapeOwnerPageTopContentPx: Float? = remember(
+    //   (b) ownerId != null 인데 page 원점이 null(owner page 부재) 이면 그 자체를 null 로
+    //       전달한다 — `?: PointPx.ORIGIN` 으로 접지 않는다(1페이지 밴드 오위치 재생산 통로
+    //       폐쇄). 소비 레이어(ShapeLayer/ImageLayer)가 null 프레임을 그리지 않는다.
+    val shapeOwnerPageOriginContentPx: PointPx? = remember(
         selectedShapeElement?.id, shapeEphemeralOwnerPageId, document, dpi
     ) {
         val ownerId = shapeEphemeralOwnerPageId
             ?: selectedShapeElement?.id?.let { document.findOwnerPageId(it) }
-        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) }
+        ownerId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
-    val imageOwnerPageTopContentPx: Float? = remember(
+    val imageOwnerPageOriginContentPx: PointPx? = remember(
         selectedImageElement?.id, imageEphemeralOwnerPageId, document, dpi
     ) {
         val ownerId = imageEphemeralOwnerPageId
             ?: selectedImageElement?.id?.let { document.findOwnerPageId(it) }
-        ownerId?.let { inputCoordinateResolver.pageTopContentPx(document, it, dpi) }
+        ownerId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
     }
 
     // committed 합성에서 제외할 element id set — ephemeral-active 동안 해당 선택 element id 를
@@ -738,9 +743,9 @@ fun EditorCanvas(
     //   [ViewportCalculator.computeFirstPageContentHeightPx] 위임 — [TransformState.centered] 의
     //   pageHeightPx (= 동일 helper) 와 동일 source 이므로 진입 세로 정중앙 (offsetY) cross-check 가
     //   성립한다. cumulative remember 패턴과 동형 (추가 의존성 0 — viewportCalculator/document/dpi
-    //   이미 보유). 첫 페이지 width 는 단일 컬럼 vertical stacking 모델상 page width == cumulative
-    //   content width 이므로 [cumulativeContentWidthPx] 를 X source 로 재사용 (centered offsetX 의
-    //   contentWidth source 와 동일).
+    //   이미 보유). [cumulativeContentWidthPx] 자체가 문서 최대 페이지 폭(가로 중심축 정렬의 기준
+    //   W — 폭이 다른 page 는 그 중심축에 정렬되지 첫 페이지 폭을 따르지 않는다)이라, 별도
+    //   산출 없이 그대로 X source 로 쓴다 (centered offsetX 의 contentWidth source 와 동일).
     val firstPageContentHeightPx = remember(document, dpi) {
         viewportCalculator.computeFirstPageContentHeightPx(document, dpi)
     }
@@ -841,20 +846,57 @@ fun EditorCanvas(
             }
     }
 
+    // 직전 문서 최대 폭 보관소 — 문서마다 **현재 폭으로 seed** 한다(재-clamp effect 아래).
+    //   보관소를 null 로 시작하거나 문서 키 없이 두면, 높이·폭이 우연히 같은 두 문서를 오갈 때
+    //   effect 가 재발화하지 않아 새 문서의 첫 폭 변화에서 중심축 보정이 한 번 누락된다.
+    //   composition 에서 읽지 않는 순수 보관소(State 아님)라 재구성 유발이 없다.
+    val reclampWidthBasis = remember(document.id) {
+        ContentWidthBasisHolder(ContentWidthBasis(document.id, dpi, cumulativeContentWidthPx))
+    }
+
     // 재-clamp write effect — 문서·viewport 기하 변화 시 transform 을 clamp 밴드 안으로 정정 (renderer Spec §11.9.1).
     //   키 = clamp 밴드 산출 입력의 완전집합 3개 (cumulative 2산출 + viewportSize 와 1:1).
     //   transformState 는 키가 아니다 — 제스처·center·pageJump write 는 effect 를 재발화시키지 않는다 (120Hz).
-    //   userHasTransformed 는 읽지도 쓰지도 않는다 — 재-clamp 는 사용자 조작 여부와 무관한 기하 정합이다.
+    //   userHasTransformed 는 읽기만 한다 — 중심축 보존 보정(ContentWidthReclampDecision)의 게이트다.
     //   CenterTrigger/shouldCenter 는 재사용 불가(세로 기하 미보유 + !userHasTransformed 게이트) →
-    //   별도 키·무술어 effect 로 분리한다.
+    //   별도 키 effect 로 분리한다(clamp 는 매 발화 무조건, 중심축 보정만 술어로 가른다).
+    //   뷰포트 writer 중 첫 선언 — 아래 페이지 점프·추종·되돌림 노출 effect 는 이 effect 가 먼저
+    //   commit 한 offsetX 를 fresh read 하는 순서를 전제한다.
     LaunchedEffect(cumulativeContentHeightPx, cumulativeContentWidthPx, viewportSize) {
+        // 문서 최대 폭 변화 시 확대 상태의 가로 중심축을 고정한다 — CenterTrigger 재-fit 과의
+        //   이중 적용은 `userHasTransformed=false` 구간을 배제하는 술어가 effect 실행 순서와
+        //   무관하게 막는다(그 구간은 CenterTrigger 가 절대값을 쓴다).
+        val previous = reclampWidthBasis.last
+        val current = ContentWidthBasis(currentDocument.id, currentDpi, cumulativeContentWidthPx)
+        reclampWidthBasis.last = current
         // center 전례(:566-599)와 동형의 직접 set — 콜백(onViewportTransform) 미경유 (self-trip 차단).
-        transformState = currentViewportCalculator.constrainTransform(
-            document = currentDocument,
-            transformState = transformState,
-            viewportSize = viewportSize,
-            dpi = currentDpi
-        )
+        transformState = if (
+            ContentWidthReclampDecision.keepsCenterAxis(previous, current, userHasTransformed)
+        ) {
+            val beforeOffsetX = transformState.offsetX
+            val kept = currentViewportCalculator.constrainTransformKeepingCenterAxis(
+                document = currentDocument,
+                transformState = transformState,
+                previousContentWidthPx = previous!!.contentWidthPx,
+                viewportSize = viewportSize,
+                dpi = currentDpi
+            )
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "EditorCanvas",
+                    "reclamp keep-axis W ${previous.contentWidthPx}→${current.contentWidthPx} " +
+                        "offsetX $beforeOffsetX→${kept.offsetX}"
+                )
+            }
+            kept
+        } else {
+            currentViewportCalculator.constrainTransform(
+                document = currentDocument,
+                transformState = transformState,
+                viewportSize = viewportSize,
+                dpi = currentDpi
+            )
+        }
     }
 
     // 가시 [PageViewport] list — `transformState.offsetY` 를 scrollOffsetY 인자로 결선
@@ -876,7 +918,7 @@ fun EditorCanvas(
     //   다시 쓰지 않는다 (재유도 금지). center-pivot 에서 화면 중앙은 고정점이므로 결과는
     //   scale 무관이나, 이 값 자체를 재유도하지 않고 순수 inverse 호출로 얻는다.
     //   포함 판정에 페이지 높이가 불필요한 이유: 가시 페이지는 연속이고 중앙점은 viewport 안이므로
-    //   포함 페이지 = "pageTopContentPx ≤ centerY 인 마지막 가시 페이지" 로 닫힌다. 중앙점이 첫
+    //   포함 페이지 = "pageOriginContentPx.y ≤ centerY 인 마지막 가시 페이지" 로 닫힌다. 중앙점이 첫
     //   가시 페이지 top 보다 위인 퇴화(짧은 문서 세로 중앙 수렴 상태)는 `?: first()` 로 첫 가시
     //   페이지 귀속.
     val currentVisiblePageId: PageId? = remember(viewportPages, transformState, viewportSize) {
@@ -889,7 +931,7 @@ fun EditorCanvas(
                 transformOriginX = pivot.x,
                 transformOriginY = pivot.y
             )
-            (viewportPages.lastOrNull { it.pageTopContentPx <= centerContentY }
+            (viewportPages.lastOrNull { it.pageOriginContentPx.y <= centerContentY }
                 ?: viewportPages.first()).page.id
         }
     }
@@ -1009,7 +1051,7 @@ fun EditorCanvas(
             Log.d(
                 "EditorCanvas",
                 "follow offsetY ${base.offsetY}→${target.offsetY} key=(page=${key.pageId.raw.take(8)}," +
-                    "rect=${key.rect},pageTop=${key.pageTopContentPx}) scale=${target.scale} vpH=${viewportSize.height}"
+                    "rect=${key.rect},pageTop=${key.pageTopPx}) scale=${target.scale} vpH=${viewportSize.height}"
             )
         }
         transformState = target                                                       // 직접 set(self-trip 차단)
@@ -1147,7 +1189,7 @@ fun EditorCanvas(
         //   graphicsLayer translation = ((-(0) - visibleW) * 1, (-(-visibleH) - visibleH) * 1) =
         //                               (-visibleW, 0)
         //   inner Box (visibleW, visibleH) 시각 위치 = viewport (0, visibleH) (visible 영역 1/2)
-        //   첫 page top-left (pageTopContentPx = 0) = viewport (0, visibleH) (top half = padding
+        //   첫 page 원점(top-left, Y 성분 0) = viewport (0, visibleH) (top half = padding
         //                                              영역 자연 cover, 빈 영역 노출 0)
         // ============================================================================
         val (visibleWidthPx, visibleHeightPx) = transformState.visibleSize(
@@ -1256,7 +1298,7 @@ fun EditorCanvas(
             // Canvas modifier `fillMaxSize` → Canvas (0, 0) = inner Box (0, 0) = padded origin.
             // drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 적용 →
             // drawing origin = inner Box (visibleW, visibleH) = content origin → [RenderingPipeline.renderViewport]
-            // 의 content-pixel 좌표 (`canvas.translate(0f, viewport.pageTopContentPx)`) 자연 정합.
+            // 의 content-pixel 좌표 (`canvas.translate(o.x, o.y)`, viewport.pageOriginContentPx) 자연 정합.
             // save/restore wrapper 로 본 frame 안 한정 — 다른 frame 호출 영향 차단.
             //
             // # draw origin 은 X·Y 동형 layer-local 평행 이동 (변경 0)
@@ -1314,7 +1356,7 @@ fun EditorCanvas(
             //   .size(cumulativeW, cumulativeH) — sub-Box size = content 영역
             //
             // 자식 Layer 의 [Modifier.fillMaxSize] → Layer 영역 = sub-Box 영역, Layer (0, 0) =
-            // sub-Box (0, 0) = content origin → 자식 본문의 `pageViewport.pageTopContentPx +
+            // sub-Box (0, 0) = content origin → 자식 본문의 `pageViewport.pageOriginContentPx +
             // page-local pixel` 좌표 그리기 본문 자연 정합. 자식 Layer 본문 변경 0.
             //
             // graphicsLayer transform 영역 안 (inner Box 자식) → zoom + pan 시 자식 Layer 도
@@ -1336,9 +1378,11 @@ fun EditorCanvas(
             // [FIRST_PAGE_ANCHOR] — 첫 페이지 세로 rect 측정 전용 anchor (폭은 content canvas 폭)
             // (시각 무영향, 테스트 가시성).
             //
-            // CONTENT_ANCHOR (content origin = 첫 페이지 좌상단) 안 자식이므로 origin 이 content
-            // origin 에 정합 → 이 노드의 top-left 와 높이가 첫 페이지의 화면 위치·높이다 (폭은 전
-            // page max).
+            // CONTENT_ANCHOR (content origin = 콘텐츠 열 좌상단 — 최대 폭 page 의 좌단 X · 첫
+            // 페이지 top Y) 안 자식이므로 origin 이 content origin 에 정합한다. 첫 페이지가 문서
+            // 최대 폭 page 면 이 노드의 top-left 가 곧 첫 페이지의 화면 좌상단이지만, 첫 페이지가
+            // 더 좁으면 그 페이지 자신의 좌단은 원점 X 만큼 오른쪽이라 이 노드는 첫 페이지 화면
+            // 위치가 아니라 content 열의 좌상단·높이를 잰다 (폭은 전 page max).
             //
             // span (0,0)~(cumulativeContentW, firstPageH):
             //   width  = cumulativeContentWidthPx — 전 page 의 max 폭(renderer §11.9.1). 페이지별
@@ -1443,12 +1487,12 @@ fun EditorCanvas(
             // 책임: live stroke preview + ERASER 시각 커서 시각화 (SRP). InputMode 결합 분기 부재
             // — stylus 입력 = "항상 손글씨" 의미 정합. [HandwritingViewModel.liveStroke] /
             // [HandwritingViewModel.eraserCursor] StateFlow 를 각각 collect →
-            // owner(그린 밴드) pageTop 을 항별로 해석([InputCoordinateResolver.pageTopContentPx],
-            // 레이어 내부 — P6) → PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER) +
+            // owner(그린 밴드) 페이지 원점을 항별로 해석([InputCoordinateResolver.pageOriginContentPx],
+            // 레이어 내부) → PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER) +
             // ERASER 커서 원(실제 히트 반경 소비).
             //
-            // 시각 무영향 보장 — 두 상태 null / owner pageTop 미해결 시 그 항만 skip → 사용자 입력
-            // 0 시점 또는 owner 미해결 병적 일시 상태에서 시각 영향 0(P3, 0f fallback 없음).
+            // 시각 무영향 보장 — 두 상태 null / owner 원점 미해결 시 그 항만 skip → 사용자 입력
+            // 0 시점 또는 owner 미해결 병적 일시 상태에서 시각 영향 0(원점 fallback 없음).
             // graphicsLayer transform 영역 안 → zoom + pan 시 preview stroke 도 page 따라감.
             //
             // defensive guard — handwritingViewModel non-null 시 진입. owner 는 캐럿(cursor)이
@@ -1490,16 +1534,16 @@ fun EditorCanvas(
             // ============================================================================
             if (shapeViewModel != null && shapeRenderer != null) {
                 val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
-                // liveShape 프리뷰의 owner pageTop — LiveShapeState.ownerPageId(그리기 시작 시점
-                //   각인값)만을 소비한다(선택 도형 owner 항과 별도 SSoT, P4). remember key 가
+                // liveShape 프리뷰의 owner 원점 — LiveShapeState.ownerPageId(그리기 시작 시점
+                //   각인값)만을 소비한다(선택 도형 owner 항과 별도 SSoT). remember key 가
                 //   ownerPageId(stroke 중 불변)라 드래그 프레임마다 재해석하지 않는다(120Hz 예산
                 //   무접촉). null(owner 미해결)이면 ShapeLayer 의 liveShape 블록이 그 프레임
-                //   진입하지 않는다(P3 — 0f 대입 경로 자체가 없다).
-                val liveShapeOwnerPageTop: Float? = remember(
+                //   진입하지 않는다(원점 fallback 대입 경로 자체가 없다).
+                val liveShapeOwnerPageOriginContentPx: PointPx? = remember(
                     liveShapeState?.ownerPageId, document, dpi
                 ) {
                     liveShapeState?.ownerPageId?.let {
-                        inputCoordinateResolver.pageTopContentPx(document, it, dpi)
+                        inputCoordinateResolver.pageOriginContentPx(document, it, dpi)
                     }
                 }
                 // selectedShapeElement / shapeEphemeralActive / mediaContext 는 상위 스코프에서
@@ -1507,13 +1551,13 @@ fun EditorCanvas(
                 //   ephemeral-body(본 Layer)가 단일 참조한다.
                 ShapeLayer(
                     liveShapeState = liveShapeState,
-                    // P3: null 이면 ShapeLayer 의 liveShape 블록이 진입하지 않는다 — 0f 대입 경로
-                    //   자체가 없다(호출부에서 liveShapeState 를 null 로 치환하는 "두 표현식 동기화"
-                    //   규율에 맡기지 않는다).
-                    liveShapeOwnerPageTopContentPx = liveShapeOwnerPageTop,
+                    // null 이면 ShapeLayer 의 liveShape 블록이 진입하지 않는다 — fallback 대입
+                    //   경로 자체가 없다(호출부에서 liveShapeState 를 null 로 치환하는 "두 표현식
+                    //   동기화" 규율에 맡기지 않는다).
+                    liveShapeOwnerPageOriginContentPx = liveShapeOwnerPageOriginContentPx,
                     selectedShapeElement = selectedShapeElement,
                     shapeEphemeralActive = shapeEphemeralActive,
-                    ownerPageTopContentPx = shapeOwnerPageTopContentPx,
+                    ownerPageOriginContentPx = shapeOwnerPageOriginContentPx,
                     mediaContext = mediaContext,
                     shapeRenderer = shapeRenderer,
                     transformState = TransformState.IDENTITY,
@@ -1547,7 +1591,7 @@ fun EditorCanvas(
                 ImageLayer(
                     selectedImageElement = selectedImageElement,
                     imageEphemeralActive = imageEphemeralActive,
-                    ownerPageTopContentPx = imageOwnerPageTopContentPx,
+                    ownerPageOriginContentPx = imageOwnerPageOriginContentPx,
                     mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
                     transformState = TransformState.IDENTITY,
@@ -1956,8 +2000,10 @@ private data class CenterTrigger(
  * - [pageId] : 오버플로 자식 진입·백스페이스 병합 상향 등 표시 페이지 전환을 포착한다.
  * - [rect] : page-local EMU 전체(top/bottom 뿐 아니라 left 도 포함) — 같은 줄 타이핑은 left 만
  *   바뀌므로, 세로 성분만으로 키를 줄이면 첫 글자 입력이 키 변화로 관측되지 않는다.
- * - [pageTopContentPx] : 커서 페이지 이전 페이지의 `ApplyPageSettings` 등 reflow 로 page-local
- *   rect 는 불변인 채 content rect 만 옮겨지는 경로를 포착한다.
+ * - [pageTopPx] : 커서 페이지 이전 페이지의 `ApplyPageSettings` 등 reflow 로 page-local
+ *   rect 는 불변인 채 content rect 만 옮겨지는 경로를 포착한다. 페이지 원점의 세로 성분만
+ *   싣는다 — 가로 성분을 실으면 다른 페이지의 폭 변화만으로 이 페이지 원점 X 가 바뀌어 caret
+ *   이동과 무관한 재추종이 발화한다(가로 위치는 보존 계약).
  *
  * `transformState`/`viewportSize`/`document` 인스턴스는 의도적으로 제외한다 — 포함하면 pan/zoom·
  * 리사이즈·caret 무관 편집마다 재평가되어 자기 루프 또는 과다 발화가 된다.
@@ -1965,7 +2011,7 @@ private data class CenterTrigger(
 private data class CaretFollowKey(
     val pageId: PageId,
     val rect: RectEMU,
-    val pageTopContentPx: Float
+    val pageTopPx: Float
 )
 
 /**
@@ -1999,6 +2045,56 @@ internal object CenterTriggerDecision {
 }
 
 /**
+ * 문서 최대 폭 재-clamp 보정의 직전 기준값 — 재-clamp effect 가 매 재발화마다 [reclampWidthBasis]
+ * 보관소([ContentWidthBasisHolder])에 남기는 (문서 · dpi · 폭) 스냅숏이다.
+ *
+ * @property documentId 스냅숏 시점 문서 id — 문서 전환 프레임을 판별하는 키.
+ * @property dpi 스냅숏 시점 화면 dpi — 화면 density 가 바뀌어(표시 크기 변경 등) 폭 px 의 격자가
+ *   달라진 프레임을 판별하는 키(격자가 다른 두 폭 px 의 반-차는 중심축 이동량이 아니다).
+ * @property contentWidthPx 스냅숏 시점 문서 최대 폭(px, [ViewportCalculator.computeCumulativeContentWidthPx]).
+ */
+internal data class ContentWidthBasis(
+    val documentId: DocumentId,
+    val dpi: Float,
+    val contentWidthPx: Float
+)
+
+/** [ContentWidthBasis] 의 composition 비관측 보관소 — `State` 가 아니므로 갱신이 재구성을 유발하지 않는다. */
+private class ContentWidthBasisHolder(var last: ContentWidthBasis)
+
+/**
+ * 최대 폭 변화 시 확대 상태 가로 중심축 고정([constrainTransformKeepingCenterAxis][ViewportCalculator.constrainTransformKeepingCenterAxis])
+ * 발화 가드 술어 — Android/Compose 비의존 순수 함수 ([CenterTriggerDecision] 과 동형).
+ */
+internal object ContentWidthReclampDecision {
+    /**
+     * 사용자 변형 상태(확대/이동 등으로 clamp 가 수동 위치를 보존해야 하는 상태) + 같은 문서 +
+     * 같은 dpi + 폭 변화 4 조건을 모두 충족할 때만 중심축 보정을 발화한다.
+     *
+     * [previous] 가 null(재-clamp effect 최초 발화 — [ContentWidthBasisHolder] 는 항상 현재 폭으로
+     * seed 되므로 실제로는 도달하지 않는 방어적 분기)이거나 [userHasTransformed] 가 false(문서
+     * 전환 직후·초기 진입 등 CenterTrigger 가 절대값을 쓰는 구간)이면 false — 두 writer 의 발화
+     * 조건이 서로 소라 이중 적용이 effect 실행 순서와 무관하게 차단된다. 문서·dpi 가 다르면(문서
+     * 전환·화면 density 변화) 두 폭 px 비교 자체가 무의미하므로 false. 폭이 같으면 보정량이 0
+     * 이라 false(무해하나 불필요한 재-clamp 재계산을 피한다).
+     *
+     * @param previous 직전 스냅숏 (재-clamp effect 최초 발화 시 이론상 null).
+     * @param current 이번 스냅숏.
+     * @param userHasTransformed 사용자 pan/zoom/점프/추종/되돌림 발생 가드.
+     * @return 4 조건을 모두 충족하면 true.
+     */
+    fun keepsCenterAxis(
+        previous: ContentWidthBasis?,
+        current: ContentWidthBasis,
+        userHasTransformed: Boolean
+    ): Boolean =
+        previous != null && userHasTransformed &&
+            previous.documentId == current.documentId &&
+            previous.dpi == current.dpi &&
+            previous.contentWidthPx != current.contentWidthPx
+}
+
+/**
  * [EditorCanvas] 내부 노드의 테스트 가시성 태그 — 테스트가 실제 렌더 노드 위치를 단언하기 위한
  * 식별자다. 프로덕션 동작/레이아웃에 영향을 주지 않는다 ([androidx.compose.ui.platform.testTag]
  * 는 semantics 메타데이터만 부여).
@@ -2006,13 +2102,14 @@ internal object CenterTriggerDecision {
 object EditorCanvasTestTags {
     /**
      * content-anchored sub-Box 태그 — graphicsLayer 가 적용된 inner Box 의 자식으로,
-     * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 페이지 좌상단) 에 정합한다.
-     * 따라서 이 노드의 root 기준 left X 는 화면상 페이지 가로 위치와 동일하다 — 가로 중앙 정렬
-     * 여부(중앙 vs 좌상단)를 결정적으로 측정하는 단일 지점.
+     * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 콘텐츠 열의 좌상단 — 문서
+     * 최대 폭 page 의 좌단 X) 에 정합한다. 따라서 이 노드의 root 기준 left X 는 화면상 콘텐츠 열의
+     * 가로 위치(= 최대 폭 page 의 좌단)와 동일하다 — 가로 중앙 정렬 여부(문서 전체 대칭 vs
+     * 좌상단)를 결정적으로 측정하는 단일 지점.
      *
      * 이 노드의 `size` 는 [ContentCanvasNodeExtentBudget] 으로 절사한 값이다 — 절사 발동 구간의
      * `size.width`/`size.height` 는 원값(cumulative content px)이 아니라 예산 상한이며, 화면상
-     * 페이지 위치(top-left)만 결정적으로 정합한다.
+     * 콘텐츠 열 위치(top-left)만 결정적으로 정합한다.
      */
     const val CONTENT_ANCHOR: String = "editor_canvas_content_anchor"
 
@@ -2035,8 +2132,10 @@ object EditorCanvasTestTags {
      * 첫 페이지 세로 rect 측정 전용 anchor 태그 (폭은 content canvas 폭) — [CONTENT_ANCHOR]
      * (content origin) 안 자식으로, span `(0,0)~(cumulativeContentW, firstPageH)` 을 차지한다
      * (width = cumulative content width — 전 page 의 max 폭, height = 첫 페이지 content height).
-     * origin 이 content origin (= 첫 페이지 좌상단) 에 정합하므로 이 노드의 top-left 와 높이가
-     * 첫 페이지의 화면 위치·높이다. cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지에서 첫
+     * origin 이 content origin (= 콘텐츠 열 좌상단 — 최대 폭 page 의 좌단 X · 첫 페이지 top Y) 에
+     * 정합한다. 첫 페이지가 문서 최대 폭 page 면 이 노드의 top-left 와 높이가 곧 첫 페이지의 화면
+     * 위치·높이이지만, 첫 페이지가 더 좁으면 그 페이지 자신의 좌단은 원점 X 만큼 오른쪽이다.
+     * cumulative span (CONTENT_ANCHOR) 으로는 멀티페이지에서 첫
      * 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 (AC1) 및 비-소실 (AC2) 검증의 단일
      * 측정 지점으로 분리 부착한다.
      *

@@ -19,6 +19,7 @@ import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Before
 import org.junit.Test
@@ -80,8 +81,8 @@ class ViewportManagerTest : BaseTest() {
     // ==============================
 
     /**
-     * getPageViewports: 1 페이지 단순 viewport (전체 가시) — 멤버십과 `pageTopContentPx`
-     * 를 함께 봉인한다 (단일 page 는 누적 top 이 0f).
+     * getPageViewports: 1 페이지 단순 viewport (전체 가시) — 멤버십과 `pageOriginContentPx`
+     * 를 함께 봉인한다 (단일 page 는 누적 원점이 (0f, 0f)).
      */
     @Test
     fun `getPageViewports returns single page when fully visible`() {
@@ -99,12 +100,12 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(viewportPages).hasSize(1)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
-        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
+        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
     }
 
     /**
      * getPageViewports: 다중 page 가시 (2 페이지 모두 viewport 교차) — 멤버십·순서와
-     * `pageTopContentPx` 누적 산출(2번째 page top == 첫 page 높이 리터럴)을 함께 봉인한다.
+     * `pageOriginContentPx` 누적 산출(2번째 page top == 첫 page 높이 리터럴)을 함께 봉인한다.
      * 기대값은 A4 세로 높이 리터럴(10,692,000 EMU → px)이며 누적 산출점을 재유도하지 않는다.
      */
     @Test
@@ -125,8 +126,8 @@ class ViewportManagerTest : BaseTest() {
         assertThat(viewportPages).hasSize(2)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
         assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
-        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
-        assertThat(viewportPages[1].pageTopContentPx).isEqualTo(firstPageHeightPx)
+        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
+        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(firstPageHeightPx)
     }
 
     /**
@@ -151,32 +152,36 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * pageTopContentPx(document, pageId, dpi) — 대상 page 앞 누적 높이(content px) 산출. 전체
-     * document 누적 기반이라 owner page 가 viewport 밖이어도 항상 해결한다(scroll/viewport 무관).
-     * 기대값은 A4 세로 높이 리터럴(10,692,000 EMU → px)로, 누적 산출점을 재유도하지 않는다.
+     * pageOriginContentPx(document, pageId, dpi) — 대상 page 좌상단의 content px. [A4 세로, A5 세로]
+     * 에서 문서 최대 폭 page(A4) 원점은 정확히 `(0f, 0f)`, A5 원점은 x = (1322.8346 − 932.28345) / 2 =
+     * 195.27557, y = A4 높이 1870.8661 이다(160dpi 손 산출 리터럴 — 누적 산출점을 재유도하지 않는다).
+     * 전체 document 누적 기반이라 viewport 와 무관하게 해결된다.
      */
     @Test
-    fun `pageTopContentPx returns cumulative top before target page`() {
-        val document = buildTwoPagePortraitA4Document()
-        val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+    fun `pageOriginContentPx returns max width centered origin and cumulative top per page`() {
+        val document = buildDocumentOfSizes(
+            PageSize.A4, // A4 세로(문서 최대 폭)
+            PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5 세로
+        )
+        val dpi = CoordinateSystem.DEFAULT_DPI
 
-        // 첫 page 앞 누적 = 0.
-        assertThat(viewportManager.pageTopContentPx(document, document.pages[0].id, CoordinateSystem.DEFAULT_DPI))
-            .isEqualTo(0f)
+        assertThat(viewportManager.pageOriginContentPx(document, document.pages[0].id, dpi))
+            .isEqualTo(PointPx(0f, 0f))
 
-        // 둘째 page 앞 누적 = 첫 page 높이(px) — 독립 리터럴.
-        val secondTop = viewportManager.pageTopContentPx(document, document.pages[1].id, CoordinateSystem.DEFAULT_DPI)
-        assertThat(secondTop).isNotNull()
-        assertThat(kotlin.math.abs(secondTop!! - firstPageHeightPx)).isLessThan(1f)
+        val second = viewportManager.pageOriginContentPx(document, document.pages[1].id, dpi)
+        assertThat(second).isNotNull()
+        assertThat(second!!.x).isWithin(1e-3f).of(195.27557f)
+        assertThat(second.y).isWithin(1e-3f).of(1870.8661f)
     }
 
     /**
-     * pageTopContentPx — document.pages 에 없는 pageId 는 null.
+     * pageOriginContentPx — document.pages 에 없는 pageId 는 null (점프·추종·owner 원점 소비자가 이
+     * null 로 no-op / draw skip 한다).
      */
     @Test
-    fun `pageTopContentPx returns null for pageId absent from document`() {
+    fun `pageOriginContentPx returns null for pageId absent from document`() {
         val document = buildTwoPagePortraitA4Document()
-        assertThat(viewportManager.pageTopContentPx(document, PageId.generate(), CoordinateSystem.DEFAULT_DPI))
+        assertThat(viewportManager.pageOriginContentPx(document, PageId.generate(), CoordinateSystem.DEFAULT_DPI))
             .isNull()
     }
 
@@ -289,12 +294,12 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        // FIX 관측 (production 실측): 멤버십 2건 + 순서 + pageTopContentPx.
+        // FIX 관측 (production 실측): 멤버십 2건 + 순서 + pageOriginContentPx.
         assertThat(viewportPages).hasSize(2)
         assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
         assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
-        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
-        assertThat(viewportPages[1].pageTopContentPx).isEqualTo(firstPageHeightPx)
+        assertThat(viewportPages[0].pageOriginContentPx.y).isEqualTo(0f)
+        assertThat(viewportPages[1].pageOriginContentPx.y).isEqualTo(firstPageHeightPx)
     }
 
     // ==============================
@@ -1382,6 +1387,40 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
+     * 가로 위치 보존 — 이종 폭 문서([A4 세로, A4 가로, A5 세로])에서도 `computePageJumpTransform`·
+     * `computeBringIntoViewTransform` 은 offsetX 를 그대로 보존한다(원점 X 가 y 전용 접근자
+     * `pageOriginContentPx(...)?.y` 만 소비하므로 페이지마다 다른 원점 X 가 전혀 관여하지
+     * 않는다). scale=2·viewport 2000×1000 은 위 "preserves offsetX in horizontal pan regime"
+     * leg 와 같은 pan regime 조건(contentWidth 1870.8661 ≥ visibleWidthPx 1000, minOffsetX=−500,
+     * maxOffsetX=370.8661 손계산)이라 startOffsetX(10)가 clamp 범위 안에 있다.
+     */
+    @Test
+    fun `offsetX is preserved across heterogeneous width pages for jump and bringIntoView`() {
+        val document = buildHeterogeneousWidthThreePageDocument()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val startOffsetX = 10f
+
+        val jumped = viewportManager.computePageJumpTransform(
+            document = document,
+            targetPageId = document.pages[2].id, // A5 세로(가장 좁은 page)
+            currentTransform = TransformState(scale = 2f, offsetX = startOffsetX, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(jumped.offsetX - startOffsetX)).isLessThan(0.01f)
+
+        val broughtIntoView = viewportManager.computeBringIntoViewTransform(
+            document = document,
+            pageId = document.pages[0].id, // A4 세로(page1 과 원점 X 가 다른 page)
+            rectPageLocal = bandPx(0f, 20f),
+            currentTransform = TransformState(scale = 2f, offsetX = startOffsetX, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(kotlin.math.abs(broughtIntoView.offsetX - startOffsetX)).isLessThan(0.01f)
+    }
+
+    /**
      * ②-b 마지막 page 점프 → bottom-pin (손계산 리터럴, R8).
      *
      * pageTop(idx2)=3741.732, pageHeightPx=1870.866, viewportH=3000 → raw = 3741.732 +
@@ -2107,15 +2146,16 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * ⑭ **누적 등가(C17)** — [getPageViewports] 가 산출하는 각 [PageViewport.pageTopContentPx]
-     * 가 독립 산출점 `pageTopContentPx(document, page.id, dpi)`([InputCoordinateResolver],
+     * ⑭ **누적 등가(C17)** — [getPageViewports] 가 산출하는 각 [PageViewport.pageOriginContentPx]
+     * 가 독립 산출점 `pageOriginContentPx(document, page.id, dpi)`([InputCoordinateResolver],
      * `computeBringIntoViewTransform` 이 내부에서 소비하는 바로 그 SSoT)와 일치함을 전 페이지
-     * 가시(viewportH 6000, cumulative 5612.598 < 6000) 조건에서 봉인한다. 두 산출점이 각자
-     * 별도 누적 loop 를 가지므로(§2.3.2 본문 KDoc) 구조로는 소거되지 않는 등가 규약의 유일한
-     * 방어선이다.
+     * 가시(viewportH 6000, cumulative 5612.598 < 6000) 조건에서 봉인한다. 두 산출점이 같은
+     * [ViewportManagerImpl.forEachPageOrigin] 단일 순회의 같은 가산 순서에서 나오므로
+     * 이제 **정확 등식**(`isEqualTo`)으로 구조 보장을 봉인한다 — 근사(`isLessThan`)는 두 산출점이
+     * 각자 별도 누적 loop 였던 시절의 잔재다.
      */
     @Test
-    fun `getPageViewports pageTopContentPx matches pageTopContentPx SSoT when all pages fully visible`() {
+    fun `getPageViewports pageOriginContentPx matches pageOriginContentPx SSoT when all pages fully visible`() {
         val document = buildThreePagePortraitA4Document()
         val dpi = CoordinateSystem.DEFAULT_DPI
         val viewportSize = IntSize(width = 2000, height = 6000)
@@ -2130,18 +2170,18 @@ class ViewportManagerTest : BaseTest() {
 
         assertThat(viewportPages).hasSize(3)
         viewportPages.forEach { viewportPage ->
-            val expected = viewportManager.pageTopContentPx(document, viewportPage.page.id, dpi)
+            val expected = viewportManager.pageOriginContentPx(document, viewportPage.page.id, dpi)
             assertThat(expected).isNotNull()
-            assertThat(kotlin.math.abs(viewportPage.pageTopContentPx - expected!!)).isLessThan(0.01f)
+            assertThat(viewportPage.pageOriginContentPx).isEqualTo(expected)
         }
     }
 
     /**
      * ⑭ 누적 등가(C17) — 부분 가시 케이스(viewportH 1000, page idx0 만 교차). 전건 가시가
-     * 아닌 regime 에서도 두 산출점이 계속 일치함을 추가로 봉인한다.
+     * 아닌 regime 에서도 두 산출점이 계속 정확히 일치함을 추가로 봉인한다.
      */
     @Test
-    fun `getPageViewports pageTopContentPx matches pageTopContentPx SSoT under partial visibility`() {
+    fun `getPageViewports pageOriginContentPx matches pageOriginContentPx SSoT under partial visibility`() {
         val document = buildThreePagePortraitA4Document()
         val dpi = CoordinateSystem.DEFAULT_DPI
         val viewportSize = IntSize(width = 2000, height = 1000)
@@ -2157,9 +2197,39 @@ class ViewportManagerTest : BaseTest() {
         assertThat(viewportPages).isNotEmpty()
         assertThat(viewportPages.size).isLessThan(document.pages.size)
         viewportPages.forEach { viewportPage ->
-            val expected = viewportManager.pageTopContentPx(document, viewportPage.page.id, dpi)
+            val expected = viewportManager.pageOriginContentPx(document, viewportPage.page.id, dpi)
             assertThat(expected).isNotNull()
-            assertThat(kotlin.math.abs(viewportPage.pageTopContentPx - expected!!)).isLessThan(0.01f)
+            assertThat(viewportPage.pageOriginContentPx).isEqualTo(expected)
+        }
+    }
+
+    /**
+     * ⑭ 누적 등가(C17) — 이종 폭 leg([A4 세로, A4 가로, A5 세로] 전 page 가시). 폭이 같은
+     * fixture([buildThreePagePortraitA4Document])에서는 원점 X 등가가 `0f == 0f` 로 자명하므로,
+     * 이 leg 가 X 성분 등가를 비자명하게 만든다(160dpi 손 산출 리터럴).
+     */
+    @Test
+    fun `getPageViewports pageOriginContentPx matches pageOriginContentPx SSoT for heterogeneous widths`() {
+        val document = buildHeterogeneousWidthThreePageDocument()
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        val viewportSize = IntSize(width = 4000, height = 8000)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = 0f,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize,
+            dpi = dpi
+        )
+
+        assertThat(viewportPages).hasSize(3)
+        assertThat(viewportPages[0].pageOriginContentPx.x).isWithin(1e-3f).of(274.01575f)
+        assertThat(viewportPages[1].pageOriginContentPx.x).isWithin(1e-3f).of(0f)
+        assertThat(viewportPages[2].pageOriginContentPx.x).isWithin(1e-3f).of(469.29132f)
+        viewportPages.forEach { viewportPage ->
+            val expected = viewportManager.pageOriginContentPx(document, viewportPage.page.id, dpi)
+            assertThat(expected).isNotNull()
+            assertThat(viewportPage.pageOriginContentPx).isEqualTo(expected)
         }
     }
 
@@ -2282,8 +2352,155 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
+    // constrainTransformKeepingCenterAxis Tests
+    // ==============================
+    //
+    // 공통 손계산 (viewport 1000×1200, pivotX 500, dpi 160 — 1 px = 5,715 EMU):
+    //   가시 폭 = 1000 / scale. 최대 폭 W 가 가시 폭 이상이면 offsetX 범위 =
+    //   [500·(1−scale)/scale, W − (1000 − 500·(1−scale))/scale] — scale 0.25 에서 [1500, W − 2500],
+    //   scale 1 에서 [0, W − 1000]. W 가 가시 폭보다 작으면 중앙값 (W − 1000)/2 로 수렴.
+    //   보정량 = (새 W − 직전 W)/2 를 offsetX 에 먼저 더한 뒤 위 범위로 clamp.
+
+    /**
+     * 확대 상태(scale 0.25) 에서 최대 폭 6000 → 8000: 옛 중앙값 2500 이 새 중앙값 3500 으로 이동한다.
+     * 보정 없이 clamp 만 하면 2500 이 새 범위 [1500, 5500] 안이라 그대로 남는다(대조).
+     */
+    @Test
+    fun `constrainTransformKeepingCenterAxis moves old center to new center when max width grows while zoomed`() {
+        val document = buildDocumentOfSizes(pxPageSize(8_000, 900), pxPageSize(2_000, 900))
+        val viewportSize = IntSize(width = 1000, height = 1200)
+        val input = TransformState(scale = 0.25f, offsetX = 2_500f, offsetY = 0f)
+
+        val kept = viewportManager.constrainTransformKeepingCenterAxis(
+            document = document,
+            transformState = input,
+            previousContentWidthPx = 6_000f,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val clampOnly = viewportManager.constrainTransform(
+            document = document,
+            transformState = input,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kept.offsetX).isWithin(0.01f).of(3_500f)
+        assertThat(kept.scale).isEqualTo(0.25f)
+        assertThat(clampOnly.offsetX).isWithin(0.01f).of(2_500f)
+    }
+
+    /**
+     * 중앙 수렴 구간(scale 1, W 800 < 가시 폭 1000 — offsetX −100)에서 pan 구간(W 1400)으로 전이:
+     * 옛 중앙값 −100 이 보정 +300 으로 새 중앙값 200 에 도달한다. 보정 없이 clamp 만 하면 범위
+     * [0, 400] 의 하한 0 에 붙는다(대조).
+     */
+    @Test
+    fun `constrainTransformKeepingCenterAxis carries center across regime transition when max width grows`() {
+        val document = buildDocumentOfSizes(pxPageSize(1_400, 900))
+        val viewportSize = IntSize(width = 1000, height = 1200)
+        val input = TransformState(scale = 1f, offsetX = -100f, offsetY = 0f)
+
+        val kept = viewportManager.constrainTransformKeepingCenterAxis(
+            document = document,
+            transformState = input,
+            previousContentWidthPx = 800f,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val clampOnly = viewportManager.constrainTransform(
+            document = document,
+            transformState = input,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kept.offsetX).isWithin(0.01f).of(200f)
+        assertThat(clampOnly.offsetX).isWithin(0.01f).of(0f)
+    }
+
+    /**
+     * 최대 폭 축소(6000 → 4400, scale 0.25, offsetX 3500 = 옛 범위 상한): 보정 −800 으로 2700 이
+     * 되지만 새 범위 [1500, 1900] 의 상한 1900 으로 묶인다 — clamp 만 한 결과와 같다(축소로 범위가
+     * 묶는 위치는 보정 유무와 무관).
+     */
+    @Test
+    fun `constrainTransformKeepingCenterAxis lands on the same bound as clamp-only when max width shrinks`() {
+        val document = buildDocumentOfSizes(pxPageSize(4_400, 900), pxPageSize(2_000, 900))
+        val viewportSize = IntSize(width = 1000, height = 1200)
+        val input = TransformState(scale = 0.25f, offsetX = 3_500f, offsetY = 0f)
+
+        val kept = viewportManager.constrainTransformKeepingCenterAxis(
+            document = document,
+            transformState = input,
+            previousContentWidthPx = 6_000f,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val clampOnly = viewportManager.constrainTransform(
+            document = document,
+            transformState = input,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kept.offsetX).isWithin(0.01f).of(1_900f)
+        assertThat(clampOnly.offsetX).isWithin(0.01f).of(1_900f)
+    }
+
+    /**
+     * 최대 폭 불변: 직전 폭이 같은 산출(현 문서의 [ViewportManagerImpl.computeCumulativeContentWidthPx])
+     * 이면 보정량이 정확히 0 이라 결과가 clamp 만 한 결과와 같다.
+     */
+    @Test
+    fun `constrainTransformKeepingCenterAxis equals constrainTransform when max width is unchanged`() {
+        val document = buildDocumentOfSizes(pxPageSize(6_000, 900), pxPageSize(2_000, 900))
+        val viewportSize = IntSize(width = 1000, height = 1200)
+        val input = TransformState(scale = 0.25f, offsetX = 2_500f, offsetY = 0f)
+        val unchangedWidthPx =
+            viewportManager.computeCumulativeContentWidthPx(document, CoordinateSystem.DEFAULT_DPI)
+
+        val kept = viewportManager.constrainTransformKeepingCenterAxis(
+            document = document,
+            transformState = input,
+            previousContentWidthPx = unchangedWidthPx,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val clampOnly = viewportManager.constrainTransform(
+            document = document,
+            transformState = input,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kept).isEqualTo(clampOnly)
+    }
+
+    /** 미측정 viewport(폭 0)는 [constrainTransform] 과 같이 입력을 그대로 돌려준다(보정 없음). */
+    @Test
+    fun `constrainTransformKeepingCenterAxis returns input unchanged for unmeasured viewport`() {
+        val document = buildDocumentOfSizes(pxPageSize(8_000, 900), pxPageSize(2_000, 900))
+        val input = TransformState(scale = 0.25f, offsetX = 2_500f, offsetY = 0f)
+
+        val kept = viewportManager.constrainTransformKeepingCenterAxis(
+            document = document,
+            transformState = input,
+            previousContentWidthPx = 6_000f,
+            viewportSize = IntSize(width = 0, height = 1200),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kept).isSameInstanceAs(input)
+    }
+
+    // ==============================
     // Helper Methods
     // ==============================
+
+    /** 160 dpi 정수 px 치수의 [PageSize] — 1 px = 5,715 EMU. */
+    private fun pxPageSize(widthPx: Int, heightPx: Int): PageSize =
+        PageSize(widthEmu = widthPx * 5_715L, heightEmu = heightPx * 5_715L)
 
     /**
      * A4 portrait 단일 PermanentPage Document 빌드 helper.
@@ -2382,6 +2599,42 @@ class ViewportManagerTest : BaseTest() {
         return Document(
             id = DocumentId.generate(),
             pages = listOf(buildPage(), buildPage(), buildPage()),
+            metadata = null
+        )
+    }
+
+    /** [A4 세로, A4 가로, A5 세로] 이종 폭 3페이지 fixture — 원점 X 등가 leg 전용. */
+    private fun buildHeterogeneousWidthThreePageDocument(): Document = buildDocumentOfSizes(
+        PageSize.A4, // A4 세로
+        PageSize(widthEmu = 10_692_000L, heightEmu = 7_560_000L), // A4 가로
+        PageSize(widthEmu = 5_328_000L, heightEmu = 7_560_000L) // A5 세로
+    )
+
+    /** [sizes] 순서대로 40mm 여백 PermanentPage 를 갖는 문서 — 이종 폭 원점 leg 공용 fixture. */
+    private fun buildDocumentOfSizes(vararg sizes: PageSize): Document {
+        fun buildPage(size: PageSize): PermanentPage {
+            val run = Run(
+                id = RunId.generate(),
+                text = "",
+                format = SimpleTextFormat().toTextFormat()
+            )
+            val paragraph = Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(run)
+            )
+            val flow = TextFlow(paragraphs = listOf(paragraph))
+            return PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings(pageSize = size, margins = PageMargins.DEFAULT_40MM),
+                overlays = emptyList(),
+                flow = flow,
+                ephemeralPageIds = emptyList()
+            )
+        }
+        return Document(
+            id = DocumentId.generate(),
+            pages = sizes.map { buildPage(it) },
             metadata = null
         )
     }

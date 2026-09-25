@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -31,7 +32,7 @@ class SelectionLayerScreenRectTest : BaseTest() {
     @Test
     fun `computeSelectionScreenRects converts single fragment on first page with zero pageTop`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 2)
-        val page1Viewport = PageViewport(page = document.pages[0], pageTopContentPx = 0f)
+        val page1Viewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN)
         val fragment = SelectionFragment(
             pageId = document.pages[0].id,
             rects = listOf(RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L))
@@ -52,16 +53,16 @@ class SelectionLayerScreenRectTest : BaseTest() {
     }
 
     /**
-     * 두 번째 page fragment 는 `pageTopContentPx` 가산으로 `top`/`bottom` 이 그만큼 밀린다 —
-     * pageTop 가산 관측을 첫 page 결과와의 y 차이로 별도 단언한다.
+     * 두 번째 page fragment 는 `pageOriginContentPx` 가산으로 `top`/`bottom` 이 그만큼 밀린다 —
+     * 원점 가산 관측을 첫 page 결과와의 y 차이로 별도 단언한다.
      */
     @Test
-    fun `computeSelectionScreenRects adds pageTopContentPx for second page fragment`() {
+    fun `computeSelectionScreenRects adds pageOriginContentPx for second page fragment`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 2)
         val pageTop = 1000f
         val pageViewports = listOf(
-            PageViewport(page = document.pages[0], pageTopContentPx = 0f),
-            PageViewport(page = document.pages[1], pageTopContentPx = pageTop)
+            PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN),
+            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx(0f, pageTop))
         )
         val sameRect = RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L)
         val fragmentOnPage1 = SelectionFragment(pageId = document.pages[0].id, rects = listOf(sameRect))
@@ -86,15 +87,45 @@ class SelectionLayerScreenRectTest : BaseTest() {
         assertThat(rect2.top - rect1.top).isWithin(0.01f).of(pageTop)
         assertThat(rect2.bottom - rect1.bottom).isWithin(0.01f).of(pageTop)
 
-        // left/right 는 page-local 좌표라 pageTop 가산 대상이 아님 — 두 결과가 동일.
+        // left/right 는 page-local 좌표라 pageTop 가산 대상이 아님 — 두 결과가 동일
+        // (원점 x 가 0 인 fixture 라 이 leg 는 y 전용 가산만 관측한다 — x 가산은 아래
+        // `computeSelectionScreenRects adds pageOriginContentPx xy on all four edges` 가 별도로 봉인).
         assertThat(rect2.left).isWithin(0.01f).of(rect1.left)
         assertThat(rect2.right).isWithin(0.01f).of(rect1.right)
+    }
+
+    /**
+     * 원점 x·y 가 모두 0 이 아니면(`PointPx(37f, 500f)`) 네 변 전부에 가산된다 — 스칼라 pageTop
+     * 시절(top/bottom 만 가산)과의 축 구분을 봉인한다.
+     */
+    @Test
+    fun `computeSelectionScreenRects adds pageOriginContentPx xy on all four edges`() {
+        val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
+        val origin = PointPx(37f, 500f)
+        val pageViewport = PageViewport(page = document.pages[0], pageOriginContentPx = origin)
+        val fragment = SelectionFragment(
+            pageId = document.pages[0].id,
+            rects = listOf(RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L))
+        )
+
+        val result = computeSelectionScreenRects(
+            fragments = listOf(fragment),
+            pageViewports = listOf(pageViewport),
+            positionCalculator = positionCalculator
+        )
+
+        assertThat(result).hasSize(1)
+        val rect = result.single()
+        assertThat(rect.left).isWithin(0.01f).of(37f)
+        assertThat(rect.top).isWithin(0.01f).of(500f)
+        assertThat(rect.right).isWithin(0.01f).of(rightPx + 37f)
+        assertThat(rect.bottom).isWithin(0.01f).of(bottomPx + 500f)
     }
 
     @Test
     fun `computeSelectionScreenRects skips fragment whose pageId is not in pageViewports`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
-        val page1Viewport = PageViewport(page = document.pages[0], pageTopContentPx = 0f)
+        val page1Viewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN)
         val fragmentOffViewport = SelectionFragment(
             pageId = PageId.generate(), // pageViewports 에 없는 pageId
             rects = listOf(RectEMU(left = 0L, top = 0L, right = 1_000_000L, bottom = 500_000L))
@@ -112,7 +143,7 @@ class SelectionLayerScreenRectTest : BaseTest() {
     @Test
     fun `computeSelectionScreenRects returns empty list for empty fragments`() {
         val document = RenderingFixtures.buildMultiPermanentPageDocument(pageCount = 1)
-        val page1Viewport = PageViewport(page = document.pages[0], pageTopContentPx = 0f)
+        val page1Viewport = PageViewport(page = document.pages[0], pageOriginContentPx = PointPx.ORIGIN)
 
         val result = computeSelectionScreenRects(
             fragments = emptyList(),

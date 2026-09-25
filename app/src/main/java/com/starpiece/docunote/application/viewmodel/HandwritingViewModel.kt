@@ -27,7 +27,7 @@ import kotlin.math.sqrt
  *
  * [ownerPageId] 는 [HandwritingViewModel.startLiveStroke] 시점의 first-hit band(펜이 닿은 page)로
  * 1회 각인되며, 진행 중 프리뷰([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
- * 의 owner pageTop 해석과 종료 커밋([HandwritingViewModel.endLiveStroke] 의
+ * 의 owner 페이지 원점 해석과 종료 커밋([HandwritingViewModel.endLiveStroke] 의
  * [EditorCommand.AddOverlay] target)이 모두 이 단일 값을 소비한다(owner=band 각인 SSoT).
  *
  * @property ownerPageId stroke 를 그리기 시작한 owner page(그린 밴드).
@@ -49,7 +49,7 @@ data class LiveStrokeState(
  * 산식 이중화 0). [ownerPageId] 는 ERASER drag 를 시작한 first-hit band 로 고정되며, drag 가 그
  * band 를 벗어난 프레임에서는 이 상태가 갱신되지 않고 [HandwritingViewModel.clearEraserCursor]
  * 로 숨겨진다 (owner page-local 절대 EMU 계약 준수 — 다른 page 의 page-local 좌표를 이 owner 의
- * pageTop 위에 얹어 그리면 커서가 이전 page 상단으로 튄다).
+ * 원점 위에 얹어 그리면 커서가 이전 page 상단으로 튄다).
  *
  * @property ownerPageId ERASER drag 를 시작한 owner page(그린 밴드).
  * @property center 지우개 중심(owner page-local EMU).
@@ -92,7 +92,7 @@ data class EraserCursorState(
  * 사용자 펜 입력 중 [liveStroke] 에 owner page(그린 밴드)와 point list 가 [LiveStrokeState] 로
  * 원자 결합되어 누적됩니다. owner 는 [startLiveStroke] 시점의 first-hit band 로 1회 각인되며,
  * 진행 중 프리뷰([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
- * 의 owner pageTop 해석과 종료 커밋([endLiveStroke] 의 [EditorCommand.AddOverlay] target)이
+ * 의 owner 페이지 원점 해석과 종료 커밋([endLiveStroke] 의 [EditorCommand.AddOverlay] target)이
  * 모두 이 단일 상태를 소비합니다(owner=band 각인 SSoT). endStroke 시점에 누적된 point list 가
  * 즉시 새 [StrokeElement] 로 packing 되어 [EditorCommand.AddOverlay] 로 dispatch 되며,
  * [liveStroke] 는 `null` 로 reset 됩니다 — Builder 패턴 회피 + Compose State 친화적 흐름.

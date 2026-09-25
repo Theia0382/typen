@@ -848,7 +848,7 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  * 핸들 판정(step1)을 page-local 변환(step2) 앞으로 둔 이유는, page-local 변환이 page clamp 로 page 밖
  * 좌표를 owner band 안으로 절단해 owner page 위/좌/우로 돌출한 핸들을 miss 시키기 때문이다. owner-page-local
  * unclamped 좌표는 절단 없이 핸들 geometry 와 직접 비교한다. in-page 핸들은 owner-local 이 page-local 과
- * ≤1 EMU 이내로 동치이므로 기존 판정과 (좌표 허용오차 내) 동일하다.
+ * 동치(X 는 정확, Y 는 절삭 순서 차로 수 EMU 이내)이므로 기존 판정과 (좌표 허용오차 내) 동일하다.
  *
  * [elementControllers] 가 null(element 조작 미배선)이면 element 판정을 건너뛰고 page hit 여부로만
  * [HitTarget.Text] / [HitTarget.Empty] 를 산출한다.
@@ -1135,10 +1135,11 @@ private fun resolveSelfOwnerLocal(
  * rotation 핸들을 이미 택일하므로 세 핸들 family 를 1지점에서 공통 커버한다.
  *
  * grabBase 는 `(ownerPageId, ownerLocalPoint)` clean owner 쌍이다 — grab seed
- * ([InputCoordinateResolver.pageLocalToContentGlobalEMU], [executeElementGrab])가 pageId 앞 누적
- * 높이(cumulativeTop)를 가산할 때 pageId 와 point 가 같은 owner 기준이라야 grab pointer 의 참
- * content-global 을 오차 0 로 낳는다. in-page 핸들은 owner-local 이 band-local 과 ≤1 EMU 이내로
- * 동치이므로 기존 band 쌍 grab 과 (좌표 허용오차 내) 동일하고, page-out 에서만 확장된다.
+ * ([InputCoordinateResolver.pageLocalToContentGlobalEMU], [executeElementGrab])가 pageId 의 page
+ * 원점(X·Y)을 가산할 때 pageId 와 point 가 같은 owner 기준이라야 grab pointer 의 참
+ * content-global 을 오차 0 로 낳는다. in-page 핸들은 owner-local 이 band-local 과 동치(X 는 정확,
+ * Y 는 절삭 순서 차로 수 EMU 이내)이므로 기존 band 쌍 grab 과 (좌표 허용오차 내) 동일하고,
+ * page-out 에서만 확장된다.
  *
  * 선택 element 가 없거나([selectedId] null) owner page 미발견 / 문서 세로 extent 밖(사상 null) /
  * 핸들 미명중이면 null 을 반환해 [resolveHit] 가 이하 body / first-select / deselect 라우팅으로
@@ -1501,7 +1502,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *    다른 page 면(owner band 이탈 프레임) 지우기·커서 갱신을 모두 건너뛰고(`hit == null` 과 동형
  *    skip) [HandwritingViewModel.clearEraserCursor] 로 커서만 숨긴다(직전 위치 잔상 대신 즉시
  *    숨김 — owner page-local 절대 EMU 계약 준수, 다른 page 의 page-local 좌표를 이 owner 의
- *    pageTop 위에 얹어 지우거나 그리는 결함 차단). 2-finger 진입 시점은 PEN path 와 동일하게
+ *    원점 위에 얹어 지우거나 그리는 결함 차단). 2-finger 진입 시점은 PEN path 와 동일하게
  *    즉시 gesture 종료 (consume 0 → outer Box pinch zoom + pan 위임) 하되, 그 전에
  *    [HandwritingViewModel.clearEraserCursor] 도 호출한다.
  * 3. **up frame** — [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
@@ -1782,7 +1783,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *    - **drag, hit.pageId != targetPageId** (owner band 이탈 프레임) → 지우기·커서 갱신을 모두
  *      건너뛴다(`hit == null` 과 동형 skip — 대상 page 고정 정책은 in-band 프레임에만 적용).
  *      시각 커서만 [HandwritingViewModel.clearEraserCursor] 로 즉시 숨긴다 — 다른 page 의
- *      page-local 좌표를 이 owner 의 pageTop 위에 얹어 그리면(owner page-local 절대 EMU 계약
+ *      page-local 좌표를 이 owner 의 원점 위에 얹어 그리면(owner page-local 절대 EMU 계약
  *      위반) 커서가 펜에서 떨어져 이전 page 상단으로 튀므로, 직전 유효 위치 보존이 아니라 즉시
  *      숨김을 택한다.
  *    - **hit == null** (영역 밖) 인 경우 frame skip(지우기·커서 모두 갱신 없음, 직전 상태 보존
@@ -1936,7 +1937,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
                     )
                 } else {
                     // owner band 이탈 프레임 — hit.point 는 다른 page 의 page-local EMU 이므로
-                    //   targetPageId 의 pageTop 위에 얹어 지우면(owner page-local 절대 EMU 계약
+                    //   targetPageId 의 원점 위에 얹어 지우면(owner page-local 절대 EMU 계약
                     //   위반) 엉뚱한 page 의 stroke 를 지운다. 지우기·커서 갱신을 모두 건너뛰고
                     //   (frame skip — hit == null 과 동형), 커서는 즉시 숨긴다 — 정지한 잔상이
                     //   시각=히트 정합 주장을 오히려 훼손한다.
@@ -2227,8 +2228,8 @@ internal fun dispatchSelectTextAtContentPixel(
 
 /**
  * 페이지 사각형 X 술어 — page-local X 가 `[0, pageWidthEmu]` 밖이면 true. 경계값(`0`·`pageWidthEmu`
- * 자신)은 안. X 원점 지식(전 page 동일 origin)은 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
- * 가 소유한다 — 이 술어는 그 결과를 폭과 비교만 한다.
+ * 자신)은 안. 페이지 원점 X 차감은 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 가
+ * 소유한다 — 이 술어는 그 결과를 폭과 비교만 한다.
  */
 internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boolean =
     localXEmu < 0L || localXEmu > pageWidthEmu
@@ -3448,10 +3449,10 @@ internal fun executeElementDrag(
  * page-local 로 정합한다(transform.offset 누적, base geometry 불변; dispatch 0 — release 시 relocate commit).
  *
  * transform.offset 누적은 element 의 절대 content 위치를 보존하는 **순수 좌표계 이동**(page 간 상수
- * pageTop 차분과 상쇄)이므로, session anchor([ElementManipulationSession.grabHit] /
+ * 원점 차분과 상쇄)이므로, session anchor([ElementManipulationSession.grabHit] /
  * [ElementManipulationSession.previousHit] / [ElementManipulationSession.rotationCenter], 모두
  * content-global) 는 owner 재귀속에 불변이라 재-seed 가 불필요하다. 결과로 element 의 effective 위치가
- * 항상 현 owner page 안에 머물러 ephemeral 렌더 레이어의 owner pageTop 주입과 정합한다.
+ * 항상 현 owner page 안에 머물러 ephemeral 렌더 레이어의 owner 원점 주입과 정합한다.
  *
  * **move 분기 한정 근거**: cross-page resize / rotate 는 지원 capability 범위 밖이므로 편입하지
  * 않는다 — oversized resize element 는 owner page-local geometry 로 남아, owner page 경계에서
@@ -3470,7 +3471,7 @@ internal fun executeElementDrag(
  * 판정만 하고 transform 산술을 재유도하지 않는다(DRY/SSoT, element 타입 분기 0 → OCP). 판정 시점은
  * move 직후 동일 프레임(렌더가 읽기 전 원자 완결)이다. band 순회는
  * [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY transform 하에서 content pixel ==
- * content-global) 에, owner pageTop 은 [InputCoordinateResolver.pageTopContentPx] SSoT 에 위임한다
+ * content-global) 에, owner 원점은 [InputCoordinateResolver.pageOriginContentPx] SSoT 에 위임한다
  * (신규 누적 loop 0, DRY). 재귀속은 프레임당 조건부 1회 — band 가 실제로 바뀔 때만.
  */
 private fun reattributeOwnerIfCrossedBand(
@@ -3480,21 +3481,23 @@ private fun reattributeOwnerIfCrossedBand(
     dpi: Float
 ) {
     val oldOwner = controller.ephemeralOwnerPageId.value ?: return
-    val oldTopPx = inputCoordinateResolver.pageTopContentPx(documentProvider(), oldOwner, dpi) ?: return
+    val old = inputCoordinateResolver.pageOriginContentPx(documentProvider(), oldOwner, dpi) ?: return
 
     // element 의 **현 실제(가시) 중심**(owner page-local) → content-global content pixel (owner
-    // pageTop 가산). move 는 base geometry([bounds]) 를 고정한 채 [ElementTransform.offset] 에
+    // 원점 가산). move 는 base geometry([bounds]) 를 고정한 채 [ElementTransform.offset] 에
     // 누적되므로(ShapeElementRebuilder/ImageElementRebuilder.rebuildMoved), 현 실제 중심은
     // base center 에 offset 을 더한 값이다 — raw [bounds] center 는 grab 시점 위치에 고정되어
     // 크로싱을 감지하지 못한다. 이 중심을 회전/리사이즈 pivot 과 공유해 controller.rotationCenter()
     // (rebuilder SSoT) 에 위임한다 — 이미지·도형 공히 bounds 중심 + offset(=가시 crop-window 중심)이라
     // crop 이미지도 band 재귀속이 가시 중심 기준으로 판정된다. transform 산술 재유도·element 타입 분기 없음.
     val effectiveCenter = controller.rotationCenter() ?: return
-    val centerContentPxX = CoordinateSystem.emuToPixel(effectiveCenter.x, dpi)
-    val centerContentPxY = CoordinateSystem.emuToPixel(effectiveCenter.y, dpi) + oldTopPx
+    val centerContentPxX = CoordinateSystem.emuToPixel(effectiveCenter.x, dpi) + old.x
+    val centerContentPxY = CoordinateSystem.emuToPixel(effectiveCenter.y, dpi) + old.y
 
     // content-global center 가 속한 band 재판정 — IDENTITY transform 이라 content pixel 이 곧
-    // content-global. band 는 세로 Y 누적으로만 결정되므로(:457) X 는 band 선택에 무영향.
+    // content-global. band 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 세로 Y 누적
+    // 소속 판정으로만 결정되므로 X 는 band 선택에 무영향이다(원점 X 가산은 content-global 정합을
+    // 위한 것일 뿐, band 판정 술어가 X 를 읽지 않는다).
     val newBand = inputCoordinateResolver.contentPixelToPageLocalEMU(
         document = documentProvider(),
         contentX = centerContentPxX,
@@ -3507,10 +3510,15 @@ private fun reattributeOwnerIfCrossedBand(
 
     if (newBand == oldOwner) return
 
-    // Δtop = old/new owner pageTop 차분(px)을 EMU 로 — transform.offset 에 누적해 effective 위치를
-    // 새 owner page-local 로 정합하되 절대 content 위치는 불변(page 간 상수 pageTop 차분과 상쇄).
-    val newTopPx = inputCoordinateResolver.pageTopContentPx(documentProvider(), newBand, dpi) ?: return
-    val deltaYEmu = CoordinateSystem.pixelToEMU(oldTopPx - newTopPx, dpi)
-    controller.rebaseOwner(newBand, deltaYEmu)
+    // Δ원점 = old/new owner 원점 차분을 EMU 로 — transform.offset 에 누적해 effective 위치를 새
+    // owner page-local 로 정합하되 절대 content 위치는 불변(page 간 상수 원점 차분과 상쇄). X 는
+    // 다른 원점 소비 경로([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] /
+    // [InputCoordinateResolver.pageLocalToContentGlobalEMU])와 같은 EMU 원점 항(각 원점을 EMU 화한
+    // 뒤 감산)이라 px→EMU 절삭 왕복이 끼지 않고, Y 는 px 차를 먼저 구한 뒤 EMU 화하는 기존 형태를
+    // 유지한다(비트 동일 보존).
+    val new = inputCoordinateResolver.pageOriginContentPx(documentProvider(), newBand, dpi) ?: return
+    val deltaXEmu = CoordinateSystem.pixelToEMU(old.x, dpi) - CoordinateSystem.pixelToEMU(new.x, dpi)
+    val deltaYEmu = CoordinateSystem.pixelToEMU(old.y - new.y, dpi)
+    controller.rebaseOwner(newBand, deltaXEmu, deltaYEmu)
 }
 

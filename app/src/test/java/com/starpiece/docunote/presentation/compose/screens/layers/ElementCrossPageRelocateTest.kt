@@ -155,7 +155,9 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.rebaseCount).isEqualTo(1)
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
 
-        // ① 크로싱 연속 — rebase 전/후 중심의 content-global 절대위치(px)가 연속.
+        // ① 크로싱 연속 — rebase 전/후 중심의 content-global 절대위치(px)가 연속(X·Y 공히).
+        assertThat(abs(ctx.preRebaseCenterGlobalPxX - ctx.postRebaseCenterGlobalPxX))
+            .isLessThan(continuityTolPx)
         assertThat(abs(ctx.preRebaseCenterGlobalPxY - ctx.postRebaseCenterGlobalPxY))
             .isLessThan(continuityTolPx)
 
@@ -224,7 +226,9 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.rebaseCount).isEqualTo(1)
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
 
-        // ① 크로싱 연속.
+        // ① 크로싱 연속(X·Y 공히).
+        assertThat(abs(ctx.preRebaseCenterGlobalPxX - ctx.postRebaseCenterGlobalPxX))
+            .isLessThan(continuityTolPx)
         assertThat(abs(ctx.preRebaseCenterGlobalPxY - ctx.postRebaseCenterGlobalPxY))
             .isLessThan(continuityTolPx)
 
@@ -303,6 +307,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         // (ii) 가시 중심 기준 band 크로싱 → P2 재귀속.
         assertThat(ctx.rebaseCount).isEqualTo(1)
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
+        assertThat(abs(ctx.preRebaseCenterGlobalPxX - ctx.postRebaseCenterGlobalPxX))
+            .isLessThan(continuityTolPx)
         assertThat(abs(ctx.preRebaseCenterGlobalPxY - ctx.postRebaseCenterGlobalPxY))
             .isLessThan(continuityTolPx)
 
@@ -338,6 +344,8 @@ class ElementCrossPageRelocateTest : BaseTest() {
         val dispatched: MutableList<EditorCommand>
     ) {
         var rebaseCount: Int = 0
+        var preRebaseCenterGlobalPxX: Float = Float.NaN
+        var postRebaseCenterGlobalPxX: Float = Float.NaN
         var preRebaseCenterGlobalPxY: Float = Float.NaN
         var postRebaseCenterGlobalPxY: Float = Float.NaN
 
@@ -390,20 +398,28 @@ class ElementCrossPageRelocateTest : BaseTest() {
         // rebaseOwner 전/후 중심의 content-global 위치를 캡처한다 — rebase(순수 좌표계 이동)의 절대
         // 위치 불변식을 값 대조로 관측(재유도 없음). 실제 중심 = controller.rotationCenter() (rebuilder
         // SSoT: base bounds center + transform offset — move 는 offset 에 누적되고 bounds 는 고정).
-        every { underTest.rebaseOwner(any(), any()) } answers {
+        // X 도 Y 와 동일하게 owner 원점을 가산해 캡처한다 — 이 fixture 는 page1/page2 가 폭
+        // 동일(A4)이라 owner 원점 X 가 둘 다 0 이므로 X 연속은 자명하지만, rebaseOwner 3 인자
+        // 시그니처(가로 원점 차분)를 이 하네스가 계속 정확히 구동함을 봉인한다(폭이 다른 page
+        // 사이 비자명 X 판별은 ElementCrossWidthReattributionGuardTest 소관).
+        every { underTest.rebaseOwner(any(), any(), any()) } answers {
             val oldOwner = underTest.ephemeralOwnerPageId.value!!
-            ctx.preRebaseCenterGlobalPxY =
-                CoordinateSystem.emuToPixel(effectiveCenterY(underTest), dpi) +
-                    viewportManager.pageTopContentPx(document, oldOwner, dpi)!!
+            val oldOrigin = viewportManager.pageOriginContentPx(document, oldOwner, dpi)!!
+            ctx.preRebaseCenterGlobalPxX = CoordinateSystem.emuToPixel(effectiveCenterX(underTest), dpi) + oldOrigin.x
+            ctx.preRebaseCenterGlobalPxY = CoordinateSystem.emuToPixel(effectiveCenterY(underTest), dpi) + oldOrigin.y
             callOriginal()
             val newOwner = underTest.ephemeralOwnerPageId.value!!
-            ctx.postRebaseCenterGlobalPxY =
-                CoordinateSystem.emuToPixel(effectiveCenterY(underTest), dpi) +
-                    viewportManager.pageTopContentPx(document, newOwner, dpi)!!
+            val newOrigin = viewportManager.pageOriginContentPx(document, newOwner, dpi)!!
+            ctx.postRebaseCenterGlobalPxX = CoordinateSystem.emuToPixel(effectiveCenterX(underTest), dpi) + newOrigin.x
+            ctx.postRebaseCenterGlobalPxY = CoordinateSystem.emuToPixel(effectiveCenterY(underTest), dpi) + newOrigin.y
             ctx.rebaseCount++
         }
         return ctx
     }
+
+    /** 현 ephemeral element 의 실제 중심 X — [ElementTransformController.rotationCenter] SSoT 위임. */
+    private fun effectiveCenterX(controller: ElementTransformController<*>): Long =
+        controller.rotationCenter()!!.x
 
     /** 현 ephemeral element 의 실제 중심 Y — [ElementTransformController.rotationCenter] SSoT 위임. */
     private fun effectiveCenterY(controller: ElementTransformController<*>): Long =

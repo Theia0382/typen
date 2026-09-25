@@ -6,6 +6,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.DefaultPageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -470,11 +471,11 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
 
         // 가시 페이지 = page index 1, 3 (총 2 개).
-        // pageTopContentPx 는 본 통합 테스트에서 0f 고정
+        // pageOriginContentPx 는 본 통합 테스트에서 원점 고정
         // (page-by-page translate 의 본문 검증은 RenderingPipelineImplTest 가 담당).
         val visiblePages = listOf(
-            PageViewport(page = document.pages[1], pageTopContentPx = 0f),
-            PageViewport(page = document.pages[3], pageTopContentPx = 0f)
+            PageViewport(page = document.pages[1], pageOriginContentPx = PointPx.ORIGIN),
+            PageViewport(page = document.pages[3], pageOriginContentPx = PointPx.ORIGIN)
         )
         pipeline.renderViewport(
             canvas = canvas,

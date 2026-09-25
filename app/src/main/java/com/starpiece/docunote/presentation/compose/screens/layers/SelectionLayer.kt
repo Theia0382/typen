@@ -27,7 +27,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * placement 되어 다음을 책임진다:
  *
  * 1. **fragment → 화면 rect 변환** ([computeSelectionScreenRects]) — page-local EMU 좌표인
- *    [fragments] 를 [pageViewports] 의 `pageTopContentPx` 누적과
+ *    [fragments] 를 [pageViewports] 의 `pageOriginContentPx` 가산과
  *    [PositionCalculator.documentToScreenRect] 로 content space pixel rect list 로 바꾼다.
  *    선택 기하 질의([fragments] 산출) 자체는 호출자([EditorCanvas])가 화면
  *    [com.starpiece.docunote.domain.layout.LayoutEngine] 인스턴스로 hoist하며, 본 Composable
@@ -38,7 +38,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * # 위임 계약 (좌표 산식 단일화)
  *
  * 본 Composable 본문에는 좌표 산식이 존재하지 않는다 — `documentToScreenRect` 호출,
- * `pageTopContentPx` 가산, viewport 검색은 전량 [computePageLocalScreenRects] 안이며, 본문은 그
+ * `pageOriginContentPx` 가산, viewport 검색은 전량 [computePageLocalScreenRects] 안이며, 본문은 그
  * 호출([computeSelectionScreenRects] 경유)과 하이라이트 색상 읽기(composition),
  * `Canvas { drawSelectionHighlightContent(...) }` 로 구성된다. 좌표 산식이 이 파일 밖으로, 또는
  * 이 Composable 본문 안으로 복제되지 않는다.
@@ -96,7 +96,7 @@ fun SelectionLayer(
  * [fragments](page-local EMU 좌표)를 content space pixel [RectPx] list 로 변환한다 —
  * [SelectionLayer] 좌표 산식의 전부.
  *
- * 산식 자체는 [computePageLocalScreenRects] 에 위임한다(page culling·`pageTopContentPx` 가산
+ * 산식 자체는 [computePageLocalScreenRects] 에 위임한다(page culling·`pageOriginContentPx` 가산
  * 포함, SSoT) — fragment 별로 그 함수를 호출해 결과를 이어붙일 뿐이다.
  *
  * @return 변환된 [RectPx] list. 순서는 [fragments] → 각 fragment 의 [SelectionFragment.rects]

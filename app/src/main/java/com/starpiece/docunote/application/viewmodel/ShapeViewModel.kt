@@ -49,7 +49,7 @@ enum class ShapeDrawingMode {
  *   다른 축은 포인터를 그대로 따른다(in-band 는 항등).
  * @property style 적용할 도형 스타일
  * @property ownerPageId 도형을 그리기 시작한 owner page(그린 밴드) — [ShapeViewModel.startDrawing]
- *   시점의 first-hit band 로 1회 각인되며, 진행 중 프리뷰([ShapeLayer])의 owner pageTop 해석과 종료
+ *   시점의 first-hit band 로 1회 각인되며, 진행 중 프리뷰([ShapeLayer])의 owner 페이지 원점 해석과 종료
  *   커밋([ShapeViewModel.commitShape] 의 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay]
  *   target)이 모두 이 단일 값을 소비한다(owner=band 각인 SSoT).
  */
@@ -158,7 +158,7 @@ class ShapeViewModel(
     /**
      * 선택 도형의 ephemeral owner [PageId] (없으면 null) — controller 소유.
      *
-     * cross-page 재귀속 override 채널로, ephemeral 렌더 레이어가 owner page 의 pageTop 주입에
+     * cross-page 재귀속 override 채널로, ephemeral 렌더 레이어가 owner page 의 원점 주입에
      * 사용한다. idle fallback 은 소비자가 `?: document.findOwnerPageId(id)` 로 결합한다.
      */
     val shapeEphemeralOwnerPageId: StateFlow<PageId?> = controller.ephemeralOwnerPageId

@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.shape.model.FillStyle
@@ -138,13 +139,13 @@ internal fun revealHighlightShapeStyle(source: ShapeStyle, argb: Int): ShapeStyl
  * [RevealBandShape] 를 [buildRevealDrawItems] 가 1회 변환한 결과([RevealHighlightLayer] 의
  * `remember` 가 보존해 프레임마다 재변환하지 않는다).
  *
- * [RectItem] 은 [rect] 에 owner page top 이 이미 가산돼 있다([computePageLocalScreenRects] 와
+ * [RectItem] 은 [rect] 에 owner page 원점이 이미 가산돼 있다([computePageLocalScreenRects] 와
  * 같은 관용구). [StrokeItem]/[QuadItem]/[ShapeItem] 의 `path`/`element` 좌표는 page-local(owner
- * page top 미가산)이며, [drawRevealHighlightContent] 가 `canvas.translate` 로 그 차이를 흡수한다
+ * page 원점 미가산)이며, [drawRevealHighlightContent] 가 `canvas.translate` 로 그 차이를 흡수한다
  * ([InkPreviewLayer]/[ShapeLayer] 와 같은 관용구).
  */
 internal sealed interface RevealDrawItem {
-    /** 텍스트 줄·WholePage 본문·형상 폴백 — 단순 채움 사각형(owner page top 가산 완료). */
+    /** 텍스트 줄·WholePage 본문·형상 폴백 — 단순 채움 사각형(owner page 원점 가산 완료). */
     data class RectItem(val rect: RectPx) : RevealDrawItem
 
     /**
@@ -156,21 +157,21 @@ internal sealed interface RevealDrawItem {
         val path: Path,
         val paintStyle: Paint.Style,
         val strokeWidthPx: Float,
-        val ownerPageTopContentPx: Float
+        val ownerPageOriginContentPx: PointPx
     ) : RevealDrawItem
 
     /**
      * 도형 — draw 시점에 [ShapeRenderer.render] 로 위임한다. `shapeRenderer` 가 없으면
-     * [fallbackRect](owner page top 가산 완료)로 대신 채운다.
+     * [fallbackRect](owner page 원점 가산 완료)로 대신 채운다.
      */
     data class ShapeItem(
         val element: ShapeElement,
         val fallbackRect: RectPx,
-        val ownerPageTopContentPx: Float
+        val ownerPageOriginContentPx: PointPx
     ) : RevealDrawItem
 
     /** 이미지 회전 사각형 — 이미 변환된 4 꼭짓점을 잇는 닫힌 path(page-local px). */
-    data class QuadItem(val path: Path, val ownerPageTopContentPx: Float) : RevealDrawItem
+    data class QuadItem(val path: Path, val ownerPageOriginContentPx: PointPx) : RevealDrawItem
 }
 
 /**
@@ -218,20 +219,20 @@ internal fun buildRevealDrawItems(
     val positionDpi = positionCalculator.getDPI()
     fun emuToPx(emu: Long): Float = CoordinateSystem.emuToPixel(emu, positionDpi)
 
-    fun toScreenRect(rect: RectEMU, ownerTop: Float): RectPx = RectPx(
-        left = emuToPx(rect.left),
-        top = emuToPx(rect.top) + ownerTop,
-        right = emuToPx(rect.right),
-        bottom = emuToPx(rect.bottom) + ownerTop
+    fun toScreenRect(rect: RectEMU, origin: PointPx): RectPx = RectPx(
+        left = emuToPx(rect.left) + origin.x,
+        top = emuToPx(rect.top) + origin.y,
+        right = emuToPx(rect.right) + origin.x,
+        bottom = emuToPx(rect.bottom) + origin.y
     )
 
     bands.forEach { band ->
-        val ownerTop = pageViewports.firstOrNull { it.page.id == band.pageId }?.pageTopContentPx
+        val origin = pageViewports.firstOrNull { it.page.id == band.pageId }?.pageOriginContentPx
             ?: return@forEach
         band.shapes.forEach { shape ->
             when (shape) {
                 is RevealBandShape.Rect ->
-                    items += RevealDrawItem.RectItem(toScreenRect(shape.rect, ownerTop))
+                    items += RevealDrawItem.RectItem(toScreenRect(shape.rect, origin))
 
                 is RevealBandShape.Stroke -> {
                     val element = shape.element
@@ -239,7 +240,7 @@ internal fun buildRevealDrawItems(
                     items += if (path == null) {
                         // ERASER — outline/center path 어느 것도 없다(BrushPathBuilder.buildPath
                         // KDoc). 표시 rect 사각형으로 대체한다.
-                        RevealDrawItem.RectItem(toScreenRect(element.displayBoundsEmu(), ownerTop))
+                        RevealDrawItem.RectItem(toScreenRect(element.displayBoundsEmu(), origin))
                     } else if (element.penType == PenType.PRESSURE_PEN) {
                         // 이미 필압이 인코딩된 outline path — FILL_AND_STROKE + 여유 폭만으로
                         // 바깥으로 부풀린다(편측 확장량을 PEN/HIGHLIGHTER 경로와 맞춘다).
@@ -247,7 +248,7 @@ internal fun buildRevealDrawItems(
                             path = path,
                             paintStyle = Paint.Style.FILL_AND_STROKE,
                             strokeWidthPx = CoordinateSystem.pointToPixel(REVEAL_GLOW_MARGIN_PT, dpi),
-                            ownerPageTopContentPx = ownerTop
+                            ownerPageOriginContentPx = origin
                         )
                     } else {
                         val profile = DeterministicBrush.getProfile(element.penType)
@@ -256,7 +257,7 @@ internal fun buildRevealDrawItems(
                             path = path,
                             paintStyle = Paint.Style.STROKE,
                             strokeWidthPx = CoordinateSystem.pointToPixel(inkWidth + REVEAL_GLOW_MARGIN_PT, dpi),
-                            ownerPageTopContentPx = ownerTop
+                            ownerPageOriginContentPx = origin
                         )
                     }
                 }
@@ -264,8 +265,8 @@ internal fun buildRevealDrawItems(
                 is RevealBandShape.Shape ->
                     items += RevealDrawItem.ShapeItem(
                         element = shape.element,
-                        fallbackRect = toScreenRect(shape.fallbackRect, ownerTop),
-                        ownerPageTopContentPx = ownerTop
+                        fallbackRect = toScreenRect(shape.fallbackRect, origin),
+                        ownerPageOriginContentPx = origin
                     )
 
                 is RevealBandShape.Quad -> {
@@ -276,7 +277,7 @@ internal fun buildRevealDrawItems(
                         if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
                     }
                     path.close()
-                    items += RevealDrawItem.QuadItem(path, ownerTop)
+                    items += RevealDrawItem.QuadItem(path, origin)
                 }
             }
         }
@@ -336,7 +337,7 @@ internal fun drawRevealHighlightContent(
 
             is RevealDrawItem.StrokeItem -> {
                 canvas.save()
-                canvas.translate(0f, item.ownerPageTopContentPx)
+                canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
                 paint.reset()
                 paint.isAntiAlias = true
                 paint.style = item.paintStyle
@@ -354,7 +355,7 @@ internal fun drawRevealHighlightContent(
 
             is RevealDrawItem.QuadItem -> {
                 canvas.save()
-                canvas.translate(0f, item.ownerPageTopContentPx)
+                canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
                 paint.reset()
                 paint.isAntiAlias = true
                 paint.style = Paint.Style.FILL
@@ -380,7 +381,7 @@ internal fun drawRevealHighlightContent(
                     )
                 } else {
                     canvas.save()
-                    canvas.translate(0f, item.ownerPageTopContentPx)
+                    canvas.translate(item.ownerPageOriginContentPx.x, item.ownerPageOriginContentPx.y)
                     val original = item.element
                     val highlighted = ShapeElement(
                         id = original.id,
