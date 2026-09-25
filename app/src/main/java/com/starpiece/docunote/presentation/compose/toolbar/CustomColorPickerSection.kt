@@ -11,13 +11,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /**
  * 색상 팔레트 팝업 밖 인라인 커스텀 피커 절 — [HsvColorField](Hue 슬라이더 + SV 면)와
@@ -37,10 +42,28 @@ import androidx.compose.ui.platform.testTag
  * [ColorPaletteSelector] 가 `customPickerVisible` 로 제어). 헤더의 접기 버튼이 [onCollapse] 를
  * 호출할 뿐이다.
  *
+ * **최근 사용 색 기록** — 이 절이 열려 있는 동안의 마지막 커밋값 1건을 [onRecentColorRecorded]
+ * 로 기록한다(커밋이 한 번도 없었으면 기록하지 않는다). 기록 지점은 두 곳이다:
+ * 1. 이 컴포저블이 컴포지션을 떠날 때(`onDispose`) — 접기 버튼, 탭 전환, 표면 조건 해제(예:
+ *    도형 채우기 해제) 등 호출부가 이 컴포저블 호출 자체를 그만두는 모든 경로가 결국 이
+ *    한 사건으로 수렴한다. 트리거를 개별로 열거하지 않고 컴포저블 자신의 이탈 하나로 닫는
+ *    이유는, 트리거를 늘릴 때마다 새 게이트가 기록을 누락할 수 있기 때문이다.
+ * 2. 화면이 일시정지될 때(`ON_PAUSE`, 절은 열린 채 유지) — 절이 닫히지 않고 앱만 백그라운드로
+ *    간 사이 프로세스가 회수되면 위 1) 의 `onDispose` 가 오지 않으므로, 그 이전에 미리
+ *    기록해 둔다(전경 상태에서의 프로세스 강제 종료는 생명주기 신호 자체가 없어 이 방어선의
+ *    범위 밖이다).
+ *
+ * 두 경로 모두 같은 값을 중복 기록할 수 있으나(예: `ON_PAUSE` 뒤 곧바로 접기), 기록 소비측이
+ * 최신 값을 맨 앞으로 옮기는 정책이라 목록 결과에는 영향이 없다. 대기값은 [currentColor] 를
+ * key 로 재키잉되지 않는다 — 이 절이 열린 채로 커밋 후 다른 프리셋을 눌러 [currentColor] 가
+ * 바뀌어도(피커 base 만 재정렬될 뿐) 이미 커밋한 값의 기록 대기는 유지돼야 하기 때문이다.
+ *
  * @param currentColor 절이 (재)펼쳐질 때의 기준색 — 피커 초기값
  * @param customAlpha 커밋 RGB 에 합성할 alpha
  * @param onColorSelected 단일 커밋 콜백
  * @param onFocusClaimChanged HEX 필드의 편집형 양보(claim) 신호 — [HexColorField] 로 그대로 관통
+ * @param onRecentColorRecorded 절이 열려 있던 동안의 마지막 커밋 RGB 를 절 이탈·일시정지
+ *   시점에 전달하는 콜백 (커밋이 없었으면 호출되지 않는다)
  * @param onCollapse 절 헤더의 접기 버튼 콜백
  * @param modifier [Modifier]
  */
@@ -50,6 +73,7 @@ internal fun CustomColorPickerSection(
     customAlpha: Int,
     onColorSelected: (Int) -> Unit,
     onFocusClaimChanged: (Boolean) -> Unit,
+    onRecentColorRecorded: (Int) -> Unit,
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -59,6 +83,8 @@ internal fun CustomColorPickerSection(
         pickerRgb = rgb
         onColorSelected((customAlpha shl 24) or rgb)
     }
+    // 가드 commit 스텁 — onRecentColorRecorded 는 아직 아무 경로에서도 호출되지 않는다.
+    // 구현 commit 에서 대기값 추적 + 컴포지션 이탈·ON_PAUSE 기록으로 교체한다.
 
     Column(
         modifier = modifier

@@ -54,6 +54,10 @@ internal fun Int.toColorHexTag(): String =
  * 접두가 갈라지지 않으면 `onNodeWithTag(hex)` 가 "Expected exactly 1 node but found 2" 로
  * 파손된다. 슬롯 접두만 갈라 두고 시각 원 접두를 공유하면 그 파손이 시각 원 축에서 그대로
  * 재현되므로, 두 접두를 개별 파라미터가 아니라 이 한 쌍으로 전달해 desync 를 구조로 막는다.
+ *
+ * [RECENT] 는 위 두 쌍과 달리 표면마다 다른 [ColorButton.tagQualifier] 를 접미에 더 끼워
+ * 넣는다 — 최근 사용 색은 앱 전역 목록 하나를 여러 표면(펜·텍스트·선…)이 동시에 보여줄 수
+ * 있어, 색만으로 태그를 가르면 두 표면이 같은 색을 최근 행에 띄울 때 태그가 중복된다.
  */
 internal enum class SwatchTagScheme(val slotPrefix: String, val visualPrefix: String) {
     /** 인라인 프리셋 행 (표면당 1행). */
@@ -61,18 +65,26 @@ internal enum class SwatchTagScheme(val slotPrefix: String, val visualPrefix: St
 
     /** 팝업 전체 팔레트 그리드 — 인라인과 동시 표시된다. */
     POPUP("paletteColor-", "paletteColorVisual-"),
+
+    /** 팝업 안 최근 사용 색 행 — 표면 한정자([ColorButton.tagQualifier])와 함께 쓴다. */
+    RECENT("recentColor-", "recentColorVisual-"),
 }
 
 /**
- * 색상 스와치 버튼 — 48dp 터치 슬롯 소유 ([ToolbarDimens.SwatchTouchSlot]).
+ * 색상 스와치 버튼 — 터치 슬롯 소유 (기본 48dp, [ToolbarDimens.SwatchTouchSlot]).
  *
- * 호출자는 size 를 지정하지 않는다 — 슬롯 치수는 이 컴포넌트의 계약이다. 시각 원 지름은
- * [visualDiameter] (기본 [ToolbarDimens.SwatchVisualDiameter] = 36dp).
+ * 호출자는 size 를 지정하지 않는다 — 슬롯 치수는 이 컴포넌트의 계약이다. **예외**: [touchSlot]
+ * 파라미터로 슬롯 자체를 바꿀 수 있다 — 팔레트 팝업의 최근 사용 색 행이 팝업 폭(216dp 콘텐츠)을
+ * 그대로 유지한 채 6개를 한 행에 넣기 위해 36dp 슬롯을 쓰는 것이 유일한 소비처다. 이 예외를
+ * 쓰는 호출부는 `modifier` 로 size 를 주지 않는 계약은 그대로 지킨다 — 슬롯 값 자체를 이
+ * 파라미터로 바꿀 뿐이다. 시각 원 지름은 [visualDiameter] (기본
+ * [ToolbarDimens.SwatchVisualDiameter] = 36dp).
  *
- * **노드 구조**: 48dp 슬롯 노드 하나에 `selectable`·testTag·contentDescription 이 전부
- * 공존한다. 내부 36dp 시각 원은 별도 testTag([SwatchTagScheme.visualPrefix] + hex)를 갖는
- * 비-selectable 자식 노드다 — 시각 지름 전용 앱 테스트 가드의 lookup 앵커이며,
- * `colorButton-` 접두 필터·`Role.RadioButton` 계수 어느 쪽에도 걸리지 않는다.
+ * **노드 구조**: [touchSlot] 슬롯 노드 하나에 `selectable`·testTag·contentDescription 이 전부
+ * 공존한다. 내부 시각 원(지름 [visualDiameter])은 별도 testTag([SwatchTagScheme.visualPrefix] +
+ * hex, [tagQualifier] 가 있으면 그 사이에 끼운다)를 갖는 비-selectable 자식 노드다 — 시각 지름
+ * 전용 앱 테스트 가드의 lookup 앵커이며, 슬롯 접두 필터·`Role.RadioButton` 계수 어느 쪽에도
+ * 걸리지 않는다.
  *
  * **시각 규칙**:
  * - 비선택: 시각 원 + 1dp outline (합성 후 luminance ≥ 0.8 이면 `onSurfaceVariant`, 그 외
@@ -87,8 +99,14 @@ internal enum class SwatchTagScheme(val slotPrefix: String, val visualPrefix: St
  * @param onClick 클릭 콜백
  * @param modifier 위치·정렬 보조용 — size 전달 금지 (슬롯 치수는 이 컴포넌트의 계약)
  * @param visualDiameter 시각 원 지름
+ * @param touchSlot 터치 슬롯 한 변 길이 — 기본 [ToolbarDimens.SwatchTouchSlot](48dp). 최근
+ *   사용 색 행만 이 기본값을 넘겨 36dp 를 쓴다
  * @param tagScheme 슬롯·시각 원 testTag 접두 쌍 — 인라인 프리셋은 [SwatchTagScheme.INLINE],
- *   팝업 그리드는 [SwatchTagScheme.POPUP] (동시 표시 시 hex 중복 태그 회피)
+ *   팝업 그리드는 [SwatchTagScheme.POPUP], 팝업 최근 행은 [SwatchTagScheme.RECENT] (동시 표시
+ *   시 hex 중복 태그 회피)
+ * @param tagQualifier 태그에 hex 앞에 끼워 넣을 한정자(예: 표면 식별자) — `null` 이면 접두 +
+ *   hex 그대로([SwatchTagScheme.INLINE]·[SwatchTagScheme.POPUP] 는 항상 `null`).
+ *   [SwatchTagScheme.RECENT] 는 표면마다 다른 값을 준다
  */
 @Composable
 internal fun ColorButton(
@@ -97,15 +115,18 @@ internal fun ColorButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     visualDiameter: Dp = ToolbarDimens.SwatchVisualDiameter,
+    touchSlot: Dp = ToolbarDimens.SwatchTouchSlot,
     tagScheme: SwatchTagScheme = SwatchTagScheme.INLINE,
+    tagQualifier: String? = null,
 ) {
     val colorTag = color.toColorHexTag()
+    val taggedSuffix = if (tagQualifier != null) "$tagQualifier-$colorTag" else colorTag
 
     Box(
         modifier = modifier
-            .size(ToolbarDimens.SwatchTouchSlot)
+            .size(touchSlot)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .testTag("${tagScheme.slotPrefix}$colorTag")
+            .testTag("${tagScheme.slotPrefix}$taggedSuffix")
             .semantics { contentDescription = ColorNames.describe(color) },
         contentAlignment = Alignment.Center
     ) {
@@ -127,7 +148,7 @@ internal fun ColorButton(
             color = color,
             diameter = visualDiameter,
             drawOutline = !selected,
-            tag = "${tagScheme.visualPrefix}$colorTag",
+            tag = "${tagScheme.visualPrefix}$taggedSuffix",
         )
         if (selected) {
             Icon(

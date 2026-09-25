@@ -91,6 +91,11 @@ private val TriggerArrowIconSize = 12.dp
  * @param onFocusClaimChanged 인라인 HEX 필드의 편집형 양보(claim) 신호 — 호출부(탭 컴포저블)
  *   가 편집 화면까지 그대로 관통한다. 기본값(`{}`)은 이 컴포넌트를 단독 호스팅하는 계약
  *   테스트가 배선 없이도 동작하게 한다.
+ * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — 이 표면에 보일 목록은
+ *   [visibleRecentSwatches] 로 표면 알파 합성·자기 팔레트 중복 제외를 거친다. 기본값
+ *   (`emptyList()`)은 단독 호스팅 계약 테스트가 배선 없이도 동작하게 한다
+ * @param onRecentColorUsed 최근 행 탭 또는 커스텀 피커 절 닫힘 시 기록할 RGB 콜백. 기본값
+ *   (`{}`)은 단독 호스팅 계약 테스트가 배선 없이도 동작하게 한다
  */
 @Composable
 internal fun ColorPaletteSelector(
@@ -102,11 +107,17 @@ internal fun ColorPaletteSelector(
     presetIndices: List<Int> = listOf(0, 1, 2),
     customAlpha: Int = 0xFF,
     onFocusClaimChanged: (Boolean) -> Unit = {},
+    recentColors: List<Int> = emptyList(),
+    onRecentColorUsed: (Int) -> Unit = {},
 ) {
     // 팝업 open 상태 — 임시 UI 상태 (도메인 무접촉, LibraryItemCard.kt:229-242 동형).
     var expanded by remember { mutableStateOf(false) }
     // 인라인 커스텀 피커 절 가시 여부 — 기본 접힘.
     var customPickerVisible by remember { mutableStateOf(false) }
+    // 이 표면에 보일 최근 사용 색 — 원본 목록·이 표면 팔레트·alpha 가 바뀔 때만 재계산한다.
+    val recentSwatches = remember(recentColors, palette, customAlpha) {
+        visibleRecentSwatches(recentColors, palette, customAlpha)
+    }
 
     BackHandler(enabled = expanded) { expanded = false }
 
@@ -141,6 +152,12 @@ internal fun ColorPaletteSelector(
                         expanded = false
                         customPickerVisible = true
                     },
+                    recentSwatches = recentSwatches,
+                    surfaceTag = surfaceTag,
+                    onRecentSwatchSelected = { argb ->
+                        onColorSelected(argb)
+                        onRecentColorUsed(argb and 0x00FFFFFF)
+                    },
                 )
             }
         }
@@ -150,6 +167,7 @@ internal fun ColorPaletteSelector(
                 customAlpha = customAlpha,
                 onColorSelected = onColorSelected,
                 onFocusClaimChanged = onFocusClaimChanged,
+                onRecentColorRecorded = onRecentColorUsed,
                 onCollapse = { customPickerVisible = false },
             )
         }
