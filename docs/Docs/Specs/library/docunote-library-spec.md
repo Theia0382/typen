@@ -208,7 +208,7 @@ sequenceDiagram
 | `get` | 항목 또는 `null`(없음) | 던지지 않는다 — 취소만 전파 | — |
 | `createDocument` | 새 항목 | 빈 문서 쓰기 실패 → 문서 저장소 예외를 그대로 전파(취소 포함) | 목록 · 인덱스 무변경, 본문 파일 없음(원자 쓰기는 실패하면 목적지를 만들지 않는다) |
 | `delete` | `true` | 항목 없음 → `false` / 본문 파일이 이미 없음 → 나머지 정리를 계속해 `true`(멱등) / 본문 파일 삭제 실패 → 문서 저장소 예외 전파 / 썸네일 파일 삭제 실패 · 실패 산출물 정리 실패 → 흡수 | 예외 전파 시 썸네일 · 실패 산출물 · 목록 · 인덱스 무변경 |
-| `rename` | `true` | 공백뿐인 이름 → 인자 오류 예외 / 항목 없음 → `false` / 본문 로드 · 재기록 실패 → `false`(취소도 `false`) | 어느 실패든 목록 · 인덱스 무변경 |
+| `rename` | `true` | 비었거나 공백뿐인 이름 → 인자 오류 예외 / 항목 없음 → `false` / 본문 로드 · 재기록 실패 → `false`(취소도 `false`) | 어느 실패든 목록 · 인덱스 무변경 |
 | `saveDocument` | `SAVED` | 항목 없음 → `TARGET_ABSENT`(본문 무기록) / 본문 쓰기 실패 → 문서 저장소 예외 전파(취소 포함) / 뒤이은 썸네일 생성 실패 → 결과에 영향 없음 | 예외 전파 시 썸네일 생성 없음 |
 | `importFromStream` | 새 항목 | 단계별 예외 전파 — §7.3 | 성공 · 실패 모두 스테이징 파일을 지운다. 입력 스트림은 닫지 않는다 |
 | `exportToStream` | `true` | 항목 없음 → `false` / 복사 중 읽기 · 쓰기 실패 · 취소 → `false`(예외 비전파) / 항목 조회를 위해 잠금을 기다리는 동안의 취소 → 전파 | 출력에 이미 쓴 바이트는 남는다(§8.1). 출력 스트림은 닫지 않는다 |
@@ -231,9 +231,9 @@ sequenceDiagram
 
 | 필드 | 뜻 | 제약 |
 |---|---|---|
-| `id` | 항목 식별자(UUID) — Editor 라우트 인자이자 본문 파일 이름의 몸통 | 비어 있지 않다 |
+| `id` | 항목 식별자(UUID) — Editor 라우트 인자이자 본문 파일 이름의 몸통 | 비어 있지 않고 공백만으로 이뤄지지 않는다 |
 | `displayName` | 표시명 | 없음 — 항목 사이에 중복될 수 있다 |
-| `sourceUri` | 본문 파일의 절대 경로 | 비어 있지 않다 |
+| `sourceUri` | 본문 파일의 절대 경로 | 비어 있지 않고 공백만으로 이뤄지지 않는다 |
 | `createdAt` | 생성 시각(epoch ms) | 0 이상 |
 | `modifiedAt` | 항목 수정 시각(epoch ms) — 카드 수정일 표기와 목록 정렬의 키 | 0 이상이고 `createdAt` 이상 |
 | `fileSize` | 본문 파일의 바이트 크기, `null` 은 미측정 | `null` 또는 0 이상 |
@@ -241,7 +241,7 @@ sequenceDiagram
 | `thumbnailUpdatedAt` | 썸네일 (재)생성 완료 시각 — 카드가 썸네일 재조회의 키로 쓴다(§11.3) | `null` 또는 0 이상 |
 | `previewText` | 쓰는 곳도 읽는 곳도 없는 필드 | — |
 
-모델은 직렬화 가능 타입이고 인덱스 파일이 이 모델을 그대로 직렬화한다 — 필드를 바꾸면 인덱스 wire 가 바뀐다. 뒤에 더해진 필드(`fileSize` · `thumbnailUpdatedAt`)는 기본값 `null` 을 가져 그 필드가 없는 인덱스도 읽힌다. 제약을 어긴 값은 생성 시점에 인자 오류로 거부되며, 인덱스 로드에서는 손상으로 처리된다(§5.2).
+모델은 직렬화 가능 타입이고 인덱스 파일이 이 모델을 그대로 직렬화한다 — 필드를 바꾸면 인덱스 wire 가 바뀐다. 선택 필드(`thumbnailUri` · `previewText` · `fileSize` · `thumbnailUpdatedAt`)는 기본값 `null` 을 가져 그 필드가 없는 인덱스 항목도 읽힌다. 제약을 어긴 값은 생성 시점에 인자 오류로 거부되며, 인덱스 로드에서는 손상으로 처리된다(§5.2).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/library/model/LibraryItem.kt:LibraryItem` · `app/src/main/java/com/starpiece/docunote/domain/library/model/LibraryItem.kt:modifiedAt`
 
@@ -326,7 +326,7 @@ manifest 에서 만드는 항목:
 | 필드 | 값 |
 |---|---|
 | `id` | 파일 이름(확장자 제외) |
-| `displayName` | manifest 표시명 — 비어 있으면 id |
+| `displayName` | manifest 표시명 — 비었거나 공백뿐이면 id |
 | `sourceUri` | 파일 절대 경로 |
 | `createdAt` · `modifiedAt` | manifest 의 생성 · 수정 시각(ISO-8601 → epoch ms, 해석할 수 없으면 파일 수정 시각). 수정 시각은 생성 시각 이상으로 올린다 |
 | `fileSize` | 파일 길이 |
@@ -479,7 +479,7 @@ Missing 판정이 파일 이름만 보므로, 인덱스에 저장된 절대 경�
 
 ### 7.2 표시명과 식별 [계약]
 
-- 표시명 인자가 있으면 그대로 쓴다(검증하지 않는다). 없으면 manifest 표시명을 쓴다. manifest 표시명도 비어 있으면 manifest 부분 파싱의 규칙(§5.3)대로 스테이징 파일 이름(확장자 제외, `import-` 로 시작하는 임의 문자열)이 표시명이 된다.
+- 표시명 인자가 있으면 그대로 쓴다(검증하지 않는다). 없으면 manifest 표시명을 쓴다. manifest 표시명도 비었거나 공백뿐이면 manifest 부분 파싱의 규칙(§5.3)대로 스테이징 파일 이름(확장자 제외, `import-` 로 시작하는 임의 문자열)이 표시명이 된다.
 - id 는 언제나 새 UUID 이고, 생성 · 수정 시각은 Import 시각이다 — 파일 안의 manifest 시각은 쓰지 않는다.
 - 본문 바이트는 스테이징 파일 그대로 복사한다 — 같은 파일을 두 번 가져오면 두 항목의 본문 파일은 같은 바이트(파일 안 문서 id 포함)다.
 
@@ -612,7 +612,8 @@ Missing 판정이 파일 이름만 보므로, 인덱스에 저장된 절대 경�
 | 인덱스 로드 · 스캔 재구성 · manifest 부분 파싱 · 렌더 규약 판정 · 마커 · 사이드카 입출력 | IO 로 전환 |
 | 인덱스 · 본문 · 마커 · 사이드카 쓰기 | 원자 쓰기가 IO 로 전환 |
 | Import 스테이징 생성 · 복사 · magic 게이트, .dnote 내보내기 복사 | IO 로 전환 |
-| 썸네일 생성 작업 — 원자 교체 포함 · 확보의 파일 존재 확인 | 앱 수명 스코프 위 썸네일 디스패처(기본 Default). 생성기 구현도 Default 로 전환한다 |
+| 썸네일 생성 작업(원자 교체 포함) | 앱 수명 스코프에서 썸네일 디스패처(기본 Default)로 돈다. 생성기 구현도 Default 로 전환한다 |
+| 썸네일 확보의 파일 존재 확인 | 확보를 부른 코루틴이 썸네일 디스패처로 전환한다 |
 | 본문 파일 크기 측정 · 삭제 시 썸네일 파일 삭제 · reconcile 의 디렉터리 열거 | 호출자 디스패처 그대로 — Library 화면은 생성 · 이름 변경 · 삭제를 Main 에서 부르므로 이 호출들이 Main 에서 돈다(첫 로드를 그 연산이 맡으면 reconcile 도 Main 에서 돈다) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:initJob` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailDispatcher` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:safeLength` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator`
@@ -625,6 +626,8 @@ Missing 판정이 파일 이름만 보므로, 인덱스에 저장된 절대 경�
 | 전파된다 | 생성 · 편집 저장 · Import 의 본문 단계, 썸네일 확보의 본문 로드, 렌더 규약 판정 · 사이드카 일괄 회수 · 실패 산출물 소거의 개별 흡수(취소는 다시 던진다) |
 | 면역이다 | 삭제 · Missing 제거의 실패 산출물 정리 — 취소 불가 문맥에서 완주한다 |
 | 닿지 않는다 | 썸네일 생성 — 앱 수명 스코프에서 돌고 렌더 · 부호화에는 정지점이 없다. 확보를 요청한 쪽이 취소되면 기다림만 끊기고 생성은 끝까지 간다 |
+
+"전파된다" 는 Library 연산이 취소 예외를 직접 받는 경우의 처분이다. 문서 저장소의 로드 · 쓰기 도중 착지한 취소는 문서 저장소가 문서 예외로 바꿔 던질 수 있으며(§2.3), 그때는 각 연산이 그 예외를 받는다 — 생성 · 편집 저장 · Import 는 그 문서 예외를 전파하고, 썸네일 확보는 본문 로드 실패로 보아 `null` 을 돌려준다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:rename` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:clearFailureArtifacts` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:ensureThumbnail`
 
@@ -745,7 +748,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | [ADR-0052](/Docs/Decisions/ADR-0052-저장경로의취소면역구간) | 저장 경로의 취소 면역 구간 | 삭제 · Missing 의 실패 산출물 정리가 같은 규율로 취소에 면역이다(§9.4 · §10.4) |
 | [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) | Activity 구성 변경 처리 정책과 잔여 재생성 경로의 보장 범위 | Library 화면의 대화상자 대상 · 내보내기 대기 칸 리셋의 수용(§11.6) |
 | [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | 레이아웃 측정 정준 DPI 72f 채택과 측정·래스터 PaintPool 역할 분리 | 썸네일 격리 스택의 측정 · 래스터 풀 분리(§6.3) |
-| [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 | Library 는 로드한 문서를 자동으로 다시 저장하지 않는다 — 본문을 다시 쓰는 것은 사용자가 시작한 이름 변경뿐이다(§2.1 · §6.3) |
+| [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 | Library 는 로드한 문서를 자동으로 다시 저장하지 않는다 — Library 가 로드한 문서로 본문을 다시 쓰는 경로는 사용자가 시작한 이름 변경뿐이다(§2.1 · §6.3) |
 | [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델과 구 문서 reader 관용 정규화 | 이름 변경의 본문 재기록은 reader 관용 정규화가 적용된 문서를 쓴다. 썸네일 합성은 같은 합성 순서를 따른다(§6.3) |
 
 ---
