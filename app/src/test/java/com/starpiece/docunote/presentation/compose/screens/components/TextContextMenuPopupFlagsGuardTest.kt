@@ -1,8 +1,10 @@
 package com.starpiece.docunote.presentation.compose.screens.components
 
+import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
@@ -126,6 +128,57 @@ class TextContextMenuPopupFlagsGuardTest : BaseTest() {
             "FLAG_NOT_FOCUSABLE 이 서 있지 않다 — popup 이 window focus·IME 타깃을 탈취해" +
                 " editor Spec §18.7 를 위반한다 (flags=${flags.toString(2)})"
         ).that(flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).isNotEqualTo(0)
+    }
+
+    /**
+     * popup 창 자체는 non-focusable([FLAG_NOT_FOCUSABLE])이지만, 창 **안**의 Compose 노드는
+     * 전역 터치 모드 이탈(하드웨어 키 입력 뒤 `restoreDefaultFocus()`)이 다음 focus 대상을 찾을 때
+     * 그 카드로 자동 진입할 수 있다 — 이 leg 는 그 자동 진입을 [View.requestFocus] 호출로
+     * 재현해서 메뉴 항목이 focus 를 얻지 않는지를 본다(editor Spec §18.7 확장).
+     */
+    @Test
+    fun `텍스트 컨텍스트 메뉴 항목은 popup 창의 전역 터치 모드 이탈로도 focus 를 얻지 않는다`() {
+        val anchor = Offset(40f, 60f)
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                TextContextMenu(
+                    anchorScreenPx = anchor,
+                    actions = listOf(TextContextMenuAction.Copy, TextContextMenuAction.Paste),
+                    onAction = {},
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(FRAME_ADVANCE_MS)
+        composeTestRule.waitForIdle()
+
+        val windowManager = composeTestRule.activity.windowManager
+        val shadowWm = Shadows.shadowOf(windowManager)
+        assertWithMessage(
+            "전제 실패 — $windowManager 의 shadow 가 ShadowWindowManagerImpl 이 아니다" +
+                " (${shadowWm.javaClass})"
+        ).that(shadowWm).isInstanceOf(ShadowWindowManagerImpl::class.java)
+
+        val views = (shadowWm as ShadowWindowManagerImpl).views
+        val popupView = views.firstOrNull { it.javaClass.simpleName == POPUP_LAYOUT_VIEW_SIMPLE_NAME }
+        assertWithMessage(
+            "${POPUP_LAYOUT_VIEW_SIMPLE_NAME} view 를 windowManager.views 에서 찾지 못했다" +
+                " (등록된 view = ${views.map { it.javaClass.simpleName }})"
+        ).that(popupView).isNotNull()
+
+        composeTestRule.runOnUiThread {
+            popupView!!.requestFocus(View.FOCUS_DOWN)
+        }
+        composeTestRule.waitForIdle()
+
+        val focusedNodes = composeTestRule.onAllNodes(isFocused()).fetchSemanticsNodes()
+        assertWithMessage(
+            "popup 창(Robolectric 기본 비터치 모드)의 전역 focus 진입 시도" +
+                "(requestFocus(FOCUS_DOWN))가 메뉴 항목을 focus 하면 안 된다 — 카드가 focus 탐색" +
+                " 대상 자체에서 빠져야 한다(실측 focus 노드 ${focusedNodes.size}개)"
+        ).that(focusedNodes).isEmpty()
     }
 
     private companion object {
