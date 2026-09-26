@@ -108,12 +108,12 @@ data class CurrentPageSettings(
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
  *
- * [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.3(목표 설계 — 참고): [Document]
- * 인스턴스가 변경되었을 때만 [documentVersion] 이 증가합니다
+ * [Document] 인스턴스가 변경되었을 때만 [documentVersion] 이 증가합니다
  * (cursor / selection 만 변경된 [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] 에서는
  * 불변). Compose 는 이 값을 구독하지 않습니다 — recomposition 은 [document] / [cursor] /
- * [selection] StateFlow 가 일으키고, [documentVersion] 은 [AutoSaveController] 의 dirty 판정과
- * IME `observeModel` 관측(Presentation 계층 — 기대 상태 확인)이 참조하는 기준값입니다.
+ * [selection] StateFlow 가 일으키고(editor Spec §11.3 참고), [documentVersion] 은
+ * [AutoSaveController] 의 dirty 판정과 IME `observeModel` 관측(Presentation 계층 — 기대 상태
+ * 확인)이 참조하는 기준값입니다.
  *
  * 판정 기준은 [EditorResult.document] 가 직전 [_document.value] 와 referential equality (`!==`)
  * 를 갖는지 입니다 — Editor 의 immutable copy-on-write 정책상 mutation 이 발생하면 항상 새
@@ -251,8 +251,8 @@ class EditorViewModel(
  /**
  * [Document] 인스턴스 변경 counter.
  *
- * Compose 는 이 값을 구독하지 않습니다 — [AutoSaveController] 의 dirty 판정과 IME
- * `observeModel` 관측(Presentation 계층)이 기대 상태를 확인하는 기준값으로 씁니다.
+ * Compose 는 이 값을 구독하지 않습니다 — [AutoSaveController] 가 dirty 판정에, IME
+ * `observeModel` 관측(Presentation 계층)이 기대 상태 확인에 쓰는 기준값입니다.
  *
  * 본 [StateFlow] 는 [EditorResult.document] 가 직전 [_document.value] 와 referential equality
  * (`!==`) 를 갖지 않을 때만 1 증가합니다. cursor / selection 만 변경된 [EditorCommand.MoveCursor]
@@ -839,9 +839,9 @@ class EditorViewModel(
  * UndoStack / RedoStack 변동 0 (외부 설정은 사용자 mutation 이 아님). [_documentVersion] 은
  * 1 증가합니다 ([Document] 인스턴스가 새로움 — Compose 는 구독하지 않고, AutoSave dirty 판정과
  * IME 관측 기대 상태 기준이 갱신됩니다). [_lastOutcome] 은 [ExecutionOutcome.Success] 로 reset
- * 됩니다. [textContextMenu] 신호는 주입
- * [selection] 에서 재파생됩니다 — 비-collapsed 면 새 selection 위에 메뉴가 다시 서고(하이라이트도
- * selection 파생이므로 정합), collapsed 면 stale Caret 1회성 신호가 소거됩니다.
+ * 됩니다. [textContextMenu] 신호는 주입 [selection] 에서 재파생됩니다 — 비-collapsed 면 새
+ * selection 위에 메뉴가 다시 서고(하이라이트도 selection 파생이므로 정합), collapsed 면 stale
+ * Caret 1회성 신호가 소거됩니다.
  *
  * @param document 새 [Document] 인스턴스.
  * @param cursor 새 [Cursor] (보통 첫 paragraph 의 charOffset 0).

@@ -64,20 +64,21 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  *
  * **Design Pattern**:
  * - Unidirectional Data Flow (UDF): State down, Events up
- * - ViewModel 의존성 제거 (formattingState 파라미터만 사용)
+ * - ViewModel 에 의존하지 않는다 — 표시 상태는 전부 파라미터로 받는다
  * - Compose Best Practice: UI 컴포넌트는 State를 소유하지 않음
  *
  * ## 책임
  *
  * - 4개 탭 UI (HOME, DRAW, INSERT, LAYOUT)
  * - 탭별 도구 컨텐츠 표시
- * - 서식/렌더링 상태 반영
+ * - 파라미터로 받은 서식 · 입력 모드 · 펜 · 도형 · 이미지 · 페이지 설정 상태 반영
  * - 사용자 액션을 Callback으로 전달 (onFormatChanged, onShapeTypeChanged 등)
  *
  * ## Recomposition Optimization
  *
  * - 탭 전환 시 선택된 탭 컨텐츠만 recomposition
- * - formattingState 변경 시 해당 탭만 recomposition (파라미터 비교로 나머지 탭은 skip)
+ * - composition 에는 선택된 탭 하나만 있어 formattingState 등 파라미터가 바뀌어도 그 탭만
+ *   recomposition 된다 — 탭 Composable 은 받은 파라미터가 직전과 같으면 skip 된다
  * - SideEffect로 recomposition 횟수 추적
  *
  * @param formattingState 서식 상태 (HOME 탭용)
