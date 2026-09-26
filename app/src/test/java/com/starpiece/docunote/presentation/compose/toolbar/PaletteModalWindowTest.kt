@@ -1,9 +1,11 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import android.view.Gravity
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -31,6 +36,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -215,16 +221,40 @@ class PaletteModalWindowTest : BaseTest() {
     }
 
     /**
-     * 창 루트([android.view.ViewRootImpl] — `decorView` 의 부모)가 쥔 `LayoutParams` 사본의
-     * `fitInsetsTypes`. 이 사본은 `Window.getAttributes()` 와 다른 인스턴스로, `Window.setAttributes`
+     * 창 루트([android.view.ViewRootImpl] — `decorView` 의 부모)가 쥔 `LayoutParams` 사본
+     * 전체. 이 사본은 `Window.getAttributes()` 와 다른 인스턴스로, `Window.setAttributes`
      * 전달(`ViewRootImpl.setLayoutParams` 의 복사)과 호환 인셋 조정을 거친 값이다 — 창 쪽 값을
-     * 되읽는 자기 대입 판독과 달리, 조정 건너뜀(fit 인셋 형식을 직접 지정한 창)이 실제로 성립했는지
-     * 본다. 부모가 `ViewRootImpl` 이 아니거나 필드가 없으면 반사가 예외로 fail-loud 한다(다른
-     * 판독으로 대체하지 않는다).
+     * 되읽는 자기 대입 판독과 달리, 조정 건너뜀(fit 인셋 형식·창 크기·gravity 를 직접 지정한
+     * 창)이 실제로 성립했는지 본다. 부모가 `ViewRootImpl` 이 아니거나 필드가 없으면 반사가
+     * 예외로 fail-loud 한다(다른 판독으로 대체하지 않는다).
      */
-    private fun observedFitInsetsTypes(window: Window): Int {
+    private fun observedRootAttributes(window: Window): WindowManager.LayoutParams {
         val viewRootImpl = window.decorView.parent
-        return ReflectionHelpers.getField<WindowManager.LayoutParams>(viewRootImpl, "mWindowAttributes").fitInsetsTypes
+        return ReflectionHelpers.getField(viewRootImpl, "mWindowAttributes")
+    }
+
+    /**
+     * 카드 콘텐츠 자리를 대신하는 탐침 — [Modifier.layout] 의 측정 콜백에서 창 루트 사본의
+     * `width` · `height` · `gravity` 를 **첫 측정 1회만** [recorded] 에 기록한다(이후 측정은
+     * 대화상자 라이브러리가 콘텐츠 크기로 고정한 창 크기가 섞여 판별력을 잃는다). 창은 생산
+     * 코드와 같은 자리·같은 방법(`LocalView.current.parent as DialogWindowProvider`)으로 얻는다.
+     */
+    @androidx.compose.runtime.Composable
+    private fun firstMeasureProbeCardContent(recorded: MutableList<IntArray>) {
+        val window = (LocalView.current.parent as DialogWindowProvider).window
+        Box(
+            Modifier
+                .size(240.dp, 284.dp)
+                .testTag("paletteModalTestContent")
+                .layout { measurable, constraints ->
+                    if (recorded.isEmpty()) {
+                        val attrs = observedRootAttributes(window)
+                        recorded += intArrayOf(attrs.width, attrs.height, attrs.gravity)
+                    }
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                },
+        )
     }
 
     private fun screenPositionOf(tag: String): Offset =
@@ -276,8 +306,12 @@ class PaletteModalWindowTest : BaseTest() {
             .isEqualTo(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         assertWithMessage(
             "창 루트가 쥔 속성 사본의 fitInsetsTypes 가 0 이 아니다 — 창 frame 이 화면 전체로" +
-                " 넓어지지 않는다 (실측=${observedFitInsetsTypes(window)})"
-        ).that(observedFitInsetsTypes(window)).isEqualTo(0)
+                " 넓어지지 않는다 (실측=${observedRootAttributes(window).fitInsetsTypes})"
+        ).that(observedRootAttributes(window).fitInsetsTypes).isEqualTo(0)
+        assertWithMessage(
+            "정착 뒤 창 루트 사본의 gravity 가 TOP|START(${Gravity.TOP or Gravity.START}) 가 아니다" +
+                " (실측=${observedRootAttributes(window).gravity})"
+        ).that(observedRootAttributes(window).gravity).isEqualTo(Gravity.TOP or Gravity.START)
         assertWithMessage(
             "decorView.systemGestureExclusionRects 가 비어 있지 않다(문서화 단언 — Dialog 는 제외" +
                 " 영역을 스스로 걸지 않는다) (실측=${window.decorView.systemGestureExclusionRects})"
@@ -701,11 +735,119 @@ class PaletteModalWindowTest : BaseTest() {
         assertWithMessage("누른 순간 카드 밖이었는데 닫힘 요청이 오지 않았다").that(dismissEvents).hasSize(1)
     }
 
+    // ---- 창 콘텐츠 첫 측정의 창 루트 사본 크기·gravity ----
+
+    /**
+     * 창 콘텐츠 첫 측정 시점의 창 루트 사본이 이미 화면 전체 창 크기·원점 gravity 다 — 대화상자
+     * 라이브러리가 콘텐츠 크기로 창을 고정하기 **전**에도 창 관리자가 화면 전체·`(0,0)` 로 첫
+     * relayout 을 낸다(창 이동 애니메이션의 원천 제거).
+     */
+    @Test
+    fun `창 콘텐츠 첫 측정 시점의 창 루트 사본이 화면 전체 창 크기와 TOP START gravity다`() {
+        val recorded = mutableListOf<IntArray>()
+        hostWindow(cardContent = { firstMeasureProbeCardContent(recorded) })
+        open()
+
+        assertWithMessage(
+            "탐침이 측정되지 않았다(기록 수=${recorded.size}) — 창 콘텐츠가 한 번도 측정되지 않아" +
+                " 이 가드가 아무것도 재지 못한다"
+        ).that(recorded).hasSize(1)
+
+        val width = recorded.first()[0]
+        val height = recorded.first()[1]
+        val gravity = recorded.first()[2]
+        assertWithMessage("첫 측정 창 루트 사본의 width 가 MATCH_PARENT(-1) 가 아니다 (실측=$width)")
+            .that(width).isEqualTo(WindowManager.LayoutParams.MATCH_PARENT)
+        assertWithMessage("첫 측정 창 루트 사본의 height 가 MATCH_PARENT(-1) 가 아니다 (실측=$height)")
+            .that(height).isEqualTo(WindowManager.LayoutParams.MATCH_PARENT)
+        assertWithMessage(
+            "첫 측정 창 루트 사본의 gravity 가 TOP|START(${Gravity.TOP or Gravity.START}) 가 아니다" +
+                " (실측=$gravity)"
+        ).that(gravity).isEqualTo(Gravity.TOP or Gravity.START)
+    }
+
+    // ---- scrim 그림 여부와 카드 배치 여부의 프레임 동시성 ----
+
+    /**
+     * scrim 의 dim 표출은 카드 배치 준비(두 화면 좌표가 모두 산출됨)와 같은 판정값에 묶여
+     * 있다 — 카드가 미배치인 매 관측에서 scrim 에 배경 원소가 없고, 배치된 매 관측에서 있다.
+     * 테스트 시계를 꺼(`mainClock.autoAdvance = false`) 프레임을 손으로 밟아 그 동치가 준비
+     * 전·후 모두 성립하는지 관측한다. scrim 그림 판정은 원소 클래스만 보고 값(알파)은 보지
+     * 않는다 — scrim 알파 값 판정과 축을 분리한다. 사전조건(fail-loud) ⓐ 미배치 관측이
+     * 1회 이상 ⓑ 마지막 관측에서 배치됨 — 둘 다 성립해야 동치 판정이 공허하지 않다.
+     */
+    @Test
+    fun `scrim 그림 여부와 카드 배치 여부는 매 관측에서 동치다`() {
+        hostWindow()
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.runOnUiThread { visibleState.value = true }
+
+        var observationCount = 0
+        var unplacedObserved = false
+        var lastCardPlaced = false
+
+        for (frame in 1..MaxFrameSteps) {
+            composeTestRule.mainClock.advanceTimeByFrame()
+            composeTestRule.waitForIdle()
+
+            val scrimNodes = composeTestRule.onAllNodesWithTag("paletteModal-scrim")
+                .fetchSemanticsNodes(atLeastOneRootRequired = false)
+            if (scrimNodes.isEmpty()) continue
+
+            val cardNodes = composeTestRule.onAllNodesWithTag("paletteModal-card")
+                .fetchSemanticsNodes(atLeastOneRootRequired = false)
+            val cardPlaced = cardNodes.isNotEmpty() && cardNodes.first().layoutInfo.isPlaced
+            val scrimDrawn = scrimNodes.first().layoutInfo.getModifierInfo()
+                .any { it.modifier.javaClass.simpleName == "BackgroundElement" }
+
+            observationCount++
+            lastCardPlaced = cardPlaced
+            if (!cardPlaced) unplacedObserved = true
+
+            assertWithMessage(
+                "프레임 $frame 관측에서 scrim 그림=$scrimDrawn · 카드 배치=$cardPlaced 가 동치가" +
+                    " 아니다"
+            ).that(scrimDrawn).isEqualTo(cardPlaced)
+        }
+
+        assertWithMessage(
+            "scrim 노드가 $MaxFrameSteps 프레임 안에 한 번도 나타나지 않았다" +
+                "(observations=$observationCount) — 사전조건 판정 자체가 성립하지 않는다"
+        ).that(observationCount).isGreaterThan(0)
+        assertWithMessage("사전조건 ⓐ — 카드 미배치 관측이 한 번도 없었다").that(unplacedObserved).isTrue()
+        assertWithMessage("사전조건 ⓑ — 마지막 관측에서 카드가 배치되지 않았다").that(lastCardPlaced).isTrue()
+    }
+
+    // ---- scrim 알파 정착값 · 옛 값 비잔존 ----
+
+    /**
+     * scrim 알파는 뒤 문서가 살짝 비쳐 보이는 값(0.2)으로 pin 한다 — 정착 뒤 scrim 수식어
+     * 목록이 `Color(0x33000000)`(0.2 의 sRGB 8비트 포장) 원소를 포함하고, 옛 값
+     * `Color(0x52000000)`(0.32) 원소는 포함하지 않는다(옛 값 잔존 대조).
+     */
+    @Test
+    fun `scrim 알파는 0점2가 정착값이고 옛 알파 0점32는 남지 않는다`() {
+        hostWindow()
+        open()
+
+        val scrimModifiers = composeTestRule.onNodeWithTag("paletteModal-scrim")
+            .fetchSemanticsNode().layoutInfo.getModifierInfo()
+            .map { it.modifier }
+
+        assertWithMessage("scrim 수식어 목록에 알파 0.2 원소(Color(0x33000000))가 없다")
+            .that(scrimModifiers).contains(Modifier.background(Color(0x33000000)))
+        assertWithMessage("scrim 수식어 목록에 옛 알파 0.32 원소(Color(0x52000000))가 남아 있다")
+            .that(scrimModifiers).doesNotContain(Modifier.background(Color(0x52000000)))
+    }
+
     private companion object {
         private val DefaultAnchorX = 1000.dp
         private val DefaultAnchorY = 100.dp
         private val DefaultAnchorSize = 48.dp
         private const val DefaultAnchorSizePx = 48f
+
+        /** [scrim 그림 여부와 카드 배치 여부는 매 관측에서 동치다] 프레임 스텝 상한. */
+        private const val MaxFrameSteps = 10
 
         /** 8dp 상하 안쪽 여백(생산 코드) 을 더해 최종 카드가 240×300 이 되도록 잡은 콘텐츠 크기. */
         @androidx.compose.runtime.Composable

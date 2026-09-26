@@ -28,7 +28,8 @@ class ColorPaletteSurfaceSourceGateTest {
     /**
      * (a) `PaletteModalWindow` 가 `DialogProperties(usePlatformDefaultWidth = false,
      * decorFitsSystemWindows = false, dismissOnClickOutside = false)` 를 채택하는 유일한 창
-     * 속성 지정점이고(창 속성 넷 — dim 끔 · 전이 0 · `ADJUST_NOTHING` · `fitInsetsTypes` — 은
+     * 속성 지정점이고(창 속성 여섯 — dim 끔 · 전이 0 · `ADJUST_NOTHING` · `fitInsetsTypes` ·
+     * 창 크기 `MATCH_PARENT × MATCH_PARENT` · gravity `TOP | START` — 은
      * `configurePaletteModalWindow` 한 곳이 공개 `Window` API 로 건다), 이 파일 비주석 행에
      * `Popup(`/`PopupProperties(`/`SideEffect` 가 없고 `Dialog(` 호출이 1회뿐이며, 두 카드
      * 콘텐츠 파일 + [RecentColorRow] + [ColorPaletteSelector] 어디에도
@@ -78,6 +79,14 @@ class ColorPaletteSurfaceSourceGateTest {
             .that(ownSource).contains("SOFT_INPUT_ADJUST_NOTHING")
         assertWithMessage("PaletteModalWindow.kt 에 fitInsetsTypes 지정이 없다")
             .that(ownSource).contains("fitInsetsTypes")
+        assertWithMessage(
+            "PaletteModalWindow.kt 비주석 행에 setLayout(MATCH_PARENT, MATCH_PARENT) 호출이 없다" +
+                " — 창 크기를 화면 전체로 고정하지 않는다"
+        ).that(ownSource).containsMatch(
+            """setLayout\(\s*[\w.]*MATCH_PARENT\s*,\s*[\w.]*MATCH_PARENT\s*\)"""
+        )
+        assertWithMessage("PaletteModalWindow.kt 비주석 행에 setGravity( 호출이 없다")
+            .that(ownSource).containsMatch("""setGravity\(""")
         assertWithMessage(
             "PaletteModalWindow.kt 에 창 전이 0 지정(setWindowAnimations(0) 또는" +
                 " windowAnimations = 0)이 없다"
