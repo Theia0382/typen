@@ -315,8 +315,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream] +
  *   [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접 추출한다 —
  *   EditorScreen 의 SAF launcher 는 URI 만 dispatch 한다 (ByteArray 변환은 ImageViewModel 안 IO
- *   thread 영역, ImageViewModel.factory 의 `androidContext().contentResolver` SSoT —
- *   ViewModelModule.kt:653).
+ *   thread 영역, ImageViewModel.factory 의 `androidContext().contentResolver` SSoT 다).
  *
  * # IME 결선
  *
@@ -407,7 +406,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   context menu 의 붙여넣기 항목 활성 여부(`isTextContextMenuActionEnabled`)로 그대로
  *   반영된다(내용 read 아님).
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
- *   람다. [EditorCanvas] 로 그대로 통과해 초기 center(fit) 기준 높이 산출에 쓰인다(D12=B) —
+ *   람다. [EditorCanvas] 로 그대로 통과해 초기 center(fit) 기준 높이 산출에 쓰인다 —
  *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
  *   합류시키지 않는 경우(호스트 미결선·테스트) 기존 거동과 항등이도록 한다.
  */
@@ -469,7 +468,7 @@ fun EditorScreen(
     }
 
     // ============================================================================
-    // colorMemory state hoist (D13) — penType(PEN/PRESSURE_PEN/HIGHLIGHTER) 별 마지막
+    // colorMemory state hoist — penType(PEN/PRESSURE_PEN/HIGHLIGHTER) 별 마지막
     // 사용 색 기억. [PenTypeColorMemory.Saver] 로 직렬화하여 penConfig 와 동일하게 process
     // death / configuration change 시 회복한다. onPenConfigChanged 콜백에서
     // [resolvePenConfigChange] 를 통해 penConfig 와 함께 갱신된다.
@@ -511,7 +510,7 @@ fun EditorScreen(
         )
     }
 
-    // D6 구현 불변 2: 직전 owner 보유 상태도 rememberSaveable — 복원 직후 첫 컴포지션이 owner
+    // 직전 owner 보유 상태도 rememberSaveable — 복원 직후 첫 컴포지션이 owner
     //   변화로 오판정해 복원된 CUSTOM 명시 의도를 파생값으로 덮는 것을 막는다 (ADR-0034).
     var lastMarginSeedOwnerPageId by rememberSaveable(stateSaver = PageIdSaver) {
         mutableStateOf(currentPageSettingsState.ownerPageId)
@@ -523,7 +522,7 @@ fun EditorScreen(
     //   한다 (displayedPageSettings 동결과 동일 기법).
     val currentPage = currentPageSettingsState
 
-    // 재-seed 발화 — owner PageId 전환 시에만 (D6=B, ADR-0034). 키는 ownerPageId 단독:
+    // 재-seed 발화 — owner PageId 전환 시에만(ADR-0034). 키는 ownerPageId 단독:
     //   같은 페이지 안 settings 값 변화로는 effect 가 재시작되지 않는다 (219 재발 방지 1차 방어;
     //   2차 방어는 shouldReseedMarginPreset 이 margins 를 입력으로 받지 않는 것 자체다).
     LaunchedEffect(currentPage.ownerPageId) {
@@ -545,13 +544,13 @@ fun EditorScreen(
     val revealRequest by editorViewModel.revealRequest.collectAsState()
 
     // 텍스트 selection + context menu 신호 collect — [cursor] 와 동형(화면이 EditorCanvas 로
-    //   하향해 fragment 기하 질의의 입력 식별자로만 쓴다, P23). 메뉴 신호는
+    //   하향해 fragment 기하 질의의 입력 식별자로만 쓴다). 메뉴 신호는
     //   [EditorViewModel.textContextMenu] 가 dispatch 결과의 selection·outcome 에서 파생한다.
     val selection by editorViewModel.selection.collectAsState()
     val textContextMenuRequest by editorViewModel.textContextMenu.request.collectAsState()
 
     // ============================================================================
-    // 페이지 관리 파생 상태 (D1) — INSERT 탭 삭제 버튼 enabled + 삭제 확인
+    // 페이지 관리 파생 상태 — INSERT 탭 삭제 버튼 enabled + 삭제 확인
     //   다이얼로그 게이팅. EditorViewModel 이 SSoT — 본 화면은 collect + 표시 여부 분기만
     //   수행한다 (Document 구조 직접 접근 0).
     // ============================================================================
@@ -566,7 +565,7 @@ fun EditorScreen(
     var showDeletePageConfirm by remember { mutableStateOf(false) }
 
     // ============================================================================
-    // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) — 요청 State 하향 + handled/currentPage 콜백 상향.
+    // 사이드바 ↔ 뷰포트 양방향 채널 — 요청 State 하향 + handled/currentPage 콜백 상향.
     //   transform 소유는 EditorCanvas 가 계속 보유 (renderer Spec §12.1 계약 유지) — 여기 두 state
     //   는 "요청됨" / "현재 보이는 페이지" 만 들고, transform 자체를 계산·저장하지 않는다.
     //
@@ -584,7 +583,7 @@ fun EditorScreen(
         currentPageId = null
     }
 
-    // 1-based 평탄 인덱스 ↔ PageId 사상 — 코드베이스 유일 위치(프로덕션 호출자 1곳, R7). EphemeralPage
+    // 1-based 평탄 인덱스 ↔ PageId 사상 — 코드베이스 유일 위치(프로덕션 호출자 1곳). EphemeralPage
     //   포함 평탄 인덱스는 문서 성장으로 재배열될 수 있으나, 채널 어휘 자체는 PageId 로 고정돼
     //   있어(§2.4.1) 이 사상은 패널 표시(1-based 번호)를 위한 최종 변환 지점일 뿐이다.
     //
@@ -602,20 +601,20 @@ fun EditorScreen(
     //
     //   navigatePage 의 기준점 폴백(아래)도 이 값을 그대로 쓰므로, 소실 직후 키보드 페이지
     //   네비게이션은 1페이지가 아니라 직전 위치 근방에서 전진·후진을 재개한다 — 결함이 아니라
-    //   D2=B 정책이 사상을 경유해 자연 전파된 귀결이다.
+    //   currentPageId 소실 시 직전 유효 인덱스를 유지하는 정책이 이 사상을 거쳐 그대로 전파된 귀결이다.
     val currentPageIndexCache = remember(document.id) { CurrentPageIndexCache() }
     val currentPageIndex = remember(document, currentPageId) {
         currentPageIndexCache.resolve(document.pages, currentPageId)
     }
 
-    // 키보드 페이지 네비게이션(AC5, D5=A) — [PageNavRequest] → pageJumpRequest 하향. 사이드바와
-    //   동일 채널(D2 채널 재사용)이라 배치 정책(D3=B)·clamp 는 완전 공용이다.
+    // 키보드 페이지 네비게이션 — [PageNavRequest] → pageJumpRequest 하향. 사이드바와
+    //   위 사이드바 채널을 그대로 재사용하는 것이라 배치 정책·clamp 는 완전 공용이다.
     //
     //   pending-aware 기준 인덱스 — in-flight [pageJumpRequest] 가 있으면 그 대상에서 다음을
     //   산출한다. currentPageIndex 는 [EditorCanvas 파생 → 상향 통지 → 이 state 재구성] 왕복 후에야
     //   갱신되므로, 왕복 전 도착한 두 번째 키 이벤트가 같은 대상을 재계산해 페이지 전진이 조용히
     //   정지하는 경로(§2.4.1 "동일값 재설정 = no-op")가 열린다(bare PageUp/PageDown 은 연속 전진이
-    //   의도라 isRepeat 게이트를 두지 않는다 — R18). in-flight PageId 를 기준 삼으면 왕복 지연과
+    //   의도라 isRepeat 게이트를 두지 않는다). in-flight PageId 를 기준 삼으면 왕복 지연과
     //   무관하게 대상이 순차 전진한다.
     //
     //   소실 방어: in-flight PageId 가 문서에서 사라졌으면(indexOfFirst = −1) currentPageIndex
@@ -650,20 +649,21 @@ fun EditorScreen(
     //
     // [ShapeViewModel] 을 별도 ViewModel 로 EditorScreen 안에서 직접 hoist 한다.
     //   [HandwritingViewModel] sibling 패턴 — `koinViewModel + parametersOf(editorViewModel)`.
-    //   ViewModelModule.kt:619 의 `viewModel { (editorViewModel) -> ShapeViewModel(...) }`
-    //   factory 가 단일 진입점이다.
+    //   ViewModelModule 의 `shapeViewModel` factory(`viewModel { (editorViewModel) ->
+    //   ShapeViewModel(...) }`)가 단일 진입점이다.
     //
     // [ImageViewModel] 도
     //   동일 패턴 — `koinViewModel + parametersOf(editorViewModel, dpi)`. dpi 산출은
     //   EditorCanvas (DpiConstants.densityToDpi(LocalDensity.current.density)) 와 동일 SSoT
-    //   정합 (DPI SSoT 정본 = DpiConstants). ViewModelModule.kt:653 의
-    //   `viewModel { (editorViewModel, dpi) -> ImageViewModel(...) }` factory 의 dpi 인자.
+    //   정합 (DPI SSoT 정본 = DpiConstants). ViewModelModule 의 `imageViewModel` factory
+    //   (`viewModel { (editorViewModel, dpi) -> ImageViewModel(...) }`)의 dpi 인자.
     //
     // ## DI scope 정합
-    // EditorScope (NavBackStackEntry-scoped ViewModelStore) 에서 cascading 되므로 동일
-    // [EditorViewModel] 인스턴스가 dispatch 결선 정합 보장 — Shape: `editorViewModel.dispatch(
-    // EditorCommand.AddOverlay)` / Image: 동일 path. process death / configuration change
-    // 시 Koin scoped ViewModelStore 재사용으로 자동 회복 (HandwritingViewModel sibling 정합).
+    // [EditorViewModel] 은 NavBackStackEntry 의 ViewModelStore 로 산출된 동일 인스턴스가
+    // cascading 된다 — 편집 스코프는 편집 콘텐츠 composition 수명이다(foundation Spec §3
+    // FND-INV3). 그래서 Shape: `editorViewModel.dispatch(EditorCommand.AddOverlay)` / Image:
+    // 동일 path 로 dispatch 결선이 정합한다. process death / configuration change 시 Koin
+    // scoped ViewModelStore 재사용으로 자동 회복(HandwritingViewModel sibling 정합).
     //
     // ## DPI 산출 (LocalDensity SSoT)
     // [LocalDensity.current.density] 는 단위 dp 의 px 비율 — [DpiConstants.densityToDpi] 가
@@ -709,7 +709,7 @@ fun EditorScreen(
     // ([resolveShapeStyleTarget] — onShapeStyleChanged hub) 과 표시값과 with* builder base
     // 가 전부 [selectedShapeElement] 단일 collect 값에서 파생되므로 (동일-source 불변),
     // "표시는 element 값인데 emit base 는 다음-그리기 값" 인 base 부정합이 구조적으로
-    // 차단된다. 기존 [selectedShapeId] collect (P17-① 선택 전이 소거 트리거) 는 별개
+    // 차단된다. 기존 [selectedShapeId] collect (선택 전이 소거 트리거) 는 별개
     // 관심사로 보존한다.
     //
     // ## 도형 타입 grid 강조 안전성 (InputMode 불변 의존)
@@ -775,7 +775,7 @@ fun EditorScreen(
     // (전환형 패널 — Image 선택 중 Shape 스타일 그룹 ↔ Image 테두리 섹션 전환).
     // EditorCanvas 의 기존 selectedImageElement collect (핸들/ephemeral 용) 와는 같은
     // StateFlow 의 병행 구독으로 SSoT 는 controller 단일이다. 기존 selectedImageId collect
-    // (P17-① 선택 전이 소거 트리거) 는 별개 관심사로 보존한다.
+    // (선택 전이 소거 트리거) 는 별개 관심사로 보존한다.
     // ============================================================================
     val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
     val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
@@ -1027,7 +1027,7 @@ fun EditorScreen(
     }
 
     // ============================================================================
-    // 닫기 트리거 T1 — back press.
+    // 닫기 트리거 — back press.
     //
     // 선택 element context menu([activeContextMenuRequest]) 또는 텍스트 메뉴 신호(raw,
     // [textContextMenuRequest])가 남아 있을 때 back 입력을 가로채 각각을 닫는다. [BackHandler]
@@ -1054,15 +1054,16 @@ fun EditorScreen(
         editorViewModel.collapseSelectionIfActive()
     }
 
-    // 선택 id 소비자는 P17-① 뿐이다(P60 은 이 값을 읽지 않고 activeContextMenuRequest ·
-    // textContextMenuRequest 두 메뉴 신호만 key 로 판정한다). element 선택 해제 시 context
-    // menu 신호 소거는 ElementTransformController.deselect() 가 단독 소유한다(닫기 트리거는
-    // 신호 생산자 쪽으로 이관됐다).
+    // 선택 id 소비자는 아래 element 선택 전이 소거 effect 뿐이다(element 메뉴 신호 effect 는
+    // 이 값을 읽지 않고 activeContextMenuRequest · textContextMenuRequest 두 메뉴 신호만 key 로
+    // 판정한다). element 선택 해제 시 context menu 신호 소거는
+    // ElementTransformController.deselect() 가 단독 소유한다(닫기 트리거는 신호 생산자가
+    // 소유한다).
     val selectedShapeId by shapeViewModel.selectedShapeId.collectAsState()
     val selectedImageId by imageViewModel.selectedImageId.collectAsState()
 
     // ============================================================================
-    // P17-① element 선택 전이 시 텍스트 selection·메뉴 소거.
+    // element 선택 전이 시 텍스트 selection·메뉴 소거.
     //
     // `ElementTap` 은 텍스트 selection 을 건드리지 않으므로, element 선택이 성립하는 순간
     // (selectedShapeId / selectedImageId 가 non-null 로 전이) 이전 텍스트 selection·메뉴가
@@ -1113,14 +1114,15 @@ fun EditorScreen(
     }
 
     // ============================================================================
-    // P60 element 메뉴 신호 성립 시 텍스트 selection·메뉴 소거.
+    // element 메뉴 신호 성립 시 텍스트 selection·메뉴 소거.
     //
-    // P17-① 은 `selectedShapeId`/`selectedImageId` 를 key 로 하므로, element 가 **이미** 선택된
-    // 상태에서 element 컨텍스트 메뉴만 새로 여는 경로(선택 id 불변)에서는 발화하지 않는다 —
+    // element 선택 전이 소거 effect 는 `selectedShapeId`/`selectedImageId` 를 key 로 하므로,
+    // element 가 **이미** 선택된 상태에서 element 컨텍스트 메뉴만 새로 여는 경로(선택 id
+    // 불변)에서는 발화하지 않는다 —
     // 이 effect 가 [activeContextMenuRequest] 를 key 에 넣어 그 경로를 담당한다.
     // element 메뉴가 **먼저** 표출된 뒤 본문(page 안·element 밖)을 long-press 하는 역순은 이
     // effect 의 처분 대상이 아니다 — 제스처 엔진이 `ElementDeselect`·`TextLongPress` 를 그
-    // 순서로 산출하고 해제가 element 메뉴 신호를 함께 지우므로(P81), 텍스트 신호가 서는
+    // 순서로 산출하고 해제가 element 메뉴 신호를 함께 지우므로, 텍스트 신호가 서는
     // 프레임에는 [activeContextMenuRequest] 가 이미 null 이라 두 신호가 함께 서는 프레임 자체가
     // 생기지 않는다(라우팅 전제 — element 선택 중 본문 long-press).
     // ============================================================================
@@ -1149,8 +1151,8 @@ fun EditorScreen(
     // 바꾸는 site (onShapeTypeChanged 진입/토글 해제, 자동 TextInput 복귀 등)가 여럿이어도 동일
     // 가드가 보장되도록 한다 (해제 호출 분산 방지, SSoT).
     //
-    // P17-② — element 와 달리 텍스트 selection 은 TextInput 이 아닌 모드에서도 성립할 수 있으므로
-    // (P8), 전환 방향 불문 [EditorViewModel.collapseSelectionIfActive] 를 호출한다. TextInput 으로
+    // element 와 달리 텍스트 selection 은 TextInput 이 아닌 모드에서도 성립할 수 있으므로
+    // 전환 방향 불문 [EditorViewModel.collapseSelectionIfActive] 를 호출한다. TextInput 으로
     // **돌아올 때도** 소거해, 다른 모드에서 만들어진 보이지 않는 선택이 복귀 시 메뉴와 함께 튀어
     // 나오는 상태를 막는다(첫 composition 은 collapsed·null 이라 dispatch 0).
     // ============================================================================
@@ -1184,8 +1186,8 @@ fun EditorScreen(
     // [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream]
     // + [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접
     // 추출 — EditorScreen 의 SAF launcher 는 URI 만 dispatch. ByteArray 변환은 ImageViewModel
-    // 안 IO thread 영역, ContentResolver SSoT 는 ViewModelModule.kt:658 의
-    // `androidContext().contentResolver` (EditorScreen 의 LocalContext.current 의존 0).
+    // 안 IO thread 영역, ContentResolver SSoT 는 ViewModelModule 의 `imageViewModel` factory
+    // 의 `androidContext().contentResolver`(EditorScreen 의 LocalContext.current 의존 0).
     // ============================================================================
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -1528,7 +1530,7 @@ fun EditorScreen(
                         if (disposition == InactiveSessionKeyDisposition.Swallow) return@onPreviewKeyEvent true
                     }
                     // 키 처리 인터셉터 — 공통 조상 Box.onPreviewKeyEvent. 본문은 production 소유
-                    //   순수 함수 [handleEditorPreviewKey] (D2 pass-through 판정 SSoT)로 위임된다
+                    //   순수 함수 [handleEditorPreviewKey] (pass-through 판정 SSoT)로 위임된다
                     //   — 부수효과가 전부 콜백 인자로 노출되므로, 편집형 양보 claim 보유자가
                     //   focus 를 쥔 상태에서는 dispatch/composing 부수효과 0 으로 전 키가
                     //   pass-through 된다(하네스가 같은 함수를 직접 결선해 검증할 수 있다).
@@ -1568,11 +1570,11 @@ fun EditorScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
-                // 좌측: 페이지 썸네일 패널 — currentPage 는 EditorCanvas 파생값(D4=A)을
+                // 좌측: 페이지 썸네일 패널 — currentPage 는 EditorCanvas 파생값을
                 //   currentPageId 상향 통지 → 사상(위 currentPageIndex)을 거쳐 live 로 받는다.
                 //   선택 시 pageJumpRequest 하향 — 사이드바 경로의 인덱스 → PageId 사상 지점이다.
                 //   키보드 경로는 navigatePage 가 같은 사상을 수행하며, 두 지점 모두 document 를
-                //   보유한 EditorScreen 안에 있다(C13 — 사상은 document 보유자 단일 레이어 소관).
+                //   보유한 EditorScreen 안에 있다 — 사상은 document 보유자 단일 레이어 소관이다.
                 PageThumbnailPanel(
                     modifier = Modifier
                         .width(120.dp)
@@ -1605,8 +1607,8 @@ fun EditorScreen(
                     handwritingViewModel = handwritingViewModel,
                     cursor = cursor,
                     editorViewModel = editorViewModel,
-                    //   TextInput branch 의 CursorLayer 가
-                    //   LayoutEngine.resolveCaretPosition 을 호출한다.
+                    //   EditorCanvas 가 이 엔진으로 caret 위치를 모드 무관 상시 해상하고,
+                    //   [CursorLayer] 는 그 결과를 hoist 인자로 받는다.
                     //   editorDependencies.layoutEngine 을 직접 cascading 한다
                     //   (EditorDependencies 의 동일 인스턴스 활용).
                     layoutEngine = editorDependencies.layoutEngine,
@@ -1691,7 +1693,7 @@ fun EditorScreen(
                     onSelectedElementDismiss = onSelectedElementDismiss,
                     // 텍스트 selection + context menu 하향 전달 (state down / event up).
                     //   EditorCanvas 가 화면 layoutEngine 으로 fragment 기하를 질의하고
-                    //   (P23), anchor 산출 + Popup 표시를 담당한다 (신호 재-collect 0). 렌더 게이트
+                    //   anchor 산출 + Popup 표시를 담당한다(신호 재-collect 0). 렌더 게이트
                     //   값([renderedTextContextMenuRequest], gated)을 전달한다 — element 메뉴와의
                     //   표출 상호배제(§24.4 게이트 6번)가 이 인자 하나로 EditorCanvas 에 반영된다.
                     selection = selection,
@@ -1714,13 +1716,13 @@ fun EditorScreen(
                     },
                     onTextContextMenuDismiss = onTextContextMenuDismiss,
                     // IME 동기 훅 2개 — TextLongPress → SelectWordAt dispatch 직전/직후
-                    //   (방향키 경로 onFinalizeComposing/onResetBuffer 와 동형, P21).
+                    //   (방향키 경로 onFinalizeComposing/onResetBuffer 와 동형).
                     onTextSelectionDispatching = { imeCoordinator.finalizeComposingIfActive() },
                     onTextSelectionDispatched = {
                         imeCoordinator.resetBuffer()
                         activateImeSession(ImeSessionTrigger.LONG_PRESS)
                     },
-                    // 사이드바 ↔ 뷰포트 양방향 채널 (D2=A) 결선 — 위 pageJumpRequest/currentPageId
+                    // 사이드바 ↔ 뷰포트 양방향 채널 결선 — 위 pageJumpRequest/currentPageId
                     //   state 를 하향/상향 각각 배선한다. 인덱스 산출은 여기서 하지 않는다(사상은
                     //   currentPageIndex 단일 위치, PageThumbnailPanel 호출부).
                     pageJumpRequest = pageJumpRequest,
@@ -1966,7 +1968,7 @@ fun EditorScreen(
                         }
                     },
 
-                    // 새 페이지 삽입 (D4=B) — 대상 해상 부담 없음, 항상 활성.
+                    // 새 페이지 삽입 — 대상 해상 부담 없음, 항상 활성.
                     onPageInsertRequested = {
                         editorViewModel.insertNewPageAfterCurrentPage()
                         if (BuildConfig.DEBUG) {
@@ -1974,7 +1976,7 @@ fun EditorScreen(
                         }
                     },
 
-                    // 페이지 삭제 (D1=B — 파괴적 삭제) + UDQ-2=C 조건부 확인 게이팅.
+                    // 페이지 삭제(파괴적 삭제) + 조건부 확인 게이팅.
                     //   isCurrentPageContentEmpty(VM 파생) 가 true 면(빈 페이지) 다이얼로그 없이
                     //   즉시 dispatch, false 면(파괴될 콘텐츠 있음) 확인 다이얼로그를 연다 —
                     //   실제 dispatch 는 다이얼로그의 onConfirm 이 수행한다(아래 DeletePageConfirmDialog).
@@ -2036,8 +2038,8 @@ fun EditorScreen(
                     onFocusClaimChanged = editableFocusClaimState::onClaimChanged,
 
                     // 툴바 탭 전환 — 실제 인덱스 전이에서만 호출된다(ToolbarPanel.selectTab).
-                    //   다른 편집 대상으로 옮겨가는 신호(P17-①/②·element 메뉴 성립)와 같은
-                    //   부류라 활성 텍스트 selection 을 함께 소거한다(D14).
+                    //   다른 편집 대상으로 옮겨가는 신호(모드 전환·element 선택 전이·element 메뉴
+                    //   성립)와 같은 부류라 활성 텍스트 selection 을 함께 소거한다.
                     onTabSelected = {
                         if (BuildConfig.DEBUG) {
                             Log.d(
@@ -2154,7 +2156,10 @@ fun EditorScreen(
  * toolbar Bold 활성 상태를 볼 수 있음.
  *
  * # 빈 paragraph 처리
- * Paragraph.runs 가 비어 있으면 default [FormattingViewState] 반환 (사용자가 첫 입력 전 상태).
+ * Paragraph.runs 가 비어 있어도 alignment 는 그 Paragraph 의 실제 값을 싣는다 — pendingFormat 이
+ * 없으면 `FormattingViewState(currentAlignment = alignment)`, 있으면 그 위에 patch 를 얹은
+ * currentFormat 과 함께 같은 alignment 를 싣는다(사용자가 첫 입력 전 상태에서도 정렬 표시는
+ * 정확하다).
  *
  * @param document 현재 [Document].
  * @param cursor 현재 [Cursor].
@@ -2345,7 +2350,7 @@ internal fun ComposingFinalizeOnDisposeEffect(imeCoordinator: ImeInputCoordinato
 }
 
 // ====================================================================================
-// helper — 조상 Box.onPreviewKeyEvent 결선 본문 (D2 focus-aware pass-through SSoT)
+// helper — 조상 Box.onPreviewKeyEvent 결선 본문 (focus-aware pass-through SSoT)
 // ====================================================================================
 
 /**
@@ -2383,7 +2388,7 @@ internal fun ComposingFinalizeOnDisposeEffect(imeCoordinator: ImeInputCoordinato
  * @param onFinalizeComposing composing buffer 강제 commit 콜백.
  * @param onResetBuffer composing buffer reset 콜백.
  * @param onPageNavigate 뷰포트 전용 페이지 전환 콜백(Page Up/Down·Ctrl+Home/End) — command 를
- *   생성하지 않는다(D6=A). 기본값 없는 필수 인자다 — no-op 기본값은 결선 누락을 침묵시킨다.
+ *   생성하지 않는다. 기본값 없는 필수 인자다 — no-op 기본값은 결선 누락을 침묵시킨다.
  * @param onClipboardAction Ctrl+X/C/V 및 `Key.Cut`/`Key.Copy`/`Key.Paste` 전용 키로 산출된
  *   [ClipboardAction] 을 host 로 위임하는 콜백. 기본값 없는 필수 인자다.
  * @return 이 결선이 키를 소비했는가 (`true` = consume, `false` = pass-through).
@@ -2406,7 +2411,7 @@ internal fun handleEditorPreviewKey(
     //   갱신이 ImeTextDiff.Replace → DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
     //   char 를 삭제하여 데이터 손상이 발생할 수 있다. bare Home/End 는 두 번째 조건
     //   ([bareOnlyComposingGuardKeys])으로만 확정한다 — Ctrl+Home/End(뷰포트 페이지 전환)는
-    //   조합을 건드리지 않는 기존 처분을 보존한다(navigationOrControlKeys 8 원소 무변경).
+    //   조합을 건드리지 않는다(navigationOrControlKeys 8 원소 무변경).
     if (!editableFieldFocused &&
         (
             keyEvent.key in navigationOrControlKeys ||
@@ -2452,7 +2457,7 @@ internal fun handleEditorPreviewKey(
                 onResetBuffer()
                 true
             }
-            // Ctrl+Home/End — 뷰포트 전용 페이지 전환(D6=A, command 비생성). onFinalizeComposing/
+            // Ctrl+Home/End — 뷰포트 전용 페이지 전환(command 비생성). onFinalizeComposing/
             //   onResetBuffer 미호출(문서 불변 조작).
             CtrlShortcutAction.JumpFirstPage -> {
                 onPageNavigate(PageNavRequest.FIRST_PAGE)
@@ -2485,7 +2490,7 @@ internal fun handleEditorPreviewKey(
             onResetBuffer()
             true
         }
-        // Page Up/Down — 뷰포트 전용 페이지 전환(D6=A, command 비생성). onResetBuffer 미호출
+        // Page Up/Down — 뷰포트 전용 페이지 전환(command 비생성). onResetBuffer 미호출
         //   (문서 불변 조작).
         is BareKeyRoute.PageNavigate -> {
             onPageNavigate(route.request)
@@ -2526,10 +2531,10 @@ private fun runClipboardAction(
 // ====================================================================================
 
 /**
- * 뷰포트 전용 페이지 전환 요청(AC5, D6=A) — [EditorCommand] 를 생성하지 않는다(ADR-0012
+ * 뷰포트 전용 페이지 전환 요청 — [EditorCommand] 를 생성하지 않는다(ADR-0012
  * 비관여). [BareKeyRoute.PageNavigate] / [CtrlShortcutAction.JumpFirstPage] /
- * [CtrlShortcutAction.JumpLastPage] 가 산출해 EditorScreen 의 `navigatePage` 결선(D2 채널
- * 재사용)으로 소비된다. 사이드바 점프와 배치 정책(D3=B)·clamp 를 완전 공용한다.
+ * [CtrlShortcutAction.JumpLastPage] 가 산출해 EditorScreen 의 `navigatePage` 결선(사이드바
+ * 페이지 이동과 동일 채널 재사용)으로 소비된다. 사이드바 점프와 배치 정책·clamp 를 완전 공용한다.
  */
 internal enum class PageNavRequest { PREVIOUS_PAGE, NEXT_PAGE, FIRST_PAGE, LAST_PAGE }
 
@@ -2577,7 +2582,7 @@ internal sealed interface BareKeyRoute {
     data class Handle(val command: EditorCommand) : BareKeyRoute
 
     /**
-     * bare Page Up/Down — 뷰포트 전용 페이지 전환(D6=A) [request] 를 소비(consume=true)한다.
+     * bare Page Up/Down — 뷰포트 전용 페이지 전환 [request] 를 소비(consume=true)한다.
      * command 를 생성하지 않으며(ADR-0012 비관여), focus 자손 BasicTextField 의 InputConnection
      * 도달 0.
      */
@@ -2621,7 +2626,7 @@ internal sealed interface BareKeyRoute {
  *
  * bare PageUp/PageDown 에는 `isRepeat` 게이트를 두지 않는다(Ctrl+Home/End 와의 비대칭 —
  * 의도적) — First/Last 는 멱등이라 hold 반복이 무의미하지만, Prev/Next 는 연속 전진이 사용자
- * 의도 그 자체다(R18). 연타·hold 시 통지 왕복 지연 문제는 소비 측(EditorScreen `navigatePage`)의
+ * 의도 그 자체다. 연타·hold 시 통지 왕복 지연 문제는 소비 측(EditorScreen `navigatePage`)의
  * pending-aware 기준 인덱스가 닫는다.
  *
  * `Key.Cut`/`Key.Copy`/`Key.Paste` 는 Android `KEYCODE_CUT`/`KEYCODE_COPY`/`KEYCODE_PASTE`
@@ -2636,7 +2641,7 @@ internal sealed interface BareKeyRoute {
  *   (codePoint 로 분기하던 버그 형상)을 codePoint 주입으로 falsifiable 하게 재현할 수 있도록 하기
  *   위함이다.
  * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가 — 참이면 전 키
- *   pass-through(D2).
+ *   pass-through 한다.
  * @param shiftPressed Shift modifier 동시 눌림 여부 — 방향키/Home/End 를 [EditorCommand.MoveCursor]
  *   대신 [EditorCommand.ExtendSelection] 으로 갈리게 하는 게이트(참고: editor Spec §9.4·§23.5).
  * @return 라우팅 결정 + command 매핑을 담은 [BareKeyRoute].
@@ -2728,10 +2733,10 @@ internal enum class CtrlShortcutAction {
     /** Ctrl+Y — Redo dispatch 후 소비. */
     Redo,
 
-    /** Ctrl+Home — 뷰포트 전용 첫 페이지 전환(D6=A, command 비생성) 후 소비. */
+    /** Ctrl+Home — 뷰포트 전용 첫 페이지 전환(command 비생성) 후 소비. */
     JumpFirstPage,
 
-    /** Ctrl+End — 뷰포트 전용 마지막 페이지 전환(D6=A, command 비생성) 후 소비. */
+    /** Ctrl+End — 뷰포트 전용 마지막 페이지 전환(command 비생성) 후 소비. */
     JumpLastPage,
 
     /** Ctrl+X — 클립보드 잘라내기(editor Spec §24.4) [ClipboardAction.Cut] 위임 후 소비. */
@@ -2757,7 +2762,7 @@ internal enum class CtrlShortcutAction {
     Consume,
 
     /**
-     * 편집형 양보 claim 보유자가 focus 를 쥔 상태의 **모든** Ctrl 조합(D2) — 소비하지 않는다
+     * 편집형 양보 claim 보유자가 focus 를 쥔 상태의 **모든** Ctrl 조합 — 소비하지 않는다
      * (consume=false). 부수효과 0 으로 그 필드에 pass-through 된다 — mm 필드 focus 중 Ctrl+Z/Y
      * 도 문서 Undo/Redo 로 귀착하지 않고 필드로 통과한다.
      */
@@ -2800,7 +2805,7 @@ internal enum class CtrlShortcutAction {
  * @param transformActive element 조작 drag 진행 중 여부.
  * @param isRepeat key-repeat 로 반복 발화된 KeyDown 여부 (repeatCount>0).
  * @param editableFieldFocused 편집형 양보 claim 보유자가 focus 를 쥔 상태인가 — 참이면 전 Ctrl
- *   조합 pass-through(D2, 다른 게이트보다 우선).
+ *   조합 pass-through(다른 게이트보다 우선).
  */
 internal fun resolveCtrlShortcut(
     key: Key,
@@ -2851,7 +2856,7 @@ internal fun resolveCtrlShortcut(
             isRepeat -> CtrlShortcutAction.Consume
             else -> CtrlShortcutAction.SelectAll
         }
-        // Ctrl+Home/End — 뷰포트 전용 첫/마지막 페이지 전환(AC5, D6=A). Z/Y 와 동일 보수 정책:
+        // Ctrl+Home/End — 뷰포트 전용 첫/마지막 페이지 전환. Z/Y 와 동일 보수 정책:
         //   Shift/transform/repeat 게이트는 Consume(무동작 소비), First/Last 는 hold 반복이
         //   무의미하므로 isRepeat 도 Consume 한다.
         Key.MoveHome -> when {
