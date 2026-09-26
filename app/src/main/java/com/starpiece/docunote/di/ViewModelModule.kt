@@ -210,7 +210,7 @@ val viewModelModule = module {
  * LayoutEngine Factory
  *
  * 레이아웃 계산을 담당합니다.
- * DPI 의존 제거 — ITextMeasurement 가 EMU 반환하므로 LayoutEngineImpl 에 DPI 불필요.
+ * DPI 비의존 — ITextMeasurement 가 EMU 를 반환하므로 LayoutEngineImpl 은 DPI 를 받지 않습니다.
  *
  * @param textMeasurement ITextMeasurement 인스턴스 (Domain interface)
  * @param lineBreaker ILineBreaker 인스턴스
@@ -420,18 +420,18 @@ val viewModelModule = module {
  /**
  * EditorDependencies Editor Scope
  *
- * Editor destination 라이프사이클에 묶이는 scoped 인스턴스를 정의합니다.
- *
- * EditorDependencies 는 Editor destination 수명의 Koin custom scope 에 묶인다 —
- * `editor/{itemId}` 진입 시 생성되고, popBackStack 시 EditorScreenHost 의
- * `DisposableEffect.onDispose` 에서 close 된다.
+ * 편집 콘텐츠 composition 수명의 Koin custom scope 에 묶이는 scoped 인스턴스를 정의합니다.
+ * EditorScreenHost 가 편집 콘텐츠를 합성할 때 `editor-{itemId}` 스코프를 얻고(없으면 생성),
+ * composition 을 떠날 때 — popBackStack 과 Activity 재생성 모두 — `DisposableEffect.onDispose`
+ * 에서 close 합니다 (foundation Spec §3 FND-INV3).
  *
  * # scoped vs factory 정책
  *
  * - **scoped**: EditorDependencies — scope close에 묶이는 SSoT
  * - **factory**: 하위 의존성 (PaintPool, TextRenderer, ...) —
  * scope 내부에서 한 번씩 호출되어 scoped EditorDependencies가 캡슐화하므로
- * 결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache는 single 유지)
+ * 결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache 는 앱 수명 single 이라
+ * 스코프와 무관하게 공유)
  *
  * # ViewModel 정책
  *
