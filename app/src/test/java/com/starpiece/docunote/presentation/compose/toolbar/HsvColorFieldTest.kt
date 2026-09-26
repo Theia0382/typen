@@ -49,18 +49,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [HsvColorField]/[HexColorField] 커스텀 피커 계약 (Stage 4, UDQ-2=A) — P13 제스처당 1회
- * emit + HEX 파싱/에러.
+ * [HsvColorField]/[HexColorField] 커스텀 피커 계약 — 제스처당 1회 emit + HEX 파싱/에러.
  *
  * 계약 항목: SV 면 드래그 중 emit 0 · gesture 종료 시 1회 commit(`palettePicker-sv`) · Hue
  * 슬라이더 동일 의미론(`palettePicker-hue`) · HEX 유효 입력 1회 commit(`palettePicker-hex`) ·
- * HEX 무효 입력은 commit 없이 에러 표시만.
- *
- * # guard-first RED (Stage 4 Step1)
- *
- * [HsvColorField]/[HexColorField] 가 빈 스텁(아무 노드도 emit 하지 않음)인 시점에 본 스위트를
- * 실행하면 `onNodeWithTag(...)` 조회 전건이 노드 부재로 **단언 실패**(RED) 한다 — 컴파일은
- * 성공한다(스텁 시그니처가 이미 최종 계약과 동일하므로).
+ * HEX 무효 입력은 commit 없이 에러 표시만 · HEX 칸 라벨 위 여백·높이의 참조 외곽선 필드 동등
+ * (글꼴 배율 1배·2배).
  *
  * @see HsvColorField
  * @see HexColorField
@@ -140,7 +134,7 @@ class HsvColorFieldTest : BaseTest() {
     }
 
     /**
-     * Hue 슬라이더는 drag 중 emit 0, release 시점에 정확히 1회 commit 한다(P13).
+     * Hue 슬라이더는 drag 중 emit 0, release 시점에 정확히 1회 commit 한다.
      *
      * 값 축도 함께 본다 — 중앙(≈180°)에서 오른쪽으로 이동했으므로 hue 는 base(RED=0°)에서
      * 실제로 이동해 180° 를 넘어야 하고, sat·value 는 조작 대상이 아니라 base(1.0/0.8) 를

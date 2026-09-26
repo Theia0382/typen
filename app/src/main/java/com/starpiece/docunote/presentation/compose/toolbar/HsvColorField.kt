@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -49,7 +48,7 @@ import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.error
@@ -58,7 +57,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 
 /** SV 2D 면 높이 (폭은 호출부 `fillMaxWidth()`). */
@@ -262,7 +264,13 @@ private object HexInputTransformation : InputTransformation {
     }
 }
 
-/** Material 3 외곽선 필드의 라벨 위 여백 — 본문 소형 줄 높이(16sp)의 절반. */
+/**
+ * 라벨 위 여백 — 떠오른 라벨이 외곽선 윗변에 걸쳐 절반만큼 칸 위로 올라가는 자리(본문 소형 줄
+ * 높이 16sp 의 절반)다. 글꼴 배율을 따르며, 측정 단계에서 sp 를 화면 px 로 바로 반올림해 칸
+ * 위에 둔다 — dp 값을 거치지 않는다. dp 변환은 콘텐츠 캔버스 노드 바인딩 관문에서만 쓰고, 이
+ * 값은 그 관문을 거치지 않는 노드 치수라 dp 를 만들지 않는다. Material 3 외곽선 필드가 같은
+ * 여백을 dp 패딩으로 주는 것과 모든 밀도·글꼴 배율에서 같은 정수 px 에 이른다.
+ */
 private val HexFieldLabelTopPadding = 8.sp
 
 /** 무효 HEX 입력의 오류 의미 속성·보조 문구에 함께 쓰는 안내문. */
@@ -278,7 +286,7 @@ private const val HexFieldErrorMessage = "6자리 RRGGBB 형식이 아닙니다"
  * 상태를 그대로 두어 사용자가 치지 않은 6자리가 뜻하지 않게 commit 되는 것을 막는다
  * (`MmTextField` 의 초과 입력 거부 규약과 동형). 8자리 ARGB(`FF1976D2`)를 통째로 붙여넣는 것도
  * 같은 규칙으로 **통째 거부**되며 이는 의도된 거동이다 — 절사였다면 앞 6자 `FF1976` 이라는
- * 엉뚱한 색이 즉시 commit 된다. Done 은 이제 commit 하지 않는다 — 유효 6자리는 이미 commit
+ * 엉뚱한 색이 즉시 commit 된다. Done 은 commit 하지 않는다 — 유효 6자리는 이미 commit
  * 되어 있고 부분 입력은 값이 아니므로, Done 은 부분 입력 오류만 표시하고 focus 를 해제한다.
  * Done · blur 뒤에도 부분 입력 텍스트는 그대로 존치되며(복원하지 않는다), 다음 외부 색 변경의
  * 재동기 때 그 색의 텍스트로 대체된다.
@@ -363,7 +371,6 @@ internal fun HexColorField(
         }
     }
     val mergedTextStyle = baseTextStyle.merge(TextStyle(color = textColor))
-    val density = LocalDensity.current
 
     CompositionLocalProvider(LocalTextSelectionColors provides colors.textSelectionColors) {
         BasicTextField(
@@ -371,7 +378,16 @@ internal fun HexColorField(
             modifier = modifier
                 .fillMaxWidth()
                 .semantics(mergeDescendants = true) {}
-                .padding(top = with(density) { HexFieldLabelTopPadding.toDp() })
+                .layout { measurable, constraints ->
+                    val top = HexFieldLabelTopPadding.roundToPx()
+                    val placeable = measurable.measure(constraints.offset(vertical = -top))
+                    layout(
+                        constraints.constrainWidth(placeable.width),
+                        constraints.constrainHeight(placeable.height + top),
+                    ) {
+                        placeable.place(0, top)
+                    }
+                }
                 .then(if (isError) Modifier.semantics { error(HexFieldErrorMessage) } else Modifier)
                 .defaultMinSize(
                     minWidth = OutlinedTextFieldDefaults.MinWidth,
