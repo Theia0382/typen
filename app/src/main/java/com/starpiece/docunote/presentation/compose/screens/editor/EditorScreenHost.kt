@@ -76,8 +76,8 @@ private const val TAG = "EditorScreenHost"
  * 본 호스트는 단일
  * [EditorViewModel] 만 koinViewModel 으로 주입하고 EditorScreen 으로 cascading 합니다.
  *
- * - 렌더링 trigger 는 [EditorViewModel.documentVersion] StateFlow 구독으로 자연 처리한다
- *   (별도 RenderingViewModel 없음).
+ * - 호스트는 문서 흐름을 구독하지 않는다 — 재그리기는 [EditorScreen] 이 구독하는 문서 · 커서 ·
+ *   선택 상태가 일으킨다(별도 RenderingViewModel 없음).
  * - [AutoSaveEffect] 는 [EditorViewModel.autoSave] 로 Compose 생명주기 flush 를 위임하는
  *   얇은 어댑터다 — 트리거 구독/저장은 controller 소관.
  * - [EditorViewModel.autoSave] 의 `savingState` 를 collect 해 [EditorAppBar] 로 하향하고,
@@ -91,8 +91,9 @@ private const val TAG = "EditorScreenHost"
  *
  * 로드 시점에 [RecoverySnapshotStore.findProposable] 로 제시 가능한 복구 스냅샷을 함께
  * 조회한다. 제시 가능하면 [EditorContent] composition 이전에 [RecoveryProposalDialog] 를
- * 강제 표출해 사용자가 복구/폐기를 명시 선택하게 한다 — 선택 전에는 자동 저장이 기동할 수
- * 없으므로 사이드카가 무통보로 소멸하는 경로가 없다. 복구를 선택하면
+ * 강제 표출해 사용자가 복구/폐기를 명시 선택하게 한다 — 선택 전에는 자동 저장이 기동하지
+ * 않는다. 다만 Library 이름 변경이 본 파일 수정 시각을 바꾸면 다음 진입의 제시 판정이 미선택
+ * 사이드카를 지운다. 복구를 선택하면
  * [RecoverySnapshotStore.readDocument] 로 읽은 문서를 [EditorViewModel.installRecoveredDocument]
  * 로 주입한다(clean 마킹 없이 dirty 로 남아 표준 자동 저장이 본 파일에 영속화한다).
  *
@@ -121,8 +122,8 @@ fun EditorScreenHost(
 
     // 복구 제안에 대한 사용자 선택 — "accepted" / "declined" / null(미선택). itemId 를 Bundle
     // key 로 사용해 재진입 시에도 선택을 복원한다(Activity 재생성 엣지, editor Spec §21.4). 선택 전에는
-    // EditorContent 가 composition 되지 않으므로 자동 저장이 기동하지 않고, 그 상태에서
-    // 사이드카가 무통보 소멸하는 경로가 구조적으로 없다(I-6).
+    // EditorContent 가 composition 되지 않으므로 자동 저장이 기동하지 않는다. 다만 Library
+    // 이름 변경이 본 파일 수정 시각을 바꾸면 다음 진입의 제시 판정이 미선택 사이드카를 지운다.
     var recoveryChoice by rememberSaveable(key = itemId) { mutableStateOf<String?>(null) }
 
     // 1. itemId → LoadResult — domain 포트(DocumentRepository)만을 경유하는 단일 로드 경로.
@@ -328,7 +329,7 @@ fun EditorScreenHost(
 }
 
 /**
- * 복구 스냅샷 읽기 결과 gate — 로딩 중(null) / 손상([Corrupted], R13) / 정상([Loaded]) 3분기를
+ * 복구 스냅샷 읽기 결과 gate — 로딩 중(null) / 손상([Corrupted]) / 정상([Loaded]) 3분기를
  * 공통 렌더한다. 손상 시에는 저장소가 이미 cull 을 끝낸 상태이므로 host 는 Toast 표출만
  * 담당하고 [corruptedFallback] (디스크 본 진입 또는 [LoadFailedDialog] — 호출자가 결정)으로
  * 폴백한다.
@@ -407,7 +408,7 @@ private fun EditorContent(
     )
 
     // 5. 로드된 Document 를 EditorViewModel 에 명시 적용 — installDocument/installRecoveredDocument
-    //    의 멱등 가드가 Activity 재생성으로 인한 재호출(같은 item.id)을 no-op 으로 흡수한다(F6).
+    //    의 멱등 가드가 Activity 재생성으로 인한 재호출(같은 item.id)을 no-op 으로 흡수한다.
     //    install 대상은 디스크 원본이 아니라 editorDeps.document(이 scope 엔진 격자로 재-layout
     //    된 산출)이다 — 화면이 그리는 chain 과 install 되는 chain 을 자기정합시킨다.
     //    [recoveredEntry] 가 true 면 복구 스냅샷 진입로([installRecoveredDocument] — clean
@@ -484,9 +485,8 @@ private fun EditorContent(
     //      Saving·미확정 전이를 접는다) 렌더는 SaveFailureSnackbarHost 가 소유한다(상주
     //      표출 — action 탭·재시도 실패는 Snackbar 를 소거·재생성하지 않는다). 사용자
     //      dismiss(X) 는 그때까지 착지한 확정 판별자 전부를 억제하고, 그와 다른 확정 실패가
-    //      착지하면 재무장한다(ADR-0053). 저장 개시 표면이 이 Snackbar action 과 AppBar
-    //      Error 팝업(ADR-0054) 둘이 되어 "표출면이 하나라 연타가 in-flight 1 로 제한된다"는
-    //      창발 성질은 더 이상 성립하지 않는다 — 연타 직렬화의 실질 방벽은
+    //      착지하면 재무장한다(ADR-0053). 저장 개시 표면이 둘(Snackbar action · AppBar Error
+    //      팝업, ADR-0054)이라 연타를 표출면 하나로 제한할 수 없다 — 연타 직렬화의 방벽은
     //      `AutoSaveController` 의 saveMutex 다.
     //      `snapshotPreserved == null` 인 확정값(TARGET_ABSENT — 대상 항목 삭제로 latch 가
     //      세워진 최종값)에는 action 을 붙이지 않는다 — "지금 저장" 은 targetAbsent latch 에
@@ -496,8 +496,9 @@ private fun EditorContent(
     //      같은 위임을 공유한다. 타입 주석을 붙이지 않는다 — 소스 게이트 ⑤(b) 의
     //      `onManualSave = {` 정규식이 이 선언을 pin 한다. applicationScope 로 위임하는
     //      이유는 이 composition(화면 이탈 등)의 취소가 진행 중인 수동 저장을 끊지 않게
-    //      하기 위함이다(K3 준수 — applicationScope 는 CoroutineExceptionHandler 미보유라
-    //      runCatching 필수, 선례는 아래 :221/:285 의 recoverySnapshotStore.clear 호출과 동형).
+    //      하기 위함이다 — applicationScope 는 CoroutineExceptionHandler 를 갖지 않아
+    //      runCatching 이 필수이고, `RecoveryProposalDialog` 의 `onDiscard` 콜백에서
+    //      `recoverySnapshotStore.clear` 를 호출할 때도 같은 형태를 쓴다.
     val onManualSave = {
         applicationScope.launch { runCatching { editorViewModel.autoSave.flushNow() } }
     }
@@ -561,7 +562,7 @@ private fun EditorContent(
         }
     }
 
-    // D7/D10/D12 — 소프트 키보드가 뜨면 에디터 전체(이 호스트가 감싸는 화면 전부)가 그 위로
+    // 소프트 키보드가 뜨면 에디터 전체(이 호스트가 감싸는 화면 전부)가 그 위로
     //   축소된다. union 은 각 변의 max 를 취하는 연산이다 — add(합) 로 바꾸면 navigationBars
     //   와 ime 의 bottom 인셋이 이중 계상돼(IME 뒤에 숨은 nav bar 여백까지 더해짐) 콘텐츠가
     //   과도하게 줄어든다. 이 결선의 회귀는 EditorInsetSingleCountGuardTest 의 ime leg
@@ -573,13 +574,13 @@ private fun EditorContent(
     val contentInsets = baseInsets.union(WindowInsets.ime)
     val density = LocalDensity.current
     // 호스트가 IME 로 인해 **추가로** 소비한 bottom px — EditorCanvas 의 초기 center(fit) 기준
-    //   높이가 IME 인셋 이전 측정 높이를 쓰도록 지연 람다로 하향한다(D12=B). union 은 각 변의
+    //   높이가 IME 인셋 이전 측정 높이를 쓰도록 지연 람다로 하향한다. union 은 각 변의
     //   max 이므로 증분은 항상 0 이상이고, ime.bottom 이 systemBars.bottom 이하인 애니메이션
     //   초입 구간에서는 0 이다 — 그 구간은 캔버스도 아직 줄지 않으므로 정합한다.
     //   지연 람다인 이유: 이 값을 composition 에서 즉시 읽어 파라미터로 넘기면 (i) IME 슬라이드
     //   애니메이션 프레임마다 하위 subtree 가 재구성되고 (ii) EditorCanvas 의 onSizeChanged 가
     //   포착하는 layout 프레임과 한 프레임 어긋나는 프레임 스큐가 생겨 재-fit 이 매 프레임 도는
-    //   회귀(R35)가 재현된다. onSizeChanged 콜백 안에서 호출하면 그 프레임의 layout 과 같은
+    //   회귀가 재현된다. onSizeChanged 콜백 안에서 호출하면 그 프레임의 layout 과 같은
     //   시점의 인셋 값을 읽어 스큐가 0 이 된다.
     val imeShrinkPx: () -> Int = remember(contentInsets, baseInsets, density) {
         { contentInsets.getBottom(density) - baseInsets.getBottom(density) }
@@ -622,7 +623,7 @@ private fun EditorContent(
             //   Scaffold(topBar/bottomBar/FAB 없음)는 이 신호를 onConsumedWindowInsetsChanged
             //   로 수신해 자신의 contentWindowInsets(systemBars)를 exclude 하는 자기보정을
             //   수행한다 — 이 결선이 없으면 내부 Scaffold 가 topBar 부재로 systemBars 원값을
-            //   그대로 재계상해 4변 인셋이 이중 계상된다 (DOCUNOTE-221).
+            //   그대로 재계상해 4변 인셋이 이중 계상된다.
             //   성립 근거는 material3 1.3.0 / foundation-layout 1.7.3 (BOM 2024.09.03) 구현이며,
             //   BOM 상향으로 이 자기보정 거동이 바뀌면 EditorInsetSingleCountGuardTest 가
             //   콘텐츠 원점 4변 실측으로 감지한다 (소스 텍스트가 아니라 기하를 잰다).
