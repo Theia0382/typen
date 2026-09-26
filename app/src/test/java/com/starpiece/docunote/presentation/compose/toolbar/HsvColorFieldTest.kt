@@ -5,17 +5,27 @@ import android.content.ClipboardManager
 import android.graphics.Color as AndroidColor
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -635,5 +645,110 @@ class HsvColorFieldTest : BaseTest() {
 
         assertThat(emitted).isEmpty()
         composeRule.onNodeWithText("6자리 RRGGBB 형식이 아닙니다").assertExists()
+    }
+
+    /**
+     * [HexColorField] 의 라벨 위 여백·래퍼 높이가 참조 Material 3 외곽선 필드의 실측 실노드와
+     * 같은지를 판정한다 — 값·라벨·접두·한 줄·폭·테마 구성을 칸과 맞춘 고정 참조 노드를 나란히
+     * 세우고, 여백·라벨 배치 산식을 테스트에서 다시 유도하지 않은 채 라이브러리 노드를 오라클로
+     * 쓴다. 사용자 가시 동작이 바뀌지 않는 내부 구현 수단 교체를 지키는 보존용 leg라 — 교체
+     * 전후 어느 구현이든 이 leg 는 그린이어야 하고, 여백 수단 자체의 구조적 결함은 이 leg 가
+     * 아니라 별도의 소유자 pin 게이트가 잡는다.
+     *
+     * 병합 트리에서는 칸도 참조 필드도 라벨 글자가 자신의 병합 노드로 흡수돼 텍스트로 직접
+     * 찾을 수 없다 — 그래서 병합 해제 트리에서 각 래퍼를 조상 조건으로 걸어 "HEX" 라벨 노드를
+     * 가려낸다(래퍼당 정확히 하나가 걸려야 하며, 그렇지 않으면 노드 조회 자체가 실패한다).
+     *
+     * 글꼴 배율은 메서드 단위 [Config.fontScale] 로 주입한다 — 이러면 [LocalDensity] 가 실제
+     * 앱 실행 경로와 같은 밀도 구현을 그대로 타서, 참조 노드와 칸 노드가 서로 다른 경로로도 같은
+     * 값에 이르는지를 실제로 대조한다. 양쪽에 같은 합성 밀도 인스턴스를 직접 주입하면 두 경로가
+     * 애초에 같은 구현을 타 버려 이 대조력을 잃는다 — 그래서 주입은 배율 설정을 통해서만 하고,
+     * 포착한 배율이 설정값과 다르면(배율이 실제로 반영되지 않았으면) leg 를 약화하지 않고
+     * 그 사실을 그대로 실패로 드러낸다.
+     *
+     * 좌표는 조상 클립을 적용하지 않는 위치로 읽는다 — 라벨이 래퍼 위쪽 경계를 살짝 벗어나는
+     * 변형에서도 클립된 좌표를 쓰면 그 벗어난 정도가 가려져 판정이 공허해질 수 있다.
+     *
+     * @param expectedFontScale 이 호출을 감싼 [Config.fontScale] 설정값 — 실제로 포착한
+     *   배율과 대조해, 배율이 구성대로 반영됐는지를 두 기하 판정보다 먼저 확인한다.
+     */
+    private fun assertHexFieldLabelGeometryMatchesReference(expectedFontScale: Float) {
+        var capturedFontScale = 0f
+        composeRule.setContent {
+            DocunoteTheme {
+                capturedFontScale = LocalDensity.current.fontScale
+                Column(Modifier.padding(top = 48.dp)) {
+                    Box(Modifier.testTag("hexEq-ref")) {
+                        OutlinedTextField(
+                            value = "000000",
+                            onValueChange = {},
+                            modifier = Modifier.width(208.dp),
+                            label = { Text("HEX") },
+                            prefix = { Text("#") },
+                            singleLine = true,
+                        )
+                    }
+                    Box(Modifier.testTag("hexEq-field")) {
+                        HexColorField(
+                            color = PenColors.BLACK,
+                            onColorChanged = {},
+                            modifier = Modifier.width(208.dp),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertWithMessage(
+            "전제 실패 — 포착한 fontScale($capturedFontScale)이 설정값($expectedFontScale)과 다르다" +
+                " — 글꼴 배율이 구성대로 반영되지 않았다"
+        ).that(capturedFontScale).isEqualTo(expectedFontScale)
+
+        val refWrapper = composeRule.onNode(hasTestTag("hexEq-ref"), useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val refLabel = composeRule.onNode(
+            hasText("HEX") and hasAnyAncestor(hasTestTag("hexEq-ref")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode()
+        val fieldWrapper = composeRule.onNode(hasTestTag("hexEq-field"), useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val fieldLabel = composeRule.onNode(
+            hasText("HEX") and hasAnyAncestor(hasTestTag("hexEq-field")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode()
+
+        // 두 판정을 단언하기 전에 네 값을 모두 먼저 재둔다 — 라벨 위쪽 판정이 먼저 RED 여도
+        // 래퍼 높이 판정의 예측값을 그 실패 메시지에서 함께 읽을 수 있게 한다.
+        val refLabelTop = refLabel.positionInRoot.y - refWrapper.positionInRoot.y
+        val fieldLabelTop = fieldLabel.positionInRoot.y - fieldWrapper.positionInRoot.y
+        val refHeight = refWrapper.size.height
+        val fieldHeight = fieldWrapper.size.height
+        val geometryReport = "포착 fontScale=$capturedFontScale — 참조 라벨 위쪽=$refLabelTop ·" +
+            " 칸 라벨 위쪽=$fieldLabelTop(차이=${fieldLabelTop - refLabelTop}), 참조 래퍼 높이=" +
+            "$refHeight · 칸 래퍼 높이=$fieldHeight(차이=${fieldHeight - refHeight})"
+
+        assertWithMessage("HEX 칸 라벨 위쪽이 참조 외곽선 필드와 다르다 — $geometryReport")
+            .that(fieldLabelTop).isEqualTo(refLabelTop)
+        assertWithMessage("HEX 칸 래퍼 높이가 참조 외곽선 필드와 다르다 — $geometryReport")
+            .that(fieldHeight).isEqualTo(refHeight)
+    }
+
+    /** 기본 글꼴 배율에서 [assertHexFieldLabelGeometryMatchesReference] 를 확인한다. */
+    @Config(fontScale = 1.0f)
+    @Test
+    fun `HEX 칸 라벨 위 여백과 높이는 글꼴 배율 1배에서 참조 외곽선 필드와 같다`() {
+        assertHexFieldLabelGeometryMatchesReference(expectedFontScale = 1.0f)
+    }
+
+    /**
+     * 글꼴 배율 2배에서 [assertHexFieldLabelGeometryMatchesReference] 를 확인한다 — 여백을
+     * 배율에 무감한 절대 길이로 고정하는 회귀는 기본 배율에서는 드러나지 않고 이 배율에서만
+     * 드러난다.
+     */
+    @Config(fontScale = 2.0f)
+    @Test
+    fun `HEX 칸 라벨 위 여백과 높이는 글꼴 배율 2배에서 참조 외곽선 필드와 같다`() {
+        assertHexFieldLabelGeometryMatchesReference(expectedFontScale = 2.0f)
     }
 }
