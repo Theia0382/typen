@@ -88,11 +88,12 @@ import kotlin.math.roundToInt
  *
  * # 카드 배치 — 화면 좌표 차 · 트리거 아래 기준
  *
- * 창이 실제로 부모 창과 같은 화면 위치에 놓인다는 보장이 없으므로(하위 패널 창 배치는
- * 플랫폼이 결정), 앵커 좌표는 이 컴포저블이 호출된 자리(트리거를 감싸는 부모 `Box`)의 화면
- * 절대 좌표를 크기 0 [Layout] 의 [androidx.compose.ui.layout.LayoutCoordinates.parentLayoutCoordinates]
- * 로 재고, 카드는 팝업 콘텐츠 루트의 화면 좌표를 뺀 차로 배치한다([placePaletteCard]) — 창
- * 원점이 어긋나도 카드가 앵커에 그대로 붙는다. 두 화면 좌표가 모두 산출되기 전에는 카드를
+ * 이 창의 원점이 부모(활동) 창과 같은 화면 위치라고 가정하지 않는다(대화상자 창의 frame 은
+ * 플랫폼 창 관리자가 정한다). 앵커 좌표는 이 컴포저블이 호출된 자리(트리거를 감싸는 부모
+ * `Box`)의 화면 절대 좌표를 크기 0 [Layout] 의
+ * [androidx.compose.ui.layout.LayoutCoordinates.parentLayoutCoordinates] 로 재고, 카드는 창
+ * 콘텐츠 루트의 화면 좌표를 뺀 차로 배치한다([placePaletteCard]) — 창 원점이 어긋나도 카드가
+ * 앵커에 그대로 붙는다. 두 화면 좌표가 모두 산출되기 전에는 카드를
  * 배치하지 않는다(보이지 않는다) — 임의 자리에 한 프레임이라도 뜨지 않게 하기 위해서다.
  *
  * 카드는 항상 앵커(트리거) 아래를 기준으로 놓인다. 화면 하단(또는 화면 키보드가 뜬 동안의

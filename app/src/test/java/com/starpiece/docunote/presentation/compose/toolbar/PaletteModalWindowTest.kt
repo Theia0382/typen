@@ -60,14 +60,14 @@ import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 
 /**
- * [PaletteModalWindow] 창 골격의 성질(focus 전체 창·시스템 제스처 비제외·dim·바깥 tap 판정·
- * Esc·창 안 focus 유지·일시정지 닫힘)과 카드 배치([placePaletteCard] 결선)를 실 호스팅으로
- * 봉인한다. 이름·메시지에 결정·방침 ID 를 두지 않는다 — 오라클은 좌표·flags·이벤트 목록
- * 리터럴이다.
+ * [PaletteModalWindow] 창 골격의 성질(전체 화면 대화상자 창·창 속성·시스템 제스처 비제외·
+ * scrim·바깥 tap 판정·Back·Esc·창 안 focus 유지·일시정지 닫힘)과 카드 배치([placePaletteCard]
+ * 결선·키보드 가림)를 실 호스팅으로 봉인한다. 이름·메시지에 결정·방침 ID 를 두지 않는다 —
+ * 오라클은 좌표·창 속성·이벤트 목록 리터럴이다.
  *
  * `w1280dp-h800dp-land-mdpi` 로 호스팅한다(`1dp = 1px`) — [ColorPalettePopupFlagsGuardTest]
- * 동형 관용구, `createAndroidComposeRule<ComponentActivity>` 로 windowManager shadow·
- * activity dispatcher 에 접근한다.
+ * 동형 관용구, `createAndroidComposeRule<ComponentActivity>` 로 활동 dispatcher 에 접근한다.
+ * 창은 카드 노드 루트 view 의 부모([DialogWindowProvider])에서 얻는다([dialogWindow]).
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -215,17 +215,16 @@ class PaletteModalWindowTest : BaseTest() {
     }
 
     /**
-     * 창 루트([android.view.ViewRootImpl])가 실제로 쥔 `LayoutParams` 사본의 `fitInsetsTypes` —
-     * `Window.getAttributes()` 자기 대입 반사와 달리 창 관리자로의 전달·호환 조정을 거친 값을
-     * 본다. 반사 판독이 불성립하면(필드가 없거나 대상이 `ViewRootImpl` 이 아니면) `Window`
-     * 자신이 쥔 값으로 대체한다 — 이 대체 경로를 타면 이 판정은 자기 대입을 재는 문서화 단언으로
-     * 격하된다(성립 여부는 실측으로 확인한다).
+     * 창 루트([android.view.ViewRootImpl] — `decorView` 의 부모)가 쥔 `LayoutParams` 사본의
+     * `fitInsetsTypes`. 이 사본은 `Window.getAttributes()` 와 다른 인스턴스로, `Window.setAttributes`
+     * 전달(`ViewRootImpl.setLayoutParams` 의 복사)과 호환 인셋 조정을 거친 값이다 — 창 쪽 값을
+     * 되읽는 자기 대입 판독과 달리, 조정 건너뜀(fit 인셋 형식을 직접 지정한 창)이 실제로 성립했는지
+     * 본다. 부모가 `ViewRootImpl` 이 아니거나 필드가 없으면 반사가 예외로 fail-loud 한다(다른
+     * 판독으로 대체하지 않는다).
      */
-    private fun observedFitInsetsTypes(window: Window): Int = try {
+    private fun observedFitInsetsTypes(window: Window): Int {
         val viewRootImpl = window.decorView.parent
-        ReflectionHelpers.getField<WindowManager.LayoutParams>(viewRootImpl, "mWindowAttributes").fitInsetsTypes
-    } catch (e: Exception) {
-        window.attributes.fitInsetsTypes
+        return ReflectionHelpers.getField<WindowManager.LayoutParams>(viewRootImpl, "mWindowAttributes").fitInsetsTypes
     }
 
     private fun screenPositionOf(tag: String): Offset =
@@ -276,8 +275,8 @@ class PaletteModalWindowTest : BaseTest() {
         ).that(attrs.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
             .isEqualTo(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         assertWithMessage(
-            "창 루트가 쥔 속성 사본의 fitInsetsTypes 가 0 이 아니다(문서화 단언 — 반사 판독이" +
-                " 불성립하면 Window 자신이 쥔 값으로 대체한다) (실측=${observedFitInsetsTypes(window)})"
+            "창 루트가 쥔 속성 사본의 fitInsetsTypes 가 0 이 아니다 — 창 frame 이 화면 전체로" +
+                " 넓어지지 않는다 (실측=${observedFitInsetsTypes(window)})"
         ).that(observedFitInsetsTypes(window)).isEqualTo(0)
         assertWithMessage(
             "decorView.systemGestureExclusionRects 가 비어 있지 않다(문서화 단언 — Dialog 는 제외" +
