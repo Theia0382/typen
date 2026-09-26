@@ -300,7 +300,14 @@ internal fun PaletteModalWindow(
                         width = constraints.maxWidth,
                         height = (constraints.maxHeight - imeBottomPx).coerceAtLeast(0),
                     )
-                    val offset = placePaletteCard(anchorRect, cardSize, container, verticalMarginPx)
+                    val offset = placePaletteCard(
+                        anchor = anchorRect,
+                        card = cardSize,
+                        container = container,
+                        bottomMarginPx = verticalMarginPx,
+                        imeBottomPx = 0,
+                        keyboardGapPx = 0,
+                    )
                     placeable.placeRelative(offset.x, offset.y)
                 }
             }
@@ -351,24 +358,29 @@ private const val PaletteModalVerticalMarginDp = 48
  * x 는 앵커 시작 정렬 → 끝 정렬 → 컨테이너 안 clamp 사다리, y 는 앵커 아래 → 앵커 위 →
  * 컨테이너 하단 여백 clamp 사다리다(현행 `DropdownMenu` 후보 순서를 가운데 정렬 생략으로
  * 단순화). 채택 조건은 x: `0 ≤ x ∧ x + w ≤ W`, y: `m ≤ y ∧ y + h ≤ H − m` 이며, 두 후보 모두
- * 불성립하면 각 축을 유효 범위로 강제 clamp 한다.
+ * 불성립하면 각 축을 유효 범위로 강제 clamp 한다. `imeBottomPx` · `keyboardGapPx` 는 아직
+ * 반영하지 않는다(y 는 `container` 의 세로 크기만으로 정해진다).
  *
  * @param anchor 앵커 사각형(콘텐츠 좌표, px)
  * @param card 카드 크기(px)
- * @param container 배치 가능 영역 크기(px) — 세로는 창 안 IME 하단 인셋을 뺀 값
- * @param verticalMarginPx 세로 여백(px)
+ * @param container 배치 가능 영역 크기(px)
+ * @param bottomMarginPx 세로 여백(px)
+ * @param imeBottomPx 키보드 가림 반영 대상 IME 하단 인셋(px) — 이 함수에서는 쓰지 않는다
+ * @param keyboardGapPx IME 윗변과 카드 아랫변 사이 간격(px) — 이 함수에서는 쓰지 않는다
  */
 internal fun placePaletteCard(
     anchor: IntRect,
     card: IntSize,
     container: IntSize,
-    verticalMarginPx: Int,
+    bottomMarginPx: Int,
+    imeBottomPx: Int,
+    keyboardGapPx: Int,
 ): IntOffset {
     val w = card.width
     val h = card.height
     val containerWidth = container.width
     val containerHeight = container.height
-    val m = verticalMarginPx
+    val m = bottomMarginPx
 
     val xStartRange = 0..(containerWidth - w)
     val xStart = anchor.left

@@ -80,6 +80,7 @@ class PaletteModalWindowTest : BaseTest() {
     private lateinit var dismissEvents: MutableList<Unit>
     private lateinit var focusClaimEvents: MutableList<Boolean>
     private lateinit var visibleState: androidx.compose.runtime.MutableState<Boolean>
+    private lateinit var anchorYState: androidx.compose.runtime.MutableState<androidx.compose.ui.unit.Dp>
 
     /**
      * 앵커 Box(기본 시작 1000dp·위 100dp·48dp) 안에 [PaletteModalWindow] 를 조건부로
@@ -131,6 +132,60 @@ class PaletteModalWindowTest : BaseTest() {
 
     private fun open() {
         composeTestRule.runOnUiThread { visibleState.value = true }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * 앵커 y 를 [anchorYState] 로 호스팅해 열린 뒤에도 앵커를 옮길 수 있게 한다(x 는
+     * [DefaultAnchorX] 고정, 카드는 [defaultCardContent] — 240×300). 창은 열린 채로
+     * 호스팅한다 — down·up 을 나눈 두 [androidx.compose.ui.test.performTouchInput] 호출 사이에
+     * 앵커를 옮기는 시나리오 전용이다.
+     */
+    private fun hostWindowWithMovableAnchor(initialAnchorY: androidx.compose.ui.unit.Dp) {
+        dismissEvents = mutableListOf()
+        focusClaimEvents = mutableListOf()
+        composeTestRule.setContent {
+            DocunoteTheme {
+                val visible = remember { mutableStateOf(true) }
+                visibleState = visible
+                val anchorY = remember { mutableStateOf(initialAnchorY) }
+                anchorYState = anchorY
+                Box(Modifier.size(1280.dp, 800.dp)) {
+                    Box(
+                        Modifier
+                            .offset(x = DefaultAnchorX, y = anchorY.value)
+                            .size(DefaultAnchorSize)
+                            .testTag("hostAnchor")
+                    ) {
+                        if (visible.value) {
+                            PaletteModalWindow(
+                                onDismissRequest = {
+                                    dismissEvents += Unit
+                                    visible.value = false
+                                },
+                                onFocusClaimChanged = { focusClaimEvents += it },
+                                content = { defaultCardContent() },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * 활동 창(호스트 `hostAnchor` 노드가 속한 창)에 IME 인셋을 심는다 — [PaletteModalWindow] 가
+     * 여는 [androidx.compose.ui.window.Dialog] 창과는 다른 창이다([dialogWindow] 대조).
+     */
+    private fun dispatchActivityIme(bottomPx: Int, plantAtZero: Boolean = false) {
+        val hostRoot = composeTestRule.onNodeWithTag("hostAnchor").fetchSemanticsNode().root as ViewRootForTest
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(
+                hostRoot.view,
+                PageNavigationGuardHarness.imeInsets(bottomPx = bottomPx, plantImeAtZero = plantAtZero),
+            )
+        }
         composeTestRule.waitForIdle()
     }
 
@@ -525,17 +580,101 @@ class PaletteModalWindowTest : BaseTest() {
             .that(cardSize).isEqualTo(IntSize(240, 300))
     }
 
+    /**
+     * 앵커가 화면 아래쪽에 있어 카드가 화면 하단을 넘쳐도, 카드는 뒤집혀 앵커 위로 올라가는 게
+     * 아니라 앵커 아래를 기준 그대로 두고 넘친 만큼만 위로 올라간다(앵커를 덮을 수 있다).
+     * 좌표는 [paletteModal-root] 기준(= 창 좌표, 루트 무패딩)이다.
+     */
     @Test
-    fun `앵커를 위로 옮기면 카드가 앵커 위로 flip한다`() {
+    fun `앵커가 화면 아래쪽에 있어도 카드는 앵커 아래를 기준으로 넘친 만큼만 위로 올라간다`() {
         hostWindow(anchorX = 1000.dp, anchorY = 700.dp)
         open()
 
-        val anchorPos = screenPositionOf("hostAnchor")
+        val rootPos = screenPositionOf("paletteModal-root")
         val cardPos = screenPositionOf("paletteModal-card")
         val cardSize = sizeOf("paletteModal-card")
 
-        assertWithMessage("카드 bottom - 앵커 top != 0")
-            .that((cardPos.y + cardSize.height) - anchorPos.y).isWithin(0.5f).of(0f)
+        assertWithMessage("카드 top(창 좌표)이 452 가 아니다 (실측=${cardPos.y - rootPos.y})")
+            .that(cardPos.y - rootPos.y).isWithin(0.5f).of(452f)
+        assertWithMessage(
+            "카드 bottom(창 좌표)이 752 가 아니다 (실측=${cardPos.y - rootPos.y + cardSize.height})"
+        ).that(cardPos.y - rootPos.y + cardSize.height).isWithin(0.5f).of(752f)
+    }
+
+    /**
+     * 키보드 가림은 활동 창(부모 컴포지션)의 IME 인셋을 읽고, 카드 안 노드가 focus 인 동안만
+     * 반응한다 — 색상 코드 필드처럼 카드 안 노드가 focus 를 얻어야 화면 키보드가 뜨고, 그 동안만
+     * 카드가 키보드 윗변 위로 올라간다. `Done`(focus 해제) 뒤에는 IME 값이 남아 있어도 카드가
+     * 반응하지 않는다 — 가림 반응이 "카드 안 focus" 라는 사실 자체에 묶여 있다는 뜻이다.
+     */
+    @Test
+    fun `카드 안 노드가 focus인 동안만 활동 창 IME에 반응해 카드가 올라간다`() {
+        hostWindow(anchorX = 1000.dp, anchorY = 300.dp, cardContent = { cardContentWithTextField() })
+        enterTouchModeForNewWindows()
+        open()
+
+        composeTestRule.onNodeWithTag("paletteModalTestField").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("paletteModalTestField").assertIsFocused()
+
+        dispatchActivityIme(bottomPx = 330)
+        val rootPosA = screenPositionOf("paletteModal-root")
+        val cardPosA = screenPositionOf("paletteModal-card")
+        assertWithMessage("필드 focus 중 IME 330 일 때 카드 top(창 좌표)이 154 가 아니다 (실측=${cardPosA.y - rootPosA.y})")
+            .that(cardPosA.y - rootPosA.y).isWithin(0.5f).of(154f)
+
+        dispatchActivityIme(bottomPx = 0, plantAtZero = true)
+        val rootPosB = screenPositionOf("paletteModal-root")
+        val cardPosB = screenPositionOf("paletteModal-card")
+        assertWithMessage("IME 가 내려간 뒤 카드 top(창 좌표)이 348 이 아니다 (실측=${cardPosB.y - rootPosB.y})")
+            .that(cardPosB.y - rootPosB.y).isWithin(0.5f).of(348f)
+
+        composeTestRule.onNodeWithTag("paletteModalTestDoneButton").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("paletteModal-root").assertIsFocused()
+
+        dispatchActivityIme(bottomPx = 330)
+        val rootPosC = screenPositionOf("paletteModal-root")
+        val cardPosC = screenPositionOf("paletteModal-card")
+        assertWithMessage(
+            "Done 뒤 focus 가 root 로 돌아갔는데 IME 330 에 카드가 반응해 top 이 348 이 아니다" +
+                " (실측=${cardPosC.y - rootPosC.y})"
+        ).that(cardPosC.y - rootPosC.y).isWithin(0.5f).of(348f)
+    }
+
+    /**
+     * 바깥 tap 판정은 뗄 때가 아니라 **누른 순간**의 카드 경계로 고정된다 — 손을 떼기 전에
+     * 앵커(따라서 카드)가 옮겨져도, 누른 순간 카드 안이었으면 닫히지 않고 누른 순간 카드 밖이었으면
+     * 카드가 그 자리로 옮겨와도 닫힌다. 터치는 [paletteModal-root] 노드 좌표(= 창 좌표, 루트
+     * 무패딩)로 준다.
+     */
+    @Test
+    fun `바깥 탭 판정은 뗄 때가 아니라 누른 순간의 카드 경계로 고정된다`() {
+        hostWindowWithMovableAnchor(initialAnchorY = 100.dp)
+
+        // 누른 순간(앵커 100dp, 카드 148~448) 카드 안 → 도중에 앵커가 600dp 로 옮겨져 카드가 그
+        // 점을 벗어나도 닫히지 않는다.
+        composeTestRule.onNodeWithTag("paletteModal-root")
+            .performTouchInput { down(Offset(1120f, 298f)) }
+        composeTestRule.runOnUiThread { anchorYState.value = 600.dp }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("paletteModal-root")
+            .performTouchInput { up() }
+        composeTestRule.waitForIdle()
+        assertWithMessage("누른 순간 카드 안이었는데 닫힘 요청이 왔다").that(dismissEvents).isEmpty()
+
+        // 앵커를 100dp 로 되돌린 뒤, 누른 순간(카드 148~448) 카드 밖 → 도중에 앵커가 400dp 로
+        // 옮겨져 카드가 그 점을 덮어도 닫힌다.
+        composeTestRule.runOnUiThread { anchorYState.value = 100.dp }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("paletteModal-root")
+            .performTouchInput { down(Offset(1120f, 600f)) }
+        composeTestRule.runOnUiThread { anchorYState.value = 400.dp }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("paletteModal-root")
+            .performTouchInput { up() }
+        composeTestRule.waitForIdle()
+        assertWithMessage("누른 순간 카드 밖이었는데 닫힘 요청이 오지 않았다").that(dismissEvents).hasSize(1)
     }
 
     private companion object {
