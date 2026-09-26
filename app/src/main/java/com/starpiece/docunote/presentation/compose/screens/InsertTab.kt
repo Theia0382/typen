@@ -180,7 +180,7 @@ fun InsertTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // ===== 새 페이지 삽입 (D4=B) — 항상 활성, 대상 해상 부담 없음 =====
+        // ===== 새 페이지 삽입 — 항상 활성, 대상 해상 부담 없음 =====
         OutlinedButton(
             onClick = onPageInsertRequested,
             modifier = Modifier.fillMaxWidth()
@@ -194,7 +194,7 @@ fun InsertTab(
             Text("새 페이지 삽입")
         }
 
-        // ===== 페이지 삭제 (D1=B — 파괴적 삭제, 확인 다이얼로그 게이팅은 호출자 책임) =====
+        // ===== 페이지 삭제 (파괴적 삭제, 확인 다이얼로그 게이팅은 호출자 책임) =====
         OutlinedButton(
             onClick = onPageDeleteRequested,
             enabled = canDeleteCurrentPage,

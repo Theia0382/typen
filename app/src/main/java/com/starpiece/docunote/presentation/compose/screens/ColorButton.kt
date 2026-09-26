@@ -186,7 +186,7 @@ internal fun SwatchVisual(
 }
 
 /**
- * White(밝은-배경 worst case, 테마 무관 결정론) 합성 기준 체크 아이콘 tint 판정 (P14-a).
+ * White(밝은-배경 worst case, 테마 무관 결정론) 합성 기준 체크 아이콘 tint 판정.
  *
  * 반투명 색을 alpha 무시로 판정하면(= `Color(color).luminance()`) 실제 화면에서 밝게 보이는
  * 색이 어둡다고 판정돼 흰 체크가 흰 배경에 얹힌다. 합성 후 판정이 그 alpha-blind 오판을 막는다.
@@ -195,7 +195,7 @@ internal fun SwatchVisual(
 internal fun swatchCheckTint(color: Int): Color =
     if (Color(color).compositeOver(Color.White).luminance() > 0.5f) Color.Black else Color.White
 
-/** 6dp 타일 2색(White / 0xFFCCCCCC) 체커보드 — 반투명 스와치의 실배경 모사 (P14-c). */
+/** 6dp 타일 2색(White / 0xFFCCCCCC) 체커보드 — 반투명 스와치의 실배경 모사. */
 private fun DrawScope.drawCheckerboardTiles() {
     val tile = CheckerboardTileSize.toPx()
     val light = Color.White

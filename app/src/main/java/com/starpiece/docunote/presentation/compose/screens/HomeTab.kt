@@ -58,10 +58,8 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - 글꼴 크기 슬라이더
  * - 색상 선택기
  *
- * ## : StateFlow 통합 검증 및 최적화
- *
- * **Recomposition 최적화**:
- * - ToolbarPanel에서 derivedStateOf로 추출한 개별 boolean 속성 수신
+ * **파라미터 전달**:
+ * - [ToolbarPanel] 이 `formattingState.currentFormat` 의 개별 boolean 속성을 파라미터로 직접 전달한다
  * - 각 서식 속성 변경 시 해당 버튼만 recomposition
  * - currentFormat은 copy() 작업용으로만 사용
  *
@@ -123,8 +121,8 @@ fun HomeTab(
         )
 
         // Bold, Italic, Underline 버튼 — 개별 속성을 직접 사용한다.
-        // 4×슬롯 SpaceEvenly 배치(P1) — OVERFLOW-5 해소 (208dp 콘텐츠 폭 안에 4번째
-        // 코어스 없이 균등 배치).
+        // 4×슬롯 SpaceEvenly 배치 — 208dp 콘텐츠 폭 안에서 4번째 아이콘까지 코어스 없이
+        // 균등 배치된다.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
@@ -219,7 +217,7 @@ fun HomeTab(
         )
 
         // 인라인 프리셋 3색(검정·빨강·파랑, presetIndices=[0,4,8]) + 팝업 트리거 —
-        // 12색 전체 팔레트는 팝업에서 노출된다 (D8=C 하이브리드, D10=A 팔레트 무접촉).
+        // 12색 전체 팔레트는 팝업에서 노출된다.
         // 기본 [0,1,2] 를 쓰면 TextColors 의 행 0(무채색 3단계)이 노출돼 색 대비가
         // 0 이 되므로, 각 행의 대표색을 뽑는 [0,4,8] 로 그 손실을 막는다 (§2.2.2).
         ColorPaletteSelector(

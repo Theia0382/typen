@@ -159,7 +159,7 @@ internal fun ColorPaletteSelector(
 /**
  * 인라인 행의 4번째 슬롯 — 현재 색 표시 + 팝업 여닫이 트리거.
  *
- * `colorButton-` 접두·`Role.RadioButton` 어느 쪽도 아니다(M6/M7 무오염) — 트리거는 "선택
+ * `colorButton-` 접두·`Role.RadioButton` 어느 쪽도 아니다 — 트리거는 "선택
  * 가능한 프리셋"이 아니라 "더 보기" 진입점이라는 의미론 차이를 태그·role 로 반영한다.
  */
 @Composable

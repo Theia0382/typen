@@ -157,7 +157,7 @@ fun LayoutTab(
         )
 
         // 파생 판정(값 채널)과 명시 상태(의도 채널, one-shot)를 effective 단일 값으로
-        // 합성한다 — 여백 :184-187 과 동형. CUSTOM 은 값 공간에 대응점이 없는 유일한
+        // 합성한다 — 여백 드롭다운의 [effectiveMarginPreset] 합성과 동형. CUSTOM 은 값 공간에 대응점이 없는 유일한
         // 프리셋이라, 의도 채널이 값 채널을 이기는 지점을 CUSTOM 하나로 한정한다.
         val detectedPagePreset = detectPageSizePreset(currentPageSettings)
         val effectivePagePreset =
@@ -167,7 +167,7 @@ fun LayoutTab(
             currentPreset = effectivePagePreset,
             currentPageSettings = currentPageSettings,
             onPresetSelected = { preset ->
-                // 상태 갱신(모든 선택 공통)과 값 적용 dispatch 를 분리한다 — 여백 :190-198 과
+                // 상태 갱신(모든 선택 공통)과 값 적용 dispatch 를 분리한다 — 여백 [MarginPresetDropdown] 의 onPresetSelected 와
                 // 동형. CUSTOM 은 값 공간에 대응점이 없어 dispatch 경로에 진입하지 않는다.
                 onPageSizePresetSelected(preset)
                 if (preset != PageSizePreset.CUSTOM) {
