@@ -307,8 +307,9 @@ private const val HexFieldErrorMessage = "6자리 RRGGBB 형식이 아닙니다"
  *
  * 외형은 Material 3 `OutlinedTextField` 의 결선을 공개 API 로 재현한다 — `MutableInteractionSource`
  * 하나를 [BasicTextField] · [OutlinedTextFieldDefaults.DecorationBox] · focus 색 판정이
- * 공유하고, 글꼴은 [LocalTextStyle] 에 텍스트 색(비활성·오류·focus·기본 순, `TextFieldColors`
- * 공개 속성)을 병합하며, 커서 색은 오류 여부로 `cursorColor`/`errorCursorColor` 를 고른다.
+ * 공유하고, 글꼴은 [LocalTextStyle] 에 텍스트 색(오류·focus·기본 순, `TextFieldColors` 공개
+ * 속성 — 이 칸은 늘 활성이라 비활성 색 분기가 없다)을 병합하며, 커서 색은 오류 여부로
+ * `cursorColor`/`errorCursorColor` 를 고른다.
  *
  * @param color 현재 조작색 (RGB, `0x00RRGGBB`) — 필드 초기 표시값 및 외부 재동기 기준
  * @param onColorChanged 커밋 콜백 — RGB 만 전달(alpha 미포함), 유효 6자리 도달 순간마다 발화

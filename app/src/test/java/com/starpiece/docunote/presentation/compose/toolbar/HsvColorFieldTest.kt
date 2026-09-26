@@ -1,18 +1,25 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Color as AndroidColor
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -460,16 +467,56 @@ class HsvColorFieldTest : BaseTest() {
             .isEqualTo(TextRange(6))
     }
 
-    // T41(ii)(프레임 경쟁 leg) — 실행 가능성 확인 결과 미채택. `mainClock.autoAdvance = false`
-    // 로 클록을 잡고 "6번째 문자 commit(→ `color` prop 변경) 직후 프레임 없이 곧장 전체삭제"
-    // 순서를 강제해도, `synced` 게이트를 뺀 효과 안 재동기 형으로 mutate 한 뒤 실행하면 여전히
-    // GREEN 이었다(실측 — 두 연속 semantics text action 사이에 Robolectric 이 재구성을 이미
-    // flush 해 두어 관측 가능한 경쟁 윈도우가 없다). 이 leg 로는 mutation RED 를 낼 수 없어
-    // 테스트를 남기지 않는다 — `synced` 홀더의 재동기 제외 설계 근거는 [HexColorField] KDoc 로
-    // 방어한다.
+    /**
+     * 6번째 문자로 확정된 직후, 그 확정이 부른 재구성(`color` prop 변경 → `LaunchedEffect(color)`
+     * 재실행)이 오기 전에 들어온 후속 편집은 재동기로 되돌아가지 않는다 — 자기 발 확정은 발화
+     * 직전 `synced` 에 먼저 기록되므로 재동기에서 제외된다. 클록을 잡아(`autoAdvance = false`)
+     * "6번째 문자 확정 → 프레임 없이 곧장 전체 삭제 → 클록 재개" 순서를 강제한다. 확정 관찰은
+     * 프레임과 무관하게 돌고 재동기 효과는 다음 프레임의 재구성 뒤에야 돌기 때문에 그 사이 창이
+     * 열린다. `synced` 제외가 없으면 재구성 뒤 재동기가 지운 칸을 확정값 `264653` 으로 되돌린다.
+     */
+    @Test
+    fun `6번째 문자 확정 직후 프레임 전에 지운 칸은 확정 재동기로 되돌아가지 않는다`() {
+        val emitted = mutableListOf<Int>()
+        var liveColor by mutableStateOf(PenColors.BLACK and 0x00FFFFFF)
+        composeRule.setContent {
+            DocunoteTheme {
+                HexColorField(
+                    color = liveColor,
+                    onColorChanged = {
+                        emitted += it
+                        liveColor = it
+                    },
+                    modifier = Modifier.width(208.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("26465")
+        composeRule.waitForIdle()
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("3")
+        // 노드 조회의 유휴 동기화는 클록을 진행시키지 않는다 — 확정 관찰자는 돌고 재구성은 남는다.
+        val beforeClear = composeRule.onNodeWithTag("palettePicker-hex").fetchSemanticsNode()
+        assertWithMessage("전제 실패 — 클록을 잡은 채 6번째 문자가 칸에 반영되지 않았다")
+            .that(beforeClear.config.getOrNull(SemanticsProperties.EditableText)?.text).isEqualTo("264653")
+        assertWithMessage("전제 실패 — 클록을 잡은 채 6번째 문자가 확정되지 않았다(경쟁 창이 열리지 않음)")
+            .that(emitted).containsExactly(0x00264653)
+        composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        val node = composeRule.onNodeWithTag("palettePicker-hex").fetchSemanticsNode()
+        assertWithMessage("확정 직후 프레임 전에 지운 칸이 재동기로 확정값에 되돌아갔다")
+            .that(node.config.getOrNull(SemanticsProperties.EditableText)?.text).isEqualTo("")
+        assertWithMessage("지운 칸은 확정을 발화하지 않는다 — 실제 emitted=$emitted")
+            .that(emitted).containsExactly(0x00264653)
+    }
 
     /**
-     * 필터(16진 · 대문자화 아닌 문자 제거) 뒤에 길이를 판정해야 한다 — 붙여넣은 7자
+     * 필터(소문자 16진 → 대문자 치환 · 비16진 문자 삭제) 뒤에 길이를 판정해야 한다 — 붙여넣은 7자
      * (`"#2a9d8f"`)는 원시 길이만 보면 6 자 초과라 거부 대상이지만, 필터가 `#` 을 먼저 없애면
      * 남는 6자는 정상 입력이다. 길이 판정이 필터보다 먼저 오면(내장 `maxLength` 채택 등) 원시
      * 7자에서 편집 전체가 거부돼 텍스트가 비어 있는 채로 남는다.
@@ -493,11 +540,11 @@ class HsvColorFieldTest : BaseTest() {
     }
 
     /**
-     * 외부 색 변경(HSV 커밋 · 편집 카드 재열기 등)의 재동기 쓰기는 텍스트만 갱신하고
-     * [onColorChanged] 를 되울리지 않는다 — 재동기가 `remember(color)` 에서 `LaunchedEffect(color)`
-     * 로 옮겨가는 전환이 이 배제 규칙을 보존하는지의 직접 판정이다. 이어서 칸에 직접 입력한
-     * 6자리는 평소대로 확정된다(재동기 경로와 자기 발 confirm 경로가 서로 남의 발화를
-     * 삼키지 않는다).
+     * 외부 색 변경(HSV 커밋 · 편집 카드 재열기 등)의 재동기 쓰기(`LaunchedEffect(color)` 안에서
+     * 상태 텍스트를 교체)는 텍스트만 갱신하고 확정 콜백을 되울리지 않는다 — 재동기는 `synced` 를
+     * 먼저 새 색으로 맞추므로, 교체된 텍스트를 본 확정 관찰자는 그 값을 새 확정으로 보지 않는다.
+     * 이어서 칸에 직접 입력한 6자리는 평소대로 확정된다(재동기 경로와 자기 발 확정 경로가 서로
+     * 남의 발화를 삼키지 않는다).
      */
     @Test
     fun `외부 색 변경의 재동기는 텍스트만 바꾸고 확정을 되울리지 않는다`() {
@@ -529,6 +576,50 @@ class HsvColorFieldTest : BaseTest() {
 
         assertWithMessage("재동기 뒤 칸 직접 입력이 확정을 발화하지 않았다")
             .that(emitted).containsExactly(0x00264653)
+    }
+
+    /**
+     * 붙여넣기 직후 다음 재구성이 오기 전에 IME 편집 명령이 도착해도 붙여넣기 **전** 값이
+     * 되울리지 않는다. 텍스트 메뉴의 붙여넣기와 하드웨어 Ctrl+V 는 같은 필드 붙여넣기 함수를
+     * 탄다 — 이 leg 는 그 함수를 필드의 붙여넣기 의미 동작으로 부르고, 같은 UI 스레드 차례 안에서
+     * (재구성 전) 활성 입력 세션의 [InputConnection] 에 조합 확정 명령을 곧바로 보낸다.
+     * 값 문자열 기반 필드는 IME 명령을 재구성 때에야 재설정되는 별도 버퍼에 적용하므로 이 순서에서
+     * 붙여넣기 전 텍스트(`000000`)를 새 편집으로 다시 올려, 확정이 `[2A9D8F, 000000]` 두 건이 되고
+     * 칸이 `000000` 으로 되돌아간다. 상태 기반 필드는 IME 명령이 현재 상태를 직접 편집하므로
+     * 붙여넣은 값 한 건만 확정된다. (Robolectric 의 키 문자 사상은 Ctrl 을 무시해 Ctrl+V 키가
+     * 문자 `v` 입력으로 처리되므로, 키 경로 대신 의미 동작으로 같은 붙여넣기 함수에 닿는다.)
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `HEX 붙여넣기 직후 재구성 전에 온 IME 편집 명령이 붙여넣기 전 값을 되울리지 않는다`() {
+        val emitted = mutableListOf<Int>()
+        setHexField(color = PenColors.BLACK) { emitted += it }
+
+        val hex = composeRule.onNodeWithTag("palettePicker-hex")
+        hex.performClick()
+        hex.performTextInputSelection(TextRange(0, 6))
+        composeRule.waitForIdle()
+
+        val hostView = (hex.fetchSemanticsNode().root as ViewRootForTest).view
+        hostView.context.getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newPlainText("hex", "2A9D8F"))
+        val inputConnection = hostView.onCreateInputConnection(EditorInfo())
+        assertWithMessage("전제 실패 — 칸 focus 뒤 활성 입력 세션의 InputConnection 이 없다")
+            .that(inputConnection).isNotNull()
+        val paste = hex.fetchSemanticsNode().config.getOrNull(SemanticsActions.PasteText)?.action
+        assertWithMessage("전제 실패 — 칸에 붙여넣기 의미 동작이 없다").that(paste).isNotNull()
+
+        composeRule.runOnUiThread {
+            paste!!.invoke()
+            inputConnection!!.finishComposingText()
+        }
+        composeRule.waitForIdle()
+
+        assertWithMessage("붙여넣기 뒤 IME 명령이 붙여넣기 전 값을 새 확정으로 되울렸다 — 실제 emitted=$emitted")
+            .that(emitted).containsExactly(0x002A9D8F)
+        val node = hex.fetchSemanticsNode()
+        assertWithMessage("붙여넣기 뒤 IME 명령이 칸을 붙여넣기 전 값으로 되돌렸다")
+            .that(node.config.getOrNull(SemanticsProperties.EditableText)?.text).isEqualTo("2A9D8F")
     }
 
     /** 무효 HEX(길이 부족) 입력 후 done 은 commit 없이 에러 안내만 표시한다. */
