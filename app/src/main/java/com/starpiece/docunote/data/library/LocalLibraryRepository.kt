@@ -1003,7 +1003,7 @@ class LocalLibraryRepository(
 
  // ============================================================
  // Import / Export — InputStream / OutputStream 추상화
- // ContentResolver 책임은 호출자 (Presentation Layer SAF launcher) 로 이관
+ // SAF Uri ↔ 스트림 변환(ContentResolver)은 호출자 (Presentation Layer SAF launcher) 가 맡는다
  // ============================================================
 
  /**
@@ -1060,7 +1060,7 @@ class LocalLibraryRepository(
 
  try {
  // 1. InputStream → tmp 파일 byte stream 복사
- // 호출자가 InputStream 직접 보유 → ContentResolver 의존 제거
+ // 호출자가 연 InputStream 을 받는다 — 본 Repository 는 ContentResolver 를 쓰지 않는다
  withContext(Dispatchers.IO) {
  FileOutputStream(tmpFile).use { dst ->
  input.copyTo(dst)
@@ -1172,7 +1172,7 @@ class LocalLibraryRepository(
  }
 
  // 2. 내부 .dnote → 외부 OutputStream 으로 byte stream 복사
- // 호출자가 OutputStream 직접 보유 → ContentResolver 의존 제거.
+ // 호출자가 연 OutputStream 에 쓴다 — 본 Repository 는 ContentResolver 를 쓰지 않는다.
  // 비원자 복사 — 실패 시 대상 파일에 부분 내용이 남을 수 있다(KDoc "비원자 복사").
  return try {
  withContext(Dispatchers.IO) {
@@ -1249,7 +1249,7 @@ class LocalLibraryRepository(
  }
 
  // 2~3. .dnote → Document → PDF (예외 미전파)
- // 호출자가 OutputStream 직접 보유 → ContentResolver 의존 제거
+ // 호출자가 연 OutputStream 에 쓴다 — 본 Repository 는 ContentResolver 를 쓰지 않는다
  return try {
  val document = documentRepository.loadDocument(item.sourceUri)
  val result = pdfExporter.export(document, output)

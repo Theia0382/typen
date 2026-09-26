@@ -45,7 +45,7 @@ import java.io.File
  * - Domain Layer 인터페이스를 타입으로 사용
  * - Data Layer 구현체를 바인딩
  *
- * 의존성 그래프 (영속화 추가):
+ * 의존성 그래프:
  * ```
  * DocumentRepository (Domain Interface)
  * ↑ 구현
@@ -88,7 +88,7 @@ val dataModule = module {
  *
  * 구체 타입을 별도 등록하여 [FileManager] alias 와 동일 인스턴스를 공유하면서,
  * `getDefaultDirectory` · `generateLibraryFileName` 등 [FileManager] 표면 밖 보조
- * 메서드에 접근하는 소비자(storage Spec §3 INV-ST6)도 같은 인스턴스를 얻는다.
+ * 메서드에 접근하는 소비자(storage Spec §3 INV-ST6)도 같은 인스턴스를 얻습니다.
  */
  single<LocalFileManager> { LocalFileManager(androidContext()) }
 
@@ -295,10 +295,10 @@ val dataModule = module {
  * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목).
  * 디스크 → 메모리 디코딩 자체와 UI 표시는 이 캐시의 책임이 아닙니다.
  *
- * # 위치 유지 근거
+ * # 위치 근거
  *
- * Cache/Repository 책임 (Bitmap 메모리 보관 + Library 메타데이터 양방향 캐시) 은
- * Data Layer 의 외부 데이터 소스 본질에 정합하므로 본 모듈 잔존.
+ * 항목 id 를 키로 한 비트맵 메모리 보관(LRU)은 Data Layer 의 캐시 책임이라 본 모듈이
+ * 등록합니다.
  *
  * 썸네일 렌더는 Presentation Layer 의
  * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 가
