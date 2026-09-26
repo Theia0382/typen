@@ -852,7 +852,7 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  * 핸들 판정(step1)을 page-local 변환(step2) 앞으로 둔 이유는, page-local 변환이 page clamp 로 page 밖
  * 좌표를 owner band 안으로 절단해 owner page 위/좌/우로 돌출한 핸들을 miss 시키기 때문이다. owner-page-local
  * unclamped 좌표는 절단 없이 핸들 geometry 와 직접 비교한다. in-page 핸들은 owner-local 이 page-local 과
- * 동치(X 는 정확, Y 는 절삭 순서 차로 수 EMU 이내)이므로 기존 판정과 (좌표 허용오차 내) 동일하다.
+ * 동치(X 는 정확, Y 는 절삭 순서 차로 수 EMU 이내)이므로 page-local 판정과 (좌표 허용오차 내) 동일하다.
  *
  * [elementControllers] 가 null(element 조작 미배선)이면 element 판정을 건너뛰고 page hit 여부로만
  * [HitTarget.Text] / [HitTarget.Empty] 를 산출한다.
@@ -2703,9 +2703,8 @@ private fun executeActions(
                 }
                 // down consume — arm 이 이어지면(SelectionDragging) 물론이고, 미성립이라도
                 //   호출자가 곧 Cancel 을 주입해 제스처가 그 경로로 종료되므로, 이 down 을
-                //   소비하지 않은 채로 남기지 않는다(이전에는 Timeout → Idle 종결이라 미consume
-                //   이어도 `awaitEachGesture` 의 잔여 포인터 흡수에 문제가 없었다 — 손을 떼지
-                //   않고 이어지는 드래그로 arm 이 남을 수 있어 이 함수가 명시적으로 소유한다).
+                //   소비하지 않은 채로 남기지 않는다(손을 떼지 않고 이어지는 드래그로 arm 이
+                //   남을 수 있어 이 함수가 down 소비를 소유한다).
                 change.consume()
             }
 
@@ -3155,7 +3154,7 @@ internal fun viewportCascade(
  *
  * @param skipIfUnchanged `true` 면 cascade 결과가 base 와 동일할 때 [onViewportTransform] 을
  *   호출하지 않고 `null` 을 반환한다(문서 끝 정지 등 no-op write 억제 — 래치·recomposition 0).
- *   1-finger pan / 2-finger pinch 경로는 `false`(기존 거동 보존).
+ *   1-finger pan / 2-finger pinch 경로는 `false`.
  * @param dpi 매체 dpi ([viewportCascade] 로 전파 — constrainTransform pan boundary clamp 정합 source).
  * @return write 를 실제로 수행했으면 그 [TransformState], 가드 실패 또는 무변화 억제로 write 하지
  *   않았으면 `null`.
@@ -3526,8 +3525,7 @@ private fun reattributeOwnerIfCrossedBand(
     // owner page-local 로 정합하되 절대 content 위치는 불변(page 간 상수 원점 차분과 상쇄). X 는
     // 다른 원점 소비 경로([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] /
     // [InputCoordinateResolver.pageLocalToContentGlobalEMU])와 같은 EMU 원점 항(각 원점을 EMU 화한
-    // 뒤 감산)이라 px→EMU 절삭 왕복이 끼지 않고, Y 는 px 차를 먼저 구한 뒤 EMU 화하는 기존 형태를
-    // 유지한다(비트 동일 보존).
+    // 뒤 감산)이라 px→EMU 절삭 왕복이 끼지 않고, Y 는 px 차를 먼저 구한 뒤 EMU 화한다.
     val new = inputCoordinateResolver.pageOriginContentPx(documentProvider(), newBand, dpi) ?: return
     val deltaXEmu = CoordinateSystem.pixelToEMU(old.x, dpi) - CoordinateSystem.pixelToEMU(new.x, dpi)
     val deltaYEmu = CoordinateSystem.pixelToEMU(old.y - new.y, dpi)

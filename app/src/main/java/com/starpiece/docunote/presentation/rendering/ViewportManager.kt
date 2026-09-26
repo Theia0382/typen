@@ -106,7 +106,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         //   화면 edge 에 대응하는 content Y 를 산출한다 (pivot 항 = Py·(1 − scale)/scale).
         //   scale = 1.0 시 pivot 항 0 → `[offsetY, offsetY + viewportH]` 표준 range.
         //   본 inverse 는 TransformState.screenToContent 와 항등 — 산식 층위 회귀 가드는
-        //   TransformStateTest(:707-755)·TransformStateRoundTripPropertyTest 가 도메인 층에서 봉인한다.
+        //   TransformStateTest·TransformStateRoundTripPropertyTest 가 도메인 층에서 봉인한다.
         //   X 축은 culling 대상 아님 (Y 축 밴드 교차만 판정).
         //   Py = ViewportPivot.center(viewportSize).y (단일 SSoT).
         val pivotY = ViewportPivot.center(viewportSize).y

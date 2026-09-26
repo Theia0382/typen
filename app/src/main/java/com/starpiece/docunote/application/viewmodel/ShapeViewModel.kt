@@ -426,8 +426,8 @@ class ShapeViewModel(
      * 선택된 도형 크기 조절 — 단발 변환 (begin → resize → finish) 으로 단일 ReplaceOverlay dispatch.
      *
      * grab 스냅샷은 [ElementTransformController.beginTransform] 이 선택 element 로 보관하므로,
-     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 적용됩니다 (기존 단일 호출 거동
-     * 동치).
+     * 단발 호출의 [deltaX] / [deltaY] 가 grab-base total-delta 로 적용됩니다 (단발 호출도
+     * grab-base total-delta 를 한 번 적용한다).
      */
     fun resizeSelectedShape(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         controller.beginTransform()

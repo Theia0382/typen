@@ -238,8 +238,8 @@ interface ViewportCalculator {
      *
      * 정렬 결과와 [constrainTransform] 의 관계는 **3갈래**다(CLAMP-FREE 불변식) — 분기 경계는
      * [constrainTransform] 의 두 순차 판별식으로 정해진다: 먼저 `cumulative < viewportHeightPx`
-     * (raw 갈래, scale 무관, `ViewportManager.kt:306`), 아니면 `scale · cumulative <
-     * viewportHeightPx`(clamp 밴드 공집합과 동치, `ViewportManager.kt:314`). ③ **상수 대입**:
+     * (raw 갈래, scale 무관, [constrainTransform] 의 첫 판별식), 아니면 `scale · cumulative <
+     * viewportHeightPx`(clamp 밴드 공집합과 동치, [constrainTransform] 의 둘째 판별식). ③ **상수 대입**:
      * 이 둘 중 하나라도 참이면(`cumulative < viewportHeightPx` **또는** `scale · cumulative <
      * viewportHeightPx`) [constrainTransform] 이 세로 중앙 수렴 상수
      * ([TransformState.pageVerticalCenterOffsetY])를 전면 대입한다 — 정렬은 항상 이 흡수를

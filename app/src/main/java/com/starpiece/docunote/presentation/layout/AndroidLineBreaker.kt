@@ -306,7 +306,7 @@ class AndroidLineBreaker(
         lineSpacing: Float
     ): ParagraphLineLayout {
         // 첫 Run(carrier)의 서식으로 측정 — carrier 가 없는 legacy 빈 문단은 문서 기본 서식으로
-        // 낙하한다 (:97-98 라우팅 조건상 도달하는 빈 문단의 Run 은 carrier 1개뿐이거나 0개).
+        // 낙하한다 ([calculateLineLayout] 빈 문단 분기상 도달하는 빈 문단의 Run 은 carrier 1개뿐이거나 0개).
         val measureFormat = paragraph.runs.firstOrNull()?.format ?: TextFormat.DOCUMENT_DEFAULT
         val rawHeightEmu = textMeasurement.getTextHeight(measureFormat)
         val baselineOffsetEmuMeasured = textMeasurement.getBaselineOffset(measureFormat)

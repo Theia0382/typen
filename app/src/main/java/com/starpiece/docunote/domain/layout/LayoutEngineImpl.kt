@@ -129,9 +129,9 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: LayoutEngine Spec §13.2 — Tier 1
  *                      2,000 / Tier 2 200 (정보적 — PaintPool 위임) / Tier 3 500).
  * @property logger 이음매 불일치([detectSeamMismatch] — spec §3.4.2 규칙 3, I-LE3) 관측 채널.
- *                  default [NoOpLogger] — 기존 조립 지점(테스트 전량 + PDF·썸네일 렌더 스택 조립)은
- *                  명명 인자만 써서 기본 [NoOpLogger] 로 남고, 화면 조립(Presentation DI —
- *                  ViewModelModule.kt:211)만 실 [Logger] 를 주입한다 — PDF·썸네일 경로의 감지는
+ *                  default [NoOpLogger] — 화면 밖 조립 지점(테스트 전량 + PDF·썸네일 렌더 스택 조립)은
+ *                  명명 인자만 써서 기본 [NoOpLogger] 로 남고, 화면 조립(Presentation DI 의
+ *                  `LayoutEngine` factory)만 실 [Logger] 를 주입한다 — PDF·썸네일 경로의 감지는
  *                  의도적으로 무음이다.
  *
  * @see LayoutEngine
@@ -462,8 +462,7 @@ class LayoutEngineImpl(
      *   `(i, endCharOffset)` 반환
      * - 모든 paragraph fit → `(P.flow.paragraphs.size, 0)` 반환 (boundary 만족)
      * - `lines` 가 빈 문단은 spaceBefore·spaceAfter 만 예산에 가산하고 예산 초과와 무관하게
-     *   다음 paragraph 로 진행한다 (구 본문의 `(i, 0)` 반환과 다르다 — 위임의 자연 귀결로 수용된
-     *   divergence, 되돌리지 않는다)
+     *   다음 paragraph 로 진행한다 (위임의 자연 귀결)
      *
      * # spaceBefore / spaceAfter 처리
      *

@@ -225,7 +225,7 @@ private fun SvField(
  * 치지 않은 6자리가 뜻하지 않게 commit 되는 것을 막는다(`MmTextField` 의 초과 입력 거부 규약과
  * 동형). 8자리 ARGB(`FF1976D2`)를 통째로 붙여넣는 것도 같은 규칙으로 **통째 거부**되며 이는
  * 의도된 거동이다 — 절사였다면 앞 6자 `FF1976` 이라는 엉뚱한 색이 즉시 commit 된다. Done 은
- * 이제 commit 하지 않는다 — 유효 6자리는 이미 commit 되어 있고 부분 입력은 값이 아니므로, Done
+ * commit 하지 않는다 — 유효 6자리는 이미 commit 되어 있고 부분 입력은 값이 아니므로, Done
  * 은 부분 입력 오류만 표시하고 focus 를 해제한다. Done · blur 뒤에도 부분 입력 텍스트는 그대로
  * 존치되며(복원하지 않는다), 다음 외부 색 변경의 재동기 때 그 색의 텍스트로 대체된다.
  * `OutlinedTextField` 선례 — `LayoutTab.kt` 의 `PageSizeDropdown`·`MarginPresetDropdown`·

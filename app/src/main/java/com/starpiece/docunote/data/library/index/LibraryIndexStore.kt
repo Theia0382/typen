@@ -42,7 +42,7 @@ import java.util.zip.ZipInputStream
  * ([backupCorruptedIndex]) — 이벤트 구동이라 별도 sweep 없이 생성 시점 정리로 충분합니다.
  *
  * 또한 `schemaVersion` 이 [LibraryIndexFile.CURRENT_SCHEMA_VERSION] 보다 큰 경우 (forward incompat)
- * 동일하게 손상 처리합니다 — 향후 마이그레이션 도입 시 본 로직을 변경합니다.
+ * 동일하게 손상 처리합니다 — 버전 간 이행 경로는 없다.
  *
  * # manifest 부분 파싱
  *

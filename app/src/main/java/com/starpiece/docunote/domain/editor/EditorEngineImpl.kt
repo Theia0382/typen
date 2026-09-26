@@ -232,8 +232,8 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * @property undoStack Undo / Redo snapshot LIFO 보관소. mutation 발생 직전의 [DocumentSnapshot]
  *                     이 자동 push 됩니다. default [DefaultUndoStack].
  * @property logger stale 명령 인자 pageId 가 폴백 경로로 흡수될 때의 관측 채널 (예:
- *                  [executeAddOverlay] 의 폴백 사다리). default [NoOpLogger] — 기존 조립
- *                  전량 무영향.
+ *                  [executeAddOverlay] 의 폴백 사다리). default [NoOpLogger] — logger 를
+ *                  넘기지 않는 조립은 관측 없이 동작한다.
  *
  * @see EditorEngine
  * @see UndoStack

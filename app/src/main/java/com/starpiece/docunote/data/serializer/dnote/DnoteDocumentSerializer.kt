@@ -69,16 +69,14 @@ import java.util.zip.ZipOutputStream
  * 및 외부 사용자/리더 도구가 ZIP 컨테이너를 풀지 않고도 표시 이름을 얻을 수 있도록
  * 보조 공급).
  *
- * **변경 사항:**
+ * **manifest.displayName 산출 계약:**
  *
- * - [serialize] (`DocumentSerializer` 인터페이스 구현, 1-arg `(Document, OutputStream)`):
- * `document.metadata?.displayName` 을 자동 추출하여 manifest 에 반영. metadata 미설정
- * 또는 `displayName == null` 이면 빈 문자열 (`""`) 으로 fallback (Library 자가 복구가
+ * [serialize] (`DocumentSerializer` 인터페이스 구현, 1-arg `(Document, OutputStream)`) 은
+ * `document.metadata?.displayName` 을 자동 추출하여 manifest 에 반영한다. metadata 미설정
+ * 또는 `displayName == null` 이면 빈 문자열 (`""`) 으로 fallback 한다 (Library 자가 복구가
  * 파일 이름 등으로 fallback 처리 — `DnoteManifest.displayName` 의 기본값 정책 동일).
- * - **2-arg `serialize(doc, output, displayName: String)` 오버로드 폐기**:
- * displayName 을 외부에서 별도 인자로 전달하는 패턴은 SSoT 에 위배되므로 코드 차원
- * 봉인. 호출처 (예: `LocalLibraryRepository.createDocument` / `rename`) 는 사전에
- * `Document.metadata.displayName` 을 갱신한 뒤 1-arg `serialize` 를 호출한다.
+ * displayName 을 별도 인자로 받는 오버로드는 없다 — 호출처 (예: `LocalLibraryRepository.createDocument`
+ * / `rename`) 는 사전에 `Document.metadata.displayName` 을 갱신한 뒤 1-arg `serialize` 를 호출한다.
  *
  * **manifest.displayName 자동 동기화 흐름:**
  *
@@ -189,7 +187,7 @@ class DnoteDocumentSerializer(
  override fun serialize(document: Document, output: OutputStream) {
  try {
  // displayName SSoT 동기화: Document.metadata.displayName 추출.
- // 호출처는 본 메서드 호출 전에 metadata 를 갱신해야 함 (외부 인자 폐기).
+ // 호출처는 본 메서드 호출 전에 metadata 를 갱신해야 함 (displayName 을 인자로 받지 않는다).
  val displayName = document.metadata?.displayName ?: ""
 
  // — extractAndReplaceImages 가 Page 트리를 traversal 하여 ImageElement
