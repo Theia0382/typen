@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * # 단일 인스턴스 (DI singleton)
  *
- * 본 클래스는 [com.starpiece.docunote.di.DataModule] 안 `single` 로 등록되어 process
+ * 본 클래스는 [com.starpiece.docunote.di.dataModule] 안 `single` 로 등록되어 process
  * 전역 1 인스턴스로 공유된다 — Editor / Library / PdfExporter / ThumbnailGenerator 모든 wire
  * site 가 동일 인스턴스를 참조해야 referenceKey → byte 매핑이 일관 보존된다.
  *

@@ -29,12 +29,6 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 4. baseDir D4 정책 (1)
  * 5. T-D7-1 — fsync 내구성 소스 게이트 (1, D7=B — 효과 자체는 JVM 검증 불가라 실기기가 1차 근거)
  *
- * # 변경 (D2 = C Hybrid)
- *
- * Uri 오버로드 (writeAtomic / readStream) 가 [FileManager] interface 에서 제거됨.
- * 해당 흐름의 검증은 [SafFileBridgeTest] 로 마이그레이션 — atomic 정책 봉인 보존 검증을
- * 동일한 의미로 수행.
- *
  * # Mock 전략 (P8)
  * - Robolectric: 실제 cacheDir / external dir 가 임시 디렉토리에 매핑됨
  *
@@ -43,7 +37,6 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * @see LocalFileManager
  * @see FileManager
- * @see SafFileBridgeTest
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -201,11 +194,6 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  // -----------------------------------------------------------------
- // writeAtomic(uri) / readStream(uri) 테스트는
- // SafFileBridgeTest 로 마이그레이션됨 (D2 = C Hybrid).
- // -----------------------------------------------------------------
-
- // -----------------------------------------------------------------
  // T6~T9: readStream(path)
  // -----------------------------------------------------------------
 
@@ -268,10 +256,6 @@ class LocalFileManagerTest : BaseTest() {
 
  assertThat(result).isEqualTo(ByteArray(0))
  }
-
- // -----------------------------------------------------------------
- // readStream(uri) 테스트는 SafFileBridgeTest 로 마이그레이션됨.
- // -----------------------------------------------------------------
 
  // -----------------------------------------------------------------
  // T10: 회귀 — cacheDir 자동 디렉토리 생성

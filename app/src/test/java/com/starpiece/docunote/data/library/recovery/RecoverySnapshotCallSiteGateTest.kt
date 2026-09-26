@@ -18,7 +18,7 @@ import java.io.File
  * 게이트 뒤) 와 [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore] (복구 사슬
  * 전용) 만이 이를 호출하도록 허용 집합이 고정돼 있다 — 이 밖에서 호출되면 검증 우회가 표준
  * 경로로 새어나간다(R3). 그런데 저장소 전역에는 `.serialize(` 텍스트가 KDoc 예시로도 여러
- * 곳에 등장하고(`FileManager.kt`, `SafFileBridge.kt`, `DocumentSerializer.kt`), 선언부
+ * 곳에 등장하고(`FileManager.kt`, `DocumentSerializer.kt`), 선언부
  * (`fun serialize(...)`)와 kotlinx `@Serializable` 의 `override fun serialize(encoder, ...)`
  * 도 같은 저장소 안에 공존한다. 이 다섯 계열이 뒤섞인 우주에서 "개수가 몇 건인가"는 성립하지
  * 않는 오라클이다 — 정한 것은 "허용 집합 밖의 **실호출**이 0건인가" 뿐이다.

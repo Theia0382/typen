@@ -139,12 +139,8 @@ import java.util.concurrent.ConcurrentHashMap
  * 썸네일 디스크 캐시 (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리
  * (`cacheDir/dnote-import/`) 의 루트로 사용됩니다. 시스템 캐시 정리 시 자동 제거 대상이며,
  * 본 Repository 는 [android.content.Context] full reference 가 아닌 [java.io.File] 단일 의존만
- * 보유 (SRP / DIP 강화). DI 등록은 [com.starpiece.docunote.di.DataModule] 의
+ * 보유 (SRP / DIP 강화). DI 등록은 [com.starpiece.docunote.di.dataModule] 의
  * `single<File>(named("appCacheDir"))` 위임.
- *
- * 본 Repository 는 [com.starpiece.docunote.data.file.SafFileBridge] 에 의존하지 않습니다 —
- * atomic 정책 SSoT 봉인은 `SafFileBridge` 클래스 자체로 보존되며, ContentResolver 책임은
- * 호출자 (Presentation Layer SAF launcher) 가 부담합니다.
  * @property defaultFileNameGenerator 기본 표시명 생성 인터페이스.
  * `displayName == null` 인 [createDocument] 호출 시 위임.
  * @property pdfExporter Document → PDF 변환기. [exportToPdfStream] 가 .dnote

@@ -20,8 +20,7 @@ import java.io.OutputStream
  * (Presentation Layer 의 SAF launcher) 가 부담한다 — PdfExporter 패턴 일관.
  *
  * 이를 통해 Domain Layer 는 Platform-agnostic 으로 유지되며 (KMP 친화), Android Uri 의존성은
- * Data Layer 어댑터 ([com.starpiece.docunote.data.file.SafFileBridge]) 또는 호출 사이트
- * (LibraryScreen / AppNavHost) 에만 한정된다.
+ * 호출 사이트 (LibraryScreen / AppNavHost) 에만 한정된다.
  *
  * # Threading
  *

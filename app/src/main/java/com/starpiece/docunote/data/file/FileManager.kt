@@ -12,19 +12,13 @@ import java.io.OutputStream
  * 파일 읽기/쓰기/삭제 등 기본적인 파일 시스템 작업을 추상화합니다.
  * **Platform-agnostic interface** — Android Framework 의존성 없음
  *
- * # Hybrid SafFileBridge
+ * # Path 전용 포트
  *
- * 본 interface 는 **로컬 파일 path 기반** Stream API 만 제공합니다.
- * SAF Uri 처리는 [SafFileBridge] 가 위임받아 처리하며, atomic write 정책의 봉인은
- * 그대로 보존됩니다 ([SafFileBridge] 내부에서 [LocalFileManager] 의 internal tmp
- * 헬퍼를 활용).
+ * 본 interface 는 **로컬 파일 path 기반** Stream API 만 제공합니다. SAF Uri ↔
+ * 스트림 변환은 호출자(Presentation Layer 의 SAF launcher)가 맡습니다 — Import 와
+ * `.dnote` · PDF 내보내기는 호출자가 연 스트림을 Library 가 받아 처리합니다.
  *
- * 책임 분리:
- * - **FileManager**: Path 기반 atomic write/read (Platform-agnostic)
- * - **[SafFileBridge]**: SAF Uri 처리 (Android Framework 의존 — Data Layer 어댑터)
- *
- * 인터페이스는 Path 기반 API 만 노출하여 순수성을 유지하며 (Uri 오버로드 없음),
- * SAF Uri 처리 책임은 [SafFileBridge] 가 전담합니다 (atomic 정책 봉인 보존).
+ * 인터페이스는 Path 기반 API 만 노출하여 순수성을 유지합니다 (Uri 오버로드 없음).
  *
  * # Atomic Write 정책 (모든 쓰기에 자동 적용) — path 목적지 원자화
  *
@@ -54,14 +48,6 @@ import java.io.OutputStream
  * 다른 write 단계 예외와 동일하게 원형 전파합니다 — move 단계만 도메인
  * `IOException` 으로 wrap 하는 기존 매핑은 fsync 에 확장되지 않습니다.
  *
- * # SAF Uri 흐름과의 정책 차이 (더 이상 동일하지 않음)
- *
- * [SafFileBridge] 는 tmp 스테이징 절차(1)는 동일하게 재사용하지만, 목적지 교체
- * 단계는 **동일 atomic 정책을 위임받지 않습니다** — `ContentResolver` 스트림
- * 제약으로 목적지 원자 교체가 불가능해 tmp 작성 + 스트리밍 복사까지만 보장합니다
- * (usableSpace 사전 체크도 부재). 내구성 계약(fsync)도 이 흐름에는 적용되지
- * 않습니다. 두 흐름의 정책 차이는 [SafFileBridge] KDoc 을 참조하십시오.
- *
  * # 콜백 패턴 채택 근거
  *
  * - Atomic write 정책이 인터페이스 계약에 봉인되어 호출자가 우회 불가
@@ -77,7 +63,6 @@ import java.io.OutputStream
  * - [LocalFileManager]: Android 로컬 파일 시스템 기반 구현 (MVP)
  *
  * @see com.starpiece.docunote.data.file.LocalFileManager
- * @see com.starpiece.docunote.data.file.SafFileBridge
  */
 interface FileManager {
 

@@ -2,7 +2,6 @@ package com.starpiece.docunote.di
 
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
-import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
@@ -78,8 +77,6 @@ import java.io.File
  *
  * - `LocalLibraryRepository` 는 `cacheDir: File` 을 ctor 인자로 받습니다.
  * `single<File>(named("appCacheDir")) { androidContext().cacheDir }` 로 등록됩니다.
- * - `SafFileBridge` 클래스는 SAF Uri ↔ atomic 정책 어댑터로 호출자가 공유하므로
- * single 등록으로 유지됩니다.
  */
 val dataModule = module {
 
@@ -89,8 +86,9 @@ val dataModule = module {
  * Android Context 를 사용하여 로컬 파일 시스템에 접근합니다.
  * Application Context 를 주입받아 메모리 누수를 방지합니다.
  *
- * 구체 타입을 별도 등록하여 [SafFileBridge] 가 internal API
- * (newTmpFile / tmpDir) 위임에 활용 + [FileManager] alias 와 동일 인스턴스 공유.
+ * 구체 타입을 별도 등록하여 [FileManager] alias 와 동일 인스턴스를 공유하면서,
+ * `getDefaultDirectory` · `generateLibraryFileName` 등 [FileManager] 표면 밖 보조
+ * 메서드에 접근하는 소비자(storage Spec §3 INV-ST6)도 같은 인스턴스를 얻는다.
  */
  single<LocalFileManager> { LocalFileManager(androidContext()) }
 
@@ -100,14 +98,6 @@ val dataModule = module {
  * Path-only Stream API
  */
  single<FileManager> { get<LocalFileManager>() }
-
- /**
- * SafFileBridge (Singleton, Hybrid).
- *
- * SAF Uri ↔ atomic 정책 어댑터 — [FileManager] 의 Path-only interface 순수성과
- * atomic write 정책 봉인을 동시에 보존하는 Hybrid 패턴.
- */
- single<SafFileBridge> { SafFileBridge(androidContext(), get<LocalFileManager>()) }
 
  /**
  * MediaBytesStore Singleton.
@@ -215,8 +205,8 @@ val dataModule = module {
  /**
  * .dnote manifest 부분 파싱 전용 Json.
  *
- * formatVersion 1.0 (displayName 필드 부재) 와 1.1 (displayName 필드 보유) 양립 위한
- * `ignoreUnknownKeys = true`. prettyPrint 는 무관 (decode only).
+ * manifest 필드가 스키마 진화로 늘어날 수 있어 `ignoreUnknownKeys = true` 로 forward
+ * compat 를 유지한다. prettyPrint 는 무관 (decode only).
  */
  single<Json>(named("dnoteManifestJson")) {
  Json {
@@ -295,20 +285,6 @@ val dataModule = module {
  )
  }
 
- /**
- * LibraryRepository (Singleton)
- *
- * # 영속화
- *
- * - 생성자 init 에서 [applicationScope] 로 비동기 로드
- * - 모든 mutation 후 [LibraryIndexStore.save] 호출
- * - rename 시 .dnote manifest 도 재직렬화 (displayName 동기화)
- *
- * # Singleton 채택 근거
- *
- * - LibraryRepository 는 앱 전역 SSoT (Library 화면 / Editor 진입 모두 동일 인스턴스 참조)
- * - 단일 인스턴스가 인덱스 SSoT 와 init Job 라이프사이클 보장
- */
  // ============================================================
  // 썸네일 캐시
  // ============================================================
@@ -324,9 +300,9 @@ val dataModule = module {
  * Cache/Repository 책임 (Bitmap 메모리 보관 + Library 메타데이터 양방향 캐시) 은
  * Data Layer 의 외부 데이터 소스 본질에 정합하므로 본 모듈 잔존.
  *
- * Rendering 책임 (Document → Bitmap 변환) 은 Presentation Layer 로 분해 이동되었으며
- * [presentationModule] 의 [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator]
- * 에서 등록됩니다.
+ * 썸네일 렌더는 Presentation Layer 의
+ * [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator] 가
+ * 맡으며 [presentationModule] 에서 등록됩니다.
  */
  single<ThumbnailCache> {
  ThumbnailCache()
@@ -393,13 +369,23 @@ val dataModule = module {
  /**
  * LibraryRepository (Singleton).
  *
+ * # 영속화
+ *
+ * - 생성자 init 에서 [applicationScope] 로 비동기 로드
+ * - 모든 mutation 후 [LibraryIndexStore.save] 호출
+ * - rename 시 .dnote manifest 도 재직렬화 (displayName 동기화)
+ *
+ * # Singleton 채택 근거
+ *
+ * - LibraryRepository 는 앱 전역 SSoT (Library 화면 / Editor 진입 모두 동일 인스턴스 참조)
+ * - 단일 인스턴스가 인덱스 SSoT 와 init Job 라이프사이클 보장
+ *
  * `pdfExporter` 의존성은 Koin 글로벌 컨테이너에서 [presentationModule] 의
  * `single<PdfExporter>` 가 주입됩니다
  */
  single<LibraryRepository> {
  LocalLibraryRepository(
  fileManager = get<LocalFileManager>(),
- // safFileBridge 인자는 받지 않음 (사용 0건)
  documentRepository = get(),
  indexStore = get(),
  applicationScope = get(named("applicationScope")),

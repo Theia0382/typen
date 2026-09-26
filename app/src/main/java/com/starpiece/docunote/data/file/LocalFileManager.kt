@@ -21,17 +21,11 @@ import java.util.UUID
  * Android Storage API를 사용한 로컬 파일 시스템 관리자입니다.
  * Stream 기반 atomic write/read를 제공합니다
  *
- * # Hybrid SafFileBridge
+ * # Path 전용 포트
  *
- * Path-only Stream API 만 제공합니다. Uri 처리 책임은 [SafFileBridge] 가 위임받아
- * 처리하며, atomic 정책 봉인은 보존됩니다. 단, 아래 "path 목적지 원자화" 절이 설명하듯
- * 두 클래스의 atomic 정책은 **더 이상 동일하지 않습니다** — path 모드는 목적지 원자
- * 교체를 제공하지만 uri 모드는 ContentResolver 스트림 제약으로 제공하지 않습니다.
- *
- * Atomic 정책 봉인 메커니즘:
- * - tmp 디렉토리 / 신규 tmp 파일 발급은 [newTmpFile] / [tmpDir] (internal 가시성)
- * - [SafFileBridge] 가 동일 패키지 internal API 를 활용하여 SAF Uri 흐름에서도 tmp
- * 스테이징 절차를 재사용 — 단 목적지 교체 단계는 [SafFileBridge] 고유 정책을 따릅니다
+ * Path-only Stream API 만 제공합니다. SAF Uri ↔ 스트림 변환은 호출자(Presentation
+ * Layer 의 SAF launcher)가 맡습니다. Atomic 정책 봉인 메커니즘: tmp 디렉토리 / 신규
+ * tmp 파일 발급은 [newTmpFile] / [tmpDir] (private, `writeAtomic` 내부 전용).
  *
  * # MVP 기능
  * - 앱 전용 내부 저장소 사용
@@ -48,7 +42,7 @@ import java.util.UUID
  * - 외부 저장소 접근 권한 불필요 (Scoped Storage 미고민)
  * - SAF 통합 흐름 (Import / Export) 과 일관 (외부 ↔ 내부 명확 분리)
  *
- * 별도 마이그레이션 코드는 두지 않습니다 (기존 사용자 데이터 없음).
+ * 별도 마이그레이션 코드는 두지 않습니다.
  *
  * # Atomic Write 알고리즘 — path 목적지 원자화
  *
@@ -264,14 +258,8 @@ class LocalFileManager(
  *
  * Android cache 디렉토리는 시스템이 디스크 부족 시 자동 정리하므로
  * stale 파일에 대한 별도 정리 로직 없이도 안전합니다.
- *
- * # internal 가시성
- *
- * [SafFileBridge] 가 동일 패키지 내에서 tmp 디렉터리를 재사용하기 위한 internal API —
- * 목적지 교체(원자화) 정책은 위임 대상이 아니다.
- * 외부 모듈에서는 직접 사용 금지 — atomic write 봉인 메커니즘의 일부.
  */
- internal fun tmpDir(): File {
+ private fun tmpDir(): File {
  val dir = File(context.cacheDir, "dnote-tmp")
  if (!dir.exists()) {
  dir.mkdirs()
@@ -283,21 +271,8 @@ class LocalFileManager(
  * UUID 기반 신규 tmp 파일 경로 (파일은 생성하지 않음).
  *
  * 동시 저장 시나리오에서 tmp 충돌을 방지합니다.
- *
- * # internal 가시성
- *
- * [SafFileBridge] 가 tmp 스테이징 절차(tmp 디렉터리·파일 발급)를 재사용하기 위한
- * internal API — 목적지 교체 정책은 위임 대상이 아닙니다.
- *
- * 호출 흐름:
- * 1. [SafFileBridge.writeAtomic] 호출
- * 2. [SafFileBridge] 가 [newTmpFile] 로 tmp 경로 획득
- * 3. tmp 작성 + ContentResolver.openOutputStream(uri) 복사
- * 4. [SafFileBridge] 가 정상 시 tmp 정리
- *
- * 외부 모듈에서는 직접 사용 금지 — atomic write 봉인 메커니즘의 일부.
  */
- internal fun newTmpFile(): File =
+ private fun newTmpFile(): File =
  File(tmpDir(), "${UUID.randomUUID()}.tmp")
 
  // ---------------------------------------------------------------------
