@@ -568,7 +568,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 
 | 보유 형태 | 보유자 | 상태 | Activity 재생성 |
 |---|---|---|---|
-| 편집 ViewModel 상태 흐름 | 편집 ViewModel | Editor 화면이 구독 — 문서 · 문서 버전 · 커서 · 선택 · 최근 명령 결과 · 대기 서식 · 현재 페이지 설정 · 페이지 삭제 가능 · 현재 페이지 비어 있음 · 삭제 대상 페이지 번호 · 되돌림 노출 요청 · 텍스트 메뉴 신호 / 호스트가 구독 — 저장 상태 · 되돌리기 · 다시 실행 가용 | 보존 |
+| 편집 ViewModel 상태 흐름 | 편집 ViewModel | Editor 화면이 구독 — 문서 · 커서 · 선택 · 최근 명령 결과 · 대기 서식 · 현재 페이지 설정 · 페이지 삭제 가능 · 현재 페이지 비어 있음 · 삭제 대상 페이지 번호 · 되돌림 노출 요청 · 텍스트 메뉴 신호 / 호스트가 구독 — 저장 상태 · 되돌리기 · 다시 실행 가용 | 보존 |
 | 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 수명 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 라이브 획 · 지우개 커서 / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
 | 저장 · 복원 상태(`rememberSaveable`) | Editor 화면 | 입력 모드 · 손가락 펜 · 펜 설정 · 펜 종류별 색 기억 · 여백 프리셋 의도 · 직전 여백 seed owner | 복원 |
 | 〃 | 툴바 패널 | 선택 탭 · 용지 프리셋 의도(owner 페이지 · 용지 치수를 키로 — 둘 중 하나가 바뀌면 초기화) | 복원 |
@@ -905,10 +905,9 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 
 툴바 패널은 아이콘 탭 넷(홈 · 그리기 · 삽입 · 레이아웃)의 탭 줄 아래에 선택된 탭 하나의 내용을 폭 전체로 그린다. 선택 탭 인덱스는 패널의 `rememberSaveable` 상태이고, 탭 전환 콜백은 인덱스가 실제로 바뀔 때만 부른다(Editor 화면은 이때 선택을 접는다 — §12.4).
 
-- 패널은 Editor 화면이 문서 버전마다 새로 만든 렌더 상태 값을 파라미터로 받지만 본문은 이 값을 읽지 않는다.
 - 패널은 재구성마다 재구성 횟수를 로그로 남긴다 — 빌드 종류로 거르지 않는다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarRenderingState.kt:ToolbarRenderingState`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
 
 ### 17.2 탭별 입력과 결선 [계약]
 
@@ -1089,7 +1088,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 편집 진입 호스트 부속 (생명주기 효과 · 저장 실패 표출 · 앱 바 · 대화상자) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/` |
 | 시각 레이어 · 입력 어댑터 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/` |
 | 화면 모델 (메뉴 항목 · anchor · 핸들 기하 · chrome 규격 · 라우터) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/` |
-| 툴바 패널 · 탭 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ColorButton.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextColors.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarRenderingState.kt` |
+| 툴바 패널 · 탭 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ColorButton.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextColors.kt` |
 | 툴바 부품 (색상 팔레트 · 아이콘 · 치수 · 펜 색 기억) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/` |
 | 페이지 패널 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/PageThumbnailPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ThumbnailItem.kt` |
 | 텍스트 메뉴 항목 산출 · 렌더 게이트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt` |
