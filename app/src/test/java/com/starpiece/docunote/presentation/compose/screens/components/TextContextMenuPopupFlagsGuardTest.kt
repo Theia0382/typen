@@ -134,7 +134,9 @@ class TextContextMenuPopupFlagsGuardTest : BaseTest() {
      * popup 창 자체는 non-focusable([FLAG_NOT_FOCUSABLE])이지만, 창 **안**의 Compose 노드는
      * 전역 터치 모드 이탈(하드웨어 키 입력 뒤 `restoreDefaultFocus()`)이 다음 focus 대상을 찾을 때
      * 그 카드로 자동 진입할 수 있다 — 이 leg 는 그 자동 진입을 [View.requestFocus] 호출로
-     * 재현해서 메뉴 항목이 focus 를 얻지 않는지를 본다(editor Spec §18.7 확장).
+     * 재현해서 메뉴 항목이 focus 를 얻지 않는지를 본다 — 창이 focus 를 갖지 않는다는 규칙을 창
+     * 안 항목의 키 focus 까지 넓힌 판정면이다(항목이 focus 강조를 받아도 실제 키 입력은 문서
+     * window 로 가는 불일치를 막는다).
      */
     @Test
     fun `텍스트 컨텍스트 메뉴 항목은 popup 창의 전역 터치 모드 이탈로도 focus 를 얻지 않는다`() {
