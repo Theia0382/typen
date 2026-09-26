@@ -5,36 +5,61 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** SV 2D 면 높이 (폭은 호출부 `fillMaxWidth()`). */
 private val SvFieldHeight = 160.dp
@@ -215,31 +240,63 @@ private fun SvField(
 }
 
 /**
+ * 16진 HEX 입력의 [InputTransformation] — 문자 단위로 `a`-`f` 를 대문자로 치환하고 그 밖의
+ * 비16진 문자를 삭제한다(끝에서 앞으로 훑어 이미 처리한 뒤쪽 인덱스가 앞쪽 삭제에 밀리지
+ * 않게 한다). 이 필터를 다 거친 뒤에도 길이가 6을 넘으면 편집 전체를 거부한다
+ * ([TextFieldBuffer.revertAllChanges]) — 순서가 반대(길이 판정이 필터보다 먼저)면 `#` 이
+ * 섞인 7자 붙여넣기(`#2a9d8f`)가 원시 길이만으로 통째 거부돼 버린다.
+ */
+private object HexInputTransformation : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        for (i in length - 1 downTo 0) {
+            val c = charAt(i)
+            when {
+                c in '0'..'9' || c in 'A'..'F' -> Unit
+                c in 'a'..'f' -> replace(i, i + 1, c.uppercaseChar().toString())
+                else -> replace(i, i + 1, "")
+            }
+        }
+        if (length > 6) {
+            revertAllChanges()
+        }
+    }
+}
+
+/** Material 3 외곽선 필드의 라벨 위 여백 — 본문 소형 줄 높이(16sp)의 절반. */
+private val HexFieldLabelTopPadding = 8.sp
+
+/** 무효 HEX 입력의 오류 의미 속성·보조 문구에 함께 쓰는 안내문. */
+private const val HexFieldErrorMessage = "6자리 RRGGBB 형식이 아닙니다"
+
+/**
  * HEX 입력 필드 — 6자리 `RRGGBB` + 선행 `#` 표시.
  *
  * 유효 6자리가 되는 순간 [onColorChanged] 를 즉시 commit 한다(HSV 면·슬라이더의 "제스처 종료 =
  * commit" 과 같은 축 — 여기서는 "6번째 문자 입력 = commit"). 값 멱등 게이트(파싱값이 직전
  * commit 과 같으면 재emit 하지 않음)가 필터 탈락 문자 입력·같은 값 재타이핑을 걸러낸다. 6자를
- * 넘는 편집(중간 삽입 포함)은 절사하지 않고 **거부**한다 — 필드 상태를 그대로 두어 사용자가
- * 치지 않은 6자리가 뜻하지 않게 commit 되는 것을 막는다(`MmTextField` 의 초과 입력 거부 규약과
- * 동형). 8자리 ARGB(`FF1976D2`)를 통째로 붙여넣는 것도 같은 규칙으로 **통째 거부**되며 이는
- * 의도된 거동이다 — 절사였다면 앞 6자 `FF1976` 이라는 엉뚱한 색이 즉시 commit 된다. Done 은
- * 이제 commit 하지 않는다 — 유효 6자리는 이미 commit 되어 있고 부분 입력은 값이 아니므로, Done
- * 은 부분 입력 오류만 표시하고 focus 를 해제한다. Done · blur 뒤에도 부분 입력 텍스트는 그대로
- * 존치되며(복원하지 않는다), 다음 외부 색 변경의 재동기 때 그 색의 텍스트로 대체된다.
- * `OutlinedTextField` 선례 — `LayoutTab.kt:329,:387,:613` · `HomeTab.kt:347` ·
- * `RenameDialog.kt:64`.
+ * 넘는 편집(중간 삽입 포함)은 절사하지 않고 [HexInputTransformation] 이 **거부**한다 — 필드
+ * 상태를 그대로 두어 사용자가 치지 않은 6자리가 뜻하지 않게 commit 되는 것을 막는다
+ * (`MmTextField` 의 초과 입력 거부 규약과 동형). 8자리 ARGB(`FF1976D2`)를 통째로 붙여넣는 것도
+ * 같은 규칙으로 **통째 거부**되며 이는 의도된 거동이다 — 절사였다면 앞 6자 `FF1976` 이라는
+ * 엉뚱한 색이 즉시 commit 된다. Done 은 이제 commit 하지 않는다 — 유효 6자리는 이미 commit
+ * 되어 있고 부분 입력은 값이 아니므로, Done 은 부분 입력 오류만 표시하고 focus 를 해제한다.
+ * Done · blur 뒤에도 부분 입력 텍스트는 그대로 존치되며(복원하지 않는다), 다음 외부 색 변경의
+ * 재동기 때 그 색의 텍스트로 대체된다.
+ *
+ * **상태 기반 필드** — [TextFieldState] + [BasicTextField](state) 로 붙여넣기 · IME · 하드웨어
+ * 키 · 필드 되돌리기(Ctrl+Z)가 모두 한 상태를 거친다. 상태 기반 필드의 IME 연결은 세션의 현재
+ * 상태를 직접 읽고 쓰므로 재구성 전까지 남는 별도 버퍼가 없다 — 붙여넣기 뒤 곧바로 오는 IME
+ * 편집 명령이 재구성 전 옛 값을 되울리는 경로가 구조적으로 없어진다. 확정은 상태 관찰
+ * (`snapshotFlow { state.text }` 로 매 텍스트 변화를 구독)로 하며, [HexInputTransformation]
+ * 안에서는 확정하지 않는다 — 프로그램적 되돌리기는 이 변환을 거치지 않아, 변환 안에서 확정하면
+ * 되돌린 값이 확정되지 않는다.
  *
  * **재동기와 자기 발 commit 제외** — `synced` 는 이 필드와 마지막으로 동기된 RGB 를 담는
  * 비스냅샷 홀더다(`remember` 슬롯 read-then-write 회피 — [HsvColorField] 의 `hueState` 동기
- * 블록과 같은 이유). 외부 색 변경(HSV commit·편집 카드 재열기)이 오면 `color` 가
- * `synced` 와 달라져 `remember(color)` 가 텍스트를 재동기하지만, 자기 발 commit 은 emit 하기
- * 직전 `synced` 에 먼저 기록되므로 그 재동기에서 제외된다 — commit 직후 같은 프레임에 들어온
- * 후속 편집이 재키잉으로 되돌아가지 않는다. 이 제외 규칙은 JVM 자동 가드 없이 이 설계 근거로만
- * 방어된다 — Robolectric 은 연속된 semantics text action 사이에서 재구성을 이미 flush 해 두어
- * "commit 직후 프레임 없이 들어온 후속 편집" 이라는 경쟁 윈도우를 테스트로 열 수 없다(게이트를
- * 뺀 재키잉 형으로 바꿔 실행해도 GREEN 이라 판정면이 되지 못한다). 실기기에서는 6번째 문자
- * 직후의 Backspace 연타가 이 축의 관측 수단이다.
+ * 블록과 같은 이유). 외부 색 변경(HSV commit·편집 카드 재열기)이 오면 `color` 가 `synced` 와
+ * 달라져 `LaunchedEffect(color)` 가 텍스트를 재동기(`state.setTextAndPlaceCursorAtEnd`)하지만,
+ * 자기 발 commit 은 emit 하기 직전 `synced` 에 먼저 기록되므로 그 재동기에서 제외된다 — commit
+ * 직후 같은 프레임에 들어온 후속 편집이 재동기로 되돌아가지 않는다(caret 도 튀지 않는다).
  *
  * 이 필드는 편집형 양보(claim) 채널([com.starpiece.docunote.presentation.compose.util.editableFocusClaim])
  * 에 스스로 합류하지 않는다 — [CustomColorPickerPopup] 이 열리는 [PaletteModalWindow] 가 별도
@@ -248,67 +305,109 @@ private fun SvField(
  * 성립해 있다. 이 필드가 focus 를 얻거나 잃어도 활동 창의 IME 기본 focus 소유자와 경쟁할 일이
  * 없다(창이 다르다) — 그래서 mm 필드와 달리 이 필드 자신의 focus 실전이는 양보를 발화하지 않는다.
  *
+ * 외형은 Material 3 `OutlinedTextField` 의 결선을 공개 API 로 재현한다 — `MutableInteractionSource`
+ * 하나를 [BasicTextField] · [OutlinedTextFieldDefaults.DecorationBox] · focus 색 판정이
+ * 공유하고, 글꼴은 [LocalTextStyle] 에 텍스트 색(비활성·오류·focus·기본 순, `TextFieldColors`
+ * 공개 속성)을 병합하며, 커서 색은 오류 여부로 `cursorColor`/`errorCursorColor` 를 고른다.
+ *
  * @param color 현재 조작색 (RGB, `0x00RRGGBB`) — 필드 초기 표시값 및 외부 재동기 기준
  * @param onColorChanged 커밋 콜백 — RGB 만 전달(alpha 미포함), 유효 6자리 도달 순간마다 발화
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HexColorField(
     color: Int,
     onColorChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember { mutableStateOf(rgbToHexText(color)) }
+    val state = remember { TextFieldState(rgbToHexText(color)) }
     var isError by remember { mutableStateOf(false) }
     // 마지막으로 이 필드와 동기된 RGB — 자기 발 commit 과 외부 색 변경 양쪽이 쓴다.
     val synced = remember { intArrayOf(color and 0x00FFFFFF) }
+    val focusManager = LocalFocusManager.current
+    val interactionSource = remember { MutableInteractionSource() }
+
     // 외부 색 변경(HSV commit·편집 카드 재열기)에만 텍스트를 재동기한다 — 자기 발 commit 은
     // synced 에 먼저 기록되므로 여기서 걸러져, commit 직후 프레임에 들어온 후속 편집이
-    // 되돌아가지 않는다.
-    remember(color) {
+    // 되돌아가지 않는다. 이 쓰기는 HexInputTransformation 을 거치지 않는다.
+    LaunchedEffect(color) {
         val rgb = color and 0x00FFFFFF
         if (rgb != synced[0]) {
             synced[0] = rgb
-            text = rgbToHexText(rgb)
+            state.setTextAndPlaceCursorAtEnd(rgbToHexText(rgb))
             isError = false
         }
-        rgb
     }
-    val focusManager = LocalFocusManager.current
 
-    OutlinedTextField(
-        value = text,
-        onValueChange = { newValue ->
-            val filtered = newValue.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }
-            // 6자를 넘는 편집은 절사하지 않고 거부한다(필드 무변경) — 절사는 caret 중간
-            // 삽입에서 사용자가 치지 않은 6자리를 만들어 그 값을 commit 하게 된다.
-            if (filtered.length <= 6) {
-                text = filtered
-                isError = false
-                val parsed = filtered.toRgbOrNull()
-                if (parsed != null && parsed != synced[0]) {
-                    synced[0] = parsed
-                    onColorChanged(parsed)
-                }
+    // 붙여넣기·IME·하드웨어 키·되돌리기 모두 이 상태를 거치므로, 텍스트 변화를 구독해 확정한다.
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { text ->
+            isError = false
+            val parsed = text.toRgbOrNull()
+            if (parsed != null && parsed != synced[0]) {
+                synced[0] = parsed
+                onColorChanged(parsed)
             }
-        },
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("palettePicker-hex"),
-        label = { Text("HEX") },
-        prefix = { Text("#") },
-        singleLine = true,
-        isError = isError,
-        supportingText = if (isError) {
-            { Text("6자리 RRGGBB 형식이 아닙니다") }
-        } else {
-            null
-        },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = {
-            if (text.length != 6) isError = true
-            focusManager.clearFocus()
-        }),
-    )
+        }
+    }
+
+    val colors = OutlinedTextFieldDefaults.colors()
+    val focused by interactionSource.collectIsFocusedAsState()
+    val baseTextStyle = LocalTextStyle.current
+    val textColor = baseTextStyle.color.takeOrElse {
+        when {
+            isError -> colors.errorTextColor
+            focused -> colors.focusedTextColor
+            else -> colors.unfocusedTextColor
+        }
+    }
+    val mergedTextStyle = baseTextStyle.merge(TextStyle(color = textColor))
+    val density = LocalDensity.current
+
+    CompositionLocalProvider(LocalTextSelectionColors provides colors.textSelectionColors) {
+        BasicTextField(
+            state = state,
+            modifier = modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .padding(top = with(density) { HexFieldLabelTopPadding.toDp() })
+                .then(if (isError) Modifier.semantics { error(HexFieldErrorMessage) } else Modifier)
+                .defaultMinSize(
+                    minWidth = OutlinedTextFieldDefaults.MinWidth,
+                    minHeight = OutlinedTextFieldDefaults.MinHeight,
+                )
+                .testTag("palettePicker-hex"),
+            inputTransformation = HexInputTransformation,
+            textStyle = mergedTextStyle,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+            onKeyboardAction = KeyboardActionHandler {
+                if (state.text.length != 6) isError = true
+                focusManager.clearFocus()
+            },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            interactionSource = interactionSource,
+            cursorBrush = SolidColor(if (isError) colors.errorCursorColor else colors.cursorColor),
+            decorator = TextFieldDecorator { innerTextField ->
+                OutlinedTextFieldDefaults.DecorationBox(
+                    value = state.text.toString(),
+                    innerTextField = innerTextField,
+                    enabled = true,
+                    singleLine = true,
+                    visualTransformation = VisualTransformation.None,
+                    interactionSource = interactionSource,
+                    isError = isError,
+                    label = { Text("HEX") },
+                    prefix = { Text("#") },
+                    supportingText = if (isError) {
+                        { Text(HexFieldErrorMessage) }
+                    } else {
+                        null
+                    },
+                    colors = colors,
+                )
+            },
+        )
+    }
 }
 
 /** RGB(alpha 무시) → 6자리 대문자 hex 텍스트 (선행 `#` 은 UI prefix 로 별도 표시). */
