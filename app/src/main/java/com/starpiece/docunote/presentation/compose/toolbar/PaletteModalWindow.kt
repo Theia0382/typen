@@ -1,5 +1,8 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import android.util.Log
+import android.view.Window
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -10,6 +13,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
@@ -40,6 +45,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -49,12 +55,13 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.compose.util.EditableFocusClaimHold
 import kotlin.math.roundToInt
 
@@ -63,11 +70,21 @@ import kotlin.math.roundToInt
  *
  * # 창 성질
  *
- * `focus` 전체 창 [Popup] 하나로 구현한다 — `PopupProperties(focusable = true,
- * excludeFromSystemGesture = false)`(이 파일의 이 한 곳)가 유일한 창 속성 지정점이다.
- * `excludeFromSystemGesture` 를 끄는 이유는 기본값(`true`)이 창 전체를 시스템 제스처 제외
- * 영역으로 올려 전체 창 모달에서 가장자리 스와이프 Back 을 막기 때문이다. 위치 제공자는
- * 항상 [IntOffset.Zero] 를 돌려 창을 부모 창 원점에 두고, 창은 화면 전체를 덮는다.
+ * 전체 화면 [Dialog] 하나로 구현한다 — `DialogProperties(usePlatformDefaultWidth = false,
+ * decorFitsSystemWindows = false, dismissOnClickOutside = false)`(이 파일의 이 한 곳)가 유일한
+ * 창 속성 지정점이다. 창 생성 시 한 곳([configurePaletteModalWindow], `DisposableEffect(window)`
+ * 안)에서 플랫폼 dim 해제(`FLAG_DIM_BEHIND` 클리어) · 창 전이 0(`windowAnimations`) ·
+ * `SOFT_INPUT_ADJUST_NOTHING` · `fitInsetsTypes = 0`(창 frame 이 화면 전체가 되어 상태바
+ * 영역도 창 콘텐츠 안에 든다) 네 속성을 `Window` · `LayoutParams` 공개 API 로 1회 건다 — 이
+ * 창은 매 재구성마다 걸지 않는다(재구성마다 걸면 창 관리자를 불필요하게 다시 두드린다).
+ * `usePlatformDefaultWidth = false` · `decorFitsSystemWindows = false` 는 콘텐츠 측정을 화면
+ * 크기로 고정하고, `dismissOnClickOutside = false` 는 바깥 탭 dismiss 를 창 자신이 아니라
+ * 루트 `pointerInput` 이 판정하게 한다(아래). `Back` 은 [Dialog] 가 자신의
+ * `OnBackPressedDispatcher` 에 항상 활성인 콜백 1개를 등록해 받는다 — 활동의 디스패처를
+ * 거치지 않고, 화면 키보드가 뜬 동안은 IME 콜백이 그 뒤 같은 우선순위로 등록돼 먼저 소비한다
+ * (첫 `Back` = 키보드 하강, 다음 `Back` = 이 창 닫힘). 창 frame 이 상태바까지 덮으므로 scrim
+ * 은 자신에게만 상태바 인셋 패딩을 둬 상태바 영역을 비 dim 으로 남긴다(루트는 무패딩 —
+ * 좌표계가 창 좌표와 같게 유지된다).
  *
  * # 카드 배치 — 화면 좌표 차
  *
@@ -85,18 +102,19 @@ import kotlin.math.roundToInt
  * `Esc` 가 죽으므로, 루트가 자기와 하위를 합친 focus 가 비었음을 관찰해 효과에서 다시
  * 요청한다. 닫기 수단은 X(카드 자체) · 바깥 탭(포인터 하나 · 카드 밖에서 시작 · 슬롭 안에서
  * 뗌 — 루트 `pointerInput` 이 raw 포인터를 관찰만 하고 소비하지 않아 카드 안 제스처와 경쟁하지
- * 않는다) · `Back`(창이 자체 처리 — 활동의 `OnBackPressedDispatcher` 를 거치지 않는다) ·
- * `Esc` · 부모(호출부) 생명주기의 `ON_PAUSE` 다. scrim 은 실 터치와 별개로 TalkBack 용 의미
- * 동작 `onClick`(라벨 "닫기")도 낸다. 수명이 긴 관찰자(생명주기 관찰자 · 포인터 판정 루프)도
- * 닫힘 요청 콜백을 최신 참조로 부른다 — 호출부가 열린 동안 콜백을 바꿔도 첫 컴포지션의 콜백에
- * 묶이지 않는다.
+ * 않는다) · `Back`(이 창 자신의 `OnBackPressedDispatcher` 가 받는다 — 활동의 디스패처를
+ * 거치지 않는다) · `Esc` · 부모(호출부) 생명주기의 `ON_PAUSE` 다. scrim 은 실 터치와 별개로
+ * TalkBack 용 의미 동작 `onClick`(라벨 "닫기")도 낸다. 수명이 긴 관찰자(생명주기 관찰자 · 포인터
+ * 판정 루프)도 닫힘 요청 콜백을 최신 참조로 부른다 — 호출부가 열린 동안 콜백을 바꿔도 첫
+ * 컴포지션의 콜백에 묶이지 않는다. 다섯 수단 각각은 디버그 빌드에서 닫힘 사유 1줄을 남긴다
+ * ([logPaletteModalDismiss] — `back` · `escape` · `outside` · `pause` · `scrim-semantics`).
  *
  * # 양보(claim) 수명
  *
  * 이 컴포저블이 컴포지션에 존재하는 동안 [EditableFocusClaimHold] 로 양보 1을 쥔다 — 창이
  * 열린 동안 호출부(편집 화면)가 문서 IME 세션을 끝내되 텍스트 선택을 카드 조작의 적용 대상으로
- * 보존하고, 닫혀 양보가 풀리면 그 선택을 접게 하는 신호다. 양보 획득은 [Popup] 보다 먼저
- * 합성되어 창 추가보다 앞선다. 생명주기 관찰은 **부모 컴포지션**에서만 한다 — 팝업 콘텐츠
+ * 보존하고, 닫혀 양보가 풀리면 그 선택을 접게 하는 신호다. 양보 획득은 [Dialog] 보다 먼저
+ * 합성되어 창 추가보다 앞선다. 생명주기 관찰은 **부모 컴포지션**에서만 한다 — 창 콘텐츠
  * 안의 `LocalLifecycleOwner` 는 창이 승계하는 활동의 것이라, 호출부(편집 화면)의 일시정지
  * 관찰자와 다른 소유자를 본다.
  *
@@ -117,7 +135,10 @@ internal fun PaletteModalWindow(
     val parentLifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(parentLifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) currentOnDismissRequest()
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                logPaletteModalDismiss("pause")
+                currentOnDismissRequest()
+            }
         }
         parentLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { parentLifecycleOwner.lifecycle.removeObserver(observer) }
@@ -141,11 +162,23 @@ internal fun PaletteModalWindow(
         },
     ) { _, _ -> layout(0, 0) {} }
 
-    Popup(
-        popupPositionProvider = FixedOriginPopupPositionProvider,
-        onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true, excludeFromSystemGesture = false),
+    Dialog(
+        onDismissRequest = {
+            logPaletteModalDismiss("back")
+            currentOnDismissRequest()
+        },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnClickOutside = false,
+        ),
     ) {
+        val window = (LocalView.current.parent as DialogWindowProvider).window
+        DisposableEffect(window) {
+            configurePaletteModalWindow(window)
+            onDispose {}
+        }
+
         val density = LocalDensity.current
         val imeBottomPx = WindowInsets.ime.getBottom(density)
         val verticalMarginPx = with(density) { PaletteModalVerticalMarginDp.dp.roundToPx() }
@@ -184,6 +217,7 @@ internal fun PaletteModalWindow(
                 .focusable()
                 .onKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                        logPaletteModalDismiss("escape")
                         currentOnDismissRequest()
                         true
                     } else {
@@ -210,6 +244,7 @@ internal fun PaletteModalWindow(
                         val distance = (upPosition - downPosition).getDistance()
                         val insideCard = cardWindowRect?.contains(downPosition.round()) == true
                         if (singlePointer && !insideCard && distance <= viewConfiguration.touchSlop) {
+                            logPaletteModalDismiss("outside")
                             currentOnDismissRequest()
                         }
                     }
@@ -219,9 +254,14 @@ internal fun PaletteModalWindow(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    // 창 frame 이 fitInsetsTypes = 0 으로 화면 전체가 되어 상태바 영역도 창
+                    // 콘텐츠에 든다 — scrim 만 상태바 인셋 패딩을 둬 그 영역을 비 dim 으로
+                    // 남긴다. 루트는 패딩하지 않는다(좌표계가 창 좌표와 같게 유지된다).
+                    .windowInsetsPadding(WindowInsets.statusBars)
                     .background(MaterialTheme.colorScheme.scrim.copy(alpha = PaletteModalScrimAlpha))
                     .semantics {
                         onClick(label = "닫기") {
+                            logPaletteModalDismiss("scrim-semantics")
                             currentOnDismissRequest()
                             true
                         }
@@ -268,14 +308,32 @@ internal fun PaletteModalWindow(
     }
 }
 
-/** [PaletteModalWindow] 의 창 위치 제공자 — 항상 부모 창 원점([IntOffset.Zero])에 둔다. */
-private object FixedOriginPopupPositionProvider : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset = IntOffset.Zero
+/**
+ * [PaletteModalWindow] 의 창 속성 넷을 공개 `Window` · `LayoutParams` API 로 건다 — 창 생성 시
+ * 한 번만 부른다(재구성마다 다시 걸지 않는다).
+ *
+ * - `FLAG_DIM_BEHIND` 해제 — 플랫폼 dim 을 끈다(scrim 은 이 컴포저블 자신이 그린다).
+ * - 창 전이 0(`setWindowAnimations(0)`) — 열림·닫힘에 플랫폼 전이 애니메이션을 쓰지 않는다.
+ * - `SOFT_INPUT_ADJUST_NOTHING` — 화면 키보드가 떠도 창을 줄이거나 올리지 않는다(카드 배치는
+ *   이 컴포저블이 IME 인셋 값으로 직접 계산한다).
+ * - `fitInsetsTypes = 0`(`Window.setAttributes` 로 전달 — `LayoutParams` 제자리 수정은 창
+ *   관리자에 닿지 않는다) — 창 frame 을 화면 전체로 넓혀 콘텐츠 측정 크기와 맞춘다.
+ */
+private fun configurePaletteModalWindow(window: Window) {
+    window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+    window.setWindowAnimations(0)
+    window.setSoftInputMode(
+        WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING or
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED
+    )
+    window.attributes = window.attributes.apply { fitInsetsTypes = 0 }
+}
+
+/** 디버그 빌드에서만 [PaletteModalWindow] 의 닫힘 요청 사유 1줄을 남긴다. */
+private fun logPaletteModalDismiss(reason: String) {
+    if (BuildConfig.DEBUG) {
+        Log.d("PaletteModal", "dismiss reason=$reason")
+    }
 }
 
 /** scrim 알파 — material3 `ScrimTokens` 기본 스크림과 같은 값. */
