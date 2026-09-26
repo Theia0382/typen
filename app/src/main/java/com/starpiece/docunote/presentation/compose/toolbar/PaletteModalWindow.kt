@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
 import android.util.Log
+import android.view.Gravity
 import android.view.Window
 import android.view.WindowManager
 import androidx.compose.foundation.background
@@ -75,7 +76,11 @@ import kotlin.math.roundToInt
  * 창 속성 지정점이다. 창 생성 시 한 곳([configurePaletteModalWindow], `DisposableEffect(window)`
  * 안)에서 플랫폼 dim 해제(`FLAG_DIM_BEHIND` 클리어) · 창 전이 0(`windowAnimations`) ·
  * `SOFT_INPUT_ADJUST_NOTHING` · `fitInsetsTypes = 0`(창 frame 이 화면 전체가 되어 상태바
- * 영역도 창 콘텐츠 안에 든다) 네 속성을 `Window` · `LayoutParams` 공개 API 로 1회 건다 — 이
+ * 영역도 창 콘텐츠 안에 든다) · 창 크기 `MATCH_PARENT × MATCH_PARENT`(첫 relayout 부터 창
+ * frame 을 화면 전체로 잡아, 콘텐츠 크기로 측정된 첫 relayout 이 세로 가운데 놓였다가 다음
+ * relayout 에 원점으로 옮겨지는 창 이동 애니메이션을 없앤다) · gravity `TOP | START`(라이브러리가
+ * 첫 layout 뒤 창 크기를 콘텐츠 크기로 고정해도 원점을 `(0,0)` 에 붙잡아 위치 이동이 없다) 여섯
+ * 속성을 `Window` · `LayoutParams` 공개 API 로 1회 건다 — 이
  * 창은 매 재구성마다 걸지 않는다(재구성마다 걸면 창 관리자를 불필요하게 다시 두드린다).
  * `usePlatformDefaultWidth = false` · `decorFitsSystemWindows = false` 는 콘텐츠 측정을 화면
  * 크기로 고정하고, `dismissOnClickOutside = false` 는 바깥 탭 dismiss 를 창 자신이 아니라
@@ -93,8 +98,9 @@ import kotlin.math.roundToInt
  * `Box`)의 화면 절대 좌표를 크기 0 [Layout] 의
  * [androidx.compose.ui.layout.LayoutCoordinates.parentLayoutCoordinates] 로 재고, 카드는 창
  * 콘텐츠 루트의 화면 좌표를 뺀 차로 배치한다([placePaletteCard]) — 창 원점이 어긋나도 카드가
- * 앵커에 그대로 붙는다. 두 화면 좌표가 모두 산출되기 전에는 카드를
- * 배치하지 않는다(보이지 않는다) — 임의 자리에 한 프레임이라도 뜨지 않게 하기 위해서다.
+ * 앵커에 그대로 붙는다. 두 화면 좌표가 모두 산출되기 전에는 카드도 scrim 의 dim 도 그리지
+ * 않는다 — 첫 draw 는 투명하고, 좌표가 나온 draw 에 dim 과 카드가 한 번에 뜬다(창이 처음
+ * 그려질 때 scrim 의 상태바 인셋 패딩이 아직 0 이어도 상태바가 dim 되지 않는다).
  *
  * 카드는 항상 앵커(트리거) 아래를 기준으로 놓인다. 화면 하단(또는 화면 키보드가 뜬 동안의
  * 키보드 윗변)에 넘치는 만큼만 위로 올라가며, 위로 뒤집지 않고 위쪽이 잘리는 것을 허용한다 —
@@ -290,7 +296,15 @@ internal fun PaletteModalWindow(
                     // 콘텐츠에 든다 — scrim 만 상태바 인셋 패딩을 둬 그 영역을 비 dim 으로
                     // 남긴다. 루트는 패딩하지 않는다(좌표계가 창 좌표와 같게 유지된다).
                     .windowInsetsPadding(WindowInsets.statusBars)
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = PaletteModalScrimAlpha))
+                    // dim 은 카드 배치와 같은 판정값(anchorInContent)에 묶는다 — 두 좌표가
+                    // 나오기 전 draw 는 투명하고, 나온 draw 에 dim 과 카드가 함께 그려진다.
+                    .then(
+                        if (anchorInContent != null) {
+                            Modifier.background(MaterialTheme.colorScheme.scrim.copy(alpha = PaletteModalScrimAlpha))
+                        } else {
+                            Modifier
+                        }
+                    )
                     .semantics {
                         onClick(label = "닫기") {
                             logPaletteModalDismiss("scrim-semantics")
@@ -363,7 +377,7 @@ internal fun PaletteModalWindow(
 }
 
 /**
- * [PaletteModalWindow] 의 창 속성 넷을 공개 `Window` · `LayoutParams` API 로 건다 — 창 생성 시
+ * [PaletteModalWindow] 의 창 속성 여섯을 공개 `Window` · `LayoutParams` API 로 건다 — 창 생성 시
  * 한 번만 부른다(재구성마다 다시 걸지 않는다).
  *
  * - `FLAG_DIM_BEHIND` 해제 — 플랫폼 dim 을 끈다(scrim 은 이 컴포저블 자신이 그린다).
@@ -372,6 +386,11 @@ internal fun PaletteModalWindow(
  *   이 컴포저블이 활동 창 IME 인셋을 카드 안 focus 동안만 읽어 직접 계산한다).
  * - `fitInsetsTypes = 0`(`Window.setAttributes` 로 전달 — `LayoutParams` 제자리 수정은 창
  *   관리자에 닿지 않는다) — 창 frame 을 화면 전체로 넓혀 콘텐츠 측정 크기와 맞춘다.
+ * - 창 크기 `MATCH_PARENT × MATCH_PARENT` — 첫 relayout 부터 창 frame 을 화면 전체로 잡는다
+ *   (크기를 콘텐츠에 맞추면 첫 relayout 이 "화면 − 시스템 바" 높이로 세로 가운데에 놓였다가
+ *   다음 relayout 에 원점으로 옮겨지며 창 관리자의 이동 애니메이션이 돈다).
+ * - gravity `TOP | START` — 첫 layout 뒤 [Dialog] 가 창 크기를 콘텐츠 크기로 고정해도 원점을
+ *   `(0,0)` 에 붙잡아 위치 이동이 없다.
  */
 private fun configurePaletteModalWindow(window: Window) {
     window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -381,6 +400,8 @@ private fun configurePaletteModalWindow(window: Window) {
             WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED
     )
     window.attributes = window.attributes.apply { fitInsetsTypes = 0 }
+    window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+    window.setGravity(Gravity.TOP or Gravity.START)
 }
 
 /** 디버그 빌드에서만 [PaletteModalWindow] 의 닫힘 요청 사유 1줄을 남긴다. */
@@ -390,8 +411,8 @@ private fun logPaletteModalDismiss(reason: String) {
     }
 }
 
-/** scrim 알파 — material3 `ScrimTokens` 기본 스크림과 같은 값. */
-private const val PaletteModalScrimAlpha = 0.32f
+/** scrim 알파 — 뒤 문서가 비쳐 보이는 가벼운 dim(흰 바탕 화소 255 → 204). */
+private const val PaletteModalScrimAlpha = 0.2f
 
 /** 카드 세로 안쪽 여백 — `DropdownMenuVerticalPadding` 과 같은 값. */
 private val PaletteModalCardVerticalPadding = 8.dp
