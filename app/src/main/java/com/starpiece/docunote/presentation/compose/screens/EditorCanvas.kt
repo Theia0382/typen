@@ -200,7 +200,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | Z=2.75 | [RevealHighlightLayer] | Undo/Redo 되돌림 지점 일시 강조 (채움 + 페이드) | always-on (강조 대상 없으면 draw 0 — InputMode 무관) |
  *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
  *    | Z=2.9 | [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer] | 선택 핸들(양 끝 물방울) | InputMode = TextInput + 비어있지 않은 selection fragment(세션 무관) |
- *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음 |
+ *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null + selection fragment 없음 + IME 세션 활성 |
  *
  *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] / [RevealHighlightLayer] 는 InputMode 결합
  *    분기 외 always-on placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling →
@@ -390,7 +390,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   `centerBasisSize`(IME 이전 측정 높이)를 산출하기 위해서다. 초기 center(fit) 산식만 이
  *   기준 높이를 쓰고, 재-clamp·컬링·추종 여백 분모 등 나머지 소비처는 `viewportSize`(축소된
  *   유효 높이)를 그대로 쓴다. 기본값 `{ 0 }` 은 IME 를 인셋에 합류시키지 않는 호출부(테스트 등)
- *   에서 `centerBasisSize == viewportSize` 항등이 되어 기존 거동을 보존한다.
+ *   에서 `centerBasisSize == viewportSize` 항등이라 초기 center 기준 높이가 유효 높이와 같다.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -470,9 +470,8 @@ fun EditorCanvas(
     //   TextInput branch 의 [CursorLayer] 호출 인자이자(아래 InputMode 분기), 커서 추종 스크롤
     //   트리거 키(caret content-space rect)의 원천이다 — 모드 무관 **상시** 산출한다(발화 게이트는
     //   TextInput 한정이나 해상은 상시 — 그래야 모드 왕복 자체가 키를 흔들지 않는다). `.also`
-    //   블록은 CursorLayer.kt 의 구 caret 렌더 채록 로그를 그대로 이식 — cursor / 착지 page /
-    //   질의에 쓰인 [layoutEngine] identity 를 남겨 편집 엔진과 렌더 엔진의 세대 정합을 로그로
-    //   구분한다(remember 재평가 시 1 회 — 프레임당 아님).
+    //   블록은 cursor / 착지 page / 질의에 쓰인 [layoutEngine] identity 를 로그로 남겨 편집
+    //   엔진과 렌더 엔진의 세대 정합을 구분한다(remember 재평가 시 1 회 — 프레임당 아님).
     val caretPosition: CaretPosition? = remember(cursor, document, layoutEngine) {
         if (cursor == null || layoutEngine == null) {
             null
@@ -554,7 +553,7 @@ fun EditorCanvas(
     //   게이트가 꺼지는 재구성은 이미 커밋된 문서를 본다 — 대기 상태를 두지 않는다.
     //
     // 입력: shapeMode / imageMode(controller.mode) + 선택 element. shapeViewModel / imageViewModel
-    //   부재 시 IDLE·null 기본값 → ephemeral-active 0(기존 동작 보존).
+    //   부재 시 IDLE·null 기본값 → ephemeral-active 0.
     // ============================================================================
     val shapeMode by (shapeViewModel?.shapeMode
         ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
@@ -629,8 +628,8 @@ fun EditorCanvas(
 
     // 초기 center(fit) 산식의 기준 높이 — IME inset **이전** 측정 높이다. [viewportSize] 와
     //   같은 `onSizeChanged` 콜백 안에서 [imeShrinkPx] 를 더해 확정한다(같은 프레임 layout —
-    //   프레임 스큐 0). `imeShrinkPx()` 가 0 이면 [viewportSize] 와 항등이라 기존 거동을
-    //   보존한다. `computeInitialTransform` 의 `viewportSize` 인자 3 곳(center write·페이지
+    //   프레임 스큐 0). `imeShrinkPx()` 가 0 이면 [viewportSize] 와 항등이라 초기 center
+    //   기준 높이가 유효 높이와 같다. `computeInitialTransform` 의 `viewportSize` 인자 3 곳(center write·페이지
     //   점프 base 분기·추종 base 분기)만 이 값을 쓰고, 그 밖의 모든 viewport 소비처는
     //   [viewportSize] 를 그대로 쓴다.
     var centerBasisSize by remember { mutableStateOf(IntSize.Zero) }
@@ -1003,8 +1002,8 @@ fun EditorCanvas(
     //   동일값에 래치를 세우면 이후 split-view 재measure 의 초기 center 가 영구 소진된다)
     //   7: 선택 활성 프레임(비-collapsed 선택 하이라이트가 보이는 프레임은 caret·선택
     //   하이라이트 동시 표시 차단 게이트로 caret 이 그려지지 않으므로 추종의 시각 목표가 없다. 술어는 `selectionFragments` 다 — caret
-    //   비표시 조건은 이제 `selectionFragments.isNotEmpty() ∪ !imeSessionActive` 로 넓어져 더 이상
-    //   동연이 아니다. 세션 비활성은 추종 억제 조건이 **아니다** — 비활성 중 Undo/Redo 로 caret 이
+    //   비표시 조건은 `selectionFragments.isNotEmpty() ∪ !imeSessionActive` 다 — 추종 억제
+    //   술어와 동연이 아니다. 세션 비활성은 추종 억제 조건이 **아니다** — 비활성 중 Undo/Redo 로 caret 이
     //   이동하면 추종은 그대로 발화한다(AppBar Undo 와 동형)). 8: 선택 드래그 진행 프레임
     //   (`selectionDragActive` — 핸들을 잡아 끄는 동안은 focus 가 매 프레임 이동해도 시각 목표가
     //   드래그 자체이지 caret 추종이 아니다. release 로 내려가면 다음 caretFollowKey 갱신부터
@@ -1013,7 +1012,7 @@ fun EditorCanvas(
     //   같은 프레임에 되돌림 밴드로 이동하므로, 추종이 먼저 caret 밴드로 write 하면 두 목표가
     //   경합한다. 술어는 `currentRevealRequest`(fresh read) — reveal effect 가 같은 프레임에
     //   `onRevealHandled()` 로 소진하므로 억제는 되돌림 프레임 1개에 한정된다).
-    //   기존 6 규칙의 순서는 규범이라 재배열하지 않고 7·8·9 를 말미에 덧붙인다 — 규칙 6 이 순수
+    //   규칙 1~6 의 순서는 규범이고 7 · 8 · 9 는 그 뒤에 둔다 — 규칙 6 이 순수
     //   산출(write 0)이므로 그 뒤에 두어도 write 도달 여부는 바뀌지 않는다.
     //   ⑨ 를 아래 `BuildConfig.DEBUG` 채록 블록보다 **앞**에 두는 배치는 임의 선택이 아니다 —
     //   `"follow offsetY "` 채록은 추종이 write 에 도달했는지의 유일한 외부 관측점이라, ⑨ 를
@@ -1421,7 +1420,8 @@ fun EditorCanvas(
             //     [CursorLayer] (Z=3, caret 이 도형/이미지 핸들 위에 표시 자연 정합). caret 은 본문
             //     상단에서 hoist 된 [caretPosition](단일 산출점) → page-local EMU rect → content
             //     space pixel 변환 → blinking caret 표시. defensive guard: cursor / caretPosition
-            //     모두 non-null + selectionFragments.isEmpty()(하이라이트와 caret 동시 표시 차단).
+            //     모두 non-null + selectionFragments.isEmpty()(하이라이트와 caret 동시 표시 차단) +
+            //     imeSessionActive(IME 세션 비활성 중 슬롯 미마운트 — 아래 CursorLayer 호출 가드와 동일 게이트).
             //   - ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when` 블록 직후
             //     always-on sibling 으로 placement).
             //
