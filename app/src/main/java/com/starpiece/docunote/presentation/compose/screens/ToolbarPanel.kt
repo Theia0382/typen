@@ -15,7 +15,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,7 +38,6 @@ import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.input.InputMode
-// Presentation Layer 전용 [ToolbarRenderingState] 사용.
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
@@ -66,7 +64,7 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  *
  * **Design Pattern**:
  * - Unidirectional Data Flow (UDF): State down, Events up
- * - ViewModel 의존성 제거 (formattingState, renderingState만 사용)
+ * - ViewModel 의존성 제거 (formattingState 파라미터만 사용)
  * - Compose Best Practice: UI 컴포넌트는 State를 소유하지 않음
  *
  * ## 책임
@@ -79,11 +77,10 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * ## Recomposition Optimization
  *
  * - 탭 전환 시 선택된 탭 컨텐츠만 recomposition
- * - formattingState/renderingState 변경 시 해당 탭만 recomposition
+ * - formattingState 변경 시 해당 탭만 recomposition (파라미터 비교로 나머지 탭은 skip)
  * - SideEffect로 recomposition 횟수 추적
  *
  * @param formattingState 서식 상태 (HOME 탭용)
- * @param renderingState 렌더링 상태 (DRAW 탭용)
  * @param currentInputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용)
  * @param onFormatChanged 서식 변경 콜백
@@ -136,7 +133,6 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
 @Composable
 fun ToolbarPanel(
     formattingState: FormattingViewState,
-    renderingState: ToolbarRenderingState,
     currentInputMode: InputMode,
     currentPenConfig: PenConfig,
     onFormatChanged: (SimpleTextFormat) -> Unit,
@@ -301,7 +297,6 @@ fun ToolbarPanelPreview() {
     DocunoteTheme {
         ToolbarPanel(
             formattingState = FormattingViewState(),
-            renderingState = ToolbarRenderingState(),
             currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.default(),
             onFormatChanged = {},
@@ -326,7 +321,6 @@ fun ToolbarPanelDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         ToolbarPanel(
             formattingState = FormattingViewState(),
-            renderingState = ToolbarRenderingState(),
             currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.default(),
             onFormatChanged = {},

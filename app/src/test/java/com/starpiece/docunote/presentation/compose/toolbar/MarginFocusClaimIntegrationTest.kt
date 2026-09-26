@@ -106,7 +106,6 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
             ) {
                 ToolbarPanel(
                     formattingState = FormattingViewState(),
-                    renderingState = ToolbarRenderingState(),
                     currentInputMode = InputMode.TextInput,
                     currentPenConfig = PenConfig.default(),
                     onFormatChanged = {},

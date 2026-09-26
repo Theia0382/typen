@@ -108,11 +108,12 @@ data class CurrentPageSettings(
  *
  * # documentVersion 정책 (별도 [MutableStateFlow])
  *
- * [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.3: [Document] 인스턴스가
- * 변경되었을 때만 [documentVersion] 이 증가합니다
+ * [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.3(목표 설계 — 참고): [Document]
+ * 인스턴스가 변경되었을 때만 [documentVersion] 이 증가합니다
  * (cursor / selection 만 변경된 [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] 에서는
- * 불변). Compose 의 `collectAsState()` 는 [Document] 인스턴스의 referential equality 변경을 감지
- * 하지 못하는 경우가 있으므로, 별도 [Long] counter 를 두어 recomposition 을 강제 트리거합니다.
+ * 불변). Compose 는 이 값을 구독하지 않습니다 — recomposition 은 [document] / [cursor] /
+ * [selection] StateFlow 가 일으키고, [documentVersion] 은 [AutoSaveController] 의 dirty 판정과
+ * IME `observeModel` 관측(Presentation 계층 — 기대 상태 확인)이 참조하는 기준값입니다.
  *
  * 판정 기준은 [EditorResult.document] 가 직전 [_document.value] 와 referential equality (`!==`)
  * 를 갖는지 입니다 — Editor 의 immutable copy-on-write 정책상 mutation 이 발생하면 항상 새
@@ -152,9 +153,8 @@ data class CurrentPageSettings(
  * val document by viewModel.document.collectAsState()
  * val cursor by viewModel.cursor.collectAsState()
  * val selection by viewModel.selection.collectAsState()
- * val docVersion by viewModel.documentVersion.collectAsState()
  *
- * // Document 변경 시 자동 recomposition (docVersion 증가)
+ * // document / cursor / selection 변경 시 자동 recomposition
  * Canvas(modifier = Modifier.fillMaxSize()) {
  * renderDocument(document, cursor, selection)
  * }
@@ -251,9 +251,8 @@ class EditorViewModel(
  /**
  * [Document] 인스턴스 변경 counter.
  *
- * Compose 의 `collectAsState()` 가 [Document] 인스턴스 변경을 referential equality 로 감지하지
- * 못하는 경우 (상위 컴포넌트가 [Document] 를 capture 하는 시점에 따라) 에 대비해, 별도 [Long]
- * counter 로 recomposition 을 강제 트리거합니다.
+ * Compose 는 이 값을 구독하지 않습니다 — [AutoSaveController] 의 dirty 판정과 IME
+ * `observeModel` 관측(Presentation 계층)이 기대 상태를 확인하는 기준값으로 씁니다.
  *
  * 본 [StateFlow] 는 [EditorResult.document] 가 직전 [_document.value] 와 referential equality
  * (`!==`) 를 갖지 않을 때만 1 증가합니다. cursor / selection 만 변경된 [EditorCommand.MoveCursor]
@@ -838,8 +837,9 @@ class EditorViewModel(
  * 대상이다.
  *
  * UndoStack / RedoStack 변동 0 (외부 설정은 사용자 mutation 이 아님). [_documentVersion] 은
- * 1 증가하여 Compose recomposition 을 트리거합니다 ([Document] 인스턴스가 새로움).
- * [_lastOutcome] 은 [ExecutionOutcome.Success] 로 reset 됩니다. [textContextMenu] 신호는 주입
+ * 1 증가합니다 ([Document] 인스턴스가 새로움 — Compose 는 구독하지 않고, AutoSave dirty 판정과
+ * IME 관측 기대 상태 기준이 갱신됩니다). [_lastOutcome] 은 [ExecutionOutcome.Success] 로 reset
+ * 됩니다. [textContextMenu] 신호는 주입
  * [selection] 에서 재파생됩니다 — 비-collapsed 면 새 selection 위에 메뉴가 다시 서고(하이라이트도
  * selection 파생이므로 정합), collapsed 면 stale Caret 1회성 신호가 소거됩니다.
  *

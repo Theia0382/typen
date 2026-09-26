@@ -105,7 +105,6 @@ import com.starpiece.docunote.presentation.compose.screens.resolveRenderedTextCo
 import com.starpiece.docunote.presentation.compose.screens.resolveTextContextMenuActions
 import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
-import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
 import com.starpiece.docunote.presentation.compose.toolbar.detectMarginPreset
 import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChange
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
@@ -537,7 +536,6 @@ fun EditorScreen(
         }
     }
 
-    val documentVersion by editorViewModel.documentVersion.collectAsState()
     val cursor by editorViewModel.cursor.collectAsState()
     val lastOutcome by editorViewModel.lastOutcome.collectAsState()
 
@@ -1221,11 +1219,6 @@ fun EditorScreen(
         deriveFormattingViewState(document, cursor, pendingFormat)
     }
 
-    // ToolbarRenderingState — default 고정
-    val renderingState = remember(documentVersion) {
-        ToolbarRenderingState(renderVersion = documentVersion.toInt(), stylusOnlyMode = true)
-    }
-
     // lastOutcome Snackbar host.
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(lastOutcome) {
@@ -1760,7 +1753,6 @@ fun EditorScreen(
                         .width(240.dp)
                         .fillMaxHeight(),
                     formattingState = formattingState,
-                    renderingState = renderingState,
                     currentInputMode = inputMode,
                     // currentPenConfig state 결선.
                     //   penConfig hoist state 가 SSoT 다.
