@@ -78,10 +78,10 @@ import kotlin.math.roundToInt
  * `SOFT_INPUT_ADJUST_NOTHING` · `fitInsetsTypes = 0`(창 frame 이 화면 전체가 되어 상태바
  * 영역도 창 콘텐츠 안에 든다) · 창 크기 `MATCH_PARENT × MATCH_PARENT`(첫 relayout 부터 창
  * frame 을 화면 전체로 잡아, 콘텐츠 크기로 측정된 첫 relayout 이 세로 가운데 놓였다가 다음
- * relayout 에 원점으로 옮겨지는 창 이동 애니메이션을 없앤다) · gravity `TOP | START`(라이브러리가
+ * relayout 에 원점으로 옮겨지는 창 이동 애니메이션을 없앤다) · gravity `TOP | START`([Dialog] 가
  * 첫 layout 뒤 창 크기를 콘텐츠 크기로 고정해도 원점을 `(0,0)` 에 붙잡아 위치 이동이 없다) 여섯
- * 속성을 `Window` · `LayoutParams` 공개 API 로 1회 건다 — 이
- * 창은 매 재구성마다 걸지 않는다(재구성마다 걸면 창 관리자를 불필요하게 다시 두드린다).
+ * 속성을 `Window` · `LayoutParams` 공개 API 로 1회 건다 — 매 재구성마다 걸지 않는다(재구성마다
+ * 걸면 창 관리자를 불필요하게 다시 두드린다).
  * `usePlatformDefaultWidth = false` · `decorFitsSystemWindows = false` 는 콘텐츠 측정을 화면
  * 크기로 고정하고, `dismissOnClickOutside = false` 는 바깥 탭 dismiss 를 창 자신이 아니라
  * 루트 `pointerInput` 이 판정하게 한다(아래). `Back` 은 [Dialog] 가 자신의

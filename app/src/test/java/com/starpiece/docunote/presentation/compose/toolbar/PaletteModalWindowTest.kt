@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
-import android.view.Gravity
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -309,9 +308,9 @@ class PaletteModalWindowTest : BaseTest() {
                 " 넓어지지 않는다 (실측=${observedRootAttributes(window).fitInsetsTypes})"
         ).that(observedRootAttributes(window).fitInsetsTypes).isEqualTo(0)
         assertWithMessage(
-            "정착 뒤 창 루트 사본의 gravity 가 TOP|START(${Gravity.TOP or Gravity.START}) 가 아니다" +
+            "정착 뒤 창 루트 사본의 gravity 가 TOP|START(0x00800033) 가 아니다" +
                 " (실측=${observedRootAttributes(window).gravity})"
-        ).that(observedRootAttributes(window).gravity).isEqualTo(Gravity.TOP or Gravity.START)
+        ).that(observedRootAttributes(window).gravity).isEqualTo(TopStartGravity)
         assertWithMessage(
             "decorView.systemGestureExclusionRects 가 비어 있지 않다(문서화 단언 — Dialog 는 제외" +
                 " 영역을 스스로 걸지 않는다) (실측=${window.decorView.systemGestureExclusionRects})"
@@ -760,10 +759,8 @@ class PaletteModalWindowTest : BaseTest() {
             .that(width).isEqualTo(WindowManager.LayoutParams.MATCH_PARENT)
         assertWithMessage("첫 측정 창 루트 사본의 height 가 MATCH_PARENT(-1) 가 아니다 (실측=$height)")
             .that(height).isEqualTo(WindowManager.LayoutParams.MATCH_PARENT)
-        assertWithMessage(
-            "첫 측정 창 루트 사본의 gravity 가 TOP|START(${Gravity.TOP or Gravity.START}) 가 아니다" +
-                " (실측=$gravity)"
-        ).that(gravity).isEqualTo(Gravity.TOP or Gravity.START)
+        assertWithMessage("첫 측정 창 루트 사본의 gravity 가 TOP|START(0x00800033) 가 아니다 (실측=$gravity)")
+            .that(gravity).isEqualTo(TopStartGravity)
     }
 
     // ---- scrim 그림 여부와 카드 배치 여부의 프레임 동시성 ----
@@ -782,6 +779,9 @@ class PaletteModalWindowTest : BaseTest() {
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.runOnUiThread { visibleState.value = true }
 
+        // scrim 그림 판정의 원소 클래스 — `Modifier.background` 호출이 만드는 원소에서 직접 얻는다
+        // (라이브러리 내부 클래스 이름 문자열에 기대지 않는다). 색·알파는 보지 않는다.
+        val backgroundElementClass = Modifier.background(Color.Black).javaClass
         var observationCount = 0
         var unplacedObserved = false
         var lastCardPlaced = false
@@ -798,7 +798,7 @@ class PaletteModalWindowTest : BaseTest() {
                 .fetchSemanticsNodes(atLeastOneRootRequired = false)
             val cardPlaced = cardNodes.isNotEmpty() && cardNodes.first().layoutInfo.isPlaced
             val scrimDrawn = scrimNodes.first().layoutInfo.getModifierInfo()
-                .any { it.modifier.javaClass.simpleName == "BackgroundElement" }
+                .any { it.modifier.javaClass == backgroundElementClass }
 
             observationCount++
             lastCardPlaced = cardPlaced
@@ -848,6 +848,12 @@ class PaletteModalWindowTest : BaseTest() {
 
         /** [scrim 그림 여부와 카드 배치 여부는 매 관측에서 동치다] 프레임 스텝 상한. */
         private const val MaxFrameSteps = 10
+
+        /**
+         * 창 gravity `TOP`(0x30) | `START`(0x00800003) 의 리터럴 — 생산 식(`Gravity` 상수 조합)과
+         * 독립인 오라클이다.
+         */
+        private const val TopStartGravity = 0x00800033
 
         /** 8dp 상하 안쪽 여백(생산 코드) 을 더해 최종 카드가 240×300 이 되도록 잡은 콘텐츠 크기. */
         @androidx.compose.runtime.Composable
