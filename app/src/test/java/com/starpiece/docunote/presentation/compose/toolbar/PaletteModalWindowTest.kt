@@ -641,38 +641,63 @@ class PaletteModalWindowTest : BaseTest() {
         ).that(cardPosC.y - rootPosC.y).isWithin(0.5f).of(348f)
     }
 
+    /** 카드 경계를 [paletteModal-root] 노드 좌표(= 창 좌표, 루트 무패딩)로 옮긴 사각형. */
+    private fun cardRectInRoot(): androidx.compose.ui.geometry.Rect =
+        androidx.compose.ui.geometry.Rect(
+            offset = screenPositionOf("paletteModal-card") - screenPositionOf("paletteModal-root"),
+            size = androidx.compose.ui.geometry.Size(
+                sizeOf("paletteModal-card").width.toFloat(),
+                sizeOf("paletteModal-card").height.toFloat(),
+            ),
+        )
+
     /**
-     * 바깥 tap 판정은 뗄 때가 아니라 **누른 순간**의 카드 경계로 고정된다 — 손을 떼기 전에
-     * 앵커(따라서 카드)가 옮겨져도, 누른 순간 카드 안이었으면 닫히지 않고 누른 순간 카드 밖이었으면
-     * 카드가 그 자리로 옮겨와도 닫힌다. 터치는 [paletteModal-root] 노드 좌표(= 창 좌표, 루트
-     * 무패딩)로 준다.
+     * 바깥 tap 판정은 뗄 때가 아니라 **누른 순간**의 카드 경계로 고정된다 — 누른 순간 카드
+     * 안이었으면, 손을 떼기 전에 앵커(따라서 카드)가 옮겨져 누른 점이 카드 밖이 되어도 닫히지
+     * 않는다. 터치는 [paletteModal-root] 노드 좌표(= 창 좌표, 루트 무패딩)로 주고, 앵커 이동은
+     * down 과 up 을 나눈 두 `performTouchInput` 호출 사이에서 한다.
      */
     @Test
-    fun `바깥 탭 판정은 뗄 때가 아니라 누른 순간의 카드 경계로 고정된다`() {
+    fun `누른 순간 카드 안이었으면 떼기 전에 카드가 옮겨져도 닫지 않는다`() {
         hostWindowWithMovableAnchor(initialAnchorY = 100.dp)
+        val pressed = Offset(1120f, 298f)
+        assertWithMessage("사전조건 — 누른 점 $pressed 가 누르기 전 카드 경계 ${cardRectInRoot()} 안이 아니다")
+            .that(cardRectInRoot().contains(pressed)).isTrue()
 
-        // 누른 순간(앵커 100dp, 카드 148~448) 카드 안 → 도중에 앵커가 600dp 로 옮겨져 카드가 그
-        // 점을 벗어나도 닫히지 않는다.
         composeTestRule.onNodeWithTag("paletteModal-root")
-            .performTouchInput { down(Offset(1120f, 298f)) }
+            .performTouchInput { down(pressed) }
         composeTestRule.runOnUiThread { anchorYState.value = 600.dp }
         composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 앵커 이동 뒤에도 누른 점 $pressed 가 카드 경계 ${cardRectInRoot()} 안이다")
+            .that(cardRectInRoot().contains(pressed)).isFalse()
         composeTestRule.onNodeWithTag("paletteModal-root")
             .performTouchInput { up() }
         composeTestRule.waitForIdle()
-        assertWithMessage("누른 순간 카드 안이었는데 닫힘 요청이 왔다").that(dismissEvents).isEmpty()
 
-        // 앵커를 100dp 로 되돌린 뒤, 누른 순간(카드 148~448) 카드 밖 → 도중에 앵커가 400dp 로
-        // 옮겨져 카드가 그 점을 덮어도 닫힌다.
-        composeTestRule.runOnUiThread { anchorYState.value = 100.dp }
-        composeTestRule.waitForIdle()
+        assertWithMessage("누른 순간 카드 안이었는데 닫힘 요청이 왔다").that(dismissEvents).isEmpty()
+    }
+
+    /**
+     * 바깥 tap 판정은 뗄 때가 아니라 **누른 순간**의 카드 경계로 고정된다 — 누른 순간 카드
+     * 밖이었으면, 손을 떼기 전에 카드가 그 점 위로 옮겨와도 닫힌다(앞 경우의 거울).
+     */
+    @Test
+    fun `누른 순간 카드 밖이었으면 떼기 전에 카드가 그 점을 덮어도 닫는다`() {
+        hostWindowWithMovableAnchor(initialAnchorY = 100.dp)
+        val pressed = Offset(1120f, 600f)
+        assertWithMessage("사전조건 — 누른 점 $pressed 가 누르기 전 카드 경계 ${cardRectInRoot()} 안이다")
+            .that(cardRectInRoot().contains(pressed)).isFalse()
+
         composeTestRule.onNodeWithTag("paletteModal-root")
-            .performTouchInput { down(Offset(1120f, 600f)) }
+            .performTouchInput { down(pressed) }
         composeTestRule.runOnUiThread { anchorYState.value = 400.dp }
         composeTestRule.waitForIdle()
+        assertWithMessage("사전조건 — 앵커 이동 뒤 누른 점 $pressed 가 카드 경계 ${cardRectInRoot()} 안이 아니다")
+            .that(cardRectInRoot().contains(pressed)).isTrue()
         composeTestRule.onNodeWithTag("paletteModal-root")
             .performTouchInput { up() }
         composeTestRule.waitForIdle()
+
         assertWithMessage("누른 순간 카드 밖이었는데 닫힘 요청이 오지 않았다").that(dismissEvents).hasSize(1)
     }
 

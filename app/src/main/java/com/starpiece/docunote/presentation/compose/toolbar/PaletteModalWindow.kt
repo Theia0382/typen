@@ -100,8 +100,11 @@ import kotlin.math.roundToInt
  * 키보드 윗변)에 넘치는 만큼만 위로 올라가며, 위로 뒤집지 않고 위쪽이 잘리는 것을 허용한다 —
  * 그만큼 앵커를 덮을 수 있다(하한 clamp 없음, 산식은 [placePaletteCard]). 키보드 가림은
  * **활동 창**(이 컴포저블이 호출된 부모 컴포지션)의 IME 인셋을 읽되, 카드 안 어떤 노드가
- * focus 를 가진 동안에만 반영한다 — 이 창 자신은 `SOFT_INPUT_ADJUST_NOTHING` 이라 키보드가
- * 떠도 창 크기·위치가 바뀌지 않으므로, 활동 창 인셋이 유일한 가림 신호다.
+ * focus 를 가진 동안에만 반영한다. 이 창 자신은 `SOFT_INPUT_ADJUST_NOTHING` 이라 키보드가
+ * 떠도 창 크기·위치가 바뀌지 않는다. 이 창 자신의 IME 인셋은 읽지 않는다 — 그 값은 키보드
+ * 애니메이션을 프레임마다 따라가고, 활동 창 인셋은 키보드가 뜨고 내릴 때 한 단계로 바뀌어
+ * 카드가 한 번에 옮겨진다. 디버그 빌드는 카드의 화면 사각형이 바뀔 때마다 1줄을 남긴다
+ * (`card top=… bottom=… imeBottom=… cardFocus=…` — 화면 좌표 px).
  *
  * # 입력 차단·닫기 수단
  *
@@ -171,10 +174,10 @@ internal fun PaletteModalWindow(
         },
     ) { _, _ -> layout(0, 0) {} }
 
-    // 활동 창(부모 컴포지션의 LocalView)의 IME 인셋 객체 — [Dialog] 콘텐츠 안에서 다시 읽으면
-    // Dialog 자신의 창 인셋(항상 0, SOFT_INPUT_ADJUST_NOTHING)이 되어버리므로 여기서 얻는다.
-    // 값 읽기(getBottom)는 카드 배치 블록에서 하고, 이 객체 자체는 재구성 없이 배치만 다시
-    // 돌게 한다.
+    // 활동 창(부모 컴포지션의 LocalView)의 IME 인셋 객체 — [Dialog] 콘텐츠 안에서 얻으면
+    // Dialog 창 자신의 인셋(키보드 애니메이션을 프레임마다 따라가는 값)이 되므로 여기서 얻는다.
+    // 값 읽기(getBottom)는 카드 배치 블록 한 곳에서 하므로, 인셋이 바뀌면 재구성 없이 배치만
+    // 다시 돈다.
     val activityIme = WindowInsets.ime
 
     Dialog(
@@ -200,7 +203,10 @@ internal fun PaletteModalWindow(
 
         var contentOriginScreen by remember { mutableStateOf(Offset.Unspecified) }
         var cardWindowRect by remember { mutableStateOf<IntRect?>(null) }
-        var lastLoggedCardRect by remember { mutableStateOf<IntRect?>(null) }
+        // 디버그 로그 전용 기록 칸 — 관찰 대상 상태가 아니다(쓰기가 배치·재구성을 다시 부르지
+        // 않는다). 배치 블록이 마지막으로 쓴 가림 입력과 마지막으로 남긴 카드 화면 사각형.
+        val lastPlacedImeBottom = remember { IntArray(1) }
+        val lastLoggedCardScreenRect = remember { arrayOfNulls<IntRect>(1) }
         val focusRequester = remember { FocusRequester() }
         var rootHasFocus by remember { mutableStateOf(false) }
         // 루트 자신이 아니라 카드 안 어떤 노드가 focus 를 가진 동안만 참(카드 안 텍스트 필드가
@@ -310,6 +316,20 @@ internal fun PaletteModalWindow(
                                     offset = coordinates.positionInWindow().round(),
                                     size = coordinates.size,
                                 )
+                                if (BuildConfig.DEBUG) {
+                                    val screenRect = IntRect(
+                                        offset = coordinates.positionOnScreen().round(),
+                                        size = coordinates.size,
+                                    )
+                                    if (screenRect != lastLoggedCardScreenRect[0]) {
+                                        lastLoggedCardScreenRect[0] = screenRect
+                                        Log.d(
+                                            "PaletteModal",
+                                            "card top=${screenRect.top} bottom=${screenRect.bottom}" +
+                                                " imeBottom=${lastPlacedImeBottom[0]} cardFocus=$cardHasFocus",
+                                        )
+                                    }
+                                }
                             },
                     ) {
                         Column(modifier = Modifier.padding(vertical = PaletteModalCardVerticalPadding)) {
@@ -334,15 +354,7 @@ internal fun PaletteModalWindow(
                         imeBottomPx = imeBottomPx,
                         keyboardGapPx = keyboardGapPx,
                     )
-                    val placedRect = IntRect(offset, cardSize)
-                    if (BuildConfig.DEBUG && placedRect != lastLoggedCardRect) {
-                        lastLoggedCardRect = placedRect
-                        Log.d(
-                            "PaletteModal",
-                            "card top=${placedRect.top} bottom=${placedRect.bottom}" +
-                                " imeBottom=$imeBottomPx cardFocus=$cardHasFocus",
-                        )
-                    }
+                    lastPlacedImeBottom[0] = imeBottomPx
                     placeable.placeRelative(offset.x, offset.y)
                 }
             }
