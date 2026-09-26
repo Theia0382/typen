@@ -243,6 +243,26 @@ class ColorPaletteSurfaceSourceGateTest {
     }
 
     /**
+     * (h) `HexColorField` 블록이 `TextFieldState` 기반 결선(`TextFieldState` · `inputTransformation`
+     * 출현, 레거시 `onValueChange` · `OutlinedTextField(` 부재)임을 구조적으로 pin 한다 — 레거시
+     * `mutableStateOf` 텍스트 상태 + `onValueChange` 로 되돌아가는 회귀는 값 산식만으로는 잡히지
+     * 않는다(같은 값을 다른 API 경로로 낼 수 있다).
+     */
+    @Test
+    fun hexColorFieldUsesTextFieldStateWiring() {
+        val block = extractHexColorFieldBlock().stripCommentLines()
+
+        assertWithMessage("HexColorField 블록에 TextFieldState 결선이 없다 — 실제 블록=$block")
+            .that(block).contains("TextFieldState")
+        assertWithMessage("HexColorField 블록에 inputTransformation 결선이 없다 — 실제 블록=$block")
+            .that(block).contains("inputTransformation")
+        assertWithMessage("HexColorField 블록에 레거시 onValueChange 결선이 남아 있다 — 실제 블록=$block")
+            .that(block).doesNotContain("onValueChange")
+        assertWithMessage("HexColorField 블록에 레거시 OutlinedTextField( 호출이 남아 있다 — 실제 블록=$block")
+            .that(block).doesNotContainMatch(OUTLINED_TEXT_FIELD_CALL_PATTERN)
+    }
+
+    /**
      * (f) 정규식 양성/음성 자기 대조 — 판정식이 실제로 매치 능력을 보유함을 리터럴로 직접
      * 확인한다([ImeSessionWiringSourceGateTest] 의 자기 대조 형태와 동형).
      */
@@ -318,6 +338,12 @@ class ColorPaletteSurfaceSourceGateTest {
         val hostRecordRegex = Regex(HOST_RECORD_WIRING)
         assertThat(hostRecordRegex.containsMatchIn("onRecentColorUsed = recentColorController::record,")).isTrue()
         assertThat(hostRecordRegex.containsMatchIn("onRecentColorUsed = {},")).isFalse()
+
+        // (h) — 식별자 경계 정규식은 실 호출("OutlinedTextField(")은 잡되, 그 이름을 접두어로
+        // 갖는 다른 선언("OutlinedTextFieldDefaults.DecorationBox(")은 비매치여야 한다.
+        val outlinedTextFieldCallRegex = Regex(OUTLINED_TEXT_FIELD_CALL_PATTERN)
+        assertThat(outlinedTextFieldCallRegex.containsMatchIn("    OutlinedTextField(")).isTrue()
+        assertThat(outlinedTextFieldCallRegex.containsMatchIn("OutlinedTextFieldDefaults.DecorationBox(")).isFalse()
     }
 
     /**
@@ -435,6 +461,15 @@ class ColorPaletteSurfaceSourceGateTest {
 
         /** 편집 화면 호스트의 기록 콜백 결선 — 앱 수명 보유자의 기록 함수 참조를 넘기는 형상. */
         private const val HOST_RECORD_WIRING = """onRecentColorUsed\s*=\s*recentColorController::record"""
+
+        /**
+         * 레거시 `OutlinedTextField(` 호출 부재 판정식 — 식별자 경계를 앞에 둬
+         * `OutlinedTextFieldDefaults.DecorationBox(` 같은 다른 선언의 접두 일치를 걸러낸다
+         * (`OutlinedTextField` 바로 뒤에 `(` 가 오는 형태만 잡는다 — `Defaults` 로 이어지는
+         * 형태는 애초에 문자 자체가 달라 이 정규식이 아니라도 매치되지 않지만, 자기 대조로
+         * 그 비매치를 직접 확인해 둔다).
+         */
+        private const val OUTLINED_TEXT_FIELD_CALL_PATTERN = """(?<![A-Za-z0-9_])OutlinedTextField\("""
 
         private const val HSV_COLOR_FIELD_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HsvColorField.kt"

@@ -429,8 +429,8 @@ class HsvColorFieldTest : BaseTest() {
      *
      * `color` prop 은 실 호출부([CustomColorPickerPopup] 의 `pickerRgb`)와 동일하게 이
      * 컴포저블 자신의 [onColorChanged] 로 되먹임되는 로컬 state 로 배선한다 — 고정 `color`
-     * 로는 commit 에 의한 `remember(color)` 재키잉이 전혀 트리거되지 않아 caret 보존을
-     * 확인할 수 없다.
+     * 로는 commit 에 의한 `LaunchedEffect(color)` 재동기 재실행이 전혀 트리거되지 않아 caret
+     * 보존을 확인할 수 없다.
      */
     @Test
     fun `HEX 문자 단위 입력 뒤 caret이 텍스트 끝에 유지된다`() {
@@ -462,10 +462,74 @@ class HsvColorFieldTest : BaseTest() {
 
     // T41(ii)(프레임 경쟁 leg) — 실행 가능성 확인 결과 미채택. `mainClock.autoAdvance = false`
     // 로 클록을 잡고 "6번째 문자 commit(→ `color` prop 변경) 직후 프레임 없이 곧장 전체삭제"
-    // 순서를 강제해도, `synced` 게이트를 뺀 재키잉 형으로 mutate 한 뒤 실행하면 여전히 GREEN
-    // 이었다(실측 — 두 연속 semantics text action 사이에 Robolectric 이 재구성을 이미 flush 해
-    // 두어 관측 가능한 경쟁 윈도우가 없다). 이 leg 로는 mutation RED 를 낼 수 없어 테스트를
-    // 남기지 않는다 — `synced` 홀더의 재동기 제외 설계 근거는 [HexColorField] KDoc 로 방어한다.
+    // 순서를 강제해도, `synced` 게이트를 뺀 효과 안 재동기 형으로 mutate 한 뒤 실행하면 여전히
+    // GREEN 이었다(실측 — 두 연속 semantics text action 사이에 Robolectric 이 재구성을 이미
+    // flush 해 두어 관측 가능한 경쟁 윈도우가 없다). 이 leg 로는 mutation RED 를 낼 수 없어
+    // 테스트를 남기지 않는다 — `synced` 홀더의 재동기 제외 설계 근거는 [HexColorField] KDoc 로
+    // 방어한다.
+
+    /**
+     * 필터(16진 · 대문자화 아닌 문자 제거) 뒤에 길이를 판정해야 한다 — 붙여넣은 7자
+     * (`"#2a9d8f"`)는 원시 길이만 보면 6 자 초과라 거부 대상이지만, 필터가 `#` 을 먼저 없애면
+     * 남는 6자는 정상 입력이다. 길이 판정이 필터보다 먼저 오면(내장 `maxLength` 채택 등) 원시
+     * 7자에서 편집 전체가 거부돼 텍스트가 비어 있는 채로 남는다.
+     */
+    @Test
+    fun `HEX 필드는 필터 뒤 길이를 판정해 접두 문자가 섞인 6자리 붙여넣기를 받아들인다`() {
+        val emitted = mutableListOf<Int>()
+        setHexField(color = PenColors.BLACK) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("#2a9d8f")
+        composeRule.waitForIdle()
+
+        val node = composeRule.onNodeWithTag("palettePicker-hex").fetchSemanticsNode()
+        assertWithMessage(
+            "필터가 '#' 을 제거한 뒤 6자리가 남는 입력이 텍스트에 반영되지 않았다 — 길이 판정이" +
+                " 필터보다 먼저 실행됐을 가능성이 있다"
+        ).that(node.config.getOrNull(SemanticsProperties.EditableText)?.text).isEqualTo("2A9D8F")
+        assertWithMessage("필터 뒤 6자리가 되는 입력은 확정돼야 한다")
+            .that(emitted).containsExactly(0x002A9D8F)
+    }
+
+    /**
+     * 외부 색 변경(HSV 커밋 · 편집 카드 재열기 등)의 재동기 쓰기는 텍스트만 갱신하고
+     * [onColorChanged] 를 되울리지 않는다 — 재동기가 `remember(color)` 에서 `LaunchedEffect(color)`
+     * 로 옮겨가는 전환이 이 배제 규칙을 보존하는지의 직접 판정이다. 이어서 칸에 직접 입력한
+     * 6자리는 평소대로 확정된다(재동기 경로와 자기 발 confirm 경로가 서로 남의 발화를
+     * 삼키지 않는다).
+     */
+    @Test
+    fun `외부 색 변경의 재동기는 텍스트만 바꾸고 확정을 되울리지 않는다`() {
+        val emitted = mutableListOf<Int>()
+        var hostColor by mutableStateOf(PenColors.BLACK and 0x00FFFFFF)
+        composeRule.setContent {
+            DocunoteTheme {
+                HexColorField(
+                    color = hostColor,
+                    onColorChanged = { emitted += it },
+                    modifier = Modifier.width(208.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { hostColor = 0x2A9D8F }
+        composeRule.waitForIdle()
+
+        val afterResync = composeRule.onNodeWithTag("palettePicker-hex").fetchSemanticsNode()
+        assertWithMessage("외부 색 변경 뒤 텍스트가 새 색으로 재동기되지 않았다")
+            .that(afterResync.config.getOrNull(SemanticsProperties.EditableText)?.text).isEqualTo("2A9D8F")
+        assertWithMessage("외부 색 변경의 재동기 쓰기가 확정을 되울렸다 — 실제 emitted=$emitted")
+            .that(emitted).isEmpty()
+
+        composeRule.onNodeWithTag("palettePicker-hex").performTextClearance()
+        composeRule.onNodeWithTag("palettePicker-hex").performTextInput("264653")
+        composeRule.waitForIdle()
+
+        assertWithMessage("재동기 뒤 칸 직접 입력이 확정을 발화하지 않았다")
+            .that(emitted).containsExactly(0x00264653)
+    }
 
     /** 무효 HEX(길이 부족) 입력 후 done 은 commit 없이 에러 안내만 표시한다. */
     @Test
