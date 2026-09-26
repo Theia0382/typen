@@ -263,11 +263,11 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   EditorScreen = collect site / [ToolbarPanel] = stateless presenter / `InsertTab` = selected
  *   비교 site.
  *
- * - **ToolbarPanel default 보존 + 호출 site effective cascading**:
+ * - **ToolbarPanel default + 호출 site effective cascading**:
  *   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT` /
- *   `selectedImageStyle = null`) 은 보존한다 (KISS + backward compat). EditorScreen 호출
- *   site 만 effective 값 (`panelShapeType` / `panelShapeStyle` — 도형 선택 중이면 선택
- *   element 값, 비선택이면 다음-그리기 값 — 과 `panelImageStyle`) 을 명시 인자로
+ *   `selectedImageStyle = null`) 은 명시 인자 없는 호출처(Preview · 테스트)용이다 (KISS).
+ *   EditorScreen 호출 site 만 effective 값 (`panelShapeType` / `panelShapeStyle` — 도형 선택
+ *   중이면 선택 element 값, 비선택이면 다음-그리기 값 — 과 `panelImageStyle`) 을 명시 인자로
  *   cascading 하여, 선택 element 스타일 표시/편집과
  *   ELLIPSE / LINE / ARROW 도구 토글 시 InsertTab 의 selected 시각이 정확히 반영된다.
  *
@@ -315,7 +315,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream] +
  *   [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접 추출한다 —
  *   EditorScreen 의 SAF launcher 는 URI 만 dispatch 한다 (ByteArray 변환은 ImageViewModel 안 IO
- *   thread 영역, ImageViewModel.factory 의 `androidContext().contentResolver` SSoT 다).
+ *   thread 영역 — ContentResolver 는 ViewModelModule 의 ImageViewModel factory 가 주입하는
+ *   `androidContext()` 의 것이 SSoT 다).
  *
  * # IME 결선
  *
@@ -607,8 +608,8 @@ fun EditorScreen(
         currentPageIndexCache.resolve(document.pages, currentPageId)
     }
 
-    // 키보드 페이지 네비게이션 — [PageNavRequest] → pageJumpRequest 하향. 사이드바와
-    //   위 사이드바 채널을 그대로 재사용하는 것이라 배치 정책·clamp 는 완전 공용이다.
+    // 키보드 페이지 네비게이션 — [PageNavRequest] → pageJumpRequest 하향. 사이드바와 같은
+    //   채널(위 사이드바 ↔ 뷰포트 채널)을 재사용하므로 배치 정책·clamp 는 완전 공용이다.
     //
     //   pending-aware 기준 인덱스 — in-flight [pageJumpRequest] 가 있으면 그 대상에서 다음을
     //   산출한다. currentPageIndex 는 [EditorCanvas 파생 → 상향 통지 → 이 state 재구성] 왕복 후에야
@@ -649,21 +650,22 @@ fun EditorScreen(
     //
     // [ShapeViewModel] 을 별도 ViewModel 로 EditorScreen 안에서 직접 hoist 한다.
     //   [HandwritingViewModel] sibling 패턴 — `koinViewModel + parametersOf(editorViewModel)`.
-    //   ViewModelModule 의 `shapeViewModel` factory(`viewModel { (editorViewModel) ->
+    //   ViewModelModule 의 ShapeViewModel factory(`viewModel { (editorViewModel) ->
     //   ShapeViewModel(...) }`)가 단일 진입점이다.
     //
     // [ImageViewModel] 도
     //   동일 패턴 — `koinViewModel + parametersOf(editorViewModel, dpi)`. dpi 산출은
     //   EditorCanvas (DpiConstants.densityToDpi(LocalDensity.current.density)) 와 동일 SSoT
-    //   정합 (DPI SSoT 정본 = DpiConstants). ViewModelModule 의 `imageViewModel` factory
+    //   정합 (DPI SSoT 정본 = DpiConstants). ViewModelModule 의 ImageViewModel factory
     //   (`viewModel { (editorViewModel, dpi) -> ImageViewModel(...) }`)의 dpi 인자.
     //
     // ## DI scope 정합
     // [EditorViewModel] 은 NavBackStackEntry 의 ViewModelStore 로 산출된 동일 인스턴스가
     // cascading 된다 — 편집 스코프는 편집 콘텐츠 composition 수명이다(foundation Spec §3
     // FND-INV3). 그래서 Shape: `editorViewModel.dispatch(EditorCommand.AddOverlay)` / Image:
-    // 동일 path 로 dispatch 결선이 정합한다. process death / configuration change 시 Koin
-    // scoped ViewModelStore 재사용으로 자동 회복(HandwritingViewModel sibling 정합).
+    // 동일 path 로 dispatch 결선이 정합한다. configuration change(Activity 재생성)에는
+    // NavBackStackEntry 의 ViewModelStore 가 유지돼 같은 인스턴스를 다시 받고, process death
+    // 뒤에는 새로 만든다(HandwritingViewModel 과 같다).
     //
     // ## DPI 산출 (LocalDensity SSoT)
     // [LocalDensity.current.density] 는 단위 dp 의 px 비율 — [DpiConstants.densityToDpi] 가
@@ -688,8 +690,9 @@ fun EditorScreen(
     //   [ShapeViewModel] 이 state owner / EditorScreen 이 collect site (UDF) /
     //   [ToolbarPanel] 이 stateless presenter / `InsertTab` 이 selected 비교 site 다.
     //   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE`
-    //   / `= ShapeStyle.DEFAULT`) 은 보존한다 (KISS + backward compat). 본 EditorScreen 호출
-    //   site 는 항상 명시 인자를 cascading 하므로 default fallback 을 사용하지 않는다.
+    //   / `= ShapeStyle.DEFAULT`) 은 명시 인자 없는 호출처(Preview · 테스트)용이다 (KISS).
+    //   본 EditorScreen 호출 site 는 항상 명시 인자를 cascading 하므로 default fallback 을
+    //   사용하지 않는다.
     //
     // ## 인자 명시 결선 (effective 값 cascading)
     // ToolbarPanel 호출 site 가 selectedShapeType / currentShapeStyle 인자를 effective 값
@@ -709,8 +712,8 @@ fun EditorScreen(
     // ([resolveShapeStyleTarget] — onShapeStyleChanged hub) 과 표시값과 with* builder base
     // 가 전부 [selectedShapeElement] 단일 collect 값에서 파생되므로 (동일-source 불변),
     // "표시는 element 값인데 emit base 는 다음-그리기 값" 인 base 부정합이 구조적으로
-    // 차단된다. 기존 [selectedShapeId] collect (선택 전이 소거 트리거) 는 별개
-    // 관심사로 보존한다.
+    // 차단된다. [selectedShapeId] collect (선택 전이 소거 트리거) 는 별개 관심사라 따로
+    // 둔다.
     //
     // ## 도형 타입 grid 강조 안전성 (InputMode 불변 의존)
     // panelShapeType cascading 이 InsertTab 도형 타입 grid 의 selected 강조
@@ -774,8 +777,8 @@ fun EditorScreen(
     // panelImageStyle 의 non-null 자체가 InsertTab 의 Image 스타일 섹션 전환 게이트다
     // (전환형 패널 — Image 선택 중 Shape 스타일 그룹 ↔ Image 테두리 섹션 전환).
     // EditorCanvas 의 기존 selectedImageElement collect (핸들/ephemeral 용) 와는 같은
-    // StateFlow 의 병행 구독으로 SSoT 는 controller 단일이다. 기존 selectedImageId collect
-    // (선택 전이 소거 트리거) 는 별개 관심사로 보존한다.
+    // StateFlow 의 병행 구독으로 SSoT 는 controller 단일이다. selectedImageId collect
+    // (선택 전이 소거 트리거) 는 별개 관심사라 따로 둔다.
     // ============================================================================
     val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
     val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
@@ -796,10 +799,11 @@ fun EditorScreen(
     // (조작 라이프사이클) + 도메인 `hitTestOverlay` 콜백 + VM 고유 select/deselect hook 을 묶어
     // [EditorCanvas] → `EditorInputLayer` 의 hit-first element 조작 path 에 cascading 한다.
     //
-    // ## hit 콜백 wiring (Koin 무변경)
+    // ## hit 콜백 wiring (Koin 정의 비관여)
     // [com.starpiece.docunote.di.EditorDependencies.layoutEngine] 의 `hitTestOverlay` 를 현재
     // document(`editorViewModel.document.value` — 콜백 내부 fresh read)와 결합하여 주입한다.
-    // EditorViewModel / Koin factory 무변경 — layoutEngine 접근을 합성 site 의 콜백 1개로 좁힘.
+    // EditorViewModel · Koin factory 를 거치지 않는다 — layoutEngine 접근을 합성 site 의 콜백
+    // 1개로 좁힌다.
     //
     // ## select/deselect hook 경유
     // Shape 선택은 스타일 백업, 해제는 스타일 복원이라는 type-고유 hook 을 [ShapeViewModel.selectShape]
@@ -1054,11 +1058,11 @@ fun EditorScreen(
         editorViewModel.collapseSelectionIfActive()
     }
 
-    // 선택 id 소비자는 아래 element 선택 전이 소거 effect 뿐이다(element 메뉴 신호 effect 는
-    // 이 값을 읽지 않고 activeContextMenuRequest · textContextMenuRequest 두 메뉴 신호만 key 로
-    // 판정한다). element 선택 해제 시 context menu 신호 소거는
-    // ElementTransformController.deselect() 가 단독 소유한다(닫기 트리거는 신호 생산자가
-    // 소유한다).
+    // 선택 id 는 아래 element 선택 전이 소거 effect 와 IME 세션 비텍스트 트리거 관측 블록의
+    // element release 관측(`elementSelected`)이 읽는다 — element 메뉴 신호 effect 는 이 값을 읽지
+    // 않고 activeContextMenuRequest · textContextMenuRequest 두 메뉴 신호만 key 로 판정한다.
+    // element 선택 해제 시 context menu 신호 소거는 신호 생산자인
+    // ElementTransformController.deselect() 가 단독 소유한다.
     val selectedShapeId by shapeViewModel.selectedShapeId.collectAsState()
     val selectedImageId by imageViewModel.selectedImageId.collectAsState()
 
@@ -1186,8 +1190,8 @@ fun EditorScreen(
     // [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream]
     // + [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접
     // 추출 — EditorScreen 의 SAF launcher 는 URI 만 dispatch. ByteArray 변환은 ImageViewModel
-    // 안 IO thread 영역, ContentResolver SSoT 는 ViewModelModule 의 `imageViewModel` factory
-    // 의 `androidContext().contentResolver`(EditorScreen 의 LocalContext.current 의존 0).
+    // 안 IO thread 영역, ContentResolver SSoT 는 ViewModelModule 의 ImageViewModel factory
+    // 가 주입하는 `androidContext()` 의 것이다(EditorScreen 의 LocalContext.current 의존 0).
     // ============================================================================
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -1833,9 +1837,9 @@ fun EditorScreen(
                     //   selectedImageElement 기반 derive) 를 ToolbarPanel 호출 site 에 명시
                     //   인자로 cascading 한다. non-null = Image 선택 중 (선택 element 의
                     //   style 이 패널 표시값 + with* builder base), null = Image 비선택.
-                    //   ToolbarPanel 시그니처의 default 값 (`= null`) 은 보존된다 — 본
-                    //   EditorScreen 호출 site 만 명시 인자 cascading 하므로 기존
-                    //   호출처/Preview 는 무영향 (backward compat 보존).
+                    //   ToolbarPanel 시그니처의 default 값 (`= null`) 은 명시 인자를
+                    //   넘기지 않는 호출처(Preview · 테스트)를 위한 것이고, 본 EditorScreen
+                    //   호출 site 는 항상 명시 인자를 cascading 한다.
                     // ====================================================================
                     selectedImageStyle = panelImageStyle,
 
@@ -2141,8 +2145,10 @@ fun EditorScreen(
  * — EditorScreen Composable 안 derive (별도 EditorViewModel StateFlow 미신설).
  *
  * # 알고리즘
- * 1. cursor.paragraphId 의 Paragraph 검색 — 미발견 시 default [FormattingViewState] 반환.
- * 2. cursor.charOffset 위치의 Run 검색 — [Paragraph.findRunAtOffset]. 미발견 시 default 반환.
+ * 1. cursor.paragraphId 의 Paragraph 검색 — 미발견 시 default [FormattingViewState] 반환
+ *    (pendingFormat 이 있으면 그 patch 만 얹는다).
+ * 2. cursor.charOffset 위치의 Run 검색 — [Paragraph.findRunAtOffset]. 미발견 시 아래 "빈
+ *    paragraph 처리" 대로 alignment 를 싣는다.
  * 3. Run.format → [SimpleTextFormat] 변환 + Paragraph.format.alignment 결합.
  *
  * # pendingFormat overlay
@@ -2258,8 +2264,8 @@ internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (o
 /**
  * [SimpleTextFormat] → [TextFormatPatch] 변환.
  *
- * 본 변환은 "ToolbarPanel 의 onFormatChanged 가 새 SimpleTextFormat 전체를 전달"하는 기존
- * 시그니처를 보존하며, 모든 nullable field 를 명시 값으로 채워 dispatch — 즉, ApplyTextFormat
+ * 본 변환은 "ToolbarPanel 의 onFormatChanged 가 새 SimpleTextFormat 전체를 전달"하는
+ * 시그니처에 맞춰, 모든 nullable field 를 명시 값으로 채워 dispatch — 즉, ApplyTextFormat
  * 은 selection 안의 모든 Run 에 본 SimpleTextFormat 의 7 field 를 일괄 적용합니다.
  *
  * **fontSize 단위 변환**: SimpleTextFormat.fontSize 는 pt (Float) — TextFormatPatch.fontSize 는
@@ -2285,7 +2291,7 @@ private fun SimpleTextFormat.toTextFormatPatch(): TextFormatPatch = TextFormatPa
  * 편집형 필드(양보 claim 보유자)가 focus 를 쥐고 있는 동안은 재요청을 억제한다 —
  * `editableFocusClaims == 0` 이 아니면 편집형 보유자가 있다는 뜻이므로 재요청하지 않는다.
  * 앵커는 focus 를 얻지 않는다(editor Spec §18.9); IconButton·Tab traversal 등 그 밖의
- * 비편집 위젯은 claim 을 걸지 않으므로 즉시 회수된다(순수 협착 — 편집형 외 전 경로 무변경).
+ * 비편집 위젯은 claim 을 걸지 않으므로 즉시 회수된다(억제는 편집형 claim 보유 구간에 한정된다).
  *
  * @param imeHasFocus IME 기본 focus 소유자의 현재 focus 보유 여부.
  * @param editableFocusClaims 편집형 필드의 양보 claim 카운터. 0 이 아니면 재요청을 억제한다.
@@ -2411,7 +2417,7 @@ internal fun handleEditorPreviewKey(
     //   갱신이 ImeTextDiff.Replace → DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
     //   char 를 삭제하여 데이터 손상이 발생할 수 있다. bare Home/End 는 두 번째 조건
     //   ([bareOnlyComposingGuardKeys])으로만 확정한다 — Ctrl+Home/End(뷰포트 페이지 전환)는
-    //   조합을 건드리지 않는다(navigationOrControlKeys 8 원소 무변경).
+    //   조합을 건드리지 않는다(Home/End 는 8 원소 [navigationOrControlKeys] 에 들지 않는다).
     if (!editableFieldFocused &&
         (
             keyEvent.key in navigationOrControlKeys ||
