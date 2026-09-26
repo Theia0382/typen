@@ -86,7 +86,7 @@ import kotlin.math.roundToInt
  * 은 자신에게만 상태바 인셋 패딩을 둬 상태바 영역을 비 dim 으로 남긴다(루트는 무패딩 —
  * 좌표계가 창 좌표와 같게 유지된다).
  *
- * # 카드 배치 — 화면 좌표 차
+ * # 카드 배치 — 화면 좌표 차 · 트리거 아래 기준
  *
  * 창이 실제로 부모 창과 같은 화면 위치에 놓인다는 보장이 없으므로(하위 패널 창 배치는
  * 플랫폼이 결정), 앵커 좌표는 이 컴포저블이 호출된 자리(트리거를 감싸는 부모 `Box`)의 화면
@@ -95,13 +95,21 @@ import kotlin.math.roundToInt
  * 원점이 어긋나도 카드가 앵커에 그대로 붙는다. 두 화면 좌표가 모두 산출되기 전에는 카드를
  * 배치하지 않는다(보이지 않는다) — 임의 자리에 한 프레임이라도 뜨지 않게 하기 위해서다.
  *
+ * 카드는 항상 앵커(트리거) 아래를 기준으로 놓인다. 화면 하단(또는 화면 키보드가 뜬 동안의
+ * 키보드 윗변)에 넘치는 만큼만 위로 올라가며, 위로 뒤집지 않고 위쪽이 잘리는 것을 허용한다 —
+ * 그만큼 앵커를 덮을 수 있다(하한 clamp 없음, 산식은 [placePaletteCard]). 키보드 가림은
+ * **활동 창**(이 컴포저블이 호출된 부모 컴포지션)의 IME 인셋을 읽되, 카드 안 어떤 노드가
+ * focus 를 가진 동안에만 반영한다 — 이 창 자신은 `SOFT_INPUT_ADJUST_NOTHING` 이라 키보드가
+ * 떠도 창 크기·위치가 바뀌지 않으므로, 활동 창 인셋이 유일한 가림 신호다.
+ *
  * # 입력 차단·닫기 수단
  *
  * 창 콘텐츠 루트는 열리면 자동으로 focus 를 갖는다(텍스트 필드가 아니라 `Esc` 수신용). 카드
  * 안 필드가 focus 를 비우면(예: 색상 코드 필드의 `Done`) 창 안에 focus 를 받을 노드가 없어
  * `Esc` 가 죽으므로, 루트가 자기와 하위를 합친 focus 가 비었음을 관찰해 효과에서 다시
- * 요청한다. 닫기 수단은 X(카드 자체) · 바깥 탭(포인터 하나 · 카드 밖에서 시작 · 슬롭 안에서
- * 뗌 — 루트 `pointerInput` 이 raw 포인터를 관찰만 하고 소비하지 않아 카드 안 제스처와 경쟁하지
+ * 요청한다. 닫기 수단은 X(카드 자체) · 바깥 탭(포인터 하나 · **누른 순간**의 카드 경계 밖에서
+ * 시작 · 슬롭 안에서 뗌 — 손을 떼기 전에 카드가 옮겨져도 누른 순간의 판정을 그대로 쓴다. 루트
+ * `pointerInput` 이 raw 포인터를 관찰만 하고 소비하지 않아 카드 안 제스처와 경쟁하지
  * 않는다) · `Back`(이 창 자신의 `OnBackPressedDispatcher` 가 받는다 — 활동의 디스패처를
  * 거치지 않는다) · `Esc` · 부모(호출부) 생명주기의 `ON_PAUSE` 다. scrim 은 실 터치와 별개로
  * TalkBack 용 의미 동작 `onClick`(라벨 "닫기")도 낸다. 수명이 긴 관찰자(생명주기 관찰자 · 포인터
@@ -162,6 +170,12 @@ internal fun PaletteModalWindow(
         },
     ) { _, _ -> layout(0, 0) {} }
 
+    // 활동 창(부모 컴포지션의 LocalView)의 IME 인셋 객체 — [Dialog] 콘텐츠 안에서 다시 읽으면
+    // Dialog 자신의 창 인셋(항상 0, SOFT_INPUT_ADJUST_NOTHING)이 되어버리므로 여기서 얻는다.
+    // 값 읽기(getBottom)는 카드 배치 블록에서 하고, 이 객체 자체는 재구성 없이 배치만 다시
+    // 돌게 한다.
+    val activityIme = WindowInsets.ime
+
     Dialog(
         onDismissRequest = {
             logPaletteModalDismiss("back")
@@ -180,13 +194,17 @@ internal fun PaletteModalWindow(
         }
 
         val density = LocalDensity.current
-        val imeBottomPx = WindowInsets.ime.getBottom(density)
-        val verticalMarginPx = with(density) { PaletteModalVerticalMarginDp.dp.roundToPx() }
+        val bottomMarginPx = with(density) { PaletteModalBottomMarginDp.dp.roundToPx() }
+        val keyboardGapPx = with(density) { PaletteModalKeyboardGapDp.dp.roundToPx() }
 
         var contentOriginScreen by remember { mutableStateOf(Offset.Unspecified) }
         var cardWindowRect by remember { mutableStateOf<IntRect?>(null) }
+        var lastLoggedCardRect by remember { mutableStateOf<IntRect?>(null) }
         val focusRequester = remember { FocusRequester() }
         var rootHasFocus by remember { mutableStateOf(false) }
+        // 루트 자신이 아니라 카드 안 어떤 노드가 focus 를 가진 동안만 참(카드 안 텍스트 필드가
+        // 화면 키보드를 부르는 동안 — 키보드 가림 반응을 이 사실 하나로 한정한다).
+        var cardHasFocus by remember { mutableStateOf(false) }
 
         LaunchedEffect(rootHasFocus) {
             if (!rootHasFocus) focusRequester.requestFocus()
@@ -211,8 +229,13 @@ internal fun PaletteModalWindow(
                 .fillMaxSize()
                 .onGloballyPositioned { coordinates -> contentOriginScreen = coordinates.positionOnScreen() }
                 // 관찰자를 focus 대상(focusable) 앞에 둔다 — 뒤에 두면 루트 자신이 아니라 하위
-                // 대상의 focus 만 관찰한다.
-                .onFocusChanged { state -> rootHasFocus = state.hasFocus }
+                // 대상의 focus 만 관찰한다. hasFocus 는 루트 자신이거나 하위가 focus 면 참,
+                // isFocused 는 루트 자신이 focus 일 때만 참이라 그 차(hasFocus && !isFocused)가
+                // "카드 안 노드가 focus" 다.
+                .onFocusChanged { state ->
+                    rootHasFocus = state.hasFocus
+                    cardHasFocus = state.hasFocus && !state.isFocused
+                }
                 .focusRequester(focusRequester)
                 .focusable()
                 .onKeyEvent { event ->
@@ -229,6 +252,9 @@ internal fun PaletteModalWindow(
                         val down = awaitFirstDown(pass = PointerEventPass.Initial)
                         val downId = down.id
                         val downPosition = down.position
+                        // 누른 순간의 카드 경계로 고정한다 — 손을 떼기 전에 카드가 옮겨져도(예:
+                        // 앵커가 바뀌어 재배치) 이 값은 바뀌지 않는다.
+                        val insideCardAtDown = cardWindowRect?.contains(downPosition.round()) == true
                         var singlePointer = true
                         var released: PointerInputChange? = null
                         while (released == null) {
@@ -242,8 +268,7 @@ internal fun PaletteModalWindow(
                         }
                         val upPosition = released?.position ?: downPosition
                         val distance = (upPosition - downPosition).getDistance()
-                        val insideCard = cardWindowRect?.contains(downPosition.round()) == true
-                        if (singlePointer && !insideCard && distance <= viewConfiguration.touchSlop) {
+                        if (singlePointer && !insideCardAtDown && distance <= viewConfiguration.touchSlop) {
                             logPaletteModalDismiss("outside")
                             currentOnDismissRequest()
                         }
@@ -296,18 +321,27 @@ internal fun PaletteModalWindow(
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     val anchorRect = anchorInContent ?: return@layout
                     val cardSize = IntSize(placeable.width, placeable.height)
-                    val container = IntSize(
-                        width = constraints.maxWidth,
-                        height = (constraints.maxHeight - imeBottomPx).coerceAtLeast(0),
-                    )
+                    // 컨테이너는 창 콘텐츠 전체 크기다 — 키보드로 줄이지 않는다(이 창은
+                    // ADJUST_NOTHING). IME 가림은 imeBottomPx 인자로만 반영한다.
+                    val container = IntSize(constraints.maxWidth, constraints.maxHeight)
+                    val imeBottomPx = if (cardHasFocus) activityIme.getBottom(density) else 0
                     val offset = placePaletteCard(
                         anchor = anchorRect,
                         card = cardSize,
                         container = container,
-                        bottomMarginPx = verticalMarginPx,
-                        imeBottomPx = 0,
-                        keyboardGapPx = 0,
+                        bottomMarginPx = bottomMarginPx,
+                        imeBottomPx = imeBottomPx,
+                        keyboardGapPx = keyboardGapPx,
                     )
+                    val placedRect = IntRect(offset, cardSize)
+                    if (BuildConfig.DEBUG && placedRect != lastLoggedCardRect) {
+                        lastLoggedCardRect = placedRect
+                        Log.d(
+                            "PaletteModal",
+                            "card top=${placedRect.top} bottom=${placedRect.bottom}" +
+                                " imeBottom=$imeBottomPx cardFocus=$cardHasFocus",
+                        )
+                    }
                     placeable.placeRelative(offset.x, offset.y)
                 }
             }
@@ -322,7 +356,7 @@ internal fun PaletteModalWindow(
  * - `FLAG_DIM_BEHIND` 해제 — 플랫폼 dim 을 끈다(scrim 은 이 컴포저블 자신이 그린다).
  * - 창 전이 0(`setWindowAnimations(0)`) — 열림·닫힘에 플랫폼 전이 애니메이션을 쓰지 않는다.
  * - `SOFT_INPUT_ADJUST_NOTHING` — 화면 키보드가 떠도 창을 줄이거나 올리지 않는다(카드 배치는
- *   이 컴포저블이 IME 인셋 값으로 직접 계산한다).
+ *   이 컴포저블이 활동 창 IME 인셋을 카드 안 focus 동안만 읽어 직접 계산한다).
  * - `fitInsetsTypes = 0`(`Window.setAttributes` 로 전달 — `LayoutParams` 제자리 수정은 창
  *   관리자에 닿지 않는다) — 창 frame 을 화면 전체로 넓혀 콘텐츠 측정 크기와 맞춘다.
  */
@@ -349,24 +383,32 @@ private const val PaletteModalScrimAlpha = 0.32f
 /** 카드 세로 안쪽 여백 — `DropdownMenuVerticalPadding` 과 같은 값. */
 private val PaletteModalCardVerticalPadding = 8.dp
 
-/** [placePaletteCard] 세로 여백(dp) — `MenuVerticalMargin` 과 같은 값. px 환산은 호출부(창 자신의 density)가 한다. */
-private const val PaletteModalVerticalMarginDp = 48
+/** [placePaletteCard] 화면 하단 여백(dp) — `MenuVerticalMargin` 과 같은 값. px 환산은 호출부(창 자신의 density)가 한다. */
+private const val PaletteModalBottomMarginDp = 48
+
+/** [placePaletteCard] 키보드 윗변과 카드 아랫변 사이 간격(dp) — 화면 하단 여백과 별도 상수다. */
+private const val PaletteModalKeyboardGapDp = 16
 
 /**
  * 카드(스와치 그리드·커스텀 색 편집기)를 앵커에 붙여 배치할 오프셋을 구하는 순수 함수.
  *
- * x 는 앵커 시작 정렬 → 끝 정렬 → 컨테이너 안 clamp 사다리, y 는 앵커 아래 → 앵커 위 →
- * 컨테이너 하단 여백 clamp 사다리다(현행 `DropdownMenu` 후보 순서를 가운데 정렬 생략으로
- * 단순화). 채택 조건은 x: `0 ≤ x ∧ x + w ≤ W`, y: `m ≤ y ∧ y + h ≤ H − m` 이며, 두 후보 모두
- * 불성립하면 각 축을 유효 범위로 강제 clamp 한다. `imeBottomPx` · `keyboardGapPx` 는 아직
- * 반영하지 않는다(y 는 `container` 의 세로 크기만으로 정해진다).
+ * x 는 앵커 시작 정렬 → 끝 정렬 → 컨테이너 안 clamp 사다리다(현행 `DropdownMenu` 후보 순서를
+ * 가운데 정렬 생략으로 단순화). 채택 조건은 `0 ≤ x ∧ x + w ≤ W`, 두 후보 모두 불성립하면
+ * 유효 범위로 강제 clamp 한다.
+ *
+ * y 는 항상 앵커 아래를 기준으로 한다 — 뒤집지 않는다. 한계 `limit` 은 화면 하단 여백
+ * (`containerHeight − bottomMarginPx`)이고, `imeBottomPx` 가 있으면(화면 키보드가 뜬 동안 카드
+ * 안 노드가 focus 여서 가림이 반영되는 상태) 키보드 윗변에서 `keyboardGapPx` 를 뗀 값과 여백
+ * 한계 중 더 좁은 쪽을 쓴다(작은 IME 인셋에서도 화면 하단 여백이 우선하도록). 카드가 그 한계를
+ * 넘치는 만큼만 위로 올리고, 하한 clamp 는 두지 않는다 — 위쪽이 화면 밖으로 잘리는 것을
+ * 허용하고, 그만큼 앵커를 덮을 수 있다.
  *
  * @param anchor 앵커 사각형(콘텐츠 좌표, px)
  * @param card 카드 크기(px)
- * @param container 배치 가능 영역 크기(px)
- * @param bottomMarginPx 세로 여백(px)
- * @param imeBottomPx 키보드 가림 반영 대상 IME 하단 인셋(px) — 이 함수에서는 쓰지 않는다
- * @param keyboardGapPx IME 윗변과 카드 아랫변 사이 간격(px) — 이 함수에서는 쓰지 않는다
+ * @param container 배치 가능 영역 크기(px) — 창 콘텐츠 전체 크기, 키보드로 줄이지 않는다
+ * @param bottomMarginPx 화면 하단 여백(px)
+ * @param imeBottomPx 키보드 가림 반영 대상 IME 하단 인셋(px) — 반영하지 않을 때는 0
+ * @param keyboardGapPx IME 윗변과 카드 아랫변 사이 간격(px)
  */
 internal fun placePaletteCard(
     anchor: IntRect,
@@ -380,7 +422,6 @@ internal fun placePaletteCard(
     val h = card.height
     val containerWidth = container.width
     val containerHeight = container.height
-    val m = bottomMarginPx
 
     val xStartRange = 0..(containerWidth - w)
     val xStart = anchor.left
@@ -391,14 +432,11 @@ internal fun placePaletteCard(
         else -> (containerWidth - w).coerceAtLeast(0)
     }
 
-    val yRange = m..(containerHeight - m - h)
-    val yBelow = anchor.bottom
-    val yAbove = anchor.top - h
-    val y = when {
-        yBelow in yRange -> yBelow
-        yAbove in yRange -> yAbove
-        else -> (containerHeight - m - h).coerceAtLeast(0)
+    var limit = containerHeight - bottomMarginPx
+    if (imeBottomPx > 0) {
+        limit = minOf(limit, containerHeight - imeBottomPx - keyboardGapPx)
     }
+    val y = anchor.bottom - maxOf(0, anchor.bottom + h - limit)
 
     return IntOffset(x, y)
 }
