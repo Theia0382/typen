@@ -352,7 +352,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 
         // Y 축: 판정은 cumulative vs raw viewportHeightPx (scale 무관 — 멀티페이지 스크롤 무차단),
         // 수렴 값은 문서 전체(cumulative 구간)의 세로 중앙 — TransformState.pageVerticalCenterOffsetY
-        // 위임(세로 중앙 산식 사본 0, 이전 단일-첫-페이지 상수는 소거).
+        // 위임(세로 중앙 산식 사본 0).
         val verticalCenterOffsetY = TransformState.pageVerticalCenterOffsetY(
             pageTopPx = 0f,
             pageHeightPx = cumulativeContentHeightPx,

@@ -444,7 +444,7 @@ class LayoutEngineImpl(
      * `(lastFitParaIndex, lastFitCharInPara)` 를 산출한다. [computeFitRangeForViewport] 에
      * `(startPara, startChar) = (0, 0)`, 상한 `(endPara, endChar) = (P.flow.paragraphs.size, 0)`
      * 로 위임한다 — PermanentPage 전체 fit 판정은 viewport fit 판정의 시작 offset 0 특수형이다
-     * (fit 산식 1벌화, 두 산식이 spaceBefore/spaceAfter 취급에서 어긋나던 발산을 해소).
+     * (fit 산식 1벌화 — 두 판정의 spaceBefore/spaceAfter 취급이 같다).
      *
      * # 산출 패턴 (위임된 실 거동)
      *
