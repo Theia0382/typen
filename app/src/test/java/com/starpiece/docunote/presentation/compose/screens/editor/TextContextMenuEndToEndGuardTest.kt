@@ -528,9 +528,10 @@ class TextContextMenuEndToEndGuardTest : BaseTest() {
      * 없으므로, 기록에 실 삭제까지 더한 fake 를 쓴다.
      *
      * 사전조건으로 [establishSelectionMenu] 가 세우는 비-collapsed 선택(문단 전체)이 이 사슬의
-     * 입력이다 — 이 선택은 Selection 메뉴를 함께 띄우므로(잘라내기 버튼도 `RequestFocus` 를 가져
-     * `isFocused()` 단독으로는 두 노드가 걸린다), IME 필드는 `hasSetTextAction()` 을 더해
-     * 가려낸다(메뉴 버튼에는 `SetText` 액션이 없다).
+     * 입력이다 — 이 선택은 Selection 메뉴를 함께 띄운다. 메뉴 항목(잘라내기 버튼 포함)은 문서
+     * context 메뉴 골격이 키 focus 탐색에서 빼(`AnchoredContextMenuPopup`) 별도 focus 소유자로
+     * 걸리지 않지만, IME 필드는 그래도 `hasSetTextAction()` 을 더해 방어적으로 가려낸다(메뉴
+     * 버튼에는 `SetText` 액션이 없다 — 그 배제가 무너지는 회귀와 텍스트 필드를 섞지 않는다).
      *
      * 사슬 관통의 오라클은 `host.cutCalls == 1` 하나뿐이다 — 뒤따르는 선택 collapse·텍스트
      * 소실 2단언은 프로덕션이 아니라 [CuttingTextClipboardHost] 가 `MainActivity.handleCutFromHost`
