@@ -1,7 +1,9 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
+import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.ComponentDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,13 +20,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -35,6 +40,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -42,15 +49,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.presentation.compose.screens.editor.PageNavigationGuardHarness
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowWindowManagerImpl
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * [PaletteModalWindow] 창 골격의 성질(focus 전체 창·시스템 제스처 비제외·dim·바깥 tap 판정·
@@ -142,10 +149,29 @@ class PaletteModalWindowTest : BaseTest() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
     }
 
-    private fun popupLayoutViews() =
-        (Shadows.shadowOf(composeTestRule.activity.windowManager) as ShadowWindowManagerImpl)
-            .views
-            .filter { it.javaClass.simpleName == "PopupLayout" }
+    /**
+     * 열린 [PaletteModalWindow] 가 띄운 [androidx.compose.ui.window.Dialog] 의 창 — 카드 노드의
+     * 루트 view 의 부모가 언제나 [DialogWindowProvider] 다(라이브러리가 바뀌면 여기서
+     * `ClassCastException` 으로 fail-loud 한다).
+     */
+    private fun dialogWindow(): Window {
+        val root = composeTestRule.onNodeWithTag("paletteModal-card").fetchSemanticsNode().root as ViewRootForTest
+        return (root.view.parent as DialogWindowProvider).window
+    }
+
+    /**
+     * 창 루트([android.view.ViewRootImpl])가 실제로 쥔 `LayoutParams` 사본의 `fitInsetsTypes` —
+     * `Window.getAttributes()` 자기 대입 반사와 달리 창 관리자로의 전달·호환 조정을 거친 값을
+     * 본다. 반사 판독이 불성립하면(필드가 없거나 대상이 `ViewRootImpl` 이 아니면) `Window`
+     * 자신이 쥔 값으로 대체한다 — 이 대체 경로를 타면 이 판정은 자기 대입을 재는 문서화 단언으로
+     * 격하된다(성립 여부는 실측으로 확인한다).
+     */
+    private fun observedFitInsetsTypes(window: Window): Int = try {
+        val viewRootImpl = window.decorView.parent
+        ReflectionHelpers.getField<WindowManager.LayoutParams>(viewRootImpl, "mWindowAttributes").fitInsetsTypes
+    } catch (e: Exception) {
+        window.attributes.fitInsetsTypes
+    }
 
     private fun screenPositionOf(tag: String): Offset =
         composeTestRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo.coordinates.positionOnScreen()
@@ -174,24 +200,68 @@ class PaletteModalWindowTest : BaseTest() {
     // ---- 창 flags · 창 수 · 시스템 제스처 제외 목록 ----
 
     @Test
-    fun `골격 창은 focusable하고 watch-outside-touch를 채택하며 시스템 제스처를 제외하지 않는다`() {
+    fun `골격 창은 Dialog 자신의 디스패처를 갖는 전체 화면 창이고 시스템 제스처를 제외하지 않는다`() {
         hostWindow()
         open()
 
-        val views = popupLayoutViews()
-        assertWithMessage("PopupLayout view 를 찾지 못했다 (등록된 view = ${views.size}개)")
-            .that(views).hasSize(1)
-        val view = views.single()
-        val flags = (view.layoutParams as WindowManager.LayoutParams).flags
+        val window = dialogWindow()
+        assertWithMessage("window.callback 이 ComponentDialog 가 아니다 (실제=${window.callback})")
+            .that(window.callback).isInstanceOf(ComponentDialog::class.java)
 
-        assertWithMessage("FLAG_NOT_FOCUSABLE 가 서 있다 — focusable = true 여야 한다")
-            .that(flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).isEqualTo(0)
-        assertWithMessage("FLAG_WATCH_OUTSIDE_TOUCH 가 서 있지 않다")
-            .that(flags and WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH).isNotEqualTo(0)
+        val attrs = window.attributes
+        assertWithMessage("FLAG_NOT_FOCUSABLE 가 서 있다 — 창이 focus·IME 타깃을 가져야 한다")
+            .that(attrs.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).isEqualTo(0)
+        assertWithMessage("FLAG_DIM_BEHIND 가 서 있다 — 플랫폼 dim 을 꺼야 한다")
+            .that(attrs.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND).isEqualTo(0)
+        assertWithMessage("windowAnimations 가 0 이 아니다 (실측=${attrs.windowAnimations})")
+            .that(attrs.windowAnimations).isEqualTo(0)
         assertWithMessage(
-            "systemGestureExclusionRects 가 비어 있지 않다 — excludeFromSystemGesture = false 여야 한다" +
-                " (rects=${view.systemGestureExclusionRects})"
-        ).that(view.systemGestureExclusionRects).isEmpty()
+            "softInputMode 의 조정 비트가 SOFT_INPUT_ADJUST_NOTHING 이 아니다" +
+                " (실측=${attrs.softInputMode})"
+        ).that(attrs.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+            .isEqualTo(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        assertWithMessage(
+            "창 루트가 쥔 속성 사본의 fitInsetsTypes 가 0 이 아니다(문서화 단언 — 반사 판독이" +
+                " 불성립하면 Window 자신이 쥔 값으로 대체한다) (실측=${observedFitInsetsTypes(window)})"
+        ).that(observedFitInsetsTypes(window)).isEqualTo(0)
+        assertWithMessage(
+            "decorView.systemGestureExclusionRects 가 비어 있지 않다(문서화 단언 — Dialog 는 제외" +
+                " 영역을 스스로 걸지 않는다) (실측=${window.decorView.systemGestureExclusionRects})"
+        ).that(window.decorView.systemGestureExclusionRects).isEmpty()
+        composeTestRule.onAllNodes(isRoot()).assertCountEquals(2)
+    }
+
+    /**
+     * 상태바 인셋은 scrim 에만 패딩으로 반영되고, 창 콘텐츠 루트(`paletteModal-root`)는 무패딩을
+     * 유지해 카드 배치 좌표계가 창 좌표와 같게 남는다.
+     */
+    @Test
+    fun `상태바 인셋은 scrim에만 패딩되고 루트와 카드 배치는 무패딩 창 좌표를 유지한다`() {
+        hostWindow()
+        open()
+
+        val root = composeTestRule.onNodeWithTag("paletteModal-card").fetchSemanticsNode().root as ViewRootForTest
+        composeTestRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(root.view, PageNavigationGuardHarness.imeInsets(systemBars = true))
+        }
+        composeTestRule.waitForIdle()
+
+        val rootPos = screenPositionOf("paletteModal-root")
+        val scrimPos = screenPositionOf("paletteModal-scrim")
+        val cardPos = screenPositionOf("paletteModal-card")
+
+        assertWithMessage("루트 윗변이 0 이 아니다 (실측=$rootPos) — 상태바 인셋 패딩이 루트에 걸렸다")
+            .that(rootPos.y).isWithin(0.5f).of(0f)
+        assertWithMessage(
+            "scrim 윗변(창 좌표)이 40 이 아니다 (루트=$rootPos, scrim=$scrimPos) — 상태바 영역이" +
+                " 비 dim 으로 남지 않는다"
+        ).that(scrimPos.y - rootPos.y).isWithin(0.5f).of(40f)
+        assertWithMessage("카드 left 가 1000 이 아니다 (실측=$cardPos)")
+            .that(cardPos.x).isWithin(0.5f).of(1000f)
+        assertWithMessage(
+            "카드 top 이 148 이 아니다 (실측=$cardPos) — 루트 무패딩(카드 배치 좌표계 = 창 좌표)이" +
+                " 깨졌다"
+        ).that(cardPos.y).isWithin(0.5f).of(148f)
     }
 
     // ---- scrim 바깥 tap / 카드 안 tap ----
@@ -307,7 +377,7 @@ class PaletteModalWindowTest : BaseTest() {
     // ---- Back ----
 
     @Test
-    fun `Back은 창을 닫고 활동 디스패처는 활성 콜백을 갖지 않는다`() {
+    fun `Back은 창 자신의 디스패처가 받아 닫고 활동 디스패처는 활성 콜백을 갖지 않는다`() {
         hostWindow()
         open()
 
@@ -315,10 +385,19 @@ class PaletteModalWindowTest : BaseTest() {
             .that(composeTestRule.activity.onBackPressedDispatcher.hasEnabledCallbacks())
             .isFalse()
 
-        val view = popupLayoutViews().single()
+        val window = dialogWindow()
+        val dialog = window.callback as ComponentDialog
+        assertWithMessage("팝업이 열려 있는데 창 자신의 onBackPressedDispatcher 가 활성 콜백을 갖지 않는다")
+            .that(dialog.onBackPressedDispatcher.hasEnabledCallbacks())
+            .isTrue()
+
+        // 사전조건 — 카드 안 자식이 focus 면 Compose 루트가 Back KeyDown 을 focus 이동으로
+        // 소비해 Dialog 의 Back 추적이 시작되지 못한다. 루트 자신이 focus 여야 한다.
+        composeTestRule.onNodeWithTag("paletteModal-root").assertIsFocused()
+
         composeTestRule.runOnUiThread {
-            view.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK))
-            view.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+            window.decorView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK))
+            window.decorView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
         }
         composeTestRule.waitForIdle()
 

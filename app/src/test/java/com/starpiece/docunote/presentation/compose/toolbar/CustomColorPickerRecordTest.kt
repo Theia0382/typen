@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -248,21 +249,24 @@ class CustomColorPickerRecordTest : BaseTest() {
         assertThat(recorded).containsExactly(0x1A5E9D)
     }
 
-    /** 창 `Back`(창 view 에 직접 배달)으로 닫아도 그 시점까지의 커밋값이 기록된다. */
+    /**
+     * 창 `Back`(창의 `decorView` 에 직접 배달)으로 닫아도 그 시점까지의 커밋값이 기록된다.
+     * `commitHex` 의 Done 이 칸의 focus 를 해제해 루트로 되돌리므로(카드 안 자식이 focus 면
+     * Compose 루트가 Back KeyDown 을 focus 이동으로 소비해 창의 Back 추적이 시작되지 못한다),
+     * 이 순서 자체가 그 사전조건을 만족한다.
+     */
     @Test
     fun `HEX 커밋 후 창 Back으로 닫으면 그 값이 기록된다`() {
         openCustomPicker()
         commitHex("264653")
 
-        val rootView = (composeRule.onNodeWithTag("palettePicker-editor").fetchSemanticsNode().root as ViewRootForTest)
-            .view
-            .rootView
-        assertThat(rootView.javaClass.simpleName).isEqualTo("PopupLayout")
+        val root = composeRule.onNodeWithTag("palettePicker-editor").fetchSemanticsNode().root as ViewRootForTest
+        val window = (root.view.parent as DialogWindowProvider).window
         composeRule.runOnUiThread {
-            rootView.dispatchKeyEvent(
+            window.decorView.dispatchKeyEvent(
                 android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK)
             )
-            rootView.dispatchKeyEvent(
+            window.decorView.dispatchKeyEvent(
                 android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK)
             )
         }

@@ -26,29 +26,62 @@ class ColorPaletteSurfaceSourceGateTest {
     private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
 
     /**
-     * (a) `PaletteModalWindow` 가 `PopupProperties(focusable = true, excludeFromSystemGesture =
-     * false)` 를 채택하는 유일한 창 속성 지정점이고, 두 카드 콘텐츠 파일 + [RecentColorRow] +
-     * [ColorPaletteSelector] 어디에도 `Popup(`/`DropdownMenu(`/`Dialog(`/`PopupProperties(`
-     * 호출이 없다 — 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 한 곳뿐이다).
+     * (a) `PaletteModalWindow` 가 `DialogProperties(usePlatformDefaultWidth = false,
+     * decorFitsSystemWindows = false, dismissOnClickOutside = false)` 를 채택하는 유일한 창
+     * 속성 지정점이고(창 속성 넷 — dim 끔 · 전이 0 · `ADJUST_NOTHING` · `fitInsetsTypes` — 은
+     * `configurePaletteModalWindow` 한 곳이 공개 `Window` API 로 건다), 이 파일 비주석 행에
+     * `Popup(`/`PopupProperties(`/`SideEffect` 가 없고 `Dialog(` 호출이 1회뿐이며, 두 카드
+     * 콘텐츠 파일 + [RecentColorRow] + [ColorPaletteSelector] 어디에도
+     * `Popup(`/`DropdownMenu(`/`Dialog(`/`PopupProperties(`/`DialogProperties(` 호출이 없다 —
+     * 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 한 곳뿐이다).
      */
     @Test
     fun paletteModalWindowIsTheSoleWindowPropertySite() {
-        val block = POPUP_PROPERTIES_REGEX.find(paletteModalWindowSource)?.groupValues?.get(1)
+        val block = DIALOG_PROPERTIES_REGEX.find(paletteModalWindowSource)?.groupValues?.get(1)
         assertWithMessage(
-            "PaletteModalWindow.kt 소스에서 PopupProperties( 호출 블록을 찾지 못했다 — 결선이" +
+            "PaletteModalWindow.kt 소스에서 DialogProperties( 호출 블록을 찾지 못했다 — 결선이" +
                 " 제거됐거나 형태가 이탈했다"
         ).that(block).isNotNull()
 
         assertWithMessage(
-            "PaletteModalWindow 의 PopupProperties 가 focusable = true 를 채택하지 않는다 — 창이" +
-                " window focus·IME 타깃을 갖지 못하면 카드 안 입력이 문서로 새거나 전혀 닿지" +
-                " 않는다 — 실제 블록=$block"
-        ).that(block).containsMatch("""focusable\s*=\s*true""")
+            "PaletteModalWindow 의 DialogProperties 가 usePlatformDefaultWidth = false 를 채택하지" +
+                " 않는다 — 콘텐츠가 플랫폼 기본 폭으로 좁아진다 — 실제 블록=$block"
+        ).that(block).containsMatch("""usePlatformDefaultWidth\s*=\s*false""")
         assertWithMessage(
-            "PaletteModalWindow 의 PopupProperties 가 excludeFromSystemGesture = false 를 채택하지" +
-                " 않는다 — 기본값(true)은 전체 창을 시스템 제스처 제외 영역으로 올려 가장자리" +
-                " 스와이프 Back 을 막는다 — 실제 블록=$block"
-        ).that(block).containsMatch("""excludeFromSystemGesture\s*=\s*false""")
+            "PaletteModalWindow 의 DialogProperties 가 decorFitsSystemWindows = false 를 채택하지" +
+                " 않는다 — 창 frame 이 화면 전체로 넓어지지 않아 fitInsetsTypes 조정을 건너뛰지" +
+                " 못한다 — 실제 블록=$block"
+        ).that(block).containsMatch("""decorFitsSystemWindows\s*=\s*false""")
+        assertWithMessage(
+            "PaletteModalWindow 의 DialogProperties 가 dismissOnClickOutside = false 를 채택하지" +
+                " 않는다 — 창 자신의 바깥 클릭 판정이 루트 pointerInput 판정과 겹친다 — 실제" +
+                " 블록=$block"
+        ).that(block).containsMatch("""dismissOnClickOutside\s*=\s*false""")
+
+        val ownSource = paletteModalWindowSource.stripCommentLines()
+        assertWithMessage("PaletteModalWindow.kt 비주석 행에 Popup( 호출이 남아 있다")
+            .that(ownSource).doesNotContainMatch("""(?<![A-Za-z0-9_])Popup\(""")
+        assertWithMessage("PaletteModalWindow.kt 비주석 행에 PopupProperties( 호출이 남아 있다")
+            .that(ownSource).doesNotContain("PopupProperties(")
+        assertWithMessage(
+            "PaletteModalWindow.kt 비주석 행에 SideEffect 가 남아 있다 — 창 속성은 재구성마다" +
+                " 다시 걸면 안 된다(DisposableEffect 로 1회)"
+        ).that(ownSource).doesNotContain("SideEffect")
+        val dialogCallCount = Regex("""(?<![A-Za-z0-9_])Dialog\(""").findAll(ownSource).count()
+        assertWithMessage(
+            "PaletteModalWindow.kt 비주석 행의 Dialog( 호출이 1회가 아니다(실측=$dialogCallCount)"
+        ).that(dialogCallCount).isEqualTo(1)
+
+        assertWithMessage("PaletteModalWindow.kt 에 FLAG_DIM_BEHIND 해제가 없다")
+            .that(ownSource).contains("FLAG_DIM_BEHIND")
+        assertWithMessage("PaletteModalWindow.kt 에 SOFT_INPUT_ADJUST_NOTHING 이 없다")
+            .that(ownSource).contains("SOFT_INPUT_ADJUST_NOTHING")
+        assertWithMessage("PaletteModalWindow.kt 에 fitInsetsTypes 지정이 없다")
+            .that(ownSource).contains("fitInsetsTypes")
+        assertWithMessage(
+            "PaletteModalWindow.kt 에 창 전이 0 지정(setWindowAnimations(0) 또는" +
+                " windowAnimations = 0)이 없다"
+        ).that(ownSource).containsMatch("""setWindowAnimations\(0\)|windowAnimations\s*=\s*0""")
 
         val universe = listOf(
             POPUP_SOURCE_PATH to popupSource,
@@ -61,9 +94,9 @@ class ColorPaletteSurfaceSourceGateTest {
                 .map { it.value }
                 .toList()
             assertWithMessage(
-                "$path 소스에 Popup(/DropdownMenu(/Dialog(/PopupProperties( 호출이 있다 — 카드" +
-                    " 콘텐츠·셀렉터는 창을 만들지 않는다(창은 PaletteModalWindow.kt 한 곳) —" +
-                    " 실측=$matches"
+                "$path 소스에 Popup(/DropdownMenu(/Dialog(/PopupProperties(/DialogProperties(" +
+                    " 호출이 있다 — 카드 콘텐츠·셀렉터는 창을 만들지 않는다(창은" +
+                    " PaletteModalWindow.kt 한 곳) — 실측=$matches"
             ).that(matches).isEmpty()
         }
     }
@@ -215,26 +248,40 @@ class ColorPaletteSurfaceSourceGateTest {
      */
     @Test
     fun wiringRegexesMatchPositiveLiteralsAndRejectNegativeOnes() {
-        // (a) 단일행 양성·음성 — PaletteModalWindow.kt 의 실 형상은 단일행이다. 블록
-        // 추출([POPUP_PROPERTIES_REGEX])은 `PopupProperties(...)` 존재 자체만 재므로,
+        // (a) 단일행·다중행 양성·음성 — PaletteModalWindow.kt 의 실 형상은 다중행이다. 블록
+        // 추출([DIALOG_PROPERTIES_REGEX])은 `DialogProperties(...)` 존재 자체만 재므로,
         // 값 판정은 추출된 블록에 각 값 정규식을 다시 먹여야 한다(판정 (a) 가 실제로 쓰는
         // 2단 구조와 동일).
-        val positiveBlock = POPUP_PROPERTIES_REGEX.find(
-            "properties = PopupProperties(focusable = true, excludeFromSystemGesture = false),"
+        val singleLineBlock = DIALOG_PROPERTIES_REGEX.find(
+            "properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false),"
         )?.groupValues?.get(1)
-        assertThat(positiveBlock).isNotNull()
-        assertThat(Regex("""focusable\s*=\s*true""").containsMatchIn(positiveBlock!!)).isTrue()
-        assertThat(Regex("""excludeFromSystemGesture\s*=\s*false""").containsMatchIn(positiveBlock)).isTrue()
+        assertThat(singleLineBlock).isNotNull()
+        assertThat(Regex("""usePlatformDefaultWidth\s*=\s*false""").containsMatchIn(singleLineBlock!!)).isTrue()
+        assertThat(Regex("""decorFitsSystemWindows\s*=\s*false""").containsMatchIn(singleLineBlock)).isTrue()
+        assertThat(Regex("""dismissOnClickOutside\s*=\s*false""").containsMatchIn(singleLineBlock)).isTrue()
 
-        val negativeBlock = POPUP_PROPERTIES_REGEX.find("properties = PopupProperties(focusable = false),")
+        val multiLineBlock = DIALOG_PROPERTIES_REGEX.find(
+            "properties = DialogProperties(\n" +
+                "    usePlatformDefaultWidth = false,\n" +
+                "    decorFitsSystemWindows = false,\n" +
+                "    dismissOnClickOutside = false,\n" +
+                "),"
+        )?.groupValues?.get(1)
+        assertThat(multiLineBlock).isNotNull()
+        assertThat(Regex("""decorFitsSystemWindows\s*=\s*false""").containsMatchIn(multiLineBlock!!)).isTrue()
+
+        val negativeBlock = DIALOG_PROPERTIES_REGEX.find("properties = DialogProperties(usePlatformDefaultWidth = true),")
             ?.groupValues?.get(1)
         assertThat(negativeBlock).isNotNull()
-        assertThat(Regex("""focusable\s*=\s*true""").containsMatchIn(negativeBlock!!)).isFalse()
+        assertThat(Regex("""usePlatformDefaultWidth\s*=\s*false""").containsMatchIn(negativeBlock!!)).isFalse()
 
         // (a) 창 부재 판정 — 식별자 경계를 앞에 두어 ColorPalettePopup(/CustomColorPickerPopup(
-        // 선언·호출은 오검출하지 않고, 주석 행은 제외한다.
+        // 선언·호출은 오검출하지 않고, 주석 행은 제외한다. DialogProperties( 도 잡는다(부재
+        // 판정이 검출해야 하는 대상 — Dialog( 만 걸리고 DialogProperties( 는 새지 않는지 함께 본다).
         assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("    Popup(")).isTrue()
         assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("    DropdownMenu(")).isTrue()
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("    Dialog(")).isTrue()
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("    DialogProperties(")).isTrue()
         assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("ColorPalettePopup(")).isFalse()
         assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("CustomColorPickerPopup(")).isFalse()
         assertThat(
@@ -401,16 +448,11 @@ class ColorPaletteSurfaceSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
 
         /**
-         * `PopupProperties(` 블록 추출 — 선례([ContextMenuPopupDismissPolicySourceGateTest])의
-         * `PopupProperties\(([\s\S]{0,200}?)\n {8}\)` 는 여는 괄호 뒤 개행 + 정확히 공백 8칸 + `)`
-         * 형상(대상 `AnchoredContextMenuPopup.kt` 가 다중행)을 요구한다. 치환 대상
-         * `PaletteModalWindow.kt` 의 `properties = PopupProperties(focusable = true,
-         * excludeFromSystemGesture = false),` 는 **단일행**이라 그 형상에 매치되지 않는다 — 그대로
-         * 이식하면 가드 선작성·구현 양쪽에서 "블록 미발견" RED 가 나 guard-first 판정이 무의미해진다.
-         * 중첩 괄호가 없는 전제([PopupProperties] 의 인자에 함수 호출이 없다)를 쓰는 이 판정식은
-         * 단일행·다중행 양 형상을 수용한다.
+         * `DialogProperties(` 블록 추출 — 중첩 괄호가 없는 전제([DialogProperties] 의 인자에
+         * 함수 호출이 없다)를 쓰는 이 판정식은 단일행·다중행 양 형상을 수용한다(문자 클래스
+         * `[^()]` 가 개행도 포함하므로 `PaletteModalWindow.kt` 의 실제 다중행 형상에도 매치된다).
          */
-        private val POPUP_PROPERTIES_REGEX = Regex("""PopupProperties\(([^()]{0,200}?)\)""")
+        private val DIALOG_PROPERTIES_REGEX = Regex("""DialogProperties\(([^()]{0,200}?)\)""")
 
         /**
          * 카드 콘텐츠·셀렉터 파일에 창을 만드는 호출이 없음을 재는 부재 판정식 — 식별자 경계
@@ -419,7 +461,7 @@ class ColorPaletteSurfaceSourceGateTest {
          * 산문 안의 언급도 오검출하지 않는다.
          */
         private val FORBIDDEN_WINDOW_CALL_REGEX =
-            Regex("""(?<![A-Za-z0-9_])(?:Popup|DropdownMenu|Dialog|PopupProperties)\(""")
+            Regex("""(?<![A-Za-z0-9_])(?:Popup|DropdownMenu|Dialog|PopupProperties|DialogProperties)\(""")
 
         /** 행머리 공백 뒤 `*` 또는 `//` 로 시작하는 주석 행을 제거한다. */
         private fun String.stripCommentLines(): String =
