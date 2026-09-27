@@ -23,7 +23,13 @@ import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStor
 import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
 import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
 import com.starpiece.docunote.presentation.compose.screens.layers.LocalUptimeClock
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -34,7 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * DOCUNOTE-257 편집 진입 호스트([EditorScreenHost]) 의 뷰포트 앵커 읽기·기록 결선을 실
+ * 편집 진입 호스트([EditorScreenHost]) 의 뷰포트 앵커 읽기·기록 결선을 실
  * [EditorScreenHost] 호스팅 위에서 봉인한다.
  *
  * [PageNavigationGuardHarness] 가 조립하는 실 Koin 그래프(`dataModule`/`domainModule`/
@@ -249,6 +255,15 @@ class ViewportRestoreHostGuardTest : BaseTest() {
         assertWithMessage("전제 — 조작 전 저장 상태가 Idle 이 아니다").that(savingStateBefore)
             .isEqualTo(SavingState.Idle)
 
+        // 저장 상태 전이 채록 — 표본 두 점(점프 뒤 · 제거 뒤)만 보면 그 사이 Saving → Idle 로
+        //   끝난 저장(예: 제거 시점 flush)을 놓친다. Unconfined 수집기는 값이 대입되는 즉시
+        //   재개되어 전이를 빠짐없이 남긴다.
+        val savingTransitions = CopyOnWriteArrayList<SavingState>()
+        val transitionScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        transitionScope.launch {
+            editorViewModel.autoSave.savingState.collect { savingTransitions += it }
+        }
+
         composeTestRule.onNodeWithTag(PageThumbnailPanelTestTags.ITEM_PREFIX + "4").performClick()
         composeTestRule.waitForIdle()
 
@@ -258,9 +273,9 @@ class ViewportRestoreHostGuardTest : BaseTest() {
             .that(editorViewModel.autoSave.savingState.value).isEqualTo(SavingState.Idle)
 
         // 호스트 제거(이탈 캡처 발화) 자체도 순수 pull 읽기라 document 를 건드리지 않는다 —
-        //   재합성(재진입)은 이 leg 의 범위 밖이다: adoptRelayout 재-layout 채택은 document
-        //   인스턴스 교체와 무관하게 매번 documentVersion 을 1 증가시키는 기존 계약이고(editor
-        //   Spec §11.2), 이 계약은 본 이슈가 건드리지 않는다.
+        //   재합성(재진입)은 이 테스트의 범위 밖이다: adoptRelayout 재-layout 채택은 document
+        //   인스턴스 교체와 무관하게 매번 documentVersion 을 1 증가시키는 기존 계약이고
+        //   (참고: editor Spec §11.2), 뷰포트 앵커 결선과 무관하다.
         attached.value = false
         composeTestRule.waitForIdle()
 
@@ -268,5 +283,11 @@ class ViewportRestoreHostGuardTest : BaseTest() {
             .that(editorViewModel.documentVersion.value).isEqualTo(versionBefore)
         assertWithMessage("호스트 제거 뒤에도 저장 상태가 Idle 이어야 한다(자동 저장 미개시)")
             .that(editorViewModel.autoSave.savingState.value).isEqualTo(SavingState.Idle)
+
+        transitionScope.cancel()
+        assertWithMessage("점프 · 제거 구간에 저장이 한 번이라도 시작됐다(Saving 전이) — 전이=$savingTransitions")
+            .that(savingTransitions.none { it is SavingState.Saving }).isTrue()
+        assertWithMessage("전제 — 전이 채록이 수집을 시작하지 못했다(최초 값 미채록)")
+            .that(savingTransitions).isNotEmpty()
     }
 }

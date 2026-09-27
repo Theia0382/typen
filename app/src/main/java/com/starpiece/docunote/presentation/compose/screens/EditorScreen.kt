@@ -418,10 +418,10 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param onRecentColorUsed 최근 행 탭 또는 커스텀 색 편집 팝업 닫힘 시 기록할 RGB 콜백 —
  *   [ToolbarPanel] 로 그대로 중계된다. 기본값 없음 — 기록 실행은 호출자가 소유한다.
  * @param initialViewportAnchor [EditorCanvas] 로 그대로 중계되는 초기 배치 목표점(재열기 복원) —
- *   [EditorCanvas.restoreAnchor] 참조. 기본값 없음 — 값의 소유자(항목별 뷰포트 앵커 보유자)는
+ *   [EditorCanvas] 의 `restoreAnchor` 참조. 기본값 없음 — 값의 소유자(항목별 뷰포트 앵커 보유자)는
  *   호출자([EditorScreenHost])가 로드 경로에서 읽고, 이 Composable 은 값을 만들지 않는다.
  * @param onViewportAnchorCaptured [EditorCanvas] 로 그대로 중계되는 이탈 캡처 통지 콜백 —
- *   [EditorCanvas.onViewportAnchorCaptured] 참조. 기본값 없음 — 기록 실행은 호출자가 소유한다.
+ *   [EditorCanvas] 의 `onViewportAnchorCaptured` 참조. 기본값 없음 — 기록 실행은 호출자가 소유한다.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
