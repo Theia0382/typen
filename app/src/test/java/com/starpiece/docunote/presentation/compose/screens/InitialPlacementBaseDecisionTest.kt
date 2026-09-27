@@ -1,0 +1,93 @@
+package com.starpiece.docunote.presentation.compose.screens
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.model.DocumentId
+import org.junit.Test
+
+/**
+ * [InitialPlacementBaseDecision.usesCurrentTransform] 의 순수 JVM 단위 테스트.
+ *
+ * [CenterTrigger] 는 이 클래스와 같은 패키지([EditorCanvas.kt] 소속, `internal` 가시성)라 테스트
+ * 로컬 재현 없이 실 값 타입을 직접 구성한다([CenterTriggerDecisionTest] 가 file-private 시절
+ * `TriggerEquivalence` 로 재현했던 것과 달리, 이 술어의 대상 자체가 `CenterTrigger` 이므로 재현은
+ * 판별력을 잃는다 — 실 타입 동치([Any.equals])를 그대로 검증해야 한다).
+ *
+ * @see InitialPlacementBaseDecision
+ */
+class InitialPlacementBaseDecisionTest {
+
+    private fun trigger(
+        viewportWidth: Int = 2000,
+        viewportHeight: Int = 1400,
+        contentWidthPx: Float = 1322.834646f,
+        documentId: DocumentId = DOCUMENT_ID
+    ): CenterTrigger = CenterTrigger(
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight,
+        contentWidthPx = contentWidthPx,
+        userHasTransformed = false,
+        documentId = documentId
+    )
+
+    /** 래치가 거짓이어도, 마지막 commit 트리거가 지금 트리거와 같으면(기하 · 문서 입력 불변) 현재 화면 변환을 쓴다. */
+    @Test
+    fun `래치 거짓 이어도 commit 값이 지금 값과 같으면 현재 변환을 쓴다`() {
+        val t = trigger()
+        assertThat(
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = false,
+                committed = t,
+                current = t
+            )
+        ).isTrue()
+    }
+
+    /** 아직 한 번도 commit 되지 않았으면(보관소가 비어 있으면) 재산출한다. */
+    @Test
+    fun `commit 이력이 없으면 초기 배치를 재산출한다`() {
+        assertThat(
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = false,
+                committed = null,
+                current = trigger()
+            )
+        ).isFalse()
+    }
+
+    /** 래치가 참이면(사용자가 이미 뷰포트를 조작했다) commit 이력과 무관하게 항상 현재 변환을 쓴다. */
+    @Test
+    fun `래치가 참이면 commit 이력과 무관하게 현재 변환을 쓴다`() {
+        assertThat(
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = true,
+                committed = null,
+                current = trigger()
+            )
+        ).isTrue()
+        assertThat(
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = true,
+                committed = trigger(documentId = DocumentId.generate()),
+                current = trigger()
+            )
+        ).isTrue()
+    }
+
+    /** commit 값과 지금 값이 다르면(commit 이후 기준 입력이 바뀌었다) 재산출한다. */
+    @Test
+    fun `commit 값과 지금 값이 다르면 초기 배치를 재산출한다`() {
+        val committed = trigger(contentWidthPx = 1322.834646f)
+        val current = trigger(contentWidthPx = 999f)
+        assertThat(
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = false,
+                committed = committed,
+                current = current
+            )
+        ).isFalse()
+    }
+
+    private companion object {
+        private val DOCUMENT_ID = DocumentId.generate()
+    }
+}

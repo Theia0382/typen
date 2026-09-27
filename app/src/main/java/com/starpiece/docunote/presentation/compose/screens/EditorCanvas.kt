@@ -2070,8 +2070,11 @@ private fun anyTextMenuRectIntersectsViewport(
  * - [documentId] : 문서 swap 1 회 재center 트리거.
  *
  * 동일 5 값이면 `==` 가 true → 재방출 억제. 어느 한 필드라도 변하면 `==` 가 false → 재방출.
+ *
+ * `internal` 가시성 — [InitialPlacementBaseDecision] 의 순수 단위 테스트가 같은 패키지에서 이
+ * 값 타입을 직접 구성해 기준값 분기 판정을 검증한다.
  */
-private data class CenterTrigger(
+internal data class CenterTrigger(
     val viewportWidth: Int,
     val viewportHeight: Int,
     val contentWidthPx: Float,
@@ -2129,6 +2132,29 @@ internal object CenterTriggerDecision {
     ): Boolean =
         viewportWidth > 0 && viewportHeight > 0 && contentWidthPx > 0f && !userHasTransformed
 }
+
+/**
+ * 페이지 점프 · 커서 추종 · 되돌림 노출 세 기준값 분기가 "지금 화면에 보이는 변환" 을 기준으로
+ * 쓸지 "초기 배치를 다시 산출한 값" 을 기준으로 쓸지 가르는 가드 술어 — Android/Compose
+ * 비의존 순수 함수([CenterTriggerDecision] 과 동형).
+ *
+ * 현재 구현은 [committed]/[current] 를 보지 않고 [userHasTransformed] 래치만으로 가른다(초기
+ * 배치 writer 가 commit 한 값을 아직 기록하지 않는 상태 — 래치가 거짓이면 매번 재산출한다).
+ */
+internal object InitialPlacementBaseDecision {
+    fun usesCurrentTransform(
+        userHasTransformed: Boolean,
+        committed: CenterTrigger?,
+        current: CenterTrigger
+    ): Boolean = userHasTransformed
+}
+
+/**
+ * [CenterTrigger] 초기 배치 writer 가 최근 commit 한 값의 composition 비관측 보관소
+ * ([ContentWidthBasisHolder] 와 동형 — `State` 가 아니므로 갱신이 재구성을 유발하지 않는다).
+ * 문서마다 새로 만들어지며(문서 전환 시 이전 commit 은 새 문서와 무관), commit 전에는 null 이다.
+ */
+internal class InitialPlacementCommitHolder(var last: CenterTrigger? = null)
 
 /**
  * 뷰포트 이탈 캡처 판정 결과 — 이탈 캡처 효과가 집행할 행동 3갈래.
