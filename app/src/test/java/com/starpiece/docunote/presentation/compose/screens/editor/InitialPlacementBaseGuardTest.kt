@@ -223,6 +223,96 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         ).that(caretScreen.y.toDouble()).isLessThan(1401.0)
     }
 
+    /**
+     * 문서 id 가 바뀌는 교체(같은 캔버스 composition 안의 문서 전환) 뒤에도 초기 배치 writer 의
+     * commit 기록이 **새 문서**의 보관소에 남아, 그 문서 위의 기준값 판정이 현재 변환을 쓴다.
+     *
+     * 첫 문서를 거쳐 둘째 문서(다른 id, 같은 기하)로 전환하면 writer 가 둘째 문서의 초기 배치를
+     * 다시 commit 한다. 그 뒤 둘째 문서의 앵커 페이지 앞에 페이지를 끼워 넣으면, 첫 번째 테스트와
+     * 같은 이유로 추종은 화면에 보이는 변환(offsetY 3391.69)을 기준으로 1 회 발화해야 한다.
+     * writer 가 첫 문서의 보관소에 계속 기록하면 둘째 문서의 보관소는 비어 있어 기준값이
+     * 재산출되고(앵커 재해상 offsetY 5262.55 — caret 이 이미 보이는 것으로 판정), 추종이 0 회가 된다.
+     */
+    @Test
+    fun `문서 id 가 바뀐 뒤에도 기준값 판정이 새 문서의 초기 배치 commit 을 본다`() {
+        ShadowLog.clear()
+        val layoutEngine = newLayoutEngine()
+        val firstDocument = layoutEngine.layoutDocument(buildF5Document())
+        val secondDocument = layoutEngine.layoutDocument(buildF5Document())
+        // 앵커는 둘째 문서의 page[2] — 첫 문서에서는 id 가 없어 같은 순번(2)으로 폴백해 같은 배치가 된다.
+        val anchor = anchorForPageTwo(secondDocument)
+        fun cursorOnPageTwo(document: Document): Cursor =
+            Cursor(paragraphId = (document.pages[2] as PermanentPage).flow.paragraphs.first().id, charOffset = 0)
+        var documentState by mutableStateOf(firstDocument)
+        var cursorState by mutableStateOf(cursorOnPageTwo(firstDocument))
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+        val hostRootX = AtomicReference(0f)
+        val hostRootY = AtomicReference(0f)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { fullW.toDp() },
+                    height = with(density) { fullH.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = documentState,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    cursor = cursorState,
+                    layoutEngine = layoutEngine,
+                    restoreAnchor = anchor,
+                    modifier = Modifier
+                        .requiredSize(
+                            width = with(density) { fullW.toDp() },
+                            height = with(density) { fullH.toDp() }
+                        )
+                        .onGloballyPositioned { coords ->
+                            hostRootX.set(coords.positionInRoot().x)
+                            hostRootY.set(coords.positionInRoot().y)
+                        }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val firstTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
+        assertWithMessage("전제 — 첫 문서가 순번 폴백 앵커 배치(top≈-2116.93)로 시작하지 않았다(실측=${firstTop.y})")
+            .that(firstTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+
+        // 문서 전환(다른 id) — 커서도 둘째 문서의 page[2] 첫 문단으로 함께 옮긴다(첫 관측은 arming 이 소진).
+        documentState = secondDocument
+        cursorState = cursorOnPageTwo(secondDocument)
+        composeTestRule.waitForIdle()
+
+        val secondTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
+        assertWithMessage("전제 — 둘째 문서가 앵커 배치(top≈-2116.93)로 다시 배치되지 않았다(실측=${secondTop.y})")
+            .that(secondTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+
+        ShadowLog.clear()
+        documentState = prependA4Page(documentState)
+        composeTestRule.waitForIdle()
+
+        val followLogs = ShadowLog.getLogsForTag("EditorCanvas").filter { it.msg.startsWith("follow offsetY ") }
+        assertWithMessage(
+            "문서 전환 뒤 앵커 앞 페이지 삽입에서 추종이 정확히 1 회 발화해야 한다(실측 ${followLogs.size} 회) — " +
+                "0 회면 기준값이 새 문서의 commit 기록 없이 재산출된 것이다"
+        ).that(followLogs).hasSize(1)
+        val baseOffsetY = followLogs.single().msg
+            .substringAfter("follow offsetY ")
+            .substringBefore("→")
+            .toDouble()
+        assertWithMessage(
+            "추종 기준값이 화면에 보이던 현재 변환(offsetY≈3391.69)이 아니다(실측=$baseOffsetY)"
+        ).that(baseOffsetY).isWithin(1.0).of(3391.688539)
+    }
+
     /** 대조 — 문서 교체 없이 커서만 같은 문단 안에서 이동하면(규칙 6, 진짜 no-op) 변환이 그대로다. */
     @Test
     fun `같은 문단 안 커서 이동은 문서 구조가 불변이므로 변환을 바꾸지 않는다`() {

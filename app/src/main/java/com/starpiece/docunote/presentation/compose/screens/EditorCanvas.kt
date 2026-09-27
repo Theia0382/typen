@@ -802,8 +802,13 @@ fun EditorCanvas(
 
     // 초기 배치 writer 가 마지막으로 commit 한 트리거의 보관소 — 문서마다 새로 만들어지며(문서
     //   전환 시 이전 commit 은 새 문서와 무관), commit 전에는 비어 있다. 아래 페이지 점프·추종·
-    //   되돌림 세 기준값 분기가 [InitialPlacementBaseDecision] 을 통해 읽는다.
+    //   되돌림 세 기준값 분기가 [InitialPlacementBaseDecision] 을 통해 읽는다(키 재시작형
+    //   effect 라 발화 시점 문서의 보관소를 본다). 초기 배치 writer 는 `LaunchedEffect(Unit)`
+    //   장기 effect 라 첫 컴포지션의 보관소를 붙잡지 않도록 홀더([currentInitialPlacementCommit])로
+    //   읽는다 — 붙잡으면 문서 전환 뒤 commit 이 옛 문서 보관소로 가고 새 문서 보관소는 계속 비어,
+    //   세 분기가 매번 재산출로 떨어진다.
     val initialPlacementCommit = remember(document.id) { InitialPlacementCommitHolder() }
+    val currentInitialPlacementCommit by rememberUpdatedState(initialPlacementCommit)
 
     // 측정 트리거 + 1 회 가로 중앙 정렬 center (SRP: center 적용 전담).
     //   snapshotFlow 다값 관찰 — viewportSize.width / viewportSize.height / contentWidth /
@@ -882,7 +887,7 @@ fun EditorCanvas(
                         }
                     }
                     transformState = centered
-                    initialPlacementCommit.last = trigger
+                    currentInitialPlacementCommit.last = trigger
                 }
             }
     }
