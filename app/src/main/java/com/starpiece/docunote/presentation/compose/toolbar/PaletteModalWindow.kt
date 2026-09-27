@@ -79,7 +79,9 @@ import kotlin.math.roundToInt
  * 영역도 창 콘텐츠 안에 든다) · 창 크기 `MATCH_PARENT × MATCH_PARENT`(첫 relayout 부터 창
  * frame 을 화면 전체로 잡아, 콘텐츠 크기로 측정된 첫 relayout 이 세로 가운데 놓였다가 다음
  * relayout 에 원점으로 옮겨지는 창 이동 애니메이션을 없앤다) · gravity `TOP | START`([Dialog] 가
- * 첫 layout 뒤 창 크기를 콘텐츠 크기로 고정해도 원점을 `(0,0)` 에 붙잡아 위치 이동이 없다) 여섯
+ * 첫 layout 뒤 창 크기를 콘텐츠 크기로 고정해도 원점을 `(0,0)` 에 붙잡아 위치 이동이 없다) ·
+ * 시스템 바 배경 그리기(`FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS` — 창 관리자가 이 창을 상태바·
+ * 내비게이션 바 배경 창으로 잡을 때마다 그 바를 불투명하게 바꾸는 것을 막는다) 일곱
  * 속성을 `Window` · `LayoutParams` 공개 API 로 1회 건다 — 매 재구성마다 걸지 않는다(재구성마다
  * 걸면 창 관리자를 불필요하게 다시 두드린다).
  * `usePlatformDefaultWidth = false` · `decorFitsSystemWindows = false` 는 콘텐츠 측정을 화면
@@ -377,10 +379,16 @@ internal fun PaletteModalWindow(
 }
 
 /**
- * [PaletteModalWindow] 의 창 속성 여섯을 공개 `Window` · `LayoutParams` API 로 건다 — 창 생성 시
+ * [PaletteModalWindow] 의 창 속성 일곱을 공개 `Window` · `LayoutParams` API 로 건다 — 창 생성 시
  * 한 번만 부른다(재구성마다 다시 걸지 않는다).
  *
  * - `FLAG_DIM_BEHIND` 해제 — 플랫폼 dim 을 끈다(scrim 은 이 컴포저블 자신이 그린다).
+ * - `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS` — 이 창이 상태바·내비게이션 바 배경을 스스로 그리는
+ *   것으로 창 관리자에 선언한다. 창 관리자는 화면 전체 속성(`MATCH_PARENT × MATCH_PARENT` ·
+ *   원점 `(0,0)`)의 첫 relayout 창을 상태바 배경 창으로 잡고, 이후에는 내비게이션 바 배경 창으로
+ *   잡는다 — 이 플래그가 없으면 그때마다 그 바를 불투명하게 바꾼다. 대화상자 floating 테마는
+ *   이 플래그를 스스로 걸지 않으므로 여기서 건다. floating 창은 바 배경을 스스로 그리지
+ *   않으므로, 열린 동안 내비게이션 바 띠 뒤로 scrim dim 이 비친다.
  * - 창 전이 0(`setWindowAnimations(0)`) — 열림·닫힘에 플랫폼 전이 애니메이션을 쓰지 않는다.
  * - `SOFT_INPUT_ADJUST_NOTHING` — 화면 키보드가 떠도 창을 줄이거나 올리지 않는다(카드 배치는
  *   이 컴포저블이 활동 창 IME 인셋을 카드 안 focus 동안만 읽어 직접 계산한다).
@@ -394,6 +402,7 @@ internal fun PaletteModalWindow(
  */
 private fun configurePaletteModalWindow(window: Window) {
     window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+    window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
     window.setWindowAnimations(0)
     window.setSoftInputMode(
         WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING or
