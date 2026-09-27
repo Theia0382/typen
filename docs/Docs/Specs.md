@@ -20,6 +20,7 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 | image | [Image Spec](/Docs/Specs/image/docunote-image-spec) | Draft | **도입** (절 54개 전건 표기) |
 | layout-engine | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | Stable | **도입** (절 81개 전건 표기) |
 | library | [Library Spec](/Docs/Specs/library/docunote-library-spec) | Draft | **도입** (절 52개 전건 표기) |
+| preferences | [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) | Draft | **도입** (절 20개 전건 표기) |
 | renderer | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | Draft | **도입** (전건 표기) |
 | shape | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) | Draft | **도입** (절 38개 전건 표기) |
 | storage | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) | Draft | **도입** (절 34개 전건 표기) |
@@ -43,8 +44,6 @@ Status 와 등급 표기는 **다른 축**이다. Status 는 문서가 스스로
 
 ## Spec 이 없는 코드 모듈
 
-아래 모듈은 현재 어떤 Spec 도 규정하지 않는다. 공백은 지도에 있어야 발견되므로 명시한다 — Spec 신설은 2층 확산 대상이다. 모듈 구획과 코드 패키지의 정본은 [Overview](/Docs/Overview) §4.2 모듈 표이며, 이 표는 그 표의 "문서 없음" 행을 그대로 옮긴 것이다.
+[Overview](/Docs/Overview) §4.2 모듈 표에서 문서 열이 "문서 없음" 인 모듈을 여기에 옮겨 적는다. 공백은 지도에 있어야 발견된다 — Spec 신설은 2층 확산 대상이다.
 
-| 모듈 | 코드 패키지 |
-|---|---|
-| 사용자 설정 (앱 전역 설정 영속) — 팔레트 최근 사용 색의 표시·기록·영속 계약은 editor Spec §29 가 규정, 그 외 문서 없음 | `domain/preferences`, `data/preferences`, `application/preferences` |
+**현재 해당 모듈은 없다** — 모듈 표의 모든 모듈이 위 표의 Spec 을 가진다.

@@ -203,10 +203,10 @@ flowchart TB
 | Image | 이미지 element 모델 · crop · 테두리 · 비트맵 캐시 · 미디어 바이트 저장 | `domain/image`, `presentation/image`, `data/image` | [Image Spec](/Docs/Specs/image/docunote-image-spec) |
 | Library | 다중 문서 관리(CRUD · Import / Export) · 자가 복구 인덱스 · 썸네일 생성과 캐시 · 저장 실패 사실 기록(SaveFailureStore) · 저장 실패 시점 편집 스냅샷 격리 보존(RecoverySnapshotStore — 본 `.dnote` 와 분리된 사이드카) | `domain/library`, `data/library`, `presentation/library` | [Library Spec](/Docs/Specs/library/docunote-library-spec) — 저장 실패 스냅샷 복구 사슬의 재진입 게이트·표출 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21 이 규정 |
 | 저장·직렬화 | `.dnote` 컨테이너 읽기 / 쓰기, 원자적 쓰기 · 체크섬, 경로 기반 파일 I/O, 문서 저장소 구현 | `data/serializer`, `data/file`, `data/repository` | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) (문서 저장소 · 파일 연산 · 원자 쓰기 · 직렬화기 구현). wire 형식은 [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) |
-| 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(현재 소비자는 팔레트 최근 사용 색 하나) — 목록 규칙의 순수 정책과 소비자별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | 문서 없음 — 팔레트 최근 사용 색의 표시 · 기록 · 영속 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29 가 규정 |
+| 사용자 설정 | 문서와 무관하게 앱 재시작을 넘어 유지되는 앱 전역 값의 영속(현재 소비자는 팔레트 최근 사용 색 하나) — 목록 규칙의 순수 정책과 소비자별 저장소 포트, 사용자 설정 파일의 typed DataStore 구현, 관찰 공유 · 기록 수명 · I/O 예외 흡수를 맡는 앱 수명 보유자. 문서 상태가 아니며 편집 명령을 거치지 않는다 | `domain/preferences`, `data/preferences`, `application/preferences` | [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) (목록 규칙 · 영속 · 앱 수명 보유자). 팔레트 최근 사용 색의 표시 · 기록 시점 · 공급 경로는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29 가 규정 |
 | DI·로깅 기반 | Koin 모듈 배선과 편집기 스코프, 로깅 추상과 그 Android 구현 | `di`, `domain/common/logging`, `presentation/logging` | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) |
 
-"문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 해당 모듈의 현재 유일한 정본은 코드와 KDoc 이며, Spec 신설은 [Specs 인덱스](/Docs/Specs)가 관리하는 후속 대상이다.
+문서 열의 "문서 없음" 은 공백의 명시다 — 공백은 지도에 있어야 발견된다. 그런 모듈의 정본은 코드와 KDoc 뿐이며, Spec 신설은 [Specs 인덱스](/Docs/Specs)가 관리한다.
 
 좌표 값 타입(`PointEMU`·`RectEMU`·`PointPx`·`RectPx`)의 정의 정본은 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.13 이며 코드는 `domain/layout` 에 있다 — 문서 소유와 코드 패키지가 갈리는 사례 중 하나다(그 밖에 Renderer Spec §9.1·§9.2 가 `presentation/layout` 의 `PaintPool`·`FontResolver` 를, Shape Spec §2.6·§2.7 이 `domain/layout/model` 의 `ElementTransform`·`RectEMU` 확장을 규정한다).
 

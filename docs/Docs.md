@@ -70,6 +70,7 @@ flowchart TB
 | [image Spec](/Docs/Specs/image/docunote-image-spec) | 2층 | 이미지 element 모델·미디어 저장·변형/crop·렌더 |
 | [layout-engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) | 2층 | 레이아웃 계산·EphemeralPage 생성/소멸·격상 atomicity·Hit Test·캐싱 |
 | [library Spec](/Docs/Specs/library/docunote-library-spec) | 2층 | 다중 문서 관리 — 저장소 연산별 실패 계약 · 저장소 레이아웃 · 인덱스 영속과 자가 복구 · 썸네일 수명 · Import 게이트 · 저장 실패 산출물 저장소(마커 · 복구 사이드카) · 동시성, Library 화면의 행동 계약 |
+| [preferences Spec](/Docs/Specs/preferences/docunote-preferences-spec) | 2층 | 사용자 설정 — 앱 전역 설정의 영속(사용자 설정 파일 · 손상 교체 · 쓰기 직렬화), 최근 사용 색 목록 규칙, 관찰 공유 · 기록 수명 · 입출력 예외 흡수를 맡는 앱 수명 보유자 |
 | [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) | 2층 | 렌더 진입점과 합성 순서·매체별 처리·좌표 공간 체인·Viewport 변환 |
 | [shape Spec](/Docs/Specs/shape/docunote-shape-spec) | 2층 | 도형 element 모델·ShapeEngine·스타일·렌더 |
 | [storage Spec](/Docs/Specs/storage/docunote-storage-spec) | 2층 | 저장·직렬화 구현 — 문서 저장소와 파일 연산의 계약 · 원자 쓰기와 검증 게이트 · 문서 예외의 발생과 매핑 · 스레딩과 호출자 직렬화 · 원자 쓰기 소비자 · 로드 파이프라인 · 이미지 바이트 결선 · 입력 견고성. wire 형식은 dnote Spec |
