@@ -440,7 +440,7 @@ class DnoteDocumentSerializer(
  * # byte 주입 path
  *
  * byte 주입 path 가 활성화되어 있습니다. traversal 은 Document mutation
- * 0 + ImageElement 필터링을 수행하며, 다음 단계로 구성됩니다:
+ * 0 + 종류 분기로 ImageElement 만 처리하며, 다음 단계로 구성됩니다:
  *
  * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
  * 분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수).

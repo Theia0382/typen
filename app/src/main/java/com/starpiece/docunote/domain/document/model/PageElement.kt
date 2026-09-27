@@ -11,6 +11,9 @@ import kotlinx.serialization.Serializable
  * 약속으로 가집니다.
  *
  * 현행 자식: [StrokeElement] / [ShapeElement] / [ImageElement] (3 종).
+ * 새 자식 종류는 추상 멤버([translatedY] · [withZOrder])를 구현하고 포괄 갈래(`else`) 없는
+ * 종류 `when` 들에서 자기 갈래를 정해야 컴파일되며, 컴파일이 가리키지 않는 참여 지점까지 담은
+ * 절차는 element 종류 추가 가이드(아래 `@see`)에 있습니다.
  *
  * **단일 list + 겹침 층 zOrder** 정책: `Page.overlays: List<PageElement>` 단일 리스트에
  * 모든 element 를 보관합니다. [zOrder] 는 [StackingTier] 가 정하는 겹침 층 값(합성 1차
