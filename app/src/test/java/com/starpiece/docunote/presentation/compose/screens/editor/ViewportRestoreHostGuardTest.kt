@@ -101,7 +101,7 @@ class ViewportRestoreHostGuardTest : BaseTest() {
     }
 
     @Test
-    fun `H1 저장된 앵커가 있으면 첫 진입 화면 중앙에 그 지점이 온다`() {
+    fun `저장된 앵커가 있으면 첫 진입 화면 중앙에 그 지점이 온다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 5)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = overrideAnchorStore()
@@ -136,7 +136,7 @@ class ViewportRestoreHostGuardTest : BaseTest() {
     }
 
     @Test
-    fun `H2 무기록 두번째 진입이 첫 진입의 점프 지점을 앵커로 복원한다`() {
+    fun `무기록 두번째 진입이 첫 진입의 점프 지점을 앵커로 복원한다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 5)
         PageNavigationGuardHarness.startTestKoin(document)
         overrideAnchorStore()
@@ -187,7 +187,7 @@ class ViewportRestoreHostGuardTest : BaseTest() {
     }
 
     @Test
-    fun `H3 기록 없는 항목은 현행 fit-whole 그대로 진입한다`() {
+    fun `기록 없는 항목은 현행 fit-whole 그대로 진입한다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 5)
         PageNavigationGuardHarness.startTestKoin(document)
         overrideAnchorStore() // 빈 저장소 — 기록 없는 항목
@@ -209,7 +209,7 @@ class ViewportRestoreHostGuardTest : BaseTest() {
     }
 
     @Test
-    fun `H4 복원 진입에서도 초기 커서는 문서 처음이다`() {
+    fun `복원 진입에서도 초기 커서는 문서 처음이다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 5)
         PageNavigationGuardHarness.startTestKoin(document)
         val store = overrideAnchorStore()
@@ -235,7 +235,7 @@ class ViewportRestoreHostGuardTest : BaseTest() {
     }
 
     @Test
-    fun `H5 점프와 제거 동안 documentVersion과 savingState가 그대로다`() {
+    fun `점프와 제거 동안 documentVersion과 savingState가 그대로다`() {
         val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 5)
         PageNavigationGuardHarness.startTestKoin(document)
         overrideAnchorStore()
