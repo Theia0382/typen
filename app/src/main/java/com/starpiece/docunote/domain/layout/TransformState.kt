@@ -193,9 +193,11 @@ data class TransformState(
          * [pageTopPx] = 0f 이면 [centered] 의 세로항과 완전 동형이다 — 본 함수는 그 표현의
          * pageTop 평행이동 일반화이며, [centered] 는 본 함수에 위임한다 (DRY / SSoT).
          *
-         * 소비자 3종이 있다 — ① [centered] (pageTop 0f · 첫 페이지 높이) ② `computePageJumpTransform`
+         * 소비자 4종이 있다 — ① [centered] (pageTop 0f · 첫 페이지 높이) ② `computePageJumpTransform`
          * (대상 page) ③ `ViewportManagerImpl.constrainTransform` 의 degeneracy 수렴 (pageTop 0f ·
-         * cumulative 전체 높이). 세 소비자는 목표점 = pivot 인 세로 중앙 배치를 **의도적으로 공유**한다 —
+         * cumulative 전체 높이) ④ `ViewportManagerImpl.computeInitialTransform` 의 뷰포트 앵커 목표점
+         * (pageTop = 앵커의 content Y · pageHeightPx 0f — 앵커 지점 자체가 목표이므로 구간 높이가
+         * 없다). 네 소비자는 목표점 = pivot 인 세로 중앙 배치를 **의도적으로 공유**한다 —
          * 추종([bringBandIntoViewOffsetY])은 목표점이 가장자리라 이 함수의 소비자가 아니다.
          *
          * Domain Layer pure — Float 스칼라만 수용 (Compose / Android Framework 의존 0).
