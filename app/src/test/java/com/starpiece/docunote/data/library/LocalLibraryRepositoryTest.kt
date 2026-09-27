@@ -601,8 +601,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T-R2e (D13=A, Data 계층 동형, §3.4): [LocalLibraryRepository.clearItemSidecars] 가
- * `delete` 훅 경로에서 취소 요청 중에도 세 저장소 clear 모두 완주한다. 첫 clear(마커)의
+ * T-R2e (AutoSaveController 성공 소거 사슬과 동형인 Data 계층 처분):
+ * [LocalLibraryRepository.clearItemSidecars] 가 `delete` 훅 경로에서 취소 요청 중에도 세
+ * 저장소 clear 모두 완주한다. 첫 clear(마커)의
  * 협조적 취소 지점에 취소를 주입한다 — `mockk(relaxed = true)` 는 정지점이 없어 취소가
  * 착지할 수 없으므로(vacuous green) 협조형 fake 가 필수다(위 두 relaxed mockk 케이스는
  * 그대로 존치한다).
