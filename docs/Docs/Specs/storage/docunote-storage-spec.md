@@ -4,7 +4,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| Date | 2026-09-25 |
+| Date | 2026-09-27 |
 | Status | Draft |
 | Scope | 저장·직렬화 구현 — 문서 저장소(생성 · 로드 · 저장 · 삭제)와 그 검증 게이트, 경로 기반 파일 연산과 원자 쓰기 · 원자 교체, 문서 예외의 발생과 매핑, 스레딩과 호출자 직렬화, 원자 쓰기의 소비자 목록, 로드 파이프라인, 이미지 바이트 결선, 입력 견고성. `.dnote` wire 형식 자체는 [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) 이 소유한다 |
 | Bounded Context | 저장·직렬화 (`data/serializer` · `data/file` · `data/repository`) — 문서 저장소 포트(`domain/document/repository`)의 연산 계약을 함께 규정한다 |
@@ -56,7 +56,7 @@
 | 문서 모델 · 관계 불변식과 그 검증 · 겹침 층 정규화 규칙 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3 · §5 · §3.9 |
 | 문서 예외 타입의 정의 | Document Model — [Overview](/Docs/Overview) §4.2 가 `domain/exception` 을 배정한다. 본 문서는 이 모듈이 언제 어느 예외를 던지는가만 규정한다(§4) |
 | 자동 저장 오케스트레이션 — dirty 판정 · debounce · 저장 직렬화 · 실패 표면화 · 취소된 시도의 처분 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §12 · §21 |
-| 라이브러리 인덱스 · 항목 · Import 게이트 · 썸네일 · 저장 실패 마커 · 복구 사이드카 · 내보내기 | [Library Spec](/Docs/Specs/library/docunote-library-spec) §4 ~ §10 — 이 모듈의 문서 저장소 · 원자 쓰기 · 직렬화기를 쓴다 |
+| 라이브러리 인덱스 · 항목 · Import 게이트 · 썸네일 · 저장 실패 마커 · 복구 사이드카 · 내보내기 · 뷰포트 앵커 사이드카 | [Library Spec](/Docs/Specs/library/docunote-library-spec) §4 ~ §10 · §15 — 이 모듈의 문서 저장소 · 원자 쓰기 · 직렬화기를 쓴다 |
 | 이미지 바이트 저장소의 보유와 회수 | [Image Spec](/Docs/Specs/image/docunote-image-spec) §3.1 — 이 모듈은 조회 · 등록 포트만 쓴다(§8) |
 | 로드한 문서의 재-layout 과 렌더 · install 대상 문서 산출 | [Overview](/Docs/Overview) §5.2 (렌더·install 대상 문서 산출 행) |
 | 단일 인스턴스 배선 · 앱 수명 스코프 | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §4.1 · §3 |
@@ -130,7 +130,7 @@ sequenceDiagram
 
 ### 2.1 Inbound — 제공하는 API [계약]
 
-문서 저장소의 소비자는 Library 저장소(생성 · 삭제 · 이름 변경 · 편집 저장 · Import 선검증 · 썸네일 확보 · PDF 내보내기)와 Editor 진입 호스트(로드)다. 파일 포트는 문서 저장소 · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소가 받고, Library 저장소는 구현 타입을 직접 받는다(Import 복사 · 경로 조립). 모든 구현은 DI 가 앱 수명 단일 인스턴스로 결선한다.
+문서 저장소의 소비자는 Library 저장소(생성 · 삭제 · 이름 변경 · 편집 저장 · Import 선검증 · 썸네일 확보 · PDF 내보내기)와 Editor 진입 호스트(로드)다. 파일 포트는 문서 저장소 · 인덱스 저장소 · 저장 실패 마커 저장소 · 복구 사이드카 저장소 · 뷰포트 앵커 사이드카 저장소가 받고, Library 저장소는 구현 타입을 직접 받는다(Import 복사 · 경로 조립). 모든 구현은 DI 가 앱 수명 단일 인스턴스로 결선한다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
@@ -173,7 +173,7 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | INV-ST3 | **실패하면 목적지는 바뀌지 않고 임시 파일은 최선 노력으로 지운다.** writer 예외 · 동기화 실패 · 여유 공간 판정 · 이동 실패 어느 경우든 목적지는 이전 상태 그대로다(없었다면 만들어지지 않는다). 이동이 성공하지 않은 모든 경로에서 임시 파일 삭제를 시도하며, 삭제가 실패해도 로그만 남기고 새 예외를 만들지 않는다 | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:writeAtomic` · `app/src/test/java/com/starpiece/docunote/data/file/LocalFileManagerTest.kt:writeAtomic_path_writerThrows_deletesTmpAndDoesNotCreateTarget` |
 | INV-ST4 | **검증 게이트.** 문서 저장소는 저장 전에 관계 불변식 검증을 통과한 문서만 직렬화한다 — 위반이면 파일을 건드리지 않고 `InvalidDocumentException` 을 던진다. 표준 읽기는 직렬화기 안에서 마지막 단계로 같은 검증을 하고, 문서 저장소가 반환 전에 한 번 더 검증한다 — 현행 직렬화기 조합에서는 뒤의 검증이 실패하는 경로가 없다. 검증 없이 쓰는 직렬화 호출과 검증을 생략하는 복구 읽기는 호출 지점이 고정돼 있다 — 직렬화는 문서 저장소(검증 뒤)와 복구 사이드카 저장소 두 곳, 복구 읽기는 복구 사이드카 저장소 한 곳이며, 구조 게이트 테스트가 생산 코드에서 그 밖의 실호출이 없음을 검사한다([ADR-0044](/Docs/Decisions/ADR-0044-복구전용검증우회read표면격리)) | `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserialize` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:deserializeForRecovery` · `app/src/test/java/com/starpiece/docunote/data/library/recovery/RecoverySnapshotCallSiteGateTest.kt` |
 | INV-ST5 | **스트림은 연 쪽이 닫는다.** 파일 연산은 자기가 연 스트림을 콜백이 끝나면 닫으며, 콜백은 받은 스트림을 닫지 않는다. 직렬화기와 형식 식별은 받은 스트림을 닫지 않는다 — 안에서 만든 ZIP 스트림은 하위 스트림을 닫지 않는 래퍼 위에 얹어 자기만 닫는다 | `app/src/main/java/com/starpiece/docunote/data/serializer/DocumentSerializer.kt:DocumentSerializer` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/io/NoCloseOutputStream.kt:NoCloseOutputStream` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/io/NoCloseInputStream.kt:NoCloseInputStream` · `app/src/test/java/com/starpiece/docunote/data/file/LocalFileManagerTest.kt:writeAtomic_path_outputStreamIsClosedAfterCallback` |
-| INV-ST6 | **경로와 이름.** 라이브러리 디렉터리는 `filesDir/library` 이며 구현이 그 값을 처음 쓸 때(디렉터리 조회 · 절대 경로 조립) 만든다. 본문 파일 이름은 `{id}.dnote`, 절대 경로는 라이브러리 디렉터리 아래로 조립한다. 원자 쓰기의 임시 파일은 호출마다 새 UUID 이름을 받아 동시 쓰기끼리 겹치지 않는다. 세 보조 함수는 파일 포트에 없고 구현 클래스에만 있어 — Library 저장소는 구현 타입을 주입받고, 인덱스 · 마커 · 사이드카 저장소는 디렉터리 제공 함수(사이드카는 본문 파일 이름 함수도)를 배선에서 구현 타입으로부터 받는다. 인덱스 파일 경로만은 인덱스 저장소가 앱 파일 디렉터리에서 따로 조립한다([Library Spec](/Docs/Specs/library/docunote-library-spec) §4) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getDefaultDirectory` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:generateLibraryFileName` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getAbsolutePath` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:tmpDir` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
+| INV-ST6 | **경로와 이름.** 라이브러리 디렉터리는 `filesDir/library` 이며 구현이 그 값을 처음 쓸 때(디렉터리 조회 · 절대 경로 조립) 만든다. 본문 파일 이름은 `{id}.dnote`, 절대 경로는 라이브러리 디렉터리 아래로 조립한다. 원자 쓰기의 임시 파일은 호출마다 새 UUID 이름을 받아 동시 쓰기끼리 겹치지 않는다. 세 보조 함수는 파일 포트에 없고 구현 클래스에만 있어 — Library 저장소는 구현 타입을 주입받고, 인덱스 · 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 저장소는 디렉터리 제공 함수(복구 사이드카는 본문 파일 이름 함수도)를 배선에서 구현 타입으로부터 받는다. 인덱스 파일 경로만은 인덱스 저장소가 앱 파일 디렉터리에서 따로 조립한다([Library Spec](/Docs/Specs/library/docunote-library-spec) §4) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getDefaultDirectory` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:generateLibraryFileName` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:getAbsolutePath` · `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:tmpDir` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule` |
 | INV-ST7 | **원자성은 경로 목적지에만 성립한다.** 파일 포트는 경로만 받는다. 사용자가 고른 외부 위치로 나가는 `.dnote` 내보내기는 이 모듈의 원자 쓰기를 거치지 않는 바이트 복사이며 원자성이 없다([Library Spec](/Docs/Specs/library/docunote-library-spec) §8.1) | `app/src/main/java/com/starpiece/docunote/data/file/FileManager.kt:FileManager` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToStream` |
 | INV-ST8 | **여유 공간은 쓰기 뒤에 검사한다.** 임시 파일을 끝까지 쓰고 동기화한 뒤, 목적지 부모 디렉터리의 사용 가능 공간이 임시 파일 크기보다 작으면 `InsufficientStorageException` 을 던진다. 이 시점의 사용 가능 공간은 임시 파일이 이미 차지한 뒤의 값이고 이동은 rename 이라 공간을 더 쓰지 않으므로, 쓰기 전 여유가 문서 크기의 약 두 배에 못 미치면 실제로는 이동할 수 있는 저장이 공간 부족으로 실패한다. 반대로 임시 파일을 쓰는 도중 공간이 모자라면 이 검사에 닿기 전에 표준 입출력 예외가 나며, 문서 저장소는 그것을 `SerializationException` 으로 바꾼다(§4.2) | `app/src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt:writeAtomic` · `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:saveDocument` |
 | INV-ST9 | **도메인 모델이 이 모듈의 직렬화기를 지목한다(계층 경계의 예외).** 문자 서식 모델의 글꼴 필드가 직렬화기로 `FontFamilySerializer` 를 완전 이름으로 지목한다 — Domain 계층이 Data 계층에 컴파일 의존하는 유일한 지점이다. 이 직렬화기는 글꼴 enum 이름을 쓰고, 읽을 때는 대소문자와 무관하게 enum 이름으로 먼저 해석한 뒤 아니면 글꼴 이름(`sans-serif` · `Arial` · `serif` · `Courier` 등)을 enum 으로 사상하며 모르는 이름은 `SANS_SERIF` 로 읽는다. wire 버전 값의 직렬화기는 domain 에 있다 | `app/src/main/java/com/starpiece/docunote/data/serializer/FontFamilySerializer.kt:FontFamilySerializer` · `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFormat.kt:TextFormat` · `app/src/main/java/com/starpiece/docunote/domain/document/model/FontFamily.kt:fromAndroidFontFamily` · `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersionSerializer.kt:DnoteFormatVersionSerializer` |
@@ -332,10 +332,11 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 | 인덱스 저장 | `filesDir/library/library_index.json` | 인덱스 JSON | [Library Spec](/Docs/Specs/library/docunote-library-spec) §5.1 |
 | 저장 실패 마커 기록 | `filesDir/library/{id}.dnote.savefail` | 마커 JSON | [Library Spec](/Docs/Specs/library/docunote-library-spec) §9.1 |
 | 복구 사이드카 기록 | `filesDir/library/recovery/{id}.dnote.recovery` · `{id}.dnote.recovery-meta` | payload 는 직렬화기 출력(검증 없음 — INV-ST4), meta 는 JSON — 원자 쓰기 두 번 | [Library Spec](/Docs/Specs/library/docunote-library-spec) §9.2 |
+| 뷰포트 앵커 기록 | `filesDir/library/{id}.dnote.viewport` | 앵커 JSON | [Library Spec](/Docs/Specs/library/docunote-library-spec) §15.2 |
 
 같은 원자 쓰기와 같은 직렬화기를 쓰므로, 저장 매체에 원인이 있는 실패(공간 부족 등)와 직렬화 단계의 실패는 뒤이은 복구 사이드카 기록에서도 같이 일어날 수 있다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:save` · `app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt:record` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:record`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/repository/LocalDocumentRepository.kt:saveDocument` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:save` · `app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt:record` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:record` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:write`
 
 ### 6.3 원자 교체만 쓰는 경로 [계약]
 
