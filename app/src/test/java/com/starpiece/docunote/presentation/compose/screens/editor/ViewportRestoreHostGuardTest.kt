@@ -1,0 +1,272 @@
+package com.starpiece.docunote.presentation.compose.screens.editor
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.autosave.SavingState
+import com.starpiece.docunote.application.library.ViewportAnchorController
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.layout.ViewportAnchor
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
+import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
+import com.starpiece.docunote.presentation.compose.screens.PageThumbnailPanelTestTags
+import com.starpiece.docunote.presentation.compose.screens.layers.LocalUptimeClock
+import kotlin.math.abs
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
+import org.koin.dsl.module
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * DOCUNOTE-257 편집 진입 호스트([EditorScreenHost]) 의 뷰포트 앵커 읽기·기록 결선을 실
+ * [EditorScreenHost] 호스팅 위에서 봉인한다.
+ *
+ * [PageNavigationGuardHarness] 가 조립하는 실 Koin 그래프(`dataModule`/`domainModule`/
+ * `presentationModule`/`viewModelModule`) 위에, [ViewportAnchorStore] 하나만 [Koin.loadModules]
+ * (기본 `allowOverride = true`)로 [InMemoryViewportAnchorStore] 로 덮는다 — 하네스가 결선하는
+ * 실 사이드카 저장소([com.starpiece.docunote.data.library.SidecarViewportAnchorStore])는 하네스의
+ * 가짜 파일 연산(쓰기를 버리는 `FakeFileManager`) 위에서 관측 불가능하기 때문이다.
+ * [ViewportAnchorController] 는 그대로 실물이며 `applicationScope` 가 `Dispatchers.Unconfined`
+ * 라(하네스 KDoc 참조) [ViewportAnchorController.record] 의 영속 시도가 `waitForIdle` 안에서
+ * 즉시 완결된다.
+ *
+ * [hostDetachableEditor] 는 [PageNavigationGuardHarness.hostEditor] 와 같은 조립 경계를
+ * `attached` 로 여닫을 수 있게 재구성한 것이다(하네스 파일 자체는 고치지 않는다 — 선례 규율은
+ * 클래스 KDoc "조립 경계" 참조). `attached` 를 false 로 내리면 [EditorScreenHost] 서브트리
+ * 전체가 컴포지션에서 빠져 그 안의 이탈 캡처 효과(`ON_PAUSE`·`onDispose`)가 발화하고, 다시
+ * true 로 올리면 같은 [ViewModelStore] 위에 새 컴포지션이 얹혀(재생성 경로와 동형 — production
+ * 의 config change 재생성이 ViewModelStore 를 보존하는 것과 같다) [EditorScreenHost] 의
+ * `produceState` 가 처음부터 다시 실행된다.
+ *
+ * @see PageNavigationGuardHarness
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], qualifiers = "w1280dp-h1280dp-land-mdpi")
+class ViewportRestoreHostGuardTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    /** [ViewportAnchorStore] 를 메모리 픽스처로 덮고 그 인스턴스를 돌려준다 — 반드시 [PageNavigationGuardHarness.startTestKoin] 뒤에 호출한다. */
+    private fun overrideAnchorStore(): InMemoryViewportAnchorStore {
+        val store = InMemoryViewportAnchorStore()
+        GlobalContext.get().loadModules(
+            listOf(module { single<ViewportAnchorStore> { store } })
+        )
+        return store
+    }
+
+    /** [PageNavigationGuardHarness.hostEditor] 와 동일 조립을 `attached` 로 여닫을 수 있게 재구성한다. */
+    private fun hostDetachableEditor(attached: MutableState<Boolean>): ViewModelStore {
+        val vmStore = ViewModelStore()
+        val owner = object : ViewModelStoreOwner {
+            override val viewModelStore: ViewModelStore = vmStore
+        }
+        val koin = GlobalContext.get()
+        composeTestRule.setContent {
+            org.koin.compose.KoinContext(context = koin) {
+                CompositionLocalProvider(
+                    LocalViewModelStoreOwner provides owner,
+                    LocalTextClipboardHost provides FailingTextClipboardHost,
+                    LocalUptimeClock provides { composeTestRule.mainClock.currentTime },
+                ) {
+                    if (attached.value) {
+                        EditorScreenHost(itemId = PageNavigationGuardHarness.ITEM_ID, onNavigateUp = {})
+                    }
+                }
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag(PageThumbnailPanelTestTags.PANEL)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.waitForIdle()
+        return vmStore
+    }
+
+    @Test
+    fun `H1 저장된 앵커가 있으면 첫 진입 화면 중앙에 그 지점이 온다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 5)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = overrideAnchorStore()
+
+        val anchorPageIndex = 2
+        val anchorContentYPx = anchorPageIndex * PageNavigationGuardHarness.PAGE_HEIGHT_PX + 450f
+        val anchor = ViewportAnchor(
+            pageId = document.pages[anchorPageIndex].id,
+            pageIndex = anchorPageIndex,
+            point = PointEMU(
+                x = 200L * PageNavigationGuardHarness.EMU_PER_PX,
+                y = 450L * PageNavigationGuardHarness.EMU_PER_PX,
+            ),
+        )
+        runBlocking { store.write(PageNavigationGuardHarness.ITEM_ID, anchor) }
+
+        PageNavigationGuardHarness.hostEditor(composeTestRule)
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val measuredTop = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val measuredScale = PageNavigationGuardHarness.contentAnchorWidth(composeTestRule) /
+            PageNavigationGuardHarness.PAGE_WIDTH_PX
+        val anchorScreenY = measuredTop + anchorContentYPx * measuredScale
+        val viewportCenterY = (viewportRect.top + viewportRect.bottom) / 2f
+
+        assertWithMessage(
+            "저장된 앵커(page index=$anchorPageIndex, content Y=$anchorContentYPx)가 화면 중앙에 " +
+                "오지 않았다 — 앵커 화면 Y=$anchorScreenY, viewport 중앙 Y=$viewportCenterY, " +
+                "측정 top=$measuredTop, 측정 scale=$measuredScale"
+        ).that(abs(anchorScreenY - viewportCenterY)).isAtMost(1f)
+    }
+
+    @Test
+    fun `H2 무기록 두번째 진입이 첫 진입의 점프 지점을 앵커로 복원한다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 5)
+        PageNavigationGuardHarness.startTestKoin(document)
+        overrideAnchorStore()
+
+        val attached = mutableStateOf(true)
+        hostDetachableEditor(attached)
+
+        composeTestRule.onNodeWithTag(PageThumbnailPanelTestTags.ITEM_PREFIX + "4").performClick()
+        composeTestRule.waitForIdle()
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val measuredScale = PageNavigationGuardHarness.contentAnchorWidth(composeTestRule) /
+            PageNavigationGuardHarness.PAGE_WIDTH_PX
+        val firstEntryTop = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        val viewportCenterY = (viewportRect.top + viewportRect.bottom) / 2f
+        val pageThreeCenterContentYPx =
+            3 * PageNavigationGuardHarness.PAGE_HEIGHT_PX + PageNavigationGuardHarness.PAGE_HEIGHT_PX / 2f
+        // 전제 — 점프가 clamp 없이 page[3] 를 세로 중앙에 두었어야 이하 "위치 유지" 비교가
+        //   의미를 갖는다(둘 다 clamp 로 수렴한 값끼리의 우연한 일치가 아니다).
+        assertWithMessage(
+            "전제 — 사이드바 점프가 page[3] 를 세로 중앙에 두지 못했다(clamp 접촉 의심) — " +
+                "실측 top=$firstEntryTop, viewport 중앙 Y=$viewportCenterY"
+        ).that(abs(firstEntryTop + pageThreeCenterContentYPx * measuredScale - viewportCenterY)).isAtMost(1f)
+
+        attached.value = false
+        composeTestRule.waitForIdle()
+
+        val controller: ViewportAnchorController = GlobalContext.get().get()
+        val recordedAnchor = runBlocking { controller.read(PageNavigationGuardHarness.ITEM_ID) }
+        assertWithMessage("이탈 캡처가 보유자에 page[3] 앵커를 기록하지 않았다")
+            .that(recordedAnchor).isNotNull()
+        assertThat(recordedAnchor!!.pageId).isEqualTo(document.pages[3].id)
+        assertThat(recordedAnchor.pageIndex).isEqualTo(3)
+
+        attached.value = true
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithTag(PageThumbnailPanelTestTags.PANEL)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.waitForIdle()
+
+        val secondEntryTop = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+        assertWithMessage(
+            "두 번째 진입이 첫 진입 종료 위치를 복원하지 못했다 — 1차 top=$firstEntryTop, " +
+                "2차 top=$secondEntryTop"
+        ).that(abs(secondEntryTop - firstEntryTop)).isAtMost(1f)
+    }
+
+    @Test
+    fun `H3 기록 없는 항목은 현행 fit-whole 그대로 진입한다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 5)
+        PageNavigationGuardHarness.startTestKoin(document)
+        overrideAnchorStore() // 빈 저장소 — 기록 없는 항목
+
+        PageNavigationGuardHarness.hostEditor(composeTestRule)
+
+        val viewportRect = PageNavigationGuardHarness.measureViewportRect(composeTestRule)
+        PageNavigationGuardHarness.assertFitScaleIsOne(viewportRect)
+        val measuredTop = PageNavigationGuardHarness.contentAnchorRootY(composeTestRule)
+
+        // 오라클 — 5-페이지 문서의 누적 높이가 항상 viewport 보다 길므로(하네스의
+        //   assertFitScaleIsOne 전제 하 viewportHeightPx >= PAGE_HEIGHT_PX/0.92 이고 fit-whole
+        //   목표 offsetY = PAGE_HEIGHT_PX/2 − viewportHeightPx/2 < 0), 기록 없는 진입은 항상
+        //   문서 top 이 화면 top 에 pin 된다(offsetY=0, ADR-0076).
+        assertWithMessage(
+            "기록 없는 항목의 진입이 top-pin(offsetY=0) 이 아니다 — 실측 top=$measuredTop, " +
+                "viewport top=${viewportRect.top}"
+        ).that(abs(measuredTop - viewportRect.top)).isAtMost(1f)
+    }
+
+    @Test
+    fun `H4 복원 진입에서도 초기 커서는 문서 처음이다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 5)
+        PageNavigationGuardHarness.startTestKoin(document)
+        val store = overrideAnchorStore()
+        val anchor = ViewportAnchor(
+            pageId = document.pages[2].id,
+            pageIndex = 2,
+            point = PointEMU(
+                x = 200L * PageNavigationGuardHarness.EMU_PER_PX,
+                y = 450L * PageNavigationGuardHarness.EMU_PER_PX,
+            ),
+        )
+        runBlocking { store.write(PageNavigationGuardHarness.ITEM_ID, anchor) }
+
+        val vmStore = PageNavigationGuardHarness.hostEditor(composeTestRule)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(vmStore)
+
+        val firstPage = document.pages.first() as PermanentPage
+        val firstParagraphId = firstPage.flow.paragraphs.first().id
+        val expectedCursor = Cursor(paragraphId = firstParagraphId, charOffset = 0)
+
+        assertWithMessage("복원 진입에서도 초기 커서가 문서 처음이 아니다 — 실측=${editorViewModel.cursor.value}")
+            .that(editorViewModel.cursor.value).isEqualTo(expectedCursor)
+    }
+
+    @Test
+    fun `H5 점프와 제거 동안 documentVersion과 savingState가 그대로다`() {
+        val document = PageNavigationGuardHarness.buildStaticDocument(pageCount = 5)
+        PageNavigationGuardHarness.startTestKoin(document)
+        overrideAnchorStore()
+
+        val attached = mutableStateOf(true)
+        val vmStore = hostDetachableEditor(attached)
+        val editorViewModel = PageNavigationGuardHarness.resolveEditorViewModel(vmStore)
+
+        val versionBefore = editorViewModel.documentVersion.value
+        val savingStateBefore = editorViewModel.autoSave.savingState.value
+        assertWithMessage("전제 — 조작 전 저장 상태가 Idle 이 아니다").that(savingStateBefore)
+            .isEqualTo(SavingState.Idle)
+
+        composeTestRule.onNodeWithTag(PageThumbnailPanelTestTags.ITEM_PREFIX + "4").performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("사이드바 점프(뷰포트 pan)만으로 documentVersion 이 바뀌었다")
+            .that(editorViewModel.documentVersion.value).isEqualTo(versionBefore)
+        assertWithMessage("사이드바 점프 뒤에도 저장 상태가 Idle 이어야 한다(자동 저장 미개시)")
+            .that(editorViewModel.autoSave.savingState.value).isEqualTo(SavingState.Idle)
+
+        // 호스트 제거(이탈 캡처 발화) 자체도 순수 pull 읽기라 document 를 건드리지 않는다 —
+        //   재합성(재진입)은 이 leg 의 범위 밖이다: adoptRelayout 재-layout 채택은 document
+        //   인스턴스 교체와 무관하게 매번 documentVersion 을 1 증가시키는 기존 계약이고(editor
+        //   Spec §11.2), 이 계약은 본 이슈가 건드리지 않는다.
+        attached.value = false
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("호스트 제거(이탈 캡처) 만으로 documentVersion 이 바뀌었다")
+            .that(editorViewModel.documentVersion.value).isEqualTo(versionBefore)
+        assertWithMessage("호스트 제거 뒤에도 저장 상태가 Idle 이어야 한다(자동 저장 미개시)")
+            .that(editorViewModel.autoSave.savingState.value).isEqualTo(SavingState.Idle)
+    }
+}
