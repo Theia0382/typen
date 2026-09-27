@@ -74,7 +74,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 - **합성 순서 결정론**: Background → TextFlow → overlays. overlays 는 합성 순서 — `zOrder`(겹침 층 값: 도형·이미지 0 · 손글씨 1) 오름차순, 같은 층 안은 `overlays` 리스트 순서(stable) — 로 그리므로 전체 겹침은 텍스트 < 도형·이미지 < 손글씨다. 합성 순서의 유일 권위는 domain 합성 함수 `inCompositionOrder` 이며([Overview](/Docs/Overview) §5.2) Renderer 는 정렬 규칙을 따로 두지 않는다 (§4.3). 매체 무관 동일.
 - **EMU 입력 / 매체별 출력**: Renderer 의 input 좌표는 EMU. 매체별 단위 (screen px / PDF point / thumbnail px) 래스터 변환은 `RenderMediaContext.dpi`(래스터 DPI) 만으로 결정. 입력 EMU 를 만든 텍스트 측정은 정준 DPI 에서 수행되어 LayoutEngine 결과로 들어오므로, 래스터 DPI 는 line 격자를 바꾸지 않음.
 - **좌표 변환 단일 권위**: page-local EMU ↔ 매체 px 의 스칼라 변환 권위는 `CoordinateSystem` (§8.4), page-local px 을 content px 공간의 제자리로 옮기는 **페이지 원점 병진**(가로 문서 최대 폭 중심축 정렬 · 세로 누적)의 산출 권위는 `ViewportManagerImpl` (§3.4·§11.9.4 — 기존 구현체 안의 단일 순회, 캐시 없음), content px ↔ screen px 의 zoom/pan 변환 권위는 `TransformState` (§8.6). 이 권위들 외 신규 변환 layer 를 도입하지 않음 (§8.6 INV-F).
-- **Sub-renderer SRP**: Text / Stroke / Shape / Image / Background 각각 독립 인터페이스. 새 element type 추가 시 sub-renderer 추가만 필요 (OCP).
+- **Sub-renderer SRP**: Text / Stroke / Shape / Image / Background 각각 독립 인터페이스. 새 element 종류는 sub-renderer 인터페이스·구현 추가와 함께 분배 갈래 · `DefaultPageRenderer` 생성자 인자 · 세 렌더 스택(Editor · PDF · 썸네일) 조립을 고친다 — 분배는 포괄 갈래 없는 분기라 누락이 컴파일 오류로 드러난다. 전체 지점은 [element 종류 추가 가이드](/Docs/Guidelines/element종류추가가이드).
 - **Domain Layer 순수성**: Renderer 인터페이스는 Presentation Layer 위치 (`app/src/main/java/com/starpiece/docunote/presentation/rendering/`). Renderer 자체는 Android Canvas / Paint / Path API 를 사용 (Presentation 영역 정당). Domain Layer (Document / Page / TextFlow / Paragraph / `CoordinateSystem` / `TransformState`) 는 플랫폼 의존 0.
 - **PDF 시각 동등성**: Screen / PDF / Thumbnail 모두 동일 entry point + 동일 LayoutEngine cache + 동일 폰트 + 동일 결정론적 Brush 사용. 매체별 차이는 래스터 DPI 만 — 측정은 정준 DPI 라 line 격자 · 쪽수까지 매체 공통.
 
@@ -1295,7 +1295,7 @@ interface PageRenderer {
 
 ### 11.3 Sub-Renderer interfaces [계약]
 
-각 sub-renderer 는 SRP 단위 인터페이스. 새 element type 추가 시 sub-renderer 추가만 필요 (OCP).
+각 sub-renderer 는 SRP 단위 인터페이스다. 새 element 종류는 인터페이스 추가만으로 끝나지 않는다 — `DefaultPageRenderer` 의 분배 갈래 · 생성자 인자 · 세 렌더 스택 조립이 함께 바뀌며(§1.3), 분배는 포괄 갈래 없는 분기라 누락이 컴파일 오류로 드러난다. 전체 지점은 [element 종류 추가 가이드](/Docs/Guidelines/element종류추가가이드).
 
 ```kotlin
 interface TextRenderer {
@@ -1342,7 +1342,7 @@ interface BackgroundRenderer {
 }
 ```
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt:TextRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt:StrokeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:ShapeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:BackgroundRenderer`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/TextRenderer.kt:TextRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt:StrokeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt:ShapeRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ImageRenderer.kt:ImageRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRenderer.kt:BackgroundRenderer` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:dispatchOverlayElement`
 
 ### 11.4 RenderMediaContext data class [목표 설계]
 
@@ -2026,6 +2026,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0154](/Docs/Decisions/ADR-0154-마지막뷰포트위치의앱로컬항목별사이드카영속과위치전용복원) | 마지막 뷰포트 위치의 앱 로컬 항목별 사이드카 영속과 위치 전용 복원 | §24 전체(뷰포트 앵커 단위 · 캡처 · 캡처 판정 3갈래 · 해상 순서 · 목표점)와 §2.4 · §11.9.1 · §11.9.2 · §11.10 · §12.1 의 앵커 입출력 · §16.1 ① 의 앵커 목표점 소비 · §19 뷰포트 앵커 용어의 근거 — 화면 중앙이 가리키던 페이지 지점을 (페이지 id, 평탄 순번, page-local EMU 점) 으로 기록하고 배율은 기록하지 않으며, 복원을 초기 배치의 목표점 입력으로 넣어 진입 맞춤 배율은 그대로 두는 결정이다. 그 직접 귀결로 복원 배치는 초기 배치가 적용되는 바로 그 프레임에 적용되고, 화면 밀도 · 화면 크기 · 폭이 다른 페이지의 가로 원점이 달라도 같은 지점이 중앙에 온다. 앵커의 영속 · 수명(항목별 사이드카 · 앱 수명 보유자)은 [Library Spec](/Docs/Specs/library/docunote-library-spec) 이 소유하며, §8.6 의 가역 변환 계약 · center-pivot · `constrainTransform` clamp 는 이 결정의 영향을 받지 않는다(목표점만 바뀐다) |
 | [ADR-0155](/Docs/Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원) | 잔여 재생성 경로에서 뷰포트 위치를 재열기와 같은 영속 경로로 복원 | §24 도입부 · §24.3 의 캡처 시점(`ON_PAUSE` · composition 이탈)과 §12.1 의 "transform 소유 불변 — 영속되는 것은 앵커 하나" 문장의 근거 — 구성 변경 재생성 · 프로세스 사망에서도 뷰포트 위치를 재열기와 같은 앵커 경로로 초기 배치에서 되살리고, 뷰포트 변환 상태 자체에는 저장 · 복원 경로를 두지 않는 결정이다. [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) 가 잔여 재생성 경로의 수용된 성질로 열거한 뷰포트 상태 중 위치 항만 부분 대체하며, 배율은 여전히 진입 맞춤으로 리셋된다 |
 | [ADR-0156](/Docs/Decisions/ADR-0156-래치거짓구간기준변환의초기배치반영판정) | 사용자 변형 래치가 거짓인 구간의 기준 변환은 초기 배치 반영 여부로 가른다 | §16.3 3항 · §20.4 1항 · §23.3 base 분기의 근거 — 초기 배치 writer 가 commit 마다 그 발화 입력을 기록하고, 세 writer 의 기준 변환을 `래치 ∨ (기록된 입력 = 지금의 입력)` 이면 현재 변환, 아니면 초기 배치 재산출로 가른 결정이다. 그 직접 귀결로 "초기 배치 = 기준" 의 멱등이 정의로 성립해, 복원 직후 앵커 앞 페이지 구성이 바뀌어도 추종 · 되돌림이 화면에 보이는 변환에서 최소 이동한다. 첫 commit 전 요청의 초기 가로 중앙 보존과 초기 배치 writer 의 발화 조건은 이 결정의 영향을 받지 않으며, §20.2 · §20.3 의 술어 · 정렬 산식과 §8.6 의 가역 변환 계약도 그대로다 |
+| [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §1.3 · §11.3 의 새 element 종류 서술 — 분배는 포괄 갈래 없는 분기로 누락을 컴파일 오류로 드러내며, sub-renderer 를 더하는 것만으로 새 종류가 지원되는 확장 구조를 택하지 않은 근거 |
 
 ---
 

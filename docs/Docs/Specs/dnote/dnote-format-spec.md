@@ -1233,7 +1233,7 @@ fun createDefaultJson(): Json = Json {
 | 변경 유형 | bump |
 |------|:---:|
 | 새 필드 추가 (default 있음) | minor (예: 새 default 필드 추가) |
-| sealed 신규 자식 추가 (예: `"chart"`) | minor |
+| sealed 신규 자식 추가 (예: `"chart"`) | minor — §8.4 가 fallback 을 정의하지 않으므로 같은 Major 의 구 reader 는 새 종류를 **담은** 문서를 strict-fail 한다(§8.2) |
 | JSON number 폭 변경 (Int ↔ Long, 실사용 범위 변동 없음) | minor (예: 좌표 타입 Int ↔ Long 폭 변경) |
 | 기존 필드 제거 — 구 reader 가 부재 키를 자기 기본값으로 읽어 같은 결과를 내고, 신 reader 가 구 키를 관용 정규화(§8.2)로 흡수하는 경우 | minor |
 | writer 가 기존 필드에 기록하는 값의 범위만 좁히고 구 reader 가 그 파일로 같은 렌더를 내는 경우, 그리고 좁힌 범위를 벗어난 값을 신 reader 가 관용 정규화(§8.2)로 흡수하는 경우 (예: `zOrder` 의 겹침 층 값 — §6.6.1) | 없음 |
@@ -1241,7 +1241,7 @@ fun createDefaultJson(): Json = Json {
 | `referenceKey` 형식 변경 | **major** |
 | ZIP entry 순서 또는 압축 방식 breaking 변경 | **major** |
 
-버전 SSoT 는 `manifest.formatVersion` 단독입니다 (`document.json` 에는 `schemaVersion` 필드가 없음). reader 는 `manifest.formatVersion` 의 major 만 호환성 판정에 사용하며, minor 차이는 `ignoreUnknownKeys` 로 안전하게 흡수합니다 — Loose Major 검증을 통과하는 한 v2.x reader 는 v2.x 의 다른 minor 에서 작성된 .dnote 도 안전하게 로드합니다.
+버전 SSoT 는 `manifest.formatVersion` 단독입니다 (`document.json` 에는 `schemaVersion` 필드가 없음). reader 는 `manifest.formatVersion` 의 major 만 호환성 판정에 사용하며, minor 차이는 `ignoreUnknownKeys` 로 안전하게 흡수합니다 — Loose Major 검증을 통과하는 한 v2.x reader 는 v2.x 의 다른 minor 에서 작성된 .dnote 도 안전하게 로드합니다 — 단 모르는 sealed 자식을 담은 문서는 예외입니다(§8.2).
 
 ### 8.4 확장 정책 [목표 설계]
 

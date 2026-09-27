@@ -1164,6 +1164,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델 — zOrder = 층 값(도형·이미지 0 · 손글씨 1) + 층 안 리스트 순서, 구 문서의 reader 관용 정규화 | §3.9 의 "단일 list + 겹침 층" 정책(`zOrder` 가 렌더 순서의 자유 값이 아니라 겹침 층 값이고 층 안 앞뒤는 리스트 순서라는 규정), `StackingTier` · `inCompositionOrder` 단일 권위, 순서 연산이 같은 층 안에서만 대상 하나를 옮긴다는 규정, `normalizedStacking` 의 구 실효 순서 보존 · identity 보존 · 저장하지 않음, §5.8 I-PE3 · I-PE4 가 writer 정책이고 검증기가 강제하지 않는다는 규정의 결정 근거 — `PageElement` 의 필드 · wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) | 흐름 횡단 텍스트 선택의 개방과 범위 편집의 흐름별 구간 처리 — 구조 보존·비접합 | §4.1 셋째 항(흐름 격리 = 흐름을 잇지 않음)의 결정 근거 — 여러 흐름에 걸친 선택 범위의 편집이 흐름마다 자기 구간에만 적용되고 PermanentPage 를 합치거나 없애지 않으므로, I-FP5(§5.9)의 흐름 격리는 흐름 횡단 편집 아래에서도 그대로 성립한다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §3.9 의 `bounds` 의미(변환을 갖는 자식에서 변환 이전 기준 사각형)와 표시 rect(`displayBoundsEmu`)의 자식 종류 분기 소유, §11 "표시 rect" 용어의 근거 — 되돌림 대상이 변경 요소 자체를 운반하고 표시 기하는 합성층이 소유하기로 하면서, 화면에 보이는 외접 사각형의 자식 종류 분기를 모델 계층 한 곳(포괄 갈래 없음)에, 꼭짓점 변환 산식을 `ElementTransform` 한 곳에 둔 결정이다. `PageElement` 의 필드 · 불변식(§5.8) · wire 형상은 이 결정으로 바뀌지 않는다 |
+| [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §3.9 의 종류 분기(`displayBoundsEmu` · `StackingTier.of`)가 포괄 갈래 없이 새 자식의 처분을 컴파일로 강제하고, 자식 집합과 wire 이름을 단위 테스트가 봉인하는 근거 |
 
 ---
 

@@ -330,6 +330,10 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 | 측정 정준 DPI | 텍스트 줄바꿈 · fit · caret 측정에 쓰는 Paint 격자의 DPI (72) — 기기 · 매체와 무관하게 고정된 값이며 래스터 DPI 와 역할이 다르다 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 | 래스터 DPI | EMU → 매체 단위(화면 px · PDF point · 썸네일 px) 래스터 변환에 쓰는 매체별 DPI — 화면은 density × 160, PDF · 썸네일은 72. 측정 격자에는 관여하지 않는다 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
 
+### 5.7 element 종류 확장
+
+`PageElement` 의 종류 분기는 포괄 갈래(`else`) 없이 써서 새 종류의 누락을 컴파일 오류로 드러내고, 종류 집합이 바뀌면 단위 테스트가 실패해 [element 종류 추가 가이드](/Docs/Guidelines/element종류추가가이드)를 가리킨다 — 컴파일이 잡지 못하는 참여 지점과 그 누락 증상은 가이드가 소유한다.
+
 ---
 
 ## 6. 아키텍처 결정

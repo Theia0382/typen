@@ -49,6 +49,7 @@ flowchart TB
 | 결정 역전 | 새 ADR + 구 ADR 의 상태·대체 행 Superseded 표기 + 인덱스 행 |
 | Spec 개정 | 해당 Spec 파일 직접 개정 + Status 가 바뀌면 [Specs 인덱스](/Docs/Specs) 행 |
 | QA 문서(수동 검증 매트릭스·테스트 실행 정책) 발행·개정 | [QA 인덱스](/Docs/QA) 행 (신설이면 본 인덱스 현행 문서 표 행도) |
+| `PageElement` 종류 분기(`is`·`when`·`filterIsInstance`) 또는 도형·이미지 쌍 열거(ViewModel·controller·선택 상태의 나란한 나열) 신설·제거 | [element 종류 추가 가이드](/Docs/Guidelines/element종류추가가이드) 해당 행 |
 | 문서 파일 이동·개명·폐기 | [Archives 인덱스](/Docs/Archives) 등재 + 문서 게이트 실행으로 링크·등재 잔존 검증 |
 | 문서 규약 변경 (템플릿·등급 표기·앵커 형식·트리거 표) | [Spec 템플릿](/Docs/Specs/spec-template)·[ADR 템플릿](/Docs/Decisions/adr-template) + 문서 게이트(`Docs/docs_gate.py`)의 검사 규칙 + **본 표(파생본)** |
 
