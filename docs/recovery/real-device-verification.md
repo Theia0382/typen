@@ -213,8 +213,8 @@ adb shell run-as com.starpiece.docunote sh -c \
   Error 분기(M4)로 오염된다. 이미 열려 있는 세션에서만 주입하고, 재진입이 필요한 행(M12b)은
   재진입 **전에** 원복한다.
 - **주입 상태에서 앱 프로세스를 재시작하지 않는다** — 콜드 로드의 `reconcileWithFileSystem`
-  (`LocalLibraryRepository.kt:920-936`)도 같은 `isFile` 필터를 쓰므로 점유 디렉터리를 인식하지
-  못해 항목을 **Missing 으로 제거**하고 `clearFailureArtifacts` 로 **마커·사이드카를 함께
+  (`LocalLibraryRepository.kt:946-967`)도 같은 `isFile` 필터를 쓰므로 점유 디렉터리를 인식하지
+  못해 항목을 **Missing 으로 제거**하고 `clearItemSidecars` 로 **마커·사이드카를 함께
   지운다**(이 변종이 만들려던 관측면이 소멸한다). 원복 후에 재시작한다. 같은 프로세스 안에서
   Library ↔ Editor 를 오가는 것은 안전하다 — reconcile 은 저장소 싱글턴당 1회
   (`ensureLoadedInternal` 의 `initialized` latch)만 돈다.

@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.autosave.SavingState
+import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
@@ -46,6 +47,7 @@ import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
@@ -87,6 +89,11 @@ private const val TAG = "EditorScreenHost"
  *   저장" action 에 직접 결선한다 — action 을 눌러도 Snackbar 는 소거·재생성되지 않는다.
  * - Editor 재진입 시 [SaveFailureStore] 를 조회해 지난 세션의 저장 실패 사실을 같은 채널로
  *   표출한다 (세션 밖 관측) — 단, 이번 진입에서 복구 스냅샷을 실제로 채택했으면 억제한다.
+ * - 항목별 마지막 뷰포트 앵커([ViewportAnchorController])를 문서 로드와 같은 IO 경로에서 읽어
+ *   [LoadResult.Success]/[LoadResult.Error] 양쪽에 싣고, [EditorContent] 를 거쳐 [EditorScreen]
+ *   의 초기 배치 목표점으로 하향한다(재열기 위치 복원). 기록은 콘텐츠 캔버스의 이탈 캡처
+ *   통지를 항목 id 로 그대로 보유자에 위임한다 — 값·콜백 어느 쪽도 이 호스트가 산출하지
+ *   않으며, 문서 편집 명령이 아니라 Undo·자동 저장 dirty 와 무관하다.
  *
  * # 저장 실패 복구 게이트
  *
@@ -117,6 +124,7 @@ fun EditorScreenHost(
     val documentRepository: DocumentRepository = remember { koin.get() }
     val recoverySnapshotStore: RecoverySnapshotStore = remember { koin.get() }
     val saveFailureStore: SaveFailureStore = remember { koin.get() }
+    val viewportAnchorController: ViewportAnchorController = remember { koin.get() }
     val applicationScope: CoroutineScope = remember {
         koin.get(named("applicationScope"))
     }
@@ -142,17 +150,21 @@ fun EditorScreenHost(
                 libraryRepository.get(itemId)
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to load document: itemId=$itemId", e)
-                return@withContext LoadResult.Error(e, item = null, recovery = null)
+                return@withContext LoadResult.Error(e, item = null, recovery = null, anchor = null)
             }
             if (item == null) {
                 return@withContext LoadResult.NotFound
             }
+            // 항목별 마지막 뷰포트 앵커 — 문서 로드와 같은 IO 경로에서 읽어 캔버스 합성 전에
+            //   확정한다(재열기 위치 복원). Success/Error 두 결과 모두 싣는다 — 로드 실패 + 복구
+            //   경로에서도 복원을 예외 없이 같은 규칙으로 적용하기 위해서다.
+            val anchor = viewportAnchorController.read(itemId)
             try {
                 val document = documentRepository.loadDocument(item.sourceUri)
-                LoadResult.Success(item, document, recoverySnapshotStore.findProposable(itemId))
+                LoadResult.Success(item, document, recoverySnapshotStore.findProposable(itemId), anchor)
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to load document: itemId=$itemId", e)
-                LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId))
+                LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor)
             }
         }
     }
@@ -241,6 +253,8 @@ fun EditorScreenHost(
                                 libraryRepository = libraryRepository,
                                 saveFailureStore = saveFailureStore,
                                 applicationScope = applicationScope,
+                                viewportAnchorController = viewportAnchorController,
+                                restoreAnchor = state.anchor,
                                 onNavigateUp = onNavigateUp,
                                 modifier = modifier,
                             )
@@ -253,6 +267,8 @@ fun EditorScreenHost(
                             libraryRepository = libraryRepository,
                             saveFailureStore = saveFailureStore,
                             applicationScope = applicationScope,
+                            viewportAnchorController = viewportAnchorController,
+                            restoreAnchor = state.anchor,
                             onNavigateUp = onNavigateUp,
                             modifier = modifier,
                         )
@@ -266,6 +282,8 @@ fun EditorScreenHost(
                         libraryRepository = libraryRepository,
                         saveFailureStore = saveFailureStore,
                         applicationScope = applicationScope,
+                        viewportAnchorController = viewportAnchorController,
+                        restoreAnchor = state.anchor,
                         onNavigateUp = onNavigateUp,
                         modifier = modifier,
                     )
@@ -313,6 +331,8 @@ fun EditorScreenHost(
                             libraryRepository = libraryRepository,
                             saveFailureStore = saveFailureStore,
                             applicationScope = applicationScope,
+                            viewportAnchorController = viewportAnchorController,
+                            restoreAnchor = state.anchor,
                             onNavigateUp = onNavigateUp,
                             modifier = modifier,
                         )
@@ -382,6 +402,8 @@ private fun EditorContent(
     libraryRepository: LibraryRepository,
     saveFailureStore: SaveFailureStore,
     applicationScope: CoroutineScope,
+    viewportAnchorController: ViewportAnchorController,
+    restoreAnchor: ViewportAnchor?,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -650,6 +672,10 @@ private fun EditorContent(
             imeShrinkPx = imeShrinkPx,
             recentColors = recentColors,
             onRecentColorUsed = recentColorController::record,
+            // 뷰포트 앵커 재열기 복원 — 읽기는 로드 경로(위 produceState), 기록은 이탈 캡처
+            //   판정 결과를 항목 id 로 보유자에 위임한다(문서 편집 명령이 아니다).
+            initialViewportAnchor = restoreAnchor,
+            onViewportAnchorCaptured = { viewportAnchorController.record(item.id, it) },
         )
     }
 }
@@ -660,12 +686,14 @@ private sealed interface LoadResult {
         val item: LibraryItem,
         val document: Document,
         val recovery: RecoverySnapshotMeta?,
+        val anchor: ViewportAnchor?,
     ) : LoadResult
     data object NotFound : LoadResult
     data class Error(
         val cause: Throwable,
         val item: LibraryItem?,
         val recovery: RecoverySnapshotMeta?,
+        val anchor: ViewportAnchor?,
     ) : LoadResult
 }
 

@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -418,15 +419,18 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
-     * 첫 페이지 전체가 viewport 정중앙에 보이는 초기 배치 [TransformState] 산출 (얇은 위임).
+     * fit-whole 배율 초기 배치 [TransformState] 산출 — 목표점은 뷰포트 앵커 지점, 앵커가
+     * 없으면 첫 페이지 중앙 (얇은 위임, [ViewportCalculator.computeInitialTransform]).
      *
      * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi),
      * pageHeightPx = [computeFirstPageContentHeightPx] (document, dpi) 단일 첫 페이지 높이를
      * 재사용 (DRY / SSoT) 하여 (1) [TransformState.computeFitScale] 로 첫 페이지 전체가
      * 가로·세로 모두 viewport 안에 들어오는 fit-whole scale 을 산출하고, (2) 그 scale 로
-     * [TransformState.centered] 양축 중앙 배치에 위임한 뒤 (3) [constrainTransform]
-     * 정합 (clamp) 을 적용하여 반환한다. pageHeightPx 는 fit scale 과 세로 중앙 offset
-     * 양쪽에서 동일 단일 페이지 높이를 공유한다 (SSoT).
+     * [TransformState.centered] 양축 중앙 배치에 위임한 뒤, (3) [anchor] 가 있으면 그 배치의
+     * offsetX·offsetY 만 [anchorContentPointPx] 가 해상한 앵커 지점을 pivot 에 두는 값으로
+     * 바꾸고(scale 불변), (4) [constrainTransform] 정합 (clamp) 을 적용하여 반환한다.
+     * pageHeightPx 는 fit scale 과 첫 페이지 세로 중앙 offset 양쪽에서 동일 단일 페이지 높이를
+     * 공유한다 (SSoT).
      *
      * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 contentWidthPx <= 0 이면
      * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 퇴화 프레임 / 빈 문서 no-op). 측정 차원
@@ -444,16 +448,19 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * @param viewportSize viewport pixel 크기 — IME inset 이전 측정 높이(basis, 위 두 공간
      *   규칙 참고). width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
      * @param dpi 매체 dpi (contentWidthPx / pageHeightPx 환산 + clamp boundary 정합 source).
-     * @return fit-whole scale + 양축 중앙 적용 + clamp 통과한 [TransformState].
+     * @param anchor 목표점을 대신할 뷰포트 앵커. `null` 또는 미해상 시 첫 페이지 중앙.
+     * @return fit-whole scale + (양축 중앙 또는 앵커 지점) 적용 + clamp 통과한 [TransformState].
      *
      * @see TransformState.computeFitScale
      * @see TransformState.centered
      * @see constrainTransform
+     * @see anchorContentPointPx
      */
     override fun computeInitialTransform(
         document: Document,
         viewportSize: IntSize,
-        dpi: Float
+        dpi: Float,
+        anchor: ViewportAnchor?
     ): TransformState {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return TransformState.IDENTITY
         val contentWidthPx = computeCumulativeContentWidthPx(document, dpi)
@@ -474,7 +481,106 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
             pageHeightPx = pageHeightPx,
             scale = fitScale
         )
-        return constrainTransform(document, centered, viewportSize, dpi)
+        val target = anchor
+            ?.let { anchorContentPointPx(document, it, dpi) }
+            ?.let { anchorContentPx ->
+                val pivot = ViewportPivot.center(viewportSize)
+                centered.copy(
+                    offsetX = anchorContentPx.x - pivot.x,
+                    offsetY = TransformState.pageVerticalCenterOffsetY(
+                        pageTopPx = anchorContentPx.y,
+                        pageHeightPx = 0f,
+                        viewportHeightPx = viewportHeightPx
+                    )
+                )
+            }
+            ?: centered
+        return constrainTransform(document, target, viewportSize, dpi)
+    }
+
+    /**
+     * [anchor] 가 가리키는 페이지 지점을 content pixel 좌표로 해상한다
+     * ([computeInitialTransform] 의 앵커 목표점 산출 전용).
+     *
+     * 페이지 해상 순서 — ① [anchor].[ViewportAnchor.pageId] 로 [document] 안에서 찾는다.
+     * ② 없으면 [anchor].[ViewportAnchor.pageIndex] 를 `[0, document.pages.lastIndex]` 로
+     * clamp 해 그 순번의 페이지를 쓴다. [document] 의 [Document.pages] 가 비어 있으면 null
+     * (해상 대상 자체가 없음).
+     *
+     * 해상된 페이지 위에서 [anchor].[ViewportAnchor.point] 를 그 페이지 사각형으로
+     * [clampTo] 한 뒤(페이지 밖 저장값 방어), [pageLocalToContentPx] 로 content pixel 화한다 —
+     * [pageLocalEmuToScreenPx] 의 page-local → content 원점 가산 산식을 그대로 공유한다(DRY).
+     *
+     * @param document 해상 대상 [Document].
+     * @param anchor 해상할 [ViewportAnchor].
+     * @param dpi 매체 dpi.
+     * @return 해상된 content pixel [PointPx], 또는 null(빈 [Document.pages]).
+     *
+     * @see pageLocalToContentPx
+     * @see PointEMU.clampTo
+     */
+    private fun anchorContentPointPx(document: Document, anchor: ViewportAnchor, dpi: Float): PointPx? {
+        if (document.pages.isEmpty()) return null
+        val page = document.pages.firstOrNull { it.id == anchor.pageId }
+            ?: document.pages[anchor.pageIndex.coerceIn(0, document.pages.lastIndex)]
+        val clampedPoint = anchor.point.clampTo(page.pageSettings.pageSize.toRectEMU())
+        return pageLocalToContentPx(document, page.id, clampedPoint, dpi)
+    }
+
+    /**
+     * page-local EMU 좌표를 [pageId] 원점 가산으로 content pixel 화한다 —
+     * [pageLocalEmuToScreenPx] (pageId 키 overload) 의 1~2 단계(page-local EMU → page-local
+     * pixel → [pageOriginContentPx] 가산)를 추출한 단일 산출점이다. [anchorContentPointPx] 와
+     * [pageLocalEmuToScreenPx] 가 이 산출점을 공유해 같은 연산 순서(비트 동일)를 낸다(DRY).
+     *
+     * @param document 원점 조회 대상 [Document].
+     * @param pageId [point] 가 속한 page 의 [PageId].
+     * @param point page-local EMU 좌표.
+     * @param dpi 매체 dpi.
+     * @return content pixel [PointPx], 또는 null([pageId] 가 [Document.pages] 에 없음).
+     *
+     * @see pageOriginContentPx
+     */
+    private fun pageLocalToContentPx(document: Document, pageId: PageId, point: PointEMU, dpi: Float): PointPx? {
+        val localPixelX = CoordinateSystem.emuToPixel(point.x, dpi)
+        val localPixelY = CoordinateSystem.emuToPixel(point.y, dpi)
+        val origin = pageOriginContentPx(document, pageId, dpi) ?: return null
+        return PointPx(localPixelX + origin.x, localPixelY + origin.y)
+    }
+
+    /**
+     * viewport 중앙이 가리키는 문서 지점을 [ViewportAnchor] 로 캡처한다 (얇은 위임,
+     * [InputCoordinateResolver.captureViewportAnchor]).
+     *
+     * pivot = [ViewportPivot.center] ([viewportSize]) 을 pointer 좌표로도 transformOrigin
+     * provider 로도 그대로 [contentPixelToPageLocalEMU] 에 넘긴다 — 화면 중앙 자체를
+     * hit-test 하는 호출이다. 결과가 null(빈 [Document.pages], 또는 화면 중앙이 누적 콘텐츠
+     * 세로 범위 밖 — 같은 [viewportSize] 로 [constrainTransform] 을 거친 변환에서는 생기지
+     * 않는다)이면 캡처도 null. 그 밖에는 hit page 를 [document] 안 순번으로 찾아
+     * [ViewportAnchor.pageIndex] 로 함께 담는다 (hit 은 [Document.pages] 순회에서 나오므로
+     * 순번은 항상 발견된다).
+     *
+     * [viewportSize] 의 width 또는 height <= 0(측정 전)이면 null.
+     */
+    override fun captureViewportAnchor(
+        document: Document,
+        transformState: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): ViewportAnchor? {
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return null
+        val pivot = ViewportPivot.center(viewportSize)
+        val hit = contentPixelToPageLocalEMU(
+            document = document,
+            contentX = pivot.x,
+            contentY = pivot.y,
+            dpi = dpi,
+            transformStateProvider = { transformState },
+            transformOriginScreenXProvider = { pivot.x },
+            transformOriginScreenYProvider = { pivot.y }
+        ) ?: return null
+        val pageIndex = document.pages.indexOfFirst { it.id == hit.pageId }
+        return ViewportAnchor(pageId = hit.pageId, pageIndex = pageIndex, point = hit.point)
     }
 
     /**
@@ -693,16 +799,11 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     ): Offset? {
         if (document.pages.isEmpty()) return null
 
-        // 1. page-local EMU -> page-local content pixel.
-        val localPixelX = CoordinateSystem.emuToPixel(anchor.x, dpi)
-        val localPixelY = CoordinateSystem.emuToPixel(anchor.y, dpi)
-
-        // 2. pageId 원점(X·Y) 가산 — inverse 의 원점 감산과 대칭(px 도메인, X·Y 동형).
-        //    원점 산식은 [pageOriginContentPx] SSoT 에 위임한다 (산식 복제 0).
-        val origin = pageOriginContentPx(document, pageId, dpi) ?: return null
-
-        val contentX = localPixelX + origin.x
-        val contentY = localPixelY + origin.y
+        // 1~2. page-local EMU -> page-local content pixel -> pageId 원점(X·Y) 가산.
+        //    anchorContentPointPx 와 공유하는 단일 산출점 (DRY — 같은 연산 순서, 비트 동일).
+        val contentPoint = pageLocalToContentPx(document, pageId, anchor, dpi) ?: return null
+        val contentX = contentPoint.x
+        val contentY = contentPoint.y
 
         // 3. pivot-aware forward (inverse 와 동일 pivot 공유 -> round-trip 정합).
         val transformState = transformStateProvider()

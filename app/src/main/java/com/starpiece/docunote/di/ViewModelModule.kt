@@ -2,6 +2,7 @@ package com.starpiece.docunote.di
 
 import android.content.Context
 import android.view.View
+import com.starpiece.docunote.application.library.ViewportAnchorController
 import com.starpiece.docunote.application.preferences.RecentColorController
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -102,6 +103,20 @@ val viewModelModule = module {
  */
  single {
  RecentColorController(get(), get(named("applicationScope")), get())
+ }
+
+ /**
+ * ViewportAnchorController (Singleton)
+ *
+ * 항목별 마지막 뷰포트 앵커의 앱 수명 보유자. 문서 단위 [EDITOR_SCOPE_QUALIFIER] 가 아니라
+ * 이 앱 전역 모듈에 등록해, 편집 화면을 나온 뒤에도 진행 중인 영속 시도가
+ * `applicationScope` 에서 끝까지 실행되고, 다음 재진입의 로드 경로가 그 최신값을 곧바로
+ * 읽는다.
+ *
+ * @see com.starpiece.docunote.application.library.ViewportAnchorController
+ */
+ single {
+ ViewportAnchorController(get(), get(named("applicationScope")), get())
  }
 
  // ========================================

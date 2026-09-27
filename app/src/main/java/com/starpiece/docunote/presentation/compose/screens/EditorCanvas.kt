@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,6 +32,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -60,6 +64,7 @@ import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -391,6 +396,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   기준 높이를 쓰고, 재-clamp·컬링·추종 여백 분모 등 나머지 소비처는 `viewportSize`(축소된
  *   유효 높이)를 그대로 쓴다. 기본값 `{ 0 }` 은 IME 를 인셋에 합류시키지 않는 호출부(테스트 등)
  *   에서 `centerBasisSize == viewportSize` 항등이라 초기 center 기준 높이가 유효 높이와 같다.
+ * @param restoreAnchor 초기 배치의 목표점을 첫 페이지 중앙 대신 가리켜야 할 뷰포트 앵커(재열기
+ *   복원). null 이면 fit-whole(첫 페이지 중앙) 그대로다. 초기 배치 writer 와 점프·추종·
+ *   되돌림 세 곳의 기준값 분기가 모두 같은 값을 [ViewportCalculator.computeInitialTransform] 에
+ *   넘긴다 — 앵커 유무를 호출부가 분기하지 않는다("초기 배치"는 한 함수). 기본값 `null` 은
+ *   앵커를 넘기지 않는 호출부(테스트 등)의 초기 배치를 fit-whole 로 둔다.
+ * @param onViewportAnchorCaptured 사용자가 뷰포트를 이탈할 때(`ON_PAUSE` · composition 이탈)의
+ *   캡처 판정 결과 통지 — non-null 이면 그 지점을 기록하라는 뜻이고, null 이면 저장된 앵커를
+ *   지우라는 뜻이다(무기록 판정은 아예 호출되지 않는다). 기본값 `{}` 은 결선하지 않는 호출부
+ *   (테스트 등)에서 무해하다.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -453,6 +467,8 @@ fun EditorCanvas(
     shapeRenderer: ShapeRenderer? = null,
     imageRenderer: ImageRenderer? = null,
     imeShrinkPx: () -> Int = { 0 },
+    restoreAnchor: ViewportAnchor? = null,
+    onViewportAnchorCaptured: (ViewportAnchor?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반.
@@ -629,8 +645,10 @@ fun EditorCanvas(
     // 초기 center(fit) 산식의 기준 높이 — IME inset **이전** 측정 높이다. [viewportSize] 와
     //   같은 `onSizeChanged` 콜백 안에서 [imeShrinkPx] 를 더해 확정한다(같은 프레임 layout —
     //   프레임 스큐 0). `imeShrinkPx()` 가 0 이면 [viewportSize] 와 항등이라 초기 center
-    //   기준 높이가 유효 높이와 같다. `computeInitialTransform` 의 `viewportSize` 인자 3 곳(center write·페이지
-    //   점프 base 분기·추종 base 분기)만 이 값을 쓰고, 그 밖의 모든 viewport 소비처는
+    //   기준 높이가 유효 높이와 같다. `computeInitialTransform` 의 `viewportSize` 인자는 center
+    //   write 와, 기준값 분기 3 곳(페이지 점프·추종·되돌림)이 재산출로 갈 때
+    //   (`InitialPlacementBaseDecision` 이 현재 변환 대신 재산출을 고르는 프레임)만 이 값을 쓰고,
+    //   그 밖의 모든 viewport 소비처는
     //   [viewportSize] 를 그대로 쓴다.
     var centerBasisSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -663,6 +681,12 @@ fun EditorCanvas(
     //   등과 동형).
     val currentDocument by rememberUpdatedState(document)
     val currentLayoutEngine by rememberUpdatedState(layoutEngine)
+
+    // 재열기 복원 앵커·캡처 콜백의 fresh read — currentDocument 등과 동형(Compose stale closure
+    //   표준 함정 회피). [restoreAnchor] 는 초기 배치 writer + 기준값 분기 3곳이, 콜백은 이탈
+    //   캡처 효과가 읽는다.
+    val currentRestoreAnchor by rememberUpdatedState(restoreAnchor)
+    val currentOnViewportAnchorCaptured by rememberUpdatedState(onViewportAnchorCaptured)
 
     // ============================================================================
     // 선택 드래그 진행 신호 — EditorCanvas-local state. 핸들 grab ~ release/취소 구간(long-press
@@ -783,6 +807,16 @@ fun EditorCanvas(
     val currentContentWidthPx by rememberUpdatedState(cumulativeContentWidthPx)
     val currentViewportCalculator by rememberUpdatedState(viewportCalculator)
 
+    // 초기 배치 writer 가 마지막으로 commit 한 트리거의 보관소 — 문서마다 새로 만들어지며(문서
+    //   전환 시 이전 commit 은 새 문서와 무관), commit 전에는 비어 있다. 아래 페이지 점프·추종·
+    //   되돌림 세 기준값 분기가 [InitialPlacementBaseDecision] 을 통해 읽는다(키 재시작형
+    //   effect 라 발화 시점 문서의 보관소를 본다). 초기 배치 writer 는 `LaunchedEffect(Unit)`
+    //   장기 effect 라 첫 컴포지션의 보관소를 붙잡지 않도록 홀더([currentInitialPlacementCommit])로
+    //   읽는다 — 붙잡으면 문서 전환 뒤 commit 이 옛 문서 보관소로 가고 새 문서 보관소는 계속 비어,
+    //   세 분기가 매번 재산출로 떨어진다.
+    val initialPlacementCommit = remember(document.id) { InitialPlacementCommitHolder() }
+    val currentInitialPlacementCommit by rememberUpdatedState(initialPlacementCommit)
+
     // 측정 트리거 + 1 회 가로 중앙 정렬 center (SRP: center 적용 전담).
     //   snapshotFlow 다값 관찰 — viewportSize.width / viewportSize.height / contentWidth /
     //   userHasTransformed / document.id 중 어느 값이 바뀌어도 cold Flow 가 재방출한다.
@@ -833,7 +867,8 @@ fun EditorCanvas(
                         transformState = currentViewportCalculator.computeInitialTransform(
                             document = currentDocument,
                             viewportSize = centerBasisSize,
-                            dpi = currentDpi
+                            dpi = currentDpi,
+                            anchor = currentRestoreAnchor
                         ),
                         viewportSize = viewportSize,
                         dpi = currentDpi
@@ -846,8 +881,20 @@ fun EditorCanvas(
                             "center basis=(${centerBasisSize.width},${centerBasisSize.height}) " +
                                 "shrink=${centerBasisSize.height - viewportSize.height} fit=${centered.scale}"
                         )
+                        // 복원 배치 commit 채록 — page# 는 앵커에 저장된 순번을 그대로 남긴다(해상은
+                        //   ViewportManagerImpl 한 곳 — 로그를 위해 해상 사본을 만들지 않는다). 이
+                        //   commit 이 곧 복원 배치다(fit-whole 을 먼저 commit 하는 경로가 없다).
+                        currentRestoreAnchor?.let { anchor ->
+                            Log.d(
+                                "EditorCanvas",
+                                "restore anchor page#=${anchor.pageIndex + 1} " +
+                                    "id=${anchor.pageId.raw.take(8)} y=${anchor.point.y} " +
+                                    "fit=${centered.scale} offsetY=${centered.offsetY}"
+                            )
+                        }
                     }
                     transformState = centered
+                    currentInitialPlacementCommit.last = trigger
                 }
             }
     }
@@ -956,22 +1003,37 @@ fun EditorCanvas(
     //   CenterTriggerDecision.shouldCenter 와 동일 측정 조건(width>0 && height>0)을 공유한다.
     //   viewportSize 는 State 이므로 측정 완료 시 key 재발화로 자동 재시도한다 — snapshotFlow
     //   불요(본 effect 는 key 재시작형이라 stale 이 원천 불가).
-    //   base 분기: userHasTransformed 가 아직 false(초기 가로 중앙 center 미적용)면
-    //   computeInitialTransform 을 기준 transform 으로 먼저 산출해 점프 offsetY 만 덮어쓴다 —
-    //   center write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(첫 렌더 직후 키
-    //   입력이 가능해져 발생 확률이 상향됨) 초기 가로 중앙 정렬이 소실되지 않는다. center 적용
-    //   후에도 이 분기는 동일 초기값을 재산출해 무해(멱등). viewportSize 인자는 [centerBasisSize]
-    //   다 — center write 가 commit 하는 기준 transform 과 동일 basis 여야 멱등이 유지된다.
+    //   base 분기: [InitialPlacementBaseDecision] 이 현재 변환을 쓸지(사용자 조작 후, 또는
+    //   초기 배치 writer 의 마지막 commit 이 지금 트리거와 여전히 같을 때) 초기 배치를
+    //   재산출할지(첫 commit 전, 또는 commit 이후 기준 입력이 바뀌었을 때) 가른다 — center
+    //   write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(첫 렌더 직후부터 키 입력이
+    //   가능하므로 일어날 수 있다) 초기 가로 중앙 정렬이 소실되지 않는다. 재산출 분기의
+    //   viewportSize 인자는 [centerBasisSize](IME 이전 측정 크기)다 — center write 가 commit
+    //   하는 기준 transform 과 동일 basis 여야 한다.
     LaunchedEffect(pageJumpRequest, viewportSize) {
         val request = pageJumpRequest ?: return@LaunchedEffect
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect
-        val base = if (userHasTransformed) {
+        val currentTrigger = CenterTrigger(
+            viewportWidth = centerBasisSize.width,
+            viewportHeight = centerBasisSize.height,
+            contentWidthPx = currentContentWidthPx,
+            userHasTransformed = false,
+            documentId = currentDocument.id
+        )
+        val base = if (
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = userHasTransformed,
+                committed = initialPlacementCommit.last,
+                current = currentTrigger
+            )
+        ) {
             transformState
         } else {
             currentViewportCalculator.computeInitialTransform(
                 document = currentDocument,
                 viewportSize = centerBasisSize,
-                dpi = currentDpi
+                dpi = currentDpi,
+                anchor = currentRestoreAnchor
             )
         }
         transformState = currentViewportCalculator.computePageJumpTransform(
@@ -1031,15 +1093,32 @@ fun EditorCanvas(
         if (pointerOrigin) return@LaunchedEffect                                       // 규칙 3
         if (currentInputMode !is InputMode.TextInput) return@LaunchedEffect            // 규칙 4
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // 규칙 5
-        // base 분기의 viewportSize 인자는 [centerBasisSize] 다 — center write 가
-        //   commit 하는 기준 transform 과 동일 basis 여야 멱등이 유지된다.
-        val base = if (userHasTransformed) {
+        // base 분기 — [InitialPlacementBaseDecision]: 초기 배치 writer 의 마지막 commit 이 지금
+        //   트리거와 여전히 같으면 화면에 보이는 현재 변환을 그대로 쓰고(재산출은 문서 구조가
+        //   그 사이 바뀌었을 때 다른 값을 낼 수 있어 "화면에 보이지 않는 기준값" 이 될 위험이
+        //   있다), 다르면 재산출한다. 재산출 분기의 viewportSize 인자는 [centerBasisSize](IME
+        //   이전 측정 크기)다 — center write 가 commit 하는 기준 transform 과 동일 basis 여야 한다.
+        val currentTrigger = CenterTrigger(
+            viewportWidth = centerBasisSize.width,
+            viewportHeight = centerBasisSize.height,
+            contentWidthPx = currentContentWidthPx,
+            userHasTransformed = false,
+            documentId = currentDocument.id
+        )
+        val base = if (
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = userHasTransformed,
+                committed = initialPlacementCommit.last,
+                current = currentTrigger
+            )
+        ) {
             transformState
         } else {
             currentViewportCalculator.computeInitialTransform(
                 document = currentDocument,
                 viewportSize = centerBasisSize,
-                dpi = currentDpi
+                dpi = currentDpi,
+                anchor = currentRestoreAnchor
             )
         }
         val target = currentViewportCalculator.computeBringIntoViewTransform(
@@ -1107,17 +1186,33 @@ fun EditorCanvas(
             //   실기기 로그에서 구별한다.
             Log.d("EditorCanvas", "reveal geometry fallback bandRect=${geometry.bandRect}")
         }
-        // base 분기의 viewportSize 인자는 [centerBasisSize] 다 — 위 추종 effect 와 같은
-        //   basis 여야 center write 가 commit 하는 기준 transform 과 멱등이 유지된다(IME 미표출
-        //   프레임에서는 `centerBasisSize == viewportSize` 라 이 분기가 항등이다). 이동 산출
-        //   자체의 viewportSize 인자는 아래 호출처럼 유효(축소) 높이를 쓴다.
-        val base = if (userHasTransformed) {
+        // base 분기 — 위 추종 effect 와 같은 [InitialPlacementBaseDecision] 판정(초기 배치
+        //   writer 의 마지막 commit 이 지금 트리거와 여전히 같으면 화면에 보이는 현재 변환,
+        //   다르면 재산출). 재산출 분기의 viewportSize 인자는 [centerBasisSize] 다 — center
+        //   write 가 commit 하는 기준 transform 과 같은 basis 여야 한다(IME 미표출 프레임에서는
+        //   `centerBasisSize == viewportSize` 라 이 인자 선택이 항등이다). 이동 산출 자체의
+        //   viewportSize 인자는 아래 호출처럼 유효(축소) 높이를 쓴다.
+        val currentTrigger = CenterTrigger(
+            viewportWidth = centerBasisSize.width,
+            viewportHeight = centerBasisSize.height,
+            contentWidthPx = currentContentWidthPx,
+            userHasTransformed = false,
+            documentId = currentDocument.id
+        )
+        val base = if (
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = userHasTransformed,
+                committed = initialPlacementCommit.last,
+                current = currentTrigger
+            )
+        ) {
             transformState
         } else {
             currentViewportCalculator.computeInitialTransform(
                 document = currentDocument,
                 viewportSize = centerBasisSize,
-                dpi = currentDpi
+                dpi = currentDpi,
+                anchor = currentRestoreAnchor
             )
         }
         val target = currentViewportCalculator.computeBringIntoViewTransform(
@@ -1136,6 +1231,55 @@ fun EditorCanvas(
         //   안이면 이동하지 않는다" 와 "변경 영역이 강조된다" 는 별개 요구이기 때문이다).
         revealHighlight = RevealHighlight(request.sequence, geometry.bands)
         onRevealHandled()                                                              // 요청 소진
+    }
+
+    // 뷰포트 이탈 캡처 — `ON_PAUSE`(NavBackStackEntry 수명 — 앱 전환·Library 이동·구성 변경
+    //   재생성·SAF 피커 진입에서 선행) 와 composition 이탈(`onDispose` — 뒤로 가기·재생성) 에서
+    //   pull 캡처한다. transform 을 쓰지 않는다(writer 가 아니다) — 판정 결과만 상향 통지한다.
+    //   fresh read: [transformState]/[viewportSize]/[userHasTransformed] 는 State 라 직접 읽어도
+    //   항상 최신이고, [currentDocument]/[currentDpi]/[currentRestoreAnchor] 는 composable
+    //   파라미터라 홀더로 읽는다(Compose stale closure 표준 함정 회피).
+    val captureLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(captureLifecycleOwner) {
+        fun captureAndDispatch(trigger: String) {
+            val captured = inputCoordinateResolver.captureViewportAnchor(
+                document = currentDocument,
+                transformState = transformState,
+                viewportSize = viewportSize,
+                dpi = currentDpi
+            )
+            val decision = ViewportAnchorCaptureDecision.decide(
+                userHasTransformed = userHasTransformed,
+                hasRestoreAnchor = currentRestoreAnchor != null,
+                captured = captured
+            )
+            if (BuildConfig.DEBUG) {
+                val (label, pageNumber) = when (decision) {
+                    is ViewportAnchorCaptureOutcome.Record -> "Record" to (decision.anchor.pageIndex + 1)
+                    ViewportAnchorCaptureOutcome.Retain -> "Retain" to currentRestoreAnchor?.pageIndex?.plus(1)
+                    ViewportAnchorCaptureOutcome.Clear -> "Clear" to null
+                }
+                Log.d(
+                    "EditorCanvas",
+                    "anchor capture decision=$label trigger=$trigger page#=${pageNumber ?: "-"}"
+                )
+            }
+            when (decision) {
+                is ViewportAnchorCaptureOutcome.Record -> currentOnViewportAnchorCaptured(decision.anchor)
+                ViewportAnchorCaptureOutcome.Retain -> Unit
+                ViewportAnchorCaptureOutcome.Clear -> currentOnViewportAnchorCaptured(null)
+            }
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                captureAndDispatch("pause")
+            }
+        }
+        captureLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            captureLifecycleOwner.lifecycle.removeObserver(observer)
+            captureAndDispatch("dispose")
+        }
     }
 
     // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged) + viewport clip 면
@@ -1994,8 +2138,11 @@ private fun anyTextMenuRectIntersectsViewport(
  * - [documentId] : 문서 swap 1 회 재center 트리거.
  *
  * 동일 5 값이면 `==` 가 true → 재방출 억제. 어느 한 필드라도 변하면 `==` 가 false → 재방출.
+ *
+ * `internal` 가시성 — 순수 단위 테스트(재방출 동치 · [InitialPlacementBaseDecision] 의 기준값
+ * 분기 판정)가 테스트 로컬 재현 없이 이 실 값 타입을 직접 구성해 검증한다.
  */
-private data class CenterTrigger(
+internal data class CenterTrigger(
     val viewportWidth: Int,
     val viewportHeight: Int,
     val contentWidthPx: Float,
@@ -2052,6 +2199,81 @@ internal object CenterTriggerDecision {
         userHasTransformed: Boolean
     ): Boolean =
         viewportWidth > 0 && viewportHeight > 0 && contentWidthPx > 0f && !userHasTransformed
+}
+
+/**
+ * 페이지 점프 · 커서 추종 · 되돌림 노출 세 기준값 분기가 "지금 화면에 보이는 변환" 을 기준으로
+ * 쓸지 "초기 배치를 다시 산출한 값" 을 기준으로 쓸지 가르는 가드 술어 — Android/Compose
+ * 비의존 순수 함수([CenterTriggerDecision] 과 동형).
+ *
+ * [userHasTransformed] 가 참(사용자가 이미 뷰포트를 조작했다)이면 무조건 현재 변환을 쓴다.
+ * 거짓이면 초기 배치 writer 가 이 문서에서 마지막으로 commit 한 트리거([committed])와 지금
+ * 시점의 트리거([current])가 같은지로 가른다.
+ *
+ * - 같으면 — 초기 배치가 지금의 기준 입력(기준 크기 · 문서 최대 폭 · 문서 id)으로 이미 화면에
+ *   반영됐다. 그 뒤 화면 변환을 바꾼 것은 재-clamp 보정뿐이므로(사용자 조작 · 점프 · 추종 ·
+ *   되돌림은 래치를 세운다) 지금 화면에 보이는 변환이 곧 기준이다. 트리거는 문서 **구조**
+ *   (페이지 수 · 높이)를 담지 않으므로, commit 이후 앵커 페이지 앞에 페이지가 끼어들어도 이
+ *   갈래에 남는다 — 그때 초기 배치를 재산출하면 앵커가 새 문서 위의 다른 위치로 해상되어 화면에
+ *   보이지 않는 기준값이 되기 때문에, 재산출하지 않는 것이 이 갈래의 목적이다.
+ * - 다르면 — 아직 한 번도 commit 되지 않았거나 commit 이후 기준 입력이 바뀌어 writer 가 곧
+ *   재commit 할 창이다. 그 writer 가 commit 할 값과 같은 초기 배치를 다시 산출해 기준으로 쓴다
+ *   (첫 commit 전에 요청이 와도 초기 가로 중앙 정렬을 잃지 않는다).
+ */
+internal object InitialPlacementBaseDecision {
+    fun usesCurrentTransform(
+        userHasTransformed: Boolean,
+        committed: CenterTrigger?,
+        current: CenterTrigger
+    ): Boolean = userHasTransformed || committed == current
+}
+
+/**
+ * [CenterTrigger] 초기 배치 writer 가 최근 commit 한 값의 composition 비관측 보관소
+ * ([ContentWidthBasisHolder] 와 동형 — `State` 가 아니므로 갱신이 재구성을 유발하지 않는다).
+ * 문서마다 새로 만들어지며(문서 전환 시 이전 commit 은 새 문서와 무관), commit 전에는 null 이다.
+ */
+internal class InitialPlacementCommitHolder(var last: CenterTrigger? = null)
+
+/**
+ * 뷰포트 이탈 캡처 판정 결과 — 이탈 캡처 효과가 집행할 행동 3갈래.
+ *
+ * - [Record] : 캡처된 지점을 새 앵커로 기록한다.
+ * - [Retain] : 아무 것도 하지 않는다(진입 앵커를 그대로 둔다, 또는 방어적 null 캡처를 버린다).
+ * - [Clear] : 저장된 앵커를 지운다(순수 fit-whole 세션).
+ */
+internal sealed interface ViewportAnchorCaptureOutcome {
+    data class Record(val anchor: ViewportAnchor) : ViewportAnchorCaptureOutcome
+    data object Retain : ViewportAnchorCaptureOutcome
+    data object Clear : ViewportAnchorCaptureOutcome
+}
+
+/**
+ * 뷰포트 이탈 캡처 판정 가드 술어 — Android/Compose 비의존 순수 함수([CenterTriggerDecision] 과
+ * 동형).
+ *
+ * 사용자가 뷰포트를 조작한 적이 있으면([userHasTransformed]) 이번 캡처가 최신 위치다 — 해상되면
+ * ([captured] non-null) 그 지점을 [ViewportAnchorCaptureOutcome.Record] 로 기록하고, 방어적으로
+ * null(측정 전·빈 문서)이면 [ViewportAnchorCaptureOutcome.Retain](아무 것도 하지 않는다).
+ *
+ * 사용자가 조작한 적이 없으면 이번 캡처는 진입 배치를 그대로 되읽은 것일 뿐이라 새 정보가
+ * 아니다 — 진입 앵커가 있으면([hasRestoreAnchor]) 그 값을 재캡처로 덮어쓰지 않고
+ * [ViewportAnchorCaptureOutcome.Retain] 하고(재캡처는 clamp 된 지점이 원 앵커를 덮어 viewport 가
+ * 세션마다 표류하게 한다), 진입 앵커도 없으면(순수 fit-whole 세션) [ViewportAnchorCaptureOutcome
+ * .Clear] 로 저장된 앵커를 지운다.
+ */
+internal object ViewportAnchorCaptureDecision {
+    fun decide(
+        userHasTransformed: Boolean,
+        hasRestoreAnchor: Boolean,
+        captured: ViewportAnchor?
+    ): ViewportAnchorCaptureOutcome = if (userHasTransformed) {
+        captured?.let { ViewportAnchorCaptureOutcome.Record(it) } ?: ViewportAnchorCaptureOutcome.Retain
+    } else if (hasRestoreAnchor) {
+        ViewportAnchorCaptureOutcome.Retain
+    } else {
+        ViewportAnchorCaptureOutcome.Clear
+    }
 }
 
 /**

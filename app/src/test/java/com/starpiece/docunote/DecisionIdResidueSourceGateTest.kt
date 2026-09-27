@@ -234,6 +234,21 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalPlacementTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindowTest.kt",
             "src/test/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalTestActions.kt",
+            "src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt",
+            "src/test/java/com/starpiece/docunote/presentation/rendering/ViewportAnchorPlacementTest.kt",
+            "src/main/java/com/starpiece/docunote/domain/library/repository/ViewportAnchorStore.kt",
+            "src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt",
+            "src/test/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStoreTest.kt",
+            "src/test/java/com/starpiece/docunote/data/library/LocalLibraryRepositoryViewportAnchorHookTest.kt",
+            "src/test/java/com/starpiece/docunote/domain/library/fixtures/InMemoryViewportAnchorStore.kt",
+            "src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt",
+            "src/test/java/com/starpiece/docunote/application/library/ViewportAnchorControllerTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvasViewportRestoreGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvasViewportAnchorCaptureGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/ViewportAnchorCaptureDecisionTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/ViewportRestoreHostGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/InitialPlacementBaseGuardTest.kt",
+            "src/test/java/com/starpiece/docunote/presentation/compose/screens/InitialPlacementBaseDecisionTest.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")

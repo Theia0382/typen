@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
+import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.coEvery
@@ -176,6 +177,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = NoOpSaveFailureStore,
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ viewportAnchorStore = InMemoryViewportAnchorStore(),
  )
  }
 
@@ -243,6 +245,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = NoOpSaveFailureStore,
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ viewportAnchorStore = InMemoryViewportAnchorStore(),
  )
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
@@ -281,6 +284,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = NoOpSaveFailureStore,
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ viewportAnchorStore = InMemoryViewportAnchorStore(),
  )
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()
@@ -335,6 +339,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = NoOpSaveFailureStore,
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ viewportAnchorStore = InMemoryViewportAnchorStore(),
  )
  val restored = newRepo.get(item.id)
  assertThat(restored).isNotNull()

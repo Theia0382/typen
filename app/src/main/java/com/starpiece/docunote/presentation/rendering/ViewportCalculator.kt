@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
@@ -24,8 +25,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *    max width 산출.
  * 5. **첫 page height 산출** ([computeFirstPageContentHeightPx]) -- fit + 첫 페이지 anchor
  *    대상인 단일 (첫) page height. clamp 의 세로 수렴은 cumulative 를 쓴다.
- * 6. **초기 배치 transform 산출** ([computeInitialTransform]) -- fit-whole scale + 양축 중앙
- *    배치 + clamp 를 합성한 얇은 위임.
+ * 6. **초기 배치 transform 산출** ([computeInitialTransform]) -- fit-whole scale + 목표점(뷰포트
+ *    앵커 지점, 앵커가 없으면 첫 페이지 중앙) 배치 + clamp 를 합성한 얇은 위임.
  * 7. **페이지 점프 transform 산출** ([computePageJumpTransform]) -- 대상 page 를 viewport
  *    세로 중앙에 배치하는 transform + clamp 를 합성한 얇은 위임.
  * 8. **밴드 bring-into-view transform 산출** ([computeBringIntoViewTransform]) -- page-local
@@ -138,12 +139,34 @@ interface ViewportCalculator {
     fun computeFirstPageContentHeightPx(document: Document, dpi: Float): Float
 
     /**
-     * 가로 + 세로 양축 중앙 정렬 초기 배치 [TransformState] 산출 (얇은 위임).
+     * fit-whole 배율 초기 배치 [TransformState] 산출 — 목표점은 뷰포트 앵커 지점, 앵커가
+     * 없으면 첫 페이지 중앙이다 (얇은 위임).
      *
      * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi),
      * pageHeightPx = [computeFirstPageContentHeightPx] (document, dpi) 단일 첫 페이지 높이를
-     * 재사용 (DRY / SSoT) 하여 [TransformState.centered] 양축 중앙 배치에 위임한 뒤
-     * [constrainTransform] 정합 (clamp) 을 적용하여 반환한다.
+     * 재사용 (DRY / SSoT) 하여 fit-whole 배율과 [TransformState.centered] 양축 중앙 배치를
+     * 산출하고, [anchor] 가 있으면 그 배치의 목표점만 앵커 지점으로 바꾼 뒤 [constrainTransform]
+     * 정합 (clamp) 을 적용하여 반환한다.
+     *
+     * # 목표점 규칙 — [anchor] 유무로 갈린다
+     *
+     * 배율은 [anchor] 유무와 무관하게 항상 fit-whole([TransformState.computeFitScale])
+     * 이다 — 본 메서드가 나르는 것은 목표점(화면 정중앙에 둘 문서 지점)뿐이다.
+     *
+     * - [anchor] 가 `null` 이면 목표점은 첫 페이지 중앙([TransformState.centered]).
+     * - [anchor] 가 있으면 목표점은 해상된 페이지(해상 순서는 아래)의 [ViewportAnchor.point]
+     *   (page 경계 밖이면 그 페이지 사각형으로 clamp) — 가로는 `anchorContentX − Px`, 세로는
+     *   [TransformState.pageVerticalCenterOffsetY] (`pageTopPx = anchorContentY,
+     *   pageHeightPx = 0f`) 로 첫 페이지 중앙과 같은 원리(목표점 = pivot) 를 앵커 지점에
+     *   적용한다.
+     *
+     * 페이지 해상 순서 — ① [anchor].[ViewportAnchor.pageId] 로 [document] 안에서 찾는다.
+     * ② 없으면 [anchor].[ViewportAnchor.pageIndex] 를 `[0, document.pages.lastIndex]` 로
+     * clamp 해 그 순번의 페이지를 쓴다. 따라서 페이지가 하나라도 있는 문서에서 앵커는 언제나
+     * 어떤 페이지로 해상된다 — 이 해상은 [InputCoordinateResolver.captureViewportAnchor] 가
+     * 산출한 [ViewportAnchor] 뿐 아니라 손상되었거나 다른 문서에서 온 임의의 [anchor] 입력에도
+     * 그대로 적용되며 예외를 던지지 않는다. 빈 [Document.pages] 는 아래 측정 게이트가
+     * [TransformState.IDENTITY] 로 먼저 끝낸다.
      *
      * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 contentWidthPx <= 0 이면
      * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 퇴화 프레임 / 빈 문서 no-op). 본 메서드는
@@ -161,7 +184,8 @@ interface ViewportCalculator {
      * @param viewportSize viewport 의 pixel 크기 — IME inset 이전 측정 높이(basis, 위 두 공간
      *   규칙 참고). width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
      * @param dpi 매체 dpi (contentWidthPx 환산 + clamp boundary 정합 source).
-     * @return 양축 중앙 적용 + clamp 통과한 [TransformState].
+     * @param anchor 목표점을 대신할 뷰포트 앵커. `null` 이면 첫 페이지 중앙(위 규칙).
+     * @return 양축 중앙 또는 앵커 지점 적용 + clamp 통과한 [TransformState].
      *
      * @see TransformState.centered
      * @see constrainTransform
@@ -169,7 +193,8 @@ interface ViewportCalculator {
     fun computeInitialTransform(
         document: Document,
         viewportSize: IntSize,
-        dpi: Float
+        dpi: Float,
+        anchor: ViewportAnchor? = null
     ): TransformState
 
     /**

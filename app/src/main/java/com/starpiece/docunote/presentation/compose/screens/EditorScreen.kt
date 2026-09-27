@@ -93,6 +93,7 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.DpiConstants
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.CurrentPageIndexCache
@@ -415,6 +416,11 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   호출자([EditorScreenHost])가 관찰하고, 이 Composable 은 값을 만들지 않는다.
  * @param onRecentColorUsed 최근 행 탭 또는 커스텀 색 편집 팝업 닫힘 시 기록할 RGB 콜백 —
  *   [ToolbarPanel] 로 그대로 중계된다. 기본값 없음 — 기록 실행은 호출자가 소유한다.
+ * @param initialViewportAnchor [EditorCanvas] 로 그대로 중계되는 초기 배치 목표점(재열기 복원) —
+ *   [EditorCanvas] 의 `restoreAnchor` 참조. 기본값 없음 — 값의 소유자(항목별 뷰포트 앵커 보유자)는
+ *   호출자([EditorScreenHost])가 로드 경로에서 읽고, 이 Composable 은 값을 만들지 않는다.
+ * @param onViewportAnchorCaptured [EditorCanvas] 로 그대로 중계되는 이탈 캡처 통지 콜백 —
+ *   [EditorCanvas] 의 `onViewportAnchorCaptured` 참조. 기본값 없음 — 기록 실행은 호출자가 소유한다.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -431,6 +437,8 @@ fun EditorScreen(
     modifier: Modifier = Modifier,
     recentColors: List<Int>,
     onRecentColorUsed: (Int) -> Unit,
+    initialViewportAnchor: ViewportAnchor?,
+    onViewportAnchorCaptured: (ViewportAnchor?) -> Unit,
 ) {
     // InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
@@ -1761,6 +1769,10 @@ fun EditorScreen(
                     shapeRenderer = editorDependencies.shapeRenderer,
                     imageRenderer = editorDependencies.imageRenderer,
                     imeShrinkPx = imeShrinkPx,
+                    // 뷰포트 앵커 재열기 복원 — 값·콜백 모두 이 화면은 만들지 않고 그대로
+                    //   중계한다(recentColors/onRecentColorUsed 와 동형).
+                    restoreAnchor = initialViewportAnchor,
+                    onViewportAnchorCaptured = onViewportAnchorCaptured,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
