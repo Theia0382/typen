@@ -39,12 +39,12 @@ import java.io.File
  *
  * # 시나리오
  *
- * - **L1**: 라이브러리 디렉토리에 raw `{id}.dnote.viewport` 를 만든 뒤 `delete(id)` → 파일 부재
- * - **L2**: `{id}.dnote` 를 디스크에서 지우고 새 저장소로 로드(Missing reconcile) → 사이드카 부재
- * - **L3**: 생존 항목 1 + `{ghost}.dnote.viewport` → 로드 → ghost 부재, 생존 항목 사이드카 존치
- * - **L4**: 생존 항목 0 + ghost → 로드 → ghost 존치(sweep 건너뜀)
- * - **L5**: `{id}.dnote.viewport` 가 있는 디렉토리를 스캔 재구성해도 문서 항목으로 흡수되지 않음
- * - **L6**: raw `{id}.dnote.viewport` 작성 → `rename(id, ...)` → 파일 존치·바이트 불변
+ * - 삭제: 라이브러리 디렉토리에 raw `{id}.dnote.viewport` 를 만든 뒤 `delete(id)` → 파일 부재
+ * - Missing reconcile: `{id}.dnote` 를 디스크에서 지우고 새 저장소로 로드 → 사이드카 부재
+ * - orphan sweep: 생존 항목 1 + `{ghost}.dnote.viewport` → 로드 → ghost 부재, 생존 항목 사이드카 존치
+ * - sweep 건너뜀(대조): 생존 항목 0 + ghost → 로드 → ghost 존치
+ * - 스캔 무흡수(대조): `{id}.dnote.viewport` 가 있는 디렉토리를 스캔 재구성해도 문서 항목으로 흡수되지 않음
+ * - rename 무간섭(대조): raw `{id}.dnote.viewport` 작성 → `rename(id, ...)` → 파일 존치·바이트 불변
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -180,8 +180,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
     }
 
     @Test
-    fun `L1 - delete removes the raw viewport anchor sidecar file`() = runTest {
-        val item = repository.createDocument(displayName = "L1 대상")
+    fun `delete removes the raw viewport anchor sidecar file`() = runTest {
+        val item = repository.createDocument(displayName = "삭제 대상")
         repository.awaitThumbnailIdle()
         writeRawAnchorFile(item.id)
         assertThat(anchorFile(item.id).exists()).isTrue()
@@ -193,8 +193,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
     }
 
     @Test
-    fun `L2 - Missing reconcile removes viewport anchor sidecar for a file deleted from disk`() = runTest {
-        val item = repository.createDocument(displayName = "L2 대상")
+    fun `Missing reconcile removes viewport anchor sidecar for a file deleted from disk`() = runTest {
+        val item = repository.createDocument(displayName = "Missing 대상")
         repository.awaitThumbnailIdle()
         writeRawAnchorFile(item.id)
         File(item.sourceUri).delete()
@@ -223,7 +223,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
     }
 
     @Test
-    fun `L3 - load purges orphan anchor sidecar while preserving a live item anchor`() = runTest {
+    fun `load purges orphan anchor sidecar while preserving a live item anchor`() = runTest {
         val liveItem = repository.createDocument(displayName = "생존 항목")
         repository.awaitThumbnailIdle()
         writeRawAnchorFile(liveItem.id, pageId = "page-1", pageIndex = 1, x = 10L, y = 20L)
@@ -257,7 +257,7 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
     }
 
     @Test
-    fun `L4 - load skips the orphan sweep when the reconciled index is empty`() = runTest {
+    fun `load skips the orphan sweep when the reconciled index is empty`() = runTest {
         val ghostId = "550e8400-e29b-41d4-a716-446655440abc"
         writeRawAnchorFile(ghostId)
         assertThat(anchorFile(ghostId).exists()).isTrue()
@@ -285,8 +285,8 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
     }
 
     @Test
-    fun `L5 - self-recovery scan does not absorb the viewport anchor sidecar as a document item`() = runTest {
-        val item = repository.createDocument(displayName = "L5 대상")
+    fun `self-recovery scan does not absorb the viewport anchor sidecar as a document item`() = runTest {
+        val item = repository.createDocument(displayName = "스캔 대상")
         repository.awaitThumbnailIdle()
         writeRawAnchorFile(item.id)
         assertThat(anchorFile(item.id).exists()).isTrue()
@@ -320,13 +320,13 @@ class LocalLibraryRepositoryViewportAnchorHookTest : BaseTest() {
     }
 
     @Test
-    fun `L6 - rename does not touch the raw viewport anchor sidecar file`() = runTest {
-        val item = repository.createDocument(displayName = "L6 원래 이름")
+    fun `rename does not touch the raw viewport anchor sidecar file`() = runTest {
+        val item = repository.createDocument(displayName = "원래 이름")
         repository.awaitThumbnailIdle()
         writeRawAnchorFile(item.id, x = 3L, y = 4L)
         val bytesBefore = anchorFile(item.id).readBytes()
 
-        val renamed = repository.rename(item.id, "L6 새 이름")
+        val renamed = repository.rename(item.id, "새 이름")
 
         assertThat(renamed).isTrue()
         assertThat(anchorFile(item.id).exists()).isTrue()

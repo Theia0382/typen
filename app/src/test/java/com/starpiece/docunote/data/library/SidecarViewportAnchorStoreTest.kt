@@ -23,13 +23,14 @@ import java.io.File
  *
  * # 시나리오
  *
- * - **S-a**: write → read 왕복 (pageId/pageIndex/point 보존)
- * - **S-b**: read (사이드카 없음) → null
- * - **S-c**: 비 JSON payload → null
- * - **S-d**: 음수 pageIndex(스키마상 유효하나 [ViewportAnchor] invariant 위반) → null
- * - **S-e**: clear 는 멱등 — 사이드카 없어도 예외 없음
- * - **S-f**: purgeOrphans 는 `.dnote` 본 파일과 `.dnote.savefail` 마커를 건드리지 않는다
- * - **S-g**: 사이드카 파일 경로는 `{itemId}.dnote.viewport` 리터럴이다
+ * - write → read 왕복 (pageId/pageIndex/point 보존)
+ * - read (사이드카 없음) → null
+ * - 비 JSON payload → null
+ * - 필드 `pageId`·`pageIndex`·`x`·`y` 의 raw payload 는 그대로 앵커로 읽히고, 같은 모양에서
+ *   pageIndex 만 음수(스키마상 유효하나 [ViewportAnchor] invariant 위반)면 null
+ * - clear 는 있던 사이드카를 지우고, 반복·부재 호출도 예외 없이 끝난다(멱등)
+ * - purgeOrphans 는 `.dnote` 본 파일과 `.dnote.savefail` 마커를 건드리지 않는다
+ * - 사이드카 파일 경로는 `{itemId}.dnote.viewport` 리터럴이다
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -77,7 +78,7 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
     }
 
     @Test
-    fun `S-a - write then read round-trips pageId pageIndex and point`() = runTest {
+    fun `write then read round-trips pageId pageIndex and point`() = runTest {
         val itemId = "item-sa"
         val anchor = ViewportAnchor(
             pageId = PageId("page-2"),
@@ -92,12 +93,12 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
     }
 
     @Test
-    fun `S-b - read returns null when no sidecar exists`() = runTest {
+    fun `read returns null when no sidecar exists`() = runTest {
         assertThat(store.read("no-such-item")).isNull()
     }
 
     @Test
-    fun `S-c - non-JSON sidecar payload is treated as absent`() = runTest {
+    fun `non-JSON sidecar payload is treated as absent`() = runTest {
         val itemId = "item-sc"
         anchorFile(itemId).apply {
             parentFile?.mkdirs()
@@ -108,25 +109,37 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
     }
 
     @Test
-    fun `S-d - negative pageIndex sidecar violates anchor invariant and is treated as absent`() = runTest {
+    fun `negative pageIndex sidecar violates anchor invariant and is treated as absent`() = runTest {
         val itemId = "item-sd"
-        anchorFile(itemId).apply {
-            parentFile?.mkdirs()
-            writeText("""{"pageId":"page-x","pageIndex":-1,"x":0,"y":0}""", Charsets.UTF_8)
-        }
+        anchorFile(itemId).parentFile?.mkdirs()
 
+        // 대조 — 같은 필드 모양에 순번만 유효하면 앵커로 읽힌다. 아래 null 이 해석 실패가 아니라
+        // invariant 위반 때문임을 가른다.
+        anchorFile(itemId).writeText("""{"pageId":"page-x","pageIndex":1,"x":7,"y":9}""", Charsets.UTF_8)
+        assertThat(store.read(itemId)).isEqualTo(ViewportAnchor(PageId("page-x"), 1, PointEMU(7L, 9L)))
+
+        anchorFile(itemId).writeText("""{"pageId":"page-x","pageIndex":-1,"x":7,"y":9}""", Charsets.UTF_8)
         assertThat(store.read(itemId)).isNull()
     }
 
     @Test
-    fun `S-e - clear is idempotent when sidecar absent`() = runTest {
-        store.clear("never-recorded")
+    fun `clear removes an existing sidecar and repeated or absent clears complete without error`() = runTest {
+        val itemId = "item-se"
+        store.write(itemId, ViewportAnchor(PageId("page-0"), 0, PointEMU(1L, 2L)))
+        assertThat(anchorFile(itemId).exists()).isTrue()
 
+        store.clear(itemId)
+        assertThat(anchorFile(itemId).exists()).isFalse()
+        assertThat(store.read(itemId)).isNull()
+
+        store.clear(itemId)
+        store.clear("never-recorded")
+        assertThat(anchorFile(itemId).exists()).isFalse()
         assertThat(anchorFile("never-recorded").exists()).isFalse()
     }
 
     @Test
-    fun `S-f - purgeOrphans does not touch dnote main file or savefail marker`() = runTest {
+    fun `purgeOrphans does not touch dnote main file or savefail marker`() = runTest {
         val orphanId = "item-orphan"
         store.write(orphanId, ViewportAnchor(PageId("page-0"), 0, PointEMU(0L, 0L)))
 
@@ -147,7 +160,7 @@ class SidecarViewportAnchorStoreTest : BaseTest() {
     }
 
     @Test
-    fun `S-g - sidecar file path is the itemId dot dnote dot viewport literal`() = runTest {
+    fun `sidecar file path is the itemId dot dnote dot viewport literal`() = runTest {
         val itemId = "item-sg"
         store.write(itemId, ViewportAnchor(PageId("page-0"), 0, PointEMU(1L, 2L)))
 
