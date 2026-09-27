@@ -119,7 +119,8 @@ import java.util.concurrent.ConcurrentHashMap
  * - [saveDocument]: 본문 write 후 [applicationScope] 에서 백그라운드 썸네일 생성 + 인덱스 갱신
  * - `createDocument`: 빈 문서 저장 직후 자체적으로 [launchThumbnailGeneration] 호출 (첫 카드 인상 보장)
  * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 + 저장 실패
- * 마커 ([SaveFailureStore.clear]) + 복구 스냅샷 ([RecoverySnapshotStore.clear]) 정리
+ * 마커 ([SaveFailureStore.clear]) + 복구 스냅샷 ([RecoverySnapshotStore.clear]) + 마지막
+ * 뷰포트 앵커 ([ViewportAnchorStore.clear]) 정리 ([clearItemSidecars])
  * - 썸네일 경로는 [LibraryItem.thumbnailUri] 에 **상대 경로** (`thumbnails/{id}.webp`) 로 저장됨
  * (cacheDir 시스템 정리 대비)
  * - 생성 완료 시 [LibraryItem.thumbnailUpdatedAt] 을 갱신하고 [LibraryItem.modifiedAt] 은
@@ -145,21 +146,25 @@ import java.util.concurrent.ConcurrentHashMap
  * `displayName == null` 인 [createDocument] 호출 시 위임.
  * @property pdfExporter Document → PDF 변환기. [exportToPdfStream] 가 .dnote
  * deserialize 후 본 인스턴스에 위임합니다. Mutex 미진입 (격리된 RenderingPipeline 사용).
- * @property saveFailureStore 저장 실패 사실 영속 기록 포트. [delete] 가 orphan 마커 방지를 위해
- * [SaveFailureStore.clear] 를 호출합니다 (기록/해소의 주 경로는
- * [com.starpiece.docunote.application.autosave.AutoSaveController] — 본 Repository 는 문서
- * 삭제 시 정리 훅 + [reconcileWithFileSystem] 의 Missing 제거 항목 정리 훅을 담당). 기본값이
+ * @property saveFailureStore 저장 실패 사실 영속 기록 포트. [clearItemSidecars] 를 경유해
+ * [delete] 가 orphan 마커 방지를 위해 [SaveFailureStore.clear] 를 호출합니다 (기록/해소의
+ * 주 경로는 [com.starpiece.docunote.application.autosave.AutoSaveController] — 본 Repository 는
+ * 문서 삭제 시 정리 훅 + [reconcileWithFileSystem] 의 Missing 제거 항목 정리 훅을 담당). 기본값이
  * 없다 — 호출부는 실제 저장소 또는
  * [com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore] 를 명시 주입한다
  * (무음 기본값 경로에서 정리 훅이 조용히 소멸하는 축을 막기 위함).
- * @property recoverySnapshotStore 저장 실패 시점 편집 스냅샷의 격리 보존 포트. [delete] 의
- * 정리 훅 + [reconcileWithFileSystem] 의 Missing 제거 항목 정리 훅이 [saveFailureStore] 와
- * 나란히 [RecoverySnapshotStore.clear] 를 호출하고, [performLoadAndReconcile] 이 로드
- * 경로마다 [RecoverySnapshotStore.purgeOrphans] 로 항목별 훅이 놓친 잔존 사이드카를
- * 회수합니다. 기본값이 없다 — 기록/조회의 주 경로는
+ * @property recoverySnapshotStore 저장 실패 시점 편집 스냅샷의 격리 보존 포트. [clearItemSidecars]
+ * 를 경유해 [delete] 의 정리 훅 + [reconcileWithFileSystem] 의 Missing 제거 항목 정리 훅이
+ * [saveFailureStore] 와 나란히 [RecoverySnapshotStore.clear] 를 호출하고,
+ * [performLoadAndReconcile] 이 로드 경로마다 [RecoverySnapshotStore.purgeOrphans] 로 항목별
+ * 훅이 놓친 잔존 사이드카를 회수합니다. 기본값이 없다 — 기록/조회의 주 경로는
  * [com.starpiece.docunote.application.autosave.AutoSaveController] 와 재진입 복구 host 다.
- * @property viewportAnchorStore 항목별 마지막 뷰포트 앵커 영속 포트. 기본값이 없다 —
- * 기록/조회의 주 경로는 편집 진입 host 와 앱 수명 보유자다.
+ * @property viewportAnchorStore 항목별 마지막 뷰포트 앵커 영속 포트. [clearItemSidecars] 를
+ * 경유해 [delete] 의 정리 훅 + [reconcileWithFileSystem] 의 Missing 제거 항목 정리 훅이
+ * [saveFailureStore] · [recoverySnapshotStore] 와 나란히 [ViewportAnchorStore.clear] 를
+ * 호출하고, [performLoadAndReconcile] 이 로드 경로마다 [ViewportAnchorStore.purgeOrphans] 로
+ * 항목별 훅이 놓친 잔존 사이드카를 회수합니다. 기본값이 없다 — 기록/조회의 주 경로는
+ * 편집 진입 host 와 앱 수명 보유자다.
  * @property thumbnailDispatcher 썸네일 생성 코루틴([launchThumbnailGeneration]) 및
  * [ensureThumbnail] 의 썸네일 파일 존재 확인 I/O 디스패처.
  * 기본값 [Dispatchers.Default] — 생성기 ctor 기본값 주입 선례와 동형이며, Koin 결선은 이
@@ -343,9 +348,9 @@ class LocalLibraryRepository(
  }
  thumbnailCache.remove(itemId)
 
- // 저장 실패 마커 + 복구 스냅샷 정리 (orphan 방지) — 문서 자체가 사라지므로 세션 밖
- // 표출 대상도 없다.
- clearFailureArtifacts(itemId)
+ // 저장 실패 마커 + 복구 스냅샷 + 마지막 뷰포트 앵커 정리 (orphan 방지) — 문서 자체가
+ // 사라지므로 세션 밖 표출 대상도, 복원할 위치도 없다.
+ clearItemSidecars(itemId)
 
  _items.update { list -> list.filterNot { it.id == itemId } }
  try {
@@ -838,26 +843,28 @@ class LocalLibraryRepository(
  * "purge → 첫 emit → 생성 launch" 순서를 진입 경로와 무관하게 보장하는 단일 지점이다
  * (근거는 [purgeStaleThumbnailsIfNeeded] KDoc 참조).
  *
- * # 말미 — [RecoverySnapshotStore.purgeOrphans] sweep
+ * # 말미 — [RecoverySnapshotStore.purgeOrphans] · [ViewportAnchorStore.purgeOrphans] sweep
  *
- * 생존 항목 id 집합 밖의 복구 스냅샷을 로드 경로마다 일괄 회수한다 — 항목별 훅
- * ([delete], Missing reconcile)이 놓친 잔존물(예: 소거 호출이 흡수된 I/O 실패)을
- * 다음 로드가 회수하는 sweep 이다. 실패는 흡수하고 다음 로드에서 재시도된다
- * (썸네일 렌더 규약 purge 와 동일 규율).
+ * 생존 항목 id 집합 밖의 복구 스냅샷과 뷰포트 앵커 사이드카를 로드 경로마다 각각 독립
+ * try 로 일괄 회수한다 — 항목별 훅([delete], Missing reconcile)이 놓친 잔존물(예: 소거
+ * 호출이 흡수된 I/O 실패)을 다음 로드가 회수하는 sweep 이다. 두 저장소는 서로 무관하게
+ * 실패를 흡수한다 — 한쪽의 sweep 실패가 다른 쪽의 회수를 막지 않는다. 실패는 흡수하고
+ * 다음 로드에서 재시도된다(썸네일 렌더 규약 purge 와 동일 규율).
  *
- * 생존 항목이 0개면 sweep 을 건너뛴다 — sweep 은 인덱스를 유일 진실로 삼으므로, 인덱스
- * 로드/재구성이 일시적 IO 이상으로 빈 결과를 준 상황에서 그대로 실행하면 실제로는 살아
- * 있는 항목의 복구 스냅샷(최후 방어선)까지 전량 orphan 으로 오판해 지운다. 최악의 대가는
- * 진짜 orphan 사이드카가 다음 로드까지 한 회차 더 생존하는 것뿐이다.
+ * 생존 항목이 0개면 두 sweep 을 모두 건너뛴다 — sweep 은 인덱스를 유일 진실로 삼으므로,
+ * 인덱스 로드/재구성이 일시적 IO 이상으로 빈 결과를 준 상황에서 그대로 실행하면 실제로는
+ * 살아 있는 항목의 복구 스냅샷(최후 방어선)·뷰포트 앵커까지 전량 orphan 으로 오판해
+ * 지운다. 최악의 대가는 진짜 orphan 사이드카가 다음 로드까지 한 회차 더 생존하는
+ * 것뿐이다.
  *
  * # 수용 잔여 — 진짜로 빈 라이브러리
  *
  * 위 가드의 반대편 잔여로, 라이브러리가 실제로 항목 0개인 상태(전 항목 삭제 등)가
- * 지속되면 이 sweep 은 그 상태가 유지되는 한 다시 돌지 않는다 — orphan 사이드카가 남아
+ * 지속되면 두 sweep 은 그 상태가 유지되는 한 다시 돌지 않는다 — orphan 사이드카가 남아
  * 있어도 회수되지 않고 무기한 잔존한다. 항목별 훅([delete], Missing reconcile)이 놓친
  * orphan 만 이 경로의 대상이므로 실사용 상 발생 빈도는 낮고, 이후 항목이 하나라도
  * 생기면 다음 로드에서 sweep 이 재개돼 그 시점 orphan 은 회수된다. 오판정으로 생존
- * 항목의 최후 방어선을 지우는 사고를 막는 쪽을 이 잔여보다 우선했다.
+ * 항목의 최후 방어선·마지막 뷰포트 위치를 지우는 사고를 막는 쪽을 이 잔여보다 우선했다.
  */
  private suspend fun performLoadAndReconcile() {
  purgeStaleThumbnailsIfNeeded()
@@ -874,29 +881,37 @@ class LocalLibraryRepository(
  if (reconciled.items.isEmpty()) {
  return
  }
+ val liveIds = reconciled.items.map { it.id }.toSet()
  try {
- recoverySnapshotStore.purgeOrphans(reconciled.items.map { it.id }.toSet())
+ recoverySnapshotStore.purgeOrphans(liveIds)
  } catch (e: CancellationException) {
  throw e
  } catch (e: Exception) {
  Log.w(TAG, "Recovery snapshot orphan sweep failed; will retry on next load", e)
  }
+ try {
+ viewportAnchorStore.purgeOrphans(liveIds)
+ } catch (e: CancellationException) {
+ throw e
+ } catch (e: Exception) {
+ Log.w(TAG, "Viewport anchor orphan sweep failed; will retry on next load", e)
+ }
  }
 
  /**
- * [itemId] 의 저장 실패 마커([SaveFailureStore])와 복구 스냅샷([RecoverySnapshotStore])을
- * 함께 소거한다 — [delete] 훅과 [reconcileWithFileSystem] 의 Missing 제거 항목 훅이
- * 공유하는 헬퍼다. 각 저장소의 실패는 개별 흡수한다 (I-3) — 한쪽의 실패가 다른 쪽의
- * 소거나 호출자의 판정을 막지 않는다.
+ * [itemId] 의 저장 실패 마커([SaveFailureStore]) · 복구 스냅샷([RecoverySnapshotStore]) ·
+ * 마지막 뷰포트 앵커([ViewportAnchorStore])를 함께 소거한다 — [delete] 훅과
+ * [reconcileWithFileSystem] 의 Missing 제거 항목 훅이 공유하는 헬퍼다. 각 저장소의 실패는
+ * 개별 흡수한다(I-3) — 한 저장소의 실패가 다른 저장소의 소거나 호출자의 판정을 막지 않는다.
  *
  * 함수 전체를 [kotlinx.coroutines.NonCancellable] 로 감싸 취소 요청에도 면역이다 — 두 호출자
  * (삭제 흐름, 로드 경로의 reconcile)는 모두 사용자 화면 이탈과 겹칠 수 있는 코루틴이라,
- * 정리 도중 취소되면 두 저장소 중 하나만 소거된 채 orphan 으로 남는 결함이 있었다.
+ * 정리 도중 취소되면 세 저장소 중 일부만 소거된 채 orphan 으로 남는 결함이 있었다.
  * [com.starpiece.docunote.application.autosave.AutoSaveController] 의 성공 소거 사슬과
- * 동형의 처분이다 — 형태 유사(NonCancellable 로 감싼 2연쇄 clear)만 공유할 뿐 계층·로거·
+ * 동형의 처분이다 — 형태 유사(NonCancellable 로 감싼 연쇄 clear)만 공유할 뿐 계층·로거·
  * 흡수 폭(Throwable/Exception)이 달라 공통 헬퍼로 승격하지 않는다.
  */
- private suspend fun clearFailureArtifacts(itemId: String): Unit = withContext(NonCancellable) {
+ private suspend fun clearItemSidecars(itemId: String): Unit = withContext(NonCancellable) {
  try {
  saveFailureStore.clear(itemId)
  } catch (e: CancellationException) {
@@ -911,14 +926,21 @@ class LocalLibraryRepository(
  } catch (e: Exception) {
  Log.w(TAG, "Recovery snapshot cleanup failed for id=$itemId", e)
  }
+ try {
+ viewportAnchorStore.clear(itemId)
+ } catch (e: CancellationException) {
+ throw e
+ } catch (e: Exception) {
+ Log.w(TAG, "Viewport anchor cleanup failed for id=$itemId", e)
+ }
  }
 
  /**
  * 양방향 자가 복구.
  *
  * - **Missing**: 인덱스 항목의 sourceUri 파일이 디스크에 없으면 제거 + 저장 실패
- * 마커·복구 스냅샷도 함께 정리 ([clearFailureArtifacts]) — 문서가 사라진 이상 그
- * 잔존물도 orphan 이다
+ * 마커·복구 스냅샷·마지막 뷰포트 앵커도 함께 정리 ([clearItemSidecars]) — 문서가
+ * 사라진 이상 그 잔존물도 orphan 이다
  * - **Orphan**: 디스크에 .dnote 가 있으나 인덱스에 없으면 manifest 부분 파싱으로 흡수
  */
  private suspend fun reconcileWithFileSystem(loaded: LibraryIndexFile): LibraryIndexFile {
@@ -942,7 +964,7 @@ class LocalLibraryRepository(
  loaded.items.asSequence()
  .map { it.id }
  .filterNot { it in survivedIds }
- .forEach { clearFailureArtifacts(it) }
+ .forEach { clearItemSidecars(it) }
 
  // (2) Orphan 흡수
  val indexedFileNames: Set<String> = survived.map { File(it.sourceUri).name }.toSet()

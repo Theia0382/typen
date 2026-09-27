@@ -552,7 +552,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  * # pre-fix RED 관측
  *
  * production 코드([LocalLibraryRepository.reconcileWithFileSystem]) 안, Missing 판정 뒤의
- * `.forEach { clearFailureArtifacts(it) }` 호출 1줄을 `.forEach { }` 로 임시 치환한 채 본
+ * `.forEach { clearItemSidecars(it) }` 호출 1줄을 `.forEach { }` 로 임시 치환한 채 본
  * 테스트만 단독 실행하면 두 `coVerify` 가 모두 실패했다 — Missing 제거 경로가 두 저장소의
  * 정리 훅을 전혀 호출하지 않는 공백을 실측했다. 그 줄을 복원한 현재 상태는 GREEN 이다.
  * (재현 절차 앵커는 라인 번호가 아니라 함수명으로 지목한다 — 같은 함수 안 앞선 편집이 줄
@@ -601,26 +601,27 @@ class LocalLibraryRepositoryTest : BaseTest() {
  }
 
  /**
- * T-R2e (D13=A, Data 계층 동형, §3.4): [LocalLibraryRepository.clearFailureArtifacts] 가
- * `delete` 훅 경로에서 취소 요청 중에도 두 저장소 clear 모두 완주한다. 첫 clear(마커)의
+ * T-R2e (D13=A, Data 계층 동형, §3.4): [LocalLibraryRepository.clearItemSidecars] 가
+ * `delete` 훅 경로에서 취소 요청 중에도 세 저장소 clear 모두 완주한다. 첫 clear(마커)의
  * 협조적 취소 지점에 취소를 주입한다 — `mockk(relaxed = true)` 는 정지점이 없어 취소가
  * 착지할 수 없으므로(vacuous green) 협조형 fake 가 필수다(위 두 relaxed mockk 케이스는
  * 그대로 존치한다).
  *
  * # pre-fix RED
  *
- * `clearFailureArtifacts` 를 `withContext(NonCancellable)` 로 감싸기 전에는 첫 clear 안의
- * 취소 착지가 두 번째 clear 를 건너뛰게 만든다 — 그 감싸기를 제거한 채 본 테스트만 단독
- * 실행하면 `recordingRecoveryStore.clearCalls` 단언이 실패한다. 감싸기를 복원한 현재
- * 상태는 GREEN 이다.
+ * `clearItemSidecars` 를 `withContext(NonCancellable)` 로 감싸기 전에는 첫 clear 안의
+ * 취소 착지가 나머지 clear 를 건너뛰게 만든다 — 그 감싸기를 제거한 채 본 테스트만 단독
+ * 실행하면 `recordingRecoveryStore.clearCalls` · `recordingViewportAnchorStore.clearCalls`
+ * 단언이 모두 실패한다. 감싸기를 복원한 현재 상태는 GREEN 이다.
  */
  @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
  @Test
- fun clearFailureArtifacts_cancellationDuringFirstClear_stillReachesSecondClear() =
+ fun clearItemSidecars_cancellationDuringFirstClear_stillReachesRemainingStores() =
  runTest(testDispatcher) {
  val gate = CompletableDeferred<Unit>()
  val gatedSaveFailureStore = GatedSaveFailureStore(gate)
  val recordingRecoveryStore = RecordingRecoverySnapshotStore()
+ val recordingViewportAnchorStore = RecordingViewportAnchorStore()
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val repoWithStore = LocalLibraryRepository(
  fileManager = fileManager,
@@ -634,14 +635,14 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = gatedSaveFailureStore,
  recoverySnapshotStore = recordingRecoveryStore,
- viewportAnchorStore = viewportAnchorStore,
+ viewportAnchorStore = recordingViewportAnchorStore,
  thumbnailDispatcher = testDispatcher,
  )
  val item = repoWithStore.createDocument()
  repoWithStore.awaitThumbnailIdle() // 생성 직후 백그라운드 썸네일 job 을 실완료 join 으로 정착 — delete 의 mutex 획득이 그 잔여와 경합하지 않게 한다.
 
  val job = launch { repoWithStore.delete(item.id) }
- runCurrent() // delete 훅 → clearFailureArtifacts → 첫 clear(마커) 진입 → gate 대기
+ runCurrent() // delete 훅 → clearItemSidecars → 첫 clear(마커) 진입 → gate 대기
 
  assertThat(gatedSaveFailureStore.clearCalls).containsExactly(item.id)
  job.cancel()
@@ -651,6 +652,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  assertThat(job.isCancelled).isTrue()
  assertThat(recordingRecoveryStore.clearCalls).containsExactly(item.id)
+ assertThat(recordingViewportAnchorStore.clearCalls).containsExactly(item.id)
  }
 
  /**
@@ -2848,7 +2850,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 }
 
 /**
- * [SaveFailureStore] 협조형 fake — [T-R2e] 전용 (`clearFailureArtifacts_cancellationDuringFirstClear_stillReachesSecondClear`).
+ * [SaveFailureStore] 협조형 fake — [T-R2e] 전용 (`clearItemSidecars_cancellationDuringFirstClear_stillReachesRemainingStores`).
  * `mockk(relaxed = true)`(위 T-AC3-2 케이스들)는 정지점이 없어 진행 중인 job 을 취소해도
  * 착지할 지점이 없다(vacuous green) — 이 fake 는 [clear] 진입 시 협조적 취소 검사
  * ([coroutineContext] [ensureActive])를 거친 뒤 [gate] 를 매달아 시험 코드가 정확한
@@ -2880,6 +2882,24 @@ private class RecordingRecoverySnapshotStore : RecoverySnapshotStore {
     override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: String) {}
     override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
     override suspend fun readDocument(itemId: String): Document? = null
+
+    override suspend fun clear(itemId: String) {
+        coroutineContext.ensureActive()
+        clearCalls += itemId
+    }
+
+    override suspend fun purgeOrphans(liveItemIds: Set<String>) {}
+}
+
+/**
+ * [ViewportAnchorStore] 의 clear 호출 기록 fake — [T-R2e] 의 관측 지점(세 번째 clear 도달
+ * 여부). [RecordingRecoverySnapshotStore] 와 동형이다.
+ */
+private class RecordingViewportAnchorStore : ViewportAnchorStore {
+    val clearCalls = mutableListOf<String>()
+
+    override suspend fun read(itemId: String): ViewportAnchor? = null
+    override suspend fun write(itemId: String, anchor: ViewportAnchor) {}
 
     override suspend fun clear(itemId: String) {
         coroutineContext.ensureActive()
