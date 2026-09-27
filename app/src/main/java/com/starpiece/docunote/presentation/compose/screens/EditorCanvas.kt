@@ -639,8 +639,9 @@ fun EditorCanvas(
     // 초기 center(fit) 산식의 기준 높이 — IME inset **이전** 측정 높이(D12=B). [viewportSize] 와
     //   같은 `onSizeChanged` 콜백 안에서 [imeShrinkPx] 를 더해 확정한다(같은 프레임 layout —
     //   프레임 스큐 0). `imeShrinkPx()` 가 0 이면 [viewportSize] 와 항등이라 기존 거동을
-    //   보존한다. `computeInitialTransform` 의 `viewportSize` 인자 3 곳(center write·페이지
-    //   점프 base 분기·추종 base 분기)만 이 값을 쓰고, 그 밖의 모든 viewport 소비처는
+    //   보존한다. `computeInitialTransform` 의 `viewportSize` 인자는 center write 와, 기준값
+    //   분기 3 곳(페이지 점프·추종·되돌림)이 재산출로 갈 때(`InitialPlacementBaseDecision` 이
+    //   현재 변환 대신 재산출을 고르는 프레임)만 이 값을 쓰고, 그 밖의 모든 viewport 소비처는
     //   [viewportSize] 를 그대로 쓴다.
     var centerBasisSize by remember { mutableStateOf(IntSize.Zero) }
 
@@ -799,6 +800,11 @@ fun EditorCanvas(
     val currentContentWidthPx by rememberUpdatedState(cumulativeContentWidthPx)
     val currentViewportCalculator by rememberUpdatedState(viewportCalculator)
 
+    // 초기 배치 writer 가 마지막으로 commit 한 트리거의 보관소 — 문서마다 새로 만들어지며(문서
+    //   전환 시 이전 commit 은 새 문서와 무관), commit 전에는 비어 있다. 아래 페이지 점프·추종·
+    //   되돌림 세 기준값 분기가 [InitialPlacementBaseDecision] 을 통해 읽는다.
+    val initialPlacementCommit = remember(document.id) { InitialPlacementCommitHolder() }
+
     // 측정 트리거 + 1 회 가로 중앙 정렬 center (SRP: center 적용 전담).
     //   snapshotFlow 다값 관찰 — viewportSize.width / viewportSize.height / contentWidth /
     //   userHasTransformed / document.id 중 어느 값이 바뀌어도 cold Flow 가 재방출한다.
@@ -876,6 +882,7 @@ fun EditorCanvas(
                         }
                     }
                     transformState = centered
+                    initialPlacementCommit.last = trigger
                 }
             }
     }
@@ -981,16 +988,30 @@ fun EditorCanvas(
     //   CenterTriggerDecision.shouldCenter 와 동일 측정 조건(width>0 && height>0)을 공유한다.
     //   viewportSize 는 State 이므로 측정 완료 시 key 재발화로 자동 재시도한다 — snapshotFlow
     //   불요(본 effect 는 key 재시작형이라 stale 이 원천 불가).
-    //   R4/R5 base 분기: userHasTransformed 가 아직 false(초기 가로 중앙 center 미적용)면
-    //   computeInitialTransform 을 기준 transform 으로 먼저 산출해 점프 offsetY 만 덮어쓴다 —
-    //   center write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(D5=A 로 첫 렌더 직후 키
-    //   입력이 가능해져 발생 확률이 상향됨) 초기 가로 중앙 정렬이 소실되지 않는다. center 적용
-    //   후에도 이 분기는 동일 초기값을 재산출해 무해(멱등). viewportSize 인자는 [centerBasisSize]
-    //   다(D12=B) — center write 가 commit 하는 기준 transform 과 동일 basis 여야 멱등이 유지된다.
+    //   base 분기: [InitialPlacementBaseDecision] 이 현재 변환을 쓸지(사용자 조작 후, 또는
+    //   초기 배치 writer 의 마지막 commit 이 지금 트리거와 여전히 같을 때) 초기 배치를
+    //   재산출할지(첫 commit 전, 또는 commit 이후 기준 입력이 바뀌었을 때) 가른다 — center
+    //   write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(D5=A 로 첫 렌더 직후 키 입력이
+    //   가능해져 발생 확률이 상향됨) 초기 가로 중앙 정렬이 소실되지 않는다. 재산출 분기의
+    //   viewportSize 인자는 [centerBasisSize] 다(D12=B) — center write 가 commit 하는 기준
+    //   transform 과 동일 basis 여야 한다.
     LaunchedEffect(pageJumpRequest, viewportSize) {
         val request = pageJumpRequest ?: return@LaunchedEffect
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect
-        val base = if (userHasTransformed) {
+        val currentTrigger = CenterTrigger(
+            viewportWidth = centerBasisSize.width,
+            viewportHeight = centerBasisSize.height,
+            contentWidthPx = currentContentWidthPx,
+            userHasTransformed = false,
+            documentId = currentDocument.id
+        )
+        val base = if (
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = userHasTransformed,
+                committed = initialPlacementCommit.last,
+                current = currentTrigger
+            )
+        ) {
             transformState
         } else {
             currentViewportCalculator.computeInitialTransform(
@@ -1057,9 +1078,25 @@ fun EditorCanvas(
         if (pointerOrigin) return@LaunchedEffect                                       // 규칙 3
         if (currentInputMode !is InputMode.TextInput) return@LaunchedEffect            // 규칙 4 (D5)
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect // 규칙 5
-        // base 분기의 viewportSize 인자는 [centerBasisSize] 다(D12=B) — center write 가
-        //   commit 하는 기준 transform 과 동일 basis 여야 멱등이 유지된다(§4.3 표 근거).
-        val base = if (userHasTransformed) {
+        // base 분기 — [InitialPlacementBaseDecision]: 초기 배치 writer 의 마지막 commit 이 지금
+        //   트리거와 여전히 같으면 화면에 보이는 현재 변환을 그대로 쓰고(재산출은 문서 구조가
+        //   그 사이 바뀌었을 때 다른 값을 낼 수 있어 "화면에 보이지 않는 기준값" 이 될 위험이
+        //   있다), 다르면 재산출한다. 재산출 분기의 viewportSize 인자는 [centerBasisSize] 다
+        //   (D12=B) — center write 가 commit 하는 기준 transform 과 동일 basis 여야 한다.
+        val currentTrigger = CenterTrigger(
+            viewportWidth = centerBasisSize.width,
+            viewportHeight = centerBasisSize.height,
+            contentWidthPx = currentContentWidthPx,
+            userHasTransformed = false,
+            documentId = currentDocument.id
+        )
+        val base = if (
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = userHasTransformed,
+                committed = initialPlacementCommit.last,
+                current = currentTrigger
+            )
+        ) {
             transformState
         } else {
             currentViewportCalculator.computeInitialTransform(
@@ -1134,11 +1171,26 @@ fun EditorCanvas(
             //   실기기 로그에서 구별한다.
             Log.d("EditorCanvas", "reveal geometry fallback bandRect=${geometry.bandRect}")
         }
-        // base 분기의 viewportSize 인자는 [centerBasisSize] 다 — 위 추종 effect 와 같은
-        //   basis 여야 center write 가 commit 하는 기준 transform 과 멱등이 유지된다(IME 미표출
-        //   프레임에서는 `centerBasisSize == viewportSize` 라 이 분기가 항등이다). 이동 산출
-        //   자체의 viewportSize 인자는 아래 호출처럼 유효(축소) 높이를 쓴다.
-        val base = if (userHasTransformed) {
+        // base 분기 — 위 추종 effect 와 같은 [InitialPlacementBaseDecision] 판정(초기 배치
+        //   writer 의 마지막 commit 이 지금 트리거와 여전히 같으면 화면에 보이는 현재 변환,
+        //   다르면 재산출). 재산출 분기의 viewportSize 인자는 [centerBasisSize] 다 — center
+        //   write 가 commit 하는 기준 transform 과 같은 basis 여야 한다(IME 미표출 프레임에서는
+        //   `centerBasisSize == viewportSize` 라 이 인자 선택이 항등이다). 이동 산출 자체의
+        //   viewportSize 인자는 아래 호출처럼 유효(축소) 높이를 쓴다.
+        val currentTrigger = CenterTrigger(
+            viewportWidth = centerBasisSize.width,
+            viewportHeight = centerBasisSize.height,
+            contentWidthPx = currentContentWidthPx,
+            userHasTransformed = false,
+            documentId = currentDocument.id
+        )
+        val base = if (
+            InitialPlacementBaseDecision.usesCurrentTransform(
+                userHasTransformed = userHasTransformed,
+                committed = initialPlacementCommit.last,
+                current = currentTrigger
+            )
+        ) {
             transformState
         } else {
             currentViewportCalculator.computeInitialTransform(
@@ -2138,15 +2190,22 @@ internal object CenterTriggerDecision {
  * 쓸지 "초기 배치를 다시 산출한 값" 을 기준으로 쓸지 가르는 가드 술어 — Android/Compose
  * 비의존 순수 함수([CenterTriggerDecision] 과 동형).
  *
- * 현재 구현은 [committed]/[current] 를 보지 않고 [userHasTransformed] 래치만으로 가른다(초기
- * 배치 writer 가 commit 한 값을 아직 기록하지 않는 상태 — 래치가 거짓이면 매번 재산출한다).
+ * [userHasTransformed] 가 참(사용자가 이미 뷰포트를 조작했다)이면 무조건 현재 변환을 쓴다.
+ * 거짓이면 초기 배치 writer 가 이 문서에서 마지막으로 commit 한 트리거([committed])와 지금
+ * 시점의 트리거([current])가 같은지로 가른다 — 같으면(문서 · 기하 입력이 그 commit 이후 바뀌지
+ * 않았다) 지금 화면의 변환이 곧 그 commit 값과 정확히 같으므로 재산출 없이 그대로 쓴다. 다르면
+ * (아직 한 번도 commit 되지 않았거나 commit 이후 기준 입력이 바뀌었다) writer 가 곧 commit 할
+ * 값과 같은 초기 배치를 다시 산출한다 — 이 재산출은 [committed] 가 최신이 아닌 그 한 프레임에만
+ * 쓰이는 임시값이라, 화면에 보이지 않는 구조 변화(예: 앵커 페이지 앞에 페이지가 끼어들어 그
+ * 페이지가 문서 위에서 옮겨진 경우)가 있어도 이 판정 자체는 "재산출이 곧 commit 값과 같다" 는
+ * 가정에 기대지 않는다 — [committed] 와 다른 [current] 는 애초에 재산출 분기로 보낸다.
  */
 internal object InitialPlacementBaseDecision {
     fun usesCurrentTransform(
         userHasTransformed: Boolean,
         committed: CenterTrigger?,
         current: CenterTrigger
-    ): Boolean = userHasTransformed
+    ): Boolean = userHasTransformed || committed == current
 }
 
 /**

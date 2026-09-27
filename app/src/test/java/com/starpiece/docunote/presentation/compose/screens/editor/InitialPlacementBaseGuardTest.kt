@@ -64,7 +64,7 @@ import org.robolectric.shadows.ShadowLog
  * 화면에 보이는 [androidx.compose.runtime.State] 값을 **그대로** 쓴다. 앵커가 페이지 id 로
  * 해상되므로, 앵커 앞에 새 [PermanentPage] 를 끼워 넣어도(문서 id · content 폭 · viewport 크기가
  * 전부 불변인 채) 재산출은 "새 위치의 앵커" 를 가리키는 다른 값을 내지만 화면은 그 commit 이후
- * 움직인 적이 없다 — 이 어긋남이 곧 R1 결함의 관측점이다.
+ * 움직인 적이 없다 — 이 어긋남을 실 노드로 관측한다.
  *
  * @see InitialPlacementBaseDecision
  */
