@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.rendering
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.presentation.compose.screens.CenterTrigger
 import com.starpiece.docunote.presentation.compose.screens.CenterTriggerDecision
 import org.junit.Test
 
@@ -18,26 +19,13 @@ import org.junit.Test
  *   - viewport 게이트가 `width>0 AND height>0` 둘 다 요구함을 확인 — 재사용 도메인 산식
  *     `computeInitialTransform` 의 IDENTITY early-return 게이트와 정합. height 누락 시
  *     IDENTITY 좌상단 고착이 height 축에서 재현되므로 height==0 차단을 단위로 봉인.
- * - `CenterTrigger` 5-field 동치 (distinctUntilChanged 단위): 동일 5값 `==` / documentId 변경 `!=`
+ * - [CenterTrigger] 5-field 동치 (distinctUntilChanged 단위): 동일 5값 `==` / documentId 변경 `!=`
  *   / userHasTransformed 변경 `!=` / viewportHeight 변경 `!=`. 프로덕션 `CenterTrigger` 는
- *   file-private 이므로 동일 5-필드 구조 [TriggerEquivalence] 로 동치 의미를 재현한다.
+ *   `internal` 이라 실 값 타입을 직접 구성해 그 동치를 검증한다.
  *
  * @see CenterTriggerDecision
  */
 class CenterTriggerDecisionTest {
-
-    /**
-     * 프로덕션 file-private `CenterTrigger` 의 동치 비교(distinctUntilChanged) 단위를 재현하는
-     * 테스트 로컬 data class. 동일 5-필드(viewportWidth, viewportHeight, contentWidthPx,
-     * userHasTransformed, documentId) 로 `==` 동치 의미가 프로덕션과 동일함을 검증한다.
-     */
-    private data class TriggerEquivalence(
-        val viewportWidth: Int,
-        val viewportHeight: Int,
-        val contentWidthPx: Float,
-        val userHasTransformed: Boolean,
-        val documentId: DocumentId
-    )
 
     // ── shouldCenter 가드 4-조건 동치 ──────────────────────────────────────────
 
@@ -113,16 +101,16 @@ class CenterTriggerDecisionTest {
     fun trigger_equalsTrue_whenAllFiveFieldsIdentical() {
         // 동일 5값 → `==` true → distinctUntilChanged 재방출 억제.
         val docId = DocumentId("doc-A")
-        val a = TriggerEquivalence(2000, 1200, 1322f, false, docId)
-        val b = TriggerEquivalence(2000, 1200, 1322f, false, docId)
+        val a = CenterTrigger(2000, 1200, 1322f, false, docId)
+        val b = CenterTrigger(2000, 1200, 1322f, false, docId)
         assertThat(a).isEqualTo(b)
     }
 
     @Test
     fun trigger_notEquals_whenDocumentIdChanges() {
         // documentId 변경 → `!=` → D4 문서 swap 재방출 보장.
-        val a = TriggerEquivalence(2000, 1200, 1322f, false, DocumentId("doc-A"))
-        val b = TriggerEquivalence(2000, 1200, 1322f, false, DocumentId("doc-B"))
+        val a = CenterTrigger(2000, 1200, 1322f, false, DocumentId("doc-A"))
+        val b = CenterTrigger(2000, 1200, 1322f, false, DocumentId("doc-B"))
         assertThat(a).isNotEqualTo(b)
     }
 
@@ -130,8 +118,8 @@ class CenterTriggerDecisionTest {
     fun trigger_notEquals_whenUserHasTransformedChanges() {
         // userHasTransformed 변경 → `!=` → false 복귀 재방출 보장(재center 재발화).
         val docId = DocumentId("doc-A")
-        val a = TriggerEquivalence(2000, 1200, 1322f, true, docId)
-        val b = TriggerEquivalence(2000, 1200, 1322f, false, docId)
+        val a = CenterTrigger(2000, 1200, 1322f, true, docId)
+        val b = CenterTrigger(2000, 1200, 1322f, false, docId)
         assertThat(a).isNotEqualTo(b)
     }
 
@@ -139,8 +127,8 @@ class CenterTriggerDecisionTest {
     fun trigger_notEquals_whenViewportHeightChanges() {
         // viewportHeight 변경 → `!=` → height 측정 완료 재방출 보장(height 축 재발화 단위 근거).
         val docId = DocumentId("doc-A")
-        val a = TriggerEquivalence(2000, 0, 1322f, false, docId)
-        val b = TriggerEquivalence(2000, 1200, 1322f, false, docId)
+        val a = CenterTrigger(2000, 0, 1322f, false, docId)
+        val b = CenterTrigger(2000, 1200, 1322f, false, docId)
         assertThat(a).isNotEqualTo(b)
     }
 }

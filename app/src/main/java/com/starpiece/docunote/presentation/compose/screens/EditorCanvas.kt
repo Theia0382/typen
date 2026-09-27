@@ -996,10 +996,10 @@ fun EditorCanvas(
     //   base 분기: [InitialPlacementBaseDecision] 이 현재 변환을 쓸지(사용자 조작 후, 또는
     //   초기 배치 writer 의 마지막 commit 이 지금 트리거와 여전히 같을 때) 초기 배치를
     //   재산출할지(첫 commit 전, 또는 commit 이후 기준 입력이 바뀌었을 때) 가른다 — center
-    //   write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(D5=A 로 첫 렌더 직후 키 입력이
-    //   가능해져 발생 확률이 상향됨) 초기 가로 중앙 정렬이 소실되지 않는다. 재산출 분기의
-    //   viewportSize 인자는 [centerBasisSize] 다(D12=B) — center write 가 commit 하는 기준
-    //   transform 과 동일 basis 여야 한다.
+    //   write 가 아직 진행되지 않은 상태에서 첫 점프가 발생해도(첫 렌더 직후부터 키 입력이
+    //   가능하므로 일어날 수 있다) 초기 가로 중앙 정렬이 소실되지 않는다. 재산출 분기의
+    //   viewportSize 인자는 [centerBasisSize](IME 이전 측정 크기)다 — center write 가 commit
+    //   하는 기준 transform 과 동일 basis 여야 한다.
     LaunchedEffect(pageJumpRequest, viewportSize) {
         val request = pageJumpRequest ?: return@LaunchedEffect
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect
@@ -1086,8 +1086,8 @@ fun EditorCanvas(
         // base 분기 — [InitialPlacementBaseDecision]: 초기 배치 writer 의 마지막 commit 이 지금
         //   트리거와 여전히 같으면 화면에 보이는 현재 변환을 그대로 쓰고(재산출은 문서 구조가
         //   그 사이 바뀌었을 때 다른 값을 낼 수 있어 "화면에 보이지 않는 기준값" 이 될 위험이
-        //   있다), 다르면 재산출한다. 재산출 분기의 viewportSize 인자는 [centerBasisSize] 다
-        //   (D12=B) — center write 가 commit 하는 기준 transform 과 동일 basis 여야 한다.
+        //   있다), 다르면 재산출한다. 재산출 분기의 viewportSize 인자는 [centerBasisSize](IME
+        //   이전 측정 크기)다 — center write 가 commit 하는 기준 transform 과 동일 basis 여야 한다.
         val currentTrigger = CenterTrigger(
             viewportWidth = centerBasisSize.width,
             viewportHeight = centerBasisSize.height,
@@ -2128,8 +2128,8 @@ private fun anyTextMenuRectIntersectsViewport(
  *
  * 동일 5 값이면 `==` 가 true → 재방출 억제. 어느 한 필드라도 변하면 `==` 가 false → 재방출.
  *
- * `internal` 가시성 — [InitialPlacementBaseDecision] 의 순수 단위 테스트가 같은 패키지에서 이
- * 값 타입을 직접 구성해 기준값 분기 판정을 검증한다.
+ * `internal` 가시성 — 순수 단위 테스트(재방출 동치 · [InitialPlacementBaseDecision] 의 기준값
+ * 분기 판정)가 테스트 로컬 재현 없이 이 실 값 타입을 직접 구성해 검증한다.
  */
 internal data class CenterTrigger(
     val viewportWidth: Int,
@@ -2197,13 +2197,17 @@ internal object CenterTriggerDecision {
  *
  * [userHasTransformed] 가 참(사용자가 이미 뷰포트를 조작했다)이면 무조건 현재 변환을 쓴다.
  * 거짓이면 초기 배치 writer 가 이 문서에서 마지막으로 commit 한 트리거([committed])와 지금
- * 시점의 트리거([current])가 같은지로 가른다 — 같으면(문서 · 기하 입력이 그 commit 이후 바뀌지
- * 않았다) 지금 화면의 변환이 곧 그 commit 값과 정확히 같으므로 재산출 없이 그대로 쓴다. 다르면
- * (아직 한 번도 commit 되지 않았거나 commit 이후 기준 입력이 바뀌었다) writer 가 곧 commit 할
- * 값과 같은 초기 배치를 다시 산출한다 — 이 재산출은 [committed] 가 최신이 아닌 그 한 프레임에만
- * 쓰이는 임시값이라, 화면에 보이지 않는 구조 변화(예: 앵커 페이지 앞에 페이지가 끼어들어 그
- * 페이지가 문서 위에서 옮겨진 경우)가 있어도 이 판정 자체는 "재산출이 곧 commit 값과 같다" 는
- * 가정에 기대지 않는다 — [committed] 와 다른 [current] 는 애초에 재산출 분기로 보낸다.
+ * 시점의 트리거([current])가 같은지로 가른다.
+ *
+ * - 같으면 — 초기 배치가 지금의 기준 입력(기준 크기 · 문서 최대 폭 · 문서 id)으로 이미 화면에
+ *   반영됐다. 그 뒤 화면 변환을 바꾼 것은 재-clamp 보정뿐이므로(사용자 조작 · 점프 · 추종 ·
+ *   되돌림은 래치를 세운다) 지금 화면에 보이는 변환이 곧 기준이다. 트리거는 문서 **구조**
+ *   (페이지 수 · 높이)를 담지 않으므로, commit 이후 앵커 페이지 앞에 페이지가 끼어들어도 이
+ *   갈래에 남는다 — 그때 초기 배치를 재산출하면 앵커가 새 문서 위의 다른 위치로 해상되어 화면에
+ *   보이지 않는 기준값이 되기 때문에, 재산출하지 않는 것이 이 갈래의 목적이다.
+ * - 다르면 — 아직 한 번도 commit 되지 않았거나 commit 이후 기준 입력이 바뀌어 writer 가 곧
+ *   재commit 할 창이다. 그 writer 가 commit 할 값과 같은 초기 배치를 다시 산출해 기준으로 쓴다
+ *   (첫 commit 전에 요청이 와도 초기 가로 중앙 정렬을 잃지 않는다).
  */
 internal object InitialPlacementBaseDecision {
     fun usesCurrentTransform(

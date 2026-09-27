@@ -55,8 +55,8 @@ import org.robolectric.shadows.ShadowLog
  * 래치 거짓 구간의 기준값 분기(페이지 점프 · 커서 추종 · 되돌림 노출 공통) 정밀화 —
  * [InitialPlacementBaseDecision] 결선을 실 production [EditorCanvas] 직접 호스팅으로 검증한다.
  *
- * F5(A4 세로 5 장, 사방 914,400 EMU 여백) + page[2] 중앙 앵커([ViewportAnchor] `A2` 동형 —
- * point (3,780,000, 2,000,000))를 [EditorCanvasViewportRestoreGuardTest] 와 공유 오라클로 쓴다
+ * F5(A4 세로 5 장, 사방 914,400 EMU 여백) + page[2] 앵커([ViewportAnchor] — page-local point
+ * (3,780,000, 2,000,000) EMU)를 [EditorCanvasViewportRestoreGuardTest] 와 공유 오라클로 쓴다
  * (첫 컴포지션 배치의 화면 top −2116.93 은 그 클래스가 이미 실측한 값과 동일 조립이라 여기서는
  * 전제로만 재확인한다).
  *
@@ -78,7 +78,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
     private val fullW = 2000
     private val fullH = 1400
 
-    /** F5·A2 와 동형 dpi(160) — Robolectric mdpi 기본 density(1.0)의 실 변환. */
+    /** 오라클 리터럴의 전제 dpi(160) — Robolectric mdpi 기본 density(1.0)의 실 변환. */
     private val dpi = DpiConstants.densityToDpi(1f)
 
     private fun newLayoutEngine(): LayoutEngineImpl = LayoutEngineImpl(
@@ -109,7 +109,7 @@ class InitialPlacementBaseGuardTest : BaseTest() {
         metadata = null
     )
 
-    /** F5 문서 위 page[2] 중앙 근방 앵커 — [EditorCanvasViewportRestoreGuardTest] 의 A2 와 동형. */
+    /** F5 문서 위 page[2] 앵커 — 가로 중앙 · 위에서 2,000,000 EMU(content Y 4091.688539 px @160dpi). [EditorCanvasViewportRestoreGuardTest] 와 같은 값. */
     private fun anchorForPageTwo(document: Document): ViewportAnchor = ViewportAnchor(
         pageId = document.pages[2].id,
         pageIndex = 2,

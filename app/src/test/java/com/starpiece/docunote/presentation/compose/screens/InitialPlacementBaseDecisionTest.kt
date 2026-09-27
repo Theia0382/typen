@@ -7,10 +7,9 @@ import org.junit.Test
 /**
  * [InitialPlacementBaseDecision.usesCurrentTransform] 의 순수 JVM 단위 테스트.
  *
- * [CenterTrigger] 는 이 클래스와 같은 패키지([EditorCanvas.kt] 소속, `internal` 가시성)라 테스트
- * 로컬 재현 없이 실 값 타입을 직접 구성한다([CenterTriggerDecisionTest] 가 file-private 시절
- * `TriggerEquivalence` 로 재현했던 것과 달리, 이 술어의 대상 자체가 `CenterTrigger` 이므로 재현은
- * 판별력을 잃는다 — 실 타입 동치([Any.equals])를 그대로 검증해야 한다).
+ * [CenterTrigger] 는 `internal` 가시성이라 테스트 로컬 재현 없이 실 값 타입을 직접 구성한다 —
+ * 이 술어의 판정 대상 자체가 `CenterTrigger` 동치([Any.equals])이므로, 같은 필드를 흉내 낸
+ * 재현 타입으로는 실 타입의 동치 규칙을 검증하지 못한다.
  *
  * @see InitialPlacementBaseDecision
  */
