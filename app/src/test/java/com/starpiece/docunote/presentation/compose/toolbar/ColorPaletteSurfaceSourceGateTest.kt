@@ -28,9 +28,10 @@ class ColorPaletteSurfaceSourceGateTest {
     /**
      * (a) `PaletteModalWindow` 가 `DialogProperties(usePlatformDefaultWidth = false,
      * decorFitsSystemWindows = false, dismissOnClickOutside = false)` 를 채택하는 유일한 창
-     * 속성 지정점이고(창 속성 여섯 — dim 끔 · 전이 0 · `ADJUST_NOTHING` · `fitInsetsTypes` ·
-     * 창 크기 `MATCH_PARENT × MATCH_PARENT` · gravity `TOP | START` — 은
-     * `configurePaletteModalWindow` 한 곳이 공개 `Window` API 로 건다), 이 파일 비주석 행에
+     * 속성 지정점이고(창 속성 일곱 — dim 끔 · 전이 0 · `ADJUST_NOTHING` · `fitInsetsTypes` ·
+     * 창 크기 `MATCH_PARENT × MATCH_PARENT` · gravity `TOP | START` · 시스템 바 배경 그리기
+     * (`FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`) — 은 `configurePaletteModalWindow` 한 곳이 공개
+     * `Window` API 로 건다), 이 파일 비주석 행에
      * `Popup(`/`PopupProperties(`/`SideEffect` 가 없고 `Dialog(` 호출이 1회뿐이며, 두 카드
      * 콘텐츠 파일 + [RecentColorRow] + [ColorPaletteSelector] 어디에도
      * `Popup(`/`DropdownMenu(`/`Dialog(`/`PopupProperties(`/`DialogProperties(` 호출이 없다 —
@@ -108,6 +109,14 @@ class ColorPaletteSurfaceSourceGateTest {
                     " PaletteModalWindow.kt 한 곳) — 실측=$matches"
             ).that(matches).isEmpty()
         }
+
+        assertWithMessage(
+            "PaletteModalWindow.kt 비주석 행에 addFlags(…FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) 호출이" +
+                " 없다 — 창 관리자가 이 창을 상태바·내비게이션 바 배경 창으로 잡을 때마다 그 바를" +
+                " 불투명으로 바꾸는 것을 막는 플래그가 없다"
+        ).that(ownSource).containsMatch(
+            """addFlags\(\s*[\w.]*FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS\s*\)"""
+        )
     }
 
     /** (b) `ColorPaletteSelector` 소스에 `BackHandler(` 호출이 없다 — `Back` 은 모달 창이 직접 받는다. */

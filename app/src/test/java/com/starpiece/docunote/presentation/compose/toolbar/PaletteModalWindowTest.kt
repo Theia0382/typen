@@ -234,9 +234,10 @@ class PaletteModalWindowTest : BaseTest() {
 
     /**
      * 카드 콘텐츠 자리를 대신하는 탐침 — [Modifier.layout] 의 측정 콜백에서 창 루트 사본의
-     * `width` · `height` · `gravity` 를 **첫 측정 1회만** [recorded] 에 기록한다(이후 측정은
-     * 대화상자 라이브러리가 콘텐츠 크기로 고정한 창 크기가 섞여 판별력을 잃는다). 창은 생산
-     * 코드와 같은 자리·같은 방법(`LocalView.current.parent as DialogWindowProvider`)으로 얻는다.
+     * `width` · `height` · `gravity` · `flags` 를 **첫 측정 1회만** [recorded] 에 기록한다(이후
+     * 측정은 대화상자 라이브러리가 콘텐츠 크기로 고정한 창 크기가 섞여 판별력을 잃는다). 창은
+     * 생산 코드와 같은 자리·같은 방법(`LocalView.current.parent as DialogWindowProvider`)으로
+     * 얻는다.
      */
     @androidx.compose.runtime.Composable
     private fun firstMeasureProbeCardContent(recorded: MutableList<IntArray>) {
@@ -248,7 +249,7 @@ class PaletteModalWindowTest : BaseTest() {
                 .layout { measurable, constraints ->
                     if (recorded.isEmpty()) {
                         val attrs = observedRootAttributes(window)
-                        recorded += intArrayOf(attrs.width, attrs.height, attrs.gravity)
+                        recorded += intArrayOf(attrs.width, attrs.height, attrs.gravity, attrs.flags)
                     }
                     val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
@@ -763,6 +764,41 @@ class PaletteModalWindowTest : BaseTest() {
             .that(gravity).isEqualTo(TopStartGravity)
     }
 
+    // ---- 창 콘텐츠 첫 측정·정착 시점의 시스템 바 배경 그리기 플래그 ----
+
+    /**
+     * 창 콘텐츠 첫 측정 시점의 창 루트 사본과, 열고 유휴가 지난 정착 시점(대화상자 라이브러리가
+     * 창 크기를 콘텐츠 크기로 고정한 뒤의 relayout — 창 관리자가 이 창을 내비게이션 바 배경
+     * 창으로 잡는 단계) 모두 시스템 바 배경 그리기 플래그를 갖는다 — 이 플래그가 없으면 창
+     * 관리자가 이 창을 상태바·내비게이션 바 배경 창으로 잡을 때마다 그 바를 불투명으로 바꾼다
+     * (대화상자 floating 테마는 이 플래그를 스스로 걸지 않는다). 두 값을 단언 전에 모두 읽어 두
+     * leg 의 실패 메시지에 16진으로 함께 싣는다 — 한 [Test] 안이라 첫 실패에서 멈춰도 정착
+     * flags 값이 관측된다.
+     */
+    @Test
+    fun `창 콘텐츠 첫 측정과 정착 시점의 창 루트 사본이 시스템 바 배경 그리기 플래그를 갖는다`() {
+        val recorded = mutableListOf<IntArray>()
+        hostWindow(cardContent = { firstMeasureProbeCardContent(recorded) })
+        open()
+
+        assertWithMessage(
+            "탐침이 측정되지 않았다(기록 수=${recorded.size}) — 창 콘텐츠가 한 번도 측정되지 않아" +
+                " 이 가드가 아무것도 재지 못한다"
+        ).that(recorded).hasSize(1)
+
+        val firstMeasureFlags = recorded.first()[3]
+        val settledFlags = observedRootAttributes(dialogWindow()).flags
+        val observedHex = "첫 측정=0x${firstMeasureFlags.toUInt().toString(16)}," +
+            " 정착=0x${settledFlags.toUInt().toString(16)}"
+
+        assertWithMessage(
+            "첫 측정 창 루트 사본의 flags 에 시스템 바 배경 그리기 비트가 없다 ($observedHex)"
+        ).that(firstMeasureFlags and SystemBarBackgroundsFlagBit).isEqualTo(SystemBarBackgroundsFlagBit)
+        assertWithMessage(
+            "정착 뒤 창 루트 사본의 flags 에 시스템 바 배경 그리기 비트가 없다 ($observedHex)"
+        ).that(settledFlags and SystemBarBackgroundsFlagBit).isEqualTo(SystemBarBackgroundsFlagBit)
+    }
+
     // ---- scrim 그림 여부와 카드 배치 여부의 프레임 동시성 ----
 
     /**
@@ -854,6 +890,13 @@ class PaletteModalWindowTest : BaseTest() {
          * 독립인 오라클이다.
          */
         private const val TopStartGravity = 0x00800033
+
+        /**
+         * 시스템 바 배경 그리기 플래그(`FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`, 비트값
+         * `0x80000000`)의 리터럴 — 생산 식(`WindowManager.LayoutParams` 상수)과 독립인
+         * 오라클이다.
+         */
+        private const val SystemBarBackgroundsFlagBit = Int.MIN_VALUE
 
         /** 8dp 상하 안쪽 여백(생산 코드) 을 더해 최종 카드가 240×300 이 되도록 잡은 콘텐츠 크기. */
         @androidx.compose.runtime.Composable
