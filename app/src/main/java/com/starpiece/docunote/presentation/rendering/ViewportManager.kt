@@ -419,15 +419,18 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
-     * 첫 페이지 전체가 viewport 정중앙에 보이는 초기 배치 [TransformState] 산출 (얇은 위임).
+     * fit-whole 배율 초기 배치 [TransformState] 산출 — 목표점은 뷰포트 앵커 지점, 앵커가
+     * 없으면 첫 페이지 중앙 (얇은 위임, [ViewportCalculator.computeInitialTransform]).
      *
      * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi),
      * pageHeightPx = [computeFirstPageContentHeightPx] (document, dpi) 단일 첫 페이지 높이를
      * 재사용 (DRY / SSoT) 하여 (1) [TransformState.computeFitScale] 로 첫 페이지 전체가
      * 가로·세로 모두 viewport 안에 들어오는 fit-whole scale 을 산출하고, (2) 그 scale 로
-     * [TransformState.centered] 양축 중앙 배치에 위임한 뒤 (3) [constrainTransform]
-     * 정합 (clamp) 을 적용하여 반환한다. pageHeightPx 는 fit scale 과 세로 중앙 offset
-     * 양쪽에서 동일 단일 페이지 높이를 공유한다 (SSoT).
+     * [TransformState.centered] 양축 중앙 배치에 위임한 뒤, (3) [anchor] 가 있으면 그 배치의
+     * offsetX·offsetY 만 [anchorContentPointPx] 가 해상한 앵커 지점을 pivot 에 두는 값으로
+     * 바꾸고(scale 불변), (4) [constrainTransform] 정합 (clamp) 을 적용하여 반환한다.
+     * pageHeightPx 는 fit scale 과 첫 페이지 세로 중앙 offset 양쪽에서 동일 단일 페이지 높이를
+     * 공유한다 (SSoT).
      *
      * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 contentWidthPx <= 0 이면
      * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 퇴화 프레임 / 빈 문서 no-op). 측정 차원
@@ -551,9 +554,11 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      *
      * pivot = [ViewportPivot.center] ([viewportSize]) 을 pointer 좌표로도 transformOrigin
      * provider 로도 그대로 [contentPixelToPageLocalEMU] 에 넘긴다 — 화면 중앙 자체를
-     * hit-test 하는 호출이다. 결과가 null(빈 [Document.pages])이면 캡처도 null. 그 밖에는
-     * hit page 를 [document] 안 순번으로 찾아 [ViewportAnchor.pageIndex] 로 함께 담는다
-     * ([document.pages]가 hit 을 낸 바로 그 목록이므로 순번은 항상 발견된다).
+     * hit-test 하는 호출이다. 결과가 null(빈 [Document.pages], 또는 화면 중앙이 누적 콘텐츠
+     * 세로 범위 밖 — 같은 [viewportSize] 로 [constrainTransform] 을 거친 변환에서는 생기지
+     * 않는다)이면 캡처도 null. 그 밖에는 hit page 를 [document] 안 순번으로 찾아
+     * [ViewportAnchor.pageIndex] 로 함께 담는다 (hit 은 [Document.pages] 순회에서 나오므로
+     * 순번은 항상 발견된다).
      *
      * [viewportSize] 의 width 또는 height <= 0(측정 전)이면 null.
      */

@@ -31,7 +31,7 @@ import kotlin.math.abs
  * [ViewportManagerImpl.captureViewportAnchor] 캡처 산식의 순수 함수 테스트.
  *
  * 오라클은 EMU 리터럴에서 손 계산한 독립값이다 — production 산식을 재호출해 기대값을 만들지
- * 않는다. 허용 오차: px/scale ±0.01(순수 산식), EMU ±10(1 px = 5,715 EMU @160dpi).
+ * 않는다. 허용 오차: px ±0.01 · scale ±0.001(순수 산식), EMU ±10(1 px = 5,715 EMU @160dpi).
  */
 @RunWith(RobolectricTestRunner::class)
 class ViewportAnchorPlacementTest : BaseTest() {
@@ -52,10 +52,10 @@ class ViewportAnchorPlacementTest : BaseTest() {
     }
 
     // ==============================
-    // computeInitialTransform — 앵커 목표점 (U1~U7)
+    // computeInitialTransform — 앵커 목표점
     // ==============================
 
-    /** U1 — 앵커가 해상되면 목표점이 첫 페이지 중앙 대신 앵커 지점이 된다. */
+    /** 앵커가 해상되면 목표점이 첫 페이지 중앙 대신 앵커 지점이 된다. */
     @Test
     fun `computeInitialTransform targets anchor point when anchor resolves by pageId`() {
         val document = buildF5Document()
@@ -72,7 +72,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(3391.688539f)
     }
 
-    /** U2 — pageId 가 문서에 없으면 pageIndex 폴백으로 U1 과 동일한 결과에 수렴한다. */
+    /** pageId 가 문서에 없으면 pageIndex 폴백으로 pageId 로 해상했을 때와 동일한 결과에 수렴한다. */
     @Test
     fun `computeInitialTransform falls back to pageIndex when pageId is absent`() {
         val document = buildF5Document()
@@ -89,7 +89,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(3391.688539f)
     }
 
-    /** U3 — pageId 부재 + pageIndex 가 문서 범위를 넘으면 마지막 페이지로 clamp 된다. */
+    /** pageId 부재 + pageIndex 가 문서 범위를 넘으면 마지막 페이지로 clamp 된다. */
     @Test
     fun `computeInitialTransform clamps out-of-range pageIndex to last page`() {
         val document = buildF5Document()
@@ -106,7 +106,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(7133.420822f)
     }
 
-    /** U4 — 앵커 point 가 페이지 높이를 넘으면 그 페이지 사각형으로 clamp 된다. */
+    /** 앵커 point 가 페이지 높이를 넘으면 그 페이지 사각형으로 clamp 된다. */
     @Test
     fun `computeInitialTransform clamps anchor point exceeding page height`() {
         val document = buildF5Document()
@@ -123,7 +123,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(4912.598425f)
     }
 
-    /** U5 — 마지막 페이지 하단 근처 앵커는 clamp 밴드 하단(bottom-pin)으로 수렴한다. */
+    /** 마지막 페이지 하단 근처 앵커는 clamp 밴드 하단(bottom-pin)으로 수렴한다. */
     @Test
     fun `computeInitialTransform bottom-pins anchor near last page end`() {
         val document = buildF5Document()
@@ -141,7 +141,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
     }
 
     /**
-     * U6(대조) — anchor = null 은 앵커 없는 현행 fit-whole(첫 페이지 중앙) 과 일치한다. 기대값은
+     * 대조 — anchor = null 은 앵커 없는 현행 fit-whole(첫 페이지 중앙) 과 일치한다. 기대값은
      * F5 EMU 로부터 독립 계산한 리터럴이며, anchor 를 생략한 호출과의 `==` 비교가 아니다(같은
      * 코드 경로의 자기 비교는 판별력이 없다).
      */
@@ -156,7 +156,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(result.offsetY).isWithin(PX_TOLERANCE).of(316.775071f)
     }
 
-    /** U7 — 문서 최대 폭이 viewport 대비 매우 넓어 fit scale 이 하한(0.25)에 걸리는 경우, 가로 앵커가 살아남는다. */
+    /** 문서 최대 폭이 viewport 대비 매우 넓어 fit scale 이 하한(0.25)에 걸리는 경우, 가로 앵커가 살아남는다. */
     @Test
     fun `computeInitialTransform preserves anchor horizontal position when fit scale hits floor`() {
         val document = buildFWideDocument()
@@ -173,10 +173,10 @@ class ViewportAnchorPlacementTest : BaseTest() {
     }
 
     // ==============================
-    // captureViewportAnchor (U8~U11)
+    // captureViewportAnchor
     // ==============================
 
-    /** U8 — 화면 중앙 pivot 이 가리키는 페이지 지점을 그대로 캡처한다. */
+    /** 화면 중앙 pivot 이 가리키는 페이지 지점을 그대로 캡처한다. */
     @Test
     fun `captureViewportAnchor resolves the page point under the viewport center`() {
         val document = buildF5Document()
@@ -191,7 +191,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(abs(anchor.point.y - 10_453_500L)).isAtMost(EMU_TOLERANCE)
     }
 
-    /** U9 — U1 이 산출한 배치를 그대로 캡처하면 원 앵커로 세로 왕복한다(가로는 clamp 수렴이라 페이지 중앙). */
+    /** pageId 로 해상한 앵커 배치를 그대로 캡처하면 원 앵커로 세로 왕복한다(가로는 clamp 수렴이라 페이지 중앙). */
     @Test
     fun `captureViewportAnchor round-trips the vertical component of an anchor placement`() {
         val document = buildF5Document()
@@ -212,7 +212,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
     }
 
     /**
-     * U10 — 폭이 다른 페이지가 섞인 문서를 확대해 viewport 중앙이 좁은 페이지 옆 회색 여백에
+     * 폭이 다른 페이지가 섞인 문서를 확대해 viewport 중앙이 좁은 페이지 옆 회색 여백에
      * 있으면, 캡처된 X 는 그 페이지 사각형 경계(0)로 clamp 된다(가로 clamp 특성 고정).
      */
     @Test
@@ -229,7 +229,7 @@ class ViewportAnchorPlacementTest : BaseTest() {
         assertThat(abs(anchor.point.y - 3_870_000L)).isAtMost(EMU_TOLERANCE)
     }
 
-    /** U11(대조) — 측정 전(0x0) viewport 는 캡처를 방어적으로 null 강등한다. */
+    /** 대조 — 측정 전(0x0) viewport 는 캡처를 방어적으로 null 강등한다. */
     @Test
     fun `captureViewportAnchor returns null before measurement`() {
         val document = buildF5Document()
