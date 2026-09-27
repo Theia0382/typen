@@ -272,16 +272,18 @@ setContent 가 세우는 최상위 사슬은 바깥에서 안으로 다음 순�
 
 back 은 활성 콜백 중 가장 나중에 등록된 것이 받는다. Activity 는 onCreate 에서 항상 활성인 콜백(`finish()`)을 등록하고, 합성 쪽 처리기는 합성 시점에 등록되므로 합성 쪽이 먼저 받는다 — 이 우선순위는 등록 순서에 의존한다. 툴바 표면의 처리기는 Editor 화면 본문보다 나중에 합성되는 툴바 패널 안에서 등록되므로 메뉴 닫기 처리기보다 먼저 받는다.
 
+색상 팔레트 모달 창이 떠 있으면 back 은 이 표의 처리기보다 그 창이 먼저 받는다 — focus 를 갖는 대화상자 창이 자신의 back 디스패처에 콜백을 두며, 창 안 색상 코드 칸의 소프트 키보드가 떠 있으면 IME 콜백이 그 뒤에 등록되어 먼저 받는다. 그래서 첫 back 은 키보드만 내리고, 다음 back 이 창을 닫으며(선택은 닫힘의 양보 해제가 접는다), 그 뒤의 back 이 아래 표로 온다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 · §24.5 back 행).
+
 | 순위 | 처리기 | 활성 조건 | 동작 |
 |---|---|---|---|
-| 1 | 툴바 표면의 열림 처리기 — 색상 팔레트 팝업과 드롭다운(글자 크기 · 용지 · 여백 — Material 드롭다운 골격이 열림 동안 처리기를 등록한다) | 그 표면이 열려 있을 때 | 그 표면 닫기 |
+| 1 | 툴바 표면의 열림 처리기 — 드롭다운(글자 크기 · 용지 · 여백 — Material 드롭다운 골격이 열림 동안 처리기를 등록한다) | 그 표면이 열려 있을 때 | 그 표면 닫기 |
 | 2 | Editor 화면의 메뉴 닫기 처리기 | element 컨텍스트 메뉴 신호 또는 텍스트 메뉴 신호가 있을 때 | 메뉴 닫기 · 선택 접기([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5 back 행) |
 | 3 | 내비게이션 호스트의 back 처리 | 백 스택에 이전 항목이 있을 때 | 현재 destination pop |
 | 4 | Activity 콜백 | 항상 | `finish()` |
 
 Library 루트(백 스택 항목 1개)에서 back 을 누르면 Activity 콜백이 Activity 를 종료한다 — Android 12 이상의 루트 런처 Activity 기본 동작(종료하지 않고 task 를 뒤로 보냄)을 따르지 않으며, 다음 진입은 Activity 생성 경로를 탄다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:setupBackPressHandler` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt:FontSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MarginPresetDropdown`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:setupBackPressHandler` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt:FontSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:PageSizeDropdown` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:MarginPresetDropdown`
 
 ### 4.5 텍스트 클립보드 host [계약]
 
@@ -694,10 +696,10 @@ coordinator 가 composition 수명이므로 Activity 재생성에서 조합 버�
 
 - 첫 합성에서 IME 통로 필드에 focus 를 요청한다.
 - 재획득 효과는 필드가 focus 를 잃었고 편집형 양보 카운터가 0 이면 다시 요청한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.1 · [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화)).
-- 편집형 양보 카운터는 Editor 화면이 보유하고, 툴바 패널의 양보 신호 콜백으로 여백 · 용지 mm 필드와 색상 HEX 필드의 양보를 받는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.2).
+- 편집형 양보 카운터는 Editor 화면이 보유하고, 툴바 패널의 양보 신호 콜백으로 여백 · 용지 mm 필드(focus 실전이형)와 색상 팔레트 모달 창(열린 동안 내내 — 컴포지션 수명형)의 양보를 받는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.2). 색상 팔레트 모달 창이 열린 동안 키 · IME 는 그 창이 받는다 — Activity window 의 키 라우팅 전제의 명시 예외다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.3 · §18.9).
 - IME 세션 활성 전이 효과가 활성이 composition 에 반영된 뒤 필드에 focus 를 요청한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.3 · [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존)).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:ImeFocusReclaimEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReclaimImeFocus` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:EditableFocusClaimState` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:editableFocusClaim`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:ImeFocusReclaimEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReclaimImeFocus` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimState.kt:EditableFocusClaimState` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/EditableFocusClaimModifier.kt:editableFocusClaim` · `:EditableFocusClaimHold`
 
 ### 13.3 IME 세션 상태와 트리거 결선 [계약]
 
@@ -899,7 +901,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 
 코드 대응(대표 앵커 — 툴바 패널): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel`
 
-탭 패널의 스크롤은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §19, 페이지 설정 표면은 §26, 순서 조정 표면은 §28.3, 색상 선택 표면의 IME 중립은 §18.9, 팔레트 최근 사용 색은 §29 가 규정한다. 본 절은 패널의 구성과 결선을 규정한다.
+탭 패널의 스크롤은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §19, 페이지 설정 표면은 §26, 순서 조정 표면은 §28.3, 색상 선택 표면(색상 팔레트 모달 창)은 §18.9, 팔레트 최근 사용 색은 §29 가 규정한다. 본 절은 패널의 구성과 결선을 규정한다.
 
 ### 17.1 패널 구성과 탭 [계약]
 
@@ -980,14 +982,15 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 표면 | 여는 자리 | 비고 |
 |---|---|---|
 | element 메뉴 · 텍스트 메뉴 | 콘텐츠 캔버스(§14.4) | 메뉴 골격(`components/`)은 Editor 화면만 소비한다 — 자체 Popup([ADR-0068](/Docs/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택)) · focus 없음 |
-| 색상 팔레트 팝업 | 툴바의 색상 선택 표면 | 행동 계약 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 · §29 |
+| 색상 팔레트 팝업 | 툴바의 색상 선택 표면 트리거 | 색상 팔레트 모달 창(focus 를 갖는 전체 화면 대화상자 창)의 카드 — 창 밖 전체 dim · 바깥 tap 은 닫기만(소비) · 트리거 아래 기준 배치. 행동 계약 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 · §29 |
+| 커스텀 색 편집 팝업 | 색상 팔레트 팝업의 "사용자 지정…" | 같은 창 안에서 색상 팔레트 팝업과 교체되는 카드 — 같은 자리 · 같은 dim · 같은 닫기 규칙. 행동 계약 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 · §29.3 |
 | 앱 바 드롭다운(저장 오류 · 더보기) | 앱 바(§18.1) | focus 를 가질 수 있는 별도 window 표면 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.7 |
 | 시스템 이미지 선택기 | INSERT 이미지 삽입 허브 | 내용 가져오기, MIME `image/*`. 결과 Uri 를 이미지 ViewModel 삽입에 넘긴다 — 삽입 위치 판정은 dispatch 시점 도메인 소관([Image Spec](/Docs/Specs/image/docunote-image-spec)) |
 | 시스템 문서 생성 선택기 | 앱 바 PDF 내보내기 | PDF MIME, 제안 파일명(§9.5) |
 
-메뉴가 떠 있을 때의 back 은 Editor 화면의 back 처리기가 받는다(§4.4 · §12.4).
+메뉴가 떠 있을 때의 back 은 Editor 화면의 back 처리기가 받는다(§4.4 · §12.4). 색상 팔레트 모달 창이 떠 있을 때의 back 은 그 창이 받는다(§4.4).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:imagePickerLauncher` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:insertImage`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt:CustomColorPickerPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:imagePickerLauncher` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:insertImage`
 
 ### 18.5 페이지 패널 [계약]
 

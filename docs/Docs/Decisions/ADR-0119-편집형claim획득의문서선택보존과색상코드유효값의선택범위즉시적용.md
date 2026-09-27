@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 의 색상 코드 경로 — 양보 해제 열거의 인라인 절 접기 · 적용 범위의 각 탭 색상 코드 필드 · 문서 tap 재개의 색상 코드 경로 — [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) 로 부분 대체) |
 | 결정일 | 2026-09-18 |
 | 이슈 | DOCUNOTE-254 |
 | 관련 모듈 | UI 조립 (Editor), Text Editor (선택 소거) |

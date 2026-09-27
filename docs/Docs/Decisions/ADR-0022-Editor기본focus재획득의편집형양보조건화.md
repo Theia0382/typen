@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome "양보 요청은 편집형 필드만 올린다" 항 · Consequences 수용된 비용 1 의 "비편집 위젯은 배선하지 않는다" — 색상 팔레트 모달 창의 컴포지션 수명 양보에 한해 [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 로 부분 대체) |
 | 결정일 | 2026-08-11 |
 | 이슈 | DOCUNOTE-219 |
 | 관련 모듈 | Text Editor (Editor 화면 focus 체제 · 키 라우팅) · UI 조립 (Toolbar 편집형 입력 필드) |

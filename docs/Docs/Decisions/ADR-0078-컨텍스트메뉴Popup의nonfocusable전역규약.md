@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (원칙 문장 "별도 창은 focus 를 갖지 않는다" 의 적용 범위 — 색상 팔레트 모달 창 예외 — [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 로 부분 대체. 컨텍스트 메뉴 골격 규약은 유효) |
 | 결정일 | 2026-09-04 |
 | 이슈 | DOCUNOTE-242 |
 | 관련 모듈 | UI 조립 (Editor), Text Editor, Element Control |
