@@ -1065,7 +1065,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) | 콘텐츠 캔버스 노드 extent 의 플랫폼 예산 절사 채택 | 노드 치수 절사와 원값의 분리(§14.1) |
 | [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) | 미해상 tap 접기 착지의 추종 마크 제외 | 포인터 배치 마크의 제외 조건(§15.2) |
 | [ADR-0104](/Docs/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) | D-pad 클래스 하드웨어 키보드의 navigation 축 자체 처리 | 구성 변경 선언의 navigation 축(§4.3) |
-| [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | IME 세션 상태와 트리거 결선(§13.3). 비활성 전이 항에 색상 팔레트 모달 창 열림을 더하는 부분은 [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체 |
+| [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | IME 세션 상태와 트리거 결선(§13.3). 비활성 전이 · 비트리거 두 항은 [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 가 부분 대체해 소프트 키보드 하강 · 앱 전환 · 편집형 필드 진입을 비활성 전이에 더했고(§13.3 트리거 표의 소프트 키보드 하강 · 편집형 양보 획득 · 앱 전환 행), 비활성 전이 항에 색상 팔레트 모달 창 열림을 더하는 부분은 [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체 |
 | [ADR-0115](/Docs/Decisions/ADR-0115-비collapsed텍스트선택성립시element선택대칭해제) | 비어 있지 않은 텍스트 선택이 성립하면 요소 선택을 해제하는 대칭 규칙 | 선택 수명 결선(§12.4) |
 | [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 | 제스처 writer 의 tick(§15.2) |
 | [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) | IME 세션 활성 전이의 지연 focus 요청과 편집 재개 tap 의 서식 의도 보존 | 활성 전이 뒤 focus 요청(§13.2) |
