@@ -810,7 +810,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 
 코드 대응(대표 앵커 — 뷰포트 변환 보유 · 정변환 권위): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:transformState` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState`
 
-뷰포트 변환은 콘텐츠 캔버스의 composition 상태다(UI-INV2). clamp · 페이지 점프 · 커서 추종 · 가장자리 자동 스크롤 · 되돌림 노출의 산식은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.9.1 · §16 · §20 · §22 · §23 이 소유한다. 본 절은 소비 지점과 writer 사이의 순서 · 래치를 규정한다.
+뷰포트 변환은 콘텐츠 캔버스의 composition 상태다(UI-INV2). clamp · 페이지 점프 · 커서 추종 · 가장자리 자동 스크롤 · 되돌림 노출의 산식은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §11.9.1 · §16 · §20 · §22 · §23 이, 초기 배치의 뷰포트 앵커 복원과 이탈 캡처는 §24 가 소유한다. 본 절은 소비 지점과 writer 사이의 순서 · 래치를 규정한다.
 
 ### 15.1 소비 지점 [계약]
 
@@ -822,10 +822,11 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | 입력 역변환 | 입력 어댑터에 변환 · 변환 원점 provider 로 넘겨 사용 시점에 읽는다 |
 | 메뉴 anchor 정변환 | `pageLocalEmuToScreenPx` 에 변환 provider 로 넘긴다 |
 | chrome 길이 역보정 | 레이어에는 배율 provider(draw 시점), 메뉴 gap · 여유 환산에는 배율 값(§16.2) |
+| 뷰포트 앵커 캡처 | 이탈 시점(`ON_PAUSE` · composition 이탈)에 `captureViewportAnchor` 로 변환 · viewport 크기를 그 순간 한 번 읽는다 — 변환을 쓰지 않으며 프레임마다 읽지 않는다([Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §24.3) |
 
 캔버스 본문이 변환을 값으로 읽으므로, 변환이 바뀌는 프레임마다 캔버스 본문이 재구성 대상이 된다(§3 현행 문단).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:viewportPages` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:getPageViewports` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:screenToContent`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:viewportPages` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:getPageViewports` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:screenToContent` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:captureViewportAnchor`
 
 ### 15.2 writer 와 선언 순서 [계약]
 

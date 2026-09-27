@@ -1419,13 +1419,13 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator — `ViewportManage
 
 | 소비자 | ViewportCalculator | InputCoordinateResolver |
 |--------|:------------------:|:-----------------------:|
-| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프 배치 + 재-clamp — 주 책임) | O (주) | O (부 — `pageOriginContentPx`, 도형 liveShape 프리뷰 owner 원점 주입 + 선택 도형/이미지 ephemeral 렌더 레이어 owner 원점 주입 + 커서 추종 트리거 키의 원점 세로 성분) |
+| EditorCanvas (렌더링 viewport 산출 + content size + 초기/점프 배치 + 재-clamp — 주 책임) | O (주) | O (부 — `pageOriginContentPx`, 도형 liveShape 프리뷰 owner 원점 주입 + 선택 도형/이미지 ephemeral 렌더 레이어 owner 원점 주입 + 커서 추종 트리거 키의 원점 세로 성분 / `pageLocalEmuToScreenPx`, element · 텍스트 컨텍스트 메뉴 anchor 정변환 / `captureViewportAnchor`, 뷰포트 이탈 시점의 앵커 캡처 — §24.3) |
 | EditorInputLayer (터치 좌표 변환 — 주 책임) | O (부 — `constrainTransform` 단독, pan/pinch cascade 매 step) | O (주 — 역·정변환 + element 재귀속의 old/new owner 원점 `pageOriginContentPx`) |
 | InkPreviewLayer (진행 중 손글씨 stroke / ERASER 커서 프리뷰 — §18.1) | — | O (주 — `pageOriginContentPx` 직접 호출, 레이어 내부 해석) |
 
-두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (9 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 도형 liveShape 프리뷰와 선택 도형/이미지 ephemeral 렌더 레이어의 owner 원점 주입, 커서 추종 트리거 키의 세로 성분 산출에 `InputCoordinateResolver.pageOriginContentPx` 를 사용합니다. **InkPreviewLayer 는 예외로 resolver 를 생성 인자로 직접 주입받아 레이어 안에서 owner 원점을 해석합니다** — 진행 중 stroke 의 per-point 갱신이 EditorCanvas 재구성을 유발하지 않게 하기 위한 배치이며, 산출원은 EditorCanvas 경로와 동일한 `pageOriginContentPx` 하나입니다 (SSoT 는 하나). 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
+두 주 소비자 모두 자신의 주 책임 interface 외에 상대 interface 도 일부 사용합니다. EditorInputLayer 는 `constrainTransform` 하나만을 목적으로 `ViewportCalculator` 에 의존하며 (9 메서드 중 다른 메서드는 쓰지 않음), EditorCanvas 는 도형 liveShape 프리뷰와 선택 도형/이미지 ephemeral 렌더 레이어의 owner 원점 주입, 커서 추종 트리거 키의 세로 성분 산출에 `InputCoordinateResolver.pageOriginContentPx` 를, 컨텍스트 메뉴 anchor 배치에 `pageLocalEmuToScreenPx` 를, 뷰포트 이탈 시점의 앵커 캡처에 `captureViewportAnchor` 를 사용합니다. **InkPreviewLayer 는 예외로 resolver 를 생성 인자로 직접 주입받아 레이어 안에서 owner 원점을 해석합니다** — 진행 중 stroke 의 per-point 갱신이 EditorCanvas 재구성을 유발하지 않게 하기 위한 배치이며, 산출원은 EditorCanvas 경로와 동일한 `pageOriginContentPx` 하나입니다 (SSoT 는 하나). 이 교차 의존은 ISP 순도를 완전히 만족시키지 않는 **수용된 긴장**입니다 — 구현체가 `ViewportManagerImpl` 단일이라 인터페이스 추가 분할의 LSP 대체 후보가 없고, 분할 시 DI 등록·양쪽 배선·테스트 fake 가 3중화되는 비용이 ISP 순도보다 크다고 판단해 분할하지 않습니다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageLocalEmuToScreenPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:captureViewportAnchor`
 
 #### 11.9.1 ViewportCalculator [계약]
 
@@ -1901,6 +1901,7 @@ Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_
 | LineStyle → Paint 변환 SSoT | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt` |
 | 좌표 변환 SSoT — EMU ↔ 단위 (Domain) | `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
 | 좌표 변환 SSoT — content ↔ screen 가역 변환 (Domain) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt` |
+| 뷰포트 앵커 값 타입 — 재열기 뷰포트 복원 단위 (Domain, §24) | `app/src/main/java/com/starpiece/docunote/domain/layout/ViewportAnchor.kt` |
 | 화면 합성 (graphicsLayer / content Canvas / sub-Box) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt` |
 | PDF 매체 상수 SSoT | `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt` |
 
@@ -2452,7 +2453,7 @@ EditorCanvas 는 두 시점에 앵커를 **pull 캡처**합니다 — 합성 자
 | 거짓 | 있음 | — | `Retain` — 유지 | 없음 |
 | 거짓 | 없음 | — | `Clear` — 지움 | `null` |
 
-- 사용자 변형 래치는 뷰포트를 실제로 옮긴 write(제스처 · 페이지 점프 · 커서 추종 · 되돌림 노출 — §16.3 5항 · §20.4 6항)가 세우는 값입니다. 래치가 거짓이면 이번 캡처는 진입 배치를 되읽은 것일 뿐 새 정보가 아닙니다.
+- 사용자 변형 래치는 제스처와 페이지 점프(요청을 소비할 때마다), 커서 추종과 되돌림 노출(뷰포트를 실제로 옮겼을 때만)이 세우는 값입니다(§16.3 5항 · §20.4 6항 · [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §15.2). 래치가 거짓이면 이번 캡처는 진입 배치를 되읽은 것일 뿐 새 정보가 아닙니다.
 - 진입 앵커가 있는 무조작 세션은 그 앵커를 재캡처로 덮지 않습니다 — clamp 를 거친 지점이 원 앵커를 덮으면, 사용자가 움직이지 않은 세션을 거칠 때마다 뷰포트가 표류합니다.
 - 진입 앵커도 없는 무조작 세션(순수 fit-whole)은 지움을 통지합니다 — 손상돼 읽기에서 `null` 로 강등된 저장값도 여기서 정리됩니다.
 
