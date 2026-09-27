@@ -66,6 +66,7 @@ MODULE_SPEC_RELPATHS = {
     "image": "image/docunote-image-spec.md",
     "layout-engine": "layout-engine/docunote-layout-engine-spec.md",
     "library": "library/docunote-library-spec.md",
+    "preferences": "preferences/docunote-preferences-spec.md",
     "renderer": "renderer/docunote-renderer-spec.md",
     "shape": "shape/docunote-shape-spec.md",
     "storage": "storage/docunote-storage-spec.md",

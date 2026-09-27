@@ -409,7 +409,7 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
  *   람다. [EditorCanvas] 로 그대로 통과해 초기 center(fit) 기준 높이 산출에 쓰인다 —
  *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
- *   합류시키지 않는 경우(호스트 미결선·테스트) 기존 거동과 항등이도록 한다.
+ *   합류시키지 않는 경우(호스트 미결선·테스트)의 값이며, 그때 초기 center 기준 높이는 뷰포트 높이와 같다.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

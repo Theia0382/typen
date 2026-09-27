@@ -103,7 +103,7 @@ internal fun ColorPaletteSelector(
     customAlpha: Int = 0xFF,
     onFocusClaimChanged: (Boolean) -> Unit = {},
 ) {
-    // 팝업 open 상태 — 임시 UI 상태 (도메인 무접촉, LibraryItemCard.kt:229-242 동형).
+    // 팝업 open 상태 — 임시 UI 상태 (도메인 무접촉, `LibraryItemCard` 의 더보기 메뉴 열림 상태 `menuExpanded` 와 동형).
     var expanded by remember { mutableStateOf(false) }
     // 인라인 커스텀 피커 절 가시 여부 — 기본 접힘.
     var customPickerVisible by remember { mutableStateOf(false) }
