@@ -99,7 +99,7 @@ B4 ~ B20 은 대부분 도형 · 이미지를 나란히 나열하는 코드(쌍 
 | ID | 지점 (앵커) | 할 일 · 결정 | 빠뜨리면 (증상) | 검출 | 계약 정본 |
 |---|---|---|---|---|---|
 | B1 | 조작 ViewModel · controller · rebuilder — 선례 `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ShapeElementRebuilder.kt:ShapeElementRebuilder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` | 새 종류의 ViewModel 을 만들고, 공통 조작 controller 를 새 종류 타입으로 생성하며, 변형 결과로 element 를 다시 만드는 rebuilder 를 구현한다 | 새 종류를 선택 · 변형할 수단이 없다 | 산출물 | [shape Spec §4](/Docs/Specs/shape/docunote-shape-spec) · [image Spec §4](/Docs/Specs/image/docunote-image-spec) |
-| B2 | ViewModel 등록과 획득 — `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shapeViewModel` · `:imageViewModel` | DI 에 ViewModel 정의를 등록하고, Editor 화면이 기존 두 ViewModel 과 같은 방식으로 얻는다 | Editor 진입 시 DI 정의 부재로 편집 화면이 열리지 않는다. 이 정의를 해상하는 테스트는 없다 | 런타임 | [foundation Spec §4.1](/Docs/Specs/foundation/docunote-foundation-spec) · [ui-assembly Spec §10](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B2 | ViewModel 등록과 획득 — `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shapeViewModel` · `:imageViewModel` (부수 검출 가드 `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorInsetSingleCountGuardTest.kt:EditorInsetSingleCountGuardTest` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/PageNavigationGuardHarness.kt:PageNavigationGuardHarness`) | DI 에 ViewModel 정의를 등록하고, Editor 화면이 기존 두 ViewModel 과 같은 방식으로 얻는다 | Editor 진입 시 DI 정의 부재로 편집 화면이 열리지 않는다 | 단위 테스트 (부수 — 실 DI 모듈 위에 실 Editor 화면 호스트를 조립하는 화면 가드가 ViewModel 획득까지 실행해, 정의 부재 예외로 실패한다. 그 가드들이 조립을 우회하게 바뀌면 런타임으로 돌아간다) | [foundation Spec §4.1](/Docs/Specs/foundation/docunote-foundation-spec) · [ui-assembly Spec §10](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
 | B3 | 조작 묶음 조립 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:ElementControllerSet` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:elementControllers` | 조작 묶음의 생성자에 새 controller 와 선택 · 해제 콜백 인자를 더하고, Editor 화면의 조립에서 넘긴다 | controller 인자에 기본값이 없으면 빌드되지 않는다(조작 묶음을 직접 생성하는 기존 테스트 fixture 도 함께 고친다). 선택 · 해제 콜백은 기존 인자처럼 기본값을 두면 빠뜨려도 빌드되고, ViewModel 이 덧씌운 선택 · 해제 부가 동작(도형의 스타일 백업 · 복원 같은)이 호출되지 않는다 | 컴파일* | [ui-assembly Spec §10](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
 | B4 | 교차 종류 선택 해제 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` (각 갈래의 선택 진입 action) | 기존 종류의 갈래마다 새 종류의 해제를 더하고, 새 종류 갈래의 선택 진입 action 은 기존 종류를 모두 해제한 뒤 선택한다. 갈래가 있는지는 A13 이 컴파일로 강제하지만, 그 안의 해제 호출은 강제되지 않는다 | 새 종류를 선택한 채 도형(또는 이미지)을 tap 하면 새 종류의 선택이 풀리지 않아 **두 element 가 동시에 선택**된다 — 핸들 두 벌이 함께 그려지고, 핸들 grab 의 우선순위가 마지막 선택과 무관해진다. 새 갈래 쪽 해제를 빠뜨리면 방향만 바뀐다 | 침묵 | — |
 | B5 | 전체 해제 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:deselectAll` | 새 종류의 해제를 더한다 | 전체 해제를 부르는 경로 — 텍스트 선택 성립, 텍스트 입력이 아닌 모드 진입, long-press 의 보조 해제, 선택 해제 액션(페이지 밖 tap · element 선택 중 페이지 안 텍스트 tap) — 에서 새 종류의 선택만 남는다 | 침묵 | [ui-assembly Spec §12.4](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
@@ -155,7 +155,7 @@ git -c core.quotePath=false grep -nE '도형 ?[·/,] ?이미지|Shape ?[/·] ?Im
 
 두 식 가운데 하나 이상이 적중하는 현행 문서:
 
-- [Overview](/Docs/Overview) · [QA 인덱스](/Docs/QA)
+- [Docs 인덱스](/Docs) · [Overview](/Docs/Overview) · [QA 인덱스](/Docs/QA)
 - [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) · [domain-model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) · [editor Spec](/Docs/Specs/editor/docunote-editor-spec) · [export Spec](/Docs/Specs/export/docunote-export-spec) · [foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) · [gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) · [handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec)
 - [image Spec](/Docs/Specs/image/docunote-image-spec) · [layout-engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) · [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) · [shape Spec](/Docs/Specs/shape/docunote-shape-spec) · [ui-assembly Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec)
 
@@ -179,7 +179,7 @@ git -c core.quotePath=false grep -nE '도형 ?[·/,] ?이미지|Shape ?[/·] ?Im
 
 ## 9. 유지 [위임]
 
-- **갱신 트리거** — [Docs 인덱스](/Docs) §2 문서 갱신 트리거 표의 "`PageElement` 종류 분기 또는 도형 · 이미지 쌍 열거 신설 · 제거" 행이 이 문서를 가리킨다. 그런 코드를 더하거나 없애는 변경은 이 문서의 해당 행을 더하거나 고치거나 결번한다.
+- **갱신 트리거** — [Docs 인덱스](/Docs) §2 문서 갱신 트리거 표의 "`PageElement` 종류 분기(…) 또는 도형·이미지 쌍 열거(…) 신설·제거" 행이 이 문서를 가리킨다. 그런 코드를 더하거나 없애는 변경은 이 문서의 해당 행을 더하거나 고치거나 결번한다.
 - **검출 열** — 한 지점의 검출 기제가 바뀌면(쌍 열거를 포괄 갈래 없는 종류 분기로 바꾸는 등) 그 행의 검출 열을 고친다.
 - **앵커** — 이 문서는 `§0 표기 규약` 을 가지므로 문서 게이트 G3 의 검사 대상이다. 행이 가리키는 심볼이 사라지거나 이름이 바뀌면 error 로 드러난다.
 - **경로** — 컴파일 강제 지점의 KDoc · 주석과 트립와이어의 실패 메시지가 이 문서의 경로(`Docs/Guidelines/element종류추가가이드`)를 가리킨다. 파일명을 바꾸면 그 링크도 함께 고친다.
