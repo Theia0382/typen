@@ -636,7 +636,6 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             DocunoteTheme {
                 ToolbarPanel(
                     formattingState = FormattingViewState(),
-                    renderingState = ToolbarRenderingState(),
                     currentInputMode = InputMode.TextInput,
                     currentPenConfig = PenConfig.default(),
                     onFormatChanged = {},
@@ -726,7 +725,6 @@ class LayoutTabPresetDropdownTest : BaseTest() {
             DocunoteTheme {
                 ToolbarPanel(
                     formattingState = FormattingViewState(),
-                    renderingState = ToolbarRenderingState(),
                     currentInputMode = InputMode.TextInput,
                     currentPenConfig = PenConfig.default(),
                     onFormatChanged = {},

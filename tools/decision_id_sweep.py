@@ -59,11 +59,18 @@ MODULE_SPEC_RELPATHS = {
     "dnote": "dnote/dnote-format-spec.md",
     "domain-model": "domain-model/docunote-domain-model-spec.md",
     "editor": "editor/docunote-editor-spec.md",
+    "export": "export/docunote-export-spec.md",
+    "foundation": "foundation/docunote-foundation-spec.md",
+    "gesture": "gesture/docunote-gesture-spec.md",
     "handwriting": "handwriting/docunote-handwriting-spec.md",
     "image": "image/docunote-image-spec.md",
     "layout-engine": "layout-engine/docunote-layout-engine-spec.md",
+    "library": "library/docunote-library-spec.md",
+    "preferences": "preferences/docunote-preferences-spec.md",
     "renderer": "renderer/docunote-renderer-spec.md",
     "shape": "shape/docunote-shape-spec.md",
+    "storage": "storage/docunote-storage-spec.md",
+    "ui-assembly": "ui-assembly/docunote-ui-assembly-spec.md",
 }
 
 HEADING_RE = re.compile(

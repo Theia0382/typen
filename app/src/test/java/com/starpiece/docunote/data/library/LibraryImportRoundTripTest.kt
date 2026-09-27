@@ -127,8 +127,6 @@ class LibraryImportRoundTripTest : BaseTest() {
  }
 
  fileManager = LocalFileManager(context)
- // safFileBridge 제거 — 1차 (D1) 후 LocalLibraryRepository
- // 에서 사용 0건의 데드 의존이었음. 본 테스트는 path 모드만 사용.
  dnoteSerializer = DnoteDocumentSerializer()
  documentRepository = mockk(relaxed = true)
 

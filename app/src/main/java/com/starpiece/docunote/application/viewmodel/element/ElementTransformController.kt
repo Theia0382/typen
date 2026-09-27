@@ -44,7 +44,7 @@ import kotlin.reflect.KClass
  * - **선택 핸들 document 재정합**: document StateFlow emit 시 [selectedElement] 를 되돌려진 진실로
  *   재동기화(mode-게이트 reconcile-on-emit) — Undo/Redo 로 document 가 되돌아갈 때 핸들 stale 방지.
  *   관찰자는 클래스 말미 `init` 블록에 정의됩니다.
- * - **E4 신호**: [contextMenuRequest] StateFlow 로 longpress 신호 출력.
+ * - **context menu 신호**: [contextMenuRequest] StateFlow 로 longpress 신호 출력.
  *
  * # element 산출 산술은 controller 책임 아님
  *
@@ -157,10 +157,13 @@ class ElementTransformController<E : PageElement>(
      */
     val ephemeralOwnerPageId: StateFlow<PageId?> = _ephemeralOwnerPageId.asStateFlow()
 
-    // ==================== E4 신호 ====================
+    // ==================== context menu 신호 ====================
 
     private val _contextMenuRequest = MutableStateFlow<ContextMenuRequest?>(null)
-    /** longpress 검출 시 emit 되는 context menu 요청 신호 (소비는 E4 영역). */
+    /**
+     * longpress 검출 시 emit 되는 context menu 요청 신호. 소비는 Editor 화면이다(EditorScreen 이
+     * 수집해 액션 hub 로 잇고, EditorCanvas 가 메뉴를 표시한다).
+     */
     val contextMenuRequest: StateFlow<ContextMenuRequest?> = _contextMenuRequest.asStateFlow()
 
     // ==================== grab 스냅샷 (라이프사이클 내부 상태) ====================
@@ -578,7 +581,7 @@ class ElementTransformController<E : PageElement>(
      *
      * committed owner([Document.findOwnerPageId])와 [ephemeralOwnerPageId] 를 비교하여:
      * - **same-page** (owner 불변 — move/resize/rotate) → [EditorCommand.ReplaceOverlay] 단일
-     *   dispatch (기존 경로 보존, 비회귀).
+     *   dispatch.
      * - **cross-page** (mid-drag band-crossing 으로 owner 재귀속됨) → [EditorCommand.RelocateOverlay]
      *   단일 dispatch. [EditorCommand.ReplaceOverlay] 는 대상 page 에 id 부재 시 NoOp 이라 owner page
      *   를 가로질러 relocate 하지 못하므로, remove→add 를 단일 원자 transaction 으로 수행하는 relocate
@@ -636,7 +639,7 @@ class ElementTransformController<E : PageElement>(
                             EditorCommand.RelocateOverlay(committedOwner, ephemeralOwner, element)
                         )
                     } else {
-                        // same-page 이동/resize/rotate — 기존 ReplaceOverlay 경로 보존(비회귀).
+                        // same-page 이동/resize/rotate — ReplaceOverlay 단일 dispatch.
                         editorViewModel.dispatch(EditorCommand.ReplaceOverlay(committedOwner, element))
                     }
                 } else {
@@ -679,7 +682,7 @@ class ElementTransformController<E : PageElement>(
         grabSnapshot = null
     }
 
-    // ==================== E4 신호 트리거 ====================
+    // ==================== context menu 신호 트리거 ====================
 
     /**
      * context menu 요청 — longpress 검출 시 입력 레이어가 호출.
@@ -690,7 +693,7 @@ class ElementTransformController<E : PageElement>(
         _contextMenuRequest.value = ContextMenuRequest(elementId)
     }
 
-    /** context menu 요청 해제 (E4 가 소비 완료 후 호출). */
+    /** context menu 요청 해제 (소비 측이 메뉴를 닫을 때 호출 — 항목 실행 뒤 · 밖 tap · back). */
     fun dismissContextMenu() {
         _contextMenuRequest.value = null
     }

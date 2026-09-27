@@ -17,21 +17,21 @@ import org.koin.core.qualifier.named
  *
  * # 의존성 그래프
  *
- * - [EditorDependencies] + 12개 하위 객체 (PaintPool, TextRenderer, PositionCalculator, ...)
+ * - [EditorDependencies] + 그 안의 협력자 14개 (PaintPool, TextRenderer, PositionCalculator, ...)
  *
  * 이 scope 내에서 `scoped`로 등록되어 동일 라이프사이클을 공유한다.
  *
  * # ID 규칙
  *
- * scope 인스턴스의 ID는 [com.starpiece.docunote.domain.library.model.LibraryItem.id] (UUID).
- * `EDITOR_NEW_ID` sentinel 이 제거되어 항상 유효 UUID 를 사용한다.
+ * scope 인스턴스의 ID는 `editor-` 접두에 [com.starpiece.docunote.domain.library.model.LibraryItem.id]
+ * (UUID)를 붙인 `editor-{itemId}` 다 — 항목마다 하나이며 sentinel 값을 쓰지 않는다.
  *
  * 같은 itemId로 popBackStack 후 재진입 시 새 scope 인스턴스가 생성된다 (이전 scope는 onDispose로 close됨).
  *
- * # Context7 검증
+ * # scope 재생성
  *
- * Koin 3.5.6 scope/scoped 패턴.
- * `getOrCreateScope(scopeId, qualifier)`는 close된 scope를 자동으로 재생성한다.
+ * `getOrCreateScope(scopeId, qualifier)`는 close된 scope를 자동으로 재생성한다 (Koin
+ * scope/scoped 표준 동작).
  *
  * @see com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost
  */

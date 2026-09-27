@@ -71,7 +71,7 @@ internal const val TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP: Int =
  * 있음). [bottomClearanceEmu] 는 하단 anchor 에만 작용한다 — 상단 anchor 산식은 이 인자와 무관하다.
  *
  * 선택 fragment 경로(다중 rect, 선택 영역 전체)와 caret 경로(단일 rect, 영-길이 selection)가
- * 이 한 함수로 수렴한다(D2=C) — 두 경로 모두 "page 귀속 rect 목록" 이라는 같은 입력 모양으로
+ * 이 한 함수로 수렴한다 — 두 경로 모두 "page 귀속 rect 목록" 이라는 같은 입력 모양으로
  * 정규화되므로 anchor 정의가 종류에 따라 갈리지 않는다.
  *
  * editor Spec §24.4 — "anchor 2공급 종류 단일 산식" 조항의 구현(anchor 정의 ·

@@ -129,9 +129,9 @@ import com.starpiece.docunote.domain.layout.model.VisualLineBounds
  * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: LayoutEngine Spec §13.2 — Tier 1
  *                      2,000 / Tier 2 200 (정보적 — PaintPool 위임) / Tier 3 500).
  * @property logger 이음매 불일치([detectSeamMismatch] — spec §3.4.2 규칙 3, I-LE3) 관측 채널.
- *                  default [NoOpLogger] — 기존 조립 지점(테스트 전량 + PDF·썸네일 렌더 스택 조립)은
- *                  명명 인자만 써서 기본 [NoOpLogger] 로 남고, 화면 조립(Presentation DI —
- *                  ViewModelModule.kt:211)만 실 [Logger] 를 주입한다 — PDF·썸네일 경로의 감지는
+ *                  default [NoOpLogger] — 화면 밖 조립 지점(테스트 전량 + PDF·썸네일 렌더 스택 조립)은
+ *                  명명 인자만 써서 기본 [NoOpLogger] 로 남고, 화면 조립(Presentation DI 의
+ *                  `LayoutEngine` factory)만 실 [Logger] 를 주입한다 — PDF·썸네일 경로의 감지는
  *                  의도적으로 무음이다.
  *
  * @see LayoutEngine
@@ -207,7 +207,7 @@ class LayoutEngineImpl(
     )
 
     /**
-     * [detectSeamMismatch] 채록 억제(R16) — 부모 [PageId] 별 마지막으로 채록한
+     * [detectSeamMismatch] 채록 억제 — 부모 [PageId] 별 마지막으로 채록한
      * `(parentEnd, childStart)` 스냅 튜플 조합.
      *
      * 감지 지점은 프레임마다·부모마다 지나는 경로라, 격자 발산이 지속되면 같은 불일치가 매
@@ -401,9 +401,9 @@ class LayoutEngineImpl(
      */
     private fun computeAndCachePermanentPageLayout(page: PermanentPage) {
         val contentArea = computeContentArea(page.pageSettings)
-        //    (-8 = C 정합): getOrComputeLineLayout /
-        // LineLayoutCache.Key.contentWidthEmu / ILineBreaker.calculateLineLayout 모두 Long 격상으로
-        // contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
+        // getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu /
+        // ILineBreaker.calculateLineLayout 은 모두 Long 폭을 받으므로 contentArea.width(Long) 를
+        // narrow 없이 넘긴다.
         val contentWidthEmu = contentArea.width
         val paragraphs = page.flow.paragraphs
 
@@ -444,7 +444,7 @@ class LayoutEngineImpl(
      * `(lastFitParaIndex, lastFitCharInPara)` 를 산출한다. [computeFitRangeForViewport] 에
      * `(startPara, startChar) = (0, 0)`, 상한 `(endPara, endChar) = (P.flow.paragraphs.size, 0)`
      * 로 위임한다 — PermanentPage 전체 fit 판정은 viewport fit 판정의 시작 offset 0 특수형이다
-     * (fit 산식 1벌화, 두 산식이 spaceBefore/spaceAfter 취급에서 어긋나던 발산을 해소).
+     * (fit 산식 1벌화 — 두 판정의 spaceBefore/spaceAfter 취급이 같다).
      *
      * # 산출 패턴 (위임된 실 거동)
      *
@@ -462,8 +462,7 @@ class LayoutEngineImpl(
      *   `(i, endCharOffset)` 반환
      * - 모든 paragraph fit → `(P.flow.paragraphs.size, 0)` 반환 (boundary 만족)
      * - `lines` 가 빈 문단은 spaceBefore·spaceAfter 만 예산에 가산하고 예산 초과와 무관하게
-     *   다음 paragraph 로 진행한다 (구 본문의 `(i, 0)` 반환과 다르다 — 위임의 자연 귀결로 수용된
-     *   divergence, 되돌리지 않는다)
+     *   다음 paragraph 로 진행한다 (위임의 자연 귀결)
      *
      * # spaceBefore / spaceAfter 처리
      *
@@ -996,9 +995,9 @@ class LayoutEngineImpl(
         endChar: Int,
         contentArea: RectEMU
     ): Pair<Int, Int> {
-        //    (-8 = C 정합): getOrComputeLineLayout /
-        // LineLayoutCache.Key.contentWidthEmu / ILineBreaker.calculateLineLayout 모두 Long 격상으로
-        // contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
+        // getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu /
+        // ILineBreaker.calculateLineLayout 은 모두 Long 폭을 받으므로 contentArea.width(Long) 를
+        // narrow 없이 넘긴다.
         val contentWidthEmu = contentArea.width
         val contentHeight = contentArea.height
         var accumulatedHeight = 0L
@@ -2103,7 +2102,7 @@ class LayoutEngineImpl(
      * 본 helper 는 [LayoutEngineImpl.promote] Step 2 안 단 한 번 호출한다 — promote 축의 자식
      * 번역 산식의 단일 진실 공급원이다 (split 축은 `distributeChildrenForSplit` 이 별도 소유).
      *
-     * # 오라클 공백과 T11
+     * # 오라클 공백
      *
      * 둘째 줄의 char 원점 보정은 promote 의 최종 문서에서 관측되지 않는다 — Step 7
      * (`applyTextFlowChange`)의 재유도가 promoted 자식 chain 을 전량 교체하므로, 본 helper 가
@@ -2258,7 +2257,7 @@ class LayoutEngineImpl(
      *    좌표계 안 cursor 의 line top Y — [paragraphIdAtSplitCursor] + `queryCursorPageLocalPosition`,
      *    null 이면 [SplitFailureException]). **측정 프레임**: 이 값은 정렬 *전*(문단 경계 정렬
      *    이전) 레이아웃 기준의 caret line top 이다 — 정렬 후 문서 위에서 재질의하면 rightPart 의
-     *    top(= 이 값 + line 높이)이 나와 값이 달라진다(G3-b·G3-c 가 봉인). Step 4 가 이 값을
+     *    top(= 이 값 + line 높이)이 나와 값이 달라진다(`SplitPageMidParagraphOverflowGuardTest` 가 봉인). Step 4 가 이 값을
      *    직접 쓰는 것은 **mid 국면**뿐이다 — 자식-origin(분배 생략)과 anchor-origin 경계
      *    (`paragraphTopOffsets` 기반 별도 산식)에서는 쓰이지 않는다 (Step 4 참조, ADR-0033).
      * 2. **Step 2** — paragraph 분할 (paragraphs 리스트는 [splitParaIndex] 라는 paragraph
@@ -2430,8 +2429,7 @@ class LayoutEngineImpl(
                     "cursorCharOffset=$cursorCharOffset)"
             )
             val (splitCursorParagraphId, _) = splitCursorParagraph
-            //    (-8 = C 정합): splitLineY 가 Long 으로 격상되어
-            // PointEMU.y(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
+            // splitLineY 는 PointEMU.y 와 같은 Long 이라 narrow 없이 쓴다.
             val splitLineY: Long = queryCursorPageLocalPosition(
                 document = document,
                 pageId = splitOriginPageId,
@@ -2471,7 +2469,7 @@ class LayoutEngineImpl(
             // 분배 분할선도 anchor page-local 이거나(경계/mid), 분배 자체가 없다(자식-origin).
             val (overlaysForOriginal, overlaysForNew) = when {
                 splitOriginPage is EphemeralPage ->
-                    // 자식-origin (D2=A): anchor 가시 밴드는 분할 전후 불변이고 I-EP1 로
+                    // 자식-origin: anchor 가시 밴드는 분할 전후 불변이고 I-EP1 로
                     // overlay 는 그 밴드 위에만 존재 — 분배 판정 없이 전량 잔존 (이동 0).
                     Pair(originalPermanentPage.overlays, emptyList())
                 cursorCharOffset == 0 -> {
@@ -2495,7 +2493,7 @@ class LayoutEngineImpl(
                     // anchor-origin mid: 분할선 = 캐럿 line top (Spec §8.4 문면 그대로 — 무변경).
                     // 금지: 이 분기에서 paragraphTopOffsets[splitParaIndex] 를 쓰면 안 된다 —
                     // 엔진이 받는 문서는 정렬 *후* 문서라 그 값은 rightPart 의 top(= 캐럿 line
-                    // top + lineHeight)이고, D3=A 의 "mid 무변경" 문면과 splitLineY 봉인을 깬다.
+                    // top + lineHeight)이고, 이 분기의 분할선(캐럿 line top) 규정과 splitLineY 봉인을 깬다.
                     val boundaryMetric = ensurePageBoundaryMetric(originalPermanentPage)
                     distributeOverlaysForSplit(
                         overlays = originalPermanentPage.overlays,
@@ -2663,7 +2661,7 @@ class LayoutEngineImpl(
      *
      * - **first**: paragraph 의 [ParagraphId] — [queryCursorPageLocalPosition] 호출에 사용.
      * - **second**: 부모 PermanentPage 의 `flow.paragraphs` 안 0-based index — paragraph 위치
-     *   disambiguate 용 (호출자 영역에서는 본 시점 사용 처 없음, 향후 확장 여지).
+     *   disambiguate 용 (현재 호출자는 이 값을 쓰지 않는다).
      *
      * # 본 helper 의 단순 모델
      *
@@ -2868,7 +2866,7 @@ class LayoutEngineImpl(
                         )
                     )
                 }
-                // ③ 경계 절단 재정규화 (Iter02 Option B) — 자식이 분할 경계를 char-level 로
+                // ③ 경계 절단 재정규화 — 자식이 분할 경계를 char-level 로
                 //   걸침. 이관 문단 head 는 newPermanentPage 가 직접 표시하므로 잔존 자식의
                 //   end 를 문서 끝 마커로 절단. Step 9 cascading reflow 가 실 레이아웃에
                 //   재정합 (merge Step 6 동형 원리).
@@ -3692,14 +3690,14 @@ class LayoutEngineImpl(
      *
      * ```
      * 1. Page 식별 (Document.pages.firstOrNull { it.id == pageId })
-     * 2. contentArea 산출 (게이트 입력 — bounds 검사는 4단계로 이동)
+     * 2. contentArea 산출 (게이트 입력 — bounds 검사는 4단계 게이트가 한다)
      * 3. computePageTextSlice(document, pageId) 로 표시 슬라이스 질의 — 렌더 / hit-test /
      *    caret 이 공유하는 단일 생산자 (Page 미발견 / EphemeralPage orphan → null)
      * 4. 적중 게이트 검사 — `contentArea.contains(p) || (textExtent.contains(p) &&
-     *    pageBounds.contains(p))`(D18=B). textExtent 는 [computeTextExtentPageLocal] 이
-     *    슬라이스에서 산출한다(게이트 밖 → null). 이 순서(슬라이스·owner 해석이 게이트보다
-     *    앞)는 현행(게이트가 슬라이스보다 앞)에서 뒤바뀐 것 — 게이트가 결국 null 을 내는
-     *    여백 탭도 슬라이스·owner 해석을 선행 지불하지만 탭·long-press 경로 한정이라 수용한다
+     *    pageBounds.contains(p))`. textExtent 는 [computeTextExtentPageLocal] 이
+     *    슬라이스에서 산출한다(게이트 밖 → null). 슬라이스·owner 해석이 게이트보다 앞이라
+     *    게이트가 결국 null 을 내는 여백 탭도 슬라이스·owner 해석을 선행 지불하지만
+     *    탭·long-press 경로 한정이라 수용한다
      * 5. slice.entries 순회 + Y hit 검출 (paragraph-level. entry 의 topYInContent/
      *    partialHeight 로 판정 — 누적 산식은 재유도하지 않는다). `visibleLines` 가 비어 있는
      *    entry(경계 스냅이 만든 EMPTY entry)는 이 순회와 아래 7 의 clamp 양쪽 모두에서 판정
@@ -3713,7 +3711,7 @@ class LayoutEngineImpl(
      *    ILineBreaker 또는 격자 발산으로 entry 전부 EMPTY 인 방어 분기)에 한정된다.
      * ```
      *
-     * # 라인 아래 clamp (DOCUNOTE-256 — 적중 게이트 전역 적용, D18=B 로 게이트 자체가 확장)
+     * # 라인 아래 clamp (적중 게이트 안 전역 적용)
      *
      * 적중 게이트 안이지만 어떤 entry 에도 hit 하지 못한 경우(순회가 자연 종료된 경우),
      * X 는 그대로 두고 Y 만 슬라이스의 **마지막 entry(마지막 표시 line)** 로 clamp 하여
@@ -3757,8 +3755,8 @@ class LayoutEngineImpl(
      * @param document hit test 대상 Document
      * @param pageId hit test 대상 Page 의 PageId (PermanentPage / EphemeralPage 모두 가능)
      * @param pointPageLocal Page-local EMU 좌표 (Page 좌상단 = `(0, 0)` 기준)
-     * @return hit 한 텍스트 위치의 [TextHitResult]. 적중 게이트 밖(텍스트 extent 밖 여백,
-     *         D18=B) / Page 미발견 / EphemeralPage orphan / `slice.ownerPermanentPageId` 가
+     * @return hit 한 텍스트 위치의 [TextHitResult]. 적중 게이트 밖(텍스트 extent 밖 여백)
+     *         / Page 미발견 / EphemeralPage orphan / `slice.ownerPermanentPageId` 가
      *         `document.pages` 에서 [PermanentPage] 로 해석되지 않는 경우(프로그래밍 오류 —
      *         유효 Document 에서 도달 불가, 위 H 계열 nullable query 의 null 완화 정책을
      *         그대로 따른다) 케이스는 null. 게이트 안이지만 어떤 entry 에도 hit 하지 못한
@@ -3775,12 +3773,12 @@ class LayoutEngineImpl(
         // 1. Page 식별 (Document.pages.firstOrNull)
         val page = document.pages.firstOrNull { it.id == pageId } ?: return null
 
-        // 2. contentArea 산출 (게이트 입력 — bounds 검사는 4단계 게이트로 이동, D18=B).
-        //    (-8 = C 정합): hitTestInLineLayout(xInContent: Long,
-        // yInParagraph: Long) Long 격상으로 PointEMU.x/y(Long) - RectEMU.left/top(Long) = Long 와 동형 정합.
+        // 2. contentArea 산출 (게이트 입력 — bounds 검사는 4단계 게이트가 한다).
+        //    hitTestInLineLayout 의 xInContent · yInParagraph 는 Long 이라
+        // PointEMU.x/y(Long) - RectEMU.left/top(Long) 결과를 narrow 없이 넘긴다.
         val contentArea = computeContentArea(page.pageSettings)
-        //    (-8 = C 정합): getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu
-        // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
+        //    getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 Long 폭을 받으므로
+        // contentArea.width(Long) 를 narrow 없이 넘긴다.
         val contentWidthEmu = contentArea.width
 
         // 3. 표시 슬라이스 질의 — 렌더 / hit-test / caret 공유 SSoT (ADR-0036). PermanentPage /
@@ -3791,7 +3789,7 @@ class LayoutEngineImpl(
         val ownerParagraphs = owner.flow.paragraphs
 
         // 4. 적중 게이트 — contentArea 안이거나 (텍스트 extent ∩ page bounds) 안이면 hit
-        // 성립(D18=B). contentArea 밖일 때만 extent 를 산출한다 — OR 게이트의 자연 단락 평가이며,
+        // 성립. contentArea 밖일 때만 extent 를 산출한다 — OR 게이트의 자연 단락 평가이며,
         // 정상(fit) 페이지의 흔한 경로(contentArea 안)에서 불필요한 extent 산출을 피한다.
         val insideContentArea = contentArea.contains(pointPageLocal.x, pointPageLocal.y)
         if (!insideContentArea) {
@@ -3857,27 +3855,27 @@ class LayoutEngineImpl(
     }
 
     /**
-     * [hitTestText] 적중 게이트의 텍스트 extent 산출 (D18=B) — `contentArea` 만으로는 놓치는
+     * [hitTestText] 적중 게이트의 텍스트 extent 산출 — `contentArea` 만으로는 놓치는
      * 강제 1줄·1문자를 페이지 경계까지 되찾기 위해, [slice] 가 실제로 그리는 텍스트의
      * page-local bounding box 를 낸다.
      *
      * # 산식
      *
      * 비-EMPTY entry(`visibleLines` 가 [IntRange.EMPTY] 가 아닌 entry) 전수에서:
-     * - `top` = `contentArea.top + min(entry.topYInContent)` — F10(`spaceBefore < 0`, 로드
-     *   전용)에서 음수가 될 수 있다(P93)
+     * - `top` = `contentArea.top + min(entry.topYInContent)` — `spaceBefore < 0`(로드
+     *   전용)에서 음수가 될 수 있다.
      * - `bottom` = `contentArea.top + max(entry.topYInContent + entry.partialHeight)`
-     * - `right` = `contentArea.left + max(그 문단 [ParagraphLineLayout.maxLineWidth])` — 확정
-     *   문면("그 페이지 `line.width` 최댓값")보다 넓은 **문단 전체** 최댓값이다(P95). 정렬
+     * - `right` = `contentArea.left + max(그 문단 [ParagraphLineLayout.maxLineWidth])` — 그
+     *   페이지 표시 line 의 `line.width` 최댓값보다 넓은 **문단 전체** 최댓값이다. 정렬
      *   안전: CENTER/RIGHT 의 line 시작 X 가 문단 전체 최대 폭 기준(TextRendererImpl)이라
      *   글리프 advance 박스가 `[left, left+maxLineWidth)` 를 넘지 않는 것은 이 값일 때만
      *   보장된다. 편차는 문단이 페이지를 걸치고 최대 폭 line 이 다른 페이지에 있을 때만
-     *   생기며 상한은 강제 1문자에서 한 글리프 advance 차(`T66`)
+     *   생기며 상한은 강제 1문자에서 한 글리프 advance 차다.
      * - `left` = `contentArea.left`
      *
      * 비-EMPTY entry 가 하나도 없으면 `null` (게이트는 contentArea 만으로 판정).
      *
-     * # 산출 위치 — `PageTextSlice` 필드 신설 없음 (P92)
+     * # 산출 위치 — `PageTextSlice` 필드 신설 없음
      *
      * extent 의 유일 소비처는 이 게이트다 — 렌더는 소비하지 않으므로 공유 data class
      * ([PageTextSlice] / [ParagraphSliceEntry])를 넓히지 않고 이 메서드가 슬라이스 +
@@ -4616,8 +4614,8 @@ class LayoutEngineImpl(
         val safeCharOffset = charOffset.coerceAtLeast(0)
 
         // Step 2 — contentArea + line layout 조회 (Tier 1 cache hit / miss)
-        //    (-8 = C 정합): getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu
-        // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
+        //    getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 Long 폭을 받으므로
+        // contentArea.width(Long) 를 narrow 없이 넘긴다.
         var displayPage = location.displayPage
         var contentArea = computeContentArea(displayPage.pageSettings)
         var lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
@@ -4664,7 +4662,8 @@ class LayoutEngineImpl(
         // — findParagraphLocation 이 이 paraIndex 를 이 displayPage 로 disambiguate 했다는 것은
         // 그 문단의 표시 line 이 있어야 한다는 뜻이므로, EMPTY 도달은 entry 부재와 동급의
         // 불변식 위반이다. fail-loud. (정규화가 참인 경로에서는 이 arm 이
-        // 구조적으로 도달 불가하다 — ADR-0107 3항, 가드 G15.)
+        // 구조적으로 도달 불가하다 — ADR-0107 3항. 정규화 경로의 무예외 해상은
+        // `LayoutEngineImplCrossEngineVerticalMoveGuardTest` 가 봉인한다.)
         if (entry.visibleLines.isEmpty()) {
             throw IllegalStateException(
                 "Internal: slice entry has empty visibleLines for paraIndex=${location.paraIndexInPermanentPage} " +
@@ -4792,10 +4791,10 @@ class LayoutEngineImpl(
      *
      * 후보 라인이 발견된 표시 페이지와 역매핑 산출 offset 의 귀속 페이지가 어긋나는 교차 세대
      * 이음매 형상의 재확인·보정은 [isAttributedToDisplayPage]·[reconcileCharOffsetWithDisplayPage]
-     * 로 위임된다(D8=B, ADR-0064).
+     * 로 위임된다(ADR-0064).
      *
-     * 후보 확정 뒤 `reconcileCharOffsetWithDisplayPage` 직후를 `logger.debug` 로 채록한다(AC13
-     * 관측 좌석 ⑶) — 문서 끝(반환 null) 경로는 채록하지 않는다.
+     * 후보 확정 뒤 `reconcileCharOffsetWithDisplayPage` 직후를 `logger.debug` 로 채록한다
+     * — 문서 끝(반환 null) 경로는 채록하지 않는다.
      *
      * @see com.starpiece.docunote.domain.layout.LayoutEngine.resolveVerticalNeighbor
      */
@@ -4958,7 +4957,7 @@ class LayoutEngineImpl(
 
     /**
      * 후보 라인 [candidate] 의 역매핑 산출 [resolvedCharOffset] 을 그 라인의 표시 페이지
-     * ([VerticalLineCandidate.displayPageId])와 재확인·정합시킨다(D8=B, ADR-0064).
+     * ([VerticalLineCandidate.displayPageId])와 재확인·정합시킨다(ADR-0064).
      *
      * ⑴ [resolvedCharOffset] 이 그 (line, offset) 쌍이 압축하는 [CursorAffinity] 로 표시
      * 페이지에 귀속되면 그대로 반환(재확인 1회) — 격자 일치 형상의 유일 경로.
@@ -4975,7 +4974,7 @@ class LayoutEngineImpl(
      * 루프·상한이 없다. 재확인 불일치는 어느 경로에서도 예외를 만들지 않는다 — 실패 축은
      * [resolvedCharOffset] 그대로 반환하는 현행 거동이다. 유일한 throw 는 [candidate] 의
      * `displayPageId` 가 같은 질의 안 `document.pages` 에서 사라진 내부 모순이며, 재확인
-     * 판정과는 무관하다(기존 fail-loud ⑤ `:4663` 과 같은 등급).
+     * 판정과는 무관하다([resolveCaretPosition] 의 슬라이스 불변식 위반 fail-loud 와 같은 등급).
      *
      * @return 정합된 charOffset — `[lineStartCharOffset(candidate.lineIndex),
      *         lineEndCaretOffset(candidate.lineIndex)]` 안을 벗어나지 않는다
@@ -5188,8 +5187,8 @@ class LayoutEngineImpl(
         endCharOffset: Int
     ): List<SelectionFragment> {
         // Step 1 — start / end ParagraphLocation 식별 (charOffset disambiguate)
-        // 선택 산출은 affinity 를 받지 않는다 — Downstream 명시로 산출을
-        // 문자 그대로 보존한다(split 기준점과 같은 사유 — 종전 산출 보존, ADR-0107 5항).
+        // 선택 산출은 affinity 를 받지 않는다 — 축이 도달하지 않는 경로라 Downstream 을
+        // 명시한다(split 기준점과 같은 사유 — ADR-0107 5항).
         val startLocation = findParagraphLocation(
             document, startParagraphId, startCharOffset, CursorAffinity.Downstream
         ) ?: return emptyList()
@@ -5252,9 +5251,8 @@ class LayoutEngineImpl(
 
             for (displayPage in displayPagesForParagraph) {
                 val contentArea = computeContentArea(displayPage.pageSettings)
-                //    (-8 = C 정합): getOrComputeLineLayout /
-                // LineLayoutCache.Key.contentWidthEmu Long 격상으로 contentArea.width(Long) 와 동형 정합,
-                // `.toInt()` narrow 자연 해소.
+                // getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu 는 Long 폭을 받으므로
+                // contentArea.width(Long) 를 narrow 없이 넘긴다.
                 val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
 
                 // displayPage 의 viewport 안 line index 범위 + paragraph 시작 Y — computePageTextSlice

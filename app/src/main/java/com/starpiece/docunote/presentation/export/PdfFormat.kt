@@ -30,7 +30,7 @@ object PdfFormat {
     /** 확장자 (dot 제외): "pdf" */
     const val EXTENSION: String = "pdf"
 
-    /** 확장자 (dot 포함): ".pdf" — SAF intent filter 등에서 사용 */
+    /** 확장자 (dot 포함): ".pdf" — PDF 내보내기의 제안 파일명 접미(Editor · Library 진입점) */
     const val EXTENSION_WITH_DOT: String = ".pdf"
 
     // ─────────── MIME 타입 ───────────
@@ -54,9 +54,9 @@ object PdfFormat {
      *
      * # 변환 정확도
      *
-     * Int 나눗셈 (버림). EMU 가 12,700 의 배수가 아니면 1 point 미만 오차 발생.
-     * 일반적인 페이지 크기 (A4 = 7,560,000 EMU = 595.27... pt) 는 정수 변환 시
-     * 595 pt 로 처리되며, 0.27 pt (≈ 0.1 mm) 오차는 시각적으로 무시 가능합니다.
+     * Int 나눗셈 (버림). EMU 가 12,700 의 배수가 아니면 1 point 미만이 잘려 PDF 페이지
+     * 박스가 그만큼 작아진다. A4 는 가로 7,560,000 EMU = 595.28 pt → 595 pt(0.28 pt ≈
+     * 0.1 mm 손실), 세로 10,692,000 EMU = 841.89 pt → 841 pt(0.89 pt ≈ 0.31 mm 손실)다.
      *
      * # 예시
      *

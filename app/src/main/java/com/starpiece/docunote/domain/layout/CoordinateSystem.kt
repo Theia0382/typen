@@ -145,7 +145,7 @@ object CoordinateSystem {
      * - EMU_PER_INCH = 914,400 (ISO/IEC 29500 표준)
      *
      * **CoordinateValidator 통합**:
-     * - pixel 검증: NaN, Infinite 거부 (:175-176 인라인 require — 상한 없음, CoordinateValidator 미경유)
+     * - pixel 검증: NaN, Infinite 거부 ([pixelToEMU] 의 인라인 require — 상한 없음, CoordinateValidator 미경유)
      * - DPI 검증: NaN, Infinite, 유효 범위(72~800) 검증 (PDF 표준 72 허용)
      * - DPI=0 방지
      *

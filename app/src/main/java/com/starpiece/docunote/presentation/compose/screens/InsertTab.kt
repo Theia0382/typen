@@ -97,7 +97,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  * 대상의 스타일을 보여준다" 단일 멘탈 모델. 새 페이지 삽입 / 페이지 삭제 / 이미지 삽입
  * 버튼 / Section 1 도형 타입 grid 는 스타일 편집과 직교한 액션·도구 진입이므로 잔존합니다.
  * Image 선택 중 grid 탭 시 ShapeDrawing 진입 → element 선택 해제(ModeSelectionGuard)
- * → 패널 Shape 모드 자연 복귀 — 기존 불변에 의존하며 신규 게이트 코드가 없습니다.
+ * → 패널 Shape 모드 자연 복귀 — 모드 전이 불변에 기대며 이 전환을 위한 별도 게이트 코드는 없습니다.
  * 모든 Image 테두리 컨트롤의 emit base 는 항상 selectedImageStyle (표시 = base
  * 동일-source) 이며 onImageStyleChanged 단일 콜백 + with* builder 패턴을 따릅니다.
  * 테두리 섹션 아래에는 crop 편집 진입/종료를 토글하는 '자르기' 버튼이 위치합니다
@@ -188,7 +188,7 @@ fun InsertTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // ===== 새 페이지 삽입 (D4=B) — 항상 활성, 대상 해상 부담 없음 =====
+        // ===== 새 페이지 삽입 — 항상 활성, 대상 해상 부담 없음 =====
         OutlinedButton(
             onClick = onPageInsertRequested,
             modifier = Modifier.fillMaxWidth()
@@ -202,7 +202,7 @@ fun InsertTab(
             Text("새 페이지 삽입")
         }
 
-        // ===== 페이지 삭제 (D1=B — 파괴적 삭제, 확인 다이얼로그 게이팅은 호출자 책임) =====
+        // ===== 페이지 삭제 (파괴적 삭제, 확인 다이얼로그 게이팅은 호출자 책임) =====
         OutlinedButton(
             onClick = onPageDeleteRequested,
             enabled = canDeleteCurrentPage,

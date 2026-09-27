@@ -32,7 +32,7 @@ import java.io.OutputStream
  *
  * # 시각 동등성
  *
- * `RenderingPipeline.renderPage` 를 격리된 `PdfRenderingStack` 에서 호출하여 화면
+ * `RenderingPipeline.renderDocument` 를 격리된 `PdfRenderingStack` 에서 호출하여 화면
  * 렌더링과 동일한 결과를 보장합니다. PDF 좌표계 차이 (DPI=72f, EMU→point 변환) 만
  * 존재하며, 텍스트 / 손글씨 / 도형 / 이미지 모두 화면과 동일한 위치·서식으로 출력됩니다.
  *
@@ -91,7 +91,7 @@ interface PdfExporter {
      *    `layoutEngine.layoutDocument(document)` 로 재-layout 을 수행해, 그 스택의 문서를
      *    유일한 렌더 대상으로 반환한다 (페이지 분리 = 이 재-layout 산출의 page sequence)
      * 2. 페이지별 PageSettings 기준 페이지 크기 결정 (EMU → point 변환)
-     * 3. 페이지마다 `startPage` → `renderPage` → `finishPage`
+     * 3. `renderDocument` 호출 — 페이지마다 `startPage`(onPageBegin) → 렌더 → `finishPage`(onPageEnd)
      * 4. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
      * # OutputStream 생명주기

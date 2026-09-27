@@ -102,8 +102,8 @@ import java.io.OutputStream
  * [SavingState.Idle] 전이) 이후의 독립 블록에 두어, `clear` 실패가 [SavingState.Error] 전이나
  * 실패 마커 기록을 유발하지 못하게 한다. [RecoverySnapshotStore.record] / `.clear` 도
  * 각각 `recordSnapshot` / `clearRecoverySnapshot` 이 동형으로 개별 흡수한다 — 마커와
- * 스냅샷은 서로 독립 기록이라 한쪽만 성공하는 상태가 정상 계약이다(I-3). 이 독립성은
- * 취소 축에서도 성립한다 — 성공 소거 사슬과 실패 기록 구간이 각각 하나의
+ * 스냅샷은 서로 독립 기록이라 한쪽만 성공하는 상태가 정상 계약이다(editor Spec §12.1 I-3).
+ * 이 독립성은 취소 축에서도 성립한다 — 성공 소거 사슬과 실패 기록 구간이 각각 하나의
  * [kotlinx.coroutines.NonCancellable] 블록으로 감싸여 있어, 한쪽 정리·기록이 취소
  * 요청과 무관하게 완주할 때 다른 쪽의 시도를 가로막지 않는다.
  *
@@ -118,8 +118,9 @@ import java.io.OutputStream
  * 은 취소 요청의 착지를 막을 뿐 명시적으로 던져진 CE 를 삼키지 않는다) — 이 rethrow 는
  * 더 이상 "저장이 취소됐다"가 아니라 "스토어 구현이 이상 동작했다"는 방어 신호다. 실패 기록 →
  * 확정 재전이 구간 안에서 이 rethrow 가 일어나면 그 구간의 두 번째 [SavingState.Error] 전이
- * (확정 재전이)에 도달하지 못한 채 예외가 전파된다 — I-8("1차 전이가 방출되면 확정 재전이도
- * 반드시 방출된다")의 두 번째 예외이며, 이 경로에서는 실패 Snackbar 표출이 의존하는
+ * (확정 재전이)에 도달하지 못한 채 예외가 전파된다 — editor Spec §21.3 I-8
+ * ("1차 전이가 방출되면 확정 재전이도 반드시 방출된다")의 두 번째 예외이며, 이 경로에서는
+ * 실패 Snackbar 표출이 의존하는
  * `settled` 확정값이 세워지지 않아 표출 유예가 해소되지 않는다.
  *
  * 실패 기록 → 확정 재전이 구간은 `viewModelScope` 취소(`onCleared`) 이후에도 완주하므로,
@@ -196,10 +197,11 @@ class AutoSaveController(
     /**
      * 복구 스냅샷 기록 memo — [RecoverySnapshotStore.record] 가 **성공한** version.
      *
-     * [recordedFailureVersion] 과 동형의 두 번째 memo 축이다(P6). [flushNow] 는
+     * [recordedFailureVersion] 과 동형의 두 번째 memo 축이다. [flushNow] 는
      * [lastFailedVersion] 재진입 경계를 우회하므로, 이 memo 가 없으면 dispose 마다 전체
-     * 문서(media 포함 완전 .dnote 사본)가 재직렬화된다 — 실패 version 당 스냅샷 직렬화를
-     * 최대 1회로 제한하는 것이 C-1 ANR 예산의 핵심 완충이다.
+     * 문서(media 포함 완전 .dnote 사본)가 재직렬화된다 — `onDispose` flush 는 Main 스레드를
+     * 막은 채 도므로, 실패 version 당 스냅샷 직렬화를 최대 1회로 제한하는 것이 그 경로 ANR
+     * 예산의 핵심 완충이다.
      */
     private val recordedSnapshotVersion = MutableStateFlow(-1L)
 
@@ -297,7 +299,7 @@ class AutoSaveController(
      * 스냅샷 캡처 → 직렬화 저장 → 상태 갱신을 [saveMutex] 안에서 수행한다.
      *
      * 진입 즉시 [targetAbsent] latch 를 확인한다 — 세워져 있으면 [libraryRepository] 호출
-     * 자체를 생략하고 즉시 반환한다(R15, 삭제된 항목에 대한 무한 재시도 차단).
+     * 자체를 생략하고 즉시 반환한다(삭제된 항목에 대한 무한 재시도 차단).
      *
      * 캡처는 `version` 을 먼저, `document` 를 그다음에 읽는다 — document 가 version 보다
      * 신선한 것은 안전하지만 역은 저장 유실 오인이기 때문이다. dirty 가 아니면
@@ -356,7 +358,7 @@ class AutoSaveController(
      * `Error(reason, snapshotPreserved = null, settled = false, failedVersion = version)` 로
      * 전이한다 — 통상 실패의 1차 전이는 미확정값이며 확정 재전이가 뒤따른다. 스냅샷 기록(미디어
      * 포함 완전 .dnote 사본 직렬화 + fsync)이 취소되거나 지연되더라도 [savingState] 표면화가
-     * [SavingState.Saving] 에 고착되거나 지연되지 않는다(R14). 마커·스냅샷 기록이 끝나면
+     * [SavingState.Saving] 에 고착되거나 지연되지 않는다. 마커·스냅샷 기록이 끝나면
      * (`TARGET_ABSENT` 가 아닌 경로에서만) `snapshotPreserved` 를 3치 확정값으로 확정 재전이한다.
      *
      * # 실패 시각 단일 생산
@@ -410,7 +412,7 @@ class AutoSaveController(
                     if (ok) recordedSnapshotVersion.value = version
                     ok
                 } else {
-                    true // 같은 version 재실패(flushNow 재시도) — 이미 보존됨, 재직렬화 없음 (C-1)
+                    true // 같은 version 재실패(flushNow 재시도) — 이미 보존됨, 재직렬화 없음 (dispose ANR 예산)
                 }
                 _savingState.value = SavingState.Error(
                     reason,
@@ -445,10 +447,10 @@ class AutoSaveController(
     }
 
     /**
-     * 저장 성공 후 복구 스냅샷을 해소한다 — [clearFailureRecord] 와 동형의 독립 블록이다
-     * (P9(i)). 소거 실패는 저장 성공 판정을 뒤집지 않는다(I-3) — 잔존한 stale 사이드카는
-     * 다음 진입의 세대 대조([RecoverySnapshotStore.findProposable])와 reconcile sweep 이
-     * 회수한다.
+     * 저장 성공 후 복구 스냅샷을 해소한다 — [clearFailureRecord] 와 동형의 독립 블록이다.
+     * 소거 실패는 저장 성공 판정을 뒤집지 않는다(editor Spec §12.1 I-3) — 잔존한 stale
+     * 사이드카는 다음 진입의 세대 대조([RecoverySnapshotStore.findProposable])와
+     * reconcile sweep 이 회수한다.
      */
     private suspend fun clearRecoverySnapshot() {
         try {
@@ -516,8 +518,8 @@ class AutoSaveController(
 
     /**
      * 실패 시점 편집 [document] 를 복구 스냅샷으로 기록한다 — 기록 자체의 실패는 흡수하고
-     * 성패를 반환한다. [recordFailure] 와 동형의 개별 흡수다(I-3) — 한쪽 기록의 실패가
-     * 다른 쪽의 성패를 좌우하지 않는다.
+     * 성패를 반환한다. [recordFailure] 와 동형의 개별 흡수다(editor Spec §12.1 I-3) — 한쪽
+     * 기록의 실패가 다른 쪽의 성패를 좌우하지 않는다.
      *
      * @return 기록이 실제로 성공했으면 `true` — 호출자는 이 값을 [SavingState.Error]
      *   재전이의 `snapshotPreserved` 축으로 그대로 표출하고, 성공했을 때만

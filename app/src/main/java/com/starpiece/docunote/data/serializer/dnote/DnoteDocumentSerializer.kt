@@ -45,7 +45,7 @@ import java.util.zip.ZipOutputStream
  * .dnote (ZIP)
  * ├── mimetype (entry 0, STORED, 고정 내용)
  * ├── media/ (선택, STORED)
- * │ └── image-{uuid}.{ext}
+ * │ └── img-{uuid}.{ext}
  * ├── document.json (DEFLATED level 6)
  * └── manifest.json (DEFLATED, 마지막 entry)
  * ```
@@ -69,16 +69,14 @@ import java.util.zip.ZipOutputStream
  * 및 외부 사용자/리더 도구가 ZIP 컨테이너를 풀지 않고도 표시 이름을 얻을 수 있도록
  * 보조 공급).
  *
- * **변경 사항:**
+ * **manifest.displayName 산출 계약:**
  *
- * - [serialize] (`DocumentSerializer` 인터페이스 구현, 1-arg `(Document, OutputStream)`):
- * `document.metadata?.displayName` 을 자동 추출하여 manifest 에 반영. metadata 미설정
- * 또는 `displayName == null` 이면 빈 문자열 (`""`) 으로 fallback (Library 자가 복구가
+ * [serialize] (`DocumentSerializer` 인터페이스 구현, 1-arg `(Document, OutputStream)`) 은
+ * `document.metadata?.displayName` 을 자동 추출하여 manifest 에 반영한다. metadata 미설정
+ * 또는 `displayName == null` 이면 빈 문자열 (`""`) 으로 fallback 한다 (Library 자가 복구가
  * 파일 이름 등으로 fallback 처리 — `DnoteManifest.displayName` 의 기본값 정책 동일).
- * - **2-arg `serialize(doc, output, displayName: String)` 오버로드 폐기**:
- * displayName 을 외부에서 별도 인자로 전달하는 패턴은 SSoT 에 위배되므로 코드 차원
- * 봉인. 호출처 (예: `LocalLibraryRepository.createDocument` / `rename`) 는 사전에
- * `Document.metadata.displayName` 을 갱신한 뒤 1-arg `serialize` 를 호출한다.
+ * displayName 을 별도 인자로 받는 오버로드는 없다 — 호출처 (예: `LocalLibraryRepository.createDocument`
+ * / `rename`) 는 사전에 `Document.metadata.displayName` 을 갱신한 뒤 1-arg `serialize` 를 호출한다.
  *
  * **manifest.displayName 자동 동기화 흐름:**
  *
@@ -189,7 +187,7 @@ class DnoteDocumentSerializer(
  override fun serialize(document: Document, output: OutputStream) {
  try {
  // displayName SSoT 동기화: Document.metadata.displayName 추출.
- // 호출처는 본 메서드 호출 전에 metadata 를 갱신해야 함 (외부 인자 폐기).
+ // 호출처는 본 메서드 호출 전에 metadata 를 갱신해야 함 (displayName 을 인자로 받지 않는다).
  val displayName = document.metadata?.displayName ?: ""
 
  // — extractAndReplaceImages 가 Page 트리를 traversal 하여 ImageElement
@@ -476,9 +474,9 @@ class DnoteDocumentSerializer(
  for (page in document.pages) {
  for (element in page.overlays) {
  if (element is ImageElement) {
- // referenceKey 중복 시 마지막 등록 우선 (Document 안 동일 referenceKey 의 다중
- // ImageElement 는 정상 시나리오 — 같은 image 의 다중 placement). put 의
- // 마지막 wins 정책으로 단일 byte payload 가 ZIP entry 로 영속화됨.
+ // referenceKey 중복 시 첫 등록 우선 (Document 안 동일 referenceKey 의 다중
+ // ImageElement 는 정상 시나리오 — 같은 image 의 다중 placement). containsKey 로
+ // 이미 등록된 키는 건너뛰어, 단일 byte payload 가 ZIP entry 로 영속화됨.
  if (imageDataMap.containsKey(element.referenceKey)) continue
 
  val bytes = imageByteSourceResolver.resolveBytes(element.referenceKey)
@@ -905,9 +903,6 @@ class DnoteDocumentSerializer(
  }
 
  companion object {
- @Suppress("unused")
- private const val TAG = "DnoteDocumentSerializer"
-
  /** ZIP DEFLATED 압축 강도 (DEFAULT 6). */
  private const val DEFLATE_LEVEL = 6
 
@@ -935,7 +930,7 @@ class DnoteDocumentSerializer(
  * discriminator 추가. 미등록
  * discriminator (예: `"chart"`) 만나면 [kotlinx.serialization.SerializationException]
  * strict-fail (silent drop 차단). kotlinx.serialization 1.7.x 기본값과 동일하나,
- * .dnote 형식 Spec §8.4 에 따라 명시화하여 향후 라이브러리 버전 변경 시
+ * dnote Spec §8.2 에 따라 명시화하여 향후 라이브러리 버전 변경 시
  * `ALL_JSON_OBJECTS` 등의 변경 위험을 차단.
  */
  @OptIn(ExperimentalSerializationApi::class)
@@ -950,7 +945,7 @@ class DnoteDocumentSerializer(
  /**
  * mimeType → 파일 확장자 매핑.
  *
- * 지원 형식: PNG / JPEG / WebP. (부터 활성화)
+ * 지원 형식: PNG / JPEG / WebP.
  *
  * @throws IllegalArgumentException 지원하지 않는 mimeType
  */

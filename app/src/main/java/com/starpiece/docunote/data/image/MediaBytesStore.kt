@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * # 단일 인스턴스 (DI singleton)
  *
- * 본 클래스는 [com.starpiece.docunote.di.ViewModelModule] 안 `single` 로 등록되어 process
+ * 본 클래스는 [com.starpiece.docunote.di.dataModule] 안 `single` 로 등록되어 process
  * 전역 1 인스턴스로 공유된다 — Editor / Library / PdfExporter / ThumbnailGenerator 모든 wire
  * site 가 동일 인스턴스를 참조해야 referenceKey → byte 매핑이 일관 보존된다.
  *
@@ -36,11 +36,15 @@ import java.util.concurrent.ConcurrentHashMap
  * `Dispatchers.IO` byte 추출 ↔ 렌더링 thread (Compose Canvas) 의 read 가 서로 다른 thread
  * 에서 동시 진입할 수 있다.
  *
- * # 메모리 정책
+ * # 메모리 정책 — 회수 미호출 (현행 사실)
  *
- * 본 store 는 단순 in-memory `ConcurrentHashMap` 입니다. Document close /
- * 사용자 다른 문서 진입 시 명시적 [clear] 또는 [removeBytes] 호출이 필요합니다 (Editor scope
- * close 시점). 메모리 압박 정책 (LRU 제한 / disk cache fallback) 은 현재 미적용입니다.
+ * 본 store 는 단순 in-memory `ConcurrentHashMap` 이며 상한이 없다. [removeBytes] / [clear] 는
+ * 어느 production 경로에서도 호출되지 않는다 — 이미지를 삭제해도, Editor scope 가 close 돼도
+ * 등록된 byte 는 그대로 남는다. 단순히 그 시점에 회수를 붙이면 두 가지가 깨진다: 삭제를
+ * Undo 로 되돌려도 byte 가 이미 없어 이미지가 복원되지 않고, scope close 뒤에도 ON_PAUSE
+ * 즉시 저장 · "지금 저장" 이 이어질 수 있어 저장 시점에 참조하는 byte 가 없어진다 — 두 경우
+ * 모두 media 가 누락된 채 기록되어 그 `.dnote` 파일이 다시 열리지 않는다. 회수 자체는 목표
+ * 설계다(참고: Image Spec §3.1). 메모리 압박 정책 (LRU 제한 / disk cache fallback) 도 미적용.
  *
  * # `android.*` / `androidx.*` 의존 0
  *
@@ -82,17 +86,17 @@ class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
  }
 
  /**
- * [referenceKey] 매핑 제거 (image 삭제 등 mutation 후 호출).
+ * [referenceKey] 매핑을 제거한다.
  *
- * 호출자는 [com.starpiece.docunote.application.viewmodel.ImageViewModel.deleteSelectedImage]
- * 등 image 제거 흐름에서 본 메서드를 호출하여 store 누적 메모리 회수.
+ * 현재 어떤 production 호출자도 없다 — 클래스 KDoc "메모리 정책" 절이 그 이유를 적는다.
  */
  fun removeBytes(referenceKey: String) {
  map.remove(referenceKey)
  }
 
  /**
- * store 안 모든 매핑 제거 (Editor scope close / 다른 문서 진입 시).
+ * store 안 모든 매핑을 제거한다. [removeBytes] 와 마찬가지로 현재 어떤 production
+ * 호출자도 없다.
  */
  fun clear() {
  map.clear()

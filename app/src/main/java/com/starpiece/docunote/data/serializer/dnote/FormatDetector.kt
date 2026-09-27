@@ -190,7 +190,8 @@ object FormatDetector {
 /**
  * 문서 형식 식별 결과.
  *
- * 향후 .docx 등 추가 시 enum 확장 (OCP 준수). 현재는 .dnote 단일 + UNKNOWN.
+ * 현재는 `.dnote` 단일 + [UNKNOWN] 두 값만 가진다(`.docx` 등 다른 형식은 지원하지 않는다 —
+ * ADR-0004).
  *
  * - [DNOTE]: Docunote 독자 형식 (.dnote, ZIP 컨테이너)
  * - [UNKNOWN]: 식별되지 않은 형식

@@ -12,7 +12,9 @@ package com.starpiece.docunote.presentation.input
  *
  * **Design Rationale**:
  * - InputMode는 순수한 UI state (비즈니스 로직 아님)
- * - Configuration change 시 복원 필요 (화면 회전)
+ * - Activity 재생성 시 복원 필요 (시스템 글꼴 크기 · 언어 · 야간 모드 · density 변경 등 — 회전 ·
+ *   하드웨어 키보드 연결 · 키보드 숨김 · navigation 축은 Activity 가 자체 처리해 재생성하지 않는다,
+ *   ui-assembly Spec §4.3)
  * - ViewModel에 저장 시 불필요한 복잡도 증가
  * - Compose State Hoisting 패턴 준수
  *

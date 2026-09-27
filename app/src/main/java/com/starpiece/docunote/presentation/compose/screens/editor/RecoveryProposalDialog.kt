@@ -18,7 +18,8 @@ import androidx.compose.ui.window.DialogProperties
  * `dismissOnClickOutside` 를 모두 `false` 로 고정한다. 편집 세션(`EditorContent`)이
  * composition 되기 전에 사용자가 [onRecover](복구) 또는 [onDiscard](폐기) 중 하나를 명시
  * 선택하게 강제하는 것이 이 다이얼로그의 존재 이유다 — 선택 전에는 자동 저장이 기동하지
- * 않으므로, 미선택 상태에서 복구 스냅샷이 무통보로 소멸하는 경로가 구조적으로 없다.
+ * 않는다. 다만 Library 이름 변경이 본 파일 수정 시각을 바꾸면 다음 진입의 제시 판정이
+ * 미선택 사이드카를 지운다.
  *
  * @param message 표시할 본문 — 실패 시각·사유(+ 재진입 로드 실패라면 그 사유까지 병기)를
  *   조합한 값. 문면 조립 자체는 이 Composable 의 책임이 아니다(호출자가 순수 함수로

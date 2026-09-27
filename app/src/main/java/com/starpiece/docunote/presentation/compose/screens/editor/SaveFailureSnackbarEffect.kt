@@ -107,8 +107,8 @@ internal fun SaveFailureSnackbarEffect(
                     // 의미만 갖는다. 명시 dismiss 를 두지 않는 이유는 클래스 KDoc 참조.
                     SaveFailurePresentation.Hide -> Unit
                     is SaveFailurePresentation.Show -> while (true) {
-                        // 표출 개시 캡처(sticky) — 상주 중 전진은 아래 tracker 가 담당한다(D22 —
-                        // 억제 기준선의 표출 기간 추적).
+                        // 표출 개시 캡처(sticky) — 상주 중 전진은 아래 tracker 가 담당한다
+                        // (억제 기준선의 표출 기간 추적).
                         shownIdentity = saveFailureSuppressionIdentity(currentState.value) ?: shownIdentity
                         // 상주 표출 — showSnackbar 는 dismiss(X·접근성 semantics) 또는 상류 신규
                         // 방출(collectLatest 취소)로만 반환한다. action 은 공유 host content 가

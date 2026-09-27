@@ -13,8 +13,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Docunote">
 
-        <!-- DOCUNOTE-132: 단일 Activity (EditorActivity → MainActivity rename) -->
-        <!-- DOCUNOTE-139: launchMode=singleTop — ACTION_VIEW warm start 시 onNewIntent 활성화 -->
+        <!-- 단일 Activity 구성. launchMode=singleTop — ACTION_VIEW warm start 시 onNewIntent 활성화 -->
         <activity
             android:name=".presentation.view.MainActivity"
             android:exported="true"
@@ -28,8 +27,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- DOCUNOTE-127: .dnote 파일 열기 (vendor MIME 매칭) -->
-            <!-- DOCUNOTE-132: deep link 처리는 DOCUNOTE-139 예정 -->
+            <!-- .dnote 파일 열기 (vendor MIME 매칭) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -39,7 +37,7 @@
                 <data android:scheme="file" />
             </intent-filter>
 
-            <!-- DOCUNOTE-127: .dnote 파일 열기 (확장자 패턴 매칭, vendor MIME 미인식 폴백) -->
+            <!-- .dnote 파일 열기 (확장자 패턴 매칭, vendor MIME 미인식 폴백) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

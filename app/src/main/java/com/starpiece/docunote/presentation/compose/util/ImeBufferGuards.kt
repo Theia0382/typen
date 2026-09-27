@@ -82,7 +82,7 @@ internal enum class ImeRejectReason {
     /** 편집이 버퍼 끝이 아닌 중간에서 일어났다 — [ImeEditSpan.suffixLength] != 0. */
     MID_BUFFER_EDIT,
 
-    /** 제거를 동반한 편집인데, 버퍼가 관측하지 못한 사이 모델이 밖에서 바뀌었다 (D7). */
+    /** 제거를 동반한 편집인데, 버퍼가 관측하지 못한 사이 모델이 밖에서 바뀌었다. */
     OUT_OF_BAND_REMOVAL,
 
     /** 제거된 문자열이 모델 커서 직전 텍스트의 접미와 일치하지 않는다. */
@@ -121,12 +121,12 @@ internal const val IME_PRECEDING_TEXT_WINDOW = 64
  *    [ImeRejectReason.WINDOW_EXCEEDED]; [ImeModelObservation.textBeforeCursor] 가 `null` 이면
  *    [ImeRejectReason.CURSOR_UNRESOLVED].
  * 4. 이어서 [expectation] 이 있고 커서 또는 문서 버전이 [observation] 과 다르면
- *    [ImeRejectReason.OUT_OF_BAND_REMOVAL](D7 — 버퍼가 보지 못한 모델 위의 제거는 문자가
+ *    [ImeRejectReason.OUT_OF_BAND_REMOVAL](버퍼가 보지 못한 모델 위의 제거는 문자가
  *    우연히 일치해도 거부한다), 아니면 [ImeModelObservation.textBeforeCursor] 가 제거된
  *    문자열로 끝나지 않으면 [ImeRejectReason.PRECEDING_TEXT_MISMATCH](문단 지역 창이 제거
  *    길이보다 짧으면 자연히 실패하므로 문단 선두는 fail-closed 다).
  * 5. 순수 삽입(제거 없음)은 [expectation] 과 무관하게 `null` — 모델 커서가 진실이고 삽입은
- *    그 자리에 착지한다(D7).
+ *    그 자리에 착지한다.
  */
 internal fun assessImeMappingHealth(
     span: ImeEditSpan,
@@ -137,7 +137,7 @@ internal fun assessImeMappingHealth(
 
     if (span.suffixLength != 0) return ImeRejectReason.MID_BUFFER_EDIT // ②
 
-    if (span.removedText.isEmpty()) return null // ⑤ 순수 삽입 — 기대 불일치와 무관하게 건전(D7)
+    if (span.removedText.isEmpty()) return null // ⑤ 순수 삽입 — 기대 불일치와 무관하게 건전
 
     // ③ 제거 동반 편집의 입력 자격 검사 — 상한의 집행자는 이 함수 자신이다.
     if (observation.windowChars < IME_PRECEDING_TEXT_WINDOW ||

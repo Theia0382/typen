@@ -13,16 +13,15 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  *
  * # [RenderingPipeline] interface
  *
- * `pipeline` 필드 타입은 [RenderingPipeline] interface 입니다. 호출자 ([PdfExporterImpl]) 는 진입점
- * (`renderPage` / `renderDocument` / `renderViewport` / `invalidateAllCaches`) 만 사용합니다.
+ * `pipeline` 필드 타입은 [RenderingPipeline] interface 입니다. 호출자 ([PdfExporterImpl]) 는
+ * 그 진입점 가운데 `renderDocument` 만 사용합니다.
  *
  * # 격리 보장
  *
  * - 매 PDF Export 호출마다 [PdfRenderingStackFactory.create] 가 새 인스턴스 그래프를
  *   생성합니다. Editor 의 활성 [RenderingPipeline] / [PositionCalculator] /
  *   [LayoutEngine] 인스턴스는 절대 재사용하지 않습니다.
- * - viewport / screenSize / scale 상태가 격리되어 동시성 / 멱등성을 보장합니다
- *  .
+ * - viewport / screenSize / scale 상태가 격리되어 동시성 / 멱등성을 보장합니다.
  *
  * # [document] — 유일한 렌더 대상
  *
@@ -44,7 +43,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * @property pipeline 격리된 [RenderingPipeline] 인스턴스
  * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
  * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (`getDPI() ==`
- *   [PdfRenderingStackFactory.PDF_DPI]) — [document] 와 동일 인스턴스를 hold
+ *   [PdfRenderingStackFactory.PDF_DPI]) — 문서를 보유하지 않고 density 만 보유한다
  * @property document [create] 인자를 [layoutEngine]`.layoutDocument` 로 재-layout 한 산출
  *   — 이 스택의 유일한 렌더 대상
  *

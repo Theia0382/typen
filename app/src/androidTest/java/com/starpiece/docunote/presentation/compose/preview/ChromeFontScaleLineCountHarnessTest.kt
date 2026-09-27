@@ -57,7 +57,6 @@ import com.starpiece.docunote.presentation.compose.toolbar.DrawTab
 import com.starpiece.docunote.presentation.compose.toolbar.InsertTab
 import com.starpiece.docunote.presentation.compose.toolbar.LayoutTab
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
-import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.AfterClass
 import org.junit.Before
@@ -317,7 +316,6 @@ class ChromeFontScaleLineCountHarnessTest {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     ToolbarPanel(
                         formattingState = FormattingViewState(),
-                        renderingState = ToolbarRenderingState(),
                         currentInputMode = InputMode.TextInput,
                         currentPenConfig = PenConfig.default(),
                         onFormatChanged = {},

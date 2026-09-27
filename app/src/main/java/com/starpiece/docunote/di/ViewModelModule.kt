@@ -86,17 +86,7 @@ private val RASTER_PAINT_POOL: Qualifier = named("rasterPaintPool")
  * ```
  * EditorViewModel ← (EditorEngine, initialDocument)
  * EditorEngine ← (LayoutEngine, UndoStack)
- * EditorDependencies (scoped) ← Document → 13개 하위 의존성 묶음
- * ```
- *
- * 사용 예시:
- * ```kotlin
- * // Activity에서 ViewModel 주입
- * class EditorActivity : ComponentActivity() {
- * private val editorViewModel: EditorViewModel by viewModel {
- * parametersOf(Document.createEmpty(), placeholderView)
- * }
- * }
+ * EditorDependencies (scoped) ← Document → 하위 의존성 묶음
  * ```
  */
 val viewModelModule = module {
@@ -171,8 +161,7 @@ val viewModelModule = module {
  *
  * `renderParagraph(canvas, paragraph, lineLayout, visibleLines, paragraphTopPageLocal, mediaContext)`
  * — paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 .
- * dpi 인자는 더 이상 ctor 에 직접 주입되지 않고 [RenderMediaContext.dpi] 로 매체별
- * 흡수됩니다.
+ * dpi 는 ctor 인자가 아니라 [RenderMediaContext.dpi] 로 매체별로 받습니다.
  *
  * @param paintPool 래스터 풀 인스턴스 ([RASTER_PAINT_POOL])
  */
@@ -235,7 +224,7 @@ val viewModelModule = module {
  * LayoutEngine Factory
  *
  * 레이아웃 계산을 담당합니다.
- * DPI 의존 제거 — ITextMeasurement 가 EMU 반환하므로 LayoutEngineImpl 에 DPI 불필요.
+ * DPI 비의존 — ITextMeasurement 가 EMU 를 반환하므로 LayoutEngineImpl 은 DPI 를 받지 않습니다.
  *
  * @param textMeasurement ITextMeasurement 인스턴스 (Domain interface)
  * @param lineBreaker ILineBreaker 인스턴스
@@ -445,21 +434,18 @@ val viewModelModule = module {
  /**
  * EditorDependencies Editor Scope
  *
- * Editor destination 라이프사이클에 묶이는 scoped 인스턴스를 정의합니다.
- *
- * # 도입 배경
- *
- * 다중 문서 패러다임 도입에 따라, EditorDependencies가 단일 Document에 묶여 있던
- * 기존 factory 정의를 Koin custom scope로 이전합니다. NavGraph의 `editor/{itemId}`
- * destination 진입 시 새 scope가 생성되며, popBackStack 시 EditorScreenHost의
- * `DisposableEffect.onDispose`에서 명시적으로 close됩니다.
+ * 편집 콘텐츠 composition 수명의 Koin custom scope 에 묶이는 scoped 인스턴스를 정의합니다.
+ * EditorScreenHost 가 편집 콘텐츠를 합성할 때 `editor-{itemId}` 스코프를 얻고(없으면 생성),
+ * composition 을 떠날 때 — popBackStack 과 Activity 재생성 모두 — `DisposableEffect.onDispose`
+ * 에서 close 합니다 (foundation Spec §3 FND-INV3).
  *
  * # scoped vs factory 정책
  *
  * - **scoped**: EditorDependencies — scope close에 묶이는 SSoT
- * - **factory (변경 없음)**: 13개 하위 의존성 (PaintPool, TextRenderer, ...) —
+ * - **factory**: 하위 의존성 (PaintPool, TextRenderer, ...) —
  * scope 내부에서 한 번씩 호출되어 scoped EditorDependencies가 캡슐화하므로
- * 결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache는 single 유지)
+ * 결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache 는 앱 수명 single 이라
+ * 스코프와 무관하게 공유)
  *
  * # ViewModel 정책
  *
@@ -471,7 +457,7 @@ val viewModelModule = module {
  /**
  * EditorDependencies (scoped)
  *
- * Document를 parametersOf로 전달받아 13개 의존성 그래프를 구축합니다.
+ * Document를 parametersOf로 전달받아 의존성 그래프를 구축합니다.
  * scope close 는 EditorDependencies 의 참조만 끊습니다. layoutEngine 은 EditorViewModel 이
  * 보유한 EditorEngine 이 참조로 붙드는 협력자입니다 — Activity 재생성으로 신규 scope 가
  * 조립되면 EditorScreenHost 의 install 결선이 EditorViewModel.adoptRelayout 을 호출해 그
@@ -493,7 +479,7 @@ val viewModelModule = module {
  val textRenderer: V2TextRenderer = get { parametersOf(rasterPaintPool) }
  val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
- // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다 (기존 호출-후-폐기 계산 제거).
+ // 재-layout 채택 — 이 scope 의 문서 SSoT 는 laid-out 산출이다.
  val laidOutDocument = layoutEngine.layoutDocument(document)
  val positionCalculator: PositionCalculator = get { parametersOf(screenDensity) }
  // [ShapeEngine] / [ImageEngine] — builder-only 책임
@@ -563,7 +549,7 @@ val viewModelModule = module {
  /**
  * EditorViewModel (viewModel scope, EditorDependencies 기반).
  *
- * Editor spec §11.2 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
+ * 편집 명령([EditorCommand]) dispatch 의 단일 진입점.
  *
  * 텍스트 편집 / 커서 / 단락 / 텍스트 입력 / 레이아웃 책임을 단일 [EditorCommand] dispatch 로 통합한다.
  *
@@ -619,7 +605,9 @@ val viewModelModule = module {
  * # 의존성
  *
  * - [EditorViewModel] — `parametersOf(editorViewModel)` 으로 호출 site (EditorScreen) 가
- * 명시 전달. EditorScope 의 koinViewModel 로 산출된 동일 인스턴스가 cascading 된다.
+ * 명시 전달. [EditorViewModel] 은 NavBackStackEntry 의 ViewModelStore 로 산출된 동일
+ * 인스턴스가 cascading 된다 — 편집 스코프는 편집 콘텐츠 composition 수명이다
+ * (foundation Spec §3 FND-INV3).
  * HandwritingViewModel 은 EditorViewModel.dispatch / document StateFlow / cursor StateFlow
  * 를 단일 의존으로 사용한다 (별도 LayoutEngine 의존 없음).
  *

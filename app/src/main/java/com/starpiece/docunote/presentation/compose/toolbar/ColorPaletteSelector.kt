@@ -129,7 +129,7 @@ internal fun ColorPaletteSelector(
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
 ) {
-    // 모달 카드 — null 은 닫힘(임시 UI 상태, 도메인 무접촉 — LibraryItemCard.kt:229-242 동형).
+    // 모달 카드 — null 은 닫힘(임시 UI 상태, 도메인 무접촉 — `LibraryItemCard` 의 더보기 메뉴 열림 상태 `menuExpanded` 와 동형).
     var paletteMode by remember { mutableStateOf<PaletteModalMode?>(null) }
     // 이 표면에 보일 최근 사용 색 — 원본 목록·이 표면 팔레트·alpha 가 바뀔 때만 재계산한다.
     val recentSwatches = remember(recentColors, palette, customAlpha) {
@@ -230,7 +230,7 @@ internal fun ColorPaletteSelector(
 /**
  * 인라인 행의 4번째 슬롯 — 현재 색 표시 + 팝업 열기 트리거(열린 동안에는 창에 가려 닫는 수단이 아니다).
  *
- * `colorButton-` 접두·`Role.RadioButton` 어느 쪽도 아니다(M6/M7 무오염) — 트리거는 "선택
+ * `colorButton-` 접두·`Role.RadioButton` 어느 쪽도 아니다 — 트리거는 "선택
  * 가능한 프리셋"이 아니라 "더 보기" 진입점이라는 의미론 차이를 태그·role 로 반영한다.
  */
 @Composable

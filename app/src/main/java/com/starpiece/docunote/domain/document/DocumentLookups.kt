@@ -234,7 +234,7 @@ fun Document.findNextPermanentPage(pageId: PageId): PermanentPage? {
 /**
  * [pageId] 앞에서 `flow.paragraphs` 가 비어 있지 않은 첫 [PermanentPage] 를 찾는다 —
  * [findPreviousPermanentPage] 를 반복 적용해 빈 flow [PermanentPage] (`TextFlow` 는 빈 리스트를
- * 허용한다)를 건너뛴다. 커서 Left 방향 흐름 횡단(D3=C, editor Spec §23.3) 의 전용 helper.
+ * 허용한다)를 건너뛴다. 커서 Left 방향 흐름 횡단(editor Spec §23.3) 의 전용 helper.
  *
  * @param pageId 탐색 기준 [PermanentPage] 의 [PageId].
  * @return 빈 flow 를 모두 건너뛴 뒤 만나는 첫 [PermanentPage], 없으면 `null`.
@@ -249,7 +249,7 @@ fun Document.findPreviousNonEmptyFlowPermanentPage(pageId: PageId): PermanentPag
 
 /**
  * [pageId] 뒤에서 `flow.paragraphs` 가 비어 있지 않은 첫 [PermanentPage] 를 찾는다 —
- * [findPreviousNonEmptyFlowPermanentPage] 의 거울상. 커서 Right 방향 흐름 횡단(D3=C, editor Spec
+ * [findPreviousNonEmptyFlowPermanentPage] 의 거울상. 커서 Right 방향 흐름 횡단(editor Spec
  * §23.3) 의 전용 helper.
  *
  * @param pageId 탐색 기준 [PermanentPage] 의 [PageId].
@@ -268,7 +268,7 @@ fun Document.findNextNonEmptyFlowPermanentPage(pageId: PageId): PermanentPage? {
  *
  * # 술어 정의의 소유자
  *
- * 삭제 시 Document 가 완전히 비게 되는 것(D1(d) — 마지막 남은 page 삭제 차단)의 술어 정의는
+ * 삭제 시 Document 가 완전히 비게 되는 것(마지막 남은 page 삭제 차단)의 술어 정의는
  * 본 함수가 단일 소유한다. `EditorEngineImpl.executeDeletePage` 의 도메인 NoOp 가드와
  * `EditorViewModel` 의 버튼 enabled 파생 [kotlinx.coroutines.flow.StateFlow] 가 모두 본 함수를
  * 호출한다 — `pages.size > 1` 을 각 레이어에 리터럴로 복제하지 않는다 (이중 방어는 유지하되

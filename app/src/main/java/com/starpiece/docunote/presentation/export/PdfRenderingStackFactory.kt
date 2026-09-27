@@ -13,8 +13,7 @@ import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
-// RenderingPipeline 으로 격상 완료.
-//   본 팩토리는 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
+// 본 팩토리는 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
 //   + 5 sub-renderer (TextRendererImpl / BackgroundRendererImpl / HandwritingRenderer /
 //   `presentation.shape.rendering.ShapeRendererImpl` wire / `presentation.image.rendering.ImageRendererImpl` wire)
 //   를 직접 생성하여 격리된 PDF 렌더링 스택을 구성합니다.
@@ -92,8 +91,8 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * # ThumbnailRenderingStackFactory 와의 차이
  *
  * 두 팩토리는 `targetDPI = 72f` 파생 SSoT 정책·`create(document)` 시그니처·조립 순서까지
- * 동형이다 (D1=B 재구성 — [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
- * 의 "재구성 대응표" 참조). 실질적인 차이는 산출 표면과 좌표 단위뿐이다:
+ * 동형이다 — [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
+ * 가 같은 조립을 독립 소유한다. 실질적인 차이는 산출 표면과 좌표 단위뿐이다:
  *
  * | 항목 | Thumbnail | PDF |
  * |---|---|---|

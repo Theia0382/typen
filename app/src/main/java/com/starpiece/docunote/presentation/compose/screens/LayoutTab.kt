@@ -61,7 +61,7 @@ import kotlin.math.roundToInt
  *
  * 두 번째 구조 불변이 있다 — 본 컴포저블이 발행하는 모든 [PageSettings] 는 로컬
  * `publish` 함수 하나만을 거친다. 그 함수는 상위 콜백을 직접 호출하기 전에 본문 최소
- * 여백 보장 정규화(D16, editor Spec §26.4)를 적용하므로, 값을 바꾸는 6개 발행 지점 중
+ * 여백 보장 정규화(editor Spec §26.4)를 적용하므로, 값을 바꾸는 6개 발행 지점 중
  * 어느 것도 정규화를 우회할 수 없다. 이 구조는 [com.starpiece.docunote.domain.document
  * .model.PageExtentResidueSourceGateTest] 가 pin 한다.
  *
@@ -73,8 +73,8 @@ import kotlin.math.roundToInt
  *
  * 여백 채널([selectedMarginPreset])과 소유자·수명이 다르다 — **여백은 sticky(EditorScreen
  * 상주 + owner 전환 재-seed, [ADR-0019]·[ADR-0034]가 요구), 용지는 one-shot(ToolbarPanel
- * 상주 + `(ownerPageId, pageSize)` 리셋)** 이다. 이 비대칭은 결함이 아니라 AC6-d(프리셋
- * 치수와 일치하는 임의 입력은 `fromDimensions` 역추론으로 프리셋 라벨로 복귀해야 한다)의
+ * 상주 + `(ownerPageId, pageSize)` 리셋)** 이다. 이 비대칭은 결함이 아니라, 프리셋
+ * 치수와 일치하는 임의 입력은 `fromDimensions` 역추론으로 프리셋 라벨로 복귀해야 한다는 요구의
  * 직접 귀결이다 — 용지 채널이 여백처럼 sticky 면 210×297 을 입력해도 앵커가 "사용자 정의"
  * 에 머물러 그 요구를 위반한다. 값이 커밋되어 `pageSize` 가 바뀌는 순간, 또는 대상 페이지가
  * 전환되는 순간 소멸하며, 그 뒤로는 파생 판정이 전부를 결정한다.
@@ -128,7 +128,7 @@ fun LayoutTab(
     modifier: Modifier = Modifier
 ) {
     // 발행 정규화 단일 관문 — 이 함수 하나만 onPageSettingsChanged 를 직접 호출한다.
-    // 아래 6 발행 지점은 전부 이 함수를 거친다(editor Spec §26.4, T21 구조 pin).
+    // 아래 6 발행 지점은 전부 이 함수를 거친다(editor Spec §26.4).
     fun publish(settings: PageSettings) = onPageSettingsChanged(settings.withContentFloor())
 
     val focusManager = LocalFocusManager.current
@@ -157,7 +157,7 @@ fun LayoutTab(
         )
 
         // 파생 판정(값 채널)과 명시 상태(의도 채널, one-shot)를 effective 단일 값으로
-        // 합성한다 — 여백 :184-187 과 동형. CUSTOM 은 값 공간에 대응점이 없는 유일한
+        // 합성한다 — 여백 드롭다운의 [effectiveMarginPreset] 합성과 동형. CUSTOM 은 값 공간에 대응점이 없는 유일한
         // 프리셋이라, 의도 채널이 값 채널을 이기는 지점을 CUSTOM 하나로 한정한다.
         val detectedPagePreset = detectPageSizePreset(currentPageSettings)
         val effectivePagePreset =
@@ -167,7 +167,7 @@ fun LayoutTab(
             currentPreset = effectivePagePreset,
             currentPageSettings = currentPageSettings,
             onPresetSelected = { preset ->
-                // 상태 갱신(모든 선택 공통)과 값 적용 dispatch 를 분리한다 — 여백 :190-198 과
+                // 상태 갱신(모든 선택 공통)과 값 적용 dispatch 를 분리한다 — 여백 [MarginPresetDropdown] 의 onPresetSelected 와
                 // 동형. CUSTOM 은 값 공간에 대응점이 없어 dispatch 경로에 진입하지 않는다.
                 onPageSizePresetSelected(preset)
                 if (preset != PageSizePreset.CUSTOM) {
@@ -204,7 +204,7 @@ fun LayoutTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            // P14 — 방향의 유일 파생 술어. 정사각(w == h)은 wide 가 아니다(세로 취급).
+            // 방향의 유일 파생 술어. 정사각(w == h)은 wide 가 아니다(세로 취급).
             val isWide = currentPageSettings.pageSize.isWide
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier.fillMaxWidth()
@@ -281,7 +281,7 @@ fun LayoutTab(
             MarginInputFields(
                 currentPageSettings = currentPageSettings,
                 onMarginsChanged = { leftEmu, topEmu, rightEmu, bottomEmu ->
-                    // D3 공통 헬퍼 — 편집 면 clamp(ⓐ, MarginInputFields 내부)를 거친 값이라도
+                    // 공통 헬퍼 — 편집 면 clamp(ⓐ, MarginInputFields 내부)를 거친 값이라도
                     // copy 직전 여기서 다시 4면 전체를 PageMargins.clampedTo 로 통과시킨다
                     // (잔여 그물, 이미 clamp 된 값에는 항등). 이 관문은 PageSettings.copy 로
                     // margins 를 바꾸는 지점의 I-P2 잔여 그물이다 — 본문 20mm 하한 보장은
@@ -309,7 +309,7 @@ fun LayoutTab(
  * [PageSettings] 의 [PageSize] 를 [PageSizePreset] 으로 자동 감지.
  *
  * 일치하지 않으면 [PageSizePreset.CUSTOM] 반환. [PageSizePreset.fromDimensions] 의 `Long`
- * 오버로드를 쓴다 — `Int` 로 좁히면 [Int.MAX_VALUE] 를 넘는 손편집 치수(D15 로드 경로에서
+ * 오버로드를 쓴다 — `Int` 로 좁히면 [Int.MAX_VALUE] 를 넘는 손편집 치수(로드 경로에서
  * 도달)가 wrap 되어 카탈로그와 우연히 일치할 때 CUSTOM 이 아닌 다른 프리셋으로 오라벨될
  * 수 있다.
  */
@@ -355,8 +355,8 @@ internal fun detectMarginPreset(margins: PageMargins): MarginPreset {
  * `internal` 인 이유는 같은 모듈의 단위 테스트(`LayoutTabMarginClampTest`)가 **본 함수를
  * 직접 호출해** 결과를 단언하기 때문이다. 그 직접 호출 오라클이 보는 범위는 함수 자체까지다
  * — UI **호출부**(용지 드롭다운 항목 클릭 → 본 확장 함수 호출)의 결선은
- * `LayoutTabPresetDropdownTest` 의 **G5-a**(clamp)·**G5-c**(방향 유지) 가 검출한다(호출부를
- * 인라인 `copy` 로 되돌리는 변이에서 G5-a 만 RED 로 실증됐다). 이 가드들은 검출 대상이
+ * `LayoutTabPresetDropdownTest` 의 **G5a**(clamp)·**G5c**(방향 유지) 가 검출한다(호출부를
+ * 인라인 `copy` 로 되돌리는 변이에서 G5a 만 RED 로 실증됐다). 이 가드들은 검출 대상이
  * 다르므로 어느 하나를 중복으로 보고 제거하면 해당 결선 회귀가 무가드로 남는다.
  */
 internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
@@ -369,7 +369,7 @@ internal fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings 
 }
 
 /**
- * 용지 드롭다운 항목의 치수 부제(D21=A) — `"210 x 297 mm"` 형태. 카탈로그 치수
+ * 용지 드롭다운 항목의 치수 부제 — `"210 x 297 mm"` 형태. 카탈로그 치수
  * ([PageSizePreset.widthMM]/[PageSizePreset.heightMM])의 원천은 하나이며, 필드 값 전용
  * [formatMm](소수 1자리)과는 반올림 정수 표기라는 용도가 다르다. [PageSizePreset.CUSTOM]
  * 은 호출부(드롭다운 항목)가 부제 자체를 그리지 않으므로 여기서 별도 분기하지 않는다.
@@ -385,13 +385,13 @@ internal fun PageSizePreset.dimensionLabel(): String =
  * 처리하고 본 함수를 호출하지 않으므로, 정상 경로에서 이 분기는 도달하지 않는다 — 호출부의
  * 오결선을 값 무변동으로 흡수하는 방어선이다.
  *
- * D3 — 프리셋 4면이 현재 `pageSize` 대비 I-P2 를 위반할 수 있으므로(예: 비프리셋 협소
+ * 프리셋 4면이 현재 `pageSize` 대비 I-P2 를 위반할 수 있으므로(예: 비프리셋 협소
  * 용지에 NORMAL 프리셋 적용), 조립한 4면을 [PageMargins.clampedTo] 로 현재 치수 대비
  * coerce 한 뒤 단일 `copy` 로 반영한다.
  *
  * `internal` 의 이유와 가드 분담은 [applyPagePreset] 와 동형이다 — 함수 내부의 clamp 경유는
  * `LayoutTabMarginClampTest` 의 직접 호출이, UI **호출부**(여백 드롭다운 항목 클릭 → 본
- * 확장 함수 호출)의 결선은 `LayoutTabPresetDropdownTest` 의 **G5-b** 가 검출한다.
+ * 확장 함수 호출)의 결선은 `LayoutTabPresetDropdownTest` 의 **G5b** 가 검출한다.
  */
 internal fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings {
     if (preset == MarginPreset.CUSTOM) return this
@@ -417,7 +417,7 @@ private fun MarginPreset.toPageMargins(): PageMargins = PageMargins(
 
 /**
  * 용지 프리셋 [preset] 을 지금 적용하면 발행될 여백 — 실제로 현재 여백과 달라질 때만
- * 값을 반환한다(D20=B). [applyPagePreset]·[withContentFloor] 의 합성이며 새 산식을
+ * 값을 반환한다. [applyPagePreset]·[withContentFloor] 의 합성이며 새 산식을
  * 도입하지 않는다 — 드롭다운 항목 클릭이 발행하는 값과 정확히 같은 호출이다(editor Spec §26.8).
  *
  * [PageSizePreset.CUSTOM] 은 값 공간에 대응점이 없어 항상 `null`이다.
@@ -428,7 +428,7 @@ internal fun PageSettings.pagePresetMarginPreview(preset: PageSizePreset): PageM
 
 /**
  * 여백 프리셋 [preset] 을 지금 적용하면 발행될 여백 — 카탈로그 4면과 실제로 달라질 때만
- * 값을 반환한다(D20=B). [applyMarginPreset]·[withContentFloor] 의 합성이며 새 산식을
+ * 값을 반환한다. [applyMarginPreset]·[withContentFloor] 의 합성이며 새 산식을
  * 도입하지 않는다.
  *
  * [MarginPreset.CUSTOM] 은 값 공간에 대응점이 없어 항상 `null`이다.
@@ -523,7 +523,7 @@ private fun PageSizeDropdown(
             // 비-CUSTOM 에서만 발생한다.
             PageSizePreset.entries.forEach { preset ->
                 // 항목 3번째 줄(고지) — 이 프리셋을 지금 고르면 여백이 예고와 달라질 때만
-                // 표출한다(D20=B). 예고값은 실 클릭이 dispatch 하는 값과 같은 합성이다
+                // 표출한다. 예고값은 실 클릭이 dispatch 하는 값과 같은 합성이다
                 // (editor Spec §26.8) — 별도 산식이 아니다.
                 val notice = currentPageSettings.pagePresetMarginPreview(preset)?.let { after ->
                     presetClampNotice(currentPageSettings.margins, after)
@@ -618,7 +618,7 @@ private fun MarginPresetDropdown(
         ) {
             MarginPreset.entries.forEach { preset ->
                 // 항목 3번째 줄(고지) — 이 프리셋을 지금 고르면 실제 적용값이 카탈로그
-                // 라벨(descriptionMM)과 달라질 때만 표출한다(D20=B, 예: 협소 용지에서 로드된
+                // 라벨(descriptionMM)과 달라질 때만 표출한다(예: 협소 용지에서 로드된
                 // 문서). 예고값은 실 클릭이 dispatch 하는 값과 같은 합성이다(editor Spec §26.8).
                 val notice = currentPageSettings.marginPresetPreview(preset)?.let { after ->
                     presetClampNotice(preset.toPageMargins(), after)
@@ -738,7 +738,7 @@ private fun MarginInputFields(
                 onCommit = {
                     // ⓐ 편집 면(상단)만 clamp — 반대 면(하단)은 건드리지 않는다(min-intervention).
                     val base = committedMargins.value
-                    // P60 무편집 gate — 용지 mm 필드와 동형(R47). mount 시 무조건 1회
+                    // 무편집 gate — 용지 mm 필드와 동형. mount 시 무조건 1회
                     // 보고되는 focus 이벤트가 여백 4면에서 조용한 축소를 발행하지 않게 한다.
                     if (topText == formatMm(emuToMm(base.top))) return@MmTextField
                     val emu = clampSingleMarginEmu(
@@ -828,11 +828,11 @@ private fun MarginInputFields(
  * 왕복(dispatch → ViewModel → StateFlow → recomposition) 창이 있다. `committedPageSize` 는
  * 그 창 안에서도 직전 commit 결과를 다음 commit 의 읽기 원천으로 넘겨준다.
  *
- * # P28 무편집 gate
+ * # 무편집 gate
  *
  * Compose `onFocusChanged` 는 최초 attach 시 FocusState 를 무조건 1회 보고해 필드 수만큼
- * 무변경 commit 이 발화한다. **여백 4면도 같은 gate 를 둔다**(`MarginInputFields`, P60,
- * R47) — 본문 20mm 보장 정규화가 얹힌 뒤로는 여백 축도 "값이 같아 무해" 가 성립하지 않는다
+ * 무변경 commit 이 발화한다. **여백 4면도 같은 gate 를 둔다**(`MarginInputFields`)
+ * — 본문 20mm 보장 정규화가 얹힌 뒤로는 여백 축도 "값이 같아 무해" 가 성립하지 않는다
  * (범위 밖 문서에서 조작 0회로 여백이 접힐 수 있다). 따라서 `onCommit` 은 "표시 텍스트가
  * committed 값의 표시 문자열과 같으면 no-op" 으로 시작한다 — commit 트리거는 여전히 blur
  * 단독이며, 이 gate 는 트리거가 아니라 발행 여부를 정한다.
@@ -928,7 +928,7 @@ private fun PageSizeInputFields(
  * 필드의 blur 단독 commit 이라는 단일 진실 공급원에 종속된 결선이므로, 완료 액션에서
  * commit 을 직접 호출하는 결선은 이 필드의 선례가 아니다.**
  *
- * 단위는 섹션 라벨이 표기한다(`"용지 크기 (mm)"`·`"여백 (mm)"`, D19) — 필드 자체는 단위를
+ * 단위는 섹션 라벨이 표기한다(`"용지 크기 (mm)"`·`"여백 (mm)"`) — 필드 자체는 단위를
  * 갖지 않는다.
  *
  * # 입력은 정수 mm, 표시는 저장값 실값
@@ -989,7 +989,7 @@ private val MM_INTEGER_INPUT = Regex("^[0-9]*$")
  */
 private val MM_FRACTIONAL_INPUT = Regex("^[0-9]*\\.[0-9]*$")
 
-// ===== 유틸리티 — EMU ↔ mm 변환 + D3 clamp (PageSettings.copy 방어) =====
+// ===== 유틸리티 — EMU ↔ mm 변환 + clamp (PageSettings.copy 방어) =====
 
 /**
  * [CoordinateSystem.EMU_PER_MM] 위임 — Long 산술 편의 폭 승격. 사설 재정의 아님 (SSoT 준수).
@@ -998,7 +998,7 @@ private val EMU_PER_MM_LONG: Long = CoordinateSystem.EMU_PER_MM.toLong()
 private const val MIN_MARGIN_EMU: Long = 0L
 
 /**
- * mm 필드 입력 상한 (100mm). [EMU_PER_MM_LONG] 이 컴파일 타임 상수가 아니게 되어(P4 위임)
+ * mm 필드 입력 상한 (100mm). [EMU_PER_MM_LONG] 이 컴파일 타임 상수가 아니게 되어
  * 본 선언도 `const` 를 유지할 수 없다 — 초기화식이 비-const 표현이면 `const val` 요건이 깨진다.
  */
 private val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
@@ -1031,7 +1031,7 @@ private fun emuToMm(emu: Long): Float = emu.toFloat() / EMU_PER_MM_LONG.toFloat(
 private fun mmToEmu(mm: Float): Long = (mm * EMU_PER_MM_LONG.toFloat()).toLong()
 
 /**
- * mm 값을 필드 표시 문자열로 포맷한다 — 소수점 표기는 [Locale.ROOT] 로 고정한다(P21).
+ * mm 값을 필드 표시 문자열로 포맷한다 — 소수점 표기는 [Locale.ROOT] 로 고정한다.
  *
  * 기본 로케일을 따르면 소수 구분자가 로케일별로 갈려(예: GERMANY `"12,7"`) 재파싱이
  * 실패하고 필드가 fallback 값으로 되돌아간다. 정수 mm(`mm == mm.toInt().toFloat()`)는 로케일
@@ -1047,7 +1047,7 @@ private fun formatMm(mm: Float): String {
 }
 
 /**
- * mm 표시 텍스트를 EMU 로 파싱하는 순수 파서 — 범위 clamp 를 갖지 않는다(P27).
+ * mm 표시 텍스트를 EMU 로 파싱하는 순수 파서 — 범위 clamp 를 갖지 않는다.
  *
  * 파싱 불가·음수는 [fallbackEmu] 로 흡수한다. 범위 제한은 호출부가 각자의 하류에서
  * 담당한다 — 여백 축은 [clampSingleMarginEmu] 가, 용지 축은 [clampPageDimensionEmu] 가 진다.
@@ -1169,7 +1169,7 @@ object LayoutTabTestTags {
     const val MARGIN_PRESET_ITEM_PREFIX: String = "layout_tab_margin_preset_item_"
 
     /**
-     * 용지 크기 드롭다운 항목의 적용값 사전 고지 줄 접두(D20=B) — 실 태그는
+     * 용지 크기 드롭다운 항목의 적용값 사전 고지 줄 접두 — 실 태그는
      * `"$PAGE_SIZE_ITEM_NOTICE_PREFIX${preset.name}"`. 이 프리셋을 지금 고르면 여백이
      * 예고와 달라질 때만 렌더되므로(조건부), 부재 단언에도 쓰인다. 고지 문면이 프리셋
      * 간 동일할 수 있어(예: 두 프리셋 모두 "상하·좌우 30mm") 텍스트 단독 식별은 불안정하다
@@ -1178,7 +1178,7 @@ object LayoutTabTestTags {
     const val PAGE_SIZE_ITEM_NOTICE_PREFIX: String = "layout_tab_page_size_item_notice_"
 
     /**
-     * 여백 프리셋 드롭다운 항목의 적용값 사전 고지 줄 접두(D20=B) — 실 태그는
+     * 여백 프리셋 드롭다운 항목의 적용값 사전 고지 줄 접두 — 실 태그는
      * `"$MARGIN_PRESET_ITEM_NOTICE_PREFIX${preset.name}"`. [PAGE_SIZE_ITEM_NOTICE_PREFIX]
      * 와 동형이며 식별 근거도 같다.
      */

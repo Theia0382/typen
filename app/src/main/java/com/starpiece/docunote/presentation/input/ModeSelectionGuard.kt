@@ -34,7 +34,7 @@ object ModeSelectionGuard {
      * 진입한 [mode] 가 element 선택을 보존하지 않는 모드인지 — 즉 선택을 해제해야 하는지 판단한다.
      *
      * element 선택·조작은 [InputMode.TextInput] 모드에서 hit-first 로만 일어나므로, TextInput
-     * 이 아닌 모드(손글씨/도형 그리기)로 진입하면 기존 선택은 stale 이며 해제 대상이다.
+     * 이 아닌 모드([InputMode.ShapeDrawing])로 진입하면 기존 선택은 stale 이며 해제 대상이다.
      *
      * @param mode 새로 진입한 입력 모드
      * @return TextInput 이 아니면 `true`(해제 필요), TextInput 이면 `false`(선택 보존)

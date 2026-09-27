@@ -26,12 +26,13 @@ import java.util.zip.ZipInputStream
  * # 위치
  *
  * - 인덱스 파일: `context.filesDir/library/library_index.json`
- * - 라이브러리 .dnote: 외부 baseDir (LocalFileManager 의 `getDefaultDirectory()`)
+ * - 라이브러리 .dnote: 앱 전용 내부 baseDir (LocalFileManager 의 `getDefaultDirectory()`)
  *
  * # Atomic Write
  *
  * `save()` 는 [FileManager.writeAtomic] (path 모드)을 그대로 활용합니다 — DRY.
- * tmp 작성 → 사용자 path 복사 → tmp 정리. 부모 디렉토리 자동 생성.
+ * tmp 작성 → 목적지로 원자 rename (성공 시 tmp 는 남지 않고, 실패 시 best-effort 삭제).
+ * 부모 디렉토리 자동 생성.
  *
  * # 손상 처리
  *
@@ -41,13 +42,15 @@ import java.util.zip.ZipInputStream
  * ([backupCorruptedIndex]) — 이벤트 구동이라 별도 sweep 없이 생성 시점 정리로 충분합니다.
  *
  * 또한 `schemaVersion` 이 [LibraryIndexFile.CURRENT_SCHEMA_VERSION] 보다 큰 경우 (forward incompat)
- * 동일하게 손상 처리합니다 — 향후 마이그레이션 도입 시 본 로직을 변경합니다.
+ * 동일하게 손상 처리합니다 — 버전 간 이행 경로는 없습니다.
  *
  * # manifest 부분 파싱
  *
- * `.dnote` 는 ZIP 컨테이너로, 내부 entry 순서는 mimetype → media → document.json → manifest.json.
- * [ZipInputStream] 은 entry 단위로 순차 읽기를 지원하므로, manifest.json 을 만나면
- * 즉시 break 하여 document.json / media 의 디스크 I/O 를 회피합니다.
+ * `.dnote` 는 ZIP 컨테이너로, 내부 entry 순서는 mimetype → media → document.json → manifest.json —
+ * manifest 가 **마지막** entry다. [ZipInputStream] 은 entry 단위 순차 읽기만 지원하므로,
+ * manifest.json 에 도달하려면 그 앞의 모든 entry(media·document.json)를 `closeEntry()` 로
+ * 끝까지 읽어 넘겨야 한다 — 디스크 I/O 는 회피되지 않는다. 회피되는 것은 document.json 의
+ * JSON 역직렬화 비용뿐이다(그 내용을 읽고 버릴 뿐 파싱하지 않는다).
  *
  * # 동시성
  *

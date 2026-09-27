@@ -6,7 +6,7 @@ package com.starpiece.docunote.domain.exception
  * 문서 관리와 관련된 모든 예외의 최상위 클래스입니다.
  * sealed class를 사용하여 타입 안전성을 보장합니다.
  *
- * 현재 예외 타입:
+ * 이 파일이 정의하는 예외 타입 6종:
  * - FileNotFoundException: 파일을 찾을 수 없음
  * - IOException: 파일 I/O 오류
  * - InsufficientStorageException: 저장 공간 부족
@@ -14,9 +14,11 @@ package com.starpiece.docunote.domain.exception
  * - SerializationException: 직렬화 오류
  * - DeserializationException: 역직렬화 오류
  *
- * 향후 추가 예정:
- * - VersionConflictException: 버전 충돌
- * - PermissionDeniedException: 권한 거부
+ * 이 클래스는 `sealed` 이지만 같은 패키지의 다른 파일에서도 직접 상속할 수 있다 — 같은
+ * `domain.exception` 패키지의 `DnoteException.kt` 가 `.dnote` 컨테이너 형식 위반을 다루는
+ * `InvalidDnoteFormatException` / `CorruptedContainerException` /
+ * `UnsupportedFormatVersionException` 3종을 이 클래스의 하위 타입으로 더 정의한다 — 전체
+ * 하위 타입은 9종이다.
  *
  * @param message 예외 메시지
  * @param cause 원인 예외 (nullable)

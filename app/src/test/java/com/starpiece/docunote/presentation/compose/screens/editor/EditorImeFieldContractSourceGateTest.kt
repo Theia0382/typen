@@ -102,8 +102,8 @@ class EditorImeFieldContractSourceGateTest {
      * FG-5 — 모델 관측 재동기(D2=B) 관측 공급자 결선 pin. `ImeInputCoordinator(` 생성 블록을
      * [extractImeInputCoordinatorConstructionBlock] 로 추출해 (a) `observeModel =` 인자가
      * 존재하고 (b) 그 조립이 `editorViewModel.cursor`/`documentVersion`/`document` 를 `.value`
-     * 로 읽으며 (c) `:489-490` 근방의 `collectAsState` 지역 변수 `cursor`/`documentVersion` 의
-     * bare 참조를 직접 하지 않고(그 값은 composition 캡처라 stale 할 수 있다) (d)
+     * 로 읽으며 (c) 값 위치에서 bare `cursor`/`documentVersion` 을 참조하지 않고(EditorScreen 이
+     * `collectAsState` 로 수집한 지역 값은 composition 캡처라 stale 할 수 있다) (d)
      * `CursorPrecedingText.textBefore(…)` 에 `IME_PRECEDING_TEXT_WINDOW` 를 인자로 넘기는지
      * 단언한다. 하니스는 자기 `observeModel` 을 직접 주입하므로, 이 결선이 stale 캡처로
      * 치환돼도 [com.starpiece.docunote.presentation.compose.util.ImeInputCoordinatorTest] 등
@@ -143,7 +143,7 @@ class EditorImeFieldContractSourceGateTest {
             .containsMatch("""editorViewModel\.document\.value""")
 
         assertWithMessage(
-            "EditorScreen 소스의 observeModel 조립이 :489-490 의 collectAsState 지역 변수(cursor" +
+            "EditorScreen 소스의 observeModel 조립이 collectAsState 지역 변수(cursor" +
                 " by editorViewModel.cursor.collectAsState())를 직접 참조한다 — composition 캡처" +
                 " 값은 stale 할 수 있어 사용 시점 동기 pull 전제(P22)가 깨진다. named-argument 라벨" +
                 " (\"cursor = …\")은 제외하고 값 위치의 bare 참조만 잰다. 실제 블록=$block"
@@ -152,8 +152,8 @@ class EditorImeFieldContractSourceGateTest {
             .doesNotContainMatch("""(?<!editorViewModel\.)\bcursor\b(?!\s*=[^=])(?!\.value)""")
 
         assertWithMessage(
-            "EditorScreen 소스의 observeModel 조립이 :492 의 collectAsState 지역 변수" +
-                "(documentVersion by editorViewModel.documentVersion.collectAsState())를 직접" +
+            "EditorScreen 소스의 observeModel 조립이 documentVersion 지역 값(collectAsState 등으로" +
+                " 수집한 값)을 직접" +
                 " 참조한다 — composition 캡처 값은 stale 할 수 있어 사용 시점 동기 pull 전제(P22)가" +
                 " 깨진다. named-argument 라벨(\"documentVersion = …\")은 제외하고 값 위치의 bare" +
                 " 참조만 잰다. 실제 블록=$block"

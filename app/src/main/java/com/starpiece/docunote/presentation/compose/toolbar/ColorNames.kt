@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenColors
  * 색을 커버한다 ([ColorNamesTest] 의 전수 테스트가 drift 를 가드한다).
  *
  * 값이 다른 동명색(예: [PenColors.BLUE] 0xFF0066CC vs [TextColors.Blue] 0xFF1976D2)은 서로
- * 다른 키로 등재되지만 같은 한국어 이름으로 수렴한다 — 이원 값은 D10=A 로 존속하므로 이름
+ * 다른 키로 등재되지만 같은 한국어 이름으로 수렴한다 — 이원 값은 그대로 존속하므로 이름
  * 층에서만 흡수한다.
  */
 internal object ColorNames {

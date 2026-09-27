@@ -17,8 +17,8 @@ import com.starpiece.docunote.presentation.input.InputMode
  * 다음 우선순위로 분기한다:
  * 1. **2-finger 승격(최우선)**: 모든 상태에서 [GestureEvent.MultiFingerMove] 는 진행 제스처를
  *    [GestureConflictResolver] 로 종료한 뒤 viewport 변형으로 연속된다.
- * 2. **시스템 취소**: [GestureEvent.Cancel] 은 모든 상태에서 진행 제스처를 종료하고 [GestureState.Idle]
- *    로 복귀한다.
+ * 2. **취소 신호**: [GestureEvent.Cancel](어댑터가 합성하는 중단 신호)은 모든 상태에서 진행 제스처를
+ *    종료하고 [GestureState.Idle] 로 복귀한다.
  * 3. **상태별 전이**: 위 둘에 해당하지 않으면 `prev` 상태별 본 전이 규칙을 적용한다.
  * 4. **미정의 조합**: 어느 규칙에도 매칭되지 않으면 `prev` 를 유지하고 [GestureAction.None] 을 산출한다
  *    (no-op).
@@ -27,8 +27,9 @@ import com.starpiece.docunote.presentation.input.InputMode
  *
  * 손글씨 선차단(Stylus / Eraser / 손가락-펜)과 [InputMode.ShapeDrawing] 모드 분기는 어댑터의 진입
  * pre-gate 가 담당한다(엔진 `process` 호출 전). 따라서 [GestureState.Idle] + [GestureEvent.PointerDown]
- * 의 손글씨 / 도형 분기는 어댑터가 해당 모드의 첫 이벤트를 주입했을 때의 전이를 기술한 것이며, 본
- * 엔진은 그 조건을 결정론적으로 재평가해 동일한 결과를 낸다(property 테스트 정합).
+ * 의 손글씨 / 도형 분기는 pre-gate 가 그 모드의 첫 이벤트를 주입한 상황을 기술한 것이며, 실제로는
+ * pre-gate 가 해당 이벤트를 손글씨·도형 경로로 직접 보내 이 분기 자체가 production 에서 도달되지
+ * 않는다.
  */
 class DefaultGestureEngine : GestureEngine {
 
@@ -42,7 +43,7 @@ class DefaultGestureEngine : GestureEngine {
             return promoteToZoomPan(prev, event)
         }
 
-        // ── 2. 시스템 취소 (모든 상태) ──────────────────────────────────────────
+        // ── 2. 취소 신호 (모든 상태) ───────────────────────────────────────────
         if (event is GestureEvent.Cancel) {
             return cancelAll(prev)
         }
@@ -85,7 +86,7 @@ class DefaultGestureEngine : GestureEngine {
     }
 
     /**
-     * 시스템 취소 — 진행 제스처를 종료(취소)하고 [GestureState.Idle] 로 복귀.
+     * 취소 신호([GestureEvent.Cancel]) — 진행 제스처를 종료(취소)하고 [GestureState.Idle] 로 복귀.
      *
      * 진행 제스처의 취소 액션(`StrokeCancel` / `ShapeDrawCancel` / `ElementCancel` / `SelectionDragEnd`)을
      * 산출하며, 진행 제스처가 없으면 [GestureAction.None] 을 산출한다.
@@ -214,7 +215,7 @@ class DefaultGestureEngine : GestureEngine {
                             GestureAction.SelectionDragTo(event.pos)
                         )
                     )
-                // hit=Text/Empty/TextWithElementSelected & Touch → 1-finger pan (G15).
+                // hit=Text/Empty/TextWithElementSelected & Touch → 1-finger pan.
                 // ViewportTransform 의 panDelta = 직전(down) 대비 현 프레임 증분.
                 is HitTarget.Text, is HitTarget.Empty, is HitTarget.TextWithElementSelected ->
                     GestureTransition(
@@ -298,7 +299,9 @@ class DefaultGestureEngine : GestureEngine {
      *
      * [GestureEvent.MultiFingerMove] 는 process() 상단에서 선처리되므로 여기 도달하지 않는다.
      *
-     * - [GestureEvent.PointerUp] (포인터 수 < 2 복귀) → [GestureState.Idle] (`None`).
+     * - [GestureEvent.PointerUp] (모든 포인터가 떨어짐) → [GestureState.Idle] (`None`).
+     * - [GestureEvent.PointerMove] (포인터 1개만 남음 — 어댑터는 이 경우를 `PointerUp` 이 아니라
+     *   `PointerMove` 로 분류한다) → 잔류(`None`, 이 상태에서 무시).
      */
     private fun fromZoomPan(
         prev: GestureState.ZoomPan,
@@ -390,8 +393,9 @@ class DefaultGestureEngine : GestureEngine {
      * - [GestureEvent.PointerUp] → [GestureState.Idle], `SelectionDragEnd`.
      *
      * [GestureEvent.MultiFingerMove] / [GestureEvent.Cancel] 은 `process()` 상단에서 선처리되므로
-     * 여기 도달하지 않는다(각각 [GestureConflictResolver] 를 경유해 `SelectionDragEnd` 산출).
-     * 그 외(PointerDown / Timeout)는 정의되지 않은 입력이라 잔류(`None`).
+     * 여기 도달하지 않는다 — `MultiFingerMove` 는 [GestureConflictResolver] 를 경유해, `Cancel` 은
+     * [cancelAll] 을 경유해 각각 `SelectionDragEnd` 를 산출한다. 그 외(PointerDown / Timeout)는
+     * 정의되지 않은 입력이라 잔류(`None`).
      */
     private fun fromSelectionDragging(
         prev: GestureState.SelectionDragging,

@@ -236,7 +236,7 @@ fun DrawTab(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            // 조건부 팔레트 선택 + 커스텀 알파 — 호출부 잔류 게이트 (D8=C, §2.3.2)
+            // 조건부 팔레트 선택 + 커스텀 알파 — 호출부 잔류 게이트
             val colorPalette = when (currentPenConfig.penType) {
                 PenType.HIGHLIGHTER -> HighlighterColors.ALL
                 else -> PenColors.ALL  // PEN, PRESSURE_PEN
@@ -323,7 +323,7 @@ fun DrawTab(
  * 이 헬퍼 경유 여부와 무관하다 — [PenTypeSegmentedLabelHeightKeepAlive] 참고).
  *
  * 귀결: 이 탭의 펜 타입 세그먼트는 선택돼도 헬퍼의 기본 활성 콘텐츠(`Icons.Filled.Check`)로
- * 교체되지 않는다 — 선택 상태에서도 도구 정체가 유지된다(D4=A). Check 글리프를 렌더하는
+ * 교체되지 않는다 — 선택 상태에서도 도구 정체가 유지된다. Check 글리프를 렌더하는
  * 지점은 `icon` 인자를 생략해 material3 기본값을 그대로 소비하는 `InsertTab.kt` 의
  * `SegmentedButton` 들이다.
  *

@@ -333,8 +333,11 @@ class MainActivity : ComponentActivity() {
     /**
      * Back 버튼 처리 (Modern API).
      *
-     * 현재는 바로 종료한다. NavController.popBackStack 우선 처리 + Library 화면에서 종료
-     * 확인 다이얼로그 추가는 미구현이다.
+     * 이 콜백은 항상 활성이며 [finish] 만 한다. 합성 쪽 처리기(내비게이션 호스트의 back 처리,
+     * Editor 화면의 메뉴 닫기 처리기 등)는 합성 시점에 등록되어 이 콜백보다 나중에 등록되므로
+     * back 을 먼저 받는다 — back 우선순위는 등록 순서에 의존한다. 그 결과 이 콜백은 백 스택에
+     * 이전 항목이 없는 Library 루트에서만 실제로 실행되어 Activity 를 종료한다(Android 12 이상의
+     * 루트 런처 Activity 기본 동작인 task 후면 이동을 따르지 않는다).
      */
     internal fun setupBackPressHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

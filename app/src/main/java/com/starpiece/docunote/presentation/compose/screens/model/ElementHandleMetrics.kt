@@ -71,7 +71,7 @@ internal object ElementHandleMetrics {
      * 핸들 원 바깥에 여백을 남기는 산식([MENU_TOP_GAP_DP] · [MENU_BOTTOM_GAP_DP])이 path 반지름만
      * 쓰면 그 절반만큼 여백이 잠식되어, 의도한 [MENU_GAP_MARGIN_DP] 중 1 dp 가 테두리에 먹힌다 —
      * 실제로 그 누락 때문에 메뉴 카드 하단과 회전 핸들 원의 보이는 끝 사이 여백이 4 dp 가 아니라
-     * 3 dp 로 렌더됐다(DOCUNOTE-259 실기기 검증 DV4, 세 배율 실측 2.83 / 3.06 / 3.58 dp).
+     * 3 dp 로 렌더됐다(실기기 세 배율 실측 2.83 / 3.06 / 3.58 dp).
      *
      * 렌더는 [HANDLE_RADIUS_DP] 를 그대로 쓴다 — Canvas 는 path 반지름을 받아 그리고 테두리를 스스로
      * 얹으므로, 이 값은 "비워야 하는 영역" 을 계산하는 쪽만 쓴다.

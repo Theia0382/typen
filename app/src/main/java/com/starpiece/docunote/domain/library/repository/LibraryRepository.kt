@@ -20,8 +20,7 @@ import java.io.OutputStream
  * (Presentation Layer 의 SAF launcher) 가 부담한다 — PdfExporter 패턴 일관.
  *
  * 이를 통해 Domain Layer 는 Platform-agnostic 으로 유지되며 (KMP 친화), Android Uri 의존성은
- * Data Layer 어댑터 ([com.starpiece.docunote.data.file.SafFileBridge]) 또는 호출 사이트
- * (LibraryScreen / AppNavHost) 에만 한정된다.
+ * 호출 사이트 (LibraryScreen / AppNavHost) 에만 한정된다.
  *
  * # Threading
  *
@@ -30,7 +29,8 @@ import java.io.OutputStream
  *
  * # 라이프사이클
  *
- * - 인메모리 [kotlinx.coroutines.flow.MutableStateFlow] 기반 (앱 재시작 시 손실)
+ * 구현체는 `library_index.json` 으로 영속화한다 — [kotlinx.coroutines.flow.MutableStateFlow]
+ * 는 그 인덱스를 올린 인메모리 캐시이며, 앱 재시작 시 그 파일에서 다시 로드한다.
  *
  * @see LibraryItem
  * @see com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -42,7 +42,7 @@ interface LibraryRepository {
      *
      * Compose의 `collectAsState()`로 자연스럽게 구독 가능하다.
      *
-     * - 인메모리 `MutableStateFlow` 기반
+     * - `library_index.json` 에서 로드한 [kotlinx.coroutines.flow.MutableStateFlow] 기반
      *
      * @return 항목 목록을 emit하는 hot flow (구독 즉시 현재 값 emit)
      */
@@ -64,7 +64,9 @@ interface LibraryRepository {
      * 빈 `.dnote` 파일을 즉시 디스크에 작성하고 [LibraryItem]을 발급한다.
      * 호출 측은 반환된 `item.id`로 즉시 `editor/{itemId}`에 navigate할 수 있다.
      *
-     * @param displayName 사용자 표시 이름. `null`이면 파일명에서 파생 (예: `docunote_20260428_115602`).
+     * @param displayName 사용자 표시 이름. `null`이면 기존 표시명과 겹치지 않는 기본 표시명
+     *   (`새 문서`, 겹치면 `새 문서 (2)` · `새 문서 (3)` …)을
+     *   [com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator] 가 만든다.
      * @return 생성된 [LibraryItem] (id 발급 완료, sourceUri에 빈 파일 존재 보장)
      * @throws com.starpiece.docunote.domain.exception.DocumentException 파일 쓰기 실패 등
      */
@@ -73,7 +75,8 @@ interface LibraryRepository {
     /**
      * 항목을 삭제한다.
      *
-     * - `.dnote` 파일 + 인덱스 항목만 제거
+     * - `.dnote` 파일 + 인덱스 항목을 제거하고, 이어서 디스크·메모리 썸네일과 저장 실패
+     *   마커·복구 스냅샷 사이드카도 함께 정리한다
      *
      * 멱등성: 파일이 이미 디스크에서 사라진 경우에도 인덱스만 정리하고 `true`를 반환한다.
      * 인덱스에서도 항목을 찾지 못한 경우에만 `false`를 반환한다.
@@ -104,10 +107,14 @@ interface LibraryRepository {
      * 2. 항목의 `sourceUri` 로
      *    [com.starpiece.docunote.domain.document.repository.DocumentRepository.saveDocument] 위임
      *    ([com.starpiece.docunote.domain.document.validator] 검증 + atomic write 내부 봉인 — SHA-256/atomic 보존)
-     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUri` / `fileSize` / `modifiedAt` 갱신
+     * 3. 백그라운드 썸네일 재생성 + 인덱스 `thumbnailUri` / `fileSize` 갱신
      *
      * 본문 write (await) 가 백그라운드 썸네일/인덱스 갱신보다 선행 완료되므로, 썸네일 생성
      * 성공/실패와 무관하게 본문은 디스크에 영속화된다.
+     *
+     * `modifiedAt` 은 본 경로에서 갱신되지 않는다 — [createDocument] / [rename] /
+     * [importFromStream] 시점 값을 그대로 보존한다(정렬 키가 문서 편집이 아니라 그
+     * 세 이벤트만 반영한다는 뜻이다). 저장에서도 갱신하는 편이 목표 설계다(참고: Library Spec §3.1).
      *
      * Editor save 경로의 단일 진입점이다.
      *
@@ -165,11 +172,12 @@ interface LibraryRepository {
      *   [com.starpiece.docunote.domain.exception.InvalidDnoteFormatException]
      * - manifest.json 누락 / 파싱 실패 →
      *   [com.starpiece.docunote.domain.exception.CorruptedContainerException]
-     * - 본문(document.json) 역직렬화·검증·버전 비호환 실패 →
-     *   [com.starpiece.docunote.domain.exception.DocumentException] 하위 타입
-     *   ([com.starpiece.docunote.domain.exception.DeserializationException] /
-     *   [com.starpiece.docunote.domain.exception.InvalidDocumentException] /
-     *   [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException] 등)
+     * - 본문 선검증(문서 저장소 로드) 실패 → 로드 예외 그대로. 현행 로드는 형식 버전 비호환 ·
+     *   본문 단계의 컨테이너 손상 · 문서 검증 위반을
+     *   [com.starpiece.docunote.domain.exception.DeserializationException] 으로 감싸 원인
+     *   사슬에 담는다 — [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException]
+     *   · [com.starpiece.docunote.domain.exception.InvalidDocumentException] 이 이 메서드에서
+     *   직접 던져지지 않는다
      * - I/O 실패 → `java.io.IOException` 또는 [com.starpiece.docunote.domain.exception.IOException]
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
@@ -180,11 +188,8 @@ interface LibraryRepository {
      * @throws com.starpiece.docunote.domain.exception.CorruptedContainerException
      *   manifest.json 누락 또는 손상
      * @throws com.starpiece.docunote.domain.exception.DeserializationException
-     *   document.json 역직렬화 실패
-     * @throws com.starpiece.docunote.domain.exception.InvalidDocumentException
-     *   document.json 검증 실패 (구조 불변식 위반)
-     * @throws com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
-     *   document.json 의 schemaVersion 이 호환 범위를 벗어남
+     *   본문 선검증 실패 — 역직렬화 실패, 형식 버전(manifest `formatVersion`) Major 불일치,
+     *   본문 단계의 컨테이너 손상, 문서 검증 위반을 모두 이 예외의 원인 사슬로 전달한다
      * @throws java.io.IOException I/O 실패
      * @throws com.starpiece.docunote.domain.exception.IOException I/O 실패
      */
@@ -207,10 +212,11 @@ interface LibraryRepository {
      * 호출자가 [output] 의 close 책임을 가집니다 (use 블록 권장). 본 메서드는 [java.io.OutputStream.flush]
      * 까지 호출한 뒤 반환합니다 — 호출자의 use 블록이 close 시점에 SAF flush 를 보장합니다.
      *
-     * # Atomic Write
+     * # 비원자 복사
      *
-     * 외부 OutputStream 의 atomic 의미는 SAF 레이어 (CreateDocument 결과 Uri) 가 보장합니다 —
-     * 본 메서드는 단순 byte copy 로 충분합니다 (PdfExporter 패턴 일관).
+     * 본 메서드는 단순 byte copy 다 — 목적지 [OutputStream] 에 대한 원자적 교체를 제공하지
+     * 않는다. 복사 도중 실패하면 SAF 대상 파일에 부분 내용이 남을 수 있고, 본 메서드는 그
+     * 대상 파일을 정리하지 않는다.
      *
      * # 예외 정책
      *

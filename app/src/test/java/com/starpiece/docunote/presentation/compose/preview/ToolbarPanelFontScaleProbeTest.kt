@@ -14,7 +14,6 @@ import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
-import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Rule
 import org.junit.Test
@@ -87,7 +86,6 @@ class ToolbarPanelFontScaleProbeTest : BaseTest() {
             DocunoteTheme {
                 ToolbarPanel(
                     formattingState = FormattingViewState(),
-                    renderingState = ToolbarRenderingState(),
                     currentInputMode = InputMode.TextInput,
                     currentPenConfig = PenConfig.default(),
                     onFormatChanged = {},
