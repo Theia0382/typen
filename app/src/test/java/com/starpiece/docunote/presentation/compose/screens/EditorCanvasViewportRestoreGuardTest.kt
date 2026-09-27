@@ -74,7 +74,10 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
     private val fullW = 2000
     private val fullH = 1400
 
-    /** F5 문서 위 앵커 — page[2] 중앙 근방(2 × 페이지 높이 + 349,956 EMU ≈ content Y 4,091,688.539px 환산 전 EMU). */
+    /**
+     * F5 문서 위 앵커 — page[2] 가로 중앙 · 위에서 2,000,000 EMU(= 349.956 px @160dpi). content Y =
+     * 2 × 1870.866142 + 349.956397 = 4091.688539 px.
+     */
     private fun buildF5AnchorForPageTwo(document: Document): ViewportAnchor = ViewportAnchor(
         pageId = document.pages[2].id,
         pageIndex = 2,
@@ -144,7 +147,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
         val anchorPoint = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 4091.688539f)
 
-        assertWithMessage("첫 페이지 top 이 fit-whole 첫 페이지 중앙(seam 은 top-pin=0.00)이 아니다")
+        assertWithMessage("첫 페이지 top 이 앵커 복원 배치(-2116.93)가 아니다 — 앵커를 무시한 fit-whole 이면 top-pin 0.00")
             .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
         assertWithMessage("앵커 지점이 viewport 세로 정중앙(700.0)에 오지 않는다")
             .that(anchorPoint.y.toDouble()).isWithin(1.0).of(700.0)
