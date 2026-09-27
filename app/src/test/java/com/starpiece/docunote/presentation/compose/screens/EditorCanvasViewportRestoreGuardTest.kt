@@ -1,0 +1,559 @@
+package com.starpiece.docunote.presentation.compose.screens
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Dp
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.ViewportAnchor
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import com.starpiece.docunote.presentation.rendering.fixtures.NoOpRenderingPipeline
+import io.mockk.mockk
+import java.util.concurrent.atomic.AtomicReference
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
+
+/**
+ * 실 production [EditorCanvas] 를 직접 호스팅하여, [restoreAnchor][EditorCanvas] 가 초기 배치의
+ * 목표점을 첫 페이지 중앙 대신 그 지점으로 바꾸고(fit-whole 배율은 그대로), 그 배치가 표시
+ * 밀도·재측정·단계 측정·커서 추종 arming 을 가로질러 안정적으로 유지됨을 실 노드
+ * [androidx.compose.ui.layout.LayoutCoordinates.localToRoot] 측정으로 봉인한다.
+ *
+ * 오라클은 F5(A4 세로 5장, 사방 914,400 EMU 여백) EMU 값에서 손 계산한 독립 리터럴이다 —
+ * [com.starpiece.docunote.presentation.rendering.ViewportManagerImpl.computeInitialTransform] 을
+ * 재호출해 기대값을 만들지 않는다([EditorCanvasRealHostingPlacementTest] 의 규율과 동형).
+ *
+ * 측정은 [EditorCanvasTestTags.CONTENT_ANCHOR] 노드의 로컬 content px 좌표를 `localToRoot` 로
+ * 화면 좌표로 사영한다 — 이 노드의 로컬 좌표계는 (절사 전) content px 와 1:1 이므로, 임의의
+ * content Y(앵커의 페이지 내 세로 위치를 포함해 그 좌표만큼)를 넘겨도 노드 자신의 크기 밖이어도
+ * graphicsLayer 변환이 선형이라 정확한 화면 위치가 나온다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33])
+class EditorCanvasViewportRestoreGuardTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val fullW = 2000
+    private val fullH = 1400
+
+    /** F5 문서 위 앵커 — page[2] 중앙 근방(2 × 페이지 높이 + 349,956 EMU ≈ content Y 4,091,688.539px 환산 전 EMU). */
+    private fun buildF5AnchorForPageTwo(document: Document): ViewportAnchor = ViewportAnchor(
+        pageId = document.pages[2].id,
+        pageIndex = 2,
+        point = PointEMU(3_780_000L, 2_000_000L)
+    )
+
+    /**
+     * [EditorCanvasTestTags.CONTENT_ANCHOR] 의 로컬 content px 좌표 (contentX, contentY) 를
+     * `localToRoot` 로 화면 좌표로 사영하고, host root 기준 상대 좌표로 환산한다.
+     */
+    private fun measureContentPoint(
+        hostRootX: Float,
+        hostRootY: Float,
+        contentX: Float,
+        contentY: Float
+    ): Offset {
+        val coords = composeTestRule
+            .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+            .fetchSemanticsNode().layoutInfo.coordinates
+        val root = coords.localToRoot(Offset(contentX, contentY))
+        return Offset(root.x - hostRootX, root.y - hostRootY)
+    }
+
+    // ============================================================
+    // 첫 컴포지션 배치
+    // ============================================================
+
+    @Test
+    fun `앵커가 주어지면 첫 컴포지션에서 그 페이지 지점이 화면 정중앙에 온다`() {
+        val document = buildF5Document()
+        val anchor = buildF5AnchorForPageTwo(document)
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+        val hostRootX = AtomicReference(0f)
+        val hostRootY = AtomicReference(0f)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { fullW.toDp() },
+                    height = with(density) { fullH.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    restoreAnchor = anchor,
+                    modifier = Modifier
+                        .requiredSize(
+                            width = with(density) { fullW.toDp() },
+                            height = with(density) { fullH.toDp() }
+                        )
+                        .onGloballyPositioned { coords ->
+                            hostRootX.set(coords.positionInRoot().x)
+                            hostRootY.set(coords.positionInRoot().y)
+                        }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
+        val anchorPoint = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 4091.688539f)
+
+        assertWithMessage("첫 페이지 top 이 fit-whole 첫 페이지 중앙(seam 은 top-pin=0.00)이 아니다")
+            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+        assertWithMessage("앵커 지점이 viewport 세로 정중앙(700.0)에 오지 않는다")
+            .that(anchorPoint.y.toDouble()).isWithin(1.0).of(700.0)
+    }
+
+    // ============================================================
+    // 복원 배치 commit 로그 — fit-whole 선행 commit 없이 앵커 배치 1회로 남는다
+    // ============================================================
+
+    @Test
+    fun `복원 배치 commit 로그는 fit-whole 선행 없이 앵커 배치로만 남고 저장된 순번을 담는다`() {
+        ShadowLog.clear()
+        val document = buildF5Document()
+        val anchor = buildF5AnchorForPageTwo(document)
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { fullW.toDp() },
+                    height = with(density) { fullH.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    restoreAnchor = anchor,
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val centerBasisLogs = ShadowLog.getLogsForTag("EditorCanvas").count { it.msg.startsWith("center basis=") }
+        val restoreAnchorLogs = ShadowLog.getLogsForTag("EditorCanvas")
+            .filter { it.msg.startsWith("restore anchor ") }
+
+        assertWithMessage("center basis 채록이 1회 이상이어야 한다").that(centerBasisLogs).isAtLeast(1)
+        assertWithMessage("restore anchor 채록 수가 center basis 채록 수와 같아야 한다(fit-whole 선행 commit 없음)")
+            .that(restoreAnchorLogs.size).isEqualTo(centerBasisLogs)
+        assertWithMessage("모든 restore anchor 채록이 저장된 순번(page#=3)을 담아야 한다")
+            .that(restoreAnchorLogs.all { it.msg.contains("page#=3") }).isTrue()
+    }
+
+    /** 대조 — 앵커가 없으면 restore anchor 채록이 0 이고 center basis 채록만 남는다. */
+    @Test
+    fun `앵커가 없으면 복원 배치 로그가 남지 않는다`() {
+        ShadowLog.clear()
+        val document = buildF5Document()
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { fullW.toDp() },
+                    height = with(density) { fullH.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    modifier = Modifier.requiredSize(
+                        width = with(density) { fullW.toDp() },
+                        height = with(density) { fullH.toDp() }
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val centerBasisLogs = ShadowLog.getLogsForTag("EditorCanvas").count { it.msg.startsWith("center basis=") }
+        val restoreAnchorLogs = ShadowLog.getLogsForTag("EditorCanvas").count { it.msg.startsWith("restore anchor ") }
+
+        assertWithMessage("center basis 채록이 1회 이상이어야 한다").that(centerBasisLogs).isAtLeast(1)
+        assertWithMessage("앵커가 없으면 restore anchor 채록이 없어야 한다").that(restoreAnchorLogs).isEqualTo(0)
+    }
+
+    // ============================================================
+    // 가로 성분 — fit 배율이 하한(0.25)에 걸리는 넓은 문서에서도 유지된다
+    // ============================================================
+
+    @Test
+    fun `가로 성분은 fit 배율이 하한에 걸리는 넓은 문서에서도 유지된다`() {
+        val document = buildFWideDocument()
+        val anchor = ViewportAnchor(
+            pageId = document.pages[0].id,
+            pageIndex = 0,
+            point = PointEMU(25_717_500L, 5_346_000L)
+        )
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+        val hostRootX = AtomicReference(0f)
+        val hostRootY = AtomicReference(0f)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { fullW.toDp() },
+                    height = with(density) { fullH.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    restoreAnchor = anchor,
+                    modifier = Modifier
+                        .requiredSize(
+                            width = with(density) { fullW.toDp() },
+                            height = with(density) { fullH.toDp() }
+                        )
+                        .onGloballyPositioned { coords ->
+                            hostRootX.set(coords.positionInRoot().x)
+                            hostRootY.set(coords.positionInRoot().y)
+                        }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val contentOrigin = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
+
+        assertWithMessage("가로 하한 배율 영역에서 콘텐츠 원점 left 가 앵커 X 를 반영하지 않는다")
+            .that(contentOrigin.x.toDouble()).isWithin(1.0).of(-125.0)
+    }
+
+    // ============================================================
+    // 표시 밀도 무관 — EMU 앵커라 density 가 바뀌어도 같은 배치
+    // ============================================================
+
+    @Config(manifest = Config.NONE, sdk = [33], qualifiers = "xhdpi")
+    @Test
+    fun `표시 밀도가 바뀌어도 EMU 앵커는 같은 배치로 수렴한다`() {
+        val document = buildF5Document()
+        val anchor = buildF5AnchorForPageTwo(document)
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+        val hostRootX = AtomicReference(0f)
+        val hostRootY = AtomicReference(0f)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { fullW.toDp() },
+                    height = with(density) { fullH.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    restoreAnchor = anchor,
+                    modifier = Modifier
+                        .requiredSize(
+                            width = with(density) { fullW.toDp() },
+                            height = with(density) { fullH.toDp() }
+                        )
+                        .onGloballyPositioned { coords ->
+                            hostRootX.set(coords.positionInRoot().x)
+                            hostRootY.set(coords.positionInRoot().y)
+                        }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
+
+        assertWithMessage("xhdpi 에서도 첫 페이지 top 이 160dpi 와 같은 화면 위치로 수렴하지 않는다")
+            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+    }
+
+    // ============================================================
+    // viewport 재측정 — 같은 앵커가 새 viewport 중앙으로 재배치된다(분할 화면 등)
+    // ============================================================
+
+    @Test
+    fun `viewport 가 재측정되면 같은 앵커가 새 viewport 정중앙으로 재배치된다`() {
+        val document = buildF5Document()
+        val anchor = buildF5AnchorForPageTwo(document)
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+        val hostRootX = AtomicReference(0f)
+        val hostRootY = AtomicReference(0f)
+        var stageWidthPx by mutableStateOf(fullW)
+        var stageHeightPx by mutableStateOf(fullH)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            val wDp: Dp = with(density) { stageWidthPx.toDp() }
+            val hDp: Dp = with(density) { stageHeightPx.toDp() }
+            Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    restoreAnchor = anchor,
+                    modifier = Modifier
+                        .requiredSize(width = wDp, height = hDp)
+                        .onGloballyPositioned { coords ->
+                            hostRootX.set(coords.positionInRoot().x)
+                            hostRootY.set(coords.positionInRoot().y)
+                        }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val firstPageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
+        assertWithMessage("최초 측정 배치가 G1 리터럴과 어긋난다(전제)")
+            .that(firstPageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+
+        // 사용자 조작 없이 viewport 세로만 축소(분할 화면 근사) — 같은 앵커가 새 viewport 정중앙으로.
+        stageHeightPx = 1000
+        composeTestRule.waitForIdle()
+
+        val resizedPageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
+        val resizedAnchorPoint = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 4091.688539f)
+
+        assertWithMessage("재측정 뒤 첫 페이지 top 이 새 viewport 기준 배치로 수렴하지 않는다")
+            .that(resizedPageTop.y.toDouble()).isWithin(1.0).of(-1512.09)
+        assertWithMessage("재측정 뒤 앵커 지점이 새 viewport 세로 정중앙(500.0)에 오지 않는다")
+            .that(resizedAnchorPoint.y.toDouble()).isWithin(1.0).of(500.0)
+    }
+
+    // ============================================================
+    // 단계 측정 — 폭 먼저, 높이 나중이어도 같은 배치로 수렴한다
+    // ============================================================
+
+    @Test
+    fun `단계 측정을 거쳐도 앵커 배치는 같은 화면 위치로 수렴한다`() {
+        val document = buildF5Document()
+        val anchor = buildF5AnchorForPageTwo(document)
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+        val hostRootX = AtomicReference(0f)
+        val hostRootY = AtomicReference(0f)
+        var stageWidthPx by mutableStateOf(fullW)
+        var stageHeightPx by mutableStateOf(1)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            val wDp: Dp = with(density) { stageWidthPx.toDp() }
+            val hDp: Dp = with(density) { stageHeightPx.toDp() }
+            Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    restoreAnchor = anchor,
+                    modifier = Modifier
+                        .requiredSize(width = wDp, height = hDp)
+                        .onGloballyPositioned { coords ->
+                            hostRootX.set(coords.positionInRoot().x)
+                            hostRootY.set(coords.positionInRoot().y)
+                        }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        stageHeightPx = 200
+        composeTestRule.waitForIdle()
+
+        stageHeightPx = fullH
+        composeTestRule.waitForIdle()
+
+        val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
+
+        assertWithMessage("단계 측정을 거친 뒤 첫 페이지 top 이 단일-shot 측정과 다르다")
+            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+    }
+
+    // ============================================================
+    // 커서 추종 arming — 진입 커서가 복원 뷰포트를 끌어가지 않는다
+    // ============================================================
+
+    @Test
+    fun `진입 커서의 추종 arming 이 복원 뷰포트를 끌어가지 않는다`() {
+        ShadowLog.clear()
+        val document = buildF5Document()
+        val anchor = buildF5AnchorForPageTwo(document)
+        val cursor = Cursor(paragraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id, charOffset = 0)
+        val layoutEngine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000L),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        val viewportManager = ViewportManagerImpl()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+        val hostRootX = AtomicReference(0f)
+        val hostRootY = AtomicReference(0f)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { fullW.toDp() },
+                    height = with(density) { fullH.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = NoOpRenderingPipeline(),
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    cursor = cursor,
+                    layoutEngine = layoutEngine,
+                    restoreAnchor = anchor,
+                    modifier = Modifier
+                        .requiredSize(
+                            width = with(density) { fullW.toDp() },
+                            height = with(density) { fullH.toDp() }
+                        )
+                        .onGloballyPositioned { coords ->
+                            hostRootX.set(coords.positionInRoot().x)
+                            hostRootY.set(coords.positionInRoot().y)
+                        }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val pageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
+        val followLogs = ShadowLog.getLogsForTag("EditorCanvas").count { it.msg.startsWith("follow offsetY ") }
+
+        assertWithMessage("진입 커서의 arming 소진 전에 추종이 발화해 복원 배치를 끌어갔다")
+            .that(pageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
+        assertWithMessage("진입 커서 관측은 arming 으로 소진되어 추종 write 가 발화하지 않아야 한다")
+            .that(followLogs).isEqualTo(0)
+    }
+
+    // ==============================
+    // Fixtures (ViewportAnchorPlacementTest 와 동일 F5·F-wide 구성)
+    // ==============================
+
+    /** F5 — A4 세로 5장, 사방 914,400 EMU(1인치) 여백. */
+    private fun buildF5Document(): Document = buildDocumentOfSizes(
+        List(5) { PageSize.A4 },
+        margins = PageMargins(left = 914_400L, top = 914_400L, right = 914_400L, bottom = 914_400L)
+    )
+
+    /** F-wide — [CUSTOM 1500×297mm, A4 세로]. 문서 최대 폭이 viewport 대비 매우 넓다. */
+    private fun buildFWideDocument(): Document = buildDocumentOfSizes(
+        listOf(
+            PageSize(widthEmu = 54_000_000L, heightEmu = 10_692_000L),
+            PageSize.A4
+        )
+    )
+
+    private fun buildDocumentOfSizes(
+        sizes: List<PageSize>,
+        margins: PageMargins = PageMargins.DEFAULT_40MM
+    ): Document {
+        fun buildPage(size: PageSize): PermanentPage {
+            val run = Run(
+                id = RunId.generate(),
+                text = "",
+                format = SimpleTextFormat().toTextFormat()
+            )
+            val paragraph = Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(run)
+            )
+            val flow = TextFlow(paragraphs = listOf(paragraph))
+            return PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings(pageSize = size, margins = margins),
+                overlays = emptyList(),
+                flow = flow,
+                ephemeralPageIds = emptyList()
+            )
+        }
+        return Document(
+            id = DocumentId.generate(),
+            pages = sizes.map { buildPage(it) },
+            metadata = null
+        )
+    }
+}

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,6 +32,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -60,6 +64,7 @@ import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -385,6 +390,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   기준 높이를 쓰고, 재-clamp·컬링·추종 여백 분모 등 나머지 소비처는 `viewportSize`(축소된
  *   유효 높이)를 그대로 쓴다. 기본값 `{ 0 }` 은 IME 를 인셋에 합류시키지 않는 호출부(테스트 등)
  *   에서 `centerBasisSize == viewportSize` 항등이 되어 기존 거동을 보존한다.
+ * @param restoreAnchor 초기 배치의 목표점을 첫 페이지 중앙 대신 가리켜야 할 뷰포트 앵커(재열기
+ *   복원). null 이면 현행 fit-whole(첫 페이지 중앙) 그대로다. 초기 배치 writer 와 점프·추종·
+ *   되돌림 세 곳의 기준값 분기가 모두 같은 값을 [ViewportCalculator.computeInitialTransform] 에
+ *   넘긴다 — 앵커 유무를 호출부가 분기하지 않는다("초기 배치"는 한 함수). 기본값 `null` 은
+ *   앵커를 넘기지 않는 호출부(테스트 등)에서 기존 거동을 보존한다.
+ * @param onViewportAnchorCaptured 사용자가 뷰포트를 이탈할 때(`ON_PAUSE` · composition 이탈)의
+ *   캡처 판정 결과 통지 — non-null 이면 그 지점을 기록하라는 뜻이고, null 이면 저장된 앵커를
+ *   지우라는 뜻이다(무기록 판정은 아예 호출되지 않는다). 기본값 `{}` 은 결선하지 않는 호출부
+ *   (테스트 등)에서 무해하다.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -447,6 +461,8 @@ fun EditorCanvas(
     shapeRenderer: ShapeRenderer? = null,
     imageRenderer: ImageRenderer? = null,
     imeShrinkPx: () -> Int = { 0 },
+    restoreAnchor: ViewportAnchor? = null,
+    onViewportAnchorCaptured: (ViewportAnchor?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반.
@@ -657,6 +673,12 @@ fun EditorCanvas(
     //   등과 동형).
     val currentDocument by rememberUpdatedState(document)
     val currentLayoutEngine by rememberUpdatedState(layoutEngine)
+
+    // 재열기 복원 앵커·캡처 콜백의 fresh read — currentDocument 등과 동형(Compose stale closure
+    //   표준 함정 회피). [restoreAnchor] 는 초기 배치 writer + 기준값 분기 3곳이, 콜백은 이탈
+    //   캡처 효과가 읽는다.
+    val currentRestoreAnchor by rememberUpdatedState(restoreAnchor)
+    val currentOnViewportAnchorCaptured by rememberUpdatedState(onViewportAnchorCaptured)
 
     // ============================================================================
     // 선택 드래그 진행 신호 — EditorCanvas-local state. 핸들 grab ~ release/취소 구간(long-press
@@ -2042,6 +2064,35 @@ internal object CenterTriggerDecision {
         userHasTransformed: Boolean
     ): Boolean =
         viewportWidth > 0 && viewportHeight > 0 && contentWidthPx > 0f && !userHasTransformed
+}
+
+/**
+ * 뷰포트 이탈 캡처 판정 결과 — 이탈 캡처 효과가 집행할 행동 3갈래.
+ *
+ * - [Record] : 캡처된 지점을 새 앵커로 기록한다.
+ * - [Retain] : 아무 것도 하지 않는다(진입 앵커를 그대로 둔다, 또는 방어적 null 캡처를 버린다).
+ * - [Clear] : 저장된 앵커를 지운다(순수 fit-whole 세션).
+ */
+internal sealed interface ViewportAnchorCaptureOutcome {
+    data class Record(val anchor: ViewportAnchor) : ViewportAnchorCaptureOutcome
+    data object Retain : ViewportAnchorCaptureOutcome
+    data object Clear : ViewportAnchorCaptureOutcome
+}
+
+/**
+ * 뷰포트 이탈 캡처 판정 가드 술어 — Android/Compose 비의존 순수 함수([CenterTriggerDecision] 과
+ * 동형).
+ *
+ * 현재 구현은 사용자 조작 여부·진입 앵커 유무와 무관하게 항상 [ViewportAnchorCaptureOutcome
+ * .Retain] 을 반환한다(이탈 캡처가 아직 결선되지 않은 상태 — 저장된 앵커도 진입 앵커도 캡처
+ * 시점에 바뀌지 않는다).
+ */
+internal object ViewportAnchorCaptureDecision {
+    fun decide(
+        userHasTransformed: Boolean,
+        hasRestoreAnchor: Boolean,
+        captured: ViewportAnchor?
+    ): ViewportAnchorCaptureOutcome = ViewportAnchorCaptureOutcome.Retain
 }
 
 /**
