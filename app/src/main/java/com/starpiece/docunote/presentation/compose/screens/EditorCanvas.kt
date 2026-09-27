@@ -849,7 +849,8 @@ fun EditorCanvas(
                         transformState = currentViewportCalculator.computeInitialTransform(
                             document = currentDocument,
                             viewportSize = centerBasisSize,
-                            dpi = currentDpi
+                            dpi = currentDpi,
+                            anchor = currentRestoreAnchor
                         ),
                         viewportSize = viewportSize,
                         dpi = currentDpi
@@ -862,6 +863,17 @@ fun EditorCanvas(
                             "center basis=(${centerBasisSize.width},${centerBasisSize.height}) " +
                                 "shrink=${centerBasisSize.height - viewportSize.height} fit=${centered.scale}"
                         )
+                        // 복원 배치 commit 채록 — page# 는 앵커에 저장된 순번을 그대로 남긴다(해상은
+                        //   ViewportManagerImpl 한 곳 — 로그를 위해 해상 사본을 만들지 않는다). 이
+                        //   commit 이 곧 복원 배치다(fit-whole 을 먼저 commit 하는 경로가 없다).
+                        currentRestoreAnchor?.let { anchor ->
+                            Log.d(
+                                "EditorCanvas",
+                                "restore anchor page#=${anchor.pageIndex + 1} " +
+                                    "id=${anchor.pageId.raw.take(8)} y=${anchor.point.y} " +
+                                    "fit=${centered.scale} offsetY=${centered.offsetY}"
+                            )
+                        }
                     }
                     transformState = centered
                 }
@@ -984,7 +996,8 @@ fun EditorCanvas(
             currentViewportCalculator.computeInitialTransform(
                 document = currentDocument,
                 viewportSize = centerBasisSize,
-                dpi = currentDpi
+                dpi = currentDpi,
+                anchor = currentRestoreAnchor
             )
         }
         transformState = currentViewportCalculator.computePageJumpTransform(
@@ -1052,7 +1065,8 @@ fun EditorCanvas(
             currentViewportCalculator.computeInitialTransform(
                 document = currentDocument,
                 viewportSize = centerBasisSize,
-                dpi = currentDpi
+                dpi = currentDpi,
+                anchor = currentRestoreAnchor
             )
         }
         val target = currentViewportCalculator.computeBringIntoViewTransform(
@@ -1130,7 +1144,8 @@ fun EditorCanvas(
             currentViewportCalculator.computeInitialTransform(
                 document = currentDocument,
                 viewportSize = centerBasisSize,
-                dpi = currentDpi
+                dpi = currentDpi,
+                anchor = currentRestoreAnchor
             )
         }
         val target = currentViewportCalculator.computeBringIntoViewTransform(
@@ -1149,6 +1164,55 @@ fun EditorCanvas(
         //   안이면 이동하지 않는다" 와 "변경 영역이 강조된다" 는 별개 요구이기 때문이다).
         revealHighlight = RevealHighlight(request.sequence, geometry.bands)
         onRevealHandled()                                                              // 요청 소진
+    }
+
+    // 뷰포트 이탈 캡처 — `ON_PAUSE`(NavBackStackEntry 수명 — 앱 전환·Library 이동·구성 변경
+    //   재생성·SAF 피커 진입에서 선행) 와 composition 이탈(`onDispose` — 뒤로 가기·재생성) 에서
+    //   pull 캡처한다. transform 을 쓰지 않는다(writer 가 아니다) — 판정 결과만 상향 통지한다.
+    //   fresh read: [transformState]/[viewportSize]/[userHasTransformed] 는 State 라 직접 읽어도
+    //   항상 최신이고, [currentDocument]/[currentDpi]/[currentRestoreAnchor] 는 composable
+    //   파라미터라 홀더로 읽는다(Compose stale closure 표준 함정 회피).
+    val captureLifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(captureLifecycleOwner) {
+        fun captureAndDispatch(trigger: String) {
+            val captured = inputCoordinateResolver.captureViewportAnchor(
+                document = currentDocument,
+                transformState = transformState,
+                viewportSize = viewportSize,
+                dpi = currentDpi
+            )
+            val decision = ViewportAnchorCaptureDecision.decide(
+                userHasTransformed = userHasTransformed,
+                hasRestoreAnchor = currentRestoreAnchor != null,
+                captured = captured
+            )
+            if (BuildConfig.DEBUG) {
+                val (label, pageNumber) = when (decision) {
+                    is ViewportAnchorCaptureOutcome.Record -> "Record" to (decision.anchor.pageIndex + 1)
+                    ViewportAnchorCaptureOutcome.Retain -> "Retain" to currentRestoreAnchor?.pageIndex?.plus(1)
+                    ViewportAnchorCaptureOutcome.Clear -> "Clear" to null
+                }
+                Log.d(
+                    "EditorCanvas",
+                    "anchor capture decision=$label trigger=$trigger page#=${pageNumber ?: "-"}"
+                )
+            }
+            when (decision) {
+                is ViewportAnchorCaptureOutcome.Record -> currentOnViewportAnchorCaptured(decision.anchor)
+                ViewportAnchorCaptureOutcome.Retain -> Unit
+                ViewportAnchorCaptureOutcome.Clear -> currentOnViewportAnchorCaptured(null)
+            }
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                captureAndDispatch("pause")
+            }
+        }
+        captureLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            captureLifecycleOwner.lifecycle.removeObserver(observer)
+            captureAndDispatch("dispose")
+        }
     }
 
     // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged) + viewport clip 면
@@ -2083,16 +2147,28 @@ internal sealed interface ViewportAnchorCaptureOutcome {
  * 뷰포트 이탈 캡처 판정 가드 술어 — Android/Compose 비의존 순수 함수([CenterTriggerDecision] 과
  * 동형).
  *
- * 현재 구현은 사용자 조작 여부·진입 앵커 유무와 무관하게 항상 [ViewportAnchorCaptureOutcome
- * .Retain] 을 반환한다(이탈 캡처가 아직 결선되지 않은 상태 — 저장된 앵커도 진입 앵커도 캡처
- * 시점에 바뀌지 않는다).
+ * 사용자가 뷰포트를 조작한 적이 있으면([userHasTransformed]) 이번 캡처가 최신 위치다 — 해상되면
+ * ([captured] non-null) 그 지점을 [ViewportAnchorCaptureOutcome.Record] 로 기록하고, 방어적으로
+ * null(측정 전·빈 문서)이면 [ViewportAnchorCaptureOutcome.Retain](아무 것도 하지 않는다).
+ *
+ * 사용자가 조작한 적이 없으면 이번 캡처는 진입 배치를 그대로 되읽은 것일 뿐이라 새 정보가
+ * 아니다 — 진입 앵커가 있으면([hasRestoreAnchor]) 그 값을 재캡처로 덮어쓰지 않고
+ * [ViewportAnchorCaptureOutcome.Retain] 하고(재캡처는 clamp 된 지점이 원 앵커를 덮어 viewport 가
+ * 세션마다 표류하게 한다), 진입 앵커도 없으면(순수 fit-whole 세션) [ViewportAnchorCaptureOutcome
+ * .Clear] 로 저장된 앵커를 지운다.
  */
 internal object ViewportAnchorCaptureDecision {
     fun decide(
         userHasTransformed: Boolean,
         hasRestoreAnchor: Boolean,
         captured: ViewportAnchor?
-    ): ViewportAnchorCaptureOutcome = ViewportAnchorCaptureOutcome.Retain
+    ): ViewportAnchorCaptureOutcome = if (userHasTransformed) {
+        captured?.let { ViewportAnchorCaptureOutcome.Record(it) } ?: ViewportAnchorCaptureOutcome.Retain
+    } else if (hasRestoreAnchor) {
+        ViewportAnchorCaptureOutcome.Retain
+    } else {
+        ViewportAnchorCaptureOutcome.Clear
+    }
 }
 
 /**

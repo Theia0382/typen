@@ -380,7 +380,7 @@ class EditorCanvasViewportRestoreGuardTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val firstPageTop = measureContentPoint(hostRootX.get(), hostRootY.get(), 0f, 0f)
-        assertWithMessage("최초 측정 배치가 G1 리터럴과 어긋난다(전제)")
+        assertWithMessage("최초 측정 배치가 앵커 첫 컴포지션 오라클과 어긋난다(전제)")
             .that(firstPageTop.y.toDouble()).isWithin(1.0).of(-2116.93)
 
         // 사용자 조작 없이 viewport 세로만 축소(분할 화면 근사) — 같은 앵커가 새 viewport 정중앙으로.
