@@ -8,6 +8,7 @@ import com.starpiece.docunote.data.image.MediaBytesStore
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
 import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
+import com.starpiece.docunote.data.library.SidecarViewportAnchorStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.preferences.DataStoreRecentColorRepository
@@ -25,6 +26,7 @@ import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
+import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
 import com.starpiece.docunote.domain.preferences.RecentColorRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -245,12 +247,13 @@ val dataModule = module {
  * 소형 단일 레코드([com.starpiece.docunote.data.library.MarkerFileSaveFailureStore] 의
  * wire payload)라 prettyPrint 는 불필요.
  *
- * # 소비자 3 종
+ * # 소비자 4 종
  *
  * [com.starpiece.docunote.data.library.MarkerFileSaveFailureStore](마커),
  * [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore](복구 스냅샷 meta),
- * [com.starpiece.docunote.data.preferences.UserPreferencesSerializer](사용자 설정) 가
- * 함께 재사용한다 — 세 payload 모두 소형 단일 레코드라는 동일 요구를 가지므로, 요구마다
+ * [com.starpiece.docunote.data.preferences.UserPreferencesSerializer](사용자 설정),
+ * [com.starpiece.docunote.data.library.SidecarViewportAnchorStore](뷰포트 앵커) 가
+ * 함께 재사용한다 — 네 payload 모두 소형 단일 레코드라는 동일 요구를 가지므로, 요구마다
  * 별도 Json 을 신설하는 것은 중복이다.
  */
  single<Json>(named("saveFailureJson")) {
@@ -404,6 +407,20 @@ val dataModule = module {
  }
 
  /**
+ * ViewportAnchorStore (Singleton) — 사이드카 파일 기반 실 구현.
+ *
+ * `filesDir/library/{itemId}.dnote.viewport` — [SidecarViewportAnchorStore] 참조. 항목별
+ * 마지막 뷰포트 앵커만 담는다(문서 본문·wire 무관, 앱 로컬).
+ */
+ single<ViewportAnchorStore> {
+ SidecarViewportAnchorStore(
+ fileManager = get(),
+ json = get(named("saveFailureJson")),
+ baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) },
+ )
+ }
+
+ /**
  * LibraryRepository (Singleton).
  *
  * `pdfExporter` 의존성은 Koin 글로벌 컨테이너에서 [presentationModule] 의
@@ -424,6 +441,7 @@ val dataModule = module {
  pdfExporter = get(), // PresentationModule 에서 등록
  saveFailureStore = get(),
  recoverySnapshotStore = get(),
+ viewportAnchorStore = get(),
  )
  }
 

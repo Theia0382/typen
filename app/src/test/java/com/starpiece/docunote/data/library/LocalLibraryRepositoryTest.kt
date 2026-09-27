@@ -38,6 +38,8 @@ import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.layout.ViewportAnchor
+import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
@@ -46,6 +48,7 @@ import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
+import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -130,6 +133,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  private lateinit var pdfExporter: PdfExporter
  private lateinit var saveFailureStore: SaveFailureStore
  private lateinit var recoverySnapshotStore: RecoverySnapshotStore
+ private lateinit var viewportAnchorStore: ViewportAnchorStore
  private lateinit var repository: LocalLibraryRepository
 
  /**
@@ -246,6 +250,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  baseDirProvider = { baseDir },
  mainFileNameProvider = fileManager::generateLibraryFileName,
  )
+ viewportAnchorStore = InMemoryViewportAnchorStore()
 
  // 썸네일 의존성 — 비트맵 없이 빈 .webp 파일만 생성하는 fake
  generatedThumbnailFiles.clear()
@@ -285,6 +290,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  thumbnailDispatcher = testDispatcher,
  )
  }
@@ -521,6 +527,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = mockSaveFailureStore,
  recoverySnapshotStore = mockRecoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  thumbnailDispatcher = testDispatcher,
  )
 
@@ -577,6 +584,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = mockSaveFailureStore,
  recoverySnapshotStore = mockRecoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  )
 
  // get() 이 ensureLoaded 를 join 하므로 reconcile(Missing 제거 포함) 완료가 보장된다.
@@ -626,6 +634,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = gatedSaveFailureStore,
  recoverySnapshotStore = recordingRecoveryStore,
+ viewportAnchorStore = viewportAnchorStore,
  thumbnailDispatcher = testDispatcher,
  )
  val item = repoWithStore.createDocument()
@@ -696,6 +705,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  )
  // get() 이 ensureLoaded 를 join 하므로 sweep 완료가 보장된다.
  newRepo.get(liveItem.id)
@@ -738,6 +748,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = mockRecoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  thumbnailDispatcher = testDispatcher,
  )
 
@@ -772,6 +783,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -823,6 +835,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -960,6 +973,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1004,6 +1018,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1036,6 +1051,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1075,6 +1091,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1110,6 +1127,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1155,6 +1173,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1277,6 +1296,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = slowGenerator,
@@ -1388,6 +1408,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = orderingGenerator,
@@ -1639,6 +1660,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = serializingGenerator,
@@ -1691,6 +1713,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = cancelledScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1740,6 +1763,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -1845,6 +1869,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = delayedGenerator,
@@ -1927,6 +1952,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = applicationScope,
  thumbnailGenerator = serializingGenerator,
@@ -1996,6 +2022,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2037,6 +2064,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2074,6 +2102,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2129,6 +2158,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2190,6 +2220,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2632,6 +2663,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,
@@ -2683,6 +2715,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  documentRepository = documentRepository,
  saveFailureStore = saveFailureStore,
  recoverySnapshotStore = recoverySnapshotStore,
+ viewportAnchorStore = viewportAnchorStore,
  indexStore = indexStore,
  applicationScope = newScope,
  thumbnailGenerator = thumbnailGenerator,

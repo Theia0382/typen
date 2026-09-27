@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
+import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.testing.DnoteFixtureFactory
 import com.starpiece.docunote.testing.FakeThumbnailGenerator
@@ -188,6 +189,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = NoOpSaveFailureStore,
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ viewportAnchorStore = InMemoryViewportAnchorStore(),
  )
  }
 
@@ -398,6 +400,7 @@ class LibraryImportRoundTripTest : BaseTest() {
  pdfExporter = pdfExporter,
  saveFailureStore = NoOpSaveFailureStore,
  recoverySnapshotStore = NoOpRecoverySnapshotStore,
+ viewportAnchorStore = InMemoryViewportAnchorStore(),
  )
 
  // assert: 동일 id / displayName / sourceUri 복원

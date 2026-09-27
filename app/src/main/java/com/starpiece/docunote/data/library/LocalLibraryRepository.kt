@@ -20,6 +20,7 @@ import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
+import com.starpiece.docunote.domain.library.repository.ViewportAnchorStore
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -157,6 +158,8 @@ import java.util.concurrent.ConcurrentHashMap
  * 경로마다 [RecoverySnapshotStore.purgeOrphans] 로 항목별 훅이 놓친 잔존 사이드카를
  * 회수합니다. 기본값이 없다 — 기록/조회의 주 경로는
  * [com.starpiece.docunote.application.autosave.AutoSaveController] 와 재진입 복구 host 다.
+ * @property viewportAnchorStore 항목별 마지막 뷰포트 앵커 영속 포트. 기본값이 없다 —
+ * 기록/조회의 주 경로는 편집 진입 host 와 앱 수명 보유자다.
  * @property thumbnailDispatcher 썸네일 생성 코루틴([launchThumbnailGeneration]) 및
  * [ensureThumbnail] 의 썸네일 파일 존재 확인 I/O 디스패처.
  * 기본값 [Dispatchers.Default] — 생성기 ctor 기본값 주입 선례와 동형이며, Koin 결선은 이
@@ -175,6 +178,7 @@ class LocalLibraryRepository(
  private val pdfExporter: PdfExporter,
  private val saveFailureStore: SaveFailureStore,
  private val recoverySnapshotStore: RecoverySnapshotStore,
+ private val viewportAnchorStore: ViewportAnchorStore,
  private val thumbnailDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : LibraryRepository {
 
