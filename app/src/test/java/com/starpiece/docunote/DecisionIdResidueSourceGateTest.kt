@@ -241,6 +241,8 @@ class DecisionIdResidueSourceGateTest {
             "src/test/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStoreTest.kt",
             "src/test/java/com/starpiece/docunote/data/library/LocalLibraryRepositoryViewportAnchorHookTest.kt",
             "src/test/java/com/starpiece/docunote/domain/library/fixtures/InMemoryViewportAnchorStore.kt",
+            "src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt",
+            "src/test/java/com/starpiece/docunote/application/library/ViewportAnchorControllerTest.kt",
         )
 
         private val STRING_LITERAL_REGEX = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
