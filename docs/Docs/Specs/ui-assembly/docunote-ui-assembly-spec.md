@@ -8,7 +8,7 @@
 | Status | Draft |
 | Scope | UI 조립 — 앱 셸(단일 Activity · 합성 루트 · 라우트와 백 스택 · 외부 열기 · 테마 · 표시 서식 유틸)과 Editor 화면 조립(편집 진입 호스트 · 컴포지션 트리 · 상태 소유 · 명령 경로 · IME 배치 · 콘텐츠 캔버스 레이어 스택 · 뷰포트 변환 소비 · 좌표 환산 소비 · 툴바 호스팅 · 표면 목록). 화면의 행동 계약은 기능 Spec 이 소유하고, 본 문서는 합성 · 상태 소유 · 명령 경로 · 결선을 규정한다 |
 | Bounded Context | UI 조립 (`presentation/compose` · `presentation/view` · `presentation/util`) — 편집 명령 · 뷰포트 변환 · 좌표 환산 · IME 판정의 권위를 소비만 하고 소유하지 않는다 |
-| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec), [Shape Spec](/Docs/Specs/shape/docunote-shape-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec), [Storage Spec](/Docs/Specs/storage/docunote-storage-spec), [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) |
+| Related | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec), [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec), [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec), [Shape Spec](/Docs/Specs/shape/docunote-shape-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec), [Storage Spec](/Docs/Specs/storage/docunote-storage-spec), [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec), [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) |
 
 ---
 
@@ -66,7 +66,7 @@
 | 페이지 설정 표면 · 페이지 패널의 표시 한계 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §26 |
 | element 선택 chrome 의 화면 규격 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 |
 | element 순서 조정 표면 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §28 |
-| 색상 팔레트 최근 사용 색 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29 |
+| 색상 팔레트 최근 사용 색 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29 (표시 · 기록 시점 · 공급 경로) · [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) (목록 규칙 · 영속 · 앱 수명 보유자) |
 | 콘텐츠 캔버스의 Compose 레이어 합성 모델 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §6.1.1 |
 | 뷰포트 변환의 보유와 ViewModel · Compose 협력 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §12.1 |
 | 사이드바 페이지 전환 · 커서 추종 스크롤 · 선택 드래그 가장자리 자동 스크롤 · 되돌림 지점 노출 | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16 · §20 · §22 · §23 |
@@ -198,6 +198,7 @@ sequenceDiagram
 | `.dnote` 확장자 상수 — Data 계층 구체 클래스를 직접 참조한다 | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) — 형식 상수의 wire 의미는 [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §13.1 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:DnoteFormat` |
 | PDF 출력 포트 `PdfExporter` · PDF 확장자 · MIME 상수 `PdfFormat` | [Export Spec](/Docs/Specs/export/docunote-export-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` |
 | 문서 예외 계층 `DocumentException` (Import 실패 분류의 입력) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` |
+| 최근 사용 색 앱 수명 보유자 `RecentColorController` — 목록 관찰 · 기록 진입 | [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) §2.1 · §6 | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `:recentColors` · `:record` |
 | 편집 스코프 한정자 `EDITOR_SCOPE_QUALIFIER` · 스코프 공유 의존 `EditorDependencies` · 앱 수명 코루틴 스코프 · 로깅 보조 `identityHex` | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §2.1 · §2.3 · §3 | `app/src/main/java/com/starpiece/docunote/di/EditorScope.kt:EDITOR_SCOPE_QUALIFIER` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/IdentityHex.kt:identityHex` |
 
 화면 Composable 은 Koin 전역 컨텍스트에서 의존을 직접 조회한다(내비게이션 호스트 · Library 화면 · 편집 진입 호스트) — 주입 경로의 배선과 의존 획득의 현행은 [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §3 이 규정한다.
@@ -208,7 +209,7 @@ sequenceDiagram
 
 | ID | 규칙 | 코드 대응 |
 |---|---|---|
-| UI-INV1 | **편집 세션 문서의 변이는 명령 dispatch 로만 일어난다.** UI 조립의 모든 입력 경로(키 · IME · 포인터 · 툴바 · 메뉴 · AppBar · 클립보드 host)는 편집 ViewModel 의 `dispatch` 또는 내부에서 `dispatch` 하는 ViewModel · controller 메서드에 도달한다. Composable 이 `Document` 를 직접 바꾸는 경로는 없다. `dispatch` 밖에서 편집 세션 문서를 바꾸는 것은 세션 주입(`installDocument` · `installRecoveredDocument` · `adoptRelayout`)뿐이며 이는 편집이 아니다([ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT)). Library 저장소 연산(생성 · 이름 변경 · 삭제 · Import · 내보내기)은 편집 세션 밖의 저장 파일을 다루는 Library 포트 호출이다 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleCutFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` |
+| UI-INV1 | **편집 세션 문서의 변이는 명령 dispatch 로만 일어난다.** UI 조립의 모든 입력 경로(키 · IME · 포인터 · 툴바 · 메뉴 · AppBar · 클립보드 host)는 편집 ViewModel 의 `dispatch` 또는 내부에서 `dispatch` 하는 ViewModel · controller 메서드에 도달한다. Composable 이 `Document` 를 직접 바꾸는 경로는 없다. `dispatch` 밖에서 편집 세션 문서를 바꾸는 것은 세션 주입(`installDocument` · `installRecoveredDocument` · `adoptRelayout`)뿐이며 이는 편집이 아니다([ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT)). Library 저장소 연산(생성 · 이름 변경 · 삭제 · Import · 내보내기)은 편집 세션 밖의 저장 파일을 다루는 Library 포트 호출이다. 툴바의 최근 사용 색 기록은 문서를 바꾸지 않는 앱 전역 설정 쓰기라 `dispatch` 가 아니라 앱 수명 보유자의 기록 진입에 닿는다([사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) §3) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:dispatch` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:handleCutFromHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` |
 | UI-INV2 | **뷰포트 정변환의 권위는 `TransformState` 하나, 입력 역변환(화면 좌표 → page-local)의 권위는 `InputCoordinateResolver` 하나다.** `TransformState` 는 콘텐츠 캔버스 Composable 이 UI 전용 상태로 보유하고([Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §12.1), 가시 페이지 산출 · graphicsLayer 인자 · 입력 역변환 · 메뉴 anchor 정변환이 모두 이 두 권위를 거친다. UI 조립에 사설 zoom · pan 산식이나 사설 역변환은 없다([ADR-0011](/Docs/Decisions/ADR-0011-가역Viewport변환계약) · [ADR-0013](/Docs/Decisions/ADR-0013-ViewportCenterPivot채택)) | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:InputCoordinateResolver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` |
 | UI-INV3 | **좌표 · 길이 환산의 현행 소비 경로.** 화면 dp 로 규정된 길이는 쓰임에 따라 세 방식으로 소비된다 — ① 그려지는 길이(element chrome 의 반지름 · 테두리, 텍스트 선택 핸들 크기)는 표시 배율로 나눈 content px([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27.2) ② 문서 좌표계에 놓는 길이(element 핸들 hit 반경 · 회전 핸들 오프셋 · element 메뉴 세로 gap · 텍스트 메뉴 하단 여유)는 `screenLengthToPageLocalEmu` 를 거친 page-local EMU ③ 텍스트 선택 핸들의 hit 판정은 핸들 anchor 를 화면 px 로 정변환해 화면 px 거리로 비교한다. page-local EMU → content px 위치는 대부분 `PositionCalculator` 를 인자로 받아 산출하지만, 되돌림 강조 기하와 element 이동 중 owner 재귀속 판정은 `CoordinateSystem.emuToPixel` 을 직접 호출해 page 원점을 더하고(되돌림 강조 기하는 page 밖으로 나간 음수 page-local 을 거부하지 않기 위해서다), 지우개 커서 반경의 EMU → px 길이 환산도 같은 함수를 직접 쓴다. 위치 계산 권위의 지정은 [Overview](/Docs/Overview) §5.2 가 소유하며, 소비 현황의 상세는 §16 이다 | `app/src/main/java/com/starpiece/docunote/presentation/layout/ScreenLengthEmuConversions.kt:screenLengthToPageLocalEmu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/ElementHandleMetrics.kt:elementHandleChrome` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/SelectionHandleLayer.kt:selectionHandleDrawSpecs` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveSelectionHandle` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealBandGeometry.kt:buildRevealDrawItems` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:reattributeOwnerIfCrossedBand` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/InkPreviewLayer.kt:drawEraserCursorContent` |
 | UI-INV4 | **명령 결과 알림과 저장 실패 알림은 서로 다른 Snackbar 채널이다.** 명령 결과의 실패(`ExecutionOutcome` 중 문면이 정의된 실패)는 Editor 화면의 Snackbar host 가 `editorOutcomeMessage` 문면으로 표출하고, 자동 저장 실패와 재진입 시 지난 실패 사실은 편집 진입 호스트의 Snackbar host 가 표출한다(표출 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6). 한 채널의 표출이 다른 채널의 알림을 대체하거나 소거하지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:editorOutcomeMessage` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarHost.kt:SaveFailureSnackbarHost` |
@@ -514,6 +515,7 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 | 되돌리기 가용 | 편집 ViewModel 의 되돌리기 · 다시 실행 가용 상태를 구독해 앱 바에 하향한다 | — |
 | PDF 내보내기 | 문서 선택기(생성, PDF MIME)로 저장 위치를 받으면 그 시점의 편집 문서를 PDF 출력 포트로 내보내고 결과를 Toast 로 알린다(§18.3). 출력 스트림을 열고 닫는 일은 호스트의 composition 코루틴 스코프(메인)에서, 출력 자체는 포트가 IO 에서 수행한다. 제안 파일명은 표시명을 `sanitizeForFileName` 으로 정리한 뒤 `.pdf` 를 붙인다 | [Export Spec](/Docs/Specs/export/docunote-export-spec) §2.1 · §5 |
 | 클립보드 host | `LocalTextClipboardHost` 를 읽어 다섯 동작을 편집 ViewModel 과 묶은 콜백으로 Editor 화면에 넘긴다(§4.5 · UI-INV6) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.4 |
+| 최근 사용 색 | 앱 수명 보유자의 목록을 수명 인지 수집해 Editor 화면에 내리고, 기록 콜백으로 보유자의 기록 진입을 넘긴다 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6 |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/AutoSaveEffect.kt:AutoSaveEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextSelectionPauseCollapseEffect.kt:TextSelectionPauseCollapseEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailureSnackbarEffect.kt:SaveFailureSnackbarEffect` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/SaveFailurePresentation.kt:isManualSaveEnabled` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorContent` · `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter`
 
@@ -572,6 +574,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 |---|---|---|---|
 | 편집 ViewModel 상태 흐름 | 편집 ViewModel | Editor 화면이 구독 — 문서 · 커서 · 선택 · 최근 명령 결과 · 대기 서식 · 현재 페이지 설정 · 페이지 삭제 가능 · 현재 페이지 비어 있음 · 삭제 대상 페이지 번호 · 되돌림 노출 요청 · 텍스트 메뉴 신호 / 호스트가 구독 — 저장 상태 · 되돌리기 · 다시 실행 가용 | 보존 |
 | 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 수명 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 라이브 획 · 지우개 커서 / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
+| 앱 수명 보유자 상태 흐름 | 최근 사용 색 보유자 | 호스트가 구독 — 최근 사용 색 목록 | 보존(앱 수명 single) |
 | 저장 · 복원 상태(`rememberSaveable`) | Editor 화면 | 입력 모드 · 손가락 펜 · 펜 설정 · 펜 종류별 색 기억 · 여백 프리셋 의도 · 직전 여백 seed owner | 복원 |
 | 〃 | 툴바 패널 | 선택 탭 · 용지 프리셋 의도(owner 페이지 · 용지 치수를 키로 — 둘 중 하나가 바뀌면 초기화) | 복원 |
 | 〃 | 편집 진입 호스트 | 복구 제안 선택(항목 id 키) | 복원 |
@@ -607,7 +610,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 | 하드웨어 키 | 공통 조상 Box → 비활성 세션 키 처분 → `handleEditorPreviewKey` | `dispatch` · 페이지 점프 요청(명령이 아니다 — §15.2) · 클립보드 host · IME coordinator 의 조합 확정 · 버퍼 초기화(§13.4) |
 | IME | IME 통로 필드 값 변경 → IME coordinator | 판정이 dispatch 일 때만 `dispatch`([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §2.3.3) |
 | 포인터 | 입력 어댑터 → 제스처 엔진 판정 → 액션 실행 | `dispatch` · 손글씨 · 도형 ViewModel · element 조작 묶음 · 뷰포트 writer — 액션별 실행처는 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §7.1 |
-| 툴바 | 탭 입력 → 툴바 패널 → Editor 화면 허브(§12.2) | `dispatch` · 내부에서 dispatch 하는 ViewModel 메서드 · 보조 ViewModel 메서드 · Editor 화면 지역 상태 |
+| 툴바 | 탭 입력 → 툴바 패널 → Editor 화면 허브(§12.2) | `dispatch` · 내부에서 dispatch 하는 ViewModel 메서드 · 보조 ViewModel 메서드 · Editor 화면 지역 상태 · 앱 수명 보유자(최근 사용 색 기록 — 기록 콜백은 허브를 거치지 않고 호스트 파라미터가 툴바 패널로 통과한다) |
 | 컨텍스트 메뉴 | 메뉴 항목 → Editor 화면 허브 | 클립보드 host · `dispatch` · 선택 접기 · 보조 ViewModel 메서드 |
 | 앱 바 | 호스트 결선 | 편집 ViewModel `undo` · `redo`(내부 dispatch) · 즉시 저장 · PDF 내보내기 |
 | 클립보드 host | Activity 구현(§4.5) | `dispatch` |
@@ -915,9 +918,9 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 
 | 탭 | 입력 | Editor 화면 결선 |
 |---|---|---|
-| HOME | 글자 크기 · 서식 토글 4종 · 글자 색 · 편집형 양보 | 서식 · 크기 · 색 허브(§12.2). 문단 정렬 콜백은 결선돼 있으나 탭에 정렬 컨트롤이 없고 "정렬" 제목만 그려진다 |
-| DRAW | 펜 종류 · 펜 색 · 펜 두께 · 손가락 펜 스위치 · 편집형 양보 | 펜 설정(펜 종류별 색 기억과 함께 갱신) · 손가락 펜 — Editor 화면 저장 · 복원 상태(§17.3) |
-| INSERT | 도형 도구 · 도형 스타일 · 이미지 스타일(이미지 선택 중에는 이미지 섹션으로 전환 — crop 토글 포함) · 이미지 삽입 · 새 페이지 · 페이지 삭제(삭제 가능 여부로 활성) · 순서 조정(선택 element 가 있을 때만 섹션 표시) · 편집형 양보 | 도형 · 이미지 · 페이지 · 순서 허브(§12.2) |
+| HOME | 글자 크기 · 서식 토글 4종 · 글자 색 · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 서식 · 크기 · 색 허브(§12.2) · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6). 문단 정렬 콜백은 결선돼 있으나 탭에 정렬 컨트롤이 없고 "정렬" 제목만 그려진다 |
+| DRAW | 펜 종류 · 펜 색 · 펜 두께 · 손가락 펜 스위치 · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 펜 설정(펜 종류별 색 기억과 함께 갱신) · 손가락 펜 — Editor 화면 저장 · 복원 상태(§17.3) · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6) |
+| INSERT | 도형 도구 · 도형 스타일 · 이미지 스타일(이미지 선택 중에는 이미지 섹션으로 전환 — crop 토글 포함) · 이미지 삽입 · 새 페이지 · 페이지 삭제(삭제 가능 여부로 활성) · 순서 조정(선택 element 가 있을 때만 섹션 표시) · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 도형 · 이미지 · 페이지 · 순서 허브(§12.2) · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6) |
 | LAYOUT | 표시 페이지 설정(방향 · 용지 · 여백) · 용지 프리셋 의도 · 여백 프리셋 의도 · 편집형 양보 | 페이지 설정 허브(§12.2) · 의도 채널(§17.3) |
 
 편집형 양보 신호는 네 탭 모두 같은 콜백으로 Editor 화면의 양보 카운터에 모인다(§13.2).
@@ -1038,7 +1041,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0013](/Docs/Decisions/ADR-0013-ViewportCenterPivot채택) | Viewport center-pivot 채택 | 정변환 권위의 pivot 정책(UI-INV2 · §15.1) |
 | [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속) | 제스처 엔진 presentation 귀속 | 캔버스 입력의 판정 · 라우팅 · 실행 분리(§1.3 ④ · §12.1 · §14.2) |
 | [ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) | 프리셋 의도 채널의 Presentation 귀속 | 여백 · 용지 프리셋 의도를 화면 상태로 보유(§17.3) |
-| [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | IME 통로 필드의 focus 재획득 결선(§13.2) |
+| [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) | Editor 기본 focus 재획득의 편집형 양보 조건화 | IME 통로 필드의 focus 재획득 결선(§13.2). 양보 요청을 편집형 필드로 한정한 항은 색상 팔레트 모달 창의 컴포지션 수명 양보에 한해 [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체 |
 | [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | 입력 어댑터에 넘기는 문서 provider(§11.2) |
 | [ADR-0026](/Docs/Decisions/ADR-0026-캔버스콘텐츠의viewport경계클리핑소유) | viewport 경계 clip 의 Editor 합성층 소유 | viewport 노드의 clip(§14.1) |
 | [ADR-0028](/Docs/Decisions/ADR-0028-caret무효화격리철회및소비측단독격리) | caret 무효화 격리 철회 — draw 무효화 격리는 소비측 단독 배치 | 본문 Canvas 만 격리 layer 를 가진다(§14.1) |
@@ -1057,12 +1060,12 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 선택 하이라이트 렌더의 전용 레이어 귀속과 화면 엔진 세대 결속 | 선택 하이라이트 레이어와 선택 fragment 질의 위치(§14.2) |
 | [ADR-0071](/Docs/Decisions/ADR-0071-커서추종스크롤의트리거범위와포인터배치제외) | 커서 추종 스크롤의 트리거 범위와 포인터 배치 제외 | 포인터 배치 마크(§15.2) |
 | [ADR-0074](/Docs/Decisions/ADR-0074-텍스트클립보드host결선의CompositionLocalseam채택) | 텍스트 클립보드 host 결선의 CompositionLocal seam 채택 | 클립보드 host 의 배치 · 제공 의무 · 즉시 실패 기본값(§4.5 · UI-INV6) |
-| [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) | 컨텍스트 메뉴 Popup 의 non-focusable 전역 규약 | 메뉴 골격의 focus 무보유(§14.4) |
+| [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) | 컨텍스트 메뉴 Popup 의 non-focusable 전역 규약 | 메뉴 골격의 focus 무보유(§14.4). "별도 창은 focus 를 갖지 않는다" 원칙의 적용 범위는 색상 팔레트 모달 창을 예외로 [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체 — 컨텍스트 메뉴 골격 규약은 유효 |
 | [ADR-0079](/Docs/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택) | 초기 배치 기준 높이의 IME 인셋 이전 측정 높이 채택 | IME 추가 축소량 람다와 초기 배치 기준 크기(§10.3 · §15.2) |
 | [ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) | 콘텐츠 캔버스 노드 extent 의 플랫폼 예산 절사 채택 | 노드 치수 절사와 원값의 분리(§14.1) |
 | [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) | 미해상 tap 접기 착지의 추종 마크 제외 | 포인터 배치 마크의 제외 조건(§15.2) |
 | [ADR-0104](/Docs/Decisions/ADR-0104-Dpad클래스키보드navigation축자체처리와관측축선언경계적용) | D-pad 클래스 하드웨어 키보드의 navigation 축 자체 처리 | 구성 변경 선언의 navigation 축(§4.3) |
-| [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | IME 세션 상태와 트리거 결선(§13.3) |
+| [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | IME 세션 상태와 트리거 결선(§13.3). 비활성 전이 항에 색상 팔레트 모달 창 열림을 더하는 부분은 [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 이 부분 대체 |
 | [ADR-0115](/Docs/Decisions/ADR-0115-비collapsed텍스트선택성립시element선택대칭해제) | 비어 있지 않은 텍스트 선택이 성립하면 요소 선택을 해제하는 대칭 규칙 | 선택 수명 결선(§12.4) |
 | [ADR-0117](/Docs/Decisions/ADR-0117-텍스트선택드래그의뷰포트가장자리자동스크롤과커서추종정의역분리) | 텍스트 선택 드래그의 뷰포트 가장자리 자동 스크롤 | 제스처 writer 의 tick(§15.2) |
 | [ADR-0118](/Docs/Decisions/ADR-0118-IME세션활성전이의지연focus요청과편집재개tap의서식의도보존) | IME 세션 활성 전이의 지연 focus 요청과 편집 재개 tap 의 서식 의도 보존 | 활성 전이 뒤 focus 요청(§13.2) |
@@ -1070,6 +1073,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0131](/Docs/Decisions/ADR-0131-되돌림강조의채움페이드형상과시간축Layer소유) | 되돌림 강조의 채움 · 페이드 형상과 시간 축 Layer 소유 | 되돌림 강조 레이어의 배치(§14.2) |
 | [ADR-0143](/Docs/Decisions/ADR-0143-명령dispatch본문의동기완주계약과비동기전환여지폐기) | 명령 dispatch 본문의 동기 완주 계약과 조작 layer 게이트의 mode 단독 복귀 | 조작 중 렌더 인계의 게이트(§14.3) |
 | [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | 재-clamp 의 가로 중심축 보존과 페이지 원점 소비(§15.2 · §16.1) |
+| [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) | 색상 팔레트 두 팝업의 창 모달과 팔레트 IME 중립 철회 | 색상 팔레트 모달 창이 받는 back 의 순서(§4.4) · 창이 열린 동안의 컴포지션 수명 양보와 키 · IME 수신(§13.2) · 색상 선택 표면의 지목(§17) · 두 팝업이 한 대화상자 창 안에서 교체되는 카드(§18.4) |
 
 ---
 

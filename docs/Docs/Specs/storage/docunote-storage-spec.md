@@ -8,7 +8,7 @@
 | Status | Draft |
 | Scope | 저장·직렬화 구현 — 문서 저장소(생성 · 로드 · 저장 · 삭제)와 그 검증 게이트, 경로 기반 파일 연산과 원자 쓰기 · 원자 교체, 문서 예외의 발생과 매핑, 스레딩과 호출자 직렬화, 원자 쓰기의 소비자 목록, 로드 파이프라인, 이미지 바이트 결선, 입력 견고성. `.dnote` wire 형식 자체는 [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) 이 소유한다 |
 | Bounded Context | 저장·직렬화 (`data/serializer` · `data/file` · `data/repository`) — 문서 저장소 포트(`domain/document/repository`)의 연산 계약을 함께 규정한다 |
-| Related | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec), [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) |
+| Related | [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec), [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec), [Library Spec](/Docs/Specs/library/docunote-library-spec), [Editor Spec](/Docs/Specs/editor/docunote-editor-spec), [Image Spec](/Docs/Specs/image/docunote-image-spec), [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec), [Export Spec](/Docs/Specs/export/docunote-export-spec), [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec), [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) |
 
 ---
 
@@ -345,9 +345,9 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/DataModule.kt:dataModule
 
 ### 6.4 원자 쓰기를 거치지 않는 파일 쓰기 [계약]
 
-다음 쓰기는 이 모듈의 원자 쓰기 · 원자 교체를 쓰지 않는다 — Import 스테이징 파일로의 입력 복사([Library Spec](/Docs/Specs/library/docunote-library-spec) §7.1), 사용자가 고른 외부 위치로의 `.dnote` 내보내기 바이트 복사([Library Spec](/Docs/Specs/library/docunote-library-spec) §8.1), PDF 출력([Export Spec](/Docs/Specs/export/docunote-export-spec) §5).
+다음 쓰기는 이 모듈의 원자 쓰기 · 원자 교체를 쓰지 않는다 — Import 스테이징 파일로의 입력 복사([Library Spec](/Docs/Specs/library/docunote-library-spec) §7.1), 사용자가 고른 외부 위치로의 `.dnote` 내보내기 바이트 복사([Library Spec](/Docs/Specs/library/docunote-library-spec) §8.1), PDF 출력([Export Spec](/Docs/Specs/export/docunote-export-spec) §5), 사용자 설정 파일 쓰기(DataStore 자체 쓰기 경로 — 파일 규칙은 [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) §5, 내구 보장 등급은 [Overview](/Docs/Overview) §5.5).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToStream` · `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:export`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:importFromStream` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToStream` · `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:export` · `app/src/main/java/com/starpiece/docunote/data/preferences/UserPreferencesDataStore.kt:createUserPreferencesDataStore`
 
 ---
 
