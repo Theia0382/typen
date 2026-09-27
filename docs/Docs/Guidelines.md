@@ -7,6 +7,7 @@
 | 가이드 | 다루는 것 | 적용 범위 |
 |---|---|---|
 | [에러 처리 가이드](/Docs/Guidelines/에러처리가이드) | Fail-Fast 원칙, 레이어별 예외 타입, `require`/`check` 관용구, `@throws` 계약 문서화, 로깅 규약(hot-path 로깅 금지), 안티패턴 | Domain / Data / Presentation 전 레이어 |
+| [element 종류 추가 가이드](/Docs/Guidelines/element종류추가가이드) | PageElement 에 새 자식 종류를 더할 때 손대야 하는 지점 — 타입 프로필별 행 목록, 누락 증상, 검출 기제, 문서 지점 | domain · data · application · presentation · di 전 층 |
 
 ## 폐기된 가이드
 

@@ -80,6 +80,7 @@ flowchart TB
 | [테스트 실행 정책](/Docs/QA/테스트실행정책) | How-to | JVM 단위 테스트 전체 실행의 격리 경계·hang 상한·정상 완주 기준선 |
 | [Guidelines 인덱스](/Docs/Guidelines) | How-to | 개발 가이드 목록 |
 | [에러 처리 가이드](/Docs/Guidelines/에러처리가이드) | How-to | 레이어별 예외 타입·Fail-Fast·계약 문서화 관용구 |
+| [element 종류 추가 가이드](/Docs/Guidelines/element종류추가가이드) | How-to | PageElement 새 종류의 편집·결정 지점과 누락 증상, 검출 기제(컴파일·테스트·침묵) |
 | [Archives 인덱스](/Docs/Archives) | 사료 | 동결 사료군 안내 |
 
 **이 표에 없는 현행 문서** (의도적 비등재 — 각각 소유 인덱스가 등재한다):
