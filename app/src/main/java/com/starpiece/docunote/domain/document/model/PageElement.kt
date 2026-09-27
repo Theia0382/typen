@@ -11,7 +11,9 @@ import kotlinx.serialization.Serializable
  * 약속으로 가집니다.
  *
  * 현행 자식: [StrokeElement] / [ShapeElement] / [ImageElement] (3 종).
- * `TextBoxElement` / `MathFormulaElement` 는 현재 미작성.
+ * 새 자식 종류는 추상 멤버([translatedY] · [withZOrder])를 구현하고 포괄 갈래(`else`) 없는
+ * 종류 `when` 들에서 자기 갈래를 정해야 컴파일되며, 컴파일이 가리키지 않는 참여 지점까지 담은
+ * 절차는 element 종류 추가 가이드(아래 `@see`)에 있습니다.
  *
  * **단일 list + 겹침 층 zOrder** 정책: `Page.overlays: List<PageElement>` 단일 리스트에
  * 모든 element 를 보관합니다. [zOrder] 는 [StackingTier] 가 정하는 겹침 층 값(합성 1차
@@ -30,6 +32,7 @@ import kotlinx.serialization.Serializable
  *
  * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec">Domain Model spec §3.9 / §5.8</a>
  * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec">LayoutEngine spec §8.3 Step 4 / §9.3 Step 4 (translatedY 사용처)</a>
+ * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 @Serializable
 sealed interface PageElement {
@@ -118,6 +121,7 @@ sealed interface PageElement {
  * 소유합니다(Layout 모듈) — 이 함수는 element 종류별 dispatch 만 담당합니다.
  *
  * @return 변환이 반영된 표시 rect (Page-local EMU).
+ * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
     is StrokeElement -> bounds

@@ -89,6 +89,7 @@ internal const val REVEAL_GLOW_MARGIN_PT: Float = 6f
  * @param elements 강조 대상 element list([com.starpiece.docunote.domain.editor.RevealArea.Overlays]
  *   가 싣는 값).
  * @return 종류별로 분류된 표시 형상 list, [elements] 와 순서·크기가 같다.
+ * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
 internal fun revealBandShapes(elements: List<PageElement>): List<RevealBandShape> =
     elements.map { element ->

@@ -21,8 +21,7 @@ import kotlinx.serialization.Serializable
  *
  * # 설계
  *
- * - Page 자식은 PermanentPage / EphemeralPage 2 종만 허용됩니다
- *   (TextBoxElement / MathFormulaElement 없음).
+ * - Page 자식은 PermanentPage / EphemeralPage 2 종만 허용됩니다.
  * - Page 는 invariant 가 강한 entity sealed 로 `class` 계층을 사용합니다 (자식들도 `class`).
  * - 단일 인스턴스 invariant 는 자식의 `init` 블록에서, 관계 invariant (I-D / I-PP /
  *   I-EP2 / I-EP4 / I-TF1) 는 `DocumentValidator` 가 검증합니다.

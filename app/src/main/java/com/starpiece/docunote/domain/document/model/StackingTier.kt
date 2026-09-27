@@ -30,6 +30,7 @@ enum class StackingTier(val zOrder: Int) {
          * 추가되면 이 함수가 그 타입의 층을 정하지 않는 한 컴파일이 실패한다.
          *
          * @return [element] 가 속하는 겹침 층.
+         * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
          */
         fun of(element: PageElement): StackingTier = when (element) {
             is StrokeElement -> HANDWRITING
