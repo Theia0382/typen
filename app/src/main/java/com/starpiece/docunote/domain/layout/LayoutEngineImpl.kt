@@ -22,6 +22,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -4247,12 +4248,14 @@ class LayoutEngineImpl(
                 // handle·committed 렌더·first-select 판정이 모두 가시 crop-window 중심(bounds 중심)
                 // pivot 으로 통일되어 있어, off-center crop 이미지의 body 재선택이 렌더와 정합한다.
                 // isIdentity() 변환은 point 를 그대로 반환하므로 미변환 element 는 raw contains 와 동치.
+                // 종류별 갈래는 포괄 갈래 없이 쓴다 — 새 PageElement 종류는 여기서 변환 보유
+                // 여부를 정해야 컴파일된다(element 종류 추가 가이드: Wiki /Docs/Guidelines/element종류추가가이드).
                 val testPoint = when (element) {
                     is ShapeElement ->
                         element.transform.inverseApplyWithBounds(pointPageLocal, element.bounds)
                     is ImageElement ->
                         element.transform.inverseApplyWithBounds(pointPageLocal, element.bounds)
-                    else -> pointPageLocal   // StrokeElement: transform 미보유 → raw
+                    is StrokeElement -> pointPageLocal   // transform 미보유 → raw
                 }
                 element.bounds.contains(testPoint.x, testPoint.y)
             }

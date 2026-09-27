@@ -8,6 +8,8 @@ import com.starpiece.docunote.data.serializer.dnote.io.NoCloseOutputStream
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.normalizedStacking
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
@@ -442,8 +444,10 @@ class DnoteDocumentSerializer(
  *
  * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
  * 분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수).
- * 2. 각 Page 의 `overlays` 에서 [com.starpiece.docunote.domain.document.model.ImageElement]
- * 필터링.
+ * 2. 각 Page 의 `overlays` 를 종류 전체 `when` 으로 분기 — 미디어 바이트를 참조하는
+ * [com.starpiece.docunote.domain.document.model.ImageElement] 만 처리하고 나머지 종류는
+ * 빈 갈래. 새 [com.starpiece.docunote.domain.document.model.PageElement] 종류는 이
+ * 분기에서 미디어 참조 여부를 정해야 컴파일된다.
  * 3. 각 [com.starpiece.docunote.domain.document.model.ImageElement.referenceKey] 에 대해
  * [imageByteSourceResolver].`resolveBytes(referenceKey)` 호출 — byte 가 등록된 element
  * 만 [ImageData] 매핑에 포함됩니다.
@@ -463,6 +467,7 @@ class DnoteDocumentSerializer(
  * @param document 원본 Document (반환값에 그대로 전달).
  * @return Pair<Document, Map<referenceKey, ImageData>> — 부터 [imageByteSourceResolver]
  * 에 등록된 byte 를 가진 ImageElement 의 매핑이 채워집니다.
+ * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
  private fun extractAndReplaceImages(
  document: Document
@@ -473,7 +478,8 @@ class DnoteDocumentSerializer(
 
  for (page in document.pages) {
  for (element in page.overlays) {
- if (element is ImageElement) {
+ when (element) {
+ is ImageElement -> {
  // referenceKey 중복 시 첫 등록 우선 (Document 안 동일 referenceKey 의 다중
  // ImageElement 는 정상 시나리오 — 같은 image 의 다중 placement). containsKey 로
  // 이미 등록된 키는 건너뛰어, 단일 byte payload 가 ZIP entry 로 영속화됨.
@@ -488,6 +494,9 @@ class DnoteDocumentSerializer(
  )
  }
  // bytes == null → silent skip (호환 fallback — default EMPTY resolver 시).
+ }
+ // 미디어 바이트를 참조하지 않는 종류.
+ is StrokeElement, is ShapeElement -> Unit
  }
  }
  }
@@ -857,8 +866,10 @@ class DnoteDocumentSerializer(
  *
  * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
  * 분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수).
- * 2. 각 Page 의 `overlays` 에서 [com.starpiece.docunote.domain.document.model.ImageElement]
- * 필터링 → `referenceKey` 수집.
+ * 2. 각 Page 의 `overlays` 를 종류 전체 `when` 으로 분기 — 미디어 바이트를 참조하는
+ * [com.starpiece.docunote.domain.document.model.ImageElement] 만 처리해 `referenceKey`
+ * 를 수집하고 나머지 종류는 빈 갈래. 새 [com.starpiece.docunote.domain.document.model.PageElement]
+ * 종류는 이 분기에서 미디어 참조 여부를 정해야 컴파일된다.
  * 3. 각 `referenceKey` 가 [entries] 에 존재하는지 strict 검증.
  * 누락 시 [CorruptedContainerException] (.dnote 컨테이너 손상 — manifest.parts 와 모델 불일치).
  * 4. **신규**: 검증 통과 후 [imageByteSink].`storeBytes(referenceKey, bytes)` 호출 —
@@ -875,17 +886,19 @@ class DnoteDocumentSerializer(
  * @param document 역직렬화된 Document
  * @param entries ZIP 안 모든 entry 의 byte map (mimetype + manifest + document.json + media/...)
  * @throws CorruptedContainerException ImageElement 가 참조한 referenceKey 가 [entries] 에 누락 시
+ * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
  */
  private fun restoreImages(document: Document, entries: Map<String, ByteArray>) {
  // Page-First traversal — 모든 Page (PermanentPage / EphemeralPage) 의 overlays
- // 에서 ImageElement 만 필터링하여 referenceKey 존재성 검증.
+ // 에서 ImageElement 만 처리하여 referenceKey 존재성 검증.
  // sealed Page 분기는 추상 property `overlays` 로 자연 흡수됨.
  // 동일 referenceKey 의 다중 ImageElement (같은 image 의 다중 placement) 시 sink 중복
  // 등록 회피 — set 누적.
  val sinkRegistered = mutableSetOf<String>()
  for (page in document.pages) {
  for (element in page.overlays) {
- if (element is ImageElement) {
+ when (element) {
+ is ImageElement -> {
  val bytes = entries[element.referenceKey]
  ?: throw CorruptedContainerException(
  "ImageElement.referenceKey 가 가리키는 media entry 가 누락되었습니다 " +
@@ -897,6 +910,9 @@ class DnoteDocumentSerializer(
  if (sinkRegistered.add(element.referenceKey)) {
  imageByteSink.storeBytes(element.referenceKey, bytes)
  }
+ }
+ // 미디어 바이트를 참조하지 않는 종류.
+ is StrokeElement, is ShapeElement -> Unit
  }
  }
  }

@@ -343,6 +343,8 @@ class DefaultPageRenderer(
      *
      * `when` 식이 [PageElement] sealed interface 의 모든 자식 (3 종) 을 망라하므로
      * exhaustive 다 — 신규 sealed 자식 추가 시 컴파일 에러로 자연 강제된다.
+     *
+     * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
      */
     private fun dispatchOverlayElement(
         canvas: Canvas,

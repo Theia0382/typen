@@ -103,6 +103,8 @@ class ElementControllerSet(
      * hit 후보 판정 — controller 가 있는 type(Shape / Image) 만 hit 후보로 삼는다. Stroke 는
      * controller 가 없어 후보가 아니다 — 손글씨가 그 아래 도형·이미지의 첫 선택을 가리지
      * 않도록 [resolve] 가 이 술어를 [hitTestOverlay] 에 넘긴다.
+     *
+     * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
      */
     private fun controllerFor(element: PageElement): ElementTransformController<out PageElement>? =
         when (element) {
@@ -123,6 +125,7 @@ class ElementControllerSet(
      * @param pageId hit 대상 Page 의 [PageId].
      * @param point Page-local EMU 좌표.
      * @return hit 결과([Resolution]), miss(또는 미배선)면 null.
+     * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
      */
     fun resolve(pageId: PageId, point: PointEMU): Resolution? {
         val element = hitTestOverlay(pageId, point) { controllerFor(it) != null } ?: return null
