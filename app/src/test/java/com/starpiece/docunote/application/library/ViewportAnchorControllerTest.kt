@@ -91,7 +91,7 @@ class ViewportAnchorControllerTest {
         }
     }
 
-    // K1 — record 직후(디스패처 미진행) read 가 맵 값을 그대로 돌려주고, 저장소는 아직 빈 상태다.
+    // record 직후(디스패처 미진행) read 가 맵 값을 그대로 돌려주고, 저장소는 아직 빈 상태다.
     @Test
     fun readBeforeDispatcherProgressesSeesPendingValueWhileStoreStaysEmpty() = runTest {
         val store = GatedViewportAnchorStore()
@@ -103,7 +103,7 @@ class ViewportAnchorControllerTest {
         assertThat(store.state).isEmpty()
     }
 
-    // K2(i) — record(A) 뒤 record(B) → 진행 후 저장소 = B (순서 무관 최신값 기록).
+    // record(A) 뒤 record(B) → 진행 후 저장소 = B (순서 무관 최신값 기록).
     @Test
     fun laterRecordOverridesEarlierOneAfterDispatcherAdvances() = runTest {
         val store = GatedViewportAnchorStore()
@@ -117,7 +117,7 @@ class ViewportAnchorControllerTest {
         assertThat(controller.read(ITEM_ID)).isEqualTo(ANCHOR_B)
     }
 
-    // K2(ii) — record(A) 뒤 record(null) → 진행 후 저장소는 비워진다.
+    // record(A) 뒤 record(null) → 진행 후 저장소는 비워진다.
     @Test
     fun recordNullAfterRecordClearsStoreAfterDispatcherAdvances() = runTest {
         val store = GatedViewportAnchorStore()
@@ -131,7 +131,7 @@ class ViewportAnchorControllerTest {
         assertThat(controller.read(ITEM_ID)).isNull()
     }
 
-    // K3 — write 가 IOException 을 던지면 흡수 + logger.error 1 회, 다음 기록은 정상 반영된다.
+    // write 가 IOException 을 던지면 흡수 + logger.error 1 회, 다음 기록은 정상 반영된다.
     @Test
     fun writeFailureIsAbsorbedAndLoggedThenNextRecordStillReaches() = runTest {
         val store = GatedViewportAnchorStore()
@@ -152,7 +152,7 @@ class ViewportAnchorControllerTest {
         assertThat(logger.errorCount).isEqualTo(1)
     }
 
-    // K4 — 맵 미적중이면 저장소를 읽는다. 저장소가 던지면 null 로 강등하고 로그를 남긴다.
+    // 맵 미적중이면 저장소를 읽는다. 저장소가 던지면 null 로 강등하고 로그를 남긴다.
     @Test
     fun readOnPendingMissFallsBackToStoreAndAbsorbsReadFailure() = runTest {
         val store = GatedViewportAnchorStore()
@@ -168,7 +168,7 @@ class ViewportAnchorControllerTest {
         assertThat(logger.errorCount).isEqualTo(1)
     }
 
-    // K5 — CancellationException 은 흡수하지 않는다(logger.error 0 회 — 협조적 취소는 예외 처리 대상이 아니다).
+    // CancellationException 은 흡수하지 않는다(logger.error 0 회 — 협조적 취소는 예외 처리 대상이 아니다).
     @Test
     fun cancellationDuringWriteIsNotAbsorbedOrLogged() = runTest {
         val store = GatedViewportAnchorStore()
@@ -182,7 +182,7 @@ class ViewportAnchorControllerTest {
         assertThat(logger.errorCount).isEqualTo(0)
     }
 
-    // K6 — 첫 write 가 게이트에서 멈춘 동안 record(B) → 게이트 해제 후 mutex 직렬화로 저장소
+    // 첫 write 가 게이트에서 멈춘 동안 record(B) → 게이트 해제 후 mutex 직렬화로 저장소
     // 최종값 = B (첫 write 가 실제로는 이미 갱신된 최신값을 읽어 쓰므로, 경합에서 자유롭다).
     @Test
     fun mutexSerializesConcurrentPersistAttemptsSoLatestValueSurvives() = runTest {
@@ -204,7 +204,33 @@ class ViewportAnchorControllerTest {
         assertThat(controller.read(ITEM_ID)).isEqualTo(ANCHOR_B)
     }
 
-    // K7 — 시도가 끝난 항목은 맵에서 빠진다: 저장소를 우회로 바꾸면 read 가 그 값을 그대로
+    // 첫 시도가 B 를 쓰는 동안 앞서 기록했던 A 와 같은 값이 다시 기록되면, 그 A 는 첫 시도가
+    // 읽어 쓴 값(B)이 아니므로 첫 시도의 종료가 맵에서 빼지 않는다 — 뒤 시도가 A 를 반영한다.
+    // 시도 종료 시 "이 호출이 적었던 값" 으로 지우면 같은 값의 재기록이 쓰이지 못한 채 맵에서
+    // 사라져 저장소에 B 가 남는다.
+    @Test
+    fun reRecordingEqualValueDuringInFlightWriteOfAnotherValueStillReachesStore() = runTest {
+        val store = GatedViewportAnchorStore()
+        val gate = CompletableDeferred<Unit>()
+        store.writeGate = gate
+        val controller = ViewportAnchorController(store, this, RecordingLogger())
+
+        controller.record(ITEM_ID, ANCHOR_A)
+        controller.record(ITEM_ID, ANCHOR_B)
+        runCurrent() // 첫 시도가 맵 최신값 B 를 읽어 store.write(B) 진입 → gate 대기, 둘째 시도는 mutex 대기
+
+        controller.record(ITEM_ID, ANCHOR_A)
+        runCurrent() // 셋째 시도도 mutex 대기
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(store.writeCalls).containsExactly(ANCHOR_B, ANCHOR_A).inOrder()
+        assertThat(store.state[ITEM_ID]).isEqualTo(ANCHOR_A)
+        assertThat(controller.read(ITEM_ID)).isEqualTo(ANCHOR_A)
+    }
+
+    // 시도가 끝난 항목은 맵에서 빠진다: 저장소를 우회로 바꾸면 read 가 그 값을 그대로
     // 본다. write 실패 뒤에도 맵에서 빠져, read 는 저장소의 (변경되지 않은) 기존 값을 본다.
     @Test
     fun afterAttemptFinishesReadFallsThroughToStoreEvenAfterFailure() = runTest {

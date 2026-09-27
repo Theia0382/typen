@@ -31,10 +31,13 @@ private const val LOG_TAG = "ViewportAnchorController"
  *
  * 한 시도가 끝나면(성공하든, 흡수된 실패든) [ConcurrentHashMap.remove] 의 2-인자
  * compare-and-remove 로 **그 시도가 읽었던 값이 아직 맵의 최신값일 때만** 항목을 맵에서
- * 뺀다 — 그 사이 더 최신 [record] 호출이 값을 갈아 끼웠다면 제거하지 않는다(그 최신 호출의
- * 시도가 나중에 스스로를 제거한다). 이 규칙 덕에 맵은 **영속 시도가 아직 끝나지 않은 항목만**
- * 보유한다 — 거쳐 간 모든 문서의 항목이 프로세스 수명 동안 쌓이지 않는다(앱 수명 상태의 크기
- * 상한, Foundation Spec §4.2).
+ * 뺀다 — 그 사이 더 최신 [record] 호출이 값을 갈아 끼웠다면 제거하지 않는다(그 최신값은
+ * 뒤이은 시도가 읽어 반영한 뒤 뺀다). 제거 기준은 그 [record] 호출이 적은 값이 아니라 시도가
+ * 읽어 반영한 값이다 — 반영 도중 앞서 적었던 것과 같은 값이 다시 기록되면, 적은 값 기준 제거는
+ * 아직 저장소에 닿지 않은 그 재기록을 맵에서 지워 뒤이은 시도가 아무것도 반영하지 않게 만든다.
+ * 반영한 값 기준이면 맵의 최신값이 그와 같을 때 저장소도 (반영이 성공했다면) 이미 그 값이다.
+ * 이 규칙 덕에 맵은 **영속 시도가 아직 끝나지 않은 항목만** 보유한다 — 거쳐 간 모든 문서의
+ * 항목이 프로세스 수명 동안 쌓이지 않는다(앱 수명 상태의 크기 상한, Foundation Spec §4.2).
  *
  * [store] 로의 쓰기·삭제가 협조적 취소가 아닌 예외로 실패하면 흡수하고 [logger] 에 남긴다 —
  * 뷰포트 위치 기록의 실패가 편집·저장 흐름을 깨뜨려서는 안 된다.
@@ -56,7 +59,10 @@ class ViewportAnchorController(
         data object Clear : PendingTarget()
     }
 
-    /** 영속 시도가 아직 끝나지 않은 항목만 담는 맵. 시도가 끝나면 [PendingTarget.remove] 대상. */
+    /**
+     * 영속 시도가 아직 끝나지 않은 항목만 담는 맵. 시도가 끝나면 그 시도가 읽어 반영한 값을
+     * [ConcurrentHashMap.remove] 의 2-인자 compare-and-remove 로 뺀다.
+     */
     private val pending = ConcurrentHashMap<String, PendingTarget>()
 
     /** [store] 로의 실제 영속 시도를 직렬화해, 항목별 최종 상태가 마지막 목표값으로 수렴하게 한다. */
@@ -75,9 +81,13 @@ class ViewportAnchorController(
         val target: PendingTarget = if (anchor != null) PendingTarget.Record(anchor) else PendingTarget.Clear
         pending[itemId] = target
         applicationScope.launch {
+            // 이 시도가 맵에서 읽어 저장소에 반영하려 한 값 — 호출 시 적은 [target] 과 다를 수 있다.
+            var attempted: PendingTarget? = null
             try {
                 mutex.withLock {
-                    when (val latest = pending[itemId]) {
+                    val latest = pending[itemId]
+                    attempted = latest
+                    when (latest) {
                         is PendingTarget.Record -> store.write(itemId, latest.anchor)
                         PendingTarget.Clear -> store.clear(itemId)
                         null -> Unit // 더 앞선 시도가 이미 반영했다.
@@ -88,7 +98,7 @@ class ViewportAnchorController(
             } catch (e: Exception) {
                 logger.error(LOG_TAG, "항목 $itemId 뷰포트 앵커 영속 실패", e)
             } finally {
-                pending.remove(itemId, target)
+                attempted?.let { pending.remove(itemId, it) }
             }
         }
     }
