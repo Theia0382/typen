@@ -1,11 +1,13 @@
 package com.starpiece.docunote.presentation.rendering
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -32,6 +34,9 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *    owner≠band element 의 ephemeral 렌더 레이어(owner 원점 주입)와 입력 레이어 (cross-page
  *    재귀속 band 판정) 가 함께 소비한다. 가로 위치를 보존해야 하는 소비자(페이지 점프·커서
  *    추종)는 이 값의 세로 성분(`.y`)만을 취한다.
+ * 4. **뷰포트 앵커 캡처** ([captureViewportAnchor]) — viewport 중앙이 가리키는 문서 지점을
+ *    [ViewportAnchor] 로 캡처한다([contentPixelToPageLocalEMU] 를 화면 중앙 pivot 으로
+ *    호출하는 얇은 합성).
  *
  * [pageLocalEmuToScreenPx] 는 page-local EMU anchor 를 viewport-local pixel 로 되돌리는 forward
  * 역이다.
@@ -84,6 +89,36 @@ interface InputCoordinateResolver {
         transformOriginScreenXProvider: () -> Float = { 0f },
         transformOriginScreenYProvider: () -> Float = { 0f }
     ): PageLocalHit?
+
+    /**
+     * viewport 중앙이 가리키는 문서 지점을 [ViewportAnchor] 로 캡처한다(재열기 뷰포트 복원의
+     * 저장 단위 — 배율은 담지 않는다).
+     *
+     * pivot = [ViewportPivot.center][com.starpiece.docunote.presentation.layout.ViewportPivot.center]
+     * ([viewportSize]) — 렌더 forward([TransformState.contentToScreen]) 와 동일한 pivot 이다.
+     * 이 pivot 좌표를 그대로 [contentPixelToPageLocalEMU] 에 pointer 좌표로도, transformOrigin
+     * provider 로도 넘긴다(`contentX = contentY = pivot` 이 아니라 `contentX = pivot.x,
+     * contentY = pivot.y`) — 화면 중앙 자체를 hit-test 하는 것과 같다. 결과 [PageLocalHit] 가
+     * null 이면(빈 [Document.pages]) 캡처도 null 이다. 그 밖에는 hit page 를 [document] 안
+     * 순번으로 찾아 [ViewportAnchor.pageIndex] 로 함께 담는다.
+     *
+     * [viewportSize] 의 width 또는 height <= 0(측정 전)이면 pivot 자체가 무의미하므로 null.
+     *
+     * @param document 대상 [Document].
+     * @param transformState 캡처 시점의 [TransformState](fresh read — 호출자가 보장).
+     * @param viewportSize viewport pixel 크기 -- 0 이면 null.
+     * @param dpi 매체 dpi.
+     * @return 캡처된 [ViewportAnchor], 또는 null(측정 전 / 빈 [Document.pages]).
+     *
+     * @see contentPixelToPageLocalEMU
+     * @see com.starpiece.docunote.presentation.rendering.ViewportCalculator.computeInitialTransform
+     */
+    fun captureViewportAnchor(
+        document: Document,
+        transformState: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): ViewportAnchor?
 
     /**
      * Compose Canvas content-space pixel 좌표를 **content-global unzoomed EMU** [PointEMU] 로

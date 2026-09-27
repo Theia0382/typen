@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
@@ -145,6 +146,26 @@ interface ViewportCalculator {
      * 재사용 (DRY / SSoT) 하여 [TransformState.centered] 양축 중앙 배치에 위임한 뒤
      * [constrainTransform] 정합 (clamp) 을 적용하여 반환한다.
      *
+     * # 목표점 규칙 — [anchor] 유무로 갈린다
+     *
+     * 배율은 [anchor] 유무와 무관하게 항상 fit-whole([TransformState.computeFitScale])
+     * 이다 — 본 메서드가 나르는 것은 목표점(화면 정중앙에 둘 문서 지점)뿐이다.
+     *
+     * - [anchor] 가 `null` 이거나 [anchor] 의 페이지가 [document] 에서 해상되지 않으면(빈
+     *   [Document.pages]) 목표점은 첫 페이지 중앙([TransformState.centered]).
+     * - [anchor] 가 해상되면(페이지 해상 순서는 아래) 목표점은 그 페이지의 [anchor].[point]
+     *   ([ViewportAnchor.point], page 경계 밖이면 그 페이지 사각형으로 clamp) — 가로는
+     *   `anchorContentX − Px`, 세로는 [TransformState.pageVerticalCenterOffsetY]
+     *   (`pageTopPx = anchorContentY, pageHeightPx = 0f`) 로 첫 페이지 중앙과 같은 원리
+     *   (목표점 = pivot) 를 앵커 지점에 적용한다.
+     *
+     * 페이지 해상 순서 — ① [anchor].[ViewportAnchor.pageId] 로 [document] 안에서 찾는다.
+     * ② 없으면 [anchor].[ViewportAnchor.pageIndex] 를 `[0, document.pages.lastIndex]` 로
+     * clamp 해 그 순번의 페이지를 쓴다(빈 [Document.pages] 는 앵커 자체를 무시). 이 해상은
+     * [InputCoordinateResolver.captureViewportAnchor] 가 산출한 [ViewportAnchor] 뿐 아니라
+     * 손상되었거나 다른 문서에서 온 임의의 [anchor] 입력에도 그대로 적용된다 — 해상 실패가
+     * 예외를 던지지 않고 첫 페이지 중앙으로 조용히 강등한다.
+     *
      * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 contentWidthPx <= 0 이면
      * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 퇴화 프레임 / 빈 문서 no-op). 본 메서드는
      * 입력 transform 을 받지 않으므로 no-op 규약을 [constrainTransform] (입력 transform 그대로 반환)
@@ -161,7 +182,8 @@ interface ViewportCalculator {
      * @param viewportSize viewport 의 pixel 크기 — IME inset 이전 측정 높이(basis, 위 두 공간
      *   규칙 참고). width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
      * @param dpi 매체 dpi (contentWidthPx 환산 + clamp boundary 정합 source).
-     * @return 양축 중앙 적용 + clamp 통과한 [TransformState].
+     * @param anchor 목표점을 대신할 뷰포트 앵커. `null` 이면 첫 페이지 중앙(위 규칙).
+     * @return 양축 중앙 또는 앵커 지점 적용 + clamp 통과한 [TransformState].
      *
      * @see TransformState.centered
      * @see constrainTransform
@@ -169,7 +191,8 @@ interface ViewportCalculator {
     fun computeInitialTransform(
         document: Document,
         viewportSize: IntSize,
-        dpi: Float
+        dpi: Float,
+        anchor: ViewportAnchor? = null
     ): TransformState
 
     /**

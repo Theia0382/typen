@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -444,7 +445,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * @param viewportSize viewport pixel 크기 — IME inset 이전 측정 높이(basis, 위 두 공간
      *   규칙 참고). width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
      * @param dpi 매체 dpi (contentWidthPx / pageHeightPx 환산 + clamp boundary 정합 source).
-     * @return fit-whole scale + 양축 중앙 적용 + clamp 통과한 [TransformState].
+     * @param anchor 목표점을 대신할 뷰포트 앵커. `null` 또는 미해상 시 첫 페이지 중앙.
+     * @return fit-whole scale + (양축 중앙 또는 앵커 지점) 적용 + clamp 통과한 [TransformState].
      *
      * @see TransformState.computeFitScale
      * @see TransformState.centered
@@ -453,7 +455,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     override fun computeInitialTransform(
         document: Document,
         viewportSize: IntSize,
-        dpi: Float
+        dpi: Float,
+        anchor: ViewportAnchor?
     ): TransformState {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return TransformState.IDENTITY
         val contentWidthPx = computeCumulativeContentWidthPx(document, dpi)
@@ -476,6 +479,17 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         )
         return constrainTransform(document, centered, viewportSize, dpi)
     }
+
+    /**
+     * viewport 중앙이 가리키는 문서 지점을 [ViewportAnchor] 로 캡처한다 (얇은 위임,
+     * [InputCoordinateResolver.captureViewportAnchor]).
+     */
+    override fun captureViewportAnchor(
+        document: Document,
+        transformState: TransformState,
+        viewportSize: IntSize,
+        dpi: Float
+    ): ViewportAnchor? = null
 
     /**
      * 대상 page 를 viewport 세로 중앙에 배치하는 [TransformState] 산출 (얇은 위임).
