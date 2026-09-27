@@ -411,6 +411,11 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   람다. [EditorCanvas] 로 그대로 통과해 초기 center(fit) 기준 높이 산출에 쓰인다(D12=B) —
  *   본 Composable 은 값을 만들지 않고 중계만 한다. 기본값 `{ 0 }` 은 호출부가 IME 를 인셋에
  *   합류시키지 않는 경우(호스트 미결선·테스트) 기존 거동과 항등이도록 한다.
+ * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — [ToolbarPanel] 로 그대로
+ *   중계돼 팔레트 팝업의 최근 행에 쓰인다. 기본값 없음 — 값의 소유자([RecentColorController])는
+ *   호출자([EditorScreenHost])가 관찰하고, 이 Composable 은 값을 만들지 않는다.
+ * @param onRecentColorUsed 최근 행 탭 또는 커스텀 색 편집 팝업 닫힘 시 기록할 RGB 콜백 —
+ *   [ToolbarPanel] 로 그대로 중계된다. 기본값 없음 — 기록 실행은 호출자가 소유한다.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -425,6 +430,8 @@ fun EditorScreen(
     canPasteFromHost: () -> Boolean,
     imeShrinkPx: () -> Int = { 0 },
     modifier: Modifier = Modifier,
+    recentColors: List<Int>,
+    onRecentColorUsed: (Int) -> Unit,
 ) {
     // InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
@@ -1259,13 +1266,15 @@ fun EditorScreen(
     // ## focus 획득/재획득 결선
     // - `LaunchedEffect(Unit)` — first composition 시점 IME 필드가 focus 를 점유한다.
     // - `.onFocusChanged` → `imeHasFocus` state → [ImeFocusReclaimEffect] — 재획득은 Compose
-    //   focus 축만 본다. window focus 축은 재획득 대상이 아니며 별도 window 표면(컨텍스트
-    //   메뉴 Popup)은 non-focusable 로 두어 IME 타깃·키 채널이 Activity window 를 떠나지
-    //   않게 한다(editor Spec §18.7). 조상 Box
+    //   focus 축만 본다. window focus 축은 재획득 대상이 아니며 별도 window 표면 대부분(컨텍스트
+    //   메뉴 Popup 등)은 non-focusable 로 두어 IME 타깃·키 채널이 Activity window 를 떠나지
+    //   않게 한다(editor Spec §18.7). 색상 팔레트 모달 창(`PaletteModalWindow`)은 이 전제의
+    //   명시 예외다 — focus 를 갖는 전체 창이라, 열린 동안 키·IME 는 그 창이 받고 활동 window
+    //   의 재획득은 억제된다(컴포지션 수명 양보 — 아래 편집형 claim 절 참조). 조상 Box
     //   onPreviewKeyEvent 는 항상 focus 를 쥔 자손이 있어야 발화하므로, "IME 기본 focus 소유자
-    //   또는 양보(claim) 요청 중인 편집형 필드가 항상 focus 를 쥔다" 가 키 라우팅의 전제다.
-    //   결선은 합성 판정([shouldReclaimImeFocus]) 1개를 key 로 삼으므로 동일 판정 재기동은
-    //   Compose semantics 상 미실행이라 무한 loop 를 회피한다.
+    //   또는 양보(claim) 요청 중인 편집형 필드나 별도 focus 창이 항상 focus 를 쥔다" 가 키
+    //   라우팅의 전제다. 결선은 합성 판정([shouldReclaimImeFocus]) 1개를 key 로 삼으므로 동일
+    //   판정 재기동은 Compose semantics 상 미실행이라 무한 loop 를 회피한다.
     //
     // ## onValueChange
     // onValueChange 는 [imeCoordinator] 로 위임된다 — diff 산출 + EditorCommand dispatch 후
@@ -1320,12 +1329,12 @@ fun EditorScreen(
         imeFocusRequester.requestFocus()
     }
 
-    // 편집형 필드의 명시 양보(claim) 신호 — SSoT. 생산자는 두 갈래다(editor Spec §18.8
-    // "편집형 claim 획득" 행): LayoutTab 의 여백 4면·용지 CUSTOM 2필드가 4홉 콜백
-    // (MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→ToolbarPanel→EditorScreen)
-    // 으로, 색상 HEX 필드가 HomeTab/DrawTab/InsertTab→ColorPaletteSelector→
-    // CustomColorPickerSection→HexColorField 경로로 같은 카운터에 합류한다(하단 ToolbarPanel
-    // 호출부 참조). 두 갈래 모두 Modifier.editableFocusClaim 단일 관용구를 쓴다.
+    // 편집형 양보(claim) 신호 — SSoT. 생산자는 두 갈래다: LayoutTab 의 여백 4면·용지 CUSTOM
+    // 2필드가 4홉 콜백(MmTextField→MarginInputFields/PageSizeInputFields→LayoutTab→
+    // ToolbarPanel→EditorScreen)으로 focus 실전이형 관용구(Modifier.editableFocusClaim)를 쓰고,
+    // 색상 팔레트 모달 창(HomeTab/DrawTab/InsertTab→ColorPaletteSelector→PaletteModalWindow)이
+    // 컴포지션 수명형 관용구(EditableFocusClaimHold)로 같은 카운터에 합류한다(창이 열린 동안
+    // 내내 양보 1 — 하단 ToolbarPanel 호출부 참조).
     val editableFocusClaimState = rememberEditableFocusClaimState()
 
     // 자동 재획득(reclaim) path — 판정은 [ImeFocusReclaimEffect] 내부의 [shouldReclaimImeFocus]
@@ -1422,23 +1431,34 @@ fun EditorScreen(
     //   (하강 **시작** 에지, `isImeVisible` 의 애니메이션 종료 대비 지연이 없다) 이며,
     //   composition 에서는 ValueInsets 객체만 받고 값은 snapshotFlow 안에서 읽어 인셋
     //   프레임마다 재구성을 일으키지 않는다. HW 키보드만 연결돼 소프트 키보드 전이가 없으면
-    //   에지 자체가 없어 트리거도 없다.
+    //   에지 자체가 없어 트리거도 없다. 세션은 이 하강에서 언제나 비활성화되지만(키보드
+    //   없는 활성 세션을 남기지 않는다), [keyboardDismissEdgePreservesSelection] 이 양보
+    //   (claim — [editableFocusClaimState])가 걸린 동안이라고 판정하면 트리거를
+    //   `EDITABLE_FIELD_CLAIM` 으로 골라 선택을 접지 않는다 — 여백·용지 mm 필드 편집 중 문서
+    //   tap 으로 재개하는 과도 구간처럼 claim 해제 관측(아래 `LaunchedEffect(editableFocusClaimState.claims)`)이
+    //   뒤이어 선택을 접는 경우와 최종 상태가 같다.
     val imeAnimationTargetInsets = WindowInsets.imeAnimationTarget
     LaunchedEffect(Unit) {
         snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }
             .distinctUntilChanged()
             .collect { visible ->
                 if (!visible && imeSessionActive) {
-                    deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)
+                    deactivateImeSession(
+                        if (keyboardDismissEdgePreservesSelection(editableFocusClaimState.claims)) {
+                            ImeSessionTrigger.EDITABLE_FIELD_CLAIM
+                        } else {
+                            ImeSessionTrigger.KEYBOARD_DISMISSED
+                        }
+                    )
                 }
             }
     }
 
-    //   편집형 필드 claim 획득(editor Spec §18.8) — 여백·용지 mm 필드와 색상 HEX 필드의 진입
-    //   순간(claims 0→1)은 문서 caret 이 존재할 이유가 없으므로 세션을 즉시 비활성화한다. 1→2(필드 간 이동)·
-    //   2→1 재발화는 선게이트로 무발화(멱등). claims 는 [editableFocusClaimState](SSoT) —
-    //   여백 4면·용지 CUSTOM 2필드와 색상 HEX 필드가 이 카운터에 합류한다(editor Spec §18.8
-    //   "편집형 claim 획득" 행의 3종과 같은 열거). 이 비활성화는 선택을 접지 않는다
+    //   편집형 claim 획득 — 여백·용지 mm 필드의 진입 순간(claims 0→1)과 색상 팔레트 모달 창이
+    //   열리는 순간은 문서 caret 이 존재할 이유가 없으므로 세션을 즉시 비활성화한다. 1→2(필드
+    //   간 이동)·2→1 재발화는 선게이트로 무발화(멱등). claims 는 [editableFocusClaimState]
+    //   (SSoT) — 여백 4면·용지 CUSTOM 2필드와 색상 팔레트 모달 창이 이 카운터에 합류한다.
+    //   이 비활성화는 선택을 접지 않는다
     //   ([deactivateImeSession] 의 트리거 분기) — claim 해제(claims 1→0 ∧ 세션 비활성 — 레벨 형
     //   술어는 claims == 0 ∧ !imeSessionActive) 순간 비로소 아래 else-if 가 그 선택을 접는다.
     //   레벨 형(prev 미추적)을 쓰는 이유는 claim 분기와 문법을 맞추고 신규 state 를 두지 않기
@@ -2039,8 +2059,9 @@ fun EditorScreen(
                         fingerAsPenEnabled = enabled
                     },
 
-                    // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 mm 필드가
-                    //   4홉으로 상향한 claim 을 SSoT([editableFocusClaimState])에 반영한다.
+                    // 편집형 양보(claim) 신호 수신 — LayoutTab 사용자 정의 여백 mm 필드가 4홉으로
+                    //   상향한 claim, 색상 팔레트 모달 창이 컴포지션 수명으로 쥐는 claim 을
+                    //   SSoT([editableFocusClaimState])에 반영한다.
                     onFocusClaimChanged = editableFocusClaimState::onClaimChanged,
 
                     // 툴바 탭 전환 — 실제 인덱스 전이에서만 호출된다(ToolbarPanel.selectTab).
@@ -2055,7 +2076,12 @@ fun EditorScreen(
                             )
                         }
                         editorViewModel.collapseSelectionIfActive()
-                    }
+                    },
+
+                    // 팔레트 최근 사용 색 — 호스트가 관찰한 앱 전역 목록과 기록 콜백을 HOME·DRAW·
+                    //   INSERT 팔레트까지 그대로 관통한다(기록은 편집 명령이 아니다).
+                    recentColors = recentColors,
+                    onRecentColorUsed = onRecentColorUsed,
                 )
             }
 
@@ -2553,7 +2579,9 @@ internal enum class ClipboardAction { Cut, Copy, Paste }
  * IME 세션 전이 로그 앵커(editor Spec §18.8) — `activateImeSession`/`deactivateImeSession` 이
  * 실제 전이 시에만 찍는 DEBUG 로그의 trigger 라벨이다. 진입은 초기값이 이미 비활성이라 전이가
  * 없으므로 `ENTRY` 값을 두지 않는다. `EDITABLE_FIELD_CLAIM` 은 선택을 접지 않는 유일한
- * 트리거다 — 그 선택은 claim 해제 관측이 대신 접는다.
+ * 트리거다 — 그 선택은 claim 해제 관측이 대신 접는다. 소프트 키보드 하강 시작 에지도
+ * [keyboardDismissEdgePreservesSelection] 이 양보(claim)가 걸려 있다고 판정하면 이 트리거를
+ * 골라 선택을 보존한다(하강 자체는 claim 유무와 무관하게 언제나 세션을 끝낸다).
  */
 private enum class ImeSessionTrigger {
     TAP,
@@ -2909,6 +2937,17 @@ internal fun resolveInactiveSessionKeyDisposition(
     }
     else -> InactiveSessionKeyDisposition.Untouched
 }
+
+/**
+ * 소프트 키보드 하강 시작 에지가 선택을 접지 않아야 하는지 판정한다(editor Spec §18.8) —
+ * 양보(claim)가 하나 이상 걸려 있는 동안(편집 화면 양보 카운터 `editableFocusClaimState.claims`
+ * 가 1 이상)의 하강은 세션은 끝내되 선택은 보존해야 한다(그 뒤 claim 해제 관측이 그 선택을
+ * 대신 접는다). `ImeSessionTrigger` 가 `private enum` 이라 이 함수의 반환형이 될 수 없어
+ * `Boolean` 을 돌려주고, 호출부가 [ImeSessionTrigger.EDITABLE_FIELD_CLAIM] /
+ * [ImeSessionTrigger.KEYBOARD_DISMISSED] 중 고르는 데 쓴다.
+ */
+internal fun keyboardDismissEdgePreservesSelection(editableFocusClaims: Int): Boolean =
+    editableFocusClaims > 0
 
 //   EditorCanvas 본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
 //   (public) 에 있으며, [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]

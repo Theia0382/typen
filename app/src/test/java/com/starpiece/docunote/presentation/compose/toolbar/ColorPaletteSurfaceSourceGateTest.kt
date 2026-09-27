@@ -6,57 +6,137 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 색상 팔레트 서식 표면 IME 중립화·인라인 이관·claim 4홉 배선(editor Spec §18.2·§18.9)의
- * **결선 좌표** 소스 드리프트 게이트 — 값·동작은 실호스팅 가드([ColorPalettePopupFlagsGuardTest] ·
- * [ColorPaletteSelectorTest] · [ImeSessionColorSurfaceGuardTest])가 재고, 이 게이트는 그 값이
- * 실제로 프레임워크·다음 홉에 전달되는지만 구조적 정규식으로 pin 한다
- * ([ImeSessionWiringSourceGateTest] 동형).
+ * 색상 팔레트의 모달 창 이관·claim 배선의 **결선 좌표** 소스 드리프트 게이트 — 값·동작은
+ * 실호스팅 가드([ColorPalettePopupFlagsGuardTest] · [ColorPaletteSelectorTest] ·
+ * [ImeSessionColorSurfaceGuardTest])가 재고, 이 게이트는 그 값이 실제로 프레임워크·다음
+ * 홉에 전달되는지만 구조적 정규식으로 pin 한다([ImeSessionWiringSourceGateTest] 동형).
  */
 class ColorPaletteSurfaceSourceGateTest {
 
     private val popupSource: String by lazy { File(POPUP_SOURCE_PATH).readText() }
     private val selectorSource: String by lazy { File(SELECTOR_SOURCE_PATH).readText() }
+    private val customPickerSource: String by lazy { File(CUSTOM_PICKER_SOURCE_PATH).readText() }
+    private val paletteModalWindowSource: String by lazy { File(PALETTE_MODAL_WINDOW_SOURCE_PATH).readText() }
     private val homeTabSource: String by lazy { File(HOME_TAB_SOURCE_PATH).readText() }
     private val drawTabSource: String by lazy { File(DRAW_TAB_SOURCE_PATH).readText() }
     private val insertTabSource: String by lazy { File(INSERT_TAB_SOURCE_PATH).readText() }
     private val hsvColorFieldSource: String by lazy { File(HSV_COLOR_FIELD_SOURCE_PATH).readText() }
+    private val toolbarPanelSource: String by lazy { File(TOOLBAR_PANEL_SOURCE_PATH).readText() }
+    private val editorScreenSource: String by lazy { File(EDITOR_SCREEN_SOURCE_PATH).readText() }
+    private val editorScreenHostSource: String by lazy { File(EDITOR_SCREEN_HOST_SOURCE_PATH).readText() }
 
-    /** (a) `ColorPalettePopup` 이 `PopupProperties(focusable = false)` 를 채택한다. */
+    /**
+     * (a) `PaletteModalWindow` 가 `DialogProperties(usePlatformDefaultWidth = false,
+     * decorFitsSystemWindows = false, dismissOnClickOutside = false)` 를 채택하는 유일한 창
+     * 속성 지정점이고(창 속성 일곱 — dim 끔 · 전이 0 · `ADJUST_NOTHING` · `fitInsetsTypes` ·
+     * 창 크기 `MATCH_PARENT × MATCH_PARENT` · gravity `TOP | START` · 시스템 바 배경 그리기
+     * (`FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`) — 은 `configurePaletteModalWindow` 한 곳이 공개
+     * `Window` API 로 건다), 이 파일 비주석 행에
+     * `Popup(`/`PopupProperties(`/`SideEffect` 가 없고 `Dialog(` 호출이 1회뿐이며, 두 카드
+     * 콘텐츠 파일 + [RecentColorRow] + [ColorPaletteSelector] 어디에도
+     * `Popup(`/`DropdownMenu(`/`Dialog(`/`PopupProperties(`/`DialogProperties(` 호출이 없다 —
+     * 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 한 곳뿐이다).
+     */
     @Test
-    fun colorPalettePopupAdoptsNonFocusableProperties() {
-        val block = POPUP_PROPERTIES_REGEX.find(popupSource)?.groupValues?.get(1)
+    fun paletteModalWindowIsTheSoleWindowPropertySite() {
+        val block = DIALOG_PROPERTIES_REGEX.find(paletteModalWindowSource)?.groupValues?.get(1)
         assertWithMessage(
-            "ColorPalettePopup.kt 소스에서 PopupProperties( 호출 블록을 찾지 못했다 — 결선이" +
+            "PaletteModalWindow.kt 소스에서 DialogProperties( 호출 블록을 찾지 못했다 — 결선이" +
                 " 제거됐거나 형태가 이탈했다"
         ).that(block).isNotNull()
 
         assertWithMessage(
-            "ColorPalettePopup 의 PopupProperties 가 focusable = false 를 채택하지 않는다 — 팝업이" +
-                " window focus·IME 타깃을 가져가 편집 세션을 끊는다(editor Spec §18.9 위반) —" +
-                " 실제 블록=$block"
+            "PaletteModalWindow 의 DialogProperties 가 usePlatformDefaultWidth = false 를 채택하지" +
+                " 않는다 — 콘텐츠가 플랫폼 기본 폭으로 좁아진다 — 실제 블록=$block"
+        ).that(block).containsMatch("""usePlatformDefaultWidth\s*=\s*false""")
+        assertWithMessage(
+            "PaletteModalWindow 의 DialogProperties 가 decorFitsSystemWindows = false 를 채택하지" +
+                " 않는다 — 창 frame 이 화면 전체로 넓어지지 않아 fitInsetsTypes 조정을 건너뛰지" +
+                " 못한다 — 실제 블록=$block"
+        ).that(block).containsMatch("""decorFitsSystemWindows\s*=\s*false""")
+        assertWithMessage(
+            "PaletteModalWindow 의 DialogProperties 가 dismissOnClickOutside = false 를 채택하지" +
+                " 않는다 — 창 자신의 바깥 클릭 판정이 루트 pointerInput 판정과 겹친다 — 실제" +
+                " 블록=$block"
+        ).that(block).containsMatch("""dismissOnClickOutside\s*=\s*false""")
+
+        val ownSource = paletteModalWindowSource.stripCommentLines()
+        assertWithMessage("PaletteModalWindow.kt 비주석 행에 Popup( 호출이 남아 있다")
+            .that(ownSource).doesNotContainMatch("""(?<![A-Za-z0-9_])Popup\(""")
+        assertWithMessage("PaletteModalWindow.kt 비주석 행에 PopupProperties( 호출이 남아 있다")
+            .that(ownSource).doesNotContain("PopupProperties(")
+        assertWithMessage(
+            "PaletteModalWindow.kt 비주석 행에 SideEffect 가 남아 있다 — 창 속성은 재구성마다" +
+                " 다시 걸면 안 된다(DisposableEffect 로 1회)"
+        ).that(ownSource).doesNotContain("SideEffect")
+        val dialogCallCount = Regex("""(?<![A-Za-z0-9_])Dialog\(""").findAll(ownSource).count()
+        assertWithMessage(
+            "PaletteModalWindow.kt 비주석 행의 Dialog( 호출이 1회가 아니다(실측=$dialogCallCount)"
+        ).that(dialogCallCount).isEqualTo(1)
+
+        assertWithMessage("PaletteModalWindow.kt 에 FLAG_DIM_BEHIND 해제가 없다")
+            .that(ownSource).contains("FLAG_DIM_BEHIND")
+        assertWithMessage("PaletteModalWindow.kt 에 SOFT_INPUT_ADJUST_NOTHING 이 없다")
+            .that(ownSource).contains("SOFT_INPUT_ADJUST_NOTHING")
+        assertWithMessage("PaletteModalWindow.kt 에 fitInsetsTypes 지정이 없다")
+            .that(ownSource).contains("fitInsetsTypes")
+        assertWithMessage(
+            "PaletteModalWindow.kt 비주석 행에 setLayout(MATCH_PARENT, MATCH_PARENT) 호출이 없다" +
+                " — 창 크기를 화면 전체로 고정하지 않는다"
+        ).that(ownSource).containsMatch(
+            """setLayout\(\s*[\w.]*MATCH_PARENT\s*,\s*[\w.]*MATCH_PARENT\s*\)"""
         )
-            .that(block)
-            .containsMatch("""focusable\s*=\s*false""")
+        assertWithMessage("PaletteModalWindow.kt 비주석 행에 setGravity( 호출이 없다")
+            .that(ownSource).containsMatch("""setGravity\(""")
+        assertWithMessage(
+            "PaletteModalWindow.kt 에 창 전이 0 지정(setWindowAnimations(0) 또는" +
+                " windowAnimations = 0)이 없다"
+        ).that(ownSource).containsMatch("""setWindowAnimations\(0\)|windowAnimations\s*=\s*0""")
+
+        val universe = listOf(
+            POPUP_SOURCE_PATH to popupSource,
+            CUSTOM_PICKER_SOURCE_PATH to customPickerSource,
+            RECENT_COLOR_ROW_SOURCE_PATH to File(RECENT_COLOR_ROW_SOURCE_PATH).readText(),
+            SELECTOR_SOURCE_PATH to selectorSource,
+        )
+        universe.forEach { (path, source) ->
+            val matches = FORBIDDEN_WINDOW_CALL_REGEX.findAll(source.stripCommentLines())
+                .map { it.value }
+                .toList()
+            assertWithMessage(
+                "$path 소스에 Popup(/DropdownMenu(/Dialog(/PopupProperties(/DialogProperties(" +
+                    " 호출이 있다 — 카드 콘텐츠·셀렉터는 창을 만들지 않는다(창은" +
+                    " PaletteModalWindow.kt 한 곳) — 실측=$matches"
+            ).that(matches).isEmpty()
+        }
+
+        assertWithMessage(
+            "PaletteModalWindow.kt 비주석 행에 addFlags(…FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) 호출이" +
+                " 없다 — 창 관리자가 이 창을 상태바·내비게이션 바 배경 창으로 잡을 때마다 그 바를" +
+                " 불투명으로 바꾸는 것을 막는 플래그가 없다"
+        ).that(ownSource).containsMatch(
+            """addFlags\(\s*[\w.]*FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS\s*\)"""
+        )
     }
 
-    /** (b) `ColorPaletteSelector` 가 팝업 열림 동안 Back 을 소비하는 `BackHandler` 를 갖는다. */
+    /** (b) `ColorPaletteSelector` 소스에 `BackHandler(` 호출이 없다 — `Back` 은 모달 창이 직접 받는다. */
     @Test
-    fun colorPaletteSelectorRegistersBackHandlerWhenExpanded() {
+    fun colorPaletteSelectorHasNoBackHandler() {
         assertWithMessage(
-            "ColorPaletteSelector.kt 소스에서 BackHandler(enabled = expanded) 결선을 찾지 못했다 —" +
-                " 팝업이 non-focusable 이라 시스템 Back 을 창으로 받지 못하므로, 이 결선이 없으면" +
-                " Back 으로 팝업을 닫을 수단이 사라진다"
+            "ColorPaletteSelector.kt 소스에 BackHandler( 호출이 남아 있다 — Back 은 이제 " +
+                "PaletteModalWindow 가 창 자체에서 받으므로(activity dispatcher 비경유), 셀렉터가" +
+                " 별도로 Back 을 소비하면 안 된다"
         )
             .that(selectorSource)
-            .containsMatch("""BackHandler\(enabled\s*=\s*expanded\)""")
+            .doesNotContainMatch("""BackHandler\(""")
     }
 
     /**
      * (c) HOME·DRAW·INSERT(×3) 의 `ColorPaletteSelector(` 호출 5곳 전부가
      * `onFocusClaimChanged = onFocusClaimChanged` 를 관통한다 — `ColorPaletteSelector` 의
      * 이 파라미터는 단독 호스팅 계약 테스트를 위해 기본값 `{}` 를 갖는다. 그래서 호출부가
-     * 인자를 빠뜨려도 **컴파일이 막아주지 않고**, 그 표면의 인라인 HEX 만 조용히 claim 을
-     * 올리지 못한 채 문서 세션을 끊지 못한다(침묵 단선). 컴파일러가 잡지 못하는 이 누락을
+     * 인자를 빠뜨려도 **컴파일이 막아주지 않고**, 그 표면의 색상 팔레트 모달 창만 조용히
+     * claim 을 올리지 못한 채 문서 세션을 끊지 못한다(침묵 단선). 컴파일러가 잡지 못하는 이 누락을
      * 잡는 것이 이 게이트의 존재 이유이므로, 기본값을 지우지 않는 한 삭제해선 안 된다.
      */
     @Test
@@ -84,35 +164,120 @@ class ColorPaletteSurfaceSourceGateTest {
         }
     }
 
-    /** (d) `HexColorField` 가 `Modifier.editableFocusClaim(` 을 결선해 claim 채널에 합류한다. */
+    /**
+     * (d) `HexColorField` 소스에 `.editableFocusClaim(` 결선이 없고(별도 focus 창 안이라
+     * 문서 재획득과 경쟁하지 않는다), `PaletteModalWindow` 가 `EditableFocusClaimHold(` 로
+     * 컴포지션 수명 양보를 쥔다.
+     */
     @Test
-    fun hexColorFieldWiresEditableFocusClaim() {
+    fun hexColorFieldHasNoOwnClaimAndPaletteModalWindowHoldsCompositionLifecycleClaim() {
         val block = extractHexColorFieldBlock()
 
         assertWithMessage(
-            "HsvColorField.kt 소스의 HexColorField 블록에서 .editableFocusClaim( 결선을 찾지" +
-                " 못했다 — HEX 필드가 편집형 claim 채널에 합류하지 않으면 ImeFocusReclaimEffect 가" +
-                " focus 를 즉시 회수해 입력 자체가 불가능해진다. 실제 블록=$block"
+            "HsvColorField.kt 소스의 HexColorField 블록에 .editableFocusClaim( 결선이 남아 있다" +
+                " — 별도 focus 창 안이라 이 필드 자신은 양보를 발화하지 않아야 한다. 실제 블록=$block"
         )
             .that(block)
-            .containsMatch("""\.editableFocusClaim\(""")
+            .doesNotContainMatch("""\.editableFocusClaim\(""")
+
+        assertWithMessage(
+            "PaletteModalWindow.kt 소스에서 EditableFocusClaimHold( 호출을 찾지 못했다 — 모달 창이" +
+                " 컴포지션에 존재하는 동안 양보 1을 쥐지 못하면 열린 동안 문서 IME 세션이 끝나지 않는다"
+        )
+            .that(paletteModalWindowSource)
+            .containsMatch("""EditableFocusClaimHold\(""")
     }
 
     /**
-     * (e) `ColorPalettePopup` 안에 텍스트 입력 필드가 없다 — non-focusable 창 안의 텍스트
-     * 필드는 focus 표시를 얻고도 키 입력이 문서로 새는 반쪽 상태가 되므로 금지한다
-     * (editor Spec §18.9 [계약]). 커스텀 피커를 팝업 밖 인라인 절로 이관한 결정이 이 규범의
-     * 집행 형태이며, 누군가 HEX 필드를 팝업으로 되돌려도 (a) flags 판정과 (c)(d) claim 배선은
-     * 전부 GREEN 으로 남는다 — 그 복귀를 잡는 유일한 판정면이 이 leg 다.
+     * (g) 최근 사용 색 값·콜백이 팔레트 호출 5곳(HOME·DRAW·INSERT×3) + `ToolbarPanel` 의
+     * HOME·DRAW·INSERT 3탭 호출 + `InsertTab` 의 `ImageBorderSection(` 호출 + `EditorScreen`
+     * 의 `ToolbarPanel(` 호출 + `EditorScreenHost` 의 결선까지 전 홉을 관통한다 — 각 파라미터가
+     * 기본값을 갖는 홉마다 컴파일이 누락을 막아주지 않으므로, 관통을 구조적으로 pin 한다.
      */
     @Test
-    fun colorPalettePopupContainsNoTextInputField() {
-        val matches = TEXT_FIELD_REGEX.findAll(popupSource).map { it.value }.toList()
+    fun recentColorValueAndCallbackPassThroughAllHops() {
+        val selectorCallSites = listOf(
+            "HomeTab.kt" to extractColorPaletteSelectorBlocks(homeTabSource),
+            "DrawTab.kt" to extractColorPaletteSelectorBlocks(drawTabSource),
+            "InsertTab.kt" to extractColorPaletteSelectorBlocks(insertTabSource),
+        )
+        // 호출 수 자체를 먼저 고정한다 — 추출 결과가 비면 아래 순회가 아무것도 검사하지 않고 통과한다.
+        val totalBlocks = selectorCallSites.sumOf { it.second.size }
         assertWithMessage(
-            "ColorPalettePopup.kt 소스에 텍스트 입력 필드 호출이 있다 — non-focusable 창 안의" +
-                " 텍스트 필드는 입력이 문서로 새는 반쪽 상태가 된다(editor Spec §18.9 위반)." +
-                " 커스텀 피커는 팝업 밖 인라인 절([CustomColorPickerSection])에 둔다 — 실측=$matches"
-        ).that(matches).isEmpty()
+            "ColorPaletteSelector( 호출 블록이 HOME(1)+DRAW(1)+INSERT(3) = 5곳이어야 하는데" +
+                " 실측 $totalBlocks 곳이다 — 파일별 실측=" +
+                selectorCallSites.map { (name, blocks) -> "$name=${blocks.size}" }
+        ).that(totalBlocks).isEqualTo(5)
+
+        selectorCallSites.forEach { (fileName, blocks) ->
+            blocks.forEachIndexed { i, block ->
+                assertWithMessage(
+                    "$fileName 의 ColorPaletteSelector( 호출 [$i] 이" +
+                        " recentColors = recentColors 를 관통하지 않는다 — 실제 블록=$block"
+                ).that(block).containsMatch(RECENT_COLORS_PASS_THROUGH)
+                assertWithMessage(
+                    "$fileName 의 ColorPaletteSelector( 호출 [$i] 이" +
+                        " onRecentColorUsed = onRecentColorUsed 를 관통하지 않는다 — 실제 블록=$block"
+                ).that(block).containsMatch(RECENT_COLOR_USED_PASS_THROUGH)
+            }
+        }
+
+        listOf("HomeTab(", "DrawTab(", "InsertTab(").forEach { callPrefix ->
+            val block = extractCallBlock(toolbarPanelSource, callPrefix)
+            assertWithMessage(
+                "ToolbarPanel.kt 의 $callPrefix 호출이 recentColors = recentColors 를 관통하지" +
+                    " 않는다 — 실제 블록=$block"
+            ).that(block).containsMatch(RECENT_COLORS_PASS_THROUGH)
+            assertWithMessage(
+                "ToolbarPanel.kt 의 $callPrefix 호출이 onRecentColorUsed = onRecentColorUsed 를" +
+                    " 관통하지 않는다 — 실제 블록=$block"
+            ).that(block).containsMatch(RECENT_COLOR_USED_PASS_THROUGH)
+        }
+
+        val imageBorderBlock = extractCallBlock(insertTabSource, "ImageBorderSection(")
+        assertWithMessage(
+            "InsertTab.kt 의 ImageBorderSection( 호출이 recentColors = recentColors 를 관통하지" +
+                " 않는다 — 실제 블록=$imageBorderBlock"
+        ).that(imageBorderBlock).containsMatch(RECENT_COLORS_PASS_THROUGH)
+        assertWithMessage(
+            "InsertTab.kt 의 ImageBorderSection( 호출이 onRecentColorUsed = onRecentColorUsed 를" +
+                " 관통하지 않는다 — 실제 블록=$imageBorderBlock"
+        ).that(imageBorderBlock).containsMatch(RECENT_COLOR_USED_PASS_THROUGH)
+
+        val editorScreenToolbarPanelBlock = extractCallBlock(editorScreenSource, "ToolbarPanel(")
+        assertWithMessage(
+            "EditorScreen.kt 의 ToolbarPanel( 호출이 recentColors = recentColors 를 관통하지" +
+                " 않는다 (블록 길이=${editorScreenToolbarPanelBlock.length})"
+        ).that(editorScreenToolbarPanelBlock).containsMatch(RECENT_COLORS_PASS_THROUGH)
+        assertWithMessage(
+            "EditorScreen.kt 의 ToolbarPanel( 호출이 onRecentColorUsed = onRecentColorUsed 를" +
+                " 관통하지 않는다 (블록 길이=${editorScreenToolbarPanelBlock.length})"
+        ).that(editorScreenToolbarPanelBlock).containsMatch(RECENT_COLOR_USED_PASS_THROUGH)
+
+        assertWithMessage(
+            "EditorScreenHost.kt 소스에서 onRecentColorUsed = recentColorController::record" +
+                " 결선을 찾지 못했다"
+        ).that(editorScreenHostSource).containsMatch(HOST_RECORD_WIRING)
+    }
+
+    /**
+     * (h) `HexColorField` 블록이 `TextFieldState` 기반 결선(`TextFieldState` · `inputTransformation`
+     * 출현, 레거시 `onValueChange` · `OutlinedTextField(` 부재)임을 구조적으로 pin 한다 — 레거시
+     * `mutableStateOf` 텍스트 상태 + `onValueChange` 로 되돌아가는 회귀는 값 산식만으로는 잡히지
+     * 않는다(같은 값을 다른 API 경로로 낼 수 있다).
+     */
+    @Test
+    fun hexColorFieldUsesTextFieldStateWiring() {
+        val block = extractHexColorFieldBlock().stripCommentLines()
+
+        assertWithMessage("HexColorField 블록에 TextFieldState 결선이 없다 — 실제 블록=$block")
+            .that(block).contains("TextFieldState")
+        assertWithMessage("HexColorField 블록에 inputTransformation 결선이 없다 — 실제 블록=$block")
+            .that(block).contains("inputTransformation")
+        assertWithMessage("HexColorField 블록에 레거시 onValueChange 결선이 남아 있다 — 실제 블록=$block")
+            .that(block).doesNotContain("onValueChange")
+        assertWithMessage("HexColorField 블록에 레거시 OutlinedTextField( 호출이 남아 있다 — 실제 블록=$block")
+            .that(block).doesNotContainMatch(OUTLINED_TEXT_FIELD_CALL_PATTERN)
     }
 
     /**
@@ -121,24 +286,50 @@ class ColorPaletteSurfaceSourceGateTest {
      */
     @Test
     fun wiringRegexesMatchPositiveLiteralsAndRejectNegativeOnes() {
-        // (a) 단일행 양성·음성 — ColorPalettePopup.kt:75 의 실 형상은 단일행이다. 블록
-        // 추출([POPUP_PROPERTIES_REGEX])은 `PopupProperties(...)` 존재 자체만 재므로,
-        // "false" 값 판정은 추출된 블록에 focusable=false 정규식을 다시 먹여야 한다
-        // (판정 (a) 가 실제로 쓰는 2단 구조와 동일).
-        val positiveBlock = POPUP_PROPERTIES_REGEX.find("properties = PopupProperties(focusable = false),")
-            ?.groupValues?.get(1)
-        assertThat(positiveBlock).isNotNull()
-        assertThat(Regex("""focusable\s*=\s*false""").containsMatchIn(positiveBlock!!)).isTrue()
+        // (a) 단일행·다중행 양성·음성 — PaletteModalWindow.kt 의 실 형상은 다중행이다. 블록
+        // 추출([DIALOG_PROPERTIES_REGEX])은 `DialogProperties(...)` 존재 자체만 재므로,
+        // 값 판정은 추출된 블록에 각 값 정규식을 다시 먹여야 한다(판정 (a) 가 실제로 쓰는
+        // 2단 구조와 동일).
+        val singleLineBlock = DIALOG_PROPERTIES_REGEX.find(
+            "properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnClickOutside = false),"
+        )?.groupValues?.get(1)
+        assertThat(singleLineBlock).isNotNull()
+        assertThat(Regex("""usePlatformDefaultWidth\s*=\s*false""").containsMatchIn(singleLineBlock!!)).isTrue()
+        assertThat(Regex("""decorFitsSystemWindows\s*=\s*false""").containsMatchIn(singleLineBlock)).isTrue()
+        assertThat(Regex("""dismissOnClickOutside\s*=\s*false""").containsMatchIn(singleLineBlock)).isTrue()
 
-        val negativeBlock = POPUP_PROPERTIES_REGEX.find("properties = PopupProperties(focusable = true),")
+        val multiLineBlock = DIALOG_PROPERTIES_REGEX.find(
+            "properties = DialogProperties(\n" +
+                "    usePlatformDefaultWidth = false,\n" +
+                "    decorFitsSystemWindows = false,\n" +
+                "    dismissOnClickOutside = false,\n" +
+                "),"
+        )?.groupValues?.get(1)
+        assertThat(multiLineBlock).isNotNull()
+        assertThat(Regex("""decorFitsSystemWindows\s*=\s*false""").containsMatchIn(multiLineBlock!!)).isTrue()
+
+        val negativeBlock = DIALOG_PROPERTIES_REGEX.find("properties = DialogProperties(usePlatformDefaultWidth = true),")
             ?.groupValues?.get(1)
         assertThat(negativeBlock).isNotNull()
-        assertThat(Regex("""focusable\s*=\s*false""").containsMatchIn(negativeBlock!!)).isFalse()
+        assertThat(Regex("""usePlatformDefaultWidth\s*=\s*false""").containsMatchIn(negativeBlock!!)).isFalse()
+
+        // (a) 창 부재 판정 — 식별자 경계를 앞에 두어 ColorPalettePopup(/CustomColorPickerPopup(
+        // 선언·호출은 오검출하지 않고, 주석 행은 제외한다. DialogProperties( 도 잡는다(부재
+        // 판정이 검출해야 하는 대상 — Dialog( 만 걸리고 DialogProperties( 는 새지 않는지 함께 본다).
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("    Popup(")).isTrue()
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("    DropdownMenu(")).isTrue()
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("    Dialog(")).isTrue()
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("    DialogProperties(")).isTrue()
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("ColorPalettePopup(")).isFalse()
+        assertThat(FORBIDDEN_WINDOW_CALL_REGEX.containsMatchIn("CustomColorPickerPopup(")).isFalse()
+        assertThat(
+            " * Popup( 을 두지 않는다".stripCommentLines().let(FORBIDDEN_WINDOW_CALL_REGEX::containsMatchIn)
+        ).isFalse()
 
         // (b)
-        assertThat(Regex("""BackHandler\(enabled\s*=\s*expanded\)""").containsMatchIn("BackHandler(enabled = expanded) { expanded = false }"))
+        assertThat(Regex("""BackHandler\(""").containsMatchIn("BackHandler(enabled = expanded) { expanded = false }"))
             .isTrue()
-        assertThat(Regex("""BackHandler\(enabled\s*=\s*expanded\)""").containsMatchIn("BackHandler(enabled = menuOpen) { menuOpen = false }"))
+        assertThat(Regex("""BackHandler\(""").containsMatchIn("val paletteMode by remember { mutableStateOf<PaletteModalMode?>(null) }"))
             .isFalse()
 
         // (c)
@@ -146,17 +337,31 @@ class ColorPaletteSurfaceSourceGateTest {
         assertThat(claimRegex.containsMatchIn("onFocusClaimChanged = onFocusClaimChanged,")).isTrue()
         assertThat(claimRegex.containsMatchIn("onFocusClaimChanged = {},")).isFalse()
 
-        // (d)
+        // (d) — 필드 자체 claim 부재 판정과 골격의 컴포지션 수명 claim 판정.
         val editableFocusClaimRegex = Regex("""\.editableFocusClaim\(""")
         assertThat(editableFocusClaimRegex.containsMatchIn(".editableFocusClaim(onFocusClaimChanged)")).isTrue()
         assertThat(editableFocusClaimRegex.containsMatchIn(".onFocusChanged { }")).isFalse()
+        val claimHoldRegex = Regex("""EditableFocusClaimHold\(""")
+        assertThat(claimHoldRegex.containsMatchIn("EditableFocusClaimHold(onFocusClaimChanged)")).isTrue()
+        assertThat(claimHoldRegex.containsMatchIn("editableFocusClaim(onFocusClaimChanged)")).isFalse()
 
-        // (e) — 텍스트 필드 호출 형태만 잡고, 이름에 TextField 가 섞인 식별자·주석 산문은 잡지 않는다.
-        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        HexColorField(")).isFalse()
-        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        OutlinedTextField(")).isTrue()
-        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        BasicTextField(")).isTrue()
-        assertThat(TEXT_FIELD_REGEX.containsMatchIn("        TextField(")).isTrue()
-        assertThat(TEXT_FIELD_REGEX.containsMatchIn(" * 이 팝업은 TextField 를 두지 않는다")).isFalse()
+        // (g) — 관통 판정은 같은 이름의 인자 전달만 잡고, 기본값·빈 람다·다른 값 전달은 잡지 않는다.
+        val recentColorsRegex = Regex(RECENT_COLORS_PASS_THROUGH)
+        assertThat(recentColorsRegex.containsMatchIn("recentColors = recentColors,")).isTrue()
+        assertThat(recentColorsRegex.containsMatchIn("recentColors = emptyList(),")).isFalse()
+        assertThat(recentColorsRegex.containsMatchIn("recentColors: List<Int> = emptyList(),")).isFalse()
+        val recentColorUsedRegex = Regex(RECENT_COLOR_USED_PASS_THROUGH)
+        assertThat(recentColorUsedRegex.containsMatchIn("onRecentColorUsed = onRecentColorUsed,")).isTrue()
+        assertThat(recentColorUsedRegex.containsMatchIn("onRecentColorUsed = {},")).isFalse()
+        val hostRecordRegex = Regex(HOST_RECORD_WIRING)
+        assertThat(hostRecordRegex.containsMatchIn("onRecentColorUsed = recentColorController::record,")).isTrue()
+        assertThat(hostRecordRegex.containsMatchIn("onRecentColorUsed = {},")).isFalse()
+
+        // (h) — 식별자 경계 정규식은 실 호출("OutlinedTextField(")은 잡되, 그 이름을 접두어로
+        // 갖는 다른 선언("OutlinedTextFieldDefaults.DecorationBox(")은 비매치여야 한다.
+        val outlinedTextFieldCallRegex = Regex(OUTLINED_TEXT_FIELD_CALL_PATTERN)
+        assertThat(outlinedTextFieldCallRegex.containsMatchIn("    OutlinedTextField(")).isTrue()
+        assertThat(outlinedTextFieldCallRegex.containsMatchIn("OutlinedTextFieldDefaults.DecorationBox(")).isFalse()
     }
 
     /**
@@ -174,6 +379,19 @@ class ColorPaletteSurfaceSourceGateTest {
             searchFrom = start + "ColorPaletteSelector".length
         }
         return blocks
+    }
+
+    /**
+     * `callPrefix`(예: `"ToolbarPanel("`, 여는 괄호까지 포함)로 시작하는 첫 호출을 괄호 깊이
+     * 계수로 블록 추출한다. 호출을 정확히 1개만 기대한다 — 후보가 여럿인 소스는 개별 호출부가
+     * 각자의 `indexOf` 오프셋으로 특정해야 한다.
+     */
+    private fun extractCallBlock(source: String, callPrefix: String): String {
+        val start = source.indexOf(callPrefix)
+        assertWithMessage(
+            "소스에서 $callPrefix 호출을 찾지 못했다 — 결선이 제거됐거나 형태가 이탈했다"
+        ).that(start).isAtLeast(0)
+        return extractBalancedBlockFrom(source, start, callPrefix.length - 1)
     }
 
     private fun extractBalancedBlockFrom(source: String, start: Int, openLength: Int): String {
@@ -200,10 +418,10 @@ class ColorPaletteSurfaceSourceGateTest {
 
     /**
      * `internal fun HexColorField(` 선언부터 함수 본문이 끝나는(중괄호 깊이 0 복귀) 지점까지를
-     * 잘라낸다 — 같은 파일의 [HsvColorField] 본문과 섞이지 않게 한다. 파라미터 목록 안에
-     * `onFocusClaimChanged: (Boolean) -> Unit = {}` 처럼 빈 람다 기본값이 있어, 선언 뒤 첫
-     * `{` 를 곧장 본문 시작으로 보면 그 빈 `{}` 를 본문으로 오인한다 — 괄호 깊이 계수로
-     * 파라미터 목록을 먼저 건너뛴 뒤에야 진짜 본문 여는 중괄호를 찾는다.
+     * 잘라낸다 — 같은 파일의 [HsvColorField] 본문과 섞이지 않게 한다. 파라미터 목록에 빈 람다
+     * 기본값(`… = {}`)이 들어오면 선언 뒤 첫 `{` 를 곧장 본문 시작으로 보는 판정은 그 빈 `{}` 를
+     * 본문으로 오인한다 — 그 형상이 다시 생겨도 무너지지 않도록 괄호 깊이 계수로 파라미터 목록을
+     * 먼저 건너뛴 뒤에야 진짜 본문 여는 중괄호를 찾는다.
      */
     private fun extractHexColorFieldBlock(): String {
         val declIndex = hsvColorFieldSource.indexOf("internal fun HexColorField(")
@@ -243,31 +461,65 @@ class ColorPaletteSurfaceSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt"
         private const val SELECTOR_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt"
+        private const val CUSTOM_PICKER_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt"
+        private const val PALETTE_MODAL_WINDOW_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt"
         private const val HOME_TAB_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt"
         private const val DRAW_TAB_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt"
         private const val INSERT_TAB_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt"
+        /** 최근 사용 색 값 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
+        private const val RECENT_COLORS_PASS_THROUGH = """recentColors\s*=\s*recentColors"""
+
+        /** 최근 사용 색 기록 콜백 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
+        private const val RECENT_COLOR_USED_PASS_THROUGH = """onRecentColorUsed\s*=\s*onRecentColorUsed"""
+
+        /** 편집 화면 호스트의 기록 콜백 결선 — 앱 수명 보유자의 기록 함수 참조를 넘기는 형상. */
+        private const val HOST_RECORD_WIRING = """onRecentColorUsed\s*=\s*recentColorController::record"""
+
+        /**
+         * 레거시 `OutlinedTextField(` 호출 부재 판정식 — 식별자 경계를 앞에 둬
+         * `OutlinedTextFieldDefaults.DecorationBox(` 같은 다른 선언의 접두 일치를 걸러낸다
+         * (`OutlinedTextField` 바로 뒤에 `(` 가 오는 형태만 잡는다 — `Defaults` 로 이어지는
+         * 형태는 애초에 문자 자체가 달라 이 정규식이 아니라도 매치되지 않지만, 자기 대조로
+         * 그 비매치를 직접 확인해 둔다).
+         */
+        private const val OUTLINED_TEXT_FIELD_CALL_PATTERN = """(?<![A-Za-z0-9_])OutlinedTextField\("""
+
         private const val HSV_COLOR_FIELD_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/HsvColorField.kt"
+        private const val RECENT_COLOR_ROW_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/RecentColorRow.kt"
+        private const val TOOLBAR_PANEL_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt"
+        private const val EDITOR_SCREEN_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
+        private const val EDITOR_SCREEN_HOST_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt"
 
         /**
-         * `PopupProperties(` 블록 추출 — 선례([ContextMenuPopupDismissPolicySourceGateTest])의
-         * `PopupProperties\(([\s\S]{0,200}?)\n {8}\)` 는 여는 괄호 뒤 개행 + 정확히 공백 8칸 + `)`
-         * 형상(대상 `AnchoredContextMenuPopup.kt` 가 다중행)을 요구한다. 치환 대상
-         * `ColorPalettePopup.kt:75` 는 `properties = PopupProperties(focusable = true),` **단일행**
-         * 이라 그 형상에 매치되지 않는다 — 그대로 이식하면 가드 선작성·구현 양쪽에서 "블록 미발견"
-         * RED 가 나 guard-first 판정이 무의미해진다. 중첩 괄호가 없는 전제([PopupProperties] 의
-         * 인자에 함수 호출이 없다)를 쓰는 이 판정식은 단일행·다중행 양 형상을 수용한다.
+         * `DialogProperties(` 블록 추출 — 중첩 괄호가 없는 전제([DialogProperties] 의 인자에
+         * 함수 호출이 없다)를 쓰는 이 판정식은 단일행·다중행 양 형상을 수용한다(문자 클래스
+         * `[^()]` 가 개행도 포함하므로 `PaletteModalWindow.kt` 의 실제 다중행 형상에도 매치된다).
          */
-        private val POPUP_PROPERTIES_REGEX = Regex("""PopupProperties\(([^()]{0,200}?)\)""")
+        private val DIALOG_PROPERTIES_REGEX = Regex("""DialogProperties\(([^()]{0,200}?)\)""")
 
         /**
-         * 텍스트 입력 컴포저블 **호출** 형태 — 줄머리 공백 뒤 곧바로 오는 `…TextField(` 만
-         * 잡는다. 앞에 식별자 문자가 붙는 형태(`HexColorField(`)와 주석 산문 안의 언급은
-         * 제외되므로, 구조적 금지(팝업 창 안 텍스트 필드)만 검출한다.
+         * 카드 콘텐츠·셀렉터 파일에 창을 만드는 호출이 없음을 재는 부재 판정식 — 식별자 경계
+         * (`(?<![A-Za-z0-9_])`)를 앞에 둬 `ColorPalettePopup(`·`CustomColorPickerPopup(` 같은
+         * 선언·호출을 오검출하지 않는다. 검사 전 [stripCommentLines] 로 주석 행을 제거해 KDoc
+         * 산문 안의 언급도 오검출하지 않는다.
          */
-        private val TEXT_FIELD_REGEX = Regex("""(?m)^\s*(?:[A-Z][A-Za-z]*)?TextField\(""")
+        private val FORBIDDEN_WINDOW_CALL_REGEX =
+            Regex("""(?<![A-Za-z0-9_])(?:Popup|DropdownMenu|Dialog|PopupProperties|DialogProperties)\(""")
+
+        /** 행머리 공백 뒤 `*` 또는 `//` 로 시작하는 주석 행을 제거한다. */
+        private fun String.stripCommentLines(): String =
+            lineSequence().filterNot { line -> COMMENT_LINE_REGEX.containsMatchIn(line) }.joinToString("\n")
+
+        private val COMMENT_LINE_REGEX = Regex("""^\s*(?:\*|//)""")
     }
 }

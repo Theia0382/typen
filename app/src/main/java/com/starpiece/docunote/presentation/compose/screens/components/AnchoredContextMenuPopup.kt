@@ -1,12 +1,16 @@
 package com.starpiece.docunote.presentation.compose.screens.components
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -38,6 +42,10 @@ import androidx.compose.ui.window.PopupProperties
  * 별도 window 표면은 focus 를 갖지 않는다(editor Spec §18.7) — 문서 키 라우팅·IME 통로는
  * Activity window 안에서만 성립한다. 그래서 `focusable` 은 파라미터로 노출하지 않고 골격 내부에서
  * `false` 로 고정한다 — knob 을 두면 그 자체가 결함 상태(포커스·IME 탈취)로의 회귀 통로가 된다.
+ * 항목([content] 가 방출하는 노드)도 키 focus 탐색 대상이 아니다 — 창이 non-focusable 이라도
+ * 전역 터치 모드 이탈(하드웨어 키 입력 등)이 다음 focus 대상을 찾을 때 이 카드 안으로 들어오면
+ * 항목이 강조 표시만 받고 실제 입력은 여전히 문서 window 로 간다는 불일치가 생긴다 — 카드를 focus
+ * 그룹으로 묶고 그룹 진입을 취소해 이 카드 전체가 자동 focus 탐색에서 통째로 제외된다.
  *
  * @param anchorScreenPx 상단 anchor 의 viewport-local px 좌표 (캔버스 outer Box 국소 좌표).
  * @param anchorBottomScreenPx 하단 anchor 의 viewport-local px 좌표. null 이면 세로 flip 배치를
@@ -49,6 +57,7 @@ import androidx.compose.ui.window.PopupProperties
  * @param modifier 카드 표면([Surface])에 적용할 [Modifier].
  * @param content 카드 내부에 수직 스택으로 렌더할 항목들([ColumnScope] 안에서 emit).
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun AnchoredContextMenuPopup(
     anchorScreenPx: Offset,
@@ -79,7 +88,14 @@ internal fun AnchoredContextMenuPopup(
         ) {
             // 다중 항목을 수직 스택으로 배치한다 — Column 없이 Surface 에 직접 emit 하면 항목이
             // 동일 위치에 겹쳐 히트 판정이 마지막 항목으로 쏠린다.
-            Column(content = content)
+            // focusGroup + enter 취소 — 전역 터치 모드 이탈이 다음 focus 대상을 찾을 때 이 카드로
+            // 들어오는 자동 진입을 그룹 단위로 막는다(항목별 canFocus 는 DRY 위반이라 기각).
+            Column(
+                modifier = Modifier
+                    .focusProperties { enter = { FocusRequester.Cancel } }
+                    .focusGroup(),
+                content = content
+            )
         }
     }
 }

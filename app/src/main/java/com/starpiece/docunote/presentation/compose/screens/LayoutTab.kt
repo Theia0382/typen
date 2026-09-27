@@ -917,9 +917,8 @@ private fun PageSizeInputFields(
  * focus 획득/상실마다 [onFocusClaimChanged] 를 발화해(획득=true/상실=false, 실제 전이에서만
  * — 중복 발화 방지) IME 기본 focus 소유자의 조건부 재획득을 억제·해제한다. 발화 관용구는
  * [com.starpiece.docunote.presentation.compose.util.editableFocusClaim] 1곳이며(claim
- * 토글 + dispose 시 stale claim 해제 — 필드가 컴포지션에서 이탈해도 release 를 보증), HEX
- * 커스텀 색상 필드가 같은 claim 관용구를 공유하되 확정 시점은 다르다 — 색상 코드 필드는
- * 유효 6자리가 되는 순간 확정하며 blur 로 확정하지 않는다.
+ * 토글 + dispose 시 stale claim 해제 — 필드가 컴포지션에서 이탈해도 release 를 보증), 이
+ * 필드 단독이 쓴다.
  *
  * Enter(HW)·소프트 "완료"(`ImeAction.Done`)·같은 탭의 용지·여백 드롭다운 열기는
  * [LocalFocusManager] 의 `clearFocus()` 로 **편집 종료 신호만** 발화한다 — commit 트리거는

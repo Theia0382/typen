@@ -166,15 +166,20 @@ class ImeSessionWiringSourceGateTest {
 
     /**
      * (e) 소프트 키보드 하강 시작 에지 관측자가 `snapshotFlow` 로 `imeAnimationTarget` 을 읽고,
-     * 하강 시 `deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)` 로 이어짐을 pin 한다
-     * (editor Spec §18.8).
+     * 하강 조건(`!visible && imeSessionActive`)에서 `deactivateImeSession(` 인자를
+     * `keyboardDismissEdgePreservesSelection(editableFocusClaimState.claims)` 규칙으로
+     * `ImeSessionTrigger.EDITABLE_FIELD_CLAIM`(claim 보유 — 선택 보존) /
+     * `ImeSessionTrigger.KEYBOARD_DISMISSED`(claim 없음 — 선택 접힘) 중 고름을 pin 한다
+     * (editor Spec §18.8) — 하강은 언제나 세션을 끝내되, 편집형 claim 이 걸린 동안이면 그
+     * 트리거가 선택을 보존한다.
      */
     @Test
-    fun keyboardDismissEdgeObserverReadsImeAnimationTargetAndDeactivatesWithKeyboardDismissedTrigger() {
+    fun keyboardDismissEdgeObserverChoosesDeactivationTriggerViaKeyboardDismissEdgePreservesSelectionRule() {
         assertWithMessage(
             "EditorScreen 소스에서 snapshotFlow { … imeAnimationTarget … } 뒤 이어지는" +
-                " deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED) 결선을 찾지 못했다 —" +
-                " 소프트 키보드 하강 시작 에지 관측자가 제거됐거나 채널/트리거 라벨이 바뀌었다"
+                " deactivateImeSession(keyboardDismissEdgePreservesSelection(...) 로 고른" +
+                " EDITABLE_FIELD_CLAIM/KEYBOARD_DISMISSED 결선을 찾지 못했다 — 소프트 키보드 하강" +
+                " 시작 에지 관측자가 제거됐거나 트리거가 다시 고정 리터럴로 퇴화했다"
         )
             .that(editorScreenSource)
             .containsMatch(KEYBOARD_DISMISS_EDGE_REGEX)
@@ -248,8 +253,12 @@ class ImeSessionWiringSourceGateTest {
                 "snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }\n" +
                     ".collect { visible ->\n" +
                     "if (!visible && imeSessionActive) {\n" +
-                    "deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)\n" +
-                    "}\n}"
+                    "deactivateImeSession(\n" +
+                    "if (keyboardDismissEdgePreservesSelection(editableFocusClaimState.claims)) {\n" +
+                    "ImeSessionTrigger.EDITABLE_FIELD_CLAIM\n" +
+                    "} else {\n" +
+                    "ImeSessionTrigger.KEYBOARD_DISMISSED\n" +
+                    "}\n)\n}\n}"
             )
         ).isTrue()
         assertThat(
@@ -257,8 +266,34 @@ class ImeSessionWiringSourceGateTest {
                 "snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }\n" +
                     ".collect { visible ->\n" +
                     "if (!visible && imeSessionActive) {\n" +
-                    "deactivateImeSession(ImeSessionTrigger.APP_PAUSE)\n" +
+                    "deactivateImeSession(ImeSessionTrigger.KEYBOARD_DISMISSED)\n" +
                     "}\n}"
+            )
+        ).isFalse()
+        assertThat(
+            keyboardDismissEdgeRegex.containsMatchIn(
+                "snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }\n" +
+                    ".collect { visible ->\n" +
+                    "if (!visible && imeSessionActive) {\n" +
+                    "deactivateImeSession(\n" +
+                    "if (keyboardDismissEdgePreservesSelection(editableFocusClaimState.claims)) {\n" +
+                    "ImeSessionTrigger.EDITABLE_FIELD_CLAIM\n" +
+                    "} else {\n" +
+                    "ImeSessionTrigger.APP_PAUSE\n" +
+                    "}\n)\n}\n}"
+            )
+        ).isFalse()
+        assertThat(
+            keyboardDismissEdgeRegex.containsMatchIn(
+                "snapshotFlow { imeAnimationTargetInsets.getBottom(density) > 0 }\n" +
+                    ".collect { visible ->\n" +
+                    "if (!visible) {\n" +
+                    "deactivateImeSession(\n" +
+                    "if (keyboardDismissEdgePreservesSelection(editableFocusClaimState.claims)) {\n" +
+                    "ImeSessionTrigger.EDITABLE_FIELD_CLAIM\n" +
+                    "} else {\n" +
+                    "ImeSessionTrigger.KEYBOARD_DISMISSED\n" +
+                    "}\n)\n}\n}"
             )
         ).isFalse()
 
@@ -480,9 +515,14 @@ class ImeSessionWiringSourceGateTest {
         private const val EDITOR_SCREEN_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
 
-        /** (e) 하강 시작 에지 관측자 결선 — [keyboardDismissEdgeObserverReadsImeAnimationTargetAndDeactivatesWithKeyboardDismissedTrigger] 참조. */
+        /**
+         * (e) 하강 시작 에지 관측자 결선 — 조건(`!visible && imeSessionActive`)을 지나
+         * `deactivateImeSession(` 이 `keyboardDismissEdgePreservesSelection(editableFocusClaimState.claims)`
+         * 규칙으로 `EDITABLE_FIELD_CLAIM`/`KEYBOARD_DISMISSED` 를 고르는 형태까지 pin 한다 —
+         * [keyboardDismissEdgeObserverChoosesDeactivationTriggerViaKeyboardDismissEdgePreservesSelectionRule] 참조.
+         */
         private const val KEYBOARD_DISMISS_EDGE_REGEX =
-            """snapshotFlow \{[\s\S]{0,120}?imeAnimationTarget[\s\S]{0,300}?deactivateImeSession\(ImeSessionTrigger\.KEYBOARD_DISMISSED\)"""
+            """snapshotFlow \{[\s\S]{0,120}?imeAnimationTarget[\s\S]{0,250}?if\s*\(\s*!visible\s*&&\s*imeSessionActive\s*\)[\s\S]{0,400}?deactivateImeSession\([\s\S]{0,150}?keyboardDismissEdgePreservesSelection\(editableFocusClaimState\.claims\)[\s\S]{0,250}?ImeSessionTrigger\.EDITABLE_FIELD_CLAIM[\s\S]{0,250}?ImeSessionTrigger\.KEYBOARD_DISMISSED"""
 
         /** (f) 편집형 claim 획득 관측자 결선 — [editableFieldClaimObserverReadsClaimsAndDeactivatesWithEditableFieldClaimTrigger] 참조. */
         private const val EDITABLE_FIELD_CLAIM_REGEX =

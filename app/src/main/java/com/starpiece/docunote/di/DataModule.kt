@@ -1,5 +1,6 @@
 package com.starpiece.docunote.di
 
+import androidx.datastore.core.DataStore
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.file.SafFileBridge
@@ -9,6 +10,9 @@ import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
 import com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
+import com.starpiece.docunote.data.preferences.DataStoreRecentColorRepository
+import com.starpiece.docunote.data.preferences.UserPreferencesRecord
+import com.starpiece.docunote.data.preferences.createUserPreferencesDataStore
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -21,6 +25,7 @@ import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
+import com.starpiece.docunote.domain.preferences.RecentColorRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,6 +77,13 @@ import java.io.File
  * ├── PdfExporter (presentationModule 에서 등록)
  * ├── SaveFailureStore (Domain Interface) ← MarkerFileSaveFailureStore
  * └── RecoverySnapshotStore (Domain Interface) ← SidecarRecoverySnapshotStore
+ *
+ * RecentColorRepository (Domain Interface)
+ * ↑ 구현
+ * DataStoreRecentColorRepository
+ * └── DataStore<UserPreferencesRecord>
+ * ├── UserPreferencesSerializer ← Json (named "saveFailureJson")
+ * └── produceFile: filesDir/datastore/user_preferences.json, scope: applicationScope
  * ```
  *
  * # 라이브러리 영속화 의존성
@@ -233,11 +245,12 @@ val dataModule = module {
  * 소형 단일 레코드([com.starpiece.docunote.data.library.MarkerFileSaveFailureStore] 의
  * wire payload)라 prettyPrint 는 불필요.
  *
- * # 소비자 2 종
+ * # 소비자 3 종
  *
- * [com.starpiece.docunote.data.library.MarkerFileSaveFailureStore](마커) 와
- * [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore](복구 스냅샷 meta) 가
- * 함께 재사용한다 — 두 payload 모두 소형 단일 레코드라는 동일 요구를 가지므로, 요구마다
+ * [com.starpiece.docunote.data.library.MarkerFileSaveFailureStore](마커),
+ * [com.starpiece.docunote.data.library.SidecarRecoverySnapshotStore](복구 스냅샷 meta),
+ * [com.starpiece.docunote.data.preferences.UserPreferencesSerializer](사용자 설정) 가
+ * 함께 재사용한다 — 세 payload 모두 소형 단일 레코드라는 동일 요구를 가지므로, 요구마다
  * 별도 Json 을 신설하는 것은 중복이다.
  */
  single<Json>(named("saveFailureJson")) {
@@ -412,5 +425,37 @@ val dataModule = module {
  saveFailureStore = get(),
  recoverySnapshotStore = get(),
  )
+ }
+
+ // ============================================================
+ // 사용자 설정 (문서 저장 경계 밖 — 팔레트 최근 사용 색)
+ // ============================================================
+
+ /**
+ * 사용자 설정 typed DataStore (Singleton).
+ *
+ * `filesDir/datastore/user_preferences.json` —
+ * [com.starpiece.docunote.data.preferences.USER_PREFERENCES_RELATIVE_PATH] 참조.
+ * `applicationScope` 를 스코프로 받는다 — DataStore 는 같은 파일에 두 인스턴스가 동시에
+ * 활성이면 예외를 던지므로(라이브러리 계약), 이 스코프가 취소돼야 파일 연결이 풀려 다음
+ * 인스턴스가 같은 파일을 열 수 있다. 하네스가 Koin 을 재시작할 때 `applicationScope` 를
+ * 먼저 취소하는 것(`PageNavigationGuardHarness.kt` 관용구)이 이 전제를 지킨다.
+ */
+ single<DataStore<UserPreferencesRecord>> {
+ createUserPreferencesDataStore(
+ filesDir = androidContext().filesDir,
+ json = get(named("saveFailureJson")),
+ scope = get(named("applicationScope")),
+ )
+ }
+
+ /**
+ * RecentColorRepository (Singleton).
+ *
+ * [com.starpiece.docunote.data.preferences.DataStoreRecentColorRepository] 가 위
+ * DataStore 위에서 구현한다.
+ */
+ single<RecentColorRepository> {
+ DataStoreRecentColorRepository(get())
  }
 }

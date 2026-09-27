@@ -790,10 +790,12 @@ internal object PageNavigationGuardHarness {
 
     /**
      * focus 를 쥔 텍스트 필드(`EditableText` semantics 보유 — readOnly 여부와 무관하게
-     * `BasicTextField` 가 항상 방출) 가 정확히 1개임을 고정하고 그 노드를 돌려준다. `isFocused()`
-     * 단독 계수를 쓰지 않는 이유는 텍스트 context 메뉴 Popup 이 떠 있으면 Popup root 의 메뉴 항목이
-     * 별도 focus 소유자로 함께 잡히기 때문이다(그 항목은 텍스트 필드가 아니라 이 필터에서 빠진다).
-     * focus 상실 회귀(0개)는 그대로 실패한다.
+     * `BasicTextField` 가 항상 방출) 가 정확히 1개임을 고정하고 그 노드를 돌려준다. 문서 context
+     * 메뉴 골격은 항목을 키 focus 탐색에서 빼(`AnchoredContextMenuPopup`) 메뉴가 떠 있어도 항목이
+     * 별도 focus 소유자로 함께 잡히지 않는다. 그래도 `EditableText` 필터를 방어적으로 유지한다 —
+     * `isFocused()` 단독 계수는 이 배제가 다시 무너지는 회귀를 텍스트 필드와 구분하지 못하고 섞어
+     * 세우므로, 어느 노드가 focus 를 쥐었는지까지 짚어야 그 회귀를 특정할 수 있다. focus 상실
+     * 회귀(0개)는 그대로 실패한다.
      *
      * [ImeSessionTriggerGuardTest] 의 원래 `private fun`(세션 오라클 1벌)을 승격한 것이다 —
      * 복제본이 늘면 한 벌의 드리프트가 그 파일만 조용히 vacuous 로 만든다.
