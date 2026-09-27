@@ -67,11 +67,12 @@ class RecoverySnapshotCallSiteGateTest {
 
     private val repoRoot: File by lazy { findRepoRoot() }
 
-    /** 스캔 우주 — `app/src/main/java` 하위 `.kt`, git 추적+미추적 파일 전수에서 좁힌다. */
+    /** 스캔 우주 — `app/src/main/java` 하위 `.kt`, git 추적+미추적 파일 전수에서 좁힌다 — 작업 트리에 파일이 없는 경로(지웠으나 아직 스테이징하지 않은 파일)는 뺀다. */
     private val mainKotlinFiles: List<File> by lazy {
         gitLsFiles(repoRoot)
             .filter { it.startsWith("$MAIN_SOURCE_ROOT/") && it.endsWith(".kt") }
             .map { File(repoRoot, it) }
+            .filter { it.isFile }
             .sortedBy { it.path }
     }
 
