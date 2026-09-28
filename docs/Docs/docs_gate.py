@@ -51,7 +51,7 @@ legacy 면제와 baseline
 
 사용법
 ------
-  python3 Docs/docs_gate.py --code-root /workspaces/Docunote/Docunote
+  python3 Docs/docs_gate.py --code-root /path/to/Docunote/Docunote
   python3 Docs/docs_gate.py --only G1,G7
   python3 Docs/docs_gate.py --write-baseline      # 잔여 위반 동결
   python3 Docs/docs_gate.py --self-test           # 게이트 자신의 검출력 검증
