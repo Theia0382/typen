@@ -58,8 +58,9 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
  * # 다중 변경(여러 페이지를 함께 바꾼 entry)
  *
  * 대상은 하나만 낸다 — 화면은 하나뿐이고, 나머지 대상은 버린다. 구조 변경이 아닌 entry 에서는
- * overlay 변경이 텍스트·pageSettings 변경보다 먼저 대상이 된다(2단계 — 앞 페이지에 텍스트
- * 변경이 남아 있어도 뒤 페이지의 요소가 대상일 수 있다). 그 밖에는 문서 순서 첫 대상이다.
+ * pageSettings 변경 → overlay 변경 → 텍스트 변경 순으로 먼저 대상이 된다(2단계 — pageSettings 가
+ * 바뀐 페이지가 있으면 같은 entry 가 옮긴 요소가 있어도 그 페이지 전체이고, 없으면 앞 페이지에
+ * 텍스트 변경이 남아 있어도 뒤 페이지의 요소가 대상일 수 있다). 그 밖에는 문서 순서 첫 대상이다.
  *
  * @param before 복원 직전 문서(재계산 전)
  * @param after 복원 직후 문서 — 호출자는 **재계산 전** 문서를 넘긴다. 재계산 후 문서를 넘겨도
@@ -153,7 +154,8 @@ private fun pageSettingsTarget(after: Document, before: Document): RevealTarget?
  * 판정 기준은 [Page.id] 가 상대 문서의 **[Document.pages] 전량**(Permanent·Ephemeral 구분
  * 없이)에 존재하는지다 — 격상([EphemeralPage] → [PermanentPage])은 같은 id 를 승계하므로
  * (`I-FP3`), 격상·강등만으로는 이 판정이 참이 되지 않는다. 참이면 [computeRevealTarget] 은
- * overlay 우선 탐색([findOverlayTarget])을 건너뛰고 현행 페이지 순서 규칙(3단계)으로만
+ * 페이지 설정 변경 우선 단계([pageSettingsTarget])와 overlay 우선 탐색([findOverlayTarget])을
+ * 건너뛰고 현행 페이지 순서 규칙(3단계)으로만
  * 대상을 낸다 — 그렇지 않으면 신설·삭제된 페이지의 overlay 내용이 "새로 나타난 element" 로
  * 오판되어 페이지 전체 강조가 element 강조로 잘못 좁혀진다.
  */
