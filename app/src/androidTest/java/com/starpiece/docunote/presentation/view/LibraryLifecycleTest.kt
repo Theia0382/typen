@@ -66,11 +66,6 @@ import java.io.File
  * `LibraryRepository.rename()` 로 modifiedAt mutation 을 흉내내고, recreate 전후 Repository
  * 상태가 일관된지 검증한다 (정량적 onDispose flush 검증은 실 디바이스 수동 확인이 필요하다).
  *
- * # 빌드 차단 사항
- *
- * 8 개 사전 무관 androidTest 파일 (`*.kt.disabled` 확장자) 격리 완료 후
- * `assembleDebugAndroidTest` 빌드 가능. 본 파일은 사전 격리 완료 후 추가됨.
- *
  * @see com.starpiece.docunote.testing.MainActivityTestHelper
  * @see ActionViewLifecycleTest
  */
