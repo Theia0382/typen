@@ -198,13 +198,15 @@ class ElementCrossPageRelocateTest : BaseTest() {
      * 아직 P1 이어도 그 프레임에 P2 로 옮겨 가 P2 위쪽 변에 붙는다. 중심 기준 판정(pre-fix)에서는 중심이
      * 경계를 넘지 않아 owner 가 P1 에 남는다(RED).
      *
-     * fixture: P1 도형 (1,000,000, 10,000,000)-(1,400,000, 10,400,000), grab (1,200,000, 10,350,000),
-     * 아래로 +70px(= 400,050 EMU) → 포인터 content Y 10,750,050 > A4 높이 10,692,000 (P2),
-     * 도형 중심 10,600,050 < 10,692,000 (아직 P1).
+     * fixture: P1 도형 (1,000,000, 9,600,000)-(1,400,000, 10,400,000), 중심 아래 grab (1,200,000,
+     * 10,200,000) — 가장 가까운 핸들(아래 변 중점 (1,200,000, 10,400,000))까지 200,000 EMU 로 핸들 hit
+     * 반경 24px(= 137,160 EMU)보다 멀어 본체 grab 이다. 아래로 +100px(= 571,500 EMU) → 포인터 content
+     * Y 10,771,500 > A4 높이 10,692,000 (P2), 도형 중심 10,000,000 + 571,500 = 10,571,500 < 10,692,000
+     * (아직 P1).
      */
     @Test
     fun `pointer crossing into next page moves element into that page even while its center is still on previous page`() = runTest {
-        val shape = shapeAt(1_000_000, 10_000_000, 1_400_000, 10_400_000)
+        val shape = shapeAt(1_000_000, 9_600_000, 1_400_000, 10_400_000)
         val (document, page1, page2) = docWith(shape)
         documentFlow.value = document
 
@@ -212,19 +214,20 @@ class ElementCrossPageRelocateTest : BaseTest() {
         ctx.controller.select(shape.id)
 
         val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
-        val downY = CoordinateSystem.emuToPixel(10_350_000, dpi)
+        val downY = CoordinateSystem.emuToPixel(10_200_000, dpi)
         val down = PointPx(downX, downY)
 
         val hit = ctx.resolveDown(document, down) as HitTarget.Element
         assertThat(hit.elementId).isEqualTo(shape.id)
+        assertThat(hit.grabbedHandle).isNull()   // 본체 grab (핸들 아님 — 이동 경로).
         ctx.grab(hit, document)
-        listOf(down, PointPx(downX, downY + 70f)).forEach { ctx.drag(document, it) }
+        listOf(down, PointPx(downX, downY + 100f)).forEach { ctx.drag(document, it) }
 
         // 포인터가 P2 로 넘어간 프레임 — owner P2, 가시 사각형은 P2 위쪽 변에 붙음 (P2-local).
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
         val visible = ctx.controller.selectedElement.value!!.displayBoundsEmu()
         assertThat(visible.top).isEqualTo(0L)
-        assertThat(visible.bottom).isEqualTo(400_000L)
+        assertThat(visible.bottom).isEqualTo(800_000L)
 
         // release — P2 로 relocate.
         ctx.controller.finishTransform()
