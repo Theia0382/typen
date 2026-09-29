@@ -198,8 +198,8 @@ class ElementTransformController<E : PageElement>(
      * 한다 — 손가락이 잡은 지점으로 돌아와야 element 가 벽에서 떨어진다.
      *
      * [beginTransform] 에서 선택 element 로 seed 한다. 비어 있으면(grab 없이 호출된 [move]) 현재
-     * ephemeral 에서 시작한다. 이동이 아닌 조작([resize]·[rotate])과 조작 종료([finishTransform]·
-     * [cancelTransform]·[deselect]·[select])에서 비운다.
+     * ephemeral 에서 시작한다. 이동이 아닌 조작([resize]·[rotate]·[crop])과 조작 종료([finishTransform]
+     * — crop 핸들 release 포함 · [cancelTransform]·[deselect]·[select])에서 비운다.
      */
     private var dragIntent: E? = null
 
@@ -475,6 +475,7 @@ class ElementTransformController<E : PageElement>(
             ImageCropGeometry.cropRectToFraction(newRect, frame)
         )
         _mode.value = ElementTransformMode.CROPPING
+        dragIntent = null
         _selectedElement.value = rebuilder.rebuildCropped(base, newRect, newCrop)
     }
 
@@ -651,6 +652,7 @@ class ElementTransformController<E : PageElement>(
             // crop 핸들 release — 커밋은 commitCrop(세션 종료) 이 전담(single-commit-on-exit).
             // grabSnapshot 은 다음 crop 핸들 grab 을 위해 해제.
             grabSnapshot = null
+            dragIntent = null
             return
         }
         val transformed = _mode.value.isTransforming
@@ -751,9 +753,6 @@ class ElementTransformController<E : PageElement>(
     }
 
     /**
-     * Document traversal 로 [id] 의 [E] 조회 (없으면 null).
-     */
-    /**
      * [element] 의 가시 경계를 ephemeral owner 페이지 사각형 안으로 축별 평행 이동한 element.
      *
      * 이미 들어 있으면 같은 인스턴스를 돌려줍니다. owner 페이지를 문서에서 찾지 못하면 옮기지
@@ -773,6 +772,9 @@ class ElementTransformController<E : PageElement>(
         return page.pageSettings.pageSize.toRectEMU()
     }
 
+    /**
+     * Document traversal 로 [id] 의 [E] 조회 (없으면 null).
+     */
     private fun findElement(document: Document, id: ElementId): E? {
         for (page in document.pages) {
             for (overlay in page.overlays) {
