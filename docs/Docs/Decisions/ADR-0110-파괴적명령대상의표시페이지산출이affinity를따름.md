@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 1항 — 이미지 삽입의 caret 표시 페이지 대상 — [ADR-0165](/Docs/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 로 대체 · 2~4항은 유효) |
 | 결정일 | 2026-09-18 |
 | 이슈 | DOCUNOTE-277 |
 | 관련 모듈 | Text Editor, Layout, UI 조립 (Editor), Image |
