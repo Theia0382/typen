@@ -48,7 +48,7 @@ flowchart TB
 | 사용자 확정 결정 (ADR 선별 기준 충족) | ADR 신설 + [Decisions 인덱스](/Docs/Decisions) 행 + 관련 모듈 Spec 의 "관련 ADR" 절 |
 | 결정 역전 | 새 ADR + 구 ADR 의 상태·대체 행 Superseded 표기 + 인덱스 행 |
 | Spec 개정 | 해당 Spec 파일 직접 개정 + Status 가 바뀌면 [Specs 인덱스](/Docs/Specs) 행 |
-| QA 문서(수동 검증 매트릭스·테스트 실행 정책) 발행·개정 | [QA 인덱스](/Docs/QA) 행 (신설이면 본 인덱스 현행 문서 표 행도) |
+| QA 문서(수동 검증 매트릭스·테스트 실행 정책·테스트 전략) 발행·개정 | [QA 인덱스](/Docs/QA) 행 (신설이면 본 인덱스 현행 문서 표 행도) |
 | `PageElement` 종류 분기(`is`·`when`·`filterIsInstance`) 또는 도형·이미지 쌍 열거(ViewModel·controller·선택 상태의 나란한 나열) 신설·제거 | [element 종류 추가 가이드](/Docs/Guidelines/element종류추가가이드) 해당 행 |
 | 문서 파일 이동·개명·폐기 | [Archives 인덱스](/Docs/Archives) 등재 + 문서 게이트 실행으로 링크·등재 잔존 검증 |
 | 문서 규약 변경 (템플릿·등급 표기·앵커 형식·트리거 표) | [Spec 템플릿](/Docs/Specs/spec-template)·[ADR 템플릿](/Docs/Decisions/adr-template) + 문서 게이트(`Docs/docs_gate.py`)의 검사 규칙 + **본 표(파생본)** |
@@ -77,8 +77,9 @@ flowchart TB
 | [storage Spec](/Docs/Specs/storage/docunote-storage-spec) | 2층 | 저장·직렬화 구현 — 문서 저장소와 파일 연산의 계약 · 원자 쓰기와 검증 게이트 · 문서 예외의 발생과 매핑 · 스레딩과 호출자 직렬화 · 원자 쓰기 소비자 · 로드 파이프라인 · 이미지 바이트 결선 · 입력 견고성. wire 형식은 dnote Spec |
 | [ui-assembly Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) | 2층 | 화면 조립 — 앱 셸(단일 Activity·합성 루트·라우트와 백 스택·외부 열기·테마·표시 서식 유틸)과 Editor 화면 조립(편집 진입 호스트·컴포지션 트리·상태 소유·명령 경로·IME 배치·콘텐츠 캔버스 레이어 스택·뷰포트 writer 중재·툴바 호스팅·표면 목록). 화면의 행동 계약은 기능 Spec 에 위임 |
 | [Decisions 인덱스](/Docs/Decisions) | 원장 | 아키텍처 결정 원장 (ADR 개별 문서는 이 인덱스가 등재) |
-| [QA 인덱스](/Docs/QA) | How-to | 테스트 실행·검증 문서 인덱스 — 테스트 실행 정책 등재, 현행 수동 검증 문서 없음 |
+| [QA 인덱스](/Docs/QA) | How-to | 테스트 실행·검증 문서 인덱스 — 테스트 실행 정책 · 테스트 전략 등재, 현행 수동 검증 문서 없음 |
 | [테스트 실행 정책](/Docs/QA/테스트실행정책) | How-to | JVM 단위 테스트 전체 실행의 격리 경계·hang 상한·정상 완주 기준선 |
+| [테스트 전략](/Docs/QA/테스트전략) | How-to | 무엇을 테스트 증거로 인정하는가 — 테스트 계층별 역할·증거 등급·guard-first·오라클 규약·false-green 차단·결과 보고·커버리지 |
 | [Guidelines 인덱스](/Docs/Guidelines) | How-to | 개발 가이드 목록 |
 | [에러 처리 가이드](/Docs/Guidelines/에러처리가이드) | How-to | 레이어별 예외 타입·Fail-Fast·계약 문서화 관용구 |
 | [element 종류 추가 가이드](/Docs/Guidelines/element종류추가가이드) | How-to | PageElement 새 종류의 편집·결정 지점과 누락 증상, 검출 기제(컴파일·테스트·침묵) |

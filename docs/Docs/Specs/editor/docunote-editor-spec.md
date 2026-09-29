@@ -42,7 +42,7 @@ Docunote 의 **Editor 동적 동작**을 정의합니다. 본 명세는 [Domain 
 - `.dnote` 직렬화 형식 — [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec)
 - Library Module / Document Management Module — [Library Spec](/Docs/Specs/library/docunote-library-spec) · [Storage Spec](/Docs/Specs/storage/docunote-storage-spec)
 - 화면 조립 · 포인터 입력 판정 — [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) · [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec)
-- 테스트 전략
+- 테스트 전략 — [테스트 전략](/Docs/QA/테스트전략)
 
 ### 1.2 책임 범위 [목표 설계]
 

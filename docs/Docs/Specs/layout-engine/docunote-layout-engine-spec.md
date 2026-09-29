@@ -42,7 +42,7 @@ Docunote 의 **LayoutEngine 동적 알고리즘**을 정의합니다. 본 명세
 - Editor 호출 패턴 (격상 트리거 detection 시점, cursor / selection 보존 호출 흐름)
 - RenderingPipeline 합성 알고리즘
 - `.dnote` 직렬화 형식
-- 테스트 전략
+- 테스트 전략 — [테스트 전략](/Docs/QA/테스트전략)
 
 ### 1.2 책임 범위 [계약]
 

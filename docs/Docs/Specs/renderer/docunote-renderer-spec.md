@@ -47,7 +47,7 @@ Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Do
 - `.dnote` 직렬화 형식 — [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec)
 - Library 모듈 (인덱스 · 썸네일의 생성 시점 · 캐시 · 무효화) — [Library Spec](/Docs/Specs/library/docunote-library-spec)
 - PDF 출력 (PDF 문서 생성 시퀀스 · 페이지 박스 · 스레드와 실패 처분) — [Export Spec](/Docs/Specs/export/docunote-export-spec) (Renderer 와의 협력만 §12.2 에 명시)
-- 테스트 전략 (시각 회귀 PSNR / SSIM 등)
+- 테스트 전략 (시각 회귀 PSNR / SSIM 등) — [테스트 전략](/Docs/QA/테스트전략)
 
 ### 1.2 책임 범위 [계약]
 

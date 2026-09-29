@@ -38,7 +38,7 @@ Docunote 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Do
 - Editor 호출 패턴 (격상 트리거 detection, 인스턴스 교체, cursor / selection 보존, Backspace 영향 범위 강제)
 - RenderingPipeline 합성 알고리즘
 - `.dnote` 직렬화 형식 (스키마 + `@SerialName` discriminator 정책)
-- 테스트 전략
+- 테스트 전략 — [테스트 전략](/Docs/QA/테스트전략)
 
 ### 1.2 1차 시민 (First-Class Citizens) [목표 설계]
 
