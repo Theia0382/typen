@@ -180,9 +180,11 @@ class ShapeElement(
     /**
      * 이동량 ([deltaX], [deltaY]) 을 [transform] 의 offset 에 더한 [ShapeElement] 반환 — 이동의 표현.
      *
-     * 이동은 [bounds]·[geometry] 를 고정한 채 [transform] offset 에만 누적한다(회전 pivot 이 [bounds]
-     * 중심이라 기하를 옮기지 않는다). 나머지 필드는 모두 보존한다. 조작 중 이동(application rebuilder)과
-     * 용지 변경의 페이지 안 밀어 넣기([translatedIntoPage])가 함께 쓰는 단일 산출점이다.
+     * [bounds]·[geometry] 는 그대로 두고 [transform] offset 에만 누적한다. offset 은 스케일·회전 뒤에
+     * 더해지므로 표시 rect([displayBoundsEmu])가 정확히 ([deltaX], [deltaY]) 만큼 옮겨진다. 나머지 필드는
+     * 모두 보존한다. [bounds]·[geometry] 자체를 옮기는 [translatedY](페이지 분할·결합의 좌표계 변환)와
+     * 달리 이동의 표현이며, 조작 중 이동(application rebuilder)과 용지 변경의 페이지 안 밀어 넣기
+     * ([translatedIntoPage])가 함께 쓰는 단일 산출점이다.
      *
      * @param deltaX offset X 에 더할 이동량 (EMU).
      * @param deltaY offset Y 에 더할 이동량 (EMU).

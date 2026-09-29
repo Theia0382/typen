@@ -1,0 +1,138 @@
+package com.starpiece.docunote.domain.document.model
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import org.junit.Test
+
+/**
+ * [translatedIntoPage] 단위 테스트 — 용지 크기·방향 변경으로 새 페이지 사각형 밖에 놓이게 된 element 의
+ * 종류별 처분.
+ *
+ * 페이지 사각형은 A4 세로 (0, 0)-(7,560,000, 10,692,000) (page-local EMU). 기대값은 모두 수기 리터럴이다.
+ * - 도형·이미지는 **표시 rect**(변환 반영 외접 사각형)를 기준으로 페이지 안으로 옮기고, 옮긴 양은
+ *   transform offset 에만 더한다 — `bounds`·`geometry`·`style` 등 나머지 필드는 그대로다.
+ * - 페이지보다 큰 축은 페이지를 덮는 범위 안으로 옮긴다.
+ * - 이미 안이면 같은 인스턴스를 돌려준다.
+ * - 손글씨는 밖이어도 같은 인스턴스다.
+ */
+class PageElementTranslatedIntoPageTest {
+
+    private val page = RectEMU(0L, 0L, 7_560_000L, 10_692_000L)
+
+    /** 오른쪽 변 밖 1,000,000 폭 도형 (9,000,000..10,000,000) → 오른쪽 변에 맞춰 −2,440,000. */
+    @Test
+    fun `shape beyond the right edge moves left by its overflow through the transform offset only`() {
+        val geometry = ShapeGeometry(vertices = listOf(PointEMU(9_000_000L, 1_000_000L), PointEMU(10_000_000L, 2_000_000L)))
+        val shape = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = geometry
+        )
+
+        val placed = shape.translatedIntoPage(page) as ShapeElement
+
+        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L))
+        assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = -2_440_000L))
+        assertThat(placed.id).isEqualTo(shape.id)
+        assertThat(placed.bounds).isEqualTo(RectEMU(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L))
+        assertThat(placed.geometry).isSameInstanceAs(geometry)
+        assertThat(placed.style).isSameInstanceAs(shape.style)
+        assertThat(placed.zOrder).isEqualTo(StackingTier.GRAPHICS.zOrder)
+        assertThat(placed.shapeType).isEqualTo(ShapeType.RECTANGLE)
+    }
+
+    /**
+     * 판정 기준은 `bounds` 가 아니라 표시 rect 다 — `bounds` (1,000,000, 9,500,000)-(2,000,000, 10,500,000) 은
+     * 페이지 안이지만 2 배 스케일의 표시 rect (500,000, 9,000,000)-(2,500,000, 11,000,000) 은 아래 변을
+     * 308,000 넘는다 → 위로 308,000.
+     */
+    @Test
+    fun `image is placed by its display rect not by its bounds`() {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(1_000_000L, 9_500_000L, 2_000_000L, 10_500_000L),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            referenceKey = "media/fixture.png",
+            mimeType = "image/png",
+            transform = ElementTransform(scaleX = 2f, scaleY = 2f)
+        )
+
+        val placed = image.translatedIntoPage(page) as ImageElement
+
+        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(500_000L, 8_692_000L, 2_500_000L, 10_692_000L))
+        assertThat(placed.transform).isEqualTo(ElementTransform(offsetY = -308_000L, scaleX = 2f, scaleY = 2f))
+        assertThat(placed.id).isEqualTo(image.id)
+        assertThat(placed.bounds).isEqualTo(RectEMU(1_000_000L, 9_500_000L, 2_000_000L, 10_500_000L))
+        assertThat(placed.referenceKey).isEqualTo("media/fixture.png")
+        assertThat(placed.mimeType).isEqualTo("image/png")
+        assertThat(placed.style).isSameInstanceAs(image.style)
+    }
+
+    /**
+     * 페이지보다 넓은 이미지(폭 9,560,000)가 왼쪽 변 안쪽(left 1,000,000)에서 시작하면 페이지를 덮는 범위로
+     * — left 가 왼쪽 변에 닿도록 −1,000,000 (오른쪽은 계속 페이지 밖에 남는다).
+     */
+    @Test
+    fun `image wider than the page moves so that it covers the page`() {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(1_000_000L, 1_000_000L, 10_560_000L, 2_000_000L),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            referenceKey = "media/fixture.png",
+            mimeType = "image/png"
+        )
+
+        val placed = image.translatedIntoPage(page) as ImageElement
+
+        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(0L, 1_000_000L, 9_560_000L, 2_000_000L))
+    }
+
+    /** 이미 안인 도형과, 페이지를 이미 덮고 있는 넓은 이미지는 옮길 필요가 없어 같은 인스턴스다. */
+    @Test
+    fun `elements already placed stay the same instance`() {
+        val inside = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(1_000_000L, 1_000_000L), PointEMU(2_000_000L, 2_000_000L)))
+        )
+        val covering = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(-1_000_000L, 1_000_000L, 8_560_000L, 2_000_000L),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            referenceKey = "media/fixture.png",
+            mimeType = "image/png"
+        )
+
+        assertThat(inside.translatedIntoPage(page)).isSameInstanceAs(inside)
+        assertThat(covering.translatedIntoPage(page)).isSameInstanceAs(covering)
+    }
+
+    /** 손글씨는 페이지 밖(x 10,000,000..10,500,000)이어도 옮기지 않는다. */
+    @Test
+    fun `stroke outside the page stays the same instance`() {
+        val stroke = StrokeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(10_000_000L, 3_000_000L, 10_500_000L, 3_500_000L),
+            zOrder = StackingTier.HANDWRITING.zOrder,
+            penType = PenType.PEN,
+            color = 0xFF000000.toInt(),
+            baseWidth = 1f,
+            points = listOf(
+                StrokePoint(x = 10_000_000L, y = 3_000_000L, pressure = 1f, timestamp = 0L),
+                StrokePoint(x = 10_500_000L, y = 3_500_000L, pressure = 1f, timestamp = 1L)
+            )
+        )
+
+        assertThat(stroke.translatedIntoPage(page)).isSameInstanceAs(stroke)
+    }
+}
