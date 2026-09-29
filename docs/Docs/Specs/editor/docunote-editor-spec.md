@@ -267,6 +267,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 | `Document` / `Page` / `PermanentPage` / `EphemeralPage` / `TextFlow` / `Paragraph` / `Run` / `PageElement` / 식별자 타입 | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/model/Document.kt:Document` |
 | `OverlayReorder` · `List<PageElement>.reordered(elementId, reorder)` · `Document.enabledReorders(elementId)` — 겹침 층 안 순서 연산과 그 활성 집합(명령의 NoOp 조건과 같은 판정, §28.1 · §28.2) · `List<PageElement>.inCompositionOrder()` — overlay 합성 순서(되돌림 대상 산출의 합성 순서 대조, §28.7) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §10 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` · `:reordered` · `:enabledReorders` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` |
 | `DocumentValidator.validate(document)` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
+| `PageElement.translatedIntoPage(page)` — 용지 변경 명령이 새 치수 밖에 놓이게 된 도형·이미지를 페이지 안으로 옮기는 데 쓴다(§8.6.1 · §26.5 · §30.5) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P5 · §10.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
 | `LibraryRepository.saveDocument(itemId, document)` | [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.1 · §2.3 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` |
 | `RecoverySnapshotStore` (저장 실패 스냅샷 격리 보존 포트) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.3 · §9.2 · §9.3 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:RecoverySnapshotStore` |
@@ -1479,7 +1480,13 @@ fun executeApplyPageSettings(
         return document to NoOp("ApplyPageSettings supports PermanentPage only; got EphemeralPage $pageId")
 
     val permanentPage = page as PermanentPage
-    val updatedPage = permanentPage.copy(pageSettings = pageSettings)
+    //  새 치수 밖에 놓이게 된 도형·이미지를 페이지 안으로 (손글씨 · 이미 안인 element 는 같은 인스턴스,
+    //  아무것도 옮기지 않으면 원래 목록 인스턴스 — §26.5 · §30.5)
+    val newRect = pageSettings.pageSize.toRectEMU()
+    val overlays = permanentPage.overlays.map { it.translatedIntoPage(newRect) }
+        .takeUnless { placed -> placed.indices.all { placed[it] === permanentPage.overlays[it] } }
+        ?: permanentPage.overlays
+    val updatedPage = permanentPage.copy(pageSettings = pageSettings, overlays = overlays)
     val updatedDocument = document.replacePage(pageId, updatedPage)
 
     //  Reflow — 변경 PermanentPage 만 (다른 PermanentPage 영향 0 — I-FP5 흐름 격리)
@@ -3043,7 +3050,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §22 "되돌림 대상" 용어의 문자 범위가 그 범위에서 사라진 조각을 함께 운반한다는 정의의 근거 — 0 자로 붕괴한 텍스트 되돌림 대상의 밴드 폭을 사라진 텍스트의 측정 폭으로 매기기 위해, 대상이 좌표 대신 텍스트 조각을 운반하게 한 결정이다. 그 직접 귀결로 대상 모델의 동치 비교가 그 텍스트 조각 목록을 포함한다. §10.4 의 산출 자리 · `after` 인자 · 정의역 한정과 `UndoStack` 의 push 정책 · 흡수 규칙 · 복원 순서는 이 결정의 영향을 받지 않으며, 밴드의 폭 · 자리 산식과 미해상 처분은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.5 가 소유한다. 운반값을 그 범위에서 사라진 조각으로 좁히고 폴백 정의역을 문자 0 개로 접히는 모든 범위로 넓힌 것은 [ADR-0140](/Docs/Decisions/ADR-0140-텍스트되돌림대상의실제로바뀐문자범위하나와사라진조각) 이 정한다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §22 "되돌림 대상" 용어의 overlay 영역 정의(변경 요소 자체를 운반하고 좌표를 고르지 않음)와 §2.5 Outbound 의 `ElementTransform.transformedAabb` 의존의 근거 — 도메인은 무엇이 바뀌었는지만 운반하고 표시 기하는 합성층이 소유하며, 변환 꼭짓점 · 외접 사각형 산식은 좌표 계산의 권위인 레이아웃 계층에 한 번만 둔다는 결정이다. 선택 메뉴 anchor(§24.4 · §27)의 base 점 산출은 그 단일 산식을 소비하며 산출값은 이 결정으로 바뀌지 않는다. 강조 형상의 종류별 정책은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 가 소유한다 |
 | [ADR-0140](/Docs/Decisions/ADR-0140-텍스트되돌림대상의실제로바뀐문자범위하나와사라진조각) | 텍스트 되돌림 대상의 입도 — 실제로 바뀐 문자 범위 하나와 그 범위에서 사라진 조각 | §10.4 운반값 문단의 문자 범위(복원 후 모델 좌표 · 글자가 남지 않는 되돌림의 접힌 한 점 · 내용 동치 무대상)와 사라진 조각, §22 "되돌림 대상" 용어의 문자 범위 정의의 근거 — 텍스트 되돌림 대상을 변경 문단 전체가 아니라 실제로 바뀐 문자 범위 하나로 좁히고, 대상이 그 범위에서 사라진 (문자, 서식) 조각을 운반하게 한 결정이다. 범위 산출 규칙과 접힌 범위의 밴드 산식은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 · §23.5 가 소유한다. §10.4 의 산출 자리 · `after` 인자 · 정의역 한정과 `UndoStack` 의 push 정책 · 흡수 규칙 · 복원 순서는 이 결정의 영향을 받지 않는다 |
-| [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) | 되돌림 대상 선택의 문서 전역 식별과 비구조 항목의 요소 우선 — 오버플로 자식 순번 운반 | §10.4 운반값 문단의 문서 전역 식별(옮겨진 요소는 도착 page 의 대상)과 대상 축 문단의 오버플로 자식 순번, §22 "되돌림 대상" 용어의 요소 영역 정의의 근거 — 요소와 문단을 문서 전역 식별자로 대조하고, PermanentPage 신설·삭제가 없는 항목에서는 요소 변경을 먼저 대상으로 삼으며, 격상의 되돌림으로 사라진 요소의 표시 자리를 식별자가 아닌 소유 PermanentPage 안 순번으로 운반한 결정이다. [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) 의 다중 변경 문장을 그 국면에 한해 부분 대체하며, 실리는 page 식별자가 언제나 PermanentPage 의 것이라는 대상 축은 그대로다. 대상 선택 순서의 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 이며, `EditorResult` 의 필드 형태와 `UndoStack` 은 이 결정의 영향을 받지 않는다 |
+| [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) | 되돌림 대상 선택의 문서 전역 식별과 비구조 항목의 요소 우선 — 오버플로 자식 순번 운반 | §10.4 운반값 문단의 문서 전역 식별(옮겨진 요소는 도착 page 의 대상)과 대상 축 문단의 오버플로 자식 순번, §22 "되돌림 대상" 용어의 요소 영역 정의의 근거 — 요소와 문단을 문서 전역 식별자로 대조하고, PermanentPage 신설·삭제가 없는 항목에서는 요소 변경을 먼저 대상으로 삼으며(페이지 설정이 값으로 바뀐 항목은 그보다 먼저 페이지 전체 — [ADR-0164](/Docs/Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선) 가 이 항을 그 국면에 한해 부분 대체), 격상의 되돌림으로 사라진 요소의 표시 자리를 식별자가 아닌 소유 PermanentPage 안 순번으로 운반한 결정이다. [ADR-0129](/Docs/Decisions/ADR-0129-되돌림지점의산출권위를복원전후문서identitydiff로) 의 다중 변경 문장을 그 국면에 한해 부분 대체하며, 실리는 page 식별자가 언제나 PermanentPage 의 것이라는 대상 축은 그대로다. 대상 선택 순서의 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 이며, `EditorResult` 의 필드 형태와 `UndoStack` 은 이 결정의 영향을 받지 않는다 |
 | [ADR-0143](/Docs/Decisions/ADR-0143-명령dispatch본문의동기완주계약과비동기전환여지폐기) | 명령 dispatch 본문의 동기 완주 계약 — 비동기 전환 여지 폐기와 조작 layer 게이트의 mode 단독 복귀 | §11.6 전체(`I-EE9` — 동기 완주 규칙 · 의존처 · 가드 · 귀결)와 §11.2 의 동기 완주 문장, §28.6 의 조작 layer 게이트 문면(놓은 뒤 선택이 유지되는 동안의 합성 순서 자리 · 놓는 순간의 page bounds clip)의 결정 근거 — dispatch 본문에 suspend 지점 · 스레드 전환 · 지연 reflow 를 두지 않고, 그 사실에 기대는 계약들이 이 규칙 하나를 정본으로 인용하게 한 결정이다. 규칙은 keystone(명령 dispatch SSoT) 조항이 아니라 이 문서의 핵심 규칙이며, 단일 관문 계약([ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT))은 바뀌지 않는다. §24.5 · §25.3 이 적는 동기 완주는 이 규칙의 인용이다. [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) 의 (−) 항이 재검토 조건으로 둔 dispatch 본문의 비동기 전환은 이 결정으로 닫히며, ADR-0066 · [ADR-0083](/Docs/Decisions/ADR-0083-IME버퍼정합의coordinator모델관측재동기) · [ADR-0100](/Docs/Decisions/ADR-0100-미해상tap접기착지의추종마크제외와포인터배치정의역한정) 은 대체하지 않는다 |
 | [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 — 최대 폭 변화 시 확대 화면 중심축 고정 · 뷰포트 이동 시 가로 위치 보존 | §24.3 좌표 변환 문단(선택 rect 의 네 변에 페이지 원점을 가산 — 좁은 page 는 `left` / `right` 도 원점의 가로 성분만큼 이동), §18.5 페이지 사각형 X 술어 행(술어는 page-local X 를 폭과 비교만 하고 원점 차감은 소유 페이지 기준 역변환이 소유), §26 도입의 배치 괄호(가로 배치 = 문서 최대 폭 중심축 정렬)의 근거 — 폭이 다른 page 를 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬하고, 페이지 원점을 가로 · 세로 2 차원 값 하나로 받아 적용하게 한 결정이다. 그 귀결로 §18.8 · §24.5 의 페이지 밖 tap(여백 tap ①)은 좁은 page 의 좌 · 우 회색 양쪽에서 대칭으로 성립하고, §24.4 메뉴 anchor 는 `pageLocalEmuToScreenPx` 가 원점을 가산하므로 별도 처분 없이 정합한다. [ADR-0090](/Docs/Decisions/ADR-0090-페이지별상이레이아웃공식화와좌측정렬X원점공유) 적용 형태 3항의 가로 배치 문장을 부분 대체하며(세로 누적 · 최대 폭 캔버스 · 초기 맞춤 기준은 ADR-0090 그대로), 배치 규약과 원점 산출 권위의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.4 · §21 이다. §9.4 페이지 전환은 대상 page 로 세로로만 옮기고 가로 위치와 배율을 보존한다(배치 산식 정본 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §16.1). `PageSettings` 승계(§26.1 · §26.2) · 명령 dispatch · 커서 · 선택 모델은 이 결정의 영향을 받지 않는다 |
 | [ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | §29.4 가 소비하는 목록 영속(규정은 [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec)) · §29.6 공급 경로의 결정 근거 — 최근 사용 색은 이 계층의 첫 소비자이며, 목록은 문서가 아니라 `.dnote` 에 실리지 않는다 |
@@ -3053,6 +3060,9 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0151](/Docs/Decisions/ADR-0151-최근사용색행의좁은터치슬롯과팝업폭고정) | 색상 팔레트 최근 사용 색 행의 좁은 터치 슬롯 — 팝업 폭 216dp 고정 · 최근 행만 슬롯 36dp · 원 28dp | §29.2 의 결정 근거 — 팝업 폭을 최근 색 개수 · 표면과 무관하게 고정하고, 최근 행에 한해 [ADR-0020](/Docs/Decisions/ADR-0020-색상스와치접근성계약) 의 48dp 슬롯 계약을 부분 대체해 슬롯 36dp · 간격 0 · 원 28dp 를 쓴다(그리드 · 인라인 행은 48dp 그대로) |
 | [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) | 커스텀 색 편집 팝업과 닫힐 때만 기록 — 편집기만 담은 카드 · 즉시 적용 · 닫힘 1회 = 기록 1건 · 트리거 아래 배치와 키보드 가림 | §29.3 의 기록 시점(편집 팝업이 닫힐 때의 마지막 확정값 1건 · 닫힘 통로 하나 · 일시정지 = 닫힘 · 사용한 색의 정의)과 §18.9 의 커스텀 색 편집 팝업 구성 · 즉시 적용 · 바깥 tap 판정 · 배치 · 키보드 가림 · 색상 코드 칸 붙여넣기의 결정 근거 — [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 인라인 절 이관, [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) 의 기록 시점, [ADR-0119](/Docs/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) 의 색상 코드 경로를 부분 대체한다 |
 | [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) | 색상 팔레트 두 팝업의 창 모달과 팔레트 IME 중립 철회 — 대화상자 창 하나 · 창 속성 일곱 · 편집형 양보 채널의 수명형 재사용 | §18.9 의 색상 팔레트 모달 창(창 형식 · 창 속성 · dim · 입력 차단 · 세션 · 선택 · 닫기 · back 순서), §18.2 의 컴포지션 수명형 양보, §18.3 · §18.7 의 창 예외, §18.8 의 모달 창 열림 경로와 양보 중 하강의 선택 보존, §24.5 back · 하강 · claim 행의 모달 창 처분의 결정 근거 — [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 팔레트 IME 중립을 부분 역전하고, [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) · [ADR-0022](/Docs/Decisions/ADR-0022-Editor기본focus재획득의편집형양보조건화) · [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 해당 항을 부분 대체한다 |
+| [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §30 전체(가시 경계 규칙 · 이동의 벽 · 포인터 기준 페이지 전환 · 리사이즈·crop 정지 · 놓는 순간 평행 이동)와 §28.6 조작 중 표시 문면의 결정 근거 — [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) 적용 형태 4항(중심 기준 재귀속 · 절대 위치 보존)을 부분 대체한다 |
+| [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 용지 변경 시 도형·이미지 페이지 안 밀어 넣기와 손글씨·로드 무보정 | §26.5 · §30.5 · §8.6.1 의 용지 변경 처분(같은 명령 안 평행 이동 · 손글씨 무보정 · Undo 1회 복원 · 로드 무보정)의 결정 근거 |
+| [ADR-0164](/Docs/Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선) | 페이지 설정 변경 항목의 되돌림 대상 — 페이지 전체 우선 | §30.5 의 되돌림 강조 문장의 결정 근거 — 대상 선택 순서의 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 다 |
 
 ---
 
@@ -4137,11 +4147,15 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 ### 26.5 페이지 밖으로 나간 element [계약]
 
-치수 변경으로 페이지 밖에 놓이게 된 element 는 좌표가 보정되지 않는다 — element 기하는 owner 페이지 기준 절대 좌표이고 페이지 치수는 그 좌표의 정의에 들어가지 않기 때문이다. 그 element 의 본체는 잘려 보이지 않고, **이미 선택된 element 가 아니면** 조작으로 닿을 수도 없다(페이지 사각형 밖의 down 은 element 첫 선택을 일으키지 않는다). 이미 선택된 element 는 선택 테두리와 핸들이 페이지 밖에서도 그려지며, 그 안쪽은 본체가 보이지 않아도 핸들·본체 모두 잡힌다. 어느 경우든 그 element 는 모델에 그대로 남으며, 치수를 되돌리면 다시 보인다.
+용지 크기·방향 변경으로 새 치수 밖에 놓이게 되는 **도형·이미지**는 같은 명령 안에서 페이지 안으로 평행 이동한다(§30.5) — 되돌리면(Undo 1회) 용지와 위치가 함께 돌아온다. 용지를 드롭다운에서 다시 골라 되돌리면 위치는 돌아오지 않는다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:isTapOutsidePageRect` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:containsBody`
+**손글씨**는 좌표가 보정되지 않는다 — 손글씨는 페이지 밖으로 이어 그리는 것이 허용된 element 이고, 획을 옮기면 필기한 자리의 의미가 사라진다. 페이지 밖에 놓인 손글씨 부분은 잘려 보이지 않으며, 치수를 되돌리면 다시 보인다.
 
-관련 ADR: [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(§17).
+페이지 밖에 놓인 도형·이미지(기존 문서를 열었을 때 — 로드는 보정하지 않는다)의 본체도 잘려 보이지 않고, **이미 선택된 element 가 아니면** 조작으로 닿을 수 없다(페이지 사각형 밖의 down 은 element 첫 선택을 일으키지 않는다). 이미 선택된 element 는 선택 테두리와 핸들이 페이지 밖에서도 그려지며, 그 안쪽은 본체가 보이지 않아도 핸들·본체 모두 잡힌다. 그 element 는 모델에 그대로 남는다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:isTapOutsidePageRect` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:containsBody`
+
+관련 ADR: [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) · [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)(§17).
 
 ### 26.6 페이지 패널의 표시 한계 [계약]
 
@@ -4335,7 +4349,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 ### 28.6 조작 중 · 그리기 미리보기의 표시 [계약]
 
-이동 · 리사이즈 · 회전 중인 도형·이미지와 crop 세션 중인 이미지, 그리고 그리기 중인 도형 미리보기는 합성 순서 밖에서 그려진다 — committed 본체는 합성에서 빠지고 편집 화면의 레이어가 합성 캔버스 전체 위에 그린다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3). 그래서 **그동안만 손글씨 위로 보이고**, 놓거나 crop 세션을 끝내거나 그리기를 확정하는 순간 합성 순서의 자리(손글씨 아래 · 층 안 원래 순서)로 돌아간다. 놓거나 crop 세션을 끝낸 뒤 선택이 유지되는 동안에도 그 자리에 머문다 — 조작 layer 의 게이트는 선택 controller 의 조작 mode(`isTransforming`) 하나이고, 놓거나 crop 세션을 끝내는 순간의 커밋은 mode 전이와 같은 입력 처리 안에서 이미 반영돼 있다(§11.6). 조작 layer 는 page bounds clip([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3)을 거치지 않으므로 조작 중에는 페이지 밖으로 걸친 부분이 보이고, 놓는 순간 합성 경로의 page bounds clip 에 잘린다. 결함이 아니라 계약된 표시이며, PDF · 썸네일에는 나타나지 않는다.
+이동 · 리사이즈 · 회전 중인 도형·이미지와 crop 세션 중인 이미지, 그리고 그리기 중인 도형 미리보기는 합성 순서 밖에서 그려진다 — committed 본체는 합성에서 빠지고 편집 화면의 레이어가 합성 캔버스 전체 위에 그린다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3). 그래서 **그동안만 손글씨 위로 보이고**, 놓거나 crop 세션을 끝내거나 그리기를 확정하는 순간 합성 순서의 자리(손글씨 아래 · 층 안 원래 순서)로 돌아간다. 놓거나 crop 세션을 끝낸 뒤 선택이 유지되는 동안에도 그 자리에 머문다 — 조작 layer 의 게이트는 선택 controller 의 조작 mode(`isTransforming`) 하나이고, 놓거나 crop 세션을 끝내는 순간의 커밋은 mode 전이와 같은 입력 처리 안에서 이미 반영돼 있다(§11.6). 조작 layer 는 page bounds clip([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3)을 거치지 않는다. 이동 · 리사이즈 · crop 은 조작 중에 페이지 변에서 멈추므로(§30) 페이지 밖으로 걸친 부분이 생기지 않고, 조작 중 페이지 밖이 보이는 것은 회전 중과 페이지보다 큰 element 뿐이다. 회전은 놓는 순간 페이지 안으로 평행 이동하고(§30.4), 페이지보다 큰 element 의 페이지 밖 부분은 놓는 순간 합성 경로의 page bounds clip 에 잘린다. 결함이 아니라 계약된 표시이며, PDF · 썸네일에는 나타나지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:isTransforming`
 
@@ -4422,6 +4436,36 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/test/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSurfaceSourceGateTest.kt:ColorPaletteSurfaceSourceGateTest` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/RecentColorEndToEndGuardTest.kt:RecentColorEndToEndGuardTest`
 
 관련 ADR: [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록)(주 소유 — 앱 전역 RGB 목록 · 최신 우선 6 개 1 행 · 표면별 제외 · 기록 대상 · 기록을 한 사건에 결속하는 구조 원리 · 명령이 아닌 기록. 기록 시점과 그 사건의 정의는 ADR-0152 가 부분 대체) · [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록)(§29.3 — 커스텀 색 편집 팝업이 닫힐 때의 기록 · 닫힘 1 회 = 기록 1 건 · 일시정지 = 닫힘 · 사용한 색의 정의) · [ADR-0151](/Docs/Decisions/ADR-0151-최근사용색행의좁은터치슬롯과팝업폭고정)(§29.2 — 팝업 폭 고정과 최근 행의 좁은 슬롯) · [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회)(§29.1 · §29.5 — 팝업이 열린 동안의 세션 종료 · 선택 보존과 닫힘의 선택 접힘) · [ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일)(목록의 영속 — 파일 위치 · 백업 포함 · 손상 교체 · 예외 흡수 · 앱 수명 스코프) · [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT)(명령 dispatch — 문서 상태가 아닌 목록 기록은 그 밖이다)(§17).
+
+## 30. 도형·이미지 배치 경계 [계약]
+
+도형·이미지는 화면에 보이는 경계(회전·이동이 반영된 축 정렬 경계 상자 — `displayBoundsEmu`)가 **owner 페이지 사각형 안**에 머문다 — 페이지보다 큰 축은 페이지를 덮는 범위 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P5). 이 규칙은 모델 검증이 아니라 아래 조작 경계에서 집행하며, 판정·평행 이동 산식은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §19 의 `ElementPagePlacement` 한 곳이다. 손글씨는 이 절의 대상이 아니다(선택·이동할 수 없고, 페이지 밖으로 이어 그리는 것이 허용된다 — [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec)). 도형 그리기의 끝점 clamp 는 [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §4.4 가 소유한다.
+
+### 30.1 이동 — 페이지 변은 벽이다 [계약]
+
+- 이동 중 element 가 페이지 변에 닿으면 **닿은 축만** 멈추고 다른 축은 손가락을 따른다.
+- 벽에 붙은 뒤 손가락을 되돌리면, 잡은 지점까지 돌아와야 element 가 벽에서 떨어진다 — controller 가 손가락을 그대로 따른 clamp 전 위치를 따로 누적하고, 그 위치를 페이지 안으로 들인 결과를 보여 준다.
+- 좁은 페이지 옆 회색이나 첫 페이지 위·마지막 페이지 아래로 끌어도 element 는 페이지 안에 머문다.
+
+### 30.2 페이지 전환 — 포인터 기준 [계약]
+
+이동 중 **포인터**가 놓인 band(세로 누적으로 고른 페이지)가 직전 프레임과 달라지는 순간, 그 band 가 owner 와 다르면 element 는 그 페이지 소유로 옮겨 가 그 페이지 안으로 들어온다(전환 순간 한 번 움직인다). 놓으면 그 페이지 소유로 커밋되고(`RelocateOverlay`), Undo 1회로 원위치한다. 판정 기준이 element 중심이 아닌 이유는 페이지보다 작은 element 의 중심이 벽 때문에 경계를 넘을 수 없기 때문이다. 포인터 band 를 owner 와 매 프레임 비교하지 않는다 — owner 밖 band 에서 다시 잡은 선택 element(돌출부 재-grab)가 경계를 넘지 않았는데 페이지를 옮기지 않도록, 기준은 grab 지점의 band 에서 시작한다.
+
+### 30.3 리사이즈·crop — 핸들이 페이지 변에서 멈춘다 [계약]
+
+리사이즈 핸들과 crop 핸들(창을 넓히는 방향)은 결과가 grab 시점보다 페이지 밖으로 더 넘치면 넘친 축의 변위를 줄여 페이지 변에서 멈춘다. 회전 없는 도형은 닿은 축만 멈추고, 이미지 꼭짓점 핸들은 종횡비를 지키므로 먼저 닿는 축에서 두 성분이 함께 멈춘다. 선·화살표의 끝점 핸들도 같다. grab 시점에 이미 페이지 밖이던 element 를 줄이는 방향은 막지 않는다.
+
+### 30.4 놓는 순간 — 페이지 안으로 평행 이동 [계약]
+
+모든 조작(이동·리사이즈·회전·crop 세션)은 커밋 직전 가시 경계를 owner 페이지 안으로 평행 이동한다. 회전은 조작 중 clamp 하지 않으므로(회전 각도 산출의 pivot 이 grab 시점 회전 중심이다) 이 단계에서 페이지 안으로 들어온다. 이동·리사이즈는 이미 들어와 있어 이동량이 0 이고 조작 중 인스턴스를 그대로 커밋한다. grab 시점에 이미 밖이던 element 를 줄인 경우와 페이지보다 넓은 이미지의 crop 창을 줄여 여전히 밖인 경우는 여기서 들어온다.
+
+### 30.5 용지 변경 [계약]
+
+용지 크기·방향 변경 명령(`ApplyPageSettings`)은 새 페이지 사각형 기준으로 도형·이미지를 페이지 안으로 평행 이동한다(§8.6.1). 손글씨와 이미 안에 있는 element 는 같은 인스턴스로 남고, 아무것도 옮기지 않으면 overlay 목록도 같은 인스턴스다(여백만 바꾼 명령 등). 한 명령이므로 Undo 1회로 용지와 위치가 함께 돌아온다. 이 명령을 되돌리거나 다시 실행하면 옮겨진 요소가 아니라 **페이지 전체**가 강조된다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 — 페이지 설정 변경 우선). 로드는 보정하지 않는다 — 페이지 밖 좌표로 저장된 문서는 그대로 열린다(§26.5).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:move` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:rebaseOwner` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:resize` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:crop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:finishTransform` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:commitCrop` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:reattributeOwnerToPointerBand` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:executeApplyPageSettings` · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement`
+
+관련 ADR: [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환)(주 소유 — 가시 경계 규칙 · 벽 · 포인터 기준 전환 · 리사이즈·crop 정지 · 커밋 평행 이동) · [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정)(용지 변경 · 손글씨 · 로드) · [ADR-0164](/Docs/Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선)(되돌림 강조)(§17).
 
 ---
 

@@ -2010,7 +2010,7 @@ interface ILineBreaker {
 
 ### 13.5 Inbound — 제공하는 API [계약]
 
-§13.1 의 public API 를 계약 요약으로 정리합니다. 전 항목의 코드 대응은 `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` 안 심볼입니다.
+§13.1 의 public API 를 계약 요약으로 정리합니다. 표의 마지막 행(`ElementPagePlacement`, §19)을 뺀 전 항목의 코드 대응은 `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt` 안 심볼입니다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
@@ -2031,6 +2031,7 @@ interface ILineBreaker {
 | `locateVisualLine(document, paragraphId, charOffset, affinity)` | (paragraphId, charOffset) 이 놓인 시각 라인의 시작/끝 caret offset(`lineEndAffinity` 동반)·contentArea-local caret X 사실. `affinity` 가 경계 offset 의 귀속을 정한다 — `Downstream` 이면 다음 라인, 유효한 `Upstream` 이면 그 앞 라인(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문단 미발견은 null — 라인 격자가 비어 산출 lineIndex 가 `lines` 밖으로 떨어지는 경우도 null 이다(방어 경로 — 현행 `ILineBreaker` 는 빈 문단에도 1 행을 내므로 production 경로에서는 도달하지 않는다). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` |
 | `resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)` | 시각 라인의 위/아래 인접 라인을 표시 슬라이스 순회로 찾아 goalXInContent 를 역매핑 — 부모↔자식 EphemeralPage 경계와 PermanentPage 흐름 경계를 모두 내부 횡단. `affinity` 는 기점 라인 해상에 쓰인다(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문서 끝만 null, 착지 offset 은 `[lineStartCharOffset, lineEndCaretOffset]` 로 clamp(wrap 경계 caret 상한 — 규칙 자체는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.4 `I-EE8` 이 소유하고, 본 모듈의 `ParagraphLineLayout.lineEndCaretOffset` 가 그 코드 정의처다). 착지 커서의 `affinity` 는 그 (line, offset) 쌍을 `ParagraphLineLayout.affinityForLine` 으로 재압축한 값이며, 보정이 일어나면 보정된 (line, offset) 쌍으로 다시 압축한다. 문단 미발견 / entry 부재 / EMPTY / 질의 안에서 얻은 표시 페이지 식별자가 `document.pages` 에서 사라진 내부 모순은 `resolveCaretPosition` 과 같은 불변식 위반이므로 fail-loud(`kotlin.IllegalStateException`) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다. 산출 커서는 **같은 엔진 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지와 산출 offset 의 귀속(§10.1)이 어긋나면 같은 라인 안에서 그 표시 페이지의 귀속 구간과의 교집합 중 가장 가까운 offset 으로 보정한다(재확인은 귀속 불일치 전건에 발동한다 — 보장은 후보 라인의 char 구간과 귀속 구간이 겹치는 경계 스냅 EMPTY 축에서 성립하고, 격자 발산의 dup/loss 축은 역매핑값 그대로다. 다른 인스턴스가 같은 커서를 해상할 때 고르는 표시 페이지는 이 보장 밖이다). 착지 offset 의 상한 규칙(I-EE8)은 보정 뒤에도 유지된다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `invalidateAllCaches()` | Tier 1 + Tier 3 캐시 전체 무효화 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:invalidateAllCaches` |
+| `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` | 도형·이미지 가시 경계의 페이지 사각형 평행 이동 · 초과량 비악화 판정 (§19) — `LayoutEngine` 밖의 순수 object | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
 
 ---
 
@@ -2158,6 +2159,26 @@ interface ILineBreaker {
 | [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 — 손글씨는 가림막이 아니다 | §11.2 의 `hitTestOverlay` 가 렌더와 같은 합성 함수의 역순을 훑는 근거(같은 층 동률에서 시각상 위 element 를 먼저 잡는다)이자, §11.2 · §13.1 · §13.5 의 후보 술어 인자(후보가 아닌 element 는 가림막이 아님 · 기본값 없음)의 근거 — 어떤 element 가 후보인지는 LayoutEngine 이 아니라 호출자가 정하며, bounds 포함 · 역변환의 기하 판정은 이 결정의 영향을 받지 않는다 |
 | [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §13.1 · §13.5 의 `measureRunsWidth` 질의와 §13.1 default body 정책의 Long 측정 query `0` 갈래의 근거 — 0 자로 붕괴한 텍스트 되돌림 대상의 밴드 폭을 사라진 텍스트의 측정 폭으로 매기면서, 측정을 해상부가 이미 의존하는 이 엔진의 공개 질의 하나로 두어 측정 격자([ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택))가 본 모듈 밖으로 새지 않게 한 결정이다. 구현은 엔진 자신의 `ITextMeasurement` 위임이라 신규 산식이 없고, default body 의 `0` 은 빈 텍스트의 측정값과 구별되지 않는다. 밴드의 폭 · 자리 산식과 미해상 처분은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.5 가 소유하며, 본 명세의 줄바꿈 · fit · 표시 슬라이스 산식은 이 결정의 영향을 받지 않는다 |
 | [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §11.2 의 탭 점 역변환이 종류별 갈래(도형 · 이미지는 역변환, 손글씨는 그대로)로 쓰여, 새 종류가 변환 보유 여부를 정해야 컴파일되는 근거 |
+| [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §19 `ElementPagePlacement` 가 조작·용지 변경·이미지 삽입이 공유하는 배치 경계 산식의 단일 소유처인 근거 — 축별 평행 이동, 페이지보다 큰 축의 "페이지를 덮는 범위", 리사이즈·crop 의 "초과량 비악화" 판정 |
+
+## 19. element 배치 경계 산식 (`ElementPagePlacement`) [계약]
+
+도형·이미지는 화면에 보이는 경계(회전·이동이 반영된 축 정렬 경계 상자 — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 `displayBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P5). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작(`ElementTransformController`), 용지 변경 명령(`translatedIntoPage`), 이미지 삽입이 이 두 함수만 부른다. 두 사각형 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
+
+### 19.1 `translationInto(visible, page): PointEMU` [계약]
+
+`visible` 을 `page` 안으로 넣는 **최소 평행 이동**을 축별로 독립 산출한다. 두 축 모두 들어 있으면 `(0, 0)`(항등)이다.
+
+- 그 축의 폭(높이)이 페이지 이하 — 왼쪽(위)으로 넘쳤으면 왼쪽(위) 변에, 오른쪽(아래)으로 넘쳤으면 오른쪽(아래) 변에 맞춘다. 넘친 축만 움직이고 다른 축은 0 이다.
+- 그 축의 폭이 페이지보다 크다 — 페이지를 **덮는** 범위, 즉 `visible.left ∈ [page.right − visible.width, page.left]`(세로 동형)로 맞춘다. 가장자리 안쪽으로 빈틈이 생기는 위치로는 옮기지 않는다.
+
+### 19.2 `overflowNotIncreased(candidate, reference, page): Boolean` [계약]
+
+네 변 각각 "그 변 밖으로 넘어간 양"(넘지 않았으면 0)을 구해, 네 변 모두 `candidate ≤ reference` 이면 참이다. `reference` 가 페이지 안이면 "candidate 가 페이지 안" 과 같다. `reference` 가 이미 페이지 밖이면 더 넘치지만 않으면 참이다 — 이미 넘친 element 를 줄이는 리사이즈·crop 을 막지 않기 위한 판정이며, 줄인 결과가 여전히 밖이면 커밋 시점의 `translationInto` 가 들인다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:overflowNotIncreased`
+
+관련 ADR: [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환)(§18).
 
 ---
 

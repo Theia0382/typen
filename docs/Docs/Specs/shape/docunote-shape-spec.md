@@ -210,6 +210,8 @@ init {
 
 **withZOrder(zOrder: Int)**: 겹침 층 값만 바꾼 인스턴스를 반환합니다 — 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`geometry` / `style` / `transform` 포함)를 보존한 새 인스턴스. `.dnote` reader 의 겹침 층 로드 정규화 전용입니다 (Domain Model Spec §3.9).
 
+**translated(deltaX: Long, deltaY: Long)**: 이동량을 `transform` 의 offset 에 더한 새 인스턴스를 반환합니다 — `bounds` · `geometry` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존합니다. 기하 자체를 옮기는 `translatedY`(Split/Merge 의 좌표계 변환)와 달리 이동의 표현이며, 조작 중 이동(`ShapeElementRebuilder.rebuildMoved` 가 위임)과 용지 변경의 페이지 안 밀어 넣기(`translatedIntoPage` — Domain Model Spec §5.2 I-P5)가 함께 쓰는 단일 산출점입니다.
+
 ### 2.2 ShapeGeometry [목표 설계]
 
 **파일**: `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt`
@@ -541,7 +543,7 @@ Koin 이 주입하는 것은 위 2개 의존성뿐입니다 — `ShapeViewModel`
 | `selectedShapeElement` | `ShapeElement?` | `null` | controller (`selectedElement` forward) | 선택된 도형 전체 데이터 (핸들 SSoT) |
 | `shapeMode` | `ElementTransformMode` | `IDLE` | controller (`mode` forward) | 공통 조작 상태 머신 (§4.2) |
 | `shapeEnabledReorders` | `Set<OverlayReorder>?` | `null` | controller (`enabledReorders` forward) | 선택 도형이 겹침 층 안에서 지금 받을 수 있는 순서 연산 집합 — 선택 없음 `null`, 조작 중(이동 · 크기 조절 · 회전) 빈 집합, 그 밖은 `Document.enabledReorders` 결과. 순서 조정 진입점의 표시 · 활성 판정 source (§4.5) |
-| `shapeEphemeralOwnerPageId` | `PageId?` | `null` | controller (`ephemeralOwnerPageId` forward) | 선택 도형의 ephemeral owner page (cross-page 재귀속) — 조작 중 도형 중심이 다른 page 의 세로 band 로 넘어가면 그 page 로 바뀌고, 두 page 원점의 차(가로 · 세로)가 변형 오프셋에 누적되어 절대 위치(content 전역)가 보존된다. 폭이 다른 page 사이에서도 손가락 아래에서 연속으로 움직이고 놓은 뒤 튀지 않는다 |
+| `shapeEphemeralOwnerPageId` | `PageId?` | `null` | controller (`ephemeralOwnerPageId` forward) | 선택 도형의 ephemeral owner page (cross-page 재귀속) — 이동 중 **포인터**가 놓인 세로 band 가 바뀌는 순간 그 page 로 바뀐다. 두 page 원점의 차(가로 · 세로)를 변형 오프셋에 누적해 좌표계를 옮긴 뒤 도형을 새 page 사각형 안으로 들인다(전환 순간 한 번 움직인다 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30.2). 놓은 뒤에는 튀지 않는다 |
 | `contextMenuRequest` | `ContextMenuRequest?` | `null` | controller (`contextMenuRequest` forward) | longpress context menu 신호 |
 
 `shapeEnabledReorders` 는 controller 가 `editorViewModel.document` · 선택 id · 조작 mode 세 흐름을 결합해 파생하고, `SharingStarted.Eagerly` + `stateIn` 으로 구독합니다. 활성 판정 자체는 순서 명령의 무동작 조건과 같은 domain 술어(`Document.enabledReorders` — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9)에 위임합니다.
@@ -580,7 +582,9 @@ data class LiveShapeState(
 
 **스타일 변경** (`updateSelectedStyle`, 도형 고유 액션): 선택 도형의 style만 교체한 새 `ShapeElement` 를 산출해 `controller.replace()` 로 교체합니다. 현재 style 과 내용 동일이면 dispatch 를 생략합니다(내용-동일 dirty-guard).
 
-**이동 / 크기 조절 / 회전**: geometry 산술은 `ShapeElementRebuilder`(`rebuildMoved` / `rebuildResized` / `rebuildRotated`) 가 전담합니다 — `ShapeViewModel` 은 산식을 갖지 않습니다. `rebuildResized` 는 `HandlePosition` 기반으로 geometry 를 재계산하고(POLYGON 전용 비례 리사이즈), `newGeometry.calculateBounds().ensurePositive()` 로 새 bounds 를 산출하며, 회전된 도형은 `ElementTransform.compensatedForCenterShift` 로 시각적 밀림을 보정합니다(Image resize/crop 과 공유하는 산식 — SSoT).
+**이동 / 크기 조절 / 회전**: geometry 산술은 `ShapeElementRebuilder`(`rebuildMoved` / `rebuildResized` / `rebuildRotated`) 가 전담합니다 — `ShapeViewModel` 은 산식을 갖지 않습니다. `rebuildMoved` 는 domain `ShapeElement.translated`(§2.1)에 위임합니다. `rebuildResized` 는 `HandlePosition` 기반으로 geometry 를 재계산하고(POLYGON 전용 비례 리사이즈), `newGeometry.calculateBounds().ensurePositive()` 로 새 bounds 를 산출하며, 회전된 도형은 `ElementTransform.compensatedForCenterShift` 로 시각적 밀림을 보정합니다(Image resize/crop 과 공유하는 산식 — SSoT).
+
+**페이지 경계**: 이동은 도형의 가시 경계가 owner 페이지 변에 닿은 축에서 멈추고, 리사이즈 핸들(선·화살표 끝점 포함)도 페이지 변에서 멈추며, 회전은 놓는 순간 페이지 안으로 평행 이동합니다. 규칙과 집행의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30 이며 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §19)입니다. 그리기의 끝점 clamp(§4.4)와 같은 페이지 사각형 경계입니다.
 
 **선택 / 해제**: `selectShape` / `deselectShape` 가 controller 의 선택/해제를 도형 고유 스타일 백업/복원으로 wrap 합니다 (§4.1).
 
@@ -885,9 +889,11 @@ class EditorDependencies(
 | [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 — 손글씨는 가림막이 아니다 | §4.6 의 hit 계약 — `hitTestOverlay` 가 합성 순서의 역순으로 훑고, `ElementControllerSet.resolve` 가 "조작 controller 를 가진 종류" 를 기본값 없는 후보 술어로 넘겨 손글씨 아래 도형의 첫 선택을 막지 않는다는 규정의 결정 근거. 이미 선택된 element 의 재-grab 우선([ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정))은 이 결정으로 바뀌지 않는다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §2.6 의 `transformedCorners` / `transformedAabb` 가 변환 꼭짓점 · 외접 사각형 산식의 단일 소유 지점인 근거와, 되돌림 강조가 §5.1 `render` 에 강조 스타일 사본을 넘겨 도형의 자기 윤곽을 그리는 재사용의 근거 — 경로 산출을 복제하지 않으며, 원본과 같은 요소 식별자 · 기하를 넘기므로 §5.2 의 Path 캐시를 공유한다. Decision Outcome 3항 도형 항의 "renderer 인터페이스를 넓히지 않고" 부분은 [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) 이 부분 대체한다(강조 스타일 사본 · 경로 산출 비복제 · 경로 캐시 공유는 무역전). 강조 형상 정책의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 이며, `ShapeElement` 모델 · 렌더 순서 · wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0141](/Docs/Decisions/ADR-0141-도형renderer의선폭여유입력과강조의원본기하유지) | 도형 renderer 의 선 폭 여유 입력 — 되돌림 강조는 원본 기하에 두께만 더한다 | §5.1 `render` 의 `strokeWidthMarginPt` 입력 · 선 폭 여유 계약 · 호출자 표의 되돌림 강조 Layer 행, §5.2 의 두께 가산 지점(원본 선 스타일로 Paint 를 구성한 뒤)과 화살표 머리 길이의 원본 선 폭 기준의 결정 근거 — 선 폭에 종속된 기하(화살표 머리 길이 · dash 간격)의 권위를 도형 renderer 에 둔 채, 두께만 넓히는 통로를 렌더 호출의 선택 입력으로 연 결정이다. [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) 의 3항 도형 항 중 "renderer 인터페이스를 넓히지 않고" 부분을 부분 대체한다. 기존 호출(`DefaultPageRenderer` · `ShapeLayer`)은 여유를 넘기지 않아 매체 출력과 선택 도형 렌더는 이 결정의 영향을 받지 않으며, `ShapeElement` 모델 · Path 캐시 key · wire 형상도 바뀌지 않는다 |
-| [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | §5.3 `ShapeLayer` 의 두 owner 원점 인자(`liveShapeOwnerPageOriginContentPx` · `ownerPageOriginContentPx`)가 가로 · 세로 2 차원 값이고 각 블록이 단일 `translate` 로 주입하는 근거와, §4.3 `shapeEphemeralOwnerPageId` 의 cross-page 재귀속이 두 page 원점의 가로 · 세로 차를 함께 누적해 절대 위치를 보존하는 근거 — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있다. 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 · §21 이다. `ShapeElement` 의 owner page-local 절대 EMU 좌표계 · `renderLiveShape` 시그니처 · 렌더 순서 · 매체(PDF · 썸네일) 출력 · wire 형상은 이 결정으로 바뀌지 않는다 |
+| [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | §5.3 `ShapeLayer` 의 두 owner 원점 인자(`liveShapeOwnerPageOriginContentPx` · `ownerPageOriginContentPx`)가 가로 · 세로 2 차원 값이고 각 블록이 단일 `translate` 로 주입하는 근거와, §4.3 `shapeEphemeralOwnerPageId` 의 cross-page 재귀속이 두 page 원점의 가로 · 세로 차를 함께 누적해 좌표계를 옮기는 근거(재귀속의 판정 기준과 전환 뒤 절대 위치 보존은 [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) 가 부분 대체) — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있다. 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 · §21 이다. `ShapeElement` 의 owner page-local 절대 EMU 좌표계 · `renderLiveShape` 시그니처 · 렌더 순서 · 매체(PDF · 썸네일) 출력 · wire 형상은 이 결정으로 바뀌지 않는다 |
+| [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §4.5 "페이지 경계" 항과 §4.3 `shapeEphemeralOwnerPageId` 의 포인터 기준 재귀속 · 새 page 안 clamp 의 근거 — 규칙의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30 |
+| [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 용지 변경 시 도형·이미지 페이지 안 밀어 넣기와 손글씨·로드 무보정 | §2.1 `translated` 가 용지 변경의 페이지 안 밀어 넣기와 조작 중 이동의 공통 산출점인 근거 |
 
-그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
+그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가, 도형의 페이지 경계(이동 · 리사이즈 정지 · 놓는 순간 평행 이동 · 포인터 기준 페이지 전환)는 ADR-0162 가, 용지 변경의 밀어 넣기와 `translated` 는 ADR-0163 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 
 ---
 

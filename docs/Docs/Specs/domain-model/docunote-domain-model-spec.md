@@ -1022,11 +1022,12 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | **I-P1** | `id` 유일 (코드 ID 문자열 없음) |
 | **I-P2** | `pageSettings` 유효 (`margins` 의 합이 `pageSize` 안에 fit) |
 | **I-P3** | `overlays` 의 element id 유일 + `zOrder` 정의됨 |
-| **I-P4** | `overlays` 의 `bounds` 는 페이지 boundary 와 부분 교차 또는 포함 (**현재 코드 검증 미적용** — 아래 비고) |
+| **I-P4** | (폐기 — I-P5 가 대체) |
+| **I-P5** | 도형·이미지의 가시 경계(`displayBoundsEmu`)는 페이지 사각형 안이다 — 페이지보다 큰 축은 페이지를 덮는다. 손글씨는 페이지와 부분 교차를 허용하며, 용지 변경으로 완전히 밖에 놓일 수 있다 (UI 발행 경계에서 집행 — 아래 비고) |
 
-I-P1 은 코드 ID 문자열 없음 — `Document`/`PageElement` 등의 컴파일 타임 `PageId` 타입 사용과 I-D6 (PageId 유일) 조합으로 성립한다. I-P2 는 문면 그대로이며, `pageSize` 를 바꾸는 생성 경로가 `PageSettings.withPageSize` (§3.10) 로 수렴한다 (여백만 바꾸는 경로의 clamp 는 그 소유자가 따로 진다). I-P4 는 `PermanentPage` KDoc 이 "현재 교차 검증 미적용 — `DocumentValidator` 책임" 이라 명시하는 설계 invariant 로, `DocumentValidator` 는 아직 이를 검증하지 않는다 (미검증 상태 자체가 코드로 확인된 사실).
+I-P1 은 코드 ID 문자열 없음 — `Document`/`PageElement` 등의 컴파일 타임 `PageId` 타입 사용과 I-D6 (PageId 유일) 조합으로 성립한다. I-P2 는 문면 그대로이며, `pageSize` 를 바꾸는 생성 경로가 `PageSettings.withPageSize` (§3.10) 로 수렴한다 (여백만 바꾸는 경로의 clamp 는 그 소유자가 따로 진다). I-P5 는 생성자·`DocumentValidator`·로드가 검증하거나 보정하는 불변식이 아니라 **UI 발행 경계에서 집행하는 규칙**이다 — 도형·이미지를 바꾸는 조작의 커밋(이동·리사이즈·crop 은 조작 중 페이지 변에서 멈추고, 회전을 포함한 모든 커밋은 놓는 순간 페이지 안으로 평행 이동 — [editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30)과 용지 크기·방향 변경 명령(`translatedIntoPage` — §10.1)이 페이지 안으로 들인다. 모델과 로드 경로는 페이지 밖 좌표를 그대로 표현한다(기존 문서를 열 때 보정하지 않는다). 판정 산식은 [layout-engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §19 의 `ElementPagePlacement` 가 단일 소유한다. 폐기된 I-P4("`bounds` 가 페이지와 부분 교차 또는 포함")는 검증된 적이 없었고, 판정 대상이 이동 전 기저 `bounds` 라 실제 위치를 반영하지 못했다.
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage` (I-P3 `init` 블록 + I-P4 미검증 명시 KDoc) · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings` (I-P2, `init` 블록)
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/document/model/PermanentPage.kt:PermanentPage` (I-P3 `init` 블록 + I-P5 집행 위치 명시 KDoc) · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` (I-P5 — 용지 변경) · `app/src/main/java/com/starpiece/docunote/domain/document/model/PageSettings.kt:PageSettings` (I-P2, `init` 블록)
 
 ### 5.3 PermanentPage 전용 [계약]
 
@@ -1164,7 +1165,9 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델 — zOrder = 층 값(도형·이미지 0 · 손글씨 1) + 층 안 리스트 순서, 구 문서의 reader 관용 정규화 | §3.9 의 "단일 list + 겹침 층" 정책(`zOrder` 가 렌더 순서의 자유 값이 아니라 겹침 층 값이고 층 안 앞뒤는 리스트 순서라는 규정), `StackingTier` · `inCompositionOrder` 단일 권위, 순서 연산이 같은 층 안에서만 대상 하나를 옮긴다는 규정, `normalizedStacking` 의 구 실효 순서 보존 · identity 보존 · 저장하지 않음, §5.8 I-PE3 · I-PE4 가 writer 정책이고 검증기가 강제하지 않는다는 규정의 결정 근거 — `PageElement` 의 필드 · wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) | 흐름 횡단 텍스트 선택의 개방과 범위 편집의 흐름별 구간 처리 — 구조 보존·비접합 | §4.1 셋째 항(흐름 격리 = 흐름을 잇지 않음)의 결정 근거 — 여러 흐름에 걸친 선택 범위의 편집이 흐름마다 자기 구간에만 적용되고 PermanentPage 를 합치거나 없애지 않으므로, I-FP5(§5.9)의 흐름 격리는 흐름 횡단 편집 아래에서도 그대로 성립한다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §3.9 의 `bounds` 의미(변환을 갖는 자식에서 변환 이전 기준 사각형)와 표시 rect(`displayBoundsEmu`)의 자식 종류 분기 소유, §11 "표시 rect" 용어의 근거 — 되돌림 대상이 변경 요소 자체를 운반하고 표시 기하는 합성층이 소유하기로 하면서, 화면에 보이는 외접 사각형의 자식 종류 분기를 모델 계층 한 곳(포괄 갈래 없음)에, 꼭짓점 변환 산식을 `ElementTransform` 한 곳에 둔 결정이다. `PageElement` 의 필드 · 불변식(§5.8) · wire 형상은 이 결정으로 바뀌지 않는다 |
-| [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §3.9 의 종류 분기(`displayBoundsEmu` · `StackingTier.of`)가 포괄 갈래 없이 새 자식의 처분을 컴파일로 강제하고, 자식 집합과 wire 이름을 단위 테스트가 봉인하는 근거 |
+| [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §3.9 의 종류 분기(`displayBoundsEmu` · `StackingTier.of` · `translatedIntoPage`)가 포괄 갈래 없이 새 자식의 처분을 컴파일로 강제하고, 자식 집합과 wire 이름을 단위 테스트가 봉인하는 근거 |
+| [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §5.2 I-P5 의 조작 쪽 집행 — 도형·이미지의 가시 경계를 owner 페이지 사각형 안에 두는 규칙과, 판정 입력을 표시 rect(`displayBoundsEmu`) 하나로 두는 근거 |
+| [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 용지 변경 시 도형·이미지 페이지 안 밀어 넣기와 손글씨·로드 무보정 | §5.2 I-P5 의 용지 변경 쪽 집행(`translatedIntoPage`)과, 손글씨 제외 · 로드 무보정(모델이 페이지 밖 좌표를 그대로 표현)의 근거 — I-P4 폐기의 결정 근거 |
 
 ---
 
@@ -1183,6 +1186,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `TextFlow` / `FlowRange` | §3.5 / §3.6 | `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFlow.kt:TextFlow` |
 | `Paragraph` / `Run` | §3.7 / §3.8 | `app/src/main/java/com/starpiece/docunote/domain/document/model/Paragraph.kt:Paragraph` |
 | `PageElement` (+ `StrokeElement` / `ShapeElement` / `ImageElement`) | §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` |
+| `translatedIntoPage` (페이지 안 평행 이동 — 도형·이미지, 손글씨는 그대로) · `ShapeElement.translated` / `ImageElement.translated` (offset 이동 사본) | §5.2 I-P5 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:translated` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:translated` |
 | `StackingTier` (겹침 층 배정) | §3.9 · §5.8 | `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` |
 | `inCompositionOrder` (합성 순서) | §3.9 · §5.8 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` |
 | `OverlayReorder` / `canReorder` / `reordered` / `enabledReorders` (순서 연산 · 활성 질의) | §3.9 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` · `:canReorder` · `:reordered` · `:enabledReorders` |
@@ -1202,6 +1206,7 @@ I-FP2 / I-FP4 는 코드 ID 문자열 없음 — 절차는 [layout-engine Spec �
 | `ImageStyle` / `ImageCrop` | Image ([Image Spec](/Docs/Specs/image/docunote-image-spec) §2.4) | `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageStyle` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` |
 | `ShapeType` / `ShapeGeometry` / `ShapeStyle` | Shape ([Shape Spec](/Docs/Specs/shape/docunote-shape-spec)) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeType.kt:ShapeType` · `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt:ShapeGeometry` · `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeStyle.kt:ShapeStyle` |
 | `RectEMU` / `ElementTransform` | Layout (코드 소재) — `RectEMU` 의 정의 정본은 본 문서 §3.13.1, `ElementTransform` 은 [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §2.6·§2.7 | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/ElementTransform.kt:ElementTransform` |
+| `ElementPagePlacement` (가시 경계의 페이지 사각형 평행 이동 산식) | Layout ([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §19) | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
 
 `RectPx` / `PointPx` (§3.13.4 / §3.13.5) 는 본 문서가 정의 정본이나 `domain/document` 코드가 import 하지 않으므로 Outbound 가 아니다. `PositionCalculator` / `TransformState` 도 import 0 건이며, `PositionCalculator` 의 규정은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec), `TransformState` 의 규정은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §8.6·§20 소관이다.
 

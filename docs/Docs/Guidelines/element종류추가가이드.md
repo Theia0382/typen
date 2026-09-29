@@ -53,7 +53,7 @@
 
 | 프로필 | 해당 종류 | 행 |
 |---|---|---|
-| A | 모든 새 종류 | §4 (A1 ~ A15) |
+| A | 모든 새 종류 | §4 (A1 ~ A16) |
 | B | 선택 · 변형 가능한 종류 — 첫 선택 후보 판정(A13)이 조작 controller 를 돌려주는 종류. 현행 도형 · 이미지와 같은 조작 대상이다 | §5 (B1 ~ B21) |
 | C | 능력 조건부 — 미디어 바이트를 참조하는 종류, 지우개로 지워지는 종류, 새 도구 · 제스처로 만드는 종류 | §6 (C1 ~ C4, 행마다 조건) |
 
@@ -78,6 +78,7 @@
 | A13 | 첫 선택 후보 판정 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:controllerFor` · `:resolve` | 새 종류가 선택 · 변형 대상인지 정한다 — 대상이면 그 조작 controller, 아니면 `null`(첫 선택 후보가 아니며 위에 있어도 아래 element 를 가리지 않는다). `resolve` 는 대상 종류면 controller 와 선택 진입 action 을, 아니면 `null` 을 돌려준다. 이 결정이 프로필 B 해당 여부다(§3) | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [editor Spec §28.4](/Docs/Specs/editor/docunote-editor-spec) |
 | A14 | 테스트 소스셋의 종류 분기 — `app/src/test/java/com/starpiece/docunote/domain/document/model/PageElementSealedTest.kt:PageElementSealedTest` · `app/src/test/java/com/starpiece/docunote/domain/document/model/PageElementTranslatedYTest.kt:PageElementTranslatedYTest` | 두 테스트의 종류 `when` 에 갈래를 더하고 새 종류의 케이스를 추가한다 | 테스트 소스셋이 빌드되지 않는다 | 컴파일 (테스트 소스셋) | — |
 | A15 | 종류 집합 트립와이어 — `app/src/test/java/com/starpiece/docunote/domain/document/model/PageElementKindTripwireTest.kt:PageElementKindTripwireTest` | 이 문서의 다른 행을 모두 처리한 뒤, 기대 종류 집합과 wire 이름 맵에 새 종류를 넣는다 — 진행 순서의 마지막 단계다(§2) | 두 검사(종류 집합 · wire 이름)가 이 문서를 가리키며 실패한다 | 단위 테스트 | — |
+| A16 | 용지 변경의 페이지 안 밀어 넣기 — `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` (선례 `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:translated` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:translated`) | 종류 갈래를 더한다. 변환(이동)을 가진 종류는 자기 offset 이동 사본(`translated`)을 두고, 표시 rect(A2)를 `ElementPagePlacement.translationInto` 만큼 그 사본으로 옮긴다 — 이동량이 0 이면 같은 인스턴스를 돌려준다. 그 종류의 `rebuildMoved`(B 프로필)도 같은 사본에 위임한다. 페이지 밖으로 이어지는 것이 허용된 종류(선례 손글씨)는 옮기지 않고 같은 인스턴스를 돌려준다 | 갈래가 없으면 빌드되지 않는다. 옮겨야 할 종류가 그대로 돌려주면 용지를 줄이거나 방향을 바꾼 뒤 그 element 가 페이지 밖에 남아 보이지도 선택되지도 않는다. 이동량 0 에서 새 인스턴스를 만들면 되돌림 지점 산출(인스턴스 동일성 대조)이 바뀌지 않은 element 를 변경으로 본다 | 컴파일 (갈래) · 단위 테스트 `app/src/test/java/com/starpiece/docunote/domain/document/model/PageElementTranslatedIntoPageTest.kt:PageElementTranslatedIntoPageTest` | [domain-model Spec §5.2 I-P5](/Docs/Specs/domain-model/docunote-domain-model-spec) · [editor Spec §30.5](/Docs/Specs/editor/docunote-editor-spec) |
 
 ### 4.1 wire 전방 호환 결정 [계약]
 
@@ -176,6 +177,7 @@ git -c core.quotePath=false grep -nE '도형 ?[·/,] ?이미지|Shape ?[/·] ?Im
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 표시 rect(A2)와 되돌림 강조 형상(A12)의 종류별 분기 |
 | [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | 종류 분기에 포괄 갈래를 두지 않는 규약과 종류 집합 트립와이어(A15) — 검출 열의 "컴파일" · "컴파일(갈래만)" 과 §2 진행 순서의 근거 |
 | [ADR-0158](/Docs/Decisions/ADR-0158-element종류추가절차지식의가이드소유와유지트리거) | 이 문서가 절차 지식을 소유하는 이유와 유지 트리거 |
+| [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 용지 변경의 페이지 안 밀어 넣기(A16) — 도형·이미지는 옮기고 손글씨는 옮기지 않는 종류별 처분 |
 
 ## 9. 유지 [위임]
 
