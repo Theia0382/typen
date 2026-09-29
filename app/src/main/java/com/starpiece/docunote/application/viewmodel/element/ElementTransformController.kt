@@ -391,6 +391,10 @@ class ElementTransformController<E : PageElement>(
      * 합니다. Image resize 는 bounds 를 가법적으로 재산출(scale identity)하므로 곱산 drift 가 없으며,
      * grab-base 는 drift 차단이 아니라 Shape resize 와의 시그니처 규약 통일 목적입니다.
      *
+     * 결과의 가시 경계가 owner 페이지 밖으로 더 넘치면 넘친 축의 변위를 줄여 page 변에서 멈춥니다
+     * ([fitTotalDelta]) — 닿은 축만 멈추고 다른 축은 포인터를 따릅니다. 이미지 꼭짓점 핸들은 종횡비를
+     * 지키므로 먼저 닿는 축에서 두 성분이 함께 멈춥니다.
+     *
      * @param handle 드래그 중인 핸들.
      * @param totalDeltaX grab 이후 누적 X 변위 (EMU).
      * @param totalDeltaY grab 이후 누적 Y 변위 (EMU).
@@ -399,7 +403,9 @@ class ElementTransformController<E : PageElement>(
         val snapshot = grabSnapshot ?: _selectedElement.value ?: return
         _mode.value = ElementTransformMode.RESIZING
         dragIntent = null
-        _selectedElement.value = rebuilder.rebuildResized(snapshot, handle, totalDeltaX, totalDeltaY)
+        _selectedElement.value = fitTotalDelta(totalDeltaX, totalDeltaY, snapshot) { dx, dy ->
+            rebuilder.rebuildResized(snapshot, handle, dx, dy)
+        }
     }
 
     /**
@@ -461,6 +467,17 @@ class ElementTransformController<E : PageElement>(
      */
     fun crop(handle: HandlePosition, grab: PointEMU, cur: PointEMU) {
         val base = grabSnapshot ?: _selectedElement.value ?: return
+        _mode.value = ElementTransformMode.CROPPING
+        dragIntent = null
+        // 창을 넓혀 owner 페이지 밖으로 더 넘치는 변위는 page 축(content-global 차 cur − grab) 성분별로
+        // 줄여 page 변에서 멈춘다([fitTotalDelta]) — 좁히는 방향은 그대로다.
+        _selectedElement.value = fitTotalDelta(cur.x - grab.x, cur.y - grab.y, base) { dx, dy ->
+            croppedCandidate(base, handle, grab, PointEMU(grab.x + dx, grab.y + dy))
+        }
+    }
+
+    /** [crop] 의 산식 — [base] 에 [grab]→[cur] 핸들 변위를 적용한 crop 후보 (committed-form). */
+    private fun croppedCandidate(base: E, handle: HandlePosition, grab: PointEMU, cur: PointEMU): E {
         // 두 hit 점을 각각 element 로컬 공간으로 역변환 후 차분 — 선형부 S⁻¹R⁻¹ 만 남긴다(offset·pivot
         // 병진 상쇄). hit 판정과 동일한 inverseTransformPoint 를 재사용하므로 crop delta 와 hit-test 가
         // 동일 inverse 규약을 공유한다(drift 0). raw 화면 차 cur−grab 는 legacy scale≠1 de-scale ·
@@ -474,9 +491,7 @@ class ElementTransformController<E : PageElement>(
         val newCrop = ImageCropGeometry.normalizeAndFold(
             ImageCropGeometry.cropRectToFraction(newRect, frame)
         )
-        _mode.value = ElementTransformMode.CROPPING
-        dragIntent = null
-        _selectedElement.value = rebuilder.rebuildCropped(base, newRect, newCrop)
+        return rebuilder.rebuildCropped(base, newRect, newCrop)
     }
 
     /**
@@ -763,6 +778,48 @@ class ElementTransformController<E : PageElement>(
         val shift = ElementPagePlacement.translationInto(element.displayBoundsEmu(), ownerRect)
         if (shift.x == 0L && shift.y == 0L) return element
         return rebuilder.rebuildMoved(element, shift.x, shift.y)
+    }
+
+    /**
+     * grab-base total-delta 조작(리사이즈·crop)의 page 변 정지 — [build] 로 만든 후보의 가시 경계가
+     * [reference](grab 시점 element)보다 owner 페이지 밖으로 더 넘치지 않을 때까지 변위를 줄인다.
+     *
+     * 1. `build(dx, dy)` 가 허용되면 그대로 쓴다(page 안 조작은 항등).
+     * 2. 아니면 X 성분부터 `build(x, 0)` 이 허용되는 가장 큰 x 를, 이어서 `build(x, y)` 가 허용되는
+     *    가장 큰 y 를 이분 탐색한다 — 회전이 없는 element 는 두 축이 독립이라 이 절차가 "닿은 축만
+     *    멈춤" 과 같다. 회전된 element 도 가시 경계 기준으로 같은 절차를 따른다.
+     *
+     * 허용 판정은 [ElementPagePlacement.overflowNotIncreased] — grab 시점에 이미 page 밖이던 element 도
+     * 넘친 양을 줄이는 조작은 막지 않는다. `build(0, 0)` 은 grab 시점과 같은 기하라 항상 허용된다.
+     * owner 페이지를 찾지 못하면 줄이지 않는다.
+     */
+    private fun fitTotalDelta(dx: Long, dy: Long, reference: E, build: (Long, Long) -> E): E {
+        val candidate = build(dx, dy)
+        val ownerRect = ownerPageRect() ?: return candidate
+        val referenceBounds = reference.displayBoundsEmu()
+        fun allowed(element: E): Boolean = ElementPagePlacement.overflowNotIncreased(
+            element.displayBoundsEmu(), referenceBounds, ownerRect
+        )
+        if (allowed(candidate)) return candidate
+        val fittedX = largestAllowed(dx) { x -> allowed(build(x, 0L)) }
+        val fittedY = largestAllowed(dy) { y -> allowed(build(fittedX, y)) }
+        return build(fittedX, fittedY)
+    }
+
+    /**
+     * `0` 과 [delta] 사이(부호 유지)에서 [isAllowed] 가 참인 가장 큰 크기의 값 — `0` 은 허용된다는
+     * 전제로 정수 이분 탐색한다(반복 횟수 = |delta| 의 비트 수).
+     */
+    private fun largestAllowed(delta: Long, isAllowed: (Long) -> Boolean): Long {
+        if (delta == 0L || isAllowed(delta)) return delta
+        val sign = if (delta < 0L) -1L else 1L
+        var allowedMagnitude = 0L
+        var rejectedMagnitude = kotlin.math.abs(delta)
+        while (rejectedMagnitude - allowedMagnitude > 1L) {
+            val mid = allowedMagnitude + (rejectedMagnitude - allowedMagnitude) / 2L
+            if (isAllowed(sign * mid)) allowedMagnitude = mid else rejectedMagnitude = mid
+        }
+        return sign * allowedMagnitude
     }
 
     /** ephemeral owner 페이지 사각형 (page-local EMU) — owner 미설정·문서에 없으면 null. */
