@@ -36,13 +36,14 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 
 /**
  * 스타일 변경 커밋도 잉크 경계를 페이지 안에 두는지 가드한다 — 두께 · 테두리 추가로 잉크가 벽 밖이 되면
- * 커밋 직전 페이지 안으로 평행 이동한다(D10=A). 잉크가 이미 밖이던 도형은 색만 바꿔도 들어온다(R9 —
- * 게이트 ② 사용자 확인).
+ * 커밋 직전 페이지 안으로 평행 이동한다. 잉크가 이미 밖이던 도형은 색만 바꿔도 들어온다 — 조작 커밋이
+ * grab 시점에 이미 밖이던 element 를 놓는 순간 들이는 처분과 같은 규칙이다(ADR-0168 스타일 변경 커밋 항).
  *
  * A4 세로 오른쪽 벽 7,560,000. 돌출량(수기 리터럴): 2pt 12,700 · 8pt 50,800 · 4pt 테두리 25,400.
  */
@@ -53,6 +54,9 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
     private lateinit var documentFlow: MutableStateFlow<Document>
 
     private val pageId: PageId = PageId.generate()
+
+    /** 커밋 직후 ViewModel 이 노출하는 선택 element — 핸들이 커밋한(평행 이동한) 인스턴스를 따르는지 본다. */
+    private var selectedAfterCommit: PageElement? = null
 
     @Before
     fun setUp() {
@@ -78,6 +82,8 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
         val committed = commitShapeStyle(shape, ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
 
         assertEquals(7_509_200L, committed.displayBoundsEmu().right)
+        // 선택(핸들)도 평행 이동한 커밋 인스턴스 그 자체다.
+        assertSame(committed, selectedAfterCommit)
     }
 
     /** 대조 — 잉크가 페이지 안인 도형의 색만 바꾸면 위치가 그대로다. */
@@ -100,6 +106,8 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
         val committed = commitImageStyle(image, ImageStyle(border = LineStyle(width = 4f)))
 
         assertEquals(7_534_600L, committed.displayBoundsEmu().right)
+        // 선택(핸들)도 평행 이동한 커밋 인스턴스 그 자체다.
+        assertSame(committed, selectedAfterCommit)
     }
 
     /** 대조 — 페이지 안쪽 이미지에 테두리를 더하면 위치가 그대로다. */
@@ -112,7 +120,7 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
     }
 
     // ========================================
-    // G13-3 잉크가 이미 밖인 도형의 색 변경 (R9)
+    // G13-3 잉크가 이미 밖인 도형의 색 변경 — 색만 바꿔도 들어온다
     // ========================================
 
     /**
@@ -140,6 +148,7 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
 
         viewModel.updateSelectedStyle(style)
 
+        selectedAfterCommit = viewModel.selectedShapeElement.value
         return captured.captured.element as ShapeElement
     }
 
@@ -157,6 +166,7 @@ class ElementStyleCommitInkGuardTest : BaseTest() {
 
         viewModel.updateSelectedImageStyle(style)
 
+        selectedAfterCommit = viewModel.selectedImageElement.value
         return captured.captured.element as ImageElement
     }
 
