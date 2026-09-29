@@ -7,7 +7,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**
- * [ElementPagePlacement] 단위 테스트 — 도형·이미지 가시 경계의 페이지 사각형 배치 산식.
+ * [ElementPagePlacement] 단위 테스트 — 도형·이미지 배치 경계(호출측이 넘기는 판정 경계 — 잉크 경계)의 페이지
+ * 사각형 배치 산식.
  *
  * 페이지는 A4 세로 (0, 0)-(7,560,000, 10,692,000) EMU. 기대값은 전부 수기 계산한 리터럴이다.
  *

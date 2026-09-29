@@ -289,7 +289,8 @@ class ElementTransformControllerTest : BaseTest() {
 
     @Test
     fun `move∕rotate (drag-중) — dispatch 0 + ephemeral 누적`() = runTest {
-        val shape = shapeElementAt(0, 0, 1000, 1000)
+        // 잉크(기본 2pt 돌출 12,700)가 왼쪽·위쪽 벽에 닿는 위치 — 누적 검증이 왼쪽 벽 clamp 에 가리지 않게.
+        val shape = shapeElementAt(12_700, 12_700, 13_700, 13_700)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
         controller.select(shape.id)
@@ -301,13 +302,13 @@ class ElementTransformControllerTest : BaseTest() {
 
         // dispatch 0 (drag-중).
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
-        // ephemeral 누적 = additive (offset 합산 + rotation 합산). 기본 2pt 선의 잉크는 표시 rect 보다
-        // 12,700 넓다 — clamp 전 위치 (400, −150) 의 잉크 left −12,300 · top −162,700 이 왼쪽·위쪽 벽 밖이라
-        // 잉크가 벽에 닿도록 offset (12,700, 12,700) 으로 clamp 된다 (D1=C · D8=B).
+        // ephemeral 누적 = additive (offset 합산 + rotation 합산). clamp 전 위치 (400, −150) 의 잉크 top 이
+        // −150 으로 위쪽 벽 밖이라 offsetY 0 으로 clamp 되고, 잉크 left 400 은 페이지 안이라 offsetX 는 누적
+        // 그대로다 (D1=C · D8=B).
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
         assertEquals(
-            ElementTransform(offsetX = 12_700, offsetY = 12_700, rotation = 15f),
+            ElementTransform(offsetX = 400, offsetY = 0, rotation = 15f),
             ephemeral!!.transform
         )
         assertEquals(ElementTransformMode.ROTATING, controller.mode.value)
