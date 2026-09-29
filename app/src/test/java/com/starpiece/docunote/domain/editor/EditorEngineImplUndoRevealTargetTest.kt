@@ -2,20 +2,30 @@ package com.starpiece.docunote.domain.editor
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.OverlayReorder
+import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StackingTier
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Before
 import org.junit.Test
 
@@ -295,5 +305,88 @@ class EditorEngineImplUndoRevealTargetTest {
         assertThat(redoArea.elements).hasSize(1)
         assertThat(redoArea.elements[0]).isSameInstanceAs(a)
         assertThat(redoArea.overflowChildIndex).isNull()
+    }
+    // =================================================================================
+    // 페이지 설정 변경 우선 — 도형을 밀어 넣은 용지 변경의 Undo·Redo 는 페이지 전체
+    // =================================================================================
+
+    /**
+     * A4 가로의 도형 (9,000,000, 1,000,000)-(10,000,000, 2,000,000) 을 A4 세로 적용이 페이지 안으로
+     * 밀어 넣은 뒤 Undo → 대상은 그 페이지 전체, 이어 Redo → 같은 값. 요소 우선이면 밀려난 도형
+     * (`Overlays`)이 대상이 된다.
+     */
+    @Test
+    fun `Undo and Redo of a page size change that pushed a shape reveal the whole page`() {
+        val (document, cursor, pageId) = documentWithShape(PageSize.A4.transposed(), 9_000_000L, 1_000_000L)
+
+        val applied = engine.execute(
+            document, cursor, Selection.collapsed(cursor),
+            EditorCommand.ApplyPageSettings(pageId, PageSettings(PageSize.A4, PageMargins.DEFAULT_40MM))
+        )
+        val undone = engine.execute(applied.document, applied.cursor, applied.selection, EditorCommand.Undo)
+        assertThat(undone.revealTarget).isEqualTo(RevealTarget(pageId, RevealArea.WholePage))
+
+        val redone = engine.execute(undone.document, undone.cursor, undone.selection, EditorCommand.Redo)
+        assertThat(redone.revealTarget).isEqualTo(RevealTarget(pageId, RevealArea.WholePage))
+    }
+
+    /** 대조 — 페이지 설정이 그대로인 요소 이동의 Undo 는 요소 우선 그대로(`Overlays`). */
+    @Test
+    fun `Undo of an element move without page settings change still reveals the element`() {
+        val (document, cursor, pageId) = documentWithShape(PageSize.A4, 1_000_000L, 1_000_000L)
+        val shape = (document.findPage(pageId) as PermanentPage).overlays.single() as ShapeElement
+
+        val moved = engine.execute(
+            document, cursor, Selection.collapsed(cursor),
+            EditorCommand.ReplaceOverlay(pageId, shape.translated(500_000L, 0L))
+        )
+        val undone = engine.execute(moved.document, moved.cursor, moved.selection, EditorCommand.Undo)
+
+        assertThat(undone.revealTarget!!.area).isInstanceOf(RevealArea.Overlays::class.java)
+    }
+
+    /** 대조 — 여백만 바꾼 용지 변경의 Undo 는 지금처럼 페이지 전체. */
+    @Test
+    fun `Undo of a margins only change reveals the whole page`() {
+        val (document, cursor, pageId) = documentWithShape(PageSize.A4, 1_000_000L, 1_000_000L)
+
+        val applied = engine.execute(
+            document, cursor, Selection.collapsed(cursor),
+            EditorCommand.ApplyPageSettings(
+                pageId,
+                PageSettings(PageSize.A4, PageMargins(top = 720_000L, right = 720_000L, bottom = 720_000L, left = 720_000L))
+            )
+        )
+        val undone = engine.execute(applied.document, applied.cursor, applied.selection, EditorCommand.Undo)
+
+        assertThat(undone.revealTarget).isEqualTo(RevealTarget(pageId, RevealArea.WholePage))
+    }
+
+    /** 첫 PermanentPage 를 [pageSize] · 도형 1개(좌상단 ([left], [top]), 1,000,000 정사각형)로 바꾼 문서. */
+    private fun documentWithShape(pageSize: PageSize, left: Long, top: Long): Triple<Document, Cursor, PageId> {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val page = builder.document.pages.first() as PermanentPage
+        val right = left + 1_000_000L
+        val bottom = top + 1_000_000L
+        val shape = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left, top, right, bottom),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom)))
+        )
+        val replaced = PermanentPage(
+            id = page.id,
+            pageSettings = PageSettings(pageSize, PageMargins.DEFAULT_40MM),
+            overlays = listOf(shape),
+            flow = page.flow,
+            ephemeralPageIds = page.ephemeralPageIds
+        )
+        val document = Document(
+            id = builder.document.id,
+            pages = listOf(replaced) + builder.document.pages.drop(1),
+            metadata = builder.document.metadata
+        )
+        return Triple(document, EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0), page.id)
     }
 }
