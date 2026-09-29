@@ -109,6 +109,23 @@ class LineInkExtentTest {
         assertThat(LineInkExtent.polygonMiterRatio(collapsed)).isEqualTo(1.0)
     }
 
+    /**
+     * 이웃과 같은 좌표의 정점(길이 0 변)을 건너뛰고 실제 모서리 각을 잰다 — 삼각형 (0, 0)-(2,000,000, 0)-(0, 1,000,000)
+     * 의 (0, 1,000,000) 을 두 번 적었다. 모서리 90°(√2) · 26.57°(비율 4.35 > 4 → BEVEL) · 63.43°(비율 1/sin31.72° =
+     * 1.9021) → 12,700 × 1.9021 = 24,156.8 → 24,157. 길이 0 변을 건너뛰지 않으면 겹친 정점의 모서리가 사라져
+     * √2 → 17,961 이 나온다 — 그 값이면 결함.
+     */
+    @Test
+    fun `duplicated vertex does not hide the real corner`() {
+        val triangle = listOf(
+            PointEMU(0L, 0L),
+            PointEMU(2_000_000L, 0L),
+            PointEMU(0L, 1_000_000L),
+            PointEMU(0L, 1_000_000L)
+        )
+        assertThat(shapeOutset(ShapeType.POLYGON, LineStyle(joinStyle = LineJoin.MITER), triangle)).isEqualTo(24_157L)
+    }
+
     @Test
     fun `non positive or nan width has no outset`() {
         assertThat(shapeOutset(ShapeType.RECTANGLE, LineStyle(width = 0f))).isEqualTo(0L)
