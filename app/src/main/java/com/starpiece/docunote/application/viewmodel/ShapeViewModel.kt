@@ -51,7 +51,8 @@ enum class ShapeDrawingMode {
  *   ([com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer])가 owner-local
  *   무clamp 사상 뒤 owner page 사각형으로 축별 clamp 한 값을 넘기고, [ShapeViewModel.updateDrawing] 이
  *   그 값을 다시 선 잉크 돌출량만큼 안쪽 사각형으로 축별 clamp 한다 — 이탈한 축만 경계에 고정되고
- *   다른 축은 포인터를 그대로 따른다(in-band 는 항등). 그래서 그리는 도형의 선이 페이지 변에서 잘리지 않는다.
+ *   다른 축은 포인터를 그대로 따른다(잉크 안쪽 사각형 안은 항등 — 페이지 안이어도 벽에서 돌출량 거리
+ *   안이면 멈춘다). 그래서 그리는 도형의 선이 페이지 변에서 잘리지 않는다.
  * @property style 적용할 도형 스타일
  * @property ownerPageId 도형을 그리기 시작한 owner page(그린 밴드) — [ShapeViewModel.startDrawing]
  *   시점의 first-hit band 로 1회 각인되며, 진행 중 프리뷰([ShapeLayer])의 owner 페이지 원점 해석과 종료
