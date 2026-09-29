@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -47,11 +48,12 @@ import kotlin.math.abs
 
 /**
  * 폭이 다른 page 사이 cross-band 재귀속의 가로 원점 차분 정합 가드 — element 를 문서 최대 폭
- * 중심축에서 벗어난 폭의 page 사이로 끌 때, 손가락 아래에서 무점프로 연속 이동해야 한다.
+ * 중심축에서 벗어난 폭의 page 사이로 끌 때, 가로로는 손가락 아래에서 무점프로 연속 이동해야 한다
+ * (세로는 새 page 사각형 안으로 들어오는 전환 이동이 있다 — 도형·이미지 배치 경계).
  *
  * # 겨냥 결함
  *
- * [reattributeOwnerIfCrossedBand] 가 band 크로싱 프레임에서 [ElementTransformController.rebaseOwner]
+ * [reattributeOwnerToPointerBand] 가 band 크로싱 프레임에서 [ElementTransformController.rebaseOwner]
  * 를 세로 변위만으로 호출하면(가로 원점 차분 누락), owner-local X 가 옛 owner 기준 그대로 남는다.
  * 두 owner page 의 가로 원점이 다르면(문서 최대 폭 중심축 정렬) 그 그대로 남은 X 는 새 owner 기준
  * 절대 위치가 어긋난다 — 손가락 아래에서 element 가 가로로 점프한다.
@@ -61,7 +63,7 @@ import kotlin.math.abs
  * page0(A4 가로, 문서 최대 폭 — 원점 X = 0)의 shape 를 **수직으로만** 끌어 page1(A4 세로, 원점 X =
  * 1,566,000 EMU) 로 횡단시킨다. 가로 이동이 전혀 없었으므로 절대 content-global X 는 불변이어야
  * 하고, owner-local X 는 두 원점의 차만큼 움직여야 한다 — [ElementTransformController.rebaseOwner]
- * 를 이 테스트는 직접 참조하지 않는다(mock/spy 없이 실 [reattributeOwnerIfCrossedBand] 경로를
+ * 를 이 테스트는 직접 참조하지 않는다(mock/spy 없이 실 [reattributeOwnerToPointerBand] 경로를
  * 그대로 구동해 결과만 본다).
  *
  * - **owner-local X**: rebase 후 [ElementTransformController.rotationCenter] 의 X 가
@@ -69,7 +71,7 @@ import kotlin.math.abs
  * - **절대 X 왕복**: 그 owner-local 점을 [ViewportManagerImpl.pageLocalToContentGlobalEMU] 로 새
  *   owner(page1) 기준 content-global 로 되돌리면 5,000,000 EMU(가로 이동 0 이 보존).
  *
- * pre-fix([reattributeOwnerIfCrossedBand] 가 Y 변위만 넘기는 상태)에서는 owner-local X 가
+ * pre-fix([reattributeOwnerToPointerBand] 가 Y 변위만 넘기는 상태)에서는 owner-local X 가
  * 5,000,000 로 남아 위 두 리터럴 모두 어긋난다(RED).
  *
  * 역방향(좁은 page → 넓은 page)도 같은 차분이 부호만 바뀌어 성립해야 한다 — page0(A4 세로, 원점
@@ -102,7 +104,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
     }
 
     @Test
-    fun `수직 전용 크로싱 — owner-local X 가 원점 차분으로 절대 위치를 보존한다`() = runTest {
+    fun `수직 전용 크로싱 — owner-local X 가 원점 차분으로 가로 절대 위치를 보존한다`() = runTest {
         // page0 = A4 가로(문서 최대 폭, 원점 X = 0) · page1 = A4 세로(원점 X = 1,566,000 EMU).
         val shape = shapeAt(left = 4_800_000, top = 6_800_000, right = 5_200_000, bottom = 7_200_000)
         val page0 = page(PageId.generate(), PageSize.A4.transposed(), listOf(shape))
@@ -130,7 +132,7 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
     }
 
     @Test
-    fun `역방향 수직 크로싱 — 좁은 page 에서 넓은 page 로 넘어가도 절대 위치를 보존한다`() = runTest {
+    fun `역방향 수직 크로싱 — 좁은 page 에서 넓은 page 로 넘어가도 가로 절대 위치를 보존한다`() = runTest {
         // page0 = A4 세로(원점 X = 1,566,000 EMU) · page1 = A4 가로(문서 최대 폭, 원점 X = 0).
         //   shape 중심 owner-local (3,434,000, 10,400,000) — content-global X 5,000,000, page0 하단
         //   (높이 10,692,000) 근처라 아래로 100px(571,500 EMU) 끌면 band 가 page1 로 바뀐다.
@@ -157,6 +159,33 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         val globalCenter =
             viewportManager.pageLocalToContentGlobalEMU(document, page1.id, ownerLocalCenter, dpi)
         assertThat(abs(globalCenter.x - 5_000_000L)).isAtMost(2L)
+    }
+
+    /**
+     * 좁은 page 옆 회색으로 끌기 — page0(A4 가로, 최대 폭)의 오른쪽 도형을 수직으로만 끌어
+     * page1(A4 세로, 원점 X 1,566,000 EMU)로 넘기면, 포인터는 page1 오른쪽 변(content X 9,126,000)
+     * 바깥 회색에 있어도 band 는 세로로만 정해져 owner = page1 이고, 가시 right 가 page1 오른쪽 변
+     * (page1-local 7,560,000)에 멈춘다. pre-fix 는 가로 절대 위치를 보존해 page1-local right =
+     * 9,400,000 − 1,566,000 = 7,834,000 (page1 밖).
+     */
+    @Test
+    fun `좁은 page 옆 회색으로 끌면 좁은 page 오른쪽 변에 멈춘다`() = runTest {
+        val shape = shapeAt(left = 9_000_000, top = 6_800_000, right = 9_400_000, bottom = 7_200_000)
+        val page0 = page(PageId.generate(), PageSize.A4.transposed(), listOf(shape))
+        val page1 = page(PageId.generate(), PageSize.A4, emptyList())
+        val document = Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
+        documentFlow.value = document
+
+        val shapeController = grabAndDragVertically(
+            document = document,
+            shape = shape,
+            downX = CoordinateSystem.emuToPixel(9_200_000L, dpi),
+            downY = CoordinateSystem.emuToPixel(7_000_000L, dpi),
+            scope = backgroundScope
+        )
+
+        assertThat(shapeController.ephemeralOwnerPageId.value).isEqualTo(page1.id)
+        assertThat(shapeController.selectedElement.value!!.displayBoundsEmu().right).isEqualTo(7_560_000L)
     }
 
     /**

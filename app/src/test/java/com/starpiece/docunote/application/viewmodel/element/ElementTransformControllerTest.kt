@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
@@ -298,14 +299,84 @@ class ElementTransformControllerTest : BaseTest() {
 
         // dispatch 0 (drag-중).
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
-        // ephemeral 누적 = additive (offset 합산 + rotation 합산).
+        // ephemeral 누적 = additive (offset 합산 + rotation 합산). clamp 전 위치 (400, −150) 는 위쪽
+        // 변 밖이라 가시 top 이 0 으로 clamp 된다 — offsetY 0 (D1=C).
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
         assertEquals(
-            ElementTransform(offsetX = 400, offsetY = -150, rotation = 15f),
+            ElementTransform(offsetX = 400, offsetY = 0, rotation = 15f),
             ephemeral!!.transform
         )
         assertEquals(ElementTransformMode.ROTATING, controller.mode.value)
+    }
+
+    // ========================================
+    // move — owner 페이지 사각형 축별 clamp (D1=C)
+    // ========================================
+
+    @Test
+    fun `move — 오른쪽 변에 닿은 축만 멈추고 다른 축은 따른다`() = runTest {
+        // A4 세로 (0,0)-(7,560,000, 10,692,000). 도형 (6,000,000, 1,000,000)-(7,000,000, 2,000,000).
+        val shape = shapeElementAt(6_000_000, 1_000_000, 7_000_000, 2_000_000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        controller.move(2_000_000, 500_000)
+
+        val visible = controller.selectedElement.value!!.displayBoundsEmu()
+        assertEquals(RectEMU(6_560_000, 1_500_000, 7_560_000, 2_500_000), visible)
+    }
+
+    @Test
+    fun `move — 벽에 붙은 뒤 되돌리면 잡은 지점까지 돌아와야 벽에서 떨어진다`() = runTest {
+        val shape = shapeElementAt(6_000_000, 1_000_000, 7_000_000, 2_000_000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        controller.move(2_000_000, 500_000)
+
+        // clamp 전 위치 left 8,000,000 → 7,000,000 : 아직 벽 밖 → 가시 left 6,560,000 유지.
+        controller.move(-1_000_000, 0)
+        assertEquals(6_560_000L, controller.selectedElement.value!!.displayBoundsEmu().left)
+
+        // clamp 전 위치 left 6,000,000 : 페이지 안 → 잡은 지점 복귀.
+        controller.move(-1_000_000, 0)
+        assertEquals(6_000_000L, controller.selectedElement.value!!.displayBoundsEmu().left)
+    }
+
+    @Test
+    fun `move — 페이지 안 이동은 항등이다`() = runTest {
+        val shape = shapeElementAt(1_000_000, 1_000_000, 2_000_000, 2_000_000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        controller.move(100_000, 0)
+
+        assertEquals(
+            RectEMU(1_100_000, 1_000_000, 2_100_000, 2_000_000),
+            controller.selectedElement.value!!.displayBoundsEmu()
+        )
+    }
+
+    @Test
+    fun `move (Image) — 페이지보다 넓은 이미지는 페이지를 덮는 범위에서만 움직인다`() = runTest {
+        // 폭 9,000,000 > 7,560,000 — 허용 left ∈ [−1,440,000, 0].
+        val image = imageElementAt(0, 1_000_000, 9_000_000, 2_000_000)
+        documentFlow.value = documentWithImageOverlays(listOf(image))
+        val controller = newImageController(backgroundScope)
+        controller.select(image.id)
+        controller.beginTransform()
+
+        controller.move(500_000, 0)
+        assertEquals(0L, controller.selectedElement.value!!.displayBoundsEmu().left)
+
+        controller.move(-2_500_000, 0)
+        assertEquals(-1_440_000L, controller.selectedElement.value!!.displayBoundsEmu().left)
     }
 
     @Test

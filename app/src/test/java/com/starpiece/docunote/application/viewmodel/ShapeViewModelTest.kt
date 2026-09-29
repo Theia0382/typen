@@ -342,7 +342,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = -200)),
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (D1=C)
  actual = captured.captured.element
  )
  // setDocument 직접 우회 path 폐기 — 호출 0.
@@ -511,7 +511,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = -200)),
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (D1=C)
  actual = cached!!
  )
  }

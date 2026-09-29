@@ -163,8 +163,14 @@ class ElementDragAlignmentTest : BaseTest() {
     }
 
     /**
-     * page 폭을 넘는 X 로 drag 해도 content-global 은 clamp 절단이 없어 이동이 지속된다 — page-local
-     * clamp 였다면 page 폭 도달 후 Δx=0 로 정지(R8 절단). 마지막(page 폭 초과) 프레임 Δx>0 를 관측.
+     * page 폭을 넘는 X 로 drag 해도 어댑터가 controller 에 넘기는 frame 증분에는 clamp 절단이 없어
+     * 이동 증분이 지속된다 — page-local clamp 였다면 page 폭 도달 후 Δx=0 로 정지(R8 절단). 마지막
+     * (page 폭 초과) 프레임 Δx>0 를 관측.
+     *
+     * 페이지 변에서 element 를 멈추는 벽 clamp 는 어댑터가 아니라 controller 의 몫이다 — controller 가
+     * 이 무절단 증분을 clamp 전 위치에 누적하고 그 위치를 owner 페이지 사각형으로 clamp 해 내보내므로,
+     * 손가락을 되돌리면 잡은 지점까지 돌아와야 element 가 벽에서 떨어진다. 이 테스트의 무절단 증분이
+     * 그 체감의 전제다.
      */
     @Test
     fun `move continues past page width without clamp truncation`() = runTest {
@@ -215,6 +221,10 @@ class ElementDragAlignmentTest : BaseTest() {
         // 실제 이동 발생 (freeze 이면 net Δ = 0) — 게이트 폐기로 band 무관 이동.
         assertThat(ctx.moveDeltaX.sum()).isGreaterThan(0L)
         assertThat(ctx.moveDeltaY.sum()).isGreaterThan(0L)
+        // 페이지 전환은 포인터 band 가 **바뀔 때만** 일어난다 — grab 부터 포인터가 page1 band 안에만
+        // 머물렀으므로 owner 는 page0 그대로다(포인터 band 와 owner 를 매 프레임 비교하면 첫 프레임에
+        // page1 로 옮겨 간다).
+        assertThat(ctx.shapeSpy.ephemeralOwnerPageId.value).isEqualTo(document.pages[0].id)
     }
 
     /**
