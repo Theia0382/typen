@@ -196,6 +196,95 @@ class ElementWallSlideGuardTest : BaseTest() {
     }
 
     // ========================================
+    // G11-8 · G11-9 봉인 leg — 1차가 아닌 구간 (R1)
+    // ========================================
+
+    /**
+     * 30° 회전 이미지 crop (0.25, 0.25, 0.75, 0.75) — 원본 frame 은 창의 두 배다. CROP_TOP_RIGHT 를 (+s, −s) 로
+     * 벽 너머까지 끌면 창의 한 변이 원본 frame 한계(`ImageCropGeometry.adjustCropRect` 의 coerceIn)에 먼저 닿아
+     * 그 변이 변위에 무관해진다(후보가 변위의 1차식이 아니다). 모든 프레임에서 결과가 엄격 허용이고, 벽 · frame
+     * 한계에 닿은 뒤에도 경계가 튀지 않는다.
+     */
+    @Test
+    fun `G11-8 rotated crop corner past the frame limit stays allowed and does not oscillate`() = runTest {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
+            zOrder = 0,
+            referenceKey = "media/img-crop-frame.png",
+            mimeType = "image/png",
+            transform = ElementTransform(rotation = 30f),
+            style = ImageStyle(crop = ImageCrop(0.25f, 0.25f, 0.75f, 0.75f))
+        )
+        documentFlow.value = documentWith(listOf(image))
+        val controller = imageController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        val reference = image.inkBoundsEmu()
+        val grab = topRightOf(image)
+
+        val results = (1..40).map { k ->
+            val s = STEP * k
+            controller.crop(HandlePosition.CROP_TOP_RIGHT, grab, PointEMU(grab.x + s, grab.y - s))
+            controller.selectedElement.value!!.inkBoundsEmu()
+        }
+
+        for (ink in results) assertTrue("엄격 허용: $ink", overflowNotIncreased(ink, reference))
+        assertMonotone("crop top", results.map { it.top })
+        assertMonotone("crop right", results.map { it.right })
+    }
+
+    /**
+     * 30° 회전 직각삼각형 POLYGON 의 TOP_RIGHT 를 (+s, −s)(다각형이 커지는 방향)로 벽 너머까지 — 가시 경계의 변이
+     * "정점별 1차식의 최댓값" 이라 조각별 1차다. 모든 프레임에서 엄격 허용이고, 포인터가 벽 너머면 어떤 변이
+     * 한계에 닿으며(변 앞 정지 없음), 벽에 닿은 뒤 경계가 튀지 않는다.
+     *
+     * (+s, +s) 는 쓰지 않는다 — 윗변이 아랫변을 넘어 뒤집히는 입력에서 rebuilder 가 grab 시점 기하를 그대로
+     * 돌려주므로, 벽과 무관하게 포인터가 그 구간에 들어가면 원래 모양으로 돌아간다(벽 규칙의 관측 대상이 아니다).
+     */
+    @Test
+    fun `G11-9 rotated polygon corner past the wall stays allowed and reaches the wall`() = runTest {
+        val polygon = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
+            zOrder = 0,
+            shapeType = ShapeType.POLYGON,
+            geometry = ShapeGeometry(
+                vertices = listOf(
+                    PointEMU(5_500_000L, 3_000_000L),
+                    PointEMU(6_500_000L, 4_000_000L),
+                    PointEMU(5_500_000L, 4_000_000L)
+                )
+            ),
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform(rotation = 30f)
+        )
+        documentFlow.value = documentWith(listOf(polygon))
+        val controller = shapeController(backgroundScope)
+        controller.select(polygon.id)
+        controller.beginTransform()
+        val reference = polygon.inkBoundsEmu()
+
+        val results = (1..40).map { k ->
+            val s = STEP * k
+            controller.resize(HandlePosition.TOP_RIGHT, s, -s)
+            controller.selectedElement.value!!.inkBoundsEmu()
+        }
+
+        for (ink in results) assertTrue("엄격 허용: $ink", overflowNotIncreased(ink, reference))
+        val last = results.last()
+        assertTrue("벽 접촉: $last", 7_560_000L - last.right <= SLACK || last.top <= SLACK)
+        assertMonotone("polygon top", results.map { it.top })
+        // 벽에 닿는 프레임에서 아랫변의 방향이 한 번 바뀐다(닿기 전엔 커지고, 닿은 뒤엔 벽을 따라 미끄러진다) —
+        // 진동 판정은 닿은 뒤 구간에서 한다.
+        val sliding = results.drop(results.indexOfFirst { 7_560_000L - it.right <= SLACK })
+        assertTrue("벽에 닿은 뒤 구간이 있어야 한다", sliding.size >= 10)
+        assertMonotone("sliding right", sliding.map { it.right })
+        assertMonotone("sliding bottom", sliding.map { it.bottom })
+    }
+
+    // ========================================
     // helpers
     // ========================================
 
@@ -249,6 +338,11 @@ class ElementWallSlideGuardTest : BaseTest() {
         assertTrue("$label 수열이 줄지 않아야 한다: $values", values.zipWithNext().all { (a, b) -> b - a >= -SLACK })
     }
 
+    private fun overflowNotIncreased(candidate: RectEMU, reference: RectEMU): Boolean =
+        com.starpiece.docunote.domain.layout.ElementPagePlacement.overflowNotIncreased(candidate, reference, A4)
+
+    private fun topRightOf(image: ImageElement): PointEMU = image.transform.transformedCorners(image.bounds)[1]
+
     private fun topRight(shape: ShapeElement): PointEMU = shape.transform.transformedCorners(shape.bounds)[1]
 
     private fun bottomRight(shape: ShapeElement): PointEMU = shape.transform.transformedCorners(shape.bounds)[2]
@@ -301,6 +395,9 @@ class ElementWallSlideGuardTest : BaseTest() {
     private companion object {
         /** 증분 drag 한 프레임 — 10px @160dpi. */
         const val STEP = 57_150L
+
+        /** A4 세로 페이지 사각형. */
+        val A4 = RectEMU(0L, 0L, 7_560_000L, 10_692_000L)
 
         /** 단조성 · 벽 접촉 판정의 허용 오차 — 법선 후퇴 상한(256 EMU) 두 배. 1px = 5,715 EMU 보다 충분히 작다. */
         const val SLACK = 512L
