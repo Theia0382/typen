@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 적용 형태 5항의 탐색 절차 — [ADR-0167](/Docs/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) 로 부분 대체 · 1항의 불변식 대상 · 2항의 판정 기준(표시 사각형 산출점 하나 · 새 기하 산식 없음) · 6항의 커밋 집행 경로 · 7항의 그리기 끝점 clamp 불변과 Consequences "도형 선 두께의 절반이 잘린다" 행 — [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) 로 부분 대체 · 3 · 4항과 1 · 2 · 5 · 6항의 나머지는 유효) |
 | 결정일 | 2026-09-29 |
 | 이슈 | DOCUNOTE-227 |
 | 관련 모듈 | Element Control (Application), Gesture (입력 어댑터), Layout, Shape, Image |

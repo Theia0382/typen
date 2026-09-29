@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 3항의 끝점 clamp 사각형 — [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) 로 부분 대체(owner page 사각형 안쪽 잉크 돌출량만큼) · 3항의 어댑터 page 사각형 clamp 와 나머지 항은 유효) |
 | 결정일 | 2026-09-21 |
 | 이슈 | DOCUNOTE-258 |
 | 관련 모듈 | Gesture (입력 어댑터), Handwriting, Shape, Rendering (프리뷰 clip) |
