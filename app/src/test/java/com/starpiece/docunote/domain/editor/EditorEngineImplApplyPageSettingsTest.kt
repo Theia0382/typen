@@ -1,6 +1,16 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findPage
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StackingTier
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -8,6 +18,11 @@ import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
 import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -362,4 +377,146 @@ class EditorEngineImplApplyPageSettingsTest {
             noOp.reason.contains("ephemeral")
         )
     }
+    // =================================================================================
+    // 용지 변경 시 도형·이미지 밀어 넣기 (D4=B) · 손글씨 무보정 (C-2)
+    // =================================================================================
+
+    /**
+     * A4 가로(10,692,000 × 7,560,000) → A4 세로(7,560,000 × 10,692,000). 오른쪽의 도형
+     * (9,000,000, 1,000,000)-(10,000,000, 2,000,000) 은 세로 폭 밖이라 오른쪽 변에 맞춰 −2,440,000
+     * 평행 이동한다 → (6,560,000, 1,000,000)-(7,560,000, 2,000,000). 세로 안에 있는 이미지와 손글씨
+     * (x 최대 10,500,000 — 밖이지만 손글씨는 옮기지 않는다)는 같은 인스턴스로 남는다.
+     */
+    @Test
+    fun `applyPageSettings to portrait pushes shape inside and keeps image and stroke instances`() {
+        val shape = shapeAt(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L)
+        val image = imageAt(1_000_000L, 6_000_000L, 2_000_000L, 7_000_000L)
+        val stroke = strokeAt(10_000_000L, 3_000_000L, 10_500_000L, 3_500_000L)
+        val (document, cursor, pageId) = documentWith(PageSize.A4.transposed(), listOf(shape, image, stroke))
+
+        val result = engine.execute(
+            document, cursor, Selection.collapsed(cursor),
+            EditorCommand.ApplyPageSettings(pageId, PageSettings(PageSize.A4, PageMargins.DEFAULT_40MM))
+        )
+
+        val overlays = (result.document.findPage(pageId) as PermanentPage).overlays
+        assertEquals(
+            RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L),
+            overlays.single { it.id == shape.id }.displayBoundsEmu()
+        )
+        assertSame(image, overlays.single { it.id == image.id })
+        assertSame(stroke, overlays.single { it.id == stroke.id })
+    }
+
+    /** A4 세로 → A4 가로 — 아래쪽 도형 (1,000,000, 9,000,000)-(2,000,000, 10,000,000) 은 가로 높이 7,560,000 에 맞춰 위로. */
+    @Test
+    fun `applyPageSettings to landscape pushes shape up inside`() {
+        val shape = shapeAt(1_000_000L, 9_000_000L, 2_000_000L, 10_000_000L)
+        val (document, cursor, pageId) = documentWith(PageSize.A4, listOf(shape))
+
+        val result = engine.execute(
+            document, cursor, Selection.collapsed(cursor),
+            EditorCommand.ApplyPageSettings(pageId, PageSettings(PageSize.A4.transposed(), PageMargins.DEFAULT_40MM))
+        )
+
+        val moved = (result.document.findPage(pageId) as PermanentPage).overlays.single()
+        assertEquals(
+            RectEMU(1_000_000L, 6_560_000L, 2_000_000L, 7_560_000L),
+            moved.displayBoundsEmu()
+        )
+    }
+
+    /** 대조 — 여백만 바꾸면 페이지 사각형이 같아 overlay 목록·각 element 가 같은 인스턴스다. */
+    @Test
+    fun `applyPageSettings with margins only keeps overlay instances`() {
+        val shape = shapeAt(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L)
+        val (document, cursor, pageId) = documentWith(PageSize.A4, listOf(shape))
+        val before = (document.findPage(pageId) as PermanentPage).overlays
+
+        val result = engine.execute(
+            document, cursor, Selection.collapsed(cursor),
+            EditorCommand.ApplyPageSettings(
+                pageId,
+                PageSettings(PageSize.A4, PageMargins(top = 720_000L, right = 720_000L, bottom = 720_000L, left = 720_000L))
+            )
+        )
+
+        val after = (result.document.findPage(pageId) as PermanentPage).overlays
+        assertSame(before, after)
+        assertSame(shape, after.single())
+    }
+
+    /** Undo 1회 — 용지와 도형 위치가 함께 적용 전으로 돌아온다. */
+    @Test
+    fun `undo of applyPageSettings restores page size and pushed shape together`() {
+        val undoEngine = EditorEngineImpl(layoutEngine = StubLayoutEngine(), undoStack = DefaultUndoStack(bufferWindowMs = 0L))
+        val shape = shapeAt(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L)
+        val (document, cursor, pageId) = documentWith(PageSize.A4.transposed(), listOf(shape))
+
+        val applied = undoEngine.execute(
+            document, cursor, Selection.collapsed(cursor),
+            EditorCommand.ApplyPageSettings(pageId, PageSettings(PageSize.A4, PageMargins.DEFAULT_40MM))
+        )
+        assertEquals(
+            7_560_000L,
+            (applied.document.findPage(pageId) as PermanentPage).overlays.single().displayBoundsEmu().right
+        )
+
+        val undone = undoEngine.execute(applied.document, applied.cursor, applied.selection, EditorCommand.Undo)
+
+        val page = undone.document.findPage(pageId) as PermanentPage
+        assertEquals(PageSize.A4.transposed(), page.pageSettings.pageSize)
+        assertSame(shape, page.overlays.single())
+    }
+
+    private fun documentWith(
+        pageSize: PageSize,
+        overlays: List<PageElement>
+    ): Triple<Document, Cursor, PageId> {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val page = builder.document.pages.first() as PermanentPage
+        val replaced = PermanentPage(
+            id = page.id,
+            pageSettings = PageSettings(pageSize, PageMargins.DEFAULT_40MM),
+            overlays = overlays,
+            flow = page.flow,
+            ephemeralPageIds = page.ephemeralPageIds
+        )
+        val document = Document(
+            id = builder.document.id,
+            pages = listOf(replaced) + builder.document.pages.drop(1),
+            metadata = builder.document.metadata
+        )
+        return Triple(document, EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0), page.id)
+    }
+
+    private fun shapeAt(left: Long, top: Long, right: Long, bottom: Long): ShapeElement = ShapeElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(left, top, right, bottom),
+        zOrder = StackingTier.GRAPHICS.zOrder,
+        shapeType = ShapeType.RECTANGLE,
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
+        transform = ElementTransform.IDENTITY
+    )
+
+    private fun imageAt(left: Long, top: Long, right: Long, bottom: Long): ImageElement = ImageElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(left, top, right, bottom),
+        zOrder = StackingTier.GRAPHICS.zOrder,
+        referenceKey = "media/fixture.png",
+        mimeType = "image/png"
+    )
+
+    private fun strokeAt(left: Long, top: Long, right: Long, bottom: Long): StrokeElement = StrokeElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(left, top, right, bottom),
+        zOrder = StackingTier.HANDWRITING.zOrder,
+        penType = PenType.PEN,
+        color = 0xFF000000.toInt(),
+        baseWidth = 1f,
+        points = listOf(
+            StrokePoint(x = left, y = top, pressure = 1f, timestamp = 0L),
+            StrokePoint(x = right, y = bottom, pressure = 1f, timestamp = 1L)
+        )
+    )
 }
