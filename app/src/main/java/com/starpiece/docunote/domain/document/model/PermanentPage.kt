@@ -41,8 +41,10 @@ import kotlinx.serialization.Serializable
  *   [DomainInvariantViolation] (`invariantId = "I-P3"`) throw.
  * - **I-PP1** (`flow` 항상 존재): nullable 아닌 [TextFlow] 타입으로 컴파일 시점 보장
  *   (별도 init 검증 0).
- * - **I-P4** (`overlays` bounds 가 페이지 영역과 교차): 현재 *교차 검증 미적용*
- *   ([com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임).
+ * - **I-P5** (도형·이미지의 가시 경계가 페이지 사각형 안 — 페이지보다 큰 축은 페이지를 덮음):
+ *   모델 검증이 아니라 UI 발행 경계에서 집행한다 — 조작 커밋(`ElementTransformController`)과 용지
+ *   변경 명령([translatedIntoPage])이 페이지 안으로 들인다. 생성자·로드는 보정·검증하지 않는다.
+ *   손글씨는 페이지와 부분 교차를 허용하며 용지 변경으로 완전히 밖에 놓일 수 있다.
  *
  * # Domain Layer 순수성
  *

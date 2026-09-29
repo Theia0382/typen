@@ -49,7 +49,7 @@ import kotlinx.serialization.Serializable
  *   위해 명시적으로 검증합니다 (다중 위반 시 first-fail 정책 — I-EP1 이 먼저 throw 됨).
  * - **I-EP3** ([flowRange] 의 char-level 사전적 비교 — `(startParaIndex, startCharInPara) <=
  *   (endParaIndex, endCharInPara)` + 4 필드 non-negative): [FlowRange.init] 에서 자체 검증.
- * - **I-P4** (`overlays` bounds 페이지 영역 교차): I-EP1 만족 시 자명 만족 (overlays 가
+ * - **I-P5** (도형·이미지의 가시 경계가 페이지 사각형 안): I-EP1 만족 시 자명 만족 (overlays 가
  *   비어있으므로). 별도 검증 0.
  *
  * # Domain Layer 순수성

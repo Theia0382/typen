@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.serialization.Serializable
 
@@ -127,4 +128,33 @@ fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
     is StrokeElement -> bounds
     is ShapeElement -> transform.transformedAabb(bounds)
     is ImageElement -> transform.transformedAabb(bounds)
+}
+
+/**
+ * 가시 경계([displayBoundsEmu])를 [page] 사각형 안으로 축별 평행 이동한 element — 용지 크기·방향
+ * 변경이 페이지 밖에 놓이게 된 도형·이미지를 같은 명령 안에서 페이지 안으로 들일 때 쓴다.
+ *
+ * - [ShapeElement] / [ImageElement] — [ElementPagePlacement.translationInto] 만큼 [ShapeElement.translated]
+ *   / [ImageElement.translated] 로 옮긴다. 이미 들어 있으면(이동량 0) **같은 인스턴스**를 돌려준다 —
+ *   되돌림 지점 산출이 인스턴스 동일성으로 변경을 가리므로 불필요한 재생성을 하지 않는다.
+ * - [StrokeElement] — 옮기지 않는다(같은 인스턴스). 손글씨는 페이지 밖으로 이어 그리는 것이 허용된
+ *   element 이고, 획을 옮기면 필기한 자리의 의미가 사라진다.
+ *
+ * sealed `when` 으로 종류를 분기하며 `else` 가 없다 — 새 자식이 추가되면 이 함수가 그 종류의 처분을
+ * 정하지 않는 한 컴파일이 실패한다.
+ *
+ * @param page 새 페이지 사각형 (page-local EMU).
+ * @return 페이지 안으로 옮긴 element (옮길 필요가 없으면 this).
+ * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+ */
+fun PageElement.translatedIntoPage(page: RectEMU): PageElement = when (this) {
+    is StrokeElement -> this
+    is ShapeElement -> {
+        val shift = ElementPagePlacement.translationInto(displayBoundsEmu(), page)
+        if (shift.x == 0L && shift.y == 0L) this else translated(shift.x, shift.y)
+    }
+    is ImageElement -> {
+        val shift = ElementPagePlacement.translationInto(displayBoundsEmu(), page)
+        if (shift.x == 0L && shift.y == 0L) this else translated(shift.x, shift.y)
+    }
 }

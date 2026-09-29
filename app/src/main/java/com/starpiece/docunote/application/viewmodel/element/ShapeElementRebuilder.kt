@@ -22,19 +22,8 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  */
 class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
 
-    override fun rebuildMoved(element: ShapeElement, deltaX: Long, deltaY: Long): ShapeElement {
-        val moveTransform = ElementTransform(offsetX = deltaX, offsetY = deltaY)
-        val combined = element.transform.combine(moveTransform)
-        return ShapeElement(
-            id = element.id,
-            bounds = element.bounds,
-            zOrder = element.zOrder,
-            shapeType = element.shapeType,
-            geometry = element.geometry,
-            style = element.style,
-            transform = combined
-        )
-    }
+    override fun rebuildMoved(element: ShapeElement, deltaX: Long, deltaY: Long): ShapeElement =
+        element.translated(deltaX, deltaY)
 
     override fun rebuildResized(
         grabSnapshot: ShapeElement,
