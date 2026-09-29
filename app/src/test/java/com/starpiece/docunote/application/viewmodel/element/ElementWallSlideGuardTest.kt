@@ -1,0 +1,308 @@
+package com.starpiece.docunote.application.viewmodel.element
+
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.displayBoundsEmu
+import com.starpiece.docunote.domain.document.model.inkBoundsEmu
+import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import kotlin.math.abs
+
+/**
+ * 리사이즈·crop 이 페이지 벽을 따라 미끄러지는지 가드한다 — 결과는 허용 영역 안에서 포인터 변위에 가장 가까운
+ * 변위다(AC6 · D7=A). 두 성분이 함께 움직이는 회전 도형 · 회전 이미지 crop · 이미지 꼭짓점이 대상이다.
+ *
+ * - **변 앞 정지 없음**(M2): 포인터가 벽 너머면 어떤 변이 벽(잉크 기준)에 닿는다.
+ * - **진동 없음**(M1): 벽에 닿은 뒤 포인터를 한 방향으로 계속 끌면 경계 값이 한 방향으로만 움직인다 —
+ *   조각난 허용 집합 위의 이분 탐색처럼 프레임마다 튀지 않는다. 단조성 판정은 절사·법선 후퇴 오차
+ *   [SLACK] 을 허용한다.
+ * - **반대 방향 없음**(M2): 끄는 모서리가 포인터와 반대로 움직이지 않는다.
+ *
+ * A4 세로 오른쪽 벽 7,560,000. 도형은 기본 2pt 선(잉크 돌출 12,700), 이미지는 테두리 없음(돌출 0).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ElementWallSlideGuardTest : BaseTest() {
+
+    private lateinit var editorViewModel: EditorViewModel
+    private lateinit var documentFlow: MutableStateFlow<Document>
+
+    private val pageId: PageId = PageId.generate()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        editorViewModel = mockk(relaxed = true)
+        documentFlow = MutableStateFlow(documentWith(emptyList()))
+        every { editorViewModel.document } returns documentFlow.asStateFlow()
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    // ========================================
+    // G11-1 한 번에 큰 변위 — 변 앞 정지 없음 (M2)
+    // ========================================
+
+    /**
+     * 45.17° 회전 사각형(실기기 E 저장본과 같은 기하)을 위쪽 변 근처 · 벽 안쪽(가시 top 300,000 · right
+     * 6,600,000)에 두고 TOP_RIGHT 를 한 번에 (+1,726,400, +1,726,400) 끈다. 0° < θ < 90° 의 TOP_RIGHT 는 끄는
+     * 모서리가 곧 오른쪽 끝이고 포인터 변위만큼 움직이므로 벽 제약은 dx 한 성분의 직선이다 — 투영은 (벽까지의
+     * dx, 포인터 dy 전량) 이다. 기대: 잉크 right 가 벽에 닿고, 끄는 모서리 y 가 +1,726,400 을 따른다.
+     * (순차 절차는 X 를 y = 0 자세의 위쪽 변에 먼저 막혀 어느 변에도 닿지 않은 채 멈춘다.)
+     */
+    @Test
+    fun `G11-1 one big rotated corner drag reaches the wall and follows the pointer y`() = runTest {
+        val base = rectangle(5_678_977, 2_240_818, 9_216_925, 3_934_786, 45.170948f, -1_926_960, -378_083)
+        val start = base.displayBoundsEmu()
+        val shape = base.translated(6_600_000L - start.right, 300_000L - start.top)
+        documentFlow.value = documentWith(listOf(shape))
+        val controller = shapeController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        val startTopRight = topRight(shape)
+
+        controller.resize(HandlePosition.TOP_RIGHT, 1_726_400, 1_726_400)
+
+        val result = controller.selectedElement.value!!
+        val inkRight = result.inkBoundsEmu().right
+        assertTrue("잉크 right $inkRight 가 벽 7,560,000 에 닿아야 한다", inkRight in (7_560_000L - SLACK)..7_560_000L)
+        val followedY = topRight(result).y - startTopRight.y
+        assertTrue("끄는 모서리 y 이동 $followedY 가 포인터 y 1,726,400 을 따라야 한다", abs(followedY - 1_726_400L) <= SLACK)
+    }
+
+    // ========================================
+    // G11-2 · G11-3 · G11-4 증분 drag — 진동 · 무추종 · 역방향 없음 (M1 · M2)
+    // ========================================
+
+    /** 45° 정사각형 TOP_RIGHT 를 (+s, +s), s = 57,150 × k 로 벽 너머까지 — top 수열이 한 방향으로만 움직인다. */
+    @Test
+    fun `G11-2 incremental rotated corner drag past the wall does not oscillate`() = runTest {
+        val tops = dragRotatedSquare(HandlePosition.TOP_RIGHT, xSign = 1, ySign = 1).map { it.displayBoundsEmu().top }
+        assertMonotone("top", tops)
+    }
+
+    /** 45° 정사각형 TOP_RIGHT 를 (+s, −s) — 벽에 닿은 뒤에도 top 이 포인터 y(위쪽)를 따라 줄어든다. */
+    @Test
+    fun `G11-3 rotated corner dragged up along the wall follows the pointer`() = runTest {
+        val tops = dragRotatedSquare(HandlePosition.TOP_RIGHT, xSign = 1, ySign = -1).map { it.displayBoundsEmu().top }
+        assertNonIncreasing("top", tops)
+        assertTrue("마지막 top ${tops.last()} 이 처음 ${tops.first()} 보다 위여야 한다", tops.last() < tops.first())
+    }
+
+    /** 45° 정사각형 BOTTOM_RIGHT 를 (+s, +s) — 끄는 BR 모서리 y 가 포인터 y 와 반대로(위로) 가지 않는다. */
+    @Test
+    fun `G11-4 dragged bottom right corner does not move against the pointer`() = runTest {
+        val cornerYs = dragRotatedSquare(HandlePosition.BOTTOM_RIGHT, xSign = 1, ySign = 1).map { bottomRight(it).y }
+        assertNonDecreasing("BR corner y", cornerYs)
+    }
+
+    // ========================================
+    // G11-5 회전 없는 이미지 꼭짓점 — 변 앞 정지 없음 (M2)
+    // ========================================
+
+    /**
+     * 이미지 (5,500,000, 3,000,000)-(6,500,000, 4,000,000) BOTTOM_RIGHT (+s, −0.25s). 꼭짓점 배율
+     * `1 + (dx + dy)/2,000,000` 이라 right = 6,500,000 + (dx + dy)/2, 벽 반평면 `dx + dy ≤ 2,120,000`. s = 3,000,000 ·
+     * 5,000,000 은 dx + dy = 2,250,000 · 3,750,000 으로 벽 너머 → 투영이 벽에 닿는다.
+     */
+    @Test
+    fun `G11-5 unrotated image corner dragged past the wall reaches it even with a shrinking cross component`() = runTest {
+        for (s in listOf(3_000_000L, 5_000_000L)) {
+            val right = resizeImage(HandlePosition.BOTTOM_RIGHT, s, -s / 4).displayBoundsEmu().right
+            assertTrue("s=$s right $right 가 벽 7,560,000 에 닿아야 한다", right in (7_560_000L - SLACK)..7_560_000L)
+        }
+    }
+
+    /** 대조 — 직교 성분이 이미지를 키우는 방향은 순차 절차도 벽에서 멈춘다. */
+    @Test
+    fun `G11-5 control — growing cross component reaches the wall`() = runTest {
+        val right = resizeImage(HandlePosition.BOTTOM_RIGHT, 3_000_000L, 750_000L).displayBoundsEmu().right
+        assertTrue("right $right", right in (7_560_000L - SLACK)..7_560_000L)
+    }
+
+    /** 대조 — s = 2,000,000 은 dx + dy = 1,500,000 으로 벽 전이라 무clamp 항등 (right 7,250,000). */
+    @Test
+    fun `G11-5 control — pointer before the wall is identity`() = runTest {
+        assertEquals(7_250_000L, resizeImage(HandlePosition.BOTTOM_RIGHT, 2_000_000L, -500_000L).displayBoundsEmu().right)
+    }
+
+    // ========================================
+    // G11-6 회전 이미지 crop 꼭짓점 — 진동 없음 (M1)
+    // ========================================
+
+    /**
+     * 45° 이미지 crop (0.4, 0.4, 0.6, 0.6) 창의 CROP_TOP_RIGHT 를 (+s, +s), s = 57,150 × k 로 벽 너머까지 —
+     * top 수열이 한 방향으로만 움직인다.
+     */
+    @Test
+    fun `G11-6 rotated crop corner dragged past the wall does not oscillate`() = runTest {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
+            zOrder = 0,
+            referenceKey = "media/img-crop-rotated.png",
+            mimeType = "image/png",
+            transform = ElementTransform(rotation = 45f),
+            style = ImageStyle(crop = ImageCrop(0.4f, 0.4f, 0.6f, 0.6f))
+        )
+        documentFlow.value = documentWith(listOf(image))
+        val controller = imageController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        val grab = PointEMU(6_700_000L, 2_800_000L)
+
+        val tops = (0..22).map { k ->
+            val s = STEP * k
+            controller.crop(HandlePosition.CROP_TOP_RIGHT, grab, PointEMU(grab.x + s, grab.y + s))
+            controller.selectedElement.value!!.displayBoundsEmu().top
+        }
+
+        assertMonotone("crop top", tops)
+    }
+
+    // ========================================
+    // helpers
+    // ========================================
+
+    /** 45° 정사각형 (5,500,000, 3,000,000)-(6,500,000, 4,000,000) 을 [handle] 로 (xSign·s, ySign·s) 증분 drag. */
+    private fun kotlinx.coroutines.test.TestScope.dragRotatedSquare(
+        handle: HandlePosition,
+        xSign: Int,
+        ySign: Int
+    ): List<ShapeElement> {
+        val shape = rectangle(5_500_000, 3_000_000, 6_500_000, 4_000_000, 45f)
+        documentFlow.value = documentWith(listOf(shape))
+        val controller = shapeController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        return (1..30).map { k ->
+            val s = STEP * k
+            controller.resize(handle, xSign * s, ySign * s)
+            controller.selectedElement.value!!
+        }
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.resizeImage(handle: HandlePosition, dx: Long, dy: Long): ImageElement {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
+            zOrder = 0,
+            referenceKey = "media/img-fixture.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle.DEFAULT
+        )
+        documentFlow.value = documentWith(listOf(image))
+        val controller = imageController(backgroundScope)
+        controller.select(image.id)
+        controller.beginTransform()
+        controller.resize(handle, dx, dy)
+        return controller.selectedElement.value!!
+    }
+
+    private fun assertMonotone(label: String, values: List<Long>) {
+        val up = values.zipWithNext().all { (a, b) -> b - a >= -SLACK }
+        val down = values.zipWithNext().all { (a, b) -> b - a <= SLACK }
+        assertTrue("$label 수열이 한 방향이어야 한다: $values", up || down)
+    }
+
+    private fun assertNonIncreasing(label: String, values: List<Long>) {
+        assertTrue("$label 수열이 늘지 않아야 한다: $values", values.zipWithNext().all { (a, b) -> b - a <= SLACK })
+    }
+
+    private fun assertNonDecreasing(label: String, values: List<Long>) {
+        assertTrue("$label 수열이 줄지 않아야 한다: $values", values.zipWithNext().all { (a, b) -> b - a >= -SLACK })
+    }
+
+    private fun topRight(shape: ShapeElement): PointEMU = shape.transform.transformedCorners(shape.bounds)[1]
+
+    private fun bottomRight(shape: ShapeElement): PointEMU = shape.transform.transformedCorners(shape.bounds)[2]
+
+    private fun shapeController(scope: CoroutineScope) = ElementTransformController(
+        editorViewModel = editorViewModel,
+        rebuilder = ShapeElementRebuilder(),
+        elementType = ShapeElement::class,
+        scope = scope
+    )
+
+    private fun imageController(scope: CoroutineScope) = ElementTransformController(
+        editorViewModel = editorViewModel,
+        rebuilder = ImageElementRebuilder(),
+        elementType = ImageElement::class,
+        scope = scope
+    )
+
+    private fun rectangle(
+        left: Long,
+        top: Long,
+        right: Long,
+        bottom: Long,
+        rotation: Float,
+        offsetX: Long = 0L,
+        offsetY: Long = 0L
+    ): ShapeElement = ShapeElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(left, top, right, bottom),
+        zOrder = 0,
+        shapeType = ShapeType.RECTANGLE,
+        geometry = ShapeGeometry(vertices = listOf(PointEMU(left, top), PointEMU(right, bottom))),
+        style = ShapeStyle.DEFAULT,
+        transform = ElementTransform(offsetX = offsetX, offsetY = offsetY, rotation = rotation)
+    )
+
+    private fun documentWith(overlays: List<PageElement>): Document {
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val page = PermanentPage(
+            id = pageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = overlays,
+            flow = basePage.flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = base.id, pages = listOf<Page>(page), metadata = null)
+    }
+
+    private companion object {
+        /** 증분 drag 한 프레임 — 10px @160dpi. */
+        const val STEP = 57_150L
+
+        /** 단조성 · 벽 접촉 판정의 허용 오차 — 법선 후퇴 상한(256 EMU) 두 배. 1px = 5,715 EMU 보다 충분히 작다. */
+        const val SLACK = 512L
+    }
+}
