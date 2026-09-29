@@ -510,7 +510,7 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
-    // crop 창 — owner 페이지 변에서 멈춤 (P7)
+    // crop 창 — owner 페이지 변에서 멈춤
     // ========================================
 
     /**

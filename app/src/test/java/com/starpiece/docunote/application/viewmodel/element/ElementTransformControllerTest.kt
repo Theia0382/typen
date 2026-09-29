@@ -304,7 +304,7 @@ class ElementTransformControllerTest : BaseTest() {
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
         // ephemeral 누적 = additive (offset 합산 + rotation 합산). clamp 전 위치 (400, −150) 의 잉크 top 이
         // −150 으로 위쪽 벽 밖이라 offsetY 0 으로 clamp 되고, 잉크 left 400 은 페이지 안이라 offsetX 는 누적
-        // 그대로다 (D1=C · D8=B).
+        // 그대로다 (닿은 축만 멈춤 · 잉크 경계 판정).
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
         assertEquals(
@@ -315,7 +315,7 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     // ========================================
-    // move — owner 페이지 사각형 축별 clamp (D1=C)
+    // move — owner 페이지 사각형 축별 clamp
     // ========================================
 
     @Test
@@ -453,7 +453,7 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     // ========================================
-    // finishTransform — 놓는 순간 page 안으로 평행 이동 (D3=A)
+    // finishTransform — 놓는 순간 page 안으로 평행 이동
     // ========================================
 
     @Test

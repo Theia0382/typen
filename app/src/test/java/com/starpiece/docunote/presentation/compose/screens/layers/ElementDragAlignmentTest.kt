@@ -164,7 +164,7 @@ class ElementDragAlignmentTest : BaseTest() {
 
     /**
      * page 폭을 넘는 X 로 drag 해도 어댑터가 controller 에 넘기는 frame 증분에는 clamp 절단이 없어
-     * 이동 증분이 지속된다 — page-local clamp 였다면 page 폭 도달 후 Δx=0 로 정지(R8 절단). 마지막
+     * 이동 증분이 지속된다 — page-local clamp 였다면 page 폭 도달 후 Δx=0 로 정지(절단). 마지막
      * (page 폭 초과) 프레임 Δx>0 를 관측.
      *
      * 페이지 변에서 element 를 멈추는 벽 clamp 는 어댑터가 아니라 controller 의 몫이다 — controller 가

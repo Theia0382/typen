@@ -307,7 +307,7 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(pageId, captured.captured.pageId)
  assertImageElementEquals(
  expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (D1=C)
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (닿은 축만 멈춤)
  actual = captured.captured.element
  )
  // setDocument 직접 우회 path 폐기 — 호출 0.
@@ -384,7 +384,7 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(pageId, captured.captured.pageId)
  assertImageElementEquals(
  expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(offsetX = 207, offsetY = 207, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (−207, −207)-(1207, 1207) → (0, 0) (D3=A)
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 207, offsetY = 207, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (−207, −207)-(1207, 1207) → (0, 0) (회전은 놓는 순간 page 안으로)
  actual = captured.captured.element
  )
  }
@@ -465,7 +465,7 @@ class ImageViewModelTest : BaseTest() {
  assertNotNull(cached)
  assertImageElementEquals(
  expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (D1=C)
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (닿은 축만 멈춤)
  actual = cached!!
  )
  }

@@ -57,7 +57,7 @@ import org.junit.Test
 import kotlin.math.abs
 
 /**
- * cross-page element 이동 통합 정합 가드 (AC3 / D5-B relocate commit · 포인터 기준 페이지 전환).
+ * cross-page element 이동 통합 정합 가드 (relocate commit · 포인터 기준 페이지 전환).
  *
  * # 겨냥 결함
  *

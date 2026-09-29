@@ -344,7 +344,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 잉크 벽 clamp: 잉크 top 12,700 − 200 − 12,700 = −200 → 0 (D1=C · D8=B)
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 잉크 벽 clamp: 잉크 top 12,700 − 200 − 12,700 = −200 → 0 (닿은 축만 멈춤 · 잉크 경계 판정)
  actual = captured.captured.element
  )
  // setDocument 직접 우회 path 폐기 — 호출 0.
@@ -432,7 +432,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 208, offsetY = 208, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (12,492, 12,492)-(13,907, 13,907) (12,492.89 절사), 잉크(돌출 12,700) (−208, −208, …) → (0, 0) (D3=A · D8=B)
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 208, offsetY = 208, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (12,492, 12,492)-(13,907, 13,907) (12,492.89 절사), 잉크(돌출 12,700) (−208, −208, …) → (0, 0) (회전은 놓는 순간 page 안으로 · 잉크 경계 판정)
  actual = captured.captured.element
  )
  }
@@ -518,7 +518,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 잉크 벽 clamp: 잉크 top 12,700 − 200 − 12,700 = −200 → 0 (D1=C · D8=B)
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 잉크 벽 clamp: 잉크 top 12,700 − 200 − 12,700 = −200 → 0 (닿은 축만 멈춤 · 잉크 경계 판정)
  actual = cached!!
  )
  }
