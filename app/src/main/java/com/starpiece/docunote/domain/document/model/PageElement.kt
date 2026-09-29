@@ -131,6 +131,33 @@ fun PageElement.displayBoundsEmu(): RectEMU = when (this) {
 }
 
 /**
+ * element 의 **잉크 경계** — 표시 rect([displayBoundsEmu])를 선 잉크가 그 밖으로 나가는 만큼 넓힌 rect.
+ * 도형·이미지를 페이지 안에 두는 배치 판정의 입력이다(벽에 닿은 선이 잘리지 않게).
+ *
+ * 선택 메뉴 anchor · 되돌림 강조 · 뷰포트 착지 · hit 는 [displayBoundsEmu] 를 그대로 쓴다 — 이 함수는
+ * 배치 경계 전용이다.
+ *
+ * sealed `when` 으로 종류를 분기하며 `else` 가 없다 — 새 자식이 추가되면 이 함수가 그 종류의 잉크를
+ * 정하지 않는 한 컴파일이 실패한다.
+ *
+ * - [ShapeElement] — 외곽선 돌출량([ShapeElement.inkOutsetEmu])만큼 넓힌다.
+ * - [ImageElement] — 테두리 돌출량([ImageElement.inkOutsetEmu])만큼 넓힌다(테두리가 없으면 표시 rect 그대로).
+ * - [StrokeElement] — `bounds` 그대로. 손글씨는 배치 판정 대상이 아니다(페이지 밖으로 이어 그리는 것이
+ *   허용된 element).
+ *
+ * 돌출량 산식(cap · join · miter 한도 · 레거시 배율)은
+ * [com.starpiece.docunote.domain.shape.model.LineInkExtent] 가 단일 소유한다.
+ *
+ * @return 잉크 경계 (Page-local EMU).
+ * @see <a href="/Docs/Guidelines/element종류추가가이드">element 종류 추가 가이드</a>
+ */
+fun PageElement.inkBoundsEmu(): RectEMU = when (this) {
+    is StrokeElement -> bounds
+    is ShapeElement -> displayBoundsEmu().expand(inkOutsetEmu())
+    is ImageElement -> displayBoundsEmu().expand(inkOutsetEmu())
+}
+
+/**
  * 가시 경계([displayBoundsEmu])를 [page] 사각형 안으로 축별 평행 이동한 element — 용지 크기·방향
  * 변경이 페이지 밖에 놓이게 된 도형·이미지를 같은 명령 안에서 페이지 안으로 들일 때 쓴다.
  *

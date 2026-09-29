@@ -4,8 +4,10 @@ import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.LineInkExtent
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
 
 /**
  * 이미지 element ([PageElement] 의 sealed 자식 3/3).
@@ -160,4 +162,20 @@ class ImageElement(
         transform = transform.combine(ElementTransform(offsetX = deltaX, offsetY = deltaY)),
         style = style
     )
+
+    /**
+     * 테두리 잉크가 표시 rect([displayBoundsEmu]) 밖으로 나가는 축 방향 최대 돌출량 (EMU) — 잉크 경계
+     * ([inkBoundsEmu])의 확장 폭. 테두리가 없으면 0 이다.
+     *
+     * 테두리는 창 사각형에 그려지므로 직각 모서리([LineInkExtent.RIGHT_ANGLE_MITER_RATIO])의 닫힌 경로로
+     * [LineInkExtent.outsetEmu] 에 넘긴다(레거시 배율 `max(|scaleX|, |scaleY|)` 포함).
+     */
+    fun inkOutsetEmu(): Long = style.border?.let { border ->
+        LineInkExtent.outsetEmu(
+            line = border,
+            cornerMiterRatio = LineInkExtent.RIGHT_ANGLE_MITER_RATIO,
+            open = false,
+            scale = maxOf(abs(transform.scaleX), abs(transform.scaleY))
+        )
+    } ?: 0L
 }

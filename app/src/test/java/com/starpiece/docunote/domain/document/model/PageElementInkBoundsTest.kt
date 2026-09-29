@@ -1,0 +1,101 @@
+package com.starpiece.docunote.domain.document.model
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.LineJoin
+import com.starpiece.docunote.domain.shape.model.LineStyle
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import org.junit.Test
+
+/**
+ * [inkBoundsEmu] 단위 테스트 — 표시 rect 를 선 잉크 돌출량만큼 넓힌 배치 판정 경계.
+ *
+ * 기대값은 모두 수기 리터럴이다. 표시 rect 는 (1,000,000, 1,000,000)-(2,000,000, 2,000,000) 이고,
+ * 돌출량은 2pt = 12,700 · 8pt = 50,800 · 4pt 테두리 = 25,400 · 2pt MITER 사각형 = 17,961 이다.
+ */
+class PageElementInkBoundsTest {
+
+    private fun rectangle(style: ShapeStyle = ShapeStyle.DEFAULT, transform: ElementTransform = ElementTransform.IDENTITY) =
+        ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(1_000_000L, 1_000_000L), PointEMU(2_000_000L, 2_000_000L))
+            ),
+            style = style,
+            transform = transform
+        )
+
+    private fun image(style: ImageStyle = ImageStyle.DEFAULT) = ImageElement(
+        id = ElementId.generate(),
+        bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
+        zOrder = StackingTier.GRAPHICS.zOrder,
+        referenceKey = "media/fixture.png",
+        mimeType = "image/png",
+        style = style
+    )
+
+    @Test
+    fun `default shape ink widens the display rect by half the line width`() {
+        assertThat(rectangle().inkBoundsEmu()).isEqualTo(RectEMU(987_300L, 987_300L, 2_012_700L, 2_012_700L))
+    }
+
+    @Test
+    fun `thick shape line widens the ink further`() {
+        val shape = rectangle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f)))
+        assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(949_200L, 949_200L, 2_050_800L, 2_050_800L))
+    }
+
+    @Test
+    fun `miter rectangle uses the right angle upper bound`() {
+        val shape = rectangle(ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(joinStyle = LineJoin.MITER)))
+        assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(982_039L, 982_039L, 2_017_961L, 2_017_961L))
+    }
+
+    /** 오프셋 (+500,000, 0) 이 반영된 표시 rect (1,500,000, …)-(2,500,000, …) 를 기준으로 넓힌다. */
+    @Test
+    fun `ink follows the transformed display rect`() {
+        val shape = rectangle(transform = ElementTransform(offsetX = 500_000L))
+        assertThat(shape.displayBoundsEmu()).isEqualTo(RectEMU(1_500_000L, 1_000_000L, 2_500_000L, 2_000_000L))
+        assertThat(shape.inkBoundsEmu()).isEqualTo(RectEMU(1_487_300L, 987_300L, 2_512_700L, 2_012_700L))
+    }
+
+    @Test
+    fun `image without border keeps the display rect`() {
+        val plain = image()
+        assertThat(plain.inkOutsetEmu()).isEqualTo(0L)
+        assertThat(plain.inkBoundsEmu()).isEqualTo(plain.displayBoundsEmu())
+    }
+
+    @Test
+    fun `image border widens the ink`() {
+        val bordered = image(ImageStyle(border = LineStyle(width = 4f)))
+        assertThat(bordered.inkBoundsEmu()).isEqualTo(RectEMU(974_600L, 974_600L, 2_025_400L, 2_025_400L))
+    }
+
+    @Test
+    fun `stroke ink is its bounds`() {
+        val stroke = StrokeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(1_000_000L, 1_000_000L, 2_000_000L, 2_000_000L),
+            zOrder = StackingTier.HANDWRITING.zOrder,
+            penType = PenType.PEN,
+            color = 0xFF000000.toInt(),
+            baseWidth = 8f,
+            points = listOf(
+                StrokePoint(x = 1_000_000L, y = 1_000_000L, pressure = 1f, timestamp = 0L),
+                StrokePoint(x = 2_000_000L, y = 2_000_000L, pressure = 1f, timestamp = 1L)
+            )
+        )
+        assertThat(stroke.inkBoundsEmu()).isEqualTo(stroke.bounds)
+    }
+}

@@ -1,0 +1,123 @@
+package com.starpiece.docunote.domain.shape.model
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import org.junit.Test
+
+/**
+ * [LineInkExtent] 단위 테스트 — 선 잉크의 축 방향 최대 돌출량(보수적 상한) 산식.
+ *
+ * 기대값은 모두 수기 리터럴이다(1pt = 12,700 EMU, 올림).
+ * - 2pt ROUND/ROUND: 12,700 × 1 = 12,700
+ * - 8pt: 50,800 · 3.5pt: 22,225
+ * - 직각 MITER · SQUARE cap: 12,700 × √2 = 17,960.51… → 17,961
+ * - 레거시 배율 1.5: 12,700 × 1.5 = 19,050
+ */
+class LineInkExtentTest {
+
+    private val rectangle = listOf(PointEMU(1_000_000L, 1_000_000L), PointEMU(2_000_000L, 2_000_000L))
+
+    private fun shapeOutset(type: ShapeType, line: LineStyle, vertices: List<PointEMU> = rectangle, scale: Float = 1f) =
+        LineInkExtent.shapeOutsetEmu(type, vertices, line, scale)
+
+    @Test
+    fun `default 2pt round line sticks out by half its width`() {
+        assertThat(shapeOutset(ShapeType.RECTANGLE, LineStyle())).isEqualTo(12_700L)
+        assertThat(shapeOutset(ShapeType.ELLIPSE, LineStyle())).isEqualTo(12_700L)
+        assertThat(shapeOutset(ShapeType.LINE, LineStyle())).isEqualTo(12_700L)
+    }
+
+    @Test
+    fun `thicker lines scale linearly with width`() {
+        assertThat(shapeOutset(ShapeType.RECTANGLE, LineStyle(width = 8f))).isEqualTo(50_800L)
+        assertThat(shapeOutset(ShapeType.RECTANGLE, LineStyle(width = 3.5f))).isEqualTo(22_225L)
+    }
+
+    @Test
+    fun `butt cap and bevel join stay within half width`() {
+        val line = LineStyle(capStyle = LineCap.BUTT, joinStyle = LineJoin.BEVEL)
+        assertThat(shapeOutset(ShapeType.RECTANGLE, line)).isEqualTo(12_700L)
+        assertThat(shapeOutset(ShapeType.LINE, line)).isEqualTo(12_700L)
+    }
+
+    @Test
+    fun `miter join on right angle corners uses sqrt 2`() {
+        val miter = LineStyle(joinStyle = LineJoin.MITER)
+        assertThat(shapeOutset(ShapeType.RECTANGLE, miter)).isEqualTo(17_961L)
+        assertThat(shapeOutset(ShapeType.TEXT_BOX, miter)).isEqualTo(17_961L)
+        // 모서리가 없는 타원 · 한 구간 선에는 join 이 그려지지 않는다.
+        assertThat(shapeOutset(ShapeType.ELLIPSE, miter)).isEqualTo(12_700L)
+        assertThat(shapeOutset(ShapeType.LINE, miter)).isEqualTo(12_700L)
+    }
+
+    @Test
+    fun `square cap applies to open paths and to dashed closed paths only`() {
+        val square = LineStyle(capStyle = LineCap.SQUARE)
+        assertThat(shapeOutset(ShapeType.LINE, square)).isEqualTo(17_961L)
+        assertThat(shapeOutset(ShapeType.ARROW, square)).isEqualTo(17_961L)
+        // 닫힌 실선에는 끝점이 없어 cap 이 그려지지 않는다.
+        assertThat(shapeOutset(ShapeType.RECTANGLE, square)).isEqualTo(12_700L)
+        // 점선은 dash 끝마다 cap 이 그려진다.
+        assertThat(shapeOutset(ShapeType.RECTANGLE, square.copy(dashPattern = LineDash.DASH))).isEqualTo(17_961L)
+    }
+
+    /**
+     * 정수 좌표 삼각형 (0, 0)-(2,000,000, 0)-(1,000,000, 1,732,051) — 꼭짓점 각이 60° 에서 아주 조금 작아
+     * 비율이 2.00000017 이다 → 12,700 × 2.00000017 = 25,400.0021 → 올림 25,401.
+     */
+    @Test
+    fun `near equilateral polygon miter uses the sharpest corner within the limit`() {
+        val triangle = listOf(PointEMU(0L, 0L), PointEMU(2_000_000L, 0L), PointEMU(1_000_000L, 1_732_051L))
+        assertThat(shapeOutset(ShapeType.POLYGON, LineStyle(joinStyle = LineJoin.MITER), triangle)).isEqualTo(25_401L)
+    }
+
+    /**
+     * 사각형 (0, 0)-(176,327, 0)-(176,327, 100,000)-(0, 1,100,000): 모서리 90° · 90° · 170° · 10°.
+     * 10° 는 비율 1/sin5° = 11.47 > 4 라 BEVEL(1), 170° 는 1.0038, 90° 는 √2 → 최댓값 √2 → 17,961.
+     */
+    @Test
+    fun `polygon corner beyond the miter limit is bevelled`() {
+        val quad = listOf(
+            PointEMU(0L, 0L),
+            PointEMU(176_327L, 0L),
+            PointEMU(176_327L, 100_000L),
+            PointEMU(0L, 1_100_000L)
+        )
+        assertThat(shapeOutset(ShapeType.POLYGON, LineStyle(joinStyle = LineJoin.MITER), quad)).isEqualTo(17_961L)
+    }
+
+    /**
+     * 모서리 각은 base 정점으로 잰다 — 직각이등변삼각형 (0, 0)-(1,000,000, 0)-(0, 1,000,000) 의 45° 모서리
+     * 비율 1/sin22.5° = 2.6131 × 12,700 × 배율 3 = 99,560.1 → 99,561. 배율을 곱한 좌표(y × 3)로 재면
+     * 18.4° 모서리가 한도를 넘어 BEVEL 이 되고 71.6° 모서리 비율 1.7105 로 65,161 이 나온다 — 그 값이면 결함.
+     */
+    @Test
+    fun `polygon corners are measured on base vertices before legacy scale`() {
+        val triangle = listOf(PointEMU(0L, 0L), PointEMU(1_000_000L, 0L), PointEMU(0L, 1_000_000L))
+        assertThat(shapeOutset(ShapeType.POLYGON, LineStyle(joinStyle = LineJoin.MITER), triangle, scale = 3f))
+            .isEqualTo(99_561L)
+    }
+
+    @Test
+    fun `legacy scale multiplies the outset`() {
+        assertThat(shapeOutset(ShapeType.RECTANGLE, LineStyle(), scale = 1.5f)).isEqualTo(19_050L)
+    }
+
+    @Test
+    fun `degenerate polygon vertices fall back to no miter`() {
+        val collapsed = listOf(PointEMU(0L, 0L), PointEMU(0L, 0L), PointEMU(1_000_000L, 0L))
+        assertThat(LineInkExtent.polygonMiterRatio(collapsed)).isEqualTo(1.0)
+    }
+
+    @Test
+    fun `non positive or nan width has no outset`() {
+        assertThat(shapeOutset(ShapeType.RECTANGLE, LineStyle(width = 0f))).isEqualTo(0L)
+        assertThat(shapeOutset(ShapeType.RECTANGLE, LineStyle(width = -2f))).isEqualTo(0L)
+        assertThat(shapeOutset(ShapeType.RECTANGLE, LineStyle(width = Float.NaN))).isEqualTo(0L)
+    }
+
+    @Test
+    fun `miter limit matches the android paint default`() {
+        assertThat(LineInkExtent.MITER_LIMIT).isEqualTo(4f)
+    }
+}
