@@ -15,10 +15,10 @@ import kotlin.math.sqrt
  * 머문다 — 벽에 닿은 선이 잘리지 않는다. 이 object 는 사각형(과 사각형을 내는 함수)만 받으며, 어떤 경계를
  * 넘길지는 호출측이 정한다(배치 경로는 모두 잉크 경계를 넘긴다).
  *
- * 이동·리사이즈·crop·회전 커밋·용지 변경이 모두 이 object 의 세 함수로만 그 규칙을 판정·집행한다 — 평행
- * 이동([translationInto]), 초과량 비악화 판정([overflowNotIncreased]), 리사이즈·crop 의 벽 따라 미끄러짐
- * ([nearestAllowedDelta]). 산식은 이 한 곳에 있으며, 다른 배치 경로도 경계 산식을 따로 두지 않고 이 함수들을
- * 쓴다.
+ * 이동·리사이즈·crop·회전 커밋·스타일 변경 커밋·도형 그리기 확정·용지 변경이 모두 이 object 의 세 함수로만
+ * 그 규칙을 판정·집행한다 — 평행 이동([translationInto]), 초과량 비악화 판정([overflowNotIncreased]),
+ * 리사이즈·crop 의 벽 따라 미끄러짐([nearestAllowedDelta]). 산식은 이 한 곳에 있으며, 다른 배치 경로도 경계
+ * 산식을 따로 두지 않고 이 함수들을 쓴다.
  *
  * # 페이지보다 큰 축
  *

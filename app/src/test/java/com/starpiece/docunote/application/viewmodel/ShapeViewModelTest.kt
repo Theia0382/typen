@@ -280,7 +280,8 @@ class ShapeViewModelTest : BaseTest() {
  @Test
  fun `updateSelectedStyle — style 교체 element 로 단일 ReplaceOverlay dispatch`() = runTest {
  // Arrange — single page + single shape overlay (DEFAULT style).
- val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ // 벽과 무관한 스타일 교체 검증 — 새 8pt 선의 잉크(돌출 50,800)가 페이지 안에 들도록 모서리에서 띄운 fixture.
+ val shape = shapeElementAt(left = 1_000_000, top = 1_000_000, right = 1_001_000, bottom = 1_001_000)
  documentFlow.value = documentWithOverlays(listOf(shape))
  shapeViewModel.selectShape(shape.id)
 

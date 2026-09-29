@@ -524,9 +524,9 @@ class ElementTransformController<E : PageElement>(
      *
      * # 놓는 순간 page 안 평행 이동
      *
-     * 변경이 있는 세션을 커밋할 때 창의 잉크 경계를 owner 페이지 사각형 안으로 평행 이동해 커밋합니다 —
-     * 창을 넓히는 조작은 [crop] 이 page 변에서 멈추지만, grab 시점에 이미 page 밖이던 이미지를 줄인 창은
-     * 여전히 밖일 수 있어 여기서 들어옵니다. 무변경 세션은 dispatch 0 그대로입니다.
+     * 변경이 있는 세션을 커밋할 때 창의 잉크 경계를 owner 페이지 사각형 안으로 평행 이동해 커밋합니다
+     * ([replace] 가 커밋 직전에 집행) — 창을 넓히는 조작은 [crop] 이 page 변에서 멈추지만, grab 시점에 이미
+     * page 밖이던 이미지를 줄인 창은 여전히 밖일 수 있어 여기서 들어옵니다. 무변경 세션은 dispatch 0 그대로입니다.
      *
      * CROPPING 이 아니면 no-op (오호출 방어).
      */
@@ -538,8 +538,9 @@ class ElementTransformController<E : PageElement>(
             val changed = ephemeral.bounds != base.bounds ||
                 rebuilder.currentCrop(ephemeral) != rebuilder.currentCrop(base)
             if (changed) {
-                // 줄인 창이 page 밖에 남았으면(grab 시점에 이미 밖이던 이미지) page 안으로 평행 이동해 커밋.
-                replace(placedInOwnerPage(ephemeral))
+                // 줄인 창이 page 밖에 남았으면(grab 시점에 이미 밖이던 이미지) replace 가 page 안으로 평행
+                // 이동해 커밋한다.
+                replace(ephemeral)
             }
         }
         _mode.value = ElementTransformMode.SELECTED
@@ -572,18 +573,32 @@ class ElementTransformController<E : PageElement>(
      *
      * drag 라이프사이클을 거치지 않는 단발 element 교체(예: 스타일 변경) 의 진입점입니다. owner
      * pageId 는 [Document.findOwnerPageId] 로 식별하며, null 이면 no-op (선택 ↔ document race
-     * 보존 — 핸들 캐시도 무갱신). dispatch 는 동기로 끝난다(editor Spec §11.6 `I-EE9`) — 반환
-     * 시점에 document 는 이미 [updated] 를 담는다. 조작 mode 가 아닐 때(스타일 변경 등) 관찰자는
-     * 같은 element 로 재정합을 마쳤고, [commitCrop] 처럼 CROPPING 중에 불리면 관찰자는 그 emit 을
-     * 건너뛰었으며 [selectedElement] 는 이미 [updated] 다. 어느 쪽이든 뒤이은 [selectedElement]
-     * 대입(다음 줄)은 같은 값을 명시로 다시 적는 것입니다.
+     * 보존 — 핸들 캐시도 무갱신).
+     *
+     * # 커밋 직전 page 안 평행 이동
+     *
+     * dispatch 직전 [updated] 의 잉크 경계를 dispatch 대상 owner 페이지 사각형 안으로 축별 평행 이동합니다 —
+     * 두께 · cap · join · 이미지 테두리 추가로 잉크가 벽 밖이 되었거나, 잉크가 이미 밖이던 element 는 어떤
+     * 스타일 변경에서든 페이지 안으로 들어옵니다(색만 바꿔도). 이미 안이면 같은 인스턴스를 커밋합니다. 기준
+     * 사각형은 dispatch 대상과 같은 owner 에서 얻습니다 — 출처를 둘로 만들지 않습니다.
+     *
+     * dispatch 는 동기로 끝난다(editor Spec §11.6 `I-EE9`) — 반환 시점에 document 는 이미 평행 이동한
+     * 인스턴스를 담는다. 조작 mode 가 아닐 때(스타일 변경 등) 관찰자는 그 element 로 재정합을 마쳤고,
+     * [commitCrop] 처럼 CROPPING 중에 불리면 관찰자는 그 emit 을 건너뛴다. 어느 쪽이든 뒤이은
+     * [selectedElement] 대입(다음 줄)이 핸들을 커밋한 인스턴스에 맞춘다.
      *
      * @param updated 교체할 완성 element (id 는 기존 선택 element 와 동일).
      */
     fun replace(updated: E) {
-        val ownerPageId = editorViewModel.document.value.findOwnerPageId(updated.id) ?: return
-        editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updated))
-        _selectedElement.value = updated
+        val document = editorViewModel.document.value
+        val ownerPageId = document.findOwnerPageId(updated.id) ?: return
+        // dispatch 대상과 같은 owner 의 페이지 사각형으로 커밋 직전 평행 이동 — 스타일 변경으로 잉크가 벽 밖이
+        // 되었거나 잉크가 이미 밖이던 element 를 페이지 안으로 들인다.
+        val placed = document.findPage(ownerPageId)?.pageSettings?.pageSize?.toRectEMU()
+            ?.let { page -> placedIn(updated, page) }
+            ?: updated
+        editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, placed))
+        _selectedElement.value = placed
     }
 
     /**
@@ -802,7 +817,12 @@ class ElementTransformController<E : PageElement>(
      */
     private fun placedInOwnerPage(element: E): E {
         val ownerRect = ownerPageRect() ?: return element
-        val shift = ElementPagePlacement.translationInto(element.inkBoundsEmu(), ownerRect)
+        return placedIn(element, ownerRect)
+    }
+
+    /** [element] 의 잉크 경계를 [page] 사각형 안으로 축별 평행 이동한 element — 이미 안이면 같은 인스턴스. */
+    private fun placedIn(element: E, page: RectEMU): E {
+        val shift = ElementPagePlacement.translationInto(element.inkBoundsEmu(), page)
         if (shift.x == 0L && shift.y == 0L) return element
         return rebuilder.rebuildMoved(element, shift.x, shift.y)
     }

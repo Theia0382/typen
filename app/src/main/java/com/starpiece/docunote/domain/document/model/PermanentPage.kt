@@ -43,8 +43,9 @@ import kotlinx.serialization.Serializable
  *   (별도 init 검증 0).
  * - **I-P6** (도형·이미지의 잉크 경계([inkBoundsEmu] — 표시 rect 를 선 잉크 돌출만큼 넓힌 경계)는
  *   페이지 사각형 안 — 페이지보다 큰 축은 페이지를 덮음):
- *   모델 검증이 아니라 UI 발행 경계에서 집행한다 — 조작 커밋(`ElementTransformController`)과 용지
- *   변경 명령([translatedIntoPage])이 페이지 안으로 들인다. 생성자·로드는 보정·검증하지 않는다.
+ *   모델 검증이 아니라 UI 발행 경계에서 집행한다 — 조작 커밋과 스타일 변경 커밋
+ *   (`ElementTransformController`), 도형 그리기 확정(`ShapeViewModel`), 용지 변경 명령([translatedIntoPage])이
+ *   페이지 안으로 들인다. 생성자·로드는 보정·검증하지 않는다.
  *   손글씨는 페이지와 부분 교차를 허용하며 용지 변경으로 완전히 밖에 놓일 수 있다.
  *
  * # Domain Layer 순수성
