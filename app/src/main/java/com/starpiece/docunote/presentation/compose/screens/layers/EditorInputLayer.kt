@@ -674,6 +674,9 @@ fun EditorInputLayer(
  * @property previousHit 직전 프레임 content-global unzoomed EMU 좌표 (move / rotate frame-증분 base).
  * @property rotationCenter 회전 중심 content-global unzoomed EMU (handle-rotate frame-증분 각도
  *   산출용, grab 시점 1회 캐시). owner pageId 기준으로 승격한다.
+ * @property pointerBandPageId 직전 프레임 포인터가 놓였던 band(세로 누적으로 고른 page) — 이동
+ *   중 페이지 전환을 "포인터 band 가 바뀌는 순간" 으로 판정하는 기준. grab 시점의 grab 지점 band 로
+ *   seed 한다([reattributeOwnerToPointerBand]).
  */
 internal class ElementManipulationSession {
     var activeController: ElementTransformController<*>? = null
@@ -681,6 +684,7 @@ internal class ElementManipulationSession {
     var grabHit: PointEMU? = null
     var previousHit: PointEMU? = null
     var rotationCenter: PointEMU? = null
+    var pointerBandPageId: PageId? = null
 }
 
 /**
@@ -3285,6 +3289,10 @@ internal fun executeElementGrab(
     )
     session.grabHit = grabGlobal
     session.previousHit = grabGlobal
+    // 페이지 전환 판정 기준 seed — grab 지점이 놓인 band. owner 밖 band 에서 다시 잡은 선택
+    // element(돌출부 재-grab)는 owner 가 아니라 이 band 가 기준이라, 포인터가 경계를 넘기 전에는
+    // 페이지가 바뀌지 않는다.
+    session.pointerBandPageId = pointerBandOf(grabGlobal, documentProvider, inputCoordinateResolver, dpi)
     controller.beginTransform()
     // rotation center (owner-local anchor) → content-global : grab base 의 라이브 owner pageId 재사용.
     // 핸들 grab·body self re-grab 의 grabBase.pageId 는 element owner 이므로 owner offset 이 정확히
@@ -3419,7 +3427,7 @@ internal fun executeElementDrag(
         grabbedHandle != null && grabbedHandle.isCropHandle() -> {
             // crop 편집 — content-global 두 hit 점(grab·cur)을 그대로 controller 에 전달한다(grab-base).
             // crop 분기는 resize 분기 **앞**에 둔다: CROP_* 도 grabbedHandle != null 이라 뒤에 두면
-            // resize 로 오라우팅된다. crop 은 move 전용 cross-page 재귀속(reattributeOwnerIfCrossedBand)을
+            // resize 로 오라우팅된다. crop 은 move 전용 cross-page 재귀속(reattributeOwnerToPointerBand)을
             // 호출하지 않아 항상 same-page — commitCrop 이 단일 ReplaceOverlay 로 커밋한다. 두 점의 좌표
             // 정합·선형 역변환(S⁻¹R⁻¹)은 application(controller.crop) 이 전담한다 — resize 의 raw delta
             // 전달과 비대칭이다.
@@ -3447,88 +3455,78 @@ internal fun executeElementDrag(
             controller.move(frameDeltaX, frameDeltaY)
             session.previousHit = curHit
             // cross-page 동적 재귀속 (move 분기 한정) — move 직후 · 렌더 전 원자 평가.
-            reattributeOwnerIfCrossedBand(controller, documentProvider, inputCoordinateResolver, dpi)
+            reattributeOwnerToPointerBand(controller, session, curHit, documentProvider, inputCoordinateResolver, dpi)
         }
     }
 }
 
 /**
- * `ElementDragTo` **move** 분기의 cross-page 동적 재귀속 — [ElementTransformController.move] 직후
- * live ephemeral element 의 중심(bounds center, 현 owner page-local)을 content-global 로 승격해
- * 어느 band 에 속하는지 재판정하고, 현 ephemeral owner 와 다른 band 로 넘어갔으면
- * [ElementTransformController.rebaseOwner] 로 owner 를 그 band 로 옮기고 effective 위치를 새 owner
- * page-local 로 정합한다(transform.offset 누적, base geometry 불변; dispatch 0 — release 시 relocate commit).
+ * `ElementDragTo` **move** 분기의 cross-page 동적 재귀속 — **포인터**가 놓인 band(세로 누적으로 고른
+ * page)가 직전 프레임과 달라지는 순간, 그 band 가 현 ephemeral owner 와 다르면
+ * [ElementTransformController.rebaseOwner] 로 owner 를 그 band 로 옮긴다. controller 는 effective 위치를
+ * 새 owner page-local 로 재기준(transform.offset 누적, base geometry 불변)한 뒤 새 owner 페이지 사각형
+ * 안으로 들인다 — element 는 포인터가 넘어간 페이지 안에 놓인다(dispatch 0 — release 시 relocate
+ * commit).
  *
- * transform.offset 누적은 element 의 절대 content 위치를 보존하는 **순수 좌표계 이동**(page 간 상수
- * 원점 차분과 상쇄)이므로, session anchor([ElementManipulationSession.grabHit] /
- * [ElementManipulationSession.previousHit] / [ElementManipulationSession.rotationCenter], 모두
- * content-global) 는 owner 재귀속에 불변이라 재-seed 가 불필요하다. 결과로 element 의 effective 위치가
- * 항상 현 owner page 안에 머물러 ephemeral 렌더 레이어의 owner 원점 주입과 정합한다.
+ * **판정 기준이 element 중심이 아니라 포인터인 이유**: 이동은 owner 페이지 사각형 안으로 clamp 되므로
+ * 페이지보다 작은 element 의 중심은 페이지 경계를 넘을 수 없다 — 중심 기준이면 페이지 전환이 일어나지
+ * 않는다.
+ *
+ * **"바뀌는 순간" 인 이유**: 포인터 band 와 owner 를 매 프레임 비교하지 않는다. 선택 element 는 owner 밖
+ * band 에서 다시 잡힐 수 있고(페이지 밖으로 돌출한 부분 — page-agnostic self-hit), 그 비교는 포인터가
+ * 아무 경계도 넘지 않았는데 첫 프레임에 페이지를 옮긴다. band 기준은 [ElementManipulationSession.pointerBandPageId]
+ * (grab 시점 grab 지점 band 로 seed)이며 매 프레임 갱신한다.
+ *
+ * Δ원점의 X 는 다른 원점 소비 경로([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] /
+ * [InputCoordinateResolver.pageLocalToContentGlobalEMU])와 같은 EMU 원점 항(각 원점을 EMU 화한 뒤
+ * 감산)이라 px→EMU 절삭 왕복이 끼지 않고, Y 는 px 차를 먼저 구한 뒤 EMU 화한다. session anchor
+ * ([ElementManipulationSession.grabHit] / [ElementManipulationSession.previousHit] /
+ * [ElementManipulationSession.rotationCenter])는 모두 content-global 이라 owner 재귀속에 불변이다.
  *
  * **move 분기 한정 근거**: cross-page resize / rotate 는 지원 capability 범위 밖이므로 편입하지
- * 않는다 — oversized resize element 는 owner page-local geometry 로 남아, owner page 경계에서
- * committed clip 된다(element clip 기준은 텍스트용 contentArea 가 아니라 owner page bounds 다).
- * 조작 중(ephemeral) 레이어는 clip 을 적용하지 않는 계약이라 드래그 중에는 page 밖 부분까지
- * 가시이고, commit 시 page 경계에서 절단되는 시각 전환이 나타난다 — 조작 중 전체 가시를 배치
- * 미리보기 affordance 로 유지하는 의도된 계약이다.
- *
- * 판정 소스는 element 의 **현 실제(가시) 중심**이다 — [ElementTransformController.move] 는 base
- * geometry ([PageElement.bounds]) 를 고정한 채 [ElementTransform] offset 에 이동을 누적하므로, 실제
- * 중심은 base center 에 offset 을 더한 값이다(raw bounds center 는 grab 시점에 고정되어 크로싱을
- * 감지하지 못한다). 이 중심 산술을 회전/리사이즈 pivot 과 공유해
- * [ElementTransformController.rotationCenter] 에 위임한다 — 이미지·도형 공히 pivot 이 가시 crop-window
- * 중심(bounds 중심) + offset 이라 가시 중심과 일치한다(crop 이미지도 pivot 이 bounds 중심이므로 band
- * 재귀속이 가시 crop-window 중심 기준으로 판정된다). presentation 은 band
- * 판정만 하고 transform 산술을 재유도하지 않는다(DRY/SSoT, element 타입 분기 0 → OCP). 판정 시점은
- * move 직후 동일 프레임(렌더가 읽기 전 원자 완결)이다. band 순회는
- * [InputCoordinateResolver.contentPixelToPageLocalEMU] (IDENTITY transform 하에서 content pixel ==
- * content-global) 에, owner 원점은 [InputCoordinateResolver.pageOriginContentPx] SSoT 에 위임한다
- * (신규 누적 loop 0, DRY). 재귀속은 프레임당 조건부 1회 — band 가 실제로 바뀔 때만.
+ * 않는다 — resize·rotate 는 owner page-local geometry 로 남는다. 조작 중(ephemeral) 레이어는 clip 을
+ * 적용하지 않는 계약이라 회전 중에는 page 밖 부분까지 보이고, 놓는 순간의 처리는 controller 가 한다.
  */
-private fun reattributeOwnerIfCrossedBand(
+private fun reattributeOwnerToPointerBand(
     controller: ElementTransformController<*>,
+    session: ElementManipulationSession,
+    pointerGlobal: PointEMU,
     documentProvider: () -> Document,
     inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float
 ) {
+    val newBand = pointerBandOf(pointerGlobal, documentProvider, inputCoordinateResolver, dpi) ?: return
+    val previousBand = session.pointerBandPageId
+    session.pointerBandPageId = newBand
+    if (previousBand == null || newBand == previousBand) return
+
     val oldOwner = controller.ephemeralOwnerPageId.value ?: return
-    val old = inputCoordinateResolver.pageOriginContentPx(documentProvider(), oldOwner, dpi) ?: return
-
-    // element 의 **현 실제(가시) 중심**(owner page-local) → content-global content pixel (owner
-    // 원점 가산). move 는 base geometry([bounds]) 를 고정한 채 [ElementTransform.offset] 에
-    // 누적되므로(ShapeElementRebuilder/ImageElementRebuilder.rebuildMoved), 현 실제 중심은
-    // base center 에 offset 을 더한 값이다 — raw [bounds] center 는 grab 시점 위치에 고정되어
-    // 크로싱을 감지하지 못한다. 이 중심을 회전/리사이즈 pivot 과 공유해 controller.rotationCenter()
-    // (rebuilder SSoT) 에 위임한다 — 이미지·도형 공히 bounds 중심 + offset(=가시 crop-window 중심)이라
-    // crop 이미지도 band 재귀속이 가시 중심 기준으로 판정된다. transform 산술 재유도·element 타입 분기 없음.
-    val effectiveCenter = controller.rotationCenter() ?: return
-    val centerContentPxX = CoordinateSystem.emuToPixel(effectiveCenter.x, dpi) + old.x
-    val centerContentPxY = CoordinateSystem.emuToPixel(effectiveCenter.y, dpi) + old.y
-
-    // content-global center 가 속한 band 재판정 — IDENTITY transform 이라 content pixel 이 곧
-    // content-global. band 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 세로 Y 누적
-    // 소속 판정으로만 결정되므로 X 는 band 선택에 무영향이다(원점 X 가산은 content-global 정합을
-    // 위한 것일 뿐, band 판정 술어가 X 를 읽지 않는다).
-    val newBand = inputCoordinateResolver.contentPixelToPageLocalEMU(
-        document = documentProvider(),
-        contentX = centerContentPxX,
-        contentY = centerContentPxY,
-        dpi = dpi,
-        transformStateProvider = { TransformState.IDENTITY },
-        transformOriginScreenXProvider = { 0f },
-        transformOriginScreenYProvider = { 0f }
-    )?.pageId ?: return
-
     if (newBand == oldOwner) return
-
-    // Δ원점 = old/new owner 원점 차분을 EMU 로 — transform.offset 에 누적해 effective 위치를 새
-    // owner page-local 로 정합하되 절대 content 위치는 불변(page 간 상수 원점 차분과 상쇄). X 는
-    // 다른 원점 소비 경로([InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] /
-    // [InputCoordinateResolver.pageLocalToContentGlobalEMU])와 같은 EMU 원점 항(각 원점을 EMU 화한
-    // 뒤 감산)이라 px→EMU 절삭 왕복이 끼지 않고, Y 는 px 차를 먼저 구한 뒤 EMU 화한다.
+    val old = inputCoordinateResolver.pageOriginContentPx(documentProvider(), oldOwner, dpi) ?: return
     val new = inputCoordinateResolver.pageOriginContentPx(documentProvider(), newBand, dpi) ?: return
     val deltaXEmu = CoordinateSystem.pixelToEMU(old.x, dpi) - CoordinateSystem.pixelToEMU(new.x, dpi)
     val deltaYEmu = CoordinateSystem.pixelToEMU(old.y - new.y, dpi)
     controller.rebaseOwner(newBand, deltaXEmu, deltaYEmu)
 }
+
+/**
+ * content-global EMU 점이 놓인 band(세로 누적으로 고른 page) — [InputCoordinateResolver.contentPixelToPageLocalEMU]
+ * 를 IDENTITY transform 으로 불러(content pixel 이 곧 content-global) 그 `pageId` 를 돌려준다. band 는
+ * 세로 위치로만 정해지므로 X 가 좁은 페이지 옆 회색이어도 그 행의 페이지다. 문서 세로 extent 밖이면
+ * null.
+ */
+private fun pointerBandOf(
+    pointGlobal: PointEMU,
+    documentProvider: () -> Document,
+    inputCoordinateResolver: InputCoordinateResolver,
+    dpi: Float
+): PageId? = inputCoordinateResolver.contentPixelToPageLocalEMU(
+    document = documentProvider(),
+    contentX = CoordinateSystem.emuToPixel(pointGlobal.x, dpi),
+    contentY = CoordinateSystem.emuToPixel(pointGlobal.y, dpi),
+    dpi = dpi,
+    transformStateProvider = { TransformState.IDENTITY },
+    transformOriginScreenXProvider = { 0f },
+    transformOriginScreenYProvider = { 0f }
+)?.pageId
 

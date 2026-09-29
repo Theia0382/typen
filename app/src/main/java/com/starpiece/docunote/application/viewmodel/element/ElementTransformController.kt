@@ -4,11 +4,14 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.enabledReorders
 import com.starpiece.docunote.domain.document.findOwnerPageId
+import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -145,8 +148,8 @@ class ElementTransformController<E : PageElement>(
      * - **[select]**: 선택 element 의 committed owner 로 seed (동일 type element 간 전환 시 이전
      *   선택의 stale owner 잔류 차단 — [select] 가 동일 type 을 deselect 하지 않으므로 필수).
      * - **[beginTransform]** (grab): committed owner 로 (재)seed.
-     * - **[rebaseOwner]** (mid-drag 재귀속): 넘어간 band 로 갱신 + effective 위치를 새 owner
-     *   page-local 로 정합(transform.offset 누적, base geometry 불변).
+     * - **[rebaseOwner]** (mid-drag 재귀속): 포인터가 넘어간 band 로 갱신 + effective 위치를 새 owner
+     *   page-local 로 정합(transform.offset 누적, base geometry 불변)한 뒤 새 owner 페이지 안으로 들임.
      * - **commit 인계**(ephemeral-active 창 종료): [finishTransform] 은 ephemeral owner 를 지우지
      *   않는다. 커밋 dispatch 는 동기로 끝나고(editor Spec §11.6 `I-EE9`), 그동안 관찰자는 mode 가
      *   아직 조작 중이라 그 emit 을 건너뛴다. release 직후 ephemeral owner 는 커밋 뒤 committed
@@ -186,6 +189,20 @@ class ElementTransformController<E : PageElement>(
      */
     private var cropSessionBase: E? = null
 
+    /**
+     * 이동 drag 의 **clamp 전 위치** — 포인터를 그대로 따른 element.
+     *
+     * [move] 는 frame 증분을 이 위치에 누적하고, 이 위치를 owner 페이지 사각형 안으로 들인 결과를
+     * ephemeral([selectedElement])로 낸다. clamp 된 ephemeral 에 증분을 누적하면 벽에 붙은 뒤 손가락을
+     * 되돌리는 순간 element 가 곧바로 벽에서 떨어져 잡은 지점과 손가락이 어긋나므로, 누적은 여기에
+     * 한다 — 손가락이 잡은 지점으로 돌아와야 element 가 벽에서 떨어진다.
+     *
+     * [beginTransform] 에서 선택 element 로 seed 한다. 비어 있으면(grab 없이 호출된 [move]) 현재
+     * ephemeral 에서 시작한다. 이동이 아닌 조작([resize]·[rotate])과 조작 종료([finishTransform]·
+     * [cancelTransform]·[deselect]·[select])에서 비운다.
+     */
+    private var dragIntent: E? = null
+
     // ==================== 공통 표면 ====================
 
     /**
@@ -204,6 +221,7 @@ class ElementTransformController<E : PageElement>(
         // 이전 element 의 stale ephemeral owner 가 잔류해 owner 원점 오배치를 유발한다.
         _ephemeralOwnerPageId.value = document.findOwnerPageId(id)
         _mode.value = ElementTransformMode.SELECTED
+        dragIntent = null
     }
 
     /**
@@ -218,6 +236,7 @@ class ElementTransformController<E : PageElement>(
         _ephemeralOwnerPageId.value = null
         _mode.value = ElementTransformMode.IDLE
         grabSnapshot = null
+        dragIntent = null
         // crop 세션 base 도 대칭 정리 — 배선상 deselect 전 commitCrop 이 선행하나, 세션이 commit/
         // cancel 을 거치지 않고 이탈해도 stale element 참조가 dangling 하지 않도록 정리한다.
         cropSessionBase = null
@@ -322,12 +341,17 @@ class ElementTransformController<E : PageElement>(
     /**
      * 이동 — [rebuilder.rebuildMoved] 위임, ephemeral 갱신 (dispatch 0).
      *
-     * frame-증분 [deltaX] / [deltaY] 를 직전 ephemeral 에 누적합니다(additive = total 동치).
+     * frame-증분 [deltaX] / [deltaY] 를 clamp 전 위치([dragIntent])에 누적하고(additive = total
+     * 동치), 그 위치의 가시 경계를 owner 페이지 사각형 안으로 축별 평행 이동한 결과를 ephemeral 로
+     * 냅니다 — 페이지 변에 닿은 축만 멈추고 다른 축은 포인터를 따릅니다. 페이지보다 큰 축은 페이지를
+     * 덮는 범위에서만 움직입니다([ElementPagePlacement.translationInto]).
      */
     fun move(deltaX: Long, deltaY: Long) {
         val current = _selectedElement.value ?: return
         _mode.value = ElementTransformMode.MOVING
-        _selectedElement.value = rebuilder.rebuildMoved(current, deltaX, deltaY)
+        val intent = rebuilder.rebuildMoved(dragIntent ?: current, deltaX, deltaY)
+        dragIntent = intent
+        _selectedElement.value = placedInOwnerPage(intent)
     }
 
     /**
@@ -335,16 +359,17 @@ class ElementTransformController<E : PageElement>(
      * [deltaYEmu] 를 [rebuilder.rebuildMoved] 로 transform.offset 에 누적해 effective 위치를 새 owner
      * page-local 로 정합시킨다 (base geometry/vertices 불변, dispatch 0).
      *
-     * mid-drag band-crossing 에서 element 중심이 다른 band 로 넘어갈 때 입력 레이어가 호출한다
+     * 이동 drag 중 포인터가 다른 band 로 넘어갈 때 입력 레이어가 호출한다
      * ([deltaXEmu] = `pixelToEMU(origin(oldOwner).x) - pixelToEMU(origin(newOwner).x)`, [deltaYEmu] =
-     * `pixelToEMU(origin(oldOwner).y - origin(newOwner).y)`). transform.offset 에 두 delta 를 더해
-     * effective 위치를 새 owner page-local 로 재기준하되 **절대 content 위치는 불변**이다(page 간
-     * 상수 원점 차분과 상쇄) — effective 위치가 항상 현 owner page 안에 머물러 [ephemeralOwnerPageId]
-     * 주입 원점과 정합한다. transform.offset 누적은 순수 좌표계 이동이므로 anchor(content-global)
-     * 재-seed 가 불필요하다.
+     * `pixelToEMU(origin(oldOwner).y - origin(newOwner).y)`). transform.offset 에 두 delta 를 더하는
+     * 것은 절대 content 위치를 바꾸지 않는 순수 좌표계 이동이다(page 간 상수 원점 차분과 상쇄) —
+     * anchor(content-global) 재-seed 가 불필요하다. 그 뒤의 새 페이지 안 clamp 만이 element 를 실제로
+     * 움직인다.
      *
-     * offset 누적은 [move] 와 동일한 [rebuilder.rebuildMoved] 에 위임한다(DRY). 선택 element 가
-     * 없으면 no-op. mode 는 진행 중인 조작 상태를 그대로 유지한다.
+     * offset 누적은 [move] 와 동일한 [rebuilder.rebuildMoved] 에 위임한다(DRY). clamp 전 위치
+     * ([dragIntent])를 같은 Δ 로 재기준한 뒤 **새 owner 페이지 사각형 안으로 다시 들인다** — 새 페이지로
+     * 넘어가는 순간 element 가 그 페이지 안에 놓인다(포인터 기준 페이지 전환). 선택 element 가 없으면
+     * no-op. mode 는 진행 중인 조작 상태를 그대로 유지한다.
      *
      * @param newOwner 재귀속 대상 band [PageId].
      * @param deltaXEmu transform.offset 에 누적해 effective 위치를 새 owner page-local 로 옮길 X 변위 (EMU).
@@ -352,8 +377,10 @@ class ElementTransformController<E : PageElement>(
      */
     fun rebaseOwner(newOwner: PageId, deltaXEmu: Long, deltaYEmu: Long) {
         val current = _selectedElement.value ?: return
-        _selectedElement.value = rebuilder.rebuildMoved(current, deltaXEmu, deltaYEmu)
+        val intent = rebuilder.rebuildMoved(dragIntent ?: current, deltaXEmu, deltaYEmu)
+        dragIntent = intent
         _ephemeralOwnerPageId.value = newOwner
+        _selectedElement.value = placedInOwnerPage(intent)
     }
 
     /**
@@ -371,6 +398,7 @@ class ElementTransformController<E : PageElement>(
     fun resize(handle: HandlePosition, totalDeltaX: Long, totalDeltaY: Long) {
         val snapshot = grabSnapshot ?: _selectedElement.value ?: return
         _mode.value = ElementTransformMode.RESIZING
+        dragIntent = null
         _selectedElement.value = rebuilder.rebuildResized(snapshot, handle, totalDeltaX, totalDeltaY)
     }
 
@@ -382,6 +410,7 @@ class ElementTransformController<E : PageElement>(
     fun rotate(angleDelta: Float) {
         val current = _selectedElement.value ?: return
         _mode.value = ElementTransformMode.ROTATING
+        dragIntent = null
         _selectedElement.value = rebuilder.rebuildRotated(current, angleDelta)
     }
 
@@ -567,6 +596,7 @@ class ElementTransformController<E : PageElement>(
      */
     fun beginTransform() {
         grabSnapshot = _selectedElement.value
+        dragIntent = _selectedElement.value
         // grab seed — ephemeral owner 를 committed owner 로 (재)고정 (재귀속의 시작 owner).
         _ephemeralOwnerPageId.value = _selectedElement.value?.let {
             editorViewModel.document.value.findOwnerPageId(it.id)
@@ -650,6 +680,7 @@ class ElementTransformController<E : PageElement>(
             _mode.value = ElementTransformMode.SELECTED
         }
         grabSnapshot = null
+        dragIntent = null
     }
 
     /**
@@ -680,6 +711,7 @@ class ElementTransformController<E : PageElement>(
             _mode.value = ElementTransformMode.SELECTED
         }
         grabSnapshot = null
+        dragIntent = null
     }
 
     // ==================== context menu 신호 트리거 ====================
@@ -721,6 +753,26 @@ class ElementTransformController<E : PageElement>(
     /**
      * Document traversal 로 [id] 의 [E] 조회 (없으면 null).
      */
+    /**
+     * [element] 의 가시 경계를 ephemeral owner 페이지 사각형 안으로 축별 평행 이동한 element.
+     *
+     * 이미 들어 있으면 같은 인스턴스를 돌려줍니다. owner 페이지를 문서에서 찾지 못하면 옮기지
+     * 않습니다(owner 미식별 — [finishTransform] 이 dispatch 0 으로 처리하는 경로).
+     */
+    private fun placedInOwnerPage(element: E): E {
+        val ownerRect = ownerPageRect() ?: return element
+        val shift = ElementPagePlacement.translationInto(element.displayBoundsEmu(), ownerRect)
+        if (shift.x == 0L && shift.y == 0L) return element
+        return rebuilder.rebuildMoved(element, shift.x, shift.y)
+    }
+
+    /** ephemeral owner 페이지 사각형 (page-local EMU) — owner 미설정·문서에 없으면 null. */
+    private fun ownerPageRect(): RectEMU? {
+        val ownerId = _ephemeralOwnerPageId.value ?: return null
+        val page = editorViewModel.document.value.findPage(ownerId) ?: return null
+        return page.pageSettings.pageSize.toRectEMU()
+    }
+
     private fun findElement(document: Document, id: ElementId): E? {
         for (page in document.pages) {
             for (overlay in page.overlays) {
