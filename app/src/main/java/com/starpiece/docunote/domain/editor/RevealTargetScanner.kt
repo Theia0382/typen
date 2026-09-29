@@ -21,7 +21,11 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
  * 1. **구조 판정** — [before]/[after] 어느 한쪽에만 있는 [PermanentPage] 가 있으면(페이지
  *    신설·삭제) "구조 변경" 이다. 격상([EphemeralPage] → [PermanentPage], 같은 id 승계)·강등은
  *    id 가 양쪽에 남아 있으므로 구조 변경이 아니다.
- * 2. **구조 변경이 아니면** — [after] 의 페이지(Permanent·Ephemeral 전량)를 문서 순서로 훑어
+ * 2. **구조 변경이 아니면** — 먼저 [before]·[after] 양쪽에 같은 id 로 있는 [PermanentPage] 중
+ *    `pageSettings` 가 값으로 달라진 첫 페이지를 찾아 그 페이지 전체([RevealArea.WholePage])를 낸다
+ *    ([pageSettingsTarget]). 사용자가 되돌린 조작은 용지·방향·여백 변경이고, 그 명령이 새 치수 밖으로
+ *    나간 도형·이미지를 페이지 안으로 옮긴 것은 부수 결과이므로 요소가 아니라 페이지를 가리킨다.
+ *    페이지 설정 변경이 없으면 [after] 의 페이지(Permanent·Ephemeral 전량)를 문서 순서로 훑어
  *    overlay 변경을 먼저 찾는다([findOverlayTarget]). 찾으면 그 자리에서 즉시 반환한다("무엇이
  *    바뀌었는가" 가 "어느 페이지가 그 변경 순간 소유했는가" 보다 우선한다 — 페이지 횡단 이동·
  *    격상/강등 동반 entry 를 이 단계가 닫는다).
@@ -68,6 +72,8 @@ internal fun computeRevealTarget(before: Document, after: Document): RevealTarge
     val structural = isStructuralChange(before, after)
 
     if (!structural) {
+        val pageSettingsTarget = pageSettingsTarget(after = after, before = before)
+        if (pageSettingsTarget != null) return pageSettingsTarget
         val overlayTarget = findOverlayTarget(after = after, before = before, index = identityIndex)
         if (overlayTarget != null) return overlayTarget
     }
@@ -116,6 +122,27 @@ internal fun computeRevealTarget(before: Document, after: Document): RevealTarge
         return RevealTarget(slotPage.id, RevealArea.WholePage)
     }
 
+    return null
+}
+
+/**
+ * 페이지 설정 변경 우선 단계 — [after] 의 [PermanentPage] 를 문서 순서로 훑어, [before] 에도 같은 id 의
+ * [PermanentPage] 가 있고 인스턴스가 다르며 `pageSettings` 가 값으로 다른 첫 페이지의 전체
+ * ([RevealArea.WholePage])를 낸다. 없으면 null.
+ *
+ * 양쪽 모두 [PermanentPage] 인 페이지만 본다 — 격상·강등(같은 id 가 한쪽에서 EphemeralPage)을 동반한
+ * 항목은 요소 우선 규칙이 그대로 다룬다. 오버플로 자식 EphemeralPage 가 부모 설정을 복사해 가진 값은
+ * 판정에 넣지 않는다.
+ */
+private fun pageSettingsTarget(after: Document, before: Document): RevealTarget? {
+    for (afterPage in after.pages) {
+        if (afterPage !is PermanentPage) continue
+        val beforePage = before.pages.find { it.id == afterPage.id } as? PermanentPage ?: continue
+        if (beforePage === afterPage) continue
+        if (beforePage.pageSettings != afterPage.pageSettings) {
+            return RevealTarget(afterPage.id, RevealArea.WholePage)
+        }
+    }
     return null
 }
 
