@@ -158,7 +158,7 @@ fun PageElement.inkBoundsEmu(): RectEMU = when (this) {
 }
 
 /**
- * 가시 경계([displayBoundsEmu])를 [page] 사각형 안으로 축별 평행 이동한 element — 용지 크기·방향
+ * 잉크 경계([inkBoundsEmu])를 [page] 사각형 안으로 축별 평행 이동한 element — 용지 크기·방향
  * 변경이 페이지 밖에 놓이게 된 도형·이미지를 같은 명령 안에서 페이지 안으로 들일 때 쓴다.
  *
  * - [ShapeElement] / [ImageElement] — [ElementPagePlacement.translationInto] 만큼 [ShapeElement.translated]
@@ -177,11 +177,11 @@ fun PageElement.inkBoundsEmu(): RectEMU = when (this) {
 fun PageElement.translatedIntoPage(page: RectEMU): PageElement = when (this) {
     is StrokeElement -> this
     is ShapeElement -> {
-        val shift = ElementPagePlacement.translationInto(displayBoundsEmu(), page)
+        val shift = ElementPagePlacement.translationInto(inkBoundsEmu(), page)
         if (shift.x == 0L && shift.y == 0L) this else translated(shift.x, shift.y)
     }
     is ImageElement -> {
-        val shift = ElementPagePlacement.translationInto(displayBoundsEmu(), page)
+        val shift = ElementPagePlacement.translationInto(inkBoundsEmu(), page)
         if (shift.x == 0L && shift.y == 0L) this else translated(shift.x, shift.y)
     }
 }

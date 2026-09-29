@@ -9,7 +9,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.displayBoundsEmu
+import com.starpiece.docunote.domain.document.model.inkBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
 import com.starpiece.docunote.domain.layout.model.HandlePosition
@@ -344,7 +344,7 @@ class ElementTransformController<E : PageElement>(
      * 이동 — [rebuilder.rebuildMoved] 위임, ephemeral 갱신 (dispatch 0).
      *
      * frame-증분 [deltaX] / [deltaY] 를 clamp 전 위치([dragIntent])에 누적하고(additive = total
-     * 동치), 그 위치의 가시 경계를 owner 페이지 사각형 안으로 축별 평행 이동한 결과를 ephemeral 로
+     * 동치), 그 위치의 잉크 경계([inkBoundsEmu] — 표시 rect 를 선 잉크 돌출만큼 넓힌 경계)를 owner 페이지 사각형 안으로 축별 평행 이동한 결과를 ephemeral 로
      * 냅니다 — 페이지 변에 닿은 축만 멈추고 다른 축은 포인터를 따릅니다. 페이지보다 큰 축은 페이지를
      * 덮는 범위에서만 움직입니다([ElementPagePlacement.translationInto]).
      */
@@ -393,7 +393,7 @@ class ElementTransformController<E : PageElement>(
      * 합니다. Image resize 는 bounds 를 가법적으로 재산출(scale identity)하므로 곱산 drift 가 없으며,
      * grab-base 는 drift 차단이 아니라 Shape resize 와의 시그니처 규약 통일 목적입니다.
      *
-     * 결과의 가시 경계가 owner 페이지 밖으로 더 넘치면 넘친 축의 변위를 줄여 page 변에서 멈춥니다
+     * 결과의 잉크 경계가 owner 페이지 밖으로 더 넘치면 넘친 축의 변위를 줄여 page 변에서 멈춥니다
      * ([fitTotalDelta]) — 닿은 축만 멈추고 다른 축은 포인터를 따릅니다. 이미지 꼭짓점 핸들은 종횡비를
      * 지키므로 먼저 닿는 축에서 두 성분이 함께 멈춥니다.
      *
@@ -463,7 +463,7 @@ class ElementTransformController<E : PageElement>(
      * base 는 [grabSnapshot] (핸들 grab 시점) 이며, 없으면 현재 ephemeral 로 폴백합니다. 선택
      * element 가 없으면 no-op.
      *
-     * 창을 넓혀 결과의 가시 경계가 base 보다 owner 페이지 밖으로 더 넘치면 page 축 변위(`cur − grab`)를
+     * 창을 넓혀 결과의 잉크 경계가 base 보다 owner 페이지 밖으로 더 넘치면 page 축 변위(`cur − grab`)를
      * 성분별로 줄여 page 변에서 멈춥니다([fitTotalDelta]) — 좁히는 방향은 막지 않습니다. grab 시점에 이미
      * page 밖이던 이미지의 창을 줄여 여전히 밖이면 세션 커밋([commitCrop])이 page 안으로 평행 이동합니다.
      *
@@ -522,7 +522,7 @@ class ElementTransformController<E : PageElement>(
      *
      * # 놓는 순간 page 안 평행 이동
      *
-     * 변경이 있는 세션을 커밋할 때 창의 가시 경계를 owner 페이지 사각형 안으로 평행 이동해 커밋합니다 —
+     * 변경이 있는 세션을 커밋할 때 창의 잉크 경계를 owner 페이지 사각형 안으로 평행 이동해 커밋합니다 —
      * 창을 넓히는 조작은 [crop] 이 page 변에서 멈추지만, grab 시점에 이미 page 밖이던 이미지를 줄인 창은
      * 여전히 밖일 수 있어 여기서 들어옵니다. 무변경 세션은 dispatch 0 그대로입니다.
      *
@@ -648,7 +648,7 @@ class ElementTransformController<E : PageElement>(
      *
      * # 놓는 순간 page 안 평행 이동
      *
-     * dispatch 직전 커밋할 element 의 가시 경계를 ephemeral owner(relocate 면 도착 페이지) 사각형 안으로
+     * dispatch 직전 커밋할 element 의 잉크 경계를 ephemeral owner(relocate 면 도착 페이지) 사각형 안으로
      * 축별 평행 이동하고 ephemeral 도 그 인스턴스로 갱신합니다. 회전은 조작 중 clamp 하지 않으므로(회전
      * 각도 산출이 grab 시점 회전 중심을 pivot 으로 쓴다) 여기서 페이지 안으로 들어옵니다. 이동·리사이즈는
      * 조작 중에 이미 들어와 있어 이동량이 0 이고 같은 인스턴스를 그대로 커밋합니다 — grab 시점에 이미 밖이던
@@ -693,7 +693,7 @@ class ElementTransformController<E : PageElement>(
         }
         val transformed = _mode.value.isTransforming
         if (transformed) {
-            // 놓는 순간 가시 경계를 (ephemeral) owner 페이지 안으로 평행 이동 — 회전은 조작 중 clamp 하지
+            // 놓는 순간 잉크 경계를 (ephemeral) owner 페이지 안으로 평행 이동 — 회전은 조작 중 clamp 하지
             // 않으므로 여기서 들어오고, 이동·리사이즈는 이미 들어와 있어 같은 인스턴스다.
             val element = _selectedElement.value?.let { placedInOwnerPage(it) }
             if (element != null) {
@@ -793,26 +793,26 @@ class ElementTransformController<E : PageElement>(
     }
 
     /**
-     * [element] 의 가시 경계를 ephemeral owner 페이지 사각형 안으로 축별 평행 이동한 element.
+     * [element] 의 잉크 경계([inkBoundsEmu])를 ephemeral owner 페이지 사각형 안으로 축별 평행 이동한 element.
      *
      * 이미 들어 있으면 같은 인스턴스를 돌려줍니다. owner 페이지를 문서에서 찾지 못하면 옮기지
      * 않습니다(owner 미식별 — [finishTransform] 이 dispatch 0 으로 처리하는 경로).
      */
     private fun placedInOwnerPage(element: E): E {
         val ownerRect = ownerPageRect() ?: return element
-        val shift = ElementPagePlacement.translationInto(element.displayBoundsEmu(), ownerRect)
+        val shift = ElementPagePlacement.translationInto(element.inkBoundsEmu(), ownerRect)
         if (shift.x == 0L && shift.y == 0L) return element
         return rebuilder.rebuildMoved(element, shift.x, shift.y)
     }
 
     /**
-     * grab-base total-delta 조작(리사이즈·crop)의 page 변 정지 — [build] 로 만든 후보의 가시 경계가
+     * grab-base total-delta 조작(리사이즈·crop)의 page 변 정지 — [build] 로 만든 후보의 잉크 경계가
      * [reference](grab 시점 element)보다 owner 페이지 밖으로 더 넘치지 않을 때까지 변위를 줄인다.
      *
      * 1. `build(dx, dy)` 가 허용되면 그대로 쓴다(page 안 조작은 항등).
      * 2. 아니면 X 성분부터 `build(x, 0)` 이 허용되는 가장 큰 x 를, 이어서 `build(x, y)` 가 허용되는
      *    가장 큰 y 를 이분 탐색한다 — 회전이 없는 element 는 두 축이 독립이라 이 절차가 "닿은 축만
-     *    멈춤" 과 같다. 회전된 element 도 가시 경계 기준으로 같은 절차를 따른다.
+     *    멈춤" 과 같다. 회전된 element 도 잉크 경계 기준으로 같은 절차를 따른다.
      *
      * 허용 판정은 [ElementPagePlacement.overflowNotIncreased] — grab 시점에 이미 page 밖이던 element 도
      * 넘친 양을 줄이는 조작은 막지 않는다. `build(0, 0)` 은 grab 시점과 같은 기하라 허용된다 — 예외는
@@ -824,9 +824,9 @@ class ElementTransformController<E : PageElement>(
     private fun fitTotalDelta(dx: Long, dy: Long, reference: E, build: (Long, Long) -> E): E {
         val candidate = build(dx, dy)
         val ownerRect = ownerPageRect() ?: return candidate
-        val referenceBounds = reference.displayBoundsEmu()
+        val referenceBounds = reference.inkBoundsEmu()
         fun allowed(element: E): Boolean = ElementPagePlacement.overflowNotIncreased(
-            element.displayBoundsEmu(), referenceBounds, ownerRect
+            element.inkBoundsEmu(), referenceBounds, ownerRect
         )
         if (allowed(candidate)) return candidate
         val fittedX = largestAllowed(dx) { x -> allowed(build(x, 0L)) }

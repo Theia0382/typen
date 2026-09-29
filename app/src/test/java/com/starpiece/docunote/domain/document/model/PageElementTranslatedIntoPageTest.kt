@@ -27,7 +27,10 @@ class PageElementTranslatedIntoPageTest {
 
     private val page = RectEMU(0L, 0L, 7_560_000L, 10_692_000L)
 
-    /** 오른쪽 변 밖 1,000,000 폭 도형 (9,000,000..10,000,000) → 오른쪽 변에 맞춰 −2,440,000. */
+    /**
+     * 오른쪽 변 밖 1,000,000 폭 도형 (9,000,000..10,000,000) → 잉크(기본 2pt 돌출 12,700)가 오른쪽 변에 닿도록
+     * −2,452,700.
+     */
     @Test
     fun `shape beyond the right edge moves left by its overflow through the transform offset only`() {
         val geometry = ShapeGeometry(vertices = listOf(PointEMU(9_000_000L, 1_000_000L), PointEMU(10_000_000L, 2_000_000L)))
@@ -41,8 +44,8 @@ class PageElementTranslatedIntoPageTest {
 
         val placed = shape.translatedIntoPage(page) as ShapeElement
 
-        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L))
-        assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = -2_440_000L))
+        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(6_547_300L, 1_000_000L, 7_547_300L, 2_000_000L))
+        assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = -2_452_700L))
         assertThat(placed.id).isEqualTo(shape.id)
         assertThat(placed.bounds).isEqualTo(RectEMU(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L))
         assertThat(placed.geometry).isSameInstanceAs(geometry)

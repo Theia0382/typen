@@ -342,7 +342,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (D1=C)
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 12_700, offsetY = 12_700)), // 잉크 벽 clamp: 기본 2pt 돌출 12,700 — 잉크 (−12,400, −212,700) 이 왼쪽·위쪽 벽에 닿도록 (D1=C · D8=B)
  actual = captured.captured.element
  )
  // setDocument 직접 우회 path 폐기 — 호출 0.
@@ -387,7 +387,9 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = expectedGeometry,
  expectedBounds = RectEMU(left = 0L, top = 0L, right = 1100L, bottom = 1100L),
  expectedStyle = shape.style,
- expectedTransform = shape.transform,
+ // 원점에 붙은 도형의 잉크(기본 2pt 돌출 12,700)는 grab 시점부터 왼쪽·위쪽 벽 밖 — 리사이즈는 막히지
+ // 않고, 놓는 순간 잉크가 벽에 닿도록 offset (12,700, 12,700) 평행 이동한다 (D3=A · D8=B).
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 12_700, offsetY = 12_700)),
  actual = captured.captured.element
  )
  }
@@ -426,7 +428,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 207, offsetY = 207, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (−207, −207)-(1207, 1207) → (0, 0) (D3=A)
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 12_907, offsetY = 12_907, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (−207, −207)-(1207, 1207), 잉크(돌출 12,700) (−12,907, …) → (0, 0) (D3=A · D8=B)
  actual = captured.captured.element
  )
  }
@@ -511,7 +513,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (D1=C)
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 12_700, offsetY = 12_700)), // 잉크 벽 clamp: 기본 2pt 돌출 12,700 — 잉크 (−12,400, −212,700) 이 왼쪽·위쪽 벽에 닿도록 (D1=C · D8=B)
  actual = cached!!
  )
  }

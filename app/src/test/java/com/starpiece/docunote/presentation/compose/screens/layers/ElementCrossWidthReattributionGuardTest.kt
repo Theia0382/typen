@@ -185,7 +185,8 @@ class ElementCrossWidthReattributionGuardTest : BaseTest() {
         )
 
         assertThat(shapeController.ephemeralOwnerPageId.value).isEqualTo(page1.id)
-        assertThat(shapeController.selectedElement.value!!.displayBoundsEmu().right).isEqualTo(7_560_000L)
+        // 잉크(기본 2pt 돌출 12,700)가 좁은 page 오른쪽 변 7,560,000 에 닿는다 → 가시 right 7,547,300.
+        assertThat(shapeController.selectedElement.value!!.displayBoundsEmu().right).isEqualTo(7_547_300L)
     }
 
     /**

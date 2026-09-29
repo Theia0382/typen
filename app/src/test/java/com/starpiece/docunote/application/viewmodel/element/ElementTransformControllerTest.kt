@@ -301,12 +301,13 @@ class ElementTransformControllerTest : BaseTest() {
 
         // dispatch 0 (drag-중).
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
-        // ephemeral 누적 = additive (offset 합산 + rotation 합산). clamp 전 위치 (400, −150) 는 위쪽
-        // 변 밖이라 가시 top 이 0 으로 clamp 된다 — offsetY 0 (D1=C).
+        // ephemeral 누적 = additive (offset 합산 + rotation 합산). 기본 2pt 선의 잉크는 표시 rect 보다
+        // 12,700 넓다 — clamp 전 위치 (400, −150) 의 잉크 left −12,300 · top −162,700 이 왼쪽·위쪽 벽 밖이라
+        // 잉크가 벽에 닿도록 offset (12,700, 12,700) 으로 clamp 된다 (D1=C · D8=B).
         val ephemeral = controller.selectedElement.value
         assertNotNull(ephemeral)
         assertEquals(
-            ElementTransform(offsetX = 400, offsetY = 0, rotation = 15f),
+            ElementTransform(offsetX = 12_700, offsetY = 12_700, rotation = 15f),
             ephemeral!!.transform
         )
         assertEquals(ElementTransformMode.ROTATING, controller.mode.value)
@@ -319,6 +320,7 @@ class ElementTransformControllerTest : BaseTest() {
     @Test
     fun `move — 오른쪽 변에 닿은 축만 멈추고 다른 축은 따른다`() = runTest {
         // A4 세로 (0,0)-(7,560,000, 10,692,000). 도형 (6,000,000, 1,000,000)-(7,000,000, 2,000,000).
+        // 판정은 잉크 경계 — 기본 2pt 선 돌출 12,700 이 벽에 닿아 표시 right 7,547,300 에서 멈춘다.
         val shape = shapeElementAt(6_000_000, 1_000_000, 7_000_000, 2_000_000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
@@ -328,7 +330,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.move(2_000_000, 500_000)
 
         val visible = controller.selectedElement.value!!.displayBoundsEmu()
-        assertEquals(RectEMU(6_560_000, 1_500_000, 7_560_000, 2_500_000), visible)
+        assertEquals(RectEMU(6_547_300, 1_500_000, 7_547_300, 2_500_000), visible)
     }
 
     @Test
@@ -340,9 +342,9 @@ class ElementTransformControllerTest : BaseTest() {
         controller.beginTransform()
         controller.move(2_000_000, 500_000)
 
-        // clamp 전 위치 left 8,000,000 → 7,000,000 : 아직 벽 밖 → 가시 left 6,560,000 유지.
+        // clamp 전 위치 left 8,000,000 → 7,000,000 : 아직 벽 밖 → 가시 left 6,547,300 유지(잉크 벽).
         controller.move(-1_000_000, 0)
-        assertEquals(6_560_000L, controller.selectedElement.value!!.displayBoundsEmu().left)
+        assertEquals(6_547_300L, controller.selectedElement.value!!.displayBoundsEmu().left)
 
         // clamp 전 위치 left 6,000,000 : 페이지 안 → 잡은 지점 복귀.
         controller.move(-1_000_000, 0)
@@ -372,6 +374,7 @@ class ElementTransformControllerTest : BaseTest() {
     @Test
     fun `resize — 오른쪽 변에 닿은 축만 멈추고 다른 축은 따른다`() = runTest {
         // A4 세로. 도형 (6,000,000, 1,000,000)-(7,000,000, 2,000,000) BOTTOM_RIGHT (+2,000,000, +500,000).
+        // 잉크 벽(기본 2pt 돌출 12,700) → 표시 right 7,547,300.
         val shape = shapeElementAt(6_000_000, 1_000_000, 7_000_000, 2_000_000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
@@ -381,7 +384,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 500_000)
 
         assertEquals(
-            RectEMU(6_000_000, 1_000_000, 7_560_000, 2_500_000),
+            RectEMU(6_000_000, 1_000_000, 7_547_300, 2_500_000),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
     }
@@ -422,8 +425,9 @@ class ElementTransformControllerTest : BaseTest() {
 
         controller.resize(HandlePosition.LINE_END, 2_000_000, 0)
 
+        // 잉크 벽 — 기본 2pt ROUND cap 돌출 12,700.
         assertEquals(
-            PointEMU(7_560_000, 2_000_000),
+            PointEMU(7_547_300, 2_000_000),
             controller.selectedElement.value!!.geometry.vertices[1]
         )
     }
@@ -453,6 +457,7 @@ class ElementTransformControllerTest : BaseTest() {
     @Test
     fun `finishTransform — 회전으로 page 밖에 나간 모서리는 놓는 순간 page 안으로 들어온다`() = runTest {
         // 오른쪽 변에 붙은 1,000,000 정사각형 45° → 가시 폭 1,414,213 · right 7,767,106 (page 밖).
+        // 놓는 순간 잉크(기본 2pt 돌출 12,700)가 벽에 닿도록 → 표시 right 7,547,300.
         val shape = shapeElementAt(6_560_000, 1_000_000, 7_560_000, 2_000_000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
@@ -465,7 +470,7 @@ class ElementTransformControllerTest : BaseTest() {
         controller.finishTransform()
 
         val committed = captured.captured.element.displayBoundsEmu()
-        assertEquals(7_560_000L, committed.right)
+        assertEquals(7_547_300L, committed.right)
         assertEquals(1_414_213L, committed.width)
         // ephemeral 도 커밋한 인스턴스로 갱신된다.
         assertSame(captured.captured.element, controller.selectedElement.value)
@@ -473,7 +478,8 @@ class ElementTransformControllerTest : BaseTest() {
 
     @Test
     fun `finishTransform — 벽에서 멈춘 리사이즈는 놓는 순간 옮기지 않고 조작 중 인스턴스 그대로 커밋한다`() = runTest {
-        // 회전 가드의 대조 leg — 가시 right 가 page 변(7,560,000)과 같아 평행 이동량 0, 재생성 없음.
+        // 회전 가드의 대조 leg — 잉크 right 가 page 변(7,560,000 — 표시 right 7,547,300)과 같아 평행
+        // 이동량 0, 재생성 없음.
         val shape = shapeElementAt(6_000_000, 1_000_000, 7_000_000, 2_000_000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
@@ -488,7 +494,7 @@ class ElementTransformControllerTest : BaseTest() {
 
         assertSame(ephemeral, captured.captured.element)
         assertEquals(
-            RectEMU(6_000_000, 1_000_000, 7_560_000, 2_500_000),
+            RectEMU(6_000_000, 1_000_000, 7_547_300, 2_500_000),
             captured.captured.element.displayBoundsEmu()
         )
     }
@@ -556,7 +562,8 @@ class ElementTransformControllerTest : BaseTest() {
 
     @Test
     fun `drag-중 document 변경 — ephemeral 미영향 (R5)`() = runTest {
-        val shape = shapeElementAt(0, 0, 1000, 1000)
+        // 벽과 무관한 누적 검증 — 잉크(선 두께 절반 12,700)가 페이지 안에 들도록 모서리에서 띄운 fixture.
+        val shape = shapeElementAt(100_000, 100_000, 101_000, 101_000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
         controller.select(shape.id)
@@ -997,15 +1004,16 @@ class ElementTransformControllerTest : BaseTest() {
     @Test
     fun `MOVING 중 document emit — ephemeral 우선 재정합 skip (R2)`() = runTest(UnconfinedTestDispatcher()) {
         // mode-게이트 검증 — 관찰자에 mode 가드가 없으면 외부 document(-999)로 재정합되어 RED.
+        // 벽과 무관한 검증 — 이동 (300, −200) 이 벽에 닿지 않도록(잉크 12,700 포함) 모서리에서 띄운 fixture.
         val id = ElementId.generate()
-        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform.IDENTITY)))
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform.IDENTITY, origin = 1_000_000L)))
         val controller = newController(backgroundScope)
         controller.select(id)
         controller.beginTransform()
         controller.move(300, -200)   // mode=MOVING, ephemeral offset 300.
 
         // 변환 활성 중 document 가 외부 변경되어도 관찰자는 skip (live preview 무간섭).
-        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform(offsetX = -999, offsetY = 0))))
+        documentFlow.value = documentWithOverlays(listOf(shapeWithTransform(id, ElementTransform(offsetX = -999, offsetY = 0), origin = 1_000_000L)))
         advanceUntilIdle()
 
         // mode=MOVING → 관찰자 skip → ephemeral(offset 300) 유지.
@@ -1059,13 +1067,13 @@ class ElementTransformControllerTest : BaseTest() {
     // Fixture helpers (ShapeViewModelTest 정합)
     // ========================================
 
-    private fun shapeWithTransform(id: ElementId, transform: ElementTransform): ShapeElement =
+    private fun shapeWithTransform(id: ElementId, transform: ElementTransform, origin: Long = 0L): ShapeElement =
         ShapeElement(
             id = id,
-            bounds = RectEMU(0L, 0L, 1000L, 1000L),
+            bounds = RectEMU(origin, origin, origin + 1000L, origin + 1000L),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))),
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(origin, origin), PointEMU(origin + 1000L, origin + 1000L))),
             style = ShapeStyle.DEFAULT,
             transform = transform
         )

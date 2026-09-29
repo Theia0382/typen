@@ -4,12 +4,13 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * 도형·이미지 가시 경계의 페이지 사각형 배치 산식 SSoT.
+ * 도형·이미지 배치 경계의 페이지 사각형 배치 산식 SSoT.
  *
- * 도형·이미지는 화면에 보이는 경계(회전·이동이 반영된 축 정렬 경계 상자 —
- * [com.starpiece.docunote.domain.document.model.displayBoundsEmu])가 owner 페이지 사각형
+ * 도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출만큼 넓힌 경계 —
+ * [com.starpiece.docunote.domain.document.model.inkBoundsEmu])가 owner 페이지 사각형
  * (`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에
- * 머문다. 이동·리사이즈·crop·회전 커밋·용지 변경이 모두 이 object 의 두 함수로만 그 규칙을
+ * 머문다 — 벽에 닿은 선이 잘리지 않는다. 이 object 는 사각형만 받으며, 어떤 경계를 넘길지는 호출측이
+ * 정한다(배치 경로는 모두 잉크 경계를 넘긴다). 이동·리사이즈·crop·회전 커밋·용지 변경이 모두 이 object 의 두 함수로만 그 규칙을
  * 판정·집행한다 — 산식은 이 한 곳에 있으며, 다른 배치 경로도 경계 산식을 따로 두지 않고 이 함수를
  * 쓴다.
  *
@@ -42,7 +43,7 @@ object ElementPagePlacement {
      *
      * 세로 축도 같은 규칙이다.
      *
-     * @param visible 옮길 element 의 가시 경계 (page-local EMU).
+     * @param visible 옮길 element 의 판정 경계 — 잉크 경계 (page-local EMU).
      * @param page owner 페이지 사각형 (page-local EMU).
      * @return [visible] 에 더할 평행 이동 `(dx, dy)` (EMU).
      */
@@ -59,8 +60,8 @@ object ElementPagePlacement {
      * 안" 과 같다. [reference] 가 이미 페이지 밖이면 더 넘치지만 않으면 허용한다 — 이미 넘친
      * element 를 줄이는 조작을 막지 않기 위해서다.
      *
-     * @param candidate 조작 결과 후보의 가시 경계 (page-local EMU).
-     * @param reference 조작 시작 시점의 가시 경계 (page-local EMU).
+     * @param candidate 조작 결과 후보의 판정 경계 — 잉크 경계 (page-local EMU).
+     * @param reference 조작 시작 시점의 판정 경계 — 잉크 경계 (page-local EMU).
      * @param page owner 페이지 사각형 (page-local EMU).
      * @return 네 변 모두 초과량이 늘지 않았으면 true.
      */

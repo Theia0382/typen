@@ -400,8 +400,9 @@ class EditorEngineImplApplyPageSettingsTest {
         )
 
         val overlays = (result.document.findPage(pageId) as PermanentPage).overlays
+        // 잉크(기본 2pt 돌출 12,700)가 새 오른쪽 변 7,560,000 에 닿는다 → 표시 right 7,547,300.
         assertEquals(
-            RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L),
+            RectEMU(6_547_300L, 1_000_000L, 7_547_300L, 2_000_000L),
             overlays.single { it.id == shape.id }.displayBoundsEmu()
         )
         assertSame(image, overlays.single { it.id == image.id })
@@ -420,8 +421,9 @@ class EditorEngineImplApplyPageSettingsTest {
         )
 
         val moved = (result.document.findPage(pageId) as PermanentPage).overlays.single()
+        // 잉크(기본 2pt 돌출 12,700)가 가로 높이 7,560,000 에 닿는다 → 표시 bottom 7,547,300.
         assertEquals(
-            RectEMU(1_000_000L, 6_560_000L, 2_000_000L, 7_560_000L),
+            RectEMU(1_000_000L, 6_547_300L, 2_000_000L, 7_547_300L),
             moved.displayBoundsEmu()
         )
     }
@@ -458,7 +460,7 @@ class EditorEngineImplApplyPageSettingsTest {
             EditorCommand.ApplyPageSettings(pageId, PageSettings(PageSize.A4, PageMargins.DEFAULT_40MM))
         )
         assertEquals(
-            7_560_000L,
+            7_547_300L, // 잉크(기본 2pt 돌출 12,700)가 오른쪽 변에 닿는다
             (applied.document.findPage(pageId) as PermanentPage).overlays.single().displayBoundsEmu().right
         )
 

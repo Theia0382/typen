@@ -156,10 +156,10 @@ class ElementCrossPageRelocateTest : BaseTest() {
         assertThat(ctx.rebaseCount).isEqualTo(1)
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
 
-        // ① 전환 프레임에서 새 page 안 — 전환 직후 가시 top 이 P2-local 0 (전환 전 위치 그대로면
-        //   P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − A4 높이 = −120,500 으로 P2 위쪽 밖).
-        //   가로는 P1·P2 폭이 같아 이동 없음(X 연속).
-        assertThat(ctx.postRebaseVisibleTopEmu).isEqualTo(0L)
+        // ① 전환 프레임에서 새 page 안 — 전환 직후 잉크(기본 2pt 돌출 12,700) top 이 P2-local 0, 가시 top
+        //   12,700 (전환 전 위치 그대로면 P2-local top = 10,200,000 + pixelToEMU(100px) − 400,000/2 − A4
+        //   높이 = −120,500 으로 P2 위쪽 밖). 가로는 P1·P2 폭이 같아 이동 없음(X 연속).
+        assertThat(ctx.postRebaseVisibleTopEmu).isEqualTo(12_700L)
         assertThat(abs(ctx.preRebaseCenterGlobalPxX - ctx.postRebaseCenterGlobalPxX))
             .isLessThan(continuityTolPx)
 
@@ -223,11 +223,11 @@ class ElementCrossPageRelocateTest : BaseTest() {
         ctx.grab(hit, document)
         listOf(down, PointPx(downX, downY + 100f)).forEach { ctx.drag(document, it) }
 
-        // 포인터가 P2 로 넘어간 프레임 — owner P2, 가시 사각형은 P2 위쪽 변에 붙음 (P2-local).
+        // 포인터가 P2 로 넘어간 프레임 — owner P2, 잉크(기본 2pt 돌출 12,700)가 P2 위쪽 변에 붙음 (P2-local).
         assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
         val visible = ctx.controller.selectedElement.value!!.displayBoundsEmu()
-        assertThat(visible.top).isEqualTo(0L)
-        assertThat(visible.bottom).isEqualTo(800_000L)
+        assertThat(visible.top).isEqualTo(12_700L)
+        assertThat(visible.bottom).isEqualTo(812_700L)
 
         // release — P2 로 relocate.
         ctx.controller.finishTransform()
