@@ -194,7 +194,7 @@ class ElementCrossPageRelocateTest : BaseTest() {
     }
 
     /**
-     * 포인터 기준 페이지 전환(D2=A) — element 의 **아래쪽**을 잡아 포인터만 P2 로 넘기면, element 중심이
+     * 포인터 기준 페이지 전환 — element 의 **아래쪽**을 잡아 포인터만 P2 로 넘기면, element 중심이
      * 아직 P1 이어도 그 프레임에 P2 로 옮겨 가 P2 위쪽 변에 붙는다. 중심 기준 판정(pre-fix)에서는 중심이
      * 경계를 넘지 않아 owner 가 P1 에 남는다(RED).
      *
