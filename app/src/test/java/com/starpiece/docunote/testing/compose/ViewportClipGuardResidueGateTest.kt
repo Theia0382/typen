@@ -114,8 +114,7 @@ import java.io.File
  * # 우주에 포함되는 것
  *
  * 스캔 우주는 `git ls-files`(추적 + 무시 대상이 아닌 미추적)로 잡히는 저장소 전역 `.kt` 파일
- * 전부다. 컴파일되지 않는 `app/src/test-disabled/` 도 포함한다 — 텍스트 게이트라 컴파일 여부와
- * 무관하게 재사본 잔재를 본다.
+ * 전부다. 텍스트 게이트라 컴파일 여부와 무관하게 재사본 잔재를 본다.
  *
  * # pin 갱신 규율
  *
@@ -362,11 +361,10 @@ class ViewportClipGuardResidueGateTest {
         private const val EXPECTED_AXIS_4_HITS_PER_LITERAL = 1
         private const val EXPECTED_AXIS_5_HITS_IN_CLEARANCE_GUARD = 1
 
-        /** 두 test 소스셋과 컴파일에서 제외된 legacy 소스셋 — 축 2 는 이 경로 접두에만 적용한다. */
+        /** 두 test 소스셋 — 축 2 는 이 경로 접두에만 적용한다. */
         private val TEST_SOURCE_SET_PREFIXES = listOf(
             "app/src/test/",
-            "app/src/androidTest/",
-            "app/src/test-disabled/"
+            "app/src/androidTest/"
         )
 
         /** 측정 경로 구조 — 같은 행에서 `localBoundingBoxOf(` 뒤 어딘가에 `clipBounds` 인자가 나오는 호출. */

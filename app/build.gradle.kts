@@ -142,15 +142,6 @@ afterEvaluate {
     }
 }
 
-// 통합 커버리지 측정 태스크: 테스트 실행 + 리포트 생성
-tasks.register("testDebugUnitTestCoverage") {
-    group = "verification"
-    description = "Run unit tests and generate Jacoco coverage report"
-
-    dependsOn("testDebugUnitTest")
-    finalizedBy("jacocoTestReport")
-}
-
 dependencies {
     // ===== Jetpack Compose =====
     val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
