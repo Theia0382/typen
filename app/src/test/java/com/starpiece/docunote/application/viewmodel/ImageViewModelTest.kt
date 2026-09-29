@@ -384,7 +384,7 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(pageId, captured.captured.pageId)
  assertImageElementEquals(
  expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(rotation = 45f)),
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 207, offsetY = 207, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (−207, −207)-(1207, 1207) → (0, 0) (D3=A)
  actual = captured.captured.element
  )
  }

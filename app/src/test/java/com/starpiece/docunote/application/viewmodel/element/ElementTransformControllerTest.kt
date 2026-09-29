@@ -23,6 +23,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import app.cash.turbine.test
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +38,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
 
@@ -442,6 +444,31 @@ class ElementTransformControllerTest : BaseTest() {
             RectEMU(5_060_000, 1_000_000, 7_560_000, 2_250_000),
             controller.selectedElement.value!!.displayBoundsEmu()
         )
+    }
+
+    // ========================================
+    // finishTransform — 놓는 순간 page 안으로 평행 이동 (D3=A)
+    // ========================================
+
+    @Test
+    fun `finishTransform — 회전으로 page 밖에 나간 모서리는 놓는 순간 page 안으로 들어온다`() = runTest {
+        // 오른쪽 변에 붙은 1,000,000 정사각형 45° → 가시 폭 1,414,213 · right 7,767,106 (page 밖).
+        val shape = shapeElementAt(6_560_000, 1_000_000, 7_560_000, 2_000_000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        controller.rotate(45f)
+        val captured = slot<EditorCommand.ReplaceOverlay>()
+        every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+        controller.finishTransform()
+
+        val committed = captured.captured.element.displayBoundsEmu()
+        assertEquals(7_560_000L, committed.right)
+        assertEquals(1_414_213L, committed.width)
+        // ephemeral 도 커밋한 인스턴스로 갱신된다.
+        assertSame(captured.captured.element, controller.selectedElement.value)
     }
 
     @Test
