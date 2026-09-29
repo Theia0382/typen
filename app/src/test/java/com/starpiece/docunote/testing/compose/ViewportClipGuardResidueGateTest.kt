@@ -22,8 +22,8 @@ import java.io.File
  *
  * # 5축 판별식 — 정확 등호가 아니라 소유자 pin
  *
- * 우주가 저장소 전역(현재 700여 개 `.kt`)이라 우주 크기 자체를 정확 등호로 고정하면 이 이슈와
- * 무관한 파일 증감마다 깨진다. 대신 우주 크기는 하한([MIN_SCANNED_KT_FILES])으로만 붕괴를
+ * 우주가 저장소 전역 `.kt` 전부라 우주 크기 자체를 정확 등호로 고정하면 이 게이트와 무관한
+ * 파일 증감마다 깨진다. 대신 우주 크기는 하한([MIN_SCANNED_KT_FILES])으로만 붕괴를
  * 검출하고, 실제 판별은 **각 축이 잡아야 할 패턴이 정해진 소유자 파일에서만 정확히 몇 번
  * 나타나는지**를 pin 한다 — 소유자 밖에서 하나라도 나오면 사본이다.
  *
@@ -336,7 +336,11 @@ class ViewportClipGuardResidueGateTest {
          */
         private const val SELF_FILE_NAME = "ViewportClipGuardResidueGateTest.kt"
 
-        /** 스캔 우주가 절반 이하로 줄면 우주 정의 결함이라는 vacuous-green 하한. */
+        /**
+         * 스캔 우주가 이 수 미만이면 `git ls-files` 경로 정의가 실제 트리와 어긋난 것으로 보는
+         * vacuous-green 하한 — 저장소 전역 `.kt` 수보다 크게 낮은 고정값이라 평상의 파일 증감으로는
+         * 걸리지 않는다.
+         */
         private const val MIN_SCANNED_KT_FILES = 350
 
         private const val ASSERTIONS_FILE_NAME = "ViewportClipGuardAssertions.kt"
