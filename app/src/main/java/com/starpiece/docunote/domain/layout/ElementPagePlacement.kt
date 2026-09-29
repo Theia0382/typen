@@ -9,8 +9,9 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 도형·이미지는 화면에 보이는 경계(회전·이동이 반영된 축 정렬 경계 상자 —
  * [com.starpiece.docunote.domain.document.model.displayBoundsEmu])가 owner 페이지 사각형
  * (`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에
- * 머문다. 이동·리사이즈·crop·회전 커밋·용지 변경·이미지 삽입이 모두 이 object 의 두 함수로만
- * 그 규칙을 판정·집행한다 — 산식은 이 한 곳에 있다.
+ * 머문다. 이동·리사이즈·crop·회전 커밋·용지 변경이 모두 이 object 의 두 함수로만 그 규칙을
+ * 판정·집행한다 — 산식은 이 한 곳에 있으며, 다른 배치 경로도 경계 산식을 따로 두지 않고 이 함수를
+ * 쓴다.
  *
  * # 페이지보다 큰 축
  *
