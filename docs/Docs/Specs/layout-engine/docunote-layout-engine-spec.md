@@ -2159,11 +2159,13 @@ interface ILineBreaker {
 | [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 — 손글씨는 가림막이 아니다 | §11.2 의 `hitTestOverlay` 가 렌더와 같은 합성 함수의 역순을 훑는 근거(같은 층 동률에서 시각상 위 element 를 먼저 잡는다)이자, §11.2 · §13.1 · §13.5 의 후보 술어 인자(후보가 아닌 element 는 가림막이 아님 · 기본값 없음)의 근거 — 어떤 element 가 후보인지는 LayoutEngine 이 아니라 호출자가 정하며, bounds 포함 · 역변환의 기하 판정은 이 결정의 영향을 받지 않는다 |
 | [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §13.1 · §13.5 의 `measureRunsWidth` 질의와 §13.1 default body 정책의 Long 측정 query `0` 갈래의 근거 — 0 자로 붕괴한 텍스트 되돌림 대상의 밴드 폭을 사라진 텍스트의 측정 폭으로 매기면서, 측정을 해상부가 이미 의존하는 이 엔진의 공개 질의 하나로 두어 측정 격자([ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택))가 본 모듈 밖으로 새지 않게 한 결정이다. 구현은 엔진 자신의 `ITextMeasurement` 위임이라 신규 산식이 없고, default body 의 `0` 은 빈 텍스트의 측정값과 구별되지 않는다. 밴드의 폭 · 자리 산식과 미해상 처분은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.5 가 소유하며, 본 명세의 줄바꿈 · fit · 표시 슬라이스 산식은 이 결정의 영향을 받지 않는다 |
 | [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §11.2 의 탭 점 역변환이 종류별 갈래(도형 · 이미지는 역변환, 손글씨는 그대로)로 쓰여, 새 종류가 변환 보유 여부를 정해야 컴파일되는 근거 |
-| [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §19 `ElementPagePlacement` 가 조작·용지 변경·이미지 삽입이 공유하는 배치 경계 산식의 단일 소유처인 근거 — 축별 평행 이동, 페이지보다 큰 축의 "페이지를 덮는 범위", 리사이즈·crop 의 "초과량 비악화" 판정 |
+| [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §19 `ElementPagePlacement` 가 도형·이미지를 페이지에 놓는 경로(조작 · 용지 변경)가 공유하는 배치 경계 산식의 단일 소유처인 근거 — 축별 평행 이동, 페이지보다 큰 축의 "페이지를 덮는 범위", 리사이즈·crop 의 "초과량 비악화" 판정 |
+
+---
 
 ## 19. element 배치 경계 산식 (`ElementPagePlacement`) [계약]
 
-도형·이미지는 화면에 보이는 경계(회전·이동이 반영된 축 정렬 경계 상자 — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 `displayBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P5). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작(`ElementTransformController`), 용지 변경 명령(`translatedIntoPage`), 이미지 삽입이 이 두 함수만 부른다. 두 사각형 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
+도형·이미지는 화면에 보이는 경계(회전·이동이 반영된 축 정렬 경계 상자 — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 `displayBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P5). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작(`ElementTransformController`)과 용지 변경 명령(`translatedIntoPage`)이 이 두 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 두 함수를 쓴다. 두 사각형 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
 
 ### 19.1 `translationInto(visible, page): PointEMU` [계약]
 

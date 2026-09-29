@@ -268,6 +268,7 @@ Editor 자신은 파일 I/O 를 수행하지 않습니다 — 저장은 `EditorV
 | `OverlayReorder` · `List<PageElement>.reordered(elementId, reorder)` · `Document.enabledReorders(elementId)` — 겹침 층 안 순서 연산과 그 활성 집합(명령의 NoOp 조건과 같은 판정, §28.1 · §28.2) · `List<PageElement>.inCompositionOrder()` — overlay 합성 순서(되돌림 대상 산출의 합성 순서 대조, §28.7) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §10 | `app/src/main/java/com/starpiece/docunote/domain/document/OverlayReorder.kt:OverlayReorder` · `:reordered` · `:enabledReorders` · `app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder` |
 | `DocumentValidator.validate(document)` | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:validate` |
 | `PageElement.translatedIntoPage(page)` — 용지 변경 명령이 새 치수 밖에 놓이게 된 도형·이미지를 페이지 안으로 옮기는 데 쓴다(§8.6.1 · §26.5 · §30.5) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P5 · §10.1 | `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` |
+| `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` — 선택 element 조작이 가시 경계를 owner 페이지 안으로 들이고(이동 · 페이지 전환 · 커밋) 리사이즈 · crop 핸들을 페이지 변에서 멈추는 판정에 쓴다(§30.1 ~ §30.4) | [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §19 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:overflowNotIncreased` |
 | `AutoSaveDeps` (자동 저장 협력자 묶음 — `LibraryRepository.saveDocument`/`RecoverySnapshotStore`/`SaveFailureStore` 포함) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveDeps.kt:AutoSaveDeps` |
 | `LibraryRepository.saveDocument(itemId, document)` | [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.1 · §2.3 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/LibraryRepository.kt:saveDocument` |
 | `RecoverySnapshotStore` (저장 실패 스냅샷 격리 보존 포트) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §2.3 · §9.2 · §9.3 | `app/src/main/java/com/starpiece/docunote/domain/library/repository/RecoverySnapshotStore.kt:RecoverySnapshotStore` |
@@ -4349,7 +4350,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 ### 28.6 조작 중 · 그리기 미리보기의 표시 [계약]
 
-이동 · 리사이즈 · 회전 중인 도형·이미지와 crop 세션 중인 이미지, 그리고 그리기 중인 도형 미리보기는 합성 순서 밖에서 그려진다 — committed 본체는 합성에서 빠지고 편집 화면의 레이어가 합성 캔버스 전체 위에 그린다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3). 그래서 **그동안만 손글씨 위로 보이고**, 놓거나 crop 세션을 끝내거나 그리기를 확정하는 순간 합성 순서의 자리(손글씨 아래 · 층 안 원래 순서)로 돌아간다. 놓거나 crop 세션을 끝낸 뒤 선택이 유지되는 동안에도 그 자리에 머문다 — 조작 layer 의 게이트는 선택 controller 의 조작 mode(`isTransforming`) 하나이고, 놓거나 crop 세션을 끝내는 순간의 커밋은 mode 전이와 같은 입력 처리 안에서 이미 반영돼 있다(§11.6). 조작 layer 는 page bounds clip([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3)을 거치지 않는다. 이동 · 리사이즈 · crop 은 조작 중에 페이지 변에서 멈추므로(§30) 페이지 밖으로 걸친 부분이 생기지 않고, 조작 중 페이지 밖이 보이는 것은 회전 중과 페이지보다 큰 element 뿐이다. 회전은 놓는 순간 페이지 안으로 평행 이동하고(§30.4), 페이지보다 큰 element 의 페이지 밖 부분은 놓는 순간 합성 경로의 page bounds clip 에 잘린다. 결함이 아니라 계약된 표시이며, PDF · 썸네일에는 나타나지 않는다.
+이동 · 리사이즈 · 회전 중인 도형·이미지와 crop 세션 중인 이미지, 그리고 그리기 중인 도형 미리보기는 합성 순서 밖에서 그려진다 — committed 본체는 합성에서 빠지고 편집 화면의 레이어가 합성 캔버스 전체 위에 그린다([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §4.3). 그래서 **그동안만 손글씨 위로 보이고**, 놓거나 crop 세션을 끝내거나 그리기를 확정하는 순간 합성 순서의 자리(손글씨 아래 · 층 안 원래 순서)로 돌아간다. 놓거나 crop 세션을 끝낸 뒤 선택이 유지되는 동안에도 그 자리에 머문다 — 조작 layer 의 게이트는 선택 controller 의 조작 mode(`isTransforming`) 하나이고, 놓거나 crop 세션을 끝내는 순간의 커밋은 mode 전이와 같은 입력 처리 안에서 이미 반영돼 있다(§11.6). 조작 layer 는 page bounds clip([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §3.3)을 거치지 않는다. 이동 · 리사이즈 · crop 은 조작 중에 페이지 변에서 멈추므로(§30) 페이지 밖으로 걸친 부분이 생기지 않고, 조작 중 페이지 밖이 보이는 것은 회전 중과, 페이지보다 크거나 grab 시점에 이미 페이지 밖이던 element 뿐이다. 회전과 조작 뒤에도 밖인 element 는 놓는 순간 페이지 안으로 평행 이동하고(§30.4), 페이지보다 큰 element 의 페이지 밖 부분은 놓는 순간 합성 경로의 page bounds clip 에 잘린다. 결함이 아니라 계약된 표시이며, PDF · 썸네일에는 나타나지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformMode.kt:isTransforming`
 
@@ -4437,6 +4438,8 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 관련 ADR: [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록)(주 소유 — 앱 전역 RGB 목록 · 최신 우선 6 개 1 행 · 표면별 제외 · 기록 대상 · 기록을 한 사건에 결속하는 구조 원리 · 명령이 아닌 기록. 기록 시점과 그 사건의 정의는 ADR-0152 가 부분 대체) · [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록)(§29.3 — 커스텀 색 편집 팝업이 닫힐 때의 기록 · 닫힘 1 회 = 기록 1 건 · 일시정지 = 닫힘 · 사용한 색의 정의) · [ADR-0151](/Docs/Decisions/ADR-0151-최근사용색행의좁은터치슬롯과팝업폭고정)(§29.2 — 팝업 폭 고정과 최근 행의 좁은 슬롯) · [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회)(§29.1 · §29.5 — 팝업이 열린 동안의 세션 종료 · 선택 보존과 닫힘의 선택 접힘) · [ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일)(목록의 영속 — 파일 위치 · 백업 포함 · 손상 교체 · 예외 흡수 · 앱 수명 스코프) · [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT)(명령 dispatch — 문서 상태가 아닌 목록 기록은 그 밖이다)(§17).
 
+---
+
 ## 30. 도형·이미지 배치 경계 [계약]
 
 도형·이미지는 화면에 보이는 경계(회전·이동이 반영된 축 정렬 경계 상자 — `displayBoundsEmu`)가 **owner 페이지 사각형 안**에 머문다 — 페이지보다 큰 축은 페이지를 덮는 범위 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P5). 이 규칙은 모델 검증이 아니라 아래 조작 경계에서 집행하며, 판정·평행 이동 산식은 [LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §19 의 `ElementPagePlacement` 한 곳이다. 손글씨는 이 절의 대상이 아니다(선택·이동할 수 없고, 페이지 밖으로 이어 그리는 것이 허용된다 — [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec)). 도형 그리기의 끝점 clamp 는 [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §4.4 가 소유한다.
@@ -4457,7 +4460,7 @@ UI 가 어느 동작을 누를 수 있게 둘지는 **명령이 NoOp 이 되는�
 
 ### 30.4 놓는 순간 — 페이지 안으로 평행 이동 [계약]
 
-모든 조작(이동·리사이즈·회전·crop 세션)은 커밋 직전 가시 경계를 owner 페이지 안으로 평행 이동한다. 회전은 조작 중 clamp 하지 않으므로(회전 각도 산출의 pivot 이 grab 시점 회전 중심이다) 이 단계에서 페이지 안으로 들어온다. 이동·리사이즈는 이미 들어와 있어 이동량이 0 이고 조작 중 인스턴스를 그대로 커밋한다. grab 시점에 이미 밖이던 element 를 줄인 경우와 페이지보다 넓은 이미지의 crop 창을 줄여 여전히 밖인 경우는 여기서 들어온다.
+모든 조작(이동·리사이즈·회전·crop 세션)은 커밋 직전 가시 경계를 owner 페이지 안으로 평행 이동한다. 회전은 조작 중 clamp 하지 않으므로(회전 각도 산출의 pivot 이 grab 시점 회전 중심이다) 이 단계에서 페이지 안으로 들어온다. 이동·리사이즈·crop 은 조작 중에 이미 들어와 있어 보통 이동량이 0 이고 조작 중 인스턴스를 그대로 커밋한다. grab 시점에 이미 밖이던 element 가 조작 뒤에도 밖이면 — 페이지보다 큰 element 를 페이지보다 작게 줄인 경우, 페이지보다 넓은 이미지의 crop 창을 줄여 여전히 밖인 경우 — 여기서 들어온다.
 
 ### 30.5 용지 변경 [계약]
 
