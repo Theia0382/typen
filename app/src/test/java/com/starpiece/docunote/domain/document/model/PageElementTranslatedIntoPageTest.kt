@@ -6,7 +6,9 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
 
@@ -134,5 +136,26 @@ class PageElementTranslatedIntoPageTest {
         )
 
         assertThat(stroke.translatedIntoPage(page)).isSameInstanceAs(stroke)
+    }
+
+    /**
+     * G10-5 — 판정 입력은 잉크 경계다. 8pt 외곽선(돌출 50,800) 도형 (9,000,000..10,000,000) 은 잉크가 오른쪽
+     * 벽에 닿도록 옮긴다 → 표시 right = 7,560,000 − 50,800 = 7,509,200 (이동량 −2,490,800).
+     */
+    @Test
+    fun `G10-5 thick outline shape is placed by its ink, not its display rect`() {
+        val shape = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L),
+            zOrder = StackingTier.GRAPHICS.zOrder,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(9_000_000L, 1_000_000L), PointEMU(10_000_000L, 2_000_000L))),
+            style = ShapeStyle.DEFAULT.copy(lineStyle = LineStyle(width = 8f))
+        )
+
+        val placed = shape.translatedIntoPage(page) as ShapeElement
+
+        assertThat(placed.displayBoundsEmu()).isEqualTo(RectEMU(6_509_200L, 1_000_000L, 7_509_200L, 2_000_000L))
+        assertThat(placed.transform).isEqualTo(ElementTransform(offsetX = -2_490_800L))
     }
 }
