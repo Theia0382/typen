@@ -507,8 +507,64 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
+    // crop 창 — owner 페이지 변에서 멈춤 (P7)
+    // ========================================
+
+    /**
+     * A4 세로 오른쪽 변(7,560,000)에 붙은 crop 이미지 — 창 (6,560,000, 1,000,000)-(7,560,000, 2,000,000),
+     * crop (0, 0, 0.5, 1) → 원본 frame (6,560,000..8,560,000). CROP_MIDDLE_RIGHT 를 +500,000 밖으로 끌면
+     * 무clamp 면 창 right 8,060,000 (page 밖), 경계에서 멈추면 7,560,000.
+     */
+    @Test
+    fun `crop — 창을 page 밖으로 넓히는 핸들은 page 변에서 멈춘다`() = runTest {
+        val image = rightEdgeCroppedImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(7_560_000L, 1_500_000L),
+            PointEMU(8_060_000L, 1_500_000L)
+        )
+
+        assertEquals(7_560_000L, controller.selectedElement.value!!.bounds.right)
+    }
+
+    @Test
+    fun `crop — 창을 좁히는 방향은 그대로 따른다`() = runTest {
+        val image = rightEdgeCroppedImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(7_560_000L, 1_500_000L),
+            PointEMU(7_360_000L, 1_500_000L)
+        )
+
+        assertEquals(7_360_000L, controller.selectedElement.value!!.bounds.right)
+    }
+
+    // ========================================
     // Fixture helpers
     // ========================================
+
+    private fun rightEdgeCroppedImage(): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L),
+            zOrder = 0,
+            referenceKey = "media/img-right-edge.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle(crop = ImageCrop(0f, 0f, 0.5f, 1f))
+        )
 
     private fun imageElement(): ImageElement =
         ImageElement(

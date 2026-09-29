@@ -363,6 +363,87 @@ class ElementTransformControllerTest : BaseTest() {
         )
     }
 
+    // ========================================
+    // resize — 핸들 변위를 owner 페이지 변에서 멈춤 (P1)
+    // ========================================
+
+    @Test
+    fun `resize — 오른쪽 변에 닿은 축만 멈추고 다른 축은 따른다`() = runTest {
+        // A4 세로. 도형 (6,000,000, 1,000,000)-(7,000,000, 2,000,000) BOTTOM_RIGHT (+2,000,000, +500,000).
+        val shape = shapeElementAt(6_000_000, 1_000_000, 7_000_000, 2_000_000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 500_000)
+
+        assertEquals(
+            RectEMU(6_000_000, 1_000_000, 7_560_000, 2_500_000),
+            controller.selectedElement.value!!.displayBoundsEmu()
+        )
+    }
+
+    @Test
+    fun `resize — 페이지 안 리사이즈는 항등이다`() = runTest {
+        val shape = shapeElementAt(6_000_000, 1_000_000, 7_000_000, 2_000_000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        controller.resize(HandlePosition.BOTTOM_RIGHT, 100_000, 100_000)
+
+        assertEquals(
+            RectEMU(6_000_000, 1_000_000, 7_100_000, 2_100_000),
+            controller.selectedElement.value!!.displayBoundsEmu()
+        )
+    }
+
+    @Test
+    fun `resize (LINE) — 끝점 핸들은 오른쪽 변에서 멈춘다`() = runTest {
+        val line = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(6_000_000, 1_000_000, 7_000_000, 2_000_000),
+            zOrder = 0,
+            shapeType = ShapeType.LINE,
+            geometry = ShapeGeometry(
+                vertices = listOf(PointEMU(6_000_000, 1_000_000), PointEMU(7_000_000, 2_000_000))
+            ),
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform.IDENTITY
+        )
+        documentFlow.value = documentWithOverlays(listOf(line))
+        val controller = newController(backgroundScope)
+        controller.select(line.id)
+        controller.beginTransform()
+
+        controller.resize(HandlePosition.LINE_END, 2_000_000, 0)
+
+        assertEquals(
+            PointEMU(7_560_000, 2_000_000),
+            controller.selectedElement.value!!.geometry.vertices[1]
+        )
+    }
+
+    @Test
+    fun `resize (Image) — 꼭짓점 핸들은 종횡비를 지킨 채 먼저 닿는 축에서 멈춘다`() = runTest {
+        // 2:1 이미지 (5,060,000, 1,000,000)-(7,060,000, 2,000,000) BOTTOM_RIGHT (+2,000,000, 0).
+        // 무clamp 면 s = 1.8 → right 8,660,000 · bottom 2,800,000. 오른쪽 변에서 s = 1.25.
+        val image = imageElementAt(5_060_000, 1_000_000, 7_060_000, 2_000_000)
+        documentFlow.value = documentWithImageOverlays(listOf(image))
+        val controller = newImageController(backgroundScope)
+        controller.select(image.id)
+        controller.beginTransform()
+
+        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 0)
+
+        assertEquals(
+            RectEMU(5_060_000, 1_000_000, 7_560_000, 2_250_000),
+            controller.selectedElement.value!!.displayBoundsEmu()
+        )
+    }
+
     @Test
     fun `move (Image) — 페이지보다 넓은 이미지는 페이지를 덮는 범위에서만 움직인다`() = runTest {
         // 폭 9,000,000 > 7,560,000 — 허용 left ∈ [−1,440,000, 0].
