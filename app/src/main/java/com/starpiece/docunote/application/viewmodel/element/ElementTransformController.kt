@@ -176,6 +176,8 @@ class ElementTransformController<E : PageElement>(
      *
      * - resize total-delta 의 base ([rebuilder.rebuildResized] 의 grabSnapshot 인자).
      * - cancel 원복의 base ([cancelTransform] 가 본 스냅샷으로 ephemeral 원복).
+     * - 리사이즈·crop page 변 정지 판정의 기준 ([fitTotalDelta] 의 reference — 후보가 이 스냅샷보다
+     *   owner 페이지 밖으로 더 넘치는가).
      */
     private var grabSnapshot: E? = null
 
@@ -460,6 +462,10 @@ class ElementTransformController<E : PageElement>(
      *
      * base 는 [grabSnapshot] (핸들 grab 시점) 이며, 없으면 현재 ephemeral 로 폴백합니다. 선택
      * element 가 없으면 no-op.
+     *
+     * 창을 넓혀 결과의 가시 경계가 base 보다 owner 페이지 밖으로 더 넘치면 page 축 변위(`cur − grab`)를
+     * 성분별로 줄여 page 변에서 멈춥니다([fitTotalDelta]) — 좁히는 방향은 막지 않습니다. grab 시점에 이미
+     * page 밖이던 이미지의 창을 줄여 여전히 밖이면 세션 커밋([commitCrop])이 page 안으로 평행 이동합니다.
      *
      * @param handle drag 중인 crop 핸들 (CROP_\* — 부호로 이동 경계 결정).
      * @param grab 핸들 grab 시점 content-global hit 점 (EMU).
@@ -808,8 +814,11 @@ class ElementTransformController<E : PageElement>(
      *    멈춤" 과 같다. 회전된 element 도 가시 경계 기준으로 같은 절차를 따른다.
      *
      * 허용 판정은 [ElementPagePlacement.overflowNotIncreased] — grab 시점에 이미 page 밖이던 element 도
-     * 넘친 양을 줄이는 조작은 막지 않는다. `build(0, 0)` 은 grab 시점과 같은 기하라 항상 허용된다.
-     * owner 페이지를 찾지 못하면 줄이지 않는다.
+     * 넘친 양을 줄이는 조작은 막지 않는다. `build(0, 0)` 은 grab 시점과 같은 기하라 허용된다 — 예외는
+     * scale≠1 로 저장된 이미지의 리사이즈다. 리사이즈가 scale 을 identity 로 되돌리므로
+     * ([ImageElementRebuilder.rebuildResized]) `build(0, 0)` 부터 grab 시점과 기하가 다르고, 그 결과가
+     * 더 넘치면 변위를 줄여도 넘친 채로 남을 수 있다 — 놓는 순간의 평행 이동([finishTransform])이 page
+     * 안으로 들인다. owner 페이지를 찾지 못하면 줄이지 않는다.
      */
     private fun fitTotalDelta(dx: Long, dy: Long, reference: E, build: (Long, Long) -> E): E {
         val candidate = build(dx, dy)
