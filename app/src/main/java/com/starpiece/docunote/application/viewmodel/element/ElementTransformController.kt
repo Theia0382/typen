@@ -740,6 +740,7 @@ class ElementTransformController<E : PageElement>(
         if (_mode.value == ElementTransformMode.CROPPING) {
             grabSnapshot?.let { _selectedElement.value = it }
             grabSnapshot = null
+            dragIntent = null
             return
         }
         val snapshot = grabSnapshot
