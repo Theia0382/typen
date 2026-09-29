@@ -17,8 +17,9 @@ import org.junit.Test
  *    페이지보다 큰 축(덮는 범위 양 끝·안쪽 항등)
  * 2. [ElementPagePlacement.overflowNotIncreased] — reference 가 안일 때 = "candidate 가 안",
  *    reference 가 밖일 때 줄이면 허용·늘리면 거부
- * 3. [ElementPagePlacement.nearestAllowedDelta] — 합성 경계 함수(변위의 1차식)로 수기 투영 리터럴 대조,
- *    절사 잡음 위 연속성, 조각별 1차 경계의 허용·벽 접촉, 항등
+ * 3. [ElementPagePlacement.nearestAllowedDelta] — 합성 경계 함수(변위의 1차식)로 수기 투영 리터럴 대조(단일
+ *    벽 · 두 벽 꼭짓점 · 축 정렬 상자), 절사 잡음 위 연속성과 포인터 추종, 조각별 1차 경계의 허용·벽 접촉,
+ *    grab 시점에 이미 밖인 변의 한계, 허용 변위가 없을 때의 원점, 항등
  */
 class ElementPagePlacementTest : BaseTest() {
 
@@ -234,7 +235,8 @@ class ElementPagePlacementTest : BaseTest() {
     /**
      * 절사 잡음 위 연속성 — right = 1,000,000 + x + ⌊2·sin(0.37x + 0.011y)⌋ (벽과 나란한 y 에는 잡음만 의존,
      * 실 45° TOP_RIGHT 의 `h_right = 상수 + dx` 와 같은 구조). t = (1,500,000, k × 57,150), k = 1..40 경로에서
-     * 결과가 엄격 허용이고, 벽(2,000,000)에 256 EMU 이내로 닿으며, p_y 가 포인터 y 를 따라 줄지 않는다.
+     * 결과가 엄격 허용이고, 벽(2,000,000)에 256 EMU 이내로 닿으며, p_y 가 포인터 y 를 따라 줄지 않는다. 벽이 y 에
+     * 무관하므로(잡음 제외) 투영은 (1,000,000, 포인터 y) 다 — p_y 는 포인터 y 전량을 256 EMU 안에서 따른다.
      *
      * 대조 — 같은 잡음·경로를 "모든 판정 +3 EMU 허용 오차" 의 순차 절차(X 먼저 y = 0 자세, 이어서 Y 이분 탐색)로
      * 풀면 p_y 가 비단조다: 일괄 허용 오차는 문턱을 옮길 뿐 조각을 없애지 못한다.
@@ -250,10 +252,11 @@ class ElementPagePlacementTest : BaseTest() {
             ElementPagePlacement.nearestAllowedDelta(1_500_000L, 57_150L * k, reference, synthetic, ::noisy)
         }
 
-        for (p in results) {
+        for ((index, p) in results.withIndex()) {
             val bounds = noisy(p.x, p.y)
             assertThat(ElementPagePlacement.overflowNotIncreased(bounds, reference, synthetic)).isTrue()
             assertThat(2_000_000L - bounds.right).isAtMost(256L)
+            assertThat(kotlin.math.abs(57_150L * (index + 1) - p.y)).isAtMost(256L)
         }
         assertThat(results.zipWithNext().all { (a, b) -> b.y >= a.y }).isTrue()
 
@@ -314,5 +317,20 @@ class ElementPagePlacementTest : BaseTest() {
             .isEqualTo(PointEMU(-50_000L, 0L))
         assertThat(ElementPagePlacement.nearestAllowedDelta(300_000L, 0L, reference, synthetic, boundsAt))
             .isEqualTo(PointEMU(0L, 0L))
+    }
+
+    /**
+     * 원점도 허용이 아닌 후보(grab 시점 기하를 원점에서 재현하지 못하는 경계 — 레거시 scale ≠ 1 이미지 리사이즈의
+     * 모사)에서 어떤 변위로도 초과가 줄지 않으면 원점 변위를 돌려준다. reference 는 페이지 안 (1,000,000,
+     * 100,000)-(1,500,000, 200,000) 이고, 후보 right 는 변위와 무관하게 2,500,000(벽 2,000,000 너머)이다.
+     */
+    @Test
+    fun `nearestAllowedDelta - 허용되는 변위가 없고 원점도 허용이 아니면 원점이다`() {
+        val reference = RectEMU(1_000_000L, 100_000L, 1_500_000L, 200_000L)
+        val result = ElementPagePlacement.nearestAllowedDelta(500_000L, 300_000L, reference, synthetic) { _, _ ->
+            RectEMU(1_500_000L, 100_000L, 2_500_000L, 200_000L)
+        }
+
+        assertThat(result).isEqualTo(PointEMU(0L, 0L))
     }
 }

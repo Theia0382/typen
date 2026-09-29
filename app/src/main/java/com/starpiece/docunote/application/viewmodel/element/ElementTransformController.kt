@@ -466,8 +466,8 @@ class ElementTransformController<E : PageElement>(
      *
      * 창을 넓혀 결과의 잉크 경계가 base 보다 owner 페이지 밖으로 더 넘치면 page 축 변위(`cur − grab`)를
      * 허용되는 가장 가까운 변위로 바꿔 page 변에서 멈추고 벽을 따라 미끄러집니다([fitTotalDelta]) — 좁히는
-     * 방향은 막지 않습니다. grab 시점에 이미
-     * page 밖이던 이미지의 창을 줄여 여전히 밖이면 세션 커밋([commitCrop])이 page 안으로 평행 이동합니다.
+     * 방향은 막지 않습니다. grab 시점에 이미 page 밖이던 이미지의 창을 줄여 여전히 밖이면 세션
+     * 커밋([commitCrop])이 page 안으로 평행 이동합니다.
      *
      * @param handle drag 중인 crop 핸들 (CROP_\* — 부호로 이동 경계 결정).
      * @param grab 핸들 grab 시점 content-global hit 점 (EMU).
@@ -821,8 +821,8 @@ class ElementTransformController<E : PageElement>(
      * 넘친 양을 줄이는 조작은 막지 않는다. `build(0, 0)` 은 grab 시점과 같은 기하라 허용된다 — 예외는
      * scale≠1 로 저장된 이미지의 리사이즈다. 리사이즈가 scale 을 identity 로 되돌리므로
      * ([ImageElementRebuilder.rebuildResized]) `build(0, 0)` 부터 grab 시점과 기하가 다르고, 그 결과가
-     * 더 넘치면 solver 는 원점 변위를 돌려준다 — 놓는 순간의 평행 이동([finishTransform])이 page 안으로
-     * 들인다. owner 페이지를 찾지 못하면 줄이지 않는다.
+     * 더 넘치면 solver 가 허용되는 변위를 찾지 못할 수 있다 — 그때는 원점 변위(넘친 채)를 돌려주고, 놓는
+     * 순간의 평행 이동([finishTransform])이 page 안으로 들인다. owner 페이지를 찾지 못하면 줄이지 않는다.
      */
     private fun fitTotalDelta(dx: Long, dy: Long, reference: E, build: (Long, Long) -> E): E {
         val ownerRect = ownerPageRect() ?: return build(dx, dy)

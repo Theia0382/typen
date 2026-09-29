@@ -28,12 +28,13 @@ import kotlin.math.sqrt
  *
  * # 좌표
  *
- * 두 사각형 모두 같은 owner 페이지 기준 page-local EMU 다. 페이지 밖 좌표(음수 포함)를 그대로
- * 받는다 — [RectEMU.validate] 를 호출하지 않는다.
+ * 받는 사각형(경계 함수가 내는 사각형 포함)은 모두 같은 owner 페이지 기준 page-local EMU 이고, 변위는
+ * EMU 다. 페이지 밖 좌표(음수 포함)를 그대로 받는다 — [RectEMU.validate] 를 호출하지 않는다.
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. 정수(EMU) 산술만 한다.
+ * `android.*` / `androidx.*` 의존 0. 입출력은 정수(EMU)다 — [nearestAllowedDelta] 의 모형 풀이만 내부에서
+ * 부동소수 산술을 쓰고, 결과 변위는 정수로 반올림한 뒤 실제 경계로 판정한다.
  */
 object ElementPagePlacement {
 

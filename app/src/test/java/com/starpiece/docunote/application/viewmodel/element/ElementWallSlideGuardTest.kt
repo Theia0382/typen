@@ -200,16 +200,21 @@ class ElementWallSlideGuardTest : BaseTest() {
     // ========================================
 
     /**
-     * 30° 회전 이미지 crop (0.25, 0.25, 0.75, 0.75) — 원본 frame 은 창의 두 배다. CROP_TOP_RIGHT 를 (+s, −s) 로
-     * 벽 너머까지 끌면 창의 한 변이 원본 frame 한계(`ImageCropGeometry.adjustCropRect` 의 coerceIn)에 먼저 닿아
-     * 그 변이 변위에 무관해진다(후보가 변위의 1차식이 아니다). 모든 프레임에서 결과가 엄격 허용이고, 벽 · frame
-     * 한계에 닿은 뒤에도 경계가 튀지 않는다.
+     * 30° 회전 이미지 (5,900,000, 3,000,000)-(6,900,000, 4,000,000) crop (0.25, 0.25, 0.75, 0.75) — 원본 frame 은
+     * (5,400,000, 2,500,000)-(7,400,000, 4,500,000) 이다. CROP_TOP_RIGHT 를 (+s, −s) 로 끌면 로컬 변위는
+     * (0.366s, −1.366s) 라, 창 윗변이 먼저 원본 frame 한계(`ImageCropGeometry.adjustCropRect` 의 coerceIn)에
+     * 닿는다(s ≥ 366,025 — k = 7). 그 뒤 윗변은 변위에 무관해지고(후보가 변위의 1차식이 아니다) 오른쪽 변만
+     * 자라, 잉크 right = 6,900,000 + (500,000 + 0.366s)·cos 30° 가 벽 7,560,000 에 닿는다(s ≥ 716,200 — k = 13).
+     * 두 변이 모두 막힌 뒤 결과는 멈춘다.
+     *
+     * 모든 프레임에서 결과가 엄격 허용이고, frame 한계가 벽보다 먼저 오며, 마지막 프레임이 벽에 닿고, 경계가
+     * 튀지 않는다.
      */
     @Test
     fun `G11-8 rotated crop corner past the frame limit stays allowed and does not oscillate`() = runTest {
         val image = ImageElement(
             id = ElementId.generate(),
-            bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
+            bounds = RectEMU(5_900_000L, 3_000_000L, 6_900_000L, 4_000_000L),
             zOrder = 0,
             referenceKey = "media/img-crop-frame.png",
             mimeType = "image/png",
@@ -224,13 +229,19 @@ class ElementWallSlideGuardTest : BaseTest() {
         val reference = image.inkBoundsEmu()
         val grab = topRightOf(image)
 
-        val results = (1..40).map { k ->
+        val elements = (1..40).map { k ->
             val s = STEP * k
             controller.crop(HandlePosition.CROP_TOP_RIGHT, grab, PointEMU(grab.x + s, grab.y - s))
-            controller.selectedElement.value!!.inkBoundsEmu()
+            controller.selectedElement.value!!
         }
+        val results = elements.map { it.inkBoundsEmu() }
 
+        val frameFrame = elements.indexOfFirst { it.style.crop?.top == 0f }
+        val wallFrame = results.indexOfFirst { 7_560_000L - it.right <= SLACK }
+        assertTrue("창 윗변이 frame 한계에 닿아야 한다", frameFrame >= 0)
+        assertTrue("frame 한계($frameFrame)가 벽($wallFrame)보다 먼저여야 한다", wallFrame > frameFrame)
         for (ink in results) assertTrue("엄격 허용: $ink", overflowNotIncreased(ink, reference))
+        assertTrue("벽 접촉: ${results.last()}", 7_560_000L - results.last().right <= SLACK)
         assertMonotone("crop top", results.map { it.top })
         assertMonotone("crop right", results.map { it.right })
     }
