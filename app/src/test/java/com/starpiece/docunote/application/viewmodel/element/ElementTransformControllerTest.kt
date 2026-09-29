@@ -472,6 +472,28 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     @Test
+    fun `finishTransform — 벽에서 멈춘 리사이즈는 놓는 순간 옮기지 않고 조작 중 인스턴스 그대로 커밋한다`() = runTest {
+        // 회전 가드의 대조 leg — 가시 right 가 page 변(7,560,000)과 같아 평행 이동량 0, 재생성 없음.
+        val shape = shapeElementAt(6_000_000, 1_000_000, 7_000_000, 2_000_000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        controller.resize(HandlePosition.BOTTOM_RIGHT, 2_000_000, 500_000)
+        val ephemeral = controller.selectedElement.value
+        val captured = slot<EditorCommand.ReplaceOverlay>()
+        every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+        controller.finishTransform()
+
+        assertSame(ephemeral, captured.captured.element)
+        assertEquals(
+            RectEMU(6_000_000, 1_000_000, 7_560_000, 2_500_000),
+            captured.captured.element.displayBoundsEmu()
+        )
+    }
+
+    @Test
     fun `move (Image) — 페이지보다 넓은 이미지는 페이지를 덮는 범위에서만 움직인다`() = runTest {
         // 폭 9,000,000 > 7,560,000 — 허용 left ∈ [−1,440,000, 0].
         val image = imageElementAt(0, 1_000_000, 9_000_000, 2_000_000)

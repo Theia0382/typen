@@ -37,6 +37,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -588,6 +589,46 @@ class ElementTransformControllerCropTest : BaseTest() {
 
         assertEquals(
             RectEMU(0L, 1_000_000L, 500_000L, 2_000_000L),
+            captured.captured.element.displayBoundsEmu()
+        )
+    }
+
+    /**
+     * 위 커밋 가드의 대조 leg — 창 (6,060,000, 1,000,000)-(7,060,000, 2,000,000), crop (0, 0, 0.5, 1)
+     * → 원본 frame (6,060,000..8,060,000). CROP_MIDDLE_RIGHT +1,000,000 은 page 변 7,560,000 에서 멈추고,
+     * 그 창은 page 안이라 커밋 평행 이동량 0 — 조작 중 인스턴스를 그대로 커밋한다.
+     */
+    @Test
+    fun `commitCrop — page 변에서 멈춘 창은 옮기지 않고 조작 중 인스턴스 그대로 커밋한다`() = runTest {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(6_060_000L, 1_000_000L, 7_060_000L, 2_000_000L),
+            zOrder = 0,
+            referenceKey = "media/img-near-right-edge.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle(crop = ImageCrop(0f, 0f, 0.5f, 1f))
+        )
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(7_060_000L, 1_500_000L),
+            PointEMU(8_060_000L, 1_500_000L)
+        )
+        controller.finishTransform()
+        val ephemeral = controller.selectedElement.value
+        val captured = slot<EditorCommand.ReplaceOverlay>()
+        every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+        controller.commitCrop()
+
+        assertSame(ephemeral, captured.captured.element)
+        assertEquals(
+            RectEMU(6_060_000L, 1_000_000L, 7_560_000L, 2_000_000L),
             captured.captured.element.displayBoundsEmu()
         )
     }
