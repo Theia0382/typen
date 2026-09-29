@@ -514,6 +514,12 @@ class ElementTransformController<E : PageElement>(
      * style 필드를 건드리지 않으므로(rebuildCropped 가 withCrop=copy 로 보존) 이 두 필드 비교가
      * style 전체 비교와 동치입니다. 무변경 세션(핸들 미조정 enter→commit)은 dispatch 0.
      *
+     * # 놓는 순간 page 안 평행 이동
+     *
+     * 변경이 있는 세션을 커밋할 때 창의 가시 경계를 owner 페이지 사각형 안으로 평행 이동해 커밋합니다 —
+     * 창을 넓히는 조작은 [crop] 이 page 변에서 멈추지만, grab 시점에 이미 page 밖이던 이미지를 줄인 창은
+     * 여전히 밖일 수 있어 여기서 들어옵니다. 무변경 세션은 dispatch 0 그대로입니다.
+     *
      * CROPPING 이 아니면 no-op (오호출 방어).
      */
     fun commitCrop() {
@@ -524,7 +530,8 @@ class ElementTransformController<E : PageElement>(
             val changed = ephemeral.bounds != base.bounds ||
                 rebuilder.currentCrop(ephemeral) != rebuilder.currentCrop(base)
             if (changed) {
-                replace(ephemeral)
+                // 줄인 창이 page 밖에 남았으면(grab 시점에 이미 밖이던 이미지) page 안으로 평행 이동해 커밋.
+                replace(placedInOwnerPage(ephemeral))
             }
         }
         _mode.value = ElementTransformMode.SELECTED
@@ -633,6 +640,14 @@ class ElementTransformController<E : PageElement>(
      *   를 가로질러 relocate 하지 못하므로, remove→add 를 단일 원자 transaction 으로 수행하는 relocate
      *   command 로 commit 한다(single Undo entry + element-부재 중간상태 원천 제거).
      *
+     * # 놓는 순간 page 안 평행 이동
+     *
+     * dispatch 직전 커밋할 element 의 가시 경계를 ephemeral owner(relocate 면 도착 페이지) 사각형 안으로
+     * 축별 평행 이동하고 ephemeral 도 그 인스턴스로 갱신합니다. 회전은 조작 중 clamp 하지 않으므로(회전
+     * 각도 산출이 grab 시점 회전 중심을 pivot 으로 쓴다) 여기서 페이지 안으로 들어옵니다. 이동·리사이즈는
+     * 조작 중에 이미 들어와 있어 이동량이 0 이고 같은 인스턴스를 그대로 커밋합니다 — grab 시점에 이미 밖이던
+     * element 를 줄인 경우만 여기서 들어옵니다.
+     *
      * # dirty-guard (변환 0 = dispatch 0)
      *
      * grab 후 한 번도 [move] / [resize] / [rotate] 가 호출되지 않은 경우 mode 는 SELECTED 로 남아
@@ -672,8 +687,11 @@ class ElementTransformController<E : PageElement>(
         }
         val transformed = _mode.value.isTransforming
         if (transformed) {
-            val element = _selectedElement.value
+            // 놓는 순간 가시 경계를 (ephemeral) owner 페이지 안으로 평행 이동 — 회전은 조작 중 clamp 하지
+            // 않으므로 여기서 들어오고, 이동·리사이즈는 이미 들어와 있어 같은 인스턴스다.
+            val element = _selectedElement.value?.let { placedInOwnerPage(it) }
             if (element != null) {
+                _selectedElement.value = element
                 val committedOwner = editorViewModel.document.value.findOwnerPageId(element.id)
                 if (committedOwner != null) {
                     val ephemeralOwner = _ephemeralOwnerPageId.value

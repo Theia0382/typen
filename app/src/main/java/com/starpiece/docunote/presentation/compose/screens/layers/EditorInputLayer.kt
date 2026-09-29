@@ -3484,8 +3484,10 @@ internal fun executeElementDrag(
  * [ElementManipulationSession.rotationCenter])는 모두 content-global 이라 owner 재귀속에 불변이다.
  *
  * **move 분기 한정 근거**: cross-page resize / rotate 는 지원 capability 범위 밖이므로 편입하지
- * 않는다 — resize·rotate 는 owner page-local geometry 로 남는다. 조작 중(ephemeral) 레이어는 clip 을
- * 적용하지 않는 계약이라 회전 중에는 page 밖 부분까지 보이고, 놓는 순간의 처리는 controller 가 한다.
+ * 않는다 — resize·rotate 는 owner page-local geometry 로 남는다. 리사이즈·crop 은 controller 가 조작
+ * 중에 owner 페이지 변에서 멈추고([ElementTransformController.resize] · [ElementTransformController.crop]),
+ * 회전은 조작 중(ephemeral) 레이어가 clip 을 적용하지 않는 계약이라 page 밖 부분까지 보이다가 놓는 순간
+ * controller 가 page 안으로 평행 이동한다([ElementTransformController.finishTransform]).
  */
 private fun reattributeOwnerToPointerBand(
     controller: ElementTransformController<*>,
