@@ -2,13 +2,17 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
@@ -60,6 +64,9 @@ import org.robolectric.annotation.Config
  * 2. 배치 모드 — 페이지 오른쪽 회색에서 누른 뒤 페이지 안으로 끌어 떼기: 콜백 0회
  * 3. 배치 모드 — 첫 페이지 안에서 눌러 문서 위 밖으로 끌어 떼기: 첫 페이지 기준 음수 Y 로 확정
  * 4. 대조 — 배치 모드가 아니면 같은 입력이 손글씨로 가고 배치 콜백은 0회
+ * 5. 배치 모드 — 마우스 누르기도 건너뛰지 않고 배치로 가서 끌어 뗀 곳에 확정
+ * 6. 배치 모드 — 끄는 중 입력 계층의 gesture 코루틴이 취소되면(pointerInput key 변경) 고스트를 1회 거두고
+ *    뒤이은 떼기는 확정하지 않는다
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
@@ -82,6 +89,7 @@ class PlacementRoutingTest : BaseTest() {
     )
 
     private val ghosts = mutableListOf<Pair<PageId, PointEMU>>()
+    private var ghostClears = 0
     private val commits = mutableListOf<Pair<PageId, PointEMU>>()
 
     @Test
@@ -144,6 +152,44 @@ class PlacementRoutingTest : BaseTest() {
         assertThat(commits).isEmpty()
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `배치 모드 - 마우스 누르기도 배치로 가서 끌어 뗀 곳에 확정한다`() {
+        compose(placementActive = true)
+
+        composeTestRule.onNodeWithTag(tag).performMouseInput {
+            moveTo(Offset(100f, 300f))
+            press()
+            moveTo(Offset(100f, 800f))
+            release()
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(ghosts).containsExactly(
+            firstPageId to PointEMU(1_270_000L, 3_810_000L),
+            secondPageId to PointEMU(1_270_000L, 1_016_000L)
+        ).inOrder()
+        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 1_016_000L))
+    }
+
+    @Test
+    fun `배치 모드 - 끄는 중 입력 계층이 다시 시작되면 고스트를 거두고 떼도 확정하지 않는다`() {
+        val fingerAsPen = mutableStateOf(true)
+        compose(placementActive = true, fingerAsPenEnabled = fingerAsPen)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { down(Offset(100f, 300f)) }
+        composeTestRule.waitForIdle()
+        // pointerInput key(손가락-펜) 변경 — 진행 중 gesture 의 코루틴이 취소되고 새 코루틴이 다음 down 을 기다린다.
+        fingerAsPen.value = false
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+
+        assertThat(ghosts).containsExactly(firstPageId to PointEMU(1_270_000L, 3_810_000L))
+        assertThat(ghostClears).isEqualTo(1)
+        assertThat(commits).isEmpty()
+    }
+
     // ========================================================================
     // helpers
     // ========================================================================
@@ -153,6 +199,17 @@ class PlacementRoutingTest : BaseTest() {
         transformState: TransformState = TransformState.IDENTITY,
         handwritingViewModel: HandwritingViewModel = mockk(relaxed = true),
         touch: TouchInjectionScope.() -> Unit
+    ) {
+        compose(placementActive, transformState, handwritingViewModel)
+        composeTestRule.onNodeWithTag(tag).performTouchInput(touch)
+        composeTestRule.waitForIdle()
+    }
+
+    private fun compose(
+        placementActive: Boolean,
+        transformState: TransformState = TransformState.IDENTITY,
+        handwritingViewModel: HandwritingViewModel = mockk(relaxed = true),
+        fingerAsPenEnabled: MutableState<Boolean> = mutableStateOf(true)
     ) {
         val editorViewModel = mockk<EditorViewModel>(relaxed = true)
         // 손글씨 pre-gate 가 선택을 읽으므로 relaxed mock 이 만들지 못하는 StateFlow<Selection> 을 스텁한다.
@@ -168,7 +225,7 @@ class PlacementRoutingTest : BaseTest() {
                 EditorInputLayer(
                     documentProvider = { document },
                     inputMode = InputMode.TextInput,
-                    fingerAsPenEnabled = true,
+                    fingerAsPenEnabled = fingerAsPenEnabled.value,
                     penConfig = PenConfig(penType = PenType.PEN),
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
@@ -178,14 +235,12 @@ class PlacementRoutingTest : BaseTest() {
                     tickClock = { composeTestRule.mainClock.currentTime },
                     placementActiveProvider = { placementActive },
                     onPlacementGhost = { pageId, point -> ghosts += pageId to point },
+                    onPlacementGhostClear = { ghostClears++ },
                     onPlacementCommit = { pageId, point -> commits += pageId to point },
                     modifier = Modifier.testTag(tag)
                 )
             }
         }
-
-        composeTestRule.onNodeWithTag(tag).performTouchInput(touch)
-        composeTestRule.waitForIdle()
     }
 
     private fun page(id: PageId): PermanentPage {
