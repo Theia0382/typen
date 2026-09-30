@@ -2167,7 +2167,7 @@ interface ILineBreaker {
 
 ## 19. element 배치 경계 산식 (`ElementPagePlacement`) [계약]
 
-도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출량만큼 넓힌 경계 — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 `inkBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작 · 스타일 변경 커밋(`ElementTransformController`), 도형 그리기 확정, 용지 변경 명령(`translatedIntoPage`)이 이 세 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다. 이 object 는 사각형(과 사각형을 내는 함수)만 받는다 — 어떤 경계를 넘길지는 호출측이 정하며 배치 경로는 모두 잉크 경계를 넘긴다(아래 파라미터 이름 `visible` 은 시그니처 그대로이며 판정 경계를 뜻한다). 사각형은 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
+도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출량만큼 넓힌 경계 — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 `inkBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작 · 스타일 변경 커밋(`ElementTransformController`)과 도형 그리기 확정 · 용지 변경 명령(둘 다 `translatedIntoPage` 경유)이 이 세 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다. 이 object 는 사각형(과 사각형을 내는 함수)만 받는다 — 어떤 경계를 넘길지는 호출측이 정하며 배치 경로는 모두 잉크 경계를 넘긴다(§19.1 의 파라미터 `visible` 도 이 판정 경계를 받는다). 사각형은 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
 
 ### 19.1 `translationInto(visible, page): PointEMU` [계약]
 
@@ -2186,8 +2186,8 @@ interface ILineBreaker {
 
 - 허용되는 포인터 변위는 그대로 돌려준다(항등).
 - 후보 경계의 각 변이 변위의 1차식인 구간(회전 사각형 · 이미지 꼭짓점 · frame 한계 전의 crop)에서 결과는 투영점이다 — 허용 영역이 축 정렬 상자면 축별 clamp(닿은 축만 멈춤)와 같다. 포인터 변위가 조금 바뀌면 결과도 조금만 바뀐다(투영의 비확장성 — 프레임마다 튀지 않는다).
-- 반환 변위의 후보는 언제나 허용이다(엄격 판정). 회전 산술의 절사로 벽에 걸린 변이 몇 EMU 넘치면 벽을 가로지르는 방향으로만 최대 256 EMU 물러난다 — 벽을 따라가는 위치는 판정 탐색이 아니라 연속 모형이 정한다.
-- 포인터가 허용 영역 밖이면 결과의 어떤 변이 한계에서 256 EMU 안에 닿는다(변 앞 정지 없음). 1차식이 아닌 구간(다각형 정점 전환 · 뒤집힘 · crop frame 한계)은 허용과 벽 접촉만 보장하고, 가장 가까운 변위는 보장하지 않는다.
+- 반환 변위의 후보는 허용이다(엄격 판정) — 예외는 마지막 항의 원점 폴백뿐이다. 회전 산술의 절사로 벽에 걸린 변이 몇 EMU 넘치면 벽을 가로지르는 방향으로만 최대 256 EMU 물러난다 — 벽을 따라가는 위치는 판정 탐색이 아니라 연속 모형이 정한다.
+- 포인터가 허용 영역 밖이면(원점 폴백 제외) 결과의 어떤 변이 한계에서 256 EMU 안에 닿는다(변 앞 정지 없음). 1차식이 아닌 구간(다각형 정점 전환 · 뒤집힘 · crop frame 한계)은 허용과 벽 접촉만 보장하고, 가장 가까운 변위는 보장하지 않는다.
 - 허용 변위를 찾지 못하면 원점에서 포인터로 가는 선분 위의 가장 먼 허용 변위를, 원점도 허용이 아니면 원점을 돌려준다(grab 시점 기하를 원점에서 재현하지 못하는 레거시 scale 이미지 리사이즈 — 놓는 순간의 `translationInto` 가 들인다).
 - 결과는 `(reference, 포인터 변위)` 만의 함수다 — 드래그 경로와 무관하다. 입출력은 정수 EMU 이고, 내부 모형 풀이만 부동소수를 쓴다.
 

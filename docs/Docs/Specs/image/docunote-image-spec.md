@@ -298,7 +298,7 @@ data class ImageCrop(
 |---|---|
 | 렌더링 (committed) | `ImageRendererImpl.render` 가 `style.crop` 을 소스 픽셀 `Rect` 로 사상해 `drawBitmap` 의 `src` 인자로 부분영역만 그린다 (렌더 계약은 §5.1, 알고리즘 상세 §5.2.1) |
 | 렌더링 (편집-중 프리뷰) | `ImageRendererImpl.renderCropPreview` 가 `ImageCropGeometry.uncrop` 으로 full-source frame 을 역산해 전체 소스 + dim overlay + crop 창을 그린다 (§5.1) |
-| 편집 | `ElementTransformController.enterCropMode` / `.crop` / `.commitCrop` / `.cancelCrop` 이 crop 세션 상태 전이 + 커밋 시 `ImageCropGeometry` 산식으로 `bounds`/`style.crop` 을 갱신한다 (§4.2·§4.4). crop 창을 넓히는 핸들은 owner 페이지 변에서 멈추고, 줄인 창이 페이지 밖에 남으면 세션 커밋이 페이지 안으로 평행 이동한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30.3 · §30.4) |
+| 편집 | `ElementTransformController.enterCropMode` / `.crop` / `.commitCrop` / `.cancelCrop` 이 crop 세션 상태 전이 + 커밋 시 `ImageCropGeometry` 산식으로 `bounds`/`style.crop` 을 갱신한다 (§4.2·§4.4). crop 창을 넓히는 핸들은 창의 잉크 경계가 owner 페이지 변에 닿으면 벽을 따라 미끄러지고, 줄인 창이 페이지 밖에 남으면 세션 커밋이 페이지 안으로 평행 이동한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30.3 · §30.4) |
 | 모델 builder | `ImageStyle.withCrop` |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageStyle` · `app/src/main/java/com/starpiece/docunote/domain/image/model/ImageStyle.kt:ImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ImageCropGeometry.kt:ImageCropGeometry` · `app/src/main/java/com/starpiece/docunote/presentation/image/rendering/ImageRendererImpl.kt:renderCropPreview` · `app/src/main/java/com/starpiece/docunote/domain/document/validation/DocumentValidator.kt:adviseImageCrop`
