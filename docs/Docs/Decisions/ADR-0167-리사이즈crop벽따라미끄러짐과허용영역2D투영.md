@@ -2,11 +2,11 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Superseded by [ADR-0169](/Docs/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) |
 | 결정일 | 2026-09-29 |
 | 이슈 | DOCUNOTE-227 |
 | 관련 모듈 | Element Control (Application), Layout |
-| 대체 | [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) Decision Outcome 적용 형태 **5항의 탐색 절차**("X 성분, 이어서 Y 성분을 줄인다" 와 그 귀결 "종횡비를 유지하는 이미지 꼭짓점은 먼저 닿는 축에서 두 성분이 함께 멈춘다") 부분 대체 (5항의 "핸들 변위를 경계에서 멈춘다 · 판정은 변별 초과량이 grab 시점보다 늘지 않는가 · crop 창을 좁히는 방향은 막지 않는다" 와 나머지 항은 유효하므로 ADR-0162 는 Accepted 로 남는다) |
+| 대체 | [ADR-0169](/Docs/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) 이 본 결정을 대체 (본 결정이 부분 대체했던 [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) Decision Outcome 적용 형태 5항의 탐색 절차도 ADR-0169 가 이어받아 대체) |
 
 ## Context
 
