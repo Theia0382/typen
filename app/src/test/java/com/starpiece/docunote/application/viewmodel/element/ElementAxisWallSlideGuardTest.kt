@@ -224,6 +224,50 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     }
 
     // ========================================
+    // G14-7 다각형 뒤집힘 — 거울상으로 이어진다
+    // ========================================
+
+    /**
+     * 30° 회전 직각삼각형 다각형(G11-9 fixture)의 TOP_RIGHT 를 (+s, +s) — 로컬 변위 (1.366s, 0.366s) 라 윗변이 0.366s 씩
+     * 내려와 s ≈ 2,732,000(48번째 프레임 사이)에서 아랫변을 넘는다. 벽에서 먼 곳과 벽을 따라 가는 곳(G11-9 위치) 모두,
+     * 뒤집히는 프레임에 원래 모양으로 돌아가지 않고 정점이 이어서 움직이며(프레임 간 이동 상한), 뒤집힌 뒤 정점은 grab
+     * 기하와 다르다.
+     */
+    @Test
+    fun `G14-7 polygon flips through as a mirror image`() = runTest {
+        val base = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(5_500_000L, 3_000_000L, 6_500_000L, 4_000_000L),
+            zOrder = 0,
+            shapeType = ShapeType.POLYGON,
+            geometry = ShapeGeometry(
+                vertices = listOf(
+                    PointEMU(5_500_000L, 3_000_000L),
+                    PointEMU(6_500_000L, 4_000_000L),
+                    PointEMU(5_500_000L, 4_000_000L)
+                )
+            ),
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform(rotation = 30f)
+        )
+        for ((label, polygon, limit) in listOf(
+            Triple("벽에서 먼 곳", base.translated(-5_000_000L, 2_000_000L), 2.0),
+            Triple("벽 따라", base, 2.5)
+        )) {
+            val pts = straight(1.0, 1.0, 55)
+            val frames = drag(polygon, HandlePosition.TOP_RIGHT, pts)
+            val grab = vertices(polygon)
+            assertContinuousAs(label, listOf(grab) + frames.map(::vertices), pts, limit)
+            for ((i, r) in frames.withIndex().drop(48)) {
+                val v = vertices(r)
+                assertTrue("$label k=${i + 1} 뒤집힌 뒤 정점이 grab 기하와 달라야 한다: $v",
+                    v.zip(grab).any { (a, b) -> abs(a.x - b.x) > SLACK || abs(a.y - b.y) > SLACK })
+            }
+            assertAllowed(label, polygon, frames)
+        }
+    }
+
+    // ========================================
     // G14-6 무작위 조작 — 튐 없음 · 엄격 허용 · 출발점 복귀
     // ========================================
 
@@ -410,6 +454,17 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             assertTrue("$label k=${i + 1} 엄격 허용이어야 한다: ${r.inkBoundsEmu()}",
                 ElementPagePlacement.overflowNotIncreased(r.inkBoundsEmu(), reference, A4))
         }
+    }
+
+    private fun assertContinuousAs(label: String, geometry: List<List<PointEMU>>, pointer: List<PointEMU>, limit: Double) {
+        val ratio = maxRatio(geometry, pointer)
+        assertTrue("$label 정점의 프레임 간 이동이 포인터 이동의 ${limit}배 이하여야 한다: ${"%.2f".format(ratio)}", ratio <= limit + 0.01)
+    }
+
+    /** 다각형 정점 — 회전 적용(피벗 = 정점 bounds 중심). */
+    private fun vertices(shape: ShapeElement): List<PointEMU> {
+        val pivot = shape.geometry.calculateBounds()
+        return shape.geometry.vertices.map { shape.transform.apply(it, pivot.centerX, pivot.centerY) }
     }
 
     private fun assertContinuous(geometry: List<List<PointEMU>>, pointer: List<PointEMU>, limit: Double) {
