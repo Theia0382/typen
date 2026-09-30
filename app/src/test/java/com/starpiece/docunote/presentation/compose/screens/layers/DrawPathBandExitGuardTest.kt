@@ -489,6 +489,118 @@ class DrawPathBandExitGuardTest : BaseTest() {
         assertThat(continuedPoints.first().y).isLessThan(0L)
     }
 
+    // ============================================================
+    // G16-6 · 7 · 8 — 문서 세로 범위 밖(마지막 페이지 아래) 프레임.
+    //   A5 두 장 = 15,120,000 EMU ≈ 1,190.55 px < 노드 1,200 px — 노드 안의 문서 아래 띠.
+    // ============================================================
+
+    /**
+     * G16-6 도형 그리기 — 마지막 페이지에서 시작해 끝점을 문서 아래 띠 (400, 1195) 로 끈다. 그 프레임도
+     * 끝점으로 넘어와 x 는 포인터(400 px = 5,080,000)를 따르고 y 는 owner 사각형 아래변 H_A5 로 clamp 된다.
+     */
+    @Test
+    fun `G16-6 shape drag below the last page still follows horizontally`() {
+        val document = twoA5PageDoc()
+
+        val shapeVm = mockk<ShapeViewModel>(relaxed = true)
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+
+        val updatePoints = mutableListOf<PointEMU>()
+        every { shapeVm.updateDrawing(capture(updatePoints)) } returns Unit
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.ShapeDrawing,
+            penConfig = PenConfig(),
+            shapeViewModel = shapeVm,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm
+        ) {
+            down(Offset(downX, exitY))
+            moveTo(Offset(400f, 1195f))
+            up()
+        }
+
+        verify(exactly = 1) { shapeVm.startDrawing(document.pages[1].id, any()) }
+        assertThat(updatePoints).containsExactly(PointEMU(5_080_000L, heightA5Emu))
+    }
+
+    /**
+     * G16-7 손글씨 — 마지막 페이지에서 시작해 문서 아래 띠 (300, 1195) 로 나갔다가 (300, 1000) 으로 돌아온다.
+     * 문서 밖 점(owner-local y = 1,195 × 12,700 − 7,560,000 = 7,616,500, 원점 절삭 순서차 ±1)이 누적되고
+     * 재진입 점(1,000 × 12,700 − 7,560,000 = 5,140,000)이 그 뒤에 온다.
+     */
+    @Test
+    fun `G16-7 stroke drag below the last page keeps the out-of-document point`() {
+        val document = twoA5PageDoc()
+
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+
+        val continuedPoints = mutableListOf<StrokePoint>()
+        every { hwVm.continueLiveStroke(capture(continuedPoints)) } returns Unit
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.ShapeDrawing,
+            penConfig = PenConfig(penType = PenType.PEN),
+            shapeViewModel = null,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm
+        ) {
+            down(Offset(downX, exitY))
+            moveTo(Offset(downX, 1195f))
+            moveTo(Offset(downX, 1000f))
+            up()
+        }
+
+        verify(exactly = 1) { hwVm.startLiveStroke(document.pages[1].id, any()) }
+        assertThat(continuedPoints).hasSize(2)
+        continuedPoints.forEach { assertThat(it.x).isEqualTo(downEmu) }
+        assertThat(continuedPoints[0].y).isIn(com.google.common.collect.Range.closed(7_616_499L, 7_616_501L))
+        assertThat(continuedPoints[1].y).isIn(com.google.common.collect.Range.closed(5_139_999L, 5_140_001L))
+    }
+
+    /**
+     * G16-8 지우개(봉인) — 마지막 페이지에서 시작한 지우개가 문서 아래 띠로 나간 프레임에서는 지우기 · 커서
+     * 갱신을 하지 않고 커서도 숨기지 않는다(band 판정 무변경). 지우기는 시작 · 재진입 두 번뿐이다.
+     */
+    @Test
+    fun `G16-8 eraser drag below the last page skips erasing and keeps the cursor`() {
+        val document = twoA5PageDoc()
+        val ownerPage = document.pages[1].id
+
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+
+        // 호출 순서 기록 — 문서 밖 프레임에서 지우기 · 커서 갱신 · 커서 숨김이 모두 없어야 한다.
+        val events = mutableListOf<String>()
+        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), any()) } answers { events += "erase"; Unit }
+        every { hwVm.updateEraserCursor(any(), any(), any()) } answers { events += "cursor"; Unit }
+        every { hwVm.clearEraserCursor() } answers { events += "clear"; Unit }
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.ShapeDrawing,
+            penConfig = PenConfig(penType = PenType.ERASER),
+            shapeViewModel = null,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm
+        ) {
+            down(Offset(downX, exitY))
+            moveTo(Offset(downX, 1195f))
+            moveTo(Offset(downX, 1000f))
+            up()
+        }
+
+        verify(exactly = 2) { hwVm.eraseStrokeElementsAt(ownerPage, any(), any(), any()) }
+        // 시작(down) · 재진입 두 번만 지우고 커서를 갱신한다 — 그 사이(문서 밖 프레임)에 커서를 숨기지 않는다.
+        //   숨김은 up 뒤에만 온다.
+        assertThat(events.takeWhile { it != "clear" })
+            .containsExactly("erase", "cursor", "erase", "cursor").inOrder()
+    }
+
     /**
      * 실 [EditorInputLayer] 를 px 고정 노드에 호스팅하고 [touch] 를 주입해 그리기/지우기 helper
      * 를 구동한다. [ViewportManagerImpl] 을 실 resolver 로 결합(band-resolution 실 구동) —
