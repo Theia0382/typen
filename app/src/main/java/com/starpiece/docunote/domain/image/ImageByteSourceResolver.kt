@@ -85,7 +85,8 @@ interface ImageByteSourceResolver {
  * `referenceKey: String` (`.dnote` 형식 Spec §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙) → raw
  * byte payload (PNG / JPEG / WebP encoding) write 를 추상화한다. `.dnote` deserialize 시점
  * 안 [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.deserialize] 가
- * ZIP `media/` entry 의 byte 를 본 sink 로 위임 등록한다.
+ * ZIP `media/` entry 의 byte 를 본 sink 로 위임 등록한다. 등록한 쪽이 그 등록을 문서에 넣지 않고 끝낼 때
+ * 거두는 철회([discardBytes])도 같은 쓰기 측 연산이라 이 포트가 맡는다.
  *
  * # DIP — Architecture 정합
  *
