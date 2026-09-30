@@ -228,6 +228,23 @@ class ImageViewModelPlacementTest : BaseTest() {
     }
 
     @Test
+    fun `확정 - 커서가 없는 다른 페이지를 누르면 그 페이지에 그 페이지 본문으로 맞춘 사각형으로 들어간다`() {
+        // 전제 — 커서는 A4 페이지 문단에 있다. 대상이 커서 페이지가 아니라 누른 페이지임을 이 조건이 가른다.
+        val a4Paragraphs = (editorViewModel.document.value.pages.single { it.id == a4PageId } as PermanentPage)
+            .flow.paragraphs.map { it.id }
+        assertThat(a4Paragraphs).contains(editorViewModel.cursor.value.paragraphId)
+        prepare(readableUri(byteArrayOf(1, 2, 3)))
+        imageViewModel.updatePlacementGhost(a5PageId, a5Center, layoutEngine)
+
+        imageViewModel.commitPlacement(a5PageId, a5Center, layoutEngine)
+
+        val inserted = overlaysOf(a5PageId).single() as ImageElement
+        assertThat(inserted.bounds).isEqualTo(RectEMU(1_440_000L, 2_862_001L, 3_888_000L, 4_698_000L))
+        assertThat(overlaysOf(a4PageId)).isEmpty()
+        assertThat(imageViewModel.selectedImageId.value).isEqualTo(inserted.id)
+    }
+
+    @Test
     fun `확정 - Undo 1회로 삽입이 사라진다`() {
         prepare(readableUri(byteArrayOf(1, 2, 3)))
         imageViewModel.commitPlacement(a4PageId, a4Center, layoutEngine)

@@ -258,7 +258,7 @@ class ImageViewModel(
      * 1. insertMode = INSERTING (고스트 해제).
      * 2. Content URI → 바이트 · BitmapFactory inJustDecodeBounds (IO thread).
      * 3. 원본 크기 [ImagePlacement.naturalSize] · referenceKey 발급(`media/img-{uuid}.{ext}` —
-     *    `.dnote` §6.6.4 규칙) · [ImageByteSink.storeBytes] 등록.
+     *    dnote Spec §6.6.4 명명 규칙) · [ImageByteSink.storeBytes] 등록.
      * 4. [pendingPlacement] 교체 (이전 대기 이미지가 있었으면 그 등록 철회).
      * 5. insertMode = PLACING (대기 이미지가 없으면 IDLE).
      *
