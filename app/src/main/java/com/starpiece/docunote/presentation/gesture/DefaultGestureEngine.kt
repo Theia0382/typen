@@ -90,6 +90,9 @@ class DefaultGestureEngine : GestureEngine {
      *
      * 진행 제스처의 취소 액션(`StrokeCancel` / `ShapeDrawCancel` / `ElementCancel` / `SelectionDragEnd`)을
      * 산출하며, 진행 제스처가 없으면 [GestureAction.None] 을 산출한다.
+     *
+     * 포괄 갈래 없이 상태를 전수 나열한다 — 새 상태가 추가되면 그 상태의 취소 처분을 정하지 않는 한
+     * 컴파일이 실패한다.
      */
     private fun cancelAll(prev: GestureState): GestureTransition {
         val action: GestureAction = when (prev) {
@@ -97,7 +100,10 @@ class DefaultGestureEngine : GestureEngine {
             is GestureState.ShapeDrawing -> GestureAction.ShapeDrawCancel
             is GestureState.ElementManipulating -> GestureAction.ElementCancel
             is GestureState.SelectionDragging -> GestureAction.SelectionDragEnd
-            else -> GestureAction.None
+            is GestureState.Idle,
+            is GestureState.SingleTouch,
+            is GestureState.Panning,
+            is GestureState.ZoomPan -> GestureAction.None
         }
         return GestureTransition(GestureState.Idle, listOf(action))
     }
