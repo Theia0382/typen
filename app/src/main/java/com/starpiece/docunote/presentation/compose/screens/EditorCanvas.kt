@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
@@ -73,6 +74,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
+import com.starpiece.docunote.presentation.compose.screens.components.ImagePlacementBanner
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
@@ -681,6 +683,10 @@ fun EditorCanvas(
     //   등과 동형).
     val currentDocument by rememberUpdatedState(document)
     val currentLayoutEngine by rememberUpdatedState(layoutEngine)
+
+    // 이미지 배치 모드 — 권위는 [ImageViewModel.pendingPlacement](non-null = 배치 모드). 배너 합성과 입력
+    //   계층의 배치 진입 provider 가 같은 권위를 읽는다(provider 는 호출 시점에 StateFlow 값을 직접 읽는다).
+    val placementActive = imageViewModel?.pendingPlacement?.collectAsState()?.value != null
 
     // 재열기 복원 앵커·캡처 콜백의 fresh read — currentDocument 등과 동형(Compose stale closure
     //   표준 함정 회피). [restoreAnchor] 는 초기 배치 writer + 기준값 분기 3곳이, 콜백은 이탈
@@ -1851,7 +1857,20 @@ fun EditorCanvas(
                 selectionHandleAnchorsProvider = selectionHandleAnchorsProvider,
                 onSelectionDragActiveChanged = { selectionDragActive = it },
                 shapeViewModel = shapeViewModel,
-                elementControllers = elementControllers
+                elementControllers = elementControllers,
+                // 이미지 배치 모드 결선 — provider 는 down 시점에 배치 모드 권위를 직접 읽고, 콜백은 호출
+                //   시점의 편집 세대 LayoutEngine(currentLayoutEngine — rememberUpdatedState)을 넘긴다.
+                //   pointerInput 은 콜백을 코루틴 시작 시점 값으로 잡으므로(key 재시작 전까지 같은 람다),
+                //   세대가 바뀐 엔진을 람다 캡처가 아니라 호출 시점 읽기로 받는다. ViewModel 은 엔진을
+                //   보관하지 않는다.
+                placementActiveProvider = { imageViewModel?.pendingPlacement?.value != null },
+                onPlacementGhost = { pageId, point ->
+                    currentLayoutEngine?.let { imageViewModel?.updatePlacementGhost(pageId, point, it) }
+                },
+                onPlacementGhostClear = { imageViewModel?.clearPlacementGhost() },
+                onPlacementCommit = { pageId, point ->
+                    currentLayoutEngine?.let { imageViewModel?.commitPlacement(pageId, point, it) }
+                }
             )
         }
 
@@ -2070,6 +2089,22 @@ fun EditorCanvas(
                     )
                 }
             }
+        }
+
+        // ============================================================================
+        // 이미지 배치 모드 안내 배너 — 캔버스 상단 중앙, 내용 크기.
+        //
+        // outer Box 의 마지막 자식이라 입력 계층([EditorInputLayer])보다 위에서 자기 영역의 터치를 먼저
+        // 받는다(배너 밖은 입력 계층이 받는다). graphicsLayer 밖이라 zoom·pan 과 무관하게 제자리다.
+        // 취소는 [ImageViewModel.cancelPlacement] — Back · Esc · 도구 전환 취소와 같은 진입점이다.
+        // ============================================================================
+        if (placementActive) {
+            ImagePlacementBanner(
+                onCancel = { imageViewModel?.cancelPlacement() },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+            )
         }
     }
 }

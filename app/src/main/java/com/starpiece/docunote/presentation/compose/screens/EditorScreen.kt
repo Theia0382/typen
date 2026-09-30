@@ -295,7 +295,11 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 를 등록하여 URI
  *   결과 시점에 URI 만 [ImageViewModel.prepareImagePlacement] 로 넘겨 배치 모드를 연다 — 삽입 대상
  *   페이지·위치는 배치 확정([ImageViewModel.commitPlacement])이 받는 페이지·지점이다(공급형
- *   `AddOverlay.Target.Page`).
+ *   `AddOverlay.Target.Page`). 배치 모드의 권위는 [ImageViewModel.pendingPlacement](non-null =
+ *   배치 모드)이며, 이 화면은 그 전이에 진입 정리(element·텍스트 선택 해제, 도형 모드면 TextInput
+ *   복귀)를 걸고, 배치 취소 입력(Back · Esc · 도형 도구 선택 · 펜 설정 변경 · 손가락-펜 전환)을
+ *   [ImageViewModel.cancelPlacement] 한 진입점에 잇는다. 배치 입력(누르기·끌기·떼기)과 안내 배너·고스트
+ *   ·페이지 바깥 dim 은 [EditorCanvas] 가 같은 권위로 결선한다.
  *   `onImageInsertRequested` callback 이 [imagePickerLauncher] 의 `launch` 호출
  *   (image MIME filter wildcard) 로 직접 결선된다. `onImageStyleChanged` callback 은
  *   [resolveImageStyleTarget] 판정 기반 hub 다 — Image 선택 중이면
@@ -797,6 +801,11 @@ fun EditorScreen(
     val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
     val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
 
+    // 이미지 배치 모드 — 권위는 [ImageViewModel.pendingPlacement](non-null = 배치 모드). 진입 정리
+    //   effect · 배치 BackHandler · Esc · 도구 전환 취소가 이 값을 읽는다.
+    val pendingPlacement by imageViewModel.pendingPlacement.collectAsState()
+    val placementActive = pendingPlacement != null
+
     // element transform 활성 판정 — Ctrl+Z/Y 차단 게이트.
     // Shape / Image 의 공통 조작 상태(ElementTransformMode)를 OR 합성한다. drag(MOVING/RESIZING/
     // ROTATING) 진행 중에는 미커밋 ephemeral 상태라, 이때 키보드 단축키가 document 를 교체하면
@@ -1072,6 +1081,17 @@ fun EditorScreen(
         editorViewModel.collapseSelectionIfActive()
     }
 
+    // ============================================================================
+    // 이미지 배치 모드 취소 — back press.
+    //
+    // 배치 모드인 동안 back 은 배치만 취소하고 편집 화면을 떠나지 않는다(한 번 더 누르면 기존 back).
+    // 위 컨텍스트 메뉴 BackHandler 보다 나중에 선언해 우선한다 — 배치 모드 진입 정리가 선택을
+    // 해제하므로 두 신호가 함께 서는 일은 없다. enabled 가 false 면 back 을 소비하지 않는다.
+    // ============================================================================
+    BackHandler(enabled = placementActive) {
+        imageViewModel.cancelPlacement()
+    }
+
     // 선택 id 는 아래 element 선택 전이 소거 effect 와 IME 세션 비텍스트 트리거 관측 블록의
     // element release 관측(`elementSelected`)이 읽는다 — element 메뉴 신호 effect 는 이 값을 읽지
     // 않고 activeContextMenuRequest · textContextMenuRequest 두 메뉴 신호만 key 로 판정한다.
@@ -1186,6 +1206,24 @@ fun EditorScreen(
             )
         }
         editorViewModel.collapseSelectionIfActive()
+    }
+
+    // ============================================================================
+    // 이미지 배치 모드 진입 정리.
+    //
+    // 배치 모드에 들어가면(false → true) element 선택을 해제하고 텍스트 선택을 접으며, 도형 그리기
+    // 모드였으면 TextInput 으로 되돌린다 — 도형 모드의 입력 pre-gate 는 배치 입력보다 먼저 서므로
+    // 두 모드가 함께 켜진 채로 두지 않는다. 배치 모드가 끝날 때(true → false)는 아무것도 하지 않는다 —
+    // 확정이 막 선택한 새 이미지를 지우지 않기 위해서다.
+    // ============================================================================
+    LaunchedEffect(placementActive) {
+        if (placementActive) {
+            elementControllers.deselectAll()
+            editorViewModel.collapseSelectionIfActive()
+            if (inputMode !is InputMode.TextInput) {
+                inputMode = InputMode.TextInput
+            }
+        }
     }
 
     // ============================================================================
@@ -1521,6 +1559,11 @@ fun EditorScreen(
                             "selLifecycle key arrived key=${keyEvent.key} type=${keyEvent.type}"
                         )
                     }
+                    // 이미지 배치 모드의 Esc — 배치만 취소하고 키를 소비한다(다른 키는 아래 처분 그대로).
+                    if (placementActive && keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                        imageViewModel.cancelPlacement()
+                        return@onPreviewKeyEvent true
+                    }
                     // 비활성 세션 키 처분(editor Spec §18.8) — KeyDown · 편집형 필드 미focus ·
                     //   세션 비활성일 때만 판정한다. resolveCtrlShortcut/resolveBareKeyRoute 를
                     //   handleEditorPreviewKey 와 별도로 한 번 더 호출하는 순수 조립이며(결선
@@ -1821,6 +1864,8 @@ fun EditorScreen(
                     //   갱신 → DrawTab UI 즉시 반영 + EditorInputLayer(stroke 경로) 의 startLiveStroke /
                     //   endLiveStroke 의 PenConfig 인자에 cascading 한다.
                     onPenConfigChanged = { newConfig ->
+                        // 펜 설정 변경은 배치 모드를 취소한다(손글씨 도구로의 전환).
+                        if (placementActive) imageViewModel.cancelPlacement()
                         val (resolvedConfig, updatedMemory) =
                             resolvePenConfigChange(penConfig, newConfig, colorMemory)
                         penConfig = resolvedConfig
@@ -1900,6 +1945,8 @@ fun EditorScreen(
                     // 본 callback 은 inputMode state 갱신만 수행한다.
                     // ====================================================================
                     onShapeTypeChanged = { shapeType ->
+                        // 도형 도구 선택은 배치 모드를 취소한다(도형 그리기로의 전환).
+                        if (placementActive) imageViewModel.cancelPlacement()
                         // 같은 도형 도구 재선택 토글 해제.
                         //   판정은 [ShapeViewModel.setShapeType] 호출 *전* 에 수행한다 —
                         //   setShapeType 이 selectedShapeType 를 즉시 갱신하므로, 비교를
@@ -2049,6 +2096,8 @@ fun EditorScreen(
                     //   configuration change 회복).
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     onFingerAsPenEnabledChanged = { enabled ->
+                        // 손가락-펜 전환은 배치 모드를 취소한다(손가락 입력의 뜻이 바뀐다).
+                        if (placementActive) imageViewModel.cancelPlacement()
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
