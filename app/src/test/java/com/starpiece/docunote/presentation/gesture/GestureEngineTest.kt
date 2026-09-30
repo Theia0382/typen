@@ -15,7 +15,7 @@ import org.junit.Test
 /**
  * [DefaultGestureEngine] 의 순수 FSM 전이 단위 테스트.
  *
- * 8 상태 × 6 이벤트 = 48 셀 전이 매트릭스를 빠짐없이 덮고(상태별 그룹), 분기 조건이 있는 셀
+ * 9 상태 × 6 이벤트 = 54 셀 전이 매트릭스를 빠짐없이 덮고(상태별 그룹), 분기 조건이 있는 셀
  * (`SingleTouch` 의 hit / pointerKind / inputMode / fingerAsPen / tapCount)은 전수 검증한다. 또한
  * 참조 투명성(동일 입력 → 동일 출력)을 property 로 검증한다.
  *
@@ -48,7 +48,8 @@ class GestureEngineTest : BaseTest() {
         shapeAvailable: Boolean = false,
         hitTarget: HitTarget = HitTarget.Empty,
         touchSlop: Float = slop,
-        tapCount: Int = 1
+        tapCount: Int = 1,
+        placementActive: Boolean = false
     ) = GestureContext(
         inputMode = inputMode,
         pointerKind = pointerKind,
@@ -56,7 +57,8 @@ class GestureEngineTest : BaseTest() {
         shapeAvailable = shapeAvailable,
         hitTarget = hitTarget,
         touchSlop = touchSlop,
-        tapCount = tapCount
+        tapCount = tapCount,
+        placementActive = placementActive
     )
 
     private fun down(
@@ -83,6 +85,7 @@ class GestureEngineTest : BaseTest() {
     private val shapeDrawing = GestureState.ShapeDrawing(p0, p0)
     private val elementManipulating = GestureState.ElementManipulating(elementHit(), p0)
     private val selectionDragging = GestureState.SelectionDragging(SelectionEdge.End, p0)
+    private val imagePlacing = GestureState.ImagePlacing(p0, p0)
 
     // ════════════════════════════════════════════════════════════════════════════
     //  상태 1 — Idle (× 6 이벤트)
@@ -854,6 +857,130 @@ class GestureEngineTest : BaseTest() {
                 assertThat(t.actions).isNotEmpty()
             }
         }
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════
+    //  배치 모드 진입 (Idle + PointerDown, placementActive) · 상태 9 — ImagePlacing (× 6 이벤트)
+    // ════════════════════════════════════════════════════════════════════════════
+
+    @Test
+    fun `Idle + PointerDown in placement mode begins ImagePlacing for Touch`() {
+        val t = engine.process(GestureState.Idle, down(p10, PointerKind.Touch), ctx(placementActive = true))
+
+        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing(p10, p10))
+        assertThat(t.actions).containsExactly(GestureAction.PlacementStart(p10))
+    }
+
+    @Test
+    fun `Idle + PointerDown in placement mode begins ImagePlacing for Stylus instead of Handwriting`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Stylus),
+            ctx(pointerKind = PointerKind.Stylus, placementActive = true)
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing(p10, p10))
+        assertThat(t.actions).containsExactly(GestureAction.PlacementStart(p10))
+    }
+
+    @Test
+    fun `Idle + PointerDown in placement mode begins ImagePlacing for Mouse instead of skipping`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Mouse),
+            ctx(pointerKind = PointerKind.Mouse, placementActive = true)
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing(p10, p10))
+        assertThat(t.actions).containsExactly(GestureAction.PlacementStart(p10))
+    }
+
+    @Test
+    fun `Idle + PointerDown in placement mode wins over ShapeDrawing mode and finger-as-pen`() {
+        val t = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Touch),
+            ctx(
+                inputMode = InputMode.ShapeDrawing,
+                shapeAvailable = true,
+                fingerAsPenEnabled = true,
+                placementActive = true
+            )
+        )
+
+        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing(p10, p10))
+        assertThat(t.actions).containsExactly(GestureAction.PlacementStart(p10))
+    }
+
+    @Test
+    fun `Idle + PointerDown outside placement mode keeps the existing routes`() {
+        // 대조 — placementActive 가 false 면 Touch 는 SingleTouch, Stylus 는 Handwriting, Mouse 는 skip.
+        val touch = engine.process(GestureState.Idle, down(p10, PointerKind.Touch), ctx())
+        val stylus = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Stylus),
+            ctx(pointerKind = PointerKind.Stylus)
+        )
+        val mouse = engine.process(
+            GestureState.Idle,
+            down(p10, PointerKind.Mouse),
+            ctx(pointerKind = PointerKind.Mouse)
+        )
+
+        assertThat(touch.newState).isEqualTo(GestureState.SingleTouch(p10, PointerKind.Touch, 1L))
+        assertThat(stylus.newState).isEqualTo(GestureState.Handwriting(p10, PointerKind.Stylus))
+        assertThat(mouse.newState).isEqualTo(GestureState.Idle)
+        assertThat(mouse.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `ImagePlacing + PointerDown is no-op`() {
+        val t = engine.process(imagePlacing, down(p10), ctx())
+
+        assertThat(t.newState).isEqualTo(imagePlacing)
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `ImagePlacing + PointerMove moves the ghost and keeps the start position`() {
+        val t = engine.process(imagePlacing, move(pFar), ctx())
+
+        assertThat(t.newState).isEqualTo(GestureState.ImagePlacing(p0, pFar))
+        assertThat(t.actions).containsExactly(GestureAction.PlacementMove(pFar))
+    }
+
+    @Test
+    fun `ImagePlacing + PointerUp commits the placement and returns to Idle`() {
+        val t = engine.process(GestureState.ImagePlacing(p0, pFar), up(pFar), ctx())
+
+        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.actions).containsExactly(GestureAction.PlacementEnd)
+    }
+
+    @Test
+    fun `ImagePlacing + Timeout is no-op`() {
+        val t = engine.process(imagePlacing, timeout(), ctx())
+
+        assertThat(t.newState).isEqualTo(imagePlacing)
+        assertThat(t.actions).containsExactly(GestureAction.None)
+    }
+
+    @Test
+    fun `ImagePlacing + MultiFingerMove cancels the ghost then promotes to ZoomPan`() {
+        val t = engine.process(imagePlacing, multi(), ctx())
+
+        assertThat(t.newState).isEqualTo(GestureState.ZoomPan(p10))
+        assertThat(t.actions).hasSize(2)
+        assertThat(t.actions[0]).isEqualTo(GestureAction.PlacementCancel)
+        assertThat(t.actions[1]).isEqualTo(GestureAction.ViewportTransform(p10, 1.2f, PointPx(2f, 0f)))
+    }
+
+    @Test
+    fun `ImagePlacing + Cancel cancels the ghost and returns to Idle`() {
+        val t = engine.process(imagePlacing, GestureEvent.Cancel, ctx())
+
+        assertThat(t.newState).isEqualTo(GestureState.Idle)
+        assertThat(t.actions).containsExactly(GestureAction.PlacementCancel)
     }
 
     // ════════════════════════════════════════════════════════════════════════════

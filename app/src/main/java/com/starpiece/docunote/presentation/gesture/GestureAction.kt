@@ -116,6 +116,27 @@ sealed interface GestureAction {
     /** 도형 그리기 취소(2-finger 진입 시 진행 도형 폐기). */
     data object ShapeDrawCancel : GestureAction
 
+    // ── Image placement (배치 모드 고스트 끌기: End=확정 / Cancel=고스트만 거둠) ────────────
+    /**
+     * 배치 고스트 시작 — 누른 위치.
+     *
+     * @property pos 누른 위치 (화면 px)
+     */
+    data class PlacementStart(val pos: PointPx) : GestureAction
+
+    /**
+     * 배치 고스트 이동.
+     *
+     * @property pos 현재 위치 (화면 px)
+     */
+    data class PlacementMove(val pos: PointPx) : GestureAction
+
+    /** 배치 확정 — 떼는 순간 고스트가 놓인 곳에 삽입. */
+    data object PlacementEnd : GestureAction
+
+    /** 배치 고스트 취소 — 고스트만 거두고 배치 모드는 유지(2-finger 진입 · 입력 취소). */
+    data object PlacementCancel : GestureAction
+
     // ── Element (산식은 controller 위임 — 엔진은 grab 신호만) ────────────────────
     /**
      * element grab — 조작 시작 신호.

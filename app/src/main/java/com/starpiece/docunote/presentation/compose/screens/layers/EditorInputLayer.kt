@@ -2745,6 +2745,17 @@ private fun executeActions(
                 }
             }
 
+            // ── Image placement — 이 어댑터는 아직 GestureContext.placementActive 를 baking 하지 않아
+            //    엔진이 배치 액션을 산출하지 않는다(defensive no-op) ──
+            is GestureAction.PlacementStart,
+            is GestureAction.PlacementMove,
+            GestureAction.PlacementEnd,
+            GestureAction.PlacementCancel -> {
+                if (BuildConfig.DEBUG) {
+                    Log.w(TAG, "executeActions: 배치 액션이 결선 전 어댑터에서 산출됨 — $action")
+                }
+            }
+
             // ── Selection drag(핸들 grab·long-press 유지) ────────────────────────────
             is GestureAction.SelectionHandleGrab -> {
                 // 역할 정렬 1회 — 잡은 끝(Document 순서)이 focus 가 아니면 anchor/focus 를
