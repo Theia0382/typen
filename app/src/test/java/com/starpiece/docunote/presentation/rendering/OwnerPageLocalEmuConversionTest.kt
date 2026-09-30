@@ -34,7 +34,7 @@ import org.robolectric.RobolectricTestRunner
  *   strict equality 아님).
  * - **cross-band 음수 Y**: pointer 가 owner page **위** (앞선 band) 를 가리키면 clamp 없이 음수
  *   owner-local Y 를 산출 (page-local 이 0 으로 절단하는 것과 대비).
- * - **null 경계**: owner page 미소속(과 빈 pages)만 null — 문서 세로 누적 extent 밖도 owner 기준 좌표
+ * - **null 경계**: owner page 미소속(과 빈 pages)만 null — 문서 위 · 아래 밖도 owner 기준 좌표
  *   (`contentPixelToContentGlobalEMU` 와 대칭 — grab·drag 일관 정지).
  *
  * **replica 금지**: 합성 forward 산식을 재유도하지 않는다. 기존 `contentPixelToPageLocalEMU` 와의

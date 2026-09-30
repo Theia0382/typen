@@ -829,11 +829,12 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * unzoomed content 좌표를 곧바로 [CoordinateSystem.pixelToEMU] 로 EMU 화한다:
      *
      * 1. [transformStateProvider] invoke -> [TransformState.screenToContent] inverse (pivot 흡수).
-     * 2. 문서 세로 누적 extent `[0, Σ page height px)` 밖이면 null (viewport-out 보존).
-     * 3. [CoordinateSystem.pixelToEMU] 로 unzoomed content pixel -> content-global EMU (X·Y 모두).
+     * 2. [CoordinateSystem.pixelToEMU] 로 unzoomed content pixel -> content-global EMU (X·Y 모두).
      *
      * page 경계에서 좌표공간이 전환되지 않는 단일 연속 좌표이므로 owner≠band element 이동의
-     * frame-delta / total-delta 를 원점·clamp 왜곡 없이 산출한다.
+     * frame-delta / total-delta 를 원점·clamp 왜곡 없이 산출한다. 문서 위 · 아래 밖(첫 page 위 /
+     * 마지막 page 아래)도 같은 연속 좌표(음수 Y / 문서 높이 이상 Y)를 낸다 — 계약은
+     * [InputCoordinateResolver.contentPixelToContentGlobalEMU] "null 의미".
      *
      * @param document 대상 [Document]. 빈 pages 는 null.
      * @param contentX pointer event X 좌표 (px, screen space).
@@ -845,7 +846,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      *   pixels (Px = viewportWidth / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
      * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen
      *   pixels (Py = viewportHeight / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
-     * @return content-global unzoomed [PointEMU], 또는 null (빈 pages / 누적 세로 extent 밖).
+     * @return content-global unzoomed [PointEMU], 또는 null (빈 pages).
      *
      * @see contentPixelToPageLocalEMU
      * @see pageLocalToContentGlobalEMU
@@ -876,13 +877,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
             transformOriginY
         )
 
-        // viewport-out 보존: 누적 세로 extent [0, Σ page height px) 밖이면 null.
-        //   contentPixelToPageLocalEMU 의 per-page band 미소속 null 과 동일 의미 (마지막 page
-        //   아래 / 첫 page 위 drag 는 이동 정지). computeCumulativeContentHeightPx 단일 산출점 재사용.
-        val cumulativeContentHeightPx = computeCumulativeContentHeightPx(document, dpi)
-        if (unzoomedY < 0f || unzoomedY >= cumulativeContentHeightPx) return null
-
-        // per-page banding / clamp 미적용 — unzoomed content pixel 을 곧바로 EMU 화.
+        // per-page banding / clamp 미적용 — unzoomed content pixel 을 곧바로 EMU 화. 문서 세로 누적
+        //   extent 밖도 그대로 잇는다(문서 밖 판정은 contentPixelToPageLocalEMU 의 band null 이 맡는다).
         val globalX = CoordinateSystem.pixelToEMU(unzoomedX, dpi)
         val globalY = CoordinateSystem.pixelToEMU(unzoomedY, dpi)
 
@@ -896,7 +892,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * ([pageOriginContentPx]) 을 EMU 로 감산하는 순수 합성이다 (신규 산식 없음, X·Y 모두
      * convert-then-subtract). band-search·clamp 미적용이라 owner page 밖 (음수 / page 초과)
      * 좌표도 절단 없이 산출한다. [pageLocalToContentGlobalEMU]([ownerPageId], ...) 의 역이며,
-     * [contentPixelToContentGlobalEMU] 와 대칭으로 세로 extent 밖 / [ownerPageId] 미발견 시 null.
+     * 문서 위 · 아래 밖도 좌표를 낸다. null 은 빈 pages / [ownerPageId] 미발견뿐이다.
      *
      * @see InputCoordinateResolver.contentPixelToOwnerPageLocalEMU
      */
@@ -910,7 +906,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         transformOriginScreenXProvider: () -> Float,
         transformOriginScreenYProvider: () -> Float
     ): PointEMU? {
-        // 연속 content-global (clamp 없음). 세로 extent 밖이면 null — drag 좌표와 대칭.
+        // 연속 content-global (clamp 없음 · 문서 위 · 아래 밖 포함). 빈 pages 면 null.
         val global = contentPixelToContentGlobalEMU(
             document,
             contentX,

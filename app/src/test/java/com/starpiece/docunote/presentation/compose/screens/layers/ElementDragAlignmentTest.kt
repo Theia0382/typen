@@ -556,7 +556,7 @@ class ElementDragAlignmentTest : BaseTest() {
     /**
      * G16-11 crop — CROPPING 이미지의 CROP_TOP_CENTER 를 첫 페이지 위 문서 밖까지 끈다. 창
      * (1,000,000, 600,000)-(3,000,000, 1,100,000) · crop top 0.5 → 원본 frame top = 100,000. 창 윗변은
-     * 원본 끝(100,000)까지 따라가 멈춘다(crop top 0).
+     * 원본 끝(100,000)까지 따라가 멈춘다 — 창이 원본 전체가 되어 crop 은 null(없음)로 접힌다.
      */
     @Test
     fun `G16-11 crop handle dragged above the first page follows to the frame edge`() = runTest {
@@ -584,7 +584,8 @@ class ElementDragAlignmentTest : BaseTest() {
 
         val cropped = ctx.imageController.selectedElement.value!!
         assertThat(cropped.bounds.top).isEqualTo(100_000L)
-        assertThat(cropped.style.crop!!.top).isEqualTo(0f)
+        // 창이 원본 전체가 되면 crop (0, 0, 1, 1) 은 "crop 없음"(null)으로 접힌다.
+        assertThat(cropped.style.crop).isNull()
     }
 
     // ==============================

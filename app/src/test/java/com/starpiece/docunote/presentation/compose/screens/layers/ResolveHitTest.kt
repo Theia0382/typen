@@ -986,9 +986,9 @@ class ResolveHitTest : BaseTest() {
         //   → (500000, -228600) — owner page 위(음수 Y). 본 테스트는 resolver 를 완전 stub 하여 라우팅
         //   계약만 격리 검증한다: owner-local 이 음수 Y 를 보존(page-local clamp 는 Y 를 0 으로 절단해
         //   rotation 핸들 miss)하면 findHandleAt 이 ROTATION 을 낳음을 봉인한다. 음수 owner-local Y 가
-        //   물리적으로 실현되는 경로는 owner≠band 인 multi-page cross-band 상향뿐이다(첫 page 위 = content
-        //   Y<0 은 세로 extent 밖 → 실 resolver null, 수용 한계). 실 ViewportManagerImpl + multi-page 로
-        //   그 실현 경로를 봉인하는 것은 ResolveHitPageOutRealResolverTest.
+        //   물리적으로 실현되는 경로는 owner≠band 인 multi-page cross-band 상향과, 첫 page 위(content
+        //   Y<0 — 문서 밖) 돌출이다. 실 ViewportManagerImpl 로 두 실현 경로를 봉인하는 것은
+        //   ResolveHitPageOutRealResolverTest.
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(image))
         stubResolver(null)

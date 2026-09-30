@@ -24,10 +24,11 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * 1. **page-local EMU** ([contentPixelToPageLocalEMU]) — content-space pixel 을 대상 [PageId]
  *    + page-local [PointEMU] ([PageLocalHit]) 로 환산한다. per-page banding + page bound clamp
- *    적용 (first-select / self-hit / Text / Handwriting 등 page 귀속 hit 소비자용).
+ *    적용 (first-select / self-hit / Text / Handwriting 등 page 귀속 hit 소비자용). 문서 세로 누적
+ *    extent 밖이면 null — "포인터가 문서 밖인가" 의 판정원이다.
  * 2. **content-global unzoomed EMU** ([contentPixelToContentGlobalEMU] /
  *    [pageLocalToContentGlobalEMU]) — per-page banding 이전, clamp 이전의 단일 연속 좌표공간
- *    (문서 세로 누적 좌표) 을 EMU 로 환산한다. page 경계에서 좌표공간이 전환되지 않아
+ *    (문서 세로 누적 좌표 — 문서 위 · 아래 밖까지 이어짐) 을 EMU 로 환산한다. page 경계에서 좌표공간이 전환되지 않아
  *    owner≠band element 이동 (frame-delta / total-delta / 각도) 이 원점·clamp 왜곡 없이 정합한다.
  * 3. **page 원점** ([pageOriginContentPx]) — 대상 [PageId] 의 좌상단이 content 공간에서 갖는
  *    위치([PointPx] — x 는 문서 최대 폭 중심축 정렬, y 는 앞선 page 들의 누적 높이) 를 산출한다.
@@ -139,8 +140,10 @@ interface InputCoordinateResolver {
      * - **clamp 없음**: page bound `coerceIn` 을 적용하지 않는다 (X 가 page 폭을 넘어도 raw EMU
      *   유지). page-local 변환의 clamp 절단 왜곡을 제거한다.
      * - **pageId 없음**: per-page banding 을 하지 않으므로 소속 page 를 식별하지 않는다.
-     * - **null 의미**: 문서 세로 누적 extent `[0, Σ page height px)` 밖이면 null (기존 page-local
-     *   변환의 viewport-out null 의미 보존 — 마지막 page 아래 / 첫 page 위로의 drag 는 이동 정지).
+     * - **null 의미**: 빈 pages 만 null 이다. 문서 세로 누적 extent `[0, Σ page height px)` 밖(첫 page 위 /
+     *   마지막 page 아래)도 같은 연속 좌표(음수 Y / 문서 높이 이상 Y)를 낸다 — element 조작은 페이지 변을
+     *   벽으로 삼아 닿은 축만 멈추므로 문서 밖으로 끌어도 다른 축은 손가락을 따라야 하고, 그 벽은 산식이
+     *   적용한다. "포인터가 문서 밖인가" 는 [contentPixelToPageLocalEMU] 의 band null 이 판정한다.
      *
      * @param document 대상 [Document]. 빈 pages 는 null.
      * @param contentX pointer event X 좌표 (px, screen space).
@@ -151,7 +154,7 @@ interface InputCoordinateResolver {
      *   pixels (Px = viewportWidth / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
      * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen
      *   pixels (Py = viewportHeight / 2). [contentPixelToPageLocalEMU] 와 동일 pivot 공유.
-     * @return content-global unzoomed [PointEMU], 또는 null (빈 pages / 누적 세로 extent 밖).
+     * @return content-global unzoomed [PointEMU], 또는 null (빈 pages).
      *
      * @see contentPixelToPageLocalEMU
      * @see pageLocalToContentGlobalEMU
@@ -203,9 +206,10 @@ interface InputCoordinateResolver {
      *
      * # null 의미
      *
-     * [contentPixelToContentGlobalEMU] 와 동일 — 문서 세로 누적 extent `[0, Σ page height px)` 밖
-     * (첫 page 위 / 마지막 page 아래) 이면 null. 또한 [ownerPageId] 가 [Document.pages] 에 없으면
-     * null. drag 좌표 ([contentPixelToContentGlobalEMU]) 와 대칭 null 이라 grab·drag 거동이 일관된다.
+     * 빈 pages 이거나 [ownerPageId] 가 [Document.pages] 에 없으면 null. 문서 세로 누적 extent
+     * `[0, Σ page height px)` 밖(첫 page 위 / 마지막 page 아래)도 [contentPixelToContentGlobalEMU] 와 같이
+     * 좌표를 낸다 — 선택 element 의 핸들이 문서 밖으로 돌출해도 잡히고, 그리기 drag 가 문서 밖으로
+     * 나가도 끝점 · 획이 이어진다.
      *
      * @param document 대상 [Document]. 빈 pages 는 null.
      * @param contentX pointer event X 좌표 (px, screen space).
@@ -217,8 +221,8 @@ interface InputCoordinateResolver {
      *   (Px = viewportWidth / 2). [contentPixelToContentGlobalEMU] 와 동일 pivot 공유.
      * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
      *   (Py = viewportHeight / 2). [contentPixelToContentGlobalEMU] 와 동일 pivot 공유.
-     * @return [ownerPageId] 기준 page-local unclamped [PointEMU], 또는 null (빈 pages / 세로 extent
-     *   밖 / [ownerPageId] 미발견).
+     * @return [ownerPageId] 기준 page-local unclamped [PointEMU], 또는 null (빈 pages /
+     *   [ownerPageId] 미발견).
      *
      * @see contentPixelToContentGlobalEMU
      * @see pageOriginContentPx

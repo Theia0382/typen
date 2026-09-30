@@ -43,7 +43,7 @@ import org.robolectric.RobolectricTestRunner
  *   (`contentPixelToContentGlobalEMU`) 와 동일 content-global EMU 를 복원 (cumulativeTop 대칭).
  * - **clamp 미적용**: page 폭을 넘는 X 가 `pageWidthEmu` 로 절단되지 않고 raw EMU 유지
  *   (page-local 변환의 clamp 와 대비).
- * - **null 경계**: 빈 pages 만 null. 누적 세로 extent 밖(위·아래)도 연속 좌표(음수 Y · 문서 높이 이상 Y)다.
+ * - **null 경계**: 빈 pages 만 null. 문서 위 · 아래 밖도 연속 좌표(음수 Y · 문서 높이 이상 Y)다.
  *
  * **replica 금지**: 합성 forward 산식(cumulativeTop + pivot 산술)을 테스트에서 재유도하지 않는다.
  * 역함수 합성 round-trip · 구조적 대비(new vs 기존 page-local) · 원자 [CoordinateSystem] oracle
