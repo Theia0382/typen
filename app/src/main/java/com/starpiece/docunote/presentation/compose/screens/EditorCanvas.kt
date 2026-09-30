@@ -172,6 +172,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
  *    자신의 [androidx.compose.foundation.layout.fillMaxSize] 그대로 outer Box(viewport) 전체를
  *    hit-test 한다 — content 영역으로 좁히는 별도 치수 modifier 는 두지 않는다.
+ *    이미지 배치 모드([ImageViewModel.pendingPlacement] non-null)인 동안은 outer Box 의 마지막 자식으로
+ *    안내 배너([ImagePlacementBanner] — 문구 + 취소)가 상단 중앙에 내용 크기로 뜬다 — 입력 계층보다
+ *    위라 배너 영역의 터치는 배너가 받고, graphicsLayer 밖이라 zoom · pan 과 무관하게 제자리다.
  *
  * 4. **가시 page 산출** ([ViewportCalculator.getPageViewports]) — scroll state +
  *    [TransformState] + viewport pixel size 인자 → 가시 [PageViewport] list 산출 →
@@ -253,6 +256,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | 2-finger drag | 무관 | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
  * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작) |
  * | 1-finger tap | Stylus / Eraser | [EditorInputLayer] 손글씨 path (InputMode 무관, pre-gate 선차단) |
+ * | 1-pointer 누르기 · 끌기 · 떼기 (이미지 배치 모드) | 무관 | [EditorInputLayer] 배치 고스트 끌기 → 떼면 배치 확정 (손글씨 · Mouse pre-gate 우회 — [ImageViewModel.updatePlacementGhost] · [ImageViewModel.commitPlacement] 에 호출 시점의 편집 세대 layoutEngine 을 넘긴다) |
  *
  * # 좌표 정합 매트릭스
  *
@@ -331,8 +335,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   stroke dispatch + [InkPreviewLayer] 의 시각화에 cascading. default [PenConfig.default].
  * @param shapeViewModel [ShapeViewModel] 인스턴스. [ShapeLayer] (Z=2.5) placement 인자.
  *   nullable + default null — null 시 [ShapeLayer] 진입 0.
- * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자.
- *   nullable + default null — null 시 [ImageLayer] 진입 0.
+ * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자이자 이미지 배치
+ *   모드 결선의 원천 — [ImageViewModel.pendingPlacement] 가 non-null 인 동안 안내 배너를 띄우고, 입력
+ *   계층의 배치 인자(진입 provider · 고스트 갱신 · 고스트 거둠 · 확정 콜백)를 이 ViewModel 에 잇는다.
+ *   nullable + default null — null 시 [ImageLayer] 진입 0 · 배치 모드 결선 0.
  * @param elementControllers element 조작 controller 묶음 + hit 판정 단일 권위
  *   ([com.starpiece.docunote.application.viewmodel.element.ElementControllerSet]). 입력 레이어가
  *   type-무관 단일 진입점으로 사용한다. nullable + default null — null 시 element 선택·변형 경로 비활성.

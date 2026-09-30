@@ -335,6 +335,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   시작 에지를 전달하지 않는 기기의 표출 폴백으로만 쓰인다.
  *
  * - **onPreviewKeyEvent 결선 (공통 조상 Box)**:
+ *   이미지 배치 모드인 동안의 `Esc` KeyDown 은 아래 모든 처분보다 먼저 배치 취소
+ *   ([ImageViewModel.cancelPlacement])로 소비된다(편집형 필드 focus 여부 무관).
  *   외장 키보드 시점의 키 처리를 [handleEditorPreviewKey] 로 위임한다(부수효과가 콜백 인자로
  *   전부 노출되는 production 소유 순수 함수). 인터셉터는 invisible BasicTextField 의 공통 조상
  *   Box 에 배선되어, 조상→자손 터널링으로 focus 를 쥔 자손보다 먼저 dispatch 받는다(focus-무관
