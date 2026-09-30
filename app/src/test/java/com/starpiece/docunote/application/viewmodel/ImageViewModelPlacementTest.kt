@@ -47,6 +47,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * 이미지 배치 모드 — [ImageViewModel] 의 준비 · 고스트 · 확정 · 취소를 실 협력 객체로 결선해 잰다.
@@ -299,9 +300,61 @@ class ImageViewModelPlacementTest : BaseTest() {
         assertThat(store.resolveBytes(referenceKey)).isNull()
     }
 
+    @Test
+    fun `취소 - 읽는 중에 취소한 읽기가 늦게 끝나도 그 뒤에 시작한 읽기와 그 읽기의 취소를 덮지 않는다`() {
+        val first = BlockingUri(byteArrayOf(1, 2, 3))
+        val second = BlockingUri(byteArrayOf(7, 8))
+        val firstDone = CountDownLatch(1)
+        val secondDone = CountDownLatch(1)
+
+        // 첫 읽기가 IO 에서 멈춘 채 취소되고, 다시 고른 둘째 읽기가 IO 에서 멈춘다.
+        imageViewModel.prepareImagePlacement(first.uri) { firstDone.countDown() }
+        first.awaitStarted()
+        imageViewModel.cancelPlacement()
+        imageViewModel.prepareImagePlacement(second.uri) { secondDone.countDown() }
+        second.awaitStarted()
+
+        // 취소된 첫 읽기가 이제야 끝난다 — 둘째 읽기는 여전히 읽는 중이다.
+        first.release()
+        awaitPrepared(firstDone)
+        assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.INSERTING)
+
+        // 둘째 읽기를 취소하면, 그 읽기가 끝나도 배치 모드에 들어가지 않고 바이트도 남지 않는다.
+        imageViewModel.cancelPlacement()
+        second.release()
+        awaitPrepared(secondDone)
+        assertThat(imageViewModel.pendingPlacement.value).isNull()
+        assertThat(imageViewModel.insertMode.value).isEqualTo(ImageInsertMode.IDLE)
+        assertThat(store.size()).isEqualTo(0)
+    }
+
     // ========================================================================
     // helpers
     // ========================================================================
+
+    /** IO 에서 바이트를 열다가 [release] 전까지 멈추는 Uri — 읽는 도중의 취소를 재현한다. */
+    private inner class BlockingUri(bytes: ByteArray) {
+        val uri: Uri = mockk(relaxed = true)
+        private val started = CountDownLatch(1)
+        private val gate = CountDownLatch(1)
+
+        init {
+            every { contentResolver.getType(uri) } returns "image/png"
+            every { contentResolver.openInputStream(uri) } answers {
+                started.countDown()
+                gate.await(5L, TimeUnit.SECONDS)
+                ByteArrayInputStream(bytes)
+            }
+        }
+
+        fun awaitStarted() {
+            check(started.await(5L, TimeUnit.SECONDS)) { "읽기가 IO 에서 시작되지 않았다" }
+        }
+
+        fun release() {
+            gate.countDown()
+        }
+    }
 
     /** 준비를 시작하고 IO 홉 뒤 main 작업까지 끝날 때까지 main 루퍼를 돌린다. 완료 콜백 값을 돌려준다. */
     private fun prepare(uri: Uri): Boolean {
