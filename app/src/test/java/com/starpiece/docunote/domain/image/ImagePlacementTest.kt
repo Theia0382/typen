@@ -171,9 +171,25 @@ class ImagePlacementTest : BaseTest() {
     }
 
     @Test
-    fun `place - 페이지 밖으로 나간 본문 영역은 예외다`() {
-        assertThrows(IllegalArgumentException::class.java) {
-            ImagePlacement.place(origin(1_000_000L, 800_000L), a4Center, a4, RectEMU(1_440_000L, 1_440_000L, 8_000_000L, 9_252_000L))
-        }
+    fun `place - 본문 영역이 페이지 밖으로 나가면 페이지 안 부분에 맞춘다`() {
+        // 왼쪽 여백이 음수인 본문 (−1,000,000, 1,440,000)-(6,120,000, 9,252,000) → 맞춤 기준은
+        // (0, 1,440,000)-(6,120,000, 9,252,000), 폭 6,120,000. 7,000,000×1,000,000 은 폭 제한:
+        // 6,120,000 × floor(1,000,000 × 6,120,000 / 7,000,000) = 874,285.
+        // left = 3,780,000 − 3,060,000, top = 5,346,000 − 437,142
+        val negativeLeftMargin = RectEMU(-1_000_000L, 1_440_000L, 6_120_000L, 9_252_000L)
+        val placed = ImagePlacement.place(origin(7_000_000L, 1_000_000L), a4Center, a4, negativeLeftMargin)
+
+        assertThat(placed).isEqualTo(RectEMU(720_000L, 4_908_858L, 6_840_000L, 5_783_143L))
+    }
+
+    @Test
+    fun `place - 페이지 안에 본문 영역이 없으면 페이지 전체에 맞춘다`() {
+        // 본문 (−5,000,000, 1,440,000)-(−4,000,000, 9,252,000) 은 페이지와 겹치지 않는다 → 기준 = A4 전체.
+        // 8,000,000×800,000 은 A4 폭 제한: 7,560,000 × floor(800,000 × 7,560,000 / 8,000,000) = 756,000.
+        // left = 3,780,000 − 3,780,000, top = 5,346,000 − 378,000
+        val outsideContent = RectEMU(-5_000_000L, 1_440_000L, -4_000_000L, 9_252_000L)
+        val placed = ImagePlacement.place(origin(8_000_000L, 800_000L), a4Center, a4, outsideContent)
+
+        assertThat(placed).isEqualTo(RectEMU(0L, 4_968_000L, 7_560_000L, 5_724_000L))
     }
 }

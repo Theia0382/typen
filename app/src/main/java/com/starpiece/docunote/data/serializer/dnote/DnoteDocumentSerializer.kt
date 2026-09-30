@@ -123,7 +123,7 @@ class DnoteDocumentSerializer(
  * (호환 fallback).
  *
  * (ContentResolver.openInputStream + ByteArray) 정합 — SAF Content URI
- * 안 byte 추출은 호출자 ([com.starpiece.docunote.application.viewmodel.ImageViewModel.insertImage])
+ * 안 byte 추출은 호출자 ([com.starpiece.docunote.application.viewmodel.ImageViewModel.prepareImagePlacement])
  * 가 수행하여 [com.starpiece.docunote.data.image.MediaBytesStore] (ImageByteSourceResolver
  * + ImageByteSink 구현) 에 등록한다. 본 serializer 는 store 의 read interface 만 의존.
  */

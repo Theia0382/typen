@@ -19,11 +19,14 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * # 삽입 사각형 ([place])
  *
  * 1. **본문 맞춤** — 원본 크기가 대상 페이지 본문 영역(contentArea)보다 크면 비율을 유지해 본문 영역
- *    안으로 줄인다. 작으면 그대로 둔다(확대하지 않는다) — ADR-0166.
+ *    안으로 줄인다. 작으면 그대로 둔다(확대하지 않는다) — ADR-0166. 맞춤 기준은 본문 영역 중 페이지 안에
+ *    있는 부분이다 — 여백은 합만 페이지보다 작으면 되고 한 변이 음수일 수 있어(그런 여백을 담은 파일)
+ *    본문 영역이 페이지 밖으로 나갈 수 있기 때문이다. 페이지 안에 본문 영역이 조금도 없으면 페이지
+ *    전체를 기준으로 삼는다.
  * 2. **중심 배치** — 사각형의 중심을 [place] 의 `center` 에 둔다(정수 나눗셈).
  * 3. **페이지 안으로** — 사각형이 페이지 사각형을 벗어나면 [ElementPagePlacement.translationInto] 만큼
- *    평행 이동한다. 벗어난 축만 움직이고 다른 축은 `center` 를 따른다. 맞춤 뒤 사각형은 본문 영역보다
- *    크지 않으므로 항상 페이지 안에 온전히 들어간다.
+ *    평행 이동한다. 벗어난 축만 움직이고 다른 축은 `center` 를 따른다. 맞춤 뒤 사각형은 맞춤 기준(페이지
+ *    안)보다 크지 않으므로 항상 페이지 안에 온전히 들어간다.
  *
  * [ElementPagePlacement] 는 도형·이미지의 잉크 경계(선 두께·테두리까지 넓힌 경계)를 받는 산식이다. 새로
  * 삽입하는 이미지는 테두리가 없고(기본 스타일의 테두리는 null) 회전·crop 도 없으므로 삽입 사각형이 곧
@@ -72,7 +75,8 @@ object ImagePlacement {
      * @param natural [naturalSize] 가 낸 원점 사각형 (`left == top == 0`, 폭·높이 1 이상).
      * @param center 삽입 사각형의 중심 (page-local EMU).
      * @param page 대상 페이지 사각형 (page-local EMU).
-     * @param contentArea 대상 페이지 본문 영역 — [page] 안 (page-local EMU, 폭·높이 1 이상).
+     * @param contentArea 대상 페이지 본문 영역 (page-local EMU, 폭·높이 1 이상). [page] 밖으로 나간
+     *   부분은 맞춤 기준에서 뺀다(클래스 KDoc 1단계).
      * @return 페이지 안에 온전히 들어간 삽입 사각형 (page-local EMU).
      * @throws IllegalArgumentException 입력이 위 계약을 어긴 경우.
      */
@@ -80,12 +84,9 @@ object ImagePlacement {
         require(natural.left == 0L && natural.top == 0L) { "natural must be an origin rect (got $natural)" }
         require(natural.width >= 1L && natural.height >= 1L) { "natural must be at least 1 EMU per axis (got $natural)" }
         require(contentArea.width >= 1L && contentArea.height >= 1L) { "contentArea must be at least 1 EMU per axis (got $contentArea)" }
-        require(
-            contentArea.left >= page.left && contentArea.top >= page.top &&
-                contentArea.right <= page.right && contentArea.bottom <= page.bottom
-        ) { "contentArea must lie inside page (contentArea=$contentArea, page=$page)" }
 
-        val (width, height) = fittedSize(natural.width, natural.height, contentArea.width, contentArea.height)
+        val fitBox = contentAreaWithinPage(contentArea, page)
+        val (width, height) = fittedSize(natural.width, natural.height, fitBox.width, fitBox.height)
 
         val left = center.x - width / 2
         val top = center.y - height / 2
@@ -98,6 +99,20 @@ object ImagePlacement {
             right = centered.right + shift.x,
             bottom = centered.bottom + shift.y
         )
+    }
+
+    /**
+     * 맞춤 기준 — [contentArea] 와 [page] 의 교집합. 교집합이 한 축이라도 1 EMU 미만이면(본문 영역이
+     * 페이지 밖에만 있음) [page] 전체다.
+     */
+    private fun contentAreaWithinPage(contentArea: RectEMU, page: RectEMU): RectEMU {
+        val within = RectEMU(
+            left = maxOf(contentArea.left, page.left),
+            top = maxOf(contentArea.top, page.top),
+            right = minOf(contentArea.right, page.right),
+            bottom = minOf(contentArea.bottom, page.bottom)
+        )
+        return if (within.width >= 1L && within.height >= 1L) within else page
     }
 
     /**

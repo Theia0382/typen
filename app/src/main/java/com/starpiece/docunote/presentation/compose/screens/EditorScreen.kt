@@ -293,9 +293,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   [ImageViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist 한다 (dpi 인자 — EditorCanvas
  *   본문 산출 SSoT 정합 — [DpiConstants.densityToDpi]([LocalDensity.current].density)). SAF launcher
  *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 를 등록하여 URI
- *   결과 시점에 URI 만 [ImageViewModel.insertImage] dispatch 인자로 전달한다 — 삽입 대상 페이지는
- *   presentation 이 아니라 dispatch 시점 도메인이 커서 표시 페이지 권위(`AddOverlay.Target.CaretDisplayPage`
- *   해상 + 실패 시 폴백 사다리)로 산출한다.
+ *   결과 시점에 URI 만 [ImageViewModel.prepareImagePlacement] 로 넘겨 배치 모드를 연다 — 삽입 대상
+ *   페이지·위치는 배치 확정([ImageViewModel.commitPlacement])이 받는 페이지·지점이다(공급형
+ *   `AddOverlay.Target.Page`).
  *   `onImageInsertRequested` callback 이 [imagePickerLauncher] 의 `launch` 호출
  *   (image MIME filter wildcard) 로 직접 결선된다. `onImageStyleChanged` callback 은
  *   [resolveImageStyleTarget] 판정 기반 hub 다 — Image 선택 중이면
@@ -307,13 +307,12 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   `panelImageStyle` 의 non-null 자체가 `InsertTab` 의 Image 테두리 섹션 전환 게이트다.
  *
  * - **이미지 삽입 위치 판정**:
- *   삽입 위치 판정은 dispatch 시점 도메인의 커서 표시 페이지 권위 해상(`AddOverlay.Target.CaretDisplayPage`)
- *   + 실패 시 폴백 사다리 소관이다 — presentation 은 URI 만 dispatch 한다. 이미지는 SAF picker
- *   삽입이라 손글씨·도형처럼 그려진 band 가 없으므로 커서 표시 page 기준이다 (도형·손글씨·eraser
- *   는 그린 band 로 owner 각인 — 공급형 `Target.Page`).
+ *   삽입 사각형은 [com.starpiece.docunote.domain.image.ImagePlacement] 가 대상 페이지·지점과 원본
+ *   크기로 산출하고, 대상 페이지는 배치 확정이 받은 페이지다(공급형 `Target.Page` — 도형·손글씨·eraser
+ *   가 그린 band 로 owner 를 각인하는 것과 같은 공급형).
  *
  * - **ContentResolver byte path**:
- *   [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream] +
+ *   [ImageViewModel.prepareImagePlacement] 본문이 [android.content.ContentResolver.openInputStream] +
  *   [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접 추출한다 —
  *   EditorScreen 의 SAF launcher 는 URI 만 dispatch 한다 (ByteArray 변환은 ImageViewModel 안 IO
  *   thread 영역 — ContentResolver 는 ViewModelModule 의 ImageViewModel factory 가 주입하는
@@ -1194,15 +1193,12 @@ fun EditorScreen(
     //
     // [rememberLauncherForActivityResult] +
     //   [ActivityResultContracts.GetContent] 으로 SAF image picker 를 등록한다. URI 결과 시점에
-    //   URI 만 [ImageViewModel.insertImage] dispatch 인자로 전달한다 — 삽입 위치 판정은 dispatch
-    //   시점 도메인의 커서 표시 페이지 권위 해상(`AddOverlay.Target.CaretDisplayPage` →
-    //   `LayoutEngine.resolveCaretPosition`) + 실패 시 폴백 사다리(cursor 소유 PermanentPage
-    //   우선 + 첫 PermanentPage 폴백 + 전무 시 NoOp, `EditorEngineImpl.resolveOverlayFallbackPage`)
-    //   소관이다. 판정이 dispatch 시점(도메인)으로 이동해 picker 열림·복사 지연 동안의 추가
-    //   staleness 창도 자연 흡수한다.
+    //   URI 만 [ImageViewModel.prepareImagePlacement] 로 넘겨 배치 모드를 연다 — 바이트 등록과
+    //   원본 크기 환산까지만 하고 문서는 바꾸지 않는다. 삽입 대상 페이지·위치는 배치 확정
+    //   ([ImageViewModel.commitPlacement])이 받는 페이지·지점이다(공급형 `AddOverlay.Target.Page`).
     //
     // ## ContentResolver byte path
-    // [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream]
+    // [ImageViewModel.prepareImagePlacement] 본문이 [android.content.ContentResolver.openInputStream]
     // + [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접
     // 추출 — EditorScreen 의 SAF launcher 는 URI 만 dispatch. ByteArray 변환은 ImageViewModel
     // 안 IO thread 영역, ContentResolver SSoT 는 ViewModelModule 의 ImageViewModel factory
@@ -1212,18 +1208,12 @@ fun EditorScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let { contentUri ->
-            imageViewModel.insertImage(contentUri) { success ->
+            imageViewModel.prepareImagePlacement(contentUri) { success ->
                 if (BuildConfig.DEBUG) {
                     if (success) {
-                        Log.d(
-                            "EditorScreen",
-                            "Image inserted: uri=$contentUri, target=caret-display"
-                        )
+                        Log.d("EditorScreen", "Image placement prepared: uri=$contentUri")
                     } else {
-                        Log.d(
-                            "EditorScreen",
-                            "Image insert failed: uri=$contentUri, target=caret-display"
-                        )
+                        Log.d("EditorScreen", "Image placement preparation failed: uri=$contentUri")
                     }
                 }
             }
@@ -1902,7 +1892,7 @@ fun EditorScreen(
                     // - **onImageInsertRequested**:
                     //   [imagePickerLauncher.launch]("image/*") 호출 결선. SAF GetContent 가
                     //   image/* MIME filter 로 시스템 image picker 호출 → URI 결과 → 상단의
-                    //   imagePickerLauncher callback 본문 → [ImageViewModel.insertImage] dispatch.
+                    //   imagePickerLauncher callback 본문 → [ImageViewModel.prepareImagePlacement].
                     //
                     // ## InputMode 전환
                     // ShapeType 변경 시 자동으로 [InputMode.ShapeDrawing] 으로 전환하여, 사용자가

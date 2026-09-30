@@ -14,8 +14,9 @@ import java.util.concurrent.ConcurrentHashMap
  * 본 store 는 [ImageByteSourceResolver] 를 구현하여 read-only 조회를 노출하면서, 동시에
  * [storeBytes] 등 mutator 를 제공하여 다음 wire 을 흡수한다:
  *
- * 1. **Image 삽입 시점** ([com.starpiece.docunote.application.viewmodel.ImageViewModel.insertImage])
- * — SAF Content URI 안 byte 를 read 하여 `referenceKey` 와 함께 store 에 등록.
+ * 1. **Image 배치 준비 시점** ([com.starpiece.docunote.application.viewmodel.ImageViewModel.prepareImagePlacement])
+ * — SAF Content URI 안 byte 를 read 하여 `referenceKey` 와 함께 store 에 등록. 배치가 확정 없이
+ * 끝나면 그 등록을 철회한다([discardBytes]).
  * 이후 .dnote 저장 시 [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.serialize]
  * 가 `resolveBytes(referenceKey)` 로 조회하여 `media/` ZIP entry 로 영속화.
  * 2. **`.dnote` deserialize 시점** ([com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.deserialize])
@@ -74,8 +75,8 @@ class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
  *
  * # 호출 시점
  *
- * 1. [com.starpiece.docunote.application.viewmodel.ImageViewModel.insertImage] — SAF Content
- * URI 의 byte 를 read 한 직후, `EditorCommand.AddOverlay` dispatch 전.
+ * 1. [com.starpiece.docunote.application.viewmodel.ImageViewModel.prepareImagePlacement] — SAF
+ * Content URI 의 byte 를 read 한 직후, 배치 확정의 `EditorCommand.AddOverlay` dispatch 전.
  * 2. [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.deserialize] — ZIP
  * `media/` entry 를 read 한 직후, [com.starpiece.docunote.domain.document.validation.DocumentValidator.validate]
  * 호출 전.

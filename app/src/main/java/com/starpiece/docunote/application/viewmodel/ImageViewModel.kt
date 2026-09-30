@@ -12,6 +12,7 @@ import com.starpiece.docunote.application.viewmodel.element.ElementTransformCont
 import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilder
 import com.starpiece.docunote.domain.document.OverlayReorder
+import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -20,29 +21,68 @@ import com.starpiece.docunote.domain.image.ImageByteSink
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImagePlacement
 import com.starpiece.docunote.domain.image.model.ImageStyle
+import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.UUID
 
 /**
  * 이미지 생성 상태 — 삽입(insertion) 라이프사이클 전용.
  *
  * 선택 / 이동 / 크기 조절 / 회전 등 *조작* 상태는 [ElementTransformController.mode]
- * ([ElementTransformMode]) 가 소유합니다. 본 enum 은 이미지 *삽입* 의 두 상태만 보유합니다 —
+ * ([ElementTransformMode]) 가 소유합니다. 본 enum 은 이미지 *삽입* 의 상태만 보유합니다 —
  * 삽입은 controller 책임이 아니므로 VM-local 로 분리합니다.
+ *
+ * 전이: `IDLE → INSERTING → PLACING → IDLE`. 배치 중 이미지를 다시 고르면
+ * `PLACING → INSERTING → PLACING` 이고, 새 이미지를 읽지 못하면 원래 상태(대기 이미지가 있으면
+ * `PLACING`, 없으면 `IDLE`)로 돌아갑니다.
  */
 enum class ImageInsertMode {
     /** 삽입 없음 (조작 상태는 [ElementTransformController.mode] 참조). */
     IDLE,
 
-    /** 이미지 삽입 진행 중 (URI 로딩 → media/ 분리 → Document 추가). */
-    INSERTING
+    /** 고른 이미지를 읽는 중 (URI 로딩 → 바이트 등록 → 원본 크기 환산). 고스트·확정은 무시된다. */
+    INSERTING,
+
+    /** 배치 모드 — 고른 이미지가 대기 중이고 사용자가 놓을 위치를 누르기를 기다린다. */
+    PLACING
 }
+
+/**
+ * 배치 모드의 대기 이미지 — 골랐지만 아직 문서에 넣지 않은 이미지.
+ *
+ * 바이트는 [referenceKey] 로 이미 등록돼 있어 고스트를 문서 밖에서도 같은 렌더러로 그릴 수 있다.
+ * 확정되지 않고 끝나면 그 등록을 철회한다([ImageByteSink.discardBytes]).
+ *
+ * @property referenceKey 등록한 바이트의 key (`media/img-{uuid}.{ext}`).
+ * @property mimeType MIME 타입.
+ * @property natural 원본 크기 원점 사각형 — [ImagePlacement.naturalSize] 를 고른 시점에 한 번 구한 값.
+ */
+data class PendingImagePlacement(
+    val referenceKey: String,
+    val mimeType: String,
+    val natural: RectEMU
+)
+
+/**
+ * 배치 고스트 — 대상 페이지와, 지금 놓으면 들어갈 이미지(문서 밖 임시 인스턴스).
+ *
+ * @property pageId 고스트가 놓인 페이지.
+ * @property element 확정과 같은 산식([ImagePlacement.place])으로 만든 이미지 — 문서에는 없다.
+ */
+data class PlacementGhost(
+    val pageId: PageId,
+    val element: ImageElement
+)
 
 /**
  * 이미지 상태 관리 ViewModel — Page-First Domain Model.
@@ -53,9 +93,11 @@ enum class ImageInsertMode {
  * [ElementTransformController] 가 단일 소유(SSoT)하며, 본 ViewModel 은 controller 를 멤버로
  * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 이미지 *고유* 영역입니다:
  *
- * - **이미지 삽입 (생성)** — SAF Content URI 로딩 → 픽셀 크기 추출 → referenceKey 발급 →
- *   [ImageEngine.buildImage] builder + [EditorCommand.AddOverlay] dispatch + [ImageByteSink]
- *   등록 ([insertImage] / [readBytesAndMetadata] / [generateReferenceKey]).
+ * - **이미지 삽입 (생성)** — 배치 모드로 나뉜다. 준비([prepareImagePlacement] — SAF Content URI
+ *   로딩 → 픽셀 크기 추출 → referenceKey 발급 → [ImageByteSink] 등록 → 원본 크기 환산) → 배치
+ *   (사용자가 누른 페이지·지점으로 [updatePlacementGhost] 고스트 갱신) → 확정([commitPlacement] —
+ *   [ImagePlacement.place] 산출 → [ImageEngine.buildImage] → [EditorCommand.AddOverlay] dispatch →
+ *   선택) 또는 취소([cancelPlacement] — 등록 철회).
  * - **선택 이미지 스타일 변경** — style 교체 element 산출 + [ElementTransformController.replace]
  *   경유 단일 [EditorCommand.ReplaceOverlay] dispatch ([updateSelectedImageStyle]).
  *
@@ -101,7 +143,8 @@ class ImageViewModel(
     /**
      * Image byte 등록 sink.
      *
-     * SAF Content URI 의 raw byte 를 [insertImage] 안에서 read 하여 본 sink 에 등록.
+     * SAF Content URI 의 raw byte 를 [prepareImagePlacement] 안에서 read 하여 본 sink 에 등록하고,
+     * 확정 없이 끝난 배치의 등록은 [ImageByteSink.discardBytes] 로 철회한다.
      * 후속 .dnote 저장 시점에 [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer]
      * 가 [com.starpiece.docunote.domain.image.ImageByteSourceResolver.resolveBytes] 로 lookup
      * 하여 ZIP `media/` entry 영속화.
@@ -176,92 +219,221 @@ class ImageViewModel(
     /** 이미지 *삽입* 상태 — 조작 상태는 [imageMode] 참조. */
     val insertMode: StateFlow<ImageInsertMode> = _insertMode.asStateFlow()
 
+    private val _pendingPlacement = MutableStateFlow<PendingImagePlacement?>(null)
+
+    /**
+     * 배치 모드의 대기 이미지 (없으면 null) — 배치 모드의 유일 권위다: 배치 모드 = 이 값이 null 이 아님.
+     *
+     * ViewModel 상태라 구성 변경(재생성)에는 이어지고, 프로세스가 종료되면 새 ViewModel 이 null 로
+     * 시작해 배치 모드도 저절로 끝난다.
+     */
+    val pendingPlacement: StateFlow<PendingImagePlacement?> = _pendingPlacement.asStateFlow()
+
+    private val _placementGhost = MutableStateFlow<PlacementGhost?>(null)
+
+    /** 배치 고스트 (없으면 null) — 사용자가 페이지를 누르고 있는 동안만 있다. */
+    val placementGhost: StateFlow<PlacementGhost?> = _placementGhost.asStateFlow()
+
+    /** 진행 중인 이미지 읽기 — [cancelPlacement] 가 취소한다. Main 에서만 읽고 쓴다. */
+    private var loadJob: Job? = null
+
+    /**
+     * 이미지 읽기 세대 — 읽기를 시작하거나 취소할 때마다 올린다. 취소된 읽기의 마무리(`finally`)가 늦게
+     * 돌아도 그 사이 새로 시작한 읽기의 상태를 덮어쓰지 않도록, 마무리는 자기 세대가 현재일 때만 상태를
+     * 바꾼다. Main 에서만 읽고 쓴다.
+     */
+    private var loadGeneration = 0L
+
     // ==================== 이미지 삽입 (생성, 고유) ====================
 
     /**
-     * SAF Content URI 에서 이미지를 로딩하여 커서 표시 페이지(dispatch 시점 도메인 해상)에 삽입.
+     * 고른 이미지로 배치 모드에 들어간다 — SAF Content URI 의 바이트·픽셀 크기를 읽어 바이트를 등록하고
+     * 원본 크기를 환산해 [pendingPlacement] 에 둔다. 문서는 바꾸지 않는다.
+     *
+     * [insertMode] 가 [ImageInsertMode.INSERTING] 이면(이미 읽는 중) 무시한다. 배치 모드 중에 다시
+     * 부르면 새 이미지를 **읽는 데 성공한 뒤에** 대기 이미지를 교체하고 이전 등록을 철회한다 — 새
+     * 이미지를 읽지 못하면 이전 대기 이미지를 그대로 둔다.
      *
      * 비동기 처리 흐름:
-     * 1. insertMode = INSERTING.
-     * 2. Content URI → InputStream → BitmapFactory inJustDecodeBounds (픽셀 크기 추출).
-     * 3. referenceKey 발급 (`media/img-{uuid}.{ext}` — `.dnote` §6.6.4 규칙).
-     * 4. ImageEngine.buildImage(referenceKey, mimeType, ImagePlacement.naturalSize(widthPixels,
-     *    heightPixels, dpi)) — 원본 크기의 원점 사각형.
-     * 5. `EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.CaretDisplayPage, element)`
-     *    dispatch — 삽입 대상 페이지는 ViewModel 이 아니라 dispatch 시점 도메인이 커서 표시
-     *    권위(`LayoutEngine.resolveCaretPosition`)로 해상한다. Page.overlays 추가 + 격상
-     *    atomic transaction.
-     * 6. insertMode = IDLE.
-     *
-     * # 실제 media/ 파트 저장 영역 외
-     *
-     * referenceKey 발급 + ImageElement 정합을 보장합니다.
+     * 1. insertMode = INSERTING (고스트 해제).
+     * 2. Content URI → 바이트 · BitmapFactory inJustDecodeBounds (IO thread).
+     * 3. 원본 크기 [ImagePlacement.naturalSize] · referenceKey 발급(`media/img-{uuid}.{ext}` —
+     *    `.dnote` §6.6.4 규칙) · [ImageByteSink.storeBytes] 등록.
+     * 4. [pendingPlacement] 교체 (이전 대기 이미지가 있었으면 그 등록 철회).
+     * 5. insertMode = PLACING (대기 이미지가 없으면 IDLE).
      *
      * @param contentUri SAF 에서 반환된 Content URI.
-     * @param onComplete 삽입 완료 시 호출되는 콜백 — 성공 여부([Boolean])를 전달한다. 호출자는
-     *   이 값으로 성공 / 실패 문면을 분기해야 한다 (실패 시 "Image inserted" 로그를 남기지
-     *   않기 위함).
+     * @param onComplete 읽기가 끝나면 성공 여부([Boolean])를 전달한다(취소되면 false).
      */
-    fun insertImage(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {}) {
-        if (_insertMode.value != ImageInsertMode.IDLE) {
-            Log.w(TAG, "insertImage() ignored: insertMode=${_insertMode.value}")
+    fun prepareImagePlacement(contentUri: Uri, onComplete: (success: Boolean) -> Unit = {}) {
+        if (_insertMode.value == ImageInsertMode.INSERTING) {
+            Log.w(TAG, "prepareImagePlacement() ignored: insertMode=${_insertMode.value}")
             return
         }
 
         _insertMode.value = ImageInsertMode.INSERTING
+        _placementGhost.value = null
+        val generation = ++loadGeneration
 
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             var success = false
             try {
-                // SAF Content URI 안 byte 를 IO thread 에서 read + metadata 추출. raw byte 는
-                // imageByteSink 로 등록하여 후속 .dnote 저장 시점에 ZIP `media/` entry 로 영속화
-                // 가능하도록 wire.
                 val result = withContext(Dispatchers.IO) {
                     readBytesAndMetadata(contentUri)
                 }
 
                 if (result != null) {
                     val (mimeType, width, height, bytes) = result
+                    // 환산이 실패하면(예외) 바이트를 등록하지 않는다 — 원본 크기를 먼저 구한다.
+                    val natural = ImagePlacement.naturalSize(width, height, dpi)
                     val referenceKey = generateReferenceKey(mimeType)
-
-                    // byte sink 등록. 본 등록은 EditorCommand.AddOverlay dispatch 직전에 수행하여
-                    // 후속 렌더링 시점 (Compose Canvas / ImageRenderer) 에서
-                    // imageByteSourceResolver.resolveBytes(referenceKey) 가 즉시 hit.
                     imageByteSink.storeBytes(referenceKey, bytes)
 
-                    val element = imageEngine.buildImage(
-                        referenceKey = referenceKey,
-                        mimeType = mimeType,
-                        bounds = ImagePlacement.naturalSize(width, height, dpi)
-                    )
-
-                    editorViewModel.dispatch(
-                        EditorCommand.AddOverlay(
-                            EditorCommand.AddOverlay.Target.CaretDisplayPage,
-                            element
-                        )
-                    )
+                    val previous = _pendingPlacement.value
+                    _pendingPlacement.value = PendingImagePlacement(referenceKey, mimeType, natural)
+                    if (previous != null) {
+                        imageByteSink.discardBytes(previous.referenceKey)
+                    }
                     success = true
 
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             TAG,
-                            "insertImage: dispatched AddOverlay(target=caret-display, " +
-                                "elementId=${element.id.raw}, referenceKey=$referenceKey, " +
-                                "mime=$mimeType, size=${width}x${height}, " +
-                                "bytes=${bytes.size}B sinked)"
+                            "prepareImagePlacement: pending referenceKey=$referenceKey, mime=$mimeType, " +
+                                "size=${width}x${height}, natural=${natural.width}x${natural.height}EMU, " +
+                                "bytes=${bytes.size}B, replaced=${previous?.referenceKey}"
                         )
                     }
                 } else {
                     Log.e(TAG, "Failed to extract image metadata/bytes from URI: $contentUri")
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Image insertion failed", e)
+                Log.e(TAG, "Image placement preparation failed", e)
             } finally {
-                _insertMode.value = ImageInsertMode.IDLE
+                if (generation == loadGeneration) {
+                    _insertMode.value =
+                        if (_pendingPlacement.value != null) ImageInsertMode.PLACING else ImageInsertMode.IDLE
+                    loadJob = null
+                }
                 onComplete(success)
             }
         }
+    }
+
+    /**
+     * 배치 고스트를 [pageId] 의 [center] 에 둔다 — 확정과 같은 산식([ImagePlacement.place])으로 지금
+     * 놓으면 들어갈 사각형을 구한다. [pageId] 가 현재 문서에 없으면 고스트를 거둔다.
+     *
+     * 배치 모드([ImageInsertMode.PLACING])가 아니면 무시한다.
+     *
+     * @param pageId 포인터가 놓인 페이지.
+     * @param center 고스트 중심 — [pageId] 기준 page-local EMU. 페이지 밖(음수 포함)이어도 된다.
+     * @param layoutEngine 현 편집 세대의 [LayoutEngine] — 본문 영역 산출에만 쓰고 보관하지 않는다.
+     */
+    fun updatePlacementGhost(pageId: PageId, center: PointEMU, layoutEngine: LayoutEngine) {
+        val pending = _pendingPlacement.value ?: return
+        if (_insertMode.value != ImageInsertMode.PLACING) return
+
+        val bounds = placementBounds(pending, pageId, center, layoutEngine)
+        _placementGhost.value = bounds?.let {
+            PlacementGhost(pageId, imageEngine.buildImage(pending.referenceKey, pending.mimeType, it))
+        }
+    }
+
+    /** 배치 고스트만 거둔다 — 배치 모드는 유지한다(두 번째 손가락 · 페이지 밖 누르기 · 입력 취소). */
+    fun clearPlacementGhost() {
+        _placementGhost.value = null
+    }
+
+    /**
+     * 대기 이미지를 [pageId] 의 [center] 에 확정한다 — **떼는 순간의 현재 문서로** 대상 페이지와 배치를
+     * 다시 구해 [EditorCommand.AddOverlay] (`Target.Page(pageId)`) 하나로 넣고(Undo 1 단위), 배치 모드를
+     * 끝낸 뒤 새 이미지를 선택한다. 끄는 도중 Undo 등으로 문서가 바뀌어도 고스트와 결과가 어긋나지 않는다.
+     *
+     * [pageId] 가 현재 문서에 없으면 확정하지 않고 고스트만 거둔다(배치 모드 유지 — 사용자가 다시
+     * 누른다). 배치 모드([ImageInsertMode.PLACING])가 아니면 무시한다.
+     *
+     * 입력 콜백(Main)에서 불리며, dispatch 는 반환 전에 결과를 반영하므로(editor Spec §11.6 `I-EE9`)
+     * 뒤이은 선택이 새 이미지를 찾는다.
+     *
+     * @param pageId 떼는 순간 고스트가 놓인 페이지.
+     * @param center 고스트 중심 — [pageId] 기준 page-local EMU.
+     * @param layoutEngine 현 편집 세대의 [LayoutEngine] — 본문 영역 산출에만 쓰고 보관하지 않는다.
+     */
+    fun commitPlacement(pageId: PageId, center: PointEMU, layoutEngine: LayoutEngine) {
+        val pending = _pendingPlacement.value ?: return
+        if (_insertMode.value != ImageInsertMode.PLACING) return
+
+        val bounds = placementBounds(pending, pageId, center, layoutEngine) ?: run {
+            Log.w(TAG, "commitPlacement: page ${pageId.raw} not found — ghost cleared, placement kept")
+            _placementGhost.value = null
+            return
+        }
+        val element = imageEngine.buildImage(pending.referenceKey, pending.mimeType, bounds)
+
+        editorViewModel.dispatch(
+            EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(pageId), element)
+        )
+        _pendingPlacement.value = null
+        _placementGhost.value = null
+        _insertMode.value = ImageInsertMode.IDLE
+
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "commitPlacement: dispatched AddOverlay(target=page ${pageId.raw}, " +
+                    "elementId=${element.id.raw}, referenceKey=${pending.referenceKey}, bounds=$bounds)"
+            )
+        }
+
+        controller.select(element.id)
+    }
+
+    /**
+     * 배치 모드를 취소한다 — 진행 중인 읽기를 취소하고, 대기 이미지의 바이트 등록을 철회하고
+     * ([ImageByteSink.discardBytes] — 문서에 한 번도 들어가지 않은 등록이다), 고스트를 거둔다. 문서는
+     * 바뀌지 않는다. 대기 이미지도 읽기도 없으면 아무 일도 하지 않는다.
+     */
+    fun cancelPlacement() {
+        loadGeneration++
+        loadJob?.cancel()
+        loadJob = null
+        val pending = _pendingPlacement.value
+        _pendingPlacement.value = null
+        _placementGhost.value = null
+        _insertMode.value = ImageInsertMode.IDLE
+        if (pending != null) {
+            imageByteSink.discardBytes(pending.referenceKey)
+        }
+    }
+
+    /**
+     * 편집 화면을 떠나 ViewModel 이 버려질 때(AppBar 뒤로가기 등 배치 취소 입력을 거치지 않는 이탈) 대기
+     * 이미지의 등록을 철회한다.
+     */
+    override fun onCleared() {
+        cancelPlacement()
+        super.onCleared()
+    }
+
+    /**
+     * 현재 문서의 [pageId] 페이지에 [pending] 을 [center] 중심으로 놓을 사각형 — 없는 페이지면 null.
+     */
+    private fun placementBounds(
+        pending: PendingImagePlacement,
+        pageId: PageId,
+        center: PointEMU,
+        layoutEngine: LayoutEngine
+    ): RectEMU? {
+        val page = editorViewModel.document.value.findPage(pageId) ?: return null
+        return ImagePlacement.place(
+            natural = pending.natural,
+            center = center,
+            page = page.pageSettings.pageSize.toRectEMU(),
+            contentArea = layoutEngine.computeContentArea(page.pageSettings)
+        )
     }
 
     // ==================== 이미지 선택/해제 (controller forward) ====================
@@ -548,7 +720,7 @@ class ImageViewModel(
  * 이미지 메타데이터 + raw byte payload (내부 전용) — Content URI 디코딩 결과.
  *
  * `ImageMetadata` (mime / width / height 만) 를 격상하여 raw byte 까지 함께
- * 반환 — [ImageViewModel.insertImage] 가 [ImageByteSink.storeBytes] 로 등록.
+ * 반환 — [ImageViewModel.prepareImagePlacement] 가 [ImageByteSink.storeBytes] 로 등록.
  *
  * @property mimeType MIME 타입.
  * @property width 픽셀 너비 (다운샘플링 후).
