@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,9 +71,14 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementDimLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementGhostLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.PLACEMENT_DIM_ALPHA
+import com.starpiece.docunote.presentation.compose.screens.layers.placementDimHoles
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.components.ImagePlacementBanner
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
@@ -687,6 +693,11 @@ fun EditorCanvas(
     // 이미지 배치 모드 — 권위는 [ImageViewModel.pendingPlacement](non-null = 배치 모드). 배너 합성과 입력
     //   계층의 배치 진입 provider 가 같은 권위를 읽는다(provider 는 호출 시점에 StateFlow 값을 직접 읽는다).
     val placementActive = imageViewModel?.pendingPlacement?.collectAsState()?.value != null
+    // 배치 고스트 — 페이지를 누르고 있는 동안만 있다. 원점은 고스트 페이지의 content 원점이다.
+    val placementGhost = imageViewModel?.placementGhost?.collectAsState()?.value
+    val placementGhostOriginContentPx: PointPx? = remember(placementGhost?.pageId, document, dpi) {
+        placementGhost?.pageId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
+    }
 
     // 재열기 복원 앵커·캡처 콜백의 fresh read — currentDocument 등과 동형(Compose stale closure
     //   표준 함정 회피). [restoreAnchor] 는 초기 배치 writer + 기준값 분기 3곳이, 콜백은 이탈
@@ -1760,6 +1771,40 @@ fun EditorCanvas(
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2.7f)
+                )
+            }
+
+            // ============================================================================
+            // 이미지 배치 모드 — 페이지 바깥 dim(Z=2.71) + 배치 고스트(Z=2.72) — sub-Box sibling.
+            //
+            // 배치 모드인 동안만 합성한다. dim 은 이미지를 놓을 수 없는 곳(좁은 페이지 옆 회색 · 저배율의
+            // 문서 좌우 바깥 · 문서 위아래)을 어둡게 하고 가시 페이지 사각형은 뚫는다. 바깥 사각형은 노드
+            // 크기가 아니라 문서 누적 치수와 viewport 여유(visibleW · visibleH)에서 직접 잡는다 — 콘텐츠
+            // 노드 치수는 치수 예산으로 절사될 수 있어(nodeContent*Px) 노드 크기로 잡으면 긴 문서 아래쪽이
+            // 빠진다. 고스트는 dim 위에 그 페이지 원점으로 옮겨 반투명으로 그린다.
+            // ============================================================================
+            if (placementActive && imageRenderer != null) {
+                ImagePlacementDimLayer(
+                    outer = RectPx(
+                        left = -visibleWidthPx,
+                        top = -visibleHeightPx,
+                        right = cumulativeContentWidthPx + visibleWidthPx,
+                        bottom = cumulativeContentHeightPx + visibleHeightPx
+                    ),
+                    holes = placementDimHoles(viewportPages, dpi),
+                    color = MaterialTheme.colorScheme.scrim.copy(alpha = PLACEMENT_DIM_ALPHA),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2.71f)
+                )
+                ImagePlacementGhostLayer(
+                    ghostElement = placementGhost?.element,
+                    ghostPageOriginContentPx = placementGhostOriginContentPx,
+                    mediaContext = mediaContext,
+                    imageRenderer = imageRenderer,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2.72f)
                 )
             }
 

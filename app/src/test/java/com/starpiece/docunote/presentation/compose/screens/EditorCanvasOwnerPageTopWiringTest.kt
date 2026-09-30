@@ -176,6 +176,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             every { imageEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(null)
             // 배치 모드 아님 — relaxed mock 은 StateFlow 값의 타입을 만들지 못하므로 명시한다.
             every { pendingPlacement } returns MutableStateFlow(null)
+            every { placementGhost } returns MutableStateFlow(null)
         }
 
         hostImageLayer(document, recording, imageViewModel)
@@ -226,6 +227,7 @@ class EditorCanvasOwnerPageTopWiringTest : BaseTest() {
             every { imageEphemeralOwnerPageId } returns MutableStateFlow<PageId?>(ephemeralOwner)
             // 배치 모드 아님 — relaxed mock 은 StateFlow 값의 타입을 만들지 못하므로 명시한다.
             every { pendingPlacement } returns MutableStateFlow(null)
+            every { placementGhost } returns MutableStateFlow(null)
         }
 
         hostImageLayer(document, recording, imageViewModel)
