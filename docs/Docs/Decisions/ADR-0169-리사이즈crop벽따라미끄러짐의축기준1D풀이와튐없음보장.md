@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 적용 형태 1항의 crop 정의역 제약 문장 · 7항 괄호의 crop 정의역 폭 · 8항(crop 세 갈래) · 9항의 crop 갈래 helper 문장과 Consequences 의 뒤처짐 크기 · "그동안에도 벽에는 닿아 있다" — [ADR-0171](/Docs/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) 로 부분 대체 · 나머지는 유효) |
 | 결정일 | 2026-09-30 |
 | 이슈 | DOCUNOTE-227 |
 | 관련 모듈 | Layout, Element Control (Application), Image |

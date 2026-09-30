@@ -2031,7 +2031,7 @@ interface ILineBreaker {
 | `locateVisualLine(document, paragraphId, charOffset, affinity)` | (paragraphId, charOffset) 이 놓인 시각 라인의 시작/끝 caret offset(`lineEndAffinity` 동반)·contentArea-local caret X 사실. `affinity` 가 경계 offset 의 귀속을 정한다 — `Downstream` 이면 다음 라인, 유효한 `Upstream` 이면 그 앞 라인(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문단 미발견은 null — 라인 격자가 비어 산출 lineIndex 가 `lines` 밖으로 떨어지는 경우도 null 이다(방어 경로 — 현행 `ILineBreaker` 는 빈 문단에도 1 행을 내므로 production 경로에서는 도달하지 않는다). 표시 페이지 정체는 싣지 않는다 (§10.1 이 권위) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:locateVisualLine` |
 | `resolveVerticalNeighbor(document, paragraphId, charOffset, affinity, direction, goalXInContent)` | 시각 라인의 위/아래 인접 라인을 표시 슬라이스 순회로 찾아 goalXInContent 를 역매핑 — 부모↔자식 EphemeralPage 경계와 PermanentPage 흐름 경계를 모두 내부 횡단. `affinity` 는 기점 라인 해상에 쓰인다(기본값 없음 — 호출부의 명시 배선을 컴파일이 강제한다). 문서 끝만 null, 착지 offset 은 `[lineStartCharOffset, lineEndCaretOffset]` 로 clamp(wrap 경계 caret 상한 — 규칙 자체는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §23.4 `I-EE8` 이 소유하고, 본 모듈의 `ParagraphLineLayout.lineEndCaretOffset` 가 그 코드 정의처다). 착지 커서의 `affinity` 는 그 (line, offset) 쌍을 `ParagraphLineLayout.affinityForLine` 으로 재압축한 값이며, 보정이 일어나면 보정된 (line, offset) 쌍으로 다시 압축한다. 문단 미발견 / entry 부재 / EMPTY / 질의 안에서 얻은 표시 페이지 식별자가 `document.pages` 에서 사라진 내부 모순은 `resolveCaretPosition` 과 같은 불변식 위반이므로 fail-loud(`kotlin.IllegalStateException`) — 이 질의의 null 은 "문서 끝" 한 가지 뜻만 가진다. 산출 커서는 **같은 엔진 인스턴스**의 `resolveCaretPosition` 이 고르는 표시 페이지와 정합한다 — 후보 라인의 표시 페이지와 산출 offset 의 귀속(§10.1)이 어긋나면 같은 라인 안에서 그 표시 페이지의 귀속 구간과의 교집합 중 가장 가까운 offset 으로 보정한다(재확인은 귀속 불일치 전건에 발동한다 — 보장은 후보 라인의 char 구간과 귀속 구간이 겹치는 경계 스냅 EMPTY 축에서 성립하고, 격자 발산의 dup/loss 축은 역매핑값 그대로다. 다른 인스턴스가 같은 커서를 해상할 때 고르는 표시 페이지는 이 보장 밖이다). 착지 offset 의 상한 규칙(I-EE8)은 보정 뒤에도 유지된다 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:resolveVerticalNeighbor` |
 | `invalidateAllCaches()` | Tier 1 + Tier 3 캐시 전체 무효화 | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngine.kt:invalidateAllCaches` |
-| `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.nearestAllowedDelta(dx, dy, reference, page, boundsAt)` | 도형·이미지 배치 경계(잉크 경계)의 페이지 사각형 평행 이동 · 초과량 비악화 판정 · 리사이즈·crop 의 벽 따라 미끄러짐 (§19) — `LayoutEngine` 밖의 순수 object | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
+| `ElementPagePlacement.translationInto(visible, page)` · `.overflowNotIncreased(candidate, reference, page)` · `.wallSlideDelta(dx, dy, reference, page, boundsAt, previous)` · `.solveAxisLine(target, hint, excessAt)` · `.limitMove(previous, rule, allowed)` | 도형·이미지 배치 경계(잉크 경계)의 페이지 사각형 평행 이동 · 초과량 비악화 판정 · 리사이즈·crop 의 벽 따라 미끄러짐과 그 부품(선 탐색 · 이동 한도) (§19) — `LayoutEngine` 밖의 순수 object. 결과 값 타입 `WallSlide` · `WallSlideMode` · `WallSlideAxis` 는 같은 패키지다 | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:ElementPagePlacement` |
 
 ---
 
@@ -2160,14 +2160,15 @@ interface ILineBreaker {
 | [ADR-0138](/Docs/Decisions/ADR-0138-0자되돌림대상의측정폭caret줄밴드와미해상침묵) | 0 자 텍스트 되돌림 대상의 기하 해상 — 사라진 텍스트의 측정 폭 × 현재 caret 줄, 끝내 모르면 침묵과 채록 | §13.1 · §13.5 의 `measureRunsWidth` 질의와 §13.1 default body 정책의 Long 측정 query `0` 갈래의 근거 — 0 자로 붕괴한 텍스트 되돌림 대상의 밴드 폭을 사라진 텍스트의 측정 폭으로 매기면서, 측정을 해상부가 이미 의존하는 이 엔진의 공개 질의 하나로 두어 측정 격자([ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) · [ADR-0124](/Docs/Decisions/ADR-0124-텍스트측정래스터Paint의선형advance채택))가 본 모듈 밖으로 새지 않게 한 결정이다. 구현은 엔진 자신의 `ITextMeasurement` 위임이라 신규 산식이 없고, default body 의 `0` 은 빈 텍스트의 측정값과 구별되지 않는다. 밴드의 폭 · 자리 산식과 미해상 처분은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.5 가 소유하며, 본 명세의 줄바꿈 · fit · 표시 슬라이스 산식은 이 결정의 영향을 받지 않는다 |
 | [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §11.2 의 탭 점 역변환이 종류별 갈래(도형 · 이미지는 역변환, 손글씨는 그대로)로 쓰여, 새 종류가 변환 보유 여부를 정해야 컴파일되는 근거 |
 | [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §19 `ElementPagePlacement` 가 도형·이미지를 페이지에 놓는 경로(조작 · 용지 변경)가 공유하는 배치 경계 산식의 단일 소유처인 근거 — 축별 평행 이동, 페이지보다 큰 축의 "페이지를 덮는 범위", 리사이즈·crop 의 "초과량 비악화" 판정 |
-| [ADR-0167](/Docs/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) | 리사이즈·crop 벽 따라 미끄러짐 — 허용 영역 2D 투영 | §19.3 `nearestAllowedDelta` 의 근거 — 순차 축 탐색(X 먼저, 이어서 Y)을 허용 영역으로의 투영으로 바꾸고, 절사 흔들림은 벽을 가로지르는 방향의 후퇴로만 흡수한 결정 |
+| [ADR-0169](/Docs/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) | 리사이즈·crop 의 벽 따라 미끄러짐 — 벽 쪽으로 미는 성분만 멈추는 축 기준 1D 풀이와 튐 없음 보장 | §19.3 `wallSlideDelta` · §19.4 `solveAxisLine` · §19.5 `limitMove` 의 근거 — 허용 영역으로의 2D 투영([ADR-0167](/Docs/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영), 대체됨)을 한 성분만 멈추는 축 선 위 1D 풀이로 바꾸고, 접촉 동안 멈출 성분 고정 · 모서리 정지 · 직전 결과에서 이어가기 · 이동 한도로 튐 없음을 보장한 결정. 대가로 결과가 드래그 경로에 의존한다 |
+| [ADR-0171](/Docs/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) | crop 벽 따라 미끄러짐의 단일 규칙 적용 — 원본 끝 포화는 crop 창 산식이 맡는다 | §19.3 의 허용 영역에 crop 전용 제약이 없고 crop 도 같은 절차로 풀리는 근거(ADR-0169 의 crop 세 갈래 부분 대체) · §19.5 뒤처짐 서술의 크기와 벽 이탈 조건 |
 | [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §19 의 판정 입력이 표시 rect 가 아니라 잉크 경계(`inkBoundsEmu`)인 근거 — 산식은 사각형만 받아 그대로다 |
 
 ---
 
 ## 19. element 배치 경계 산식 (`ElementPagePlacement`) [계약]
 
-도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출량만큼 넓힌 경계 — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 `inkBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작 · 스타일 변경 커밋(`ElementTransformController`)과 도형 그리기 확정 · 용지 변경 명령(둘 다 `translatedIntoPage` 경유)이 이 세 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다. 이 object 는 사각형(과 사각형을 내는 함수)만 받는다 — 어떤 경계를 넘길지는 호출측이 정하며 배치 경로는 모두 잉크 경계를 넘긴다(§19.1 의 파라미터 `visible` 도 이 판정 경계를 받는다). 사각형은 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
+도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출량만큼 넓힌 경계 — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 `inkBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작 · 스타일 변경 커밋(`ElementTransformController`)과 도형 그리기 확정 · 용지 변경 명령(둘 다 `translatedIntoPage` 경유)이 이 절의 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다. 이 object 는 사각형(과 사각형을 내는 함수)만 받는다 — 어떤 경계를 넘길지는 호출측이 정하며 배치 경로는 모두 잉크 경계를 넘긴다(§19.1 의 파라미터 `visible` 도 이 판정 경계를 받는다). 사각형은 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
 
 ### 19.1 `translationInto(visible, page): PointEMU` [계약]
 
@@ -2180,22 +2181,36 @@ interface ILineBreaker {
 
 네 변 각각 "그 변 밖으로 넘어간 양"(넘지 않았으면 0)을 구해, 네 변 모두 `candidate ≤ reference` 이면 참이다. `reference` 가 페이지 안이면 "candidate 가 페이지 안" 과 같다. `reference` 가 이미 페이지 밖이면 더 넘치지만 않으면 참이다 — 이미 넘친 element 를 줄이는 리사이즈·crop 을 막지 않기 위한 판정이며, 줄인 결과가 여전히 밖이면 커밋 시점의 `translationInto` 가 들인다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30).
 
-### 19.3 `nearestAllowedDelta(dx, dy, reference, page, boundsAt): PointEMU` [계약]
+### 19.3 `wallSlideDelta(dx, dy, reference, page, boundsAt, previous): WallSlide` [계약]
 
-리사이즈·crop 핸들의 포인터 누적 변위 `(dx, dy)` 로 만든 후보(`boundsAt(dx, dy)` — 변위 → 후보의 판정 경계, 원점은 grab 시점 기하)가 `overflowNotIncreased(…, reference, page)` 를 어기면, **허용되는 변위 가운데 포인터 변위에 가장 가까운 변위**(허용 영역으로의 투영)를 돌려준다 — 벽에 닿은 뒤 벽을 따라 미끄러지는 규칙([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30.3). 허용 영역은 네 변 각각 "그 변이 `max(벽, grab 시점 값)` 을 넘지 않는다" 는 반평면의 교집합이며, `overflowNotIncreased` 와 같은 집합이다.
+리사이즈·crop 핸들 한 프레임의 벽 따라 미끄러짐이다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30.3). 포인터 누적 변위 `(dx, dy)` 로 만든 후보(`boundsAt(dx, dy)` — 변위 → 후보의 판정 경계, 원점은 grab 시점 기하)가 `overflowNotIncreased(…, reference, page)` 를 어기면, **벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터 값을 그대로 쓰는** 변위를 돌려준다. 허용 영역은 네 변 각각 "그 변이 `max(벽, grab 시점 값)`(위·왼쪽은 min)을 넘지 않는다" 이며 `overflowNotIncreased` 와 같은 집합이다 — crop 에도 추가 제약이 없다(원본 끝 포화는 `boundsAt` 이 내는 crop 창이 이미 반영한다). `previous` 는 같은 조작의 직전 프레임 결과(첫 프레임이면 null)이고, 호출측은 결과를 보관했다가 다음 프레임에 넘기며 조작이 끝나면 버린다.
 
-- 허용되는 포인터 변위는 그대로 돌려준다(항등).
-- 후보 경계의 각 변이 변위의 1차식인 구간(회전 사각형 · 이미지 꼭짓점 · frame 한계 전의 crop)에서 결과는 투영점이다 — 허용 영역이 축 정렬 상자면 축별 clamp(닿은 축만 멈춤)와 같다. 포인터 변위가 조금 바뀌면 결과도 조금만 바뀐다(투영의 비확장성 — 프레임마다 튀지 않는다).
-- 반환 변위의 후보는 허용이다(엄격 판정) — 예외는 마지막 항의 원점 폴백뿐이다. 회전 산술의 절사로 벽에 걸린 변이 몇 EMU 넘치면 벽을 가로지르는 방향으로만 최대 256 EMU 물러난다 — 벽을 따라가는 위치는 판정 탐색이 아니라 연속 모형이 정한다.
-- 포인터가 허용 영역 밖이면(원점 폴백 제외) 결과의 어떤 변이 한계에서 256 EMU 안에 닿는다(변 앞 정지 없음). 1차식이 아닌 구간(다각형 정점 전환 · 뒤집힘 · crop frame 한계)은 허용과 벽 접촉만 보장하고, 가장 가까운 변위는 보장하지 않는다.
-- 허용 변위를 찾지 못하면 원점에서 포인터로 가는 선분 위의 가장 먼 허용 변위를, 원점도 허용이 아니면 원점을 돌려준다(grab 시점 기하를 원점에서 재현하지 못하는 레거시 scale 이미지 리사이즈 — 놓는 순간의 `translationInto` 가 들인다).
-- 결과는 `(reference, 포인터 변위)` 만의 함수다 — 드래그 경로와 무관하다. 입출력은 정수 EMU 이고, 내부 모형 풀이만 부동소수를 쓴다.
+- **그대로** — 포인터 변위가 허용이면 그대로 돌려준다(`FREE`).
+- **주 제약 · 멈출 성분** — 주 제약은 넘친 페이지 변 가운데 초과량이 가장 큰 변이다. 멈출 성분은 주 제약의 초과량이 포인터 x · y 에 더 민감한 성분이고, 민감도가 1% 안으로 같으면 그 변의 축(좌·우 변 → x, 위·아래 변 → y)이다. 벽에 닿은 뒤 접촉이 이어지는 동안(직전 결과가 성분을 멈춘 결과이고 주 제약이 여전히 넘치거나, 직전이 모서리 · 이력을 이어받은 이어가기인 동안)은 주 제약과 멈출 성분을 바꾸지 않는다.
+- **선 풀이** — x 를 멈추면 가로선 `y = dy`, y 를 멈추면 세로선 `x = dx` 위에서 포인터 성분에 가장 가까운 허용 값을 쓴다(§19.4). 따라가는 성분은 정확히 포인터 값이다. 선 끝 바로 바깥(1 EMU)에서 주 제약이 넘쳤으면 그 끝점이 결과다(`REDUCE_X` · `REDUCE_Y`) — 도형이 납작해져 뒤집힌 뒤 같은 변을 다른 꼭짓점이 결정해도 같은 제약이므로 풀이가 이어진다.
+- **모서리** — 선이 비었거나 끝점이 주 제약이 아닌 페이지 변에 막혔으면, 멈춘 성분은 그대로 두고 따라가는 좌표를 직전 결과(허용이면, 없으면 grab 원점)에서 포인터 쪽으로 옮기며 선이 유효한 가장 가까운 전환점을 64 EMU 까지 좁혀 그 선의 끝점을 쓴다(`CORNER`) — 두 제약에 모두 닿은 모양이거나, 선이 빈 경우 끄는 꼭짓점 자신이 벽에 닿은 모양이다. 포인터가 안쪽으로 돌아오면 다시 따라간다.
+- **이어가기** — 접촉 중인데 멈출 성분이 달라졌거나 시작 좌표의 선이 유효하지 않으면, 직전 결과(허용)에서 포인터로 가는 선분 위 가장 먼 허용점을 쓴다. 직전이 없거나 허용이 아니면 grab 원점에서, 원점도 허용이 아니면 원점이다(`HOLD` — 레거시 scale 이미지 리사이즈의 첫 프레임 등, 놓는 순간의 `translationInto` 가 들인다). 직전의 주 제약 · 멈춘 성분을 이어받는다.
+- **이동 한도** — 위 결과가 직전 결과에서 포인터 이동의 2배보다 멀면 §19.5 로 그 거리까지만 간다.
+- 반환 변위의 후보는 허용이다(엄격 판정 — 예외는 이어가기의 원점과 §19.5 의 직전 비허용뿐). 판정에 허용 오차를 두지 않으며, 회전 산술의 절사 잡음은 멈춘 성분의 수 EMU 로만 나타난다.
+- 결과는 grab 시점 기하 · 포인터 변위 · 직전 결과의 함수다 — **드래그 경로에 의존한다**. 입출력은 정수 EMU 이고, 선 탐색 · 민감도 · 이동 한도만 내부에서 부동소수를 쓴 뒤 정수 변위를 실제 경계로 판정한다.
 
-풀이 절차(할선 1차 모형 · 닫힌 식 2차 문제 · 재수립 · 법선 후퇴 · 접촉 마무리 · 폴백)와 상수는 코드 KDoc 이 정본이다.
+`WallSlide(delta, mode, axis, primary, pointer)` 는 이 함수의 결과 값이다 — `delta` 쓸 변위, `mode`(`FREE` · `REDUCE_X` · `REDUCE_Y` · `CORNER` · `HOLD`), `axis` 멈춘 성분(`X` · `Y`, 접촉 경로에서만), `primary` 주 제약 변 번호(0 왼쪽 · 1 위 · 2 오른쪽 · 3 아래, `axis` 와 같은 조건), `pointer` 이 프레임의 포인터 변위(다음 프레임 이동 한도의 기준).
 
-**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:nearestAllowedDelta`
+탐색 폭 · 모서리 보폭 · 민감도 할선 폭 등 상수와 호출 수 상한은 코드 KDoc 이 정본이다.
 
-관련 ADR: [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) · [ADR-0167](/Docs/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영)(§19.3) · [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영)(판정 입력 = 잉크 경계)(§18).
+### 19.4 `solveAxisLine(target, hint, excessAt): Long?` [계약]
+
+한 축 위의 허용 매개변수 가운데 `target` 에 가장 가까운 값이다 — §19.3 선 풀이의 원형. `excessAt` 은 매개변수 → 초과량(0 이하면 허용)이며, 허용 집합이 한 구간이고 초과량이 그 밖으로 단조라고 가정한다. `target` 이 허용이면 그대로, 아니면 `hint`(허용이면)나 `target` 둘레 탐색으로 찾은 허용점에서 `target` 쪽으로 1 까지 이분한 가장 먼 허용 값을 낸다. 허용점을 찾지 못하면 null.
+
+### 19.5 `limitMove(previous, rule, allowed): WallSlide` [계약]
+
+이동 한도다. `rule` 의 변위가 `previous` 변위에서 포인터 이동(두 결과의 `pointer` 사이 거리)의 2배보다 멀면, 직전 변위에서 그 거리만큼 떨어진 점까지의 선분 위 가장 먼 허용점(`allowed`)으로 바꾼다(직전이 허용이 아니면 그 점 그대로). 모드 · 주 제약 · 멈춘 성분은 `rule` 의 것을 둔다. `previous` 가 null 이면 그대로다.
+
+한도가 걸린 동안 표시 결과는 규칙 결과보다 뒤처지고, 포인터가 멈추면 그 자리에 머문다. 벽과 거의 나란한 도형에서 접촉 도중 벽을 누르는 꼭짓점이 바뀌는 드문 배치(무작위 조작 약 0.1~0.6%)에서 손을 떼면 최대 약 5cm 뒤처진 모양으로 확정될 수 있다. 벽 쪽으로 끄는 동안에는 뒤처진 모양도 벽에 닿아 있지만, 손가락이 안쪽으로 돌아오는 도중에 놓으면 벽에서 떨어진 채 확정될 수 있다.
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:wallSlideDelta` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:solveAxisLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:limitMove` · `app/src/main/java/com/starpiece/docunote/domain/layout/WallSlide.kt:WallSlide`
+
+관련 ADR: [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) · [ADR-0169](/Docs/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장)(§19.3 ~ §19.5) · [ADR-0171](/Docs/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유)(§19.3 허용 영역 · §19.5 뒤처짐) · [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영)(판정 입력 = 잉크 경계)(§18).
 
 ---
 
