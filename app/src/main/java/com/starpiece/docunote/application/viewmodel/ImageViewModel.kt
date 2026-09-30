@@ -50,7 +50,7 @@ enum class ImageInsertMode {
     /** 삽입 없음 (조작 상태는 [ElementTransformController.mode] 참조). */
     IDLE,
 
-    /** 고른 이미지를 읽는 중 (URI 로딩 → 바이트 등록 → 원본 크기 환산). 고스트·확정은 무시된다. */
+    /** 고른 이미지를 읽는 중 (URI 로딩 → 원본 크기 환산 → 바이트 등록). 고스트·확정은 무시된다. */
     INSERTING,
 
     /** 배치 모드 — 고른 이미지가 대기 중이고 사용자가 놓을 위치를 누르기를 기다린다. */
@@ -94,7 +94,7 @@ data class PlacementGhost(
  * 보유하고 공통 표면을 forwarding 합니다. ViewModel 잔존 책임은 이미지 *고유* 영역입니다:
  *
  * - **이미지 삽입 (생성)** — 배치 모드로 나뉜다. 준비([prepareImagePlacement] — SAF Content URI
- *   로딩 → 픽셀 크기 추출 → referenceKey 발급 → [ImageByteSink] 등록 → 원본 크기 환산) → 배치
+ *   로딩 → 픽셀 크기 추출 → 원본 크기 환산 → referenceKey 발급 → [ImageByteSink] 등록) → 배치
  *   (사용자가 누른 페이지·지점으로 [updatePlacementGhost] 고스트 갱신) → 확정([commitPlacement] —
  *   [ImagePlacement.place] 산출 → [ImageEngine.buildImage] → [EditorCommand.AddOverlay] dispatch →
  *   선택) 또는 취소([cancelPlacement] — 등록 철회).
@@ -342,7 +342,7 @@ class ImageViewModel(
         }
     }
 
-    /** 배치 고스트만 거둔다 — 배치 모드는 유지한다(두 번째 손가락 · 페이지 밖 누르기 · 입력 취소). */
+    /** 배치 고스트만 거둔다 — 배치 모드는 유지한다(두 번째 손가락 승격 · 입력 코루틴 취소). */
     fun clearPlacementGhost() {
         _placementGhost.value = null
     }
