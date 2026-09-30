@@ -313,21 +313,24 @@ class ElementPagePlacementTest : BaseTest() {
     }
 
     /**
-     * 모서리 탐색의 시작 — 오른쪽 변(right = 1,000,000 + x)이 x 를 멈추고(x ≤ 1,000,000), 정의역이 y 를 [0, 300,000] ∪
-     * [1,000,000, 1,200,000] 으로 묶는다. 포인터 (1,500,000, 1,500,000) 의 가로선은 정의역 밖이라 비어 모서리를 찾는데,
-     * 직전 결과 (1,000,000, 1,100,000) 에서 시작하면 가까운 전환점 y = 1,200,000 에서, 직전이 없으면 grab(y = 0)에서 시작해
+     * 모서리 탐색의 시작 — 오른쪽 변(right = 1,000,000 + x)이 x 를 멈추고(x ≤ 1,000,000), 아래 변이 y 를 [0, 300,000] ∪
+     * [1,000,000, 1,200,000] 으로 묶는다(bottom = 1,800,000 + y 가 벽 3,000,000 을 넘지 않는 y ≤ 1,200,000 에, 구멍
+     * 300,000 < y < 1,000,000 에서는 2,000,000 을 더해 넘침 — 선을 따라 단조가 아닌 경계). 포인터 (1,500,000, 1,500,000)
+     * 의 주 제약은 더 크게 넘친 오른쪽 변(500,000 대 300,000)이고, 그 가로선은 아래 변에 막혀 비어 모서리를 찾는데, 직전
+     * 결과 (1,000,000, 1,100,000) 에서 시작하면 가까운 전환점 y = 1,200,000 에서, 직전이 없으면 grab(y = 0)에서 시작해
      * y = 300,000 에서 멈춘다(각각 64 EMU 안) — 직전 결과에서 먼 전환점으로 건너뛰지 않는다.
      */
     @Test
     fun `wallSlideDelta - 모서리는 직전 결과에서 가장 가까운 전환점을 찾는다`() {
-        val boundsAt = { x: Long, y: Long -> RectEMU(500_000L + x, 100_000L + y, 1_000_000L + x, 200_000L + y) }
-        val hole = DomainConstraint { _, y -> if (y > 300_000L && y < 1_000_000L) 1L else 0L }
-        val cap = DomainConstraint { _, y -> y - 1_200_000L }
+        val boundsAt = { x: Long, y: Long ->
+            val hole = if (y > 300_000L && y < 1_000_000L) 2_000_000L else 0L
+            RectEMU(500_000L + x, 100_000L + y, 1_000_000L + x, 1_800_000L + y + hole)
+        }
         val reference = boundsAt(0L, 0L)
         val previous = WallSlide(PointEMU(1_000_000L, 1_100_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(1_200_000L, 1_100_000L))
 
-        val continued = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_500_000L, reference, synthetic, boundsAt, previous, listOf(hole, cap))
-        val fresh = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_500_000L, reference, synthetic, boundsAt, null, listOf(hole, cap))
+        val continued = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_500_000L, reference, synthetic, boundsAt, previous)
+        val fresh = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_500_000L, reference, synthetic, boundsAt, null)
 
         assertThat(continued.mode).isEqualTo(WallSlideMode.CORNER)
         assertThat(continued.delta.x).isEqualTo(1_000_000L)
@@ -413,40 +416,29 @@ class ElementPagePlacementTest : BaseTest() {
     }
 
     /**
-     * 이어가기(D12) — 오른쪽 변(right = 1,000,000 + x)과 정의역 띠(|y − x − 200,000| ≤ 100)가 함께 걸려 가로선이 비고
-     * 모서리 시작 선도 정의역에 막히면, 직전 결과 (500,000, 700,000)에서 포인터 (1,500,000, 1,700,000)로 가는 선분 위
-     * 가장 먼 허용점 (1,000,000, 1,200,000). 직전 결과가 없으면 원점이 허용이 아니라(정의역 밖) 원점이다 — 원점 광선
-     * 점과 다르다. 이어가기 결과는 직전의 주 제약 · 멈춘 성분을 이어받는다.
+     * 이어가기(D12) — 오른쪽 변(right = 1,000,000 + x)과 아래 변이 함께 걸린다. 아래 변은 bottom = 3,000,000 +
+     * |y − x − 200,000| − 100 이라 띠 |y − x − 200,000| ≤ 100 밖에서 벽(3,000,000)을 넘는다. grab 시점 경계 [reference] 는
+     * 페이지 안 모양이라 아래 변 한계는 벽 그대로다 — 경계 함수의 원점이 grab 시점 기하를 재현하지 못하는 경우(레거시
+     * scale ≠ 1 이미지 리사이즈)의 모사. 가로선이 비고 모서리 시작 선도 아래 변에 막히면, 직전 결과 (500,000, 700,000)에서
+     * 포인터 (1,500,000, 1,700,000)로 가는 선분(띠 위) 위 가장 먼 허용점 (1,000,000, 1,200,000). 직전 결과가 없으면 원점이
+     * 허용이 아니라(띠 밖) 원점이다 — 원점 광선 점과 다르다. 이어가기 결과는 직전의 주 제약 · 멈춘 성분을 이어받는다.
      */
     @Test
     fun `wallSlideDelta - 선 풀이가 실패하면 직전 결과에서 이어간다`() {
-        val boundsAt = { x: Long, _: Long -> RectEMU(500_000L + x, 100_000L, 1_000_000L + x, 200_000L) }
-        val band = DomainConstraint { x, y -> kotlin.math.abs(y - x - 200_000L) - 100L }
-        val reference = boundsAt(0L, 0L)
+        val boundsAt = { x: Long, y: Long ->
+            RectEMU(500_000L + x, 100_000L, 1_000_000L + x, 3_000_000L + kotlin.math.abs(y - x - 200_000L) - 100L)
+        }
+        val reference = RectEMU(500_000L, 100_000L, 1_000_000L, 200_000L)
         val previous = WallSlide(PointEMU(500_000L, 700_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(500_000L, 700_000L))
 
-        val continued = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, previous, listOf(band))
-        val fresh = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, null, listOf(band))
+        val continued = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, previous)
+        val fresh = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, null)
 
         assertThat(continued.delta).isEqualTo(PointEMU(1_000_000L, 1_200_000L))
         assertThat(continued.mode).isEqualTo(WallSlideMode.HOLD)
         assertThat(continued.axis).isEqualTo(WallSlideAxis.X)
         assertThat(continued.primary).isEqualTo(2)
         assertThat(fresh.delta).isEqualTo(PointEMU(0L, 0L))
-    }
-
-    /** 정의역만 넘치면(페이지 변은 안) 주 제약이 없어 이어가기 — 직전 결과의 접촉 이력을 이어받는다. */
-    @Test
-    fun `wallSlideDelta - 정의역만 넘치면 이어가며 접촉 이력을 잇는다`() {
-        val boundsAt = { x: Long, y: Long -> RectEMU(500_000L + x, 100_000L + y, 1_000_000L + x, 200_000L + y) }
-        val cap = DomainConstraint { x, _ -> x - 300_000L }
-        val previous = WallSlide(PointEMU(200_000L, 0L), WallSlideMode.REDUCE_Y, WallSlideAxis.Y, 3, PointEMU(200_000L, 0L))
-        val result = ElementPagePlacement.wallSlideDelta(400_000L, 0L, boundsAt(0L, 0L), synthetic, boundsAt, previous, listOf(cap))
-
-        assertThat(result.mode).isEqualTo(WallSlideMode.HOLD)
-        assertThat(result.delta).isEqualTo(PointEMU(300_000L, 0L))
-        assertThat(result.axis).isEqualTo(WallSlideAxis.Y)
-        assertThat(result.primary).isEqualTo(3)
     }
 
     /** 호출 수 상한 — 한 성분 모드 ≤ 150 · 모서리 ≤ 1,500 (후보 재구성 = 경계 함수 호출). */

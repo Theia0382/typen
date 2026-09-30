@@ -34,8 +34,8 @@ enum class WallSlideMode {
     REDUCE_Y,
 
     /**
-     * 멈춘 성분의 선으로는 더 따라갈 수 없어 멈춘 모양 — 주 제약과 다른 제약(두 벽, 또는 벽과 정의역 끝)에 모두 닿았거나,
-     * 멈춘 성분을 어떻게 줄여도 주 제약 안에 들 수 없게 되기 직전이다.
+     * 멈춘 성분의 선으로는 더 따라갈 수 없어 멈춘 모양 — 주 제약과 다른 페이지 변에 모두 닿았거나(두 벽), 멈춘 성분을
+     * 어떻게 줄여도 주 제약 안에 들 수 없게 되기 직전이다.
      */
     CORNER,
 
@@ -45,12 +45,3 @@ enum class WallSlideMode {
 
 /** 멈춘 성분. */
 enum class WallSlideAxis { X, Y }
-
-/**
- * 페이지 변 밖의 추가 허용 조건 하나 — 변위 `(dx, dy)` 의 초과량(EMU, 0 이하면 허용). crop 창이 원본 frame 을 넘지
- * 않는 조건이 쓴다. 주 제약(멈출 성분을 정하는 제약)이 되지는 않는다.
- */
-fun interface DomainConstraint {
-    /** 변위 `(dx, dy)` 에서 이 조건을 넘은 양 (EMU) — 0 이하면 허용. */
-    fun excessAt(dx: Long, dy: Long): Long
-}

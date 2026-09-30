@@ -85,22 +85,21 @@ object ElementPagePlacement {
      * **벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를 그대로 따르는** 변위를 찾는다. 도형이 납작해져 뒤집히는 구간도
      * 그대로 통과하고, 두 벽에 모두 막히면 그 모서리에서 멈춘다.
      *
-     * 허용 = 페이지 변 네 개가 각각 `max(벽, grab 시점 값)`(위·왼쪽은 min)을 넘지 않고 [domain] 조건도 넘지 않음 —
-     * 정의역이 없으면 [overflowNotIncreased] 와 같은 집합이다.
+     * 허용 = 페이지 변 네 개가 각각 `max(벽, grab 시점 값)`(위·왼쪽은 min)을 넘지 않음 — [overflowNotIncreased] 와 같은
+     * 집합이다.
      *
      * # 절차
      *
      * 1. **그대로** — 포인터 변위가 허용이면 그대로([WallSlideMode.FREE]).
-     * 2. **주 제약 · 멈출 성분** — 주 제약은 넘친 페이지 변 가운데 초과량이 가장 큰 것(정의역 조건은 주 제약이 되지
-     *    않는다 — 페이지 변이 하나도 넘치지 않았으면 6). 멈출 성분은 주 제약의 초과량이 포인터 x · y 에 얼마나 민감한지
-     *    (포인터 둘레 ±[SENSITIVITY_SECANT] 할선)를 재어 **더 민감한 성분**이다. 차가 [AXIS_TIE_RATIO] 이내면 동률 —
-     *    좌·우 변이면 x, 위·아래 변이면 y. **접촉 중**([previous] 가 REDUCE · CORNER, 또는 이력을 이어받은 HOLD)이면
-     *    주 제약과 멈출 성분을 바꾸지 않는다(주 제약이 더는 넘치지 않고 직전이 REDUCE 면 새 접촉) — 접촉 도중 성분을
-     *    바꾸면 두 해 사이를 건너뛴다.
+     * 2. **주 제약 · 멈출 성분** — 주 제약은 넘친 페이지 변 가운데 초과량이 가장 큰 것. 멈출 성분은 주 제약의 초과량이
+     *    포인터 x · y 에 얼마나 민감한지(포인터 둘레 ±[SENSITIVITY_SECANT] 할선)를 재어 **더 민감한 성분**이다. 차가
+     *    [AXIS_TIE_RATIO] 이내면 동률 — 좌·우 변이면 x, 위·아래 변이면 y. **접촉 중**([previous] 가 REDUCE · CORNER,
+     *    또는 이력을 이어받은 HOLD)이면 주 제약과 멈출 성분을 바꾸지 않는다(주 제약이 더는 넘치지 않고 직전이 REDUCE 면
+     *    새 접촉) — 접촉 도중 성분을 바꾸면 두 해 사이를 건너뛴다.
      * 3. **선 풀이** — x 를 멈추면 가로선 `y = dy`, y 를 멈추면 세로선 `x = dx` 위에서 [solveAxisLine] 으로 포인터 성분에
      *    가장 가까운 허용 값을 찾는다. 선 위 허용 집합은 구간이다(모서리가 선을 따라 단조). 끝점 바로 바깥(1 EMU)에서
      *    **주 제약이 넘쳤으면 유효** — 그 끝점이 결과다([WallSlideMode.REDUCE_X] · [WallSlideMode.REDUCE_Y]).
-     * 4. 선이 비었거나 끝점이 주 제약 아닌 제약에 막혔으면 5.
+     * 4. 선이 비었거나 끝점이 주 제약 아닌 페이지 변에 막혔으면 5.
      * 5. **모서리** — 멈춘 성분은 그대로 두고, 따라가는 좌표를 직전 결과(허용이면 — 모드 무관, 없으면 grab 0)에서 포인터
      *    쪽으로 [CORNER_TOLERANCE] · 2ⁱ 보폭으로 옮기며 선을 풀어 처음 유효하지 않은 곳을 찾고, 마지막 유효 좌표까지
      *    [CORNER_TOLERANCE] 로 좁힌다. 그 선의 끝점이 결과다([WallSlideMode.CORNER]) — 끝점이 다른 제약에 막혀 있었으면 두
@@ -121,7 +120,6 @@ object ElementPagePlacement {
      * @param page owner 페이지 사각형 (page-local EMU).
      * @param boundsAt 변위 → 후보의 판정 경계(잉크 경계). 원점은 grab 시점 기하다.
      * @param previous 같은 조작의 직전 프레임 결과 — 첫 프레임이면 null.
-     * @param domain 페이지 변 밖의 추가 허용 조건(crop 원본 frame). 없으면 빈 목록.
      * @return 이 프레임의 결과 — 다음 프레임에 [previous] 로 넘긴다.
      */
     fun wallSlideDelta(
@@ -130,12 +128,11 @@ object ElementPagePlacement {
         reference: RectEMU,
         page: RectEMU,
         boundsAt: (Long, Long) -> RectEMU,
-        previous: WallSlide? = null,
-        domain: List<DomainConstraint> = emptyList()
+        previous: WallSlide? = null
     ): WallSlide {
-        val constraints = Constraints(reference, page, boundsAt, domain)
+        val constraints = Constraints(reference, page, boundsAt)
         val rule = ruleResult(dx, dy, constraints, previous)
-        return limitMove(previous, rule) { x, y -> constraints.wallsAllowed(x, y) }
+        return limitMove(previous, rule, constraints::allowed)
     }
 
     /**
@@ -148,9 +145,8 @@ object ElementPagePlacement {
         reference: RectEMU,
         page: RectEMU,
         boundsAt: (Long, Long) -> RectEMU,
-        previous: WallSlide? = null,
-        domain: List<DomainConstraint> = emptyList()
-    ): WallSlide = ruleResult(dx, dy, Constraints(reference, page, boundsAt, domain), previous)
+        previous: WallSlide? = null
+    ): WallSlide = ruleResult(dx, dy, Constraints(reference, page, boundsAt), previous)
 
     /**
      * 한 축 위의 허용 매개변수 가운데 [target] 에 가장 가까운 값 — 벽 따라 미끄러짐의 선 탐색 원형.
@@ -185,7 +181,7 @@ object ElementPagePlacement {
      *
      * @param previous 직전 프레임 결과.
      * @param rule 이 프레임의 규칙 결과.
-     * @param allowed 변위의 허용 판정 — 페이지 변만 본다(crop 정의역 조건 제외).
+     * @param allowed 변위의 허용 판정.
      * @return 이동 한도를 건 결과.
      */
     fun limitMove(previous: WallSlide?, rule: WallSlide, allowed: (Long, Long) -> Boolean): WallSlide {
@@ -208,12 +204,11 @@ object ElementPagePlacement {
         return rule.copy(delta = delta)
     }
 
-    /** 페이지 변 네 개(0 왼쪽 · 1 위 · 2 오른쪽 · 3 아래)와 정의역 조건들의 초과량. */
+    /** 페이지 변 네 개(0 왼쪽 · 1 위 · 2 오른쪽 · 3 아래)의 초과량. */
     private class Constraints(
         reference: RectEMU,
         page: RectEMU,
-        private val boundsAt: (Long, Long) -> RectEMU,
-        private val domain: List<DomainConstraint>
+        private val boundsAt: (Long, Long) -> RectEMU
     ) {
         private val left = minOf(page.left, reference.left)
         private val top = minOf(page.top, reference.top)
@@ -222,23 +217,17 @@ object ElementPagePlacement {
 
         fun excess(x: Long, y: Long): LongArray {
             val b = boundsAt(x, y)
-            val out = LongArray(SIDE_COUNT + domain.size)
+            val out = LongArray(SIDE_COUNT)
             out[SIDE_LEFT] = left - b.left
             out[SIDE_TOP] = top - b.top
             out[SIDE_RIGHT] = b.right - right
             out[SIDE_BOTTOM] = b.bottom - bottom
-            for ((i, d) in domain.withIndex()) out[SIDE_COUNT + i] = d.excessAt(x, y)
             return out
         }
 
         fun maxExcess(x: Long, y: Long): Long = excess(x, y).max()
 
         fun allowed(x: Long, y: Long): Boolean = maxExcess(x, y) <= 0L
-
-        fun wallsAllowed(x: Long, y: Long): Boolean {
-            val b = boundsAt(x, y)
-            return b.left >= left && b.top >= top && b.right <= right && b.bottom <= bottom
-        }
     }
 
     /** 선 풀이 결과 — [point] 는 선 위 가장 가까운 허용점(없으면 null), [valid] 는 그 끝점을 주 제약이 막았는가. */
@@ -249,7 +238,6 @@ object ElementPagePlacement {
         val pointer = PointEMU(dx, dy)
         val atPointer = constraints.excess(dx, dy)
         if (atPointer.all { it <= 0L }) return WallSlide(pointer, WallSlideMode.FREE, null, null, pointer)
-        if ((0 until SIDE_COUNT).all { atPointer[it] <= 0L }) return hold(pointer, constraints, previous)
 
         val inContact = previous != null && previous.axis != null && previous.primary != null &&
             previous.mode != WallSlideMode.FREE
