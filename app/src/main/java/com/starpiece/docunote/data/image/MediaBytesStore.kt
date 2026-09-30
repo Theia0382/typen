@@ -86,6 +86,19 @@ class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
  }
 
  /**
+ * [referenceKey] 의 등록을 철회한다 ([ImageByteSink] 구현) — [removeBytes] 와 같은 제거다.
+ *
+ * 문서에 한 번도 들어가지 않은 referenceKey 에만 부른다([ImageByteSink.discardBytes] 호출 조건).
+ * 문서에 들어간 적이 있는 이미지의 바이트에는 클래스 KDoc "메모리 정책" 절의 두 이유가 그대로
+ * 적용되므로 부르지 않는다.
+ *
+ * @param referenceKey 철회할 등록의 key. 등록되지 않은 key 면 아무 일도 하지 않는다.
+ */
+ override fun discardBytes(referenceKey: String) {
+ removeBytes(referenceKey)
+ }
+
+ /**
  * [referenceKey] 매핑을 제거한다.
  *
  * 현재 어떤 production 호출자도 없다 — 클래스 KDoc "메모리 정책" 절이 그 이유를 적는다.

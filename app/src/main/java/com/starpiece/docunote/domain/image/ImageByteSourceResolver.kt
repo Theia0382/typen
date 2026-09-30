@@ -110,9 +110,23 @@ interface ImageByteSink {
      */
     fun storeBytes(referenceKey: String, bytes: ByteArray)
 
+    /**
+     * [referenceKey] 의 등록을 철회한다 — 등록된 적이 없는 key 면 아무 일도 하지 않는다.
+     *
+     * # 호출 조건
+     *
+     * **문서에 한 번도 들어가지 않은** referenceKey 에만 부른다(예: 등록은 했지만 문서에 넣지 않고 끝난
+     * 이미지). 문서에 들어간 적이 있는 이미지의 바이트에는 부르지 않는다 — 그 이미지는 삭제 뒤 Undo 로
+     * 되살아날 수 있고, 편집 화면을 떠난 뒤에도 저장이 이어질 수 있어 바이트가 없으면 그 저장 파일에서
+     * 이미지가 빠진다.
+     *
+     * @param referenceKey 철회할 등록의 key.
+     */
+    fun discardBytes(referenceKey: String)
+
     companion object {
         /**
-         * No-op sink — store 호출을 silent discard 하는 default 구현.
+         * No-op sink — store · discard 호출을 silent 무시하는 default 구현.
          *
          * # 사용처
          *
@@ -122,6 +136,10 @@ interface ImageByteSink {
          */
         val NOOP: ImageByteSink = object : ImageByteSink {
             override fun storeBytes(referenceKey: String, bytes: ByteArray) {
+                // no-op
+            }
+
+            override fun discardBytes(referenceKey: String) {
                 // no-op
             }
         }
