@@ -252,8 +252,7 @@ class ElementWallSlideGuardTest : BaseTest() {
      * "정점별 1차식의 최댓값" 이라 조각별 1차다. 모든 프레임에서 엄격 허용이고, 포인터가 벽 너머면 어떤 변이
      * 한계에 닿으며(변 앞 정지 없음), 벽에 닿은 뒤 경계가 튀지 않는다.
      *
-     * (+s, +s) 는 쓰지 않는다 — 윗변이 아랫변을 넘어 뒤집히는 입력에서 rebuilder 가 grab 시점 기하를 그대로
-     * 돌려주므로, 벽과 무관하게 포인터가 그 구간에 들어가면 원래 모양으로 돌아간다(벽 규칙의 관측 대상이 아니다).
+     * 윗변이 아랫변을 넘어 거울상으로 뒤집히는 (+s, +s) 입력은 G14-7(ElementAxisWallSlideGuardTest)이 본다.
      */
     @Test
     fun `G11-9 rotated polygon corner past the wall stays allowed and reaches the wall`() = runTest {
