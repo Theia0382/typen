@@ -327,7 +327,7 @@ object ElementPagePlacement {
         return WallSlide(goodLine.point!!, WallSlideMode.CORNER, axis, primary, pointer)
     }
 
-    /** 절차 6 — 직전 결과(없으면 원점)에서 포인터로 가는 선분 위 가장 먼 허용점. 직전의 접촉 이력을 이어받는다. */
+    /** 절차 6 — 직전 결과(없거나 허용이 아니면 원점)에서 포인터로 가는 선분 위 가장 먼 허용점. 직전의 접촉 이력을 이어받는다. */
     private fun hold(pointer: PointEMU, constraints: Constraints, previous: WallSlide?): WallSlide {
         val history = previous?.takeIf { it.mode != WallSlideMode.FREE }
         fun result(delta: PointEMU) = WallSlide(delta, WallSlideMode.HOLD, history?.axis, history?.primary, pointer)
