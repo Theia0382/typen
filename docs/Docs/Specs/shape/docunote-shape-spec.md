@@ -210,7 +210,9 @@ init {
 
 **withZOrder(zOrder: Int)**: 겹침 층 값만 바꾼 인스턴스를 반환합니다 — 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`geometry` / `style` / `transform` 포함)를 보존한 새 인스턴스. `.dnote` reader 의 겹침 층 로드 정규화 전용입니다 (Domain Model Spec §3.9).
 
-**translated(deltaX: Long, deltaY: Long)**: 이동량을 `transform` 의 offset 에 더한 새 인스턴스를 반환합니다 — `bounds` · `geometry` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존합니다. 기하 자체를 옮기는 `translatedY`(Split/Merge 의 좌표계 변환)와 달리 이동의 표현이며, 조작 중 이동(`ShapeElementRebuilder.rebuildMoved` 가 위임)과 용지 변경의 페이지 안 밀어 넣기(`translatedIntoPage` — Domain Model Spec §5.2 I-P5)가 함께 쓰는 단일 산출점입니다.
+**translated(deltaX: Long, deltaY: Long)**: 이동량을 `transform` 의 offset 에 더한 새 인스턴스를 반환합니다 — `bounds` · `geometry` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존합니다. 기하 자체를 옮기는 `translatedY`(Split/Merge 의 좌표계 변환)와 달리 이동의 표현이며, 조작 중 이동(`ShapeElementRebuilder.rebuildMoved` 가 위임)과 페이지 안 평행 이동(`translatedIntoPage` — 용지 변경 · 도형 그리기 확정, Domain Model Spec §5.2 I-P6)이 함께 쓰는 단일 산출점입니다.
+
+**inkOutsetEmu()**: 외곽선 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU)을 반환합니다 — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭입니다. 산식은 `LineInkExtent.shapeOutsetEmu`(§2.8)에 위임하며, 종류 · base 정점(`geometry.vertices`) · `style.lineStyle` · 레거시 배율(`max(|scaleX|, |scaleY|)`)을 넘깁니다.
 
 ### 2.2 ShapeGeometry [목표 설계]
 
@@ -382,6 +384,24 @@ fun ensurePositive(): RectEMU {
 
 `ensurePositive()`는 `RectEMU`의 public 메서드로 추출되어 `ShapeEngineImpl`, `ShapeElementRebuilder`, `StrokeElement`, `ImageElement` 등에서 DRY 재사용됩니다.
 
+### 2.8 선 잉크 돌출량 — LineInkExtent [계약]
+
+선(도형 외곽선 · 이미지 테두리)은 기하(선 중심)에 걸쳐 그려지므로 잉크가 표시 rect 밖으로 나갑니다. `LineInkExtent`(`domain/shape/model`, 순수 object)가 그 **축 방향 최대 돌출량**의 산식을 단일 소유합니다 — 도형·이미지를 페이지 안에 두는 배치 판정의 입력(잉크 경계 — Domain Model Spec §3.9 `inkBoundsEmu`, §5.2 I-P6)과 도형 그리기의 끝점 clamp(§4.4)가 이 산식 하나를 씁니다.
+
+돌출량은 실제 렌더 잉크가 넘지 않는 **보수적 상한**입니다 — `ceil(선 폭 pt × 12,700 / 2 × max(cap 배수, join 배수) × 레거시 배율)`.
+
+- **cap** — SQUARE cap 은 끝점에 반폭 정사각형을 덧대 모서리가 (w/2)·√2 떨어지므로 배수 √2 입니다. 끝점이 있는 경로(열린 경로 LINE · ARROW 몸통, 점선의 각 dash)에서만 그려집니다. ROUND · BUTT 는 1 입니다.
+- **join** — MITER join 의 첨점은 꼭짓점에서 이등분선 방향으로 (w/2)/sin(θ/2) 떨어지므로(θ = 두 변이 이루는 각) 배수는 모서리 비율 1/sin(θ/2) 입니다. 이 비율이 miter 한도 `MITER_LIMIT`(4)를 넘는 모서리는 렌더러가 BEVEL 로 그려 배수 1 입니다. ROUND · BEVEL 은 1 입니다.
+- **모서리 비율** — RECTANGLE · TEXT_BOX · 이미지 창은 직각이라 √2, ELLIPSE 는 모서리 없음(1), LINE · ARROW 는 한 구간이라 join 없음(1), POLYGON 은 정점별 비율 중 한도 이하인 값의 최댓값입니다(`polygonMiterRatio` — 이웃 중복 정점은 건너뛰고, 서로 다른 정점이 3개 미만이면 1). 모서리 각은 **base(로컬) 정점**으로 잽니다 — 렌더러가 로컬 경로를 `canvas.scale` 안에서 그려 모서리 판정이 로컬 경로에서 정해진 뒤 배율로 늘어나기 때문입니다.
+- **레거시 배율** — `max(|scaleX|, |scaleY|)` — 선 폭도 배율로 함께 커집니다.
+- 두께가 0 이하 · NaN 이면 돌출 0 입니다.
+
+기본 스타일(ROUND cap · ROUND join)에서는 정확히 선 폭 절반이고(2pt → 12,700 EMU), 비기본 스타일에서는 실제 잉크보다 조금 클 수 있습니다(예: 회전하지 않은 사각형 MITER 는 실제 w/2, 상한 (w/2)·√2 — 벽과 작은 틈이 남는 대신 선은 잘리지 않습니다). **화살표 머리 날개는 돌출에 넣지 않습니다** — 끝점 근처 국소 기하라 벽과 나란히 끝점을 놓을 때 잘릴 수 있습니다.
+
+**miter 한도 SSoT**: `MITER_LIMIT` 은 이 object 가 정의하고, 렌더러의 선 Paint 구성(`LinePaintConfigurator`, [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §5.6)이 같은 상수를 `Paint.strokeMiter` 에 명시 설정합니다(값은 Android 기본과 같은 4 라 렌더 결과는 바뀌지 않습니다).
+
+**코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` · `:outsetEmu` · `:shapeOutsetEmu` · `:polygonMiterRatio` · `:MITER_LIMIT` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:inkOutsetEmu`
+
 ---
 
 ## 3. ShapeEngine Interface + Impl [목표 설계]
@@ -451,10 +471,11 @@ class ShapeEngineImpl : ShapeEngine {
 
 ### 3.3 Inbound — 제공하는 API [계약]
 
-Shape Module 이 제공하는 공개 API는 builder 메서드 1개뿐입니다 (§3.1).
+Shape Module 이 제공하는 공개 API는 builder 메서드(§3.1)와 선 잉크 돌출량 산식(§2.8)입니다.
 
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
+| `LineInkExtent.outsetEmu(line, cornerMiterRatio, open, scale)` · `.shapeOutsetEmu(shapeType, vertices, line, scale)` · `.polygonMiterRatio(vertices)` · `MITER_LIMIT` | 선 잉크의 축 방향 최대 돌출량(보수적 상한, §2.8). 소비자: `ShapeElement` · `ImageElement` 의 `inkOutsetEmu`(잉크 경계), `ShapeViewModel.updateDrawing`(그리기 끝점 clamp), `LinePaintConfigurator`(miter 한도) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` |
 | `buildShape(type, startEMU, endEMU, style)` | 시작점 · 끝점 · 도형 타입 · 스타일로부터 immutable `ShapeElement` 산출. geometry → bounds 파생 후 `ensurePositive()` 로 I-PE1 보장, 새 `ElementId` 발급, `zOrder` 는 도형·이미지 겹침 층 값(0) 고정 — 호출자 지정 인자 없음(§3.1). Document mutation(Page.overlays 추가)은 호출자(`ShapeViewModel.commitShape`, §4.4)가 `EditorCommand.AddOverlay` 로 dispatch 한다 | `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt:buildShape` |
 
 ### 3.4 Outbound — 의존하는 타 모듈 API [계약]
@@ -567,10 +588,10 @@ data class LiveShapeState(
 **흐름**:
 
 1. **`startDrawing(ownerPageId, startEMU)`**: mode = DRAWING, `LiveShapeState` 생성 (start == end == startEMU, `ownerPageId` 1회 각인). 시작은 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 `startDrawing` 이 호출되지 않는다
-2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (Compose recomposition 트리거, `ownerPageId` 는 보존). `end` 는 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형으로 축별 clamp 된다(이탈 축만 경계 고정, 다른 축은 포인터 추종 — in-band 는 항등) — 호출자(입력 어댑터)가 owner 기준으로 무clamp 사상한 점을 owner 사각형에 clamp 해 넘기며, 건너뛰는 프레임은 owner 사상 자체가 성립하지 않는 경우(문서 세로 누적 extent 밖, 또는 owner page 가 문서에서 조회되지 않는 방어 경로)뿐이다(그 동안 `end` 는 마지막 점에 머물고 같은 live 상태에 이어진다)
+2. **`updateDrawing(currentEMU)`**: `liveShapeState.end` 갱신 (Compose recomposition 트리거, `ownerPageId` 는 보존). `end` 는 `ownerPageId` 기준 page-local 이며 owner 페이지 사각형에서 **선 잉크 돌출량만큼 안쪽** 사각형으로 축별 clamp 된다(이탈 축만 경계 고정, 다른 축은 포인터 추종 — 안쪽 사각형 안은 항등) — 그리는 도형의 선이 페이지 변에서 잘리지 않는다. 호출자(입력 어댑터)가 owner 기준으로 무clamp 사상한 점을 owner 사각형에 clamp 해 넘기고, `updateDrawing` 이 그 값을 live 도형의 돌출량(`LineInkExtent.shapeOutsetEmu` — 종류 · 그리는 기하 · 스타일, §2.8)만큼 안쪽으로 한 번 더 clamp 한다(owner 페이지를 찾지 못하면 받은 값 그대로). 다각형의 모서리 각은 clamp 전 끝점의 기하로 재므로 clamp 로 각이 바뀌어 남는 몇 EMU 초과는 확정의 평행 이동이 들인다. 건너뛰는 프레임은 owner 사상 자체가 성립하지 않는 경우(문서 세로 누적 extent 밖, 또는 owner page 가 문서에서 조회되지 않는 방어 경로)뿐이다(그 동안 `end` 는 마지막 점에 머물고 같은 live 상태에 이어진다)
 3. **`commitShape()`**:
    - 최소 크기 검증 (`start.distanceTo(end) < MIN_SHAPE_SIZE_EMU` → 91440 EMU, 약 1mm)
-   - `shapeEngine.buildShape()` 호출
+   - `shapeEngine.buildShape()` 호출 — 만든 도형의 잉크 경계가 owner 페이지 밖이면(시작점이 벽에서 돌출량 거리 안에서 시작) 페이지 안으로 평행 이동한다(`translatedIntoPage`, 이미 안이면 같은 인스턴스). 페이지 폭 전체에 걸친 두꺼운 도형은 잉크가 페이지보다 커 덮기 규칙이 적용되어 한쪽 선 바깥이 잘릴 수 있다
    - `editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(live.ownerPageId), element))` 실행 — dispatch target 은 `LiveShapeState.ownerPageId`(그리기 시작 시점 각인값) 하나만 소비한다(호출자가 산출 책임을 지는 공급형, editor Spec §5.2)
    - mode = IDLE, liveShapeState = null
 
@@ -580,11 +601,11 @@ data class LiveShapeState(
 
 공통 조작(이동 / 크기 조절 / 회전 / 삭제)은 `ElementTransformController` 의 `beginTransform` → 조작(`move`/`resize`/`rotate`) → `finishTransform` 라이프사이클을 단발 호출로 수행해 단일 `EditorCommand.ReplaceOverlay` dispatch 로 정합됩니다(삭제는 `RemoveOverlay`). dispatch 규범 자체는 [Overview](/Docs/Overview) §5.4 · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11 이 소유하며 본 절은 재선언하지 않습니다. `setDocument()` 직접 호출로 Document 를 치환하는 우회는 SSoT 위반으로 금지됩니다 (Undo / Redo / snapshot / Auto-save 통합 손실).
 
-**스타일 변경** (`updateSelectedStyle`, 도형 고유 액션): 선택 도형의 style만 교체한 새 `ShapeElement` 를 산출해 `controller.replace()` 로 교체합니다. 현재 style 과 내용 동일이면 dispatch 를 생략합니다(내용-동일 dirty-guard).
+**스타일 변경** (`updateSelectedStyle`, 도형 고유 액션): 선택 도형의 style만 교체한 새 `ShapeElement` 를 산출해 `controller.replace()` 로 교체합니다. 현재 style 과 내용 동일이면 dispatch 를 생략합니다(내용-동일 dirty-guard). `replace` 는 커밋 직전 새 스타일의 잉크 경계를 owner 페이지 안으로 평행 이동합니다 — 두께 · cap · join 변경으로 선이 벽 밖이 되면 안으로 옮겨지고, 잉크가 이미 밖이던 도형은 색만 바꿔도 들어옵니다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30.6).
 
 **이동 / 크기 조절 / 회전**: geometry 산술은 `ShapeElementRebuilder`(`rebuildMoved` / `rebuildResized` / `rebuildRotated`) 가 전담합니다 — `ShapeViewModel` 은 산식을 갖지 않습니다. `rebuildMoved` 는 domain `ShapeElement.translated`(§2.1)에 위임합니다. `rebuildResized` 는 `HandlePosition` 기반으로 geometry 를 재계산하고(POLYGON 전용 비례 리사이즈), `newGeometry.calculateBounds().ensurePositive()` 로 새 bounds 를 산출하며, 회전된 도형은 `ElementTransform.compensatedForCenterShift` 로 시각적 밀림을 보정합니다(Image resize/crop 과 공유하는 산식 — SSoT).
 
-**페이지 경계**: 이동은 도형의 가시 경계가 owner 페이지 변에 닿은 축에서 멈추고, 리사이즈 핸들(선·화살표 끝점 포함)도 페이지 변에서 멈추며, 회전은 놓는 순간 페이지 안으로 평행 이동합니다. 규칙과 집행의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30 이며 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §19)입니다. 그리기의 끝점 clamp(§4.4)와 같은 페이지 사각형 경계입니다.
+**페이지 경계**: 판정은 잉크 경계(외곽선 잉크 돌출량을 더한 경계, §2.8)로 합니다 — 벽에 닿은 선이 잘리지 않습니다. 이동은 잉크가 owner 페이지 변에 닿은 축에서 멈추고, 리사이즈 핸들은 변에 닿아 벽을 따라 미끄러지며(회전 없는 도형 · 선·화살표 끝점은 닿은 축만 멈춤, 회전 도형은 벽을 따라 미끄러짐), 회전은 놓는 순간 페이지 안으로 평행 이동합니다. 규칙과 집행의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30 이며 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §19)입니다. 그리기의 끝점 clamp(§4.4)와 같은 잉크 경계입니다.
 
 **선택 / 해제**: `selectShape` / `deselectShape` 가 controller 의 선택/해제를 도형 고유 스타일 백업/복원으로 wrap 합니다 (§4.1).
 
@@ -869,6 +890,7 @@ class EditorDependencies(
 |------|------|------|
 | `ShapeGeometry` | 도형의 SSoT — 꼭짓점(`vertices`)과 제어점(`controlPoints`)을 보유하며 `ShapeElement.bounds` 는 이로부터 파생되는 캐시 값이다 (§2.2, I-SE1) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/ShapeGeometry.kt:ShapeGeometry` |
 | builder-only | `ShapeEngine` 이 element 산출만 담당하고 Document mutation(overlay 추가/교체/제거)은 하지 않는다는 책임 경계 — mutation 은 호출자가 `EditorCommand` 로 dispatch 한다 (§3.1) | `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngine.kt:ShapeEngine` |
+| 잉크 돌출량 (ink outset) | 선이 기하(선 중심)에 걸쳐 그려져 표시 rect 밖으로 나가는 잉크의 축 방향 최대 폭 — 선 폭 절반에 cap · join 배수와 레거시 배율을 곱한 보수적 상한(§2.8). 표시 rect 를 이만큼 넓힌 것이 잉크 경계다 | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt:LineInkExtent` |
 | liveShape | 그리기(draw-drag) 진행 중 상태 전체를 원자 결합한 프리뷰 payload — `LiveShapeState`. 시작 owner page(`ownerPageId`)를 1회 각인해 진행 중 프리뷰 owner 해석과 커밋 dispatch target 이 같은 값을 소비하게 한다 (§4.4) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:LiveShapeState` |
 | `ensurePositive()` | 단일 점/정지 도형처럼 폭 또는 높이가 0인 `RectEMU` 에 `EPSILON`(1 EMU) padding 을 적용해 I-PE1(`width > 0 && height > 0`) 을 보장하는 `RectEMU` public 메서드 — `ShapeEngineImpl`·`ShapeElementRebuilder`·`StrokeElement`·`ImageElement` 가 공유(DRY) (§2.7) | `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:ensurePositive` |
 
@@ -892,8 +914,10 @@ class EditorDependencies(
 | [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | §5.3 `ShapeLayer` 의 두 owner 원점 인자(`liveShapeOwnerPageOriginContentPx` · `ownerPageOriginContentPx`)가 가로 · 세로 2 차원 값이고 각 블록이 단일 `translate` 로 주입하는 근거와, §4.3 `shapeEphemeralOwnerPageId` 의 cross-page 재귀속이 두 page 원점의 가로 · 세로 차를 함께 누적해 좌표계를 옮기는 근거(재귀속의 판정 기준과 전환 뒤 절대 위치 보존은 [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) 가 부분 대체) — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있다. 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 · §21 이다. `ShapeElement` 의 owner page-local 절대 EMU 좌표계 · `renderLiveShape` 시그니처 · 렌더 순서 · 매체(PDF · 썸네일) 출력 · wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정과 포인터 기준 페이지 전환 | §4.5 "페이지 경계" 항과 §4.3 `shapeEphemeralOwnerPageId` 의 포인터 기준 재귀속 · 새 page 안 clamp 의 근거 — 규칙의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30 |
 | [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 용지 변경 시 도형·이미지 페이지 안 밀어 넣기와 손글씨·로드 무보정 | §2.1 `translated` 가 용지 변경의 페이지 안 밀어 넣기와 조작 중 이동의 공통 산출점인 근거 |
+| [ADR-0167](/Docs/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) | 리사이즈·crop 벽 따라 미끄러짐 — 허용 영역 2D 투영 | §4.5 "페이지 경계" 항의 리사이즈 핸들 규칙(회전 도형은 벽을 따라 미끄러짐)의 근거 — 규칙의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30.3 |
+| [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §2.8 `LineInkExtent`(돌출량 보수적 상한 · miter 한도 SSoT · 화살표 머리 제외), §4.4 그리기의 잉크 안쪽 clamp · 확정 평행 이동, §4.5 스타일 변경 커밋의 근거 — ADR-0127 3항(끝점 page clamp)을 부분 대체한다 |
 
-그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가, 도형의 페이지 경계(이동 · 리사이즈 정지 · 놓는 순간 평행 이동 · 포인터 기준 페이지 전환)는 ADR-0162 가, 용지 변경의 밀어 넣기와 `translated` 는 ADR-0163 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
+그리기 drag 의 owner 기준 clamp 와 시작 정의역은 ADR-0127 이, 선택 chrome 의 화면 dp 규격은 ADR-0128 이, 도형의 겹침 층 배정과 층 안 순서 조정은 ADR-0132 가, 첫 선택 hit 의 합성 역순과 후보 한정은 ADR-0133 이, 변환 꼭짓점 산식의 단일 소유와 되돌림 강조의 도형 renderer 재사용은 ADR-0139 가, `render` 의 선 폭 여유 입력은 ADR-0141 이, 조작 중 표시의 owner 페이지 원점 2 차원 주입과 재귀속의 원점 차(가로 · 세로) 누적은 ADR-0145 가, 도형의 페이지 경계(이동 · 놓는 순간 평행 이동 · 포인터 기준 페이지 전환)는 ADR-0162 가, 리사이즈 핸들의 벽 따라 미끄러짐은 ADR-0167 이, 판정 입력의 잉크 경계 · 돌출량 산식 · 그리기와 스타일 변경 커밋의 잉크 집행은 ADR-0168 이, 용지 변경의 밀어 넣기와 `translated` 는 ADR-0163 이 규정한다. 그 밖에 Shape 모듈을 직접 규정하는 ADR 은 없다.
 
 ---
 
@@ -911,4 +935,5 @@ class EditorDependencies(
 | ShapeRenderer 인터페이스 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ShapeRenderer.kt` |
 | ShapeRendererImpl 구현체 | `app/src/main/java/com/starpiece/docunote/presentation/shape/rendering/ShapeRendererImpl.kt` |
 | LinePaintConfigurator (LineStyle → Paint 변환 SSoT) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/LinePaintConfigurator.kt` |
+| LineInkExtent (선 잉크 돌출량 산식 · miter 한도 SSoT) | `app/src/main/java/com/starpiece/docunote/domain/shape/model/LineInkExtent.kt` |
 | ShapeLayer Composable | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt` |

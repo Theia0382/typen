@@ -647,6 +647,7 @@ object LinePaintConfigurator {
 | `color` | `lineStyle.color` (ARGB Int) 그대로 |
 | `strokeWidth` | Points → Pixel (`CoordinateSystem.pointToPixel(lineStyle.width, dpi)`) — 단일 변환 지점 |
 | `strokeCap` / `strokeJoin` | `LineCap` / `LineJoin` enum 매핑 (Android 의존 변환을 Domain enum 에서 분리하여 본 유틸이 처리) |
+| `strokeMiter` | `LineInkExtent.MITER_LIMIT`(4 — Android 기본값과 같다) 명시 설정 — 배치 판정의 선 잉크 돌출량 산식([Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §2.8)과 같은 miter 한도를 쓰게 하는 SSoT 결선. 값이 기본과 같아 화면 · PDF · 썸네일 결과는 바뀌지 않는다 |
 | `pathEffect` | `dashIntervals` 산식 (strokeWidth 배수 — DASH `[4sw, 2sw]` / DOT `[sw, 2sw]` / DASH_DOT `[4sw, 2sw, sw, 2sw]`) 으로 `DashPathEffect` 생성. SOLID 는 `null` 해제 |
 
 `paint.style` / `paint.isAntiAlias` 는 설정하지 않습니다 — 호출측 소유 (Shape `linePaint` / Image `borderPaint` 모두 `STROKE` + antiAlias 고정 초기화). 이 계약 덕분에 풀링 Paint 를 per-call 재구성해도 style 재설정이 불필요합니다.
@@ -2028,6 +2029,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0156](/Docs/Decisions/ADR-0156-래치거짓구간기준변환의초기배치반영판정) | 사용자 변형 래치가 거짓인 구간의 기준 변환은 초기 배치 반영 여부로 가른다 | §16.3 3항 · §20.4 1항 · §23.3 base 분기의 근거 — 초기 배치 writer 가 commit 마다 그 발화 입력을 기록하고, 세 writer 의 기준 변환을 `래치 ∨ (기록된 입력 = 지금의 입력)` 이면 현재 변환, 아니면 초기 배치 재산출로 가른 결정이다. 그 직접 귀결로 "초기 배치 = 기준" 의 멱등이 정의로 성립해, 복원 직후 앵커 앞 페이지 구성이 바뀌어도 추종 · 되돌림이 화면에 보이는 변환에서 최소 이동한다. 첫 commit 전 요청의 초기 가로 중앙 보존과 초기 배치 writer 의 발화 조건은 이 결정의 영향을 받지 않으며, §20.2 · §20.3 의 술어 · 정렬 산식과 §8.6 의 가역 변환 계약도 그대로다 |
 | [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §1.3 · §11.3 의 새 element 종류 서술 — 분배는 포괄 갈래 없는 분기로 누락을 컴파일 오류로 드러내며, sub-renderer 를 더하는 것만으로 새 종류가 지원되는 확장 구조를 택하지 않은 근거 |
 | [ADR-0164](/Docs/Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선) | 페이지 설정 변경 항목의 되돌림 대상 — 페이지 전체 우선 | §23.2 의 "페이지 설정 변경 → 요소 변경" 순서 항과 "대상은 하나" 항의 순서의 근거 — 용지·방향·여백 변경이 도형·이미지를 페이지 안으로 옮긴 항목을 되돌려도 옮겨진 요소가 아니라 페이지 전체를 강조한다. [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) 결정 3항을 그 국면에 한해 부분 대체한다 |
+| [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §5.6 `LinePaintConfigurator` 가 `strokeMiter` 를 도메인 상수(`LineInkExtent.MITER_LIMIT`)로 명시 설정하는 근거 — miter 한도를 배치 판정의 잉크 돌출 산식과 한 곳에서 정한다(값은 기본과 같아 렌더 결과 불변) |
 
 ---
 
@@ -2360,7 +2362,7 @@ base 분기는 §20.4 1항과 같습니다 — 사용자 변형이 있었거나 
 
 **기하는 한 번, 그리기는 프레임마다** — 경로·꼭짓점·폴백 사각형은 강조 대상·가시 page 목록·좌표 변환 입력이 바뀔 때만 산출하고, 프레임마다 도는 것은 알파를 곱한 그리기뿐입니다. 알파는 사각형·획·이미지 항에서는 재사용 페인트에, 도형 항에서는 스타일 사본(선 색 · 채움 색과 채움 알파)에 곱하며, 오프스크린 레이어를 잡지 않습니다.
 
-**좌표 변환은 경로별 권위를 씁니다** — page-local EMU 를 content px 로 옮길 때 사각형과 이미지 꼭짓점은 위치 계산기(`PositionCalculator`)의 dpi 로, 획 경로와 글로우 폭은 Layer 가 받는 dpi 로, 도형은 도형 renderer 자신의 dpi 로 환산합니다. 앞의 두 dpi 는 같은 화면 density 에서 유래해 값이 같습니다. 모든 항의 기준은 **밴드 page** — 그 밴드가 표시되는 page — 입니다. 요소 항(폴백 사각형 포함)은 보통 owner page 이고, 격상의 되돌림으로 사라진 요소는 그 요소가 표시되던 오버플로 자식입니다(§23.2 대상 축 — 요소 좌표는 격상됐던 page 의 page-local EMU 이며, 격상은 오버플로 자식의 용지 설정을 그대로 이어받으므로 같은 자리의 오버플로 자식에 그대로 놓입니다). 본문 영역은 대상 page, 텍스트 줄은 그 줄이 표시되는 page(오버플로 자식일 수 있습니다)입니다. 사각형 항은 밴드 page 의 원점(§3.4 — 가시 `PageViewport` 가 운반한 가로·세로 두 성분)을 네 변에 가산한 content px 로 두고, 획·도형·이미지 항은 page-local px 로 두어 그리기 시점에 밴드 page 원점만큼 평행 이동합니다(`canvas.translate(o.x, o.y)`). 밴드 page 가 가시 page 목록에 없으면 그 page 의 항은 만들지 않습니다(culling). 요소는 owner page 왼쪽·위로 돌출할 수 있으므로(음수 page-local EMU — 손글씨는 페이지 밖으로 이어 그려지고, 도형·이미지는 조작 커밋이 가시 경계를 페이지 안에 두지만 페이지보다 큰 축에서 페이지를 덮거나 기존 문서에서 페이지 밖 좌표로 열린다, [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30) 변환은 그 값을 절단·거부 없이 받습니다 — 선택 하이라이트의 공용 변환 함수는 비음수 page-local 좌표를 전제로 하므로 강조 Layer 는 그 함수를 쓰지 않습니다. 강조는 요소 본체와 달리 owner page 사각형으로 잘리지 않습니다(선택 chrome 과 같은 규약).
+**좌표 변환은 경로별 권위를 씁니다** — page-local EMU 를 content px 로 옮길 때 사각형과 이미지 꼭짓점은 위치 계산기(`PositionCalculator`)의 dpi 로, 획 경로와 글로우 폭은 Layer 가 받는 dpi 로, 도형은 도형 renderer 자신의 dpi 로 환산합니다. 앞의 두 dpi 는 같은 화면 density 에서 유래해 값이 같습니다. 모든 항의 기준은 **밴드 page** — 그 밴드가 표시되는 page — 입니다. 요소 항(폴백 사각형 포함)은 보통 owner page 이고, 격상의 되돌림으로 사라진 요소는 그 요소가 표시되던 오버플로 자식입니다(§23.2 대상 축 — 요소 좌표는 격상됐던 page 의 page-local EMU 이며, 격상은 오버플로 자식의 용지 설정을 그대로 이어받으므로 같은 자리의 오버플로 자식에 그대로 놓입니다). 본문 영역은 대상 page, 텍스트 줄은 그 줄이 표시되는 page(오버플로 자식일 수 있습니다)입니다. 사각형 항은 밴드 page 의 원점(§3.4 — 가시 `PageViewport` 가 운반한 가로·세로 두 성분)을 네 변에 가산한 content px 로 두고, 획·도형·이미지 항은 page-local px 로 두어 그리기 시점에 밴드 page 원점만큼 평행 이동합니다(`canvas.translate(o.x, o.y)`). 밴드 page 가 가시 page 목록에 없으면 그 page 의 항은 만들지 않습니다(culling). 요소는 owner page 왼쪽·위로 돌출할 수 있으므로(음수 page-local EMU — 손글씨는 페이지 밖으로 이어 그려지고, 도형·이미지는 조작 커밋이 잉크 경계를 페이지 안에 두지만 페이지보다 큰 축에서 페이지를 덮거나 기존 문서에서 페이지 밖 좌표로 열린다, [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30) 변환은 그 값을 절단·거부 없이 받습니다 — 선택 하이라이트의 공용 변환 함수는 비음수 page-local 좌표를 전제로 하므로 강조 Layer 는 그 함수를 쓰지 않습니다. 강조는 요소 본체와 달리 owner page 사각형으로 잘리지 않습니다(선택 chrome 과 같은 규약).
 
 색은 선택 하이라이트·element 선택 chrome 어느 것과도 역할이 겹치지 않는 별도 색 역할(`tertiary`)을 피크 알파와 함께 쓰며, 되돌림 강조는 조작 대상이 아니라 일시 통지라는 성격이 그 분리의 이유입니다.
 

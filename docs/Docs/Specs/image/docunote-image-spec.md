@@ -239,7 +239,8 @@ class ImageElement(
 **메서드**:
 
 - `translatedY(deltaY: Long): ImageElement` -- Y축 평행 이동된 새 인스턴스 반환. `id`, `zOrder`, `referenceKey`, `mimeType`, `transform`, `style` 모두 보존. LayoutEngine의 Split/Merge 시 overlay 좌표계 변환에 사용.
-- `translated(deltaX: Long, deltaY: Long): ImageElement` -- 이동량을 `transform` 의 offset 에 더한 새 인스턴스 반환. `bounds` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존. 기하를 옮기는 `translatedY` 와 달리 이동의 표현이며, 조작 중 이동(`ImageElementRebuilder.rebuildMoved` 가 위임)과 용지 변경의 페이지 안 밀어 넣기(`translatedIntoPage` — Domain Model Spec §5.2 I-P5)가 함께 쓰는 단일 산출점.
+- `translated(deltaX: Long, deltaY: Long): ImageElement` -- 이동량을 `transform` 의 offset 에 더한 새 인스턴스 반환. `bounds` 는 그대로이고(이동은 변환에 누적된다) 나머지 필드도 보존. 기하를 옮기는 `translatedY` 와 달리 이동의 표현이며, 조작 중 이동(`ImageElementRebuilder.rebuildMoved` 가 위임)과 용지 변경의 페이지 안 밀어 넣기(`translatedIntoPage` — Domain Model Spec §5.2 I-P6)가 함께 쓰는 단일 산출점.
+- `inkOutsetEmu(): Long` -- 테두리 잉크가 표시 rect 밖으로 나가는 축 방향 최대 돌출량(EMU) — 잉크 경계(`inkBoundsEmu`, Domain Model Spec §3.9)의 확장 폭. 테두리가 없으면 0. 테두리는 창 사각형에 그려지므로 직각 모서리 · 닫힌 경로로 `LineInkExtent.outsetEmu`([Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §2.8)에 위임한다(레거시 배율 `max(|scaleX|, |scaleY|)` 포함).
 - `withZOrder(zOrder: Int): ImageElement` -- 겹침 층 값만 바꾼 인스턴스 반환. 값이 현재와 같으면 같은 인스턴스, 다르면 `zOrder` 외 전 필드(`bounds`, `referenceKey`, `mimeType`, `transform`, `style` — crop · 테두리 포함) 보존. `.dnote` reader 의 겹침 층 로드 정규화 전용 (Domain Model Spec §3.9).
 
 **immutability**: `class` (not `data class`)로 선언. 모든 프로퍼티 `val`. 변경 시 새 인스턴스 생성 (copy-on-write).
@@ -641,7 +642,7 @@ fun rotateSelectedImage(angleDelta: Float)
 
 toolbar / 비-drag 단일 호출용 — `beginTransform()` → op → `finishTransform()` 을 한 번에 수행해 단일 `ReplaceOverlay` dispatch 로 정합한다 (drag-loop 의 프레임별 ephemeral 갱신은 입력 레이어가 controller 를 직접 구동). resize 는 grab 스냅샷 기반 반대편 정점 고정 + 회전 이미지 로컬 역회전 + 회전보정으로 bounds 를 재산출한다 (scale identity 유지). `move` 의 산술은 domain `ImageElement.translated`(§2.3)에 위임한다.
 
-**페이지 경계**: 이동은 이미지의 가시 경계가 owner 페이지 변에 닿은 축에서 멈추고(페이지보다 큰 축은 페이지를 덮는 범위), 꼭짓점 리사이즈는 종횡비를 지킨 채 먼저 닿는 축에서 멈추며, 회전은 놓는 순간 페이지 안으로 평행 이동한다. 규칙과 집행의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30, 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §19)다.
+**페이지 경계**: 판정은 잉크 경계(테두리 잉크 돌출량을 더한 경계 — 테두리가 없으면 표시 rect)로 한다 — 벽에 닿은 테두리가 잘리지 않는다. 이동은 잉크가 owner 페이지 변에 닿은 축에서 멈추고(페이지보다 큰 축은 페이지를 덮는 범위), 꼭짓점 리사이즈 · 회전 이미지 리사이즈 · crop 창 핸들은 변에 닿아 벽을 따라 미끄러지며(허용되는 변위 가운데 포인터 변위에 가장 가까운 변위 — 종횡비를 지키는 꼭짓점은 회전이 없어도 변 앞에서 멈추지 않는다), 회전은 놓는 순간 페이지 안으로 평행 이동한다. 규칙과 집행의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30, 판정 산식은 `ElementPagePlacement`([LayoutEngine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) §19)다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:moveSelectedImage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:resizeSelectedImage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:rotateSelectedImage`
 
@@ -656,7 +657,7 @@ fun cancelImageCrop()
 ```
 
 - `beginImageCrop` — `ElementTransformController.enterCropMode` forward. 선택 이미지를 `CROPPING` 으로 전환 (dispatch 0). 진입 후 crop 핸들 drag 는 입력 레이어가 controller 를 프레임별로 직접 구동(`controller.crop`)하며, 세션 커밋은 `commitImageCrop` 이 단독 담당한다.
-- `commitImageCrop` — `ElementTransformController.commitCrop` forward. **패널 crop 토글 off** 트리거가 호출한다 (deselect/타 element select 트리거는 `selectImage`/`deselectImage` 가 직접 선행 호출하므로 본 메서드를 경유하지 않는다). 세션 내 변경이 있으면 단일 `ReplaceOverlay` 로 커밋하고 `SELECTED` 로 복귀 — 다중 핸들 drag 세션이 단일 Undo entry 로 통합된다. 커밋할 창이 owner 페이지 밖에 남아 있으면(페이지보다 넓은 이미지를 줄인 경우) 페이지 안으로 평행 이동해 커밋한다. CROPPING 이 아니면 no-op.
+- `commitImageCrop` — `ElementTransformController.commitCrop` forward. **패널 crop 토글 off** 트리거가 호출한다 (deselect/타 element select 트리거는 `selectImage`/`deselectImage` 가 직접 선행 호출하므로 본 메서드를 경유하지 않는다). 세션 내 변경이 있으면 단일 `ReplaceOverlay` 로 커밋하고 `SELECTED` 로 복귀 — 다중 핸들 drag 세션이 단일 Undo entry 로 통합된다. 커밋할 창의 잉크 경계가 owner 페이지 밖에 남아 있으면(페이지보다 넓은 이미지를 줄인 경우) 페이지 안으로 평행 이동해 커밋한다(`ElementTransformController.replace` 가 집행). CROPPING 이 아니면 no-op.
 - `cancelImageCrop` — `ElementTransformController.cancelCrop` forward. 진입 시점 상태로 ephemeral 을 원복하고 `SELECTED` 로 복귀 (dispatch 0). crop 핸들 drag 도중의 mid-drag 취소(세션 유지)와 달리 세션 전체를 취소한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:beginImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:commitImageCrop` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:cancelImageCrop`
@@ -672,7 +673,7 @@ fun updateSelectedImageStyle(style: ImageStyle)
 1. **선두 null-guard**: 선택된 이미지가 없으면 silent no-op.
 2. **내용-동일 dirty-guard**: `element.style == style` (`ImageStyle` data class 구조적 equality) 이면 no-op — 무변경 commit 의 Undo entry 오염 차단.
 3. **전 필드 명시 재생성**: `style` 만 교체한 새 `ImageElement` 산출 (`id`/`bounds`/`zOrder`/`referenceKey`/`mimeType`/`transform` 보존).
-4. **replace 경유 단일 dispatch**: `ElementTransformController.replace` 를 통해 `EditorCommand.ReplaceOverlay` 1회 dispatch — Undo/Redo/autoSave/version 통합 자동 보장 + 선택/핸들 캐시 동기 갱신.
+4. **replace 경유 단일 dispatch**: `ElementTransformController.replace` 를 통해 `EditorCommand.ReplaceOverlay` 1회 dispatch — Undo/Redo/autoSave/version 통합 자동 보장 + 선택/핸들 캐시 동기 갱신. `replace` 는 커밋 직전 새 스타일의 잉크 경계를 owner 페이지 안으로 평행 이동한다 — 테두리를 더하거나 두껍게 해 테두리가 벽 밖이 되면 안으로 옮겨지고, 잉크가 이미 밖이던 이미지는 어떤 스타일 변경에서든 들어온다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30.6).
 
 **Undo 입도**: commit 1회 = `ReplaceOverlay` 1회 = Undo 1 entry. drag 중간값은 dispatch 되지 않습니다 (chrome 의 commit-시점 단일 emit 과 합산 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.5).
 
@@ -1107,6 +1108,8 @@ graph LR
 | [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 직접 — §5.4 `ImageLayer` 가 owner 페이지 원점을 가로 · 세로 2 차원 값 하나(`ownerPageOriginContentPx`)로 받아 단일 `translate` 로 주입하는 근거와, §4.3 `imageEphemeralOwnerPageId` 의 cross-page 재귀속이 두 page 원점의 가로 · 세로 차를 함께 누적해 좌표계를 옮기는 근거(재귀속의 판정 기준과 전환 뒤 절대 위치 보존은 [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) 가 부분 대체) — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있다. 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18 · §21 이다. `ImageElement.bounds` 의 owner page-local 절대 EMU 좌표계([ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU)) · crop 산식 · 매체(PDF · 썸네일) 출력 · wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 직접 — §4.4 "페이지 경계" 항 · `commitImageCrop` 의 커밋 평행 이동 · §2.4 편집 행의 crop 창 정지와 §4.3 `imageEphemeralOwnerPageId` 의 포인터 기준 재귀속 · 새 page 안 clamp 의 근거. 규칙의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30 |
 | [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 직접 — §2.3 `translated` 가 용지 변경의 페이지 안 밀어 넣기와 조작 중 이동의 공통 산출점인 근거 |
+| [ADR-0167](/Docs/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) | 직접 — §4.4 "페이지 경계" 항의 꼭짓점 리사이즈 · crop 창 핸들이 벽을 따라 미끄러지는 규칙의 근거. 규칙의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30.3 |
+| [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 직접 — §2.3 `inkOutsetEmu`(테두리 잉크 돌출량), §4.4 "페이지 경계" 항의 판정 입력(잉크 경계), `updateSelectedImageStyle` · `commitImageCrop` 커밋의 페이지 안 평행 이동 근거 |
 
 ## 11. 관련 코드 위치 [계약]
 
