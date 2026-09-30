@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 1항의 정의역 문장("문서 세로 extent 안 전부")과 4항 — 선택 element 의 핸들 판정에 한해 [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) 로 부분 대체(핸들은 문서 세로 범위 밖에서도 판정) · 본체 판정의 정의역과 1항의 나머지 · 2 · 3 · 5항은 유효) |
 | 결정일 | 2026-09-21 |
 | 이슈 | DOCUNOTE-258 (핸들 축은 DOCUNOTE-213 의 선행 확정을 소급 포함) |
 | 관련 모듈 | Gesture (입력 어댑터), Element Control (application), Rendering (clip 정책과의 관계) |
