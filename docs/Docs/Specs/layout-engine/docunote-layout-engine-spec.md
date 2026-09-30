@@ -2171,7 +2171,7 @@ interface ILineBreaker {
 
 ## 19. element 배치 경계 산식 (`ElementPagePlacement`) [계약]
 
-도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출량만큼 넓힌 경계 — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 `inkBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작 · 스타일 변경 커밋(`ElementTransformController`)과 도형 그리기 확정 · 용지 변경 명령(둘 다 `translatedIntoPage` 경유)이 이 절의 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다. 이 object 는 사각형(과 사각형을 내는 함수)만 받는다 — 어떤 경계를 넘길지는 호출측이 정하며 배치 경로는 모두 잉크 경계를 넘긴다(§19.1 의 파라미터 `visible` 도 이 판정 경계를 받는다). 사각형은 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
+도형·이미지는 잉크 경계(회전·이동이 반영된 축 정렬 경계 상자를 선 잉크 돌출량만큼 넓힌 경계 — [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §3.9 `inkBoundsEmu`)가 owner 페이지 사각형(`pageSettings.pageSize.toRectEMU()` — committed 렌더의 element clip 과 같은 사각형) 안에 머문다([Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) §5.2 I-P6). 그 판정·집행 산식은 `domain/layout` 의 순수 object `ElementPagePlacement` 하나가 소유한다 — 조작 · 스타일 변경 커밋(`ElementTransformController`)과 도형 그리기 확정 · 용지 변경 명령(둘 다 `translatedIntoPage` 경유) · 이미지 삽입 배치(`ImagePlacement.place` — §19.1 만 쓴다, [Image Spec](/Docs/Specs/image/docunote-image-spec) §12.2)가 이 절의 함수만 부르며, 도형·이미지를 페이지에 놓는 다른 경로도 경계 산식을 따로 두지 않고 이 함수들을 쓴다. 이 object 는 사각형(과 사각형을 내는 함수)만 받는다 — 어떤 경계를 넘길지는 호출측이 정하며 배치 경로는 모두 잉크 경계를 넘긴다(§19.1 의 파라미터 `visible` 도 이 판정 경계를 받는다). 사각형은 모두 같은 owner 페이지 기준 page-local EMU 이며, 페이지 밖 좌표(음수 포함)를 그대로 받는다.
 
 ### 19.1 `translationInto(visible, page): PointEMU` [계약]
 

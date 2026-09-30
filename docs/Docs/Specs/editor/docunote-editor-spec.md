@@ -797,19 +797,15 @@ EphemeralPage `E` 의 `overlays` 에 비텍스트 `PageElement` (`StrokeElement`
 fun addOverlay(
     document: Document, cursor: Cursor, target: AddOverlay.Target, newOverlay: PageElement
 ): Pair<Document, OverlayAddResult>
-    //  target 의 산출 권위는 이원화된다 — Target.Page(pageId) 는 공급형(호출자가 이미 산출한
-    //   PageId, 손글씨·도형의 밴드 각인 ownerPageId), Target.CaretDisplayPage 는 해상형
-    //   (dispatch 시점 cursor 의 표시 페이지를 도메인이 직접 산출).
-    val resolvedPageId: PageId? = when target
+    //  target 의 산출 권위는 공급형 하나다 — Target.Page(pageId) 는 호출자가 이미 산출한
+    //   PageId(손글씨·도형은 밴드 각인 ownerPageId, 이미지는 배치 모드에서 사용자가 누른 페이지).
+    //   도메인은 대상을 커서에서 해상하지 않는다 (ADR-0165).
+    val requestedPageId: PageId = when target
         is AddOverlay.Target.Page -> target.pageId
-        is AddOverlay.Target.CaretDisplayPage ->
-            layoutEngine.resolveCaretPosition(
-                document, cursor.paragraphId, cursor.charOffset, cursor.affinity)?.pageId
 
-    //  resolvedPageId 는 선행 명령의 mutation 으로 소멸했거나(공급형 dangling) 애초에
-    //   해상되지 않았을(해상형 실패) 수 있다 — crash 대신 폴백 사다리로 귀속을 보존한다
-    //   (ADR-0031 규정 4, ADR-0037).
-    val page = resolvedPageId?.let { document.findPage(it) }    // ① 유효하면 원형 사용
+    //  requestedPageId 는 선행 명령의 mutation 으로 소멸했을(dangling) 수 있다 — crash 대신
+    //   폴백 사다리로 귀속을 보존한다 (ADR-0031 규정 4).
+    val page = document.findPage(requestedPageId)                // ① 유효하면 원형 사용
         ?: document.findOwningPermanentPage(cursor.paragraphId)  // ② 커서 소유 PermanentPage
         ?: document.pages.filterIsInstance<PermanentPage>().firstOrNull()  // ③ 첫 PermanentPage
         ?: return document to NoOp("add-overlay-target-unresolvable")      //  ④ PermanentPage 전무
@@ -1221,7 +1217,7 @@ fun insertNewPageAfter(
 
 ### 8.3 그리기 / 도형 / 이미지 삽입 (격상 트리거 가능) [목표 설계]
 
-사용자 의도: 현재 페이지에 비텍스트 PageElement 추가.
+사용자 의도: 호출자가 정한 페이지(손글씨·도형은 그려진 밴드의 페이지, 이미지는 배치 모드에서 누른 페이지 — §5.2)에 비텍스트 PageElement 추가.
 
 #### 8.3.1 알고리즘 [목표 설계]
 
@@ -2049,17 +2045,15 @@ sealed interface EditorCommand {
     /**
      * overlay 추가 (격상 트리거 가능).
      *
-     * 대상의 산출 권위는 `Target` 이 이원화한다 (§5.2) —
-     * `Target.Page(pageId)` 는 공급형 (호출자가 산출한 PageId 가 권위),
-     * `Target.CaretDisplayPage` 는 해상형 (dispatch 시점에 도메인이 커서 표시 페이지로 해상).
+     * 대상의 산출 권위는 `Target` 이 드러낸다 (§5.2) — `Target.Page(pageId)` 는 공급형
+     * (호출자가 산출한 PageId 가 권위 — 손글씨·도형은 밴드 각인 ownerPageId, 이미지는 배치
+     * 모드에서 사용자가 누른 페이지). 갈래가 하나지만 sealed 로 둔다 — 산출 방식이 다른 갈래가
+     * 생기면 도메인의 대상 분기가 컴파일 오류로 처분을 요구한다.
      */
     data class AddOverlay(val target: Target, val element: PageElement) : EditorCommand {
         sealed interface Target {
             /** 공급형 — 명령 인자로 넘어온 pageId 가 권위. */
             data class Page(val pageId: PageId) : Target
-
-            /** 해상형 — dispatch 시점 커서 표시 페이지 권위로 도메인이 해상. */
-            data object CaretDisplayPage : Target
         }
     }
 
@@ -2969,7 +2963,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed) | 여백 프리셋 의도 채널의 owner 페이지 전환 재-seed (ADR-0019 트리거 확장) | §11.2 `currentPageSettings` 가 대상 PermanentPage 를 따르게 되면서 여백 프리셋 명시 의도(`selectedMarginPreset`, Presentation 상태 — ADR-0019)가 owner 전환 시 대상 페이지 margins 로 재-seed 되는 근거 — 재-seed 트리거는 owner PageId 전환으로만 한정되고, 같은 페이지 안 값 변화(mm 편집·Undo)로는 발화하지 않는다. 트리거 기준 "커서 소유 PermanentPage" 는 선택이 있는 국면에서 [ADR-0135](/Docs/Decisions/ADR-0135-선택중페이지단위비파괴명령의대상은선택시작점소유페이지) 가 부분 대체한다(기준 = 선택 시작점 소유 페이지, 구현 규칙은 유효) |
 | [ADR-0035](/Docs/Decisions/ADR-0035-페이지분할병합기능제외) | 페이지 분할·병합 기능 제외 (도메인 계약 존치 + 정리 예약) | §8.4/§8.5 의 트리거가 UI 진입점 없이 `EditorCommand` dispatch 로만 정의되는 이유, §11.2 파생 StateFlow 표에서 `canMergeWithPreviousPage` 가 빠진 이유의 결정 근거 — ADR-0032 Decision Outcome 5항(합치기·삭제 병존 서술)을 부분 대체한다 |
 | [ADR-0036](/Docs/Decisions/ADR-0036-페이지표시슬라이스단일생산자계약) | 페이지 표시 슬라이스 단일 생산자 계약 | §2.2 가 위임하는 `LayoutEngine.computePageTextSlice` 소비 계약(렌더/hit-test/caret·selection 공유 생산자)의 상위 근거 — Editor 자신은 line 산출을 직접 하지 않고 이 단일 생산자를 소비한다 |
-| [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §3.1 의 `Cursor` 2-tuple 정의, §5.2 의 `AddOverlay.Target` 공급형/해상형 이원화, §5.3·§6.1·§6.2 의 cursor 유지/재매핑 정책의 결정 근거 — ADR-0031 을 보완(비역전)하며, 필드 제거는 ADR-0031 의 대안 A/B/C 밖의 제4안이다 |
+| [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) | 커서에서 페이지 식별자 소거 — 2-tuple 커서와 소비 시점 산출 계약 | §3.1 의 `Cursor` 2-tuple 정의, §5.2 의 `AddOverlay.Target` 공급형/해상형 이원화(해상형 갈래는 [ADR-0165](/Docs/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 가 이미지 삽입 적용분을 부분 대체해 폐지 — 현행은 공급형 하나), §5.3·§6.1·§6.2 의 cursor 유지/재매핑 정책의 결정 근거 — ADR-0031 을 보완(비역전)하며, 필드 제거는 ADR-0031 의 대안 A/B/C 밖의 제4안이다 |
 | [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) | 표시 경계의 자기정합 — 매체·로드 진입점의 재-layout 채택과 소비측 경계 스냅 | 본 ADR 이 규정한 범위는 외부 install 진입점 2 종화(`installDocument` + `adoptRelayout`)이며, dispatch 는 여전히 유일한 mutation 진입점이고 이 둘은 그 예외가 아니라 바깥 범주(외부 문서 설치)임을 §1.3·§11.2 가 함께 구별한다. 현행 진입점 열거는 `installRecoveredDocument` 를 포함한 3 종이며(§21.4), 그 열거의 정본은 §11.2 다 |
 | [ADR-0039](/Docs/Decisions/ADR-0039-레이아웃측정정준DPI의별도이슈분리) | 레이아웃 측정 정준 DPI 의 별도 이슈 분리 (기기·매체 무관 줄바꿈 결정론의 이연) — Superseded by [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) | §11.2 가 명시하는 `adoptRelayout` 의 존재 이유(재생성 시 엔진 세대 통일 — 격자 발산 사유는 정준화로 소멸)와, 기기 간 줄바꿈 불일치를 범위 밖으로 남긴 한계의 근거 — 이연의 종료는 [ADR-0123](/Docs/Decisions/ADR-0123-레이아웃측정정준DPI72f채택과측정래스터PaintPool역할분리) 이며, 정준화 뒤 재생성 재-layout 은 density 와 무관하게 같은 격자를 재산출하므로 `adoptRelayout` 은 [ADR-0038](/Docs/Decisions/ADR-0038-표시경계자기정합을위한진입점재레이아웃채택과경계스냅) 규정 1 의 재-layout 채택과 [ADR-0066](/Docs/Decisions/ADR-0066-편집엔진LayoutEngine참조의재생성시재바인딩) 의 재바인딩이 소유하는 세대 통일 진입로로 존치한다 |
 | [ADR-0041](/Docs/Decisions/ADR-0041-빈문단문자서식carrier불변식) | 빈 문단 문자 서식 carrier Run 불변식 (엔진의 문단 생성·소거 경로 전량 승계) | §20 전체(carrier 불변식·승계 기준·시드 지점·정리 규칙)와 §11.4.2 의 default 낙하 재정의의 결정 근거 |
@@ -3028,7 +3022,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0107](/Docs/Decisions/ADR-0107-affinity정의역의페이지fit경계포함) | affinity 정의역의 페이지 fit 경계 포함 — 앞 페이지 마지막 가시 줄의 끝 | §24.1 이 승계하는 `TextHitResult.affinity` 가 wrap 경계뿐 아니라 페이지 fit 경계(부모 PermanentPage ↔ 자식 EphemeralPage, 자식 ↔ 자식 이음매)에도 같은 규칙으로 적용되는 근거 — 표시 페이지 산출 자체가 이 축의 소비자가 된다는 계약 확장이며, [ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 4항의 "경계 offset 은 자식 밴드로 수렴" 결과 조항을 대체한다 |
 | [ADR-0108](/Docs/Decisions/ADR-0108-시각라인caret상한의endCharOffset승격) | 시각 라인 caret 상한의 `endCharOffset` 승격 — 한 글자 깎기 폐기와 새 불변식 | §23.4 `I-EE8`(구 `I-EE2` 폐기)·§23.5 `LineEnd` 해상의 결정 근거 — 비말단 라인의 caret 상한을 `endCharOffset - 1` 로 깎던 플랫폼 패리티 clamp 를 폐기하고 `endCharOffset` 그대로 승격한다. Shift+End 선택 끝점이 한 글자 넓어지는 귀결을 동반한다 |
 | [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) | 소프트 키보드 하강의 IME 세션 즉시 종료와 서식 표면의 IME 중립화 | §18.8 Active→Inactive 표의 세 행(소프트 키보드 하강·앱 전환 `ON_PAUSE`·편집형 claim 획득)과 §18.9 의 드롭다운 IME 중립(앵커의 focus 무보유 · IME 중립 창 안 텍스트 필드 금지), §9.5 1단계의 폴백 근거, §24.5 소거 트리거 표의 소프트 키보드 하강 행의 결정 근거(편집형 claim 획득 행의 선택 처분은 [ADR-0119](/Docs/Decisions/ADR-0119-편집형claim획득의문서선택보존과색상코드유효값의선택범위즉시적용) 가, 양보가 걸린 동안의 하강의 선택 보존은 [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 가 소유) — 키보드가 사라지는 사건을 유예·보류·타이머 없이 세션 종료로 삼고, 그 규칙이 서식 조작까지 끝내 버리는 부작용은 하강을 시간으로 가려내는 대신 서식 표면에서 하강 자체가 일어나지 않게 만들어 해소한다. 그 결정의 색상 팔레트 부분(팔레트의 focus 무보유 · 자체 back 처리 · 커스텀 피커의 인라인 절 이관)은 [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) · [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) 가 부분 대체한다. [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 Decision Outcome "비활성 전이"·"비트리거" 2 항을 부분 대체하며(세션 축의 물리 · 활성 전이 · 하드웨어 키보드 무판독 · 비활성 키 처분 · caret 결합 · 페이지 밖 tap 정의역은 그대로 유효), [ADR-0078](/Docs/Decisions/ADR-0078-컨텍스트메뉴Popup의nonfocusable전역규약) 의 non-focusable 규약이 미치는 범위를 공용 메뉴 골격 밖 표면(색상 팔레트)까지 넓힌다 |
-| [ADR-0110](/Docs/Decisions/ADR-0110-파괴적명령대상의표시페이지산출이affinity를따름) | 파괴적 명령 대상의 표시 페이지 산출이 affinity 를 따름 — 보이는 장이 곧 대상 장 | §5.2 의 `AddOverlay.Target` caret 표시 페이지 해상과 §8.7.1 의 페이지 삭제 대상 해상이 커서의 `affinity` 를 질의에 전달하는 근거 — [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 의 "대상은 커서의 표시 장 그대로" 규칙을 페이지 경계까지 지킨다(규칙 대체 아님). 선택이 있을 때의 기점은 Downstream 으로 정규화한다 |
+| [ADR-0110](/Docs/Decisions/ADR-0110-파괴적명령대상의표시페이지산출이affinity를따름) | 파괴적 명령 대상의 표시 페이지 산출이 affinity 를 따름 — 보이는 장이 곧 대상 장 | §5.2 의 `AddOverlay.Target` caret 표시 페이지 해상(이미지 삽입이 누른 페이지를 대상으로 삼아 폐지 — 이 적용분은 [ADR-0165](/Docs/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) 가 대체)과 §8.7.1 의 페이지 삭제 대상 해상이 커서의 `affinity` 를 질의에 전달하는 근거 — [ADR-0093](/Docs/Decisions/ADR-0093-파괴적페이지명령대상권위의선택인지표시페이지통일) 의 "대상은 커서의 표시 장 그대로" 규칙을 페이지 경계까지 지킨다(규칙 대체 아님). 선택이 있을 때의 기점은 Downstream 으로 정규화한다 |
 | [ADR-0111](/Docs/Decisions/ADR-0111-커서값동등확장의목표X슬롯흡수) | 커서 값 동등 확장의 목표 X 슬롯 흡수 — 시각 자리가 바뀌면 열을 재캡처한다 | §23.2 `I-EE3` 의 "`Cursor` 값 동등의 범위" 문면과 그 수용된 이탈 한정의 결정 근거 — [ADR-0062](/Docs/Decisions/ADR-0062-목표X의Application보유와도메인표면왕복) 의 "같은 offset 재탭" 이탈 조항을 부분 대체하고 쌍 결합 무효화 구조는 유지한다 |
 | [ADR-0113](/Docs/Decisions/ADR-0113-편집형필드focus중앵커열기확정과색상코드필드유효값즉시확정) | 편집형 필드 focus 중 드롭다운 앵커 열기의 편집 중 값 확정과 색상 코드 필드의 유효값 즉시 확정 | §18.9 의 편집형 필드 focus 중 앵커 열기 확정 · 글꼴 크기 앵커 제외 · 색상 코드 필드의 유효값 즉시 확정, §26.4 의 focus 해제 원인 열거의 결정 근거 — [ADR-0109](/Docs/Decisions/ADR-0109-소프트키보드하강의세션즉시종료와서식표면IME중립화) 의 서식 표면 IME 중립(문서가 focus 를 쥔 규제)과 정의역이 다른 규약을 병립시킨다(0109 의 상태 · 대체 행은 그대로다) |
 | [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) | 텍스트 선택 핸들 드래그 확장 모델과 드래그 중 컨텍스트 메뉴의 프레임 게이트 — 길게 누르기 유지 드래그 진입점 통합 · 화면 dp 고정 · 교차 허용 · 메뉴 숨김 | §24.9 전체(핸들 표시 대상·기하·hit 순서·명령 경로·두 진입점·교차 허용·2-finger/취소·외부 소거·IME 세션 무접촉)와 §24.4 표출 게이트 8 항(드래그 진행 프레임 메뉴 숨김)의 결정 근거 — long-press 유지 드래그를 핸들 arm 의 두 번째 진입점으로 통합하고, 잡은 끝을 `AlignSelectionFocus` 로 focus 에 정렬한 뒤 `ExtendSelection` 프레임을 반복 dispatch 하는 두 명령 모델을 확정하며, 진행 중에는 메뉴를 숨기고 release 로 복귀시킨다. "범위" 항의 clamp 승계 문장과 Consequences (+) 둘째 항의 clamp 부분은 [ADR-0134](/Docs/Decisions/ADR-0134-흐름횡단텍스트선택의개방과범위편집의흐름별구간처리) 가 부분 대체한다(드래그는 흐름 경계에서 멈추지 않는다) |
@@ -3066,6 +3060,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0171](/Docs/Decisions/ADR-0171-crop벽따라미끄러짐의단일규칙적용과원본끝포화의창산식소유) | crop 벽 따라 미끄러짐의 단일 규칙 적용 — 원본 끝 포화는 crop 창 산식이 맡는다 | §30.3 의 crop 이 도형·이미지 리사이즈와 같은 규칙 하나로 풀리고 원본 끝은 crop 창 산식이 자르는 근거 · 뒤처짐 크기와 벽 이탈 조건 |
 | [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §30.1 · §30.2 · §30.3 의 문서 밖 포인터(닿은 축만 멈춤 · 끝 페이지 band · 핸들 문서 밖 조작), §26.5 의 문서 밖 핸들만 · 본체 제외, §24.5 ① 의 선택 핸들 예외 — [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) 1 · 4항(핸들 판정) · [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) 1항 부분 대체 |
 | [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §30 본문의 판정 입력(잉크 경계) · §30.6 스타일 변경 커밋의 결정 근거(ADR-0162 적용 형태 1 · 2 · 6 · 7항 · ADR-0163 1항 부분 대체) |
+| [ADR-0165](/Docs/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) | 이미지 삽입의 탭 배치 모드와 누른 페이지 대상 | §5.2 · §11.1 의 `AddOverlay.Target` 이 공급형 하나로 줄어든 근거 — 이미지 삽입 대상이 커서 표시 페이지에서 사용자가 누른 페이지로 바뀌어 해상형 갈래의 소비자가 사라졌다([ADR-0037](/Docs/Decisions/ADR-0037-커서페이지식별자소거와소비시점산출계약) 해상형 갈래 부분 대체). 배치 규칙의 정본은 [Image Spec](/Docs/Specs/image/docunote-image-spec) §12 |
 | [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 용지 변경 시 도형·이미지 페이지 안 밀어 넣기와 손글씨·로드 무보정 | §26.5 · §30.5 · §8.6.1 의 용지 변경 처분(같은 명령 안 평행 이동 · 손글씨 무보정 · Undo 1회 복원 · 로드 무보정)의 결정 근거 |
 | [ADR-0164](/Docs/Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선) | 페이지 설정 변경 항목의 되돌림 대상 — 페이지 전체 우선 | §30.5 의 되돌림 강조 문장의 결정 근거 — 대상 선택 순서의 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 다 |
 

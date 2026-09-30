@@ -197,7 +197,7 @@ DI 모듈은 배선 대상인 거의 모든 모듈의 구현 클래스를 참조
 
 | 인스턴스 | 보유 상태 | 크기 한계 | 코드 대응 |
 |---|---|---|---|
-| 미디어 바이트 저장소 | 이미지 참조 키 → 원본 바이트 | **없다.** 로드 · 삽입될 때마다 등록되고, 제거 연산(`removeBytes` · `clear`)을 부르는 생산 코드가 없어 프로세스 동안 쌓인다 — 보유 · 회수 정책은 [Image Spec](/Docs/Specs/image/docunote-image-spec) §3.1 소관 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:removeBytes` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:clear` |
+| 미디어 바이트 저장소 | 이미지 참조 키 → 원본 바이트 | **없다.** 로드 · 삽입(이미지 배치 준비)될 때마다 등록된다. 생산 코드가 부르는 제거는 배치 취소 · 교체 · 편집 화면 이탈의 등록 철회(`discardBytes` → `removeBytes` — 문서에 한 번도 들어가지 않은 키만)뿐이고 `clear` 는 부르지 않아, 문서에 들어간 바이트는 프로세스 동안 쌓인다 — 보유 · 회수 정책은 [Image Spec](/Docs/Specs/image/docunote-image-spec) §3.1 소관 | `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:MediaBytesStore` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:discardBytes` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:removeBytes` · `app/src/main/java/com/starpiece/docunote/data/image/MediaBytesStore.kt:clear` |
 | 이미지 비트맵 캐시 | 디코딩된 비트맵(LRU) | 비트맵 바이트 합 50MB | `app/src/main/java/com/starpiece/docunote/presentation/image/cache/ImageBitmapCache.kt:MAX_CACHE_SIZE_BYTES` |
 | 썸네일 메모리 캐시 | 카드 썸네일 비트맵(LRU) | 32 항목 | `app/src/main/java/com/starpiece/docunote/data/library/thumbnail/ThumbnailCache.kt:DEFAULT_MAX_ENTRIES` |
 | 폰트 해석기 | 내장 폰트 패밀리(처음 쓸 때 한 번 빌드) | 내장 폰트 자산 집합으로 고정 | `app/src/main/java/com/starpiece/docunote/presentation/layout/FontResolver.kt:FontResolver` |

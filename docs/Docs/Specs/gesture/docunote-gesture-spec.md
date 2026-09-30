@@ -57,6 +57,7 @@
 | 6 | `Cancel` 합성 — 선택 드래그의 미성립 · 외부 소거에서 취소 이벤트를 만든다 | §4.2 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeSelectionDragFrame` |
 | 7 | tick 재주입 — 선택 드래그 중 정지한 포인터의 이동 이벤트를 다시 넣는다 | §4.2 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:shouldTick` |
 | 8 | 그리기 경로의 2-finger 처분 — 손글씨 · 지우개 · 도형 경로가 두 번째 포인터를 스스로 처분한다 | §9.1 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runEraserPath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath` |
+| 9 | 배치 점 해상 — 배치 누르기가 페이지 사각형 안인지(밖이면 그 gesture 전체 무시), 끌기의 고스트 페이지(세로 band · 문서 밖은 가까운 끝 페이지)와 무절단 page-local 점 | §7.1 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementStart` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementMove` |
 
 **위임** — 아래는 본 문서의 범위 밖이며 정본을 따른다.
 
@@ -155,10 +156,10 @@ sequenceDiagram
 | API | 계약 요약 | 코드 대응 |
 |---|---|---|
 | `GestureEngine.process(prev, event, ctx)` | 직전 상태 · 입력 이벤트 · down 시점 컨텍스트로 다음 전이(`GestureTransition` = 새 상태 + 액션 1~2개)를 판정한다. 순수 함수(INV-G2). 기본 구현은 `DefaultGestureEngine` 하나이며 어댑터가 `remember` 로 보유한다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEngine.kt:process` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:DefaultGestureEngine` |
-| `GestureState` | 상태 8종(§6.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:GestureState` |
+| `GestureState` | 상태 9종(§6.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:GestureState` |
 | `GestureEvent` · `TimeoutKind` | 입력 이벤트 6종(§4.1), 타임아웃 종류는 `LONG_PRESS` 하나 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEvent.kt:GestureEvent` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEvent.kt:TimeoutKind` |
-| `GestureAction` | 출력 액션 24종(§7.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:GestureAction` |
-| `GestureContext` | down 시점 1회 굳히는 판정 컨텍스트 7 필드(§5.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:GestureContext` |
+| `GestureAction` | 출력 액션 28종(§7.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureAction.kt:GestureAction` |
+| `GestureContext` | down 시점 1회 굳히는 판정 컨텍스트 8 필드(§5.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:GestureContext` |
 | `HitTarget` · `GrabBase` | down 시점 hit 어휘 5종(§5.2)과 element grab base | `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:HitTarget` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GrabBase.kt:GrabBase` |
 | `GestureTransition` | 전이 결과 — 새 상태와 순서 유의 액션 목록 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureTransition.kt:GestureTransition` |
 | `shouldExitPump(state, phase)` · `PumpPhase` | 펌프 종료 술어의 단일 권위(§8.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/PumpDecision.kt:shouldExitPump` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/PumpDecision.kt:PumpPhase` |
@@ -190,6 +191,7 @@ sequenceDiagram
 | `TransformState` · `ViewportCalculator.constrainTransform` (viewport 변환 · 경계 제한) | [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §8.6 · §11.9.1 | `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:TransformState` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportCalculator.kt:constrainTransform` |
 | `HandwritingViewModel` (라이브 스트로크 · 지우개) | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel` |
 | `ShapeViewModel` (도형 그리기) | [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §4.4 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` |
+| 배치 모드 provider · 배치 콜백 3종(고스트 · 고스트 거두기 · 확정 — 이미지 ViewModel 의 배치 API 로 결선) | [Image Spec](/Docs/Specs/image/docunote-image-spec) §4.4 · §12 · 결선 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §11.2 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:PlacementGestureSession` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:updatePlacementGhost` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:commitPlacement` |
 
 ---
 
@@ -201,7 +203,7 @@ sequenceDiagram
 | INV-G2 | **참조 투명성** — 같은 `(prev, event, ctx)` 는 언제나 같은 전이를 낸다. 엔진은 소비 · 타이머 · dispatch · viewport 변이를 하지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureEngine.kt:process` |
 | INV-G3 | **전이 closure** — 모든 상태 × 이벤트 조합이 전이를 반환하고 액션 목록은 비지 않는다(1~2개). 무동작은 `[None]` 단독이며, 동작을 담은 목록에는 `None` 이 섞이지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:noOp` · `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureInvariantTest.kt:GestureInvariantTest` |
 | INV-G4 | **판정 우선순위** — `MultiFingerMove`(2-finger 승격) > `Cancel` > 상태별 전이 > 미정의 조합(유지). 앞의 둘은 모든 상태에서 상태별 전이보다 먼저 매칭된다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:process` |
-| INV-G5 | **terminal ⟹ Idle** — terminal 액션 12종(`ElementContextMenu` · `ElementTap` · `TextTap` · `Deselect` · `StrokeEnd` · `ShapeDrawEnd` · `ElementRelease` · `SelectionDragEnd` · `TextMultiTap` · `StrokeCancel` · `ShapeDrawCancel` · `ElementCancel`) 중 하나라도 산출하는 전이는 2-finger 승격을 제외하고 `Idle` 로 끝난다 | `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureInvariantTest.kt:GestureInvariantTest` |
+| INV-G5 | **terminal ⟹ Idle** — terminal 액션 14종(`ElementContextMenu` · `ElementTap` · `TextTap` · `Deselect` · `StrokeEnd` · `ShapeDrawEnd` · `ElementRelease` · `SelectionDragEnd` · `TextMultiTap` · `StrokeCancel` · `ShapeDrawCancel` · `ElementCancel` · `PlacementEnd` · `PlacementCancel`) 중 하나라도 산출하는 전이는 2-finger 승격을 제외하고 `Idle` 로 끝난다 | `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureInvariantTest.kt:GestureInvariantTest` |
 | INV-G6 | **충돌 종료 선행** — 2-finger 승격의 액션은 `[진행 조작 종료 액션(있으면), ViewportTransform]` 순서이며 `ViewportTransform` 이 언제나 마지막이다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:promoteToZoomPan` |
 | INV-G7 | **좌표 단위 비대칭** — 이벤트 · 상태 · 액션이 싣는 진행 좌표는 모두 화면 px 이고, EMU 값은 element grab base(`GrabBase`) 하나다. EMU 변환은 어댑터가 실행 시점에 한다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:GestureState` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GrabBase.kt:GrabBase` |
 | INV-G8 | **grab base 두 성분 동일 좌표계** — `GrabBase(pageId, point)` 의 두 성분은 같은 좌표계 쌍이다. 선택된 element 의 재-grab(핸들 · 본체)은 `(owner page, owner-local 무절단 좌표)`, 미선택 element 의 첫 선택은 `(down 이 hit 한 page, 그 page-local 좌표)` 다 — 두 성분이 섞이면 grab 시점 content-global 승격이 두 page 누적 높이 차만큼 어긋난다 | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GrabBase.kt:GrabBase` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` |
@@ -248,7 +250,7 @@ sequenceDiagram
 
 시스템이 진행 중 포인터를 취소하면(제스처 내비게이션 back 스와이프 · 기기의 손바닥 거부 등) 플랫폼 포인터 입력은 직전 포인터 전부를 떼어진 상태로 바꾼 이벤트를 **이미 소비된 상태로** 배달한다. 어댑터는 이 이벤트를 `Cancel` 로 사상하지 않는다.
 
-- **엔진 경로**: 분류(§4.2)가 소비 여부를 보지 않으므로 `PointerUp` 이 들어간다 — 실제 손 뗌과 구별되지 않아 그 상태의 Up 전이가 일어난다(`SingleTouch` 는 tap · 선택 · 해제 확정, `ElementManipulating` 은 `ElementRelease` 로 조작 확정, `SelectionDragging` 은 `SelectionDragEnd`, `Panning` · `ZoomPan` 은 종료).
+- **엔진 경로**: 분류(§4.2)가 소비 여부를 보지 않으므로 `PointerUp` 이 들어간다 — 실제 손 뗌과 구별되지 않아 그 상태의 Up 전이가 일어난다(`SingleTouch` 는 tap · 선택 · 해제 확정, `ElementManipulating` 은 `ElementRelease` 로 조작 확정, `SelectionDragging` 은 `SelectionDragEnd`, `ImagePlacing` 은 `PlacementEnd` 로 배치 확정, `Panning` · `ZoomPan` 은 종료).
 - **그리기 경로**(§11.1): 손 뗌 판정이 소비된 변화를 손 뗌으로 보지 않으므로 이 이벤트를 이동으로 처리하고 다음 포인터 이벤트를 계속 기다린다 — 진행 중 획 · 도형 · 지우기가 확정도 취소도 되지 않은 채 남고, 다음에 캔버스에 닿는 포인터는 포인터 종류 · 모드 · hit 와 무관하게 같은 경로가 받는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:classifyGestureEvent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath`
@@ -259,7 +261,7 @@ sequenceDiagram
 
 코드 대응(대표 앵커): `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:GestureContext`
 
-### 5.1 컨텍스트 7 필드 [계약]
+### 5.1 컨텍스트 8 필드 [계약]
 
 어댑터는 첫 down 에서 컨텍스트를 **한 번** 굳히고 그 gesture 동안 바꾸지 않는다. 문서 · viewport transform · 선택 상태는 굳히지 않고 실행 시점마다 provider 로 새로 읽는다([ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격)).
 
@@ -272,10 +274,11 @@ sequenceDiagram
 | `hitTarget` | down 지점 hit(§5.3) | `SingleTouch` 의 Move · Up · Timeout 분기 |
 | `touchSlop` | 플랫폼 touch slop(화면 px) | `SingleTouch` 의 slop 판정 — down 위치에서의 거리가 이 값을 **넘으면** 이동으로 본다 |
 | `tapCount` | tap 사슬 판정(§10), 기본 1 | `SingleTouch` 의 Up 분기(2 이상이면 다중 tap) |
+| `placementActive` | 이미지 배치 모드 여부(대기 이미지 있음 — [Image Spec](/Docs/Specs/image/docunote-image-spec) §12), 기본 false | `Idle` `PointerDown` 의 첫 갈래 — production 도달. 참이면 포인터 종류와 무관하게 `ImagePlacing` 을 연다 |
 
-초기 2-finger seed(§6.4)의 컨텍스트는 `hitTarget = Empty` · `tapCount = 1` 이다.
+초기 2-finger seed(§6.4)의 컨텍스트는 `hitTarget = Empty` · `tapCount = 1` · `placementActive = false` 다. 배치 모드의 down 은 hit 해상을 하지 않고 `hitTarget = Empty` 로 굳힌다 — 배치 누르기는 element · 텍스트 hit 와 무관하다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:tapCount` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:touchSlop` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromIdle`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:tapCount` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:touchSlop` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureContext.kt:placementActive` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromIdle`
 
 ### 5.2 hit 5종 [계약]
 
@@ -313,7 +316,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 코드 대응(대표 앵커): `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:process`
 
-### 6.1 상태 8종 [계약]
+### 6.1 상태 9종 [계약]
 
 | 상태 | 뜻 | 실린 값 (화면 px) |
 |---|---|---|
@@ -325,10 +328,11 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | `ShapeDrawing` | 도형 그리기 | 시작 · 직전 위치 |
 | `ElementManipulating` | element 이동 · 크기 조절 · 회전 · 자르기 | 잡은 hit · 현재 위치 |
 | `SelectionDragging` | 텍스트 선택 확장 드래그(핸들 grab · long-press 유지) | 잡은 끝 · 현재 위치 |
+| `ImagePlacing` | 이미지 배치 고스트 끌기(배치 모드의 누르기 — [Image Spec](/Docs/Specs/image/docunote-image-spec) §12) | 시작 · 현재 위치 |
 
-**진행 상태**는 2-finger 승격 · 취소 때 종료 액션을 요구하는 넷 — `Handwriting` · `ShapeDrawing` · `ElementManipulating` · `SelectionDragging` 이다.
+**진행 상태**는 2-finger 승격 · 취소 때 종료 액션을 요구하는 다섯 — `Handwriting` · `ShapeDrawing` · `ElementManipulating` · `SelectionDragging` · `ImagePlacing` 이다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:SingleTouch` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:ZoomPan` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:ElementManipulating` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:SelectionDragging`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:SingleTouch` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:ZoomPan` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:ElementManipulating` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:SelectionDragging` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureState.kt:ImagePlacing`
 
 ### 6.2 전이표 [계약]
 
@@ -336,7 +340,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 | 상태 \ 이벤트 | `PointerDown` | `PointerMove` | `PointerUp` | `Timeout` | `MultiFingerMove` | `Cancel` | production 도달 |
 |---|---|---|---|---|---|---|---|
-| `Idle` | 아래 4갈래 | 유지 | 유지 | 유지 | → `ZoomPan` `[ViewportTransform]` | → `Idle` `[None]` | `PointerDown` 의 셋째 갈래만 |
+| `Idle` | 아래 5갈래 | 유지 | 유지 | 유지 | → `ZoomPan` `[ViewportTransform]` | → `Idle` `[None]` | `PointerDown` 의 첫째 · 넷째 갈래만 |
 | `SingleTouch` | 유지 | slop 이내 유지 · 초과는 hit 분기(아래 표) | hit 분기 | hit 분기 | → `ZoomPan` `[ViewportTransform]` | → `Idle` `[None]` | Move · Up · Timeout · MultiFingerMove |
 | `Panning` | 유지 | → `Panning` `[ViewportTransform(배율 1, 직전 대비 증분)]` | → `Idle` `[None]` | 유지 | → `ZoomPan` `[ViewportTransform]` | → `Idle` `[None]` | Move · Up · MultiFingerMove |
 | `ZoomPan` | 유지 | 유지 | → `Idle` `[None]` | 유지 | → `ZoomPan` `[ViewportTransform]` | → `Idle` `[None]` | MultiFingerMove · Move · Up |
@@ -344,17 +348,19 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | `ShapeDrawing` | 유지 | → `ShapeDrawing` `[ShapeDrawMove]` | → `Idle` `[ShapeDrawEnd]` | 유지 | → `ZoomPan` `[ShapeDrawCancel, ViewportTransform]` | → `Idle` `[ShapeDrawCancel]` | 없음 |
 | `ElementManipulating` | 유지 | → `ElementManipulating` `[ElementDragTo]` | → `Idle` `[ElementRelease]` | 유지 | → `ZoomPan` `[ElementCancel, ViewportTransform]` | → `Idle` `[ElementCancel]` | Move · Up · MultiFingerMove |
 | `SelectionDragging` | 유지 | → `SelectionDragging`(같은 끝) `[SelectionDragTo]` | → `Idle` `[SelectionDragEnd]` | 유지 | → `ZoomPan` `[SelectionDragEnd, ViewportTransform]` | → `Idle` `[SelectionDragEnd]` | Move(tick 재주입 포함) · Up · MultiFingerMove · Cancel |
+| `ImagePlacing` | 유지 | → `ImagePlacing`(같은 시작) `[PlacementMove]` | → `Idle` `[PlacementEnd]` | 유지 | → `ZoomPan` `[PlacementCancel, ViewportTransform]` | → `Idle` `[PlacementCancel]` | Move · Up · MultiFingerMove |
 
 `ZoomPan` 의 `PointerMove` 는 눌린 포인터가 하나로 줄어든 프레임이다 — 무시되며, 남은 손가락으로 pan 이 이어지지 않는다. 모든 포인터가 떨어져야 `PointerUp` 으로 끝난다.
 
-**`Idle` 의 `PointerDown` 4갈래** (첫 매칭):
+**`Idle` 의 `PointerDown` 5갈래** (첫 매칭):
 
 | # | 조건 | 전이 | production |
 |---|---|---|---|
-| 1 | `ctx.inputMode` 가 `ShapeDrawing` ∧ `ctx.shapeAvailable` | → `ShapeDrawing(위치, 위치)` `[ShapeDrawStart]` | 도달 불가 |
-| 2 | 이벤트 포인터 종류가 `Stylus` · `Eraser`, 또는 `Touch` ∧ `ctx.fingerAsPenEnabled` | → `Handwriting` `[StrokeStart]` | 도달 불가 |
-| 3 | 이벤트 포인터 종류가 `Touch` | → `SingleTouch(위치, 종류, id)` `[None]` | 도달 |
-| 4 | 그 밖(`Mouse` · `Unknown`) | 유지 | 도달 불가 |
+| 1 | `ctx.placementActive` | → `ImagePlacing(위치, 위치)` `[PlacementStart(위치)]` — 포인터 종류 무관 | 도달(배치 모드) |
+| 2 | `ctx.inputMode` 가 `ShapeDrawing` ∧ `ctx.shapeAvailable` | → `ShapeDrawing(위치, 위치)` `[ShapeDrawStart]` | 도달 불가 |
+| 3 | 이벤트 포인터 종류가 `Stylus` · `Eraser`, 또는 `Touch` ∧ `ctx.fingerAsPenEnabled` | → `Handwriting` `[StrokeStart]` | 도달 불가 |
+| 4 | 이벤트 포인터 종류가 `Touch` | → `SingleTouch(위치, 종류, id)` `[None]` | 도달 |
+| 5 | 그 밖(`Mouse` · `Unknown`) | 유지 | 도달 불가 |
 
 **`SingleTouch` 의 hit 분기** — 모든 Up · 대부분의 Timeout 은 `Idle` 로 끝나고, 텍스트 long-press · 핸들 Timeout 만 `SelectionDragging` 으로 들어간다.
 
@@ -366,7 +372,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | `SelectionHandle(edge)` | → `SelectionDragging(edge)` `[SelectionHandleGrab, SelectionDragTo]` (tapCount 무관) | → `Idle` `[TextMultiTap(위치, tapCount)]` (tapCount ≥ 2) · `[None]` (그 밖) | → `SelectionDragging(edge, down 위치)` `[SelectionHandleGrab]` |
 | `Empty` | → `Panning` `[ViewportTransform]` | → `Idle` `[Deselect]` | → `Idle` `[None]` |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromIdle` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromSingleTouch` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromPanning` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromZoomPan` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromHandwriting` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromShapeDrawing` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromElementManipulating` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromSelectionDragging` · `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureEngineTest.kt:GestureEngineTest`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromIdle` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromSingleTouch` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromPanning` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromZoomPan` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromHandwriting` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromShapeDrawing` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromElementManipulating` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromSelectionDragging` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromImagePlacing` · `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureEngineTest.kt:GestureEngineTest`
 
 ### 6.3 SingleTouch 의 이탈과 종료 [계약]
 
@@ -380,16 +386,16 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 | 표면 | 도달하지 않는 까닭 |
 |---|---|
-| 상태 `Handwriting` · `ShapeDrawing` 과 그 행 전체 | 들어가는 유일한 길(`Idle` `PointerDown` 1 · 2 갈래)을 pre-gate 가 가로챈다 |
-| 액션 `StrokeStart` · `StrokeMove` · `StrokeEnd` · `StrokeCancel` · `ShapeDrawStart` · `ShapeDrawMove` · `ShapeDrawEnd` · `ShapeDrawCancel` | 위 두 상태와 `Idle` 1 · 2 갈래만 산출한다. 어댑터는 이 8종을 실행하지 않는다(§7.1) |
-| `Idle` `PointerDown` 의 1 · 2 · 4 갈래 | pre-gate 가 도형 · 손글씨 · 비-Touch 를 엔진 앞에서 처분한다 |
+| 상태 `Handwriting` · `ShapeDrawing` 과 그 행 전체 | 들어가는 유일한 길(`Idle` `PointerDown` 2 · 3 갈래)을 pre-gate 가 가로챈다 |
+| 액션 `StrokeStart` · `StrokeMove` · `StrokeEnd` · `StrokeCancel` · `ShapeDrawStart` · `ShapeDrawMove` · `ShapeDrawEnd` · `ShapeDrawCancel` | 위 두 상태와 `Idle` 2 · 3 갈래만 산출한다. 어댑터는 이 8종을 실행하지 않는다(§7.1) |
+| `Idle` `PointerDown` 의 2 · 3 · 5 갈래 | pre-gate 가 도형 · 손글씨 · 비-Touch 를 엔진 앞에서 처분한다. 배치 모드에서는 손글씨 · 비-Touch pre-gate 를 건너뛰지만 1 갈래가 먼저 매칭된다 |
 | `Idle` 의 `PointerDown` 밖 이벤트(`MultiFingerMove` 포함) | 펌프는 `Idle` 에서 돌지 않고, 첫 프레임 2-finger 는 어댑터가 `ZoomPan` 으로 바로 시작한다(hit = `Empty`) |
 | `Idle` 이 아닌 상태의 `PointerDown` | 펌프 분류(§4.2)는 `PointerDown` 을 만들지 않는다 |
-| `SingleTouch` 밖의 `Timeout` | deadline 은 `SingleTouch` 잔류 구간에만 걸린다(§8.1) |
-| `SelectionDragging` 밖의 `Cancel` | `Cancel` 합성 2조건이 모두 `SelectionDragging` 에서만 성립한다(§4.2) — `ElementCancel` 은 2-finger 승격으로만 도달한다 |
-| 컨텍스트 `inputMode` · `fingerAsPenEnabled` · `shapeAvailable` 의 판독 | 판독하는 분기(`Idle` 1 · 2 갈래)가 도달하지 않는다 |
+| `SingleTouch` 밖의 `Timeout` | deadline 은 `SingleTouch` 잔류 구간에만 걸린다(§8.1) — `ImagePlacing` 에는 deadline 이 걸리지 않는다 |
+| `SelectionDragging` 밖의 `Cancel` | `Cancel` 합성 2조건이 모두 `SelectionDragging` 에서만 성립한다(§4.2) — `ElementCancel` · `PlacementCancel` 은 2-finger 승격으로만 도달한다. 입력 코루틴이 취소될 때의 배치 고스트 정리는 엔진이 아니라 어댑터가 한다(§8.1) |
+| 컨텍스트 `inputMode` · `fingerAsPenEnabled` · `shapeAvailable` 의 판독 | 판독하는 분기(`Idle` 2 · 3 갈래)가 도달하지 않는다 |
 
-엔진이 `InputMode` 를 판독하는 곳은 `Idle` `PointerDown` 1 갈래 하나이며, 그 분기는 도달하지 않는다. 입력 모드의 효과는 production 에서 pre-gate(§11.1)에만 있다.
+엔진이 `InputMode` 를 판독하는 곳은 `Idle` `PointerDown` 2 갈래 하나이며, 그 분기는 도달하지 않는다. 입력 모드의 효과는 production 에서 pre-gate(§11.1)에만 있다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:pumpLoop` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:isHandwriting` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:cancelAll`
 
@@ -399,7 +405,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 코드 대응(대표 앵커 — 액션 라우팅): `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeActions`
 
-### 7.1 액션 24종의 실행처와 소비 [계약]
+### 7.1 액션 28종의 실행처와 소비 [계약]
 
 엔진은 "무엇을 하라" 만 내고 입력 소스를 모른다. 어댑터는 한 전이의 액션을 **목록 순서대로** 하나씩 실행하며 재판정하지 않는다. 문서 변경은 전부 실행처 내부의 명령 dispatch 로 수렴한다([ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT)).
 
@@ -420,10 +426,14 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | `ElementContextMenu(hit)` | 선택을 선행한 뒤 컨텍스트 메뉴 신호를 올린다(`requestContextMenu`) | 없음 |
 | `ElementDeselect` | element 선택 전부 해제(`deselectAll`) — 커서는 움직이지 않는다 | 없음 |
 | `Deselect` | element 선택 전부 해제 후 up 위치에 `TextTap` 과 같은 처분 | 소비 |
+| `PlacementStart(pos)` | `pos` 가 페이지 사각형 안이면(문서 세로 extent 안 · 좌우 회색 아님 — 도형 그리기 시작 게이트와 같은 판정) 배치 세션을 열고 그 페이지 · page-local 점으로 고스트 콜백을 올린다. 밖이면 이 gesture 전체를 비활성으로 둔다 — 이후 안으로 끌어 들어와도 고스트를 만들지 않고, 떼도 확정하지 않는다(배치 모드는 유지) | 소비 |
+| `PlacementMove(pos)` | 세션이 활성일 때만 — `pos` 의 세로 band 페이지(문서 위 · 아래 밖이면 가까운 끝 페이지 — [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성), element 이동과 같은 band 판정)와 그 페이지 기준 **무절단** page-local 점으로 고스트 콜백을 올린다. 페이지를 찾지 못한 프레임은 건너뛴다 | 소비 |
+| `PlacementEnd` | 세션이 활성이면 마지막 고스트 점으로 확정 콜백을 올린다 — 확정은 떼는 순간의 현재 문서로 다시 구한다([Image Spec](/Docs/Specs/image/docunote-image-spec) §12.1) | 소비 |
+| `PlacementCancel` | 세션이 활성이면 고스트만 거둔다 — 배치 모드는 유지된다 | 없음 — 같은 프레임의 `ViewportTransform` 이 소비한다 |
 | `StrokeStart` · `StrokeMove` · `StrokeEnd` · `StrokeCancel` · `ShapeDrawStart` · `ShapeDrawMove` · `ShapeDrawEnd` · `ShapeDrawCancel` | 실행하지 않는다 — 손글씨 · 지우개 · 도형은 pre-gate 뒤 그리기 경로가 전담하며(§11.1), 이 8종은 production 에서 산출되지 않는다(§6.4) | 없음 |
 | `None` | 무동작 | 없음 |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeViewportTransform` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:viewportCascade` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchTapAtContentPixel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtContentPixel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:beginSelectionDrag` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:endSelectionDrag` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeElementGrab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeElementDrag` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeElementContextMenu`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeViewportTransform` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:viewportCascade` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchTapAtContentPixel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtContentPixel` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:beginSelectionDrag` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:endSelectionDrag` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeElementGrab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeElementDrag` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeElementContextMenu` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:PlacementGestureSession` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementStart` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementMove`
 
 ### 7.2 순서가 유의한 액션 조합 [계약]
 
@@ -460,6 +470,8 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 - **둘째 펌프** — deadline 밖에서 `Idle` 도달까지 돈다. 드래그 · pan · zoom · element 조작 · 선택 드래그가 여기서 진행되므로, deadline 을 넘기는 일상 조작이 강제 종료되거나 늦은 long-press 를 발화하지 않는다. 선택 드래그 진행 신호는 둘째 펌프가 어떻게 끝나든(정상 종료 · 코루틴 취소) 내린다.
 
 종료 술어는 `shouldExitPump(state, phase)` 하나다 — `Idle` 이면 언제나 종료, 첫 펌프 단계면 `SingleTouch` 가 아닌 상태에서도 종료. 초기 2-finger seed(§6.4)의 펌프는 둘째 펌프 단계로 돈다.
+
+`PointerDown` 뒤 상태가 `ImagePlacing` 이면 첫 펌프 · deadline 을 건너뛰고 둘째 펌프만 돈다 — 배치 누르기에는 long-press 가 없다. 둘째 펌프가 코루틴 취소로 끝나면 엔진은 `PlacementCancel` 을 내지 않으므로, 어댑터가 펌프를 감싼 정리 구간에서 배치 세션이 활성이면 고스트를 거둔다(손가락 없는 고스트가 남지 않는다 — 배치 모드는 유지).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/PumpDecision.kt:PumpPhase` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:pumpLoop` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer`
 
@@ -508,6 +520,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 |---|---|---|
 | `SelectionDragging` | `SelectionDragEnd` | 드래그를 즉시 끝낸다 — **확장분은 유지되고 원복하지 않으며**, 같은 gesture 안에서 pinch/pan 이 이어진다 |
 | `ElementManipulating` | `ElementCancel` | 조작을 원복한 뒤 pinch/pan |
+| `ImagePlacing` | `PlacementCancel` | 고스트만 거둔 뒤 pinch/pan — 배치 모드는 유지되어 손을 떼고 다시 누르면 배치한다 |
 | `Handwriting` · `ShapeDrawing` | `StrokeCancel` · `ShapeDrawCancel` | 진행 획 · 도형 폐기(production 도달 불가 — §6.4) |
 | 그 밖(`Idle` · `SingleTouch` · `Panning` · `ZoomPan`) | 없음 | `Panning` 은 그대로 zoom 으로 이어진다 |
 
@@ -517,7 +530,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 
 **그리기 경로의 현행 처분** — 손글씨 · 지우개 · 도형 경로(§11.1)는 엔진을 거치지 않고 두 번째 포인터를 스스로 처분한다: 눌린 포인터가 2개 이상인 프레임에서 진행 중이던 라이브 획 · 지우개 커서 · 라이브 도형을 취소하고(첫 프레임부터 두 포인터면 시작하지 않고) 소비 없이 gesture 를 끝낸다. 이어 §8.5 대로 모든 포인터가 떨어질 때까지 남은 입력이 흡수되므로 **viewport 는 반응하지 않는다** — 손가락-펜 설정이 켜져 있거나 도형 도구가 무장된 동안에는 두 손가락 pinch · pan 으로 화면을 옮기거나 확대할 수 없다.
 
-**코루틴 취소** — 어댑터의 입력 코루틴은 손가락-펜 설정 · 입력 모드 · 펜 설정 · element controller 묶음이 바뀌면 다시 시작된다. 이때 정리되는 것은 선택 드래그 진행 신호와 지우개 커서 둘뿐이다 — 진행 중 element 변형 · 라이브 획 · 라이브 도형은 정리되지 않는다. tap 사슬은 코루틴과 함께 사라진다.
+**코루틴 취소** — 어댑터의 입력 코루틴은 손가락-펜 설정 · 입력 모드 · 펜 설정 · element controller 묶음이 바뀌면 다시 시작된다. 이때 정리되는 것은 선택 드래그 진행 신호 · 지우개 커서 · 배치 고스트 셋뿐이다 — 진행 중 element 변형 · 라이브 획 · 라이브 도형은 정리되지 않는다. tap 사슬은 코루틴과 함께 사라진다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureConflictResolver.kt:resolveConflict` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:promoteToZoomPan` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:cancelAll` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runEraserPath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runShapePath` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:cancelLiveStroke` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:cancelDrawing`
 
@@ -542,7 +555,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 - 직전 up 위치와 이 down 위치의 거리가 `DOUBLE_TAP_SLOP_DP`(100 dp — 플랫폼 Compose 설정에 대응 값이 없어 어댑터 상수로 둔다, 화면 px 로 1회 환산)를 넘으면 1.
 - 그 밖이면 `min(누적 + 1, MAX_TAP_COUNT)` — 상한 3 이므로 넷째 이후 tap 도 3 이다.
 
-**사슬 갱신** — gesture 가 끝날 때, 그 gesture 가 **tap 으로 끝났으면** — `TextTap` · `Deselect` 가 `MoveCursor` 를 실제로 dispatch 했거나 `TextMultiTap` 이 지점 선택 명령을 dispatch 했으면 — `TapChain(이 gesture 의 tapCount, up 시각, up 위치)` 로 잇고, 아니면 끊는다. pre-gate 경로(도형 · 손글씨 · 무시)와 초기 2-finger 는 down 에서 사슬을 비운 채 끝나므로 끊긴다. 드래그 · pan · zoom · 핸들 grab · long-press · element 조작 · 페이지 밖 tap 도 사슬을 끊는다 — 다음 tap 은 새 사슬 1 부터다.
+**사슬 갱신** — gesture 가 끝날 때, 그 gesture 가 **tap 으로 끝났으면** — `TextTap` · `Deselect` 가 `MoveCursor` 를 실제로 dispatch 했거나 `TextMultiTap` 이 지점 선택 명령을 dispatch 했으면 — `TapChain(이 gesture 의 tapCount, up 시각, up 위치)` 로 잇고, 아니면 끊는다. pre-gate 경로(도형 · 손글씨 · 무시)와 초기 2-finger 는 down 에서 사슬을 비운 채 끝나므로 끊긴다. 드래그 · pan · zoom · 핸들 grab · long-press · element 조작 · 배치 누르기 · 페이지 밖 tap 도 사슬을 끊는다 — 다음 tap 은 새 사슬 1 부터다.
 
 **엔진의 몫** — 엔진은 시간을 모른다. 컨텍스트의 `tapCount` 정수만 받아, `SingleTouch` 의 Up 에서 hit 가 `Text` 또는 `SelectionHandle` 이고 `tapCount ≥ 2` 면 `TextMultiTap(위치, tapCount)` 하나를 낸다(§6.2). `TextWithElementSelected` · `Empty` 의 Up 은 `tapCount` 와 무관하게 `Deselect` 다.
 
@@ -576,13 +589,15 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | 4 | 첫 프레임에 이미 눌린 포인터가 2개 이상 | `ZoomPan` 에서 펌프 시작(§6.4) |
 | 5 | 나머지 — `Touch` · 손가락-펜 꺼짐 | hit 굳히기(§5) 뒤 엔진 경로 |
 
+**배치 모드의 pre-gate** — 배치 모드(대기 이미지 있음 — 첫 down 에서 provider 로 1회 읽는다)에서는 2 · 3 을 건너뛴다. 스타일러스 · 지우개 · 손가락-펜 · 마우스도 5 의 엔진 경로로 가서 `Idle` 1 갈래(`ImagePlacing`)가 받는다 — 포인터 종류와 무관하게 누른 곳에 배치한다. 1 과 4 는 그대로 먼저 선다(배치 모드에 들어가면 화면이 입력 모드를 `TextInput` 으로 되돌리므로 1 은 배치 모드에서 성립하지 않는다 — [Image Spec](/Docs/Specs/image/docunote-image-spec) §12.3). 배치 모드에서는 텍스트 선택을 접는 2 의 예외도 일어나지 않는다.
+
 그리기 경로(1 · 2)의 시작 게이트 · owner 사상 · 지우기는 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 · [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §4.4 이고, 그 경로의 2-finger 처분은 §9.1 이다.
 
-**Touch 전용** — 스타일러스 · 지우개 포인터는 pre-gate 2 에서 손글씨 경로로 가므로 엔진에 닿지 않는다. 텍스트 선택 핸들 grab · element 선택 · 조작 · pan · long-press 는 손가락 조작 표면이다.
+**Touch 전용** — 스타일러스 · 지우개 포인터는 pre-gate 2 에서 손글씨 경로로 가므로 엔진에 닿지 않는다(배치 모드는 예외 — 위). 텍스트 선택 핸들 grab · element 선택 · 조작 · pan · long-press 는 손가락 조작 표면이다.
 
 **지우개 끝의 현행** — `Eraser` 포인터는 손글씨 경로로 가지만, 그 경로는 포인터 종류를 받지 않고 펜 설정이 지우개일 때만 지운다 — 펜 설정이 지우개가 아니면 지우개 끝으로 문질러도 현재 펜으로 그린다.
 
-**마우스의 현행** — 마우스 포인터(키보드 커버 터치패드 포함)는 pre-gate 3 에서 무시된다 — 캔버스 위 클릭 · 끌기로 caret 을 놓거나 화면을 옮길 수 없다.
+**마우스의 현행** — 마우스 포인터(키보드 커버 터치패드 포함)는 pre-gate 3 에서 무시된다 — 캔버스 위 클릭 · 끌기로 caret 을 놓거나 화면을 옮길 수 없다. 배치 모드에서는 무시되지 않고 클릭한 곳에 이미지를 배치한다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:TextInput` · `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:ShapeDrawing` · `app/src/main/java/com/starpiece/docunote/presentation/input/ModeSelectionGuard.kt:shouldDeselectOnEnter` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:InputModeSaver` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:runStrokePath` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/GestureBoundaryConversions.kt:toPointerKind`
 
@@ -612,12 +627,13 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | 용어 | 정의 (이 컨텍스트에서의 의미) | 코드 대응 |
 |---|---|---|
 | grab base | down 시점에 한 번 굳힌 element 조작의 기준점 `(PageId, PointEMU)` — 두 성분이 같은 좌표계 쌍이다(INV-G8) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GrabBase.kt:GrabBase` |
-| pre-gate | 엔진을 부르기 전에 어댑터가 첫 down 을 도형 · 손글씨 · 무시 · 초기 2-finger · 엔진 경로로 가르는 분기(§11.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
-| 진행 상태 | 2-finger 승격 · 취소 때 종료 액션을 요구하는 상태 — `Handwriting` · `ShapeDrawing` · `ElementManipulating` · `SelectionDragging` | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureConflictResolver.kt:resolveConflict` |
-| terminal 액션 | 산출하면 그 전이가 `Idle` 로 끝나는 액션 12종(INV-G5) — 2-finger 승격의 종료 액션은 예외로 `ZoomPan` 에 머문다 | `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureInvariantTest.kt:GestureInvariantTest` |
+| pre-gate | 엔진을 부르기 전에 어댑터가 첫 down 을 도형 · 손글씨 · 무시 · 초기 2-finger · 엔진 경로로 가르는 분기(§11.1) — 배치 모드에서는 손글씨 · 무시 갈래를 건너뛴다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
+| 진행 상태 | 2-finger 승격 · 취소 때 종료 액션을 요구하는 상태 — `Handwriting` · `ShapeDrawing` · `ElementManipulating` · `SelectionDragging` · `ImagePlacing` | `app/src/main/java/com/starpiece/docunote/presentation/gesture/GestureConflictResolver.kt:resolveConflict` |
+| terminal 액션 | 산출하면 그 전이가 `Idle` 로 끝나는 액션 14종(INV-G5) — 2-finger 승격의 종료 액션은 예외로 `ZoomPan` 에 머문다 | `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureInvariantTest.kt:GestureInvariantTest` |
 | 2-펌프 | long-press deadline 으로 감싼 첫 펌프와 deadline 밖 둘째 펌프로 나눈 입력 펌프(§8.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/PumpDecision.kt:PumpPhase` |
 | tap 사슬 | 연속 tap 의 누적 횟수를 gesture 사이에 이어 가는 어댑터 상태(§10) — 엔진은 그 결과인 `tapCount` 정수만 안다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` |
-| 어댑터 상주 판정 | 엔진 밖, 입력 어댑터 안에서 내려지는 판정 — §1.2 목록 8항 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
+| 어댑터 상주 판정 | 엔진 밖, 입력 어댑터 안에서 내려지는 판정 — §1.2 목록 9항 |
+| 배치 세션 | 배치 누르기 한 번의 어댑터 상태 — 누르기가 페이지 안이었는지(활성)와 마지막 고스트 점. 엔진의 배치 액션 4종을 콜백으로 옮긴다(§7.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:PlacementGestureSession` | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
 
 ---
 
@@ -630,7 +646,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | 엔진은 판정만 하고 문서 변경은 실행처의 dispatch 로 수렴한다(§1.1 · §7.1) |
 | [ADR-0013](/Docs/Decisions/ADR-0013-ViewportCenterPivot채택) | Viewport center-pivot 채택 | `ViewportTransform` 의 zoom pivot 을 viewport 중앙 기준으로 보정하는 실행(§7.1) |
 | [ADR-0014](/Docs/Decisions/ADR-0014-제스처엔진presentation귀속) | 제스처 엔진 presentation 귀속 (판정 / 라우팅 / 실행 3단 분리) | 엔진의 배치 · 순수성(INV-G1) · 3단 분리(§1.1) · 확장 경계(§12)의 결정 근거. 이 결정이 근거로 든 "엔진이 `InputMode` 에 의존한다" 는 문법상 성립하지만, 그 의존이 걸린 분기(`Idle` `PointerDown` 의 도형 갈래)는 §6.4 에서 production 도달 불가다 |
-| [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | down 에 굳히는 것은 컨텍스트 7 필드뿐이고 문서 · viewport 는 실행 시점마다 provider 로 새로 읽는다(§5.1) |
+| [ADR-0024](/Docs/Decisions/ADR-0024-gesture경로document신선도의provider승격) | gesture 경로 document 신선도의 provider 승격 | down 에 굳히는 것은 컨텍스트 8 필드뿐이고 문서 · viewport 는 실행 시점마다 provider 로 새로 읽는다(§5.1) |
 | [ADR-0080](/Docs/Decisions/ADR-0080-텍스트선택수명의맥락이탈트리거확장) | 텍스트 선택 수명의 맥락 이탈 트리거 확장 | pre-gate 손글씨 갈래가 엔진 도달 전에 텍스트 선택을 접는 예외(§11.1) |
 | [ADR-0081](/Docs/Decisions/ADR-0081-element선택중본문longpress의해제후단어선택) | 요소 선택 중 본문 길게 누르기의 해제 후 단어 선택 | `TextWithElementSelected` hit 와 `[ElementDeselect, TextLongPress]` 순서(§5.2 · §7.2) |
 | [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) | IME 세션 활성 축 도입 | tap 실행의 통지와 페이지 밖 지점 선택의 무시(§7.1 · §7.3) — 세션 규칙 정본 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8 |
@@ -641,9 +657,10 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기 · 지우기 drag 경로의 owner band 구속 | pre-gate 뒤 그리기 경로의 지우기 이탈 프레임 처분 — 정본 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 |
 | [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) | 선택 element 의 page-agnostic 조작 도달성 | hit 해상의 핸들 · 본체 재-grab 과 첫 선택의 페이지 사각형 한정(§5.3), grab base 의 owner 쌍(INV-G8) |
 | [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) | 그리기 drag 의 owner 기준 연속 사상 | 그리기 경로의 시작 게이트와 좌표 사상 — 정본 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 · [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §4.4 |
-| [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §5.3 1단계 핸들 판정이 문서 밖에서도 성립(본체 4단계는 3단계 뒤라 문서 안 한정 — 순서 무변경), `Empty` 행의 핸들 예외 |
+| [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §5.3 1단계 핸들 판정이 문서 밖에서도 성립(본체 4단계는 3단계 뒤라 문서 안 한정 — 순서 무변경), `Empty` 행의 핸들 예외, §7.1 `PlacementMove` 가 문서 밖에서 가까운 끝 페이지로 이어지는 규칙(적용) |
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 | hit 해상 1 단계의 dp → EMU 환산과 최근접 판정(§5.3) — 규격 정본 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 |
 | [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 | hit 해상 5 단계(§5.3) — 후보 술어 정본 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §28.4 |
+| [ADR-0165](/Docs/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) | 이미지 삽입의 탭 배치 모드와 누른 페이지 대상 | 상태 `ImagePlacing` · 배치 액션 4종 · 컨텍스트 `placementActive`(§5.1 · §6 · §7.1), 배치 모드의 pre-gate 예외(§11.1), 2-finger 승격의 고스트 거두기와 배치 모드 유지(§9.1), 페이지 밖 누르기 무시(§7.1) — 배치 규칙 정본 [Image Spec](/Docs/Specs/image/docunote-image-spec) §12 |
 | [ADR-0149](/Docs/Decisions/ADR-0149-제스처판정규칙의제스처Spec소유와어댑터상주판정공시) | 제스처 판정 규칙의 제스처 Spec 소유와 어댑터 상주 판정 공시 | 본 문서의 범위(판정 규칙 · 엔진-어댑터 경계 계약) · 어댑터 상주 판정 목록(§1.2) · 전이표 소유(§6.2) · 도달성 공시(§6.4) |
 
 ---
@@ -660,4 +677,4 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | 입력 모드 · 모드 전환 정책 | `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt` · `app/src/main/java/com/starpiece/docunote/presentation/input/ModeSelectionGuard.kt` |
 | 포인터 종류 | `app/src/main/java/com/starpiece/docunote/domain/common/input/PointerKind.kt` |
 | 경계 변환(플랫폼 입력 → 엔진 어휘) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/GestureBoundaryConversions.kt` |
-| 입력 어댑터(펌프 · pre-gate · hit 해상 · tap 사슬 · 액션 실행) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt` |
+| 입력 어댑터(펌프 · pre-gate · hit 해상 · tap 사슬 · 배치 점 해상 · 액션 실행) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt` |
