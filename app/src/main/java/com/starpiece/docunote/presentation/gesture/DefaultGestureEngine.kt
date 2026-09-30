@@ -121,12 +121,16 @@ class DefaultGestureEngine : GestureEngine {
     /**
      * [GestureState.Idle] 전이.
      *
-     * [GestureEvent.PointerDown] 만 의미 있는 전이를 만든다(분기 순서 = 어댑터 pre-gate 순서):
+     * [GestureEvent.PointerDown] 만 의미 있는 전이를 만든다(2~5 의 순서 = 어댑터 pre-gate 순서):
      * 1. [GestureContext.placementActive] → [GestureState.ImagePlacing] (`PlacementStart`) — 포인터 종류 무관.
      * 2. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`ShapeDrawStart`).
      * 3. 손글씨(Stylus / Eraser / 손가락-펜) → [GestureState.Handwriting] (`StrokeStart`).
      * 4. Touch & !손가락-펜 → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
      * 5. 그 외(Mouse / Unknown) → [GestureState.Idle] (`None`, 어댑터 skip).
+     *
+     * 1 은 pre-gate 가 아니라 어댑터가 baking 한 컨텍스트다. 어댑터는 도형 pre-gate 를 이 컨텍스트보다 먼저
+     * 세우므로(손글씨·Mouse pre-gate 만 배치 모드에서 건너뛴다), 도형 모드와 배치 모드가 함께 켜진 down 은
+     * 엔진에 오지 않고 도형 그리기로 간다.
      *
      * 그 외 이벤트(Move / Up / Timeout)는 down 없는 상태이므로 no-op.
      */

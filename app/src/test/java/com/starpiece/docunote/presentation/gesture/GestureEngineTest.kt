@@ -794,7 +794,7 @@ class GestureEngineTest : BaseTest() {
     // ════════════════════════════════════════════════════════════════════════════
 
     @Test
-    fun `process is referentially transparent across all 48 cells`() {
+    fun `process is referentially transparent across all 54 cells`() {
         val states = listOf(
             GestureState.Idle,
             singleTouch,
@@ -803,7 +803,8 @@ class GestureEngineTest : BaseTest() {
             handwriting,
             shapeDrawing,
             elementManipulating,
-            selectionDragging
+            selectionDragging,
+            imagePlacing
         )
         val events = listOf(
             down(p10, PointerKind.Touch),
@@ -821,7 +822,8 @@ class GestureEngineTest : BaseTest() {
             ctx(hitTarget = HitTarget.SelectionHandle(SelectionEdge.Start)),
             ctx(inputMode = InputMode.ShapeDrawing, shapeAvailable = true),
             ctx(pointerKind = PointerKind.Stylus),
-            ctx(hitTarget = HitTarget.Text, tapCount = 2)
+            ctx(hitTarget = HitTarget.Text, tapCount = 2),
+            ctx(placementActive = true)
         )
 
         for (s in states) {
@@ -838,7 +840,7 @@ class GestureEngineTest : BaseTest() {
 
     @Test
     fun `every transition yields at least one action`() {
-        // 48 셀 + 분기 전수에서 actions 가 비지 않음(항상 None 이상) — 어댑터 라우팅 누락 방지.
+        // 54 셀 + 분기 전수에서 actions 가 비지 않음(항상 None 이상) — 어댑터 라우팅 누락 방지.
         val states = listOf(
             GestureState.Idle,
             singleTouch,
@@ -847,14 +849,18 @@ class GestureEngineTest : BaseTest() {
             handwriting,
             shapeDrawing,
             elementManipulating,
-            selectionDragging
+            selectionDragging,
+            imagePlacing
         )
         val events = listOf(down(p10), move(pFar), up(p10), timeout(), multi(), GestureEvent.Cancel)
+        val contexts = listOf(ctx(hitTarget = elementHit()), ctx(placementActive = true))
 
         for (s in states) {
             for (e in events) {
-                val t = engine.process(s, e, ctx(hitTarget = elementHit()))
-                assertThat(t.actions).isNotEmpty()
+                for (c in contexts) {
+                    val t = engine.process(s, e, c)
+                    assertThat(t.actions).isNotEmpty()
+                }
             }
         }
     }
