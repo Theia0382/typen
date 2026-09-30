@@ -60,6 +60,11 @@ import org.robolectric.annotation.Config
  * - **시작 게이트**(D7=A) — 그리기·지우기의 시작은 페이지 사각형 안 down 에서만 일어난다. first hit
  *   직후 그 지점이 페이지 사각형 밖이면(`isTapOutsidePageRect`) 아무 것도 시작하지 않고
  *   [EditorInputLayer]의 `onTapOutsidePage` 를 호출한 뒤 종료한다(여백 tap ① 과 같은 처분).
+ * - **문서 위 · 아래 밖**(G16-6 · 7 · 8) — owner 기준 사상은 첫 page 위 · 마지막 page 아래에서도 좌표를
+ *   내므로 손글씨는 그 점을 누적하고 도형은 같은 축별 clamp 를 받는다(아래 → 아랫변, 위 → 윗변).
+ *   지우개는 band 판정(page-local 역변환)을 쓰므로 문서 밖 프레임은 지우기 · 커서 갱신을 건너뛰고
+ *   커서를 숨기지 않는다. 아래 leg 는 노드 안의 문서 아래 띠를, 위 leg 는 표시를 200 px 내린 transform
+ *   으로 만든 노드 안의 문서 위 띠를 쓴다.
  *
  * # 주입 경로
  *
@@ -601,10 +606,91 @@ class DrawPathBandExitGuardTest : BaseTest() {
             .containsExactly("erase", "cursor", "erase", "cursor").inOrder()
     }
 
+    // ============================================================
+    // G16-6 · 7 위쪽 — 첫 페이지 위(content Y < 0) 프레임.
+    //   표시를 200 px 내린 transform(배율 1 · offsetY −200 → content y = 화면 y − 200)으로 첫 페이지
+    //   윗변을 노드 y 200 에 두어, 노드 안 화면 y 100 이 문서 위 띠(content y −100)가 된다.
+    // ============================================================
+
+    /**
+     * G16-6 도형 그리기(위) — 첫 페이지 안 화면 (300, 300) = content (300, 100) 에서 시작해 끝점을 문서 위 띠
+     * 화면 (400, 100) = content (400, −100) 으로 끈다. 그 프레임의 끝점은 x 가 포인터(400 px = 5,080,000)를
+     * 따르고 y 는 owner 사각형 윗변 0 으로 clamp 된다.
+     */
+    @Test
+    fun `G16-6 shape drag above the first page still follows horizontally`() {
+        val document = twoA5PageDoc()
+
+        val shapeVm = mockk<ShapeViewModel>(relaxed = true)
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+
+        val updatePoints = mutableListOf<PointEMU>()
+        every { shapeVm.updateDrawing(capture(updatePoints)) } returns Unit
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.ShapeDrawing,
+            penConfig = PenConfig(),
+            shapeViewModel = shapeVm,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm,
+            transformState = documentShiftedDown
+        ) {
+            down(Offset(downX, 300f))
+            moveTo(Offset(400f, 100f))
+            up()
+        }
+
+        verify(exactly = 1) { shapeVm.startDrawing(document.pages[0].id, any()) }
+        assertThat(updatePoints).containsExactly(PointEMU(5_080_000L, 0L))
+    }
+
+    /**
+     * G16-7 손글씨(위) — 첫 페이지 안 content (300, 100) 에서 시작해 문서 위 띠 content (300, −100) 으로
+     * 나갔다가 content (300, 200) 으로 돌아온다. 문서 밖 점(owner-local y = −100 × 12,700 = −1,270,000)이
+     * 누적되고 재진입 점(200 × 12,700 = 2,540,000)이 그 뒤에 온다(px→EMU 절삭 ±1).
+     */
+    @Test
+    fun `G16-7 stroke drag above the first page keeps the out-of-document point`() {
+        val document = twoA5PageDoc()
+
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val editorVm = mockk<EditorViewModel>(relaxed = true)
+
+        val continuedPoints = mutableListOf<StrokePoint>()
+        every { hwVm.continueLiveStroke(capture(continuedPoints)) } returns Unit
+
+        hostAndDrag(
+            document = document,
+            inputMode = InputMode.ShapeDrawing,
+            penConfig = PenConfig(penType = PenType.PEN),
+            shapeViewModel = null,
+            handwritingViewModel = hwVm,
+            editorViewModel = editorVm,
+            transformState = documentShiftedDown
+        ) {
+            down(Offset(downX, 300f))
+            moveTo(Offset(downX, 100f))
+            moveTo(Offset(downX, 400f))
+            up()
+        }
+
+        verify(exactly = 1) { hwVm.startLiveStroke(document.pages[0].id, any()) }
+        assertThat(continuedPoints).hasSize(2)
+        continuedPoints.forEach { assertThat(it.x).isEqualTo(downEmu) }
+        assertThat(continuedPoints[0].y).isIn(com.google.common.collect.Range.closed(-1_270_001L, -1_269_999L))
+        assertThat(continuedPoints[1].y).isIn(com.google.common.collect.Range.closed(2_539_999L, 2_540_001L))
+    }
+
+    /** 배율 1 · offsetY −200 — content y = 화면 y − 200 (첫 페이지 윗변이 노드 y 200). */
+    private val documentShiftedDown = TransformState(offsetY = -200f)
+
     /**
      * 실 [EditorInputLayer] 를 px 고정 노드에 호스팅하고 [touch] 를 주입해 그리기/지우기 helper
      * 를 구동한다. [ViewportManagerImpl] 을 실 resolver 로 결합(band-resolution 실 구동) —
-     * [ElementCreationAttributionTest.hostAndDrag] 원형.
+     * [ElementCreationAttributionTest.hostAndDrag] 원형. [transformState] 는 표시 변환(기본 IDENTITY —
+     * content pixel == 노드 pixel).
      */
     private fun hostAndDrag(
         document: Document,
@@ -614,6 +700,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
         handwritingViewModel: HandwritingViewModel,
         editorViewModel: EditorViewModel,
         onTapOutsidePage: () -> Unit = {},
+        transformState: TransformState = TransformState.IDENTITY,
         touch: TouchInjectionScope.() -> Unit
     ) {
         // P111 — EditorInputLayer 손글씨 pre-gate 가 이 레이어에 첫 VM selection read 를
@@ -638,7 +725,7 @@ class DrawPathBandExitGuardTest : BaseTest() {
                     handwritingViewModel = handwritingViewModel,
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = viewportManager,
-                    transformStateProvider = { TransformState.IDENTITY },
+                    transformStateProvider = { transformState },
                     dpi = dpi,
                     tickClock = { composeTestRule.mainClock.currentTime },
                     onTapOutsidePage = onTapOutsidePage,

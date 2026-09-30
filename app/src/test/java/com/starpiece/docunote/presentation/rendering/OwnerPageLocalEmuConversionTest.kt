@@ -35,11 +35,12 @@ import org.robolectric.RobolectricTestRunner
  * - **cross-band 음수 Y**: pointer 가 owner page **위** (앞선 band) 를 가리키면 clamp 없이 음수
  *   owner-local Y 를 산출 (page-local 이 0 으로 절단하는 것과 대비).
  * - **null 경계**: owner page 미소속(과 빈 pages)만 null — 문서 위 · 아래 밖도 owner 기준 좌표
- *   (`contentPixelToContentGlobalEMU` 와 대칭 — grab·drag 일관 정지).
+ *   (`contentPixelToContentGlobalEMU` 와 같은 연속 좌표 — 핸들 grab 과 drag 가 문서 밖에서도 같은
+ *   좌표계를 쓴다).
  *
  * **replica 금지**: 합성 forward 산식을 재유도하지 않는다. 기존 `contentPixelToPageLocalEMU` 와의
- * 구조적 대비 · 부호 · null 경계만 단언한다. 본 심볼은 baseline 신규라 RED→GREEN 재발방지 가드로
- * 쓰지 않는다 (`resolveHit` 경유 가드는 별도).
+ * 구조적 대비 · 부호 · null 경계를 단언하고, 문서 위 · 아래 밖 두 leg 는 수기 리터럴(원점 px 왕복
+ * 절삭 ±1 EMU)로 좌표를 단언한다 — 문서 밖 연속 좌표 계약의 가드다(`resolveHit` 경유 핸들 가드는 별도).
  */
 @RunWith(RobolectricTestRunner::class)
 class OwnerPageLocalEmuConversionTest : BaseTest() {
@@ -107,7 +108,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         val ownerPageId = document.pages[1].id
 
-        // 첫 page band 안 (owner page top 위) pointer — 문서 extent 안이라 non-null.
+        // 첫 page band 안 (owner page top 위) pointer.
         val cx = 300f
         val cy = 200f
 

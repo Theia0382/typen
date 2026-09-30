@@ -71,12 +71,15 @@ import org.junit.Test
  * - **AC4 — owner=band 비회귀**: 단일 page 와 다중 page(page-index≥1, cumulativeTop>0) owner=band
  *   이동의 net Δ 가 동일 pixel 변위의 [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다 — cumulativeTop
  *   원점이 frame-delta 에서 상쇄됨(§2.3 동치, R12)을 page-index 불변성으로 인코딩한다.
+ * - **문서 위 · 아래 밖 (G16)**: 포인터가 첫 page 위 · 마지막 page 아래로 나가도 이동 · 리사이즈 ·
+ *   회전 · crop 이 매 프레임 산식에 넘어가, 닿은 축만 페이지 변(잉크 경계)에서 멈추고 다른 축은 포인터를
+ *   따른다(좌우 벽과 같은 규칙). 되돌림은 잡은 지점까지 와야 벽에서 떨어진다.
  *
  * # oracle 원칙
  *
  * net Δ 기대값은 [CoordinateSystem.pixelToEMU] (좌표 변환 SSoT) 재사용으로만 유도하며 cumulativeTop
  * 합성 산식을 재유도(replica)하지 않는다. 이동 활성 여부는 controller spy 호출 카운트로 관측한다
- * (freeze 이면 0회).
+ * (freeze 이면 0회). G16 leg 의 잉크 경계 · 회전 각 기대값은 수기 리터럴이다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ElementDragAlignmentTest : BaseTest() {

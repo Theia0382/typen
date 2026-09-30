@@ -839,12 +839,14 @@ internal fun textMultiTapUnit(count: Int): TextSelectionUnit = when (count) {
  *
  * 1. page-agnostic 핸들 판정 — content-pixel → page-local EMU 변환(step2) **앞**에서, 선택된 element 의
  *    owner page 기준 unclamped 좌표([resolveSelfHandle])로 [ElementTransformController.findHandleAt]
- *    를 호출한다. owner page 밖(cross-band / 수평 page-out)으로 돌출한 핸들도 포착한다. 핸들이 잡히면
- *    [HitTarget.Element] (grabbedHandle non-null). shape → image 순서 무영향(전역 단일 선택).
- * 2. content-pixel → page-local EMU 변환. miss(어느 page 도 hit X) → [HitTarget.Empty].
+ *    를 호출한다. owner page 밖(cross-band · 문서 위/아래 밖 / 수평 page-out)으로 돌출한 핸들도
+ *    포착한다. 핸들이 잡히면 [HitTarget.Element] (grabbedHandle non-null). shape → image 순서
+ *    무영향(전역 단일 선택).
+ * 2. content-pixel → page-local EMU 변환. miss(어느 page 도 hit X — 문서 위 · 아래 밖) → [HitTarget.Empty].
  * 3. self-body 판정 — 선택된 element 의 재-grab body([resolveSelfBody], handle 과 동일한 owner-local
  *    unclamped 사상). hit → [HitTarget.Element] (grabbedHandle null). page 를 넘어선 돌출부(세로·
- *    수평)도 실 기하 안이면 재-grab 된다.
+ *    수평)도 실 기하 안이면 재-grab 된다. 단 문서 위 · 아래 밖 down 은 step2 에서 이미 Empty 라 본체는
+ *    잡히지 않는다 — 문서 밖으로 돌출한 선택 element 는 핸들(step1)만 잡힌다.
  * 4. first-select body 판정 — 미선택 element 첫 tap. [ElementControllerSet.resolve] 의 hit
  *    (단, select 람다 미실행)을 먼저 구하고, hit 을 찾은 경우에 한해 페이지 사각형 안
  *    (`isTapOutsidePageRect` false)일 때 [HitTarget.Element] (grabbedHandle null) — 사각형 밖
@@ -899,10 +901,10 @@ internal fun resolveHit(
     selectionHandleHitRadiusPx: Float = 0f
 ): HitTarget {
     // 1. page-agnostic 핸들 grab — firstHit null-guard 앞. 선택 element 존재 시 crop/resize/rotation
-    //    핸들을 owner-page-local unclamped 좌표로 판정하므로, owner page 밖(cross-band / 수평 page-out)
-    //    으로 돌출한 핸들도 포착한다(band-search + clamp 를 우회). shape→image 순서는 cross-type 단일
-    //    선택 불변(전역 최대 1개 선택)으로 결과에 무영향. 핸들 미명중이면 각 controller 가 null 을 반환해
-    //    이하 body/first-select/deselect 라우팅으로 정상 fall-through 한다.
+    //    핸들을 owner-page-local unclamped 좌표로 판정하므로, owner page 밖(cross-band · 문서 위/아래
+    //    밖 / 수평 page-out)으로 돌출한 핸들도 포착한다(band-search + clamp 를 우회). shape→image 순서는
+    //    cross-type 단일 선택 불변(전역 최대 1개 선택)으로 결과에 무영향. 핸들 미명중이면 각 controller 가
+    //    null 을 반환해 이하 body/first-select/deselect 라우팅으로 정상 fall-through 한다.
     if (elementControllers != null) {
         // 화면 상수 hit 반경·회전 오프셋 — 24 dp·40 dp 화면 규격을 표시 시점 배율(scale)로 EMU
         // 역보정한다(screenLengthToPageLocalEmu = px/scale 를 EMU 화). 저배율(scale<1)에서 EMU
@@ -1205,8 +1207,9 @@ private fun resolveSelfHandle(
  * 공유한다 — page-keyed lookup 은 수행하지 않는다.
  *
  * **정의역**: 선택 element 가 owner page 위 · 아래로 돌출한 부분(문서 안의 다른 band 에서도 발화 —
- * 세로. 문서 위 · 아래 밖 부분은 [resolveHit] step2 가 먼저 Empty 라 닿지 않는다)뿐 아니라, owner page 폭 좌우로 돌출한 부분(같은 band 라도 발화 — 수평. page-local 변환의
- * X clamp 로 band-local 판정은 그 구간에서 절단되지만 owner-local 은 절단되지 않는다)까지 실
+ * 세로. 문서 위 · 아래 밖 부분은 [resolveHit] step2 가 먼저 Empty 라 닿지 않는다)뿐 아니라, owner
+ * page 폭 좌우로 돌출한 부분(같은 band 라도 발화 — 수평. page-local 변환의 X clamp 로 band-local
+ * 판정은 그 구간에서 절단되지만 owner-local 은 절단되지 않는다)까지 실
  * 기하 안이면 hit 한다. **선택된 element 에 한정**한다 — 미선택 element 의 첫 body-tap
  * 선택(first-select)은 이 함수를 경유하지 않고 [resolveHit] step4 의 page-keyed
  * [ElementControllerSet.resolve] 로 처리된다.
