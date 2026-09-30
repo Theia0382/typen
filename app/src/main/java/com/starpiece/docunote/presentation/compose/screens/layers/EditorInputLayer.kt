@@ -3290,7 +3290,7 @@ internal fun executeElementGrab(
     session.previousHit = grabGlobal
     // 페이지 전환 판정 기준 seed — grab 지점이 놓인 band. owner 밖 band 에서 다시 잡은 선택
     // element(돌출부 재-grab)는 owner 가 아니라 이 band 가 기준이라, 포인터가 경계를 넘기 전에는
-    // 페이지가 바뀌지 않는다.
+    // 페이지가 바뀌지 않는다. 문서 위 · 아래 밖으로 돌출한 핸들을 잡았으면 가까운 끝 페이지가 seed 다.
     session.pointerBandPageId = pointerBandOf(grabGlobal, documentProvider, inputCoordinateResolver, dpi)
     controller.beginTransform()
     // rotation center (owner-local anchor) → content-global : grab base 의 라이브 owner pageId 재사용.
@@ -3514,21 +3514,25 @@ private fun reattributeOwnerToPointerBand(
 /**
  * content-global EMU 점이 놓인 band(세로 누적으로 고른 page) — [InputCoordinateResolver.contentPixelToPageLocalEMU]
  * 를 IDENTITY transform 으로 불러(content pixel 이 곧 content-global) 그 `pageId` 를 돌려준다. band 는
- * 세로 위치로만 정해지므로 X 가 좁은 페이지 옆 회색이어도 그 행의 페이지다. 문서 세로 extent 밖이면
- * null.
+ * 세로 위치로만 정해지므로 X 가 좁은 페이지 옆 회색이어도 그 행의 페이지다. 점이 문서 위 · 아래 밖이면
+ * 가까운 끝 페이지(첫 page 위 → 첫 page, 마지막 page 아래 → 마지막 page)다 — 이동 중 포인터가 한 프레임에
+ * 첫 page band 를 건너뛰어 문서 위로 나가도 포인터가 있는 쪽 페이지로 옮겨 간다. 빈 문서면 null.
  */
 private fun pointerBandOf(
     pointGlobal: PointEMU,
     documentProvider: () -> Document,
     inputCoordinateResolver: InputCoordinateResolver,
     dpi: Float
-): PageId? = inputCoordinateResolver.contentPixelToPageLocalEMU(
-    document = documentProvider(),
-    contentX = CoordinateSystem.emuToPixel(pointGlobal.x, dpi),
-    contentY = CoordinateSystem.emuToPixel(pointGlobal.y, dpi),
-    dpi = dpi,
-    transformStateProvider = { TransformState.IDENTITY },
-    transformOriginScreenXProvider = { 0f },
-    transformOriginScreenYProvider = { 0f }
-)?.pageId
+): PageId? =
+    inputCoordinateResolver.contentPixelToPageLocalEMU(
+        document = documentProvider(),
+        contentX = CoordinateSystem.emuToPixel(pointGlobal.x, dpi),
+        contentY = CoordinateSystem.emuToPixel(pointGlobal.y, dpi),
+        dpi = dpi,
+        transformStateProvider = { TransformState.IDENTITY },
+        transformOriginScreenXProvider = { 0f },
+        transformOriginScreenYProvider = { 0f }
+    )?.pageId
+        // band 판정 null = 문서 위 · 아래 밖(또는 빈 문서) — Y 부호로 끝 페이지를 고른다.
+        ?: if (pointGlobal.y < 0L) documentProvider().pages.firstOrNull()?.id else documentProvider().pages.lastOrNull()?.id
 
