@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.document.model.inkBoundsEmu
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
+import com.starpiece.docunote.domain.layout.WallSlide
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -43,12 +44,14 @@ import kotlin.math.sin
 /**
  * 회전 이미지 crop 이 벽에 닿으면 벽 쪽으로 미는 성분만 멈추고 다른 성분은 손가락을 따른다 — 원본 끝(더 넓힐 수 없는
  * frame 한계)에 닿기 전까지는 따라가고, 원본 끝과 페이지 벽에 함께 걸리면 그 모양에서 멈춘다. 페이지 벽이 없으면
- * 지금처럼 원본 끝에 닿은 변만 멈추고 다른 변은 따라간다.
+ * 원본 끝에 닿은 변만 멈추고 다른 변은 따라간다(포인터를 그대로 쓴 crop 창).
  *
  * - **원본 끝까지 추종**: 벽을 따라 끄는 동안 따라가는 성분이 손가락을 따르고, 창의 변이 원본 끝에 닿으면 멈춘다.
  * - **원본 끝 + 벽 = 멈춤**: 두 곳에 모두 닿으면 창이 그대로다(원본 끝에서 도로 내려오지 않는다).
  * - **벽이 없으면 그대로**: 결과가 포인터를 그대로 쓴 crop 창과 같다.
  * - **연속**: 결과 창 네 모서리의 프레임 간 이동이 포인터 이동의 상한 배수를 넘지 않는다.
+ * - **이동 한도**: 드문 전환에서 결과 이동을 포인터 이동의 두 배로 묶어 튀지 않는 대신 뒤처질 수 있다 — 그 빈도와, 벽 쪽으로
+ *   끄는 동안 뒤처진 채로도 벽에 닿아 있음을 본다.
  *
  * A4 세로(오른쪽 벽 7,560,000). 이미지는 테두리 없음(잉크 돌출 0). 1프레임 s = 57,150 EMU.
  */
@@ -186,28 +189,106 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         }
     }
 
-    /** crop 되돌아가는 경로 300회 — 튐 없음 · 엄격 허용 · 경로 끝 창이 출발점 쪽 포인터 창이 아닌 조작 1% 이하. */
+    /**
+     * crop 되돌아가는 경로(바깥 25 → 옆 25 → 옆 되돌림 25 → 출발점 쪽 25) — 튐 없음 · 엄격 허용 · 경로 끝 창이 출발점 쪽
+     * 포인터 창이 아닌 조작(이동 한도가 만든 뒤처짐을 경로 끝까지 따라잡지 못함) 1% 이하. 시드 하나(300회)의 그 비율은
+     * 시드에 따라 0 ~ 1.3% 로 흔들려 1% 문턱을 넘나들므로, 시드 일곱 개(2,100회)의 합계로 잰다.
+     */
     @Test
     fun `G14-6 random crop return paths never jump`() = runTest {
-        val rnd = Random(4402L)
+        var runs = 0
         var over = 0
         var notBack = 0
         val worst = StringBuilder()
-        repeat(300) { t ->
-            val (image, handle, grab) = randomCrop(rnd)
-            val a1 = rnd.nextDouble() * 2 * Math.PI; val m1 = 0.5 + rnd.nextDouble() * 1.5
-            val a2 = rnd.nextDouble() * 2 * Math.PI; val m2 = 0.3 + rnd.nextDouble() * 1.2
-            val s1 = cos(a1) * m1 to sin(a1) * m1
-            val s2 = cos(a2) * m2 to sin(a2) * m2
-            val pts = path(listOf(s1, s2, -s2.first to -s2.second, -s1.first to -s1.second), 25)
-            val results = crop(image, handle, grab, pts)
-            assertAllowed("cz$t", image, results)
-            val ratio = maxRatio(image, results, pts)
-            if (ratio > 2.5) { over++; worst.append(" cz$t=${"%.2f".format(ratio)}") }
-            if (!same(results.last().bounds, pointerWindow(image, handle, grab, pts.last()), 2L)) notBack++
+        for (seed in RETURN_SEEDS) {
+            val rnd = Random(seed)
+            repeat(300) { t ->
+                val (image, handle, grab) = randomCrop(rnd)
+                val a1 = rnd.nextDouble() * 2 * Math.PI; val m1 = 0.5 + rnd.nextDouble() * 1.5
+                val a2 = rnd.nextDouble() * 2 * Math.PI; val m2 = 0.3 + rnd.nextDouble() * 1.2
+                val s1 = cos(a1) * m1 to sin(a1) * m1
+                val s2 = cos(a2) * m2 to sin(a2) * m2
+                val pts = path(listOf(s1, s2, -s2.first to -s2.second, -s1.first to -s1.second), 25)
+                val results = crop(image, handle, grab, pts)
+                assertAllowed("s$seed cz$t", image, results)
+                val ratio = maxRatio(image, results, pts)
+                if (ratio > 2.5) { over++; worst.append(" s$seed cz$t=${"%.2f".format(ratio)}") }
+                if (!same(results.last().bounds, pointerWindow(image, handle, grab, pts.last()), 2L)) notBack++
+                runs++
+            }
         }
         assertEquals("2.5배 넘게 튄 조작 수 —$worst", 0, over)
-        assertTrue("경로 끝 창이 출발점 쪽 포인터 창이 아닌 조작 $notBack / 300 이 1% 이하여야 한다", notBack <= 3)
+        assertTrue("경로 끝 창이 출발점 쪽 포인터 창이 아닌 조작 $notBack / $runs 이 1% 이하여야 한다", notBack * 100 <= runs)
+    }
+
+    /**
+     * 이동 한도(결과 이동 ≤ 포인터 이동 2배)의 crop 수용 범위 — 직선 드래그 80프레임과 바깥에서 끝나는 경로(바깥 25 → 옆 25 →
+     * 옆 되돌림 25)를 각각 시드 세 개 × 300회 돌려, 직선에서 한도가 작동한 프레임이 1% 이하, 손을 떼는 순간 표시 결과가 규칙
+     * 결과보다 512 EMU 넘게 뒤처진 조작이 각 모음에서 1% 이하이고, 그때도 표시 결과의 잉크 경계가 벽에 닿아 있다.
+     *
+     * 규칙 결과(이동 한도 전)는 controller 가 드러내지 않으므로 같은 후보 산식(로컬 역변환 차분 → `adjustCropRect` →
+     * `rebuildCropped`)의 경계 함수로 [ElementPagePlacement.wallSlideRule] · [ElementPagePlacement.wallSlideDelta] 를 직접
+     * 돌린다. 이 직접 경로가 controller 와 같은 결과를 내는지 25회마다 controller 로 다시 돌려 확인한다.
+     */
+    @Test
+    fun `G14-6 crop move limit rarely engages and lag at release stays on the wall`() = runTest {
+        data class Stat(var runs: Int = 0, var frames: Int = 0, var limited: Int = 0, var lagging: Int = 0, var offWall: Int = 0)
+        fun TestScope.measure(stat: Stat, label: String, image: ImageElement, handle: HandlePosition, grab: PointEMU, pts: List<PointEMU>) {
+            val reference = image.inkBoundsEmu()
+            val boundsAt = { x: Long, y: Long -> candidate(image, handle, grab, x, y).inkBoundsEmu() }
+            var previous: WallSlide? = null
+            var rule: WallSlide? = null
+            for (p in pts) {
+                rule = ElementPagePlacement.wallSlideRule(p.x, p.y, reference, A4, boundsAt, previous)
+                val shown = ElementPagePlacement.wallSlideDelta(p.x, p.y, reference, A4, boundsAt, previous)
+                if (shown.delta != rule.delta) stat.limited++
+                stat.frames++
+                previous = shown
+            }
+            val shown = candidate(image, handle, grab, previous!!.delta.x, previous.delta.y)
+            if (stat.runs % 25 == 0) {
+                assertEquals("$label 직접 경로가 controller 결과와 같아야 한다", crop(image, handle, grab, pts).last().bounds, shown.bounds)
+            }
+            stat.runs++
+            val ruled = candidate(image, handle, grab, rule!!.delta.x, rule.delta.y)
+            val lag = window(shown).zip(window(ruled)).maxOf { (a, b) -> hypot((a.x - b.x).toDouble(), (a.y - b.y).toDouble()) }
+            if (lag > 512.0) {
+                stat.lagging++
+                val ink = shown.inkBoundsEmu()
+                val touching = ink.left <= SLACK || ink.top <= SLACK || A4.right - ink.right <= SLACK || A4.bottom - ink.bottom <= SLACK
+                if (!touching) stat.offWall++
+            }
+        }
+
+        val straightStat = Stat()
+        for (seed in STRAIGHT_LAG_SEEDS) {
+            val rnd = Random(seed)
+            repeat(300) { t ->
+                val (image, handle, grab) = randomCrop(rnd)
+                val ang = rnd.nextDouble() * 2 * Math.PI
+                val mag = 0.5 + rnd.nextDouble() * 1.5
+                measure(straightStat, "s$seed cz$t", image, handle, grab, straight(mag * cos(ang), mag * sin(ang), 80))
+            }
+        }
+        val outStat = Stat()
+        for (seed in OUTGOING_LAG_SEEDS) {
+            val rnd = Random(seed)
+            repeat(300) { t ->
+                val (image, handle, grab) = randomCrop(rnd)
+                val a1 = rnd.nextDouble() * 2 * Math.PI; val m1 = 0.5 + rnd.nextDouble() * 1.5
+                val a2 = rnd.nextDouble() * 2 * Math.PI; val m2 = 0.3 + rnd.nextDouble() * 1.2
+                val s1 = cos(a1) * m1 to sin(a1) * m1
+                val s2 = cos(a2) * m2 to sin(a2) * m2
+                measure(outStat, "s$seed cz$t", image, handle, grab, path(listOf(s1, s2, -s2.first to -s2.second), 25))
+            }
+        }
+
+        assertTrue("직선: 이동 한도 작동 ${straightStat.limited} / ${straightStat.frames} 프레임이 1% 이하여야 한다",
+            straightStat.limited * 100 <= straightStat.frames)
+        for ((label, stat) in listOf("직선" to straightStat, "바깥에서 끝나는 경로" to outStat)) {
+            assertTrue("$label: 손을 떼는 순간 뒤처진 조작 ${stat.lagging} / ${stat.runs} 이 1% 이하여야 한다", stat.lagging * 100 <= stat.runs)
+            assertEquals("$label: 뒤처진 채 벽에서 떨어진 조작 수", 0, stat.offWall)
+        }
     }
 
     // ========================================
@@ -231,13 +312,23 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
         }
     }
 
-    /** 포인터를 그대로 쓴 crop 창 — 현행 `croppedCandidate` 산식(로컬 역변환 차분 → `adjustCropRect`). */
+    /** 포인터를 그대로 쓴 crop 창 — controller 의 crop 후보 산식(로컬 역변환 차분 → `adjustCropRect`)의 창. */
     private fun pointerWindow(image: ImageElement, handle: HandlePosition, grab: PointEMU, p: PointEMU): RectEMU {
         val rebuilder = ImageElementRebuilder()
         val lg = rebuilder.inverseTransformPoint(image, grab)
         val lc = rebuilder.inverseTransformPoint(image, PointEMU(grab.x + p.x, grab.y + p.y))
         val frame = ImageCropGeometry.uncrop(image.bounds, image.style.crop)
         return ImageCropGeometry.adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, frame)
+    }
+
+    /** 변위 ([dx], [dy]) 의 crop 후보 — controller 의 crop 후보 산식(로컬 역변환 차분 → `adjustCropRect` → `rebuildCropped`). */
+    private fun candidate(image: ImageElement, handle: HandlePosition, grab: PointEMU, dx: Long, dy: Long): ImageElement {
+        val rebuilder = ImageElementRebuilder()
+        val lg = rebuilder.inverseTransformPoint(image, grab)
+        val lc = rebuilder.inverseTransformPoint(image, PointEMU(grab.x + dx, grab.y + dy))
+        val frame = ImageCropGeometry.uncrop(image.bounds, image.style.crop)
+        val rect = ImageCropGeometry.adjustCropRect(image.bounds, handle, lc.x - lg.x, lc.y - lg.y, frame)
+        return rebuilder.rebuildCropped(image, rect, ImageCropGeometry.normalizeAndFold(ImageCropGeometry.cropRectToFraction(rect, frame)))
     }
 
     /** 창 오른변이 원본 frame 오른변에서 [SLACK] 안인가. */
@@ -358,6 +449,15 @@ class ElementAxisCropWallSlideGuardTest : BaseTest() {
 
         /** 벽 접촉 · 리터럴 대조 허용 오차 — 기존 벽 가드와 같은 512 EMU. */
         const val SLACK = 512L
+
+        /** 되돌아가는 경로 시드 — 7 × 300 = 2,100회. */
+        val RETURN_SEEDS = listOf(4402L, 1L, 2L, 3L, 4L, 5L, 6L)
+
+        /** 이동 한도 수용 범위 — 직선 80프레임 시드 3 × 300회. */
+        val STRAIGHT_LAG_SEEDS = listOf(4227L, 11L, 12L)
+
+        /** 이동 한도 수용 범위 — 바깥에서 끝나는 경로 시드 3 × 300회. */
+        val OUTGOING_LAG_SEEDS = listOf(4403L, 21L, 22L)
 
         val CROP_HANDLES = listOf(
             HandlePosition.CROP_TOP_LEFT, HandlePosition.CROP_TOP_CENTER, HandlePosition.CROP_TOP_RIGHT, HandlePosition.CROP_MIDDLE_LEFT,
