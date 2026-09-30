@@ -1,0 +1,116 @@
+package com.starpiece.docunote.domain.image
+
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.ElementPagePlacement
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+
+/**
+ * 이미지 삽입 배치 산식 — 원본 크기 환산과 "누른 점 + 대상 페이지 → 삽입 사각형" 산출의 단일 권위.
+ *
+ * 이미지를 삽입할 때 화면에 보이는 미리보기(고스트)와 실제로 문서에 들어가는 사각형은 모두 이 object 의
+ * [place] 한 함수로 만든다. 그래서 미리보기와 삽입 결과가 달라질 수 없다.
+ *
+ * # 원본 크기 ([naturalSize])
+ *
+ * 이미지 픽셀 크기를 화면 DPI 로 EMU 환산한 원점 사각형이다. 환산은 [CoordinateSystem.pixelToEMU]
+ * (Float 곱 뒤 버림) 하나로만 한다 — 호출자는 이 값을 한 번 구해 보관하고 [place] 에 넘긴다.
+ *
+ * # 삽입 사각형 ([place])
+ *
+ * 1. **본문 맞춤** — 원본 크기가 대상 페이지 본문 영역(contentArea)보다 크면 비율을 유지해 본문 영역
+ *    안으로 줄인다. 작으면 그대로 둔다(확대하지 않는다) — ADR-0166.
+ * 2. **중심 배치** — 사각형의 중심을 [place] 의 `center` 에 둔다(정수 나눗셈).
+ * 3. **페이지 안으로** — 사각형이 페이지 사각형을 벗어나면 [ElementPagePlacement.translationInto] 만큼
+ *    평행 이동한다. 벗어난 축만 움직이고 다른 축은 `center` 를 따른다. 맞춤 뒤 사각형은 본문 영역보다
+ *    크지 않으므로 항상 페이지 안에 온전히 들어간다.
+ *
+ * [ElementPagePlacement] 는 도형·이미지의 잉크 경계(선 두께·테두리까지 넓힌 경계)를 받는 산식이다. 새로
+ * 삽입하는 이미지는 테두리가 없고(기본 스타일의 테두리는 null) 회전·crop 도 없으므로 삽입 사각형이 곧
+ * 표시 경계이자 잉크 경계다 — 그래서 사각형을 그대로 넘긴다.
+ *
+ * # 좌표
+ *
+ * 모든 사각형과 점은 대상 페이지 기준 page-local EMU 다.
+ *
+ * # Domain Layer 순수성
+ *
+ * `android.*` / `androidx.*` 의존 0. 맞춤은 정수 교차곱으로 판정해 부동소수 비교가 없다.
+ */
+object ImagePlacement {
+
+    /**
+     * 이미지의 원본 크기 — 픽셀 크기를 [dpi] 로 EMU 환산한 원점 사각형 `(0, 0, 폭, 높이)`.
+     *
+     * 각 축은 [CoordinateSystem.pixelToEMU] 결과이며 최소 1 EMU 다.
+     *
+     * @param widthPixels 이미지 픽셀 너비 (1 이상).
+     * @param heightPixels 이미지 픽셀 높이 (1 이상).
+     * @param dpi 환산 DPI (> 0).
+     * @return 원점 사각형 (page-local EMU).
+     * @throws IllegalArgumentException 픽셀 크기나 DPI 가 유효하지 않은 경우.
+     */
+    fun naturalSize(widthPixels: Int, heightPixels: Int, dpi: Float): RectEMU {
+        require(widthPixels >= 1) { "widthPixels must be >= 1 (got $widthPixels)" }
+        require(heightPixels >= 1) { "heightPixels must be >= 1 (got $heightPixels)" }
+        require(dpi > 0f) { "dpi must be > 0 (got $dpi)" }
+
+        val widthEmu = CoordinateSystem.pixelToEMU(widthPixels.toFloat(), dpi).coerceAtLeast(1L)
+        val heightEmu = CoordinateSystem.pixelToEMU(heightPixels.toFloat(), dpi).coerceAtLeast(1L)
+        return RectEMU(left = 0L, top = 0L, right = widthEmu, bottom = heightEmu)
+    }
+
+    /**
+     * 삽입 사각형 — [natural] 을 [contentArea] 에 맞춰 줄이고(확대 없음), 중심을 [center] 에 둔 뒤
+     * [page] 안으로 평행 이동한다(클래스 KDoc).
+     *
+     * [center] 는 페이지 밖(음수 포함)이어도 그대로 받는다 — 포인터가 페이지 옆이나 문서 위·아래 밖에
+     * 있을 때의 중심이 그렇게 온다. 그 경우 벗어난 축만 페이지 변에 붙고 다른 축은 [center] 를 따른다.
+     *
+     * @param natural [naturalSize] 가 낸 원점 사각형 (`left == top == 0`, 폭·높이 1 이상).
+     * @param center 삽입 사각형의 중심 (page-local EMU).
+     * @param page 대상 페이지 사각형 (page-local EMU).
+     * @param contentArea 대상 페이지 본문 영역 — [page] 안 (page-local EMU, 폭·높이 1 이상).
+     * @return 페이지 안에 온전히 들어간 삽입 사각형 (page-local EMU).
+     * @throws IllegalArgumentException 입력이 위 계약을 어긴 경우.
+     */
+    fun place(natural: RectEMU, center: PointEMU, page: RectEMU, contentArea: RectEMU): RectEMU {
+        require(natural.left == 0L && natural.top == 0L) { "natural must be an origin rect (got $natural)" }
+        require(natural.width >= 1L && natural.height >= 1L) { "natural must be at least 1 EMU per axis (got $natural)" }
+        require(contentArea.width >= 1L && contentArea.height >= 1L) { "contentArea must be at least 1 EMU per axis (got $contentArea)" }
+        require(
+            contentArea.left >= page.left && contentArea.top >= page.top &&
+                contentArea.right <= page.right && contentArea.bottom <= page.bottom
+        ) { "contentArea must lie inside page (contentArea=$contentArea, page=$page)" }
+
+        val (width, height) = fittedSize(natural.width, natural.height, contentArea.width, contentArea.height)
+
+        val left = center.x - width / 2
+        val top = center.y - height / 2
+        val centered = RectEMU(left = left, top = top, right = left + width, bottom = top + height)
+
+        val shift = ElementPagePlacement.translationInto(centered, page)
+        return RectEMU(
+            left = centered.left + shift.x,
+            top = centered.top + shift.y,
+            right = centered.right + shift.x,
+            bottom = centered.bottom + shift.y
+        )
+    }
+
+    /**
+     * 본문 맞춤 크기 — 두 축 모두 본문 이하면 그대로, 아니면 더 좁은 쪽 비율의 축을 본문 경계에 정확히
+     * 맞추고 다른 축은 같은 비율로 버림(최소 1)한다. 비율 비교는 교차곱(`cw × h` 대 `ch × w`)이다.
+     * EMU 치수 상한(용지 1,500 mm = 54,000,000 EMU)에서 곱은 약 2.9 × 10¹⁵ 라 Long 범위 안이다.
+     */
+    private fun fittedSize(w: Long, h: Long, cw: Long, ch: Long): Pair<Long, Long> {
+        if (w <= cw && h <= ch) return w to h
+        return if (cw * h <= ch * w) {
+            // 폭이 제한 축 — 폭을 본문 폭에 맞춘다.
+            cw to (h * cw / w).coerceAtLeast(1L)
+        } else {
+            // 높이가 제한 축 — 높이를 본문 높이에 맞춘다.
+            (w * ch / h).coerceAtLeast(1L) to ch
+        }
+    }
+}

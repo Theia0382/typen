@@ -750,7 +750,7 @@ class ImageViewModelTest : BaseTest() {
 
  val builtElement = imageElementAt(left = 0, top = 0, right = 800, bottom = 600)
  every {
- imageEngine.buildImage(any(), any(), any(), any(), any())
+ imageEngine.buildImage(any(), any(), any())
  } returns builtElement
 
  val captured = slot<EditorCommand.AddOverlay>()

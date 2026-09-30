@@ -1,0 +1,138 @@
+package com.starpiece.docunote.domain.image
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+/**
+ * [ImagePlacement] 단위 테스트 — 이미지 원본 크기 환산과 삽입 사각형 산식.
+ *
+ * 페이지는 A4 세로 (0, 0)-(7,560,000, 10,692,000) EMU, 본문 영역은 기본 여백 40 mm 를 뺀
+ * (1,440,000, 1,440,000)-(6,120,000, 9,252,000) EMU(폭 4,680,000 · 높이 7,812,000)다. 기대값은 전부
+ * 산식과 독립으로 손 계산한 리터럴이다(맞춤은 정수 교차곱·버림, 중심은 정수 나눗셈).
+ *
+ * 검증 항목:
+ * 1. [ImagePlacement.place] — 폭 제한 맞춤 · 높이 제한 맞춤 · 확대 없음 · 본문과 같은 크기 무축소 ·
+ *    극단 비율의 최소 1 EMU 와 홀수 폭 중심 · 네 변 밀어 넣기(좌상단 · 우하단 · 문서 위 밖 · 문서 아래 밖)
+ * 2. [ImagePlacement.naturalSize] — Float 환산 뒤 버림(정확한 몫의 버림과 다른 경우 포함)
+ * 3. 입력 계약 위반은 예외
+ */
+class ImagePlacementTest : BaseTest() {
+
+    private val a4 = RectEMU(0L, 0L, 7_560_000L, 10_692_000L)
+    private val a4Content = RectEMU(1_440_000L, 1_440_000L, 6_120_000L, 9_252_000L)
+    private val a4Center = PointEMU(3_780_000L, 5_346_000L)
+
+    private fun origin(width: Long, height: Long) = RectEMU(0L, 0L, width, height)
+
+    // ========================================================================
+    // place — 본문 맞춤
+    // ========================================================================
+
+    @Test
+    fun `place - 폭이 제한 축이면 폭을 본문 폭에 맞추고 높이는 같은 비율로 줄인다`() {
+        // 6,000,000×4,500,000 → 4,680,000×3,510,000, 중심 (3,780,000, 5,346,000)
+        val placed = ImagePlacement.place(origin(6_000_000L, 4_500_000L), a4Center, a4, a4Content)
+
+        assertThat(placed).isEqualTo(RectEMU(1_440_000L, 3_591_000L, 6_120_000L, 7_101_000L))
+    }
+
+    @Test
+    fun `place - 높이가 제한 축이면 높이를 본문 높이에 맞추고 폭은 같은 비율로 줄인다`() {
+        // 2,000,000×10,000,000 → 1,562,400×7,812,000
+        val placed = ImagePlacement.place(origin(2_000_000L, 10_000_000L), a4Center, a4, a4Content)
+
+        assertThat(placed).isEqualTo(RectEMU(2_998_800L, 1_440_000L, 4_561_200L, 9_252_000L))
+    }
+
+    @Test
+    fun `place - 본문과 같은 크기는 줄이지 않는다`() {
+        val placed = ImagePlacement.place(origin(4_680_000L, 7_812_000L), a4Center, a4, a4Content)
+
+        assertThat(placed).isEqualTo(RectEMU(1_440_000L, 1_440_000L, 6_120_000L, 9_252_000L))
+    }
+
+    @Test
+    fun `place - 극단 비율도 최소 1 EMU 를 지키고 홀수 폭의 중심은 정수 나눗셈이다`() {
+        // 3,000,001×1 은 본문보다 작다 — 무축소. left = 3,780,000 − 1,500,000, top = 5,346,000 − 0
+        val placed = ImagePlacement.place(origin(3_000_001L, 1L), a4Center, a4, a4Content)
+
+        assertThat(placed).isEqualTo(RectEMU(2_280_000L, 5_346_000L, 5_280_001L, 5_346_001L))
+    }
+
+    // ========================================================================
+    // place — 페이지 안으로 밀어 넣기
+    // ========================================================================
+
+    @Test
+    fun `place - 작은 이미지는 확대하지 않고 좌상단 밖이면 페이지 모서리에 붙인다(여백 안 허용)`() {
+        // 중심 (100,000, 100,000) → (−400,000, −300,000)-(600,000, 500,000) → 두 축 모두 페이지 변으로
+        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(100_000L, 100_000L), a4, a4Content)
+
+        assertThat(placed).isEqualTo(RectEMU(0L, 0L, 1_000_000L, 800_000L))
+    }
+
+    @Test
+    fun `place - 우하단 밖이면 오른쪽 변과 아래쪽 변에 붙인다`() {
+        // 중심 (7,500,000, 10,600,000) → (7,000,000, 10,200,000)-(8,000,000, 11,000,000)
+        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(7_500_000L, 10_600_000L), a4, a4Content)
+
+        assertThat(placed).isEqualTo(RectEMU(6_560_000L, 9_892_000L, 7_560_000L, 10_692_000L))
+    }
+
+    @Test
+    fun `place - 중심이 페이지 위 밖이면 세로만 위쪽 변에 붙고 가로는 중심을 따른다`() {
+        // 중심 (1,000,000, −635,000) → (500,000, −1,035,000)-(1,500,000, −235,000) → 세로만 +1,035,000
+        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(1_000_000L, -635_000L), a4, a4Content)
+
+        assertThat(placed).isEqualTo(RectEMU(500_000L, 0L, 1_500_000L, 800_000L))
+    }
+
+    @Test
+    fun `place - 중심이 페이지 아래 밖이면 세로만 아래쪽 변에 붙고 가로는 중심을 따른다`() {
+        // 중심 (1,000,000, 11,000,000) → (500,000, 10,600,000)-(1,500,000, 11,400,000) → 세로만 −708,000
+        val placed = ImagePlacement.place(origin(1_000_000L, 800_000L), PointEMU(1_000_000L, 11_000_000L), a4, a4Content)
+
+        assertThat(placed).isEqualTo(RectEMU(500_000L, 9_892_000L, 1_500_000L, 10_692_000L))
+    }
+
+    // ========================================================================
+    // naturalSize
+    // ========================================================================
+
+    @Test
+    fun `naturalSize - Float 환산 뒤 버림한 원점 사각형이다`() {
+        // 2048 px @280 dpi: (long)(2048f × (914400f / 280f)) = 6,688,183 — 정확한 몫 6,688,182.857 의
+        // 버림(6,688,182)이 아니다. 1536 px: 5,016,137.
+        val natural = ImagePlacement.naturalSize(2048, 1536, 280f)
+
+        assertThat(natural).isEqualTo(RectEMU(0L, 0L, 6_688_183L, 5_016_137L))
+    }
+
+    // ========================================================================
+    // 입력 계약
+    // ========================================================================
+
+    @Test
+    fun `naturalSize - 픽셀이 1 미만이면 예외다`() {
+        assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(0, 10, 280f) }
+        assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(10, 0, 280f) }
+    }
+
+    @Test
+    fun `place - 원점 사각형이 아닌 원본 크기는 예외다`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ImagePlacement.place(RectEMU(10L, 0L, 1_000_010L, 800_000L), a4Center, a4, a4Content)
+        }
+    }
+
+    @Test
+    fun `place - 페이지 밖으로 나간 본문 영역은 예외다`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ImagePlacement.place(origin(1_000_000L, 800_000L), a4Center, a4, RectEMU(1_440_000L, 1_440_000L, 8_000_000L, 9_252_000L))
+        }
+    }
+}

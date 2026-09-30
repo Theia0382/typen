@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.ImageByteSink
 import com.starpiece.docunote.domain.image.ImageEngine
+import com.starpiece.docunote.domain.image.ImagePlacement
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import kotlinx.coroutines.Dispatchers
@@ -184,7 +185,8 @@ class ImageViewModel(
      * 1. insertMode = INSERTING.
      * 2. Content URI → InputStream → BitmapFactory inJustDecodeBounds (픽셀 크기 추출).
      * 3. referenceKey 발급 (`media/img-{uuid}.{ext}` — `.dnote` §6.6.4 규칙).
-     * 4. ImageEngine.buildImage(referenceKey, mimeType, widthPixels, heightPixels, dpi).
+     * 4. ImageEngine.buildImage(referenceKey, mimeType, ImagePlacement.naturalSize(widthPixels,
+     *    heightPixels, dpi)) — 원본 크기의 원점 사각형.
      * 5. `EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.CaretDisplayPage, element)`
      *    dispatch — 삽입 대상 페이지는 ViewModel 이 아니라 dispatch 시점 도메인이 커서 표시
      *    권위(`LayoutEngine.resolveCaretPosition`)로 해상한다. Page.overlays 추가 + 격상
@@ -230,9 +232,7 @@ class ImageViewModel(
                     val element = imageEngine.buildImage(
                         referenceKey = referenceKey,
                         mimeType = mimeType,
-                        widthPixels = width,
-                        heightPixels = height,
-                        dpi = dpi
+                        bounds = ImagePlacement.naturalSize(width, height, dpi)
                     )
 
                     editorViewModel.dispatch(
