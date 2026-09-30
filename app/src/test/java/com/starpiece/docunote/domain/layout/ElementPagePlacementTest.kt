@@ -17,9 +17,10 @@ import org.junit.Test
  *    페이지보다 큰 축(덮는 범위 양 끝·안쪽 항등)
  * 2. [ElementPagePlacement.overflowNotIncreased] — reference 가 안일 때 = "candidate 가 안",
  *    reference 가 밖일 때 줄이면 허용·늘리면 거부
- * 3. [ElementPagePlacement.nearestAllowedDelta] — 합성 경계 함수(변위의 1차식)로 수기 투영 리터럴 대조(단일
- *    벽 · 두 벽 꼭짓점 · 축 정렬 상자), 절사 잡음 위 연속성과 포인터 추종, 조각별 1차 경계의 허용·벽 접촉,
- *    grab 시점에 이미 밖인 변의 한계, 허용 변위가 없을 때의 원점, 항등
+ * 3. [ElementPagePlacement.wallSlideDelta] — 합성 경계 함수(변위의 1차식)로 수기 리터럴 대조: 그대로 · 한 성분
+ *    멈춤(x · y) · 멈출 성분(민감도 · 1% 동률 · 접촉 중 고정) · 두 제약 모서리 · 조각별 1차 경계의 모서리 · 절사 잡음 위
+ *    추종 · grab 시점에 이미 밖인 변의 한계 · 이어가기(직전 결과 기준 · 이력 계승 · 원점) · 호출 수 상한
+ * 4. [ElementPagePlacement.solveAxisLine] · [ElementPagePlacement.limitMove] — 선 탐색 원형 · 이동 한도
  */
 class ElementPagePlacementTest : BaseTest() {
 
@@ -171,7 +172,7 @@ class ElementPagePlacementTest : BaseTest() {
     }
 
     // ========================================================================
-    // nearestAllowedDelta — 벽 따라 미끄러짐 (2D 투영)
+    // wallSlideDelta — 벽 따라 미끄러짐 (벽 쪽으로 미는 성분만 멈춤)
     // ========================================================================
 
     /** 합성 페이지 (0, 0)-(2,000,000, 3,000,000). */
@@ -184,81 +185,156 @@ class ElementPagePlacementTest : BaseTest() {
     }
 
     @Test
-    fun `nearestAllowedDelta - 허용되는 변위는 그대로다`() {
-        val result = ElementPagePlacement.nearestAllowedDelta(300_000L, 200_000L, diagonalRight(0L, 0L), synthetic) { x, y ->
+    fun `wallSlideDelta - 허용되는 변위는 그대로다`() {
+        val result = ElementPagePlacement.wallSlideDelta(300_000L, 200_000L, diagonalRight(0L, 0L), synthetic, { x, y ->
             diagonalRight(x, y)
-        }
+        })
 
-        assertThat(result).isEqualTo(PointEMU(300_000L, 200_000L))
+        assertThat(result.delta).isEqualTo(PointEMU(300_000L, 200_000L))
+        assertThat(result.mode).isEqualTo(WallSlideMode.FREE)
     }
 
     /**
-     * 단일 벽 — 제약 x + y ≤ 1,000,000. t = (1,000,000, 600,000) 의 투영
-     * p = t − ((1,600,000 − 1,000,000)/2)·(1, 1) = (700,000, 300,000).
+     * 기울어진 벽 하나 — 제약 x + y ≤ 1,000,000(오른쪽 변). 두 성분의 민감도가 같아(동률) 오른쪽 변의 축 x 를 멈추고
+     * y 는 포인터 그대로: t = (1,000,000, 600,000) → (400,000, 600,000).
      */
     @Test
-    fun `nearestAllowedDelta - 기울어진 벽 하나에는 수직으로 투영한다`() {
-        val result = ElementPagePlacement.nearestAllowedDelta(1_000_000L, 600_000L, diagonalRight(0L, 0L), synthetic) { x, y ->
+    fun `wallSlideDelta - 기울어진 벽 하나에는 벽 쪽 성분만 멈춘다`() {
+        val result = ElementPagePlacement.wallSlideDelta(1_000_000L, 600_000L, diagonalRight(0L, 0L), synthetic, { x, y ->
             diagonalRight(x, y)
-        }
+        })
 
-        assertThat(result).isEqualTo(PointEMU(700_000L, 300_000L))
+        assertThat(result.delta).isEqualTo(PointEMU(400_000L, 600_000L))
+        assertThat(result.mode).isEqualTo(WallSlideMode.REDUCE_X)
+        assertThat(result.axis).isEqualTo(WallSlideAxis.X)
+        assertThat(result.primary).isEqualTo(2)
     }
 
     /**
-     * 두 벽 — x + y ≤ 1,000,000 과 bottom = 200,000 + y ≤ 500,000(y ≤ 300,000). t = (1,000,000, 900,000) 의 단일
-     * 투영 (550,000, 450,000) 은 y 위반 → 꼭짓점 (700,000, 300,000). t − p = 300,000·(1, 1) + 300,000·(0, 1),
-     * 두 계수 ≥ 0 (KKT).
+     * 두 제약 — x + y ≤ 1,000,000(오른쪽)과 bottom = 200,000 + y ≤ 500,000(y ≤ 300,000). t = (1,000,000, 900,000) 은
+     * 가로선 y = 900,000 이 아래 변에 막혀 비므로, grab(y = 0)에서 포인터 쪽으로 y 를 옮기며 가로선이 유효한 끝 y = 300,000
+     * 을 찾는다(64 EMU 안) — 두 변에 모두 닿은 (700,000, 300,000).
      */
     @Test
-    fun `nearestAllowedDelta - 두 벽이 만나는 꼭짓점으로 투영한다`() {
+    fun `wallSlideDelta - 두 제약에 모두 막히면 모서리에서 멈춘다`() {
         val page = RectEMU(0L, 0L, 2_000_000L, 500_000L)
-        val result = ElementPagePlacement.nearestAllowedDelta(1_000_000L, 900_000L, diagonalRight(0L, 0L, 200_000L), page) { x, y ->
+        val result = ElementPagePlacement.wallSlideDelta(1_000_000L, 900_000L, diagonalRight(0L, 0L, 200_000L), page, { x, y ->
             diagonalRight(x, y, bottom = 200_000L + y)
-        }
+        })
 
-        assertThat(result).isEqualTo(PointEMU(700_000L, 300_000L))
+        assertThat(result.mode).isEqualTo(WallSlideMode.CORNER)
+        assertThat(result.delta.y).isIn(com.google.common.collect.Range.closed(300_000L - 64L, 300_000L))
+        assertThat(result.delta.x + result.delta.y).isEqualTo(1_000_000L)
     }
 
     /**
-     * 축 정렬 상자 — right = 1,000,000 + x, bottom = 200,000 + y. 허용 영역이 축 정렬 상자라 결과는 축별
-     * clamp: t = (1,500,000, 100,000) → (1,000,000, 100,000) (닿은 축만 멈춘다).
+     * 축 정렬 상자 — right = 1,000,000 + x, bottom = 200,000 + y. 오른쪽 변만 넘치고 x 에만 민감해 x 를 멈춘다:
+     * t = (1,500,000, 100,000) → (1,000,000, 100,000) (닿은 축만 멈춘다).
      */
     @Test
-    fun `nearestAllowedDelta - 축 정렬 제약은 닿은 축만 멈춘다`() {
+    fun `wallSlideDelta - 축 정렬 제약은 닿은 축만 멈춘다`() {
         val boundsAt = { x: Long, y: Long -> RectEMU(500_000L + x, 100_000L + y, 1_000_000L + x, 200_000L + y) }
-        val result = ElementPagePlacement.nearestAllowedDelta(1_500_000L, 100_000L, boundsAt(0L, 0L), synthetic, boundsAt)
+        val result = ElementPagePlacement.wallSlideDelta(1_500_000L, 100_000L, boundsAt(0L, 0L), synthetic, boundsAt)
 
-        assertThat(result).isEqualTo(PointEMU(1_000_000L, 100_000L))
+        assertThat(result.delta).isEqualTo(PointEMU(1_000_000L, 100_000L))
+    }
+
+    /** 아래 변 — bottom = 200,000 + y ≤ 500,000. t = (100,000, 400,000) → y 를 멈춰 (100,000, 300,000). */
+    @Test
+    fun `wallSlideDelta - 위아래 변은 y 를 멈춘다`() {
+        val page = RectEMU(0L, 0L, 2_000_000L, 500_000L)
+        val boundsAt = { x: Long, y: Long -> RectEMU(500_000L + x, 100_000L + y, 1_000_000L + x, 200_000L + y) }
+        val result = ElementPagePlacement.wallSlideDelta(100_000L, 400_000L, boundsAt(0L, 0L), page, boundsAt)
+
+        assertThat(result.delta).isEqualTo(PointEMU(100_000L, 300_000L))
+        assertThat(result.mode).isEqualTo(WallSlideMode.REDUCE_Y)
     }
 
     /**
-     * 절사 잡음 위 연속성 — right = 1,000,000 + x + ⌊2·sin(0.37x + 0.011y)⌋ (벽과 나란한 y 에는 잡음만 의존,
-     * 실 45° TOP_RIGHT 의 `h_right = 상수 + dx` 와 같은 구조). t = (1,500,000, k × 57,150), k = 1..40 경로에서
-     * 결과가 엄격 허용이고, 벽(2,000,000)에 256 EMU 이내로 닿으며, p_y 가 포인터 y 를 따라 줄지 않는다. 벽이 y 에
-     * 무관하므로(잡음 제외) 투영은 (1,000,000, 포인터 y) 다 — p_y 는 포인터 y 전량을 256 EMU 안에서 따른다.
+     * 멈출 성분 = 넘친 변에 더 민감한 성분 — right = 1,000,000 + x/10 + y 는 y 에 10배 민감해 오른쪽 변이어도 y 를 멈춘다:
+     * t = (500,000, 1,200,000) → 세로선 x = 500,000 에서 y ≤ 950,000 → (500,000, 950,000).
+     */
+    @Test
+    fun `wallSlideDelta - 벽 쪽으로 더 세게 미는 성분을 멈춘다`() {
+        val boundsAt = { x: Long, y: Long -> val r = 1_000_000L + x / 10L + y; RectEMU(r - 500_000L, 100_000L, r, 200_000L) }
+        val result = ElementPagePlacement.wallSlideDelta(500_000L, 1_200_000L, boundsAt(0L, 0L), synthetic, boundsAt)
+
+        assertThat(result.delta).isEqualTo(PointEMU(500_000L, 950_000L))
+        assertThat(result.axis).isEqualTo(WallSlideAxis.Y)
+    }
+
+    /**
+     * 1% 동률 — right = 1,000,000 + x + 1.005·y 는 y 쪽이 0.5% 크지만 동률 폭 안이라 오른쪽 변의 축 x 를 멈춘다:
+     * t = (1,000,000, 600,000) → x ≤ 2,000,000 − 1,000,000 − 603,000 = 397,000 → (397,000, 600,000).
+     */
+    @Test
+    fun `wallSlideDelta - 민감도 차가 1퍼센트 안이면 변의 축을 멈춘다`() {
+        val boundsAt = { x: Long, y: Long ->
+            val r = 1_000_000L + x + (y * 1_005L) / 1_000L; RectEMU(r - 500_000L, 100_000L, r, 200_000L)
+        }
+        val result = ElementPagePlacement.wallSlideDelta(1_000_000L, 600_000L, boundsAt(0L, 0L), synthetic, boundsAt)
+
+        assertThat(result.delta).isEqualTo(PointEMU(397_000L, 600_000L))
+        assertThat(result.axis).isEqualTo(WallSlideAxis.X)
+    }
+
+    /**
+     * 접촉 중 성분 고정 — 위 "더 세게 미는 성분" 경계(y 에 10배 민감)라도 직전이 x 를 멈춘 접촉이면 x 를 계속 멈춘다:
+     * 가로선 y = 1,200,000 에서 x/10 ≤ −200,000 → x = −2,000,000.
+     */
+    @Test
+    fun `wallSlideDelta - 접촉 중에는 멈춘 성분을 바꾸지 않는다`() {
+        val boundsAt = { x: Long, y: Long -> val r = 1_000_000L + x / 10L + y; RectEMU(r - 500_000L, 100_000L, r, 200_000L) }
+        val previous = WallSlide(PointEMU(0L, 1_000_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(0L, 1_000_000L))
+        val result = ElementPagePlacement.wallSlideRule(500_000L, 1_200_000L, boundsAt(0L, 0L), synthetic, boundsAt, previous)
+
+        assertThat(result.delta).isEqualTo(PointEMU(-2_000_000L, 1_200_000L))
+        assertThat(result.axis).isEqualTo(WallSlideAxis.X)
+    }
+
+    /**
+     * 조각별 1차 경계 — right = 1,000,000 + max(x, 2y). t = (1,200,000, 800,000) 은 y 에 더 민감해(2y 가 큼) y 를 멈추지만
+     * 세로선 x = 1,200,000 은 x 만으로 벽을 넘어 비므로, grab(x = 0)에서 x 를 옮겨 유효한 끝 x = 1,000,000 을 찾는다 —
+     * (1,000,000, 500,000)(64 EMU 안).
+     */
+    @Test
+    fun `wallSlideDelta - 조각별 1차 경계에서도 모서리를 찾는다`() {
+        fun kinked(x: Long, y: Long): RectEMU {
+            val right = 1_000_000L + maxOf(x, 2L * y)
+            return RectEMU(right - 500_000L, 100_000L, right, 200_000L)
+        }
+        val reference = kinked(0L, 0L)
+        val result = ElementPagePlacement.wallSlideDelta(1_200_000L, 800_000L, reference, synthetic, ::kinked)
+
+        assertThat(result.mode).isEqualTo(WallSlideMode.CORNER)
+        assertThat(result.delta.x).isIn(com.google.common.collect.Range.closed(1_000_000L - 64L, 1_000_000L))
+        assertThat(result.delta.y).isEqualTo(500_000L)
+    }
+
+    /**
+     * 절사 잡음 위 추종 — right = 1,000,000 + x + ⌊2·sin(0.37x + 0.011y)⌋ (벽과 나란한 y 에는 잡음만 의존, 실 45°
+     * TOP_RIGHT 의 `h_right = 상수 + dx` 와 같은 구조). t = (1,500,000, k × 57,150), k = 1..40 경로에서 결과가 엄격
+     * 허용이고, 벽(2,000,000)에 3 EMU 이내로 닿으며, y 는 포인터 y 그대로다(따라가는 성분).
      *
      * 대조 — 같은 잡음·경로를 "모든 판정 +3 EMU 허용 오차" 의 순차 절차(X 먼저 y = 0 자세, 이어서 Y 이분 탐색)로
      * 풀면 p_y 가 비단조다: 일괄 허용 오차는 문턱을 옮길 뿐 조각을 없애지 못한다.
      */
     @Test
-    fun `nearestAllowedDelta - 절사 잡음이 있어도 벽을 따라 한 방향으로 미끄러진다`() {
+    fun `wallSlideDelta - 절사 잡음이 있어도 따라가는 성분은 포인터 그대로다`() {
         fun noisy(x: Long, y: Long): RectEMU {
             val right = 1_000_000L + x + kotlin.math.floor(2.0 * kotlin.math.sin(0.37 * x + 0.011 * y)).toLong()
             return RectEMU(right - 500_000L, 100_000L, right, 200_000L)
         }
         val reference = noisy(0L, 0L)
-        val results = (1..40).map { k ->
-            ElementPagePlacement.nearestAllowedDelta(1_500_000L, 57_150L * k, reference, synthetic, ::noisy)
-        }
-
-        for ((index, p) in results.withIndex()) {
-            val bounds = noisy(p.x, p.y)
+        var previous: WallSlide? = null
+        for (k in 1..40) {
+            val r = ElementPagePlacement.wallSlideDelta(1_500_000L, 57_150L * k, reference, synthetic, ::noisy, previous)
+            previous = r
+            val bounds = noisy(r.delta.x, r.delta.y)
             assertThat(ElementPagePlacement.overflowNotIncreased(bounds, reference, synthetic)).isTrue()
-            assertThat(2_000_000L - bounds.right).isAtMost(256L)
-            assertThat(kotlin.math.abs(57_150L * (index + 1) - p.y)).isAtMost(256L)
+            assertThat(2_000_000L - bounds.right).isAtMost(3L)
+            assertThat(r.delta.y).isEqualTo(57_150L * k)
         }
-        assertThat(results.zipWithNext().all { (a, b) -> b.y >= a.y }).isTrue()
 
         // 대조 leg — 일괄 허용 오차 τ = 3 의 순차 절차(테스트 안 참조 구현, 제품 코드 아님).
         fun largest(delta: Long, ok: (Long) -> Boolean): Long {
@@ -280,42 +356,17 @@ class ElementPagePlacementTest : BaseTest() {
     }
 
     /**
-     * 조각별 1차 경계 — right = 1,000,000 + max(x, 2y). t = (1,200,000, 800,000) 은 벽 너머. 결과는 엄격 허용이고
-     * right 가 벽 2,000,000 에서 256 EMU 이내다(변 앞 정지 없음). 최근접(참 투영 (1,000,000, 500,000))은 1차가
-     * 아닌 구간이라 보장하지 않는다.
+     * 초과량 비악화 판정과 같은 집합이다 — grab 시점에 이미 오른쪽 벽 밖(right 2,100,000)이면 한계는
+     * max(벽, grab 시점 값) = 2,100,000: 그 안쪽으로 줄이는 변위는 그대로, 더 넘치는 변위는 2,100,000 에 멈춘다.
      */
     @Test
-    fun `nearestAllowedDelta - 조각별 1차 경계에서도 허용이고 벽에 닿는다`() {
-        fun kinked(x: Long, y: Long): RectEMU {
-            val right = 1_000_000L + maxOf(x, 2L * y)
-            return RectEMU(right - 500_000L, 100_000L, right, 200_000L)
-        }
-        val reference = kinked(0L, 0L)
-        val p = ElementPagePlacement.nearestAllowedDelta(1_200_000L, 800_000L, reference, synthetic, ::kinked)
-
-        val bounds = kinked(p.x, p.y)
-        assertThat(ElementPagePlacement.overflowNotIncreased(bounds, reference, synthetic)).isTrue()
-        assertThat(2_000_000L - bounds.right).isAtMost(256L)
-
-        // 모형 재수립이 결과를 참 투영점 (1,000,000, 500,000) 쪽으로 당긴다. 원점 모형 하나(할선 기울기 (1, 2))로
-        // 풀면 모형 해 (840,000, 80,000) 에서 포인터 쪽 선분의 벽 접점 (1,000,000, 400,000) — 참 투영점에서 100,000.
-        // 재수립 2회 뒤에는 (1,000,000, 443,617) 근처 — 80,000 안쪽이어야 한다.
-        val offOptimum = kotlin.math.hypot((p.x - 1_000_000L).toDouble(), (p.y - 500_000L).toDouble())
-        assertThat(offOptimum).isLessThan(80_000.0)
-    }
-
-    /**
-     * 초과량 비악화 판정과 반평면 한계가 같은 집합이다 — grab 시점에 이미 오른쪽 벽 밖(right 2,100,000)이면
-     * 한계는 max(벽, grab 시점 값) = 2,100,000: 그 안쪽으로 줄이는 변위는 그대로, 더 넘치는 변위는 2,100,000 에 멈춘다.
-     */
-    @Test
-    fun `nearestAllowedDelta - grab 시점에 이미 밖이면 그 값까지 허용한다`() {
+    fun `wallSlideDelta - grab 시점에 이미 밖이면 그 값까지 허용한다`() {
         val boundsAt = { x: Long, _: Long -> RectEMU(1_600_000L + x, 100_000L, 2_100_000L + x, 200_000L) }
         val reference = boundsAt(0L, 0L)
 
-        assertThat(ElementPagePlacement.nearestAllowedDelta(-50_000L, 0L, reference, synthetic, boundsAt))
+        assertThat(ElementPagePlacement.wallSlideDelta(-50_000L, 0L, reference, synthetic, boundsAt).delta)
             .isEqualTo(PointEMU(-50_000L, 0L))
-        assertThat(ElementPagePlacement.nearestAllowedDelta(300_000L, 0L, reference, synthetic, boundsAt))
+        assertThat(ElementPagePlacement.wallSlideDelta(300_000L, 0L, reference, synthetic, boundsAt).delta)
             .isEqualTo(PointEMU(0L, 0L))
     }
 
@@ -325,12 +376,100 @@ class ElementPagePlacementTest : BaseTest() {
      * 100,000)-(1,500,000, 200,000) 이고, 후보 right 는 변위와 무관하게 2,500,000(벽 2,000,000 너머)이다.
      */
     @Test
-    fun `nearestAllowedDelta - 허용되는 변위가 없고 원점도 허용이 아니면 원점이다`() {
+    fun `wallSlideDelta - 허용되는 변위가 없고 원점도 허용이 아니면 원점이다`() {
         val reference = RectEMU(1_000_000L, 100_000L, 1_500_000L, 200_000L)
-        val result = ElementPagePlacement.nearestAllowedDelta(500_000L, 300_000L, reference, synthetic) { _, _ ->
+        val result = ElementPagePlacement.wallSlideDelta(500_000L, 300_000L, reference, synthetic, { _, _ ->
             RectEMU(1_500_000L, 100_000L, 2_500_000L, 200_000L)
-        }
+        })
 
-        assertThat(result).isEqualTo(PointEMU(0L, 0L))
+        assertThat(result.delta).isEqualTo(PointEMU(0L, 0L))
+        assertThat(result.mode).isEqualTo(WallSlideMode.HOLD)
+    }
+
+    /**
+     * 이어가기(D12) — 오른쪽 변(right = 1,000,000 + x)과 정의역 띠(|y − x − 200,000| ≤ 100)가 함께 걸려 가로선이 비고
+     * 모서리 시작 선도 정의역에 막히면, 직전 결과 (500,000, 700,000)에서 포인터 (1,500,000, 1,700,000)로 가는 선분 위
+     * 가장 먼 허용점 (1,000,000, 1,200,000). 직전 결과가 없으면 원점이 허용이 아니라(정의역 밖) 원점이다 — 원점 광선
+     * 점과 다르다. 이어가기 결과는 직전의 주 제약 · 멈춘 성분을 이어받는다.
+     */
+    @Test
+    fun `wallSlideDelta - 선 풀이가 실패하면 직전 결과에서 이어간다`() {
+        val boundsAt = { x: Long, _: Long -> RectEMU(500_000L + x, 100_000L, 1_000_000L + x, 200_000L) }
+        val band = DomainConstraint { x, y -> kotlin.math.abs(y - x - 200_000L) - 100L }
+        val reference = boundsAt(0L, 0L)
+        val previous = WallSlide(PointEMU(500_000L, 700_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(500_000L, 700_000L))
+
+        val continued = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, previous, listOf(band))
+        val fresh = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_700_000L, reference, synthetic, boundsAt, null, listOf(band))
+
+        assertThat(continued.delta).isEqualTo(PointEMU(1_000_000L, 1_200_000L))
+        assertThat(continued.mode).isEqualTo(WallSlideMode.HOLD)
+        assertThat(continued.axis).isEqualTo(WallSlideAxis.X)
+        assertThat(continued.primary).isEqualTo(2)
+        assertThat(fresh.delta).isEqualTo(PointEMU(0L, 0L))
+    }
+
+    /** 정의역만 넘치면(페이지 변은 안) 주 제약이 없어 이어가기 — 직전 결과의 접촉 이력을 이어받는다. */
+    @Test
+    fun `wallSlideDelta - 정의역만 넘치면 이어가며 접촉 이력을 잇는다`() {
+        val boundsAt = { x: Long, y: Long -> RectEMU(500_000L + x, 100_000L + y, 1_000_000L + x, 200_000L + y) }
+        val cap = DomainConstraint { x, _ -> x - 300_000L }
+        val previous = WallSlide(PointEMU(200_000L, 0L), WallSlideMode.REDUCE_Y, WallSlideAxis.Y, 3, PointEMU(200_000L, 0L))
+        val result = ElementPagePlacement.wallSlideDelta(400_000L, 0L, boundsAt(0L, 0L), synthetic, boundsAt, previous, listOf(cap))
+
+        assertThat(result.mode).isEqualTo(WallSlideMode.HOLD)
+        assertThat(result.delta).isEqualTo(PointEMU(300_000L, 0L))
+        assertThat(result.axis).isEqualTo(WallSlideAxis.Y)
+        assertThat(result.primary).isEqualTo(3)
+    }
+
+    /** 호출 수 상한 — 한 성분 모드 ≤ 150 · 모서리 ≤ 1,500 (후보 재구성 = 경계 함수 호출). */
+    @Test
+    fun `wallSlideDelta - 경계 함수 호출 수가 상한 안이다`() {
+        var calls = 0
+        val oneAxis = ElementPagePlacement.wallSlideDelta(1_000_000L, 600_000L, diagonalRight(0L, 0L), synthetic, { x, y ->
+            calls++; diagonalRight(x, y)
+        })
+        assertThat(oneAxis.mode).isEqualTo(WallSlideMode.REDUCE_X)
+        assertThat(calls).isAtMost(150)
+
+        calls = 0
+        val page = RectEMU(0L, 0L, 2_000_000L, 500_000L)
+        val corner = ElementPagePlacement.wallSlideDelta(1_000_000L, 900_000L, diagonalRight(0L, 0L, 200_000L), page, { x, y ->
+            calls++; diagonalRight(x, y, bottom = 200_000L + y)
+        })
+        assertThat(corner.mode).isEqualTo(WallSlideMode.CORNER)
+        assertThat(calls).isAtMost(1_500)
+    }
+
+    // ========================================================================
+    // solveAxisLine · limitMove
+    // ========================================================================
+
+    /** 허용 u ≤ 1,000 — 목표 5,000 에 가장 가까운 허용 값 1,000, 목표가 허용이면 그대로, 허용점이 없으면 null. */
+    @Test
+    fun `solveAxisLine - 목표에 가장 가까운 허용 값`() {
+        assertThat(ElementPagePlacement.solveAxisLine(5_000L, null) { u -> u - 1_000L }).isEqualTo(1_000L)
+        assertThat(ElementPagePlacement.solveAxisLine(700L, null) { u -> u - 1_000L }).isEqualTo(700L)
+        assertThat(ElementPagePlacement.solveAxisLine(5_000L, 200L) { u -> u - 1_000L }).isEqualTo(1_000L)
+        assertThat(ElementPagePlacement.solveAxisLine(5_000L, null) { _ -> 1L }).isNull()
+    }
+
+    /**
+     * 이동 한도 — 직전 (0, 0)·포인터 (0, 0) 에서 규칙 결과 (1,000,000, 0)·포인터 (100,000, 0) 이면 한도 2 × 100,000 까지만:
+     * (200,000, 0). 모드 · 이력은 규칙 결과의 것. 한도 안이면 그대로, 첫 프레임이면 그대로.
+     */
+    @Test
+    fun `limitMove - 결과 이동을 포인터 이동의 두 배로 묶는다`() {
+        val previous = WallSlide(PointEMU(0L, 0L), WallSlideMode.FREE, null, null, PointEMU(0L, 0L))
+        val far = WallSlide(PointEMU(1_000_000L, 0L), WallSlideMode.REDUCE_Y, WallSlideAxis.Y, 3, PointEMU(100_000L, 0L))
+        val near = WallSlide(PointEMU(150_000L, 0L), WallSlideMode.REDUCE_Y, WallSlideAxis.Y, 3, PointEMU(100_000L, 0L))
+
+        val limited = ElementPagePlacement.limitMove(previous, far) { _, _ -> true }
+        assertThat(limited.delta).isEqualTo(PointEMU(200_000L, 0L))
+        assertThat(limited.mode).isEqualTo(WallSlideMode.REDUCE_Y)
+        assertThat(limited.primary).isEqualTo(3)
+        assertThat(ElementPagePlacement.limitMove(previous, near) { _, _ -> true }).isEqualTo(near)
+        assertThat(ElementPagePlacement.limitMove(null, far) { _, _ -> true }).isEqualTo(far)
     }
 }

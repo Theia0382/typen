@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.inkBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.ElementPagePlacement
+import com.starpiece.docunote.domain.layout.WallSlide
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -182,6 +183,13 @@ class ElementTransformController<E : PageElement>(
     private var grabSnapshot: E? = null
 
     /**
+     * 리사이즈·crop 벽 따라 미끄러짐의 직전 프레임 결과 — [fitTotalDelta] 가 다음 프레임의
+     * [ElementPagePlacement.wallSlideDelta] `previous` 로 넘긴다(접촉 이력 · 이동 한도의 기준). 수명은 [grabSnapshot]
+     * 과 같다 — grab 에서 비우고 release · 취소에서 버린다.
+     */
+    private var lastWallSlide: WallSlide? = null
+
+    /**
      * crop 세션 진입 시점([enterCropMode]) element 스냅샷 — crop 세션의 커밋 dirty-guard 와
      * 세션-전체 취소([cancelCrop]) 의 base.
      *
@@ -238,6 +246,7 @@ class ElementTransformController<E : PageElement>(
         _ephemeralOwnerPageId.value = null
         _mode.value = ElementTransformMode.IDLE
         grabSnapshot = null
+        lastWallSlide = null
         dragIntent = null
         // crop 세션 base 도 대칭 정리 — 배선상 deselect 전 commitCrop 이 선행하나, 세션이 commit/
         // cancel 을 거치지 않고 이탈해도 stale element 참조가 dangling 하지 않도록 정리한다.
@@ -393,10 +402,9 @@ class ElementTransformController<E : PageElement>(
      * 합니다. Image resize 는 bounds 를 가법적으로 재산출(scale identity)하므로 곱산 drift 가 없으며,
      * grab-base 는 drift 차단이 아니라 Shape resize 와의 시그니처 규약 통일 목적입니다.
      *
-     * 결과의 잉크 경계가 owner 페이지 밖으로 더 넘치면 page 변에서 멈추고 벽을 따라 미끄러집니다
-     * ([fitTotalDelta]) — 허용되는 변위 가운데 포인터 변위에 가장 가까운 변위를 씁니다. 회전 없는 도형은
-     * 닿은 축만 멈추고 다른 축은 포인터를 따르며, 회전 도형 · 이미지 꼭짓점처럼 두 성분이 함께 움직이는
-     * 핸들은 변에 닿은 채 따라갈 수 있는 만큼 포인터를 따릅니다.
+     * 결과의 잉크 경계가 owner 페이지 밖으로 더 넘치면 page 변에서 벽을 따라 미끄러집니다([fitTotalDelta]) —
+     * 벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를 그대로 따릅니다(따라가는 성분은 포인터 반대로 가지
+     * 않습니다). 도형이 납작해져 뒤집히는 구간도 그대로 통과하고, 두 벽에 모두 막히면 그 모서리에서 멈춥니다.
      *
      * @param handle 드래그 중인 핸들.
      * @param totalDeltaX grab 이후 누적 X 변위 (EMU).
@@ -464,8 +472,8 @@ class ElementTransformController<E : PageElement>(
      * base 는 [grabSnapshot] (핸들 grab 시점) 이며, 없으면 현재 ephemeral 로 폴백합니다. 선택
      * element 가 없으면 no-op.
      *
-     * 창을 넓혀 결과의 잉크 경계가 base 보다 owner 페이지 밖으로 더 넘치면 page 축 변위(`cur − grab`)를
-     * 허용되는 가장 가까운 변위로 바꿔 page 변에서 멈추고 벽을 따라 미끄러집니다([fitTotalDelta]) — 좁히는
+     * 창을 넓혀 결과의 잉크 경계가 base 보다 owner 페이지 밖으로 더 넘치면 page 축 변위(`cur − grab`)에서
+     * 벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를 따라 벽을 따라 미끄러집니다([fitTotalDelta]) — 좁히는
      * 방향은 막지 않습니다. grab 시점에 이미 page 밖이던 이미지의 창을 줄여 여전히 밖이면 세션
      * 커밋([commitCrop])이 page 안으로 평행 이동합니다.
      *
@@ -477,8 +485,8 @@ class ElementTransformController<E : PageElement>(
         val base = grabSnapshot ?: _selectedElement.value ?: return
         _mode.value = ElementTransformMode.CROPPING
         dragIntent = null
-        // 창을 넓혀 owner 페이지 밖으로 더 넘치는 변위는 page 축(content-global 차 cur − grab)에서 허용되는
-        // 가장 가까운 변위로 바꾼다([fitTotalDelta]) — 좁히는 방향은 그대로다.
+        // 창을 넓혀 owner 페이지 밖으로 더 넘치는 변위는 page 축(content-global 차 cur − grab)에서 벽 쪽으로
+        // 미는 성분만 멈춘다([fitTotalDelta]) — 좁히는 방향은 그대로다.
         _selectedElement.value = fitTotalDelta(cur.x - grab.x, cur.y - grab.y, base) { dx, dy ->
             croppedCandidate(base, handle, grab, PointEMU(grab.x + dx, grab.y + dy))
         }
@@ -546,6 +554,7 @@ class ElementTransformController<E : PageElement>(
         _mode.value = ElementTransformMode.SELECTED
         cropSessionBase = null
         grabSnapshot = null
+        lastWallSlide = null
     }
 
     /**
@@ -565,6 +574,7 @@ class ElementTransformController<E : PageElement>(
         _mode.value = ElementTransformMode.SELECTED
         cropSessionBase = null
         grabSnapshot = null
+        lastWallSlide = null
     }
 
     /**
@@ -642,6 +652,7 @@ class ElementTransformController<E : PageElement>(
      */
     fun beginTransform() {
         grabSnapshot = _selectedElement.value
+        lastWallSlide = null
         dragIntent = _selectedElement.value
         // grab seed — ephemeral owner 를 committed owner 로 (재)고정 (재귀속의 시작 owner).
         _ephemeralOwnerPageId.value = _selectedElement.value?.let {
@@ -705,6 +716,7 @@ class ElementTransformController<E : PageElement>(
             // crop 핸들 release — 커밋은 commitCrop(세션 종료) 이 전담(single-commit-on-exit).
             // grabSnapshot 은 다음 crop 핸들 grab 을 위해 해제.
             grabSnapshot = null
+            lastWallSlide = null
             dragIntent = null
             return
         }
@@ -738,6 +750,7 @@ class ElementTransformController<E : PageElement>(
             _mode.value = ElementTransformMode.SELECTED
         }
         grabSnapshot = null
+        lastWallSlide = null
         dragIntent = null
     }
 
@@ -757,6 +770,7 @@ class ElementTransformController<E : PageElement>(
         if (_mode.value == ElementTransformMode.CROPPING) {
             grabSnapshot?.let { _selectedElement.value = it }
             grabSnapshot = null
+            lastWallSlide = null
             dragIntent = null
             return
         }
@@ -770,6 +784,7 @@ class ElementTransformController<E : PageElement>(
             _mode.value = ElementTransformMode.SELECTED
         }
         grabSnapshot = null
+        lastWallSlide = null
         dragIntent = null
     }
 
@@ -829,13 +844,14 @@ class ElementTransformController<E : PageElement>(
 
     /**
      * grab-base total-delta 조작(리사이즈·crop)의 page 변 정지 — [build] 로 만든 후보의 잉크 경계가
-     * [reference](grab 시점 element)보다 owner 페이지 밖으로 더 넘치면, 허용되는 변위 가운데 포인터 변위
-     * ([dx], [dy])에 가장 가까운 변위의 후보를 쓴다 — 벽에 닿은 뒤 벽을 따라 미끄러진다
-     * ([ElementPagePlacement.nearestAllowedDelta] 위임).
+     * [reference](grab 시점 element)보다 owner 페이지 밖으로 더 넘치면, 벽 쪽으로 미는 성분만 멈추고 다른 성분은
+     * 포인터 변위([dx], [dy])를 그대로 따르는 변위의 후보를 쓴다 — 벽에 닿은 뒤 벽을 따라 미끄러진다
+     * ([ElementPagePlacement.wallSlideDelta] 위임). 직전 프레임 결과([lastWallSlide])를 넘겨 접촉 동안 멈춘 성분을
+     * 유지하고, 결과 이동을 포인터 이동의 두 배로 묶는다.
      *
-     * page 안 조작은 항등이다. 회전 없는 도형은 닿은 축만 멈추고, 회전 도형 · 이미지 꼭짓점 · 회전 이미지 crop
-     * 처럼 두 성분이 함께 움직이는 핸들은 변에 닿은 채 따라갈 수 있는 만큼 포인터를 따른다. 결과는 grab 시점
-     * 기하와 포인터 변위만으로 정해진다(드래그 경로 무관).
+     * page 안 조작은 항등이다. 회전 없는 도형은 닿은 축만 멈추고 다른 축은 포인터를 따른다. 회전 도형 · 이미지
+     * 꼭짓점 · 회전 이미지 crop 도 벽에 닿은 꼭짓점을 벽 쪽으로 더 세게 미는 성분만 멈추고, 도형이 납작해져
+     * 뒤집히는 구간도 그대로 통과하며, 두 벽에 모두 막히면 그 모서리에서 멈춘다.
      *
      * 허용 판정은 [ElementPagePlacement.overflowNotIncreased] — grab 시점에 이미 page 밖이던 element 도
      * 넘친 양을 줄이는 조작은 막지 않는다. `build(0, 0)` 은 grab 시점과 같은 기하라 허용된다 — 예외는
@@ -846,10 +862,11 @@ class ElementTransformController<E : PageElement>(
      */
     private fun fitTotalDelta(dx: Long, dy: Long, reference: E, build: (Long, Long) -> E): E {
         val ownerRect = ownerPageRect() ?: return build(dx, dy)
-        val fitted = ElementPagePlacement.nearestAllowedDelta(dx, dy, reference.inkBoundsEmu(), ownerRect) { x, y ->
-            build(x, y).inkBoundsEmu()
-        }
-        return build(fitted.x, fitted.y)
+        val slide = ElementPagePlacement.wallSlideDelta(
+            dx, dy, reference.inkBoundsEmu(), ownerRect, { x, y -> build(x, y).inkBoundsEmu() }, lastWallSlide
+        )
+        lastWallSlide = slide
+        return build(slide.delta.x, slide.delta.y)
     }
 
     /** ephemeral owner 페이지 사각형 (page-local EMU) — owner 미설정·문서에 없으면 null. */

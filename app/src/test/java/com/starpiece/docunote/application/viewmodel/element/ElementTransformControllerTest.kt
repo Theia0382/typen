@@ -434,10 +434,10 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     @Test
-    fun `resize (Image) — 꼭짓점 핸들은 종횡비를 지킨 채 허용되는 가장 가까운 변위로 오른쪽 변에 닿는다`() = runTest {
+    fun `resize (Image) — 꼭짓점 핸들은 종횡비를 지킨 채 벽 쪽 성분만 멈춰 오른쪽 변에 닿는다`() = runTest {
         // 2:1 이미지 (5,060,000, 1,000,000)-(7,060,000, 2,000,000) BOTTOM_RIGHT (+2,000,000, 0).
         // 꼭짓점 배율 s = 1 + (2dx + dy)/5,000,000 — 무clamp 면 s = 1.8 → right 8,660,000 · bottom 2,800,000.
-        // 오른쪽 벽 반평면 2dx + dy ≤ 1,250,000 으로의 투영 (900,000, −550,000) 에서 s = 1.25.
+        // 오른쪽 변은 x 에 2배 민감해 x 를 멈추고 y = 0 을 따른다: 2dx ≤ 1,250,000 → dx = 625,000 에서 s = 1.25.
         val image = imageElementAt(5_060_000, 1_000_000, 7_060_000, 2_000_000)
         documentFlow.value = documentWithImageOverlays(listOf(image))
         val controller = newImageController(backgroundScope)

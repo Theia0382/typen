@@ -3,7 +3,9 @@ package com.starpiece.docunote.domain.layout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToLong
+import kotlin.math.sign
 import kotlin.math.sqrt
 
 /**
@@ -15,10 +17,10 @@ import kotlin.math.sqrt
  * 머문다 — 벽에 닿은 선이 잘리지 않는다. 이 object 는 사각형(과 사각형을 내는 함수)만 받으며, 어떤 경계를
  * 넘길지는 호출측이 정한다(배치 경로는 모두 잉크 경계를 넘긴다).
  *
- * 이동·리사이즈·crop·회전 커밋·스타일 변경 커밋·도형 그리기 확정·용지 변경이 모두 이 object 의 세 함수로만
- * 그 규칙을 판정·집행한다 — 평행 이동([translationInto]), 초과량 비악화 판정([overflowNotIncreased]),
- * 리사이즈·crop 의 벽 따라 미끄러짐([nearestAllowedDelta]). 산식은 이 한 곳에 있으며, 다른 배치 경로도 경계
- * 산식을 따로 두지 않고 이 함수들을 쓴다.
+ * 이동·리사이즈·crop·회전 커밋·스타일 변경 커밋·도형 그리기 확정·용지 변경이 모두 이 object 의 함수로만 그 규칙을
+ * 판정·집행한다 — 평행 이동([translationInto]), 초과량 비악화 판정([overflowNotIncreased]), 리사이즈·crop 의 벽 따라
+ * 미끄러짐([wallSlideDelta] 와 그 부품 [solveAxisLine] · [limitMove]). 산식은 이 한 곳에 있으며, 다른 배치 경로도
+ * 경계 산식을 따로 두지 않고 이 함수들을 쓴다.
  *
  * # 페이지보다 큰 축
  *
@@ -33,8 +35,8 @@ import kotlin.math.sqrt
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. 입출력은 정수(EMU)다 — [nearestAllowedDelta] 의 모형 풀이만 내부에서
- * 부동소수 산술을 쓰고, 결과 변위는 정수로 반올림한 뒤 실제 경계로 판정한다.
+ * `android.*` / `androidx.*` 의존 0. 입출력은 정수(EMU)다 — 선 탐색의 황금 분할 · 민감도 · 이동 한도만 내부에서
+ * 부동소수 산술을 쓰고, 결과 변위는 정수로 되돌린 뒤 실제 경계로 판정한다.
  */
 object ElementPagePlacement {
 
@@ -79,217 +81,324 @@ object ElementPagePlacement {
             overflowBottom(candidate, page) <= overflowBottom(reference, page)
 
     /**
-     * 변위 [dx]·[dy] 로 만든 후보가 페이지 밖으로 더 넘치면, 허용되는 변위 가운데 포인터 변위에 가장 가까운
-     * 변위를 찾는다 — 리사이즈·crop 이 벽에 닿은 뒤 벽을 따라 미끄러지는 규칙(2D 투영).
+     * 리사이즈·crop 한 프레임의 벽 따라 미끄러짐 — 포인터 변위 ([dx], [dy]) 로 만든 후보가 페이지 밖으로 더 넘치면,
+     * **벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를 그대로 따르는** 변위를 찾는다. 도형이 납작해져 뒤집히는 구간도
+     * 그대로 통과하고, 두 벽에 모두 막히면 그 모서리에서 멈춘다.
      *
-     * 허용 = [overflowNotIncreased]`(boundsAt(x, y), reference, page)`. 네 변마다 "그 변이 `max(벽, grab 시점
-     * 값)` 을 넘지 않는다" 는 반평면 조건과 같다. 회전 사각형 · 이미지 꼭짓점처럼 후보 경계의 각 변이 변위의
-     * 1차식이면 허용 영역은 볼록 다각형이고, 결과는 그 위로의 투영이다 — 회전 없는 도형처럼 허용 영역이 축
-     * 정렬 상자면 축별 clamp(닿은 축만 멈춤)와 같다.
+     * 허용 = 페이지 변 네 개가 각각 `max(벽, grab 시점 값)`(위·왼쪽은 min)을 넘지 않고 [domain] 조건도 넘지 않음 —
+     * 정의역이 없으면 [overflowNotIncreased] 와 같은 집합이다.
      *
      * # 절차
      *
-     * 1. **항등** — `(dx, dy)` 가 허용이면 그대로.
-     * 2. **1차 모형** — 기준점 q 에서 변위 성분별 할선(폭 = 포인터까지의 거리, 최소 [MIN_SECANT])으로 네 변의
-     *    기울기를 얻는다.
-     * 3. **2D 볼록 2차 문제** — 모형 반평면 안에서 포인터에 가장 가까운 점을 닫힌 식으로 푼다(포인터 자신 ·
-     *    경계선별 수직 투영 · 경계선 쌍의 교점 중 실현 가능한 최근접). 등호로 걸린 반평면이 활성 변(벽에 걸린
-     *    변)이다.
-     * 4. **재수립** — 실제 경계가 모형과 [MODEL_TOLERANCE] 넘게 어긋나면(조각별 1차 · 뒤집힘 · crop 프레임 한계)
-     *    그 점을 기준으로 모형을 다시 세운다(최대 [MAX_RELINEARIZE] 회).
-     * 5. **엄격 마무리** — 회전 산술의 절사로 활성 변이 몇 EMU 넘쳤으면 활성 변의 안쪽 법선 방향으로 1, 2, 4, …,
-     *    [NUDGE_MAX] EMU 물러난다. 법선은 벽을 가로지르는 방향이라 벽과 나란한 방향의 절사 조각을 밟지 않는다 —
-     *    벽을 따라가는 위치는 모형(연속 산식)이 정하고 판정 탐색을 하지 않으므로 프레임마다 튀지 않는다.
-     * 6. **접촉 마무리** — 모형이 벽을 빗나가 어느 활성 변도 실제로 벽에 닿지 않았으면 그 점에서 포인터로 가는
-     *    선분 위의 가장 먼 허용점으로 옮긴다 — 변 앞에서 멈추지 않는다.
-     * 7. **안전 폴백** — 위에서 허용점을 얻지 못하면 원점에서 포인터로 가는 선분 위의 가장 먼 허용점. 원점도
-     *    허용이 아니면(grab 시점 기하를 원점에서 재현하지 못하는 후보) 원점.
+     * 1. **그대로** — 포인터 변위가 허용이면 그대로([WallSlideMode.FREE]).
+     * 2. **주 제약 · 멈출 성분** — 주 제약은 넘친 페이지 변 가운데 초과량이 가장 큰 것(정의역 조건은 주 제약이 되지
+     *    않는다 — 페이지 변이 하나도 넘치지 않았으면 6). 멈출 성분은 주 제약의 초과량이 포인터 x · y 에 얼마나 민감한지
+     *    (포인터 둘레 ±[SENSITIVITY_SECANT] 할선)를 재어 **더 민감한 성분**이다. 차가 [AXIS_TIE_RATIO] 이내면 동률 —
+     *    좌·우 변이면 x, 위·아래 변이면 y. **접촉 중**([previous] 가 REDUCE · CORNER, 또는 이력을 이어받은 HOLD)이면
+     *    주 제약과 멈출 성분을 바꾸지 않는다(주 제약이 더는 넘치지 않고 직전이 REDUCE 면 새 접촉) — 접촉 도중 성분을
+     *    바꾸면 두 해 사이를 건너뛴다.
+     * 3. **선 풀이** — x 를 멈추면 가로선 `y = dy`, y 를 멈추면 세로선 `x = dx` 위에서 [solveAxisLine] 으로 포인터 성분에
+     *    가장 가까운 허용 값을 찾는다. 선 위 허용 집합은 구간이다(모서리가 선을 따라 단조). 끝점 바로 바깥(1 EMU)에서
+     *    **주 제약이 넘쳤으면 유효** — 그 끝점이 결과다([WallSlideMode.REDUCE_X] · [WallSlideMode.REDUCE_Y]).
+     * 4. 선이 비었거나 끝점이 주 제약 아닌 제약에 막혔으면 5.
+     * 5. **모서리** — 멈춘 성분은 그대로 두고, 따라가는 좌표를 직전 결과(허용이면 — 모드 무관, 없으면 grab 0)에서 포인터
+     *    쪽으로 [CORNER_TOLERANCE] · 2ⁱ 보폭으로 옮기며 선을 풀어 처음 유효하지 않은 곳을 찾고, 마지막 유효 좌표까지
+     *    [CORNER_TOLERANCE] 로 좁힌다. 그 선의 끝점이 두 제약에 모두 닿은 모양이다([WallSlideMode.CORNER]). 직전 결과에서
+     *    가장 가까운 전환점을 찾으므로 먼 전환점으로 건너뛰지 않는다. 접촉 중인데 성분이 다르거나 시작 좌표의 선이 유효하지
+     *    않으면 6.
+     * 6. **이어가기** — 직전 결과(허용)에서 포인터로 가는 선분 위 가장 먼 허용점. 직전이 없으면 원점에서, 원점도 허용이
+     *    아니면 원점([WallSlideMode.HOLD]). 직전의 주 제약 · 멈춘 성분을 이어받는다.
+     * 7. **이동 한도** — 결과가 직전 결과에서 포인터 이동의 [MOVE_LIMIT_RATIO] 배보다 멀면 [limitMove] 로 그 거리까지만
+     *    간다 — 드문 전환에서 모양이 한 프레임에 건너뛰지 않고 몇 프레임에 걸쳐 따라잡는다.
      *
-     * 결과는 (reference, 포인터 변위) 만의 함수다 — 드래그 경로와 무관하다. 1차 구간에서는 투영이 비확장이라
-     * 포인터가 조금 움직이면 결과도 조금만 움직인다. 1차가 아닌 구간(다각형 정점 전환 · 뒤집힘 · crop 프레임
-     * 한계)은 허용과 벽 접촉만 보장하고 최근접은 보장하지 않는다.
+     * 따라가는 좌표는 포인터 값이고 탐색은 멈추는 성분 방향으로만 한다 — 선 끝점은 이분 탐색의 허용 쪽이라 엄격 허용이며,
+     * 회전 산술의 절사 잡음은 멈추는 성분의 수 EMU 로만 나타난다(판정에 허용 오차를 두지 않는다).
      *
      * @param dx 포인터 누적 변위 X (EMU).
      * @param dy 포인터 누적 변위 Y (EMU).
      * @param reference 조작 시작 시점의 판정 경계 — 잉크 경계 (page-local EMU).
      * @param page owner 페이지 사각형 (page-local EMU).
      * @param boundsAt 변위 → 후보의 판정 경계(잉크 경계). 원점은 grab 시점 기하다.
-     * @return 허용되는 변위 (EMU).
+     * @param previous 같은 조작의 직전 프레임 결과 — 첫 프레임이면 null.
+     * @param domain 페이지 변 밖의 추가 허용 조건(crop 원본 frame). 없으면 빈 목록.
+     * @return 이 프레임의 결과 — 다음 프레임에 [previous] 로 넘긴다.
      */
-    fun nearestAllowedDelta(
+    fun wallSlideDelta(
         dx: Long,
         dy: Long,
         reference: RectEMU,
         page: RectEMU,
-        boundsAt: (Long, Long) -> RectEMU
-    ): PointEMU {
-        fun allowed(x: Long, y: Long): Boolean = overflowNotIncreased(boundsAt(x, y), reference, page)
-        if (allowed(dx, dy)) return PointEMU(dx, dy)
-
-        val limits = SideLimits(
-            left = minOf(page.left, reference.left),
-            top = minOf(page.top, reference.top),
-            right = maxOf(page.right, reference.right),
-            bottom = maxOf(page.bottom, reference.bottom)
-        )
-
-        var q = PointEMU(0L, 0L)
-        var solution: ModelSolution? = null
-        for (attempt in 0..MAX_RELINEARIZE) {
-            val model = linearModel(q, dx, dy, limits, boundsAt)
-            val solved = model.nearestFeasible(dx.toDouble(), dy.toDouble()) ?: break
-            solution = solved
-            if (attempt == MAX_RELINEARIZE || model.agrees(solved, boundsAt(solved.point.x, solved.point.y))) break
-            q = solved.point
-        }
-
-        val finished = solution?.let { strictlyFinished(it, ::allowed) }
-        if (finished != null) {
-            return if (touchesActiveWall(finished, solution, boundsAt)) {
-                finished
-            } else {
-                farthestAllowedOnSegment(finished, PointEMU(dx, dy), ::allowed)
-            }
-        }
-        if (!allowed(0L, 0L)) return PointEMU(0L, 0L)
-        return farthestAllowedOnSegment(PointEMU(0L, 0L), PointEMU(dx, dy), ::allowed)
-    }
-
-    /** 네 변의 허용 한계 — left · top 은 이 값 이상, right · bottom 은 이 값 이하. */
-    private class SideLimits(val left: Long, val top: Long, val right: Long, val bottom: Long) {
-        fun limitOf(side: Int): Long = when (side) {
-            SIDE_LEFT -> left
-            SIDE_TOP -> top
-            SIDE_RIGHT -> right
-            else -> bottom
-        }
+        boundsAt: (Long, Long) -> RectEMU,
+        previous: WallSlide? = null,
+        domain: List<DomainConstraint> = emptyList()
+    ): WallSlide {
+        val constraints = Constraints(reference, page, boundsAt, domain)
+        val rule = ruleResult(dx, dy, constraints, previous)
+        return limitMove(previous, rule) { x, y -> constraints.wallsAllowed(x, y) }
     }
 
     /**
-     * 변 하나의 모형 반평면 `n · p ≤ e` (p = 변위). left · top 은 부호([sign] = −1)를 뒤집어 "넘침 방향이 +" 가
-     * 되게 둔다.
+     * [wallSlideDelta] 의 절차 1~6 결과 — 이동 한도(절차 7)를 걸기 전의 규칙 결과. 이동 한도가 만든 뒤처짐(표시 결과와
+     * 규칙 결과의 차)을 재는 가드만 쓴다.
      */
-    private class HalfPlane(
-        val side: Int,
-        val sign: Double,
-        val limit: Long,
-        val nx: Double,
-        val ny: Double,
-        val e: Double
-    ) {
-        fun value(x: Double, y: Double): Double = nx * x + ny * y - e
-        val normSquared: Double get() = nx * nx + ny * ny
-
-        /** 실제 경계 [actual] 의 이 변이 한계를 넘은 양 (넘치면 +, 안쪽이면 −). */
-        fun excessOf(actual: RectEMU): Double = sign * (sideOf(actual, side) - limit)
-    }
-
-    /** 2D 2차 문제의 해 — 정수로 반올림한 변위와 등호로 걸린 활성 변(들). */
-    private class ModelSolution(val point: PointEMU, val active: List<HalfPlane>)
-
-    private class LinearModel(val planes: List<HalfPlane>) {
-
-        /** 모형 반평면 안에서 (tx, ty) 에 가장 가까운 점 — 볼록 2차 문제의 KKT 후보 열거. 실현 가능한 후보가 없으면 null. */
-        fun nearestFeasible(tx: Double, ty: Double): ModelSolution? {
-            val candidates = ArrayList<Pair<DoubleArray, List<HalfPlane>>>()
-            candidates += doubleArrayOf(tx, ty) to emptyList()
-            for (plane in planes) {
-                if (plane.normSquared <= 0.0) continue
-                val excess = plane.value(tx, ty)
-                if (excess <= 0.0) continue
-                val k = excess / plane.normSquared
-                candidates += doubleArrayOf(tx - k * plane.nx, ty - k * plane.ny) to listOf(plane)
-            }
-            for (i in planes.indices) {
-                for (j in i + 1 until planes.size) {
-                    val a = planes[i]
-                    val b = planes[j]
-                    val det = a.nx * b.ny - a.ny * b.nx
-                    if (abs(det) < DETERMINANT_EPSILON) continue
-                    val x = (a.e * b.ny - a.ny * b.e) / det
-                    val y = (a.nx * b.e - a.e * b.nx) / det
-                    candidates += doubleArrayOf(x, y) to listOf(a, b)
-                }
-            }
-            val best = candidates
-                .filter { (p, _) -> planes.all { it.value(p[0], p[1]) <= FEASIBILITY_EPSILON } }
-                .minByOrNull { (p, _) -> (p[0] - tx) * (p[0] - tx) + (p[1] - ty) * (p[1] - ty) }
-                ?: return null
-            return ModelSolution(PointEMU(best.first[0].roundToLong(), best.first[1].roundToLong()), best.second)
-        }
-
-        /** 실제 경계 [actual] 가 해 [solution] 에서 모형과 맞는가 — 활성 변은 한계에, 비활성 변은 한계 안에. */
-        fun agrees(solution: ModelSolution, actual: RectEMU): Boolean = planes.all { plane ->
-            val excess = plane.excessOf(actual)
-            if (plane in solution.active) abs(excess) <= MODEL_TOLERANCE else excess <= MODEL_TOLERANCE
-        }
-    }
-
-    /** 기준점 [q] 에서 네 변의 할선 모형을 세운다. */
-    private fun linearModel(
-        q: PointEMU,
+    internal fun wallSlideRule(
         dx: Long,
         dy: Long,
-        limits: SideLimits,
-        boundsAt: (Long, Long) -> RectEMU
-    ): LinearModel {
-        val sigmaX = secant(dx - q.x)
-        val sigmaY = secant(dy - q.y)
-        val base = boundsAt(q.x, q.y)
-        val alongX = boundsAt(q.x + sigmaX, q.y)
-        val alongY = boundsAt(q.x, q.y + sigmaY)
-        val planes = ArrayList<HalfPlane>(4)
-        for (side in SIDES) {
-            val sign = if (side == SIDE_LEFT || side == SIDE_TOP) -1.0 else 1.0
-            val c = sideOf(base, side).toDouble()
-            val a = (sideOf(alongX, side) - sideOf(base, side)).toDouble() / sigmaX
-            val b = (sideOf(alongY, side) - sideOf(base, side)).toDouble() / sigmaY
-            val limit = limits.limitOf(side)
-            // sign·(c + a(px − qx) + b(py − qy)) ≤ sign·limit
-            val nx = sign * a
-            val ny = sign * b
-            val e = sign * limit - sign * c + nx * q.x + ny * q.y
-            planes += HalfPlane(side, sign, limit, nx, ny, e)
+        reference: RectEMU,
+        page: RectEMU,
+        boundsAt: (Long, Long) -> RectEMU,
+        previous: WallSlide? = null,
+        domain: List<DomainConstraint> = emptyList()
+    ): WallSlide = ruleResult(dx, dy, Constraints(reference, page, boundsAt, domain), previous)
+
+    /**
+     * 한 축 위의 허용 매개변수 가운데 [target] 에 가장 가까운 값 — 벽 따라 미끄러짐의 선 탐색 원형.
+     *
+     * [excessAt] 은 매개변수 → 초과량(0 이하면 허용)이고, 허용 집합이 한 구간이며 초과량이 그 밖으로 단조라고 가정한다.
+     * 먼저 [hint] 를, 허용이 아니면 [target] 중심 [SEARCH_SPAN] 폭에서 황금 분할로 초과량의 최소점을 좁히며 허용점을 찾고,
+     * 그 점에서 [target] 쪽으로 1 까지 이분 탐색해 가장 먼 허용 값을 낸다. [target] 이 허용이면 그대로다.
+     *
+     * @param target 목표 매개변수(포인터 성분).
+     * @param hint 먼저 시험할 매개변수(직전 결과) — 없으면 null.
+     * @param excessAt 매개변수 → 초과량 (EMU).
+     * @return 가장 가까운 허용 매개변수. 허용점을 찾지 못하면 null.
+     */
+    fun solveAxisLine(target: Long, hint: Long?, excessAt: (Long) -> Long): Long? {
+        val found = hint?.takeIf { excessAt(it) <= 0L } ?: goldenFeasible(target, excessAt) ?: return null
+        if (excessAt(target) <= 0L) return target
+        var good = found
+        var bad = target
+        while (abs(bad - good) > 1L) {
+            val mid = good + (bad - good) / 2L
+            if (excessAt(mid) <= 0L) good = mid else bad = mid
         }
-        return LinearModel(planes)
+        return good
     }
 
     /**
-     * 모형 해를 엄격 허용으로 마무리한다 — 이미 허용이면 그대로, 활성 변이 절사로 넘쳤으면 안쪽 법선 방향으로
-     * 1, 2, 4, …, [NUDGE_MAX] EMU 물러난다. 찾지 못하면 null.
+     * 이동 한도 — [rule] 의 변위가 [previous] 변위에서 포인터 이동(두 결과의 `pointer` 사이 거리)의
+     * [MOVE_LIMIT_RATIO] 배보다 멀면, 직전 변위에서 그 거리만큼 떨어진 점까지의 선분 위 가장 먼 허용점으로 바꾼다.
+     * 모드 · 주 제약 · 멈춘 성분은 [rule] 의 것을 둔다. 첫 프레임([previous] = null)이면 그대로다.
+     *
+     * 한도가 걸린 동안 결과는 규칙의 변위보다 뒤처지고, 포인터가 멈추면(이동 0) 그 자리에 머문다.
+     *
+     * @param previous 직전 프레임 결과.
+     * @param rule 이 프레임의 규칙 결과.
+     * @param allowed 변위의 허용 판정 — 페이지 변만 본다(crop 정의역 조건 제외).
+     * @return 이동 한도를 건 결과.
      */
-    private fun strictlyFinished(solution: ModelSolution, allowed: (Long, Long) -> Boolean): PointEMU? {
-        val p = solution.point
-        if (allowed(p.x, p.y)) return p
-        var inwardX = 0.0
-        var inwardY = 0.0
-        for (plane in solution.active) {
-            val norm = sqrt(plane.normSquared)
-            if (norm <= 0.0) continue
-            inwardX -= plane.nx / norm
-            inwardY -= plane.ny / norm
+    fun limitMove(previous: WallSlide?, rule: WallSlide, allowed: (Long, Long) -> Boolean): WallSlide {
+        if (previous == null) return rule
+        val limit = MOVE_LIMIT_RATIO *
+            hypot((rule.pointer.x - previous.pointer.x).toDouble(), (rule.pointer.y - previous.pointer.y).toDouble())
+        val moveX = (rule.delta.x - previous.delta.x).toDouble()
+        val moveY = (rule.delta.y - previous.delta.y).toDouble()
+        val length = hypot(moveX, moveY)
+        if (length <= limit || length == 0.0) return rule
+        val reach = PointEMU(
+            previous.delta.x + (moveX * limit / length).roundToLong(),
+            previous.delta.y + (moveY * limit / length).roundToLong()
+        )
+        val delta = if (allowed(previous.delta.x, previous.delta.y)) {
+            farthestAllowedOnSegment(previous.delta, reach, allowed)
+        } else {
+            reach
         }
-        val length = sqrt(inwardX * inwardX + inwardY * inwardY)
-        if (length <= 0.0) return null
-        var step = 1L
-        while (step <= NUDGE_MAX) {
-            val x = p.x + (inwardX / length * step).roundToLong()
-            val y = p.y + (inwardY / length * step).roundToLong()
-            if (allowed(x, y)) return PointEMU(x, y)
-            step *= 2L
-        }
-        return null
+        return rule.copy(delta = delta)
     }
 
-    /** [point] 에서 모형 활성 변 가운데 실제로 한계에서 [NUDGE_MAX] 이내에 닿은 변이 있는가. */
-    private fun touchesActiveWall(
-        point: PointEMU,
-        solution: ModelSolution,
-        boundsAt: (Long, Long) -> RectEMU
-    ): Boolean {
-        if (solution.active.isEmpty()) return false
-        val actual = boundsAt(point.x, point.y)
-        return solution.active.any { plane -> abs(plane.excessOf(actual)) <= NUDGE_MAX }
+    /** 페이지 변 네 개(0 왼쪽 · 1 위 · 2 오른쪽 · 3 아래)와 정의역 조건들의 초과량. */
+    private class Constraints(
+        reference: RectEMU,
+        page: RectEMU,
+        private val boundsAt: (Long, Long) -> RectEMU,
+        private val domain: List<DomainConstraint>
+    ) {
+        private val left = minOf(page.left, reference.left)
+        private val top = minOf(page.top, reference.top)
+        private val right = maxOf(page.right, reference.right)
+        private val bottom = maxOf(page.bottom, reference.bottom)
+
+        fun excess(x: Long, y: Long): LongArray {
+            val b = boundsAt(x, y)
+            val out = LongArray(SIDE_COUNT + domain.size)
+            out[SIDE_LEFT] = left - b.left
+            out[SIDE_TOP] = top - b.top
+            out[SIDE_RIGHT] = b.right - right
+            out[SIDE_BOTTOM] = b.bottom - bottom
+            for ((i, d) in domain.withIndex()) out[SIDE_COUNT + i] = d.excessAt(x, y)
+            return out
+        }
+
+        fun maxExcess(x: Long, y: Long): Long = excess(x, y).max()
+
+        fun allowed(x: Long, y: Long): Boolean = maxExcess(x, y) <= 0L
+
+        fun wallsAllowed(x: Long, y: Long): Boolean {
+            val b = boundsAt(x, y)
+            return b.left >= left && b.top >= top && b.right <= right && b.bottom <= bottom
+        }
+    }
+
+    /** 선 풀이 결과 — [point] 는 선 위 가장 가까운 허용점(없으면 null), [valid] 는 그 끝점을 주 제약이 막았는가. */
+    private class Line(val point: PointEMU?, val valid: Boolean)
+
+    /** 절차 1~6 (이동 한도 전). */
+    private fun ruleResult(dx: Long, dy: Long, constraints: Constraints, previous: WallSlide?): WallSlide {
+        val pointer = PointEMU(dx, dy)
+        val atPointer = constraints.excess(dx, dy)
+        if (atPointer.all { it <= 0L }) return WallSlide(pointer, WallSlideMode.FREE, null, null, pointer)
+        if ((0 until SIDE_COUNT).all { atPointer[it] <= 0L }) return hold(pointer, constraints, previous)
+
+        val inContact = previous != null && previous.axis != null && previous.primary != null &&
+            previous.mode != WallSlideMode.FREE
+        val keepPrimary = inContact && (
+            atPointer[previous!!.primary!!] > 0L ||
+                previous.mode == WallSlideMode.CORNER || previous.mode == WallSlideMode.HOLD
+            )
+        val primary = if (keepPrimary) previous!!.primary!! else (0 until SIDE_COUNT).maxBy { atPointer[it] }
+        val axis = if (inContact && previous!!.primary == primary) previous.axis!! else chooseAxis(constraints, primary, dx, dy)
+
+        val fixed = if (axis == WallSlideAxis.X) dy else dx
+        val target = if (axis == WallSlideAxis.X) dx else dy
+        val hint = previous?.let { if (axis == WallSlideAxis.X) it.delta.x else it.delta.y }
+        val line = solveLine(constraints, axis, fixed, target, hint, primary)
+        if (line.valid) {
+            val mode = if (axis == WallSlideAxis.X) WallSlideMode.REDUCE_X else WallSlideMode.REDUCE_Y
+            return WallSlide(line.point!!, mode, axis, primary, pointer)
+        }
+        return corner(constraints, axis, primary, fixed, target, hint, previous, inContact, pointer)
+    }
+
+    /** 절차 5 — 두 제약에 모두 닿은 모양. */
+    private fun corner(
+        constraints: Constraints,
+        axis: WallSlideAxis,
+        primary: Int,
+        fixed: Long,
+        target: Long,
+        hint: Long?,
+        previous: WallSlide?,
+        inContact: Boolean,
+        pointer: PointEMU
+    ): WallSlide {
+        if (inContact && previous!!.axis != axis) return hold(pointer, constraints, previous)
+        val start = if (previous != null && constraints.allowed(previous.delta.x, previous.delta.y)) {
+            if (axis == WallSlideAxis.X) previous.delta.y else previous.delta.x
+        } else {
+            0L
+        }
+        var goodT = start
+        var goodLine = solveLine(constraints, axis, goodT, target, hint, primary)
+        if (!goodLine.valid) return hold(pointer, constraints, previous)
+        fun stopped(line: Line): Long = if (axis == WallSlideAxis.X) line.point!!.x else line.point!!.y
+        var lineHint = stopped(goodLine)
+        val direction = if (fixed > start) 1L else -1L
+        var step = CORNER_TOLERANCE
+        var badT: Long
+        while (true) {
+            val t = goodT + direction * step
+            if ((direction > 0L && t >= fixed) || (direction < 0L && t <= fixed)) {
+                badT = fixed
+                break
+            }
+            val line = solveLine(constraints, axis, t, target, lineHint, primary)
+            if (!line.valid) {
+                badT = t
+                break
+            }
+            goodT = t
+            goodLine = line
+            lineHint = stopped(line)
+            step *= 2L
+        }
+        while (abs(badT - goodT) > CORNER_TOLERANCE) {
+            val mid = goodT + (badT - goodT) / 2L
+            val line = solveLine(constraints, axis, mid, target, lineHint, primary)
+            if (line.valid) {
+                goodT = mid
+                goodLine = line
+                lineHint = stopped(line)
+            } else {
+                badT = mid
+            }
+        }
+        return WallSlide(goodLine.point!!, WallSlideMode.CORNER, axis, primary, pointer)
+    }
+
+    /** 절차 6 — 직전 결과(없으면 원점)에서 포인터로 가는 선분 위 가장 먼 허용점. 직전의 접촉 이력을 이어받는다. */
+    private fun hold(pointer: PointEMU, constraints: Constraints, previous: WallSlide?): WallSlide {
+        val history = previous?.takeIf { it.mode != WallSlideMode.FREE }
+        fun result(delta: PointEMU) = WallSlide(delta, WallSlideMode.HOLD, history?.axis, history?.primary, pointer)
+        if (previous != null && constraints.allowed(previous.delta.x, previous.delta.y)) {
+            return result(farthestAllowedOnSegment(previous.delta, pointer, constraints::allowed))
+        }
+        val origin = PointEMU(0L, 0L)
+        if (!constraints.allowed(0L, 0L)) return result(origin)
+        return result(farthestAllowedOnSegment(origin, pointer, constraints::allowed))
+    }
+
+    /** 멈춘 성분의 선 위에서 [target] 에 가장 가까운 허용점 — 끝점 바로 바깥에서 주 제약이 넘쳤으면 유효. */
+    private fun solveLine(
+        constraints: Constraints,
+        axis: WallSlideAxis,
+        fixed: Long,
+        target: Long,
+        hint: Long?,
+        primary: Int
+    ): Line {
+        fun at(u: Long) = if (axis == WallSlideAxis.X) PointEMU(u, fixed) else PointEMU(fixed, u)
+        val u = solveAxisLine(target, hint) { v -> val p = at(v); constraints.maxExcess(p.x, p.y) }
+            ?: return Line(null, false)
+        if (u == target) return Line(at(u), true)
+        val outside = at(u + sign((target - u).toDouble()).toLong())
+        return Line(at(u), constraints.excess(outside.x, outside.y)[primary] > 0L)
+    }
+
+    /** 새 접촉의 멈출 성분 — 주 제약에 더 민감한 성분, 동률이면 그 변의 축. */
+    private fun chooseAxis(constraints: Constraints, primary: Int, dx: Long, dy: Long): WallSlideAxis {
+        val gx = abs(
+            constraints.excess(dx + SENSITIVITY_SECANT, dy)[primary] - constraints.excess(dx - SENSITIVITY_SECANT, dy)[primary]
+        ).toDouble()
+        val gy = abs(
+            constraints.excess(dx, dy + SENSITIVITY_SECANT)[primary] - constraints.excess(dx, dy - SENSITIVITY_SECANT)[primary]
+        ).toDouble()
+        val wallAxis = if (primary == SIDE_LEFT || primary == SIDE_RIGHT) WallSlideAxis.X else WallSlideAxis.Y
+        return if (wallAxis == WallSlideAxis.X) {
+            if (gy > gx * (1.0 + AXIS_TIE_RATIO)) WallSlideAxis.Y else WallSlideAxis.X
+        } else {
+            if (gx > gy * (1.0 + AXIS_TIE_RATIO)) WallSlideAxis.X else WallSlideAxis.Y
+        }
+    }
+
+    /** [target] 중심 [SEARCH_SPAN] 폭에서 황금 분할로 초과량의 최소점을 좁히며 만나는 첫 허용 매개변수. 없으면 null. */
+    private fun goldenFeasible(target: Long, excessAt: (Long) -> Long): Long? {
+        var a = target - SEARCH_SPAN / 2L
+        var b = target + SEARCH_SPAN / 2L
+        var c = (b - (b - a) * GOLDEN).toLong()
+        var d = (a + (b - a) * GOLDEN).toLong()
+        var fc = excessAt(c)
+        var fd = excessAt(d)
+        if (fc <= 0L) return c
+        if (fd <= 0L) return d
+        while (b - a > GOLDEN_STOP) {
+            if (fc < fd) {
+                b = d
+                d = c
+                fd = fc
+                c = (b - (b - a) * GOLDEN).toLong()
+                fc = excessAt(c)
+                if (fc <= 0L) return c
+            } else {
+                a = c
+                c = d
+                fc = fd
+                d = (a + (b - a) * GOLDEN).toLong()
+                fd = excessAt(d)
+                if (fd <= 0L) return d
+            }
+        }
+        return null
     }
 
     /**
@@ -319,44 +428,35 @@ object ElementPagePlacement {
         return at(good)
     }
 
-    /** 할선 폭 — 포인터까지의 거리(부호 유지), 최소 [MIN_SECANT]. 거리가 0 이면 + 방향. */
-    private fun secant(distance: Long): Long = when {
-        distance >= MIN_SECANT -> distance
-        distance <= -MIN_SECANT -> distance
-        distance < 0L -> -MIN_SECANT
-        else -> MIN_SECANT
-    }
-
-    private fun sideOf(rect: RectEMU, side: Int): Long = when (side) {
-        SIDE_LEFT -> rect.left
-        SIDE_TOP -> rect.top
-        SIDE_RIGHT -> rect.right
-        else -> rect.bottom
-    }
-
     private const val SIDE_LEFT = 0
     private const val SIDE_TOP = 1
     private const val SIDE_RIGHT = 2
     private const val SIDE_BOTTOM = 3
-    private val SIDES = intArrayOf(SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM)
+    private const val SIDE_COUNT = 4
+
+    /** 선 탐색 폭 (EMU) — CUSTOM 최대 용지 한 변(1,500mm = 54,000,000 EMU)의 4배. */
+    private const val SEARCH_SPAN = 216_000_000L
+
+    /** 모서리 탐색의 첫 보폭이자 종료 폭 (EMU) — 1px(5,715 EMU)의 약 1/89. */
+    private const val CORNER_TOLERANCE = 64L
 
     /**
-     * 할선 최소 폭 (EMU) — 회전 산술 절사 잡음(±수 EMU)이 기울기에 주는 오차를 잡음/폭으로 누른다. 100,000 EMU
+     * 민감도 할선 폭 (EMU) — 회전 산술 절사 잡음(±수 EMU)이 기울기에 주는 오차를 잡음/폭으로 누른다. 100,000 EMU
      * (≈ 17.5px) 이면 잡음 2 EMU 의 기울기 오차가 2 × 10⁻⁵ 이다.
      */
-    private const val MIN_SECANT = 100_000L
+    private const val SENSITIVITY_SECANT = 100_000L
 
-    /** 모형과 실제 경계의 허용 불일치 (EMU) — 절사 · 반올림 잡음보다 크고 1px(5,715 EMU)보다 충분히 작다. */
-    private const val MODEL_TOLERANCE = 64.0
+    /** 멈출 성분 동률 폭 — 두 민감도의 상대 차가 이 안이면 변의 축을 멈춘다(정확히 45° 에서 절사 잡음이 성분을 정하지 않게). */
+    private const val AXIS_TIE_RATIO = 0.01
 
-    /** 모형 재수립 최대 횟수. */
-    private const val MAX_RELINEARIZE = 2
+    /** 이동 한도 — 한 프레임 결과 이동의 상한을 포인터 이동의 이 배수로 둔다. */
+    private const val MOVE_LIMIT_RATIO = 2.0
 
-    /** 엄격 마무리의 법선 후퇴 상한 (EMU) — 1px 의 약 1/22. */
-    private const val NUDGE_MAX = 256L
+    /** 황금 분할 비 (√5 − 1)/2. */
+    private val GOLDEN = (sqrt(5.0) - 1.0) / 2.0
 
-    private const val DETERMINANT_EPSILON = 1e-12
-    private const val FEASIBILITY_EPSILON = 1e-3
+    /** 황금 분할 종료 폭 (EMU). */
+    private const val GOLDEN_STOP = 1_000L
 
     /** 한 축의 평행 이동 — [translationInto] 의 축별 규칙. */
     private fun axisTranslation(start: Long, end: Long, pageStart: Long, pageEnd: Long): Long {
