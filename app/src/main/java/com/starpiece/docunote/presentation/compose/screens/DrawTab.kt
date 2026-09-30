@@ -270,7 +270,7 @@ fun DrawTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "${currentPenConfig.baseWidth.toInt()}pt",
+                    text = widthLabel(currentPenConfig.baseWidth),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -279,7 +279,7 @@ fun DrawTab(
             Slider(
                 value = currentPenConfig.baseWidth,
                 onValueChange = { newWidth ->
-                    onPenConfigChanged(currentPenConfig.withWidth(newWidth))
+                    onPenConfigChanged(currentPenConfig.withWidth(snappedWidth(newWidth)))
                 },
                 valueRange = 1f..20f,
                 steps = 18,  // 1, 2, 3, ..., 19, 20 (19개 중간점)
