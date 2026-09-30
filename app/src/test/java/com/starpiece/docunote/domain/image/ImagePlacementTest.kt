@@ -16,7 +16,8 @@ import org.junit.Test
  *
  * 검증 항목:
  * 1. [ImagePlacement.place] — 폭 제한 맞춤 · 높이 제한 맞춤 · 확대 없음 · 본문과 같은 크기 무축소 ·
- *    극단 비율의 최소 1 EMU 와 홀수 폭 중심 · 네 변 밀어 넣기(좌상단 · 우하단 · 문서 위 밖 · 문서 아래 밖)
+ *    극단 비율의 최소 1 EMU 와 홀수 폭 중심 · 맞춤 버림이 0 이 되는 축의 최소 1 EMU(폭 제한 · 높이 제한) ·
+ *    네 변 밀어 넣기(좌상단 · 우하단 · 문서 위 밖 · 문서 아래 밖)
  * 2. [ImagePlacement.naturalSize] — Float 환산 뒤 버림(정확한 몫의 버림과 다른 경우 포함)
  * 3. 입력 계약 위반은 예외
  */
@@ -61,6 +62,24 @@ class ImagePlacementTest : BaseTest() {
         val placed = ImagePlacement.place(origin(3_000_001L, 1L), a4Center, a4, a4Content)
 
         assertThat(placed).isEqualTo(RectEMU(2_280_000L, 5_346_000L, 5_280_001L, 5_346_001L))
+    }
+
+    @Test
+    fun `place - 폭 제한 맞춤에서 버림으로 0 이 되는 높이는 1 EMU 로 올린다`() {
+        // 100,000,000×1 → 폭 4,680,000, 높이 floor(1 × 4,680,000 / 100,000,000) = 0 → 1.
+        // left = 3,780,000 − 2,340,000, top = 5,346,000 − 0
+        val placed = ImagePlacement.place(origin(100_000_000L, 1L), a4Center, a4, a4Content)
+
+        assertThat(placed).isEqualTo(RectEMU(1_440_000L, 5_346_000L, 6_120_000L, 5_346_001L))
+    }
+
+    @Test
+    fun `place - 높이 제한 맞춤에서 버림으로 0 이 되는 폭은 1 EMU 로 올린다`() {
+        // 1×100,000,000 → 높이 7,812,000, 폭 floor(1 × 7,812,000 / 100,000,000) = 0 → 1.
+        // left = 3,780,000 − 0, top = 5,346,000 − 3,906,000
+        val placed = ImagePlacement.place(origin(1L, 100_000_000L), a4Center, a4, a4Content)
+
+        assertThat(placed).isEqualTo(RectEMU(3_780_000L, 1_440_000L, 3_780_001L, 9_252_000L))
     }
 
     // ========================================================================
@@ -120,6 +139,28 @@ class ImagePlacementTest : BaseTest() {
     fun `naturalSize - 픽셀이 1 미만이면 예외다`() {
         assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(0, 10, 280f) }
         assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(10, 0, 280f) }
+    }
+
+    @Test
+    fun `naturalSize - 환산이 받지 않는 DPI 는 예외다`() {
+        assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(10, 10, 0f) }
+        assertThrows(IllegalArgumentException::class.java) { ImagePlacement.naturalSize(10, 10, 50f) }
+    }
+
+    @Test
+    fun `place - 폭이나 높이가 1 EMU 미만인 원본 크기와 본문 영역은 예외다`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ImagePlacement.place(origin(0L, 800_000L), a4Center, a4, a4Content)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ImagePlacement.place(origin(1_000_000L, 0L), a4Center, a4, a4Content)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ImagePlacement.place(origin(1_000_000L, 800_000L), a4Center, a4, RectEMU(1_440_000L, 1_440_000L, 1_440_000L, 9_252_000L))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ImagePlacement.place(origin(1_000_000L, 800_000L), a4Center, a4, RectEMU(1_440_000L, 1_440_000L, 6_120_000L, 1_440_000L))
+        }
     }
 
     @Test

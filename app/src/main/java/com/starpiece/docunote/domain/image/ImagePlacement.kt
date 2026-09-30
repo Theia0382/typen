@@ -8,8 +8,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 /**
  * 이미지 삽입 배치 산식 — 원본 크기 환산과 "누른 점 + 대상 페이지 → 삽입 사각형" 산출의 단일 권위.
  *
- * 이미지를 삽입할 때 화면에 보이는 미리보기(고스트)와 실제로 문서에 들어가는 사각형은 모두 이 object 의
- * [place] 한 함수로 만든다. 그래서 미리보기와 삽입 결과가 달라질 수 없다.
+ * 이미지를 삽입할 때 화면에 보이는 미리보기(고스트)와 실제로 문서에 들어가는 사각형은 둘 다 이 object 의
+ * [place] 한 함수로 만들어야 한다 — 같은 함수, 같은 입력이어야 미리보기와 삽입 결과가 어긋나지 않는다.
  *
  * # 원본 크기 ([naturalSize])
  *
@@ -46,7 +46,9 @@ object ImagePlacement {
      *
      * @param widthPixels 이미지 픽셀 너비 (1 이상).
      * @param heightPixels 이미지 픽셀 높이 (1 이상).
-     * @param dpi 환산 DPI (> 0).
+     * @param dpi 환산 DPI — [CoordinateSystem.pixelToEMU] 가 받는 범위
+     *   ([com.starpiece.docunote.domain.layout.CoordinateValidator.MIN_DPI] ~
+     *   [com.starpiece.docunote.domain.layout.CoordinateValidator.MAX_DPI]).
      * @return 원점 사각형 (page-local EMU).
      * @throws IllegalArgumentException 픽셀 크기나 DPI 가 유효하지 않은 경우.
      */
@@ -101,7 +103,8 @@ object ImagePlacement {
     /**
      * 본문 맞춤 크기 — 두 축 모두 본문 이하면 그대로, 아니면 더 좁은 쪽 비율의 축을 본문 경계에 정확히
      * 맞추고 다른 축은 같은 비율로 버림(최소 1)한다. 비율 비교는 교차곱(`cw × h` 대 `ch × w`)이다.
-     * EMU 치수 상한(용지 1,500 mm = 54,000,000 EMU)에서 곱은 약 2.9 × 10¹⁵ 라 Long 범위 안이다.
+     * 곱의 한 인자는 본문 치수(용지 상한 1,500 mm = 54,000,000 EMU 이하), 다른 인자는 원본 크기다 — 원본
+     * 크기가 약 1.7 × 10¹¹ EMU(약 4.7 km) 미만이면 곱이 Long 범위 안이다.
      */
     private fun fittedSize(w: Long, h: Long, cw: Long, ch: Long): Pair<Long, Long> {
         if (w <= cw && h <= ch) return w to h
