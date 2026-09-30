@@ -2112,6 +2112,9 @@ interface ILineBreaker {
 | 텍스트 extent (적중) | 한 Page 의 표시 슬라이스가 실제로 그리는 텍스트의 page-local bounding box — `left = contentArea.left` · `top = contentArea.top + min(topYInContent)` · `right = contentArea.left + max(문단 maxLineWidth)` · `bottom = contentArea.top + max(topYInContent + partialHeight)`, 비-EMPTY entry 전수 기준(없으면 부재). x 성분은 그 페이지 가시 line 이 아니라 문단 전체의 line 폭 최댓값이다 (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:computeTextExtentPageLocal` |
 | 적중 게이트 | `hitTestText` 가 텍스트 해상을 시도하는 정의역 — `contentArea ∪ (텍스트 extent ∩ page bounds)`. 게이트 밖(텍스트가 없는 여백 띠 · 페이지 밖)은 null 이고, 게이트 안은 entry 직접 hit 또는 라인 아래 clamp 로 non-null 이다. page bounds 는 렌더의 텍스트 clip 과 같은 산식 `PageSize.toRectEMU()` 다 (§11.1) | `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:hitTestText` |
 | 측정 정준 DPI | `ITextMeasurement` 구현이 폭·경계를 재는 Paint 격자의 DPI (72) — 기기 · 매체와 무관하게 고정된 값이며, 픽셀 변환에 쓰는 매체(래스터) DPI 와 역할이 다르다. 정의 정본은 [Overview](/Docs/Overview) §5.6 (§3.4.2 규칙 5) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
+| 주 제약 | 리사이즈·crop 의 벽 따라 미끄러짐에서 멈출 성분을 정하는 기준이 되는 페이지 변 — 벽에 처음 닿은 프레임에 넘친 페이지 변 가운데 초과량이 가장 큰 변으로 고르고, 접촉이 이어지는 동안 유지한다 (§19.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/WallSlide.kt:WallSlide` |
+| 멈출 성분 · 따라가는 성분 | 벽 따라 미끄러짐에서 포인터 변위의 두 성분 가운데 줄이는 쪽(주 제약의 초과량에 더 민감한 성분, 1% 이내 동률이면 그 변의 축)과 포인터 값을 그대로 쓰는 쪽. 멈출 성분은 접촉이 이어지는 동안 바꾸지 않는다 (§19.3) | `app/src/main/java/com/starpiece/docunote/domain/layout/WallSlide.kt:WallSlideAxis` |
+| 이동 한도 | 벽 따라 미끄러짐의 한 프레임 결과 변위가 직전 결과에서 움직이는 거리의 상한 — 포인터 이동의 2배. 걸린 동안 표시 결과가 규칙 결과보다 뒤처진다 (§19.5) | `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:limitMove` |
 
 컨텍스트 횡단 용어 (EMU, page-local 좌표, 결정론성 등) 의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않습니다.
 
@@ -2188,7 +2191,7 @@ interface ILineBreaker {
 - **그대로** — 포인터 변위가 허용이면 그대로 돌려준다(`FREE`).
 - **주 제약 · 멈출 성분** — 주 제약은 넘친 페이지 변 가운데 초과량이 가장 큰 변이다. 멈출 성분은 주 제약의 초과량이 포인터 x · y 에 더 민감한 성분이고, 민감도가 1% 안으로 같으면 그 변의 축(좌·우 변 → x, 위·아래 변 → y)이다. 벽에 닿은 뒤 접촉이 이어지는 동안(직전 결과가 성분을 멈춘 결과이고 주 제약이 여전히 넘치거나, 직전이 모서리 · 이력을 이어받은 이어가기인 동안)은 주 제약과 멈출 성분을 바꾸지 않는다.
 - **선 풀이** — x 를 멈추면 가로선 `y = dy`, y 를 멈추면 세로선 `x = dx` 위에서 포인터 성분에 가장 가까운 허용 값을 쓴다(§19.4). 따라가는 성분은 정확히 포인터 값이다. 선 끝 바로 바깥(1 EMU)에서 주 제약이 넘쳤으면 그 끝점이 결과다(`REDUCE_X` · `REDUCE_Y`) — 도형이 납작해져 뒤집힌 뒤 같은 변을 다른 꼭짓점이 결정해도 같은 제약이므로 풀이가 이어진다.
-- **모서리** — 선이 비었거나 끝점이 주 제약이 아닌 페이지 변에 막혔으면, 멈춘 성분은 그대로 두고 따라가는 좌표를 직전 결과(허용이면, 없으면 grab 원점)에서 포인터 쪽으로 옮기며 선이 유효한 가장 가까운 전환점을 64 EMU 까지 좁혀 그 선의 끝점을 쓴다(`CORNER`) — 두 제약에 모두 닿은 모양이거나, 선이 빈 경우 끄는 꼭짓점 자신이 벽에 닿은 모양이다. 포인터가 안쪽으로 돌아오면 다시 따라간다.
+- **모서리** — 선이 비었거나 끝점이 주 제약이 아닌 페이지 변에 막혔으면, 멈춘 성분은 그대로 두고 따라가는 좌표를 직전 결과(허용일 때 — 직전이 없거나 허용이 아니면 grab 원점)에서 포인터 쪽으로 보폭을 두 배씩 늘리며 옮겨 선이 유효한 가장 가까운 전환점을 찾고, 그 앞까지 좁힌 선의 끝점을 쓴다(`CORNER`) — 끝점이 다른 페이지 변에 막혀 있었으면 두 제약에 모두 닿은 모양이고, 선이 비어 있었으면 멈춘 성분을 어떻게 줄여도 주 제약 안에 들 수 없게 되기 직전의 모양(끄는 꼭짓점 자신이 벽에 닿은 모양 등)이다. 포인터가 안쪽으로 돌아오면 다시 따라간다.
 - **이어가기** — 접촉 중인데 멈출 성분이 달라졌거나 시작 좌표의 선이 유효하지 않으면, 직전 결과(허용)에서 포인터로 가는 선분 위 가장 먼 허용점을 쓴다. 직전이 없거나 허용이 아니면 grab 원점에서, 원점도 허용이 아니면 원점이다(`HOLD` — 레거시 scale 이미지 리사이즈의 첫 프레임 등, 놓는 순간의 `translationInto` 가 들인다). 직전의 주 제약 · 멈춘 성분을 이어받는다.
 - **이동 한도** — 위 결과가 직전 결과에서 포인터 이동의 2배보다 멀면 §19.5 로 그 거리까지만 간다.
 - 반환 변위의 후보는 허용이다(엄격 판정 — 예외는 이어가기의 원점과 §19.5 의 직전 비허용뿐). 판정에 허용 오차를 두지 않으며, 회전 산술의 절사 잡음은 멈춘 성분의 수 EMU 로만 나타난다.
@@ -2196,17 +2199,17 @@ interface ILineBreaker {
 
 `WallSlide(delta, mode, axis, primary, pointer)` 는 이 함수의 결과 값이다 — `delta` 쓸 변위, `mode`(`FREE` · `REDUCE_X` · `REDUCE_Y` · `CORNER` · `HOLD`), `axis` 멈춘 성분(`X` · `Y`, 접촉 경로에서만), `primary` 주 제약 변 번호(0 왼쪽 · 1 위 · 2 오른쪽 · 3 아래, `axis` 와 같은 조건), `pointer` 이 프레임의 포인터 변위(다음 프레임 이동 한도의 기준).
 
-탐색 폭 · 모서리 보폭 · 민감도 할선 폭 등 상수와 호출 수 상한은 코드 KDoc 이 정본이다.
+탐색 폭 · 모서리 보폭 · 민감도 할선 폭 등 상수는 코드 KDoc 이, 한 프레임의 경계 함수 호출 수 상한은 단위 테스트가 정본이다.
 
 ### 19.4 `solveAxisLine(target, hint, excessAt): Long?` [계약]
 
-한 축 위의 허용 매개변수 가운데 `target` 에 가장 가까운 값이다 — §19.3 선 풀이의 원형. `excessAt` 은 매개변수 → 초과량(0 이하면 허용)이며, 허용 집합이 한 구간이고 초과량이 그 밖으로 단조라고 가정한다. `target` 이 허용이면 그대로, 아니면 `hint`(허용이면)나 `target` 둘레 탐색으로 찾은 허용점에서 `target` 쪽으로 1 까지 이분한 가장 먼 허용 값을 낸다. 허용점을 찾지 못하면 null.
+한 축 위의 허용 매개변수 가운데 `target` 에 가장 가까운 값이다 — §19.3 선 풀이의 원형. `excessAt` 은 매개변수 → 초과량(0 이하면 허용)이며, 허용 집합이 한 구간이고 초과량이 그 밖으로 단조라고 가정한다. 먼저 허용점 하나를 찾는다 — `hint` 가 허용이면 그것, 아니면 `target` 둘레 탐색으로 만난 첫 허용점이며, 찾지 못하면 null 이다. 허용점이 있으면 `target` 이 허용일 때 `target` 그대로, 아니면 그 허용점에서 `target` 쪽으로 1 까지 이분한 가장 먼 허용 값을 낸다.
 
 ### 19.5 `limitMove(previous, rule, allowed): WallSlide` [계약]
 
 이동 한도다. `rule` 의 변위가 `previous` 변위에서 포인터 이동(두 결과의 `pointer` 사이 거리)의 2배보다 멀면, 직전 변위에서 그 거리만큼 떨어진 점까지의 선분 위 가장 먼 허용점(`allowed`)으로 바꾼다(직전이 허용이 아니면 그 점 그대로). 모드 · 주 제약 · 멈춘 성분은 `rule` 의 것을 둔다. `previous` 가 null 이면 그대로다.
 
-한도가 걸린 동안 표시 결과는 규칙 결과보다 뒤처지고, 포인터가 멈추면 그 자리에 머문다. 벽과 거의 나란한 도형에서 접촉 도중 벽을 누르는 꼭짓점이 바뀌는 드문 배치(무작위 조작 약 0.1~0.6%)에서 손을 떼면 최대 약 5cm 뒤처진 모양으로 확정될 수 있다. 벽 쪽으로 끄는 동안에는 뒤처진 모양도 벽에 닿아 있지만, 손가락이 안쪽으로 돌아오는 도중에 놓으면 벽에서 떨어진 채 확정될 수 있다.
+한도가 걸린 동안 표시 결과는 규칙 결과보다 뒤처지고, 포인터가 멈추면 그 자리에 머문다. 뒤처진 동안 표시 결과는 규칙 결과 쪽으로 움직이므로, 따라가는 성분도 그 사이 손가락이 움직인 방향과 반대로 갈 수 있다. 한도는 드문 전환(벽과 거의 나란한 도형에서 접촉 도중 벽을 누르는 꼭짓점이 바뀜 · 이어가기에서 규칙 결과로 돌아옴 · 벽에 딱 붙은 변의 절사 잡음이 선 위 허용 집합을 조각냄 등)에서 걸리며, 그런 조작(무작위 조작 약 0.1~0.6%)에서 손을 떼면 최대 약 5cm 뒤처진 모양으로 확정될 수 있다. 벽 쪽으로 끄는 동안에는 뒤처진 모양도 벽에 닿아 있지만, 손가락이 안쪽으로 돌아오는 도중에 놓으면 벽에서 떨어진 채 확정될 수 있다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:translationInto` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:overflowNotIncreased` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:wallSlideDelta` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:solveAxisLine` · `app/src/main/java/com/starpiece/docunote/domain/layout/ElementPagePlacement.kt:limitMove` · `app/src/main/java/com/starpiece/docunote/domain/layout/WallSlide.kt:WallSlide`
 
