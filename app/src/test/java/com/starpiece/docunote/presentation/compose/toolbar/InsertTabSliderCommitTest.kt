@@ -17,10 +17,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.shape.model.FillStyle
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -46,6 +48,9 @@ import org.robolectric.annotation.Config
  * | T-D2-2 | `selectedShapeType = RECTANGLE` 주입 | 채우기 섹션 노드 존재 |
  * | T-D2-3 | TextInput + 임의 `selectedShapeType` 주입 | 도형 타입 grid 범위 isSelected 노드 0 (InputMode 게이트, steady-state) |
  * | T-D2-3 양성 컨트롤 | ShapeDrawing + RECTANGLE 주입 | isSelected ∧ contentDescription("사각형") 노드 정확히 1 — T-D2-3 absence oracle 의 matcher 도달성 고정 |
+ * | G15-1 | 선 두께 저장값 7.9999995 주입 | 라벨 "8pt" (절사 "7pt" 아님) |
+ * | G15-2 | 이미지 테두리 두께 저장값 7.9999995 주입 | 라벨 "8pt" |
+ * | G15-3 | 선 두께 Slider `SetProgress(7f)` | 커밋 두께 == 7.0f 정확히 (Slider 눈금 보간 오차 비혼입) |
  *
  * 모든 oracle 은 실 노드 semantics 측정이다 — Slider 는 `SetProgress` 액션 보유 노드로,
  * 색 버튼은 `colorButton-{ARGB hex}` testTag + selected semantics 로 식별한다.
@@ -277,5 +282,62 @@ class InsertTabSliderCommitTest : BaseTest() {
 
         composeRule.onAllNodes(isSelected() and hasContentDescription("사각형"))
             .assertCountEquals(1)
+    }
+
+    /**
+     * G15-1 — 저장값이 7.9999995 인 선 두께는 라벨이 반올림 정수 "8pt" 다(정수 절사로 "7pt" 가 되지 않는다).
+     */
+    @Test
+    fun `line width label rounds a near-integer stored width`() {
+        val nearEight = ShapeStyle(
+            lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = 7.9999995f),
+            fillStyle = FillStyle()
+        )
+        setInsertTab(styleProvider = { nearEight }) {}
+
+        composeRule.onNodeWithText("8pt").assertExists()
+    }
+
+    /**
+     * G15-2 — 저장값이 7.9999995 인 이미지 테두리 두께도 라벨이 "8pt" 다.
+     */
+    @Test
+    fun `border width label rounds a near-integer stored width`() {
+        composeRule.setContent {
+            DocunoteTheme {
+                InsertTab(
+                    currentInputMode = InputMode.TextInput,
+                    selectedShapeType = ShapeType.LINE,
+                    currentShapeStyle = ShapeStyle.DEFAULT,
+                    onShapeTypeChanged = {},
+                    onShapeStyleChanged = {},
+                    selectedImageStyle = ImageStyle(
+                        border = LineStyle(color = 0xFFD32F2F.toInt(), width = 7.9999995f)
+                    ),
+                    onFocusClaimChanged = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("8pt").assertExists()
+    }
+
+    /**
+     * G15-3 — Slider 를 7 눈금에 놓으면 커밋 두께가 정확히 7.0 이다(눈금 보간의 float 오차가 저장값에 섞이지 않는다).
+     */
+    @Test
+    fun `line width commit is an exact integer`() {
+        val emitted = mutableListOf<ShapeStyle>()
+        setInsertTab(styleProvider = { elementBase }) { emitted += it }
+
+        sliderNode().performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
+        composeRule.waitForIdle()
+
+        val expected = ShapeStyle(
+            lineStyle = LineStyle(color = 0xFFD32F2F.toInt(), width = 7f),
+            fillStyle = FillStyle()
+        )
+        assertThat(emitted).containsExactly(expected)
     }
 }
