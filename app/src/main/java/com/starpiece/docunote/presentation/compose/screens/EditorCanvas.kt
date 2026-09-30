@@ -213,6 +213,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | always-on (handwritingViewModel non-null) |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
  *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
+ *    | Z=2.71 | [ImagePlacementDimLayer] | 이미지 배치 모드의 페이지 바깥 dim (가시 페이지 사각형을 뚫음 — 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡아 노드 치수 예산 절사와 무관) | 배치 모드([ImageViewModel.pendingPlacement] non-null) + imageRenderer non-null |
+ *    | Z=2.72 | [ImagePlacementGhostLayer] | 배치 고스트 — 지금 놓으면 들어갈 이미지를 고스트 페이지 원점에 반투명으로 | 배치 모드 + imageRenderer non-null (고스트가 있을 때만 draw) |
  *    | Z=2.75 | [RevealHighlightLayer] | Undo/Redo 되돌림 지점 일시 강조 (채움 + 페이드) | always-on (강조 대상 없으면 draw 0 — InputMode 무관) |
  *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
  *    | Z=2.9 | [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer] | 선택 핸들(양 끝 물방울) | InputMode = TextInput + 비어있지 않은 selection fragment(세션 무관) |
@@ -222,6 +224,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    분기 외 always-on placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling →
  *    zoom + pan 시 page 따라감. 두 핸들 Layer 의 [transformState] 인자에 [TransformState.IDENTITY] 명시 →
  *    `withViewportTransform` isIdentity 분기로 자체 transform short-circuit (이중 적용 차단).
+ *    [ImagePlacementDimLayer] / [ImagePlacementGhostLayer] 는 배치 모드인 동안만 합성하는 같은 sub-Box
+ *    sibling 이다 — 배치 진입 정리가 선택을 해제하고 배치 중 누르기는 텍스트 선택 · caret 으로 가지 않는다.
  *
  *
  * # DPI 정합
@@ -336,7 +340,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * @param shapeViewModel [ShapeViewModel] 인스턴스. [ShapeLayer] (Z=2.5) placement 인자.
  *   nullable + default null — null 시 [ShapeLayer] 진입 0.
  * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자이자 이미지 배치
- *   모드 결선의 원천 — [ImageViewModel.pendingPlacement] 가 non-null 인 동안 안내 배너를 띄우고, 입력
+ *   모드 결선의 원천 — [ImageViewModel.pendingPlacement] 가 non-null 인 동안 안내 배너 · 페이지 바깥 dim ·
+ *   배치 고스트([ImageViewModel.placementGhost])를 합성하고, 입력
  *   계층의 배치 인자(진입 provider · 고스트 갱신 · 고스트 거둠 · 확정 콜백)를 이 ViewModel 에 잇는다.
  *   nullable + default null — null 시 [ImageLayer] 진입 0 · 배치 모드 결선 0.
  * @param elementControllers element 조작 controller 묶음 + hit 판정 단일 권위
@@ -402,8 +407,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   통지 callback (파생값 변화 기반 — pan 프레임마다 발화하지 않는다). default `{}`.
  * @param shapeRenderer [ShapeRenderer] 인스턴스 (renderLiveShape / renderHandles). nullable —
  *   null 시 [ShapeLayer] 진입 0.
- * @param imageRenderer [ImageRenderer] 인스턴스 (renderHandles). nullable — null 시 [ImageLayer]
- *   진입 0.
+ * @param imageRenderer [ImageRenderer] 인스턴스 (renderHandles · 배치 고스트 render). nullable — null 시
+ *   [ImageLayer] · [ImagePlacementDimLayer] · [ImagePlacementGhostLayer] 진입 0.
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
  *   람다. `onSizeChanged` 콜백 안에서만 호출한다 — 그 프레임의 layout 과 같은 시점의 값을 읽어
  *   `centerBasisSize`(IME 이전 측정 높이)를 산출하기 위해서다. 초기 center(fit) 산식만 이
@@ -1753,8 +1758,8 @@ fun EditorCanvas(
             // (image bitmap) 자체의 렌더링은 [RenderingPipeline.renderViewport] (Canvas Z=0~2
             // 영역) 가 담당 — 본 Layer 는 편집 핸들 책임만.
             //
-            // [ShapeLayer] 와의 차이: 이미지는 SAF picker 에서 즉시 삽입 path — 그리기 과정 부재
-            // → [ImageViewModel] 에 liveImageState StateFlow 부재.
+            // [ShapeLayer] 와의 차이: 삽입 전 미리보기(배치 고스트)는 본 Layer 가 아니라 아래
+            // [ImagePlacementGhostLayer](Z=2.72)가 그린다 — 본 Layer 는 삽입된 이미지의 선택 · 조작만 맡는다.
             //
             // graphicsLayer transform 영역 안 → zoom + pan 시 이미지 핸들 도 page 따라감.
             // [transformState] 인자 = [TransformState.IDENTITY] 명시 (이중 적용 차단).
