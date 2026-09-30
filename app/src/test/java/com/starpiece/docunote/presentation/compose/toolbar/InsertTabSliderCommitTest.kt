@@ -51,6 +51,7 @@ import org.robolectric.annotation.Config
  * | G15-1 | 선 두께 저장값 7.9999995 주입 | 라벨 "8pt" (절사 "7pt" 아님) |
  * | G15-2 | 이미지 테두리 두께 저장값 7.9999995 주입 | 라벨 "8pt" |
  * | G15-3 | 선 두께 Slider `SetProgress(7f)` | 커밋 두께 == 7.0f 정확히 (Slider 눈금 보간 오차 비혼입) |
+ * | G15-3b | 이미지 테두리 두께 Slider `SetProgress(7f)` | 커밋 테두리 두께 == 7.0f 정확히 |
  *
  * 모든 oracle 은 실 노드 semantics 측정이다 — Slider 는 `SetProgress` 액션 보유 노드로,
  * 색 버튼은 `colorButton-{ARGB hex}` testTag + selected semantics 로 식별한다.
@@ -339,5 +340,34 @@ class InsertTabSliderCommitTest : BaseTest() {
             fillStyle = FillStyle()
         )
         assertThat(emitted).containsExactly(expected)
+    }
+
+    /**
+     * G15-3b — 이미지 테두리 두께 Slider 를 7 눈금에 놓아도 커밋 두께가 정확히 7.0 이다(선 두께와 같은 1..10 · 8 눈금 Slider —
+     * 7 눈금의 보간 값은 7.0000005).
+     */
+    @Test
+    fun `border width commit is an exact integer`() {
+        val emitted = mutableListOf<ImageStyle>()
+        composeRule.setContent {
+            DocunoteTheme {
+                InsertTab(
+                    currentInputMode = InputMode.TextInput,
+                    selectedShapeType = ShapeType.LINE,
+                    currentShapeStyle = ShapeStyle.DEFAULT,
+                    onShapeTypeChanged = {},
+                    onShapeStyleChanged = {},
+                    selectedImageStyle = ImageStyle(border = LineStyle(color = 0xFFD32F2F.toInt(), width = 3f)),
+                    onImageStyleChanged = { emitted += it },
+                    onFocusClaimChanged = {},
+                    modifier = Modifier.width(240.dp)
+                )
+            }
+        }
+
+        sliderNode().performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).containsExactly(ImageStyle(border = LineStyle(color = 0xFFD32F2F.toInt(), width = 7f)))
     }
 }
