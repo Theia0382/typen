@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.displayBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.model.ImageCrop
 import com.starpiece.docunote.domain.image.model.ImageStyle
@@ -19,6 +20,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,6 +37,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -507,8 +510,143 @@ class ElementTransformControllerCropTest : BaseTest() {
     }
 
     // ========================================
+    // crop 창 — owner 페이지 변에서 멈춤
+    // ========================================
+
+    /**
+     * A4 세로 오른쪽 변(7,560,000)에 붙은 crop 이미지 — 창 (6,560,000, 1,000,000)-(7,560,000, 2,000,000),
+     * crop (0, 0, 0.5, 1) → 원본 frame (6,560,000..8,560,000). CROP_MIDDLE_RIGHT 를 +500,000 밖으로 끌면
+     * 무clamp 면 창 right 8,060,000 (page 밖), 경계에서 멈추면 7,560,000.
+     */
+    @Test
+    fun `crop — 창을 page 밖으로 넓히는 핸들은 page 변에서 멈춘다`() = runTest {
+        val image = rightEdgeCroppedImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(7_560_000L, 1_500_000L),
+            PointEMU(8_060_000L, 1_500_000L)
+        )
+
+        assertEquals(7_560_000L, controller.selectedElement.value!!.bounds.right)
+    }
+
+    @Test
+    fun `crop — 창을 좁히는 방향은 그대로 따른다`() = runTest {
+        val image = rightEdgeCroppedImage()
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(7_560_000L, 1_500_000L),
+            PointEMU(7_360_000L, 1_500_000L)
+        )
+
+        assertEquals(7_360_000L, controller.selectedElement.value!!.bounds.right)
+    }
+
+    /**
+     * 페이지보다 넓은 이미지 (−1,000,000, 1,000,000)-(8,560,000, 2,000,000) — 양쪽으로 1,000,000 씩 넘친다.
+     * CROP_MIDDLE_RIGHT 를 x = −500,000 까지 끌어 창을 (−1,000,000..−500,000) 으로 줄이면(초과량이 늘지
+     * 않아 허용) 창 전체가 page 왼쪽 밖이다. commitCrop 은 그 창을 page 안으로 평행 이동해 커밋한다 —
+     * 가시 left 0 · right 500,000. 평행 이동이 없으면 완전 이탈한 창이 커밋된다(보이지 않는 이미지).
+     */
+    @Test
+    fun `commitCrop — 줄인 창이 page 밖에 남으면 page 안으로 평행 이동해 커밋한다`() = runTest {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(-1_000_000L, 1_000_000L, 8_560_000L, 2_000_000L),
+            zOrder = 0,
+            referenceKey = "media/img-wide.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle.DEFAULT
+        )
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(8_560_000L, 1_500_000L),
+            PointEMU(-500_000L, 1_500_000L)
+        )
+        controller.finishTransform()
+        val captured = slot<EditorCommand.ReplaceOverlay>()
+        every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+        controller.commitCrop()
+
+        assertEquals(
+            RectEMU(0L, 1_000_000L, 500_000L, 2_000_000L),
+            captured.captured.element.displayBoundsEmu()
+        )
+    }
+
+    /**
+     * 위 커밋 가드의 대조 leg — 창 (6,060,000, 1,000,000)-(7,060,000, 2,000,000), crop (0, 0, 0.5, 1)
+     * → 원본 frame (6,060,000..8,060,000). CROP_MIDDLE_RIGHT +1,000,000 은 page 변 7,560,000 에서 멈추고,
+     * 그 창은 page 안이라 커밋 평행 이동량 0 — 조작 중 인스턴스를 그대로 커밋한다.
+     */
+    @Test
+    fun `commitCrop — page 변에서 멈춘 창은 옮기지 않고 조작 중 인스턴스 그대로 커밋한다`() = runTest {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(6_060_000L, 1_000_000L, 7_060_000L, 2_000_000L),
+            zOrder = 0,
+            referenceKey = "media/img-near-right-edge.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle(crop = ImageCrop(0f, 0f, 0.5f, 1f))
+        )
+        documentFlow.value = documentWithOverlays(listOf(image))
+        val controller = newController(backgroundScope)
+        controller.select(image.id)
+        controller.enterCropMode()
+        controller.beginTransform()
+        controller.crop(
+            HandlePosition.CROP_MIDDLE_RIGHT,
+            PointEMU(7_060_000L, 1_500_000L),
+            PointEMU(8_060_000L, 1_500_000L)
+        )
+        controller.finishTransform()
+        val ephemeral = controller.selectedElement.value
+        val captured = slot<EditorCommand.ReplaceOverlay>()
+        every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+        controller.commitCrop()
+
+        assertSame(ephemeral, captured.captured.element)
+        assertEquals(
+            RectEMU(6_060_000L, 1_000_000L, 7_560_000L, 2_000_000L),
+            captured.captured.element.displayBoundsEmu()
+        )
+    }
+
+    // ========================================
     // Fixture helpers
     // ========================================
+
+    private fun rightEdgeCroppedImage(): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(6_560_000L, 1_000_000L, 7_560_000L, 2_000_000L),
+            zOrder = 0,
+            referenceKey = "media/img-right-edge.png",
+            mimeType = "image/png",
+            transform = ElementTransform.IDENTITY,
+            style = ImageStyle(crop = ImageCrop(0f, 0f, 0.5f, 1f))
+        )
 
     private fun imageElement(): ImageElement =
         ImageElement(

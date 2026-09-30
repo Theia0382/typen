@@ -307,7 +307,7 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(pageId, captured.captured.pageId)
  assertImageElementEquals(
  expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = -200)),
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (닿은 축만 멈춤)
  actual = captured.captured.element
  )
  // setDocument 직접 우회 path 폐기 — 호출 0.
@@ -384,7 +384,7 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(pageId, captured.captured.pageId)
  assertImageElementEquals(
  expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(rotation = 45f)),
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 207, offsetY = 207, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (−207, −207)-(1207, 1207) → (0, 0) (회전은 놓는 순간 page 안으로)
  actual = captured.captured.element
  )
  }
@@ -465,7 +465,7 @@ class ImageViewModelTest : BaseTest() {
  assertNotNull(cached)
  assertImageElementEquals(
  expectedSource = image,
- expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = -200)),
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 위쪽 변 clamp: top −200 → 0 (닿은 축만 멈춤)
  actual = cached!!
  )
  }
@@ -485,7 +485,8 @@ class ImageViewModelTest : BaseTest() {
  @Test
  fun `updateSelectedImageStyle — style 교체 element 로 단일 ReplaceOverlay dispatch + 핸들 캐시 동기 갱신`() = runTest {
  // Arrange — single page + single image overlay (DEFAULT style).
- val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ // 벽과 무관한 스타일 교체 검증 — 새 8pt 선의 잉크(돌출 50,800)가 페이지 안에 들도록 모서리에서 띄운 fixture.
+ val image = imageElementAt(left = 1_000_000, top = 1_000_000, right = 1_001_000, bottom = 1_001_000)
  documentFlow.value = documentWithOverlays(listOf(image))
  imageViewModel.selectImage(image.id)
 

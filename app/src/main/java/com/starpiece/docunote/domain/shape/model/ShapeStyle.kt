@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 enum class LineCap {
-    /** 끝이 잘린 형태 (기본) */
+    /** 끝이 잘린 형태 */
     @SerialName("BUTT")
     BUTT,
     /** 둥근 끝 */

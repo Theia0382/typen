@@ -397,7 +397,7 @@ fun InsertTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "${displayedWidth.toInt()}pt",  // drag 중 실시간 시각 피드백
+                    text = widthLabel(displayedWidth),  // drag 중 실시간 시각 피드백
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -408,7 +408,7 @@ fun InsertTab(
                 onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — emit 0
                 onValueChangeFinished = {
                     draggingWidth?.let { width ->
-                        onShapeStyleChanged(currentShapeStyle.withLineWidth(width))  // commit 1회
+                        onShapeStyleChanged(currentShapeStyle.withLineWidth(snappedWidth(width)))  // commit 1회
                     }
                     draggingWidth = null
                 },
@@ -617,7 +617,7 @@ private fun ImageBorderSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "${displayedBorderWidth.toInt()}pt",  // drag 중 실시간 시각 피드백
+                text = widthLabel(displayedBorderWidth),  // drag 중 실시간 시각 피드백
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -628,7 +628,7 @@ private fun ImageBorderSection(
             onValueChange = { newWidth -> draggingBorderWidth = newWidth },  // 로컬만 — emit 0
             onValueChangeFinished = {
                 draggingBorderWidth?.let { width ->
-                    onImageStyleChanged(selectedImageStyle.withBorderWidth(width))  // commit 1회
+                    onImageStyleChanged(selectedImageStyle.withBorderWidth(snappedWidth(width)))  // commit 1회
                 }
                 draggingBorderWidth = null
             },

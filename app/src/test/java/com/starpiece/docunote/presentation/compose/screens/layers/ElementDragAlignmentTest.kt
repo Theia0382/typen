@@ -19,6 +19,9 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.inkBoundsEmu
+import com.starpiece.docunote.domain.image.model.ImageCrop
+import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -68,12 +71,15 @@ import org.junit.Test
  * - **AC4 — owner=band 비회귀**: 단일 page 와 다중 page(page-index≥1, cumulativeTop>0) owner=band
  *   이동의 net Δ 가 동일 pixel 변위의 [CoordinateSystem.pixelToEMU] 와 정합함을 봉인한다 — cumulativeTop
  *   원점이 frame-delta 에서 상쇄됨(§2.3 동치, R12)을 page-index 불변성으로 인코딩한다.
+ * - **문서 위 · 아래 밖 (G16)**: 포인터가 첫 page 위 · 마지막 page 아래로 나가도 이동 · 리사이즈 ·
+ *   회전 · crop 이 매 프레임 산식에 넘어가, 닿은 축만 페이지 변(잉크 경계)에서 멈추고 다른 축은 포인터를
+ *   따른다(좌우 벽과 같은 규칙). 되돌림은 잡은 지점까지 와야 벽에서 떨어진다.
  *
  * # oracle 원칙
  *
  * net Δ 기대값은 [CoordinateSystem.pixelToEMU] (좌표 변환 SSoT) 재사용으로만 유도하며 cumulativeTop
  * 합성 산식을 재유도(replica)하지 않는다. 이동 활성 여부는 controller spy 호출 카운트로 관측한다
- * (freeze 이면 0회).
+ * (freeze 이면 0회). G16 leg 의 잉크 경계 · 회전 각 기대값은 수기 리터럴이다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ElementDragAlignmentTest : BaseTest() {
@@ -163,8 +169,14 @@ class ElementDragAlignmentTest : BaseTest() {
     }
 
     /**
-     * page 폭을 넘는 X 로 drag 해도 content-global 은 clamp 절단이 없어 이동이 지속된다 — page-local
-     * clamp 였다면 page 폭 도달 후 Δx=0 로 정지(R8 절단). 마지막(page 폭 초과) 프레임 Δx>0 를 관측.
+     * page 폭을 넘는 X 로 drag 해도 어댑터가 controller 에 넘기는 frame 증분에는 clamp 절단이 없어
+     * 이동 증분이 지속된다 — page-local clamp 였다면 page 폭 도달 후 Δx=0 로 정지(절단). 마지막
+     * (page 폭 초과) 프레임 Δx>0 를 관측.
+     *
+     * 페이지 변에서 element 를 멈추는 벽 clamp 는 어댑터가 아니라 controller 의 몫이다 — controller 가
+     * 이 무절단 증분을 clamp 전 위치에 누적하고 그 위치를 owner 페이지 사각형으로 clamp 해 내보내므로,
+     * 손가락을 되돌리면 잡은 지점까지 돌아와야 element 가 벽에서 떨어진다. 이 테스트의 무절단 증분이
+     * 그 체감의 전제다.
      */
     @Test
     fun `move continues past page width without clamp truncation`() = runTest {
@@ -215,6 +227,10 @@ class ElementDragAlignmentTest : BaseTest() {
         // 실제 이동 발생 (freeze 이면 net Δ = 0) — 게이트 폐기로 band 무관 이동.
         assertThat(ctx.moveDeltaX.sum()).isGreaterThan(0L)
         assertThat(ctx.moveDeltaY.sum()).isGreaterThan(0L)
+        // 페이지 전환은 포인터 band 가 **바뀔 때만** 일어난다 — grab 부터 포인터가 page1 band 안에만
+        // 머물렀으므로 owner 는 page0 그대로다(포인터 band 와 owner 를 매 프레임 비교하면 첫 프레임에
+        // page1 로 옮겨 간다).
+        assertThat(ctx.shapeSpy.ephemeralOwnerPageId.value).isEqualTo(document.pages[0].id)
     }
 
     /**
@@ -353,6 +369,229 @@ class ElementDragAlignmentTest : BaseTest() {
     }
 
     // ==============================
+    // G16 — 문서 세로 범위 밖 포인터도 산식에 넘긴다 (첫 페이지 위 · 마지막 페이지 아래)
+    // ==============================
+
+    /**
+     * G16-1 이동 — 첫 페이지 윗벽 근처 도형을 잡고 포인터를 첫 페이지 위(content Y < 0)로 끌며 가로로
+     * 옮긴다. 윗벽에 닿은 세로는 멈추고 가로는 손가락을 따른다(좌우 벽과 같은 규칙).
+     *
+     * 160 dpi → 1 px = 5,715 EMU. 도형 (1,000,000, 100,000)-(2,000,000, 1,100,000), 기본 선 2pt 라 잉크 돌출
+     * 12,700. 프레임마다 가로 +50 px = +285,750 EMU 세 번 → 잉크 left = 1,000,000 − 12,700 + 857,250 =
+     * 1,844,550, 잉크 top = 0(윗벽).
+     */
+    @Test
+    fun `G16-1 move above the first page keeps following horizontally`() = runTest {
+        val shape = shapeAt(1_000_000, 100_000, 2_000_000, 1_100_000)
+        val document = twoPageDoc(shape, ownerIndex = 0)
+        documentFlow.value = document
+        val ctx = grabContext(document, backgroundScope)
+        ctx.selectShape(shape.id)
+
+        val down = PointPx(262f, 100f)
+        val frames = listOf(down, PointPx(312f, 40f), PointPx(362f, -60f), PointPx(412f, -160f))
+        ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
+        frames.forEach { ctx.drag(document, it) }
+
+        verify(exactly = frames.size) { ctx.shapeSpy.move(any(), any()) }
+        val ink = ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu()
+        assertThat(ink.left).isEqualTo(1_844_550L)
+        assertThat(ink.top).isEqualTo(0L)
+    }
+
+    /**
+     * G16-1 이동(아래) — 마지막 페이지(A5, 높이 7,560,000) 아랫벽 근처 도형을 잡고 포인터를 마지막 페이지
+     * 아래(문서 높이 이상)로 끌며 가로로 옮긴다. 잉크 left = 1,844,550 · 잉크 bottom = 7,560,000.
+     */
+    @Test
+    fun `G16-1 move below the last page keeps following horizontally`() = runTest {
+        val shape = shapeAt(1_000_000, 6_500_000, 2_000_000, 7_400_000)
+        val document = twoPageDoc(shape, ownerIndex = 1)
+        documentFlow.value = document
+        val ctx = grabContext(document, backgroundScope)
+        ctx.selectShape(shape.id)
+
+        // 문서 높이 = A4 10,692,000 + A5 7,560,000 = 18,252,000 EMU ≈ 3,193.7 px.
+        val down = PointPx(262f, page0HeightPx + 1225f)
+        val frames = listOf(
+            down,
+            PointPx(312f, page0HeightPx + 1285f),
+            PointPx(362f, page0HeightPx + 1385f), // 문서 아래.
+            PointPx(412f, page0HeightPx + 1485f)  // 문서 아래 지속.
+        )
+        ctx.grab(document, shape.id, pageId = document.pages[1].id, downPx = down)
+        frames.forEach { ctx.drag(document, it) }
+
+        verify(exactly = frames.size) { ctx.shapeSpy.move(any(), any()) }
+        val ink = ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu()
+        assertThat(ink.left).isEqualTo(1_844_550L)
+        assertThat(ink.bottom).isEqualTo(7_560_000L)
+    }
+
+    /**
+     * G16-2 리사이즈 — 회전 없는 도형의 TOP_RIGHT 를 위로 문서 밖까지 + 오른쪽으로. 윗변은 벽(잉크 top 0)에서
+     * 멈추고 오른변은 포인터를 따른다: 오른쪽 +100 px = +571,500 → 잉크 right = 2,000,000 + 571,500 + 12,700
+     * = 2,584,200.
+     */
+    @Test
+    fun `G16-2 resize handle dragged above the first page keeps the other edge following`() = runTest {
+        val shape = shapeAt(1_000_000, 100_000, 2_000_000, 1_100_000)
+        val document = twoPageDoc(shape, ownerIndex = 0)
+        documentFlow.value = document
+        val ctx = grabContext(document, backgroundScope)
+        ctx.selectShape(shape.id)
+
+        val down = PointPx(350f, 17.5f)
+        val frames = listOf(down, PointPx(400f, -32.5f), PointPx(450f, -82.5f))
+        ctx.grabHandleOwner(
+            document, shape.id, ownerPageId = document.pages[0].id, downPx = down,
+            handle = HandlePosition.TOP_RIGHT
+        )
+        frames.forEach { ctx.drag(document, it) }
+
+        verify(exactly = frames.size) { ctx.shapeSpy.resize(HandlePosition.TOP_RIGHT, any(), any()) }
+        val ink = ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu()
+        assertThat(ink.top).isEqualTo(0L)
+        assertThat(ink.right).isEqualTo(2_584_200L)
+    }
+
+    /**
+     * G16-2 리사이즈(아래) — 마지막 페이지 아랫벽 근처 도형의 BOTTOM_RIGHT 를 아래로 문서 밖까지 + 오른쪽으로.
+     * 잉크 bottom = 7,560,000(벽) · 잉크 right = 2,584,200.
+     */
+    @Test
+    fun `G16-2 resize handle dragged below the last page keeps the other edge following`() = runTest {
+        val shape = shapeAt(1_000_000, 6_500_000, 2_000_000, 7_400_000)
+        val document = twoPageDoc(shape, ownerIndex = 1)
+        documentFlow.value = document
+        val ctx = grabContext(document, backgroundScope)
+        ctx.selectShape(shape.id)
+
+        // BR = (2,000,000, 7,400,000) page1-local → content y = page0 높이 + 1,294.84 px.
+        val down = PointPx(350f, page0HeightPx + 1295f)
+        val frames = listOf(down, PointPx(400f, page0HeightPx + 1345f), PointPx(450f, page0HeightPx + 1395f))
+        ctx.grabHandleOwner(
+            document, shape.id, ownerPageId = document.pages[1].id, downPx = down,
+            handle = HandlePosition.BOTTOM_RIGHT
+        )
+        frames.forEach { ctx.drag(document, it) }
+
+        verify(exactly = frames.size) { ctx.shapeSpy.resize(HandlePosition.BOTTOM_RIGHT, any(), any()) }
+        val ink = ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu()
+        assertThat(ink.bottom).isEqualTo(7_560_000L)
+        assertThat(ink.right).isEqualTo(2_584_200L)
+    }
+
+    /**
+     * G16-2 대조 — 오른쪽 벽: 페이지 안 포인터로 TOP_RIGHT 를 오른쪽 벽 너머 + 위로 → 오른변은 벽(잉크 right
+     * 7,560,000)에서 멈추고 윗변은 포인터를 따른다(위로 −100 px = −571,500 → 잉크 top = 1,000,000 − 571,500 −
+     * 12,700 = 415,800).
+     */
+    @Test
+    fun `G16-2 control right wall keeps the vertical edge following`() = runTest {
+        val shape = shapeAt(6_500_000, 1_000_000, 7_400_000, 2_000_000)
+        val document = twoPageDoc(shape, ownerIndex = 0)
+        documentFlow.value = document
+        val ctx = grabContext(document, backgroundScope)
+        ctx.selectShape(shape.id)
+
+        // TR = (7,400,000, 1,000,000) → (1,294.84, 174.98) px.
+        val down = PointPx(1295f, 175f)
+        val frames = listOf(down, PointPx(1345f, 125f), PointPx(1395f, 75f))
+        ctx.grabHandleOwner(
+            document, shape.id, ownerPageId = document.pages[0].id, downPx = down,
+            handle = HandlePosition.TOP_RIGHT
+        )
+        frames.forEach { ctx.drag(document, it) }
+
+        val ink = ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu()
+        assertThat(ink.right).isEqualTo(7_560_000L)
+        assertThat(ink.top).isEqualTo(415_800L)
+    }
+
+    /**
+     * G16-3 회전 — 회전 핸들을 잡고 포인터를 문서 밖으로 돌린다. 회전 중심은 도형 중심 (1,500,000, 600,000)
+     * = (262.47, 104.99) px. 포인터 (262.5, 20) → (320, −40) → (380, −60): 중심에서 본 각이 −90° → 약 −68.4°
+     * → 약 −54.5° 로 매 프레임 회전이 이어진다(합 약 +35.5°).
+     */
+    @Test
+    fun `G16-3 rotation keeps turning while the pointer is above the first page`() = runTest {
+        val shape = shapeAt(1_000_000, 100_000, 2_000_000, 1_100_000)
+        val document = twoPageDoc(shape, ownerIndex = 0)
+        documentFlow.value = document
+        val ctx = grabContext(document, backgroundScope)
+        ctx.selectShape(shape.id)
+
+        val down = PointPx(262.5f, 20f)
+        val frames = listOf(down, PointPx(320f, -40f), PointPx(380f, -60f))
+        ctx.grabHandleOwner(
+            document, shape.id, ownerPageId = document.pages[0].id, downPx = down,
+            handle = HandlePosition.ROTATION
+        )
+        frames.forEach { ctx.drag(document, it) }
+
+        verify(exactly = frames.size) { ctx.shapeSpy.rotate(any()) }
+        assertThat(ctx.rotateDeltas.sum().toDouble()).isWithin(0.5).of(35.5)
+    }
+
+    /**
+     * G16-4 되돌림 — 첫 페이지 위로 문서 밖까지 끌었다가 절반 되돌리면 도형은 윗벽에 붙은 채(잡은
+     * 지점까지 오지 않았다), 전부 되돌리면 원위치다(editor Spec §30.1 — 좌우 벽과 같은 벽 이탈 조건).
+     */
+    @Test
+    fun `G16-4 returning from above the document leaves the wall only at the grab point`() = runTest {
+        val shape = shapeAt(1_000_000, 100_000, 2_000_000, 1_100_000)
+        val document = twoPageDoc(shape, ownerIndex = 0)
+        documentFlow.value = document
+        val ctx = grabContext(document, backgroundScope)
+        ctx.selectShape(shape.id)
+
+        val down = PointPx(262f, 100f)
+        ctx.grab(document, shape.id, pageId = document.pages[0].id, downPx = down)
+        ctx.drag(document, down)
+        ctx.drag(document, PointPx(262f, -200f))
+        ctx.drag(document, PointPx(262f, -50f)) // 절반 되돌림 — 아직 잡은 지점 위.
+        assertThat(ctx.shapeSpy.selectedElement.value!!.inkBoundsEmu().top).isEqualTo(0L)
+        ctx.drag(document, down) // 전부 되돌림.
+        assertThat(ctx.shapeSpy.selectedElement.value!!.bounds.top).isEqualTo(100_000L)
+    }
+
+    /**
+     * G16-11 crop — CROPPING 이미지의 CROP_TOP_CENTER 를 첫 페이지 위 문서 밖까지 끈다. 창
+     * (1,000,000, 600,000)-(3,000,000, 1,100,000) · crop top 0.5 → 원본 frame top = 100,000. 창 윗변은
+     * 원본 끝(100,000)까지 따라가 멈춘다 — 창이 원본 전체가 되어 crop 은 null(없음)로 접힌다.
+     */
+    @Test
+    fun `G16-11 crop handle dragged above the first page follows to the frame edge`() = runTest {
+        val image = ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(1_000_000L, 600_000L, 3_000_000L, 1_100_000L),
+            zOrder = 0,
+            referenceKey = "media/img.png",
+            mimeType = "image/png",
+            style = ImageStyle(crop = ImageCrop(0f, 0.5f, 1f, 1f))
+        )
+        val document = imageDoc(image)
+        documentFlow.value = document
+        val ctx = grabContext(document, backgroundScope)
+        ctx.imageController.select(image.id)
+        ctx.imageController.enterCropMode()
+
+        val down = PointPx(350f, 105f)
+        ctx.grabImageHandleOwner(
+            document, image.id, ownerPageId = document.pages[0].id, downPx = down,
+            handle = HandlePosition.CROP_TOP_CENTER
+        )
+        listOf(down, PointPx(350f, 40f), PointPx(350f, -40f), PointPx(350f, -100f))
+            .forEach { ctx.drag(document, it) }
+
+        val cropped = ctx.imageController.selectedElement.value!!
+        assertThat(cropped.bounds.top).isEqualTo(100_000L)
+        // 창이 원본 전체가 되면 crop (0, 0, 1, 1) 은 "crop 없음"(null)으로 접힌다.
+        assertThat(cropped.style.crop).isNull()
+    }
+
+    // ==============================
     // Helpers
     // ==============================
 
@@ -374,6 +613,7 @@ class ElementDragAlignmentTest : BaseTest() {
      */
     private inner class GrabContext(
         val shapeSpy: ElementTransformController<ShapeElement>,
+        val imageController: ElementTransformController<ImageElement>,
         private val set: ElementControllerSet,
         private val session: ElementManipulationSession
     ) {
@@ -381,6 +621,7 @@ class ElementDragAlignmentTest : BaseTest() {
         val moveDeltaY = mutableListOf<Long>()
         val resizeDeltaX = mutableListOf<Long>()
         val resizeDeltaY = mutableListOf<Long>()
+        val rotateDeltas = mutableListOf<Float>()
 
         /** grab 이 seed 한 회전 중심 content-global 앵커 (owner-pageId 승격 값-oracle 관찰용). */
         val rotationCenter: PointEMU? get() = session.rotationCenter
@@ -439,6 +680,27 @@ class ElementDragAlignmentTest : BaseTest() {
             executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
         }
 
+        /** 이미지 핸들 grab — [grabHandleOwner] 와 같은 owner grabBase 산출을 이미지 controller 로. */
+        fun grabImageHandleOwner(
+            document: Document,
+            elementId: ElementId,
+            ownerPageId: PageId,
+            downPx: PointPx,
+            handle: HandlePosition
+        ) {
+            val ownerLocal = viewportManager.contentPixelToOwnerPageLocalEMU(
+                document = document,
+                contentX = downPx.x,
+                contentY = downPx.y,
+                ownerPageId = ownerPageId,
+                dpi = dpi
+            )
+            assertThat(ownerLocal).isNotNull()
+            assertThat(imageController.ephemeralOwnerPageId.value).isEqualTo(ownerPageId)
+            val hit = HitTarget.Element(elementId, handle, GrabBase(ownerPageId, ownerLocal!!))
+            executeElementGrab(hit, set, session, { document }, viewportManager, dpi)
+        }
+
         fun drag(document: Document, pos: PointPx) {
             executeElementDrag(
                 documentProvider = { document },
@@ -459,12 +721,15 @@ class ElementDragAlignmentTest : BaseTest() {
         )
         val imageController =
             ElementTransformController(editorViewModel, ImageElementRebuilder(), ImageElement::class, scope)
-        val ctx = GrabContext(shapeSpy, ElementControllerSet(shapeSpy, imageController), ElementManipulationSession())
+        val ctx = GrabContext(
+            shapeSpy, imageController, ElementControllerSet(shapeSpy, imageController), ElementManipulationSession()
+        )
         // move / resize Δ 캡처 (real 산식 유지 — spyk default callOriginal).
         every { shapeSpy.move(capture(ctx.moveDeltaX), capture(ctx.moveDeltaY)) } answers { callOriginal() }
         every {
             shapeSpy.resize(any(), capture(ctx.resizeDeltaX), capture(ctx.resizeDeltaY))
         } answers { callOriginal() }
+        every { shapeSpy.rotate(capture(ctx.rotateDeltas)) } answers { callOriginal() }
         return ctx
     }
 
@@ -490,6 +755,12 @@ class ElementDragAlignmentTest : BaseTest() {
             pages = listOf<Page>(page(PageId.generate(), PageSize.A4, listOf(shape))),
             metadata = null
         )
+
+    private fun imageDoc(image: ImageElement): Document {
+        val page0 = page(PageId.generate(), PageSize.A4, listOf(image))
+        val page1 = page(PageId.generate(), PageSize.A5, emptyList())
+        return Document(id = DocumentId.generate(), pages = listOf(page0, page1), metadata = null)
+    }
 
     /**
      * 이종 크기(A4·A5) 두 [PermanentPage] fixture. 누적 세로 extent 는 두 permanent page 의 sum 이다.

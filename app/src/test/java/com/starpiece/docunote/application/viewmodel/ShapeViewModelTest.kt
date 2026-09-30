@@ -280,7 +280,8 @@ class ShapeViewModelTest : BaseTest() {
  @Test
  fun `updateSelectedStyle — style 교체 element 로 단일 ReplaceOverlay dispatch`() = runTest {
  // Arrange — single page + single shape overlay (DEFAULT style).
- val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ // 벽과 무관한 스타일 교체 검증 — 새 8pt 선의 잉크(돌출 50,800)가 페이지 안에 들도록 모서리에서 띄운 fixture.
+ val shape = shapeElementAt(left = 1_000_000, top = 1_000_000, right = 1_001_000, bottom = 1_001_000)
  documentFlow.value = documentWithOverlays(listOf(shape))
  shapeViewModel.selectShape(shape.id)
 
@@ -322,7 +323,8 @@ class ShapeViewModelTest : BaseTest() {
  @Test
  fun `moveSelectedShape — combine(offset) 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
  // Arrange — single page + single shape overlay (IDENTITY transform).
- val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ // 잉크(기본 2pt 돌출 12,700)가 왼쪽·위쪽 벽에 닿는 위치 — 벽과 무관한 검증이 잉크 벽 평행 이동에 가리지 않게.
+ val shape = shapeElementAt(left = 12_700, top = 12_700, right = 13_700, bottom = 13_700)
  documentFlow.value = documentWithOverlays(listOf(shape))
  shapeViewModel.selectShape(shape.id)
 
@@ -342,7 +344,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = -200)),
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 잉크 벽 clamp: 잉크 top 12,700 − 200 − 12,700 = −200 → 0 (닿은 축만 멈춤 · 잉크 경계 판정)
  actual = captured.captured.element
  )
  // setDocument 직접 우회 path 폐기 — 호출 0.
@@ -357,14 +359,17 @@ class ShapeViewModelTest : BaseTest() {
  * 선택된 shape 의 resizeSelectedShape → geometry 재계산 + bounds 재산출 element 로 단일
  * ReplaceOverlay dispatch.
  *
- * RECTANGLE, 정점 [(0,0),(1000,1000)], BOTTOM_RIGHT handle, delta(100, 100), rotation 0
- * → newTopLeft=(0,0), newBottomRight=(1100,1100) → geometry 정점 [(0,0),(1100,1100)],
- * bounds (0,0,1100,1100). rotation 0 이므로 transform 보정 없음 (IDENTITY 보존).
+ * RECTANGLE, 정점 [(12,700,12,700),(13,700,13,700)] (잉크가 왼쪽·위쪽 벽에 닿는 위치 — 기본 2pt 돌출
+ * 12,700), BOTTOM_RIGHT handle, delta(100, 100), rotation 0 → newTopLeft=(12,700,12,700),
+ * newBottomRight=(13,800,13,800) → geometry 정점 [(12,700,12,700),(13,800,13,800)],
+ * bounds (12,700,12,700,13,800,13,800). rotation 0 이고 잉크가 페이지 안이므로 transform 보정 없음
+ * (IDENTITY 보존).
  */
  @Test
  fun `resizeSelectedShape — geometry∕bounds 재산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
  // Arrange — 정사각 RECTANGLE + IDENTITY transform.
- val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ // 잉크(기본 2pt 돌출 12,700)가 왼쪽·위쪽 벽에 닿는 위치 — 벽과 무관한 검증이 잉크 벽 평행 이동에 가리지 않게.
+ val shape = shapeElementAt(left = 12_700, top = 12_700, right = 13_700, bottom = 13_700)
  documentFlow.value = documentWithOverlays(listOf(shape))
  shapeViewModel.selectShape(shape.id)
 
@@ -374,18 +379,18 @@ class ShapeViewModelTest : BaseTest() {
  // Act — BOTTOM_RIGHT corner, delta (100, 100).
  shapeViewModel.resizeSelectedShape(HandlePosition.BOTTOM_RIGHT, deltaX = 100, deltaY = 100)
 
- // Assert — geometry 정점 [(0,0),(1100,1100)] + bounds (0,0,1100,1100).
+ // Assert — geometry 정점 [(12,700,12,700),(13,800,13,800)] + bounds (12,700,12,700,13,800,13,800).
  verify(exactly = 1) {
  editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
  }
  assertEquals(pageId, captured.captured.pageId)
  val expectedGeometry = ShapeGeometry(
- vertices = listOf(PointEMU(0L, 0L), PointEMU(1100L, 1100L))
+ vertices = listOf(PointEMU(12_700L, 12_700L), PointEMU(13_800L, 13_800L))
  )
  assertShapeElementEquals(
  expectedSource = shape,
  expectedGeometry = expectedGeometry,
- expectedBounds = RectEMU(left = 0L, top = 0L, right = 1100L, bottom = 1100L),
+ expectedBounds = RectEMU(left = 12_700L, top = 12_700L, right = 13_800L, bottom = 13_800L),
  expectedStyle = shape.style,
  expectedTransform = shape.transform,
  actual = captured.captured.element
@@ -406,7 +411,8 @@ class ShapeViewModelTest : BaseTest() {
  @Test
  fun `rotateSelectedShape — combine(rotation) 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
  // Arrange
- val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ // 잉크(기본 2pt 돌출 12,700)가 왼쪽·위쪽 벽에 닿는 위치 — 벽과 무관한 검증이 잉크 벽 평행 이동에 가리지 않게.
+ val shape = shapeElementAt(left = 12_700, top = 12_700, right = 13_700, bottom = 13_700)
  documentFlow.value = documentWithOverlays(listOf(shape))
  shapeViewModel.selectShape(shape.id)
 
@@ -426,7 +432,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(rotation = 45f)),
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 208, offsetY = 208, rotation = 45f)), // 놓는 순간 page 안으로: 가시 (12,492, 12,492)-(13,907, 13,907) (12,492.89 절사), 잉크(돌출 12,700) (−208, −208, …) → (0, 0) (회전은 놓는 순간 page 안으로 · 잉크 경계 판정)
  actual = captured.captured.element
  )
  }
@@ -496,7 +502,8 @@ class ShapeViewModelTest : BaseTest() {
  @Test
  fun `transform — 핸들 캐시(selectedShapeElement) 가 완성 element 로 동기 갱신`() = runTest {
  // Arrange
- val shape = shapeElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ // 잉크(기본 2pt 돌출 12,700)가 왼쪽·위쪽 벽에 닿는 위치 — 벽과 무관한 검증이 잉크 벽 평행 이동에 가리지 않게.
+ val shape = shapeElementAt(left = 12_700, top = 12_700, right = 13_700, bottom = 13_700)
  documentFlow.value = documentWithOverlays(listOf(shape))
  shapeViewModel.selectShape(shape.id)
 
@@ -511,7 +518,7 @@ class ShapeViewModelTest : BaseTest() {
  expectedGeometry = shape.geometry,
  expectedBounds = shape.bounds,
  expectedStyle = shape.style,
- expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = -200)),
+ expectedTransform = shape.transform.combine(ElementTransform(offsetX = 300, offsetY = 0)), // 잉크 벽 clamp: 잉크 top 12,700 − 200 − 12,700 = −200 → 0 (닿은 축만 멈춤 · 잉크 경계 판정)
  actual = cached!!
  )
  }

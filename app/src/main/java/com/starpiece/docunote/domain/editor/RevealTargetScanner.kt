@@ -21,7 +21,11 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
  * 1. **구조 판정** — [before]/[after] 어느 한쪽에만 있는 [PermanentPage] 가 있으면(페이지
  *    신설·삭제) "구조 변경" 이다. 격상([EphemeralPage] → [PermanentPage], 같은 id 승계)·강등은
  *    id 가 양쪽에 남아 있으므로 구조 변경이 아니다.
- * 2. **구조 변경이 아니면** — [after] 의 페이지(Permanent·Ephemeral 전량)를 문서 순서로 훑어
+ * 2. **구조 변경이 아니면** — 먼저 [before]·[after] 양쪽에 같은 id 로 있는 [PermanentPage] 중
+ *    `pageSettings` 가 값으로 달라진 첫 페이지를 찾아 그 페이지 전체([RevealArea.WholePage])를 낸다
+ *    ([pageSettingsTarget]). 사용자가 되돌린 조작은 용지·방향·여백 변경이고, 그 명령이 새 치수 밖으로
+ *    나간 도형·이미지를 페이지 안으로 옮긴 것은 부수 결과이므로 요소가 아니라 페이지를 가리킨다.
+ *    페이지 설정 변경이 없으면 [after] 의 페이지(Permanent·Ephemeral 전량)를 문서 순서로 훑어
  *    overlay 변경을 먼저 찾는다([findOverlayTarget]). 찾으면 그 자리에서 즉시 반환한다("무엇이
  *    바뀌었는가" 가 "어느 페이지가 그 변경 순간 소유했는가" 보다 우선한다 — 페이지 횡단 이동·
  *    격상/강등 동반 entry 를 이 단계가 닫는다).
@@ -54,8 +58,9 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
  * # 다중 변경(여러 페이지를 함께 바꾼 entry)
  *
  * 대상은 하나만 낸다 — 화면은 하나뿐이고, 나머지 대상은 버린다. 구조 변경이 아닌 entry 에서는
- * overlay 변경이 텍스트·pageSettings 변경보다 먼저 대상이 된다(2단계 — 앞 페이지에 텍스트
- * 변경이 남아 있어도 뒤 페이지의 요소가 대상일 수 있다). 그 밖에는 문서 순서 첫 대상이다.
+ * pageSettings 변경 → overlay 변경 → 텍스트 변경 순으로 먼저 대상이 된다(2단계 — pageSettings 가
+ * 바뀐 페이지가 있으면 같은 entry 가 옮긴 요소가 있어도 그 페이지 전체이고, 없으면 앞 페이지에
+ * 텍스트 변경이 남아 있어도 뒤 페이지의 요소가 대상일 수 있다). 그 밖에는 문서 순서 첫 대상이다.
  *
  * @param before 복원 직전 문서(재계산 전)
  * @param after 복원 직후 문서 — 호출자는 **재계산 전** 문서를 넘긴다. 재계산 후 문서를 넘겨도
@@ -68,6 +73,8 @@ internal fun computeRevealTarget(before: Document, after: Document): RevealTarge
     val structural = isStructuralChange(before, after)
 
     if (!structural) {
+        val pageSettingsTarget = pageSettingsTarget(after = after, before = before)
+        if (pageSettingsTarget != null) return pageSettingsTarget
         val overlayTarget = findOverlayTarget(after = after, before = before, index = identityIndex)
         if (overlayTarget != null) return overlayTarget
     }
@@ -120,13 +127,35 @@ internal fun computeRevealTarget(before: Document, after: Document): RevealTarge
 }
 
 /**
+ * 페이지 설정 변경 우선 단계 — [after] 의 [PermanentPage] 를 문서 순서로 훑어, [before] 에도 같은 id 의
+ * [PermanentPage] 가 있고 인스턴스가 다르며 `pageSettings` 가 값으로 다른 첫 페이지의 전체
+ * ([RevealArea.WholePage])를 낸다. 없으면 null.
+ *
+ * 양쪽 모두 [PermanentPage] 인 페이지만 본다 — 격상·강등(같은 id 가 한쪽에서 EphemeralPage)을 동반한
+ * 항목은 요소 우선 규칙이 그대로 다룬다. 오버플로 자식 EphemeralPage 가 부모 설정을 복사해 가진 값은
+ * 판정에 넣지 않는다.
+ */
+private fun pageSettingsTarget(after: Document, before: Document): RevealTarget? {
+    for (afterPage in after.pages) {
+        if (afterPage !is PermanentPage) continue
+        val beforePage = before.pages.find { it.id == afterPage.id } as? PermanentPage ?: continue
+        if (beforePage === afterPage) continue
+        if (beforePage.pageSettings != afterPage.pageSettings) {
+            return RevealTarget(afterPage.id, RevealArea.WholePage)
+        }
+    }
+    return null
+}
+
+/**
  * [before]/[after] 어느 한쪽에만 있는 [PermanentPage] 가 있는지 — 페이지 신설·삭제(구조
  * 변경) 판정.
  *
  * 판정 기준은 [Page.id] 가 상대 문서의 **[Document.pages] 전량**(Permanent·Ephemeral 구분
  * 없이)에 존재하는지다 — 격상([EphemeralPage] → [PermanentPage])은 같은 id 를 승계하므로
  * (`I-FP3`), 격상·강등만으로는 이 판정이 참이 되지 않는다. 참이면 [computeRevealTarget] 은
- * overlay 우선 탐색([findOverlayTarget])을 건너뛰고 현행 페이지 순서 규칙(3단계)으로만
+ * 페이지 설정 변경 우선 단계([pageSettingsTarget])와 overlay 우선 탐색([findOverlayTarget])을
+ * 건너뛰고 현행 페이지 순서 규칙(3단계)으로만
  * 대상을 낸다 — 그렇지 않으면 신설·삭제된 페이지의 overlay 내용이 "새로 나타난 element" 로
  * 오판되어 페이지 전체 강조가 element 강조로 잘못 좁혀진다.
  */

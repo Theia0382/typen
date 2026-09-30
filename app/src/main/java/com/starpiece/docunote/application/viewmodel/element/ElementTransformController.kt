@@ -4,11 +4,15 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.enabledReorders
 import com.starpiece.docunote.domain.document.findOwnerPageId
+import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.inkBoundsEmu
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.layout.ElementPagePlacement
+import com.starpiece.docunote.domain.layout.WallSlide
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -145,8 +149,8 @@ class ElementTransformController<E : PageElement>(
      * - **[select]**: 선택 element 의 committed owner 로 seed (동일 type element 간 전환 시 이전
      *   선택의 stale owner 잔류 차단 — [select] 가 동일 type 을 deselect 하지 않으므로 필수).
      * - **[beginTransform]** (grab): committed owner 로 (재)seed.
-     * - **[rebaseOwner]** (mid-drag 재귀속): 넘어간 band 로 갱신 + effective 위치를 새 owner
-     *   page-local 로 정합(transform.offset 누적, base geometry 불변).
+     * - **[rebaseOwner]** (mid-drag 재귀속): 포인터가 넘어간 band 로 갱신 + effective 위치를 새 owner
+     *   page-local 로 정합(transform.offset 누적, base geometry 불변)한 뒤 새 owner 페이지 안으로 들임.
      * - **commit 인계**(ephemeral-active 창 종료): [finishTransform] 은 ephemeral owner 를 지우지
      *   않는다. 커밋 dispatch 는 동기로 끝나고(editor Spec §11.6 `I-EE9`), 그동안 관찰자는 mode 가
      *   아직 조작 중이라 그 emit 을 건너뛴다. release 직후 ephemeral owner 는 커밋 뒤 committed
@@ -173,8 +177,17 @@ class ElementTransformController<E : PageElement>(
      *
      * - resize total-delta 의 base ([rebuilder.rebuildResized] 의 grabSnapshot 인자).
      * - cancel 원복의 base ([cancelTransform] 가 본 스냅샷으로 ephemeral 원복).
+     * - 리사이즈·crop page 변 정지 판정의 기준 ([fitTotalDelta] 의 reference — 후보가 이 스냅샷보다
+     *   owner 페이지 밖으로 더 넘치는가).
      */
     private var grabSnapshot: E? = null
+
+    /**
+     * 리사이즈·crop 벽 따라 미끄러짐의 직전 프레임 결과 — [fitTotalDelta] 가 다음 프레임의
+     * [ElementPagePlacement.wallSlideDelta] `previous` 로 넘긴다(접촉 이력 · 이동 한도의 기준). 수명은 [grabSnapshot]
+     * 과 같다 — grab 에서 비우고 release · 취소에서 버린다.
+     */
+    private var lastWallSlide: WallSlide? = null
 
     /**
      * crop 세션 진입 시점([enterCropMode]) element 스냅샷 — crop 세션의 커밋 dirty-guard 와
@@ -185,6 +198,20 @@ class ElementTransformController<E : PageElement>(
      * 종료 시 «무변경이면 dispatch 0» dirty-guard 와 세션 취소 원복의 기준이 됩니다.
      */
     private var cropSessionBase: E? = null
+
+    /**
+     * 이동 drag 의 **clamp 전 위치** — 포인터를 그대로 따른 element.
+     *
+     * [move] 는 frame 증분을 이 위치에 누적하고, 이 위치를 owner 페이지 사각형 안으로 들인 결과를
+     * ephemeral([selectedElement])로 낸다. clamp 된 ephemeral 에 증분을 누적하면 벽에 붙은 뒤 손가락을
+     * 되돌리는 순간 element 가 곧바로 벽에서 떨어져 잡은 지점과 손가락이 어긋나므로, 누적은 여기에
+     * 한다 — 손가락이 잡은 지점으로 돌아와야 element 가 벽에서 떨어진다.
+     *
+     * [beginTransform] 에서 선택 element 로 seed 한다. 비어 있으면(grab 없이 호출된 [move]) 현재
+     * ephemeral 에서 시작한다. 이동이 아닌 조작([resize]·[rotate]·[crop])과 조작 종료([finishTransform]
+     * — crop 핸들 release 포함 · [cancelTransform]·[deselect]·[select])에서 비운다.
+     */
+    private var dragIntent: E? = null
 
     // ==================== 공통 표면 ====================
 
@@ -204,6 +231,7 @@ class ElementTransformController<E : PageElement>(
         // 이전 element 의 stale ephemeral owner 가 잔류해 owner 원점 오배치를 유발한다.
         _ephemeralOwnerPageId.value = document.findOwnerPageId(id)
         _mode.value = ElementTransformMode.SELECTED
+        dragIntent = null
     }
 
     /**
@@ -218,6 +246,8 @@ class ElementTransformController<E : PageElement>(
         _ephemeralOwnerPageId.value = null
         _mode.value = ElementTransformMode.IDLE
         grabSnapshot = null
+        lastWallSlide = null
+        dragIntent = null
         // crop 세션 base 도 대칭 정리 — 배선상 deselect 전 commitCrop 이 선행하나, 세션이 commit/
         // cancel 을 거치지 않고 이탈해도 stale element 참조가 dangling 하지 않도록 정리한다.
         cropSessionBase = null
@@ -322,12 +352,17 @@ class ElementTransformController<E : PageElement>(
     /**
      * 이동 — [rebuilder.rebuildMoved] 위임, ephemeral 갱신 (dispatch 0).
      *
-     * frame-증분 [deltaX] / [deltaY] 를 직전 ephemeral 에 누적합니다(additive = total 동치).
+     * frame-증분 [deltaX] / [deltaY] 를 clamp 전 위치([dragIntent])에 누적하고(additive = total
+     * 동치), 그 위치의 잉크 경계([inkBoundsEmu] — 표시 rect 를 선 잉크 돌출만큼 넓힌 경계)를 owner 페이지 사각형 안으로 축별 평행 이동한 결과를 ephemeral 로
+     * 냅니다 — 페이지 변에 닿은 축만 멈추고 다른 축은 포인터를 따릅니다. 페이지보다 큰 축은 페이지를
+     * 덮는 범위에서만 움직입니다([ElementPagePlacement.translationInto]).
      */
     fun move(deltaX: Long, deltaY: Long) {
         val current = _selectedElement.value ?: return
         _mode.value = ElementTransformMode.MOVING
-        _selectedElement.value = rebuilder.rebuildMoved(current, deltaX, deltaY)
+        val intent = rebuilder.rebuildMoved(dragIntent ?: current, deltaX, deltaY)
+        dragIntent = intent
+        _selectedElement.value = placedInOwnerPage(intent)
     }
 
     /**
@@ -335,16 +370,17 @@ class ElementTransformController<E : PageElement>(
      * [deltaYEmu] 를 [rebuilder.rebuildMoved] 로 transform.offset 에 누적해 effective 위치를 새 owner
      * page-local 로 정합시킨다 (base geometry/vertices 불변, dispatch 0).
      *
-     * mid-drag band-crossing 에서 element 중심이 다른 band 로 넘어갈 때 입력 레이어가 호출한다
+     * 이동 drag 중 포인터가 다른 band 로 넘어갈 때 입력 레이어가 호출한다
      * ([deltaXEmu] = `pixelToEMU(origin(oldOwner).x) - pixelToEMU(origin(newOwner).x)`, [deltaYEmu] =
-     * `pixelToEMU(origin(oldOwner).y - origin(newOwner).y)`). transform.offset 에 두 delta 를 더해
-     * effective 위치를 새 owner page-local 로 재기준하되 **절대 content 위치는 불변**이다(page 간
-     * 상수 원점 차분과 상쇄) — effective 위치가 항상 현 owner page 안에 머물러 [ephemeralOwnerPageId]
-     * 주입 원점과 정합한다. transform.offset 누적은 순수 좌표계 이동이므로 anchor(content-global)
-     * 재-seed 가 불필요하다.
+     * `pixelToEMU(origin(oldOwner).y - origin(newOwner).y)`). transform.offset 에 두 delta 를 더하는
+     * 것은 절대 content 위치를 바꾸지 않는 순수 좌표계 이동이다(page 간 상수 원점 차분과 상쇄) —
+     * anchor(content-global) 재-seed 가 불필요하다. 그 뒤의 새 페이지 안 clamp 만이 element 를 실제로
+     * 움직인다.
      *
-     * offset 누적은 [move] 와 동일한 [rebuilder.rebuildMoved] 에 위임한다(DRY). 선택 element 가
-     * 없으면 no-op. mode 는 진행 중인 조작 상태를 그대로 유지한다.
+     * offset 누적은 [move] 와 동일한 [rebuilder.rebuildMoved] 에 위임한다(DRY). clamp 전 위치
+     * ([dragIntent])를 같은 Δ 로 재기준한 뒤 **새 owner 페이지 사각형 안으로 다시 들인다** — 새 페이지로
+     * 넘어가는 순간 element 가 그 페이지 안에 놓인다(포인터 기준 페이지 전환). 선택 element 가 없으면
+     * no-op. mode 는 진행 중인 조작 상태를 그대로 유지한다.
      *
      * @param newOwner 재귀속 대상 band [PageId].
      * @param deltaXEmu transform.offset 에 누적해 effective 위치를 새 owner page-local 로 옮길 X 변위 (EMU).
@@ -352,8 +388,10 @@ class ElementTransformController<E : PageElement>(
      */
     fun rebaseOwner(newOwner: PageId, deltaXEmu: Long, deltaYEmu: Long) {
         val current = _selectedElement.value ?: return
-        _selectedElement.value = rebuilder.rebuildMoved(current, deltaXEmu, deltaYEmu)
+        val intent = rebuilder.rebuildMoved(dragIntent ?: current, deltaXEmu, deltaYEmu)
+        dragIntent = intent
         _ephemeralOwnerPageId.value = newOwner
+        _selectedElement.value = placedInOwnerPage(intent)
     }
 
     /**
@@ -364,6 +402,11 @@ class ElementTransformController<E : PageElement>(
      * 합니다. Image resize 는 bounds 를 가법적으로 재산출(scale identity)하므로 곱산 drift 가 없으며,
      * grab-base 는 drift 차단이 아니라 Shape resize 와의 시그니처 규약 통일 목적입니다.
      *
+     * 결과의 잉크 경계가 owner 페이지 밖으로 더 넘치면 page 변에서 벽을 따라 미끄러집니다([fitTotalDelta]) —
+     * 벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를 그대로 따릅니다(따라가는 성분은 포인터 반대로 가지
+     * 않습니다 — 예외는 이동 한도로 뒤처진 모양이 규칙 결과를 따라잡는 동안뿐입니다). 도형이 납작해져 뒤집히는
+     * 구간도 그대로 통과하고, 두 벽에 모두 막히면 그 모서리에서 멈춥니다.
+     *
      * @param handle 드래그 중인 핸들.
      * @param totalDeltaX grab 이후 누적 X 변위 (EMU).
      * @param totalDeltaY grab 이후 누적 Y 변위 (EMU).
@@ -371,7 +414,10 @@ class ElementTransformController<E : PageElement>(
     fun resize(handle: HandlePosition, totalDeltaX: Long, totalDeltaY: Long) {
         val snapshot = grabSnapshot ?: _selectedElement.value ?: return
         _mode.value = ElementTransformMode.RESIZING
-        _selectedElement.value = rebuilder.rebuildResized(snapshot, handle, totalDeltaX, totalDeltaY)
+        dragIntent = null
+        _selectedElement.value = fitTotalDelta(totalDeltaX, totalDeltaY, snapshot) { dx, dy ->
+            rebuilder.rebuildResized(snapshot, handle, dx, dy)
+        }
     }
 
     /**
@@ -382,6 +428,7 @@ class ElementTransformController<E : PageElement>(
     fun rotate(angleDelta: Float) {
         val current = _selectedElement.value ?: return
         _mode.value = ElementTransformMode.ROTATING
+        dragIntent = null
         _selectedElement.value = rebuilder.rebuildRotated(current, angleDelta)
     }
 
@@ -426,12 +473,28 @@ class ElementTransformController<E : PageElement>(
      * base 는 [grabSnapshot] (핸들 grab 시점) 이며, 없으면 현재 ephemeral 로 폴백합니다. 선택
      * element 가 없으면 no-op.
      *
+     * 창을 넓혀 결과의 잉크 경계가 base 보다 owner 페이지 밖으로 더 넘치면 page 축 변위(`cur − grab`)에서
+     * 벽 쪽으로 미는 성분만 멈추고 다른 성분은 포인터를 따라 벽을 따라 미끄러집니다([fitTotalDelta]) — 좁히는
+     * 방향은 막지 않습니다. grab 시점에 이미 page 밖이던 이미지의 창을 줄여 여전히 밖이면 세션
+     * 커밋([commitCrop])이 page 안으로 평행 이동합니다.
+     *
      * @param handle drag 중인 crop 핸들 (CROP_\* — 부호로 이동 경계 결정).
      * @param grab 핸들 grab 시점 content-global hit 점 (EMU).
      * @param cur 현재 프레임 content-global hit 점 (EMU).
      */
     fun crop(handle: HandlePosition, grab: PointEMU, cur: PointEMU) {
         val base = grabSnapshot ?: _selectedElement.value ?: return
+        _mode.value = ElementTransformMode.CROPPING
+        dragIntent = null
+        // 창을 넓혀 owner 페이지 밖으로 더 넘치는 변위는 page 축(content-global 차 cur − grab)에서 벽 쪽으로
+        // 미는 성분만 멈춘다([fitTotalDelta]) — 좁히는 방향은 그대로다.
+        _selectedElement.value = fitTotalDelta(cur.x - grab.x, cur.y - grab.y, base) { dx, dy ->
+            croppedCandidate(base, handle, grab, PointEMU(grab.x + dx, grab.y + dy))
+        }
+    }
+
+    /** [crop] 의 산식 — [base] 에 [grab]→[cur] 핸들 변위를 적용한 crop 후보 (committed-form). */
+    private fun croppedCandidate(base: E, handle: HandlePosition, grab: PointEMU, cur: PointEMU): E {
         // 두 hit 점을 각각 element 로컬 공간으로 역변환 후 차분 — 선형부 S⁻¹R⁻¹ 만 남긴다(offset·pivot
         // 병진 상쇄). hit 판정과 동일한 inverseTransformPoint 를 재사용하므로 crop delta 와 hit-test 가
         // 동일 inverse 규약을 공유한다(drift 0). raw 화면 차 cur−grab 는 legacy scale≠1 de-scale ·
@@ -445,8 +508,7 @@ class ElementTransformController<E : PageElement>(
         val newCrop = ImageCropGeometry.normalizeAndFold(
             ImageCropGeometry.cropRectToFraction(newRect, frame)
         )
-        _mode.value = ElementTransformMode.CROPPING
-        _selectedElement.value = rebuilder.rebuildCropped(base, newRect, newCrop)
+        return rebuilder.rebuildCropped(base, newRect, newCrop)
     }
 
     /**
@@ -469,6 +531,12 @@ class ElementTransformController<E : PageElement>(
      * style 필드를 건드리지 않으므로(rebuildCropped 가 withCrop=copy 로 보존) 이 두 필드 비교가
      * style 전체 비교와 동치입니다. 무변경 세션(핸들 미조정 enter→commit)은 dispatch 0.
      *
+     * # 놓는 순간 page 안 평행 이동
+     *
+     * 변경이 있는 세션을 커밋할 때 창의 잉크 경계를 owner 페이지 사각형 안으로 평행 이동해 커밋합니다
+     * ([replace] 가 커밋 직전에 집행) — 창을 넓히는 조작은 [crop] 이 page 변에서 멈추지만, grab 시점에 이미
+     * page 밖이던 이미지를 줄인 창은 여전히 밖일 수 있어 여기서 들어옵니다. 무변경 세션은 dispatch 0 그대로입니다.
+     *
      * CROPPING 이 아니면 no-op (오호출 방어).
      */
     fun commitCrop() {
@@ -479,12 +547,15 @@ class ElementTransformController<E : PageElement>(
             val changed = ephemeral.bounds != base.bounds ||
                 rebuilder.currentCrop(ephemeral) != rebuilder.currentCrop(base)
             if (changed) {
+                // 줄인 창이 page 밖에 남았으면(grab 시점에 이미 밖이던 이미지) replace 가 page 안으로 평행
+                // 이동해 커밋한다.
                 replace(ephemeral)
             }
         }
         _mode.value = ElementTransformMode.SELECTED
         cropSessionBase = null
         grabSnapshot = null
+        lastWallSlide = null
     }
 
     /**
@@ -504,6 +575,7 @@ class ElementTransformController<E : PageElement>(
         _mode.value = ElementTransformMode.SELECTED
         cropSessionBase = null
         grabSnapshot = null
+        lastWallSlide = null
     }
 
     /**
@@ -512,18 +584,32 @@ class ElementTransformController<E : PageElement>(
      *
      * drag 라이프사이클을 거치지 않는 단발 element 교체(예: 스타일 변경) 의 진입점입니다. owner
      * pageId 는 [Document.findOwnerPageId] 로 식별하며, null 이면 no-op (선택 ↔ document race
-     * 보존 — 핸들 캐시도 무갱신). dispatch 는 동기로 끝난다(editor Spec §11.6 `I-EE9`) — 반환
-     * 시점에 document 는 이미 [updated] 를 담는다. 조작 mode 가 아닐 때(스타일 변경 등) 관찰자는
-     * 같은 element 로 재정합을 마쳤고, [commitCrop] 처럼 CROPPING 중에 불리면 관찰자는 그 emit 을
-     * 건너뛰었으며 [selectedElement] 는 이미 [updated] 다. 어느 쪽이든 뒤이은 [selectedElement]
-     * 대입(다음 줄)은 같은 값을 명시로 다시 적는 것입니다.
+     * 보존 — 핸들 캐시도 무갱신).
+     *
+     * # 커밋 직전 page 안 평행 이동
+     *
+     * dispatch 직전 [updated] 의 잉크 경계를 dispatch 대상 owner 페이지 사각형 안으로 축별 평행 이동합니다 —
+     * 두께 · cap · join · 이미지 테두리 추가로 잉크가 벽 밖이 되었거나, 잉크가 이미 밖이던 element 는 어떤
+     * 스타일 변경에서든 페이지 안으로 들어옵니다(색만 바꿔도). 이미 안이면 같은 인스턴스를 커밋합니다. 기준
+     * 사각형은 dispatch 대상과 같은 owner 에서 얻습니다 — 출처를 둘로 만들지 않습니다.
+     *
+     * dispatch 는 동기로 끝난다(editor Spec §11.6 `I-EE9`) — 반환 시점에 document 는 이미 평행 이동한
+     * 인스턴스를 담는다. 조작 mode 가 아닐 때(스타일 변경 등) 관찰자는 그 element 로 재정합을 마쳤고,
+     * [commitCrop] 처럼 CROPPING 중에 불리면 관찰자는 그 emit 을 건너뛴다. 어느 쪽이든 뒤이은
+     * [selectedElement] 대입(다음 줄)이 핸들을 커밋한 인스턴스에 맞춘다.
      *
      * @param updated 교체할 완성 element (id 는 기존 선택 element 와 동일).
      */
     fun replace(updated: E) {
-        val ownerPageId = editorViewModel.document.value.findOwnerPageId(updated.id) ?: return
-        editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updated))
-        _selectedElement.value = updated
+        val document = editorViewModel.document.value
+        val ownerPageId = document.findOwnerPageId(updated.id) ?: return
+        // dispatch 대상과 같은 owner 의 페이지 사각형으로 커밋 직전 평행 이동 — 스타일 변경으로 잉크가 벽 밖이
+        // 되었거나 잉크가 이미 밖이던 element 를 페이지 안으로 들인다.
+        val placed = document.findPage(ownerPageId)?.pageSettings?.pageSize?.toRectEMU()
+            ?.let { page -> placedIn(updated, page) }
+            ?: updated
+        editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, placed))
+        _selectedElement.value = placed
     }
 
     /**
@@ -567,6 +653,8 @@ class ElementTransformController<E : PageElement>(
      */
     fun beginTransform() {
         grabSnapshot = _selectedElement.value
+        lastWallSlide = null
+        dragIntent = _selectedElement.value
         // grab seed — ephemeral owner 를 committed owner 로 (재)고정 (재귀속의 시작 owner).
         _ephemeralOwnerPageId.value = _selectedElement.value?.let {
             editorViewModel.document.value.findOwnerPageId(it.id)
@@ -586,6 +674,14 @@ class ElementTransformController<E : PageElement>(
      *   단일 dispatch. [EditorCommand.ReplaceOverlay] 는 대상 page 에 id 부재 시 NoOp 이라 owner page
      *   를 가로질러 relocate 하지 못하므로, remove→add 를 단일 원자 transaction 으로 수행하는 relocate
      *   command 로 commit 한다(single Undo entry + element-부재 중간상태 원천 제거).
+     *
+     * # 놓는 순간 page 안 평행 이동
+     *
+     * dispatch 직전 커밋할 element 의 잉크 경계를 ephemeral owner(relocate 면 도착 페이지) 사각형 안으로
+     * 축별 평행 이동하고 ephemeral 도 그 인스턴스로 갱신합니다. 회전은 조작 중 clamp 하지 않으므로(회전
+     * 각도 산출이 grab 시점 회전 중심을 pivot 으로 쓴다) 여기서 페이지 안으로 들어옵니다. 이동·리사이즈는
+     * 조작 중에 이미 들어와 있어 이동량이 0 이고 같은 인스턴스를 그대로 커밋합니다 — grab 시점에 이미 밖이던
+     * element 를 줄인 경우만 여기서 들어옵니다.
      *
      * # dirty-guard (변환 0 = dispatch 0)
      *
@@ -621,12 +717,17 @@ class ElementTransformController<E : PageElement>(
             // crop 핸들 release — 커밋은 commitCrop(세션 종료) 이 전담(single-commit-on-exit).
             // grabSnapshot 은 다음 crop 핸들 grab 을 위해 해제.
             grabSnapshot = null
+            lastWallSlide = null
+            dragIntent = null
             return
         }
         val transformed = _mode.value.isTransforming
         if (transformed) {
-            val element = _selectedElement.value
+            // 놓는 순간 잉크 경계를 (ephemeral) owner 페이지 안으로 평행 이동 — 회전은 조작 중 clamp 하지
+            // 않으므로 여기서 들어오고, 이동·리사이즈는 이미 들어와 있어 같은 인스턴스다.
+            val element = _selectedElement.value?.let { placedInOwnerPage(it) }
             if (element != null) {
+                _selectedElement.value = element
                 val committedOwner = editorViewModel.document.value.findOwnerPageId(element.id)
                 if (committedOwner != null) {
                     val ephemeralOwner = _ephemeralOwnerPageId.value
@@ -650,6 +751,8 @@ class ElementTransformController<E : PageElement>(
             _mode.value = ElementTransformMode.SELECTED
         }
         grabSnapshot = null
+        lastWallSlide = null
+        dragIntent = null
     }
 
     /**
@@ -668,6 +771,8 @@ class ElementTransformController<E : PageElement>(
         if (_mode.value == ElementTransformMode.CROPPING) {
             grabSnapshot?.let { _selectedElement.value = it }
             grabSnapshot = null
+            lastWallSlide = null
+            dragIntent = null
             return
         }
         val snapshot = grabSnapshot
@@ -680,6 +785,8 @@ class ElementTransformController<E : PageElement>(
             _mode.value = ElementTransformMode.SELECTED
         }
         grabSnapshot = null
+        lastWallSlide = null
+        dragIntent = null
     }
 
     // ==================== context menu 신호 트리거 ====================
@@ -716,6 +823,58 @@ class ElementTransformController<E : PageElement>(
         selectedId == null -> null
         mode.isTransforming -> emptySet()
         else -> document.enabledReorders(selectedId)
+    }
+
+    /**
+     * [element] 의 잉크 경계([inkBoundsEmu])를 ephemeral owner 페이지 사각형 안으로 축별 평행 이동한 element.
+     *
+     * 이미 들어 있으면 같은 인스턴스를 돌려줍니다. owner 페이지를 문서에서 찾지 못하면 옮기지
+     * 않습니다(owner 미식별 — [finishTransform] 이 dispatch 0 으로 처리하는 경로).
+     */
+    private fun placedInOwnerPage(element: E): E {
+        val ownerRect = ownerPageRect() ?: return element
+        return placedIn(element, ownerRect)
+    }
+
+    /** [element] 의 잉크 경계를 [page] 사각형 안으로 축별 평행 이동한 element — 이미 안이면 같은 인스턴스. */
+    private fun placedIn(element: E, page: RectEMU): E {
+        val shift = ElementPagePlacement.translationInto(element.inkBoundsEmu(), page)
+        if (shift.x == 0L && shift.y == 0L) return element
+        return rebuilder.rebuildMoved(element, shift.x, shift.y)
+    }
+
+    /**
+     * grab-base total-delta 조작(리사이즈·crop)의 page 변 정지 — [build] 로 만든 후보의 잉크 경계가
+     * [reference](grab 시점 element)보다 owner 페이지 밖으로 더 넘치면, 벽 쪽으로 미는 성분만 멈추고 다른 성분은
+     * 포인터 변위([dx], [dy])를 그대로 따르는 변위의 후보를 쓴다 — 벽에 닿은 뒤 벽을 따라 미끄러진다
+     * ([ElementPagePlacement.wallSlideDelta] 위임). 직전 프레임 결과([lastWallSlide])를 넘겨 접촉 동안 멈춘 성분을
+     * 유지하고, 결과 이동을 포인터 이동의 두 배로 묶는다.
+     *
+     * page 안 조작은 항등이다. 회전 없는 도형은 닿은 축만 멈추고 다른 축은 포인터를 따른다. 회전 도형 · 이미지
+     * 꼭짓점 · 회전 이미지 crop 도 벽에 닿은 꼭짓점을 벽 쪽으로 더 세게 미는 성분만 멈추고, 도형이 납작해져
+     * 뒤집히는 구간도 그대로 통과하며, 두 벽에 모두 막히면 그 모서리에서 멈춘다.
+     *
+     * 허용 판정은 [ElementPagePlacement.overflowNotIncreased] — grab 시점에 이미 page 밖이던 element 도
+     * 넘친 양을 줄이는 조작은 막지 않는다. `build(0, 0)` 은 grab 시점과 같은 기하라 허용된다 — 예외는
+     * scale≠1 로 저장된 이미지의 리사이즈다. 리사이즈가 scale 을 identity 로 되돌리므로
+     * ([ImageElementRebuilder.rebuildResized]) `build(0, 0)` 부터 grab 시점과 기하가 다르고, 그 결과가
+     * 더 넘치면 solver 가 허용되는 변위를 찾지 못할 수 있다 — 그때는 원점 변위(넘친 채)를 돌려주고, 놓는
+     * 순간의 평행 이동([finishTransform])이 page 안으로 들인다. owner 페이지를 찾지 못하면 줄이지 않는다.
+     */
+    private fun fitTotalDelta(dx: Long, dy: Long, reference: E, build: (Long, Long) -> E): E {
+        val ownerRect = ownerPageRect() ?: return build(dx, dy)
+        val slide = ElementPagePlacement.wallSlideDelta(
+            dx, dy, reference.inkBoundsEmu(), ownerRect, { x, y -> build(x, y).inkBoundsEmu() }, lastWallSlide
+        )
+        lastWallSlide = slide
+        return build(slide.delta.x, slide.delta.y)
+    }
+
+    /** ephemeral owner 페이지 사각형 (page-local EMU) — owner 미설정·문서에 없으면 null. */
+    private fun ownerPageRect(): RectEMU? {
+        val ownerId = _ephemeralOwnerPageId.value ?: return null
+        val page = editorViewModel.document.value.findPage(ownerId) ?: return null
+        return page.pageSettings.pageSize.toRectEMU()
     }
 
     /**

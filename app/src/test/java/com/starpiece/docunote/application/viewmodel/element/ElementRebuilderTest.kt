@@ -106,6 +106,32 @@ class ElementRebuilderTest : BaseTest() {
     }
 
     @Test
+    fun `Shape rebuildResized — POLYGON 은 맞은편 변을 넘으면 거울상으로 뒤집힌다`() {
+        val polygon = trianglePolygon()
+        val flipped = shapeRebuilder.rebuildResized(polygon, HandlePosition.BOTTOM_RIGHT, -1500, 0)
+
+        // 오른변 1000 → −500 (폭 −500): x 비율 0 · 1 · 0.5 → 0 · −500 · −250, y 불변.
+        assertEquals(
+            listOf(PointEMU(0, 0), PointEMU(-500, 0), PointEMU(-250, 1000)),
+            flipped.geometry.vertices
+        )
+        assertEquals(RectEMU(-500, 0, 0, 1000), flipped.bounds)
+    }
+
+    @Test
+    fun `Shape rebuildResized — POLYGON 높이가 정확히 0 인 프레임은 한 줄로 납작해진다`() {
+        val polygon = trianglePolygon()
+        val flat = shapeRebuilder.rebuildResized(polygon, HandlePosition.BOTTOM_RIGHT, 0, -1000)
+
+        // 아랫변 1000 → 0 (높이 0): 정점 y 전부 0. bounds 는 양수 폭·높이 불변식을 위해 1 EMU 로 편다.
+        assertEquals(
+            listOf(PointEMU(0, 0), PointEMU(1000, 0), PointEMU(500, 0)),
+            flat.geometry.vertices
+        )
+        assertEquals(RectEMU(0, 0, 1000, 1), flat.bounds)
+    }
+
+    @Test
     fun `Shape rebuildResized — 회전 element 회전보정 적용`() {
         val rotated = squareShape().let {
             ShapeElement(

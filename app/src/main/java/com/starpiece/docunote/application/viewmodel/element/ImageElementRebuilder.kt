@@ -31,19 +31,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  */
 class ImageElementRebuilder : ElementRebuilder<ImageElement> {
 
-    override fun rebuildMoved(element: ImageElement, deltaX: Long, deltaY: Long): ImageElement {
-        val moveTransform = ElementTransform(offsetX = deltaX, offsetY = deltaY)
-        val combined = element.transform.combine(moveTransform)
-        return ImageElement(
-            id = element.id,
-            bounds = element.bounds,
-            zOrder = element.zOrder,
-            referenceKey = element.referenceKey,
-            mimeType = element.mimeType,
-            transform = combined,
-            style = element.style
-        )
-    }
+    override fun rebuildMoved(element: ImageElement, deltaX: Long, deltaY: Long): ImageElement =
+        element.translated(deltaX, deltaY)
 
     override fun rebuildResized(
         grabSnapshot: ImageElement,

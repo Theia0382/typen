@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -960,6 +961,34 @@ class RevealTargetScannerTest {
         val afterDoc = document(listOf(afterPage))
 
         val result = computeRevealTarget(before = beforeDoc, after = afterDoc)
+
+        assertThat(result).isEqualTo(RevealTarget(ownerPageId = pageId, area = RevealArea.WholePage))
+    }
+
+    /**
+     * 페이지 설정 변경 우선 — 같은 PermanentPage 에서 용지가 A4 가로 → 세로로 바뀌면서 도형이 페이지
+     * 안으로 −2,440,000 평행 이동한 항목(용지 변경이 같은 명령에서 도형을 옮기는 경로)도, 요소 변경보다
+     * 페이지 설정 변경이 먼저 대상이 되어 페이지 전체다. 요소 우선이면 `Overlays([도형])`.
+     */
+    @Test
+    fun `c2 - pageSettings change wins over overlays moved by the same item`() {
+        val pageId = PageId.generate()
+        val paragraphs = listOf(paragraph("Body"))
+        val shapeId = ElementId.generate()
+        val bounds = RectEMU(9_000_000L, 1_000_000L, 10_000_000L, 2_000_000L)
+        val landscape = PageSettings(PageSize.A4.transposed(), PageSettings.DEFAULT.margins)
+        val portrait = PageSettings(PageSize.A4, PageSettings.DEFAULT.margins)
+        val beforePage = permanentPage(
+            id = pageId, pageSettings = landscape, overlays = listOf(shapeAt(shapeId, bounds)), paragraphs = paragraphs
+        )
+        val afterPage = permanentPage(
+            id = pageId,
+            pageSettings = portrait,
+            overlays = listOf(shapeAt(shapeId, bounds, ElementTransform(offsetX = -2_440_000L))),
+            paragraphs = paragraphs
+        )
+
+        val result = computeRevealTarget(before = document(listOf(beforePage)), after = document(listOf(afterPage)))
 
         assertThat(result).isEqualTo(RevealTarget(ownerPageId = pageId, area = RevealArea.WholePage))
     }

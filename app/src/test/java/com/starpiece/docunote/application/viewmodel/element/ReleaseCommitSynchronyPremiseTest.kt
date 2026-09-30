@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
 import com.starpiece.docunote.domain.editor.fixtures.DocumentBuilderResult
@@ -124,7 +125,9 @@ class ReleaseCommitSynchronyPremiseTest : BaseTest() {
     fun pS11_1_samePageDragRelease_commitsBeforeReturn() {
         assertRunningOnMainLooper()
         val built = EditorEngineFixtures.singleParagraphDocument("")
-        val shape = EditorEngineFixtures.newShapeOverlay()
+        // 벽과 무관한 동기성 검증 — 기본 fixture (300, 100) 은 잉크(기본 2pt 돌출 12,700)가 위쪽 벽 밖이라
+        // 놓는 순간 평행 이동이 끼어든다. 잉크가 페이지 안에 들도록 모서리에서 띄운다.
+        val shape = EditorEngineFixtures.newShapeOverlay(bounds = RectEMU(left = 1_000_000, top = 1_000_000, right = 1_000_200, bottom = 1_000_200))
         buildPipeline(documentWithOverlayOnFirstPage(built, shape))
 
         shapeViewModel.transformController.select(shape.id)

@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.document.findPreviousNonEmptyFlowPermanentP
 import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.findRunIndexAtOffset
 import com.starpiece.docunote.domain.document.flowSegmentsBetween
+import com.starpiece.docunote.domain.document.model.translatedIntoPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -2474,7 +2475,10 @@ class EditorEngineImpl(
      *    [ExecutionOutcome.NoOp] + Document 무변동 (
      *    PermanentPage 만 허용).
      * 3. 대상 [PermanentPage] 의 pageSettings 를 [pageSettings] 로 교체 (immutable
-     *    copy-on-write — flow / overlays / ephemeralPageIds 보존).
+     *    copy-on-write — flow / ephemeralPageIds 보존). overlays 는 새 페이지 사각형 기준으로
+     *    [translatedIntoPage] 를 적용한다 — 새 치수에서 페이지 밖에 놓이게 된 도형·이미지는 같은 명령
+     *    안에서 페이지 안으로 평행 이동하고(되돌리면 용지와 위치가 함께 돌아온다), 손글씨와 이미 안에
+     *    있는 element 는 같은 인스턴스로 남는다. 아무것도 옮기지 않으면 원래 목록 인스턴스를 그대로 쓴다.
      * 4. [LayoutEngine.applyTextFlowChange] 호출 — `changedPermanentPageIds = setOf(pageId)`
      *    (변경 PermanentPage 만 reflow).
      * 5. cursor / selection 보존 — pageSettings 변경은 paragraph 식별자 / charOffset 자체에는
@@ -2518,11 +2522,19 @@ class EditorEngineImpl(
 
         val targetPermanentPage = page as PermanentPage
 
-        // 자기 pageSettings 교체 — immutable copy-on-write (flow / overlays / ephemeralPageIds 보존).
+        // 자기 pageSettings 교체 — immutable copy-on-write (flow / ephemeralPageIds 보존). 새 치수에서
+        // 페이지 밖에 놓이게 된 도형·이미지는 페이지 안으로(손글씨 · 이미 안인 element 는 같은 인스턴스).
+        val newPageRect = pageSettings.pageSize.toRectEMU()
+        val placedOverlays = targetPermanentPage.overlays.map { it.translatedIntoPage(newPageRect) }
+        val overlays = if (placedOverlays.indices.all { placedOverlays[it] === targetPermanentPage.overlays[it] }) {
+            targetPermanentPage.overlays
+        } else {
+            placedOverlays
+        }
         val updatedPermanentPage = PermanentPage(
             id = targetPermanentPage.id,
             pageSettings = pageSettings,
-            overlays = targetPermanentPage.overlays,
+            overlays = overlays,
             flow = targetPermanentPage.flow,
             ephemeralPageIds = targetPermanentPage.ephemeralPageIds
         )

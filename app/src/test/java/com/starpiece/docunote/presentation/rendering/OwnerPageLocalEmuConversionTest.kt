@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.rendering
 
+import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
@@ -33,12 +34,13 @@ import org.robolectric.RobolectricTestRunner
  *   strict equality 아님).
  * - **cross-band 음수 Y**: pointer 가 owner page **위** (앞선 band) 를 가리키면 clamp 없이 음수
  *   owner-local Y 를 산출 (page-local 이 0 으로 절단하는 것과 대비).
- * - **null 경계**: 문서 세로 누적 extent 밖 / owner page 미소속은 null
- *   (`contentPixelToContentGlobalEMU` 와 대칭 — grab·drag 일관 정지).
+ * - **null 경계**: owner page 미소속(과 빈 pages)만 null — 문서 위 · 아래 밖도 owner 기준 좌표
+ *   (`contentPixelToContentGlobalEMU` 와 같은 연속 좌표 — 핸들 grab 과 drag 가 문서 밖에서도 같은
+ *   좌표계를 쓴다).
  *
  * **replica 금지**: 합성 forward 산식을 재유도하지 않는다. 기존 `contentPixelToPageLocalEMU` 와의
- * 구조적 대비 · 부호 · null 경계만 단언한다. 본 심볼은 baseline 신규라 RED→GREEN 재발방지 가드로
- * 쓰지 않는다 (`resolveHit` 경유 가드는 별도).
+ * 구조적 대비 · 부호 · null 경계를 단언하고, 문서 위 · 아래 밖 두 leg 는 수기 리터럴(원점 px 왕복
+ * 절삭 ±1 EMU)로 좌표를 단언한다 — 문서 밖 연속 좌표 계약의 가드다(`resolveHit` 경유 핸들 가드는 별도).
  */
 @RunWith(RobolectricTestRunner::class)
 class OwnerPageLocalEmuConversionTest : BaseTest() {
@@ -106,7 +108,7 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
         val ownerPageId = document.pages[1].id
 
-        // 첫 page band 안 (owner page top 위) pointer — 문서 extent 안이라 non-null.
+        // 첫 page band 안 (owner page top 위) pointer.
         val cx = 300f
         val cy = 200f
 
@@ -117,28 +119,35 @@ class OwnerPageLocalEmuConversionTest : BaseTest() {
     }
 
     // ==============================
-    // null 경계 — extent 밖 / owner 미소속
+    // null 경계 — owner 미소속뿐, 문서 세로 범위 밖은 owner 기준 좌표
     // ==============================
 
-    /** 누적 세로 extent 아래(마지막 page 밑) → null (drag 좌표와 대칭). */
+    /**
+     * 누적 세로 extent 아래(마지막 page 밑)도 owner 기준 좌표다 — owner = 둘째 page(A5, 첫 page A4 아래 ·
+     * 가로 중앙 정렬 원점 x 1,116,000). (300, 3300) px → content-global (1,714,500, 18,859,500) − 원점
+     * (1,116,000, 10,692,000) = (598,500, 8,167,500). 원점 EMU 는 px 왕복 절삭이라 ±1 허용.
+     */
     @Test
-    fun `contentPixelToOwnerPageLocalEMU returns null below cumulative extent`() {
+    fun `contentPixelToOwnerPageLocalEMU continues below cumulative extent`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
-        val extentPx = viewportManager.computeCumulativeContentHeightPx(document, dpi)
 
-        val result = ownerLocalAt(document, 300f, extentPx + 100f, document.pages[1].id)
+        val result = ownerLocalAt(document, 300f, 3300f, document.pages[1].id)
 
-        assertThat(result).isNull()
+        assertThat(result).isNotNull()
+        assertThat(result!!.x).isIn(Range.closed(598_499L, 598_501L))
+        assertThat(result.y).isIn(Range.closed(8_167_499L, 8_167_501L))
     }
 
-    /** 누적 세로 extent 위(첫 page 상단 위) → null. */
+    /** 누적 세로 extent 위(첫 page 상단 위)도 owner 기준 좌표다 — (300, −100) px → (598,500, −11,263,500) ±1. */
     @Test
-    fun `contentPixelToOwnerPageLocalEMU returns null above cumulative extent`() {
+    fun `contentPixelToOwnerPageLocalEMU continues above cumulative extent`() {
         val document = twoPageDocument(PageSize.A4, PageSize.A5)
 
         val result = ownerLocalAt(document, 300f, -100f, document.pages[1].id)
 
-        assertThat(result).isNull()
+        assertThat(result).isNotNull()
+        assertThat(result!!.x).isIn(Range.closed(598_499L, 598_501L))
+        assertThat(result.y).isIn(Range.closed(-11_263_501L, -11_263_499L))
     }
 
     /** owner page 가 [Document.pages] 에 없으면 null (pageOriginContentPx null → 전파). */

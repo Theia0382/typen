@@ -3,11 +3,13 @@ package com.starpiece.docunote.domain.document.model
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.LineInkExtent
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
 
 /**
  * 도형 element ([PageElement] 의 sealed 자식 2/3).
@@ -176,4 +178,41 @@ class ShapeElement(
             transform = transform
         )
     }
+
+    /**
+     * 이동량 ([deltaX], [deltaY]) 을 [transform] 의 offset 에 더한 [ShapeElement] 반환 — 이동의 표현.
+     *
+     * [bounds]·[geometry] 는 그대로 두고 [transform] offset 에만 누적한다. offset 은 스케일·회전 뒤에
+     * 더해지므로 표시 rect([displayBoundsEmu])가 정확히 ([deltaX], [deltaY]) 만큼 옮겨진다. 나머지 필드는
+     * 모두 보존한다. [bounds]·[geometry] 자체를 옮기는 [translatedY](페이지 분할·결합의 좌표계 변환)와
+     * 달리 이동의 표현이며, 조작 중 이동(application rebuilder)과 용지 변경 · 도형 그리기 확정의 페이지 안
+     * 밀어 넣기([translatedIntoPage])가 함께 쓰는 단일 산출점이다.
+     *
+     * @param deltaX offset X 에 더할 이동량 (EMU).
+     * @param deltaY offset Y 에 더할 이동량 (EMU).
+     * @return offset 이 이동된 새 [ShapeElement].
+     */
+    fun translated(deltaX: Long, deltaY: Long): ShapeElement = ShapeElement(
+        id = id,
+        bounds = bounds,
+        zOrder = zOrder,
+        shapeType = shapeType,
+        geometry = geometry,
+        style = style,
+        transform = transform.combine(ElementTransform(offsetX = deltaX, offsetY = deltaY))
+    )
+
+    /**
+     * 외곽선 잉크가 표시 rect([displayBoundsEmu]) 밖으로 나가는 축 방향 최대 돌출량 (EMU) — 잉크 경계
+     * ([inkBoundsEmu])의 확장 폭.
+     *
+     * 산식은 [LineInkExtent.shapeOutsetEmu] 가 소유한다 — 종류([shapeType])·base 정점([geometry])·선 스타일
+     * 과 레거시 배율(`max(|scaleX|, |scaleY|)`)을 넘긴다.
+     */
+    fun inkOutsetEmu(): Long = LineInkExtent.shapeOutsetEmu(
+        shapeType = shapeType,
+        vertices = geometry.vertices,
+        line = style.lineStyle,
+        scale = maxOf(abs(transform.scaleX), abs(transform.scaleY))
+    )
 }
