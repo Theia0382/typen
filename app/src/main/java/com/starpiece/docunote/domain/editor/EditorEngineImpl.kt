@@ -2646,7 +2646,7 @@ class EditorEngineImpl(
      * # 사다리 (이 순서 자체가 재해석 정책)
      *
      * 1. [cursor] 의 [Cursor.paragraphId] 소유 [PermanentPage] — [findOwningPermanentPage].
-     * 2. 위가 없으면 Document 의 첫 [PermanentPage] (이미지 삽입 대상 결정 선례 승계).
+     * 2. 위가 없으면 Document 의 첫 [PermanentPage].
      * 3. 둘 다 없으면(Document 에 [PermanentPage] 가 전무) `null` — 호출부가 [ExecutionOutcome.NoOp]
      *    으로 강등한다.
      *
