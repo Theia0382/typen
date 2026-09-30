@@ -535,8 +535,8 @@ class ElementDragAlignmentTest : BaseTest() {
     }
 
     /**
-     * G16-4 되돌림(회귀 대조) — 첫 페이지 위로 문서 밖까지 끌었다가 절반 되돌리면 도형은 윗벽에 붙은 채(잡은
-     * 지점까지 오지 않았다), 전부 되돌리면 원위치다(§30.1 — 좌우 벽과 같은 벽 이탈 조건).
+     * G16-4 되돌림 — 첫 페이지 위로 문서 밖까지 끌었다가 절반 되돌리면 도형은 윗벽에 붙은 채(잡은
+     * 지점까지 오지 않았다), 전부 되돌리면 원위치다(editor Spec §30.1 — 좌우 벽과 같은 벽 이탈 조건).
      */
     @Test
     fun `G16-4 returning from above the document leaves the wall only at the grab point`() = runTest {

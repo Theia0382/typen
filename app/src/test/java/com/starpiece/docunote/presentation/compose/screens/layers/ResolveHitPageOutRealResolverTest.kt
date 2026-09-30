@@ -380,7 +380,7 @@ class ResolveHitPageOutRealResolverTest : BaseTest() {
     }
 
     @Test
-    fun `resolveHit — 첫 page 위 빈 곳 shape 선택 down → Empty (AC5, TC-ExtentOut-Shape)`() = runTest {
+    fun `resolveHit — 첫 page 위 빈 곳 shape 선택 down → Empty (TC-ExtentOut-Shape)`() = runTest {
         val shape = shapeAt(2_000_000, 0, 4_000_000, 2_000_000, offsetY = -3_000_000L)
         val (doc, _, _) = twoPageDoc(shape)
         selectShape(shape.id, doc)
