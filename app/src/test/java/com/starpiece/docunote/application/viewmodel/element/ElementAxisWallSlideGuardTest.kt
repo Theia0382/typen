@@ -109,7 +109,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     // G14-2 grab 시점에 벽에 붙은 도형 — 뒤집혀도 grab 모양으로 굳지 않는다
     // ========================================
 
-    /** Iteration 01 E 저장본 기하를 표시 right 7,547,300 · top 3,000,000 에 두고 TR 을 (+s, +2s) — TR y 가 2s 씩 따라간다. */
+    /** 실기기에서 저장된 45.17° 회전 사각형 기하를 표시 right 7,547,300 · top 3,000,000 에 두고 TR 을 (+s, +2s) — TR y 가 2s 씩 따라간다. */
     @Test
     fun `G14-2 shape touching the wall at grab keeps following through the flip`() = runTest {
         val base = rectangle(5_678_977, 2_240_818, 9_216_925, 3_934_786, 45.170948f, -1_926_960, -378_083)

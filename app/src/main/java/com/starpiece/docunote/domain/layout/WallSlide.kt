@@ -7,7 +7,8 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * 보관했다가 다음 프레임의 `previous` 로 돌려준다(접촉 이력). 조작(grab)이 끝나면 버린다.
  *
  * @property delta 쓸 변위 (EMU) — 결과 후보는 이 변위로 만든다.
- * @property mode 이 변위를 정한 경로.
+ * @property mode 규칙 결과(이동 한도 전)를 정한 경로 — 이동 한도가 걸린 프레임에서는 [delta] 가 규칙 결과보다 뒤처진
+ *   점이어도 이 값은 규칙 결과의 경로다.
  * @property axis 멈춘 성분 — [WallSlideMode.REDUCE_X] · [WallSlideMode.REDUCE_Y] · [WallSlideMode.CORNER] 와, 접촉
  *   이력을 이어받은 [WallSlideMode.HOLD] 에서만 값이 있다.
  * @property primary 주 제약 — 벽에 처음 닿은 프레임에 고른 페이지 변 번호(0 왼쪽 · 1 위 · 2 오른쪽 · 3 아래). [axis] 와
