@@ -102,18 +102,11 @@ object ImagePlacement {
     }
 
     /**
-     * 맞춤 기준 — [contentArea] 와 [page] 의 교집합. 교집합이 한 축이라도 1 EMU 미만이면(본문 영역이
-     * 페이지 밖에만 있음) [page] 전체다.
+     * 맞춤 기준 — [contentArea] 와 [page] 의 교집합([RectEMU.intersect]). 교집합이 한 축이라도 1 EMU
+     * 미만이면([RectEMU.isEmpty] — 본문 영역이 페이지 밖에만 있음) [page] 전체다.
      */
-    private fun contentAreaWithinPage(contentArea: RectEMU, page: RectEMU): RectEMU {
-        val within = RectEMU(
-            left = maxOf(contentArea.left, page.left),
-            top = maxOf(contentArea.top, page.top),
-            right = minOf(contentArea.right, page.right),
-            bottom = minOf(contentArea.bottom, page.bottom)
-        )
-        return if (within.width >= 1L && within.height >= 1L) within else page
-    }
+    private fun contentAreaWithinPage(contentArea: RectEMU, page: RectEMU): RectEMU =
+        contentArea.intersect(page).takeUnless { it.isEmpty() } ?: page
 
     /**
      * 본문 맞춤 크기 — 두 축 모두 본문 이하면 그대로, 아니면 더 좁은 쪽 비율의 축을 본문 경계에 정확히
