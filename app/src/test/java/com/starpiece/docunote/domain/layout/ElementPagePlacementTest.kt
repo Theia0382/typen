@@ -18,7 +18,8 @@ import org.junit.Test
  * 2. [ElementPagePlacement.overflowNotIncreased] — reference 가 안일 때 = "candidate 가 안",
  *    reference 가 밖일 때 줄이면 허용·늘리면 거부
  * 3. [ElementPagePlacement.wallSlideDelta] — 합성 경계 함수(변위의 1차식)로 수기 리터럴 대조: 그대로 · 한 성분
- *    멈춤(x · y) · 멈출 성분(민감도 · 1% 동률 · 접촉 중 고정) · 두 제약 모서리 · 조각별 1차 경계의 모서리 · 절사 잡음 위
+ *    멈춤(x · y) · 멈출 성분(민감도 · 1% 동률 · 접촉 중 고정) · 두 제약 모서리 · 조각별 1차 경계의 모서리 · 모서리 탐색의
+ *    시작(직전 결과에서 가까운 전환점) · 절사 잡음 위
  *    추종 · grab 시점에 이미 밖인 변의 한계 · 이어가기(직전 결과 기준 · 이력 계승 · 원점) · 호출 수 상한
  * 4. [ElementPagePlacement.solveAxisLine] · [ElementPagePlacement.limitMove] — 선 탐색 원형 · 이동 한도
  */
@@ -312,6 +313,31 @@ class ElementPagePlacementTest : BaseTest() {
     }
 
     /**
+     * 모서리 탐색의 시작 — 오른쪽 변(right = 1,000,000 + x)이 x 를 멈추고(x ≤ 1,000,000), 정의역이 y 를 [0, 300,000] ∪
+     * [1,000,000, 1,200,000] 으로 묶는다. 포인터 (1,500,000, 1,500,000) 의 가로선은 정의역 밖이라 비어 모서리를 찾는데,
+     * 직전 결과 (1,000,000, 1,100,000) 에서 시작하면 가까운 전환점 y = 1,200,000 에서, 직전이 없으면 grab(y = 0)에서 시작해
+     * y = 300,000 에서 멈춘다(각각 64 EMU 안) — 직전 결과에서 먼 전환점으로 건너뛰지 않는다.
+     */
+    @Test
+    fun `wallSlideDelta - 모서리는 직전 결과에서 가장 가까운 전환점을 찾는다`() {
+        val boundsAt = { x: Long, y: Long -> RectEMU(500_000L + x, 100_000L + y, 1_000_000L + x, 200_000L + y) }
+        val hole = DomainConstraint { _, y -> if (y > 300_000L && y < 1_000_000L) 1L else 0L }
+        val cap = DomainConstraint { _, y -> y - 1_200_000L }
+        val reference = boundsAt(0L, 0L)
+        val previous = WallSlide(PointEMU(1_000_000L, 1_100_000L), WallSlideMode.REDUCE_X, WallSlideAxis.X, 2, PointEMU(1_200_000L, 1_100_000L))
+
+        val continued = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_500_000L, reference, synthetic, boundsAt, previous, listOf(hole, cap))
+        val fresh = ElementPagePlacement.wallSlideDelta(1_500_000L, 1_500_000L, reference, synthetic, boundsAt, null, listOf(hole, cap))
+
+        assertThat(continued.mode).isEqualTo(WallSlideMode.CORNER)
+        assertThat(continued.delta.x).isEqualTo(1_000_000L)
+        assertThat(continued.delta.y).isIn(com.google.common.collect.Range.closed(1_200_000L - 64L, 1_200_000L))
+        assertThat(fresh.mode).isEqualTo(WallSlideMode.CORNER)
+        assertThat(fresh.delta.x).isEqualTo(1_000_000L)
+        assertThat(fresh.delta.y).isIn(com.google.common.collect.Range.closed(300_000L - 64L, 300_000L))
+    }
+
+    /**
      * 절사 잡음 위 추종 — right = 1,000,000 + x + ⌊2·sin(0.37x + 0.011y)⌋ (벽과 나란한 y 에는 잡음만 의존, 실 45°
      * TOP_RIGHT 의 `h_right = 상수 + dx` 와 같은 구조). t = (1,500,000, k × 57,150), k = 1..40 경로에서 결과가 엄격
      * 허용이고, 벽(2,000,000)에 3 EMU 이내로 닿으며, y 는 포인터 y 그대로다(따라가는 성분).
@@ -457,7 +483,8 @@ class ElementPagePlacementTest : BaseTest() {
 
     /**
      * 이동 한도 — 직전 (0, 0)·포인터 (0, 0) 에서 규칙 결과 (1,000,000, 0)·포인터 (100,000, 0) 이면 한도 2 × 100,000 까지만:
-     * (200,000, 0). 모드 · 이력은 규칙 결과의 것. 한도 안이면 그대로, 첫 프레임이면 그대로.
+     * (200,000, 0). 한도점이 허용이 아니면(x ≤ 150,000 만 허용) 직전에서 한도점으로 가는 선분 위 가장 먼 허용점
+     * (150,000, 0). 모드 · 이력은 규칙 결과의 것. 한도 안이면 그대로, 첫 프레임이면 그대로.
      */
     @Test
     fun `limitMove - 결과 이동을 포인터 이동의 두 배로 묶는다`() {
@@ -469,6 +496,9 @@ class ElementPagePlacementTest : BaseTest() {
         assertThat(limited.delta).isEqualTo(PointEMU(200_000L, 0L))
         assertThat(limited.mode).isEqualTo(WallSlideMode.REDUCE_Y)
         assertThat(limited.primary).isEqualTo(3)
+        val limitedByWall = ElementPagePlacement.limitMove(previous, far) { x, _ -> x <= 150_000L }
+        assertThat(limitedByWall.delta).isEqualTo(PointEMU(150_000L, 0L))
+        assertThat(limitedByWall.mode).isEqualTo(WallSlideMode.REDUCE_Y)
         assertThat(ElementPagePlacement.limitMove(previous, near) { _, _ -> true }).isEqualTo(near)
         assertThat(ElementPagePlacement.limitMove(null, far) { _, _ -> true }).isEqualTo(far)
     }

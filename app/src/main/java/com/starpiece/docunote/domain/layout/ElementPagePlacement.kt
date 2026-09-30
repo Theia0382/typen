@@ -103,11 +103,12 @@ object ElementPagePlacement {
      * 4. 선이 비었거나 끝점이 주 제약 아닌 제약에 막혔으면 5.
      * 5. **모서리** — 멈춘 성분은 그대로 두고, 따라가는 좌표를 직전 결과(허용이면 — 모드 무관, 없으면 grab 0)에서 포인터
      *    쪽으로 [CORNER_TOLERANCE] · 2ⁱ 보폭으로 옮기며 선을 풀어 처음 유효하지 않은 곳을 찾고, 마지막 유효 좌표까지
-     *    [CORNER_TOLERANCE] 로 좁힌다. 그 선의 끝점이 두 제약에 모두 닿은 모양이다([WallSlideMode.CORNER]). 직전 결과에서
-     *    가장 가까운 전환점을 찾으므로 먼 전환점으로 건너뛰지 않는다. 접촉 중인데 성분이 다르거나 시작 좌표의 선이 유효하지
-     *    않으면 6.
-     * 6. **이어가기** — 직전 결과(허용)에서 포인터로 가는 선분 위 가장 먼 허용점. 직전이 없으면 원점에서, 원점도 허용이
-     *    아니면 원점([WallSlideMode.HOLD]). 직전의 주 제약 · 멈춘 성분을 이어받는다.
+     *    [CORNER_TOLERANCE] 로 좁힌다. 그 선의 끝점이 결과다([WallSlideMode.CORNER]) — 끝점이 다른 제약에 막혀 있었으면 두
+     *    제약에 모두 닿은 모양이고, 선이 비어 있었으면 멈춘 성분을 어떻게 줄여도 주 제약 안에 들 수 없게 되기 직전의 모양이다
+     *    (끄는 꼭짓점 자신이 벽에 닿은 모양 등). 직전 결과에서 가장 가까운 전환점을 찾으므로 먼 전환점으로 건너뛰지 않는다.
+     *    접촉 중인데 성분이 다르거나 시작 좌표의 선이 유효하지 않으면 6.
+     * 6. **이어가기** — 직전 결과(허용)에서 포인터로 가는 선분 위 가장 먼 허용점. 직전이 없거나 허용이 아니면 원점에서,
+     *    원점도 허용이 아니면 원점([WallSlideMode.HOLD]). 직전의 주 제약 · 멈춘 성분을 이어받는다.
      * 7. **이동 한도** — 결과가 직전 결과에서 포인터 이동의 [MOVE_LIMIT_RATIO] 배보다 멀면 [limitMove] 로 그 거리까지만
      *    간다 — 드문 전환에서 모양이 한 프레임에 건너뛰지 않고 몇 프레임에 걸쳐 따라잡는다.
      *
@@ -194,7 +195,7 @@ object ElementPagePlacement {
         val moveX = (rule.delta.x - previous.delta.x).toDouble()
         val moveY = (rule.delta.y - previous.delta.y).toDouble()
         val length = hypot(moveX, moveY)
-        if (length <= limit || length == 0.0) return rule
+        if (length <= limit) return rule
         val reach = PointEMU(
             previous.delta.x + (moveX * limit / length).roundToLong(),
             previous.delta.y + (moveY * limit / length).roundToLong()

@@ -49,9 +49,11 @@ import kotlin.math.sin
  *
  * - **뒤집힘 통과**: 벽을 따라 끌다 도형 높이가 0 을 지나면 뒤집힌 채 계속 따라간다(첫 접촉 모양으로 돌아가지 않음).
  * - **따라가는 성분 추종**: 오른쪽 벽이 막으면 끄는 꼭짓점의 y 는 손가락 y 와 같다(손가락 반대로 가지 않음).
- * - **두 벽**: 두 벽에 모두 닿으면 그 모양에서 멈춘다.
+ * - **멈춤**: 두 벽에 모두 닿거나, 끄는 꼭짓점 자신이 벽에 닿아 멈춘 성분으로는 더 벽 안에 들 수 없으면 그 모양에서 멈춘다.
  * - **멈출 성분**: 벽 쪽으로 더 세게 미는 성분을 멈춘다 — 조금 기운 도형이 윗벽에 닿으면 가로가 멈춘다.
  * - **연속**: 결과 모양(뒤집힘에 불변인 네 모서리)의 프레임 간 이동이 포인터 이동의 상한 배수를 넘지 않는다.
+ * - **이동 한도**: 드문 전환에서 결과 이동을 포인터 이동의 두 배로 묶어 튀지 않는 대신 뒤처질 수 있다 — 그 빈도와, 뒤처진 채로도
+ *   벽에 닿아 있음을 본다.
  *
  * A4 세로(오른쪽 벽 7,560,000 · 아래 벽 10,692,000). 도형은 기본 2pt 선(잉크 돌출 12,700). 1프레임 s = 57,150 EMU.
  */
@@ -146,7 +148,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     }
 
     // ========================================
-    // G14-4 두 벽 — 모서리에서 멈춘다
+    // G14-4 모서리 — 더 따라갈 수 없으면 멈춘다
     // ========================================
 
     @Test
@@ -157,11 +159,19 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         val nearTop = rectangle(0, 0, 2_000_000, 1_400_000, 30f).let { r ->
             val ink = r.inkBoundsEmu(); r.translated(7_000_000L - ink.right, 2_000_000L - ink.top)
         }
-        assertCornerStop("30° BR (+s,+s)", nearCorner, HandlePosition.BOTTOM_RIGHT, straight(1.0, 1.0, 40), walls = 2)
-        assertCornerStop("30° BR (+s,-s)", nearTop, HandlePosition.BOTTOM_RIGHT, straight(1.0, -1.0, 75), walls = 2)
-        // TR 은 아래 벽이 세로를 멈추고 가로가 손가락을 따르다가, 가로가 더 가면 세로를 어떻게 줄여도 아래 벽 안에 들 수 없는
-        // 지점(선이 빔)에서 멈춘다 — 두 벽이 아니라 아래 벽 하나에 닿은 채 멈춘다.
-        assertCornerStop("30° TR (+s,+s)", nearCorner, HandlePosition.TOP_RIGHT, straight(1.0, 1.0, 40), walls = 1)
+        assertCornerStop("30° BR (+s,+s)", nearCorner, HandlePosition.BOTTOM_RIGHT, straight(1.0, 1.0, 40))
+        assertCornerStop("30° BR (+s,-s)", nearTop, HandlePosition.BOTTOM_RIGHT, straight(1.0, -1.0, 75))
+
+        // TR (+s,+s) 는 아래 벽이 먼저 막는다. 아래 변은 x 쪽이 더 민감해(cos 30°·sin 30° 대 sin² 30°) x 를 멈추고 y 는
+        // 손가락을 따른다 — 끄는 TR 모서리 y = grab + 57,150k. TR 자신이 아래 벽(잉크 돌출 12,700 안쪽 10,679,300)에 닿으면
+        // 가로선 위 어떤 x 로도 아래 벽 안에 들 수 없어(선이 빔) 그 자리에서 멈춘다 — 두 벽이 아니라 아래 벽 하나에 두
+        // 꼭짓점(TR · BR)이 닿은 모양.
+        val trPts = straight(1.0, 1.0, 40)
+        val trFrames = drag(nearCorner, HandlePosition.TOP_RIGHT, trPts)
+        assertFollowsUntilCornerAtWall("30° TR (+s,+s) TR y", trFrames, 0, corners(nearCorner)[1].y, 10_692_000L - 12_700L) {
+            corners(it)[1].y
+        }
+        assertContinuous(listOf(corners(nearCorner)) + trFrames.map(::corners), trPts, 2.5)
     }
 
     // ========================================
@@ -198,8 +208,9 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     }
 
     /**
-     * 50° 정사각형 BR 을 (+s, +s) — 오른쪽 벽을 미는 성분은 y 쪽이 더 세서 y 를 멈추고 x 는 손가락을 따른다. 따라가던 BR x 는
-     * 손가락과 같고, 두 벽 모서리에서 멈추면 그 뒤로는 그대로다.
+     * 50° 정사각형 BR 을 (+s, +s) — 오른쪽 벽을 미는 성분은 y 쪽이 더 세서 y 를 멈추고 x 는 손가락을 따른다: 벽에 닿은 뒤에도
+     * BR x = grab + 57,150k. 끄는 BR 모서리 자신이 오른쪽 벽(잉크 돌출 12,700 안쪽 7,547,300)에 닿으면 세로선 위 어떤 y 로도
+     * 벽 안에 들 수 없어 그 자리에서 멈추고, 그 뒤로는 그대로다.
      */
     @Test
     fun `G14-5 fifty degree square stops the vertical component and follows horizontally until the corner`() = runTest {
@@ -208,16 +219,7 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         val frames = drag(shape, HandlePosition.BOTTOM_RIGHT, straight(1.0, 1.0, 40))
         val touch = frames.indexOfFirst { 7_560_000L - it.inkBoundsEmu().right <= SLACK }
         assertTrue("오른쪽 벽에 닿아야 한다", touch >= 0)
-        var stopped = false
-        for (i in touch until frames.size) {
-            val k = i + 1
-            val br = corners(frames[i])[2]
-            val following = abs(br.x - (grabBr.x + STEP * k)) <= SLACK
-            val same = i > 0 && corners(frames[i]).zip(corners(frames[i - 1])).all { (a, b) -> abs(a.x - b.x) <= SLACK && abs(a.y - b.y) <= SLACK }
-            // 따라가다가 모서리에 닿는 프레임 하나는 둘 다 아닐 수 있다(모서리로 옮겨 가는 프레임) — 그 뒤로는 그대로다.
-            if (stopped) assertTrue("k=$k 멈춘 뒤에는 그대로여야 한다", same)
-            else if (!following) stopped = true
-        }
+        assertFollowsUntilCornerAtWall("50° BR x", frames, touch, grabBr.x, 7_560_000L - 12_700L) { corners(it)[2].x }
         assertContinuous(listOf(corners(shape)) + frames.map(::corners), straight(1.0, 1.0, 40), 2.5)
     }
 
@@ -352,32 +354,55 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
         }
     }
 
-    /**
-     * 멈춘 뒤 그대로 — 벽 [walls] 개 이상에 닿은 첫 프레임부터 잉크 경계가 [CORNER_TOLERANCE] 안에서 그대로이고, 전 구간이
-     * 연속이다.
-     */
-    private fun TestScope.assertCornerStop(label: String, shape: ShapeElement, handle: HandlePosition, pts: List<PointEMU>, walls: Int) {
+    /** 두 벽 — 두 벽에 모두 닿은 첫 프레임부터 잉크 경계가 [CORNER_TOLERANCE] 안에서 그대로이고, 전 구간이 연속이다. */
+    private fun TestScope.assertCornerStop(label: String, shape: ShapeElement, handle: HandlePosition, pts: List<PointEMU>) {
         val frames = drag(shape, handle, pts)
-        fun touching(r: ShapeElement): Int {
+        fun walls(r: ShapeElement): Int {
             val ink = r.inkBoundsEmu()
             return listOf(ink.left <= SLACK, ink.top <= SLACK, 7_560_000L - ink.right <= SLACK, 10_692_000L - ink.bottom <= SLACK).count { it }
         }
-        fun same(a: RectEMU, b: RectEMU) = abs(a.left - b.left) <= CORNER_TOLERANCE && abs(a.top - b.top) <= CORNER_TOLERANCE &&
-            abs(a.right - b.right) <= CORNER_TOLERANCE && abs(a.bottom - b.bottom) <= CORNER_TOLERANCE
-        val stop = frames.indices.firstOrNull { i ->
-            touching(frames[i]) >= walls && frames.drop(i).all { same(it.inkBoundsEmu(), frames[i].inkBoundsEmu()) }
-        }
-        assertTrue("$label 벽 ${walls}개에 닿은 채 멈춰야 한다: ${frames.withIndex().joinToString(" ") { (i, r) -> "k${i + 1}=${r.inkBoundsEmu()}" }}",
-            stop != null && stop < frames.size - 5)
-        val held = frames[stop!!].inkBoundsEmu()
-        for (r in frames.drop(stop)) {
-            val ink = r.inkBoundsEmu()
-            assertTrue("$label 두 벽 도달 뒤 그대로여야 한다: $ink vs $held",
-                abs(ink.left - held.left) <= CORNER_TOLERANCE && abs(ink.top - held.top) <= CORNER_TOLERANCE &&
-                    abs(ink.right - held.right) <= CORNER_TOLERANCE && abs(ink.bottom - held.bottom) <= CORNER_TOLERANCE)
+        val both = frames.indexOfFirst { walls(it) >= 2 }
+        assertTrue("$label 두 벽에 닿아야 한다", both >= 0)
+        val held = frames[both].inkBoundsEmu()
+        for (r in frames.drop(both)) {
+            assertTrue("$label 두 벽 도달 뒤 그대로여야 한다: ${r.inkBoundsEmu()} vs $held", sameInk(r.inkBoundsEmu(), held))
         }
         assertContinuous(listOf(corners(shape)) + frames.map(::corners), pts, 2.5)
     }
+
+    /**
+     * 끄는 꼭짓점의 따라가는 좌표([coordinate])가 손가락을 따르다가(grab + 57,150k), 꼭짓점 자신이 벽 [stopAt](잉크 돌출
+     * 12,700 안쪽)에 닿으면 그 자리에서 멈춘다 — 멈춘 성분의 선 위 어떤 값으로도 벽 안에 들 수 없어서다. [from] 프레임부터
+     * 본다. 멈춘 첫 프레임부터 잉크 경계가 [CORNER_TOLERANCE] 안에서 그대로다.
+     */
+    private fun assertFollowsUntilCornerAtWall(
+        label: String,
+        frames: List<ShapeElement>,
+        from: Int,
+        grab: Long,
+        stopAt: Long,
+        coordinate: (ShapeElement) -> Long
+    ) {
+        var stop = -1
+        for (i in from until frames.size) {
+            val k = i + 1
+            val finger = grab + STEP * k
+            val actual = coordinate(frames[i])
+            if (finger <= stopAt) {
+                assertNear("$label k=$k 손가락을 따라야 한다", finger, actual)
+                continue
+            }
+            if (stop < 0) stop = i
+            assertTrue("$label k=$k $actual 가 벽 $stopAt 에서 멈춰야 한다", actual in (stopAt - SLACK)..stopAt)
+            val held = frames[stop].inkBoundsEmu()
+            assertTrue("$label k=$k 멈춘 뒤 그대로여야 한다: ${frames[i].inkBoundsEmu()} vs $held", sameInk(frames[i].inkBoundsEmu(), held))
+        }
+        assertTrue("$label 끄는 꼭짓점이 벽에 닿아야 한다", stop >= 0)
+    }
+
+    private fun sameInk(a: RectEMU, b: RectEMU): Boolean =
+        abs(a.left - b.left) <= CORNER_TOLERANCE && abs(a.top - b.top) <= CORNER_TOLERANCE &&
+            abs(a.right - b.right) <= CORNER_TOLERANCE && abs(a.bottom - b.bottom) <= CORNER_TOLERANCE
 
     private fun assertAllowed(label: String, shape: ShapeElement, results: List<ShapeElement>) {
         val reference = shape.inkBoundsEmu()
