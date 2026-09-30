@@ -875,7 +875,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | 선택 핸들 중심 | `PositionCalculator.documentToScreenPixel` 에 가시 페이지 원점을 더한다 | page 안 |
 | 지우개 커서 | 중심은 `PositionCalculator.documentToScreenPixel`, 반경은 `CoordinateSystem.emuToPixel`(`PositionCalculator` 의 dpi) | 중심은 page 사각형으로 clamp 된 역변환 결과 |
 | 되돌림 강조 기하 | `CoordinateSystem.emuToPixel`(`PositionCalculator` 의 dpi)을 직접 불러 가시 페이지 원점을 더한다 | 음수 허용 — page 밖으로 나간 element 를 그리기 위해 `PositionCalculator` 를 거치지 않는다 |
-| element 이동 중 페이지 전환 판정 | 포인터의 content-global EMU 를 `CoordinateSystem.emuToPixel`(화면 dpi)로 바로 환산해 세로 band 를 고른다 — 이미 content-global 이라 페이지 원점을 더하지 않는다. 전환 시 owner 원점 차는 `pageOriginContentPx` 로 구한다 | 문서 세로 extent 안(밖인 프레임은 앞 단계가 건너뜀), 가로는 제한 없음 |
+| element 이동 중 페이지 전환 판정 | 포인터의 content-global EMU 를 `CoordinateSystem.emuToPixel`(화면 dpi)로 바로 환산해 세로 band 를 고른다 — 이미 content-global 이라 페이지 원점을 더하지 않는다. 전환 시 owner 원점 차는 `pageOriginContentPx` 로 구한다 | 문서 위 · 아래 밖이면 가까운 끝 페이지(첫 페이지 위 → 첫 페이지, 마지막 페이지 아래 → 마지막 페이지 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30.2), 가로는 제한 없음 |
 | 조작 중 · 그리기 미리보기의 owner 원점 · 커서 추종 페이지 top | `InputCoordinateResolver.pageOriginContentPx` | 비가시 페이지 포함 |
 | 메뉴 anchor · 텍스트 핸들 hit anchor | `InputCoordinateResolver.pageLocalEmuToScreenPx`(뷰포트 정변환 포함) | — |
 

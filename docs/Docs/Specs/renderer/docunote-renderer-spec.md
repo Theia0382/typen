@@ -1715,6 +1715,8 @@ interface InputCoordinateResolver {
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:captureViewportAnchor` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:contentPixelToPageLocalEMU` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:contentPixelToOwnerPageLocalEMU` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU`
 
+**null 계약의 분리** — 역변환 세 개의 null 은 뜻이 다르다. `contentPixelToPageLocalEMU` 는 band 판정이라 문서 세로 누적 범위 밖(첫 page 위 · 마지막 page 아래)이면 null 이고, 이 null 이 "포인터가 문서 밖인가" 의 판정원이다(페이지 밖 tap · 지우개 · 첫 선택 · 이동 중 페이지 전환의 band). 연속 역변환 `contentPixelToContentGlobalEMU` · `contentPixelToOwnerPageLocalEMU` 는 문서 밖에서도 좌표(음수 Y · 문서 높이 이상 Y)를 내며, null 은 빈 문서와(owner 기준 변환은) owner page 미발견뿐이다 — element 조작 · 그리기 · 선택 핸들 판정이 문서 밖에서도 이어지게 하는 계약이다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §30 · [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성)).
+
 page-local 사상 5단계의 사각형 clamp 산출점은 인터페이스 선언이 아닌 동반 helper(`app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:clampTo` — `PointEMU.clampTo(RectEMU)`, 축별 닫힌 구간 clamp) 하나이며, 그리기 어댑터의 owner 사각형 clamp 가 같은 helper 를 소비한다 — 어댑터의 산식 복제 금지.
 
 **center-pivot screen point provider**: `transformOriginScreenXProvider` / `transformOriginScreenYProvider` 는 `ViewportPivot.center(viewportSize) = (w/2, h/2)` (presentation SSoT) 를 `screenToContent` 의 pivot `(Px, Py)` 로 전달합니다. default `{ 0f }` 는 origin=0 (pivot-naive) 역변환과 동치입니다 (테스트 / IDENTITY 경로). center-pivot 모델 (INV-D) 에서 provider 는 forward graphicsLayer 가 인코딩하는 center-pivot `(Px, Py)` 와 동일 값을 공급하므로 **활성 유지가 필수**입니다 — 폐기하면 forward (center-pivot) 와 inverse (origin=0) 의 pivot 불일치로 round-trip 이 깨지고 collapse 회귀가 발생하므로, provider 시그니처는 동결합니다.
@@ -2031,6 +2033,7 @@ currentPage 는 **뷰포트 세로 중앙점을 포함하는 page** 로 정의�
 | [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | §1.3 · §11.3 의 새 element 종류 서술 — 분배는 포괄 갈래 없는 분기로 누락을 컴파일 오류로 드러내며, sub-renderer 를 더하는 것만으로 새 종류가 지원되는 확장 구조를 택하지 않은 근거 |
 | [ADR-0164](/Docs/Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선) | 페이지 설정 변경 항목의 되돌림 대상 — 페이지 전체 우선 | §23.2 의 "페이지 설정 변경 → 요소 변경" 순서 항과 "대상은 하나" 항의 순서의 근거 — 용지·방향·여백 변경이 도형·이미지를 페이지 안으로 옮긴 항목을 되돌려도 옮겨진 요소가 아니라 페이지 전체를 강조한다. [ADR-0142](/Docs/Decisions/ADR-0142-되돌림대상의문서전역식별과비구조항목의요소우선) 결정 3항을 그 국면에 한해 부분 대체한다 |
 | [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 배치 판정 입력의 잉크 경계와 선 폭 반영 | §5.6 `LinePaintConfigurator` 가 `strokeMiter` 를 도메인 상수(`LineInkExtent.MITER_LIMIT`)로 명시 설정하는 근거 — miter 한도를 배치 판정의 잉크 돌출 산식과 한 곳에서 정한다(값은 기본과 같아 렌더 결과 불변) |
+| [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §11.9.2 "null 계약의 분리" 의 근거 — 연속 역변환 두 개는 문서 밖에서도 좌표를 내고, band 판정 역변환만 문서 밖 null 이다 |
 
 ---
 

@@ -286,7 +286,7 @@ hit 는 식별 키와 grab base 만 담는다 — controller · 선택 람다를
 | `Element(elementId, grabbedHandle, grabBase)` | 도형 · 이미지 위. `grabbedHandle` 은 **이미 선택된** element 의 핸들을 잡았을 때만 non-null 이고, 그 밖은 본체 grab 이다. `grabBase` 는 INV-G8 쌍이다 |
 | `Text` | 페이지 hit 성립 · element miss · 선택된 element 없음 — caret 배치가 가능한 곳 |
 | `TextWithElementSelected` | 페이지 hit 성립 · element miss · 선택된 element 있음 — 해제와 텍스트 처분이 함께 필요한 곳 |
-| `Empty` | 페이지 hit 실패(문서 누적 세로 extent 밖), 또는 초기 2-finger seed |
+| `Empty` | 페이지 hit 실패(문서 누적 세로 extent 밖 — 선택 element 의 핸들 위는 제외, §5.3 1단계), 또는 초기 2-finger seed |
 | `SelectionHandle(edge)` | 텍스트 선택 핸들 위 — 잡은 끝만 싣는다(오프셋은 grab 시점에 새로 구한다) |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:Element` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:TextWithElementSelected` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:SelectionHandle` · `app/src/main/java/com/starpiece/docunote/presentation/gesture/HitTarget.kt:Empty`
@@ -295,10 +295,10 @@ hit 는 식별 키와 grab base 만 담는다 — controller · 선택 람다를
 
 어댑터의 hit 해상은 다음 순서로 첫 성립을 택한다. element 판정 단계는 element 조작 controller 가 배선된 경우에만 수행한다.
 
-1. **element 핸들** — 선택된 도형의 핸들, 이어서 선택된 이미지의 핸들(전역 단일 선택이라 두 순서는 결과에 영향이 없다). 판정 좌표는 선택 element 의 owner page 기준 **무절단** page-local 좌표라 owner page 밖으로 돌출한 핸들도 잡힌다([ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)). hit 반경과 회전 핸들 오프셋은 화면 dp 규격을 현재 배율로 역보정한 EMU 이고, hit 반경 안 후보 중 핸들 중심까지 거리가 최소인 것을 택하며 동률이면 핸들 집합의 순회 순서가 앞선 쪽을 택한다 — 규격과 겹침 판정의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이다.
+1. **element 핸들** — 선택된 도형의 핸들, 이어서 선택된 이미지의 핸들(전역 단일 선택이라 두 순서는 결과에 영향이 없다). 판정 좌표는 선택 element 의 owner page 기준 **무절단** page-local 좌표라 owner page 밖으로 돌출한 핸들도 잡힌다([ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)) — 문서 위 · 아래 밖(첫 페이지 위 · 마지막 페이지 아래)으로 돌출한 핸들도 포함한다([ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성)). hit 반경과 회전 핸들 오프셋은 화면 dp 규격을 현재 배율로 역보정한 EMU 이고, hit 반경 안 후보 중 핸들 중심까지 거리가 최소인 것을 택하며 동률이면 핸들 집합의 순회 순서가 앞선 쪽을 택한다 — 규격과 겹침 판정의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이다.
 2. **텍스트 선택 핸들** — 두 핸들의 시각 anchor 를 화면 px 로 정변환해 원 중심을 구하고, down 지점과의 유클리드 거리가 hit 반경(`SelectionHandleMetrics`, 화면 dp 고정) 이내인 후보 중 더 가까운 쪽을 택한다. 동률이면 **끝(End)** 을 택한다. 핸들이 표시되지 않는 상태(선택이 collapsed 이거나 `TextInput` 이 아님)면 건너뛴다.
 3. **페이지 hit** — down 지점을 page-local 로 역변환한다. 실패하면(문서 누적 세로 extent 밖) `Empty`.
-4. **선택 element 본체 재-grab** — 이미 선택된 element 의 본체를 1 과 같은 owner 기준 무절단 좌표로 판정한다. grab base 는 `(owner page, owner-local)` 쌍이다.
+4. **선택 element 본체 재-grab** — 이미 선택된 element 의 본체를 1 과 같은 owner 기준 무절단 좌표로 판정한다. grab base 는 `(owner page, owner-local)` 쌍이다. 3 뒤에 있으므로 문서 위 · 아래 밖 down 은 여기에 닿지 않는다 — 문서 밖에서는 핸들만 잡히고 본체는 잡히지 않는다.
 5. **미선택 element 첫 선택** — 페이지 hit 의 page 에서 page-keyed 로 찾되, 찾은 경우에도 down 이 그 페이지 사각형 **안**일 때만 성립한다([ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정)). 후보 술어와 합성 역순 탐색의 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §28.4 다. grab base 는 `(hit 한 page, page-local)` 쌍이다.
 6. **element miss · 선택 존재** — 도형 또는 이미지가 선택돼 있으면 `TextWithElementSelected`.
 7. 그 밖 — `Text`.
@@ -641,6 +641,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | [ADR-0121](/Docs/Decisions/ADR-0121-그리기지우기drag경로의ownerband구속과이탈프레임skip) | 그리기 · 지우기 drag 경로의 owner band 구속 | pre-gate 뒤 그리기 경로의 지우기 이탈 프레임 처분 — 정본 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 |
 | [ADR-0122](/Docs/Decisions/ADR-0122-선택element의pageagnostic조작도달성과첫선택의페이지사각형한정) | 선택 element 의 page-agnostic 조작 도달성 | hit 해상의 핸들 · 본체 재-grab 과 첫 선택의 페이지 사각형 한정(§5.3), grab base 의 owner 쌍(INV-G8) |
 | [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) | 그리기 drag 의 owner 기준 연속 사상 | 그리기 경로의 시작 게이트와 좌표 사상 — 정본 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §4.3 · [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) §4.4 |
+| [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §5.3 1단계 핸들 판정이 문서 밖에서도 성립(본체 4단계는 3단계 뒤라 문서 안 한정 — 순서 무변경), `Empty` 행의 핸들 예외 |
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | element 선택 chrome 의 화면 dp 고정과 핸들 겹침 최근접 판정 | hit 해상 1 단계의 dp → EMU 환산과 최근접 판정(§5.3) — 규격 정본 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 |
 | [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 hit 의 합성 역순과 선택 가능 후보 한정 | hit 해상 5 단계(§5.3) — 후보 술어 정본 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §28.4 |
 | [ADR-0149](/Docs/Decisions/ADR-0149-제스처판정규칙의제스처Spec소유와어댑터상주판정공시) | 제스처 판정 규칙의 제스처 Spec 소유와 어댑터 상주 판정 공시 | 본 문서의 범위(판정 규칙 · 엔진-어댑터 경계 계약) · 어댑터 상주 판정 목록(§1.2) · 전이표 소유(§6.2) · 도달성 공시(§6.4) |

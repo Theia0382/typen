@@ -387,7 +387,7 @@ class HandwritingViewModel(
 
 ### 4.3 Live Stroke 생명주기 [목표 설계]
 
-**LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태. `points` 는 전부 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖(음수 포함) 좌표를 허용한다 — 첫 점은 페이지 사각형 안이고(시작 게이트), 표시는 owner page 사각형으로 잘린다(committed·프리뷰 동일). 호출자(입력 어댑터)는 첫 hit band 를 벗어난 프레임도 owner 기준으로 무clamp 사상해 그대로 넘기므로 획은 page 경계를 가로질러 이어지고, 재진입 점이 경계점에 곧장 붙는 납작한 구간은 생기지 않는다. 건너뛰는 프레임은 owner 사상 자체가 성립하지 않는 경우(문서 세로 누적 extent 밖, 또는 owner page 가 문서에서 조회되지 않는 방어 경로)뿐이며 그때도 live 상태와 마지막 점은 보존되므로 이탈은 취소가 아니다.
+**LiveStrokeState**: `ownerPageId`(그리기 시작 시점 first-hit band — 1회 각인) 와 `points`(page-local EMU 좌표 누적 리스트) 를 원자 결합한 상태. `points` 는 전부 `ownerPageId` 기준 연속 사상이며 페이지 사각형 밖(음수 포함) 좌표를 허용한다 — 첫 점은 페이지 사각형 안이고(시작 게이트), 표시는 owner page 사각형으로 잘린다(committed·프리뷰 동일). 호출자(입력 어댑터)는 첫 hit band 를 벗어난 프레임도 owner 기준으로 무clamp 사상해 그대로 넘기므로 획은 page 경계를 가로질러 이어지고, 재진입 점이 경계점에 곧장 붙는 납작한 구간은 생기지 않는다. 문서 위 · 아래 밖 프레임도 owner 기준으로 사상해 점을 누적한다(보이지 않는 구간 — 밖으로 나갔다 들어온 획 모양이 남는다). 건너뛰는 프레임은 owner page 가 문서에서 조회되지 않는 방어 경로뿐이며 그때도 live 상태와 마지막 점은 보존되므로 이탈은 취소가 아니다.
 
 시작 정의역: 페이지 사각형 안 down 만 — 밖 down 은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §24.5 여백 tap ① 처분이며 live stroke 는 시작되지 않는다.
 
@@ -872,6 +872,7 @@ graph TD
 | [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델 — zOrder = 층 값(도형·이미지 0 · 손글씨 1) + 층 안 리스트 순서, 구 문서의 reader 관용 정규화 | §2.1 의 `StrokeElement.create` 가 손글씨를 도형·이미지 위 겹침 층(`zOrder` 1)에 배정하고 호출자가 지정할 인자를 두지 않는 근거, `withZOrder` 가 로드 정규화 전용으로 `points` 참조를 공유하는 근거 — 손글씨는 선택 기능이 없어 순서 조정 대상이 아니며 항상 도형·이미지 위에 그려진다. 브러시 알고리즘 · 렌더 경로 · `StrokeElement` 의 필드와 wire 형상은 이 결정으로 바뀌지 않는다 |
 | [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 되돌림 강조 형상의 element 종류별 정책과 표시 기하의 합성층 소유 | §5.4 `buildPath` 가 되돌림 강조의 획 글로우 경로로 재사용되는 근거 — 강조가 획 경로(스플라인 · 가변 폭 outline)를 다시 구현하지 않고 잉크와 같은 산출을 쓰도록 한 결정이다. `buildPath` · `configureLivePaint` 의 시그니처와 PenType 분기, `StrokeElement` 모델은 이 결정으로 바뀌지 않으며, 강조 형상 정책의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.4 다 |
 | [ADR-0145](/Docs/Decisions/ADR-0145-폭이다른페이지의가로중심축정렬과페이지원점2D단일권위) | 폭이 다른 페이지의 가로 중심축 정렬과 페이지 원점 2D 단일 권위 | §5.5 의 진행 중 stroke 프리뷰와 ERASER 커서가 owner 페이지 원점을 가로·세로 2 차원 값 하나(`InputCoordinateResolver.pageOriginContentPx`)로 받아 두 성분을 함께 적용하는 근거 — 폭이 다른 page 는 Editor 화면에서 문서 최대 폭 중심축에 가로 중앙 정렬되므로 원점의 가로 성분이 0 이 아닐 수 있고, 세로 성분만 더하면 좁은 page 위의 프리뷰와 커서가 실제 입력 위치에서 옆으로 어긋난다. 원점의 산출 규약과 배치 기하의 정본은 [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §18.1 · §21 이다. `StrokeElement` 의 owner page-local 절대 EMU 좌표계 · 브러시 알고리즘 · owner page 사각형 clip 산출 · wire 형상은 이 결정으로 바뀌지 않는다 |
+| [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 문서 위·아래 밖 포인터의 연속 좌표와 선택 핸들 도달성 | §4.3 LiveStrokeState 의 문서 밖 프레임 누적 — [ADR-0127](/Docs/Decisions/ADR-0127-그리기drag의owner기준연속사상과페이지사각형시작게이트) 1항 부분 대체 |
 
 ---
 
