@@ -35,11 +35,14 @@ import org.junit.Test
  *
  * # dim 구멍 fixture
  *
- * 폭이 다른 두 페이지 — 첫 페이지 254 × 254 mm, 둘째 페이지 127 × 254 mm(여백 0). dpi 72 에서 1 px = 12,700 EMU
+ * 폭이 다른 두 페이지 — 첫 페이지 254 × 254 mm, 둘째 페이지 127 × 254 mm. dpi 72 에서 1 px = 12,700 EMU
  * 정확이라 첫 페이지는 720 × 720 px, 둘째 페이지는 360 × 720 px 다. 편집 화면은 각 페이지를 문서 최대 폭(720 px)
  * 중심축에 가로 중앙 정렬하므로 둘째 페이지 원점 X 는 (720 − 360) / 2 = 180, Y 는 첫 페이지 높이 720 이다. 가시
  * 페이지는 실 [ViewportManagerImpl.getPageViewports](편집 캔버스와 같은 호출)로 얻는다 — 원점을 손으로 넣으면
  * 가로 중앙 정렬을 재지 못한다.
+ *
+ * 두 페이지 모두 여백이 25.4 mm(72 px)다 — 구멍은 본문 영역이 아니라 페이지 사각형 전체다(여백에도 이미지를 놓을 수
+ * 있어 dim 하지 않는다). 여백이 0 이면 두 사각형이 같아 이 차이를 가르지 못한다.
  */
 class ImagePlacementLayersTest : BaseTest() {
 
@@ -50,7 +53,7 @@ class ImagePlacementLayersTest : BaseTest() {
     // ========================================================================
 
     @Test
-    fun `dim 구멍 - 폭이 다른 페이지는 가로 중앙 정렬된 자기 사각형으로 뚫린다`() {
+    fun `dim 구멍 - 폭이 다른 페이지는 가로 중앙 정렬된 자기 페이지 사각형 전체로 뚫린다(여백 포함)`() {
         val document = Document(
             id = DocumentId.generate(),
             pages = listOf(page(widthEmu = 9_144_000L), page(widthEmu = 4_572_000L)),
@@ -118,7 +121,7 @@ class ImagePlacementLayersTest : BaseTest() {
             id = PageId.generate(),
             pageSettings = PageSettings(
                 pageSize = PageSize(widthEmu = widthEmu, heightEmu = 9_144_000L),
-                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+                margins = PageMargins(top = 914_400L, right = 914_400L, bottom = 914_400L, left = 914_400L)
             ),
             overlays = emptyList(),
             flow = base.flow,
