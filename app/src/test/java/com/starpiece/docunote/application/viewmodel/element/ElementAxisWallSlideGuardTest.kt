@@ -228,10 +228,11 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     // ========================================
 
     /**
-     * 30° 회전 직각삼각형 다각형(G11-9 fixture)의 TOP_RIGHT 를 (+s, +s) — 로컬 변위 (1.366s, 0.366s) 라 윗변이 0.366s 씩
-     * 내려와 s ≈ 2,732,000(48번째 프레임 사이)에서 아랫변을 넘는다. 벽에서 먼 곳과 벽을 따라 가는 곳(G11-9 위치) 모두,
-     * 뒤집히는 프레임에 원래 모양으로 돌아가지 않고 정점이 이어서 움직이며(프레임 간 이동 상한), 뒤집힌 뒤 정점은 grab
-     * 기하와 다르다.
+     * 30° 회전 직각삼각형 다각형(G11-9 fixture)의 TOP_RIGHT 를 (+s, +s). 벽에서 먼 곳은 로컬 변위 (1.366s, 0.366s) 라 윗변이
+     * 0.366s 씩 내려와 높이 1,000,000 − 0.366 × 57,150k 가 48번째 프레임에서 음수가 된다(아랫변을 넘음). 벽을 따라 가는
+     * 곳(G11-9 위치)은 16번째 프레임에 오른쪽 벽에 닿은 뒤 가로가 멈춰 윗변이 더 빨리 내려오므로 그보다 먼저 뒤집힌다.
+     * 두 곳 모두 뒤집히는 프레임에 원래 모양으로 돌아가지 않고 정점이 이어서 움직이며(프레임 간 이동 ≤ 포인터 이동 2배),
+     * 49번째 프레임부터는 정점이 grab 기하와 다르고 세 정점의 회전 방향이 grab 과 반대인 거울상이다.
      */
     @Test
     fun `G14-7 polygon flips through as a mirror image`() = runTest {
@@ -250,18 +251,17 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
             style = ShapeStyle.DEFAULT,
             transform = ElementTransform(rotation = 30f)
         )
-        for ((label, polygon, limit) in listOf(
-            Triple("벽에서 먼 곳", base.translated(-5_000_000L, 2_000_000L), 2.0),
-            Triple("벽 따라", base, 2.5)
-        )) {
+        for ((label, polygon) in listOf("벽에서 먼 곳" to base.translated(-5_000_000L, 2_000_000L), "벽 따라" to base)) {
             val pts = straight(1.0, 1.0, 55)
             val frames = drag(polygon, HandlePosition.TOP_RIGHT, pts)
             val grab = vertices(polygon)
-            assertContinuousAs(label, listOf(grab) + frames.map(::vertices), pts, limit)
+            assertContinuousAs(label, listOf(grab) + frames.map(::vertices), pts, 2.0)
             for ((i, r) in frames.withIndex().drop(48)) {
                 val v = vertices(r)
                 assertTrue("$label k=${i + 1} 뒤집힌 뒤 정점이 grab 기하와 달라야 한다: $v",
                     v.zip(grab).any { (a, b) -> abs(a.x - b.x) > SLACK || abs(a.y - b.y) > SLACK })
+                assertEquals("$label k=${i + 1} 뒤집힌 뒤 세 정점의 회전 방향이 grab 과 반대(거울상)여야 한다: $v",
+                    -turn(grab), turn(v))
             }
             assertAllowed(label, polygon, frames)
         }
@@ -459,6 +459,12 @@ class ElementAxisWallSlideGuardTest : BaseTest() {
     private fun assertContinuousAs(label: String, geometry: List<List<PointEMU>>, pointer: List<PointEMU>, limit: Double) {
         val ratio = maxRatio(geometry, pointer)
         assertTrue("$label 정점의 프레임 간 이동이 포인터 이동의 ${limit}배 이하여야 한다: ${"%.2f".format(ratio)}", ratio <= limit + 0.01)
+    }
+
+    /** 세 정점 v0 → v1 → v2 의 회전 방향 — 외적 부호(+1 · −1, 한 직선이면 0). 거울상이면 부호가 바뀐다. */
+    private fun turn(v: List<PointEMU>): Int {
+        val cross = (v[1].x - v[0].x).toDouble() * (v[2].y - v[0].y) - (v[1].y - v[0].y).toDouble() * (v[2].x - v[0].x)
+        return cross.compareTo(0.0).coerceIn(-1, 1)
     }
 
     /** 다각형 정점 — 회전 적용(피벗 = 정점 bounds 중심). */
