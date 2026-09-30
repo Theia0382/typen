@@ -263,6 +263,62 @@ class ElementCrossPageRelocateTest : BaseTest() {
     }
 
     /**
+     * G16-5 빠른 flick — 둘째 페이지(P2) 소유 도형을 한 프레임에 첫 페이지 위 문서 밖(content Y < 0)으로 끌면,
+     * 문서 밖 포인터의 band 를 가까운 끝 페이지(첫 페이지)로 보아 owner 가 P1 으로 옮겨 간다. 이어서 더 위로
+     * 끌면 P1 윗벽에 붙는다(잉크 top 0 — 표시 top 12,700).
+     *
+     * fixture: P2-local (1,000,000, 1,000,000)-(1,400,000, 1,400,000), 중심 (1,200,000, 1,200,000) 본체 grab
+     * (가장 가까운 핸들 200,000 EMU > 반경 137,160).
+     */
+    @Test
+    fun `fast flick from the second page to above the document moves the element to the first page`() = runTest {
+        val shape = shapeAt(1_000_000, 1_000_000, 1_400_000, 1_400_000)
+        val (document, page1, page2) = docWithOnSecond(shape)
+        documentFlow.value = document
+
+        val ctx = context(backgroundScope, document, useImage = false)
+        ctx.controller.select(shape.id)
+
+        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
+        val downY = CoordinateSystem.emuToPixel(a4HeightEmu + 1_200_000, dpi)
+        val down = PointPx(downX, downY)
+        val hit = ctx.resolveDown(document, down) as HitTarget.Element
+        assertThat(hit.grabbedHandle).isNull()
+        ctx.grab(hit, document)
+        assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
+
+        listOf(down, PointPx(downX, -100f), PointPx(downX, -200f)).forEach { ctx.drag(document, it) }
+
+        assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page1.id)
+        assertThat(ctx.controller.selectedElement.value!!.displayBoundsEmu().top).isEqualTo(12_700L)
+    }
+
+    /**
+     * G16-5 대조 — 마지막 페이지 소유 도형을 마지막 페이지 아래 문서 밖으로 끌면 끝 페이지가 곧 owner 라
+     * 페이지 전환이 없다.
+     */
+    @Test
+    fun `dragging below the last page keeps the last page owner`() = runTest {
+        val shape = shapeAt(1_000_000, 1_000_000, 1_400_000, 1_400_000)
+        val (document, _, page2) = docWithOnSecond(shape)
+        documentFlow.value = document
+
+        val ctx = context(backgroundScope, document, useImage = false)
+        ctx.controller.select(shape.id)
+
+        val downX = CoordinateSystem.emuToPixel(1_200_000, dpi)
+        val downY = CoordinateSystem.emuToPixel(a4HeightEmu + 1_200_000, dpi)
+        val down = PointPx(downX, downY)
+        val hit = ctx.resolveDown(document, down) as HitTarget.Element
+        ctx.grab(hit, document)
+        val belowDocument = CoordinateSystem.emuToPixel(a4HeightEmu * 2, dpi) + 100f
+        listOf(down, PointPx(downX, belowDocument)).forEach { ctx.drag(document, it) }
+
+        assertThat(ctx.rebaseCount).isEqualTo(0)
+        assertThat(ctx.controller.ephemeralOwnerPageId.value).isEqualTo(page2.id)
+    }
+
+    /**
      * shape 케이스와 대칭 — owner=P1 ImageElement 를 P2 로 mid-drag → release relocate owner==P2 +
      * 종착 geometry P2-local 리터럴. relocate/rebase/finishTransform 는 [ElementTransformController]<E>
      * generic 이므로 image 도 shape 와 동일 경로를 타야 함을 봉인한다(Planning §2.6 shape·image 대칭).
@@ -548,6 +604,14 @@ class ElementCrossPageRelocateTest : BaseTest() {
     private fun docWith(element: com.starpiece.docunote.domain.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
         val page1 = page(PageId.generate(), listOf(element))
         val page2 = page(PageId.generate(), emptyList())
+        val document = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
+        return Triple(document, page1, page2)
+    }
+
+    /** P1(A4) + owner=P2(A4) fixture. element 는 P2 overlays 에만 귀속. */
+    private fun docWithOnSecond(element: com.starpiece.docunote.domain.document.model.PageElement): Triple<Document, PermanentPage, PermanentPage> {
+        val page1 = page(PageId.generate(), emptyList())
+        val page2 = page(PageId.generate(), listOf(element))
         val document = Document(id = DocumentId.generate(), pages = listOf(page1, page2), metadata = null)
         return Triple(document, page1, page2)
     }
