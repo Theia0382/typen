@@ -632,8 +632,8 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | terminal 액션 | 산출하면 그 전이가 `Idle` 로 끝나는 액션 14종(INV-G5) — 2-finger 승격의 종료 액션은 예외로 `ZoomPan` 에 머문다 | `app/src/test/java/com/starpiece/docunote/presentation/gesture/GestureInvariantTest.kt:GestureInvariantTest` |
 | 2-펌프 | long-press deadline 으로 감싼 첫 펌프와 deadline 밖 둘째 펌프로 나눈 입력 펌프(§8.1) | `app/src/main/java/com/starpiece/docunote/presentation/gesture/PumpDecision.kt:PumpPhase` |
 | tap 사슬 | 연속 tap 의 누적 횟수를 gesture 사이에 이어 가는 어댑터 상태(§10) — 엔진은 그 결과인 `tapCount` 정수만 안다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:TapChain` |
-| 어댑터 상주 판정 | 엔진 밖, 입력 어댑터 안에서 내려지는 판정 — §1.2 목록 9항 |
-| 배치 세션 | 배치 누르기 한 번의 어댑터 상태 — 누르기가 페이지 안이었는지(활성)와 마지막 고스트 점. 엔진의 배치 액션 4종을 콜백으로 옮긴다(§7.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:PlacementGestureSession` | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
+| 어댑터 상주 판정 | 엔진 밖, 입력 어댑터 안에서 내려지는 판정 — §1.2 목록 9항 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` |
+| 배치 세션 | 배치 누르기 한 번의 어댑터 상태 — 누르기가 페이지 안이었는지(활성)와 마지막 고스트 점. 엔진의 배치 액션 4종을 콜백으로 옮긴다(§7.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:PlacementGestureSession` |
 
 ---
 
