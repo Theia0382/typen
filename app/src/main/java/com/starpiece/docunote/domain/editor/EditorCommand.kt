@@ -276,9 +276,9 @@ sealed interface EditorCommand {
      * PermanentPage 로의 격상 atomic transaction 이 발생하며 PageId 가 승계됩니다 (I-FP3).
      * 결과는 [OverlayAddResult] 로 [EditorResult.outcome] 안에서 전달됩니다.
      *
-     * [target] 이 가리키는 Page 가 Document 안에 없으면(공급형 dangling 또는 해상형 해상
-     * 실패) 도메인 안 폴백 사다리(`resolveOverlayFallbackPage`)가 대체 [PermanentPage] 를
-     * 찾아 결과를 보존 귀속합니다 — 사용자 입력을 무음 폐기하지 않습니다.
+     * [target] 이 가리키는 Page 가 Document 안에 없으면(dangling) 도메인 안 폴백
+     * 사다리(`resolveOverlayFallbackPage`)가 대체 [PermanentPage] 를 찾아 결과를 보존
+     * 귀속합니다 — 사용자 입력을 무음 폐기하지 않습니다.
      *
      * @see <a href="/Docs/Specs/editor/docunote-editor-spec">editor Spec §5</a>
      * @property target overlay 추가 대상의 산출 권위 ([Target] 참조).
@@ -288,21 +288,17 @@ sealed interface EditorCommand {
         /**
          * overlay 추가 대상의 산출 권위.
          *
-         * - [Page] — 공급형: 명령 인자 권위. 호출자가 산출 책임을 진다 (손글씨·도형의 밴드
-         *   각인 ownerPageId). Document 안에 없으면(dangling) 도메인 폴백 사다리가 발동한다.
-         * - [CaretDisplayPage] — 해상형: dispatch 시점에 도메인이 [Cursor.affinity] 를 실어
-         *   커서 표시 페이지 권위(`LayoutEngine.resolveCaretPosition`)로 해상한다 — 경계
-         *   offset (`charOffset == lastFitCharInPara`) 은 Downstream 이면 자식 밴드로,
-         *   Upstream 이면 앞 페이지(부모 또는 앞 자식)로 수렴한다. 해상이 실패해도(경계
-         *   paragraph 의 담당 자식 부재 등 해상 산식 실패) 같은 폴백 사다리로 합류해 보존
-         *   귀속한다.
+         * - [Page] — 공급형: 명령 인자 권위. 호출자가 산출 책임을 진다 (손글씨·도형이 그려진
+         *   밴드의 ownerPageId, 이미지는 배치 모드에서 사용자가 누른 페이지). Document 안에
+         *   없으면(dangling) 도메인 폴백 사다리가 발동한다.
+         *
+         * 갈래가 하나지만 sealed 로 둔다 — 대상 산출 권위가 타입으로 드러나고, 산출 방식이 다른
+         * 갈래가 생기면 [EditorEngineImpl][com.starpiece.docunote.domain.editor.EditorEngineImpl]
+         * 의 대상 분기가 컴파일 오류로 처분을 요구한다(ADR-0165).
          */
         sealed interface Target {
             /** 공급형 — 명령 인자로 넘어온 [pageId] 가 권위. */
             data class Page(val pageId: PageId) : Target
-
-            /** 해상형 — dispatch 시점 커서 표시 페이지 권위로 도메인이 해상. */
-            data object CaretDisplayPage : Target
         }
     }
 
