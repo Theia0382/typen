@@ -369,7 +369,7 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     // ========================================
-    // resize — 핸들 변위를 owner 페이지 변에서 멈춤 (P1)
+    // resize — 핸들 변위를 owner 페이지 변에서 멈춤
     // ========================================
 
     @Test
