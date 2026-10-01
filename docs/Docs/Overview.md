@@ -333,6 +333,7 @@ Import 의 선택 게이트와 형식 판정을 분리하는 정책의 근거는
 | SSoT | 어떤 값 · 규약의 정의가 존재하는 유일한 위치 (§5.2) | — |
 | 측정 정준 DPI | 텍스트 줄바꿈 · fit · caret 측정에 쓰는 Paint 격자의 DPI (72) — 기기 · 매체와 무관하게 고정된 값이며 래스터 DPI 와 역할이 다르다 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/layout/CanonicalLayoutDpi.kt:CanonicalLayoutDpi` |
 | 래스터 DPI | EMU → 매체 단위(화면 px · PDF point · 썸네일 px) 래스터 변환에 쓰는 매체별 DPI — 화면은 density × 160, PDF · 썸네일은 72. 측정 격자에는 관여하지 않는다 (§5.2) | `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderMediaContext.kt:RenderMediaContext` |
+| 시스템 터치 취소 | 플랫폼이 진행 중 포인터를 끊은 것(HOME · 최근 앱 · 시스템 제스처 · 손바닥 거부 등) — 실제 손 뗌과 달리 떨어짐이 이미 소비된 채 도착하며, 진행 중 조작을 확정하지 않는다 (판별 §5.2, 정의 정본: [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §4.3 · §13) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/SystemPointerCancel.kt:isSystemPointerCancel` |
 
 ### 5.7 element 종류 확장
 
