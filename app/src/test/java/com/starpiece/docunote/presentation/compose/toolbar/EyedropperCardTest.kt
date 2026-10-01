@@ -65,8 +65,7 @@ class EyedropperCardTest : BaseTest() {
     private val picked = mutableListOf<Int>()
     private var cancelCount = 0
 
-    private fun hostCard() {
-        val snapshot = twoColorSnapshot()
+    private fun hostCard(snapshot: DocumentColorSnapshot = twoColorSnapshot()) {
         composeTestRule.setContent {
             DocunoteTheme {
                 CompositionLocalProvider(LocalPaletteWindowOriginOnScreen provides Offset(0f, 0f)) {
@@ -178,6 +177,23 @@ class EyedropperCardTest : BaseTest() {
 
         assertThat(cancelCount).isEqualTo(1)
         assertThat(picked).isEmpty()
+    }
+
+    /**
+     * 배너가 고를 영역 위에 떠 있을 때 — 고를 영역이 카드 전체(원점 `(0,0)` · 1000 × 600)를 덮는 스냅샷.
+     * 배너 취소 버튼이 소비한 누르기는 카드의 고르기로 새지 않아야 한다.
+     */
+    @Test
+    fun `고를 영역 위에 뜬 배너의 취소는 고르기로 새지 않는다`() {
+        val bitmap = Bitmap.createBitmap(1000, 600, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(0xFF00FF00.toInt())
+        hostCard(DocumentColorSnapshot(bitmap, IntOffset(0, 0), listOf(IntRect(0, 0, 1000, 600))))
+
+        composeTestRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL).performClick()
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("배너 취소 누르기가 고르기를 냈다").that(picked).isEmpty()
+        assertThat(cancelCount).isEqualTo(1)
     }
 
     private fun card() = composeTestRule.onNodeWithTag(EyedropperCardTestTags.CARD)
