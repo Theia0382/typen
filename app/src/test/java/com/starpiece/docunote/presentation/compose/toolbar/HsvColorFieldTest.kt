@@ -223,6 +223,36 @@ class HsvColorFieldTest : BaseTest() {
     }
 
     /**
+     * Hue 슬라이더를 끄는 도중 시스템이 터치를 취소하면 커밋하지 않고, 슬라이더 표시값은 끌기 전 hue(base
+     * RED = 0°)로 돌아온다. Material 슬라이더는 취소에서도 `onValueChangeFinished` 를 부르므로, 커밋 여부는
+     * 슬라이더 바깥의 취소 관찰로 가른다.
+     */
+    @Test
+    fun `Hue 슬라이더 드래그 중 시스템 취소면 커밋 0 · 표시값은 끌기 전 0도`() {
+        val emitted = mutableListOf<Int>()
+        setHsvField(color = PenColors.RED) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-hue").performTouchInput {
+            down(center)
+            moveBy(Offset(width / 4f, 0f))
+        }
+        composeRule.waitForIdle()
+        // 취소 전 — 표시값이 끈 위치(중앙 오른쪽, 180° 초과)로 옮겨져 있다.
+        assertThat(hueProgress()).isGreaterThan(180f)
+
+        composeRule.onNodeWithTag("palettePicker-hue").performTouchInput { cancel() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).isEmpty()
+        assertThat(hueProgress()).isWithin(0.5f).of(0f)
+    }
+
+    /** hue 슬라이더의 현재 표시값(진행 semantics). */
+    private fun hueProgress(): Float =
+        composeRule.onNodeWithTag("palettePicker-hue").fetchSemanticsNode()
+            .config[SemanticsProperties.ProgressBarRangeInfo].current
+
+    /**
      * 팝업이 열려 있는 동안(재오픈 없이) SV 면 드래그로 채도를 0(무채색)까지 내렸다가 다시
      * 올려도 hue 는 base 를 유지해야 한다(사용자 명세 — 재오픈 시 hue 초기화는 별개로 수용,
      * 열려 있는 중의 점프는 수용 불가).

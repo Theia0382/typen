@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
@@ -143,6 +144,35 @@ class InsertTabSliderCommitTest : BaseTest() {
 
         assertThat(emitted).hasSize(1)
     }
+
+    /**
+     * 선 두께 슬라이더를 끄는 도중 시스템이 터치를 취소하면 커밋하지 않고, 표시값은 끌기 전 두께(base 3pt)로
+     * 돌아온다 — 선택 element 의 스타일을 시스템 취소가 바꾸지 않는다.
+     */
+    @Test
+    fun `drag cancelled by the system commits nothing and restores the pre-drag width`() {
+        val emitted = mutableListOf<ShapeStyle>()
+        setInsertTab(styleProvider = { elementBase }) { emitted += it }
+
+        sliderNode().performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(width / 4f, 0f))
+            moveBy(Offset(width / 4f, 0f))
+        }
+        composeRule.waitForIdle()
+        // 취소 전 — 표시값이 끈 두께로 바뀌어 있다.
+        assertThat(sliderProgress()).isNotEqualTo(3f)
+
+        sliderNode().performTouchInput { cancel() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).isEmpty()
+        assertThat(sliderProgress()).isEqualTo(3f)
+    }
+
+    /** 두께 슬라이더의 현재 표시값(진행 semantics). */
+    private fun sliderProgress(): Float =
+        sliderNode().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
 
     /**
      * T-D4-2 — drag 중 외부에서 currentShapeStyle 이 내용 상이 값으로 교체되면
