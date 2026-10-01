@@ -16,8 +16,12 @@ object GestureConflictResolver {
      * - [GestureState.ShapeDrawing] → `ShapeDrawCancel` (진행 도형 폐기)
      * - [GestureState.ElementManipulating] → `ElementCancel` (조작 원복)
      * - [GestureState.SelectionDragging] → `SelectionDragEnd` (원복 없음 — release 와 공용)
+     * - [GestureState.ImagePlacing] → `PlacementCancel` (고스트만 거둠 — 배치 모드는 유지)
      * - [GestureState.Panning] → empty (1-finger pan → 2-finger 는 viewport 연속, cancel 불요)
-     * - 그 외 → empty
+     * - [GestureState.Idle] / [GestureState.SingleTouch] / [GestureState.ZoomPan] → empty (진행 제스처 없음)
+     *
+     * 포괄 갈래 없이 상태를 전수 나열한다 — 새 상태가 추가되면 그 상태의 종료 처분을 정하지 않는 한
+     * 컴파일이 실패한다.
      *
      * @param prev 2-finger 승격 직전 상태
      * @return prepend 할 종료 액션 (없으면 empty)
@@ -27,7 +31,10 @@ object GestureConflictResolver {
         is GestureState.ShapeDrawing -> listOf(GestureAction.ShapeDrawCancel)
         is GestureState.ElementManipulating -> listOf(GestureAction.ElementCancel)
         is GestureState.SelectionDragging -> listOf(GestureAction.SelectionDragEnd)
+        is GestureState.ImagePlacing -> listOf(GestureAction.PlacementCancel)
         is GestureState.Panning -> emptyList()
-        else -> emptyList()
+        is GestureState.Idle,
+        is GestureState.SingleTouch,
+        is GestureState.ZoomPan -> emptyList()
     }
 }

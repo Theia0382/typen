@@ -123,8 +123,9 @@ val dataModule = module {
  *
  * # wire site
  *
- * - [com.starpiece.docunote.application.viewmodel.ImageViewModel.insertImage] — SAF Content
- * URI 의 byte 를 본 store 에 등록 (저장 시 직렬화 영역에서 lookup).
+ * - [com.starpiece.docunote.application.viewmodel.ImageViewModel.prepareImagePlacement] — SAF
+ * Content URI 의 byte 를 본 store 에 등록 (저장 시 직렬화 영역에서 lookup). 확정 없이 끝난 배치의
+ * 등록은 [ImageByteSink.discardBytes] 로 철회.
  * - [DnoteDocumentSerializer] — serialize 시 [ImageByteSourceResolver.resolveBytes] 로
  * lookup, deserialize 시 [ImageByteSink.storeBytes] 로 등록.
  * - [com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl] — 렌더링 시점
@@ -150,7 +151,7 @@ val dataModule = module {
  * [ImageByteSink] alias (DIP — Domain interface 의존자용).
  *
  * 동일 [MediaBytesStore] singleton 인스턴스를 [ImageByteSink] interface 로 노출 —
- * write 의존자 (DnoteDocumentSerializer.deserialize / ImageViewModel.insertImage) 가 본
+ * write 의존자 (DnoteDocumentSerializer.deserialize / ImageViewModel.prepareImagePlacement) 가 본
  * alias 로 의존.
  */
  single<ImageByteSink> { get<MediaBytesStore>() }

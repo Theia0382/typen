@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -47,6 +48,7 @@ import org.robolectric.annotation.Config
  * | 테두리 토글 off | `withBorder(null)` 형상 emit 1회 |
  * | 테두리 토글 on 재탭 (border 보유 base) | 기존 테두리 보존 내용-동일 emit — 기본값으로 초기화되지 않음 |
  * | 두께 Slider drag 1회 | drag 중 emit 0 + release 시점 정확히 1 emit (독립 리터럴 width 10pt) |
+ * | 두께 Slider drag 중 시스템 터치 취소 | emit 0 · 표시값(진행 semantics) 3 — 끌기 전 두께 |
  * | drag 중 외부 base 교체 → up | emit 0 — stale drag 드롭 |
  * | drag 중 선택 해제 (base → null) → up | emit 0 — Image 섹션 composition 이탈로 drag state 소멸 |
  * | Shape 두께 drag 중 Image 선택 전환 (base null → non-null) → up | `onShapeStyleChanged` emit 0 — Shape 그룹 composition 이탈 |
@@ -319,6 +321,35 @@ class InsertTabImageStyleTest : BaseTest() {
         )
         assertThat(emitted).containsExactly(expected)
     }
+
+    /**
+     * 테두리 두께 슬라이더를 끄는 도중 시스템이 터치를 취소하면 커밋하지 않고, 표시값은 끌기 전 두께(base
+     * 3pt)로 돌아온다 — 선택 이미지의 스타일을 시스템 취소가 바꾸지 않는다.
+     */
+    @Test
+    fun `border width drag cancelled by the system commits nothing and restores the pre-drag width`() {
+        val emitted = mutableListOf<ImageStyle>()
+        setInsertTab(imageStyleProvider = { borderedBase }) { emitted += it }
+
+        sliderNode().performScrollTo().performTouchInput {
+            down(center)
+            moveBy(Offset(width / 4f, 0f))
+            moveBy(Offset(width / 4f, 0f))
+        }
+        composeRule.waitForIdle()
+        // 취소 전 — 표시값이 끈 두께로 바뀌어 있다.
+        assertThat(sliderProgress()).isNotEqualTo(3f)
+
+        sliderNode().performTouchInput { cancel() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).isEmpty()
+        assertThat(sliderProgress()).isEqualTo(3f)
+    }
+
+    /** 테두리 두께 슬라이더의 현재 표시값(진행 semantics). */
+    private fun sliderProgress(): Float =
+        sliderNode().fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
 
     /**
      * T6(d) — drag 중 외부에서 selectedImageStyle 이 내용 상이 값으로 교체되면

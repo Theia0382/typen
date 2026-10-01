@@ -373,6 +373,32 @@ class PaletteModalWindowTest : BaseTest() {
         assertWithMessage("카드 밖 click 뒤 닫힘 요청이 오지 않았다").that(dismissEvents).hasSize(1)
     }
 
+    // ---- 시스템 터치 취소는 tap 이 아니다 ----
+
+    /**
+     * 취소는 그 제스처만 끝낸다 — 바깥 tap 판정 루프 자체는 살아 있어, 이어진 카드 밖 click 은 정확히 1회
+     * 닫힘을 요청한다.
+     */
+    @Test
+    fun `카드 밖을 누르는 중 시스템이 터치를 취소하면 닫지 않는다`() {
+        hostWindow()
+        open()
+        assertOutsideCard(listOf(Offset(5f, 5f)))
+
+        composeTestRule.onNodeWithTag("paletteModal-scrim").performTouchInput {
+            down(Offset(5f, 5f))
+            cancel()
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("시스템 취소가 닫힘 요청을 냈다").that(dismissEvents).isEmpty()
+
+        composeTestRule.onNodeWithTag("paletteModal-scrim")
+            .performTouchInput { click(Offset(5f, 5f)) }
+        composeTestRule.waitForIdle()
+        assertWithMessage("취소 뒤 카드 밖 click 이 닫힘 요청을 내지 않았다").that(dismissEvents).hasSize(1)
+    }
+
     // ---- 대조: 두 포인터 / 슬롭 밖 드래그는 닫지 않는다 ----
 
     @Test

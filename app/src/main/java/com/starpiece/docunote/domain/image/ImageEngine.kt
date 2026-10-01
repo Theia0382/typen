@@ -1,13 +1,14 @@
 package com.starpiece.docunote.domain.image
 
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
  * 이미지 빌더 엔진 인터페이스 — Page-First Domain Model.
  *
  * # 책임 (builder-only)
  *
- * 이미지 referenceKey + MIME + 픽셀 크기 + DPI 입력으로부터 immutable [ImageElement]
+ * 이미지 referenceKey + MIME + 삽입 사각형(위치·크기) 입력으로부터 immutable [ImageElement]
  * (PageElement sealed 자식 3/3) 를 산출합니다. 본 엔진은 *builder 책임만* 수행하며 —
  * Document mutation (Page.overlays 추가) 은 호출자 ([com.starpiece.docunote.application.viewmodel.ImageViewModel])
  * 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
@@ -25,15 +26,14 @@ import com.starpiece.docunote.domain.document.model.ImageElement
  * # 사용 예
  *
  * ```kotlin
- * // SAF 로딩 + media/ 파트 저장 후 referenceKey 발급된 시점
+ * // SAF 로딩 + media/ 파트 저장 후 referenceKey 발급된 시점. 삽입 사각형은 배치 산식이 정한다.
+ * val bounds: RectEMU = ImagePlacement.place(natural, center, page, contentArea)
  * val element: ImageElement = engine.buildImage(
  *     referenceKey = "media/img-${UUID.randomUUID()}.png",
  *     mimeType = "image/png",
- *     widthPixels = 800,
- *     heightPixels = 600,
- *     dpi = 320f
+ *     bounds = bounds
  * )
- * editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.CaretDisplayPage, element))
+ * editorViewModel.dispatch(EditorCommand.AddOverlay(EditorCommand.AddOverlay.Target.Page(pageId), element))
  * ```
  *
  * @see ImageElement
@@ -42,38 +42,30 @@ import com.starpiece.docunote.domain.document.model.ImageElement
  */
 interface ImageEngine {
     /**
-     * 이미지 빌드 — referenceKey + MIME + 픽셀 크기 + DPI 로부터 immutable [ImageElement]
-     * 산출.
+     * 이미지 빌드 — referenceKey + MIME + 삽입 사각형으로부터 immutable [ImageElement] 산출.
      *
-     * # bounds 산출
+     * # bounds
      *
-     * `widthEMU = widthPixels / dpi * EMU_PER_INCH` 공식으로 EMU 변환 (
-     * [com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_INCH] SSoT). bounds 는
-     * `(left=0, top=0, right=widthEMU, bottom=heightEMU)` 으로 초기화되며, 호출자가 필요
-     * 시 [ImageElement.translatedY] 또는 새 [ImageElement] 인스턴스 생성 (immutable copy)
-     * 으로 위치를 조정할 수 있습니다.
+     * [bounds] 를 그대로 element 의 bounds 로 쓴다. 이 빌더는 크기 환산·위치 산출을 하지 않는다 —
+     * 원본 크기 환산과 삽입 위치는 [ImagePlacement] 가 정한다.
      *
      * # invariant 보장
      *
-     * - **I-PE1**: `bounds.width > 0 && bounds.height > 0` — `widthPixels >= 1 &&
-     *   heightPixels >= 1 && dpi > 0` 일 때 자동 보장. 0 이하 input 은 builder 가 throw.
+     * - **I-PE1**: `bounds.width > 0 && bounds.height > 0` — 입력 검증으로 보장한다. 폭이나 높이가
+     *   1 EMU 미만이면 builder 가 throw.
      *
      * zOrder 는 도형·이미지 겹침 층 값(`StackingTier.GRAPHICS.zOrder`)으로 고정 배정됩니다 —
      * 호출자가 명시할 수 없습니다(겹침 층을 깨는 인자이기 때문).
      *
      * @param referenceKey `.dnote` 안 media/ 파트 entry key (예: `media/img-{uuid}.png`).
      * @param mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`).
-     * @param widthPixels 이미지 픽셀 너비 (1 이상).
-     * @param heightPixels 이미지 픽셀 높이 (1 이상).
-     * @param dpi 화면 DPI (EMU 변환용, > 0).
+     * @param bounds 삽입 사각형 (page-local EMU, 폭·높이 1 이상).
      * @return 새 ElementId 가 발급된 immutable [ImageElement].
-     * @throws IllegalArgumentException widthPixels / heightPixels / dpi 가 유효하지 않은 경우.
+     * @throws IllegalArgumentException [bounds] 의 폭이나 높이가 1 EMU 미만인 경우.
      */
     fun buildImage(
         referenceKey: String,
         mimeType: String,
-        widthPixels: Int,
-        heightPixels: Int,
-        dpi: Float
+        bounds: RectEMU
     ): ImageElement
 }

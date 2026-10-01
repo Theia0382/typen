@@ -1,0 +1,290 @@
+package com.starpiece.docunote.presentation.compose.screens.layers
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * 이미지 배치 모드의 입력 결선 — 실 [EditorInputLayer] 노드에 Touch 를 주입해 배치 콜백
+ * (`onPlacementGhost` · `onPlacementCommit`)의 호출과 인자를 잰다.
+ *
+ * # 주입 경로
+ *
+ * 실 [EditorInputLayer] 를 600 × 1200 px 노드에 호스팅하고 실 [ViewportManagerImpl] 을 resolver 로 쓴다.
+ * 문서는 127 × 254 mm 페이지 두 장(여백 0) — dpi 72 에서 1 px = 12,700 EMU 정확이라 한 장이 360 × 720 px 다.
+ * 노드 안에서 첫 페이지는 y 0~720, 둘째 페이지는 y 720~1200(노드 끝)이고, 페이지 오른쪽(x 360~600)은
+ * 회색이다. 문서 위 띠는 표시를 200 px 내린 transform(`offsetY = −200`)으로 만든다 — 노드 y 100 이 content
+ * y −100 이 된다. 기대 좌표는 전부 `px × 12,700` 으로 손 계산한 리터럴이다.
+ *
+ * 손가락-펜을 켠 채로 두어(손가락 down 이 손글씨 경로로 가는 설정) 배치 모드가 손글씨 pre-gate 를 건너뛰는지를
+ * 함께 잰다 — 대조 leg 는 배치 모드를 끈 같은 입력이 손글씨로 가는 것을 보인다.
+ *
+ * 검증 항목:
+ * 1. 배치 모드 — 첫 페이지 안 누르기 → 둘째 페이지로 끌기 → 떼기: 고스트 2회(첫 페이지 → 둘째 페이지), 확정 1회
+ *    (둘째 페이지 점)
+ * 2. 배치 모드 — 페이지 오른쪽 회색에서 누른 뒤 페이지 안으로 끌어 떼기: 콜백 0회
+ * 3. 배치 모드 — 첫 페이지 안에서 눌러 문서 위 밖으로 끌어 떼기: 첫 페이지 기준 음수 Y 로 확정
+ * 4. 대조 — 배치 모드가 아니면 같은 입력이 손글씨로 가고 배치 콜백은 0회
+ * 5. 배치 모드 — 마우스 누르기도 건너뛰지 않고 배치로 가서 끌어 뗀 곳에 확정
+ * 6. 배치 모드 — 끄는 중 입력 계층의 gesture 코루틴이 취소되면(pointerInput key 변경) 고스트를 1회 거두고
+ *    뒤이은 떼기는 확정하지 않는다
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
+class PlacementRoutingTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val dpi = 72f
+    private val tag = "inputLayer"
+    private val nodeWidthPx = 600f
+    private val nodeHeightPx = 1200f
+
+    private val firstPageId = PageId.generate()
+    private val secondPageId = PageId.generate()
+    private val document: Document = Document(
+        id = DocumentId.generate(),
+        pages = listOf(page(firstPageId), page(secondPageId)),
+        metadata = null
+    )
+
+    private val ghosts = mutableListOf<Pair<PageId, PointEMU>>()
+    private var ghostClears = 0
+    private val commits = mutableListOf<Pair<PageId, PointEMU>>()
+
+    @Test
+    fun `배치 모드 - 첫 페이지에서 눌러 둘째 페이지로 끌어 떼면 둘째 페이지 점으로 확정한다`() {
+        host(placementActive = true) {
+            down(Offset(100f, 300f))
+            moveTo(Offset(100f, 800f))
+            up()
+        }
+
+        assertThat(ghosts).containsExactly(
+            firstPageId to PointEMU(1_270_000L, 3_810_000L),
+            secondPageId to PointEMU(1_270_000L, 1_016_000L)
+        ).inOrder()
+        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 1_016_000L))
+    }
+
+    @Test
+    fun `배치 모드 - 페이지 밖에서 누른 gesture 는 안으로 끌어 떼도 고스트와 확정이 없다`() {
+        host(placementActive = true) {
+            down(Offset(500f, 300f))
+            moveTo(Offset(100f, 300f))
+            up()
+        }
+
+        assertThat(ghosts).isEmpty()
+        assertThat(commits).isEmpty()
+    }
+
+    @Test
+    fun `배치 모드 - 문서 위 밖으로 끌어 떼면 첫 페이지 기준 음수 Y 로 확정한다`() {
+        host(placementActive = true, transformState = TransformState(offsetY = -200f)) {
+            // 노드 (100, 300) = content (100, 100) — 첫 페이지 안. 노드 (100, 100) = content (100, −100) — 문서 위 밖.
+            down(Offset(100f, 300f))
+            moveTo(Offset(100f, 100f))
+            up()
+        }
+
+        assertThat(ghosts).containsExactly(
+            firstPageId to PointEMU(1_270_000L, 1_270_000L),
+            firstPageId to PointEMU(1_270_000L, -1_270_000L)
+        ).inOrder()
+        assertThat(commits).containsExactly(firstPageId to PointEMU(1_270_000L, -1_270_000L))
+    }
+
+    @Test
+    fun `대조 - 배치 모드가 아니면 같은 입력은 손글씨로 가고 배치 콜백은 없다`() {
+        val handwritingViewModel = mockk<HandwritingViewModel>(relaxed = true)
+        val strokePoints = mutableListOf<StrokePoint>()
+        every { handwritingViewModel.continueLiveStroke(capture(strokePoints)) } returns Unit
+
+        host(placementActive = false, handwritingViewModel = handwritingViewModel) {
+            down(Offset(100f, 300f))
+            moveTo(Offset(100f, 400f))
+            up()
+        }
+
+        assertThat(strokePoints).isNotEmpty()
+        assertThat(ghosts).isEmpty()
+        assertThat(commits).isEmpty()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `배치 모드 - 마우스 누르기도 배치로 가서 끌어 뗀 곳에 확정한다`() {
+        compose(placementActive = true)
+
+        composeTestRule.onNodeWithTag(tag).performMouseInput {
+            moveTo(Offset(100f, 300f))
+            press()
+            moveTo(Offset(100f, 800f))
+            release()
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(ghosts).containsExactly(
+            firstPageId to PointEMU(1_270_000L, 3_810_000L),
+            secondPageId to PointEMU(1_270_000L, 1_016_000L)
+        ).inOrder()
+        assertThat(commits).containsExactly(secondPageId to PointEMU(1_270_000L, 1_016_000L))
+    }
+
+    @Test
+    fun `배치 모드 - 끄는 중 입력 계층이 다시 시작되면 고스트를 거두고 떼도 확정하지 않는다`() {
+        val fingerAsPen = mutableStateOf(true)
+        compose(placementActive = true, fingerAsPenEnabled = fingerAsPen)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { down(Offset(100f, 300f)) }
+        composeTestRule.waitForIdle()
+        // pointerInput key(손가락-펜) 변경 — 진행 중 gesture 의 코루틴이 취소되고 새 코루틴이 다음 down 을 기다린다.
+        fingerAsPen.value = false
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(tag).performTouchInput { up() }
+        composeTestRule.waitForIdle()
+
+        assertThat(ghosts).containsExactly(firstPageId to PointEMU(1_270_000L, 3_810_000L))
+        assertThat(ghostClears).isEqualTo(1)
+        assertThat(commits).isEmpty()
+    }
+
+    @Test
+    fun `배치 모드 - 끄는 중 시스템이 터치를 취소하면 확정하지 않고 고스트만 거두며 다음 누르기는 배치한다`() {
+        compose(placementActive = true)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(100f, 300f))
+            moveTo(Offset(100f, 400f))
+        }
+        composeTestRule.waitForIdle()
+        // 취소 전 — 고스트가 누른 점에서 끈 점으로 따라와 있다.
+        assertThat(ghosts).containsExactly(
+            firstPageId to PointEMU(1_270_000L, 3_810_000L),
+            firstPageId to PointEMU(1_270_000L, 5_080_000L)
+        ).inOrder()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { cancel() }
+        composeTestRule.waitForIdle()
+
+        assertThat(commits).isEmpty()
+        assertThat(ghostClears).isEqualTo(1)
+
+        // 배치 모드는 남아 있어 다음 누르기가 정상 배치된다.
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(200f, 100f))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(commits).containsExactly(firstPageId to PointEMU(2_540_000L, 1_270_000L))
+    }
+
+    // ========================================================================
+    // helpers
+    // ========================================================================
+
+    private fun host(
+        placementActive: Boolean,
+        transformState: TransformState = TransformState.IDENTITY,
+        handwritingViewModel: HandwritingViewModel = mockk(relaxed = true),
+        touch: TouchInjectionScope.() -> Unit
+    ) {
+        compose(placementActive, transformState, handwritingViewModel)
+        composeTestRule.onNodeWithTag(tag).performTouchInput(touch)
+        composeTestRule.waitForIdle()
+    }
+
+    private fun compose(
+        placementActive: Boolean,
+        transformState: TransformState = TransformState.IDENTITY,
+        handwritingViewModel: HandwritingViewModel = mockk(relaxed = true),
+        fingerAsPenEnabled: MutableState<Boolean> = mutableStateOf(true)
+    ) {
+        val editorViewModel = mockk<EditorViewModel>(relaxed = true)
+        // 손글씨 pre-gate 가 선택을 읽으므로 relaxed mock 이 만들지 못하는 StateFlow<Selection> 을 스텁한다.
+        val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
+        every { editorViewModel.selection } returns MutableStateFlow(Selection.collapsed(Cursor(firstParagraphId, 0)))
+
+        val viewportManager = ViewportManagerImpl()
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            val wDp = with(density) { nodeWidthPx.toDp() }
+            val hDp = with(density) { nodeHeightPx.toDp() }
+            Box(Modifier.size(wDp, hDp)) {
+                EditorInputLayer(
+                    documentProvider = { document },
+                    inputMode = InputMode.TextInput,
+                    fingerAsPenEnabled = fingerAsPenEnabled.value,
+                    penConfig = PenConfig(penType = PenType.PEN),
+                    handwritingViewModel = handwritingViewModel,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = viewportManager,
+                    transformStateProvider = { transformState },
+                    dpi = dpi,
+                    tickClock = { composeTestRule.mainClock.currentTime },
+                    placementActiveProvider = { placementActive },
+                    onPlacementGhost = { pageId, point -> ghosts += pageId to point },
+                    onPlacementGhostClear = { ghostClears++ },
+                    onPlacementCommit = { pageId, point -> commits += pageId to point },
+                    modifier = Modifier.testTag(tag)
+                )
+            }
+        }
+    }
+
+    private fun page(id: PageId): PermanentPage {
+        val base = Document.createEmpty().pages.first() as PermanentPage
+        return PermanentPage(
+            id = id,
+            pageSettings = PageSettings(
+                pageSize = PageSize(widthEmu = 4_572_000L, heightEmu = 9_144_000L),
+                margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+            ),
+            overlays = emptyList(),
+            flow = base.flow,
+            ephemeralPageIds = emptyList()
+        )
+    }
+}

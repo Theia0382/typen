@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -52,7 +53,9 @@ import org.robolectric.annotation.Config
  * [HsvColorField]/[HexColorField] 커스텀 피커 계약 — 제스처당 1회 emit + HEX 파싱/에러.
  *
  * 계약 항목: SV 면 드래그 중 emit 0 · gesture 종료 시 1회 commit(`palettePicker-sv`) · Hue
- * 슬라이더 동일 의미론(`palettePicker-hue`) · HEX 유효 입력 1회 commit(`palettePicker-hex`) ·
+ * 슬라이더 동일 의미론(`palettePicker-hue`) · 시스템 터치 취소로 끝난 SV 면 · Hue 끌기는 commit 0 에
+ * 끌기 전 값(SV 면 thumb 위치 · Hue 표시값)으로 복귀하고 SV 면은 이어진 tap 을 새 제스처로 1회 commit ·
+ * HEX 유효 입력 1회 commit(`palettePicker-hex`) ·
  * HEX 무효 입력은 commit 없이 에러 표시만 · HEX 칸 라벨 위 여백·높이의 참조 외곽선 필드 동등
  * (글꼴 배율 1배·2배).
  *
@@ -134,6 +137,64 @@ class HsvColorFieldTest : BaseTest() {
     }
 
     /**
+     * SV 면을 끄는 도중 시스템이 터치를 취소하면 그 색을 적용하지 않고, 미리보기(thumb)는 끌기 전 위치로
+     * 돌아온다. 이어서 같은 면을 tap 하면 그 tap 위치의 색으로 정확히 1회 적용된다 — 취소가 제스처를 끝내므로
+     * 다음 tap 의 down 이 새 제스처로 들어온다.
+     *
+     * 끌기 전 thumb 중심은 base 색 RED(0xCC0000 = HSV 0° · 1.0 · 0.8)의 위치다: 면 기준 x = 폭 208 dp × 채도 1.0,
+     * y = 높이 160 dp × (1 − 명도 0.8) = 32 dp.
+     */
+    @Test
+    fun `SV면 드래그 중 시스템 취소면 적용하지 않고 thumb 은 끌기 전으로, 이어진 tap 은 그 위치 색으로 1회 적용`() {
+        val emitted = mutableListOf<Int>()
+        setHsvField(color = PenColors.RED) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(topLeft)
+            moveTo(center)
+        }
+        composeRule.waitForIdle()
+        // 취소 전 — 미리보기 thumb 이 면 중앙으로 옮겨져 있다.
+        val field = svFieldBounds()
+        assertThatThumbCenter(expectedX = field.width / 2f, expectedY = field.height / 2f)
+
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput { cancel() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).isEmpty()
+        val density = composeRule.density
+        assertThatThumbCenter(
+            expectedX = with(density) { 208.dp.toPx() },
+            expectedY = with(density) { 32.dp.toPx() }
+        )
+
+        // 이어진 tap — 면의 (폭 1/4, 높이 3/4) 지점: 채도 0.25 · 명도 0.25, hue 는 base(0°) 유지.
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            click(Offset(width * 0.25f, height * 0.75f))
+        }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).hasSize(1)
+        val hsv = hsvOf(emitted[0])
+        assertWithMessage("hue 는 base(RED=0°) 유지").that(hsv[0]).isWithin(1.0f).of(0f)
+        assertWithMessage("sat = tap x / 폭").that(hsv[1]).isWithin(0.03f).of(0.25f)
+        assertWithMessage("value = 1 − tap y / 높이").that(hsv[2]).isWithin(0.03f).of(0.25f)
+    }
+
+    /** SV 면 노드의 루트 기준 사각형(px). */
+    private fun svFieldBounds() =
+        composeRule.onNodeWithTag("palettePicker-sv").fetchSemanticsNode().boundsInRoot
+
+    /** thumb 중심을 SV 면 좌상단 기준 px 로 단언한다(±1 px). */
+    private fun assertThatThumbCenter(expectedX: Float, expectedY: Float) {
+        val field = svFieldBounds()
+        val thumb = composeRule.onNodeWithTag("palettePicker-sv-thumb", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertWithMessage("thumb 중심 x").that(thumb.center.x - field.left).isWithin(1f).of(expectedX)
+        assertWithMessage("thumb 중심 y").that(thumb.center.y - field.top).isWithin(1f).of(expectedY)
+    }
+
+    /**
      * Hue 슬라이더는 drag 중 emit 0, release 시점에 정확히 1회 commit 한다.
      *
      * 값 축도 함께 본다 — 중앙(≈180°)에서 오른쪽으로 이동했으므로 hue 는 base(RED=0°)에서
@@ -162,6 +223,36 @@ class HsvColorFieldTest : BaseTest() {
         assertWithMessage("sat 는 Hue 조작 대상이 아니다").that(hsv[1]).isWithin(0.03f).of(baseHsv[1])
         assertWithMessage("value 는 Hue 조작 대상이 아니다").that(hsv[2]).isWithin(0.03f).of(baseHsv[2])
     }
+
+    /**
+     * Hue 슬라이더를 끄는 도중 시스템이 터치를 취소하면 커밋하지 않고, 슬라이더 표시값은 끌기 전 hue(base
+     * RED = 0°)로 돌아온다. Material 슬라이더는 취소에서도 `onValueChangeFinished` 를 부르므로, 커밋 여부는
+     * 슬라이더 바깥의 취소 관찰로 가른다.
+     */
+    @Test
+    fun `Hue 슬라이더 드래그 중 시스템 취소면 커밋 0 · 표시값은 끌기 전 0도`() {
+        val emitted = mutableListOf<Int>()
+        setHsvField(color = PenColors.RED) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-hue").performTouchInput {
+            down(center)
+            moveBy(Offset(width / 4f, 0f))
+        }
+        composeRule.waitForIdle()
+        // 취소 전 — 표시값이 끈 위치(중앙 오른쪽, 180° 초과)로 옮겨져 있다.
+        assertThat(hueProgress()).isGreaterThan(180f)
+
+        composeRule.onNodeWithTag("palettePicker-hue").performTouchInput { cancel() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).isEmpty()
+        assertThat(hueProgress()).isWithin(0.5f).of(0f)
+    }
+
+    /** hue 슬라이더의 현재 표시값(진행 semantics). */
+    private fun hueProgress(): Float =
+        composeRule.onNodeWithTag("palettePicker-hue").fetchSemanticsNode()
+            .config[SemanticsProperties.ProgressBarRangeInfo].current
 
     /**
      * 팝업이 열려 있는 동안(재오픈 없이) SV 면 드래그로 채도를 0(무채색)까지 내렸다가 다시

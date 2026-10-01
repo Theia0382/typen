@@ -14,7 +14,7 @@ import org.junit.Test
 /**
  * [DefaultGestureEngine] 의 **라우팅 우선순위 불변식** 회귀 게이트.
  *
- * `GestureEngineTest` 가 8 상태 × 6 이벤트 = 48 셀의 개별 전이를 그룹별로 덮는다면, 본 테스트는
+ * `GestureEngineTest` 가 9 상태 × 6 이벤트 = 54 셀의 개별 전이를 그룹별로 덮는다면, 본 테스트는
  * `process()` 의 **분기 우선순위 자체**(어느 규칙이 어느 규칙보다 먼저 매칭되는가)를 상태 전수
  * 순회로 고정한다. 이 우선순위가 깨지면 진행 제스처가 2-finger / 시스템 취소에 선점되지 못해
  * stroke / shape / element 조작이 viewport 변형과 충돌하는 회귀가 발생한다.
@@ -59,7 +59,7 @@ class RouteTransitionTest : BaseTest() {
         touchSlop = 8f
     )
 
-    /** 8 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
+    /** 9 arm 전수 — 우선순위 불변식을 상태 무관하게 순회 검증하기 위한 대표 인스턴스. */
     private val allStates: List<GestureState> = listOf(
         GestureState.Idle,
         GestureState.SingleTouch(p0, PointerKind.Touch, 1L),
@@ -68,7 +68,8 @@ class RouteTransitionTest : BaseTest() {
         GestureState.Handwriting(p0, PointerKind.Stylus),
         GestureState.ShapeDrawing(p0, p0),
         GestureState.ElementManipulating(elementHit(), p0),
-        GestureState.SelectionDragging(SelectionEdge.End, p0)
+        GestureState.SelectionDragging(SelectionEdge.End, p0),
+        GestureState.ImagePlacing(p0, p0)
     )
 
     private val multi = GestureEvent.MultiFingerMove(
@@ -80,7 +81,7 @@ class RouteTransitionTest : BaseTest() {
     // ── 불변식 1: 2-finger 승격 최우선 (모든 상태) ──────────────────────────────────
 
     @Test
-    fun `MultiFingerMove promotes to ZoomPan from every one of the eight states`() {
+    fun `MultiFingerMove promotes to ZoomPan from every one of the nine states`() {
         for (state in allStates) {
             val t = engine.process(state, multi, ctx())
             assertThat(t.newState).isInstanceOf(GestureState.ZoomPan::class.java)
@@ -104,7 +105,7 @@ class RouteTransitionTest : BaseTest() {
     // ── 불변식 2: 시스템 취소 차순위 (모든 상태) ────────────────────────────────────
 
     @Test
-    fun `Cancel returns to Idle from every one of the eight states`() {
+    fun `Cancel returns to Idle from every one of the nine states`() {
         for (state in allStates) {
             val t = engine.process(state, GestureEvent.Cancel, ctx())
             assertThat(t.newState).isEqualTo(GestureState.Idle)
@@ -121,6 +122,7 @@ class RouteTransitionTest : BaseTest() {
                 is GestureState.ShapeDrawing -> GestureAction.ShapeDrawCancel
                 is GestureState.ElementManipulating -> GestureAction.ElementCancel
                 is GestureState.SelectionDragging -> GestureAction.SelectionDragEnd
+                is GestureState.ImagePlacing -> GestureAction.PlacementCancel
                 else -> GestureAction.None
             }
             assertThat(actions.single()).isEqualTo(expected)
@@ -135,7 +137,8 @@ class RouteTransitionTest : BaseTest() {
             GestureState.Handwriting(p0, PointerKind.Stylus) to GestureAction.StrokeCancel,
             GestureState.ShapeDrawing(p0, p0) to GestureAction.ShapeDrawCancel,
             GestureState.ElementManipulating(elementHit(), p0) to GestureAction.ElementCancel,
-            GestureState.SelectionDragging(SelectionEdge.End, p0) to GestureAction.SelectionDragEnd
+            GestureState.SelectionDragging(SelectionEdge.End, p0) to GestureAction.SelectionDragEnd,
+            GestureState.ImagePlacing(p0, p0) to GestureAction.PlacementCancel
         )
         for ((state, head) in expectedHead) {
             val actions = engine.process(state, multi, ctx()).actions

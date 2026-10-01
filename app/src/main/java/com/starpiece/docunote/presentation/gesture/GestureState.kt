@@ -5,10 +5,10 @@ import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.layout.model.PointPx
 
 /**
- * 통합 제스처 엔진의 유한 상태 기계(FSM) 상태 — 8개 arm.
+ * 통합 제스처 엔진의 유한 상태 기계(FSM) 상태 — 9개 arm.
  *
  * Idle / SingleTouch / Panning / ZoomPan / Handwriting / ShapeDrawing / ElementManipulating /
- * SelectionDragging.
+ * SelectionDragging / ImagePlacing.
  *
  * 진행 좌표는 화면 px([PointPx]) 로 표현하고, element grab base 만 page-local EMU([GrabBase]) 로
  * 표현한다 — 이 단위 비대칭은 의도적이다(진행 좌표는 zoom 무관 화면 물리 거리, base 는 문서 좌표계).
@@ -99,6 +99,21 @@ sealed interface GestureState {
      */
     data class SelectionDragging(
         val edge: SelectionEdge,
+        val currentPos: PointPx
+    ) : GestureState
+
+    /**
+     * 이미지 배치 모드의 고스트 끌기 진행 — 누른 곳에 이미지를 놓을 위치를 고르는 중.
+     *
+     * 포인터 종류와 무관하게(손가락 · 스타일러스 · 마우스) 이 상태로 들어온다. 두 번째 손가락이 닿으면
+     * 다른 진행 제스처처럼 종료(`PlacementCancel`)한 뒤 viewport 변형으로 연속된다 — 배치 모드 자체는
+     * 엔진 밖(이미지 ViewModel 상태)이라 유지된다.
+     *
+     * @property startPos 누른 위치 (화면 px)
+     * @property currentPos 현재 위치 (화면 px)
+     */
+    data class ImagePlacing(
+        val startPos: PointPx,
         val currentPos: PointPx
     ) : GestureState
 }

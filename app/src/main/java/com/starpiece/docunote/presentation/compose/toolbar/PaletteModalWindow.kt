@@ -64,6 +64,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.compose.util.EditableFocusClaimHold
+import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
 import kotlin.math.roundToInt
 
 /**
@@ -120,7 +121,8 @@ import kotlin.math.roundToInt
  * 안 필드가 focus 를 비우면(예: 색상 코드 필드의 `Done`) 창 안에 focus 를 받을 노드가 없어
  * `Esc` 가 죽으므로, 루트가 자기와 하위를 합친 focus 가 비었음을 관찰해 효과에서 다시
  * 요청한다. 닫기 수단은 X(카드 자체) · 바깥 탭(포인터 하나 · **누른 순간**의 카드 경계 밖에서
- * 시작 · 슬롭 안에서 뗌 — 손을 떼기 전에 카드가 옮겨져도 누른 순간의 판정을 그대로 쓴다. 루트
+ * 시작 · 슬롭 안에서 뗌 — 손을 떼기 전에 카드가 옮겨져도 누른 순간의 판정을 그대로 쓴다. 누르는
+ * 중 시스템이 터치를 취소하면([isSystemPointerCancel]) tap 이 아니라 닫지 않고 그 제스처만 끝낸다. 루트
  * `pointerInput` 이 raw 포인터를 관찰만 하고 소비하지 않아 카드 안 제스처와 경쟁하지
  * 않는다) · `Back`(이 창 자신의 `OnBackPressedDispatcher` 가 받는다 — 활동의 디스패처를
  * 거치지 않는다) · `Esc` · 부모(호출부) 생명주기의 `ON_PAUSE` 다. scrim 은 실 터치와 별개로
@@ -274,6 +276,9 @@ internal fun PaletteModalWindow(
                         var released: PointerInputChange? = null
                         while (released == null) {
                             val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                            // 시스템 터치 취소는 tap 이 아니다 — 닫지 않고 이 제스처를 끝낸다. 이 노드는 창 루트의
+                            //   Initial pass 관찰자라 자식보다 먼저 보며, 실제 손 뗌의 떨어짐은 미소비로 도착한다.
+                            if (event.isSystemPointerCancel()) return@awaitEachGesture
                             if (event.changes.count { it.pressed } > 1) singlePointer = false
                             val stillDown = event.changes.any { it.id == downId && it.pressed }
                             if (!stillDown) {

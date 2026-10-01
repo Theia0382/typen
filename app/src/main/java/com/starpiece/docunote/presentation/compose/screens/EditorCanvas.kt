@@ -5,9 +5,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,10 +71,16 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.PointPx
+import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementDimLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementGhostLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.PLACEMENT_DIM_ALPHA
+import com.starpiece.docunote.presentation.compose.screens.layers.placementDimHoles
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
+import com.starpiece.docunote.presentation.compose.screens.components.ImagePlacementBanner
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
@@ -164,6 +172,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
  *    자신의 [androidx.compose.foundation.layout.fillMaxSize] 그대로 outer Box(viewport) 전체를
  *    hit-test 한다 — content 영역으로 좁히는 별도 치수 modifier 는 두지 않는다.
+ *    이미지 배치 모드([ImageViewModel.pendingPlacement] non-null)인 동안은 outer Box 의 마지막 자식으로
+ *    안내 배너([ImagePlacementBanner] — 문구 + 취소)가 상단 중앙에 내용 크기로 뜬다 — 입력 계층보다
+ *    위라 배너 영역의 터치는 배너가 받고, graphicsLayer 밖이라 zoom · pan 과 무관하게 제자리다.
  *
  * 4. **가시 page 산출** ([ViewportCalculator.getPageViewports]) — scroll state +
  *    [TransformState] + viewport pixel size 인자 → 가시 [PageViewport] list 산출 →
@@ -202,6 +213,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) + ERASER 시각 커서 | always-on (handwritingViewModel non-null) |
  *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
  *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
+ *    | Z=2.71 | [ImagePlacementDimLayer] | 이미지 배치 모드의 페이지 바깥 dim (가시 페이지 사각형을 뚫음 — 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡아 노드 치수 예산 절사와 무관) | 배치 모드([ImageViewModel.pendingPlacement] non-null) + imageRenderer non-null |
+ *    | Z=2.72 | [ImagePlacementGhostLayer] | 배치 고스트 — 지금 놓으면 들어갈 이미지를 고스트 페이지 원점에 반투명으로 | 배치 모드 + imageRenderer non-null (고스트가 있을 때만 draw) |
  *    | Z=2.75 | [RevealHighlightLayer] | Undo/Redo 되돌림 지점 일시 강조 (채움 + 페이드) | always-on (강조 대상 없으면 draw 0 — InputMode 무관) |
  *    | Z=2.8 | [SelectionLayer] | 선택 하이라이트 | InputMode = TextInput + 비어있지 않은 selection fragment |
  *    | Z=2.9 | [com.starpiece.docunote.presentation.compose.screens.layers.SelectionHandleLayer] | 선택 핸들(양 끝 물방울) | InputMode = TextInput + 비어있지 않은 selection fragment(세션 무관) |
@@ -211,6 +224,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    분기 외 always-on placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling →
  *    zoom + pan 시 page 따라감. 두 핸들 Layer 의 [transformState] 인자에 [TransformState.IDENTITY] 명시 →
  *    `withViewportTransform` isIdentity 분기로 자체 transform short-circuit (이중 적용 차단).
+ *    [ImagePlacementDimLayer] / [ImagePlacementGhostLayer] 는 배치 모드인 동안만 합성하는 같은 sub-Box
+ *    sibling 이다 — 배치 진입 정리가 선택을 해제하고 배치 중 누르기는 텍스트 선택 · caret 으로 가지 않는다.
  *
  *
  * # DPI 정합
@@ -245,6 +260,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  * | 2-finger drag | 무관 | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
  * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작) |
  * | 1-finger tap | Stylus / Eraser | [EditorInputLayer] 손글씨 path (InputMode 무관, pre-gate 선차단) |
+ * | 1-pointer 누르기 · 끌기 · 떼기 (이미지 배치 모드) | 무관 | [EditorInputLayer] 배치 고스트 끌기 → 떼면 배치 확정 (손글씨 · Mouse pre-gate 우회 — [ImageViewModel.updatePlacementGhost] · [ImageViewModel.commitPlacement] 에 호출 시점의 편집 세대 layoutEngine 을 넘긴다) |
  *
  * # 좌표 정합 매트릭스
  *
@@ -323,8 +339,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   stroke dispatch + [InkPreviewLayer] 의 시각화에 cascading. default [PenConfig.default].
  * @param shapeViewModel [ShapeViewModel] 인스턴스. [ShapeLayer] (Z=2.5) placement 인자.
  *   nullable + default null — null 시 [ShapeLayer] 진입 0.
- * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자.
- *   nullable + default null — null 시 [ImageLayer] 진입 0.
+ * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자이자 이미지 배치
+ *   모드 결선의 원천 — [ImageViewModel.pendingPlacement] 가 non-null 인 동안 안내 배너 · 페이지 바깥 dim ·
+ *   배치 고스트([ImageViewModel.placementGhost])를 합성하고, 입력
+ *   계층의 배치 인자(진입 provider · 고스트 갱신 · 고스트 거둠 · 확정 콜백)를 이 ViewModel 에 잇는다.
+ *   nullable + default null — null 시 [ImageLayer] 진입 0 · 배치 모드 결선 0.
  * @param elementControllers element 조작 controller 묶음 + hit 판정 단일 권위
  *   ([com.starpiece.docunote.application.viewmodel.element.ElementControllerSet]). 입력 레이어가
  *   type-무관 단일 진입점으로 사용한다. nullable + default null — null 시 element 선택·변형 경로 비활성.
@@ -388,8 +407,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   통지 callback (파생값 변화 기반 — pan 프레임마다 발화하지 않는다). default `{}`.
  * @param shapeRenderer [ShapeRenderer] 인스턴스 (renderLiveShape / renderHandles). nullable —
  *   null 시 [ShapeLayer] 진입 0.
- * @param imageRenderer [ImageRenderer] 인스턴스 (renderHandles). nullable — null 시 [ImageLayer]
- *   진입 0.
+ * @param imageRenderer [ImageRenderer] 인스턴스 (renderHandles · 배치 고스트 render). nullable — null 시
+ *   [ImageLayer] · [ImagePlacementDimLayer] · [ImagePlacementGhostLayer] 진입 0.
  * @param imeShrinkPx 호스트가 소프트 키보드 표출로 **추가로** 소비한 bottom px 를 되읽는 지연
  *   람다. `onSizeChanged` 콜백 안에서만 호출한다 — 그 프레임의 layout 과 같은 시점의 값을 읽어
  *   `centerBasisSize`(IME 이전 측정 높이)를 산출하기 위해서다. 초기 center(fit) 산식만 이
@@ -681,6 +700,15 @@ fun EditorCanvas(
     //   등과 동형).
     val currentDocument by rememberUpdatedState(document)
     val currentLayoutEngine by rememberUpdatedState(layoutEngine)
+
+    // 이미지 배치 모드 — 권위는 [ImageViewModel.pendingPlacement](non-null = 배치 모드). 배너 합성과 입력
+    //   계층의 배치 진입 provider 가 같은 권위를 읽는다(provider 는 호출 시점에 StateFlow 값을 직접 읽는다).
+    val placementActive = imageViewModel?.pendingPlacement?.collectAsState()?.value != null
+    // 배치 고스트 — 페이지를 누르고 있는 동안만 있다. 원점은 고스트 페이지의 content 원점이다.
+    val placementGhost = imageViewModel?.placementGhost?.collectAsState()?.value
+    val placementGhostOriginContentPx: PointPx? = remember(placementGhost?.pageId, document, dpi) {
+        placementGhost?.pageId?.let { inputCoordinateResolver.pageOriginContentPx(document, it, dpi) }
+    }
 
     // 재열기 복원 앵커·캡처 콜백의 fresh read — currentDocument 등과 동형(Compose stale closure
     //   표준 함정 회피). [restoreAnchor] 는 초기 배치 writer + 기준값 분기 3곳이, 콜백은 이탈
@@ -1730,8 +1758,8 @@ fun EditorCanvas(
             // (image bitmap) 자체의 렌더링은 [RenderingPipeline.renderViewport] (Canvas Z=0~2
             // 영역) 가 담당 — 본 Layer 는 편집 핸들 책임만.
             //
-            // [ShapeLayer] 와의 차이: 이미지는 SAF picker 에서 즉시 삽입 path — 그리기 과정 부재
-            // → [ImageViewModel] 에 liveImageState StateFlow 부재.
+            // [ShapeLayer] 와의 차이: 삽입 전 미리보기(배치 고스트)는 본 Layer 가 아니라 아래
+            // [ImagePlacementGhostLayer](Z=2.72)가 그린다 — 본 Layer 는 삽입된 이미지의 선택 · 조작만 맡는다.
             //
             // graphicsLayer transform 영역 안 → zoom + pan 시 이미지 핸들 도 page 따라감.
             // [transformState] 인자 = [TransformState.IDENTITY] 명시 (이중 적용 차단).
@@ -1754,6 +1782,40 @@ fun EditorCanvas(
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2.7f)
+                )
+            }
+
+            // ============================================================================
+            // 이미지 배치 모드 — 페이지 바깥 dim(Z=2.71) + 배치 고스트(Z=2.72) — sub-Box sibling.
+            //
+            // 배치 모드인 동안만 합성한다. dim 은 이미지를 놓을 수 없는 곳(좁은 페이지 옆 회색 · 저배율의
+            // 문서 좌우 바깥 · 문서 위아래)을 어둡게 하고 가시 페이지 사각형은 뚫는다. 바깥 사각형은 노드
+            // 크기가 아니라 문서 누적 치수와 viewport 여유(visibleW · visibleH)에서 직접 잡는다 — 콘텐츠
+            // 노드 치수는 치수 예산으로 절사될 수 있어(nodeContent*Px) 노드 크기로 잡으면 긴 문서 아래쪽이
+            // 빠진다. 고스트는 dim 위에 그 페이지 원점으로 옮겨 반투명으로 그린다.
+            // ============================================================================
+            if (placementActive && imageRenderer != null) {
+                ImagePlacementDimLayer(
+                    outer = RectPx(
+                        left = -visibleWidthPx,
+                        top = -visibleHeightPx,
+                        right = cumulativeContentWidthPx + visibleWidthPx,
+                        bottom = cumulativeContentHeightPx + visibleHeightPx
+                    ),
+                    holes = placementDimHoles(viewportPages, dpi),
+                    color = MaterialTheme.colorScheme.scrim.copy(alpha = PLACEMENT_DIM_ALPHA),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2.71f)
+                )
+                ImagePlacementGhostLayer(
+                    ghostElement = placementGhost?.element,
+                    ghostPageOriginContentPx = placementGhostOriginContentPx,
+                    mediaContext = mediaContext,
+                    imageRenderer = imageRenderer,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2.72f)
                 )
             }
 
@@ -1851,7 +1913,20 @@ fun EditorCanvas(
                 selectionHandleAnchorsProvider = selectionHandleAnchorsProvider,
                 onSelectionDragActiveChanged = { selectionDragActive = it },
                 shapeViewModel = shapeViewModel,
-                elementControllers = elementControllers
+                elementControllers = elementControllers,
+                // 이미지 배치 모드 결선 — provider 는 down 시점에 배치 모드 권위를 직접 읽고, 콜백은 호출
+                //   시점의 편집 세대 LayoutEngine(currentLayoutEngine — rememberUpdatedState)을 넘긴다.
+                //   pointerInput 은 콜백을 코루틴 시작 시점 값으로 잡으므로(key 재시작 전까지 같은 람다),
+                //   세대가 바뀐 엔진을 람다 캡처가 아니라 호출 시점 읽기로 받는다. ViewModel 은 엔진을
+                //   보관하지 않는다.
+                placementActiveProvider = { imageViewModel?.pendingPlacement?.value != null },
+                onPlacementGhost = { pageId, point ->
+                    currentLayoutEngine?.let { imageViewModel?.updatePlacementGhost(pageId, point, it) }
+                },
+                onPlacementGhostClear = { imageViewModel?.clearPlacementGhost() },
+                onPlacementCommit = { pageId, point ->
+                    currentLayoutEngine?.let { imageViewModel?.commitPlacement(pageId, point, it) }
+                }
             )
         }
 
@@ -2070,6 +2145,22 @@ fun EditorCanvas(
                     )
                 }
             }
+        }
+
+        // ============================================================================
+        // 이미지 배치 모드 안내 배너 — 캔버스 상단 중앙, 내용 크기.
+        //
+        // outer Box 의 마지막 자식이라 입력 계층([EditorInputLayer])보다 위에서 자기 영역의 터치를 먼저
+        // 받는다(배너 밖은 입력 계층이 받는다). graphicsLayer 밖이라 zoom·pan 과 무관하게 제자리다.
+        // 취소는 [ImageViewModel.cancelPlacement] — Back · Esc · 도구 전환 취소와 같은 진입점이다.
+        // ============================================================================
+        if (placementActive) {
+            ImagePlacementBanner(
+                onCancel = { imageViewModel?.cancelPlacement() },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 12.dp)
+            )
         }
     }
 }

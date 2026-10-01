@@ -293,9 +293,13 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   [ImageViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist 한다 (dpi 인자 — EditorCanvas
  *   본문 산출 SSoT 정합 — [DpiConstants.densityToDpi]([LocalDensity.current].density)). SAF launcher
  *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 를 등록하여 URI
- *   결과 시점에 URI 만 [ImageViewModel.insertImage] dispatch 인자로 전달한다 — 삽입 대상 페이지는
- *   presentation 이 아니라 dispatch 시점 도메인이 커서 표시 페이지 권위(`AddOverlay.Target.CaretDisplayPage`
- *   해상 + 실패 시 폴백 사다리)로 산출한다.
+ *   결과 시점에 URI 만 [ImageViewModel.prepareImagePlacement] 로 넘겨 배치 모드를 연다 — 삽입 대상
+ *   페이지·위치는 배치 확정([ImageViewModel.commitPlacement])이 받는 페이지·지점이다(공급형
+ *   `AddOverlay.Target.Page`). 배치 모드의 권위는 [ImageViewModel.pendingPlacement](non-null =
+ *   배치 모드)이며, 이 화면은 그 전이에 진입 정리(element·텍스트 선택 해제, 도형 모드면 TextInput
+ *   복귀)를 걸고, 배치 취소 입력(Back · Esc · 도형 도구 선택 · 펜 설정 변경 · 손가락-펜 전환)을
+ *   [ImageViewModel.cancelPlacement] 한 진입점에 잇는다. 배치 입력(누르기·끌기·떼기)과 안내 배너·고스트
+ *   ·페이지 바깥 dim 은 [EditorCanvas] 가 같은 권위로 결선한다.
  *   `onImageInsertRequested` callback 이 [imagePickerLauncher] 의 `launch` 호출
  *   (image MIME filter wildcard) 로 직접 결선된다. `onImageStyleChanged` callback 은
  *   [resolveImageStyleTarget] 판정 기반 hub 다 — Image 선택 중이면
@@ -307,13 +311,12 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   `panelImageStyle` 의 non-null 자체가 `InsertTab` 의 Image 테두리 섹션 전환 게이트다.
  *
  * - **이미지 삽입 위치 판정**:
- *   삽입 위치 판정은 dispatch 시점 도메인의 커서 표시 페이지 권위 해상(`AddOverlay.Target.CaretDisplayPage`)
- *   + 실패 시 폴백 사다리 소관이다 — presentation 은 URI 만 dispatch 한다. 이미지는 SAF picker
- *   삽입이라 손글씨·도형처럼 그려진 band 가 없으므로 커서 표시 page 기준이다 (도형·손글씨·eraser
- *   는 그린 band 로 owner 각인 — 공급형 `Target.Page`).
+ *   삽입 사각형은 [com.starpiece.docunote.domain.image.ImagePlacement] 가 대상 페이지·지점과 원본
+ *   크기로 산출하고, 대상 페이지는 배치 확정이 받은 페이지다(공급형 `Target.Page` — 도형·손글씨·eraser
+ *   가 그린 band 로 owner 를 각인하는 것과 같은 공급형).
  *
  * - **ContentResolver byte path**:
- *   [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream] +
+ *   [ImageViewModel.prepareImagePlacement] 본문이 [android.content.ContentResolver.openInputStream] +
  *   [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접 추출한다 —
  *   EditorScreen 의 SAF launcher 는 URI 만 dispatch 한다 (ByteArray 변환은 ImageViewModel 안 IO
  *   thread 영역 — ContentResolver 는 ViewModelModule 의 ImageViewModel factory 가 주입하는
@@ -332,6 +335,8 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  *   시작 에지를 전달하지 않는 기기의 표출 폴백으로만 쓰인다.
  *
  * - **onPreviewKeyEvent 결선 (공통 조상 Box)**:
+ *   이미지 배치 모드인 동안의 `Esc` KeyDown 은 아래 모든 처분보다 먼저 배치 취소
+ *   ([ImageViewModel.cancelPlacement])로 소비된다(편집형 필드 focus 여부 무관).
  *   외장 키보드 시점의 키 처리를 [handleEditorPreviewKey] 로 위임한다(부수효과가 콜백 인자로
  *   전부 노출되는 production 소유 순수 함수). 인터셉터는 invisible BasicTextField 의 공통 조상
  *   Box 에 배선되어, 조상→자손 터널링으로 focus 를 쥔 자손보다 먼저 dispatch 받는다(focus-무관
@@ -798,6 +803,11 @@ fun EditorScreen(
     val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
     val panelImageStyle = resolvePanelImageStyle(selectedImageElement)
 
+    // 이미지 배치 모드 — 권위는 [ImageViewModel.pendingPlacement](non-null = 배치 모드). 진입 정리
+    //   effect · 배치 BackHandler · Esc · 도구 전환 취소가 이 값을 읽는다.
+    val pendingPlacement by imageViewModel.pendingPlacement.collectAsState()
+    val placementActive = pendingPlacement != null
+
     // element transform 활성 판정 — Ctrl+Z/Y 차단 게이트.
     // Shape / Image 의 공통 조작 상태(ElementTransformMode)를 OR 합성한다. drag(MOVING/RESIZING/
     // ROTATING) 진행 중에는 미커밋 ephemeral 상태라, 이때 키보드 단축키가 document 를 교체하면
@@ -1073,6 +1083,17 @@ fun EditorScreen(
         editorViewModel.collapseSelectionIfActive()
     }
 
+    // ============================================================================
+    // 이미지 배치 모드 취소 — back press.
+    //
+    // 배치 모드인 동안 back 은 배치만 취소하고 편집 화면을 떠나지 않는다(한 번 더 누르면 기존 back).
+    // 위 컨텍스트 메뉴 BackHandler 보다 나중에 선언해 우선한다 — 배치 모드 진입 정리가 선택을
+    // 해제하므로 두 신호가 함께 서는 일은 없다. enabled 가 false 면 back 을 소비하지 않는다.
+    // ============================================================================
+    BackHandler(enabled = placementActive) {
+        imageViewModel.cancelPlacement()
+    }
+
     // 선택 id 는 아래 element 선택 전이 소거 effect 와 IME 세션 비텍스트 트리거 관측 블록의
     // element release 관측(`elementSelected`)이 읽는다 — element 메뉴 신호 effect 는 이 값을 읽지
     // 않고 activeContextMenuRequest · textContextMenuRequest 두 메뉴 신호만 key 로 판정한다.
@@ -1190,19 +1211,34 @@ fun EditorScreen(
     }
 
     // ============================================================================
+    // 이미지 배치 모드 진입 정리.
+    //
+    // 배치 모드에 들어가면(false → true) element 선택을 해제하고 텍스트 선택을 접으며, 도형 그리기
+    // 모드였으면 TextInput 으로 되돌린다 — 도형 모드의 입력 pre-gate 는 배치 입력보다 먼저 서므로
+    // 두 모드가 함께 켜진 채로 두지 않는다. 배치 모드가 끝날 때(true → false)는 아무것도 하지 않는다 —
+    // 확정이 막 선택한 새 이미지를 지우지 않기 위해서다.
+    // ============================================================================
+    LaunchedEffect(placementActive) {
+        if (placementActive) {
+            elementControllers.deselectAll()
+            editorViewModel.collapseSelectionIfActive()
+            if (inputMode !is InputMode.TextInput) {
+                inputMode = InputMode.TextInput
+            }
+        }
+    }
+
+    // ============================================================================
     // SAF Image picker launcher.
     //
     // [rememberLauncherForActivityResult] +
     //   [ActivityResultContracts.GetContent] 으로 SAF image picker 를 등록한다. URI 결과 시점에
-    //   URI 만 [ImageViewModel.insertImage] dispatch 인자로 전달한다 — 삽입 위치 판정은 dispatch
-    //   시점 도메인의 커서 표시 페이지 권위 해상(`AddOverlay.Target.CaretDisplayPage` →
-    //   `LayoutEngine.resolveCaretPosition`) + 실패 시 폴백 사다리(cursor 소유 PermanentPage
-    //   우선 + 첫 PermanentPage 폴백 + 전무 시 NoOp, `EditorEngineImpl.resolveOverlayFallbackPage`)
-    //   소관이다. 판정이 dispatch 시점(도메인)으로 이동해 picker 열림·복사 지연 동안의 추가
-    //   staleness 창도 자연 흡수한다.
+    //   URI 만 [ImageViewModel.prepareImagePlacement] 로 넘겨 배치 모드를 연다 — 바이트 등록과
+    //   원본 크기 환산까지만 하고 문서는 바꾸지 않는다. 삽입 대상 페이지·위치는 배치 확정
+    //   ([ImageViewModel.commitPlacement])이 받는 페이지·지점이다(공급형 `AddOverlay.Target.Page`).
     //
     // ## ContentResolver byte path
-    // [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream]
+    // [ImageViewModel.prepareImagePlacement] 본문이 [android.content.ContentResolver.openInputStream]
     // + [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접
     // 추출 — EditorScreen 의 SAF launcher 는 URI 만 dispatch. ByteArray 변환은 ImageViewModel
     // 안 IO thread 영역, ContentResolver SSoT 는 ViewModelModule 의 ImageViewModel factory
@@ -1212,18 +1248,12 @@ fun EditorScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let { contentUri ->
-            imageViewModel.insertImage(contentUri) { success ->
+            imageViewModel.prepareImagePlacement(contentUri) { success ->
                 if (BuildConfig.DEBUG) {
                     if (success) {
-                        Log.d(
-                            "EditorScreen",
-                            "Image inserted: uri=$contentUri, target=caret-display"
-                        )
+                        Log.d("EditorScreen", "Image placement prepared: uri=$contentUri")
                     } else {
-                        Log.d(
-                            "EditorScreen",
-                            "Image insert failed: uri=$contentUri, target=caret-display"
-                        )
+                        Log.d("EditorScreen", "Image placement preparation failed: uri=$contentUri")
                     }
                 }
             }
@@ -1531,6 +1561,11 @@ fun EditorScreen(
                             "selLifecycle key arrived key=${keyEvent.key} type=${keyEvent.type}"
                         )
                     }
+                    // 이미지 배치 모드의 Esc — 배치만 취소하고 키를 소비한다(다른 키는 아래 처분 그대로).
+                    if (placementActive && keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
+                        imageViewModel.cancelPlacement()
+                        return@onPreviewKeyEvent true
+                    }
                     // 비활성 세션 키 처분(editor Spec §18.8) — KeyDown · 편집형 필드 미focus ·
                     //   세션 비활성일 때만 판정한다. resolveCtrlShortcut/resolveBareKeyRoute 를
                     //   handleEditorPreviewKey 와 별도로 한 번 더 호출하는 순수 조립이며(결선
@@ -1831,6 +1866,8 @@ fun EditorScreen(
                     //   갱신 → DrawTab UI 즉시 반영 + EditorInputLayer(stroke 경로) 의 startLiveStroke /
                     //   endLiveStroke 의 PenConfig 인자에 cascading 한다.
                     onPenConfigChanged = { newConfig ->
+                        // 펜 설정 변경은 배치 모드를 취소한다(손글씨 도구로의 전환).
+                        if (placementActive) imageViewModel.cancelPlacement()
                         val (resolvedConfig, updatedMemory) =
                             resolvePenConfigChange(penConfig, newConfig, colorMemory)
                         penConfig = resolvedConfig
@@ -1902,7 +1939,7 @@ fun EditorScreen(
                     // - **onImageInsertRequested**:
                     //   [imagePickerLauncher.launch]("image/*") 호출 결선. SAF GetContent 가
                     //   image/* MIME filter 로 시스템 image picker 호출 → URI 결과 → 상단의
-                    //   imagePickerLauncher callback 본문 → [ImageViewModel.insertImage] dispatch.
+                    //   imagePickerLauncher callback 본문 → [ImageViewModel.prepareImagePlacement].
                     //
                     // ## InputMode 전환
                     // ShapeType 변경 시 자동으로 [InputMode.ShapeDrawing] 으로 전환하여, 사용자가
@@ -1910,6 +1947,8 @@ fun EditorScreen(
                     // 본 callback 은 inputMode state 갱신만 수행한다.
                     // ====================================================================
                     onShapeTypeChanged = { shapeType ->
+                        // 도형 도구 선택은 배치 모드를 취소한다(도형 그리기로의 전환).
+                        if (placementActive) imageViewModel.cancelPlacement()
                         // 같은 도형 도구 재선택 토글 해제.
                         //   판정은 [ShapeViewModel.setShapeType] 호출 *전* 에 수행한다 —
                         //   setShapeType 이 selectedShapeType 를 즉시 갱신하므로, 비교를
@@ -2059,6 +2098,8 @@ fun EditorScreen(
                     //   configuration change 회복).
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     onFingerAsPenEnabledChanged = { enabled ->
+                        // 손가락-펜 전환은 배치 모드를 취소한다(손가락 입력의 뜻이 바뀐다).
+                        if (placementActive) imageViewModel.cancelPlacement()
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",

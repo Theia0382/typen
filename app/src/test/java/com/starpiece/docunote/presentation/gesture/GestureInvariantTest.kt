@@ -12,21 +12,22 @@ import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Test
 
 /**
- * [DefaultGestureEngine] 8-arm FSM 의 **구조 불변식** 유한 전수 순회 게이트.
+ * [DefaultGestureEngine] 9-arm FSM 의 **구조 불변식** 유한 전수 순회 게이트.
  *
- * 8 상태(arm) × 6 이벤트 = 48 셀 전수를 oracle 로 순회하며, 개별 route 전이 결과가 아니라
+ * 9 상태(arm) × 6 이벤트 = 54 셀 전수를 oracle 로 순회하며, 개별 route 전이 결과가 아니라
  * `process()` 전체에 걸친 구조 불변식만 단언한다. `RouteTransitionTest`(route 전이 I3/I4)·
  * `GestureEngineTest`(per-cell 전이)와 셀 단언이 겹치지 않도록, 본 파일은 아래 미swept 불변식만
  * 고정한다:
  *
- * - **I1**(전역 closure): 48 셀 모두 예외 없이 non-null [GestureTransition] 을 반환한다.
+ * - **I1**(전역 closure): 54 셀 모두 예외 없이 non-null [GestureTransition] 을 반환한다.
  * - **I2**(미정의 입력 보존): 각 arm 의 `else→noOp` 가 흡수하는 미정의 이벤트 셀은 `prev` 를
  *   유지하고 `[None]` 만 산출한다.
- * - **I5**(terminal action ⟹ Idle, 단방향): terminal 액션 12개 중 하나라도 산출하는 셀은
+ * - **I5**(terminal action ⟹ Idle, 단방향): terminal 액션 14개 중 하나라도 산출하는 셀은
  *   `newState is Idle` 이다. 역방향(Idle ⟹ terminal)은 단언하지 않는다. long-press 유지 드래그
  *   진입(`TextLongPress`)과 element 선택 해제만(`ElementDeselect`)은 이제 [GestureState.SelectionDragging]
  *   진입 신호이므로 terminal 집합에서 빠지고, 그 대신 선택 드래그 종료(`SelectionDragEnd`)와
- *   다중 탭 확장(`TextMultiTap`)이 들어온다 — 개수는 12개로 유지된다.
+ *   다중 탭 확장(`TextMultiTap`)이 들어온다. 배치 확정(`PlacementEnd`)과 배치 고스트 취소
+ *   (`PlacementCancel`)가 더해져 14개다.
  * - **I6**(MultiFingerMove 최우선): 모든 arm 에서 [GestureEvent.MultiFingerMove] ⟹
  *   `newState is ZoomPan` 이고 액션 말미가 [GestureAction.ViewportTransform].
  * - **I7-승격**(Cancel 전역): 모든 arm 에서 [GestureEvent.Cancel] ⟹ `newState is Idle`.
@@ -59,7 +60,7 @@ class GestureInvariantTest : BaseTest() {
         touchSlop = 8f
     )
 
-    // ── 8 arm 전수 (대표 인스턴스) ─────────────────────────────────────────────────
+    // ── 9 arm 전수 (대표 인스턴스) ─────────────────────────────────────────────────
 
     private val allStates: List<GestureState> = listOf(
         GestureState.Idle,
@@ -69,7 +70,8 @@ class GestureInvariantTest : BaseTest() {
         GestureState.Handwriting(p0, PointerKind.Stylus),
         GestureState.ShapeDrawing(p0, p0),
         GestureState.ElementManipulating(elementHit(), p0),
-        GestureState.SelectionDragging(SelectionEdge.End, p0)
+        GestureState.SelectionDragging(SelectionEdge.End, p0),
+        GestureState.ImagePlacing(p0, p0)
     )
 
     // ── 6 event 전수 ──────────────────────────────────────────────────────────────
@@ -94,16 +96,17 @@ class GestureInvariantTest : BaseTest() {
     )
 
     /**
-     * I5 terminal 액션 집합 — 12개 전체 열거(부분집합 임의 선택에 의한 약화 차단).
+     * I5 terminal 액션 집합 — 14개 전체 열거(부분집합 임의 선택에 의한 약화 차단).
      *
      * 산출 시 즉시 [GestureState.Idle] 로 종결해야 하는 액션:
      * ElementContextMenu · ElementTap / TextTap / Deselect(SingleTouch Up) · StrokeEnd(Handwriting Up) ·
      * ShapeDrawEnd(ShapeDrawing Up) · ElementRelease(ElementManipulating Up) · SelectionDragEnd
      * (SelectionDragging Up · Cancel · 2-finger 승격) · TextMultiTap(SingleTouch/SelectionHandle
-     * tapCount≥2 Up) · StrokeCancel / ShapeDrawCancel / ElementCancel(Cancel).
+     * tapCount≥2 Up) · StrokeCancel / ShapeDrawCancel / ElementCancel(Cancel) · PlacementEnd
+     * (ImagePlacing Up) · PlacementCancel(ImagePlacing Cancel).
      *
      * `TextLongPress`·`ElementDeselect` 는 이제 [GestureState.SelectionDragging] **진입** 신호라
-     * terminal 집합에서 빠진다 — 셀 개수는 12개로 유지된다.
+     * terminal 집합에서 빠진다.
      */
     private fun isTerminalAction(action: GestureAction): Boolean = when (action) {
         is GestureAction.ElementContextMenu,
@@ -117,7 +120,9 @@ class GestureInvariantTest : BaseTest() {
         is GestureAction.TextMultiTap,
         is GestureAction.StrokeCancel,
         is GestureAction.ShapeDrawCancel,
-        is GestureAction.ElementCancel -> true
+        is GestureAction.ElementCancel,
+        is GestureAction.PlacementEnd,
+        is GestureAction.PlacementCancel -> true
         else -> false
     }
 
@@ -130,7 +135,7 @@ class GestureInvariantTest : BaseTest() {
      *
      * - Idle: 그 외 이벤트(Move/Up/Timeout)는 `noOp(Idle)`. prev==Idle 이므로 `newState==prev` 동치.
      * - SingleTouch: PointerDown 만 `else→noOp(prev)`.
-     * - Panning / ZoomPan / Handwriting / ShapeDrawing / ElementManipulating / SelectionDragging:
+     * - Panning / ZoomPan / Handwriting / ShapeDrawing / ElementManipulating / SelectionDragging / ImagePlacing:
      *   PointerDown / Timeout 이 `else→noOp(prev)`(ZoomPan 은 PointerMove 도 `else`이나 slop 초과
      *   여부와 무관하게 ZoomPan arm 은 PointerMove 를 처리하지 않으므로 포함).
      */
@@ -143,16 +148,17 @@ class GestureInvariantTest : BaseTest() {
         is GestureState.ShapeDrawing -> listOf(pointerDown, timeout)
         is GestureState.ElementManipulating -> listOf(pointerDown, timeout)
         is GestureState.SelectionDragging -> listOf(pointerDown, timeout)
+        is GestureState.ImagePlacing -> listOf(pointerDown, timeout)
     }
 
-    // ── I1: 전역 closure (48 셀 전수) ──────────────────────────────────────────────
+    // ── I1: 전역 closure (54 셀 전수) ──────────────────────────────────────────────
 
     @Test
     fun `I1 every state-event cell yields a non-null transition without throwing`() {
         for (state in allStates) {
             for (event in allEvents) {
                 val transition = engine.process(state, event, ctx())
-                // 48 셀 순회가 예외 없이 완주하는 것 자체가 closure 증명.
+                // 54 셀 순회가 예외 없이 완주하는 것 자체가 closure 증명.
                 assertThat(transition).isNotNull()
                 assertThat(transition.actions).isNotEmpty()
             }

@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
@@ -37,9 +38,7 @@ class StackingTierTest {
     private fun imageElement(): ImageElement = ImageEngineImpl().buildImage(
         referenceKey = "media/img-test.png",
         mimeType = "image/png",
-        widthPixels = 800,
-        heightPixels = 600,
-        dpi = 320f
+        bounds = RectEMU(0, 0, 2_286_000, 1_714_500)
     )
 
     // ===== T-S1-2: StackingTier.of / zOrder 리터럴 =====

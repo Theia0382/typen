@@ -32,10 +32,10 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  * 렌더링하지 않는 것:
  * - 조작 중이 아닐 때(선택만 된 상태 포함)의 이미지 본체 (RenderingPipeline 경로에서 처리) —
  *   ephemeral-active 가 아닐 때만 RenderingPipeline 이 본체를 담당하므로 이중 렌더가 없다.
- * - 실시간 프리뷰 (이미지는 원샷 삽입이므로 해당 없음)
+ * - 삽입 전 미리보기 (이미지 배치 고스트는 [ImagePlacementGhostLayer] 가 그린다)
  *
  * 도형 모듈(ShapeLayer)과의 차이:
- * - liveShapeState 파라미터 없음 (이미지는 그리기 과정 없이 즉시 삽입)
+ * - liveShapeState 파라미터 없음 (이미지는 그리기 과정이 없고, 삽입 전 배치 고스트는 [ImagePlacementGhostLayer] 소관)
  * - selectedImageElement만 처리
  *
  * 아키텍처:

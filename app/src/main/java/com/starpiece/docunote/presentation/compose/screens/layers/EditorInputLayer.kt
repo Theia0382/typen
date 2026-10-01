@@ -52,6 +52,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.ElementHandleMe
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleMetrics
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleCircleCenter
+import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
 import com.starpiece.docunote.presentation.gesture.DefaultGestureEngine
 import com.starpiece.docunote.presentation.gesture.GestureAction
 import com.starpiece.docunote.presentation.gesture.GestureContext
@@ -224,6 +225,17 @@ private const val TAG = "EditorInputLayer"
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — [InputMode.ShapeDrawing] pre-gate 의 [runShapePath]
  *   startDrawing / updateDrawing / commitShape / cancelDrawing 진입점. nullable + default null —
  *   인자 생략 시 ShapeDrawing pre-gate 진입 0 (defensive guard).
+ * @param placementActiveProvider 이미지 배치 모드 여부의 fresh read lambda — down 시점 1회 읽어
+ *   [GestureContext.placementActive] 로 baking 한다. true 면 손글씨·Mouse pre-gate 를 건너뛰고 기존
+ *   PointerDown 주입 경로로 엔진에 들어가 배치 고스트 끌기([GestureState.ImagePlacing])를 연다(포인터
+ *   종류 무관). default `{ false }` = 배치 입력 0.
+ * @param onPlacementGhost 배치 고스트 갱신 콜백 — (고스트 페이지, 그 페이지 기준 page-local 중심점).
+ *   누르기가 페이지 사각형 안에서 시작한 gesture 에서만 호출된다(밖 누르기는 그 gesture 전체 무시).
+ *   끌기 중 포인터가 문서 위·아래 밖이면 가까운 끝 페이지와 그 페이지 기준 무절단 점(음수 Y 등)을
+ *   넘긴다. default 무동작.
+ * @param onPlacementGhostClear 배치 고스트만 거두는 콜백(배치 모드 유지) — 두 번째 손가락 승격·입력
+ *   취소·펌프 코루틴 취소 시. default `{}`.
+ * @param onPlacementCommit 배치 확정 콜백 — 떼는 순간의 (고스트 페이지, 중심점). default 무동작.
  * @param elementControllers [ElementControllerSet] 인스턴스 — element 조작의 hit 위임(resolve) +
  *   선택 / 조작 라이프사이클 진입점. nullable + default null — 인자 생략 시 element 조작 0 (cursor 배치 /
  *   pan 만, defensive guard).
@@ -265,6 +277,10 @@ fun EditorInputLayer(
     onSelectionDragActiveChanged: (Boolean) -> Unit = {},
     shapeViewModel: ShapeViewModel? = null,
     elementControllers: ElementControllerSet? = null,
+    placementActiveProvider: () -> Boolean = { false },
+    onPlacementGhost: (PageId, PointEMU) -> Unit = { _, _ -> },
+    onPlacementGhostClear: () -> Unit = {},
+    onPlacementCommit: (PageId, PointEMU) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     // 순수 제스처 엔진 주입 — stateless 순수 함수이므로 remember 로만 보유(DI 불요, 인스턴스 공유 안전).
@@ -306,8 +322,17 @@ fun EditorInputLayer(
                         imeSessionActiveProvider = imeSessionActiveProvider,
                         tickClock = tickClock
                     )
+                    // 이미지 배치 고스트 끌기 실행 캐시 — gesture 당 1개(시작 판정 결과 · 마지막 점).
+                    val placementSession = PlacementGestureSession(
+                        onGhost = onPlacementGhost,
+                        onGhostClear = onPlacementGhostClear,
+                        onCommit = onPlacementCommit
+                    )
                     // 첫 down — default Main pass.
                     val firstDown = awaitFirstDown(requireUnconsumed = false)
+                    // 이미지 배치 모드 — down 시점 1회 판독. 켜져 있으면 손글씨·Mouse pre-gate 를 건너뛰고
+                    //   (포인터 종류 무관) 기존 PointerDown 주입 경로로 엔진에 들어간다.
+                    val placementActive = placementActiveProvider()
                     // grab 오프셋 기준점 — Timeout 유지 진입과 slop 초과 즉시 이동 진입이 같은
                     //   의미(down 위치)를 갖도록 gesture 당 1회 고정한다([beginSelectionDrag] 참조).
                     textSession.downPx = firstDown.position.toPointPx()
@@ -344,7 +369,7 @@ fun EditorInputLayer(
                     val isHandwriting = pointerKind == PointerKind.Stylus ||
                         pointerKind == PointerKind.Eraser ||
                         (pointerKind == PointerKind.Touch && fingerAsPenEnabled)
-                    if (isHandwriting) {
+                    if (isHandwriting && !placementActive) {
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 TAG,
@@ -369,8 +394,9 @@ fun EditorInputLayer(
                         return@awaitEachGesture
                     }
 
-                    // Mouse / Unknown → skip (defensive — 무시, 소비하지 않는다. 처리기 없음).
-                    if (pointerKind != PointerKind.Touch) {
+                    // Mouse / Unknown → skip (defensive — 무시, 소비하지 않는다. 처리기 없음). 배치 모드는
+                    //   포인터 종류와 무관하게 배치로 처리하므로 건너뛰지 않는다.
+                    if (pointerKind != PointerKind.Touch && !placementActive) {
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "skip — pointerKind=$pointerKind (무시, 처리기 없음)")
                         }
@@ -411,14 +437,16 @@ fun EditorInputLayer(
                             edgeBandPx = edgeBandPx,
                             density = edgeScrollDensity,
                             session = ElementManipulationSession(),
-                            textSession = textSession
+                            textSession = textSession,
+                            placementSession = placementSession
                         )
                         return@awaitEachGesture
                     }
 
                     // ── (3) down 시점 1회 baking — GestureContext 구성 (select 부작용 0) ──────
                     val downPos = firstDown.position.toPointPx()
-                    val hitTarget = resolveHit(
+                    // 배치 모드의 누르기는 element·텍스트 hit 과 무관하다 — hit 해상을 생략한다.
+                    val hitTarget = if (placementActive) HitTarget.Empty else resolveHit(
                         documentProvider = documentProvider,
                         downPosition = downPos,
                         elementControllers = elementControllers,
@@ -452,7 +480,8 @@ fun EditorInputLayer(
                         shapeAvailable = shapeViewModel != null,
                         hitTarget = hitTarget,
                         touchSlop = touchSlop,
-                        tapCount = tapCount
+                        tapCount = tapCount,
+                        placementActive = placementActive
                     )
 
                     // element 조작 실행 상태 (drag-loop 가드 holder) — 어댑터-local.
@@ -493,7 +522,8 @@ fun EditorInputLayer(
                         edgeBandPx = edgeBandPx,
                         density = edgeScrollDensity,
                         session = elementSession,
-                        textSession = textSession
+                        textSession = textSession,
+                        placementSession = placementSession
                     )
                     state = downTransition.newState
 
@@ -537,6 +567,7 @@ fun EditorInputLayer(
                                 density = edgeScrollDensity,
                                 session = elementSession,
                                 textSession = textSession,
+                                placementSession = placementSession,
                                 phase = PumpPhase.FirstDeadlineBounded
                             )
                         }
@@ -571,7 +602,8 @@ fun EditorInputLayer(
                                 edgeBandPx = edgeBandPx,
                                 density = edgeScrollDensity,
                                 session = elementSession,
-                                textSession = textSession
+                                textSession = textSession,
+                                placementSession = placementSession
                             )
                             val afterTimeout = timeoutTransition.newState
                             // 손을 떼지 않고 이어지는 드래그 게이트 — long-press 유지 드래그로
@@ -637,10 +669,17 @@ fun EditorInputLayer(
                                 density = edgeScrollDensity,
                                 session = elementSession,
                                 textSession = textSession,
+                                placementSession = placementSession,
                                 phase = PumpPhase.SecondUnbounded
                             )
                         } finally {
                             endSelectionDrag(textSession)
+                            // 펌프 코루틴이 취소되면(pointerInput key 변경 · composition 이탈) 엔진은
+                            //   PlacementCancel 을 내지 않는다 — 손가락 없는 고스트가 남지 않게 여기서 거둔다
+                            //   (정상 종료·취소로 세션이 이미 비활성이면 무동작).
+                            if (placementSession.cancel()) {
+                                placementSession.onGhostClear()
+                            }
                         }
                     }
                     // 더블탭·트리플탭 escalation — (5) 를 거치지 않고(SingleTouch 를 즉시 이탈)
@@ -655,6 +694,76 @@ fun EditorInputLayer(
     ) { _, constraints ->
         // 자체 자식 0 — placement 만 담당 (gesture 만 처리하는 invisible Layer).
         layout(constraints.maxWidth, constraints.maxHeight) { /* no children */ }
+    }
+}
+
+/**
+ * 이미지 배치 고스트 끌기의 점 — 고스트 페이지와 그 페이지 기준 page-local 중심점.
+ *
+ * [point] 는 페이지 밖일 수 있다(좌우 회색 · 문서 위·아래 밖의 끌기 — 음수 포함). 페이지 안으로 붙이는
+ * 것은 배치 산식(`ImagePlacement.place`)의 몫이다.
+ *
+ * @property pageId 고스트 페이지.
+ * @property point [pageId] 기준 page-local EMU 중심점 (무절단).
+ */
+internal data class PlacementPoint(
+    val pageId: PageId,
+    val point: PointEMU
+)
+
+/**
+ * 이미지 배치 고스트 끌기 실행 상태 holder — gesture 1회 수명의 어댑터-local 캐시.
+ *
+ * 순수 엔진은 배치 액션(`PlacementStart` / `PlacementMove` / `PlacementEnd` / `PlacementCancel`)만
+ * 산출하고, 누르기가 페이지 안에서 시작했는지(활성)와 마지막 점은 이 holder 가 보유한다. 전이는 순수
+ * 메서드이며 콜백 호출은 액션 실행부가 반환값을 보고 한다.
+ *
+ * - [start] — 시작 점이 있으면(페이지 안 누르기) 활성 + 그 점을 돌려준다. 없으면 비활성 — 이 gesture 의
+ *   이후 이동·종료는 아무것도 내지 않는다(밖에서 눌러 안으로 끌어 들어와도 고스트를 만들지 않는다).
+ * - [move] — 활성이고 점이 있으면 마지막 점을 갱신하고 돌려준다. 점이 없으면(빈 문서 · owner 미발견)
+ *   그 프레임을 건너뛴다(마지막 점 유지).
+ * - [end] — 활성이면 비활성으로 바꾸고 마지막 점(확정 인자)을 돌려준다.
+ * - [cancel] — 활성이었는지를 돌려주고 비활성으로 바꾼다(호출자가 true 일 때 고스트를 거둔다).
+ *
+ * @property onGhost 고스트 갱신 콜백 (호출자 제공 — 액션 실행부가 부른다).
+ * @property onGhostClear 고스트만 거두는 콜백.
+ * @property onCommit 배치 확정 콜백.
+ */
+internal class PlacementGestureSession(
+    val onGhost: (PageId, PointEMU) -> Unit = { _, _ -> },
+    val onGhostClear: () -> Unit = {},
+    val onCommit: (PageId, PointEMU) -> Unit = { _, _ -> }
+) {
+    /** 누르기가 페이지 안에서 시작해 아직 끝나지 않았는지. */
+    var active: Boolean = false
+        private set
+
+    /** 마지막 고스트 점 (비활성이면 의미 없음). */
+    var last: PlacementPoint? = null
+        private set
+
+    fun start(point: PlacementPoint?): PlacementPoint? {
+        active = point != null
+        last = point
+        return point
+    }
+
+    fun move(point: PlacementPoint?): PlacementPoint? {
+        if (!active || point == null) return null
+        last = point
+        return point
+    }
+
+    fun end(): PlacementPoint? {
+        if (!active) return null
+        active = false
+        return last
+    }
+
+    fun cancel(): Boolean {
+        val wasActive = active
+        active = false
+        return wasActive
     }
 }
 
@@ -1290,11 +1399,19 @@ internal fun shouldTick(
  * 실 포인터 이벤트를 [GestureEvent] 로 분류하는 공용 산식 — 정상 펌프 프레임과 가장자리 tick
  * race 중 실 이벤트가 도착한 프레임이 이 함수 하나를 공유한다(DRY, 두 경로가 같은 규칙으로
  * 분류돼야 한다).
+ *
+ * 시스템 터치 취소([isSystemPointerCancel] — 모든 포인터가 떨어졌고 그 떨어짐이 이미 소비됨)는 손 뗌보다
+ * 먼저 [GestureEvent.Cancel] 로 분류한다 — 엔진의 취소 전이가 진행 중 조작을 확정 대신 끝낸다(배치 끌기는
+ * 고스트만 거둠, element 변형은 원복, tap 대기는 무동작). 손 뗌으로 분류하면 시스템이 끊은 조작이 그
+ * 자리에서 확정된다. 이 노드는 hit 경로의 맨 아래(자식 없음)이고 상위 노드에 pointer input 이 없으며 Main
+ * pass 에서 받으므로, 실제 손 뗌의 떨어짐을 이 판정보다 먼저 소비하는 노드가 없다 — 그래서 소비 표지로
+ * 취소를 가를 수 있다.
  */
 internal fun classifyGestureEvent(awaited: PointerEvent): Pair<PointerInputChange, GestureEvent> {
     val change = awaited.changes.first()
     val pressedCount = awaited.changes.count { it.pressed }
     val gestureEvent = when {
+        awaited.isSystemPointerCancel() -> GestureEvent.Cancel
         pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPointPx())
         pressedCount >= 2 -> GestureEvent.MultiFingerMove(
             centroid = awaited.calculateCentroid(useCurrent = true).toPointPx(),
@@ -1380,6 +1497,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     density: Float,
     session: ElementManipulationSession,
     textSession: TextSelectionGestureSession,
+    placementSession: PlacementGestureSession,
     phase: PumpPhase = PumpPhase.SecondUnbounded
 ): GestureState {
     var state = initial
@@ -1435,6 +1553,10 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             gestureEvent = classified.second
         }
 
+        if (BuildConfig.DEBUG && event != null && gestureEvent is GestureEvent.Cancel) {
+            // 실 이벤트가 취소로 분류된 프레임 = 시스템 터치 취소(선택 드래그 abort 의 합성 Cancel 은 event == null).
+            Log.d(TAG, "classify system cancel state=${state::class.simpleName}")
+        }
         val transition = engine.process(state, gestureEvent, ctx)
         executeActions(
             actions = transition.actions,
@@ -1460,6 +1582,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             density = density,
             session = session,
             textSession = textSession,
+            placementSession = placementSession,
             event = event
         )
         state = transition.newState
@@ -1491,6 +1614,9 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 3. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료(소비 없이 —
  *      이후 모든 포인터가 떨어질 때까지 남은 입력을 흡수하며 viewport 는 반응하지 않는다).
+ *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
+ *      [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 그리던 획을 버리고, 다음 터치는 새
+ *      gesture 로 시작한다.
  *    - **drag** → [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
  *      로 매 프레임 owner-local 로 사상해 절단 없이 continueLiveStroke 한다 — page 밖(음수 포함)
  *      좌표도 그대로 누적된다 — 문서 위 · 아래 밖 프레임도 같다(보이지 않는 구간의 점도 누적해 밖으로
@@ -1523,6 +1649,9 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 3. **up frame** — [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
  *    호출. [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch 0 — ERASER
  *    stroke 자체가 Document 에 추가되지 않음 (라인 지우개 의미 정합).
+ * 4. **시스템 터치 취소 프레임**([isSystemPointerCancel]) — [HandwritingViewModel.cancelLiveStroke] 후
+ *    gesture 종료. 커서는 ERASER 분기를 감싼 `finally` 의 [HandwritingViewModel.clearEraserCursor] 가
+ *    내리고, 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
  *
  * **radius 산출**: `eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`.
  * baseWidth 는 typography point 단위 (PenConfig) — `* 2f` 는 라인 지우개 hit-test radius 정의이자
@@ -1533,7 +1662,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * [HandwritingViewModel.continueLiveStroke] / [HandwritingViewModel.endLiveStroke] 를 호출하지
  * 않으므로 [HandwritingViewModel.liveStroke] state 는 ERASER stroke 동안 `null` 보존(진행 중
  * stroke 없음)이나, [HandwritingViewModel.eraserCursor] state 는 drag 진행 중 시각 피드백을 위해
- * 위 1~3 의 흐름으로 갱신된다.
+ * 위 1~4 의 흐름으로 갱신된다.
  *
  * **정합** — eraseStrokeElementsAt / updateEraserCursor 의 좌표 인자는 page-local EMU
  * (firstHit.point.x / firstHit.point.y / hit.point.x / hit.point.y) — content pixel 사용 0.
@@ -1706,6 +1835,17 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             return
         }
 
+        // 시스템 터치 취소 → 그리던 획을 버리고 gesture 종료. 손 뗌 판정(changedToUp — 미소비 떨어짐만 본다)
+        //   보다 먼저 본다 — 그러지 않으면 이 프레임이 이동으로 처리되어 획이 끝나지 않은 채 남고, 다음 터치가
+        //   그 획에 이어 붙는다.
+        if (event.isSystemPointerCancel()) {
+            handwritingViewModel.cancelLiveStroke()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runStrokePath cancelLiveStroke: system pointer cancel")
+            }
+            return
+        }
+
         // 1-finger 만 — change 추적.
         val change = event.changes.first()
 
@@ -1793,6 +1933,9 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
  *      + gesture 종료(소비 없이 — 이후 모든 포인터가 떨어질 때까지 남은 입력을 흡수하며 viewport 는
  *      반응하지 않는다).
+ *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
+ *      [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 커서는 호출부([runStrokePath] ERASER 분기)의
+ *      `finally` 가 내리고, 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
  *    - **drag, hit.pageId == targetPageId** → 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
  *      호출 직후 **같은 인자**로 [HandwritingViewModel.updateEraserCursor] 호출.
  *    - **drag, hit.pageId != targetPageId** (owner band 이탈 프레임) → 지우기·커서 갱신을 모두
@@ -1897,6 +2040,17 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             handwritingViewModel.clearEraserCursor()
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "runEraserPath cancelLiveStroke: 2-finger detected mid-stroke")
+            }
+            return
+        }
+
+        // 시스템 터치 취소 → 라이브 상태를 정리하고 gesture 종료. 지우개 커서는 이 경로를 감싼 호출부의
+        //   finally 가 내린다. 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다(두 번째 손가락
+        //   처분과 같다).
+        if (event.isSystemPointerCancel()) {
+            handwritingViewModel.cancelLiveStroke()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runEraserPath cancelLiveStroke: system pointer cancel")
             }
             return
         }
@@ -2097,6 +2251,88 @@ internal fun dispatchTapAtContentPixel(
 }
 
 /**
+ * 이미지 배치 누르기의 시작 점 — 누른 곳이 페이지 사각형 안이면 그 페이지와 page-local 점, 밖이면
+ * null(그 gesture 는 배치하지 않는다 — 페이지 밖 누르기 무시).
+ *
+ * "문서 밖인가" 는 band 판정 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 null 이, 좌우
+ * 회색은 [isTapOutsidePageRect] 가 가린다 — 도형 그리기 시작 게이트와 같은 판정이다.
+ */
+internal fun resolvePlacementStart(
+    documentProvider: () -> Document,
+    resolver: InputCoordinateResolver,
+    contentX: Float,
+    contentY: Float,
+    dpi: Float,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float
+): PlacementPoint? {
+    val hit = resolver.contentPixelToPageLocalEMU(
+        document = documentProvider(),
+        contentX = contentX,
+        contentY = contentY,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    ) ?: return null
+    val outside = isTapOutsidePageRect(
+        documentProvider = documentProvider,
+        resolver = resolver,
+        pageId = hit.pageId,
+        contentX = contentX,
+        contentY = contentY,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    )
+    return if (outside) null else PlacementPoint(hit.pageId, hit.point)
+}
+
+/**
+ * 이미지 배치 끌기의 점 — 포인터가 놓인 세로 band 의 페이지(문서 위·아래 밖이면 가까운 끝 페이지)와 그
+ * 페이지 기준 무절단 page-local 점. 빈 문서거나 그 페이지를 찾지 못하면 null(그 프레임을 건너뛴다).
+ *
+ * 페이지는 element 이동이 쓰는 [pointerBandOf] 로 고른다 — "문서 밖 포인터는 가까운 끝 페이지" 규칙
+ * (ADR-0172)을 두 곳에 두지 않는다. 점은 [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU] 로
+ * 자르지 않고 낸다 — 좌우 회색이나 문서 밖에서도 벗어난 축만 배치 산식이 페이지 변에 붙이고 다른 축은
+ * 포인터를 따른다.
+ */
+internal fun resolvePlacementMove(
+    documentProvider: () -> Document,
+    resolver: InputCoordinateResolver,
+    contentX: Float,
+    contentY: Float,
+    dpi: Float,
+    transformStateProvider: () -> TransformState,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float
+): PlacementPoint? {
+    val pointerGlobal = resolver.contentPixelToContentGlobalEMU(
+        document = documentProvider(),
+        contentX = contentX,
+        contentY = contentY,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    ) ?: return null
+    val pageId = pointerBandOf(pointerGlobal, documentProvider, resolver, dpi) ?: return null
+    val point = resolver.contentPixelToOwnerPageLocalEMU(
+        document = documentProvider(),
+        contentX = contentX,
+        contentY = contentY,
+        ownerPageId = pageId,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
+    ) ?: return null
+    return PlacementPoint(pageId, point)
+}
+
+/**
  * hit 이 성립한 지점이 그 페이지 사각형의 좌우 밖인지 — [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU]
  * (clamp 없음)의 X 를 그 페이지 폭과 비교한다. [Document.findPage] 가 null 이면(production 도달
  * 불가 — [pageId] 는 같은 문서에서 나온 hit 의 소속 page 다) false 를 반환한다.
@@ -2283,6 +2519,9 @@ internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boole
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [ShapeViewModel.cancelDrawing] + gesture 종료(소비 없이 — 이후 모든
  *      포인터가 떨어질 때까지 남은 입력을 흡수하며 viewport 는 반응하지 않는다).
+ *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
+ *      [ShapeViewModel.cancelDrawing] + gesture 종료. 그리던 도형을 버리고, 다음 터치는 새 gesture 로
+ *      시작한다.
  *    - **drag** → [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
  *      로 owner-local 무clamp 사상 뒤 owner page 사각형(`ownerPageRectEmu`)으로 축별
  *      `clampTo` — 이탈한 축만 경계에 고정되고 다른 축은 포인터를 그대로 따른다(in-band 는
@@ -2427,6 +2666,15 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             return
         }
 
+        // 시스템 터치 취소 → 그리던 도형을 버리고 gesture 종료(손 뗌 판정보다 먼저 — runStrokePath 와 같은 이유).
+        if (event.isSystemPointerCancel()) {
+            shapeViewModel.cancelDrawing()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runShapePath cancelDrawing: system pointer cancel")
+            }
+            return
+        }
+
         // 1-finger 만 — change 추적.
         val change = event.changes.first()
 
@@ -2497,8 +2745,9 @@ private fun ownerPageRectEmu(documentProvider: () -> Document, pageId: PageId): 
  *   [ViewportCalculator.constrainTransform]) 적용 + [onViewportTransform] 콜백 + consume. 1-finger pan
  *   (`factor=1f`)과 2-finger zoom + pan 이 모두 본 액션으로 합류한다(viewport 변형 단일 합류 지점).
  *   2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는 [change] 를 consume 한다.
- * - `ElementCancel` → cancelTransform(원복). consume 0 — 직후 같은 프레임에서 합성되는
- *   `ViewportTransform` 이 입력을 consume 한다(2-finger 흡수).
+ * - `ElementCancel` → cancelTransform(원복). consume 0 — 2-finger 승격이면 직후 같은 프레임에서 합성되는
+ *   `ViewportTransform` 이 입력을 consume 하고(2-finger 흡수), 시스템 터치 취소([GestureEvent.Cancel])면
+ *   떨어짐이 이미 소비된 채 도착한다.
  * - `Deselect` → deselectAll + `dispatchTapAtContentPixel`(해제 + 커서이동) → consume
  *   (`TextTap` 과 동일하게 실효 커서 배치를 확정).
  * - `ElementContextMenu` / `TextLongPress` / `ElementDeselect` → 실행(신호 emit / `SelectWordAt`
@@ -2541,6 +2790,7 @@ private fun executeActions(
     density: Float,
     session: ElementManipulationSession,
     textSession: TextSelectionGestureSession,
+    placementSession: PlacementGestureSession,
     event: PointerEvent? = null
 ) {
     for (action in actions) {
@@ -2580,7 +2830,8 @@ private fun executeActions(
             }
 
             is GestureAction.ElementCancel -> {
-                // 2-finger conflict 종료 — 원복. consume 0 — 같은 프레임 합성 ViewportTransform 이 consume.
+                // 2-finger 승격 · 시스템 터치 취소 — 원복. consume 0 — 2-finger 승격이면 같은 프레임 합성
+                //   ViewportTransform 이 consume, 시스템 취소면 떨어짐이 이미 소비된 채 도착한다.
                 session.activeController?.cancelTransform()
             }
 
@@ -2742,6 +2993,54 @@ private fun executeActions(
                 // 산출되지 않는다(Touch & !fingerAsPenEnabled 만 펌프 진입). defensive no-op.
                 if (BuildConfig.DEBUG) {
                     Log.w(TAG, "executeActions: pre-gate 전담 액션이 엔진 펌프에서 산출됨 — $action")
+                }
+            }
+
+            // ── Image placement (배치 모드 고스트 끌기) ─────────────────────────────────
+            is GestureAction.PlacementStart -> {
+                // 누르기 — 페이지 사각형 안이면 세션 활성 + 고스트, 밖(문서 밖 · 좌우 회색)이면 이 gesture
+                //   전체 비활성(이후 끌어 들어와도 고스트를 만들지 않는다). down 은 어느 쪽이든 소비한다.
+                val start = resolvePlacementStart(
+                    documentProvider = documentProvider,
+                    resolver = inputCoordinateResolver,
+                    contentX = action.pos.x,
+                    contentY = action.pos.y,
+                    dpi = dpi,
+                    transformStateProvider = transformStateProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider
+                )
+                placementSession.start(start)?.let { placementSession.onGhost(it.pageId, it.point) }
+                change.consume()
+            }
+            is GestureAction.PlacementMove -> {
+                val point = if (placementSession.active) {
+                    resolvePlacementMove(
+                        documentProvider = documentProvider,
+                        resolver = inputCoordinateResolver,
+                        contentX = action.pos.x,
+                        contentY = action.pos.y,
+                        dpi = dpi,
+                        transformStateProvider = transformStateProvider,
+                        transformOriginScreenXProvider = transformOriginScreenXProvider,
+                        transformOriginScreenYProvider = transformOriginScreenYProvider
+                    )
+                } else {
+                    null
+                }
+                placementSession.move(point)?.let { placementSession.onGhost(it.pageId, it.point) }
+                change.consume()
+            }
+            GestureAction.PlacementEnd -> {
+                placementSession.end()?.let { placementSession.onCommit(it.pageId, it.point) }
+                change.consume()
+            }
+            GestureAction.PlacementCancel -> {
+                // 고스트만 거둔다(배치 모드 유지). consume 0 — 2-finger 승격이면 같은 프레임의
+                //   ViewportTransform 이 입력을 consume 하고, 시스템 터치 취소면 떨어짐이 이미 소비된 채
+                //   도착한다(ElementCancel 과 같은 처분).
+                if (placementSession.cancel()) {
+                    placementSession.onGhostClear()
                 }
             }
 

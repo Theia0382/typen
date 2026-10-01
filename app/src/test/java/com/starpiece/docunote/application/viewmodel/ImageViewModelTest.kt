@@ -1,8 +1,6 @@
 package com.starpiece.docunote.application.viewmodel
 
 import android.content.ContentResolver
-import android.graphics.BitmapFactory
-import android.net.Uri
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.Document
@@ -22,9 +20,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
 import io.mockk.slot
-import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -34,13 +30,9 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import java.io.ByteArrayInputStream
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -104,11 +96,9 @@ import org.junit.Test
  * dispatch 정확성만 검증.
  * - **transform 제스처 입력 배선 / drag 중 비동기 누적 race** — transform 메서드 직접 호출
  * (제스처 미경유) 로 검증하며, 입력 배선 + 누적 정책은 입력 영역.
- * - **`insertImage` 의 SAF byte 파이프라인** — Content URI → InputStream → media/ sink 등록의
- *   IO 세부는 별도 영역. `insertImage` 가 dispatch 하는 [EditorCommand.AddOverlay] 의
- *   `target` 이 `Target.CaretDisplayPage`(해상형) 인지는 아래 ①-d 구동기 불변 leg 가
- *   검증한다 — 실 해상 결과(표시 권위 pageId 산출)는 도메인 가드
- *   [com.starpiece.docunote.domain.editor.AddOverlayCaretDisplayTargetGuardTest] 가 대조한다.
+ * - **이미지 삽입(배치 모드)** — 준비 · 고스트 · 확정 · 취소는 실 [EditorViewModel] · 실 엔진으로
+ *   결선한 [ImageViewModelPlacementTest] 가 검증한다(이 클래스는 [EditorViewModel] · [ImageEngine] 이
+ *   mock 이라 삽입 결과를 관측하지 못한다).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ImageViewModelTest : BaseTest() {
@@ -710,72 +700,6 @@ class ImageViewModelTest : BaseTest() {
  assertEquals(expectedSource.mimeType, actual.mimeType)
  assertEquals(expectedTransform, actual.transform)
  assertEquals(expectedStyle, actual.style)
- }
-
- // ========================================
- // ①-d 구동기 불변 leg — insertImage 가 dispatch 하는 target 은 CaretDisplayPage
- // ========================================
-
- /**
- * **①-d 구동기 불변 leg** — 신 D3=B2 의 실 수리 사슬(`EditorScreen` → [ImageViewModel] →
- * `dispatch`)을 구동기 교체 없이 그대로 재는 leg. `insertImage` 가 dispatch 하는
- * [EditorCommand.AddOverlay] 의 `target` 이 `Target.CaretDisplayPage` (해상형) 임을
- * 단언한다 — ViewModel 은 pageId 를 넘기지 않고, 산출 권위 표지만 dispatch 인자로
- * 전달한다. 그 표지가 실제로 올바른 pageId 로 해상되는지는 도메인 가드
- * ([com.starpiece.docunote.domain.editor.AddOverlayCaretDisplayTargetGuardTest])
- * 가 대조한다 — 이 test 는 `editorViewModel` 이 mockk 라 실 해상을 수행하지 않는다.
- *
- * `BitmapFactory.decodeByteArray` 는 [mockkStatic] 로 치환해 `Options.outWidth`/
- * `outHeight` 만 채워 넣는다(실 픽셀 디코딩은 이 test 의 관심사가 아니다). `insertImage` 의
- * 성공 콜백을 [CountDownLatch] 로 대기해, `Dispatchers.IO` 로의 진짜 스레드 홉이 있어도
- * dispatch 가 관측 가능한 시점까지 결정론적으로 블록한다.
- */
- @Test
- fun `insertImage — dispatch 되는 AddOverlay 의 target 은 CaretDisplayPage (구동기 불변 leg)`() {
- // Arrange — SAF read 성공 경로.
- val uri = mockk<Uri>(relaxed = true)
- val rawBytes = byteArrayOf(1, 2, 3, 4)
- every { contentResolver.getType(uri) } returns "image/png"
- every { contentResolver.openInputStream(uri) } returns ByteArrayInputStream(rawBytes)
-
- mockkStatic(BitmapFactory::class)
- every {
- BitmapFactory.decodeByteArray(any(), any(), any(), any())
- } answers {
- val options = arg<BitmapFactory.Options>(3)
- options.outWidth = 800
- options.outHeight = 600
- null
- }
-
- val builtElement = imageElementAt(left = 0, top = 0, right = 800, bottom = 600)
- every {
- imageEngine.buildImage(any(), any(), any(), any(), any())
- } returns builtElement
-
- val captured = slot<EditorCommand.AddOverlay>()
- every { editorViewModel.dispatch(capture(captured)) } returns Unit
-
- val latch = CountDownLatch(1)
-
- try {
- // Act
- imageViewModel.insertImage(uri) { latch.countDown() }
- assertTrue(
- "insertImage 콜백이 시간 내 완료돼야 함",
- latch.await(5, TimeUnit.SECONDS)
- )
-
- // Assert — ViewModel 은 pageId 를 넘기지 않고 dispatch 시점 도메인 해상 표지만 전달.
- verify(exactly = 1) { editorViewModel.dispatch(any<EditorCommand.AddOverlay>()) }
- assertEquals(
- EditorCommand.AddOverlay.Target.CaretDisplayPage,
- captured.captured.target
- )
- assertEquals(builtElement, captured.captured.element)
- } finally {
- unmockkStatic(BitmapFactory::class)
- }
  }
 
  // ========================================

@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
+import com.starpiece.docunote.presentation.compose.util.rememberSystemPointerCancelLatch
 
 /** SV 2D 면 높이 (폭은 호출부 `fillMaxWidth()`). */
 private val SvFieldHeight = 160.dp
@@ -86,6 +88,9 @@ private fun rgbToHsv(rgb: Int): FloatArray {
  *
  * 제스처당 1회 [onColorChanged] commit — 드래그 중에는 로컬 상태만 갱신하고, 제스처가
  * 끝나는 시점(Hue 슬라이더 `onValueChangeFinished` / SV 면 pointer-up)에 단 한 번 emit 한다.
+ * 시스템 터치 취소로 끝난 제스처는 emit 하지 않고 끌기 전 값으로 돌아온다 — SV 면은
+ * [isSystemPointerCancel] 로 그 제스처를 끝내고, Hue 슬라이더는 취소에서도 `onValueChangeFinished` 를
+ * 부르므로 바깥의 `SystemPointerCancelLatch` 가 그 끝을 가른다.
  * `remember(color)` 로 로컬 드래그 상태 key 를 잡아, 외부에서 [color] 가 바뀌면(편집 카드
  * 재열기 등) 진행 중이던 stale 드래그를 폐기하고 새 base 로 재정렬한다 — `InsertTab.kt` 의
  * 선 두께 Slider 선례(`remember(currentShapeStyle)`)와 동일 의미론.
@@ -142,6 +147,9 @@ internal fun HsvColorField(
     val baseSatValue = remember(color) { rgbToHsv(maskedColor) }
 
     var draggingHue by remember(color) { mutableStateOf<Float?>(null) }
+    // 시스템 터치 취소로 끝난 hue 끌기는 커밋하지 않는다 — Slider 는 취소에서도 onValueChangeFinished 를
+    //   부르므로 바깥 래치가 취소를 먼저 관찰한다(SV 면의 취소 처분과 같은 원리).
+    val hueCancelLatch = rememberSystemPointerCancelLatch()
     var draggingSat by remember(color) { mutableStateOf<Float?>(null) }
     var draggingVal by remember(color) { mutableStateOf<Float?>(null) }
 
@@ -164,25 +172,40 @@ internal fun HsvColorField(
                 onColorChanged(hsvToRgb(hue, finalSat, finalVal))
                 draggingSat = null
                 draggingVal = null
+            },
+            // 시스템 터치 취소 — 끌던 미리보기를 버리고 적용하지 않는다(끌기 전 색으로 돌아온다).
+            onGestureCancel = {
+                draggingSat = null
+                draggingVal = null
             }
         )
         Slider(
             value = hue,
             onValueChange = { draggingHue = it },
             onValueChangeFinished = {
-                val finalHue = draggingHue ?: hue
-                hueState = finalHue
-                onColorChanged(hsvToRgb(finalHue, sat, value))
-                draggingHue = null
+                if (!hueCancelLatch.takeCancelled()) {
+                    val finalHue = draggingHue ?: hue
+                    hueState = finalHue
+                    onColorChanged(hsvToRgb(finalHue, sat, value))
+                }
+                draggingHue = null  // 시스템 취소면 커밋 없이 끌기 전 hue 로
             },
             valueRange = 0f..360f,
-            modifier = Modifier
+            modifier = hueCancelLatch.modifier
                 .fillMaxWidth()
                 .testTag("palettePicker-hue")
         )
     }
 }
 
+/**
+ * 채도(가로) · 명도(세로 반전) 2D 면. 누른 포인터를 따라 [onDrag] 로 미리보기만 바꾸고, 손을 떼면
+ * [onGestureEnd] 로 확정한다. 끄는 도중 시스템이 터치를 취소하면(모든 포인터가 떨어졌고 그 떨어짐이 이미
+ * 소비됨 — [isSystemPointerCancel]) 확정하지 않고 [onGestureCancel] 로 그 제스처를 끝낸다 — 취소를
+ * 끝으로 보지 않으면 루프가 다음 터치까지 이어져 그 터치의 down 이 사라지고 끌던 색이 그때 적용된다.
+ * 이 면 위 hit 경로에는 떨어짐을 소비하는 노드가 없어(창 루트의 바깥 탭 관찰자는 소비하지 않고, 자식 thumb
+ * 에는 pointer input 이 없다) 실제 손 뗌은 미소비로 도착한다.
+ */
 @Composable
 private fun SvField(
     hue: Float,
@@ -190,6 +213,7 @@ private fun SvField(
     value: Float,
     onDrag: (sat: Float, value: Float) -> Unit,
     onGestureEnd: () -> Unit,
+    onGestureCancel: () -> Unit,
 ) {
     BoxWithConstraints(
         modifier = Modifier
@@ -215,8 +239,15 @@ private fun SvField(
                     }
                     report(down.position.x, down.position.y)
 
+                    var cancelled = false
                     while (true) {
                         val event = awaitPointerEvent()
+                        // 시스템 터치 취소는 손 뗌 판정보다 먼저 본다(취소의 떨어짐은 이미 소비돼 있어
+                        //   changedToUp 이 거짓이다).
+                        if (event.isSystemPointerCancel()) {
+                            cancelled = true
+                            break
+                        }
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                         // changedToUp() 은 !isConsumed 를 함께 검사한다 — consume() 보다 먼저
                         // 판정해야 한다(순서 반대 시 up 판정이 항상 false 로 무너진다).
@@ -225,7 +256,7 @@ private fun SvField(
                         report(change.position.x, change.position.y)
                         if (isUp) break
                     }
-                    onGestureEnd()
+                    if (cancelled) onGestureCancel() else onGestureEnd()
                 }
             }
     ) {
@@ -237,6 +268,7 @@ private fun SvField(
                 .size(SvThumbDiameter)
                 .clip(CircleShape)
                 .border(2.dp, if (value > 0.5f) Color.Black else Color.White, CircleShape)
+                .testTag("palettePicker-sv-thumb")
         )
     }
 }
@@ -280,8 +312,8 @@ private const val HexFieldErrorMessage = "6자리 RRGGBB 형식이 아닙니다"
 /**
  * HEX 입력 필드 — 6자리 `RRGGBB` + 선행 `#` 표시.
  *
- * 유효 6자리가 되는 순간 [onColorChanged] 를 즉시 commit 한다(HSV 면·슬라이더의 "제스처 종료 =
- * commit" 과 같은 축 — 여기서는 "6번째 문자 입력 = commit"). 값 멱등 게이트(파싱값이 직전
+ * 유효 6자리가 되는 순간 [onColorChanged] 를 즉시 commit 한다(HSV 면·슬라이더의 "손을 떼어 끝난
+ * 제스처 = commit" 과 같은 축 — 여기서는 "6번째 문자 입력 = commit"). 값 멱등 게이트(파싱값이 직전
  * commit 과 같으면 재emit 하지 않음)가 필터 탈락 문자 입력·같은 값 재타이핑을 걸러낸다. 6자를
  * 넘는 편집(중간 삽입 포함)은 절사하지 않고 [HexInputTransformation] 이 **거부**한다 — 필드
  * 상태를 그대로 두어 사용자가 치지 않은 6자리가 뜻하지 않게 commit 되는 것을 막는다

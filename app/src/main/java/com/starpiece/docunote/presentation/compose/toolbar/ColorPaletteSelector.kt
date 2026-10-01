@@ -92,7 +92,8 @@ private enum class PaletteModalMode { GRID, CUSTOM }
  * 양쪽이 이를 호출해, 닫힘 한 번이 기록 최대 한 번으로 수렴한다. 편집 카드의 확정
  * ([CustomColorPickerPopup] 의 `onPickerCommit`)은 `paletteMode == CUSTOM` 일 때만 적용하고
  * 대기값에 반영한다 — `dismissPalette` 가 모드를 먼저 비우므로, 닫힘 요청 뒤 창이 실제로
- * 제거되기 전에 도착하는 확정(포인터 취소로 끝나는 드래그 등)은 적용도 기록도 하지 않는다.
+ * 제거되기 전에 도착하는 확정(닫힘 요청과 같은 틈에 손을 떼어 끝난 드래그 등)은 적용도 기록도 하지 않는다.
+ * 시스템 터치 취소로 끝난 드래그는 확정 자체를 내지 않는다(HSV 면 · hue 슬라이더 모두 — 끌기 전 값).
  *
  * **조건부 노출 게이트는 호출부 잔류** — ERASER 숨김·`FillType.SOLID` 게이트·border
  * non-null 등은 전부 호출부 콜백·분기가 소유하며 이 컴포넌트는 관여하지 않는다.

@@ -7,7 +7,7 @@ import com.starpiece.docunote.presentation.input.InputMode
 /**
  * 통합 순수 제스처 엔진의 기본 구현.
  *
- * [process] 는 8-arm FSM([GestureState]) × 입력 이벤트([GestureEvent]) 전이를 exhaustive 하게
+ * [process] 는 9-arm FSM([GestureState]) × 입력 이벤트([GestureEvent]) 전이를 exhaustive 하게
  * 판정한다. 부작용은 전혀 없다 — consume / timer / dispatch / `TransformState` 변이를 수행하지
  * 않으며, androidx 타입을 import 하지 않는다(순수성 게이트). 동일한 `(prev, event, ctx)` 입력은
  * 항상 동일한 [GestureTransition] 을 반환한다(참조 투명성).
@@ -30,6 +30,11 @@ import com.starpiece.docunote.presentation.input.InputMode
  * 의 손글씨 / 도형 분기는 pre-gate 가 그 모드의 첫 이벤트를 주입한 상황을 기술한 것이며, 실제로는
  * pre-gate 가 해당 이벤트를 손글씨·도형 경로로 직접 보내 이 분기 자체가 production 에서 도달되지
  * 않는다.
+ *
+ * 이미지 배치 모드는 예외다 — 어댑터가 [GestureContext.placementActive] 를 baking 해 손글씨·Mouse
+ * pre-gate 를 건너뛰고 `PointerDown` 을 엔진에 주입하면, [GestureState.Idle] 의 첫 분기가 포인터 종류와
+ * 무관하게 [GestureState.ImagePlacing] 을 연다. 배치 끌기를 엔진 상태로 두어 2-finger 승격 규칙을 그대로
+ * 쓴다.
  */
 class DefaultGestureEngine : GestureEngine {
 
@@ -58,6 +63,7 @@ class DefaultGestureEngine : GestureEngine {
             is GestureState.ShapeDrawing -> fromShapeDrawing(prev, event)
             is GestureState.ElementManipulating -> fromElementManipulating(prev, event)
             is GestureState.SelectionDragging -> fromSelectionDragging(prev, event)
+            is GestureState.ImagePlacing -> fromImagePlacing(prev, event)
         }
     }
 
@@ -88,8 +94,12 @@ class DefaultGestureEngine : GestureEngine {
     /**
      * 취소 신호([GestureEvent.Cancel]) — 진행 제스처를 종료(취소)하고 [GestureState.Idle] 로 복귀.
      *
-     * 진행 제스처의 취소 액션(`StrokeCancel` / `ShapeDrawCancel` / `ElementCancel` / `SelectionDragEnd`)을
+     * 진행 제스처의 취소 액션(`StrokeCancel` / `ShapeDrawCancel` / `ElementCancel` / `SelectionDragEnd` /
+     * `PlacementCancel`)을
      * 산출하며, 진행 제스처가 없으면 [GestureAction.None] 을 산출한다.
+     *
+     * 포괄 갈래 없이 상태를 전수 나열한다 — 새 상태가 추가되면 그 상태의 취소 처분을 정하지 않는 한
+     * 컴파일이 실패한다.
      */
     private fun cancelAll(prev: GestureState): GestureTransition {
         val action: GestureAction = when (prev) {
@@ -97,7 +107,11 @@ class DefaultGestureEngine : GestureEngine {
             is GestureState.ShapeDrawing -> GestureAction.ShapeDrawCancel
             is GestureState.ElementManipulating -> GestureAction.ElementCancel
             is GestureState.SelectionDragging -> GestureAction.SelectionDragEnd
-            else -> GestureAction.None
+            is GestureState.ImagePlacing -> GestureAction.PlacementCancel
+            is GestureState.Idle,
+            is GestureState.SingleTouch,
+            is GestureState.Panning,
+            is GestureState.ZoomPan -> GestureAction.None
         }
         return GestureTransition(GestureState.Idle, listOf(action))
     }
@@ -107,11 +121,16 @@ class DefaultGestureEngine : GestureEngine {
     /**
      * [GestureState.Idle] 전이.
      *
-     * [GestureEvent.PointerDown] 만 의미 있는 전이를 만든다(분기 순서 = 어댑터 pre-gate 순서):
-     * 1. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`ShapeDrawStart`).
-     * 2. 손글씨(Stylus / Eraser / 손가락-펜) → [GestureState.Handwriting] (`StrokeStart`).
-     * 3. Touch & !손가락-펜 → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
-     * 4. 그 외(Mouse / Unknown) → [GestureState.Idle] (`None`, 어댑터 skip).
+     * [GestureEvent.PointerDown] 만 의미 있는 전이를 만든다(2~5 의 순서 = 어댑터 pre-gate 순서):
+     * 1. [GestureContext.placementActive] → [GestureState.ImagePlacing] (`PlacementStart`) — 포인터 종류 무관.
+     * 2. [InputMode.ShapeDrawing] 모드 & `shapeAvailable` → [GestureState.ShapeDrawing] (`ShapeDrawStart`).
+     * 3. 손글씨(Stylus / Eraser / 손가락-펜) → [GestureState.Handwriting] (`StrokeStart`).
+     * 4. Touch & !손가락-펜 → [GestureState.SingleTouch] (의도 미확정 대기, 액션 없음).
+     * 5. 그 외(Mouse / Unknown) → [GestureState.Idle] (`None`, 어댑터 skip).
+     *
+     * 1 은 pre-gate 가 아니라 어댑터가 baking 한 컨텍스트다. 어댑터는 도형 pre-gate 를 이 컨텍스트보다 먼저
+     * 세우므로(손글씨·Mouse pre-gate 만 배치 모드에서 건너뛴다), 도형 모드와 배치 모드가 함께 켜진 down 은
+     * 엔진에 오지 않고 도형 그리기로 간다.
      *
      * 그 외 이벤트(Move / Up / Timeout)는 down 없는 상태이므로 no-op.
      */
@@ -120,6 +139,12 @@ class DefaultGestureEngine : GestureEngine {
             return noOp(GestureState.Idle)
         }
         return when {
+            ctx.placementActive ->
+                GestureTransition(
+                    GestureState.ImagePlacing(event.pos, event.pos),
+                    listOf(GestureAction.PlacementStart(event.pos))
+                )
+
             ctx.inputMode is InputMode.ShapeDrawing && ctx.shapeAvailable ->
                 GestureTransition(
                     GestureState.ShapeDrawing(event.pos, event.pos),
@@ -409,6 +434,34 @@ class DefaultGestureEngine : GestureEngine {
 
         is GestureEvent.PointerUp ->
             GestureTransition(GestureState.Idle, listOf(GestureAction.SelectionDragEnd))
+
+        else -> noOp(prev)
+    }
+
+    // ── ImagePlacing ─────────────────────────────────────────────────────────────
+
+    /**
+     * [GestureState.ImagePlacing] 전이 — 이미지 배치 고스트 끌기 진행.
+     *
+     * - [GestureEvent.PointerMove] → 잔류(같은 시작 위치), `PlacementMove`.
+     * - [GestureEvent.PointerUp] → [GestureState.Idle], `PlacementEnd` (확정).
+     *
+     * [GestureEvent.MultiFingerMove] / [GestureEvent.Cancel] 은 `process()` 상단에서 선처리되어
+     * `PlacementCancel` 을 산출한다(고스트만 거두고 배치 모드는 유지). 그 외(PointerDown / Timeout)는
+     * 정의되지 않은 입력이라 잔류(`None`) — 배치에는 long-press 의미가 없다.
+     */
+    private fun fromImagePlacing(
+        prev: GestureState.ImagePlacing,
+        event: GestureEvent
+    ): GestureTransition = when (event) {
+        is GestureEvent.PointerMove ->
+            GestureTransition(
+                GestureState.ImagePlacing(prev.startPos, event.pos),
+                listOf(GestureAction.PlacementMove(event.pos))
+            )
+
+        is GestureEvent.PointerUp ->
+            GestureTransition(GestureState.Idle, listOf(GestureAction.PlacementEnd))
 
         else -> noOp(prev)
     }
