@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -127,7 +128,8 @@ import kotlin.math.roundToInt
  * 거치지 않는다) · `Esc` · 부모(호출부) 생명주기의 `ON_PAUSE` 다. scrim 은 실 터치와 별개로
  * TalkBack 용 의미 동작 `onClick`(라벨 "닫기")도 낸다. 수명이 긴 관찰자(생명주기 관찰자 · 포인터
  * 판정 루프)도 닫힘 요청 콜백을 최신 참조로 부른다 — 호출부가 열린 동안 콜백을 바꿔도 첫
- * 컴포지션의 콜백에 묶이지 않는다. 다섯 수단 각각은 디버그 빌드에서 닫힘 사유 1줄을 남긴다
+ * 컴포지션의 콜백에 묶이지 않는다(창 전체 카드의 차이는 아래 "표시 방식" 절). 다섯 수단 각각은
+ * 디버그 빌드에서 닫힘 사유 1줄을 남긴다
  * ([logPaletteModalDismiss] — `back` · `escape` · `outside` · `pause` · `scrim-semantics`).
  *
  * # 양보(claim) 수명
@@ -139,9 +141,24 @@ import kotlin.math.roundToInt
  * 안의 `LocalLifecycleOwner` 는 창이 승계하는 활동의 것이라, 호출부(편집 화면)의 일시정지
  * 관찰자와 다른 소유자를 본다.
  *
- * @param onDismissRequest 위 닫기 수단 전부가 호출하는 닫힘 요청 콜백
+ * # 표시 방식 — 트리거 아래 카드 / 창 전체 카드
+ *
+ * [presentation] 이 [PaletteModalPresentation.FullWindow] 면(스포이드 카드) 같은 창 안에서 카드
+ * 성질만 바뀐다 — scrim(과 그 의미 동작 "닫기")을 그리지 않고, 카드 배치 없이 content 가 창 콘텐츠
+ * 전체를 채우며, 바깥 tap 닫기가 없다. Back · Esc 는 닫힘 요청 대신
+ * [PaletteModalPresentation.FullWindow.onStepBack] 을 부른다(디버그 사유 `back-step-back` ·
+ * `escape-step-back`). 창 속성 · 양보 · 루트 focus · 일시정지 닫힘은 그대로다 — 창이 다시
+ * 만들어지지 않으므로 표시 방식이 바뀌어도 양보가 끊기지 않는다. 표시 방식 판정은 최신 참조로
+ * 읽어, 열린 뒤 카드가 바뀌어도 첫 컴포지션의 표시 방식에 묶이지 않는다.
+ *
+ * 창 콘텐츠 루트의 화면 좌표는 두 표시 방식 모두에서 [LocalPaletteWindowOriginOnScreen] 로 content
+ * 에 준다 — 창 전체 카드가 자기 좌표를 따로 재면 교체 첫 프레임에 원점이 없어 dim 없는 프레임이
+ * 생기므로, 골격이 이미 잰 값을 쓴다.
+ *
+ * @param onDismissRequest 위 닫기 수단 전부가 호출하는 닫힘 요청 콜백 (창 전체 카드의 Back · Esc 제외)
  * @param onFocusClaimChanged 컴포지션 수명 동안의 양보 신호
- * @param content 창 안에 뜰 카드 콘텐츠(스와치 그리드 또는 커스텀 색 편집기)
+ * @param presentation 카드 표시 방식 — 기본은 트리거 아래 카드
+ * @param content 창 안에 뜰 카드 콘텐츠(스와치 그리드 · 커스텀 색 편집기 · 스포이드 카드)
  */
 @Composable
 internal fun PaletteModalWindow(
@@ -153,6 +170,23 @@ internal fun PaletteModalWindow(
     EditableFocusClaimHold(onFocusClaimChanged)
 
     val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    // 표시 방식의 최신 참조 — 같은 창에서 카드가 바뀌어도(격자 ↔ 스포이드) Back · Esc · 바깥 tap
+    // 판정이 첫 컴포지션의 표시 방식에 묶이지 않는다.
+    val currentPresentation by rememberUpdatedState(presentation)
+
+    /** Back · Esc 의 처분 — 창 전체 카드는 한 단계 뒤로, 그 밖은 닫힘 요청. */
+    fun stepBackOrDismiss(reason: String) {
+        when (val shown = currentPresentation) {
+            is PaletteModalPresentation.FullWindow -> {
+                logPaletteModalDismiss("$reason-step-back")
+                shown.onStepBack()
+            }
+            PaletteModalPresentation.AnchoredCard -> {
+                logPaletteModalDismiss(reason)
+                currentOnDismissRequest()
+            }
+        }
+    }
 
     val parentLifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(parentLifecycleOwner) {
@@ -191,10 +225,7 @@ internal fun PaletteModalWindow(
     val activityIme = WindowInsets.ime
 
     Dialog(
-        onDismissRequest = {
-            logPaletteModalDismiss("back")
-            currentOnDismissRequest()
-        },
+        onDismissRequest = { stepBackOrDismiss("back") },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -257,8 +288,7 @@ internal fun PaletteModalWindow(
                 .focusable()
                 .onKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                        logPaletteModalDismiss("escape")
-                        currentOnDismissRequest()
+                        stepBackOrDismiss("escape")
                         true
                     } else {
                         false
@@ -285,7 +315,8 @@ internal fun PaletteModalWindow(
                         }
                         val upPosition = released?.position ?: downPosition
                         val distance = (upPosition - downPosition).getDistance()
-                        if (singlePointer && !insideCardAtDown && distance <= viewConfiguration.touchSlop) {
+                        val anchoredCard = currentPresentation == PaletteModalPresentation.AnchoredCard
+                        if (anchoredCard && singlePointer && !insideCardAtDown && distance <= viewConfiguration.touchSlop) {
                             logPaletteModalDismiss("outside")
                             currentOnDismissRequest()
                         }
@@ -293,87 +324,100 @@ internal fun PaletteModalWindow(
                 }
                 .testTag("paletteModal-root"),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    // 창 frame 이 fitInsetsTypes = 0 으로 화면 전체가 되어 상태바 영역도 창
-                    // 콘텐츠에 든다 — scrim 만 상태바 인셋 패딩을 둬 그 영역을 비 dim 으로
-                    // 남긴다. 루트는 패딩하지 않는다(좌표계가 창 좌표와 같게 유지된다).
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    // dim 은 카드 배치와 같은 판정값(anchorInContent)에 묶는다 — 두 좌표가
-                    // 나오기 전 draw 는 투명하고, 나온 draw 에 dim 과 카드가 함께 그려진다.
-                    .then(
-                        if (anchorInContent != null) {
-                            Modifier.background(MaterialTheme.colorScheme.scrim.copy(alpha = PaletteModalScrimAlpha))
-                        } else {
-                            Modifier
-                        }
+            CompositionLocalProvider(LocalPaletteWindowOriginOnScreen provides contentOriginScreen) {
+                when (presentation) {
+                    PaletteModalPresentation.AnchoredCard -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            // 창 frame 이 fitInsetsTypes = 0 으로 화면 전체가 되어 상태바 영역도 창
+                            // 콘텐츠에 든다 — scrim 만 상태바 인셋 패딩을 둬 그 영역을 비 dim 으로
+                            // 남긴다. 루트는 패딩하지 않는다(좌표계가 창 좌표와 같게 유지된다).
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            // dim 은 카드 배치와 같은 판정값(anchorInContent)에 묶는다 — 두 좌표가
+                            // 나오기 전 draw 는 투명하고, 나온 draw 에 dim 과 카드가 함께 그려진다.
+                            .then(
+                                if (anchorInContent != null) {
+                                    Modifier.background(MaterialTheme.colorScheme.scrim.copy(alpha = PaletteModalScrimAlpha))
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .semantics {
+                                onClick(label = "닫기") {
+                                    logPaletteModalDismiss("scrim-semantics")
+                                    currentOnDismissRequest()
+                                    true
+                                }
+                            }
+                            .testTag("paletteModal-scrim"),
                     )
-                    .semantics {
-                        onClick(label = "닫기") {
-                            logPaletteModalDismiss("scrim-semantics")
-                            currentOnDismissRequest()
-                            true
+
+                    Layout(
+                        modifier = Modifier.fillMaxSize(),
+                        content = {
+                            Surface(
+                                shape = MenuDefaults.shape,
+                                color = MenuDefaults.containerColor,
+                                tonalElevation = MenuDefaults.TonalElevation,
+                                shadowElevation = MenuDefaults.ShadowElevation,
+                                modifier = Modifier
+                                    .testTag("paletteModal-card")
+                                    .onGloballyPositioned { coordinates ->
+                                        cardWindowRect = IntRect(
+                                            offset = coordinates.positionInWindow().round(),
+                                            size = coordinates.size,
+                                        )
+                                        if (BuildConfig.DEBUG) {
+                                            val screenRect = IntRect(
+                                                offset = coordinates.positionOnScreen().round(),
+                                                size = coordinates.size,
+                                            )
+                                            if (screenRect != lastLoggedCardScreenRect[0]) {
+                                                lastLoggedCardScreenRect[0] = screenRect
+                                                Log.d(
+                                                    "PaletteModal",
+                                                    "card top=${screenRect.top} bottom=${screenRect.bottom}" +
+                                                        " imeBottom=${lastPlacedImeBottom[0]} cardFocus=$cardHasFocus",
+                                                )
+                                            }
+                                        }
+                                    },
+                            ) {
+                                Column(modifier = Modifier.padding(vertical = PaletteModalCardVerticalPadding)) {
+                                    content()
+                                }
+                            }
+                        },
+                    ) { measurables, constraints ->
+                        val placeable = measurables.single().measure(Constraints())
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            val anchorRect = anchorInContent ?: return@layout
+                            val cardSize = IntSize(placeable.width, placeable.height)
+                            // 컨테이너는 창 콘텐츠 전체 크기다 — 키보드로 줄이지 않는다(이 창은
+                            // ADJUST_NOTHING). IME 가림은 imeBottomPx 인자로만 반영한다.
+                            val container = IntSize(constraints.maxWidth, constraints.maxHeight)
+                            val imeBottomPx = if (cardHasFocus) activityIme.getBottom(density) else 0
+                            val offset = placePaletteCard(
+                                anchor = anchorRect,
+                                card = cardSize,
+                                container = container,
+                                bottomMarginPx = bottomMarginPx,
+                                imeBottomPx = imeBottomPx,
+                                keyboardGapPx = keyboardGapPx,
+                            )
+                            lastPlacedImeBottom[0] = imeBottomPx
+                            placeable.placeRelative(offset.x, offset.y)
                         }
                     }
-                    .testTag("paletteModal-scrim"),
-            )
-
-            Layout(
-                modifier = Modifier.fillMaxSize(),
-                content = {
-                    Surface(
-                        shape = MenuDefaults.shape,
-                        color = MenuDefaults.containerColor,
-                        tonalElevation = MenuDefaults.TonalElevation,
-                        shadowElevation = MenuDefaults.ShadowElevation,
-                        modifier = Modifier
-                            .testTag("paletteModal-card")
-                            .onGloballyPositioned { coordinates ->
-                                cardWindowRect = IntRect(
-                                    offset = coordinates.positionInWindow().round(),
-                                    size = coordinates.size,
-                                )
-                                if (BuildConfig.DEBUG) {
-                                    val screenRect = IntRect(
-                                        offset = coordinates.positionOnScreen().round(),
-                                        size = coordinates.size,
-                                    )
-                                    if (screenRect != lastLoggedCardScreenRect[0]) {
-                                        lastLoggedCardScreenRect[0] = screenRect
-                                        Log.d(
-                                            "PaletteModal",
-                                            "card top=${screenRect.top} bottom=${screenRect.bottom}" +
-                                                " imeBottom=${lastPlacedImeBottom[0]} cardFocus=$cardHasFocus",
-                                        )
-                                    }
-                                }
-                            },
-                    ) {
-                        Column(modifier = Modifier.padding(vertical = PaletteModalCardVerticalPadding)) {
+                    }
+                    is PaletteModalPresentation.FullWindow -> {
+                        // 창 전체 카드 — scrim · 카드 배치 · 바깥 tap 닫기가 없다. content 가 창 콘텐츠
+                        // 전체를 채우고 dim 은 content 가 직접 그린다.
+                        Box(modifier = Modifier.fillMaxSize()) {
                             content()
                         }
                     }
-                },
-            ) { measurables, constraints ->
-                val placeable = measurables.single().measure(Constraints())
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    val anchorRect = anchorInContent ?: return@layout
-                    val cardSize = IntSize(placeable.width, placeable.height)
-                    // 컨테이너는 창 콘텐츠 전체 크기다 — 키보드로 줄이지 않는다(이 창은
-                    // ADJUST_NOTHING). IME 가림은 imeBottomPx 인자로만 반영한다.
-                    val container = IntSize(constraints.maxWidth, constraints.maxHeight)
-                    val imeBottomPx = if (cardHasFocus) activityIme.getBottom(density) else 0
-                    val offset = placePaletteCard(
-                        anchor = anchorRect,
-                        card = cardSize,
-                        container = container,
-                        bottomMarginPx = bottomMarginPx,
-                        imeBottomPx = imeBottomPx,
-                        keyboardGapPx = keyboardGapPx,
-                    )
-                    lastPlacedImeBottom[0] = imeBottomPx
-                    placeable.placeRelative(offset.x, offset.y)
                 }
             }
         }
@@ -415,16 +459,25 @@ private fun configurePaletteModalWindow(window: Window) {
     window.setGravity(Gravity.TOP or Gravity.START)
 }
 
-/** 팔레트 창 안 카드의 표시 방식. */
+/**
+ * [PaletteModalWindow] 안 카드의 표시 방식 — 같은 창 안에서 카드 성질만 가른다.
+ */
 internal sealed interface PaletteModalPresentation {
-    /** 트리거 아래 카드. */
+    /** 트리거 아래 카드 — scrim · 카드 배치 · 바깥 tap 닫기 · Back/Esc 닫힘 (격자 · 커스텀 편집기). */
     data object AnchoredCard : PaletteModalPresentation
 
-    /** 창 전체를 덮는 카드. */
+    /**
+     * 창 콘텐츠 전체를 덮는 카드 — scrim · 카드 배치 · 바깥 tap 닫기 없음 (스포이드 카드).
+     *
+     * @property onStepBack Back · Esc 가 부르는 한 단계 뒤로 가기 (닫힘 요청 대신)
+     */
     data class FullWindow(val onStepBack: () -> Unit) : PaletteModalPresentation
 }
 
-/** 창 콘텐츠 루트의 화면 좌표. */
+/**
+ * [PaletteModalWindow] 가 잰 창 콘텐츠 루트의 화면 좌표 — 카드 content 가 읽는다. 아직 재지 않았으면
+ * [Offset.Unspecified].
+ */
 internal val LocalPaletteWindowOriginOnScreen = compositionLocalOf { Offset.Unspecified }
 
 /** 디버그 빌드에서만 [PaletteModalWindow] 의 닫힘 요청 사유 1줄을 남긴다. */
