@@ -1,0 +1,191 @@
+package com.starpiece.docunote.presentation.compose.toolbar
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.presentation.compose.components.ModeHintBannerTestTags
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import androidx.compose.ui.test.assertCountEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * [EyedropperCard] — 효과 없는 문서 그림 위에서 첫 포인터의 누르기 · 끌기 · 떼기 한 번으로 색을
+ * 고르고, 다른 포인터와 고를 영역 밖 누르기는 무시한다.
+ *
+ * # 호스팅
+ *
+ * 카드를 1000 × 600dp(`mdpi` — 1dp = 1px) Box 에 직접 호스팅하고, 팔레트 창 골격이 주는 창 원점을
+ * [LocalPaletteWindowOriginOnScreen] 로 `(0, 0)` 으로 준다. 스냅샷 원점은 `(100, 50)` — 창 원점과의
+ * 차가 `(100, 50)` 이라 카드 좌표 `(x, y)` 는 스냅샷 좌표 `(x − 100, y − 50)` 이다.
+ *
+ * 스냅샷 = 400 × 300 2색 Bitmap(x < 150 초록 `0xFF00FF00`, 그 밖 빨강 `0xFFFF0000`), 고를 영역
+ * `IntRect(0, 0, 300, 200)` → 카드 좌표로는 `(100, 50)` ~ `(400, 250)`.
+ * - 카드 `(150, 80)` → 스냅샷 `(50, 30)` — 영역 안 · 초록 `0x00FF00`
+ * - 카드 `(350, 150)` → 스냅샷 `(250, 100)` — 영역 안 · 빨강 `0xFF0000`
+ * - 카드 `(450, 100)` → 스냅샷 `(350, 50)` — 영역 밖
+ *
+ * # guard-first RED
+ *
+ * 스텁 카드는 모든 gesture 의 첫 down 에 `onPicked(0)` 을 내고 배너 · 돋보기가 없다 — rgb 리터럴 ·
+ * 밖 누르기 무시 · 배너 취소 · 돋보기 leg 가 실패한다. "고를 영역 안 단일 포인터는 호출 1회" 의
+ * 횟수 단언은 스텁에서도 통과하는 대조다(호출 경로 자체는 열려 있음을 보인다).
+ *
+ * # 관측하지 못하는 것
+ *
+ * Robolectric 은 Compose `Canvas` draw 람다를 실행하지 않는다 — dim 구멍 · 그림 덮기 · 돋보기 그림은
+ * 실기기 항목이다. 여기서는 노드 존재와 콜백만 잰다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class EyedropperCardTest : BaseTest() {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val picked = mutableListOf<Int>()
+    private var cancelCount = 0
+
+    private fun hostCard() {
+        val snapshot = twoColorSnapshot()
+        composeTestRule.setContent {
+            DocunoteTheme {
+                CompositionLocalProvider(LocalPaletteWindowOriginOnScreen provides Offset(0f, 0f)) {
+                    Box(Modifier.size(1000.dp, 600.dp)) {
+                        EyedropperCard(
+                            snapshot = snapshot,
+                            onPicked = { picked += it },
+                            onCancel = { cancelCount++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    /** 대조(횟수) + rgb — 영역 안 단일 포인터 누르기 · 떼기는 그 화소 색 1회. */
+    @Test
+    fun `고를 영역 안 단일 포인터의 떼기는 원점 차를 반영한 화소 색을 한 번 고른다`() {
+        hostCard()
+
+        card().performTouchInput {
+            down(Offset(150f, 80f))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("고르기 호출 횟수").that(picked).hasSize(1)
+        assertWithMessage("카드 (150,80) = 스냅샷 (50,30) 초록").that(picked.single()).isEqualTo(0x00FF00)
+    }
+
+    @Test
+    fun `끌어서 다른 곳에서 떼면 뗀 곳의 색을 고른다`() {
+        hostCard()
+
+        card().performTouchInput {
+            down(Offset(150f, 80f))
+            moveTo(Offset(350f, 150f))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(picked).containsExactly(0xFF0000)
+    }
+
+    @Test
+    fun `첫 포인터를 누르는 동안의 다른 포인터는 무시된다`() {
+        hostCard()
+
+        card().performTouchInput {
+            down(0, Offset(150f, 80f))
+            down(1, Offset(350f, 150f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("두 번째 포인터가 고르기를 냈거나 첫 포인터 색이 아니다")
+            .that(picked).containsExactly(0x00FF00)
+    }
+
+    @Test
+    fun `고를 영역 밖에서 누른 gesture는 영역 안에서 떼도 고르지 않는다`() {
+        hostCard()
+
+        card().performTouchInput {
+            down(Offset(450f, 100f))
+            moveTo(Offset(150f, 80f))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(picked).isEmpty()
+    }
+
+    @Test
+    fun `고를 영역 안에서 눌러 밖에서 떼면 고르지 않는다`() {
+        hostCard()
+
+        card().performTouchInput {
+            down(Offset(150f, 80f))
+            moveTo(Offset(450f, 100f))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(picked).isEmpty()
+    }
+
+    @Test
+    fun `누르는 동안 돋보기가 뜨고 떼면 사라진다`() {
+        hostCard()
+
+        card().performTouchInput { down(Offset(150f, 80f)) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithTag(EyedropperCardTestTags.LOUPE).assertCountEquals(1)
+
+        card().performTouchInput { up() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithTag(EyedropperCardTestTags.LOUPE).assertCountEquals(0)
+    }
+
+    @Test
+    fun `안내 배너의 취소는 onCancel을 한 번 부르고 고르지 않는다`() {
+        hostCard()
+
+        composeTestRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL).performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(cancelCount).isEqualTo(1)
+        assertThat(picked).isEmpty()
+    }
+
+    private fun card() = composeTestRule.onNodeWithTag(EyedropperCardTestTags.CARD)
+
+    private fun twoColorSnapshot(): DocumentColorSnapshot {
+        val bitmap = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(0xFFFF0000.toInt())
+        for (x in 0 until 150) for (y in 0 until 300) bitmap.setPixel(x, y, 0xFF00FF00.toInt())
+        return DocumentColorSnapshot(bitmap, IntOffset(100, 50), listOf(IntRect(0, 0, 300, 200)))
+    }
+}

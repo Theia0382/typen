@@ -33,7 +33,7 @@ class ColorPaletteSurfaceSourceGateTest {
      * (`FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`) — 은 `configurePaletteModalWindow` 한 곳이 공개
      * `Window` API 로 건다), 이 파일 비주석 행에
      * `Popup(`/`PopupProperties(`/`SideEffect` 가 없고 `Dialog(` 호출이 1회뿐이며, 두 카드
-     * 콘텐츠 파일 + [RecentColorRow] + [ColorPaletteSelector] 어디에도
+     * 콘텐츠 파일 + [RecentColorRow] + [ColorPaletteSelector] + 스포이드 카드([EyedropperCard]) 어디에도
      * `Popup(`/`DropdownMenu(`/`Dialog(`/`PopupProperties(`/`DialogProperties(` 호출이 없다 —
      * 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 한 곳뿐이다).
      */
@@ -98,6 +98,7 @@ class ColorPaletteSurfaceSourceGateTest {
             CUSTOM_PICKER_SOURCE_PATH to customPickerSource,
             RECENT_COLOR_ROW_SOURCE_PATH to File(RECENT_COLOR_ROW_SOURCE_PATH).readText(),
             SELECTOR_SOURCE_PATH to selectorSource,
+            EYEDROPPER_CARD_SOURCE_PATH to File(EYEDROPPER_CARD_SOURCE_PATH).readText(),
         )
         universe.forEach { (path, source) ->
             val matches = FORBIDDEN_WINDOW_CALL_REGEX.findAll(source.stripCommentLines())
@@ -463,6 +464,8 @@ class ColorPaletteSurfaceSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt"
         private const val CUSTOM_PICKER_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt"
+        private const val EYEDROPPER_CARD_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt"
         private const val PALETTE_MODAL_WINDOW_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt"
         private const val HOME_TAB_SOURCE_PATH =
