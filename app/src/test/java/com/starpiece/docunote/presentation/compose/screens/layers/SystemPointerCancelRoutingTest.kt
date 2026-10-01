@@ -132,6 +132,10 @@ class SystemPointerCancelRoutingTest : BaseTest() {
         style = ImageStyle.DEFAULT
     )
 
+    // 이미지의 오른쪽 아래 crop 핸들을 (-40, -40) px 끈 crop 창 — 오른쪽 · 아래 변이 40 × 12,700 = 508,000 EMU 씩
+    // 안으로: right 3,810,000 − 508,000 = 3,302,000 · bottom 5,715,000 − 508,000 = 5,207,000.
+    private val cropDraggedBounds = RectEMU(1_270_000L, 3_810_000L, 3_302_000L, 5_207_000L)
+
     private val pageId = PageId.generate()
 
     // ========================================================================
@@ -179,12 +183,15 @@ class SystemPointerCancelRoutingTest : BaseTest() {
 
         // 오른쪽 아래 crop 핸들(px 300, 450)을 안쪽으로 끈다.
         touch { down(Offset(300f, 450f)); moveTo(Offset(280f, 430f)); moveTo(Offset(260f, 410f)) }
-        // 취소 전 — crop 창이 끈 만큼 줄어 있다.
+        // 취소 전 — crop 창이 끈 만큼(-40 px = -508,000 EMU, 두 축) 줄어 있다.
         assertThat(h.images.selectedElement.value).isNotEqualTo(beforeDrag)
+        assertThat(h.images.selectedElement.value?.bounds).isEqualTo(cropDraggedBounds)
 
         touch { cancel() }
 
         assertThat(h.images.selectedElement.value).isEqualTo(beforeDrag)
+        assertThat(h.images.selectedElement.value?.bounds).isEqualTo(RectEMU(1_270_000L, 3_810_000L, 3_810_000L, 5_715_000L))
+        assertThat(h.images.selectedElement.value?.style?.crop).isNull()
         assertThat(h.images.mode.value).isEqualTo(ElementTransformMode.CROPPING)
         assertThat(h.overlayCommits).isEmpty()
     }
@@ -199,6 +206,7 @@ class SystemPointerCancelRoutingTest : BaseTest() {
         touch { down(Offset(300f, 450f)); moveTo(Offset(280f, 430f)); moveTo(Offset(260f, 410f)); up() }
 
         assertThat(h.images.selectedElement.value).isNotEqualTo(beforeDrag)
+        assertThat(h.images.selectedElement.value?.bounds).isEqualTo(cropDraggedBounds)
         assertThat(h.images.mode.value).isEqualTo(ElementTransformMode.CROPPING)
     }
 
