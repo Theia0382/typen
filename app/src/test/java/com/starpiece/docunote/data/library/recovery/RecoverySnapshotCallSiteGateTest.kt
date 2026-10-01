@@ -27,9 +27,7 @@ import java.io.File
  *
  * 1. **스캔 우주**: `git ls-files --cached --others --exclude-standard` 로 저장소 추적 +
  *    미추적(스테이징 전) 파일 전수를 얻은 뒤 `app/src/main/java/**/*.kt` 로 좁힌다
- *    (zero-residue 게이트 선례 —
- *    [com.starpiece.docunote.presentation.compose.preview.DesignPreviewDocMetaResidueGateTest]
- *    동형 — `--others --exclude-standard` 로 신설(미스테이징) 파일까지 포함해, developer 가
+ *    (`--others --exclude-standard` 로 신설(미스테이징) 파일까지 포함해, developer 가
  *    Stage 안에서 이 테스트를 도는 시점에도 빈틈이 없게 한다). 테스트 소스(`app/src/test`)는
  *    스코프 밖이다 — 그쪽의 `.serialize(` 호출은 라운드트립 검증의 정당한 용법이다.
  * 2. **주석·KDoc 제외는 구조 규칙으로**: 각 라인에서 선두 공백을 제거한 뒤 `*` 또는 `//` 로

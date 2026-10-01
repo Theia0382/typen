@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
 /**
  * [LayoutTab] 용지 크기 사용자 정의 폭·높이 mm 필드([PageSizeInputFields]) 회귀 가드 —
  * T29(표출)·T31/T32(commit·여백 clamp 연동)·T33(UI 하한/상한 범위 · 정수 제한 · 로드 값 실값
- * 표시)·T37(소프트 Done 의 blur 계약)·T46(design-preview 보조 오라클).
+ * 표시)·T37(소프트 Done 의 blur 계약)·T46(프리셋 host 의 필드 부재).
  *
  * # 하네스 — raw/dispatched 2채널
  *
@@ -761,12 +761,11 @@ class LayoutTabPageSizeInputTest : BaseTest() {
             .isEqualTo(7_200_000L)
     }
 
-    // ===== T46 — design-preview 보조 오라클 =====
+    // ===== T46 — 프리셋 host 의 필드 부재 =====
 
     /**
-     * 프리셋 host 에서는 폭·높이 필드가 표출되지 않고 방향 세그먼트가 존재한다 — 채널 정합의
-     * 1차 오라클은 §2.9 ⓒ 의 parity 2건이며, 이 테스트는 "설계가 프리셋 상태를 건드리지
-     * 않는다" 를 코드 축에서 한 번 더 못박는 보조 가드다.
+     * 프리셋 host 에서는 폭·높이 필드가 표출되지 않고 방향 세그먼트가 존재한다 — 사용자 정의
+     * 용지의 폭·높이 필드 설계가 프리셋 상태의 LAYOUT 탭을 건드리지 않는다는 것을 고정한다.
      */
     @Test
     fun `T46 preset hosts show no width height fields and keep the orientation segment`() {

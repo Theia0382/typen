@@ -16,9 +16,8 @@ import java.io.File
  * # 왜 저장소 전역이 아니라 `app/src/main` 인가
  *
  * pin 대상은 실효 치수 **도메인 모델**이므로 그 모델이 실제로 컴파일되는 우주(`app/src/main`)만
- * 스캔한다. test 소스셋의 옛 리터럴은 컴파일러가 아니라 각 테스트 자신의 개정이 책임지고,
- * design-preview 채널의 `layout.orientation.*` lcRef 식별자는 UI 행을 가리키는 채널 식별자일 뿐
- * 도메인 개념 지목이 아니다 — 두 축을 이 게이트가 함께 스캔하면 무관한 소음만 늘어난다.
+ * 스캔한다. test 소스셋의 옛 리터럴은 컴파일러가 아니라 각 테스트 자신의 개정이 책임진다 —
+ * test 소스셋까지 이 게이트가 함께 스캔하면 도메인 모델과 무관한 소음만 늘어난다.
  *
  * `git ls-files`(추적 + 무시 대상이 아닌 미추적)로 `app/src/main` 하위 전체 `.kt` 를 우주로 삼는 방식은
  * [com.starpiece.docunote.testing.compose.ViewportClipGuardResidueGateTest] 선례와 동일하다 —
