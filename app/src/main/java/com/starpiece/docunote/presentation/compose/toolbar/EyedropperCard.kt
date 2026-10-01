@@ -86,8 +86,9 @@ private const val LoupeSourcePixels = 15
  *
  * # 입력 — 한 gesture 에 한 번 고르기
  *
- * 포인터 종류와 무관하다(손가락 · 스타일러스 · 마우스). 첫 down 이 고를 영역 밖이면 그 gesture 전체를
- * 무시한다. 안이면 그 포인터만 추적하고 다른 포인터 변화는 소비만 하고 버린다(두 손가락 이동 · 확대도
+ * 포인터 종류와 무관하다(손가락 · 스타일러스 · 마우스). 안내 배너(자식)가 소비한 누르기는 받지 않는다
+ * — 배너가 고를 영역 위에 떠 있어도 취소 누르기가 고르기로 새지 않는다. 첫 down 이 고를 영역 밖이면
+ * 그 gesture 전체를 무시한다. 안이면 그 포인터만 추적하고 다른 포인터 변화는 소비만 하고 버린다(두 손가락 이동 · 확대도
  * 없다). 그 포인터를 떼는 자리가 고를 영역 안이면 그 화소의 RGB 를 [onPicked] 로 넘기고, 밖이면
  * 아무것도 하지 않는다(카드에 남는다). 첫 포인터를 뗀 뒤 남은 포인터는 새 gesture 가 아니다 — 모든
  * 포인터가 떨어져야 다음 gesture 다. 이 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 한 곳).
@@ -127,7 +128,9 @@ internal fun EyedropperCard(
             .pointerInput(snapshot, delta) {
                 if (delta == null) return@pointerInput
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // 자식(안내 배너의 취소 버튼)이 먼저 소비한 누르기는 고르기로 받지 않는다 — 배너가 고를
+                    // 영역 위에 떠 있어도 취소 누르기가 그 자리 색을 고르지 않는다.
+                    val down = awaitFirstDown(requireUnconsumed = true)
                     down.consume()
                     if (pickableRectAt(snapshotPointOf(down.position, delta), snapshot.pickableRects) == null) {
                         consumeUntilAllUp()
