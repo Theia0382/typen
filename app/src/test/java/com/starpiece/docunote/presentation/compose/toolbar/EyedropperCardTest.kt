@@ -28,8 +28,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * [EyedropperCard] — 효과 없는 문서 그림 위에서 첫 포인터의 누르기 · 끌기 · 떼기 한 번으로 색을
- * 고르고, 다른 포인터와 고를 영역 밖 누르기는 무시한다.
+ * [EyedropperCard] — 효과 없는 문서 그림 위에서 포인터 하나의 누르기 · 끌기 · 떼기 한 번으로 색을
+ * 고르고, 고를 영역 밖 누르기는 무시하며, 누르는 도중 두 번째 포인터가 닿은 제스처는 고르지 않는다.
  *
  * # 호스팅
  *
@@ -48,6 +48,9 @@ import org.robolectric.annotation.GraphicsMode
  * 스텁 카드는 모든 gesture 의 첫 down 에 `onPicked(0)` 을 내고 배너 · 돋보기가 없다 — rgb 리터럴 ·
  * 밖 누르기 무시 · 배너 취소 · 돋보기 leg 가 실패한다. "고를 영역 안 단일 포인터는 호출 1회" 의
  * 횟수 단언은 스텁에서도 통과하는 대조다(호출 경로 자체는 열려 있음을 보인다).
+ *
+ * 다중 포인터 legs 는 첫 포인터의 떼기를 다른 포인터 유무와 무관하게 고르는 루프에서 실패한다 — 두
+ * 번째 포인터가 닿아도 첫 포인터를 떼는 순간 그 자리 색이 골라지고, 돋보기도 첫 포인터를 계속 따라간다.
  *
  * # 관측하지 못하는 것
  *
@@ -112,7 +115,7 @@ class EyedropperCardTest : BaseTest() {
     }
 
     @Test
-    fun `첫 포인터를 누르는 동안의 다른 포인터는 무시된다`() {
+    fun `두 번째 포인터가 닿은 제스처는 두 번째 포인터가 먼저 떨어져도 고르지 않는다`() {
         hostCard()
 
         card().performTouchInput {
@@ -123,8 +126,102 @@ class EyedropperCardTest : BaseTest() {
         }
         composeTestRule.waitForIdle()
 
-        assertWithMessage("두 번째 포인터가 고르기를 냈거나 첫 포인터 색이 아니다")
-            .that(picked).containsExactly(0x00FF00)
+        assertWithMessage("두 번째 포인터가 닿은 제스처가 고르기를 냈다").that(picked).isEmpty()
+    }
+
+    @Test
+    fun `두 번째 포인터가 닿은 제스처는 첫 포인터가 먼저 떨어져도 고르지 않는다`() {
+        hostCard()
+
+        card().performTouchInput {
+            down(0, Offset(150f, 80f))
+            down(1, Offset(350f, 150f))
+            up(0)
+            up(1)
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("두 번째 포인터가 닿은 뒤 첫 포인터의 떼기가 고르기를 냈다").that(picked).isEmpty()
+    }
+
+    @Test
+    fun `끌던 중 닿은 두 번째 포인터는 고를 영역 밖이어도 그 제스처의 고르기를 버린다`() {
+        hostCard()
+
+        card().performTouchInput {
+            down(0, Offset(150f, 80f))
+            moveTo(0, Offset(160f, 90f))
+            down(1, Offset(450f, 100f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("영역 밖 두 번째 포인터가 닿은 제스처가 고르기를 냈다").that(picked).isEmpty()
+    }
+
+    @Test
+    fun `두 번째 포인터가 닿으면 돋보기가 사라진다`() {
+        hostCard()
+
+        card().performTouchInput { down(0, Offset(150f, 80f)) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithTag(EyedropperCardTestTags.LOUPE).assertCountEquals(1)
+
+        card().performTouchInput { down(1, Offset(350f, 150f)) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithTag(EyedropperCardTestTags.LOUPE).assertCountEquals(0)
+
+        card().performTouchInput {
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    /** 무효 제스처 뒤에도 카드에 남아, 다음 한 손가락 제스처가 정확히 한 번 고른다. */
+    @Test
+    fun `두 번째 포인터로 무효가 된 제스처 뒤 다음 한 손가락 제스처는 한 번 고른다`() {
+        hostCard()
+
+        card().performTouchInput {
+            down(0, Offset(150f, 80f))
+            down(1, Offset(350f, 150f))
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        card().performTouchInput {
+            down(Offset(350f, 150f))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("무효 제스처가 고르기를 냈거나 다음 제스처가 고르지 못했다")
+            .that(picked).containsExactly(0xFF0000)
+    }
+
+    /**
+     * 안내 배너(자식)를 누른 포인터도 두 번째 포인터로 센다 — 배너 버튼이 그 down 을 먼저 소비해도 카드는
+     * 눌린 포인터 수로 판정한다. 취소 콜백 횟수는 이 leg 의 판정 대상이 아니다.
+     */
+    @Test
+    fun `안내 배너를 누른 포인터도 두 번째 포인터로 세어 고르지 않는다`() {
+        hostCard()
+        val cancelCenter = composeTestRule.onNodeWithTag(ModeHintBannerTestTags.CANCEL)
+            .fetchSemanticsNode().boundsInRoot.center
+        val cardTopLeft = card().fetchSemanticsNode().boundsInRoot.topLeft
+
+        card().performTouchInput {
+            down(0, Offset(150f, 80f))
+            down(1, cancelCenter - cardTopLeft)
+            up(1)
+            up(0)
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("배너를 누른 두 번째 포인터가 있는데 고르기를 냈다").that(picked).isEmpty()
     }
 
     @Test
