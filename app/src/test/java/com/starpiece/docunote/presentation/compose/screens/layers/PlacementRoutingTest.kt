@@ -190,6 +190,37 @@ class PlacementRoutingTest : BaseTest() {
         assertThat(commits).isEmpty()
     }
 
+    @Test
+    fun `배치 모드 - 끄는 중 시스템이 터치를 취소하면 확정하지 않고 고스트만 거두며 다음 누르기는 배치한다`() {
+        compose(placementActive = true)
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(100f, 300f))
+            moveTo(Offset(100f, 400f))
+        }
+        composeTestRule.waitForIdle()
+        // 취소 전 — 고스트가 누른 점에서 끈 점으로 따라와 있다.
+        assertThat(ghosts).containsExactly(
+            firstPageId to PointEMU(1_270_000L, 3_810_000L),
+            firstPageId to PointEMU(1_270_000L, 5_080_000L)
+        ).inOrder()
+
+        composeTestRule.onNodeWithTag(tag).performTouchInput { cancel() }
+        composeTestRule.waitForIdle()
+
+        assertThat(commits).isEmpty()
+        assertThat(ghostClears).isEqualTo(1)
+
+        // 배치 모드는 남아 있어 다음 누르기가 정상 배치된다.
+        composeTestRule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(200f, 100f))
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertThat(commits).containsExactly(firstPageId to PointEMU(2_540_000L, 1_270_000L))
+    }
+
     // ========================================================================
     // helpers
     // ========================================================================
