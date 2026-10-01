@@ -3,25 +3,23 @@ package com.starpiece.docunote.presentation.compose.toolbar
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
-import com.starpiece.docunote.presentation.compose.preview.DesignPreviewFontMetrics
-import com.starpiece.docunote.presentation.compose.preview.DesignPreviewGeometryReference
-import com.starpiece.docunote.presentation.compose.preview.DesignPreviewProfile
-import com.starpiece.docunote.presentation.compose.preview.SwitchRowLineWrapOracle
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTypography
 import org.junit.Test
 
 /**
  * [LayoutTab] 표시 축(앵커·mm 필드·드롭다운 항목·섹션 라벨) hmtx 기반 폭 예산 가드 — 실 노드를
- * 렌더하지 않고, 앱 내장 폰트 자산(`SANS_SERIF` Regular)을 [DesignPreviewFontMetrics] 로 직접
- * 파싱해 각 문자열의 폭을 [SwitchRowLineWrapOracle] 과 같은 모델(`adv/upem × fontSizeDp +
- * trackingDp`, 문자 단위 합)로 산출한 뒤 손유도 예산(dp)과 대조한다.
+ * 렌더하지 않고, 앱 내장 폰트 자산(`SANS_SERIF` Regular)을 [LayoutTabTextWidthSupport.sansRegular] 로
+ * 직접 파싱해 각 문자열의 폭을 `adv/upem × fontSizeDp + trackingDp`(문자 단위 합) 모델로 산출한 뒤
+ * 손유도 예산(dp)과 대조한다.
  *
  * # 네 축의 예산 원천
  *
  * 예산 리터럴은 전부 손유도(forward formula 재유도 금지) — 산출 근거는 클래스 KDoc 각 테스트에
- * 남긴다. 4축의 검사 폭(bodyLarge/bodyMedium/bodySmall/labelMedium)은 `Typography.kt` 값의
- * 손전사이며, 라벨 축(`labelMedium`, weight Medium/500)은 앱 SANS 가 Normal·Bold 2면만
+ * 남긴다. 4축의 글자 크기·자간(bodyLarge/bodyMedium/bodySmall/labelMedium)은 앱이 쓰는
+ * [DocunoteTypography] 에서 직접 읽는다 — 앱 테마는 이 템플릿의 메트릭을 그대로 두고 폰트 패밀리만
+ * 바꿔 쓴다(`buildDocunoteTypography`). 라벨 축(`labelMedium`, weight Medium/500)은 앱 SANS 가 Normal·Bold 2면만
  * 등록해 요청 500 이 Normal 면으로 해상되므로(CSS/Compose 폰트 매칭 규칙 — 요청 가중치
- * 이하를 먼저 탐색) 이 파일 전 축이 공유하는 [DesignPreviewFontMetrics.regular] 로 충분하다
+ * 이하를 먼저 탐색) 이 파일 전 축이 공유하는 [LayoutTabTextWidthSupport.sansRegular] 로 충분하다
  * (Bold 면 분기가 필요 없다).
  *
  * # 항목 축 문자열은 프로덕션과 독립인 리터럴이다 (R60)
@@ -46,23 +44,15 @@ import org.junit.Test
 class LayoutTabDisplayBudgetGuardTest {
 
     companion object {
-        // ===== typescale (fontSize sp, letterSpacing sp) =====
-        // fontSize sp 4축은 [DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP] 를 참조한다 —
-        // 그 표는 `Typography.kt` 값의 손전사이며 [DesignPreviewGeneratorTest] 의 반사 대조
-        // 게이트가 drift 를 봉인한다(제2의 독립 손전사를 만들지 않는다, R60/DRY). tracking sp 는
-        // bodyMedium/bodySmall 이 [SwitchRowLineWrapOracle.TITLE_TRACKING_SP]/
-        // [SwitchRowLineWrapOracle.SUBTITLE_TRACKING_SP](역시 [DesignPreviewGeneratorTest] 반사
-        // 대조로 봉인)를 참조한다. bodyLarge/labelMedium 의 tracking 0.5 는 공유 봉인 상수가
-        // 없어 이 파일 전용 손전사로 남는다 — 이 두 값의 drift 는 **아직 어떤 게이트도 봉인하지
-        // 않는다**.
-        private val BODY_LARGE_SP = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue("body-large")
-        private const val BODY_LARGE_TRACKING_SP = 0.5 // 드리프트 미봉인 — 위 KDoc 참조
-        private val BODY_MEDIUM_SP = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue("body-medium")
-        private val BODY_MEDIUM_TRACKING_SP = SwitchRowLineWrapOracle.TITLE_TRACKING_SP
-        private val BODY_SMALL_SP = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue("body-small")
-        private val BODY_SMALL_TRACKING_SP = SwitchRowLineWrapOracle.SUBTITLE_TRACKING_SP
-        private val LABEL_MEDIUM_SP = DesignPreviewGeometryReference.ROLE_FONT_SIZE_SP.getValue("label-medium")
-        private const val LABEL_MEDIUM_TRACKING_SP = 0.5 // 드리프트 미봉인 — 위 KDoc 참조
+        // ===== typescale (fontSize sp, letterSpacing sp) — 앱 테마 값 직접 판독 =====
+        private val BODY_LARGE_SP = DocunoteTypography.bodyLarge.fontSize.value.toDouble()
+        private val BODY_LARGE_TRACKING_SP = DocunoteTypography.bodyLarge.letterSpacing.value.toDouble()
+        private val BODY_MEDIUM_SP = DocunoteTypography.bodyMedium.fontSize.value.toDouble()
+        private val BODY_MEDIUM_TRACKING_SP = DocunoteTypography.bodyMedium.letterSpacing.value.toDouble()
+        private val BODY_SMALL_SP = DocunoteTypography.bodySmall.fontSize.value.toDouble()
+        private val BODY_SMALL_TRACKING_SP = DocunoteTypography.bodySmall.letterSpacing.value.toDouble()
+        private val LABEL_MEDIUM_SP = DocunoteTypography.labelMedium.fontSize.value.toDouble()
+        private val LABEL_MEDIUM_TRACKING_SP = DocunoteTypography.labelMedium.letterSpacing.value.toDouble()
 
         /**
          * 앵커 예산(dp) — `240(EditorScreen.kt 툴바 폭) − 2×16(ToolbarDimens 패널 패딩) −
@@ -87,7 +77,7 @@ class LayoutTabDisplayBudgetGuardTest {
         /** 섹션 라벨 예산(dp) — `240 − 2×16`. */
         private const val LABEL_BUDGET_DP = 208.0
 
-        private val ALL_FS = DesignPreviewProfile.FONT_SCALES // 9 단계: 0.8..2.0
+        private val ALL_FS = LayoutTabTextWidthSupport.FONT_SCALES // 9 단계: 0.8..2.0
         private val FS_LE_1_15 = ALL_FS.filter { it <= 1.15 } // 0.8/0.9/1.0/1.08/1.15 — 5
         private val FS_LE_1_0 = ALL_FS.filter { it <= 1.0 } // 0.8/0.9/1.0 — 3
         private val FS_LE_1_3 = ALL_FS.filter { it <= 1.3 } // 0.8/0.9/1.0/1.08/1.15/1.3 — 6
@@ -124,16 +114,14 @@ class LayoutTabDisplayBudgetGuardTest {
     }
 
     /**
-     * [text] 의 렌더 폭(dp) — [DesignPreviewFontMetrics.regular] 의 hmtx(advance width, cmap
-     * 경유)를 문자 단위로 합산한다. [SwitchRowLineWrapOracle.wrapOverflowPercents] 가 쓰는 것과
-     * 같은 모델이지만(`adv/upem × fontSizeDp + trackingDp`), 그 함수를 직접 재사용하지 않는다 —
-     * 이 함수는 줄바꿈 시뮬레이션이 아니라 예산 초과 여부만 필요하고, 판정 예산도
-     * `TEXT_WIDTH_BUDGET_DP`(156, DRAW 탭 전용)와 다른 4개 독립 축이기 때문이다.
+     * [text] 의 렌더 폭(dp) — [LayoutTabTextWidthSupport.sansRegular] 의 hmtx(advance width, cmap
+     * 경유)를 문자 단위로 합산한다(`adv/upem × fontSizeDp + trackingDp`). 줄바꿈은 시뮬레이션하지
+     * 않는다 — 각 축은 문자열 한 줄 폭이 예산을 넘는지만 판정한다.
      */
     private fun textWidthDp(text: String, fontSizeSp: Double, trackingSp: Double, fs: Double): Double {
-        val fontSizeDp = DesignPreviewProfile.spToDp(fontSizeSp, fs)
-        val trackingDp = DesignPreviewProfile.spToDp(trackingSp, fs)
-        val metrics = DesignPreviewFontMetrics.regular
+        val fontSizeDp = LayoutTabTextWidthSupport.spToDp(fontSizeSp, fs)
+        val trackingDp = LayoutTabTextWidthSupport.spToDp(trackingSp, fs)
+        val metrics = LayoutTabTextWidthSupport.sansRegular
         var widthDp = 0.0
         for (ch in text) {
             val advanceUnits = metrics.advanceWidthOf(ch.code)
@@ -229,7 +217,7 @@ class LayoutTabDisplayBudgetGuardTest {
         // UI 도달 집합(4자 이하) — 입력 채널은 정수 mm 만 받으므로 화면 입력 최대는 "1500" 4자이고,
         // 숫자 advance 가 tabular(아래 pin)라 4자리 정수는 전부 "1500" 과 폭이 같다. "12.7" 은
         // NARROW 프리셋 표시값(비정수 저장값의 실값 표시)으로 도달하는 4자 대표다.
-        val digitAdvances = ('0'..'9').map { DesignPreviewFontMetrics.regular.advanceWidthOf(it.code) }.distinct()
+        val digitAdvances = ('0'..'9').map { LayoutTabTextWidthSupport.sansRegular.advanceWidthOf(it.code) }.distinct()
         assertWithMessage(
             "숫자 0~9 의 advance 가 단일값이 아니다(${digitAdvances}) — 대표 문자열이 4자리 정수 전수를 " +
                 "대표한다는 전제가 깨졌다(대표 집합 재유도 필요)"
