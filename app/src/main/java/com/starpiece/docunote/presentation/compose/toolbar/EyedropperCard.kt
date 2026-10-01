@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -61,7 +62,7 @@ private const val LoupeSourcePixels = 15
 
 /**
  * 색상 팔레트 스포이드 카드 — 팔레트 창이 창 전체 카드([PaletteModalPresentation.FullWindow])로
- * 띄운다. 효과 없는 문서 그림([DocumentColorSnapshot]) 위에서 첫 포인터의 누르기 · 끌기 · 떼기 한
+ * 띄운다. 효과 없는 문서 그림([DocumentColorSnapshot]) 위에서 포인터 하나의 누르기 · 끌기 · 떼기 한
  * 번으로 색을 고른다.
  *
  * # 좌표
@@ -89,12 +90,15 @@ private const val LoupeSourcePixels = 15
  *
  * 포인터 종류와 무관하다(손가락 · 스타일러스 · 마우스). 안내 배너(자식)가 소비한 누르기는 받지 않는다
  * — 배너가 고를 영역 위에 떠 있어도 취소 누르기가 고르기로 새지 않는다. 첫 down 이 고를 영역 밖이면
- * 그 gesture 전체를 무시한다. 안이면 그 포인터만 추적하고 다른 포인터 변화는 소비만 하고 버린다(두 손가락 이동 · 확대도
- * 없다). 그 포인터를 떼는 자리가 고를 영역 안이면 그 화소의 RGB 를 [onPicked] 로 넘기고, 밖이면
- * 아무것도 하지 않는다(카드에 남는다). 그 포인터가 시스템 터치 취소(손바닥 거부 · 시스템 제스처
- * 가로채기)로 끝나면 떼기가 아니므로 고르지 않고 돋보기만 거둔다(카드에 남는다). 첫 포인터를 뗀 뒤
- * 남은 포인터는 새 gesture 가 아니다 — 모든 포인터가 떨어져야 다음 gesture 다. 이 카드는 창을 만들지
- * 않는다(창은 [PaletteModalWindow] 한 곳).
+ * 그 gesture 전체를 무시한다. 안이면 그 포인터를 추적한다. 그 포인터가 눌린 동안 눌린 포인터가 둘
+ * 이상이 되면(두 손가락 이동 · 확대 포함, 안내 배너를 누른 포인터 포함) 그 gesture 의 고르기를 버리고
+ * 돋보기를 거둔 뒤 모든 포인터가 떨어질 때까지 흡수한다(카드에 남는다). 그 포인터를 떼는 자리가 고를
+ * 영역 안이면 그 화소의 RGB 를 [onPicked] 로 넘기고, 밖이면 아무것도 하지 않는다(카드에 남는다). 그
+ * 포인터가 시스템 터치 취소(손바닥 거부 · 시스템 제스처 가로채기)로 끝나면 떼기가 아니므로 고르지 않고
+ * 돋보기만 거둔다(카드에 남는다). 무효로 끝난 gesture 의 남은 포인터는 새 gesture 가 아니다 — 모든
+ * 포인터가 떨어져야 다음 gesture 다. 첫 down 순간에 이미 둘 이상 눌려 있으면 고르기를 시작하지 않는다
+ * (방어 갈래 — 플랫폼과 테스트 주입이 down 을 포인터 하나씩 싣는 한 도달하지 않는다). 이 카드는 창을
+ * 만들지 않는다(창은 [PaletteModalWindow] 한 곳).
  *
  * @param snapshot 효과 없는 문서 그림 — 호출자가 모드를 나갈 때 해제한다(이 카드가 더는 그리지 않게 된 뒤)
  * @param onPicked 고른 색 콜백 (`0xRRGGBB`)
@@ -140,6 +144,10 @@ internal fun EyedropperCard(
                         return@awaitEachGesture
                     }
                     val trackedId = down.id
+                    if (currentEvent.hasMultiplePressed()) {
+                        consumeUntilAllUp()
+                        return@awaitEachGesture
+                    }
                     pressPosition = down.position
                     try {
                         while (true) {
@@ -149,7 +157,14 @@ internal fun EyedropperCard(
                             // 떼기는 미소비로 도착하고 이 카드보다 먼저 소비할 노드가 없다 — 누르기를 소비한
                             // 자식(배너 취소 버튼)의 포인터는 추적하지 않고, 창 루트는 관찰만 한다.
                             val cancelled = change != null && !change.pressed && change.isConsumed
+                            // 추적 포인터가 눌린 동안 다른 포인터가 닿으면 그 gesture 는 고르기가 아니다 —
+                            // 추적 포인터의 떼기보다 먼저 본다(두 번째 포인터가 닿은 뒤의 떼기는 고르지 않는다).
+                            val multiPointer = event.hasMultiplePressed()
                             event.changes.forEach { it.consume() }
+                            if (multiPointer) {
+                                pressPosition = null
+                                break
+                            }
                             if (change == null) continue
                             if (!change.pressed) {
                                 pressPosition = null
@@ -215,6 +230,9 @@ internal fun EyedropperCard(
         }
     }
 }
+
+/** 이 이벤트에서 눌린 포인터가 둘 이상인가 — 고르기 무효 판별(눌리지 않은 hover 변화는 세지 않는다). */
+private fun PointerEvent.hasMultiplePressed(): Boolean = changes.count { it.pressed } > 1
 
 /** 모든 포인터가 떨어질 때까지 이벤트를 소비만 한다(이미 다 떨어졌으면 바로 끝난다). */
 private suspend fun AwaitPointerEventScope.consumeUntilAllUp() {
