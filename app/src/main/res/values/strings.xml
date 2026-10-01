@@ -119,4 +119,8 @@
     <string name="insert_section_order">순서</string>
     <string name="image_placement_banner_message">이미지를 넣을 위치를 누르세요</string>
     <string name="image_placement_banner_cancel">취소</string>
+
+    <!-- 색상 팔레트 스포이드 카드 안내 배너 -->
+    <string name="eyedropper_banner_message">색을 가져올 곳을 누르세요</string>
+    <string name="eyedropper_banner_cancel">취소</string>
 </resources>

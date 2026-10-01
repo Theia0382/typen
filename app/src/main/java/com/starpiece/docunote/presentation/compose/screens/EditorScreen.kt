@@ -104,6 +104,7 @@ import com.starpiece.docunote.presentation.compose.screens.isTextContextMenuActi
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.screens.resolveRenderedTextContextMenuRequest
 import com.starpiece.docunote.presentation.compose.screens.resolveTextContextMenuActions
+import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.detectMarginPreset
@@ -1374,6 +1375,11 @@ fun EditorScreen(
     // 내내 양보 1 — 하단 ToolbarPanel 호출부 참조).
     val editableFocusClaimState = rememberEditableFocusClaimState()
 
+    // 색상 팔레트 스포이드의 효과 없는 문서 그림 provider — 편집 캔버스가 등록하고(이탈 시 null),
+    //   툴바 패널 → HOME · DRAW · INSERT → 팔레트 다섯 곳까지 그대로 내린다. 이 화면은 값을 만들지
+    //   않고 중계만 한다.
+    var documentColorSnapshotProvider by remember { mutableStateOf<(() -> DocumentColorSnapshot?)?>(null) }
+
     // 자동 재획득(reclaim) path — 판정은 [ImeFocusReclaimEffect] 내부의 [shouldReclaimImeFocus]
     // 가 단독 소유하고, 본 결선은 원시 입력만 전달한다.
     ImeFocusReclaimEffect(
@@ -1808,6 +1814,7 @@ fun EditorScreen(
                     //   중계한다(recentColors/onRecentColorUsed 와 동형).
                     restoreAnchor = initialViewportAnchor,
                     onViewportAnchorCaptured = onViewportAnchorCaptured,
+                    onDocumentColorSnapshotProviderChanged = { documentColorSnapshotProvider = it },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -2133,6 +2140,8 @@ fun EditorScreen(
                     //   INSERT 팔레트까지 그대로 관통한다(기록은 편집 명령이 아니다).
                     recentColors = recentColors,
                     onRecentColorUsed = onRecentColorUsed,
+                    // 스포이드 그림 provider — 편집 캔버스가 등록한 것을 팔레트까지 그대로 관통한다.
+                    documentColorSnapshotProvider = documentColorSnapshotProvider,
                 )
             }
 

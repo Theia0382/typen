@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
@@ -900,6 +901,129 @@ class PaletteModalWindowTest : BaseTest() {
             .that(scrimModifiers).contains(Modifier.background(Color(0x33000000)))
         assertWithMessage("scrim 수식어 목록에 옛 알파 0.32 원소(Color(0x52000000))가 남아 있다")
             .that(scrimModifiers).doesNotContain(Modifier.background(Color(0x52000000)))
+    }
+
+    // ---- 창 전체 카드(FullWindow) — 스포이드 카드가 쓰는 골격 변형 ----
+
+    private lateinit var stepBackEvents: MutableList<Unit>
+    private var fullWindowOrigin: Offset = Offset.Unspecified
+
+    /**
+     * [PaletteModalPresentation.FullWindow] 로 창을 연 채 호스팅한다(앵커는 기본 자리). content 는
+     * 창을 채우는 Box(`fullWindowTestContent`)이고, 골격이 주는 창 원점을 [fullWindowOrigin] 에 적는다.
+     */
+    private fun hostFullWindow(lifecycleOwner: LifecycleOwner? = null) {
+        dismissEvents = mutableListOf()
+        focusClaimEvents = mutableListOf()
+        stepBackEvents = mutableListOf()
+        composeTestRule.setContent {
+            DocunoteTheme {
+                val body = @androidx.compose.runtime.Composable {
+                    Box(Modifier.size(1280.dp, 800.dp)) {
+                        Box(
+                            Modifier
+                                .offset(x = DefaultAnchorX, y = DefaultAnchorY)
+                                .size(DefaultAnchorSize)
+                        ) {
+                            PaletteModalWindow(
+                                onDismissRequest = { dismissEvents += Unit },
+                                onFocusClaimChanged = { focusClaimEvents += it },
+                                presentation = PaletteModalPresentation.FullWindow(onStepBack = { stepBackEvents += Unit }),
+                            ) {
+                                fullWindowOrigin = LocalPaletteWindowOriginOnScreen.current
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .testTag("fullWindowTestContent")
+                                )
+                            }
+                        }
+                    }
+                }
+                if (lifecycleOwner != null) {
+                    CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) { body() }
+                } else {
+                    body()
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    /** 창 콘텐츠 루트 노드의 창 — 창 전체 카드에는 카드 노드가 없어 루트에서 얻는다. */
+    private fun fullWindowDialogWindow(): Window {
+        val root = composeTestRule.onNodeWithTag("paletteModal-root").fetchSemanticsNode().root as ViewRootForTest
+        return (root.view.parent as DialogWindowProvider).window
+    }
+
+    @Test
+    fun `창 전체 카드는 scrim을 그리지 않고 content가 창 콘텐츠 전체를 채운다`() {
+        hostFullWindow()
+
+        composeTestRule.onAllNodesWithTag("paletteModal-scrim").assertCountEquals(0)
+        assertWithMessage("content 크기가 창 콘텐츠 루트 크기와 다르다")
+            .that(sizeOf("fullWindowTestContent"))
+            .isEqualTo(sizeOf("paletteModal-root"))
+    }
+
+    @Test
+    fun `창 전체 카드의 content는 창 콘텐츠 루트의 화면 좌표를 받는다`() {
+        hostFullWindow()
+
+        assertWithMessage("content 가 받은 창 원점이 창 콘텐츠 루트의 화면 좌표가 아니다")
+            .that(fullWindowOrigin)
+            .isEqualTo(screenPositionOf("paletteModal-root"))
+    }
+
+    @Test
+    fun `창 전체 카드에서 Back은 한 단계 뒤로 가고 닫힘 요청을 내지 않는다`() {
+        hostFullWindow()
+        composeTestRule.onNodeWithTag("paletteModal-root").assertIsFocused()
+
+        val window = fullWindowDialogWindow()
+        composeTestRule.runOnUiThread {
+            window.decorView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK))
+            window.decorView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK))
+        }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("BACK 뒤 한 단계 뒤로 가기가 1회가 아니다").that(stepBackEvents).hasSize(1)
+        assertWithMessage("BACK 이 닫힘 요청을 냈다").that(dismissEvents).isEmpty()
+    }
+
+    @Test
+    fun `창 전체 카드에서 Esc는 한 단계 뒤로 가고 닫힘 요청을 내지 않는다`() {
+        enterTouchModeForNewWindows()
+        hostFullWindow()
+
+        composeTestRule.onNodeWithTag("paletteModal-root").performKeyInput { pressKey(Key.Escape) }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("Esc 뒤 한 단계 뒤로 가기가 1회가 아니다").that(stepBackEvents).hasSize(1)
+        assertWithMessage("Esc 가 닫힘 요청을 냈다").that(dismissEvents).isEmpty()
+    }
+
+    @Test
+    fun `창 전체 카드에서는 어디를 눌러도 바깥 tap 닫힘이 없다`() {
+        hostFullWindow()
+
+        composeTestRule.onNodeWithTag("paletteModal-root").performTouchInput { click(Offset(100f, 100f)) }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("창 전체 카드에서 tap 이 닫힘 요청을 냈다").that(dismissEvents).isEmpty()
+    }
+
+    /** 대조 — 일시정지는 표시 방식과 무관하게 창 전체를 닫는다. */
+    @Test
+    fun `창 전체 카드에서도 골격 바깥 생명주기가 ON_PAUSE하면 닫힘 요청이 1회 온다`() {
+        val owner = ModalTestLifecycleOwner().apply { registry.currentState = Lifecycle.State.RESUMED }
+        hostFullWindow(lifecycleOwner = owner)
+
+        composeTestRule.runOnUiThread { owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE) }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("ON_PAUSE 뒤 닫힘 요청이 1회가 아니다").that(dismissEvents).hasSize(1)
+        assertWithMessage("ON_PAUSE 가 한 단계 뒤로 가기를 냈다").that(stepBackEvents).isEmpty()
     }
 
     private companion object {

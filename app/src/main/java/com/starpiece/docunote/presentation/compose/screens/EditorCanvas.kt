@@ -28,9 +28,13 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -38,6 +42,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.R
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
@@ -74,13 +79,13 @@ import com.starpiece.docunote.domain.layout.model.PointPx
 import com.starpiece.docunote.domain.layout.model.RectPx
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.presentation.compose.components.ModeHintBanner
 import com.starpiece.docunote.presentation.compose.screens.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementDimLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.ImagePlacementGhostLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.PLACEMENT_DIM_ALPHA
 import com.starpiece.docunote.presentation.compose.screens.layers.placementDimHoles
 import com.starpiece.docunote.presentation.compose.screens.layers.ShapeLayer
-import com.starpiece.docunote.presentation.compose.screens.components.ImagePlacementBanner
 import com.starpiece.docunote.presentation.compose.screens.components.SelectedElementContextMenu
 import com.starpiece.docunote.presentation.compose.screens.components.TextContextMenu
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
@@ -101,6 +106,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.selectedElement
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.toOverlayReorder
 import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
+import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot
@@ -113,6 +119,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -173,7 +180,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *    자신의 [androidx.compose.foundation.layout.fillMaxSize] 그대로 outer Box(viewport) 전체를
  *    hit-test 한다 — content 영역으로 좁히는 별도 치수 modifier 는 두지 않는다.
  *    이미지 배치 모드([ImageViewModel.pendingPlacement] non-null)인 동안은 outer Box 의 마지막 자식으로
- *    안내 배너([ImagePlacementBanner] — 문구 + 취소)가 상단 중앙에 내용 크기로 뜬다 — 입력 계층보다
+ *    안내 배너([ModeHintBanner] — 문구 + 취소)가 상단 중앙에 내용 크기로 뜬다 — 입력 계층보다
  *    위라 배너 영역의 터치는 배너가 받고, graphicsLayer 밖이라 zoom · pan 과 무관하게 제자리다.
  *
  * 4. **가시 page 산출** ([ViewportCalculator.getPageViewports]) — scroll state +
@@ -424,6 +431,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *   캡처 판정 결과 통지 — non-null 이면 그 지점을 기록하라는 뜻이고, null 이면 저장된 앵커를
  *   지우라는 뜻이다(무기록 판정은 아예 호출되지 않는다). 기본값 `{}` 은 결선하지 않는 호출부
  *   (테스트 등)에서 무해하다.
+ * @param onDocumentColorSnapshotProviderChanged 색상 팔레트 스포이드용 그림 provider 등록 통지 —
+ *   컴포지션 진입 시 provider 를, 이탈 시 null 을 한 번씩 넘긴다. provider 는 부를 때마다 지금의
+ *   viewport 로 효과 없는 문서 그림과 고를 영역을 새로 만든다([captureDocumentColorSnapshot] — main
+ *   스레드에서 동기 호출). 기본값 `{}` 은 결선하지 않는 호출부(테스트 등)에서 무해하다.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -488,6 +499,7 @@ fun EditorCanvas(
     imeShrinkPx: () -> Int = { 0 },
     restoreAnchor: ViewportAnchor? = null,
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit = {},
+    onDocumentColorSnapshotProviderChanged: ((() -> DocumentColorSnapshot?)?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반.
@@ -660,6 +672,9 @@ fun EditorCanvas(
     //   분모가 소비하는 SSoT 다 — 초기 center 산식의 기준 높이만 아래 [centerBasisSize] 가
     //   따로 진다.
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    // viewport 좌상단의 화면 좌표 기록 칸 — 스포이드 그림 provider 가 진입 순간에만 읽는다. 관찰 상태가
+    //   아니라 쓰기가 재구성을 부르지 않는다(PaletteModalWindow 의 디버그 기록 칸과 같은 부류).
+    val viewportOriginOnScreenRecord = remember { IntArray(2) }
 
     // 초기 center(fit) 산식의 기준 높이 — IME inset **이전** 측정 높이다. [viewportSize] 와
     //   같은 `onSizeChanged` 콜백 안에서 [imeShrinkPx] 를 더해 확정한다(같은 프레임 layout —
@@ -994,6 +1009,33 @@ fun EditorCanvas(
             viewportSize = viewportSize,
             dpi = dpi
         )
+    }
+
+    // ============================================================================
+    // 스포이드 그림 provider 등록 — 색상 팔레트 스포이드가 진입 순간 한 번 부르면 지금 viewport 로
+    //   효과 없는 문서 그림과 고를 영역을 만들어 준다(captureDocumentColorSnapshot). 람다는 부를 때마다
+    //   최신 문서 · 가시 페이지 · 변환 · viewport 크기 · 화면 원점을 읽어 새 그림을 만든다 — 그림은
+    //   팔레트가 모드를 나갈 때 해제하므로 캐시하지 않는다. 컴포지션을 나가면 null 로 해제한다.
+    //   main 스레드의 입력 처리(스포이드 항목 탭)에서 동기로 불린다.
+    // ============================================================================
+    val currentViewportPages by rememberUpdatedState(viewportPages)
+    val currentMediaContext by rememberUpdatedState(mediaContext)
+    val currentOnDocumentColorSnapshotProviderChanged by rememberUpdatedState(onDocumentColorSnapshotProviderChanged)
+    DisposableEffect(Unit) {
+        val provider: () -> DocumentColorSnapshot? = {
+            captureDocumentColorSnapshot(
+                document = currentDocument,
+                viewportPages = currentViewportPages,
+                transformState = transformState,
+                viewportSize = viewportSize,
+                viewportOriginOnScreen = IntOffset(viewportOriginOnScreenRecord[0], viewportOriginOnScreenRecord[1]),
+                mediaContext = currentMediaContext,
+                renderingPipeline = renderingPipeline,
+                inputCoordinateResolver = inputCoordinateResolver,
+            )
+        }
+        currentOnDocumentColorSnapshotProviderChanged(provider)
+        onDispose { currentOnDocumentColorSnapshotProviderChanged(null) }
     }
 
     // currentPage 파생 — 뷰포트 세로 중앙점을 포함하는 페이지 (viewportPages 기반).
@@ -1340,6 +1382,12 @@ fun EditorCanvas(
                 //   축소량과 같은 프레임의 인셋 증분이 짝을 이뤄 basis 가 애니메이션 내내
                 //   상수로 유지된다 — 값 파라미터가 아닌 지연 람다를 쓰는 이유다.
                 centerBasisSize = IntSize(newSize.width, newSize.height + imeShrinkPx())
+            }
+            // 스포이드 그림 원점 — 관찰 상태가 아닌 기록 칸에 쓴다(재구성 없음, pan · zoom 프레임 비용 0).
+            .onGloballyPositioned { coordinates ->
+                val origin = coordinates.positionOnScreen()
+                viewportOriginOnScreenRecord[0] = origin.x.roundToInt()
+                viewportOriginOnScreenRecord[1] = origin.y.roundToInt()
             }
     ) {
         // ============================================================================
@@ -2155,7 +2203,9 @@ fun EditorCanvas(
         // 취소는 [ImageViewModel.cancelPlacement] — Back · Esc · 도구 전환 취소와 같은 진입점이다.
         // ============================================================================
         if (placementActive) {
-            ImagePlacementBanner(
+            ModeHintBanner(
+                message = stringResource(R.string.image_placement_banner_message),
+                cancelLabel = stringResource(R.string.image_placement_banner_cancel),
                 onCancel = { imageViewModel?.cancelPlacement() },
                 modifier = Modifier
                     .align(Alignment.TopCenter)

@@ -33,7 +33,7 @@ class ColorPaletteSurfaceSourceGateTest {
      * (`FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS`) — 은 `configurePaletteModalWindow` 한 곳이 공개
      * `Window` API 로 건다), 이 파일 비주석 행에
      * `Popup(`/`PopupProperties(`/`SideEffect` 가 없고 `Dialog(` 호출이 1회뿐이며, 두 카드
-     * 콘텐츠 파일 + [RecentColorRow] + [ColorPaletteSelector] 어디에도
+     * 콘텐츠 파일 + [RecentColorRow] + [ColorPaletteSelector] + 스포이드 카드([EyedropperCard]) 어디에도
      * `Popup(`/`DropdownMenu(`/`Dialog(`/`PopupProperties(`/`DialogProperties(` 호출이 없다 —
      * 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 한 곳뿐이다).
      */
@@ -98,6 +98,7 @@ class ColorPaletteSurfaceSourceGateTest {
             CUSTOM_PICKER_SOURCE_PATH to customPickerSource,
             RECENT_COLOR_ROW_SOURCE_PATH to File(RECENT_COLOR_ROW_SOURCE_PATH).readText(),
             SELECTOR_SOURCE_PATH to selectorSource,
+            EYEDROPPER_CARD_SOURCE_PATH to File(EYEDROPPER_CARD_SOURCE_PATH).readText(),
         )
         universe.forEach { (path, source) ->
             val matches = FORBIDDEN_WINDOW_CALL_REGEX.findAll(source.stripCommentLines())
@@ -258,6 +259,60 @@ class ColorPaletteSurfaceSourceGateTest {
             "EditorScreenHost.kt 소스에서 onRecentColorUsed = recentColorController::record" +
                 " 결선을 찾지 못했다"
         ).that(editorScreenHostSource).containsMatch(HOST_RECORD_WIRING)
+    }
+
+    /**
+     * (i) 스포이드용 효과 없는 문서 그림 provider 가 편집 캔버스 → 편집 화면 → `ToolbarPanel` →
+     * HOME · DRAW · INSERT 3탭 → `InsertTab` 의 `ImageBorderSection(` → 팔레트 호출 5곳까지 전 홉을
+     * 관통한다 — 각 홉 파라미터가 기본값(`null`)을 가지므로 한 홉이 빠져도 컴파일되고 그 표면에만
+     * "스포이드" 항목이 사라진다. 관통을 구조적으로 pin 한다(실행 증거는 편집 캔버스 등록 가드와
+     * 실기기 항목 — 이 게이트는 보조 등급이다).
+     */
+    @Test
+    fun documentColorSnapshotProviderPassesThroughAllHops() {
+        val selectorCallSites = listOf(
+            "HomeTab.kt" to extractColorPaletteSelectorBlocks(homeTabSource),
+            "DrawTab.kt" to extractColorPaletteSelectorBlocks(drawTabSource),
+            "InsertTab.kt" to extractColorPaletteSelectorBlocks(insertTabSource),
+        )
+        val totalBlocks = selectorCallSites.sumOf { it.second.size }
+        assertWithMessage(
+            "ColorPaletteSelector( 호출 블록이 5곳이어야 하는데 실측 $totalBlocks 곳이다 — 파일별 실측=" +
+                selectorCallSites.map { (name, blocks) -> "$name=${blocks.size}" }
+        ).that(totalBlocks).isEqualTo(5)
+        selectorCallSites.forEach { (fileName, blocks) ->
+            blocks.forEachIndexed { i, block ->
+                assertWithMessage(
+                    "$fileName 의 ColorPaletteSelector( 호출 [$i] 이" +
+                        " documentColorSnapshotProvider = documentColorSnapshotProvider 를 관통하지 않는다 — 실제 블록=$block"
+                ).that(block).containsMatch(SNAPSHOT_PROVIDER_PASS_THROUGH)
+            }
+        }
+
+        listOf("HomeTab(", "DrawTab(", "InsertTab(").forEach { callPrefix ->
+            val block = extractCallBlock(toolbarPanelSource, callPrefix)
+            assertWithMessage(
+                "ToolbarPanel.kt 의 $callPrefix 호출이 documentColorSnapshotProvider 를 관통하지 않는다 — 실제 블록=$block"
+            ).that(block).containsMatch(SNAPSHOT_PROVIDER_PASS_THROUGH)
+        }
+
+        val imageBorderBlock = extractCallBlock(insertTabSource, "ImageBorderSection(")
+        assertWithMessage(
+            "InsertTab.kt 의 ImageBorderSection( 호출이 documentColorSnapshotProvider 를 관통하지 않는다 — 실제 블록=$imageBorderBlock"
+        ).that(imageBorderBlock).containsMatch(SNAPSHOT_PROVIDER_PASS_THROUGH)
+
+        val editorScreenToolbarPanelBlock = extractCallBlock(editorScreenSource, "ToolbarPanel(")
+        assertWithMessage(
+            "EditorScreen.kt 의 ToolbarPanel( 호출이 documentColorSnapshotProvider 를 관통하지 않는다" +
+                " (블록 길이=${editorScreenToolbarPanelBlock.length})"
+        ).that(editorScreenToolbarPanelBlock).containsMatch(SNAPSHOT_PROVIDER_PASS_THROUGH)
+
+        val editorScreenCanvasBlock = extractCallBlock(editorScreenSource, "EditorCanvas(")
+        assertWithMessage(
+            "EditorScreen.kt 의 EditorCanvas( 호출이 onDocumentColorSnapshotProviderChanged 로 받은 provider 를" +
+                " documentColorSnapshotProvider 상태에 쓰지 않는다" +
+                " (블록 길이=${editorScreenCanvasBlock.length})"
+        ).that(editorScreenCanvasBlock).containsMatch(SNAPSHOT_PROVIDER_REGISTRATION)
     }
 
     /**
@@ -463,6 +518,8 @@ class ColorPaletteSurfaceSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt"
         private const val CUSTOM_PICKER_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt"
+        private const val EYEDROPPER_CARD_SOURCE_PATH =
+            "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt"
         private const val PALETTE_MODAL_WINDOW_SOURCE_PATH =
             "src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt"
         private const val HOME_TAB_SOURCE_PATH =
@@ -473,6 +530,17 @@ class ColorPaletteSurfaceSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt"
         /** 최근 사용 색 값 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLORS_PASS_THROUGH = """recentColors\s*=\s*recentColors"""
+
+        /** 스포이드 그림 provider 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
+        private const val SNAPSHOT_PROVIDER_PASS_THROUGH =
+            """documentColorSnapshotProvider\s*=\s*documentColorSnapshotProvider"""
+
+        /**
+         * 편집 화면의 편집 캔버스 등록 콜백 결선 — 받은 provider 를 `ToolbarPanel(` 로 넘기는 같은 이름 상태에
+         * 쓰는 형상. 인자만 있고 상태에 쓰지 않는 콜백(`= {}`)은 다섯 표면의 항목을 모두 지우므로 통과시키지 않는다.
+         */
+        private const val SNAPSHOT_PROVIDER_REGISTRATION =
+            """onDocumentColorSnapshotProviderChanged\s*=\s*\{\s*documentColorSnapshotProvider\s*=\s*it\s*\}"""
 
         /** 최근 사용 색 기록 콜백 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLOR_USED_PASS_THROUGH = """onRecentColorUsed\s*=\s*onRecentColorUsed"""
