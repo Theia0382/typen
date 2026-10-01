@@ -17,7 +17,8 @@ import org.junit.Test
  *
  * 최종 시그니처 스텁은 상수(`IntOffset.Zero` · `null` · `Offset.Zero`)를 돌려준다 — 원점 차 · 영역 안 ·
  * 돋보기 배치 leg 가 실패한다. 영역 오른쪽 · 아래 변 위 점이 null 인 leg 는 스텁에서도 통과하는
- * 대조 leg 다(반열린 구간 판정이 구현 뒤에도 같은 답이어야 한다).
+ * 대조 leg 다(반열린 구간 판정이 구현 뒤에도 같은 답이어야 한다). 아래로 뒤집은 돋보기의 아래 변
+ * 자름 leg 는 그 경계를 지키는 봉인 leg 다(판별력은 자름을 지운 임시 변이에서 실패하는 것으로 확인한다).
  */
 class EyedropperGeometryTest {
 
@@ -68,6 +69,15 @@ class EyedropperGeometryTest {
     @Test
     fun `위 가장자리에서는 돋보기가 포인터 아래로 뒤집힌다`() {
         assertThat(placeLoupe(Offset(300f, 100f), 120f, 24f, Size(1000f, 800f))).isEqualTo(Offset(240f, 124f))
+    }
+
+    /**
+     * 아래로 뒤집어도 넘치면 컨테이너 안으로 자른다 — 컨테이너 높이 200 · 포인터 (300, 100):
+     * 위 y = −44 < 0 → 아래 y = 124 → 상한 200 − 120 = 80 으로 잘림.
+     */
+    @Test
+    fun `아래로 뒤집은 돋보기가 넘치면 컨테이너 아래 변에 맞춰 잘린다`() {
+        assertThat(placeLoupe(Offset(300f, 100f), 120f, 24f, Size(1000f, 200f))).isEqualTo(Offset(240f, 80f))
     }
 
     /** x 는 컨테이너 안으로 clamp — 왼쪽 (30 → −30 → 0), 오른쪽 (990 → 930 → 1000 − 120 = 880). */
