@@ -90,13 +90,13 @@ import com.starpiece.docunote.presentation.compose.screens.model.ElementHandleMe
 import com.starpiece.docunote.presentation.compose.screens.model.PageAnchoredRect
 import com.starpiece.docunote.presentation.compose.screens.model.SelectedElementMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
-import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.compose.screens.model.TEXT_CONTEXT_MENU_HANDLE_CLEARANCE_DP
 import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenuAction
 import com.starpiece.docunote.presentation.compose.screens.model.selectedElementMenuAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.toOverlayReorder
 import com.starpiece.docunote.presentation.compose.screens.model.textContextMenuAnchors
+import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
 import com.starpiece.docunote.presentation.compose.util.drawInvalidationIsolation
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.layout.ViewportPivot

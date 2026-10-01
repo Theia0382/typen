@@ -54,12 +54,18 @@ import org.robolectric.annotation.GraphicsMode
  * # 오라클 — 실노드
  *
  * provider 가 내는 값을 산식 재현값이 아니라 편집 캔버스의 실제 노드와 비교한다.
- * - 원점: viewport 노드([EditorCanvasTestTags.VIEWPORT_BOX])의 화면 좌표(반올림).
+ * - 원점: viewport 노드([EditorCanvasTestTags.VIEWPORT_BOX])의 화면 좌표(반올림). 호스트(2000 × 1400 px)가
+ *   테스트 창보다 커서 가운데 정렬로 원점이 `(0, 0)` 이 아니다 — 기록 칸을 쓰지 않는 결선(초기값 `(0, 0)`)과
+ *   구별되도록 사전조건으로 단언한다.
  * - 고를 영역: 단일 페이지(A4) 문서의 첫 페이지 앵커 노드([EditorCanvasTestTags.FIRST_PAGE_ANCHOR] —
  *   단일 페이지라 폭이 그 페이지 폭)의 root 경계를 viewport 노드 기준으로 옮기고 viewport 와 교집합한
  *   사각형. 고를 영역은 안쪽 정수화이므로 변마다 ±1px 허용.
- * - 최신값: 호스트 크기를 바꾼 뒤 provider 를 다시 부르면 새 viewport 크기의 그림 · 새 노드 위치의
- *   영역을 낸다(등록 람다가 첫 컴포지션 값에 묶이지 않는다).
+ * - 최신값: 호스트 크기를 바꾸면 viewport 크기 · 화면 좌표가 바뀌고 진입 배치가 새 크기로 다시 맞춰져
+ *   변환도 바뀐다. 그 뒤 provider 를 다시 부르면 새 viewport 크기의 그림 · 새 노드 화면 좌표의 원점 ·
+ *   새 노드 위치의 영역을 낸다(등록 람다와 원점 기록 칸이 앞선 값에 묶이지 않는다). 크기 변경이 노드의
+ *   화면 좌표와 첫 페이지 영역을 실제로 옮겼는지는 노드끼리 비교하는 사전조건으로 단언한다(판별면 확보).
+ * - 매 호출 새 그림: 아무것도 바꾸지 않고 연달아 불러도 둘째 그림은 첫 그림과 다른 Bitmap 이고, 첫 그림을
+ *   해제해도 해제되지 않은 상태다(셀렉터가 모드를 나갈 때 그림을 해제하므로 provider 는 그림을 보관하지 않는다).
  *
  * # guard-first RED
  *
@@ -131,6 +137,13 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
     private fun boundsInRoot(tag: String): Rect =
         composeTestRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
+    /** viewport 노드의 화면 좌표(반올림) — 원점 오라클. */
+    private fun viewportNodeOriginOnScreen(): IntOffset {
+        val origin = composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX)
+            .fetchSemanticsNode().layoutInfo.coordinates.positionOnScreen()
+        return IntOffset(origin.x.roundToInt(), origin.y.roundToInt())
+    }
+
     /** 첫 페이지 앵커를 viewport 노드 기준으로 옮겨 viewport 와 교집합한 사각형. */
     private fun expectedFirstPageRect(): Rect {
         val viewport = boundsInRoot(EditorCanvasTestTags.VIEWPORT_BOX)
@@ -158,10 +171,10 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
         val snapshot = provider().invoke()
 
         assertWithMessage("provider 가 그림을 내지 못했다").that(snapshot).isNotNull()
-        val viewportOrigin = composeTestRule.onNodeWithTag(EditorCanvasTestTags.VIEWPORT_BOX)
-            .fetchSemanticsNode().layoutInfo.coordinates.positionOnScreen()
-        assertThat(snapshot!!.originOnScreen)
-            .isEqualTo(IntOffset(viewportOrigin.x.roundToInt(), viewportOrigin.y.roundToInt()))
+        val viewportOrigin = viewportNodeOriginOnScreen()
+        assertWithMessage("사전조건 — viewport 노드 화면 좌표가 (0, 0) 이면 기록 칸을 쓰지 않는 결선(초기값)과 구별되지 않는다")
+            .that(viewportOrigin).isNotEqualTo(IntOffset.Zero)
+        assertThat(snapshot!!.originOnScreen).isEqualTo(viewportOrigin)
         val viewport = boundsInRoot(EditorCanvasTestTags.VIEWPORT_BOX)
         assertThat(snapshot.bitmap.width).isEqualTo(viewport.width.roundToInt())
         assertThat(snapshot.bitmap.height).isEqualTo(viewport.height.roundToInt())
@@ -173,6 +186,8 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
     fun `호스트 크기가 바뀐 뒤 다시 부르면 새 viewport 와 노드 위치로 낸다`() {
         host()
         provider().invoke()?.bitmap?.recycle()
+        val originBefore = viewportNodeOriginOnScreen()
+        val pageRectBefore = expectedFirstPageRect()
 
         composeTestRule.runOnUiThread {
             hostWidth = 1600
@@ -185,7 +200,42 @@ class EditorCanvasColorSnapshotProviderTest : BaseTest() {
         val viewport = boundsInRoot(EditorCanvasTestTags.VIEWPORT_BOX)
         assertWithMessage("그림 폭이 새 viewport 폭이 아니다").that(snapshot!!.bitmap.width).isEqualTo(viewport.width.roundToInt())
         assertWithMessage("그림 높이가 새 viewport 높이가 아니다").that(snapshot.bitmap.height).isEqualTo(viewport.height.roundToInt())
-        assertRectNear(snapshot.pickableRects.single(), expectedFirstPageRect())
+        val originAfter = viewportNodeOriginOnScreen()
+        assertWithMessage("사전조건 — 크기 변경이 viewport 노드 화면 좌표를 옮기지 않았다(원점 최신값 판별면 없음)")
+            .that(originAfter).isNotEqualTo(originBefore)
+        assertWithMessage("그림 원점이 크기 변경 뒤 viewport 노드 화면 좌표가 아니다")
+            .that(snapshot.originOnScreen).isEqualTo(originAfter)
+        val pageRectAfter = expectedFirstPageRect()
+        val pageRectMoved = listOf(
+            pageRectAfter.left - pageRectBefore.left,
+            pageRectAfter.top - pageRectBefore.top,
+            pageRectAfter.right - pageRectBefore.right,
+            pageRectAfter.bottom - pageRectBefore.bottom,
+        ).any { abs(it) > 1f }
+        assertWithMessage(
+            "사전조건 — 크기 변경 뒤 첫 페이지 노드 영역이 1px 넘게 옮겨지지 않았다(변환 최신값 판별면 없음)" +
+                " — 전=$pageRectBefore 후=$pageRectAfter"
+        ).that(pageRectMoved).isTrue()
+        assertRectNear(snapshot.pickableRects.single(), pageRectAfter)
+    }
+
+    /**
+     * 셀렉터 계약 — 셀렉터는 받은 그림을 스포이드 모드를 나갈 때 해제한다. provider 가 그림을 보관했다가 다시
+     * 내면 두 번째 진입이 해제된 그림을 그리고 읽는다. 아무것도 바뀌지 않은 채 연달아 불러도 매번 새 그림이어야 한다.
+     */
+    @Test
+    fun `연달아 부르면 앞 그림 해제와 무관하게 매번 새 그림을 낸다`() {
+        host()
+        val first = provider().invoke()
+        assertWithMessage("첫 호출에서 provider 가 그림을 내지 못했다").that(first).isNotNull()
+        first!!.bitmap.recycle()
+
+        val second = provider().invoke()
+
+        assertWithMessage("둘째 호출에서 provider 가 그림을 내지 못했다").that(second).isNotNull()
+        assertWithMessage("둘째 그림이 첫 그림과 같은 Bitmap 이다(보관한 그림을 다시 냈다)")
+            .that(second!!.bitmap).isNotSameInstanceAs(first.bitmap)
+        assertWithMessage("둘째 그림이 이미 해제돼 있다").that(second.bitmap.isRecycled).isFalse()
     }
 
     @Test

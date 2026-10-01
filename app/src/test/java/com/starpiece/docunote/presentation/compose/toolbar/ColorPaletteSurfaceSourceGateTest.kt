@@ -309,7 +309,8 @@ class ColorPaletteSurfaceSourceGateTest {
 
         val editorScreenCanvasBlock = extractCallBlock(editorScreenSource, "EditorCanvas(")
         assertWithMessage(
-            "EditorScreen.kt 의 EditorCanvas( 호출이 onDocumentColorSnapshotProviderChanged 등록 콜백을 넘기지 않는다" +
+            "EditorScreen.kt 의 EditorCanvas( 호출이 onDocumentColorSnapshotProviderChanged 로 받은 provider 를" +
+                " documentColorSnapshotProvider 상태에 쓰지 않는다" +
                 " (블록 길이=${editorScreenCanvasBlock.length})"
         ).that(editorScreenCanvasBlock).containsMatch(SNAPSHOT_PROVIDER_REGISTRATION)
     }
@@ -534,8 +535,12 @@ class ColorPaletteSurfaceSourceGateTest {
         private const val SNAPSHOT_PROVIDER_PASS_THROUGH =
             """documentColorSnapshotProvider\s*=\s*documentColorSnapshotProvider"""
 
-        /** 편집 화면의 편집 캔버스 등록 콜백 결선 — 콜백 인자를 넘기는 형상. */
-        private const val SNAPSHOT_PROVIDER_REGISTRATION = """onDocumentColorSnapshotProviderChanged\s*="""
+        /**
+         * 편집 화면의 편집 캔버스 등록 콜백 결선 — 받은 provider 를 `ToolbarPanel(` 로 넘기는 같은 이름 상태에
+         * 쓰는 형상. 인자만 있고 상태에 쓰지 않는 콜백(`= {}`)은 다섯 표면의 항목을 모두 지우므로 통과시키지 않는다.
+         */
+        private const val SNAPSHOT_PROVIDER_REGISTRATION =
+            """onDocumentColorSnapshotProviderChanged\s*=\s*\{\s*documentColorSnapshotProvider\s*=\s*it\s*\}"""
 
         /** 최근 사용 색 기록 콜백 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLOR_USED_PASS_THROUGH = """onRecentColorUsed\s*=\s*onRecentColorUsed"""
