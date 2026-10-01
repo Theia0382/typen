@@ -117,4 +117,8 @@
     <string name="menu_send_backward">뒤로</string>
     <string name="menu_send_to_back">맨 뒤로</string>
     <string name="insert_section_order">순서</string>
+
+    <!-- 색상 팔레트 스포이드 카드 안내 배너 -->
+    <string name="eyedropper_banner_message">색을 가져올 곳을 누르세요</string>
+    <string name="eyedropper_banner_cancel">취소</string>
 </resources>
