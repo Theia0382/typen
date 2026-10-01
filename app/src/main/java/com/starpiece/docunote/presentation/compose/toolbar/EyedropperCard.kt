@@ -69,8 +69,9 @@ private const val LoupeSourcePixels = 15
  * 창 좌표 ↔ 스냅샷 좌표는 화면 좌표 차로 옮긴다 — 스냅샷 원점(편집 캔버스 viewport 의 화면 좌상단)
  * 에서 창 콘텐츠 루트의 화면 좌표([LocalPaletteWindowOriginOnScreen] — 골격이 이미 잰 값)를 빼고,
  * 가장 가까운 정수로 반올림해 화소 단위 차로 쓴다(두 창 원점이 같다고 가정하지 않는다). 창 원점이
- * 아직 없으면 아무것도 그리지 않고 입력도 받지 않는다(카드 자리가 투명 — 아래 화면 그대로). 카드는
- * 언제나 격자 카드에서 들어오므로 실제로는 교체 첫 프레임부터 골격이 원점을 쥐고 있다.
+ * 아직 없으면 그림 · dim · 돋보기를 그리지 않고 고르기 입력도 받지 않는다(안내 배너만 뜨고 나머지
+ * 자리는 투명 — 아래 화면 그대로). 카드는 언제나 격자 카드에서 들어오므로 실제로는 교체 첫 프레임부터
+ * 골격이 원점을 쥐고 있다.
  *
  * # 그리기
  *
@@ -90,8 +91,10 @@ private const val LoupeSourcePixels = 15
  * — 배너가 고를 영역 위에 떠 있어도 취소 누르기가 고르기로 새지 않는다. 첫 down 이 고를 영역 밖이면
  * 그 gesture 전체를 무시한다. 안이면 그 포인터만 추적하고 다른 포인터 변화는 소비만 하고 버린다(두 손가락 이동 · 확대도
  * 없다). 그 포인터를 떼는 자리가 고를 영역 안이면 그 화소의 RGB 를 [onPicked] 로 넘기고, 밖이면
- * 아무것도 하지 않는다(카드에 남는다). 첫 포인터를 뗀 뒤 남은 포인터는 새 gesture 가 아니다 — 모든
- * 포인터가 떨어져야 다음 gesture 다. 이 카드는 창을 만들지 않는다(창은 [PaletteModalWindow] 한 곳).
+ * 아무것도 하지 않는다(카드에 남는다). 그 포인터가 시스템 터치 취소(손바닥 거부 · 시스템 제스처
+ * 가로채기)로 끝나면 떼기가 아니므로 고르지 않고 돋보기만 거둔다(카드에 남는다). 첫 포인터를 뗀 뒤
+ * 남은 포인터는 새 gesture 가 아니다 — 모든 포인터가 떨어져야 다음 gesture 다. 이 카드는 창을 만들지
+ * 않는다(창은 [PaletteModalWindow] 한 곳).
  *
  * @param snapshot 효과 없는 문서 그림 — 호출자가 모드를 나갈 때 해제한다(이 카드가 더는 그리지 않게 된 뒤)
  * @param onPicked 고른 색 콜백 (`0xRRGGBB`)
@@ -141,11 +144,18 @@ internal fun EyedropperCard(
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == trackedId }
+                            // 시스템 터치 취소는 마지막 위치에서 미리 소비된 채 떨어진 변화로 온다. 실제
+                            // 떼기는 미소비로 도착하고 이 카드보다 먼저 소비할 노드가 없다 — 누르기를 소비한
+                            // 자식(배너 취소 버튼)의 포인터는 추적하지 않고, 창 루트는 관찰만 한다.
+                            val cancelled = change != null && !change.pressed && change.isConsumed
                             event.changes.forEach { it.consume() }
-                            val change = event.changes.firstOrNull { it.id == trackedId } ?: continue
+                            if (change == null) continue
                             if (!change.pressed) {
                                 pressPosition = null
-                                pickRgbAt(snapshot, snapshotPointOf(change.position, delta))?.let(currentOnPicked)
+                                if (!cancelled) {
+                                    pickRgbAt(snapshot, snapshotPointOf(change.position, delta))?.let(currentOnPicked)
+                                }
                                 break
                             }
                             pressPosition = change.position

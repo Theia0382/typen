@@ -196,6 +196,27 @@ class EyedropperCardTest : BaseTest() {
         assertThat(cancelCount).isEqualTo(1)
     }
 
+    /**
+     * 시스템 터치 취소(`ACTION_CANCEL` — 손바닥 거부 · 시스템 제스처 가로채기)는 떼기가 아니다. Compose 는
+     * 취소를 "마지막 위치에서 미리 소비된 채 떨어진 변화" 로 합성해 보내므로, 그 위치가 고를 영역 안이어도
+     * 고르지 않고 돋보기만 거둬야 한다(카드에 남는다 — 취소 콜백도 없다).
+     */
+    @Test
+    fun `첫 포인터가 시스템 취소되면 고르지 않고 돋보기만 거둔다`() {
+        hostCard()
+
+        card().performTouchInput { down(Offset(150f, 80f)) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithTag(EyedropperCardTestTags.LOUPE).assertCountEquals(1)
+
+        card().performTouchInput { cancel() }
+        composeTestRule.waitForIdle()
+
+        assertWithMessage("시스템 취소가 고르기를 냈다").that(picked).isEmpty()
+        composeTestRule.onAllNodesWithTag(EyedropperCardTestTags.LOUPE).assertCountEquals(0)
+        assertThat(cancelCount).isEqualTo(0)
+    }
+
     private fun card() = composeTestRule.onNodeWithTag(EyedropperCardTestTags.CARD)
 
     private fun twoColorSnapshot(): DocumentColorSnapshot {
