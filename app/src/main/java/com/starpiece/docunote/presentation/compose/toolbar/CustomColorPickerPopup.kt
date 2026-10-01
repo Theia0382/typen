@@ -39,8 +39,9 @@ import androidx.compose.ui.platform.testTag
  * **커밋** — 표면 알파 합성 산식 [composeSurfaceColor] 는 호출부([ColorPaletteSelector])가
  * 적용한다 — 이 컴포저블은 RGB 만 [onPickerCommit] 으로 올린다(미리보기 칩만 이 컴포저블 안에서
  * 직접 합성해 보여준다). 색상 코드 필드는 유효 6자리가 되는 순간 commit 하고, 색 고르기 면은
- * 제스처 종료마다 commit 한다 — 두 표면 모두 확정 키 없이 조작 단위 종료 = commit 1회다. commit
- * 후에도 카드는 유지된다(연속 미세조정 허용 — commit 이 카드를 닫지 않는다).
+ * 손을 떼어 끝난 제스처마다 commit 한다 — 두 표면 모두 확정 키 없이 조작 단위 종료 = commit 1회다.
+ * 시스템 터치 취소로 끝난 색 고르기 면 · Hue 제스처는 commit 하지 않는다(끌기 전 값 — [HsvColorField]).
+ * commit 후에도 카드는 유지된다(연속 미세조정 허용 — commit 이 카드를 닫지 않는다).
  *
  * **닫기** — 헤더의 닫기 버튼(X, CD "사용자 지정 색 닫기")이 유일한 카드 내부 닫기 수단이며
  * [onClose] 를 부른다. 그 밖의 닫기 수단(바깥 탭·`Back`·`Esc`·일시정지)은 이 카드를 감싸는
@@ -53,7 +54,7 @@ import androidx.compose.ui.platform.testTag
  *
  * @param currentColor 카드가 (재)열릴 때의 기준색 — 피커 초기값
  * @param customAlpha 미리보기 칩에 합성할 alpha
- * @param onPickerCommit 색 고르기 면 제스처 종료 또는 색상 코드 유효 6자리 시점의 RGB 커밋 콜백
+ * @param onPickerCommit 손을 떼어 끝난 색 고르기 면 제스처 또는 색상 코드 유효 6자리 시점의 RGB 커밋 콜백
  * @param onClose 카드 헤더의 닫기 버튼(X) 콜백
  * @param modifier [Modifier]
  */

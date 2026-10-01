@@ -312,8 +312,8 @@ private const val HexFieldErrorMessage = "6자리 RRGGBB 형식이 아닙니다"
 /**
  * HEX 입력 필드 — 6자리 `RRGGBB` + 선행 `#` 표시.
  *
- * 유효 6자리가 되는 순간 [onColorChanged] 를 즉시 commit 한다(HSV 면·슬라이더의 "제스처 종료 =
- * commit" 과 같은 축 — 여기서는 "6번째 문자 입력 = commit"). 값 멱등 게이트(파싱값이 직전
+ * 유효 6자리가 되는 순간 [onColorChanged] 를 즉시 commit 한다(HSV 면·슬라이더의 "손을 떼어 끝난
+ * 제스처 = commit" 과 같은 축 — 여기서는 "6번째 문자 입력 = commit"). 값 멱등 게이트(파싱값이 직전
  * commit 과 같으면 재emit 하지 않음)가 필터 탈락 문자 입력·같은 값 재타이핑을 걸러낸다. 6자를
  * 넘는 편집(중간 삽입 포함)은 절사하지 않고 [HexInputTransformation] 이 **거부**한다 — 필드
  * 상태를 그대로 두어 사용자가 치지 않은 6자리가 뜻하지 않게 commit 되는 것을 막는다
