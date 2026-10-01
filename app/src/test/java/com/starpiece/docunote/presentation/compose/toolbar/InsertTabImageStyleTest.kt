@@ -48,6 +48,7 @@ import org.robolectric.annotation.Config
  * | 테두리 토글 off | `withBorder(null)` 형상 emit 1회 |
  * | 테두리 토글 on 재탭 (border 보유 base) | 기존 테두리 보존 내용-동일 emit — 기본값으로 초기화되지 않음 |
  * | 두께 Slider drag 1회 | drag 중 emit 0 + release 시점 정확히 1 emit (독립 리터럴 width 10pt) |
+ * | 두께 Slider drag 중 시스템 터치 취소 | emit 0 · 표시값(진행 semantics) 3 — 끌기 전 두께 |
  * | drag 중 외부 base 교체 → up | emit 0 — stale drag 드롭 |
  * | drag 중 선택 해제 (base → null) → up | emit 0 — Image 섹션 composition 이탈로 drag state 소멸 |
  * | Shape 두께 drag 중 Image 선택 전환 (base null → non-null) → up | `onShapeStyleChanged` emit 0 — Shape 그룹 composition 이탈 |

@@ -80,7 +80,8 @@ import com.starpiece.docunote.presentation.input.InputMode
  * - Section 2: 선 색상 (ColorPaletteSelector — 인라인 프리셋 3색 + 팝업 트리거,
  *   LINE_PALETTE 전체 5색은 팝업 그리드)
  * - Section 3: 선 두께 Slider (1~10pt) — drag 중 emit 없이 로컬 표시만 갱신하고
- *   pointer-up(onValueChangeFinished) 시점에 onShapeStyleChanged 를 1회 emit
+ *   pointer-up(onValueChangeFinished) 시점에 onShapeStyleChanged 를 1회 emit (시스템 터치
+ *   취소로 끝난 drag 는 emit 0 — 끌기 전 두께로 돌아온다)
  * - Section 4: 선 패턴 (SegmentedButton 4개: 실선/파선/점선/혼합)
  * - Section 5: 채우기 (닫힌 도형만: on/off + ColorPaletteSelector — FILL_PALETTE)
  *
@@ -373,7 +374,7 @@ fun InsertTab(
 
             // ===== Section 3: 선 두께 Slider — drag-로컬 state, commit-시점 emit =====
             // drag 중에는 emit 0 (thumb/pt 라벨만 로컬 갱신), onValueChangeFinished(pointer-up)
-            // 에서 onShapeStyleChanged 를 정확히 1회 emit 한다 — drag 1회 = 명령 1회.
+            // 에서 onShapeStyleChanged 를 정확히 1회 emit 한다 — 손을 떼어 끝난 drag 1회 = 명령 1회.
             // 이산 조작(선 색/패턴/채우기)은 현행대로 매 변경 즉시 1 emit.
             //   currentShapeStyle 을 remember key 로 사용: 외부 base 가 바뀌면(선택 해제/전환,
             //   외부 스타일 변경) 진행 중 drag 를 자동 폐기한다 — commit↔deselect race 가드 (stale
@@ -524,6 +525,7 @@ fun InsertTab(
  *   테두리 색상 UI 는 alpha 채널을 노출하지 않습니다 (반투명 border 파일은
  *   렌더러가 color 를 그대로 적용하므로 정상 표시).
  * - **두께 Slider**: drag 중 emit 0 (로컬 표시만), onValueChangeFinished 시점 1회 commit.
+ *   시스템 터치 취소로 끝난 drag 는 commit 없이 끌기 전 두께로 돌아온다.
  *   `remember(selectedImageStyle)` key 로 외부 base 변경 시 진행 중 drag 자동 폐기
  *   (stale drag 의 late commit 드롭). 선택 해제로 섹션이 composition 에서 떠나면
  *   drag state 도 함께 소멸합니다.
@@ -606,7 +608,7 @@ private fun ImageBorderSection(
         )
 
         // ===== 테두리 두께 Slider — drag-로컬 state, commit-시점 emit =====
-        // Shape 선 두께 Slider 와 동형: drag 중 emit 0, onValueChangeFinished 1회 commit.
+        // Shape 선 두께 Slider 와 동형: drag 중 emit 0, 손을 떼어 끝난 drag 의 onValueChangeFinished 에서 1회 commit.
         //   selectedImageStyle 을 remember key 로 사용 — 외부 base 변경(선택 해제/전환,
         //   외부 스타일 변경 — ImageStyle data class equality 기준) 시 진행 중 drag 자동 폐기.
         var draggingBorderWidth by remember(selectedImageStyle) { mutableStateOf<Float?>(null) }

@@ -42,6 +42,7 @@ import org.robolectric.annotation.Config
  * | ID | 시나리오 | oracle |
  * |----|---------|--------|
  * | T-D4-1 | 정상 drag 1회 (swipe) | `onShapeStyleChanged` 정확히 1회 (release 시점) — drag-중 emit 0 |
+ * | T-SC-1 | drag 중 시스템 터치 취소 | emit 0 · 표시값(진행 semantics) 3 — 끌기 전 두께 |
  * | T-D4-2 | drag 중 외부 base 교체(내용 상이) → 추가 move 없이 up | emit 0 — stale drag 드롭 |
  * | T-D4-5 | drag 중 외부 base 교체 → 추가 move → up | emit 정확히 1, 캡처값 == 새 base 기준 독립 리터럴 (구 base 비혼입) |
  * | T-A1-3 | element style 주입 후 선 색 버튼 실 노드 click | 캡처값 == 주입 base 의 색만 교체된 독립 리터럴 (다음-그리기 값 비혼입) |

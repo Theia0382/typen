@@ -53,7 +53,9 @@ import org.robolectric.annotation.Config
  * [HsvColorField]/[HexColorField] 커스텀 피커 계약 — 제스처당 1회 emit + HEX 파싱/에러.
  *
  * 계약 항목: SV 면 드래그 중 emit 0 · gesture 종료 시 1회 commit(`palettePicker-sv`) · Hue
- * 슬라이더 동일 의미론(`palettePicker-hue`) · HEX 유효 입력 1회 commit(`palettePicker-hex`) ·
+ * 슬라이더 동일 의미론(`palettePicker-hue`) · 시스템 터치 취소로 끝난 SV 면 · Hue 끌기는 commit 0 에
+ * 끌기 전 값(SV 면 thumb 위치 · Hue 표시값)으로 복귀하고 SV 면은 이어진 tap 을 새 제스처로 1회 commit ·
+ * HEX 유효 입력 1회 commit(`palettePicker-hex`) ·
  * HEX 무효 입력은 commit 없이 에러 표시만 · HEX 칸 라벨 위 여백·높이의 참조 외곽선 필드 동등
  * (글꼴 배율 1배·2배).
  *

@@ -88,6 +88,9 @@ private fun rgbToHsv(rgb: Int): FloatArray {
  *
  * 제스처당 1회 [onColorChanged] commit — 드래그 중에는 로컬 상태만 갱신하고, 제스처가
  * 끝나는 시점(Hue 슬라이더 `onValueChangeFinished` / SV 면 pointer-up)에 단 한 번 emit 한다.
+ * 시스템 터치 취소로 끝난 제스처는 emit 하지 않고 끌기 전 값으로 돌아온다 — SV 면은
+ * [isSystemPointerCancel] 로 그 제스처를 끝내고, Hue 슬라이더는 취소에서도 `onValueChangeFinished` 를
+ * 부르므로 바깥의 `SystemPointerCancelLatch` 가 그 끝을 가른다.
  * `remember(color)` 로 로컬 드래그 상태 key 를 잡아, 외부에서 [color] 가 바뀌면(편집 카드
  * 재열기 등) 진행 중이던 stale 드래그를 폐기하고 새 base 로 재정렬한다 — `InsertTab.kt` 의
  * 선 두께 Slider 선례(`remember(currentShapeStyle)`)와 동일 의미론.
