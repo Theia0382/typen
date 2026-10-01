@@ -52,6 +52,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.ElementHandleMe
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleAnchors
 import com.starpiece.docunote.presentation.compose.screens.model.SelectionHandleMetrics
 import com.starpiece.docunote.presentation.compose.screens.model.selectionHandleCircleCenter
+import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
 import com.starpiece.docunote.presentation.gesture.DefaultGestureEngine
 import com.starpiece.docunote.presentation.gesture.GestureAction
 import com.starpiece.docunote.presentation.gesture.GestureContext
@@ -1398,11 +1399,19 @@ internal fun shouldTick(
  * 실 포인터 이벤트를 [GestureEvent] 로 분류하는 공용 산식 — 정상 펌프 프레임과 가장자리 tick
  * race 중 실 이벤트가 도착한 프레임이 이 함수 하나를 공유한다(DRY, 두 경로가 같은 규칙으로
  * 분류돼야 한다).
+ *
+ * 시스템 터치 취소([isSystemPointerCancel] — 모든 포인터가 떨어졌고 그 떨어짐이 이미 소비됨)는 손 뗌보다
+ * 먼저 [GestureEvent.Cancel] 로 분류한다 — 엔진의 취소 전이가 진행 중 조작을 확정 대신 끝낸다(배치 끌기는
+ * 고스트만 거둠, element 변형은 원복, tap 대기는 무동작). 손 뗌으로 분류하면 시스템이 끊은 조작이 그
+ * 자리에서 확정된다. 이 노드는 hit 경로의 맨 아래(자식 없음)이고 상위 노드에 pointer input 이 없으며 Main
+ * pass 에서 받으므로, 실제 손 뗌의 떨어짐을 이 판정보다 먼저 소비하는 노드가 없다 — 그래서 소비 표지로
+ * 취소를 가를 수 있다.
  */
 internal fun classifyGestureEvent(awaited: PointerEvent): Pair<PointerInputChange, GestureEvent> {
     val change = awaited.changes.first()
     val pressedCount = awaited.changes.count { it.pressed }
     val gestureEvent = when {
+        awaited.isSystemPointerCancel() -> GestureEvent.Cancel
         pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPointPx())
         pressedCount >= 2 -> GestureEvent.MultiFingerMove(
             centroid = awaited.calculateCentroid(useCurrent = true).toPointPx(),
@@ -1544,6 +1553,10 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             gestureEvent = classified.second
         }
 
+        if (BuildConfig.DEBUG && event != null && gestureEvent is GestureEvent.Cancel) {
+            // 실 이벤트가 취소로 분류된 프레임 = 시스템 터치 취소(선택 드래그 abort 의 합성 Cancel 은 event == null).
+            Log.d(TAG, "classify system cancel state=${state::class.simpleName}")
+        }
         val transition = engine.process(state, gestureEvent, ctx)
         executeActions(
             actions = transition.actions,
@@ -1816,6 +1829,17 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             return
         }
 
+        // 시스템 터치 취소 → 그리던 획을 버리고 gesture 종료. 손 뗌 판정(changedToUp — 미소비 떨어짐만 본다)
+        //   보다 먼저 본다 — 그러지 않으면 이 프레임이 이동으로 처리되어 획이 끝나지 않은 채 남고, 다음 터치가
+        //   그 획에 이어 붙는다.
+        if (event.isSystemPointerCancel()) {
+            handwritingViewModel.cancelLiveStroke()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runStrokePath cancelLiveStroke: system pointer cancel")
+            }
+            return
+        }
+
         // 1-finger 만 — change 추적.
         val change = event.changes.first()
 
@@ -2007,6 +2031,17 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             handwritingViewModel.clearEraserCursor()
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "runEraserPath cancelLiveStroke: 2-finger detected mid-stroke")
+            }
+            return
+        }
+
+        // 시스템 터치 취소 → 라이브 상태를 정리하고 gesture 종료. 지우개 커서는 이 경로를 감싼 호출부의
+        //   finally 가 내린다. 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다(두 번째 손가락
+        //   처분과 같다).
+        if (event.isSystemPointerCancel()) {
+            handwritingViewModel.cancelLiveStroke()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runEraserPath cancelLiveStroke: system pointer cancel")
             }
             return
         }
@@ -2615,6 +2650,15 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             shapeViewModel.cancelDrawing()
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "runShapePath cancelDrawing: 2-finger detected mid-drawing")
+            }
+            return
+        }
+
+        // 시스템 터치 취소 → 그리던 도형을 버리고 gesture 종료(손 뗌 판정보다 먼저 — runStrokePath 와 같은 이유).
+        if (event.isSystemPointerCancel()) {
+            shapeViewModel.cancelDrawing()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runShapePath cancelDrawing: system pointer cancel")
             }
             return
         }
