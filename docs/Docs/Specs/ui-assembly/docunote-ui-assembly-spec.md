@@ -762,11 +762,11 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 4. **콘텐츠 앵커 노드** — 가시 크기만큼 offset 하고, 크기는 누적 콘텐츠 치수를 노드 extent 예산으로 절사한 값이다. 그 안에 첫 페이지 측정 앵커 노드(그리지 않는다)와 시각 레이어(§14.2)가 놓인다.
 5. **입력 어댑터** — 변환 노드 밖, viewport 노드의 직접 자식이다(화면 px).
 6. **컨텍스트 메뉴** 두 종 — viewport 노드 안에서 화면 px anchor 로 연다(§14.4).
-7. **이미지 배치 안내 배너** — 배치 모드인 동안만 viewport 노드의 마지막 자식으로 상단 중앙에 내용 크기로 놓인다. 변환 노드 밖이라 zoom · pan 과 무관하게 제자리이고, 입력 어댑터보다 나중 자식이라 자기 영역의 터치를 먼저 받는다(배너 밖은 입력 어댑터가 받는다) — 문구 · 취소의 정본은 [Image Spec](/Docs/Specs/image/docunote-image-spec) §12.4.
+7. **이미지 배치 안내 배너** — 배치 모드인 동안만 viewport 노드의 마지막 자식으로 상단 중앙에 내용 크기로 놓인다. 변환 노드 밖이라 zoom · pan 과 무관하게 제자리이고, 입력 어댑터보다 나중 자식이라 자기 영역의 터치를 먼저 받는다(배너 밖은 입력 어댑터가 받는다) — 일시 모드 공용 배너(`compose/components/` — 스포이드 카드와 같은 컴포저블)에 배치 문구 · 취소 라벨을 넘긴다. 문구 · 취소의 정본은 [Image Spec](/Docs/Specs/image/docunote-image-spec) §12.4.
 
 누적 콘텐츠 치수의 원값은 좌표 · pan 경계 · 컬링 · 재배치 트리거가 쓰고, 절사값은 노드 치수 인자에만 쓴다([ADR-0099](/Docs/Decisions/ADR-0099-콘텐츠캔버스노드extent예산절사채택) · [Renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §21).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:graphicsLayerSpec` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:visibleSize` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/DrawInvalidationIsolation.kt:drawInvalidationIsolation` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:ContentCanvasNodeExtentBudget` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/ImagePlacementBanner.kt:ImagePlacementBanner`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:graphicsLayerSpec` · `app/src/main/java/com/starpiece/docunote/domain/layout/TransformState.kt:visibleSize` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/DrawInvalidationIsolation.kt:drawInvalidationIsolation` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt:ContentCanvasNodeExtentBudget` · `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner`
 
 ### 14.2 레이어 z 순서와 마운트 조건 [계약]
 
@@ -1116,7 +1116,8 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 공통 seam (클립보드 host · 포인터 시각 시계) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/TextClipboardHost.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/UptimeClock.kt` |
 | Editor destination 진입 호스트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt` |
 | Library destination 화면 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt` |
-| Editor 화면 전용 메뉴 골격 · 이미지 배치 안내 배너 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/` |
+| Editor 화면 전용 메뉴 골격 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/` |
+| 일시 모드 공용 안내 배너 (이미지 배치 모드 · 스포이드 카드) | `app/src/main/java/com/starpiece/docunote/presentation/compose/components/` |
 | Editor 화면 (컴포지션 루트 · 명령 허브 · 키 라우팅) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt` |
 | 콘텐츠 캔버스 (뷰포트 변환 · 레이어 스택 · 메뉴 anchor) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ContentCanvasNodeExtentBudget.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/RevealGeometryResolver.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/CurrentPageIndexMapping.kt` |
 | 편집 진입 호스트 부속 (생명주기 효과 · 저장 실패 표출 · 앱 바 · 대화상자) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/` |

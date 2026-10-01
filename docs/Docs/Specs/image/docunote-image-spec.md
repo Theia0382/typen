@@ -1192,7 +1192,7 @@ graph LR
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt` | 선택 이미지 핸들/프리뷰 Composable (§5.4) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt` | 배치 고스트 레이어 — 반투명 오프스크린 안 `ImageRenderer.render` (§12.4) |
 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt` | 페이지 바깥 dim 레이어 · dim 구멍 산출 (§12.4) |
-| `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/ImagePlacementBanner.kt` | 배치 모드 안내 배너 (§12.4) |
+| `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt` | 배치 모드 안내 배너 — 일시 모드 공용 배너(색상 팔레트 스포이드와 공유)에 배치 문구를 넘긴다 (§12.4) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/CanvasTransformHelper.kt` | Element/Viewport transform 공유 유틸 (§5.5) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/util/HandleRenderer.kt` | 편집 핸들 공유 렌더러 — 색만 보유하고 크기는 주입받는다 (§5.5) |
 | `app/src/main/java/com/starpiece/docunote/presentation/rendering/ElementChrome.kt` | 배율 역보정이 끝난 핸들 · crop chrome 값 타입 (§5.1) |
@@ -1234,12 +1234,12 @@ graph LR
 
 ### 12.4 배치 모드 시각 요소 [계약]
 
-- **안내 배너** — 편집 캔버스 상단 중앙, 내용 크기. 문구 "이미지를 넣을 위치를 누르세요" + 취소 버튼. 배치 모드인 동안만 뜬다.
+- **안내 배너** — 편집 캔버스 상단 중앙, 내용 크기. 문구 "이미지를 넣을 위치를 누르세요" + 취소 버튼. 배치 모드인 동안만 뜬다. 일시 모드 공용 배너(색상 팔레트 스포이드와 같은 컴포저블)에 배치 문구 · 취소 라벨을 넘겨 그린다.
 - **고스트** — 누르고 있는 동안 고스트 페이지 위에, committed 이미지와 같은 이미지 렌더러로 그리되 고스트 사각형 범위의 반투명(0.5) 오프스크린 안에서 그린다. 고스트 element 는 갱신마다 새 id 라 id 를 key 로 쓰지 않는다.
 - **페이지 바깥 dim** — scrim 0.2. 이미지를 놓을 수 없는 곳(좁은 페이지 옆 회색 · 저배율의 문서 좌우 바깥 · 문서 위아래)을 어둡게 하고, 가시 페이지 사각형 **전체**(여백 포함 — 여백에도 놓을 수 있다)를 뚫는다. 바깥 사각형은 문서 누적 치수 + viewport 여유에서 직접 잡는다(콘텐츠 노드 치수 예산과 무관 — 긴 문서 아래쪽까지 덮는다).
 - 레이어 배치(z 순서 · 마운트 조건 · 결선)의 정본은 [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §14 다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/ImagePlacementBanner.kt:ImagePlacementBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:drawPlacementGhost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:placementDimHoles`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementGhostLayer.kt:drawPlacementGhost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImagePlacementDimLayer.kt:placementDimHoles`
 
 ---
 
