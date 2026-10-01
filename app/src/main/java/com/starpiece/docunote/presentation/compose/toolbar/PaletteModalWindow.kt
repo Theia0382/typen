@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -146,6 +147,7 @@ import kotlin.math.roundToInt
 internal fun PaletteModalWindow(
     onDismissRequest: () -> Unit,
     onFocusClaimChanged: (Boolean) -> Unit,
+    presentation: PaletteModalPresentation = PaletteModalPresentation.AnchoredCard,
     content: @Composable () -> Unit,
 ) {
     EditableFocusClaimHold(onFocusClaimChanged)
@@ -413,6 +415,18 @@ private fun configurePaletteModalWindow(window: Window) {
     window.setGravity(Gravity.TOP or Gravity.START)
 }
 
+/** 팔레트 창 안 카드의 표시 방식. */
+internal sealed interface PaletteModalPresentation {
+    /** 트리거 아래 카드. */
+    data object AnchoredCard : PaletteModalPresentation
+
+    /** 창 전체를 덮는 카드. */
+    data class FullWindow(val onStepBack: () -> Unit) : PaletteModalPresentation
+}
+
+/** 창 콘텐츠 루트의 화면 좌표. */
+internal val LocalPaletteWindowOriginOnScreen = compositionLocalOf { Offset.Unspecified }
+
 /** 디버그 빌드에서만 [PaletteModalWindow] 의 닫힘 요청 사유 1줄을 남긴다. */
 private fun logPaletteModalDismiss(reason: String) {
     if (BuildConfig.DEBUG) {
@@ -421,7 +435,7 @@ private fun logPaletteModalDismiss(reason: String) {
 }
 
 /** scrim 알파 — 뒤 문서가 비쳐 보이는 가벼운 dim(흰 바탕 화소 255 → 204). */
-private const val PaletteModalScrimAlpha = 0.2f
+internal const val PaletteModalScrimAlpha = 0.2f
 
 /** 카드 세로 안쪽 여백 — `DropdownMenuVerticalPadding` 과 같은 값. */
 private val PaletteModalCardVerticalPadding = 8.dp
