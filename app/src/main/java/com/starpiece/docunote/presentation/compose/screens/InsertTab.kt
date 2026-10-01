@@ -66,6 +66,7 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.util.rememberSystemPointerCancelLatch
 import com.starpiece.docunote.presentation.input.InputMode
 
 /**
@@ -385,6 +386,9 @@ fun InsertTab(
             //   drag state 도 함께 소멸한다 — 전환 시 잔존 drag 없음.
             var draggingWidth by remember(currentShapeStyle) { mutableStateOf<Float?>(null) }
             val displayedWidth = draggingWidth ?: currentShapeStyle.lineStyle.width
+            // 시스템 터치 취소로 끝난 끌기는 커밋하지 않는다 — Slider 는 취소에서도 onValueChangeFinished 를
+            //   부르므로 바깥 래치가 취소를 먼저 관찰한다.
+            val widthCancelLatch = rememberSystemPointerCancelLatch()
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -407,14 +411,16 @@ fun InsertTab(
                 value = displayedWidth,
                 onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — emit 0
                 onValueChangeFinished = {
-                    draggingWidth?.let { width ->
-                        onShapeStyleChanged(currentShapeStyle.withLineWidth(snappedWidth(width)))  // commit 1회
+                    if (!widthCancelLatch.takeCancelled()) {
+                        draggingWidth?.let { width ->
+                            onShapeStyleChanged(currentShapeStyle.withLineWidth(snappedWidth(width)))  // commit 1회
+                        }
                     }
-                    draggingWidth = null
+                    draggingWidth = null  // 시스템 취소면 커밋 없이 끌기 전 두께로
                 },
                 valueRange = 1f..10f,
                 steps = 8,  // 1, 2, 3, ..., 9, 10 (8개 중간점)
-                modifier = Modifier.fillMaxWidth()
+                modifier = widthCancelLatch.modifier.fillMaxWidth()
             )
 
             // ===== Section 4: 선 패턴 (SegmentedButton) =====
@@ -605,6 +611,8 @@ private fun ImageBorderSection(
         //   외부 스타일 변경 — ImageStyle data class equality 기준) 시 진행 중 drag 자동 폐기.
         var draggingBorderWidth by remember(selectedImageStyle) { mutableStateOf<Float?>(null) }
         val displayedBorderWidth = draggingBorderWidth ?: borderLine.width
+        // 시스템 터치 취소로 끝난 끌기는 커밋하지 않는다(선 두께 Slider 와 같은 래치).
+        val borderWidthCancelLatch = rememberSystemPointerCancelLatch()
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -627,14 +635,16 @@ private fun ImageBorderSection(
             value = displayedBorderWidth,
             onValueChange = { newWidth -> draggingBorderWidth = newWidth },  // 로컬만 — emit 0
             onValueChangeFinished = {
-                draggingBorderWidth?.let { width ->
-                    onImageStyleChanged(selectedImageStyle.withBorderWidth(snappedWidth(width)))  // commit 1회
+                if (!borderWidthCancelLatch.takeCancelled()) {
+                    draggingBorderWidth?.let { width ->
+                        onImageStyleChanged(selectedImageStyle.withBorderWidth(snappedWidth(width)))  // commit 1회
+                    }
                 }
-                draggingBorderWidth = null
+                draggingBorderWidth = null  // 시스템 취소면 커밋 없이 끌기 전 두께로
             },
             valueRange = 1f..10f,
             steps = 8,  // 1, 2, 3, ..., 9, 10 (8개 중간점)
-            modifier = Modifier.fillMaxWidth()
+            modifier = borderWidthCancelLatch.modifier.fillMaxWidth()
         )
 
         // ===== 테두리 패턴 (SegmentedButton) =====

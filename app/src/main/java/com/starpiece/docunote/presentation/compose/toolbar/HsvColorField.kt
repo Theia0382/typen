@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
+import com.starpiece.docunote.presentation.compose.util.rememberSystemPointerCancelLatch
 
 /** SV 2D 면 높이 (폭은 호출부 `fillMaxWidth()`). */
 private val SvFieldHeight = 160.dp
@@ -143,6 +144,9 @@ internal fun HsvColorField(
     val baseSatValue = remember(color) { rgbToHsv(maskedColor) }
 
     var draggingHue by remember(color) { mutableStateOf<Float?>(null) }
+    // 시스템 터치 취소로 끝난 hue 끌기는 커밋하지 않는다 — Slider 는 취소에서도 onValueChangeFinished 를
+    //   부르므로 바깥 래치가 취소를 먼저 관찰한다(SV 면의 취소 처분과 같은 원리).
+    val hueCancelLatch = rememberSystemPointerCancelLatch()
     var draggingSat by remember(color) { mutableStateOf<Float?>(null) }
     var draggingVal by remember(color) { mutableStateOf<Float?>(null) }
 
@@ -176,13 +180,15 @@ internal fun HsvColorField(
             value = hue,
             onValueChange = { draggingHue = it },
             onValueChangeFinished = {
-                val finalHue = draggingHue ?: hue
-                hueState = finalHue
-                onColorChanged(hsvToRgb(finalHue, sat, value))
-                draggingHue = null
+                if (!hueCancelLatch.takeCancelled()) {
+                    val finalHue = draggingHue ?: hue
+                    hueState = finalHue
+                    onColorChanged(hsvToRgb(finalHue, sat, value))
+                }
+                draggingHue = null  // 시스템 취소면 커밋 없이 끌기 전 hue 로
             },
             valueRange = 0f..360f,
-            modifier = Modifier
+            modifier = hueCancelLatch.modifier
                 .fillMaxWidth()
                 .testTag("palettePicker-hue")
         )
