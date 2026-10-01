@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
 
 /** SV 2D 면 높이 (폭은 호출부 `fillMaxWidth()`). */
 private val SvFieldHeight = 160.dp
@@ -164,6 +165,11 @@ internal fun HsvColorField(
                 onColorChanged(hsvToRgb(hue, finalSat, finalVal))
                 draggingSat = null
                 draggingVal = null
+            },
+            // 시스템 터치 취소 — 끌던 미리보기를 버리고 적용하지 않는다(끌기 전 색으로 돌아온다).
+            onGestureCancel = {
+                draggingSat = null
+                draggingVal = null
             }
         )
         Slider(
@@ -183,6 +189,14 @@ internal fun HsvColorField(
     }
 }
 
+/**
+ * 채도(가로) · 명도(세로 반전) 2D 면. 누른 포인터를 따라 [onDrag] 로 미리보기만 바꾸고, 손을 떼면
+ * [onGestureEnd] 로 확정한다. 끄는 도중 시스템이 터치를 취소하면(모든 포인터가 떨어졌고 그 떨어짐이 이미
+ * 소비됨 — [isSystemPointerCancel]) 확정하지 않고 [onGestureCancel] 로 그 제스처를 끝낸다 — 취소를
+ * 끝으로 보지 않으면 루프가 다음 터치까지 이어져 그 터치의 down 이 사라지고 끌던 색이 그때 적용된다.
+ * 이 면 위 hit 경로에는 떨어짐을 소비하는 노드가 없어(창 루트의 바깥 탭 관찰자는 소비하지 않고, 자식 thumb
+ * 에는 pointer input 이 없다) 실제 손 뗌은 미소비로 도착한다.
+ */
 @Composable
 private fun SvField(
     hue: Float,
@@ -190,6 +204,7 @@ private fun SvField(
     value: Float,
     onDrag: (sat: Float, value: Float) -> Unit,
     onGestureEnd: () -> Unit,
+    onGestureCancel: () -> Unit,
 ) {
     BoxWithConstraints(
         modifier = Modifier
@@ -215,8 +230,15 @@ private fun SvField(
                     }
                     report(down.position.x, down.position.y)
 
+                    var cancelled = false
                     while (true) {
                         val event = awaitPointerEvent()
+                        // 시스템 터치 취소는 손 뗌 판정보다 먼저 본다(취소의 떨어짐은 이미 소비돼 있어
+                        //   changedToUp 이 거짓이다).
+                        if (event.isSystemPointerCancel()) {
+                            cancelled = true
+                            break
+                        }
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                         // changedToUp() 은 !isConsumed 를 함께 검사한다 — consume() 보다 먼저
                         // 판정해야 한다(순서 반대 시 up 판정이 항상 false 로 무너진다).
@@ -225,7 +247,7 @@ private fun SvField(
                         report(change.position.x, change.position.y)
                         if (isUp) break
                     }
-                    onGestureEnd()
+                    if (cancelled) onGestureCancel() else onGestureEnd()
                 }
             }
     ) {

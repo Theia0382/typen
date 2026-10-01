@@ -64,6 +64,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.compose.util.EditableFocusClaimHold
+import com.starpiece.docunote.presentation.compose.util.isSystemPointerCancel
 import kotlin.math.roundToInt
 
 /**
@@ -274,6 +275,9 @@ internal fun PaletteModalWindow(
                         var released: PointerInputChange? = null
                         while (released == null) {
                             val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                            // 시스템 터치 취소는 tap 이 아니다 — 닫지 않고 이 제스처를 끝낸다. 이 노드는 창 루트의
+                            //   Initial pass 관찰자라 자식보다 먼저 보며, 실제 손 뗌의 떨어짐은 미소비로 도착한다.
+                            if (event.isSystemPointerCancel()) return@awaitEachGesture
                             if (event.changes.count { it.pressed } > 1) singlePointer = false
                             val stillDown = event.changes.any { it.id == downId && it.pressed }
                             if (!stillDown) {
