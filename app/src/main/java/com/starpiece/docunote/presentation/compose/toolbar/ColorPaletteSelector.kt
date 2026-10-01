@@ -128,6 +128,7 @@ internal fun ColorPaletteSelector(
     onFocusClaimChanged: (Boolean) -> Unit = {},
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
+    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)? = null,
 ) {
     // 모달 카드 — null 은 닫힘(임시 UI 상태, 도메인 무접촉 — `LibraryItemCard` 의 더보기 메뉴 열림 상태 `menuExpanded` 와 동형).
     var paletteMode by remember { mutableStateOf<PaletteModalMode?>(null) }

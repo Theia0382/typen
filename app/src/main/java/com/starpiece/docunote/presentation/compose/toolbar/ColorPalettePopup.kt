@@ -75,6 +75,7 @@ internal fun ColorPalettePopup(
     surfaceTag: String,
     onRecentSwatchSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onEyedropperRequested: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
