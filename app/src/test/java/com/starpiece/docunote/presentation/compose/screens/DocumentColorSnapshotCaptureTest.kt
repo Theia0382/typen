@@ -29,7 +29,11 @@ import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingS
 import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,7 +51,7 @@ import org.robolectric.annotation.GraphicsMode
  *   페이지 밖 투명 화소를 수기 산출한 bitmap 좌표에서 읽는다.
  * - **고를 영역**: 가시 페이지 사각형을 안쪽으로 정수화(left · top 올림, right · bottom 내림)하고
  *   viewport 와 교집합한 값 — 수기 산출 리터럴과 비교하고, 영역 네 모서리 화소가 불투명인지 본다.
- * - **null 조건**: viewport 미측정 · 가시 페이지 없음.
+ * - **null 조건**: viewport 미측정 · 가시 페이지 없음 · 고를 영역 없음 · 렌더 예외.
  *
  * # 렌더 스택과 DPI
  *
@@ -59,7 +63,9 @@ import org.robolectric.annotation.GraphicsMode
  * # guard-first RED
  *
  * 최종 시그니처 스텁(항상 null 반환)에서 그림 · 영역 leg 는 `assertNotNull` 로 실패한다. null 조건
- * 두 leg 는 스텁에서도 통과하는 대조 leg 다 — 같은 실행에서 하네스가 정상임을 보인다.
+ * leg 는 스텁에서도 통과한다 — viewport 미측정 · 가시 페이지 없음 두 leg 는 같은 실행에서 하네스가
+ * 정상임을 보이는 대조 leg 이고, 고를 영역 없음 · 렌더 예외 두 leg 는 그 분기를 지키는 봉인 leg 다
+ * (판별력은 분기를 지운 임시 변이에서 실패하는 것으로 확인한다).
  *
  * # 테스트 환경
  *
@@ -189,6 +195,65 @@ class DocumentColorSnapshotCaptureTest : BaseTest() {
         )
 
         assertThat(snapshot).isNull()
+    }
+
+    /**
+     * 가시 페이지가 있어도 고를 영역이 비면 null 이다. 가시 페이지 산출은 세로만 거르므로
+     * scale 1 · offset (1000, 0) 에서 페이지는 가시 목록에 남지만 screen x 가 −1000 ~ −404.7 로
+     * viewport 왼쪽 밖이다 — 교집합이 비어 그림을 만들지 않는다.
+     */
+    @Test
+    fun `가시 페이지가 viewport 와 겹치지 않으면 null 이다`() {
+        val stack = stackFactory.create(redSquareDocument())
+        val transform = TransformState(scale = 1f, offsetX = 1000f, offsetY = 0f)
+        val viewport = IntSize(400, 300)
+        val viewportPages = viewportManager.getPageViewports(
+            document = stack.document,
+            scrollOffsetY = transform.offsetY,
+            transformState = transform,
+            viewportSize = viewport,
+            dpi = DPI,
+        )
+        assertWithMessage("세로로는 가시 페이지가 있어야 한다").that(viewportPages).isNotEmpty()
+
+        val snapshot = capture(stack, transform, viewport, origin = IntOffset(0, 0))
+
+        assertThat(snapshot).isNull()
+    }
+
+    /**
+     * 렌더 중 예외가 나면 그림을 버리고 null 이다. scale 1 · offset (0, 0) · viewport 400 × 300 이면
+     * 고를 영역 `IntRect(0, 0, 400, 300)` 이 있으므로 렌더까지 간다 — 렌더가 한 번 불렸음을 함께
+     * 확인해 앞 단계의 null 조건으로 통과하지 않게 한다.
+     */
+    @Test
+    fun `렌더 중 예외가 나면 null 이다`() {
+        val stack = stackFactory.create(redSquareDocument())
+        val viewport = IntSize(400, 300)
+        val viewportPages = viewportManager.getPageViewports(
+            document = stack.document,
+            scrollOffsetY = 0f,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewport,
+            dpi = DPI,
+        )
+        val failingPipeline = mockk<RenderingPipeline>()
+        every { failingPipeline.renderViewport(any(), any(), any(), any(), any()) } throws
+            IllegalStateException("렌더 실패")
+
+        val snapshot = captureDocumentColorSnapshot(
+            document = stack.document,
+            viewportPages = viewportPages,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewport,
+            viewportOriginOnScreen = IntOffset(0, 0),
+            mediaContext = mediaContext,
+            renderingPipeline = failingPipeline,
+            inputCoordinateResolver = viewportManager,
+        )
+
+        assertThat(snapshot).isNull()
+        verify(exactly = 1) { failingPipeline.renderViewport(any(), any(), any(), any(), any()) }
     }
 
     private fun capture(

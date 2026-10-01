@@ -29,13 +29,15 @@ private const val TAG = "Eyedropper"
  * viewport 크기의 ARGB_8888 Bitmap 에 [RenderingPipeline.renderViewport] 를 한 번 부른다. 편집
  * 캔버스는 배율 1 의 content px 로 그리고 graphicsLayer 가 확대 · 이동을 맡으므로, 같은 사상을
  * 캔버스 변환으로 건다 — `screen = content · scale + contentToScreen(0, 0, pivot)`, pivot 은
- * [ViewportPivot.center](편집 캔버스 정변환과 같은 출처). 렌더러 DPI 는 생성자 고정이라 배율을
- * [mediaContext] 의 dpi 로 주지 않는다(dpi 를 바꾸면 텍스트만 배율을 따른다).
+ * [ViewportPivot.center](편집 캔버스 정변환과 같은 출처). 배율을 [mediaContext] 의 dpi 로 주지
+ * 않는다 — dpi 를 바꾸면 매체 dpi 를 읽는 용지 · 텍스트만 배율을 따르고, 생성자 DPI 로 고정된
+ * 도형 · 이미지 · 획 경로와 어긋난다.
  *
  * 렌더 파이프라인은 문서(용지 · 텍스트 · 손글씨 · 도형 · 이미지)만 그린다 — 선택 하이라이트 ·
  * 핸들 · caret · 되돌림 강조 같은 화면 효과는 편집 캔버스의 형제 레이어라 그림에 들어가지 않는다.
- * `skipElementIds` 는 비운다(팔레트가 열린 동안 element 조작이 없다). `dirtyRect` 도 쓰지 않는다 —
- * culling 상자가 잉크 경계가 아니라 작은 영역을 주면 보이는 잉크가 빠질 수 있다.
+ * `skipElementIds` 는 비운다(팔레트가 열린 동안 element 조작이 없다). [mediaContext] 는 `dirtyRect`
+ * 없이 받는다(편집 캔버스의 문맥이 그렇다) — culling 상자는 잉크 경계가 아니라서, 작은 영역을 실으면
+ * 보이는 잉크가 빠질 수 있다.
  *
  * # 고를 영역
  *
@@ -48,16 +50,18 @@ private const val TAG = "Eyedropper"
  * # 호출 시점
  *
  * main 스레드의 입력 처리(스포이드 항목 탭) 안에서 동기로 부른다. 디버그 빌드는 성공할 때마다
- * 소요 시간 1줄(`capture ms=… size=…`)을 남긴다 — 진입 지연을 실기기에서 판독하는 앵커다.
+ * 소요 시간 1줄(`capture ms=… size=…`)을, 만들지 못할 때마다 그 원인 1줄(`capture skipped: …` ·
+ * `capture failed: …`)을 남긴다 — 진입 지연과 진입 불가를 실기기에서 판독하는 앵커다.
  * 하위 렌더러의 재사용 Paint · Path 는 그리기 호출마다 값을 새로 쓰므로, 같은 스레드에서 draw
- * 단계와 순차로 부르는 한 화면 렌더와 상태가 섞이지 않는다.
+ * 단계와 순차로 부르는 한 화면 렌더와 상태가 섞이지 않는다. Paint 풀은 단일 스레드 가정이라
+ * main 스레드 밖에서 부르지 않는다.
  *
  * @param document 그릴 문서 (편집 캔버스가 보고 있는 것)
  * @param viewportPages 편집 캔버스의 가시 페이지와 content 원점
  * @param transformState 편집 캔버스의 현재 변환
  * @param viewportSize 편집 캔버스 viewport 크기 (px)
  * @param viewportOriginOnScreen 편집 캔버스 viewport 좌상단의 화면 좌표 — 그대로 스냅샷 원점이 된다
- * @param mediaContext 편집 캔버스의 렌더 매체 문맥
+ * @param mediaContext 편집 캔버스의 렌더 매체 문맥 (`dirtyRect` 없음)
  * @param renderingPipeline 편집 캔버스의 렌더 파이프라인 (같은 Paint 풀 · 비트맵 캐시)
  * @param inputCoordinateResolver page-local EMU → viewport px 정변환 권위
  * @return 그림과 고를 영역. viewport 미측정 · 가시 페이지 없음 · 고를 영역 없음 · 렌더 예외면 null
@@ -72,7 +76,12 @@ internal fun captureDocumentColorSnapshot(
     renderingPipeline: RenderingPipeline,
     inputCoordinateResolver: InputCoordinateResolver,
 ): DocumentColorSnapshot? {
-    if (viewportSize.width <= 0 || viewportSize.height <= 0 || viewportPages.isEmpty()) return null
+    if (viewportSize.width <= 0 || viewportSize.height <= 0 || viewportPages.isEmpty()) {
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "capture skipped: viewport=${viewportSize.width}x${viewportSize.height} pages=${viewportPages.size}")
+        }
+        return null
+    }
 
     val pivot = ViewportPivot.center(viewportSize)
     val viewportRect = IntRect(0, 0, viewportSize.width, viewportSize.height)
@@ -92,7 +101,10 @@ internal fun captureDocumentColorSnapshot(
         )
         inner.intersect(viewportRect).takeIf { it.width > 0 && it.height > 0 }
     }
-    if (pickableRects.isEmpty()) return null
+    if (pickableRects.isEmpty()) {
+        if (BuildConfig.DEBUG) Log.d(TAG, "capture skipped: no pickable page area pages=${viewportPages.size}")
+        return null
+    }
 
     val startNanos = System.nanoTime()
     val bitmap = Bitmap.createBitmap(viewportSize.width, viewportSize.height, Bitmap.Config.ARGB_8888)
@@ -113,7 +125,9 @@ internal fun captureDocumentColorSnapshot(
         DocumentColorSnapshot(bitmap, viewportOriginOnScreen, pickableRects)
     } catch (e: RuntimeException) {
         bitmap.recycle()
-        if (BuildConfig.DEBUG) Log.d(TAG, "capture failed: ${e.message}")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "capture failed: size=${viewportSize.width}x${viewportSize.height} pages=${viewportPages.size}", e)
+        }
         null
     }
 }
