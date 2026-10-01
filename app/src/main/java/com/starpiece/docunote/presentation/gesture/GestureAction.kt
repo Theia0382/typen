@@ -92,7 +92,7 @@ sealed interface GestureAction {
     /** 스트로크 정상 종료. */
     data object StrokeEnd : GestureAction
 
-    /** 스트로크 취소(2-finger 진입 시 진행 stroke 폐기). */
+    /** 스트로크 취소(2-finger 승격 · 취소 신호 — 진행 stroke 폐기). */
     data object StrokeCancel : GestureAction
 
     // ── Shape (Stroke 와 대칭: End=commit / Cancel=폐기) ────────────────────────
@@ -113,7 +113,7 @@ sealed interface GestureAction {
     /** 도형 그리기 정상 종료(commit). */
     data object ShapeDrawEnd : GestureAction
 
-    /** 도형 그리기 취소(2-finger 진입 시 진행 도형 폐기). */
+    /** 도형 그리기 취소(2-finger 승격 · 취소 신호 — 진행 도형 폐기). */
     data object ShapeDrawCancel : GestureAction
 
     // ── Image placement (배치 모드 고스트 끌기: End=확정 / Cancel=고스트만 거둠) ────────────
@@ -159,7 +159,7 @@ sealed interface GestureAction {
     /** element 조작 정상 종료(finishTransform). */
     data object ElementRelease : GestureAction
 
-    /** element 조작 취소(2-finger conflict — cancelTransform, 원복). */
+    /** element 조작 취소(2-finger 승격 · 취소 신호 — cancelTransform, 원복). */
     data object ElementCancel : GestureAction
 
     /**

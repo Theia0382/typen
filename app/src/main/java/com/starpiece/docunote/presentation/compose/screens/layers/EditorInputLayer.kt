@@ -1614,6 +1614,9 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 3. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료(소비 없이 —
  *      이후 모든 포인터가 떨어질 때까지 남은 입력을 흡수하며 viewport 는 반응하지 않는다).
+ *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
+ *      [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 그리던 획을 버리고, 다음 터치는 새
+ *      gesture 로 시작한다.
  *    - **drag** → [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
  *      로 매 프레임 owner-local 로 사상해 절단 없이 continueLiveStroke 한다 — page 밖(음수 포함)
  *      좌표도 그대로 누적된다 — 문서 위 · 아래 밖 프레임도 같다(보이지 않는 구간의 점도 누적해 밖으로
@@ -1646,6 +1649,9 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * 3. **up frame** — [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
  *    호출. [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch 0 — ERASER
  *    stroke 자체가 Document 에 추가되지 않음 (라인 지우개 의미 정합).
+ * 4. **시스템 터치 취소 프레임**([isSystemPointerCancel]) — [HandwritingViewModel.cancelLiveStroke] 후
+ *    gesture 종료. 커서는 ERASER 분기를 감싼 `finally` 의 [HandwritingViewModel.clearEraserCursor] 가
+ *    내리고, 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
  *
  * **radius 산출**: `eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`.
  * baseWidth 는 typography point 단위 (PenConfig) — `* 2f` 는 라인 지우개 hit-test radius 정의이자
@@ -1656,7 +1662,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * [HandwritingViewModel.continueLiveStroke] / [HandwritingViewModel.endLiveStroke] 를 호출하지
  * 않으므로 [HandwritingViewModel.liveStroke] state 는 ERASER stroke 동안 `null` 보존(진행 중
  * stroke 없음)이나, [HandwritingViewModel.eraserCursor] state 는 drag 진행 중 시각 피드백을 위해
- * 위 1~3 의 흐름으로 갱신된다.
+ * 위 1~4 의 흐름으로 갱신된다.
  *
  * **정합** — eraseStrokeElementsAt / updateEraserCursor 의 좌표 인자는 page-local EMU
  * (firstHit.point.x / firstHit.point.y / hit.point.x / hit.point.y) — content pixel 사용 0.
@@ -1927,6 +1933,9 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + [HandwritingViewModel.clearEraserCursor]
  *      + gesture 종료(소비 없이 — 이후 모든 포인터가 떨어질 때까지 남은 입력을 흡수하며 viewport 는
  *      반응하지 않는다).
+ *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
+ *      [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 커서는 호출부([runStrokePath] ERASER 분기)의
+ *      `finally` 가 내리고, 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
  *    - **drag, hit.pageId == targetPageId** → 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
  *      호출 직후 **같은 인자**로 [HandwritingViewModel.updateEraserCursor] 호출.
  *    - **drag, hit.pageId != targetPageId** (owner band 이탈 프레임) → 지우기·커서 갱신을 모두
@@ -2510,6 +2519,9 @@ internal fun isPageLocalXOutsidePage(localXEmu: Long, pageWidthEmu: Long): Boole
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [ShapeViewModel.cancelDrawing] + gesture 종료(소비 없이 — 이후 모든
  *      포인터가 떨어질 때까지 남은 입력을 흡수하며 viewport 는 반응하지 않는다).
+ *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
+ *      [ShapeViewModel.cancelDrawing] + gesture 종료. 그리던 도형을 버리고, 다음 터치는 새 gesture 로
+ *      시작한다.
  *    - **drag** → [InputCoordinateResolver.contentPixelToOwnerPageLocalEMU](owner=firstHit.pageId)
  *      로 owner-local 무clamp 사상 뒤 owner page 사각형(`ownerPageRectEmu`)으로 축별
  *      `clampTo` — 이탈한 축만 경계에 고정되고 다른 축은 포인터를 그대로 따른다(in-band 는
@@ -2733,8 +2745,9 @@ private fun ownerPageRectEmu(documentProvider: () -> Document, pageId: PageId): 
  *   [ViewportCalculator.constrainTransform]) 적용 + [onViewportTransform] 콜백 + consume. 1-finger pan
  *   (`factor=1f`)과 2-finger zoom + pan 이 모두 본 액션으로 합류한다(viewport 변형 단일 합류 지점).
  *   2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는 [change] 를 consume 한다.
- * - `ElementCancel` → cancelTransform(원복). consume 0 — 직후 같은 프레임에서 합성되는
- *   `ViewportTransform` 이 입력을 consume 한다(2-finger 흡수).
+ * - `ElementCancel` → cancelTransform(원복). consume 0 — 2-finger 승격이면 직후 같은 프레임에서 합성되는
+ *   `ViewportTransform` 이 입력을 consume 하고(2-finger 흡수), 시스템 터치 취소([GestureEvent.Cancel])면
+ *   떨어짐이 이미 소비된 채 도착한다.
  * - `Deselect` → deselectAll + `dispatchTapAtContentPixel`(해제 + 커서이동) → consume
  *   (`TextTap` 과 동일하게 실효 커서 배치를 확정).
  * - `ElementContextMenu` / `TextLongPress` / `ElementDeselect` → 실행(신호 emit / `SelectWordAt`
@@ -2817,7 +2830,8 @@ private fun executeActions(
             }
 
             is GestureAction.ElementCancel -> {
-                // 2-finger conflict 종료 — 원복. consume 0 — 같은 프레임 합성 ViewportTransform 이 consume.
+                // 2-finger 승격 · 시스템 터치 취소 — 원복. consume 0 — 2-finger 승격이면 같은 프레임 합성
+                //   ViewportTransform 이 consume, 시스템 취소면 떨어짐이 이미 소비된 채 도착한다.
                 session.activeController?.cancelTransform()
             }
 
@@ -3023,7 +3037,8 @@ private fun executeActions(
             }
             GestureAction.PlacementCancel -> {
                 // 고스트만 거둔다(배치 모드 유지). consume 0 — 2-finger 승격이면 같은 프레임의
-                //   ViewportTransform 이 입력을 consume 한다(ElementCancel 과 같은 처분).
+                //   ViewportTransform 이 입력을 consume 하고, 시스템 터치 취소면 떨어짐이 이미 소비된 채
+                //   도착한다(ElementCancel 과 같은 처분).
                 if (placementSession.cancel()) {
                     placementSession.onGhostClear()
                 }
