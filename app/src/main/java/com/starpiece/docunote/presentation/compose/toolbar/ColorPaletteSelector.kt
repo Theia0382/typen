@@ -78,12 +78,12 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  * **모달 창**: 트리거를 감싸는 `Box` 안에 [PaletteModalWindow] 하나를 `paletteMode` 가
  * `null` 이 아닐 때만 띄운다 — 창은 focus 를 갖는 전체 창이며 dim·바깥 탭 닫기·`Back`·`Esc`·
  * 일시정지 닫힘·양보(claim) 수명을 그 골격이 전담한다. 카드는 `paletteMode` 값에 따라
- * [ColorPalettePopup](스와치 그리드 + 최근 사용 색 행 + "사용자 지정…") 또는
- * [CustomColorPickerPopup](Hue/SV/HEX 편집기) 로 교체되며, 창 자신은 추가·제거되지 않는다
- * (한 창 · 카드 교체 — 양보 수명이 끊기지 않는다). 최근 행에 보일 목록은 [recentColors] 를
- * [visibleRecentSwatches] 로 이 표면의 alpha 합성·자기 팔레트 중복 제외를 거쳐 만들고, 최근 행
- * 탭은 그 합성색을 [onColorSelected] 로 커밋한 뒤 RGB 를 [onRecentColorUsed] 로 바로 넘기고(목록
- * 맨 앞으로 이동) 창을 닫는다.
+ * [ColorPalettePopup](스와치 그리드 + 최근 사용 색 행 + "사용자 지정…" · "스포이드") ·
+ * [CustomColorPickerPopup](Hue/SV/HEX 편집기) · [EyedropperCard](창 전체 카드 — 아래 "스포이드")
+ * 로 교체되며, 창 자신은 추가·제거되지 않는다(한 창 · 카드 교체 — 양보 수명이 끊기지 않는다).
+ * 최근 행에 보일 목록은 [recentColors] 를 [visibleRecentSwatches] 로 이 표면의 alpha 합성·자기
+ * 팔레트 중복 제외를 거쳐 만들고, 최근 행 탭은 그 합성색을 [onColorSelected] 로 커밋한 뒤 RGB 를
+ * [onRecentColorUsed] 로 바로 넘기고(목록 맨 앞으로 이동) 창을 닫는다.
  *
  * **기록 대기값**: `pendingRecentColor` 는 편집 카드가 열려 있는 동안의 마지막 확정 RGB 를
  * 키 없이 담는 지역 버퍼다("상태 비보유" 규약에 저촉되지 않는다 — 목록 자체는 여전히 호출부
@@ -114,15 +114,16 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  *   `"fillColor"`|`"imageBorderColor"`
  * @param modifier [Modifier]
  * @param presetIndices 인라인 노출 3색의 palette 인덱스
- * @param customAlpha 커스텀 피커 산출색 합성 alpha — [CustomColorPickerPopup] 으로 관통
+ * @param customAlpha 커스텀 피커 · 스포이드가 낸 RGB 의 합성 alpha — [CustomColorPickerPopup] 으로 관통하고
+ *   스포이드 고르기는 이 값으로 합성해 커밋한다
  * @param onFocusClaimChanged 색상 팔레트 모달 창이 열린 동안의 컴포지션 수명 양보(claim) 신호 —
  *   호출부(탭 컴포저블)가 편집 화면까지 그대로 관통한다. 기본값(`{}`)은 이 컴포넌트를 단독
  *   호스팅하는 계약 테스트가 배선 없이도 동작하게 한다
  * @param recentColors 앱 전역 최근 사용 색 목록 (RGB, 최신 우선) — 이 표면에 보일 목록은
  *   [visibleRecentSwatches] 로 표면 알파 합성·자기 팔레트 중복 제외를 거친다. 기본값
  *   (`emptyList()`)은 단독 호스팅 계약 테스트가 배선 없이도 동작하게 한다
- * @param onRecentColorUsed 최근 사용 색 기록 콜백(RGB) — 최근 행 탭은 그 색을 즉시, 편집 카드는
- *   닫힐 때(닫기·바깥 탭·`Back`·`Esc`·일시정지·이 컴포저블 이탈) 열려 있던 동안의 마지막 확정
+ * @param onRecentColorUsed 최근 사용 색 기록 콜백(RGB) — 최근 행 탭 · 스포이드 고르기는 그 색을 즉시,
+ *   편집 카드는 닫힐 때(닫기·바깥 탭·`Back`·`Esc`·일시정지·이 컴포저블 이탈) 열려 있던 동안의 마지막 확정
  *   값을 한 번 넘긴다(확정이 없었으면 호출하지 않는다). 기본값(`{}`)은 단독 호스팅 계약 테스트가
  *   배선 없이도 동작하게 한다
  * @param documentColorSnapshotProvider 스포이드용 효과 없는 문서 그림 공급자 — 부를 때마다 진입 순간의

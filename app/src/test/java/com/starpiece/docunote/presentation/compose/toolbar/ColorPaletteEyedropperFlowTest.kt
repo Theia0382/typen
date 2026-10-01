@@ -57,7 +57,8 @@ import org.robolectric.annotation.GraphicsMode
  * provider 미전달 → 항목 없음 · 기존 격자 탭 커밋은 스텁에서도 통과하는 대조다.
  *
  * 양보 단언(왕복 중 이벤트 `[true]`)은 스텁에서는 진입 실패로 함께 실패한다 — 판별력은 표시 방식별로
- * `PaletteModalWindow(` 호출 자리를 나눈 임시 변이에서 `[true, false, true]` 로 실패하는 것으로 관측한다.
+ * `PaletteModalWindow(` 호출 자리를 나눈 임시 변이에서 카드 교체마다 창이 다시 만들어져
+ * `[true, false, true, false, true]`(열림 · 스포이드 진입 · 격자 복귀)로 실패하는 것으로 관측한다.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
