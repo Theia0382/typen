@@ -1126,4 +1126,4 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 툴바 부품 (색상 팔레트 · 아이콘 · 치수 · 펜 색 기억) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/` |
 | 페이지 패널 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/PageThumbnailPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ThumbnailItem.kt` |
 | 텍스트 메뉴 항목 산출 · 렌더 게이트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt` |
-| IME · focus 유틸 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/` |
+| IME · focus 유틸 · 포인터 시스템 터치 취소 판별 · 슬라이더 취소 래치 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/` |

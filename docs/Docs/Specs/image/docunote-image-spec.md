@@ -1157,6 +1157,7 @@ graph LR
 | [ADR-0165](/Docs/Decisions/ADR-0165-이미지삽입의탭배치모드와누른페이지대상) | 직접 — §12 배치 모드(누른 곳에 넣기 · 고스트 · 안내 배너 · 페이지 바깥 dim · 페이지 밖 누르기 무시 · 삽입 직후 선택), §4.2 · §4.3 배치 모드 상태의 ViewModel 소유, §4.4 배치 API, 삽입 대상을 호출자가 공급하는 계약의 근거 |
 | [ADR-0166](/Docs/Decisions/ADR-0166-이미지기본크기의본문영역맞춤축소) | 직접 — §12.2 원본 크기가 본문 영역보다 크면 비율을 유지해 줄이고 작으면 그대로 두는 맞춤 규칙의 근거 |
 | [ADR-0172](/Docs/Decisions/ADR-0172-문서위아래밖포인터의연속좌표와선택핸들도달성) | 적용 — §12.1 고스트 끌기가 문서 위·아래 밖에서 가까운 끝 페이지로 이어지고 벗어난 축만 페이지 변에 붙는 규칙의 근거(element 조작과 같은 규칙) |
+| [ADR-0174](/Docs/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별) | 적용 — §12.1 배치 끌기 중 시스템 터치 취소가 확정이 아니라 고스트만 거두는 처분(배치 모드 유지)의 근거 |
 | [ADR-0070](/Docs/Decisions/ADR-0070-선택하이라이트렌더의전용레이어귀속과화면엔진세대결속) | 간접 — 텍스트 선택 하이라이트 레이어에 배정된 Z 슬롯(`SelectionLayer` Z=2.8)이 §5.4 ImageLayer 의 Z-Index 행에 반영되는 근거. `ImageLayer` 자체의 Z 값(2.7f)·책임·좌표 계약은 이 결정으로 바뀌지 않는다 |
 | [ADR-0128](/Docs/Decisions/ADR-0128-element선택chrome의화면dp고정과핸들겹침최근접판정) | 직접 — §5.1 두 메서드의 chrome 인자, §5.2.3 핸들 시각의 dp 규격, §5.4 `scaleProvider` 필수 인자, §5.5 `HandleRenderer` 의 크기 상수 소멸의 결정 근거. 이미지 선택 chrome 과 crop 마커의 크기 규격이 content px 상수에서 화면 dp 원천으로 옮겨졌고, 핸들 겹침 판정이 최근접으로 바뀌었다. 규격 정본은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §27 이며 [ADR-0114](/Docs/Decisions/ADR-0114-텍스트선택핸들드래그확장모델과드래그중메뉴프레임게이트) 의 **부분 확장** (대체 아님) 이다. `ImageElement` 모델 · 좌표 계약 · crop 산식은 이 결정으로 바뀌지 않는다 |
 | [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | 직접 — §2.1 · §2.2 의 `buildImage` 가 `zOrder` 를 도형·이미지 겹침 층 값으로 고정 배정하고 `zOrder` 인자를 두지 않는 근거, §2.3 의 `zOrder` 의미와 `withZOrder`, §4.4 `reorderSelectedImage` 가 이미지를 도형·이미지 층 안에서만 옮기는 근거 — 이미지는 손글씨 위로 올라가지 않는다. 조작 중(이동 · crop 세션 등)에는 선택 이미지 본체를 §5.4 `ImageLayer` 가 합성 캔버스 위 layer 에 그리므로 그동안만 손글씨 위로 보이고 조작을 마치면 손글씨 아래로 돌아가는데, 합성 분할을 두지 않고 이 표시를 받아들인 것도 이 결정의 귀결이다. `ImageElement` 의 필드 · 좌표 계약 · crop 산식 · wire 형상은 이 결정으로 바뀌지 않는다 |
@@ -1208,6 +1209,7 @@ graph LR
 - **페이지 밖 누르기는 무시**한다 — 문서 밖이나 페이지 좌우 회색에서 누른 gesture 는 고스트를 만들지 않으며, 안으로 끌어 들어와도 그 gesture 는 배치하지 않는다(떼고 다시 누른다). 배치 모드는 유지된다.
 - **확정은 떼는 순간의 현재 문서로 다시 구한다** — 대상 페이지가 그사이 사라졌으면 확정하지 않고 모드를 유지한다. 확정은 `AddOverlay` 한 번(Undo 1 단위)이고, 삽입 직후 새 이미지를 선택한다.
 - 포인터 종류(손가락 · 스타일러스 · 마우스)와 손글씨 도구 선택 여부에 관계없이 누른 곳에 배치한다. 배치 모드 중에도 두 손가락으로 pan · zoom 할 수 있다 — 끄는 중 두 번째 손가락이 닿으면 고스트만 거두고 viewport 변형으로 넘어간다(배치 모드 유지 — [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §9).
+- **끄는 중 시스템 터치 취소**(HOME · 최근 앱 · 시스템 제스처 · 손바닥 거부 등)는 확정이 아니다 — 고스트만 거두고 배치 모드는 유지되며, 다시 누르면 배치한다([ADR-0174](/Docs/Decisions/ADR-0174-시스템터치취소의진행조작비확정과소비표지단일판별) · [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §4.3). 떼어야 확정이다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:commitPlacement` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementStart` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolvePlacementMove`
 
@@ -1224,7 +1226,7 @@ graph LR
 
 ### 12.3 취소와 바이트 [계약]
 
-- 배치 취소 입력은 안내 배너의 취소 · Back · Esc(하드웨어 키보드) · 도형 도구 선택 · 펜 설정 변경 · 손가락-펜 전환이다. 툴바 탭 전환은 취소하지 않는다. 모두 `ImageViewModel.cancelPlacement` 한 진입점으로 가며 문서를 바꾸지 않는다. Back 은 배치만 취소하고 편집 화면을 떠나지 않는다.
+- 배치 취소 입력은 안내 배너의 취소 · Back · Esc(하드웨어 키보드) · 도형 도구 선택 · 펜 설정 변경 · 손가락-펜 전환이다. 툴바 탭 전환과 끄는 중 시스템 터치 취소(§12.1 — 고스트만 거둠)는 배치를 취소하지 않는다. 모두 `ImageViewModel.cancelPlacement` 한 진입점으로 가며 문서를 바꾸지 않는다. Back 은 배치만 취소하고 편집 화면을 떠나지 않는다.
 - 취소 · 다른 이미지로의 교체 · 편집 화면 이탈(ViewModel 폐기)은 대기 이미지의 바이트 등록을 철회한다(`discardBytes` — 문서에 한 번도 들어가지 않은 등록). 확정된 이미지의 바이트는 회수하지 않는다(§3.1).
 - 배치 모드에 들어가면 element 선택을 해제하고 텍스트 선택을 접으며, 도형 그리기 모드였으면 텍스트 입력 모드로 되돌린다. 배치 모드가 끝날 때는 아무것도 하지 않는다(확정 직후 선택 보존). 프로세스가 종료되면 배치 모드는 저절로 끝난다(대기 이미지가 ViewModel 상태).
 
