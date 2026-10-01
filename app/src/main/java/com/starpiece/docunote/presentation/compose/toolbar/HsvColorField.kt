@@ -237,6 +237,7 @@ private fun SvField(
                 .size(SvThumbDiameter)
                 .clip(CircleShape)
                 .border(2.dp, if (value > 0.5f) Color.Black else Color.White, CircleShape)
+                .testTag("palettePicker-sv-thumb")
         )
     }
 }

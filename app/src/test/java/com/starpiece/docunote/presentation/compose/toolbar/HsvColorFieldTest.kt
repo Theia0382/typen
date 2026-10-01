@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -131,6 +132,64 @@ class HsvColorFieldTest : BaseTest() {
             .that(hsv[0]).isWithin(1.0f).of(0f)
         assertWithMessage("sat = 중앙 x / 폭").that(hsv[1]).isWithin(0.03f).of(0.5f)
         assertWithMessage("value = 1 − 중앙 y / 높이").that(hsv[2]).isWithin(0.03f).of(0.5f)
+    }
+
+    /**
+     * SV 면을 끄는 도중 시스템이 터치를 취소하면 그 색을 적용하지 않고, 미리보기(thumb)는 끌기 전 위치로
+     * 돌아온다. 이어서 같은 면을 tap 하면 그 tap 위치의 색으로 정확히 1회 적용된다 — 취소가 제스처를 끝내므로
+     * 다음 tap 의 down 이 새 제스처로 들어온다.
+     *
+     * 끌기 전 thumb 중심은 base 색 RED(0xCC0000 = HSV 0° · 1.0 · 0.8)의 위치다: 면 기준 x = 폭 208 dp × 채도 1.0,
+     * y = 높이 160 dp × (1 − 명도 0.8) = 32 dp.
+     */
+    @Test
+    fun `SV면 드래그 중 시스템 취소면 적용하지 않고 thumb 은 끌기 전으로, 이어진 tap 은 그 위치 색으로 1회 적용`() {
+        val emitted = mutableListOf<Int>()
+        setHsvField(color = PenColors.RED) { emitted += it }
+
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            down(topLeft)
+            moveTo(center)
+        }
+        composeRule.waitForIdle()
+        // 취소 전 — 미리보기 thumb 이 면 중앙으로 옮겨져 있다.
+        val field = svFieldBounds()
+        assertThatThumbCenter(expectedX = field.width / 2f, expectedY = field.height / 2f)
+
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput { cancel() }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).isEmpty()
+        val density = composeRule.density
+        assertThatThumbCenter(
+            expectedX = with(density) { 208.dp.toPx() },
+            expectedY = with(density) { 32.dp.toPx() }
+        )
+
+        // 이어진 tap — 면의 (폭 1/4, 높이 3/4) 지점: 채도 0.25 · 명도 0.25, hue 는 base(0°) 유지.
+        composeRule.onNodeWithTag("palettePicker-sv").performTouchInput {
+            click(Offset(width * 0.25f, height * 0.75f))
+        }
+        composeRule.waitForIdle()
+
+        assertThat(emitted).hasSize(1)
+        val hsv = hsvOf(emitted[0])
+        assertWithMessage("hue 는 base(RED=0°) 유지").that(hsv[0]).isWithin(1.0f).of(0f)
+        assertWithMessage("sat = tap x / 폭").that(hsv[1]).isWithin(0.03f).of(0.25f)
+        assertWithMessage("value = 1 − tap y / 높이").that(hsv[2]).isWithin(0.03f).of(0.25f)
+    }
+
+    /** SV 면 노드의 루트 기준 사각형(px). */
+    private fun svFieldBounds() =
+        composeRule.onNodeWithTag("palettePicker-sv").fetchSemanticsNode().boundsInRoot
+
+    /** thumb 중심을 SV 면 좌상단 기준 px 로 단언한다(±1 px). */
+    private fun assertThatThumbCenter(expectedX: Float, expectedY: Float) {
+        val field = svFieldBounds()
+        val thumb = composeRule.onNodeWithTag("palettePicker-sv-thumb", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertWithMessage("thumb 중심 x").that(thumb.center.x - field.left).isWithin(1f).of(expectedX)
+        assertWithMessage("thumb 중심 y").that(thumb.center.y - field.top).isWithin(1f).of(expectedY)
     }
 
     /**
