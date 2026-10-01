@@ -16,7 +16,8 @@ import androidx.compose.ui.unit.IntRect
  * 모드 내내 쓴다. 그림은 모드를 나갈 때(고르기 · 취소 · 팔레트 닫힘) [Bitmap.recycle] 한다.
  *
  * 툴바 패키지에 두는 이유: 이 값을 만드는 편집 캔버스(screens)가 툴바를 import 하고, 툴바는
- * screens 를 import 하지 않는 한 방향을 지킨다.
+ * screens 를 import 하지 않는 한 방향을 지킨다. 공개 컴포저블(편집 캔버스 · 툴바 탭)의 파라미터
+ * 타입으로 쓰이므로 가시성은 public 이다.
  *
  * @property bitmap viewport 크기의 ARGB_8888 그림. 페이지 밖은 투명이다.
  * @property originOnScreen [bitmap] 의 `(0, 0)` 화소가 놓이는 화면 좌표 — 편집 캔버스 viewport 의
@@ -24,7 +25,7 @@ import androidx.compose.ui.unit.IntRect
  * @property pickableRects [bitmap] 좌표계의 고를 영역 — 가시 페이지 사각형을 안쪽으로 정수화해
  *   viewport 와 교집합한 것. 영역 안 화소는 모두 불투명(용지 위)이다.
  */
-internal class DocumentColorSnapshot(
+class DocumentColorSnapshot(
     val bitmap: Bitmap,
     val originOnScreen: IntOffset,
     val pickableRects: List<IntRect>

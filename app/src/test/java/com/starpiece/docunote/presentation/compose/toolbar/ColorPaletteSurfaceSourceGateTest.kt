@@ -262,6 +262,59 @@ class ColorPaletteSurfaceSourceGateTest {
     }
 
     /**
+     * (i) 스포이드용 효과 없는 문서 그림 provider 가 편집 캔버스 → 편집 화면 → `ToolbarPanel` →
+     * HOME · DRAW · INSERT 3탭 → `InsertTab` 의 `ImageBorderSection(` → 팔레트 호출 5곳까지 전 홉을
+     * 관통한다 — 각 홉 파라미터가 기본값(`null`)을 가지므로 한 홉이 빠져도 컴파일되고 그 표면에만
+     * "스포이드" 항목이 사라진다. 관통을 구조적으로 pin 한다(실행 증거는 편집 캔버스 등록 가드와
+     * 실기기 항목 — 이 게이트는 보조 등급이다).
+     */
+    @Test
+    fun documentColorSnapshotProviderPassesThroughAllHops() {
+        val selectorCallSites = listOf(
+            "HomeTab.kt" to extractColorPaletteSelectorBlocks(homeTabSource),
+            "DrawTab.kt" to extractColorPaletteSelectorBlocks(drawTabSource),
+            "InsertTab.kt" to extractColorPaletteSelectorBlocks(insertTabSource),
+        )
+        val totalBlocks = selectorCallSites.sumOf { it.second.size }
+        assertWithMessage(
+            "ColorPaletteSelector( 호출 블록이 5곳이어야 하는데 실측 $totalBlocks 곳이다 — 파일별 실측=" +
+                selectorCallSites.map { (name, blocks) -> "$name=${blocks.size}" }
+        ).that(totalBlocks).isEqualTo(5)
+        selectorCallSites.forEach { (fileName, blocks) ->
+            blocks.forEachIndexed { i, block ->
+                assertWithMessage(
+                    "$fileName 의 ColorPaletteSelector( 호출 [$i] 이" +
+                        " documentColorSnapshotProvider = documentColorSnapshotProvider 를 관통하지 않는다 — 실제 블록=$block"
+                ).that(block).containsMatch(SNAPSHOT_PROVIDER_PASS_THROUGH)
+            }
+        }
+
+        listOf("HomeTab(", "DrawTab(", "InsertTab(").forEach { callPrefix ->
+            val block = extractCallBlock(toolbarPanelSource, callPrefix)
+            assertWithMessage(
+                "ToolbarPanel.kt 의 $callPrefix 호출이 documentColorSnapshotProvider 를 관통하지 않는다 — 실제 블록=$block"
+            ).that(block).containsMatch(SNAPSHOT_PROVIDER_PASS_THROUGH)
+        }
+
+        val imageBorderBlock = extractCallBlock(insertTabSource, "ImageBorderSection(")
+        assertWithMessage(
+            "InsertTab.kt 의 ImageBorderSection( 호출이 documentColorSnapshotProvider 를 관통하지 않는다 — 실제 블록=$imageBorderBlock"
+        ).that(imageBorderBlock).containsMatch(SNAPSHOT_PROVIDER_PASS_THROUGH)
+
+        val editorScreenToolbarPanelBlock = extractCallBlock(editorScreenSource, "ToolbarPanel(")
+        assertWithMessage(
+            "EditorScreen.kt 의 ToolbarPanel( 호출이 documentColorSnapshotProvider 를 관통하지 않는다" +
+                " (블록 길이=${editorScreenToolbarPanelBlock.length})"
+        ).that(editorScreenToolbarPanelBlock).containsMatch(SNAPSHOT_PROVIDER_PASS_THROUGH)
+
+        val editorScreenCanvasBlock = extractCallBlock(editorScreenSource, "EditorCanvas(")
+        assertWithMessage(
+            "EditorScreen.kt 의 EditorCanvas( 호출이 onDocumentColorSnapshotProviderChanged 등록 콜백을 넘기지 않는다" +
+                " (블록 길이=${editorScreenCanvasBlock.length})"
+        ).that(editorScreenCanvasBlock).containsMatch(SNAPSHOT_PROVIDER_REGISTRATION)
+    }
+
+    /**
      * (h) `HexColorField` 블록이 `TextFieldState` 기반 결선(`TextFieldState` · `inputTransformation`
      * 출현, 레거시 `onValueChange` · `OutlinedTextField(` 부재)임을 구조적으로 pin 한다 — 레거시
      * `mutableStateOf` 텍스트 상태 + `onValueChange` 로 되돌아가는 회귀는 값 산식만으로는 잡히지
@@ -476,6 +529,13 @@ class ColorPaletteSurfaceSourceGateTest {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt"
         /** 최근 사용 색 값 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLORS_PASS_THROUGH = """recentColors\s*=\s*recentColors"""
+
+        /** 스포이드 그림 provider 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
+        private const val SNAPSHOT_PROVIDER_PASS_THROUGH =
+            """documentColorSnapshotProvider\s*=\s*documentColorSnapshotProvider"""
+
+        /** 편집 화면의 편집 캔버스 등록 콜백 결선 — 콜백 인자를 넘기는 형상. */
+        private const val SNAPSHOT_PROVIDER_REGISTRATION = """onDocumentColorSnapshotProviderChanged\s*="""
 
         /** 최근 사용 색 기록 콜백 관통 — 같은 이름 인자를 그대로 넘기는 형상. */
         private const val RECENT_COLOR_USED_PASS_THROUGH = """onRecentColorUsed\s*=\s*onRecentColorUsed"""
