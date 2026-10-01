@@ -37,10 +37,11 @@ private val TriggerBadgeDiameter = 14.dp
 private val TriggerArrowIconSize = 12.dp
 
 /**
- * 셀렉터가 [PaletteModalWindow] 안에 띄우는 카드 — 스와치 그리드("사용자 지정…" 항목 포함) 또는
- * 커스텀 색 편집기. `null` 은 닫힘(팝업 가시성과 같은 부류의 임시 UI 상태 — 도메인 무접촉).
+ * 셀렉터가 [PaletteModalWindow] 안에 띄우는 카드 — 스와치 그리드("사용자 지정…" · "스포이드" 항목
+ * 포함) · 커스텀 색 편집기 · 스포이드 카드. `null` 은 닫힘(팝업 가시성과 같은 부류의 임시 UI 상태 —
+ * 도메인 무접촉).
  */
-private enum class PaletteModalMode { GRID, CUSTOM }
+private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
 
 /**
  * 색상 선택 표면 공통 표면 — stateless. `SelectedElementContextMenu` 선례의 3요소(상태
@@ -94,6 +95,15 @@ private enum class PaletteModalMode { GRID, CUSTOM }
  * 대기값에 반영한다 — `dismissPalette` 가 모드를 먼저 비우므로, 닫힘 요청 뒤 창이 실제로
  * 제거되기 전에 도착하는 확정(포인터 취소로 끝나는 드래그 등)은 적용도 기록도 하지 않는다.
  *
+ * **스포이드**: [documentColorSnapshotProvider] 가 있으면 격자 카드에 "스포이드" 항목이 뜬다. 항목을
+ * 누르면 provider 를 한 번 불러 효과 없는 문서 그림을 얻고(못 얻으면 격자 카드에 머문다 — 원인 로그는
+ * provider 쪽이 남긴다), 같은 창 안에서 카드를 [EyedropperCard] 로 바꾼다 — 표시 방식만
+ * [PaletteModalPresentation.FullWindow] 로 바뀌고 `PaletteModalWindow(` 호출 자리는 하나라 창 ·
+ * 양보가 이어진다(텍스트 선택이 남는다). 고르면 그 RGB 를 이 표면 알파로 합성해 [onColorSelected] 로
+ * 커밋하고 RGB 를 [onRecentColorUsed] 로 바로 기록한 뒤(최근 행 탭과 같은 순서) 격자 카드로 돌아온다.
+ * 배너 취소 · `Back` · `Esc` 는 커밋 · 기록 없이 격자 카드로 돌아오고, 일시정지 등 닫힘은 팔레트 전체를
+ * 닫는다. 그림은 스포이드 카드가 컴포지션에서 빠지는 순간 한 곳에서 해제한다.
+ *
  * **조건부 노출 게이트는 호출부 잔류** — ERASER 숨김·`FillType.SOLID` 게이트·border
  * non-null 등은 전부 호출부 콜백·분기가 소유하며 이 컴포넌트는 관여하지 않는다.
  *
@@ -115,6 +125,9 @@ private enum class PaletteModalMode { GRID, CUSTOM }
  *   닫힐 때(닫기·바깥 탭·`Back`·`Esc`·일시정지·이 컴포저블 이탈) 열려 있던 동안의 마지막 확정
  *   값을 한 번 넘긴다(확정이 없었으면 호출하지 않는다). 기본값(`{}`)은 단독 호스팅 계약 테스트가
  *   배선 없이도 동작하게 한다
+ * @param documentColorSnapshotProvider 스포이드용 효과 없는 문서 그림 공급자 — 부를 때마다 진입 순간의
+ *   그림 한 장을 새로 만들고, 만들 수 없으면 null. 기본값(`null`)이면 "스포이드" 항목이 뜨지 않는다
+ *   (편집 화면 밖 호스팅 · 단독 계약 테스트)
  */
 @Composable
 internal fun ColorPaletteSelector(
@@ -141,6 +154,9 @@ internal fun ColorPaletteSelector(
     var pendingRecentColor by remember { mutableStateOf<Int?>(null) }
     // 편집 모드 이탈 안전망(onDispose)이 편집 모드에 들어선 시점의 콜백에 고착되지 않도록 최신 참조로 부른다.
     val currentOnRecentColorUsed by rememberUpdatedState(onRecentColorUsed)
+    // 스포이드 카드가 쓰는 효과 없는 문서 그림 — 스포이드 모드 동안만 쥔다. 해제(recycle)는 카드가
+    // 컴포지션에서 빠질 때(아래 EYEDROPPER 분기의 DisposableEffect) 한 곳에서 한다.
+    var eyedropperSnapshot by remember { mutableStateOf<DocumentColorSnapshot?>(null) }
 
     fun flushPending() {
         pendingRecentColor?.let(currentOnRecentColorUsed)
@@ -150,7 +166,24 @@ internal fun ColorPaletteSelector(
     /** 모든 닫힘 수단(X·바깥 탭·`Back`·`Esc`·일시정지)이 거치는 유일한 통로 — 동기 플러시 뒤 모드를 비운다. */
     fun dismissPalette() {
         flushPending()
+        eyedropperSnapshot = null
         paletteMode = null
+    }
+
+    /** 스포이드 카드에서 격자 카드로 돌아간다 — 고르기 · 배너 취소 · `Back` · `Esc` 공통. */
+    fun leaveEyedropper() {
+        eyedropperSnapshot = null
+        paletteMode = PaletteModalMode.GRID
+    }
+
+    /** 격자 카드의 "스포이드" 항목 — 그림을 얻지 못하면(provider 가 null) 격자 카드에 머문다. */
+    val requestEyedropper: (() -> Unit)? = documentColorSnapshotProvider?.let { provider ->
+        {
+            provider()?.let { snapshot ->
+                eyedropperSnapshot = snapshot
+                paletteMode = PaletteModalMode.EYEDROPPER
+            }
+        }
     }
 
     // 편집 모드를 벗어나는 모든 경로(닫기 포함 — dismissPalette 가 이미 비웠다면 무해한
@@ -181,9 +214,15 @@ internal fun ColorPaletteSelector(
                     onClick = { if (paletteMode == null) paletteMode = PaletteModalMode.GRID },
                 )
                 if (paletteMode != null) {
+                    // 표시 방식은 같은 호출 자리에서 인자로만 가른다 — 자리를 나누면 창과 양보가 다시 만들어진다.
                     PaletteModalWindow(
                         onDismissRequest = ::dismissPalette,
                         onFocusClaimChanged = onFocusClaimChanged,
+                        presentation = if (paletteMode == PaletteModalMode.EYEDROPPER) {
+                            PaletteModalPresentation.FullWindow(onStepBack = ::leaveEyedropper)
+                        } else {
+                            PaletteModalPresentation.AnchoredCard
+                        },
                     ) {
                         when (paletteMode) {
                             PaletteModalMode.GRID -> ColorPalettePopup(
@@ -204,6 +243,7 @@ internal fun ColorPaletteSelector(
                                     onRecentColorUsed(argb and 0x00FFFFFF)
                                     dismissPalette()
                                 },
+                                onEyedropperRequested = requestEyedropper,
                             )
                             PaletteModalMode.CUSTOM -> CustomColorPickerPopup(
                                 currentColor = currentColor,
@@ -219,6 +259,22 @@ internal fun ColorPaletteSelector(
                                 },
                                 onClose = ::dismissPalette,
                             )
+                            PaletteModalMode.EYEDROPPER -> eyedropperSnapshot?.let { snapshot ->
+                                // 카드가 컴포지션에서 빠지는 순간(격자 복귀 · 팔레트 닫힘 · 셀렉터 이탈) 그림을
+                                // 해제한다 — 빠진 카드는 다시 그리지 않으므로 해제된 Bitmap 을 읽지 않는다.
+                                DisposableEffect(snapshot) {
+                                    onDispose { snapshot.bitmap.recycle() }
+                                }
+                                EyedropperCard(
+                                    snapshot = snapshot,
+                                    onPicked = { rgb ->
+                                        onColorSelected(composeSurfaceColor(customAlpha, rgb))
+                                        onRecentColorUsed(rgb)
+                                        leaveEyedropper()
+                                    },
+                                    onCancel = ::leaveEyedropper,
+                                )
+                            }
                             null -> Unit
                         }
                     }

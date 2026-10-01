@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -53,6 +56,9 @@ internal val PopupOuterWidth = PopupContentWidth + PopupContentPadding * 2
  *    넓어지지 않는다(행 자체가 좁은 슬롯으로 콘텐츠 폭 안에 들어간다).
  * 3. "사용자 지정…" 항목 — 탭하면 [onCustomPickerRequested] 를 호출한다. 호출부가 같은 창
  *    안에서 이 카드를 [CustomColorPickerPopup] 로 교체한다(창 추가·제거 없음).
+ * 4. "스포이드" 항목 ([onEyedropperRequested] 가 있을 때만, 선행 아이콘 `Icons.Filled.Colorize`) —
+ *    탭하면 [onEyedropperRequested] 를 호출한다. 호출부가 같은 창 안에서 이 카드를 [EyedropperCard]
+ *    로 교체한다.
  *
  * @param palette 전체 프리셋 팔레트
  * @param currentColor 현재 색 (프리셋 그리드·최근 행 선택 판정 기준)
@@ -64,6 +70,7 @@ internal val PopupOuterWidth = PopupContentWidth + PopupContentPadding * 2
  * @param surfaceTag 최근 행 스와치의 testTag 한정자 — [RecentColorRow] 로 그대로 전달
  * @param onRecentSwatchSelected 최근 행 탭 콜백 — 합성 ARGB 값 그대로 전달
  * @param modifier [Modifier]
+ * @param onEyedropperRequested "스포이드" 항목 탭 콜백 — null 이면 항목을 그리지 않는다
  */
 @Composable
 internal fun ColorPalettePopup(
@@ -116,5 +123,14 @@ internal fun ColorPalettePopup(
             onClick = onCustomPickerRequested,
             modifier = Modifier.testTag("palettePicker-custom"),
         )
+
+        if (onEyedropperRequested != null) {
+            DropdownMenuItem(
+                text = { Text("스포이드") },
+                onClick = onEyedropperRequested,
+                leadingIcon = { Icon(imageVector = Icons.Filled.Colorize, contentDescription = null) },
+                modifier = Modifier.testTag("palettePicker-eyedropper"),
+            )
+        }
     }
 }
