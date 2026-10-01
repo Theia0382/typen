@@ -149,6 +149,9 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @param onRecentColorUsed 최근 행 탭 또는 커스텀 색 편집 팝업 닫힘 시 기록할 RGB 콜백 — 위
  *   [ColorPaletteSelector] 3곳으로 그대로 관통한다. 기본값(`{}`)은 단독 호스팅 계약 테스트가
  *   배선 없이도 동작하게 한다
+ * @param documentColorSnapshotProvider 색상 팔레트 스포이드용 효과 없는 문서 그림 provider —
+ *   편집 화면이 편집 캔버스에서 받아 내린 것을 팔레트까지 그대로 관통한다. null 이면 팔레트에
+ *   "스포이드" 항목이 뜨지 않는다
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -173,6 +176,7 @@ fun InsertTab(
     onFocusClaimChanged: (Boolean) -> Unit,
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
+    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -324,6 +328,7 @@ fun InsertTab(
                 onFocusClaimChanged = onFocusClaimChanged,
                 recentColors = recentColors,
                 onRecentColorUsed = onRecentColorUsed,
+                documentColorSnapshotProvider = documentColorSnapshotProvider,
             )
 
             // ===== 자르기 (crop) 토글 =====
@@ -368,6 +373,7 @@ fun InsertTab(
                 onFocusClaimChanged = onFocusClaimChanged,
                 recentColors = recentColors,
                 onRecentColorUsed = onRecentColorUsed,
+                documentColorSnapshotProvider = documentColorSnapshotProvider,
             )
 
             // ===== Section 3: 선 두께 Slider — drag-로컬 state, commit-시점 emit =====
@@ -495,6 +501,7 @@ fun InsertTab(
                         onFocusClaimChanged = onFocusClaimChanged,
                         recentColors = recentColors,
                         onRecentColorUsed = onRecentColorUsed,
+                        documentColorSnapshotProvider = documentColorSnapshotProvider,
                     )
                 }
             }
@@ -533,6 +540,9 @@ fun InsertTab(
  *   [ColorPaletteSelector] 로 그대로 관통한다. [InsertTab] 파라미터 단순 중계
  * @param onRecentColorUsed 최근 행 탭 또는 커스텀 색 편집 팝업 닫힘 시 기록할 RGB 콜백 —
  *   [InsertTab] 파라미터 단순 중계
+ * @param documentColorSnapshotProvider 색상 팔레트 스포이드용 효과 없는 문서 그림 provider —
+ *   편집 화면이 편집 캔버스에서 받아 내린 것을 팔레트까지 그대로 관통한다. null 이면 팔레트에
+ *   "스포이드" 항목이 뜨지 않는다
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -542,6 +552,7 @@ private fun ImageBorderSection(
     onFocusClaimChanged: (Boolean) -> Unit,
     recentColors: List<Int>,
     onRecentColorUsed: (Int) -> Unit,
+    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)?,
 ) {
     // ===== 테두리 토글 (없음 / 있음) =====
     Text(
@@ -597,6 +608,7 @@ private fun ImageBorderSection(
             onFocusClaimChanged = onFocusClaimChanged,
             recentColors = recentColors,
             onRecentColorUsed = onRecentColorUsed,
+            documentColorSnapshotProvider = documentColorSnapshotProvider,
         )
 
         // ===== 테두리 두께 Slider — drag-로컬 state, commit-시점 emit =====

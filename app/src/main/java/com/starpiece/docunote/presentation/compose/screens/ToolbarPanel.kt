@@ -131,6 +131,9 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  *   패널을 단독 호스팅하는 계약 테스트가 배선 없이도 동작하게 한다
  * @param onRecentColorUsed 최근 행 탭 또는 커스텀 색 편집 팝업 닫힘 시 기록할 RGB 콜백 — 위 3탭에
  *   그대로 관통한다. 기본값(`{}`)은 단독 호스팅 계약 테스트가 배선 없이도 동작하게 한다
+ * @param documentColorSnapshotProvider 색상 팔레트 스포이드용 효과 없는 문서 그림 provider —
+ *   편집 화면이 편집 캔버스에서 받아 내린 것을 팔레트까지 그대로 관통한다. null 이면 팔레트에
+ *   "스포이드" 항목이 뜨지 않는다
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.presentation.compose.editor.EditorScreen InputMode State 소유자
@@ -175,6 +178,7 @@ fun ToolbarPanel(
     onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
+    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
     // Recomposition 추적
@@ -251,6 +255,7 @@ fun ToolbarPanel(
                 onFocusClaimChanged = onFocusClaimChanged,
                 recentColors = recentColors,
                 onRecentColorUsed = onRecentColorUsed,
+                documentColorSnapshotProvider = documentColorSnapshotProvider,
                 modifier = Modifier.fillMaxWidth()
             )
             1 -> DrawTab(
@@ -262,6 +267,7 @@ fun ToolbarPanel(
                 onFocusClaimChanged = onFocusClaimChanged,
                 recentColors = recentColors,
                 onRecentColorUsed = onRecentColorUsed,
+                documentColorSnapshotProvider = documentColorSnapshotProvider,
                 modifier = Modifier.fillMaxWidth()
             )
             2 -> InsertTab(
@@ -284,6 +290,7 @@ fun ToolbarPanel(
                 onFocusClaimChanged = onFocusClaimChanged,
                 recentColors = recentColors,
                 onRecentColorUsed = onRecentColorUsed,
+                documentColorSnapshotProvider = documentColorSnapshotProvider,
                 modifier = Modifier.fillMaxWidth()
             )
             3 -> LayoutTab(

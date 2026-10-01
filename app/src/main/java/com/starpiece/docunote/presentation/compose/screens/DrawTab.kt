@@ -95,6 +95,9 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onRecentColorUsed 최근 행 탭 또는 커스텀 색 편집 팝업 닫힘 시 기록할 RGB 콜백 —
  *   [ColorPaletteSelector] 로 그대로 관통한다. 기본값(`{}`)은 단독 호스팅 계약 테스트가 배선
  *   없이도 동작하게 한다
+ * @param documentColorSnapshotProvider 색상 팔레트 스포이드용 효과 없는 문서 그림 provider —
+ *   편집 화면이 편집 캔버스에서 받아 내린 것을 팔레트까지 그대로 관통한다. null 이면 팔레트에
+ *   "스포이드" 항목이 뜨지 않는다
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,6 +111,7 @@ fun DrawTab(
     onFocusClaimChanged: (Boolean) -> Unit,
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
+    documentColorSnapshotProvider: (() -> DocumentColorSnapshot?)? = null,
     modifier: Modifier = Modifier
 ) {
     // currentInputMode 시그니처 보존: Section 0 Switch UI 의 value binding 이
@@ -254,6 +258,7 @@ fun DrawTab(
                 onFocusClaimChanged = onFocusClaimChanged,
                 recentColors = recentColors,
                 onRecentColorUsed = onRecentColorUsed,
+                documentColorSnapshotProvider = documentColorSnapshotProvider,
             )
         }
 
