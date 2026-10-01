@@ -48,7 +48,7 @@
 | 대상 | 정본 |
 |---|---|
 | 팔레트 팝업 안 최근 사용 색 행의 표시(표면별 알파 합성 · 표면 팔레트에 이미 있는 색의 제외 · 빈 행 · 탭 커밋)와 행의 기하 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.1 · §29.2 |
-| 무엇을 언제 기록하는가 — 기록 대상과 기록 시점(커스텀 색 편집 팝업의 닫힘 사건) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.3 |
+| 무엇을 언제 기록하는가 — 기록 대상과 기록 시점(커스텀 색 편집 팝업의 닫힘 · 최근 행 탭 · 스포이드 고르기) | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.3 |
 | 팔레트가 열린 동안의 IME 세션 · 선택 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.5 · §18.9 |
 | 목록 값과 기록 콜백이 편집 진입 호스트에서 팔레트까지 오가는 공급 경로 | [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6 · [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §9.5 |
 | 앱 수명 스코프의 성질 · 이름 붙은 한정자 · 정의 종류별 수명 배치 | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §3 FND-INV5 · §2.3 · §4.1 |
@@ -242,7 +242,7 @@ sequenceDiagram
 | ADR | 제목 | 본 문서와의 관계 |
 |---|---|---|
 | [ADR-0146](/Docs/Decisions/ADR-0146-사용자설정영속계층의typedDataStore채택과문서저장경계밖앱전역설정파일) | 사용자 설정 영속 계층 — typed DataStore 채택과 문서 저장 경계 밖 앱 전역 설정 파일 | 영속 수단 · 파일 위치 · 백업 포함 · 손상 교체 · 앱 수명 스코프 결속 · 예외 흡수의 단일 소유자와 세 계층 배치의 결정 근거(§3 · §5 · §6) |
-| [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) | 색상 팔레트 최근 사용 색 — 커스텀 피커 절이 닫힐 때 최종 색 1건 기록 · 앱 전역 RGB 목록 6개 | 앱 전역 RGB 목록 · 최신 우선 6 개 · 기록이 편집 명령이 아니라는 경계의 결정 근거(§3 PREF-INV1 · §4). 그 결정의 기록 시점과 기록 사건의 정의는 [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) 가 부분 대체하며, 그 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.3 이 소유한다 |
+| [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) | 색상 팔레트 최근 사용 색 — 커스텀 피커 절이 닫힐 때 최종 색 1건 기록 · 앱 전역 RGB 목록 6개 | 앱 전역 RGB 목록 · 최신 우선 6 개 · 기록이 편집 명령이 아니라는 경계의 결정 근거(§3 PREF-INV1 · §4). 그 결정의 기록 시점과 기록 사건의 정의는 [ADR-0152](/Docs/Decisions/ADR-0152-커스텀색편집팝업과팝업닫힘시기록) 가, 기록 대상에 스포이드로 고른 색을 더하는 부분은 [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 이 부분 대체하며, 그 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.3 이 소유한다 |
 | [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) | 명령 dispatch SSoT (keystone ②) | 명령 dispatch 는 문서 상태만 다룬다 — 문서 상태가 아닌 사용자 설정 쓰기가 그 밖에 있는 근거(§3 PREF-INV1) |
 
 ---

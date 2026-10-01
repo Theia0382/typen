@@ -321,7 +321,7 @@ fun renderViewport(canvas: Canvas, document: Document, viewportPages: List<PageV
 
 이 배치는 **Screen 매체 한정**입니다 — PDF 는 page 마다 전용 표면(§6.2)이라 원점 병진이 없고, Thumbnail 은 첫 page 단독 표면(§6.3)이라 원점이 `(0, 0)` 입니다. 페이지별 폭 상이의 배치 규약 전체는 §21 이 규정합니다.
 
-`renderViewport` 가 입력받는 좌표는 모두 content px 공간이며, content px ↔ screen px 의 zoom/pan 변환은 Renderer 외부의 Compose graphicsLayer 가 합성합니다 (§6.1 / §8.6). 즉 `renderViewport` 본문은 zoom/pan 을 모릅니다 (§8.5 의 2단계 분리 — page-local 그리기는 Renderer, viewport 합성은 graphicsLayer).
+`renderViewport` 가 입력받는 좌표는 모두 content px 공간이며, content px ↔ screen px 의 zoom/pan 변환은 Renderer 외부의 Compose graphicsLayer 가 합성합니다 (§6.1 / §8.6). 즉 `renderViewport` 본문은 zoom/pan 을 모릅니다 (§8.5 의 2단계 분리 — page-local 그리기는 Renderer, viewport 합성은 graphicsLayer). 화면 매체의 `renderViewport` 소비자는 둘입니다 — 콘텐츠 캔버스(graphicsLayer 합성)와 색상 팔레트 스포이드 스냅샷(같은 정변환을 오프스크린 캔버스 변환으로 건다 — §12.4). 어느 쪽이든 zoom/pan 은 Renderer 밖에서 합성됩니다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipelineImpl.kt:renderViewport` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/PageViewport.kt:PageViewport` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/ViewportManager.kt:pageLocalToContentGlobalEMU`
 
@@ -1802,6 +1802,7 @@ fun EditorCanvas(
     onTapOutsidePage: () -> Unit = {},         // 상향 — 페이지 사각형 밖 tap 통지 ([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8·§24.5)
     restoreAnchor: ViewportAnchor? = null,     // 하향 — 초기 배치 목표점 (재열기 뷰포트 복원, null = 첫 페이지 중앙, §24)
     onViewportAnchorCaptured: (ViewportAnchor?) -> Unit = {}, // 상향 — 이탈 캡처 판정 통지 (non-null = 기록, null = 지움, 유지는 미호출, §24.3)
+    onDocumentColorSnapshotProviderChanged: ((() -> DocumentColorSnapshot?)?) -> Unit = {}, // 상향 — 스포이드 그림 provider 등록 통지 (진입 provider · 이탈 null, §12.4)
 ) {
     // TransformState 는 Composable 이 보유하는 UI-only state (State Hoisting, §12.1).
     var transform by remember { mutableStateOf(TransformState.IDENTITY) }
@@ -1828,6 +1829,8 @@ fun EditorCanvas(
 **Inbound 파라미터 2종** (`imeSessionActive` / `onTapOutsidePage`): IME 세션 활성 축의 결선이며 둘 다 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제, 기본값은 세션 축을 갖지 않는 단독 호스팅에서 오늘과 동일한 caret 표시를 보존). `imeSessionActive` 는 caret 게이트의 입력입니다 — false 면 caret 을 그리는 Layer 가 미마운트되고, 선택 하이라이트는 이 축과 무관하게 그대로 렌더됩니다. `onTapOutsidePage` 는 페이지 사각형 밖(문서 세로 extent 밖 또는 페이지 안이나 좌우 회색) tap 을 상향 통지하는 콜백으로, 커서를 옮기지 않으므로 §20 커서 추종 스크롤의 대상이 아닙니다. 소유·계약 상세는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.8 이 규정합니다.
 
 **Inbound 파라미터 2종** (`restoreAnchor` / `onViewportAnchorCaptured`): 재열기 뷰포트 복원의 결선이며 둘 다 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제 — 기본값은 앵커 없는 진입, 곧 첫 페이지 중앙 초기 배치와 무통지). `restoreAnchor` 는 초기 배치의 목표점 입력입니다 — 초기 center write 와 페이지 점프 · 커서 추종 · 되돌림 노출 세 기준값 분기의 재산출 갈래가 같은 값을 `computeInitialTransform` 에 넘기며(§11.9.1 · §16.3 3항), 앵커 유무를 호출부가 분기하지 않습니다. `onViewportAnchorCaptured` 는 뷰포트 이탈(`ON_PAUSE` · composition 이탈) 시점의 캡처 판정 결과를 상향 통지합니다 — non-null 은 기록, `null` 은 저장된 앵커의 지움이며, 유지 판정은 호출하지 않습니다. 이 결선으로도 transform 소유는 불변입니다 — 영속되는 것은 앵커 하나이고 `TransformState` 는 여전히 EditorCanvas 의 composition 상태이며, 앵커는 초기 배치의 입력으로만 들어옵니다. 캡처 · 해상 · 적용의 상세 계약은 §24 가 규정합니다.
+
+**Inbound 파라미터 1종** (`onDocumentColorSnapshotProviderChanged`): 색상 팔레트 스포이드의 결선이며 기본값을 갖는 선택적 파라미터입니다 (기존 호출부 무강제 — 기본값은 무통지). EditorCanvas 는 합성 진입 시 provider 를, 이탈 시 `null` 을 한 번씩 통지합니다. provider 는 부를 때마다 그 순간의 문서 · 가시 페이지 · `TransformState` · viewport 크기 · viewport 화면 원점으로 효과 없는 문서 그림을 새로 만듭니다(§12.4). 이 결선으로도 transform 소유는 불변입니다 — provider 는 `TransformState` 를 읽기만 합니다.
 
 **레이어 분리의 효과**:
 
@@ -1860,6 +1863,18 @@ EMU→point 변환은 `PdfFormat.emuToPoint` (`app/src/main/java/com/starpiece/d
 Library 모듈의 `CanvasThumbnailGenerator` (`app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator`) 가 첫 Page 를 Bitmap-backed Canvas 에 그립니다. 매체 정책과 호출 알고리즘(고정 `THUMBNAIL_DPI` 72f, 실효 치수 contain-fit(`PageSurfaceGeometry.computeContainPlacement`), `renderViewport` 진입점)의 정의는 §6.3 이 소유합니다 — 본 절은 호출 층위의 책임 경계만 기술합니다.
 
 Renderer 는 받은 Canvas 에 그리기만 합니다 — Bitmap 생성과 WEBP_LOSSY q=85 부호화는 생성기가 하고, 부호화된 파일의 디스크 캐시(cacheDir) · 메모리 LRU 캐시 · 생성 시점 · 무효화 같은 썸네일 수명은 [Library Spec](/Docs/Specs/library/docunote-library-spec) §6 이 정합니다. 표면-정합 fit 변환도 Renderer 밖(호출자 층위)이므로 `renderPage` / `renderViewport` 본문은 출력 표면 치수를 모릅니다. 호출자가 구성하는 `PageViewport` 의 원점은 `PointPx.ORIGIN` 이며, 첫 page 단독 표면이라 Screen 매체의 문서 최대 폭 중심축 정렬(§3.4)과 무관합니다 (§6.3).
+
+### 12.4 색상 팔레트 스포이드 스냅샷 (captureDocumentColorSnapshot) [계약]
+
+색상 팔레트 스포이드([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 스포이드 카드)가 색을 고르는 원천은 **효과 없는 문서 그림**입니다 — 진입 순간의 편집 캔버스 viewport(배율 · 위치)로 렌더 파이프라인이 문서만 다시 그린 그림 한 장입니다. 선택 하이라이트 · 선택 핸들 · caret · 되돌림 강조 같은 화면 효과는 콘텐츠 캔버스의 형제 레이어라(§6.1.1) 이 그림에 들어가지 않습니다 — 렌더 파이프라인이 그리는 것이 곧 "문서" 입니다. 결정 근거는 [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 입니다.
+
+- **호출** — 편집 캔버스가 등록한 provider(§12.1)가 `captureDocumentColorSnapshot` 을 부릅니다. viewport 크기의 ARGB_8888 Bitmap 에 `canvas.translate(TransformState.contentToScreen(0, 0, ViewportPivot.center(viewportSize)))` · `canvas.scale(scale, scale)` 을 건 뒤 `renderViewport(canvas, document, viewportPages, mediaContext)` 를 한 번 부릅니다 — 콘텐츠 캔버스 graphicsLayer 와 같은 정변환입니다(§8.6). 렌더러 DPI 는 생성자 고정이므로(§8.2) 배율은 캔버스 변환으로만 주고 `mediaContext.dpi` 는 화면 DPI 그대로 둡니다.
+- **매체 문맥** — 편집 캔버스의 `RenderMediaContext` 를 그대로 씁니다(target `Screen` · `dirtyRect` null — culling 없음, `skipElementIds` 빈 집합). 화면 매체 문맥이므로, 매체에 따라 그림을 가르는 변경(예: 페이지 그림자 · 테두리를 화면 전용으로 옮기는 작업)은 이 소비자가 화면 매체로 그린다는 사실을 함께 다뤄야 합니다 — 그림자 · 테두리가 렌더 파이프라인 밖의 화면 전용 레이어로 옮겨지면 이 그림에서도 빠지고, 매체 분기로 처리되면 이 소비자의 매체 문맥을 맞춰야 합니다.
+- **고를 영역** — 가시 페이지마다 page-local `(0, 0)` · `(폭, 높이)` 를 `InputCoordinateResolver.pageLocalEmuToScreenPx` 로 viewport px 로 바꿔 안쪽으로 정수화(left · top 올림, right · bottom 내림)하고 viewport 와 교집합합니다. 배경 렌더러(§5.5)의 용지 채우기 Paint 는 안티에일리어싱을 쓰지 않아(`app/src/main/java/com/starpiece/docunote/presentation/rendering/BackgroundRendererImpl.kt:BackgroundRendererImpl`) 화소 중심이 용지 안인 화소만 칠해지므로, 안쪽 정수화한 영역의 화소는 모두 불투명입니다.
+- **그림을 만들지 않는 조건** — viewport 미측정 · 가시 페이지 없음 · 고를 영역 없음 · 렌더 예외면 null 을 돌려줍니다(디버그 빌드는 원인 1줄 — 태그 `Eyedropper`, 메시지 접두 `capture skipped:` · `capture failed:`. 성공하면 `capture ms=… size=…`).
+- **스레드 · 수명** — main 스레드의 입력 처리에서 동기로 불립니다(Paint 풀 단일 스레드 가정 — 하위 렌더러의 재사용 Paint · Path 는 그리기 호출마다 값을 새로 써 draw 단계와 순차 호출이면 섞이지 않습니다). 매 호출 새 Bitmap 을 만들고, 해제(`recycle`)는 소비자(팔레트)가 합니다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DocumentColorSnapshotCapture.kt:captureDocumentColorSnapshot` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/DocumentColorSnapshot.kt:DocumentColorSnapshot` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas`
 
 ---
 

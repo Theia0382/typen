@@ -274,7 +274,7 @@ setContent 가 세우는 최상위 사슬은 바깥에서 안으로 다음 순�
 
 back 은 활성 콜백 중 가장 나중에 등록된 것이 받는다. Activity 는 onCreate 에서 항상 활성인 콜백(`finish()`)을 등록하고, 합성 쪽 처리기는 합성 시점에 등록되므로 합성 쪽이 먼저 받는다 — 이 우선순위는 등록 순서에 의존한다. 툴바 표면의 처리기는 Editor 화면 본문보다 나중에 합성되는 툴바 패널 안에서 등록되므로 배치 취소 · 메뉴 닫기 처리기보다 먼저 받는다.
 
-색상 팔레트 모달 창이 떠 있으면 back 은 이 표의 처리기보다 그 창이 먼저 받는다 — focus 를 갖는 대화상자 창이 자신의 back 디스패처에 콜백을 두며, 창 안 색상 코드 칸의 소프트 키보드가 떠 있으면 IME 콜백이 그 뒤에 등록되어 먼저 받는다. 그래서 첫 back 은 키보드만 내리고, 다음 back 이 창을 닫으며(선택은 닫힘의 양보 해제가 접는다), 그 뒤의 back 이 아래 표로 온다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 · §24.5 back 행).
+색상 팔레트 모달 창이 떠 있으면 back 은 이 표의 처리기보다 그 창이 먼저 받는다 — focus 를 갖는 대화상자 창이 자신의 back 디스패처에 콜백을 두며, 창 안 색상 코드 칸의 소프트 키보드가 떠 있으면 IME 콜백이 그 뒤에 등록되어 먼저 받는다. 그래서 첫 back 은 키보드만 내리고, 다음 back 이 창을 닫으며(선택은 닫힘의 양보 해제가 접는다), 그 뒤의 back 이 아래 표로 온다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 · §24.5 back 행). 창이 스포이드 카드를 띄운 동안 창이 받은 back 은 창을 닫지 않고 색상 팔레트 팝업으로 한 단계 돌아가며(Esc 도 같다), 그 다음 back 이 창을 닫는다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 스포이드 카드).
 
 | 순위 | 처리기 | 활성 조건 | 동작 |
 |---|---|---|---|
@@ -888,6 +888,7 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | 페이지 바깥 dim 의 구멍 | 가시 페이지마다 페이지 원점 + 페이지 치수(`CoordinateSystem.emuToPixel`, 화면 dpi) | 가시 페이지 사각형 전체(여백 포함) |
 | 배치 고스트의 오프스크린 범위 | 고스트 페이지 원점으로 옮긴 캔버스에서 고스트 사각형(page-local EMU)을 `CoordinateSystem.emuToPixel`(화면 dpi — 렌더 매체 문맥의 dpi)로 직접 환산한다 — 본체는 이미지 렌더러가 그린다 | 페이지 안(배치 산식 결과) |
 | 메뉴 anchor · 텍스트 핸들 hit anchor | `InputCoordinateResolver.pageLocalEmuToScreenPx`(뷰포트 정변환 포함) | — |
+| 스포이드 고를 영역 · 그림 사상 | 고를 영역은 가시 페이지마다 page-local `(0,0)` · `(폭, 높이)` 를 `InputCoordinateResolver.pageLocalEmuToScreenPx`(pivot = `ViewportPivot.center`)로 viewport px 로 바꿔 안쪽으로 정수화(left · top 올림, right · bottom 내림)하고 viewport 와 교집합한다. 그림은 오프스크린 캔버스에 `translate(TransformState.contentToScreen(0, 0, pivot))` · `scale(scale)` 을 건 뒤 렌더 파이프라인을 부른다 — 화면 graphicsLayer 와 같은 정변환. 그림 원점은 viewport 노드의 화면 좌표(기록 칸 — 관찰 상태 아님) | 가시 페이지 ∩ viewport(용지 위 화소만 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 스포이드 카드) |
 
 `PositionCalculator` 를 거치는 소비자는 page 안 입력만 다루는 셋이고, 거치지 않는 넷(음수 page-local 을 그리는 되돌림 강조 기하 · content-global 포인터로 band 를 고르는 페이지 전환 판정 · 가시 페이지 사각형을 그대로 뚫는 배치 dim 구멍 · 이미지 렌더러 호출을 감싸는 배치 고스트 오프스크린 범위)은 같은 산식 함수를 직접 부른다 — 산식은 한 함수지만 dpi 인자와 페이지 원점 가산은 소비자마다 스스로 조립한다.
 
@@ -940,6 +941,8 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | LAYOUT | 표시 페이지 설정(방향 · 용지 · 여백) · 용지 프리셋 의도 · 여백 프리셋 의도 · 편집형 양보 | 페이지 설정 허브(§12.2) · 의도 채널(§17.3) |
 
 편집형 양보 신호는 네 탭 모두 같은 콜백으로 Editor 화면의 양보 카운터에 모인다(§13.2).
+
+스포이드 그림 provider(진입 순간의 viewport 로 효과 없는 문서 그림과 고를 영역을 만드는 공급자 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9)는 콘텐츠 캔버스가 합성 진입 시 등록하고 이탈 시 null 로 해제하는 통지로 Editor 화면에 오른다. Editor 화면은 그 provider 를 상태 한 칸에 보유해 툴바 패널 → HOME · DRAW · INSERT → 팔레트 다섯 곳(INSERT 는 선 색 · 채우기와 이미지 테두리 섹션 경유)으로 그대로 내린다 — 값은 만들지 않고 중계만 한다. 하향 파라미터는 모두 기본값 null 이고, null 이면 팔레트에 "스포이드" 항목이 뜨지 않는다. provider 는 부를 때마다 새 그림을 만들고(그림 해제는 팔레트가 한다) main 스레드의 입력 처리에서 동기로 불린다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt:HomeTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt:DrawTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt:InsertTab` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt:LayoutTab`
 
@@ -1003,13 +1006,14 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | element 메뉴 · 텍스트 메뉴 | 콘텐츠 캔버스(§14.4) | 메뉴 골격(`components/`)은 Editor 화면만 소비한다 — 자체 Popup([ADR-0068](/Docs/Decisions/ADR-0068-텍스트선택표면의자체ComposePopup채택)) · focus 없음 |
 | 색상 팔레트 팝업 | 툴바의 색상 선택 표면 트리거 | 색상 팔레트 모달 창(focus 를 갖는 전체 화면 대화상자 창)의 카드 — 창 밖 전체 dim · 바깥 tap 은 닫기만(소비) · 트리거 아래 기준 배치. 행동 계약 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 · §29 |
 | 커스텀 색 편집 팝업 | 색상 팔레트 팝업의 "사용자 지정…" | 같은 창 안에서 색상 팔레트 팝업과 교체되는 카드 — 같은 자리 · 같은 dim · 같은 닫기 규칙. 행동 계약 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 · §29.3 |
+| 스포이드 카드 | 색상 팔레트 팝업의 "스포이드"(provider 가 있을 때만) | 같은 창 안에서 교체되는 창 전체 카드 — scrim · 트리거 아래 배치 · 바깥 tap 닫기 없음, 고를 영역 밖 dim(상태바 제외) · 상단 안내 배너, back · Esc 는 색상 팔레트 팝업으로 복귀. 안내 배너는 공용 배너(`compose/components/`). 행동 계약 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.9 · §29.3 |
 | 앱 바 드롭다운(저장 오류 · 더보기) | 앱 바(§18.1) | focus 를 가질 수 있는 별도 window 표면 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §18.7 |
 | 시스템 이미지 선택기 | INSERT 이미지 삽입 허브 | 내용 가져오기, MIME `image/*`. 결과 Uri 를 이미지 ViewModel 의 배치 준비에 넘긴다 — 삽입 위치는 사용자가 배치 모드에서 누른 페이지 · 지점이다([Image Spec](/Docs/Specs/image/docunote-image-spec) §12) |
 | 시스템 문서 생성 선택기 | 앱 바 PDF 내보내기 | PDF MIME, 제안 파일명(§9.5) |
 
-메뉴가 떠 있을 때의 back 은 Editor 화면의 back 처리기가 받는다(§4.4 · §12.4). 색상 팔레트 모달 창이 떠 있을 때의 back 은 그 창이 받는다(§4.4).
+메뉴가 떠 있을 때의 back 은 Editor 화면의 back 처리기가 받는다(§4.4 · §12.4). 색상 팔레트 모달 창이 떠 있을 때의 back 은 그 창이 받는다(§4.4 — 스포이드 카드에서는 팝업으로 복귀).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt:CustomColorPickerPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:imagePickerLauncher` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:prepareImagePlacement`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/components/AnchoredContextMenuPopup.kt:AnchoredContextMenuPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PaletteModalWindow.kt:PaletteModalWindow` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt:CustomColorPickerPopup` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt:EyedropperCard` · `app/src/main/java/com/starpiece/docunote/presentation/compose/components/ModeHintBanner.kt:ModeHintBanner` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:imagePickerLauncher` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/ImageViewModel.kt:prepareImagePlacement`
 
 ### 18.5 페이지 패널 [계약]
 
@@ -1096,6 +1100,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0154](/Docs/Decisions/ADR-0154-마지막뷰포트위치의앱로컬항목별사이드카영속과위치전용복원) | 마지막 뷰포트 위치의 앱 로컬 항목별 사이드카 영속과 위치 전용 복원 | 로드 경로의 뷰포트 앵커 읽기(§9.1) · 두 로드 결과의 앵커 운반(§9.2) · 이탈 캡처 통지의 기록 결선과 Editor 화면의 값 중계(§9.5) · 앵커 보유자의 상태 소유(§11.1) · 초기 배치 writer 의 앵커 입력(§15.2) |
 | [ADR-0155](/Docs/Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원) | 잔여 재생성 경로에서 뷰포트 위치를 재열기와 같은 영속 경로로 복원 | 재생성 보장 목록의 뷰포트 위치 항(UI-INV5) · 재열기와 재생성의 단일 복원 경로(§9.1 · §11.1) — [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) 의 수용된 성질 중 뷰포트 위치 항을 부분 대체 |
 | [ADR-0156](/Docs/Decisions/ADR-0156-래치거짓구간기준변환의초기배치반영판정) | 사용자 변형 래치가 거짓인 구간의 기준 변환은 초기 배치 반영 여부로 가른다 | 페이지 점프 · 커서 추종 · 되돌림 노출 세 writer 의 기준값 분기와 초기 배치 commit 기록(§15.2 · §15.3) |
+| [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | 색상 팔레트 모달 창이 받는 back 의 스포이드 카드 처분(§4.4) · 스포이드 고를 영역 · 그림 사상의 위치 환산(§16.1) · 스포이드 그림 provider 의 등록 · 보유 · 하향(§17.2) · 스포이드 카드 표면(§18.4) |
 
 ---
 
