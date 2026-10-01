@@ -439,7 +439,7 @@ clearEraserCursor()                                → _eraserCursor = null
 
 - `radiusEmu` 는 `eraseStrokeElementsAt` 에 넘어가는 값을 **그대로** 운반한다 — 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치한다 (SSoT — 산식 이중화 0).
 - `ownerPageId` 는 ERASER drag 를 시작한 first-hit band 로 고정된다(시작은 손글씨와 같은 게이트 — 페이지 사각형 안 down 만). drag 가 그 band 를 벗어난 프레임에서는 지우기와 커서 갱신을 모두 건너뛰고 `clearEraserCursor()` 로 **숨긴다** — 다른 page 의 page-local 좌표를 이 owner 의 페이지 원점 위에 얹으면 owner page-local 절대 EMU 계약이 깨져 커서가 이전 page 상단으로 튀기 때문이며, 정지한 잔상보다 즉시 숨김이 정직하다. 지우기 대상 page 는 첫 hit band 로 고정되며 그 band 안의 프레임에만 적용된다 — 시각 커서와 실제 지우기가 같은 프레임 집합에서만 일어나고, 다른 page 의 stroke 를 지우려면 펜을 떼고 그 page 에서 다시 시작한다.
-- clear 는 drag 종료(up) / 2-finger 진입 / band 이탈 프레임에서 일어나며, gesture coroutine 이 중도 취소되는 경로에서도 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단).
+- clear 는 drag 종료(up) / 2-finger 진입 / band 이탈 프레임에서 일어나며, 시스템 터치 취소로 끝난 경로([Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §4.3 — 진행 중 지우기만 끝내고 이미 지운 stroke 는 남는다)와 gesture coroutine 이 중도 취소되는 경로에서는 호출자가 `finally` 로 clear 를 보장한다 (커서 잔상 차단).
 
 ### 4.4 allStrokeElements 집계 [목표 설계]
 

@@ -395,7 +395,7 @@ hit 해상은 `tapCount` 와 무관하다 — 다중 tap 의 보호는 hit 단�
 | `Idle` 의 `PointerDown` 밖 이벤트(`MultiFingerMove` 포함) | 펌프는 `Idle` 에서 돌지 않고, 첫 프레임 2-finger 는 어댑터가 `ZoomPan` 으로 바로 시작한다(hit = `Empty`) |
 | `Idle` 이 아닌 상태의 `PointerDown` | 펌프 분류(§4.2)는 `PointerDown` 을 만들지 않는다 |
 | `SingleTouch` 밖의 `Timeout` | deadline 은 `SingleTouch` 잔류 구간에만 걸린다(§8.1) — `ImagePlacing` 에는 deadline 이 걸리지 않는다 |
-| `Idle` 의 `Cancel` | 펌프는 `Idle` 에서 돌지 않는다 — 다른 상태의 `Cancel` 은 시스템 터치 취소로 도달한다(§4.3). 입력 코루틴이 취소될 때의 배치 고스트 정리는 엔진이 아니라 어댑터가 한다(§8.1) |
+| `Idle` 의 `Cancel` | 펌프는 `Idle` 에서 돌지 않는다 — 펌프가 도는 상태(§6.2 도달 열)의 `Cancel` 은 시스템 터치 취소로 도달한다(§4.3 — `SelectionDragging` 은 §4.2 ⓐ ⓑ 로도). 입력 코루틴이 취소될 때의 배치 고스트 정리는 엔진이 아니라 어댑터가 한다(§8.1) |
 | 컨텍스트 `inputMode` · `fingerAsPenEnabled` · `shapeAvailable` 의 판독 | 판독하는 분기(`Idle` 2 · 3 갈래)가 도달하지 않는다 |
 
 엔진이 `InputMode` 를 판독하는 곳은 `Idle` `PointerDown` 2 갈래 하나이며, 그 분기는 도달하지 않는다. 입력 모드의 효과는 production 에서 pre-gate(§11.1)에만 있다.
