@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Consequences 마지막 항 ①("사용자가 아직 화면을 직접 조작하지 않은 구간에서는 화면 축소가 초기 배치의 재산출을 유발해 배율이 한 번 호흡한다") — [ADR-0079](/Docs/Decisions/ADR-0079-초기배치기준높이의IME인셋이전측정높이채택) 로 부분 대체 · Decision Outcome 은 유효) |
 | 결정일 | 2026-09-04 |
 | 이슈 | DOCUNOTE-252 |
 | 관련 모듈 | Rendering, Layout, UI 조립 (Editor) |

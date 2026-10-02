@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 2항·3항 — [ADR-0065](/Docs/Decisions/ADR-0065-세대표지와Spec버전자칭식별자무버전화) 로 부분 대체) |
 | 결정일 | 2026-09-02 |
 | 이슈 | DOCUNOTE-234 |
 | 관련 모듈 | 전 모듈 (코드 KDoc), 문서 체계 |

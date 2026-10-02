@@ -6,7 +6,7 @@
 | 결정일 | 2026-09-18 |
 | 이슈 | DOCUNOTE-254 |
 | 관련 모듈 | UI 조립 (Editor), Rendering (EditorCanvas caret 게이트), Text Editor (선택 소거) |
-| 대체 | [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 Decision Outcome "비활성 전이"·"비트리거" 2 항을 부분 대체 (나머지 항 — 세션 축의 물리, 활성 전이, 하드웨어 키보드 무판독, 비활성 키 처분, caret 결합, 페이지 밖 tap 정의역 — 은 그대로 유효) |
+| 대체 | [ADR-0105](/Docs/Decisions/ADR-0105-IME세션활성축도입과focus유지세션토글HW무판독페이지밖tap종료) 의 Decision Outcome "비활성 전이"·"비트리거" 2 항을 부분 대체 (나머지 항 — 세션 축의 물리, 활성 전이, 하드웨어 키보드 무판독, 비활성 키 처분, caret 결합, 페이지 밖 tap 정의역 — 은 그대로 유효) · [ADR-0021](/Docs/Decisions/ADR-0021-색상선택표면하이브리드형식) 의 Decision Outcome 표면 형식 항·임의 색 항의 "팝업 안 임의 색 선택기" 를 부분 대체 (선택기는 팝업 밖 인라인 절로 이관, 나머지 항은 유효) |
 
 ## Context
 
