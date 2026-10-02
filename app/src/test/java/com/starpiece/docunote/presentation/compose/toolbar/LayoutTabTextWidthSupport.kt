@@ -78,7 +78,7 @@ internal class SfntAdvanceMetrics(
  */
 internal object SfntAdvanceParser {
 
-    private data class TableRecord(val offset: Int, val length: Int)
+    private data class TableRecord(val offset: Int)
 
     /**
      * @throws IllegalArgumentException 헤더가 짧거나, `head`/`hhea`/`hmtx`/`cmap` 중 하나가 없거나,
@@ -91,7 +91,7 @@ internal object SfntAdvanceParser {
             for (i in 0 until numTables) {
                 val recordOffset = 12 + i * 16
                 val tag = String(bytes, recordOffset, 4, Charsets.US_ASCII)
-                put(tag, TableRecord(readUInt32(bytes, recordOffset + 8), readUInt32(bytes, recordOffset + 12)))
+                put(tag, TableRecord(readUInt32(bytes, recordOffset + 8)))
             }
         }
         val head = requireTable(tables, "head")
