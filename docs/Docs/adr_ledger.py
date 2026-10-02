@@ -886,9 +886,12 @@ def self_test():
         case("구조 이상 중단 — 입력 ADR 0건", write_ledger(r3, _Sink(), _Sink()) == 2 and _read(r3) == before)
 
         # ⑦ 입력 집합 — git 추적 ∪ 행 있는 미추적, 한글 파일명 (-z 회귀 차단)
+        #   0004 는 추적 · 원장 행 없음 — 추적 판정으로만 입력에 들어온다. `-z` 없이 읽으면
+        #   한글 파일명이 8진 이스케이프로 나와 미추적으로 오판되고 입력에서 빠진다
         r4 = os.path.join(tmp, "git")
         adrs4 = {"ADR-0001-첫결정.md": ST_ADRS["ADR-0001-첫결정.md"],
                  "ADR-0002-둘째.md": ST_ADRS["ADR-0002-둘째.md"],
+                 "ADR-0004-넷째.md": ST_ADRS["ADR-0004-넷째.md"],
                  "ADR-0005-행없는미추적.md": ST_ADRS["ADR-0003-셋째.md"].replace("0003", "0005")}
         _materialize(r4, ST_LEDGER, adrs=adrs4)
         try:
@@ -898,14 +901,17 @@ def self_test():
         if not ok_git:
             print("  SKIP 입력 집합 — git 을 실행할 수 없다")
         else:
-            subprocess.run(["git", "-C", r4, "add", "--", DECISIONS_DIR + "/ADR-0001-첫결정.md"],
-                           capture_output=True)
+            for fn in ("ADR-0001-첫결정.md", "ADR-0004-넷째.md"):
+                subprocess.run(["git", "-C", r4, "add", "--", DECISIONS_DIR + "/" + fn], capture_output=True)
             notes = []
             _t, adrs_in, _s = read_inputs(r4, notes)
-            case("입력 집합 — 추적(0001) · 행 있는 미추적(0002 · 0003 행만, 파일 없음) · 행 없는 미추적(0005) 제외",
-                 sorted(adrs_in) == [1, 2] and any("ADR-0005" in n for n in notes),
+            case("입력 집합 — 추적(0001 행 있음 · 0004 행 없음) · 행 있는 미추적(0002) 포함, "
+                 "행 없는 미추적(0005) 제외 (0003 은 행만 있고 파일 없음)",
+                 sorted(adrs_in) == [1, 2, 4] and any("ADR-0005" in n for n in notes)
+                 and not any("ADR-0004" in n for n in notes),
                  "입력 %s" % sorted(adrs_in))
-            case("입력 집합 — 한글 파일명 추적 인식", 1 in adrs_in and adrs_in[1].stem == "ADR-0001-첫결정")
+            case("입력 집합 — 한글 파일명 추적 인식 (행 없는 추적 0004)",
+                 4 in adrs_in and adrs_in[4].stem == "ADR-0004-넷째")
 
     ok = all(results)
     print("\nself-test: %s (%d/%d)" % ("PASS" if ok else "FAIL", sum(results), len(results)))
