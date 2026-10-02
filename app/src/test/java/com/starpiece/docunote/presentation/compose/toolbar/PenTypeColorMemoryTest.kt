@@ -229,4 +229,53 @@ class PenTypeColorMemoryTest : BaseTest() {
             resultConfig.color
         )
     }
+
+    // ========================================
+    // 도구별 두께 기억 (D2=C)
+    // ========================================
+
+    /**
+     * **G4-1** — 도구를 바꿨다 돌아오면 그 도구에서 마지막으로 쓴 두께가 돌아온다(4도구 모두). 펜 8pt → 형광펜 →
+     * 펜 = 8, 지우개 크기 5 → 펜(여전히 8) → 지우개 = 5. 기대값은 손으로 정한 리터럴이다.
+     */
+    @Test
+    fun `G4-1 tool switch restores the last width of each tool`() {
+        var config = PenConfig.default()
+        var memory = PenTypeColorMemory.default()
+        fun apply(incoming: PenConfig) {
+            val (resolved, updated) = resolvePenConfigChange(config, incoming, memory)
+            config = resolved
+            memory = updated
+        }
+
+        apply(config.withWidth(8f))
+        apply(config.withPenType(PenType.HIGHLIGHTER))
+        apply(config.withPenType(PenType.PEN))
+        assertEquals("형광펜에 다녀와도 펜은 마지막 두께 8pt", 8f, config.baseWidth)
+
+        apply(config.withPenType(PenType.ERASER))
+        apply(config.withWidth(5f))
+        apply(config.withPenType(PenType.PEN))
+        assertEquals("지우개에 다녀와도 펜은 8pt", 8f, config.baseWidth)
+        apply(config.withPenType(PenType.ERASER))
+        assertEquals("지우개는 마지막 크기 5", 5f, config.baseWidth)
+    }
+
+    /**
+     * **G4-1b (대조)** — 지우개 필압 반영 스위치는 도구를 바꿔도 유지된다(도구 전환 규칙이 덮어쓰지 않음).
+     */
+    @Test
+    fun `G4-1b eraser pressure switch survives tool switches`() {
+        var config = PenConfig.default().withPenType(PenType.ERASER).copy(eraserPressureEnabled = true)
+        var memory = PenTypeColorMemory.default()
+        fun apply(incoming: PenConfig) {
+            val (resolved, updated) = resolvePenConfigChange(config, incoming, memory)
+            config = resolved
+            memory = updated
+        }
+
+        apply(config.withPenType(PenType.PEN))
+        apply(config.withPenType(PenType.ERASER))
+        assertEquals(true, config.eraserPressureEnabled)
+    }
 }
