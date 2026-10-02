@@ -21,11 +21,8 @@ import androidx.compose.ui.unit.dp
  *
  * 원본 SVG 는 `viewBox="0 -960 960 960"` 다 — 원점이 (0,-960) 인 960×960 캔버스라는 뜻이다.
  * 이 프로젝트의 다른 모든 아이콘(material-icons-extended, `Icons.Filled.*`)은 `viewBox="0 0
- * 24 24"` 이고, 프리뷰 생성기의 아이콘 직렬화기([ImageVector.serializeToSvgPathData])는 그룹
- * 변환(rotation/scale/translation)이 기본값이 아니면 즉시 실패하는 계약이라(currentColor
- * 단색 단일 fill 미러 전제 — `DesignPreviewIconVectorSerializer.kt` `requireDefaultGroup`),
- * [ImageVector.Builder.addGroup] 의 `translationY` 로 좌표계 차이를 흡수하는 방법은 이
- * 프로젝트에서 쓸 수 없다. 대신 원본 path 를 파싱한 [PathNode] 값 각각에 스케일(24/960)과
+ * 24 24"` 이다. 좌표계 차이는 그룹 변환([ImageVector.Builder.addGroup] 의 `translationY`)으로
+ * 흡수하지 않고 경로 노드 수준에서 흡수한다 — 원본 path 를 파싱한 [PathNode] 값 각각에 스케일(24/960)과
  * y 오프셋(+960, **절대** 좌표에만 — 상대 좌표 delta 는 오프셋이 차감돼 사라지므로 스케일만
  * 적용)을 기계적으로 적용해 24×24 뷰포트의 절대 좌표로 사전 변환한다([toMaterialIconSpace]).
  * path 의 기하학적 형태(제어점 relationship)는 원본과 동일하고, 좌표계만 바뀐다 — 임의
@@ -95,8 +92,7 @@ private fun buildInkSymbolIcon(name: String, pathData960: String): ImageVector {
  * [InkSymbolScale]·[InkSymbolYOffset] 를 이 노드의 절대/상대 좌표 성분 전부에 기계적으로
  * 적용한다 — 절대 좌표(무접두 대문자 명령)는 `(v + 960) × scale`, 상대 좌표(소문자 명령의
  * `d` 접두 필드)는 `v × scale`(오프셋 없음). [PathNode] sealed 계층을 전건 분기해 새 하위
- * 타입이 생기면 컴파일 실패로 드러나게 한다 — `DesignPreviewIconVectorSerializer.kt` 의
- * `svgCommand` 와 동형 원칙.
+ * 타입이 생기면 컴파일 실패로 드러나게 한다.
  */
 private fun PathNode.toMaterialIconSpace(): PathNode {
     fun ax(v: Float) = v * InkSymbolScale

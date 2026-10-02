@@ -623,8 +623,7 @@ class LayoutTabPresetDropdownTest : BaseTest() {
     // ===== T4 — 탭 전환 상태 생존 =====
 
     /**
-     * [ToolbarPanel] 을 필수 인자 구성만으로 호스팅한다(레시피 —
-     * `ToolbarPanelFontScaleProbeTest.kt:113`). `settings`/`preset` state 는 이 하네스가
+     * [ToolbarPanel] 을 필수 인자 구성만으로 호스팅한다. `settings`/`preset` state 는 이 하네스가
      * 소유한다 — [ToolbarPanel] 은 상태를 소유하지 않고 [LayoutTab] 에 파라미터를 그대로
      * 중계만 하므로, 명시 상태가 [ToolbarPanel]/[LayoutTab] 컴포지션 이탈(다른 탭 선택)과
      * 무관하게 생존하는지가 이 하네스(실 화면에서는 EditorScreen)레벨 state 에 달렸다.

@@ -33,8 +33,6 @@ import kotlin.math.abs
  * 조상이 있으면 그 조상 노드가 `VerticalScrollAxisRange` semantics 와 `ScrollBy` 액션을
  * 노출한다 — 이 두 semantics 의 존재만으로 "스크롤 가능한 조상이 있다"를 판정한다(스크롤
  * 자체의 동작은 Compose foundation 이 보증하므로 재검증 대상이 아니다).
- *
- * 채널(preview 테스트·게이트) 밖의 **앱 구조 테스트**다 — D150=B 순증 금지 규율과 무관하다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")

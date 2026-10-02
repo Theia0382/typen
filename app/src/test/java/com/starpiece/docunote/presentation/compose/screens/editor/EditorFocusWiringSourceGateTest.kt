@@ -19,8 +19,7 @@ import java.io.File
  * `editableFieldFocused = isEditableFieldFocused(...)` 가 리터럴 `false` 로 퇴화하거나
  * `ImeFocusReclaimEffect` 의 `editableFocusClaims` 가 상수 `0` 으로 바뀌어도 자동 테스트는
  * 전건 GREEN 이다. 실 `EditorScreen` 기동은 device instrumented 영역이라 DevContainer 에서
- * 실행할 수 없으므로, 그 공백을 소스 텍스트의 구조적 정규식으로 메운다(선례
- * `ChromeFontScaleHarnessSourceDriftGateTest` — 같은 파일을 같은 방식으로 스캔한다).
+ * 실행할 수 없으므로, 그 공백을 소스 텍스트의 구조적 정규식으로 메운다.
  *
  * # 오라클 성격
  *

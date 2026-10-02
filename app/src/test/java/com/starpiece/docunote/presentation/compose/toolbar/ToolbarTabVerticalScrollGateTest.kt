@@ -6,12 +6,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 4탭(HOME/DRAW/INSERT/LAYOUT) 소스 전수에 대한 세로 스크롤 대칭 sweep 게이트 — 채널
- * (preview 테스트·게이트) 밖의 앱 구조 테스트다. 채널 순증 금지 규율의 대상이 아니다.
- *
- * 그 지위의 근거: 이 게이트는 채널 산출물(`index.html`·chrome 미러)의 판정 정밀도를 전혀
- * 다루지 않고 앱 main 소스의 4탭 대칭만 판정하며, 채널 안에 추가하는 장치가 0 이다(판정
- * 술어의 정의처·구조 테스트·이 게이트 전건이 채널 밖에 놓인다).
+ * 4탭(HOME/DRAW/INSERT/LAYOUT) 소스 전수에 대한 세로 스크롤 대칭 sweep 게이트 — 앱 main
+ * 소스의 4탭 대칭만 판정하는 앱 구조 테스트다.
  *
  * `TOOLBAR_TAB_SOURCE_FILES`(정의처) 를 유일한 우주로 삼아 main 전역을 walk 해 그 우주가
  * 조용히 협소해지지 않도록 pin 하고(우주 폐쇄), 그 우주 전체가 `verticalScroll` 조상을

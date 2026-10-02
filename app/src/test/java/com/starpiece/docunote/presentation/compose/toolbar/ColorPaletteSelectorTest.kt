@@ -189,7 +189,7 @@ class ColorPaletteSelectorTest : BaseTest() {
      *
      * 슬롯 노드가 `selectable`(mergeDescendants=true) 이라 병합 트리에서는 자식의 고유
      * testTag 가 부모 testTag 에 흡수돼 조회되지 않는다 — `useUnmergedTree = true` 로
-     * 조회한다 (선례 `ChromeFontScaleLineCountProbeTest.kt:96`).
+     * 조회한다.
      *
      * 조회 색을 **현재색(BLACK)** 으로 잡는다 — 트리거가 현재색 원을 함께 그리므로, 트리거
      * 시각 원이 색-파생 태그를 쓰면 이 조회가 2노드로 파손된다. 트리거는 표면 단위 의미

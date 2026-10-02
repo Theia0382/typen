@@ -70,8 +70,7 @@ import java.io.OutputStream
  *
  * 4변 비대칭 인셋을 주입한다 (statusBars top=40px, navigationBars left=10 / right=20 /
  * bottom=30px → systemBars = L10 / T40 / R20 / B30). 비대칭이라 변 뒤바뀜 오류도 검출한다.
- * 기대값은 forward 산식 재유도가 아니라 독립 리터럴이며 `DesignPreviewGeometryReference` 를
- * 인용하지 않는다 (replica false-green 차단):
+ * 기대값은 forward 산식 재유도가 아닌 독립 리터럴이다 (replica false-green 차단):
  *
  * | 변 | 단일 계상 기대 | 이중 계상 시 |
  * |----|----------------|--------------|

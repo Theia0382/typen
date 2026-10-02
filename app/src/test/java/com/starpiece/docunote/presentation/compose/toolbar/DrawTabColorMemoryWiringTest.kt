@@ -81,9 +81,8 @@ class DrawTabColorMemoryWiringTest : BaseTest() {
     /**
      * 위 테스트는 호출부 배선을 **재현**하므로, 실 `EditorScreen` 이 그 위임을 잃어도 GREEN 이다
      * — D13 의 AC 가 실제로 사는 지점은 `EditorScreen` 의 `onPenConfigChanged` 콜백이다.
-     * 그 위임이 소스에 존속하는지를 소스 게이트로 별도 봉인한다(선례
-     * `ChromeControlDimensionParityTest` CS2 의 실소스 리터럴 앵커 — 단위 테스트 작업
-     * 디렉터리는 `app/` 이다).
+     * 그 위임이 소스에 존속하는지를 소스 게이트로 별도 봉인한다(단위 테스트 작업 디렉터리는
+     * `app/` 이다).
      *
      * 검사 대상은 세 요소다: (a) hoist 된 `colorMemory` state, (b) `resolvePenConfigChange`
      * 위임 호출, (c) 그 산출로 두 state 를 모두 갱신하는 대입. 하나라도 빠지면 UI 클릭이

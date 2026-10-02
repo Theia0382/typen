@@ -67,8 +67,8 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  * 않아야 한다.
  *
  * **트리거**: 4번째 슬롯 — 48dp 슬롯 + 36dp 현재색 원(스와치와 동일 시각 규칙) + 우하단
- * `ArrowDropDown` 배지. `clickable(role = Button)` 이며 `Role.RadioButton` 이 아니다 (목업
- * `Role.RadioButton` 계수 오염 방지). 내부 `paletteMode` 는 팝업 가시성 전용 임시 UI
+ * `ArrowDropDown` 배지. `clickable(role = Button)` 이며 `Role.RadioButton` 이 아니다 — 트리거는
+ * 색 하나를 고르는 선택지가 아니라 팝업을 여는 버튼이다. 내부 `paletteMode` 는 팝업 가시성 전용 임시 UI
  * 상태로, 도메인·커밋 상태가 아니므로 이 컴포넌트의 "상태 비보유" 규약에 저촉되지 않는다.
  * 닫혀 있을 때만(`paletteMode == null`) 트리거가 [PaletteModalMode.GRID] 로 연다 — 열린
  * 동안 트리거는 [PaletteModalWindow] 의 scrim 아래라 실기기에서 닿지 않고, 토글로 닫는
