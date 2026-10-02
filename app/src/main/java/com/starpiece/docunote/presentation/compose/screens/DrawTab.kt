@@ -62,7 +62,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *
  * ## UI 섹션:
  * - Section 0: 손글씨 입력 모드 (fingerAsPenEnabled) Switch
- * - Section 1: 펜 타입 선택 (4개 버튼)
+ * - Section 1: 펜 타입 선택 (4개 버튼 — 이미 고른 도구를 다시 누르면 현재 설정 그대로, 두께 · 크기 유지)
  * - Section 2: 색상 선택 (지우개 선택 시 숨김)
  * - Section 3: 두께(펜 3종) / 크기(지우개) 조절 + 지우개 필압 반영 스위치
  * - Section 4: Stylus-only 모드 토글 (UI만, 기능 미구현)
@@ -196,6 +196,15 @@ fun DrawTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        // 도구 버튼 — 이미 고른 도구를 다시 누르면 현재 설정을 그대로 올린다(두께 · 지우개 크기가 기본값으로 돌아가지
+        //   않는다). 콜백은 그대로 올라가므로 펜 설정 변경에 걸린 효과(이미지 배치 모드 종료 등)는 다시 누르기에도 일어난다.
+        //   다른 도구를 누르면 그 도구로 전환하고, 그 도구의 기억된 색 · 두께는 편집 화면의 도구별 기억이 채운다.
+        fun selectTool(type: PenType) {
+            onPenConfigChanged(
+                if (currentPenConfig.penType == type) currentPenConfig else currentPenConfig.withPenType(type)
+            )
+        }
+
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -204,9 +213,7 @@ fun DrawTab(
             val penSelected = currentPenConfig.penType == PenType.PEN
             SegmentedButton(
                 selected = penSelected,
-                onClick = {
-                    onPenConfigChanged(currentPenConfig.withPenType(PenType.PEN))
-                },
+                onClick = { selectTool(PenType.PEN) },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
                 icon = { PenTypeSegmentedIcon(Icons.Default.Create, "일반 펜") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
@@ -216,9 +223,7 @@ fun DrawTab(
             val pressurePenSelected = currentPenConfig.penType == PenType.PRESSURE_PEN
             SegmentedButton(
                 selected = pressurePenSelected,
-                onClick = {
-                    onPenConfigChanged(currentPenConfig.withPenType(PenType.PRESSURE_PEN))
-                },
+                onClick = { selectTool(PenType.PRESSURE_PEN) },
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
                 icon = { PenTypeSegmentedIcon(Icons.Default.Brush, "압력 펜") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
@@ -228,9 +233,7 @@ fun DrawTab(
             val highlighterSelected = currentPenConfig.penType == PenType.HIGHLIGHTER
             SegmentedButton(
                 selected = highlighterSelected,
-                onClick = {
-                    onPenConfigChanged(currentPenConfig.withPenType(PenType.HIGHLIGHTER))
-                },
+                onClick = { selectTool(PenType.HIGHLIGHTER) },
                 shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
                 icon = { PenTypeSegmentedIcon(InkHighlighterIcon, "형광펜") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
@@ -240,9 +243,7 @@ fun DrawTab(
             val eraserSelected = currentPenConfig.penType == PenType.ERASER
             SegmentedButton(
                 selected = eraserSelected,
-                onClick = {
-                    onPenConfigChanged(currentPenConfig.withPenType(PenType.ERASER))
-                },
+                onClick = { selectTool(PenType.ERASER) },
                 shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
                 icon = { PenTypeSegmentedIcon(InkEraserIcon, "지우개") },
                 label = { PenTypeSegmentedLabelHeightKeepAlive() }
