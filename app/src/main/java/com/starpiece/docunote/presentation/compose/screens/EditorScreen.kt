@@ -105,7 +105,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
 import com.starpiece.docunote.presentation.compose.screens.resolveRenderedTextContextMenuRequest
 import com.starpiece.docunote.presentation.compose.screens.resolveTextContextMenuActions
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
-import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
+import com.starpiece.docunote.presentation.compose.toolbar.PenToolMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.detectMarginPreset
 import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChange
@@ -494,13 +494,13 @@ fun EditorScreen(
     }
 
     // ============================================================================
-    // colorMemory state hoist — penType(PEN/PRESSURE_PEN/HIGHLIGHTER) 별 마지막
-    // 사용 색 기억. [PenTypeColorMemory.Saver] 로 직렬화하여 penConfig 와 동일하게 process
-    // death / configuration change 시 회복한다. onPenConfigChanged 콜백에서
+    // penToolMemory state hoist — penType 별 마지막 사용 색(PEN/PRESSURE_PEN/HIGHLIGHTER)
+    // · 두께(4도구 — 지우개는 크기 값) 기억. [PenToolMemory.Saver] 로 직렬화하여 penConfig 와
+    // 동일하게 process death / configuration change 시 회복한다. onPenConfigChanged 콜백에서
     // [resolvePenConfigChange] 를 통해 penConfig 와 함께 갱신된다.
     // ============================================================================
-    var colorMemory by rememberSaveable(stateSaver = PenTypeColorMemory.Saver) {
-        mutableStateOf(PenTypeColorMemory.default())
+    var penToolMemory by rememberSaveable(stateSaver = PenToolMemory.Saver) {
+        mutableStateOf(PenToolMemory.default())
     }
 
     // EditorViewModel StateFlow 구독
@@ -1880,9 +1880,9 @@ fun EditorScreen(
                         // 펜 설정 변경은 배치 모드를 취소한다(손글씨 도구로의 전환).
                         if (placementActive) imageViewModel.cancelPlacement()
                         val (resolvedConfig, updatedMemory) =
-                            resolvePenConfigChange(penConfig, newConfig, colorMemory)
+                            resolvePenConfigChange(penConfig, newConfig, penToolMemory)
                         penConfig = resolvedConfig
-                        colorMemory = updatedMemory
+                        penToolMemory = updatedMemory
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
