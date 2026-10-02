@@ -80,19 +80,7 @@ class ImeInputCoordinatorResyncTest {
         coordinator = ImeInputCoordinator(
             dispatch = { command -> dispatched += command; viewModel.dispatch(command) },
             notifyComposing = viewModel::notifyComposingStateChanged,
-            observeModel = {
-                val ownerCursor = viewModel.cursor.value
-                ImeModelObservation(
-                    cursor = ownerCursor,
-                    documentVersion = viewModel.documentVersion.value,
-                    textBeforeCursor = CursorPrecedingText.textBefore(
-                        document = viewModel.document.value,
-                        cursor = ownerCursor,
-                        maxChars = IME_PRECEDING_TEXT_WINDOW,
-                    ),
-                    windowChars = IME_PRECEDING_TEXT_WINDOW,
-                )
-            },
+            observeModel = viewModel.imeModelObserver(),
         )
         return Cursor(built.paragraphIds.last(), 0)
     }

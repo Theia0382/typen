@@ -8,13 +8,11 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.presentation.compose.editor.ComposingFinalizeOnDisposeEffect
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
-import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
-import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
+import com.starpiece.docunote.presentation.compose.util.imeModelObserver
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -110,7 +108,9 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
                 if (command is EditorCommand.InsertText) composedTail.append(command.text)
             },
             notifyComposing = viewModel::notifyComposingStateChanged,
-            observeModel = viewModelObserveModel(composedTailProvider = composedTail::toString),
+            // 기록 람다 dispatch 는 모델을 바꾸지 못한다 — 자기가 dispatch 한 텍스트를 커서 앞 텍스트로
+            // 덧붙이지 않으면 tail 정합 재동기가 이 시나리오와 무관하게 발화한다.
+            observeModel = viewModel.imeModelObserver(precedingTextSuffix = composedTail::toString),
         )
         val mounted = mutableStateOf(true)
         composeRule.setContent {
@@ -139,7 +139,7 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
         val coordinator = ImeInputCoordinator(
             dispatch = { dispatched += it },
             notifyComposing = viewModel::notifyComposingStateChanged,
-            observeModel = viewModelObserveModel(),
+            observeModel = viewModel.imeModelObserver(),
         )
         val mounted = mutableStateOf(true)
         composeRule.setContent {
@@ -152,28 +152,5 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
 
         verify(exactly = 0) { editorEngine.commitUndoGroup() }
         assertThat(coordinator.bufferValue.composition).isNull()
-    }
-
-    /**
-     * [viewModel] 의 실 `StateFlow` + 실 [CursorPrecedingText] 로 조립하는 관측 공급자.
-     *
-     * [composedTailProvider] 는 기록 람다로 결선된 `dispatch` 가 실제로는 바꾸지 못하는 모델
-     * 변화를 대신 재현한다 — CF-1 이 이 인자로 자기 dispatch 한 텍스트의 누적을 넘기지 않으면
-     * `textBeforeCursor` 가 그 텍스트를 접미로 갖지 못해 tail 정합 재동기가 무관하게 발화한다.
-     * 기본값(빈 문자열)은 실 모델 스냅샷을 그대로 돌려주며, CF-2 를 포함한 dispatch 없는
-     * 시나리오에 영향이 없다.
-     */
-    private fun viewModelObserveModel(composedTailProvider: () -> String = { "" }): () -> ImeModelObservation = {
-        val ownerCursor = viewModel.cursor.value
-        ImeModelObservation(
-            cursor = ownerCursor,
-            documentVersion = viewModel.documentVersion.value,
-            textBeforeCursor = CursorPrecedingText.textBefore(
-                document = viewModel.document.value,
-                cursor = ownerCursor,
-                maxChars = IME_PRECEDING_TEXT_WINDOW,
-            )?.plus(composedTailProvider()),
-            windowChars = IME_PRECEDING_TEXT_WINDOW,
-        )
     }
 }
