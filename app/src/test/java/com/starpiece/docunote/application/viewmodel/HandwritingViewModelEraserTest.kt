@@ -294,6 +294,88 @@ class HandwritingViewModelEraserTest : BaseTest() {
  }
 
  // ========================================
+ // 잉크 가장자리 히트 — 원이 보이는 잉크에 닿으면 지운다
+ // ========================================
+ //
+ // 판정 반경 = 지우개 반경 + 그 선분 양끝 잉크 반폭 중 큰 값. 기대 거리는 손으로 계산한 리터럴이다
+ // (1pt = 12,700 EMU). 획은 (1,000,000, 1,000,000) → (2,000,000, 1,000,000) 수평선이고 지우개 중심은 그
+ // 중점 위로 d 만큼 떨어져 있다 — 중심선까지 최단 거리 = d.
+
+ /**
+ * **G2-1** — 형광펜 크기 10 획(잉크 30pt, 반폭 15pt = 190,500 EMU), 지우개 반경 6pt(76,200 EMU),
+ * 중심선 거리 20pt(254,000 EMU). 원이 보이는 잉크 안에 있으므로 지워진다 — 76,200 + 190,500 = 266,700 ≥ 254,000.
+ * 중심선 기준이면 254,000 > 76,200 이라 지워지지 않는다.
+ */
+ @Test
+ fun `G2-1 eraser touching only the visible ink of a highlighter stroke erases it`() = runTest {
+ val stroke = horizontalStroke(PenType.HIGHLIGHTER, baseWidth = 10f, startPressure = 0.5f, endPressure = 0.5f)
+ documentFlow.value = documentWithOverlays(listOf(stroke))
+
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 1_500_000L,
+ eraserCenterY = 1_000_000L + 254_000L,
+ eraserRadius = 76_200L
+ )
+
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, stroke.id))
+ }
+ }
+
+ /**
+ * **G2-2 (대조)** — G2-1 과 같은 획·반경, 거리만 22pt(279,400 EMU) — 잉크 밖(279,400 > 266,700)이라 지우지 않는다.
+ */
+ @Test
+ fun `G2-2 eraser just outside the visible ink of a highlighter stroke does not erase it`() = runTest {
+ val stroke = horizontalStroke(PenType.HIGHLIGHTER, baseWidth = 10f, startPressure = 0.5f, endPressure = 0.5f)
+ documentFlow.value = documentWithOverlays(listOf(stroke))
+
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 1_500_000L,
+ eraserCenterY = 1_000_000L + 279_400L,
+ eraserRadius = 76_200L
+ )
+
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>())
+ }
+ }
+
+ /**
+ * **G2-3** — 압력 펜 크기 10 획, 시작점 필압 1.0(굵기 10pt, 반폭 5pt = 63,500 EMU) · 끝점 필압 0.0(굵기 2pt,
+ * 반폭 1pt), 지우개 반경 6pt. 선분 판정 반경 = 76,200 + max(63,500, 12,700) = 139,700(11pt).
+ * 거리 10.5pt(133,350 EMU) → 지워짐, 11.5pt(146,050 EMU) → 안 지워짐.
+ */
+ @Test
+ fun `G2-3 pressure pen segment uses the larger endpoint half width`() = runTest {
+ val inside = horizontalStroke(PenType.PRESSURE_PEN, baseWidth = 10f, startPressure = 1.0f, endPressure = 0.0f)
+ documentFlow.value = documentWithOverlays(listOf(inside))
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 1_500_000L,
+ eraserCenterY = 1_000_000L + 133_350L,
+ eraserRadius = 76_200L
+ )
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, inside.id))
+ }
+
+ val outside = horizontalStroke(PenType.PRESSURE_PEN, baseWidth = 10f, startPressure = 1.0f, endPressure = 0.0f)
+ documentFlow.value = documentWithOverlays(listOf(outside))
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 1_500_000L,
+ eraserCenterY = 1_000_000L + 146_050L,
+ eraserRadius = 76_200L
+ )
+ verify(exactly = 0) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, outside.id))
+ }
+ }
+
+ // ========================================
  // Fixture helpers
  // ========================================
 
@@ -326,6 +408,25 @@ class HandwritingViewModelEraserTest : BaseTest() {
  )
  )
  }
+
+ /**
+ * (1,000,000, 1,000,000) → (2,000,000, 1,000,000) 수평 2점 획 — 잉크 가장자리 히트 가드용.
+ * [StrokeElement.create] 가 높이 0 인 bounds 를 [RectEMU.EPSILON] 으로 보정한다.
+ */
+ private fun horizontalStroke(
+ penType: PenType,
+ baseWidth: Float,
+ startPressure: Float,
+ endPressure: Float
+ ): StrokeElement = StrokeElement.create(
+ points = listOf(
+ StrokePoint(x = 1_000_000L, y = 1_000_000L, pressure = startPressure, timestamp = 0L),
+ StrokePoint(x = 2_000_000L, y = 1_000_000L, pressure = endPressure, timestamp = 1L)
+ ),
+ penType = penType,
+ color = 0xFF000000.toInt(),
+ baseWidth = baseWidth
+ )
 
  /**
  * 단일 [PermanentPage] 만 보유하는 Document fixture.
