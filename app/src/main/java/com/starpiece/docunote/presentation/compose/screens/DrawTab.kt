@@ -27,6 +27,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -34,10 +38,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.handwriting.model.EraserSize
 import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.presentation.compose.util.SystemPointerCancelLatch
+import com.starpiece.docunote.presentation.compose.util.rememberSystemPointerCancelLatch
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
@@ -48,14 +55,24 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - 손글씨 입력 모드 (Finger as Pen) Switch — fingerAsPenEnabled 토글
  * - 펜 타입 선택 (PEN, PRESSURE_PEN, HIGHLIGHTER, ERASER)
  * - 색상 선택 (일반 펜 5색 / 형광펜 6색, 지우개 제외)
- * - 두께 조절 (Slider, 1pt ~ 20pt, 지우개 제외 - 고정 굵기)
+ * - 두께 조절 (Slider, 1pt ~ 20pt) — 지우개는 같은 슬라이더로 크기를 조절하고 라벨은 지우개 원의 지름
+ *   ([EraserSize.diameterPt] — 크기 15 → "60pt", 4pt 간격 4~80pt)
+ * - 지우개 필압 반영 스위치 (지우개 선택 시만 — [PenConfig.eraserPressureEnabled])
  * - Stylus-only 모드 토글 (UI만, 기능 미구현)
  *
  * ## UI 섹션:
  * - Section 0: 손글씨 입력 모드 (fingerAsPenEnabled) Switch
  * - Section 1: 펜 타입 선택 (4개 버튼)
  * - Section 2: 색상 선택 (지우개 선택 시 숨김)
- * - Section 3: 두께 조절 (지우개 선택 시 숨김)
+ * - Section 3: 두께(펜 3종) / 크기(지우개) 조절 + 지우개 필압 반영 스위치
+ *
+ * ## Section 3 슬라이더 반영 시점
+ *
+ * 끄는 동안에는 thumb 와 숫자 라벨만 손가락을 실시간으로 따라가고(로컬 값), 손을 뗄 때 [onPenConfigChanged] 를 한 번
+ * 부른다. 시스템이 터치를 끊어 끝난 끌기(HOME · 손바닥 거부 등)는 반영하지 않고 슬라이더와 라벨이 끌기 전 값으로
+ * 돌아간다 — Slider 는 취소에서도 끝 콜백을 부르므로 바깥 [SystemPointerCancelLatch] 가 취소를 가른다. 펜 설정 변경은
+ * 이미지 배치 모드를 끝내므로(편집 화면 결선) 배치 모드 중 슬라이더를 끌면 손을 뗄 때 배치 모드가 끝나고, 시스템
+ * 취소로 끝난 끌기는 배치 모드를 끝내지 않는다. 키보드 · 접근성 조작(포인터 없는 끝)은 그대로 반영된다.
  * - Section 4: Stylus-only 모드 토글 (UI만, 기능 미구현)
  *
  * ## Recomposition 최적화:
@@ -262,34 +279,85 @@ fun DrawTab(
             )
         }
 
-        // ===== Section 3: 두께 조절 (지우개 제외) =====
-        if (currentPenConfig.penType != PenType.ERASER) {
+        // ===== Section 3: 두께(펜 3종) / 크기(지우개) 조절 =====
+        // 끄는 동안 thumb · 라벨만 로컬 값으로 따라가고 손을 뗄 때 한 번 반영한다. 시스템 터치 취소로 끝난 끌기는
+        //   반영하지 않고 끌기 전 값으로 돌아간다 — Slider 는 취소에서도 onValueChangeFinished 를 부르므로 바깥 래치가
+        //   취소를 먼저 관찰한다. 도구나 저장값이 바뀌면(remember key) 진행 중 로컬 값을 버린다.
+        val isEraser = currentPenConfig.penType == PenType.ERASER
+        var draggingWidth by remember(currentPenConfig.penType, currentPenConfig.baseWidth) {
+            mutableStateOf<Float?>(null)
+        }
+        val displayedWidth = draggingWidth ?: currentPenConfig.baseWidth
+        val widthCancelLatch = rememberSystemPointerCancelLatch()
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isEraser) "크기" else "두께",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                // 지우개는 지우개 원의 지름(크기 값의 4배 — 산식은 EraserSize), 펜은 두께 값 그대로.
+                text = widthLabel(
+                    if (isEraser) EraserSize.diameterPt(snappedWidth(displayedWidth)) else displayedWidth
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Slider(
+            value = displayedWidth,
+            onValueChange = { newWidth -> draggingWidth = newWidth },  // 로컬만 — 반영 0
+            onValueChangeFinished = {
+                if (!widthCancelLatch.takeCancelled()) {
+                    draggingWidth?.let { width ->
+                        onPenConfigChanged(currentPenConfig.withWidth(snappedWidth(width)))  // 반영 1회
+                    }
+                }
+                draggingWidth = null  // 시스템 취소면 반영 없이 끌기 전 값으로
+            },
+            valueRange = 1f..20f,
+            steps = 18,  // 1, 2, 3, ..., 19, 20 (18개 중간점)
+            modifier = widthCancelLatch.modifier.fillMaxWidth()
+        )
+
+        // 지우개 필압 반영 — 켜면 지우개 반경이 그 순간의 필압으로 정해진다(가볍게 대면 작게).
+        if (isEraser) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = currentPenConfig.eraserPressureEnabled,
+                        role = Role.Switch,
+                        onValueChange = { enabled ->
+                            onPenConfigChanged(currentPenConfig.copy(eraserPressureEnabled = enabled))
+                        }
+                    )
+                    .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "두께",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = widthLabel(currentPenConfig.baseWidth),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "필압 반영",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = "누르는 힘에 따라 지우개 크기가 달라짐",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = currentPenConfig.eraserPressureEnabled,
+                    onCheckedChange = null  // Row의 toggleable이 제어
                 )
             }
-
-            Slider(
-                value = currentPenConfig.baseWidth,
-                onValueChange = { newWidth ->
-                    onPenConfigChanged(currentPenConfig.withWidth(snappedWidth(newWidth)))
-                },
-                valueRange = 1f..20f,
-                steps = 18,  // 1, 2, 3, ..., 19, 20 (19개 중간점)
-                modifier = Modifier.fillMaxWidth()
-            )
         }
 
         // ===== Section 4: Stylus-only 모드 (UI만, 기능 미구현) =====
