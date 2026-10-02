@@ -32,6 +32,7 @@ legacy 면제와 baseline
   * legacy 판정: `§0 표기 규약` 절을 보유하지 않는 문서 = 미개정 legacy.
     legacy 문서는 G3·G5 가 warning 으로 강등되고 G6 은 면제된다.
     G1 · G2 · G4 · G7 · G8 은 문서 내용과 무관한 구조 검사이므로 전 문서에 강제된다.
+    G9 도 legacy 강등이 없다 — ADR 파일은 `§0` 을 두지 않지만 원장 정합 위반은 그대로 error 다.
     예외: `Docs/Overview.md` 는 `§0` 을 두지 않지만 §4 패키지 경로 열과 §5 코드 대응 열이
     강제 검사 대상으로 지정되어 있어 legacy 로 판정하지 않는다.
   * baseline: `Docs/docs_gate_baseline.json` 에 동결된 잔여 위반은 KNOWN 으로 표시하고,
@@ -969,6 +970,7 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](/Docs/Overview).
 | [ADR-0007](/Docs/Decisions/ADR-0007-사) | 사 | Proposed | 2026-01-01 |  | 사유 |
 | [ADR-0008](/Docs/Decisions/ADR-0008-아) | 아 | Accepted | 2026-01-01 | 커서, 커서 | 사유 |
 | [ADR-0009](/Docs/Decisions/ADR-0009-자) | 자 | Accepted | 2026-01-01 | 갑 | 사유 |
+| [ADR-0010](/Docs/Decisions/ADR-0010-차) | 차 | x | x | 커서 | 사유 |
 """,
     "Docs/Decisions/ADR-0001-가.md": """# ADR-0001: 가
 
@@ -998,6 +1000,10 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](/Docs/Overview).
     "Docs/Decisions/ADR-0009-자.md": "# ADR-0009: 자\n\n| 항목 | 내용 |\n|---|---|\n"
                                      "| 상태 | Accepted (1항 — ADR-0099 로 부분 대체) |\n"
                                      "| 결정일 | 2026-01-01 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
+    "Docs/Decisions/ADR-0010-차.md": "# ADR 0010 차\n\n| 항목 | 내용 |\n|---|---|\n"
+                                     "| 상태 | Superseded by [ADR-0002](/Docs/Decisions/ADR-0002-나) · "
+                                     "[ADR-0003](/Docs/Decisions/ADR-0003-다) |\n"
+                                     "| 결정일 | 미상 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
     # 인덱스에서 누락된 현행 문서 (R9 의 실패 형태) -----------------------------
     "Docs/Orphan.md": "# 고아 문서\n\n어느 진입점에서도 링크되지 않고 인덱스 표에도 없다.\n",
     # 사료 -------------------------------------------------------------------
@@ -1045,11 +1051,14 @@ SELF_TEST_EXPECT = {
     ("G9", "Docs/Decisions/ADR-0006-바.md", "head-row:이슈"),                 # ② 필수 행 누락
     ("G9", "Docs/Decisions/ADR-0007-사.md", "status-prefix"),                 # ② 상태 접두
     ("G9", "Docs/Decisions/ADR-0008-아.md", "partial-refs"),                  # ② `Accepted (` 무참조
+    ("G9", "Docs/Decisions/ADR-0010-차.md", "h1-format"),                     # ② H1 형식
+    ("G9", "Docs/Decisions/ADR-0010-차.md", "superseded-refs"),               # ② `Superseded by` 참조 2개
+    ("G9", "Docs/Decisions/ADR-0010-차.md", "date"),                          # ② 결정일 형식
     ("G9", "Docs/Decisions.md", "topic:ADR-0002:미등록"),                     # ③ 어휘 밖 값
     ("G9", "Docs/Decisions.md", "topic-count:ADR-0006"),                      # ③ 4개
     ("G9", "Docs/Decisions.md", "topic-empty:ADR-0007"),                      # ③ 빈 칸
     ("G9", "Docs/Decisions.md", "topic-dup:ADR-0008:커서"),                   # ③ 중복
-    ("G9", "Docs/Decisions.md", "stale"),                                     # ④ 생성 칸을 손으로 바꿈
+    ("G9", "Docs/Decisions.md", "stale"),                                     # ④ (행 누락 · 빈 생성 영역과 겹침 — 생성 칸 단독은 루트 C2)
     ("G9", "Docs/Decisions/ADR-0001-가.md", "rel:0001->0003"),                # ⑤ 신 ADR 대체 행 무지목
     ("G9", "Docs/Decisions/ADR-0009-자.md", "rel-target:0009->0099"),         # ⑤ 지목 대상 부재
 }
@@ -1159,20 +1168,41 @@ G9_CLEAN_FILES = {
 
 _G9_LEDGER_C = G9_CLEAN_FILES["Docs/Decisions.md"]
 
-# G9 루트 B · C — G9 만 실행. (이름, 파일, 검출 필수, 검출 금지)
+
+def _sub1(text, old, new):
+    """픽스처 변형 — 대상 문자열이 정확히 한 번 있어야 한다 (치환 빗나감으로 정상 원장이 되는 공허 픽스처 차단)."""
+    assert text.count(old) == 1, old
+    return text.replace(old, new)
+
+
+# G9 루트 B · C — G9 만 실행. (이름, 파일, 검출 필수, 검출 금지 — None 이면 위반 집합 = 검출 필수 집합)
 G9_ROOTS = [
     ("B1 유령 행 (render 중단 — ④ 미평가)",
-     dict(G9_CLEAN_FILES, **{"Docs/Decisions.md": _G9_LEDGER_C.replace(
-         "| 사유 2 |\n", "| 사유 2 |\n| ADR-0007 |  |  |  | 커서 | 유령 |\n", 1)}),
+     dict(G9_CLEAN_FILES, **{"Docs/Decisions.md": _sub1(
+         _G9_LEDGER_C, "| 사유 2 |\n", "| 사유 2 |\n| ADR-0007 |  |  |  | 커서 | 유령 |\n")}),
      {("G9", "Docs/Decisions.md", "row-phantom:ADR-0007")},
      {("G9", "Docs/Decisions.md", "stale")}),
-    ("B2 구형식 헤더 (구조 — ① · ③ · ④ 미평가)",
-     dict(G9_CLEAN_FILES, **{"Docs/Decisions.md": _G9_LEDGER_C.replace(
-         "| 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |", "| 번호 | 제목 | 상태 | 결정일 | 모듈 | 등재 사유 |")}),
+    ("B2 구형식 헤더 (구조 — ① · ③ · ④ 미평가, 다섯째 칸의 모듈 값이 주제로 읽히지 않음)",
+     dict(G9_CLEAN_FILES, **{"Docs/Decisions.md": _sub1(_sub1(
+         _G9_LEDGER_C, "| 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |",
+         "| 번호 | 제목 | 상태 | 결정일 | 모듈 | 등재 사유 |"),
+         "| 2026-01-02 | 아키텍처 · 기반 기술 | 사유 1 |", "| 2026-01-02 | Layout | 사유 1 |")}),
      {("G9", "Docs/Decisions.md", "ledger-header")},
      {("G9", "Docs/Decisions.md", "stale"),
       ("G9", "Docs/Decisions.md", "topic:ADR-0001:Layout")}),
+    ("B3 입력 ADR 0건 (구조 — 원장 행이 유령 행으로 새지 않음)",
+     {rel: body for rel, body in G9_CLEAN_FILES.items() if not rel.startswith("Docs/Decisions/")},
+     {("G9", "Docs/Decisions.md", "no-input")},
+     None),
     ("C 정상 원장 (위반 0)", G9_CLEAN_FILES, set(), None),
+    ("C2 원장 표 생성 칸만 손으로 바꿈 (④ 단독)",
+     dict(G9_CLEAN_FILES, **{"Docs/Decisions.md": _sub1(
+         _G9_LEDGER_C, "| 둘째 결정 | Superseded → [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 2026-01-03 | "
+                       "아키텍처 · 기반 기술 | 사유 2 |",
+         "| 손으로 바꾼 제목 | Superseded → [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 2026-01-03 | "
+         "아키텍처 · 기반 기술 | 사유 2 |")}),
+     {("G9", "Docs/Decisions.md", "stale")},
+     None),
 ]
 
 
@@ -1244,12 +1274,13 @@ def self_test():
                 hit = ident in got
                 ok &= hit
                 print("      %s %s | %s | %s" % ("OK " if hit else "MISS", *ident))
-            if forbid is None:  # 정상 루트 — 위반 0건 단언
-                hit = not got
+            if forbid is None:  # 위반 집합 = 검출 필수 집합 (정상 루트는 위반 0건)
+                extra = sorted(set(got) - set(expect))
+                hit = not extra
                 ok &= hit
-                print("      %s 위반 0건%s" % ("OK " if hit else "FALSE+",
-                                              "" if hit else " — " + ", ".join(
-                                                  "%s|%s" % (k[1], k[2]) for k in sorted(got))))
+                print("      %s 그 밖의 위반 0건%s" % ("OK " if hit else "FALSE+",
+                                                   "" if hit else " — " + ", ".join(
+                                                       "%s|%s" % (k[1], k[2]) for k in extra)))
             else:
                 for ident in sorted(forbid):
                     hit = ident not in got
