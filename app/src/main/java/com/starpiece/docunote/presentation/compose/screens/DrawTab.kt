@@ -65,6 +65,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - Section 1: 펜 타입 선택 (4개 버튼)
  * - Section 2: 색상 선택 (지우개 선택 시 숨김)
  * - Section 3: 두께(펜 3종) / 크기(지우개) 조절 + 지우개 필압 반영 스위치
+ * - Section 4: Stylus-only 모드 토글 (UI만, 기능 미구현)
  *
  * ## Section 3 슬라이더 반영 시점
  *
@@ -73,7 +74,6 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * 돌아간다 — Slider 는 취소에서도 끝 콜백을 부르므로 바깥 [SystemPointerCancelLatch] 가 취소를 가른다. 펜 설정 변경은
  * 이미지 배치 모드를 끝내므로(편집 화면 결선) 배치 모드 중 슬라이더를 끌면 손을 뗄 때 배치 모드가 끝나고, 시스템
  * 취소로 끝난 끌기는 배치 모드를 끝내지 않는다. 키보드 · 접근성 조작(포인터 없는 끝)은 그대로 반영된다.
- * - Section 4: Stylus-only 모드 토글 (UI만, 기능 미구현)
  *
  * ## Recomposition 최적화:
  * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
@@ -573,7 +573,8 @@ fun DrawTabBluePreview() {
 /**
  * Preview 6: ERASER 모드
  *
- * 지우개 선택 시 색상 팔레트와 두께 조절이 숨겨집니다.
+ * 지우개 선택 시 색상 팔레트가 숨겨지고, Section 3 이 크기 슬라이더(라벨 "크기 60pt" — 원의 지름)와 필압 반영
+ * 스위치(꺼짐)를 보입니다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
