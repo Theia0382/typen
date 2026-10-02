@@ -47,7 +47,8 @@ data class LiveStrokeState(
  *
  * [radiusEmu] 는 [HandwritingViewModel.eraseStrokeElementsAt] 에 그대로 전달되는 바로 그 값이다 —
  * 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치하도록 보장한다(SSoT,
- * 산식 이중화 0). [ownerPageId] 는 ERASER drag 를 시작한 first-hit band 로 고정되며, drag 가 그
+ * 산식 이중화 0). 이 값은 지우개 원 자체의 반경이다 — 지우기는 이 원이 획의 보이는 잉크에 닿는지를 보며, 획
+ * 잉크 반폭만큼의 여유는 판정이 획마다 안에서 더한다. [ownerPageId] 는 ERASER drag 를 시작한 first-hit band 로 고정되며, drag 가 그
  * band 를 벗어난 프레임에서는 이 상태가 갱신되지 않고 [HandwritingViewModel.clearEraserCursor]
  * 로 숨겨진다 (owner page-local 절대 EMU 계약 준수 — 다른 page 의 page-local 좌표를 이 owner 의
  * 원점 위에 얹어 그리면 커서가 이전 page 상단으로 튄다).
