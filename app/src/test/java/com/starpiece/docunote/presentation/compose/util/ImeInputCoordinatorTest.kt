@@ -5,7 +5,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
@@ -94,19 +93,7 @@ class ImeInputCoordinatorTest {
         coordinator = ImeInputCoordinator(
             dispatch = { command -> dispatched += command; viewModel.dispatch(command) },
             notifyComposing = viewModel::notifyComposingStateChanged,
-            observeModel = {
-                val ownerCursor = viewModel.cursor.value
-                ImeModelObservation(
-                    cursor = ownerCursor,
-                    documentVersion = viewModel.documentVersion.value,
-                    textBeforeCursor = CursorPrecedingText.textBefore(
-                        document = viewModel.document.value,
-                        cursor = ownerCursor,
-                        maxChars = IME_PRECEDING_TEXT_WINDOW,
-                    ),
-                    windowChars = IME_PRECEDING_TEXT_WINDOW,
-                )
-            },
+            observeModel = viewModel.imeModelObserver(),
         )
     }
 

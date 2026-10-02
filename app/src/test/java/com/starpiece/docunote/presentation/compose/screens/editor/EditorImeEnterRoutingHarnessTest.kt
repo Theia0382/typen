@@ -6,7 +6,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
-import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngineImpl
@@ -18,8 +17,7 @@ import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.compose.editor.handleEditorPreviewKey
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
-import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
-import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
+import com.starpiece.docunote.presentation.compose.util.imeModelObserver
 import com.starpiece.docunote.testing.compose.keyDown
 import org.junit.Before
 import org.junit.Test
@@ -65,19 +63,7 @@ class EditorImeEnterRoutingHarnessTest : BaseTest() {
         coordinator = ImeInputCoordinator(
             dispatch = viewModel::dispatch,
             notifyComposing = viewModel::notifyComposingStateChanged,
-            observeModel = {
-                val ownerCursor = viewModel.cursor.value
-                ImeModelObservation(
-                    cursor = ownerCursor,
-                    documentVersion = viewModel.documentVersion.value,
-                    textBeforeCursor = CursorPrecedingText.textBefore(
-                        document = viewModel.document.value,
-                        cursor = ownerCursor,
-                        maxChars = IME_PRECEDING_TEXT_WINDOW,
-                    ),
-                    windowChars = IME_PRECEDING_TEXT_WINDOW,
-                )
-            },
+            observeModel = viewModel.imeModelObserver(),
         )
     }
 
