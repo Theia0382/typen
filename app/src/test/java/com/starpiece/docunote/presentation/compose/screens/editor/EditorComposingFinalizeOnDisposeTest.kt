@@ -49,10 +49,10 @@ import org.robolectric.annotation.Config
  *
  * # 기록 람다 dispatch 와 tail 정합 재동기
  *
- * `dispatch` 는 기록 람다라 모델을 바꾸지 않는다 — 관측 공급자([viewModelObserveModel])가 자기
- * dispatch 반영을 재현하지 않으면 `textBeforeCursor` 가 dispatch 된 텍스트를 접미로 갖지 못해
- * tail 정합 재동기(editor Spec §25.3)가 이 하네스의 주제(dispose 시 group 종결)와 무관하게
- * 발화한다.
+ * `dispatch` 는 기록 람다라 모델을 바꾸지 않는다 — 그래서 CF-1 은 자기가 dispatch 한 텍스트의
+ * 누적을 관측 공급자([imeModelObserver])의 `precedingTextSuffix` 로 넘긴다. 넘기지 않으면
+ * `textBeforeCursor` 가 dispatch 된 텍스트를 접미로 갖지 못해 tail 정합 재동기
+ * (editor Spec §25.3)가 이 하네스의 주제(dispose 시 group 종결)와 무관하게 발화한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -108,8 +108,6 @@ class EditorComposingFinalizeOnDisposeTest : BaseTest() {
                 if (command is EditorCommand.InsertText) composedTail.append(command.text)
             },
             notifyComposing = viewModel::notifyComposingStateChanged,
-            // 기록 람다 dispatch 는 모델을 바꾸지 못한다 — 자기가 dispatch 한 텍스트를 커서 앞 텍스트로
-            // 덧붙이지 않으면 tail 정합 재동기가 이 시나리오와 무관하게 발화한다.
             observeModel = viewModel.imeModelObserver(precedingTextSuffix = composedTail::toString),
         )
         val mounted = mutableStateOf(true)
