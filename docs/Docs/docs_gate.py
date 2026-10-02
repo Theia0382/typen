@@ -14,6 +14,9 @@
   G6  등급 무표기 검출   `§0 표기 규약` 보유 Spec 의 모든 절이 등급을 표기하는가
   G7  인덱스 등재 정합   `Docs.md` 현행 문서 표 ↔ 집합 S 양방향 대조
   G8  라벨 버전 자칭 금지 상호참조 링크 라벨(및 `Docs/Specs/` H1·`Version` 행)이 버전을 자칭하지 않는가
+  G9  ADR 원장 정합      `Docs/Decisions.md` 원장 ↔ ADR 파일 정합 — (구조) · ① 행 대응 · ② 머리 표 ·
+                         ③ 주제 · ④ 생성 영역 최신성 · ⑤ 관계 대칭. 검사 본체는 `Docs/adr_ledger.py` 의
+                         `check()` 다 (생성기와 같은 파서를 공유한다)
 
 검사 대상 집합 S — 파일시스템 유래
 ----------------------------------
@@ -48,6 +51,12 @@ legacy 면제와 baseline
   * 검사 범위는 Wiki `Docs/**` 다. 워크스페이스 저장소(`.claude/*.md`)는 사각이다.
   * G8 은 링크 라벨(+`Docs/Specs/` H1·`Version` 행)만 본다 — 평문 버전 지목·표 셀·의사코드
     문자열 안 자칭은 잡지 않는다.
+  * G9 ⑤ 관계 대칭은 **구 ADR 상태 행 → 신 ADR 대체 행** 단방향이다. 신 ADR 이 부분 대체를
+    주장하면서 구 ADR 상태 행을 갱신하지 않은 누락은 잡지 않는다 — 대체 행이 산문이라
+    (`—` 로 시작해도 부분 대체를 뜻하는 행, 대체가 아닌 문맥 참조가 섞인 행) 기계 판정이 안 된다.
+  * G9 는 Spec "관련 ADR" 절을 검사하지 않는다 — ADR 이 어느 Spec 의 관련 ADR 표에도 없거나
+    그 표의 제목 칸이 ADR H1 과 달라도 잡지 않는다.
+  * G9 ③ 은 주제 값이 어휘 표에 있는지만 본다 — 배정의 적절성은 판정하지 않는다.
 
 사용법
 ------
@@ -69,11 +78,14 @@ import tempfile
 import time
 from urllib.parse import unquote
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import adr_ledger  # noqa: E402 — 같은 디렉토리의 원장 생성기 (G9 검사 본체)
+
 # ---------------------------------------------------------------------------
 # 상수
 # ---------------------------------------------------------------------------
 
-ALL_GATES = ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"]
+ALL_GATES = ["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9"]
 
 GATE_TITLES = {
     "G1": "링크 무결성",
@@ -84,6 +96,7 @@ GATE_TITLES = {
     "G6": "등급 무표기 검출",
     "G7": "인덱스 등재 정합",
     "G8": "라벨 버전 자칭 금지",
+    "G9": "ADR 원장 정합",
 }
 
 ENTRY_POINTS = ["Home.md", "_Sidebar.md", "Docs.md"]
@@ -689,9 +702,20 @@ def gate_g8(ctx):
     return vs
 
 
+def gate_g9(ctx):
+    """ADR 원장 정합 — `adr_ledger.check()` 의 Problem 을 Violation 으로 옮긴다.
+
+    (구조) 위반이 있으면 ① · ③ · ④ 는 평가되지 않는다 (파싱 결과가 없으므로 — 연쇄 오검출 방지).
+    내용 무관 구조 검사라 legacy 강등이 없다. 코드 저장소를 쓰지 않으므로 SKIP 도 없다.
+    """
+    return [Violation("G9", p.file, p.line, p.key, "(%s) %s" % (p.item, p.msg), p.sev)
+            for p in adr_ledger.check(ctx.wiki_root)]
+
+
 GATE_FUNCS = {
     "G1": gate_g1, "G2": gate_g2, "G3": gate_g3, "G4": gate_g4,
     "G5": gate_g5, "G6": gate_g6, "G7": gate_g7, "G8": gate_g8,
+    "G9": gate_g9,
 }
 
 
@@ -834,12 +858,15 @@ SELF_TEST_FILES = {
 | [Beta Spec](/Docs/Specs/beta/beta-spec-v0.3) | 2층 | legacy |
 | [Ghost](/Docs/Ghost) | ? | 표 과잉 (부재 문서 지목) |
 | [Archives](/Docs/Archives) | 사료 | 색인 |
+| [Decisions](/Docs/Decisions) | 원장 | ADR 원장 |
 
 **이 표에 없는 현행 문서**
 
 | 대상 | 등재처 |
 |---|---|
 | 템플릿 | §1 |
+
+원장 행이 없는 ADR (G9 ① 픽스처 — 도달성은 여기서 보장): [ADR-0004](/Docs/Decisions/ADR-0004-라)
 """,
     # 1층 --------------------------------------------------------------------
     "Docs/Overview.md": """# Overview
@@ -907,6 +934,70 @@ wire 세대 라벨 x 변종: [wire v2.x 형상](/Docs/Overview).
     # 템플릿 (집합 S 제외) -----------------------------------------------------
     "Docs/Specs/spec-template.md": "# 템플릿\n\n[치환자](/Docs/Specs/{도메인}/{파일명})\n",
     "Docs/Decisions/adr-template.md": "# ADR 템플릿\n\n[치환자](/Docs/Decisions/ADR-{NNNN}-{요약})\n",
+    # ADR 원장 (G9 위반 루트 A) ---------------------------------------------
+    "Docs/Decisions.md": """# Decisions
+
+## 주제
+
+| 주제 | 범위 |
+|---|---|
+| 아키텍처 · 기반 기술 | 구조 |
+| 커서 | 커서 |
+| 갑 | 갑 |
+| 을 | 을 |
+| 빈 주제 | 아무도 없다 |
+
+## 모듈별 경로
+
+<!-- ADR-LEDGER MODULES BEGIN -->
+<!-- ADR-LEDGER MODULES END -->
+
+## 주제별 결정
+
+<!-- ADR-LEDGER TOPICS BEGIN -->
+<!-- ADR-LEDGER TOPICS END -->
+
+## 원장
+
+| 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |
+|---|---|---|---|---|---|
+| [ADR-0001](/Docs/Decisions/ADR-0001-가) | 손으로 바꾼 제목 | Accepted | 2026-01-01 | 아키텍처 · 기반 기술 | 사유 |
+| [ADR-0002](/Docs/Decisions/ADR-0002-나) | 나 | Accepted | 2026-01-01 | 커서, 미등록 | 사유 |
+| [ADR-0003](/Docs/Decisions/ADR-0003-다) | 다 | Accepted | 2026-01-01 | 커서 | 사유 |
+| [ADR-0005](/Docs/Decisions/ADR-0005-마) | 마 | Accepted | 2026-01-01 | 커서 | 사유 |
+| [ADR-0006](/Docs/Decisions/ADR-0006-바) | 바 | Accepted | 2026-01-01 | 커서, 갑, 을, 아키텍처 · 기반 기술 | 사유 |
+| [ADR-0007](/Docs/Decisions/ADR-0007-사) | 사 | Proposed | 2026-01-01 |  | 사유 |
+| [ADR-0008](/Docs/Decisions/ADR-0008-아) | 아 | Accepted | 2026-01-01 | 커서, 커서 | 사유 |
+| [ADR-0009](/Docs/Decisions/ADR-0009-자) | 자 | Accepted | 2026-01-01 | 갑 | 사유 |
+""",
+    "Docs/Decisions/ADR-0001-가.md": """# ADR-0001: 가
+
+| 항목 | 내용 |
+|---|---|
+| 상태 | Accepted (2항 — [ADR-0003](/Docs/Decisions/ADR-0003-다) 로 부분 대체) |
+| 결정일 | 2026-01-01 |
+| 이슈 | — |
+| 관련 모듈 | Layout |
+| 대체 | — |
+""",
+    "Docs/Decisions/ADR-0002-나.md": "# ADR-0002: 나\n\n| 항목 | 내용 |\n|---|---|\n| 상태 | Accepted |\n"
+                                     "| 결정일 | 2026-01-01 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
+    "Docs/Decisions/ADR-0003-다.md": "# ADR-0003: 다\n\n| 항목 | 내용 |\n|---|---|\n| 상태 | Accepted |\n"
+                                     "| 결정일 | 2026-01-01 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
+    "Docs/Decisions/ADR-0004-라.md": "# ADR-0004: 라\n\n| 항목 | 내용 |\n|---|---|\n| 상태 | Accepted |\n"
+                                     "| 결정일 | 2026-01-01 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
+    "Docs/Decisions/ADR-0005-마.md": "# ADR-0050: 번호가 파일명과 다르다\n\n| 항목 | 내용 |\n|---|---|\n"
+                                     "| 상태 | Accepted |\n| 결정일 | 2026-01-01 |\n| 이슈 | — |\n"
+                                     "| 관련 모듈 | Layout |\n| 대체 | — |\n",
+    "Docs/Decisions/ADR-0006-바.md": "# ADR-0006: 바\n\n| 항목 | 내용 |\n|---|---|\n| 상태 | Accepted |\n"
+                                     "| 결정일 | 2026-01-01 |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
+    "Docs/Decisions/ADR-0007-사.md": "# ADR-0007: 사\n\n| 항목 | 내용 |\n|---|---|\n| 상태 | Proposed |\n"
+                                     "| 결정일 | 2026-01-01 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
+    "Docs/Decisions/ADR-0008-아.md": "# ADR-0008: 아\n\n| 항목 | 내용 |\n|---|---|\n| 상태 | Accepted (근거 없음) |\n"
+                                     "| 결정일 | 2026-01-01 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
+    "Docs/Decisions/ADR-0009-자.md": "# ADR-0009: 자\n\n| 항목 | 내용 |\n|---|---|\n"
+                                     "| 상태 | Accepted (1항 — ADR-0099 로 부분 대체) |\n"
+                                     "| 결정일 | 2026-01-01 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
     # 인덱스에서 누락된 현행 문서 (R9 의 실패 형태) -----------------------------
     "Docs/Orphan.md": "# 고아 문서\n\n어느 진입점에서도 링크되지 않고 인덱스 표에도 없다.\n",
     # 사료 -------------------------------------------------------------------
@@ -948,6 +1039,19 @@ SELF_TEST_EXPECT = {
     ("G8", "Docs/Specs/beta/beta-spec-v0.3.md", "h1:Beta Spec v0.3"),         # ⑧ D8 H1
     ("G8", "Docs/Specs/alpha/alpha-spec.md", "meta:Version"),                 # ⑧ D8 메타 행
     ("G8", "Docs/Overview.md", "label:Alpha Spec v1.2"),                      # 검사 범위 = 집합 S 전역
+    # G9 위반 루트 A — render 가 중단되지 않는 위반
+    ("G9", "Docs/Decisions.md", "row-missing:ADR-0004"),                      # ① 누락 행
+    ("G9", "Docs/Decisions/ADR-0005-마.md", "h1-number"),                     # ② H1 번호 불일치
+    ("G9", "Docs/Decisions/ADR-0006-바.md", "head-row:이슈"),                 # ② 필수 행 누락
+    ("G9", "Docs/Decisions/ADR-0007-사.md", "status-prefix"),                 # ② 상태 접두
+    ("G9", "Docs/Decisions/ADR-0008-아.md", "partial-refs"),                  # ② `Accepted (` 무참조
+    ("G9", "Docs/Decisions.md", "topic:ADR-0002:미등록"),                     # ③ 어휘 밖 값
+    ("G9", "Docs/Decisions.md", "topic-count:ADR-0006"),                      # ③ 4개
+    ("G9", "Docs/Decisions.md", "topic-empty:ADR-0007"),                      # ③ 빈 칸
+    ("G9", "Docs/Decisions.md", "topic-dup:ADR-0008:커서"),                   # ③ 중복
+    ("G9", "Docs/Decisions.md", "stale"),                                     # ④ 생성 칸을 손으로 바꿈
+    ("G9", "Docs/Decisions/ADR-0001-가.md", "rel:0001->0003"),                # ⑤ 신 ADR 대체 행 무지목
+    ("G9", "Docs/Decisions/ADR-0009-자.md", "rel-target:0009->0099"),         # ⑤ 지목 대상 부재
 }
 
 # 픽스처에서 절대 검출되면 안 되는 것 (과검출 방지 — 게이트 정직성의 반대편)
@@ -969,6 +1073,11 @@ SELF_TEST_FORBID = {
     ("G8", "Docs/Archives.md", "label:사료 v0.1"),                            # ⑦ Archives 문서 자체 면제
     ("G8", "Docs/Specs/alpha/alpha-spec.md", "h1:Alpha Spec"),                # ⑧ 무버전 H1 은 미검출
     ("G8", "Docs/Specs/alpha/alpha-spec.md", "label:Nav0.8 화면"),            # 식별자 내부 오탐 차단(lookbehind)
+    ("G9", "Docs/Decisions.md", "row-missing:ADR-0003"),                      # 행 있는 ADR
+    ("G9", "Docs/Decisions/ADR-0009-자.md", "partial-refs"),                  # 참조가 있으면 무참조 아님
+    ("G9", "Docs/Decisions.md", "topic:ADR-0001:아키텍처 · 기반 기술"),       # 이름 안 ` · ` 는 구분자가 아니다
+    ("G2", "Docs/Decisions/ADR-0004-라.md", "orphan"),                        # 원장 밖 링크로 도달
+    ("G7", "Docs.md", "missing-row:Docs/Decisions/ADR-0001-가.md"),           # ADR 파일은 G7 allowlist
 }
 
 # 등급 강등이 실제로 일어나야 하는 항목 (error 로 올라오면 실패)
@@ -979,7 +1088,105 @@ SELF_TEST_WARNING_ONLY = {
      "path:app/src/main/java/com/starpiece/docunote/domain/beta/Missing.kt"),          # legacy
     ("G5", "Docs/Specs/beta/beta-spec-v0.3.md",
      "/Docs/Archives/Specs/alpha/alpha-spec-v0.1"),                                    # legacy
+    ("G9", "Docs/Decisions.md", "vocab-unused:빈 주제"),                               # 소속 0건 어휘
 }
+
+# G9 정상 루트 C — 위반 없는 원장 (다중 주제 · 부분 대체 · Superseded · 모듈별 경로). 손으로 쓴 리터럴이다
+G9_ADR_HEAD = "\n\n| 항목 | 내용 |\n|---|---|\n"
+G9_CLEAN_FILES = {
+    "Docs/Decisions/ADR-0001-첫결정.md":
+        "# ADR-0001: 첫 결정 — 부제" + G9_ADR_HEAD +
+        "| 상태 | Accepted (2항 — [ADR-0003](/Docs/Decisions/ADR-0003-셋째) 로 부분 대체) |\n"
+        "| 결정일 | 2026-01-02 (주석) |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
+    "Docs/Decisions/ADR-0002-둘째.md":
+        "# ADR-0002: 둘째 결정" + G9_ADR_HEAD +
+        "| 상태 | Superseded by [ADR-0003](/Docs/Decisions/ADR-0003-셋째) |\n"
+        "| 결정일 | 2026-01-03 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n| 대체 | — |\n",
+    "Docs/Decisions/ADR-0003-셋째.md":
+        "# ADR-0003: 셋째 결정" + G9_ADR_HEAD +
+        "| 상태 | Accepted |\n| 결정일 | 2026-01-04 |\n| 이슈 | — |\n| 관련 모듈 | Layout |\n"
+        "| 대체 | Supersedes [ADR-0002](/Docs/Decisions/ADR-0002-둘째) · [ADR-0001](/Docs/Decisions/ADR-0001-첫결정) 2항 부분 대체 |\n",
+    "Docs/Specs/alpha/alpha-spec.md": "# Docunote Alpha Spec\n\n## 3. 관련 ADR [위임]\n",
+    "Docs/Specs/spec-template.md": "# 템플릿\n\n## 9. 관련 ADR [위임]\n",
+    "Docs/Decisions.md": """# Decisions
+
+## 주제
+
+| 주제 | 범위 |
+|---|---|
+| 아키텍처 · 기반 기술 | 구조 |
+| 커서 | 커서 |
+
+## 모듈별 경로
+
+<!-- ADR-LEDGER MODULES BEGIN -->
+| 모듈 Spec | 관련 ADR 절 |
+|---|---|
+| [Alpha Spec](/Docs/Specs/alpha/alpha-spec) | §3 관련 ADR |
+<!-- ADR-LEDGER MODULES END -->
+
+## 주제별 결정
+
+<!-- ADR-LEDGER TOPICS BEGIN -->
+### 아키텍처 · 기반 기술
+
+3건 (주 2 · 보조 1)
+
+| 번호 | 제목 | 상태 | 결정일 | 소속 |
+|---|---|---|---|---|
+| [ADR-0001](/Docs/Decisions/ADR-0001-첫결정) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 2026-01-02 | 주 |
+| [ADR-0002](/Docs/Decisions/ADR-0002-둘째) | 둘째 결정 | Superseded → [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 2026-01-03 | 주 |
+| [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 보조 |
+
+### 커서
+
+1건 (주 1 · 보조 0)
+
+| 번호 | 제목 | 상태 | 결정일 | 소속 |
+|---|---|---|---|---|
+| [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 주 |
+<!-- ADR-LEDGER TOPICS END -->
+
+## 원장
+
+| 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |
+|---|---|---|---|---|---|
+| [ADR-0001](/Docs/Decisions/ADR-0001-첫결정) | 첫 결정 | Accepted · 부분 대체 → [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 2026-01-02 | 아키텍처 · 기반 기술 | 사유 1 |
+| [ADR-0002](/Docs/Decisions/ADR-0002-둘째) | 둘째 결정 | Superseded → [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 2026-01-03 | 아키텍처 · 기반 기술 | 사유 2 |
+| [ADR-0003](/Docs/Decisions/ADR-0003-셋째) | 셋째 결정 | Accepted | 2026-01-04 | 커서, 아키텍처 · 기반 기술 | 사유 `a \\| b` |
+""",
+}
+
+_G9_LEDGER_C = G9_CLEAN_FILES["Docs/Decisions.md"]
+
+# G9 루트 B · C — G9 만 실행. (이름, 파일, 검출 필수, 검출 금지)
+G9_ROOTS = [
+    ("B1 유령 행 (render 중단 — ④ 미평가)",
+     dict(G9_CLEAN_FILES, **{"Docs/Decisions.md": _G9_LEDGER_C.replace(
+         "| 사유 2 |\n", "| 사유 2 |\n| ADR-0007 |  |  |  | 커서 | 유령 |\n", 1)}),
+     {("G9", "Docs/Decisions.md", "row-phantom:ADR-0007")},
+     {("G9", "Docs/Decisions.md", "stale")}),
+    ("B2 구형식 헤더 (구조 — ① · ③ · ④ 미평가)",
+     dict(G9_CLEAN_FILES, **{"Docs/Decisions.md": _G9_LEDGER_C.replace(
+         "| 번호 | 제목 | 상태 | 결정일 | 주제 | 등재 사유 |", "| 번호 | 제목 | 상태 | 결정일 | 모듈 | 등재 사유 |")}),
+     {("G9", "Docs/Decisions.md", "ledger-header")},
+     {("G9", "Docs/Decisions.md", "stale"),
+      ("G9", "Docs/Decisions.md", "topic:ADR-0001:Layout")}),
+    ("C 정상 원장 (위반 0)", G9_CLEAN_FILES, set(), None),
+]
+
+
+def _g9_root_run(tmp, name, files):
+    root = os.path.join(tmp, "g9-" + re.sub(r"\W", "", name.split(" ")[0]))
+    for rel, body in files.items():
+        p = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(body)
+
+    class _C:
+        wiki_root = root
+    return {v.ident: v for v in gate_g9(_C())}
 
 
 def self_test():
@@ -1029,6 +1236,26 @@ def self_test():
             state = "OK " if hit else ("MISS" if v is None else "SEV=" + v.sev)
             print("    %s %s | %s | %s" % (state, *ident))
 
+        print("\n  [G9 루트 B · C — G9 만 실행]")
+        for (name, files, expect, forbid) in G9_ROOTS:
+            got = _g9_root_run(tmp, name, files)
+            print("    %s" % name)
+            for ident in sorted(expect):
+                hit = ident in got
+                ok &= hit
+                print("      %s %s | %s | %s" % ("OK " if hit else "MISS", *ident))
+            if forbid is None:  # 정상 루트 — 위반 0건 단언
+                hit = not got
+                ok &= hit
+                print("      %s 위반 0건%s" % ("OK " if hit else "FALSE+",
+                                              "" if hit else " — " + ", ".join(
+                                                  "%s|%s" % (k[1], k[2]) for k in sorted(got))))
+            else:
+                for ident in sorted(forbid):
+                    hit = ident not in got
+                    ok &= hit
+                    print("      %s %s | %s | %s" % ("OK " if hit else "FALSE+", *ident))
+
         print("\nself-test: %s" % ("PASS" if ok else "FAIL"))
         return 0 if ok else 1
 
@@ -1043,7 +1270,7 @@ def main(argv=None):
     default_code = os.path.join(os.path.dirname(default_wiki), "Docunote")
 
     ap = argparse.ArgumentParser(
-        description="Docunote 문서 게이트 (G1~G8)",
+        description="Docunote 문서 게이트 (G1~G9)",
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--wiki-root", default=default_wiki, help="Wiki 저장소 루트")
     ap.add_argument("--code-root", default=default_code,
