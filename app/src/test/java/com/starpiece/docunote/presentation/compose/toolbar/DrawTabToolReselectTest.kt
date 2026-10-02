@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
+import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
@@ -32,6 +34,10 @@ import org.robolectric.annotation.Config
  * | G7-1 | 펜 8pt 에서 펜 버튼 다시 누름 | 두께 8 · 기억 8 · 콜백 1회 |
  * | G7-2 | 지우개 크기 5 에서 지우개 버튼 다시 누름 | 크기 5 · 기억 5 · 콜백 1회 |
  * | G7-3 (대조) | 펜 8pt 에서 형광펜 버튼 누름 | 형광펜 기억 두께 10 (도구 전환은 그대로) |
+ * | G7-4 | 압력 펜(파랑 · 6pt) 에서 압력 펜 버튼 다시 누름 | 설정 전체 그대로(파랑 · 6) · 기억 6 · 콜백 1회 |
+ * | G7-5 | 형광펜(초록 · 14pt) 에서 형광펜 버튼 다시 누름 | 설정 전체 그대로(초록 · 14) · 기억 14 · 콜백 1회 |
+ *
+ * 도구 버튼 넷은 각자 클릭을 결선하므로 다시 누르기를 버튼마다 잰다(G7-1 · G7-4 · G7-5 · G7-2).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h1280dp-land")
@@ -106,5 +112,35 @@ class DrawTabToolReselectTest : BaseTest() {
         assertThat(penConfig.penType).isEqualTo(PenType.HIGHLIGHTER)
         assertThat(penConfig.baseWidth).isEqualTo(10f)
         assertThat(memory.widthFor(PenType.PEN)).isEqualTo(8f)
+    }
+
+    @Test
+    fun `G7-4 reselecting the pressure pen keeps its whole config`() {
+        val start = PenConfig.pressurePen(PenColors.BLUE).withWidth(6f)
+        host(start)
+
+        composeRule.onNodeWithContentDescription("압력 펜").performClick()
+        composeRule.waitForIdle()
+
+        assertThat(penConfig).isEqualTo(start)
+        assertThat(penConfig.color).isEqualTo(PenColors.BLUE)
+        assertThat(penConfig.baseWidth).isEqualTo(6f)
+        assertThat(memory.widthFor(PenType.PRESSURE_PEN)).isEqualTo(6f)
+        assertThat(callbackCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `G7-5 reselecting the highlighter keeps its whole config`() {
+        val start = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(14f)
+        host(start)
+
+        composeRule.onNodeWithContentDescription("형광펜").performClick()
+        composeRule.waitForIdle()
+
+        assertThat(penConfig).isEqualTo(start)
+        assertThat(penConfig.color).isEqualTo(HighlighterColors.GREEN)
+        assertThat(penConfig.baseWidth).isEqualTo(14f)
+        assertThat(memory.widthFor(PenType.HIGHLIGHTER)).isEqualTo(14f)
+        assertThat(callbackCount).isEqualTo(1)
     }
 }
