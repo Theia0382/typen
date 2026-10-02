@@ -105,7 +105,7 @@ import com.starpiece.docunote.presentation.compose.screens.model.TextContextMenu
 import com.starpiece.docunote.presentation.compose.screens.resolveRenderedTextContextMenuRequest
 import com.starpiece.docunote.presentation.compose.screens.resolveTextContextMenuActions
 import com.starpiece.docunote.presentation.compose.toolbar.DocumentColorSnapshot
-import com.starpiece.docunote.presentation.compose.toolbar.PenTypeColorMemory
+import com.starpiece.docunote.presentation.compose.toolbar.PenToolMemory
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.detectMarginPreset
 import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChange
@@ -146,23 +146,25 @@ private val InputModeSaver = Saver<InputMode, String>(
  * # 책임
  *
  * [rememberSaveable] 으로 hoist 된 [PenConfig] state 가 process death / configuration change
- * (rotation / theme 변경 / locale 변경 등) 시 Bundle 직렬화 path 를 통해 회복되도록 5 필드 직접
+ * (rotation / theme 변경 / locale 변경 등) 시 Bundle 직렬화 path 를 통해 회복되도록 6 필드 직접
  * [listSaver] 로 직렬화한다.
  *
- * # 5 필드 직접 listSaver (KISS)
+ * # 6 필드 직접 listSaver (KISS)
  *
- * [PenConfig] 의 5 필드 ([PenConfig.penType] / [PenConfig.color] / [PenConfig.baseWidth] /
- * [PenConfig.minWidth] / [PenConfig.maxWidth]) 를 list 로 직접 저장한다 —
- * 별도 wrapper / Bundle helper 도입 0 (KISS / YAGNI 정합).
+ * [PenConfig] 의 6 필드 ([PenConfig.penType] / [PenConfig.color] / [PenConfig.baseWidth] /
+ * [PenConfig.minWidth] / [PenConfig.maxWidth] / [PenConfig.eraserPressureEnabled]) 를 list 로 직접
+ * 저장한다 — 별도 wrapper / Bundle helper 도입 0 (KISS / YAGNI 정합).
  *
  * **타입 정합**:
  * - [PenType] 은 [Enum.ordinal] 으로 [Int] 직렬화 → [PenType.entries] index 로 복원.
  * - [PenConfig.color] 는 [Int] (ARGB).
  * - [PenConfig.baseWidth] / [PenConfig.minWidth] / [PenConfig.maxWidth] 은 [Float] (Points 단위).
+ * - [PenConfig.eraserPressureEnabled] 는 [Boolean].
  *
- * **구버전(6필드) Bundle 호환**: 앱 업데이트 경계에서 구버전이 저장한 6번째 alpha 필드가 섞여
- * 들어와도 `restore` 는 앞 5개 인덱스만 읽으므로 안전하게 무시된다. 리스트 크기가 부족한 경우
- * (개별 인덱스 결손)는 예외 대신 [PenConfig.default] 필드값으로 폴백한다.
+ * **복원 폴백**: 인덱스마다 타입을 검사하고, 결손이거나 타입이 다르면 예외 대신 [PenConfig.default]
+ * 필드값으로 폴백한다. 앱 업데이트 경계에서 오는 옛 Bundle 도 이 규칙으로 처리된다 — 5필드 Bundle 은
+ * 6번째가 없어 필압 반영이 꺼짐으로, 그보다 옛 6필드 Bundle 은 6번째 자리에 [Int] alpha 가 있어
+ * [Boolean] 검사에 걸리지 않으므로 역시 꺼짐으로 복원된다.
  *
  * # 위치 — Presentation Layer
  *
@@ -195,7 +197,8 @@ internal val PenConfigSaver = listSaver<PenConfig, Any>(
             config.color,
             config.baseWidth,
             config.minWidth,
-            config.maxWidth
+            config.maxWidth,
+            config.eraserPressureEnabled
         )
     },
     restore = { saved ->
@@ -205,7 +208,8 @@ internal val PenConfigSaver = listSaver<PenConfig, Any>(
             color = saved.getOrNull(1) as? Int ?: default.color,
             baseWidth = saved.getOrNull(2) as? Float ?: default.baseWidth,
             minWidth = saved.getOrNull(3) as? Float ?: default.minWidth,
-            maxWidth = saved.getOrNull(4) as? Float ?: default.maxWidth
+            maxWidth = saved.getOrNull(4) as? Float ?: default.maxWidth,
+            eraserPressureEnabled = saved.getOrNull(5) as? Boolean ?: default.eraserPressureEnabled
         )
     }
 )
@@ -478,8 +482,8 @@ fun EditorScreen(
     // → ToolbarPanel (`currentPenConfig` 인자) + EditorCanvas (`penConfig` 인자)
     // → EditorInputLayer(stroke 경로) (`penConfig` 인자) cascading 한다.
     //
-    // internal [PenConfigSaver] (5 필드 직접 listSaver — penType ordinal / color /
-    // baseWidth / minWidth / maxWidth) 로 직렬화하여 process death /
+    // internal [PenConfigSaver] (6 필드 직접 listSaver — penType ordinal / color /
+    // baseWidth / minWidth / maxWidth / eraserPressureEnabled) 로 직렬화하여 process death /
     // configuration change 시 회복한다.
     //
     // ## 초기값 = [PenConfig.default]
@@ -490,13 +494,13 @@ fun EditorScreen(
     }
 
     // ============================================================================
-    // colorMemory state hoist — penType(PEN/PRESSURE_PEN/HIGHLIGHTER) 별 마지막
-    // 사용 색 기억. [PenTypeColorMemory.Saver] 로 직렬화하여 penConfig 와 동일하게 process
-    // death / configuration change 시 회복한다. onPenConfigChanged 콜백에서
+    // penToolMemory state hoist — penType 별 마지막 사용 색(PEN/PRESSURE_PEN/HIGHLIGHTER)
+    // · 두께(4도구 — 지우개는 크기 값) 기억. [PenToolMemory.Saver] 로 직렬화하여 penConfig 와
+    // 동일하게 process death / configuration change 시 회복한다. onPenConfigChanged 콜백에서
     // [resolvePenConfigChange] 를 통해 penConfig 와 함께 갱신된다.
     // ============================================================================
-    var colorMemory by rememberSaveable(stateSaver = PenTypeColorMemory.Saver) {
-        mutableStateOf(PenTypeColorMemory.default())
+    var penToolMemory by rememberSaveable(stateSaver = PenToolMemory.Saver) {
+        mutableStateOf(PenToolMemory.default())
     }
 
     // EditorViewModel StateFlow 구독
@@ -1876,9 +1880,9 @@ fun EditorScreen(
                         // 펜 설정 변경은 배치 모드를 취소한다(손글씨 도구로의 전환).
                         if (placementActive) imageViewModel.cancelPlacement()
                         val (resolvedConfig, updatedMemory) =
-                            resolvePenConfigChange(penConfig, newConfig, colorMemory)
+                            resolvePenConfigChange(penConfig, newConfig, penToolMemory)
                         penConfig = resolvedConfig
-                        colorMemory = updatedMemory
+                        penToolMemory = updatedMemory
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",

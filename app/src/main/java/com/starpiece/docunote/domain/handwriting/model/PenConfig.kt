@@ -20,16 +20,21 @@ package com.starpiece.docunote.domain.handwriting.model
  *
  * @property penType 펜 타입
  * @property color 색상 (ARGB 형식)
- * @property baseWidth 기본 선 굵기 (Points 단위)
+ * @property baseWidth 기본 선 굵기 (Points 단위). 지우개는 이 값이 지우개 크기 값이며, 반경·지름은
+ *   [EraserSize] 가 이 값에서 낸다(기본 15 → 반경 30pt).
  * @property minWidth PRESSURE_PEN 최소 굵기 (Points 단위)
  * @property maxWidth PRESSURE_PEN 최대 굵기 (Points 단위)
+ * @property eraserPressureEnabled 지우개 반경에 필압을 반영하는지 — 켜면 반경이 프레임마다 그 순간의 필압으로
+ *   정해진다([EraserSize.radiusEmu]). 기본 꺼짐. 도구를 바꿔도 값이 유지된다([withPenType] 이 `copy` 라 그대로
+ *   따라간다). 지우개가 아닌 도구에는 효과가 없다.
  */
 data class PenConfig(
     val penType: PenType = PenType.PEN,
     val color: Int = 0xFF000000.toInt(),  // ARGB, 기본값: 검정
     val baseWidth: Float = 2.0f,          // Points 단위
     val minWidth: Float = 1.0f,           // PRESSURE_PEN 최소 굵기
-    val maxWidth: Float = 4.0f            // PRESSURE_PEN 최대 굵기
+    val maxWidth: Float = 4.0f,           // PRESSURE_PEN 최대 굵기
+    val eraserPressureEnabled: Boolean = false
 ) {
     /**
      * 설정 유효성 검증

@@ -43,7 +43,7 @@ import org.junit.Test
  * [HandwritingViewModel] init 시점의 `stateIn` eager subscription 정합.
  * - eraser 좌표는 Page-local EMU. fixture stroke 는 명시 좌표로 교차 / 비교차 영역 분리.
  *
- * # 검증 시나리오 매트릭스 (5 testcase)
+ * # 검증 시나리오 매트릭스
  *
  * 1. **multi dispatch loop** (UDQ-179-2) — 3 stroke 가 동시에 교차하는 단일 gesture →
  * `dispatch(RemoveOverlay)` 정확히 3 회 호출, 각 호출의 `elementId` 가 교차 stroke 와 1:1.
@@ -51,13 +51,16 @@ import org.junit.Test
  * 3. **영역 외 stroke 0 dispatch** — eraser 가 모든 stroke 와 비교차 → dispatch 0 회.
  * 4. **빈 overlays page** — overlays empty → dispatch 0 회 (early return).
  * 5. **Page not found** — `pageId` 가 Document 에 부재 → dispatch 0 회 (warning log only).
+ * 6. **Long boundary** — Long 경계 좌표에서 선분-원 산술이 overflow 없이 교차를 판정.
+ * 7. **잉크 가장자리 히트** (G2-1 ~ G2-4) — 지우개 원이 획의 보이는 잉크에 닿는지의 경계를 손으로 계산한
+ * 리터럴 거리로 잰다: 형광펜 잉크 안·밖(G2-1 · G2-2), 압력 펜 선분은 양끝 반폭 중 큰 값(G2-3), 그 여유는
+ * 획 전체가 아니라 선분마다 정해진다(G2-4).
  *
  * # 비검증 영역 (책임 분리)
  *
  * - **`executeRemoveOverlay` outcome** (EphemeralPage NoOp / Element not found NoOp 등) —
  * `EditorEngineImpl` 의 책임 영역. 본 test 는 ViewModel dispatch 정확성만 검증.
- * - **선분-원 교차 알고리즘 정밀도** — 별도 algorithm test 영역 (현 KDoc 보존).
- * 본 test 는 fixture 좌표로 교차/비교차를 명백히 분리하여 알고리즘 boundary 회피.
+ * - 1 ~ 6 은 fixture 좌표로 교차/비교차를 명백히 분리해 판정 경계를 피한다 — 경계는 7 이 잰다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HandwritingViewModelEraserTest : BaseTest() {
@@ -294,6 +297,137 @@ class HandwritingViewModelEraserTest : BaseTest() {
  }
 
  // ========================================
+ // 잉크 가장자리 히트 — 원이 보이는 잉크에 닿으면 지운다
+ // ========================================
+ //
+ // 판정 반경 = 지우개 반경 + 그 선분 양끝 잉크 반폭 중 큰 값. 기대 거리는 손으로 계산한 리터럴이다
+ // (1pt = 12,700 EMU). 획은 (1,000,000, 1,000,000) → (2,000,000, 1,000,000) 수평선이고 지우개 중심은 그
+ // 중점 위로 d 만큼 떨어져 있다 — 중심선까지 최단 거리 = d.
+
+ /**
+ * **G2-1** — 형광펜 크기 10 획(잉크 30pt, 반폭 15pt = 190,500 EMU), 지우개 반경 6pt(76,200 EMU),
+ * 중심선 거리 20pt(254,000 EMU). 원이 보이는 잉크 안에 있으므로 지워진다 — 76,200 + 190,500 = 266,700 ≥ 254,000.
+ * 중심선 기준이면 254,000 > 76,200 이라 지워지지 않는다.
+ */
+ @Test
+ fun `G2-1 eraser touching only the visible ink of a highlighter stroke erases it`() = runTest {
+ val stroke = horizontalStroke(PenType.HIGHLIGHTER, baseWidth = 10f, startPressure = 0.5f, endPressure = 0.5f)
+ documentFlow.value = documentWithOverlays(listOf(stroke))
+
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 1_500_000L,
+ eraserCenterY = 1_000_000L + 254_000L,
+ eraserRadius = 76_200L
+ )
+
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, stroke.id))
+ }
+ }
+
+ /**
+ * **G2-2 (대조)** — G2-1 과 같은 획·반경, 거리만 22pt(279,400 EMU) — 잉크 밖(279,400 > 266,700)이라 지우지 않는다.
+ */
+ @Test
+ fun `G2-2 eraser just outside the visible ink of a highlighter stroke does not erase it`() = runTest {
+ val stroke = horizontalStroke(PenType.HIGHLIGHTER, baseWidth = 10f, startPressure = 0.5f, endPressure = 0.5f)
+ documentFlow.value = documentWithOverlays(listOf(stroke))
+
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 1_500_000L,
+ eraserCenterY = 1_000_000L + 279_400L,
+ eraserRadius = 76_200L
+ )
+
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>())
+ }
+ }
+
+ /**
+ * **G2-3** — 압력 펜 크기 10 획, 시작점 필압 1.0(굵기 10pt, 반폭 5pt = 63,500 EMU) · 끝점 필압 0.0(굵기 2pt,
+ * 반폭 1pt), 지우개 반경 6pt. 선분 판정 반경 = 76,200 + max(63,500, 12,700) = 139,700(11pt).
+ * 거리 10.5pt(133,350 EMU) → 지워짐, 11.5pt(146,050 EMU) → 안 지워짐.
+ */
+ @Test
+ fun `G2-3 pressure pen segment uses the larger endpoint half width`() = runTest {
+ val inside = horizontalStroke(PenType.PRESSURE_PEN, baseWidth = 10f, startPressure = 1.0f, endPressure = 0.0f)
+ documentFlow.value = documentWithOverlays(listOf(inside))
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 1_500_000L,
+ eraserCenterY = 1_000_000L + 133_350L,
+ eraserRadius = 76_200L
+ )
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, inside.id))
+ }
+
+ val outside = horizontalStroke(PenType.PRESSURE_PEN, baseWidth = 10f, startPressure = 1.0f, endPressure = 0.0f)
+ documentFlow.value = documentWithOverlays(listOf(outside))
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 1_500_000L,
+ eraserCenterY = 1_000_000L + 146_050L,
+ eraserRadius = 76_200L
+ )
+ verify(exactly = 0) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, outside.id))
+ }
+ }
+
+ /**
+ * **G2-4** — 잉크 여유는 획 전체가 아니라 선분마다 정해진다. 압력 펜 크기 10 의 3점 획
+ * (1,000,000 → 2,000,000 → 3,000,000, y = 1,000,000) — 필압 0.0 · 0.0 · 1.0 이라 앞 선분은 양끝 반폭 1pt,
+ * 뒤 선분만 큰 쪽 반폭 5pt. 지우개 반경 6pt, 중심은 앞 선분 중점 위 9pt(114,300 EMU).
+ * - 앞 선분 판정 반경 = 76,200 + 12,700 = 88,900(7pt) < 114,300 → 닿지 않음.
+ * - 뒤 선분까지 최단 거리 = 점 (2,000,000, 1,000,000) 까지 √(500,000² + 114,300²) ≈ 512,898 > 76,200 + 63,500
+ * = 139,700(11pt) → 닿지 않음.
+ * 획 전체 반폭 상한 5pt 를 모든 선분에 쓰면 76,200 + 63,500 = 139,700 ≥ 114,300 이라 가는 잉크 옆 2pt 틈에서
+ * 지워진다 — 이 leg 가 그 과대 판정을 막는다.
+ * 비공허 대조: 같은 획, 뒤 선분 중점(2,500,000) 위 10pt(127,000 EMU) → 139,700 ≥ 127,000 이라 지워진다.
+ */
+ @Test
+ fun `G2-4 ink allowance is per segment not the whole stroke maximum`() = runTest {
+ fun thinThenThickStroke() = StrokeElement.create(
+ points = listOf(
+ StrokePoint(x = 1_000_000L, y = 1_000_000L, pressure = 0.0f, timestamp = 0L),
+ StrokePoint(x = 2_000_000L, y = 1_000_000L, pressure = 0.0f, timestamp = 1L),
+ StrokePoint(x = 3_000_000L, y = 1_000_000L, pressure = 1.0f, timestamp = 2L)
+ ),
+ penType = PenType.PRESSURE_PEN,
+ color = 0xFF000000.toInt(),
+ baseWidth = 10f
+ )
+
+ val besideThin = thinThenThickStroke()
+ documentFlow.value = documentWithOverlays(listOf(besideThin))
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 1_500_000L,
+ eraserCenterY = 1_000_000L + 114_300L,
+ eraserRadius = 76_200L
+ )
+ verify(exactly = 0) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, besideThin.id))
+ }
+
+ val besideThick = thinThenThickStroke()
+ documentFlow.value = documentWithOverlays(listOf(besideThick))
+ handwritingViewModel.eraseStrokeElementsAt(
+ pageId = pageId,
+ eraserCenterX = 2_500_000L,
+ eraserCenterY = 1_000_000L + 127_000L,
+ eraserRadius = 76_200L
+ )
+ verify(exactly = 1) {
+ editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, besideThick.id))
+ }
+ }
+
+ // ========================================
  // Fixture helpers
  // ========================================
 
@@ -326,6 +460,25 @@ class HandwritingViewModelEraserTest : BaseTest() {
  )
  )
  }
+
+ /**
+ * (1,000,000, 1,000,000) → (2,000,000, 1,000,000) 수평 2점 획 — 잉크 가장자리 히트 가드용.
+ * [StrokeElement.create] 가 높이 0 인 bounds 를 [RectEMU.EPSILON] 으로 보정한다.
+ */
+ private fun horizontalStroke(
+ penType: PenType,
+ baseWidth: Float,
+ startPressure: Float,
+ endPressure: Float
+ ): StrokeElement = StrokeElement.create(
+ points = listOf(
+ StrokePoint(x = 1_000_000L, y = 1_000_000L, pressure = startPressure, timestamp = 0L),
+ StrokePoint(x = 2_000_000L, y = 1_000_000L, pressure = endPressure, timestamp = 1L)
+ ),
+ penType = penType,
+ color = 0xFF000000.toInt(),
+ baseWidth = baseWidth
+ )
 
  /**
  * 단일 [PermanentPage] 만 보유하는 Document fixture.

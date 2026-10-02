@@ -25,12 +25,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [DrawTab] 펜 타입 Segmented 클릭 → [resolvePenConfigChange] 배선까지 이어지는 D13
- * (도구별 색 기억) 배선 레벨 가드 — 순수 함수 자체는 [PenTypeColorMemory] 계열 테스트가
- * 담당하고, 여기서는 UI 클릭이 그 함수를 거쳐 실제로 기억색을 복원하는지를 검증한다.
+ * [DrawTab] 펜 타입 Segmented 클릭 → [resolvePenConfigChange] 배선까지 이어지는 도구별 색 · 두께
+ * 기억의 배선 레벨 가드 — 순수 함수 자체는 [PenToolMemory] 계열 테스트가 담당하고, 여기서는 UI
+ * 클릭이 그 함수를 거쳐 실제로 기억색을 복원하는지를 검증한다.
  *
  * 호출부([EditorScreen])의 `onPenConfigChanged` 배선을 그대로 재현한다: 콜백에서
- * [resolvePenConfigChange] 를 호출해 [penConfig]/[colorMemory] state 를 갱신한다
+ * [resolvePenConfigChange] 를 호출해 [penConfig]/[penToolMemory] state 를 갱신한다
  * (선례 [InsertTabSliderCommitTest]).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -47,8 +47,8 @@ class DrawTabColorMemoryWiringTest : BaseTest() {
     @Test
     fun `penType segment click restores remembered color via resolvePenConfigChange wiring`() {
         var penConfig by mutableStateOf(PenConfig.default())
-        var colorMemory by mutableStateOf(
-            PenTypeColorMemory.default().remembering(PenType.PRESSURE_PEN, PenColors.PURPLE)
+        var penToolMemory by mutableStateOf(
+            PenToolMemory.default().remembering(PenConfig.pressurePen(PenColors.PURPLE))
         )
 
         composeRule.setContent {
@@ -59,9 +59,9 @@ class DrawTabColorMemoryWiringTest : BaseTest() {
                     fingerAsPenEnabled = true,
                     onPenConfigChanged = { newConfig ->
                         val (resolvedConfig, updatedMemory) =
-                            resolvePenConfigChange(penConfig, newConfig, colorMemory)
+                            resolvePenConfigChange(penConfig, newConfig, penToolMemory)
                         penConfig = resolvedConfig
-                        colorMemory = updatedMemory
+                        penToolMemory = updatedMemory
                     },
                     onFingerAsPenEnabledChanged = {},
                     onFocusClaimChanged = {},
@@ -80,11 +80,11 @@ class DrawTabColorMemoryWiringTest : BaseTest() {
 
     /**
      * 위 테스트는 호출부 배선을 **재현**하므로, 실 `EditorScreen` 이 그 위임을 잃어도 GREEN 이다
-     * — D13 의 AC 가 실제로 사는 지점은 `EditorScreen` 의 `onPenConfigChanged` 콜백이다.
+     * — 도구별 기억이 실제로 사는 지점은 `EditorScreen` 의 `onPenConfigChanged` 콜백이다.
      * 그 위임이 소스에 존속하는지를 소스 게이트로 별도 봉인한다(단위 테스트 작업 디렉터리는
      * `app/` 이다).
      *
-     * 검사 대상은 세 요소다: (a) hoist 된 `colorMemory` state, (b) `resolvePenConfigChange`
+     * 검사 대상은 세 요소다: (a) hoist 된 `penToolMemory` state, (b) `resolvePenConfigChange`
      * 위임 호출, (c) 그 산출로 두 state 를 모두 갱신하는 대입. 하나라도 빠지면 UI 클릭이
      * 기억색을 복원하지 못한다.
      */
@@ -94,17 +94,17 @@ class DrawTabColorMemoryWiringTest : BaseTest() {
             "src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt"
         ).readText()
 
-        assertWithMessage("EditorScreen 이 colorMemory 를 rememberSaveable 로 hoist 하지 않는다 — D13 상태 소실")
+        assertWithMessage("EditorScreen 이 penToolMemory 를 rememberSaveable 로 hoist 하지 않는다 — 도구별 기억 상태 소실")
             .that(editorScreenSource)
-            .contains("rememberSaveable(stateSaver = PenTypeColorMemory.Saver)")
+            .contains("rememberSaveable(stateSaver = PenToolMemory.Saver)")
 
-        assertWithMessage("EditorScreen 의 onPenConfigChanged 가 resolvePenConfigChange 로 위임하지 않는다 — D13 배선 소실")
-            .that(Regex("""resolvePenConfigChange\(penConfig, newConfig, colorMemory\)""")
+        assertWithMessage("EditorScreen 의 onPenConfigChanged 가 resolvePenConfigChange 로 위임하지 않는다 — 도구별 기억 배선 소실")
+            .that(Regex("""resolvePenConfigChange\(penConfig, newConfig, penToolMemory\)""")
                 .findAll(editorScreenSource).count())
             .isEqualTo(1)
 
-        assertWithMessage("EditorScreen 이 resolvePenConfigChange 산출로 colorMemory 를 갱신하지 않는다 — 기억이 누적되지 않는다")
-            .that(Regex("""colorMemory = updatedMemory""").findAll(editorScreenSource).count())
+        assertWithMessage("EditorScreen 이 resolvePenConfigChange 산출로 penToolMemory 를 갱신하지 않는다 — 기억이 누적되지 않는다")
+            .that(Regex("""penToolMemory = updatedMemory""").findAll(editorScreenSource).count())
             .isEqualTo(1)
     }
 }

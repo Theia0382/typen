@@ -39,6 +39,7 @@ import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionEdge
 import com.starpiece.docunote.domain.editor.TextSelectionUnit
+import com.starpiece.docunote.domain.handwriting.model.EraserSize
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
@@ -1632,7 +1633,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  * ([HandwritingViewModel.liveStroke] mutation 0 정합) 다음 동작을 수행한다:
  *
  * 1. **first frame eraseStrokeElementsAt + updateEraserCursor** — firstHit 의 page-local EMU
- *    좌표 + radius ([CoordinateSystem.pointToEMU] 변환 — `penConfig.baseWidth * 2f`) 로
+ *    좌표 + 반경([EraserSize.radiusEmu] — 아래 "반경 산출") 으로
  *    [HandwritingViewModel.eraseStrokeElementsAt] 호출 직후, **같은 인자**로
  *    [HandwritingViewModel.updateEraserCursor] 를 호출해 시각 커서를 실제 지우기 호출과 완전
  *    동치로 각인한다. targetPageId 는 firstHit.pageId(지운 지점의 band) — eraser 좌표와 동일
@@ -1653,10 +1654,11 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *    gesture 종료. 커서는 ERASER 분기를 감싼 `finally` 의 [HandwritingViewModel.clearEraserCursor] 가
  *    내리고, 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
  *
- * **radius 산출**: `eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`.
- * baseWidth 는 typography point 단위 (PenConfig) — `* 2f` 는 라인 지우개 hit-test radius 정의이자
- * 시각 커서 반경([com.starpiece.docunote.application.viewmodel.EraserCursorState.radiusEmu]) 그
- * 값이다(시각=히트 SSoT).
+ * **반경 산출**: [EraserSize.radiusEmu]`(penConfig.baseWidth, 필압?)` — 지우개 크기 값(pt)에서 반경을 내는
+ * 산식은 [EraserSize] 하나다. 필압 반영([PenConfig.eraserPressureEnabled])이 꺼져 있으면 필압을 넘기지 않아
+ * 제스처 내내 같은 값이고, 켜져 있으면 프레임마다 그 프레임의 필압으로 한 번 계산한다. 어느 쪽이든 한 프레임에서
+ * 계산한 값을 지우기와 시각 커서([com.starpiece.docunote.application.viewmodel.EraserCursorState.radiusEmu])
+ * 둘 다에 넘긴다(시각=히트 동일 값). 획 잉크 두께만큼의 판정 여유는 지우기 함수 안에서 더한다.
  *
  * **liveStroke 갱신 0, eraserCursor 는 갱신됨**: ERASER path 는 [HandwritingViewModel.startLiveStroke] /
  * [HandwritingViewModel.continueLiveStroke] / [HandwritingViewModel.endLiveStroke] 를 호출하지
@@ -1666,8 +1668,7 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *
  * **정합** — eraseStrokeElementsAt / updateEraserCursor 의 좌표 인자는 page-local EMU
  * (firstHit.point.x / firstHit.point.y / hit.point.x / hit.point.y) — content pixel 사용 0.
- * eraserRadius 도 EMU 단위. [CoordinateSystem.pointToEMU] 의 typography point → EMU 변환 SSoT
- * 활용.
+ * eraserRadius 도 EMU 단위([EraserSize.radiusEmu] 가 pt → EMU 를 맡는다).
  *
  * # firstDown.consume() — caller 책임
  *
@@ -1923,10 +1924,10 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  * 1. **targetPageId 결정** — firstHit.pageId(지운 지점의 band, drag 내내 고정). eraser
  *    좌표(firstHit.point)와 동일 page 를 겨냥해 owner≠band 시 잘못된 page 의 stroke 를 지우는
  *    결함을 소거한다.
- * 2. **eraserRadiusEmu 산출** — `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`
- *    (radius 가 baseWidth 의 2배인 라인 지우개 의미 보존 — 시각 커서 반경으로도 그대로 소비).
+ * 2. **반경 산출** — 지역 함수 `radiusFor(pressure)` = [EraserSize.radiusEmu]`(penConfig.baseWidth,
+ *    필압 반영이 켜져 있으면 pressure, 아니면 null)`. 프레임마다 한 번 부르고 그 값을 지우기·커서 둘 다에 넘긴다.
  * 3. **first frame eraseStrokeElementsAt + updateEraserCursor** — firstHit 의 page-local EMU
- *    좌표 + eraserRadiusEmu 로 [HandwritingViewModel.eraseStrokeElementsAt] 호출 직후, **같은
+ *    좌표 + `radiusFor(firstDown.pressure)` 로 [HandwritingViewModel.eraseStrokeElementsAt] 호출 직후, **같은
  *    인자**로 [HandwritingViewModel.updateEraserCursor] 호출(targetPageId 는 firstHit.pageId
  *    와 항상 같으므로 첫 프레임은 이탈 판정이 없다).
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
@@ -1936,8 +1937,9 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *    - **시스템 터치 취소**([isSystemPointerCancel] — 손 뗌 판정보다 먼저 본다) →
  *      [HandwritingViewModel.cancelLiveStroke] + gesture 종료. 커서는 호출부([runStrokePath] ERASER 분기)의
  *      `finally` 가 내리고, 이미 지운 획은 프레임마다 확정된 별개 명령이라 되살리지 않는다.
- *    - **drag, hit.pageId == targetPageId** → 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
- *      호출 직후 **같은 인자**로 [HandwritingViewModel.updateEraserCursor] 호출.
+ *    - **drag, hit.pageId == targetPageId** → 매 frame `radiusFor(change.pressure)` 를 한 번 계산해
+ *      [HandwritingViewModel.eraseStrokeElementsAt] 호출 직후 **같은 인자**로
+ *      [HandwritingViewModel.updateEraserCursor] 호출.
  *    - **drag, hit.pageId != targetPageId** (owner band 이탈 프레임) → 지우기·커서 갱신을 모두
  *      건너뛴다(`hit == null` 과 동형 skip — 대상 page 고정 정책은 in-band 프레임에만 적용).
  *      시각 커서만 [HandwritingViewModel.clearEraserCursor] 로 즉시 숨긴다 — 다른 page 의
@@ -1977,7 +1979,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  * @see HandwritingViewModel.cancelLiveStroke
  * @see HandwritingViewModel.updateEraserCursor
  * @see HandwritingViewModel.clearEraserCursor
- * @see CoordinateSystem.pointToEMU
+ * @see EraserSize.radiusEmu
  */
 private suspend fun AwaitPointerEventScope.runEraserPath(
     firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
@@ -1995,26 +1997,28 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     //    와 동일 page 를 겨냥해 owner≠band 시 잘못된 page 의 stroke 를 지우는 결함을 소거한다.
     val targetPageId = firstHit.pageId
 
-    // 2. eraserRadiusEmu 산출 (radius = baseWidth * 2 typography point → EMU).
-    //    baseWidth 는 PenConfig 의 typography point 단위 (CoordinateSystem.pointToEMU SSoT).
-    val eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)
+    // 2. 반경 산출 — 크기 값(pt) → 반경(EMU) 산식은 EraserSize 하나. 필압 반영이 꺼져 있으면 필압을
+    //    넘기지 않아 제스처 내내 같은 값이다. 한 프레임에서 한 번 계산해 지우기·커서 둘 다에 넘긴다.
+    fun radiusFor(pressure: Float): Long =
+        EraserSize.radiusEmu(penConfig.baseWidth, pressure.takeIf { penConfig.eraserPressureEnabled })
+    val firstRadiusEmu = radiusFor(firstDown.pressure)
 
     // 3. first frame eraseStrokeElementsAt — firstHit 의 page-local EMU 좌표 사용.
-    // PointEMU.x/y (Long EMU) / pointToEMU (Long EMU 반환)
+    // PointEMU.x/y (Long EMU) / EraserSize.radiusEmu (Long EMU 반환)
     //   → eraseStrokeElementsAt(eraserCenterX: Long, eraserCenterY: Long, eraserRadius: Long)
     //   직접 정합 — narrow conversion 0.
     handwritingViewModel.eraseStrokeElementsAt(
         pageId = targetPageId,
         eraserCenterX = firstHit.point.x,
         eraserCenterY = firstHit.point.y,
-        eraserRadius = eraserRadiusEmu
+        eraserRadius = firstRadiusEmu
     )
     // 시각 커서 각인 — eraseStrokeElementsAt 과 같은 인자(targetPageId/firstHit.point/
-    //   eraserRadiusEmu) 로 호출해 시각=히트 동일 값 소비를 보장한다.
+    //   firstRadiusEmu) 로 호출해 시각=히트 동일 값 소비를 보장한다.
     handwritingViewModel.updateEraserCursor(
         ownerPageId = targetPageId,
         center = firstHit.point,
-        radiusEmu = eraserRadiusEmu
+        radiusEmu = firstRadiusEmu
     )
 
     if (BuildConfig.DEBUG) {
@@ -2022,7 +2026,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             TAG,
             "runEraserPath first frame: targetPageId=${targetPageId.raw}, " +
                 "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y}), " +
-                "radiusEmu=$eraserRadiusEmu"
+                "radiusEmu=$firstRadiusEmu, pressure=${firstDown.pressure}, " +
+                "pressureEnabled=${penConfig.eraserPressureEnabled}"
         )
     }
 
@@ -2089,20 +2094,21 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             )
             if (hit != null) {
                 if (hit.pageId == targetPageId) {
+                    val frameRadiusEmu = radiusFor(change.pressure)
                     // 지운 지점과 owner band 가 같은 프레임 — PointEMU.x/y (Long EMU) /
-                    //   pointToEMU (Long EMU 반환) → eraseStrokeElementsAt(eraserCenterX: Long,
+                    //   EraserSize.radiusEmu (Long EMU 반환) → eraseStrokeElementsAt(eraserCenterX: Long,
                     //   eraserCenterY: Long, eraserRadius: Long) 직접 정합(narrow conversion 0),
                     //   커서를 같은 인자로 갱신(시각=히트 동일 값 소비).
                     handwritingViewModel.eraseStrokeElementsAt(
                         pageId = targetPageId,
                         eraserCenterX = hit.point.x,
                         eraserCenterY = hit.point.y,
-                        eraserRadius = eraserRadiusEmu
+                        eraserRadius = frameRadiusEmu
                     )
                     handwritingViewModel.updateEraserCursor(
                         ownerPageId = targetPageId,
                         center = hit.point,
-                        radiusEmu = eraserRadiusEmu
+                        radiusEmu = frameRadiusEmu
                     )
                 } else {
                     // owner band 이탈 프레임 — hit.point 는 다른 page 의 page-local EMU 이므로

@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.handwriting.brush.StrokeInkExtent
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -46,7 +47,8 @@ data class LiveStrokeState(
  *
  * [radiusEmu] 는 [HandwritingViewModel.eraseStrokeElementsAt] 에 그대로 전달되는 바로 그 값이다 —
  * 시각 원과 실제 지워지는 범위가 산식 공유가 아니라 **동일 값 소비**로 일치하도록 보장한다(SSoT,
- * 산식 이중화 0). [ownerPageId] 는 ERASER drag 를 시작한 first-hit band 로 고정되며, drag 가 그
+ * 산식 이중화 0). 이 값은 지우개 원 자체의 반경이다 — 지우기는 이 원이 획의 보이는 잉크에 닿는지를 보며, 획
+ * 잉크 반폭만큼의 여유는 판정이 획마다 안에서 더한다. [ownerPageId] 는 ERASER drag 를 시작한 first-hit band 로 고정되며, drag 가 그
  * band 를 벗어난 프레임에서는 이 상태가 갱신되지 않고 [HandwritingViewModel.clearEraserCursor]
  * 로 숨겨진다 (owner page-local 절대 EMU 계약 준수 — 다른 page 의 page-local 좌표를 이 owner 의
  * 원점 위에 얹어 그리면 커서가 이전 page 상단으로 튄다).
@@ -284,9 +286,15 @@ class HandwritingViewModel(
      *
      * # 알고리즘
      *
-     * 1. **Bounding Box 빠른 필터링**: 지우개 영역과 교차하는 [StrokeElement] 사전 필터.
-     * 2. **선분-원 정밀 검사**: 각 stroke 의 선분과 지우개 원 교차 확인.
+     * 지우개 원이 획의 **보이는 잉크**에 닿으면 그 획을 지운다 — 중심선이 아니라 잉크 가장자리가 기준이다.
+     * 잉크 반폭은 렌더와 같은 굵기 산식에서 온다([StrokeInkExtent]).
+     *
+     * 1. **Bounding Box 빠른 필터링**: 지우개 영역을 그 획의 잉크 반폭 상한만큼 넓혀 [StrokeElement] 를 사전 필터.
+     * 2. **선분-원 정밀 검사**: 각 선분마다 판정 반경 = 지우개 반경 + 그 선분 양끝 잉크 반폭 중 큰 값으로 교차 확인.
      * 3. 교차하는 [StrokeElement] 삭제 (해당 [Page.overlays] 에서 제거).
+     *
+     * [eraserRadius] 는 지우개 원 자체의 반경이다(시각 커서가 그리는 원과 같은 값). 잉크 반폭 여유는 획마다
+     * 이 함수 안에서 더하므로 호출자는 지우개 반경만 넘긴다.
      *
      * # RemoveOverlay dispatch 정합 (multi loop)
      *
@@ -386,7 +394,9 @@ class HandwritingViewModel(
     ): StrokeElement = StrokeElement.create(points, penType, color, baseWidth)
 
     /**
-     * [StrokeElement] 가 지우개 범위와 교차하는지 확인합니다 (2-단계 교차 감지).
+     * [StrokeElement] 의 보이는 잉크가 지우개 원과 닿는지 확인합니다 (2-단계 교차 감지).
+     *
+     * `bounds` 는 점 좌표의 범위라 잉크 두께가 없다 — 사전 필터는 지우개 쪽을 잉크 반폭 상한만큼 넓혀 맞춘다.
      */
     private fun intersectsWithEraser(
         element: StrokeElement,
@@ -394,13 +404,14 @@ class HandwritingViewModel(
         centerY: Long,
         radius: Long
     ): Boolean {
-        // 1. Bounding Box 빠른 필터링.
+        // 1. Bounding Box 빠른 필터링 — 지우개 반경 + 잉크 반폭 상한.
         val bounds = element.bounds
+        val reach = radius + StrokeInkExtent.maxHalfWidthEmu(element.penType, element.baseWidth)
         val eraserBounds = RectEMU(
-            left = centerX - radius,
-            top = centerY - radius,
-            right = centerX + radius,
-            bottom = centerY + radius
+            left = centerX - reach,
+            top = centerY - reach,
+            right = centerX + reach,
+            bottom = centerY + reach
         )
 
         if (!bounds.intersects(eraserBounds)) {
@@ -412,7 +423,10 @@ class HandwritingViewModel(
     }
 
     /**
-     * [StrokeElement] 가 지우개 원과 교차하는지 확인합니다.
+     * [StrokeElement] 의 선분 중 하나라도 보이는 잉크가 지우개 원과 닿는지 확인합니다.
+     *
+     * 선분마다 판정 반경 = [radius] + 양끝 점 잉크 반폭 중 큰 값. 굵기가 점마다 다른 압력 펜 획에서 선분 안쪽
+     * 반폭은 양끝 사이 값이므로 큰 쪽을 쓰면 잉크보다 넓게 잡는 쪽이다.
      */
     private fun strokeIntersectsCircle(
         element: StrokeElement,
@@ -426,12 +440,16 @@ class HandwritingViewModel(
         for (i in 0 until points.size - 1) {
             val p1 = points[i]
             val p2 = points[i + 1]
+            val inkHalfWidth = maxOf(
+                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, p1.pressure),
+                StrokeInkExtent.halfWidthEmu(element.penType, element.baseWidth, p2.pressure)
+            )
 
             if (segmentIntersectsCircle(
                     p1.x, p1.y,
                     p2.x, p2.y,
                     centerX, centerY,
-                    radius
+                    radius + inkHalfWidth
                 )
             ) {
                 return true
