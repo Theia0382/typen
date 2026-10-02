@@ -48,11 +48,13 @@ Handwriting Module은 손글씨 입력 처리, 벡터 기반 결정론적 Brush 
 graph TB
     subgraph Domain["Domain Layer"]
         DeterministicBrush["brush/DeterministicBrush.kt<br/>결정론적 굵기 산출"]
+        StrokeInkExtent["brush/StrokeInkExtent.kt<br/>획 잉크 반폭"]
         BrushProfile["model/BrushProfile.kt"]
         PenType["model/PenType.kt"]
         PenConfig["model/PenConfig.kt"]
         PenColors["model/PenColors.kt"]
         EraserMode["model/EraserMode.kt"]
+        EraserSize["model/EraserSize.kt<br/>지우개 크기 산식"]
         StrokePoint["model/StrokePoint.kt"]
         StrokeElement["document/model/StrokeElement.kt<br/>PageElement 자식"]
         PageElement["document/model/PageElement.kt<br/>sealed super type"]
@@ -278,6 +280,7 @@ enum class EraserMode {
 | `StrokeElement.withZOrder` | `fun withZOrder(zOrder: Int): StrokeElement` | 겹침 층 값만 바꾼 인스턴스 반환 — 같은 값이면 같은 인스턴스, `points` 참조 공유 (`PageElement` 공통 계약 override, §2.1) |
 | `PenType` (enum) | `getDefaultWidth()` / `getDefaultMinWidth()` / `getDefaultMaxWidth()` / `supportsVariableWidth()` / `isEraser()` | 펜 타입별 기본값 SSoT — `PenConfig` factory 등이 참조 (§2.3) |
 | `PenConfig` companion | `default()` / `highlighter(color)` / `pressurePen(color)` / `eraser()` | 펜 설정 프리셋 팩토리 (§2.4) |
+| `PenConfig.eraserPressureEnabled` | `val eraserPressureEnabled: Boolean`(기본 `false`) | 지우개 반경에 필압을 반영하는지 — 입력 어댑터가 읽어 `EraserSize.radiusEmu` 에 필압을 넘길지 정하고, DRAW 탭 스위치가 바꾼다. `withPenType` · `withColor` · `withWidth` 가 `copy` 라 도구를 바꿔도 유지된다 (§2.4 · §2.10) |
 | `BrushProfile` | `data class BrushProfile(minWidthFactor, maxWidthFactor, widthMultiplier, alpha, usePressure)` | PenType별 결정론적 렌더링 파라미터 값 타입 (§2.5) |
 | `EraserMode` (enum) | `STROKE_GROUP` / `PARTIAL` | 지우개 삭제 모드 식별자 (§2.7) |
 | `EraserSize` (object) | `radiusPt(size)` / `diameterPt(size)` / `radiusEmu(size, pressure?)` | 지우개 크기 값 → 반경 · 지름 · 필압 반경 산식 SSoT — 입력 어댑터(지우기 히트 · 시각 커서에 같은 값)와 DRAW 탭 크기 라벨이 소비 (§2.10) |
@@ -302,7 +305,6 @@ enum class EraserMode {
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/Identifiers.kt:ElementId` · `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:StackingTier` · `app/src/main/java/com/starpiece/docunote/domain/layout/model/RectEMU.kt:RectEMU` · `app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt:CoordinateSystem` · `app/src/main/java/com/starpiece/docunote/domain/layout/PositionCalculator.kt:PositionCalculator` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/InputCoordinateResolver.kt:pageOriginContentPx` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:HandwritingViewModel`
 
-
 ### 2.10 EraserSize — 지우개 크기 산식 [계약]
 
 지우개 크기 값(pt — 지우개를 고른 동안의 `PenConfig.baseWidth`)에서 반경 · 지름 · 필압 반경을 내는 산식의 단일 소유자다. 지우기 히트 반경과 시각 커서 반경(입력 어댑터가 프레임마다 한 번 계산해 둘에 같은 값을 넘긴다), DRAW 탭 크기 라벨(원의 지름)이 모두 이 객체를 부른다 — 소비처마다 산식을 다시 쓰면 커서 원 · 지워지는 범위 · 라벨 숫자가 어긋날 수 있다.
@@ -317,6 +319,7 @@ enum class EraserMode {
 필압 계수 하한 0.2 는 압력 펜 굵기 프로필(§2.5)과 같은 수지만 지우개 고유 상수다 — 펜 프로필을 바꿔도 지우개는 따라 바뀌지 않는다.
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserSize.kt:EraserSize`
+
 ---
 
 ## 3. DeterministicBrush Algorithm [목표 설계]
