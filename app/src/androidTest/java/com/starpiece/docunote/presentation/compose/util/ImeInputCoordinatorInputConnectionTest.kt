@@ -65,10 +65,11 @@ import org.junit.runner.RunWith
  *
  * 실 디바이스(삼성 HoneyBoard 바인딩)에서 클래스 단위 전건 통과가 확인된 마지막 실행은
  * 2026-09-08 이다 — `am instrument -e class …ImeInputCoordinatorInputConnectionTest` →
- * `OK (6 tests)`. 그 뒤 이 하니스의 조립 코드와 [ImeInputCoordinator] · 판정층이 바뀌었고,
- * instrumented 테스트는 정기적으로 실행되지 않으므로 현재 코드 기준의 기기 통과는 확인되지
- * 않은 상태다. 기기가 붙지 않은 환경에서는 instrumented 실행 자체가 불가하므로 그 환경에서
- * 확인되는 것은 **androidTest 컴파일 게이트**까지다. 이 프로젝트 최초의 IME 관련 androidTest 다 — 기존
+ * `OK (6 tests)`. 그 뒤 이 하니스의 조립 코드와 [ImeInputCoordinator] · 그 판정 함수
+ * (`ImeBufferGuards.kt` 의 편집 건전성 판정과 재동기 판정)가 바뀌었고, instrumented 테스트는
+ * 정기적으로 실행되지 않으므로 현재 코드 기준의 기기 통과는 확인되지 않은 상태다. 기기가
+ * 붙지 않은 환경에서는 instrumented 실행 자체가 불가하므로 그 환경에서 확인되는 것은
+ * **androidTest 컴파일 게이트**까지다. 이 프로젝트 최초의 IME 관련 androidTest 다 — 기존
  * `EditorImeFocusOwnershipTest.kt` 는 `androidTest` 가 아니라 `src/test` 의 Robolectric
  * 노드 테스트라 실 `InputConnection` 을 구동하지 않는다.
  *
