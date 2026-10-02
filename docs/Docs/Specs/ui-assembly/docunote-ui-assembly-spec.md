@@ -199,6 +199,7 @@ sequenceDiagram
 | PDF 출력 포트 `PdfExporter` · PDF 확장자 · MIME 상수 `PdfFormat` | [Export Spec](/Docs/Specs/export/docunote-export-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` |
 | 문서 예외 계층 `DocumentException` (Import 실패 분류의 입력) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` |
 | 최근 사용 색 앱 수명 보유자 `RecentColorController` — 목록 관찰 · 기록 진입 | [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) §2.1 · §6 | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `:recentColors` · `:record` |
+| 지우개 크기 산식 `EraserSize` — DRAW 탭 크기 라벨이 지름을 받는다 | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §2.8 · §2.10 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserSize.kt:EraserSize` |
 | 항목별 뷰포트 앵커 앱 수명 보유자 `ViewportAnchorController` — 읽기 `read` · 기록 진입 `record`(앵커 · 지움) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §15 | `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` · `:read` · `:record` |
 | 편집 스코프 한정자 `EDITOR_SCOPE_QUALIFIER` · 스코프 공유 의존 `EditorDependencies` · 앱 수명 코루틴 스코프 · 로깅 보조 `identityHex` | [Foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) §2.1 · §2.3 · §3 | `app/src/main/java/com/starpiece/docunote/di/EditorScope.kt:EDITOR_SCOPE_QUALIFIER` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` · `app/src/main/java/com/starpiece/docunote/di/DataModule.kt` · `app/src/main/java/com/starpiece/docunote/domain/common/logging/IdentityHex.kt:identityHex` |
 
@@ -581,7 +582,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 | 보조 ViewModel 상태 흐름 | 손글씨 · 도형 · 이미지 ViewModel | Editor 화면이 구독 — 도형 도구 · 다음 그리기 스타일 · 선택 도형 · 그리기 수명 · 조작 mode · 메뉴 신호 · 순서 조정 활성 집합 · 선택 id · 선택 이미지 · 라이브 획 · 지우개 커서 · 대기 이미지(배치 모드) / 콘텐츠 캔버스가 구독 — 조작 mode · 선택 element · 조작 중 owner · 도형 그리기 미리보기 · 대기 이미지 · 배치 고스트 / 잉크 미리보기 레이어가 구독 — 라이브 획 · 지우개 커서 | 보존 |
 | 앱 수명 보유자 상태 흐름 | 최근 사용 색 보유자 | 호스트가 구독 — 최근 사용 색 목록 | 보존(앱 수명 single) |
 | 앱 수명 보유자 영속 대기 칸 | 뷰포트 앵커 보유자 | 호스트가 로드 경로에서 읽고 이탈 통지로 기록 — 영속이 아직 끝나지 않은 항목별 뷰포트 앵커(끝난 값은 Library 사이드카에 있다) | 보존(앱 수명 single · 사이드카) |
-| 저장 · 복원 상태(`rememberSaveable`) | Editor 화면 | 입력 모드 · 손가락 펜 · 펜 설정 · 펜 종류별 색 기억 · 여백 프리셋 의도 · 직전 여백 seed owner | 복원 |
+| 저장 · 복원 상태(`rememberSaveable`) | Editor 화면 | 입력 모드 · 손가락 펜 · 펜 설정(지우개 필압 반영 포함) · 펜 종류별 색 · 두께 기억 · 여백 프리셋 의도 · 직전 여백 seed owner | 복원 |
 | 〃 | 툴바 패널 | 선택 탭 · 용지 프리셋 의도(owner 페이지 · 용지 치수를 키로 — 둘 중 하나가 바뀌면 초기화) | 복원 |
 | 〃 | 편집 진입 호스트 | 복구 제안 선택(항목 id 키) | 복원 |
 | composition 상태(`remember`) | Editor 화면 | 삭제 확인 표시 · 페이지 점프 요청 · 현재 페이지 id · 현재 페이지 번호 캐시 · IME coordinator(조합 버퍼) · IME focus 요청자 · IME 필드 focus 여부 · IME 세션 활성 · 편집형 양보 카운터 · element 조작 묶음 | 리셋 |
@@ -936,7 +937,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 탭 | 입력 | Editor 화면 결선 |
 |---|---|---|
 | HOME | 글자 크기 · 서식 토글 4종 · 글자 색 · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 서식 · 크기 · 색 허브(§12.2) · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6). 문단 정렬 콜백은 결선돼 있으나 탭에 정렬 컨트롤이 없고 "정렬" 제목만 그려진다 |
-| DRAW | 펜 종류 · 펜 색 · 펜 두께 · 손가락 펜 스위치 · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 펜 설정(펜 종류별 색 기억과 함께 갱신) · 손가락 펜 — Editor 화면 저장 · 복원 상태(§17.3) · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6) |
+| DRAW | 펜 종류 · 펜 색 · 펜 두께 / 지우개 크기(라벨은 지우개 원의 지름 — `EraserSize.diameterPt`) · 지우개 필압 반영 스위치 · 손가락 펜 스위치 · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 펜 설정(펜 종류별 색 · 두께 기억과 함께 갱신 — 이미 고른 도구 버튼을 다시 누르면 현재 설정을 그대로 올려 두께 · 크기가 유지된다) · 손가락 펜 — Editor 화면 저장 · 복원 상태(§17.3). 두께 · 크기 슬라이더는 끄는 동안 thumb · 숫자만 따라가고 손을 뗄 때 한 번 올리며, 시스템 터치 취소로 끝난 끌기는 올리지 않는다 · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6) |
 | INSERT | 도형 도구 · 도형 스타일 · 이미지 스타일(이미지 선택 중에는 이미지 섹션으로 전환 — crop 토글 포함) · 이미지 삽입 · 새 페이지 · 페이지 삭제(삭제 가능 여부로 활성) · 순서 조정(선택 element 가 있을 때만 섹션 표시) · 최근 사용 색 목록 · 기록 콜백 · 편집형 양보 | 도형 · 이미지 · 페이지 · 순서 허브(§12.2) · 최근 사용 색은 호스트 파라미터 통과([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §29.6) |
 | LAYOUT | 표시 페이지 설정(방향 · 용지 · 여백) · 용지 프리셋 의도 · 여백 프리셋 의도 · 편집형 양보 | 페이지 설정 허브(§12.2) · 의도 채널(§17.3) |
 
@@ -953,9 +954,9 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 여백 프리셋 의도 | Editor 화면 `rememberSaveable` | 여백 드롭다운 선택으로만 바뀐다(dispatch 없음). 표시 페이지 설정의 owner 페이지가 바뀌면 그 페이지 여백으로 다시 seed 한다 — 직전 owner 도 저장 · 복원해 복원 직후를 owner 변화로 오판하지 않는다([ADR-0019](/Docs/Decisions/ADR-0019-프리셋의도채널의Presentation귀속) · [ADR-0034](/Docs/Decisions/ADR-0034-여백프리셋의도채널의owner전환재seed)) |
 | 용지 프리셋 의도 | 툴바 패널 `rememberSaveable` | owner 페이지 · 용지 치수를 키로 삼아 둘 중 하나가 바뀌면 초기화된다([ADR-0091](/Docs/Decisions/ADR-0091-임의페이지치수입력UI노출과용지의도채널수명)) |
 | 표시 페이지 설정 | 편집 ViewModel | 선택 시작점(선택이 없으면 커서) 소유 영구 페이지의 (owner 페이지 id, 페이지 설정) 쌍을 구독해 LAYOUT 탭에 넘긴다 |
-| 입력 모드 · 손가락 펜 · 펜 설정 · 펜 종류별 색 기억 | Editor 화면 `rememberSaveable` | 펜 설정 변경은 펜 종류별 색 기억과 함께 한 번에 해상한다 |
+| 입력 모드 · 손가락 펜 · 펜 설정 · 펜 종류별 색 · 두께 기억 | Editor 화면 `rememberSaveable` | 펜 설정 변경은 펜 종류별 색 · 두께 기억과 함께 한 번에 해상한다 — 같은 도구 안 변경은 그 도구의 색(지우개 제외) · 두께를 기록하고, 도구 전환은 그 도구의 기억된 색 · 두께를 적용한다(기억은 바꾸지 않음). 지우개 크기는 지우개를 고르지 않은 동안에도 기억에서 읽힌다 |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReseedMarginPreset` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenTypeColorMemory.kt:resolvePenConfigChange`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shouldReseedMarginPreset` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt:ToolbarPanel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:currentPageSettings` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:resolvePenConfigChange` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/PenToolMemory.kt:PenToolMemory`
 
 ---
 
@@ -1100,6 +1101,8 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0154](/Docs/Decisions/ADR-0154-마지막뷰포트위치의앱로컬항목별사이드카영속과위치전용복원) | 마지막 뷰포트 위치의 앱 로컬 항목별 사이드카 영속과 위치 전용 복원 | 로드 경로의 뷰포트 앵커 읽기(§9.1) · 두 로드 결과의 앵커 운반(§9.2) · 이탈 캡처 통지의 기록 결선과 Editor 화면의 값 중계(§9.5) · 앵커 보유자의 상태 소유(§11.1) · 초기 배치 writer 의 앵커 입력(§15.2) |
 | [ADR-0155](/Docs/Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원) | 잔여 재생성 경로에서 뷰포트 위치를 재열기와 같은 영속 경로로 복원 | 재생성 보장 목록의 뷰포트 위치 항(UI-INV5) · 재열기와 재생성의 단일 복원 경로(§9.1 · §11.1) — [ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위) 의 수용된 성질 중 뷰포트 위치 항을 부분 대체 |
 | [ADR-0156](/Docs/Decisions/ADR-0156-래치거짓구간기준변환의초기배치반영판정) | 사용자 변형 래치가 거짓인 구간의 기준 변환은 초기 배치 반영 여부로 가른다 | 페이지 점프 · 커서 추종 · 되돌림 노출 세 writer 의 기준값 분기와 초기 배치 commit 기록(§15.2 · §15.3) |
+| [ADR-0178](/Docs/Decisions/ADR-0178-도구전환시도구별마지막두께기억) | 도구 전환 시 도구별 마지막 두께 기억 — 4도구, 색 기억과 같은 구조 · 같은 수명 | 펜 종류별 색 · 두께 기억의 상태 소유(§11.1) · DRAW 탭 결선(§17.2) · 해상 규칙(§17.3) |
+| [ADR-0179](/Docs/Decisions/ADR-0179-DRAW탭두께크기슬라이더의시스템터치취소처분) | DRAW 탭 펜 두께 · 지우개 크기 슬라이더의 시스템 터치 취소 처분 | DRAW 탭 두께 · 크기 슬라이더의 반영 시점(§17.2 — 손 뗌 1회, 시스템 취소면 반영 없음) |
 | [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | 색상 팔레트 모달 창이 받는 back 의 스포이드 카드 처분(§4.4) · 스포이드 고를 영역 · 그림 사상의 위치 환산(§16.1) · 스포이드 그림 provider 의 등록 · 보유 · 하향(§17.2) · 스포이드 카드 표면(§18.4) |
 
 ---
@@ -1124,7 +1127,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 시각 레이어 · 입력 어댑터 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/` |
 | 화면 모델 (메뉴 항목 · anchor · 핸들 기하 · chrome 규격 · 라우터) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/` |
 | 툴바 패널 · 탭 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ToolbarPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/HomeTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DrawTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/LayoutTab.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ColorButton.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextColors.kt` |
-| 툴바 부품 (색상 팔레트 · 아이콘 · 치수 · 펜 색 기억) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/` |
+| 툴바 부품 (색상 팔레트 · 아이콘 · 치수 · 펜 색 · 두께 기억) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/` |
 | 페이지 패널 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/PageThumbnailPanel.kt` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ThumbnailItem.kt` |
 | 텍스트 메뉴 항목 산출 · 렌더 게이트 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/TextContextMenuActions.kt` |
 | IME · focus 유틸 · 포인터 시스템 터치 취소 판별 · 슬라이더 취소 래치 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/` |
