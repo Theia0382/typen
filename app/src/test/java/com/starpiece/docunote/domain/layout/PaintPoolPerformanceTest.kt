@@ -338,7 +338,7 @@ class PaintPoolPerformanceTest : BaseTest() {
             else -> android.graphics.Typeface.NORMAL
         }
         paint.typeface = android.graphics.Typeface.create(
-            format.fontFamily.toAndroidFontFamily(),
+            android.graphics.Typeface.DEFAULT,
             style
         )
 

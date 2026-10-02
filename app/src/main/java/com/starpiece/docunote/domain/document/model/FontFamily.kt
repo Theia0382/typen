@@ -5,8 +5,9 @@ import kotlinx.serialization.Serializable
 /**
  * 폰트 패밀리.
  *
- * 텍스트의 폰트 종류를 정의합니다.
- * 현재 3가지 기본 폰트를 지원하며, Android 시스템 폰트를 사용합니다.
+ * 텍스트의 폰트 종류를 정의합니다. 세 패밀리 모두 앱에 내장한 Noto 폰트로 그리며,
+ * 패밀리를 Typeface 로 바꾸는 일은 presentation 계층의 FontResolver 가 맡습니다
+ * (내장 폰트에 없는 글자만 시스템 폰트로 대체).
  *
  * @see TextFormat
  */
@@ -17,10 +18,8 @@ enum class FontFamily {
      *
      * - 본문용 폰트
      * - 화면 가독성 우수
-     * - Android 기본 폰트: "sans-serif"
+     * - 앱 내장 글꼴: Noto Sans KR
      * - MVP 기본값
-     *
-     * 예: Arial, Helvetica, Noto Sans KR
      */
     SANS_SERIF,
 
@@ -29,9 +28,7 @@ enum class FontFamily {
      *
      * - 공식 문서, 전통적 스타일
      * - 인쇄물 가독성 우수
-     * - Android 기본 폰트: "serif"
-     *
-     * 예: Times New Roman, Georgia, Noto Serif KR
+     * - 앱 내장 글꼴: Noto Serif KR
      */
     SERIF,
 
@@ -40,39 +37,9 @@ enum class FontFamily {
      *
      * - 코드, 데이터 표시용
      * - 모든 문자가 동일한 너비
-     * - Android 기본 폰트: "monospace"
-     *
-     * 예: Courier New, Consolas, Roboto Mono
+     * - 앱 내장 글꼴: Noto Sans Mono (한글은 Noto Sans KR 로 대체)
      */
     MONOSPACE;
-
-    /**
-     * Android Typeface 패밀리 이름 반환
-     *
-     * Typeface.create(familyName, style) 호출 시 사용됩니다.
-     *
-     * @return Android 시스템 폰트 패밀리 이름
-     */
-    fun toAndroidFontFamily(): String {
-        return when (this) {
-            SANS_SERIF -> "sans-serif"
-            SERIF -> "serif"
-            MONOSPACE -> "monospace"
-        }
-    }
-
-    /**
-     * UI 표시용 한글 이름 반환
-     *
-     * @return 사용자에게 표시할 폰트 이름
-     */
-    fun toDisplayName(): String {
-        return when (this) {
-            SANS_SERIF -> "고딕"
-            SERIF -> "명조"
-            MONOSPACE -> "고정폭"
-        }
-    }
 
     companion object {
         /**
