@@ -63,10 +63,12 @@ import org.junit.runner.RunWith
  *
  * # 실행 게이트
  *
- * 실 디바이스(삼성 HoneyBoard 바인딩)에서 클래스 단위 전건 통과가 확인돼 있다 —
- * `am instrument -e class …ImeInputCoordinatorInputConnectionTest` → `OK (6 tests)`. 디바이스가
- * 붙지 않은 CI/DevContainer 에서는 instrumented 실행 자체가 불가하므로 그 환경에서 확인되는
- * 것은 **androidTest 컴파일 게이트**까지다. 이 프로젝트 최초의 IME 관련 androidTest 다 — 기존
+ * 실 디바이스(삼성 HoneyBoard 바인딩)에서 클래스 단위 전건 통과가 확인된 마지막 실행은
+ * 2026-09-08 이다 — `am instrument -e class …ImeInputCoordinatorInputConnectionTest` →
+ * `OK (6 tests)`. 그 뒤 이 하니스의 조립 코드와 [ImeInputCoordinator] · 판정층이 바뀌었고,
+ * instrumented 테스트는 정기적으로 실행되지 않으므로 현재 코드 기준의 기기 통과는 확인되지
+ * 않은 상태다. 기기가 붙지 않은 환경에서는 instrumented 실행 자체가 불가하므로 그 환경에서
+ * 확인되는 것은 **androidTest 컴파일 게이트**까지다. 이 프로젝트 최초의 IME 관련 androidTest 다 — 기존
  * `EditorImeFocusOwnershipTest.kt` 는 `androidTest` 가 아니라 `src/test` 의 Robolectric
  * 노드 테스트라 실 `InputConnection` 을 구동하지 않는다.
  *
@@ -87,7 +89,10 @@ import org.junit.runner.RunWith
  * 바인딩된 실 IME 는 같은 세션의 selection/composition 통보(`onUpdateSelection`)를 받으므로,
  * 자기가 만들지 않은 조합 구간을 보면 `finishComposingText` 로 방어적 리셋을 건다. 따라서 조합
  * 시퀀스를 구성하는 케이스(IC-1)는 중간 상태가 통보되지 않도록 `beginBatchEdit`/`endBatchEdit`
- * 로 원자화한다.
+ * 로 원자화한다. 그 대가로 조합 구간 안의 치환(자모→음절)이 실 `InputConnection` 을 거쳐 호출마다
+ * coordinator 에 전달되는 구간은 이 하니스가 관측하지 않는다 — 그 구간은 바인딩된 IME 가 없어
+ * 원자화가 필요 없는 Robolectric 클래스 `ImeInputCoordinatorRealInputConnectionComposingTest` 가
+ * 지킨다.
  */
 @RunWith(AndroidJUnit4::class)
 class ImeInputCoordinatorInputConnectionTest {
@@ -242,9 +247,9 @@ class ImeInputCoordinatorInputConnectionTest {
             .map { paragraph -> paragraph.runs.joinToString("") { it.text } }
 
     /**
-     * IC-1 — 실 `InputConnection.setComposingText` 조합 시퀀스 + `finishComposingText` 확정이
-     * [ImeInputCoordinator.onImeValueChange] 를 거쳐 실 [EditorViewModel] dispatch 로 도달해
-     * 문서에 반영된다.
+     * IC-1 — **배치 원자화 시퀀스**. 하나의 배치에 묶인 두 `setComposingText` 가 값 하나로 접혀
+     * [ImeInputCoordinator.onImeValueChange] 에 도착하고, 별도 블록의 `finishComposingText` 확정과
+     * 함께 실 [EditorViewModel] dispatch 를 거쳐 문서에 반영된다.
      *
      * 재현하는 interleave: `beginBatchEdit → setComposingText("ㄱ") → setComposingText("가") →
      * endBatchEdit` 로 두 `setComposingText` 호출을 하나의 배치에 묶어 조합 중간 상태("ㄱ")를
@@ -264,12 +269,17 @@ class ImeInputCoordinatorInputConnectionTest {
      *
      * **이 케이스가 고정하지 않는 것**: 배치는 두 `setComposingText` 를 단일 `onValueChange` 로
      * 접으므로 coordinator 가 보는 diff 는 `ImeTextDiff.InsertText("가")` 하나뿐이다 — 조합 구간
-     * 안의 자모→음절 `ImeTextDiff.Replace` 축은 이 실 `InputConnection` 경로에서 관측되지 않는다.
-     * 그 축의 근거는 순수 diff 단위(`ImeTextDiffTest` 의 `"ㄱ"→"가"` 케이스)와 실기기 manual
-     * (M-A · M-214 로그의 `diff=Replace` 채록)이 나눠 갖는다.
+     * 안의 자모→음절 `ImeTextDiff.Replace` 축은 이 케이스에서 관측되지 않는다. 그 축은 두 곳이
+     * 나눠 지킨다. 치환의 diff 산출 · 명령 사상은 순수 diff 테스트 `ImeTextDiffTest` 가, coordinator
+     * 가 조합 갱신 값을 수락해 문서에 반영하는 것은 coordinator 를 직접 호출하는 테스트
+     * (`ImeInputCoordinatorTest` · `ImeInputCoordinatorResyncTest` ·
+     * `ImeInputCoordinatorEchoSuppressionTest`)가 지킨다. 실 `InputConnection` 이 조합 갱신을 값
+     * 하나로 접지 않고 호출마다 전달하는 구간은 Robolectric 클래스
+     * `ImeInputCoordinatorRealInputConnectionComposingTest` 가 지킨다 — 그 계층에는 바인딩된 IME 가
+     * 없어 배치 없는 원래 시퀀스를 보낼 수 있다.
      */
     @Test
-    fun ic1_realInputConnection_setComposingText_thenFinish_commitsToDocument() {
+    fun ic1_batchedComposingSequence_foldsIntoSingleValue_commitsToDocument() {
         composeAndFocus()
         val inputConnection = obtainRealInputConnection()
 
@@ -334,8 +344,8 @@ class ImeInputCoordinatorInputConnectionTest {
      * **함수명 "SuppressesEcho" 의 범위**: 이 케이스가 고정하는 것은 배치 경계를 넘나드는 키
      * 선행 순서에서도 문단 분리와 버퍼 무장이 성립한다는 것이지 에코 억제 발화 자체가 아니다 —
      * 실행 구간의 `verdict=SuppressEcho` 는 0건이다(억제할 에코 자체가 도착하지 않는다). 함수명은
-     * 테스트 ID 안정성을 위해 유지하고, 억제 발화의 실증은 실기기 manual 로그(M-A 의
-     * `verdict=SuppressEcho`)가 담당한다.
+     * 테스트 ID 안정성을 위해 유지하고, 억제 발화의 실증은 실기기 manual 로그의
+     * `verdict=SuppressEcho` 채록이 담당한다.
      */
     @Test
     fun ic3_keyPrecedingBatchFlush_enterRoutingSuppressesEchoAfterSeparateEndBatchEdit() {
@@ -421,12 +431,12 @@ class ImeInputCoordinatorInputConnectionTest {
     }
 
     /**
-     * IC-7 — **EditorInfo 계약 비트**(D3→P20, 층2). `onCreateInputConnection(EditorInfo())` 가
-     * in-place 로 채우는 값에서 3 불리언만 단언한다(P19 — 전체 값 리터럴 비교 금지, 플랫폼/버전별
-     * 부가 플래그 변동에 취약해지지 않도록): (1) `inputType` 이 `TYPE_TEXT_FLAG_MULTI_LINE` 비트를
+     * IC-7 — **EditorInfo 계약 비트**(층2). `onCreateInputConnection(EditorInfo())` 가 in-place 로
+     * 채우는 값에서 3 불리언만 단언한다(전체 값 리터럴 비교는 하지 않는다 — 플랫폼/버전별 부가
+     * 플래그 변동에 취약해지지 않도록): (1) `inputType` 이 `TYPE_TEXT_FLAG_MULTI_LINE` 비트를
      * 켠다 (2) `imeOptions` 가 `IME_FLAG_NO_ENTER_ACTION` 비트를 켠다 (3) `imeOptions` 의 액션
-     * 마스크가 `IME_ACTION_UNSPECIFIED` 다 — 액션 채널이 결선되지 않은 기본값 계약(P20)의
-     * 층2(디바이스 실행) 가드.
+     * 마스크가 `IME_ACTION_UNSPECIFIED` 다 — 편집 화면이 IME 필드에 액션 채널을 결선하지 않고
+     * 플랫폼 기본값을 그대로 쓴다는 계약의 층2(디바이스 실행) 가드.
      *
      * 이 케이스는 [composeAndFocus] 가 조립하는 하니스 자체의 invisible `BasicTextField` 가
      * 채운 `EditorInfo` 로 플랫폼 기본값 계약을 디바이스에서 고정한다 — `EditorScreen` 의 production
