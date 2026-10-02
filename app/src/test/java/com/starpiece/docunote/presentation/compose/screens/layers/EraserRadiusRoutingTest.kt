@@ -47,7 +47,7 @@ import org.robolectric.annotation.Config
  *
  * 실 [EditorInputLayer] 를 600×1200 px 노드에 호스팅하고 Compose 호스트 view 에 스타일러스 [MotionEvent] 를 직접
  * dispatch 한다 — Compose 테스트 주입기(`performTouchInput`)는 좌표만 채워 필압이 늘 0 이라 필압 축을 잴 수 없다.
- * G3-0 이 이 경로로 필압이 실제로 전달되는지(펜 경로가 저장하는 필압)를 먼저 보인다 — G3-0 이 통과해야 G3-1 의 실패가
+ * G3-0 이 이 경로로 필압이 실제로 전달되는지(펜 경로가 저장하는 필압)를 먼저 보인다 — 그래서 G3-1 · G3-3 이 실패하면
  * "필압이 안 왔다" 가 아니라 "반경이 필압을 안 쓴다" 를 뜻한다.
  *
  * # oracle
@@ -59,6 +59,7 @@ import org.robolectric.annotation.Config
  * | G3-0 | 펜 · 필압 0.5 | `startLiveStroke` 점의 필압 0.5 (주입 실현성) |
  * | G3-1 | 지우개 크기 10 · 필압 반영 켬 · 필압 0.5 | 지우기·커서 반경 모두 152,400 EMU (20pt × 0.6 = 12pt) |
  * | G3-2 | 지우개 크기 10 · 필압 반영 끔 · 필압 0.5 | 지우기·커서 반경 모두 254,000 EMU (20pt) |
+ * | G3-3 | 지우개 크기 10 · 필압 반영 켬 · down 필압 0.5 → move 필압 1.0 | 지우기 반경 프레임 순서대로 152,400 · 254,000 EMU, 커서도 같은 목록 (프레임마다 그 프레임의 필압으로 다시 계산) |
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1000dp-h1600dp")
@@ -120,6 +121,22 @@ class EraserRadiusRoutingTest : BaseTest() {
         assertThat(cursorRadii).isEqualTo(eraseRadii)
     }
 
+    @Test
+    fun `G3-3 pressure enabled eraser radius is recomputed every frame from the frame pressure`() {
+        val hwVm = mockk<HandwritingViewModel>(relaxed = true)
+        val eraseRadii = mutableListOf<Long>()
+        val cursorRadii = mutableListOf<Long>()
+        every { hwVm.eraseStrokeElementsAt(any(), any(), any(), capture(eraseRadii)) } returns Unit
+        every { hwVm.updateEraserCursor(any(), any(), capture(cursorRadii)) } returns Unit
+
+        val eraser = PenConfig(penType = PenType.ERASER, baseWidth = 10f, eraserPressureEnabled = true)
+        hostAndStroke(eraser, hwVm, pressure = 0.5f, movePressure = 1.0f)
+
+        // first frame(down 필압 0.5) → drag frame(move 필압 1.0) 순서.
+        assertThat(eraseRadii).containsExactly(152_400L, 254_000L).inOrder()
+        assertThat(cursorRadii).isEqualTo(eraseRadii)
+    }
+
     private fun singleA5PageDoc(): Document {
         val base = Document.createEmpty().pages.first() as PermanentPage
         val page = PermanentPage(
@@ -135,8 +152,13 @@ class EraserRadiusRoutingTest : BaseTest() {
         return Document(id = DocumentId.generate(), pages = listOf<Page>(page), metadata = null)
     }
 
-    /** 스타일러스로 down → move → up 을 [pressure] 를 실어 주입한다. */
-    private fun hostAndStroke(penConfig: PenConfig, hwVm: HandwritingViewModel, pressure: Float) {
+    /** 스타일러스로 down([pressure]) → move([movePressure]) → up([movePressure]) 을 주입한다. */
+    private fun hostAndStroke(
+        penConfig: PenConfig,
+        hwVm: HandwritingViewModel,
+        pressure: Float,
+        movePressure: Float = pressure
+    ) {
         val document = singleA5PageDoc()
         val editorVm = mockk<EditorViewModel>(relaxed = true)
         val firstParagraphId = (document.pages[0] as PermanentPage).flow.paragraphs.first().id
@@ -171,8 +193,8 @@ class EraserRadiusRoutingTest : BaseTest() {
 
         val downTime = 1_000L
         dispatch(view, MotionEvent.ACTION_DOWN, downTime, downTime, downX, downY, pressure)
-        dispatch(view, MotionEvent.ACTION_MOVE, downTime, downTime + 16L, downX, moveY, pressure)
-        dispatch(view, MotionEvent.ACTION_UP, downTime, downTime + 32L, downX, moveY, pressure)
+        dispatch(view, MotionEvent.ACTION_MOVE, downTime, downTime + 16L, downX, moveY, movePressure)
+        dispatch(view, MotionEvent.ACTION_UP, downTime, downTime + 32L, downX, moveY, movePressure)
     }
 
     private fun dispatch(view: View, action: Int, downTime: Long, eventTime: Long, x: Float, y: Float, pressure: Float) {

@@ -2004,7 +2004,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     val firstRadiusEmu = radiusFor(firstDown.pressure)
 
     // 3. first frame eraseStrokeElementsAt — firstHit 의 page-local EMU 좌표 사용.
-    // PointEMU.x/y (Long EMU) / pointToEMU (Long EMU 반환)
+    // PointEMU.x/y (Long EMU) / EraserSize.radiusEmu (Long EMU 반환)
     //   → eraseStrokeElementsAt(eraserCenterX: Long, eraserCenterY: Long, eraserRadius: Long)
     //   직접 정합 — narrow conversion 0.
     handwritingViewModel.eraseStrokeElementsAt(
@@ -2096,7 +2096,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
                 if (hit.pageId == targetPageId) {
                     val frameRadiusEmu = radiusFor(change.pressure)
                     // 지운 지점과 owner band 가 같은 프레임 — PointEMU.x/y (Long EMU) /
-                    //   pointToEMU (Long EMU 반환) → eraseStrokeElementsAt(eraserCenterX: Long,
+                    //   EraserSize.radiusEmu (Long EMU 반환) → eraseStrokeElementsAt(eraserCenterX: Long,
                     //   eraserCenterY: Long, eraserRadius: Long) 직접 정합(narrow conversion 0),
                     //   커서를 같은 인자로 갱신(시각=히트 동일 값 소비).
                     handwritingViewModel.eraseStrokeElementsAt(
