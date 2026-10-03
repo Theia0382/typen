@@ -1,0 +1,190 @@
+# element 종류 추가 가이드
+
+무버전 단일 파일이다 — 개정 이력의 정본은 git 이력이다.
+
+`PageElement` 에 새 자식 종류를 더할 때 손대거나 결정해야 하는 코드 지점을 안내한다. 이 문서가 소유하는 지식은 세 가지다 — 참여 지점의 행 목록, 각 지점의 누락을 무엇이 잡는가(검출 기제), 빠뜨렸을 때 드러나는 증상. 각 지점이 보장해야 하는 계약은 행이 링크한 Spec 이, 결정의 이유는 [ADR 원장](/Docs/Decisions)이 소유한다.
+
+새 종류를 선언하면 컴파일 오류가 먼저 몇 곳을 가리키고, 컴파일이 통과한 뒤에는 단위 테스트 하나가 이 문서를 가리키며 실패한다. 그러나 참여 지점의 절반가량은 컴파일도 테스트도 잡지 못하는 **침묵** 지점이다 — 이 문서는 그 지점을 빠짐없이 따라가기 위한 목록이다.
+
+---
+
+## 0. 표기 규약
+
+- **등급** — 모든 절 제목에 등급을 붙인다(머리와 이 절은 예외).
+  - **[계약]** — 행과 서술이 코드와 일치함을 실측으로 확인한 절이다. 코드 앵커를 가지며, 문서 게이트 G3 가 앵커 심볼의 소멸·개명을 error 로 잡는다.
+  - **[위임]** — 정본이 다른 문서에 있거나 범위 선언·참조 목록만 담는 절이다. 코드 앵커를 두지 않는다.
+- **앵커** — 코드 지점은 `경로.kt:심볼` 형식으로 가리킨다. 경로는 코드 저장소 루트부터의 전체 경로이며, 라인 번호는 쓰지 않는다. 같은 줄에서 바로 앞 앵커와 같은 파일의 다른 심볼은 `:심볼` 로 이어 쓴다. 한 심볼 안에서 같은 호출이 반복되는 지점처럼 심볼 하나로 특정할 수 없는 곳은 감싸는 함수 심볼을 앵커로 두고 산문으로 좁힌다.
+- **행 형식** — `ID | 지점 (앵커) | 할 일 · 결정 | 빠뜨리면 (증상) | 검출 | 계약 정본` 6열. 증상은 그 행 **하나만** 빠뜨리고 나머지는 모두 채운 상태를 기준으로 한다. 계약 정본은 그 지점의 계약을 담은 Spec 절이며, 계약을 담은 절이 없으면 `—` 이다.
+- **검출 어휘** — 그 행을 빠뜨렸을 때 무엇이 먼저 드러내는가.
+  - **컴파일** — 포괄 갈래(`else`) 없는 종류 분기이거나 추상 멤버라, 빠뜨리면 빌드되지 않는다.
+  - **컴파일(갈래만)** — 갈래가 있어야 빌드되지만, 갈래의 **내용**이 틀리면 조용히 통과한다.
+  - **단위 테스트** — 빌드는 되고 기존 단위 테스트가 실패한다.
+  - **런타임** — 빌드와 테스트는 통과하고, 실행하면 곧바로 실패한다(예외 · DI 해석 실패).
+  - **침묵** — 빌드 · 테스트 · 실행이 모두 통과하고 거동만 틀린다.
+  - **산출물** — 새로 만들어야 하는 코드라, 빠뜨리면 그 기능 자체가 없다.
+  - `*` 표시 — 새 생성자 인자에 기본값을 두지 않을 때만 그 검출이 성립한다. 기본값(아무것도 하지 않는 구현 등)을 두면 침묵으로 바뀐다.
+- **행 ID** — 프로필 문자 + 번호(A1, B21 …). 폐지한 행의 ID 는 결번으로 두고 재사용하지 않는다 — 코드 리뷰·기록이 인용한 ID 의 뜻이 조용히 바뀌는 것을 막는다.
+
+## 1. 범위 [위임]
+
+- **대상** — `PageElement`(sealed)의 새 자식 종류. 페이지 위에 자유 배치되는 overlay element 다.
+- **범위 밖**
+  - 텍스트 흐름(`Paragraph` / `Run`) 안의 새 요소 종류(인라인 수식 등). 편집 · 레이아웃 · 직렬화 경로가 overlay 와 달라 이 문서의 행이 적용되지 않으며, 별도의 지점 목록이 필요하다.
+  - 기존 종류 고유 기능의 확장 — 이미지 자르기(crop)와 그 진단, 도형 · 이미지 스타일 편집 패널. 새 종류가 같은 능력을 가져야 하면 그 기능 자체를 선례로 삼아 새로 만든다.
+  - 새 겹침 층의 신설. 이 문서는 층을 배정하는 결정 지점(A3)만 가리킨다 — 새 층의 규칙은 [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화)의 개정 사안이다.
+
+## 2. 진행 순서 [계약]
+
+1. **프로필 판정** — 새 종류가 어느 프로필에 해당하는지 정한다(§3).
+2. **자식 선언과 컴파일 행** — 새 자식을 선언하고(A1 · A5) 컴파일 오류가 가리키는 지점을 채운다. 오류가 나는 종류 분기의 KDoc · 주석이 이 문서를 가리킨다. main 과 테스트 소스셋 양쪽의 오류를 모두 해소한다(A14). 오류 지점 가운데 B21 · C1 · C2 는 조건 행이다 — 조건에 해당하지 않는 종류는 기존의 "변환 없음" · "미디어 없음" 갈래에 합류한다.
+3. **단위 테스트** — 컴파일이 통과하면 단위 테스트를 돌린다. 종류 집합 트립와이어(A15)가 이 문서를 가리키며 실패한다. 이제 검출 열이 "컴파일" 이 아닌 행을 해당 프로필마다 전부 확인한다 — 특히 **침묵** 행은 어떤 기제도 대신 확인해 주지 않는다.
+4. **wire 전방 호환 결정과 문서 지점** — A6 의 결정(§4.1)을 내리고, 종류를 열거한 문서 서술을 갱신한다(§7).
+5. **트립와이어 기대값 갱신** — 마지막 단계다. 기대 종류 집합과 wire 이름 맵에 새 종류를 넣는다(A15).
+
+**손대지 않는 경로** — 아래는 종류를 분기하지 않으므로 새 종류를 위해 고칠 곳이 없다.
+
+- 편집 명령 — overlay 명령(`app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:AddOverlay` · `:ReplaceOverlay` 등)이 `PageElement` 를 그대로 받으므로 새 명령이 필요 없다. 새 종류의 문서 변경도 반드시 명령 dispatch 를 거친다 — 문서를 직접 교체하는 우회 경로를 만들지 않는다([ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT)).
+- 합성 순서 · 순서 조정 · 로드 정규화 — 겹침 층 값과 리스트 순서만 본다(`app/src/main/java/com/starpiece/docunote/domain/document/OverlayComposition.kt:inCompositionOrder`).
+- PDF 내보내기 호출부 · 썸네일 생성기 · 되돌림 지점 노출의 대상 산출 · 자동 저장 — 종류 분기가 없다. 되돌림 노출의 착지는 표시 rect(A2)를 경유한다.
+
+종류 집합 트립와이어: `app/src/test/java/com/starpiece/docunote/domain/document/model/PageElementKindTripwireTest.kt:PageElementKindTripwireTest`
+
+## 3. 타입 프로필 [계약]
+
+| 프로필 | 해당 종류 | 행 |
+|---|---|---|
+| A | 모든 새 종류 | §4 (A1 ~ A17) |
+| B | 선택 · 변형 가능한 종류 — 첫 선택 후보 판정(A13)이 조작 controller 를 돌려주는 종류. 현행 도형 · 이미지와 같은 조작 대상이다 | §5 (B1 ~ B21) |
+| C | 능력 조건부 — 미디어 바이트를 참조하는 종류, 지우개로 지워지는 종류, 새 도구 · 제스처로 만드는 종류 | §6 (C1 ~ C4, 행마다 조건) |
+
+손글씨처럼 조작 대상이 아닌 종류는 §5 를 건너뛴다. B 해당 여부는 A13 에서 내리는 결정과 같다 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:controllerFor` 가 `null` 이 아닌 controller 를 돌려주면 B 다.
+
+## 4. 프로필 A — 모든 새 종류 [계약]
+
+| ID | 지점 (앵커) | 할 일 · 결정 | 빠뜨리면 (증상) | 검출 | 계약 정본 |
+|---|---|---|---|---|---|
+| A1 | 자식 선언과 추상 멤버 — `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:PageElement` · `:translatedY` · `:withZOrder` (선례 `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:StrokeElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:ShapeElement` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement`) | `PageElement` 와 같은 패키지에 새 자식을 선언한다(sealed 계승은 같은 모듈 · 패키지로 제한된다). `bounds` 는 owner 페이지의 page-local 절대 EMU 이며 폭 · 높이가 양수다. `translatedY` 는 `bounds` 와 내부 좌표를 함께 옮기고, `withZOrder` 는 요청 값이 현재 값과 같으면 같은 인스턴스를 돌려준다 | 추상 멤버를 구현하지 않으면 빌드되지 않는다 | 컴파일 | [domain-model Spec §3.9](/Docs/Specs/domain-model/docunote-domain-model-spec) |
+| A2 | 표시 rect — `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:displayBoundsEmu` | 종류 갈래를 더한다. 변환이 없는 종류는 `bounds` 그대로, 변환(이동 · 회전 · 스케일)을 가진 종류는 변환을 반영한 외접 사각형이다 — 꼭짓점 변환 산식은 `ElementTransform` 이 소유하므로 새로 쓰지 않는다 | 갈래가 없으면 빌드되지 않는다. 변환을 가진 종류가 `bounds` 를 돌려주면 되돌림 지점 노출의 착지와 강조 폴백 사각형이 이동 · 회전 전 자리를 가리킨다 | 컴파일 | [domain-model Spec §3.9](/Docs/Specs/domain-model/docunote-domain-model-spec) |
+| A3 | 겹침 층 분류 — `app/src/main/java/com/starpiece/docunote/domain/document/model/StackingTier.kt:of` | 새 종류가 속할 겹침 층을 정한다. 기존 두 층(도형 · 이미지 층, 손글씨 층) 가운데 하나에 넣는 것이 기본이다. 새 층이 필요하면 층 모델의 개정이다(§1) | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [domain-model Spec §3.9](/Docs/Specs/domain-model/docunote-domain-model-spec) |
+| A4 | 생산자의 층 값 — 새 종류를 만드는 생산자 (선례 `app/src/main/java/com/starpiece/docunote/domain/document/model/StrokeElement.kt:create` · `app/src/main/java/com/starpiece/docunote/domain/shape/ShapeEngineImpl.kt:buildShape` · `app/src/main/java/com/starpiece/docunote/domain/image/ImageEngineImpl.kt:buildImage`) | 생산자가 `zOrder` 에 A3 에서 정한 층의 값을 직접 쓴다. 호출자가 `zOrder` 를 넘기는 인자는 두지 않는다 | 모델은 층 값을 강제하지 않는다. 세션 동안 합성 순서와 순서 조정의 이웃 판정이 잘못된 층에서 계산되고, 저장 뒤 다시 열면 로드 정규화가 층 값을 바로잡아 **겹침 순서가 바뀌어 보인다** | 침묵 | [domain-model Spec §3.9](/Docs/Specs/domain-model/docunote-domain-model-spec) |
+| A5 | 직렬화 선언 — 새 자식 파일 (선례 `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:ImageElement`) | `@Serializable` 과 `@SerialName("{wire 이름}")` 을 단다. wire 이름은 기존 이름과 겹치지 않게 정한다 | `@Serializable` 이 없으면 새 종류를 담은 문서의 첫 저장에서 직렬화 예외가 나, 자동 저장과 저장 실패 복구 스냅샷이 함께 실패한다. `@SerialName` 이 없으면 wire 이름이 패키지 경로가 붙은 클래스 이름이 된다 — 왕복은 성공하지만, 클래스를 옮기거나 이름을 바꾸면 그 전에 저장한 문서가 열리지 않는다 | 단위 테스트 (A15 의 wire 이름 검사 — 실측이 `null` 또는 패키지 경로 이름이 되어 기대값과 어긋난다) | [dnote Spec §8.1](/Docs/Specs/dnote/dnote-format-spec) |
+| A6 | wire 버전과 전방 호환 — `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:CURRENT` | 버전을 올리고 구 앱의 처분을 결정한다(§4.1) | 같은 Major 의 구 앱이 새 종류를 **담은** 문서를 열면 문서 전체가 "손상 또는 미지원 요소" 로 로드 실패한다(외부 열기 · Import 포함). 새 종류가 없는 문서는 정상이다 | 침묵 | [dnote Spec §8.2 ~ §8.4](/Docs/Specs/dnote/dnote-format-spec) |
+| A7 | 렌더 분배 — `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:dispatchOverlayElement` | 새 sub-renderer 를 호출하는 갈래를 더한다 | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [renderer Spec §4.3](/Docs/Specs/renderer/docunote-renderer-spec) |
+| A8 | 렌더러 주입 — `app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer.kt:DefaultPageRenderer` 생성자 + 새 sub-renderer 인터페이스와 구현 (선례 `app/src/main/java/com/starpiece/docunote/presentation/rendering/StrokeRenderer.kt:StrokeRenderer`) | 새 sub-renderer 인터페이스를 선언하고 페이지 렌더러의 생성자 인자로 받는다. 인자에 기본값을 두지 않는다 — 그래야 페이지 렌더러를 생성하는 세 조립 지점(A9 · A10 · A11)이 컴파일 오류로 드러난다 | 기본값을 두면 조립 지점에서 빠져도 빌드되어 그 매체에서 새 종류가 그려지지 않는다. 기본값이 없으면 페이지 렌더러를 직접 생성하는 기존 테스트 fixture 도 함께 고쳐야 한다 | 컴파일* | [renderer Spec §11.3](/Docs/Specs/renderer/docunote-renderer-spec) |
+| A9 | Editor 렌더 스택 조립 (DI) — `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/di/EditorDependencies.kt:EditorDependencies` (부수 검출 가드 `app/src/test/java/com/starpiece/docunote/di/CrossMediaLayoutChainGuardTest.kt:CrossMediaLayoutChainGuardTest` · `app/src/test/java/com/starpiece/docunote/di/EditorScopeRelayoutAdoptionGuardTest.kt:EditorScopeRelayoutAdoptionGuardTest`) | 새 sub-renderer 의 factory 정의, 페이지 렌더러 factory 가 꺼내는 위치 인자 index 와 그 factory 를 부르는 쪽의 인자 목록, 공유 의존 묶음의 필드를 함께 더한다. factory 안의 페이지 렌더러 생성 호출은 A8 로 컴파일 오류가 나지만, 나머지는 컴파일이 보지 못한다 | Editor 진입 시 DI 해석 실패(위치 인자 index 초과 또는 정의 부재)로 편집 화면이 열리지 않는다. PDF · 썸네일은 DI 를 거치지 않아 정상이라 **Editor 만** 실패한다 | 단위 테스트 (부수 — 실 DI 그래프로 공유 의존 묶음을 해상하는 두 가드가 조립 전체를 실행한다. 두 가드가 조립을 우회하게 바뀌면 런타임으로 돌아간다) | [foundation Spec §4.1](/Docs/Specs/foundation/docunote-foundation-spec) |
+| A10 | PDF 렌더 스택 조립 — `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` | 새 sub-renderer 를 PDF 래스터 DPI 로 생성해 페이지 렌더러에 넘긴다 | A8 의 인자에 기본값이 없으면 빌드되지 않는다. 기본값이 있으면 PDF 에서 새 종류가 빠진다 | 컴파일* | [export Spec §3](/Docs/Specs/export/docunote-export-spec) (INV-EX1) |
+| A11 | 썸네일 렌더 스택 조립 — `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/ThumbnailRenderingStackFactory.kt:create` | 새 sub-renderer 를 썸네일 래스터 DPI 로 생성해 페이지 렌더러에 넘긴다 | A8 의 인자에 기본값이 없으면 빌드되지 않는다. 기본값이 있으면 Library 썸네일에서 새 종류가 빠진다 | 컴파일* | [library Spec §6.3](/Docs/Specs/library/docunote-library-spec) |
+| A12 | 되돌림 강조 형상 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/RevealBandGeometry.kt:revealBandShapes` | 새 종류의 강조 형상을 정한다. 최소 구현은 표시 rect(A2)를 채우는 사각형 한 줄(`Rect(displayBoundsEmu())`)이다 | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [renderer Spec §23.4](/Docs/Specs/renderer/docunote-renderer-spec) |
+| A13 | 첫 선택 후보 판정 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:controllerFor` · `:resolve` | 새 종류가 선택 · 변형 대상인지 정한다 — 대상이면 그 조작 controller, 아니면 `null`(첫 선택 후보가 아니며 위에 있어도 아래 element 를 가리지 않는다). `resolve` 는 대상 종류면 controller 와 선택 진입 action 을, 아니면 `null` 을 돌려준다. 이 결정이 프로필 B 해당 여부다(§3) | 갈래가 없으면 빌드되지 않는다 | 컴파일 | [editor Spec §28.4](/Docs/Specs/editor/docunote-editor-spec) |
+| A14 | 테스트 소스셋의 종류 분기 — `app/src/test/java/com/starpiece/docunote/domain/document/model/PageElementSealedTest.kt:PageElementSealedTest` · `app/src/test/java/com/starpiece/docunote/domain/document/model/PageElementTranslatedYTest.kt:PageElementTranslatedYTest` | 두 테스트의 종류 `when` 에 갈래를 더하고 새 종류의 케이스를 추가한다 | 테스트 소스셋이 빌드되지 않는다 | 컴파일 (테스트 소스셋) | — |
+| A15 | 종류 집합 트립와이어 — `app/src/test/java/com/starpiece/docunote/domain/document/model/PageElementKindTripwireTest.kt:PageElementKindTripwireTest` | 이 문서의 다른 행을 모두 처리한 뒤, 기대 종류 집합과 wire 이름 맵에 새 종류를 넣는다 — 진행 순서의 마지막 단계다(§2) | 두 검사(종류 집합 · wire 이름)가 이 문서를 가리키며 실패한다 | 단위 테스트 | — |
+| A16 | 용지 변경의 페이지 안 밀어 넣기 — `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:translatedIntoPage` (선례 `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:translated` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:translated`) | 종류 갈래를 더한다. 변환(이동)을 가진 종류는 자기 offset 이동 사본(`translated`)을 두고, 잉크 경계(A17)를 `ElementPagePlacement.translationInto` 만큼 그 사본으로 옮긴다 — 이동량이 0 이면 같은 인스턴스를 돌려준다. 그 종류의 `rebuildMoved`(B 프로필)도 같은 사본에 위임한다. 페이지 밖으로 이어지는 것이 허용된 종류(선례 손글씨)는 옮기지 않고 같은 인스턴스를 돌려준다 | 갈래가 없으면 빌드되지 않는다. 옮겨야 할 종류가 그대로 돌려주면 용지를 줄이거나 방향을 바꾼 뒤 그 element 가 페이지 밖에 남아 보이지도 선택되지도 않는다. 이동량 0 에서 새 인스턴스를 만들면 되돌림 지점 산출(인스턴스 동일성 대조)이 바뀌지 않은 element 를 변경으로 본다 | 컴파일 (갈래) · 단위 테스트 `app/src/test/java/com/starpiece/docunote/domain/document/model/PageElementTranslatedIntoPageTest.kt:PageElementTranslatedIntoPageTest` | [domain-model Spec §5.2 I-P6](/Docs/Specs/domain-model/docunote-domain-model-spec) · [editor Spec §30.5](/Docs/Specs/editor/docunote-editor-spec) |
+| A17 | 잉크 경계 — `app/src/main/java/com/starpiece/docunote/domain/document/model/PageElement.kt:inkBoundsEmu` (선례 `app/src/main/java/com/starpiece/docunote/domain/document/model/ShapeElement.kt:inkOutsetEmu` · `app/src/main/java/com/starpiece/docunote/domain/document/model/ImageElement.kt:inkOutsetEmu`) | 종류 갈래를 더한다. 선을 그리는 종류는 표시 rect(A2)를 선 잉크 돌출량만큼 넓힌다 — 돌출량 산식은 `LineInkExtent` 가 소유하므로 새로 쓰지 않고, 종류별 인자(모서리 비율 · 열린 경로 여부 · 레거시 배율)만 넘기는 `inkOutsetEmu` 를 둔다. 선이 없는 종류는 표시 rect 그대로, 배치 판정 대상이 아닌 종류(선례 손글씨)는 `bounds` 그대로다 | 갈래가 없으면 빌드되지 않는다. 선을 그리는 종류가 표시 rect 를 그대로 돌려주면 벽에 닿은 그 종류의 선 바깥 절반이 페이지 경계에서 잘린다 | 컴파일 (갈래) · 단위 테스트 `app/src/test/java/com/starpiece/docunote/domain/document/model/PageElementInkBoundsTest.kt:PageElementInkBoundsTest` | [domain-model Spec §3.9 · §5.2 I-P6](/Docs/Specs/domain-model/docunote-domain-model-spec) · [shape Spec §2.8](/Docs/Specs/shape/docunote-shape-spec) |
+
+### 4.1 wire 전방 호환 결정 [계약]
+
+reader 는 파일의 wire 버전을 Major 일치로만 판정해 같은 Major 의 다른 minor 를 통과시키고, 모르는 종류 이름을 만나면 문서 전체의 역직렬화를 실패시킨다. 따라서 새 종류를 더하는 변경은 다음 둘 가운데 하나를 명시적으로 택한다.
+
+| 선택지 | 귀결 |
+|---|---|
+| ⓐ 모르는 종류의 처리(fallback)를 정의한다 | [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) §8.4 의 확장 정책을 규정하고 reader 에 구현한다. fallback 은 그것을 가진 reader 부터 적용된다 — 이미 배포된 reader 는 새 종류를 담은 문서를 여전히 거부한다 |
+| ⓑ 구 앱의 거부를 수용한다 | minor 를 올리고, 같은 Major 의 구 앱이 새 종류를 **담은** 문서를 "손상 또는 미지원 요소" 로 거부하는 것을 받아들인다. 새 종류가 없는 문서는 구 앱에서도 열린다 |
+
+Major 를 올리는 것은 선택지가 아니다 — 판정이 Major 일치라서, 새 reader 가 기존 Major 로 쓰인 문서 전부를 거부하게 된다.
+
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/version/DnoteFormatVersion.kt:isCompatibleWith` · `:CURRENT` · `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:parseDocument`. 계약 정본: [dnote Spec §8.2 ~ §8.4](/Docs/Specs/dnote/dnote-format-spec).
+
+## 5. 프로필 B — 선택·변형 가능한 종류 [계약]
+
+B4 ~ B20 은 대부분 도형 · 이미지를 나란히 나열하는 코드(쌍 열거 — `a ?: b`, `a || b`, 같은 호출 두 번)다. 종류 분기가 아니라서 컴파일도 테스트도 새 종류의 누락을 잡지 못한다.
+
+| ID | 지점 (앵커) | 할 일 · 결정 | 빠뜨리면 (증상) | 검출 | 계약 정본 |
+|---|---|---|---|---|---|
+| B1 | 조작 ViewModel · controller · rebuilder — 선례 `app/src/main/java/com/starpiece/docunote/application/viewmodel/ShapeViewModel.kt:ShapeViewModel` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ShapeElementRebuilder.kt:ShapeElementRebuilder` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementTransformController.kt:ElementTransformController` | 새 종류의 ViewModel 을 만들고, 공통 조작 controller 를 새 종류 타입으로 생성하며, 변형 결과로 element 를 다시 만드는 rebuilder 를 구현한다 | 새 종류를 선택 · 변형할 수단이 없다 | 산출물 | [shape Spec §4](/Docs/Specs/shape/docunote-shape-spec) · [image Spec §4](/Docs/Specs/image/docunote-image-spec) |
+| B2 | ViewModel 등록과 획득 — `app/src/main/java/com/starpiece/docunote/di/ViewModelModule.kt:viewModelModule` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:shapeViewModel` · `:imageViewModel` (부수 검출 가드 `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorInsetSingleCountGuardTest.kt:EditorInsetSingleCountGuardTest` · `app/src/test/java/com/starpiece/docunote/presentation/compose/screens/editor/PageNavigationGuardHarness.kt:PageNavigationGuardHarness`) | DI 에 ViewModel 정의를 등록하고, Editor 화면이 기존 두 ViewModel 과 같은 방식으로 얻는다 | Editor 진입 시 DI 정의 부재로 편집 화면이 열리지 않는다 | 단위 테스트 (부수 — 실 DI 모듈 위에 실 Editor 화면 호스트를 조립하는 화면 가드가 ViewModel 획득까지 실행해, 정의 부재 예외로 실패한다. 그 가드들이 조립을 우회하게 바뀌면 런타임으로 돌아간다) | [foundation Spec §4.1](/Docs/Specs/foundation/docunote-foundation-spec) · [ui-assembly Spec §10](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B3 | 조작 묶음 조립 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:ElementControllerSet` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:elementControllers` | 조작 묶음의 생성자에 새 controller 와 선택 · 해제 콜백 인자를 더하고, Editor 화면의 조립에서 넘긴다 | controller 인자에 기본값이 없으면 빌드되지 않는다(조작 묶음을 직접 생성하는 기존 테스트 fixture 도 함께 고친다). 선택 · 해제 콜백은 기존 인자처럼 기본값을 두면 빠뜨려도 빌드되고, ViewModel 이 덧씌운 선택 · 해제 부가 동작(도형의 스타일 백업 · 복원 같은)이 호출되지 않는다 | 컴파일* | [ui-assembly Spec §10](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B4 | 교차 종류 선택 해제 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:resolve` (각 갈래의 선택 진입 action) | 기존 종류의 갈래마다 새 종류의 해제를 더하고, 새 종류 갈래의 선택 진입 action 은 기존 종류를 모두 해제한 뒤 선택한다. 갈래가 있는지는 A13 이 컴파일로 강제하지만, 그 안의 해제 호출은 강제되지 않는다 | 새 종류를 선택한 채 도형(또는 이미지)을 tap 하면 새 종류의 선택이 풀리지 않아 **두 element 가 동시에 선택**된다 — 핸들 두 벌이 함께 그려지고, 핸들 grab 의 우선순위가 마지막 선택과 무관해진다. 새 갈래 쪽 해제를 빠뜨리면 방향만 바뀐다 | 침묵 | — |
+| B5 | 전체 해제 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/element/ElementControllerSet.kt:deselectAll` | 새 종류의 해제를 더한다 | 전체 해제를 부르는 경로 — 텍스트 선택 성립, 텍스트 입력이 아닌 모드 진입, long-press 의 보조 해제, 선택 해제 액션(페이지 밖 tap · element 선택 중 페이지 안 텍스트 tap) — 에서 새 종류의 선택만 남는다 | 침묵 | [ui-assembly Spec §12.4](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B6 | 핸들 grab — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` (안의 `resolveSelfHandle` 호출 — 도형 · 이미지 한 번씩) | 새 종류의 controller 로 한 번 더 호출한다 | 선택한 새 종류의 크기 · 회전 핸들을 잡아도 핸들로 판정되지 않고 본체 · 첫 선택 경로로 떨어져 **크기 조절 · 회전이 되지 않는다** | 침묵 | [gesture Spec §5.3](/Docs/Specs/gesture/docunote-gesture-spec) |
+| B7 | 선택 본체 재-grab — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveHit` (안의 `resolveSelfBody` 호출 — 도형 · 이미지 한 번씩) | 새 종류의 controller 로 한 번 더 호출한다 | 선택된 새 종류가 owner 페이지 밖으로 돌출한 부분을 다시 잡으면 페이지 기준 경로로만 판정되어 빗나간다 | 침묵 | [gesture Spec §5.3](/Docs/Specs/gesture/docunote-gesture-spec) |
+| B8 | 선택 존재 판정 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:hasSelection` | 새 종류의 선택을 OR 항으로 더한다 | 새 종류를 선택한 채 텍스트를 tap 하면 "element 선택 중 텍스트 hit"(`TextWithElementSelected`)가 아닌 일반 텍스트 hit 로 판정되어, element 선택이 풀리지 않은 채 caret 이 놓인다 — 선택 핸들과 caret 이 함께 보인다 | 침묵 | [gesture Spec §5.3](/Docs/Specs/gesture/docunote-gesture-spec) |
+| B9 | grab controller 매핑 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:resolveGrabController` | 선택 id 대조 갈래에 새 종류를 더한다 | B6 을 채워도 핸들 grab 에서 controller 를 찾지 못해 조작이 무반응이다 | 침묵 | [gesture Spec §7.1](/Docs/Specs/gesture/docunote-gesture-spec) |
+| B10 | 조작 상태 수집 · owner 원점 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` (ViewModel · renderer 파라미터) · `:shapeOwnerPageOriginContentPx` · `:imageOwnerPageOriginContentPx`, 그리고 Editor 화면이 캔버스를 부르는 두 곳의 인자 | 새 ViewModel · renderer 를 캔버스로 넘기고, 조작 mode · 선택 element · 조작 중 owner · owner 원점을 모은다. 캔버스의 ViewModel · renderer 파라미터는 기본값이 `null` 이라 빠뜨려도 빌드된다 | B11 · B12 의 입력이 만들어지지 않는다 — 두 행 증상의 전제다 | 침묵 | [ui-assembly Spec §14.3](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B11 | 조작 중 합성 제외 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:skipElementIds` | 조작 중인 새 종류의 id 를 더한다 | 조작 중에도 본문 합성이 원본을 계속 그려, 레이어 미리보기와 함께 **이중 렌더**(원래 자리의 잔상)가 된다 | 침묵 | [ui-assembly Spec §14.3](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B12 | 선택 · 조작 레이어 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:EditorCanvas` + 새 레이어 (선례 `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ShapeLayer.kt:ShapeLayer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/ImageLayer.kt:ImageLayer`) | 선택 테두리 · 핸들(선택 중 상시)과 조작 중 본체를 그리는 레이어를 만들어 캔버스에 합성한다 | 선택해도 **선택 테두리 · 핸들이 그려지지 않고**, drag 동안 미리보기가 없어 element 가 제자리에 멈춰 있다가 놓는 순간 새 위치로 **점프**한다 | 침묵 | [ui-assembly Spec §14.2 · §14.3](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B13 | 메뉴 anchor 기하 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorCanvas.kt:geo` (선택 element 의 기하를 고르는 `?:` 사슬) | 새 종류의 선택을 사슬에 더한다 | long-press 해도 anchor 기하가 없어 element 메뉴가 **뜨지 않는다** | 침묵 | [ui-assembly Spec §14.4](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B14 | 조작 중 단축키 차단 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:anyElementTransformActive` | 새 종류의 조작 중 여부를 OR 항으로 더한다 | 새 종류를 drag 하는 동안 되돌리기 등의 단축키가 차단되지 않고 dispatch 되어 문서가 교체되고, 놓을 때 낡은 조작 중 상태가 커밋될 수 있다 | 침묵 | — |
+| B15 | 메뉴 신호 병합 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:activeContextMenuRequest` | 새 종류의 메뉴 신호를 `?:` 항으로 더한다 | element 메뉴가 뜨지 않고, back 으로 메뉴 닫기와 텍스트 메뉴와의 표출 배제도 빠진다 | 침묵 | [ui-assembly Spec §14.4](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B16 | 삭제 라우팅 · 메뉴 항목 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementDelete` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementDeleteRouter.kt:SelectedElementDeleteTarget` · `:resolveSelectedElementDeleteTarget` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/model/SelectedElementMenuAction.kt:selectedElementMenuActionsFor` | 삭제 대상 enum 에 새 항목을, 판정 함수에 새 종류의 메뉴 신호 인자를, 메뉴 항목 목록에 새 종류의 항목을 더한다 | 메뉴의 삭제가 무반응(대상 없음으로 라우팅)이고 항목 목록도 삭제 하나뿐이다 | 침묵 (enum 항목을 더한 뒤에는 그 enum 을 분기하는 `when` 두 곳만 컴파일로 강제된다 — 판정 함수 인자는 수동) | [ui-assembly Spec §12.2 · §12.3](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B17 | 순서 조정 활성 병합 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:selectedEnabledReorders` | 새 ViewModel 의 활성 집합을 `?:` 항으로 더한다 | INSERT 탭의 "순서" 섹션이 나타나지 않고, 메뉴의 순서 네 항목이 비활성이다 | 침묵 | [editor Spec §28.2 · §28.3](/Docs/Specs/editor/docunote-editor-spec) |
+| B18 | 자르기 · 순서 · 닫기 허브 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementCrop` · `:onSelectedElementReorder` · `:onSelectedElementMenuReorder` · `:onSelectedElementDismiss` | 새 ViewModel 의 호출과 새 종류의 메뉴 신호 소거를 더한다 | 순서 조정이 새 종류에 아무 일도 하지 않고, 메뉴 항목을 실행한 뒤 새 종류의 메뉴 신호가 지워지지 않아 메뉴가 닫히지 않는다 | 침묵 | [ui-assembly Spec §12.2](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) · [editor Spec §28.3](/Docs/Specs/editor/docunote-editor-spec) |
+| B19 | 선택 성립 시 텍스트 선택 소거 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:selectedImageId` (도형 · 이미지 두 선택 id 를 key 로 삼는 효과) | 새 종류의 선택 id 를 효과의 key 와 조건에 더한다 | 새 종류를 선택해도 이전 텍스트 선택과 텍스트 메뉴가 남는다 | 침묵 | [ui-assembly Spec §12.4](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) |
+| B20 | IME 세션 비활성 관측 — `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:elementSelected` | 새 종류의 선택을 OR 항으로 더한다(조작 중 여부는 B14 의 항이 공급한다) | 새 종류를 선택하고 놓은 뒤에도 IME 세션이 활성으로 남아 키보드가 유지되고 하드웨어 키 입력이 텍스트로 들어간다 | 침묵 | [editor Spec §18.8](/Docs/Specs/editor/docunote-editor-spec) |
+| B21 | hit 탭 점 역변환 — `app/src/main/java/com/starpiece/docunote/domain/layout/LayoutEngineImpl.kt:hitTestOverlay` — **조건: 변환(이동 · 회전 · 스케일)을 가진 종류** | 변환을 가진 종류는 탭 점을 그 변환의 역으로 되돌리는 갈래, 없는 종류는 점을 그대로 쓰는 갈래를 둔다. 첫 선택 후보가 아닌 종류(A13 에서 `null`)는 이 갈래가 실행되지 않으므로 점을 그대로 쓰는 한 줄이면 된다 | 갈래가 없으면 빌드되지 않는다. 변환을 가진 종류가 점을 그대로 쓰면 첫 선택이 변환 전 `bounds` 로 판정되어, 이동 · 회전 뒤 보이는 자리를 tap 하면 잡히지 않고 원래 자리(빈 곳처럼 보이는 곳)를 tap 하면 잡힌다 | 컴파일(갈래만) | [layout-engine Spec §11.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec) |
+
+## 6. 프로필 C — 능력 조건부 [계약]
+
+| ID | 지점 (앵커) | 할 일 · 결정 | 빠뜨리면 (증상) | 검출 | 계약 정본 |
+|---|---|---|---|---|---|
+| C1 | 미디어 바이트 추출(저장) — `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:extractAndReplaceImages` — **조건: 미디어 바이트를 참조하는 종류** | 미디어를 참조하는 종류는 참조 키로 바이트를 모으는 갈래를 쓰고, 참조하지 않는 종류는 기존 빈 갈래에 합류한다 | 갈래가 없으면 빌드되지 않는다. 미디어를 참조하는 종류가 빈 갈래에 합류하면 저장 시 바이트가 컨테이너에 쓰이지 않는다 — 같은 세션에서는 메모리의 바이트로 보이지만, 그 파일을 다시 읽으면(앱 재시작 · 내보낸 파일 · 다른 기기) 로드 시 참조 검사(C2)가 문서를 손상으로 거부한다 | 컴파일(갈래만) | [storage Spec §8.2](/Docs/Specs/storage/docunote-storage-spec) |
+| C2 | 미디어 참조 검사와 등록(로드) — `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteDocumentSerializer.kt:restoreImages` — **조건: C1 과 같다** | 참조 키마다 컨테이너에 바이트가 있는지 검사하고 미디어 바이트 저장소에 등록하는 갈래를 쓴다. 참조하지 않는 종류는 기존 빈 갈래에 합류한다 | 갈래가 없으면 빌드되지 않는다. 미디어를 참조하는 종류가 빈 갈래에 합류하면 로드 시 바이트가 등록되지 않아, 문서를 열면 그 element 가 비어 보인다(C1 을 채웠어도) | 컴파일(갈래만) | [storage Spec §8.3](/Docs/Specs/storage/docunote-storage-spec) |
+| C3 | 지우개 대상 — `app/src/main/java/com/starpiece/docunote/application/viewmodel/HandwritingViewModel.kt:eraseStrokeElementsAt` — **조건: 지우개로 지워져야 하는 종류** | 지우개의 후보 수집(현재 손글씨만 거른다)에 새 종류를 넣고 교차 판정을 정한다 | 새 종류가 지우개로 지워지지 않는다 — 지워져야 하는지는 제품 정책의 결정이다 | 침묵 (정책) | [handwriting Spec §4.5](/Docs/Specs/handwriting/docunote-handwriting-spec) |
+| C4 | 새 생성 경로 — `app/src/main/java/com/starpiece/docunote/presentation/input/InputMode.kt:displayName` (입력 모드 항목을 더하면 이 분기가 컴파일로 강제된다) · `app/src/main/java/com/starpiece/docunote/presentation/gesture/DefaultGestureEngine.kt:fromIdle` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:EditorInputLayer` (그리기 pre-gate) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/InsertTab.kt:InsertTab` — **조건: 새 도구 · 제스처로 만드는 종류** | 입력 모드 항목, 엔진의 대기 상태 라우팅, 입력 레이어의 그리기 pre-gate, 툴바의 도구 진입을 더한다 | 새 종류를 만들 수단이 없다. 입력 모드 항목만 더하고 라우팅을 빠뜨리면 그 모드에서도 입력이 기존 경로(손글씨 · 텍스트 · element)로 처리된다 | 산출물 (라우팅은 침묵) | [gesture Spec §11.1](/Docs/Specs/gesture/docunote-gesture-spec) |
+
+## 7. 문서 지점 [위임]
+
+새 종류를 더하면 element 종류를 열거한 문서 서술도 과소가 된다. 갱신 후보는 아래 두 정규식이 정한다 — 목록보다 정규식이 권위다.
+
+- **K3 — 세 종류 동시 언급**: 한 줄에 손글씨 · 도형 · 이미지를 모두 언급한 줄. 모든 새 종류의 갱신 후보다.
+- **K2 — 도형 · 이미지 쌍 열거**: 도형과 이미지를 나란히 적은 줄. 프로필 B 새 종류의 갱신 후보다.
+
+코드 저장소의 `docs/` 를 기준으로 실행한다 — pathspec 이 `docs/` 기준이라 저장소 루트에서 `-C` 없이 실행하면 적중이 0 이 된다. ADR 원장(결정 기록이라 갱신 대상이 아니다)과 이 문서 자신은 제외한다.
+
+```bash
+# K3
+git -C <저장소 루트>/docs -c core.quotePath=false grep -nE \
+  -e '(StrokeElement|Stroke|스트로크|손글씨)' --and \
+  -e '(ShapeElement|Shape|도형)' --and \
+  -e '(ImageElement|Image|이미지)' \
+  -- Home.md _Sidebar.md Docs.md 'Docs/*.md' ':!Docs/Archives/*' ':!Docs/Decisions/*' \
+     ':!Docs/Decisions.md' ':!Docs/Specs/spec-template.md' ':!Docs/Guidelines/element종류추가가이드.md'
+
+# K2
+git -C <저장소 루트>/docs -c core.quotePath=false grep -nE '도형 ?[·/,] ?이미지|Shape ?[/·] ?Image|shape ?[/·] ?image' \
+  -- Home.md _Sidebar.md Docs.md 'Docs/*.md' ':!Docs/Archives/*' ':!Docs/Decisions/*' \
+     ':!Docs/Decisions.md' ':!Docs/Specs/spec-template.md' ':!Docs/Guidelines/element종류추가가이드.md'
+```
+
+두 식 가운데 하나 이상이 적중하는 현행 문서:
+
+- [Docs 인덱스](/Docs) · [Overview](/Docs/Overview) · [QA 인덱스](/Docs/QA)
+- [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) · [domain-model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) · [editor Spec](/Docs/Specs/editor/docunote-editor-spec) · [export Spec](/Docs/Specs/export/docunote-export-spec) · [foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) · [gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) · [handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec)
+- [image Spec](/Docs/Specs/image/docunote-image-spec) · [layout-engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) · [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) · [shape Spec](/Docs/Specs/shape/docunote-shape-spec) · [ui-assembly Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec)
+
+같은 두 정규식을 비공개 설정 저장소의 규정 문서(`.claude/product.md` · `.claude/tech-stack.md` · `.claude/structure.md`)와 코드 KDoc(`app/src/`)에도 적용해 갱신 후보를 찾는다.
+
+## 8. 관련 문서 [위임]
+
+**계약 정본 Spec** — 행의 "계약 정본" 열이 가리키는 문서: [domain-model](/Docs/Specs/domain-model/docunote-domain-model-spec) · [dnote](/Docs/Specs/dnote/dnote-format-spec) · [renderer](/Docs/Specs/renderer/docunote-renderer-spec) · [foundation](/Docs/Specs/foundation/docunote-foundation-spec) · [export](/Docs/Specs/export/docunote-export-spec) · [library](/Docs/Specs/library/docunote-library-spec) · [editor](/Docs/Specs/editor/docunote-editor-spec) · [ui-assembly](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) · [gesture](/Docs/Specs/gesture/docunote-gesture-spec) · [shape](/Docs/Specs/shape/docunote-shape-spec) · [image](/Docs/Specs/image/docunote-image-spec) · [layout-engine](/Docs/Specs/layout-engine/docunote-layout-engine-spec) · [storage](/Docs/Specs/storage/docunote-storage-spec) · [handwriting](/Docs/Specs/handwriting/docunote-handwriting-spec)
+
+**관련 ADR**
+
+| ADR | 이 문서와의 관계 |
+|---|---|
+| [ADR-0010](/Docs/Decisions/ADR-0010-element좌표owner페이지로컬EMU) | 새 종류의 좌표 공간 — `bounds` 는 owner 페이지의 page-local 절대 EMU(A1) |
+| [ADR-0012](/Docs/Decisions/ADR-0012-명령dispatchSSoT) | 편집 명령이 종류 중립이라 새 명령이 필요 없고 우회 경로를 만들지 않는다(§2) |
+| [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | 겹침 층 모델 — 새 종류의 층 배정(A3)과 생산자의 층 값(A4). 새 층 신설은 이 결정의 개정 사안이다 |
+| [ADR-0133](/Docs/Decisions/ADR-0133-첫선택hit의합성역순과선택가능후보한정) | 첫 선택 후보 판정의 컴파일 강제(A13) — 선택 이후의 조작 경로(B4 ~ B20)는 이 결정이 다루지 않으며 이 문서가 보완한다 |
+| [ADR-0139](/Docs/Decisions/ADR-0139-되돌림강조형상의element종류별정책과표시기하합성층소유) | 표시 rect(A2)와 되돌림 강조 형상(A12)의 종류별 분기 |
+| [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | 종류 분기에 포괄 갈래를 두지 않는 규약과 종류 집합 트립와이어(A15) — 검출 열의 "컴파일" · "컴파일(갈래만)" 과 §2 진행 순서의 근거 |
+| [ADR-0158](/Docs/Decisions/ADR-0158-element종류추가절차지식의가이드소유와유지트리거) | 이 문서가 절차 지식을 소유하는 이유와 유지 트리거 |
+| [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 용지 변경의 페이지 안 밀어 넣기(A16) — 도형·이미지는 옮기고 손글씨는 옮기지 않는 종류별 처분 |
+| [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 잉크 경계(A17) — 배치 판정 입력을 표시 rect 에서 선 잉크 돌출량을 더한 경계로 둔 결정 |
+
+## 9. 유지 [위임]
+
+- **갱신 트리거** — [Docs 인덱스](/Docs) §2 문서 갱신 트리거 표의 "`PageElement` 종류 분기(…) 또는 도형·이미지 쌍 열거(…) 신설·제거" 행이 이 문서를 가리킨다. 그런 코드를 더하거나 없애는 변경은 이 문서의 해당 행을 더하거나 고치거나 결번한다.
+- **검출 열** — 한 지점의 검출 기제가 바뀌면(쌍 열거를 포괄 갈래 없는 종류 분기로 바꾸는 등) 그 행의 검출 열을 고친다.
+- **앵커** — 이 문서는 `§0 표기 규약` 을 가지므로 문서 게이트 G3 의 검사 대상이다. 행이 가리키는 심볼이 사라지거나 이름이 바뀌면 error 로 드러난다.
+- **경로** — 컴파일 강제 지점의 KDoc · 주석과 트립와이어의 실패 메시지가 이 문서의 경로(`Docs/Guidelines/element종류추가가이드`)를 가리킨다. 파일명을 바꾸면 그 링크도 함께 고친다.
+- **행 ID** — 폐지한 행은 결번으로 두고, 새 행은 해당 프로필의 다음 번호를 쓴다(§0).
