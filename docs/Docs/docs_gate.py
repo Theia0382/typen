@@ -1219,6 +1219,29 @@ def _g9_root_run(tmp, name, files):
     return {v.ident: v for v in gate_g9(_C())}
 
 
+def _default_code_root_run(tmp, name, with_app):
+    """코드 저장소 안 Wiki 배치(`<repo>/docs/Docs/`)에 이 스크립트 사본을 두고 `--code-root` 없이 실행한다.
+
+    `with_app` 이 거짓이면 `<repo>/app/` 을 만들지 않는다 — 기본 code-root 가 코드 저장소가 아닌 경우.
+    반환: (exit code, 표준 출력)
+    """
+    repo = os.path.join(tmp, name)
+    docs_dir = os.path.join(repo, "docs", "Docs")
+    os.makedirs(docs_dir)
+    here = os.path.dirname(os.path.abspath(__file__))
+    for script in ("docs_gate.py", "adr_ledger.py"):
+        with open(os.path.join(here, script), encoding="utf-8") as src, \
+                open(os.path.join(docs_dir, script), "w", encoding="utf-8") as dst:
+            dst.write(src.read())
+    with open(os.path.join(repo, "docs", "Home.md"), "w", encoding="utf-8") as f:
+        f.write("# Home\n")
+    if with_app:
+        os.makedirs(os.path.join(repo, "app", "src"))
+    r = subprocess.run([sys.executable, os.path.join(docs_dir, "docs_gate.py"), "--no-baseline"],
+                       capture_output=True, text=True)
+    return r.returncode, r.stdout
+
+
 def self_test():
     with tempfile.TemporaryDirectory() as tmp:
         wiki = os.path.join(tmp, "wiki")
@@ -1286,6 +1309,16 @@ def self_test():
                     hit = ident not in got
                     ok &= hit
                     print("      %s %s | %s | %s" % ("OK " if hit else "FALSE+", *ident))
+
+        print("\n  [기본 code-root — 코드 저장소 안 Wiki 배치, --code-root 생략]")
+        _rc, out = _default_code_root_run(tmp, "repo-with-app", True)
+        hit = "SKIP  (--code-root 미지정)" not in out
+        ok &= hit
+        print("    %s app/ 있음 → G3 SKIP 없음" % ("OK " if hit else "SKIP"))
+        rc, out = _default_code_root_run(tmp, "repo-without-app", False)
+        hit = rc == 2
+        ok &= hit
+        print("    %s app/ 없음 → exit 2 (실제 %d)" % ("OK " if hit else "MISS", rc))
 
         print("\nself-test: %s" % ("PASS" if ok else "FAIL"))
         return 0 if ok else 1
