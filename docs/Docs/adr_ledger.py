@@ -813,6 +813,35 @@ class _Sink:
         self.text += s
 
 
+def _git_fixture_commit(repo, branch, files):
+    """self-test 픽스처: `repo` 에 `branch` 를 만들거나 checkout 하고 `files` 를 써서 커밋한다."""
+    if not os.path.isdir(os.path.join(repo, ".git")):
+        subprocess.run(["git", "init", "-q", "-b", branch, repo], capture_output=True)
+    else:
+        subprocess.run(["git", "-C", repo, "checkout", "-q", "-b", branch], capture_output=True)
+    for rel, body in files.items():
+        p = os.path.join(repo, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(body)
+        subprocess.run(["git", "-C", repo, "add", "--", rel], capture_output=True)
+    subprocess.run(["git", "-C", repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.com",
+                    "commit", "-q", "-m", branch], capture_output=True)
+
+
+def _main_run(argv):
+    """self-test: main(argv) 를 실행해 (exit code, 표준 출력) 을 돌려준다. argparse 오류도 exit code 로."""
+    import contextlib
+    import io
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            rc = main(argv)
+    except SystemExit as e:
+        rc = e.code if isinstance(e.code, int) else 2
+    return rc, buf.getvalue()
+
+
 def self_test():
     results = []
 
@@ -912,6 +941,34 @@ def self_test():
                  "입력 %s" % sorted(adrs_in))
             case("입력 집합 — 한글 파일명 추적 인식 (행 없는 추적 0004)",
                  4 in adrs_in and adrs_in[4].stem == "ADR-0004-넷째")
+
+        # ⑪ 다음 번호 (--next) — 로컬 모든 브랜치 ∪ 작업 트리의 최대 + 1.
+        #   Wiki 트리는 코드 저장소의 docs/ 다. 작업 트리는 dev(최대 0010)이고 topic 에만 0012 가 있다 —
+        #   작업 트리만 보면 0011 이 나와 판별된다
+        repo = os.path.join(tmp, "next-repo")
+        wroot = os.path.join(repo, "docs")
+        if not ok_git:
+            print("  SKIP 다음 번호 — git 을 실행할 수 없다")
+        else:
+            _git_fixture_commit(repo, "dev", {"docs/Docs/Decisions/ADR-0010-열.md": "# ADR-0010: 열\n"})
+            _git_fixture_commit(repo, "topic", {"docs/Docs/Decisions/ADR-0012-열둘.md": "# ADR-0012: 열둘\n"})
+            subprocess.run(["git", "-C", repo, "checkout", "-q", "dev"], capture_output=True)
+            rc_n, out_n = _main_run(["--wiki-root", wroot, "--next"])
+            case("다음 번호 — 다른 브랜치의 0012 를 넘는다", rc_n == 0 and out_n.split("\n")[0] == "0013",
+                 "rc=%s, 출력=%r" % (rc_n, out_n))
+            solo = os.path.join(tmp, "next-solo")
+            _git_fixture_commit(solo, "dev", {"docs/Docs/Decisions/ADR-0007-일곱.md": "# ADR-0007: 일곱\n"})
+            rc_s, out_s = _main_run(["--wiki-root", os.path.join(solo, "docs"), "--next"])
+            case("다음 번호 — 브랜치 하나면 작업 트리 최대 + 1", rc_s == 0 and out_s.split("\n")[0] == "0008",
+                 "rc=%s, 출력=%r" % (rc_s, out_s))
+        plain = os.path.join(tmp, "next-plain")
+        os.makedirs(os.path.join(plain, DECISIONS_DIR))
+        with open(os.path.join(plain, DECISIONS_DIR, "ADR-0003-셋.md"), "w", encoding="utf-8") as f:
+            f.write("# ADR-0003: 셋\n")
+        rc_p, out_p = _main_run(["--wiki-root", plain, "--next"])
+        case("다음 번호 — git 이 아니면 경고 + 작업 트리 최대 + 1",
+             rc_p == 0 and out_p.split("\n")[0] == "0004" and "경고" in out_p,
+             "rc=%s, 출력=%r" % (rc_p, out_p))
 
     ok = all(results)
     print("\nself-test: %s (%d/%d)" % ("PASS" if ok else "FAIL", sum(results), len(results)))
