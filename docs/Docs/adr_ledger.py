@@ -864,7 +864,7 @@ def _git_fixture_commit(repo, branch, files):
             f.write(body)
         subprocess.run(["git", "-C", repo, "add", "--", rel], capture_output=True)
     subprocess.run(["git", "-C", repo, "-c", "user.name=fixture", "-c", "user.email=fixture@example.com",
-                    "commit", "-q", "-m", branch], capture_output=True)
+                    "-c", "commit.gpgsign=false", "commit", "-q", "-m", branch], capture_output=True)
 
 
 def _main_run(argv):
@@ -991,9 +991,14 @@ def self_test():
             _git_fixture_commit(repo, "dev", {"docs/Docs/Decisions/ADR-0010-열.md": "# ADR-0010: 열\n"})
             _git_fixture_commit(repo, "topic", {"docs/Docs/Decisions/ADR-0012-열둘.md": "# ADR-0012: 열둘\n"})
             subprocess.run(["git", "-C", repo, "checkout", "-q", "dev"], capture_output=True)
+            # 픽스처 전제: 0012 는 topic 커밋에만 있고 작업 트리에는 없다 — 커밋 · checkout 이 조용히
+            #   실패해 0012 가 작업 트리에 남으면 작업 트리만 보는 구현도 0013 을 내 판별력이 사라진다
+            fixture_ok = (not os.path.exists(os.path.join(wroot, DECISIONS_DIR, "ADR-0012-열둘.md"))
+                          and os.path.exists(os.path.join(wroot, DECISIONS_DIR, "ADR-0010-열.md")))
             rc_n, out_n = _main_run(["--wiki-root", wroot, "--next"])
-            case("다음 번호 — 다른 브랜치의 0012 를 넘는다", rc_n == 0 and out_n.split("\n")[0] == "0013",
-                 "rc=%s, 출력=%r" % (rc_n, out_n))
+            case("다음 번호 — 다른 브랜치의 0012 를 넘는다",
+                 fixture_ok and rc_n == 0 and out_n.split("\n")[0] == "0013",
+                 "픽스처 전제(작업 트리 0010 만)=%s, rc=%s, 출력=%r" % (fixture_ok, rc_n, out_n))
             solo = os.path.join(tmp, "next-solo")
             _git_fixture_commit(solo, "dev", {"docs/Docs/Decisions/ADR-0007-일곱.md": "# ADR-0007: 일곱\n"})
             rc_s, out_s = _main_run(["--wiki-root", os.path.join(solo, "docs"), "--next"])
