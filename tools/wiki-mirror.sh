@@ -30,11 +30,13 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 SOURCE="dev" REMOTE="" DRY_RUN=0 INIT=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --source) SOURCE=${2:?--source 값 없음}; shift 2 ;;
-    --remote) REMOTE=${2:?--remote 값 없음}; shift 2 ;;
+    --source|--remote)
+      [ $# -ge 2 ] && [ -n "$2" ] || { echo "$1 값 없음" >&2; exit 2; }
+      if [ "$1" = --source ]; then SOURCE=$2; else REMOTE=$2; fi
+      shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --init-baseline) INIT=1; shift ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "알 수 없는 인자: $1" >&2; exit 2 ;;
   esac
 done
@@ -77,7 +79,7 @@ fi
 msg="[mirror] $SOURCE $(g rev-parse --short "$SOURCE"): $(g log -1 --format=%s "$SOURCE")"
 commit=$(g commit-tree "$source_tree" -p "$REMOTE_REF" -m "$msg")
 echo "게시 커밋: $commit — $msg"
-g diff --stat "$REMOTE_REF" "$commit" | tail -n 1
+g -c core.quotePath=false diff --stat=200 --stat-graph-width=20 "$REMOTE_REF" "$commit"
 
 if [ "$DRY_RUN" = 1 ]; then
   echo "dry-run: push 하지 않았다"
