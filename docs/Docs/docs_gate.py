@@ -49,7 +49,7 @@ legacy 면제와 baseline
     잡히지 않는다. 같은 부재 심볼이 앵커로 적혀 있으면 error 로 잡힌다 (`--self-test` 픽스처가 증명).
     즉 검출력은 Spec 개정(앵커 도입 + `[계약]` 승격)과 함께 자란다.
   * 문서 사이의 **의미 모순**(같은 사실을 두 문서가 다르게 서술)은 어떤 게이트도 잡지 못한다.
-  * 검사 범위는 Wiki `Docs/**` 다. 워크스페이스 저장소(`.claude/*.md`)는 사각이다.
+  * 검사 범위는 Wiki `Docs/**` 다. 비공개 설정 저장소(`.claude/*.md`)는 사각이다.
   * G8 은 링크 라벨(+`Docs/Specs/` H1·`Version` 행)만 본다 — 평문 버전 지목·표 셀·의사코드
     문자열 안 자칭은 잡지 않는다.
   * G9 ⑤ 관계 대칭은 **구 ADR 상태 행 → 신 ADR 대체 행** 단방향이다. 신 ADR 이 부분 대체를
@@ -61,10 +61,11 @@ legacy 면제와 baseline
 
 사용법
 ------
-  python3 Docs/docs_gate.py --code-root /path/to/Docunote/Docunote
-  python3 Docs/docs_gate.py --only G1,G7
-  python3 Docs/docs_gate.py --write-baseline      # 잔여 위반 동결
-  python3 Docs/docs_gate.py --self-test           # 게이트 자신의 검출력 검증
+  (코드 저장소 루트 기준. Wiki 트리는 docs/, 코드 저장소 루트는 그 부모라 --code-root 를 생략한다)
+  python3 docs/Docs/docs_gate.py
+  python3 docs/Docs/docs_gate.py --only G1,G7
+  python3 docs/Docs/docs_gate.py --write-baseline      # 잔여 위반 동결
+  python3 docs/Docs/docs_gate.py --self-test           # 게이트 자신의 검출력 검증
 """
 
 from __future__ import annotations
@@ -1331,14 +1332,16 @@ def self_test():
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
     default_wiki = os.path.dirname(here)
-    default_code = os.path.join(os.path.dirname(default_wiki), "Docunote")
+    # Wiki 트리는 코드 저장소의 docs/ 다 — 그 부모가 코드 저장소 루트
+    default_code = os.path.dirname(default_wiki)
 
     ap = argparse.ArgumentParser(
         description="Docunote 문서 게이트 (G1~G9)",
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--wiki-root", default=default_wiki, help="Wiki 저장소 루트")
+    ap.add_argument("--wiki-root", default=default_wiki, help="Wiki 트리 루트 (코드 저장소의 docs/)")
     ap.add_argument("--code-root", default=default_code,
-                    help="코드 저장소 루트 (G3 대조 대상). 없으면 G3 는 SKIP")
+                    help="코드 저장소 루트 (G3 대조 대상, 기본: Wiki 트리의 부모). "
+                         "G3 를 실행하는데 app/ 이 없으면 exit 2")
     ap.add_argument("--baseline", default=None,
                     help="baseline 파일 경로 (기본: <wiki>/Docs/docs_gate_baseline.json)")
     ap.add_argument("--only", default=None, help="부분 실행 (예: --only G1,G3)")
@@ -1362,6 +1365,11 @@ def main(argv=None):
             ap.error("알 수 없는 게이트: %s" % ", ".join(bad))
 
     code_root = args.code_root if args.code_root and os.path.isdir(args.code_root) else None
+    if "G3" in gates and (code_root is None or not os.path.isdir(os.path.join(code_root, "app"))):
+        # G3 를 조용히 건너뛰면 신규 error 0 이 G3 없이 나온다 — 판정하지 않고 멈춘다
+        print("G3 를 실행할 수 없다: 코드 저장소 루트가 아니다 (app/ 없음): %s" % args.code_root)
+        print("  --code-root <코드 저장소 루트> 를 주거나, G3 를 빼려면 --only 로 게이트를 고른다")
+        return 2
     ctx = Ctx(args.wiki_root, code_root)
     revision = code_revision(code_root)
     baseline_path = args.baseline or os.path.join(ctx.wiki_root, "Docs", "docs_gate_baseline.json")

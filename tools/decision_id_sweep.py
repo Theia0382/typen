@@ -33,7 +33,9 @@ restricted to ``app/src/*.kt``:
 
 Usage:
     python3 tools/decision_id_sweep.py --base <sha> [--head <sha>] [--repo <path>] \
-        --wiki <wiki repo path> [--self-test] [--broad]
+        [--wiki <wiki tree path>] [--self-test] [--broad]
+
+    --wiki defaults to <repo>/docs (the wiki tree lives inside the code repository).
 
 Exit codes:
     0  no findings (or --self-test / --broad completed without a hard failure)
@@ -330,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", help="base commit/ref for the diff range")
     parser.add_argument("--head", default="HEAD", help="head commit/ref for the diff range (default HEAD)")
     parser.add_argument("--repo", help="code repository root (default: this script's parent directory)")
-    parser.add_argument("--wiki", required=True, help="wiki repository root (no default -- worktree vs main checkout paths differ)")
+    parser.add_argument("--wiki", help="wiki tree root (default: <repo>/docs)")
     parser.add_argument("--self-test", action="store_true", dest="self_test", help="run built-in detection-power fixtures and exit")
     parser.add_argument("--broad", action="store_true", help="pattern-independent broad rescan (two axes, no verdict)")
     args = parser.parse_args(argv)
@@ -351,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
         print("error: --base is required outside --self-test")
         return 2
 
-    wiki = Path(args.wiki).resolve()
+    wiki = Path(args.wiki).resolve() if args.wiki else repo / "docs"
 
     if args.broad:
         broad_scan(repo, args.base, args.head)
