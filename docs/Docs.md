@@ -35,7 +35,7 @@ flowchart TB
 
 문서 갱신은 소비가 아니라 **변경 영향**이 결정한다. 코드·설계 변경이 아래 표의 트리거에 해당하면, 해당 문서 갱신은 그 이슈의 산출물에 포함된다 (별도 문서 이슈로 이연하지 않는다).
 
-> 이 표의 집행 SSoT 는 워크플로 문서(`.claude/workflow.md`)이며 본 표는 그 파생본이다. 두 표가 어긋나면 워크플로 문서가 우선한다. Wiki 열람자는 워크플로 문서에 접근할 수 없으므로 여기에 전문을 싣는다.
+> 이 표의 집행 SSoT 는 워크플로 문서(`.claude/workflow.md` — 비공개 설정 저장소)이며 본 표는 그 파생본이다. 두 표가 어긋나면 워크플로 문서가 우선한다. Wiki 열람자는 워크플로 문서에 접근할 수 없으므로 여기에 전문을 싣는다. 명령 경로는 코드 저장소 루트 기준이다(이 Wiki 트리는 코드 저장소의 `docs/`).
 
 | 트리거 (변경 유형) | 갱신 대상 |
 |---|---|
@@ -45,13 +45,13 @@ flowchart TB
 | keystone 계약 변경 | Overview §5 + 소유 Spec + ADR (역전이면 supersede) |
 | 도메인 용어 신설·rename | 해당 Spec 의 모듈 용어 표 + (횡단 용어면) Overview §5 용어 표 |
 | 불변식·핵심 규칙 변경 | 해당 Spec 의 핵심 규칙 절 (ID 재사용 금지 — 새 ID 부여) |
-| 사용자 확정 결정 (ADR 선별 기준 충족) | ADR 신설 + [Decisions 인덱스](/Docs/Decisions) 원장 표 행(주제 · 등재 사유) + `Docs/adr_ledger.py --write` + 관련 모듈 Spec 의 "관련 ADR" 절 |
-| 결정 역전 | 새 ADR + 구 ADR 의 상태·대체 행 Superseded 표기 + 원장 표 행 + `Docs/adr_ledger.py --write` |
+| 사용자 확정 결정 (ADR 선별 기준 충족) | ADR 신설(번호는 등재 직전 `docs/Docs/adr_ledger.py --next`, 만든 직후 커밋) + [Decisions 인덱스](/Docs/Decisions) 원장 표 행(주제 · 등재 사유) + `docs/Docs/adr_ledger.py --write` + 관련 모듈 Spec 의 "관련 ADR" 절 |
+| 결정 역전 | 새 ADR(번호는 `docs/Docs/adr_ledger.py --next`) + 구 ADR 의 상태·대체 행 Superseded 표기 + 원장 표 행 + `docs/Docs/adr_ledger.py --write` |
 | Spec 개정 | 해당 Spec 파일 직접 개정 + Status 가 바뀌면 [Specs 인덱스](/Docs/Specs) 행 |
 | QA 문서(수동 검증 매트릭스·테스트 실행 정책·테스트 전략) 발행·개정 | [QA 인덱스](/Docs/QA) 행 (신설이면 본 인덱스 현행 문서 표 행도) |
 | `PageElement` 종류 분기(`is`·`when`·`filterIsInstance`) 또는 도형·이미지 쌍 열거(ViewModel·controller·선택 상태의 나란한 나열) 신설·제거 | [element 종류 추가 가이드](/Docs/Guidelines/element종류추가가이드) 해당 행 |
 | 문서 파일 이동·개명·폐기 | [Archives 인덱스](/Docs/Archives) 등재 + 문서 게이트 실행으로 링크·등재 잔존 검증 |
-| 문서 규약 변경 (템플릿·등급 표기·앵커 형식·트리거 표) | [Spec 템플릿](/Docs/Specs/spec-template)·[ADR 템플릿](/Docs/Decisions/adr-template) + 문서 게이트(`Docs/docs_gate.py`)의 검사 규칙(원장 검사는 `Docs/adr_ledger.py`) + **본 표(파생본)** |
+| 문서 규약 변경 (템플릿·등급 표기·앵커 형식·트리거 표) | [Spec 템플릿](/Docs/Specs/spec-template)·[ADR 템플릿](/Docs/Decisions/adr-template) + 문서 게이트(`docs/Docs/docs_gate.py`)의 검사 규칙(원장 검사는 `docs/Docs/adr_ledger.py`) + **본 표(파생본)** |
 
 표에 **없는** 변경(클래스 내부 구조·알고리즘 상세·비공개 시그니처)은 문서 갱신 의무가 없다 — 3층(KDoc·테스트)이 코드와 함께 갱신된다. 이 비대칭이 유지비용 절감의 본체다.
 

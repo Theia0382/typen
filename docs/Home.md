@@ -25,5 +25,5 @@ Docunote 는 Android 태블릿 전용 하이브리드 노트 앱이다. 구조�
 
 ## 저장소
 
-- 코드: [docunote](https://gitlab.starpiece.net/docunote/docunote)
-- Wiki: [docunote.wiki](https://gitlab.starpiece.net/docunote/docunote.wiki)
+- 코드 · 문서: [docunote](https://gitlab.starpiece.net/docunote/docunote) — 이 Wiki 의 원본은 코드 저장소의 `docs/` 다. 문서는 코드와 같은 브랜치에서 고치고 `dev` 로 merge 된다
+- Wiki: [docunote.wiki](https://gitlab.starpiece.net/docunote/docunote.wiki) — `dev` 의 `docs/` 를 그대로 옮긴 읽기 전용 미러다. push 때 게시되므로 진행 중인 이슈의 문서는 merge 와 게시 전까지 여기 나타나지 않는다. 이 저장소에 직접 커밋하지 않는다 — 다음 게시가 멈춘다

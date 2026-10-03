@@ -33,14 +33,14 @@
 채택: 구성 **B** · 디렉터리 **B `docs/`** · 링크 **A**.
 
 1. 워크스페이스 루트 `/path/to/Docunote` 자체가 코드 저장소 루트다 — 경로가 그대로라 세션 · memory · sandbox 설정 경로가 유지된다
-2. Wiki 의 전체 이력을 경로 재작성(`git-filter-repo --to-subdirectory-filter docs`)으로 코드 저장소 `docs/` 아래로 가져와 `--allow-unrelated-histories` merge 로 합친다. 커밋 hash 는 새로 생기고 옛 hash 는 Wiki 저장소에서 계속 유효하다. 기존 `docs/recovery/` 는 그대로 함께 둔다
+2. Wiki 의 전체 이력을 경로 재작성(`git-filter-repo --to-subdirectory-filter docs`)으로 코드 저장소 `docs/` 아래로 가져와 `--allow-unrelated-histories` merge 로 합친다. 커밋 hash 는 새로 생기고 옛 hash 는 Wiki 저장소에서 계속 유효하다. 코드 저장소에 따로 있던 `docs/recovery/` 절차서는 동결 사료로 `docs/Docs/Archives/QA/` 에 옮기고, Wiki 의 `.gitignore`(`__pycache__/` · `*.pyc`)는 루트 `.gitignore` 가 대신하므로 지운다
 3. GitLab Wiki 는 단방향 미러 게시 대상이다 — 로컬 스크립트가 `dev` 의 `docs` tree 를 Wiki 원격 `main` 의 자식 커밋으로 만들어 push 한다(사용자 실행). 가져온 뒤에는 Wiki 저장소에 직접 커밋하지 않고, 미러는 원격 `main` 의 tree 가 마지막으로 게시한 tree 와 같은지 점검해 다르면 중단한다
 4. 문서 링크는 Gollum 절대 형식(`/Docs/…` · `/Worklogs/…`, 확장자 없음)을 유지한다. 읽는 화면은 GitLab Wiki 이고, 로컬에서는 `/Docs/X` → `docs/Docs/X.md` 로 대응한다
 5. `.claude/` · `CLAUDE.md` · `.mcp.json` 은 루트 안 `.claude.git` 을 git 디렉터리로 쓰는(`core.worktree` = 루트) 비공개 저장소가 추적한다. 공개 `.gitignore` 가 이들과 `.envrc` 를 무시하고, `.claude.git` 은 코드 저장소의 `.git/info/exclude` 로 제외한다
 6. 이슈별 worktree 는 루트 안 `.worktrees/{ISSUE}/` 에 둔다 — sandbox 쓰기 범위 안
 7. 에이전트 memory 는 `.claude/memory` 에 둔다(설정 `autoMemoryDirectory` 의 절대 경로)
 
-`docs/` 는 관례적 이름을 따른 사용자 선택이다 — `docs/Docs/` 이름 겹침과 `docs/recovery/` 의 Wiki 게시를 감수한다. 링크를 유지하는 것은 미러로 GitLab Wiki 가 계속 읽는 화면으로 남아 기존 링크가 그대로 동작하고, 수정 0 으로 Worklog 불변 원칙 · 문서 게이트의 링크 검사를 건드리지 않기 때문이다.
+`docs/` 는 관례적 이름을 따른 사용자 선택이다 — `docs/Docs/` 이름 겹침을 감수하고, `docs/recovery/` 가 Wiki 트리 밖 파일로 게시되는 문제는 그 절차서를 Archives 로 옮겨 없앤다. 링크를 유지하는 것은 미러로 GitLab Wiki 가 계속 읽는 화면으로 남아 기존 링크가 그대로 동작하고, 수정 0 으로 Worklog 불변 원칙 · 문서 게이트의 링크 검사를 건드리지 않기 때문이다.
 
 ## Consequences
 
@@ -53,7 +53,7 @@
 - (−) 루트 기본 검색이 `.gitignore` 를 따라 `.claude/` 를 빼고 `docs/` 를 넣는다 — 에이전트 지시는 검색 경로를 명시한다
 - (−) 루트의 공개 `.gitignore` 가 비공개 저장소에도 적용되어 새 비공개 파일은 `git add -f` 로만 추가된다 — 커밋 스크립트가 비공개 허용 목록으로 새 파일을 열거해 담는다
 - (−) 가져오기부터 첫 미러까지 Wiki 저장소가 동결된다 — 그 사이 Wiki 직접 커밋은 미러 점검이 막는다
-- 귀결: 공개 `.gitignore` 의 `!.*` 행은 `.git/info/exclude` 를 무효로 만들므로 지운다. `docs/recovery/real-device-verification.md` 가 Wiki 페이지로도 게시된다
+- 귀결: 공개 `.gitignore` 의 `!.*` 행은 `.git/info/exclude` 를 무효로 만들므로 지운다. `docs/` 아래는 전부 Wiki 문서 체계(문서 게이트 대상)다 — 옛 `docs/recovery/real-device-verification.md` 는 `Docs/Archives/QA/recovery-chain-real-device-verification.md` 사료가 된다
 - 귀결: Wiki `main` 공유가 사라져 병행 이슈의 ADR 번호가 merge 전까지 서로 보이지 않는다 — [ADR-0184](/Docs/Decisions/ADR-0184-병행이슈ADR번호의전브랜치스캔배정). merge 뒤 dev 에 쓰던 Issue Worklog 는 dev 직접 커밋이 된다 — [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정)
 
 ## 근거 기록

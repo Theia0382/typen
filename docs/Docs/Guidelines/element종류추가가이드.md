@@ -138,7 +138,7 @@ B4 ~ B20 은 대부분 도형 · 이미지를 나란히 나열하는 코드(쌍 
 - **K3 — 세 종류 동시 언급**: 한 줄에 손글씨 · 도형 · 이미지를 모두 언급한 줄. 모든 새 종류의 갱신 후보다.
 - **K2 — 도형 · 이미지 쌍 열거**: 도형과 이미지를 나란히 적은 줄. 프로필 B 새 종류의 갱신 후보다.
 
-Wiki 저장소 루트에서 실행한다. ADR 원장(결정 기록이라 갱신 대상이 아니다)과 이 문서 자신은 제외한다.
+코드 저장소의 `docs/` 를 작업 디렉터리로 실행한다(`git -C <저장소 루트>/docs grep …` — pathspec 은 `docs/` 기준이다). ADR 원장(결정 기록이라 갱신 대상이 아니다)과 이 문서 자신은 제외한다.
 
 ```bash
 # K3
@@ -161,7 +161,7 @@ git -c core.quotePath=false grep -nE '도형 ?[·/,] ?이미지|Shape ?[/·] ?Im
 - [dnote Spec](/Docs/Specs/dnote/dnote-format-spec) · [domain-model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) · [editor Spec](/Docs/Specs/editor/docunote-editor-spec) · [export Spec](/Docs/Specs/export/docunote-export-spec) · [foundation Spec](/Docs/Specs/foundation/docunote-foundation-spec) · [gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) · [handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec)
 - [image Spec](/Docs/Specs/image/docunote-image-spec) · [layout-engine Spec](/Docs/Specs/layout-engine/docunote-layout-engine-spec) · [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) · [shape Spec](/Docs/Specs/shape/docunote-shape-spec) · [ui-assembly Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec)
 
-같은 두 정규식을 워크스페이스 규정 문서(`.claude/product.md` · `.claude/tech-stack.md` · `.claude/structure.md`)와 코드 KDoc(`app/src/`)에도 적용해 갱신 후보를 찾는다.
+같은 두 정규식을 비공개 설정 저장소의 규정 문서(`.claude/product.md` · `.claude/tech-stack.md` · `.claude/structure.md`)와 코드 KDoc(`app/src/`)에도 적용해 갱신 후보를 찾는다.
 
 ## 8. 관련 문서 [위임]
 
