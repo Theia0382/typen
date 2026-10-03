@@ -27,13 +27,16 @@
   추적 목록은 `git ls-files -z` 로 얻는다 (`-z` 없이는 한글 파일명이 8진 이스케이프로 나온다).
   git 이 아닌 루트는 파일시스템 목록으로 대체한다. 입력이 0건이면 구조 오류다.
 
-사용법
+사용법 (코드 저장소 루트 기준 — Wiki 트리는 docs/)
 ------
-  python3 Docs/adr_ledger.py --write       # Decisions.md 생성 영역 갱신
-  python3 Docs/adr_ledger.py --check       # 생성 영역이 최신인지 확인 (다르면 exit 1)
-  python3 Docs/adr_ledger.py --self-test   # 픽스처로 생성 규칙 검증
+  python3 docs/Docs/adr_ledger.py --next        # 다음 ADR 번호 (작업 트리 ∪ 로컬 모든 브랜치의 최대 + 1)
+  python3 docs/Docs/adr_ledger.py --write       # Decisions.md 생성 영역 갱신
+  python3 docs/Docs/adr_ledger.py --check       # 생성 영역이 최신인지 확인 (다르면 exit 1)
+  python3 docs/Docs/adr_ledger.py --self-test   # 픽스처로 생성 규칙 검증
 
-등재 절차: ADR 파일을 만들고 원장 표에 행(번호 칸 + 주제 · 등재 사유 칸)을 쓴 뒤 `--write`.
+등재 절차: 번호는 등재 직전 `--next` 로 정한다 — 병행 이슈의 ADR 은 merge 전까지 각자의 topic
+브랜치에만 있어 작업 트리만 보면 같은 번호를 잡는다. ADR 파일을 만들고 원장 표에 행(번호 칸 + 주제 ·
+등재 사유 칸)을 쓴 뒤 `--write`.
 또는 ADR 파일을 `git add` 하고 `--write` 로 빈 행을 받은 뒤 수기 칸을 채워 다시 `--write`.
 원장 정합 검사는 문서 게이트 G9 가 `check()` 로 수행한다.
 """
@@ -332,6 +335,41 @@ def _git_tracked_adrs(wiki_root):
         if p.startswith(DECISIONS_DIR + "/") and "/" not in p[len(DECISIONS_DIR) + 1:]:
             names.add(p[len(DECISIONS_DIR) + 1:])
     return names
+
+
+def next_number(wiki_root):
+    """다음 ADR 번호 = 작업 트리와 로컬 모든 브랜치(`refs/heads/*`)의 ADR 최대 번호 + 1.
+
+    병행 이슈의 ADR 은 merge 전까지 각자의 topic 브랜치에만 있다 — 작업 트리만 보면 같은 번호를
+    잡는다. git 이 아니거나 git 이 실패하면 작업 트리만으로 계산하고 경고를 붙인다.
+    반환: (번호, 근거 문자열, 경고 목록)
+    """
+    best, basis, warnings = 0, "없음", []
+    d = os.path.join(wiki_root, DECISIONS_DIR)
+    for fn in (os.listdir(d) if os.path.isdir(d) else []):
+        m = ADR_FILE_RE.match(fn)
+        if m and int(m.group(1)) > best:
+            best, basis = int(m.group(1)), "작업 트리 — %s/%s" % (DECISIONS_DIR, fn)
+    try:
+        r = subprocess.run(["git", "-C", wiki_root, "for-each-ref", "--format=%(refname)", "refs/heads"],
+                           capture_output=True)
+        refs = r.stdout.decode("utf-8", errors="replace").split() if r.returncode == 0 else None
+    except (OSError, ValueError):
+        refs = None
+    if refs is None:
+        warnings.append("경고: git 저장소가 아니거나 git 을 실행할 수 없다 — 작업 트리만 보고 정했다")
+        return best + 1, basis, warnings
+    for ref in refs:
+        r = subprocess.run(["git", "-C", wiki_root, "ls-tree", "-z", "--name-only", ref, "--", DECISIONS_DIR + "/"],
+                           capture_output=True)
+        if r.returncode != 0:
+            warnings.append("경고: %s 를 읽지 못했다 — 이 브랜치는 빼고 정했다" % ref)
+            continue
+        for p in r.stdout.decode("utf-8", errors="replace").split("\0"):
+            m = ADR_FILE_RE.match(os.path.basename(p))
+            if m and int(m.group(1)) > best:
+                best, basis = int(m.group(1)), "%s — %s" % (ref, p)
+    return best + 1, basis, warnings
 
 
 def load_adrs(wiki_root, row_nums=frozenset(), notices=None):
@@ -982,14 +1020,23 @@ def self_test():
 def main(argv=None):
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description="Docunote ADR 원장 인덱스 생성기")
-    ap.add_argument("--wiki-root", default=os.path.dirname(here), help="Wiki 저장소 루트")
+    ap.add_argument("--wiki-root", default=os.path.dirname(here), help="Wiki 트리 루트 (코드 저장소의 docs/)")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--write", action="store_true", help="Decisions.md 생성 영역을 갱신한다")
     g.add_argument("--check", action="store_true", help="생성 영역이 최신인지 확인한다 (다르면 exit 1)")
+    g.add_argument("--next", action="store_true",
+                   help="다음 ADR 번호를 출력한다 (작업 트리 ∪ 로컬 모든 브랜치의 최대 + 1)")
     g.add_argument("--self-test", action="store_true", help="픽스처로 생성 규칙을 검증한다")
     args = ap.parse_args(argv)
     if args.self_test:
         return self_test()
+    if args.next:
+        num, basis, warnings = next_number(args.wiki_root)
+        print("%04d" % num)
+        print("근거: 최대 번호 — %s" % basis)
+        for w in warnings:
+            print(w)
+        return 0
     if args.write:
         return write_ledger(args.wiki_root)
     return check_ledger(args.wiki_root)
