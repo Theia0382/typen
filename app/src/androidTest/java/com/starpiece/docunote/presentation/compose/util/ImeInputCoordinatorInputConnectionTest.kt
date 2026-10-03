@@ -63,15 +63,20 @@ import org.junit.runner.RunWith
  *
  * # 실행 게이트
  *
- * 실 디바이스(삼성 HoneyBoard 바인딩)에서 클래스 단위 전건 통과가 확인된 마지막 실행은
- * 2026-09-08 이다 — `am instrument -e class …ImeInputCoordinatorInputConnectionTest` →
- * `OK (6 tests)`. 그 뒤 이 하니스의 조립 코드와 [ImeInputCoordinator] · 그 판정 함수
- * (`ImeBufferGuards.kt` 의 편집 건전성 판정과 재동기 판정)가 바뀌었고, instrumented 테스트는
- * 정기적으로 실행되지 않으므로 현재 코드 기준의 기기 통과는 확인되지 않은 상태다. 기기가
- * 붙지 않은 환경에서는 instrumented 실행 자체가 불가하므로 그 환경에서 확인되는 것은
- * **androidTest 컴파일 게이트**까지다. 이 프로젝트 최초의 IME 관련 androidTest 다 — 기존
- * `EditorImeFocusOwnershipTest.kt` 는 `androidTest` 가 아니라 `src/test` 의 Robolectric
- * 노드 테스트라 실 `InputConnection` 을 구동하지 않는다.
+ * 실 디바이스에서 클래스 단위 전건 통과가 확인된 마지막 실행은 2026-10-03 이다 — SM-X910
+ * (Android 16)에서 `am instrument -e class …ImeInputCoordinatorInputConnectionTest` 를 기본
+ * 입력기만 바꿔 가며 돌렸다. 삼성 HoneyBoard 5.9.30.97 바인딩 3회, Gboard 18.4.1 바인딩 15회
+ * (평소 상태 10회 — 그중 첫 회는 입력기 전환 직후라 Gboard 의 입력 뷰 생성이 첫 케이스 실행과
+ * 겹쳤다 — 와, 입력기 프로세스를 강제 종료해 콜드 시작시킨 5회)가 모두 `OK (6 tests)` 였다.
+ * 여섯 케이스(IC-1 · IC-2 · IC-3 · IC-4 · IC-6 · IC-7) 각각 통과했고 실패 · 건너뜀은 0 이다.
+ * instrumented 테스트는 정기적으로 실행되지 않으므로, 그 뒤 이 하니스의 조립 코드나
+ * [ImeInputCoordinator] · 그 판정 함수(`ImeBufferGuards.kt` 의 편집 건전성 판정과 재동기 판정)
+ * · 입력기가 바뀌면 다시 돌리기 전까지 기기 통과는 확인되지 않는다. 기기가 붙지 않은
+ * 환경에서는 instrumented 실행 자체가 불가하므로 그 환경에서 확인되는 것은 **androidTest
+ * 컴파일 게이트**까지다. 실 `InputConnection` 을 구동하는 유일한 androidTest 다 —
+ * `app/src/androidTest` 에서 `onCreateInputConnection` · `setComposingText` · `commitText` 를
+ * 호출하는 곳은 이 파일뿐이고, `EditorImeFocusOwnershipTest.kt` 는 `androidTest` 가 아니라
+ * `src/test` 의 Robolectric 노드 테스트라 실 `InputConnection` 을 구동하지 않는다.
  *
  * # 재현 범위와 한계
  *
@@ -87,13 +92,33 @@ import org.junit.runner.RunWith
  *
  * 본 하니스가 [obtainRealInputConnection] 으로 얻는 `InputConnection` 은 시스템 IMM 핸드셰이크
  * 밖에서 직접 취득한 것이라, editor 세션에 대해 **하니스 자신이 제2 writer** 다. 디바이스에
- * 바인딩된 실 IME 는 같은 세션의 selection/composition 통보(`onUpdateSelection`)를 받으므로,
- * 자기가 만들지 않은 조합 구간을 보면 `finishComposingText` 로 방어적 리셋을 건다. 따라서 조합
- * 시퀀스를 구성하는 케이스(IC-1)는 중간 상태가 통보되지 않도록 `beginBatchEdit`/`endBatchEdit`
- * 로 원자화한다. 그 대가로 조합 구간 안의 치환(자모→음절)이 실 `InputConnection` 을 거쳐 호출마다
- * coordinator 에 전달되는 구간은 이 하니스가 관측하지 않는다 — 그 구간은 바인딩된 IME 가 없어
- * 원자화가 필요 없는 Robolectric 클래스 `ImeInputCoordinatorRealInputConnectionComposingTest` 가
- * 지킨다.
+ * 바인딩된 입력기는 같은 세션의 selection/composition 통보(`onUpdateSelection`)를 받으므로,
+ * 하니스가 연 조합 구간에 반응할 수 있다. 반응은 입력기마다 다르다(위 실행 게이트의 측정):
+ *
+ * - **삼성 HoneyBoard** 는 조합 통보를 받을 때마다 수 ms 안에 `finishComposingText` 로 조합을
+ *   닫는다. 매번 그렇게 하는 결정적 반응이다.
+ * - **Gboard** 는 평소에는 조합을 닫거나 지우지 않는다. 다만 입력 뷰를 처음 만드는 콜드 시작
+ *   중에는 통보에 대한 첫 반응이 수십~수백 ms 늦어진다. 배치 없이 조합을 나눠 연 시퀀스에서
+ *   그 늦은 반응이 아직 열린 조합에 닿은 1회는 조합 텍스트가 지워져 문서가 비었다(평소 상태
+ *   0/8 · 콜드 시작 1/2). 지운 쪽은 Gboard 로 보지만, 어떤 `InputConnection` 호출이었는지는
+ *   특정되지 않았다.
+ *
+ * 따라서 조합 시퀀스를 구성하는 케이스(IC-1)는 조합 중간 상태가 통보되지 않도록
+ * `beginBatchEdit`/`endBatchEdit` 로 원자화한다. 그 필요는 HoneyBoard 에서 실증됐다. Gboard 의
+ * 콜드 시작 개입을 배치가 막는지는 확인되지 않았다. 그 대가로 조합 구간 안의 치환(자모→음절)이
+ * 실 `InputConnection` 을 거쳐 호출마다 coordinator 에 전달되는 구간은 이 하니스가 관측하지
+ * 않는다 — 그 구간은 바인딩된 IME 가 없어 원자화가 필요 없는 Robolectric 클래스
+ * `ImeInputCoordinatorRealInputConnectionComposingTest` 가 지킨다.
+ *
+ * 이 하니스가 판별하지 않는 것(known limitation):
+ *
+ * - 단언은 문서 문단과 버퍼만 본다. 그래서 입력기마다 다른 내부 경로(조합을 닫는 주체, 값
+ *   변경이 coordinator 에 도착하는 건수)는 가리지 않는다 — IC-3 · IC-6 이 입력기에 따라 다른
+ *   경로로 같은 단언에 도달한다.
+ * - 기대 에코 억제(`verdict=SuppressEcho`)는 어느 입력기 바인딩에서도 발화하지 않는다(위 측정
+ *   18회 모두 0건). 억제 발화의 실증은 실기기 manual 로그가 담당한다.
+ * - Gboard 콜드 시작이 IC-1 의 열린 조합 창 중 느린 쪽과 겹치는 조건은 시험되지 않았다(IC-1
+ *   KDoc 참조).
  */
 @RunWith(AndroidJUnit4::class)
 class ImeInputCoordinatorInputConnectionTest {
@@ -259,14 +284,26 @@ class ImeInputCoordinatorInputConnectionTest {
      * **배치가 필요한 이유(제2 writer 전제)**: 이 하니스는 [obtainRealInputConnection] 이
      * `View.onCreateInputConnection` 을 직접 호출해 시스템 IMM 핸드셰이크 밖에서 실
      * `InputConnection` 을 얻으므로, editor 세션에 대해 하니스 자신이 제2 writer 다. 디바이스에
-     * 바인딩된 실 IME(삼성 HoneyBoard)는 같은 세션의 selection/composition 통보
-     * (`onUpdateSelection`)를 받으며, 자기가 만들지 않은 조합 구간을 보면 `finishComposingText`
-     * 로 방어적 리셋을 건다. 이 배치 없이 두 `setComposingText` 를 개별 블록으로 나눠 호출하면
-     * 첫 호출("ㄱ")이 flush 되는 순간 그 통보가 나가고, 실 IME 의 리셋이 조합 구간을 닫아 두 번째
-     * 호출("가")이 REPLACE 가 아니라 INSERT 로 적용된다 — 문서가 "가" 가 아니라 "ㄱ가" 가 된다.
-     * 배치로 묶으면 중간 상태가 통보되지 않아 실 IME 가 반응할 계기 자체가 없고, 실 IME 가 조합을
-     * 스스로 발원할 때의 관측 순서(`HBD IIFO type:set → type:set`, 그 사이 `type:finish` 없음)와
-     * 같은 형태가 된다.
+     * 바인딩된 입력기는 같은 세션의 selection/composition 통보(`onUpdateSelection`)를 받고
+     * 하니스가 연 조합 구간에 반응할 수 있다(반응의 입력기별 차이는 클래스 KDoc "재현 범위와
+     * 한계"). 이 배치 없이 두 `setComposingText` 를 개별 블록으로 나눠 호출하면 첫 호출("ㄱ")이
+     * flush 되는 순간 그 통보가 나간다. 그 뒤의 결과는 입력기마다 다르다:
+     *
+     * - 삼성 HoneyBoard 바인딩: HoneyBoard 가 통보를 받자마자 `finishComposingText` 로 조합 구간을
+     *   닫아 두 번째 호출("가")이 REPLACE 가 아니라 INSERT 로 적용된다 — 문서가 "가" 가 아니라
+     *   "ㄱ가" 가 된다(배치 없는 시퀀스로 3회 모두 재현). 이 배치의 근거가 이 반응이다.
+     * - Gboard 바인딩: 같은 배치 없는 시퀀스가 평소에는 통과했다. 다만 Gboard 콜드 시작과 겹친
+     *   1회는 조합 텍스트가 지워져 문서가 "" 가 됐다(10회 중 1회). 이 실패를 배치가 막는지는
+     *   확인되지 않았다(아래 단락).
+     *
+     * 배치가 없애는 것은 조합 중간 상태("ㄱ")에 대한 반응이지 반응 자체가 아니다. 배치 flush 뒤의
+     * "가" 조합도 통보되며, HoneyBoard 는 그것도 수 ms 안에 닫는다 — 닫히는 값이 이미 "가" 라
+     * 결과가 맞을 뿐이다. Gboard 는 평소 그 통보에 반응하되 조합을 건드리지 않는다. 블록 1
+     * (`endBatchEdit`) 뒤 블록 2(`finishComposingText`)까지 "가" 조합이 열려 있으며, Gboard
+     * 바인딩에서 그 창은 측정 15회 중 12회가 36~39ms, 3회(모두 평소 상태)가 250~279ms 였다
+     * (HoneyBoard 바인딩에서는 HoneyBoard 가 수 ms 안에 닫아 창이 남지 않는다). Gboard 콜드
+     * 시작이 그 느린 창과 겹치는 조건은 시험되지 않았다 — 콜드 시작이 겹친 6회는 모두 빠른
+     * 창이었고, 늦어진 Gboard 의 첫 반응은 조합이 닫힌 뒤에 도착했다.
      *
      * **이 케이스가 고정하지 않는 것**: 배치는 두 `setComposingText` 를 단일 `onValueChange` 로
      * 접으므로 coordinator 가 보는 diff 는 `ImeTextDiff.InsertText("가")` 하나뿐이다 — 조합 구간
@@ -303,8 +340,11 @@ class ImeInputCoordinatorInputConnectionTest {
      * [ImeInputCoordinator.onImeValueChange] diff 를 거쳐 문서에서 문자를 제거한다.
      *
      * `commitText` 는 조합 구간을 열지 않고 즉시 커밋하므로(composing 상태 자체가 존재하지 않음),
-     * IC-1 이 배치로 막는 실 IME 의 방어적 리셋 위험이 이 케이스에는 구조적으로 없다 — 배치 없이
-     * 성립하는 것은 우연이 아니라 조합 구간 부재라는 이유다.
+     * 바인딩된 입력기가 하니스가 연 조합 구간에 개입하는 위험(클래스 KDoc "재현 범위와 한계")이
+     * 이 케이스에는 성립하지 않는다 — 배치 없이 성립하는 것은 우연이 아니라 조합 구간 부재라는
+     * 이유다. 관측 범위로 말하면, HoneyBoard 의 즉시 닫기는 닫을 조합이 없어 일어나지 않고,
+     * Gboard 콜드 시작 중의 삭제도 관측된 1회는 열린 조합을 대상으로 했다. 이 케이스는 측정한
+     * 두 입력기 바인딩 모두에서 통과했다.
      */
     @Test
     fun ic2_realInputConnection_deleteSurroundingText_removesCommittedCharacter() {
@@ -330,17 +370,25 @@ class ImeInputCoordinatorInputConnectionTest {
      * DOWN/UP)` 를 한 블록에 묶고 메인 루퍼를 한 번 소진시킨다. `endBatchEdit` 은 별도 블록에서
      * 뒤늦게 flush 된다.
      *
-     * **실 IME 바인딩 아래의 실제 경로**: 이 케이스가 통과하는 경로는 `finalizeComposingIfActive`
-     * 의 text 보존 close 를 거치지 않는다 — 최초 `setComposingText` flush 직후 2ms 만에
-     * composition 이 `set→null` 로 전이한다(`diff=NoChange`). 하니스가 제2 writer 로 연 조합
-     * 구간을 실 IME 가 세션 통보로 보고 `finishComposingText` 로 닫은 것이며(IC-1 이 배치로 막는
-     * 것과 같은 반응), 이 전이는 `begin → finishComposingText → sendKeyEvent` 블록보다 앞선다.
-     * 따라서 그 블록 안의 `finalizeComposingIfActive` 는 `composing=false staged=false` 로
-     * no-op 이고, 뒤이은 `resetBuffer` 가 `arms=true` 로 무장하는 근거는 그 no-op 이 아니라 IME
-     * 발 close 가 이미 세운 `closedComposingText` staging 이다 — text 보존 close 는 일어나되
-     * 주체가 `finalizeComposingIfActive` 가 아니다. 최종 단언(문단 분리 + 버퍼 공백)은 이
-     * 경로에서도 성립한다: Enter 라우팅의 `InsertParagraphBreak` dispatch 는 no-op 여부와 무관
-     * 하게 진행되고, `resetBuffer` 의 무장은 어느 close 가 staging 을 세웠든 동일하다.
+     * **입력기 바인딩 아래의 실제 경로**: 조합을 누가 닫느냐가 입력기마다 다르다.
+     *
+     * - 삼성 HoneyBoard 바인딩: 이 케이스가 통과하는 경로는 `finalizeComposingIfActive` 의 text
+     *   보존 close 를 거치지 않는다 — 최초 `setComposingText` flush 직후 2~3ms 만에 composition 이
+     *   `set→null` 로 전이한다(`diff=NoChange`). 하니스가 제2 writer 로 연 조합 구간을
+     *   HoneyBoard 가 세션 통보로 보고 `finishComposingText` 로 닫은 것이며(IC-1 의 배치 근거와
+     *   같은 반응), 이 전이는 `begin → finishComposingText → sendKeyEvent` 블록보다 앞선다.
+     *   따라서 그 블록 안의 `finalizeComposingIfActive` 는 `composing=false staged=false` 로
+     *   no-op 이고, 뒤이은 `resetBuffer` 가 `arms=true` 로 무장하는 근거는 그 no-op 이 아니라
+     *   HoneyBoard 발 close 가 이미 세운 `closedComposingText` staging 이다 — text 보존 close 는
+     *   일어나되 주체가 `finalizeComposingIfActive` 가 아니다.
+     * - Gboard 바인딩: Gboard 는 이 조합을 닫지 않으므로 블록 2 에 들어설 때까지 조합이 열려
+     *   있다. 그 블록 안의 `finalizeComposingIfActive` 가 `composing=true staged=true` 로 text
+     *   보존 close 를 하고(`set→null`), 뒤이은 `resetBuffer` 가 그 staging 으로 `arms=true`
+     *   무장한다.
+     *
+     * 최종 단언(문단 분리 + 버퍼 공백)은 두 경로 모두에서 성립한다: Enter 라우팅의
+     * `InsertParagraphBreak` dispatch 는 close 주체와 무관하게 진행되고, `resetBuffer` 의 무장은
+     * 어느 close 가 staging 을 세웠든 동일하다.
      *
      * **함수명 "SuppressesEcho" 의 범위**: 이 케이스가 고정하는 것은 배치 경계를 넘나드는 키
      * 선행 순서에서도 문단 분리와 버퍼 무장이 성립한다는 것이지 에코 억제 발화 자체가 아니다 —
@@ -412,6 +460,9 @@ class ImeInputCoordinatorInputConnectionTest {
      * 직접 커밋한다 — 키 채널이 아니라 텍스트 채널로 개행이 도착하는 경로(Gboard 관측형)이며,
      * 도메인 개행 정규화(`InsertText("\n")` → `InsertParagraphBreak` 분해)가 문단을 분리하고
      * dispatch 루프 말미의 문단 경계 횡단 재동기가 버퍼를 비운다.
+     *
+     * 이름의 "Gboard 형" 은 개행이 텍스트 채널로 도착하는 채널 모양을 가리키며, 바인딩된 입력기와
+     * 무관하다 — 이 케이스는 삼성 HoneyBoard · Gboard 바인딩 모두에서 통과했다.
      */
     @Test
     fun ic6_gboardTextChannelNewline_commitTextSplitsParagraphAndResyncsBuffer() {
