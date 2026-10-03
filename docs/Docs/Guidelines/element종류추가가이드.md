@@ -138,11 +138,11 @@ B4 ~ B20 은 대부분 도형 · 이미지를 나란히 나열하는 코드(쌍 
 - **K3 — 세 종류 동시 언급**: 한 줄에 손글씨 · 도형 · 이미지를 모두 언급한 줄. 모든 새 종류의 갱신 후보다.
 - **K2 — 도형 · 이미지 쌍 열거**: 도형과 이미지를 나란히 적은 줄. 프로필 B 새 종류의 갱신 후보다.
 
-코드 저장소의 `docs/` 를 작업 디렉터리로 실행한다(`git -C <저장소 루트>/docs grep …` — pathspec 은 `docs/` 기준이다). ADR 원장(결정 기록이라 갱신 대상이 아니다)과 이 문서 자신은 제외한다.
+코드 저장소의 `docs/` 를 기준으로 실행한다 — pathspec 이 `docs/` 기준이라 저장소 루트에서 `-C` 없이 실행하면 적중이 0 이 된다. ADR 원장(결정 기록이라 갱신 대상이 아니다)과 이 문서 자신은 제외한다.
 
 ```bash
 # K3
-git -c core.quotePath=false grep -nE \
+git -C <저장소 루트>/docs -c core.quotePath=false grep -nE \
   -e '(StrokeElement|Stroke|스트로크|손글씨)' --and \
   -e '(ShapeElement|Shape|도형)' --and \
   -e '(ImageElement|Image|이미지)' \
@@ -150,7 +150,7 @@ git -c core.quotePath=false grep -nE \
      ':!Docs/Decisions.md' ':!Docs/Specs/spec-template.md' ':!Docs/Guidelines/element종류추가가이드.md'
 
 # K2
-git -c core.quotePath=false grep -nE '도형 ?[·/,] ?이미지|Shape ?[/·] ?Image|shape ?[/·] ?image' \
+git -C <저장소 루트>/docs -c core.quotePath=false grep -nE '도형 ?[·/,] ?이미지|Shape ?[/·] ?Image|shape ?[/·] ?image' \
   -- Home.md _Sidebar.md Docs.md 'Docs/*.md' ':!Docs/Archives/*' ':!Docs/Decisions/*' \
      ':!Docs/Decisions.md' ':!Docs/Specs/spec-template.md' ':!Docs/Guidelines/element종류추가가이드.md'
 ```

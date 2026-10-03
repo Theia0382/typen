@@ -40,7 +40,7 @@
 6. 이슈별 worktree 는 루트 안 `.worktrees/{ISSUE}/` 에 둔다 — sandbox 쓰기 범위 안
 7. 에이전트 memory 는 `.claude/memory` 에 둔다(설정 `autoMemoryDirectory` 의 절대 경로)
 
-`docs/` 는 관례적 이름을 따른 사용자 선택이다 — `docs/Docs/` 이름 겹침을 감수하고, `docs/recovery/` 가 Wiki 트리 밖 파일로 게시되는 문제는 그 절차서를 Archives 로 옮겨 없앤다. 링크를 유지하는 것은 미러로 GitLab Wiki 가 계속 읽는 화면으로 남아 기존 링크가 그대로 동작하고, 수정 0 으로 Worklog 불변 원칙 · 문서 게이트의 링크 검사를 건드리지 않기 때문이다.
+`docs/` 는 관례적 이름을 따른 사용자 선택이다 — `docs/Docs/` 이름 겹침을 감수하고, 원래 Wiki 밖에 있던 `docs/recovery/` 가 문서 체계(`Docs/` · `Worklogs/`) 밖 Wiki 페이지로 게시되는 문제는 그 절차서를 Archives 로 옮겨 없앤다. 링크를 유지하는 것은 미러로 GitLab Wiki 가 계속 읽는 화면으로 남아 기존 링크가 그대로 동작하고, 수정 0 으로 Worklog 불변 원칙 · 문서 게이트의 링크 검사를 건드리지 않기 때문이다.
 
 ## Consequences
 
@@ -53,7 +53,7 @@
 - (−) 루트 기본 검색이 `.gitignore` 를 따라 `.claude/` 를 빼고 `docs/` 를 넣는다 — 에이전트 지시는 검색 경로를 명시한다
 - (−) 루트의 공개 `.gitignore` 가 비공개 저장소에도 적용되어 새 비공개 파일은 `git add -f` 로만 추가된다 — 커밋 스크립트가 비공개 허용 목록으로 새 파일을 열거해 담는다
 - (−) 가져오기부터 첫 미러까지 Wiki 저장소가 동결된다 — 그 사이 Wiki 직접 커밋은 미러 점검이 막는다
-- 귀결: 공개 `.gitignore` 의 `!.*` 행은 `.git/info/exclude` 를 무효로 만들므로 지운다. `docs/` 아래는 전부 Wiki 문서 체계(문서 게이트 대상)다 — 옛 `docs/recovery/real-device-verification.md` 는 `Docs/Archives/QA/recovery-chain-real-device-verification.md` 사료가 된다
+- 귀결: 공개 `.gitignore` 의 `!.*` 행은 `.git/info/exclude` 를 무효로 만들므로 지운다. `docs/` 아래에는 Wiki 문서 체계(`Docs/` · `Worklogs/` · 진입점)만 둔다 — 옛 `docs/recovery/real-device-verification.md` 는 `Docs/Archives/QA/recovery-chain-real-device-verification.md` 사료가 된다
 - 귀결: Wiki `main` 공유가 사라져 병행 이슈의 ADR 번호가 merge 전까지 서로 보이지 않는다 — [ADR-0184](/Docs/Decisions/ADR-0184-병행이슈ADR번호의전브랜치스캔배정). merge 뒤 dev 에 쓰던 Issue Worklog 는 dev 직접 커밋이 된다 — [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정)
 
 ## 근거 기록
