@@ -478,28 +478,30 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 ### 테스트 체계
 
-8건 (주 7 · 보조 1)
+9건 (주 8 · 보조 1)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
 | [ADR-0051](/Docs/Decisions/ADR-0051-테스트가요구하는프로덕션seam허용원칙) | 테스트가 요구하는 프로덕션 seam 의 허용 원칙 (존재를 재는 소스 게이트는 실행 의미에 눈이 멀다) | Accepted | 2026-08-31 | 주 |
 | [ADR-0144](/Docs/Decisions/ADR-0144-단위테스트클래스당JVM격리와외부워치독hang상한) | 단위 테스트 클래스당 JVM 격리와 외부 워치독 hang 상한 | Accepted | 2026-09-24 | 주 |
 | [ADR-0159](/Docs/Decisions/ADR-0159-테스트규범정본의Wiki테스트전략문서소유와에이전트문서의한줄규칙링크) | 테스트 규범의 정본은 Wiki 테스트 전략 문서 | Accepted | 2026-09-29 | 주 |
-| [ADR-0160](/Docs/Decisions/ADR-0160-라인커버리지의비게이트측정과이슈종결단계측정시점) | 라인 커버리지는 게이트가 아니다 | Accepted · 부분 대체 → [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) | 2026-09-29 | 주 |
+| [ADR-0160](/Docs/Decisions/ADR-0160-라인커버리지의비게이트측정과이슈종결단계측정시점) | 라인 커버리지는 게이트가 아니다 | Accepted · 부분 대체 → [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) · [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 2026-09-29 | 주 |
 | [ADR-0161](/Docs/Decisions/ADR-0161-라인커버리지의수치목표미설정) | 라인 커버리지에 수치 목표를 두지 않는다 | Accepted | 2026-09-29 | 주 |
 | [ADR-0176](/Docs/Decisions/ADR-0176-chrome디자인정합수단에서HTML디자인프리뷰채널폐지) | chrome 디자인 정합 수단에서 HTML 디자인 프리뷰 채널 폐지 | Accepted | 2026-10-01 | 주 |
 | [ADR-0180](/Docs/Decisions/ADR-0180-조합구간Replace축실InputConnection오라클의Robolectric단독배치) | 조합 구간 Replace 축 실 InputConnection 오라클의 Robolectric 단독 배치 | Accepted | 2026-10-02 | 주 |
-| [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) | 이슈 종결 순서 | Accepted | 2026-10-03 | 보조 |
+| [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 라인 커버리지는 정기 측정하지 않는다 | Accepted | 2026-10-04 | 주 |
+| [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) | 이슈 종결 순서 | Accepted · 부분 대체 → [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 2026-10-03 | 보조 |
 
 ### 저장소 · 작업 절차
 
-3건 (주 2 · 보조 1)
+4건 (주 2 · 보조 2)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
 | [ADR-0183](/Docs/Decisions/ADR-0183-단일코드저장소통합과Wiki단방향미러) | 단일 코드 저장소 통합 | Accepted | 2026-10-03 | 주 |
-| [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) | 이슈 종결 순서 | Accepted | 2026-10-03 | 주 |
+| [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) | 이슈 종결 순서 | Accepted · 부분 대체 → [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 2026-10-03 | 주 |
 | [ADR-0184](/Docs/Decisions/ADR-0184-병행이슈ADR번호의전브랜치스캔배정) | 병행 이슈의 ADR 번호는 로컬 전 브랜치 스캔으로 정한다 | Accepted | 2026-10-03 | 보조 |
+| [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 라인 커버리지는 정기 측정하지 않는다 | Accepted | 2026-10-04 | 보조 |
 <!-- ADR-LEDGER TOPICS END -->
 
 ## 원장
@@ -667,7 +669,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0157](/Docs/Decisions/ADR-0157-PageElement종류분기의포괄갈래금지와종류집합트립와이어) | PageElement 종류 분기의 포괄 갈래 금지와 종류 집합 트립와이어 | Accepted | 2026-09-27 | 도형 · 이미지 조작, 아키텍처 · 기반 기술 | 실질 대안 3(문서만 / 거동 무변경 가드 / 조작 경로 레지스트리 리팩터) + 종류 분기 전반(domain · data · application · presentation)의 모듈 횡단 규약 + "왜 element 종류는 OCP 레지스트리가 아닌가" 는 6개월 뒤 다시 물을 결정 |
 | [ADR-0158](/Docs/Decisions/ADR-0158-element종류추가절차지식의가이드소유와유지트리거) | element 종류 추가 절차 지식의 How-to 가이드 소유와 유지 트리거 | Accepted | 2026-09-27 | 문서 체계 | 실질 대안 소유 3 + 기각 후보 1(Overview 목록 / Guidelines 가이드 / KDoc 목록 / 관련 Spec) · 유지 2(트리거 행 / 없음) + 문서 위계 · 트리거 표 횡단 + "왜 체크리스트가 Spec 이 아니라 Guidelines 에 있고 트리거 행이 있는가" 는 6개월 뒤 다시 물을 결정 |
 | [ADR-0159](/Docs/Decisions/ADR-0159-테스트규범정본의Wiki테스트전략문서소유와에이전트문서의한줄규칙링크) | 테스트 규범의 정본은 Wiki 테스트 전략 문서 | Accepted | 2026-09-29 | 테스트 체계 | 실질 대안 2(Wiki 정본 + 에이전트 쪽 한 줄 규칙 / 에이전트 쪽 정본 + Wiki 파생본 — Wiki 정본 · 에이전트 무접촉은 두 정본 방치) + 에이전트 정의 · skill · 워크플로 문서와 Wiki QA 문서를 가로지르는 규범 소유 규약 + "왜 테스트 규범은 Wiki 에 있고 에이전트 문서엔 한 줄뿐인가" 는 6개월 뒤 다시 물을 결정 |
-| [ADR-0160](/Docs/Decisions/ADR-0160-라인커버리지의비게이트측정과이슈종결단계측정시점) | 라인 커버리지는 게이트가 아니다 | Accepted · 부분 대체 → [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) | 2026-09-29 | 테스트 체계 | 실질 대안 3(AC 커버리지 정의 + 목표 삭제 / 목표 유지 · 참고 명시 / 측정 게이트) + 사용자 수정 2회(측정 · 비게이트 → 측정 시점 종결 단계) + 기술 스택 문서 품질 목표의 지위 변경 · 워크플로 종결 단계와 testing skill 횡단 + "왜 라인 커버리지는 게이트가 아니고 종결 단계에서 재나" 는 6개월 뒤 다시 물을 결정 |
+| [ADR-0160](/Docs/Decisions/ADR-0160-라인커버리지의비게이트측정과이슈종결단계측정시점) | 라인 커버리지는 게이트가 아니다 | Accepted · 부분 대체 → [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) · [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 2026-09-29 | 테스트 체계 | 실질 대안 3(AC 커버리지 정의 + 목표 삭제 / 목표 유지 · 참고 명시 / 측정 게이트) + 사용자 수정 2회(측정 · 비게이트 → 측정 시점 종결 단계) + 기술 스택 문서 품질 목표의 지위 변경 · 워크플로 종결 단계와 testing skill 횡단 + "왜 라인 커버리지는 게이트가 아니고 종결 단계에서 재나" 는 6개월 뒤 다시 물을 결정 |
 | [ADR-0161](/Docs/Decisions/ADR-0161-라인커버리지의수치목표미설정) | 라인 커버리지에 수치 목표를 두지 않는다 | Accepted | 2026-09-29 | 테스트 체계 | 실질 대안 2(목표 전부 삭제 / 도메인 계층 60% 참고 목표 유지 — 두 목표 유지는 측정 단위 없는 목표를 남겨 약함) + 설계 권장안(참고 목표 유지)과 다른 사용자 확정 + ADR-0160 이 후속 처분으로 남긴 항목의 결말이자 기술 스택 문서 · ADR-0001 동인에 오래 적혀 있던 도메인 계층 60% 목표의 폐지라 "왜 커버리지에 목표가 없나" 는 6개월 뒤 다시 물을 결정 |
 | [ADR-0162](/Docs/Decisions/ADR-0162-도형이미지배치경계의owner페이지사각형한정과포인터기준페이지전환) | 도형·이미지 배치 경계의 owner 페이지 사각형 한정 | Accepted · 부분 대체 → [ADR-0167](/Docs/Decisions/ADR-0167-리사이즈crop벽따라미끄러짐과허용영역2D투영) · [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) · [ADR-0169](/Docs/Decisions/ADR-0169-리사이즈crop벽따라미끄러짐의축기준1D풀이와튐없음보장) | 2026-09-29 | 도형 · 이미지 조작 | 실질 대안 3축(이동 경계 3개 — 자유 / 완전 이탈만 금지 / 페이지 사각형 축별 clamp · 적용 시점 2개 — 조작 중 clamp + 포인터 기준 전환 / 놓을 때 밀어 넣기 · 회전 2개 — 놓는 순간 평행 이동 / 예외 허용) + 사용자 확정 규약(ADR-0145 적용 형태 4항 요소 재귀속)의 부분 역전 + 입력 어댑터의 페이지 전환 판정 · 조작 controller 의 live 기하와 커밋 · 도메인 순수 산식을 가로지르는 규약 + "왜 도형이 페이지 끝에 걸리나 · 왜 페이지를 넘기면 한 번 움직이나 · 왜 회전은 놓을 때 움직이나" 는 6개월 뒤 다시 제기될 질문 |
 | [ADR-0163](/Docs/Decisions/ADR-0163-용지변경시도형이미지페이지안밀어넣기와손글씨로드무보정) | 용지 변경 시 도형·이미지의 페이지 안 밀어 넣기 | Accepted · 부분 대체 → [ADR-0164](/Docs/Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선) · [ADR-0168](/Docs/Decisions/ADR-0168-배치판정입력의잉크경계와선폭반영) | 2026-09-29 | 도형 · 이미지 조작, 페이지 설정 | 실질 대안 2축(용지 변경 3개 — 무보정 / 같은 명령에서 밀어 넣기 / 무보정 + 찾아 되돌리는 수단 · 기존 문서 3개 — 무처분 / 완전 이탈만 로드 정규화 / 전부 정규화) + 편집 명세의 무보정 계약 역전 + 편집 명령 · 도메인 모델 불변식 횡단 + "왜 용지를 바꾸면 도형은 움직이고 손글씨는 안 움직이나 · 왜 로드는 보정하지 않나" 는 6개월 뒤 다시 제기될 질문 |
@@ -692,7 +694,8 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0182](/Docs/Decisions/ADR-0182-ADR본문수정가능범위) | ADR 본문 수정 가능 범위 | Accepted | 2026-10-03 | 문서 체계 | 실질 대안 2개(종결 뒤 후속 기록 덧붙임 허용 / 종결 뒤 본문 완전 불변) + 형식 정정 항 2(허용 / 불허) + 사용자 확정(게이트 ① D5 = A · C-4 허용) + ADR 전건 · ADR 템플릿 · 워크스페이스 규범 · workflow skill 의 불변 규율을 가로지르는 기록 수명 규약(ADR-0016 1항 보완) + "왜 등재 뒤에도 ADR 본문이 바뀌었나 · 언제부터 고칠 수 없나 · 어디까지 덧붙일 수 있나" 는 6개월 뒤 다시 물을 결정 |
 | [ADR-0183](/Docs/Decisions/ADR-0183-단일코드저장소통합과Wiki단방향미러) | 단일 코드 저장소 통합 | Accepted | 2026-10-03 | 저장소 · 작업 절차, 문서 체계 | 실질 대안 다축(저장소 구성 2 — 세 저장소 유지 / 코드 저장소 통합 + 루트 안 비공개 설정 저장소 · Wiki 디렉터리 3 — `wiki/` / `docs/` / `docs/wiki/` · 링크 형식 3 — 현행 유지 / 참조 문서만 변환 / 전부 변환) + 사용자 확정(이슈 생성 전 확정-1 ~ 확정-9 · 게이트 ① D1 = B · D2 = A) + Wiki 전체 이력 3,555 커밋을 코드 이력에 합치고 첫 push 에 싣는 되돌리기 비싼 구조 변경 + 코드 · 문서 · 에이전트 설정 · worktree · 문서 게이트 경로를 가로지르는 저장소 규약 + "왜 Wiki 를 직접 고치지 않나 · 왜 저장소 화면에서 문서 링크가 깨지나 · 왜 `.claude` 는 git 이 둘인가" 는 6개월 뒤 다시 물을 결정 |
 | [ADR-0184](/Docs/Decisions/ADR-0184-병행이슈ADR번호의전브랜치스캔배정) | 병행 이슈의 ADR 번호는 로컬 전 브랜치 스캔으로 정한다 | Accepted | 2026-10-03 | 문서 체계, 저장소 · 작업 절차 | 실질 대안 3개(전 브랜치 스캔 / 비공개 예약 장부 / merge 때 재번호) + 사용자 확정(게이트 ① D3 = A) + 번호가 Spec · KDoc · 불변 Worklog 에 인용되어 충돌 뒤 수정이 비싼 원장 규약 + "왜 ADR 번호 예약 장부가 없나 · 번호는 어떻게 정하나" 는 6개월 뒤 다시 물을 결정 |
-| [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) | 이슈 종결 순서 | Accepted | 2026-10-03 | 저장소 · 작업 절차, 테스트 체계 | 실질 대안 2개(merge 뒤 dev 직접 커밋 예외 / merge 전 topic 커밋) + 사용자 확정(이슈 생성 전 확정-8) + ADR-0160 3항 측정 대상 문면의 부분 대체(측정 시점 · 비게이트 유지) + workflow skill · worktree skill · testing skill · 테스트 전략 문서를 가로지르는 종결 절차 + "왜 Issue Worklog 에 merge SHA 가 없나 · 왜 커버리지를 merge 전에 재나" 는 6개월 뒤 다시 물을 결정 |
+| [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) | 이슈 종결 순서 | Accepted · 부분 대체 → [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 2026-10-03 | 저장소 · 작업 절차, 테스트 체계 | 실질 대안 2개(merge 뒤 dev 직접 커밋 예외 / merge 전 topic 커밋) + 사용자 확정(이슈 생성 전 확정-8) + ADR-0160 3항 측정 대상 문면의 부분 대체(측정 시점 · 비게이트 유지) + workflow skill · worktree skill · testing skill · 테스트 전략 문서를 가로지르는 종결 절차 + "왜 Issue Worklog 에 merge SHA 가 없나 · 왜 커버리지를 merge 전에 재나" 는 6개월 뒤 다시 물을 결정 |
+| [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 라인 커버리지는 정기 측정하지 않는다 | Accepted | 2026-10-04 | 테스트 체계, 저장소 · 작업 절차 | 실질 대안 3축 각 3개(정기 측정 — 폐지 · 요청 시 진단 / 완료 판정 실행 뒤 리포트만 / 현행 유지 + 비용 최적화 · JaCoCo agent — 상시 부착 범위 무한정 / 기본 꺼짐 + property / 상시 부착 + 앱 패키지 한정 · dev 기준 문서 게이트 — merge-tree 결과의 임시 디렉터리 / 게이트 전용 시험 merge worktree / 폐지) + 사용자 확정(선택지 A — "A, DOCUNOTE-319로 진행해." · 승인 게이트 ① 의 범위 확장 승인) + ADR-0160 3항 나머지 · ADR-0185 2항 일부의 부분 대체 + workflow skill · worktree skill · testing skill · 테스트 전략 · 테스트 실행 정책 · 빌드 결선을 가로지르는 종결 절차와 테스트 실행 구성 + "왜 커버리지를 이슈마다 재지 않나 · 왜 JaCoCo 에 includes 가 있나 · dev 기준 문서 게이트는 어디서 도나" 는 6개월 뒤 다시 물을 결정 |
 
 ## 번호 부여에 관한 기록
 
