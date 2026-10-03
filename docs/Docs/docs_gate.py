@@ -477,10 +477,14 @@ def gate_g2(ctx):
 
 
 def gate_g3(ctx):
-    """없는 심볼 지목 — 코드 앵커 실존 검사."""
+    """없는 심볼 지목 — 코드 앵커 실존 검사.
+
+    코드 저장소 루트가 있어야 실행된다 — `main()` 이 G3 실행 전에 확인하고 없으면 exit 2 로 멈춘다.
+    건너뛰는 경로는 두지 않는다 (건너뛰면 G3 없이 신규 error 0 이 나온다).
+    """
     vs = []
     if not ctx.code_root or not os.path.isdir(ctx.code_root):
-        return None  # SKIP — 코드 저장소 미지정
+        raise ValueError("G3 는 코드 저장소 루트가 필요하다: %r" % ctx.code_root)
     code_files = ctx.code_files
 
     def sev_for(doc, grade):
@@ -708,7 +712,7 @@ def gate_g9(ctx):
     """ADR 원장 정합 — `adr_ledger.check()` 의 Problem 을 Violation 으로 옮긴다.
 
     (구조) 위반이 있으면 ① · ③ · ④ 는 평가되지 않는다 (파싱 결과가 없으므로 — 연쇄 오검출 방지).
-    내용 무관 구조 검사라 legacy 강등이 없다. 코드 저장소를 쓰지 않으므로 SKIP 도 없다.
+    내용 무관 구조 검사라 legacy 강등이 없다. 코드 저장소를 쓰지 않는다.
     """
     return [Violation("G9", p.file, p.line, p.key, "(%s) %s" % (p.item, p.msg), p.sev)
             for p in adr_ledger.check(ctx.wiki_root)]
@@ -803,9 +807,6 @@ def report(ctx, results, baseline, revision, verbose_limit):
         if gate not in results:
             continue
         vs = results[gate]
-        if vs is None:
-            print("[%s] %-16s SKIP  (--code-root 미지정)" % (gate, GATE_TITLES[gate]))
-            continue
         new = [v for v in vs if baseline is None or v.baseline_ident not in baseline]
         known = [v for v in vs if baseline is not None and v.baseline_ident in baseline]
         ne = [v for v in new if v.sev == "error"]
@@ -1312,14 +1313,17 @@ def self_test():
                     print("      %s %s | %s | %s" % ("OK " if hit else "FALSE+", *ident))
 
         print("\n  [기본 code-root — 코드 저장소 안 Wiki 배치, --code-root 생략]")
-        _rc, out = _default_code_root_run(tmp, "repo-with-app", True)
-        hit = "SKIP  (--code-root 미지정)" not in out
+        # SKIP 행 부재만 보면 실행이 멈춰 출력이 비어도 통과한다 — G3 결과 행(PASS/FAIL)의 존재를 함께 본다
+        rc, out = _default_code_root_run(tmp, "repo-with-app", True)
+        hit = (re.search(r"^\[G3\] .* (PASS|FAIL)  신규 \d", out, re.M) is not None
+               and "SKIP  (--code-root 미지정)" not in out)
         ok &= hit
-        print("    %s app/ 있음 → G3 SKIP 없음" % ("OK " if hit else "SKIP"))
+        print("    %s app/ 있음 → G3 실행 (결과 행 PASS/FAIL · SKIP 행 없음, 실제 exit %d)"
+              % ("OK " if hit else "MISS", rc))
         rc, out = _default_code_root_run(tmp, "repo-without-app", False)
-        hit = rc == 2
+        hit = rc == 2 and "G3 를 실행할 수 없다" in out
         ok &= hit
-        print("    %s app/ 없음 → exit 2 (실제 %d)" % ("OK " if hit else "MISS", rc))
+        print("    %s app/ 없음 → exit 2 + 사유 행 (실제 %d)" % ("OK " if hit else "MISS", rc))
 
         print("\nself-test: %s" % ("PASS" if ok else "FAIL"))
         return 0 if ok else 1
@@ -1379,8 +1383,6 @@ def main(argv=None):
     if args.write_baseline:
         if gates != ALL_GATES:
             ap.error("--write-baseline 은 전 게이트 실행에서만 허용된다 (--only 와 병용 불가)")
-        if any(results[g] is None for g in gates):
-            ap.error("--write-baseline 은 전 게이트가 실행됐을 때만 허용된다 (G3 SKIP 상태)")
         payload = write_baseline(baseline_path, results, ctx.wiki_root, code_root, revision)
         print("baseline 동결: %s" % baseline_path)
         for g in ALL_GATES:
