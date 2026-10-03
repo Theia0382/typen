@@ -69,11 +69,12 @@ import org.junit.runner.RunWith
  * (평소 상태 10회 — 그중 첫 회는 입력기 전환 직후라 Gboard 의 입력 뷰 생성이 첫 케이스 실행과
  * 겹쳤다 — 와, 입력기 프로세스를 강제 종료해 콜드 시작시킨 5회)가 모두 `OK (6 tests)` 였다.
  * 여섯 케이스(IC-1 · IC-2 · IC-3 · IC-4 · IC-6 · IC-7) 각각 통과했고 실패 · 건너뜀은 0 이다.
- * instrumented 테스트는 정기적으로 실행되지 않으므로, 그 뒤 이 하니스의 조립 코드나
- * [ImeInputCoordinator] · 그 판정 함수(`ImeBufferGuards.kt` 의 편집 건전성 판정과 재동기 판정)
- * · 입력기가 바뀌면 다시 돌리기 전까지 기기 통과는 확인되지 않는다. 기기가 붙지 않은
- * 환경에서는 instrumented 실행 자체가 불가하므로 그 환경에서 확인되는 것은 **androidTest
- * 컴파일 게이트**까지다. 실 `InputConnection` 을 구동하는 유일한 androidTest 다 —
+ * instrumented 테스트는 정기적으로 실행되지 않으므로, 그 뒤 이 하니스가 구동하는 코드(조립
+ * 코드 · [ImeInputCoordinator] 와 그 판정 함수(`ImeBufferGuards.kt` 의 편집 건전성 판정과 재동기
+ * 판정) · 키 라우팅 [handleEditorPreviewKey] · 실 편집 파이프라인)나 입력기가 바뀌면 다시
+ * 돌리기 전까지 기기 통과는 확인되지 않는다. 기기가 붙지 않은 환경에서는 instrumented 실행
+ * 자체가 불가하므로 그 환경에서 확인되는 것은 **androidTest 컴파일 게이트**까지다. 실
+ * `InputConnection` 을 구동하는 유일한 androidTest 다 —
  * `app/src/androidTest` 에서 `onCreateInputConnection` · `setComposingText` · `commitText` 를
  * 호출하는 곳은 이 파일뿐이고, `EditorImeFocusOwnershipTest.kt` 는 `androidTest` 가 아니라
  * `src/test` 의 Robolectric 노드 테스트라 실 `InputConnection` 을 구동하지 않는다.
@@ -93,7 +94,9 @@ import org.junit.runner.RunWith
  * 본 하니스가 [obtainRealInputConnection] 으로 얻는 `InputConnection` 은 시스템 IMM 핸드셰이크
  * 밖에서 직접 취득한 것이라, editor 세션에 대해 **하니스 자신이 제2 writer** 다. 디바이스에
  * 바인딩된 입력기는 같은 세션의 selection/composition 통보(`onUpdateSelection`)를 받으므로,
- * 하니스가 연 조합 구간에 반응할 수 있다. 반응은 입력기마다 다르다(위 실행 게이트의 측정):
+ * 하니스가 연 조합 구간에 반응할 수 있다. 반응은 입력기마다 다르다(위 실행 게이트와 같은 기기 ·
+ * 입력기 버전의 측정. 배치 없이 조합을 나눠 연 시퀀스는 이 클래스에 없는 임시 테스트로 따로
+ * 돌렸다 — HoneyBoard 바인딩 3회 · Gboard 바인딩 10회):
  *
  * - **삼성 HoneyBoard** 는 조합 통보를 받을 때마다 수 ms 안에 `finishComposingText` 로 조합을
  *   닫는다. 매번 그렇게 하는 결정적 반응이다.
@@ -113,10 +116,10 @@ import org.junit.runner.RunWith
  * 이 하니스가 판별하지 않는 것(known limitation):
  *
  * - 단언은 문서 문단과 버퍼만 본다. 그래서 입력기마다 다른 내부 경로(조합을 닫는 주체, 값
- *   변경이 coordinator 에 도착하는 건수)는 가리지 않는다 — IC-3 · IC-6 이 입력기에 따라 다른
- *   경로로 같은 단언에 도달한다.
- * - 기대 에코 억제(`verdict=SuppressEcho`)는 어느 입력기 바인딩에서도 발화하지 않는다(위 측정
- *   18회 모두 0건). 억제 발화의 실증은 실기기 manual 로그가 담당한다.
+ *   변경이 coordinator 에 도착하는 건수)는 가리지 않는다 — IC-1 · IC-3 · IC-6 이 입력기에 따라
+ *   다른 경로로 같은 단언에 도달한다.
+ * - 기대 에코 억제(`verdict=SuppressEcho`)는 측정한 두 입력기 바인딩 어디에서도 발화하지
+ *   않았다(위 측정 18회 모두 0건). 억제 발화의 실증은 실기기 manual 로그가 담당한다.
  * - Gboard 콜드 시작이 IC-1 의 열린 조합 창 중 느린 쪽과 겹치는 조건은 시험되지 않았다(IC-1
  *   KDoc 참조).
  */
@@ -302,8 +305,9 @@ class ImeInputCoordinatorInputConnectionTest {
      * (`endBatchEdit`) 뒤 블록 2(`finishComposingText`)까지 "가" 조합이 열려 있으며, Gboard
      * 바인딩에서 그 창은 측정 15회 중 12회가 36~39ms, 3회(모두 평소 상태)가 250~279ms 였다
      * (HoneyBoard 바인딩에서는 HoneyBoard 가 수 ms 안에 닫아 창이 남지 않는다). Gboard 콜드
-     * 시작이 그 느린 창과 겹치는 조건은 시험되지 않았다 — 콜드 시작이 겹친 6회는 모두 빠른
-     * 창이었고, 늦어진 Gboard 의 첫 반응은 조합이 닫힌 뒤에 도착했다.
+     * 시작이 그 느린 창과 겹치는 조건은 시험되지 않았다 — 콜드 시작이 겹친 6회(입력기 프로세스를
+     * 강제 종료한 5회와 입력기 전환 직후의 첫 회)는 모두 빠른 창이었고, 늦어진 Gboard 의 첫
+     * 반응은 조합이 닫힌 뒤에 도착했다.
      *
      * **이 케이스가 고정하지 않는 것**: 배치는 두 `setComposingText` 를 단일 `onValueChange` 로
      * 접으므로 coordinator 가 보는 diff 는 `ImeTextDiff.InsertText("가")` 하나뿐이다 — 조합 구간
