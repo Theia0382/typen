@@ -33,6 +33,9 @@ import org.junit.Test
  * - V2: 대기 서식이 없으면 대체는 엔진이 잇는 서식(대체 범위 첫 글자) 그대로다.
  * - V3: 조합 중 서식 변경은 대기 서식을 지우지 않는다.
  * - V4 (대조): 사용자 삭제(`DeleteBackward`)는 여전히 대기 서식을 지운다.
+ * - V5: 대체 범위가 커서 문단 밖이면(엔진 사전조건 위반 — `NoOp`) 대체 명령은 대기 서식을 소비하지도
+ *   지우지도 않는다 — 소비가 일어나지 않는 갈래라 해제 판정의 대체 명령 `false` 갈래가 관측된다(소비가
+ *   일어나면 대기 서식은 해제 판정과 무관하게 비워져 그 갈래가 결과에 드러나지 않는다).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelPrecedingTextCommandsTest {
@@ -110,6 +113,17 @@ class EditorViewModelPrecedingTextCommandsTest {
 
         assertEquals(listOf("x" to ITALIC), viewModel.runs())
         assertNull(viewModel.pendingFormat.value)
+    }
+
+    @Test
+    fun `V5 대체 범위가 커서 문단 밖이면 대체 명령은 대기 서식을 그대로 둔다`() {
+        val viewModel = viewModelAtEndOfXy()
+        viewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true)))
+
+        viewModel.dispatch(EditorCommand.ReplaceTextBeforeCursor(removedCount = 3, text = "z", overrideFormat = null))
+
+        assertEquals(listOf("x" to ITALIC, "y" to PLAIN), viewModel.runs())
+        assertEquals(TextFormatPatch(bold = true), viewModel.pendingFormat.value)
     }
 
     private companion object {
