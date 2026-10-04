@@ -88,3 +88,4 @@
 
 - Worklog: [DOCUNOTE-317 Iter01 Investigation-01](/Worklogs/3xx/31x/DOCUNOTE-317/Iter01-Investigation-01-한글조합대기서식소실원인조사) §2 · §3(기제 ① · ② · 탐침 S1~S11) · §4.2(수정 기제 M1~M3) · §7.3 P1~P4 · [DOCUNOTE-317 Iter01 Investigation-02](/Worklogs/3xx/31x/DOCUNOTE-317/Iter01-Investigation-02-D1선택지재정리) §2(B 의 실제 비용 · Compose 재시작 조건) · §3(D1 A/B/C) · §4(명령 형태 · base 산식 위치) · [DOCUNOTE-317 Iter01 Planning-01](/Worklogs/3xx/31x/DOCUNOTE-317/Iter01-Planning-01-IME대체명령과조합구간서식적용설계) §1 · §2(명령 · 실행 · 조합 구간 판정 · 재기준선) · §5(D2 · C-2)
 - 사용자 확정: D1 = A-1(조합 중 서식 변경은 누르는 즉시 조합 중인 음절에) · C-1(AC2 = 일반 타이핑 불변, IME 단어 대체의 서식 변화 허용) — 2026-10-04
+- 사용자 확정(게이트 ②): D2 = A(팔레트 창에서 고른 글자 색은 창이 열릴 때 조합이 확정되므로 다음 입력부터 — 인라인 프리셋 색은 D1 = A-1 그대로) · C-2 허용(Gboard 처럼 영문을 단어 단위로 조합하는 IME 에서는 단어 도중 서식 변경이 그때까지 친 단어 부분에 적용) — 2026-10-04
