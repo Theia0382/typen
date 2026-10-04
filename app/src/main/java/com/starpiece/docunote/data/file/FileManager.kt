@@ -80,14 +80,13 @@ interface FileManager {
  *
  * # 실패 시 동작
  *
- * - writer 콜백 예외 → tmp 파일 best-effort 삭제, target 미변경
- * - tmp 작성 중 디스크 부족 → 표준 입출력 예외(`java.io.IOException`) 원형 전파, tmp
- * best-effort 삭제, target 미변경
- * - 쓰기 뒤 검사에서 목적지 볼륨 여유 공간이 tmp 크기보다 작음 →
- * [InsufficientStorageException], tmp best-effort 삭제, target 미변경
- * - fsync 실패(`SyncFailedException`) → write 단계 예외와 동형(원형 전파), tmp
- * best-effort 삭제, target 미변경 — fsync 전용 wrap 은 없다
- * - 이동(move) 실패 → tmp best-effort 삭제, target 미변경
+ * - writer 콜백이 던진 문서 예외 · 런타임 예외 → 그대로 전파, tmp best-effort 삭제,
+ * target 미변경
+ * - tmp 열기 · 쓰기 · 동기화(fsync) 단계의 표준 입출력 실패 → 공간 부족으로 판별되면
+ * [InsufficientStorageException], 그 밖이면 도메인 [IOException] (둘 다 원인 보존), tmp
+ * best-effort 삭제, target 미변경. 여유 공간을 미리 조회하지 않는다 — 공간이 충분한
+ * 쓰기는 공간 부족으로 실패하지 않는다(ADR-0190)
+ * - 이동(move) 실패 → 도메인 [IOException], tmp best-effort 삭제, target 미변경
  *
  * tmp 삭제는 best-effort 다 — 삭제 자체가 실패해도 로그만 남기고 전파하지 않는다
  * (실패 경로에 새 throw 를 만들지 않는다).
@@ -98,9 +97,8 @@ interface FileManager {
  * @param path 저장 경로 (절대 경로)
  * @param writer OutputStream에 데이터를 작성하는 콜백.
  * 콜백 종료 시 OutputStream은 자동으로 close됩니다 (호출자는 close 불필요).
- * @throws InsufficientStorageException tmp 작성·동기화 뒤 검사에서 목적지 볼륨 여유 공간이
- * tmp 크기보다 작을 때 (쓰기 도중의 디스크 부족은 표준 입출력 예외로 원형 전파)
- * @throws IOException 파일 쓰기 실패
+ * @throws InsufficientStorageException tmp 쓰기 · 동기화가 공간 부족으로 실패했을 때
+ * @throws IOException 그 밖의 tmp 쓰기 · 동기화 실패, 부모 디렉터리 생성 실패, 이동 실패
  *
  * 예시:
  * ```kotlin

@@ -69,17 +69,21 @@ class IOException(
 /**
  * 저장 공간 부족
  *
- * 파일을 저장할 디스크 공간이 부족할 때 발생합니다.
+ * 파일을 쓰는 도중 디스크 공간이 모자라 쓰기 · 동기화가 실패했을 때 발생합니다.
+ * 여유 공간을 미리 조회해 내는 예외가 아니라, 실제 쓰기 실패를 공간 부족으로 판별한
+ * 결과입니다(ADR-0190) — 그래서 공간이 충분한 쓰기는 이 예외로 실패하지 않습니다.
  *
  * 처리 방법:
- * - UI에 "저장 공간이 부족합니다" 경고 표시
- * - 필요한 공간과 사용 가능한 공간 정보 제공
- * - 저장 위치 변경 옵션 제공
+ * - UI에 "저장 공간이 부족합니다" 메시지 표시
  * - 불필요한 파일 삭제 유도
  *
- * @param message 예외 메시지 (필요/사용 가능 공간 정보 포함 권장)
+ * @param message 예외 메시지 (개발자 진단용)
+ * @param cause 공간 부족으로 판별된 원래 입출력 예외
  */
-class InsufficientStorageException(message: String) : DocumentException(message)
+class InsufficientStorageException(
+    message: String,
+    cause: Throwable? = null
+) : DocumentException(message, cause)
 
 /**
  * 잘못된 문서 형식

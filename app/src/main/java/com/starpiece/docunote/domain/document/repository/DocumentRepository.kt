@@ -102,9 +102,10 @@ interface DocumentRepository {
      * @param document 저장할 Document 객체
      * @param path 저장 경로 (절대 경로, 예: "/path/to/item.dnote")
      * @throws InvalidDocumentException 문서 검증 실패 (유효하지 않은 구조)
-     * @throws SerializationException 직렬화 중 오류 발생
-     * @throws InsufficientStorageException 저장 공간 부족
-     * @throws IOException 파일 쓰기 실패
+     * @throws SerializationException 직렬화 중 오류 발생 (입출력 실패는 포함하지 않는다)
+     * @throws InsufficientStorageException 쓰기가 저장 공간 부족으로 실패 — 실제 쓰기 실패를
+     *   판별한 결과이며, 공간이 충분한 저장은 이 예외로 실패하지 않는다
+     * @throws IOException 그 밖의 파일 쓰기 · 이동 실패
      *
      * 예시:
      * ```kotlin

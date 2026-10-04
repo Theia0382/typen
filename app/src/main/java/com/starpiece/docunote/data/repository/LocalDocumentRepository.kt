@@ -173,9 +173,9 @@ class LocalDocumentRepository(
  * @param document 저장할 Document 객체
  * @param path 저장 경로 (절대 경로)
  * @throws InvalidDocumentException 문서 검증 실패 (관계 invariant 위반)
- * @throws SerializationException 직렬화 실패
- * @throws InsufficientStorageException 저장 공간 부족
- * @throws IOException 파일 쓰기 실패
+ * @throws SerializationException 직렬화기 자신의 직렬화 실패, 그리고 그 밖의 런타임 예외
+ * @throws InsufficientStorageException 쓰기 · 동기화가 공간 부족으로 실패 (원자 쓰기가 판별 — ADR-0190)
+ * @throws IOException 그 밖의 파일 쓰기 · 동기화 · 이동 실패
  */
  override suspend fun saveDocument(document: Document, path: String) {
  return withContext(Dispatchers.IO) {
@@ -203,6 +203,10 @@ class LocalDocumentRepository(
  throw e
  } catch (e: IOException) {
  throw e
+ } catch (e: java.io.IOException) {
+ // 원자 쓰기 포트는 쓰기 · 동기화 실패를 도메인 예외로 분류해 내보낸다(ADR-0190) —
+ // 이 갈래는 그 계약 밖의 포트 구현에 대한 방어다. 입출력 실패는 직렬화 오류가 아니다.
+ throw IOException("Failed to write document: $path", e)
  } catch (e: Exception) {
  throw SerializationException("Failed to serialize document: ${document.id}", e)
  }

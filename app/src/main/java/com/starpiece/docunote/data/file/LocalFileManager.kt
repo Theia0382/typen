@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.exception.FileNotFoundException
-import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import com.starpiece.docunote.domain.exception.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,7 +32,7 @@ import java.util.UUID
  * - Atomic Write (cache tmp + 목적지 원자 교체)
  * - Stream 기반 I/O (ByteArray 메모리 적재 회피)
  * - 자동 디렉터리 생성
- * - 저장 공간 확인
+ * - 쓰기 실패 분류 (공간 부족 / 입출력 실패)
  *
  * # baseDir 정책
  *
@@ -50,17 +49,19 @@ import java.util.UUID
  * 2. `os.fd.sync()` 로 tmp 파일 **내용**을 디스크에 내구성 확정(fsync) — rename 이전에
  * 수행하여 AOSP `AtomicFile.finishWrite`(flush → sync → close → rename)와 동형 순서를
  * 유지한다
- * 3. 쓰기 뒤 여유 공간 검사 (목적지 볼륨 `usableSpace` < tmp 크기이면
- * `InsufficientStorageException`) — tmp 작성·동기화가 끝난 뒤의 검사이며, rename 은
- * 동일 볼륨 내 이동이라 추가 공간이 원리상 불요하다. 공개 계약의
- * `InsufficientStorageException` 을 내는 방어적 검사다 — 쓰기 도중의 디스크 부족은 이
- * 검사가 아니라 write 단계의 표준 입출력 예외로 드러난다
+ * 3. 1 · 2 단계(tmp 열기 · writer · flush · 동기화)의 표준 입출력 실패를 도메인 예외로
+ * 분류한다 — 공간 부족(errno `ENOSPC` · `EDQUOT`, 또는 메시지의 같은 토큰)이면
+ * `InsufficientStorageException`, 그 밖이면 도메인 `IOException`(둘 다 원인 보존). writer 가
+ * 던진 문서 예외 · 런타임 예외는 표준 입출력 예외가 아니라 그대로 나간다. 여유 공간을 따로
+ * 검사하지 않는다 — 문서 크기는 스트림 직렬화라 쓰기 전에 알 수 없고, 쓰기 뒤 검사는 tmp 가
+ * 이미 공간을 차지한 뒤의 여유와 비교해 저장할 수 있는 문서까지 공간 부족으로 실패시켰다
+ * (ADR-0190)
  * 4. `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
  * (동일 파일시스템 내 rename — tmp 는 `cacheDir`, target 은 `filesDir` 로 디렉터리는
  * 다르지만 같은 앱 데이터 파티션이다. `ATOMIC_MOVE` 미지원 파일시스템에서는
  * `REPLACE_EXISTING` 단독 move 로 폴백)
  * 5. move 는 tmp 파일을 목적지로 옮기므로 성공 시 tmp 는 그 자리에 남지 않음.
- * 실패(writer 예외 / 여유 공간 부족 / move 실패) 시에는 tmp 를 best-effort 로 삭제
+ * 실패(writer 예외 / 쓰기 · 동기화 실패 / move 실패) 시에는 tmp 를 best-effort 로 삭제
  * (삭제 실패는 로그만 남기고 전파하지 않음 — 실패한 tmp 는 복구용으로 보존하지 않으며,
  * 실패마다 tmp 파일이 누적되지 않게 한다)
  *
@@ -77,12 +78,9 @@ import java.util.UUID
  * (과잉 주장 금지).
  *
  * `fd.sync()` 가 던지는 `SyncFailedException`(`java.io.IOException` 하위)은 write 단계의
- * 다른 예외와 동일하게 **원형 그대로 전파**합니다 — 아래 예외 매핑 사다리는 move 단계만
- * 도메인 `IOException` 으로 wrap 하고 write 단계(tmp 작성 + sync)는 wrap 하지 않으므로,
- * sync 전용 wrap 을 두지 않는 것이 일관 거동입니다. 지연 할당 파일시스템에서는 디스크
- * 풀이 쓰기 뒤 여유 공간 검사보다 먼저 `fd.sync()` 에서 드러날 수 있습니다 —
- * `InsufficientStorageException` 을 내는 여유 공간 검사는 디스크 부족을 망라하는 계약이
- * 아닌 방어적 검사입니다.
+ * 다른 표준 입출력 예외와 같은 분류(3단계)를 탑니다 — sync 전용 분기를 두지 않습니다.
+ * 지연 할당 파일시스템에서는 디스크 풀이 쓰기가 아니라 `fd.sync()` 에서 드러날 수 있어,
+ * 동기화 실패도 공간 부족 판별 대상입니다.
  *
  * @param context Android Context (Application Context 권장)
  */
@@ -128,27 +126,21 @@ class LocalFileManager(
  val tmp = newTmpFile()
  var moved = false
  try {
+ try {
  // 1) tmp에 writer 결과 작성 (자동 close)
  FileOutputStream(tmp).use { os ->
  writer(os)
  os.flush()
  // 2) rename 전 내용 내구성 확정 — AtomicFile.finishWrite 순서 동형.
- // SyncFailedException 은 write 단계 예외와 동일하게 원형 전파한다(클래스 KDoc
- // "내구성 계약" 참조) — 여기서 별도로 잡지 않는다.
+ // SyncFailedException 도 아래 3) 의 쓰기 단계 분류를 함께 탄다(클래스 KDoc
+ // "내구성 계약" 참조).
  os.fd.sync()
  }
-
- // 3) 쓰기 뒤 여유 공간 검사 (목적지 볼륨 usableSpace 기준)
- // rename 은 동일 볼륨 내 이동이라 추가 공간이 원리상 불요하나, 공개 계약의
- // InsufficientStorageException 을 내는 방어적 검사다 — 쓰기 도중의 디스크 부족은
- // 위 write 단계의 표준 입출력 예외로 이미 전파됐다.
- val available = targetFile.parentFile?.usableSpace ?: 0L
- val tmpSize = tmp.length()
- if (available < tmpSize) {
- throw InsufficientStorageException(
- "Not enough storage space. Required: ${formatBytes(tmpSize)}, " +
- "Available: ${formatBytes(available)}."
- )
+ } catch (e: java.io.IOException) {
+ // 3) 쓰기 · 동기화 단계의 표준 입출력 실패 분류 — 공간 부족이면
+ // InsufficientStorageException, 그 밖이면 도메인 IOException (ADR-0190).
+ // writer 가 던진 문서 예외 · 런타임 예외는 java.io.IOException 이 아니라 그대로 나간다.
+ throw classifyWriteFailure(path, e)
  }
 
  // 4) tmp → 사용자 path 목적지 원자 교체 (rename). 성공 시 tmp 는 목적지로
@@ -166,7 +158,7 @@ class LocalFileManager(
  } finally {
  // 5) moved 는 실패 계약의 판정 축이다: true 면 move 가 tmp 를 target 으로
  // 소비(rename)해 tmp 는 이미 그 자리에 없다 — 정리할 것이 없다.
- // false 면 writer 예외 / 여유 공간 부족 / move 실패 중 하나이고, 실패한 tmp 는
+ // false 면 writer 예외 / 쓰기 · 동기화 실패 / move 실패 중 하나이고, 실패한 tmp 는
  // 복구용으로 보존하지 않고 best-effort 로 삭제한다 (삭제 실패는 로그만 — 새 throw 를
  // 만들지 않는다).
  if (!moved) {
@@ -316,20 +308,5 @@ class LocalFileManager(
  */
  fun getAbsolutePath(fileName: String): String {
  return File(baseDir, fileName).absolutePath
- }
-
- /**
- * 바이트 크기를 사람이 읽기 쉬운 형식으로 변환.
- *
- * @param bytes 바이트 크기
- * @return 포맷된 문자열 (예: "1.5 MB")
- */
- private fun formatBytes(bytes: Long): String {
- return when {
- bytes < 1024 -> "$bytes B"
- bytes < 1024 * 1024 -> String.format("%.1f KB", bytes / 1024.0)
- bytes < 1024 * 1024 * 1024 -> String.format("%.1f MB", bytes / (1024.0 * 1024))
- else -> String.format("%.1f GB", bytes / (1024.0 * 1024 * 1024))
- }
  }
 }
