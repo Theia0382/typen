@@ -290,6 +290,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  recoverySnapshotStore = recoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
  thumbnailDispatcher = testDispatcher,
+ lockDispatcher = testDispatcher,
  )
  }
 
@@ -527,6 +528,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  recoverySnapshotStore = mockRecoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
  thumbnailDispatcher = testDispatcher,
+ lockDispatcher = testDispatcher,
  )
 
  val item = repoWithStore.createDocument()
@@ -636,6 +638,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  recoverySnapshotStore = recordingRecoveryStore,
  viewportAnchorStore = recordingViewportAnchorStore,
  thumbnailDispatcher = testDispatcher,
+ lockDispatcher = testDispatcher,
  )
  val item = repoWithStore.createDocument()
  repoWithStore.awaitThumbnailIdle() // 생성 직후 백그라운드 썸네일 job 을 실완료 join 으로 정착 — delete 의 mutex 획득이 그 잔여와 경합하지 않게 한다.
@@ -751,6 +754,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  recoverySnapshotStore = mockRecoverySnapshotStore,
  viewportAnchorStore = viewportAnchorStore,
  thumbnailDispatcher = testDispatcher,
+ lockDispatcher = testDispatcher,
  )
 
  // get() 이 ensureLoaded 를 join 하므로 performLoadAndReconcile 완료가 보장된다.
@@ -1418,6 +1422,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
  thumbnailDispatcher = testDispatcher,
+ lockDispatcher = testDispatcher,
  )
 
  val item = orderingRepo.createDocument(displayName = "S5-2 순서")
@@ -2032,6 +2037,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
  thumbnailDispatcher = testDispatcher,
+ lockDispatcher = testDispatcher,
  )
 
  // get() 은 initJob 완료(= performLoadAndReconcile 완료, 곧 purge 완료)를 join 으로 보장한다.
@@ -2074,6 +2080,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
  thumbnailDispatcher = testDispatcher,
+ lockDispatcher = testDispatcher,
  )
 
  newRepo.get("무관한-id")
@@ -2112,6 +2119,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
  thumbnailDispatcher = testDispatcher,
+ lockDispatcher = testDispatcher,
  )
 
  newRepo.get("무관한-id")
@@ -2230,6 +2238,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  defaultFileNameGenerator = defaultFileNameGenerator,
  pdfExporter = pdfExporter,
  thumbnailDispatcher = testDispatcher,
+ lockDispatcher = testDispatcher,
  )
 
  newRepo.get("무관한-id")

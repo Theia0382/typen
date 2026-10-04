@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.library
 
 import android.util.Log
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.file.moveReplacingAtomically
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
@@ -67,7 +68,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * # 동시성
  *
- * `createDocument` / `delete` / `rename` / `importFromStream` 은 연산 전체를 [Mutex.withLock]
+ * `createDocument` / `delete` / `rename` / `importFromStream` 은 연산 전체를 저장소 잠금([withRepositoryLock])
  * 안에서 수행해 서로 직렬화합니다. `exportToStream` / `exportToPdfStream` 은 인덱스 조회만
  * mutex 안에서 하고, 바이트 복사·PDF 변환은 mutex 밖에서 합니다. [saveDocument] 는 존재
  * 확인만 mutex 안에서 하고 본문 write 는 mutex 밖에서 수행합니다 — 상세는 [saveDocument]
@@ -171,6 +172,10 @@ import java.util.concurrent.ConcurrentHashMap
  * 기본값 [Dispatchers.Default] — 생성기 ctor 기본값 주입 선례와 동형이며, Koin 결선은 이
  * 기본값에 의존해 무변경으로 유지됩니다.
  * 테스트가 `StandardTestDispatcher` 등을 주입해 launch 순서를 결정화할 수 있습니다.
+ * @property lockDispatcher 저장소 잠금([withRepositoryLock])의 획득 대기 · 보유 · 해제가 일어나는
+ * 디스패처 — Main 이 아니어야 한다. 기본값 [Dispatchers.IO] 이며 Koin 결선은 이 기본값에 의존해
+ * 무변경으로 유지됩니다. 테스트가 썸네일 디스패처와 같은 테스트 디스패처를 주입해 잠금 안 작업까지
+ * 가상 시간에 둘 수 있습니다.
  */
 class LocalLibraryRepository(
  private val fileManager: LocalFileManager,
@@ -186,6 +191,7 @@ class LocalLibraryRepository(
  private val recoverySnapshotStore: RecoverySnapshotStore,
  private val viewportAnchorStore: ViewportAnchorStore,
  private val thumbnailDispatcher: CoroutineDispatcher = Dispatchers.Default,
+ private val lockDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : LibraryRepository {
 
  companion object {
@@ -221,7 +227,37 @@ class LocalLibraryRepository(
  private const val THUMBNAIL_RENDER_CONTRACT_MARKER = ".render-contract"
  }
 
+ /** 항목 목록 · 인덱스 · 로드를 직렬화하는 저장소 잠금 — [withRepositoryLock] 으로만 연다. */
  private val mutex = Mutex()
+
+ /**
+ * 저장소 잠금 구간의 유일한 진입 — 획득 대기 · 보유 · 해제를 [lockDispatcher] 위에서 실행한다.
+ *
+ * Editor 화면이 사라질 때 onDispose 는 Main 을 `runBlocking` 으로 막은 채 저장하고, 그 저장은
+ * [saveDocument] 의 항목 조회에서 이 잠금을 기다린다. 잠금을 쥔 연산이 호출자 디스패처(Library
+ * 화면은 생성 · 이름 변경 · 삭제를 Main 에서 부른다)에서 잠금을 열면, IO 에서 돌아와 잠금을 놓으려
+ * 할 때 Main 을 요구해 교착한다. 그래서 `withLock` 바깥을 `withContext` 로 감싼다 — 본문만 옮기면
+ * 해제와 대기자 재개가 호출자 디스패처에 남는다(library Spec §10 · LIB-INV12). 획득 · 해제마다
+ * 디버그 로그를 남긴다(화면 이탈 시점에 잠금을 누가 쥐었는지와 보유 시간의 판정 근거).
+ *
+ * @param op 디버그 로그의 연산 이름
+ */
+ private suspend fun <T> withRepositoryLock(op: String, block: suspend () -> T): T =
+ withContext(lockDispatcher) {
+ mutex.withLock {
+ val acquiredAt = System.nanoTime()
+ if (BuildConfig.DEBUG) {
+ Log.d(TAG, "repo lock acquired op=$op thread=${Thread.currentThread().name}")
+ }
+ try {
+ block()
+ } finally {
+ if (BuildConfig.DEBUG) {
+ Log.d(TAG, "repo lock released op=$op heldMs=${(System.nanoTime() - acquiredAt) / 1_000_000}")
+ }
+ }
+ }
+ }
  private val _items = MutableStateFlow<List<LibraryItem>>(emptyList())
 
  /**
@@ -233,7 +269,7 @@ class LocalLibraryRepository(
  private val thumbnailJobs = ConcurrentHashMap<String, Job>()
 
  /**
- * 첫 로드 완료 여부. write 는 mutex.withLock 안에서만 한다. mutex 밖의 [ensureLoaded] 는
+ * 첫 로드 완료 여부. write 는 저장소 잠금([withRepositoryLock]) 안에서만 한다. mutex 밖의 [ensureLoaded] 는
  * 잠금 없이 읽는다 — 오래된 `false` 를 읽어도 [initJob] 이 끝났으면 기다리지 않고, 진행
  * 중이면 그 완료를 기다릴 뿐이라 결과가 같다.
  *
@@ -245,12 +281,12 @@ class LocalLibraryRepository(
  /**
  * init 단계 비동기 로드 + 자가 복구 Job. [ensureLoaded] 가 join 으로 완료 보장.
  *
- * 본 Job 도 mutex.withLock 으로 진입하므로, mutation 보다 먼저 도달하면 init 가 수행되고
+ * 본 Job 도 저장소 잠금([withRepositoryLock])으로 진입하므로, mutation 보다 먼저 도달하면 init 가 수행되고
  * 이후 mutation 은 [initialized] = true 를 보고 skip. mutation 이 먼저 lock 을 잡으면
  * mutation 안에서 직접 [performLoadAndReconcile] 호출 → init 는 lock 획득 시 skip.
  */
  private val initJob: Job = applicationScope.launch {
- mutex.withLock {
+ withRepositoryLock("init") {
  if (!initialized) {
  performLoadAndReconcile()
  initialized = true
@@ -265,7 +301,7 @@ class LocalLibraryRepository(
  return _items.value.firstOrNull { it.id == itemId }
  }
 
- override suspend fun createDocument(displayName: String?): LibraryItem = mutex.withLock {
+ override suspend fun createDocument(displayName: String?): LibraryItem = withRepositoryLock("createDocument") {
  ensureLoadedInternal()
 
  val id = UUID.randomUUID().toString()
@@ -320,17 +356,17 @@ class LocalLibraryRepository(
  Log.d(TAG, "Created LibraryItem: id=$id, sourceUri=$sourceUri")
 
  // 빈 문서 썸네일 백그라운드 생성 → 첫 카드 인상 보장
- // mutex.withLock 내부지만 launchThumbnailGeneration 자체는 즉시 반환 (launch 만 수행).
+ // 저장소 잠금 내부지만 launchThumbnailGeneration 자체는 즉시 반환 (launch 만 수행).
  // 썸네일 생성 + 인덱스 thumbnailUri 갱신을 createDocument 가 직접 launch 합니다.
  launchThumbnailGeneration(id, documentToSave)
 
  item
  }
 
- override suspend fun delete(itemId: String): Boolean = mutex.withLock {
+ override suspend fun delete(itemId: String): Boolean = withRepositoryLock("delete") {
  ensureLoadedInternal()
 
- val item = _items.value.firstOrNull { it.id == itemId } ?: return@withLock false
+ val item = _items.value.firstOrNull { it.id == itemId } ?: return@withRepositoryLock false
 
  try {
  documentRepository.deleteDocument(item.sourceUri)
@@ -365,11 +401,11 @@ class LocalLibraryRepository(
  true
  }
 
- override suspend fun rename(itemId: String, newName: String): Boolean = mutex.withLock {
+ override suspend fun rename(itemId: String, newName: String): Boolean = withRepositoryLock("rename") {
  require(newName.isNotBlank()) { "newName must not be blank" }
  ensureLoadedInternal()
 
- val item = _items.value.firstOrNull { it.id == itemId } ?: return@withLock false
+ val item = _items.value.firstOrNull { it.id == itemId } ?: return@withRepositoryLock false
  val now = System.currentTimeMillis()
 
  // 1. .dnote 재직렬화 (manifest.displayName 갱신)
@@ -396,7 +432,7 @@ class LocalLibraryRepository(
  } catch (e: Exception) {
  // .dnote 갱신 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
  Log.e(TAG, "Failed to update .dnote manifest for rename: id=$itemId", e)
- return@withLock false
+ return@withRepositoryLock false
  }
 
  // 2. 인덱스 갱신
@@ -465,7 +501,7 @@ class LocalLibraryRepository(
 
  // (2) 존재 확인 + 스냅샷 (mutex 직렬화). 저장 도중 delete 된 항목은 본문 write 를
  // 생략하고 TARGET_ABSENT 를 반환한다 (race 방지 — 호출자가 이 반환값으로 구분한다).
- val item = mutex.withLock { _items.value.firstOrNull { it.id == itemId } }
+ val item = withRepositoryLock("saveDocument") { _items.value.firstOrNull { it.id == itemId } }
  if (item == null) {
  Log.d(TAG, "saveDocument: itemId=$itemId already removed, skip")
  return SaveDocumentOutcome.TARGET_ABSENT
@@ -510,8 +546,8 @@ class LocalLibraryRepository(
  *
  * # 데드락 방지 규칙
  *
- * 본 함수는 `mutex.withLock` 을 잡지 않은 최상위에서만 [thumbnailJobs] 의 Job 을 join 한다 —
- * [launchThumbnailGeneration] 이 반환하는 Job 은 내부에서 `mutex.withLock` 을 잡으므로, mutex
+ * 본 함수는 저장소 잠금([withRepositoryLock])을 잡지 않은 최상위에서만 [thumbnailJobs] 의 Job 을 join 한다 —
+ * [launchThumbnailGeneration] 이 반환하는 Job 은 내부에서 저장소 잠금을 잡으므로, mutex
  * 내부에서 join 하면 자기 자신을 기다리는 데드락이 될 수 있다.
  */
  override suspend fun ensureThumbnail(itemId: String): String? {
@@ -586,12 +622,12 @@ class LocalLibraryRepository(
  * # 데드락 방지 규칙
  *
  * [thumbnailJobs] 에 등록된 [Job] 을 join 하는 코드(본 함수를 포함해 [awaitThumbnailIdle]
- * 등)는 반드시 `mutex.withLock` **밖**에서만 호출해야 한다. 본 함수 자체는 launch 만 하고
+ * 등)는 반드시 저장소 잠금([withRepositoryLock]) **밖**에서만 호출해야 한다. 본 함수 자체는 launch 만 하고
  * join 하지 않으므로 [createDocument] 처럼 mutex 내부에서 호출되어도 안전하다.
  *
  * # Race 처리
  *
- * 생성 도중 항목이 [delete] 된 경우: mutex.withLock 진입 후 항목 부재 확인 → 생성된
+ * 생성 도중 항목이 [delete] 된 경우: 저장소 잠금 진입 후 항목 부재 확인 → 생성된
  * 최종 썸네일 파일 즉시 정리 (orphan 방지, [performThumbnailGeneration] 내부).
  *
  * # 호출 위치
@@ -626,8 +662,8 @@ class LocalLibraryRepository(
  *
  * # 데드락 방지 규칙
  *
- * `mutex.withLock` **밖**에서만 호출해야 한다 — [launchThumbnailGeneration] 이 chain
- * 하는 Job 은 내부에서 `mutex.withLock` 을 잡으므로, 본 함수를 mutex 내부에서 호출하면
+ * 저장소 잠금([withRepositoryLock]) **밖**에서만 호출해야 한다 — [launchThumbnailGeneration] 이 chain
+ * 하는 Job 은 내부에서 저장소 잠금을 잡으므로, 본 함수를 mutex 내부에서 호출하면
  * 자기 자신을 기다리는 데드락이 될 수 있다.
  *
  * 스냅샷 시점의 등록 Job 목록만 join 한다 — join 도중 새로 등록되는 Job 은 대상이 아니다
@@ -693,7 +729,7 @@ class LocalLibraryRepository(
  thumbnailCache.remove(itemId)
 
  // 인덱스 갱신 (mutex 직렬화)
- mutex.withLock {
+ withRepositoryLock("thumbnail") {
  val current = _items.value.firstOrNull { it.id == itemId }
  if (current == null) {
  // 생성 도중 delete 됨 → orphan 파일 정리
@@ -701,7 +737,7 @@ class LocalLibraryRepository(
  if (finalFile.exists() && !finalFile.delete()) {
  Log.w(TAG, "Failed to delete orphan thumbnail file: ${finalFile.absolutePath}")
  }
- return@withLock
+ return@withRepositoryLock
  }
  // 썸네일 갱신 시점에도 fileSize 재측정 (.dnote 파일이 외부에서
  // 수정된 경우 — 예: 저장 후 saveDocument 경로 — 동기화).
@@ -769,9 +805,9 @@ class LocalLibraryRepository(
  *
  * # 스레드
  *
- * 디렉터리 재귀 삭제 · 마커 I/O 는 [Dispatchers.IO] 에서 수행한다 — mutation 선행 진입
- * (`LibraryScreen` 의 `rememberCoroutineScope()` = Main) 에서도 호출되므로 호출자
- * 디스패처에서 블로킹 I/O 를 수행하면 Main 을 막는다.
+ * 디렉터리 재귀 삭제 · 마커 I/O 는 [Dispatchers.IO] 에서 수행한다 — 본 함수는 저장소 잠금
+ * 안에서 불리고 그 잠금 구간은 [lockDispatcher] 위에서 도는데, 그 디스패처가 주입값(테스트
+ * 디스패처 등)이어도 블로킹 디렉터리 I/O 는 IO 에서 하기 위해서다.
  *
  * # 호출 지점
  *
@@ -817,7 +853,7 @@ class LocalLibraryRepository(
  }
 
  /**
- * mutex.withLock 블록 내에서 호출하는 내부 ensureLoaded.
+ * 저장소 잠금([withRepositoryLock]) 블록 내에서 호출하는 내부 ensureLoaded.
  *
  * mutation 진입 시 [initialized] 를 확인하여 미완료 시 직접 로드합니다.
  * 본 호출 후 [initialized] = true 가 되어 후속 mutation 은 즉시 통과.
@@ -829,7 +865,7 @@ class LocalLibraryRepository(
  *
  * # 호출 위치
  *
- * 반드시 `mutex.withLock { ... }` 블록 내에서만 호출해야 합니다 — 호출자 책임.
+ * 반드시 저장소 잠금([withRepositoryLock]) 블록 내에서만 호출해야 합니다 — 호출자 책임.
  */
  private suspend fun ensureLoadedInternal() {
  if (!initialized) {
@@ -841,7 +877,7 @@ class LocalLibraryRepository(
  /**
  * 썸네일 purge + 인덱스 로드 + 자가 복구 + reconcile + 변경 시 저장.
  *
- * mutex.withLock 내부에서만 호출해야 합니다 (호출자 책임).
+ * 저장소 잠금([withRepositoryLock]) 내부에서만 호출해야 합니다 (호출자 책임).
  * idempotent — 여러 번 호출되어도 동일 상태 수렴.
  *
  * # 첫 문장 — [purgeStaleThumbnailsIfNeeded]
@@ -1078,7 +1114,7 @@ class LocalLibraryRepository(
  override suspend fun importFromStream(
  input: InputStream,
  displayName: String?,
- ): LibraryItem = mutex.withLock {
+ ): LibraryItem = withRepositoryLock("import") {
  ensureLoadedInternal()
 
  val tmpFile = withContext(Dispatchers.IO) {
@@ -1189,7 +1225,7 @@ class LocalLibraryRepository(
  */
  override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean {
  // 1. 항목 조회 (mutex 진입 read-only)
- val item = mutex.withLock {
+ val item = withRepositoryLock("exportToStream") {
  ensureLoadedInternal()
  _items.value.firstOrNull { it.id == itemId }
  }
@@ -1257,7 +1293,7 @@ class LocalLibraryRepository(
  *
  * 본 메서드는 인덱스를 변경하지 않습니다 (read-only 조회만). PdfExporter 도 격리된
  * RenderingPipeline 을 사용하여 Editor 의 활성 인스턴스와 충돌하지 않습니다.
- * 단, 인덱스 read 는 [mutex.withLock] 으로 [ensureLoadedInternal] 후 스냅샷합니다 —
+ * 단, 인덱스 read 는 저장소 잠금([withRepositoryLock])으로 [ensureLoadedInternal] 후 스냅샷합니다 —
  * [exportToStream] 와 동일 패턴.
  *
  * # 자원 관리
@@ -1266,7 +1302,7 @@ class LocalLibraryRepository(
  */
  override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean {
  // 1. 항목 조회 (mutex 진입 read-only — exportToStream 패턴 1:1)
- val item = mutex.withLock {
+ val item = withRepositoryLock("exportToPdfStream") {
  ensureLoadedInternal()
  _items.value.firstOrNull { it.id == itemId }
  }
