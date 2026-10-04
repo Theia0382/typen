@@ -8,7 +8,7 @@ package com.starpiece.docunote.domain.editor
  * 섞인 다른 서식(글자 크기 · 색 · 다른 토글)을 덮어쓰지 않는다는 규칙을 타입으로 보장한다.
  * 토글을 누를 때 넘기는 값은 툴바에 보이는 켜짐 여부의 반대다(ADR-0187).
  *
- * editor Spec §11.4.3 · UI 조립 Spec §12.2.
+ * editor Spec §11.4.3 · ui-assembly Spec §12.2.
  */
 enum class TextFormatToggle {
     BOLD,

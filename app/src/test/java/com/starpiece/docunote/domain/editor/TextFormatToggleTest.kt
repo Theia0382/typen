@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * 단위 테스트 — [TextFormatToggle.patch] (ADR-0187, UI 조립 Spec §12.2).
+ * 단위 테스트 — [TextFormatToggle.patch] (ADR-0187, ui-assembly Spec §12.2).
  *
  * 토글 하나가 패치의 필드 하나만 채우고 나머지는 `null`(보존)으로 두는지 — 기대 패치는 사람이
  * 적은 리터럴이다.
