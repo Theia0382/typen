@@ -21,8 +21,12 @@ import java.io.File
  *
  * 국소 블록이 아니라 **main 소스 전체**를 스캔한다 — 이후 다른 서식 생산자가 라우팅을 우회해도
  * 잡힌다. 스캔 대상이 비거나 경로가 틀려 공허하게 통과하지 않도록 스캔한 파일 수의 하한을 함께
- * 단언한다. 선언(`data class ApplyTextFormat(`)과 KDoc 링크(`[EditorCommand.ApplyTextFormat]`)는
- * `EditorCommand.ApplyTextFormat(` 형태가 아니므로 정규식에 걸리지 않는다.
+ * 단언한다. 생성 형태는 한정 이름(`EditorCommand.ApplyTextFormat(`) · 중첩 import 뒤 단독 이름
+ * (`ApplyTextFormat(`) · 패키지 전체 한정 이름을 한 정규식 묶음으로 잡는다 — 단어 경계 뒤의
+ * `ApplyTextFormat(` 이면 앞이 `.` 이든 공백이든 걸린다. 선언(`data class ApplyTextFormat(`)은 앞의
+ * `class ` 로, KDoc 링크(`[EditorCommand.ApplyTextFormat]`)는 뒤에 `(` 가 없어서, 이름이 더 긴
+ * 식별자(`executeApplyTextFormat(` · `ApplyTextFormatToPrecedingText(`)는 단어 경계 · `(` 위치가
+ * 맞지 않아서 걸리지 않는다.
  */
 class EditorToolbarFormatRoutingSourceGateTest {
 
@@ -42,7 +46,7 @@ class EditorToolbarFormatRoutingSourceGateTest {
             .filter { APPLY_TEXT_FORMAT_CONSTRUCTION.containsMatchIn(it.readText()) }
             .map { it.name }
         assertWithMessage(
-            "EditorCommand.ApplyTextFormat( 을 만드는 main 소스는 ToolbarTextFormatRouting.kt 하나여야" +
+            "ApplyTextFormat( 을 만드는 main 소스는 ToolbarTextFormatRouting.kt 하나여야" +
                 " 한다 — 다른 곳이 서식 명령을 직접 만들면 툴바 서식 라우팅(조합 구간 · 대기 서식 갈래)을" +
                 " 우회한다. 실제 생산자=$producers"
         ).that(producers).containsExactly(ROUTING_FILE_NAME)
@@ -64,7 +68,7 @@ class EditorToolbarFormatRoutingSourceGateTest {
         private const val MIN_SCANNED_FILES = 300
         private const val ROUTING_FILE_NAME = "ToolbarTextFormatRouting.kt"
         private const val EDITOR_SCREEN_FILE_NAME = "EditorScreen.kt"
-        private val APPLY_TEXT_FORMAT_CONSTRUCTION = Regex("""EditorCommand\.ApplyTextFormat\(""")
+        private val APPLY_TEXT_FORMAT_CONSTRUCTION = Regex("""(?<!class )\bApplyTextFormat\(""")
         private val ROUTING_CALL = Regex("""\bapplyToolbarTextFormat\(""")
     }
 }

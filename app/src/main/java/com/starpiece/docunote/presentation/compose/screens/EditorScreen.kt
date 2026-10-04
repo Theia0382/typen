@@ -391,7 +391,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * - [ToolbarPanel] 의 텍스트 서식 4 callback
  *   (`onFormatToggled` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 이
  *   [EditorViewModel.dispatch] 로 결선된다 — 서식 토글 · 글자 크기 · 글자 색은 바꾼 필드 하나만
- *   채운 `TextFormatPatch` 를 보낸다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
+ *   채운 `TextFormatPatch` 를 툴바 서식 단일 라우팅(`applyToolbarTextFormat`)에 넘기고 서식
+ *   명령을 직접 만들지 않으며, 정렬은 `ApplyParagraphFormat` 을 직접 dispatch 한다 (페이지 설정
+ *   callback 은 아래 헬퍼 중계 문단 참조).
  *   손글씨 / 도형 / 이미지 5 callback (`onPenConfigChanged` / `onShapeTypeChanged` /
  *   `onShapeStyleChanged` / `onImageStyleChanged` / `onImageInsertRequested`) 도 각각
  *   penConfig state 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
