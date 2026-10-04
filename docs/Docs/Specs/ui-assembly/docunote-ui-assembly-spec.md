@@ -197,7 +197,8 @@ sequenceDiagram
 | 문서 로드 포트 `DocumentRepository.loadDocument` | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §2.1 · §4.2 | `app/src/main/java/com/starpiece/docunote/domain/document/repository/DocumentRepository.kt:loadDocument` |
 | `.dnote` 확장자 상수 — Data 계층 구체 클래스를 직접 참조한다 | [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) — 형식 상수의 wire 의미는 [.dnote 형식 Spec](/Docs/Specs/dnote/dnote-format-spec) §13.1 | `app/src/main/java/com/starpiece/docunote/data/serializer/dnote/DnoteFormat.kt:DnoteFormat` |
 | PDF 출력 포트 `PdfExporter` · PDF 확장자 · MIME 상수 `PdfFormat` | [Export Spec](/Docs/Specs/export/docunote-export-spec) §2.1 | `app/src/main/java/com/starpiece/docunote/domain/export/PdfExporter.kt:PdfExporter` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfFormat.kt:PdfFormat` |
-| 문서 예외 계층 `DocumentException` (Import 실패 분류의 입력) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` |
+| 문서 예외 계층 `DocumentException` (Import 실패 분류 · 로드 실패 문면 분류의 입력) | [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) | `app/src/main/java/com/starpiece/docunote/domain/exception/DocumentException.kt:DocumentException` |
+| 저장 실패 원인 `SaveFailureReason` · 분류 `SaveFailureKind` (저장 실패 문면의 입력) · 진단 코드 `failureDiagnosticCode` (상세 표면 문면의 진단 단서) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §12 · [Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §4.3 | `app/src/main/java/com/starpiece/docunote/domain/library/model/SaveFailureReason.kt:SaveFailureReason` · `app/src/main/java/com/starpiece/docunote/domain/exception/FailureDiagnostics.kt:failureDiagnosticCode` |
 | 최근 사용 색 앱 수명 보유자 `RecentColorController` — 목록 관찰 · 기록 진입 | [사용자 설정 Spec](/Docs/Specs/preferences/docunote-preferences-spec) §2.1 · §6 | `app/src/main/java/com/starpiece/docunote/application/preferences/RecentColorController.kt:RecentColorController` · `:recentColors` · `:record` |
 | 지우개 크기 산식 `EraserSize` — DRAW 탭 크기 라벨이 지름을 받는다 | [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §2.8 · §2.10 | `app/src/main/java/com/starpiece/docunote/domain/handwriting/model/EraserSize.kt:EraserSize` |
 | 항목별 뷰포트 앵커 앱 수명 보유자 `ViewportAnchorController` — 읽기 `read` · 기록 진입 `record`(앵커 · 지움) | [Library Spec](/Docs/Specs/library/docunote-library-spec) §15 | `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:ViewportAnchorController` · `:read` · `:record` |
@@ -381,7 +382,7 @@ Editor 의 편집 ViewModel 은 그 백 스택 항목이 보유한다 — pop �
 
 ### 6.4 겹쳐 도착한 intent [계약]
 
-Import 가 진행 중일 때 새 intent 가 캡처되면, 대기 칸 값이 바뀌어 진행 중인 효과가 취소되고 새 intent 의 효과가 시작된다. 취소된 효과의 마지막 단계(§6.3 의 5)가 대기 칸을 현재 값과 무관하게 비우므로, 새 intent 의 효과도 곧바로 취소된다 — 두 문서 모두 Editor 로 열리지 않는다. 첫 Import 가 저장소 안에서 어디까지 진행했는지에 따라 그 문서가 Library 에 등재된 채 남을 수 있다.
+Import 가 진행 중일 때 새 intent 가 캡처되면, 대기 칸 값이 바뀌어 진행 중인 효과가 취소되고 새 intent 의 효과가 시작된다. 취소된 효과의 마지막 단계(§6.3 의 5)가 대기 칸을 현재 값과 무관하게 비우므로, 새 intent 의 효과도 곧바로 취소된다 — 두 문서 모두 Editor 로 열리지 않는다. 첫 Import 가 저장소 안에서 라이브러리 복사를 시작했으면 그 문서는 등록 · 인덱스 저장까지 끝나 Library 에 남고, 그 전에 취소됐으면 등재되지 않는다([Library Spec](/Docs/Specs/library/docunote-library-spec) LIB-INV13 · [ADR-0191](/Docs/Decisions/ADR-0191-Library변경연산의영속구간취소면역)).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/navigation/AppNavHost.kt:AppNavHost` · `app/src/main/java/com/starpiece/docunote/presentation/view/MainActivity.kt:pendingViewIntent`
 
@@ -476,11 +477,11 @@ Editor destination 은 편집 진입 호스트 하나로 들어온다. 호스트
 - 사용자 선택은 항목 id 를 키로 한 `rememberSaveable` 상태(미선택 · 복구 · 폐기를 문자열로 저장)라 Activity 재생성에서 복원된다(UI-INV5). 선택 전에는 편집 콘텐츠를 합성하지 않으므로 자동 저장도 기동하지 않는다.
 - 폐기는 앱 수명 스코프에서 스냅샷 소거를 시작하고(실패는 삼킨다) 선택을 폐기로 둔다.
 - 스냅샷 읽기는 복구가 선택됐을 때만 IO 에서 수행하며, 읽는 동안은 진행 표시다.
-- 복구 제안 문면의 실패 시각 · 사유는 저장 실패 기록이 있으면 그것을, 없으면 스냅샷 메타를 쓴다. 저장 실패 기록은 복구 제안이 있는 진입에서만 조회한다.
-- 열기 실패 사유 문면은 원인 사슬에 도메인 불변식 위반이 있으면 "문서 검증 실패 (불변식 id)", 아니면 "문서 열기 실패: 메시지" 다.
+- 복구 제안 문면의 실패 시각 · 사유는 저장 실패 기록이 있으면 그것을, 없으면 스냅샷 메타를 쓴다. 저장 실패 기록은 복구 제안이 있는 진입에서만 조회한다. 사유 줄은 실패 원인의 분류 문면 + 진단 코드다(분류가 없는 구 기록은 "원인을 알 수 없습니다") — 기록에 남은 예외 메시지는 쓰지 않는다([ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반)).
+- 열기 실패 사유 문면은 "문서 열기 실패: {사유} (진단: {진단 코드})" 다 — 사유는 원인 사슬에서 가장 구체적인 분류로 고른다(문서 구조 검증 실패 · 더 새로운 버전의 앱에서 만든 문서 · 문서 파일 손상 · 문서 파일 없음 · 문서 파일 읽기 실패 · 원인 미상, 앞쪽이 우선). 진단 코드는 원인 사슬의 클래스 이름 · 불변식 ID 만 담는다([Storage Spec](/Docs/Specs/storage/docunote-storage-spec) §4.3) — 예외 메시지 · 절대 경로 · 항목 id 는 이 표면에 나오지 않는다. 항목 없음의 문면도 고정 문구이며 항목 id 는 로그에만 남는다([ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반)).
 - 성공 · 실패(항목 있음) 두 결과 모두 로드 경로에서 읽은 뷰포트 앵커를 싣는다. 편집 콘텐츠를 합성하는 네 자리(성공의 디스크 문서 · 복구 문서 · 복구 손상 폴백, 실패의 복구 문서)가 모두 그 앵커를 편집 콘텐츠에 넘긴다 — 복구 문서로 들어와도 같은 해상 규칙(페이지 id, 없으면 순번)으로 위치를 복원한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:RecoveredSnapshotContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:resolveRecoveryFailureInfo` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:composeRecoveryProposalMessage` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:formatLoadFailureReason` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/LoadFailedDialog.kt:LoadFailedDialog`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:EditorScreenHost` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:RecoveredSnapshotContent` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:resolveRecoveryFailureInfo` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:composeRecoveryProposalMessage` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:formatLoadFailureReason` · `app/src/main/java/com/starpiece/docunote/presentation/util/DocumentFailureMessages.kt:loadFailureReasonText` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/LoadFailedDialog.kt:LoadFailedDialog`
 
 ### 9.3 편집 스코프와 ViewModel 의 수명 [계약]
 
@@ -968,12 +969,12 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 
 앱 바는 호스트 Scaffold 의 상단 표면이다. 제목은 표시명(한 줄, 넘치면 말줄임)이고, 뒤로 버튼은 위로 이동이다. 동작 영역은 앞에서부터 되돌리기 · 다시 실행(가용 상태로 활성), 저장 상태 표시, 더보기 메뉴다.
 
-- 저장 상태 표시 — 저장 중이면 진행 표시, 실패면 오류 아이콘이 드롭다운("에러 전문 보기" · "지금 저장")을 열고 대기면 아무것도 없다. "에러 전문 보기" 는 저장 실패 전문 대화상자를 연다. "지금 저장" 은 호스트가 하향한 활성값으로 활성화되고 수동 저장 위임을 부른다([ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개)).
+- 저장 상태 표시 — 저장 중이면 진행 표시, 실패면 오류 아이콘이 드롭다운("에러 전문 보기" · "지금 저장")을 열고 대기면 아무것도 없다. "에러 전문 보기" 는 저장 실패 전문 대화상자를 연다 — 문면은 "저장 실패: {사유} (진단: {진단 코드}).{보존 접미}" 로, Snackbar 문면(진단 코드 없음)에 진단 코드를 더한 상세 표면이다([ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반)). "지금 저장" 은 호스트가 하향한 활성값으로 활성화되고 수동 저장 위임을 부른다([ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개)).
 - 더보기 메뉴 — "PDF로 내보내기" 하나이며 PDF 저장 위치 선택기를 연다(§9.5).
 
 저장 상태 표면의 행동 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 이 규정한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:EditorAppBar` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:composeSaveFailureMessage`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:EditorAppBar` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:composeSaveFailureDetail`
 
 ### 18.2 대화상자 [계약]
 
@@ -1105,6 +1106,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0177](/Docs/Decisions/ADR-0177-지우개크기조절의지름라벨필압스위치와잉크가장자리히트) | 지우개 크기 조절 — 펜 두께와 같은 눈금 · 원 지름 라벨 · 필압 반영 스위치(기본 끔) · 잉크 가장자리 히트 | DRAW 탭의 지우개 크기 라벨(원의 지름)과 필압 반영 스위치 입력(§17.2) · 지름 산식의 소비(§2.2 Outbound — 산식 정본은 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §2.10) |
 | [ADR-0178](/Docs/Decisions/ADR-0178-도구전환시도구별마지막두께기억) | 도구 전환 시 도구별 마지막 두께 기억 — 4도구, 색 기억과 같은 구조 · 같은 수명 | 펜 종류별 색 · 두께 기억의 상태 소유(§11.1) · DRAW 탭 결선(§17.2) · 해상 규칙(§17.3) |
 | [ADR-0179](/Docs/Decisions/ADR-0179-DRAW탭두께크기슬라이더의시스템터치취소처분) | DRAW 탭 펜 두께 · 지우개 크기 슬라이더의 시스템 터치 취소 처분 | DRAW 탭 두께 · 크기 슬라이더의 반영 시점(§17.2 — 손 뗌 1회, 시스템 취소면 반영 없음) |
+| [ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | 로드 실패 대화상자 · 복구 제안의 열기 실패 줄 · 사유 줄과 앱 바 저장 실패 전문 대화상자의 문면 — 분류 문면 + 진단 코드, 예외 메시지 · 내부 식별자 미노출(§9.2 · §18.1) |
 
 ---
 

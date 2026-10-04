@@ -686,9 +686,9 @@ JSON:
 }
 ```
 
-`fontFamily` 는 `FontFamilySerializer` 가 String enum name 으로 직렬화합니다. `fontSize` 는 ISO/IEC 29500 관례에 따라 half-points 단위 (22 = 11pt).
+`fontFamily` 는 `FontFamilySerializer` 가 String enum name 으로 직렬화합니다. 읽을 때는 대소문자와 무관하게 enum 이름으로 먼저 해석하고, 아니면 글꼴 이름(`sans-serif` · `Arial` · `serif` · `Courier` 등)을 enum 으로 사상하며, 모르는 이름은 `SANS_SERIF` 로 읽습니다(구 문서의 글꼴 이름 호환). 이 직렬화기는 글꼴 enum 과 같은 domain 패키지에 있습니다 — wire 버전 값의 직렬화기와 같은 배치 규칙입니다. `fontSize` 는 ISO/IEC 29500 관례에 따라 half-points 단위 (22 = 11pt).
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFormat.kt:TextFormat` · `app/src/main/java/com/starpiece/docunote/data/serializer/FontFamilySerializer.kt:FontFamilySerializer`
+코드 대응: `app/src/main/java/com/starpiece/docunote/domain/document/model/TextFormat.kt:TextFormat` · `app/src/main/java/com/starpiece/docunote/domain/document/model/FontFamilySerializer.kt:FontFamilySerializer` · `app/src/main/java/com/starpiece/docunote/domain/document/model/FontFamily.kt:fromAndroidFontFamily`
 
 ### 6.6 PageElement (sealed interface) — Polymorphic [계약]
 
