@@ -627,7 +627,7 @@ sealed interface EditorCommand {
      * ViewModel 이 직전 commit 시점의 [DocumentSnapshot] 을 보유하다 본 command 로 dispatch
      * 합니다.
      *
-     * Editor spec §11.4: 본 command 는 UndoStack 에 새 snapshot 을 추가
+     * editor Spec §11.1: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
      *
      * @property snapshot 복원 대상 [DocumentSnapshot].
