@@ -94,6 +94,9 @@ class HomeTabFormatToggleTest : BaseTest() {
         setHomeTab(fontSize = 20f)
 
         assertWithMessage("크기 칸 20 pt").that(composeRule.onAllNodes(hasText("20 pt")).fetchSemanticsNodes()).hasSize(1)
+        // 빈 칸 다리의 부정 단언과 같은 조회가 값이 있을 때 노드를 찾는다 — 그 단언의 판별력 대조.
+        assertWithMessage("' pt' 를 담은 노드 1개")
+            .that(composeRule.onAllNodes(hasText(" pt", substring = true)).fetchSemanticsNodes()).hasSize(1)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.application.viewstate
 
 import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.model.FontSizePresets
 
 /**
@@ -30,12 +31,7 @@ data class FormattingViewState(
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
     val fontSize: Float? = FontSizePresets.DEFAULT,
-    val color: Int? = DEFAULT_TEXT_COLOR,
-    val customStartColor: Int = DEFAULT_TEXT_COLOR,
+    val color: Int? = TextFormat.DOCUMENT_DEFAULT.color,
+    val customStartColor: Int = TextFormat.DOCUMENT_DEFAULT.color,
     val currentAlignment: TextAlignment = TextAlignment.LEFT
-) {
-    private companion object {
-        /** 문서 기본 글자색(검정) — [com.starpiece.docunote.domain.document.model.TextFormat] 기본값과 같다. */
-        const val DEFAULT_TEXT_COLOR: Int = 0xFF000000.toInt()
-    }
-}
+)

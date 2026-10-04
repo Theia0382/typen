@@ -1844,8 +1844,8 @@ fun EditorScreen(
                     //   penConfig hoist state 가 SSoT 다.
                     currentPenConfig = penConfig,
 
-                    // 텍스트 서식 4 callback dispatch 결선 — 셋 모두 바꾼 필드 하나만 채운 패치를
-                    //   보낸다(선택 범위의 다른 서식 보존, ADR-0187).
+                    // 텍스트 서식 4 callback dispatch 결선 — 서식 토글 · 글자 크기 · 글자 색은 바꾼 필드
+                    //   하나만 채운 TextFormatPatch 를 보낸다(선택 범위의 다른 서식 보존, ADR-0187).
                     onFormatToggled = { toggle, enabled ->
                         editorViewModel.dispatch(EditorCommand.ApplyTextFormat(toggle.patch(enabled)))
                     },
