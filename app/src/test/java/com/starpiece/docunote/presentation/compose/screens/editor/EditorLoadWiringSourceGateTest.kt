@@ -327,6 +327,24 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
+     * 항목 없음 로드 실패 다이얼로그 문면 — 고정 문구 "항목을 찾을 수 없습니다" 그대로이고 항목 ID 를 덧붙이지
+     * 않는다(ADR-0189 — 사용자 문면에 내부 ID 를 싣지 않는다, 항목 ID 는 로그 몫). `LoadResult` 가 이 파일의
+     * private 타입이라 이 분기의 문면은 JVM 실행 오라클로 잴 수 없어 소스 문면으로 고정한다(보조 등급).
+     */
+    @Test
+    fun notFoundLoadFailureDialogShowsFixedTextWithoutItemId() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 LoadResult.NotFound 분기의 LoadFailedDialog(reason = \"항목을 찾을 수" +
+                " 없습니다\", 결선을 찾지 못했다 — 항목 없음 다이얼로그 문면이 고정 문구가 아니거나 항목 ID 같은" +
+                " 내부 식별자를 덧붙이고 있을 수 있다"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch(
+                """LoadResult\.NotFound\s*->\s*\{\s*LoadFailedDialog\(\s*reason\s*=\s*"항목을 찾을 수 없습니다"\s*,"""
+            )
+    }
+
+    /**
      * P-3 — "지금 저장" 활성 조건이 투영 파일의 순수 함수([isManualSaveEnabled]) 호출로
      * 산출됨을 pin 한다. 이 pin 은 **선언부**(`val manualSaveEnabled = isManualSaveEnabled(`)만
      * 잰다 — AppBar·host content 두 소비 site 가 그 값을 실제로 하향받는지는 ⑩-b·⑩-c 가

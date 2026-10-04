@@ -2,12 +2,16 @@ package com.starpiece.docunote.domain.library.model
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
+import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.IOException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
+import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.exception.InvalidDocumentException
 import com.starpiece.docunote.domain.exception.SerializationException
+import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
 import org.junit.Test
 
 /** [SaveFailureReason.from] 분류 · [SaveFailureKind.fromName] 되읽기의 단위 계약 (ADR-0189). */
@@ -44,6 +48,18 @@ class SaveFailureReasonTest {
         assertThat(SaveFailureReason.from(SerializationException("x")).kind).isEqualTo(SaveFailureKind.INTERNAL)
         assertThat(SaveFailureReason.from(CorruptedContainerException("x")).kind).isEqualTo(SaveFailureKind.INTERNAL)
         assertThat(SaveFailureReason.from(IllegalStateException("x")).kind).isEqualTo(SaveFailureKind.INTERNAL)
+    }
+
+    @Test
+    fun from_deserializationAndFormatAndVersionFailures_classifyAsInternal() {
+        assertThat(SaveFailureReason.from(DeserializationException("x")).kind).isEqualTo(SaveFailureKind.INTERNAL)
+        assertThat(SaveFailureReason.from(InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.NOT_A_ZIP)).kind)
+            .isEqualTo(SaveFailureKind.INTERNAL)
+        assertThat(
+            SaveFailureReason.from(
+                UnsupportedFormatVersionException(requiredMajor = 2, actualVersion = DnoteFormatVersion(3, 0)),
+            ).kind,
+        ).isEqualTo(SaveFailureKind.INTERNAL)
     }
 
     @Test

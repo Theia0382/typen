@@ -57,8 +57,8 @@ import com.starpiece.docunote.application.autosave.SavingState
  *   IconButton)와의 배타 교체마다 actions 행 폭이 튀지 않도록 슬롯 폭을 맞춘다
  * - [SavingState.Error]: `Icons.Outlined.ErrorOutline` IconButton (동일 위치, 48dp,
  *   `colorScheme.error` 색) + contentDescription "저장 실패 — 마지막 변경이 저장되지
- *   않았습니다 (옵션 열기)". 클릭 시 [DropdownMenu] — "에러 전문 보기"(전문을 [AlertDialog]
- *   로 표시, 문면은 [saveFailureMessage] — host 가 정본 함수로 산출)와 "지금 저장"
+ *   않았습니다 (옵션 열기)". 클릭 시 [DropdownMenu] — "에러 전문 보기"(저장 실패 상세 문면을
+ *   [AlertDialog] 로 표시, 문면은 [saveFailureMessage] — host 가 상세 표면 정본 함수로 산출)와 "지금 저장"
  *   ([manualSaveEnabled] 로 activate/disable, 클릭 시 [onManualSave]). 다음 저장 성공 시에만
  *   자동 해소된다
  * - displayName 한 줄 표시 + ellipsis (긴 이름 화면 깨짐 방지)

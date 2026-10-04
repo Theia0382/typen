@@ -161,6 +161,8 @@ fun EditorScreenHost(
                 return@withContext LoadResult.Error(e, item = null, recovery = null, anchor = null)
             }
             if (item == null) {
+                // 항목 ID 는 로그에만 남긴다 — 다이얼로그 문면에는 싣지 않는다(내부 식별자).
+                Log.w(TAG, "Library item not found: itemId=$itemId")
                 return@withContext LoadResult.NotFound
             }
             // 항목별 마지막 뷰포트 앵커 — 문서 로드와 같은 IO 경로에서 읽어 캔버스 합성 전에
@@ -226,7 +228,7 @@ fun EditorScreenHost(
         }
         LoadResult.NotFound -> {
             LoadFailedDialog(
-                reason = "항목을 찾을 수 없습니다 (id=$itemId)",
+                reason = "항목을 찾을 수 없습니다",
                 onDismiss = onNavigateUp,
             )
         }

@@ -45,8 +45,8 @@ import com.starpiece.docunote.domain.library.model.SaveFailureReason
  * - `true` — 최종값(확정 재전이, 또는 확정 재전이를 건너뛰는 `TARGET_ABSENT` 의 1단 전이).
  * - `false` — 1단 전이 값 — 통상 실패는 곧 확정 재전이가 뒤따른다(프로세스 강제 종료 제외).
  *
- * 표출 투영만 이 축을 읽는다 — 문면 함수(`composeSaveFailureMessage`)와 AppBar 표시는 값과
- * 무관하게 [Error] 이면 즉시 반응한다.
+ * 표출 투영만 이 축을 읽는다 — 문면 함수(Snackbar `composeSaveFailureMessage` · AppBar 상세
+ * `composeSaveFailureDetail`)와 AppBar 표시는 값과 무관하게 [Error] 이면 즉시 반응한다.
  *
  * # [Error.failedVersion] — 억제 해제 판별자 (편집 단위)
  *
