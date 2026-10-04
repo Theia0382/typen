@@ -115,6 +115,7 @@ import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChang
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
 import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
+import com.starpiece.docunote.presentation.compose.util.applyToolbarTextFormat
 import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
@@ -1846,17 +1847,18 @@ fun EditorScreen(
 
                     // 텍스트 서식 4 callback dispatch 결선 — 서식 토글 · 글자 크기 · 글자 색은 바꾼 필드
                     //   하나만 채운 TextFormatPatch 를 보낸다(선택 범위의 다른 서식 보존, ADR-0187).
+                    //   세 서식 콜백은 applyToolbarTextFormat 단일 라우팅을 거친다.
                     onFormatToggled = { toggle, enabled ->
-                        editorViewModel.dispatch(EditorCommand.ApplyTextFormat(toggle.patch(enabled)))
+                        applyToolbarTextFormat(toggle.patch(enabled), imeCoordinator, editorViewModel::dispatch)
                     },
                     onFontSizeChanged = { fontSizePt ->
                         // 툴바 글자 크기는 pt 단위 (FontSizePresets) — TextFormatPatch.fontSize
                         // 는 half-points (Editor spec §4.3.2 정합) — FontSizePresets.toHalfPoints
                         // 로 변환.
-                        editorViewModel.dispatch(
-                            EditorCommand.ApplyTextFormat(
-                                TextFormatPatch(fontSize = FontSizePresets.toHalfPoints(fontSizePt))
-                            )
+                        applyToolbarTextFormat(
+                            TextFormatPatch(fontSize = FontSizePresets.toHalfPoints(fontSizePt)),
+                            imeCoordinator,
+                            editorViewModel::dispatch
                         )
                     },
                     onAlignmentChanged = { textAlignment ->
@@ -1867,8 +1869,10 @@ fun EditorScreen(
                         )
                     },
                     onColorSelected = { argbColor ->
-                        editorViewModel.dispatch(
-                            EditorCommand.ApplyTextFormat(TextFormatPatch(color = argbColor))
+                        applyToolbarTextFormat(
+                            TextFormatPatch(color = argbColor),
+                            imeCoordinator,
+                            editorViewModel::dispatch
                         )
                     },
 
