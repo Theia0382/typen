@@ -4,11 +4,14 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -23,11 +26,14 @@ import java.io.File
  *
  * # 시나리오
  *
- * - **T-RT1**: record → get 왕복 (failedAt/reason 보존)
+ * - **T-RT1**: record → get 왕복 (failedAt · 원인 분류 · 진단 코드 보존)
  * - **T-RT2**: get (마커 없음) → null
  * - **T-RT3**: clear → 마커 파일 소거, 이후 get → null
  * - **T-RT4**: clear (마커 없음) → 멱등, 예외 없음
- * - **T-D5A**: record 가 쓴 마커 페이로드는 `failedAt`/`reason` 2 필드만 보유 — 문서 본문 없음
+ * - **T-D5A**: record 가 쓴 마커 페이로드는 `failedAt` · `kind` · `diagnostic` 과 구 판독기 호환 `reason`(= 분류
+ *   이름)만 보유 — 문서 본문 없음
+ * - **T-LG**: 분류 도입 전 마커(`reason` 에 개발자용 메시지) · 모르는 분류 이름은 [SaveFailureKind.UNKNOWN] 으로
+ *   읽고 그 메시지는 버린다
  * - **T-F2a~c**: 손상·불가독 마커는 예외가 아니라 `null` 로 축약
  *   ([com.starpiece.docunote.domain.library.repository.SaveFailureStore.get] 예외 계약)
  */
@@ -79,7 +85,10 @@ class MarkerFileSaveFailureStoreTest : BaseTest() {
     @Test
     fun `T-RT1 - record then get round-trips failedAt and reason`() = runTest {
         val itemId = "item-rt1"
-        val record = SaveFailureRecord(failedAt = 1_700_000_000_000L, reason = "disk full")
+        val record = SaveFailureRecord(
+            failedAt = 1_700_000_000_000L,
+            reason = SaveFailureReason(SaveFailureKind.WRITE_FAILED, "IOException ← ErrnoException"),
+        )
 
         store.record(itemId, record)
         val loaded = store.get(itemId)
@@ -97,7 +106,7 @@ class MarkerFileSaveFailureStoreTest : BaseTest() {
     @Test
     fun `T-RT3 - clear removes marker file, subsequent get returns null`() = runTest {
         val itemId = "item-rt3"
-        store.record(itemId, SaveFailureRecord(failedAt = 1L, reason = "boom"))
+        store.record(itemId, SaveFailureRecord(failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, null)))
         assertThat(markerFile(itemId).exists()).isTrue()
 
         store.clear(itemId)
@@ -115,16 +124,49 @@ class MarkerFileSaveFailureStoreTest : BaseTest() {
     }
 
     @Test
-    fun `T-D5A - marker payload holds only failedAt and reason, no document body`() = runTest {
+    fun `T-D5A - marker payload holds only failedAt and failure reason, no document body`() = runTest {
         val itemId = "item-d5a"
-        store.record(itemId, SaveFailureRecord(failedAt = 42L, reason = "network unreachable"))
+        store.record(
+            itemId,
+            SaveFailureRecord(failedAt = 42L, reason = SaveFailureReason(SaveFailureKind.WRITE_FAILED, "IOException")),
+        )
 
         val raw = markerFile(itemId).readText(Charsets.UTF_8)
         val parsed: JsonObject = json.parseToJsonElement(raw).jsonObject
 
-        assertThat(parsed.keys).containsExactly("failedAt", "reason")
+        assertThat(parsed.keys).containsExactly("failedAt", "reason", "kind", "diagnostic")
+        // 구 판독기 호환 키는 분류 이름만 담는다 — 경로 · 문서 ID 가 들어갈 자리가 없다.
+        assertThat(parsed["reason"]?.jsonPrimitive?.content).isEqualTo("WRITE_FAILED")
         // 소용량 단일 레코드 — 문서 본문 어떤 형태로도 포함되지 않음을 크기로도 방증.
         assertThat(raw.toByteArray(Charsets.UTF_8).size).isLessThan(200)
+    }
+
+    /** T-LG1: 분류 도입 전 마커 — 개발자용 메시지(절대 경로)만 든 `reason` 은 버리고 UNKNOWN 으로 읽는다. */
+    @Test
+    fun `T-LG1 - legacy marker without kind is read as UNKNOWN and its message is dropped`() = runTest {
+        val itemId = "item-lg1"
+        markerFile(itemId).apply { parentFile?.mkdirs() }.writeText(
+            """{"failedAt":7,"reason":"Failed to move temporary file to target: /data/user/0/x/files/library/a.dnote."}""",
+            Charsets.UTF_8,
+        )
+
+        assertThat(store.get(itemId)).isEqualTo(
+            SaveFailureRecord(failedAt = 7L, reason = SaveFailureReason(SaveFailureKind.UNKNOWN, null)),
+        )
+    }
+
+    /** T-LG2: 모르는 분류 이름(이후 빌드가 더한 분류 등) → UNKNOWN, 진단 코드는 보존. */
+    @Test
+    fun `T-LG2 - unknown kind name is read as UNKNOWN keeping the diagnostic code`() = runTest {
+        val itemId = "item-lg2"
+        markerFile(itemId).apply { parentFile?.mkdirs() }.writeText(
+            """{"failedAt":8,"reason":"FUTURE_KIND","kind":"FUTURE_KIND","diagnostic":"FooException"}""",
+            Charsets.UTF_8,
+        )
+
+        assertThat(store.get(itemId)).isEqualTo(
+            SaveFailureRecord(failedAt = 8L, reason = SaveFailureReason(SaveFailureKind.UNKNOWN, "FooException")),
+        )
     }
 
     // ========================================

@@ -4,6 +4,7 @@ import android.os.Looper
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
@@ -12,10 +13,6 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import io.mockk.coEvery
 import io.mockk.mockk
-import java.time.Duration
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +34,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * 화면 이탈 flush 와 자동 저장 잠금 보유자의 교착 가드 — 실제 Android Main looper 위에서 잰다.
@@ -134,7 +135,7 @@ class AutoSaveDisposeFlushDeadlockGuardTest : BaseTest() {
         }
 
         private val snapshotStore = object : RecoverySnapshotStore {
-            override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: String) = Unit
+            override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason) = Unit
             override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
             override suspend fun readDocument(itemId: String): Document? = null
             override suspend fun clear(itemId: String) {

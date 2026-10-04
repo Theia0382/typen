@@ -27,6 +27,14 @@ import java.io.OutputStream
  * 모든 변경 메서드는 `suspend`로 정의되며, 구현체는 [kotlinx.coroutines.sync.Mutex]로 직렬화한다.
  * 단일 사용자 가정.
  *
+ * # 취소
+ *
+ * 연산은 코루틴 취소를 실패 값(`false` · `null`)이나 문서 예외로 바꾸지 않고 `CancellationException`
+ * 으로 전파한다. 변경 연산([createDocument] · [delete] · [rename] · [importFromStream])은 첫 영속 쓰기
+ * (본문 파일 저장 · 삭제 · 복사)부터 인덱스 저장까지를 취소와 무관하게 끝까지 하고, 취소는 그 뒤에
+ * 전파한다 — 본문 파일 · 목록 · 인덱스가 서로 어긋난 채 남지 않는다. 첫 영속 쓰기 전에 요청된 취소는
+ * 아무것도 쓰지 않고 전파한다(ADR-0191).
+ *
  * # 라이프사이클
  *
  * 구현체는 `library_index.json` 으로 영속화한다 — [kotlinx.coroutines.flow.MutableStateFlow]
@@ -93,7 +101,8 @@ interface LibraryRepository {
      *
      * @param itemId 변경할 항목 ID
      * @param newName 새 표시 이름 (공백 허용 X)
-     * @return 변경 성공 시 `true`, 항목이 없으면 `false`
+     * @return 변경 성공 시 `true`, 항목이 없거나 본문 로드 · 재기록이 실패하면 `false`. 취소는
+     *   `false` 가 아니라 `CancellationException` 으로 전파한다(클래스 KDoc "취소")
      */
     suspend fun rename(itemId: String, newName: String): Boolean
 
@@ -178,7 +187,9 @@ interface LibraryRepository {
      *   사슬에 담는다 — [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException]
      *   · [com.starpiece.docunote.domain.exception.InvalidDocumentException] 이 이 메서드에서
      *   직접 던져지지 않는다
-     * - I/O 실패 → `java.io.IOException` 또는 [com.starpiece.docunote.domain.exception.IOException]
+     * - I/O 실패 → 스테이징 복사 · 형식 검사 단계는 `java.io.IOException`, 라이브러리 원자 복사 단계는
+     *   [com.starpiece.docunote.domain.exception.IOException] (공간 부족으로 판별되면
+     *   [com.starpiece.docunote.domain.exception.InsufficientStorageException])
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
      * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 manifest.displayName 사용)
@@ -190,8 +201,10 @@ interface LibraryRepository {
      * @throws com.starpiece.docunote.domain.exception.DeserializationException
      *   본문 선검증 실패 — 역직렬화 실패, 형식 버전(manifest `formatVersion`) Major 불일치,
      *   본문 단계의 컨테이너 손상, 문서 검증 위반을 모두 이 예외의 원인 사슬로 전달한다
-     * @throws java.io.IOException I/O 실패
-     * @throws com.starpiece.docunote.domain.exception.IOException I/O 실패
+     * @throws java.io.IOException 스테이징 복사 · 형식 검사 단계의 I/O 실패
+     * @throws com.starpiece.docunote.domain.exception.IOException 라이브러리 원자 복사 단계의 I/O 실패
+     * @throws com.starpiece.docunote.domain.exception.InsufficientStorageException 라이브러리 원자
+     *   복사가 저장 공간 부족으로 실패
      */
     suspend fun importFromStream(input: InputStream, displayName: String? = null): LibraryItem
 
@@ -220,12 +233,14 @@ interface LibraryRepository {
      *
      * # 예외 정책
      *
-     * 본 메서드는 예외를 전파하지 않습니다. 실패 시 false 를 반환하며 호출자 (UI) 가 Toast 등으로
-     * 안내합니다. 상세 원인은 Logcat 의 stack trace 로 확인 가능합니다.
+     * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 시 false 를 반환하며 호출자 (UI) 가 Toast 등으로
+     * 안내합니다. 상세 원인은 Logcat 의 stack trace 로 확인 가능합니다. 취소는 실패가 아니라
+     * `CancellationException` 으로 전파합니다(클래스 KDoc "취소").
      *
      * @param itemId Export 대상 항목 ID
      * @param output 외부 .dnote 의 [OutputStream] (호출자 close 책임)
-     * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패) 시 `false`
+     * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패) 시 `false`. 취소는 `false` 가 아니라
+     *   `CancellationException` 으로 전파한다
      */
     suspend fun exportToStream(itemId: String, output: OutputStream): Boolean
 
@@ -241,7 +256,7 @@ interface LibraryRepository {
      * 1. itemId 로 인덱스 조회 + .dnote → [com.starpiece.docunote.domain.document.model.Document]
      *    deserialize ([com.starpiece.docunote.domain.document.repository.DocumentRepository.loadDocument])
      * 2. [com.starpiece.docunote.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력)
-     * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파)
+     * 3. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않는다 — 취소는 전파)
      *
      * # [exportToStream] (.dnote) 와의 차이
      *
@@ -259,12 +274,14 @@ interface LibraryRepository {
      *
      * # 예외 정책
      *
-     * 본 메서드는 예외를 전파하지 않습니다. 실패 (항목 부재 / .dnote 손상 / PDF 변환 실패 /
-     * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다.
+     * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 (항목 부재 / .dnote 손상 / PDF 변환 실패 /
+     * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다. 취소는 실패가 아니라
+     * `CancellationException` 으로 전파합니다(클래스 KDoc "취소").
      *
      * @param itemId Export 대상 항목 ID
      * @param output 외부 PDF 의 [OutputStream] (호출자 close 책임)
-     * @return 성공 시 `true`, 실패 시 `false`
+     * @return 성공 시 `true`, 실패 시 `false`. 취소는 `false` 가 아니라 `CancellationException` 으로
+     *   전파한다
      */
     suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean
 

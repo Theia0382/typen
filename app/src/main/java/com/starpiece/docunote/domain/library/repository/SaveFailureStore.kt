@@ -1,9 +1,11 @@
 package com.starpiece.docunote.domain.library.repository
 
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
+
 /**
  * 문서 저장 실패 "사실"의 영속 기록 포트.
  *
- * 문서 스냅샷 보존이 아니다 — 실패 시각과 원인 한 줄만 보유하며 문서 본문은 담지 않는다.
+ * 문서 스냅샷 보존이 아니다 — 실패 시각과 원인(분류 · 진단 코드)만 보유하며 문서 본문은 담지 않는다.
  * 실패 스냅샷 보존(복구 UX)은 이 포트의 책임 밖이며 별도 기능으로 다뤄진다.
  *
  * 세션 내 지속 상태([com.starpiece.docunote.application.autosave.SavingState])와 역할이
@@ -71,8 +73,7 @@ interface SaveFailureStore {
  * 저장 실패 사실의 최소 기록.
  *
  * @property failedAt 실패 시각 (epoch millis)
- * @property reason 실패 원인 한 줄 (message 우선, 없으면 예외 클래스명). 개행 없는 단일 행에
- *   길이 상한이 적용된 형태여야 한다 — 정규화 책임은 생산자에게 있다
- *   ([com.starpiece.docunote.application.autosave.AutoSaveController] 의 `normalizeReason`).
+ * @property reason 실패 원인 — 분류와 진단 코드([SaveFailureReason]). 예외 메시지는 담지 않는다 —
+ *   사용자 문면은 표시 계층이 분류로 만든다(ADR-0189)
  */
-data class SaveFailureRecord(val failedAt: Long, val reason: String)
+data class SaveFailureRecord(val failedAt: Long, val reason: SaveFailureReason)

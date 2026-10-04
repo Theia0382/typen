@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import com.starpiece.docunote.domain.exception.InvalidDocumentException
 import com.starpiece.docunote.domain.exception.IOException
 import com.starpiece.docunote.domain.exception.SerializationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -123,6 +124,8 @@ class LocalDocumentRepository(
  throw e
  } catch (e: IOException) {
  throw e
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  throw DeserializationException("Failed to deserialize document: $path", e)
  }
@@ -140,6 +143,8 @@ class LocalDocumentRepository(
  // 4. 반환
  document
 
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  // 예외 타입별 처리
  when (e) {
@@ -173,9 +178,9 @@ class LocalDocumentRepository(
  * @param document 저장할 Document 객체
  * @param path 저장 경로 (절대 경로)
  * @throws InvalidDocumentException 문서 검증 실패 (관계 invariant 위반)
- * @throws SerializationException 직렬화 실패
- * @throws InsufficientStorageException 저장 공간 부족
- * @throws IOException 파일 쓰기 실패
+ * @throws SerializationException 직렬화기 자신의 직렬화 실패, 그리고 그 밖의 런타임 예외
+ * @throws InsufficientStorageException 쓰기 · 동기화가 공간 부족으로 실패 (원자 쓰기가 판별 — ADR-0190)
+ * @throws IOException 그 밖의 파일 쓰기 · 동기화 · 이동 실패
  */
  override suspend fun saveDocument(document: Document, path: String) {
  return withContext(Dispatchers.IO) {
@@ -203,10 +208,18 @@ class LocalDocumentRepository(
  throw e
  } catch (e: IOException) {
  throw e
+ } catch (e: java.io.IOException) {
+ // 원자 쓰기 포트는 쓰기 · 동기화 실패를 도메인 예외로 분류해 내보낸다(ADR-0190) —
+ // 이 갈래는 그 계약 밖의 포트 구현에 대한 방어다. 입출력 실패는 직렬화 오류가 아니다.
+ throw IOException("Failed to write document: $path", e)
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  throw SerializationException("Failed to serialize document: ${document.id}", e)
  }
 
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  // 예외 타입별 처리
  when (e) {
@@ -243,6 +256,8 @@ class LocalDocumentRepository(
  // 파일 삭제
  fileManager.deleteFile(path)
 
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  // 예외 타입별 처리
  when (e) {

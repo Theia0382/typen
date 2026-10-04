@@ -7,6 +7,8 @@ import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.MarkerFileSaveFailureStore
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
@@ -54,9 +56,9 @@ import java.io.File
  *
  * # 실 구현이 여는 경로
  *
- * 실 구현은 fake 와 달리 (i) `record` 가 I/O 실패로 **던질 수 있고** (ii) `reason` 을 그대로
- * 디스크에 싣는다. 두 성질이 각각 "기록 실패 흡수"(저장 실패 비전파 계약)와 "원인 한 줄 정규화"
- * 가드의 대상이다 — fake 로는 관측되지 않는 축이라 본 클래스가 담당한다.
+ * 실 구현은 fake 와 달리 (i) `record` 가 I/O 실패로 **던질 수 있고** (ii) 원인(분류 · 진단 코드)을
+ * 디스크에 싣는다. 두 성질이 각각 "기록 실패 흡수"(저장 실패 비전파 계약)와 "원인 기록 — 예외 메시지
+ * 미기록" 가드의 대상이다 — fake 로는 관측되지 않는 축이라 본 클래스가 담당한다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -142,7 +144,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         assertThat(markerFile().exists()).isTrue()
         val recorded = saveFailureStore.get(itemId)
         assertThat(recorded).isNotNull()
-        assertThat(recorded!!.reason).isEqualTo("disk full")
+        assertThat(recorded!!.reason).isEqualTo(SaveFailureReason(SaveFailureKind.INTERNAL, "RuntimeException"))
     }
 
     // ========================================
@@ -218,7 +220,12 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         // 트리비얼하게 성공해 snapshotPreserved=true 로 확정된다.
         assertThat(markerFile().exists()).isFalse()
         assertThat(controller.savingState.value).isEqualTo(
-            SavingState.Error("disk full", snapshotPreserved = true, settled = true, failedVersion = 1L),
+            SavingState.Error(
+                SaveFailureReason(SaveFailureKind.INTERNAL, "RuntimeException"),
+                snapshotPreserved = true,
+                settled = true,
+                failedVersion = 1L,
+            ),
         )
 
         // (iii) 후속 mutation 이 정상 진행된다 (컨트롤러가 죽지 않았다).
@@ -230,11 +237,11 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
     }
 
     // ========================================
-    // 원인 정규화 — 마커는 한 줄·상한 길이만 담는다
+    // 원인 기록 — 마커는 분류 · 진단 코드만 담고 예외 메시지는 담지 않는다 (ADR-0189)
     // ========================================
 
     @Test
-    fun `multiline and overlong failure reason is normalized to a single bounded line`() = runTest(testDispatcher) {
+    fun `failure marker records classification and diagnostic code without the exception message`() = runTest(testDispatcher) {
         val longTail = "x".repeat(5_000)
         coEvery { libraryRepository.saveDocument(any(), any()) } throws
             RuntimeException("first line of failure\nsecond line $longTail")
@@ -244,9 +251,9 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
 
         val recorded = saveFailureStore.get(itemId)
         assertThat(recorded).isNotNull()
-        assertThat(recorded!!.reason).isEqualTo("first line of failure")
-        assertThat(recorded.reason).doesNotContain("\n")
-        // 마커 파일 자체도 "소용량 단일 write" 예산 안에 머문다.
+        assertThat(recorded!!.reason).isEqualTo(SaveFailureReason(SaveFailureKind.INTERNAL, "RuntimeException"))
+        // 마커 파일에는 예외 메시지가 들어가지 않는다 — 수 KB 메시지라도 "소용량 단일 write" 예산 안이다.
+        assertThat(markerFile().readText()).doesNotContain("first line of failure")
         assertThat(markerFile().length()).isLessThan(1_000L)
     }
 }

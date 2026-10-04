@@ -1,5 +1,7 @@
 package com.starpiece.docunote.application.autosave
 
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
+
 /**
  * 문서 자동 저장 상태 — 세션 내 지속 표면화(AppBar 표시 / Snackbar)의 SSoT.
  *
@@ -13,6 +15,12 @@ package com.starpiece.docunote.application.autosave
  *   재시도 루프는 도입하지 않는다. 잔존 실패는 dirty 유지에 의한 자연 재시도와 flush 경로가
  *   담당하며, 사용자 개시 1회 수동 저장은 Snackbar action 과 AppBar Error 팝업(editor Spec
  *   §21.6 ②) 두 표면에서 트리거할 수 있다.
+ *
+ * # [Error.reason] — 실패 원인
+ *
+ * 분류와 진단 코드([SaveFailureReason])다 — 예외 메시지는 싣지 않는다. 사용자 문면은 표시 계층이 분류로
+ * 만든다(ADR-0189 — Snackbar 는 분류 문면만, 상세 표면은 분류 문면 + 진단 코드). 실패 마커 · 복구
+ * 사이드카에 기록되는 원인과 같은 값이다.
  *
  * # [Error.snapshotPreserved] — 복구 스냅샷 보존 축 (2단 전이)
  *
@@ -37,8 +45,8 @@ package com.starpiece.docunote.application.autosave
  * - `true` — 최종값(확정 재전이, 또는 확정 재전이를 건너뛰는 `TARGET_ABSENT` 의 1단 전이).
  * - `false` — 1단 전이 값 — 통상 실패는 곧 확정 재전이가 뒤따른다(프로세스 강제 종료 제외).
  *
- * 표출 투영만 이 축을 읽는다 — 문면 함수(`composeSaveFailureMessage`)와 AppBar 표시는 값과
- * 무관하게 [Error] 이면 즉시 반응한다.
+ * 표출 투영만 이 축을 읽는다 — 문면 함수(Snackbar `composeSaveFailureMessage` · AppBar 상세
+ * `composeSaveFailureDetail`)와 AppBar 표시는 값과 무관하게 [Error] 이면 즉시 반응한다.
  *
  * # [Error.failedVersion] — 억제 해제 판별자 (편집 단위)
  *
@@ -69,7 +77,7 @@ sealed class SavingState {
     object Idle : SavingState()
     object Saving : SavingState()
     data class Error(
-        val message: String,
+        val reason: SaveFailureReason,
         val snapshotPreserved: Boolean?,
         val settled: Boolean,
         val failedVersion: Long,

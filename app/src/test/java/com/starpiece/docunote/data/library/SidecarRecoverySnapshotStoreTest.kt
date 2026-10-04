@@ -22,9 +22,13 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -141,7 +145,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
             val bytes = ByteArray(64) { it.toByte() }
             val document = documentWithImage(referenceKey, bytes)
 
-            store.record(itemId, document, failedAt = 1_700_000_000_000L, reason = "disk full")
+            store.record(itemId, document, failedAt = 1_700_000_000_000L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "disk full"))
 
             assertThat(payloadFile(itemId).exists()).isTrue()
             assertThat(metaFile(itemId).exists()).isTrue()
@@ -161,15 +165,38 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     // T-AC2-2 — findProposable 4 케이스 + 불완전 쌍/손상 meta
     // ========================================
 
+    /**
+     * 분류 도입 전에 기록된 meta(`kind` · `diagnostic` 없이 `reason` 에 개발자용 메시지) — 손상으로 보지 않고
+     * 제시하되, 원인은 UNKNOWN 으로 읽고 그 메시지는 버린다. 새 기록은 구 판독기용 `reason` 키에 분류 이름을 쓴다.
+     */
+    @Test
+    fun `findProposable - 분류 도입 전 meta 는 UNKNOWN 원인으로 제시하고 메시지를 버린다`() = runTest {
+        val itemId = "item-legacy-meta"
+        touchMainFile(itemId, mtime = 1_000_000L)
+        store.record(itemId, Document.createEmpty(), failedAt = 9L, reason = SaveFailureReason(SaveFailureKind.WRITE_FAILED, "IOException"))
+        val written = json.parseToJsonElement(metaFile(itemId).readText(Charsets.UTF_8)).jsonObject
+        assertThat(written["reason"]?.jsonPrimitive?.content).isEqualTo("WRITE_FAILED")
+        val baseline = written["baselineMainMtime"]?.jsonPrimitive?.content
+        metaFile(itemId).writeText(
+            """{"failedAt":9,"reason":"Failed to move temporary file to target: /data/user/0/x/a.dnote.","baselineMainMtime":$baseline}""",
+            Charsets.UTF_8,
+        )
+
+        val proposed = store.findProposable(itemId)
+
+        assertThat(proposed).isEqualTo(RecoverySnapshotMeta(failedAt = 9L, reason = SaveFailureReason(SaveFailureKind.UNKNOWN, null)))
+        assertThat(payloadFile(itemId).exists()).isTrue()
+    }
+
     @Test
     fun `findProposable - 현재 mtime 이 기록 시점 기준선과 같으면 제시한다`() = runTest {
         val itemId = "item-c-eq-m"
         touchMainFile(itemId, mtime = 1_000_000L)
-        store.record(itemId, Document.createEmpty(), failedAt = 555L, reason = "disk full")
+        store.record(itemId, Document.createEmpty(), failedAt = 555L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "disk full"))
 
         val proposed = store.findProposable(itemId)
 
-        assertThat(proposed).isEqualTo(RecoverySnapshotMeta(failedAt = 555L, reason = "disk full"))
+        assertThat(proposed).isEqualTo(RecoverySnapshotMeta(failedAt = 555L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "disk full")))
         assertThat(payloadFile(itemId).exists()).isTrue()
         assertThat(metaFile(itemId).exists()).isTrue()
     }
@@ -178,7 +205,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     fun `findProposable - 본 파일이 후속 갱신되어 mtime 이 전진하면 제시하지 않고 소거한다`() = runTest {
         val itemId = "item-c-gt-m"
         touchMainFile(itemId, mtime = 1_000_000L)
-        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = "boom")
+        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "boom"))
 
         // 그 사이 다른 저장이 본 파일을 갱신한 상황을 시뮬레이션.
         mainFile(itemId).setLastModified(2_000_000L)
@@ -194,7 +221,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     fun `findProposable - 시계 역행으로 mtime 이 과거로 이동하면 제시하지 않고 소거한다`() = runTest {
         val itemId = "item-c-lt-m"
         touchMainFile(itemId, mtime = 1_000_000L)
-        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = "boom")
+        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "boom"))
 
         // 시계 역행 / 백업 복원 시뮬레이션.
         mainFile(itemId).setLastModified(500_000L)
@@ -210,7 +237,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     fun `findProposable - 본 파일 부재는 0L 동률이어도 제시하지 않고 소거한다`() = runTest {
         val itemId = "item-main-absent"
         // touchMainFile 호출 없음 — 본 파일이 애초에 존재하지 않는 상태에서 record.
-        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = "target absent at record time")
+        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "target absent at record time"))
 
         // 본 파일이 여전히 부재한 상태에서 조회 — 기준선 0L 과 현재 0L 이 우연히 동률이더라도
         // orphan 판정이 mtime 비교보다 앞서야 한다.
@@ -243,7 +270,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     fun `findProposable - payload 없는 meta 는 불완전 쌍으로 소거한다`() = runTest {
         val itemId = "item-orphan-meta"
         touchMainFile(itemId, mtime = 1_000_000L)
-        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = "boom")
+        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "boom"))
         // payload 만 삭제해 '메타는 있는데 payload 없는' 비대칭 쌍을 시뮬레이션한다 —
         // deleteQuietly 의 payload 삭제 성공 + meta 삭제 실패 조합에서 실제로 도달
         // 가능한 상태다. 이 대칭 케이스를 놓치면 필수 선택 modal 뒤 readDocument 가
@@ -261,7 +288,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     fun `findProposable - 손상된 meta 는 null 로 축약하고 양 파일을 소거한다`() = runTest {
         val itemId = "item-corrupt-meta"
         touchMainFile(itemId, mtime = 1_000_000L)
-        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = "boom")
+        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "boom"))
         metaFile(itemId).writeText("이건 JSON 이 아니다  ", Charsets.UTF_8)
 
         val proposed = store.findProposable(itemId)
@@ -283,7 +310,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         val referenceKey = "media/img-read-ok.png"
         val bytes = ByteArray(32) { (it * 3).toByte() }
         val document = documentWithImage(referenceKey, bytes)
-        store.record(itemId, document, failedAt = 1L, reason = "boom")
+        store.record(itemId, document, failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "boom"))
 
         // 새 세션을 시뮬레이션 — sink 에 미리 등록된 byte 를 지운다.
         mediaStore.removeBytes(referenceKey)
@@ -300,7 +327,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     @Test
     fun `readDocument - 손상 payload 는 저장소가 양 파일을 소거한 뒤 null 을 반환한다`() = runTest {
         val itemId = "item-read-corrupt"
-        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = "boom")
+        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "boom"))
         assertThat(payloadFile(itemId).exists()).isTrue()
         assertThat(metaFile(itemId).exists()).isTrue()
 
@@ -324,10 +351,10 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         touchMainFile(itemId, mtime = 10_000L)
 
         val first = Document.createEmpty()
-        store.record(itemId, first, failedAt = 1L, reason = "first failure")
+        store.record(itemId, first, failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "first failure"))
 
         val second = Document.createEmpty()
-        store.record(itemId, second, failedAt = 2L, reason = "second failure")
+        store.record(itemId, second, failedAt = 2L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "second failure"))
 
         // 항목당 payload 1 + meta 1 만 존재 — 세대 누적이 없다.
         val recoveryFiles = File(libraryDir(), "recovery").listFiles()
@@ -337,7 +364,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
 
         // 최신(2 번째) 기록 내용만 조회·읽기된다.
         val proposed = store.findProposable(itemId)
-        assertThat(proposed).isEqualTo(RecoverySnapshotMeta(failedAt = 2L, reason = "second failure"))
+        assertThat(proposed).isEqualTo(RecoverySnapshotMeta(failedAt = 2L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "second failure")))
 
         val restored = store.readDocument(itemId)
         assertThat(restored?.id).isEqualTo(second.id)
@@ -360,7 +387,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         val itemId = "item-partial-write-failure"
         touchMainFile(itemId, mtime = 1_000_000L)
 
-        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = "first failure")
+        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "first failure"))
         assertThat(metaFile(itemId).exists()).isTrue()
 
         val failingFileManager = PayloadWriteFailingFileManager(fileManager, payloadFile(itemId).absolutePath)
@@ -373,7 +400,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
         )
 
         val thrown = runCatching {
-            storeWithFailingWriter.record(itemId, Document.createEmpty(), failedAt = 2L, reason = "second failure")
+            storeWithFailingWriter.record(itemId, Document.createEmpty(), failedAt = 2L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "second failure"))
         }.exceptionOrNull()
 
         assertThat(thrown).isNotNull()
@@ -411,7 +438,7 @@ class SidecarRecoverySnapshotStoreTest : BaseTest() {
     fun `clear 는 멱등이다 — 연속 2 회 호출해도 예외 없이 부재 상태가 유지된다`() = runTest {
         val itemId = "item-clear-idempotent"
         touchMainFile(itemId, mtime = 1_000_000L)
-        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = "boom")
+        store.record(itemId, Document.createEmpty(), failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "boom"))
         assertThat(payloadFile(itemId).exists()).isTrue()
         assertThat(metaFile(itemId).exists()).isTrue()
 

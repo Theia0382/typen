@@ -1,11 +1,15 @@
 package com.starpiece.docunote.data.file
 
 import android.content.Context
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.exception.FileNotFoundException as DomainFileNotFoundException
+import com.starpiece.docunote.domain.exception.IOException as DomainIOException
+import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -477,6 +481,108 @@ class LocalFileManagerTest : BaseTest() {
  assertWithMessage("os.fd.sync() 가 moveAtomically 호출보다 뒤에 있다 — rename 전 내용 내구성 확정이라는 D7=B 순서 계약 위반")
  .that(moveCall).isGreaterThan(fdSync)
  }
+
+ // -----------------------------------------------------------------
+ // DOCUNOTE-305 S2 가드 — 쓰기 · 동기화 단계 실패의 분류 (ADR-0190)
+ //   writer 가 던진 표준 입출력 예외는 원형으로 새지 않고, 공간 부족이면
+ //   InsufficientStorageException, 그 밖이면 도메인 IOException 으로 분류된다.
+ // -----------------------------------------------------------------
+
+ /**
+ * 전제 — Robolectric 의 errno 상수는 실기기 값(ENOSPC = 28)과 다르지만 0 이 아니고 서로 다르다.
+ * 아래 errno 갈래 가드는 이 상수를 그대로 써서 만든 [ErrnoException] 으로 판별력을 얻는다
+ * (상수가 0 이거나 같으면 ENOSPC · EIO 대조가 무의미해진다).
+ */
+ @Test
+ fun osConstants_errnoValues_nonZeroAndDistinct() {
+ println("OsConstants ENOSPC=${OsConstants.ENOSPC} EDQUOT=${OsConstants.EDQUOT} EIO=${OsConstants.EIO}")
+ assertThat(OsConstants.ENOSPC).isNotEqualTo(0)
+ assertThat(OsConstants.EDQUOT).isNotEqualTo(0)
+ assertThat(OsConstants.EIO).isNotEqualTo(0)
+ assertThat(setOf(OsConstants.ENOSPC, OsConstants.EDQUOT, OsConstants.EIO)).hasSize(3)
+ }
+
+ /** G-W1: errno 가 ENOSPC 인 쓰기 실패 → InsufficientStorageException, 목적지 미생성 · tmp 정리 */
+ @Test
+ fun writeAtomic_writerThrowsErrnoNoSpace_classifiedAsInsufficientStorage() = runTest {
+ val target = File(filesWorkDir, "nospace.dnote")
+ val original = java.io.IOException("write failed", ErrnoException("write", OsConstants.ENOSPC))
+
+ val thrown = captureWriteFailure(target) { throw original }
+
+ assertThat(thrown).isInstanceOf(InsufficientStorageException::class.java)
+ assertThat(causeChain(thrown).map { it.message }).contains("write failed")
+ assertThat(target.exists()).isFalse()
+ assertThat(remainingTmpFiles()).isEmpty()
+ }
+
+ /** G-W1 대조 leg: errno 가 EIO 인 쓰기 실패 → 도메인 IOException (errno 갈래의 판별력) */
+ @Test
+ fun writeAtomic_writerThrowsErrnoIo_classifiedAsDomainIoException() = runTest {
+ val target = File(filesWorkDir, "eio.dnote")
+
+ val thrown = captureWriteFailure(target) {
+ throw java.io.IOException("write failed", ErrnoException("write", OsConstants.EIO))
+ }
+
+ assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+ assertThat(target.exists()).isFalse()
+ }
+
+ /** G-W2: errno 원인 없이 메시지 토큰만 있는 공간 부족 → InsufficientStorageException */
+ @Test
+ fun writeAtomic_writerThrowsNoSpaceMessageToken_classifiedAsInsufficientStorage() = runTest {
+ val target = File(filesWorkDir, "token.dnote")
+
+ val thrown = captureWriteFailure(target) {
+ throw java.io.IOException("write failed: ENOSPC (No space left on device)")
+ }
+
+ assertThat(thrown).isInstanceOf(InsufficientStorageException::class.java)
+ assertThat(target.exists()).isFalse()
+ }
+
+ /** G-W3: 공간 부족이 아닌 쓰기 실패 → 도메인 IOException, 원인 보존 */
+ @Test
+ fun writeAtomic_writerThrowsPlainIoException_classifiedAsDomainIoExceptionPreservingCause() = runTest {
+ val target = File(filesWorkDir, "plain.dnote")
+
+ val thrown = captureWriteFailure(target) { throw java.io.IOException("disk error") }
+
+ assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+ assertThat(causeChain(thrown).map { it.message }).contains("disk error")
+ assertThat(target.exists()).isFalse()
+ assertThat(remainingTmpFiles()).isEmpty()
+ }
+
+ /** G-W3 대조 leg: 이동 단계 실패(목적지가 비어 있지 않은 디렉터리) → 도메인 IOException */
+ @Test
+ fun writeAtomic_moveFails_classifiedAsDomainIoException() = runTest {
+ val target = File(filesWorkDir, "occupied").apply { mkdirs() }
+ File(target, "child").writeText("x")
+
+ val thrown = captureWriteFailure(target) { os -> os.write("content".toByteArray(Charsets.UTF_8)) }
+
+ assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+ assertThat(remainingTmpFiles()).isEmpty()
+ }
+
+ private suspend fun captureWriteFailure(target: File, writer: (OutputStream) -> Unit): Throwable {
+ var thrown: Throwable? = null
+ try {
+ realFileManager.writeAtomic(target.absolutePath, writer)
+ } catch (e: Throwable) {
+ thrown = e
+ }
+ assertWithMessage("writeAtomic 이 실패하지 않았다").that(thrown).isNotNull()
+ return thrown!!
+ }
+
+ private fun causeChain(throwable: Throwable): List<Throwable> =
+ generateSequence(throwable) { it.cause?.takeIf { cause -> cause !== it } }.take(8).toList()
+
+ private fun remainingTmpFiles(): List<File> =
+ File(realContext.cacheDir, "dnote-tmp").listFiles()?.filter { it.extension == "tmp" }.orEmpty()
 
  // -----------------------------------------------------------------
  // 헬퍼

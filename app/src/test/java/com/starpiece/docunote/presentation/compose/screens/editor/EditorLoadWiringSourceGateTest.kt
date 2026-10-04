@@ -310,16 +310,38 @@ class EditorRecoveryGateWiringSourceGateTest {
             )
     }
 
-    /** P-2 신규 — AppBar 전문 다이얼로그 문면이 정본 함수([composeSaveFailureMessage]) 재사용이다. */
+    /**
+     * P-2 — AppBar 상세 다이얼로그 문면이 상세 표면 정본 함수([composeSaveFailureDetail] — 분류 문면 + 진단
+     * 코드) 재사용이다. Snackbar 는 진단 코드 없는 [composeSaveFailureMessage], 상세 표면은 진단 코드를 싣는
+     * 이 함수 — 두 표면의 진단 수준이 다르다(ADR-0189). 인라인 문면이나 Snackbar 함수로 돌아가는 회귀를 잡는다.
+     */
     @Test
     fun appBarSaveFailureMessageReusesCanonicalComposer() {
         assertWithMessage(
-            "EditorScreenHost 소스에서 saveFailureMessage = 뒤 composeSaveFailureMessage 호출을" +
-                " 찾지 못했다 — AppBar 전문 다이얼로그 문면이 Snackbar 와 다른 신규 문면 함수를" +
-                " 쓰고 있을 수 있다(DRY 위반)"
+            "EditorScreenHost 소스에서 saveFailureMessage = 뒤 composeSaveFailureDetail 호출을" +
+                " 찾지 못했다 — AppBar 상세 다이얼로그 문면이 상세 표면 정본 함수가 아닌 문면" +
+                "(진단 코드 없는 Snackbar 문면 또는 인라인 문면)을 쓰고 있을 수 있다"
         )
             .that(editorScreenHostSource)
-            .containsMatch("""saveFailureMessage\s*=[\s\S]{0,100}?composeSaveFailureMessage""")
+            .containsMatch("""saveFailureMessage\s*=[\s\S]{0,100}?composeSaveFailureDetail""")
+    }
+
+    /**
+     * 항목 없음 로드 실패 다이얼로그 문면 — 고정 문구 "항목을 찾을 수 없습니다" 그대로이고 항목 ID 를 덧붙이지
+     * 않는다(ADR-0189 — 사용자 문면에 내부 ID 를 싣지 않는다, 항목 ID 는 로그 몫). `LoadResult` 가 이 파일의
+     * private 타입이라 이 분기의 문면은 JVM 실행 오라클로 잴 수 없어 소스 문면으로 고정한다(보조 등급).
+     */
+    @Test
+    fun notFoundLoadFailureDialogShowsFixedTextWithoutItemId() {
+        assertWithMessage(
+            "EditorScreenHost 소스에서 LoadResult.NotFound 분기의 LoadFailedDialog(reason = \"항목을 찾을 수" +
+                " 없습니다\", 결선을 찾지 못했다 — 항목 없음 다이얼로그 문면이 고정 문구가 아니거나 항목 ID 같은" +
+                " 내부 식별자를 덧붙이고 있을 수 있다"
+        )
+            .that(editorScreenHostSource)
+            .containsMatch(
+                """LoadResult\.NotFound\s*->\s*\{\s*LoadFailedDialog\(\s*reason\s*=\s*"항목을 찾을 수 없습니다"\s*,"""
+            )
     }
 
     /**

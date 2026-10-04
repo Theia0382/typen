@@ -30,6 +30,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -327,6 +329,11 @@ class LocalLibraryRepository(
  modifiedAt = nowInstant,
  )
  )
+ // 첫 영속 쓰기(빈 문서 저장)부터 인덱스 저장까지는 취소 면역으로 완주한다(ADR-0191) — 쓰기 뒤
+ // 관측된 취소가 본문 파일만 남기고 목록 · 인덱스 등록을 건너뛰지 않게 한다. 그 전에 이미 요청된
+ // 취소는 여기서 관측해 아무것도 쓰지 않는다(NonCancellable 진입 검사는 새 문맥만 보므로 따로 확인).
+ currentCoroutineContext().ensureActive()
+ val item = withContext(NonCancellable) {
  try {
  documentRepository.saveDocument(documentToSave, sourceUri)
  } catch (e: Exception) {
@@ -338,7 +345,7 @@ class LocalLibraryRepository(
  // fileSize 측정 (atomic write 직후 디스크 메타데이터 syscall)
  val fileSize = File(sourceUri).safeLength()
 
- val item = LibraryItem(
+ val created = LibraryItem(
  id = id,
  displayName = name,
  sourceUri = sourceUri,
@@ -346,13 +353,17 @@ class LocalLibraryRepository(
  modifiedAt = now,
  fileSize = fileSize,
  )
- _items.update { it + item }
+ _items.update { it + created }
  try {
  indexStore.save(currentIndexFile())
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  // 인덱스 영속화 실패는 로그만 — _items 는 SSoT 유지, 디스크 .dnote 도 정상 작성됨.
  // 다음 mutation 시 다시 save 시도되거나, 재시작 시 자가 복구로 흡수됨.
  Log.e(TAG, "Failed to persist library index after createDocument", e)
+ }
+ created
  }
  Log.d(TAG, "Created LibraryItem: id=$id, sourceUri=$sourceUri")
 
@@ -369,6 +380,10 @@ class LocalLibraryRepository(
 
  val item = _items.value.firstOrNull { it.id == itemId } ?: return@withRepositoryLock false
 
+ // 첫 영속 변경(본문 삭제)부터 인덱스 저장까지는 취소 면역으로 완주한다(ADR-0191) — 본문만 지우고
+ // 목록 · 인덱스 · 사이드카 정리를 건너뛰지 않게 한다. 그 전에 요청된 취소는 아무것도 지우지 않는다.
+ currentCoroutineContext().ensureActive()
+ withContext(NonCancellable) {
  try {
  documentRepository.deleteDocument(item.sourceUri)
  } catch (e: FileNotFoundException) {
@@ -395,8 +410,11 @@ class LocalLibraryRepository(
  _items.update { list -> list.filterNot { it.id == itemId } }
  try {
  indexStore.save(currentIndexFile())
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  Log.e(TAG, "Failed to persist library index after delete", e)
+ }
  }
  Log.d(TAG, "Deleted LibraryItem: id=$itemId")
  true
@@ -409,10 +427,10 @@ class LocalLibraryRepository(
  val item = _items.value.firstOrNull { it.id == itemId } ?: return@withRepositoryLock false
  val now = System.currentTimeMillis()
 
- // 1. .dnote 재직렬화 (manifest.displayName 갱신)
+ // 1. .dnote 본문 로드 + manifest.displayName 갱신본 조립 — 아직 아무것도 쓰지 않았으므로 취소 가능.
  // 1-arg API 사용. metadata 사전 갱신 후 documentRepository.saveDocument 위임.
  // DocumentMetadata 는 data class 이므로 copy() 안전, Document 는 class 이므로 신규 인스턴스.
- try {
+ val updatedDoc = try {
  val originalDoc = documentRepository.loadDocument(item.sourceUri)
  val nowInstant = Instant.now()
  val previousMetadata = originalDoc.metadata
@@ -424,19 +442,35 @@ class LocalLibraryRepository(
  createdAt = nowInstant,
  modifiedAt = nowInstant,
  )
- val updatedDoc = Document(
+ Document(
  id = originalDoc.id,
  pages = originalDoc.pages,
  metadata = updatedMetadata,
  )
- documentRepository.saveDocument(updatedDoc, item.sourceUri)
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
- // .dnote 갱신 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
- Log.e(TAG, "Failed to update .dnote manifest for rename: id=$itemId", e)
+ // 본문 로드 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
+ Log.e(TAG, "Failed to load .dnote for rename: id=$itemId", e)
  return@withRepositoryLock false
  }
 
- // 2. 인덱스 갱신
+ // 2. manifest 재기록(첫 영속 쓰기)부터 인덱스 저장까지는 취소 면역으로 완주한다(ADR-0191) — 쓰기
+ // 뒤 관측된 취소가 "manifest 는 새 이름, 목록 · 인덱스는 옛 이름" 을 남기지 않게 한다. 그 전에
+ // 요청된 취소는 여기서 관측해 아무것도 쓰지 않는다.
+ currentCoroutineContext().ensureActive()
+ withContext(NonCancellable) {
+ try {
+ documentRepository.saveDocument(updatedDoc, item.sourceUri)
+ } catch (e: CancellationException) {
+ throw e
+ } catch (e: Exception) {
+ // .dnote 갱신 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
+ Log.e(TAG, "Failed to update .dnote manifest for rename: id=$itemId", e)
+ return@withContext false
+ }
+
+ // 3. 인덱스 갱신
  val updated = item.copy(
  displayName = newName,
  modifiedAt = maxOf(now, item.createdAt),
@@ -445,11 +479,14 @@ class LocalLibraryRepository(
  _items.update { list -> list.map { if (it.id == itemId) updated else it } }
  try {
  indexStore.save(currentIndexFile())
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  Log.e(TAG, "Failed to persist library index after rename", e)
  }
  Log.d(TAG, "Renamed LibraryItem: id=$itemId, newName=$newName")
  true
+ }
  }
 
  /**
@@ -751,6 +788,8 @@ class LocalLibraryRepository(
  _items.update { list -> list.map { if (it.id == itemId) updated else it } }
  try {
  indexStore.save(currentIndexFile())
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  Log.e(TAG, "Failed to persist library index after thumbnail generation", e)
  }
@@ -919,6 +958,8 @@ class LocalLibraryRepository(
  if (reconciled != loaded) {
  try {
  indexStore.save(reconciled)
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  Log.e(TAG, "Failed to persist reconciled index", e)
  }
@@ -1110,7 +1151,8 @@ class LocalLibraryRepository(
  * - manifest.json 누락 / 파싱 실패 → [CorruptedContainerException]
  * - 본문(document.json) 역직렬화·검증·버전 비호환 실패 →
  * [com.starpiece.docunote.domain.exception.DocumentException] 하위 타입
- * - I/O 실패 → java.io.IOException 또는 도메인 IOException
+ * - I/O 실패 → 스테이징 복사 · 형식 검사 단계는 java.io.IOException, 라이브러리 원자 복사 단계는
+ * 도메인 IOException (공간 부족으로 판별되면 InsufficientStorageException — 원자 쓰기의 분류)
  */
  override suspend fun importFromStream(
  input: InputStream,
@@ -1156,6 +1198,11 @@ class LocalLibraryRepository(
  val sourceUri = fileManager.getAbsolutePath(fileName)
  val now = System.currentTimeMillis()
 
+ // 6 · 7. 내부 baseDir 로의 원자 복사(첫 영속 쓰기)부터 인덱스 저장까지는 취소 면역으로 완주한다
+ // (ADR-0191) — 본문 파일만 남기고 목록 · 인덱스 등록을 건너뛰지 않게 한다. 앞 단계(임시 복사 ·
+ // 형식 검사 · 로드 검증)는 취소 가능하며, 그 사이 요청된 취소는 여기서 관측해 아무것도 쓰지 않는다.
+ currentCoroutineContext().ensureActive()
+ val item = withContext(NonCancellable) {
  // 6. tmp → 내부 baseDir 로 atomic 복사 (DRY: writeAtomic 재사용)
  fileManager.writeAtomic(sourceUri) { os ->
  FileInputStream(tmpFile).use { tmpIn -> tmpIn.copyTo(os) }
@@ -1165,7 +1212,7 @@ class LocalLibraryRepository(
  // displayName 우선순위: 호출자가 전달한 값 > manifest.displayName 폴백
  val effectiveDisplayName = displayName ?: parsedItem.displayName
  val fileSize = File(sourceUri).safeLength()
- val item = LibraryItem(
+ val imported = LibraryItem(
  id = newId,
  displayName = effectiveDisplayName,
  sourceUri = sourceUri,
@@ -1174,11 +1221,15 @@ class LocalLibraryRepository(
  fileSize = fileSize,
  )
 
- _items.update { it + item }
+ _items.update { it + imported }
  try {
  indexStore.save(currentIndexFile())
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  Log.e(TAG, "Failed to persist library index after import", e)
+ }
+ imported
  }
  Log.d(TAG, "Imported LibraryItem: id=$newId, sourceUri=$sourceUri")
 
@@ -1206,7 +1257,8 @@ class LocalLibraryRepository(
  *
  * 1. itemId 로 인덱스 조회 (mutex 진입은 read-only 단계만)
  * 2. 내부 .dnote → [output] 으로 byte stream 복사 (zero-cost)
- * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파, Logcat 으로 디버깅)
+ * 3. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않고 Logcat 으로 디버깅 — 취소는
+ * `false` 가 아니라 [CancellationException] 으로 전파한다)
  *
  * # 비원자 복사
  *
@@ -1247,6 +1299,8 @@ class LocalLibraryRepository(
  }
  Log.d(TAG, "Exported item $itemId to OutputStream")
  true
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  Log.e(TAG, "Export failed: itemId=$itemId", e)
  false
@@ -1276,7 +1330,8 @@ class LocalLibraryRepository(
  * 1. itemId 로 인덱스 조회 (mutex 진입 read-only — 인덱스 mutation 없음)
  * 2. .dnote → Document deserialize ([DocumentRepository.loadDocument])
  * 3. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성, [output] 직접 전달)
- * 4. 성공 시 `true`, 실패 시 `false` (예외 미전파, [exportToStream] 패턴 1:1)
+ * 4. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않고 취소는 [CancellationException]
+ * 으로 전파한다 — [exportToStream] 패턴 1:1)
  *
  * # OutputStream 책임
  *
@@ -1312,7 +1367,7 @@ class LocalLibraryRepository(
  return false
  }
 
- // 2~3. .dnote → Document → PDF (예외 미전파)
+ // 2~3. .dnote → Document → PDF (실패는 false — 취소는 그대로 전파)
  // 호출자가 연 OutputStream 에 쓴다 — 본 Repository 는 ContentResolver 를 쓰지 않는다
  return try {
  val document = documentRepository.loadDocument(item.sourceUri)
@@ -1328,6 +1383,8 @@ class LocalLibraryRepository(
  )
  false
  }
+ } catch (e: CancellationException) {
+ throw e
  } catch (e: Exception) {
  // loadDocument / 기타 예외 (DocumentException, IOException 등)
  Log.e(TAG, "PDF Export failed: itemId=$itemId", e)

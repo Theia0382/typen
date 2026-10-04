@@ -23,6 +23,10 @@ import com.starpiece.docunote.domain.exception.SerializationException
  * 단일 문서 I/O 만 다룬다 — 여러 문서 목록 관리·인덱스·썸네일은
  * [com.starpiece.docunote.domain.library.repository.LibraryRepository] 가 이 위에서 제공한다.
  *
+ * 취소: 모든 연산은 코루틴 취소를 문서 예외로 바꾸지 않고 `CancellationException` 으로
+ * 호출자에게 넘긴다. 쓰기 · 교체가 이미 끝난 뒤 관측된 취소도 취소로 나가므로, 저장을 부른 쪽은
+ * 취소를 "저장하지 않았다" 로 다룬다(ADR-0052) — 실패로 기록하지 않는다.
+ *
  * 구현체:
  * - LocalDocumentRepository: 로컬 파일 시스템 기반 구현
  *
@@ -102,9 +106,10 @@ interface DocumentRepository {
      * @param document 저장할 Document 객체
      * @param path 저장 경로 (절대 경로, 예: "/path/to/item.dnote")
      * @throws InvalidDocumentException 문서 검증 실패 (유효하지 않은 구조)
-     * @throws SerializationException 직렬화 중 오류 발생
-     * @throws InsufficientStorageException 저장 공간 부족
-     * @throws IOException 파일 쓰기 실패
+     * @throws SerializationException 직렬화 중 오류 발생 (입출력 실패는 포함하지 않는다)
+     * @throws InsufficientStorageException 쓰기 · 동기화가 저장 공간 부족으로 실패 — 실제 쓰기 실패를
+     *   판별한 결과이며, 공간이 충분한 저장은 이 예외로 실패하지 않는다
+     * @throws IOException 그 밖의 파일 쓰기 · 동기화 · 이동 실패
      *
      * 예시:
      * ```kotlin

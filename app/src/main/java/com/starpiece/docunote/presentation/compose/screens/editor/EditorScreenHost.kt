@@ -40,15 +40,16 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.common.logging.identityHex
-import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.exception.failureDiagnosticCode
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
@@ -56,7 +57,11 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.export.PdfFormat
+import com.starpiece.docunote.presentation.util.loadFailureReasonText
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
+import com.starpiece.docunote.presentation.util.saveFailureReasonText
+import com.starpiece.docunote.presentation.util.withDiagnostic
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -146,13 +151,18 @@ fun EditorScreenHost(
         key1 = itemId,
     ) {
         value = withContext(Dispatchers.IO) {
+            // 취소(화면 이탈로 producer 가 끝남)는 로드 실패가 아니다 — 실패 로그 없이 그대로 전파한다.
             val item = try {
                 libraryRepository.get(itemId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to load document: itemId=$itemId", e)
                 return@withContext LoadResult.Error(e, item = null, recovery = null, anchor = null)
             }
             if (item == null) {
+                // 항목 ID 는 로그에만 남긴다 — 다이얼로그 문면에는 싣지 않는다(내부 식별자).
+                Log.w(TAG, "Library item not found: itemId=$itemId")
                 return@withContext LoadResult.NotFound
             }
             // 항목별 마지막 뷰포트 앵커 — 문서 로드와 같은 IO 경로에서 읽어 캔버스 합성 전에
@@ -162,6 +172,8 @@ fun EditorScreenHost(
             try {
                 val document = documentRepository.loadDocument(item.sourceUri)
                 LoadResult.Success(item, document, recoverySnapshotStore.findProposable(itemId), anchor)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to load document: itemId=$itemId", e)
                 LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor)
@@ -216,7 +228,7 @@ fun EditorScreenHost(
         }
         LoadResult.NotFound -> {
             LoadFailedDialog(
-                reason = "항목을 찾을 수 없습니다 (id=$itemId)",
+                reason = "항목을 찾을 수 없습니다",
                 onDismiss = onNavigateUp,
             )
         }
@@ -622,7 +634,7 @@ private fun EditorContent(
             EditorAppBar(
                 displayName = currentDisplayName,
                 savingState = savingState,
-                saveFailureMessage = (savingState as? SavingState.Error)?.let(::composeSaveFailureMessage),
+                saveFailureMessage = (savingState as? SavingState.Error)?.let(::composeSaveFailureDetail),
                 manualSaveEnabled = manualSaveEnabled,
                 onManualSave = { onManualSave() },
                 canUndo = canUndo,
@@ -698,33 +710,20 @@ private sealed interface LoadResult {
 }
 
 /**
- * 로드 실패 원인을 사용자 표시용 문구로 변환한다.
+ * 로드 실패 원인을 사용자 표시용 문구로 변환한다 — 로드 실패 다이얼로그와 복구 제안 modal 의 열기 실패
+ * 줄이 쓴다. 두 표면 모두 상세 표면이라 분류 문면 + 진단 코드다(ADR-0189):
+ * `문서 열기 실패: {사유} (진단: {코드})`.
  *
- * `DocumentRepository.loadDocument` 경유 로드는 domain 검증 실패를
- * `DeserializationException` 으로 wrap 한다 (`LocalDocumentRepository.loadDocument` —
- * 직렬화기 내부 검증이 먼저 실패해 [DomainInvariantViolation] 을 던지고, 이를 감싼 마지막
- * catch 가 `DeserializationException("Failed to deserialize document: …", cause)` 로
- * 재포장한다). 그대로 노출하면 `invariantId` 가 표면에서 사라져 진단성이 후퇴하므로,
- * cause chain 을 훑어 [DomainInvariantViolation] 을 찾으면 그 `invariantId` 를 메시지에
- * 보존한다.
- *
- * 화면 문구에 싣는 것은 `invariantId` 까지이고 위반 본문 메시지는 생략한다 — 사용자에게
- * 의미 있는 식별자만 남기려는 의도적 선택이며, 진단에 필요한 전문은 호출 지점의 `Log.e`
- * 가 stack 과 함께 보존한다.
+ * 사유는 [loadFailureReasonText] 가 원인 사슬에서 고르고, 진단 코드는 [failureDiagnosticCode] 가 원인 사슬의
+ * 클래스 이름 · 불변식 ID 로 만든다 — 예외 메시지(절대 경로 · 문서 ID 가 섞일 수 있다)는 화면에 싣지 않는다.
+ * 문서 저장소는 불변식 위반을 `DeserializationException` 으로 감싸 내보내지만, 그 `invariantId` 는 진단
+ * 코드에 남는다. 진단에 필요한 전문은 호출 지점의 `Log.e` 가 stack 과 함께 보존한다.
  *
  * @param cause [LoadResult.Error.cause]
  * @return 사용자 표시용 실패 사유 문구
  */
-internal fun formatLoadFailureReason(cause: Throwable): String {
-    val invariantViolation = generateSequence(cause) { it.cause }
-        .filterIsInstance<DomainInvariantViolation>()
-        .firstOrNull()
-    return if (invariantViolation != null) {
-        "문서 검증 실패 (${invariantViolation.invariantId})"
-    } else {
-        "문서 열기 실패: ${cause.message ?: cause::class.simpleName}"
-    }
-}
+internal fun formatLoadFailureReason(cause: Throwable): String =
+    "문서 열기 실패: ${withDiagnostic(loadFailureReasonText(cause), failureDiagnosticCode(cause))}"
 
 /** 세션 밖 저장 실패 표출 Snackbar 문구용 시각 포맷 — 상대 시간 등 부가 기능은 미도입(KISS). */
 private fun formatFailureTimestamp(epochMillis: Long): String {
@@ -733,7 +732,7 @@ private fun formatFailureTimestamp(epochMillis: Long): String {
 }
 
 /** 복구 제안 modal 문면에 실을 실패 시각·사유 — 마커([SaveFailureRecord])가 정본, 마커가 없을 때만 사이드카 메타로 폴백한다. */
-internal data class RecoveryFailureInfo(val failedAt: Long, val reason: String)
+internal data class RecoveryFailureInfo(val failedAt: Long, val reason: SaveFailureReason)
 
 /**
  * 복구 제안 표출 값의 출처를 정한다 — [SaveFailureStore] 마커가 정본, 마커 부재 시에만
@@ -761,6 +760,9 @@ internal fun resolveRecoveryFailureInfo(
  * 복구 제안 modal 본문 문면 — 실패 시각·사유([resolveRecoveryFailureInfo] 로 이미 정본이
  * 정해진 값) + (Editor 재진입 로드 실패 분기라면) 열기 실패 사유를 병기한다.
  *
+ * modal 은 상세 표면이라 사유 줄은 분류 문면 + 진단 코드다(ADR-0189). 분류가 없는 레코드(분류 도입 전에
+ * 기록된 마커 · 사이드카)는 "원인을 알 수 없습니다" 로 나온다 — 그 레코드에 남은 개발자용 메시지는 읽지 않는다.
+ *
  * @param failedAt [RecoveryFailureInfo.failedAt]
  * @param reason [RecoveryFailureInfo.reason]
  * @param loadFailureReason [LoadResult.Success] 분기라면 `null`, [LoadResult.Error] 분기라면
@@ -768,10 +770,11 @@ internal fun resolveRecoveryFailureInfo(
  */
 internal fun composeRecoveryProposalMessage(
     failedAt: Long,
-    reason: String,
+    reason: SaveFailureReason,
     loadFailureReason: String?,
 ): String {
-    val base = "마지막 저장이 실패했습니다 (${formatFailureTimestamp(failedAt)}).\n사유: $reason" +
+    val reasonText = withDiagnostic(saveFailureReasonText(reason.kind), reason.diagnostic)
+    val base = "마지막 저장이 실패했습니다 (${formatFailureTimestamp(failedAt)}).\n사유: $reasonText" +
         "\n\n이전 편집 내용을 복구하시겠습니까?"
     return if (loadFailureReason != null) {
         "$loadFailureReason\n\n$base"
@@ -781,20 +784,31 @@ internal fun composeRecoveryProposalMessage(
 }
 
 /**
- * 저장 실패 문면 — [SavingState.Error.snapshotPreserved] 3치에 따라 접미사를 붙인다. `null` 은
- * 접미사 없이 실패 사실만 전달한다.
+ * 저장 실패 Snackbar 문면 — `저장 실패: {사유}.{보존 접미}`. Snackbar 는 한 줄 알림이라 분류 문면만 싣고
+ * 진단 코드는 싣지 않는다(ADR-0189 — 진단 코드는 [composeSaveFailureDetail] 의 상세 표면 몫).
  *
- * 호출 지점은 Snackbar 표출 seam 과 AppBar 전문 표면 둘이며, seam 에는 확정값만 도달하고
- * ([projectSaveFailurePresentation] 이 미확정 전이를 표출 유예로 접어 이 함수를 호출하는
- * 지점(표출 seam)에 도달시키지 않는다) AppBar 전문 표면에는 미확정 `Error` 도 도달한다 —
- * 미확정의 `snapshotPreserved = null` 은 접미사 없는 실패 사실만 전달하므로 보존 여부를
- * 오도하지 않는다.
+ * 호출 지점은 Snackbar 표출 seam 이며, seam 에는 확정값만 도달한다([projectSaveFailurePresentation] 이
+ * 미확정 전이를 표출 유예로 접는다).
  */
-internal fun composeSaveFailureMessage(state: SavingState.Error): String {
-    val suffix = when (state.snapshotPreserved) {
-        true -> " 편집 내용은 복구용으로 보존되었습니다."
-        false -> " 복구 스냅샷 보존도 실패했습니다."
-        null -> ""
-    }
-    return "저장 실패: ${state.message}.$suffix"
+internal fun composeSaveFailureMessage(state: SavingState.Error): String =
+    "저장 실패: ${saveFailureReasonText(state.reason.kind)}.${snapshotPreservedSuffix(state)}"
+
+/**
+ * AppBar "저장 실패 상세" 대화상자 문면 — `저장 실패: {사유} (진단: {코드}).{보존 접미}`. 사용자가 일부러
+ * 여는 상세 표면이라 분류 문면에 진단 코드를 붙인다(ADR-0189). 대상 부재처럼 진단 코드가 없는 실패는
+ * Snackbar 문면과 같다.
+ *
+ * AppBar 에는 미확정 `Error` 도 도달한다 — 미확정의 `snapshotPreserved = null` 은 접미사 없는 실패 사실만
+ * 전달하므로 보존 여부를 오도하지 않는다.
+ */
+internal fun composeSaveFailureDetail(state: SavingState.Error): String {
+    val reasonText = withDiagnostic(saveFailureReasonText(state.reason.kind), state.reason.diagnostic)
+    return "저장 실패: $reasonText.${snapshotPreservedSuffix(state)}"
+}
+
+/** [SavingState.Error.snapshotPreserved] 3치에 따른 보존 접미 — `null` 은 접미사 없이 실패 사실만 전달한다. */
+private fun snapshotPreservedSuffix(state: SavingState.Error): String = when (state.snapshotPreserved) {
+    true -> " 편집 내용은 복구용으로 보존되었습니다."
+    false -> " 복구 스냅샷 보존도 실패했습니다."
+    null -> ""
 }

@@ -2,6 +2,8 @@ package com.starpiece.docunote.application.autosave
 
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.fixtures.RecordingLogger
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
@@ -11,6 +13,7 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -19,11 +22,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -34,7 +37,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import kotlin.coroutines.coroutineContext
 
 /**
  * [AutoSaveController] 단위 테스트 — T5(저장 실패 주입) / F1(실패 처리 순서) / T6(배선·무음화) /
@@ -336,7 +338,7 @@ class AutoSaveControllerTest {
         documentVersion.value = 1L
         controller.flushNow()
         assertEquals(
-            SavingState.Error("disk full", snapshotPreserved = true, settled = true, failedVersion = 1L),
+            SavingState.Error(DISK_FULL_REASON, snapshotPreserved = true, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
 
@@ -348,7 +350,7 @@ class AutoSaveControllerTest {
         assertTrue(job.isCancelled)
         assertEquals(
             "취소는 직전 실패 표면화를 지우지 않는다",
-            SavingState.Error("disk full", snapshotPreserved = true, settled = true, failedVersion = 1L),
+            SavingState.Error(DISK_FULL_REASON, snapshotPreserved = true, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
     }
@@ -676,15 +678,15 @@ class AutoSaveControllerTest {
             "복구 스냅샷은 실패 시점에 캡처한 문서 인스턴스 그 자체(reference 동일)를 실어야 한다",
             documentAtFailure === recoverySnapshotStore.recordCalls[0].document,
         )
-        assertEquals("disk full", recoverySnapshotStore.recordCalls[0].reason)
-        assertEquals("disk full", saveFailureStore.recordCalls[0].second.reason)
+        assertEquals(DISK_FULL_REASON, recoverySnapshotStore.recordCalls[0].reason)
+        assertEquals(DISK_FULL_REASON, saveFailureStore.recordCalls[0].second.reason)
         assertEquals(
             "실패 시각은 handleSaveFailure 안에서 1회만 산출돼 마커·스냅샷 양쪽에 동일하게 전달된다 (SSoT)",
             saveFailureStore.recordCalls[0].second.failedAt,
             recoverySnapshotStore.recordCalls[0].failedAt,
         )
         assertEquals(
-            SavingState.Error("disk full", snapshotPreserved = true, settled = true, failedVersion = 1L),
+            SavingState.Error(DISK_FULL_REASON, snapshotPreserved = true, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
     }
@@ -703,7 +705,7 @@ class AutoSaveControllerTest {
 
         assertEquals(1, recoverySnapshotStore.recordCalls.size)
         assertEquals(
-            SavingState.Error("disk full", snapshotPreserved = false, settled = true, failedVersion = 1L),
+            SavingState.Error(DISK_FULL_REASON, snapshotPreserved = false, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
     }
@@ -741,7 +743,7 @@ class AutoSaveControllerTest {
         controller.flushNow()
 
         assertEquals(
-            SavingState.Error("문서가 삭제되어 저장할 수 없습니다", snapshotPreserved = null, settled = true, failedVersion = 1L),
+            SavingState.Error(TARGET_ABSENT_REASON, snapshotPreserved = null, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
         assertEquals("TARGET_ABSENT 는 마커를 기록하지 않는다", 0, saveFailureStore.recordCalls.size)
@@ -821,7 +823,7 @@ class AutoSaveControllerTest {
         assertTrue("기록 취소가 rethrow 되어 job 이 취소 상태로 완료돼야 한다", job.isCancelled)
         assertEquals(
             "1단 전이가 스냅샷 기록보다 먼저 확정되므로 기록 중 취소돼도 Error 표면화가 유지된다",
-            SavingState.Error("disk full", snapshotPreserved = null, settled = false, failedVersion = 1L),
+            SavingState.Error(DISK_FULL_REASON, snapshotPreserved = null, settled = false, failedVersion = 1L),
             controller.savingState.value,
         )
         assertTrue(
@@ -904,7 +906,7 @@ class AutoSaveControllerTest {
 
         assertEquals(
             "1차 전이는 무-suspend 로 즉시 확정된다 (R14 즉시성)",
-            SavingState.Error("disk full", snapshotPreserved = null, settled = false, failedVersion = 1L),
+            SavingState.Error(DISK_FULL_REASON, snapshotPreserved = null, settled = false, failedVersion = 1L),
             controller.savingState.value,
         )
         job.cancel()
@@ -915,7 +917,7 @@ class AutoSaveControllerTest {
 
         assertEquals(
             "기록 구간은 취소에 면역이다 — 확정 재전이(settled=true)에 도달해야 한다",
-            SavingState.Error("disk full", snapshotPreserved = true, settled = true, failedVersion = 1L),
+            SavingState.Error(DISK_FULL_REASON, snapshotPreserved = true, settled = true, failedVersion = 1L),
             controller.savingState.value,
         )
         assertNotNull("마커 기록이 완주해야 한다", saveFailureStore.get(itemId))
@@ -1159,7 +1161,7 @@ private class FakeSaveFailureStore : SaveFailureStore {
  * [FakeSaveFailureStore] 와 동형 — [record] / [clear] 첫 줄에서 협조적 취소 검사를 수행한다.
  */
 private class FakeRecoverySnapshotStore : RecoverySnapshotStore {
-    data class RecordCall(val itemId: String, val document: Document, val failedAt: Long, val reason: String)
+    data class RecordCall(val itemId: String, val document: Document, val failedAt: Long, val reason: SaveFailureReason)
 
     val recordCalls = mutableListOf<RecordCall>()
     val clearCalls = mutableListOf<String>()
@@ -1170,7 +1172,7 @@ private class FakeRecoverySnapshotStore : RecoverySnapshotStore {
     /** 설정되면 [clear] 가 이 [Throwable] 을 던진다(호출 기록 후) — [recordThrows] 와 동형. */
     var clearThrows: Throwable? = null
 
-    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: String) {
+    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason) {
         coroutineContext.ensureActive()
         recordCalls += RecordCall(itemId, document, failedAt, reason)
         recordThrows?.let { throw it }
@@ -1187,3 +1189,12 @@ private class FakeRecoverySnapshotStore : RecoverySnapshotStore {
 
     override suspend fun purgeOrphans(liveItemIds: Set<String>) {}
 }
+
+/**
+ * `RuntimeException("disk full")` 저장 실패의 기대 원인 — 분류는 앱 내부 오류, 진단 코드는 예외 클래스 이름만
+ * (예외 메시지 "disk full" 은 싣지 않는다). 수기 리터럴 오라클.
+ */
+private val DISK_FULL_REASON = SaveFailureReason(SaveFailureKind.INTERNAL, "RuntimeException")
+
+/** 대상 부재 실패의 기대 원인 — 예외가 없어 진단 코드가 없다. 수기 리터럴 오라클. */
+private val TARGET_ABSENT_REASON = SaveFailureReason(SaveFailureKind.TARGET_ABSENT, null)

@@ -1,0 +1,273 @@
+package com.starpiece.docunote.data.repository
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.data.file.FileManager
+import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.serializer.DocumentSerializer
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.exception.IOException as DomainIOException
+import com.starpiece.docunote.domain.exception.InsufficientStorageException
+import com.starpiece.docunote.domain.exception.SerializationException as DomainSerializationException
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.core.context.stopKoin
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+
+/**
+ * [LocalDocumentRepository] 의 실패 분류 가드 — 실 [LocalFileManager] 결선.
+ *
+ * 기존 `LocalDocumentRepositoryTest` 는 파일 포트가 mockk 라 원자 쓰기의 분류를 지나지 않는다.
+ * 이 클래스는 실 원자 쓰기를 거쳐 저장소가 호출자에게 내보내는 예외 타입을 고정한다.
+ *
+ * 저장 분류 계약(ADR-0190): 쓰기 · 동기화 단계의 표준 입출력 실패는 공간 부족이면
+ * [InsufficientStorageException], 그 밖이면 도메인 `IOException` 이다 — "직렬화 오류" 가 아니다.
+ * 직렬화기 자신의 직렬화 실패는 도메인 `SerializationException` 이다.
+ *
+ * 파일 포트가 그 계약을 어기고 표준 입출력 예외를 그대로 내보내도 저장소는 도메인 `IOException`
+ * 으로 감싼다 — 이 방어 갈래만 계약 밖 포트(mockk)로 잰다.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33])
+class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
+
+    private lateinit var fileManager: LocalFileManager
+    private lateinit var workDir: File
+
+    @Before
+    fun setup() {
+        try {
+            stopKoin()
+        } catch (e: Exception) {
+            // Koin 이 시작되지 않은 경우 무시
+        }
+        val context: Context = ApplicationProvider.getApplicationContext()
+        fileManager = LocalFileManager(context)
+        workDir = File(context.filesDir, "classification-${System.nanoTime()}").apply { mkdirs() }
+    }
+
+    /** G-R1: 직렬화 중 일반 쓰기 실패 → 도메인 IOException */
+    @Test
+    fun saveDocument_serializerWriteFails_classifiedAsDomainIoException() = runTest {
+        val repository = repositoryThrowingOnSerialize { java.io.IOException("disk error") }
+
+        val thrown = captureSaveFailure(repository)
+
+        assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+    }
+
+    /** G-R1: 직렬화 중 공간 부족 쓰기 실패 → InsufficientStorageException */
+    @Test
+    fun saveDocument_serializerWriteFailsNoSpace_classifiedAsInsufficientStorage() = runTest {
+        val repository = repositoryThrowingOnSerialize {
+            java.io.IOException("write failed: ENOSPC (No space left on device)")
+        }
+
+        val thrown = captureSaveFailure(repository)
+
+        assertThat(thrown).isInstanceOf(InsufficientStorageException::class.java)
+    }
+
+    /** G-R1 대조 leg: 직렬화기 자신의 직렬화 실패 → 도메인 SerializationException */
+    @Test
+    fun saveDocument_serializerEncodingFails_classifiedAsDomainSerializationException() = runTest {
+        val repository = repositoryThrowingOnSerialize {
+            kotlinx.serialization.SerializationException("encoding failed")
+        }
+
+        val thrown = captureSaveFailure(repository)
+
+        assertThat(thrown).isInstanceOf(DomainSerializationException::class.java)
+    }
+
+    /** 포트 계약 밖 구현이 표준 입출력 예외를 그대로 내보내면 → 도메인 IOException, 원인 보존 */
+    @Test
+    fun saveDocument_portLeaksRawIoException_classifiedAsDomainIoExceptionPreservingCause() = runTest {
+        val port = mockk<FileManager>()
+        coEvery { port.writeAtomic(any(), any()) } throws java.io.IOException("raw port failure")
+        val repository = LocalDocumentRepository(port, object : DocumentSerializer {
+            override fun serialize(document: Document, output: OutputStream) = Unit
+            override fun deserialize(input: InputStream): Document = error("이 가드에서 쓰지 않는다")
+        })
+
+        var thrown: Throwable? = null
+        try {
+            repository.saveDocument(Document.createEmpty(), File(workDir, "port.dnote").absolutePath)
+        } catch (e: Throwable) {
+            thrown = e
+        }
+
+        assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+        // 코루틴 스택 추적 복원이 경계를 넘는 예외를 사본으로 바꿀 수 있어, 원인 보존은 사슬의 메시지로 잰다
+        val causeMessages = generateSequence(thrown) { it.cause?.takeIf { cause -> cause !== it } }
+            .take(8)
+            .map { it.message }
+            .toList()
+        assertThat(causeMessages).contains("raw port failure")
+    }
+
+    // -----------------------------------------------------------------
+    // DOCUNOTE-305 S3 가드 — 연산 도중 관측된 취소는 문서 예외가 아니라 취소로 나간다
+    //   (ADR-0052 "취소된 시도는 저장하지 않았다" 가 저장소 계층에서 성립하는 전제).
+    //   취소는 직렬화기 · 역직렬화기 안에서 요청하고, 파일 연산의 디스패처 전환 복귀에서 관측된다.
+    // -----------------------------------------------------------------
+
+    /** G-C1: 쓰기 블록 중 취소 → 호출자는 CancellationException, 목적지는 이미 새 내용으로 교체됨 */
+    @Test
+    fun saveDocument_cancelledDuringWrite_propagatesCancellationAfterReplacingTarget() = runTest {
+        val target = File(workDir, "cancel-during-write.dnote")
+        lateinit var job: Job
+        var serializeCalls = 0
+        val repository = LocalDocumentRepository(
+            fileManager,
+            object : DocumentSerializer {
+                override fun serialize(document: Document, output: OutputStream) {
+                    serializeCalls++
+                    output.write(WRITTEN_CONTENT.toByteArray(Charsets.UTF_8))
+                    job.cancel()
+                }
+
+                override fun deserialize(input: InputStream): Document = error("이 가드에서 쓰지 않는다")
+            },
+        )
+        var thrown: Throwable? = null
+        job = launch {
+            try {
+                repository.saveDocument(Document.createEmpty(), target.absolutePath)
+            } catch (e: Throwable) {
+                thrown = e
+            }
+        }
+        job.join()
+
+        // 전제 — 취소가 쓰기 블록 안에서 요청됐고, 블록은 끝까지 돌아 목적지를 교체했다
+        assertThat(serializeCalls).isEqualTo(1)
+        assertThat(target.readText(Charsets.UTF_8)).isEqualTo(WRITTEN_CONTENT)
+        assertThat(thrown).isInstanceOf(CancellationException::class.java)
+    }
+
+    /** G-C1 대조 leg: 진입 전에 이미 취소된 저장 → CancellationException, 목적지 미생성 (현행도 같음) */
+    @Test
+    fun saveDocument_alreadyCancelledOnEntry_propagatesCancellationWithoutWriting() = runTest {
+        val target = File(workDir, "cancel-before-entry.dnote")
+        var serializeCalls = 0
+        val repository = LocalDocumentRepository(
+            fileManager,
+            object : DocumentSerializer {
+                override fun serialize(document: Document, output: OutputStream) {
+                    serializeCalls++
+                }
+
+                override fun deserialize(input: InputStream): Document = error("이 가드에서 쓰지 않는다")
+            },
+        )
+        var thrown: Throwable? = null
+        val job = launch {
+            coroutineContext.cancel()
+            try {
+                repository.saveDocument(Document.createEmpty(), target.absolutePath)
+            } catch (e: Throwable) {
+                thrown = e
+            }
+        }
+        job.join()
+
+        assertThat(thrown).isInstanceOf(CancellationException::class.java)
+        assertThat(serializeCalls).isEqualTo(0)
+        assertThat(target.exists()).isFalse()
+    }
+
+    /** G-C2: 읽기 중 취소 → 호출자는 CancellationException */
+    @Test
+    fun loadDocument_cancelledDuringRead_propagatesCancellation() = runTest {
+        val source = File(workDir, "cancel-during-read.dnote").apply { writeText("bytes") }
+        lateinit var job: Job
+        var deserializeCalls = 0
+        val repository = LocalDocumentRepository(
+            fileManager,
+            object : DocumentSerializer {
+                override fun serialize(document: Document, output: OutputStream) = Unit
+
+                override fun deserialize(input: InputStream): Document {
+                    deserializeCalls++
+                    job.cancel()
+                    return Document.createEmpty()
+                }
+            },
+        )
+        var thrown: Throwable? = null
+        job = launch {
+            try {
+                repository.loadDocument(source.absolutePath)
+            } catch (e: Throwable) {
+                thrown = e
+            }
+        }
+        job.join()
+
+        assertThat(deserializeCalls).isEqualTo(1)
+        assertThat(thrown).isInstanceOf(CancellationException::class.java)
+    }
+
+    /** G-C2 대조 leg: 취소 없는 로드 → 역직렬화 결과 반환 */
+    @Test
+    fun loadDocument_notCancelled_returnsDeserializedDocument() = runTest {
+        val source = File(workDir, "read.dnote").apply { writeText("bytes") }
+        val expected = Document.createEmpty()
+        val repository = LocalDocumentRepository(
+            fileManager,
+            object : DocumentSerializer {
+                override fun serialize(document: Document, output: OutputStream) = Unit
+                override fun deserialize(input: InputStream): Document = expected
+            },
+        )
+
+        assertThat(repository.loadDocument(source.absolutePath)).isEqualTo(expected)
+    }
+
+    private fun repositoryThrowingOnSerialize(failure: () -> Throwable): LocalDocumentRepository =
+        LocalDocumentRepository(
+            fileManager,
+            object : DocumentSerializer {
+                override fun serialize(document: Document, output: OutputStream) {
+                    output.write("partial".toByteArray(Charsets.UTF_8))
+                    throw failure()
+                }
+
+                override fun deserialize(input: InputStream): Document =
+                    error("deserialize 는 이 가드에서 쓰지 않는다")
+            },
+        )
+
+    private suspend fun captureSaveFailure(repository: LocalDocumentRepository): Throwable {
+        val target = File(workDir, "doc.dnote")
+        var thrown: Throwable? = null
+        try {
+            repository.saveDocument(Document.createEmpty(), target.absolutePath)
+        } catch (e: Throwable) {
+            thrown = e
+        }
+        assertWithMessage("saveDocument 가 실패하지 않았다").that(thrown).isNotNull()
+        assertWithMessage("실패한 저장이 목적지를 만들었다").that(target.exists()).isFalse()
+        return thrown!!
+    }
+
+    private companion object {
+        const val WRITTEN_CONTENT = "written-before-cancel-observed"
+    }
+}
