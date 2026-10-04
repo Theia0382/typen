@@ -12,7 +12,9 @@ import com.starpiece.docunote.domain.library.repository.SaveDocumentOutcome
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -59,6 +61,12 @@ import java.io.OutputStream
  * 가 캡처하는 `document` 참조가 1회 완주 후에만 해제되는 유계 생존을 이룬다는 뜻이다(수용 —
  * ON_PAUSE flush 와 동일 성질).
  *
+ * [saveMutex] 의 획득 대기 · 보유 · 해제는 전부 [lockDispatcher] 위에서 일어나며 Main 디스패처를
+ * 요구하지 않는다 — `saveOnce` 가 `withLock` 바깥을 `withContext(lockDispatcher)` 로 감싼다(본문만
+ * 옮기면 해제와 대기자 재개가 호출자 디스패처에 남는다). (iii) 은 Main 스레드를 `runBlocking` 으로
+ * 막은 채 이 잠금을 기다리므로, 잠금을 쥔 쪽(Main 디스패처의 루프 포함)이나 해제 때 소유권을
+ * 넘겨받는 대기자가 Main 을 요구하면 Main 이 풀리지 않아 화면 이탈이 교착한다(editor Spec §12.1).
+ *
  * # 실패 재진입 경계 — 두 축의 분리
  *
  * 실패는 성질이 다른 두 상태로 기억된다.
@@ -85,6 +93,8 @@ import java.io.OutputStream
  * `kotlinx-coroutines-test` 가상시간에서 결정론적으로 검증 가능하다. 상한 판정은 매
  * debounce 이터레이션 경계([DEBOUNCE_MS] 간격)에서 재확인하므로 최대 [DEBOUNCE_MS] 만큼의
  * 오차를 허용한다 — "연속 입력 중에도 상한이 저장을 강제한다"는 성질에는 이 오차가 무해하다.
+ * 잠금 구간까지 가상 시간에 두려면 [lockDispatcher] 에 그 테스트 디스패처와 같은 인스턴스를
+ * 주입한다(같은 디스패처면 `withContext` 가 디스패치하지 않는다).
  *
  * # 예외 정책
  *
@@ -135,6 +145,8 @@ import java.io.OutputStream
  * @property saveFailureStore 저장 실패 사실의 영속 기록 포트
  * @property recoverySnapshotStore 저장 실패 시점 편집 스냅샷의 격리 보존 포트
  * @property logger 비취소 저장 실패의 진단 로그 대상
+ * @property lockDispatcher [saveMutex] 의 획득 대기 · 보유 · 해제가 일어나는 디스패처 — Main 이
+ *   아니어야 한다(KDoc "# 저장 직렬화"). 프로덕션은 기본값을 쓴다
  */
 class AutoSaveController(
     private val itemId: String,
@@ -144,6 +156,7 @@ class AutoSaveController(
     private val saveFailureStore: SaveFailureStore,
     private val recoverySnapshotStore: RecoverySnapshotStore,
     private val logger: Logger,
+    private val lockDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     companion object {
         private const val TAG = "AutoSaveController"
@@ -157,13 +170,23 @@ class AutoSaveController(
         /** 실패 원인 문자열 상한 — 마커의 "소용량 단일 write" 예산과 한 줄 표출을 강제한다. */
         const val MAX_REASON_LENGTH = 200
 
+        /** 잠금 보유자 식별(디버그 로그 전용) — 루프 / [flushNow] 경유. */
+        private const val ENTRY_LOOP = "loop"
+        private const val ENTRY_FLUSH = "flush"
+
+        /** 잠금 해제 로그의 결과 라벨 — 예외로 빠진 경우가 [LOCK_OUTCOME_CANCELLED]. */
+        private const val LOCK_OUTCOME_NOOP = "NOOP"
+        private const val LOCK_OUTCOME_SAVED = "SAVED"
+        private const val LOCK_OUTCOME_FAILED = "FAILED"
+        private const val LOCK_OUTCOME_CANCELLED = "CANCELLED"
+
         /**
          * 저장 재료가 없을 때([com.starpiece.docunote.application.autosave.AutoSaveDeps] 가
          * `null`) 사용하는 no-op controller.
          *
          * `documentVersion` 을 고정된 [MutableStateFlow] 로 주입해 dirty 판정이 구성 자체로
          * 영구히 false 가 되도록 한다 — "저장 호출 0 / 상태 항상 [SavingState.Idle] / [flushNow]
-         * 즉시 반환"이 협력자의 우연한 동작이 아니라 구조로 보장된다. 이 성질 때문에
+         * 저장 없이 반환"이 협력자의 우연한 동작이 아니라 구조로 보장된다. 이 성질 때문에
          * [libraryRepository] / [saveFailureStore] / [recoverySnapshotStore] 협력자는 실제로
          * 호출될 수 없다 — [libraryRepository] 는 도달 시 그 불변식이 깨졌음을 즉시 드러내도록
          * 예외를 던지는 방어적 구현([UnreachableLibraryRepository])을 쓴다.
@@ -250,7 +273,12 @@ class AutoSaveController(
             combine(documentVersion, savedVersion, lastFailedVersion) { v, s, f -> v > maxOf(s, f) }
                 .first { it }
             awaitDebounceOrMaxWait()
-            saveOnce()
+            saveOnce(ENTRY_LOOP)
+        }
+    }.also { loop ->
+        // 루프 종료 시각 — 프로덕션에서는 scope(viewModelScope) 취소 = ViewModel 정리 시각이다.
+        loop.invokeOnCompletion { cause ->
+            logger.debug(TAG, "autosave loop ended cause=${cause?.javaClass?.simpleName}")
         }
     }
 
@@ -268,7 +296,7 @@ class AutoSaveController(
      * 호출은 마지막 기회(dispose 시점 또는 사용자 개시)이므로 항상 재시도한다.
      */
     suspend fun flushNow() {
-        saveOnce()
+        saveOnce(ENTRY_FLUSH)
     }
 
     /**
@@ -311,41 +339,74 @@ class AutoSaveController(
      * 뒤집지 않는다 (KDoc "# 예외 정책"). 그 정리는 [kotlinx.coroutines.NonCancellable] 로
      * 감싸 취소 요청에도 면역이다 — 사슬 전체가 원자적으로 완주한다. `SAVED` 이외의 정상 복귀(`TARGET_ABSENT`)는
      * [handleSaveFailure] 로 넘겨 실패 전이의 단일 진입을 유지한다(editor Spec §21.3).
+     *
+     * 잠금의 획득 대기 · 보유 · 해제는 [lockDispatcher] 위에서 일어난다 — `withLock` 바깥을
+     * `withContext` 로 감싼다(클래스 KDoc "# 저장 직렬화"). 획득·해제마다 디버그 로그를 남긴다
+     * (화면 이탈 시점에 잠금을 누가 쥐었는지와 보유 시간의 판정 근거).
+     *
+     * @param entry 보유자 식별 — [ENTRY_LOOP] 또는 [ENTRY_FLUSH](로그 전용)
      */
-    private suspend fun saveOnce() {
+    private suspend fun saveOnce(entry: String) = withContext(lockDispatcher) {
         saveMutex.withLock {
-            if (targetAbsent) return@withLock
-            val version = documentVersion.value
-            if (version <= savedVersion.value) return@withLock
-            val document = currentDocument()
-
-            val stateBeforeSave = _savingState.value
-            _savingState.value = SavingState.Saving
-            val outcome = try {
-                libraryRepository.saveDocument(itemId, document)
-            } catch (e: CancellationException) {
-                // 취소된 시도는 "저장하지 않았다" — Saving 고착을 남기지 않고 직전 상태로 복원.
-                _savingState.value = stateBeforeSave
-                logger.warning(TAG, "save cancelled mid-save (landing=saveDocument): itemId=$itemId")
-                throw e
-            } catch (e: Throwable) {
-                handleSaveFailure(version, document, SaveFailureCause.Thrown(e))
-                null
+            val acquiredAt = System.nanoTime()
+            val versionAtAcquire = documentVersion.value
+            logger.debug(
+                TAG,
+                "saveOnce lock acquired entry=$entry v=$versionAtAcquire thread=${Thread.currentThread().name}",
+            )
+            var lockOutcome = LOCK_OUTCOME_CANCELLED
+            try {
+                lockOutcome = saveLocked()
+            } finally {
+                logger.debug(
+                    TAG,
+                    "saveOnce lock released entry=$entry v=$versionAtAcquire outcome=$lockOutcome " +
+                        "heldMs=${(System.nanoTime() - acquiredAt) / 1_000_000}",
+                )
             }
+        }
+    }
 
-            when (outcome) {
-                SaveDocumentOutcome.SAVED -> {
-                    savedVersion.update { maxOf(it, version) }
-                    _savingState.value = SavingState.Idle
-                    withContext(NonCancellable) {
-                        clearFailureRecord()
-                        clearRecoverySnapshot()
-                    }
+    /**
+     * [saveOnce] 의 잠금 안 본문 — [saveMutex] 를 쥔 채로만 부른다.
+     *
+     * @return 잠금 해제 로그의 결과 라벨 — 저장 없음 · 저장 성공 · 실패 전이
+     */
+    private suspend fun saveLocked(): String {
+        if (targetAbsent) return LOCK_OUTCOME_NOOP
+        val version = documentVersion.value
+        if (version <= savedVersion.value) return LOCK_OUTCOME_NOOP
+        val document = currentDocument()
+
+        val stateBeforeSave = _savingState.value
+        _savingState.value = SavingState.Saving
+        val outcome = try {
+            libraryRepository.saveDocument(itemId, document)
+        } catch (e: CancellationException) {
+            // 취소된 시도는 "저장하지 않았다" — Saving 고착을 남기지 않고 직전 상태로 복원.
+            _savingState.value = stateBeforeSave
+            logger.warning(TAG, "save cancelled mid-save (landing=saveDocument): itemId=$itemId")
+            throw e
+        } catch (e: Throwable) {
+            handleSaveFailure(version, document, SaveFailureCause.Thrown(e))
+            null
+        }
+
+        return when (outcome) {
+            SaveDocumentOutcome.SAVED -> {
+                savedVersion.update { maxOf(it, version) }
+                _savingState.value = SavingState.Idle
+                withContext(NonCancellable) {
+                    clearFailureRecord()
+                    clearRecoverySnapshot()
                 }
-                SaveDocumentOutcome.TARGET_ABSENT ->
-                    handleSaveFailure(version, document, SaveFailureCause.TargetAbsent)
-                null -> Unit // 이미 위 catch 분기에서 handleSaveFailure 로 처리됨
+                LOCK_OUTCOME_SAVED
             }
+            SaveDocumentOutcome.TARGET_ABSENT -> {
+                handleSaveFailure(version, document, SaveFailureCause.TargetAbsent)
+                LOCK_OUTCOME_FAILED
+            }
+            null -> LOCK_OUTCOME_FAILED // 이미 위 catch 분기에서 handleSaveFailure 로 처리됨
         }
     }
 

@@ -30,7 +30,10 @@ private const val TAG = "AutoSaveEffect"
  *
  * - `ON_PAUSE`: [applicationScope] 에 `launch(NonCancellable)` 로 flush.
  * - `onDispose` (popBackStack / 화면 전환): `runBlocking(NonCancellable)` 로 flush — 화면이
- *   사라지는 시점이라 코루틴을 새로 띄울 수 없어 호출 스레드를 블로킹한다.
+ *   사라지는 시점이라 코루틴을 새로 띄울 수 없어 호출 스레드를 블로킹한다. 이 대기는 저장 잠금을
+ *   먼저 쥔 쪽(루프 · ON_PAUSE flush · 수동 저장, 그 뒤의 Library 저장소 잠금 보유자)의 남은 작업으로
+ *   끝난다 — 저장 사슬의 잠금 구간은 Main 을 요구하지 않는다(editor Spec §12.1). 그렇지 않으면
+ *   보유자가 Main 으로 돌아오지 못해 이 대기가 영원히 끝나지 않는다.
  *
  * 두 경로 모두 `NonCancellable` 이다 — flush 는 화면 전환 크래시/ANR 을 피하기 위해 취소되지
  * 않아야 한다.
@@ -67,8 +70,12 @@ fun AutoSaveEffect(
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "onDispose flush")
             }
+            val startedAt = System.nanoTime()
             runBlocking(NonCancellable) {
                 editorViewModel.autoSave.flushNow()
+            }
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "onDispose flush done blockedMs=${(System.nanoTime() - startedAt) / 1_000_000}")
             }
         }
     }
