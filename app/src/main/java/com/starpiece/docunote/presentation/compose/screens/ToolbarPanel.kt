@@ -30,7 +30,7 @@ import com.starpiece.docunote.domain.document.OverlayReorder
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.TextAlignment
-import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.editor.TextFormatToggle
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.image.model.ImageStyle
 import com.starpiece.docunote.domain.layout.model.MarginPreset
@@ -72,7 +72,7 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * - 4개 탭 UI (HOME, DRAW, INSERT, LAYOUT)
  * - 탭별 도구 컨텐츠 표시
  * - 파라미터로 받은 서식 · 입력 모드 · 펜 · 도형 · 이미지 · 페이지 설정 상태 반영
- * - 사용자 액션을 Callback으로 전달 (onFormatChanged, onShapeTypeChanged 등)
+ * - 사용자 액션을 Callback으로 전달 (onFormatToggled, onShapeTypeChanged 등)
  *
  * ## Recomposition Optimization
  *
@@ -84,7 +84,7 @@ private val PageSizePresetSaver = Saver<PageSizePreset?, String>(
  * @param formattingState 서식 상태 (HOME 탭용)
  * @param currentInputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용)
- * @param onFormatChanged 서식 변경 콜백
+ * @param onFormatToggled 서식 토글 콜백 (HOME 탭) — (토글, 적용할 값)
  * @param onFontSizeChanged 폰트 크기 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
  * @param onColorSelected 텍스트 색상 선택 콜백
@@ -145,7 +145,7 @@ fun ToolbarPanel(
     formattingState: FormattingViewState,
     currentInputMode: InputMode,
     currentPenConfig: PenConfig,
-    onFormatChanged: (SimpleTextFormat) -> Unit,
+    onFormatToggled: (TextFormatToggle, Boolean) -> Unit,
     onFontSizeChanged: (Float) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
     onColorSelected: (Int) -> Unit,
@@ -242,13 +242,14 @@ fun ToolbarPanel(
         // currentInputMode 파라미터를 우선 전달한다.
         when (selectedTabIndex) {
             0 -> HomeTab(
-                isBold = formattingState.currentFormat.isBold,
-                isItalic = formattingState.currentFormat.isItalic,
-                isUnderline = formattingState.currentFormat.isUnderline,
-                isStrikethrough = formattingState.currentFormat.isStrikethrough,
-                currentFontSize = formattingState.currentFormat.fontSize,
-                currentFormat = formattingState.currentFormat,
-                onFormatChanged = onFormatChanged,
+                isBold = formattingState.isBold,
+                isItalic = formattingState.isItalic,
+                isUnderline = formattingState.isUnderline,
+                isStrikethrough = formattingState.isStrikethrough,
+                currentFontSize = formattingState.fontSize,
+                currentColor = formattingState.color,
+                customStartColor = formattingState.customStartColor,
+                onFormatToggled = onFormatToggled,
                 onFontSizeChanged = onFontSizeChanged,
                 onAlignmentChanged = onAlignmentChanged,
                 onColorSelected = onColorSelected,
@@ -321,7 +322,7 @@ fun ToolbarPanelPreview() {
             formattingState = FormattingViewState(),
             currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.default(),
-            onFormatChanged = {},
+            onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {},
@@ -345,7 +346,7 @@ fun ToolbarPanelDarkPreview() {
             formattingState = FormattingViewState(),
             currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.default(),
-            onFormatChanged = {},
+            onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {},

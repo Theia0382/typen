@@ -26,17 +26,14 @@ import com.starpiece.docunote.domain.model.FontSizePresets
  * @property fontFamily 폰트 패밀리
  * @property color 텍스트 색상 (ARGB Int)
  *
- * 사용 예시:
+ * 현재 쓰임 — 테스트 픽스처가 포인트 단위로 Run 서식을 만들 때 쓴다(`SimpleTextFormat().toTextFormat()`).
+ * 툴바 서식 표시는 이 타입을 쓰지 않는다(필드별 혼합을 표현하는
+ * [com.starpiece.docunote.application.viewstate.FormattingViewState] 가 따로 있다).
+ *
+ * 사용 예시 — 포인트 단위로 쓴 서식을 문서 모델 서식으로 옮기고 되돌린다:
  * ```kotlin
- * val format = SimpleTextFormat(
- *     isBold = true,
- *     isItalic = false,
- *     isUnderline = false,
- *     isStrikethrough = false,
- *     fontSize = 14f,  // 14pt
- *     fontFamily = FontFamily.SANS_SERIF
- * )
- * textEditorEngine.applyFormat(format)
+ * val runFormat: TextFormat = SimpleTextFormat(isBold = true, fontSize = 14f).toTextFormat()
+ * val restored: SimpleTextFormat = SimpleTextFormat.fromTextFormat(runFormat)
  * ```
  */
 data class SimpleTextFormat(
@@ -48,18 +45,6 @@ data class SimpleTextFormat(
     val fontFamily: com.starpiece.docunote.domain.document.model.FontFamily = com.starpiece.docunote.domain.document.model.FontFamily.SANS_SERIF,
     val color: Int = 0xFF000000.toInt()  // ARGB: 검정색
 ) {
-    /**
-     * 서식 병합
-     *
-     * 현재 서식에 새 서식을 덮어씁니다.
-     *
-     * @param other 새로 적용할 서식
-     * @return 병합된 서식
-     */
-    fun merge(other: SimpleTextFormat): SimpleTextFormat {
-        return other // MVP: 단순히 새 서식으로 덮어쓰기
-    }
-
     /**
      * TextFormat으로 변환
      *

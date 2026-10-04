@@ -2,20 +2,27 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
 import com.starpiece.docunote.domain.document.findRunAtOffset
+import com.starpiece.docunote.domain.document.flowSegmentsBetween
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.document.model.textLength
 
 /**
- * 삽입 · 재입력의 base 서식을 산출하는 순수 함수 모음 — 선택 대체 프롤로그
- * (editor Spec §4.1.4 참조), collapsed pending format 소비, 선택 중 새 페이지 첫 문단의 서식 원천
- * (참고: editor Spec §20.3) 세 소비처가 공유하는 base 산식 유일 소유자.
+ * 선택 서식을 산출하는 순수 함수 모음.
+ *
+ * - [insertionBase] — 삽입 · 재입력의 base 서식. 선택 대체 프롤로그(editor Spec §4.1.4 참조),
+ *   collapsed pending format 소비, 선택 중 새 페이지 첫 문단의 서식 원천(참고: editor Spec §20.3)
+ *   세 소비처가 공유하는 base 산식 유일 소유자. 아래 [summarize] 도 보이는 글자가 없는 범위의
+ *   균일 값으로 이 산식을 쓴다.
+ * - [summarize] — 선택 범위의 필드별 서식 요약. 툴바 서식 표시(editor Spec §11.4.3)가 소비한다.
  *
  * `SelectionText` / `PageTextSelection` 과 같은 위치 · 가시성(`internal object`) — Domain
  * Layer 순수성 유지(`android.*` 의존 0), [Document] 모델만 읽는다.
  *
- * editor Spec §4.1.4.
+ * editor Spec §4.1.4 · §11.4.3.
  */
 internal object SelectionFormat {
 
@@ -49,6 +56,120 @@ internal object SelectionFormat {
     }
 
     /**
+     * [selection] 범위의 필드별 서식 요약 — 툴바 서식 표시의 원천(editor Spec §11.4.3,
+     * ADR-0187).
+     *
+     * 범위는 서식 적용 명령과 같은 정의를 쓴다: anchor / focus 를 Document 순서로 정렬하고
+     * ([orderSelectionByDocumentPositionOrNull]) 흐름별 구간으로 나눈다([flowSegmentsBetween] —
+     * 흐름 횡단 선택 포함, ADR-0134). 그 범위와 겹치는 Run 중 **길이 > 0 인 Run 만** 센다 —
+     * 겹침은 Run `[runStart, runEnd)` 와 문단 안 범위 `[rangeStart, rangeEnd)` 의 반열림 교차다.
+     * 빈 문단 carrier 등 길이 0 Run 은 보이는 글자가 없어 세지 않는다(서식 적용은 carrier 에도
+     * 패치를 적용하지만 표시는 보이는 글자만 따른다).
+     *
+     * 센 Run 들의 서식이 필드마다 모두 같으면 그 값, 하나라도 다르면 `null`(혼합)이다.
+     * [TextFormatSummary.leading] 은 범위의 첫 보이는 글자(Document 순서)의 서식이다. 일곱 필드가
+     * 모두 혼합이 되면 뒤 Run 은 결과를 바꿀 수 없으므로 순회를 멈춘다.
+     *
+     * 범위에 보이는 글자가 하나도 없으면(문단 경계만 덮은 선택 등) [insertionBase] — 그 선택
+     * 위에 타이핑하면 들어갈 서식 — 를 일곱 필드의 균일 값이자 `leading` 으로 쓴다.
+     *
+     * @return 요약. [selection] 이 collapsed 이거나, 끝점이 어느 PermanentPage 에도 해상되지
+     *   않으면(또는 [insertionBase] 폴백이 해상되지 않으면) `null` — 호출자는 커서 기준 표시로
+     *   폴백한다.
+     */
+    fun summarize(document: Document, selection: Selection): TextFormatSummary? {
+        if (selection.isCollapsed) return null
+        val ordered = orderSelectionByDocumentPositionOrNull(document, selection) ?: return null
+        val segments = document.flowSegmentsBetween(
+            startParagraphId = ordered.start.paragraphId,
+            startCharOffset = ordered.start.charOffset,
+            endParagraphId = ordered.end.paragraphId,
+            endCharOffset = ordered.end.charOffset
+        ) ?: return null
+
+        val accumulator = SummaryAccumulator()
+        scan@ for (segment in segments) {
+            val paragraphs = segment.owner.flow.paragraphs
+            for (paraIndex in segment.startParaIndex..segment.endParaIndex) {
+                val paragraph = paragraphs[paraIndex]
+                val rangeStart = if (paraIndex == segment.startParaIndex) segment.startCharOffset else 0
+                val rangeEnd = if (paraIndex == segment.endParaIndex) {
+                    segment.endCharOffset
+                } else {
+                    paragraph.textLength()
+                }
+                var runStart = 0
+                for (run in paragraph.runs) {
+                    val runEnd = runStart + run.text.length
+                    if (run.text.isNotEmpty() && runStart < rangeEnd && rangeStart < runEnd) {
+                        accumulator.add(run.format)
+                        if (accumulator.allMixed) break@scan
+                    }
+                    runStart = runEnd
+                }
+            }
+        }
+        accumulator.result()?.let { return it }
+
+        val base = insertionBase(document, selection) ?: return null
+        return SummaryAccumulator().apply { add(base) }.result()
+    }
+
+    /**
+     * [summarize] 의 필드별 누적기 — 첫 서식이 초기값이자 `leading`, 이후 다른 값이 오면 그
+     * 필드는 혼합(`null`)으로 굳는다.
+     */
+    private class SummaryAccumulator {
+        private var leading: TextFormat? = null
+        private var fontFamily: FontFamily? = null
+        private var fontSize: Int? = null
+        private var bold: Boolean? = null
+        private var italic: Boolean? = null
+        private var underline: Boolean? = null
+        private var strikethrough: Boolean? = null
+        private var color: Int? = null
+
+        val allMixed: Boolean
+            get() = leading != null && fontFamily == null && fontSize == null && bold == null &&
+                italic == null && underline == null && strikethrough == null && color == null
+
+        fun add(format: TextFormat) {
+            if (leading == null) {
+                leading = format
+                fontFamily = format.fontFamily
+                fontSize = format.fontSize
+                bold = format.bold
+                italic = format.italic
+                underline = format.underline
+                strikethrough = format.strikethrough
+                color = format.color
+                return
+            }
+            if (fontFamily != format.fontFamily) fontFamily = null
+            if (fontSize != format.fontSize) fontSize = null
+            if (bold != format.bold) bold = null
+            if (italic != format.italic) italic = null
+            if (underline != format.underline) underline = null
+            if (strikethrough != format.strikethrough) strikethrough = null
+            if (color != format.color) color = null
+        }
+
+        fun result(): TextFormatSummary? {
+            val first = leading ?: return null
+            return TextFormatSummary(
+                fontFamily = fontFamily,
+                fontSize = fontSize,
+                bold = bold,
+                italic = italic,
+                underline = underline,
+                strikethrough = strikethrough,
+                color = color,
+                leading = first
+            )
+        }
+    }
+
+    /**
      * [charOffset] 을 **포함하는**(경계에서는 다음 Run, zero-length carrier 는 건너뜀) 첫
      * [Run].
      *
@@ -66,3 +187,31 @@ internal object SelectionFormat {
         return null
     }
 }
+
+/**
+ * 선택 범위의 필드별 서식 요약 — [SelectionFormat.summarize] 의 반환값.
+ *
+ * 각 서식 필드는 범위 안 보이는 글자들의 값이 모두 같으면 그 값, 섞였으면 `null`(혼합)이다.
+ * 툴바가 혼합을 어떻게 보이는지(굵게 등은 꺼짐 · 글자 크기는 빈 칸 · 글자 색은 "정해진 색
+ * 없음")는 표시 쪽 규칙이다(ADR-0187).
+ *
+ * @property fontFamily 글꼴 패밀리, 혼합이면 `null`.
+ * @property fontSize 글자 크기(half-points — [TextFormat.fontSize] 와 같은 단위), 혼합이면 `null`.
+ * @property bold 굵게, 혼합이면 `null`.
+ * @property italic 기울임, 혼합이면 `null`.
+ * @property underline 밑줄, 혼합이면 `null`.
+ * @property strikethrough 취소선, 혼합이면 `null`.
+ * @property color 글자 색(ARGB), 혼합이면 `null`.
+ * @property leading 범위의 첫 보이는 글자(Document 순서)의 서식 — 혼합 색의 사용자 지정 편집
+ *   시작값 등 대표값이 필요한 곳이 쓴다. 보이는 글자가 없는 범위면 [SelectionFormat.insertionBase].
+ */
+internal data class TextFormatSummary(
+    val fontFamily: FontFamily?,
+    val fontSize: Int?,
+    val bold: Boolean?,
+    val italic: Boolean?,
+    val underline: Boolean?,
+    val strikethrough: Boolean?,
+    val color: Int?,
+    val leading: TextFormat
+)

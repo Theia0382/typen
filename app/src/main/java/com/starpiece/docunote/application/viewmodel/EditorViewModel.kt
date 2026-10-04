@@ -759,8 +759,10 @@ class EditorViewModel(
  * - collapsed [EditorCommand.ApplyTextFormat] + [ExecutionOutcome.NoOp] → [mergePendingFormat]
  *   으로 pending 설정/누적.
  * - Phase 1 에서 해제 대상 판정됨 → [_pendingFormat] null 해제.
- * - range [EditorCommand.ApplyTextFormat] + [ExecutionOutcome.Success] → [_pendingFormat]
- *   null 해제 (range 적용은 pending 과 무관).
+ * - range [EditorCommand.ApplyTextFormat] 는 [_pendingFormat] 을 건드리지 않는다 — 누적 조건은
+ *   collapsed 한정이고 [shouldClearPendingFormat] 은 [EditorCommand.ApplyTextFormat] 에 false 다.
+ *   비-collapsed 선택을 만드는 명령(ExtendSelection · SelectWordAt · SelectTextUnitAt ·
+ *   SelectPageText)이 이미 pending 을 해제하므로 range 적용 시점에 pending 은 비어 있다.
  *
  * **Phase 5**: [applyResult] 로 result 파생 5 StateFlow 갱신 (document / cursor / selection /
  * documentVersion / lastOutcome) + 말미에 canUndo / canRedo 가용 상태 재-sampling. 이어서

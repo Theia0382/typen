@@ -79,6 +79,8 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorPrecedingText
 import com.starpiece.docunote.domain.editor.CursorTarget
@@ -88,8 +90,9 @@ import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.OverlayAddResult
 import com.starpiece.docunote.domain.editor.ParagraphFormatPatch
+import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.SelectionFormat
 import com.starpiece.docunote.domain.editor.TextFormatPatch
-import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.DpiConstants
@@ -385,8 +388,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * # callback dispatch + Snackbar + formattingState
  *
  * - [ToolbarPanel] 의 텍스트 서식 4 callback
- *   (`onFormatChanged` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 이
- *   [EditorViewModel.dispatch] 로 결선된다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
+ *   (`onFormatToggled` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 이
+ *   [EditorViewModel.dispatch] 로 결선된다 — 서식 토글 · 글자 크기 · 글자 색은 바꾼 필드 하나만
+ *   채운 `TextFormatPatch` 를 보낸다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
  *   손글씨 / 도형 / 이미지 5 callback (`onPenConfigChanged` / `onShapeTypeChanged` /
  *   `onShapeStyleChanged` / `onImageStyleChanged` / `onImageInsertRequested`) 도 각각
  *   penConfig state 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
@@ -395,9 +399,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * - [EditorViewModel.lastOutcome] StateFlow 구독 + [Scaffold] / [SnackbarHost] /
  *   [LaunchedEffect] 분기로 Failed outcome 만 Snackbar 표시한다 (Success / OverlayAdded /
  *   BackspaceNoOp / NoOp 은 silent).
- * - [Document] + [Cursor] 변경 시 [deriveFormattingViewState] 가 cursor 위치의 Run.format 을
- *   읽어 [FormattingViewState] 를 산출한다. EditorViewModel 에 별도 StateFlow 를 두지 않고
- *   Composable 안에서 derive 한다.
+ * - [Document] · [Cursor] · [Selection] · pendingFormat 변경 시 [deriveFormattingViewState] 가
+ *   [FormattingViewState] 를 산출한다 — 선택이 있으면 선택 범위 서식 요약, 없으면 cursor 위치
+ *   서식. EditorViewModel 에 별도 StateFlow 를 두지 않고 Composable 안에서 derive 한다.
  * - LayoutTab 의 PageSettings 변경은 [EditorViewModel] 의 페이지 설정 적용 헬퍼로 중계되어
  *   선택 시작점(선택이 없으면 커서) 소유 PermanentPage 에 적용된다. 표시는
  *   [EditorViewModel.currentPageSettings] collect.
@@ -1265,14 +1269,12 @@ fun EditorScreen(
         }
     }
 
-    // formattingState cursor-driven derive.
-    //   pendingFormat overlay — collapsed-selection 서식 토글 시 toolbar 즉시 반영.
-    //   pendingFormat 이 non-null 이면 cursor 위치의 Run.format 에 pending patch 를 overlay
-    //   하여 FormattingViewState 산출 — 사용자가 Bold toggle 등을 누르면 toolbar 가 즉시
-    //   활성 상태로 갱신됨 (아직 텍스트 입력 전이므로 Document 에는 변화 없음).
+    // formattingState derive — 선택이 있으면 선택 범위 서식 요약(방향 무관, 섞이면 혼합),
+    //   없으면 커서 위치 서식에 pendingFormat 을 overlay 한다. collapsed 서식 토글은 텍스트
+    //   입력 전에도(Document 무변화) toolbar 에 즉시 반영된다.
     val pendingFormat by editorViewModel.pendingFormat.collectAsState()
-    val formattingState = remember(document, cursor, pendingFormat) {
-        deriveFormattingViewState(document, cursor, pendingFormat)
+    val formattingState = remember(document, cursor, selection, pendingFormat) {
+        deriveFormattingViewState(document, cursor, selection, pendingFormat)
     }
 
     // lastOutcome Snackbar host.
@@ -1842,14 +1844,13 @@ fun EditorScreen(
                     //   penConfig hoist state 가 SSoT 다.
                     currentPenConfig = penConfig,
 
-                    // 텍스트 서식 4 callback dispatch 결선.
-                    onFormatChanged = { simpleTextFormat ->
-                        editorViewModel.dispatch(
-                            EditorCommand.ApplyTextFormat(simpleTextFormat.toTextFormatPatch())
-                        )
+                    // 텍스트 서식 4 callback dispatch 결선 — 서식 토글 · 글자 크기 · 글자 색은 바꾼 필드
+                    //   하나만 채운 TextFormatPatch 를 보낸다(선택 범위의 다른 서식 보존, ADR-0187).
+                    onFormatToggled = { toggle, enabled ->
+                        editorViewModel.dispatch(EditorCommand.ApplyTextFormat(toggle.patch(enabled)))
                     },
                     onFontSizeChanged = { fontSizePt ->
-                        // SimpleTextFormat.fontSize 는 pt 단위 (FontSizePresets) — TextFormatPatch.fontSize
+                        // 툴바 글자 크기는 pt 단위 (FontSizePresets) — TextFormatPatch.fontSize
                         // 는 half-points (Editor spec §4.3.2 정합) — FontSizePresets.toHalfPoints
                         // 로 변환.
                         editorViewModel.dispatch(
@@ -2227,85 +2228,74 @@ fun EditorScreen(
 }
 
 // ====================================================================================
-// helper — formattingState cursor-driven derive
+// helper — formattingState derive (선택 범위 요약 · 커서 서식)
 // ====================================================================================
 
 /**
- * cursor 위치의 Run.format 을 [FormattingViewState] 로 변환.
+ * HOME 툴바의 서식 표시 상태 산출 (editor Spec §11.4, ADR-0187).
  *
- * — Run 단위 derive (cursor 위치 직전 Run 의 format).
- * — EditorScreen Composable 안 derive (별도 EditorViewModel StateFlow 미신설).
+ * EditorScreen Composable 이 `remember(document, cursor, selection, pendingFormat)` 로 부르는
+ * 순수 함수다 — EditorViewModel 에 별도 StateFlow 를 두지 않는다. 단위 테스트가 Compose 밖에서
+ * 산출을 재도록 `internal` 이다.
  *
- * # 알고리즘
- * 1. cursor.paragraphId 의 Paragraph 검색 — 미발견 시 default [FormattingViewState] 반환
- *    (pendingFormat 이 있으면 그 patch 만 얹는다).
- * 2. cursor.charOffset 위치의 Run 검색 — [Paragraph.findRunAtOffset]. 미발견 시 아래 "빈
- *    paragraph 처리" 대로 alignment 를 싣는다.
- * 3. Run.format → [SimpleTextFormat] 변환 + Paragraph.format.alignment 결합.
+ * # 선택이 있을 때 — 선택 범위 요약
+ * [selection] 이 비-collapsed 이고 [SelectionFormat.summarize] 가 요약을 내면, 선택 방향과
+ * 무관하게 범위 안 보이는 글자들의 서식을 표시한다:
+ * - 굵게 · 기울임 · 밑줄 · 취소선 — 범위 전체가 그 속성일 때만 켜짐(섞이면 꺼짐 — 누르면 범위
+ *   전체를 켠다)
+ * - 글자 크기 — 섞이면 `null`(빈 칸)
+ * - 글자 색 — 섞이면 `null`("정해진 색 없음"), 사용자 지정 편집 시작값은 범위 첫 보이는 글자 색
  *
- * # pendingFormat overlay
- * [pendingFormat] 이 non-null 이면 cursor 위치의 Run.format (base) 에 pending patch 를
- * overlay 하여 [SimpleTextFormat] 산출. 이는 collapsed-selection 서식 토글 시 toolbar 가
- * 즉시 반영되도록 보장 (Document mutation 전 transient state).
+ * 대기 서식은 얹지 않는다 — 비-collapsed 선택을 만드는 명령이 대기 서식을 이미 해제한다.
  *
- * 빈 paragraph (Run 미존재) 에서도 pendingFormat 이 non-null 이면
- * [com.starpiece.docunote.domain.document.model.TextFormat.DOCUMENT_DEFAULT] 에 patch 를
- * overlay 하여 toolbar 반영 — 사용자가 빈 paragraph 에서 Bold toggle 후 입력 시작하기 전에도
- * toolbar Bold 활성 상태를 볼 수 있음.
+ * # 그 밖 — 커서 서식
+ * collapsed 이거나 요약이 `null`(선택 끝점 미해상)이면 커서 위치 서식이다:
+ * 1. cursor.paragraphId 의 Paragraph 검색 — 미발견이면 [TextFormat.DOCUMENT_DEFAULT] 기준.
+ * 2. cursor.charOffset 위치의 Run — [Paragraph.findRunAtOffset](경계에서는 직전 Run). 미발견
+ *    (Run 이 없는 문단)이면 [TextFormat.DOCUMENT_DEFAULT] 기준이되 정렬은 그 문단 값.
+ * 3. [pendingFormat] 이 non-null 이면 그 base 에 patch 를 얹는다 — collapsed 서식 토글이
+ *    입력 전에도 툴바에 바로 보인다.
  *
- * # 빈 paragraph 처리
- * Paragraph.runs 가 비어 있어도 alignment 는 그 Paragraph 의 실제 값을 싣는다 — pendingFormat 이
- * 없으면 `FormattingViewState(currentAlignment = alignment)`, 있으면 그 위에 patch 를 얹은
- * currentFormat 과 함께 같은 alignment 를 싣는다(사용자가 첫 입력 전 상태에서도 정렬 표시는
- * 정확하다).
+ * 정렬은 어느 경우든 커서 문단의 값이다(문단을 못 찾으면 기본값).
  *
  * @param document 현재 [Document].
  * @param cursor 현재 [Cursor].
+ * @param selection 현재 [Selection].
  * @param pendingFormat collapsed-selection 서식 토글의 transient patch. null 이면 overlay 없음.
- * @return cursor 위치의 서식이 반영된 [FormattingViewState].
+ * @return 표시 상태.
  */
-private fun deriveFormattingViewState(
+internal fun deriveFormattingViewState(
     document: Document,
     cursor: Cursor,
+    selection: Selection,
     pendingFormat: TextFormatPatch?
 ): FormattingViewState {
     val paragraph = document.findParagraph(cursor.paragraphId)
-        ?: return if (pendingFormat != null) {
-            // Paragraph 미발견이지만 pendingFormat 존재 — TextFormat.DOCUMENT_DEFAULT 에 overlay
-            FormattingViewState(
-                currentFormat = SimpleTextFormat.fromTextFormat(
-                    pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat.DOCUMENT_DEFAULT)
-                )
-            )
-        } else {
-            FormattingViewState()
-        }
+    val alignment = paragraph?.format?.alignment ?: TextAlignment.LEFT
 
-    val alignment = paragraph.format.alignment
-    val run = paragraph.findRunAtOffset(cursor.charOffset)
-
-    if (run == null) {
-        // Run 미발견 — 빈 paragraph 또는 offset 범위 초과
-        return if (pendingFormat != null) {
-            FormattingViewState(
-                currentFormat = SimpleTextFormat.fromTextFormat(
-                    pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat.DOCUMENT_DEFAULT)
-                ),
-                currentAlignment = alignment
-            )
-        } else {
-            FormattingViewState(currentAlignment = alignment)
-        }
+    SelectionFormat.summarize(document, selection)?.let { summary ->
+        return FormattingViewState(
+            isBold = summary.bold == true,
+            isItalic = summary.italic == true,
+            isUnderline = summary.underline == true,
+            isStrikethrough = summary.strikethrough == true,
+            fontSize = summary.fontSize?.let(FontSizePresets::fromHalfPoints),
+            color = summary.color,
+            customStartColor = summary.color ?: summary.leading.color,
+            currentAlignment = alignment
+        )
     }
 
-    // Run 존재 — base format 에 pendingFormat overlay (있으면)
-    val effectiveFormat = if (pendingFormat != null) {
-        pendingFormat.applyTo(run.format)
-    } else {
-        run.format
-    }
+    val base = paragraph?.findRunAtOffset(cursor.charOffset)?.format ?: TextFormat.DOCUMENT_DEFAULT
+    val format = pendingFormat?.applyTo(base) ?: base
     return FormattingViewState(
-        currentFormat = SimpleTextFormat.fromTextFormat(effectiveFormat),
+        isBold = format.bold,
+        isItalic = format.italic,
+        isUnderline = format.underline,
+        isStrikethrough = format.strikethrough,
+        fontSize = FontSizePresets.fromHalfPoints(format.fontSize),
+        color = format.color,
+        customStartColor = format.color,
         currentAlignment = alignment
     )
 }
@@ -2352,26 +2342,6 @@ internal fun editorOutcomeMessage(outcome: ExecutionOutcome?): String? = when (o
     ExecutionOutcome.WordSelected, ExecutionOutcome.WordAbsentCaretPlaced,
     is ExecutionOutcome.TextUnitSelected, is ExecutionOutcome.TextUnitAbsentCaretPlaced, null -> null
 }
-
-/**
- * [SimpleTextFormat] → [TextFormatPatch] 변환.
- *
- * 본 변환은 "ToolbarPanel 의 onFormatChanged 가 새 SimpleTextFormat 전체를 전달"하는
- * 시그니처에 맞춰, 모든 nullable field 를 명시 값으로 채워 dispatch — 즉, ApplyTextFormat
- * 은 selection 안의 모든 Run 에 본 SimpleTextFormat 의 7 field 를 일괄 적용합니다.
- *
- * **fontSize 단위 변환**: SimpleTextFormat.fontSize 는 pt (Float) — TextFormatPatch.fontSize 는
- * half-points (Int) — [FontSizePresets.toHalfPoints] 정합.
- */
-private fun SimpleTextFormat.toTextFormatPatch(): TextFormatPatch = TextFormatPatch(
-    fontFamily = fontFamily,
-    fontSize = FontSizePresets.toHalfPoints(fontSize),
-    bold = isBold,
-    italic = isItalic,
-    underline = isUnderline,
-    strikethrough = isStrikethrough,
-    color = color
-)
 
 // ====================================================================================
 // helper — IME 기본 focus 소유자 재획득(reclaim) 판정 + 편집형 양보(claim) 집계
