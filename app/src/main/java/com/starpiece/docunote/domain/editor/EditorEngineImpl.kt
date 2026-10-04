@@ -322,8 +322,12 @@ class EditorEngineImpl(
         )
         EditorCommand.DeleteBackward -> executeDeleteBackward(document, cursor)
         EditorCommand.DeleteForward -> executeDeleteForward(document, cursor)
+        is EditorCommand.ReplaceTextBeforeCursor ->
+            executeReplaceTextBeforeCursor(document, cursor, selection, command)
         is EditorCommand.ApplyTextFormat ->
             executeApplyTextFormat(document, cursor, selection, command.patch)
+        is EditorCommand.ApplyTextFormatToPrecedingText ->
+            executeApplyTextFormatToPrecedingText(document, cursor, selection, command)
         is EditorCommand.ApplyParagraphFormat ->
             executeApplyParagraphFormat(document, cursor, selection, command.patch)
         is EditorCommand.ApplyPageSettings ->
@@ -515,6 +519,78 @@ class EditorEngineImpl(
                 "— document already mutated, outcome promoted"
         )
         return continued.copy(outcome = ExecutionOutcome.Success)
+    }
+
+    /**
+     * [EditorCommand.ReplaceTextBeforeCursor] — 커서 바로 앞 `removedCount` 자를 `text` 로 대체한다.
+     *
+     * 커서 앞 범위를 [precedingTextSelection] 으로 선택으로 만든 뒤, 그 선택 위의
+     * [EditorCommand.InsertText] 와 똑같이 선택 대체 경로를 탄다 — [replaceSelectionIfNeeded] 가
+     * 지우기 **전** 범위 첫 글자의 서식([SelectionFormat.insertionBase])을 잡고 범위를 지우며,
+     * [continueAfterReplacement] 가 `overrideFormat ?: 그 서식` 으로 넣는다(editor Spec §4.1.4).
+     * 대체 서식 산식 · 빈 문단 carrier 정리 · reflow 를 따로 두지 않는다.
+     *
+     * 사전조건(선택 collapsed · `text` 비어 있지 않음 · 범위가 커서 문단 안)을 어기면 모델을 바꾸지
+     * 않는 `NoOp` 이다. 선택 삭제가 강등되면(`Aborted`) 그 outcome 을 싣되 커서 · 선택은 입력
+     * 그대로 돌린다 — 내부에서 만든 범위 선택이 밖으로 새지 않는다.
+     */
+    private fun executeReplaceTextBeforeCursor(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        command: EditorCommand.ReplaceTextBeforeCursor
+    ): EditorResult {
+        val span = precedingTextSelection(cursor, command.removedCount)
+        if (!selection.isCollapsed || command.text.isEmpty() || span == null) {
+            return noOpResult(
+                document,
+                cursor,
+                selection,
+                "ReplaceTextBeforeCursor precondition unmet " +
+                    "(collapsed=${selection.isCollapsed}, removedCount=${command.removedCount}, " +
+                    "textEmpty=${command.text.isEmpty()}, charOffset=${cursor.charOffset})"
+            )
+        }
+        val insertion = EditorCommand.InsertText(command.text, command.overrideFormat)
+        return when (val replacement = replaceSelectionIfNeeded(document, cursor, span, insertion)) {
+            is SelectionReplacement.Applied -> continueAfterReplacement(replacement, insertion)
+            is SelectionReplacement.Aborted -> replacement.result.copy(cursor = cursor, selection = selection)
+            SelectionReplacement.NotApplicable -> noOpResult(
+                document,
+                cursor,
+                selection,
+                "ReplaceTextBeforeCursor: selection replacement not applicable"
+            )
+        }
+    }
+
+    /**
+     * [EditorCommand.ApplyTextFormatToPrecedingText] — 커서 바로 앞 `length` 자에 `patch` 를 적용한다.
+     *
+     * 커서 앞 범위를 [precedingTextSelection] 으로 선택으로 만든 뒤 범위 서식 적용
+     * [executeApplyTextFormat] 을 그대로 쓰고, 결과의 커서 · 선택만 입력 그대로(collapsed)
+     * 되돌린다 — 텍스트와 커서 위치는 바뀌지 않는다. 사전조건(선택 collapsed · 범위가 커서 문단 안)을
+     * 어기면 `NoOp` 이다.
+     */
+    private fun executeApplyTextFormatToPrecedingText(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        command: EditorCommand.ApplyTextFormatToPrecedingText
+    ): EditorResult {
+        val span = precedingTextSelection(cursor, command.length)
+        if (!selection.isCollapsed || span == null) {
+            return noOpResult(
+                document,
+                cursor,
+                selection,
+                "ApplyTextFormatToPrecedingText precondition unmet " +
+                    "(collapsed=${selection.isCollapsed}, length=${command.length}, " +
+                    "charOffset=${cursor.charOffset})"
+            )
+        }
+        return executeApplyTextFormat(document, cursor, span, command.patch)
+            .copy(cursor = cursor, selection = selection)
     }
 
     /**
@@ -756,10 +832,12 @@ class EditorEngineImpl(
         is EditorCommand.InsertText -> true
         EditorCommand.DeleteBackward -> true
         EditorCommand.DeleteForward -> true
+        is EditorCommand.ReplaceTextBeforeCursor -> true
 
         // 구조 변경 — 별도 Undo entry.
         EditorCommand.InsertParagraphBreak -> false
         is EditorCommand.ApplyTextFormat -> false
+        is EditorCommand.ApplyTextFormatToPrecedingText -> false
         is EditorCommand.ApplyParagraphFormat -> false
         is EditorCommand.ApplyPageSettings -> false
         is EditorCommand.AddOverlay -> false
