@@ -32,6 +32,7 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.SelectionFormat
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.isMoveCursorCoordinateUnresolvable
+import com.starpiece.docunote.domain.editor.precedingTextSelection
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -333,23 +334,26 @@ class EditorViewModel(
  * - **설정**: collapsed [EditorCommand.ApplyTextFormat] dispatch 시 [EditorEngine] 이
  *   [ExecutionOutcome.NoOp] 반환 → ViewModel 이 patch 를 본 state 에 저장 (또는 기존
  *   pending 에 [mergePendingFormat] 로 누적).
- * - **소비**: [EditorCommand.InsertText] dispatch 시 [consumePendingFormat] 으로
- *   [TextFormat] 으로 변환 → [EditorCommand.InsertText.overrideFormat] 으로 전달 후
- *   null 해제.
+ * - **소비**: 삽입 계열 — [EditorCommand.InsertText] 와 IME 조합 갱신의 커서 앞 대체
+ *   [EditorCommand.ReplaceTextBeforeCursor] — dispatch 시 [consumePendingFormatInto] 가 base
+ *   서식 위에 patch 를 얹은 [TextFormat] 을 명령의 `overrideFormat` 으로 전달한 뒤 null 해제.
+ *   base 는 `InsertText` 면 커서 위치(선택이 있으면 선택 첫 글자) 서식, 커서 앞 대체면 대체될
+ *   범위의 첫 글자 서식이다.
  * - **해제**: [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] /
- *   [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] /
+ *   사용자 삭제 [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] /
  *   [EditorCommand.Undo] / [EditorCommand.Redo] /
  *   [EditorCommand.AddOverlay] / [EditorCommand.RemoveOverlay] /
  *   [EditorCommand.ApplyParagraphFormat] / [EditorCommand.ApplyPageSettings] /
  *   [EditorCommand.InsertNewPageAfter] / [EditorCommand.SplitPageAtCursor] /
  *   [EditorCommand.MergeAdjacentPages] dispatch 시 null 해제.
  *   [setDocument] 호출 시에도 null 해제.
- * - **보존**: [EditorCommand.RollbackToSnapshot] dispatch 시 pending 보존 (IME
- *   composing 흐름에서 RollbackToSnapshot + InsertText 순서로 dispatch 되므로
- *   pending 이 소비되어야 함). [EditorCommand.InsertParagraphBreak] dispatch 시에도
- *   pending 은 보존된다 — 토글 의도는 Enter 를 넘어 새 문단의 첫 입력에 적용된다
- *   (carrier base + patch overlay). 다른 해제 조건(MoveCursor 등)은 그대로 적용되므로
- *   전역 sticky 는 아니다.
+ * - **보존**: [EditorCommand.InsertParagraphBreak] dispatch 시 pending 은 보존된다 — 토글
+ *   의도는 Enter 를 넘어 새 문단의 첫 입력에 적용된다(carrier base + patch overlay). 다른 해제
+ *   조건(MoveCursor 등)은 그대로 적용되므로 전역 sticky 는 아니다. 조합 중 서식 변경
+ *   [EditorCommand.ApplyTextFormatToPrecedingText] 는 조합 중인 글자에 서식을 직접 입히는
+ *   명령이라 pending 을 설정하지도 지우지도 않는다. [EditorCommand.RollbackToSnapshot] 도
+ *   pending 을 보존한다 — 이 명령은 조합 취소 API([cancelComposing])의 복원 명령이며, 복원은
+ *   서식 의도를 지우지 않는다(IME 조합 갱신 자체는 커서 앞 대체로 들어온다).
  *
  * # Undo 비대상
  *
@@ -659,7 +663,8 @@ class EditorViewModel(
  * 위임(`onImeValueChange`) 뿐 아니라 `finalizeComposingIfActive` / `resetBuffer` 발 프로그래밍적
  * 재정합(onValueChange 미경유) 도 포함합니다. 본 메서드는 composing 시작/종료에 대응하여
  * [EditorEngine.beginUndoGroup] / [EditorEngine.commitUndoGroup] 을 호출하여 IME composing 기간의
- * 모든 mutation (RollbackToSnapshot + InsertText 반복) 을 단일 Undo entry 로 묶습니다.
+ * 모든 mutation(첫 자모의 삽입 · 커서 앞 대체 반복 · 조합 중 서식 변경) 을 단일 Undo entry 로
+ * 묶습니다.
  *
  * # 호출 시점
  *
@@ -743,9 +748,9 @@ class EditorViewModel(
  * `resumesEditing` 값에 따라 예외 여부가 갈린다(재개 배치는 보존, 통상 이동은 해제).
  *
  * **Phase 2**: 두 독립 command 재작성을 순서대로 적용.
- * - [EditorCommand.InsertText] 이고 [pendingFormat] 이 non-null 이면 [consumePendingFormat]
- *   으로 [TextFormat] 변환 + [EditorCommand.InsertText.overrideFormat] 설정. 변환 후
- *   [_pendingFormat] 은 null 해제 (1회 소비 보장).
+ * - 삽입 계열([EditorCommand.InsertText] · [EditorCommand.ReplaceTextBeforeCursor])이고
+ *   [pendingFormat] 이 non-null 이면 [consumePendingFormatInto] 가 base 서식 위에 patch 를 얹어
+ *   명령의 `overrideFormat` 을 채운다. 변환 후 [_pendingFormat] 은 null 해제 (1회 소비 보장).
  * - [EditorCommand.MoveCursor] 또는 [EditorCommand.ExtendSelection] 의 target 이
  *   [CursorTarget.Direction] 이고 방향이 [MoveDirection.Up] / [MoveDirection.Down] 이며
  *   [verticalGoal] 이 (document 인스턴스 `===`, cursor 값 `==`) 쌍으로 현재 상태와 일치하면,
@@ -763,6 +768,8 @@ class EditorViewModel(
  *   collapsed 한정이고 [shouldClearPendingFormat] 은 [EditorCommand.ApplyTextFormat] 에 false 다.
  *   비-collapsed 선택을 만드는 명령(ExtendSelection · SelectWordAt · SelectTextUnitAt ·
  *   SelectPageText)이 이미 pending 을 해제하므로 range 적용 시점에 pending 은 비어 있다.
+ *   조합 중 서식 변경 [EditorCommand.ApplyTextFormatToPrecedingText] 도 [_pendingFormat] 을
+ *   건드리지 않는다(누적 조건 밖 · 해제 판정 false).
  *
  * **Phase 5**: [applyResult] 로 result 파생 5 StateFlow 갱신 (document / cursor / selection /
  * documentVersion / lastOutcome) + 말미에 canUndo / canRedo 가용 상태 재-sampling. 이어서
@@ -782,20 +789,8 @@ class EditorViewModel(
  // Phase 1: pending format 해제 판정 (command 별 정책).
  val shouldClearPending = shouldClearPendingFormat(command)
 
- // Phase 2a: InsertText 에서 pending format 소비.
- val pendingFormatApplied = if (
- command is EditorCommand.InsertText &&
- command.overrideFormat == null &&
- _pendingFormat.value != null
- ) {
- val consumedFormat = consumePendingFormat()
- EditorCommand.InsertText(
- text = command.text,
- overrideFormat = consumedFormat
- )
- } else {
- command
- }
+ // Phase 2a: 삽입 계열(InsertText · 커서 앞 대체)에서 pending format 소비.
+ val pendingFormatApplied = consumePendingFormatInto(command)
 
  // Phase 2b: MoveCursor/ExtendSelection(Up/Down) 에 유효 goal X 주입 — (document, cursor)
  // 쌍 결합. granularity 는 여기서 게이트하지 않는다 — Line 이외 granularity 에도 주입되지만
@@ -1123,13 +1118,16 @@ class EditorViewModel(
  *
  * # 판정 정책
  *
- * - [EditorCommand.InsertText]: **소비** path (Phase 2 에서 [consumePendingFormat] 호출) →
- *   본 메서드에서 false 반환 (해제는 Phase 2 에서 직접 처리).
+ * - [EditorCommand.InsertText] · [EditorCommand.ReplaceTextBeforeCursor]: **소비** path (Phase 2 에서
+ *   [consumePendingFormatInto] 호출) → 본 메서드에서 false 반환 (해제는 Phase 2 에서 직접 처리).
+ *   IME 조합 갱신(자모 → 음절)은 커서 앞 대체 하나로 들어오므로, 갱신 도중 대기 서식이 사용자
+ *   삭제 해제 규칙에 걸리지 않는다.
  * - [EditorCommand.ApplyTextFormat]: **갱신** path (Phase 4 에서 [mergePendingFormat] 호출) →
  *   본 메서드에서 false 반환 (설정/해제는 Phase 4 에서 직접 처리).
- * - [EditorCommand.RollbackToSnapshot]: **보존** — IME composing 흐름에서
- *   RollbackToSnapshot + InsertText 순서로 dispatch 되므로 pending 이 소비되어야 함
- *   (§2.5 IME composing 정합).
+ * - [EditorCommand.ApplyTextFormatToPrecedingText]: **보존** — 조합 중 서식 변경은 조합 중인
+ *   글자에 서식을 직접 입히는 명령이며 서식 의도를 지우지 않는다.
+ * - [EditorCommand.RollbackToSnapshot]: **보존** — 조합 취소 API([cancelComposing])의 복원 명령이며
+ *   복원은 서식 의도를 지우지 않는다.
  * - [EditorCommand.InsertParagraphBreak]: **보존** — 토글 의도는 Enter 를 넘어 새 문단의
  *   첫 [EditorCommand.InsertText] 에 적용된다 (carrier base 위에 patch overlay). MoveCursor
  *   등 다른 해제 조건은 그대로 적용되므로 전역 sticky 는 아니다.
@@ -1145,7 +1143,9 @@ class EditorViewModel(
  private fun shouldClearPendingFormat(command: EditorCommand): Boolean =
  when (command) {
  is EditorCommand.InsertText -> false
+ is EditorCommand.ReplaceTextBeforeCursor -> false
  is EditorCommand.ApplyTextFormat -> false
+ is EditorCommand.ApplyTextFormatToPrecedingText -> false
  is EditorCommand.RollbackToSnapshot -> false
  EditorCommand.InsertParagraphBreak -> false
  is EditorCommand.MoveCursor -> !command.resumesEditing && _pendingFormat.value != null
@@ -1153,32 +1153,72 @@ class EditorViewModel(
  }
 
  /**
- * [pendingFormat] 소비 — 삽입 base format 에 pending patch 를 적용하여 [TextFormat] 반환.
+ * [pendingFormat] 소비 — [baseSelection] 의 삽입 base format 에 pending patch 를 적용하여 [TextFormat] 반환.
  *
  * # 알고리즘
  *
  * 1. [_pendingFormat] 에서 현재 [TextFormatPatch] 추출 (null 이면 [TextFormat.DOCUMENT_DEFAULT] 반환).
  * 2. [_pendingFormat] 을 null 해제 (1회 소비 보장).
- * 3. [SelectionFormat.insertionBase] 로 base format 결정 (collapsed 갈래까지 흡수하는 단일
- *    질의 — paragraph/Run 미해상이면 `null` → [TextFormat.DOCUMENT_DEFAULT] 폴백).
+ * 3. [SelectionFormat.insertionBase] 로 [baseSelection] 의 base format 결정 (collapsed 면 커서
+ *    위치 — 직전 Run, 범위면 범위 첫 글자 — paragraph/Run 미해상이면 `null` →
+ *    [TextFormat.DOCUMENT_DEFAULT] 폴백).
  * 4. [TextFormatPatch.applyTo] 로 base format 에 patch overlay → 완전한 [TextFormat] 반환.
  *
  * # DRY
  *
  * [SelectionFormat.insertionBase] (Domain Layer SSoT — 선택 대체 프롤로그의 삽입 base 산식과
  * 공유) 와 [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application
- * Layer 에서 로직 중복을 제거합니다. `pendingFormat` 은 collapsed selection 에서만
- * 프로덕션 경로로 소비되지만, 질의 자체는 비-collapsed 갈래도 값을 정의합니다
- * (참고: editor Spec §4.3.3.3 상 도달 불가한 방어 코드).
+ * Layer 에서 로직 중복을 제거합니다. [baseSelection] 은 `InsertText` 소비면 현재 선택(대기
+ * 서식이 살아 있는 동안 선택은 collapsed — 비-collapsed 선택을 만드는 명령이 대기 서식을 해제),
+ * 커서 앞 대체 소비면 대체될 범위([precedingTextSelection])다. 엔진이 커서 앞 대체의 서식으로 잇는
+ * 값과 같은 범위 · 같은 질의라 base 산식이 한 곳에 남는다.
  *
+ * @param baseSelection base format 을 낼 선택.
  * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 [TextFormat.DOCUMENT_DEFAULT].
  */
- private fun consumePendingFormat(): TextFormat {
+ private fun consumePendingFormat(baseSelection: Selection): TextFormat {
  val patch = _pendingFormat.value ?: return TextFormat.DOCUMENT_DEFAULT
  _pendingFormat.value = null
 
- val baseFormat = SelectionFormat.insertionBase(_document.value, _selection.value) ?: TextFormat.DOCUMENT_DEFAULT
+ val baseFormat = SelectionFormat.insertionBase(_document.value, baseSelection) ?: TextFormat.DOCUMENT_DEFAULT
  return patch.applyTo(baseFormat)
+ }
+
+ /**
+ * Phase 2a — 삽입 계열 [command] 에 [pendingFormat] 을 소비해 `overrideFormat` 을 채운 명령을 돌려준다.
+ *
+ * 대기 서식이 있고 명령의 `overrideFormat` 이 비어 있을 때만 바꾼다. 그 밖에는 [command] 를 그대로
+ * 돌려준다.
+ *
+ * - [EditorCommand.InsertText]: base 범위 = 현재 선택(선택이 없으면 커서 위치 — 직전 Run 서식).
+ * - [EditorCommand.ReplaceTextBeforeCursor]: base 범위 = 대체될 커서 앞 `removedCount` 자
+ *   ([precedingTextSelection]) — base 는 그 범위의 첫 글자 서식이다. 엔진이 `overrideFormat` 없이
+ *   대체할 때 잇는 서식과 같은 범위 · 같은 질의([SelectionFormat.insertionBase])라, 대기 서식은 그
+ *   서식 위에 얹힌다. 범위를 만들 수 없으면(대체 범위가 커서 문단 밖 — 엔진 사전조건 위반)
+ *   명령도 대기 서식도 그대로 둔다 — 엔진이 `NoOp` 으로 처리한다.
+ *
+ * @param command dispatch 될 [EditorCommand].
+ * @return 대기 서식을 소비해 `overrideFormat` 을 채운 명령, 또는 [command] 그대로.
+ */
+ private fun consumePendingFormatInto(command: EditorCommand): EditorCommand {
+ if (_pendingFormat.value == null) return command
+ return when (command) {
+ is EditorCommand.InsertText ->
+ if (command.overrideFormat != null) {
+ command
+ } else {
+ command.copy(overrideFormat = consumePendingFormat(_selection.value))
+ }
+ is EditorCommand.ReplaceTextBeforeCursor -> {
+ val span = precedingTextSelection(_cursor.value, command.removedCount)
+ if (command.overrideFormat != null || span == null) {
+ command
+ } else {
+ command.copy(overrideFormat = consumePendingFormat(span))
+ }
+ }
+ else -> command
+ }
  }
 
  /**
