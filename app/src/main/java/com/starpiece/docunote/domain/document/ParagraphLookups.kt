@@ -21,7 +21,8 @@ import com.starpiece.docunote.domain.document.model.Run
  * # 사용처 (findRunAtOffset)
  *
  * - **SelectionFormat.insertionBase**: 선택 대체 시 삽입 base 서식 결정
- * - **EditorScreen.deriveFormattingViewState**: toolbar 서식 상태 표시
+ * - **EditorScreen.deriveFormattingViewState**: toolbar 서식 상태 표시 — 선택이 없을 때(커서 서식).
+ *   선택이 있으면 SelectionFormat.summarize 의 범위 요약을 쓴다
  * - **EditorEngineImpl** 의 zero-length carrier 시드 3곳: 새 페이지 첫 문단 생성(carrier 시드),
  *   Enter 분할 지점의 문자 서식 승계(carrier 시드), flow 범위 삭제 접합점의 문자 서식 승계
  * - **EditorEngineImpl.executeInsertText**: 착지 서식 계측(관측 로그) — 삽입 직후 착지 Run

@@ -26,6 +26,10 @@ import com.starpiece.docunote.domain.model.FontSizePresets
  * @property fontFamily 폰트 패밀리
  * @property color 텍스트 색상 (ARGB Int)
  *
+ * 현재 쓰임 — 테스트 픽스처가 포인트 단위로 Run 서식을 만들 때 쓴다(`SimpleTextFormat().toTextFormat()`).
+ * 툴바 서식 표시는 이 타입을 쓰지 않는다(필드별 혼합을 표현하는
+ * [com.starpiece.docunote.application.viewstate.FormattingViewState] 가 따로 있다).
+ *
  * 사용 예시 — 포인트 단위로 쓴 서식을 문서 모델 서식으로 옮기고 되돌린다:
  * ```kotlin
  * val runFormat: TextFormat = SimpleTextFormat(isBold = true, fontSize = 14f).toTextFormat()

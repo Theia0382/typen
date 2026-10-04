@@ -108,7 +108,7 @@ class MarginFocusClaimIntegrationTest : BaseTest() {
                     formattingState = FormattingViewState(),
                     currentInputMode = InputMode.TextInput,
                     currentPenConfig = PenConfig.default(),
-                    onFormatChanged = {},
+                    onFormatToggled = { _, _ -> },
                     onFontSizeChanged = {},
                     onAlignmentChanged = {},
                     onColorSelected = {},

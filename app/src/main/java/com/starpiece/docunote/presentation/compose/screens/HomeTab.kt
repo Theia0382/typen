@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
@@ -20,7 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
@@ -35,7 +36,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.document.model.TextAlignment
-import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.editor.TextFormatToggle
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
@@ -49,17 +50,21 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - 정렬 섹션은 제목만 둔다 — 정렬 버튼은 없고 [onAlignmentChanged] 를 호출하지 않는다
  *
  * **파라미터 전달**:
- * - [ToolbarPanel] 이 `formattingState.currentFormat` 의 개별 boolean 속성을 파라미터로 직접 전달한다
- * - 각 서식 속성 변경 시 해당 버튼만 recomposition
- * - currentFormat은 copy() 작업용으로만 사용
+ * - [ToolbarPanel] 이 `formattingState`(편집 화면의 서식 표시 상태)의 필드를 파라미터로 직접 전달한다
+ * - 선택 범위의 서식이 섞였을 때(혼합): 서식 토글은 꺼짐, 글자 크기는 `null`(빈 칸), 글자 색은
+ *   `null`("정해진 색 없음") 로 들어온다 (ADR-0187)
  *
- * @param isBold Bold 상태 (`formattingState.currentFormat.isBold`)
- * @param isItalic Italic 상태 (`formattingState.currentFormat.isItalic`)
- * @param isUnderline Underline 상태 (`formattingState.currentFormat.isUnderline`)
- * @param isStrikethrough Strikethrough 상태 (`formattingState.currentFormat.isStrikethrough`)
- * @param currentFontSize 현재 폰트 크기
- * @param currentFormat 현재 서식 (copy 작업용)
- * @param onFormatChanged 서식 변경 콜백
+ * **서식 토글**: 버튼은 켜짐 여부를 [IconToggleButton] 의 `checked` 로 싣고, 누르면 그 반대 값을
+ * [onFormatToggled] 로 넘긴다 — 바꾼 토글 필드 하나만 문서에 적용되고 다른 서식은 보존된다.
+ *
+ * @param isBold 굵게 켜짐 표시
+ * @param isItalic 기울임 켜짐 표시
+ * @param isUnderline 밑줄 켜짐 표시
+ * @param isStrikethrough 취소선 켜짐 표시
+ * @param currentFontSize 현재 글자 크기(포인트). `null` 이면 혼합 — 크기 칸이 빈 칸
+ * @param currentColor 현재 글자 색(ARGB). `null` 이면 혼합 — [ColorPaletteSelector] 의 혼합 표시
+ * @param customStartColor 사용자 지정 색 편집의 시작 색(ARGB)
+ * @param onFormatToggled 서식 토글 콜백 — (토글, 적용할 값 = 현재 표시의 반대)
  * @param onFontSizeChanged 폰트 크기 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
  * @param onColorSelected 텍스트 색상 선택 콜백
@@ -82,9 +87,10 @@ fun HomeTab(
     isItalic: Boolean,
     isUnderline: Boolean,
     isStrikethrough: Boolean,
-    currentFontSize: Float,
-    currentFormat: SimpleTextFormat,
-    onFormatChanged: (SimpleTextFormat) -> Unit,
+    currentFontSize: Float?,
+    currentColor: Int?,
+    customStartColor: Int,
+    onFormatToggled: (TextFormatToggle, Boolean) -> Unit,
     onFontSizeChanged: (Float) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
     onColorSelected: (Int) -> Unit,
@@ -129,73 +135,30 @@ fun HomeTab(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            // Bold 버튼
-            IconButton(
-                onClick = {
-                    val newFormat = currentFormat.copy(isBold = !isBold)
-                    onFormatChanged(newFormat)
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.FormatBold,
-                    contentDescription = "굵게",
-                    tint = if (isBold)
-                        MaterialTheme.colorScheme.primary
-                    else
-                        MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            // Italic 버튼
-            IconButton(
-                onClick = {
-                    val newFormat = currentFormat.copy(isItalic = !isItalic)
-                    onFormatChanged(newFormat)
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.FormatItalic,
-                    contentDescription = "기울임",
-                    tint = if (isItalic)
-                        MaterialTheme.colorScheme.primary
-                    else
-                        MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            // Underline 버튼
-            IconButton(
-                onClick = {
-                    val newFormat = currentFormat.copy(isUnderline = !isUnderline)
-                    onFormatChanged(newFormat)
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.FormatUnderlined,
-                    contentDescription = "밑줄",
-                    tint = if (isUnderline)
-                        MaterialTheme.colorScheme.primary
-                    else
-                        MaterialTheme.colorScheme.onSurface
-                )
-            }
-
-            // Strikethrough 버튼
-            IconButton(
-                onClick = {
-                    val newFormat = currentFormat.copy(isStrikethrough = !isStrikethrough)
-                    onFormatChanged(newFormat)
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.StrikethroughS,
-                    contentDescription = "취소선",
-                    tint = if (isStrikethrough)
-                        MaterialTheme.colorScheme.primary
-                    else
-                        MaterialTheme.colorScheme.onSurface
-                )
-            }
+            FormatToggleButton(
+                checked = isBold,
+                onCheckedChange = { onFormatToggled(TextFormatToggle.BOLD, it) },
+                icon = Icons.Default.FormatBold,
+                description = "굵게"
+            )
+            FormatToggleButton(
+                checked = isItalic,
+                onCheckedChange = { onFormatToggled(TextFormatToggle.ITALIC, it) },
+                icon = Icons.Default.FormatItalic,
+                description = "기울임"
+            )
+            FormatToggleButton(
+                checked = isUnderline,
+                onCheckedChange = { onFormatToggled(TextFormatToggle.UNDERLINE, it) },
+                icon = Icons.Default.FormatUnderlined,
+                description = "밑줄"
+            )
+            FormatToggleButton(
+                checked = isStrikethrough,
+                onCheckedChange = { onFormatToggled(TextFormatToggle.STRIKETHROUGH, it) },
+                icon = Icons.Default.StrikethroughS,
+                description = "취소선"
+            )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -224,10 +187,11 @@ fun HomeTab(
         // 0 이 되므로, 각 행의 대표색을 뽑는 [0,4,8] 로 그 손실을 막는다 (§2.2.2).
         ColorPaletteSelector(
             palette = TextColors.palette.flatten().map { it.toArgb() },
-            currentColor = currentFormat.color,
+            currentColor = currentColor,
             onColorSelected = onColorSelected,
             surfaceTag = "textColor",
             presetIndices = listOf(0, 4, 8),
+            customStartColor = customStartColor,
             onFocusClaimChanged = onFocusClaimChanged,
             recentColors = recentColors,
             onRecentColorUsed = onRecentColorUsed,
@@ -242,16 +206,16 @@ fun HomeTab(
 @Preview(showBackground = true, widthDp = 240, heightDp = 600)
 @Composable
 fun HomeTabPreview() {
-    val format = SimpleTextFormat(isBold = false, isItalic = false, isUnderline = false, isStrikethrough = false)
     DocunoteTheme {
         HomeTab(
             isBold = false,
             isItalic = false,
             isUnderline = false,
             isStrikethrough = false,
-            currentFontSize = format.fontSize,
-            currentFormat = format,
-            onFormatChanged = {},
+            currentFontSize = FontSizePresets.DEFAULT,
+            currentColor = 0xFF000000.toInt(),
+            customStartColor = 0xFF000000.toInt(),
+            onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {},
@@ -266,16 +230,16 @@ fun HomeTabPreview() {
 @Preview(showBackground = true, widthDp = 240, heightDp = 600)
 @Composable
 fun HomeTabBoldPreview() {
-    val format = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = false, isStrikethrough = false)
     DocunoteTheme {
         HomeTab(
             isBold = true,
             isItalic = false,
             isUnderline = false,
             isStrikethrough = false,
-            currentFontSize = format.fontSize,
-            currentFormat = format,
-            onFormatChanged = {},
+            currentFontSize = FontSizePresets.DEFAULT,
+            currentColor = 0xFF000000.toInt(),
+            customStartColor = 0xFF000000.toInt(),
+            onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {},
@@ -290,16 +254,16 @@ fun HomeTabBoldPreview() {
 @Preview(showBackground = true, widthDp = 240, heightDp = 600)
 @Composable
 fun HomeTabAllFormatsPreview() {
-    val format = SimpleTextFormat(isBold = true, isItalic = true, isUnderline = true, isStrikethrough = true)
     DocunoteTheme {
         HomeTab(
             isBold = true,
             isItalic = true,
             isUnderline = true,
             isStrikethrough = true,
-            currentFontSize = format.fontSize,
-            currentFormat = format,
-            onFormatChanged = {},
+            currentFontSize = FontSizePresets.DEFAULT,
+            currentColor = 0xFF000000.toInt(),
+            customStartColor = 0xFF000000.toInt(),
+            onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {},
@@ -314,20 +278,40 @@ fun HomeTabAllFormatsPreview() {
 @Preview(showBackground = true, widthDp = 240, heightDp = 600)
 @Composable
 fun HomeTabDarkPreview() {
-    val format = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = true, isStrikethrough = false)
     DocunoteTheme(darkTheme = true) {
         HomeTab(
             isBold = true,
             isItalic = false,
             isUnderline = true,
             isStrikethrough = false,
-            currentFontSize = format.fontSize,
-            currentFormat = format,
-            onFormatChanged = {},
+            currentFontSize = FontSizePresets.DEFAULT,
+            currentColor = 0xFF000000.toInt(),
+            customStartColor = 0xFF000000.toInt(),
+            onFormatToggled = { _, _ -> },
             onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {},
             onFocusClaimChanged = {}
+        )
+    }
+}
+
+/**
+ * 서식 토글 버튼 하나 — [checked] 는 툴바에 보이는 켜짐 여부, 누르면 [onCheckedChange] 가 그 반대
+ * 값을 받는다. 켜짐이면 primary tint, 꺼짐이면 onSurface tint.
+ */
+@Composable
+private fun FormatToggleButton(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    icon: ImageVector,
+    description: String,
+) {
+    IconToggleButton(checked = checked, onCheckedChange = onCheckedChange) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -338,14 +322,14 @@ fun HomeTabDarkPreview() {
  * Material 3 ExposedDropdownMenuBox를 사용하여 폰트 크기를 선택합니다.
  * FontSizePresets.values의 15개 프리셋을 드롭다운 메뉴로 표시합니다.
  *
- * @param currentSize 현재 선택된 폰트 크기 (포인트)
+ * @param currentSize 현재 글자 크기(포인트). `null` 이면 혼합 — 앵커 문자열이 빈 칸
  * @param onSizeSelected 폰트 크기 선택 콜백
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FontSizeDropdown(
-    currentSize: Float,
+    currentSize: Float?,
     onSizeSelected: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -357,7 +341,7 @@ fun FontSizeDropdown(
         modifier = modifier
     ) {
         OutlinedTextField(
-            value = formatFontSize(currentSize),
+            value = currentSize?.let(::formatFontSize) ?: "",
             onValueChange = {},
             readOnly = true,
             singleLine = true,
