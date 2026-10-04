@@ -50,13 +50,13 @@ import org.robolectric.annotation.Config
  * | **EAB-13** | Error 팝업 "지금 저장" 결선 | 아이콘 클릭 가능(`assertHasClickAction`) → 메뉴 →
  *   "지금 저장" 클릭 → 콜백 1회 + 메뉴 소멸 |
  * | **EAB-14** | Error 팝업 "에러 전문 보기" 결선 | 아이콘 → 메뉴 → "에러 전문 보기" 클릭 →
- *   전문 다이얼로그 가시 → "닫기" → 다이얼로그 소멸 |
+ *   상세 다이얼로그 가시 → "닫기" → 다이얼로그 소멸 |
  * | **EAB-15** | TARGET_ABSENT(manualSaveEnabled=false) | 팝업은 열리나 "지금 저장" disabled +
  *   클릭 무발화, "에러 전문 보기" 는 가용 |
  * | **EAB-16** | 미확정(settled=false, manualSaveEnabled=false) | 팝업·전문 보기 가용 +
  *   "지금 저장" disabled |
  * | **EAB-17** | 팝업 자기 제거 + capture-at-open | Error→Saving 전이 시 열린 메뉴 소멸 /
- *   전문 다이얼로그를 연 채 Saving 전이해도 캡처된 전문 잔존 |
+ *   상세 다이얼로그를 연 채 Saving 전이해도 캡처된 문면 잔존 |
  *
  * # 테스트 환경
  *
@@ -563,7 +563,7 @@ class EditorAppBarTest : BaseTest() {
 
     /**
      * EAB-14 (a-2): Error 팝업 "에러 전문 보기" 결선 — 아이콘 → 메뉴 → "에러 전문 보기" 클릭 →
-     * 전문 다이얼로그 가시 → "닫기" → 다이얼로그 소멸.
+     * 상세 다이얼로그 가시 → "닫기" → 다이얼로그 소멸.
      *
      * 사전 필연 RED — 메뉴 자체가 없어 "에러 전문 보기" 노드가 존재하지 않는다(기능 부재형).
      */
@@ -694,7 +694,7 @@ class EditorAppBarTest : BaseTest() {
      * ① Error 팝업을 연 상태에서 Saving 전이 → 메뉴 노드 소멸(Error 분기 이탈이 `remember`
      * 된 `errorMenuExpanded` 를 forget 시켜 팝업이 자동으로 닫힌다 — 추가 lockout 없이도
      * 자기 제거된다는 ADR-0054 Consequences 의 논거).
-     * ② "에러 전문 보기" 로 다이얼로그를 연 채 Saving 전이 → 전문 텍스트 노드 잔존(캡처-at-open
+     * ② "에러 전문 보기" 로 다이얼로그를 연 채 Saving 전이 → 문면 텍스트 노드 잔존(캡처-at-open
      * — 다이얼로그 문면은 열기 시점 스냅샷이라 저장 상태 변화에 흔들리지 않는다).
      *
      * 계약 탄생 가드 — 사전 RED 는 노드 부재형(팝업·다이얼로그 자체가 없다).
@@ -702,7 +702,7 @@ class EditorAppBarTest : BaseTest() {
      * `saveFailureMessage` 하네스 파라미터를 `state` 에서 파생시킨다(프로덕션 host 산출과
      * 동형) — 상수로 고정하면 문면이 판별 변수를 구동하지 않아, live-read 로 구현해도 이
      * 케이스가 GREEN 이 된다. Saving 전이 시 이 파라미터가 null 로 내려가므로, 캡처
-     * 스냅샷을 보유한 구현만 전문 노드를 유지하고 live-read 구현은 RED 가 된다.
+     * 스냅샷을 보유한 구현만 문면 노드를 유지하고 live-read 구현은 RED 가 된다.
      */
     @Test
     fun EAB17_popupSelfDismissesOnSavingTransitionAndDialogCapturesAtOpen() {
@@ -743,7 +743,7 @@ class EditorAppBarTest : BaseTest() {
 
         composeTestRule.onNodeWithText("지금 저장").assertDoesNotExist()
 
-        // ② 다이얼로그를 연 상태에서 Saving 전이 → 캡처된 전문 잔존
+        // ② 다이얼로그를 연 상태에서 Saving 전이 → 캡처된 문면 잔존
         state = SavingState.Error(NO_SPACE_REASON, snapshotPreserved = true, settled = true, failedVersion = 1L)
         composeTestRule.waitForIdle()
 

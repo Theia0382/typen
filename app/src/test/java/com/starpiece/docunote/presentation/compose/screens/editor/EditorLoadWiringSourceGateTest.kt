@@ -311,7 +311,7 @@ class EditorRecoveryGateWiringSourceGateTest {
     }
 
     /**
-     * P-2 — AppBar 전문 다이얼로그 문면이 상세 표면 정본 함수([composeSaveFailureDetail] — 분류 문면 + 진단
+     * P-2 — AppBar 상세 다이얼로그 문면이 상세 표면 정본 함수([composeSaveFailureDetail] — 분류 문면 + 진단
      * 코드) 재사용이다. Snackbar 는 진단 코드 없는 [composeSaveFailureMessage], 상세 표면은 진단 코드를 싣는
      * 이 함수 — 두 표면의 진단 수준이 다르다(ADR-0189). 인라인 문면이나 Snackbar 함수로 돌아가는 회귀를 잡는다.
      */
@@ -319,7 +319,7 @@ class EditorRecoveryGateWiringSourceGateTest {
     fun appBarSaveFailureMessageReusesCanonicalComposer() {
         assertWithMessage(
             "EditorScreenHost 소스에서 saveFailureMessage = 뒤 composeSaveFailureDetail 호출을" +
-                " 찾지 못했다 — AppBar 전문 다이얼로그 문면이 상세 표면 정본 함수가 아닌 문면" +
+                " 찾지 못했다 — AppBar 상세 다이얼로그 문면이 상세 표면 정본 함수가 아닌 문면" +
                 "(진단 코드 없는 Snackbar 문면 또는 인라인 문면)을 쓰고 있을 수 있다"
         )
             .that(editorScreenHostSource)
