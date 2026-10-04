@@ -27,6 +27,14 @@ import java.io.OutputStream
  * 모든 변경 메서드는 `suspend`로 정의되며, 구현체는 [kotlinx.coroutines.sync.Mutex]로 직렬화한다.
  * 단일 사용자 가정.
  *
+ * # 취소
+ *
+ * 연산은 코루틴 취소를 실패 값(`false` · `null`)이나 문서 예외로 바꾸지 않고 `CancellationException`
+ * 으로 전파한다. 변경 연산([createDocument] · [delete] · [rename] · [importFromStream])은 첫 영속 쓰기
+ * (본문 파일 저장 · 삭제 · 복사)부터 인덱스 저장까지를 취소와 무관하게 끝까지 하고, 취소는 그 뒤에
+ * 전파한다 — 본문 파일 · 목록 · 인덱스가 서로 어긋난 채 남지 않는다. 첫 영속 쓰기 전에 요청된 취소는
+ * 아무것도 쓰지 않고 전파한다(ADR-0191).
+ *
  * # 라이프사이클
  *
  * 구현체는 `library_index.json` 으로 영속화한다 — [kotlinx.coroutines.flow.MutableStateFlow]
@@ -93,7 +101,8 @@ interface LibraryRepository {
      *
      * @param itemId 변경할 항목 ID
      * @param newName 새 표시 이름 (공백 허용 X)
-     * @return 변경 성공 시 `true`, 항목이 없으면 `false`
+     * @return 변경 성공 시 `true`, 항목이 없거나 본문 로드 · 재기록이 실패하면 `false`. 취소는
+     *   `false` 가 아니라 `CancellationException` 으로 전파한다(클래스 KDoc "취소")
      */
     suspend fun rename(itemId: String, newName: String): Boolean
 
@@ -225,7 +234,8 @@ interface LibraryRepository {
      *
      * @param itemId Export 대상 항목 ID
      * @param output 외부 .dnote 의 [OutputStream] (호출자 close 책임)
-     * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패) 시 `false`
+     * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패) 시 `false`. 취소는 `false` 가 아니라
+     *   `CancellationException` 으로 전파한다
      */
     suspend fun exportToStream(itemId: String, output: OutputStream): Boolean
 
@@ -264,7 +274,8 @@ interface LibraryRepository {
      *
      * @param itemId Export 대상 항목 ID
      * @param output 외부 PDF 의 [OutputStream] (호출자 close 책임)
-     * @return 성공 시 `true`, 실패 시 `false`
+     * @return 성공 시 `true`, 실패 시 `false`. 취소는 `false` 가 아니라 `CancellationException` 으로
+     *   전파한다
      */
     suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean
 

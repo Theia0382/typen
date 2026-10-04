@@ -225,7 +225,8 @@ fun LibraryScreen(
                     }
                 }
             } catch (t: Throwable) {
-                // exportToStream 은 false 만 반환하지만 ContentResolver 단계 예외 catch
+                // exportToStream 은 실패를 false 로 반환하고 취소는 그대로 전파한다 — 여기서는 ContentResolver
+                // 단계 예외와 함께 화면 scope 가 취소될 때의 취소도 잡아 실패로 표시한다
                 Log.w(TAG, "Export failed (exception)", t)
                 false
             }
