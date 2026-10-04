@@ -969,7 +969,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 
 앱 바는 호스트 Scaffold 의 상단 표면이다. 제목은 표시명(한 줄, 넘치면 말줄임)이고, 뒤로 버튼은 위로 이동이다. 동작 영역은 앞에서부터 되돌리기 · 다시 실행(가용 상태로 활성), 저장 상태 표시, 더보기 메뉴다.
 
-- 저장 상태 표시 — 저장 중이면 진행 표시, 실패면 오류 아이콘이 드롭다운("에러 전문 보기" · "지금 저장")을 열고 대기면 아무것도 없다. "에러 전문 보기" 는 저장 실패 전문 대화상자를 연다 — 문면은 "저장 실패: {사유} (진단: {진단 코드}).{보존 접미}" 로, Snackbar 문면(진단 코드 없음)에 진단 코드를 더한 상세 표면이다([ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반)). "지금 저장" 은 호스트가 하향한 활성값으로 활성화되고 수동 저장 위임을 부른다([ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개)).
+- 저장 상태 표시 — 저장 중이면 진행 표시, 실패면 오류 아이콘이 드롭다운("에러 전문 보기" · "지금 저장")을 열고 대기면 아무것도 없다. "에러 전문 보기" 는 저장 실패 상세 대화상자를 연다 — 문면은 "저장 실패: {사유} (진단: {진단 코드}).{보존 접미}" 로, Snackbar 문면(진단 코드 없음)에 진단 코드를 더한 상세 표면이다([ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반)). "지금 저장" 은 호스트가 하향한 활성값으로 활성화되고 수동 저장 위임을 부른다([ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개)).
 - 더보기 메뉴 — "PDF로 내보내기" 하나이며 PDF 저장 위치 선택기를 연다(§9.5).
 
 저장 상태 표면의 행동 계약은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.6 이 규정한다.
@@ -983,7 +983,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | 복구 제안 | 편집 진입 호스트 | §9.2 | 밖 tap · back 으로 닫히지 않는다 — 복구 · 폐기 중 하나를 골라야 한다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §21.4 · [ADR-0046](/Docs/Decisions/ADR-0046-복구스냅샷수명정책)) |
 | 로드 실패 | 편집 진입 호스트 | §9.2 | 확인 · 밖 tap · back 모두 위로 이동 |
 | 페이지 삭제 확인 | Editor 화면 | 페이지 삭제 요청 ∧ 현재 페이지가 비어 있지 않음 | 삭제(오류 색)는 `deleteCurrentPage` 뒤 닫기, 취소 · 밖 tap · back 은 닫기만 한다. 문면에 대상 페이지 번호를 적는다(번호가 없으면 "이 페이지" — [ADR-0098](/Docs/Decisions/ADR-0098-페이지삭제확인문면의대상번호표기) · [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §8.7.7) |
-| 저장 실패 전문 | 앱 바 | 오류 드롭다운 "에러 전문 보기" | 닫기 버튼 · 밖 tap · back |
+| 저장 실패 상세 | 앱 바 | 오류 드롭다운 "에러 전문 보기" | 닫기 버튼 · 밖 tap · back |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/RecoveryProposalDialog.kt:RecoveryProposalDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/LoadFailedDialog.kt:LoadFailedDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/DeletePageConfirmDialog.kt:DeletePageConfirmDialog` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorAppBar.kt:EditorAppBar`
 
@@ -1106,7 +1106,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0177](/Docs/Decisions/ADR-0177-지우개크기조절의지름라벨필압스위치와잉크가장자리히트) | 지우개 크기 조절 — 펜 두께와 같은 눈금 · 원 지름 라벨 · 필압 반영 스위치(기본 끔) · 잉크 가장자리 히트 | DRAW 탭의 지우개 크기 라벨(원의 지름)과 필압 반영 스위치 입력(§17.2) · 지름 산식의 소비(§2.2 Outbound — 산식 정본은 [Handwriting Spec](/Docs/Specs/handwriting/docunote-handwriting-spec) §2.10) |
 | [ADR-0178](/Docs/Decisions/ADR-0178-도구전환시도구별마지막두께기억) | 도구 전환 시 도구별 마지막 두께 기억 — 4도구, 색 기억과 같은 구조 · 같은 수명 | 펜 종류별 색 · 두께 기억의 상태 소유(§11.1) · DRAW 탭 결선(§17.2) · 해상 규칙(§17.3) |
 | [ADR-0179](/Docs/Decisions/ADR-0179-DRAW탭두께크기슬라이더의시스템터치취소처분) | DRAW 탭 펜 두께 · 지우개 크기 슬라이더의 시스템 터치 취소 처분 | DRAW 탭 두께 · 크기 슬라이더의 반영 시점(§17.2 — 손 뗌 1회, 시스템 취소면 반영 없음) |
-| [ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | 로드 실패 대화상자 · 복구 제안의 열기 실패 줄 · 사유 줄과 앱 바 저장 실패 전문 대화상자의 문면 — 분류 문면 + 진단 코드, 예외 메시지 · 내부 식별자 미노출(§9.2 · §18.1) |
+| [ADR-0189](/Docs/Decisions/ADR-0189-저장로드실패문면의표면별진단수준과분류운반) | 저장 · 로드 실패 문면의 표면별 진단 수준과 분류 운반 | 로드 실패 대화상자 · 복구 제안의 열기 실패 줄 · 사유 줄과 앱 바 저장 실패 상세 대화상자의 문면 — 분류 문면 + 진단 코드, 예외 메시지 · 내부 식별자 미노출(§9.2 · §18.1) |
 
 ---
 

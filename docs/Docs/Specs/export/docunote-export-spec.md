@@ -191,9 +191,9 @@ DI 결선: `app/src/main/java/com/starpiece/docunote/di/PresentationModule.kt:pr
 
 - **본문은 취소에 협조하지 않는다.** 스택 조립(`create`) · 렌더(`renderDocument`) · 기록(`writeTo`)은 모두 정지하지 않는 호출이라, 본문이 시작된 뒤의 취소는 렌더와 기록을 멈추지 않고 본문은 끝까지 실행된다.
 - **취소는 `Result` 가 아니라 코루틴 취소 예외로 호출자에게 전파된다.** IO 디스패처로 옮기는 경계가 진입 시 취소 여부를 검사하고(이미 취소됐으면 본문을 시작하지 않는다), 결과를 돌려줄 때 호출자가 그사이 취소됐으면 결과를 버리고 취소 예외를 던진다. `runCatching` 은 정지점 없는 본문을 감싸므로 이 예외를 보지 못한다.
-- **두 진입점은 이 취소 예외도 잡아 실패와 같게 처분한다** — Library 저장소 구현은 `Exception` 을 잡아 `false` 를 돌려주고, Editor 진입 호스트는 `Throwable` 을 잡아 실패 Toast 를 띄운다.
+- **Library 저장소 구현은 이 취소 예외를 실패 값으로 바꾸지 않고 다시 던진다** — `false` 는 취소가 아닌 실패에만 쓴다([Library Spec](/Docs/Specs/library/docunote-library-spec) §2.3 · §8.2). 그 위의 화면 호출자 — Library 화면의 PDF 내보내기 결선과 Editor 진입 호스트 — 는 `Throwable` 을 잡아 취소도 실패 Toast 로 띄운다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderDocument` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:pdfExportLauncher`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/export/PdfExporterImpl.kt:export` · `app/src/main/java/com/starpiece/docunote/presentation/export/PdfRenderingStackFactory.kt:create` · `app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline.kt:renderDocument` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:exportToPdfStream` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/library/LibraryScreen.kt:pdfExportLauncher` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/editor/EditorScreenHost.kt:pdfExportLauncher`
 
 ### 5.4 자원 [계약]
 
