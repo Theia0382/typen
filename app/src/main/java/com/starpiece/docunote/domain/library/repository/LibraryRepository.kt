@@ -187,7 +187,9 @@ interface LibraryRepository {
      *   사슬에 담는다 — [com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException]
      *   · [com.starpiece.docunote.domain.exception.InvalidDocumentException] 이 이 메서드에서
      *   직접 던져지지 않는다
-     * - I/O 실패 → `java.io.IOException` 또는 [com.starpiece.docunote.domain.exception.IOException]
+     * - I/O 실패 → 스테이징 복사 · 형식 검사 단계는 `java.io.IOException`, 라이브러리 원자 복사 단계는
+     *   [com.starpiece.docunote.domain.exception.IOException] (공간 부족으로 판별되면
+     *   [com.starpiece.docunote.domain.exception.InsufficientStorageException])
      *
      * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
      * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 manifest.displayName 사용)
@@ -199,8 +201,10 @@ interface LibraryRepository {
      * @throws com.starpiece.docunote.domain.exception.DeserializationException
      *   본문 선검증 실패 — 역직렬화 실패, 형식 버전(manifest `formatVersion`) Major 불일치,
      *   본문 단계의 컨테이너 손상, 문서 검증 위반을 모두 이 예외의 원인 사슬로 전달한다
-     * @throws java.io.IOException I/O 실패
-     * @throws com.starpiece.docunote.domain.exception.IOException I/O 실패
+     * @throws java.io.IOException 스테이징 복사 · 형식 검사 단계의 I/O 실패
+     * @throws com.starpiece.docunote.domain.exception.IOException 라이브러리 원자 복사 단계의 I/O 실패
+     * @throws com.starpiece.docunote.domain.exception.InsufficientStorageException 라이브러리 원자
+     *   복사가 저장 공간 부족으로 실패
      */
     suspend fun importFromStream(input: InputStream, displayName: String? = null): LibraryItem
 

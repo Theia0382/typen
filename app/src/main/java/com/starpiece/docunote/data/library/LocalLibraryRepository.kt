@@ -1151,7 +1151,8 @@ class LocalLibraryRepository(
  * - manifest.json 누락 / 파싱 실패 → [CorruptedContainerException]
  * - 본문(document.json) 역직렬화·검증·버전 비호환 실패 →
  * [com.starpiece.docunote.domain.exception.DocumentException] 하위 타입
- * - I/O 실패 → java.io.IOException 또는 도메인 IOException
+ * - I/O 실패 → 스테이징 복사 · 형식 검사 단계는 java.io.IOException, 라이브러리 원자 복사 단계는
+ * 도메인 IOException (공간 부족으로 판별되면 InsufficientStorageException — 원자 쓰기의 분류)
  */
  override suspend fun importFromStream(
  input: InputStream,
