@@ -93,8 +93,9 @@ class ImeInputCoordinatorResyncTest {
      * 문단 3개(앞 둘 비어 있지 않음) 셋째 문단에서 조합 "가나다" 뒤 `viewModel.undo()`(coordinator
      * 우회)가 셋째 문단을 다시 비운다. 그 사이 coordinator 는 아무것도 관측하지 못했으므로
      * 뒤이어 도착하는 "가나달"(제거 동반)은 밖에서 바뀐 모델(OUT_OF_BAND_REMOVAL) 위의 편집으로
-     * 거부돼야 한다 — 거부하지 않으면 셋째 문단이 비어 있는 상태에서 DeleteBackward 가 앞 문단과
-     * 병합을 일으킨다(M 형 손상).
+     * 거부돼야 한다 — 거부하지 않으면 비어 있는 셋째 문단 위에서 제거가 실행된다. 이 값(제거 · 삽입)은
+     * 커서 앞 대체 명령 하나가 되어 대체 범위가 문단 밖이므로 엔진이 `NoOp` 으로 끝나고, 같은 자리의
+     * 순수 삭제 값은 1글자 삭제가 앞 문단과 병합을 일으킨다(M 형 손상).
      */
     @Test
     fun `RS-1 — coordinator 우회 Undo 뒤 제거 동반 값이 거부되어 문단 병합이 발생하지 않는다`() =
@@ -527,11 +528,10 @@ class ImeInputCoordinatorResyncTest {
 
         // ⑤ dispatch 열 — 재동기가 buffer 를 비우면 값 2 가 빈 버퍼 기준 순수 삽입으로 오판된다.
         assertEquals(
-            "대체 dispatch 열은 자모 삽입 → 치환(DeleteBackward+InsertText) 이어야 한다",
+            "대체 dispatch 열은 자모 삽입 → 치환(커서 앞 대체 1개) 이어야 한다",
             listOf(
                 EditorCommand.InsertText("ㄱ"),
-                EditorCommand.DeleteBackward,
-                EditorCommand.InsertText("가"),
+                EditorCommand.ReplaceTextBeforeCursor(removedCount = 1, text = "가", overrideFormat = null),
             ),
             dispatched
         )

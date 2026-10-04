@@ -10,7 +10,8 @@ import com.starpiece.docunote.domain.layout.model.CursorAffinity
 import org.junit.Test
 
 /**
- * [isExpectedEcho] / [assessImeMappingHealth] / [requiresResync] / [judgeImeValue] 단위 테스트.
+ * [isExpectedEcho] / [assessImeMappingHealth] / [requiresResync] / [judgeImeValue] /
+ * [compositionFormatLength] 단위 테스트.
  *
  * 전부 순수 함수 — [TextFieldValue]/[Cursor] 는 순수 값 타입이라 Compose 런타임 없이
  * JVM 에서 직접 검증한다.
@@ -325,5 +326,69 @@ class ImeBufferGuardsTest {
         assertThat(verdict).isEqualTo(
             ImeValueVerdict.Dispatch(expectedSpan, listOf(EditorCommand.InsertText("ㄱ")))
         )
+    }
+
+    // ================================================================================
+    // B1~B5 — compositionFormatLength (조합 중 툴바 서식의 조합 구간 판정)
+    // ================================================================================
+
+    private fun observationAt(offset: Int, version: Long, textBeforeCursor: String?) =
+        ImeModelObservation(Cursor(p1, offset), version, textBeforeCursor, IME_PRECEDING_TEXT_WINDOW)
+
+    @Test
+    fun `B1 - 조합 구간이 없으면 null`() {
+        val buffer = TextFieldValue(text = "abc", composition = null)
+        val observation = observationAt(3, 5L, "abc")
+
+        assertThat(compositionFormatLength(buffer, observation.toExpectation(), observation)).isNull()
+    }
+
+    @Test
+    fun `B2 - 조합 구간이 버퍼 끝에 붙어 있지 않거나 비어 있으면 null`() {
+        val buffer = TextFieldValue(text = "abcd", composition = TextRange(1, 2))
+        val observation = observationAt(4, 5L, "abcd")
+
+        assertThat(compositionFormatLength(buffer, observation.toExpectation(), observation)).isNull()
+
+        // 버퍼 끝의 빈 조합 구간 — 길이 0 을 돌려주면 호출자가 0자 서식 적용을 보내고 true 를 받아
+        // 서식 변경이 조합 구간에도 대기 서식에도 닿지 않는다.
+        val emptyAtEnd = TextFieldValue(text = "abcd", composition = TextRange(4, 4))
+        assertThat(compositionFormatLength(emptyAtEnd, observation.toExpectation(), observation)).isNull()
+    }
+
+    @Test
+    fun `B3 - 모델 커서 직전 텍스트가 버퍼로 끝나지 않으면 null`() {
+        val buffer = TextFieldValue(text = "abcㄱ", composition = TextRange(3, 4))
+        val observation = observationAt(4, 5L, "wxyz")
+
+        assertThat(compositionFormatLength(buffer, observation.toExpectation(), observation)).isNull()
+    }
+
+    @Test
+    fun `B4 - 직전 기대 상태와 관측의 커서 또는 문서 세대가 다르면 null`() {
+        val buffer = TextFieldValue(text = "abcㄱ", composition = TextRange(3, 4))
+        val observation = observationAt(4, 5L, "abcㄱ")
+
+        assertThat(
+            compositionFormatLength(buffer, ImeModelExpectation(Cursor(p1, 3), 5L), observation)
+        ).isNull()
+        assertThat(
+            compositionFormatLength(buffer, ImeModelExpectation(Cursor(p1, 4), 4L), observation)
+        ).isNull()
+    }
+
+    @Test
+    fun `B5 - 전 조건이 성립하면 조합 구간 길이`() {
+        val hangul = TextFieldValue(text = "abcㄱ", composition = TextRange(3, 4))
+        val hangulObservation = observationAt(4, 5L, "abcㄱ")
+        assertThat(compositionFormatLength(hangul, hangulObservation.toExpectation(), hangulObservation)).isEqualTo(1)
+
+        val englishWord = TextFieldValue(text = "hel", composition = TextRange(0, 3))
+        val englishObservation = observationAt(3, 5L, "hel")
+        assertThat(compositionFormatLength(englishWord, englishObservation.toExpectation(), englishObservation))
+            .isEqualTo(3)
+
+        // 기대 상태가 아직 없으면(재기준선 부재) 기대 대조는 면제된다 — assessImeMappingHealth ④ 와 같다.
+        assertThat(compositionFormatLength(hangul, null, hangulObservation)).isEqualTo(1)
     }
 }

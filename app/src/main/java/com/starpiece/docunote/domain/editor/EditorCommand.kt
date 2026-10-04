@@ -69,6 +69,34 @@ sealed interface EditorCommand {
     ) : EditorCommand
 
     /**
+     * 커서 바로 앞 [removedCount] 자를 [text] 로 대체 — IME 조합 갱신(자모 → 음절, 자동 수정 등
+     * 버퍼 끝 치환)의 단일 명령.
+     *
+     * 대체 범위는 커서 문단 안, 커서 바로 앞 [removedCount] 자다. 엔진은 그 범위를 선택으로 보고
+     * 선택 위 입력 대체 경로를 그대로 탄다 — 지우기 **전** 범위 첫 글자의 서식을 잡아 두고, 범위를
+     * 지운 뒤 `overrideFormat ?: 그 서식` 으로 [text] 를 넣는다(editor Spec §4.1.4). 그래서 조합 중인
+     * 글자가 다음 갱신으로 바뀌어도 그 글자의 서식이 새 글자로 이어진다. 결과 커서는 대체 텍스트
+     * 끝이며 선택은 collapsed 다.
+     *
+     * 사전조건: 선택이 collapsed · `removedCount >= 1` · [text] 비어 있지 않음 · `removedCount <=
+     * cursor.charOffset`. 하나라도 어기면 모델을 바꾸지 않고 `NoOp` 이다.
+     *
+     * Undo: 연속 입력 묶음 대상이다([InsertText] · [DeleteBackward] 와 같음).
+     *
+     * @property removedCount 커서 앞에서 지울 글자 수.
+     * @property text 넣을 문자열.
+     * @property overrideFormat 넣을 서식. `null` 이면 대체 범위 첫 글자 서식을 잇는다. 대기 서식
+     *           (선택 없이 켠 서식)을 소비할 때 ViewModel 이 그 서식 위에 대기 서식을 얹어 채운다.
+     *           기본값을 두지 않는다 — 명령을 다시 만드는 쪽이 이 값을 빠뜨리고도 컴파일되는
+     *           형상을 막는다.
+     */
+    data class ReplaceTextBeforeCursor(
+        val removedCount: Int,
+        val text: String,
+        val overrideFormat: TextFormat?
+    ) : EditorCommand
+
+    /**
      * Backspace — cursor 직전 char 삭제.
      *
      * 영향 범위는 cursor 의 owner PermanentPage 안으로 한정됩니다 (I-FP5 강제). 영향 범위
@@ -122,6 +150,26 @@ sealed interface EditorCommand {
      * @property patch 적용할 [TextFormatPatch] (nullable field 만 변경).
      */
     data class ApplyTextFormat(val patch: TextFormatPatch) : EditorCommand
+
+    /**
+     * 커서 바로 앞 [length] 자에 [patch] 적용 — 커서 · 선택은 그대로 둔다.
+     *
+     * 조합 중(IME 가 아직 확정하지 않은 글자가 있는 상태)에 툴바 서식을 바꿀 때, 그 조합 중인
+     * 글자를 선택된 텍스트처럼 다뤄 서식을 곧바로 입히는 명령이다(editor Spec §4.3.3.5). 범위
+     * 서식 적용과 같은 실행(Run 분할 · 병합 · reflow)을 하고, 텍스트는 바꾸지 않는다. 대기 서식은
+     * 설정하지도 지우지도 않는다.
+     *
+     * 사전조건: 선택이 collapsed · `1 <= length <= cursor.charOffset`. 어기면 `NoOp` 이다.
+     *
+     * Undo: 별도 entry([ApplyTextFormat] 과 같음). 조합 중에는 조합 Undo group 에 함께 묶인다.
+     *
+     * @property length 커서 앞에서 서식을 입힐 글자 수.
+     * @property patch 적용할 [TextFormatPatch] (nullable field 만 변경).
+     */
+    data class ApplyTextFormatToPrecedingText(
+        val length: Int,
+        val patch: TextFormatPatch
+    ) : EditorCommand
 
     /**
      * ParagraphFormat 적용 — cursor 또는 selection 의 owner paragraph 들에 적용.

@@ -11,7 +11,7 @@ import org.junit.Test
  * 1. suffix-stripping diff 알고리즘의 4 분기 (NoChange / InsertText / DeleteBackward / Replace).
  * 2. ImeTextDiff → EditorCommand 매핑 (sealed 자식별).
  * 3. 한글 IME edge case — empty → "ㄱ" / "ㄱ" → "가" / "가" → "" 등.
- * 4. invariant — I-DIFF1 (항등) / I-DIFF2 (List 산출).
+ * 4. invariant — I-DIFF1 (항등) / I-DIFF3 (sealed 자식별 산출 명령).
  */
 class ImeTextDiffTest {
 
@@ -159,13 +159,11 @@ class ImeTextDiffTest {
     }
 
     @Test
-    fun `Replace(2, 'X') 의 toEditorCommands 는 DeleteBackward 2 개 + InsertText 1 개`() {
+    fun `Replace(2, 'X') 의 toEditorCommands 는 커서 앞 대체 명령 1 개`() {
         val commands = ImeTextDiff.Replace(removedCount = 2, insertedText = "X").toEditorCommands()
         assertThat(commands).containsExactly(
-            EditorCommand.DeleteBackward,
-            EditorCommand.DeleteBackward,
-            EditorCommand.InsertText("X")
-        ).inOrder()
+            EditorCommand.ReplaceTextBeforeCursor(removedCount = 2, text = "X", overrideFormat = null)
+        )
     }
 
     @Test
@@ -199,12 +197,11 @@ class ImeTextDiffTest {
     }
 
     @Test
-    fun `통합 - 'abc' 에서 'aXc' 치환은 DeleteBackward + InsertText 결합 dispatch`() {
+    fun `통합 - 'abc' 에서 'aXc' 치환은 커서 앞 대체 명령 1 개 dispatch`() {
         val commands = computeImeTextDiff("abc", "aXc").toEditorCommands()
         assertThat(commands).containsExactly(
-            EditorCommand.DeleteBackward,
-            EditorCommand.InsertText("X")
-        ).inOrder()
+            EditorCommand.ReplaceTextBeforeCursor(removedCount = 1, text = "X", overrideFormat = null)
+        )
     }
 
     @Test
@@ -214,7 +211,7 @@ class ImeTextDiffTest {
     }
 
     // ================================================================================
-    // invariant — I-DIFF1 (항등) / I-DIFF2 (List 산출)
+    // invariant — I-DIFF1 (항등) / I-DIFF3 (sealed 자식별 산출 명령)
     // ================================================================================
 
     @Test
@@ -226,19 +223,18 @@ class ImeTextDiffTest {
     }
 
     @Test
-    fun `I-DIFF2 - 모든 ImeTextDiff sealed 자식이 List 산출`() {
-        val cases: List<ImeTextDiff> = listOf(
-            ImeTextDiff.NoChange,
-            ImeTextDiff.InsertText("x"),
-            ImeTextDiff.DeleteBackward(1),
-            ImeTextDiff.DeleteForward(1),
-            ImeTextDiff.Replace(1, "y")
+    fun `I-DIFF3 - ImeTextDiff sealed 자식별 산출 명령`() {
+        val cases: List<Pair<ImeTextDiff, List<EditorCommand>>> = listOf(
+            ImeTextDiff.NoChange to emptyList(),
+            ImeTextDiff.InsertText("x") to listOf(EditorCommand.InsertText("x")),
+            ImeTextDiff.DeleteBackward(1) to listOf(EditorCommand.DeleteBackward),
+            ImeTextDiff.DeleteForward(1) to listOf(EditorCommand.DeleteForward),
+            ImeTextDiff.Replace(1, "y") to
+                listOf(EditorCommand.ReplaceTextBeforeCursor(removedCount = 1, text = "y", overrideFormat = null)),
+            ImeTextDiff.Replace(2, "") to listOf(EditorCommand.DeleteBackward, EditorCommand.DeleteBackward),
         )
-        cases.forEach { diff ->
-            // 산출이 List 이고 size 0 이상 — 매핑 정합 검증
-            val commands = diff.toEditorCommands()
-            assertThat(commands).isNotNull()
-            assertThat(commands.size).isAtLeast(0)
+        cases.forEach { (diff, expected) ->
+            assertThat(diff.toEditorCommands()).containsExactlyElementsIn(expected).inOrder()
         }
     }
 

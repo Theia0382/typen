@@ -183,9 +183,9 @@ class EditorEngineImplRollbackTest {
             command = EditorCommand.RollbackToSnapshot(snapshot)
         )
 
-        // composing 단순화 정책으로 매 갱신마다 매 InsertText / DeleteBackward 가
-        // dispatch 되므로 incremental cascading 만으로는 임의 시점으로의 jump rollback 결과를
-        // 표현할 수 없음 — applyTextFlowChange 호출 0 회.
+        // composing 중에는 갱신마다 InsertText · ReplaceTextBeforeCursor 가 dispatch 되므로
+        // incremental cascading 만으로는 임의 시점으로의 jump rollback 결과를 표현할 수 없음 —
+        // applyTextFlowChange 호출 0 회.
         assertEquals(0, stubLayoutEngine.applyTextFlowChangeCalls.size)
     }
 

@@ -401,7 +401,7 @@ class EditorEngineImplFormatInheritanceTest {
     }
 
     // =================================================================================
-    // G10 — DeleteBackward 의 carrier 잔류 (한글 IME Replace 연쇄 대리)
+    // G10 — DeleteBackward 의 carrier 잔류 (사용자 Backspace 로 문단의 마지막 글자를 지운 뒤 재입력)
     // =================================================================================
 
     @Test

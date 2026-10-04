@@ -115,6 +115,7 @@ import com.starpiece.docunote.presentation.compose.toolbar.resolvePenConfigChang
 import com.starpiece.docunote.presentation.compose.util.ImeInputCoordinator
 import com.starpiece.docunote.presentation.compose.util.ImeModelObservation
 import com.starpiece.docunote.presentation.compose.util.IME_PRECEDING_TEXT_WINDOW
+import com.starpiece.docunote.presentation.compose.util.applyToolbarTextFormat
 import com.starpiece.docunote.presentation.compose.util.rememberEditableFocusClaimState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.ModeSelectionGuard
@@ -390,7 +391,9 @@ internal fun shouldReseedMarginPreset(previousOwnerPageId: PageId?, ownerPageId:
  * - [ToolbarPanel] 의 텍스트 서식 4 callback
  *   (`onFormatToggled` / `onFontSizeChanged` / `onAlignmentChanged` / `onColorSelected`) 이
  *   [EditorViewModel.dispatch] 로 결선된다 — 서식 토글 · 글자 크기 · 글자 색은 바꾼 필드 하나만
- *   채운 `TextFormatPatch` 를 보낸다 (페이지 설정 callback 은 아래 헬퍼 중계 문단 참조).
+ *   채운 `TextFormatPatch` 를 툴바 서식 단일 라우팅(`applyToolbarTextFormat`)에 넘기고 서식
+ *   명령을 직접 만들지 않으며, 정렬은 `ApplyParagraphFormat` 을 직접 dispatch 한다 (페이지 설정
+ *   callback 은 아래 헬퍼 중계 문단 참조).
  *   손글씨 / 도형 / 이미지 5 callback (`onPenConfigChanged` / `onShapeTypeChanged` /
  *   `onShapeStyleChanged` / `onImageStyleChanged` / `onImageInsertRequested`) 도 각각
  *   penConfig state 갱신 / ShapeViewModel state 갱신 (+ InputMode 전환) /
@@ -1846,17 +1849,18 @@ fun EditorScreen(
 
                     // 텍스트 서식 4 callback dispatch 결선 — 서식 토글 · 글자 크기 · 글자 색은 바꾼 필드
                     //   하나만 채운 TextFormatPatch 를 보낸다(선택 범위의 다른 서식 보존, ADR-0187).
+                    //   세 서식 콜백은 applyToolbarTextFormat 단일 라우팅을 거친다.
                     onFormatToggled = { toggle, enabled ->
-                        editorViewModel.dispatch(EditorCommand.ApplyTextFormat(toggle.patch(enabled)))
+                        applyToolbarTextFormat(toggle.patch(enabled), imeCoordinator, editorViewModel::dispatch)
                     },
                     onFontSizeChanged = { fontSizePt ->
                         // 툴바 글자 크기는 pt 단위 (FontSizePresets) — TextFormatPatch.fontSize
                         // 는 half-points (Editor spec §4.3.2 정합) — FontSizePresets.toHalfPoints
                         // 로 변환.
-                        editorViewModel.dispatch(
-                            EditorCommand.ApplyTextFormat(
-                                TextFormatPatch(fontSize = FontSizePresets.toHalfPoints(fontSizePt))
-                            )
+                        applyToolbarTextFormat(
+                            TextFormatPatch(fontSize = FontSizePresets.toHalfPoints(fontSizePt)),
+                            imeCoordinator,
+                            editorViewModel::dispatch
                         )
                     },
                     onAlignmentChanged = { textAlignment ->
@@ -1867,8 +1871,10 @@ fun EditorScreen(
                         )
                     },
                     onColorSelected = { argbColor ->
-                        editorViewModel.dispatch(
-                            EditorCommand.ApplyTextFormat(TextFormatPatch(color = argbColor))
+                        applyToolbarTextFormat(
+                            TextFormatPatch(color = argbColor),
+                            imeCoordinator,
+                            editorViewModel::dispatch
                         )
                     },
 
@@ -2476,8 +2482,8 @@ internal fun handleEditorPreviewKey(
     // Composing commit guard — 편집형 양보 claim 보유자가 focus 를 쥔 상태에서는 건너뛴다
     //   (문서 편집 상태가 아니므로 문서 composing buffer 를 건드릴 이유가 없다 — 부수효과 0
     //   원칙). composing 중 MoveCursor 가 EditorEngine 커서를 이동시키면, 이후 IME 의 composing
-    //   갱신이 ImeTextDiff.Replace → DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
-    //   char 를 삭제하여 데이터 손상이 발생할 수 있다. bare Home/End 는 두 번째 조건
+    //   갱신이 ImeTextDiff.Replace(커서 앞 대체)를 산출할 때 composing buffer 가 아닌 다른
+    //   char 를 대체하여 데이터 손상이 발생할 수 있다. bare Home/End 는 두 번째 조건
     //   ([bareOnlyComposingGuardKeys])으로만 확정한다 — Ctrl+Home/End(뷰포트 페이지 전환)는
     //   조합을 건드리지 않는다(Home/End 는 8 원소 [navigationOrControlKeys] 에 들지 않는다).
     if (!editableFieldFocused &&
