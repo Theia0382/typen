@@ -2545,7 +2545,7 @@ class AutoSaveController(
 
 **ViewModel 배선**: `EditorViewModel(editorEngine, initialDocument, autoSaveDeps: AutoSaveDeps? = null)` — `autoSaveDeps` 가 `null` 이면 `AutoSaveController.noOp()` 로 대체되어 접근 계약이 항상 성립합니다(기존 생성자 직접 호출부는 무변경). 프로덕션 배선은 Koin `viewModel` factory 가 실 `AutoSaveDeps` 를 전달하고, `EditorScreenHost` 가 `koinViewModel(parameters = { parametersOf(editorDeps, item.id) })` 로 조립합니다.
 
-**저장 경로 불변식 등재** — 저장·기록 사슬의 다른 절(§12.3 / §21.3 / §21.5 / §21.6)이 인용하는 두 불변식의 정의처입니다.
+**저장 경로 불변식 등재** — 저장·기록 사슬의 다른 절(§12.2 / §12.3 / §21.3 / §21.5 / §21.6)과 [Library Spec](/Docs/Specs/library/docunote-library-spec) `LIB-INV12` 가 인용하는 세 불변식의 정의처입니다.
 
 | 불변식 | 정의 | 정의 소유 |
 |---|---|---|
@@ -2553,7 +2553,7 @@ class AutoSaveController(
 | **I-8** (확정 재전이 도달 보증) | 1 차 전이가 방출된 실패에는 확정 재전이가 반드시 뒤따릅니다 — 정의와 두 예외는 **§21.3 4 항이 소유**하며 본 절은 지목만 둡니다 | §21.3 4 항 |
 | **I-EE10** (잠금 보유 구간의 Main 비의존) | `saveMutex` 를 기다리고 쥐고 놓는 일은 모두 `lockDispatcher` 위의 코루틴에서 일어나며 Main 디스패처를 요구하지 않습니다 — 루프가 Main 디스패처(`viewModelScope`)에서 돌아도, 잠금 해제 때 소유권을 넘겨받는 대기자도 같습니다. 잠금 본문만 다른 디스패처로 옮기는 형태는 해제와 대기자 재개가 호출자 디스패처에 남아 이 규칙을 지키지 못합니다. 저장 사슬이 이어서 지나는 Library 저장소 잠금의 짝 규칙은 [Library Spec](/Docs/Specs/library/docunote-library-spec) `LIB-INV12` 입니다 | 본 절 |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt:AutoSaveController`.
+코드 대응: `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt:AutoSaveController` · `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt:saveOnce` · `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt:lockDispatcher` · `app/src/test/java/com/starpiece/docunote/application/autosave/AutoSaveDisposeFlushDeadlockGuardTest.kt`.
 
 ### 12.2 AutoSaveEffect — Compose 생명주기 얇은 어댑터 [목표 설계]
 
@@ -2587,7 +2587,7 @@ fun AutoSaveEffect(
 }
 ```
 
-두 경로 모두 `NonCancellable` 입니다 — flush 는 화면 전환 크래시/ANR 을 피하기 위해 취소되지 않아야 합니다. `onDispose` 의 대기는 저장 잠금을 먼저 쥔 쪽(루프 · `ON_PAUSE` flush · 수동 저장, 그 뒤의 Library 저장소 잠금 보유자)의 남은 작업으로 끝납니다 — 저장 사슬의 잠금 규칙은 §12.1 `I-EE10` · [Library Spec](/Docs/Specs/library/docunote-library-spec) `LIB-INV12` 이며, 그 규칙이 깨져 보유자가 Main 을 요구하면 Main 이 풀리지 않아 대기가 끝나지 않습니다. 대기 시간 자체(남은 저장 · 앞에 선 `ON_PAUSE` flush 의 저장 1회)는 Main 을 막는 시간으로 남습니다. `EditorViewModel.onCleared()` 에서는 별도 flush 를 수행하지 않습니다(Composable lifecycle 에 위임). flush 의 구체적 atomic write / SHA-256 체크섬은 `LibraryRepository` (Library Module 하위) 의 책임이며 본 명세 범위 외입니다.
+두 경로 모두 `NonCancellable` 입니다 — flush 는 화면 전환 크래시/ANR 을 피하기 위해 취소되지 않아야 합니다. `onDispose` 의 대기는 저장 잠금을 먼저 쥔 쪽(루프 · `ON_PAUSE` flush · 수동 저장, 그 뒤의 Library 저장소 잠금 보유자)의 남은 작업으로 끝납니다 — 저장 사슬의 잠금 규칙은 §12.1 `I-EE10` · [Library Spec](/Docs/Specs/library/docunote-library-spec) `LIB-INV12` 이며, 그 규칙이 깨져 보유자가 Main 을 요구하면 Main 이 풀리지 않아 대기가 끝나지 않습니다. 대기 시간 자체(진행 중인 저장의 남은 부분 · 앞에 선 `ON_PAUSE` flush 의 저장 1회 · 진행 중인 Library 연산)는 Main 을 막는 시간으로 남습니다. `EditorViewModel.onCleared()` 에서는 별도 flush 를 수행하지 않습니다(Composable lifecycle 에 위임). flush 의 구체적 atomic write / SHA-256 체크섬은 `LibraryRepository` (Library Module 하위) 의 책임이며 본 명세 범위 외입니다.
 
 사용자 개시 수동 저장("지금 저장")은 이 두 경로와 다른 실행 컨텍스트를 씁니다 — `AutoSaveEffect` 가 아니라 `EditorScreenHost` 가 hoist 한 단일 위임(`onManualSave`)이 `applicationScope` 로 실행하며, Snackbar host content(`SaveFailureSnackbarHost`)와 AppBar Error 팝업 두 표면이 그 위임을 공유합니다(§21.6 ②).
 
