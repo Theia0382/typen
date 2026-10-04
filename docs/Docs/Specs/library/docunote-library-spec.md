@@ -272,6 +272,7 @@ sequenceDiagram
 | LIB-INV9 | **항목이 삭제되거나 Missing 으로 제거되면 그 항목의 저장 실패 마커와 복구 사이드카를 함께 지운다** — 취소에 면역으로 완주하고, 두 소거의 실패는 서로를 막지 않는다. 로드마다 생존 항목 밖의 복구 사이드카를 회수하되 생존 항목이 0개면 건너뛴다(§9.4) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:clearItemSidecars` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:performLoadAndReconcile` |
 | LIB-INV10 | **라이브러리 디렉터리에서 `.dnote` 로 끝나는 파일만 문서로 본다**(하위 디렉터리는 보지 않는다). 저장 실패 마커 · 복구 사이드카 · 뷰포트 앵커 사이드카 · 인덱스 파일은 이름이 `.dnote` 로 끝나지 않거나 하위 디렉터리에 있어 스캔 · reconcile 에 잡히지 않는다 | `app/src/main/java/com/starpiece/docunote/data/library/index/LibraryIndexStore.kt:scanDnoteFiles` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:reconcileWithFileSystem` · `app/src/main/java/com/starpiece/docunote/data/library/MarkerFileSaveFailureStore.kt:MARKER_SUFFIX` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarRecoverySnapshotStore.kt:PAYLOAD_SUFFIX` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:ANCHOR_SUFFIX` |
 | LIB-INV11 | **뷰포트 앵커 사이드카는 항목과 수명을 같이한다.** 항목이 삭제되거나 Missing 으로 제거되면 저장 실패 마커 · 복구 사이드카를 지우는 같은 취소 면역 소거 안에서 그 항목의 뷰포트 앵커 사이드카도 지우며, 세 소거의 실패는 서로를 막지 않는다. 로드마다 생존 항목 밖의 앵커 사이드카를 복구 사이드카 회수와 독립으로 회수하고(한쪽 실패가 다른 쪽을 막지 않는다), 생존 항목이 0개면 둘 다 건너뛴다. 이름 변경 · 인덱스 스캔 재구성 · orphan 흡수는 항목 id 를 바꾸지 않으므로 앵커를 유지하고, 생성 · Import 는 새 id 라 앵커가 없다. 앵커 사이드카는 클라우드 백업 · 기기 전송 대상이다(§15.2) | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:clearItemSidecars` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:performLoadAndReconcile` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:purgeOrphans` · `app/src/test/java/com/starpiece/docunote/data/library/LocalLibraryRepositoryViewportAnchorHookTest.kt` |
+| LIB-INV12 | **저장소 잠금은 `withRepositoryLock` 으로만 열고, 획득 대기 · 보유 · 해제가 잠금 디스패처(기본 IO) 위에서 일어난다** — 호출자 디스패처와 무관하다. Editor 화면이 사라질 때 화면 이탈 flush 가 Main 을 막고 저장 사슬 끝의 이 잠금(편집 저장의 항목 조회)을 기다리므로([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §12.2), 보유자(Main 에서 불린 생성 · 이름 변경 · 삭제)가 Main 을 요구하면 교착한다. 잠금 본문만 다른 디스패처로 옮기는 형태는 해제와 대기자 재개가 호출자 디스패처에 남아 이 규칙을 지키지 못한다. 자동 저장 잠금의 짝 규칙은 Editor Spec §12.1 `I-EE10` 이다 | `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:withRepositoryLock` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:lockDispatcher` · `app/src/test/java/com/starpiece/docunote/data/library/LibraryRepositoryLockMainHolderDeadlockGuardTest.kt` |
 
 ### 3.1 항목 수정 시각의 갱신 사건 [목표 설계]
 
@@ -590,7 +591,7 @@ Missing 판정이 파일 이름만 보므로, 인덱스에 저장된 절대 경�
 
 단일 사용자를 가정한다. 저장소 구현은 잠금(코루틴 Mutex) 하나로 항목 목록 · 인덱스 · 로드를 직렬화한다.
 
-코드 대응(대표 앵커): `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:mutex`
+코드 대응(대표 앵커): `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:mutex` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:withRepositoryLock`
 
 ### 10.1 저장소 잠금의 범위 [계약]
 
@@ -627,9 +628,10 @@ Missing 판정이 파일 이름만 보므로, 인덱스에 저장된 절대 경�
 | Import 스테이징 생성 · 복사 · magic 게이트, .dnote 내보내기 복사 | IO 로 전환 |
 | 썸네일 생성 작업(원자 교체 포함) | 앱 수명 스코프에서 썸네일 디스패처(기본 Default)로 돈다. 생성기 구현도 Default 로 전환한다 |
 | 썸네일 확보의 파일 존재 확인 | 확보를 부른 코루틴이 썸네일 디스패처로 전환한다 |
-| 본문 파일 크기 측정 · 삭제 시 썸네일 파일 삭제 · reconcile 의 디렉터리 열거 | 호출자 디스패처 그대로 — Library 화면은 생성 · 이름 변경 · 삭제를 Main 에서 부르므로 이 호출들이 Main 에서 돈다(첫 로드를 그 연산이 맡으면 reconcile 도 Main 에서 돈다) |
+| 저장소 잠금 구간(획득 대기 · 본문 · 해제) | 잠금 디스패처(기본 IO)로 전환 — 호출자 디스패처와 무관하다(LIB-INV12) |
+| 본문 파일 크기 측정 · 삭제 시 썸네일 파일 삭제 · reconcile 의 디렉터리 열거 | 잠금 안이라 잠금 디스패처에서 돈다 — Library 화면이 생성 · 이름 변경 · 삭제를 Main 에서 불러도 같다(첫 로드를 그 연산이 맡으면 reconcile 도 잠금 디스패처에서 돈다) |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:initJob` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailDispatcher` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:safeLength` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:read` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:record`
+코드 대응: `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:initJob` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:thumbnailDispatcher` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:withRepositoryLock` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:lockDispatcher` · `app/src/main/java/com/starpiece/docunote/data/library/LocalLibraryRepository.kt:safeLength` · `app/src/main/java/com/starpiece/docunote/presentation/library/thumbnail/CanvasThumbnailGenerator.kt:CanvasThumbnailGenerator` · `app/src/main/java/com/starpiece/docunote/data/library/SidecarViewportAnchorStore.kt:read` · `app/src/main/java/com/starpiece/docunote/application/library/ViewportAnchorController.kt:record`
 
 ### 10.4 취소의 처분 [계약]
 
@@ -713,7 +715,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 ### 11.6 작업 수명과 화면 상태 [계약]
 
 - 화면의 저장소 연산은 화면 composition 의 코루틴 스코프에서 돈다 — 화면이 composition 을 떠나면(다른 destination 으로 이동한 뒤) 진행 중인 연산이 취소된다. 취소는 Import 에서는 알림 없이 끝나고, 생성 · 두 내보내기 · 이름 변경 · 삭제에서는 실패 알림으로 끝난다. 저장소 안에서 시작된 썸네일 생성은 앱 수명 스코프라 계속된다.
-- 생성 · 이름 변경 · 삭제는 Main 에서 저장소를 부른다(저장소 안의 동기 파일 호출이 Main 에서 돈다 — §10.3).
+- 생성 · 이름 변경 · 삭제는 Main 에서 저장소를 부른다(저장소는 잠금 구간을 IO 에서 실행한다 — §10.3).
 - 대화상자 대상과 두 내보내기 대기 칸은 재생성 때 보존되지 않는 화면 상태다 — Activity 재생성 경로에서 리셋되는 것은 수용된 성질이다([ADR-0055](/Docs/Decisions/ADR-0055-Activity구성변경처리정책과잔여재생성경로보장범위)).
 - 화면은 Koin 전역 컨텍스트에서 저장소 포트와 썸네일 메모리 캐시를 직접 얻는다 — 메모리 캐시는 Data 계층 구체 클래스이며 카드까지 그대로 넘어간다. 저장 제안 파일명의 `.dnote` 는 문자열로, `.pdf` 는 PDF 형식 상수로 붙인다.
 
@@ -768,6 +770,7 @@ Library destination 의 행동 계약이다. 화면이 라우트에 붙는 자�
 | [ADR-0132](/Docs/Decisions/ADR-0132-overlay겹침순서의겹침층모델과구문서reader관용정규화) | overlay 겹침 순서의 겹침 층 모델과 구 문서 reader 관용 정규화 | 이름 변경의 본문 재기록은 reader 관용 정규화가 적용된 문서를 쓴다. 썸네일 합성은 같은 합성 순서를 따른다(§6.3) |
 | [ADR-0154](/Docs/Decisions/ADR-0154-마지막뷰포트위치의앱로컬항목별사이드카영속과위치전용복원) | 마지막 뷰포트 위치의 앱 로컬 항목별 사이드카 영속과 위치 전용 복원 | 뷰포트 앵커를 `.dnote` 밖 항목별 사이드카로 영속하고(배율 없음), 삭제 · Missing 소거 · 로드 회수 · 이름 변경 유지 · 백업 포함의 수명을 따른다(LIB-INV11 · §15) |
 | [ADR-0155](/Docs/Decisions/ADR-0155-잔여재생성경로뷰포트위치의재열기영속경로복원) | 잔여 재생성 경로에서 뷰포트 위치를 재열기와 같은 영속 경로로 복원 | 구성 변경 재생성의 위치 복원도 같은 보유자 · 사이드카를 지난다 — 보유자의 영속 대기 맵이 쓰기 완료 전의 재생성 읽기에 최신값을 준다(§15.3) |
+| [ADR-0188](/Docs/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | 저장소 잠금의 획득 대기 · 보유 · 해제를 잠금 디스패처에서 실행한다(LIB-INV12 · §10.3) — 화면 이탈 flush 가 Main 을 막고 이 잠금을 기다리는 사슬에서 Main 에서 불린 Library 연산이 보유자일 때의 교착을 닫는다 |
 
 ---
 

@@ -22,7 +22,7 @@
   - **[목표 설계]** — 설계 의도. 코드와 일치하지 않을 수 있으며, 구현 근거로 인용해서는 안 된다.
   - **[위임]** — 정본을 타 문서로 넘기거나 참조 목록만 담는 절. 자체 규범을 갖지 않는다.
 - 절 번호는 개정 간 안정 유지한다. 재배열·번호 재사용 금지, 신설 절은 말미 추가. (코드 KDoc 의 무버전 인용 "Editor Spec §N" 이 성립하기 위한 전제)
-- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE3`(§23.2) · `I-EE4`(§25.2) · `I-EE5`(§25.3) · `I-EE6`(§25.5) · `I-EE7`(§24.7) · `I-EE8`(§23.4) · `I-EE9`(§11.6) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
+- 모델 계층의 invariant ID (`I-D…` / `I-PP…` / `I-EP…` / `I-FP…` / `I-TF…`) 는 [Domain Model Spec](/Docs/Specs/domain-model/docunote-domain-model-spec) 이 정의하며 본 문서는 인용만 한다. Editor 자체 invariant 는 `I-EE1`(§20.1) · `I-EE3`(§23.2) · `I-EE4`(§25.2) · `I-EE5`(§25.3) · `I-EE6`(§25.5) · `I-EE7`(§24.7) · `I-EE8`(§23.4) · `I-EE9`(§11.6) · `I-EE10`(§12.1) 이다. ID 의 의미가 바뀌면 재정의하지 않고 새 ID 를 부여한다.
 - 타 모듈의 책임을 서술하지 않는다. 책임 분배의 정본은 [Overview](/Docs/Overview) 의 모듈 지도이며, 본 문서는 자기 모듈의 의존 관계를 §2.5 Outbound 로만 표현한다.
 - 코드 대응 앵커는 심볼 기반 (`{경로.kt:심볼}`) 으로 적고 라인 번호는 적지 않는다. 경로는 코드 저장소 루트 기준이다 (`app/src/main/java/com/starpiece/docunote/…`).
 
@@ -2525,6 +2525,7 @@ class AutoSaveController(
     private val saveFailureStore: SaveFailureStore,
     private val recoverySnapshotStore: RecoverySnapshotStore,   // §21.2
     private val logger: Logger,
+    private val lockDispatcher: CoroutineDispatcher = Dispatchers.IO,   // saveMutex 의 획득 대기 · 보유 · 해제 위치(I-EE10)
 ) {
     val savingState: StateFlow<SavingState>
 
@@ -2536,7 +2537,7 @@ class AutoSaveController(
 
 **debounce + 최대 대기 상한(단일 루프)**: dirty 진입 후 (a) 마지막 mutation 후 2 초 무변경 또는 (b) dirty 진입 후 10 초 경과(연속 입력 중에도 저장 강제) 중 먼저 성립하는 시점에 저장합니다. 두 상수(`DEBOUNCE_MS = 2_000L`, `MAX_WAIT_MS = 10_000L`)는 `AutoSaveController` companion 이 SSoT 이며, 판정은 전부 `delay`/`withTimeoutOrNull` 기반이라 벽시계를 참조하지 않습니다.
 
-**저장 직렬화**: `saveMutex` 가 저장 경로의 4 진입점(자동 3 + 사용자 개시 1) — 위 루프의 저장, `ON_PAUSE` flush, `onDispose` flush, 사용자 개시 수동 저장("지금 저장" — §21.6 ②) — 를 직렬화합니다. 스냅샷은 `version` 을 먼저, `document` 를 그다음 캡처합니다(document 가 version 보다 신선한 것은 안전하지만 역은 저장 유실 오인이기 때문).
+**저장 직렬화**: `saveMutex` 가 저장 경로의 4 진입점(자동 3 + 사용자 개시 1) — 위 루프의 저장, `ON_PAUSE` flush, `onDispose` flush, 사용자 개시 수동 저장("지금 저장" — §21.6 ②) — 를 직렬화합니다. 스냅샷은 `version` 을 먼저, `document` 를 그다음 캡처합니다(document 가 version 보다 신선한 것은 안전하지만 역은 저장 유실 오인이기 때문). `saveMutex` 의 획득 대기 · 보유 · 해제는 `lockDispatcher`(기본 IO) 위에서 일어나며 Main 디스패처를 요구하지 않습니다 — 네 진입점이 어느 디스패처에서 부르든 같습니다(`I-EE10`). `onDispose` flush 가 Main 을 막고 이 잠금을 기다리므로(§12.2), 이 규칙이 깨지면 화면 이탈이 교착합니다.
 
 **실패 재진입 경계**: `saveOnce` 가 실패하면 그 실패 version 을 `lastFailedVersion` 에 기록하고, `documentVersion` 이 그 version 을 넘어서거나 `flushNow()` 가 명시 호출되기 전까지 루프는 재진입(재시도)하지 않습니다 — dirty 조건이 `documentVersion > max(savedVersion, lastFailedVersion)` 이기 때문입니다. 이 경계가 영구 실패(디스크 풀 등) 상태에서 저장·기록·Snackbar 가 2 초 주기로 폭주하는 것을 구조적으로 막습니다. `flushNow()` 는 이 경계를 우회합니다 — dispose 시점은 마지막 기회이므로 항상 재시도합니다.
 
@@ -2550,6 +2551,7 @@ class AutoSaveController(
 |---|---|---|
 | **I-3** (기록·소거의 개별 흡수) | 실패 마커(`SaveFailureStore`)와 복구 사이드카(`RecoverySnapshotStore`)는 서로 **독립** 기록이며, 각 write·clear 의 실패는 개별로 흡수됩니다 — 한쪽만 성공한 상태가 정상 계약이고, 어느 쪽의 실패도 저장 성공 판정을 뒤집거나 다른 쪽의 진행을 막지 않습니다 | 본 절 |
 | **I-8** (확정 재전이 도달 보증) | 1 차 전이가 방출된 실패에는 확정 재전이가 반드시 뒤따릅니다 — 정의와 두 예외는 **§21.3 4 항이 소유**하며 본 절은 지목만 둡니다 | §21.3 4 항 |
+| **I-EE10** (잠금 보유 구간의 Main 비의존) | `saveMutex` 를 기다리고 쥐고 놓는 일은 모두 `lockDispatcher` 위의 코루틴에서 일어나며 Main 디스패처를 요구하지 않습니다 — 루프가 Main 디스패처(`viewModelScope`)에서 돌아도, 잠금 해제 때 소유권을 넘겨받는 대기자도 같습니다. 잠금 본문만 다른 디스패처로 옮기는 형태는 해제와 대기자 재개가 호출자 디스패처에 남아 이 규칙을 지키지 못합니다. 저장 사슬이 이어서 지나는 Library 저장소 잠금의 짝 규칙은 [Library Spec](/Docs/Specs/library/docunote-library-spec) `LIB-INV12` 입니다 | 본 절 |
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/application/autosave/AutoSaveController.kt:AutoSaveController`.
 
@@ -2585,7 +2587,7 @@ fun AutoSaveEffect(
 }
 ```
 
-두 경로 모두 `NonCancellable` 입니다 — flush 는 화면 전환 크래시/ANR 을 피하기 위해 취소되지 않아야 합니다. `EditorViewModel.onCleared()` 에서는 별도 flush 를 수행하지 않습니다(Composable lifecycle 에 위임). flush 의 구체적 atomic write / SHA-256 체크섬은 `LibraryRepository` (Library Module 하위) 의 책임이며 본 명세 범위 외입니다.
+두 경로 모두 `NonCancellable` 입니다 — flush 는 화면 전환 크래시/ANR 을 피하기 위해 취소되지 않아야 합니다. `onDispose` 의 대기는 저장 잠금을 먼저 쥔 쪽(루프 · `ON_PAUSE` flush · 수동 저장, 그 뒤의 Library 저장소 잠금 보유자)의 남은 작업으로 끝납니다 — 저장 사슬의 잠금 규칙은 §12.1 `I-EE10` · [Library Spec](/Docs/Specs/library/docunote-library-spec) `LIB-INV12` 이며, 그 규칙이 깨져 보유자가 Main 을 요구하면 Main 이 풀리지 않아 대기가 끝나지 않습니다. 대기 시간 자체(남은 저장 · 앞에 선 `ON_PAUSE` flush 의 저장 1회)는 Main 을 막는 시간으로 남습니다. `EditorViewModel.onCleared()` 에서는 별도 flush 를 수행하지 않습니다(Composable lifecycle 에 위임). flush 의 구체적 atomic write / SHA-256 체크섬은 `LibraryRepository` (Library Module 하위) 의 책임이며 본 명세 범위 외입니다.
 
 사용자 개시 수동 저장("지금 저장")은 이 두 경로와 다른 실행 컨텍스트를 씁니다 — `AutoSaveEffect` 가 아니라 `EditorScreenHost` 가 hoist 한 단일 위임(`onManualSave`)이 `applicationScope` 로 실행하며, Snackbar host content(`SaveFailureSnackbarHost`)와 AppBar Error 팝업 두 표면이 그 위임을 공유합니다(§21.6 ②).
 
@@ -3067,6 +3069,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0164](/Docs/Decisions/ADR-0164-페이지설정변경항목의되돌림대상페이지전체우선) | 페이지 설정 변경 항목의 되돌림 대상 — 페이지 전체 우선 | §30.5 의 되돌림 강조 문장의 결정 근거 — 대상 선택 순서의 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.2 다 |
 | [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §18.9 스포이드 카드 항목(원천 · 표시 · 고르기 입력 · 적용 · 복귀 · 취소)과 창 · 세 카드 문면, §24.5 편집형 claim 획득 행의 서식 표면 열거와 back 행의 스포이드 카드 처분(팝업으로 한 단계), §29.3 기록 대상 셋째 행, §29.1 의 "스포이드" 항목, §22 의 스포이드 카드 · 세 카드 용어의 결정 근거 — [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 1 · 2 · 3 · 9 · 10 · 11항(스포이드 카드에 한해)과 [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) 5항을 부분 대체한다 — 고르기 입력의 "다른 포인터는 버린다" 는 [ADR-0175](/Docs/Decisions/ADR-0175-스포이드고르기도중두번째포인터가닿은제스처의무효) 가 두 번째 포인터가 닿은 gesture 의 무효로 바꾼다(부분 대체) |
 | [ADR-0175](/Docs/Decisions/ADR-0175-스포이드고르기도중두번째포인터가닿은제스처의무효) | 스포이드 고르기 도중 두 번째 포인터가 닿은 제스처의 무효 | §18.9 스포이드 카드 고르기 입력의 두 번째 포인터 처분(그 gesture 는 고르기가 아니다 — 돋보기를 거두고 카드에 남으며 모든 포인터가 떨어진 뒤 다시 고른다)과 §22 스포이드 카드 용어의 결정 근거 — [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 5항의 "그 동안 다른 포인터는 버린다" 를 부분 대체한다 |
+| [ADR-0188](/Docs/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | §12.1 `I-EE10` · §12.2 의 결정 근거 — 화면 이탈 flush 의 `runBlocking` 동기 저장을 유지하고(비동기화 · 대기 상한은 기각), 그 대기가 반드시 끝나도록 저장 사슬의 두 잠금(자동 저장 `saveMutex` · Library 저장소 잠금)의 획득 대기 · 보유 · 해제를 잠금 소유자가 Main 밖 디스패처에서 실행한다 |
 
 ---
 
