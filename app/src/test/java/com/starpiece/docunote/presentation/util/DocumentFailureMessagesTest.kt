@@ -1,0 +1,45 @@
+package com.starpiece.docunote.presentation.util
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
+import com.starpiece.docunote.domain.exception.InvalidDocumentException
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import org.junit.Test
+
+/** 저장 · 로드 실패 사유 문면 사상의 단위 계약 — 분류별 고정 한국어 문구 (ADR-0189). */
+class DocumentFailureMessagesTest {
+
+    @Test
+    fun saveFailureReasonText_everyKindHasFixedText() {
+        val expected = mapOf(
+            SaveFailureKind.INSUFFICIENT_STORAGE to "저장 공간이 부족합니다",
+            SaveFailureKind.WRITE_FAILED to "파일을 쓰지 못했습니다",
+            SaveFailureKind.INVALID_DOCUMENT to "문서 구조 검증에 실패했습니다",
+            SaveFailureKind.INTERNAL to "앱 내부 오류가 발생했습니다",
+            SaveFailureKind.TARGET_ABSENT to "문서가 삭제되어 저장할 수 없습니다",
+            SaveFailureKind.UNKNOWN to "원인을 알 수 없습니다",
+        )
+
+        assertThat(SaveFailureKind.entries.associateWith { saveFailureReasonText(it) }).isEqualTo(expected)
+    }
+
+    @Test
+    fun loadFailureReasonText_invalidDocumentAndFormatRejection() {
+        assertThat(loadFailureReasonText(InvalidDocumentException("Document validation failed: /p (I-1: x)")))
+            .isEqualTo("문서 구조 검증에 실패했습니다")
+        assertThat(loadFailureReasonText(InvalidDnoteFormatException(InvalidDnoteFormatException.Reason.values().first())))
+            .isEqualTo("문서 파일이 손상되었습니다")
+    }
+
+    @Test
+    fun loadFailureReasonText_nonDocumentFailure_isUnknown() {
+        assertThat(loadFailureReasonText(IllegalStateException("boom"))).isEqualTo("원인을 알 수 없습니다")
+    }
+
+    @Test
+    fun withDiagnostic_appendsOnlyWhenPresent() {
+        assertThat(withDiagnostic("파일을 쓰지 못했습니다", "IOException")).isEqualTo("파일을 쓰지 못했습니다 (진단: IOException)")
+        assertThat(withDiagnostic("파일을 쓰지 못했습니다", null)).isEqualTo("파일을 쓰지 못했습니다")
+        assertThat(withDiagnostic("파일을 쓰지 못했습니다", " ")).isEqualTo("파일을 쓰지 못했습니다")
+    }
+}

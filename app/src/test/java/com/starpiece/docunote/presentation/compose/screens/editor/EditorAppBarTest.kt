@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performClick
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.autosave.SavingState
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import org.junit.Rule
 import org.junit.Test
@@ -460,7 +462,7 @@ class EditorAppBarTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = "테스트 문서",
-                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true, failedVersion = 1L),
+                    savingState = SavingState.Error(NO_SPACE_REASON, snapshotPreserved = true, settled = true, failedVersion = 1L),
                     canUndo = true,
                     canRedo = true,
                     onUndo = {},
@@ -492,7 +494,7 @@ class EditorAppBarTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = "테스트 문서",
-                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = null, settled = false, failedVersion = 1L),
+                    savingState = SavingState.Error(NO_SPACE_REASON, snapshotPreserved = null, settled = false, failedVersion = 1L),
                     canUndo = true,
                     canRedo = true,
                     onUndo = {},
@@ -528,7 +530,7 @@ class EditorAppBarTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = "테스트 문서",
-                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true, failedVersion = 1L),
+                    savingState = SavingState.Error(NO_SPACE_REASON, snapshotPreserved = true, settled = true, failedVersion = 1L),
                     canUndo = true,
                     canRedo = true,
                     onUndo = {},
@@ -573,7 +575,7 @@ class EditorAppBarTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = "테스트 문서",
-                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true, failedVersion = 1L),
+                    savingState = SavingState.Error(NO_SPACE_REASON, snapshotPreserved = true, settled = true, failedVersion = 1L),
                     canUndo = true,
                     canRedo = true,
                     onUndo = {},
@@ -620,7 +622,7 @@ class EditorAppBarTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = "테스트 문서",
-                    savingState = SavingState.Error("문서가 삭제되어 저장할 수 없습니다", snapshotPreserved = null, settled = true, failedVersion = 1L),
+                    savingState = SavingState.Error(TARGET_ABSENT_REASON, snapshotPreserved = null, settled = true, failedVersion = 1L),
                     canUndo = true,
                     canRedo = true,
                     onUndo = {},
@@ -661,7 +663,7 @@ class EditorAppBarTest : BaseTest() {
             DocunoteTheme {
                 EditorAppBar(
                     displayName = "테스트 문서",
-                    savingState = SavingState.Error("디스크 공간 부족", snapshotPreserved = null, settled = false, failedVersion = 1L),
+                    savingState = SavingState.Error(NO_SPACE_REASON, snapshotPreserved = null, settled = false, failedVersion = 1L),
                     canUndo = true,
                     canRedo = true,
                     onUndo = {},
@@ -705,7 +707,7 @@ class EditorAppBarTest : BaseTest() {
     @Test
     fun EAB17_popupSelfDismissesOnSavingTransitionAndDialogCapturesAtOpen() {
         var state by mutableStateOf<SavingState>(
-            SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true, failedVersion = 1L),
+            SavingState.Error(NO_SPACE_REASON, snapshotPreserved = true, settled = true, failedVersion = 1L),
         )
         val detailMessage = "저장 실패: 디스크 공간 부족. 편집 내용은 복구용으로 보존되었습니다."
 
@@ -742,7 +744,7 @@ class EditorAppBarTest : BaseTest() {
         composeTestRule.onNodeWithText("지금 저장").assertDoesNotExist()
 
         // ② 다이얼로그를 연 상태에서 Saving 전이 → 캡처된 전문 잔존
-        state = SavingState.Error("디스크 공간 부족", snapshotPreserved = true, settled = true, failedVersion = 1L)
+        state = SavingState.Error(NO_SPACE_REASON, snapshotPreserved = true, settled = true, failedVersion = 1L)
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithContentDescription(
@@ -759,3 +761,7 @@ class EditorAppBarTest : BaseTest() {
         composeTestRule.onNodeWithText(detailMessage).assertIsDisplayed()
     }
 }
+
+/** AppBar 가 받는 상태의 원인 — AppBar 는 문면을 산출하지 않고 host 가 내려준 문자열을 그대로 표시한다. */
+private val NO_SPACE_REASON = SaveFailureReason(SaveFailureKind.INSUFFICIENT_STORAGE, "InsufficientStorageException")
+private val TARGET_ABSENT_REASON = SaveFailureReason(SaveFailureKind.TARGET_ABSENT, null)

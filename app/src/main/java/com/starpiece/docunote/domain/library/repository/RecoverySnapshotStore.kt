@@ -1,11 +1,12 @@
 package com.starpiece.docunote.domain.library.repository
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 
 /**
  * 저장 실패 시점 편집 스냅샷의 격리 보존 포트.
  *
- * [SaveFailureStore] 가 실패 "사실"(시각 + 원인 한 줄)만 보유하는 것과 달리, 본 포트는
+ * [SaveFailureStore] 가 실패 "사실"(시각 + 원인 분류)만 보유하는 것과 달리, 본 포트는
  * 실패 시점의 편집 문서 **본문 전체**를 별도 사이드카 위치에 보존한다 — 저장이 계속
  * 실패하는 동안에도 마지막으로 성공한 본 파일과 무관하게 그 시점 편집 내용을 되찾을 수
  * 있게 하기 위함이다. 두 포트는 서로 독립적으로 기록·소거되며, 한쪽의 실패가 다른 쪽의
@@ -53,9 +54,9 @@ interface RecoverySnapshotStore {
      * @param itemId 저장 대상 항목 ID
      * @param document 실패 시점의 편집 문서 (도메인 관계 invariant 미검증 상태일 수 있음)
      * @param failedAt 실패 시각 (epoch millis)
-     * @param reason 실패 원인 한 줄
+     * @param reason 실패 원인 — 분류와 진단 코드 (실패 마커와 같은 값)
      */
-    suspend fun record(itemId: String, document: Document, failedAt: Long, reason: String)
+    suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason)
 
     /**
      * [itemId] 에 제시 가능한 복구 스냅샷이 있는지 조회한다.
@@ -133,6 +134,6 @@ interface RecoverySnapshotStore {
  * 내부에 봉인되어 domain 소비자에게 노출되지 않는다.
  *
  * @property failedAt 실패 시각 (epoch millis)
- * @property reason 실패 원인 한 줄
+ * @property reason 실패 원인 — 분류와 진단 코드([SaveFailureReason])
  */
-data class RecoverySnapshotMeta(val failedAt: Long, val reason: String)
+data class RecoverySnapshotMeta(val failedAt: Long, val reason: SaveFailureReason)

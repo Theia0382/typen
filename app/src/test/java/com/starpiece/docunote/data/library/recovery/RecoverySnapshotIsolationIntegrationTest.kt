@@ -14,6 +14,8 @@ import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.exception.InvalidDocumentException
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -116,7 +118,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
             // Given: 관계 invariant 위반 문서가 (무검증 표면을 통해) 사이드카에 기록·복원된다 —
             // 실패 트리거 기록(D1/D2) → 복구 선택 후 readDocument(D3) 를 시뮬레이션.
             val invalid = invalidDocument()
-            recoveryStore.record(itemId, invalid, failedAt = 1L, reason = "disk full")
+            recoveryStore.record(itemId, invalid, failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "disk full"))
             val recovered = recoveryStore.readDocument(itemId)
             assertThat(recovered).isNotNull()
             assertThat(recovered?.id).isEqualTo(invalid.id)
@@ -137,9 +139,9 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
             // 치유되지 않는 위반은 재저장이 다시 실패하고, 그 실패가 다시 사이드카에 잡힌다).
             // 본 파일이 이 사이의 어떤 저장에도 갱신되지 않았으므로 baseline mtime 이 그대로
             // 성립해 재기록된 스냅샷이 다시 제시 가능하다.
-            recoveryStore.record(itemId, requireNotNull(recovered), failedAt = 2L, reason = "revalidation failed")
+            recoveryStore.record(itemId, requireNotNull(recovered), failedAt = 2L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "revalidation failed"))
             val reproposed = recoveryStore.findProposable(itemId)
-            assertThat(reproposed).isEqualTo(RecoverySnapshotMeta(failedAt = 2L, reason = "revalidation failed"))
+            assertThat(reproposed).isEqualTo(RecoverySnapshotMeta(failedAt = 2L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "revalidation failed")))
         }
 
     // ========================================
@@ -157,7 +159,7 @@ class RecoverySnapshotIsolationIntegrationTest : BaseTest() {
         mainFile(itemId).setLastModified(1_000_000L)
 
         // Given: 그 시점(mtime=1_000_000L)을 기준선으로 실패가 기록된다.
-        recoveryStore.record(itemId, Document.createEmpty(), failedAt = 1L, reason = "disk full")
+        recoveryStore.record(itemId, Document.createEmpty(), failedAt = 1L, reason = SaveFailureReason(SaveFailureKind.INTERNAL, "disk full"))
         assertThat(payloadFile(itemId).exists()).isTrue()
         assertThat(metaFile(itemId).exists()).isTrue()
         assertThat(recoveryStore.findProposable(itemId)).isNotNull()

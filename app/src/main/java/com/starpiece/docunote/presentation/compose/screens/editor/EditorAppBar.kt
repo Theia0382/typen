@@ -99,7 +99,8 @@ import com.starpiece.docunote.application.autosave.SavingState
  * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — 호출자가 SAF
  *   `CreateDocument(application/pdf)` launcher 를 트리거하고 [PdfExporter.export] 직접 호출
  * @param saveFailureMessage [SavingState.Error] 팝업 "에러 전문 보기" 다이얼로그 문면 —
- *   Error 일 때만 host 가 정본 함수로 산출해 내려준다 (null = Error 아님)
+ *   Error 일 때만 host 가 상세 표면 정본 함수(`composeSaveFailureDetail` — 분류 문면 + 진단 코드)로
+ *   산출해 내려준다 (null = Error 아님)
  * @param manualSaveEnabled 팝업 "지금 저장" 항목 활성 여부 — host 가 투영 actionable 규칙으로
  *   산출한다 (TARGET_ABSENT·미확정 구간은 false)
  * @param onManualSave 팝업 "지금 저장" 클릭 콜백 — 호출자가 단일 수동 저장 위임으로 연결

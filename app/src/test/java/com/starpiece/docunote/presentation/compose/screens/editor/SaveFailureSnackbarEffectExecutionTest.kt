@@ -330,7 +330,7 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         runBlocking { h.controller.flushNow() } // 재실패(동일 원인) — Hide 개재 후 재실패
 
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains("disk full") == true
+            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains(INTERNAL_FAILURE_TEXT) == true
         }
         assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
     }
@@ -400,7 +400,7 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         runBlocking { h.controller.flushNow() } // 새 편집분의 확정 실패 착지
 
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains("disk full") == true
+            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains(INTERNAL_FAILURE_TEXT) == true
         }
         assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
     }
@@ -454,7 +454,7 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         runBlocking { h.controller.flushNow() } // 새 편집분 착지 — 재무장
 
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains("disk full") == true
+            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains(INTERNAL_FAILURE_TEXT) == true
         }
         assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
     }
@@ -503,7 +503,7 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
 
         gate.complete(Unit) // v3 확정 실패 착지 — baseline(v2) 과 달라 즉시 재무장해야 한다
         h.composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains("disk full") == true
+            h.snackbarHostState.currentSnackbarData?.visuals?.message?.contains(INTERNAL_FAILURE_TEXT) == true
         }
         assertThat(h.snackbarHostState.currentSnackbarData?.visuals?.actionLabel).isEqualTo("지금 저장")
         flushJob.cancel()
@@ -695,3 +695,11 @@ class SaveFailureSnackbarEffectExecutionTest : BaseTest() {
         val observedMessages: MutableList<String?> = Collections.synchronizedList(mutableListOf()),
     )
 }
+
+/**
+ * 하네스 저장소가 `java.io.IOException("disk full")` 로 일으킨 저장 실패의 Snackbar 사유 문구 — 문서 예외가
+ * 아닌 예외라 분류는 앱 내부 오류다(실 문서 저장소는 표준 입출력 예외를 도메인 예외로 분류해 내보내므로 이
+ * 분류는 하네스 고유다). Snackbar 는 분류 문면만 싣고 예외 메시지("disk full")는 싣지 않는다(ADR-0189).
+ * 수기 리터럴 오라클.
+ */
+private const val INTERNAL_FAILURE_TEXT = "앱 내부 오류가 발생했습니다"

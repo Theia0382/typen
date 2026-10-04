@@ -33,13 +33,15 @@ import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
 import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
 import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
-import com.starpiece.docunote.domain.library.model.LibraryItem
-import com.starpiece.docunote.domain.layout.ViewportAnchor
 import com.starpiece.docunote.domain.library.fixtures.InMemoryViewportAnchorStore
+import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
@@ -53,6 +55,7 @@ import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +82,6 @@ import java.io.File
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlin.coroutines.coroutineContext
 
 /**
  * [LocalLibraryRepository] 단위 테스트
@@ -674,14 +676,14 @@ class LocalLibraryRepositoryTest : BaseTest() {
  itemId = liveItem.id,
  document = Document.createEmpty(),
  failedAt = 1L,
- reason = "test",
+ reason = SaveFailureReason(SaveFailureKind.INTERNAL, null),
  )
  // orphan 사이드카 기록 — 대상 itemId 는 인덱스에 없다.
  recoverySnapshotStore.record(
  itemId = orphanId,
  document = Document.createEmpty(),
  failedAt = 2L,
- reason = "test",
+ reason = SaveFailureReason(SaveFailureKind.INTERNAL, null),
  )
 
  val baseDir = File(fileManager.getDefaultDirectory())
@@ -824,7 +826,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
  itemId = seeded.id,
  document = Document.createEmpty(),
  failedAt = 1L,
- reason = "test",
+ reason = SaveFailureReason(SaveFailureKind.INTERNAL, null),
  )
  val baseDir = File(fileManager.getDefaultDirectory())
  val recoveryDir = File(baseDir, "recovery")
@@ -2887,7 +2889,7 @@ private class GatedSaveFailureStore(private val gate: CompletableDeferred<Unit>)
 private class RecordingRecoverySnapshotStore : RecoverySnapshotStore {
     val clearCalls = mutableListOf<String>()
 
-    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: String) {}
+    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason) {}
     override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
     override suspend fun readDocument(itemId: String): Document? = null
 

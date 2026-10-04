@@ -4,6 +4,7 @@ import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.common.logging.NoOpLogger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.repository.NoOpRecoverySnapshotStore
 import com.starpiece.docunote.domain.library.repository.NoOpSaveFailureStore
@@ -166,9 +167,6 @@ class AutoSaveController(
 
         /** 연속 입력 중에도 저장을 강제하는 최대 대기 상한 — dirty 시작 후 이 시간이 지나면 저장. */
         const val MAX_WAIT_MS = 10_000L
-
-        /** 실패 원인 문자열 상한 — 마커의 "소용량 단일 write" 예산과 한 줄 표출을 강제한다. */
-        const val MAX_REASON_LENGTH = 200
 
         /** 잠금 보유자 식별(디버그 로그 전용) — 루프 / [flushNow] 경유. */
         private const val ENTRY_LOOP = "loop"
@@ -452,7 +450,10 @@ class AutoSaveController(
      * `settled = true` 로 세운다(아래 구현의 `SaveFailureCause.TargetAbsent` 분기 참조).
      */
     private suspend fun handleSaveFailure(version: Long, document: Document, cause: SaveFailureCause) {
-        val reason = normalizeReason(cause)
+        val reason = when (cause) {
+            is SaveFailureCause.Thrown -> SaveFailureReason.from(cause.throwable)
+            SaveFailureCause.TargetAbsent -> SaveFailureReason.TARGET_ABSENT
+        }
         val failedAt = System.currentTimeMillis()
         lastFailedVersion.value = version
         _savingState.value = SavingState.Error(
@@ -526,31 +527,6 @@ class AutoSaveController(
     }
 
     /**
-     * 저장 실패 원인을 "한 줄" 로 정규화한다 — [SaveFailureRecord.reason] 과
-     * [SavingState.Error.message] 가 공유하는 생산 지점(SSoT)이다.
-     *
-     * 예외 message 는 다중 행이거나(직렬화 오류의 인용 fragment 등) 수 KB 에 이를 수 있는데,
-     * 두 소비처가 모두 "한 줄" 을 전제한다 — 마커는 소용량 단일 write 예산을,
-     * [SavingState.Error] 는 Snackbar 한 줄 표출을 전제한다. 첫 줄만 취하고
-     * [MAX_REASON_LENGTH] 로 절단해 두 전제를 생산 시점에 강제한다.
-     */
-    private fun normalizeReason(e: Throwable): String {
-        val raw = e.message?.takeIf { it.isNotBlank() } ?: e::class.simpleName ?: "save failed"
-        return raw.lineSequence().first().trim().take(MAX_REASON_LENGTH)
-            .ifBlank { e::class.simpleName ?: "save failed" }
-    }
-
-    /**
-     * [SaveFailureCause] 별 원인 문면을 산출한다 — [SaveFailureCause.Thrown] 은 기존
-     * throwable 정규화([normalizeReason]) 를 그대로 위임하고, [SaveFailureCause.TargetAbsent]
-     * 는 대상 부재를 알리는 고정 문면을 반환한다(editor Spec §21.3).
-     */
-    private fun normalizeReason(cause: SaveFailureCause): String = when (cause) {
-        is SaveFailureCause.Thrown -> normalizeReason(cause.throwable)
-        SaveFailureCause.TargetAbsent -> "문서가 삭제되어 저장할 수 없습니다"
-    }
-
-    /**
      * 실패 사실 기록을 시도한다 — 기록 자체의 실패는 흡수하고 성패를 반환한다.
      *
      * [SaveFailureStore.record] 구현은 I/O 를 수행하므로 던질 수 있다(마커 파일 구현은
@@ -565,7 +541,7 @@ class AutoSaveController(
      * @return 기록이 실제로 성공했으면 `true` — 호출자([handleSaveFailure])는 이 값으로만
      *   [recordedFailureVersion] 을 갱신한다
      */
-    private suspend fun recordFailure(failedAt: Long, reason: String): Boolean {
+    private suspend fun recordFailure(failedAt: Long, reason: SaveFailureReason): Boolean {
         return try {
             saveFailureStore.record(itemId, SaveFailureRecord(failedAt = failedAt, reason = reason))
             true
@@ -587,7 +563,7 @@ class AutoSaveController(
      *   재전이의 `snapshotPreserved` 축으로 그대로 표출하고, 성공했을 때만
      *   [recordedSnapshotVersion] 을 갱신한다
      */
-    private suspend fun recordSnapshot(document: Document, failedAt: Long, reason: String): Boolean {
+    private suspend fun recordSnapshot(document: Document, failedAt: Long, reason: SaveFailureReason): Boolean {
         return try {
             recoverySnapshotStore.record(itemId, document, failedAt, reason)
             true

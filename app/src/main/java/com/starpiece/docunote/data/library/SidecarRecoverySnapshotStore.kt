@@ -4,6 +4,8 @@ import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotMeta
 import com.starpiece.docunote.domain.library.repository.RecoverySnapshotStore
 import kotlinx.coroutines.Dispatchers
@@ -101,7 +103,12 @@ class SidecarRecoverySnapshotStore(
 
     private fun metaFile(itemId: String): File = File(recoveryDir(), "$itemId$META_SUFFIX")
 
-    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: String): Unit =
+    override suspend fun record(
+        itemId: String,
+        document: Document,
+        failedAt: Long,
+        reason: SaveFailureReason,
+    ): Unit =
         withContext(Dispatchers.IO) {
             val main = mainFile(itemId)
             // 1. 본 파일 현재 mtime 을 기준선으로 캡처 (부재 시 0L).
@@ -121,7 +128,9 @@ class SidecarRecoverySnapshotStore(
             // 4. meta 기록 — 이 시점부터 쌍이 유효하다 (커밋 포인트).
             val wire = RecoverySnapshotWirePayload(
                 failedAt = failedAt,
-                reason = reason,
+                reason = reason.kind.name,
+                kind = reason.kind.name,
+                diagnostic = reason.diagnostic,
                 baselineMainMtime = baselineMainMtime,
             )
             val payload = json.encodeToString(RecoverySnapshotWirePayload.serializer(), wire)
@@ -161,7 +170,10 @@ class SidecarRecoverySnapshotStore(
 
         val currentMainMtime = main.lastModified()
         if (currentMainMtime == wire.baselineMainMtime) {
-            RecoverySnapshotMeta(failedAt = wire.failedAt, reason = wire.reason)
+            RecoverySnapshotMeta(
+                failedAt = wire.failedAt,
+                reason = SaveFailureReason(SaveFailureKind.fromName(wire.kind), wire.diagnostic),
+            )
         } else {
             // 계보 단절 — 그 사이 다른 저장이 본 파일을 갱신했거나(전진) 시각이
             // 역행했다. 어느 쪽이든 이 사이드카는 더 이상 본 파일의 실패 시점을
@@ -227,10 +239,17 @@ class SidecarRecoverySnapshotStore(
  *
  * [baselineMainMtime] 은 사이드카 기록 시점 본 `.dnote` 파일의 mtime(부재 시 0L) —
  * [RecoverySnapshotStore] 의 도메인 소비자에게는 노출되지 않는 내부 대조 필드다.
+ *
+ * [kind] · [diagnostic] 이 원인의 정본이다(없거나 모르는 이름이면 [SaveFailureKind.UNKNOWN]).
+ * [reason] 은 **구 판독기 호환 전용**이며 이 판독기는 읽지 않는다 — 분류 도입 전 빌드의 판독기는 이 키를
+ * 기본값 없이 요구해, 키가 빠지면 meta 를 손상으로 보고 payload 까지 지운다. 같은 기기에 그 빌드가 다시
+ * 설치돼도 복구 사본이 지워지지 않게 분류 이름을 써 둔다(경로 · 문서 ID 는 담지 않는다).
  */
 @Serializable
 private data class RecoverySnapshotWirePayload(
     val failedAt: Long,
-    val reason: String,
+    val reason: String = "",
+    val kind: String? = null,
+    val diagnostic: String? = null,
     val baselineMainMtime: Long,
 )

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.library.repository
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 
 /**
  * [RecoverySnapshotStore] 의 no-operation 구현.
@@ -15,7 +16,7 @@ import com.starpiece.docunote.domain.document.model.Document
  * [NoOpSaveFailureStore] 와 동일한 규약의 도메인 계층 no-op 구현이다 — 플랫폼 의존 0.
  */
 object NoOpRecoverySnapshotStore : RecoverySnapshotStore {
-    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: String) {}
+    override suspend fun record(itemId: String, document: Document, failedAt: Long, reason: SaveFailureReason) {}
     override suspend fun findProposable(itemId: String): RecoverySnapshotMeta? = null
     override suspend fun readDocument(itemId: String): Document? = null
     override suspend fun clear(itemId: String) {}

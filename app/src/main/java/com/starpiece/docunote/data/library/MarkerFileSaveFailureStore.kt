@@ -2,6 +2,8 @@ package com.starpiece.docunote.data.library
 
 import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import com.starpiece.docunote.domain.library.repository.SaveFailureRecord
 import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +15,7 @@ import java.io.File
 /**
  * [SaveFailureStore] 의 마커 파일 기반 구현이다.
  *
- * `filesDir/library/{itemId}.dnote.savefail` 소형 JSON 파일에 실패 시각 + 원인 한 줄만
+ * `filesDir/library/{itemId}.dnote.savefail` 소형 JSON 파일에 실패 시각 + 원인(분류 · 진단 코드)만
  * 기록한다 — 문서 본문은 어떤 형태로도 담지 않는다. 실패 스냅샷 보존(검증 우회
  * 직렬화·복구 UX)은 이 스토어의 책임 밖이다.
  *
@@ -57,7 +59,12 @@ class MarkerFileSaveFailureStore(
     override suspend fun record(itemId: String, record: SaveFailureRecord) {
         val payload = json.encodeToString(
             SaveFailureMarkerPayload.serializer(),
-            SaveFailureMarkerPayload(failedAt = record.failedAt, reason = record.reason),
+            SaveFailureMarkerPayload(
+                failedAt = record.failedAt,
+                reason = record.reason.kind.name,
+                kind = record.reason.kind.name,
+                diagnostic = record.reason.diagnostic,
+            ),
         )
         fileManager.writeAtomic(markerFile(itemId).absolutePath) { output ->
             output.write(payload.toByteArray(Charsets.UTF_8))
@@ -86,7 +93,10 @@ class MarkerFileSaveFailureStore(
         try {
             val text = file.readText(Charsets.UTF_8)
             val payload = json.decodeFromString(SaveFailureMarkerPayload.serializer(), text)
-            SaveFailureRecord(failedAt = payload.failedAt, reason = payload.reason)
+            SaveFailureRecord(
+                failedAt = payload.failedAt,
+                reason = SaveFailureReason(SaveFailureKind.fromName(payload.kind), payload.diagnostic),
+            )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -99,7 +109,19 @@ class MarkerFileSaveFailureStore(
 /**
  * [MarkerFileSaveFailureStore] 마커 파일의 wire 페이로드 — [SaveFailureRecord] 의 직렬화 형태.
  *
- * 필드 2종만 보유한다 — 문서 본문·스냅샷은 어떤 형태로도 포함하지 않는다.
+ * 실패 시각과 원인(분류 · 진단 코드)만 보유한다 — 문서 본문·스냅샷은 어떤 형태로도 포함하지 않는다.
+ *
+ * - [kind] · [diagnostic] 이 원인의 정본이다. [kind] 가 없거나 모르는 이름이면(분류 도입 전에 기록된
+ *   마커 포함) 분류는 [SaveFailureKind.UNKNOWN] 이다.
+ * - [reason] 은 **구 판독기 호환 전용**이며 이 판독기는 읽지 않는다. 분류 도입 전 빌드의 판독기는 이
+ *   키를 기본값 없이 요구하므로, 같은 기기에 그 빌드가 다시 설치돼도 마커를 읽을 수 있게 분류 이름을
+ *   써 둔다(경로 · 문서 ID 는 담지 않는다). 분류 도입 전 마커의 이 값(개발자용 예외 메시지 — 절대 경로가
+ *   섞일 수 있다)은 화면에 다시 나오지 않는다.
  */
 @Serializable
-private data class SaveFailureMarkerPayload(val failedAt: Long, val reason: String)
+private data class SaveFailureMarkerPayload(
+    val failedAt: Long,
+    val reason: String = "",
+    val kind: String? = null,
+    val diagnostic: String? = null,
+)

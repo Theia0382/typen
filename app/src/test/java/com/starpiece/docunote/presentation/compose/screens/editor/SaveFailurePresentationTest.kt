@@ -2,6 +2,8 @@ package com.starpiece.docunote.presentation.compose.screens.editor
 
 import app.cash.turbine.test
 import com.starpiece.docunote.application.autosave.SavingState
+import com.starpiece.docunote.domain.library.model.SaveFailureKind
+import com.starpiece.docunote.domain.library.model.SaveFailureReason
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -14,8 +16,8 @@ import org.junit.Test
  */
 class SaveFailurePresentationTest {
 
-    private fun error(message: String, preserved: Boolean?, settled: Boolean, version: Long = 1L) =
-        SavingState.Error(message, preserved, settled, version)
+    private fun error(reason: SaveFailureReason, preserved: Boolean?, settled: Boolean, version: Long = 1L) =
+        SavingState.Error(reason, preserved, settled, version)
 
     /** #1 — 첫 실패: 1차 전이(미확정) 무표출 후 확정 재전이에서 1회 표출 (교체 깜빡임 소멸). */
     @Test
@@ -23,12 +25,12 @@ class SaveFailurePresentationTest {
         flowOf(
             SavingState.Idle,
             SavingState.Saving,
-            error("문서 저장 실패", preserved = null, settled = false),
-            error("문서 저장 실패", preserved = true, settled = true),
+            error(WRITE_FAILED, preserved = null, settled = false),
+            error(WRITE_FAILED, preserved = true, settled = true),
         ).toSaveFailurePresentations().test {
             assertEquals(SaveFailurePresentation.Hide, awaitItem())
             assertEquals(
-                SaveFailurePresentation.Show(message = composeSaveFailureMessage(error("문서 저장 실패", true, true)), actionable = true),
+                SaveFailurePresentation.Show(message = composeSaveFailureMessage(error(WRITE_FAILED, true, true)), actionable = true),
                 awaitItem(),
             )
             awaitComplete()
@@ -45,16 +47,16 @@ class SaveFailurePresentationTest {
      */
     @Test
     fun row2SustainedFailureDuringContinuousEditingEmitsOnce() = runTest {
-        val firstFailure = error("문서 저장 실패", preserved = true, settled = true, version = 1L)
-        val secondFailure = error("문서 저장 실패", preserved = true, settled = true, version = 2L)
-        val thirdFailure = error("문서 저장 실패", preserved = true, settled = true, version = 3L)
+        val firstFailure = error(WRITE_FAILED, preserved = true, settled = true, version = 1L)
+        val secondFailure = error(WRITE_FAILED, preserved = true, settled = true, version = 2L)
+        val thirdFailure = error(WRITE_FAILED, preserved = true, settled = true, version = 3L)
         flowOf(
             firstFailure, // 초기 확정 표출 확립
             SavingState.Saving,
-            error("문서 저장 실패", preserved = null, settled = false, version = 2L),
+            error(WRITE_FAILED, preserved = null, settled = false, version = 2L),
             secondFailure, // 편집분 v2 의 확정 재실패 — 문면 동일이라 Show 동등, 재방출 없음
             SavingState.Saving,
-            error("문서 저장 실패", preserved = null, settled = false, version = 3L),
+            error(WRITE_FAILED, preserved = null, settled = false, version = 3L),
             thirdFailure, // 편집분 v3 의 확정 재실패 — 동일
         ).toSaveFailurePresentations().test {
             assertEquals(
@@ -74,11 +76,11 @@ class SaveFailurePresentationTest {
      */
     @Test
     fun row3TapRetryFailureSameValueEmitsNothingAfterInitial() = runTest {
-        val settledFailure = error("문서 저장 실패", preserved = true, settled = true)
+        val settledFailure = error(WRITE_FAILED, preserved = true, settled = true)
         flowOf(
             settledFailure,
             SavingState.Saving,
-            error("문서 저장 실패", preserved = null, settled = false),
+            error(WRITE_FAILED, preserved = null, settled = false),
             settledFailure,
         ).toSaveFailurePresentations().test {
             assertEquals(
@@ -92,7 +94,7 @@ class SaveFailurePresentationTest {
     /** #4 — 저장 성공: 확정 실패 → Saving → Idle 은 Show 뒤 Hide 로 소거된다. */
     @Test
     fun row4SuccessAfterFailureEmitsHide() = runTest {
-        val settledFailure = error("문서 저장 실패", preserved = true, settled = true)
+        val settledFailure = error(WRITE_FAILED, preserved = true, settled = true)
         flowOf(
             settledFailure,
             SavingState.Saving,
@@ -117,7 +119,7 @@ class SaveFailurePresentationTest {
      */
     @Test
     fun row5TargetAbsentEmitsImmediateNonActionableShow() = runTest {
-        val targetAbsent = error("문서가 삭제되어 저장할 수 없습니다", preserved = null, settled = true)
+        val targetAbsent = error(TARGET_ABSENT, preserved = null, settled = true)
         flowOf(
             SavingState.Saving,
             targetAbsent,
@@ -136,8 +138,8 @@ class SaveFailurePresentationTest {
     /** #6 — 실패 원인 변화: 확정값이 바뀌면 문면 갱신 표출(교체)이 일어난다. */
     @Test
     fun row6FailureCauseChangeEmitsBothMessages() = runTest {
-        val first = error("문서 저장 실패", preserved = true, settled = true)
-        val second = error("문서가 삭제되어 저장할 수 없습니다", preserved = null, settled = true)
+        val first = error(WRITE_FAILED, preserved = true, settled = true)
+        val second = error(TARGET_ABSENT, preserved = null, settled = true)
         flowOf(first, second).toSaveFailurePresentations().test {
             assertEquals(
                 SaveFailurePresentation.Show(message = composeSaveFailureMessage(first), actionable = true),
@@ -160,13 +162,13 @@ class SaveFailurePresentationTest {
      */
     @Test
     fun row7ReFailureAfterSuccessReemitsSameValue() = runTest {
-        val firstFailure = error("문서 저장 실패", preserved = true, settled = true, version = 1L)
-        val secondFailure = error("문서 저장 실패", preserved = true, settled = true, version = 2L)
+        val firstFailure = error(WRITE_FAILED, preserved = true, settled = true, version = 1L)
+        val secondFailure = error(WRITE_FAILED, preserved = true, settled = true, version = 2L)
         flowOf(
             firstFailure,
             SavingState.Idle,
             SavingState.Saving,
-            error("문서 저장 실패", preserved = null, settled = false, version = 2L),
+            error(WRITE_FAILED, preserved = null, settled = false, version = 2L),
             secondFailure,
         ).toSaveFailurePresentations().test {
             assertEquals(
@@ -185,7 +187,7 @@ class SaveFailurePresentationTest {
     /** #5 의 음성 가드 — "null 접기 단독안"이었다면 무표출 회귀였을 TARGET_ABSENT 를 접지 않는다. */
     @Test
     fun targetAbsentIsNotFoldedAsUnsettledNull() = runTest {
-        val targetAbsent = error("문서가 삭제되어 저장할 수 없습니다", preserved = null, settled = true)
+        val targetAbsent = error(TARGET_ABSENT, preserved = null, settled = true)
         assertEquals(
             SaveFailurePresentation.Show(message = composeSaveFailureMessage(targetAbsent), actionable = false),
             projectSaveFailurePresentation(targetAbsent),
@@ -197,7 +199,7 @@ class SaveFailurePresentationTest {
     fun unsettledErrorProjectsToNull() = runTest {
         assertEquals(
             null,
-            projectSaveFailurePresentation(error("문서 저장 실패", preserved = null, settled = false)),
+            projectSaveFailurePresentation(error(WRITE_FAILED, preserved = null, settled = false)),
         )
     }
 
@@ -210,7 +212,7 @@ class SaveFailurePresentationTest {
      */
     @Test
     fun preservedFalseStillProjectsActionableShow() = runTest {
-        val preservationAlsoFailed = error("디스크 풀", preserved = false, settled = true)
+        val preservationAlsoFailed = error(NO_SPACE, preserved = false, settled = true)
         assertEquals(
             SaveFailurePresentation.Show(
                 message = composeSaveFailureMessage(preservationAlsoFailed),
@@ -229,11 +231,11 @@ class SaveFailurePresentationTest {
     fun saveFailureSuppressionIdentityOnlySettledErrorHasValue() = runTest {
         assertEquals(
             1L,
-            saveFailureSuppressionIdentity(error("문서 저장 실패", preserved = true, settled = true, version = 1L)),
+            saveFailureSuppressionIdentity(error(WRITE_FAILED, preserved = true, settled = true, version = 1L)),
         )
         assertEquals(
             null,
-            saveFailureSuppressionIdentity(error("문서 저장 실패", preserved = null, settled = false, version = 1L)),
+            saveFailureSuppressionIdentity(error(WRITE_FAILED, preserved = null, settled = false, version = 1L)),
         )
         assertEquals(null, saveFailureSuppressionIdentity(SavingState.Saving))
         assertEquals(null, saveFailureSuppressionIdentity(SavingState.Idle))
@@ -247,13 +249,17 @@ class SaveFailurePresentationTest {
      */
     @Test
     fun isManualSaveEnabledMatchesActionableRule() = runTest {
-        val settledActionable = error("문서 저장 실패", preserved = true, settled = true)
+        val settledActionable = error(WRITE_FAILED, preserved = true, settled = true)
         assertEquals(true, isManualSaveEnabled(settledActionable))
 
-        val targetAbsent = error("문서가 삭제되어 저장할 수 없습니다", preserved = null, settled = true)
+        val targetAbsent = error(TARGET_ABSENT, preserved = null, settled = true)
         assertEquals(false, isManualSaveEnabled(targetAbsent))
 
-        val unsettled = error("문서 저장 실패", preserved = null, settled = false)
+        val unsettled = error(WRITE_FAILED, preserved = null, settled = false)
         assertEquals(false, isManualSaveEnabled(unsettled))
     }
 }
+
+private val WRITE_FAILED = SaveFailureReason(SaveFailureKind.WRITE_FAILED, "IOException")
+private val TARGET_ABSENT = SaveFailureReason(SaveFailureKind.TARGET_ABSENT, null)
+private val NO_SPACE = SaveFailureReason(SaveFailureKind.INSUFFICIENT_STORAGE, "InsufficientStorageException")
