@@ -53,9 +53,9 @@ import java.util.UUID
  * 분류한다 — 공간 부족(errno `ENOSPC` · `EDQUOT`, 또는 메시지의 같은 토큰)이면
  * `InsufficientStorageException`, 그 밖이면 도메인 `IOException`(둘 다 원인 보존). writer 가
  * 던진 문서 예외 · 런타임 예외는 표준 입출력 예외가 아니라 그대로 나간다. 여유 공간을 따로
- * 검사하지 않는다 — 문서 크기는 스트림 직렬화라 쓰기 전에 알 수 없고, 쓰기 뒤 검사는 tmp 가
- * 이미 공간을 차지한 뒤의 여유와 비교해 저장할 수 있는 문서까지 공간 부족으로 실패시켰다
- * (ADR-0190)
+ * 검사하지 않는다 — 문서 크기는 스트림 직렬화라 쓰기 전에 알 수 없고, 쓰기 뒤에 검사하면
+ * tmp 가 이미 차지한 공간을 뺀 여유와 비교하게 되어 저장할 수 있는 문서까지 공간 부족으로
+ * 실패시킨다(ADR-0190)
  * 4. `Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)` 로 목적지를 원자 교체
  * (동일 파일시스템 내 rename — tmp 는 `cacheDir`, target 은 `filesDir` 로 디렉터리는
  * 다르지만 같은 앱 데이터 파티션이다. `ATOMIC_MOVE` 미지원 파일시스템에서는

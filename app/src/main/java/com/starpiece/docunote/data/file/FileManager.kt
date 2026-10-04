@@ -45,8 +45,9 @@ import java.io.OutputStream
  * 2단계의 fsync 가 확정하는 대상은 tmp 파일의 **내용**뿐이며, 목적지 디렉터리
  * 엔트리(rename 결과) 자체의 sync 는 수행하지 않습니다 — 디렉터리 엔트리 durability
  * 는 이 계약의 목표 밖입니다(과잉 주장 방지). fsync 실패(`SyncFailedException`)는
- * 다른 write 단계 예외와 동일하게 원형 전파합니다 — move 단계만 도메인
- * `IOException` 으로 wrap 하는 기존 매핑은 fsync 에 확장되지 않습니다.
+ * 쓰기 단계의 다른 표준 입출력 실패와 같은 분류를 탑니다 — 공간 부족으로 판별되면
+ * [InsufficientStorageException], 그 밖이면 도메인 [IOException] 입니다(`writeAtomic` 의
+ * "실패 시 동작"). fsync 전용 분기는 없습니다.
  *
  * # 콜백 패턴 채택 근거
  *

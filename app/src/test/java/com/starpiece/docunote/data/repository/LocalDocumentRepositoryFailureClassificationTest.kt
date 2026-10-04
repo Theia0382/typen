@@ -5,12 +5,15 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.exception.IOException as DomainIOException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import com.starpiece.docunote.domain.exception.SerializationException as DomainSerializationException
+import io.mockk.coEvery
+import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -31,6 +34,9 @@ import java.io.OutputStream
  * 저장 분류 계약(ADR-0190): 쓰기 · 동기화 단계의 표준 입출력 실패는 공간 부족이면
  * [InsufficientStorageException], 그 밖이면 도메인 `IOException` 이다 — "직렬화 오류" 가 아니다.
  * 직렬화기 자신의 직렬화 실패는 도메인 `SerializationException` 이다.
+ *
+ * 파일 포트가 그 계약을 어기고 표준 입출력 예외를 그대로 내보내도 저장소는 도메인 `IOException`
+ * 으로 감싼다 — 이 방어 갈래만 계약 밖 포트(mockk)로 잰다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -83,6 +89,32 @@ class LocalDocumentRepositoryFailureClassificationTest : BaseTest() {
         val thrown = captureSaveFailure(repository)
 
         assertThat(thrown).isInstanceOf(DomainSerializationException::class.java)
+    }
+
+    /** 포트 계약 밖 구현이 표준 입출력 예외를 그대로 내보내면 → 도메인 IOException, 원인 보존 */
+    @Test
+    fun saveDocument_portLeaksRawIoException_classifiedAsDomainIoExceptionPreservingCause() = runTest {
+        val port = mockk<FileManager>()
+        coEvery { port.writeAtomic(any(), any()) } throws java.io.IOException("raw port failure")
+        val repository = LocalDocumentRepository(port, object : DocumentSerializer {
+            override fun serialize(document: Document, output: OutputStream) = Unit
+            override fun deserialize(input: InputStream): Document = error("이 가드에서 쓰지 않는다")
+        })
+
+        var thrown: Throwable? = null
+        try {
+            repository.saveDocument(Document.createEmpty(), File(workDir, "port.dnote").absolutePath)
+        } catch (e: Throwable) {
+            thrown = e
+        }
+
+        assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+        // 코루틴 스택 추적 복원이 경계를 넘는 예외를 사본으로 바꿀 수 있어, 원인 보존은 사슬의 메시지로 잰다
+        val causeMessages = generateSequence(thrown) { it.cause?.takeIf { cause -> cause !== it } }
+            .take(8)
+            .map { it.message }
+            .toList()
+        assertThat(causeMessages).contains("raw port failure")
     }
 
     private fun repositoryThrowingOnSerialize(failure: () -> Throwable): LocalDocumentRepository =
