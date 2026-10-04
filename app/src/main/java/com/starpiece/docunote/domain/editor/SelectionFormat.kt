@@ -15,7 +15,8 @@ import com.starpiece.docunote.domain.document.model.textLength
  *
  * - [insertionBase] — 삽입 · 재입력의 base 서식. 선택 대체 프롤로그(editor Spec §4.1.4 참조),
  *   collapsed pending format 소비, 선택 중 새 페이지 첫 문단의 서식 원천(참고: editor Spec §20.3)
- *   세 소비처가 공유하는 base 산식 유일 소유자.
+ *   세 소비처가 공유하는 base 산식 유일 소유자. 아래 [summarize] 도 보이는 글자가 없는 범위의
+ *   균일 값으로 이 산식을 쓴다.
  * - [summarize] — 선택 범위의 필드별 서식 요약. 툴바 서식 표시(editor Spec §11.4.3)가 소비한다.
  *
  * `SelectionText` / `PageTextSelection` 과 같은 위치 · 가시성(`internal object`) — Domain

@@ -1021,7 +1021,7 @@ selection 의 anchor 와 focus 는 서로 다른 PermanentPage(흐름)에 속할
 
 흐름 경계는 `ExtendSelection` 의 강등 사유가 아닙니다. `ExtendSelection` 이 `ExecutionOutcome.NoOp` 을 돌리는 갈래는 둘뿐이며 둘 다 흐름 경계와 무관합니다 — target 자체가 해상되지 않는 경우(`MoveCursor` 와 같은 `resolveCursorTarget` 미해상), 그리고 anchor 의 문단이 어느 PermanentPage 에도 속하지 않는 경우(소비 시점 재해석에 실패한 식별자의 처분, [ADR-0031](/Docs/Decisions/ADR-0031-커서식별자계약과소비시점재해석))입니다.
 
-**소비 — 흐름별 구간**: 범위 소비자는 Document 순서로 정렬한 selection 을 흐름 구간(§22)으로 나눠 처리합니다. 분해 규칙은 `Document.flowSegmentsBetween` 하나가 정의합니다 — 시작 흐름은 시작점부터 흐름 끝까지, 사이 흐름은 전부, 끝 흐름은 흐름 머리부터 끝점까지이며, 문단이 없는 흐름은 건너뜁니다. 선택 하이라이트 산출(`LayoutEngine.resolveSelectionBounds`)과 편집 소비자가 이 분해를 공유합니다.
+**소비 — 흐름별 구간**: 범위 소비자는 Document 순서로 정렬한 selection 을 흐름 구간(§22)으로 나눠 처리합니다. 분해 규칙은 `Document.flowSegmentsBetween` 하나가 정의합니다 — 시작 흐름은 시작점부터 흐름 끝까지, 사이 흐름은 전부, 끝 흐름은 흐름 머리부터 끝점까지이며, 문단이 없는 흐름은 건너뜁니다. 선택 하이라이트 산출(`LayoutEngine.resolveSelectionBounds`), 편집 소비자, 툴바 서식 표시의 선택 범위 요약이 이 분해를 공유합니다.
 
 | 소비자 | 흐름 횡단 selection 의 처분 |
 |------|------|
@@ -1029,6 +1029,7 @@ selection 의 anchor 와 focus 는 서로 다른 PermanentPage(흐름)에 속할
 | 추출 — 복사·잘라내기의 텍스트 (§24.2) | 흐름 경계는 줄바꿈 1자, 문단이 없는 흐름은 기여 0 |
 | 범위 삭제 · 잘라내기 · 선택 대체 (§4.2.4 · §4.1.4) | 흐름마다 자기 구간만 지우고 흐름을 잇지 않는다 — PermanentPage · overlays · `pageSettings` 존치, 커서는 선택 시작점, reflow 1회, Undo 1단위 |
 | 서식 적용 (§4.3.1) | 흐름마다 자기 구간에 적용한다 — reflow 1회, Undo 1단위 |
+| 툴바 서식 표시 — 선택 범위 서식 요약 (§11.4.3) | 모든 흐름 구간의 보이는 글자를 한 요약으로 센다 — 흐름 경계와 문단이 없는 흐름은 기여 0 |
 | 전체 선택 (§24.8) | 걸친 시각 페이지 판정이 흐름 구간 위에서 이뤄진다 |
 | 페이지 단위 명령 (§8.1 · §8.6.4 · §8.7.1) | 대상은 선택 시작점 기준이다 — 페이지 삭제는 선택 인지 표시 페이지, LAYOUT 표시·적용과 새 페이지 삽입은 선택 시작점 소유 PermanentPage |
 
@@ -2332,7 +2333,7 @@ class EditorViewModel(
 
 `StateFlow.value =` 새 인스턴스 할당이 Compose 의 `collectAsStateWithLifecycle` 또는 `collectAsState` 로 자동 recomposition 트리거.
 
-Compose Canvas (EditorCanvas) 는 `document` / `cursor` / `selection` 세 StateFlow 를 구독하며, 변경 시 RenderingPipeline 을 통해 다시 그립니다 (RenderingPipeline 의 합성 알고리즘은 본 명세 범위 외). `selection` 은 `SelectionLayer` 하이라이트로 시각화됩니다 (§24.3). 미배선으로 남은 것은 selection-range 서식 derive 뿐입니다 (§11.4.3).
+Compose Canvas (EditorCanvas) 는 `document` / `cursor` / `selection` 세 StateFlow 를 구독하며, 변경 시 RenderingPipeline 을 통해 다시 그립니다 (RenderingPipeline 의 합성 알고리즘은 본 명세 범위 외). `selection` 은 `SelectionLayer` 하이라이트로 시각화됩니다 (§24.3). Editor 화면은 같은 `selection` 을 툴바 서식 표시 derive 의 입력으로도 씁니다 — 선택이 있으면 선택 범위 서식 요약을 표시합니다 (§11.4.3).
 
 ### 11.4 formattingViewState derive (EditorScreen internal function — 선택 범위 요약 · 커서 서식) [계약]
 
@@ -2376,7 +2377,7 @@ HOME 탭은 이 상태로 그리고, 토글은 `(TextFormatToggle, 표시의 반
 
 **요약의 값** (`TextFormatSummary`):
 - 일곱 문자 서식 필드(글꼴 · 크기 · 굵게 · 기울임 · 밑줄 · 취소선 · 색) 각각 — 센 Run 들이 모두 같으면 그 값, 하나라도 다르면 `null`(혼합). 일곱 필드가 모두 혼합이 되면 남은 Run 을 더 보지 않는다
-- `leading` — 범위의 첫 보이는 글자(Document 순서)의 서식. 혼합 색의 사용자 지정 편집 시작값이 쓴다. 시작점이 비어 있지 않은 문단의 끝인 다단락 선택에서 이 값은 삽입 base(§4.1.4 — 선택 앞 글자)와 다르다
+- `leading` — 범위의 첫 보이는 글자(Document 순서)의 서식. 혼합 색의 사용자 지정 편집 시작값이 쓴다. 시작 문단에 시작점 이후 글자가 없는 다단락 선택에서는 삽입 base(§4.1.4)와 원천이 갈려 값이 다를 수 있다 — 삽입 base 는 시작점이 비어 있지 않은 문단의 끝이면 선택 앞 글자, 빈 문단이면 그 문단의 carrier 이고, `leading` 은 어느 쪽이든 범위 안 첫 보이는 글자다
 - 범위에 보이는 글자가 하나도 없으면(문단 경계만 덮은 선택 등) 삽입 base `SelectionFormat.insertionBase` 를 일곱 필드의 균일 값이자 `leading` 으로 쓴다 — 그 선택 위에 타이핑하면 들어갈 서식
 - 끝점이 어느 PermanentPage 에도 해상되지 않으면 `null` — derive 는 cursor 서식(§11.4.2)으로 폴백한다
 
@@ -2390,7 +2391,7 @@ ViewModel 은 이 derive 에 관여하지 않는다(Composable derive 영역).
 
 collapsed-selection 상태에서 `pendingFormat` 이 non-null 이면 `deriveFormattingViewState` 는 cursor 위치의 base format(§11.4.2)에 pendingFormat 의 non-null field 를 overlay 하여 표시합니다. `TextFormatPatch.applyTo(base)` 는 base 에 patch 의 non-null field 만 적용한 새 `TextFormat` 을 반환합니다.
 
-pendingFormat 에는 누른 토글의 필드 하나만 쌓입니다(토글 · 크기 · 색 모두 단일 필드 패치 — `mergePendingFormat` 이 필드 단위로 누적). 그래서 대기 서식이 편집 재개 tap(§4.3.3.3)으로 다른 서식 위치까지 보존돼도, 그 위치의 base 에 누른 필드만 얹힌다.
+pendingFormat 에는 누른 필드만 쌓입니다 — 토글 · 크기 · 색 모두 그 필드 하나만 채운 패치를 보내고, `mergePendingFormat` 이 누를 때마다 그 필드를 필드 단위로 누적합니다. 그래서 대기 서식이 편집 재개 tap(§4.3.3.3)으로 다른 서식 위치까지 보존돼도, 그 위치의 base 에 누른 필드만 얹힌다.
 
 Toolbar 는 overlay 결과를 반영하므로, 사용자가 collapsed-selection 상태에서 굵게를 토글하면 Document 모델 변경 없이 굵게 버튼이 즉시 켜짐/꺼짐으로 전환됩니다.
 
@@ -2797,6 +2798,7 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | `EditorViewModel.textContextMenu` / `EditorViewModel.selectedText()` / `EditorViewModel.canSelectPageText()` / `EditorViewModel.collapseSelectionIfActive()` | 텍스트 컨텍스트 메뉴 신호 채널(dispatch 결과의 **selection·outcome** 파생·소거) / 선택 텍스트 질의(복사 소스) / 전체 선택 활성 질의(도메인 `canSelectPageText` 위임, 메뉴 표출 프레임 한정 pull) / `Caret` 1 회성 신호 소거 + 조건부 collapse dispatch — **명시 소거 트리거 전량**(§24.5)의 단일 진입점 (§24.4 · §24.2 · §24.5 · §24.8) | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:textContextMenu` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:selectedText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:canSelectPageText` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:collapseSelectionIfActive` |
 | `EditorViewModel.revealRequest` / `EditorViewModel.onRevealHandled()` | 되돌림 지점 노출 신호 채널 — `undo`/`redo` 결과의 `revealTarget`(§10.4)에 연속 번호를 붙여 단발 요청으로 방출하고, 소비자가 배치·강조를 마치면 `onRevealHandled()` 로 소진한다. 연속 번호·소진·문서 전환 폐기의 채널 계약 정본은 [renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §23.1 | `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:revealRequest` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:onRevealHandled` |
 | `ExecutionOutcome.isMoveCursorCoordinateUnresolvable()` | `MoveCursor(Coordinate)` 미해상 `NoOp` 판별 술어 — reason 문자열 비교의 유일 지점. §24.5 "여백 tap" ② 의 신호원이며 렌더러의 추종 제외 판별([renderer Spec](/Docs/Specs/renderer/docunote-renderer-spec) §20.1)이 `EditorViewModel.lastOutcome` 위에서 소비한다 | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:isMoveCursorCoordinateUnresolvable` |
+| `TextFormatToggle` · `TextFormatToggle.patch(enabled)` | 서식 토글 4종(굵게 · 기울임 · 밑줄 · 취소선)의 종류 어휘와 그 필드 하나만 `enabled` 로 채운 `TextFormatPatch`(나머지 필드 `null` — 보존). UI 조립의 HOME 탭 토글 콜백과 서식 토글 허브가 소비한다 (§11.4.1 · [UI 조립 Spec](/Docs/Specs/ui-assembly/docunote-ui-assembly-spec) §12.2) | `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:TextFormatToggle` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:patch` |
 
 ---
 
@@ -3162,7 +3164,6 @@ IME 기본 focus 소유자(§18.1)의 focus 보유와 독립된 **IME 세션 활
 
 **IME 중립 창은 텍스트 필드를 담지 않는다**. focus 없는 창 안의 텍스트 필드는 focus 표시를 얻고도 IME 타깃이 되지 못해, 사용자가 친 글자가 뒤의 문서 본문으로 들어간다 — 보이는 것과 실제가 어긋나는 상태이며 창 속성으로는 구제되지 않는다. 이 규범은 focus 를 갖지 않는 창(드롭다운 · §18.7 의 컨텍스트 메뉴)에 적용된다. 색상 코드 칸은 focus 를 갖는 색상 팔레트 모달 창 안에만 있다.
 
-
 **현재 색 없음(혼합)** — 색 선택 표면(인라인 프리셋 + 트리거 + 팝업 — 글자 색 · 펜 색 · 선 색 · 채우기 색 · 이미지 테두리 색 공통 컴포넌트)은 표시할 현재 색이 하나로 정해지지 않은 상태를 갖는다. HOME 글자 색이 선택 범위의 색이 섞였을 때(§11.4.3) 이 상태를 넘기며, 펜 · 도형 · 이미지 표면은 언제나 단일 색을 넘겨 이 상태가 되지 않는다. 이 상태에서 트리거는 색 원 대신 **정해진 색 없음 시각**(표면색 원 + outline + 좌하→우상 대각선 — 크기는 색 원과 같다)을 그리고 접근성 상태 설명 "여러 색" 을 단다(색이 있으면 상태 설명이 없다). 인라인 프리셋 · 팝업 격자 · 최근 행(§29.1) 어느 스와치도 선택으로 표시되지 않는다. 사용자 지정 색 편집(커스텀 색 편집 팝업)은 현재 색 대신 호출부가 주는 시작 색에서 시작한다 — HOME 은 선택 범위의 첫 보이는 글자 색, 다른 표면은 현재 색 그대로. 색을 고르면 범위 전체가 그 색이 되어 혼합이 끝난다. 결정 근거는 [ADR-0187](/Docs/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) 이 소유한다(트리거 = 현재 색 칩이라는 [ADR-0021](/Docs/Decisions/ADR-0021-색상선택표면하이브리드형식) 형식에 이 상태를 더한 확장).
 
 코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:ColorPaletteSelector` · `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPaletteSelector.kt:MIXED_COLOR_STATE_DESCRIPTION` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/ColorButton.kt:MixedSwatchVisual`
@@ -3510,14 +3511,14 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 재동기 (resync) | coordinator 버퍼를 빈 값으로 되돌려 모델과의 정합을 다시 세우는 동작 — 거부된 값 뒤(`resyncBufferToModel`) 또는 자기 dispatch 뒤 버퍼가 모델 커서 직전 텍스트의 접미가 아니게 된 뒤(§25.3) 발생하며, 재정합 직후 관측한 모델 상태로 기대 상태를 다시 기준선 잡는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resyncBufferToModel` |
 | 건전성 술어 (mapping health) | 도착한 IME 값의 편집 구간이 버퍼→모델 사상으로 안전하게 착지할 수 있는지 판정하는 순수 함수 — 버퍼 중간 편집·문단 경계 밖 제거·창 초과·커서 미해상을 거부 사유로 분류한다(§25.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:assessImeMappingHealth` |
 | 앱 발 재시작 (app-initiated restart) | coordinator 의 프로그래밍적 버퍼 대입(비어 있지 않던 버퍼를 비움)이 Compose `EditingBuffer` 와의 불일치를 만들어 유발하는 IME 세션 재시작 — 그 창의 IME 입력은 플랫폼이 무음 폐기한다(known limitation, §25.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:updateBuffer` |
-| 삽입 base | 선택 대체·재입력 시 새 Run 의 base 서식이자, 선택 중 새 페이지 삽입의 첫 문단 carrier 서식. 비-collapsed 는 **선택 첫 문자를 포함하는 길이>0 Run**(전방 경계 — 그 offset 이후 실 문자가 없으면 F 로 폴백)이며, 분리 지점 조회인 **승계 기준 F**(경계에서 직전 Run)와 값이 다를 수 있다 — 적용 범위는 선택 대체(§4.1.4)와 선택 중 새 페이지 첫 문단(§8.1) 두 경로 한정 | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase` |
+| 삽입 base | 선택 대체·재입력 시 새 Run 의 base 서식이자, 선택 중 새 페이지 삽입의 첫 문단 carrier 서식. 비-collapsed 는 **선택 첫 문자를 포함하는 길이>0 Run**(전방 경계 — 그 offset 이후 실 문자가 없으면 F 로 폴백)이며, 분리 지점 조회인 **승계 기준 F**(경계에서 직전 Run)와 값이 다를 수 있다 — 적용 범위는 선택 대체(§4.1.4)와 선택 중 새 페이지 첫 문단(§8.1) 두 경로, 그리고 보이는 글자가 없는 선택의 툴바 서식 표시(§11.4.3) 한정 | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase` |
 | 선택 범위 서식 요약 | 비-collapsed 선택 범위 안 보이는 글자(길이 > 0 Run)들의 문자 서식을 필드별로 요약한 값 — 필드마다 모두 같으면 그 값, 다르면 혼합(`null`), 그리고 범위 첫 보이는 글자의 서식(`leading`). 보이는 글자가 없으면 삽입 base 를 균일 값으로 쓴다. 툴바 서식 표시의 원천(§11.4.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:summarize` |
 | 혼합 (서식) | 선택 범위 서식 요약에서 한 필드의 값이 범위 안에서 둘 이상인 상태. 툴바는 토글 꺼짐 · 크기 빈 칸 · 색 "현재 색 없음" 으로 표시한다(§11.4.3 · §18.9, ADR-0187) | `app/src/main/java/com/starpiece/docunote/application/viewstate/FormattingViewState.kt:FormattingViewState` |
 | 선택 대체 프롤로그 | 비-collapsed selection 위 텍스트 변경 4명령(`InsertText`·`DeleteBackward`·`DeleteForward`·`InsertParagraphBreak`)의 dispatch 레벨 선행 범위 삭제(§4.1.4·§4.2.4) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:replaceSelectionIfNeeded` |
 | 표시 페이지 텍스트 범위 | 한 표시 페이지가 표시하는 owner flow 안 텍스트 구간을 `Selection` 으로 사상한 값(anchor = 시작, focus = 끝점 정규형, §24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` |
 | 끝점 정규형 | flow 끝형 `(size,0)` 과 문단 경계형 `(Q,0)` 을 직전 문단 끝 `Cursor` 로 접는 규칙 — 문단 break 를 범위 밖에 둔다(§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:rangeOf` |
 | 선택 인지 표시 페이지 | 선택이 있으면 그 선택이 시작된 지점(Document 순서 시작점), collapsed 면 커서 — 두 갈래 모두 표시 페이지는 소비 시점 산출이다. 전체 선택의 한 장 갈래(§24.8)·페이지 삭제·삭제 확인 게이팅(§8.7.1·§8.7.7)이 공유하는 단일 합성 지점. 같은 기준점의 소유 PermanentPage 는 LAYOUT 표시·적용과 새 페이지 삽입의 대상이다(§8.6.4 · §8.1) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:resolveDisplayPageId` · `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:anchorOwner` |
-| 흐름 구간 | Document 순서로 정렬한 selection 범위가 한 흐름(PermanentPage) 안에서 차지하는 부분 — 시작 흐름은 시작점부터 흐름 끝까지, 사이 흐름은 전부, 끝 흐름은 흐름 머리부터 끝점까지이며 문단이 없는 흐름은 구간을 만들지 않는다. 선택 하이라이트 산출과 범위 편집 소비자(추출·삭제·서식·전체 선택)가 공유하는 분해 단위다(§6.3) | `app/src/main/java/com/starpiece/docunote/domain/document/FlowSegments.kt:flowSegmentsBetween` · `:FlowSegment` |
+| 흐름 구간 | Document 순서로 정렬한 selection 범위가 한 흐름(PermanentPage) 안에서 차지하는 부분 — 시작 흐름은 시작점부터 흐름 끝까지, 사이 흐름은 전부, 끝 흐름은 흐름 머리부터 끝점까지이며 문단이 없는 흐름은 구간을 만들지 않는다. 선택 하이라이트 산출, 범위 편집 소비자(추출·삭제·서식·전체 선택), 툴바 서식 표시의 선택 범위 요약(§11.4.3)이 공유하는 분해 단위다(§6.3) | `app/src/main/java/com/starpiece/docunote/domain/document/FlowSegments.kt:flowSegmentsBetween` · `:FlowSegment` |
 | 걸친 페이지 | selection 이 텍스트를 걸친 시각 페이지(PermanentPage 자신 또는 그 자식 EphemeralPage) — 흐름 구간과 그 장의 텍스트 범위(끝점 정규형)가 문서 위치 순서로 겹치면 걸친 것이다. 장 안의 문단 break 만 덮어도 걸치고, 장의 마지막 글자 뒤에서 시작하는 구간은 그 장에 걸치지 않으며, 흐름 경계만 덮은 selection 은 어느 장에도 걸치지 않는다. 두 장 이상이면 전체 선택이 걸친 장 전부로 넓어진다(§24.8) | `app/src/main/java/com/starpiece/docunote/domain/editor/PageTextSelection.kt:spannedRange` |
 | IME 세션 활성 / 비활성 | invisible `BasicTextField` 의 `readOnly` 로 토글되는 축(§18.8) — focus 보유와는 독립이며, 활성일 때만 caret 이 그려지고 문자 입력·소프트 키보드가 성립한다. 소프트 키보드 하강 · 앱 전환 · 편집형 필드 진입 · 색상 팔레트 모달 창 열림에서 비활성으로 떨어지고, §18.9 의 IME 중립 표면 조작은 이 축을 건드리지 않는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(`imeSessionActive`) |
 | 커서 비의존 명령 | 세션 비활성 중에도 위임(Delegate)되는 5종 — Undo·Redo·PageNavigate(PageUp/Down)·JumpFirstPage·JumpLastPage(Ctrl+Home/End). 실행이 현재 caret 위치를 참조하지 않는다는 성질을 공유한다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveInactiveSessionKeyDisposition` |
@@ -3708,13 +3709,13 @@ long-press 실행의 `InputMode` 무게이팅, 히트 해상 실패 시의 무di
 
 흐름 경계를 줄바꿈으로 적으므로, 흐름을 넘는 범위를 잘라내 같은 자리에 붙여 넣으면 원래 구조로 돌아오지 않는다 — 일반 텍스트 클립보드는 흐름 경계를 싣지 못해 붙여넣기(§4.1.4 선택 대체)가 끝 흐름의 텍스트를 시작 흐름 안의 새 문단으로 넣는다.
 
-**흐름 구간 분해 소유**: selection 범위를 흐름 구간으로 나누는 규칙은 `Document.flowSegmentsBetween`(`domain/document`) 하나가 정의한다 — 정렬은 하지 않고 Document 순서로 정렬된 두 점을 받으며, 어느 끝점이든 소유 PermanentPage 로 해상되지 않거나 두 점이 역순이면 `null` 이다. 구간의 char offset 은 범위 검사 없이 실리고, 범위 밖 offset 의 처분(추출 clamp · 삭제 NoOp · 화면 좌표 clamp)은 소비자 정책이다. 소비자는 `LayoutEngine` 의 선택 하이라이트 산출, 본 절의 추출, `DeleteSelection`(§4.2.4), 두 서식 명령(§4.3), 걸친 페이지 판정(§24.8)이다.
+**흐름 구간 분해 소유**: selection 범위를 흐름 구간으로 나누는 규칙은 `Document.flowSegmentsBetween`(`domain/document`) 하나가 정의한다 — 정렬은 하지 않고 Document 순서로 정렬된 두 점을 받으며, 어느 끝점이든 소유 PermanentPage 로 해상되지 않거나 두 점이 역순이면 `null` 이다. 구간의 char offset 은 범위 검사 없이 실리고, 범위 밖 offset 의 처분(추출 clamp · 삭제 NoOp · 화면 좌표 clamp)은 소비자 정책이다. 소비자는 `LayoutEngine` 의 선택 하이라이트 산출, 본 절의 추출, `DeleteSelection`(§4.2.4), 두 서식 명령(§4.3), 걸친 페이지 판정(§24.8), 툴바 서식 표시의 선택 범위 서식 요약(§11.4.3)이다.
 
 **default body 를 두지 않는다.** 무동작 fallback 은 복사가 빈 문자열을 싣는 침묵 결함이 되므로, 구현체가 이 멤버를 반드시 채우도록 추상 멤버로 남긴다(§13.1 `rebindLayoutEngine` 과 같은 근거).
 
 **정렬 helper 소유**
 
-`orderSelectionByDocumentPosition(document, selection): OrderedSelection` 과 그 보조 `absoluteParagraphIndex` 는 `domain/editor/SelectionOrdering.kt` 가 소유하는 **selection 문서 순서 정렬의 단일 SSoT** 다. anchor / focus 의 문서 순서 비교는 `Document.pages` 안 `PermanentPage.flow.paragraphs` 의 문단 index 누적으로 수행한다. 소비자는 여덟이다 — `EditorEngine.querySelectionBounds`, 본 절의 추출, 화면이 선택 기하를 질의하기 전 수행하는 정규화(§24.3), `AlignSelectionFocus` 의 역할 정렬(§24.9), `orderSelectionEndpoints`(§4.2.4 `DeleteSelection` 과 §4.3 서식 적용이 쓰는 owner 해상 전 정렬), `SelectionFormat.insertionBase`(§4.1.4 삽입 base 서식), 그리고 `PageTextSelection.anchorPoint` 와 `PageTextSelection.isFullySelected`(§24.8 대상 페이지 권위·전부 선택 판정). `PageTextSelection.spannedRange`(§24.8 걸친 페이지 판정)는 아래 null 전파 변형을 직접 쓴다. 화면 정규화 소비자(§24.3)가 필수인 이유는 `LayoutEngine.resolveSelectionBounds` 가 역순 입력에 빈 결과를 돌려주고 정상화 책임을 Editor 영역으로 명시하기 때문이다. `orderSelectionEndpoints` 는 이 SSoT 를 감싸는 **null 강등 래퍼(위임)** 위상이다 — 동일 문단 안 selection 은 owner 해상 없이 charOffset 만 비교해 단축하고(owner 해상은 이 갈래에서 수행되지 않으므로 호출자가 그 사실을 알고 별도로 검사해야 한다), 다른 문단 selection 은 SSoT 의 null 전파 변형 `orderSelectionByDocumentPositionOrNull`(양 끝점의 `absoluteParagraphIndex` 를 한 번씩만 구해 하나라도 미해상이면 `null`)에 위임한다 — 새 정렬 알고리즘도 null 검사용 index 재계산도 두지 않는다.
+`orderSelectionByDocumentPosition(document, selection): OrderedSelection` 과 그 보조 `absoluteParagraphIndex` 는 `domain/editor/SelectionOrdering.kt` 가 소유하는 **selection 문서 순서 정렬의 단일 SSoT** 다. anchor / focus 의 문서 순서 비교는 `Document.pages` 안 `PermanentPage.flow.paragraphs` 의 문단 index 누적으로 수행한다. 소비자는 여덟이다 — `EditorEngine.querySelectionBounds`, 본 절의 추출, 화면이 선택 기하를 질의하기 전 수행하는 정규화(§24.3), `AlignSelectionFocus` 의 역할 정렬(§24.9), `orderSelectionEndpoints`(§4.2.4 `DeleteSelection` 과 §4.3 서식 적용이 쓰는 owner 해상 전 정렬), `SelectionFormat.insertionBase`(§4.1.4 삽입 base 서식), 그리고 `PageTextSelection.anchorPoint` 와 `PageTextSelection.isFullySelected`(§24.8 대상 페이지 권위·전부 선택 판정). `PageTextSelection.spannedRange`(§24.8 걸친 페이지 판정)와 `SelectionFormat.summarize`(§11.4.3 선택 범위 서식 요약)는 아래 null 전파 변형을 직접 쓴다. 화면 정규화 소비자(§24.3)가 필수인 이유는 `LayoutEngine.resolveSelectionBounds` 가 역순 입력에 빈 결과를 돌려주고 정상화 책임을 Editor 영역으로 명시하기 때문이다. `orderSelectionEndpoints` 는 이 SSoT 를 감싸는 **null 강등 래퍼(위임)** 위상이다 — 동일 문단 안 selection 은 owner 해상 없이 charOffset 만 비교해 단축하고(owner 해상은 이 갈래에서 수행되지 않으므로 호출자가 그 사실을 알고 별도로 검사해야 한다), 다른 문단 selection 은 SSoT 의 null 전파 변형 `orderSelectionByDocumentPositionOrNull`(양 끝점의 `absoluteParagraphIndex` 를 한 번씩만 구해 하나라도 미해상이면 `null`)에 위임한다 — 새 정렬 알고리즘도 null 검사용 index 재계산도 두지 않는다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngine.kt:extractSelectedText` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:extractSelectedText` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionText.kt:extract` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPosition` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:orderSelectionByDocumentPositionOrNull` · `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionOrdering.kt:absoluteParagraphIndex` · `app/src/main/java/com/starpiece/docunote/domain/editor/EditorEngineImpl.kt:orderSelectionEndpoints` · `app/src/main/java/com/starpiece/docunote/domain/document/FlowSegments.kt:flowSegmentsBetween`
 
