@@ -18,23 +18,24 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  * 3. 남은 영역의 길이 비교:
  *    - newText 영역 > 0 + oldText 영역 = 0 → [InsertText].
  *    - oldText 영역 > 0 + newText 영역 = 0 → [DeleteBackward] (count = oldDiff.length).
- *    - oldText 영역 > 0 + newText 영역 > 0 → [Replace] — 단순 path
- *      (DeleteBackward count + InsertText 결합) 매핑.
+ *    - oldText 영역 > 0 + newText 영역 > 0 → [Replace] — 커서 앞 대체 명령 하나로 매핑.
  *    - 둘 다 0 → [NoChange] (oldText == newText 의 빠른 종결).
  *
  * # 한글 IME composing 처리
  * - Compose framework 의 BasicTextField 는 IME composing 도중 매 onValueChange 에서
  *   `newValue.composition` 이 non-null 인 상태로 newValue.text 를 dispatch.
  * - 본 helper 는 newValue.text 단순 diff 만 수행 — composing interim 도 [InsertText] /
- *   [DeleteBackward] / [Replace] 로 매핑됨 (정밀 한글 IME composition 처리는 현재 미지원).
+ *   [DeleteBackward] / [Replace] 로 매핑된다. 조합 갱신(자모 → 음절, 예: "ㄱ" → "가")은 [Replace] 이고,
+ *   대체된 글자의 서식을 잇는 커서 앞 대체 명령([EditorCommand.ReplaceTextBeforeCursor]) 하나가 된다.
  * - 한글 IME 의 commit 시점은 composition end + onValueChange final — 본 helper 의 매핑은
  *   동일 path (text 변경 자체가 매번 dispatch).
  *
  * # invariant
  * - I-DIFF1: `computeImeTextDiff(s, s) == NoChange` — 항등 변환 시 NoChange.
- * - I-DIFF2: `computeImeTextDiff(old, new).toEditorCommands()` 는 항상 0 ~ N 개의 단일 char
- *   영향 EditorCommand sealed 자식만 산출 (Replace 는 내부적으로 DeleteBackward + InsertText
- *   2개 산출).
+ * - I-DIFF3: `computeImeTextDiff(old, new).toEditorCommands()` 는 0 ~ N 개의 [EditorCommand] 를
+ *   산출한다 — 삽입은 [EditorCommand.InsertText] 1개, 삭제는 단일 char 삭제 × count, 대체는
+ *   [EditorCommand.ReplaceTextBeforeCursor] 1개(삽입 문자열이 비어 있는 안전망 갈래만
+ *   [EditorCommand.DeleteBackward] × removedCount).
  *
  * # 위치 정보의 소유
  * - 변경 영역의 위치 정보(공통 prefix/suffix 길이)의 소유자는 [computeImeEditSpan] 이고,
@@ -78,8 +79,9 @@ sealed interface ImeTextDiff {
     /**
      * 텍스트 치환 — oldDiff / newDiff 가 모두 비어 있지 않은 케이스 (e.g. "abc" → "axc").
      *
-     * 단순 path 로 [DeleteBackward] + [InsertText] 결합 매핑한다.
-     * 정밀 단일 ReplaceText sealed 자식은 현재 미지원.
+     * [toEditorCommands] 가 커서 앞 대체 명령([EditorCommand.ReplaceTextBeforeCursor]) 하나로 매핑한다 —
+     * 지우기와 넣기를 한 명령으로 보내야 대체된 글자의 서식이 새 글자로 이어지고, 대기 서식이 삭제
+     * 해제 규칙에 걸리지 않는다.
      *
      * @property removedCount 삭제될 char 수 (oldDiff.length).
      * @property insertedText 삽입될 문자열 (newDiff).
@@ -218,7 +220,8 @@ fun computeImeTextDiff(oldText: String, newText: String): ImeTextDiff =
  * | [ImeTextDiff.InsertText]          | `[InsertText(text)]`                                              |
  * | [ImeTextDiff.DeleteBackward]      | `[DeleteBackward, DeleteBackward, ... ] × count`                  |
  * | [ImeTextDiff.DeleteForward]       | `[DeleteForward, DeleteForward, ... ] × count`                    |
- * | [ImeTextDiff.Replace]             | `[DeleteBackward × removedCount, InsertText(insertedText)]`       |
+ * | [ImeTextDiff.Replace]             | `[ReplaceTextBeforeCursor(removedCount, insertedText, null)]`     |
+ * | [ImeTextDiff.Replace] (삽입 빈 문자열 — 안전망) | `[DeleteBackward × removedCount]`                 |
  * | [ImeTextDiff.NoChange]            | `[]` (empty list — dispatch 0 정합)                              |
  *
  * # count > 1 의 DeleteBackward batch
@@ -233,18 +236,17 @@ fun computeImeTextDiff(oldText: String, newText: String): ImeTextDiff =
  * `ImeTextDiff.NoChange.toEditorCommands() == emptyList()` — dispatch 0 정합. 호출 측에서
  * `forEach` 호출 시 자연스럽게 no-op.
  *
- * @return 본 [ImeTextDiff] 가 매핑된 [EditorCommand] 리스트 (순서 보존 — DeleteBackward 이후
- *   InsertText 의 Replace path 정합).
+ * @return 본 [ImeTextDiff] 가 매핑된 [EditorCommand] 리스트 (dispatch 순서 그대로).
  */
 fun ImeTextDiff.toEditorCommands(): List<EditorCommand> = when (this) {
     is ImeTextDiff.InsertText -> listOf(EditorCommand.InsertText(text))
     is ImeTextDiff.DeleteBackward -> List(count) { EditorCommand.DeleteBackward }
     is ImeTextDiff.DeleteForward -> List(count) { EditorCommand.DeleteForward }
-    is ImeTextDiff.Replace -> buildList {
-        repeat(removedCount) { add(EditorCommand.DeleteBackward) }
+    is ImeTextDiff.Replace ->
         if (insertedText.isNotEmpty()) {
-            add(EditorCommand.InsertText(insertedText))
+            listOf(EditorCommand.ReplaceTextBeforeCursor(removedCount, insertedText, overrideFormat = null))
+        } else {
+            List(removedCount) { EditorCommand.DeleteBackward }
         }
-    }
     ImeTextDiff.NoChange -> emptyList()
 }

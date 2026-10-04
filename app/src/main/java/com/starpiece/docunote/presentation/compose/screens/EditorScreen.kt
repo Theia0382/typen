@@ -2482,8 +2482,8 @@ internal fun handleEditorPreviewKey(
     // Composing commit guard — 편집형 양보 claim 보유자가 focus 를 쥔 상태에서는 건너뛴다
     //   (문서 편집 상태가 아니므로 문서 composing buffer 를 건드릴 이유가 없다 — 부수효과 0
     //   원칙). composing 중 MoveCursor 가 EditorEngine 커서를 이동시키면, 이후 IME 의 composing
-    //   갱신이 ImeTextDiff.Replace → DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
-    //   char 를 삭제하여 데이터 손상이 발생할 수 있다. bare Home/End 는 두 번째 조건
+    //   갱신이 ImeTextDiff.Replace(커서 앞 대체)를 산출할 때 composing buffer 가 아닌 다른
+    //   char 를 대체하여 데이터 손상이 발생할 수 있다. bare Home/End 는 두 번째 조건
     //   ([bareOnlyComposingGuardKeys])으로만 확정한다 — Ctrl+Home/End(뷰포트 페이지 전환)는
     //   조합을 건드리지 않는다(Home/End 는 8 원소 [navigationOrControlKeys] 에 들지 않는다).
     if (!editableFieldFocused &&

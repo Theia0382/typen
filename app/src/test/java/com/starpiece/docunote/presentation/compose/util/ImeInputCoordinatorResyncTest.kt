@@ -527,11 +527,10 @@ class ImeInputCoordinatorResyncTest {
 
         // ⑤ dispatch 열 — 재동기가 buffer 를 비우면 값 2 가 빈 버퍼 기준 순수 삽입으로 오판된다.
         assertEquals(
-            "대체 dispatch 열은 자모 삽입 → 치환(DeleteBackward+InsertText) 이어야 한다",
+            "대체 dispatch 열은 자모 삽입 → 치환(커서 앞 대체 1개) 이어야 한다",
             listOf(
                 EditorCommand.InsertText("ㄱ"),
-                EditorCommand.DeleteBackward,
-                EditorCommand.InsertText("가"),
+                EditorCommand.ReplaceTextBeforeCursor(removedCount = 1, text = "가", overrideFormat = null),
             ),
             dispatched
         )

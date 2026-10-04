@@ -8,6 +8,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.TextFormatPatch
 
 /**
  * invisible `BasicTextField` 의 IME composing/commit buffer 를 보유하는 state-holder.
@@ -35,6 +36,9 @@ import com.starpiece.docunote.domain.editor.EditorCommand
  *   세워진다.
  * - [resetBuffer] 는 buffer 를 빈 [TextFieldValue] 로 [updateBuffer] 대입하기 **전에** 현재
  *   staging 을 캡처해 대입 뒤 [expectedEcho] 로 무장하고, [observeModel] 로 재기준선을 남긴다.
+ * - [applyFormatToComposition] 은 조합 중이면 조합 중인 글자(모델의 커서 앞 N자)에 툴바 서식을
+ *   곧바로 입히는 명령을 [dispatch] 하고 재기준선을 다시 잡는다 — buffer 는 쓰지 않는다(텍스트가
+ *   바뀌지 않으므로). 판정은 [compositionFormatLength] 가 한다.
  *
  * # 모델 관측 재동기
  *
@@ -235,6 +239,39 @@ internal class ImeInputCoordinator(
         updateBuffer(TextFieldValue(""))
         expectedEcho = armed
         expectedModel = observeModel().toExpectation()
+    }
+
+    /**
+     * 조합 중 툴바 서식 변경 — 조합 중이면 조합 중인 글자에 [patch] 를 곧바로 입히고 `true`, 아니면 `false`.
+     *
+     * 조합 중인 글자를 선택된 텍스트처럼 다룬다(editor Spec §4.3.3.5). [compositionFormatLength] 가
+     * 지금 버퍼 · 직전 재기준선 · 지금 관측으로 조합 구간 길이를 판정하고, 성립하면
+     * [EditorCommand.ApplyTextFormatToPrecedingText] 를 [dispatch] 한 뒤 [observeModel] 로 재기준선을
+     * 다시 잡는다. 서식 적용으로 문서 세대가 올라가므로, 재기준선을 다시 잡지 않으면 이어지는 조합
+     * 갱신(제거 동반)이 "밖에서 바뀐 모델" 로 거부되어 조합이 깨진다. 판정이 직전 재기준선과 관측의
+     * 일치를 요구하므로, 다시 잡는 재기준선이 전진시키는 것은 이 자기 dispatch 의 문서 세대뿐이다.
+     *
+     * buffer 는 쓰지 않는다 — 텍스트가 바뀌지 않으므로 [updateBuffer] 를 거치지 않고, 기대 에코 ·
+     * staging 도 건드리지 않는다.
+     *
+     * `false` 를 받은 호출자는 서식 변경을 선택 범위 · 대기 서식 경로로 보낸다.
+     *
+     * @param patch 적용할 서식 패치 — 바꾼 필드 하나만 채운다.
+     * @return 조합 구간에 적용했으면 `true`.
+     */
+    fun applyFormatToComposition(patch: TextFormatPatch): Boolean {
+        val length = compositionFormatLength(bufferValue, expectedModel, observeModel())
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "applyFormatToComposition: applies=${length != null} length=${length ?: 0} " +
+                    "composing=${bufferValue.composition != null} bufferLen=${bufferValue.text.length}"
+            )
+        }
+        if (length == null) return false
+        dispatch(EditorCommand.ApplyTextFormatToPrecedingText(length, patch))
+        expectedModel = observeModel().toExpectation()
+        return true
     }
 
     /**
