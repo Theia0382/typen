@@ -619,7 +619,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 | 하드웨어 키 | 공통 조상 Box → 배치 모드 Esc → 비활성 세션 키 처분 → `handleEditorPreviewKey` | `dispatch` · 페이지 점프 요청(명령이 아니다 — §15.2) · 클립보드 host · IME coordinator 의 조합 확정 · 버퍼 초기화(§13.4) |
 | IME | IME 통로 필드 값 변경 → IME coordinator | 판정이 dispatch 일 때만 `dispatch`([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §2.3.3) |
 | 포인터 | 입력 어댑터 → 제스처 엔진 판정 → 액션 실행 | `dispatch` · 손글씨 · 도형 ViewModel · element 조작 묶음 · 뷰포트 writer · 배치 콜백(이미지 ViewModel 배치 API — §11.2) — 액션별 실행처는 [Gesture Spec](/Docs/Specs/gesture/docunote-gesture-spec) §7.1 |
-| 툴바 | 탭 입력 → 툴바 패널 → Editor 화면 허브(§12.2) | `dispatch` · 내부에서 dispatch 하는 ViewModel 메서드 · 보조 ViewModel 메서드 · Editor 화면 지역 상태 · 앱 수명 보유자(최근 사용 색 기록 — 기록 콜백은 허브를 거치지 않고 호스트 파라미터가 툴바 패널로 통과한다) |
+| 툴바 | 탭 입력 → 툴바 패널 → Editor 화면 허브(§12.2) | `dispatch` · 내부에서 dispatch 하는 ViewModel 메서드 · IME coordinator 의 조합 구간 서식 적용(서식 · 크기 · 색 허브가 조합 중일 때 — §13.4) · 보조 ViewModel 메서드 · Editor 화면 지역 상태 · 앱 수명 보유자(최근 사용 색 기록 — 기록 콜백은 허브를 거치지 않고 호스트 파라미터가 툴바 패널로 통과한다) |
 | 컨텍스트 메뉴 | 메뉴 항목 → Editor 화면 허브 | 클립보드 host · `dispatch` · 선택 접기 · 보조 ViewModel 메서드 |
 | 앱 바 | 호스트 결선 | 편집 ViewModel `undo` · `redo`(내부 dispatch) · 즉시 저장 · PDF 내보내기 |
 | 클립보드 host | Activity 구현(§4.5) | `dispatch` |
@@ -691,7 +691,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 
 코드 대응(대표 앵커 — IME coordinator · Editor 화면): `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:ImeInputCoordinator` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`
 
-IME 판정과 불변식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §2.3.3(값 변경 판정 사슬) · §9.3(조합 확정 가드) · §18(focus · IME 세션) · §25(배치 경계 · 버퍼 정합)가 규정한다. 본 절은 그 구성 요소를 누가 어디에 보유하고 어디서 결선하는지를 규정한다.
+IME 판정과 불변식은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §2.3.3(값 변경 판정 사슬) · §9.3(조합 확정 가드) · §18(focus · IME 세션) · §25(배치 경계 · 버퍼 정합) · §31(IME 대체 · 조합 구간 서식 적용)이 규정한다. 본 절은 그 구성 요소를 누가 어디에 보유하고 어디서 결선하는지를 규정한다.
 
 ### 13.1 구성 요소와 소유 [계약]
 

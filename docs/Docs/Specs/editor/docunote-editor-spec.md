@@ -179,7 +179,7 @@ fun ImeTextDiff.toEditorCommands(): List<EditorCommand>
 
 **invariant**:
 - I-DIFF1: `computeImeTextDiff(s, s) == NoChange`.
-- I-DIFF3: `toEditorCommands()` 는 0 ~ N 개의 `EditorCommand` 를 산출한다 — 삽입은 `InsertText` 1개, 삭제는 단일 char 삭제 × count, 대체는 커서 앞 대체 `ReplaceTextBeforeCursor` 1개(삽입 문자열이 빈 안전망 갈래만 `DeleteBackward` × removedCount). 대체를 한 명령으로 보내야 대체된 글자의 서식이 새 글자로 이어지고 대기 서식이 사용자 삭제 해제 규칙(§4.3.3.3)에 걸리지 않는다(§31, [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용)). (I-DIFF2 "단일 char 영향 명령만 산출" 은 폐기 — ID 재사용 금지.)
+- I-DIFF3: `toEditorCommands()` 는 0 ~ N 개의 `EditorCommand` 를 산출한다 — 삽입은 `InsertText` 1개, 삭제는 단일 char 삭제 × count, 대체는 커서 앞 대체 `ReplaceTextBeforeCursor` 1개(삽입 문자열이 빈 안전망 갈래만 `DeleteBackward` × removedCount). 대체를 한 명령으로 보내야 대체된 글자의 서식이 새 글자로 이어지고 대기 서식이 사용자 삭제 해제 규칙(§4.3.3.3)에 걸리지 않는다(§31, [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용)).
 
 #### 2.3.3 onValueChange dispatch chain (ImeInputCoordinator 경유) [계약]
 
@@ -3054,8 +3054,8 @@ selection 이 흐름(PermanentPage) 경계를 넘을 수 있는지는 정책 설
 | [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) | 색상 팔레트 스포이드 — 효과 없는 문서 색 · 팔레트 창 안 세 번째 카드 · 페이지만 · 끌기와 돋보기 · 고른 뒤 격자 복귀 · 최근 색 기록 | §18.9 스포이드 카드 항목(원천 · 표시 · 고르기 입력 · 적용 · 복귀 · 취소)과 창 · 세 카드 문면, §24.5 편집형 claim 획득 행의 서식 표면 열거와 back 행의 스포이드 카드 처분(팝업으로 한 단계), §29.3 기록 대상 셋째 행, §29.1 의 "스포이드" 항목, §22 의 스포이드 카드 · 세 카드 용어의 결정 근거 — [ADR-0153](/Docs/Decisions/ADR-0153-색상팔레트두팝업의창모달과팔레트IME중립철회) 1 · 2 · 3 · 9 · 10 · 11항(스포이드 카드에 한해)과 [ADR-0147](/Docs/Decisions/ADR-0147-색상팔레트최근사용색의절닫힘기록과앱전역RGB목록) 5항을 부분 대체한다 — 고르기 입력의 "다른 포인터는 버린다" 는 [ADR-0175](/Docs/Decisions/ADR-0175-스포이드고르기도중두번째포인터가닿은제스처의무효) 가 두 번째 포인터가 닿은 gesture 의 무효로 바꾼다(부분 대체) |
 | [ADR-0175](/Docs/Decisions/ADR-0175-스포이드고르기도중두번째포인터가닿은제스처의무효) | 스포이드 고르기 도중 두 번째 포인터가 닿은 제스처의 무효 | §18.9 스포이드 카드 고르기 입력의 두 번째 포인터 처분(그 gesture 는 고르기가 아니다 — 돋보기를 거두고 카드에 남으며 모든 포인터가 떨어진 뒤 다시 고른다)과 §22 스포이드 카드 용어의 결정 근거 — [ADR-0173](/Docs/Decisions/ADR-0173-색상팔레트스포이드의효과없는문서색과팔레트창안카드) 5항의 "그 동안 다른 포인터는 버린다" 를 부분 대체한다 |
 | [ADR-0187](/Docs/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) | 선택 범위 서식의 툴바 표시와 혼합 규칙 — 범위 요약 · 섞이면 토글 꺼짐 · 크기 빈 칸 · 색 정해진 색 없음, 토글은 한 필드 | §11.4 툴바 서식 표시(선택 범위 요약 · 혼합 사상 · 단일 필드 토글)와 §18.9 공유 색 선택 표면의 "현재 색 없음" 상태의 결정 근거 |
-| [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | §31 전체(I-EE11 대체 서식 승계 · I-EE12 조합 구간 판정 · 재기준선), §2.3.2 I-DIFF3, §4.3.3.2 대체 명령의 대기 서식 소비, §4.3.3.3 해제 표, §4.3.3.5 조합 중 서식 변경(팔레트 창 색은 다음 입력부터), §25.3 재기준선 지점 ③ 의 결정 근거 |
 | [ADR-0188](/Docs/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | §12.1 `I-EE10` · §12.2 의 결정 근거 — 화면 이탈 flush 의 `runBlocking` 동기 저장을 유지하고(비동기화 · 대기 상한은 기각), 그 대기가 반드시 끝나도록 저장 사슬의 두 잠금(자동 저장 `saveMutex` · Library 저장소 잠금)의 획득 대기 · 보유 · 해제를 잠금 소유자가 Main 밖 디스패처에서 실행한다 |
+| [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | §31 전체(I-EE11 대체 서식 승계 · I-EE12 조합 구간 판정 · 재기준선), §2.3.2 I-DIFF3, §4.3.3.2 대체 명령의 대기 서식 소비, §4.3.3.3 해제 표, §4.3.3.5 조합 중 서식 변경(팔레트 창 색은 다음 입력부터), §25.3 재기준선 지점 ③ 의 결정 근거 |
 
 ---
 
@@ -3556,7 +3556,7 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | IME 배치 경계 (batch boundary) | IME 가 여러 편집 명령을 `beginBatchEdit`~`endBatchEdit` 로 묶어 한 번에 flush 하는 경계 — 앱은 이 경계 진행 여부를 질의할 공개 API 를 갖지 않는다(§25.1) | `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:resolveBareKeyRoute` |
 | 재동기 (resync) | coordinator 버퍼를 빈 값으로 되돌려 모델과의 정합을 다시 세우는 동작 — 거부된 값 뒤(`resyncBufferToModel`) 또는 자기 dispatch 뒤 버퍼가 모델 커서 직전 텍스트의 접미가 아니게 된 뒤(§25.3) 발생하며, 재정합 직후 관측한 모델 상태로 기대 상태를 다시 기준선 잡는다 | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resyncBufferToModel` |
 | 건전성 술어 (mapping health) | 도착한 IME 값의 편집 구간이 버퍼→모델 사상으로 안전하게 착지할 수 있는지 판정하는 순수 함수 — 버퍼 중간 편집·문단 경계 밖 제거·창 초과·커서 미해상을 거부 사유로 분류한다(§25.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:assessImeMappingHealth` |
-| 앱 발 재시작 (app-initiated restart) | coordinator 의 프로그래밍적 버퍼 대입(비어 있지 않던 버퍼를 비움)이 Compose `EditingBuffer` 와의 불일치를 만들어 유발하는 IME 세션 재시작 — 그 창의 IME 입력은 플랫폼이 무음 폐기한다(known limitation, §25.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:updateBuffer` |
+| 앱 발 재시작 (app-initiated restart) | coordinator 의 프로그래밍적 버퍼 대입(I-EE6 의 두 쓰기 — 비어 있지 않던 버퍼를 비움 · text 를 보존한 채 조합만 닫음)이 Compose `EditingBuffer` 와의 불일치를 만들어 유발하는 IME 세션 재시작 — 그 창의 IME 입력은 플랫폼이 무음 폐기한다(known limitation, §25.5) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:updateBuffer` |
 | 삽입 base | 선택 대체·재입력 시 새 Run 의 base 서식이자, 선택 중 새 페이지 삽입의 첫 문단 carrier 서식. 비-collapsed 는 **선택 첫 문자를 포함하는 길이>0 Run**(전방 경계 — 그 offset 이후 실 문자가 없으면 F 로 폴백)이며, 분리 지점 조회인 **승계 기준 F**(경계에서 직전 Run)와 값이 다를 수 있다 — 적용 범위는 선택 대체(§4.1.4)와 선택 중 새 페이지 첫 문단(§8.1) 두 경로, 그리고 보이는 글자가 없는 선택의 툴바 서식 표시(§11.4.3) 한정 | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:insertionBase` |
 | 선택 범위 서식 요약 | 비-collapsed 선택 범위 안 보이는 글자(길이 > 0 Run)들의 문자 서식을 필드별로 요약한 값 — 필드마다 모두 같으면 그 값, 다르면 혼합(`null`), 그리고 범위 첫 보이는 글자의 서식(`leading`). 보이는 글자가 없으면 삽입 base 를 균일 값으로 쓴다. 툴바 서식 표시의 원천(§11.4.3) | `app/src/main/java/com/starpiece/docunote/domain/editor/SelectionFormat.kt:summarize` |
 | 혼합 (서식) | 선택 범위 서식 요약에서 한 필드의 값이 범위 안에서 둘 이상인 상태. 툴바는 토글 꺼짐 · 크기 빈 칸 · 색 "현재 색 없음" 으로 표시한다(§11.4.3 · §18.9, ADR-0187) | `app/src/main/java/com/starpiece/docunote/application/viewstate/FormattingViewState.kt:FormattingViewState` |
@@ -3589,6 +3589,8 @@ carrier 승계 원천이 없는 모든 낙하 지점(legacy 무 carrier 문단�
 | 색상 팔레트 팝업 | 색 선택 표면의 트리거가 여는 첫 팝업 — 스와치 그리드 · 최근 사용 색 행(§29) · "사용자 지정…" 항목과, 편집 화면이 문서 그림 공급자를 내려 줄 때 "스포이드" 항목을 담는다. 스와치 · 최근 행 tap 은 1 탭 커밋 뒤 팝업을 닫는다(§18.9) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/ColorPalettePopup.kt:ColorPalettePopup` |
 | 커스텀 색 편집 팝업 | 색상 팔레트 팝업의 "사용자 지정…" 이 같은 자리에 교체해 여는 팝업 — 헤더(라벨 · 닫기 버튼) · 미리보기 칩 · 색 고르기 면 · 색상 코드 칸만 담는다. 확정(손을 떼어 끝낸 색 고르기 면 제스처 · 색상 코드 유효 6자리 — 시스템 터치 취소로 끝난 제스처는 확정이 아니다)은 즉시 대상에 적용되고, 팝업이 닫힐 때 마지막 확정값 1 건이 최근 사용 색으로 기록된다(§18.9 · §29.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/CustomColorPickerPopup.kt:CustomColorPickerPopup` |
 | 스포이드 카드 | 색상 팔레트 팝업의 "스포이드" 가 같은 창 안에서 교체해 여는 창 전체 카드 — 진입 순간의 효과 없는 문서 그림(렌더 파이프라인이 다시 그린 문서 — 선택 하이라이트 · 핸들 · caret · 되돌림 강조 같은 화면 효과가 없다)을 고를 영역(가시 페이지 안쪽 ∩ viewport)에 덮고 그 밖을 dim 한다. 포인터 하나의 누르기 · 끌기(돋보기) · 떼기 한 번으로 고른 색을(두 번째 포인터가 닿은 gesture 는 고르기가 아니다) 표면 알파로 합성해 적용하고 최근 사용 색에 기록한 뒤 색상 팔레트 팝업으로 돌아오며, 안내 배너의 취소 · back · Esc 는 적용 · 기록 없이 돌아온다(§18.9 · §29.3) | `app/src/main/java/com/starpiece/docunote/presentation/compose/toolbar/EyedropperCard.kt:EyedropperCard` |
+| 커서 앞 대체 (IME 대체 명령) | 커서 바로 앞 N자를 다른 텍스트로 바꾸는 단일 편집 명령 — IME 버퍼 차이에 제거와 삽입이 함께 있는 값(조합 갱신 자모 → 음절 · 자동 수정 · 추천 단어 대체)의 사상이다. 대체된 첫 글자의 서식을 잇고 대기 서식을 소비하며, 대기 서식 해제 대상이 아니다(§2.3.2 I-DIFF3 · §31 I-EE11) | `app/src/main/java/com/starpiece/docunote/domain/editor/EditorCommand.kt:ReplaceTextBeforeCursor` |
+| 조합 구간 | IME 버퍼에서 IME 가 아직 확정하지 않은 글자 구간 — 버퍼 끝에 붙어 있고 버퍼와 모델이 정합하면 모델의 커서 앞 N자와 같은 글자다. 조합 중 서식 변경은 이 구간을 선택된 텍스트처럼 다뤄 서식을 바로 입힌다. 언어 · IME 와 무관하게 버퍼의 조합 구간 그대로다(§4.3.3.5 · §31 I-EE12) | `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeBufferGuards.kt:compositionFormatLength` |
 
 컨텍스트 횡단 용어의 정의는 [Overview](/Docs/Overview) 가 소유하며 여기서 중복 정의하지 않는다.
 
@@ -3909,7 +3911,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 
 **비-collapsed selection 이 살아 있는 동안 IME buffer 는 빈 값이다.**
 
-이 불변식이 성립하지 않으면, 선택이 살아 있는 동안 buffer 에 남은 조합 텍스트 위에서 IME 가 다음 값을 보내면 `ImeTextDiff` 의 suffix-stripping diff 산출이 선택 범위 밖 문자까지 지우는 `Replace`(커서 앞 대체) 로 사상될 수 있다 — 선택 대체 프롤로그(§4.1.4)가 다루는 명령 dispatch 범위 밖의 파괴다.
+이 불변식이 성립하지 않으면, 선택이 살아 있는 동안 buffer 에 남은 조합 텍스트 위에서 IME 가 다음 값을 보내면 `ImeTextDiff` 의 suffix-stripping diff 가 선택과 무관한 buffer 기준 편집으로 사상된다 — 삭제(`DeleteBackward` × N)는 첫 1건이 선택 대체 프롤로그(§4.1.4)로 선택을 지운 뒤 나머지가 선택 범위 밖 문자까지 지우고, 커서 앞 대체(`ReplaceTextBeforeCursor`)는 사전조건(선택 collapsed — §31) 위반으로 `NoOp` 이 되어 buffer 와 모델이 어긋난다. 어느 쪽이든 선택 대체 프롤로그가 다루는 명령 dispatch 범위 밖의 파괴다.
 
 **보증 수단** — selection 을 만드는 모든 생산자와 메뉴/Ctrl 발 모델 변경이 각각 buffer 를 finalize·reset 한다.
 
@@ -3924,7 +3926,7 @@ Popup·표면·항목 스택의 골격은 항목 불가지 공용 골격 `Anchor
 | 핸들 드래그(§24.9) | grab 시점에 이미 비-collapsed selection 이 전제다(buffer 는 그 selection 을 만든 생산자 행이 이미 비운 값) — grab·드래그 진행(`AlignSelectionFocus`·`ExtendSelection` dispatch) 어느 쪽도 추가 finalize·reset 을 두지 않는다 |
 | `SelectTextUnitAt`(더블탭·트리플탭, §24.10) | `SelectWordAt` 과 같은 두 훅 — dispatch 직전 `onTextSelectionDispatching`(finalize) · 직후 `onTextSelectionDispatched`(reset) |
 
-**귀결**: 빈 buffer 위에서 `ImeTextDiff` 가 낼 수 있는 diff 는 `InsertText`(순삽입) 또는 `NoChange` 뿐이다 — `Replace` 과잉 삭제가 애초에 성립하지 않는다.
+**귀결**: 빈 buffer 위에서 `ImeTextDiff` 가 낼 수 있는 diff 는 `InsertText`(순삽입) 또는 `NoChange` 뿐이다 — 제거를 동반한 사상(삭제 · 커서 앞 대체)이 애초에 성립하지 않는다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:executeActions` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resetBuffer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:finalizeComposingIfActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:EditorScreen`(메뉴 항목 wrapper — finalize/reset 결선 지점) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:beginSelectionDrag`(핸들 드래그 grab) · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/layers/EditorInputLayer.kt:dispatchSelectTextAtContentPixel`(`SelectTextUnitAt` 두 훅)
 
@@ -4098,7 +4100,7 @@ Compose 의 `BasicTextField` 는 recomposition 시점에 자신의 `EditingBuffe
 
 **known limitation (B-1)**: 재시작이 진행되는 창의 IME 입력은 플랫폼이 무음으로 폐기한다 — 앱이 관측할 수도, 사용자에게 알릴 수도 없다. 이 창은 §25.2 가 buffer 를 비우는 모든 지점(조합 중 guard 키 8종·bare Home/End·Ctrl+Z/Y·Undo/Redo 뒤 재동기·tail 정합 재동기)에서 원리적으로 열릴 수 있다 — Enter 전용이 아니다. §25.2 의 억제로 buffer 가 빈 채 유지되는 형상은 이 무장 집합 전건에서 같기 때문이다.
 
-**수용 근거**: 재시작 자체를 피하려면 buffer 를 결코 비우지 않아야 하는데, 그러면 §25.3 의 재동기와 §9.5 의 tap reset 이 성립하지 않는다. 이 결함은 플랫폼 제약(앱에 배치 경계 질의 API 가 없다, §25.1)이 만드는 구조적 하한이며, 방어의 목표는 재시작 창을 없애는 것이 아니라 그 창에서 데이터가 손상되지 않도록 하는 것이다 — coordinator 의 프로그래밍적 쓰기가 I-EE6 두 종류로 닫혀 있는 한(억제 시 쓰기 0), 재시작이 늘어나도 손상 위험은 늘지 않는다.
+**수용 근거**: 재시작 자체를 피하려면 buffer 를 결코 비우지도 프로그래밍적으로 확정하지도 않아야 하는데, 그러면 §25.3 의 재동기와 §9.5 의 tap reset, §9.3 의 조합 확정 가드가 성립하지 않는다. 이 결함은 플랫폼 제약(앱에 배치 경계 질의 API 가 없다, §25.1)이 만드는 구조적 하한이며, 방어의 목표는 재시작 창을 없애는 것이 아니라 그 창에서 데이터가 손상되지 않도록 하는 것이다 — coordinator 의 프로그래밍적 쓰기가 I-EE6 두 종류로 닫혀 있는 한(억제 시 쓰기 0), 재시작이 늘어나도 손상 위험은 늘지 않는다.
 
 **코드 대응**: `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:updateBuffer`
 
@@ -4502,9 +4504,9 @@ IME 의 "대체"(조합 갱신 자모 → 음절, 자동 수정 · 추천 단어
 
 **사전조건**: 선택 collapsed · `removedCount >= 1` · `text` 비어 있지 않음 · `removedCount <= cursor.charOffset`. 위반이면 `NoOp`. 프로덕션 입력에서는 위반이 성립하지 않는다 — 건전성 술어(§25.3)가 공통 접미 0 · 커서 문단 지역 직전 텍스트 접미 일치를 요구하고, 선택 중에는 buffer 가 비어 `Replace` 가 나오지 않는다(I-EE7).
 
-> **I-EE12**: 조합 중 툴바 서식 변경은 조합 구간(모델의 커서 앞 N자)에 `ApplyTextFormatToPrecedingText(N, patch)` 로 즉시 적용된다. 판정(`compositionFormatLength`)은 다음이 전부 성립할 때만 N 을 낸다 — (1) buffer 에 조합 구간이 있다 (2) 조합 구간이 buffer **끝**에 붙어 있고 길이 ≥ 1 (3) 직전 재기준선이 지금 관측과 같다(`isExpectationStale` 가 거짓 — 밖에서 옮겨진 커서를 덮지 않는다, [ADR-0085](/Docs/Decisions/ADR-0085-기대상태불일치의제거동반한정거부) 보존) (4) 모델 커서 직전 텍스트가 buffer 로 끝난다(`requiresResync` 가 거짓). 성립하면 coordinator 가 명령을 dispatch 하고 재기준선을 다시 잡는다(§25.3 ③ — buffer 무쓰기). 불성립이면 호출자는 `ApplyTextFormat`(선택 범위 · 대기 서식)으로 보낸다(안전 측).
+> **I-EE12**: 조합 중 툴바 서식 변경은 조합 구간(모델의 커서 앞 N자)에 `ApplyTextFormatToPrecedingText(N, patch)` 로 즉시 적용된다. 판정(`compositionFormatLength`)은 다음이 전부 성립할 때만 N 을 낸다 — (1) buffer 에 조합 구간이 있다 (2) 조합 구간이 buffer **끝**에 붙어 있고 길이 ≥ 1 (3) 직전 재기준선이 지금 관측과 같다(`isExpectationStale` 가 거짓 — 기대 상태가 아직 없으면 면제. 밖에서 옮겨진 커서를 덮지 않는다, [ADR-0085](/Docs/Decisions/ADR-0085-기대상태불일치의제거동반한정거부) 보존) (4) 모델 커서 직전 텍스트가 buffer 로 끝난다(`requiresResync` 가 거짓). 성립하면 coordinator 가 명령을 dispatch 하고 재기준선을 다시 잡는다(§25.3 ③ — buffer 무쓰기). 불성립이면 호출자는 `ApplyTextFormat`(선택 범위 · 대기 서식)으로 보낸다(안전 측).
 
-**재기준선이 필수인 이유**: 서식 적용으로 문서 세대가 올라가므로, 재기준선을 다시 잡지 않으면 이어지는 조합 갱신(제거 동반)이 `OUT_OF_BAND_REMOVAL` 로 거부되고 재동기 뒤 IME 의 다음 값이 빈 buffer 기준 순수 삽입으로 사상되어 문서가 손상된다(가드 G3 probe 관측).
+**재기준선이 필수인 이유**: 서식 적용으로 문서 세대가 올라가므로, 재기준선을 다시 잡지 않으면 이어지는 조합 갱신(제거 동반)이 `OUT_OF_BAND_REMOVAL` 로 거부되고 재동기 뒤 IME 의 다음 값이 빈 buffer 기준 순수 삽입으로 사상되어 문서가 손상된다 — 거부된 조합 글자는 바뀌지 않고 남는다.
 
 **계측**: `applyFormatToComposition` 은 `BuildConfig.DEBUG` 게이트 안에서 적용 여부 · 구간 길이 · 불성립 사유 입력(조합 구간 · 기대 불일치 · tail 불일치)을 원문 없이 채록한다 — dispatch · 재기준선은 게이트 밖이다.
 
