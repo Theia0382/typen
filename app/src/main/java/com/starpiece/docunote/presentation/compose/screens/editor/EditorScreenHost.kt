@@ -57,6 +57,7 @@ import com.starpiece.docunote.domain.library.repository.SaveFailureStore
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -146,8 +147,11 @@ fun EditorScreenHost(
         key1 = itemId,
     ) {
         value = withContext(Dispatchers.IO) {
+            // 취소(화면 이탈로 producer 가 끝남)는 로드 실패가 아니다 — 실패 로그 없이 그대로 전파한다.
             val item = try {
                 libraryRepository.get(itemId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to load document: itemId=$itemId", e)
                 return@withContext LoadResult.Error(e, item = null, recovery = null, anchor = null)
@@ -162,6 +166,8 @@ fun EditorScreenHost(
             try {
                 val document = documentRepository.loadDocument(item.sourceUri)
                 LoadResult.Success(item, document, recoverySnapshotStore.findProposable(itemId), anchor)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to load document: itemId=$itemId", e)
                 LoadResult.Error(e, item, recoverySnapshotStore.findProposable(itemId), anchor)

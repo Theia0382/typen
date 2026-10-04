@@ -23,6 +23,10 @@ import com.starpiece.docunote.domain.exception.SerializationException
  * 단일 문서 I/O 만 다룬다 — 여러 문서 목록 관리·인덱스·썸네일은
  * [com.starpiece.docunote.domain.library.repository.LibraryRepository] 가 이 위에서 제공한다.
  *
+ * 취소: 모든 연산은 코루틴 취소를 문서 예외로 바꾸지 않고 `CancellationException` 으로
+ * 호출자에게 넘긴다. 쓰기 · 교체가 이미 끝난 뒤 관측된 취소도 취소로 나가므로, 저장을 부른 쪽은
+ * 취소를 "저장하지 않았다" 로 다룬다(ADR-0052) — 실패로 기록하지 않는다.
+ *
  * 구현체:
  * - LocalDocumentRepository: 로컬 파일 시스템 기반 구현
  *
