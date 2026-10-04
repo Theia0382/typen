@@ -78,8 +78,10 @@ android {
                     "-Xlog:gc*:file=${gcLogDir}/gc-%p.log:time,level,tags"
                 )
 
-                // Jacoco 설정
+                // Jacoco 설정 — 계측은 앱 패키지로 한정한다. 리포트(jacocoTestReport)가 앱 클래스만
+                // 대상으로 하므로 라이브러리 · Robolectric 클래스 계측은 쓰이지 않는 비용이다
                 it.configure<JacocoTaskExtension> {
+                    includes = listOf("com.starpiece.docunote.*")
                     isIncludeNoLocationClasses = true
                     excludes = listOf("jdk.internal.*")
                 }

@@ -2,7 +2,7 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | Accepted |
+| 상태 | Accepted (Decision Outcome 2항의 라인 커버리지 측정과 `dev` 기준 문서 게이트의 수단(detached 임시 worktree), 귀결 두 항(conflict 시 라인 커버리지 측정 · 보고 자리, 라인 커버리지 측정 시점 · 방법의 유지 서술) — [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) 로 부분 대체 · 2항의 "`dev` 에 topic 을 합친 상태에서 문서 게이트를 돌린다" 와 1 · 3항은 유효) |
 | 결정일 | 2026-10-03 |
 | 이슈 | DOCUNOTE-329 |
 | 관련 모듈 | 에이전트 운영 절차 (workflow skill 의 Issue Worklog 단계 · worktree skill close · testing skill), 테스트 체계 |
