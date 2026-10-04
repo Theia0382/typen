@@ -203,7 +203,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
     @Test
     fun `marker write failure is absorbed - flushNow returns normally and Error state persists`() = runTest(testDispatcher) {
         // 실 구현의 record 는 writeAtomic 을 위임하므로 디스크 풀 등에서 던질 수 있다.
-        // 그 예외가 saveOnce 의 catch 를 탈출하면 flush 경로(ON_PAUSE / onDispose)로 전파되어
+        // 그 예외가 saveLocked 의 catch 를 탈출하면 flush 경로(ON_PAUSE / onDispose)로 전파되어
         // 앱을 종료시킨다 — 저장 실패 비전파 계약(editor Spec §12.3)이 깨지는 지점이다.
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         coEvery {

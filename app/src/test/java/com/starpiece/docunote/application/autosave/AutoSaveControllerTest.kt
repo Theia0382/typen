@@ -362,7 +362,7 @@ class AutoSaveControllerTest {
      * [AutoSaveController.flushNow] 무예외를 **구성으로** 보장한다.
      *
      * 고정 `documentVersion` 이라 dirty 가 될 수 없으므로 `UnreachableLibraryRepository` 는
-     * 도달 불가다. 만약 도달하면 그 `error(...)` 가 `saveOnce` 의 흡수 분기로 잡혀
+     * 도달 불가다. 만약 도달하면 그 `error(...)` 가 `saveLocked` 의 흡수 분기로 잡혀
      * [SavingState.Error] 로 나타나므로, 아래 Idle 단언이 그 구성 붕괴의 탐지기가 된다
      * (A-2 LSP 지적의 상쇄 지점 — 도달 불가성을 행동으로 고정한다).
      */
@@ -843,7 +843,7 @@ class AutoSaveControllerTest {
      *
      * `withContext(NonCancellable)` 로 감싸기 전에는 첫 clear 안의 취소 착지가 두 번째
      * clear(복구 스냅샷)를 건너뛰게 만든다 — `recoverySnapshotStore.clearCalls` 가 0 으로
-     * 남는다(L4 재현). 재현 절차: `saveOnce` 의 `SAVED` 분기에서 `withContext(NonCancellable)`
+     * 남는다(L4 재현). 재현 절차: `saveLocked` 의 `SAVED` 분기에서 `withContext(NonCancellable)`
      * 감싸기를 제거하고(`clearFailureRecord()` / `clearRecoverySnapshot()` 를 감싸지 않은
      * 평문 순차 호출로 되돌리고) 본 테스트만 단독 실행하면 두 번째 clear 도달 단언이
      * 실패한다 — 감싸기를 복원한 현재 상태는 GREEN 이다.
@@ -882,7 +882,7 @@ class AutoSaveControllerTest {
      * 완주한다. `saveDocument` 는 즉시 예외를 던져 실패 경로를 조성하고, 마커 기록
      * ([recordFailure])의 협조적 취소 지점([FakeSaveFailureStore.recordGate])에 취소를
      * 주입한다(마커 기록 지점의 gate 이므로 record-gate 다 — save-gate(`saveDocument` 자체의
-     * 정지)로는 취소가 `saveOnce` 의 CE 분기에 착지해 [handleSaveFailure] 에 도달하지 못한다).
+     * 정지)로는 취소가 `saveLocked` 의 CE 분기에 착지해 [handleSaveFailure] 에 도달하지 못한다).
      *
      * # pre-fix RED
      *
@@ -1000,7 +1000,7 @@ class AutoSaveControllerTest {
     }
 
     /**
-     * T-P10 (log #1, 주 관측 지점): `saveOnce` 의 CE 복원 분기가 착지 식별자
+     * T-P10 (log #1, 주 관측 지점): `saveLocked` 의 CE 복원 분기가 착지 식별자
      * (`landing=saveDocument`)를 포함한 warning 로그를 남긴다 — ①축에서 계속 발동 가능한
      * 유일한 로그라 실기기 관측 귀속의 1차 근거다.
      */
