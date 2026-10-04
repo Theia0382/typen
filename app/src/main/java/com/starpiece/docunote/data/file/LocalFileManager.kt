@@ -155,8 +155,6 @@ class LocalFileManager(
  // 옮겨져 그 자리에 남지 않으므로 별도 삭제가 불필요하다.
  try {
  moveAtomically(tmp, targetFile)
- } catch (e: InsufficientStorageException) {
- throw e
  } catch (e: java.io.IOException) {
  throw IOException(
  "Failed to move temporary file to target: $path.",

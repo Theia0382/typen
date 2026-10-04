@@ -1,6 +1,5 @@
-package com.starpiece.docunote.data.serializer
+package com.starpiece.docunote.domain.document.model
 
-import com.starpiece.docunote.domain.document.model.FontFamily
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor

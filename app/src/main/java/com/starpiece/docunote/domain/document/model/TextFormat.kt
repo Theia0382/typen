@@ -32,7 +32,7 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class TextFormat(
-    @Serializable(with = com.starpiece.docunote.data.serializer.FontFamilySerializer::class)
+    @Serializable(with = FontFamilySerializer::class)
     val fontFamily: FontFamily = FontFamily.SANS_SERIF,
     val fontSize: Int = 22, // Half-points: 22 = 11pt
     val bold: Boolean = false,

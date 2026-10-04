@@ -21,7 +21,7 @@ import kotlinx.serialization.encoding.Encoder
  * - 잘못된 형식("1.0.0", "v1.0", "" 등) → IllegalArgumentException
  *   (kotlinx.serialization이 SerializationException으로 wrap)
  *
- * 패턴: [com.starpiece.docunote.data.serializer.FontFamilySerializer] 와 동일.
+ * 패턴: [com.starpiece.docunote.domain.document.model.FontFamilySerializer] 와 동일.
  */
 object DnoteFormatVersionSerializer : KSerializer<DnoteFormatVersion> {
 
