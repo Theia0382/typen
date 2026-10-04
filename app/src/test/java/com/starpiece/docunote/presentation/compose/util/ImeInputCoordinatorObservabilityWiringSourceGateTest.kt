@@ -5,17 +5,19 @@ import org.junit.Test
 import java.io.File
 
 /**
- * `ImeInputCoordinator` IME 계측 3좌석(I1 `onImeValueChange` 진입 · I2 `updateBuffer`
- * composition 전이 · I3 `finalizeComposingIfActive`/`resetBuffer` 호출 시점) + 기대 에코 상태
+ * `ImeInputCoordinator` IME 계측 4좌석(I1 `onImeValueChange` 진입 · I2 `updateBuffer`
+ * composition 전이 · I3 `finalizeComposingIfActive`/`resetBuffer` 호출 시점 · I4
+ * `applyFormatToComposition` 조합 구간 서식 적용 판정) + 기대 에코 상태
  * (`closedComposingText`/`expectedEcho`) 결선의 **결선** 소스 드리프트 게이트다.
  *
  * # 왜 소스 텍스트 게이트인가
  *
- * 세 좌석 모두 `Log.d`/`Log.w` + `BuildConfig.DEBUG` 조합이라 [KeyPathObservabilityWiringSourceGateTest]
+ * 네 좌석 모두 `Log.d`/`Log.w` + `BuildConfig.DEBUG` 조합이라 [KeyPathObservabilityWiringSourceGateTest]
  * 선례와 같은 이유로 JVM 단위 테스트가 값을 직접 재지 못한다(Android 프레임워크 의존).
  * `ShadowLog` 로 값을 재는 안은 결선 replica 에 가까워 채택하지 않았다 — 값 판정은 실기기
- * 로그가 소유한다. 이 게이트는 세 좌석이 실존하고 각 로그 문장이 `BuildConfig.DEBUG` 게이트
- * 안에 있으며, 원래 상태 변이 호출(`updateBuffer`/`notifyComposing`)과 기대 에코 상태 대입이
+ * 로그가 소유한다. 이 게이트는 네 좌석이 실존하고 각 로그 문장이 `BuildConfig.DEBUG` 게이트
+ * 안에 있으며, 원래 상태 변이 호출(`updateBuffer`/`notifyComposing`/조합 구간 서식 명령 `dispatch`)과
+ * 기대 에코 상태 대입이
  * 그 게이트 **밖**에 남아 있는가만 잰다 — denylist 가 아니라 구조적 형태 매칭이므로 **약한
  * 증거**다.
  *
@@ -246,6 +248,63 @@ class ImeInputCoordinatorObservabilityWiringSourceGateTest {
                     " 모델 관측 재기준선 갱신이 죽는다"
             ).that(insideGate).isFalse()
         }
+    }
+
+    /**
+     * I4 — `applyFormatToComposition` 에서 `BuildConfig.DEBUG` 게이트 안에 적용 여부 · 구간 길이 ·
+     * 불성립 사유를 가르는 입력(composition 구간 · buffer 길이 · 기대 상태 어긋남 · 버퍼 tail 불일치)을
+     * 싣는 `Log.d(TAG, "applyFormatToComposition:` 채록이 있고, 실 조합 구간 서식 명령
+     * `dispatch(EditorCommand.ApplyTextFormatToPrecedingText(` 호출은 함수 안의 모든 게이트 **밖**에
+     * 남아 있다 — 게이트 안으로 들어가면 release 빌드에서 조합 중 서식 변경이 조합 구간에 닿지 않는다
+     * (재기준선 `expectedModel` 대입은 [echoTokenStateLivesOutsideDebugGate] 가 파일 전체로 잰다).
+     */
+    @Test
+    fun applyFormatToCompositionSeatLogsWithinDebugGateAndDispatchStaysOutside() {
+        assertWithMessage(
+            "ImeInputCoordinator 소스에서 applyFormatToComposition 안 BuildConfig.DEBUG 게이트 + " +
+                "Log.d(TAG, \"applyFormatToComposition: ...) 채록에 applies/length/composition/bufferLen/" +
+                "stale/tailMismatch 필드가 모두 실려 있는 형태를 찾지 못했다 — 조합 구간 서식 적용 계측" +
+                " 좌석(I4)이 결선되지 않았다"
+        )
+            .that(source)
+            .containsMatch(
+                """fun applyFormatToComposition\(patch: TextFormatPatch\): Boolean[\s\S]{0,400}?""" +
+                    """if\s*\(\s*BuildConfig\.DEBUG\s*\)\s*\{[\s\S]{0,200}?""" +
+                    """Log\.d\(\s*TAG,\s*"applyFormatToComposition:[\s\S]{0,100}?applies=""" +
+                    """[\s\S]{0,200}?length=[\s\S]{0,200}?composition=[\s\S]{0,200}?bufferLen=""" +
+                    """[\s\S]{0,200}?stale=[\s\S]{0,200}?tailMismatch="""
+            )
+
+        val fnStart = source.indexOf("fun applyFormatToComposition(patch: TextFormatPatch): Boolean")
+        assertWithMessage("ImeInputCoordinator 소스에서 applyFormatToComposition 정의를 찾지 못했다")
+            .that(fnStart).isAtLeast(0)
+        val fnEnd = source.indexOf("fun ", fnStart + 1)
+        assertWithMessage(
+            "ImeInputCoordinator 소스에서 applyFormatToComposition 다음 함수 경계를 찾지 못했다 —" +
+                " 함수 범위를 한정할 수 없다"
+        ).that(fnEnd).isGreaterThan(fnStart)
+
+        val gateSpansInFn = allDebugGateSpans(source).filter { (start, _) -> start in fnStart until fnEnd }
+        assertWithMessage(
+            "ImeInputCoordinator 소스의 applyFormatToComposition 안에서 BuildConfig.DEBUG 게이트를" +
+                " 하나도 찾지 못했다"
+        ).that(gateSpansInFn).isNotEmpty()
+
+        val dispatchIndex = source.indexOf("dispatch(EditorCommand.ApplyTextFormatToPrecedingText(", fnStart)
+        assertWithMessage(
+            "ImeInputCoordinator 소스의 applyFormatToComposition 에서" +
+                " dispatch(EditorCommand.ApplyTextFormatToPrecedingText( 호출을 찾지 못했다"
+        ).that(dispatchIndex).isAtLeast(fnStart)
+        assertWithMessage(
+            "ImeInputCoordinator 소스에서 dispatch(EditorCommand.ApplyTextFormatToPrecedingText( 호출" +
+                "(index=$dispatchIndex)이 applyFormatToComposition 범위(끝=$fnEnd) 밖에 있다"
+        ).that(dispatchIndex).isLessThan(fnEnd)
+        val dispatchInsideGate = gateSpansInFn.any { (start, end) -> dispatchIndex in start..end }
+        assertWithMessage(
+            "ImeInputCoordinator 소스의 applyFormatToComposition 에서 조합 구간 서식 명령 dispatch" +
+                "(index=$dispatchIndex)가 BuildConfig.DEBUG 게이트 안에 있다 — release 빌드에서 조합 중" +
+                " 서식 변경이 조합 구간에 닿지 않는다"
+        ).that(dispatchInsideGate).isFalse()
     }
 
     /**

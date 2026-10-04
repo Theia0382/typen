@@ -55,7 +55,10 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
  *
  * `BuildConfig.DEBUG` 게이트 안에서 태그 "ImeInputCoordinator" 로 [onImeValueChange] 진입(판정
  * 결과 · diff 종류·길이 · composition/selection 구간) · [updateBuffer] composition 전이 ·
- * [finalizeComposingIfActive]/[resetBuffer] 호출 시점의 buffer/staging/무장 상태를 채록한다.
+ * [finalizeComposingIfActive]/[resetBuffer] 호출 시점의 buffer/staging/무장 상태 ·
+ * [applyFormatToComposition] 의 조합 구간 적용 여부 · 구간 길이 · 불성립 사유를 가르는 입력(composition
+ * 구간 · buffer 길이 · 기대 상태 어긋남 [isExpectationStale] · 버퍼 tail 불일치 [requiresResync])을
+ * 채록한다.
  * [onImeValueChange] 에서 기대 에코 토큰이 무장된 상태로 그와 다른 값이 도착하면(억제되지 않고
  * 그대로 진행) 경고를 남기고, 판정이 값을 거부하면(`Reject`) 사유·구간 길이와 함께 경고를
  * 남긴다 — 실기기에서 예측 후보 표시 등으로 판정이 어긋나는 경계 상황을 구분해 관측하기
@@ -260,12 +263,16 @@ internal class ImeInputCoordinator(
      * @return 조합 구간에 적용했으면 `true`.
      */
     fun applyFormatToComposition(patch: TextFormatPatch): Boolean {
-        val length = compositionFormatLength(bufferValue, expectedModel, observeModel())
+        val observation = observeModel()
+        val length = compositionFormatLength(bufferValue, expectedModel, observation)
         if (BuildConfig.DEBUG) {
             Log.d(
                 TAG,
                 "applyFormatToComposition: applies=${length != null} length=${length ?: 0} " +
-                    "composing=${bufferValue.composition != null} bufferLen=${bufferValue.text.length}"
+                    "composition=${compositionRangeLabel(bufferValue.composition)} " +
+                    "bufferLen=${bufferValue.text.length} " +
+                    "stale=${isExpectationStale(expectedModel, observation)} " +
+                    "tailMismatch=${requiresResync(observation, bufferValue.text)}"
             )
         }
         if (length == null) return false

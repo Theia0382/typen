@@ -1268,9 +1268,9 @@ class EditorEngineImpl(
      * 시점에 보존된 [DocumentSnapshot] 을 그대로 모델 / cursor / selection 에 복원합니다.
      *
      * **LayoutEngine 전체 재계산**:
-     * composing 단순화 정책으로 매 갱신마다 매 InsertText / DeleteBackward 가
-     * dispatch 되므로 incremental cascading reflow 만으로는 임의 시점으로의 jump rollback
-     * 결과를 표현할 수 없습니다. 따라서 본 메서드는 [LayoutEngine.layoutDocument] 로 전체
+     * composing 중에는 갱신마다 삽입([EditorCommand.InsertText]) · 커서 앞 대체
+     * ([EditorCommand.ReplaceTextBeforeCursor]) 가 dispatch 되므로 incremental cascading reflow
+     * 만으로는 임의 시점으로의 jump rollback 결과를 표현할 수 없습니다. 따라서 본 메서드는 [LayoutEngine.layoutDocument] 로 전체
      * 재계산을 위임하여 EphemeralPage chain / lineLayout / boundary cache 를 일관 갱신합니다.
      *
      * **outcome**:

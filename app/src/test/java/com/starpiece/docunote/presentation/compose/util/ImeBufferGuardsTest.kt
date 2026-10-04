@@ -344,11 +344,16 @@ class ImeBufferGuardsTest {
     }
 
     @Test
-    fun `B2 - 조합 구간이 버퍼 끝에 붙어 있지 않으면 null`() {
+    fun `B2 - 조합 구간이 버퍼 끝에 붙어 있지 않거나 비어 있으면 null`() {
         val buffer = TextFieldValue(text = "abcd", composition = TextRange(1, 2))
         val observation = observationAt(4, 5L, "abcd")
 
         assertThat(compositionFormatLength(buffer, observation.toExpectation(), observation)).isNull()
+
+        // 버퍼 끝의 빈 조합 구간 — 길이 0 을 돌려주면 호출자가 0자 서식 적용을 보내고 true 를 받아
+        // 서식 변경이 조합 구간에도 대기 서식에도 닿지 않는다.
+        val emptyAtEnd = TextFieldValue(text = "abcd", composition = TextRange(4, 4))
+        assertThat(compositionFormatLength(emptyAtEnd, observation.toExpectation(), observation)).isNull()
     }
 
     @Test

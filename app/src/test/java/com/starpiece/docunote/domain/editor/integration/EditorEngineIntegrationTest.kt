@@ -514,7 +514,7 @@ class EditorEngineIntegrationTest {
      *
      * composing 시작 직전의 DocumentSnapshot 을 보존한 뒤:
      * 1. InsertText("ㄱ") dispatch (composing 시작 — 자모 입력).
-     * 2. DeleteBackward + InsertText("가") dispatch (composing 갱신 — 자모 조합 변경).
+     * 2. ReplaceTextBeforeCursor(1, "가") dispatch (composing 갱신 — 자모 조합 변경, 커서 앞 대체).
      * 3. RollbackToSnapshot dispatch (composing 취소 — 시작 시점 snapshot 복원).
      *
      * # 검증 영역
@@ -556,9 +556,8 @@ class EditorEngineIntegrationTest {
         // composing 시작 후 Document 가 변경되어야 함.
         assertNotSame(composingStartSnapshot.document, currentDocument)
 
-        // Act 2 — composing 갱신: "ㄱ" → "가" (직전 buffer 삭제 + 새 buffer 삽입).
-        dispatch(EditorCommand.DeleteBackward)
-        dispatch(EditorCommand.InsertText("가"))
+        // Act 2 — composing 갱신: "ㄱ" → "가" (커서 앞 1자 대체).
+        dispatch(EditorCommand.ReplaceTextBeforeCursor(removedCount = 1, text = "가", overrideFormat = null))
 
         // Act 3 — composing 취소: RollbackToSnapshot 으로 시작 시점 복원.
         dispatch(EditorCommand.RollbackToSnapshot(composingStartSnapshot))
