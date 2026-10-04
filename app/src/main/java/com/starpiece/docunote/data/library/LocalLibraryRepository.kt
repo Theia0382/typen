@@ -1256,7 +1256,8 @@ class LocalLibraryRepository(
  *
  * 1. itemId 로 인덱스 조회 (mutex 진입은 read-only 단계만)
  * 2. 내부 .dnote → [output] 으로 byte stream 복사 (zero-cost)
- * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파, Logcat 으로 디버깅)
+ * 3. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않고 Logcat 으로 디버깅 — 취소는
+ * `false` 가 아니라 [CancellationException] 으로 전파한다)
  *
  * # 비원자 복사
  *
@@ -1328,7 +1329,8 @@ class LocalLibraryRepository(
  * 1. itemId 로 인덱스 조회 (mutex 진입 read-only — 인덱스 mutation 없음)
  * 2. .dnote → Document deserialize ([DocumentRepository.loadDocument])
  * 3. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성, [output] 직접 전달)
- * 4. 성공 시 `true`, 실패 시 `false` (예외 미전파, [exportToStream] 패턴 1:1)
+ * 4. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않고 취소는 [CancellationException]
+ * 으로 전파한다 — [exportToStream] 패턴 1:1)
  *
  * # OutputStream 책임
  *
@@ -1364,7 +1366,7 @@ class LocalLibraryRepository(
  return false
  }
 
- // 2~3. .dnote → Document → PDF (예외 미전파)
+ // 2~3. .dnote → Document → PDF (실패는 false — 취소는 그대로 전파)
  // 호출자가 연 OutputStream 에 쓴다 — 본 Repository 는 ContentResolver 를 쓰지 않는다
  return try {
  val document = documentRepository.loadDocument(item.sourceUri)

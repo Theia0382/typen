@@ -229,8 +229,9 @@ interface LibraryRepository {
      *
      * # 예외 정책
      *
-     * 본 메서드는 예외를 전파하지 않습니다. 실패 시 false 를 반환하며 호출자 (UI) 가 Toast 등으로
-     * 안내합니다. 상세 원인은 Logcat 의 stack trace 로 확인 가능합니다.
+     * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 시 false 를 반환하며 호출자 (UI) 가 Toast 등으로
+     * 안내합니다. 상세 원인은 Logcat 의 stack trace 로 확인 가능합니다. 취소는 실패가 아니라
+     * `CancellationException` 으로 전파합니다(클래스 KDoc "취소").
      *
      * @param itemId Export 대상 항목 ID
      * @param output 외부 .dnote 의 [OutputStream] (호출자 close 책임)
@@ -251,7 +252,7 @@ interface LibraryRepository {
      * 1. itemId 로 인덱스 조회 + .dnote → [com.starpiece.docunote.domain.document.model.Document]
      *    deserialize ([com.starpiece.docunote.domain.document.repository.DocumentRepository.loadDocument])
      * 2. [com.starpiece.docunote.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력)
-     * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파)
+     * 3. 성공 시 `true`, 실패 시 `false` (실패는 예외로 전파하지 않는다 — 취소는 전파)
      *
      * # [exportToStream] (.dnote) 와의 차이
      *
@@ -269,8 +270,9 @@ interface LibraryRepository {
      *
      * # 예외 정책
      *
-     * 본 메서드는 예외를 전파하지 않습니다. 실패 (항목 부재 / .dnote 손상 / PDF 변환 실패 /
-     * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다.
+     * 본 메서드는 실패를 예외로 전파하지 않습니다. 실패 (항목 부재 / .dnote 손상 / PDF 변환 실패 /
+     * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다. 취소는 실패가 아니라
+     * `CancellationException` 으로 전파합니다(클래스 KDoc "취소").
      *
      * @param itemId Export 대상 항목 ID
      * @param output 외부 PDF 의 [OutputStream] (호출자 close 책임)

@@ -52,8 +52,8 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * 기존 `LocalLibraryRepositoryTest` 는 문서 저장소가 relaxed mockk 라 취소가 착지할 정지점이 없다.
  * 이 클래스는 취소를 **정지점에 착지하는 자리**(직렬화기 · 역직렬화기, 문서 저장소 · 인덱스 저장소에 준
- * 파일 포트, 내보내기 대상 스트림, 문서 저장소의 빈 문서 생성)에서 요청하고, 그 요청이 실제로 그 자리에
- * 도달했는지를 전제로 단언한다.
+ * 파일 포트, 내보내기 대상 스트림, 문서 저장소의 빈 문서 생성 · 본문 로드 직후)에서 요청하고, 그 요청이
+ * 실제로 그 자리에 도달했는지를 전제로 단언한다.
  *
  * 계약 (ADR-0191 — Library 변경 연산의 영속 구간 취소 면역):
  * - 변경 연산(생성 · 이름 변경 · 삭제 · Import)은 첫 영속 쓰기부터 인덱스 저장까지를 끝까지 하고,
@@ -83,6 +83,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     private val beforeDocumentFileDelete = AtomicReference<(() -> Unit)?>(null)
     private val beforeIndexWrite = AtomicReference<(() -> Unit)?>(null)
     private val afterCreateDocument = AtomicReference<(() -> Unit)?>(null)
+    private val afterLoadDocument = AtomicReference<(() -> Unit)?>(null)
 
     private val cancelCaller: () -> Unit = { callerJob.get()?.cancel() }
 
@@ -115,6 +116,7 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
                 HookedSerializer(dnoteSerializer, afterSerialize, afterDeserialize),
             ),
             afterCreate = afterCreateDocument,
+            afterLoad = afterLoadDocument,
         )
         applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         callerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -173,6 +175,27 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     fun rename_cancelledDuringLoad_changesNothing() = runBlocking {
         val item = repository.createDocument(displayName = OLD_NAME)
         val reached = armCancelAt(afterDeserialize)
+
+        val thrown = runCancellable { repository.rename(item.id, NEW_NAME) }
+
+        assertThat(reached.get()).isEqualTo(1)
+        assertThat(thrown).isInstanceOf(CancellationException::class.java)
+        assertThat(manifestName(item)).isEqualTo(OLD_NAME)
+        assertThat(repository.get(item.id)?.displayName).isEqualTo(OLD_NAME)
+        assertThat(indexedName(item)).isEqualTo(OLD_NAME)
+    }
+
+    /**
+     * 면역 진입 전 취소 (rename): 본문 로드가 끝난 직후 취소 → 아무것도 바뀌지 않음, 호출자는 CE.
+     *
+     * G-L2 와 달리 취소가 로드 안의 정지점이 아니라 로드 **뒤**에 요청된다 — 그 뒤 재기록 전까지 정지점이
+     * 없어, 이 취소는 면역 구간 진입 직전의 활성 확인에서만 관측된다. 그 확인이 빠지면 취소 불가 문맥이
+     * 새 이름을 끝까지 써서 이 단언이 실패한다.
+     */
+    @Test
+    fun rename_cancelledAfterLoadBeforeRewrite_changesNothing() = runBlocking {
+        val item = repository.createDocument(displayName = OLD_NAME)
+        val reached = armCancelAt(afterLoadDocument)
 
         val thrown = runCancellable { repository.rename(item.id, NEW_NAME) }
 
@@ -262,6 +285,26 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
         val imported = repository.observeAllSnapshot() - itemsBefore.toSet()
         assertWithMessage("목록에 새 항목이 1개여야 한다").that(imported).hasSize(1)
         assertThat(indexStore.load()?.items?.map { it.id }.orEmpty()).contains(imported.single().id)
+    }
+
+    /**
+     * 면역 진입 전 취소 (Import): 본문 선검증 로드가 끝난 직후 취소 → 라이브러리 디렉터리 · 목록 무변경,
+     * 호출자는 CE. 이 취소는 면역 구간 진입 직전의 활성 확인에서만 관측된다(로드 뒤 복사 전까지 정지점이 없다).
+     */
+    @Test
+    fun import_cancelledAfterValidationBeforeCopy_writesNothing() = runBlocking {
+        repository.get("warm-up")
+        val bytes = dnoteBytes()
+        val itemsBefore = repository.observeAllSnapshot()
+        val filesBefore = dnoteFiles()
+        val reached = armCancelAt(afterLoadDocument)
+
+        val thrown = runCancellable { repository.importFromStream(bytes.inputStream(), NEW_NAME) }
+
+        assertThat(reached.get()).isEqualTo(1)
+        assertThat(thrown).isInstanceOf(CancellationException::class.java)
+        assertThat(repository.observeAllSnapshot()).isEqualTo(itemsBefore)
+        assertThat(dnoteFiles()).isEqualTo(filesBefore)
     }
 
     // -----------------------------------------------------------------
@@ -393,9 +436,13 @@ class LocalLibraryRepositoryCancellationTest : BaseTest() {
     private class HookedDocumentRepository(
         private val delegate: DocumentRepository,
         private val afterCreate: AtomicReference<(() -> Unit)?>,
+        private val afterLoad: AtomicReference<(() -> Unit)?>,
     ) : DocumentRepository by delegate {
         override suspend fun createDocument(): Document =
             delegate.createDocument().also { afterCreate.get()?.invoke() }
+
+        override suspend fun loadDocument(path: String): Document =
+            delegate.loadDocument(path).also { afterLoad.get()?.invoke() }
     }
 
     private companion object {
