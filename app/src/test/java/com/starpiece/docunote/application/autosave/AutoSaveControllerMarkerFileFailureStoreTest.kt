@@ -16,6 +16,8 @@ import io.mockk.mockk
 import io.mockk.spyk
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -65,6 +67,8 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
     private lateinit var saveFailureStore: MarkerFileSaveFailureStore
     private lateinit var libraryRepository: LibraryRepository
     private lateinit var documentVersion: MutableStateFlow<Long>
+    /** 컨트롤러의 잠금 디스패처와 `runTest` 가 공유하는 디스패처 — 잠금 구간까지 가상 시간에 둔다. */
+    private lateinit var testDispatcher: TestDispatcher
     private lateinit var controller: AutoSaveController
 
     private fun markerFile(): File {
@@ -94,6 +98,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
         )
         libraryRepository = mockk(relaxed = true)
         documentVersion = MutableStateFlow(0L)
+        testDispatcher = StandardTestDispatcher()
         controller = AutoSaveController(
             itemId = itemId,
             documentVersion = documentVersion,
@@ -104,6 +109,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
             // SidecarRecoverySnapshotStoreTest / AutoSaveControllerTest(T-AC1) 가 담당한다.
             recoverySnapshotStore = NoOpRecoverySnapshotStore,
             logger = NoOpLogger,
+            lockDispatcher = testDispatcher,
         )
     }
 
@@ -122,7 +128,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `T5-iii - real store writes marker file to disk on save failure`() = runTest {
+    fun `T5-iii - real store writes marker file to disk on save failure`() = runTest(testDispatcher) {
         // flushNow() 를 백그라운드 루프(start) 경유가 아니라 테스트 코루틴에서 직접 호출한다 —
         // 실 Dispatchers.IO 전환(writeAtomic 내부)이 advanceUntilIdle 로는 관측되지 않는
         // 별도 실행 스레드에서 일어나므로(가상시간 스케줄러가 추적하지 않는 경합), 직접
@@ -144,7 +150,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `T5-v - real store does not rewrite marker during persistent failure across 60s virtual time`() = runTest {
+    fun `T5-v - real store does not rewrite marker during persistent failure across 60s virtual time`() = runTest(testDispatcher) {
         // 본 시나리오는 루프의 lastFailedVersion 재진입 경계(가상시간 경과에 걸친 재진입
         // 억제)가 대상이라 background start(this) 가 필요하다. 그래서 여기서는 "call 발생
         // 여부"만 coVerify 로 확인한다 — mockk 의 coVerify 는 스파이 호출을 진입 시점에
@@ -174,7 +180,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `real store clears marker file from disk after subsequent save succeeds`() = runTest {
+    fun `real store clears marker file from disk after subsequent save succeeds`() = runTest(testDispatcher) {
         // T5-iii 와 동일한 이유로 flushNow() 를 직접(백그라운드 루프 미경유) 호출해 실 디스크
         // 반영을 결정론적으로 관측한다.
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
@@ -195,9 +201,9 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `marker write failure is absorbed - flushNow returns normally and Error state persists`() = runTest {
+    fun `marker write failure is absorbed - flushNow returns normally and Error state persists`() = runTest(testDispatcher) {
         // 실 구현의 record 는 writeAtomic 을 위임하므로 디스크 풀 등에서 던질 수 있다.
-        // 그 예외가 saveOnce 의 catch 를 탈출하면 flush 경로(ON_PAUSE / onDispose)로 전파되어
+        // 그 예외가 saveLocked 의 catch 를 탈출하면 flush 경로(ON_PAUSE / onDispose)로 전파되어
         // 앱을 종료시킨다 — 저장 실패 비전파 계약(editor Spec §12.3)이 깨지는 지점이다.
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         coEvery {
@@ -228,7 +234,7 @@ class AutoSaveControllerMarkerFileFailureStoreTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `multiline and overlong failure reason is normalized to a single bounded line`() = runTest {
+    fun `multiline and overlong failure reason is normalized to a single bounded line`() = runTest(testDispatcher) {
         val longTail = "x".repeat(5_000)
         coEvery { libraryRepository.saveDocument(any(), any()) } throws
             RuntimeException("first line of failure\nsecond line $longTail")

@@ -22,6 +22,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -58,6 +60,9 @@ class AutoSaveControllerTest {
     private lateinit var recordingLogger: RecordingLogger
     private lateinit var controller: AutoSaveController
 
+    /** 컨트롤러의 잠금 디스패처와 `runTest` 가 공유하는 디스패처 — 잠금 구간까지 가상 시간에 둔다. */
+    private lateinit var testDispatcher: TestDispatcher
+
     @Before
     fun setUp() {
         documentVersion = MutableStateFlow(0L)
@@ -65,6 +70,7 @@ class AutoSaveControllerTest {
         saveFailureStore = FakeSaveFailureStore()
         recoverySnapshotStore = FakeRecoverySnapshotStore()
         recordingLogger = RecordingLogger()
+        testDispatcher = StandardTestDispatcher()
         controller = AutoSaveController(
             itemId = itemId,
             documentVersion = documentVersion,
@@ -73,6 +79,7 @@ class AutoSaveControllerTest {
             saveFailureStore = saveFailureStore,
             recoverySnapshotStore = recoverySnapshotStore,
             logger = recordingLogger,
+            lockDispatcher = testDispatcher,
         )
     }
 
@@ -81,7 +88,7 @@ class AutoSaveControllerTest {
     // ========================================
 
     @Test
-    fun t5_failedSave_doesNotPropagate_transitionsToError_recordsFailureOnce() = runTest {
+    fun t5_failedSave_doesNotPropagate_transitionsToError_recordsFailureOnce() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
 
@@ -96,7 +103,7 @@ class AutoSaveControllerTest {
     }
 
     @Test
-    fun t5_persistentFailure_doesNotStormSaveOrRecord_across60sVirtualTime() = runTest {
+    fun t5_persistentFailure_doesNotStormSaveOrRecord_across60sVirtualTime() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
 
@@ -122,7 +129,7 @@ class AutoSaveControllerTest {
     }
 
     @Test
-    fun t5_versionIncreaseAfterFailure_naturallyRetries_andSucceeds() = runTest {
+    fun t5_versionIncreaseAfterFailure_naturallyRetries_andSucceeds() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
         documentVersion.value = 1L
@@ -141,7 +148,7 @@ class AutoSaveControllerTest {
     }
 
     @Test
-    fun t5_flushNow_bypassesFailureBackoff_lastChanceRetry() = runTest {
+    fun t5_flushNow_bypassesFailureBackoff_lastChanceRetry() = runTest(testDispatcher) {
         var attempt = 0
         coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers {
             attempt += 1
@@ -175,7 +182,7 @@ class AutoSaveControllerTest {
      * 영구히 사라지는 경로다.
      */
     @Test
-    fun f1a_failedRecord_isRetried_onNextFlushOfSameVersion() = runTest {
+    fun f1a_failedRecord_isRetried_onNextFlushOfSameVersion() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         saveFailureStore.recordFailuresRemaining = 1
         documentVersion.value = 1L
@@ -195,7 +202,7 @@ class AutoSaveControllerTest {
      * 재write 금지"(마커 폭주 차단) 성질을 무너뜨리지 않음을 고정한다.
      */
     @Test
-    fun f1a_successfullyRecordedVersion_isNotRewritten_onRepeatedFlush() = runTest {
+    fun f1a_successfullyRecordedVersion_isNotRewritten_onRepeatedFlush() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
 
@@ -215,7 +222,7 @@ class AutoSaveControllerTest {
      * (i) 성공한 저장이 Error 로 표시되고 (ii) 방금 성공한 저장에 대해 실패 마커가 기록됐다.
      */
     @Test
-    fun f1b_clearFailureAfterSuccessfulSave_keepsIdle_andRecordsNoFailure() = runTest {
+    fun f1b_clearFailureAfterSuccessfulSave_keepsIdle_andRecordsNoFailure() = runTest(testDispatcher) {
         saveFailureStore.clearThrows = true
         documentVersion.value = 1L
 
@@ -245,7 +252,7 @@ class AutoSaveControllerTest {
     // ========================================
 
     @Test
-    fun t6_wiring_savesViaSaveDocumentWithExactItemIdAndDocument() = runTest {
+    fun t6_wiring_savesViaSaveDocumentWithExactItemIdAndDocument() = runTest(testDispatcher) {
         val loopJob = controller.start(this)
         documentVersion.value = 1L
         advanceUntilIdle()
@@ -255,7 +262,7 @@ class AutoSaveControllerTest {
     }
 
     @Test
-    fun t6_silentFailure_nonPropagating_butObservableViaStateAndRecord() = runTest {
+    fun t6_silentFailure_nonPropagating_butObservableViaStateAndRecord() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("boom")
         val loopJob = controller.start(this)
 
@@ -273,7 +280,7 @@ class AutoSaveControllerTest {
     // ========================================
 
     @Test
-    fun t7_cancellationException_rethrown_noAbsorptionSideEffects() = runTest {
+    fun t7_cancellationException_rethrown_noAbsorptionSideEffects() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws CancellationException("cancelled")
         documentVersion.value = 1L
 
@@ -304,7 +311,7 @@ class AutoSaveControllerTest {
      * 고착되면 AppBar 가 영구 "저장 중" 을 표시한다 (실제 저장은 일어나지 않은 채).
      */
     @Test
-    fun d1_cancellationDuringSave_restoresPreSaveState_notStuckInSaving() = runTest {
+    fun d1_cancellationDuringSave_restoresPreSaveState_notStuckInSaving() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws CancellationException("cancelled")
         documentVersion.value = 1L
 
@@ -324,7 +331,7 @@ class AutoSaveControllerTest {
      * 표면화가 취소로 지워지지 않는다.
      */
     @Test
-    fun d1_cancellationDuringSave_preservesPriorErrorSurface() = runTest {
+    fun d1_cancellationDuringSave_preservesPriorErrorSurface() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
         controller.flushNow()
@@ -355,12 +362,12 @@ class AutoSaveControllerTest {
      * [AutoSaveController.flushNow] 무예외를 **구성으로** 보장한다.
      *
      * 고정 `documentVersion` 이라 dirty 가 될 수 없으므로 `UnreachableLibraryRepository` 는
-     * 도달 불가다. 만약 도달하면 그 `error(...)` 가 `saveOnce` 의 흡수 분기로 잡혀
+     * 도달 불가다. 만약 도달하면 그 `error(...)` 가 `saveLocked` 의 흡수 분기로 잡혀
      * [SavingState.Error] 로 나타나므로, 아래 Idle 단언이 그 구성 붕괴의 탐지기가 된다
      * (A-2 LSP 지적의 상쇄 지점 — 도달 불가성을 행동으로 고정한다).
      */
     @Test
-    fun c2_noOpController_neverSaves_staysIdle_across60sVirtualTime() = runTest {
+    fun c2_noOpController_neverSaves_staysIdle_across60sVirtualTime() = runTest(testDispatcher) {
         val noOp = AutoSaveController.noOp()
         val loopJob = noOp.start(this)
 
@@ -387,7 +394,7 @@ class AutoSaveControllerTest {
      * 값을 유지함을 고정한다.
      */
     @Test
-    fun tv1a_ordinaryFailure_bothTransitions_failedVersionEqualsAttemptVersion() = runTest {
+    fun tv1a_ordinaryFailure_bothTransitions_failedVersionEqualsAttemptVersion() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         val recordGate = CompletableDeferred<Unit>()
         saveFailureStore.recordGate = recordGate
@@ -413,7 +420,7 @@ class AutoSaveControllerTest {
      * `failedVersion` 도 시도 version 과 같아야 한다.
      */
     @Test
-    fun tv1b_targetAbsent_settledFirstTransition_failedVersionEqualsAttemptVersion() = runTest {
+    fun tv1b_targetAbsent_settledFirstTransition_failedVersionEqualsAttemptVersion() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.TARGET_ABSENT
         documentVersion.value = 7L
 
@@ -430,7 +437,7 @@ class AutoSaveControllerTest {
      * 저장 호출이 없다는 사실이 두 값의 항등을 행동으로 증거한다.
      */
     @Test
-    fun tv1c_lastFailedVersionIdentity_reentrantBoundaryMatchesFailedVersion() = runTest {
+    fun tv1c_lastFailedVersionIdentity_reentrantBoundaryMatchesFailedVersion() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
         documentVersion.value = 4L
@@ -453,7 +460,7 @@ class AutoSaveControllerTest {
      * 판별자가 후속 편집분의 version 으로 조용히 바꿔치기된다(재무장 identity 오염).
      */
     @Test
-    fun tv1d_editInterventionDuringRecord_settledTransition_retainsCapturedAttemptVersion() = runTest {
+    fun tv1d_editInterventionDuringRecord_settledTransition_retainsCapturedAttemptVersion() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         saveFailureStore.onRecord = { documentVersion.value = 2L }
         documentVersion.value = 1L
@@ -475,7 +482,7 @@ class AutoSaveControllerTest {
     // ========================================
 
     @Test
-    fun t8_debounceSettles_afterTwoSecondsOfNoChange_savesOnce() = runTest {
+    fun t8_debounceSettles_afterTwoSecondsOfNoChange_savesOnce() = runTest(testDispatcher) {
         val loopJob = controller.start(this)
         documentVersion.value = 1L
 
@@ -499,7 +506,7 @@ class AutoSaveControllerTest {
      * (KDoc "# 시간 산출") 때문이다.
      */
     @Test
-    fun t8_continuousSubDebounceMutation_forcesSaveAtMaxWait_exactlyOnce() = runTest {
+    fun t8_continuousSubDebounceMutation_forcesSaveAtMaxWait_exactlyOnce() = runTest(testDispatcher) {
         val loopJob = controller.start(this)
 
         val stepMs = 500L
@@ -534,7 +541,7 @@ class AutoSaveControllerTest {
      * equals 가 identity 이므로 mockk 인자 매칭이 두 인스턴스를 정확히 구분한다.
      */
     @Test
-    fun t8_mutationDuringSave_staysDirty_triggersFollowupSave_withSnapshotIdentity() = runTest {
+    fun t8_mutationDuringSave_staysDirty_triggersFollowupSave_withSnapshotIdentity() = runTest(testDispatcher) {
         val documentAtV1 = currentDocumentValue
         val documentAtV2 = Document.createEmpty()
         assertTrue("두 스냅샷은 서로 다른 인스턴스여야 한다", documentAtV1 !== documentAtV2)
@@ -563,13 +570,13 @@ class AutoSaveControllerTest {
     }
 
     @Test
-    fun t8_flushNow_noOpWhenNotDirty() = runTest {
+    fun t8_flushNow_noOpWhenNotDirty() = runTest(testDispatcher) {
         controller.flushNow()
         coVerify(exactly = 0) { libraryRepository.saveDocument(any(), any()) }
     }
 
     @Test
-    fun t8_concurrentEntryPoints_serializeViaMutex_noConcurrentSaveDocument() = runTest {
+    fun t8_concurrentEntryPoints_serializeViaMutex_noConcurrentSaveDocument() = runTest(testDispatcher) {
         var concurrent = 0
         var maxConcurrent = 0
         coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers {
@@ -593,8 +600,9 @@ class AutoSaveControllerTest {
         loopJob.cancelAndJoin()
     }
 
+    // 가상 시간 단일 스레드라 Main 교착은 이 테스트가 아니라 AutoSaveDisposeFlushDeadlockGuardTest 가 잰다.
     @Test
-    fun t8_flushDuringLoopSave_waitsForLock_thenNoOps_noDuplicateWrite() = runTest {
+    fun t8_flushDuringLoopSave_waitsForLock_thenNoOps_noDuplicateWrite() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers { delay(1_500); SaveDocumentOutcome.SAVED }
         val loopJob = controller.start(this)
 
@@ -620,7 +628,7 @@ class AutoSaveControllerTest {
     }
 
     @Test
-    fun t8_persistentFailure_loopPerspective_noSaveStorm() = runTest {
+    fun t8_persistentFailure_loopPerspective_noSaveStorm() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         val loopJob = controller.start(this)
 
@@ -654,7 +662,7 @@ class AutoSaveControllerTest {
      * 성공하면 [SavingState.Error.snapshotPreserved] 가 `true` 로 3치 확정 재전이한다.
      */
     @Test
-    fun tac1_1_failedSave_recordsSnapshot_transitionsToError_withSnapshotPreservedTrue() = runTest {
+    fun tac1_1_failedSave_recordsSnapshot_transitionsToError_withSnapshotPreservedTrue() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         val documentAtFailure = currentDocumentValue
         documentVersion.value = 1L
@@ -686,7 +694,7 @@ class AutoSaveControllerTest {
      * 표출된다(R8/R11 — 흡수하되 무음이 아니다).
      */
     @Test
-    fun tac1_1_snapshotRecordFailure_transitionsToError_withSnapshotPreservedFalse() = runTest {
+    fun tac1_1_snapshotRecordFailure_transitionsToError_withSnapshotPreservedFalse() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         recoverySnapshotStore.recordThrows = java.io.IOException("snapshot write failed")
         documentVersion.value = 1L
@@ -705,7 +713,7 @@ class AutoSaveControllerTest {
      * ([recordedSnapshotVersion] memo — C-1 예산). 새 version 의 실패는 다시 기록한다.
      */
     @Test
-    fun tac1_2_sameVersionRetry_doesNotReserializeSnapshot_newVersionRerecords() = runTest {
+    fun tac1_2_sameVersionRetry_doesNotReserializeSnapshot_newVersionRerecords() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         documentVersion.value = 1L
 
@@ -726,7 +734,7 @@ class AutoSaveControllerTest {
      * [LibraryRepository.saveDocument] 추가 호출이 없다(R15).
      */
     @Test
-    fun tac1_5_targetAbsent_noAdvance_noMarkerOrSnapshotRecord_latchStopsFurtherSaveAttempts() = runTest {
+    fun tac1_5_targetAbsent_noAdvance_noMarkerOrSnapshotRecord_latchStopsFurtherSaveAttempts() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.TARGET_ABSENT
         documentVersion.value = 1L
 
@@ -759,7 +767,7 @@ class AutoSaveControllerTest {
      * 이 잘못 배선돼도 조용히 통과한다.
      */
     @Test
-    fun tac1_6_recoverySnapshotStoreExceptions_areAbsorbed_doNotFlipSaveOutcome() = runTest {
+    fun tac1_6_recoverySnapshotStoreExceptions_areAbsorbed_doNotFlipSaveOutcome() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         recoverySnapshotStore.recordThrows = RuntimeException("snapshot io failure")
         documentVersion.value = 1L
@@ -802,7 +810,7 @@ class AutoSaveControllerTest {
      * (`landing=recordSnapshot`) 단언만 추가한다.
      */
     @Test
-    fun tac1_8_snapshotRecordCancellation_doesNotSuppressErrorSurfacing() = runTest {
+    fun tac1_8_snapshotRecordCancellation_doesNotSuppressErrorSurfacing() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         recoverySnapshotStore.recordThrows = CancellationException("cancelled")
         documentVersion.value = 1L
@@ -835,13 +843,13 @@ class AutoSaveControllerTest {
      *
      * `withContext(NonCancellable)` 로 감싸기 전에는 첫 clear 안의 취소 착지가 두 번째
      * clear(복구 스냅샷)를 건너뛰게 만든다 — `recoverySnapshotStore.clearCalls` 가 0 으로
-     * 남는다(L4 재현). 재현 절차: `saveOnce` 의 `SAVED` 분기에서 `withContext(NonCancellable)`
+     * 남는다(L4 재현). 재현 절차: `saveLocked` 의 `SAVED` 분기에서 `withContext(NonCancellable)`
      * 감싸기를 제거하고(`clearFailureRecord()` / `clearRecoverySnapshot()` 를 감싸지 않은
      * 평문 순차 호출로 되돌리고) 본 테스트만 단독 실행하면 두 번째 clear 도달 단언이
      * 실패한다 — 감싸기를 복원한 현재 상태는 GREEN 이다.
      */
     @Test
-    fun t_r2a_successCleanupCancellation_bothClearsCompleteImmuneToCancellation() = runTest {
+    fun t_r2a_successCleanupCancellation_bothClearsCompleteImmuneToCancellation() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
         val clearGate = CompletableDeferred<Unit>()
         saveFailureStore.clearGate = clearGate
@@ -874,7 +882,7 @@ class AutoSaveControllerTest {
      * 완주한다. `saveDocument` 는 즉시 예외를 던져 실패 경로를 조성하고, 마커 기록
      * ([recordFailure])의 협조적 취소 지점([FakeSaveFailureStore.recordGate])에 취소를
      * 주입한다(마커 기록 지점의 gate 이므로 record-gate 다 — save-gate(`saveDocument` 자체의
-     * 정지)로는 취소가 `saveOnce` 의 CE 분기에 착지해 [handleSaveFailure] 에 도달하지 못한다).
+     * 정지)로는 취소가 `saveLocked` 의 CE 분기에 착지해 [handleSaveFailure] 에 도달하지 못한다).
      *
      * # pre-fix RED
      *
@@ -885,7 +893,7 @@ class AutoSaveControllerTest {
      * `settled=false` 고착으로 실패한다 — 감싸기를 복원한 현재 상태는 GREEN 이다.
      */
     @Test
-    fun t_r2b_failureRecordCancellation_settledTransitionCompletesImmuneToCancellation() = runTest {
+    fun t_r2b_failureRecordCancellation_settledTransitionCompletesImmuneToCancellation() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         val recordGate = CompletableDeferred<Unit>()
         saveFailureStore.recordGate = recordGate
@@ -920,7 +928,7 @@ class AutoSaveControllerTest {
      * 자체는 현행도 성립하므로 pre-fix RED 는 없다.
      */
     @Test
-    fun t_r2c_cancellationLandingDuringSave_recoveredByFollowupFlush() = runTest {
+    fun t_r2c_cancellationLandingDuringSave_recoveredByFollowupFlush() = runTest(testDispatcher) {
         val saveGate = CompletableDeferred<Unit>()
         coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers {
             saveGate.await()
@@ -992,12 +1000,12 @@ class AutoSaveControllerTest {
     }
 
     /**
-     * T-P10 (log #1, 주 관측 지점): `saveOnce` 의 CE 복원 분기가 착지 식별자
+     * T-P10 (log #1, 주 관측 지점): `saveLocked` 의 CE 복원 분기가 착지 식별자
      * (`landing=saveDocument`)를 포함한 warning 로그를 남긴다 — ①축에서 계속 발동 가능한
      * 유일한 로그라 실기기 관측 귀속의 1차 근거다.
      */
     @Test
-    fun t_p10_saveCancelledMidSave_logsWarningWithLandingIdentifier() = runTest {
+    fun t_p10_saveCancelledMidSave_logsWarningWithLandingIdentifier() = runTest(testDispatcher) {
         val saveGate = CompletableDeferred<Unit>()
         coEvery { libraryRepository.saveDocument(any(), any()) } coAnswers {
             saveGate.await()
@@ -1027,7 +1035,7 @@ class AutoSaveControllerTest {
      * 던지는 CE 뿐이다.
      */
     @Test
-    fun t_p10_clearFailureRecordSelfCancellation_logsWarningWithLandingIdentifier() = runTest {
+    fun t_p10_clearFailureRecordSelfCancellation_logsWarningWithLandingIdentifier() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } returns SaveDocumentOutcome.SAVED
         saveFailureStore.clearThrowsCancellation = true
         documentVersion.value = 1L
@@ -1049,7 +1057,7 @@ class AutoSaveControllerTest {
      * 와 동형이다.
      */
     @Test
-    fun t_p10_recordFailureSelfCancellation_logsWarningWithLandingIdentifier() = runTest {
+    fun t_p10_recordFailureSelfCancellation_logsWarningWithLandingIdentifier() = runTest(testDispatcher) {
         coEvery { libraryRepository.saveDocument(any(), any()) } throws RuntimeException("disk full")
         saveFailureStore.recordThrowsCancellation = true
         documentVersion.value = 1L

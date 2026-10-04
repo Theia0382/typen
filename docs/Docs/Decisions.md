@@ -315,7 +315,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 
 ### 저장 · 복구
 
-13건 (주 13 · 보조 0)
+14건 (주 14 · 보조 0)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
@@ -332,10 +332,11 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0054](/Docs/Decisions/ADR-0054-저장실패재시도표면의이중화AppBar팝업중개) | 저장 실패 재시도 표면의 이중화 | Accepted | 2026-08-31 | 주 |
 | [ADR-0056](/Docs/Decisions/ADR-0056-저장실패Snackbar의상주표출계약) | 저장 실패 Snackbar 의 상주 표출 계약 (action 은 continuation 을 재개하지 않는다) | Accepted | 2026-08-31 | 주 |
 | [ADR-0057](/Docs/Decisions/ADR-0057-억제기준선의표출기간추적) | 억제 기준선의 표출 기간 추적 (ADR-0053 Decision Outcome 3항 캡처 시점 부분 대체) | Accepted | 2026-08-31 | 주 |
+| [ADR-0188](/Docs/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | Accepted | 2026-10-04 | 주 |
 
 ### 문서 파일 · Library
 
-6건 (주 4 · 보조 2)
+7건 (주 4 · 보조 3)
 
 | 번호 | 제목 | 상태 | 결정일 | 소속 |
 |---|---|---|---|---|
@@ -345,6 +346,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0150](/Docs/Decisions/ADR-0150-Library항목수정시각의갱신사건) | Library 항목 수정 시각의 갱신 사건 | Accepted | 2026-09-25 | 주 |
 | [ADR-0003](/Docs/Decisions/ADR-0003-KotlinxSerialization채택) | Kotlinx Serialization 채택 (Gson 폐기) | Accepted | 2025-10-14 | 보조 |
 | [ADR-0126](/Docs/Decisions/ADR-0126-구문서의로드재레이아웃자동흡수와앱내무고지) | 구 문서의 로드 재-layout 자동 흡수와 앱 내 무고지 | Accepted | 2026-09-21 | 보조 |
+| [ADR-0188](/Docs/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | Accepted | 2026-10-04 | 보조 |
 
 ### Undo · Redo
 
@@ -696,6 +698,7 @@ Spec 이 있는 모듈은 그 Spec 의 "관련 ADR" 절이 모듈별 결정 목�
 | [ADR-0184](/Docs/Decisions/ADR-0184-병행이슈ADR번호의전브랜치스캔배정) | 병행 이슈의 ADR 번호는 로컬 전 브랜치 스캔으로 정한다 | Accepted | 2026-10-03 | 문서 체계, 저장소 · 작업 절차 | 실질 대안 3개(전 브랜치 스캔 / 비공개 예약 장부 / merge 때 재번호) + 사용자 확정(게이트 ① D3 = A) + 번호가 Spec · KDoc · 불변 Worklog 에 인용되어 충돌 뒤 수정이 비싼 원장 규약 + "왜 ADR 번호 예약 장부가 없나 · 번호는 어떻게 정하나" 는 6개월 뒤 다시 물을 결정 |
 | [ADR-0185](/Docs/Decisions/ADR-0185-IssueWorklog의merge전topic작성과시험merge측정) | 이슈 종결 순서 | Accepted · 부분 대체 → [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 2026-10-03 | 저장소 · 작업 절차, 테스트 체계 | 실질 대안 2개(merge 뒤 dev 직접 커밋 예외 / merge 전 topic 커밋) + 사용자 확정(이슈 생성 전 확정-8) + ADR-0160 3항 측정 대상 문면의 부분 대체(측정 시점 · 비게이트 유지) + workflow skill · worktree skill · testing skill · 테스트 전략 문서를 가로지르는 종결 절차 + "왜 Issue Worklog 에 merge SHA 가 없나 · 왜 커버리지를 merge 전에 재나" 는 6개월 뒤 다시 물을 결정 |
 | [ADR-0186](/Docs/Decisions/ADR-0186-라인커버리지정기측정폐지와계측범위한정) | 라인 커버리지는 정기 측정하지 않는다 | Accepted | 2026-10-04 | 테스트 체계, 저장소 · 작업 절차 | 실질 대안 3축 각 3개(정기 측정 — 폐지 · 요청 시 진단 / 완료 판정 실행 뒤 리포트만 / 현행 유지 + 비용 최적화 · JaCoCo agent — 상시 부착 범위 무한정 / 기본 꺼짐 + property / 상시 부착 + 앱 패키지 한정 · dev 기준 문서 게이트 — merge-tree 결과의 임시 디렉터리 / 게이트 전용 시험 merge worktree / 폐지) + 사용자 확정(선택지 A — "A, DOCUNOTE-319로 진행해." · 승인 게이트 ① 의 범위 확장 승인) + ADR-0160 3항 나머지 · ADR-0185 2항 일부의 부분 대체 + workflow skill · worktree skill · testing skill · 테스트 전략 · 테스트 실행 정책 · 빌드 결선을 가로지르는 종결 절차와 테스트 실행 구성 + "왜 커버리지를 이슈마다 재지 않나 · 왜 JaCoCo 에 includes 가 있나 · dev 기준 문서 게이트는 어디서 도나" 는 6개월 뒤 다시 물을 결정 |
+| [ADR-0188](/Docs/Decisions/ADR-0188-화면이탈동기flush유지와저장사슬잠금구간의Main비의존) | 화면 이탈 동기 flush 유지와 저장 사슬 잠금 구간의 Main 비의존 | Accepted | 2026-10-04 | 저장 · 복구, 문서 파일 · Library | 실질 대안 3개(저장 사슬 잠금 구간의 Main 분리 + 화면 이탈 동기 flush 유지 / 화면 이탈 flush 비동기화 + 같은 항목 접근의 진행 중 저장 대기 장벽 / 동기 대기 시간 상한 + 비동기 이양) + 실현 형태 3개(잠금 소유자의 실행 위치 보장 / 호출자 전환 / 잠금 본문만 IO) + 사용자 확정(게이트 ① D1 = A · 방침 P2) + 자동 저장 컨트롤러 · Library 저장소 두 잠금 소유자를 가로지르는 실행 위치 규약(호출자 디스패처 비의존) + ADR-0052 귀결 (−) 셋째 항의 "유계" 대기를 앞선 보유자의 남은 작업으로 한정하는 근거(대체 아님) + "왜 화면을 떠날 때 Main 을 막는 runBlocking 을 그대로 두었나 · 왜 저장소 잠금은 IO 에서만 여나 · 왜 화면 이탈이 여전히 잠깐 멈추나" 는 6개월 뒤 다시 물을 결정 |
 
 ## 번호 부여에 관한 기록
 

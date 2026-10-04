@@ -83,6 +83,8 @@ class AutoSaveEffectLifecycleFlushTest : BaseTest() {
         saveFailureStore = NoOpSaveFailureStore,
         recoverySnapshotStore = NoOpRecoverySnapshotStore,
         logger = NoOpLogger,
+        // ON_PAUSE 경로의 즉시 실행(Unconfined)을 잠금 구간까지 이어 간다 — waitForIdle 직후 시도 횟수를 잰다.
+        lockDispatcher = Dispatchers.Unconfined,
     )
 
     private val editorViewModel: EditorViewModel = mockk(relaxed = true) {
