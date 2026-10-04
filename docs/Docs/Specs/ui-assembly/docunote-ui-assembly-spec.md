@@ -638,8 +638,8 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 | element 메뉴 닫기 | element 메뉴 밖 tap · back | 두 메뉴 신호를 지운다 |
 | 텍스트 메뉴 항목 | 텍스트 메뉴 | 잘라내기 · 복사 · 붙여넣기 · 삭제는 클립보드 host 로, 전체 선택은 `SelectPageText` dispatch 로 간다. 전체 선택이 아니면 이어서 선택을 접는다 |
 | 텍스트 메뉴 닫기 | 텍스트 메뉴의 닫기 요청 | 선택을 접는다. 텍스트 메뉴는 밖 tap 으로 스스로 닫히지 않아(§14.4) 이 요청은 실사용 경로에서 발화하지 않는다. back 은 이 허브를 거치지 않고 back 처리기가 같은 선택 접기를 직접 부른다(§4.4) |
-| 서식 토글 | HOME 굵게 · 기울임 · 밑줄 · 취소선 | 탭이 올린 (토글 종류, 값)을 그 토글 필드 하나만 채운 `ApplyTextFormat`(`TextFormatToggle.patch`)으로 dispatch 한다 — 값은 툴바에 보이는 켜짐 여부의 반대다. 선택 범위가 있으면 범위 안 텍스트의 그 필드만 바뀌고 다른 문자 서식(글꼴 · 크기 · 색 · 나머지 토글)은 보존된다. 섞인 범위는 꺼짐으로 보이므로 누르면 범위 전체가 켜진다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.4, [ADR-0187](/Docs/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙)) |
-| 글자 크기 · 글자 색 | HOME | 그 필드 하나만 채운 `ApplyTextFormat` 을 dispatch 한다 |
+| 서식 토글 | HOME 굵게 · 기울임 · 밑줄 · 취소선 | 탭이 올린 (토글 종류, 값)을 그 토글 필드 하나만 채운 패치(`TextFormatToggle.patch`)로 만들어 툴바 서식 라우팅 `applyToolbarTextFormat` 에 넘긴다 — 조합 중이면 조합 중인 글자에 바로 적용되고(coordinator 의 조합 구간 적용 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §4.3.3.5), 아니면 `ApplyTextFormat` 으로 dispatch 된다. 값은 툴바에 보이는 켜짐 여부의 반대다. 선택 범위가 있으면 범위 안 텍스트의 그 필드만 바뀌고 다른 문자 서식(글꼴 · 크기 · 색 · 나머지 토글)은 보존된다. 섞인 범위는 꺼짐으로 보이므로 누르면 범위 전체가 켜진다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §11.4, [ADR-0187](/Docs/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙)) |
+| 글자 크기 · 글자 색 | HOME | 그 필드 하나만 채운 패치를 `applyToolbarTextFormat` 에 넘긴다 — 서식 토글과 같은 두 갈래(조합 중이면 조합 구간, 아니면 `ApplyTextFormat`). 팔레트 창에서 고른 색은 창이 열릴 때 조합이 먼저 확정되므로 언제나 `ApplyTextFormat` 갈래다([Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §4.3.3.5, [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용)) |
 | 문단 정렬 | HOME | `ApplyParagraphFormat` 을 dispatch 한다 — 결선만 있고 호출하는 컨트롤이 없다(§17.2) |
 | 도형 도구 | INSERT | 배치 모드면 먼저 배치를 취소한다. 도형 그리기 모드에서 같은 도구를 다시 고르면 입력 모드를 텍스트 입력으로 되돌린다(도구는 유지). 아니면 도구를 정하고 입력 모드를 도형 그리기로 바꾼 뒤 IME 세션을 끈다 |
 | 도형 · 이미지 스타일 | INSERT | 스타일 라우터(§12.3)가 고른 대상에 적용한다 |
@@ -651,7 +651,7 @@ Editor 화면은 손글씨 · 도형 · 이미지 ViewModel 을 `koinViewModel` 
 
 문서를 바꾸는 허브는 전부 `dispatch` 또는 내부에서 dispatch 하는 ViewModel · controller 메서드에 도달한다(UI-INV1). 명령의 의미는 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec)(서식 §4.3 · 페이지 §8 · 텍스트 메뉴 §24.4 · 전체 선택 §24.8 · 순서 조정 §28)과 [Shape Spec](/Docs/Specs/shape/docunote-shape-spec) · [Image Spec](/Docs/Specs/image/docunote-image-spec) 이 소유한다.
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementDelete` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementCrop` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementMenuReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementDismiss` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onTextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onTextContextMenuDismiss` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:patch` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:insertNewPageAfterCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deleteCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementDelete` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementCrop` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementMenuReorder` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onSelectedElementDismiss` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onTextContextMenuAction` · `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:onTextContextMenuDismiss` · `app/src/main/java/com/starpiece/docunote/domain/editor/TextFormatToggle.kt:patch` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ToolbarTextFormatRouting.kt:applyToolbarTextFormat` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:insertNewPageAfterCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:deleteCurrentPage` · `app/src/main/java/com/starpiece/docunote/application/viewmodel/EditorViewModel.kt:applyPageSettingsToCurrentPage`
 
 ### 12.3 스타일 · 삭제 라우터 [계약]
 
@@ -744,9 +744,10 @@ IME 세션 활성 상태는 Editor 화면의 `remember` 불리언이며 쓰는 �
 | 캔버스 tap | `MoveCursor` dispatch 뒤 tap 통지 콜백에서 초기화 |
 | IME 세션 비활성화 | 확정 |
 | 앱 바 되돌리기 · 다시 실행 | 결선 없음 — 편집 ViewModel `undo` · `redo` 만 부른다(조합 중인 경우의 귀결은 [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §10.2.3) |
-| 툴바 명령(서식 · 크기 · 색 · 페이지 · 도형 · 이미지) | 결선 없음 |
+| 툴바 서식 · 크기 · 색 | 확정 · 버퍼 초기화 결선은 없다. 조합 중이면 coordinator 의 조합 구간 서식 적용(`applyFormatToComposition`)에 결선된다 — 조합을 끊지 않고 조합 중인 글자에 서식을 입힌 뒤 재기준선만 다시 잡는다(buffer 무쓰기 — [Editor Spec](/Docs/Specs/editor/docunote-editor-spec) §31 I-EE12) |
+| 툴바 명령(페이지 · 도형 · 이미지) | 결선 없음 |
 
-코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:finalizeComposingIfActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resetBuffer`
+코드 대응: `app/src/main/java/com/starpiece/docunote/presentation/compose/screens/EditorScreen.kt:handleEditorPreviewKey` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:finalizeComposingIfActive` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:resetBuffer` · `app/src/main/java/com/starpiece/docunote/presentation/compose/util/ImeInputCoordinator.kt:applyFormatToComposition`
 
 ---
 
@@ -1107,6 +1108,7 @@ dp 규격 값의 정본은 `ElementHandleMetrics` · `SelectionHandleMetrics` �
 | [ADR-0178](/Docs/Decisions/ADR-0178-도구전환시도구별마지막두께기억) | 도구 전환 시 도구별 마지막 두께 기억 — 4도구, 색 기억과 같은 구조 · 같은 수명 | 펜 종류별 색 · 두께 기억의 상태 소유(§11.1) · DRAW 탭 결선(§17.2) · 해상 규칙(§17.3) |
 | [ADR-0179](/Docs/Decisions/ADR-0179-DRAW탭두께크기슬라이더의시스템터치취소처분) | DRAW 탭 펜 두께 · 지우개 크기 슬라이더의 시스템 터치 취소 처분 | DRAW 탭 두께 · 크기 슬라이더의 반영 시점(§17.2 — 손 뗌 1회, 시스템 취소면 반영 없음) |
 | [ADR-0187](/Docs/Decisions/ADR-0187-선택범위서식의툴바표시와혼합규칙) | 선택 범위 서식의 툴바 표시와 혼합 규칙 | 서식 토글 허브의 단일 필드 패치(§12.2) · HOME 탭 표시값(§17.2) |
+| [ADR-0192](/Docs/Decisions/ADR-0192-IME조합갱신의단일대체명령과조합중서식변경의조합구간즉시적용) | IME 조합 갱신의 단일 대체 명령과 조합 중 서식 변경의 조합 구간 즉시 적용 | 서식 · 크기 · 색 허브의 조합 구간 라우팅(§12.2) · 툴바 서식의 조합 구간 적용 결선(§13.4) |
 
 ---
 
