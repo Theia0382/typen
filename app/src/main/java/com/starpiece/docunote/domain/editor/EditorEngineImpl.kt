@@ -104,7 +104,11 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
  *   - §4.2 [executeDeleteBackward] / [executeDeleteForward] — Backspace / Delete (I-FP5 강제).
  *   - editor Spec §4.2.4 [executeDeleteSelection] — 선택 범위 삭제 (잘라내기 · 선택 위 입력 대체 공용 코어).
+ *   - editor Spec §4.1.4 [executeReplaceTextBeforeCursor] — 커서 앞 N자 대체. 범위는
+ *     [precedingTextSelection], 실행은 선택 위 입력 대체 경로(지우기 전 범위 첫 글자 서식) 재사용.
  *   - §4.3.2 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
+ *   - [executeApplyTextFormatToPrecedingText] — 커서 앞 N자에 [executeApplyTextFormat] 적용,
+ *     커서 · 선택은 입력 그대로.
  *   - §4.3.1 [executeApplyParagraphFormat] — paragraph format 단일 교체.
  *
  * spec §5 (overlay 추가 + 격상 트리거):
@@ -166,9 +170,12 @@ const val INSERT_TEXT_EMPTY_REASON = "InsertText with empty text"
  * [execute] 의 UndoStack push 경로에서 [isBufferable] 로 command 유형별 debounce 대상 여부를
  * 판정하여 [UndoStack.push] 의 `bufferable` 파라미터로 전달합니다.
  * - **bufferable = true**: [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
- *   [EditorCommand.DeleteForward] — 연속 타이핑을 단일 Undo entry 로 묶습니다. 단, 선택 대체
- *   프롤로그가 적용된 dispatch(비-collapsed selection 위 이 세 명령)는 원 command 의 debounce
- *   성향과 무관하게 false 로 전달되어 앞뒤 타이핑 chain 을 끊습니다 (참고: editor Spec §10.2.2).
+ *   [EditorCommand.DeleteForward] / [EditorCommand.ReplaceTextBeforeCursor] — 연속 타이핑을 단일
+ *   Undo entry 로 묶습니다. 단, 선택 대체 프롤로그가 적용된 dispatch(비-collapsed selection 위
+ *   앞의 세 명령)는 원 command 의 debounce 성향과 무관하게 false 로 전달되어 앞뒤 타이핑 chain 을
+ *   끊습니다 (참고: editor Spec §10.2.2). [EditorCommand.ReplaceTextBeforeCursor] 는 커서 앞 범위를
+ *   실행부 안에서 선택 대체 경로로 지우지만 dispatch 시점의 selection 은 collapsed 라 이 강등을
+ *   받지 않는다 — 직전 타이핑 · 선택 대체 entry 에 그대로 흡수된다.
  * - **bufferable = false**: 서식 변경 / 구조 변경 명령 — 각각 별도 Undo entry 로 기록합니다.
  *
  * # 격상 트리거 detection (I-FP3 강제)
@@ -301,6 +308,11 @@ class EditorEngineImpl(
      * `InsertParagraphBreak` 는 `isBufferable` 이 false 라 `chainable` 산식에서 먼저 단락되므로
      * **실효 변화가 0** 이고, 따라서 이 arm 의 포함 여부는 자동 오라클로 반증되지 않는다(방어적
      * 열거 — 계약 문면과의 대칭을 위해 남긴다).
+     *
+     * [EditorCommand.ReplaceTextBeforeCursor] 도 텍스트를 더하지만 넣지 않는다 — 이 판정은 이번
+     * 명령 자신이 최상위 선택 대체 프롤로그로 실행됐을 때(`applied`)만 읽히는데, 그 명령은
+     * 사전조건이 collapsed selection 이고 프롤로그의 대체 대상도 아니어서 `applied` 가 언제나
+     * false 다(넣어도 실효 0).
      */
     private fun chainsAfterReplacement(command: EditorCommand): Boolean =
         command is EditorCommand.InsertText || command === EditorCommand.InsertParagraphBreak
@@ -421,7 +433,8 @@ class EditorEngineImpl(
     }
 
     /**
-     * [execute] 의 선택 대체 프롤로그가 낸 판정 — [replaceSelectionIfNeeded] 의 반환 타입.
+     * 선택 대체 판정 — [replaceSelectionIfNeeded] 의 반환 타입. [execute] 의 선택 대체 프롤로그와
+     * 커서 앞 범위를 선택으로 만들어 같은 경로를 타는 [executeReplaceTextBeforeCursor] 가 읽는다.
      */
     private sealed interface SelectionReplacement {
         /** collapsed selection, 또는 대체 대상이 아닌 command — [executeCommand] 로 그대로 위임. */

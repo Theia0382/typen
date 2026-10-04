@@ -171,7 +171,7 @@ class EditorEngineImplPrecedingTextCommandsTest {
         assertEquals(selection, result.selection)
     }
 
-    /** E7 — 사전조건(범위가 커서 문단 안 · 선택 collapsed)을 어기면 NoOp 이다. */
+    /** E7 — 사전조건(범위가 비어 있지 않고 커서 문단 안 · 선택 collapsed)을 어기면 NoOp 이다. */
     @Test
     fun `E7 커서 앞 서식 적용의 사전조건 위반은 NoOp 이다`() {
         val built = EditorEngineFixtures.singleParagraphMultiRunDocument(listOf("abc" to PLAIN))
@@ -181,6 +181,7 @@ class EditorEngineImplPrecedingTextCommandsTest {
 
         val cases = listOf(
             "length > charOffset" to Pair(collapsed, EditorCommand.ApplyTextFormatToPrecedingText(4, TextFormatPatch(bold = true))),
+            "length = 0" to Pair(collapsed, EditorCommand.ApplyTextFormatToPrecedingText(0, TextFormatPatch(bold = true))),
             "선택 비-collapsed" to Pair(ranged, EditorCommand.ApplyTextFormatToPrecedingText(1, TextFormatPatch(bold = true))),
         )
         for ((label, case) in cases) {
