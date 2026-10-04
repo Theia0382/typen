@@ -119,7 +119,7 @@ import java.io.OutputStream
  *
  * # 취소 면역 구간 (CE rethrow 정책의 명시 예외)
  *
- * 성공 소거 사슬([clearFailureRecord] + [clearRecoverySnapshot], `saveOnce` 의 `SAVED` 분기)과
+ * 성공 소거 사슬([clearFailureRecord] + [clearRecoverySnapshot], `saveLocked` 의 `SAVED` 분기)과
  * 실패 기록 → 확정 재전이 구간([handleSaveFailure] 의 [SaveFailureCause.TargetAbsent] 가 아닌
  * 분기)은 [kotlinx.coroutines.NonCancellable] 로 감싸 위 CE rethrow 관례의 명시 예외를 이룬다 —
  * 사용자 통지([SavingState.Error] 확정)와 마커·사이드카 정합이 저장 시도 자체의 취소보다
@@ -283,9 +283,10 @@ class AutoSaveController(
     }
 
     /**
-     * 생명주기 flush — dirty 면 즉시 저장(mutex 직렬화), 아니면 즉시 반환.
+     * 생명주기 flush — dirty 면 즉시 저장(mutex 직렬화), 아니면 저장 없이 반환.
      *
-     * 호출자 컨텍스트에서 실행된다 — `ON_PAUSE`: `applicationScope` + `NonCancellable`,
+     * 취소 문맥은 호출자의 것을 따르고, 잠금 구간은 호출자 디스패처와 무관하게 [lockDispatcher]
+     * 위에서 돈다(클래스 KDoc "# 저장 직렬화") — `ON_PAUSE`: `applicationScope` + `NonCancellable`,
      * `onDispose`: `runBlocking` + `NonCancellable`, **사용자 개시 수동 저장**: `applicationScope`
      * 단독(`NonCancellable` 을 붙이지 않는다 — 취소 면역은 호출자 scope 의 수명 자체가 이미
      * 보장하므로, composition 취소로 이 호출이 끊기지 않는다는 성질과 "이 시도 자체를 취소
@@ -491,7 +492,7 @@ class AutoSaveController(
      * 저장 성공 후 실패 마커를 해소한다 — 해소 자체의 실패는 흡수한다.
      *
      * 이 호출은 성공 확정([savedVersion] 갱신 + [SavingState.Idle] 전이) **이후**에 놓인다.
-     * `saveOnce` 의 저장 try 블록 안에 있으면 `clear` 의 I/O 실패가 저장 실패로 오인되어
+     * `saveLocked` 의 저장 try 블록 안에 있으면 `clear` 의 I/O 실패가 저장 실패로 오인되어
      * (i) 성공한 저장이 [SavingState.Error] 로 표시되고 (ii) 방금 성공한 저장에 대해 실패
      * 마커가 기록되는 이중 오류가 발생한다. 마커가 남는 최악은 "다음 세션의 첫 성공 저장까지
      * 재진입마다 반복 표출됨" 이며, 저장 성공 자체를 훼손하지 않는다.
@@ -553,7 +554,7 @@ class AutoSaveController(
      * 실패 사실 기록을 시도한다 — 기록 자체의 실패는 흡수하고 성패를 반환한다.
      *
      * [SaveFailureStore.record] 구현은 I/O 를 수행하므로 던질 수 있다(마커 파일 구현은
-     * atomic write 위임). 저장 실패 처리 도중의 기록 실패가 `saveOnce` 의 catch 를 탈출하면
+     * atomic write 위임). 저장 실패 처리 도중의 기록 실패가 `saveLocked` 의 catch 를 탈출하면
      * flush 경로(`ON_PAUSE` / `onDispose`)로 전파되어 앱을 종료시킨다 — 저장 실패 비전파
      * 계약(editor Spec §12.3)이 깨지는 지점이므로 여기서 차단한다. 기록을 잃어도 세션 내
      * 표면화([SavingState.Error])는 이미 성립해 있다 — 1차 전이가 이 기록 호출보다 먼저
