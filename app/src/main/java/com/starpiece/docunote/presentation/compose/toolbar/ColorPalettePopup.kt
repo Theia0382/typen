@@ -61,7 +61,8 @@ internal val PopupOuterWidth = PopupContentWidth + PopupContentPadding * 2
  *    로 교체한다.
  *
  * @param palette 전체 프리셋 팔레트
- * @param currentColor 현재 색 (프리셋 그리드·최근 행 선택 판정 기준)
+ * @param currentColor 현재 색 (프리셋 그리드·최근 행 선택 판정 기준). `null` 이면 혼합(현재 색 없음) —
+ *   어느 스와치도 선택 표시하지 않는다
  * @param onColorSelected 단일 커밋 콜백 — 그리드 탭은 alpha 그대로 전달
  * @param onCustomPickerRequested "사용자 지정…" 항목 탭 콜백 — 호출부가 같은 창 안에서 카드를
  *   교체한다
@@ -75,7 +76,7 @@ internal val PopupOuterWidth = PopupContentWidth + PopupContentPadding * 2
 @Composable
 internal fun ColorPalettePopup(
     palette: List<Int>,
-    currentColor: Int,
+    currentColor: Int?,
     onColorSelected: (Int) -> Unit,
     onCustomPickerRequested: () -> Unit,
     recentSwatches: List<Int>,

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 
 /** 트리거 우하단 배지(surface 원형 백킹) 지름. */
@@ -35,6 +36,15 @@ private val TriggerBadgeDiameter = 14.dp
 
 /** 트리거 배지 안의 화살표 아이콘 크기. */
 private val TriggerArrowIconSize = 12.dp
+
+/**
+ * 현재 색이 혼합(`currentColor == null`)인데 호출부가 사용자 지정 편집 시작값을 주지 않았을 때의
+ * 시작값 — 문서 기본 글자색(검정). 혼합을 넘기는 HOME 은 시작값을 늘 함께 넘긴다.
+ */
+private val MixedCustomStartColorFallback: Int = 0xFF000000.toInt()
+
+/** 혼합 상태 트리거의 접근성 상태 설명 — 정해진 현재 색이 없음을 알린다(ADR-0187). */
+internal const val MIXED_COLOR_STATE_DESCRIPTION: String = "여러 색"
 
 /**
  * 셀렉터가 [PaletteModalWindow] 안에 띄우는 카드 — 스와치 그리드("사용자 지정…" · "스포이드" 항목
@@ -57,6 +67,13 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  *
  * **선택 판정**: `swatch == currentColor` 정확 일치. 프리셋 밖 색이 현재값이면 인라인
  * 스와치는 전건 비선택이고 트리거가 그 색을 그대로 표시한다.
+ *
+ * **혼합(현재 색 없음)**: `currentColor == null` 은 표시할 현재 색이 하나로 정해지지 않은 상태다 —
+ * 텍스트 선택 범위의 글자 색이 섞였을 때 HOME 이 넘긴다(ADR-0187). 인라인 · 팝업 · 최근 행 어느
+ * 스와치도 선택 표시를 하지 않고, 트리거는 색 원 대신 "정해진 색 없음" 시각([MixedSwatchVisual])을
+ * 그리며 접근성 상태 설명 [MIXED_COLOR_STATE_DESCRIPTION] 을 단다. 사용자 지정 편집은 대표값
+ * [customStartColor] 에서 시작한다. 펜 · 도형 · 이미지 표면은 언제나 단일 색을 넘기므로 이 상태가
+ * 되지 않는다.
  *
  * **동시 표시 두 표면의 인라인 프리셋은 서로소여야 한다** (계약). 슬롯 노드 태그가
  * `colorButton-{hex}` 로 색에서 파생되므로, 같은 화면에 뜬 두 표면의 선두 3색이 겹치면 동일
@@ -109,7 +126,7 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  * non-null 등은 전부 호출부 콜백·분기가 소유하며 이 컴포넌트는 관여하지 않는다.
  *
  * @param palette 전체 프리셋 팔레트 (표면별 주입)
- * @param currentColor 현재 색 (표면별 소스 파생)
+ * @param currentColor 현재 색 (표면별 소스 파생). `null` 이면 혼합 — 위 "혼합" 참조
  * @param onColorSelected 단일 커밋 콜백 — 커밋 4계열은 호출부 소유
  * @param surfaceTag 트리거 testTag 식별자 — `"textColor"`|`"penColor"`|`"lineColor"`|
  *   `"fillColor"`|`"imageBorderColor"`
@@ -117,6 +134,8 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  * @param presetIndices 인라인 노출 3색의 palette 인덱스
  * @param customAlpha 커스텀 피커 · 스포이드가 낸 RGB 의 합성 alpha — [CustomColorPickerPopup] 으로 관통하고
  *   스포이드 고르기는 이 값으로 합성해 커밋한다
+ * @param customStartColor 사용자 지정 색 편집([CustomColorPickerPopup])의 시작 색. 기본값은 [currentColor]
+ *   (혼합이면 검정) — 혼합을 넘기는 호출부는 대표값(선택 범위의 첫 보이는 글자 색)을 넘긴다
  * @param onFocusClaimChanged 색상 팔레트 모달 창이 열린 동안의 컴포지션 수명 양보(claim) 신호 —
  *   호출부(탭 컴포저블)가 편집 화면까지 그대로 관통한다. 기본값(`{}`)은 이 컴포넌트를 단독
  *   호스팅하는 계약 테스트가 배선 없이도 동작하게 한다
@@ -134,12 +153,13 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
 @Composable
 internal fun ColorPaletteSelector(
     palette: List<Int>,
-    currentColor: Int,
+    currentColor: Int?,
     onColorSelected: (Int) -> Unit,
     surfaceTag: String,
     modifier: Modifier = Modifier,
     presetIndices: List<Int> = listOf(0, 1, 2),
     customAlpha: Int = 0xFF,
+    customStartColor: Int = currentColor ?: MixedCustomStartColorFallback,
     onFocusClaimChanged: (Boolean) -> Unit = {},
     recentColors: List<Int> = emptyList(),
     onRecentColorUsed: (Int) -> Unit = {},
@@ -248,7 +268,7 @@ internal fun ColorPaletteSelector(
                                 onEyedropperRequested = requestEyedropper,
                             )
                             PaletteModalMode.CUSTOM -> CustomColorPickerPopup(
-                                currentColor = currentColor,
+                                currentColor = customStartColor,
                                 customAlpha = customAlpha,
                                 onPickerCommit = { rgb ->
                                     // 닫힘 요청 뒤 창이 실제로 제거되기 전에 도착하는 확정은
@@ -291,10 +311,13 @@ internal fun ColorPaletteSelector(
  *
  * `colorButton-` 접두·`Role.RadioButton` 어느 쪽도 아니다 — 트리거는 "선택
  * 가능한 프리셋"이 아니라 "더 보기" 진입점이라는 의미론 차이를 태그·role 로 반영한다.
+ *
+ * [currentColor] 가 `null`(혼합)이면 색 원 대신 [MixedSwatchVisual] 을 그리고 상태 설명
+ * [MIXED_COLOR_STATE_DESCRIPTION] 을 단다. 색이 있으면 상태 설명을 달지 않는다.
  */
 @Composable
 private fun PaletteTrigger(
-    currentColor: Int,
+    currentColor: Int?,
     surfaceTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -304,17 +327,27 @@ private fun PaletteTrigger(
             .size(ToolbarDimens.SwatchTouchSlot)
             .clickable(role = Role.Button, onClick = onClick)
             .testTag("paletteTrigger-$surfaceTag")
-            .semantics { contentDescription = "전체 색상 팔레트 열기" },
+            .semantics {
+                contentDescription = "전체 색상 팔레트 열기"
+                if (currentColor == null) stateDescription = MIXED_COLOR_STATE_DESCRIPTION
+            },
         contentAlignment = Alignment.Center
     ) {
-        SwatchVisual(
-            color = currentColor,
-            diameter = ToolbarDimens.SwatchVisualDiameter,
-            drawOutline = true,
-            // 트리거 시각 원은 표면 단위 의미 태그다 — 현재색이 프리셋 안이면 인라인 스와치의
-            // 시각 원과 색이 겹치므로, 색-파생 태그를 쓰면 중복으로 lookup 이 파손된다.
-            tag = "paletteTriggerVisual-$surfaceTag",
-        )
+        // 트리거 시각 원은 표면 단위 의미 태그다 — 현재색이 프리셋 안이면 인라인 스와치의
+        // 시각 원과 색이 겹치므로, 색-파생 태그를 쓰면 중복으로 lookup 이 파손된다.
+        if (currentColor == null) {
+            MixedSwatchVisual(
+                diameter = ToolbarDimens.SwatchVisualDiameter,
+                tag = "paletteTriggerVisual-$surfaceTag",
+            )
+        } else {
+            SwatchVisual(
+                color = currentColor,
+                diameter = ToolbarDimens.SwatchVisualDiameter,
+                drawOutline = true,
+                tag = "paletteTriggerVisual-$surfaceTag",
+            )
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)

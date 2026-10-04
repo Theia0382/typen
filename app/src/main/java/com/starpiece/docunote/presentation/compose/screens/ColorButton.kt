@@ -210,6 +210,45 @@ internal fun SwatchVisual(
 }
 
 /**
+ * "정해진 색 없음" 시각 원 — 색상 팔레트 트리거가 혼합 상태(현재 색이 하나로 정해지지 않음,
+ * ADR-0187)에서 [SwatchVisual] 대신 그린다. 표면색 원 + 1dp outline + 좌하→우상 대각선으로
+ * "색이 하나가 아님" 을 나타낸다. 크기 · outline 두께는 [SwatchVisual] 과 같아 트리거 슬롯 배치가
+ * 바뀌지 않는다.
+ *
+ * testTag 는 [SwatchVisual] 과 같이 호출자가 소유한다.
+ *
+ * @param diameter 원 지름.
+ * @param tag 이 시각 원 노드의 testTag. `null` 이면 태그를 붙이지 않는다.
+ */
+@Composable
+internal fun MixedSwatchVisual(
+    diameter: Dp,
+    modifier: Modifier = Modifier,
+    tag: String? = null,
+) {
+    val slashColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier = modifier
+            .size(diameter)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .drawBehind {
+                drawLine(
+                    color = slashColor,
+                    start = Offset(0f, size.height),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = MixedSlashStrokeWidth.toPx(),
+                )
+            }
+            .border(width = 1.dp, color = MaterialTheme.colorScheme.outline, shape = CircleShape)
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+    )
+}
+
+/** [MixedSwatchVisual] 대각선 두께. */
+private val MixedSlashStrokeWidth = 1.5.dp
+
+/**
  * White(밝은-배경 worst case, 테마 무관 결정론) 합성 기준 체크 아이콘 tint 판정.
  *
  * 반투명 색을 alpha 무시로 판정하면(= `Color(color).luminance()`) 실제 화면에서 밝게 보이는

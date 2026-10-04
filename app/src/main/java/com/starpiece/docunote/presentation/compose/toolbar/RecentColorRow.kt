@@ -71,7 +71,7 @@ internal fun visibleRecentSwatches(
  * 0(슬롯 자체가 폭을 흡수), 시각 원은 28dp.
  *
  * @param swatches 이 표면에 보일 합성 ARGB 목록 ([visibleRecentSwatches] 산출값, 순서 보존)
- * @param currentColor 현재 색 — 합성값이 정확히 일치하는 스와치만 선택 표시
+ * @param currentColor 현재 색 — 합성값이 정확히 일치하는 스와치만 선택 표시. `null`(혼합)이면 선택 표시 없음
  * @param surfaceTag 태그 한정자 — 같은 색이 다른 표면의 최근 행에도 뜰 수 있어 testTag 충돌을
  *   막는다 ([SwatchTagScheme.RECENT] 참조)
  * @param onSwatchSelected 탭 콜백 — 합성 ARGB 값 그대로 전달한다 (커밋·목록 갱신은 호출부 책임)
@@ -79,7 +79,7 @@ internal fun visibleRecentSwatches(
 @Composable
 internal fun RecentColorRow(
     swatches: List<Int>,
-    currentColor: Int,
+    currentColor: Int?,
     surfaceTag: String,
     onSwatchSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
