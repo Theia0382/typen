@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.domain.document.model.TextFormat
 
 /** 트리거 우하단 배지(surface 원형 백킹) 지름. */
 private val TriggerBadgeDiameter = 14.dp
@@ -39,9 +40,10 @@ private val TriggerArrowIconSize = 12.dp
 
 /**
  * 현재 색이 혼합(`currentColor == null`)인데 호출부가 사용자 지정 편집 시작값을 주지 않았을 때의
- * 시작값 — 문서 기본 글자색(검정). 혼합을 넘기는 HOME 은 시작값을 늘 함께 넘긴다.
+ * 시작값 — 문서 기본 글자색([TextFormat.DOCUMENT_DEFAULT] 의 색). 혼합을 넘기는 HOME 은 시작값을
+ * 늘 함께 넘긴다.
  */
-private val MixedCustomStartColorFallback: Int = 0xFF000000.toInt()
+private val MixedCustomStartColorFallback: Int = TextFormat.DOCUMENT_DEFAULT.color
 
 /** 혼합 상태 트리거의 접근성 상태 설명 — 정해진 현재 색이 없음을 알린다(ADR-0187). */
 internal const val MIXED_COLOR_STATE_DESCRIPTION: String = "여러 색"
@@ -66,7 +68,8 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  * HOME 만 `[0,4,8]`)이며 팔레트 집합·개수·순서는 건드리지 않는다.
  *
  * **선택 판정**: `swatch == currentColor` 정확 일치. 프리셋 밖 색이 현재값이면 인라인
- * 스와치는 전건 비선택이고 트리거가 그 색을 그대로 표시한다.
+ * 스와치는 전건 비선택이고 트리거가 그 색을 그대로 표시한다. `currentColor` 가 `null`(혼합)이면
+ * 어느 스와치와도 일치하지 않는다 — 아래 "혼합".
  *
  * **혼합(현재 색 없음)**: `currentColor == null` 은 표시할 현재 색이 하나로 정해지지 않은 상태다 —
  * 텍스트 선택 범위의 글자 색이 섞였을 때 HOME 이 넘긴다(ADR-0187). 인라인 · 팝업 · 최근 행 어느
@@ -83,7 +86,8 @@ private enum class PaletteModalMode { GRID, CUSTOM, EYEDROPPER }
  * 이미지 테두리 색상은 도형 그룹과 상호배타 분기다. 팔레트 집합을 손볼 때 이 조건을 깨지
  * 않아야 한다.
  *
- * **트리거**: 4번째 슬롯 — 48dp 슬롯 + 36dp 현재색 원(스와치와 동일 시각 규칙) + 우하단
+ * **트리거**: 4번째 슬롯 — 48dp 슬롯 + 36dp 현재색 원(스와치와 동일 시각 규칙 — 혼합이면
+ * [MixedSwatchVisual]) + 우하단
  * `ArrowDropDown` 배지. `clickable(role = Button)` 이며 `Role.RadioButton` 이 아니다 — 트리거는
  * 색 하나를 고르는 선택지가 아니라 팝업을 여는 버튼이다. 내부 `paletteMode` 는 팝업 가시성 전용 임시 UI
  * 상태로, 도메인·커밋 상태가 아니므로 이 컴포넌트의 "상태 비보유" 규약에 저촉되지 않는다.
