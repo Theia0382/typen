@@ -237,7 +237,7 @@ class LocalLibraryRepository(
  * [saveDocument] 의 항목 조회에서 이 잠금을 기다린다. 잠금을 쥔 연산이 호출자 디스패처(Library
  * 화면은 생성 · 이름 변경 · 삭제를 Main 에서 부른다)에서 잠금을 열면, IO 에서 돌아와 잠금을 놓으려
  * 할 때 Main 을 요구해 교착한다. 그래서 `withLock` 바깥을 `withContext` 로 감싼다 — 본문만 옮기면
- * 해제와 대기자 재개가 호출자 디스패처에 남는다(library Spec §10 · LIB-INV12). 획득 · 해제마다
+ * 해제와 대기자 재개가 호출자 디스패처에 남는다(library Spec §10.3 · LIB-INV12). 획득 · 해제마다
  * 디버그 로그를 남긴다(화면 이탈 시점에 잠금을 누가 쥐었는지와 보유 시간의 판정 근거).
  *
  * @param op 디버그 로그의 연산 이름
@@ -258,6 +258,7 @@ class LocalLibraryRepository(
  }
  }
  }
+
  private val _items = MutableStateFlow<List<LibraryItem>>(emptyList())
 
  /**
