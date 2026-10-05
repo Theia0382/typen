@@ -27,6 +27,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -168,7 +169,11 @@ class ImeInputCoordinatorComposingRangeTest {
     @Test
     fun `G6 조합 중 서식 적용 직후에도 같은 범위다`() {
         ime("가", TextRange(0, 1))
-        coordinator.applyFormatToComposition(TextFormatPatch(bold = true))
+        // 전제 — 서식이 조합 구간에 실제로 입혀져 재기준선이 다시 잡혀야 이 다리가 그 뒤의 범위를 잰다.
+        assertTrue(
+            "조합 중 서식이 조합 구간에 적용돼야 한다",
+            coordinator.applyFormatToComposition(TextFormatPatch(bold = true))
+        )
 
         assertRange(start = 0, end = 1)
     }
