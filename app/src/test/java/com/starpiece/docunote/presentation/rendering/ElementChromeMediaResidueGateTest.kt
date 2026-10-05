@@ -6,9 +6,12 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 선택 element chrome(핸들·crop 프리뷰 렌더)이 매체(PDF Export·썸네일) 경로에 잔존하지 않음을
- * 상시 검사하는 구조 게이트다(AC6). [com.starpiece.docunote.presentation.rendering.util.HandleRenderer] / `ResolvedHandleChrome` /
- * `ResolvedCropChrome` 은 화면 편집 뷰(EditorCanvas 의 ShapeLayer/ImageLayer)에서 zoom 배율로
+ * 화면 전용 표지 — 선택 element chrome(핸들·crop 프리뷰 렌더)과 IME 조합 구간 표지(밑줄) — 가 매체
+ * (PDF Export·썸네일·스포이드 그림) 경로에 잔존하지 않음을 상시 검사하는 구조 게이트다(AC6).
+ * 아래 chrome 축 ①②③ 과 조합 구간 표지 축 ④ 로 나뉜다.
+ *
+ * 선택 element chrome — [com.starpiece.docunote.presentation.rendering.util.HandleRenderer] / `ResolvedHandleChrome` /
+ * `ResolvedCropChrome` — 은 화면 편집 뷰(EditorCanvas 의 ShapeLayer/ImageLayer)에서 zoom 배율로
  * 역보정한 값을 매 호출 주입받는 메서드 인자 경로 전용이다. `ShapeRendererImpl`/
  * `ImageRendererImpl` 의 생성자(`dpi` 인자)는 화면과 매체가 같은 클래스를 다른 DPI 로
  * 인스턴스화할 뿐([com.starpiece.docunote.presentation.export.PdfRenderingStackFactory],
@@ -16,7 +19,7 @@ import java.io.File
  * `renderHandles`/`renderCropPreview` 를 호출하지 않는다 — chrome 이 생성자가 아니라 메서드
  * 인자이기 때문에 성립하는 구조다.
  *
- * # ①②③ 세 축
+ * # ①②③ chrome 세 축 · ④ 조합 구간 표지 축
  *
  * - **①** — 매체 경로 우주(`presentation/export/` 4파일 + `presentation/library/` 2파일 +
  *   `presentation/rendering/RenderingPipeline*.kt` 2파일 + `presentation/rendering/
@@ -35,10 +38,18 @@ import java.io.File
  *   vacuous-green(우주 산출이 비어 항상 GREEN 이 되는 상황)을 막는다. 이 파일 자신은 ②의
  *   판별 리터럴 `renderHandles(`·`renderCropPreview(` 를 companion 상수·양성 대조 샘플에
  *   그대로 담고 있어 `SELF_FILE_NAME` 으로 두 스캔 우주 모두에서 제외한다.
+ * - **④** — IME 조합 구간 표지(`ComposingUnderlineLayer` 와 caret 공유 스타일 `EditingMarkStyle`)는
+ *   편집 화면의 `EditorCanvas` 가 조합 범위(`composingRange` → `composingFragments`)를 받아 그리는
+ *   화면 전용 Compose 레이어다. 렌더 파이프라인 진입점은 조합 범위를 받는 자리가 없다. 이 축은
+ *   ① 의 매체 우주 9파일에 스포이드 그림 경로(`DocumentColorSnapshotCapture.kt`)를 더한 10파일에서
+ *   family 정규식 `ComposingUnderline|composingRange|composingFragments|EditingMarkStyle` 매치가
+ *   0행(주석 포함)이고, `app/src/main` 에서 레이어 호출형 코드 행(`fun ` 선언 제외, 주석 줄 제외)이
+ *   `EditorCanvas.kt` 정확히 1행이라는 소유부 pin 을 함께 검사한다.
  *
  * # 신설 봉인
  *
- * 매체 경로에 chrome 이 잔존하지 않는 상태는 이미 성립해 있다(①은 도입 시점부터 GREEN) —
+ * 매체 경로에 chrome · 조합 구간 표지가 잔존하지 않는 상태는 이미 성립해 있다(①·④는 도입 시점부터
+ * GREEN — ④ 의 판별력은 매체 파일 · 소유부에 임시 변이를 넣어 실패를 관측해 확인했다) —
  * 이 게이트는 그 상태가 조용히 무너지는 회귀를 잡는 상시 검사이며, pre-fix RED 관측 대상이
  * 아니다([com.starpiece.docunote.presentation.compose.screens.ContentCanvasNodeExtentResidueGateTest]
  * 의 신설 봉인 선례와 동형 골격이다).
@@ -57,6 +68,13 @@ class ElementChromeMediaResidueGateTest {
     }
 
     private val mainFiles: List<File> by lazy { trackedKotlinFiles(MAIN_GLOB) }
+
+    /** ④ 의 우주 — ① 의 매체 우주 9파일 + 스포이드 그림 경로 1파일. */
+    private val composingMarkMediaUniverseFiles: List<File> by lazy {
+        (mediaUniverseFiles + trackedKotlinFiles(DOCUMENT_COLOR_SNAPSHOT_GLOB))
+            .distinct()
+            .sortedBy { it.path }
+    }
 
     private fun findRepoRoot(): File {
         val process = ProcessBuilder("git", "rev-parse", "--show-toplevel")
@@ -152,6 +170,31 @@ class ElementChromeMediaResidueGateTest {
         }
     }
 
+    @Test
+    fun `④ 매체 경로와 스포이드 그림 경로에 조합 구간 표지 family 매치가 0행이다`() {
+        assertWithMessage(
+            "④ 우주가 실측 개수(${EXPECTED_COMPOSING_MARK_UNIVERSE_FILE_COUNT})와 다르다\n" +
+                composingMarkMediaUniverseFiles.joinToString("\n") { relativePath(it) }
+        ).that(composingMarkMediaUniverseFiles).hasSize(EXPECTED_COMPOSING_MARK_UNIVERSE_FILE_COUNT)
+
+        val hits = composingMarkMediaUniverseFiles.flatMap { linesMatching(it, COMPOSING_MARK_FAMILY_REGEX) }
+        assertWithMessage(
+            "④ 매체 경로에 조합 구간 표지가 잔존한다 — ComposingUnderline/composingRange/" +
+                "composingFragments/EditingMarkStyle 은 편집 화면 전용이다\n" +
+                hits.joinToString("\n") { it.describe() }.ifEmpty { "(hit 없음)" }
+        ).that(hits).isEmpty()
+    }
+
+    @Test
+    fun `④ 조합 구간 표지 레이어 호출형 코드 행이 EditorCanvas 에 정확히 1행이다`() {
+        val hits = mainFiles.flatMap { nonCommentLinesMatching(it, COMPOSING_UNDERLINE_LAYER_CALL_REGEX) }
+
+        assertWithMessage(
+            "ComposingUnderlineLayer( 호출형 코드 행은 EditorCanvas.kt 한 곳이어야 한다\n" +
+                hits.joinToString("\n") { it.describe() }.ifEmpty { "(hit 없음)" }
+        ).that(hits.map { it.file.name }).containsExactly("EditorCanvas.kt")
+    }
+
     /**
      * 위장 주입 양성·음성 대조 — ①②가 실제 형태를 잡고, 선언(`fun renderHandles(` 등, 앞에
      * `.` 이 없음)이나 무관 식별자는 지나치는지 검증한다.
@@ -177,6 +220,21 @@ class ElementChromeMediaResidueGateTest {
         assertThat(HANDLE_CHROME_CALL_SITE_REGEX.containsMatchIn("fun renderCropPreview(canvas: Canvas) {")).isFalse()
     }
 
+    /** 위장 주입 양성·음성 대조 — ④ 의 두 판별식이 실제 형태를 잡고 선언 · 무관 식별자는 지나치는지. */
+    @Test
+    fun `④의 두 판별식이 위조 양성 샘플을 매치하고 음성 샘플은 미매치한다`() {
+        assertThat(COMPOSING_MARK_FAMILY_REGEX.containsMatchIn("ComposingUnderlineLayer(")).isTrue()
+        assertThat(COMPOSING_MARK_FAMILY_REGEX.containsMatchIn("color = EditingMarkStyle.COLOR")).isTrue()
+        assertThat(COMPOSING_MARK_FAMILY_REGEX.containsMatchIn("composingRange = composingRange,")).isTrue()
+        assertThat(COMPOSING_MARK_FAMILY_REGEX.containsMatchIn("fun renderViewport(dpi: Float)")).isFalse()
+
+        assertThat(COMPOSING_UNDERLINE_LAYER_CALL_REGEX.containsMatchIn("    ComposingUnderlineLayer(")).isTrue()
+        assertThat(COMPOSING_UNDERLINE_LAYER_CALL_REGEX.containsMatchIn("fun ComposingUnderlineLayer(")).isFalse()
+        assertThat(
+            COMPOSING_UNDERLINE_LAYER_CALL_REGEX.containsMatchIn("ComposingUnderlineLayerTestTags.UNDERLINE_CANVAS")
+        ).isFalse()
+    }
+
     private companion object {
 
         /**
@@ -196,12 +254,17 @@ class ElementChromeMediaResidueGateTest {
             "app/src/main/java/com/starpiece/docunote/presentation/rendering/RenderingPipeline*.kt"
         private const val DEFAULT_PAGE_RENDERER_GLOB =
             "app/src/main/java/com/starpiece/docunote/presentation/rendering/DefaultPageRenderer*.kt"
+        private const val DOCUMENT_COLOR_SNAPSHOT_GLOB =
+            "app/src/main/java/com/starpiece/docunote/presentation/compose/screens/DocumentColorSnapshotCapture.kt"
 
         /** `app/src/main` 스캔 우주 하한(2026-09 실측 310) — vacuous-green 방지. */
         private const val MIN_SCANNED_MAIN_KT_FILES = 250
 
         /** 매체 경로 우주 실측 개수(export 4 + library 2 + RenderingPipeline* 2 + DefaultPageRenderer* 1). */
         private const val EXPECTED_MEDIA_UNIVERSE_FILE_COUNT = 9
+
+        /** ④ 우주 실측 개수(① 의 9파일 + DocumentColorSnapshotCapture.kt). */
+        private const val EXPECTED_COMPOSING_MARK_UNIVERSE_FILE_COUNT = 10
 
         private const val EXPECTED_TOTAL_CALL_SITES = 5
 
@@ -218,5 +281,12 @@ class ElementChromeMediaResidueGateTest {
         )
 
         private val HANDLE_CHROME_CALL_SITE_REGEX = Regex("""\.renderHandles\(|\.renderCropPreview\(""")
+
+        private val COMPOSING_MARK_FAMILY_REGEX = Regex(
+            "ComposingUnderline|composingRange|composingFragments|EditingMarkStyle"
+        )
+
+        /** 레이어 호출형 — `fun ` 선언 · `ComposingUnderlineLayerTestTags` 는 걸리지 않는다. */
+        private val COMPOSING_UNDERLINE_LAYER_CALL_REGEX = Regex("""(?<!fun )ComposingUnderlineLayer\(""")
     }
 }
