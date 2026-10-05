@@ -2,6 +2,7 @@ package com.starpiece.docunote.data.library
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
@@ -39,13 +40,14 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * **** — Library Repository 의 displayName SSoT 동기화 검증.
+ * Library Repository 의 displayName SSoT 동기화 검증.
  *
  * # 검증 범위
  *
  * 1-arg `serialize` API 를 LocalLibraryRepository.createDocument / rename 이
- * 위임 호출하는 흐름을 봉인합니다 (D7 SSoT). 이는 R3 (LibraryIndex 동기화 누락 → Library
- * 그리드 stale 표시) 위험을 회복합니다 (Planning Worklog §4.5 R3).
+ * 위임 호출하는 흐름을 봉인합니다 — 표시명의 단일 출처는 .dnote manifest 의 displayName 이고,
+ * 저장 전에 metadata.displayName 을 먼저 갱신해 manifest 와 LibraryIndex 가 같은 값을 갖게
+ * 합니다. 이로써 LibraryIndex 동기화 누락(Library 그리드의 낡은 표시명)을 막습니다.
  *
  * # 시나리오 매트릭스
  *
@@ -56,7 +58,7 @@ import java.io.File
  * | S3 | rename(itemId, "새 이름") → LibraryIndex.displayName 갱신 + manifest 재직렬화 |
  * | S4 | createDocument 가 documentRepository.saveDocument 1-arg API 호출 (정합) |
  * | S5 | rename 이 documentRepository.saveDocument 1-arg API 호출 (정합) |
- * | S6 | createDocument 가 metadata.displayName 사전 갱신 후 saveDocument 호출 (D7 SSoT 흐름) |
+ * | S6 | createDocument 가 metadata.displayName 사전 갱신 후 saveDocument 호출 (manifest SSoT 흐름) |
  *
  * # Mock 전략
  *
@@ -64,14 +66,6 @@ import java.io.File
  * - [DnoteDocumentSerializer]: 실제 인스턴스 (manifest displayName 영속화 검증)
  * - [DocumentRepository]: MockK — saveDocument 가 실제 dnoteSerializer 1-arg 호출하도록 wire
  * (production [com.starpiece.docunote.data.repository.LocalDocumentRepository] 와 동등 동작)
- *
- * # Acceptance Criteria 매핑
- *
- * | AC | 시나리오 |
- * |----|---------|
- * | AC #2 (createDocument → manifest.displayName + LibraryIndex 갱신) | S1 |
- * | AC #3 (rename → LibraryIndex.displayName 갱신) | S3 |
- * | AC #4 (saveDocument 명시 호출 — createDocument / rename / save 흐름 명시) | S4 / S5 (saveDocument 호출 검증) |
  *
  * @see com.starpiece.docunote.data.library.LocalLibraryRepository
  * @see com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -200,6 +194,29 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  return File(File(context.filesDir, "library"), "library_index.json")
  }
 
+ /**
+ * 인덱스 파일을 지워 다음에 만드는 새 저장소가 .dnote 스캔 자가 복구 경로를 타게 한다.
+ *
+ * 지우기 전에 첫 저장소([repository])가 `createDocument` 에서 띄운 썸네일 작업을
+ * [LocalLibraryRepository.awaitThumbnailIdle] 로 끝까지 기다린다 — 그 작업은 끝날 때 인덱스를
+ * 다시 저장하므로(이 클래스는 썸네일 디스패처를 주입하지 않아 실 스레드에서 돈다), 지운 뒤에
+ * 끝나면 인덱스가 되살아나 새 저장소가 스캔 대신 그 인덱스를 읽는다. 표시명 단언은 어느
+ * 쪽이든 통과하므로 그때는 스캔 경로를 검증하지 못한 채 통과한다.
+ *
+ * 지운 뒤 인덱스 부재를 단언해 스캔 경로의 전제를 테스트에 드러낸다. 이 단언이 잡는 것은
+ * 삭제와 단언 사이에 끝난 인덱스 저장이다 — 대기를 삭제 뒤로 옮기면 삭제 시점에 남아 있던 지연
+ * 저장이 그 대기 안에서 끝나 반드시 잡히고, 대기를 빼면 저장이 그 사이에 끝난 실행에서만 잡힌다.
+ * 단언 뒤 · 새 저장소 로드 전에 끼어드는 쓰기는 잡지 못하지만, 대기 뒤에는 인덱스를 쓰는 작업이
+ * 첫 저장소에 남지 않는다(초기 로드 작업은 이미 끝났거나 `createDocument` 가 대신 로드해
+ * 건너뛰고, `rename` 은 썸네일을 띄우지 않는다).
+ */
+ private suspend fun deleteIndexForScanRecovery() {
+ repository.awaitThumbnailIdle()
+ indexFilePath().delete()
+ assertWithMessage("스캔 복구 경로의 전제 — 새 저장소를 만들기 전 인덱스 파일이 없어야 한다")
+ .that(indexFilePath().exists()).isFalse()
+ }
+
  // ────────────────────────────────────────────────────────────────
  // S1: createDocument(displayName = "Untitled") — manifest + LibraryIndex 동기화
  // ────────────────────────────────────────────────────────────────
@@ -210,8 +227,6 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  * - `manifest.displayName == "Untitled"` (.dnote scan 자가 복구로 검증)
  * - `LibraryIndex.displayName == "Untitled"` (인덱스 파일 텍스트 검증)
  * - `LibraryItem.displayName == "Untitled"` (Repository observeAll Flow 검증)
- *
- * AC #2 핵심 검증.
  */
  @Test
  fun `S1 createDocument with explicit displayName syncs manifest and library index`() = runTest {
@@ -231,7 +246,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  assertThat(indexText).contains("Untitled")
 
  // assert: manifest.displayName SSoT (.dnote scan 자가 복구 — 인덱스 삭제 후 재생성)
- indexFilePath().delete()
+ deleteIndexForScanRecovery()
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
@@ -270,7 +285,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  assertThat(item.displayName).isNotEmpty()
 
  // assert: manifest.displayName SSoT 일관 — .dnote scan 자가 복구
- indexFilePath().delete()
+ deleteIndexForScanRecovery()
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
@@ -301,8 +316,6 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  *
  * - LibraryIndex.displayName 갱신 (인덱스 파일 텍스트 검증)
  * - .dnote manifest.displayName 재직렬화 (.dnote scan 자가 복구로 검증)
- *
- * AC #3 핵심 검증.
  */
  @Test
  fun `S3 rename updates library index and dnote manifest`() = runTest {
@@ -325,7 +338,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  assertThat(all.first().displayName).isEqualTo("새 이름")
 
  // assert: manifest.displayName 재직렬화 — .dnote scan 자가 복구
- indexFilePath().delete()
+ deleteIndexForScanRecovery()
  val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  val newRepo = LocalLibraryRepository(
  fileManager = fileManager,
@@ -375,7 +388,7 @@ class LibraryRepositoryDisplayNameSyncTest : BaseTest() {
  // assert: saveDocument 호출됨 (1-arg API)
  coVerify(exactly = 1) { documentRepository.saveDocument(any(), eq(item.sourceUri)) }
 
- // assert: D7 SSoT 흐름 — saveDocument 에 전달된 Document 가 metadata.displayName 사전 갱신 상태
+ // assert: manifest SSoT 흐름 — saveDocument 에 전달된 Document 가 metadata.displayName 사전 갱신 상태
  assertThat(docSlot.captured.metadata).isNotNull()
  assertThat(docSlot.captured.metadata!!.displayName).isEqualTo("saveDocument 검증")
  assertThat(docSlot.captured.metadata!!.createdAt).isNotNull()

@@ -21,6 +21,8 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -30,10 +32,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 1. writeAtomic(path) — 정상 + 예외 흐름 (5)
  * 2. readStream(path) — 정상 + 예외 흐름 (4)
  * 3. 회귀 — cacheDir 디렉토리 자동 생성 (1)
- * 4. baseDir D4 정책 (1)
- * 5. T-D7-1 — fsync 내구성 소스 게이트 (1, D7=B — 효과 자체는 JVM 검증 불가라 실기기가 1차 근거)
+ * 4. LFM-AT-7 — 원자 쓰기 중 동시 읽기는 구값 전체 또는 신값 전체만 본다 (1)
+ * 5. baseDir 정책 — 앱 전용 내부 저장소 `filesDir/library` (1)
+ * 6. T-D7-1 — fsync 내구성 소스 게이트 (1 — fsync 의 실제 효과는 JVM 에서 관측할 수 없어
+ *    실기기가 1차 근거, 내구성 계약은 ADR-0047)
+ * 7. 쓰기 · 동기화 단계 실패의 분류 — errno 상수 전제 + 공간 부족 · 그 밖 입출력 실패 · 이동 실패 (6)
  *
- * # Mock 전략 (P8)
+ * # Mock 전략
  * - Robolectric: 실제 cacheDir / external dir 가 임시 디렉토리에 매핑됨
  *
  * 자원 close 검증:
@@ -111,7 +116,7 @@ class LocalFileManagerTest : BaseTest() {
  assertThat(remaining).isEmpty()
  }
 
- /** T2: writer 콜백 예외 — target 미생성, tmp best-effort 삭제 (F11 — 보존 계약 폐기) */
+ /** T2: writer 콜백 예외 — target 미생성, tmp best-effort 삭제 (실패한 tmp 는 복구용으로 보존하지 않는다) */
  @Test
  fun writeAtomic_path_writerThrows_deletesTmpAndDoesNotCreateTarget() = runTest {
  val target = File(workDir, "doc.dnote")
@@ -284,7 +289,7 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  // -----------------------------------------------------------------
- // LFM-AT-7: 동시 reader 관측 — 목적지 원자 교체 (확률적 가드)
+ // LFM-AT-7: 동시 reader 관측 — 목적지 원자 교체 (교체 전후 관측은 결정적, 교체 순간 포착은 확률적)
  // -----------------------------------------------------------------
 
  /**
@@ -292,20 +297,34 @@ class LocalFileManagerTest : BaseTest() {
  * 항상 "완전한 구값" 또는 "완전한 신값" 만 관측한다 — 빈 파일이나
  * 부분적으로 쓰인 내용은 0회 관측되어야 한다.
  *
- * # 확률적 가드 (P4)
+ * # 결정적인 것
  *
- * 본 가드는 실제 파일시스템 타이밍에 의존하는 **확률적** 관측이다 — reader 스레드가
- * 정확히 교체 순간에 파일을 여는 창(window)을 반드시 포착한다는 보장은 없다.
+ * 두 래치 대기가 관측 하한이다. writer 콜백은 진입 직후(payload 기록 전) reader 가
+ * 목적지를 한 번 이상 읽을 때까지 기다리고, `writeAtomic` 이 돌아온 뒤에는 reader 가
+ * 신값을 한 번 이상 읽을 때까지 기다린다. 그래서 reader 가 교체 전(쓰기 진행 중)과
+ * 교체 뒤 양쪽에서 실제로 읽었음이 매 실행 보장된다 — reader 스레드의 첫 스케줄이
+ * 늦어져도(전체 실행 부하) 쓰기가 먼저 끝나 "한 번도 읽지 못한 실행" 이 되지 않는다.
+ *
+ * - 쓰기 진행 중 표지는 **읽기 전에** 표본한다 — 래치를 여는 읽기는 writer 진입 뒤에
+ *   시작한 읽기다. 읽은 뒤 표본하면 writer 진입 전에 끝난 읽기가 세어질 수 있다
+ * - 쓰기 진행 중 관측은 **내용과 무관하게** 센다 — 정상 구현에서는 이동 전 목적지가
+ *   구값뿐이라 같은 뜻이고, `writeAtomic` 이 임시 파일 대신 목적지에 직접 쓰는 결함에서는
+ *   writer 가 길이 0 으로 잘린 목적지를 열어 둔 채 기다리므로 reader 가 그 빈 목적지를
+ *   읽어 위반(`size=0`)이 반드시 기록된다. 구값만 세면 그 결함이 위반이 아니라 관측
+ *   하한 시간 초과로 보고된다
+ * - 래치 대기 제한 시간은 [OBSERVE_AWAIT_MS] 다. 정상 경로에서는 즉시 열리고, 두 대기의
+ *   합은 `runTest` 기본 제한 시간(60초) 안이다. 시간 초과 메시지는 "관측 하한" 이며
+ *   원자성 판정이 아니다
+ *
+ * # 확률적인 것
+ *
+ * reader 의 읽기가 rename 순간을 정확히 가로지르는지는 보장하지 않는다.
  * `Files.move(..., ATOMIC_MOVE)` 는 목적지 디렉터리 엔트리를 단일 syscall 로
- * 교체하므로, 창을 포착하더라도 위반(부분/빈 내용)은 관측되지 않아야 한다 —
- * 이 시나리오의 **결정적 근거는 rename 의 원자성 자체**이며, 본 테스트는 그 근거를
- * 반복 관측으로 보강하는 회귀 가드다. 결정적 1차 근거는 배리어 재설계
- * (`awaitThumbnailIdle` 류) 쪽이며, 본 가드는 그 보조다.
- *
- * 대용량(4MB) payload + 무-sleep busy read 루프로 창 포착 확률을 높이고, 관측 횟수
- * 하한(> 0)을 단언해 '한 번도 읽지 못한 실행' 이 조용히 통과하지 않게 한다.
- * target 은 `filesDir` 하위에 두어 생산 이동 쌍(tmp = `cacheDir`, target = `filesDir`)을
- * 그대로 재현한다.
+ * 교체하므로, 그 순간을 포착하더라도 위반(부분/빈 내용)은 관측되지 않아야 한다 —
+ * 이 시나리오의 **결정적 근거는 rename 의 원자성 자체**이며, 이 부분은 반복 관측으로
+ * 보강하는 회귀 가드다. 대용량(4MB) payload + 무-sleep busy read 루프로 포착 확률을
+ * 높인다. target 은 `filesDir` 하위에 두어 생산 이동 쌍(tmp = `cacheDir`, target =
+ * `filesDir`)을 그대로 재현한다.
  *
  * # 미가드 분기
  *
@@ -324,10 +343,16 @@ class LocalFileManagerTest : BaseTest() {
 
  val stop = AtomicBoolean(false)
  val violations = CopyOnWriteArrayList<String>()
- val observations = java.util.concurrent.atomic.AtomicInteger(0)
+ // 관측 장치 — 두 래치 대기가 관측 하한 두 축이다: "writer 진입 뒤 · 교체 전 구간에서
+ // 1회 이상 읽었다" 와 "교체 뒤 신값을 1회 이상 읽었다".
+ val writeInProgress = AtomicBoolean(false)
+ val seenDuringWrite = CountDownLatch(1)
+ val seenNew = CountDownLatch(1)
 
  val reader = Thread {
  while (!stop.get()) {
+ // 읽기 전에 표본한다 — 래치를 여는 읽기는 writer 진입 뒤에 시작한 읽기다.
+ val writing = writeInProgress.get()
  if (target.exists()) {
  val bytes = try {
  target.readBytes()
@@ -335,12 +360,15 @@ class LocalFileManagerTest : BaseTest() {
  null
  }
  if (bytes != null) {
- observations.incrementAndGet()
  val isOld = bytes.size == oldPayload.size && bytes.all { it == 0x11.toByte() }
  val isNew = bytes.size == newPayload.size && bytes.all { it == 0x22.toByte() }
  if (!isOld && !isNew) {
  violations.add("size=${bytes.size}")
  }
+ // 쓰기 진행 중 관측은 내용과 무관하게 센다 — 목적지 직접 쓰기 결함이 관측
+ // 하한 시간 초과가 아니라 위반으로 드러나게 한다.
+ if (writing) seenDuringWrite.countDown()
+ if (isNew) seenNew.countDown()
  }
  }
  }
@@ -349,29 +377,36 @@ class LocalFileManagerTest : BaseTest() {
 
  try {
  realFileManager.writeAtomic(target.absolutePath) { os ->
+ writeInProgress.set(true)
+ // 관측 하한(교체 전) — 이동 전이라 정상 구현에서 목적지는 구값이다. payload 를
+ // 쓰기 전에 기다려야 목적지 직접 쓰기 결함에서 잘린 빈 목적지가 관측된다.
+ assertWithMessage(
+ "관측 하한(교체 전) — reader 가 ${OBSERVE_AWAIT_MS}ms 안에 쓰기 진행 중 목적지를 읽지 못함 (원자성 판정 아님)"
+ ).that(seenDuringWrite.await(OBSERVE_AWAIT_MS, TimeUnit.MILLISECONDS)).isTrue()
  os.write(newPayload)
  }
+ writeInProgress.set(false)
+ // 관측 하한(교체 뒤) — 신값 관측
+ assertWithMessage(
+ "관측 하한(교체 뒤) — reader 가 ${OBSERVE_AWAIT_MS}ms 안에 신값을 읽지 못함 (원자성 판정 아님)"
+ ).that(seenNew.await(OBSERVE_AWAIT_MS, TimeUnit.MILLISECONDS)).isTrue()
  } finally {
  stop.set(true)
  reader.join(10_000)
  }
 
- // 관측 하한 — reader 가 단 한 번도 파일을 읽지 못했다면 violations 가 비어 있는 것은
- // '위반이 없었다' 가 아니라 '아무것도 보지 못했다' 이므로 통과시키면 안 된다.
- assertThat(observations.get()).isGreaterThan(0)
  assertThat(violations).isEmpty()
  assertThat(target.readBytes()).isEqualTo(newPayload)
  }
 
  // -----------------------------------------------------------------
- // LFM-1: baseDir D4 정책 검증
+ // LFM-1: baseDir 정책 검증 — 앱 전용 내부 저장소
  // -----------------------------------------------------------------
 
  /**
- * LFM-1: getDefaultDirectory 가 D4 정책 (`filesDir/library`) 경로를 반환한다.
+ * LFM-1: getDefaultDirectory 가 앱 전용 내부 저장소 경로(`filesDir/library`)를 반환한다.
  *
- * 이전: `getExternalFilesDir(DOCUMENTS)/Docunote`
- * 이후: `filesDir/library` (앱 전용 내부 저장소)
+ * 외부 저장소 경로(`getExternalFilesDir(DOCUMENTS)/Docunote` · `Android/data`)는 쓰지 않는다.
  */
  @Test
  fun getDefaultDirectory_returnsInternalLibraryPath_D4() {
@@ -394,22 +429,22 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  // -----------------------------------------------------------------
- // T-D7-1: fsync 내구성 소스 게이트 (D7=B)
+ // T-D7-1: fsync 내구성 소스 게이트 (내구성 계약 ADR-0047)
  // -----------------------------------------------------------------
 
  /**
  * T-D7-1: `writeAtomic` 의 tmp write `use` 블록 안에서 `os.fd.sync()` 가
  * `writer(os)` 뒤·move(`moveAtomically`) 앞에 존재하는지를 소스 텍스트로 검사한다.
  *
- * # 왜 소스 텍스트 게이트인가 (JVM 자동 검증 불가 — R9 방침)
+ * # 왜 소스 텍스트 게이트인가 (JVM 자동 검증 불가)
  *
  * fsync 의 실제 효과(디스크 내구성 확정)와 `SyncFailedException` 전파 거동은 JVM
  * 단위 테스트로 관측할 수 없다 — Robolectric 임시 파일시스템은 물리 디스크 flush
  * 를 재현하지 않고, 실패 주입을 하려면 `FileOutputStream(tmp)` 생성 자체에 seam 이
  * 필요한데 그 seam 은 atomic write SSoT 클래스의 표면을 테스트 목적으로만 넓히는
- * 대가를 치른다(도입하지 않는다 — Planning §3 R9). 이 게이트가 재는 것은 "그 호출이
- * 올바른 위치에 존재하는가" 라는 **약한 증거**뿐이다. 1차 근거는 실기기
- * M7(저장 예산)·M10(저장 파티션 쓰기 차단 상태의 실패 문면·크래시 부재)이다.
+ * 대가를 치른다(도입하지 않는다). 이 게이트가 재는 것은 "그 호출이
+ * 올바른 위치에 존재하는가" 라는 **약한 증거**뿐이다. 1차 근거는 실기기 확인
+ * (저장 예산 측정, 저장 파티션 쓰기 차단 상태의 실패 문면 · 크래시 부재)이다.
  */
  @Test
  fun writeAtomic_fdSyncIsCalledAfterWriterInsideUseBlockBeforeMove() {
@@ -434,8 +469,8 @@ class LocalFileManagerTest : BaseTest() {
  val fdSyncMatch = Regex("(?m)^[ \\t]*os\\.fd\\.sync\\(\\)")
  .find(source, writerCall)
  assertWithMessage(
- "os.fd.sync() 의 실제 호출(라인 선두, 주석·인용문 제외)을 찾지 못했다 — D7=B" +
- " 내구성 확정이 구현되지 않았거나 주석 처리되었다"
+ "os.fd.sync() 의 실제 호출(라인 선두, 주석·인용문 제외)을 찾지 못했다 — rename 전" +
+ " 내용 내구성 확정이 구현되지 않았거나 주석 처리되었다"
  ).that(fdSyncMatch).isNotNull()
  val fdSync = fdSyncMatch!!.range.first
 
@@ -478,12 +513,12 @@ class LocalFileManagerTest : BaseTest() {
  .that(fdSync).isGreaterThan(writerCall)
  assertWithMessage("os.fd.sync() 가 use 블록이 닫히기 전(자동 close 전)에 없다 — 블록 밖 sync 는 이미 close 된 FD 에 대한 호출이라 무의미하다")
  .that(fdSync).isLessThan(useBlockEnd)
- assertWithMessage("os.fd.sync() 가 moveAtomically 호출보다 뒤에 있다 — rename 전 내용 내구성 확정이라는 D7=B 순서 계약 위반")
+ assertWithMessage("os.fd.sync() 가 moveAtomically 호출보다 뒤에 있다 — rename 전 내용 내구성 확정이라는 순서 계약(ADR-0047) 위반")
  .that(moveCall).isGreaterThan(fdSync)
  }
 
  // -----------------------------------------------------------------
- // DOCUNOTE-305 S2 가드 — 쓰기 · 동기화 단계 실패의 분류 (ADR-0190)
+ // 쓰기 · 동기화 단계 실패의 분류 (ADR-0190)
  //   writer 가 던진 표준 입출력 예외는 원형으로 새지 않고, 공간 부족이면
  //   InsufficientStorageException, 그 밖이면 도메인 IOException 으로 분류된다.
  // -----------------------------------------------------------------
@@ -605,6 +640,13 @@ class LocalFileManagerTest : BaseTest() {
  }
 
  private companion object {
+ /**
+ * LFM-AT-7 의 관측 하한 래치 대기 제한 시간. 정상 경로에서는 즉시 열리고 시간 초과는
+ * reader 스레드 스케줄 지연에서만 나므로 넉넉히 잡는다 — 두 대기의 합(10초)이
+ * `runTest` 기본 제한 시간(60초) 안에 있어야 래치 메시지가 `runTest` 시간 초과에 가려지지 않는다.
+ */
+ private const val OBSERVE_AWAIT_MS = 5_000L
+
  private const val LOCAL_FILE_MANAGER_SOURCE_PATH =
  "src/main/java/com/starpiece/docunote/data/file/LocalFileManager.kt"
  }
